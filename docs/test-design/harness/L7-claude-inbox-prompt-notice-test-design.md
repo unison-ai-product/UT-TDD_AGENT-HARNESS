@@ -12,7 +12,7 @@ issue: 1970
 
 ## 1. 位置付け
 
-対になる契約は `docs/design/harness/L6-function-design/claude-inbox-prompt-notice.md` である。本書は同契約 §2〜§8 を反証する候補 oracle を定める。候補 ID は `CANDIDATE-U-CPNOTICE-001`〜`009`。まだ draft であり、実装・Red・Green・実機受入の証拠ではない。control の最終境界判断を反映し、通知 metadata は宛先キー・通知世代・必須 `entry.id` を持つ。hook は entry / claim / terminal を内容読取せず stat で判定する。Windows host の証跡を得るまで pair-freeze しない。
+対になる契約は `docs/design/harness/L6-function-design/claude-inbox-prompt-notice.md` である。本書は同契約 §2〜§8 を反証する候補 oracle を定める。候補 ID は `CANDIDATE-U-CPNOTICE-001`〜`010`。まだ draft であり、実装・Red・Green・実機受入の証拠ではない。control の最終境界判断を反映し、通知 metadata は宛先キー・通知世代・必須 `entry.id` を持つ。hook は entry / claim / terminal を内容読取せず stat で判定する。Windows host の証跡を得るまで pair-freeze しない。
 
 既存の `U-CGENI-010` は Pack 生成物に `UserPromptSubmit` hook が無いことを期待するため、本機能の配線と意図的に衝突する。L6/L7 の凍結前にこの assertion を無効化しない。Green PR で正式に改訂し、受信 hook の新しい期待を固定する。
 
@@ -38,6 +38,7 @@ issue: 1970
 | `CANDIDATE-U-CPNOTICE-007` | source `.claude/settings.json`、Pack 生成 Claude 設定、adapter mirror の hook wiring と既存 consumer が hook を持たない場合を調べ、既存 Stop / Codex 設定も比較。Green で `.claude/CLAUDE.md` の hook 一覧と `U-RDRIFT-007` を確認 | 現状 `.claude/settings.json` に hook は未配線。Green で Claude の三面に各 1 件配線し `.claude/CLAUDE.md` の hook 一覧も同時更新する。未更新 consumer は hook 欠落のまま動作可能で hard-fail しない。Stop `claude-memory-wake` (timeout 930 秒を含む)、既存 PostToolUse / Codex hook 群に差分なし。生成・mirror の旧 `U-CGENI-010` assertion は Green PR で改訂する | source / Pack / mirror の欠落・重複、hook 一覧未更新、既存 consumer を強制更新、Stop / Codex / PostToolUse の変更、CGENI-010 を契約凍結前に黙って削除 |
 | `CANDIDATE-U-CPNOTICE-008` | source / Pack template / adapter mirror の timeout 値と hook hot path の process / network dependency を検査 | timeout は 5 秒とし三面で一致する。5 秒は固定値だが、Windows host での実測までは完走上限を保証したとは扱わない。hot path は bounded で Git / GitHub / API / network / DB を呼ばず、無条件の Git 起動を伴う既存 root resolver に依存しない。任意 hook として扱い、新しい `REQUIRED` entry は設けない | 面ごとの timeout drift、5 秒を実測済みまたは完走保証済みと偽る、Git / network / DB 起動、非 bounded scan |
 | `CANDIDATE-U-CPNOTICE-009` | 生成された Claude 設定から hook command を取得し、隔離 consumer fixture でその command を子 process として起動する。正しい宛先と空の宛先の入力をそれぞれ標準入力へ送る | 設定が指す command が起動する。正しい宛先は 001 の JSON、空の宛先は stdout 空。両方 exit 0、inbox / claim / terminal / ACK / DB は前後一致。Claude host での解釈と wall time は §4 で観測する | 配布設定の entrypoint が解決できない、子 process の出力または exit が契約と異なる、保護対象の状態に差分がある |
+| CANDIDATE-U-CPNOTICE-010 | 同じ worktree で SessionStart(A) → SessionStart(B) → UserPromptSubmit(A) を順に発火する。A と B に独立した locator・世代・通知対象を準備し、A の locator が無い条件も別に実行する | A の locator だけを解決し、A の1回分の通知を出す。B の通知候補と通知済み状態は変化しない。A の locator が無い場合は空 stdout・exit 0。以後 B の入力で B 宛ての通知を確認する | 最後の SessionStart や worktree の一致を宛先に使う、A を B で上書きする、A の locator 欠落で B に fallback する、B の世代を消費する |
 
 抑止単位は project namespace + 宛先 session ID + notification metadata generation であり、各 generation は最大1 context とする。同じ ID の resume / clear は宛先キーと通知済み世代を維持し、異なる ID は別宛先として独立させる。宛先 metadata の `entry.id` から `inboxFileStem` を介して entry / `.claim` / `.terminal.json` を導出して stat する。claim / terminal の内容は開かないため、壊れた `.claim` が残る1件では通知されない false negative が起こり得る。誤りは無通知側だけを許す。Stop との stat race は許容し、stat が不確定な回は通知済みを保存せず次 prompt で再観測する。clear は現在の宛先 session のみに適用し、hook 自身は配送 state を変更しない。
 
@@ -47,7 +48,17 @@ candidate 009 の将来の integration test は fixture で再現可能な契約
 
 計測 fixture は `runtimeBusRoot` を明示的に検証した fixture 専用 root へ差し替え、既定値や不正値では起動・read/write を拒否する。fixture は hook 開始時と応答時を同じ hook ID 付き JSONL に記録し、独立した host 開始→応答計測も同 ID で対応させる。entry / claim / terminal の stat 対象が無い・ある・ロック中の各条件を含め、cold start と warm 実行を分ける。実 inbox は使用しない。
 
-計測の準備・回収・判定は control lane が行い、fixture と手順書を作る。`claude -p` は代理計測だけに使い、凍結の証跡にしない。実機の人手送信は PO に依頼し、隔離 fixture で実 Windows VS Code Claude の cold 1 回と warm N 回の prompt を送信してもらう。control は JSONL と host 記録を回収し、確認した HEAD、Claude 拡張の版、Node の版、fixture 条件を #1970 に記録する。各試行で prompt が継続することも確認する。現時点ではこの fixture の計測結果は無く、別の smoke probe を証拠として扱わない。
+計測の準備・回収・判定は control lane が担当する。独立した host 側の記録が取れない場合は hook command の開始・応答だけを観測値として記載する。今後の再計測は PO の操作に依存しない手順で行う。
+
+2026-11-30 に隔離 fixture を使い、実 Windows / VS Code の Claude Code 拡張で次の3件を観測した。3件とも同じ session で、Claude の応答は継続した。所要は fixture が観測した hook command の開始から応答までである。
+
+| 条件 | 試行 | hook command の開始→応答 | 結果 |
+| --- | ---: | ---: | --- |
+| absent | 13 | 95.2 ms | 無通知 |
+| present | 17 | 218.0 ms | 固定1行を通知 |
+| locked | 21 | 366.1 ms | 無通知、entry / claim の stat は成功 |
+
+独立した host 開始・応答受領の記録は0件で未検証。VS Code の完全終了を伴う cold 初回ではなく、locked の OS lock 保持時間も独立には観測していない。2件の SessionStart で計測 fixture の単一ファイルが後着 ID に変わったため、実際の prompt の session ID を確認して fixture を補正した。locator はいずれも別 ID として作られた。証跡 JSONL の SHA-256 は `4adc4103fdc6db94745be7774f453b7a951bf9c5418585ee92b2030c707d2f96`。拡張と Node の版、手順からの逸脱は実測記録に記載されている。[実測記録](https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/pull/2016#issuecomment-7271455714)
 
 同一の Claude session で通知ありと通知なしの prompt がそれぞれ継続することを確かめる。試行ごとに session ID と hook ID を揃えて開始・応答の記録を対応させる。通知ありでは `additionalContext` の固定 1 行を確認し、返事本文・ID が出ないこと、inbox body / `.claim` / terminal / ACK / DB の前後状態が変わらないことを照合する。通知なし fixture と host の起動失敗・timeout 条件でも prompt が継続することを記録する。host が終了させた process に exit 0 は要求しない。timeout の確認は機器負荷と host 側の timeout 設定を併記し、意図しない負荷増幅や同一 hook の retry は行わない。
 
@@ -55,6 +66,6 @@ candidate 009 の将来の integration test は fixture で再現可能な契約
 
 ## 5. Red / Green への引き渡し
 
-この PR は契約と oracle の draft のみである。Red action tests、test code の追加、実装、候補 ID の正式 ID への昇格は別 PR とする。control 最終判断 A、宛先キー・通知世代・必須 `entry.id`、`inboxFileStem` による path 導出、entry / claim / terminal の stat 規則、current-session clear 範囲、許容 Stop race、固定文、5 秒 timeout は決定済み。本書は `status: draft` のままとし、control lane が準備・回収・判定する Windows host fixture の実証跡を得るまで pair-freeze しない。任意 hook timeout budget 文書の改訂は別 pair-freeze とし、本契約に新しい `REQUIRED` entry を足さない。
+この PR は契約と oracle の draft のみである。Red action tests、test code の追加、実装、候補 ID の正式 ID への昇格は別 PR とする。control 最終判断 A、宛先キー・通知世代・必須 `entry.id`、`inboxFileStem` による path 導出、entry / claim / terminal の stat 規則、current-session clear 範囲、許容 Stop race、固定文、5 秒 timeout は決定済み。§4 の3件と未検証範囲を、凍結前の証跡として control が判定する。判定までは `status: draft` とする。任意 hook timeout budget 文書の改訂は別 pair-freeze とし、本契約に新しい `REQUIRED` entry を足さない。
 
 Red では各候補に対応する独立した負例を追加し、候補 003 / 004 は notification metadata / locator、entry / claim / terminal の stat、抑止状態を観測する。Green では `.claude/settings.json` への配線と同時に `.claude/CLAUDE.md` の hook 一覧を更新し、`U-RDRIFT-007` も確認する。`U-CGENI-010` は Green で正式改訂し、旧 oracle が有効な間は「全 consumer 設定に hook が必須」と先取りしない。test code を含む PR で初めて Red を実行し、ここに記した oracle と変異を照合する。

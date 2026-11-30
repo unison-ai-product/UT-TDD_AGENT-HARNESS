@@ -34,7 +34,7 @@ hybrid の相手 runtime が共有 inbox に返事を書いても、作業中の
 ### 2.2 宛先を確定する境界
 
 - `isClaudeMemoryWakeTarget` の VS Code 起動と無効化設定の条件を受け継ぐ。`hook_event_name` と `session_id` が対象 event と現在の正規 session を示す場合に通知を評価する。
-- `SessionStart` が既存の project 検証で namespace と共有 runtime 保存先を確定し、現在の session ID と結び付けた宛先記録を worktree 配下の固定位置に保存する。resume 時は同じ session ID の記録を検証して更新する。
+- `SessionStart` が既存の project 検証で namespace と共有 runtime 保存先を確定し、宛先記録を session ID をキーにした worktree 配下の固定位置に保存する。resume 時は同じ session ID の記録を検証して更新する。同じ worktree で別 ID の SessionStart が後から発火しても、先行する ID の locator や通知済み状態を上書きしない。最後に発火した SessionStart から現在の session を推測しない。
 - `UserPromptSubmit` は stdin の `session_id` から worktree の宛先記録を導出し、その適用範囲を照合する。記録欠落・不正、session / workspace 不一致、通知対象の stat や通知済み記録の更新失敗では入力を通し無通知とする。
 - `UT_TDD_REPO_ROOT` は worktree の場所を示す。共有 inbox の宛先はコミット済み project ID と Git 共通ディレクトリの検証結果を参照する。prompt ごとの外部 Git / GitHub / API、DB、受信箱の走査は範囲外とする。[project memory の保存先](../../../../src/memory/project-memory-root.ts)
 - 受信箱の entry JSON、claim、terminal、ACK、receipt の内容は開かず、配送の状態を書き換えない。通知 metadata と通知済み記録は通知にのみ使う。
@@ -88,7 +88,7 @@ host timeout は5秒とし、本契約と L7 の oracle に固定する。既存
 
 | Function | Signature | pre | post | invariant | oracle |
 |---|---|---|---|---|---|
-| Claude `UserPromptSubmit` hook protocol | `UserPromptSubmit(event, session, workspace) => ClaudeHookProcessResult` | event が現在の `UserPromptSubmit` であり、session が非空の現 session ID、workspace が trusted project scope を表す場合に限って通知を評価する。宛先は `SessionStart` が確認して記録する。target 条件は既存 `isClaudeMemoryWakeTarget` の VS Code 条件と disable env 条件を保つ | 現 session 宛ての未配送候補があり未通知なら exit 0 と固定形 JSON stdout。その他の通常結果は exit 0・stdout 空。host の launch failure / timeout は hook process result ではなく host 側の入力継続で扱う | 通知の候補は宛先別 metadata から判断する。entry 本文・claim・terminal・ACK・receipt の内容を開かず、本文・raw ID を出力せず、配送の状態を変えない。prompt ごとに外部 Git / GitHub / API / DB を起動しない | `CANDIDATE-U-CPNOTICE-001`〜`009`。詳細な trace は下表 |
+| Claude `UserPromptSubmit` hook protocol | `UserPromptSubmit(event, session, workspace) => ClaudeHookProcessResult` | event が現在の `UserPromptSubmit` であり、session が非空の現 session ID、workspace が trusted project scope を表す場合に限って通知を評価する。宛先は入力の session ID に対応する locator が示す。target 条件は既存 `isClaudeMemoryWakeTarget` の VS Code 条件と disable env 条件を保つ | 現 session 宛ての未配送候補があり未通知なら exit 0 と固定形 JSON stdout。その他の通常結果は exit 0・stdout 空。host の launch failure / timeout は hook process result ではなく host 側の入力継続で扱う | 通知の候補は宛先別 metadata から判断する。entry 本文・claim・terminal・ACK・receipt の内容を開かず、本文・raw ID を出力せず、配送の状態を変えない。prompt ごとに外部 Git / GitHub / API / DB を起動しない | `CANDIDATE-U-CPNOTICE-001`〜`010`。詳細な trace は下表 |
 
 `ClaudeHookProcessResult` は protocol 上の観測値で、hook の応答を `exitCode` と stdout bytes で表す。成功時 stdout は JSON object 1 個だけで、その `hookSpecificOutput.hookEventName` は `UserPromptSubmit`、`hookSpecificOutput.additionalContext` は §3 の固定 1 行である。無通知時 stdout は空とする。両方とも exit code は 0。起動失敗と host timeout はプロセスが結果を返せない場合を含むため、unit result に合成せず host-level coverage とする。
 
@@ -105,7 +105,8 @@ host timeout は5秒とし、本契約と L7 の oracle に固定する。既存
 | `CANDIDATE-U-CPNOTICE-007` | §5: fresh / legacy Pack 設定と Codex 非追加 | L7 §3、source / Pack / mirror 構成検査 |
 | `CANDIDATE-U-CPNOTICE-008` | §4・protocol invariant: 5秒の host 上限と hot-path 制約 | L7 §3、設定・依存境界検査 |
 | `CANDIDATE-U-CPNOTICE-009` | §3・protocol post: 配布設定経由の process 出力 | L7 §3 の子 process 検査、実 Windows / VS Code host は L7 §4 の別証跡 |
+| CANDIDATE-U-CPNOTICE-010 | §2.2・protocol pre: SessionStart が別 ID で後着しても、prompt の ID で locator を選ぶ | L7 §3 の多重発火と誤通知の負例 |
 
 ## 8. 凍結前の証跡
 
-L7 §4 の隔離 runtime root で Windows VS Code の Claude host 応答を計測する。control が fixture と計測の判定を担当し、実拡張での prompt 送信は PO が担当する。L6/L7 は計測結果を収録してから凍結する。
+L7 §4 に隔離 fixture の Windows / VS Code 実測を記録する。control が証跡を判定し、L6/L7 の凍結に使用する。hook command の開始から応答までの試行と、独立した host 側の開始・受領時刻は別に判定する。
