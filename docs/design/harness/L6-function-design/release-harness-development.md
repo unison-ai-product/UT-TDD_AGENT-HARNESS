@@ -53,12 +53,13 @@ canary.12 の出口は、v4-roadmap README の canary 表 (正本) のとおり�
 
 静的検査だけでは、launcher が内部で開発中のコードを再解決していても検知できない。したがって、実際に起動して確かめる。
 
-- 場所は**使い捨ての consumer** (release harness を導入した一時 repo) とする。このリポジトリの `src/` には sentinel を置かない。
+- 場所は**使い捨ての consumer** とする。導入する Release は、**審査対象の source (PR head) から `distribution package` で作った実際の 5 asset** とし、hook の設定も `setup` が実際に生成したものを使う。判定と `generation_id` を返すだけの偽の Release では、製品の launcher が開発中のコードを読む回帰を検出できないため、使ってはならない。現行の asset の作り方は §5.1 の手順 3 と同じで、§8 の未決 2 の実測に従う。このリポジトリの `src/` には sentinel を置かない。
 - 使い捨て consumer に、開発中のコードに相当する path (`src/cli.ts`、`.claude/hooks/*.ts`) の sentinel を置く。sentinel は、読み込まれたら (1) marker file を書き、(2) throw する。throw だけにしないのは、fail-open な hook が例外を握りつぶすためである。
 - hook (許可と拒否の各 1 本以上)、gate (doctor の範囲指定 1 本以上)、guard を実起動する。期待は、判定が期待どおりに返り、marker が 0 件のままであること。
 - **陰性対照**: sentinel を直接 load すると必ず marker が書かれること。sentinel が死んでいる検査の空振りを防ぐ。
 - **generation の一致**: 判定の evidence に記録される `generation_id` が、`active.json` の active generation と一致する。「記録されている」ではなく一致で判定する。
-- **fail-close**: launcher または active pointer が無いとき、hook は開発中のコードへ fall back せず、block する (終了符号は既存の `consumer_runtime_*` の符号を使い、新しい符号は足さない)。
+- **fail-close (Claude)**: 起動の失敗や exit 1 だけでは hook の拒否にならない (fail-open の可能性がある)。したがって、`setup` が生成する登録 (canary.10 の bootstrap と `onFailure: "block"`、`U-RTUPD-012`) で判定する。(a) launcher が無いとき、生成された登録は exit 2 で block する。(b) active pointer が無い・壊れているとき、launcher は既存の `consumer_runtime_*` の符号で非 0 になり、登録が block (exit 2) に変換する。いずれも開発中のコードへ fall back せず、**保護対象の操作 (Edit の対象 file の変更) が実行されない**ことまで確かめる。新しい符号は足さない。
+- **Codex**: Codex の hook は、実行時に fail-close するのは guard が confirmed deny を返したときだけで、起動失敗・timeout・exit 1 は fail-open の可能性がある (`AGENTS.md`、`L7-codex-hook-failure-test-design.md`)。launcher 欠落時の Codex の拒否の方式は未測定で、本書では fail-close を主張しない (§8 の未決 4)。
 
 ### 4.3 順序と範囲
 
@@ -93,7 +94,7 @@ canary.12 の出口は、v4-roadmap README の canary 表 (正本) のとおり�
 - tag は動かせるため、信頼の根拠は sha256 だけにする。tag は取得の指定にだけ使い、取得後に pin と照合する。
 - digest の不一致は fail-close で、終了符号を取得失敗と分ける。**再試行してよいのは取得の失敗 (ネットワーク、HTTP 5xx) だけ**で、digest の不一致は再試行しない。
 - Pack は公開 repo のため、取得に token は要らない前提とする。workflow の `permissions` は `contents: read` だけにし、追加の secret を使わない。GitHub Action は commit SHA で固定する。取得したものをその場で実行する形 (パイプで shell に渡すなど) は使わない。
-- **pin の sha256 は、Release API の実測だけで決めない**。API の値は asset と同じ配布の経路の値で、差し替えられた asset と一緒に変わりうる。公開時の build 側の記録と突き合わせる: (a) 公開時に `pack-release-runbook.md` §6 に従って公開 Issue のコメントへ残した 5 つの sha256、(b) release note の sha256 の表、(c) `.consumer-runtime.json` が持つ receipt の attestation digest と `.consumer.sha256` の関係、(d) 可能なら、Pack の C1 / C2 の commit から producer を再実行した値 (runbook §6 の再現性の確認)。pin は、Release API と、build 側の記録 (a)〜(d) のうち存在するものが全て一致した値だけを採る。build 側の記録が無い asset は、その旨を fixture の注記に残す。
+- **pin の sha256 は、Release API の実測だけで決めない**。API の値は asset と同じ配布の経路の値で、差し替えられた asset と一緒に変わりうる。公開時の build 側の記録と突き合わせる (**根拠の必須**: 5 asset のそれぞれに、Release API の値と独立の根拠が最低 2 つ要る。2 つは (a) の公開 Issue のコメントの sha256 と (b) の release note の表を原則とし、`.consumer-runtime.json` と `.consumer.sha256` は (c) を加える。根拠が足りない asset が 1 つでもあれば、pin を確定せず fail-close とし、fixture を書かずに PO へ報告する。「根拠なし」の注記だけで採用してはならない): (a) 公開時に `pack-release-runbook.md` §6 に従って公開 Issue のコメントへ残した 5 つの sha256、(b) release note の sha256 の表、(c) `.consumer-runtime.json` が持つ receipt の attestation digest と `.consumer.sha256` の関係、(d) 可能なら、Pack の C1 / C2 の commit から producer を再実行した値 (runbook §6 の再現性の確認)。pin は、Release API と、build 側の記録 (a)〜(d) のうち存在するものが全て一致した値だけを採る。fixture の各 asset には、根拠ごとの値と参照先 (Issue コメントの URL、release note の位置など) を持たせ、`U-CIUPG-001` が値と参照先の一致を検査する (注記の自己申告では通らない)。
 - 公開から 14 日以上という条件は、本設計では使わない (PO 決定、#530)。canary.10 を起点にした CI の版上げは例外承認なしで進める。完全性は pin の digest と tag の commit SHA で確かめる。
 
 ### 5.3 置き場と trigger
@@ -119,3 +120,4 @@ advisor `claude-fable-5-2` / decision `design` に、AC-084 の判定方法、CI
 1. (解決、PO 決定) 公開から 14 日未満の版の扱い: 上の §5.2 のとおり、例外承認なしで進める。
 2. **現行の 5 asset を CI で作る手段**: `distribution package` は cwd を Pack の checkout として動く (`src/cli/distribution.ts`)。PR head の source から Pack の形の tree を作る手段 (`sync-pack` を一時 directory へ流す、など) と、その所要時間は未実測である。Red の段階で実測し、PR ごとの実行時間が許容を超えるなら trigger の見直しを別途決める。
 3. (解決、PO 決定) この repo の hook の切り替えと静的検査の適用は、#961 の完了後の版に回す (§4.0)。
+4. Codex の launcher 欠落時の拒否の方式: 未測定。Red の段階で実測し、fail-close できる方式を決めるまで、Codex では fail-close を契約にしない。
