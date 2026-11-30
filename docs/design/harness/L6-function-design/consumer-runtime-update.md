@@ -52,15 +52,15 @@ issue: 930
 
 - Release asset と既存 runtime を検証できた main root の版上げと同版再実行に適用する。版上げでは active pointer の公開が成功してから設定を移行し、移行処理の終了後に成功を返す。
 - `.claude/settings.json` の `hooks.PreToolUse` で、公開版 canary.7 が生成した `agent-guard` と `work-guard` の matcher entry に完全一致するものだけを移行する。matcher、hook の個数、command、引数の順序、timeout、`blockOnFailure`、statusMessage と追加フィールドの有無を比較する。JSON object のキー順と空白は一致条件に含めない。
-- 移行先は現行の生成設定と同じ bootstrap 形と `onFailure: "block"` を使う。他の設定と利用者が変更した entry の値を保つ。設定がない、有効な対象 entry がない、またはすでに移行済みの場合は書き込みを行わない。欠落や誤登録は既存の `doctor --setup-smoke` で検出する。
-- 対象がある場合は元の mode を保ち、同じ directory の一時ファイルから rename で原子的に公開する。置換直前に元の内容を照合し、読み取り後の変更を検出した場合は置換を中止する。
+- 移行先は現行の生成設定と同じ bootstrap 形と `onFailure: "block"` を使う。元ファイルのうち対象の matcher object の開始 `{` から終了 `}` までだけを置換する。その範囲外の bytes は、利用者が変更した entry、インデント、キー順、改行と末尾改行を含めて保持する。設定がない、有効な対象 entry がない、またはすでに移行済みの場合は書き込みを行わない。欠落や誤登録は既存の `doctor --setup-smoke` で検出する。対象ファイルは Claude の設定1件であり、`.codex/hooks.json` は範囲外。
+- 対象がある場合は元の mode を保ち、同じ directory の一時ファイルから rename で原子的に公開する。置換直前に元の内容を照合する。読み取り後の変更を検出した場合は、利用者の変更を保ったまま `consumer_runtime_indeterminate` で終了する。置換に失敗した場合は作った一時ファイルを片付ける。片付けにも失敗した場合は同じ符号で終了する。
 
 ## 4. active pointer の切り替えと失敗時の挙動
 
 - 失敗は手順 1〜3 のどこでも起こりうる。手順 4 の前に失敗した場合、active pointer は旧 generation を指したままで、consumer tree は実行前と同一である (新 bundle の書きかけは巻き戻す)。
 - 手順 4 の rename 自体が失敗した場合も旧 pointer のまま。新 bundle は残さず片付ける。片付けの失敗は偽って成功とせず `consumer_runtime_indeterminate` で fail-close する (`consumer-worktree-runtime.md` §5 の restore 失敗と同じ扱い)。
 - 切り替え後の起動検証 (新 version で `status` が動くか) は本書では扱わない。失敗時の自動 rollback は #481 である。
-- 切り替え後に §3.2 の設定の置換が失敗した場合は `consumer_runtime_indeterminate` を返す。active pointer の自動巻き戻しは行わず、同じ Release で再実行して設定の移行を完了できる。
+- 切り替え後または同版再実行で §3.2 の設定の置換が失敗した場合は `consumer_runtime_indeterminate` を返す。active pointer は対象版のまま保持する。障害を解消してから同じ Release で再実行して設定の移行を完了できる。
 
 ## 5. 旧 generation の保持
 

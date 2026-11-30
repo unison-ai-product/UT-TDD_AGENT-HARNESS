@@ -1,8 +1,6 @@
-import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
   existsSync,
-  mkdirSync,
   readdirSync,
   readFileSync,
   statSync,
@@ -11,8 +9,8 @@ import {
 } from "node:fs";
 import { dirname, join } from "node:path";
 import { expect, it, vi } from "vitest";
-import { guardBootstrapHookArgs } from "../src/lint/project-hook.ts";
 import * as setupApi from "../src/setup/index.ts";
+import { registerClaudeGuardMigrationOracles } from "./support/consumer-runtime-claude-guard-migration-oracles.ts";
 import {
   copyRuntimeUpdateInstallerCase,
   createRuntimeUpdateFixture,
@@ -47,22 +45,27 @@ describe("consumer runtime update Red candidates", () => {
     if (fixture) removeRuntimeUpdateFixtureTree(fixture.root);
   });
 
-  const runOracle = createRuntimeUpdateOracleRunner(
-    () => fixture,
-    (releaseFixture, installOptions) =>
-      setupApi.installConsumerRuntimeRelease({
-        releaseDirectory: releaseFixture.releaseDir,
-        expectedConsumerDigest: releaseFixture.anchor,
-        consumerRoot: installOptions.consumerRoot,
-        tag: releaseFixture.tag,
-        executingModulePath: join(
-          releaseFixture.releaseDir,
-          setupApi.releaseArtifactFileNames(releaseFixture.tag).compiledEsm,
-        ),
-        runtimeOnly: true,
-        ...(installOptions.fault ? { fault: installOptions.fault } : {}),
-      }),
-  );
+  const installRuntime = (
+    releaseFixture: RuntimeFixture,
+    installOptions: {
+      readonly consumerRoot: string;
+      readonly fault?: (barrier: string) => void;
+    },
+  ) =>
+    setupApi.installConsumerRuntimeRelease({
+      releaseDirectory: releaseFixture.releaseDir,
+      expectedConsumerDigest: releaseFixture.anchor,
+      consumerRoot: installOptions.consumerRoot,
+      tag: releaseFixture.tag,
+      executingModulePath: join(
+        releaseFixture.releaseDir,
+        setupApi.releaseArtifactFileNames(releaseFixture.tag).compiledEsm,
+      ),
+      runtimeOnly: true,
+      ...(installOptions.fault ? { fault: installOptions.fault } : {}),
+    });
+  const runOracle = createRuntimeUpdateOracleRunner(() => fixture, installRuntime);
+  registerClaudeGuardMigrationOracles({ runOracle, installRuntime });
 
   it("U-RTUPD-001: updates main runtime and retains prior generation", async () => {
     await runOracle({
@@ -86,108 +89,6 @@ describe("consumer runtime update Red candidates", () => {
     });
     expect(replaySnapshots).toHaveLength(2);
     expect(replaySnapshots[1]).toEqual(replaySnapshots[0]);
-  });
-
-  const claudeSettingsFile = (root: string) => join(root, ".claude", "settings.json");
-  const readCanary7Settings = () =>
-    JSON.parse(
-      readFileSync(
-        new URL("./fixtures/doctor-setup-smoke/canary7-claude-settings.json", import.meta.url),
-        "utf8",
-      ),
-    ) as {
-      hooks: {
-        PreToolUse: Array<{
-          matcher: string;
-          hooks: Array<Record<string, unknown> & { args: string[] }>;
-        }>;
-        [event: string]: unknown;
-      };
-      [key: string]: unknown;
-    };
-  const guardIds = ["agent-guard", "work-guard"] as const;
-
-  it.fails("U-RTUPD-012: upgrade migrates stock Claude guards and preserves custom settings", async () => {
-    const original = readCanary7Settings();
-    const customized = structuredClone(original.hooks.PreToolUse[1]);
-    customized.hooks[0].timeout = 13;
-    original.hooks.PreToolUse.push(customized);
-    original.customSetting = { owner: "consumer", enabled: true };
-
-    await runOracle({
-      assertIdempotentReplay: true,
-      snapshotTree: (root) => [
-        ...snapshotRuntimeUpdateTree(root),
-        String(statSync(claudeSettingsFile(root)).mtimeMs),
-      ],
-      beforeUpdate: ({ consumerRoot }) => {
-        mkdirSync(dirname(claudeSettingsFile(consumerRoot)), { recursive: true });
-        writeFileSync(claudeSettingsFile(consumerRoot), JSON.stringify(original));
-      },
-      afterUpdate: ({ consumerRoot }) => {
-        const current = JSON.parse(
-          readFileSync(claudeSettingsFile(consumerRoot), "utf8"),
-        ) as typeof original;
-        const runtimeAbsentRoot = join(consumerRoot, "missing-runtime");
-        mkdirSync(runtimeAbsentRoot);
-        for (const [index, guardId] of guardIds.entries()) {
-          const hook = current.hooks.PreToolUse[index].hooks[0];
-          const expected = { ...original.hooks.PreToolUse[index].hooks[0] };
-          delete expected.blockOnFailure;
-          expect(hook).toEqual({
-            ...expected,
-            args: [...guardBootstrapHookArgs(guardId)],
-            onFailure: "block",
-          });
-          const withoutRuntime = spawnSync(process.execPath, hook.args, {
-            cwd: runtimeAbsentRoot,
-            env: { ...process.env, CLAUDE_PROJECT_DIR: runtimeAbsentRoot },
-            encoding: "utf8",
-          });
-          expect(withoutRuntime.status, withoutRuntime.stderr).toBe(2);
-          expect(withoutRuntime.stderr).toContain("consumer_runtime_absent");
-        }
-        const restoredComparison = structuredClone(current);
-        restoredComparison.hooks.PreToolUse[0] = original.hooks.PreToolUse[0];
-        restoredComparison.hooks.PreToolUse[1] = original.hooks.PreToolUse[1];
-        expect(restoredComparison).toEqual(original);
-      },
-    });
-  });
-
-  it.fails("U-RTUPD-013: a same-version rerun migrates stock settings without changing runtime", async () => {
-    await runOracle({
-      afterUpdate: async ({ consumerRoot, nextFixture, nextPointer }) => {
-        const settingsPath = claudeSettingsFile(consumerRoot);
-        mkdirSync(dirname(settingsPath), { recursive: true });
-        writeFileSync(settingsPath, JSON.stringify(readCanary7Settings()));
-        const historyPath = join(nextPointer.bundlePath, "history.jsonl");
-        const beforeHistory = readFileSync(historyPath);
-
-        const replay = await setupApi.installConsumerRuntimeRelease({
-          releaseDirectory: nextFixture.releaseDir,
-          expectedConsumerDigest: nextFixture.anchor,
-          consumerRoot,
-          tag: nextFixture.tag,
-          executingModulePath: join(
-            nextFixture.releaseDir,
-            setupApi.releaseArtifactFileNames(nextFixture.tag).compiledEsm,
-          ),
-        });
-
-        expect(replay).toMatchObject({ status: "already-installed" });
-        const current = JSON.parse(readFileSync(settingsPath, "utf8")) as ReturnType<
-          typeof readCanary7Settings
-        >;
-        for (const [index, guardId] of guardIds.entries()) {
-          expect(current.hooks.PreToolUse[index].hooks[0].args).toEqual(
-            guardBootstrapHookArgs(guardId),
-          );
-        }
-        expect(runtimeUpdateActivePointer(consumerRoot).bytes).toEqual(nextPointer.bytes);
-        expect(readFileSync(historyPath)).toEqual(beforeHistory);
-      },
-    });
   });
 
   it("U-RTUPD-003: actual active pointer EPERM is attempted once", async () => {
