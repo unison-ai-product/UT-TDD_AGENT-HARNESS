@@ -8,7 +8,7 @@
           {
             "type": "command",
             "command": "node \"$(git rev-parse --show-toplevel)/.claude/hooks/agent-guard.ts\"",
-            "timeout": 5,
+            "timeout": 60,
             "statusMessage": "agent guard: block non-allowlisted Codex subagent spawns unless explicitly bypassed (Codex parity)"
           }
         ]
@@ -19,7 +19,7 @@
           {
             "type": "command",
             "command": "node \"$(git rev-parse --show-toplevel)/.claude/hooks/work-guard.ts\"",
-            "timeout": 5,
+            "timeout": 60,
             "statusMessage": "work guard: block edits to foreign uncommitted files unless explicitly bypassed (Codex parity, PLAN-L7-139)"
           }
         ]
@@ -44,7 +44,7 @@
           {
             "type": "command",
             "command": "node \"$(git rev-parse --show-toplevel)/src/cli.ts\" hook post-tool-use",
-            "timeout": 30,
+            "timeout": 60,
             "statusMessage": "session-log: post tool use (fail-open)"
           }
         ]
@@ -56,7 +56,7 @@
           {
             "type": "command",
             "command": "node \"$(git rev-parse --show-toplevel)/src/cli.ts\" session summary",
-            "timeout": 30,
+            "timeout": 60,
             "statusMessage": "session-log: PLAN digest summary (fail-open)"
           }
         ]
