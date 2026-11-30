@@ -1,0 +1,203 @@
+---
+title: "人の操作なしの受入 (FR-085 / AC-101)"
+layer: L6
+artifact_type: design_doc
+status: draft
+sub_doc: function-spec
+artifact_role: topic_human_free_acceptance
+pair_artifact: docs/test-design/harness/L7-human-free-acceptance-test-design.md
+related_l0: docs/governance/ut-tdd-agent-harness-concept_v3.1.md
+next_pair_freeze: L7
+issue: 2067
+---
+
+> **L6 contract marker**: 本書は UTV4-FR-085 (人の操作なしの受入) を満たす 3 つの関数境界の unit-test-granularity contract である。(1) `analyzeAcceptanceHumanSteps(docs) => AcceptanceHumanStepResult` (受入文書の検査、`src/lint/acceptance-human-step.ts`)、(2) `runHookUnderHostTimeout(options) => HookHostVerdict` (hook を登録どおりの timeout で起動する決定的な実行器、`src/acceptance/hook-host-runner.ts`)、(3) `runCliSessionAcceptance(options) => CliSessionEvidence` (実 Claude CLI を直接起動して session をまたぐ判定を確かめる手元 gate、`src/acceptance/claude-cli-session.ts`)。いずれも未実装の目標契約である。oracle は `docs/test-design/harness/L7-human-free-acceptance-test-design.md` の `CANDIDATE-U-HFACC-001`〜`018` が固定する。正式 ID `U-HFACC-*` への昇格は src を含まない別 PR で行う。
+
+> **状態**: 本書は issue #2067 (#530 の sub-issue) の契約である。実装 (Red → Green) は別 PR で行う。実装 PR は本書の方式を変えない。方式の変更が要るなら実装を止め、本書と対の L7 を同時に改訂する。方式の選択は §4 に記録した。
+
+# 人の操作なしの受入 — 関数設計 (issue #2067)
+
+## 1. 目的
+
+受入と実機の計測は、人の操作なしで実行できなければならない (UTV4-FR-085、UTV4-BR-052)。2026-11-30 の #2023 で、VS Code 拡張の判定と、拡張が同梱する本体を `-p` で直接起動した判定が、同じ consumer と同じ `.claude/settings.json` で一致することを実測した (2 つの許可と 2 つの拒否、hook の文言まで同一)。拡張だけにあった人の手作業は、folder の信頼、最初の prompt の送信、VS Code の完全終了の 3 つで、CLI にはどれも無い。
+
+本書は、UTV4-AC-101 の 3 つの条件を、Red の test で判定できる形に分ける。
+
+| AC-101 | 内容 | 本書の節 | 判定する層 |
+|---|---|---|---|
+| (a) | 版の切り替えをまたいで同じ session で hook の許可と拒否を CLI から確かめる。人の操作なしで完了し、前後で session ID が同じで、判定が期待どおり | §5 | 手元 gate (実 CLI) |
+| (b) | hook を登録どおりの timeout で起動して時間切れにする。判定は block で、`.git/index.lock` が残らない | §6 | CI (hook 直起動) + 手元 gate での較正 |
+| (c) | 受入文書に人の操作を前提にする手順を書くと、文書の検査が fail する | §7 | CI (doctor の check) |
+
+## 2. 範囲と範囲外
+
+範囲は、上の 3 つの境界の契約と、受入文書の検査を既存の doctor のどこに置くかに限る。
+
+範囲外。
+
+- **L12 `AT-CANARY-UPGRADE-005` の改訂**。別の worker が CLI 化の PR を出している。本書は参照するだけで、その文書を変更しない。本書の検査が有効になる順序だけを §7.4 で定める。
+- **CI での canary.10 から現行への in-place の版上げ**。FR-071 (release harness) 側の担当である。本書の (a) の手元 gate は、その版上げの経路を呼ぶだけで、版上げの成否は判定しない。
+- **`.git/index.lock` を残さない hook の Git 起動**。canary.11 の #1909 (PR #2059、`hook-git-optional-locks.md`) が所有する。§6.4 に境界を書く。
+- **Stop hook 待ちで CLI が終了しない問題** (#2023 の観測)。AC-101 の契約には混ぜない。§5.4 に依存として記録する。
+
+## 3. 前提 (実測とコード)
+
+**実測 (#2023 の 2026-11-30 のコメント)**。
+
+- 拡張が同梱する本体 (`anthropic.claude-code-2.1.332`、`claude.exe`) を `-p` で直接起動し、canary.10 の consumer で 4 項目 (clean file の Edit、foreign の未 commit file の Edit、`Explore` の Agent、許可されない type の Agent) を流した。判定と hook の文言は拡張と一致した。
+- CLI は 4 項目の報告の後に終了せず、Stop の hook (`hook claude-memory-wake`、timeout 930 秒) の待ちで止まり、10 分で打ち切った。
+- cold の timeout は拡張で 1 件出て、CLI では出なかった (1 回の実行で、cold の条件を作れていない可能性がある)。拡張の cold の timeout では `.git/index.lock` が残った (#1909)。
+
+**コード (origin/main `f2b15f2f1`)**。
+
+- 受入を人の操作として定めている文書は `docs/test-design/harness/L12-consumer-runtime-upgrade-acceptance-test-design.md` の `AT-CANARY-UPGRADE-005` だけである (`docs/test-design/harness/` を「人が」「人操作」「手動で」で grep した。L12 に当たるのはこの文書だけで、L7・L9 の当たりは受入ではない)。
+- 受入文書の表は、列の名前が文書ごとに違う。`L12-acceptance-test-design.md` は `AT-ID / 対応 AC / 受入条件 / 機械検証`、`L12-consumer-runtime-upgrade-acceptance-test-design.md` は `AT ID / 対象 / 手順 / 合格条件と必須証跡` である。
+- 文書の検査は `src/lint/readability.ts` (文字化けと byte 破損の検出。責務は byte integrity)、`src/lint/doc-split.ts`、L6/L7 の completion の check などがあり、`src/doctor/check-definition-groups.ts` の `completion-and-readability` group に `full(...)` で登録される。名前付き profile の `source-doc-lane` (PR を doc だけに限った点検) は `src/doctor/profiles.ts` の `SOURCE_DOC_LANE_OUTPUT_IDS` で check を列挙する。
+- hook の timeout は `.claude/settings.json` の各 hook の `timeout` (秒) に登録され、`onFailure: "block"` を持つ guard は、時間切れ・起動失敗・exit 1 で tool を止める (`hook-timeout-budget.md` §2、§5)。時間切れのときの host の文言は `timed out; blocking because onFailure is "block"` である (#1909 の事象)。host が時間切れで process をどう終了させるか (process tree ごとか、Windows での実挙動) は、まだ実測していない (§10)。
+
+## 4. 設計判断 (advisor: claude-fable-5-2 / design、2026-11-30)
+
+方式に複数案があり、既存の契約から一意に決まらなかった点を `ut-tdd advisor --decision design` で相談した。どれも認証・権限・外部 API などの高影響境界には当たらない。
+
+| 論点 | 案 | 決定 | 理由 |
+|---|---|---|---|
+| (c) の置き場 | (A) `readability.ts` に足す / (B) 独立した新 check / (C) `doc-split`・`l7-completion` に足す | **(B)** 独立した lint と新しい check id | `readability` の責務は byte integrity で、意味の規則を混ぜると責務が濁り、fail の原因も読めなくなる。(C) は別契約で、相乗りすると片方の変更でもう片方が壊れる |
+| (c) の検出方式 | 語彙の denylist / 構造検査 | **構造検査を主、denylist を補助** | denylist だけでは、否定文や例外節の「手動」を誤検知し、言い換えをすり抜ける。AT の行ごとに機械の検証手段を必須にする構造検査を主にし、denylist は例外節の外だけに当てる |
+| (a)(b) の実行器 | 実 CLI の E2E / hook 直起動の harness / 二層 | **二層** | 実 CLI は API 課金と非決定性があるので CI 常時にしない。hook 直起動の harness は決定的で CI に置ける。ただし (a) の session ID の不変は実 CLI でしか立証できないので、層ごとの証明範囲を §8 に書き分ける |
+| #2023 (Stop hook で CLI が終了しない) | 受入の設定で Stop hook を外す / 依存として記録 | **依存として記録** | Stop hook を黙って外した設定での受入は、受入の偽装になる。session ID は終了前の出力から取り、「終了すること」は別の AT 行に分けて未検証と書く |
+
+## 5. (a) 版の切り替えをまたぐ session — 手元 gate
+
+`runCliSessionAcceptance(options: CliSessionOptions) => CliSessionEvidence`。
+
+**5.1 手順**
+
+実 Claude CLI を `-p` で直接起動し、人の入力 (TTY・folder の信頼の対話・prompt の手入力) を使わない。
+
+1. 切り替え前: session ID を指定して起動し、`Edit` の許可 (clean な file) と拒否 (foreign の未 commit file)、`Agent` の許可と拒否を各 1 回起こす。
+2. 切り替え: 実際の版上げの経路 (consumer の runtime を入れ替える公式の更新) を実行する。切り替えの成否は本書の判定ではなく、FR-071 / #930 の経路を呼ぶだけとする。
+3. 切り替え後: 同じ session ID を再開して、1 と同じ 4 つの操作を起こす。
+
+判定は、各 tool use の結果と、host が返す hook の文言だけで行う。model の応答の内容は assert しない (非決定性を、assert を `session_id` と tool result に絞ることで抑える)。
+
+**5.2 証跡**
+
+`CliSessionEvidence` は、CLI の版 (`--version` の出力)、起動した command と引数、各回の exit code、各回の `session_id`、各 tool use の判定 (allow / deny、hook の文言)、開始と終了の時刻を持つ。この記録が欠ける実行は未検証として扱い、合格にしない。
+
+**5.3 打ち切り**
+
+実行器は外側の上限 timeout を必ず持つ。上限を超えたら、process tree ごと終了させ、`cli_run_timeout` の fail とする。hang にしない。
+
+**5.4 Stop hook の待ち (#2023) への依存**
+
+CLI が最後の tool result の後に終了しない問題は、本書の契約には混ぜない。
+
+- session ID と判定は、終了より前の出力 (`stream-json` の init と tool result) から取る。
+- 「CLI の process が終了する」は、別の確認として分け、#2023 の対応までは **未検証** と記録する。合格として数えない (FR-085 の「CLI で再現できない確認は、未検証と明記する」)。
+- 受入のために Stop hook を外した settings を使わない。
+
+## 6. (b) hook の timeout — CI の決定的な実行器
+
+`runHookUnderHostTimeout(options: HookHostOptions) => HookHostVerdict`。
+
+**6.1 方式**
+
+`.claude/settings.json` (fixture でも実物でもよい) から、対象 hook の command・`timeout`・`onFailure` を読み、host と同じ条件で hook の process を起動する。
+
+- timeout は、設定に登録された値を使う (実行器の定数にしない)。fixture では短い値 (数秒) を登録して時間切れを起こす。
+- 時間切れのとき、host と同じように process を終了させる。終了の方式は §10 の実測で確定するまで、process tree ごとの終了を既定とする。
+- 判定は `onFailure` から導く。`onFailure: "block"` なら時間切れは `block`、無ければ `allow_on_failure` (記録用 hook の fail-open)。
+- 判定の直後に、対象 repo に `.git/index.lock` が無いことと、`git add` が成功することを確かめた結果を、判定に含める。
+
+**6.2 較正**
+
+実行器は host の kill の模型である。host と同じ挙動かは、手元 gate で実 CLI に同じ fixture を登録し、(1) 出る hook の文言が `timed out; blocking because onFailure is "block"` であること、(2) 孤児の子 process が残るか、(3) `.git/index.lock` が残るか、を実行器の判定と突き合わせる (`CANDIDATE-U-HFACC-017`)。突き合わせが無いまま、CI の判定を host の挙動の証明として扱わない。
+
+**6.3 Windows**
+
+孤児の `git status` が lock を握り続ける現象は Windows で観測された (#1909)。lock を見る oracle は Windows の job で実行する。他の OS では、同じ test は lock の不在を確かめるだけで、孤児の再現を要求しない。
+
+**6.4 canary.11 (#1909 / PR #2059) との境界**
+
+| 論点 | canary.11 (#1909) が所有 | 本書 (canary.12) が所有 |
+|---|---|---|
+| hook の読み取り用 Git に `GIT_OPTIONAL_LOCKS=0` を与える | する (`runHookReadOnlyGit`、`CANDIDATE-U-HGIT-001`〜`004`) | しない |
+| 読み取り中の `git status` を kill した直後に `git add` が成功する | 共通の起動経路の単体の oracle (`CANDIDATE-U-HGIT-002`) | hook の **登録された timeout の経路** (settings の timeout と `onFailure`) を通して、同じ性質が成り立つか |
+| hook を経由しない git 起動を落とす検査 | する (`CANDIDATE-U-HGIT-004` の静的検査) | しない |
+| 時間切れの判定が block である | しない (guard の時間切れの扱いは `hook-timeout-budget.md` §5) | 登録どおりの timeout で実際に時間切れさせ、block を観測する |
+
+足りる部分と足りない部分。#1909 で足りるのは、Git の起動が lock を作らないことと、その起動を kill しても後続の書き込みが成功することである。#1909 で足りないのは、**timeout を host と同じ経路で起こすこと**、判定が **block であること** の観測、人の操作なしで実行できること、実 CLI との突き合わせである。`CANDIDATE-U-HFACC-014` (lock の不在) は #1909 の Green が前提で、canary.10 と同じ Git の起動 (`GIT_OPTIONAL_LOCKS` なし) を使う変異で赤になることを確かめる。
+
+## 7. (c) 受入文書の検査
+
+`analyzeAcceptanceHumanSteps(docs: AcceptanceDoc[]) => AcceptanceHumanStepResult` と、それを呼ぶ `checkAcceptanceHumanStep(repoRoot)`。
+
+**7.1 置き場**
+
+新しい check id `acceptance-human-step` を `src/lint/acceptance-human-step.ts` に置き、`src/doctor/check-definition-groups.ts` の `completion-and-readability` group に `full("acceptance-human-step", ...)` で登録する。`readability`・`doc-split` には足さない (§4)。
+
+`source-doc-lane` は doc だけの PR を手元で点検する profile である。この check は doc だけを読むので `SOURCE_DOC_LANE_OUTPUT_IDS` に加える。受入文書の違反は doc だけの PR で出るからである。この加入は profile の契約を変えるので、Green の PR で `L7-doctor-source-preflight-profile` の関連 oracle と一緒に更新する。toolchain profile には入れない。
+
+**7.2 対象**
+
+`docs/test-design/harness/L12-*.md` を glob で列挙する (固定の一覧にしない。新しい L12 文書は自動で対象になる)。ほかの層の文書、runbook、release note は対象にしない。runbook の公開作業は受入ではなく、control が行う操作である。
+
+**7.3 検査**
+
+違反は `{ path, line, rule, text }` で返し、fail の原因を読めるようにする。
+
+1. **構造検査 (主)**。AT の表 (見出し行に `AT-ID` または `AT ID` を持つ表) の各行は、機械の検証手段を持たなければならない。持つとは、`機械検証` または `実行コマンド` の列が空でないこと、または行の本文に実行する command (`ut-tdd`・`claude -p`・`vitest`・`node` のいずれかを含むコードスパン) があることである。どちらも無い行は `no_machine_verifier`。
+2. **denylist (補助)**。例外節の外で、人の操作を前提にする語彙が現れたら `human_step_phrase`。語彙は閉じた一覧とする: `人が` + (`操作`・`起動`・`確認`・`実行`)、`人操作`、`手動で` + (`操作`・`実行`・`確認`)、`VS Code` + (`を操作`・`を開`)、`PO が` + (`操作`・`実機`)。否定の形 (`人の操作を要しない`、`人の操作なしで`) は語彙に当たらない。
+3. **例外節**。見出しが完全一致で `## 未検証の確認` の節だけは、人の操作を前提にする記述を許す。節の中の各項目は、`未検証` の語と、未検証にする理由 (CLI で再現できない理由か、依存する Issue の番号) を持たなければならない。持たない項目は `unverified_without_reason`。例外節が抜け穴にならないよう、節の外から同じ項目を指す行は検査される。
+
+**7.4 導入順**
+
+契約を書いた時点で、既存の L12 の文書がこの検査に落ちる (`AT-CANARY-UPGRADE-005` の人の操作、列の名前が違う表)。詰まないよう、順序を次のとおり固定する。
+
+1. 本書と対の L7 の契約 PR (docs のみ。check は未登録)。
+2. L12 `AT-CANARY-UPGRADE-005` の CLI 化の改訂 (別の worker の PR)。機械の検証手段の無い行を持つ L12 の表は、この PR か直後の PR で是正する。
+3. Red の PR (oracle の test。check はまだ登録しない)。
+4. Green の PR で `acceptance-human-step` を登録する。実 repo の全 L12 文書が通ること (`CANDIDATE-U-HFACC-006`) を条件にする。通らなければ、check を登録せず是正を先にする。
+
+## 8. 層ごとの証明範囲
+
+過大な主張を避けるため、各層が証明することを分ける。
+
+| 層 | 実行する場所 | 証明すること | 証明しないこと |
+|---|---|---|---|
+| CI (決定的) | hook 直起動の実行器、doctor の check | 登録された timeout で hook が時間切れし、判定が block で、lock が残らない (実行器の模型の上で)。受入文書に人の操作が書かれると fail する | session が版の切り替えをまたいで続くこと。host の kill が実行器と同じであること |
+| 手元 gate (実 CLI) | 実 Claude CLI の `-p` | session ID が切り替えの前後で同じで、判定が期待どおり。実 CLI の timeout の文言と lock の残存 | 非決定の応答の内容。CLI の process が終了すること (#2023) |
+
+AC-101 (a) を「CI が green」で達成と書いてはならない。(a) は手元 gate の証跡がそろって初めて合格とする。証跡の無い手元 gate は未検証と同じ扱いにする。
+
+## 9. 不変条件 (DbC)
+
+- **I1**: 受入文書の検査は、構造検査・denylist・例外節の違反を全件返す。1 件目で止まらない。
+- **I2**: 例外節の外の人の操作の記述は、必ず fail する。例外節の項目は、`未検証` と理由を持たなければ fail する。
+- **I3**: 実行器は、timeout の値を設定から読み、定数にしない。
+- **I4**: 時間切れの判定は `onFailure` から導く。`onFailure: "block"` の hook の時間切れは、block 以外にならない。
+- **I5**: 外側の上限 timeout を超える実行は、hang ではなく `cli_run_timeout` の fail になる。
+- **I6**: 手元 gate の証跡 (CLI の版・command・exit code・session ID・各判定) が 1 つでも欠ければ合格にしない。
+- **I7**: 未検証の確認は合格として数えない。
+- **I8**: 本書の機構は hook を変更しない。hook の判定・予算・Git の起動は、`hook-timeout-budget.md` と `hook-git-optional-locks.md` が所有する。
+
+## 10. 未決事項と実測が要る点
+
+- **host の kill の忠実度**。実 CLI が hook の時間切れで process をどう終了させるか (tree ごとか、Windows で孤児が残るか) は未実測である。`CANDIDATE-U-HFACC-017` が較正する。それまで、CI の実行器の kill は模型と呼ぶ。
+- **#2023 の再現条件**。`-p` だけで起きるのか、`--resume` でも起きるのかは未確認である。起きる場合、(a) の手元 gate は再開した session で終了を待てないので、外側の上限 timeout が必ず働く (I5)。
+- **`--resume` と `--session-id` の挙動**。Claude Code の版によって引数が変わり得る。実装は `claude --help` で実測した引数を、CLI の版と一緒に `CliSessionEvidence` へ記録する。
+- **例外節の肥大化**。未検証に逃がす項目が積み上がる危険がある。本書は理由の必須化で歯止めにする。件数の上限は、実運用で積み上がりが観測されてから決める。
+- **受入文書の範囲**。L12 に限る。setup-guide・runbook に人の操作が残っていれば、受入ではなく運用の手順であり、別の契約とする。
+
+## 11. 実装の要点 (Green の PR で変えるファイル)
+
+- `src/lint/acceptance-human-step.ts` (新規) と `src/doctor/check-definition-groups.ts`・`src/doctor/profiles.ts` (check の登録と `SOURCE_DOC_LANE_OUTPUT_IDS` への加入)。
+- `src/acceptance/hook-host-runner.ts` (新規、CI の決定的な実行器)。
+- `src/acceptance/claude-cli-session.ts` (新規、手元 gate)。
+- `tests/` の oracle の test (Red の PR)。開発 repo を読む test は `src/doctor/test-repository-isolation.ts` の `repositoryReadContracts` に登録する。
+
+## 12. 受け入れ条件
+
+- L7 の `CANDIDATE-U-HFACC-001`〜`018` が、各変異を 1 つずつ赤にする Red の test として入る。
+- UTV4-AC-101 の (a)〜(c) が、§8 の層に分けて合格する。
+- 非著者 family の review が PASS し、`U-HFACC-*` への昇格が別 PR で入る。
