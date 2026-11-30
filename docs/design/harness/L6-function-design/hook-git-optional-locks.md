@@ -38,7 +38,7 @@ canary.10 の work-guard で起動した `git status --porcelain` は、読み�
 | `src/cli.ts:296` / `gitHead`、`src/cli.ts:475` / `recentHeadCommits` | `rev-parse --short HEAD` と `log -N --format=%h %s` |
 | `src/memory/project-memory-root.ts:142` / root 解決、`src/kernel/project-identity.ts:99,286` / project identity | `rev-parse`、`ls-tree`、`show`、`remote get-url` |
 | `src/runtime/claude-memory-wake.ts:43` / Stop | `rev-parse HEAD`。共有の project memory / identity 解決も使う |
-| `src/disposition/adapters/git-authoring-provenance.ts:32` と `tracked-target-registry.ts:49` / summary の DB worker | `rev-parse HEAD`、`ls-files -s` / `ls-files -z`。変更読取は上記 `loadChangedFiles` を共有 |
+| `src/disposition/adapters/git-authoring-provenance.ts:32` と `src/disposition/adapters/tracked-target-registry.ts:49` / summary の DB worker | `rev-parse HEAD`、`ls-files -s` / `ls-files -z`。変更読取は上記 `loadChangedFiles` を共有 |
 | agent-guard、subagent-stop の action | 現行の action 本体に Git 起動なし。後から追加された起動も検査対象 |
 
 ## argv と機械検査
@@ -47,7 +47,7 @@ canary.10 の work-guard で起動した `git status --porcelain` は、読み�
 
 書き込みは `add`、`commit`、`update-index`、`stash`、`mv`、`rm`、`reset`、`restore`、`checkout`、`switch`、`merge`、`rebase`、`cherry-pick`、`apply`、`update-ref` など、意図して Git の状態を変えるもの。現行の対象 hook に許可する書き込みは確認されていない。将来、契約上必要な書き込みを許可する場合は、呼び出し文の直前に `// ut-tdd:git-write <subcommand>: <reason>` を置き、単一検査は同じリテラル subcommand、書き込み分類、非空の理由の3点を照合する。読み取りや未分類の起動に marker は適用できない。機械検査で分類できない raw Git 起動は不合格とする。
 
-機械検査は上記の入口、共有する Git 呼び出し、および共通の起動箇所を照合し、対象の読み取りが共通経路を外れる変更を拒む。既存の `node -e` の前段登録、5秒のガード上限、`onFailure=block` は現行の契約に従う。前段登録から起動される runtime の読み取りが対象である。前段の正規ルート探索と runtime 不在時の Git 参照および Codex の shell 前段で行う root 探索は、どちらも index を参照しない前段として区別する。[方式決定](https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/1909#issuecomment-7271904538)
+機械検査は source shim と、CLI の7入口および summary から再入する db-refresh の handler を起点とする。TypeScript の実行時参照を同じリポジトリ内の宣言にたどり、import と再 export をたどり、共有関数、参照される初期化子、モジュール読込時に直接実行される起動を検査する。子プロセス API は `child_process` の binding で見分け、実行ファイル名がリテラルでない起動は未解決として拒む。既存の Stop の Node worker だけは、起動前の Node entrypoint 確認と db-refresh の argv を照合して扱う。既存の `node -e` の前段登録、5秒のガード上限、`onFailure=block` は現行の契約に従う。前段登録から起動される runtime の読み取りが対象である。前段の正規ルート探索と runtime 不在時の Git 参照および Codex の shell 前段で行う root 探索は、どちらも index を参照しない前段として区別する。[方式決定](https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/1909#issuecomment-7271904538)
 
 ## 互換性
 
