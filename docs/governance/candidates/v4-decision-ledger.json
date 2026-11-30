@@ -2273,5 +2273,34 @@
       "UTV4-BR-055"
     ],
     "verified": true
+  },
+  {
+    "decision_id": "V4D-116",
+    "source": {
+      "kind": "issue_comment",
+      "issue": 530,
+      "comment_ids": [
+        "7274221145"
+      ],
+      "related": [
+        {
+          "kind": "issue_comment",
+          "issue": 530,
+          "comment_ids": [
+            "7268341400",
+            "7268384707"
+          ]
+        }
+      ]
+    },
+    "date": "2026-11-30",
+    "summary_ja": "PO の指示で 2.0.0 までのロードマップを具体化する。実装順は即効性と効果を優先し、Pack の更新を随時出しながら進める。1.0.0 は 1 人 + Claude + Codex の hybrid で導入・版上げ・運用ができる状態、チーム向けとデザインシステムは 2.0.0 (午前の PO の決定)。0.3.0 の段を「1 人で自走する loop」に定義し直し、2.0.0 の段を新設する。工程 ①〜⑪ の順序は変えない。",
+    "status": "active",
+    "superseded_by": null,
+    "high_impact": false,
+    "maps_to": [
+      "UTV4-BR-056"
+    ],
+    "verified": true
   }
 ]

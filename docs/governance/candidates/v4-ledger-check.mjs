@@ -247,7 +247,7 @@ for (const line of tableRows(sectionIn(accMd, "廃止した受入"))) {
 // 12. 要件の区分と版の割当 (v4-roadmap) の整合。
 //     区分は要件候補の最初の表の行頭の印だけで決める (後ろの表の同じ id では上書きしない)。
 //     区分は 4 つだけ: 残す / 簡素化 / 先送り / 撤回。
-//     残す・簡素化は 1.0.0 までの段 (0.3.0 / 0.4.0 / 0.5.0 / 1.0.0) のどれか 1 つに入り、
+//     残す・簡素化は段 (0.3.0 / 0.4.0 / 0.5.0 / 1.0.0 / 2.0.0) のどれか 1 つに入り、
 //     先送り・撤回は段に入らず README の「1.0.0 の対象外」の一覧にある。
 const roadmapDir = resolve(dirname(requirementsPath), "v4-roadmap");
 const readLines = (name) => {
@@ -276,14 +276,14 @@ const frList = (s) => {
   }
   return out;
 };
-const RUNGS = ["0.3.0", "0.4.0", "0.5.0", "1.0.0"];
+const RUNGS = ["0.3.0", "0.4.0", "0.5.0", "1.0.0", "2.0.0"];
 const readme = readLines("README.md");
 const rungOf = new Map(); // FR -> 段
 const deferred = new Set();
 const withdrawn = new Set();
 const seenLists = new Set();
 for (const l of readme) {
-  let m = l.match(/^- \*\*(0\.3\.0|0\.4\.0|0\.5\.0|1\.0\.0):\*\* (.*)$/);
+  let m = l.match(/^- \*\*(0\.3\.0|0\.4\.0|0\.5\.0|1\.0\.0|2\.0\.0):\*\* (.*)$/);
   if (m) {
     seenLists.add(m[1]);
     for (const fr of frList(m[2])) {
@@ -315,7 +315,7 @@ for (const [fr, c] of cls) {
     if (!inGone) fail(`${fr}: 撤回なのに README の対象外の「撤回」一覧に無い`);
     if (inDefer) fail(`${fr}: 撤回なのに「先送り」一覧にもある`);
   } else {
-    if (!inRung) fail(`${fr}: ${c}なのに 1.0.0 までのどの段にも無い`);
+    if (!inRung) fail(`${fr}: ${c}なのにどの段 (0.3.0 〜 2.0.0) にも無い`);
     if (inDefer || inGone) fail(`${fr}: ${c}なのに README の対象外の一覧にある`);
   }
 }
@@ -334,6 +334,12 @@ for (const [ac, a] of acRows) {
       fail(`${ac}: release 必須 yes なのに${c}の ${fr} を受ける (行の中に「【1.0.0 では適用しない: ${fr} ...】」の印が無い)`);
     }
   }
+}
+// (a2) release 必須 yes の受入は 1.0.0 を止める。2.0.0 の要件だけを受ける受入は no にする
+for (const [ac, a] of acRows) {
+  if (!a.yes) continue;
+  const vs = a.frs.map((x) => rungOf.get(x.replace("UTV4-", ""))).filter(Boolean);
+  if (vs.length > 0 && vs.every((v) => v === "2.0.0")) fail(`${ac}: release 必須 yes なのに 2.0.0 の要件だけを受ける (no にする)`);
 }
 // (c)(d) trace: 要件の区分・版の列、受入の対応 FR・release 必須・版の列
 const covered = new Set();
