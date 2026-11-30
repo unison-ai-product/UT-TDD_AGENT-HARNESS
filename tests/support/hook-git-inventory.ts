@@ -8,6 +8,8 @@ import {
   shellExecutors,
 } from "./hook-child-process-bindings.ts";
 import { createSessionDigestScope } from "./hook-git-digest-scope.ts";
+import { createEagerModuleInspector } from "./hook-git-eager-scope.ts";
+import { isUnmodifiedRunnerArgv, sharedRunnerReferenceEscapes } from "./hook-git-runner-binding.ts";
 
 export const hookInventoryCliPath = "src/cli.ts";
 
@@ -253,19 +255,12 @@ export function inspectHookGitInventory(
   }
 
   function inspectReference(node: ts.Node, file: ts.SourceFile): void {
-    if (unresolvedReference(node, pathOf(file))) reportUnresolved(node, file);
-  }
-
-  function inspectRegisteredCallback(node: ts.Expression): void {
-    if (ts.isFunctionExpression(node) || ts.isArrowFunction(node)) {
-      visit(node);
-      return;
+    if (
+      unresolvedReference(node, pathOf(file)) ||
+      sharedRunnerReferenceEscapes(node, { checker, executableDeclaration, isSharedRunner })
+    ) {
+      reportUnresolved(node, file);
     }
-    if (!ts.isIdentifier(node)) return;
-    const declaration = exportDeclaration(node);
-    if (!declaration) return;
-    const value = ts.isVariableDeclaration(declaration) ? declaration.initializer : declaration;
-    if (value && ts.isFunctionLike(value)) visit(value);
   }
 
   function isSharedRunner(declaration: ts.Node | undefined): declaration is ts.FunctionDeclaration {
@@ -282,16 +277,10 @@ export function inspectHookGitInventory(
     let boundary: ts.Node | undefined = node.parent;
     while (boundary && !ts.isFunctionLike(boundary)) boundary = boundary.parent;
     if (!isSharedRunner(boundary) || runnerLaunches.has(boundary)) return false;
-    const firstParameter = boundary.parameters[0]?.name;
     const argv = node.arguments[1];
-    if (
-      !firstParameter ||
-      !ts.isIdentifier(firstParameter) ||
-      !argv ||
-      !ts.isIdentifier(argv) ||
-      checker.getSymbolAtLocation(argv) !== checker.getSymbolAtLocation(firstParameter)
-    )
+    if (!argv || !ts.isIdentifier(argv) || !isUnmodifiedRunnerArgv(boundary, argv, checker)) {
       return false;
+    }
     runnerLaunches.add(boundary);
     return true;
   }
@@ -345,21 +334,18 @@ export function inspectHookGitInventory(
     visitedLines.add(key);
   }
 
+  const inspectImmediate = createEagerModuleInspector({
+    checker,
+    executableDeclaration,
+    isLocal: local,
+    inspectReference,
+    inspectLaunch,
+    isSeparateAction: (node, file) => pathOf(file) === hookInventoryCliPath && !!actionRoute(node),
+  });
+
   function inspectModuleLoad(file: ts.SourceFile): void {
     if (!local(file) || inspectedModules.has(file)) return;
     inspectedModules.add(file);
-
-    function inspectImmediate(node: ts.Node): void {
-      if (ts.isFunctionLike(node) || ts.isTypeNode(node)) return;
-      inspectReference(node, file);
-      if (ts.isCallExpression(node)) {
-        inspectLaunch(node, file);
-        if (pathOf(file) !== hookInventoryCliPath || !actionRoute(node)) {
-          for (const argument of node.arguments) inspectRegisteredCallback(argument);
-        }
-      }
-      ts.forEachChild(node, inspectImmediate);
-    }
 
     for (const statement of file.statements) {
       if (ts.isImportDeclaration(statement) || ts.isExportDeclaration(statement)) {

@@ -75,6 +75,35 @@ function isLocalAlias(declaration: ts.VariableDeclaration): boolean {
   );
 }
 
+function isLocalBindingElement(declaration: ts.BindingElement): boolean {
+  const pattern = declaration.parent;
+  if (!ts.isObjectBindingPattern(pattern) || !ts.isVariableDeclaration(pattern.parent))
+    return false;
+  const variable = pattern.parent;
+  return (
+    ts.isVariableDeclarationList(variable.parent) &&
+    (variable.parent.flags & ts.NodeFlags.Const) !== 0 &&
+    (!ts.isVariableStatement(variable.parent.parent) ||
+      !variable.parent.parent.modifiers?.some(
+        (token) => token.kind === ts.SyntaxKind.ExportKeyword,
+      ))
+  );
+}
+
+function isProcessBuiltinModuleLoad(
+  node: ts.CallExpression,
+  modules: ReadonlySet<string>,
+): boolean {
+  const callee = node.expression;
+  return (
+    ts.isPropertyAccessExpression(callee) &&
+    callee.name.text === "getBuiltinModule" &&
+    ts.isIdentifier(callee.expression) &&
+    callee.expression.text === "process" &&
+    modules.has(literal(node.arguments[0]) ?? "")
+  );
+}
+
 export function childProcessBindings(checker: ts.TypeChecker) {
   function executableDeclaration(symbol: ts.Symbol | undefined): ts.Declaration | undefined {
     if (!symbol) return undefined;
@@ -97,6 +126,8 @@ export function childProcessBindings(checker: ts.TypeChecker) {
   ): string | undefined {
     if (transparent(expression))
       return resolveBinding(expression.expression, modules, inheritedMember, seen);
+    if (ts.isCallExpression(expression) && isProcessBuiltinModuleLoad(expression, modules))
+      return inheritedMember ?? namespace;
     if (isAccess(expression)) {
       const member = ts.isPropertyAccessExpression(expression)
         ? expression.name.text
@@ -145,6 +176,24 @@ export function childProcessBindings(checker: ts.TypeChecker) {
         const resolved = resolveBinding(declaration.initializer, modules, member, seen);
         if (resolved) return resolved;
       }
+      if (ts.isBindingElement(declaration) && isLocalBindingElement(declaration)) {
+        const pattern = declaration.parent;
+        if (!ts.isObjectBindingPattern(pattern) || !ts.isVariableDeclaration(pattern.parent))
+          continue;
+        const initializer = pattern.parent.initializer;
+        if (!initializer) continue;
+        const property = declaration.propertyName ?? declaration.name;
+        const sourceMember = ts.isIdentifier(property)
+          ? property.text
+          : (literal(property) ?? unresolvedMember);
+        const resolved = resolveBinding(
+          initializer,
+          modules,
+          member ? unresolvedMember : sourceMember,
+          seen,
+        );
+        if (resolved) return resolved;
+      }
     }
     return undefined;
   }
@@ -172,6 +221,13 @@ export function childProcessBindings(checker: ts.TypeChecker) {
 
   function unresolvedLoad(node: ts.CallExpression): boolean {
     const specifier = literal(node.arguments[0]);
+    if (
+      ts.isPropertyAccessExpression(node.expression) &&
+      node.expression.name.text === "getBuiltinModule" &&
+      ts.isIdentifier(node.expression.expression) &&
+      node.expression.expression.text === "process"
+    )
+      return specifier === undefined || childProcessModules.has(specifier);
     if (specifier !== undefined && !childProcessModules.has(specifier)) return false;
     return node.expression.kind === ts.SyntaxKind.ImportKeyword || isRequire(node.expression);
   }

@@ -53,6 +53,112 @@ function inspectFixture(sources: Record<string, string>, entries = Object.keys(s
 }
 
 describe("hook Git inventory controls", () => {
+  it("checks privileged runner references at the use site", () => {
+    const runnerPath = "src/runtime/hook-read-only-git.ts";
+    const runner = [
+      'import { execFileSync } from "node:child_process";',
+      'export function runHookReadOnlyGit(args) { return execFileSync("git", args); }',
+    ].join("\n");
+    const uses = [
+      "const alias = run; alias(['add', 'p']);",
+      "invoke(run);",
+      "run.call(null, ['add', 'p']);",
+      "run.apply(null, [['add', 'p']]);",
+      "run.bind(null)(['add', 'p']);",
+      "const stored = { run };",
+      "const indirect = ns.runHookReadOnlyGit;",
+    ];
+    const scan = (statement: string, implementation = runner) => {
+      const cli = [
+        'import { runHookReadOnlyGit as run } from "./runtime/hook-read-only-git.ts";',
+        'import * as ns from "./runtime/hook-read-only-git.ts";',
+        'session.command("start").action(() => {',
+        statement,
+        "});",
+      ].join("\n");
+      return inspectFixture({ [cliPath]: cli, [runnerPath]: implementation }, [cliPath]).findings;
+    };
+    for (const use of uses) {
+      expect(scan(use), use).toContainEqual({ path: cliPath, line: 4, command: "unresolved" });
+    }
+    expect(scan('run(["status"]);')).toEqual([]);
+    const mutated = runner.replace(
+      "return execFileSync",
+      'args = ["add", "p"]; return execFileSync',
+    );
+    expect(scan('run(["status"]);', mutated)).toContainEqual({
+      path: runnerPath,
+      line: 2,
+      command: "unresolved",
+    });
+  });
+
+  it("follows executed module functions, IIFEs, executors and callback members", () => {
+    const init = "src/runtime/eager.ts";
+    const cli = [
+      'import { warmup } from "./runtime/eager.ts";',
+      'import { execFileSync as run } from "node:child_process";',
+      'function local() { run("git", ["status"]); }',
+      "warmup();",
+      "local();",
+      '(() => run("git", ["log"]))();',
+      'new Promise(() => run("git", ["show"]));',
+      'const handlers = { flush() { run("git", ["ls-files"]); } };',
+      'process.on("exit", handlers.flush);',
+      'program.command("setup").action(() => run("git", ["add", "p"]));',
+    ].join("\n");
+    const eager = [
+      'import { execFileSync } from "node:child_process";',
+      'function nested() { execFileSync("git", ["rev-parse", "HEAD"]); }',
+      "export function warmup() { nested(); }",
+      'export function dormant() { execFileSync("git", ["commit"]); }',
+    ].join("\n");
+    const { findings } = inspectFixture({ [cliPath]: cli, [init]: eager }, [cliPath]);
+    expect(findings).toHaveLength(5);
+    for (const [path, line, command] of [
+      [cliPath, 3, "status"],
+      [cliPath, 6, "log"],
+      [cliPath, 7, "show"],
+      [cliPath, 8, "ls-files"],
+      [init, 2, "rev-parse"],
+    ])
+      expect(findings).toContainEqual({ path, line, command });
+  });
+
+  it("rejects native loads and recognizes executors introduced by binding elements", () => {
+    const path = "src/runtime/builtin.ts";
+    const sources = [
+      'const { execFileSync: run } = process.getBuiltinModule("node:child_process");',
+      'const { execFileSync: run } = process.getBuiltinModule("child_process");',
+      'import * as cp from "node:child_process";\nconst { execFileSync: run } = cp;',
+    ];
+    for (const declaration of sources) {
+      const lines = [declaration, 'run("git", ["status"]);'].join("\n");
+      const { findings } = inspectFixture({ [path]: lines });
+      expect(findings, declaration).toContainEqual({
+        path,
+        line: lines.split("\n").length,
+        command: "status",
+      });
+    }
+  });
+
+  it("distinguishes registration work from a deferred Commander action", () => {
+    const path = "src/commands/register.ts";
+    const cli = 'import { register } from "./commands/register.ts"; register(program);';
+    const module = [
+      'import type { Command } from "commander";',
+      'import { execFileSync as run } from "node:child_process";',
+      "export function register(program: Command) {",
+      '  run("git", ["status"]);',
+      '  program.command("setup").action(() => run("git", ["add", "p"]));',
+      "}",
+    ].join("\n");
+    expect(inspectFixture({ [cliPath]: cli, [path]: module }, [cliPath]).findings).toEqual([
+      { path, line: 4, command: "status" },
+    ]);
+  });
+
   it("rejects native child_process launches through aliases, loaders, exports, and callbacks", () => {
     const ordinaryPath = "src/runtime/ordinary-regexp.ts";
     const sources = {

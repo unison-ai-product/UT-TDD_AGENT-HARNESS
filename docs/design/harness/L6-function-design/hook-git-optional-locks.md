@@ -43,7 +43,7 @@ canary.10 の work-guard で起動した `git status --porcelain` は、読み�
 
 ## argv と機械検査
 
-分類は Git の実行ファイルと argv に適用する。Git の global option `-C <root>` があればそれを除いて subcommand と副作用を確認する。読み取りは既存の `status --porcelain`、`diff` の読み取り形、`rev-parse`、`log`、`show`、`ls-tree`、`ls-files`、`cat-file` と `remote get-url` のように、index・ref・作業ツリー・設定へ明示的に書き込まない形に限る。Git が stat cache を更新する optional lock は分類を変えない。`remote add` やファイルを出力する `diff --output` は読み取り形に含めない。共通 runner は `src/runtime/hook-read-only-git.ts` の export `runHookReadOnlyGit` を宣言で識別する。runner 内で第1引数を `execFileSync("git", args, ...)` に渡す単一の起動だけを許す。呼び出し元ではリテラルの既知の読み取り subcommand と引数を照合し、書き込み形と未解決の argv を拒む。
+分類は Git の実行ファイルと argv に適用する。Git の global option `-C <root>` があればそれを除いて subcommand と副作用を確認する。読み取りは既存の `status --porcelain`、`diff` の読み取り形、`rev-parse`、`log`、`show`、`ls-tree`、`ls-files`、`cat-file` と `remote get-url` のように、index・ref・作業ツリー・設定へ明示的に書き込まない形に限る。Git が stat cache を更新する optional lock は分類を変えない。`remote add` やファイルを出力する `diff --output` は読み取り形に含めない。共通 runner は `src/runtime/hook-read-only-git.ts` の export `runHookReadOnlyGit` を宣言で識別する。runner 内で第1引数を `execFileSync("git", args, ...)` に渡す単一の起動だけを許す。runner の別名への格納・引数渡し・間接呼び出しは未解決として検出する。モジュール初期化から実行される関数、即時関数、Promise executor と登録されたメソッドも検査する。呼び出し元ではリテラルの既知の読み取り subcommand と引数を照合し、書き込み形と未解決の argv を拒む。
 
 書き込みは `add`、`commit`、`update-index`、`stash`、`mv`、`rm`、`reset`、`restore`、`checkout`、`switch`、`merge`、`rebase`、`cherry-pick`、`apply`、`update-ref` など、意図して Git の状態を変えるもの。現行の対象 hook に許可する書き込みは確認されていない。将来、契約上必要な書き込みを許可する場合は、呼び出し文の直前に `// ut-tdd:git-write <subcommand>: <reason>` を置き、単一検査は同じリテラル subcommand、書き込み分類、非空の理由の3点を照合する。読み取りや未分類の起動に marker は適用できない。 `apply --check`、`--stat`、`--numstat`、`--summary` は確認または集計だけなら読み取りに含め、`--apply` などにより実際に適用される形を書き込みに分類する。機械検査で分類できない raw Git 起動は不合格とする。
 
