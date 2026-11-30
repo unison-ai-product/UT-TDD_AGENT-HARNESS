@@ -1,16 +1,19 @@
 ---
 layer: L6
 artifact_type: design_doc
-status: confirmed
+status: draft
 sub_doc: function-spec
 artifact_role: topic_ci_job_split
 pair_artifact: docs/test-design/harness/L7-ci-job-split-test-design.md
 parent_doc: docs/design/harness/L5-detailed-design/internal-processing.md
 issue: 1981
+revised_issue: 2072
 created: 2026-11-25
 ---
 
 > **L6 contract marker**: 本書は CI workflow の構造の契約であり、新しい実装関数を持たない。判定は、workflow YAML から取り出した実行計画 `extractExecutionPlan(workflow, lane, event) => CheckEntry[]` と、固定した manifest `tests/fixtures/ci/harness-check-contract.json` の比較で行う。pre: workflow は `.github/workflows/harness-check.yml`。post: 計画が manifest と集合で一致する (欠落・重複・条件の反転・環境の差はすべて不一致)。oracle は `docs/test-design/harness/L7-ci-job-split-test-design.md` の `U-CISPLIT-001`〜`012` が固定する。新しい管理機構は足さない (ADR-001 決定 4)。
+>
+> **改訂 (2026-11-30、#2072、UTV4-FR-064 / AC-077)**: §9 以降で、単位の選択実行の契約を足す。足す関数は 2 つで、`deriveUnitSelection` (影響導出、§11) と `admitUnitRun` (単位の結果の受け入れ、§13) である。どちらも純関数であり、入出力は §11・§13 が定める。選択は shadow mode (選択案を計算して記録するだけで、実行する単位は常に全単位) であり、実際に単位を省く有効化は本書の範囲外である (§14)。oracle は `CANDIDATE-U-CISPLIT-013`〜`023` (正式 ID への昇格は Red PR)。
 
 # harness-check の Linux job を責務ごとに分ける - 機能設計 (Issue #1981)
 
@@ -189,3 +192,177 @@ manifest は、検査 1 件を 1 つのエントリとする配列を、`lane` (
 - oracle baseline ratchet の shell (約 90 行) を `scripts/` の薄い入口へ出す整理は、#1981 の別 PR で行う。整理の PR は、manifest の `command` の記述を同じ PR で更新して比較を通す。
 - branch protection の設定変更。必須 check 名は `harness-check` のままである。
 - 実装 (job の分割) は Green PR で行う。本書は契約だけである。
+- 選択の有効化 (実際に単位を省く変更) は §14。
+
+## 9. 受入 UTV4-AC-077 (a)〜(j) の置き場 (#2072)
+
+要件 UTV4-FR-064 の受入 UTV4-AC-077 の 10 条件を、本書の節と oracle に 1 対 1 で置く。(f) は #1981 で凍結済みで、変更しない。
+
+| AC-077 | 条件の要旨 | 期待 | 置き場 | oracle |
+|---|---|---|---|---|
+| (a) | 差分から影響するテストと AT を出す | 影響しないと判断した根拠も出る。グラフは HEAD から計算し直す | §11 | `CANDIDATE-U-CISPLIT-014` |
+| (b) | 宣言されていない依存がある | 影響ありとして扱う | §11.3 | `CANDIDATE-U-CISPLIT-015` |
+| (c) | 全回帰との一致を示さずに検査を省く | deny する | §12、§13 | `CANDIDATE-U-CISPLIT-016` |
+| (d) | stable へ昇格する | 全受入が走る | §11.4 | `CANDIDATE-U-CISPLIT-017` |
+| (e) | 一致が示された後、文書だけの変更で、関係しない単位が回る | 回らない | §11.5 | `CANDIDATE-U-CISPLIT-018` |
+| (f) | 単位を選べない変更が、一部の単位だけで merge できる | 全単位を要求する | §5 (既存) | `U-CISPLIT-006` |
+| (g) | main への merge 後、またはリリースの前に、一部の単位だけを回す | 全単位が回る。一部だけなら deny する | §10、§13 | `CANDIDATE-U-CISPLIT-019` |
+| (h) | 別 HEAD の単位結果で merge 判定をする | deny する | §13 | `CANDIDATE-U-CISPLIT-020` |
+| (i) | 単位に分けた後のテストの件数が、分ける前より少ない | fail-close する | §13 | `CANDIDATE-U-CISPLIT-021` |
+| (j) | 一致が示され、単位を選べる PR で、影響ありと導いた単位を回さずに merge しようとする | merge gate が deny する | §13 | `CANDIDATE-U-CISPLIT-022` |
+
+加えて、`CANDIDATE-U-CISPLIT-013` が §10.1 の fail-fast の読みを、`CANDIDATE-U-CISPLIT-023` が §14 の shadow mode の不変条件を固定する。
+
+既存の仕組みとの分担 (複製しない): 結果の exact HEAD への束縛 (run・attempt・HEAD の不一致は `attempt_binding_mismatch`) と shard の集合の等価性は、`docs/design/harness/L6-function-design/function-spec.md` の Windows shard の決定と `src/lint/windows-ci-shard-admission.ts`、`src/github/windows-ci-shard-partition.ts` が持つ。本書は、この規則を Windows の 3 shard から 6 単位の全体へ広げる (§13)。
+
+## 10. fail-fast の読みと、event ごとの全単位
+
+### 10.1 fail-fast の読み (要件原文との差の扱い)
+
+要件 FR-064 の本文は「CI は検査ごとに独立した単位へ並列分割し、fail-fast を入れて、省略せずに短くする」である。一方、`harness-check-windows` の `strategy` は `fail-fast: false` で、これを `docs/design/harness/L6-function-design/function-spec.md` の決定 4、`tests/windows-ci-shard-red.test.ts`、`src/lint/github-ci-windows-shard.ts` が固定している (`true` や省略は不一致として拒否する)。
+
+食い違いは、「fail-fast」が指す軸が違うことから生じる。出自の #729 の題は「軽量 check を重い脚より先に回し、軽量失敗で即返す」であり、これは **単位の間** の話である。`strategy.fail-fast` は **matrix の中の shard** を打ち切るかどうかである。本書は次のとおり読み、`fail-fast: false` を維持する。
+
+- 要件の fail-fast は「軽量な単位の失敗を、重い単位の完了を待たずに知らせる」ことである。#1981 の分割 (§2、`harness-check-pr-discipline` と `harness-check-static` は約 1 分で結果が出る) がこれを満たす。
+- 「省略せずに」と矛盾する運用はしない。軽量な単位が落ちても、重い単位を `needs` で止めず、打ち切りもしない。重い単位の結果を落とすと、1 回の run で全種類の失敗を見る (function-spec の決定 4、#1981 の目的) ことができなくなる。
+- 具体の形: `harness-check-pr-discipline` と `harness-check-static` は、`classify` 以外に `needs` を持たない。重い単位 (`harness-check-linux`、`harness-check-windows`、`node-generation-*`) は、この 2 つの軽量な単位に `needs` を持たない。`harness-check-windows` の `strategy` は `fail-fast: false` のままである。集約 (§5) は全単位の `result` を判定する。
+
+AC-077 の (a)〜(j) に fail-fast の項は無い。要件の本文の「fail-fast」を、この読みに合わせて明確にする文言の改訂は、要件側の follow-up とする (本 PR では要件を書き換えない)。この読みは function-spec の決定 4 から一意に決まり、複数の案が残る trade-off ではない。
+
+### 10.2 event ごとの全単位
+
+lane の判定 (`doc` / `full`、§4) は、`pull_request` の event にだけ適用する。それ以外の event (`push` to `main`、`workflow_dispatch`、`schedule`、merge queue) は、diff の範囲に依らず lane を `full` に固定し、全単位を回す。
+
+現状 (実測) は、`push` でも `before...sha` の diff で lane を決める (`src/github/change-lane.ts` の `resolveChangeDiffRange`)。このため、文書だけの変更を main へ merge すると、main の run が doc lane になり得る。これは AC-077 の (g) (main への merge 後は全単位) と食い違う。食い違いは、選択実行とは独立の既存挙動であり、本節で固定する。代償は、文書だけの merge でも main では全単位が回ることである。
+
+リリースの前は、リリース対象の exact HEAD について、全単位を実行した run の結果だけを使う (§13 の `admitUnitRun` が、`purpose = release` で一部だけの run を deny する)。
+
+## 11. 影響導出 `deriveUnitSelection`
+
+### 11.1 入出力
+
+```
+deriveUnitSelection(input) => UnitSelection
+input = {
+  changedFiles: string[],            // 変更 path (正規化済み)
+  graph: ImpactGraph,                // §11.2。呼び出しごとに HEAD から計算する
+  purpose: "pr" | "main-push" | "release" | "stable-promotion",
+  equivalence: EquivalenceEvidence | null,  // §12。null は「一致が示されていない」
+  enabled: boolean                   // 選択の有効化 (§14)。workflow は常に false を渡す
+}
+UnitSelection = {
+  proposed_units: Unit[],            // 影響ありと導いた単位 (選択案)
+  excluded: { unit: Unit, basis: string }[],    // 影響しないと判断した単位と、その根拠
+  reasons: { unit: Unit, because: string[] }[], // 影響ありの単位の根拠 (どの path から導いたか)
+  applied_units: Unit[]              // 実際に回す単位
+}
+Unit = §2 の 6 単位の job ID
+```
+
+- `proposed_units` と `excluded` は、全 6 単位を重複なく分ける。
+- `applied_units` は、`purpose` が `pr` で、`enabled` が `true` で、`equivalence` が有効 (§12) のときだけ `proposed_units` に等しい。それ以外はすべて全 6 単位である。
+- `classify` と `harness-check` (集約) は単位ではないので、`applied_units` に入れない (常に実行する、§2)。
+
+### 11.2 グラフ (HEAD から毎回、DB を使わない)
+
+グラフは、tracked file だけから決定的に組む。`harness.db` (CI には無い) を読まない。変更ファイルの path から、影響を受けるテストファイル (import の依存、`docs/design` と `docs/test-design` の pair、テストが読む fixture)、そこから単位 (§2) への対応を引く。
+
+- 呼び出しのたびに HEAD の tree から計算し直す。保存したグラフ・過去の run のグラフを読まない (AC-077 (a) の「グラフは HEAD から計算し直す」)。
+- 入力 (tree) が同じなら出力は同じ (決定的)。
+- 既存の `src/graph/loader.ts` は読めない・parse できない場合に空集合へ倒す (fail-open) が、本関数では逆にする。読めない・解釈できない参照は「宣言されていない依存」として扱う (§11.3)。
+
+### 11.3 宣言されていない依存と、必ず全単位になる変更 (fail-close)
+
+次はすべて、影響ありとして扱い、全 6 単位を `proposed_units` にする。
+
+- グラフにどの単位との対応も無い path (宣言されていない依存、AC-077 (b))。
+- 読めない・解釈できない参照を含む path。
+- `.github/` の下、選択ロジック自身 (`deriveUnitSelection` と `admitUnitRun` の置き場)、`package.json`、lockfile、`tsconfig`・lint・vitest の設定、`scripts/`、`tests/fixtures/ci/` の変更。
+- 変更ファイルが 0 件、または path を解決できない場合。
+
+単調性: 変更ファイルを足しても、`proposed_units` は縮まない。
+
+### 11.4 stable への昇格
+
+`purpose` が `stable-promotion` (と `main-push`、`release`) のときは、`proposed_units` を全 6 単位とし、全受入 (AT) を回す対象にする。差分による省略が、security など重い受入を飛ばす穴にならない (AC-077 (d))。
+
+### 11.5 文書だけの変更 (一致が示された後)
+
+一致が示され (§12)、選択が有効 (§14) で、`purpose` が `pr` のとき、グラフが「どの単位のテストも読まない」と宣言している文書だけの変更では、関係しない単位は `applied_units` に入らない (AC-077 (e))。
+
+どの文書がどの単位に読まれるかは、グラフが決める。現行の doc lane (`src/shared/change-lane.ts` の `DOC_LANE_PREFIXES` の 4 prefix の `*.md`) は、この「読まれない文書」の最初の集合である。`docs/design/` と `docs/test-design/` は、pair-freeze や doc-split の検査が読むため、読まれる文書であり、doc lane にしない。
+
+実測 (設計の入力): 2026-11-30 の PR #2050 は `docs/design/harness/L6-function-design/unused-export-lint.md` と `docs/test-design/harness/L7-unused-export-lint-test-design.md` だけを変えて `lane = full` になった。この判定は fail-close どおりで、誤りではない。windows 3/3 で `tests/doc-split-integration.test.ts` の `beforeAll` が 60 秒で時間切れになったのは、選択の誤りではなく、Windows の準備 hook が時間切れになる既存の問題 (#1809、#1956) である。本書は、この flaky を隠すために doc lane の prefix を広げない。なお、全単位が回る限り、この種の flaky は選択案の外では起きない。選択を有効にした後に、選択の外の単位で flaky が落ちた場合は、見逃しとして数える (§12.2)。
+
+## 12. 全回帰との一致の証跡
+
+「一致」とは、選択案 (`proposed_units`) が、全単位を回した結果と同じ判定を出すことを、実際の run で示したものである。
+
+### 12.1 記録 (shadow mode で run ごとに 1 件)
+
+```
+EquivalenceRecord = {
+  head_sha, run_id, run_attempt,
+  rule_digest,                       // §12.2
+  proposed_units: Unit[],
+  results: { unit, result: "success" | "failure" | "cancelled" | "skipped" }[],  // 全 6 単位の実際の結果
+  denominators: { unit, test_files: number, test_cases: number }[]               // §13 の (i)
+}
+```
+
+- 各記録は `head_sha` と `run_id` / `run_attempt` に束縛する (既存の `attempt_binding_mismatch` と同じ規則)。
+- 記録は、選択案を計算して書くだけであり、単位を省かない (shadow mode、§14)。
+
+### 12.2 有効性と合格条件
+
+証跡の有効性は、HEAD ではなく **選択ルールの digest** に束縛する。`rule_digest` は、選択関数、グラフの対応表、workflow の job 構成の内容から求める。commit のたびに証跡が失効すると、分母が増えないためである。ルールを変えると digest が変わり、古い記録は無効になる。
+
+`EquivalenceEvidence` は、現行の `rule_digest` に一致する記録の集合である。次をすべて満たすときだけ有効とする。
+
+- **見逃しが 0**: 失敗した (`failure`) 単位が、すべてその run の `proposed_units` に入っていた。選択案の外で単位が落ちた場合は、見逃し (miss) として数える。flaky であっても、手で除外しない (除外の入力を持たない)。
+- **失敗した run を別に数える**: 緑の run は弱い証拠である。合格には、記録の数 (`min_runs`) と、失敗を含む run の数 (`min_failed_runs`) の両方が、閾値以上であることを求める。
+- 閾値が未設定のときは無効とする (fail-close)。閾値の値は本書では決めない。有効化の Issue (§14) が、実測に基づいて決める。
+
+## 13. 単位の結果の受け入れ `admitUnitRun`
+
+```
+admitUnitRun(run, expect) => { ok: true } | { ok: false, reason, affected: string[] }
+run = { head_sha, run_id, run_attempt, event, purpose, selection: UnitSelection,
+        equivalence: EquivalenceEvidence | null,
+        results: { unit, result, head_sha, run_id, run_attempt }[],
+        denominators: { unit, test_files, test_cases }[] }
+expect = { head_sha, baseline_denominator: { test_files, test_cases } }
+```
+
+集約 job (§5) の step が呼ぶ。`ok: false` のときは、集約 job を失敗させる。集約 `harness-check` は必須 check なので、merge gate (`ut-tdd pr merge`、`docs/design/harness/L6-function-design/merge-gate-check-run-selection.md`) は、この結果を既存の経路で受けて deny する。merge gate に新しい判定を足さない。
+
+拒否の理由 (`reason`) は次のとおりである。判定の順序は上から。
+
+| reason | 条件 | AC-077 |
+|---|---|---|
+| `unit_head_mismatch` | いずれかの単位の結果の `head_sha`・`run_id`・`run_attempt` が、`expect` や他の単位と違う (別 HEAD・別 run の結果を混ぜた) | (h) |
+| `partial_units_on_full_required` | `event` が `pull_request` 以外、または `purpose` が `main-push` / `release` / `stable-promotion` で、`applied_units` が全 6 単位でない | (g) |
+| `omitted_without_equivalence` | `applied_units` が全 6 単位でないのに、`equivalence` が無効 (§12.2) | (c) |
+| `affected_unit_not_run` | `proposed_units` に入っている単位の `result` が `skipped` か欠落している (影響ありと導いたのに回していない)。`failure` と `cancelled` は §5 が受ける | (j) |
+| `denominator_shrunk` | 全単位の `denominators` の和が、`baseline_denominator` より少ない。分母が欠けている・読めない場合も同じ | (i) |
+
+- (f) の「単位を選べない変更は全単位を要求する」は、§5 の判定が既に受けている。`admitUnitRun` は §5 の判定を置き換えない。
+- `baseline_denominator` は、同じ exact HEAD の全テストを、単位に依らず独立に列挙して求める (`vitest list` の件数)。単位に分けた後の実行件数は、これを下回ってはならない。
+
+## 14. shadow mode と有効化
+
+このリポジトリは、canary.13 の時点で選択実行を **有効にしない**。
+
+- `deriveUnitSelection` は、選択案と除外の根拠を計算し、`EquivalenceRecord` に書く。`enabled` は workflow から常に `false` で渡され、実行する単位は常に全 6 単位である。
+- `enabled = true` を workflow に書く変更は、検査を弱める変更であり、本書の範囲外とする。別の Issue で、閾値 (§12.2) を実測に基づいて決め、本書と L7 を改訂し、非著者の review を通してから行う。
+- `CANDIDATE-U-CISPLIT-023` が、workflow が `enabled` に `true` を渡さないこと、記録が書かれること、`rule_digest` が束縛されることを固定する。
+- 記録の蓄積先 (run をまたいで `min_runs` を数える置き場) は、本書では決めない。有効化の Issue が決める。canary.13 の出口は、記録が run ごとに書かれることまでである。
+
+## 15. 既存の参照の追従 (Green PR で扱う)
+
+§10.2 の変更 (`pull_request` 以外は lane を `full` に固定) で、次を同じ Green PR で追従させる。本書では中身を変えない。
+
+- `src/github/change-lane.ts` の `push` の分岐と、`tests/change-lane.test.ts` の `push` の diff 範囲を解決するケース (lane の判定の対象を `pull_request` に限る)。
+- `harness-check-windows` の `classify` step (独立に分類する、§4.3)。`push` では `full` を返すようにする。
+- §6 の manifest の組 (`doc` × `push`)。この組は到達しなくなる。manifest から外すか、`full` × `push` と同じ扱いにするかは、Green の前に決める (`U-CISPLIT-001` の 4 組の定義に影響する)。
+- `harness-check.yml` の冒頭コメントの lane の記述 (`tests/change-lane.test.ts` が parse する部分は残す)。
