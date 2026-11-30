@@ -9,6 +9,10 @@ import {
   workGuardInput,
 } from "./support/runtime-hook-git-fixture.ts";
 
+// This process budget covers a full fixture CLI startup, without the host's hook timer.
+const parityProcessTimeoutMs = 60_000;
+const parityCaseTimeoutMs = 2 * parityProcessTimeoutMs + 10_000;
+
 const statusCases = [
   ["staged", "staged.txt", "M  staged.txt"],
   ["unstaged", "unstaged.txt", " M unstaged.txt"],
@@ -60,7 +64,7 @@ describe("work-guard decisions for real Git porcelain", () => {
       env,
       input: workGuardInput(path),
       encoding: "utf8",
-      timeout: 25_000,
+      timeout: parityProcessTimeoutMs,
       windowsHide: true,
     });
     expect(result.error).toBeUndefined();
@@ -68,23 +72,29 @@ describe("work-guard decisions for real Git porcelain", () => {
     return result;
   }
 
-  it.each(
-    statusCases,
-  )("CANDIDATE-U-HGIT-001 denies a foreign %s edit in both entrypoints", (_case, path) => {
-    for (const args of Object.values(workGuardEntrypoints)) {
-      const result = decide(args, path);
-      expect(result.status, result.stderr).toBe(2);
-      expect(result.stderr).toContain("[ut-tdd-work-guard] BLOCK:");
-      expect(result.stderr).toContain(path);
-    }
-  });
+  it.each(statusCases)(
+    "CANDIDATE-U-HGIT-001 denies a foreign %s edit in both entrypoints",
+    (_case, path) => {
+      for (const args of Object.values(workGuardEntrypoints)) {
+        const result = decide(args, path);
+        expect(result.status, result.stderr).toBe(2);
+        expect(result.stderr).toContain("[ut-tdd-work-guard] BLOCK:");
+        expect(result.stderr).toContain(path);
+      }
+    },
+    parityCaseTimeoutMs,
+  );
 
-  it("keeps clean paths and the original rename path allowed", () => {
-    for (const args of Object.values(workGuardEntrypoints)) {
-      expect(decide(args, "clean.txt").status).toBe(0);
-      expect(decide(args, "rename.txt").status).toBe(0);
-    }
-  });
+  it(
+    "keeps clean paths and the original rename path allowed",
+    () => {
+      for (const args of Object.values(workGuardEntrypoints)) {
+        expect(decide(args, "clean.txt").status).toBe(0);
+        expect(decide(args, "rename.txt").status).toBe(0);
+      }
+    },
+    2 * parityCaseTimeoutMs,
+  );
 });
 
 describe.skipIf(process.platform !== "win32")("interrupted work-guard Git child on Windows", () => {
