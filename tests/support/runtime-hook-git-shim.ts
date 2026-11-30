@@ -16,18 +16,17 @@ using System.Linq;
 using System.Text;
 
 public static class GitShim {
-  static string Decode(string value) { return Encoding.UTF8.GetString(Convert.FromBase64String(value)); }
   static string Encode(string value) { return Convert.ToBase64String(Encoding.UTF8.GetBytes(value)); }
   static string Quote(string value) {
     if (value.Length > 0 && value.IndexOfAny(new char[] {' ', '\t', '"'}) < 0) return value;
-    var result = new StringBuilder("\\\"");
+    var result = new StringBuilder(((char)34).ToString());
     var slashes = 0;
     foreach (var character in value) {
       if (character == '\\\\') { slashes++; continue; }
       if (character == '"') { result.Append('\\\\', slashes * 2 + 1).Append('"'); slashes = 0; continue; }
       result.Append('\\\\', slashes).Append(character); slashes = 0;
     }
-    result.Append('\\\\', slashes * 2).Append('\\\"');
+    result.Append('\\\\', slashes * 2).Append((char)34);
     return result.ToString();
   }
   public static void Main() {
@@ -60,7 +59,9 @@ function findRealGit(): string {
   const args = process.platform === "win32" ? ["git.exe"] : ["git"];
   const result = spawnSync(command, args, { encoding: "utf8", windowsHide: true });
   if (result.error || result.status !== 0) {
-    throw new Error(`Could not find the native Git executable: ${result.error?.message ?? result.stderr}`);
+    throw new Error(
+      `Could not find the native Git executable: ${result.error?.message ?? result.stderr}`,
+    );
   }
   const executable = result.stdout.split(/\r?\n/).find((path) => path.length > 0);
   if (!executable || !existsSync(executable)) throw new Error("Git executable path was not found");
@@ -85,14 +86,32 @@ function compileWindowsShim(directory: string): void {
     "$ErrorActionPreference = 'Stop'",
     "Add-Type -Path $SourcePath -OutputAssembly $OutputPath -OutputType ConsoleApplication",
   ].join("\r\n");
-  writeFileSync(compilePath, Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from(`${script}\r\n`)]));
-  const compile = spawnSync(powershell, ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", compilePath, sourcePath, executablePath], {
-    encoding: "utf8",
-    timeout: 30_000,
-    windowsHide: true,
-  });
+  writeFileSync(
+    compilePath,
+    Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from(`${script}\r\n`)]),
+  );
+  const compile = spawnSync(
+    powershell,
+    [
+      "-NoProfile",
+      "-NonInteractive",
+      "-ExecutionPolicy",
+      "Bypass",
+      "-File",
+      compilePath,
+      sourcePath,
+      executablePath,
+    ],
+    {
+      encoding: "utf8",
+      timeout: 30_000,
+      windowsHide: true,
+    },
+  );
   if (compile.error || compile.status !== 0 || !existsSync(executablePath)) {
-    throw new Error(`Could not compile the native Git shim: ${compile.error?.message ?? compile.stderr}`);
+    throw new Error(
+      `Could not compile the native Git shim: ${compile.error?.message ?? compile.stderr}`,
+    );
   }
   writeFileSync(configPath, `${findRealGit()}\n${join(directory, "invocations.log")}\n`, "utf8");
 }
@@ -125,7 +144,8 @@ export function createRuntimeGitShim(directory: string): GitShim {
   if (process.platform === "win32") compileWindowsShim(directory);
   else writePosixShim(directory);
 
-  const originalPath = Object.entries(process.env).find(([key]) => key.toLowerCase() === "path")?.[1] ?? "";
+  const originalPath =
+    Object.entries(process.env).find(([key]) => key.toLowerCase() === "path")?.[1] ?? "";
   const pathValue = [directory, originalPath].filter(Boolean).join(delimiter);
   const env: NodeJS.ProcessEnv = { ...process.env, PATH: pathValue };
   for (const key of Object.keys(env)) if (key.toLowerCase() === "path") delete env[key];

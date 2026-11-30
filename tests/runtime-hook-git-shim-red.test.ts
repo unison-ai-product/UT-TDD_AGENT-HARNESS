@@ -3,8 +3,8 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { readHookGitInvocations } from "./support/hook-git-entry-closure.ts";
-import { createRuntimeGitShim } from "./support/runtime-hook-git-shim.ts";
 import { gitFixture } from "./support/runtime-hook-git-fixture.ts";
+import { createRuntimeGitShim } from "./support/runtime-hook-git-shim.ts";
 import { workspaceRead } from "./support/workspace-roots.ts";
 
 const hookProcessTimeoutMs = 60_000;

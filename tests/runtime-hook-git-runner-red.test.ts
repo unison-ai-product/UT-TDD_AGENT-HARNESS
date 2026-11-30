@@ -28,6 +28,7 @@ type ChildObservation = {
 };
 
 type Runner = (args: string[], options: Record<string, unknown>) => unknown;
+type GuardSpawnResult = { error?: Error; status: number | null; stderr: string };
 
 type RunnerImport =
   | { kind: "loaded"; url: string; run: unknown }
@@ -71,7 +72,7 @@ async function importRunner(url: string): Promise<RunnerImport> {
     const module = (await import(url)) as { runHookReadOnlyGit?: unknown };
     return { kind: "loaded", url, run: module.runHookReadOnlyGit };
   } catch (error) {
-    const failure = error as NodeJS.ErrnoException;
+    const failure = error as Error & { code?: string; url?: string };
     if (failure.code === "ERR_MODULE_NOT_FOUND" && failure.url === url) {
       return {
         kind: "missing-module",
@@ -88,7 +89,7 @@ describe("HGIT-005 hook Git runner runtime contract", () => {
   let fixture: ReturnType<typeof gitFixture>;
   let runnerImport: RunnerImport;
   let runnerUrl: string;
-  let productionGuard: ReturnType<typeof spawnSync>;
+  let productionGuard: GuardSpawnResult;
   let productionRead: ChildObservation | null;
 
   beforeAll(async () => {

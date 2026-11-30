@@ -9,6 +9,11 @@ import {
   extractHookGitInvocations,
   readHookGitEntries,
 } from "./support/hook-git-entry-closure.ts";
+import {
+  directExecutableCorpus,
+  nativeBindingCorpus,
+  runnerReferenceCorpus,
+} from "./support/hook-git-inventory-corpus.ts";
 import { workspaceRead } from "./support/workspace-roots.ts";
 
 const entryPath = "src/fixture-hook.ts";
@@ -135,114 +140,16 @@ describe("HGIT-004 rule 3: static deny-by-default corpus", () => {
   });
 
   it("denies aliases, indirect uses, member calls, and unbound runner names", () => {
-    const cases: Array<{
-      readonly name: string;
-      readonly source: string;
-      readonly line: number;
-      readonly path?: string;
-    }> = [
-      {
-        name: "local alias",
-        source: `${runnerImport}\nconst alias = runHookReadOnlyGit; alias(["status"]);`,
-        line: 2,
-      },
-      {
-        name: "argument passing",
-        source: `${runnerImport}\ninvoke(runHookReadOnlyGit);`,
-        line: 2,
-      },
-      {
-        name: "call member",
-        source: `${runnerImport}\nrunHookReadOnlyGit.call(null, ["status"]);`,
-        line: 2,
-      },
-      {
-        name: "apply member",
-        source: `${runnerImport}\nrunHookReadOnlyGit.apply(null, [["status"]]);`,
-        line: 2,
-      },
-      {
-        name: "bind member",
-        source: `${runnerImport}\nrunHookReadOnlyGit.bind(null)(["status"]);`,
-        line: 2,
-      },
-      {
-        name: "stored property",
-        source: `${runnerImport}\nconst holder = { runHookReadOnlyGit };`,
-        line: 2,
-      },
-      {
-        name: "computed namespace member",
-        source: `${runnerImport}\nnamespace["runHookReadOnlyGit"](["status"]);`,
-        line: 2,
-      },
-      {
-        name: "reassignment",
-        source: `${runnerImport}\nrunHookReadOnlyGit = replacement;`,
-        line: 2,
-      },
-      {
-        name: "unbound default-denial",
-        source: 'function unused() { runHookReadOnlyGit(["status"]); }',
-        line: 1,
-      },
-      {
-        name: "import alias",
-        source: 'import { runHookReadOnlyGit as run } from "./runtime/hook-read-only-git.ts";\nrun(["status"]);',
-        line: 1,
-      },
-      {
-        name: "namespace import and property use",
-        source: 'import * as runner from "./runtime/hook-read-only-git.ts";\nrunner.runHookReadOnlyGit(["status"]);',
-        line: 2,
-      },
-      {
-        name: "named re-export",
-        source: 'export { runHookReadOnlyGit } from "./runtime/hook-read-only-git.ts";',
-        line: 1,
-      },
-      {
-        name: "star re-export",
-        source: 'export * from "./runtime/hook-read-only-git.ts";',
-        line: 1,
-      },
-      {
-        name: "namespace re-export",
-        source: 'export * as runner from "./runtime/hook-read-only-git.ts";',
-        line: 1,
-      },
-      {
-        name: "callback argument in a nested function",
-        source: `${runnerImport}\nfunction register() { invoke(runHookReadOnlyGit); }`,
-        line: 2,
-      },
-      {
-        name: "IIFE call",
-        source: `${runnerImport}\n(() => runHookReadOnlyGit(["status"]))();`,
-        line: 2,
-      },
-      {
-        name: "Promise callback",
-        source: `${runnerImport}\nnew Promise(() => runHookReadOnlyGit(["status"]));`,
-        line: 2,
-      },
-      {
-        name: "registered callback member",
-        source: `${runnerImport}\nprocess.on("exit", runHookReadOnlyGit);`,
-        line: 2,
-      },
-    ];
-
-    for (const fixture of cases) {
+    for (const fixture of runnerReferenceCorpus()) {
       const result = inspectFixture({
         [entryPath]: fixture.source,
         [hookReadOnlyGitPath]: runner,
       });
       expect(result.findings, fixture.name).toContainEqual({
-        path: fixture.path ?? entryPath,
+        path: entryPath,
         line: fixture.line,
-        symbol: "runHookReadOnlyGit",
-        reason: runnerReason,
+        symbol: fixture.symbol,
+        reason: fixture.reason,
       });
     }
   });
