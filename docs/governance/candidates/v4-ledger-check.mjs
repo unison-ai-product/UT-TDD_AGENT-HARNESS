@@ -260,9 +260,9 @@ const readLines = (name) => {
 };
 const classOf = (fr, line) => {
   const cell = (line.split("|")[2] ?? "").trim();
-  if (cell.startsWith("【2026-11-12 簡素化")) return "簡素化";
-  if (cell.startsWith("【2026-11-12 先送り")) return "先送り";
-  if (cell.startsWith("【2026-11-12 撤回")) return "撤回";
+  if (/^【\d{4}-\d{2}-\d{2} 簡素化/.test(cell)) return "簡素化";
+  if (/^【\d{4}-\d{2}-\d{2} 先送り/.test(cell)) return "先送り";
+  if (/^【\d{4}-\d{2}-\d{2} 撤回/.test(cell)) return "撤回";
   if (cell.startsWith("【")) fail(`${fr}: 行頭の印が 簡素化 / 先送り / 撤回 のどれでもない`);
   return "残す";
 };
