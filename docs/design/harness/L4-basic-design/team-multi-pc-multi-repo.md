@@ -51,8 +51,9 @@ related_issues: [1330, 593]
   - path lease は V4D-056 で撤回済みである (requests の撤回表、acceptance の撤回表 AC-008 / AC-009)。本書は lease を作らない。
   - 2026-11-12 の簡素化より前の版は、チケット本文を tracked ファイルとし、claim を origin の調整用 ref の CAS としていた。
     この 2 点は撤回した (§4.1、§9)。review の request / receipt の調整用 ref (§4.2、#530) は別の機構であり、維持する。
-- #593 (利用者・権限 registry) は人間 principal の source を GitHub の login にする。本書の操作者の識別はこれに合わせる。
-  本書は識別だけを定め、権限 (authorization) は変えない。権限を変える実装は #593 の規則どおり、着手前に PO の承認を取る。
+- `UTV4-FR-075` (利用者・権限 registry。旧 #593 は 2026-11-12 の簡素化でこの要件に入った) は、人間 principal の
+  source を GitHub の login にする。本書の操作者の識別はこれに合わせる。本書は識別だけを定め、権限 (authorization)
+  は変えない。権限を変える実装は `UTV4-FR-075` の規則どおり、着手前に PO の承認を取る。
 
 ## §2 現状の実測 (main `909b26c77`、2026-10-26)
 
@@ -295,5 +296,5 @@ advisor との相談は 2 回行った (`ut-tdd advisor --decision design --curr
 
 - 互換期間の強制 (§8 末尾) を作るかどうかは、プロダクトの運用方針 (どこまで lockstep を許すか) に属する。本書では
   advisory に留め、A の運用で必要が出たときに PO に諮る。
-- 権限 (authorization) は本書で変えない。他人の assign の付け替えを誰に許すかを権限として絞る場合は、#593 の
+- 権限 (authorization) は本書で変えない。他人の assign の付け替えを誰に許すかを権限として絞る場合は、`UTV4-FR-075` の
   registry の実装と同時に、着手前に PO の承認を取る。
