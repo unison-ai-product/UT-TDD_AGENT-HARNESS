@@ -48,7 +48,7 @@ candidate 009 の将来の integration test は fixture で再現可能な契約
 
 計測 fixture は `runtimeBusRoot` を明示的に検証した fixture 専用 root へ差し替え、既定値や不正値では起動・read/write を拒否する。fixture は hook 開始時と応答時を同じ hook ID 付き JSONL に記録し、独立した host 開始→応答計測も同 ID で対応させる。entry / claim / terminal の stat 対象が無い・ある・ロック中の各条件を含め、cold start と warm 実行を分ける。実 inbox は使用しない。
 
-計測の準備・回収・判定は control lane が担当する。独立した host 側の記録が取れない場合は hook command の開始・応答だけを観測値として記載する。今後の再計測は PO の操作に依存しない手順で行う。
+計測の準備・回収・判定は control lane が担当する。独立した host 側の記録が取れない場合は hook command の開始・応答だけを観測値として記載する。今後の再計測、実装 PR の実機確認、および下記の同一 session の prompt 継続確認では、制御側が拡張同梱の Claude CLI を headless で起動し、隔離 fixture から prompt を送る。PO の操作は不要とする。Windows / VS Code 拡張ホスト固有の所要時間と終了結果は、拡張ホスト側で観測できた分を別に記録する。[同梱 CLI を使った検証記録](https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/2023#issuecomment-7271756679)
 
 2026-11-30 に隔離 fixture を使い、実 Windows / VS Code の Claude Code 拡張で次の3件を観測した。3件とも同じ session で、Claude の応答は継続した。所要は fixture が観測した hook command の開始から応答までである。
 
