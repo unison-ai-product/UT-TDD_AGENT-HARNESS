@@ -47,7 +47,7 @@ lane への依頼の機械可読な形はこれまで存在しない。依頼の
 | `reviewReceipts[]` | `ReviewReceipt` (`pr`、`head`、`kind`、`verdict`、`at`) |
 | `issues[]` | `number`、`state`、`comments[]` (lane への依頼の対象。PR と同じ形) |
 | `comments[]` の要素 | `author`、`createdAt` (編集時刻ではない)、`body` |
-| `thresholds` | §4 の 5 つの値。省略時は既定値 |
+| `thresholds` | §4 の 4 つの値 (`headMismatchMin`、`mergeWaitMin`、`readyNoRequestMin`、`laneRequestMin`)。省略時は既定値。`reviewUnansweredMin` は受け付けず、`DEFAULT_REVIEW_DISPATCH_SLA.verdictMinutes` に従う |
 
 ## 4. 種別としきい値 (数値で固定)
 
@@ -57,7 +57,7 @@ lane への依頼の機械可読な形はこれまで存在しない。依頼の
 | --- | --- | --- | --- | --- | --- | --- |
 | `head-mismatch` | (c) | (b) | PR が OPEN。**古い head** 宛ての review 依頼か verdict があり、**現在の head** 宛ての依頼が無い | `headChangedAt` | **0 分** (検出した時点で出す) | 依頼元の lane (`authorFamily`) |
 | `review-unanswered` | (a) | (a) | PR が OPEN。現在の head 宛ての review 依頼があり、**有効な verdict の受領**が無い (ack / in_review の受領は解消にならない。有効の条件は §4 の注) | 依頼の `requestedAt` | **60 分** (`DEFAULT_REVIEW_DISPATCH_SLA.verdictMinutes` を参照) | 反対側の review 提供者 (`oppositeReviewProvider(authorFamily)`) |
-| `merge-waiting` | (d) | (c) | PR が OPEN、draft でない、`mergeable` が `CONFLICTING` でない、`do-not-merge` ラベルが無い。**現在の head** の closing review の verdict が `PASS`。現在の head の required check が全部成功 | `max(verdict の at, requiredChecks.completedAt)` | **30 分** | `control` |
+| `merge-waiting` | (d) | (c) | PR が OPEN、draft でない、`mergeable` が `CONFLICTING` でない、`do-not-merge` ラベルが無い。**現在の head** の closing review の verdict が `PASS` で、**有効な受領** (下の注と同じ条件。現 head・現 revision の依頼に対する、別 family・依頼以後の `PASS`) であること。現在の head の required check が全部成功 | `max(verdict の at, requiredChecks.completedAt)` | **30 分** | `control` |
 | `ready-no-request` | (e) | (d) | PR が OPEN、draft でない。**どの head 宛てにも** review 依頼が 1 件も無い | `readyAt` | **15 分** | PR の `lane:<name>` ラベル。無ければ `unassigned` (一覧には出す) |
 | `lane-unanswered` | (b) | (e)(f)(g) | OPEN の PR / Issue のコメントに、依頼の印があり、その後に宛先 lane の返事の印が無い | 依頼コメントの `createdAt` | **30 分** | 依頼の印の宛先 lane |
 
@@ -68,7 +68,7 @@ lane への依頼の機械可読な形はこれまで存在しない。依頼の
 - 15 分 (`ready-no-request`): `CLAUDE_INBOX_BACKLOG_WARN_AGE_MS` (未 claim の警告) と同じ 15 分。依頼を出すだけの作業の猶予として十分に短い。
 - 0 分 (`head-mismatch`): 依頼した head と違う head の PR は、その review が無効であり猶予を置く理由が無い。ただし FLAG の是正で push した直後は、現 head への再依頼を出すまで出続ける (それが期待する動作)。
 
-注 (有効な verdict の受領): `review-unanswered` を解消する受領は、`src/feedback/review-dispatch.ts` の受領条件 (`analyzeReviewDispatch`) と同じにする。すなわち 受領の `memoryId`・`pr`・`head`・`reviewRevision` が依頼と一致し、`reviewerFamily` が依頼の `authorFamily` と別で、`at` が依頼の `requestedAt` 以後で、`kind = verdict`。PR と head だけで対応づけない (同じ head の旧 revision の PASS で、新 revision の依頼を消さない)。実装は検出の規則を複製せず、この判定を再利用する。
+注 (有効な verdict の受領): `review-unanswered` を解消する受領と、`merge-waiting` の `PASS` に使える受領は、`src/feedback/review-dispatch.ts` の受領条件 (`analyzeReviewDispatch`) と同じにする。すなわち 受領の `memoryId`・`pr`・`head`・`reviewRevision` が依頼と一致し、`reviewerFamily` が依頼の `authorFamily` と別で、`at` が依頼の `requestedAt` 以後で、`kind = verdict`。PR と head だけで対応づけない (同じ head の旧 revision の PASS で、新 revision の依頼を消さない)。実装は検出の規則を複製せず、この判定を再利用する。
 
 注 (`headChangedAt`): head が変わってからの経過を測るため、起点は **commit の committedDate ではなく**、PR の timeline に記録された head の更新イベント (commit の追加、force push) の `createdAt` のうち現在の head に対応する最新のものとする。取得できないときは `data_incomplete` とする (committedDate で代用しない)。前日に作った commit を 10 分前に push した場合の経過は 10 分である。
 
