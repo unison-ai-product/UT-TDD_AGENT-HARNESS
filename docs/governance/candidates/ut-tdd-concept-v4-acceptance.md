@@ -177,7 +177,7 @@ yes にするのは、失敗すると次のどれかが起きる受入である�
 | UTV4-AC-108 | UTV4-FR-092 | (a) repository が 2 つにまたがる変更の単位を作る。(b) 中央の派生物を消して再生成する。(c) 中央の派生物を直接書き換えて、書き込みの正本にしようとする。(d) 片方の repository の実装が未完のまま単位を閉じる。 | positive / negative テスト | (a) 計画は 1 つ、実装は各 repository に置かれる。(b) 同じ内容に再生成される。(c) 検査で拒否される。(d) 閉じられない | no | 新規 |
 | UTV4-AC-109 | UTV4-FR-093 | (a) 作り置きの環境から隔離環境を起動して作業する。(b) 並行する 2 つの作業が、互いの変更を見ようとする。(c) 作業が終わった後の環境を確かめる。 | positive / negative テスト | (a) 起動して作業が完了する。(b) 見えない。(c) 破棄されている | no | 新規 |
 | UTV4-AC-110 | UTV4-FR-094 | (a) filter に合わない event を受ける。(b) 上限を超えて起動しようとする。(c) 同じ event を 2 回受ける。(d) 隔離環境または権限が無い状態で起動しようとする。 | positive / negative テスト | (a)(b) 起動されず、拒否が履歴に残る。(c) 起動は 1 回だけ。(d) 起動しない | no | 新規 |
-| UTV4-AC-111 | UTV4-FR-095 | (a) 記録に操作者・PC の識別と schema の版の欄が無い。(b) 状態の保存先を、interface を通さずに直接書く。(c) Issue の参照が `#N` だけの形になっている。(d) repository が 1 つで `ut-tdd.product.json` が無い。(e) lease の key に操作者が含まれない。 | negative テスト + 静的な検査 | (a)〜(e) とも静的な検査が fail する。正しい形は pass する | yes | 新規 |
+| UTV4-AC-111 | UTV4-FR-095 | (a) 記録に操作者・PC の識別と schema の版の欄が無い。(b) 状態の保存先を、interface を通さずに直接書く。(c) Issue の参照が `#N` だけの形になっている。(d) repository が 1 つで `ut-tdd.product.json` が無い。(e) 作業の lease (二重着手を防ぐ claim の lease。既存の Stop の refresh lease ではない) の key に操作者が含まれない。 | negative テスト + 静的な検査。実際の移行互換性は UTV4-AC-095 (FR-079) の受入と合わせて確かめる (本 AC は欄と形の静的な検査だけ) | (a)〜(e) とも静的な検査が fail する。正しい形は pass する。UTV4-AC-095 も合格する | yes | 新規 |
 
 ## 受入不要
 
