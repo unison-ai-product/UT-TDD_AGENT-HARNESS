@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import * as projectHook from "../src/lint/project-hook.ts";
 import { BUILTIN_GITHUB_TEMPLATES } from "../src/setup/templates.ts";
-import { workspaceRead } from "./support/workspace-roots.ts";
+import { headSnapshotRoot } from "./support/workspace-roots.ts";
 
 type Hook = {
   async?: unknown;
@@ -44,11 +44,7 @@ const codexIds: readonly HookId[] = [
   "post-tool-use",
   "session-summary",
 ];
-const sourceSnapshotRoot = workspaceRead({
-  id: "HOOKBUDGET-004-008",
-  mode: "head_snapshot",
-  reason: "Static source and mirror hook budgets are read from the detached HEAD snapshot.",
-});
+const sourceSnapshotRoot = headSnapshotRoot();
 const claudeMirror = readFileSync(
   join(sourceSnapshotRoot, "docs/templates/adapter/.claude/settings.json"),
   "utf8",
