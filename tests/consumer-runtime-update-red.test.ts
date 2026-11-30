@@ -10,6 +10,7 @@ import {
 import { dirname, join } from "node:path";
 import { expect, it, vi } from "vitest";
 import * as setupApi from "../src/setup/index.ts";
+import { registerClaudeGuardMigrationOracles } from "./support/consumer-runtime-claude-guard-migration-oracles.ts";
 import {
   copyRuntimeUpdateInstallerCase,
   createRuntimeUpdateFixture,
@@ -44,22 +45,27 @@ describe("consumer runtime update Red candidates", () => {
     if (fixture) removeRuntimeUpdateFixtureTree(fixture.root);
   });
 
-  const runOracle = createRuntimeUpdateOracleRunner(
-    () => fixture,
-    (releaseFixture, installOptions) =>
-      setupApi.installConsumerRuntimeRelease({
-        releaseDirectory: releaseFixture.releaseDir,
-        expectedConsumerDigest: releaseFixture.anchor,
-        consumerRoot: installOptions.consumerRoot,
-        tag: releaseFixture.tag,
-        executingModulePath: join(
-          releaseFixture.releaseDir,
-          setupApi.releaseArtifactFileNames(releaseFixture.tag).compiledEsm,
-        ),
-        runtimeOnly: true,
-        ...(installOptions.fault ? { fault: installOptions.fault } : {}),
-      }),
-  );
+  const installRuntime = (
+    releaseFixture: RuntimeFixture,
+    installOptions: {
+      readonly consumerRoot: string;
+      readonly fault?: (barrier: string) => void;
+    },
+  ) =>
+    setupApi.installConsumerRuntimeRelease({
+      releaseDirectory: releaseFixture.releaseDir,
+      expectedConsumerDigest: releaseFixture.anchor,
+      consumerRoot: installOptions.consumerRoot,
+      tag: releaseFixture.tag,
+      executingModulePath: join(
+        releaseFixture.releaseDir,
+        setupApi.releaseArtifactFileNames(releaseFixture.tag).compiledEsm,
+      ),
+      runtimeOnly: true,
+      ...(installOptions.fault ? { fault: installOptions.fault } : {}),
+    });
+  const runOracle = createRuntimeUpdateOracleRunner(() => fixture, installRuntime);
+  registerClaudeGuardMigrationOracles({ runOracle, installRuntime });
 
   it("U-RTUPD-001: updates main runtime and retains prior generation", async () => {
     await runOracle({
