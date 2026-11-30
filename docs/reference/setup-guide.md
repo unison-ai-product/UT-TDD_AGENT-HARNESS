@@ -105,7 +105,7 @@ GitHub で Pack リポジトリを **Watch → Custom → Releases** に設定�
    node <フォルダ>/<版>.ut-tdd.mjs setup --solo --consumer-runtime-release <フォルダ> --expected-consumer-digest <consumer anchor>
    ```
 
-   成功すると exit 0 で終わり、`.ut-tdd/runtime/activation/active.json` が新しい版を指します。同じ版を指定した場合は `already-installed` で終わり、何も変わりません。
+   成功すると exit 0 で終わり、`.ut-tdd/runtime/activation/active.json` が新しい版を指します。同じ版を指定した場合は `already-installed` で終わり、bundle、`active.json`、履歴は変わりません。ただし、まだ書き換えていない旧い guard 登録が `.claude/settings.json` に残っている場合は、その登録だけを書き換えます。この書き換えを確定できなかった場合は `consumer_runtime_indeterminate` で止まります (下の「Claude の guard 登録の書き換え」)。
 3. §2 の動作確認チェックリストを実行します (最低限、`node .ut-tdd/bin/ut-tdd.mjs doctor --setup-smoke` が `OK (checked=23, failed=0)` になること)。
 
 setup は、次の順で進みます。
@@ -132,9 +132,9 @@ setup は、次の順で進みます。
 | `worktree_entry_options_invalid` | linked worktree で `--consumer-runtime-release` を指定しました。何も書き込まれていません。main root で実行してください |
 | `consumer_runtime_indeterminate` | 切り替えの後始末、復元、または `.claude/settings.json` の書き換えを確定できませんでした。同じコマンドを繰り返さず、標準エラー出力の全文を人に渡してください (§5.1) |
 
-### 新しい clone へ入れ直す手順 (canary.7 以前からの移行、または版上げが失敗したとき)
+### 新しい clone へ入れ直す手順 (canary.6 以前からの移行、または版上げが失敗したとき)
 
-その場での版上げを使えないときの代わりの手順です (canary.7 以前の版から移るとき、または「その場で新しい版へ上げる手順」が失敗したとき)。プロジェクトの新しい clone を作り、そこへ新しい版を入れ直します。
+その場での版上げを使えないときの代わりの手順です (canary.6 以前の版から移るとき、または「その場で新しい版へ上げる手順」が失敗したとき)。プロジェクトの新しい clone を作り、そこへ新しい版を入れ直します。
 
 1. プロジェクトの新しい clone を作ります。commit 済みのファイル (設計文書など) は、clone にそのまま付いてきます (origin から clone する場合は、元の clone の commit を先に push してください)。origin remote が必要な点は §0 と同じです。
 2. 新しい clone で、§1 と同じく `.ut-tdd/` を Git の対象から外します (`echo ".ut-tdd/" >> .git/info/exclude`。Windows PowerShell では §1 の `Add-Content` を使います)。
