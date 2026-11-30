@@ -38,6 +38,11 @@ canary.12 の出口は、v4-roadmap README の canary 表 (正本) のとおり�
 
 ## 4. 契約 A: 判定は release harness だけが行う (FR-071 / AC-084)
 
+### 4.0 段階分け (PO 決定、#530 に記録)
+
+- **canary.12 の出口**: AC-084 の動的検査 (§4.2、使い捨ての consumer、`U-RELDEV-002`〜`006` の該当分) と、CI の in-place 版上げ (§5、`U-CIUPG-001`〜`008`)。
+- **#961 の完了後の版に回す**: この repo の `.claude/settings.json`、`.codex/hooks.json`、`.claude/CLAUDE.md` の hook 一覧を launcher 経由へ切り替えること (§4.3 の切り替え)、およびその静的検査 (§4.1、`U-RELDEV-001` のこの repo への適用)。`U-RELDEV-001` の検査の関数は canary.12 で使い捨ての consumer に対して書いてよいが、この repo への適用は後続の版とする。
+
 ### 4.1 静的な解決先
 
 - Claude の hook (`.claude/settings.json`) と Codex の hook (`.codex/hooks.json`) の **全ての command** は、launcher `.ut-tdd/bin/ut-tdd.mjs` を解決先にする。開発中のコード (§2) の path を、直接にも `node` の引数としても含まない。
@@ -88,7 +93,8 @@ canary.12 の出口は、v4-roadmap README の canary 表 (正本) のとおり�
 - tag は動かせるため、信頼の根拠は sha256 だけにする。tag は取得の指定にだけ使い、取得後に pin と照合する。
 - digest の不一致は fail-close で、終了符号を取得失敗と分ける。**再試行してよいのは取得の失敗 (ネットワーク、HTTP 5xx) だけ**で、digest の不一致は再試行しない。
 - Pack は公開 repo のため、取得に token は要らない前提とする。workflow の `permissions` は `contents: read` だけにし、追加の secret を使わない。GitHub Action は commit SHA で固定する。取得したものをその場で実行する形 (パイプで shell に渡すなど) は使わない。
-- 公開から 14 日未満の版を使うことは、原則 2 の例外になる。canary.10 は 2026-11-30 の公開で、14 日が経つのは 2026-12-14 である。例外の扱いは §8 の未決 1 とする。
+- **pin の sha256 は、Release API の実測だけで決めない**。API の値は asset と同じ配布の経路の値で、差し替えられた asset と一緒に変わりうる。公開時の build 側の記録と突き合わせる: (a) 公開時に `pack-release-runbook.md` §6 に従って公開 Issue のコメントへ残した 5 つの sha256、(b) release note の sha256 の表、(c) `.consumer-runtime.json` が持つ receipt の attestation digest と `.consumer.sha256` の関係、(d) 可能なら、Pack の C1 / C2 の commit から producer を再実行した値 (runbook §6 の再現性の確認)。pin は、Release API と、build 側の記録 (a)〜(d) のうち存在するものが全て一致した値だけを採る。build 側の記録が無い asset は、その旨を fixture の注記に残す。
+- 公開から 14 日以上という条件は、本設計では使わない (PO 決定、#530)。canary.10 を起点にした CI の版上げは例外承認なしで進める。完全性は pin の digest と tag の commit SHA で確かめる。
 
 ### 5.3 置き場と trigger
 
@@ -110,6 +116,6 @@ advisor `claude-fable-5-2` / decision `design` に、AC-084 の判定方法、CI
 
 ## 8. 未決事項
 
-1. **公開から 14 日未満の版の使用**: canary.10 を起点にすることはゼロトラスト原則の例外 (14 日、PO 承認) に当たる。pin された digest と tag の commit SHA で完全性は確かめられるが、例外にするか、2026-12-14 まで待つか、起点を別の版にするかは PO 判断とする。
+1. (解決、PO 決定) 公開から 14 日未満の版の扱い: 上の §5.2 のとおり、例外承認なしで進める。
 2. **現行の 5 asset を CI で作る手段**: `distribution package` は cwd を Pack の checkout として動く (`src/cli/distribution.ts`)。PR head の source から Pack の形の tree を作る手段 (`sync-pack` を一時 directory へ流す、など) と、その所要時間は未実測である。Red の段階で実測し、PR ごとの実行時間が許容を超えるなら trigger の見直しを別途決める。
-3. **自己導入の経路**: slice A の前提 (a) は #961 の自己導入に依存する。#961 の進行が遅れる場合、slice A の Green を先に出せるかは、自己導入の契約の確定後に決める。
+3. (解決、PO 決定) この repo の hook の切り替えと静的検査の適用は、#961 の完了後の版に回す (§4.0)。

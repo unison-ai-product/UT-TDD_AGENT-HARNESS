@@ -22,7 +22,7 @@ issue: 2066
 | UTV4-AC-084 (UTV4-FR-071) | `U-RELDEV-001`〜`006` | `tests/release-harness-development-red.test.ts` (静的は repo の設定の検査、動的は使い捨て consumer の実起動) |
 | canary.12 追加出口 (CI で canary.10 から現行への in-place 版上げが成功する) | `U-CIUPG-001`〜`008` | 構造と pin は `tests/release-upgrade-ci-red.test.ts`、実際の版上げは CI job `release-upgrade` 自身 (workflow が無い間は job が存在せず Red) |
 
-AC-084 は、`U-RELDEV-001`〜`006` が全て通ったときだけ合格とする。追加出口は、`U-CIUPG-001`〜`008` が通り、`release-upgrade` job が Linux と Windows で成功した run があるときだけ合格とする。
+**段階分け (PO 決定、#530)**: canary.12 の出口の AC-084 は動的検査に絞る。`U-RELDEV-002`〜`006` の該当分 (使い捨ての consumer) が全て通ったときに、canary.12 の AC-084 は合格とする。`U-RELDEV-001` のこの repo への適用 (この repo の hook の launcher 経由への切り替えと静的検査) は #961 の完了後の版に回す。`U-RELDEV-001` の検査の関数は使い捨ての consumer に対して canary.12 で書いてよい。追加出口は、`U-CIUPG-001`〜`008` が通り、`release-upgrade` job が Linux と Windows で成功した run があるときだけ合格とする。
 
 ## 3. fixture
 
@@ -47,7 +47,7 @@ AC-084 は、`U-RELDEV-001`〜`006` が全て通ったときだけ合格とす�
 
 | ID | 対象 | 入力・期待・反例 |
 |---|---|---|
-| `U-CIUPG-001` | pin の完全性と digest 不一致の fail-close | 入力: `canary10-pin.json` と取得した 5 asset。(a) 正しい asset、(b) 1 asset の 1 byte を変える、(c) 取得の失敗 (HTTP 5xx) を注入する。期待: (a) は通る。(b) は取得物の digest 不一致で fail-close し、再試行せず、終了符号は (c) と異なる。(c) だけが再試行され、上限で取得失敗として落ちる。pin は tag、tag の commit SHA、5 asset の sha256、consumer anchor を持つ。反例: digest 不一致を再試行する、asset 内の値だけで検証する、(b) と (c) が同じ終了符号 |
+| `U-CIUPG-001` | pin の完全性と digest 不一致の fail-close | 入力: `canary10-pin.json` と取得した 5 asset。(a) 正しい asset、(b) 1 asset の 1 byte を変える、(c) 取得の失敗 (HTTP 5xx) を注入する。期待: (a) は通る。(b) は取得物の digest 不一致で fail-close し、再試行せず、終了符号は (c) と異なる。(c) だけが再試行され、上限で取得失敗として落ちる。pin は tag、tag の commit SHA、5 asset の sha256、consumer anchor を持ち、各値は Release API と build 側の記録の突き合わせ済みであることを fixture の注記で確かめる。反例: digest 不一致を再試行する、asset 内の値だけで検証する、(b) と (c) が同じ終了符号 |
 | `U-CIUPG-002` | 取得のゼロトラスト | 入力: `release-upgrade.yml` と取得手順。期待: tag は取得の指定にだけ使い、取得後に pin と照合する。取得先は新しい空 directory で、取得時に実行しない。GitHub Action は commit SHA で固定。`latest` や範囲指定が無い。`permissions` は `contents: read` だけで、追加 secret を使わない。既存の `zero-trust-download-lint` を通る。反例: tag だけで取得して照合しない、パイプで shell へ渡す、`latest` |
 | `U-CIUPG-003` | 起点が canary.10 であることの確認 | 入力: 版上げの前に、起点の launcher で導入した consumer。期待: `status` が canary.10 の `release_id` を示し、`doctor --setup-smoke` が exit 0。この確認が通らなければ版上げの step へ進まない。反例: 起点の確認が無く、導入に失敗しても版上げが「成功」と見える |
 | `U-CIUPG-004` | in-place である | 入力: 起点の導入後、同じ consumer root で、削除も clone のやり直しもなく、現行の asset で setup を再実行する。期待: exit 0、`active.json` が現行の generation を指し、consumer root の path と git の `HEAD` は版上げの前後で同一。反例: root を作り直す、新しい clone へ導入する、`active.json` が起点のまま |
@@ -58,9 +58,9 @@ AC-084 は、`U-RELDEV-001`〜`006` が全て通ったときだけ合格とす�
 
 ## 6. Red の順序
 
-契約 PR (本書と対の L6) → Red (`tests/release-harness-development-red.test.ts` の `U-RELDEV-001`〜`006`、`tests/release-upgrade-ci-red.test.ts` の `U-CIUPG-001`・`002`・`007`、いずれも `it.fails`。`U-CIUPG-003`〜`006`・`008` は workflow が無い間は job の不在が Red) → 昇格 (本書の正式宣言と Red の test-label citation を formal ID に揃える) → Green (slice A: hook の切り替え、slice B: workflow と pin の fixture) → Refactor。slice A の Green は、L6 §4.3 の前提 (自己導入 #961、canary.11 の guard hook 安定化) を満たした後に行う。
+契約 PR (本書と対の L6) → Red (`tests/release-harness-development-red.test.ts` の `U-RELDEV-001`〜`006`、`tests/release-upgrade-ci-red.test.ts` の `U-CIUPG-001`・`002`・`007`、いずれも `it.fails`。`U-CIUPG-003`〜`006`・`008` は workflow が無い間は job の不在が Red) → 昇格 (本書の正式宣言と Red の test-label citation を formal ID に揃える) → Green (slice A: hook の切り替え、slice B: workflow と pin の fixture) → Refactor。canary.12 の Green は、使い捨ての consumer に対する動的検査 (`U-RELDEV-002`〜`006`) と slice B である。この repo の hook の切り替えと `U-RELDEV-001` のこの repo への適用は、#961 の完了後の版に回す (L6 §4.0)。
 
 ## 7. 未実測・未決 (L6 §8 と同じ)
 
 - 現行の 5 asset を CI で作る手段と所要時間は未実測。`U-CIUPG-006` の fixture はこの実測の後に確定する。
-- 公開から 14 日未満の canary.10 を起点にすることの例外は PO 判断。pin の値は L6 §5.2 の候補を、fixture へ書く時点で独立に再計算して確定する。
+- pin の値は L6 §5.2 の候補を、Release API と build 側の記録 (公開 Issue のコメントの sha256、release note の表、receipt の attestation digest、あれば producer の再実行) の全てと突き合わせて確定する (`U-CIUPG-001` の入力)。公開から 14 日の条件は使わない (PO 決定)。
