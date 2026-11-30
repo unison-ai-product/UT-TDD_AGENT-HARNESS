@@ -109,13 +109,14 @@ UTV4-FR-084: 機械で直せる違反は、検査で落とす前に自動で直�
 ## 8. 配線と段階
 
 - `scripts/git-hooks/pre-push` に `ut-tdd autofix` の呼び出しを足す (secret 検査の後)。hook の許可 path は `src/lint/runtime-portability.ts` の `GIT_HOOK_*` に従い、新しい script file は足さない (既存 file の呼び出しだけを足す)。
-- CI: `harness-check.yml` の `lint (biome)` の隣に `ut-tdd autofix --check` を 1 step 足す。job の分割 (FR-064) は変えない。step の置き場は FR-064 の担当と調整する (本書は job 構造を決めない)。
+- CI: `ut-tdd autofix --check` を 1 step 足す。置き場は FR-064 (CI の分割) の job 構造に従う。本書は job 構造も step の置き場も決めない (どの job に載せても `--check` は読み取り専用で、結果の意味は §5 のとおり変わらない)。
 - 段階 (`zero-trust-download-lint.md` §7 に倣う): (1) 契約 PR (本書と L7)、(2) Red PR (`tests/autofix-red.test.ts`、AC-100 (a)(b) を判定)、(3) Green PR (純関数 + adapter + CLI + pre-push + CI step)。
 
 ## 9. 論点の決定と未決
 
 - 決定 (advisor claude-fable-5-2 に design で相談、2026-11-30): 3 クラス分け (A / B / C)、blob 基準の評価、書く前の hash 再確認、push 範囲を stdin から決める、`local sha != HEAD` は check-only、終了コードの分離。Biome の safe lint fix は v1 に入れない (クラス C)。
 - 決定: 「CI に branch へ push する権限を持たせない」は現状維持であり権限は変わらないので、技術判断として記録する。
+- FR-064 との調整: `--check` の step の置き場は FR-064 の PR で決まる。本書は決めない。
 - 未決 (PO 判断が要る。本書では決めない): CI が自動修正を branch へ push する案。branch への書き込み権限と token (secret) に関わる。必要になった場合だけ、別 Issue で扱う。
 
 ## 10. 根拠

@@ -47,7 +47,7 @@ issue: 2074
 | `CANDIDATE-U-AUTOFIX-017` | 結果の組み合わせ: 何も無い、fixed だけ、wouldFix だけ、unfixable あり、unfixable と fixed の両方 | 終了コードは順に 0、10、11、1、1。`--json` は `autofix-result.v1` の型どおり、path 昇順 | 終了コードを混ぜない |
 | `CANDIDATE-U-AUTOFIX-018` | Biome を起動できない (fake が失敗) | `autofix-tool-unavailable` で fail-close、書き込み 0 回 | ツール不在を「違反なし」とみなさない |
 | `CANDIDATE-U-AUTOFIX-019` | `--check` で整形違いの file | 書かない。`wouldFix`、終了コード 11 | `--check` が書き込まない |
-| `CANDIDATE-U-AUTOFIX-020` | 静的検査: (a) `scripts/git-hooks/pre-push` が `ut-tdd autofix` を呼ぶ。(b) `harness-check.yml` に `autofix --check` の step がある | (a)(b) とも真。`--no-verify` で hook が通らなくても CI が止める構造であることを示す | CI step が無いのに hook だけで「門」と主張しない |
+| `CANDIDATE-U-AUTOFIX-020` | 静的検査: (a) `scripts/git-hooks/pre-push` が `ut-tdd autofix` を呼ぶ。(b) CI workflow のどこかの job に `autofix --check` の step がある (置き場は FR-064 の job 構造に従い、本 oracle は job 名を固定しない) | (a)(b) とも真。`--no-verify` で hook が通らなくても CI が止める構造であることを示す | CI step が無いのに hook だけで「門」と主張しない |
 | `CANDIDATE-U-AUTOFIX-021` | 書き込み中に失敗 (fake の `writeAtomic` が例外) | 元の file の bytes が残る。`autofix-write-failed` で報告 | 書きかけの file を残さない |
 | `CANDIDATE-U-AUTOFIX-022` | 静的検査: pre-push と `src/cli/autofix.ts` が `doctor` を起動しない | 起動しない | hook の中で singleton の doctor を呼ばない |
 
