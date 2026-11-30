@@ -12,6 +12,10 @@ import {
 } from "node:fs";
 import { dirname, join } from "node:path";
 import {
+  consumerClaudeSettingsPath,
+  migrateCanary7ClaudeGuards,
+} from "./consumer-claude-guard-migration.ts";
+import {
   type ConsumerNodeRuntimeIdentity,
   renderConsumerNodeWrapper,
 } from "./consumer-node-runtime.ts";
@@ -253,15 +257,16 @@ export function createConsumerRuntimeOnlyInstaller<TSnapshot>(ports: {
     if (!consumerRuntime.result.ok) throw new Error(consumerRuntime.result.reason);
     try {
       fault?.("afterRuntimePublish");
+      const settingsMigrated = migrateCanary7ClaudeGuards(repoRoot);
+      return {
+        phase: "0-A",
+        written: settingsMigrated ? [consumerClaudeSettingsPath] : [],
+        branchProtection: { applied: false, reason: "runtime-only" },
+        consumerRuntime,
+      };
     } catch (error) {
       throw new Error(`consumer_runtime_indeterminate:post_publish=${String(error)}`);
     }
-    return {
-      phase: "0-A",
-      written: [],
-      branchProtection: { applied: false, reason: "runtime-only" },
-      consumerRuntime,
-    };
   };
 
   return { ensureLauncher, install, update };
