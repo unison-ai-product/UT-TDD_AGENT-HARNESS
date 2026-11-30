@@ -50,7 +50,7 @@ issue: 930
 |---|---|---|
 | `U-RTUPD-012` | 正規の旧 guard 登録の移行 | stock の2件を持つ main を版上げすると現行の bootstrap と `onFailure: "block"` に切り替わる。runtime がない cwd で生成引数を Node に渡すと exit 2 になる。利用者が変更した entry と他の設定の値は保持する。launcher の bytes は版上げの前後で一致する。反例は古い直接起動が残る、利用者変更が失われる、runtime 不在でも処理を止められない。 |
 | `U-RTUPD-013` | 同版再実行による回復と冪等性 | 現行版が有効で対象の旧設定が残る main で、同じ Release の setup を流すと `already-installed` で設定だけを移行する。bundle・pointer・history は byte 同一。すでに移行済み、または対象が存在しない状態で再実行した場合は設定の書き込みを行わない。反例は設定が移行できない、history が増える、移行済みの設定が再保存される。 |
-| `U-RTUPD-014` | 設定の置換と切替後の失敗 | 版上げ中に設定を移動先とする rename へ失敗を注入する。設定への直接書き込みは0回。設定は元の内容と mode のままで、active pointer は版 B を指し、`consumer_runtime_indeterminate` で非0を返す。障害を除き版 B を再実行すると `013` の結果になる。pointer の公開前に失敗する `002` では設定を含む tree 全体が元のまま。 |
+| `CANDIDATE-U-RTUPD-014` | 設定の置換と切替後の失敗 | 版上げ中に設定を移動先とする rename へ失敗を注入する。設定への直接書き込みは0回。設定は元の内容と mode のままで、active pointer は版 B を指し、`consumer_runtime_indeterminate` で非0を返す。障害を除き版 B を再実行すると `013` の結果になる。pointer の公開前に失敗する `002` では設定を含む tree 全体が元のまま。 |
 
 ## 4. 実測の結果と前提
 
