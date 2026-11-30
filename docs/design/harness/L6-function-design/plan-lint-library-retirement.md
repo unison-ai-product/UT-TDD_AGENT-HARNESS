@@ -2,7 +2,7 @@
 title: "PLAN lint ライブラリの退役契約"
 layer: L6
 artifact_type: design_doc
-status: draft
+status: confirmed
 sub_doc: function-spec
 artifact_role: topic_plan_lint_library_retirement
 pair_artifact: docs/test-design/harness/L7-plan-lint-library-retirement-test-design.md
