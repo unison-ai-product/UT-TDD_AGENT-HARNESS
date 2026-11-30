@@ -1,0 +1,115 @@
+---
+layer: L6
+artifact_type: design_doc
+status: draft
+sub_doc: function-spec
+artifact_role: topic_release_harness_development
+pair_artifact: docs/test-design/harness/L7-release-harness-development-test-design.md
+related_l0: docs/governance/ut-tdd-agent-harness-concept_v3.1.md
+next_pair_freeze: L7
+issue: 2066
+---
+
+> **L6 contract marker**: 本書は (1) このリポジトリの開発で、hook・gate・guard の判定を `.ut-tdd/` の下のリリース harness だけで行う契約 (UTV4-FR-071 / UTV4-AC-084) と、(2) CI で canary.10 から現行へ in-place に版上げできることを確かめる job の契約を定める (未実装の目標契約、draft)。対応 oracle は対の L7 の `U-RELDEV-001`〜`006` と `U-CIUPG-001`〜`008`。共有の `function-spec.md` と L7 unit-test index への登録は、本書が confirmed になった後に別 PR で行う。L12 の `AT-CANARY-UPGRADE-*` は別 worker が改訂中のため、本書は参照するだけで改訂しない。
+
+# release harness による開発と CI の in-place 版上げ — 関数設計 (issue #2066)
+
+## 1. 目的
+
+canary.12 の出口は、v4-roadmap README の canary 表 (正本) のとおり「AC-084 は判定に release harness だけが使われる。加えて CI で canary.10 から現行への in-place の版上げが成功する」である。
+
+- **FR-071** (`ut-tdd-concept-v4-requirements.md`): このリポジトリの開発では、インストール済みのリリース harness (`.ut-tdd/` の下) が規律 (hook・gate・guard) を判定する。開発中のコードは、自分自身の規律の判定に使わない。
+- **AC-084** (`ut-tdd-concept-v4-acceptance.md`): このリポジトリで hook・gate・guard を動かす。判定に使うのは `.ut-tdd/` の下のリリース harness だけ。開発中のコードは判定に使われない。判定方法は hook の解決先テスト。
+- 方式の出所は `repository-placement.md` §7 (内部デプロイ)。`.claude/settings.json` などの hook を、`node ${CLAUDE_PROJECT_DIR}/src/cli.ts` の直接起動から、インストールした launcher 経由へ切り替える。
+
+## 2. 用語
+
+- **release harness**: Pack の公開 Release から導入した consumer runtime。実体は `.ut-tdd/runtime/` の active generation の bundle で、入口は launcher `.ut-tdd/bin/ut-tdd.mjs` である (#930 の契約、`consumer-runtime-update.md`)。
+- **開発中のコード**: `src/`、`.claude/hooks/*.ts`、工程 ④ 以降は `product/` (置き場所の registry が列挙するもの)。release harness の bundle の外にあるコードをすべて指す。
+- **判定**: hook の許可と拒否 (PreToolUse の guard を含む)、doctor / gate の合否、guard の拒否。
+
+## 3. 現状 (実測、origin/main `f2b15f2f`)
+
+- `.claude/settings.json` の hook は `src/cli.ts` と `.claude/hooks/agent-guard.ts` / `work-guard.ts` を直接起動している。AC-084 は現状で成り立たない (新規)。
+- `.claude/CLAUDE.md` の「Hooks」節は `.claude/settings.json` と機械照合される (`U-RDRIFT-007`)。切り替えは両方を同時に更新する。
+- このリポジトリの `.ut-tdd/` には状態の置き場 (`state/`、`memory/` など) があるが、release harness の runtime (`runtime/`、`bin/`) は無い。導入は工程 ③ (#961) の自己導入と同じ経路を使う。
+- CI に版上げの job は無い。`harness-check.yml` の job は classify / static / linux / windows / node-generation / 集約で、公開 Release を取得する job は無い。
+- 版上げの経路 (#930) は canary.10 で出荷済み。L12 の `AT-CANARY-UPGRADE-001`〜`006` は、公開前の運用受入 (手動、隔離 fixture は PR #2026) であり、CI の job ではない。
+
+## 4. 契約 A: 判定は release harness だけが行う (FR-071 / AC-084)
+
+### 4.1 静的な解決先
+
+- Claude の hook (`.claude/settings.json`) と Codex の hook (`.codex/hooks.json`) の **全ての command** は、launcher `.ut-tdd/bin/ut-tdd.mjs` を解決先にする。開発中のコード (§2) の path を、直接にも `node` の引数としても含まない。
+- `.claude/CLAUDE.md` の Hooks 一覧は、同じ解決先で書き、`settings.json` と同時に更新する。片側だけの更新は `U-RDRIFT-007` で fail-close する (既存)。
+- 静的検査は全 command を網羅する。代表だけを調べない。
+
+### 4.2 動的な解決先 (sentinel)
+
+静的検査だけでは、launcher が内部で開発中のコードを再解決していても検知できない。したがって、実際に起動して確かめる。
+
+- 場所は**使い捨ての consumer** (release harness を導入した一時 repo) とする。このリポジトリの `src/` には sentinel を置かない。
+- 使い捨て consumer に、開発中のコードに相当する path (`src/cli.ts`、`.claude/hooks/*.ts`) の sentinel を置く。sentinel は、読み込まれたら (1) marker file を書き、(2) throw する。throw だけにしないのは、fail-open な hook が例外を握りつぶすためである。
+- hook (許可と拒否の各 1 本以上)、gate (doctor の範囲指定 1 本以上)、guard を実起動する。期待は、判定が期待どおりに返り、marker が 0 件のままであること。
+- **陰性対照**: sentinel を直接 load すると必ず marker が書かれること。sentinel が死んでいる検査の空振りを防ぐ。
+- **generation の一致**: 判定の evidence に記録される `generation_id` が、`active.json` の active generation と一致する。「記録されている」ではなく一致で判定する。
+- **fail-close**: launcher または active pointer が無いとき、hook は開発中のコードへ fall back せず、block する (終了符号は既存の `consumer_runtime_*` の符号を使い、新しい符号は足さない)。
+
+### 4.3 順序と範囲
+
+- 新しい gate を足す PR は、その gate 自身では守られない。内部デプロイの後から効く (`repository-placement.md` §7、コンパイラの bootstrap と同じ扱い)。
+- 置き場所の移行 (`src/` から `product/engine/` へ) は、L4 の `repository-placement.md` §8 が定める順序で行う。移行の前後で hook の解決先は launcher のまま変わらない。解決先が `src/` の path に依存しないことを、静的検査で確かめる (`U-RELDEV-006`)。
+- 前提: (a) 自己導入 (#961、工程 ③) で release harness が導入されていること、(b) canary.11 の guard hook の安定化 (#1909 / #1057) が済んでいること。(b) は hook の起動が全判定の入口であるため。
+- 切り替え (Green) は、`.claude/settings.json`、`.codex/hooks.json`、`.claude/CLAUDE.md` の hook 一覧を 1 つの変更で行う。
+
+## 5. 契約 B: CI の in-place 版上げ (canary.12 の追加出口)
+
+### 5.1 job の構成
+
+別 workflow `.github/workflows/release-upgrade.yml` に job `release-upgrade` を置く (`harness-check.yml` には混ぜない。公開 Release の取得に依存する job が、Pack 側の障害で全 PR を止めないようにするため)。
+
+1. **起点の取得**: canary.10 の 5 asset (`.tar.gz`、`.tar.gz.sha256`、`.ut-tdd.mjs`、`.consumer-runtime.json`、`.consumer.sha256`) を、Pack の公開 Release から取得する。取得先は新しい空の directory とし、取得時に実行しない。
+2. **起点の導入**: 使い捨て consumer に、起点の launcher で `setup --solo --consumer-runtime-release <dir> --expected-consumer-digest <anchor>` を実行し、`status` で canary.10 が動くことを確かめる (空振りの防止)。
+3. **現行の 5 asset を作る**: PR head (push の場合は main の HEAD) の source から `distribution package` で作る。現行の asset の identity は、source revision と結び付く。
+4. **in-place の版上げ**: 同じ consumer root で、削除も clone のやり直しもせず、現行の asset で setup を再実行する (#930 の経路)。
+5. **検査**: 終了符号 0、`active.json` が現行の generation を指す、`status` が現行で動く、`doctor --setup-smoke` が exit 0 で `failed=0` (`checked` の件数は固定しない)、canary.10 の bundle の全 file が前後で byte 同一 (tree 全体の hash の比較)。
+
+### 5.2 取得物の信頼 (ゼロトラストダウンロード原則、`operating-rules-general.md`)
+
+- **pin は repo の fixture に固定する**: `tests/fixtures/release-upgrade/canary10-pin.json` に、tag、tag が指す commit SHA、5 asset それぞれの sha256、consumer anchor を固定する。値は Release の API の digest と、公開 note の記載と、独立の再計算の 3 つで一致を確かめて書く。asset 内の値だけを信頼の根にしない。
+- 実測した canary.10 の pin の候補 (2026-11-30、Pack の Release API):
+  - tag commit SHA: `0add3fd28a32c4994a2ad2877bfc5e3e64922e39`
+  - consumer anchor (`.consumer.sha256` asset 自身の digest): `sha256:c9976347bbe36376ea819dc514705efacdc7760a0734106dc0a6181c9153c09f`
+  - `.consumer-runtime.json`: `sha256:1e4187e4826176de04e369da3b7a0a60b21559e55d30c11b58ef9f2d51f3eea4`
+  - `.tar.gz`: `sha256:5118399c451cc34f0b7210dc69b2d419d45b6c0cd91535437285b951d0f9d30b`
+  - `.tar.gz.sha256`: `sha256:d6fd517ea8200ce09e53bbf0e25997e71ecbf61b663fda7c324b4023612a0a22`
+  - `.ut-tdd.mjs`: `sha256:ad9976d121ad370f4e2170314f3e7ecb4a6f190f1abaacf7a06b1da99a38a5a5`
+  - これらは候補であり、fixture へ書く時点で独立に再計算して確定する。
+- tag は動かせるため、信頼の根拠は sha256 だけにする。tag は取得の指定にだけ使い、取得後に pin と照合する。
+- digest の不一致は fail-close で、終了符号を取得失敗と分ける。**再試行してよいのは取得の失敗 (ネットワーク、HTTP 5xx) だけ**で、digest の不一致は再試行しない。
+- Pack は公開 repo のため、取得に token は要らない前提とする。workflow の `permissions` は `contents: read` だけにし、追加の secret を使わない。GitHub Action は commit SHA で固定する。取得したものをその場で実行する形 (パイプで shell に渡すなど) は使わない。
+- 公開から 14 日未満の版を使うことは、原則 2 の例外になる。canary.10 は 2026-11-30 の公開で、14 日が経つのは 2026-12-14 である。例外の扱いは §8 の未決 1 とする。
+
+### 5.3 置き場と trigger
+
+- 別 workflow、Linux (`ubuntu-latest`) と Windows (`windows-latest`) の両方 (in-place の置き換えは file lock・path・`.mjs` launcher まわりが Windows で壊れやすく、実 consumer が Windows であるため)。
+- trigger は pull_request、main への push、`workflow_dispatch`。入力を全て固定しているので日次は不要。path filter は付けない (required check にしたとき pending のまま固まるため)。
+- canary.12 の出口の証跡は、release 対象 commit に対する main push の run とする。
+
+## 6. 方式の決定 (advisor 相談、2026-11-30)
+
+advisor `claude-fable-5-2` / decision `design` に、AC-084 の判定方法、CI job の構成、置き場を相談した。採択した点は次のとおり。
+
+- **AC-084 の判定は静的と動的の二段** (案 B)。静的は全 command を網羅、動的は hook・gate・guard の代表を実起動する。sentinel は throw と marker の併用。陰性対照と generation の一致を必須にする。
+- **CI の版上げは、PR head から作る現行 asset へ、canary.10 を起点にして上げる** (案 X)。現行を公開 Release にすると PR を検証しないため採らない。L12 の隔離 fixture (PR #2026) は canary.7 起点で出口の文言「canary.10 から」を満たさないため、fixture の形式と手順だけを再利用し、起点を canary.10 にする。
+- **別 workflow、Linux と Windows、PR と main push** で走らせる。
+
+## 7. 実装の分割
+
+契約 (本書と対の L7) → Red (`tests/release-harness-development-red.test.ts`、`tests/release-upgrade-ci-red.test.ts`、workflow の構造検査は `it.fails`) → 昇格 → Green の順。Green は、slice A (hook の切り替え) と slice B (workflow、pin の fixture) で PR を分けてよい。slice A の切り替えは §4.3 の前提 (a)(b) が満たされた後に行う。
+
+## 8. 未決事項
+
+1. **公開から 14 日未満の版の使用**: canary.10 を起点にすることはゼロトラスト原則の例外 (14 日、PO 承認) に当たる。pin された digest と tag の commit SHA で完全性は確かめられるが、例外にするか、2026-12-14 まで待つか、起点を別の版にするかは PO 判断とする。
+2. **現行の 5 asset を CI で作る手段**: `distribution package` は cwd を Pack の checkout として動く (`src/cli/distribution.ts`)。PR head の source から Pack の形の tree を作る手段 (`sync-pack` を一時 directory へ流す、など) と、その所要時間は未実測である。Red の段階で実測し、PR ごとの実行時間が許容を超えるなら trigger の見直しを別途決める。
+3. **自己導入の経路**: slice A の前提 (a) は #961 の自己導入に依存する。#961 の進行が遅れる場合、slice A の Green を先に出せるかは、自己導入の契約の確定後に決める。
