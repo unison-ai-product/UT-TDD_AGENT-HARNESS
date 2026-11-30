@@ -58,7 +58,7 @@ canary.12 の出口は、v4-roadmap README の canary 表 (正本) のとおり�
 - hook (許可と拒否の各 1 本以上)、gate (doctor の範囲指定 1 本以上)、guard を実起動する。期待は、判定が期待どおりに返り、marker が 0 件のままであること。
 - **陰性対照**: sentinel を直接 load すると必ず marker が書かれること。sentinel が死んでいる検査の空振りを防ぐ。
 - **generation の一致**: 判定の evidence に記録される `generation_id` が、`active.json` の active generation と一致する。「記録されている」ではなく一致で判定する。
-- **fail-close (Claude)**: 起動の失敗や exit 1 だけでは hook の拒否にならない (fail-open の可能性がある)。したがって、`setup` が生成する登録 (canary.10 の bootstrap と `onFailure: "block"`、`U-RTUPD-012`) で判定する。(a) launcher が無いとき、生成された登録は exit 2 で block する。(b) active pointer が無い・壊れているとき、launcher は既存の `consumer_runtime_*` の符号で非 0 になり、登録が block (exit 2) に変換する。いずれも開発中のコードへ fall back せず、**保護対象の操作 (Edit の対象 file の変更) が実行されない**ことまで確かめる。新しい符号は足さない。
+- **fail-close (Claude)**: 起動の失敗や exit 1 だけでは hook の拒否にならない (fail-open の可能性がある)。したがって、`setup` が生成する登録 (canary.10 の bootstrap と `onFailure: "block"`、`U-RTUPD-012`) で判定する。(a) launcher が無いとき、生成された登録 (bootstrap) は exit 2 で block する (`U-RTUPD-012`)。(b) active pointer が無い・必須 field を欠く・壊れているとき、launcher は既存の `consumer_runtime_*` の符号 (例: `consumer_runtime_resolution_denied`、exit 78) で非 0 になる。現行の bootstrap (`src/lint/project-hook.ts`) は launcher の終了符号をそのまま透過する (`process.exit(result.status ?? 1)`) ため、(b) の exit は 78 になり、Claude の hook では block (exit 2) にならず fail-open の可能性がある。この (b) は契約の目標 (保護対象の操作が実行されないこと) を示すが、現行の bootstrap では満たさない既知の隙間であり、拒否の方式 (bootstrap の符号の写像など) は §8 の未決 5 とする。いずれの場合も開発中のコードへ fall back せず、**保護対象の操作 (Edit の対象 file の変更) が実行されない**ことまで確かめる。新しい符号は足さない。
 - **Codex**: Codex の hook は、実行時に fail-close するのは guard が confirmed deny を返したときだけで、起動失敗・timeout・exit 1 は fail-open の可能性がある (`AGENTS.md`、`L7-codex-hook-failure-test-design.md`)。launcher 欠落時の Codex の拒否の方式は未測定で、本書では fail-close を主張しない (§8 の未決 4)。
 
 ### 4.3 順序と範囲
@@ -120,4 +120,5 @@ advisor `claude-fable-5-2` / decision `design` に、AC-084 の判定方法、CI
 1. (解決、PO 決定) 公開から 14 日未満の版の扱い: 上の §5.2 のとおり、例外承認なしで進める。
 2. **現行の 5 asset を CI で作る手段**: `distribution package` は cwd を Pack の checkout として動く (`src/cli/distribution.ts`)。PR head の source から Pack の形の tree を作る手段 (`sync-pack` を一時 directory へ流す、など) と、その所要時間は未実測である。Red の段階で実測し、PR ごとの実行時間が許容を超えるなら trigger の見直しを別途決める。
 3. (解決、PO 決定) この repo の hook の切り替えと静的検査の適用は、#961 の完了後の版に回す (§4.0)。
+5. active pointer の欠落・破損 (launcher は存在) のときの拒否の方式: 現行の bootstrap は launcher の符号 (78) を透過し、Claude で block にならない可能性がある (§4.2)。実測して、bootstrap の符号の写像を変える設計判断が要る。決まるまで `U-RELDEV-005` の (b) は Red のままとする。
 4. Codex の launcher 欠落時の拒否の方式: 未測定。Red の段階で実測し、fail-close できる方式を決めるまで、Codex では fail-close を契約にしない。
