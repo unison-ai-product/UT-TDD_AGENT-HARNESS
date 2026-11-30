@@ -17,7 +17,7 @@ canary.10 の work-guard で起動した `git status --porcelain` は、読み�
 
 | 機能 | Signature | pre | post | invariant | oracle |
 | --- | --- | --- | --- | --- | --- |
-| hook の読み取り専用 Git 起動 | `runHookReadOnlyGit(args, options) => GitResult` | hook が Git への書き込みを伴わない引数を指定 | 共通の起動経路がその子に `GIT_OPTIONAL_LOCKS=0` を与え、元のコマンドの結果を返す | 比較対象は同じ Git、引数、cwd、環境、入出力設定。親環境と書き込み側の Git には波及させない | `CANDIDATE-U-HGIT-001` `CANDIDATE-U-HGIT-002` `CANDIDATE-U-HGIT-003` `CANDIDATE-U-HGIT-004` |
+| hook の読み取り専用 Git 起動 | `runHookReadOnlyGit(args, options) => GitResult` | hook が Git への書き込みを伴わない引数を指定 | 共通の起動経路がその子に `GIT_OPTIONAL_LOCKS=0` を与え、元のコマンドの結果を返す | 比較対象は同じ Git、引数、cwd、環境、入出力設定。親環境と書き込み側の Git には波及させない | `CANDIDATE-U-HGIT-001` `CANDIDATE-U-HGIT-002` `CANDIDATE-U-HGIT-003` `CANDIDATE-U-HGIT-004` `CANDIDATE-U-HGIT-005` `CANDIDATE-U-HGIT-006` |
 
 表の Signature は境界を示す。既存の同期・非同期 API とエラーの伝搬を保持する。呼び出し元に個別の環境設定を散らさず、共通の起動箇所で子の環境を組み立てる。呼び出し元の実効環境を引き継ぎ、`GIT_OPTIONAL_LOCKS` だけを上書きする。Windows で同じキーの大小文字違いがある場合も子に渡す値を一意にする。書き込みを伴う呼び出しは別経路にし、許容理由を呼び出し箇所と検査で示す。
 
@@ -30,7 +30,7 @@ canary.10 の work-guard で起動した `git status --porcelain` は、読み�
 | `hook post-tool-use` と `hook subagent-stop` | 対象セッションの記録と判定に使う Git の読み取り。書き込み経路は別扱い |
 | `hook claude-memory-wake` | Stop で起動する通知経路の Git の読み取り。session summary とは別入口として検査する |
 
-対象の本体・共有関数で確認した起動を列挙する。行番号は基準 `60846a5b6f17feee0d761e5b0029abf3d37f313b` のもの。
+調査時点で確認した起動を示す。検査対象は以下の設定から機械的に決める。行番号は基準 `60846a5b6f17feee0d761e5b0029abf3d37f313b` のもの。
 
 | file / 呼び出し | argv の読み取り |
 | --- | --- |
@@ -41,13 +41,25 @@ canary.10 の work-guard で起動した `git status --porcelain` は、読み�
 | `src/disposition/adapters/git-authoring-provenance.ts:32` と `src/disposition/adapters/tracked-target-registry.ts:49` / summary の DB worker | `rev-parse HEAD`、`ls-files -s` / `ls-files -z`。変更読取は上記 `loadChangedFiles` を共有 |
 | agent-guard、subagent-stop の action | 現行の action 本体に Git 起動なし。後から追加された起動も検査対象 |
 
-## argv と機械検査
+## 静的検査 HGIT-004
 
-分類は Git の実行ファイルと argv に適用する。Git の global option `-C <root>` があればそれを除いて subcommand と副作用を確認する。読み取りは既存の `status --porcelain`、`diff` の読み取り形、`rev-parse`、`log`、`show`、`ls-tree`、`ls-files`、`cat-file` と `remote get-url` のように、index・ref・作業ツリー・設定へ明示的に書き込まない形に限る。Git が stat cache を更新する optional lock は分類を変えない。`remote add` やファイルを出力する `diff --output` は読み取り形に含めない。共通 runner は `src/runtime/hook-read-only-git.ts` の export `runHookReadOnlyGit` を宣言で識別する。runner 内で第1引数を `execFileSync("git", args, ...)` に渡す単一の起動だけを許す。runner の別名への格納・引数渡し・間接呼び出しは未解決として検出する。モジュール初期化から実行される関数、即時関数、Promise executor と登録されたメソッドも検査する。呼び出し元ではリテラルの既知の読み取り subcommand と引数を照合し、書き込み形と未解決の argv を拒む。
+目的は不注意による実装の逸脱を検出すること。検査器は `.claude/settings.json` の hook command から entry を抽出し、静的な import 閉包を調べる。ファイルの手書きリストや関数の flow 追跡は用いない。閉包内の非リテラルの `import()` と `require()` は finding にする。
 
-書き込みは `add`、`commit`、`update-index`、`stash`、`mv`、`rm`、`reset`、`restore`、`checkout`、`switch`、`merge`、`rebase`、`cherry-pick`、`apply`、`update-ref` など、意図して Git の状態を変えるもの。現行の対象 hook に許可する書き込みは確認されていない。将来、契約上必要な書き込みを許可する場合は、呼び出し文の直前に `// ut-tdd:git-write <subcommand>: <reason>` を置き、単一検査は同じリテラル subcommand、書き込み分類、非空の理由の3点を照合する。読み取りや未分類の起動に marker は適用できない。 `apply --check`、`--stat`、`--numstat`、`--summary` は確認または集計だけなら読み取りに含め、`--apply` などにより実際に適用される形を書き込みに分類する。機械検査で分類できない raw Git 起動は不合格とする。
+閉包内にある `child_process` と `node:child_process` の specifier、`getBuiltinModule`、`runHookReadOnlyGit` の出現は原則すべて finding にする。許す形は次の三つに限る。
 
-機械検査は source shim と、CLI の7入口および summary から再入する db-refresh の handler を起点とする。TypeScript の実行時参照を同じリポジトリ内の宣言にたどり、import と再 export をたどり、共有関数、参照される初期化子、モジュール読込時に直接実行される起動を検査する。子プロセス API は `child_process` の binding で見分ける。実行ファイル名がリテラルでない起動、動的ロード、再 export、分割代入・再代入・引数渡しなどで静的に解決できない起動関数の受け渡しを拒む。モジュール初期化で登録される callback も検査する。SessionStart digest の外部観測分岐は、呼び出し元のオプションが `not_checked` で、分岐前に当該入力が変わらず条件が確実に成立することを確認できる場合に限り除く。Windows の既存の windowsHide 登録は対象の module 受け渡しに限定して許す。既存の Stop の Node worker だけは、起動前の Node entrypoint 確認と db-refresh の argv を照合して扱う。既存の `node -e` の前段登録、5秒のガード上限、`onFailure=block` は現行の契約に従う。前段登録から起動される runtime の読み取りが対象である。前段の正規ルート探索と runtime 不在時の Git 参照および Codex の shell 前段で行う root 探索は、どちらも index を参照しない前段として区別する。[方式決定](https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/1909#issuecomment-7271904538)
+1. `src/runtime/hook-read-only-git.ts` が正規 runner を宣言し、子プロセス API を一度だけ import して一度だけ Git を起動する。
+2. 利用側が正規 runner を別名なしで named import し、callee の位置で `runHookReadOnlyGit(...)` と直接呼ぶ。
+3. `child_process` の named import を直接呼び、第1引数に Git と shell 以外の実行ファイルを文字列リテラルで渡す。`shell: true` は許可しない。例は `execFileSync("gh", ...)` と `spawn("node", ...)`。`git`・`git.exe`、`bash`・`sh`・`cmd`・`cmd.exe`・`powershell`・`pwsh`、非リテラル、コマンド文字列を取る `exec` と `execSync` は finding にする。[許可形 (c) の決定](https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/1078#issuecomment-7277491599)
+
+namespace import、alias、再 export、引数渡し、`.call` / `.apply` / `.bind`、分割代入、代入は finding にする。免除には site ごとの file、記号、理由、Issue が必要で、未使用の免除も finding にする。PR 本文に免除件数を記録する。
+
+eval、`new Function`、計算プロパティ、文字列を合成した module 名、native addon、Git 以外の子プロセス経由の Git 起動は静的検査の非目標とし、実行時の HGIT-005 が受ける。非目標の回避形は follow-up Issue に記録する。これだけを理由に契約レビューを FLAG にしない。[control の方式決定](https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/1078#issuecomment-7277114786)
+
+## 実行時の契約 HGIT-005 と回帰検査 HGIT-006
+
+runner は spawn 前に argv を調べる。既存の `-C <root>` を解釈した後、subcommand とその読み取り形を allow-list に照合する。対象は `status --porcelain`、読み取り形の `diff`、`rev-parse`、`log`、`show`、`ls-tree`、`ls-files`、`cat-file`、`remote get-url`。書き込み形、`-c` / `--exec-path` 等の許可されない global option、allow-list 外の呼び出しは子を起動する前に throw する。読み取り子の env には必ず `GIT_OPTIONAL_LOCKS=0` を設定する。親環境と独立した書き込み子の環境を保持する。
+
+各 hook entry を PATH の先頭に記録用 Git shim を置いて実行し、観測した全 Git 起動の argv と子環境を照合する。起動した読み取り子の env が欠けていれば回帰である。kill 後の index.lock の確認は補助証拠とする。既存の前段登録、5秒上限、`onFailure=block` と判定内容は維持する。
 
 ## 互換性
 

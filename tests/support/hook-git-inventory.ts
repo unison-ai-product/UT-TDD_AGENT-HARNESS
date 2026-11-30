@@ -1,463 +1,380 @@
-import { isAbsolute, join, relative } from "node:path";
+import { posix } from "node:path";
 import ts from "typescript";
-import {
-  argumentExecutors,
-  childProcessBindings,
-  isChildProcessModule,
-  literal,
-  shellExecutors,
-} from "./hook-child-process-bindings.ts";
-import { createSessionDigestScope } from "./hook-git-digest-scope.ts";
-import { createEagerModuleInspector } from "./hook-git-eager-scope.ts";
-import { isUnmodifiedRunnerArgv, sharedRunnerReferenceEscapes } from "./hook-git-runner-binding.ts";
+import { collectHookGitClosure } from "./hook-git-entry-closure.ts";
 
-export const hookInventoryCliPath = "src/cli.ts";
+export const hookReadOnlyGitPath = "src/runtime/hook-read-only-git.ts";
+const runnerName = "runHookReadOnlyGit";
+const nativeModules = new Set(["child_process", "node:child_process"]);
+const runnerExecutors = new Set(["execFile", "execFileSync", "spawn", "spawnSync"]);
+const shellExecutables = new Set(["bash", "sh", "cmd", "powershell", "pwsh"]);
+const commandStringExecutors = new Set(["exec", "execSync"]);
 
-const globalOptionsWithValue = new Set([
-  "-C",
-  "-c",
-  "--config-env",
-  "--exec-path",
-  "--git-dir",
-  "--namespace",
-  "--work-tree",
-]);
-const globalFlags = new Set([
-  "--bare",
-  "--literal-pathspecs",
-  "--no-optional-locks",
-  "--no-pager",
-  "--no-replace-objects",
-  "--paginate",
-]);
-const readCommands = new Set([
-  "status",
-  "rev-parse",
-  "log",
-  "show",
-  "ls-tree",
-  "ls-files",
-  "cat-file",
-]);
-const writeCommands = new Set([
-  "add",
-  "apply",
-  "branch",
-  "checkout",
-  "cherry-pick",
-  "commit",
-  "merge",
-  "mv",
-  "rebase",
-  "reset",
-  "restore",
-  "revert",
-  "rm",
-  "switch",
-  "update-index",
-  "update-ref",
-]);
-const stashWrites = new Set([
-  "apply",
-  "branch",
-  "clear",
-  "create",
-  "drop",
-  "pop",
-  "push",
-  "save",
-  "store",
-]);
-const remoteWrites = new Set(["add", "remove", "rename", "set-branches", "set-head", "set-url"]);
-
-function actionRoute(node: ts.CallExpression): string | undefined {
-  if (!ts.isPropertyAccessExpression(node.expression) || node.expression.name.text !== "action") {
-    return undefined;
-  }
-  let chained: ts.Expression = node.expression.expression;
-  while (ts.isCallExpression(chained) && ts.isPropertyAccessExpression(chained.expression)) {
-    const property = chained.expression;
-    const command = literal(chained.arguments[0]);
-    if (property.name.text === "command" && ts.isIdentifier(property.expression) && command) {
-      return `${property.expression.text}.${command}`;
-    }
-    chained = property.expression;
-  }
-  return undefined;
-}
-
-function subcommandArguments(argv: ts.Expression | undefined): readonly ts.Expression[] {
-  if (!argv || !ts.isArrayLiteralExpression(argv)) return [];
-  for (let index = 0; index < argv.elements.length; index++) {
-    const token = literal(argv.elements[index]);
-    if (!token) return [];
-    if (globalOptionsWithValue.has(token)) {
-      if (!argv.elements[index + 1] || ts.isSpreadElement(argv.elements[index + 1])) return [];
-      index++;
-    } else if (!globalFlags.has(token) && !globalOptionsWithValue.has(token.split("=")[0])) {
-      return token.startsWith("-") ? [] : argv.elements.slice(index);
-    }
-  }
-  return [];
-}
-
-function writeSubcommand(args: readonly ts.Expression[]): string | undefined {
-  const command = literal(args[0]);
-  if (!command) return undefined;
-  const action = literal(args[1]);
-  if (command === "remote") return action && remoteWrites.has(action) ? command : undefined;
-  if (command === "stash") {
-    return args.length === 1 || (action && stashWrites.has(action)) ? command : undefined;
-  }
-  if (!writeCommands.has(command)) return undefined;
-  const flags = new Set(args.slice(1).map(literal));
-  if (flags.has("--dry-run") || (command === "add" && flags.has("-n"))) return undefined;
-  if (command === "apply") {
-    const options = args.slice(1).map(literal);
-    const applyMode = options.findLast((value) => value === "--apply" || value === "--no-apply");
-    const reportOnly = ["check", "stat", "numstat", "summary"].some((name) => {
-      const enabled = `--${name}`;
-      const disabled = `--no-${name}`;
-      return options.findLast((value) => value === enabled || value === disabled) === enabled;
-    });
-    if (applyMode !== "--apply" && reportOnly) return undefined;
-  }
-  if (command === "branch" && (!action || action.startsWith("-"))) return undefined;
-  return command;
-}
+type NativeCallCategory = "git" | "shell" | "nonliteral" | "exec";
 
 export interface GitFinding {
   path: string;
   line: number;
-  command: string;
+  symbol: string;
+  reason: string;
+  category?: NativeCallCategory;
 }
 
-function createProgram(
-  root: string,
-  entries: readonly string[],
-  sources?: ReadonlyMap<string, string>,
-) {
-  const options: ts.CompilerOptions = {
-    module: ts.ModuleKind.ESNext,
-    moduleResolution: ts.ModuleResolutionKind.Bundler,
-    noLib: true,
-    types: [],
-  };
-  const host = ts.createCompilerHost(options);
-  if (sources) {
-    const sourceAt = (path: string) => sources.get(relative(root, path).replaceAll("\\", "/"));
-    host.fileExists = (path) => sourceAt(path) !== undefined;
-    host.directoryExists = (path) => {
-      const directory = relative(root, path).replaceAll("\\", "/");
+export interface GitSiteExemption {
+  path: string;
+  line: number;
+  symbol: string;
+  reason: string;
+  issue: number;
+}
+
+function sourceText(node: ts.Node | undefined): string | undefined {
+  return node && ts.isStringLiteralLike(node) ? node.text : undefined;
+}
+
+function runtimeImportNames(statement: ts.ImportDeclaration): [string, string][] {
+  const clause = statement.importClause;
+  if (!clause || clause.isTypeOnly) return [];
+  const binding = clause.namedBindings;
+  const names: [string, string][] = clause.name ? [[clause.name.text, "default"]] : [];
+  if (!binding) return names;
+  if (ts.isNamespaceImport(binding)) return [...names, [binding.name.text, "namespace"]];
+  for (const entry of binding.elements) {
+    if (!entry.isTypeOnly)
+      names.push([entry.name.text, entry.propertyName?.text ?? entry.name.text]);
+  }
+  return names;
+}
+
+function isRunnerOrigin(path: string, specifier: string | undefined): boolean {
+  if (!specifier?.startsWith(".")) return false;
+  const target = posix.normalize(posix.join(posix.dirname(path), specifier));
+  return target === hookReadOnlyGitPath;
+}
+
+function isModuleSpecifier(node: ts.Node): boolean {
+  const owner = node.parent;
+  if (ts.isImportDeclaration(owner) || ts.isExportDeclaration(owner)) {
+    return owner.moduleSpecifier === node;
+  }
+  if (ts.isExternalModuleReference(owner)) return owner.expression === node;
+  return (
+    ts.isCallExpression(owner) &&
+    owner.arguments[0] === node &&
+    (owner.expression.kind === ts.SyntaxKind.ImportKeyword ||
+      (ts.isIdentifier(owner.expression) && owner.expression.text === "require"))
+  );
+}
+
+function normalRunnerImport(
+  path: string,
+  statement: ts.ImportDeclaration,
+): ts.ImportSpecifier | undefined {
+  const clause = statement.importClause;
+  const binding = clause?.namedBindings;
+  if (!clause || clause.name || clause.isTypeOnly || !binding || !ts.isNamedImports(binding))
+    return;
+  if (!isRunnerOrigin(path, sourceText(statement.moduleSpecifier))) return;
+  return binding.elements.find(
+    (entry) => entry.name.text === runnerName && !entry.propertyName && !entry.isTypeOnly,
+  );
+}
+
+function isRunnerDeclaration(node: ts.Node): node is ts.FunctionDeclaration {
+  return (
+    ts.isFunctionDeclaration(node) &&
+    node.name?.text === runnerName &&
+    node.body !== undefined &&
+    node.modifiers?.some((part) => part.kind === ts.SyntaxKind.ExportKeyword) === true
+  );
+}
+
+function runnerNativeImport(statement: ts.ImportDeclaration): string | undefined {
+  const clause = statement.importClause;
+  const binding = clause?.namedBindings;
+  if (!clause || clause.name || clause.isTypeOnly || !binding || !ts.isNamedImports(binding))
+    return;
+  const names = binding.elements.filter((entry) => !entry.isTypeOnly);
+  if (names.length !== 1 || names[0].propertyName || !runnerExecutors.has(names[0].name.text))
+    return;
+  return names[0].name.text;
+}
+
+function isImportBinding(node: ts.Node): boolean {
+  return (
+    ts.isImportClause(node.parent) ||
+    ts.isImportSpecifier(node.parent) ||
+    ts.isNamespaceImport(node.parent)
+  );
+}
+
+function directCall(node: ts.Node): ts.CallExpression | undefined {
+  return ts.isCallExpression(node.parent) &&
+    node.parent.expression === node &&
+    !node.parent.questionDotToken
+    ? node.parent
+    : undefined;
+}
+
+function enclosingFunction(node: ts.Node): ts.Node | undefined {
+  for (let owner = node.parent; owner; owner = owner.parent) {
+    if (ts.isFunctionLike(owner)) return owner;
+  }
+  return undefined;
+}
+
+function inlineExpression(node: ts.Expression): ts.Expression {
+  while (
+    ts.isParenthesizedExpression(node) ||
+    ts.isAsExpression(node) ||
+    ts.isSatisfiesExpression(node) ||
+    ts.isTypeAssertionExpression(node) ||
+    ts.isNonNullExpression(node)
+  ) {
+    node = node.expression;
+  }
+  return node;
+}
+
+function hasInlineShellOption(call: ts.CallExpression): boolean {
+  return call.arguments.slice(1).some((arg) => {
+    const option = inlineExpression(arg);
+    if (!ts.isObjectLiteralExpression(option)) return false;
+    return option.properties.some((property) => {
+      const name = property.name;
+      if (!name || (ts.isIdentifier(name) ? name.text : sourceText(name)) !== "shell") return false;
       return (
-        directory === "" || [...sources.keys()].some((name) => name.startsWith(`${directory}/`))
+        !ts.isPropertyAssignment(property) ||
+        inlineExpression(property.initializer).kind !== ts.SyntaxKind.FalseKeyword
+      );
+    });
+  });
+}
+
+function classifyNativeCall(name: string, call: ts.CallExpression): NativeCallCategory | undefined {
+  if (commandStringExecutors.has(name)) return "exec";
+  if (!runnerExecutors.has(name)) return undefined;
+  const executable = sourceText(call.arguments[0]);
+  if (hasInlineShellOption(call)) return "shell";
+  if (executable === undefined) return "nonliteral";
+  const basename = posix
+    .basename(executable.replaceAll("\\", "/"))
+    .toLowerCase()
+    .replace(/\.exe$/, "");
+  if (basename === "git") return "git";
+  if (shellExecutables.has(basename)) return "shell";
+  return undefined;
+}
+
+function isProcessExecPath(node: ts.Node | undefined): boolean {
+  return (
+    node !== undefined &&
+    ts.isPropertyAccessExpression(node) &&
+    !node.questionDotToken &&
+    ts.isIdentifier(node.expression) &&
+    node.expression.text === "process" &&
+    node.name.text === "execPath"
+  );
+}
+
+function scanFile(
+  path: string,
+  file: ts.SourceFile,
+): { findings: GitFinding[]; processExecPathCount: number } {
+  const findings: GitFinding[] = [];
+  const imports = file.statements.filter(ts.isImportDeclaration);
+  const childImports = imports.filter((entry) =>
+    nativeModules.has(sourceText(entry.moduleSpecifier) ?? ""),
+  );
+  const bindings = new Map(childImports.flatMap(runtimeImportNames));
+  const uses = new Map<string, ts.Identifier[]>();
+  function collectUses(node: ts.Node): void {
+    if (ts.isIdentifier(node) && bindings.has(node.text) && !isImportBinding(node)) {
+      const knownUses = uses.get(node.text) ?? [];
+      knownUses.push(node);
+      uses.set(node.text, knownUses);
+    }
+    ts.forEachChild(node, collectUses);
+  }
+  if (bindings.size) collectUses(file);
+
+  const directExecutors = new Set<string>();
+  const allowedImports = new Set<ts.Node>();
+  for (const statement of childImports) {
+    if (path === hookReadOnlyGitPath) continue;
+    const clause = statement.importClause;
+    const named = clause?.namedBindings;
+    if (!clause || clause.isTypeOnly || clause.name || !named || !ts.isNamedImports(named))
+      continue;
+    const runtime = named.elements.filter((entry) => !entry.isTypeOnly);
+    const recognized = runtime.filter(
+      (binding) => !binding.propertyName && runnerExecutors.has(binding.name.text),
+    );
+    for (const entry of recognized) directExecutors.add(entry.name.text);
+    const fullyAccounted = (entry: ts.ImportSpecifier): boolean => {
+      const name = entry.name.text;
+      const references = uses.get(name);
+      return (
+        !!references?.length &&
+        references.every((node) => {
+          const call = directCall(node);
+          return call !== undefined && classifyNativeCall(name, call) === undefined;
+        })
       );
     };
-    host.readFile = sourceAt;
-    host.getSourceFile = (path, language) => {
-      const source = sourceAt(path);
-      return source === undefined ? undefined : ts.createSourceFile(path, source, language, true);
-    };
+    if (
+      runtime.length &&
+      recognized.length === runtime.length &&
+      recognized.every(fullyAccounted)
+    ) {
+      allowedImports.add(statement.moduleSpecifier);
+    }
   }
-  return ts.createProgram(
-    entries.map((path) => join(root, path)),
-    options,
-    host,
+  const runnerImportStatement = imports.find((entry) => normalRunnerImport(path, entry));
+  const runnerImport = runnerImportStatement && normalRunnerImport(path, runnerImportStatement);
+  const nativeImport =
+    path === hookReadOnlyGitPath && childImports.length === 1 ? childImports[0] : undefined;
+  const nativeName = nativeImport ? runnerNativeImport(nativeImport) : undefined;
+  const runnerFunctions = file.statements.filter(isRunnerDeclaration);
+  const runner =
+    path === hookReadOnlyGitPath && runnerFunctions.length === 1 ? runnerFunctions[0] : undefined;
+  let permittedNativeLaunch = false;
+  let processExecPathCount = 0;
+
+  function report(
+    node: ts.Node,
+    symbol: string,
+    reason: string,
+    category?: NativeCallCategory,
+  ): void {
+    const { line } = file.getLineAndCharacterOfPosition(node.getStart(file));
+    findings.push(
+      category
+        ? { path, line: line + 1, symbol, reason, category }
+        : { path, line: line + 1, symbol, reason },
+    );
+  }
+
+  function inspectNativeReference(node: ts.Identifier): void {
+    const call = directCall(node);
+    const binary = sourceText(call?.arguments[0]);
+    if (
+      runner &&
+      node.text === nativeName &&
+      call &&
+      binary === "git" &&
+      !hasInlineShellOption(call) &&
+      enclosingFunction(call) === runner &&
+      !permittedNativeLaunch
+    ) {
+      permittedNativeLaunch = true;
+      return;
+    }
+    const native = bindings.get(node.text);
+    let category: NativeCallCategory | undefined;
+    if (call && native) {
+      if (runnerExecutors.has(native) && isProcessExecPath(call.arguments[0]))
+        processExecPathCount++;
+      category = classifyNativeCall(native, call);
+      if (!category && directExecutors.has(node.text)) return;
+    }
+    const symbol = call ? [node.text, binary ?? "unresolved"].join(":") : node.text;
+    report(node, symbol, "native process binding used outside the single runner launch", category);
+  }
+
+  function inspect(node: ts.Node): void {
+    const text = ts.isIdentifier(node) ? node.text : sourceText(node);
+    if (
+      text &&
+      nativeModules.has(text) &&
+      !(nativeName && node === nativeImport?.moduleSpecifier) &&
+      !allowedImports.has(node)
+    ) {
+      report(node, text, "native process module outside the runner import");
+    } else if (text === "getBuiltinModule") {
+      report(node, text, "built-in module loader outside the runner import");
+    } else if (
+      sourceText(node) &&
+      isRunnerOrigin(path, text) &&
+      isModuleSpecifier(node) &&
+      node !== runnerImportStatement?.moduleSpecifier
+    ) {
+      report(node, runnerName, "runner is available only as a direct named import and call");
+    } else if (text === runnerName) {
+      if (
+        node !== runnerImport?.name &&
+        node !== runner?.name &&
+        !(runnerImport && ts.isIdentifier(node) && directCall(node))
+      ) {
+        report(node, text, "runner is available only as a direct named import and call");
+      }
+    } else if (ts.isIdentifier(node) && bindings.has(node.text) && !isImportBinding(node)) {
+      // Even when an import's specific site is exempt, its new uses still need
+      // an independent exemption. This does not follow bindings through aliases.
+      inspectNativeReference(node);
+    }
+    ts.forEachChild(node, inspect);
+  }
+  inspect(file);
+  if (nativeImport && nativeName && !permittedNativeLaunch) {
+    report(nativeImport.moduleSpecifier, nativeName, "runner import has no matching Git launch");
+  }
+  return { findings, processExecPathCount };
+}
+
+function validExemption(exemption: GitSiteExemption): boolean {
+  return (
+    exemption.path.trim() !== "" &&
+    Number.isInteger(exemption.line) &&
+    exemption.line > 0 &&
+    exemption.symbol.trim() !== "" &&
+    exemption.reason.trim() !== "" &&
+    Number.isInteger(exemption.issue) &&
+    exemption.issue > 0
   );
 }
 
 export function inspectHookGitInventory(
   root: string,
   entries: readonly string[],
-  cliActions: ReadonlySet<string>,
   sources?: ReadonlyMap<string, string>,
-) {
-  const program = createProgram(root, entries, sources);
-  const checker = program.getTypeChecker();
-  const {
-    executorName,
-    unresolvedLoad,
-    unresolvedReference,
-    exportDeclaration,
-    executableDeclaration,
-  } = childProcessBindings(checker);
-  const findings: GitFinding[] = [];
-  const actions = new Set<string>();
-  const visited = new Set<ts.Node>();
-  const visitedLocalDigest = new Set<ts.Node>();
-  const visitedInitializers = new Set<ts.SourceFile>();
-  const visitedLines = new Set<string>();
-  const inspectedModules = new Set<ts.SourceFile>();
-  const inspectedLaunches = new Set<ts.CallExpression>();
-  const unresolvedSites = new Set<ts.Node>();
-  const runnerLaunches = new Set<ts.FunctionDeclaration>();
-
-  const pathOf = (file: ts.SourceFile) => relative(root, file.fileName).replaceAll("\\", "/");
-
-  const { localDigestCall, skipsExternalObservations } = createSessionDigestScope(checker, pathOf);
-
-  function local(file: ts.SourceFile): boolean {
-    const path = pathOf(file);
-    return (
-      !file.isDeclarationFile &&
-      !program.isSourceFileFromExternalLibrary(file) &&
-      path !== ".." &&
-      !path.startsWith("../") &&
-      !isAbsolute(path)
-    );
-  }
-
-  function isDetachedNodeWorker(node: ts.CallExpression, file: ts.SourceFile): boolean {
-    if (
-      pathOf(file) !== "src/state-db/stop-refresh.ts" ||
-      node.getText(file) !== "spawn(command, args, opts)"
-    )
+  exemptions: readonly GitSiteExemption[] = [],
+): { findings: GitFinding[]; exemptionCount: number; processExecPathCount: number } {
+  const { files, unresolvedLoads } = collectHookGitClosure(root, entries, sources);
+  const pending = [...exemptions];
+  const scans = [...files].map(([path, file]) => scanFile(path, file));
+  const findings = scans
+    .flatMap((scan) => scan.findings)
+    .filter((finding) => {
+      const matched = pending.findIndex(
+        (entry) =>
+          validExemption(entry) &&
+          entry.path === finding.path &&
+          entry.line === finding.line &&
+          entry.symbol === finding.symbol,
+      );
+      if (matched === -1) return true;
+      pending.splice(matched, 1);
       return false;
-    let owner: ts.Node = node;
-    while (owner.parent && !ts.isVariableStatement(owner)) owner = owner.parent;
-    if (!ts.isVariableStatement(owner) || !ts.isBlock(owner.parent)) return false;
-    const [adapter] = owner.declarationList.declarations;
-    if (!adapter || adapter.name.getText(file) !== "spawnImpl") return false;
-
-    const statements = owner.parent.statements;
-    const index = statements.indexOf(owner);
-    const guard = statements[index - 1];
-    const dispatch = statements[index + 1];
-    const guardExit =
-      guard && ts.isIfStatement(guard) && ts.isBlock(guard.thenStatement)
-        ? guard.thenStatement.statements.at(-1)
-        : undefined;
-    return (
-      !!guard &&
-      ts.isIfStatement(guard) &&
-      guard.expression.getText(file) === "!isNodeWorkerEntrypoint(execPath, scriptPath)" &&
-      guardExit !== undefined &&
-      ts.isReturnStatement(guardExit) &&
-      !!dispatch &&
-      ts.isVariableStatement(dispatch) &&
-      dispatch.declarationList.declarations.some(
-        ({ initializer }) =>
-          initializer &&
-          ts.isCallExpression(initializer) &&
-          initializer.expression.getText(file) === "spawnImpl" &&
-          initializer.arguments[0]?.getText(file) === "execPath" &&
-          initializer.arguments[1]?.getText(file) ===
-            '[scriptPath, "session", "db-refresh", "--generation", generation]',
-      )
-    );
+    });
+  for (const load of unresolvedLoads) {
+    findings.push({
+      path: load.path,
+      line: load.line,
+      symbol: load.command,
+      reason: "nonliteral module load",
+    });
   }
-
-  function reportUnresolved(node: ts.Node, file: ts.SourceFile): void {
-    if (unresolvedSites.has(node)) return;
-    unresolvedSites.add(node);
-    const { line } = file.getLineAndCharacterOfPosition(node.getStart(file));
-    findings.push({ path: pathOf(file), line: line + 1, command: "unresolved" });
+  for (const entry of pending) {
+    findings.push({
+      path: entry.path,
+      line: entry.line,
+      symbol: entry.symbol,
+      reason: validExemption(entry) ? "unused site exemption" : "invalid site exemption",
+    });
   }
-
-  function inspectReference(node: ts.Node, file: ts.SourceFile): void {
-    if (
-      unresolvedReference(node, pathOf(file)) ||
-      sharedRunnerReferenceEscapes(node, { checker, executableDeclaration, isSharedRunner })
-    ) {
-      reportUnresolved(node, file);
-    }
-  }
-
-  function isSharedRunner(declaration: ts.Node | undefined): declaration is ts.FunctionDeclaration {
-    return (
-      !!declaration &&
-      ts.isFunctionDeclaration(declaration) &&
-      declaration.name?.text === "runHookReadOnlyGit" &&
-      declaration.modifiers?.some((token) => token.kind === ts.SyntaxKind.ExportKeyword) === true &&
-      pathOf(declaration.getSourceFile()) === "src/runtime/hook-read-only-git.ts"
-    );
-  }
-
-  function isSharedRunnerLaunch(node: ts.CallExpression): boolean {
-    let boundary: ts.Node | undefined = node.parent;
-    while (boundary && !ts.isFunctionLike(boundary)) boundary = boundary.parent;
-    if (!isSharedRunner(boundary) || runnerLaunches.has(boundary)) return false;
-    const argv = node.arguments[1];
-    if (!argv || !ts.isIdentifier(argv) || !isUnmodifiedRunnerArgv(boundary, argv, checker)) {
-      return false;
-    }
-    runnerLaunches.add(boundary);
-    return true;
-  }
-
-  function hasReadOnlyArgv(argv: ts.Expression | undefined): boolean {
-    const args = subcommandArguments(argv);
-    const command = literal(args[0]);
-    if (command === "remote") return literal(args[1]) === "get-url";
-    if (command === "diff") {
-      return !args.slice(1).some((arg) => /^--output(?:=|$)/.test(literal(arg) ?? ""));
-    }
-    return command !== undefined && readCommands.has(command);
-  }
-
-  function inspectLaunch(node: ts.CallExpression, file: ts.SourceFile): void {
-    if (inspectedLaunches.has(node)) return;
-    inspectedLaunches.add(node);
-    if (unresolvedLoad(node)) {
-      reportUnresolved(node, file);
-      return;
-    }
-    if (isSharedRunner(exportDeclaration(node.expression))) {
-      if (!hasReadOnlyArgv(node.arguments[0])) reportUnresolved(node, file);
-      return;
-    }
-    const executor = executorName(node.expression);
-    if (!executor || (!argumentExecutors.has(executor) && !shellExecutors.has(executor))) return;
-    const binary = literal(node.arguments[0]);
-    if (executor === "execFileSync" && binary === "git" && isSharedRunnerLaunch(node)) return;
-    const isGit =
-      binary !== undefined &&
-      (argumentExecutors.has(executor)
-        ? /(?:^|[\\/])git(?:\.exe)?$/i.test(binary)
-        : /(?:^|[\s"'\\/])git(?:\.exe)?(?=[\s"']|$)/i.test(binary));
-    if (binary !== undefined && !isGit) return;
-    if (binary === undefined && executor === "spawn" && isDetachedNodeWorker(node, file)) return;
-    const args =
-      isGit && argumentExecutors.has(executor) ? subcommandArguments(node.arguments[1]) : [];
-    const { line } = file.getLineAndCharacterOfPosition(node.getStart(file));
-    const path = pathOf(file);
-    const marker = /^\s*\/\/ ut-tdd:git-write ([a-z][a-z0-9-]*):[ \t]+\S/.exec(
-      file.text.split(/\r?\n/)[line - 1] ?? "",
-    );
-    const key = `${path}:${line}`;
-    const write = writeSubcommand(args);
-    let owner: ts.Node | undefined = node.parent;
-    while (owner && !isSharedRunner(owner)) owner = owner.parent;
-    if (owner || visitedLines.has(key) || !write || marker?.[1] !== write) {
-      findings.push({ path, line: line + 1, command: literal(args[0]) ?? "unresolved" });
-    }
-    visitedLines.add(key);
-  }
-
-  const inspectImmediate = createEagerModuleInspector({
-    checker,
-    executableDeclaration,
-    isLocal: local,
-    inspectReference,
-    inspectLaunch,
-    isSeparateAction: (node, file) => pathOf(file) === hookInventoryCliPath && !!actionRoute(node),
-  });
-
-  function inspectModuleLoad(file: ts.SourceFile): void {
-    if (!local(file) || inspectedModules.has(file)) return;
-    inspectedModules.add(file);
-
-    for (const statement of file.statements) {
-      if (ts.isImportDeclaration(statement) || ts.isExportDeclaration(statement)) {
-        if (ts.isImportDeclaration(statement) && statement.importClause?.isTypeOnly) continue;
-        if (ts.isExportDeclaration(statement) && statement.isTypeOnly) continue;
-        const specifier = statement.moduleSpecifier;
-        if (
-          ts.isExportDeclaration(statement) &&
-          isChildProcessModule(specifier) &&
-          (!statement.exportClause || ts.isNamespaceExport(statement.exportClause))
-        )
-          reportUnresolved(statement, file);
-        if (!specifier) continue;
-        const target = checker.getSymbolAtLocation(specifier)?.valueDeclaration;
-        if (target && ts.isSourceFile(target)) inspectModuleLoad(target);
-      } else {
-        inspectImmediate(statement);
-      }
-    }
-  }
-
-  function visitInitializers(file: ts.SourceFile): void {
-    if (!local(file) || visitedInitializers.has(file)) return;
-    visitedInitializers.add(file);
-    for (const statement of file.statements) {
-      if (ts.isImportDeclaration(statement)) {
-        // Explicit side-effect imports execute even without a referenced value.
-        if (statement.importClause) continue;
-        const target = checker.getSymbolAtLocation(statement.moduleSpecifier)?.valueDeclaration;
-        if (target && ts.isSourceFile(target)) visitInitializers(target);
-      } else if (!ts.isFunctionDeclaration(statement) && !ts.isExportDeclaration(statement)) {
-        // Commander handlers are selected below. Other CLI registrations are outside the hook.
-        if (pathOf(file) === hookInventoryCliPath) continue;
-        visit(statement);
-      }
-    }
-  }
-
-  function visit(node: ts.Node, localDigest?: ts.FunctionDeclaration): void {
-    const seen = localDigest ? visitedLocalDigest : visited;
-    if (
-      seen.has(node) ||
-      ts.isTypeNode(node) ||
-      ts.isInterfaceDeclaration(node) ||
-      ts.isTypeAliasDeclaration(node)
-    )
-      return;
-    const file = node.getSourceFile();
-    if (!local(file)) return;
-    seen.add(node);
-    inspectReference(node, file);
-    if (ts.isCallExpression(node)) inspectLaunch(node, file);
-    if (
-      ts.isIdentifier(node) ||
-      ts.isPropertyAccessExpression(node) ||
-      ts.isElementAccessExpression(node)
-    ) {
-      const symbol =
-        ts.isShorthandPropertyAssignment(node.parent) && node.parent.name === node
-          ? checker.getShorthandAssignmentValueSymbol(node.parent)
-          : checker.getSymbolAtLocation(node);
-      if (symbol) {
-        const declaration = executableDeclaration(symbol);
-        if (declaration && !ts.isSourceFile(declaration) && !ts.isImportDeclaration(declaration)) {
-          if ((declaration as ts.NamedDeclaration).name !== node) {
-            const withinDigest =
-              localDigest &&
-              declaration.getSourceFile() === localDigest.getSourceFile() &&
-              declaration.pos >= localDigest.pos &&
-              declaration.end <= localDigest.end;
-            visit(
-              declaration,
-              localDigestCall(node, declaration)
-                ? declaration
-                : withinDigest
-                  ? localDigest
-                  : undefined,
-            );
-          }
-        }
-      }
-    }
-    if (
-      localDigest &&
-      ts.isConditionalExpression(node) &&
-      skipsExternalObservations(node, localDigest)
-    ) {
-      visit(node.condition, localDigest);
-      visit(node.whenTrue, localDigest);
-      return;
-    }
-    ts.forEachChild(node, (child) => visit(child, localDigest));
-  }
-
-  for (const path of entries) {
-    const file = program.getSourceFile(join(root, path));
-    if (!file) throw new Error(`Missing hook entry ${path}`);
-    inspectModuleLoad(file);
-    visitInitializers(file);
-    if (path !== hookInventoryCliPath) continue;
-    for (const statement of file.statements) {
-      if (!ts.isExpressionStatement(statement) || !ts.isCallExpression(statement.expression))
-        continue;
-      const registration = statement.expression;
-      const route = actionRoute(registration);
-      if (!route || !cliActions.has(route)) continue;
-      if (actions.has(route) || registration.arguments.length !== 1) {
-        throw new Error(`Expected exactly one handler for ${route}`);
-      }
-      actions.add(route);
-      visit(registration.arguments[0]);
-    }
-  }
-  return { findings, actions };
+  return {
+    findings,
+    exemptionCount: exemptions.length - pending.length,
+    processExecPathCount: scans.reduce((sum, scan) => sum + scan.processExecPathCount, 0),
+  };
 }
