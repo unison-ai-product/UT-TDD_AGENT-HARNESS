@@ -104,5 +104,13 @@
 | UTV4-AC-094 | UTV4-FR-078 | ― | yes | 0.4.0 | 未実行 |
 | UTV4-AC-095 | UTV4-FR-079 | ― | yes | 0.3.0 | 未実行 |
 | UTV4-AC-096 | UTV4-FR-080 | ― | no | 0.3.0 | 未実行 |
+| UTV4-AC-097 | UTV4-FR-081 | ― | yes | 0.3.0 | 未実行 |
+| UTV4-AC-098 | UTV4-FR-082 | ― | yes | 0.3.0 | 未実行 |
+| UTV4-AC-099 | UTV4-FR-083 | ― | yes | 0.3.0 | 未実行 |
+| UTV4-AC-100 | UTV4-FR-084 | ― | yes | 0.3.0 | 未実行 |
+| UTV4-AC-101 | UTV4-FR-085 | ― | yes | 0.3.0 | 未実行 |
+| UTV4-AC-102 | UTV4-FR-086 | ― | yes | 0.5.0 | 未実行 |
+| UTV4-AC-103 | UTV4-FR-087 | ― | yes | 1.0.0 | 未実行 |
+| UTV4-AC-104 | UTV4-FR-088 | ― | no | 対象外 | 未実行 |
 
 元の刺激/oracleはPR #517の固定HEADの候補を参照。追加要求の対応は[要件の対応表](REQUIREMENT_COVERAGE.md)と各workstreamにある。sourceへの参照は[出典](../SOURCES.md)。

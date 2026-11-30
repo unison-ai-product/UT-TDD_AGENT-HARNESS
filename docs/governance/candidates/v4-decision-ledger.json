@@ -2166,5 +2166,112 @@
     "high_impact": false,
     "maps_to": [],
     "verified": true
+  },
+  {
+    "decision_id": "V4D-111",
+    "source": {
+      "kind": "issue_comment",
+      "issue": 530,
+      "comment_ids": [
+        "7272075791"
+      ]
+    },
+    "date": "2026-11-30",
+    "summary_ja": "PO の決定。ロードマップ機能を入れる (「これ入れたほうが良い。じゃないと段取りで遅くなりまくる。」)。段取りがはっきりしていないとエージェントが自走せず、的外れな作業を始めるため、次の作業と止まっている原因を仕組みが出す。あわせて自動化を強める: 書式の違いで落とす前に自動で直す、文書は置いた時点で機械が index に載せる、文書の規則は検出の網に載せる。UTV4-FR-073 (WBS エンジン) の撤回は変えない。自動の作業分解・自動の起票・LLM の判断は入れない (管理知能を作らない決定のまま)。",
+    "status": "active",
+    "superseded_by": null,
+    "high_impact": false,
+    "maps_to": [
+      "UTV4-BR-051",
+      "UTV4-BR-052"
+    ],
+    "verified": true
+  },
+  {
+    "decision_id": "V4D-112",
+    "source": {
+      "kind": "issue_comment",
+      "issue": 530,
+      "comment_ids": [
+        "7269621266",
+        "7269661552"
+      ]
+    },
+    "date": "2026-11-30",
+    "summary_ja": "PO の原則と最終的なゴール。基本は最新化で、文書は作り直さず更新する。Reverse の経路は文書を更新するための仕組みである。ゴールは実装と仕様書の一体化で、要件変更のときに「どこにあるか分からない」を防ぎ、スマートに更新できるようにする。AI エージェントの裁量に任せず、規則と仕組みと自動化で担保する。",
+    "status": "active",
+    "superseded_by": null,
+    "high_impact": false,
+    "maps_to": [
+      "UTV4-BR-053"
+    ],
+    "verified": true
+  },
+  {
+    "decision_id": "V4D-113",
+    "source": {
+      "kind": "issue_comment",
+      "issue": 530,
+      "comment_ids": [
+        "7273626140"
+      ],
+      "related": [
+        {
+          "kind": "issue_comment",
+          "issue": 2023,
+          "comment_ids": [
+            "7270853266",
+            "7271756679"
+          ]
+        }
+      ]
+    },
+    "date": "2026-11-30",
+    "summary_ja": "PO の指示。実機の手操作 (VS Code の操作、prompt の貼り付け、terminal の実行、folder の信頼) を今後 PO に求めない。受入と実機の計測は、人の操作なしで行える形にする。経緯は canary.10 の実機受入 (#2023) と #2016 の計測。",
+    "status": "active",
+    "superseded_by": null,
+    "high_impact": false,
+    "maps_to": [
+      "UTV4-BR-052"
+    ],
+    "verified": true
+  },
+  {
+    "decision_id": "V4D-114",
+    "source": {
+      "kind": "issue_comment",
+      "issue": 530,
+      "comment_ids": [
+        "7273626140"
+      ]
+    },
+    "date": "2026-11-30",
+    "summary_ja": "PO の指示。競合の公開資料を参考に、必須級で抜けている要求を埋める。control の調査 (Symphony、OpenSpec、Spec Kit、BMAD、Factory、Augment Cosmos、GitLab Duo) で、利用者の正規の差し替え口 (版上げで残り、統制は弱められない) の行が v4 要件に無いことを確認した。導入先の実態調査 (#1528) で正規の merge 経路が自作 script に置き換わっていた事実と対応する。",
+    "status": "active",
+    "superseded_by": null,
+    "high_impact": false,
+    "maps_to": [
+      "UTV4-BR-054"
+    ],
+    "verified": true
+  },
+  {
+    "decision_id": "V4D-115",
+    "source": {
+      "kind": "issue_comment",
+      "issue": 530,
+      "comment_ids": [
+        "7273626140"
+      ]
+    },
+    "date": "2026-11-30",
+    "summary_ja": "PO の方針。インフラと運用の弱さは、共通の契約を定めたうえで既製品を preset として組み込んで補う。AWS を 1 つ目の標準 preset とし、本体は AWS に依存させず差し替え可能にする (#1724 の具体化)。本番インフラと外部 API の前提に触れるため高影響境界で、実装の前に PO の承認を取る。1.0.0 の対象外とする。",
+    "status": "active",
+    "superseded_by": null,
+    "high_impact": true,
+    "maps_to": [
+      "UTV4-BR-055"
+    ],
+    "verified": true
   }
 ]
