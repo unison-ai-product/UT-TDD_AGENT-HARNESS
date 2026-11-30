@@ -1,4 +1,11 @@
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname, join } from "node:path";
 import { expect, it } from "vitest";
 import { guardBootstrapHookArgs } from "../../src/lint/project-hook.ts";
@@ -52,7 +59,8 @@ type ReplayFailureState = {
   readonly directWrites: string[];
 };
 
-const claudeSettingsFile = (root: string) => join(root, ".claude", "settings.json");
+const claudeSettingsFile = (root: string) =>
+  join(realpathSync.native(root), ".claude", "settings.json");
 const guardIds = ["agent-guard", "work-guard"] as const;
 
 function install(fixture: RuntimeFixture, consumerRoot: string) {
