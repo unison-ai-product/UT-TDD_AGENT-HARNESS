@@ -16,9 +16,12 @@ import { removeTestTree } from "./temp-tree.ts";
 const gitTimeoutMs = 25_000;
 const tempPrefix = "ut-tdd-hook-git-locks-";
 
+const executionRoot = process.env.UT_TDD_TEST_EXECUTION_ROOT;
+if (!executionRoot) throw new Error("The test execution snapshot is required");
+
 export const workGuardEntrypoints = {
-  "source hook": [join(process.cwd(), ".claude", "hooks", "work-guard.ts")],
-  "consumer command": [join(process.cwd(), "src", "cli.ts"), "hook", "work-guard"],
+  "source hook": [join(executionRoot, ".claude", "hooks", "work-guard.ts")],
+  "consumer command": [join(executionRoot, "src", "cli.ts"), "hook", "work-guard"],
 } as const;
 
 export function gitFixture() {
