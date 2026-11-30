@@ -75,14 +75,14 @@ issue: 2067
 実 Claude CLI を `-p` で直接起動し、人の入力 (TTY・folder の信頼の対話・prompt の手入力) を使わない。
 
 1. 切り替え前: session ID を指定して起動し、`Edit` の許可 (clean な file) と拒否 (foreign の未 commit file)、`Agent` の許可と拒否を各 1 回起こす。
-2. 切り替え: 実際の版上げの経路 (consumer の runtime を入れ替える公式の更新) を実行する。切り替えの成否は本書の判定ではなく、FR-071 / #930 の経路を呼ぶだけとする。
+2. 切り替え: 実際の版上げの経路 (consumer の runtime を入れ替える公式の更新) を実行する。版上げの実装の正しさは FR-071 / #930 の担当で、本書は再検証しない。ただし、**この実行で切り替えが成立したこと** は (a) の必須の前提とする (§5.2)。
 3. 切り替え後: 同じ session ID を再開して、1 と同じ 4 つの操作を起こす。
 
 判定は、各 tool use の結果と、host が返す hook の文言だけで行う。model の応答の内容は assert しない (非決定性を、assert を `session_id` と tool result に絞ることで抑える)。
 
 **5.2 証跡**
 
-`CliSessionEvidence` は、CLI の版 (`--version` の出力)、起動した command と引数、各回の exit code、各回の `session_id`、各 tool use の判定 (allow / deny、hook の文言)、開始と終了の時刻を持つ。この記録が欠ける実行は未検証として扱い、合格にしない。
+`CliSessionEvidence` は、切り替えの前後の consumer runtime の identity (launcher の SHA-256、active bundle の `release_id` と `compiled_esm_digest`) と、版上げの command の exit code、CLI の版 (`--version` の出力)、起動した command と引数、各回の exit code、各回の `session_id`、各 tool use の判定 (allow / deny、hook の文言)、開始と終了の時刻を持つ。この記録が欠ける実行は未検証として扱い、合格にしない。版上げの exit code が 0 でない、または前後の identity が同じ (旧 bundle のまま) の実行は `upgrade_not_effective` の fail とし、同じ session の判定が期待どおりでも合格にしない。CLI の版は consumer の bundle の版を立証しないので、identity には使わない。
 
 **5.3 打ち切り**
 
@@ -149,8 +149,8 @@ CLI が最後の tool result の後に終了しない問題は、本書の契約
 
 違反は `{ path, line, rule, text }` で返し、fail の原因を読めるようにする。
 
-1. **構造検査 (主)**。AT の表 (見出し行に `AT-ID` または `AT ID` を持つ表) の各行は、機械の検証手段を持ち、かつそれが **実行できる参照に解決できなければならない**。列が非空であるだけでは通らない。解決できる参照の型は次の 3 つに限る。(i) repo に存在する test ファイルの path、または L7・L12 の文書に定義がある oracle ID・AT ID、(ii) 実行する command (`ut-tdd`・`claude -p`・`vitest`・`node` のいずれかで始まるコードスパン)、(iii) `.github/workflows/` に存在する CI job 名。`機械検証` または `実行コマンド` の列、または行の本文のコードスパンから参照を取り出す。何も無い行は `no_machine_verifier`、あっても上のどの型にも解決できない行 (`目視`・`確認する`、存在しない test の path など) は `unresolvable_verifier`。
-2. **denylist (補助)**。例外節の外で、人の操作を前提にする語彙が現れたら `human_step_phrase`。語彙は閉じた一覧とする: `人が` + (`操作`・`起動`・`確認`・`実行`)、`人操作`、`手動で` + (`操作`・`実行`・`確認`)、`VS Code` + (`を操作`・`を開`)、`PO が` + (`操作`・`実機`)、`担当者が` + (`操作`・`クリック`・`確認`)、`目視`。否定の形 (`人の操作を要しない`、`人の操作なしで`) は語彙に当たらない。
+1. **構造検査 (主)**。AT の表 (見出し行に `AT-ID` または `AT ID` を持つ表) の各行は、機械の検証手段を持ち、かつそれが **実行できる参照に解決できなければならない**。列が非空であるだけでは通らない。解決できる参照の型は次の 3 つに限る。(i) repo に存在する test ファイルの path、または L7・L12 の文書に定義がある oracle ID・AT ID、(ii) 実行する command (`ut-tdd`・`claude -p`・`vitest`・`node` のいずれかで始まるコードスパン)、(iii) `.github/workflows/` に存在する CI job 名。`機械検証` または `実行コマンド` の列、または行の本文のコードスパンから参照を取り出す。何も無い行は `no_machine_verifier`、あっても上のどの型にも解決できない行 (`目視`・`確認する`、存在しない test の path など) は `unresolvable_verifier`。さらに、参照が **その行の手順を無人で完遂する** ことを対応付けで要求する。参照先の test・oracle・command の文書または test が、その AT ID を引用していなければ `verifier_not_bound` (有効な参照が人手の手順と同居する行を通さない)。対応付けは、既存の oracle と test の引用の照合 (`oracle-test-trace`) と同じ方式で機械的に取る。
+2. **denylist (補助)**。例外節の外で、人の操作を前提にする語彙が現れたら `human_step_phrase`。語彙は閉じた一覧とする: `人が` + (`操作`・`起動`・`確認`・`実行`)、`人操作`、`手動で` + (`操作`・`実行`・`確認`)、`VS Code` + (`を操作`・`を開`)、`PO が` + (`操作`・`実機`)、`担当者が` + (`操作`・`クリック`・`確認`)、`目視`、画面操作の動詞 (`押す`・`クリック`・`選択`・`入力`・`承認`・`開く`)。閉じた語彙で検出できない言い換えは、上の対応付けで落とす (語彙だけに頼らない)。否定の形 (`人の操作を要しない`、`人の操作なしで`) は語彙に当たらない。
 3. **例外節**。見出しが完全一致で `## 未検証の確認` の節だけは、人の操作を前提にする記述を許す。節の中の各項目は、`未検証` の語と、未検証にする理由 (CLI で再現できない理由か、依存する Issue の番号) を持たなければならない。持たない項目は `unverified_without_reason`。例外節が抜け穴にならないよう、節の外から同じ項目を指す行は検査される。
 
 **7.4 導入順**

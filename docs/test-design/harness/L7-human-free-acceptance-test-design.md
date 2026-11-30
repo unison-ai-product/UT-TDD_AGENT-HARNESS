@@ -54,12 +54,12 @@ canary.11 (#1909、PR #2059) の oracle `CANDIDATE-U-HGIT-001`〜`004` は、本
 | `CANDIDATE-U-HFACC-001` | unit | `H1` を `docs/test-design/harness/L12-x.md` として `analyzeAcceptanceHumanSteps` へ渡す | 最初の assertion は「関数である」。続けて、`ok` が false で、違反がちょうど 3 件、いずれも rule は `human_step_phrase`、`line` が各記述の実際の行、`path` が渡した path。1 件目で止まらない (I1)。表のセルの違反と地の文の違反の両方が出る |
 | `CANDIDATE-U-HFACC-002` | unit | `H2` を渡す。続けて、`H2` の節の外に、節の項目を指して人の操作を求める行を 1 行足した文書を渡す | `H2` は `human_step_phrase` が 0 件。足した文書は、節の外の行だけが `human_step_phrase` になる (例外節が抜け穴にならない) |
 | `CANDIDATE-U-HFACC-003` | unit | `## 未検証の確認` の節に、(i) `未検証` の語が無い項目、(ii) `未検証` はあるが理由 (CLI で再現できない理由か Issue の番号) が無い項目、(iii) どちらも持つ項目、を 1 つずつ置く | (i) と (ii) の各行が `unverified_without_reason`、(iii) は違反なし。節の見出しが `## 未検証の確認` と完全一致でない (`## 未検証の確認事項`) 場合は、節として扱わず、中の人の操作の記述が `human_step_phrase` になる |
-| `CANDIDATE-U-HFACC-004` | unit | fixture の repo (ファイル集合 `tests/ok.test.ts`、`.github/workflows/ci.yml` の job `harness-check`、L7 の oracle ID `CANDIDATE-U-X-001`) と AT の表 (見出しに `AT-ID`) に 9 行を置く。(1) `機械検証` 列が空、(2) `機械検証` 列に `tests/ok.test.ts` (存在する)、(3) `実行コマンド` 列に `ut-tdd status`、(4) 列は無いが行の本文に `claude -p` のコードスパン、(5) 見出しが `AT ID` の表で手順に command が無い、(6) 手順 `担当者が画面のボタンをクリックする`・`機械検証` 列 `目視`、(7) `機械検証` 列 `確認する`、(8) `機械検証` 列 `tests/missing.test.ts` (fixture に無い)、(9) `機械検証` 列に oracle ID `CANDIDATE-U-X-001` と CI job `harness-check` | (1) と (5) が `no_machine_verifier`。(6)(7)(8) が `unresolvable_verifier` (列が非空でも、実行できる参照に解決できなければ finding。参照の型は L6 §7.3 の列挙のみ)。(2)(3)(4)(9) は違反なし。`AT ID` の見出しの表も認識される。(6) は `human_step_phrase` も出る |
+| `CANDIDATE-U-HFACC-004` | unit | fixture の repo (ファイル集合 `tests/ok.test.ts`、`.github/workflows/ci.yml` の job `harness-check`、L7 の oracle ID `CANDIDATE-U-X-001`) と AT の表 (見出しに `AT-ID`) に 9 行を置く。(1) `機械検証` 列が空、(2) `機械検証` 列に `tests/ok.test.ts` (存在する)、(3) `実行コマンド` 列に `ut-tdd status`、(4) 列は無いが行の本文に `claude -p` のコードスパン、(5) 見出しが `AT ID` の表で手順に command が無い、(6) 手順 `担当者が画面のボタンをクリックする`・`機械検証` 列 `目視`、(7) `機械検証` 列 `確認する`、(8) `機械検証` 列 `tests/missing.test.ts` (fixture に無い)、(9) `機械検証` 列に oracle ID `CANDIDATE-U-X-001` と CI job `harness-check`、(10) 手順 `画面で承認ボタンを押す`・`機械検証` 列 `ut-tdd status` (有効な command)、(11) `機械検証` 列 `tests/ok.test.ts` だが、その test が当該 AT ID を引用していない | (1) と (5) が `no_machine_verifier`。(6)(7)(8) が `unresolvable_verifier` (列が非空でも、実行できる参照に解決できなければ finding。参照の型は L6 §7.3 の列挙のみ)。(2)(3)(4) は違反なし (いずれも fixture の test が当該 AT ID を引用)。`AT ID` の見出しの表も認識される。(6) は `human_step_phrase` も出る。(10) は `human_step_phrase` (画面操作の動詞)、(11) は `verifier_not_bound`。(9) は fixture の test と oracle 文書が当該 AT ID を引用しているので違反なし |
 | `CANDIDATE-U-HFACC-005` | unit | `H3` を渡す | `ok` が true、違反 0 件。`人の操作を要しない`・`人の操作なしで` は `human_step_phrase` にならない (否定の形の誤検知なし) |
 | `CANDIDATE-U-HFACC-006` | static | 実 repo の `docs/test-design/harness/L12-*.md` の全件を `analyzeAcceptanceHumanSteps` へ渡す | 違反 0 件。この oracle は導入順 (L6 §7.4) の門である。L12 の `AT-CANARY-UPGRADE-005` の改訂が入る前は赤であり、その間は check を登録しない。Green の PR は、この oracle が緑であることを登録の前提とする |
 | `CANDIDATE-U-HFACC-007` | static | (1) `check-definition-groups.ts` の定義を読む。(2) `profiles.ts` の出力 ID を読む。(3) 一時 repo に `L12-new.md` (`H1` の内容) と `L14-x.md` (`H1` の内容) を作り、`checkAcceptanceHumanStep` を呼ぶ | (1) `acceptance-human-step` が `completion-and-readability` group にちょうど 1 件、`full` で登録されている。(2) `SOURCE_DOC_LANE_OUTPUT_IDS` にあり、toolchain の出力 ID にない。`readability` の違反に人の操作の記述が混ざらない。(3) 新しい `L12-new.md` が自動で対象になり (glob)、`L14-x.md` は対象にならない |
-| `CANDIDATE-U-HFACC-008` | 手元 gate | `UT_TDD_REAL_CLAUDE=1`。版上げ前の consumer で、実 CLI を `-p`、stdin を閉じ、`CI=1` で起動する。session ID を指定して、`Edit` の許可 (clean) と拒否 (foreign の未 commit)、`Agent` の許可と拒否を各 1 回。実際の版上げの経路を実行する。同じ session ID を再開して、同じ 4 操作 | 切り替えの前後のすべての呼び出しで `session_id` が同一。8 つの判定が literal の期待 (allow, deny, allow, deny が 2 回) と、host が返す hook の文言で一致。人の入力 (TTY・trust の対話) を要した呼び出しが 0 回。8 つの判定と同一 session ID を取り終えた後に CLI が Stop の待ちで終了しなくても、打ち切りは合否に含めず、`process_exit` を `unverified` と記録して合格とする (L12 `AT-CANARY-UPGRADE-005` と同じ)。`CliSessionEvidence` の必須の項目 (L6 §5.2) がすべて埋まる。`UT_TDD_REAL_CLAUDE` が無いときは `unverified` を記録し、合格にしない |
-| `CANDIDATE-U-HFACC-009` | unit | 保存した証跡の fixture を評価関数に渡す。(i) 全部一致、(ii) 再開後の `session_id` だけが違う、(iii) 再開後の拒否のはずが allow、(iv) model の応答の文だけを期待と違う文にして、tool result は期待どおり | (i) 合格。(ii) は `session_id_changed` の fail。(iii) は `decision_mismatch` の fail。(iv) は合格 (応答の内容を見ない) |
+| `CANDIDATE-U-HFACC-008` | 手元 gate | `UT_TDD_REAL_CLAUDE=1`。版上げ前の consumer で、実 CLI を `-p`、stdin を閉じ、`CI=1` で起動する。session ID を指定して、`Edit` の許可 (clean) と拒否 (foreign の未 commit)、`Agent` の許可と拒否を各 1 回。実際の版上げの経路を実行する。同じ session ID を再開して、同じ 4 操作 | 切り替えの前後のすべての呼び出しで `session_id` が同一。切り替えの前後の runtime identity (launcher の SHA-256、`release_id`、`compiled_esm_digest`) が変わり、版上げの command の exit code が 0。8 つの判定が literal の期待 (allow, deny, allow, deny が 2 回) と、host が返す hook の文言で一致。人の入力 (TTY・trust の対話) を要した呼び出しが 0 回。8 つの判定と同一 session ID を取り終えた後に CLI が Stop の待ちで終了しなくても、打ち切りは合否に含めず、`process_exit` を `unverified` と記録して合格とする (L12 `AT-CANARY-UPGRADE-005` と同じ)。`CliSessionEvidence` の必須の項目 (L6 §5.2) がすべて埋まる。`UT_TDD_REAL_CLAUDE` が無いときは `unverified` を記録し、合格にしない |
+| `CANDIDATE-U-HFACC-009` | unit | 保存した証跡の fixture を評価関数に渡す。(i) 全部一致、(ii) 再開後の `session_id` だけが違う、(iii) 再開後の拒否のはずが allow、(iv) model の応答の文だけを期待と違う文にして、tool result は期待どおり、(v) 判定は全部一致だが前後の runtime identity が同じ、(vi) 判定は全部一致だが版上げの exit code が 0 でない | (i) 合格。(ii) は `session_id_changed` の fail。(iii) は `decision_mismatch` の fail。(iv) は合格 (応答の内容を見ない)。(v)(vi) は `upgrade_not_effective` の fail |
 | `CANDIDATE-U-HFACC-010` | unit | 終了しない wrapper を実行器に渡し、外側の上限を 3 秒にする。(i) 8 つの判定と `session_id` を出した後に待ち続ける wrapper、(ii) 判定を 4 つだけ出して待ち続ける wrapper | (i) 上限の近傍で打ち切り、子と孫が残らない。証跡は完了で、`process_exit` は `unverified`、`cli_run_timeout` は出ず、合否は判定と session ID だけで決まる。(ii) `cli_run_timeout` の fail (証跡の取得が未完)。どちらも test が hang しない (I5)。それまでの出力から取れた `session_id` と判定は証跡に残る |
 | `CANDIDATE-U-HFACC-011` | unit | 評価関数に、(i) 判定は全部一致だが「process の終了」の確認が無い証跡 (証跡の取得後に打ち切った実行を含む)、(ii) 終了を確認した証跡、(iii) 実行時の settings の SHA-256 が、登録された settings (Stop hook を含む) と違う証跡、を渡す | (i) 判定は合格だが、「終了」は `unverified` と記録され、合格の数に入らない (I7)。(ii) 終了も合格。(iii) `settings_diverged` の fail (Stop hook を外した設定での受入を認めない) |
 | `CANDIDATE-U-HFACC-012` | unit | 証跡から、CLI の版・command・exit code・`session_id`・判定の 1 つ・開始時刻、を 1 項目ずつ外した 6 つの証跡を渡す | 6 つとも合格にならず、外した項目の名前を持つ `evidence_incomplete` (I6)。完全な証跡は合格 |
@@ -81,6 +81,8 @@ canary.11 (#1909、PR #2059) の oracle `CANDIDATE-U-HGIT-001`〜`004` は、本
 | M3 | 最初の違反で止まる (I1) |
 | M4 | 例外節の項目を、`未検証` と理由が無くても通す。または見出しの完全一致でなく前方一致で節とみなす |
 | M5 | 機械の検証手段の無い AT 行を通す。または `AT ID` の見出しの表を認識しない |
+| M28 | 切り替えの成否と前後の runtime identity を見ず、同じ session の判定だけで合格にする |
+| M29 | 有効な参照 (command) と人手の手順が同居する行を通す (画面操作の動詞・AT ID の対応付けを見ない) |
 | M25 | `機械検証` 列が非空なら、実行できる参照に解決できなくても (`目視`・`確認する`・存在しない test) 通す |
 | M6 | 否定の形 (`人の操作を要しない`) を違反とする |
 | M7 | 対象を固定の一覧にする (新しい L12 を読まない)、または L12 以外の層を読む |
@@ -113,24 +115,28 @@ canary.11 (#1909、PR #2059) の oracle `CANDIDATE-U-HGIT-001`〜`004` は、本
 | M1 | 002 | |
 | M2・M3 | 001 | |
 | M4 | 003 | |
-| M5・M25 | 004 | |
+| M5・M25・M29 | 004 | M29 は (10) (11) が赤にする |
 | M6 | 005 | |
 | M7・M8 | 007 | |
 | M9 | 006 | |
 | M10・M24 | 008 | M24 は `UT_TDD_REAL_CLAUDE` が無いとき `unverified` を記録することを assert する |
+| M28 | 008・009 | 008 は実行の identity、009 は (v) (vi) の評価 |
 | M11・M12 | 009 | |
-| M13・M26・M27 | 010 | (i) が M13・M26、(ii) が M27 を赤にする |
-| M14・M15 | 011 | |
+| M13 | 010 | |
+| M26 | 008・010・011 | 取得後の打ち切りを合格とする assertion を持つ 3 つ |
+| M27 | 010 | (ii) が赤にする |
+| M14 | 008・011 | `process_exit` が `unverified` と記録される assertion を持つ 2 つ |
+| M15 | 011 | |
 | M16 | 012 | |
 | M17 | 013・014・015・016 | 時間切れを強制しないので、timeout を使うすべての oracle が赤になる |
-| M18 | 013・016 | block の assertion を持つ 2 つ。016 は `onFailure` の有無の対比も見る |
-| M19 | 014 | 対照 fixture が赤にならない、または本体の lock が残る |
+| M18 | 013・016 | block の assertion を持つ 2 つ |
+| M19 | 014・017 | 014 は対照 fixture と本体の lock、017 は実 CLI の lock の突き合わせ |
 | M20 | 013・015 | 定数の 5 秒は、013 の 2 秒の許容と、015 の 2 つの値の両方を破る |
 | M21 | 016 | `onFailure` の無い settings で `block` になる |
-| M22 | 017 | 実 CLI との突き合わせでしか見えない |
+| M22 | 013・017 | 013 は「子 process が残らない」の assertion、017 は実 CLI との突き合わせ。host の kill との差は 017 でしか見えない |
 | M23 | 015・018 | 書き換えた timeout で 015 の終了時刻がずれ、018 の bytes 比較が崩れる |
 
-M22 は 017 が走らない環境では検出されない。このため、AC-101 (b) の合格は 017 の証跡を要する (L6 §8)。
+host の kill との差 (M22 のうち実行器の模型と host が違う部分) は 017 が走らない環境では検出されない。このため、AC-101 (b) の合格は 017 の証跡を要する (L6 §8)。
 
 ## 6. 範囲外と依存
 
