@@ -38,9 +38,19 @@ issue: 930
 | `U-RTUPD-006` | main と版が合わない worktree は旧版のまま動く | 入力: main が版 A、worktree が版 A の状態から、main を版 B へ切り替える。期待: worktree の `.ut-tdd/runtime/` の全 file が不変。worktree の launcher が旧版 A の bundle で起動し、`status` が版 A を示す。共有キャッシュの版 A の既存 generation が消えない。main の切り替えが worktree の pointer に触れない。反例: worktree の起動が失敗する、worktree の pointer が書き換わる、キャッシュの版 A が消える |
 | `U-RTUPD-007` | `operation_id` は決定的で、旧との連続性が束縛される | 入力: 版 A から版 B へ切り替える。期待: 版 B の `operation_id` が `packrt-` + `hash(tag + NUL + generation_id)` の先頭 24 桁と一致し、同じ入力で 2 回生成しても同じ値になる (ランダム採番でない)。版 A の `operation_id` を流用しない。新 history record の `prior_bundle_digest` が版 A の bundle の digest、`prior_history_tip_digest` が版 A の history tip の digest、`history_sequence` が版 A の次の値である。反例: 乱数の ID、旧 ID の流用、連続性の欠落 |
 | `U-RTUPD-008` | 互換でない launcher は切り替えの前に拒否 | 入力: 版 B の bundle が、7 ファイルの集合を変える、または launcher が検査する history の形式を変える Release を流す。(補足: launcher 出力 (`renderConsumerNodeWrapper`) が、旧 launcher で検証できない pointer・receipt・history の形を要求する場合も同じ。) 期待: 切り替えの前に、既存の検証失敗の符号で非 0。新しい符号は出ない。pointer と tree が実行前と同一。ファイル集合と history の形式が不変の Release (canary.8 から canary.9 の相当) では通り、launcher を書き換えず据え置く。反例: 切り替え後に旧 launcher の起動が失敗する、launcher を書き換える |
-| `U-RTUPD-009` | 同じ版の再実行は idempotent | 入力: 版 B へ切り替えた後、同じ版 B の Release で再実行する。期待: `already-installed` で exit 0。tree が不変で、新しい history record を足さない。反例: 版が重複して実体化される |
+| `U-RTUPD-009` | 同じ版の再実行は idempotent | 入力: 版 B へ切り替えた後、同じ版 B の Release で再実行する。期待: `already-installed` で exit 0。新しい history record を足さない。移行対象の旧 guard がない fixture では tree が不変。反例: 版が重複して実体化される |
 | `U-RTUPD-010` | active pointer の公開は原子的 (L6 §3.4) | 入力: 版 A から版 B へ切り替える間、(1) `active.json` の path に向く書き込み系の呼び出し (`writeFileSync`・`truncateSync`・`openSync` の書き込み flag・`appendFileSync`) を記録する。(2) 実 rename の前後 (hook) と、一時ファイルの書き込みの途中で、別の reader が `active.json` を繰り返し読む。期待: `active.json` への直接の書き込み・truncate は **0 回**。新しい pointer の内容は同じ directory の一時ファイルに書かれ、`active.json` を移動先とする rename が **ちょうど 1 回**で公開する。reader が観測した全ての内容は、完全な旧 pointer か完全な新 pointer のどちらかで、`JSON.parse` と pointer の schema を通る。反例: `active.json` を truncate してから分割して書く実装 (途中の空・不正 JSON が reader に見える、直接の書き込みが 1 回以上)、一時ファイルを経ずに上書きする実装、rename が 2 回以上、同じ directory でない一時ファイル |
 | `U-RTUPD-011` | rename の失敗と新 bundle の片付けの失敗は indeterminate (L6 §4) | 入力: `active.json` を移動先とする rename に `EPERM` を投げ、さらに新 generation の bundle の片付け (`rmSync` の bundle への呼び出し) にも失敗を注入する。期待: `consumer_runtime_indeterminate` で fail-close し、非 0。成功を装わない。旧 `active.json` の bytes と mode は実行前と同一のまま (旧 pointer は無傷)。旧 bundle は byte 同一。片付けに失敗した新 bundle の残骸は隠さず残り、それを理由に pointer を新版へ進めない。比較として、rename だけが失敗し片付けが成功する場合は 002 の失敗 (通常の非 0、新 bundle の残骸なし、tree 同一) になる。反例: 通常のエラー符号で返し残骸を残す実装、片付けの失敗を握りつぶして成功または通常の失敗にする実装、旧 pointer が変わる |
+
+### #2038 の追加 oracle
+
+公開 canary.7 の設定を元に、main root の版 A から版 B へ切り替える既存 fixture に設定を加える。
+
+| ID | 対象 | 入力・期待・反例 |
+|---|---|---|
+| `U-RTUPD-012` | 正規の旧 guard 登録の移行 | stock の2件を持つ main を版上げすると現行の bootstrap と `onFailure: "block"` に切り替わる。runtime がない cwd で生成引数を Node に渡すと exit 2 になる。利用者が変更した entry と他の設定の値は保持する。launcher の bytes は版上げの前後で一致する。反例は古い直接起動が残る、利用者変更が失われる、runtime 不在でも処理を止められない。 |
+| `U-RTUPD-013` | 同版再実行による回復と冪等性 | 現行版が有効で対象の旧設定が残る main で、同じ Release の setup を流すと `already-installed` で設定だけを移行する。bundle・pointer・history は byte 同一。すでに移行済み、または対象が存在しない状態で再実行した場合は設定の書き込みを行わない。反例は設定が移行できない、history が増える、移行済みの設定が再保存される。 |
+| `U-RTUPD-014` | 設定の置換と切替後の失敗 | 版上げ中に設定を移動先とする rename へ失敗を注入する。設定への直接書き込みは0回。設定は元の内容と mode のままで、active pointer は版 B を指し、`consumer_runtime_indeterminate` で非0を返す。障害を除き版 B を再実行すると `013` の結果になる。pointer の公開前に失敗する `002` では設定を含む tree 全体が元のまま。 |
 
 ## 4. 実測の結果と前提
 
