@@ -36,7 +36,7 @@ issue: 2067
 範囲外。
 
 - **L12 `AT-CANARY-UPGRADE-005` の改訂**。別の worker が CLI 化の PR を出している。本書は参照するだけで、その文書を変更しない。本書の検査が有効になる順序だけを §7.4 で定める。
-- **CI での canary.10 から現行への in-place の版上げ**。FR-071 (release harness) 側の担当である。本書の (a) の手元 gate は、その版上げの経路を呼ぶだけで、版上げの成否は判定しない。
+- **CI での canary.10 から現行への in-place の版上げ**。FR-071 (release harness) 側の担当である。本書の (a) の手元 gate は、その版上げの経路を呼ぶだけで、版上げの実装の正しさは再検証しない。ただし、この実行で切り替えが成立したこと (active bundle が旧版から対象版へ変わったこと) は (a) の前提として確かめる (§5.2)。
 - **`.git/index.lock` を残さない hook の Git 起動**。canary.11 の #1909 (PR #2059、`hook-git-optional-locks.md`) が所有する。§6.4 に境界を書く。
 - **Stop hook 待ちで CLI が終了しない問題** (#2023 の観測)。AC-101 の契約には混ぜない。§5.4 に依存として記録する。
 
@@ -82,7 +82,7 @@ issue: 2067
 
 **5.2 証跡**
 
-`CliSessionEvidence` は、切り替えの前後の consumer runtime の identity (launcher の SHA-256、active bundle の `release_id` と `compiled_esm_digest`) と、版上げの command の exit code、CLI の版 (`--version` の出力)、起動した command と引数、各回の exit code、各回の `session_id`、各 tool use の判定 (allow / deny、hook の文言)、開始と終了の時刻を持つ。この記録が欠ける実行は未検証として扱い、合格にしない。版上げの exit code が 0 でない、または前後の identity が同じ (旧 bundle のまま) の実行は `upgrade_not_effective` の fail とし、同じ session の判定が期待どおりでも合格にしない。CLI の版は consumer の bundle の版を立証しないので、identity には使わない。
+`CliSessionEvidence` は、切り替えの前後の consumer runtime の identity と、版上げの command の exit code、CLI の版 (`--version` の出力)、起動した command と引数、各回の exit code、各回の `session_id`、各 tool use の判定 (allow / deny、hook の文言)、開始と終了の時刻を持つ。この記録が欠ける実行は未検証として扱い、合格にしない。identity は、launcher の SHA-256 (記録するだけで、変化を要求しない。互換更新では launcher を書き換えない契約である: `consumer-runtime-update.md`) と、active bundle の `release_id` と `compiled_esm_digest` (入力で渡す対象版の値との一致を要求する) である。合格条件は、active bundle が切り替え前の旧版から入力の対象版へ変わっていることと、版上げの exit code が 0 であることである。exit code が 0 でない、active bundle が旧版のまま、対象版と一致しない、のいずれかは `upgrade_not_effective` の fail とし、同じ session の判定が期待どおりでも合格にしない。launcher だけが変わって bundle が旧版のままの実行も fail である。CLI の版は consumer の bundle の版を立証しないので、identity には使わない。
 
 **5.3 打ち切り**
 
@@ -149,8 +149,8 @@ CLI が最後の tool result の後に終了しない問題は、本書の契約
 
 違反は `{ path, line, rule, text }` で返し、fail の原因を読めるようにする。
 
-1. **構造検査 (主)**。AT の表 (見出し行に `AT-ID` または `AT ID` を持つ表) の各行は、機械の検証手段を持ち、かつそれが **実行できる参照に解決できなければならない**。列が非空であるだけでは通らない。解決できる参照の型は次の 3 つに限る。(i) repo に存在する test ファイルの path、または L7・L12 の文書に定義がある oracle ID・AT ID、(ii) 実行する command (`ut-tdd`・`claude -p`・`vitest`・`node` のいずれかで始まるコードスパン)、(iii) `.github/workflows/` に存在する CI job 名。`機械検証` または `実行コマンド` の列、または行の本文のコードスパンから参照を取り出す。何も無い行は `no_machine_verifier`、あっても上のどの型にも解決できない行 (`目視`・`確認する`、存在しない test の path など) は `unresolvable_verifier`。さらに、参照が **その行の手順を無人で完遂する** ことを対応付けで要求する。参照先の test・oracle・command の文書または test が、その AT ID を引用していなければ `verifier_not_bound` (有効な参照が人手の手順と同居する行を通さない)。対応付けは、既存の oracle と test の引用の照合 (`oracle-test-trace`) と同じ方式で機械的に取る。
-2. **denylist (補助)**。例外節の外で、人の操作を前提にする語彙が現れたら `human_step_phrase`。語彙は閉じた一覧とする: `人が` + (`操作`・`起動`・`確認`・`実行`)、`人操作`、`手動で` + (`操作`・`実行`・`確認`)、`VS Code` + (`を操作`・`を開`)、`PO が` + (`操作`・`実機`)、`担当者が` + (`操作`・`クリック`・`確認`)、`目視`、画面操作の動詞 (`押す`・`クリック`・`選択`・`入力`・`承認`・`開く`)。閉じた語彙で検出できない言い換えは、上の対応付けで落とす (語彙だけに頼らない)。否定の形 (`人の操作を要しない`、`人の操作なしで`) は語彙に当たらない。
+1. **構造検査 (主)**。AT の行の手順は、手順の各段 (`(n)` の番号、または句点で区切った文) が、実行する command または参照 (上の (i)〜(iii) の型) のコードスパンを 1 つ以上含まなければならない。含まない段は `step_without_executable` とする (人の判断・打鍵・目視の段を、語彙に頼らず落とす)。AT の表 (見出し行に `AT-ID` または `AT ID` を持つ表) の各行は、機械の検証手段を持ち、かつそれが **実行できる参照に解決できなければならない**。列が非空であるだけでは通らない。解決できる参照の型は次の 3 つに限る。(i) repo に存在する test ファイルの path、または L7・L12 の文書に定義がある oracle ID・AT ID、(ii) 実行する command (`ut-tdd`・`claude -p`・`vitest`・`node` のいずれかで始まるコードスパン)、(iii) `.github/workflows/` に存在する CI job 名。`機械検証` または `実行コマンド` の列、または行の本文のコードスパンから参照を取り出す。何も無い行は `no_machine_verifier`、あっても上のどの型にも解決できない行 (`目視`・`確認する`、存在しない test の path など) は `unresolvable_verifier`。さらに、参照が **その行の手順を無人で完遂する** ことを対応付けで要求する。参照先の test・oracle・command の文書または test が、その AT ID を引用していなければ `verifier_not_bound` (有効な参照が人手の手順と同居する行を通さない)。対応付けは、既存の oracle と test の引用の照合 (`oracle-test-trace`) と同じ方式で機械的に取る。
+2. **denylist (補助)**。例外節の外で、人の操作を前提にする語彙が現れたら `human_step_phrase`。語彙は閉じた一覧とする: `人が` + (`操作`・`起動`・`確認`・`実行`)、`人操作`、`手動で` + (`操作`・`実行`・`確認`)、`VS Code` + (`を操作`・`を開`)、`PO が` + (`操作`・`実機`)、`担当者が` + (`操作`・`クリック`・`確認`)、`目視`、画面操作の動詞 (`押す`・`クリック`・`選択`・`入力`・`承認`・`開く`)。閉じた語彙で検出できない言い換えは、手順の各段の `step_without_executable` と対応付けで落とす。人の操作の記述を散文から完全に検出することはできないので、本検査の保証は、各段が実行できる参照を持つことと、参照先が AT ID を引用することまでである。コードスパンを添えて人の操作を書く言い換えは、非著者 family の review で見る (§10)。否定の形 (`人の操作を要しない`、`人の操作なしで`) は語彙に当たらない。
 3. **例外節**。見出しが完全一致で `## 未検証の確認` の節だけは、人の操作を前提にする記述を許す。節の中の各項目は、`未検証` の語と、未検証にする理由 (CLI で再現できない理由か、依存する Issue の番号) を持たなければならない。持たない項目は `unverified_without_reason`。例外節が抜け穴にならないよう、節の外から同じ項目を指す行は検査される。
 
 **7.4 導入順**
@@ -190,6 +190,7 @@ AC-101 (a) を「CI が green」で達成と書いてはならない。(a) は�
 - **#2023 の再現条件**。`-p` だけで起きるのか、`--resume` でも起きるのかは未確認である。起きる場合、(a) の手元 gate は再開した session で終了を待てないので、外側の上限 timeout が必ず働く (I5)。
 - **`--resume` と `--session-id` の挙動**。Claude Code の版によって引数が変わり得る。実装は `claude --help` で実測した引数を、CLI の版と一緒に `CliSessionEvidence` へ記録する。
 - **例外節の肥大化**。未検証に逃がす項目が積み上がる危険がある。本書は理由の必須化で歯止めにする。件数の上限は、実運用で積み上がりが観測されてから決める。
+- **手順の各段の検査の限界**。コードスパンを添えた人の操作の言い換えは機械では落とせない。review の観点として残す。この検査を有効にすると、既存の L12 の手順の段にコードスパンの無いものが落ちるので、L12 の是正 (§7.4 の 2) に含める。
 - **受入文書の範囲**。L12 に限る。setup-guide・runbook に人の操作が残っていれば、受入ではなく運用の手順であり、別の契約とする。
 
 ## 11. 実装の要点 (Green の PR で変えるファイル)
