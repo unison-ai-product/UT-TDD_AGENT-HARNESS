@@ -1,7 +1,7 @@
 ---
 layer: L6
 artifact_type: design_doc
-status: draft
+status: confirmed
 sub_doc: function-spec
 artifact_role: topic_release_harness_development
 pair_artifact: docs/test-design/harness/L7-release-harness-development-test-design.md
@@ -10,7 +10,7 @@ next_pair_freeze: L7
 issue: 2066
 ---
 
-> **L6 contract marker**: 本書は (1) このリポジトリの開発で、hook・gate・guard の判定を `.ut-tdd/` の下のリリース harness だけで行う契約 (UTV4-FR-071 / UTV4-AC-084) と、(2) CI で canary.10 から現行へ in-place に版上げできることを確かめる job の契約を定める (未実装の目標契約、draft)。対応 oracle は対の L7 の `U-RELDEV-001`〜`006` と `U-CIUPG-001`〜`008`。共有の `function-spec.md` と L7 unit-test index への登録は、本書が confirmed になった後に別 PR で行う。L12 の `AT-CANARY-UPGRADE-*` は別 worker が改訂中のため、本書は参照するだけで改訂しない。
+> **L6 contract marker**: 本書は (1) このリポジトリの開発で、hook・gate・guard の判定を `.ut-tdd/` の下のリリース harness だけで行う契約 (UTV4-FR-071 / UTV4-AC-084) と、(2) CI で canary.10 から現行へ in-place に版上げできることを確かめる job の契約を定める (未実装の目標契約)。対応 oracle は対の L7 の `U-RELDEV-001`〜`006` と `U-CIUPG-001`〜`008`。共有の `function-spec.md` と L7 unit-test index への登録は、本書の凍結後に別 PR で行う。L12 の `AT-CANARY-UPGRADE-*` は別 worker が改訂中のため、本書は参照するだけで改訂しない。
 
 # release harness による開発と CI の in-place 版上げ — 関数設計 (issue #2066)
 

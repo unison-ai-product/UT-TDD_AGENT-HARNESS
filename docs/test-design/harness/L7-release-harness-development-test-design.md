@@ -4,7 +4,7 @@ layer: L7
 executed_at_layer: L7
 artifact_type: test_design
 pair_artifact: docs/design/harness/L6-function-design/release-harness-development.md
-status: draft
+status: confirmed
 updated: 2026-11-30
 issue: 2066
 ---
@@ -13,7 +13,7 @@ issue: 2066
 
 ## 1. 位置付け
 
-対になる設計文書は `docs/design/harness/L6-function-design/release-harness-development.md` の §4 (契約 A: 判定は release harness だけ) と §5 (契約 B: CI の in-place 版上げ) である。oracle ID は `U-RELDEV-001`〜`006` と `U-CIUPG-001`〜`008` として本書で一意に宣言する。共有の `L7-unit-test-design.md` と `function-spec.md` には触れない (登録は本書が confirmed になった後に別 PR)。L12 の `AT-CANARY-UPGRADE-*` は別 worker が改訂中のため、参照するだけで改訂しない。
+対になる設計文書は `docs/design/harness/L6-function-design/release-harness-development.md` の §4 (契約 A: 判定は release harness だけ) と §5 (契約 B: CI の in-place 版上げ) である。oracle ID は `U-RELDEV-001`〜`006` と `U-CIUPG-001`〜`008` として本書で一意に宣言する。共有の `L7-unit-test-design.md` と `function-spec.md` には触れない (登録は本書の凍結後に別 PR)。L12 の `AT-CANARY-UPGRADE-*` は別 worker が改訂中のため、参照するだけで改訂しない。
 
 ## 2. 出口との対応
 
