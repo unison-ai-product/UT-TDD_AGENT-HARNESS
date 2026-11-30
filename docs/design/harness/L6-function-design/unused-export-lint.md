@@ -91,7 +91,11 @@ export 1 件を、使用の出所で次のいずれかに分類する。上か�
 
 barrel (`export { a } from "./x.ts"`、`export * from "./x.ts"`) は、**barrel 経由の import を定義元の使用に伝播させる**。
 
-- `import { a } from "./barrel.ts"` は、barrel が `export { a } from "./x.ts"` なら x の `a` の使用になる。`export *` は名前を引き継ぐので同様に伝播させる。
+- `import { a } from "./barrel.ts"` は、barrel が `export { a } from "./x.ts"` なら x の `a` の使用になる。`export *` は名前を引き継ぐので同様に伝播させる (`default` は `export *` で引き継がない。ECMAScript の規則どおり)。
+- 別名の re-export: barrel が `export { a as renamed } from "./y.ts"` のとき、barrel の `renamed` の使用は y の `a` の使用に変換する (公開名 → 定義元の名前)。y の `renamed` という名前を探さない。
+- namespace の re-export: barrel が `export * as ns from "./x.ts"` のとき、barrel の `ns` の使用は x の全 export の使用とする (§9 Q3 の namespace import と同じ規則)。
+- barrel の名前に対する namespace import (`import * as b from "./barrel.ts"`) は、barrel が再公開する全名前の使用とし、上の規則で定義元まで伝播させる。
+- 伝播は推移的に行う (barrel → barrel → 定義元)。
 - barrel 自身の re-export 宣言は export の件数に数えない (再公開であり定義ではない)。barrel を経由しても誰も使わない `a` は、定義元の `a` が数えられる。
 - 循環 re-export は訪問済み集合で打ち切る。
 
@@ -108,22 +112,23 @@ barrel (`export { a } from "./x.ts"`、`export * from "./x.ts"`) は、**barrel 
 ```
 
 - **初期値**: 本文に固定しない。Green PR の base commit で測って記録する (#2040 の実測の目安は A 19、B 738。#2040 の A / B の PR が先に merge されていれば、ほぼ 0 になる)。
-- 実測が baseline の `counts[category]` を**超える**: `unused-export-grown` (fail-close)。finding の `subject` に増えた export の `path#name` を最大 20 件出す。
-- 実測が baseline を**下回る**: `unused-export-baseline-stale` (fail-close)。同じ PR で baseline を実測値まで下げる。専用の更新 CLI は作らず、`ut-tdd doctor --scope unused-export` の messages に更新後の JSON を出し、手で書き換える。
+- 実測が baseline の `counts[category]` を**超える**: `unused-export-grown` (fail-close)。finding の `subject` に増えた export の `path#name` を最大 20 件出す。増えた export は、adapter が merge-base の source を同じ規則で測った区分の集合 (下の改ざん対策と同じ実測を 1 回だけ使う) と、現在の集合の差分で決める。counts だけからは決めない。merge-base の実測が得られないときは、その区分の export を `(path, name)` の昇順で最大 20 件出し、subject に `base-unavailable` を付ける。
+- 実測が baseline を**下回る**: `unused-export-baseline-stale` (fail-close)。同じ PR で baseline を実測値まで下げる。専用の更新 CLI は作らず、`ut-tdd doctor` の messages に更新後の JSON を出し、手で書き換える (現行の `DoctorScope` は `full` / `toolchain` だけなので、`--scope unused-export` は使わない)。
 - 実測 == baseline: pass。
 - **baseline の改ざん対策**: `git merge-base HEAD origin/main` の commit の baseline を比較元とし、`counts` を増やす変更は `unused-export-baseline-grown` (fail-close)。比較元が無い初回は、比較を省かず merge-base の source を同じ規則で測った値と照合する (`zero-trust-download-lint.md` §6.1 と同じ)。
-- 解析不能・schema 違い・走査対象が 0 件: `unused-export-input-unreadable` (fail-close。空 = 違反なし、とみなさない)。
+- 解析不能・schema 違い・走査対象が 0 件: `unused-export-input-unreadable` (fail-close。空 = 違反なし、とみなさない)。`subject` で原因を区別する: `baseline-missing` (file が無い)、`baseline-corrupt` (parse が `null`)、`merge-base-unavailable` (`git merge-base` の失敗、または merge-base の baseline と source の両方が読めない)、`no-sources`。
+- **severity の適用範囲**: `UNUSED_EXPORT_SEVERITY` (`advisory` / `fail-close`) が効くのは **`unused-export-grown` だけ**である。`advisory` のとき grown は messages に出して `ok` を落とさない。それ以外の rule (`unused-export-baseline-stale`、`unused-export-baseline-grown`、`unused-export-input-unreadable`、`unused-export-allowlist-*`) は入力と台帳の整合性の違反であり、severity にかかわらず常に fail-close とする。advisory の段階でも、壊れた allowlist や引き上げた baseline を通さない。
 
 ## 6. 関数のシグネチャ
 
 | Function | Signature | pre | post | oracle |
 |---|---|---|---|---|
 | `extractModuleEdges` | `extractModuleEdges(source: ScanSource) => ModuleEdges` | `source.path` は repo 相対 `/` 区切り | §2.2 の import / re-export / 動的 import | `001`〜`008` |
-| `classifyExports` | `classifyExports(graph: ModuleGraph, allowlist: AllowlistEntry[]) => ExportRecord[]` | graph は §2.1 の入口から構築済み | §3 の区分。barrel を伝播 | `009`〜`016` |
-| `analyzeUnusedExports` | `analyzeUnusedExports(input: UnusedExportInput) => UnusedExportResult` | §7 の Pre | `{ ok, findings, counts, advisory }` | `017`〜`022` |
+| `classifyExports` | `classifyExports(graph: ModuleGraph, allowlist: AllowlistEntry[]) => ExportRecord[]` | graph は §2.1 の入口から構築済み | §3 の区分。barrel を §4.2 の規則 (別名・namespace の re-export を含む) で伝播 | `009`〜`016`、`028` |
+| `analyzeUnusedExports` | `analyzeUnusedExports(input: UnusedExportInput) => UnusedExportResult` | §7 の Pre | `{ ok, findings, counts, advisory }`。severity は §5 の適用範囲で grown だけに効かせる | `017`〜`022`、`027` |
 | `parseUnusedExportBaseline` / `parseUnusedExportAllowlist` | `(sourceText: string) => T \| null` | 文字列 | 解釈できなければ `null` | `023` |
-| `loadUnusedExportSources` | `loadUnusedExportSources(repoRoot: string) => { sources: ScanSource[]; entries: string[]; unreadable: string[] }` | repo root | §2.1 の対象。書き込まない | `024`、`025` |
-| `checkUnusedExport` | `checkUnusedExport(repoRoot: string) => { messages: string[]; ok: boolean }` | repo root | adapter を合成し `analyzeUnusedExports` を呼ぶ。`UNUSED_EXPORT_SEVERITY` を適用 | `026` |
+| `loadUnusedExportSources` | `loadUnusedExportSources(repoRoot: string) => { sources: ScanSource[]; entries: string[]; unreadable: string[] }` | repo root (`\` 区切り・`\\?\` 前置の Windows 形も可) | §2.1 の対象。各 `ScanSource.path` を repoRoot からの repo 相対 `/` 区切りに正規化して返す (`extractModuleEdges` の pre を満たすのはこの関数の責務)。書き込まない | `024`、`025` |
+| `checkUnusedExport` | `checkUnusedExport(repoRoot: string) => { messages: string[]; ok: boolean }` | repo root | adapter を合成し `analyzeUnusedExports` を呼ぶ。`UNUSED_EXPORT_SEVERITY` を §5 の適用範囲で適用 | `026` |
 
 型: `ScanSource = { path: string; text: string }`、`ExportRecord = { path: string; name: string; category: "used" | "test-only" | "file-local" | "unreferenced"; allowlisted: boolean }`、`Finding = { rule: string; subject: string }`。
 
@@ -137,7 +142,7 @@ barrel (`export { a } from "./x.ts"`、`export * from "./x.ts"`) は、**barrel 
 ## 8. 配線と段階
 
 - doctor の check 名は `unused-export`。`src/doctor/check-definition-groups.ts` の `full(...)` に、`code-size` と同じ形で `full("unused-export", () => checkUnusedExport(deps.repoRoot))` を登録し、`src/doctor/profiles.ts` の check 名の一覧にも `unused-export` を足す (`source-full` で動かす。`source-doc-lane` と toolchain プロファイルでは動かさない)。CI は既存の `harness-check` の doctor に含まれるので、専用 job は作らない。
-- 段階 (`zero-trust-download-lint.md` §7 に倣う): (1) 契約 PR (本書と L7)、(2) 登録 + Red PR (実 repo を読む oracle は `src/doctor/test-repository-isolation.ts` の `repositoryReadContracts` へ登録)、(3) Green PR: 純関数 + adapter + 初期 baseline + doctor 配線を `advisory` で、(4) 昇格 PR: 誤検出が無いことを確かめ `UNUSED_EXPORT_SEVERITY` を `fail-close` へ (1 行の変更)。baseline があるので、昇格しても main は落ちない。#2040 は「B の PR と同じか直後」に ratchet を入れる前提なので、B の PR が先に merge されるなら (3) と (4) を同じ PR にまとめてよい。
+- 段階 (`zero-trust-download-lint.md` §7 に倣う): (1) 契約 PR (本書と L7)、(2) 登録 + Red PR (実 repo を読む oracle は `src/doctor/test-repository-isolation.ts` の `repositoryReadContracts` へ登録)、(3) Green PR: 純関数 + adapter + 初期 baseline + doctor 配線を `advisory` で、(4) 昇格 PR: 誤検出が無いことを確かめ `UNUSED_EXPORT_SEVERITY` を `fail-close` へ (1 行の変更)。昇格の条件は、(i) 昇格 PR の base で `ut-tdd doctor` の `unused-export` が grown を出していないこと、(ii) advisory の期間に出た grown の subject を 1 件ずつ見て、誤検出 (実は使われている) が 0 件であること。PR 本文に (i) の doctor 出力と (ii) の確認した subject の一覧を証跡として残す。baseline があるので、昇格しても main は落ちない。#2040 は「B の PR と同じか直後」に ratchet を入れる前提なので、B の PR が先に merge されるなら (3) と (4) を同じ PR にまとめてよい。
 - `src/lint/lint-wiring.ts` (module 単位の到達性) は変えない。`unused-export` は export 単位で、役割が違う。Green 前の `unused-export` / `unused-export-inputs` は `DEFERRED_LINTS` に理由つきで登録する (`zero-trust-download` と同じ)。
 - 専用 CLI は作らない。
 
