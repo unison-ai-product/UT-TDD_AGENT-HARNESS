@@ -42,7 +42,7 @@ lane への依頼の機械可読な形はこれまで存在しない。依頼の
 
 | 項目 | 内容 |
 | --- | --- |
-| `prs[]` | `number`、`state` (`OPEN` / `MERGED` / `CLOSED`)、`isDraft`、`headSha`、`headPushedAt` (最新 commit の committedDate)、`readyAt` (最新の ready_for_review 時刻。無ければ `createdAt`)、`mergeable` (`MERGEABLE` / `CONFLICTING` / `UNKNOWN`)、`labels[]`、`requiredChecks` (`{ headSha, allSuccess, completedAt }`)、`comments[]` |
+| `prs[]` | `number`、`state` (`OPEN` / `MERGED` / `CLOSED`)、`isDraft`、`headSha`、`headChangedAt` (head が現在の SHA に変わったことを GitHub が記録した時刻。§4 の注)、`readyAt` (最新の ready_for_review 時刻。無ければ `createdAt`)、`mergeable` (`MERGEABLE` / `CONFLICTING` / `UNKNOWN`)、`labels[]`、`requiredChecks` (`{ headSha, allSuccess, completedAt }`)、`comments[]` |
 | `reviewRequests[]` | `ReviewRequest` (`pr`、`exactHead`、`authorFamily`、`requestedAt`) |
 | `reviewReceipts[]` | `ReviewReceipt` (`pr`、`head`、`kind`、`verdict`、`at`) |
 | `issues[]` | `number`、`state`、`comments[]` (lane への依頼の対象。PR と同じ形) |
@@ -55,8 +55,8 @@ lane への依頼の機械可読な形はこれまで存在しない。依頼の
 
 | 種別 (`kind`) | FR-083 | AC-099 | 条件 (すべて満たす) | 起点 `startedAt` | しきい値 | 担当 lane |
 | --- | --- | --- | --- | --- | --- | --- |
-| `head-mismatch` | (c) | (b) | PR が OPEN。**古い head** 宛ての review 依頼か verdict があり、**現在の head** 宛ての依頼が無い | `headPushedAt` | **0 分** (検出した時点で出す) | 依頼元の lane (`authorFamily`) |
-| `review-unanswered` | (a) | (a) | PR が OPEN。現在の head 宛ての review 依頼があり、その head の verdict が無い (ack / in_review の受領は解消にならない) | 依頼の `requestedAt` | **60 分** (`DEFAULT_REVIEW_DISPATCH_SLA.verdictMinutes` を参照) | 反対側の review 提供者 (`oppositeReviewProvider(authorFamily)`) |
+| `head-mismatch` | (c) | (b) | PR が OPEN。**古い head** 宛ての review 依頼か verdict があり、**現在の head** 宛ての依頼が無い | `headChangedAt` | **0 分** (検出した時点で出す) | 依頼元の lane (`authorFamily`) |
+| `review-unanswered` | (a) | (a) | PR が OPEN。現在の head 宛ての review 依頼があり、**有効な verdict の受領**が無い (ack / in_review の受領は解消にならない。有効の条件は §4 の注) | 依頼の `requestedAt` | **60 分** (`DEFAULT_REVIEW_DISPATCH_SLA.verdictMinutes` を参照) | 反対側の review 提供者 (`oppositeReviewProvider(authorFamily)`) |
 | `merge-waiting` | (d) | (c) | PR が OPEN、draft でない、`mergeable` が `CONFLICTING` でない、`do-not-merge` ラベルが無い。**現在の head** の closing review の verdict が `PASS`。現在の head の required check が全部成功 | `max(verdict の at, requiredChecks.completedAt)` | **30 分** | `control` |
 | `ready-no-request` | (e) | (d) | PR が OPEN、draft でない。**どの head 宛てにも** review 依頼が 1 件も無い | `readyAt` | **15 分** | PR の `lane:<name>` ラベル。無ければ `unassigned` (一覧には出す) |
 | `lane-unanswered` | (b) | (e)(f)(g) | OPEN の PR / Issue のコメントに、依頼の印があり、その後に宛先 lane の返事の印が無い | 依頼コメントの `createdAt` | **30 分** | 依頼の印の宛先 lane |
@@ -67,6 +67,12 @@ lane への依頼の機械可読な形はこれまで存在しない。依頼の
 - 30 分 (`merge-waiting`、`lane-unanswered`): §lane 間の依頼 の「30 分ごとに督促」の間隔。この規則自体が仮の値 (#1465 で決める) なので、**この 2 つは仮の値**であり、名前付きの定数 (`STALL_MERGE_WAIT_MIN`、`STALL_LANE_REQUEST_MIN`) として注入できるようにする。#1465 が値を変えたら本書の表を改訂する。
 - 15 分 (`ready-no-request`): `CLAUDE_INBOX_BACKLOG_WARN_AGE_MS` (未 claim の警告) と同じ 15 分。依頼を出すだけの作業の猶予として十分に短い。
 - 0 分 (`head-mismatch`): 依頼した head と違う head の PR は、その review が無効であり猶予を置く理由が無い。ただし FLAG の是正で push した直後は、現 head への再依頼を出すまで出続ける (それが期待する動作)。
+
+注 (有効な verdict の受領): `review-unanswered` を解消する受領は、`src/feedback/review-dispatch.ts` の受領条件 (`analyzeReviewDispatch`) と同じにする。すなわち 受領の `memoryId`・`pr`・`head`・`reviewRevision` が依頼と一致し、`reviewerFamily` が依頼の `authorFamily` と別で、`at` が依頼の `requestedAt` 以後で、`kind = verdict`。PR と head だけで対応づけない (同じ head の旧 revision の PASS で、新 revision の依頼を消さない)。実装は検出の規則を複製せず、この判定を再利用する。
+
+注 (`headChangedAt`): head が変わってからの経過を測るため、起点は **commit の committedDate ではなく**、PR の timeline に記録された head の更新イベント (commit の追加、force push) の `createdAt` のうち現在の head に対応する最新のものとする。取得できないときは `data_incomplete` とする (committedDate で代用しない)。前日に作った commit を 10 分前に push した場合の経過は 10 分である。
+
+注 (境界の違い): 本書の `review-unanswered` は経過 **>=** 60 分で出す。`review-dispatch.ts` の SLA 違反 (`breaches`) は経過 **>** 60 分で、ちょうど 60 分では違反にならない。これは意図した違いである。本書の一覧は「しきい値に達した」を示す表示で、SLA 違反の判定ではない。実装は `breaches` を流用せず、`DEFAULT_REVIEW_DISPATCH_SLA.verdictMinutes` の値だけを共有する。
 
 AC-099 の (f) (依頼を出し、しきい値に満たないまま置く) は、**30 分未満の `lane-unanswered`** で判定する。
 
