@@ -323,9 +323,9 @@ export function registerClaudeGuardMigrationOracles(input: {
   readonly runOracle: RuntimeUpdateOracle;
   readonly installRuntime: InstallRuntime;
 }): void {
-  it.fails("U-RTUPD-012: upgrade migrates stock Claude guards and preserves custom settings", async () =>
+  it("U-RTUPD-012: upgrade migrates stock Claude guards and preserves custom settings", async () =>
     runClaudeGuardUpgradeMigrationOracle(input.runOracle));
-  it.fails("U-RTUPD-013: a same-version rerun migrates stock settings without changing runtime", async () =>
+  it("U-RTUPD-013: a same-version rerun migrates stock settings without changing runtime", async () =>
     runClaudeGuardSameVersionRecoveryOracle(input.runOracle));
   registerConsumerRuntimeClaudeSettingsFailureOracle(input);
 }

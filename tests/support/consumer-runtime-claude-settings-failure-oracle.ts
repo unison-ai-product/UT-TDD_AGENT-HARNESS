@@ -73,7 +73,7 @@ export function registerConsumerRuntimeClaudeSettingsFailureOracle(input: {
   readonly runOracle: RuntimeUpdateOracle;
   readonly installRuntime: InstallRuntime;
 }): void {
-  it.fails("U-RTUPD-014: settings rename failure leaves runtime B indeterminate and retryable", async () => {
+  it("U-RTUPD-014: settings rename failure leaves runtime B indeterminate and retryable", async () => {
     let updateStarted = false;
     let settingsBefore = Buffer.alloc(0);
     let settingsModeBefore = 0n;
