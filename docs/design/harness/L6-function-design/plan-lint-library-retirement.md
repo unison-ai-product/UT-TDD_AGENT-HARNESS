@@ -28,7 +28,7 @@ A4 D5 (#1168、#2040) は `src/lint/backfill-pairing.ts` と `src/lint/forward-c
 | 現行証跡 | 確認できること | D5 の退役前に残る確認 |
 | --- | --- | --- |
 | `drive-model-passage`、`tests/drive-model-passage.test.ts` の U-DMP-002 | mode の定義に Forward 再入と残件の欄があり、欠落を拒む | 指定された Issue、対象 layer、反映した変更の一致は検査していない |
-| `vmodel-pair-freeze`、`tests/vmodel-pair.test.ts` の反対側参照欠落、G7 の静的検査 | 設計とテスト設計の双方向参照、実装の証跡、oracle 引用と被覆に関する静的検査 | これらの成果が元の非 Forward 作業に属し、該当先へ反映されたことは検査していない |
+| `vmodel-pair-freeze`、`tests/vmodel-pair.test.ts` の `U-VPAIR-003`（逆参照欠落で `trace-orphan`）、`src/gate/static.ts` の `evaluateG7` | 設計とテスト設計の双方向参照、実装の証跡、oracle 引用と被覆に関する静的検査 | これらの成果が元の非 Forward 作業に属し、該当先へ反映されたことは検査していない |
 | `pr-trace` v2、`review-merge-gate`、実 merge と exact HEAD の CI | PR、route、Issue 番号、HEAD、base、merge 検収の関係を記録する。HEAD 不一致を拒む | trace 自体は Issue の実在、Forward 合流先の revision、そこでの検証を結び付けていない |
 | #1379 S7 と `tests/plan-mechanism-retirement-acceptance.test.ts` | PLAN を除いた新規、v29、v30 の移行と保存済みデータの保全。L14 の `workflow-definition` を別の証跡に更新した実例 | S7 は個別の移行事例で、全 mode の合流を立証しない。`drive-model-bookbinding` は S7 の更新対象外 |
 | `improvement-backlog`、version-up routing | backlog の入力欄と version-up の route 形式を検査する | Reverse 免除の理由、用語集への反映、将来版の履行と既済の区別を検査する assertion は未接合 |
