@@ -68,7 +68,7 @@ export 1 件を、使用の出所で次のいずれかに分類する。上か�
 
 `file-local` と `unreferenced` の判別は、同じ file の SourceFile 内の同名 Identifier の出現で決める (字句。shadowing は区別しない。外れても `file-local` 側に倒れ、どちらも ratchet 対象なので合計は変わらない)。
 
-`test-only` を advisory にする理由は、#2040 C (388 件) の「残す / 消す」判定が control により別に行われ、その前に fail させると削除 PR と衝突するため。C の「残す」が確定した export は、判定後に allowlist (§4) へ issue 番号つきで移せる。→ 論点 Q1。
+`test-only` を advisory にする理由は、#2040 C (388 件) の「残す / 消す」判定が control により別に行われ、その前に fail させると削除 PR と衝突するため。C の「残す」が確定した export は、判定後に allowlist (§4) へ issue 番号つきで移せる。→ §9 Q1。
 
 ## 4. 例外
 
@@ -141,12 +141,12 @@ barrel (`export { a } from "./x.ts"`、`export * from "./x.ts"`) は、**barrel 
 - `src/lint/lint-wiring.ts` (module 単位の到達性) は変えない。`unused-export` は export 単位で、役割が違う。Green 前の `unused-export` / `unused-export-inputs` は `DEFERRED_LINTS` に理由つきで登録する (`zero-trust-download` と同じ)。
 - 専用 CLI は作らない。
 
-## 9. 未解決の論点 (control / review で決める)
+## 9. 論点の決定 (control、2026-11-30)
 
-- Q1: `test-only` を ratchet に含めるか。本書は advisory とし、#2040 C の判定表が出たあとに再検討する。
-- Q2: `scripts/` と `.claude/hooks/` の export を対象にするか。本書は対象外 (importer のみ)。
-- Q3: `ns.a` の個別追跡を将来入れるか (現状は namespace import = 全 export の使用)。
-- Q4: 孤立 file (入口から到達しない `src` の file) からの import を `used` にしない規則 (§2.1) は、#2040 D の削除が終わるまで件数を押し上げる。D の判定中は孤立 file の importer を `used` とみなす緩い設定にするか。
+- Q1: `test-only` は advisory のまま残す。#2040 C の判定 (#2041、#2040 のコメント) で「消す」とした分を削除したあとに、件数を見て ratchet へ入れるかを決め直す。それまでは fail させない。
+- Q2: `scripts/` と `.claude/hooks/` の export は対象にしない。どちらも入口であり、export は外から呼ばれる面ではないため。importer としてだけ扱う。
+- Q3: namespace import は、そのモジュールの全 export を使用とみなす。個別に追跡すると、文字列での参照の取りこぼしと同じ種類の誤検出を生む。誤検出 (消してよくないものを未使用と出すこと) を避ける側に倒す。
+- Q4: 孤立 file からの import は `used` にしない規則を保つ。緩い設定は作らない。件数が押し上がるのは、Green の base で測る baseline に吸収される。#2040 D の削除が進めば、baseline は下がる。oracle 016 の期待はこの規則で固定する。
 
 ## 10. 根拠
 
