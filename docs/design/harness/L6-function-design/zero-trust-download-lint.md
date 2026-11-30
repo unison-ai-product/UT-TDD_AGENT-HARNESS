@@ -25,8 +25,7 @@ issue: 1741
 |---|---|---|
 | (1) | `npm ci` / `npm install` に `--ignore-scripts` を付ける。`npx` は版を固定する | 設計する (§4) |
 | (2) | 取得即実行 (`curl ... \| sh` など) を禁じる | 設計する (§5) |
-| (3) | lockfile に足した・変えた版は公開から 14 日以上 | 後続 slice (§11) |
-| (4) | 新規依存の確認記録を PR 本文に残す | 後続 slice (§11) |
+| (3) | 新規依存の確認記録を PR 本文に残す | 後続 slice (§11) |
 
 「既存の gate を弱めない」ため、新しい検査は追加だけであり、既存の toolchain-pin / github-ci-policy / bun-permanent-ban には触れない。
 
@@ -174,8 +173,7 @@ path は `/` 区切りに正規化する。対象は **実行される面** に�
 
 | 項目 | 理由 |
 |---|---|
-| (3) lockfile の版は公開から 14 日以上 | registry への問い合わせ (ネットワーク) が要り、純粋関数の静的検査と性質が違う。Dependabot の `cooldown` (#1751) が bot の PR を既に覆う。残るのは人手で足す依存で、公開日時の取得方法と、offline 時の扱い (fail-open か fail-close か) の判断が要る |
-| (4) 新規依存の確認記録を PR 本文に | PR 本文の解釈 (gh API / `ut-tdd pr merge` の gate) と、記録の書式の契約が要る。lockfile の差分から「新規依存」を決める規則も別に要る |
+| (3) 新規依存の確認記録を PR 本文に | PR 本文の解釈 (gh API / `ut-tdd pr merge` の gate) と、記録の書式の契約が要る。lockfile の差分から「新規依存」を決める規則も別に要る |
 | 二段の取得即実行 (`curl -o x; bash x`)・変数経由・`scripts/` の JS / TS・`package.json` の `scripts` | データの流れの追跡か、字句以外の構文解析が要る。slice 1 の実測を見て範囲を決める |
 | `pnpm` / `yarn` | この repo では使わない。導入先 (consumer) の stack が増えるときに足す |
 
