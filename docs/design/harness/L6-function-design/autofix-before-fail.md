@@ -50,7 +50,7 @@ C は「整形だけ」ではない。結果は `classes` に `"C"` として出
 
 `typescript` の `ts.createSourceFile` で parse し、次の列を比べる。
 
-- 木を深さ優先で辿った `(SyntaxKind, 葉の値)` の列。葉の値は識別子とキーワードと数値 literal は本文の text、文字列 literal は **引用符を除いた値** (`'a'` と `"a"` は同じ)、テンプレート literal は raw text。
+- 木を深さ優先で辿った `(SyntaxKind, 葉の値)` の列。葉の値は、識別子とキーワードは本文の text、数値 literal は **値** (`Number` / `BigInt` に変換した値。`0xFF` と `0xff`、`1` と `1.0`、`1_000` と `1000` は同じ。Biome の整形が 16 進の大文字小文字などを変えるため)、文字列 literal は **引用符を除いた値** (`'a'` と `"a"` は同じ)、テンプレート literal は raw text。
 - `ParenthesizedExpression` は透過 (無いものとして子を辿る)。セミコロンと末尾カンマは木の節点ではないので比較に入らない (`semicolons: always` による追加と末尾カンマの増減は一致)。
 - コメントは出現順の text 列 (行末の空白を除く) を別に比べる。
 - いずれかが違えば不一致で、`autofix-not-format-only`。`return 1` と `return 2`、識別子の変更、literal の変更、コメントの変更は不一致になる。
@@ -87,12 +87,12 @@ C は「整形だけ」ではない。結果は `classes` に `"C"` として出
 5. **書く** (他者の編集を上書きしない手順):
    1. 評価時の working tree の hash を取り直し、一致しなければ `skippedChanged` で書かない。
    2. 直した text を、working tree の行末に直して、同じ directory の一時 file へ書く。
-   3. 対象 file を退避名 (`<path>.autofix-orig`) へ rename する (atomic)。
-   4. 退避した file の hash を取り、評価時と一致しなければ、他者の編集が入っている。対象 path に何も無ければ退避を元へ rename し、あれば両方を残す。どちらでも `autofix-conflict` として退避名を報告し、一時 file は消す。上書きしない。
-   5. 一致したら、一時 file を対象 path へ **既存を上書きしない** 方法 (hard link を作る) で置く。置けなければ (他者が先に作った) 4 と同じ `autofix-conflict`。成功したら一時 file と退避を消す。
+   3. 対象 file を、**毎回新しい一意な退避名** (`<path>.autofix-orig.<乱数>`、既存と衝突したら乱数を替えて再試行。以前の conflict で残った退避は決して上書きしない) へ rename する (atomic)。
+   4. 退避した file の hash を取り、評価時と一致しなければ、他者の編集が入っている。退避を元の path へ戻すときは **上書きしない方法** (hard link を作ってから退避を消す) を使い、対象 path に他者の file が既にあれば両方を残す。どちらでも `autofix-conflict` として退避名を報告し、一時 file は消す。上書きしない。
+   5. 一致したら、一時 file を対象 path へ **既存を上書きしない** 方法 (hard link を作る) で置く。置けなければ (他者が先に作った) 4 と同じ `autofix-conflict`。置けたら、**退避を消す前にもう一度退避の hash を取る**。評価時と違えば (他者が元の file のハンドルを開いたまま書き、編集が退避側に入った) 退避を消さず、`autofix-conflict` として退避名を報告する (対象 path は直した内容になり、他者の編集は退避に残る)。一致したときだけ、一時 file と退避を消す。
    6. 書き込みの失敗は元の file を残し、`autofix-write-failed`。
 
-   書く前の hash の再確認と退避の間には、極小の窓が残る。窓の間に入った編集は、4 の退避後の hash 確認で検出して戻す。他者の編集を失わせない (戻せる) ことを保証し、窓をなくすことは保証しない。
+   書く前の hash の再確認と退避の間、および最後の hash 確認と退避の削除の間には、極小の窓が残る。窓の間に入った編集は、4 と 5 の退避の hash 確認で検出し、退避に残して失わせない。最後の確認と削除の間の書き込みまでは保証しない (限界。§7)。
 6. **しないこと**: `git add`、`git commit`、`git stash`、`git checkout`、`git reset`。hook の中で `ut-tdd doctor` を呼ばない (singleton のため)。出力に file の中身を含めない (secret の混入を防ぐ)。
 
 冪等性は 3 段で定める。(i) 直した text に対する `planAutofix` は、何も直さない。(ii) 直した後、commit 前の再実行は `pending` (終了コード 10) で、書き込みは 0 回。(iii) 直した file を commit した後の再実行は、終了コード 0。
