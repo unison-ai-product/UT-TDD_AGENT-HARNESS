@@ -43,11 +43,11 @@ linked worktree の中で `setup --solo --consumer-runtime-release` を実行す
 
 ## 受け入れ手順
 
-1〜3 は公開前のリハーサルで確かめます。4 は、公開後に PO が実機で確かめます。結果は公開 Issue のコメントに残します。
+1 と 2 は公開前のリハーサルで確かめます。3 と 4 は公開後に確かめます (3 は公開した asset を使うため。4 は PO が実機で行います)。結果は公開 Issue のコメントに残します。
 
-1. **Windows で新しい導入**: 新しい空の directory と、origin のある新しい git repository を作り、公開した asset だけで導入します。`setup-guide.md` §1〜§2 の手順で `setup` と `doctor --setup-smoke` を流し、どちらも exit 0 になることを確かめます。手順は `pack-release-runbook.md` §8 のとおりです。
-2. **既存の repository での版上げ (canary.7 から)**: canary.7 を入れた既存の repository で、main root の中で canary.10 の asset を使って版上げします。版上げの前後で launcher の bytes が変わらないこと、`status` と `doctor` が成功することを確かめます。
-3. **旧 pointer への手動の戻し (受入担当が、受入専用に作って捨てる fixture の中だけで行う)**: 利用中の repository では行わないでください。L12 AT-CANARY-UPGRADE-002 の隔離 fixture の中で、切り替え後に、保存しておいた旧 `active.json` の bytes で pointer を手で戻し、旧版の `status` と `doctor` が動くことを確かめます。手動の戻し手順は設計で定めていないため、この確認は受入の項目として行います。
+1. **既存の repository での版上げ (canary.7 から)**: canary.7 を入れた既存の repository で、main root の中で canary.10 の asset を使って版上げします。版上げの前後で launcher の bytes が変わらないこと、`status` と `doctor` が成功することを確かめます。
+2. **旧 pointer への手動の戻し (受入担当が、受入専用に作って捨てる fixture の中だけで行う)**: 利用中の repository では行わないでください。L12 AT-CANARY-UPGRADE-002 の隔離 fixture の中で、切り替え後に、保存しておいた旧 `active.json` の bytes で pointer を手で戻し、旧版の `status` と `doctor` が動くことを確かめます。手動の戻し手順は設計で定めていないため、この確認は受入の項目として行います。
+3. **Windows で新しい導入 (公開後)**: 新しい空の directory と、origin のある新しい git repository を作り、公開した asset だけで導入します。`setup-guide.md` §1〜§2 の手順で `setup` と `doctor --setup-smoke` を流し、どちらも exit 0 になることを確かめます。手順は `pack-release-runbook.md` §8 のとおりです。
 4. **VS Code の session の確認 (公開後、PO)**: 切り替えをまたぐ session で、cold 1 回と warm 2 回の順で hook の判定を確かめます。計測の手順は、受入テスト設計 (AT-CANARY-UPGRADE-005) とセッション開始の順序の設計 (AT-835-008) に従います。
 
 ## 再導入の注意
