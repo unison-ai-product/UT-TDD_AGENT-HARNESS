@@ -1,12 +1,12 @@
 # v0.2.0-canary.10 リリースノート (下書き)
 
-> 状態: **下書き**。`<TBD>` の値は、公開前に pack-release-runbook.md §3〜§6 の手順で確定させてから埋めてください。公開は PO の承認後です。
+> 状態: **下書き**。SHA・asset の sha256・consumer anchor は、pack-release-runbook.md §3〜§6 の手順で確定した値を記載しています (最終リハーサルは 2026-11-30 14:08 JST、source `11864cd3`)。AT-CANARY-UPGRADE-005 (実機の VS Code の session) は、公開後に PO が行うため、まだ実施していません。公開は PO の承認後です。まだ公開していません。
 
 - tag: `v0.2.0-canary.10` (prerelease。`latest` は変えません)
-- 固定した source の SHA: `<TBD>`
-- C1 (Pack の commit) の SHA: `<TBD>`
-- C2 (`release/` の manifest) の SHA: `<TBD>`
-- ビルド入力の件数: `<TBD>` 件 (`pack-release-runbook.md` §4.1 の照合で、全件 `ok` であったこと)
+- 固定した source の SHA: `11864cd3803203d3a04d1abd19affe29c08c3e45` (tree `9274e72131bf58a4c750a66af7db04211dc6f919`)
+- C1 (Pack の commit) の SHA: `ae3dd0e7543ac887e1f9729b381ac17c02167ee9`
+- C2 (`release/` の manifest) の SHA: `0add3fd28a32c4994a2ad2877bfc5e3e64922e39`
+- ビルド入力の件数: 52 件 (`pack-release-runbook.md` §4.1 の照合で、52 件中 52 件が `ok` でした)
 
 ## 変更点
 
@@ -17,6 +17,7 @@
 - 新しい版の asset 5 つで `setup --solo --consumer-runtime-release` を流し直すと、新しい版へ切り替わります。
 - 切り替えは、新しい版の検証と bundle の検証がすべて通った後にだけ行われます。切り替えより前に失敗した場合は、旧版がそのまま動きます。切り替えの後の失敗と、復元できなかった失敗は `consumer_runtime_indeterminate` で止まり、どちらの版が動くかは保証しません (setup-guide.md §3)。
 - launcher (`.ut-tdd/bin/ut-tdd.mjs`) は書き換えません。
+- 版上げのとき、利用者の `.claude/settings.json` にある、canary.7 が生成した 2 つの guard 登録 (`agent-guard` と `work-guard`) だけを新しい形に書き換えます。利用者が書いた entry、ほかの bytes、ファイルの mode は変えません。更新の途中でこのファイルが別に書き換えられた場合は、`consumer_runtime_indeterminate` で止まり、利用者の bytes は保たれます。
 - 旧版の bundle は消さずに残ります。
 - 同じ版を指定した場合は `already-installed` で、何も変わりません。
 
@@ -29,8 +30,8 @@ linked worktree の中で `setup --solo --consumer-runtime-release` を実行す
 ## 既知の制限
 
 - release asset から入れた環境では、`ut-tdd status` の更新通知が動きません (#867)。新しい版は Pack の Releases を Watch して知ってください。
-- **linked worktree は版上げの対象外です。** main を上げても、linked worktree は旧版のまま動きます。linked worktree からは版上げできません。worktree の版を main に追従させる手段は、別の Issue で扱います。対応の版は `<TBD>` です。
-- **canary.9 以前の版から上げる場合は、launcher の互換を確認してください。** canary.8 と canary.9 の launcher は同一で、互換の条件を満たすことを確認しています。canary.7 以前の launcher との互換は、公開前のリハーサル (AT-CANARY-UPGRADE-001) で確かめます。結果: `<TBD>`。確認が取れるまでは、canary.7 以前の環境では「新しい clone へ入れ直す手順」を使ってください。
+- **linked worktree は版上げの対象外です。** main を上げても、linked worktree は旧版のまま動きます。linked worktree からは版上げできません。worktree の版を main に追従させる手段は、#2018 で扱います。対応の版は、まだ決めていません。
+- **canary.7 より前の版から上げる場合は、launcher の互換が確認できていません。** canary.8 と canary.9 の launcher は同一で、互換の条件を満たすことを確認しています。canary.7 については、公開前の Windows のリハーサル (AT-CANARY-UPGRADE-001、2026-11-30 14:08 JST、source `11864cd3`) で、canary.7 の launcher を 1 byte も変えずに使って canary.10 へその場で上げられ、上げた後の `doctor --setup-smoke` が `checked=23, failed=0` になることを確かめました。canary.7 より前の版の launcher との互換は試していません。canary.6 以前の環境では、「新しい clone へ入れ直す手順」を使ってください。
 - 動作保証は Windows だけです。macOS は検証していません。Linux / WSL2 はベストエフォートです (#928)。
 - 新しい clone へ入れ直す手順は、canary.7 から canary.8 への 1 回の実測だけです (#1879)。
 
@@ -59,10 +60,10 @@ linked worktree の中で `setup --solo --consumer-runtime-release` を実行す
 
 | asset | sha256 |
 |---|---|
-| `v0.2.0-canary.10.tar.gz` | `<TBD>` |
-| `v0.2.0-canary.10.tar.gz.sha256` | `<TBD>` |
-| `v0.2.0-canary.10.ut-tdd.mjs` | `<TBD>` |
-| `v0.2.0-canary.10.consumer-runtime.json` | `<TBD>` |
-| `v0.2.0-canary.10.consumer.sha256` | `<TBD>` |
+| `v0.2.0-canary.10.tar.gz` | `5118399c451cc34f0b7210dc69b2d419d45b6c0cd91535437285b951d0f9d30b` |
+| `v0.2.0-canary.10.tar.gz.sha256` | `d6fd517ea8200ce09e53bbf0e25997e71ecbf61b663fda7c324b4023612a0a22` |
+| `v0.2.0-canary.10.ut-tdd.mjs` | `ad9976d121ad370f4e2170314f3e7ecb4a6f190f1abaacf7a06b1da99a38a5a5` |
+| `v0.2.0-canary.10.consumer-runtime.json` | `1e4187e4826176de04e369da3b7a0a60b21559e55d30c11b58ef9f2d51f3eea4` |
+| `v0.2.0-canary.10.consumer.sha256` | `c9976347bbe36376ea819dc514705efacdc7760a0734106dc0a6181c9153c09f` |
 
-consumer anchor (`sha256:...`): `<TBD>`
+consumer anchor (`sha256:...`): `sha256:c9976347bbe36376ea819dc514705efacdc7760a0734106dc0a6181c9153c09f`
