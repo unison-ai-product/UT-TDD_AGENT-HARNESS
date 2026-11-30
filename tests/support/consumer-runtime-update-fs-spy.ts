@@ -8,11 +8,22 @@ export const runtimePointerIo = {
   pointerRenameCompleted: false,
   failBundleCleanup: false,
   activePointerPath: "",
+  settingsPath: "",
+  failSettingsRenameWithEperm: false,
+  settingsRenameEpermRaised: false,
   priorBundlePath: "",
   renameCalls: [] as Array<{ source: string; destination: string; before: string; after: string }>,
+  settingsRenameCalls: [] as Array<{
+    source: string;
+    destination: string;
+    before: string;
+    after: string;
+    sourceExists: boolean;
+  }>,
   cleanupCalls: [] as string[],
   tempWrites: [] as string[],
   directWrites: [] as string[],
+  settingsDirectWrites: [] as string[],
   pointerDeletes: [] as string[],
   observations: [] as string[],
 };
@@ -47,6 +58,8 @@ export function createRuntimeUpdateFsSpy(actual: typeof import("node:fs")) {
       if (runtimePointerIo.enabled) {
         if (target === normalized(runtimePointerIo.activePointerPath))
           runtimePointerIo.directWrites.push(target);
+        if (target === normalized(runtimePointerIo.settingsPath))
+          runtimePointerIo.settingsDirectWrites.push(target);
         if (/\/\.active-[^/]+\.tmp$/.test(target)) {
           runtimePointerIo.tempWrites.push(target);
           observe();
@@ -67,6 +80,11 @@ export function createRuntimeUpdateFsSpy(actual: typeof import("node:fs")) {
         normalized(args[0]) === normalized(runtimePointerIo.activePointerPath)
       )
         runtimePointerIo.directWrites.push(normalized(args[0]));
+      if (
+        runtimePointerIo.enabled &&
+        normalized(args[0]) === normalized(runtimePointerIo.settingsPath)
+      )
+        runtimePointerIo.settingsDirectWrites.push(normalized(args[0]));
       return actual.truncateSync(...args);
     },
     openSync: (...args: Parameters<typeof actual.openSync>) => {
@@ -87,6 +105,12 @@ export function createRuntimeUpdateFsSpy(actual: typeof import("node:fs")) {
         normalized(args[0]) === normalized(runtimePointerIo.activePointerPath)
       )
         runtimePointerIo.directWrites.push(normalized(args[0]));
+      if (
+        runtimePointerIo.enabled &&
+        writes &&
+        normalized(args[0]) === normalized(runtimePointerIo.settingsPath)
+      )
+        runtimePointerIo.settingsDirectWrites.push(normalized(args[0]));
       return actual.openSync(...args);
     },
     appendFileSync: (...args: Parameters<typeof actual.appendFileSync>) => {
@@ -95,6 +119,11 @@ export function createRuntimeUpdateFsSpy(actual: typeof import("node:fs")) {
         normalized(args[0]) === normalized(runtimePointerIo.activePointerPath)
       )
         runtimePointerIo.directWrites.push(normalized(args[0]));
+      if (
+        runtimePointerIo.enabled &&
+        normalized(args[0]) === normalized(runtimePointerIo.settingsPath)
+      )
+        runtimePointerIo.settingsDirectWrites.push(normalized(args[0]));
       return actual.appendFileSync(...args);
     },
     chmodSync: (...args: Parameters<typeof actual.chmodSync>) => {
@@ -124,6 +153,40 @@ export function createRuntimeUpdateFsSpy(actual: typeof import("node:fs")) {
     renameSync: (...args: Parameters<typeof actual.renameSync>) => {
       const source = normalized(args[0]);
       const destination = normalized(args[1]);
+      if (runtimePointerIo.enabled && destination === normalized(runtimePointerIo.settingsPath)) {
+        const sourceExists = actual.existsSync(source);
+        const before = actual.existsSync(destination)
+          ? actual.readFileSync(destination, "utf8")
+          : "";
+        if (
+          runtimePointerIo.failSettingsRenameWithEperm &&
+          !runtimePointerIo.settingsRenameEpermRaised
+        ) {
+          runtimePointerIo.settingsRenameEpermRaised = true;
+          runtimePointerIo.settingsRenameCalls.push({
+            source,
+            destination,
+            before,
+            after: before,
+            sourceExists,
+          });
+          throw Object.assign(new Error("injected Claude settings rename EPERM"), {
+            code: "EPERM",
+          });
+        }
+        const result = actual.renameSync(...args);
+        const after = actual.existsSync(destination)
+          ? actual.readFileSync(destination, "utf8")
+          : "";
+        runtimePointerIo.settingsRenameCalls.push({
+          source,
+          destination,
+          before,
+          after,
+          sourceExists,
+        });
+        return result;
+      }
       if (runtimePointerIo.enabled && tracksPointerOrParent(args[0])) {
         runtimePointerIo.pointerDeletes.push(source);
         observe();

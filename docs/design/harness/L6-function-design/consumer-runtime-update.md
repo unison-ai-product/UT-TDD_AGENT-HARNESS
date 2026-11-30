@@ -10,7 +10,7 @@ next_pair_freeze: L7
 issue: 930
 ---
 
-> **L6 contract marker**: 本書は consumer の main root で runtime の版を上げる入口 (setup の流し直し) と、active pointer の切り替え、失敗時の挙動、旧 generation の保持を凍結する契約である。対応 oracle は対の L7 の `U-RTUPD-001`〜`011`。共有の `function-spec.md` と L7 unit-test index への登録は #2016 (#1970 の契約) の merge 後に行う。#481 (自動検出・rollback ほか) の範囲は §8 に分け、切り替えの方式は本書を #481 が再利用する。行番号は 2026-11-26 の `origin/main` で測った。
+> **L6 contract marker**: 本書は consumer の main root で runtime の版を上げる入口 (setup の流し直し) と、active pointer の切り替え、失敗時の挙動、旧 generation の保持、canary.7 Claude guard の移行を凍結する契約である。対応 oracle は対の L7 の `U-RTUPD-001`〜`014`。共有の `function-spec.md` と L7 unit-test index への登録は #2016 (#1970 の契約) の merge 後に行う。#481 (自動検出・rollback ほか) の範囲は §8 に分け、切り替えの方式は本書を #481 が再利用する。行番号は 2026-11-26 の `origin/main` で測った。
 
 # consumer runtime の版上げ — 関数設計 (issue #930)
 
@@ -32,7 +32,7 @@ issue: 930
 3. 新 bundle の identity・receipt・ファイル digest を、新規 install と同じ検査で確かめる。
 4. 上の全てが成功した後にだけ、active pointer (`.ut-tdd/runtime/activation/active.json`) を新 generation へ切り替える。切り替えは 1 回の atomic な置き換え (同一 directory の一時ファイル + rename) とし、半端な内容の pointer を観測させない。
 5. launcher (`.ut-tdd/bin/ut-tdd.mjs`) は pointer を介して bundle を解決するので、版上げで launcher を書き換えない (互換の判定は §9.1)。
-6. 同じ版 (release_id・artifact_set_digest・compiled_esm_digest・generation_id が全て一致) の再実行は、従来どおり `already-installed` の idempotent とする。
+6. 同じ版 (release_id・artifact_set_digest・compiled_esm_digest・generation_id が全て一致) の再実行は `already-installed` とし、bundle・pointer・history を書き換えない。未移行の旧 guard 登録があれば、§3.2 の処理で移行する。
 
 ### 3.1 契約上の関数シグネチャ
 
@@ -48,11 +48,19 @@ issue: 930
 - pre: Release の検証に成功している。新 bundle の identity・receipt・ファイル digest の検査に成功している (§3 手順 1〜3)。同じ `release_id` で artifact が違う入力は拒否する (§9 技術 3)。
 - post: 成功時は active pointer が新 generation を指し、旧 generation の bundle は byte 同一のまま残る (§5)。失敗時 (indeterminate を除く) は consumer tree が実行前と同一である (§4)。
 
+### 3.2 canary.7 の Claude guard 登録の移行 (#2038)
+
+- Release asset と既存 runtime を検証できた main root の版上げと同版再実行に適用する。版上げでは active pointer の公開が成功してから設定を移行し、移行処理の終了後に成功を返す。
+- `.claude/settings.json` の `hooks.PreToolUse` で、公開版 canary.7 が生成した `agent-guard` と `work-guard` の matcher entry に完全一致するものだけを移行する。matcher、hook の個数、command、引数の順序、timeout、`blockOnFailure`、statusMessage と追加フィールドの有無を比較する。JSON object のキー順と空白は一致条件に含めない。
+- 移行先は現行の生成設定と同じ bootstrap 形と `onFailure: "block"` を使う。元ファイルのうち対象の matcher object の開始 `{` から終了 `}` までだけを置換する。その範囲外の bytes は、利用者が変更した entry、インデント、キー順、改行と末尾改行を含めて保持する。設定がない、有効な対象 entry がない、またはすでに移行済みの場合は書き込みを行わない。欠落や誤登録は既存の `doctor --setup-smoke` で検出する。対象ファイルは Claude の設定1件であり、`.codex/hooks.json` は範囲外。
+- 対象がある場合は元の mode を保ち、同じ directory の一時ファイルから rename で原子的に公開する。置換直前に元の内容を照合する。読み取り後の変更を検出した場合は、利用者の変更を保ったまま `consumer_runtime_indeterminate` で終了する。置換に失敗した場合は作った一時ファイルを片付ける。片付けにも失敗した場合は同じ符号で終了する。
+
 ## 4. active pointer の切り替えと失敗時の挙動
 
 - 失敗は手順 1〜3 のどこでも起こりうる。手順 4 の前に失敗した場合、active pointer は旧 generation を指したままで、consumer tree は実行前と同一である (新 bundle の書きかけは巻き戻す)。
 - 手順 4 の rename 自体が失敗した場合も旧 pointer のまま。新 bundle は残さず片付ける。片付けの失敗は偽って成功とせず `consumer_runtime_indeterminate` で fail-close する (`consumer-worktree-runtime.md` §5 の restore 失敗と同じ扱い)。
 - 切り替え後の起動検証 (新 version で `status` が動くか) は本書では扱わない。失敗時の自動 rollback は #481 である。
+- 切り替え後または同版再実行で §3.2 の設定の置換が失敗した場合は `consumer_runtime_indeterminate` を返す。active pointer は対象版のまま保持する。障害を解消してから同じ Release で再実行して設定の移行を完了できる。
 
 ## 5. 旧 generation の保持
 

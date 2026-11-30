@@ -34,6 +34,7 @@ import {
   type GhRunner,
 } from "./branch-protection.ts";
 import { preserveConsumerCiPins } from "./consumer-ci-pins.ts";
+import { replayCanary7ClaudeGuardMigration } from "./consumer-claude-guard-migration.ts";
 import { isConsumerLocalRuntimeAdmission } from "./consumer-local-runtime-admission.ts";
 import {
   buildConsumerNodeRuntimeBundle,
@@ -355,20 +356,16 @@ export async function installConsumerRuntimeRelease(input: {
     const previous = prior.bundle.identity;
     if (previous.product_id !== release.product_id)
       throw new Error("consumer_runtime_receipt_mismatch");
-    if (
-      previous.release_id === aggregate.plan.releaseId &&
-      (previous.artifact_set_digest !== generation.artifact_digest ||
+    if (previous.release_id === aggregate.plan.releaseId) {
+      if (
+        previous.artifact_set_digest !== generation.artifact_digest ||
         previous.compiled_esm_digest !== generation.compiled_esm_digest ||
-        previous.generation_id !== generation.generation_id)
-    )
-      throw new Error("generation_receipt_mismatch");
-    if (
-      previous.release_id === aggregate.plan.releaseId &&
-      previous.artifact_set_digest === generation.artifact_digest &&
-      previous.compiled_esm_digest === generation.compiled_esm_digest &&
-      previous.generation_id === generation.generation_id
-    ) {
+        previous.generation_id !== generation.generation_id
+      )
+        throw new Error("generation_receipt_mismatch");
       if (input.runtimeOnly) ensureConsumerRuntimeLauncher(consumerRoot);
+      if (!input.expectedPin && !input.isLinkedWorktree)
+        replayCanary7ClaudeGuardMigration(consumerRoot);
       return cacheAlreadyInstalledRuntime({
         consumerRoot,
         releaseDirectory: input.releaseDirectory,
