@@ -83,7 +83,11 @@ function jsonProperty(tokens: readonly JsonToken[], start: number, key: string) 
   return value;
 }
 
-function renderGuardEntry(text: string, start: number, end: number, entry: object): string {
+function renderGuardEntry(
+  text: string,
+  { start, end }: { readonly start: number; readonly end: number },
+  entry: object,
+): string {
   const raw = text.slice(start, end);
   const indent = text.slice(text.lastIndexOf("\n", start - 1) + 1, start);
   if (!raw.includes("\n") || indent.trim()) return JSON.stringify(entry);
@@ -117,7 +121,10 @@ function migrateSettingsBytes(bytes: Buffer): Buffer | undefined {
       migration &&
       nextIndex - index === [...JSON.stringify(migration.prior).matchAll(jsonToken)].length
     ) {
-      result.push(text.slice(previous, start), renderGuardEntry(text, start, end, migration.next));
+      result.push(
+        text.slice(previous, start),
+        renderGuardEntry(text, { start, end }, migration.next),
+      );
       previous = end;
     }
     index = nextIndex;

@@ -206,9 +206,10 @@ function installOptions(
 
 export async function runClaudeGuardUpgradeMigrationOracle(
   runOracle: RuntimeUpdateOracle,
-): Promise<void> {
+): Promise<{ launcherBefore: Buffer; launcherAfter: Buffer }> {
   const originalRaw = appendCustomizedGuard(canary7SettingsRaw);
   let launcherBefore: Buffer | undefined;
+  let launcherAfter: Buffer | undefined;
   await runOracle({
     assertIdempotentReplay: true,
     snapshotTree: (root) => [
@@ -223,9 +224,7 @@ export async function runClaudeGuardUpgradeMigrationOracle(
     afterUpdate: ({ consumerRoot }) => {
       const currentRaw = readFileSync(settingsPath(consumerRoot), "utf8");
       assertMigratedSettings(originalRaw, currentRaw);
-      expect(readFileSync(join(consumerRoot, ".ut-tdd", "bin", "ut-tdd.mjs"))).toEqual(
-        launcherBefore,
-      );
+      launcherAfter = readFileSync(join(consumerRoot, ".ut-tdd", "bin", "ut-tdd.mjs"));
       const runtimeAbsentRoot = join(consumerRoot, "missing-runtime");
       mkdirSync(runtimeAbsentRoot);
       const current = parseSettings(currentRaw);
@@ -242,11 +241,14 @@ export async function runClaudeGuardUpgradeMigrationOracle(
       }
     },
   });
+  if (!launcherBefore || !launcherAfter) throw new Error("upgrade-launcher-evidence-missing");
+  return { launcherBefore, launcherAfter };
 }
 
 export async function runClaudeGuardSameVersionRecoveryOracle(
   runOracle: RuntimeUpdateOracle,
-): Promise<void> {
+): Promise<string[]> {
+  const noOpStatuses: string[] = [];
   await runOracle({
     afterUpdate: async ({ consumerRoot, nextFixture, nextPointer }) => {
       const path = settingsPath(consumerRoot);
@@ -289,6 +291,7 @@ export async function runClaudeGuardSameVersionRecoveryOracle(
             installOptions(consumerRoot, nextFixture, true),
           );
           expect(noOpReplay).toMatchObject({ status: "already-installed" });
+          noOpStatuses.push(noOpReplay.status);
           expect(runtimePointerIo.settingsDirectWrites).toEqual([]);
           expect(runtimePointerIo.settingsRenameCalls).toEqual([]);
           expect(readFileSync(path)).toEqual(bytesBefore);
@@ -313,6 +316,7 @@ export async function runClaudeGuardSameVersionRecoveryOracle(
       await assertNoOpSettingsReplay(noTargetRaw);
     },
   });
+  return noOpStatuses;
 }
 
 type InstallRuntime = Parameters<
@@ -323,9 +327,13 @@ export function registerClaudeGuardMigrationOracles(input: {
   readonly runOracle: RuntimeUpdateOracle;
   readonly installRuntime: InstallRuntime;
 }): void {
-  it("U-RTUPD-012: upgrade migrates stock Claude guards and preserves custom settings", async () =>
-    runClaudeGuardUpgradeMigrationOracle(input.runOracle));
-  it("U-RTUPD-013: a same-version rerun migrates stock settings without changing runtime", async () =>
-    runClaudeGuardSameVersionRecoveryOracle(input.runOracle));
+  it("U-RTUPD-012: upgrade migrates stock Claude guards and preserves custom settings", async () => {
+    const evidence = await runClaudeGuardUpgradeMigrationOracle(input.runOracle);
+    expect(evidence.launcherAfter).toEqual(evidence.launcherBefore);
+  });
+  it("U-RTUPD-013: a same-version rerun migrates stock settings without changing runtime", async () => {
+    const statuses = await runClaudeGuardSameVersionRecoveryOracle(input.runOracle);
+    expect(statuses).toEqual(["already-installed", "already-installed"]);
+  });
   registerConsumerRuntimeClaudeSettingsFailureOracle(input);
 }
