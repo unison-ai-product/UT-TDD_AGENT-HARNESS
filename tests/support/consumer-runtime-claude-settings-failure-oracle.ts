@@ -25,7 +25,8 @@ type FailureState = {
   readonly pointer: Buffer;
   readonly bundle: string;
   readonly tempPath: string;
-  readonly tempPresentAtFailure: boolean;
+  readonly tempPresentOnRename: boolean;
+  readonly tempPresentAfterFailure: boolean;
   readonly directWrites: string[];
   readonly compiledDigest: string;
   readonly artifactDigest: string;
@@ -36,6 +37,19 @@ type RetryState = {
   readonly pointer: Buffer;
   readonly history: Buffer;
   readonly settings: string;
+};
+
+type ReplayFailureState = {
+  readonly error: unknown;
+  readonly settings: Buffer;
+  readonly mode: bigint;
+  readonly pointer: Buffer;
+  readonly tempPath: string;
+  readonly tempPresentOnRename: boolean;
+  readonly tempPresentAfterFailure: boolean;
+  readonly renameAttempts: number;
+  readonly epermRaised: boolean;
+  readonly directWrites: string[];
 };
 
 const claudeSettingsFile = (root: string) => join(root, ".claude", "settings.json");
@@ -64,6 +78,7 @@ export function registerConsumerRuntimeClaudeSettingsFailureOracle(input: {
     let settingsBefore = Buffer.alloc(0);
     let settingsModeBefore = 0n;
     let failureState: FailureState | undefined;
+    let replayFailureState: ReplayFailureState | undefined;
     let retryState: RetryState | undefined;
 
     const installWithRetry: InstallRuntime = async (fixture, options) => {
@@ -81,14 +96,16 @@ export function registerConsumerRuntimeClaudeSettingsFailureOracle(input: {
       const failedRename = runtimePointerIo.settingsRenameCalls.find(
         (call) => call.destination === settingsPath.replaceAll("\\", "/"),
       );
+      const tempPath = failedRename?.source ?? "";
       failureState = {
         error: failure,
         settings: readFileSync(settingsPath),
         mode: statSync(settingsPath, { bigint: true }).mode,
         pointer: pointerAfterFailure.bytes,
         bundle: pointerAfterFailure.bundlePath,
-        tempPath: failedRename?.source ?? "",
-        tempPresentAtFailure: failedRename?.sourceExists ?? false,
+        tempPath,
+        tempPresentOnRename: failedRename?.sourceExists ?? false,
+        tempPresentAfterFailure: tempPath !== "" && existsSync(tempPath),
         directWrites: [...runtimePointerIo.settingsDirectWrites],
         compiledDigest: fixture.runtime.generation.compiled_esm_digest,
         artifactDigest: fixture.runtime.generation.artifact_digest,
@@ -97,8 +114,34 @@ export function registerConsumerRuntimeClaudeSettingsFailureOracle(input: {
       if (!String(failure).includes("consumer_runtime_indeterminate")) throw failure;
 
       const historyPath = join(pointerAfterFailure.bundlePath, "history.jsonl");
-      const historyBeforeRetry = readFileSync(historyPath);
+      runtimePointerIo.settingsRenameCalls = [];
+      runtimePointerIo.settingsRenameEpermRaised = false;
+      runtimePointerIo.failSettingsRenameWithEperm = true;
+      let replayError: unknown;
+      try {
+        await install(fixture, options.consumerRoot);
+      } catch (error) {
+        replayError = error;
+      }
+      const replayRename = runtimePointerIo.settingsRenameCalls.find(
+        (call) => call.destination === settingsPath.replaceAll("\\", "/"),
+      );
+      const replayTempPath = replayRename?.source ?? "";
+      replayFailureState = {
+        error: replayError,
+        settings: readFileSync(settingsPath),
+        mode: statSync(settingsPath, { bigint: true }).mode,
+        pointer: runtimeUpdateActivePointer(options.consumerRoot).bytes,
+        tempPath: replayTempPath,
+        tempPresentOnRename: replayRename?.sourceExists ?? false,
+        tempPresentAfterFailure: replayTempPath !== "" && existsSync(replayTempPath),
+        renameAttempts: runtimePointerIo.settingsRenameCalls.length,
+        epermRaised: runtimePointerIo.settingsRenameEpermRaised,
+        directWrites: [...runtimePointerIo.settingsDirectWrites],
+      };
+
       runtimePointerIo.failSettingsRenameWithEperm = false;
+      const historyBeforeRetry = readFileSync(historyPath);
       const result = await install(fixture, options.consumerRoot);
       retryState = {
         result,
@@ -147,8 +190,20 @@ export function registerConsumerRuntimeClaudeSettingsFailureOracle(input: {
           expect(failureState?.pointer).not.toEqual(priorPointer.bytes);
           expect(failureState?.directWrites).toEqual([]);
           expect(failureState?.tempPath).not.toBe("");
-          expect(failureState?.tempPresentAtFailure).toBe(true);
-          expect(existsSync(failureState?.tempPath ?? "")).toBe(false);
+          expect(failureState?.tempPresentOnRename).toBe(true);
+          expect(failureState?.tempPresentAfterFailure).toBe(false);
+
+          expect(String(replayFailureState?.error)).toContain("consumer_runtime_indeterminate");
+          expect(replayFailureState?.settings).toEqual(settingsBefore);
+          expect(replayFailureState?.mode).toBe(settingsModeBefore);
+          expect(replayFailureState?.pointer).toEqual(failureState?.pointer);
+          expect(replayFailureState?.tempPath).not.toBe("");
+          expect(replayFailureState?.tempPresentOnRename).toBe(true);
+          expect(replayFailureState?.tempPresentAfterFailure).toBe(false);
+          expect(replayFailureState?.renameAttempts).toBe(1);
+          expect(replayFailureState?.epermRaised).toBe(true);
+          expect(replayFailureState?.directWrites).toEqual([]);
+          expect(existsSync(replayFailureState?.tempPath ?? "")).toBe(false);
 
           const current = runtimeUpdateActivePointer(consumerRoot);
           expect(current.bytes).toEqual(failureState?.pointer);

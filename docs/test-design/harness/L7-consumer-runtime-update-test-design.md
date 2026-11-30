@@ -13,7 +13,7 @@ issue: 930
 
 ## 1. 位置付け
 
-対になる設計文書は `docs/design/harness/L6-function-design/consumer-runtime-update.md` の §3 版上げの流れ、§4 切り替えと失敗、§5 旧 generation の保持、§6 worktree の扱い、§9 採択した決定である。oracle ID は `U-RTUPD-001`〜`011` として本書で一意に宣言する。共有の `docs/test-design/harness/L7-unit-test-design.md` と `function-spec.md` には触れない。それらへの追記は #2016 (#1970 の契約) の merge 後に別 PR で出す。
+対になる設計文書は `docs/design/harness/L6-function-design/consumer-runtime-update.md` の §3 版上げの流れと canary.7 Claude guard の移行、§4 切り替えと失敗、§5 旧 generation の保持、§6 worktree の扱い、§9 採択した決定である。oracle ID は `U-RTUPD-001`〜`014` として本書で一意に宣言する。共有の `docs/test-design/harness/L7-unit-test-design.md` と `function-spec.md` には触れない。それらへの追記は #2016 (#1970 の契約) の merge 後に別 PR で出す。
 
 凍結済みの `U-PACKRT-010` (`tests/pack-consumer-runtime-release.test.ts`) は Red PR では既存テストと citation を保持する。新しい `U-RTUPD-*` の Red tests は `tests/consumer-runtime-update-red.test.ts` に置く。正式昇格では旧 test block を削除し、同 file の worktree rejection test 005 を `U-RTUPD-005` と `U-PACKRT-010` の両方で citation される formal test にする。`tests/pack-consumer-runtime-release.test.ts` の旧 test block と row 66 の path 更新、Red file の label 更新を一つの昇格差分に含める。`tests/consumer-worktree-setup-red.test.ts:470` (`U-CWTRT-005`) は改めず、004 と 006 がその維持を補う。
 

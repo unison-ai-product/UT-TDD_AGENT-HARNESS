@@ -10,7 +10,7 @@ next_pair_freeze: L7
 issue: 930
 ---
 
-> **L6 contract marker**: 本書は consumer の main root で runtime の版を上げる入口 (setup の流し直し) と、active pointer の切り替え、失敗時の挙動、旧 generation の保持を凍結する契約である。対応 oracle は対の L7 の `U-RTUPD-001`〜`011`。共有の `function-spec.md` と L7 unit-test index への登録は #2016 (#1970 の契約) の merge 後に行う。#481 (自動検出・rollback ほか) の範囲は §8 に分け、切り替えの方式は本書を #481 が再利用する。行番号は 2026-11-26 の `origin/main` で測った。
+> **L6 contract marker**: 本書は consumer の main root で runtime の版を上げる入口 (setup の流し直し) と、active pointer の切り替え、失敗時の挙動、旧 generation の保持、canary.7 Claude guard の移行を凍結する契約である。対応 oracle は対の L7 の `U-RTUPD-001`〜`014`。共有の `function-spec.md` と L7 unit-test index への登録は #2016 (#1970 の契約) の merge 後に行う。#481 (自動検出・rollback ほか) の範囲は §8 に分け、切り替えの方式は本書を #481 が再利用する。行番号は 2026-11-26 の `origin/main` で測った。
 
 # consumer runtime の版上げ — 関数設計 (issue #930)
 

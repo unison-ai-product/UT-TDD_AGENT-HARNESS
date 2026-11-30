@@ -10,6 +10,7 @@ import {
   runtimeUpdateActivePointer,
   snapshotRuntimeUpdateTree,
 } from "./consumer-runtime-update-fixture.ts";
+import { runtimePointerIo } from "./consumer-runtime-update-fs-spy.ts";
 import type { runConsumerRuntimeUpdateRetentionOracle } from "./consumer-runtime-update-red-helper.ts";
 
 type RuntimeUpdateOracle = (
@@ -253,6 +254,14 @@ export async function runClaudeGuardSameVersionRecoveryOracle(
       writeFileSync(path, canary7SettingsRaw);
       const historyPath = join(nextPointer.bundlePath, "history.jsonl");
       const beforeHistory = readFileSync(historyPath);
+      const priorSpyState = {
+        enabled: runtimePointerIo.enabled,
+        settingsPath: runtimePointerIo.settingsPath,
+        settingsDirectWrites: runtimePointerIo.settingsDirectWrites,
+        settingsRenameCalls: runtimePointerIo.settingsRenameCalls,
+        failSettingsRenameWithEperm: runtimePointerIo.failSettingsRenameWithEperm,
+        settingsRenameEpermRaised: runtimePointerIo.settingsRenameEpermRaised,
+      };
       const replay = await setupApi.installConsumerRuntimeRelease(
         installOptions(consumerRoot, nextFixture, true),
       );
@@ -262,20 +271,46 @@ export async function runClaudeGuardSameVersionRecoveryOracle(
       expect(runtimeUpdateActivePointer(consumerRoot).bytes).toEqual(nextPointer.bytes);
       expect(readFileSync(historyPath)).toEqual(beforeHistory);
 
-      const migratedStat = statSync(path, { bigint: true });
-      const noOpReplay = await setupApi.installConsumerRuntimeRelease(
-        installOptions(consumerRoot, nextFixture, true),
-      );
-      expect(noOpReplay).toMatchObject({ status: "already-installed" });
-      expect(readFileSync(path, "utf8")).toBe(migratedRaw);
-      expect(statSync(path, { bigint: true }).mtimeNs).toBe(migratedStat.mtimeNs);
+      const assertNoOpSettingsReplay = async (expectedRaw: string): Promise<void> => {
+        const bytesBefore = readFileSync(path);
+        const mtimeBefore = statSync(path, { bigint: true }).mtimeNs;
+        const pointerBefore = runtimeUpdateActivePointer(consumerRoot).bytes;
+        const historyBeforeReplay = readFileSync(historyPath);
+
+        // Enable after fixture and snapshot reads so only the no-op call is counted.
+        runtimePointerIo.enabled = true;
+        runtimePointerIo.settingsPath = path;
+        runtimePointerIo.settingsDirectWrites = [];
+        runtimePointerIo.settingsRenameCalls = [];
+        runtimePointerIo.failSettingsRenameWithEperm = false;
+        runtimePointerIo.settingsRenameEpermRaised = false;
+        try {
+          const noOpReplay = await setupApi.installConsumerRuntimeRelease(
+            installOptions(consumerRoot, nextFixture, true),
+          );
+          expect(noOpReplay).toMatchObject({ status: "already-installed" });
+          expect(runtimePointerIo.settingsDirectWrites).toEqual([]);
+          expect(runtimePointerIo.settingsRenameCalls).toEqual([]);
+          expect(readFileSync(path)).toEqual(bytesBefore);
+          expect(readFileSync(path, "utf8")).toBe(expectedRaw);
+          expect(statSync(path, { bigint: true }).mtimeNs).toBe(mtimeBefore);
+          expect(runtimeUpdateActivePointer(consumerRoot).bytes).toEqual(pointerBefore);
+          expect(readFileSync(historyPath)).toEqual(historyBeforeReplay);
+        } finally {
+          runtimePointerIo.enabled = priorSpyState.enabled;
+          runtimePointerIo.settingsPath = priorSpyState.settingsPath;
+          runtimePointerIo.settingsDirectWrites = priorSpyState.settingsDirectWrites;
+          runtimePointerIo.settingsRenameCalls = priorSpyState.settingsRenameCalls;
+          runtimePointerIo.failSettingsRenameWithEperm = priorSpyState.failSettingsRenameWithEperm;
+          runtimePointerIo.settingsRenameEpermRaised = priorSpyState.settingsRenameEpermRaised;
+        }
+      };
+
+      await assertNoOpSettingsReplay(migratedRaw);
 
       const noTargetRaw = '{\n  "hooks": {\n    "SessionStart": []\n  }\n}\n';
       writeFileSync(path, noTargetRaw);
-      const noTargetStat = statSync(path, { bigint: true });
-      await setupApi.installConsumerRuntimeRelease(installOptions(consumerRoot, nextFixture, true));
-      expect(readFileSync(path, "utf8")).toBe(noTargetRaw);
-      expect(statSync(path, { bigint: true }).mtimeNs).toBe(noTargetStat.mtimeNs);
+      await assertNoOpSettingsReplay(noTargetRaw);
     },
   });
 }
