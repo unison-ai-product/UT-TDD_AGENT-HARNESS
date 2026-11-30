@@ -104,7 +104,7 @@
 
 ## 4. 抜けの表
 
-「置き場」は既存 Issue 番号か「新規 Issue が要る」。「段」は §3 の A〜D で閉じる段階。1〜12 は起草時の調査、13 は設計相談で見つかった順序の矛盾、14 (凍結窓) と 15 (橋渡し版) も相談で足した。
+「置き場」は既存 Issue 番号か「新規 Issue が要る」。「段」は §3 の A〜D で閉じる段階。1〜12 は起草時の調査、13 は設計相談で見つかった順序の矛盾、14 (凍結窓) と 15 (橋渡し版) も相談で足した。 16〜24 は、team と複数 repository を前提にした 2026-11-30 の調査と、同日の canary.10 の実機受入で見つかった分。段が「—」の行は ④ の外で、置き場の Issue で閉じる。
 
 | # | 抜け | 根拠 | 置き場 | 段 |
 |---|---|---|---|---|
@@ -123,6 +123,15 @@
 | 13 | **順序の矛盾**: RP §8 は内部デプロイを段階 4 (切り替えの後) に置き、roadmap は ③ (切り替えの前) に置く | RP `:243` (§8 段階 4)、`README.md:23` | RP の改訂 (§5 の判断 3) | A |
 | 14 | **切り替え時の凍結窓**: open PR と両ランタイムの worktree が全部衝突する。drain の手順が無い | `CLAUDE.md` §Hybrid 多ランタイム commit 協調 | 新規 Issue が要る | B → C |
 | 15 | **橋渡し版**: 旧 path と新 path の両方を解決する版が計画に無い | RP §7 の「新しい gate はその gate 自身では守られない」 | 新規 Issue が要る (§3.1) | A |
+| 16 | 配置設計の root 許可一覧に、setup が root に作る `ut-tdd.project.json` と、複数 repository の宣言 `ut-tdd.product.json` が無い | `repository-placement.md` に両 file 名の記載が 0 件 (`grep -c`、HEAD `11864cd38`)。`team-multi-pc-multi-repo.md` `:214` は各 member repo が tracked な `ut-tdd.product.json` を 1 本持つと定める | RP の改訂 (行 12 の (c) と同じ改訂に束ねる) | B |
+| 17 | repository をまたぐ契約 (`ut-tdd.product.json` の `contracts` が指す文書) の置き場が、配置設計に無い | `team-multi-pc-multi-repo.md` `:219` は「契約名 → 所有 repo と path」を宣言するが、RP の tree に対応する directory が無い | RP の改訂 (行 16 と同じ改訂) | B |
+| 18 | memory の置き場が 2 つある。現行は `.ut-tdd/memory/`、配置設計は `dev/records/` | RP `:105` (「規律の証跡の正本 (memory・決定の記録)」)。現行の `ut-tdd memory add` は `.ut-tdd/memory/` に書く (2026-11-30 の実行結果) | 移動表に入れる (§7 の 6)。移行の方式は行 4 (harness.db の path キー) と同じ Issue で扱う | B → C |
+| 19 | 複数 repository の設計はあるが、v4 候補の要求・要件・受入に行が無い | `ut-tdd-concept-v4-requests.md` に該当 0 件、requirements と acceptance は各 1 件 (`grep -c`、HEAD `11864cd38`)。設計は `team-multi-pc-multi-repo.md` (#1327、#1330) で確定済み | v4 候補 3 文書の改訂 (#530)。新しい文書は作らない | — |
+| 20 | 共有状態を `refs/ut-tdd/*` で運ぶ前提が、実 GitHub で未検証 | 行 9 の receipt の正本も同じ ref 前提。保護、push 権限、fetch の既定、容量を実測していない | #2054 (既存、#1327 の子)。要件では運搬の手段を抽象として書く | B |
+| 21 | 切り替えで hook の登録が変わるのに、実機の受入が人の操作に依存する | L12 `AT-CANARY-UPGRADE-005` は「人操作」。canary.10 では、未信頼の folder で拡張が起動しない、最初の prompt まで session が始まらない、VS Code を完全終了できない、の 3 点で手順どおりに行えなかった。拡張が同梱する CLI で流した判定は拡張と一致した (#2023 の記録) | L12 の改訂 (人の操作を CLI の自動受入に置き換える)。#2023 | A |
+| 22 | hook が起動する読み取り専用の git が index の lock を取り、timeout で殺されると `.git/index.lock` が残る | canary.10 の実機受入で発生。`git status --porcelain` の optional lock が原因で、`GIT_OPTIONAL_LOCKS=0` では lock を作らず判定も同じ (#1909 の切り分け) | #1909 (既存)。hook の code が helper を通さずに git を起動したら落ちる検査を終点にする | A |
+| 23 | 「現在の session」を最後の `SessionStart` で決めると、VS Code では別の session を指す | 実機で `SessionStart` が別々の session ID で 2 回発火し、片方は transcript の無い session だった (#2016 の記録)。hook の切り替え (行 7) の後も同じ前提を置く箇所があれば壊れる | #2016 / #1970 (既存) で L6 の前提を確かめる | A |
+| 24 | 安全 guard の一部が、repository の外の個人設定にある | この PC の control は、worktree の削除を `~/.claude/scripts/wt-remove.sh` と `~/.claude/hooks/worktree-remove-guard.mjs` (#661) で行っている。設計は既にある: L4 `team-multi-pc-multi-repo.md` §判定表 (202 行) が両者を「昇格する」と定め、L6 `worktree-lifecycle.md` (40 行) が手運用を機械に移すと記す。Issue は #661 (guard) と #937 (guard と wt-remove.sh の既存案件、Issue intake 244 行) が既存。既存の言及 (Issue intake 244 行、L4 201-202 行、L6 40 行、#661、#937) は設計と Issue の記載であり、実装ではない。未実装なのは、両スクリプトの repo への昇格と、手運用の機械化である。実測 (`grep -rlE "worktree-remove-guard|wt-remove"`) では `src/` / `.claude/` / `CLAUDE.md` / `AGENTS.md` に一致が無く、`.claude/hooks/` は `agent-guard.ts` / `session-log.ts` / `work-guard.ts` のみで、`git ls-files` にも両スクリプトは無い。`docs/governance/` の一致は Issue intake と本表だけで、運用規約としての記載は無い (一致の件数ではなく、この場所の内容を読んだ結果)。このため別の PC・別の member では guard が効かない | 新規 Issue は起こさない。#661 / #937 と L4・L6 の設計に、repo 側の実装と規約への記載が未了である点を足す | B |
 
 ## 5. 未決の判断 (trade-off が残るもの)
 
