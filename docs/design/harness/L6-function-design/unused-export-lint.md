@@ -123,7 +123,7 @@ barrel (`export { a } from "./x.ts"`、`export * from "./x.ts"`) は、**barrel 
 
 | Function | Signature | pre | post | oracle |
 |---|---|---|---|---|
-| `extractModuleEdges` | `extractModuleEdges(source: ScanSource) => ModuleEdges` | `source.path` は repo 相対 `/` 区切り | §2.2 の import / re-export / 動的 import | `001`〜`008` |
+| `extractModuleEdges` | `extractModuleEdges(source: ScanSource) => ModuleEdges` | `source.path` は repo 相対 `/` 区切り | §2.2 の import / re-export / 動的 import | `001`〜`008`、`024` (b) |
 | `classifyExports` | `classifyExports(graph: ModuleGraph, allowlist: AllowlistEntry[]) => ExportRecord[]` | graph は §2.1 の入口から構築済み | §3 の区分。barrel を §4.2 の規則 (別名・namespace の re-export を含む) で伝播 | `009`〜`016`、`028` |
 | `analyzeUnusedExports` | `analyzeUnusedExports(input: UnusedExportInput) => UnusedExportResult` | §7 の Pre | `{ ok, findings, counts, advisory }`。severity は §5 の適用範囲で grown だけに効かせる | `017`〜`022`、`027` |
 | `parseUnusedExportBaseline` / `parseUnusedExportAllowlist` | `(sourceText: string) => T \| null` | 文字列 | 解釈できなければ `null` | `023` |
