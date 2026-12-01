@@ -144,7 +144,7 @@ formatStallSection(result: StallLoadResult) => string[]
 
 `loadStalls` の規則 (**例外を投げない**。session の開始を止めず、取得の失敗で exit を失敗にしない):
 
-1. `ports.fetchGithub(STALL_FETCH_TIMEOUT_MS)` を呼ぶ。`STALL_FETCH_TIMEOUT_MS` は 10 秒 (`POST_MERGE_COMMAND_TIMEOUT_MS` と同じ値)。実際の打ち切りは port の実装の責務で、打ち切ったら throw する。
+1. `ports.fetchGithub(STALL_FETCH_TIMEOUT_MS)` を呼ぶ。`STALL_FETCH_TIMEOUT_MS` は **30 秒** (`GH_COMMAND_TIMEOUT_MS` と同じ値。取得全体の予算)。SessionStart は取得しない (下の §9-3) ので、session を止めないための 10 秒に縮める理由が無く、実測では 3 回の `gh` の呼び出しに 12〜22 秒かかった (2026-12-01)。実際の打ち切りは port の実装の責務で、打ち切ったら throw する。
 2. 成功したら、`ports.writeCache({ fetchedAt: <nowMs の ISO>, github })` を呼び (書き込みの失敗は結果に影響させず握りつぶす)、`ports.readReviewRecords()` の記録と合わせて `detectStalls` を `nowMs` で呼ぶ。`{ items, fetchedAt: <nowMs の ISO>, stale: false }`。**不完全な取得はキャッシュしない** (`fetchGithub` が throw するので書き込みに到達しない)。
 3. 取得が失敗したら `ports.readCache()` を読む。キャッシュが無い、`fetchedAt` が不正、`nowMs - fetchedAt` が `STALL_CACHE_MAX_AGE_MIN` (**180 分**) を**超える**、または `fetchedAt` が `nowMs` より未来のときは `{ unavailable: true }` にする (空の `items` にしない。空は「滞留なし」に見える)。使えるキャッシュは、その `github` に `readReviewRecords()` の**今の**記録を合わせ、**今の `nowMs`** で `detectStalls` をかけ直す (経過の分が進む)。`{ items, fetchedAt: <cache の fetchedAt>, stale: true }`。
 4. `ports.readReviewRecords()` が失敗したら、GitHub の取得の成否に関わらず `{ unavailable: true }` にする (依頼の記録を空として扱うと、依頼済みの PR が `ready-no-request` に見える)。キャッシュは書かない。
@@ -161,7 +161,7 @@ formatStallSection(result: StallLoadResult) => string[]
 
 ### 8.2 GitHub の取得と変換 (`src/handover/stall-inputs.ts`)
 
-`gh api graphql` を使う (`ghCommandEnv` を通す。打ち切りは 10 秒)。取得は、OPEN の PR 全件 (番号の一覧を取り、20 件ずつの alias の 1 クエリで詳細を取る) と、OPEN の Issue のうち**コメントに `lane-request` を含むもの**で、それぞれ **ページ分割 (cursor)** を最後まで辿る。Issue は GraphQL の issue search (`repo:<owner>/<name> is:issue is:open "lane-request"`) で絞る。全件のコメントを取ると、OPEN の Issue 286 件で約 8 秒かかり、10 秒の予算を使い切る (2026-12-01 の実測)。ページ数の上限 (各 5 ページ、1 ページ 100 件) を超える、または 1 回でも失敗したら、途中までのデータを返さず throw する (不完全なスナップショットを完全として扱わない)。
+`gh api graphql` を使う (`ghCommandEnv` を通す。全体の予算は `STALL_FETCH_TIMEOUT_MS`。1 回ごとの呼び出しには残りの時間を渡す)。取得は、OPEN の PR 全件 (番号の一覧を取り、20 件ずつの alias の 1 クエリで詳細を取る) と、OPEN の Issue のうち**コメントに `lane-request` を含むもの**で、それぞれ **ページ分割 (cursor)** を最後まで辿る。Issue は GraphQL の issue search (`repo:<owner>/<name> is:issue is:open "lane-request"`) で絞る。全件のコメントを取ると、OPEN の Issue 286 件で約 8 秒かかり、10 秒の予算を使い切る (2026-12-01 の実測)。ページ数の上限 (各 5 ページ、1 ページ 100 件) を超える、または 1 回でも失敗したら、途中までのデータを返さず throw する (不完全なスナップショットを完全として扱わない)。
 
 応答から `StallPr` / `StallIssue` への変換は、純粋関数 `toGithubSnapshot(response)` が持つ。規則:
 
