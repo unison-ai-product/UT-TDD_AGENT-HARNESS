@@ -1,13 +1,10 @@
 /**
- * Issue #2073 Red: 滞留の検出 (UTV4-FR-083 / UTV4-AC-099)。
+ * Issue #2073 Green: 滞留の検出 (UTV4-FR-083 / UTV4-AC-099)。
  *
  * 凍結済みの L6 `stall-detection.md` と L7 `L7-stall-detection-test-design.md` の
- * `CANDIDATE-U-STALL-*` を、実装 (`src/handover/stall-detection.ts`) が無いことで Red になる
- * test にする。Red は `it.fails` で表す (実装が入ると反転して fail するので、Green の PR で
- * `it.fails` を `it` に戻す)。
- *
- * Red の理由: 実装 module が存在しないこと。最初の test (`Red reason`) が、その理由と
- * fixture の自己整合を `it.fails` ではなく通常の `it` で固定する。
+ * `CANDIDATE-U-STALL-*` を、実装 (`src/handover/stall-detection.ts`) に対して検証する。
+ * Red の PR (#2094) で `it.fails` にしていた oracle を、Green の PR で `it` に戻した
+ * (期待は変えていない)。
  *
  * この file が扱わない oracle (理由は PR 本文):
  * - `CANDIDATE-U-STALL-019` (b): FR-082 (`roadmap next`) の Green の後に有効になる。
@@ -31,8 +28,8 @@ import {
 import { allKinds, PROVISIONAL } from "./support/stall-detection-scenarios.ts";
 import { resolveStallInputType } from "./support/stall-detection-type-resolver.ts";
 
-describe("Issue #2073 Red: stall detection, display and purity (FR-083)", () => {
-  it.fails("CANDIDATE-U-STALL-017: reviewUnansweredMin is not an injectable input", () => {
+describe("Issue #2073 Green: stall detection, display and purity (FR-083)", () => {
+  it("CANDIDATE-U-STALL-017: reviewUnansweredMin is not an injectable input", () => {
     // (c) は型で判定する。SLA への追従は 002 の (iii)(iv) が判定する。
     const { thresholdNames } = resolveStallInputType();
     expect([...thresholdNames].sort()).toEqual([
@@ -43,7 +40,7 @@ describe("Issue #2073 Red: stall detection, display and purity (FR-083)", () => 
     ]);
   });
 
-  it.fails("CANDIDATE-U-STALL-019: formatStallLines lines for all five kinds", async () => {
+  it("CANDIDATE-U-STALL-019: formatStallLines lines for all five kinds", async () => {
     const module = await loadStallModule();
     const items = module.detectStalls(allKinds(), NOW);
     const lines = module.formatStallLines(items);
@@ -84,7 +81,7 @@ describe("Issue #2073 Red: stall detection, display and purity (FR-083)", () => 
       return ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true);
     }
 
-    it.fails("(a) imports and clock reads are absent", () => {
+    it("(a) imports and clock reads are absent", () => {
       const source = parseSource();
       const forbidden = /(^|[/:])(fs|child_process)$|node:(fs|child_process)|memory|handover-/;
       const specifiers: string[] = [];
@@ -121,7 +118,7 @@ describe("Issue #2073 Red: stall detection, display and purity (FR-083)", () => 
       expect(clockReads).toEqual([]);
     });
 
-    it.fails("(b) the result does not depend on Date.now for any kind", async () => {
+    it("(b) the result does not depend on Date.now for any kind", async () => {
       const value = allKinds();
       const first = await detect(value);
       expect(first).toHaveLength(7);
@@ -133,7 +130,7 @@ describe("Issue #2073 Red: stall detection, display and purity (FR-083)", () => 
       }
     });
 
-    it.fails("(c) StallInput has no memory or local-record field", () => {
+    it("(c) StallInput has no memory or local-record field", () => {
       // review-dispatch の `memoryId` (依頼の識別子) は許す。それ以外の memory・handover・local は不可。
       const { allNames } = resolveStallInputType();
       expect(allNames.size).toBeGreaterThan(0);
