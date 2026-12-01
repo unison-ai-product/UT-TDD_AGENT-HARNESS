@@ -52,7 +52,7 @@ function timeouts(path: string): number[] {
   return parsed.hooks.PreToolUse.map((item) => item.hooks[0]?.timeout ?? -1);
 }
 
-it("U-GUARDTIMEOUT-001: canary.8+ stock guards at the old default move to the budget", () => {
+it("CANDIDATE-U-GUARDTIMEOUT-001: canary.8+ stock guards at the old default move to the budget", () => {
   const { root, path } = setup([entry("agent-guard", 5), entry("work-guard", 5)]);
   expect(migrateCanary7ClaudeGuards(root)).toBe(true);
   expect(timeouts(path)).toEqual([
@@ -68,13 +68,13 @@ it("U-GUARDTIMEOUT-001: canary.8+ stock guards at the old default move to the bu
   ]);
 });
 
-it("U-GUARDTIMEOUT-002: a user-set timeout is preserved while the default one moves", () => {
+it("CANDIDATE-U-GUARDTIMEOUT-002: a user-set timeout is preserved while the default one moves", () => {
   const { root, path } = setup([entry("agent-guard", 17), entry("work-guard", 5)]);
   expect(migrateCanary7ClaudeGuards(root)).toBe(true);
   expect(timeouts(path)).toEqual([17, hookTimeoutSeconds("work-guard")]);
 });
 
-it("U-GUARDTIMEOUT-003: already-migrated settings are left byte-identical", () => {
+it("CANDIDATE-U-GUARDTIMEOUT-003: already-migrated settings are left byte-identical", () => {
   const { root, path, raw } = setup([
     entry("agent-guard", hookTimeoutSeconds("agent-guard")),
     entry("work-guard", hookTimeoutSeconds("work-guard")),
@@ -83,7 +83,7 @@ it("U-GUARDTIMEOUT-003: already-migrated settings are left byte-identical", () =
   expect(readFileSync(path, "utf8")).toBe(raw);
 });
 
-it("U-GUARDTIMEOUT-004: a guard with an extra user field is not rewritten", () => {
+it("CANDIDATE-U-GUARDTIMEOUT-004: a guard with an extra user field is not rewritten", () => {
   const { root, path, raw } = setup([entry("agent-guard", 5, { env: { A: "1" } })]);
   expect(migrateCanary7ClaudeGuards(root)).toBe(false);
   expect(readFileSync(path, "utf8")).toBe(raw);
