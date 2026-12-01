@@ -50,6 +50,15 @@ export async function verifyParents(
     : { kind: "checked", violations };
 }
 
+const CONCURRENCY = 8;
+
+async function inChunks<T, R>(items: T[], work: (item: T) => Promise<R>): Promise<R[]> {
+  const out: R[] = [];
+  for (let i = 0; i < items.length; i += CONCURRENCY)
+    out.push(...(await Promise.all(items.slice(i, i + CONCURRENCY).map(work))));
+  return out;
+}
+
 /** 各工程の `parent_issue` の子孫 (sub-issue の再帰) と open / closed の件数を導く。読むだけで書かない。 */
 export async function deriveStageMembers(
   roadmap: Roadmap,
@@ -59,22 +68,26 @@ export async function deriveStageMembers(
   for (const stage of roadmap.stages) {
     const base = { id: stage.id, parent_issue: stage.parent_issue };
     const seen = new Set<number>([stage.parent_issue]);
-    const queue = [stage.parent_issue];
+    let level = [stage.parent_issue];
     let failed = false;
-    while (queue.length > 0 && !failed) {
-      const next = await source.children(queue.shift() as number);
-      if (!Array.isArray(next)) {
-        failed = true;
-        break;
-      }
-      for (const child of next)
-        if (!seen.has(child)) {
-          seen.add(child);
-          queue.push(child);
+    while (level.length > 0 && !failed) {
+      const found = await inChunks(level, (n) => source.children(n));
+      const next: number[] = [];
+      for (const children of found) {
+        if (!Array.isArray(children)) {
+          failed = true;
+          break;
         }
+        for (const child of children)
+          if (!seen.has(child)) {
+            seen.add(child);
+            next.push(child);
+          }
+      }
+      level = next;
     }
     const members = [...seen].filter((n) => n !== stage.parent_issue).sort((a, b) => a - b);
-    const states = failed ? [] : await Promise.all(members.map((n) => source.state(n)));
+    const states = failed ? [] : await inChunks(members, (n) => source.state(n));
     if (failed || states.some((s) => typeof s !== "string")) {
       stages.push({ ...base, members: null, open: null, closed: null });
       continue;

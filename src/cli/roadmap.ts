@@ -1,4 +1,4 @@
-import { spawnSync } from "node:child_process";
+import { execFile } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Command } from "commander";
@@ -19,27 +19,37 @@ const STATUS_CACHE = ".ut-tdd/cache/roadmap-status.json";
 
 type GhResult = { ok: boolean; notFound: boolean; stdout: string };
 
-function gh(args: string[]): GhResult {
-  const result = spawnSync("gh", args, {
-    encoding: "utf8",
-    windowsHide: true,
-    timeout: GH_COMMAND_TIMEOUT_MS,
-    env: ghCommandEnv(process.env),
+function gh(args: string[]): Promise<GhResult> {
+  return new Promise((resolve) => {
+    execFile(
+      "gh",
+      args,
+      {
+        encoding: "utf8",
+        windowsHide: true,
+        timeout: GH_COMMAND_TIMEOUT_MS,
+        env: ghCommandEnv(process.env),
+        maxBuffer: 16 * 1024 * 1024,
+      },
+      (error, stdout, stderr) => {
+        const failed = error !== null;
+        const code = (error as { code?: unknown } | null)?.code;
+        const spawnFailed = failed && typeof code !== "number";
+        resolve({
+          ok: !failed,
+          notFound: failed && !spawnFailed && /HTTP 404|Not Found/i.test(`${stderr}${stdout}`),
+          stdout: spawnFailed ? "" : stdout,
+        });
+      },
+    );
   });
-  if (result.error) return { ok: false, notFound: false, stdout: "" };
-  const text = `${result.stderr ?? ""}${result.stdout ?? ""}`;
-  return {
-    ok: result.status === 0,
-    notFound: result.status !== 0 && /\b404\b|Not Found/i.test(text),
-    stdout: result.stdout ?? "",
-  };
 }
 
 /** 本番の IssueResolver。PR は `pull_request` key の有無で Issue と区別する。取得不能は unavailable。 */
 export function createGhIssueResolver(): IssueResolver {
   return {
     lookup: async (n): Promise<IssueRef> => {
-      const r = gh(["api", `repos/{owner}/{repo}/issues/${n}`]);
+      const r = await gh(["api", `repos/{owner}/{repo}/issues/${n}`]);
       if (r.notFound) return { kind: "not_found" };
       if (!r.ok) return { kind: "unavailable" };
       try {
@@ -57,9 +67,10 @@ export function createGhIssueResolver(): IssueResolver {
 
 /** 本番の SubIssueSource。GitHub の sub-issue API から子と状態を読む。 */
 export function createGhSubIssueSource(): SubIssueSource {
+  const known = new Map<number, "open" | "closed">();
   return {
     children: async (n) => {
-      const r = gh([
+      const r = await gh([
         "api",
         "--paginate",
         `repos/{owner}/{repo}/issues/${n}/sub_issues?per_page=100`,
@@ -74,7 +85,9 @@ export function createGhSubIssueSource(): SubIssueSource {
         .map(Number);
     },
     state: async (n) => {
-      const r = gh(["api", `repos/{owner}/{repo}/issues/${n}`, "--jq", ".state"]);
+      const cached = known.get(n);
+      if (cached) return cached;
+      const r = await gh(["api", `repos/{owner}/{repo}/issues/${n}`, "--jq", ".state"]);
       const state = r.stdout.trim();
       return r.ok && (state === "open" || state === "closed") ? state : { kind: "unavailable" };
     },

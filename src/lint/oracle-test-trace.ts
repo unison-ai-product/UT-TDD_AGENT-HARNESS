@@ -29,7 +29,7 @@ const EMBEDDED_ORACLE_BASELINE = bundled
   : null;
 
 export type { OracleCitationSite } from "./oracle-test-citation.ts";
-export { collectOracleCitationSites, ORACLE_ID_DUPLICATE_BASELINE };
+export { collectOracleCitationSites, ORACLE_ID, ORACLE_ID_DUPLICATE_BASELINE };
 
 /**
  * oracle ID パターン (`U-RELGRAPH-001` / `ST-DATA-01` / `U-RVGHA-D3C-001` 等)。
@@ -41,8 +41,7 @@ export { collectOracleCitationSites, ORACLE_ID_DUPLICATE_BASELINE };
  * `CANDIDATE-*` を一致させないのは仕様である — 未実装 oracle を宣言する正規表記であり、
  * citation を要求しない (docs/test-design/harness/L7-unit-test-design.md の CANDIDATE 節)。
  */
-export const ORACLE_ID =
-  /(?<![A-Z0-9-])(?:U|IT|ST|P|M)-[A-Z0-9]+(?:-[A-Z0-9]+)*-[0-9]{2,3}(?![A-Z0-9-])/g;
+const ORACLE_ID = /(?<![A-Z0-9-])(?:U|IT|ST|P|M)-[A-Z0-9]+(?:-[A-Z0-9]+)*-[0-9]{2,3}(?![A-Z0-9-])/g;
 
 export interface OracleTestTraceInput {
   /** test-design doc で宣言された oracle ID。 */
