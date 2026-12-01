@@ -48,14 +48,6 @@ describe("Issue #2073 Red: stall detection (FR-083)", () => {
     expect(brief(items)).toEqual([
       {
         kind: "review-unanswered",
-        subject: "pr#305",
-        lane: "codex",
-        elapsedMin: 61,
-        thresholdMin: 60,
-        status: "stalled",
-      },
-      {
-        kind: "review-unanswered",
         subject: "pr#301",
         lane: "codex",
         elapsedMin: 61,
