@@ -61,7 +61,7 @@ interface IssueSnapshot {
   number: number; state: "OPEN" | "CLOSED"; createdAt: string;
   labels: string[]; ancestors: number[];         // 親、祖父母、…の番号 (近い順、最大 3 段)
   subIssueTotal: number; blockedBy: { number: number; state: "OPEN" | "CLOSED" }[];
-  blockedByComplete: boolean;                    // blockedBy を全件取得できたか。false (ページが残った) は未解消と同じに扱う
+  blockedByComplete: boolean;                    // blockedBy を全件取得できたか。false (ページが残った) は未解消と同じに扱う。fixture の既定は true
 }
 interface StageView { id: string; parentIssue: number; lane: string; entry: string[]; exit: string[]; }
 interface PrSnapshot { number: number; isDraft: boolean; labels: string[]; body: string; closingIssues: number[]; }
@@ -142,7 +142,7 @@ interface RoadmapNextResult {
 
 | 順 | 条件 | 終了コード |
 |---|---|---|
-| 1 | 引数の誤り (`--lane` が無い、形が `[a-z][a-z0-9-]*` でない、`stages` のどの工程も持たない lane) | 2 (標準エラーに使い方と、既知の lane の一覧) |
+| 1 | 引数の誤り。**構文の検証** (`--lane` が無い、複数ある、形が `[a-z][a-z0-9-]*` でない) は取得の前に行い、誤りなら取得せず終了する。**意味の検証** (lane が、実際に使う `stages` のどの工程にも無い) は、`stages` を得た後に行う: 取得に成功したときは取得した `stages`、取得に失敗してキャッシュを使うときはキャッシュの `stages`、どちらも無い (`unavailable`) ときは検証できないので行わない | 2 (標準エラーに使い方と、検証に使った `stages` の既知の lane の一覧) |
 | 2 | 予定外の PR が期間の後で、stale でない | 1 |
 | 3 | 上のどれでもない (選定した、`ready なし`、古い結果を出した、`unavailable`) | 0 |
 
