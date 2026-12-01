@@ -54,4 +54,20 @@ describe("Issue #2084: harness-check-static permissions", () => {
       "missing_runtime_leg",
     );
   });
+
+  it.each([
+    { contents: "write", issues: "write" },
+    { contents: "read" },
+    {},
+  ])("U-CIPOL-020an: rejects job-level permissions on the aggregate job: %j", (permissions) => {
+    const malformed = mutateJob(runtime?.content ?? "", "harness-check", (job) => {
+      job.permissions = permissions;
+    });
+    expect(analyzeGithubCiPolicy(withRuntime(malformed)).violations).toContainEqual({
+      file: RUNTIME_FILE,
+      profile: "source",
+      reason: "missing_permission",
+      detail: "jobs.harness-check must not carry job-level permissions",
+    });
+  });
 });
