@@ -7,13 +7,34 @@
 import type { ReviewReceipt, ReviewRequest } from "./review-dispatch.ts";
 
 const EXPLICIT_ZONE_TIMESTAMP_PATTERN =
-  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/;
+  /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,3}))?(Z|[+-]\d{2}:\d{2})$/;
 
-/** timezone 明示の ISO 時刻だけを読む。欠落・不正は undefined。 */
+/**
+ * timezone 明示の ISO 時刻だけを読む (review-dispatch.ts の parseExplicitZoneTimestamp と同じ検証。
+ * 存在しない日付や時刻・offset は Date.parse に正規化させず拒否する)。欠落・不正は undefined。
+ */
 export function parseZonedTimestamp(value: unknown): number | undefined {
-  if (typeof value !== "string" || !EXPLICIT_ZONE_TIMESTAMP_PATTERN.test(value)) return undefined;
+  if (typeof value !== "string") return undefined;
+  const match = EXPLICIT_ZONE_TIMESTAMP_PATTERN.exec(value);
+  if (match == null) return undefined;
+  const [, year, month, day, hour, minute, second, , zone] = match;
+  const monthValue = Number(month);
+  const daysInMonth = new Date(Date.UTC(Number(year), monthValue, 0)).getUTCDate();
+  const valid =
+    monthValue >= 1 &&
+    monthValue <= 12 &&
+    Number(day) >= 1 &&
+    Number(day) <= daysInMonth &&
+    Number(hour) <= 23 &&
+    Number(minute) <= 59 &&
+    Number(second) <= 59;
+  if (!valid) return undefined;
+  if (zone !== "Z") {
+    const [offsetHour, offsetMinute] = zone.slice(1).split(":").map(Number);
+    if ((offsetHour ?? 0) > 23 || (offsetMinute ?? 0) > 59) return undefined;
+  }
   const parsed = Date.parse(value);
-  return Number.isNaN(parsed) ? undefined : parsed;
+  return Number.isFinite(parsed) ? parsed : undefined;
 }
 
 /** 受領が依頼の識別 (memoryId・pr・head・reviewRevision) に一致するか。 */
