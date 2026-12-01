@@ -183,7 +183,7 @@ gitの起動に対してはfail-closeとする: 拒否時は `listRemoteTags` �
 Nodeは、`spawnSync`では`error` (code `ETIMEDOUT`) と`status: null`を返し、`execFileSync`では例外を投げる。L2の起動点はtimeoutを各起動点の失敗経路 (§8.1の表の右列) に渡す。例外を受け取ったマージゲートの処理は下記のマージ結果照合に従う。
 
 - **成功に丸めない**: timeout時の`stdout`に妥当に見える出力 (head SHAやJSON) が含まれても使わない。`status: null`を`0`扱いにしない。
-- **変更系のtimeoutは「結果不明」である**: `gh pr merge`、`gh pr comment`は、終了要求の時点でserver側に反映済みの可能性がある。`gh pr merge`の要求送信後は、別の読み取りで同じPRのマージ済み状態と承認済みHEADを[マージ結果照合のL6](merge-timeout-reconciliation.md)に従って確認する。確認できた場合に限り成功とし、それ以外は`merge_failed`で元のエラーと照合結果を記録する。`review-live.ts:252-264`は`writeMemory`でreceipt memoryを書いた後に`gh pr comment`を呼ぶため、commentのtimeoutではmemoryは書かれたまま、commentの有無は不明のまま`derived_verdict_publish_failed` (exit 1) になる。
+- **変更系のtimeoutは「結果不明」である**: `gh pr merge`、`gh pr comment`は、終了要求の時点でserver側に反映済みの可能性がある。`gh pr merge`の要求送信後は、[マージ結果照合のL6](merge-timeout-reconciliation.md)に従う。`review-live.ts:252-264`は`writeMemory`でreceipt memoryを書いた後に`gh pr comment`を呼ぶため、commentのtimeoutではmemoryは書かれたまま、commentの有無は不明のまま`derived_verdict_publish_failed` (exit 1) になる。
 - **自動でretryしない**: 変更系を再実行すると、反映済みだった場合に二重のmergeの試行や重複commentを生む。重複更新を防ぐため、実行子の呼出しは1回だけとする。読み取り系もL2ではretryを足さない。
 - **advisoryはfail-open**: `observeClaudeInboxPullRequest`、`nodeGh`は、既存どおり`undefined` / `{ ok: false }`を返してthrowしない。
 - **gate・custodyはfail-close**: review custody runner、attestation verify、merge gate、review subjectの検証、`github policy`は、読み取りやマージ要求送信前のtimeoutは既存どおり非0終了・`audit_unavailable`・`ok: false`になる。

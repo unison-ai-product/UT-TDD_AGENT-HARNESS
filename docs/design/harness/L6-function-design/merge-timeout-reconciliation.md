@@ -12,7 +12,7 @@ issue: 2089
 
 # マージ応答の失敗後に結果を照合する
 
-> **L6 contract marker**: runPrMerge(input) => PrMergeResult は、承認済み HEAD のマージ応答が失敗した場合の結果照合、receipt と終了コードを定める。対応する候補 oracle は L7 の CANDIDATE-U-MRGRECON-001〜006。
+> **L6 contract marker**: runPrMerge(input) => PrMergeResult は、承認済み HEAD のマージ応答が失敗した場合の結果照合、receipt と終了コードを定める。対応する候補 oracle は L7 の CANDIDATE-U-MRGRECON-001〜007。
 
 ## 対象
 
