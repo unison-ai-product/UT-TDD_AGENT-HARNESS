@@ -35,6 +35,12 @@ export function resolveStallInputType() {
     if (element) names(element, seen, out);
     if (!(type.flags & ts.TypeFlags.Object)) return out;
     for (const property of checker.getPropertiesOfType(type)) {
+      // 組み込み lib の property (Array の toLocaleString など) は StallInput の項目ではない。
+      const declarations = property.declarations ?? [];
+      const inLib =
+        declarations.length > 0 &&
+        declarations.every((node) => program.isSourceFileDefaultLibrary(node.getSourceFile()));
+      if (inLib) continue;
       out.add(property.name);
       const node = property.valueDeclaration ?? source;
       names(checker.getTypeOfSymbolAtLocation(property, node), seen, out);
