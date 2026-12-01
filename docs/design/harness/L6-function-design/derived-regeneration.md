@@ -118,6 +118,8 @@ entry・登録簿の違反 (これらがあると、write は**何も書かな�
 | rule | 条件 |
 | --- | --- |
 | `derived-ci-missing` | `ut-tdd regenerate --check` を実行する step がどの job にも無い |
+| `derived-ci-partial` | `--check` の step が `--only` を伴う (全 entry を検査しない。CI は全 entry を 1 回の `ut-tdd regenerate --check` で検査する) |
+| `derived-ci-multiple-check` | `ut-tdd regenerate --check` を実行する step が 2 つ以上ある (CI の検査を 1 本の step に限る。複数の job が独立に失敗しうる配線を持ち込まない) |
 | `derived-ci-write-mode` | `--check` を伴わない `ut-tdd regenerate` を実行する step がある (CI で書かない) |
 | `derived-ci-continue-on-error` | `--check` の step または job に `continue-on-error: true` がある |
 | `derived-ci-skippable` | `--check` の step に `if:` がある、またはその job の `if:` が `pull_request` を除外しうる (`always()` は可) |
@@ -134,7 +136,7 @@ entry・登録簿の違反 (これらがあると、write は**何も書かな�
 
 実行する env は**一意**に次で作る。(1) 集約 job の step・job・workflow の `env:` を合成する。(2) 値がちょうど `${{ needs.<id>.result }}` の変数は、`<id>` が `--check` の job なら `failure`、それ以外の job なら `success` にする。(3) 値が式を含まない literal の変数は literal のまま残す (結果を参照しない変数も保持する。取り除かない)。(4) `${{ ... }}` を含むそれ以外の変数は `unsupported-expression` で fail-closed とし、実行しない。literal の変数が他の値の未設定で早期に失敗する、といった偽の合格を避けるため、(3) で literal を必ず保持する。
 
-`--check` の step が無いとき (`derived-ci-missing`)、その step または job に依存する rule (`continue-on-error`、`skippable`、`not-required`、`swallowed`、`aggregate-ignores`、`unsupported-expression`、挙動の rule) は評価しない。
+`--check` の step が無いとき (`derived-ci-missing`)、または複数あるとき (`derived-ci-multiple-check`)、その step または job に依存する rule (`continue-on-error`、`skippable`、`not-required`、`swallowed`、`aggregate-ignores`、`unsupported-expression`、挙動の rule) は評価しない。
 
 複数の rule が同時に成立しうる。**抑制はこの表の 1 か所だけ**(挙動の rule を静的な 2 つの rule が抑制する)で、それ以外は成立した rule をすべて出す。例えば `--check` の step を `--check` なしに替えると、`derived-ci-write-mode` と `derived-ci-missing` の両方が出る。
 
