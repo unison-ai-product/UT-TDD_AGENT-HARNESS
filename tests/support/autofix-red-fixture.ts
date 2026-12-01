@@ -120,7 +120,7 @@ export function gitSubcommands(traceText: string): string[] {
   const names: string[] = [];
   for (const line of traceText.split(/\r?\n/)) {
     const m =
-      /(?:built-in|run_command|exec): "?git"?\s+(?:-[-\w]+(?:[= ]\S+)?\s+)*([a-z][a-z-]*)/.exec(
+      /(?:built-in|run_command|exec): "?git(?:-|"?\s+(?:-[-\w]+(?:[= ]\S+)?\s+)*)([a-z][a-z-]*)/.exec(
         line,
       );
     if (m?.[1] !== undefined) names.push(m[1]);
