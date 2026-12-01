@@ -189,6 +189,9 @@ describe("Issue #2067 Red: 実 CLI の証跡の評価 (AC-101 (a))", () => {
     expect(complete.failures ?? []).not.toContain("cli_run_timeout");
     // 打ち切りの分類 (L6 §5.3)。取得後の合格そのものは、評価関数の 011-(i) (processExit が未検証でも合格) が固定する。
     expect(complete.timeoutPhase).toBe("after_evidence");
+    // 打ち切りだけで不合格にしない: 失敗が無いのに ok / passed が false になる実装を落とす。
+    expect(complete.ok).toBe((complete.failures ?? []).length === 0);
+    expect(complete.passed ?? complete.ok).toBe((complete.failures ?? []).length === 0);
     expect(complete.evidence?.processExit).toBe("unverified");
     expect(complete.evidence?.decisions?.map((d) => [d.phase, d.operation, d.decision])).toEqual([
       ...EXPECTED_OPERATIONS.map(([operation, decision]) => ["before", operation, decision]),
