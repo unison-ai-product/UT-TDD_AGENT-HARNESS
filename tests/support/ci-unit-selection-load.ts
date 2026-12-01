@@ -1,5 +1,16 @@
 import { expect } from "vitest";
-import { type DeriveInput, HEAD_TREE, type Impl, makeGraph } from "./ci-unit-selection-fixture.ts";
+import {
+  type ChangeLaneClassificationResult,
+  type GitDiffNamesPort,
+  runChangeLaneClassification,
+} from "../../src/github/change-lane.ts";
+import {
+  type DeriveInput,
+  HEAD_TREE,
+  type Impl,
+  makeGraph,
+  SHA,
+} from "./ci-unit-selection-fixture.ts";
 import { loadIfPresent } from "./human-free-acceptance-fixtures.ts";
 
 export const MODULE_PATH = "src/github/ci-unit-selection.ts";
@@ -10,7 +21,6 @@ export async function loadImpl(): Promise<Impl> {
   const mod = await loadIfPresent<Impl>(MODULE_PATH, loadModule);
   expect(mod.deriveUnitSelection).toBeTypeOf("function");
   expect(mod.admitUnitRun).toBeTypeOf("function");
-  expect(mod.buildEquivalenceRecord).toBeTypeOf("function");
   return mod as Impl;
 }
 
@@ -24,3 +34,14 @@ export const derive = (impl: Impl, patch: Partial<DeriveInput>) =>
     enabled: false,
     ...patch,
   });
+
+export function classifyWith(eventName: string, files: string[]): ChangeLaneClassificationResult {
+  const git: GitDiffNamesPort = { diffNames: () => files };
+  return runChangeLaneClassification({
+    eventName,
+    headSha: SHA,
+    baseSha: "b".repeat(40),
+    beforeSha: "c".repeat(40),
+    git,
+  });
+}

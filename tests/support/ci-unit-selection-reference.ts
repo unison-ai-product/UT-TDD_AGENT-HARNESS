@@ -56,6 +56,9 @@ export interface DeriveFlaws {
   unknownIsNoImpact?: boolean;
   docDesignUnread?: boolean;
   promotionUsesProposal?: boolean;
+  noForceAll?: boolean;
+  ignoreUnreadable?: boolean;
+  ignoresEnabledFlag?: boolean;
 }
 export function makeDerive(flaws: DeriveFlaws = {}): Impl["deriveUnitSelection"] {
   return (input) => {
@@ -75,8 +78,8 @@ export function makeDerive(flaws: DeriveFlaws = {}): Impl["deriveUnitSelection"]
       files.length === 0 ||
       files.some(
         (f) =>
-          FORCE_ALL.some((re) => re.test(f)) ||
-          graph.unreadable.includes(f) ||
+          (!flaws.noForceAll && FORCE_ALL.some((re) => re.test(f))) ||
+          (!flaws.ignoreUnreadable && graph.unreadable.includes(f)) ||
           (!flaws.unknownIsNoImpact && !declared(f) && !unreadDoc(f)),
       );
     const hit = (reads: string[], path?: string) =>
@@ -97,7 +100,9 @@ export function makeDerive(flaws: DeriveFlaws = {}): Impl["deriveUnitSelection"]
         : ats.map((a) => a.id).sort();
     const basis = (s: string) => (flaws.emptyBasis ? "" : s);
     const applied =
-      input.purpose === "pr" && input.enabled && evidenceValid(input.equivalence)
+      input.purpose === "pr" &&
+      (input.enabled || flaws.ignoresEnabledFlag) &&
+      evidenceValid(input.equivalence)
         ? proposed
         : [...UNITS];
     return {
@@ -153,8 +158,7 @@ export function admitRef(run: RunInput, expect: ExpectInput): AdmitResult {
     const r = run.results.find((x) => x.unit === u);
     return !r || r.result === "skipped";
   });
-  if (run.purpose === "pr" && !full(applied) && notRun.length > 0)
-    return fail("affected_unit_not_run", notRun);
+  if (notRun.length > 0) return fail("affected_unit_not_run", notRun);
   if (run.purpose !== "pr") {
     const missing = expect.expected_ats.filter((id) => !run.executed_ats.includes(id));
     if (missing.length > 0) return fail("acceptance_not_run", missing);
@@ -288,6 +292,9 @@ export const mutants = {
     unknownIsNoImpact: makeDerive({ unknownIsNoImpact: true }),
     docDesignUnread: makeDerive({ docDesignUnread: true }),
     promotionUsesProposal: makeDerive({ promotionUsesProposal: true }),
+    noForceAll: makeDerive({ noForceAll: true }),
+    ignoreUnreadable: makeDerive({ ignoreUnreadable: true }),
+    ignoresEnabledFlag: makeDerive({ ignoresEnabledFlag: true }),
   },
 };
 

@@ -57,7 +57,6 @@ export interface Evidence {
   current_rule_digest: string;
   thresholds: { min_runs?: number; min_failed_runs?: number };
   records: EvidenceRecord[];
-  [extra: string]: unknown;
 }
 export interface DeriveInput {
   changedFiles: string[];

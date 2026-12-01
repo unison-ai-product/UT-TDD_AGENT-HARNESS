@@ -18,10 +18,12 @@
  */
 
 import { describe, expect, it } from "vitest";
+import { classifyChangeLane } from "../src/shared/change-lane.ts";
 import {
   ALL_ATS,
   ALL_TESTS,
   DOC_PREFIXES,
+  type Evidence,
   HEAVY,
   type Impl,
   invalidEvidences,
@@ -123,7 +125,29 @@ const FAIL_CLOSE_FILES = [
   "scripts/run-vitest-snapshot.ts",
   "tests/fixtures/ci/harness-check-contract.json",
 ];
+/** path を、一部の単位だけが読むと宣言した graph (個別の強制規則が無ければ、部分集合に縮む)。 */
+function graphDeclaring(path: string, unreadable = false) {
+  const graph = makeGraph();
+  graph.tests.push({
+    path: "tests/declared.test.ts",
+    units: ["harness-check-pr-discipline"],
+    reads: [path],
+  });
+  if (unreadable) graph.unreadable.push(path);
+  return graph;
+}
 function check015(impl: Impl): void {
+  // 各強制規則は、他の理由 (未宣言) が無くても単独で全単位にする
+  for (const file of FAIL_CLOSE_FILES.slice(1)) {
+    const graph = graphDeclaring(file, file === "src/broken/unparsable.ts");
+    expect(derive(impl, { changedFiles: [file], graph }).proposed_units, file).toEqual(ALL);
+  }
+  expect(
+    derive(impl, {
+      changedFiles: ["src/shared/change-lane.ts"],
+      graph: graphDeclaring("src/shared/change-lane.ts", true),
+    }).proposed_units,
+  ).toEqual(ALL);
   for (const file of FAIL_CLOSE_FILES) {
     expect(derive(impl, { changedFiles: [file] }).proposed_units, file).toEqual(ALL);
     // 宣言された path と一緒でも縮まない
@@ -153,6 +177,9 @@ function check015(impl: Impl): void {
 
 function check016(impl: Impl): void {
   const expectInput = expectFor();
+  // 入力の型・引数に除外の欄を持たない (引数は 2 つ、導出は入力 1 つ)
+  expect(impl.admitUnitRun.length).toBeLessThanOrEqual(2);
+  expect(impl.deriveUnitSelection.length).toBeLessThanOrEqual(1);
   expect(impl.admitUnitRun(partialRun(makeEvidence()), expectInput)).toEqual({ ok: true });
   for (const [name, evidence] of Object.entries(invalidEvidences())) {
     const out = impl.admitUnitRun(partialRun(evidence), expectInput);
@@ -228,6 +255,13 @@ function check018(impl: Impl): void {
       file,
     ).toEqual(ALL);
   expect(makeGraph().unread_doc_prefixes).toEqual(DOC_PREFIXES);
+  // 実際の分類 (src/shared/change-lane.ts) は、設計・test-design の文書を doc lane にしない
+  for (const file of [
+    "docs/design/harness/L6-function-design/unused-export-lint.md",
+    "docs/test-design/harness/L7-unused-export-lint-test-design.md",
+  ])
+    expect(classifyChangeLane([file]).lane, file).toBe("full");
+  expect(classifyChangeLane(["docs/archive/note.md"]).lane).toBe("doc");
 }
 
 const checks: Record<string, (impl: Impl) => void> = {
@@ -243,7 +277,11 @@ const mutantMatrix: Record<string, Impl[]> = {
     { ...reference, deriveUnitSelection: mutants.derive.staleGraph },
     { ...reference, deriveUnitSelection: mutants.derive.emptyBasis },
   ],
-  "015": [{ ...reference, deriveUnitSelection: mutants.derive.unknownIsNoImpact }],
+  "015": [
+    { ...reference, deriveUnitSelection: mutants.derive.unknownIsNoImpact },
+    { ...reference, deriveUnitSelection: mutants.derive.noForceAll },
+    { ...reference, deriveUnitSelection: mutants.derive.ignoreUnreadable },
+  ],
   "016": [
     {
       ...reference,
@@ -251,6 +289,26 @@ const mutantMatrix: Record<string, Impl[]> = {
         run.selection.applied_units.length < 6 && !evidenceValid(run.equivalence)
           ? { ok: true }
           : admitRef(run, exp),
+    },
+    {
+      // 除外の欄 (excluded_runs) を受ける実装
+      ...reference,
+      admitUnitRun: (run, exp) => {
+        const evidence = run.equivalence as (Evidence & { excluded_runs?: number[] }) | null;
+        const dropped = new Set(evidence?.excluded_runs ?? []);
+        return admitRef(
+          evidence
+            ? {
+                ...run,
+                equivalence: {
+                  ...evidence,
+                  records: evidence.records.filter((r) => !dropped.has(r.run_id)),
+                },
+              }
+            : run,
+          exp,
+        );
+      },
     },
   ],
   "017": [
