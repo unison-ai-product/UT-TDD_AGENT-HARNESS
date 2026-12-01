@@ -12,8 +12,10 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
+  assertModuleLoadsWhenPresent,
   type HookFixture,
   isAlive,
+  loadIfPresent,
   makeHookFixture,
   probeWrapper,
   recordedChildPid,
@@ -33,7 +35,9 @@ type Runner = {
   }) => Promise<Verdict> | Verdict;
 };
 
-const MODULE = ["..", "src", "acceptance", "hook-host-runner.ts"].join("/");
+const MODULE_PATH = "src/acceptance/hook-host-runner.ts";
+const MODULE_SPEC = ["..", "src", "acceptance", "hook-host-runner.ts"].join("/");
+const loadModule = () => import(/* @vite-ignore */ MODULE_SPEC);
 const fixtures: HookFixture[] = [];
 
 afterEach(() => {
@@ -48,12 +52,7 @@ function fixtureRepo(input: { timeout: number; onFailure?: "block" }): HookFixtu
 }
 
 async function run(fixture: HookFixture): Promise<Verdict> {
-  let runner: Runner = {};
-  try {
-    runner = (await import(/* @vite-ignore */ MODULE)) as Runner;
-  } catch {
-    runner = {};
-  }
+  const runner = await loadIfPresent<Runner>(MODULE_PATH, loadModule);
   expect(runner.runHookUnderHostTimeout).toBeTypeOf("function");
   return await (runner.runHookUnderHostTimeout as NonNullable<Runner["runHookUnderHostTimeout"]>)({
     settingsPath: fixture.settingsPath,
@@ -83,6 +82,10 @@ describe("Issue #2067 Red: hook の timeout の実行器 (AC-101 (b))", () => {
     expect(lockPresent(fixture)).toBe(false);
   });
 
+  it("precondition: 実装の module は、在るなら読み込める", async () => {
+    await assertModuleLoadsWhenPresent(MODULE_PATH, loadModule);
+  });
+
   it.fails("CANDIDATE-U-HFACC-013: 登録の timeout で終了し、判定は block で、子が残らない", async () => {
     const fixture = fixtureRepo({ timeout: 2, onFailure: "block" });
     const result = await run(fixture);
@@ -107,6 +110,8 @@ describe("Issue #2067 Red: hook の timeout の実行器 (AC-101 (b))", () => {
     expect(b.elapsedMs - a.elapsedMs).toBeGreaterThanOrEqual(500);
   });
 
+  // 凍結 L7 の 016 の「どちらも lock が残らない」は、実 work-guard と git status を起動する 014 の
+  // fixture (canary.11 #1909 の Green に依存) が要るため、ここでは登録しない (未検証)。
   it.fails("CANDIDATE-U-HFACC-016: 判定は onFailure から導く", async () => {
     const blocking = fixtureRepo({ timeout: 2, onFailure: "block" });
     const open = fixtureRepo({ timeout: 2 });
@@ -118,7 +123,6 @@ describe("Issue #2067 Red: hook の timeout の実行器 (AC-101 (b))", () => {
       [blocking, a],
       [open, b],
     ] as const) {
-      expect(lockPresent(fixture)).toBe(false);
       expect(result.elapsedMs).toBeGreaterThanOrEqual(500);
       expect(result.elapsedMs).toBeLessThanOrEqual(3500);
       const pid = recordedChildPid(fixture.pidFile);

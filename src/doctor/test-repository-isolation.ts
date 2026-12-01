@@ -95,13 +95,6 @@ repositoryReadContracts["tests/privacy-scan-distribution.test.ts"] = {
     "privacy-scan candidate 014/018 copy the clean Pack artifact set of the execution snapshot into temporary roots",
 };
 
-repositoryReadContracts["tests/acceptance-human-step-red.test.ts"] = {
-  mode: "head_snapshot",
-  calls: 1,
-  reason:
-    "acceptance-human-step Red oracles 006/007 read the real L12 documents and doctor wiring from the immutable HEAD; 001-005 use temporary repositories",
-};
-
 repositoryReadContracts["tests/design-root.test.ts"] = {
   mode: "head_snapshot",
   calls: 1,
@@ -109,7 +102,7 @@ repositoryReadContracts["tests/design-root.test.ts"] = {
 };
 
 const HEAD_SNAPSHOT_ROWS = `
-github-pr-trace.test.ts:1 model-id-ssot-drift.test.ts:1 model-id-ssot.test.ts:1 consumer-ci-workflow-red.test.ts:1 consumer-g3-trace-red.test.ts:1 gate-run-coverage-stat-retirement.test.ts:1 gate-run-bootstrap-hook-budget.test.ts:1 consumer-doctor-cli-test-budget.test.ts:1 pack-sessionstart-timeout.test.ts:2 hook-timeout-budget.test.ts:1 consumer-generated-instructions-red.test.ts:1
+github-pr-trace.test.ts:1 model-id-ssot-drift.test.ts:1 model-id-ssot.test.ts:1 consumer-ci-workflow-red.test.ts:1 consumer-g3-trace-red.test.ts:1 gate-run-coverage-stat-retirement.test.ts:1 gate-run-bootstrap-hook-budget.test.ts:1 consumer-doctor-cli-test-budget.test.ts:1 pack-sessionstart-timeout.test.ts:2 hook-timeout-budget.test.ts:1 consumer-generated-instructions-red.test.ts:1 acceptance-human-step-red.test.ts:1 support/human-free-acceptance-fixtures.ts:2
 doctor-source-preflight-profile.test.ts:2 setup-project-identity-bootstrap.test.ts:2 plan-mechanism-retirement.test.ts:1 sub-doc-schema-integrity.test.ts:3 disposition/issue-only-projection.test.ts:1 zero-trust-download-integration.test.ts:2 plan-mechanism-retirement-acceptance.test.ts:1 gh-command-source-inventory.test.ts:1
 `;
 

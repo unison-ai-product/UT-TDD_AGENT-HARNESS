@@ -13,6 +13,10 @@ import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { SOURCE_DOC_LANE_OUTPUT_IDS, TOOLCHAIN_DOCTOR_OUTPUT_IDS } from "../src/doctor/profiles.ts";
 import { analyzeArtifacts } from "../src/lint/readability.ts";
+import {
+  assertModuleLoadsWhenPresent,
+  loadIfPresent,
+} from "./support/human-free-acceptance-fixtures.ts";
 import { headSnapshotRoot } from "./support/workspace-roots.ts";
 
 type Violation = { path: string; line: number; rule: string; text: string };
@@ -23,7 +27,9 @@ type Lint = {
   checkAcceptanceHumanStep?: (repoRoot: string) => Result;
 };
 
-const MODULE = ["..", "src", "lint", "acceptance-human-step.ts"].join("/");
+const MODULE_PATH = "src/lint/acceptance-human-step.ts";
+const MODULE_SPEC = ["..", "src", "lint", "acceptance-human-step.ts"].join("/");
+const loadModule = () => import(/* @vite-ignore */ MODULE_SPEC);
 const CHECK_ID = "acceptance-human-step";
 const snapshotRoot = headSnapshotRoot();
 const tempRoots: string[] = [];
@@ -32,13 +38,8 @@ afterAll(() => {
   for (const root of tempRoots) rmSync(root, { recursive: true, force: true });
 });
 
-/** 実装が無い間は空の namespace を返す (collection で落とさず、assertion で赤にする)。 */
 async function loadLint(): Promise<Lint> {
-  try {
-    return (await import(/* @vite-ignore */ MODULE)) as Lint;
-  } catch {
-    return {};
-  }
+  return await loadIfPresent<Lint>(MODULE_PATH, loadModule);
 }
 
 async function analyze(docs: Doc[]): Promise<Result> {
@@ -98,6 +99,57 @@ const H2 = [
 // H3: 否定の形だけを含む。
 const H3 = ["# 受入 fixture", "", "人の操作を要しない。人の操作なしで完了する。", ""].join("\n");
 
+const CITED_004 = ["AT-R2", "AT-R3", "AT-R4", "AT-R9", "AT-R10", "AT-R12", "AT-R13"];
+
+/** 004 の fixture の repo。作成と健全性は precondition の通常テストでも確かめる。 */
+function buildRepo004(): { root: string; doc: string } {
+  const root = mkdtempSync(join(tmpdir(), "hfacc-004-"));
+  tempRoots.push(root);
+  mkdirSync(join(root, "tests"), { recursive: true });
+  mkdirSync(join(root, ".github/workflows"), { recursive: true });
+  mkdirSync(join(root, "docs/test-design/harness"), { recursive: true });
+  writeFileSync(
+    join(root, "tests/ok.test.ts"),
+    `// ${CITED_004.join(" ")}\nimport { it, expect } from "vitest";\nit("ok", () => expect(1).toBe(1));\n`,
+  );
+  writeFileSync(
+    join(root, ".github/workflows/ci.yml"),
+    "name: ci\non: [push]\njobs:\n  harness-check:\n    runs-on: ubuntu-latest\n    steps:\n      - run: true\n",
+  );
+  writeFileSync(
+    join(root, "docs/test-design/harness/L7-x.md"),
+    "# L7 x\n\n| ID | 内容 |\n|---|---|\n| `CANDIDATE-U-X-001` | AT-R9 を検証する |\n",
+  );
+  const doc = [
+    "# 受入 fixture",
+    "",
+    "| AT-ID | 手順 | 機械検証 |",
+    "|---|---|---|",
+    "| AT-R1 | 状態を取得する | |",
+    "| AT-R2 | `ut-tdd status` を実行する | `tests/ok.test.ts` |",
+    "| AT-R6 | 担当者が画面のボタンをクリックする | 目視 |",
+    "| AT-R7 | 状態を取得する | 確認する |",
+    "| AT-R8 | 状態を取得する | `tests/missing.test.ts` |",
+    "| AT-R9 | `ut-tdd status` を実行する | `CANDIDATE-U-X-001` `harness-check` |",
+    "| AT-R10 | 画面で承認ボタンを押す | `ut-tdd status` |",
+    "| AT-R11 | 状態を取得する | `tests/ok.test.ts` |",
+    "| AT-R12 | 担当者による画面ボタンの打鍵後、結果を照合する | `tests/ok.test.ts` |",
+    "| AT-R13 | (1) `ut-tdd status` を実行する (2) 画面のボタンを打鍵する | `tests/ok.test.ts` |",
+    "",
+    "| AT ID | 手順 | 実行コマンド |",
+    "|---|---|---|",
+    "| AT-R3 | `ut-tdd status` を実行する | `ut-tdd status` |",
+    "",
+    "| AT ID | 手順 |",
+    "|---|---|",
+    "| AT-R4 | `claude -p` を直接起動する |",
+    "| AT-R5 | 結果を調べる |",
+    "",
+  ].join("\n");
+  writeFileSync(join(root, "docs/test-design/harness/L12-r.md"), doc);
+  return { root, doc };
+}
+
 describe("Issue #2067 Red: 受入文書の検査 (AC-101 (c))", () => {
   it("precondition: fixture の行と語彙は実装に依存せず想定どおり", () => {
     expect(lineOf(H1, "人が操作する")).toBe(5);
@@ -112,6 +164,28 @@ describe("Issue #2067 Red: 受入文書の検査 (AC-101 (c))", () => {
     );
     expect(l12.length).toBeGreaterThan(0);
     expect(l12).toContain("L12-consumer-runtime-upgrade-acceptance-test-design.md");
+  });
+
+  it("precondition: 004 の fixture の repo は作成でき、参照先と AT ID の引用が在る", () => {
+    const { root, doc } = buildRepo004();
+    const tests = readFileSync(join(root, "tests/ok.test.ts"), "utf8");
+    for (const id of CITED_004) expect(tests).toContain(id);
+    expect(tests).not.toContain("AT-R11");
+    expect(readFileSync(join(root, ".github/workflows/ci.yml"), "utf8")).toContain(
+      "  harness-check:",
+    );
+    expect(readFileSync(join(root, "docs/test-design/harness/L7-x.md"), "utf8")).toContain(
+      "`CANDIDATE-U-X-001` | AT-R9",
+    );
+    expect(doc.match(/^\| AT-ID \|/gm)).toHaveLength(1);
+    expect(doc.match(/^\| AT ID \|/gm)).toHaveLength(2);
+    for (const id of ["AT-R1", "AT-R2", "AT-R3", "AT-R4", "AT-R5", "AT-R6", "AT-R7"]) {
+      expect(doc).toContain(`| ${id} |`);
+    }
+  });
+
+  it("precondition: 実装の module は、在るなら読み込める", async () => {
+    await assertModuleLoadsWhenPresent(MODULE_PATH, loadModule);
   });
 
   it.fails("CANDIDATE-U-HFACC-001: 例外節の外の人の操作を全件、行つきで返す", async () => {
@@ -166,52 +240,7 @@ describe("Issue #2067 Red: 受入文書の検査 (AC-101 (c))", () => {
   });
 
   it.fails("CANDIDATE-U-HFACC-004: AT 行の機械検証は実行できる参照に解決でき、手順を完遂する", async () => {
-    const root = mkdtempSync(join(tmpdir(), "hfacc-004-"));
-    tempRoots.push(root);
-    mkdirSync(join(root, "tests"), { recursive: true });
-    mkdirSync(join(root, ".github/workflows"), { recursive: true });
-    mkdirSync(join(root, "docs/test-design/harness"), { recursive: true });
-    const cited = ["AT-R2", "AT-R3", "AT-R4", "AT-R9", "AT-R10", "AT-R12", "AT-R13"];
-    writeFileSync(
-      join(root, "tests/ok.test.ts"),
-      `// ${cited.join(" ")}\nimport { it, expect } from "vitest";\nit("ok", () => expect(1).toBe(1));\n`,
-    );
-    writeFileSync(
-      join(root, ".github/workflows/ci.yml"),
-      "name: ci\non: [push]\njobs:\n  harness-check:\n    runs-on: ubuntu-latest\n    steps:\n      - run: true\n",
-    );
-    writeFileSync(
-      join(root, "docs/test-design/harness/L7-x.md"),
-      "# L7 x\n\n| ID | 内容 |\n|---|---|\n| `CANDIDATE-U-X-001` | AT-R9 を検証する |\n",
-    );
-    const doc = [
-      "# 受入 fixture",
-      "",
-      "| AT ID | 手順 | 機械検証 |",
-      "|---|---|---|",
-      "| AT-R1 | 状態を取得する | |",
-      "| AT-R2 | `ut-tdd status` を実行する | `tests/ok.test.ts` |",
-      "| AT-R6 | 担当者が画面のボタンをクリックする | 目視 |",
-      "| AT-R7 | 状態を取得する | 確認する |",
-      "| AT-R8 | 状態を取得する | `tests/missing.test.ts` |",
-      "| AT-R9 | `ut-tdd status` を実行する | `CANDIDATE-U-X-001` `harness-check` |",
-      "| AT-R10 | 画面で承認ボタンを押す | `ut-tdd status` |",
-      "| AT-R11 | 状態を取得する | `tests/ok.test.ts` |",
-      "| AT-R12 | 担当者による画面ボタンの打鍵後、結果を照合する | `tests/ok.test.ts` |",
-      "| AT-R13 | (1) `ut-tdd status` を実行する (2) 画面のボタンを打鍵する | `tests/ok.test.ts` |",
-      "",
-      "| AT ID | 手順 | 実行コマンド |",
-      "|---|---|---|",
-      "| AT-R3 | `ut-tdd status` を実行する | `ut-tdd status` |",
-      "",
-      "| AT ID | 手順 |",
-      "|---|---|",
-      "| AT-R4 | `claude -p` を直接起動する |",
-      "| AT-R5 | 結果を調べる |",
-      "",
-    ].join("\n");
-    writeFileSync(join(root, "docs/test-design/harness/L12-r.md"), doc);
-
+    const { root, doc } = buildRepo004();
     const result = await check(root);
     const at = (id: string) => rulesAt(result, lineOf(doc, `| ${id} |`));
     expect(at("AT-R1")).toContain("no_machine_verifier");

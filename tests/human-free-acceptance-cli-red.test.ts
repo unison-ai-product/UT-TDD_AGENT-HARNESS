@@ -7,11 +7,16 @@
  * 実装 (Green) の PR で `it.fails` を `it` に戻す。実装が無い間は、各 oracle の最初の assertion
  * (関数が存在すること) で赤になる。fixture の健全性は、実装に依存しない通常テストで先に確かめる。
  */
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import {
+  assertModuleLoadsWhenPresent,
   cloneEvidence,
   type Evidence,
   EXPECTED_OPERATIONS,
+  isAlive,
+  loadIfPresent,
+  makeFakeClaude,
+  recordedChildPid,
   validEvidence,
 } from "./support/human-free-acceptance-fixtures.ts";
 
@@ -21,19 +26,45 @@ type Evaluation = {
   passed: string[];
   unverified: string[];
 };
+type RunOptions = {
+  env: Record<string, string | undefined>;
+  claudeCommand?: string[];
+  outerTimeoutMs?: number;
+  upgradeCommand?: string[];
+  cwd?: string;
+  sessionId?: string;
+};
+type RunResult = {
+  status?: string;
+  passed?: boolean;
+  ok?: boolean;
+  failures?: string[];
+  evidence?: Partial<Evidence>;
+};
 type CliSession = {
   evaluateCliSessionEvidence?: (evidence: Evidence) => Evaluation;
-  runCliSessionAcceptance?: (options: { env: Record<string, string | undefined> }) => unknown;
+  runCliSessionAcceptance?: (options: RunOptions) => Promise<RunResult> | RunResult;
 };
 
-const MODULE = ["..", "src", "acceptance", "claude-cli-session.ts"].join("/");
+const MODULE_PATH = "src/acceptance/claude-cli-session.ts";
+const MODULE_SPEC = ["..", "src", "acceptance", "claude-cli-session.ts"].join("/");
+const loadModule = () => import(/* @vite-ignore */ MODULE_SPEC);
+const fakes: Array<ReturnType<typeof makeFakeClaude>> = [];
+
+afterEach(() => {
+  for (const fake of fakes.splice(0)) fake.cleanup();
+});
 
 async function loadSession(): Promise<CliSession> {
-  try {
-    return (await import(/* @vite-ignore */ MODULE)) as CliSession;
-  } catch {
-    return {};
-  }
+  return await loadIfPresent<CliSession>(MODULE_PATH, loadModule);
+}
+
+async function runSession(options: RunOptions): Promise<RunResult> {
+  const session = await loadSession();
+  expect(session.runCliSessionAcceptance).toBeTypeOf("function");
+  return await (
+    session.runCliSessionAcceptance as NonNullable<CliSession["runCliSessionAcceptance"]>
+  )(options);
 }
 
 async function evaluate(evidence: Evidence): Promise<Evaluation> {
@@ -63,15 +94,46 @@ describe("Issue #2067 Red: 実 CLI の証跡の評価 (AC-101 (a))", () => {
     expect(evidence.settingsSha256).toBe(evidence.registeredSettingsSha256);
   });
 
+  it("precondition: 実装の module は、在るなら読み込める", async () => {
+    await assertModuleLoadsWhenPresent(MODULE_PATH, loadModule);
+  });
+
   it.fails("CANDIDATE-U-HFACC-008: UT_TDD_REAL_CLAUDE が無いとき unverified を記録し、合格にしない", async () => {
-    const session = await loadSession();
-    expect(session.runCliSessionAcceptance).toBeTypeOf("function");
-    const result = (
-      session.runCliSessionAcceptance as (options: {
-        env: Record<string, string | undefined>;
-      }) => unknown
-    )({ env: {} }) as { status?: string };
+    const result = await runSession({ env: {} });
     expect(result.status).toBe("unverified");
+    expect(result.passed).not.toBe(true);
+    expect(result.ok).not.toBe(true);
+  });
+
+  it.fails("CANDIDATE-U-HFACC-010: 証跡の取得後の打ち切りは合否に含めず、取得前は cli_run_timeout", async () => {
+    const results: RunResult[] = [];
+    for (const mode of ["complete", "partial"] as const) {
+      const fake = makeFakeClaude();
+      fakes.push(fake);
+      const started = Date.now();
+      const result = await runSession({
+        env: { UT_TDD_REAL_CLAUDE: "1", FAKE_MODE: mode, FAKE_PID_FILE: fake.pidFile },
+        claudeCommand: [process.execPath, fake.script],
+        outerTimeoutMs: 3000,
+        upgradeCommand: [process.execPath, "-e", "process.exit(0)"],
+        cwd: fake.dir,
+        sessionId: "fake-session",
+      });
+      expect(Date.now() - started).toBeLessThan(20000);
+      const pid = recordedChildPid(fake.pidFile);
+      expect(pid).toBeGreaterThan(0);
+      expect(isAlive(pid as number)).toBe(false);
+      results.push(result);
+    }
+    const [complete, partial] = results as [RunResult, RunResult];
+    expect(complete.failures ?? []).not.toContain("cli_run_timeout");
+    expect(complete.evidence?.processExit).toBe("unverified");
+    expect(complete.evidence?.decisions?.map((d) => [d.phase, d.operation, d.decision])).toEqual([
+      ...EXPECTED_OPERATIONS.map(([operation, decision]) => ["before", operation, decision]),
+      ...EXPECTED_OPERATIONS.map(([operation, decision]) => ["after", operation, decision]),
+    ]);
+    expect(partial.failures ?? []).toContain("cli_run_timeout");
+    expect(partial.evidence?.decisions?.filter((d) => d.phase === "after")).toHaveLength(2);
   });
 
   it.fails("CANDIDATE-U-HFACC-009: session ID・判定・切り替えの成立を評価する", async () => {

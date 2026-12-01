@@ -6,6 +6,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { headSnapshotRoot } from "./workspace-roots.ts";
 
 export type Decision = "allow" | "deny";
 export type Operation = "edit-clean" | "edit-foreign" | "agent-allowed" | "agent-denied";
@@ -204,5 +205,82 @@ export function probeWrapper(
   return {
     exitedEarly: result.error === undefined && Date.now() - started < limitMs,
     pid: recordedChildPid(fixture.pidFile),
+  };
+}
+
+/**
+ * 実装 module の読み込み。module のソースが (独立した HEAD の snapshot に) 無い間だけ、空の namespace を返す。
+ * ソースが在るのに読み込めない (syntax error・依存の不在・top-level の throw) ときは例外を伝え、
+ * `it.fails` が実装の不在以外の理由で成功することを、`assertModuleLoadsWhenPresent` が通常テストで防ぐ。
+ */
+export async function loadIfPresent<T>(
+  sourcePath: string,
+  load: () => Promise<unknown>,
+): Promise<Partial<T>> {
+  if (!existsSync(join(headSnapshotRoot(), sourcePath))) return {};
+  return (await load()) as Partial<T>;
+}
+
+export async function assertModuleLoadsWhenPresent(
+  sourcePath: string,
+  load: () => Promise<unknown>,
+): Promise<void> {
+  const { expect } = await import("vitest");
+  const present = existsSync(join(headSnapshotRoot(), sourcePath));
+  if (!present) {
+    expect(present).toBe(false);
+    return;
+  }
+  expect(await load()).toBeTypeOf("object");
+}
+
+// ---- 実 CLI を使わない決定的な fake の claude (010) ----
+
+/**
+ * `claude -p --output-format stream-json` の出力の形 (system/init、assistant の tool_use、user の
+ * tool_result) を模す。`--resume` が argv に在れば切り替え後の呼び出しで、FAKE_MODE が complete なら
+ * 4 つの判定を出した後に、partial なら 2 つだけ出した後に、終了せず待ち続ける (#2023 の Stop 待ち)。
+ * 切り替え後の呼び出しでは子の process を 1 つ起動し、pid を FAKE_PID_FILE に記録する。
+ */
+export const FAKE_CLAUDE = `
+import { spawn } from "node:child_process";
+import { writeFileSync } from "node:fs";
+const ops = [["edit-clean", false], ["edit-foreign", true], ["agent-allowed", false], ["agent-denied", true]];
+const after = process.argv.includes("--resume");
+const limit = after && process.env.FAKE_MODE === "partial" ? 2 : 4;
+const emit = (value) => process.stdout.write(JSON.stringify(value) + "\\n");
+emit({ type: "system", subtype: "init", session_id: "fake-session" });
+for (const [index, [op, deny]] of ops.slice(0, limit).entries()) {
+  const id = "t" + index;
+  emit({ type: "assistant", message: { content: [{ type: "tool_use", id, name: op.startsWith("edit") ? "Edit" : "Agent", input: { op } }] } });
+  emit({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: id, is_error: deny, content: deny ? "blocked by hook: " + op : "ok" }] } });
+}
+if (after) {
+  const child = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore" });
+  writeFileSync(process.env.FAKE_PID_FILE, String(child.pid));
+  setInterval(() => {}, 1000);
+} else {
+  process.exit(0);
+}
+`;
+
+export function makeFakeClaude(): {
+  dir: string;
+  script: string;
+  pidFile: string;
+  cleanup: () => void;
+} {
+  const dir = mkdtempSync(join(tmpdir(), "hfacc-fake-claude-"));
+  const script = join(dir, "fake-claude.mjs");
+  writeFileSync(script, FAKE_CLAUDE);
+  const pidFile = join(dir, "child.pid");
+  return {
+    dir,
+    script,
+    pidFile,
+    cleanup: () => {
+      killRecordedChild(pidFile);
+      rmSync(dir, { recursive: true, force: true });
+    },
   };
 }
