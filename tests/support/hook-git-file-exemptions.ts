@@ -18,8 +18,6 @@ const outsideHookPaths: ReadonlyArray<[string, readonly number[]]> = [
   ["src/cli.ts", [296, 475]],
   ["src/cli/distribution-privacy.ts", []],
   ["src/cli/distribution.ts", []],
-  ["src/disposition/adapters/git-authoring-provenance.ts", []],
-  ["src/disposition/adapters/tracked-target-registry.ts", []],
   ["src/feedback/baseline-conflict.ts", []],
   ["src/feedback/baseline-preview.ts", []],
   ["src/feedback/repository-root.ts", []],

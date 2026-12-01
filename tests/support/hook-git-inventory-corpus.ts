@@ -324,7 +324,9 @@ export function directExecutableCorpus(): { allowed: string[]; rejected: SourceF
         name: "shell option",
         source: [
           'import { spawn } from "node:child_process";',
-          'spawn("gh", ["--version"], { shell: true });',
+          'spawn("gh", ["--version"], {',
+          "  shell: true,",
+          "});",
         ].join("\n"),
         line: 2,
         symbol: "spawn:gh",
