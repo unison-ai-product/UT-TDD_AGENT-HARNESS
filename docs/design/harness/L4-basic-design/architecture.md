@@ -70,7 +70,7 @@ YAML+JSON+SQLite (`node:sqlite`) / compiled ESM / sealed generationである。B
 
 | building block | 責務 | 公開 IF | 依存先 |
 |---|---|---|---|
-| **cli** (`src/cli.ts`) | コマンドディスパッチ (status/doctor/plan/vmodel...)。副作用 (stdout/exitCode) の唯一の置き場 | `program` (commander) | runtime / doctor / plan / vmodel / (lint) |
+| **cli** (`src/cli.ts`) | 現行コマンドのディスパッチ (status / doctor / vmodel など)。副作用 (stdout/exitCode) の唯一の置き場 | `program` (commander) | runtime / doctor / vmodel / lint など |
 | **context** (`src/context/`) | canonical doc のセクション索引とタスク別 reading suggestion を提供する context routing 層。常時必読 doc を役割相応の section read に縮小するための補助 surface (fail-open、全文読み推奨へ戻せる) | `buildDocIndex()` / `suggestSections()` / `contextSuggest()` | task / fs |
 | **schema** (`src/schema/`) | enum・契約・frontmatter の **単一正本** (zod)。値オブジェクト (data.md §3) の機械的 SSoT | `VALID_*` 定数 / frontmatter スキーマ | (なし — 依存の末端 = 安定核) |
 | **kernel** (`src/kernel/`) | bounded context間で共有する副作用なしの最小identity/value resolver。domain adapterを相互importさせずcycle 0を維持する | `resolveLegacyPlanAlias()` | (なし — pure stable kernel) |
