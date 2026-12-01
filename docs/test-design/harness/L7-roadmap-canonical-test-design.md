@@ -13,7 +13,7 @@ issue: 2084
 
 ## 1. 位置付け
 
-対になる設計文書は `docs/design/harness/L6-function-design/roadmap-canonical.md` である。oracle ID は `CANDIDATE-U-RMAP-001`〜`013` を、未実装の oracle の規約どおり `CANDIDATE-` 接頭辞で本書に一意に宣言する (Red の test が citation する昇格の時点で formal ID にする)。共有の `L7-unit-test-design.md` と `function-spec.md` には触れない。FR-082 (`roadmap next`、#2082) の oracle は別の文書が持ち、本書は入力の形 (L6 §3) だけを定める。
+対になる設計文書は `docs/design/harness/L6-function-design/roadmap-canonical.md` である。oracle ID は `CANDIDATE-U-RMAP-001`〜`015` を、未実装の oracle の規約どおり `CANDIDATE-` 接頭辞で本書に一意に宣言する (Red の test が citation する昇格の時点で formal ID にする)。共有の `L7-unit-test-design.md` と `function-spec.md` には触れない。FR-082 (`roadmap next`、#2082) の oracle は別の文書が持ち、本書は入力の形 (L6 §3) だけを定める。
 
 ## 2. AC-097 との対応
 
@@ -24,41 +24,46 @@ issue: 2084
 | (c) 存在しない親 Issue を指す工程 | `CANDIDATE-U-RMAP-004`、`007` |
 | (d) 個々の Issue の割り当てを正本に書く | `CANDIDATE-U-RMAP-005` |
 | 正しい正本は pass する | `CANDIDATE-U-RMAP-006` |
-| 付随する契約 (決定性・副作用なし・共有の読み込み・CI の配線・実 file) | `CANDIDATE-U-RMAP-008`〜`013` |
+| 付随する契約 (決定性・副作用なし・共有の読み込み・CI の配線と失敗の伝播・実 file・status の障害時) | `CANDIDATE-U-RMAP-008`〜`015` |
 
-AC-097 は、(a)〜(d) が全て fail し、正しい正本が pass するときに合格とする。FR-081 の完了条件 (`roadmap check` が CI で fail-close) は、`CANDIDATE-U-RMAP-011`、`013` で判定する。
+AC-097 は、(a)〜(d) が全て fail し、正しい正本が pass するときに合格とする。FR-081 の完了条件 (`roadmap check` が CI で fail-close) は、`CANDIDATE-U-RMAP-011`、`014`、`013` で判定する。
 
 ## 3. fixture
 
-- 正本の fixture は、テスト内で組み立てる小さな `roadmap.json` の内容 (3 工程: `S01`、`S02`、`S03`、`S02` は `S01` に、`S03` は `S02` に依存) を基準にし、各 oracle で 1 点だけ壊す。基準の fixture は全検査を通る。
-- `catalog` (acceptance 台帳の ID の集合) は fixture で与える (例: `UTV4-AC-097`、`UTV4-AC-084`)。実 file は読まない (`013` を除く)。
-- `IssueResolver` は fixture で与える: 番号 `2084` は Issue、`2069` は PR、`9999` は存在しない、`7777` は `Unavailable`。実ネットワークは使わない。
-- `SubIssueSource` は fixture で与える (親 `2084` の子 `3001`、`3002`、さらに `3001` の子 `3003`)。
+- **基準の正本の fixture** (全検査を通る。各 oracle で 1 点だけ壊す): `schema_version: "ut-tdd.roadmap/v1"`、3 工程。
+  - `S01`: title `基準 1`、`parent_issue: 3101`、lane `control`、`depends_on: []`、`entry: []`、`exit: [{kind: "oracle", id: "UTV4-AC-097"}]`。
+  - `S02`: title `基準 2`、`parent_issue: 3102`、lane `claude`、`depends_on: ["S01"]`、`entry: [{kind: "command", argv: ["npm", "run", "typecheck"]}]`、`exit: [{kind: "oracle", id: "AT-FIXTURE-001"}, {kind: "command", argv: ["node", "scripts/fixture-check.mjs"]}]`。
+  - `S03`: title `基準 3`、`parent_issue: 2084`、lane `codex`、`depends_on: ["S02"]`、`entry: []`、`exit: [{kind: "oracle", id: "UTV4-AC-084"}]`。
+- `catalog` は fixture で与える: `oracleIds` = {`UTV4-AC-097`、`UTV4-AC-084`、`AT-FIXTURE-001`}、`cliCommands` = {`roadmap`、`status`}、`fileExists` は `scripts/fixture-check.mjs` だけ真、`npmScripts` = {`typecheck`}。実 file は読まない (`013` を除く)。
+- `IssueResolver` は fixture で与える: `3101` は Issue (**closed**)、`3102` は Issue (open)、`2084` は Issue (open)、`2069` は PR、`9999` は存在しない、`7777` は `Unavailable`。実ネットワークは使わない。
+- `SubIssueSource` は fixture で与える (親 `2084` の子 `3001`、`3002`、さらに `3001` の子 `3003`)。`IssueStateSource` は `3001` を open、`3002` を closed、`3003` を open とする。
 
 ## 4. oracle
 
 | ID | 対象 | 入力・期待・反例 |
 |---|---|---|
 | `CANDIDATE-U-RMAP-001` | (a) 依存の循環 | 入力: (i) `S01 → S02 → S03 → S01` の循環、(ii) `S02` が自分自身に依存する自己参照。期待: どちらも `checkRoadmap` が `RM-CYCLE` を返し、`roadmap check` は終了符号 1。(i) の `detail` は経路を `S01, S02, S03, S01` の形で 1 回だけ載せる。反例: 循環を見落として pass する、自己参照を見落とす、経路が毎回違う順序で出る |
-| `CANDIDATE-U-RMAP-002` | (b) 出口が文章だけ・空 | 入力: (i) `exit: ["テストが通ること"]` (文字列だけ)、(ii) `exit: []`、(iii) `exit` の key が無い、(iv) `{kind: "command", argv: []}`、(v) `{kind: "other"}`。期待: (i) は `RM-SHAPE`、(ii) は `RM-EXIT-EMPTY`、(iii)(iv)(v) は `RM-SHAPE`。いずれも終了符号 1。反例: 文字列の条件を許す、空の出口を許す、`argv` が空の command を許す |
-| `CANDIDATE-U-RMAP-003` | (b) 存在しない検査 ID | 入力: `exit: [{kind: "oracle", id: "UTV4-AC-999"}]` (台帳に無い)。期待: `RM-COND-UNKNOWN-ORACLE`、終了符号 1。台帳に有る `UTV4-AC-097` は通る。反例: 実在を確かめず通る (実質が文章の ID) |
-| `CANDIDATE-U-RMAP-004` | (c) 存在しない・種類が違う・重複する親 Issue | 入力: (i) `parent_issue: 9999` (存在しない)、(ii) `parent_issue: 2069` (PR)、(iii) `S01` と `S02` が同じ `parent_issue: 2084`。期待: (i)(ii) は `verifyParents` が `RM-PARENT-MISSING`、(iii) は `checkRoadmap` が `RM-PARENT-DUP`。終了符号 1。open / closed の別では違反にしない。反例: PR を Issue として通す、重複を許す、存在しない番号を通す |
-| `CANDIDATE-U-RMAP-005` | (d) Issue の割り当ての混入 | 入力: (i) 工程に `issues: [3001, 3002]` の key、(ii) 工程に `children: [3001]`、(iii) `title: "S02 (#3001 を含む)"`、(iv) `title` に `https://github.com/o/r/issues/3001`、(v) `command` の `argv` に `"#3001"`、(vi) 一般の未知の key `note: "x"`。期待: (i)(ii) は `RM-ASSIGN-KEY`、(iii)(iv)(v) は `RM-ASSIGN-EMBEDDED`、(vi) は `RM-SHAPE`。いずれも終了符号 1。`parent_issue` の integer は違反にしない。反例: 未知 key だけを落として文字列の混入を通す (または逆)、`#` を含まない番号の混入 (`--issue=3001` の argv) は対象外であることを取り違える |
-| `CANDIDATE-U-RMAP-006` | 正しい正本は pass | 入力: 基準の fixture (3 工程、全ての親 Issue が存在し、全ての条件が正しい)。期待: `loadRoadmap` が成功し、`checkRoadmap` と `verifyParents` が空、`roadmap check` は終了符号 0。反例: 正しい正本を fail にする (過剰な検査)、`entry` が空の工程を fail にする |
-| `CANDIDATE-U-RMAP-007` | 親 Issue を確認できないとき | 入力: (i) `parent_issue: 7777` (`Unavailable`)、`--offline` なし、(ii) 同じ正本に `--offline`、(iii) file が存在しない。期待: (i) は終了符号 3 (fail-close、違反の一覧には出さない)、(ii) は親 Issue を確認せず、他の検査が違反なしなら終了符号 4 (pass の 0 とは別)、(iii) は終了符号 3。反例: (i) を pass (0) にする、(ii) を 0 にする、(i) を違反 (1) と区別しない |
+| `CANDIDATE-U-RMAP-002` | (b) 出口が文章だけ・空・文章を包んだだけ | 入力: (i) `exit: ["テストが通ること"]` (文字列だけ)、(ii) `exit: []`、(iii) `exit` の key が無い、(iv) `{kind: "command", argv: []}`、(v) `{kind: "other"}`、(vi) `{kind: "command", argv: ["テストが通ること"]}` (文章を command で包む)、(vii) `{kind: "command", argv: ["tests", "pass"]}`、(viii) `{kind: "command", argv: ["node", "no-such.mjs"]}`、(ix) `{kind: "command", argv: ["npx", "foo"]}`、(x) `{kind: "command", argv: ["npm", "run", "no-such-script"]}`。期待: (i)(iii)(iv)(v) は `RM-SHAPE`、(ii) は `RM-EXIT-EMPTY`、(vi)〜(x) は `RM-COND-COMMAND-INVALID`。いずれも終了符号 1。基準の fixture の `command` (`npm run typecheck`、`node scripts/fixture-check.mjs`) は通る。反例: 文字列の条件を許す、空の出口を許す、文章を object で包んだだけで通る、`npx` を許す |
+| `CANDIDATE-U-RMAP-003` | (b) 存在しない検査 ID と、台帳外の実在の ID | 入力: (i) `exit: [{kind: "oracle", id: "UTV4-AC-999"}]` (`catalog.oracleIds` に無い)、(ii) `{kind: "oracle", id: "AT-FIXTURE-001"}` (acceptance 台帳の外だが `oracleIds` にある、基準の `S02` の出口)。期待: (i) は `RM-COND-UNKNOWN-ORACLE`、終了符号 1。(ii) と `UTV4-AC-097` は通る。反例: 実在を確かめず通る、acceptance 台帳の ID だけを許して `AT-*` を拒否する |
+| `CANDIDATE-U-RMAP-004` | (c) 存在しない・種類が違う・重複する親 Issue | 入力: (i) `parent_issue: 9999` (存在しない)、(ii) `parent_issue: 2069` (PR)、(iii) `S01` と `S02` が同じ `parent_issue: 2084`。期待: (i)(ii) は `verifyParents` が `{kind: "checked"}` で `RM-PARENT-MISSING` を返す、(iii) は `checkRoadmap` が `RM-PARENT-DUP`。終了符号 1。closed の親 (基準の `S01` の `3101`) は違反にしない。入力 (iii) は `S01` と `S02` が同じ `parent_issue: 3102`。反例: PR を Issue として通す、重複を許す、存在しない番号を通す |
+| `CANDIDATE-U-RMAP-005` | (d) Issue の割り当ての混入 | 入力: (i) 工程に `issues: [3001, 3002]` の key、(ii) 工程に `children: [3001]`、(iii) `title: "S02 (#3001 を含む)"`、(iv) `title` に `https://github.com/o/r/issues/3001`、(v) `command` の `argv` に `"#3001"`、(vi) 一般の未知の key `note: "x"`、(vii) `title: "工程の対象 Issue は 3001"`、(viii) `argv: ["node", "scripts/fixture-check.mjs", "--issue=3001"]`、(ix) `argv: ["node", "scripts/fixture-check.mjs", "--issue", "3001"]`、(x) `title: "S02 3001"`、(xi) `title: "canary.14 の工程"` (許される。2 桁以下)、(xii) (i) と (iii) が同時にある正本。期待: (i)(ii) は `loadRoadmap` が `violations` で `RM-ASSIGN-KEY`、(vi) は `loadRoadmap` が `RM-SHAPE`、(iii)(iv)(v)(vii)〜(x) は `checkRoadmap` が `RM-ASSIGN-EMBEDDED`。(xi) は違反なし。(xii) は `RM-ASSIGN-KEY` だけが報告される (L6 §4)。いずれの違反も CLI で終了符号 1。`parent_issue` の integer は違反にしない。反例: 未知 key だけを落として文字列の混入を通す (または逆)、`--issue=3001` や分離した `"3001"` や裸の番号を通す、(xi) を落とす、割り当て key が `RM-SHAPE` に埋もれる |
+| `CANDIDATE-U-RMAP-006` | 正しい正本は pass | 入力: §3 の基準の fixture (3 工程。親 `3101` (closed)・`3102` (open)・`2084` (open) は全て Issue として存在し、全ての条件が正しい)。期待: `loadRoadmap` が `{kind: "ok"}`、`checkRoadmap` が空、`verifyParents` が `{kind: "checked", violations: []}`、`roadmap check` は終了符号 0。反例: 正しい正本を fail にする (過剰な検査)、`entry` が空の工程や closed の親を fail にする |
+| `CANDIDATE-U-RMAP-007` | 親 Issue を確認できないとき | 入力: (i) `S02` の `parent_issue: 7777` (`Unavailable`)、`--offline` なし、(ii) 同じ正本に `--offline`、(iii) file が存在しない。期待: (i) は `verifyParents` が `{kind: "unavailable", unresolved: [7777]}` を返し (空の違反の配列ではない)、`roadmap check` は終了符号 3 (fail-close、違反 (1) とは別)、(ii) は親 Issue を確認せず、他の検査が違反なしなら終了符号 4 (pass の 0 とは別)、(iii) は `loadRoadmap` が `{kind: "unreadable"}` を返し、終了符号 3。`unavailable` と `unreadable` は CLI まで終了符号 3 として伝わる。反例: (i) を空の違反として返し pass (0) にする、(ii) を 0 にする、(i) を違反 (1) と区別しない、(iii) を違反の一覧にする |
 | `CANDIDATE-U-RMAP-008` | 決定性 | 入力: 違反を複数含む同じ正本 (循環、空の出口、重複する親を含む) を 2 回 `checkRoadmap` に渡す。工程の並びを変えない。期待: 戻り値が 2 回とも完全に同一 (順序: 工程の出現順 → code の表の順 → `path` の辞書順)。反例: 実行ごとに違反の順序が変わる |
 | `CANDIDATE-U-RMAP-009` | 検査は command を実行しない | 入力: `exit` に、実行すると marker file を書く `{kind: "command", argv: ["node", "-e", "<marker を書く>"]}` を置いた正本。期待: `roadmap check` と `roadmap status` を流しても marker が作られない。形の検査だけが行われ、基準の fixture と同様に pass する。反例: command を実行して marker が作られる |
-| `CANDIDATE-U-RMAP-010` | 現在地は出力だけで、導出は sub-issue から | 入力: 基準の fixture と、`SubIssueSource` の fixture (親 `2084` の子 `3001`、`3002`、孫 `3003`) で `roadmap status --json` を流す。期待: 親 `2084` の工程の子孫が `[3001, 3002, 3003]` と導かれる (正本 file には Issue の番号が無いまま)。出力は取得時刻を持つ。実行の前後で repo の file が 1 つも変わらない (`git status` が空のまま)。GitHub を読めない fixture では `stale: true` の古い結果を出し、終了符号は 0。反例: 現在地を file へ書く、導出の結果を正本へ書き戻す、GitHub を読めないとき終了符号が非 0 になる |
+| `CANDIDATE-U-RMAP-010` | 現在地は出力だけで、導出は sub-issue から | 入力: §3 の基準の fixture と `SubIssueSource` / `IssueStateSource` の fixture で `roadmap status --json` を流す。期待: 親 `2084` の工程の子孫が `[3001, 3002, 3003]` と導かれ、状態の件数が open 2・closed 1 になる (正本 file には Issue の番号が無いまま)。出力は取得時刻を持つ。実行の前後で、tracked な file が 1 つも変わらない (`git status` が空のまま)。書いてよいのは `.ut-tdd/cache/roadmap-status.json` だけ (gitignore)。反例: 現在地を tracked な file へ書く、導出の結果を正本へ書き戻す |
 | `CANDIDATE-U-RMAP-011` | CI の static job への配線 | 入力: `.github/workflows/harness-check.yml`。期待: static job が `ut-tdd roadmap check` を `--offline` なしで呼ぶ。job の `permissions` は、`contents: read` に `issues: read` が足されるだけで、他の権限と secret を足さない。反例: `--offline` で呼ぶ (CI で未検証のまま通る)、書き込み権限を足す、配線が無い。(この oracle の実装は L6 §8 の未決 1 の PO 承認が前提で、承認が出るまで Red のまま) |
+| `CANDIDATE-U-RMAP-014` | CI での失敗の伝播 | 入力: `.github/workflows/harness-check.yml` と、`001`〜`007` の各 fixture での `roadmap check` の終了符号。期待: (i) `roadmap check` を呼ぶ step と job に `continue-on-error` が無い、step の `run` が失敗を握りつぶさない (`set +e` や、末尾に `true` を足して終了符号を常に成功にする記述を含まない)、step に条件付きの skip (`if:`) が無い。(ii) 集約の job `harness-check` の `needs` に static job が含まれ、集約が static job の失敗で失敗する。(iii) `001`〜`005` の各違反の fixture は終了符号 1、`007` (i) は 3、`007` (ii) は 4 で、いずれも 0 でない (CI の step が失敗する)。反例: `continue-on-error: true`、末尾に `true` を足す記述、条件付き skip、集約の `needs` から外れる、照会不能が終了符号 0 |
+| `CANDIDATE-U-RMAP-015` | status の障害時 | 入力: (i) GitHub を読めない fixture で、事前に取得した保存結果 (`.ut-tdd/cache/roadmap-status.json`、取得時刻つき) がある、(ii) 読めず、保存結果が無い初回。期待: (i) は保存結果を `stale: true` と元の取得時刻つきで出し、終了符号 0、(ii) は file の内容だけ (`members: null`、`stale: true`、`snapshot: "none"`) を出し、終了符号 0。どちらも tracked な file を変えない。反例: 読めないとき終了符号が非 0、保存結果が無いのに子孫の件数を捏造する、古い結果を `stale` なしで出す |
 | `CANDIDATE-U-RMAP-012` | 工程 id の重複・未定義の依存 | 入力: (i) `S02` を 2 回置く、(ii) `S03` が `depends_on: ["S99"]`。期待: (i) は `RM-ID-DUP`、(ii) は `RM-DEP-UNKNOWN`。終了符号 1。反例: 重複を許す、未定義の依存を無視する |
 | `CANDIDATE-U-RMAP-013` | 実 file の pass | 入力: repo の `docs/governance/roadmap.json` (実装 Green の PR が置く、工程 ①〜⑪)。期待: `loadRoadmap` と `checkRoadmap` が違反なし (実 acceptance 台帳に対して)。各工程の `exit` は実在の `UTV4-AC-NNN` を指す。README の「現在地」の節が、`ut-tdd roadmap status` への参照に置き換わっている。反例: 実 file が検査に落ちる、README に手で保守する現在地の表が残る。(実 file が無い間は Red) |
 
 ## 5. Red の順序
 
-契約 PR (本書と対の L6) → Red (`tests/roadmap-canonical-red.test.ts`、`CANDIDATE-U-RMAP-001`〜`010`、`012` は `it.fails`。`011` と `013` は実装の前提 (PO 承認、実 file の配置) が揃うまで Red のまま) → 昇格 (本書の正式宣言と Red の test-label citation を formal ID に揃える) → Green (L6 §7 の 3 つに分ける) → Refactor。
+契約 PR (本書と対の L6) → Red (`tests/roadmap-canonical-red.test.ts`、`CANDIDATE-U-RMAP-001`〜`010`、`012`、`015` は `it.fails`。`011`、`014`、`013` は実装の前提 (PO 承認、実 file の配置) が揃うまで Red のまま) → 昇格 (本書の正式宣言と Red の test-label citation を formal ID に揃える) → Green (L6 §7 の 3 つに分ける) → Refactor。
 
 ## 6. 未決 (L6 §8 と同じ)
 
 - CI の static job への `issues: read` の追加は PO の承認が要る (`011` の前提)。
-- acceptance 台帳以外の ID (L12 の `AT-*` など) を出口に書く必要が出た場合の範囲の拡張。
+- `catalog.oracleIds` の宣言の収集に `UTV4-AC-NNN` を載せる方法 (L6 §8 の未決 2)。
 - FR-082 の契約が本書の `Roadmap` 型を前提にすることの確認。
