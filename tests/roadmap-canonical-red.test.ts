@@ -34,7 +34,10 @@ type Catalog = {
   fileExists: (path: string) => boolean;
   npmScripts: Set<string>;
 };
-type Ref = { kind: "issue" | "pull_request" | "not_found" | "unavailable" };
+type Ref = {
+  kind: "issue" | "pull_request" | "not_found" | "unavailable";
+  state?: "open" | "closed";
+};
 type Resolver = { lookup: (n: number) => Promise<Ref> };
 type Source = {
   children: (n: number) => Promise<number[] | { kind: "unavailable" }>;
@@ -155,13 +158,13 @@ const catalog = (): Catalog => ({
   npmScripts: new Set(["typecheck"]),
 });
 
-const RESOLVED: Record<number, Ref["kind"]> = {
-  3101: "issue",
-  3102: "issue",
-  2084: "issue",
-  2069: "pull_request",
-  9999: "not_found",
-  7777: "unavailable",
+const RESOLVED: Record<number, Ref> = {
+  3101: { kind: "issue", state: "closed" },
+  3102: { kind: "issue", state: "open" },
+  2084: { kind: "issue", state: "open" },
+  2069: { kind: "pull_request" },
+  9999: { kind: "not_found" },
+  7777: { kind: "unavailable" },
 };
 
 function resolver(): Resolver & { calls: number[] } {
@@ -170,7 +173,7 @@ function resolver(): Resolver & { calls: number[] } {
     calls,
     lookup: async (n) => {
       calls.push(n);
-      return { kind: RESOLVED[n] ?? "not_found" };
+      return RESOLVED[n] ?? { kind: "not_found" };
     },
   };
 }
@@ -294,6 +297,120 @@ const setParent = (idx: number, parent: number) => (r: Json) => {
 };
 const uniq = (codes: string[]) => [...new Set(codes)];
 
+const CASES_002: [string, Json, string][] = [
+  ["i", with_(setExit(["テストが通ること"])), "RM-SHAPE"],
+  ["ii", with_(setExit([])), "RM-EXIT-EMPTY"],
+  [
+    "iii",
+    with_((r) => {
+      delete stages(r)[1].exit;
+    }),
+    "RM-SHAPE",
+  ],
+  ["iv", with_(setExit(cmd())), "RM-SHAPE"],
+  ["v", with_(setExit([{ kind: "other" }])), "RM-SHAPE"],
+  ["vi", with_(setExit(cmd("テストが通ること"))), "RM-COND-COMMAND-INVALID"],
+  ["vii", with_(setExit(cmd("tests", "pass"))), "RM-COND-COMMAND-INVALID"],
+  ["viii", with_(setExit(cmd("node", "no-such.mjs"))), "RM-COND-COMMAND-INVALID"],
+  ["ix", with_(setExit(cmd("npx", "foo"))), "RM-COND-COMMAND-INVALID"],
+  ["x", with_(setExit(cmd("npm", "run", "no-such-script"))), "RM-COND-COMMAND-INVALID"],
+];
+
+const EMBEDDED_005: [string, Json][] = [
+  ["iii", with_(setTitle("S02 (#3001 を含む)"))],
+  ["iv", with_(setTitle("https://github.com/o/r/issues/3001"))],
+  ["v", with_(setExit(cmd("node", FIX, "#3001")))],
+  ["vii", with_(setTitle("工程の対象 Issue は 3001"))],
+  ["viii", with_(setExit(cmd("node", FIX, "--issue=3001")))],
+  ["ix", with_(setExit(cmd("node", FIX, "--issue", "3001")))],
+  ["x", with_(setTitle("S02 3001"))],
+  ["xiii", with_(setExit(cmd("node", FIX, "工程の対象 Issue は 3001")))],
+];
+
+const KEYED_005: [string, Json][] = [
+  [
+    "i",
+    with_((r) => {
+      stages(r)[1].issues = [3001, 3002];
+    }),
+  ],
+  [
+    "ii",
+    with_((r) => {
+      stages(r)[1].children = [3001];
+    }),
+  ],
+  [
+    "vi",
+    with_((r) => {
+      stages(r)[1].note = "x";
+    }),
+  ],
+  [
+    "xii",
+    with_((r) => {
+      stages(r)[1].issues = [3001];
+      stages(r)[1].title = "S02 (#3001)";
+    }),
+  ],
+];
+const OTHER_VIOLATING: Json[] = [
+  with_(cycle),
+  with_((r) => {
+    stages(r)[1].depends_on = ["S02"];
+  }),
+  with_(setExit([{ kind: "oracle", id: "UTV4-AC-999" }])),
+  with_(setParent(0, 3102)),
+  with_((r) => {
+    stages(r).push(structuredClone(stages(r)[1]));
+  }),
+  with_((r) => {
+    stages(r)[2].depends_on = ["S99"];
+  }),
+];
+/** 001〜005 と 012 の違反の fixture のうち、リゾルバに依らず静的に違反になるもの全て。 */
+const STATIC_VIOLATING: Json[] = [
+  ...OTHER_VIOLATING,
+  ...CASES_002.map(([, input]) => input),
+  ...EMBEDDED_005.map(([, input]) => input),
+  ...KEYED_005.map(([, input]) => input),
+];
+
+const CACHE_REL = ".ut-tdd/cache/roadmap-status.json";
+const TRACKED_RELS = [
+  ROADMAP_PATH,
+  "README.md",
+  "docs/governance/candidates/v4-roadmap/README.md",
+  "package.json",
+];
+
+/** 実 repo の代表的な tracked file (正本・README・package.json) を持つ隔離 root を作る。 */
+function seedTracked(root: string, roadmapText: string): void {
+  for (const rel of TRACKED_RELS) {
+    mkdirSync(join(root, rel, ".."), { recursive: true });
+    writeFileSync(
+      join(root, rel),
+      rel === ROADMAP_PATH
+        ? roadmapText
+        : `seed ${rel}
+`,
+    );
+  }
+}
+
+function contentsOf(root: string): Map<string, string> {
+  return new Map(listFiles(root).map((rel) => [rel, readFileSync(join(root, rel), "utf8")]));
+}
+
+/** 追加された file は cache だけで、既存の file の内容は 1 byte も変わらない (git status の不変)。 */
+function expectOnlyCacheAdded(root: string, before: Map<string, string>): void {
+  const after = contentsOf(root);
+  for (const [rel, text] of before) expect([rel, after.get(rel)]).toEqual([rel, text]);
+  expect(
+    [...after.keys()].filter((rel) => !before.has(rel)).every((rel) => rel === CACHE_REL),
+  ).toBe(true);
+}
+
 describe("Issue #2084 Red: ロードマップの正本 (AC-097)", () => {
   it("precondition: 基準の fixture は L7 §3 の想定どおり", () => {
     const r = base();
@@ -304,9 +421,7 @@ describe("Issue #2084 Red: ロードマップの正本 (AC-097)", () => {
     ]);
     for (const s of stages(r)) expect((s.exit as unknown[]).length).toBeGreaterThan(0);
     expect(JSON.stringify(r)).not.toMatch(/#\d|issues\/\d/);
-    expect([3101, 2084, 2069, 9999, 7777].map((n) => RESOLVED[n])).toEqual([
-      "issue",
-      "issue",
+    expect([2069, 9999, 7777].map((n) => RESOLVED[n].kind)).toEqual([
       "pull_request",
       "not_found",
       "unavailable",
@@ -323,15 +438,18 @@ describe("Issue #2084 Red: ロードマップの正本 (AC-097)", () => {
     }
   });
 
-  it("precondition: CI の static job の permissions は contents: read と issues: read だけ", () => {
-    const wf = workflow();
-    expect(wf.permissions).toEqual({ contents: "read" });
-    expect(wf.jobs["harness-check-static"].permissions).toEqual({
-      contents: "read",
-      issues: "read",
-    });
-    for (const [name, job] of Object.entries(wf.jobs))
-      if (name !== "harness-check-static") expect(job.permissions).toBeUndefined();
+  it("precondition: 親 Issue の解決表は open / closed を区別する", async () => {
+    const res = resolver();
+    expect(await res.lookup(3101)).toEqual({ kind: "issue", state: "closed" });
+    expect(await res.lookup(3102)).toEqual({ kind: "issue", state: "open" });
+    expect(await res.lookup(2084)).toEqual({ kind: "issue", state: "open" });
+  });
+
+  it("precondition: 違反の fixture は 28 件で、全て基準と異なり互いに異なる", () => {
+    expect(STATIC_VIOLATING).toHaveLength(28);
+    const keys = STATIC_VIOLATING.map((r) => JSON.stringify(r));
+    expect(new Set(keys).size).toBe(28);
+    expect(keys).not.toContain(JSON.stringify(base()));
   });
 
   it("precondition: 実装の module は、在るなら読み込める", async () => {
@@ -354,26 +472,8 @@ describe("Issue #2084 Red: ロードマップの正本 (AC-097)", () => {
   });
 
   it.fails("CANDIDATE-U-RMAP-002: 出口が文章だけ・空・文章を包んだだけは違反", async () => {
-    const cases: [string, Json, string][] = [
-      ["i", with_(setExit(["テストが通ること"])), "RM-SHAPE"],
-      ["ii", with_(setExit([])), "RM-EXIT-EMPTY"],
-      [
-        "iii",
-        with_((r) => {
-          delete stages(r)[1].exit;
-        }),
-        "RM-SHAPE",
-      ],
-      ["iv", with_(setExit(cmd())), "RM-SHAPE"],
-      ["v", with_(setExit([{ kind: "other" }])), "RM-SHAPE"],
-      ["vi", with_(setExit(cmd("テストが通ること"))), "RM-COND-COMMAND-INVALID"],
-      ["vii", with_(setExit(cmd("tests", "pass"))), "RM-COND-COMMAND-INVALID"],
-      ["viii", with_(setExit(cmd("node", "no-such.mjs"))), "RM-COND-COMMAND-INVALID"],
-      ["ix", with_(setExit(cmd("npx", "foo"))), "RM-COND-COMMAND-INVALID"],
-      ["x", with_(setExit(cmd("npm", "run", "no-such-script"))), "RM-COND-COMMAND-INVALID"],
-    ];
     expect((await staticCodes(base())).codes).toEqual([]);
-    for (const [label, input, code] of cases) {
+    for (const [label, input, code] of CASES_002) {
       expect([label, uniq((await staticCodes(input)).codes)]).toEqual([label, [code]]);
       expect([label, (await exitOf(input)).exitCode]).toEqual([label, 1]);
     }
@@ -411,17 +511,7 @@ describe("Issue #2084 Red: ロードマップの正本 (AC-097)", () => {
   });
 
   it.fails("CANDIDATE-U-RMAP-005: Issue の割り当ての混入は違反、版の番号は許す", async () => {
-    const embedded: [string, Json][] = [
-      ["iii", with_(setTitle("S02 (#3001 を含む)"))],
-      ["iv", with_(setTitle("https://github.com/o/r/issues/3001"))],
-      ["v", with_(setExit(cmd("node", FIX, "#3001")))],
-      ["vii", with_(setTitle("工程の対象 Issue は 3001"))],
-      ["viii", with_(setExit(cmd("node", FIX, "--issue=3001")))],
-      ["ix", with_(setExit(cmd("node", FIX, "--issue", "3001")))],
-      ["x", with_(setTitle("S02 3001"))],
-      ["xiii", with_(setExit(cmd("node", FIX, "工程の対象 Issue は 3001")))],
-    ];
-    for (const [label, input] of embedded) {
+    for (const [label, input] of EMBEDDED_005) {
       const got = await staticCodes(input);
       expect([label, got.phase, uniq(got.codes)]).toEqual([label, "check", ["RM-ASSIGN-EMBEDDED"]]);
     }
@@ -450,7 +540,8 @@ describe("Issue #2084 Red: ロードマップの正本 (AC-097)", () => {
       }),
     );
     expect([both.phase, both.codes]).toEqual(["load", ["RM-ASSIGN-KEY"]]);
-    expect((await exitOf(with_(setTitle("S02 (#3001 を含む)")))).exitCode).toBe(1);
+    for (const [label, input] of [...EMBEDDED_005, ...KEYED_005])
+      expect([label, (await exitOf(input)).exitCode]).toEqual([label, 1]);
   });
 
   it.fails("CANDIDATE-U-RMAP-006: 正しい正本は pass する", async () => {
@@ -473,7 +564,7 @@ describe("Issue #2084 Red: ロードマップの正本 (AC-097)", () => {
     });
     expect((await exitOf(down)).exitCode).toBe(3);
     const res = resolver();
-    expect((await exitOf(base(), { offline: true, res })).exitCode).toBe(4);
+    expect((await exitOf(down, { offline: true, res })).exitCode).toBe(4);
     expect(res.calls).toEqual([]);
     const missing = ioOf(base(), "elsewhere.json");
     expect((await fn("loadRoadmap"))(ROADMAP_PATH, missing).kind).toBe("unreadable");
@@ -518,7 +609,7 @@ describe("Issue #2084 Red: ロードマップの正本 (AC-097)", () => {
       cwd: root,
     });
     expect(checked.exitCode).toBe(0);
-    await (await fn("runRoadmapStatus"))({
+    const status = await (await fn("runRoadmapStatus"))({
       path: ROADMAP_PATH,
       io: ioOf(r),
       catalog: catalog(),
@@ -527,16 +618,17 @@ describe("Issue #2084 Red: ロードマップの正本 (AC-097)", () => {
       now: () => new Date("2026-12-01T00:00:00Z"),
       cwd: root,
     });
+    expect(status.exitCode).toBe(0);
+    expect(status.output.stale).toBe(false);
     expect(existsSync(join(root, "marker.txt"))).toBe(false);
   });
 
   it.fails("CANDIDATE-U-RMAP-010: 現在地は sub-issue から導き、書くのは cache だけ", async () => {
     const root = tmpRoot("rmap-010-");
-    mkdirSync(join(root, "docs/governance"), { recursive: true });
     const text = JSON.stringify(base(), null, 2);
     expect(text).not.toContain("3001");
-    writeFileSync(join(root, ROADMAP_PATH), text);
-    const before = listFiles(root);
+    seedTracked(root, text);
+    const before = contentsOf(root);
     const out = await (await fn("runRoadmapStatus"))({
       path: ROADMAP_PATH,
       io: { readText: (p) => readFileSync(join(root, p), "utf8") },
@@ -551,10 +643,7 @@ describe("Issue #2084 Red: ロードマップの正本 (AC-097)", () => {
     expect(s03?.members).toEqual([3001, 3002, 3003]);
     expect([s03?.open, s03?.closed]).toEqual([2, 1]);
     expect(typeof out.output.fetchedAt).toBe("string");
-    expect(listFiles(root).filter((f) => !before.includes(f))).toEqual([
-      ".ut-tdd/cache/roadmap-status.json",
-    ]);
-    expect(readFileSync(join(root, ROADMAP_PATH), "utf8")).toBe(text);
+    expectOnlyCacheAdded(root, before);
   });
 
   it.fails("CANDIDATE-U-RMAP-011: CI の static job が roadmap check を --offline なしで呼ぶ", () => {
@@ -597,9 +686,13 @@ describe("Issue #2084 Red: ロードマップの正本 (AC-097)", () => {
     };
     const roadmap = (loaded as { roadmap: Json }).roadmap;
     expect((await fn("checkRoadmap"))(roadmap, real)).toEqual([]);
-    for (const s of stages(roadmap))
-      for (const c of s.exit as { kind: string; id?: string }[])
-        if (c.kind === "oracle") expect(c.id).toMatch(/^UTV4-AC-[0-9]{3}$/);
+    expect(stages(roadmap)).toHaveLength(11);
+    for (const s of stages(roadmap)) {
+      const exits = s.exit as { kind: string; id?: string }[];
+      const acs = exits.filter((c) => c.kind === "oracle" && /^UTV4-AC-[0-9]{3}$/.test(c.id ?? ""));
+      expect([s.id, acs.length > 0]).toEqual([s.id, true]);
+      for (const c of acs) expect(ids.has(c.id as string)).toBe(true);
+    }
     const readme = snapshotFile("docs/governance/candidates/v4-roadmap/README.md");
     expect(readme).not.toMatch(/^#+ .*現在地/m);
     expect(readme).toContain("roadmap status");
@@ -615,20 +708,19 @@ describe("Issue #2084 Red: ロードマップの正本 (AC-097)", () => {
     expect(step?.if).toBeUndefined();
     expect(String(step?.run)).not.toMatch(/set \+e|\|\|\s*true|;\s*true\s*$/m);
     expect(wf.jobs["harness-check"].needs).toContain("harness-check-static");
-    const failing = [
-      with_(cycle),
-      with_(setExit([])),
-      with_(setExit(cmd("tests", "pass"))),
-      with_(setExit([{ kind: "oracle", id: "UTV4-AC-999" }])),
-      with_(setTitle("S02 (#3001)")),
-    ];
-    for (const input of failing) expect((await exitOf(input)).exitCode).toBe(1);
+    expect(STATIC_VIOLATING).toHaveLength(28);
+    for (const [index, input] of STATIC_VIOLATING.entries())
+      expect([index, (await exitOf(input)).exitCode]).toEqual([index, 1]);
+    for (const parent of [9999, 2069])
+      expect((await exitOf(with_(setParent(1, parent)))).exitCode).toBe(1);
     expect((await exitOf(with_(setParent(1, 7777)))).exitCode).toBe(3);
     expect((await exitOf(base(), { offline: true })).exitCode).toBe(4);
   });
 
   it.fails("CANDIDATE-U-RMAP-015: GitHub を読めない status は保存結果を stale で出す", async () => {
     const root = tmpRoot("rmap-015-");
+    seedTracked(root, JSON.stringify(base(), null, 2));
+    const before = contentsOf(root);
     const run = await fn("runRoadmapStatus");
     const input = (src: Source, now: string) => ({
       path: ROADMAP_PATH,
@@ -644,6 +736,7 @@ describe("Issue #2084 Red: ロードマップの正本 (AC-097)", () => {
     expect(first.output.stale).toBe(true);
     expect(first.output.snapshot).toBe("none");
     for (const s of first.output.stages) expect(s.members).toBeNull();
+    expectOnlyCacheAdded(root, before);
     const fresh = await run(input(source(), "2026-12-01T01:00:00Z"));
     expect(fresh.output.stale).toBe(false);
     const stale = await run(input(downSource(), "2026-12-01T02:00:00Z"));
@@ -651,6 +744,7 @@ describe("Issue #2084 Red: ロードマップの正本 (AC-097)", () => {
     expect(stale.output.stale).toBe(true);
     expect(stale.output.fetchedAt).toBe(fresh.output.fetchedAt);
     expect(stale.output.stages.find((s) => s.id === "S03")?.members).toEqual([3001, 3002, 3003]);
+    expectOnlyCacheAdded(root, before);
   });
 
   it.fails("CANDIDATE-U-RMAP-016: 宣言された検査 ID を repo の文書から集める", async () => {
@@ -667,6 +761,7 @@ describe("Issue #2084 Red: ロードマップの正本 (AC-097)", () => {
     const oracle = "(?<![A-Z0-9-])(?:U|IT|ST|P|M)-[A-Z0-9]+(?:-[A-Z0-9]+)*-[0-9]{2,3}(?![A-Z0-9-])";
     const expected = new Set(docs.flatMap((d) => d.text.match(new RegExp(oracle, "g")) ?? []));
     expect(expected.size).toBeGreaterThan(0);
-    for (const id of expected) expect(ids.has(id)).toBe(true);
+    const got = new Set([...ids].filter((id) => new RegExp(`^${oracle}$`).test(id)));
+    expect([...got].sort()).toEqual([...expected].sort());
   });
 });

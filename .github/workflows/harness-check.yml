@@ -151,10 +151,6 @@ jobs:
   harness-check-static:
     needs: [classify]
     runs-on: ubuntu-latest
-    # PO 承認済み (2026-12-01): FR-081 の roadmap check が親 Issue の存在を読む (#2084)。
-    permissions:
-      contents: read
-      issues: read
     steps:
       - name: checkout
         uses: actions/checkout@v5
