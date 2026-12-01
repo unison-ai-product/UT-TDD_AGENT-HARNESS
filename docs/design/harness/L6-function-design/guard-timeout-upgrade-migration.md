@@ -30,7 +30,7 @@ issue: 2091
 
 ## DbC
 
-- pre: `repoRoot/.claude/settings.json` が通常 file で、UTF-8 の JSON として読める。読めない・存在しない場合は何もせず false を返す (従来どおり)。
+- pre: `repoRoot/.claude/settings.json` が通常 file で、UTF-8 の JSON として読める。file が存在しない、symlink、不正な UTF-8 や JSON、標準登録が無い形のときは何もせず false を返す (従来どおり)。読み書きの I/O 障害 (権限など) は false にせず例外とし、`replayCanary7ClaudeGuardMigration` が `consumer_runtime_indeterminate:settings_migration` に包む (従来どおり)。
 - post: 戻り値 true のとき、標準登録 (上の 2 形、timeout 5) だった guard の entry だけが `hookTimeoutSeconds(id)` の timeout の標準形になり、他の byte は変わらない。戻り値 false のとき file は byte 不変である。
 - invariant: 利用者が書いた値 (timeout が 5 以外、追加フィールド、標準以外の entry) は書き換わらない。2 回続けて呼ぶと 2 回目は false である (冪等)。
 - oracle: `CANDIDATE-U-GUARDTIMEOUT-001`〜`004` と、既存の `U-RTUPD-012`・`013`。
