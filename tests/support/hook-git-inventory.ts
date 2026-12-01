@@ -2,6 +2,8 @@ import { posix } from "node:path";
 import ts from "typescript";
 import { collectHookGitClosure } from "./hook-git-entry-closure.ts";
 
+import { type HookGitFileExemption, isExemptHookGitSite } from "./hook-git-file-exemptions.ts";
+
 export const hookReadOnlyGitPath = "src/runtime/hook-read-only-git.ts";
 const runnerName = "runHookReadOnlyGit";
 const nativeModules = new Set(["child_process", "node:child_process"]);
@@ -338,13 +340,24 @@ export function inspectHookGitInventory(
   entries: readonly string[],
   sources?: ReadonlyMap<string, string>,
   exemptions: readonly GitSiteExemption[] = [],
+  fileExemptions: readonly HookGitFileExemption[] = [],
 ): { findings: GitFinding[]; exemptionCount: number; processExecPathCount: number } {
   const { files, unresolvedLoads } = collectHookGitClosure(root, entries, sources);
   const pending = [...exemptions];
   const scans = [...files].map(([path, file]) => scanFile(path, file));
+  const usedFiles = new Set<HookGitFileExemption>();
   const findings = scans
     .flatMap((scan) => scan.findings)
     .filter((finding) => {
+      if (finding.category === "git") {
+        const file = fileExemptions.find(
+          (entry) => entry.reason.trim() && entry.issue > 0 && isExemptHookGitSite(finding, entry),
+        );
+        if (file) {
+          usedFiles.add(file);
+          return false;
+        }
+      }
       const matched = pending.findIndex(
         (entry) =>
           validExemption(entry) &&
@@ -356,6 +369,11 @@ export function inspectHookGitInventory(
       pending.splice(matched, 1);
       return false;
     });
+  for (const entry of fileExemptions) {
+    if (!usedFiles.has(entry)) {
+      findings.push({ path: entry.path, line: 1, symbol: "git", reason: "unused file exemption" });
+    }
+  }
   for (const load of unresolvedLoads) {
     findings.push({
       path: load.path,
@@ -374,7 +392,7 @@ export function inspectHookGitInventory(
   }
   return {
     findings,
-    exemptionCount: exemptions.length - pending.length,
+    exemptionCount: exemptions.length - pending.length + usedFiles.size,
     processExecPathCount: scans.reduce((sum, scan) => sum + scan.processExecPathCount, 0),
   };
 }

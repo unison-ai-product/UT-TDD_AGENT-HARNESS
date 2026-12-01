@@ -2,12 +2,16 @@ import { spawnSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { canonicalProjectIdentityBytes } from "../src/kernel/project-identity.ts";
+import { ensureHarnessSchema } from "../src/state-db/maintenance.ts";
 import { readHookGitInvocations } from "./support/hook-git-entry-closure.ts";
+import { compareHookGitExemptions } from "./support/hook-git-file-exemptions.ts";
 import { gitFixture } from "./support/runtime-hook-git-fixture.ts";
 import { createRuntimeGitShim } from "./support/runtime-hook-git-shim.ts";
 import { workspaceRead } from "./support/workspace-roots.ts";
 
-const hookProcessTimeoutMs = 60_000;
+// The isolated Windows shim starts a managed process for each observed Git launch.
+const hookProcessTimeoutMs = 180_000;
 const suiteTimeoutMs = 8 * hookProcessTimeoutMs;
 
 type HookRun = {
@@ -15,22 +19,28 @@ type HookRun = {
   matcher?: string;
   entry: string;
   status: number | null;
+  stderr: string;
   error?: string;
   calls: ReturnType<ReturnType<typeof createRuntimeGitShim>["read"]>;
 };
 
 function inputFor(event: string, matcher: string | undefined, sessionId: string): string {
-  const toolName = matcher === "Agent|Task" ? "Agent" : "Edit";
+  let toolName = "Edit";
+  let toolInput: Record<string, string> = { file_path: "safe.txt" };
+  if (event === "PostToolUse") {
+    toolName = "Bash";
+    toolInput = { command: "git commit -m fixture" };
+  } else if (matcher === "Agent|Task") {
+    toolName = "Agent";
+    toolInput = { subagent_type: "general-purpose", model: "sonnet" };
+  }
   return JSON.stringify({
     hook_event_name: event,
     session_id: sessionId,
     source: "startup",
     stop_hook_active: false,
     tool_name: toolName,
-    tool_input:
-      toolName === "Agent"
-        ? { subagent_type: "general-purpose", model: "sonnet" }
-        : { file_path: "safe.txt" },
+    tool_input: toolInput,
     agent_id: "hgit-006-agent",
     agent_type: "general-purpose",
     transcript_path: "transcript.jsonl",
@@ -52,24 +62,24 @@ describe("HGIT-006 runtime Git environment regression", () => {
     const invocations = readHookGitInvocations(root);
     fixture = gitFixture();
     const { repo, git } = fixture;
+    git(["remote", "add", "origin", "https://github.com/hgit/fixture.git"]);
+    writeFileSync(join(repo, "ut-tdd.project.json"), canonicalProjectIdentityBytes("hgit/fixture"));
     writeFileSync(join(repo, "safe.txt"), "committed safe target\n", "utf8");
     git(["add", "ut-tdd.project.json", "safe.txt"]);
     git(["commit", "-qm", "hook Git fixture baseline"]);
+    ensureHarnessSchema(repo);
 
-    const shim = createRuntimeGitShim(join(fixture.root, "git-shim"));
+    const shim = createRuntimeGitShim(join(fixture.root, "git-shim"), root);
     const env: NodeJS.ProcessEnv = { ...fixture.env, GIT_OPTIONAL_LOCKS: "1" };
     for (const key of Object.keys(env)) if (key.toLowerCase() === "path") delete env[key];
-    env.PATH = shim.env.PATH;
-    if (process.platform === "win32") env.Path = shim.env.Path;
-    const safeRunIndex = invocations.findIndex(
-      ({ event, matcher }) => event === "PreToolUse" && matcher === "Edit|Write|MultiEdit",
-    );
-    expect(safeRunIndex).toBeGreaterThanOrEqual(0);
+    Object.assign(env, shim.env);
 
     runs = invocations.map((invocation, index) => {
       const before = shim.read().length;
       const hookEnv = { ...env };
-      if (invocation.args.includes("claude-memory-wake")) delete hookEnv.CLAUDE_CODE_ENTRYPOINT;
+      if (invocation.args.includes("claude-memory-wake")) {
+        hookEnv.CLAUDE_CODE_ENTRYPOINT = "claude-vscode";
+      }
       const result = spawnSync(
         process.execPath,
         [join(root, invocation.entry), ...invocation.args],
@@ -87,6 +97,7 @@ describe("HGIT-006 runtime Git environment regression", () => {
         ...(invocation.matcher !== undefined && { matcher: invocation.matcher }),
         entry: invocation.entry,
         status: result.status,
+        stderr: result.stderr ?? "",
         ...(result.error && { error: result.error.message }),
         calls: shim.read().slice(before),
       };
@@ -96,8 +107,13 @@ describe("HGIT-006 runtime Git environment regression", () => {
   afterAll(() => fixture?.cleanup());
 
   it("runs every settings entry and observes a safe matched Git read", () => {
-    expect(runs).toHaveLength(7);
-    expect(runs.every(({ error, status }) => error === undefined && status !== null)).toBe(true);
+    for (const run of runs) {
+      expect(run.error, run.event).toBeUndefined();
+      expect(run.status, `${run.event} ${run.entry}: ${run.stderr}`).toBe(0);
+      if (run.event === "SessionStart") {
+        expect(run.stderr).not.toContain("session-start digest DEGRADED");
+      }
+    }
     expect(runs.flatMap(({ calls }) => calls).length).toBeGreaterThan(0);
 
     const safeEdit = runs.find(
@@ -105,8 +121,17 @@ describe("HGIT-006 runtime Git environment regression", () => {
     );
     expect(safeEdit?.status).toBe(0);
     expect(
-      safeEdit?.calls.some(({ args }) => args.includes("status") && args.includes("--porcelain")),
+      safeEdit?.calls.some(
+        ({ args, site }) =>
+          args.includes("status") &&
+          args.includes("--porcelain") &&
+          (site?.path === safeEdit.entry || site?.path === "src/runtime/hook-read-only-git.ts"),
+      ),
     ).toBe(true);
+  });
+
+  it("rejects runtime Git calls from sites exempted as outside the hook path", () => {
+    expect(compareHookGitExemptions(runs.flatMap(({ calls }) => calls))).toEqual([]);
   });
 
   it.fails("CANDIDATE-U-HGIT-006 every hook Git launch receives the runner's optional-lock env", () => {

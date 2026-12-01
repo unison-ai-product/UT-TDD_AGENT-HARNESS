@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -30,15 +30,7 @@ type ChildObservation = {
 type Runner = (args: string[], options: Record<string, unknown>) => unknown;
 type GuardSpawnResult = { error?: Error; status: number | null; stderr: string };
 
-type RunnerImport =
-  | { kind: "loaded"; url: string; run: unknown }
-  | {
-      kind: "missing-module";
-      code: string | undefined;
-      url: string | undefined;
-      expectedUrl: string;
-    }
-  | { kind: "import-error"; error: unknown; expectedUrl: string };
+type RunnerImport = { kind: "loaded"; run: unknown } | { kind: "missing-module" };
 
 function traceEvents(path: string): TraceEvent[] {
   if (!existsSync(path)) return [];
@@ -67,28 +59,16 @@ function childObservation(events: TraceEvent[], expectedArgs: string[]): ChildOb
   };
 }
 
-async function importRunner(url: string): Promise<RunnerImport> {
-  try {
-    const module = (await import(url)) as { runHookReadOnlyGit?: unknown };
-    return { kind: "loaded", url, run: module.runHookReadOnlyGit };
-  } catch (error) {
-    const failure = error as Error & { code?: string; url?: string };
-    if (failure.code === "ERR_MODULE_NOT_FOUND" && failure.url === url) {
-      return {
-        kind: "missing-module",
-        code: failure.code,
-        url: failure.url,
-        expectedUrl: url,
-      };
-    }
-    return { kind: "import-error", error, expectedUrl: url };
-  }
+async function importRunner(url: URL): Promise<RunnerImport> {
+  if (!statSync(url, { throwIfNoEntry: false })) return { kind: "missing-module" };
+  const module = (await import(url.href)) as { runHookReadOnlyGit?: unknown };
+  return { kind: "loaded", run: module.runHookReadOnlyGit };
 }
 
 describe("HGIT-005 hook Git runner runtime contract", () => {
   let fixture: ReturnType<typeof gitFixture>;
   let runnerImport: RunnerImport;
-  let runnerUrl: string;
+  let runnerUrl: URL;
   let productionGuard: GuardSpawnResult;
   let productionRead: ChildObservation | null;
 
@@ -101,7 +81,7 @@ describe("HGIT-005 hook Git runner runtime contract", () => {
 
     const executionRoot = process.env.UT_TDD_TEST_EXECUTION_ROOT;
     if (!executionRoot) throw new Error("The test execution snapshot is required");
-    runnerUrl = pathToFileURL(join(executionRoot, "src", "runtime", "hook-read-only-git.ts")).href;
+    runnerUrl = pathToFileURL(join(executionRoot, "src", "runtime", "hook-read-only-git.ts"));
     runnerImport = await importRunner(runnerUrl);
 
     const trace = join(root, "production-work-guard.trace2.jsonl");
@@ -128,22 +108,16 @@ describe("HGIT-005 hook Git runner runtime contract", () => {
     expect(productionGuard.error).toBeUndefined();
     expect(productionGuard.status, productionGuard.stderr).toBe(2);
     expect(productionGuard.stderr).toContain("[ut-tdd-work-guard] BLOCK:");
-    expect(productionRead).toEqual({
-      argv: ["-C", fixture.repo, "status", "--porcelain"],
-    });
+    expect(productionRead?.argv).toEqual(["-C", fixture.repo, "status", "--porcelain"]);
     expect(["0", "1"]).toContain(productionRead?.environment.GIT_OPTIONAL_LOCKS);
     expect(productionRead?.environment.HGIT_TEST_PRESERVE).toBe(parentValues.HGIT_TEST_PRESERVE);
   });
 
   it("classifies an absent runner module separately from loader errors", () => {
-    if (runnerImport.kind === "import-error") throw runnerImport.error;
     if (runnerImport.kind === "missing-module") {
-      expect(runnerImport.code).toBe("ERR_MODULE_NOT_FOUND");
-      expect(runnerImport.url).toBe(runnerUrl);
-      expect(runnerImport.expectedUrl).toBe(runnerUrl);
+      expect(existsSync(runnerUrl)).toBe(false);
       return;
     }
-    expect(runnerImport.url).toBe(runnerUrl);
     expect(typeof runnerImport.run).toBe("function");
   });
 

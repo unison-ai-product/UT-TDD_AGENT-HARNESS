@@ -1,14 +1,15 @@
 import { resolve } from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
+import { extractHookGitInvocations, readHookGitEntries } from "./support/hook-git-entry-closure.ts";
 import {
+  compareHookGitExemptions,
+  hookGitFileExemptions,
+} from "./support/hook-git-file-exemptions.ts";
+import {
+  type GitSiteExemption,
   hookReadOnlyGitPath,
   inspectHookGitInventory,
-  type GitSiteExemption,
 } from "./support/hook-git-inventory.ts";
-import {
-  extractHookGitInvocations,
-  readHookGitEntries,
-} from "./support/hook-git-entry-closure.ts";
 import {
   directExecutableCorpus,
   nativeBindingCorpus,
@@ -17,10 +18,8 @@ import {
 import { workspaceRead } from "./support/workspace-roots.ts";
 
 const entryPath = "src/fixture-hook.ts";
-const runnerReason = "runner is available only as a direct named import and call";
 const nativeModuleReason = "native process module outside the runner import";
 const nativeBindingReason = "native process binding used outside the single runner launch";
-const loaderReason = "built-in module loader outside the runner import";
 const childProcessSpecifier = "node:child_process";
 
 const settingsFor = (entry: string) => ({
@@ -31,7 +30,7 @@ const settingsFor = (entry: string) => ({
           {
             type: "command",
             command: "node",
-            args: ["${CLAUDE_PROJECT_DIR}/" + entry],
+            args: [["$CLAUDE_PROJECT_DIR", entry].join("/")],
           },
         ],
       },
@@ -77,13 +76,17 @@ describe("hook Git launch inventory", () => {
       reason: "Inspect hook entries extracted from the committed Claude settings.",
     });
     entries = readHookGitEntries(root);
-    inventory = inspectHookGitInventory(root, entries);
+    inventory = inspectHookGitInventory(root, entries, undefined, [], hookGitFileExemptions);
   }, 60_000);
 
   it("derives the actual hook entry set and leaves no unused exemptions", () => {
     expect(entries.length).toBeGreaterThan(0);
-    expect(inventory.exemptionCount).toBe(0);
-    expect(inventory.findings.length).toBeGreaterThan(0);
+    expect(inventory.exemptionCount).toBe(hookGitFileExemptions.length);
+    expect(
+      inventory.findings.filter((finding) =>
+        ["unused site exemption", "unused file exemption"].includes(finding.reason),
+      ),
+    ).toEqual([]);
   });
 
   it.fails("CANDIDATE-U-HGIT-004: hook Git reads use the common runner", () => {
@@ -93,12 +96,10 @@ describe("hook Git launch inventory", () => {
 
 describe("HGIT-004 rule 3: static deny-by-default corpus", () => {
   it("allows only the canonical unaliased named import and direct callee call", () => {
-    const result = inspectFixture(
-      {
-        [entryPath]: `${runnerImport}\nhook.action(() => runHookReadOnlyGit(["status"]));`,
-        [hookReadOnlyGitPath]: runner,
-      },
-    );
+    const result = inspectFixture({
+      [entryPath]: `${runnerImport}\nhook.action(() => runHookReadOnlyGit(["status"]));`,
+      [hookReadOnlyGitPath]: runner,
+    });
     expect(result).toEqual({ findings: [], exemptionCount: 0, processExecPathCount: 0 });
   });
 
@@ -107,12 +108,10 @@ describe("HGIT-004 rule 3: static deny-by-default corpus", () => {
       'import { execFileSync } from "node:child_process";',
       "export function runHookReadOnlyGit(args: string[]) { return args; }",
     ].join("\n");
-    const missing = inspectFixture(
-      {
-        [entryPath]: `${runnerImport}\nrunHookReadOnlyGit(["status"]);`,
-        [hookReadOnlyGitPath]: noLaunch,
-      },
-    );
+    const missing = inspectFixture({
+      [entryPath]: `${runnerImport}\nrunHookReadOnlyGit(["status"]);`,
+      [hookReadOnlyGitPath]: noLaunch,
+    });
     expect(missing.findings).toContainEqual({
       path: hookReadOnlyGitPath,
       line: 1,
@@ -124,12 +123,10 @@ describe("HGIT-004 rule 3: static deny-by-default corpus", () => {
       '  return execFileSync("git", args);',
       '  execFileSync("git", args);\n  return execFileSync("git", args);',
     );
-    const multiple = inspectFixture(
-      {
-        [entryPath]: `${runnerImport}\nrunHookReadOnlyGit(["status"]);`,
-        [hookReadOnlyGitPath]: extraLaunch,
-      },
-    );
+    const multiple = inspectFixture({
+      [entryPath]: `${runnerImport}\nrunHookReadOnlyGit(["status"]);`,
+      [hookReadOnlyGitPath]: extraLaunch,
+    });
     expect(multiple.findings).toContainEqual({
       path: hookReadOnlyGitPath,
       line: 4,
@@ -155,222 +152,23 @@ describe("HGIT-004 rule 3: static deny-by-default corpus", () => {
   });
 
   it("denies every native child_process binding outside the runner module", () => {
-    const cases = [
-      {
-        name: "namespace import and destructuring",
-        source: [
-          'import * as childProcess from "node:child_process";',
-          "const { execFileSync: runGit } = childProcess;",
-          'runGit("git", ["status"]);',
-        ].join("\n"),
-        line: 1,
-        symbol: childProcessSpecifier,
-        reason: nativeModuleReason,
-      },
-      {
-        name: "named import launch",
-        source: [
-          'import { execFileSync } from "node:child_process";',
-          'execFileSync("git", ["status"]);',
-        ].join("\n"),
-        line: 2,
-        symbol: "execFileSync:git",
-        reason: nativeBindingReason,
-        category: "git",
-      },
-      {
-        name: "aliased named import launch",
-        source: [
-          'import { execFileSync as runGit } from "child_process";',
-          'runGit("git", ["status"]);',
-        ].join("\n"),
-        line: 2,
-        symbol: "runGit:git",
-        reason: nativeBindingReason,
-        category: "git",
-      },
-      {
-        name: "native star export",
-        source: 'export * from "node:child_process";',
-        line: 1,
-        symbol: childProcessSpecifier,
-        reason: nativeModuleReason,
-      },
-      {
-        name: "native namespace export",
-        source: 'export * as childProcess from "node:child_process";',
-        line: 1,
-        symbol: childProcessSpecifier,
-        reason: nativeModuleReason,
-      },
-      {
-        name: "native dynamic import",
-        source: 'import("node:child_process");',
-        line: 1,
-        symbol: childProcessSpecifier,
-        reason: nativeModuleReason,
-      },
-      {
-        name: "native require",
-        source: 'require("node:child_process");',
-        line: 1,
-        symbol: childProcessSpecifier,
-        reason: nativeModuleReason,
-      },
-      {
-        name: "createRequire native load",
-        source: [
-          'import { createRequire } from "node:module";',
-          "const requireHere = createRequire(import.meta.url);",
-          'requireHere("node:child_process");',
-        ].join("\n"),
-        line: 3,
-        symbol: childProcessSpecifier,
-        reason: nativeModuleReason,
-      },
-      {
-        name: "built-in module loader",
-        source: 'process.getBuiltinModule("node:child_process");',
-        line: 1,
-        symbol: "getBuiltinModule",
-        reason: loaderReason,
-      },
-      {
-        name: "built-in loader destructuring",
-        source: [
-          'const { execFileSync: runGit } = process.getBuiltinModule("node:child_process");',
-          'runGit("git", ["status"]);',
-        ].join("\n"),
-        line: 1,
-        symbol: "getBuiltinModule",
-        reason: loaderReason,
-      },
-      {
-        name: "reassigned native executor",
-        source: [
-          'import { execFileSync } from "node:child_process";',
-          "let runner;",
-          "runner = execFileSync;",
-          'runner("git", ["status"]);',
-        ].join("\n"),
-        line: 3,
-        symbol: "execFileSync",
-        reason: nativeBindingReason,
-      },
-    ];
-
-    for (const fixture of cases) {
+    for (const fixture of nativeBindingCorpus()) {
       const result = inspectFixture({ [entryPath]: fixture.source });
       expect(result.findings, fixture.name).toContainEqual({
         path: entryPath,
         line: fixture.line,
         symbol: fixture.symbol,
         reason: fixture.reason,
+        ...(fixture.category && { category: fixture.category }),
       });
     }
   });
 
   it("allows only literal non-Git non-shell named direct child-process calls", () => {
-    const allowed = [
-      [
-        'import { execFileSync } from "node:child_process";',
-        'execFileSync("gh", ["--version"]);',
-      ].join("\n"),
-      [
-        'import { spawn } from "child_process";',
-        'spawn("node", ["--version"]);',
-      ].join("\n"),
-      [
-        'import { spawn } from "node:child_process";',
-        'spawn("node", ["--version"], { shell: false });',
-      ].join("\n"),
-    ];
+    const { allowed, rejected } = directExecutableCorpus();
     for (const source of allowed) {
       expect(inspectFixture({ [entryPath]: source }).findings, source).toEqual([]);
     }
-
-    const rejected = [
-      {
-        name: "git command",
-        source: [
-          'import { execFileSync } from "node:child_process";',
-          'execFileSync("git", ["status"]);',
-        ].join("\n"),
-        line: 2,
-        symbol: "execFileSync:git",
-        category: "git",
-      },
-      {
-        name: "git.exe command",
-        source: [
-          'import { spawn } from "node:child_process";',
-          'spawn("git.exe", ["status"]);',
-        ].join("\n"),
-        line: 2,
-        symbol: "spawn:git.exe",
-        category: "git",
-      },
-      ...["bash", "sh", "cmd", "cmd.exe", "powershell", "pwsh"].map((shell) => ({
-        name: `shell command ${shell}`,
-        source: [
-          'import { execFileSync } from "node:child_process";',
-          `execFileSync("${shell}", ["-c", "echo test"]);`,
-        ].join("\n"),
-        line: 2,
-        symbol: `execFileSync:${shell}`,
-        category: "shell",
-      })),
-      {
-        name: "shell option",
-        source: [
-          'import { spawn } from "node:child_process";',
-          'spawn("gh", ["--version"], { shell: true });',
-        ].join("\n"),
-        line: 2,
-        symbol: "spawn:gh",
-        category: "shell",
-      },
-      {
-        name: "nonliteral executable",
-        source: [
-          'import { execFileSync } from "node:child_process";',
-          'execFileSync(binary, ["--version"]);',
-        ].join("\n"),
-        line: 2,
-        symbol: "execFileSync:unresolved",
-        category: "nonliteral",
-      },
-      {
-        name: "process.execPath default-denial",
-        source: [
-          'import { execFileSync } from "node:child_process";',
-          'execFileSync(process.execPath, ["--version"]);',
-        ].join("\n"),
-        line: 2,
-        symbol: "execFileSync:unresolved",
-        category: "nonliteral",
-      },
-      {
-        name: "exec command string",
-        source: [
-          'import { exec } from "node:child_process";',
-          'exec("gh --version");',
-        ].join("\n"),
-        line: 2,
-        symbol: "exec:gh --version",
-        category: "exec",
-      },
-      {
-        name: "execSync command string",
-        source: [
-          'import { execSync } from "node:child_process";',
-          'execSync("git status");',
-        ].join("\n"),
-        line: 2,
-        symbol: "execSync:git status",
-        category: "exec",
-      },
-    ];
 
     for (const fixture of rejected) {
       const result = inspectFixture({ [entryPath]: fixture.source });
@@ -398,14 +196,11 @@ describe("HGIT-004 rule 3: static deny-by-default corpus", () => {
   it("scans all files reachable from the hook settings entry without flow analysis", () => {
     const dependency = "src/runtime/initializer.ts";
     const result = inspectFixture({
-      [entryPath]: [
-        'import { warmup } from "./runtime/initializer.ts";',
-        "warmup();",
-      ].join("\n"),
+      [entryPath]: ['import { warmup } from "./runtime/initializer.ts";', "warmup();"].join("\n"),
       [dependency]: [
         'import { execFileSync } from "node:child_process";',
-        "function dormant() { execFileSync(\"git\", [\"status\"]); }",
-        "export function warmup() {}",
+        'function dormant() { execFileSync("git", ["status"]); }',
+        'export function warmup() { execFileSync("git", ["add", "p"]); }',
       ].join("\n"),
     });
     expect(result.findings).toContainEqual({
@@ -414,15 +209,20 @@ describe("HGIT-004 rule 3: static deny-by-default corpus", () => {
       symbol: childProcessSpecifier,
       reason: nativeModuleReason,
     });
+    for (const line of [2, 3]) {
+      expect(result.findings).toContainEqual({
+        path: dependency,
+        line,
+        symbol: "execFileSync:git",
+        reason: nativeBindingReason,
+        category: "git",
+      });
+    }
   });
 
   it("denies nonliteral import and require loads in the settings-derived closure", () => {
     const sources = {
-      [entryPath]: [
-        "const path = getPath();",
-        "import(path);",
-        "require(path);",
-      ].join("\n"),
+      [entryPath]: ["const path = getPath();", "import(path);", "require(path);"].join("\n"),
     };
     const result = inspectFixture(sources);
     expect(result.findings).toContainEqual({
@@ -437,6 +237,49 @@ describe("HGIT-004 rule 3: static deny-by-default corpus", () => {
       symbol: "require",
       reason: "nonliteral module load",
     });
+  });
+
+  it("limits a file exemption to inactive literal Git sites and flags a runtime contradiction", () => {
+    const file = {
+      path: entryPath,
+      keepActiveLines: [3],
+      reason: "fixture outside hook",
+      issue: 2079,
+    };
+    const sources = new Map([
+      [
+        entryPath,
+        [
+          'import { execFileSync } from "node:child_process";',
+          'execFileSync("git", ["log"]);',
+          'execFileSync("git", ["status"]);',
+          'execFileSync("pwsh", []);',
+        ].join("\n"),
+      ],
+    ]);
+    const catalog = [file, { ...file, path: "src/unused.ts" }];
+    const result = inspectHookGitInventory(
+      resolve("hgit-fixture"),
+      [entryPath],
+      sources,
+      [],
+      catalog,
+    );
+    expect(result.exemptionCount).toBe(1);
+    expect(result.findings.map(({ line, symbol }) => [line, symbol])).toEqual([
+      [1, "node:child_process"],
+      [3, "execFileSync:git"],
+      [4, "execFileSync:pwsh"],
+      [1, "git"],
+    ]);
+    const inactive = { path: entryPath, line: 2 };
+    const active = { path: entryPath, line: 3 };
+    expect(compareHookGitExemptions([{ site: active }], catalog)).toEqual([]);
+    expect(
+      compareHookGitExemptions([{ site: inactive }, { site: null }], catalog).map(
+        ({ site }) => site,
+      ),
+    ).toEqual([inactive, null]);
   });
 
   it("reports unused exemptions and applies a used exemption only to its exact site", () => {
@@ -459,10 +302,9 @@ describe("HGIT-004 rule 3: static deny-by-default corpus", () => {
       },
     ]);
 
-    const unused = inspectFixture(
-      { [entryPath]: "const allowed = true;" },
-      [{ ...matching, line: 99 }],
-    );
+    const unused = inspectFixture({ [entryPath]: "const allowed = true;" }, [
+      { ...matching, line: 99 },
+    ]);
     expect(unused.exemptionCount).toBe(0);
     expect(unused.findings).toEqual([
       {

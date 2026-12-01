@@ -6,7 +6,11 @@ export interface GitShim {
   directory: string;
   logFile: string;
   env: NodeJS.ProcessEnv;
-  read(): Array<{ args: string[]; optionalLocks: string | null }>;
+  read(): Array<{
+    args: string[];
+    optionalLocks: string | null;
+    site: { path: string; line: number } | null;
+  }>;
 }
 
 const windowsShimSource = `using System;
@@ -33,22 +37,15 @@ public static class GitShim {
     var config = File.ReadAllLines(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "git-shim-config.txt"));
     var args = Environment.GetCommandLineArgs().Skip(1).ToArray();
     var optionalLocks = Environment.GetEnvironmentVariable("GIT_OPTIONAL_LOCKS") ?? "<unset>";
-    var record = String.Join("\\t", new string[] { Encode(optionalLocks) }.Concat(args.Select(Encode)));
+    var site = Environment.GetEnvironmentVariable("HGIT_CALL_SITE") ?? "null";
+    var record = String.Join("\\t", new string[] { Encode(optionalLocks), Encode(site) }.Concat(args.Select(Encode)));
     File.AppendAllText(config[1], record + Environment.NewLine, new UTF8Encoding(false));
     var processInfo = new ProcessStartInfo(config[0]);
     processInfo.UseShellExecute = false;
-    processInfo.RedirectStandardOutput = true;
-    processInfo.RedirectStandardError = true;
+    processInfo.EnvironmentVariables.Remove("HGIT_CALL_SITE");
     processInfo.Arguments = String.Join(" ", args.Select(Quote));
     using (var child = Process.Start(processInfo)) {
-      var stdout = child.StandardOutput.ReadToEnd();
-      var stderr = child.StandardError.ReadToEnd();
       child.WaitForExit();
-      var output = new UTF8Encoding(false);
-      var stdoutBytes = output.GetBytes(stdout);
-      var stderrBytes = output.GetBytes(stderr);
-      Console.OpenStandardOutput().Write(stdoutBytes, 0, stdoutBytes.Length);
-      Console.OpenStandardError().Write(stderrBytes, 0, stderrBytes.Length);
       Environment.ExitCode = child.ExitCode;
     }
   }
@@ -128,7 +125,8 @@ function writePosixShim(directory: string): void {
     `const realGit = ${realGit};`,
     "const args = process.argv.slice(2);",
     "const lockValue = process.env.GIT_OPTIONAL_LOCKS ?? '<unset>';",
-    "appendFileSync(logFile, [lockValue, ...args].map(encode).join('\\t') + '\\n');",
+    "appendFileSync(logFile, [lockValue, process.env.HGIT_CALL_SITE ?? 'null', ...args].map(encode).join('\\t') + '\\n');",
+    "delete process.env.HGIT_CALL_SITE;",
     "const child = spawnSync(realGit, args, { stdio: 'inherit', env: process.env });",
     "if (child.error) { process.stderr.write(child.error.message + '\\n'); process.exit(1); }",
     "process.exit(child.status ?? 1);",
@@ -138,7 +136,7 @@ function writePosixShim(directory: string): void {
   chmodSync(shimPath, 0o755);
 }
 
-export function createRuntimeGitShim(directory: string): GitShim {
+export function createRuntimeGitShim(directory: string, sourceRoot?: string): GitShim {
   mkdirSync(directory, { recursive: true });
   const logFile = join(directory, "invocations.log");
   if (process.platform === "win32") compileWindowsShim(directory);
@@ -147,9 +145,17 @@ export function createRuntimeGitShim(directory: string): GitShim {
   const originalPath =
     Object.entries(process.env).find(([key]) => key.toLowerCase() === "path")?.[1] ?? "";
   const pathValue = [directory, originalPath].filter(Boolean).join(delimiter);
-  const env: NodeJS.ProcessEnv = { ...process.env, PATH: pathValue };
-  for (const key of Object.keys(env)) if (key.toLowerCase() === "path") delete env[key];
-  env.PATH = pathValue;
+  const env: NodeJS.ProcessEnv = { PATH: pathValue };
+  if (sourceRoot) {
+    const preload = join(sourceRoot, "tests", "support", "hook-git-site-preload.cjs");
+    env.HGIT_SOURCE_ROOT = sourceRoot;
+    env.NODE_OPTIONS = [
+      process.env.NODE_OPTIONS,
+      `--require=${JSON.stringify(preload.replaceAll("\\", "/"))}`,
+    ]
+      .filter(Boolean)
+      .join(" ");
+  }
   if (process.platform === "win32") env.Path = pathValue;
 
   return {
@@ -162,11 +168,12 @@ export function createRuntimeGitShim(directory: string): GitShim {
         .split(/\r?\n/)
         .filter(Boolean)
         .map((line) => {
-          const [encodedLocks = "", ...encodedArgs] = line.split("\t");
+          const [encodedLocks = "", encodedSite = "", ...encodedArgs] = line.split("\t");
           const decode = (value: string) => Buffer.from(value, "base64").toString("utf8");
           const lockValue = decode(encodedLocks);
           return {
             optionalLocks: lockValue === "<unset>" ? null : lockValue,
+            site: JSON.parse(decode(encodedSite)),
             args: encodedArgs.map(decode),
           };
         });

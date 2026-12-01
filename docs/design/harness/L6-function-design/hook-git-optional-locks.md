@@ -51,9 +51,11 @@ canary.10 の work-guard で起動した `git status --porcelain` は、読み�
 2. 利用側が正規 runner を別名なしで named import し、callee の位置で `runHookReadOnlyGit(...)` と直接呼ぶ。
 3. `child_process` の named import を直接呼び、第1引数に Git と shell 以外の実行ファイルを文字列リテラルで渡す。`shell: true` は許可しない。例は `execFileSync("gh", ...)` と `spawn("node", ...)`。`git`・`git.exe`、`bash`・`sh`・`cmd`・`cmd.exe`・`powershell`・`pwsh`、非リテラル、コマンド文字列を取る `exec` と `execSync` は finding にする。[許可形 (c) の決定](https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/1078#issuecomment-7277491599)
 
-namespace import、alias、再 export、引数渡し、`.call` / `.apply` / `.bind`、分割代入、代入は finding にする。免除には site ごとの file、記号、理由、Issue が必要で、未使用の免除も finding にする。PR 本文に免除件数を記録する。
+namespace import、alias、再 export、引数渡し、`.call` / `.apply` / `.bind`、分割代入、代入は finding にする。hook が実行する読み取りは共通 runner に移す。書き込みを観測した場合は件数と箇所を control に報告し、扱いを確認する。hook 実行経路外の Git 直接起動はファイル単位で免除を記録し、理由と [追跡 Issue #2079](https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/2079) を付ける。HGIT-006 の実 Git shim 記録に発行元を対応付け、免除した site が現れれば finding にする。同じファイル内で hook が通る site は対象に残す。未使用の免除も finding にする。PR 本文に免除ファイル数・site 数と観測した読み取り、書き込みの件数を記録する。[control の決定](https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/1078#issuecomment-7296859311)
 
 eval、`new Function`、計算プロパティ、文字列を合成した module 名、native addon、Git 以外の子プロセス経由の Git 起動は静的検査の非目標とし、実行時の HGIT-005 が受ける。非目標の回避形は follow-up Issue に記録する。これだけを理由に契約レビューを FLAG にしない。[control の方式決定](https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/1078#issuecomment-7277114786)
+
+Green の受入では、実ソースへの HGIT-004 の免除適用後の findings をゼロにし、CI の通常検査として維持する。直接の Git 起動以外の指摘も hook 実行経路に乗るものを修正する。経路外と確認できたものだけを #2079 の理由付き免除にする。r5 では分類ごとの残数を表示し、規則3は fixture corpus で継続して強制する。[Green の受入条件](https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/1078#issuecomment-7297035496)
 
 ## 実行時の契約 HGIT-005 と回帰検査 HGIT-006
 

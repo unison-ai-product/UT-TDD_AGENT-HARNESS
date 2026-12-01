@@ -17,9 +17,9 @@ issue: 1909
 | `CANDIDATE-U-HGIT-001` | 同じ隔離 repo の独立した fixture に staged、unstaged、untracked、rename、削除、同サイズの素早い書き換えを用意し、現行と同じ `status --porcelain` の結果と実 guard の終了コードを照合。対象外の clean file の許可も確認 | 対象パスと exit 0/2 が既存実装と一致する。既存の扱いを変更する別の Git サブコマンドや、状態の種類を落とす変異を拒む |
 | `CANDIDATE-U-HGIT-002` | 隔離 repo の work-guard を起動し、対象 repo の `git status` 子を実行中に特定して終了。Windows で Git 起動と終了を Trace2 等で確認し、直後に `git add` を実行 | 終了が実際に起きたこと、`index.lock` が残らないこと、直後の書き込み成功をすべて要求。旧経路で lock 残留を起こす対照を用い、子の起動や終了を観測できなかった試行は合格に数えない |
 | `CANDIDATE-U-HGIT-003` | 対象の読み取り起動の argv と子環境を検査し、optional-lock 設定と別のキーを明示した fixture で実 work-guard と独立した書き込みの対照を比較 | 元の argv、cwd、入出力設定と既存環境を保持し、対象の子にだけ `GIT_OPTIONAL_LOCKS=0` を渡す。親側の変更や書き込み経路への波及を拒む |
-| `CANDIDATE-U-HGIT-004` | 設定から抽出した entry の静的 import 閉包を検査し、L6 の三つの許可形と、r3 の6形・r4 の全形を含む fixture を照合。非 Git のリテラル実行と、Git・shell・shell 有効化・非リテラル・コマンド文字列を対照し、site 免除と未使用免除も検査 | 原則拒否の規則を機械的に強制し、違反 fixture は全件検出する。未使用免除も finding にする |
+| `CANDIDATE-U-HGIT-004` | 設定から抽出した entry の静的 import 閉包を検査し、L6 の三つの許可形と、r3 の6形・r4 の全形を含む fixture を照合。非 Git のリテラル実行と、Git・shell・shell 有効化・非リテラル・コマンド文字列を対照し、実行経路外のファイル免除、混在ファイル内の対象 site と未使用免除も検査 | 原則拒否の規則を機械的に強制し、違反 fixture は全件検出する。未使用免除も finding にする |
 | `CANDIDATE-U-HGIT-005` | 読み取り argv と許可外 subcommand、危険な global option を runner 境界に渡し、spawn と子環境を観測 | 許可外では spawn 前に throw する。読み取りでは元の環境を保ちつつ子の `GIT_OPTIONAL_LOCKS` が `0` になる |
-| `CANDIDATE-U-HGIT-006` | PATH の先頭に記録用 Git shim を置き、各設定 entry を実行。Git 起動記録を照合し、既知の読み取り経路で観測自体が成立したことも検証 | 記録された全 Git に runner の子環境が付く。kill 後の lock 確認は補助証拠 |
+| `CANDIDATE-U-HGIT-006` | PATH の先頭に記録用 Git shim を置き、各設定 entry を実行。各 entry が fixture 上で期待した終了状態に達したことを確認し、Git 起動記録と既知の読み取り経路を照合する。入口の初期化失敗は対照の失敗とする | 記録された全 Git に runner の子環境が付く。shim が観測した発行元と免除を照合し、免除した site の実行は finding にする。kill 後の lock 確認は補助証拠 |
 
 契約レビュー r5 の PASS は、HGIT-004 の三つの許可形を機械的に強制すること、違反 fixture を全件検出すること、HGIT-005 と HGIT-006 の双方が現行製品で Red になることの3条件で判定する。
 
