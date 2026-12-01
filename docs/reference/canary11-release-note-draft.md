@@ -1,14 +1,14 @@
 # v0.2.0-canary.11 リリースノート (下書き)
 
-> 状態: **下書き (準備段階)**。`<TBD>` と `<PR #TBD>` は、対象の PR が merge され、pack-release-runbook.md §2〜§6 の手順で値を確定させてから埋めます。公開は PO の承認後です。まだ公開していません。構成は `canary10-release-note-draft.md` に合わせています (版ごとに 1 ファイル)。
+> 状態: **下書き (準備段階)**。`<PH-...>` は、依存する PR (#2059 と #1909 の Green) の merge 後に SHA と番号を入れるだけのプレースホルダです。`<TBD:...>` は、リハーサル (pack-release-runbook.md §2〜§6) の実施後に埋める値です。公開の承認は #530 のコメント 7276064829 に記録済みで、canary.11 の 1 回に限り、同コメントの 4 条件をすべて満たすまで公開しません。まだ公開していません。構成は `canary10-release-note-draft.md` に合わせています (版ごとに 1 ファイル)。
 
 - tag: `v0.2.0-canary.11` (prerelease。`latest` は変えません)
 - 主題: guard hook の安定化
-- 固定した source の SHA: `<TBD>`
-- C1 (Pack の commit) の SHA: `<TBD>`
-- C2 (`release/` の manifest) の SHA: `<TBD>`
-- 直前の Pack main の SHA (`c2-manifest --previous`): `<TBD>` (canary.10 の C2 は `0add3fd28a32c4994a2ad2877bfc5e3e64922e39`)
-- ビルド入力の件数: `<TBD>` 件 (`pack-release-runbook.md` §4.1 の照合で、全件 `ok` であったこと。canary.10 は 52 件)
+- 固定した source の SHA: `<TBD:source-sha>`
+- C1 (Pack の commit) の SHA: `<TBD:c1-sha>`
+- C2 (`release/` の manifest) の SHA: `<TBD:c2-sha>`
+- 直前の Pack main の SHA (`c2-manifest --previous`): `<TBD:pack-main-sha>` (canary.10 の C2 は `0add3fd28a32c4994a2ad2877bfc5e3e64922e39`)
+- ビルド入力の件数: `<TBD:build-input-count>` 件 (`pack-release-runbook.md` §4.1 の照合で、全件 `ok` であったこと。canary.10 は 52 件)
 
 ## 変更点
 
@@ -17,15 +17,18 @@
 canary.10 の実機受入 (AT-CANARY-UPGRADE-005、cold 1 回目) で、`work-guard` が timeout で打ち切られたときに `.git/index.lock` が残りました。read-only の git 呼び出しが index を更新しようとして lock を取り、その最中に hook が kill されたためです。
 
 - hook の read-only な git 呼び出しは、共通の helper を通し、`GIT_OPTIONAL_LOCKS=0` を付けて実行します。timeout で kill されても lock を残しません。
-- 契約: `<PR #2059>` (merge 済みの場合は SHA を記入: `<TBD>`)。実装 (Green): `<PR #TBD>`。
+- 契約と Red: #2059 (merge commit: `<PH-2059-SHA>`)。実装 (Green): `<PH-1909-GREEN-PR>` (merge commit: `<PH-1909-GREEN-SHA>`)。
 - 出口の確認 (v4 の梯子): 「hook を timeout で打ち切っても lock が残らない」回帰試験と、「helper の外での git の spawn を拒否する」検査が、どちらも Green であること。
 
 ### guard と同期的に記録する hook の timeout を 5 秒から 60 秒にしました (#1057)
 
-canary.10 では、負荷のある環境で cold の最初の `Edit` が `work-guard` の 5 秒 timeout に当たりました。guard と、同期的に記録する hook の予算を 60 秒にしました。実装: `<PR #TBD>`。
+canary.10 では、負荷のある環境で cold の最初の `Edit` が `work-guard` の 5 秒 timeout に当たりました。guard と、同期的に記録する hook の予算を 60 秒にしました。実装: #2071 (merge commit: `bcd3eaf2f0a6acd85b72e7b4251f4d988ac48351`)。
+
+- 対象: agent-guard と work-guard (5 → 60 秒)、post-tool-use・session summary・SessionStart (30 → 60 秒)。claude-memory-wake (930 秒) と SubagentStop (5 秒) は変えていません。source の開発 repo の SessionStart も 60 秒にしました。
+- 実機確認 (Claude Code 同梱の `claude.exe -p`、使い捨て repo): 10 秒止まってから exit 0 する guard は通過し、70 秒止まる guard は約 60 秒で打ち切られて拒否されました (`timed out; blocking because onFailure is "block"`)。
 
 - timeout は fail-close です (guard を素通りする方向の失敗ではありません)。60 秒は、素通りさせずに、遅い環境でも判定を返せるようにするための値です。
-- `.claude/settings.json` の hook 登録の timeout が変わるため、版上げのときに利用者の登録の扱いが変わる場合は、setup-guide.md §3 の「Claude の guard 登録の書き換え」の記述を、この版に合わせて確認してください: `<TBD: 登録の書き換えが必要か、PR の差分で確認する>`。
+- **既存の環境の `.claude/settings.json` は、その場の版上げでは書き換わりません。** 版上げが書き換える guard 登録は、canary.7 が生成した標準の形 2 つだけで、書き換え後の timeout は 5 秒のままです (`src/setup/consumer-claude-guard-migration.ts`、#2071 はこのファイルを変えていません)。したがって 60 秒の予算を受け取るのは、canary.11 で新しく setup した環境です。既存の環境は、setup の confirm を経た上書きで受け取ります (L6 `hook-timeout-budget.md` §10。移行の仕組みは作っていません)。上書きの経路はリハーサルで確かめていないため、手で直す場合は `.claude/settings.json` の `hooks.PreToolUse` の `agent-guard` と `work-guard` の `timeout` を 60 にしてください (`onFailure` は変えません)。
 
 ## 既知の制限
 
@@ -48,7 +51,7 @@ canary.10 は、main root でのその場の版上げに対応しています。
 
 3. `node .ut-tdd/bin/ut-tdd.mjs doctor --setup-smoke` が `OK (checked=23, failed=0)` になることを確かめます。
 
-launcher は書き換えません。canary.10 の launcher はそのまま使えます (`<TBD>`: リハーサルで launcher の bytes が変わらないことを確かめた結果を記入)。
+launcher は書き換えません。canary.10 の launcher はそのまま使えます (`<TBD:launcher-check>`: リハーサルで launcher の bytes が変わらないことを確かめた結果を記入)。
 
 ## canary.11 より前に使い始めた利用者へ (`.git/index.lock` が残っている場合)
 
@@ -84,9 +87,9 @@ WORK=/c/dev/ut-canary11-work-<日付>        # 空の directory (Pack の外)
 
 ### A. 前提の確認 (runbook §0〜§2)
 
-1. **前提の merge を確かめます**: #1909 と #1057 の Green PR が、非著者の closing review の PASS の後に merge 済みであること。出口の 2 つ (lock が残らない回帰試験、helper の外の git spawn を拒否する検査) が main で Green であること。未 merge なら、ここで止めます。
+1. **前提の merge を確かめます**: #2071 (#1057、merge 済み `bcd3eaf2f`)、#2059 (#1909 の契約と Red)、#1909 の Green PR (`<PH-1909-GREEN-PR>`) が、非著者の closing review の PASS の後に merge 済みであること。出口の 2 つ (lock が残らない回帰試験、helper の外の git spawn を拒否する検査) が main で Green であること。未 merge なら、ここで止めます。
    ```bash
-   gh pr list --repo unison-ai-product/UT-TDD_AGENT-HARNESS --state merged --search "1909 OR 1057 in:body" --json number,mergeCommit,title
+   for n in 2071 2059 <PH-1909-GREEN-PR>; do gh pr view $n --repo unison-ai-product/UT-TDD_AGENT-HARNESS --json number,state,mergeCommit --jq '"#\(.number) \(.state) \(.mergeCommit.oid)"'; done
    ```
 2. **Node と denylist**: `node -v` が `.node-version` と一致すること、`which -a node npm` が home の外であること、`~/.ut-tdd/privacy-denylist.txt` が在って空でないこと (サイズだけ。`cat` しない)。
    ```bash
@@ -177,12 +180,13 @@ WORK=/c/dev/ut-canary11-work-<日付>        # 空の directory (Pack の外)
 
 ### 人が必要な手順
 
-| 手順 | 理由 |
+| 手順 | 状態 |
 |---|---|
-| D1 PO の公開の承認 | 取り消せない公開操作 (runbook §7)。承認は advisor の代替にならない高影響の境界です |
-| (条件付き) E4 | L12 受入テスト設計の `AT-CANARY-UPGRADE-005` は、いまも「人操作による VS Code Claude の cold / warm 受入」と定義されています。CLI への置き換えの改訂は、#1909 の切り分けの結果を待って出す予定 (#2023 の control の記録) です。改訂が merge されるまでは、E4 は設計上は人操作の項目のままで、CLI による結果は代替の証跡という扱いになります |
+| D1 PO の公開の承認 | 承認済み (#530 のコメント 7276064829)。canary.11 の 1 回に限る。同コメントの 4 条件を満たしたことを確かめてから公開する (取り消せない操作のため) |
 
-上記以外の手順には、人の作業はありません。A〜C と D2〜D3、E は、コマンドだけで実行できます。
+L12 の `AT-CANARY-UPGRADE-005` は、PO の指示 (2026-11-30、#2023) により、人の VS Code 操作から CLI の非対話実行に置き換え済みです (#2068、merge commit `3257f0946`)。E4 は人の作業を要しません。**L12 §4 は 005 / 005B を含む 001〜006 を公開前に全件 PASS 必須としていますが、#530 の承認条件 4 は公開前を C の 1〜2 としています。** この下書きは承認条件に合わせて E4 を公開後に置いています。005B (登録どおりの timeout での直接起動) は、公開前の候補 asset でも実行できるため、公開前に実行することを推奨します (control の判断)。
+
+上記以外の手順には、人の作業はありません。
 
 ## 事前に実行できる検査 (ローカル、破壊しないもの)
 
@@ -192,10 +196,10 @@ runbook が「安全で元に戻せる」と明記している dry-run は、`re
 
 | asset | sha256 |
 |---|---|
-| `v0.2.0-canary.11.tar.gz` | `<TBD>` |
-| `v0.2.0-canary.11.tar.gz.sha256` | `<TBD>` |
-| `v0.2.0-canary.11.ut-tdd.mjs` | `<TBD>` |
-| `v0.2.0-canary.11.consumer-runtime.json` | `<TBD>` |
-| `v0.2.0-canary.11.consumer.sha256` | `<TBD>` |
+| `v0.2.0-canary.11.tar.gz` | `<TBD:sha-tar.gz>` |
+| `v0.2.0-canary.11.tar.gz.sha256` | `<TBD:sha-tar.gz.sha256>` |
+| `v0.2.0-canary.11.ut-tdd.mjs` | `<TBD:sha-ut-tdd.mjs>` |
+| `v0.2.0-canary.11.consumer-runtime.json` | `<TBD:sha-consumer-runtime.json>` |
+| `v0.2.0-canary.11.consumer.sha256` | `<TBD:sha-consumer.sha256>` |
 
-consumer anchor (`sha256:...`): `<TBD>`
+consumer anchor (`sha256:...`): `<TBD:consumer-anchor>`
