@@ -25,11 +25,11 @@ export type NextApi = {
 };
 
 export const NEXT_PATH = "src/roadmap/next.ts";
-export const NEXT_SPEC = ["..", "src", "roadmap", "next.ts"].join("/");
+export const NEXT_SPEC = ["..", "..", "src", "roadmap", "next.ts"].join("/");
 export const INPUTS_PATH = "src/roadmap/next-inputs.ts";
-export const INPUTS_SPEC = ["..", "src", "roadmap", "next-inputs.ts"].join("/");
+export const INPUTS_SPEC = ["..", "..", "src", "roadmap", "next-inputs.ts"].join("/");
 export const CLI_PATH = "src/cli/roadmap.ts";
-export const CLI_SPEC = ["..", "src", "cli", "roadmap.ts"].join("/");
+export const CLI_SPEC = ["..", "..", "src", "cli", "roadmap.ts"].join("/");
 export const loadNext = () => import(/* @vite-ignore */ NEXT_SPEC);
 export const loadInputs = () => import(/* @vite-ignore */ INPUTS_SPEC);
 export const loadCli = () => import(/* @vite-ignore */ CLI_SPEC);

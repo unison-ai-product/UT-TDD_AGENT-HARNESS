@@ -118,7 +118,7 @@ describe("issue #2111 Red: roadmap next 契約 (静的・終了コード・入�
       ) {
         reads.push(node.argumentExpression.text);
       }
-      if (ts.isBindingElement(node)) {
+      if (ts.isBindingElement(node) && ts.isObjectBindingPattern(node.parent)) {
         const key = node.propertyName ?? node.name;
         if ((ts.isIdentifier(key) || ts.isStringLiteralLike(key)) && startFields.has(key.text))
           reads.push(key.text);
