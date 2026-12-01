@@ -26,6 +26,7 @@ architecture.md §3 の 7 building block を実装単位のモジュール (関�
 | **cli** | `src/cli.ts` | 実装済 (scaffold) | コマンドディスパッチ + 副作用端点 |
 | **schema** | `src/schema/index.ts` + `frontmatter.ts` | 実装済 | enum/契約の単一正本 (安定核) |
 | **lint** | `src/lint/*.ts` (実数は `src/lint/` が正本、拡張継続中) | 実装済 | doc/PLAN/trace 静的検証 |
+| **acceptance** | `src/acceptance/*.ts` | 実装済 | 人の操作なしの受入の実行器と証跡の評価 (L6 `human-free-acceptance.md`) |
 | **plan** | `src/plan/lint.ts` | 実装済 (PLAN-L5-02 以降拡張) | PLAN lint |
 | **plan-admission** | `src/plan-admission/policy.ts` + `diff-fence.ts` | 実装中 (PLAN-L7-435) | 駆動モデル許可tuple、Reverse/Redesign遷移、receipt束縛、Git差分fenceをpure coreとして所有する。CLI・Git・SQLite・tracked projectionはport/adapterから接続し、coreへ副作用を持ち込まない |
 | **vmodel** | `src/vmodel/lint.ts` | 実装済 (PLAN-L5-02 以降拡張) | V-model 4 artifact trace lint |

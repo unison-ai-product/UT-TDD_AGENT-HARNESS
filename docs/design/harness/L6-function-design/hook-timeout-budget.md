@@ -212,7 +212,7 @@ advisor への相談 (2026-11-13、`ut-tdd advisor --decision implementation`、
 - consumer の実際の guard と記録 hook の全体の所要を、負荷時に同じ run で測る (bootstrap、2 つ目の node、hook 本体、I/O)。60 秒を超える値が出たら本書を改訂する。
 - 方式 C (入口を軽くする) は、上の計測で phase ごとの所要が分かってから、issue #1057 の対応方針 2 として別に切り出す。
 - consumer の `hook work-guard` が git の失敗で exit 1 になり、Claude で拒否になること (§2。source の shim は通す) を、source の shim の扱いにそろえるかの判断。予算とは別の論点なので、別 Issue で扱う。
-- 既存の consumer への予算の反映は §12 で扱う (#2091)。setup の confirm を経た上書きに加え、版上げ (in-place upgrade) の既存の移行が guard の標準登録の timeout を移す。Pack のリリースノートでも知らせる。
+- 既存の consumer への予算の反映は `guard-timeout-upgrade-migration.md` で扱う (#2091)。setup の confirm を経た上書きに加え、版上げ (in-place upgrade) の既存の移行が guard の標準登録の timeout を移す。Pack のリリースノートでも知らせる。
 
 ## 11. canary.9 の Pack consumer SessionStart (#1938)
 
@@ -229,17 +229,3 @@ canary.8 の Windows consumer では、VS Code の Claude 拡張で cold が31.5
 60秒は host が同期 hook に与える上限を表す。SessionStart の書込みの順序と fail-open の扱いを維持し、host による中断後の状態回復は #1938 の別条件として扱う。source 開発 repo の `.claude/settings.json` と `.codex/hooks.json` の SessionStart は現行の30秒とする。ほかのイベント、guard、非同期 memory-wake は現行の配線と上限を使う。
 
 この段は #1057 の共通化に先行する。従来の30秒の記述のうち Pack の SessionStart 2本に本節を適用し、#1057 のほかの hook と source 設定の変更は引き続き §9 の別段で扱う。canary.9 の配布後、実機の計測を対象版・host・設定・session ID と結び付けて記録する。canary.8 の失敗記録はその版の測定結果として残す。
-
-## 12. 版上げでの既存 consumer の guard の timeout の移行 (#2091)
-
-`src/setup/consumer-claude-guard-migration.ts` の `migrateCanary7ClaudeGuards` は、版上げで consumer の `.claude/settings.json` の `hooks.PreToolUse` にある guard (agent-guard / work-guard) の標準登録を書き換える。#2071 で guard の予算を `hookTimeoutSeconds(id)` (60) にしたが、この移行の移行先は timeout 5 に固定されており、canary.10 から上げた consumer の guard が 5 秒のまま残った (#1057 の症状の継続)。
-
-契約。
-
-- 移行先 (`next`) の `timeout` は `hookTimeoutSeconds(id)` から取る。数値を移行側に持たない。
-- 移行元は標準登録の 2 形だけとする。(1) canary.7 の形 (`args: [".ut-tdd/bin/ut-tdd.mjs", "hook", id]`、`blockOnFailure: true`、`timeout: 5`)、(2) canary.8 以降の形 (`args: guardBootstrapHookArgs(id)`、`onFailure: "block"`、`timeout: 5`)。どちらも `matcher`・`type`・`command`・`statusMessage` を含む entry 全体が標準と深い等価であるときだけ書き換える。(1) は従来どおり形も新しい形へ移し、(2) は `timeout` だけが変わる。
-- 既定値由来かどうかは、「標準の entry 全体が一致し、かつ `timeout` が旧既定の 5 である」ことで判別する。`timeout` が 5 以外 (利用者が 17 などに設定した値、または既に 60)、他のフィールドの追加・変更、標準以外の matcher の entry は書き換えない。限界として、利用者が標準の形のまま明示的に 5 を書いた登録は既定値と区別できず、60 に移る。5 は #1057 で不足と実測された値であり、許容する。
-- 移行は冪等とする。移行後の entry は移行元に一致しないので、再実行は書き込みをしない。
-- 記録 hook (30 → 60 など) は移行しない。これらは fail-open で、時間切れが tool を拒否しない (§2)。guard だけが拒否になるため、本節は guard に限る。記録 hook の移行は別 Issue とする。
-- 書き込みの方式 (一時 file、競合検知、atomic rename、他の entry の byte 保持) は変えない。
-
