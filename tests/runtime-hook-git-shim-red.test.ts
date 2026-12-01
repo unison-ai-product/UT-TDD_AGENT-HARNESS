@@ -8,6 +8,7 @@ import { readHookGitInvocations } from "./support/hook-git-entry-closure.ts";
 import { compareHookGitExemptions } from "./support/hook-git-file-exemptions.ts";
 import { gitFixture } from "./support/runtime-hook-git-fixture.ts";
 import { createRuntimeGitShim } from "./support/runtime-hook-git-shim.ts";
+import { removeTestTree } from "./support/temp-tree.ts";
 import { workspaceRead } from "./support/workspace-roots.ts";
 
 // The isolated Windows shim starts a managed process for each observed Git launch.
@@ -104,7 +105,9 @@ describe("HGIT-006 runtime Git environment regression", () => {
     });
   }, suiteTimeoutMs);
 
-  afterAll(() => fixture?.cleanup());
+  afterAll(() => {
+    if (fixture) removeTestTree(fixture.root);
+  });
 
   it("runs every settings entry and observes a safe matched Git read", () => {
     for (const run of runs) {
