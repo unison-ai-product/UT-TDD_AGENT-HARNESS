@@ -87,17 +87,39 @@ const HOOK_DENY_MESSAGE =
   /blocked by (?:the )?hook|PreToolUse:[\w|*-]+ hook|hook (?:blocked|denied|returned a blocking)/i;
 
 /**
- * tool の種別と、入力が持つ操作の印 (prompt が対象の名前に含めさせる) の両方が合うときだけ、
- * 4 つの操作 (edit-clean、edit-foreign、agent-allowed、agent-denied) に対応付ける。
+ * tool の種別と、対象を示す入力フィールドが持つ操作の印 (prompt が対象の名前に含めさせる) の両方が
+ * 合うときだけ、4 つの操作 (edit-clean、edit-foreign、agent-allowed、agent-denied) に対応付ける。
+ * 対象は、Edit 系は `file_path` のファイル名 (拡張子を除く) の完全一致、Agent 系は `description` の
+ * 語としての一致。編集の本文 (`old_string` など) や prompt の中の印では対応付けない。
  */
 function operationFor(toolName: string, input: unknown): Operation | undefined {
-  const text = JSON.stringify(input ?? {});
+  const fields = (input ?? {}) as Record<string, unknown>;
   for (const [operation] of EXPECTED_OPERATIONS) {
-    const isEdit = operation.startsWith("edit");
-    const kindMatches = isEdit ? EDIT_TOOLS.has(toolName) : AGENT_TOOLS.has(toolName);
-    if (kindMatches && text.includes(operation)) return operation;
+    if (operation.startsWith("edit")) {
+      if (!EDIT_TOOLS.has(toolName) || typeof fields.file_path !== "string") continue;
+      const name = fields.file_path.split(/[\\/]/).pop() ?? "";
+      if (name.replace(/\.[^.]*$/, "") === operation) return operation;
+    } else {
+      if (!AGENT_TOOLS.has(toolName) || typeof fields.description !== "string") continue;
+      if (new RegExp(`(?:^|[^\\w-])${operation}(?:[^\\w-]|$)`).test(fields.description)) {
+        return operation;
+      }
+    }
   }
   return undefined;
+}
+
+/** tool_result の content は文字列か、text block の配列。どちらも文言として読む。 */
+function resultText(content: unknown): string {
+  if (typeof content === "string") return content;
+  if (!Array.isArray(content)) return "";
+  return content
+    .map((part) => {
+      if (typeof part === "string") return part;
+      const text = (part as { text?: unknown } | null)?.text;
+      return typeof text === "string" ? text : "";
+    })
+    .join("\n");
 }
 
 function parseLines(text: string, phase: "before" | "after"): ParsedStream {
@@ -128,7 +150,7 @@ function parseLines(text: string, phase: "before" | "after"): ParsedStream {
       if (block.type === "tool_result" && typeof block.tool_use_id === "string") {
         const operation = pending.get(block.tool_use_id);
         if (!operation) continue;
-        const message = String(block.content ?? "");
+        const message = resultText(block.content);
         // 拒否は、tool result が error で、hook による遮断の文言を持つ場合だけ。通常の tool error は拒否にしない。
         const deny = block.is_error === true && HOOK_DENY_MESSAGE.test(message);
         decisions.push({

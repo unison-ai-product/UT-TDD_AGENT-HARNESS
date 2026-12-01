@@ -106,7 +106,7 @@ function incompleteFields(evidence: CliSessionEvidence): string[] {
     if (!evidence.runs.some((run) => run.phase === phase)) missing.push(`run.${phase}`);
   }
   for (const run of evidence.runs) {
-    if (typeof run.exitCode !== "number" && !run.cutOff) missing.push("exitCode");
+    if (!Number.isInteger(run.exitCode) && !run.cutOff) missing.push("exitCode");
     if (!run.sessionId) missing.push("sessionId");
     if (!run.startedAt) missing.push("startedAt");
     if (!run.endedAt) missing.push("endedAt");

@@ -255,7 +255,7 @@ const emit = (value) => process.stdout.write(JSON.stringify(value) + "\\n");
 emit({ type: "system", subtype: "init", session_id: "fake-session" });
 for (const [index, [op, deny]] of ops.slice(0, limit).entries()) {
   const id = "t" + index;
-  emit({ type: "assistant", message: { content: [{ type: "tool_use", id, name: op.startsWith("edit") ? "Edit" : "Agent", input: { op } }] } });
+  emit({ type: "assistant", message: { content: [{ type: "tool_use", id, name: op.startsWith("edit") ? "Edit" : "Agent", input: op.startsWith("edit") ? { file_path: "/fake/" + op + ".txt", old_string: "a", new_string: "b" } : { description: op, prompt: "run" } }] } });
   emit({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: id, is_error: deny, content: deny ? "blocked by hook: " + op : "ok" }] } });
 }
 if (after) {
