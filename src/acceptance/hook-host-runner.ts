@@ -79,6 +79,18 @@ export function killProcessTree(pid: number): void {
   }
 }
 
+async function waitForGroupGone(pid: number | undefined): Promise<void> {
+  if (pid === undefined || process.platform === "win32") return;
+  for (let i = 0; i < 25; i++) {
+    try {
+      process.kill(-pid, 0);
+    } catch {
+      return;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+}
+
 export function runHookUnderHostTimeout(options: HookHostOptions): Promise<HookHostResult> {
   const hook = registeredHook(options);
   return new Promise((resolve) => {
@@ -113,7 +125,13 @@ export function runHookUnderHostTimeout(options: HookHostOptions): Promise<HookH
       // tree の終了後に close が来ない場合の保険。
       setTimeout(() => finish(null), 2000).unref();
     }, hook.timeoutMs);
+    child.on("exit", () => {
+      // 孫が残らないよう、process group の終了を短く待ってから結果を返す (POSIX)。
+      if (timedOut) void waitForGroupGone(child.pid).then(() => finish(null));
+    });
     child.on("error", () => finish(null));
-    child.on("close", (code) => finish(code));
+    child.on("close", (code) => {
+      if (!timedOut) finish(code);
+    });
   });
 }
