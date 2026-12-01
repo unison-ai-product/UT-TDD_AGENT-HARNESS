@@ -246,7 +246,13 @@ export type Workflow = {
   permissions?: Json;
   jobs: Record<
     string,
-    { needs?: string[]; permissions?: Json; "continue-on-error"?: unknown; steps: Json[] }
+    {
+      needs?: string[];
+      if?: string;
+      permissions?: Json;
+      "continue-on-error"?: unknown;
+      steps: Json[];
+    }
   >;
 };
 export const workflow = (): Workflow =>

@@ -12,6 +12,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
+import { aggregateHarnessResultsPass } from "../src/lint/github-ci-policy.ts";
 import {
   base,
   type Catalog,
@@ -130,9 +131,12 @@ describe("Issue #2084 Red: 現在地・CI の配線・実 file・宣言 ID の�
     expect(stages(roadmap)).toHaveLength(11);
     for (const s of stages(roadmap)) {
       const exits = s.exit as { kind: string; id?: string }[];
-      const acs = exits.filter((c) => c.kind === "oracle" && /^UTV4-AC-[0-9]{3}$/.test(c.id ?? ""));
-      expect([s.id, acs.length > 0]).toEqual([s.id, true]);
-      for (const c of acs) expect(ids.has(c.id as string)).toBe(true);
+      expect([s.id, exits.length > 0]).toEqual([s.id, true]);
+      for (const c of exits) {
+        expect([s.id, c.kind]).toEqual([s.id, "oracle"]);
+        expect([s.id, c.id]).toEqual([s.id, expect.stringMatching(/^UTV4-AC-[0-9]{3}$/)]);
+        expect([s.id, ids.has(c.id as string)]).toEqual([s.id, true]);
+      }
     }
     const readme = snapshotFile("docs/governance/candidates/v4-roadmap/README.md");
     expect(readme).not.toMatch(/^#+ .*現在地/m);
@@ -148,7 +152,26 @@ describe("Issue #2084 Red: 現在地・CI の配線・実 file・宣言 ID の�
     expect(step?.["continue-on-error"]).toBeUndefined();
     expect(step?.if).toBeUndefined();
     expect(String(step?.run)).not.toMatch(/set \+e|\|\|\s*true|;\s*true\s*$/m);
-    expect(wf.jobs["harness-check"].needs).toContain("harness-check-static");
+    const aggregate = wf.jobs["harness-check"];
+    expect(aggregate.needs).toContain("harness-check-static");
+    expect(aggregate.if).toBe(["$", "{{ always() }}"].join(""));
+    const gate = aggregate.steps.find((x) => x.env && "STATIC_RESULT" in (x.env as object));
+    expect((gate?.env as Record<string, string>).STATIC_RESULT).toBe(
+      ["$", "{{ needs.harness-check-static.result }}"].join(""),
+    );
+    expect(String(gate?.run)).toContain('test "$STATIC_RESULT" = "success"');
+    expect(String(gate?.run)).not.toMatch(/set \+e|\|\|\s*true/);
+    const ok = Object.fromEntries(
+      [
+        "classify",
+        "harness-check-pr-discipline",
+        "harness-check-static",
+        "harness-check-linux",
+        "harness-check-windows",
+      ].map((n) => [n, "success"]),
+    );
+    expect(aggregateHarnessResultsPass(ok)).toBe(true);
+    expect(aggregateHarnessResultsPass({ ...ok, "harness-check-static": "failure" })).toBe(false);
     expect(STATIC_VIOLATING).toHaveLength(28);
     for (const [index, input] of STATIC_VIOLATING.entries())
       expect([index, (await exitOf(input)).exitCode]).toEqual([index, 1]);
