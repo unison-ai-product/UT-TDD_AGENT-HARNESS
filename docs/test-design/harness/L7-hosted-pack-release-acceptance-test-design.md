@@ -16,15 +16,16 @@ issue: 961
 ## workflow と信頼境界
 
 - 起動は `v*-canary.*` に一致する tag push と `workflow_dispatch` のみとする。dispatch は canary tag を必須入力とし、その tag の ref と commit を解決して checkout する。dispatch branch、移動する branch、別 tag、`latest` への代替を認めない。`pull_request` と `pull_request_target` は trigger に含めない。
-- build と acceptance job は `contents: read`。`contents: write` は、全 acceptance 結果に依存する最終 publication job だけに付ける。
+- build と acceptance job は `contents: read`。publication は全 acceptance 結果に依存し `contents: write`、log audit は `actions: read` のみ。checkout は `persist-credentials: false` を明示し、Action と reusable workflow はレビュー済みの完全な SHA に固定する。publication と audit の `GITHUB_TOKEN` を各 job の必要な API 利用に限定する。
 - workflow は canonical Pack repo だけで実行する。GitHub Environment `release-acceptance` の deployment tag rule は `v*-canary.*`、required reviewer は 0 人とし、dispatch は同じ許可済み tag ref に制限する。dispatch 用 workflow は Pack default branch に存在すること。唯一の secret は `ANTHROPIC_API_KEY` とし、control/PO が登録する。参照箇所は実 Claude provider を起動する単一 step に限り、PR CI と fork から利用できないこと。値・形式・prefix を表示、変換、記録せず、ログ mask を確認する。
+- 起動時は Environment を使わない job が Pack GitHub API から active の作成用・変更防止用 tag ruleset と Environment の設定を取得する。対象 tag の作成権限は承認済み maintainer に限定し、既存 tag の update/delete を禁止する。Environment の tag-only policy と required reviewer 0 件を含め、API の情報と必要な独立証跡を照合する。
 - secret を使う実 provider step は provider process の stdout/stderr と生成 evidence を内部で捕捉する。環境から読んだ secret の完全な値をメモリ内でのみ照合し、許可済み項目だけを redaction 後に出力する。照合で secret の露出を検出した場合は値を出さず、固定 `secret-leak-detected` error と失敗 boolean だけを返す。GitHub mask の実動確認には、secret ではない一時 probe を生成・登録し、固定 label 付きでだけ出力する。acceptance 完了後の read-only audit job は実 secret を受け取らず、完了済み acceptance job log に `mask-probe: ***` があり、生 probe 文字列が無く、provider scanner の PASS があることを確認する。audit が PASS しない限り publication job は起動しない。offline synthetic-input 検査は redaction/scanner の論理を確かめるだけで、実 hosted step のログ確認とは別の証拠とする。
 - provider 上限は workflow run あたり OS ごとに実 Claude CLI 起動 4 回。各起動で `--max-turns 2` を指定する。起動直前に回数を検査・予約し、5 回目は process 起動前に fail-close する。retry で counter を初期化しない。
 - 前版は candidate と同じ `vMAJOR.MINOR.PATCH` train の公開済み prerelease から、candidate tag より前の最も新しいものを決定的に選ぶ。draft/unpublished release を除外する。canonical public record は tag、canonical Release URL、C1/C2 identity、公開済み 5 asset digest、manifest、独立記録した外部 consumer anchor を束縛し、取得した asset も一致させる。前版がない、または不一致なら他候補へ fallback せず fail-close する。
-- 候補は tag が指す exact Pack C2 から、対応する Pack C1 の `Source-Commit` が指す source CLI で build する。前版として使う public canary record は別の信頼根である。candidate manifest、5 artifact の digest、consumer anchor、build provenance は candidate evidence であり、将来の public record として前倒し利用しない。
+- 候補は tag が指す exact Pack C2 から、対応する Pack C1 の `Source-Commit` が指す source CLI で build する。build 前に正規 Pack PR における exact C2 のレビュー承認、C1 が C2 の単独の親であること、差分が `release/` 内であることを確認する。前版として使う public canary record は別の信頼根である。candidate manifest、5 artifact の digest、consumer anchor、build provenance は candidate evidence であり、将来の public record として前倒し利用しない。
 - Windows の実 consumer surface で acceptance する。前版の公開 canary から導入済み consumer を用意し、実配布された旧 guard registration を使って in-place update する。upgrade 後に 005B を実行し、保存した前版 pointer と settings の bytes を復元し、前版 bundle 全ファイルの SHA-256 と復元後の実行を照合して rollback を検証する。その後、upgrade 用とは別の空 consumer に candidate を fresh install し、そこで 005B を実行する。公開前と公開後に 5 artifact の SHA-256 と外部 consumer anchor を照合する。
 - 5 candidate artifact と外部 anchor は build 後、install/update 前、最終 pre-publication gate、staged publication directory で毎回独立再照合する。途中で bytes が変わった場合、その phase の PASS を無効化し、依存する acceptance を再実行するか fail する。公開するのは照合済み staged bytes のみ。
-- prerelease は、Pack C1 の `Source-Commit` が指す source SHA の `harness-check` が success で、全 acceptance check が完了し PASS、5 artifact と外部 anchor が一致し、provider 回数が上限内の場合に限り作成する。FAIL、skip、証跡欠落、timeout があれば workflow を失敗させ、Release を作成しない。同じ tag の Release が既にある場合は immutable とし、取得した artifact bytes が accepted bytes と完全一致する場合だけ確認成功とする。上書き・置換は禁止する。再実行は既存 Release の一致を検証できるが、不一致なら変更せず fail-close する。公開後は public Release を独立取得し、accepted candidate の bytes/digest、manifest、anchor、tag、URL と比較する。次回の前版 record にできるのはこの検証済み結果だけであり、#2136 の collector 契約と一致すること。
+- prerelease は、Pack C1 の `Source-Commit` が指す source SHA の `harness-check` が success で、全 acceptance check が完了し PASS、5 artifact と外部 anchor が一致し、provider 回数が上限内の場合に限り作成する。FAIL、skip、証跡欠落、timeout があれば workflow を失敗させ、Release を作成しない。同じ tag の Release が既にある場合は immutable とし、取得した artifact bytes が accepted bytes と完全一致する場合だけ確認成功とする。上書き・置換は禁止する。再実行は既存 Release の一致を検証できるが、不一致なら変更せず fail-close する。受入完了後、Release 作成または既存 Release の受理の直前に、canonical Pack で tag を再解決し、その commit を受入済み C2 と比較する。公開後は public Release と tag を独立取得し、accepted candidate の bytes/digest、manifest、anchor、tag、URL と、公開記録が指す C2 を比較する。次回の前版 record にできるのはこの検証済み結果だけであり、#2136 の collector 契約と一致すること。
 
 ## 候補 oracle
 
@@ -61,23 +62,28 @@ issue: 961
 | `CANDIDATE-U-HPR-029` | 許可する5 asset と検査済み証跡に加えて、raw provider 出力、未検査の証跡、または一時作業領域の別ファイルを upload 対象に含める | いずれも upload 前に拒否する。正例では明示した asset と証跡だけを渡し、記録は件数と判定に限る |
 | `CANDIDATE-U-HPR-030` | 既存の検証済み root を使わず、解決後の install、update、rollback の対象を使い捨て作業領域外に向ける | 対象操作を開始せず、許可範囲外の書き込みが0件であることを確認する |
 | `CANDIDATE-U-HPR-031` | canonical Pack 以外の repository が正規形式の tag と同じ workflow を使う | build、Environment の使用、provider 起動、公開はいずれも0件となる |
+| `CANDIDATE-U-HPR-032` | 開始時の canonical Pack API fixture で、ruleset を disabled / evaluate にする、tag pattern に除外を入れる、creation を外す、update/delete のいずれかを外す、未承認の作成 actor または変更防止用 bypass を足す、Environment に branch または別 tag policy を足す。読み取り不可、必要な独立証跡の欠落、証跡と API が返した ID や更新時刻の不一致も別例とする | Environment を使わない開始 job が API の設定と必要な独立証跡を検査し、一条件でも違えば build、provider step、公開へ進まない。正例は承認済み maintainer の exact actor 集合を持つ作成用 ruleset と bypass 0 件の変更防止用 ruleset、同じ tag 対象の Environment で PASS。actor 欄の省略は空の証明にならない |
+| `CANDIDATE-U-HPR-033` | 受入結果を PASS のままにし、公開直前に canonical Pack の exact tag の解決結果だけを別 commit、未取得または欠落にする | Release 作成と既存 Release の受理が 0 件。開始時と公開直前の各 ref 解決を観測し、注釈付き tag の場合も最終 commit SHA が受入済み C2 と一致することを正例で確認する |
+| `CANDIDATE-U-HPR-034` | 正しい公開 Release、全 asset と公開記録を保ち、独立取得した canonical Pack tag の参照先だけを別 C2 または未取得にする | 公開後の検証に失敗し、後続 run がその版を前版として採用しない。正例では実 tag の最終 commit SHA と公開記録の C2 が一致し、後続 run でも再解決する。Release の `target_commitish` は ref の証跡に使わない |
+| `CANDIDATE-U-HPR-035` | 正規 Pack PR の承認が欠落または別の C2 を指す。別例では C2 の親が C1 と違う、複数の親を持つ、または差分に `release/` 外の path がある | C2/C1 の審査済み対応を成立させず、build、provider 起動、公開は 0 件。正例は同じ C2 の承認、単独の親 C1、許可範囲の差分を証跡に残す |
+| `CANDIDATE-U-HPR-036` | checkout の `persist-credentials: false` を削除する、依存 Action の SHA を変える、audit に `contents: write` を足す、publication/audit token の参照を不要な step・ログ・job 出力・artifact に追加する (各実行で 1 軸) | 静的検査が変更された job/step/権限だけを報告して失敗。正例は明示した checkout 設定、固定 SHA、publication `contents: write`・audit `actions: read` の境界、token を必要な API step だけで使うことを確認する |
 
 ## 完了 run の証跡
 
-workflow run URL/event、candidate tag/ref/Pack C2、Pack C1 と source SHA、前版 public record URL/tag、C1
+workflow run URL/event、candidate tag/ref/Pack C2、開始時の規則と Environment の照合、Pack PR の exact C2 と C1 の審査証跡、公開直前と公開後の tag 解決結果、Pack C1 と source SHA、前版 public record URL/tag、C1
 `harness-check` 結果、candidate manifest/provenance identity、5 asset 名と
 SHA-256、外部 anchor、Windows consumer identity、upgrade/rollback/fresh の
 結果、両 consumer の 005B evidence、各 invocation の `--max-turns` と累積
 provider 起動数、publication 結果、独立取得した public asset digest を記録
-する。provider credentials と個人情報は記録しない。必須結果が全て存在し、
+する。provider credential、GitHub token、個人情報は記録しない。必須結果が全て存在し、
 PASS かつ同一 tag/Pack C2/source SHA に束縛される場合のみ run を完了とする。
 
 ## 実行可能 test への昇格
 
 各候補は同番号の `U-HPR-*` assertion として workflow contract check または
 focused workflow/orchestrator test に昇格する。静的検査は実 workflow source の
-trigger、permission、Environment、secret reference、job dependency、固定 budget
-を読む。orchestrator test は ref 解決、前版 record admission、artifact set/digest、
+trigger、permission、Environment、secret/token reference、checkout 設定、job dependency、固定 budget
+を読む。orchestrator test は開始時の Pack 設定と C2/C1 の審査証跡、公開前後の ref 再解決、前版 record admission、artifact set/digest、
 consumer 分離、rollback byte check、公開拒否、同 tag immutable、public retrieval
 を独立に観測する。real Windows hosted run は provider と consumer の証跡を担い、
 mock test を実 Claude CLI の証明としない。本書に Linux 実行を追加しない。

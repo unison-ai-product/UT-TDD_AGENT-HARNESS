@@ -24,7 +24,7 @@ workflow の正本は `docs/templates/github/common/pack-release-acceptance.yml`
 
 各 run は正確な canary tag と、その tag が指す Pack C2 commit に結び付ける。tag push は `v*-canary.*` のみを受け付ける。`workflow_dispatch` はその形式の tag ref 自体を target とし、同じ tag を checkout する。dispatch の branch、移動する branch、代替 tag、`latest` を使ってはならない。tag、解決した ref、Pack C2 SHA を記録し、一致しなければ build や provider 起動より前に失敗させる。PR event (`pull_request_target` を含む) は禁止する。
 
-Pack C2 とその Pack C1 の対応がレビュー済みであることを確認し、Pack C1 の `Source-Commit` trailer から正確な source repository の SHA を得る。acceptance より前に、source repository でその SHA に対する `harness-check` の成功を確認する。別 SHA の結果、pending、failed、skipped、未取得は証拠にならない。候補は Pack C2 から正確な source CLI を使って build する。候補の manifest、provenance、artifact digest、外部 consumer anchor は候補そのものの証拠であり、過去 release の正本となる公開記録の代用にはできない。
+固定した Pack C2 と Pack C1 を既存の正規 Pack PR のレビュー記録と照合する。記録が指す承認済み exact C2、C2 の唯一の親である C1、両 commit 間の差分が `release/` 内に収まることを確認する。レビュー記録の欠落、未承認、別 C2、親や差分の不一致は build 前に拒否する。Pack C1 の `Source-Commit` trailer から正確な source repository の SHA を得る。acceptance より前に、source repository でその SHA に対する `harness-check` の成功を確認する。別 SHA の結果、pending、failed、skipped、未取得は証拠にならない。候補は Pack C2 から正確な source CLI を使って build する。候補の manifest、provenance、artifact digest、外部 consumer anchor は候補そのものの証拠であり、過去 release の正本となる公開記録の代用にはできない。
 
 候補の `distribution package` より前に、#1897 の [runbook §4.1 の照合](../../../reference/pack-release-runbook.md) を自動実行する。Pack C1 に有効な40桁の `Source-Commit` trailer が1件あることと、source checkout がその commit に固定されていることを確認する。その source commit の tracked tree から、同じ revision の `selectPackBuildInputs` で対象 path 一覧を生成する。各 path について、Pack C1 と固定 source commit にある blob OID を読み、存在と一致を確認する。記録には Pack C1 SHA、source SHA、対象件数、path ごとの両 OID と一致結果を残す。trailer 不正・source 未解決、一覧の取得失敗、blob 欠落、OID 不一致のいずれかで build 前に失敗させる。比較は commit 済みの blob に対して行い、作業木のファイルは比較に使わない。
 
@@ -38,7 +38,21 @@ upgrade の基準は、候補と同じ `vMAJOR.MINOR.PATCH` release train に属
 
 canonical Pack repository のみで実行する。trigger は条件を満たす canary tag push と、同じ canary tag ref を target にした明示的な dispatch とする。workflow_dispatch は branch 上の workflow run にしてはならない。GitHub Environment `release-acceptance` は tag deployment pattern `v*-canary.*` を設定し、required reviewer は設定しない。dispatch の ref も同じ tag に限定する。dispatch の前提として workflow が Pack の default branch に存在しなければならない。GitHub は Environment の tag deployment rule と workflow dispatch の ref 選択を別々に定義しているため、両方を設定する: [deployment environments](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments) および [workflow dispatch](https://docs.github.com/en/rest/actions/workflows#create-a-workflow-dispatch-event)。
 
-build と acceptance job は `contents: read` とする。全 acceptance 結果に依存する publication job のみ `contents: write` を持てる。必須結果がすべて完了し PASS になるまで公開を開始してはならない。他の write permission は付与しない。PR trigger は設定しない。
+### Pack 側の tag 保護と開始時の照合
+
+control と PO は本契約を merge した後、GitHub 側で次の設定を行う。両 tag ruleset は `active`、target は `tag`、対象は `refs/tags/v*-canary.*`、除外は 0 件とする。
+
+| 設定 | 期待値 |
+| --- | --- |
+| 作成用 tag ruleset | `creation` を制限し、control/PO が承認した Pack maintainer のみを作成用の bypass actor に登録する。actor の種類、ID、mode を承認済みの集合に束縛する |
+| 変更防止用 tag ruleset | `update` と `deletion` を制限し、bypass actor は 0 件とする。作成用 ruleset を迂回できても既存 tag は変更できない |
+| Environment `release-acceptance` | 選択した tag のみを許可し、tag policy は `v*-canary.*` 1 件、branch policy と required reviewer は 0 件とする |
+
+Environment の tag pattern と ruleset は GitHub 上の別設定である。開始時は Environment と provider secret を持たない job が canonical Pack の ruleset と Environment / deployment policy を API で読み、上表の対象範囲、適用状態、rule、required reviewer と全ページの policy 種別を検査する。build と provider job はこの検査の PASS に依存する。GitHub の ruleset API は設定を書き換えられる権限がないと `bypass_actors` を返さない。actor 欄を読めない場合は、control/PO が Pack 候補から独立した source 側で承認した設定証跡を、API が示す repository、各 ruleset ID と更新時刻に束縛する。証跡には作成用 ruleset の承認済み actor 集合と、変更防止用 ruleset の空の bypass 集合を記録する。actor 欄の省略を空配列として扱わない。deployment policy の種別が返らない場合も名前から推定せず、同じ独立証跡を Environment ID と更新時刻、policy ID・名前・全件数に束縛して `tag` だと確認する。API を読めない、証跡が欠ける、または不一致の場合は fail-close する。workflow に管理権限を付与しない。[Rulesets API](https://docs.github.com/en/rest/repos/rules#get-a-repository-ruleset) · [Environment API](https://docs.github.com/en/rest/deployments/environments#get-an-environment) · [Deployment policies API](https://docs.github.com/en/rest/deployments/branch-policies#list-deployment-branch-policies)
+
+### job 権限と出力の取り扱い
+
+build と acceptance job は `contents: read` とする。全 acceptance 結果に依存する publication job のみ `contents: write` を持てる。必須結果がすべて完了し PASS になるまで公開を開始してはならない。他の write permission は付与しない。publication の `contents: write` token と audit の `actions: read` token は各 job 内の必要な API 利用に限定する。全 checkout は `persist-credentials: false` とし、依存 Action と reusable workflow はレビュー済みの完全な commit SHA で固定する。token をログ、証跡、artifact、子 job への出力に残さない。PR trigger は設定しない。
 
 唯一の provider credential は `ANTHROPIC_API_KEY` とし、control/PO が `release-acceptance` Environment に登録する。これを参照できるのは個別の real-Claude provider step だけとする。build、publication、dispatch parsing、その他の step に公開しない。provider step 内で、CLI の stdout/stderr と生成証跡を公開前に捕捉し、実 credential の完全一致をメモリ内で走査する。検出時は内容を出す前に処理を止め、値を含まない sanitize 済み理由だけを出す。未検出時に限り、秘密を含まない boolean、件数、case metadata のみを出力する。実 credential の値・形式・prefix は出力、変換、保存しない。
 
@@ -64,21 +78,23 @@ build 後、install/update 前、公開直前の最終 gate、および公開 st
 
 公開を許可するのは、Pack C1 の `Source-Commit` が指す source SHA の `harness-check` が green であり、定義済み acceptance と read-only log audit がすべて完了して PASS、Windows upgrade/rollback/fresh-install 順序が成功し、asset 5 点と外部 anchor が一致し、provider 使用量が予算内の場合だけである。failure、skip、証拠欠落、timeout があれば prerelease を作成しない。
 
+最終 gate は受入完了後、Release を作成または既存 Release を受理する直前に、canonical Pack の exact tag ref から到達する commit を API で解決し直す。受入時の Pack C2 と一致しない、tag がない、または取得不能なら公開・既存 Release の受理を止める。注釈付き tag は tag object と最終 commit を区別し、確定した commit SHA を照合する。
+
 対象 tag に Release が無い場合は、受け入れ済みの asset で prerelease を作成し、既存 release を置き換えたり書き換えたりしない。同じ tag の release がすでにある場合は immutable として扱う。tag、canonical release URL、asset 5 点すべての bytes と digest、manifest、外部 anchor が受け入れ済み候補と完全一致した場合だけ冪等 retry を認める。不一致があれば削除、上書き、二重公開を行わず失敗する。
 
 作成する Release 本文に、既存の公開指示で対象 tag に結び付けられた source issue の comment URL を `publish-record: <canonical comment URL>` として記載する。公開後の照合済み digest は同じ公開記録に接合できる JSON として出力する。
 
-公開後、public release を独立に取得し、asset 5 点の bytes/digest、manifest、anchor、tag、release URL を受け入れ済み候補と照合する。独立検証済みの公開結果だけを、後続 run の過去 release authoritative record にできる。公開前の候補証拠を、自分自身の公開 provenance の確立に使ってはならない。この確認と記録形式は #2136 の post-publication collector 契約と整合させる。
+公開後、public release と canonical Pack の exact tag ref を独立に取得し、asset 5 点の bytes/digest、manifest、anchor、tag、release URL を受け入れ済み候補と照合する。解決した tag の commit は公開記録に束縛した C2 と一致させる。後続 run が前版を採用する際にも同じ照合を繰り返す。取得不能や C2 不一致なら公開検証を失敗させ、その版を前版の正本として採用しない。独立検証済みの公開結果だけを、後続 run の過去 release authoritative record にできる。公開前の候補証拠を、自分自身の公開 provenance の確立に使ってはならない。この確認と記録形式は #2136 の post-publication collector 契約と整合させる。
 
 ## 6. 証跡と test の境界
 
-完了した run の証跡は、workflow run と event、tag/ref/Pack C2、Pack C1 と `Source-Commit`、その source SHA の `harness-check`、過去の公開 record と tag、候補 manifest/provenance、asset 5 点の名前と digest、外部 anchor、Windows consumer identity、upgrade/rollback/fresh の結果、両方の 005B 結果、provider start 数と invocation limit、公開結果、独立した公開後取得を結び付ける。credential や個人情報を記録しない。証拠の欠落または結び付きの欠如は FAIL とする。
+完了した run の証跡は、workflow run と event、tag/ref/Pack C2、前後の tag 解決、ruleset・Environment 検査、正規 Pack PR の exact C2 の承認と Pack C1 の照合、Pack C1 と `Source-Commit`、その source SHA の `harness-check`、過去の公開 record と tag、候補 manifest/provenance、asset 5 点の名前と digest、外部 anchor、Windows consumer identity、upgrade/rollback/fresh の結果、両方の 005B 結果、provider start 数と invocation limit、公開結果、独立した公開後取得を結び付ける。credential や個人情報を記録しない。証拠の欠落または結び付きの欠如は FAIL とする。
 
 対となる L7 は、trigger/ref binding、source template の配布、permission と secret 範囲、provider 予算と安全な出力走査、実 hosted log audit、過去 record の正確な選択、asset と anchor の完全性、実 upgrade の前提、registration 全体の一致、rollback と fresh root の分離、公開 gate、同一 tag の immutability、公開後取得の negative case を定める。静的 test は保守対象 workflow source と mapping を検査し、orchestrator test は gate と副作用を観測する。controlled offline sentinel test は実 hosted log の証拠と区別する。
 
 ## 7. 公開受入の脅威モデル
 
-守る資産は provider の secret、Pack の tag、workflow 正本と配布コピー、公開 Release と5 asset、公開記録、consumer の導入先と復元用の状態である。
+守る資産は provider の secret、publication job の `contents: write` の `GITHUB_TOKEN`、audit job の `actions: read` の `GITHUB_TOKEN`、Pack の tag、workflow 正本と配布コピー、公開 Release と5 asset、公開記録、consumer の導入先と復元用の状態である。
 
 タグを push できる人と dispatch を実行できる人は、候補の受入を起動する。PR 作者と fork は workflow を変更提案できる。依存 Action と hosted runner はビルド・受入・公開の処理を実行する。consumer は公開物を受け取る。信頼境界は source から Pack への配布、Pack の tag と実行 ref の解決、job 間の証跡と asset の受け渡し、secret を受け取る provider step、公開面と consumer の間に置く。
 
@@ -93,7 +109,12 @@ build 後、install/update 前、公開直前の最終 gate、および公開 st
 | 公開後に asset が差し替わる | 公開 endpoint から独立取得した bytes の差を検知し、その版を後続 run の信頼根に採用しない | `CANDIDATE-U-HPR-020` |
 | tag 入力と実行 ref、Pack C2 の一部が食い違う | dispatch event 自体の tag ref を含め、指定、解決した ref、checkout を exact 照合する | `CANDIDATE-U-HPR-002` |
 | 公開記録の出所を別 comment にすり替える | 公開指示に束縛した comment URL を Release 本文へ渡し、collector が公開本文の URL と照合する | `CANDIDATE-U-HPR-023` |
-| 配布した workflow を Pack で直接変更する | `sync-pack` の許可パスを検査し、Pack C1 の workflow blob を追跡済み source template と照合する。不一致なら候補を受け入れない | `CANDIDATE-U-HPR-021` |
+| 配布経路で workflow コピーが正本からずれる | `sync-pack` の allowlist と Pack C1 の workflow blob を追跡済み source template と照合し、配布差分を検知する | `CANDIDATE-U-HPR-021` |
+| Pack を書ける maintainer 以外が変更した workflow を canary tag で起動する | workflow の外で GitHub の tag 作成制限と作成後の変更禁止を適用する。開始時に ruleset と Environment を照合する | `CANDIDATE-U-HPR-032` |
+| 未承認の C2 または別 C1 に結び付いた C2 を候補にする | 正規 Pack PR の exact C2 の承認、実際の親 C1 と差分範囲を検査する | `CANDIDATE-U-HPR-035` |
+| 受入後に tag の指す C2 が変わる | 公開直前に canonical Pack の tag を解決し直し、受入時の C2 と異なる場合は公開しない | `CANDIDATE-U-HPR-033` |
+| 公開後に tag が別 commit を指す | 公開後と次回の前版選択時に実 tag の commit を公開記録の C2 と照合する | `CANDIDATE-U-HPR-034` |
+| checkout に残った credential や依存 Action を経由して publication / audit の token が漏れる | checkout の認証情報を永続化せず、依存 Action の SHA、job ごとの最小 permissions と token の出力境界を検査する | `CANDIDATE-U-HPR-036` |
 | 依存 Action や reusable workflow が移動する ref を読む | 外部の `uses:` をレビュー済みの完全な commit SHA に固定し、未固定や指定 SHA の不一致を拒否する | `CANDIDATE-U-HPR-028` |
 | build や acceptance が公開権限を持つ | `contents: write` を publication job のみに与え、それ以外の書き込み権限を拒否する | `CANDIDATE-U-HPR-004` |
 | Environment が対象外の ref を受け入れる | `release-acceptance` の tag rule と dispatch が対象とする tag ref を検査する | `CANDIDATE-U-HPR-005` |
@@ -102,4 +123,4 @@ build 後、install/update 前、公開直前の最終 gate、および公開 st
 | retry で起動数を初期化する | 同じ run の累積使用数を照合し、上限を証明できない場合は追加起動を拒否する | `CANDIDATE-U-HPR-019` |
 | consumer の install、update または rollback が作業領域外へ書き込む | 実パスで一時作業領域内の使い捨て root を確認し、fresh と upgrade の保存・復元先もその範囲に束縛する | `CANDIDATE-U-HPR-030` |
 
-残余リスクは、GitHub の管理基盤や runner 自体の侵害、tag・Environment・Release を設定できる特権主体による直接変更、レビュー済み Action の内部と依存先の動作である。これらの侵害を検知する oracle は未対応で、同じ基盤上の workflow は管理基盤を独立に検証できない。管理者権限と利用する Action のレビューを信頼の前提に置き、job 権限を限定し、独立の公開照合で後続 run への波及を抑える。secret の値に一致しない変形や外部持ち出しを log probe で検知する oracle も未対応である。raw 出力を公開対象に入れず、実 provider の step を分離することで露出範囲を絞る。実運用開始時はこれらの前提を control が受け入れる。権限や Environment の範囲を広げる必要が生じた場合は control に判断を戻す。
+悪意のある Pack maintainer による tag の初回作成と、設定を変えられる管理者による特権操作は未対応とする。実行 workflow 自身の照合でその workflow の安全を証明できない。PO の即時公開要件により required reviewer は設けず、control/PO による maintainer の権限管理と GitHub 側の ruleset を運用の前提とする。Team や Role を actor に使う場合、その所属の変更は ruleset の更新時刻だけでは観測できないため、control/PO が actor 集合とともに管理する。run をまたいだ provider 使用量の合算上限も未対応とする。1 run の上限を保ち、新しい tag の作成を承認済み maintainer に、既存 tag の再実行を dispatch 権限者に限定する。残余リスクには GitHub の管理基盤や runner 自体の侵害、レビュー済み Action の内部と依存先の動作も含む。これらの侵害を検知する oracle は未対応で、同じ基盤上の workflow は管理基盤を独立に検証できない。管理者権限と利用する Action のレビューを信頼の前提に置き、job 権限を限定し、独立の公開照合で後続 run への波及を抑える。secret の値に一致しない変形や外部持ち出しを log probe で検知する oracle も未対応である。raw 出力を公開対象に入れず、実 provider の step を分離することで露出範囲を絞る。実運用開始時はこれらの前提を control が受け入れる。権限や Environment の範囲を広げる必要が生じた場合は control に判断を戻す。
