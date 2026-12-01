@@ -92,7 +92,7 @@ describe("U-AUTOFIX pure: syntax signature, class A, targets, plan", () => {
 
   it("CANDIDATE-U-AUTOFIX-012: binary, symlink, generated, snapshots, runtime state, biome-ignored are not targets", () => {
     const ctx = {
-      biomeIncludes: ["src/**/*.ts", "!src/ignored.ts"],
+      biomeIncludes: ["src/**/*.ts", "!src/ignored.ts", "!!src/forced.ts"],
       isBinary: false,
       isSymlink: false,
       generated: false,
@@ -104,6 +104,7 @@ describe("U-AUTOFIX pure: syntax signature, class A, targets, plan", () => {
       ["src/a.ts", { isSymlink: true }],
       ["src/a.ts", { generated: true }],
       ["src/ignored.ts", {}],
+      ["src/forced.ts", {}],
       ["tests/__snapshots__/a.snap", {}],
       [".ut-tdd/state/x.json", {}],
       ["src/a.ts.autofix-orig.0123456789ab.xyz", {}],
@@ -332,6 +333,71 @@ describe("U-AUTOFIX range and git states", () => {
     }
   });
 
+  it("CANDIDATE-U-AUTOFIX-012 (jsonc): comments and trailing commas in biome.jsonc do not disable class B", () => {
+    const ctx = makeRepo();
+    try {
+      git(ctx.dir, ["rm", "-q", "biome.json"]);
+      write(
+        ctx.dir,
+        "biome.jsonc",
+        '// comment\n{ /* c */ "files": { "includes": ["src/**/*.ts",], }, "formatter": { "indentStyle": "space" }, }\n',
+      );
+      git(ctx.dir, ["add", "biome.jsonc"]);
+      git(ctx.dir, ["commit", "-q", "-m", "jsonc"]);
+      const base = git(ctx.dir, ["rev-parse", "HEAD"]).trim();
+      commit(ctx.dir, { "src/b.ts": UNFORMATTED });
+      const run = runAutofixInProcess({ cwd: ctx.dir, check: true, base, json: true });
+      expect(parse(run.stdout).wouldFix).toEqual(["src/b.ts"]);
+      expect(run.exitCode).toBe(11);
+    } finally {
+      removeTestTree(ctx.dir);
+    }
+  });
+
+  it("CANDIDATE-U-AUTOFIX-012 (unreadable config): an unparsable biome.json fails closed", () => {
+    const ctx = makeRepo();
+    try {
+      commit(ctx.dir, { "biome.json": "{ not json", "src/b.ts": UNFORMATTED });
+      const run = runAutofixInProcess({ cwd: ctx.dir, check: true, base: ctx.base, json: true });
+      expect(run.exitCode).toBe(1);
+    } finally {
+      removeTestTree(ctx.dir);
+    }
+  });
+
+  it("CANDIDATE-U-AUTOFIX-026 (bom): class A keeps a UTF-8 BOM", () => {
+    const ctx = makeRepo();
+    try {
+      commit(ctx.dir, { "scripts/a.ps1": "﻿Write-Host 'x'" });
+      const run = runAutofixInProcess({ cwd: ctx.dir, check: false, base: ctx.base, json: true });
+      expect(parse(run.stdout).fixed).toHaveLength(1);
+      const bytes = readFileSync(join(ctx.dir, "scripts/a.ps1"));
+      expect([...bytes.subarray(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
+      expect(bytes.toString("utf8").endsWith("\n")).toBe(true);
+    } finally {
+      removeTestTree(ctx.dir);
+    }
+  });
+
+  it("CANDIDATE-U-AUTOFIX-010 (head moved): a target that is no longer HEAD is not written over", () => {
+    const ctx = makeRepo();
+    try {
+      commit(ctx.dir, { "notes/a.txt": "old" });
+      const target = git(ctx.dir, ["rev-parse", "HEAD"]).trim();
+      commit(ctx.dir, { "notes/a.txt": "FOREIGN" });
+      const run = runAutofixInProcess({
+        cwd: ctx.dir,
+        check: false,
+        stdin: `HEAD ${target} refs/heads/main ${ctx.base}\n`,
+        json: true,
+      });
+      expect(parse(run.stdout).mode).toBe("check-only");
+      expect(read(ctx.dir, "notes/a.txt")).toBe("FOREIGN");
+    } finally {
+      removeTestTree(ctx.dir);
+    }
+  });
+
   it("CANDIDATE-U-AUTOFIX-018 (range): an unresolvable base fails closed without writing", () => {
     const ctx = makeRepo();
     try {
@@ -417,6 +483,21 @@ describe("U-AUTOFIX write procedure (non-overwriting)", () => {
     expect(run.outcome).toBe("failed");
     expect(readFileSync(s.file, "utf8")).toBe("old\n");
     expect(listing(s.dir)).toEqual(["a.ts"]);
+  });
+
+  it("CANDIDATE-U-AUTOFIX-021 (foreign temp): a temp file this run did not create is never removed", () => {
+    const s = scratch();
+    const foreign = join(s.dir, "a.ts.autofix-tmp.foreign");
+    writeFileSync(foreign, "FOREIGN TEMP");
+    const failed = writeWithBackup(s.file, "new\n", s.hash, "lf", {
+      beforeWrite: () => {
+        throw new Error("disk full");
+      },
+    });
+    expect(failed.outcome).toBe("failed");
+    expect(readFileSync(foreign, "utf8")).toBe("FOREIGN TEMP");
+    expect(writeWithBackup(s.file, "new\n", s.hash, "lf").outcome).toBe("fixed");
+    expect(readFileSync(foreign, "utf8")).toBe("FOREIGN TEMP");
   });
 
   it("CANDIDATE-U-AUTOFIX-026 (crlf write): the fixed text uses the checkout line ending", () => {

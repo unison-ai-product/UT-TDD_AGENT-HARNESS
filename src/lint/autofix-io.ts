@@ -118,15 +118,42 @@ export function resolveRanges(
   return ranges;
 }
 
-function biomeIncludes(root: string): string[] {
+/** JSONC のコメントと末尾 comma を除く (文字列の中は触らない)。 */
+function stripJsonc(src: string): string {
+  let out = "";
+  let i = 0;
+  while (i < src.length) {
+    const c = src[i];
+    const n = src[i + 1];
+    if (c === '"') {
+      let j = i + 1;
+      while (j < src.length && src[j] !== '"') j += src[j] === "\\" ? 2 : 1;
+      out += src.slice(i, j + 1);
+      i = j + 1;
+    } else if (c === "/" && n === "/") {
+      while (i < src.length && src[i] !== "\n") i++;
+    } else if (c === "/" && n === "*") {
+      const end = src.indexOf("*/", i + 2);
+      i = end < 0 ? src.length : end + 2;
+    } else {
+      out += c;
+      i++;
+    }
+  }
+  return out.replace(/,(\s*[}\]])/g, "$1");
+}
+
+/** 設定を読めないときは null (対象なしとして成功させない)。 */
+function biomeIncludes(root: string): string[] | null {
   for (const name of ["biome.json", "biome.jsonc"]) {
     const path = join(root, name);
     if (!existsSync(path)) continue;
     try {
-      const parsed = JSON.parse(readFileSync(path, "utf8")) as { files?: { includes?: string[] } };
+      const raw = readFileSync(path, "utf8").replace(/^﻿/, "");
+      const parsed = JSON.parse(stripJsonc(raw)) as { files?: { includes?: string[] } };
       return parsed.files?.includes ?? [];
     } catch {
-      return [];
+      return null;
     }
   }
   return DEFAULT_INCLUDES;
@@ -238,16 +265,27 @@ export function writeWithBackup(
 ): { outcome: WriteOutcome; backup?: string } {
   const current = existsSync(abs) ? sha256(readFileSync(abs)) : "";
   if (current !== evalHash) return { outcome: "skippedChanged" };
-  const tmp = `${abs}.autofix-tmp.${rand()}`;
+  let tmp = `${abs}.autofix-tmp.${rand()}`;
+  let tmpOwned = false;
   const backup = reserveBackup(abs, evalHash.slice(0, 12));
   if (backup === null) return { outcome: "failed" };
   try {
     hooks.beforeWrite?.();
-    writeFileSync(tmp, eol === "crlf" ? text.replaceAll("\n", "\r\n") : text, { flag: "wx" });
+    const body = eol === "crlf" ? text.replaceAll("\n", "\r\n") : text;
+    for (let attempt = 0; ; attempt++) {
+      try {
+        writeFileSync(tmp, body, { flag: "wx" });
+        tmpOwned = true;
+        break;
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "EEXIST" || attempt >= 8) throw error;
+        tmp = `${abs}.autofix-tmp.${rand()}`;
+      }
+    }
     renameSync(abs, backup);
     hooks.afterRename?.();
   } catch {
-    rmSync(tmp, { force: true });
+    if (tmpOwned) rmSync(tmp, { force: true });
     if (existsSync(abs) || !existsSync(backup)) rmSync(backup, { force: true });
     else renameSync(backup, abs);
     return { outcome: "failed" };
@@ -339,6 +377,7 @@ function evaluateRange(
   ]);
   if (listed === null) return failure("autofix-range-unavailable", range.base.slice(0, 12), mode);
   const includes = biomeIncludes(root);
+  if (includes === null) return failure("autofix-tool-unavailable", "biome.json", mode);
   for (const path of listed.toString("utf8").split("\0").filter(Boolean)) {
     try {
       evaluateFile(root, range, path, mode, includes, tools, result);
@@ -396,6 +435,14 @@ function evaluateFile(
     result.skippedDirty.push(path);
     return;
   }
+  // 書く直前にも、対象が HEAD のままで、評価した blob が HEAD の blob と同じことを確かめる。
+  if (
+    gitText(root, ["rev-parse", "HEAD"]) !== range.target ||
+    (gitText(root, ["ls-tree", "HEAD", "--", path]) ?? "") !== entry
+  ) {
+    result.skippedChanged.push(path);
+    return;
+  }
   const written = writeWithBackup(abs, plan.fixedText, evalHash, worktreeEol(root, path));
   if (written.outcome === "fixed") {
     result.fixed.push(entryResult);
@@ -415,7 +462,7 @@ function relativeTo(root: string, abs: string): string {
 
 function decodeUtf8(bytes: Buffer): string | null {
   try {
-    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
   } catch {
     return null;
   }

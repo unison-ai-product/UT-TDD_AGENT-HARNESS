@@ -105,7 +105,8 @@ export type BiomeStatus = "included" | "ignored" | "other";
 export function biomeStatus(path: string, includes: readonly string[]): BiomeStatus {
   if (matchesBiomeIncludes(path, includes)) return "included";
   const negated = includes.some(
-    (pattern) => pattern.startsWith("!") && matchesBiomeIncludes(path, [pattern.slice(1)]),
+    (pattern) =>
+      pattern.startsWith("!") && matchesBiomeIncludes(path, [pattern.replace(/^!+/, "")]),
   );
   return negated ? "ignored" : "other";
 }
@@ -125,7 +126,7 @@ export function matchesBiomeIncludes(path: string, includes: readonly string[]):
   let included = false;
   for (const pattern of includes) {
     const negated = pattern.startsWith("!");
-    if (toRegExp(negated ? pattern.slice(1) : pattern).test(path)) included = !negated;
+    if (toRegExp(negated ? pattern.replace(/^!+/, "") : pattern).test(path)) included = !negated;
   }
   return included;
 }
