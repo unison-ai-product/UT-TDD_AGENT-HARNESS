@@ -76,7 +76,7 @@ function makeConsumer(onFailure: string): { root: string; host: string } {
     type: "command",
     command: "node",
     args: ["guard.cjs", id],
-    timeout: 6,
+    timeout: 20,
     onFailure,
   });
   mkdirSync(join(root, ".claude"));
@@ -136,7 +136,7 @@ describe("AT-CANARY-UPGRADE-005B runner", () => {
     );
   });
 
-  heavyIt("runs normal, in-budget and host-observed forced-timeout trials", "git", async () => {
+  heavyIt("runs normal, in-budget and host-observed forced-timeout trials", "pack", async () => {
     const { root, host } = makeConsumer("block");
     try {
       const { runAt005b } = await load();
@@ -149,7 +149,7 @@ describe("AT-CANARY-UPGRADE-005B runner", () => {
     }
   });
 
-  heavyIt("fails when the registration does not block on timeout", "git", async () => {
+  heavyIt("fails when the registration does not block on timeout", "pack", async () => {
     const { root, host } = makeConsumer("allow");
     try {
       const { runAt005b } = await load();

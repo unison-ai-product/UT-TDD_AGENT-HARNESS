@@ -72,7 +72,7 @@ export function normalCases(guard, root) {
   ];
 }
 
-// Descendants of a pid as [{ pid, match }], where match says whether the process command line contains `needle`.
+// Descendants of a pid as [{ pid, ppid, match }], where match says whether the process command line contains `needle`.
 // The process table is walked inside the shell and only pid and the match flag leave it: no command line is
 // read into this process or printed. Throws when the walk fails: an unreadable table must never look like
 // "no children".
@@ -84,13 +84,13 @@ export function descendants(rootPid, needle) {
     "while ($queue.Count -gt 0) { $p = $queue[0]; $queue = @($queue | Select-Object -Skip 1);" +
     "foreach ($c in ($all | Where-Object { $_.ParentProcessId -eq $p })) { if (-not $seen.ContainsKey($c.ProcessId)) {" +
     "$seen[$c.ProcessId] = $true; $queue += [int]$c.ProcessId;" +
-    "$out += [pscustomobject]@{ pid = [int]$c.ProcessId; match = ([string]$c.CommandLine).Contains($env:AT005B_NEEDLE) } } } };" +
+    "$out += [pscustomobject]@{ pid = [int]$c.ProcessId; ppid = [int]$c.ParentProcessId; match = ([string]$c.CommandLine).Contains($env:AT005B_NEEDLE) } } } };" +
     "ConvertTo-Json -InputObject @($out) -Compress";
   const listing = win
     ? spawnSync("pwsh", ["-NoProfile", "-Command", script], { encoding: "utf8", windowsHide: true, env })
     : spawnSync("ps", ["-eo", "pid=,ppid=,args="], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
   if (listing.status !== 0 || !listing.stdout.trim()) throw new Error("process-table-unavailable");
-  if (win) return JSON.parse(listing.stdout).map((r) => ({ pid: r.pid, match: r.match === true }));
+  if (win) return JSON.parse(listing.stdout).map((r) => ({ pid: r.pid, ppid: r.ppid, match: r.match === true }));
   // POSIX: only pid, ppid and the match flag are kept from each line; the command line is dropped at once.
   const rows = listing.stdout
     .trim()
@@ -105,7 +105,7 @@ export function descendants(rootPid, needle) {
     const parent = queue.shift();
     for (const r of rows)
       if (r.ppid === parent && !found.some((f) => f.pid === r.pid)) {
-        found.push({ pid: r.pid, match: r.match });
+        found.push({ pid: r.pid, ppid: r.ppid, match: r.match });
         queue.push(r.pid);
       }
   }
@@ -275,7 +275,19 @@ function runHostTimeout({ root, claude, guard, registered, delayModule, over, mo
     let done = false;
     const snapshot = () => {
       try {
-        for (const r of descendants(child.pid, guard.id)) if (r.match && !hookPids.includes(r.pid)) hookPids.push(r.pid);
+        // Remember every process whose command line names the guard AND every descendant of one (a guard's own
+        // git or helper children), so a child that outlives its parent is still checked after the result.
+        const rows = descendants(child.pid, guard.id);
+        const kept = new Set(hookPids);
+        for (let grew = true; grew; ) {
+          grew = false;
+          for (const r of rows)
+            if (!kept.has(r.pid) && (r.match || kept.has(r.ppid))) {
+              kept.add(r.pid);
+              grew = true;
+            }
+        }
+        hookPids = [...kept];
       } catch {
         treeUnavailable = true;
       }
