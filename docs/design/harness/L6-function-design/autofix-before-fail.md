@@ -87,19 +87,20 @@ C は「整形だけ」ではない。結果は `classes` に `"C"` として出
 5. **書く** (他者の編集を上書きしない手順):
    1. 評価時の working tree の hash を取り直し、一致しなければ `skippedChanged` で書かない。
    2. 直した text を、working tree の行末に直して、同じ directory の一時 file へ書く。
-   3. 対象 file を、**毎回新しい一意な退避名** (`<path>.autofix-orig.<乱数>`、既存と衝突したら乱数を替えて再試行。以前の conflict で残った退避は決して上書きしない) へ rename する (atomic)。
+   3. 対象 file を、**毎回新しい一意な退避名** (`<path>.autofix-orig.<評価時 hash の先頭 12 桁>.<乱数>`、既存と衝突したら乱数を替えて再試行。以前の conflict で残った退避は決して上書きしない) へ rename する (atomic)。
    4. 退避した file の hash を取り、評価時と一致しなければ、他者の編集が入っている。退避を元の path へ戻すときは **上書きしない方法** (hard link を作ってから退避を消す) を使い、対象 path に他者の file が既にあれば両方を残す。どちらでも `autofix-conflict` として退避名を報告し、一時 file は消す。上書きしない。
-   5. 一致したら、一時 file を対象 path へ **既存を上書きしない** 方法 (hard link を作る) で置く。置けなければ (他者が先に作った) 4 と同じ `autofix-conflict`。置けたら、**退避を消す前にもう一度退避の hash を取る**。評価時と違えば (他者が元の file のハンドルを開いたまま書き、編集が退避側に入った) 退避を消さず、`autofix-conflict` として退避名を報告する (対象 path は直した内容になり、他者の編集は退避に残る)。一致したときだけ、一時 file と退避を消す。
-   6. 書き込みの失敗は元の file を残し、`autofix-write-failed`。
+   5. 一致したら、一時 file を対象 path へ **既存を上書きしない** 方法 (hard link を作る) で置く。置けなければ (他者が先に作った) 4 と同じ `autofix-conflict`。置けたら、**退避はこの実行では消さない**。結果の `backups` に退避名を載せ、一時 file だけを消す。
+   6. 退避の後始末は **次の実行の最初** (範囲の評価より前) に行う。対象 path に対応する `<path>.autofix-orig.*` を探し、退避の内容の hash が名前に埋めた評価時 hash と一致するものだけを消す。一致しない退避 (他者が元のハンドルを開いたまま、置いた後に書いた編集が入っている) は消さず、`autofix-conflict` として退避名を報告する (対象 path は直した内容、他者の編集は退避に残る)。
+   7. 書き込みの失敗は元の file を残し、`autofix-write-failed`。
 
-   書く前の hash の再確認と退避の間、および最後の hash 確認と退避の削除の間には、極小の窓が残る。窓の間に入った編集は、4 と 5 の退避の hash 確認で検出し、退避に残して失わせない。最後の確認と削除の間の書き込みまでは保証しない (限界。§7)。
+   保証は「退避の hash を確認した時点までに入った編集を失わせない」であり、その時点より後に、他者が古いハンドルへ書いた編集までは保証しない (限界。§7)。退避を次の実行まで残すのは、この限界の窓を、書いた直後から次の実行の確認までへ広げて検出を確実にするためである。退避は untracked の file なので、Green で `.gitignore` に `*.autofix-orig.*` を足し、対象 file の選定 (§3 の対象外) にも含める。
 6. **しないこと**: `git add`、`git commit`、`git stash`、`git checkout`、`git reset`。hook の中で `ut-tdd doctor` を呼ばない (singleton のため)。出力に file の中身を含めない (secret の混入を防ぐ)。
 
 冪等性は 3 段で定める。(i) 直した text に対する `planAutofix` は、何も直さない。(ii) 直した後、commit 前の再実行は `pending` (終了コード 10) で、書き込みは 0 回。(iii) 直した file を commit した後の再実行は、終了コード 0。
 
 ## 5. 結果と終了コード
 
-`AutofixResult = { schema_version: "autofix-result.v1"; mode: "write" | "check-only"; fixed: Fixed[]; pending: Fixed[]; wouldFix: string[]; skippedDirty: string[]; skippedChanged: string[]; unfixable: { path: string; rule: string }[]; ok: boolean }`、`Fixed = { path: string; classes: ("A" | "B" | "C")[] }`。path は repo 相対 `/` 区切り、昇順。`ok` は `unfixable` が 0 件のときだけ true (直した file は fail ではない)。
+`AutofixResult = { schema_version: "autofix-result.v1"; mode: "write" | "check-only"; fixed: Fixed[]; pending: Fixed[]; backups: string[]; wouldFix: string[]; skippedDirty: string[]; skippedChanged: string[]; unfixable: { path: string; rule: string }[]; ok: boolean }`、`Fixed = { path: string; classes: ("A" | "B" | "C")[] }`。path は repo 相対 `/` 区切り、昇順。`ok` は `unfixable` が 0 件のときだけ true (直した file は fail ではない)。
 
 終了コードは次の優先順で 1 つだけ決まる (上が優先)。
 
@@ -133,7 +134,7 @@ pre-push と CI の扱い: 終了コードが 0 以外なら、どちらも止�
 ## 7. 不変条件と限界
 
 - Pre: 入力は repo 相対 path の列、各 blob の text、`.gitattributes` の行末規則、clean / dirty の判定、対象 sha と `HEAD`、mode。
-- Post: 書いた file はすべて §3 のクラス A、B、C の検証を満たす。stage、commit、他 file の書き換えは起きない。他者の編集を上書きして失わせない。同じ入力から同じ出力。
+- Post: 書いた file はすべて §3 のクラス A、B、C の検証を満たす。stage、commit、他 file の書き換えは起きない。退避の hash を確認した時点までに入った他者の編集を失わせない (それより後の古いハンドルへの書き込みは §4 の 5 の限界)。同じ入力から同じ出力。
 - 限界: `git push --no-verify` と `core.hooksPath` 未設定では hook は動かない。ローカルは便利機能であり、本当の門は CI の `ut-tdd autofix --check` である (§8)。Biome の version が変わると整形結果が変わるので、`package.json` の固定 version (`2.4.15`) を使う。クラス C は Biome の safe 分類を信頼する (構文署名では証明しない)。型の整合は CI の typecheck が受け持つ。書く前の再確認と退避の間の窓は §4 の 5 のとおり。
 
 ## 8. 配線と段階
