@@ -1,7 +1,7 @@
 /**
  * 受領が review 依頼に対する受領として受け入れられるかの、純粋な対応づけ判定。
- * review-dispatch.ts の `analyzeRequest` と同じ条件 (識別の一致・別 family・依頼以後・現在以前) を、
- * 滞留の検出 (src/handover/stall-detection.ts) が参照できる形にしたもの。
+ * review-dispatch.ts の `analyzeRequest` と、滞留の検出 (src/handover/stall-detection.ts) が共有する
+ * 条件 (識別の一致・別 family・依頼以後・現在以前) と、時刻の読み方。
  * 受領の中身 (kind、verdict、blockingFindings) の検証はここでは行わない。
  */
 import type { ReviewReceipt, ReviewRequest } from "./review-dispatch.ts";
