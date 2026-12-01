@@ -230,12 +230,13 @@ function findBackups(root: string): string[] {
 }
 
 /** 退避の後始末 (実行ごとに 1 度、評価の前)。write mode では hash 一致のものだけ消し、check-only は報告だけ。 */
-function settleBackups(
-  root: string,
-  mode: AutofixResult["mode"],
-  result: AutofixResult,
-  notices: string[],
-): void {
+function settleBackups(input: {
+  root: string;
+  mode: AutofixResult["mode"];
+  result: AutofixResult;
+  notices: string[];
+}): void {
+  const { root, mode, result, notices } = input;
   for (const rel of findBackups(root)) {
     const match = BACKUP_NAME.exec(basename(rel));
     const hash = match?.[2] ?? "";
@@ -255,9 +256,9 @@ function settleBackups(
 function evaluateRange(
   root: string,
   range: Range,
-  opts: AutofixOptions,
-  tools: AutofixTools,
+  input: { opts: AutofixOptions; tools: AutofixTools },
 ): AutofixResult {
+  const { opts, tools } = input;
   const head = gitText(root, ["rev-parse", "HEAD"]);
   const mode: AutofixResult["mode"] = !opts.check && range.target === head ? "write" : "check-only";
   const result = emptyResult(mode);
@@ -273,7 +274,7 @@ function evaluateRange(
   if (includes === null) return failure("autofix-tool-unavailable", "biome.json", mode);
   for (const path of listed.toString("utf8").split("\0").filter(Boolean)) {
     try {
-      evaluateFile(root, range, path, mode, includes, tools, result);
+      evaluateFile({ root, range, mode, includes, tools, result }, path);
     } catch {
       result.unfixable.push({ path, rule: "autofix-tool-unavailable" });
     }
@@ -282,14 +283,17 @@ function evaluateRange(
 }
 
 function evaluateFile(
-  root: string,
-  range: Range,
+  ctx: {
+    root: string;
+    range: Range;
+    mode: AutofixResult["mode"];
+    includes: string[];
+    tools: AutofixTools;
+    result: AutofixResult;
+  },
   path: string,
-  mode: AutofixResult["mode"],
-  includes: string[],
-  tools: AutofixTools,
-  result: AutofixResult,
 ): void {
+  const { root, range, mode, includes, tools, result } = ctx;
   const entry = gitText(root, ["ls-tree", range.target, "--", path]) ?? "";
   const blob = git(root, ["show", `${range.target}:${path}`]);
   if (blob === null) return;
@@ -305,7 +309,7 @@ function evaluateFile(
     result.unfixable.push({ path, rule: "readability" });
     return;
   }
-  const plan = planFile(path, text, target.classes, tools);
+  const plan = planFile(path, text, { classes: target.classes, tools });
   result.unfixable.push(...plan.unfixable);
   if (plan.fixedText === null) return;
   const entryResult = { path, classes: plan.classes };
@@ -336,7 +340,7 @@ function evaluateFile(
     result.skippedChanged.push(path);
     return;
   }
-  const written = writeWithBackup(abs, plan.fixedText, evalHash, worktreeEol(root, path));
+  const written = writeWithBackup({ abs, evalHash, eol: worktreeEol(root, path) }, plan.fixedText);
   if (written.outcome === "fixed") {
     result.fixed.push(entryResult);
     if (written.backup !== undefined) result.backups.push(relativeTo(root, written.backup));
@@ -384,10 +388,10 @@ export function runAutofix(opts: AutofixOptions): {
   const cleanup = emptyResult(anyWrite ? "write" : "check-only");
   const notices: string[] = [];
   try {
-    settleBackups(root, cleanup.mode, cleanup, notices);
+    settleBackups({ root, mode: cleanup.mode, result: cleanup, notices });
   } catch {
     cleanup.unfixable.push({ path: "(backups)", rule: "autofix-tool-unavailable" });
   }
-  const results = [cleanup, ...ranges.map((range) => evaluateRange(root, range, opts, tools))];
+  const results = [cleanup, ...ranges.map((range) => evaluateRange(root, range, { opts, tools }))];
   return render(mergeResults(results), [...new Set(notices)]);
 }

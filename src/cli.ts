@@ -23,7 +23,6 @@ import { parse as parseYaml } from "yaml";
 import { catalogAutomationAssets } from "./assets/catalog.ts";
 import { loadBranchAudit, renderBranchAudit } from "./audit/branches.ts";
 import { renderQualityAudit, runQualityAudit } from "./audit/quality.ts";
-import { registerAutofixCommands } from "./cli/autofix.ts";
 import {
   adapterExecutionEnv,
   executeAdapterPlanForCli,
@@ -3533,7 +3532,6 @@ githubPolicy
 
 registerFeedbackCommands(program);
 registerPrMergeCommands(program);
-registerAutofixCommands(program);
 registerForwardWorkflowCommands(program);
 
 program

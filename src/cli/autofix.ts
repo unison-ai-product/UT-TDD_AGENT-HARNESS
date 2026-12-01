@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import type { Command } from "commander";
 import { runAutofix } from "../lint/autofix-io.ts";
 
-/** 落とす前の自動修正 (`ut-tdd autofix`、UTV4-FR-084)。Registered from src/cli.ts. */
+/** 落とす前の自動修正 (`ut-tdd autofix`、UTV4-FR-084)。Registered from src/cli/lint-gates.ts. */
 export function registerAutofixCommands(program: Command): void {
   program
     .command("autofix")

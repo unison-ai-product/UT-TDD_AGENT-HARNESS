@@ -196,9 +196,9 @@ function readabilityRules(path: string, text: string): string[] {
 export function planFile(
   path: string,
   blobText: string,
-  classes: readonly AutofixClass[],
-  tools: AutofixTools,
+  input: { classes: readonly AutofixClass[]; tools: AutofixTools },
 ): FilePlan {
+  const { classes, tools } = input;
   const none = (rule: string): FilePlan => ({
     fixedText: null,
     classes: [],

@@ -90,12 +90,11 @@ function createTmp(abs: string, body: string, hooks: WriteHooks): string {
  * conflict で退避を残したときだけ `backup` を返す。原本は、必ず対象 path か退避のどちらかに残る。
  */
 export function writeWithBackup(
-  abs: string,
+  target: { abs: string; evalHash: string; eol: "lf" | "crlf" },
   text: string,
-  evalHash: string,
-  eol: "lf" | "crlf",
   hooks: WriteHooks = {},
 ): { outcome: WriteOutcome; backup?: string } {
+  const { abs, evalHash, eol } = target;
   const current = existsSync(abs) ? sha256(readFileSync(abs)) : "";
   if (current !== evalHash) return { outcome: "skippedChanged" };
   let tmp = "";
