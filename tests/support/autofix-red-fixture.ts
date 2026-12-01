@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 
 /**
  * FR-084 / AC-100 の Red 用 fixture。凍結済み L6 `autofix-before-fail.md` の CLI 契約
@@ -10,7 +10,7 @@ import { dirname, join } from "node:path";
  */
 export const AUTOFIX_SCHEMA = "autofix-result.v1";
 
-const cliPath = join(process.cwd(), "src", "cli.ts");
+const cliPath = resolve("src", "cli.ts");
 const gitEnv = {
   ...process.env,
   GIT_AUTHOR_NAME: "t",
@@ -119,11 +119,26 @@ const FORBIDDEN_GIT = new Set([
 export function gitSubcommands(traceText: string): string[] {
   const names: string[] = [];
   for (const line of traceText.split(/\r?\n/)) {
-    const m =
-      /(?:built-in|run_command|exec): "?git(?:-|"?\s+(?:-[-\w]+(?:[= ]\S+)?\s+)*)([a-z][a-z-]*)/.exec(
-        line,
-      );
-    if (m?.[1] !== undefined) names.push(m[1]);
+    const marker = /(?:built-in|run_command|exec): /.exec(line);
+    if (marker === null) continue;
+    const tokens = line
+      .slice(marker.index + marker[0].length)
+      .split(" ")
+      .map((token) => token.replaceAll('"', ""))
+      .filter((token) => token !== "");
+    const first = tokens[0] ?? "";
+    if (first.startsWith("git-")) {
+      names.push(first.slice(4));
+      continue;
+    }
+    if (first !== "git") continue;
+    let index = 1;
+    while ((tokens[index] ?? "").startsWith("-")) {
+      const option = tokens[index] ?? "";
+      index += ["-c", "-C"].includes(option) ? 2 : 1;
+    }
+    const name = tokens[index];
+    if (name !== undefined) names.push(name);
   }
   return names;
 }
