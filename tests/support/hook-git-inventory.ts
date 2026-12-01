@@ -4,7 +4,7 @@ import { collectHookGitClosure } from "./hook-git-entry-closure.ts";
 
 import { type HookGitFileExemption, isExemptHookGitSite } from "./hook-git-file-exemptions.ts";
 
-export const hookReadOnlyGitPath = "src/runtime/hook-read-only-git.ts";
+export const hookReadOnlyGitPath = "src/git/hook-read-only-git.ts";
 const runnerName = "runHookReadOnlyGit";
 const nativeModules = new Set(["child_process", "node:child_process"]);
 const runnerExecutors = new Set(["execFile", "execFileSync", "spawn", "spawnSync"]);

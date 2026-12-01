@@ -8,7 +8,7 @@ export interface SourceFixture {
 }
 
 export function runnerReferenceCorpus(): SourceFixture[] {
-  const direct = `import { runHookReadOnlyGit } from "./runtime/hook-read-only-git.ts";`;
+  const direct = `import { runHookReadOnlyGit } from "./git/hook-read-only-git.ts";`;
   const reason = "runner is available only as a direct named import and call";
   const source = (body: string) => `${direct}\n${body}`;
   const cases: SourceFixture[] = [
@@ -78,7 +78,7 @@ export function runnerReferenceCorpus(): SourceFixture[] {
     {
       name: "import alias",
       source:
-        'import { runHookReadOnlyGit as run } from "./runtime/hook-read-only-git.ts";\nrun(["status"]);',
+        'import { runHookReadOnlyGit as run } from "./git/hook-read-only-git.ts";\nrun(["status"]);',
       line: 1,
       symbol: "runHookReadOnlyGit",
       reason,
@@ -86,28 +86,28 @@ export function runnerReferenceCorpus(): SourceFixture[] {
     {
       name: "namespace import and property use",
       source:
-        'import * as runner from "./runtime/hook-read-only-git.ts";\nrunner.runHookReadOnlyGit(["status"]);',
+        'import * as runner from "./git/hook-read-only-git.ts";\nrunner.runHookReadOnlyGit(["status"]);',
       line: 2,
       symbol: "runHookReadOnlyGit",
       reason,
     },
     {
       name: "named re-export",
-      source: 'export { runHookReadOnlyGit } from "./runtime/hook-read-only-git.ts";',
+      source: 'export { runHookReadOnlyGit } from "./git/hook-read-only-git.ts";',
       line: 1,
       symbol: "runHookReadOnlyGit",
       reason,
     },
     {
       name: "star re-export",
-      source: 'export * from "./runtime/hook-read-only-git.ts";',
+      source: 'export * from "./git/hook-read-only-git.ts";',
       line: 1,
       symbol: "runHookReadOnlyGit",
       reason,
     },
     {
       name: "namespace re-export",
-      source: 'export * as runner from "./runtime/hook-read-only-git.ts";',
+      source: 'export * as runner from "./git/hook-read-only-git.ts";',
       line: 1,
       symbol: "runHookReadOnlyGit",
       reason,

@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, lstatSync, realpathSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
-import { runHookReadOnlyGit } from "../runtime/hook-read-only-git.ts";
+import { runHookReadOnlyGit } from "../git/hook-read-only-git.ts";
 import {
   loadProjectIdentityFromHead,
   PROJECT_IDENTITY_COMMIT_RECOVERY_COMMANDS,

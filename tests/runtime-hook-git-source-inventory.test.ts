@@ -62,7 +62,7 @@ const runner = [
   "}",
 ].join("\n");
 
-const runnerImport = `import { runHookReadOnlyGit } from "./runtime/hook-read-only-git.ts";`;
+const runnerImport = `import { runHookReadOnlyGit } from "./git/hook-read-only-git.ts";`;
 
 describe("hook Git launch inventory", () => {
   let entries: string[] = [];

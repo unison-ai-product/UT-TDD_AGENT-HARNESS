@@ -47,7 +47,7 @@ canary.10 の work-guard で起動した `git status --porcelain` は、読み�
 
 閉包内にある `child_process` と `node:child_process` の specifier、`getBuiltinModule`、`runHookReadOnlyGit` の出現は原則すべて finding にする。許す形は次の三つに限る。
 
-1. `src/runtime/hook-read-only-git.ts` が正規 runner を宣言し、子プロセス API を一度だけ import して一度だけ Git を起動する。
+1. `src/git/hook-read-only-git.ts` が正規 runner を宣言し、子プロセス API を一度だけ import して一度だけ Git を起動する。
 2. 利用側が正規 runner を別名なしで named import し、callee の位置で `runHookReadOnlyGit(...)` と直接呼ぶ。
 3. `child_process` の named import を直接呼び、第1引数に Git と shell 以外の実行ファイルを文字列リテラルで渡す。`shell: true` は許可しない。例は `execFileSync("gh", ...)` と `spawn("node", ...)`。`git`・`git.exe`、`bash`・`sh`・`cmd`・`cmd.exe`・`powershell`・`pwsh`、非リテラル、コマンド文字列を取る `exec` と `execSync` は finding にする。[許可形 (c) の決定](https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/1078#issuecomment-7277491599)
 

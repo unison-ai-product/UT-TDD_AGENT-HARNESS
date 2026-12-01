@@ -50,6 +50,7 @@ import { registerForwardWorkflowCommands } from "./forward/adapters/cli-registra
 import { evaluateGateReview, loadReviewChecklistIfPresent } from "./gate/review-tier.ts";
 import { formatGateRunEvidenceWarning, writeGateRunEvidence } from "./gate/run-evidence.ts";
 import { evaluateStaticGate } from "./gate/static.ts";
+import { runHookReadOnlyGit } from "./git/hook-read-only-git.ts";
 import { runChangeLaneClassification, SystemGitDiffNamesPort } from "./github/change-lane.ts";
 import { runDesignProtectionCommand } from "./github/design-protection.ts";
 import { GH_COMMAND_TIMEOUT_MS, ghCommandEnv } from "./github/gh-command.ts";
@@ -153,7 +154,6 @@ import {
 import { emitClaudeVersionWarning } from "./runtime/claude-version-warning.ts";
 import { detectMode, nextActionForMode, type RuntimeDetection } from "./runtime/detect.ts";
 import { scanDanglingStops } from "./runtime/forced-stop.ts";
-import { runHookReadOnlyGit } from "./runtime/hook-read-only-git.ts";
 import {
   createNodeInvocation,
   runNodeInvocationProbe,
@@ -470,7 +470,6 @@ function attemptEscalationBlock(repoRoot: string, currentSessionId?: string): st
   }
 }
 
-/** DB state、HEAD、actionable、memory を固定4段で返す。各入力は fail-open。 */
 function recentHeadCommits(repoRoot: string, limit = 5): string[] {
   try {
     const output = runHookReadOnlyGit(["log", `-${limit}`, "--format=%h %s"], {

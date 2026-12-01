@@ -128,7 +128,7 @@ describe("HGIT-006 runtime Git environment regression", () => {
         ({ args, site }) =>
           args.includes("status") &&
           args.includes("--porcelain") &&
-          site?.path === "src/runtime/hook-read-only-git.ts" &&
+          site?.path === "src/git/hook-read-only-git.ts" &&
           Number.isSafeInteger(site.line) &&
           site.line > 0,
       ),
@@ -143,8 +143,6 @@ describe("HGIT-006 runtime Git environment regression", () => {
     const calls = runs.flatMap(({ calls }) => calls);
     expect(calls.length).toBeGreaterThan(0);
     expect(calls.every(({ optionalLocks }) => optionalLocks === "0")).toBe(true);
-    expect(calls.every(({ site }) => site?.path === "src/runtime/hook-read-only-git.ts")).toBe(
-      true,
-    );
+    expect(calls.every(({ site }) => site?.path === "src/git/hook-read-only-git.ts")).toBe(true);
   });
 });

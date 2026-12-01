@@ -12,6 +12,7 @@ import {
 } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { runHookReadOnlyGit } from "../git/hook-read-only-git.ts";
 import type { MemoryEntry } from "../memory/index.ts";
 import { isCanonicalMemorySourcePath } from "../memory/service.ts";
 import { ensureDir } from "../shared/fs.ts";
@@ -23,7 +24,6 @@ import {
   parseClaudeWakeGeneration,
   validateClaudeWakeClaimAuthority,
 } from "./claude-wake-generation-upgrade.ts";
-import { runHookReadOnlyGit } from "./hook-read-only-git.ts";
 import { requireProjectMemoryRoot } from "./project-memory-root.ts";
 
 export const CLAUDE_INBOX_SCHEMA = "ut-tdd.claude-inbox/v3" as const;

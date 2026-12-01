@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { basename, join } from "node:path";
-import { runHookReadOnlyGit } from "../../runtime/hook-read-only-git.ts";
+import { runHookReadOnlyGit } from "../../git/hook-read-only-git.ts";
 import type { TargetRegistry } from "../domain/target-resolver.ts";
 import { parseStrictMarkdownTable } from "./strict-markdown-table.ts";
 

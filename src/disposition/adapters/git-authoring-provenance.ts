@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { runHookReadOnlyGit } from "../../runtime/hook-read-only-git.ts";
+import { runHookReadOnlyGit } from "../../git/hook-read-only-git.ts";
 import type { AuthoringProvenancePort } from "../ports/authoring-provenance.ts";
 
 export class GitAuthoringProvenance implements AuthoringProvenancePort {

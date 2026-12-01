@@ -22,7 +22,7 @@
 import "../../src/runtime/windows-hide.ts";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { runHookReadOnlyGit } from "../../src/runtime/hook-read-only-git.ts";
+import { runHookReadOnlyGit } from "../../src/git/hook-read-only-git.ts";
 import { fileURLToPath } from "node:url";
 import {
   evaluateWorkGuard,

@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { runHookReadOnlyGit } from "../runtime/hook-read-only-git.ts";
+import { runHookReadOnlyGit } from "../git/hook-read-only-git.ts";
 import type { DependencyDriftResult } from "./dependency-drift.ts";
 
 export interface ChangeImpactInput {
