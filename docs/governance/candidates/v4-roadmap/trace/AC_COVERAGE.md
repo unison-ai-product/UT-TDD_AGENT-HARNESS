@@ -51,8 +51,8 @@
 | UTV4-AC-041 | UTV4-FR-030 (撤回) | R05 | no | 対象外 | 未実行 |
 | UTV4-AC-042 | UTV4-FR-031 | R05 | no | 0.5.0 | 未実行 |
 | UTV4-AC-043 | UTV4-FR-032 | R05 | yes | 0.3.0 | 未実行 |
-| UTV4-AC-044 | UTV4-FR-033 | R05 | no | 0.5.0 | 未実行 |
-| UTV4-AC-045 | UTV4-FR-034 | R05 | yes | 0.3.0 | 未実行 |
+| UTV4-AC-044 | UTV4-FR-033 | R05 | no | 2.0.0 | 未実行 |
+| UTV4-AC-045 | UTV4-FR-034 | R05 | no | 2.0.0 | 未実行 |
 | UTV4-AC-046 | UTV4-FR-035 | R07 | yes | 0.3.0 | 未実行 |
 | UTV4-AC-047 | UTV4-FR-036 (撤回) | R05 | no | 対象外 | 未実行 |
 | UTV4-AC-048 | UTV4-FR-008 | R04 | no | 1.0.0 | 未実行 |
@@ -71,7 +71,7 @@
 | UTV4-AC-061 | UTV4-FR-049 | R08 | no | 0.4.0 | 未実行 |
 | UTV4-AC-062 | UTV4-FR-050 | R08 | yes | 0.4.0 | 未実行 |
 | UTV4-AC-063 | UTV4-FR-051 | R08 | yes | 0.4.0 | 未実行 |
-| UTV4-AC-064 | UTV4-FR-052 | R05 | no | 0.3.0 | 未実行 |
+| UTV4-AC-064 | UTV4-FR-052 | R05 | no | 0.5.0 | 未実行 |
 | UTV4-AC-065 | UTV4-FR-053 (先送り) | R09 | no | 対象外 | 未実行 |
 | UTV4-AC-066 | UTV4-FR-054 | R05 | yes | 0.3.0 | 未実行 |
 | UTV4-AC-067 | UTV4-FR-055 | R05 | yes | 0.4.0 | 未実行 |
@@ -84,7 +84,7 @@
 | UTV4-AC-074 | UTV4-FR-061 (撤回) | ― | no | 対象外 | 未実行 |
 | UTV4-AC-075 | UTV4-FR-062 (撤回) | ― | no | 対象外 | 未実行 |
 | UTV4-AC-076 | UTV4-FR-063 (先送り) | ― | no | 対象外 | 未実行 |
-| UTV4-AC-077 | UTV4-FR-064 | ― | yes | 0.5.0 | 未実行 |
+| UTV4-AC-077 | UTV4-FR-064 | ― | yes | 0.3.0 | 未実行 |
 | UTV4-AC-078 | UTV4-FR-065 | ― | yes | 0.5.0 | 未実行 |
 | UTV4-AC-079 | UTV4-FR-066 | ― | no | 0.3.0 | 未実行 |
 | UTV4-AC-080 | UTV4-FR-067 | ― | yes | 0.5.0 | 未実行 |
@@ -95,7 +95,7 @@
 | UTV4-AC-085 | UTV4-FR-072 (先送り) | ― | no | 対象外 | 未実行 |
 | UTV4-AC-086 | UTV4-FR-073 (撤回) | ― | no | 対象外 | 未実行 |
 | UTV4-AC-087 | UTV4-FR-074 | ― | yes | 0.4.0 | 未実行 |
-| UTV4-AC-088 | UTV4-FR-075 | ― | yes | 0.3.0 | 未実行 |
+| UTV4-AC-088 | UTV4-FR-075 | ― | no | 2.0.0 | 未実行 |
 | UTV4-AC-089 | UTV4-FR-076 (撤回) | ― | no | 対象外 | 未実行 |
 | UTV4-AC-090 | UTV4-FR-006, UTV4-FR-007 (撤回), UTV4-FR-013 | ― | no | 0.4.0 | 未実行 |
 | UTV4-AC-091 | UTV4-FR-019 | ― | yes | 0.4.0 | 未実行 |
@@ -104,5 +104,20 @@
 | UTV4-AC-094 | UTV4-FR-078 | ― | yes | 0.4.0 | 未実行 |
 | UTV4-AC-095 | UTV4-FR-079 | ― | yes | 0.3.0 | 未実行 |
 | UTV4-AC-096 | UTV4-FR-080 | ― | no | 0.3.0 | 未実行 |
+| UTV4-AC-097 | UTV4-FR-081 | ― | yes | 0.3.0 | 未実行 |
+| UTV4-AC-098 | UTV4-FR-082 | ― | yes | 0.3.0 | 未実行 |
+| UTV4-AC-099 | UTV4-FR-083 | ― | yes | 0.3.0 | 未実行 |
+| UTV4-AC-100 | UTV4-FR-084 | ― | yes | 0.3.0 | 未実行 |
+| UTV4-AC-101 | UTV4-FR-085 | ― | yes | 0.3.0 | 未実行 |
+| UTV4-AC-102 | UTV4-FR-086 | ― | yes | 0.5.0 | 未実行 |
+| UTV4-AC-103 | UTV4-FR-087 | ― | yes | 1.0.0 | 未実行 |
+| UTV4-AC-104 | UTV4-FR-088 | ― | no | 対象外 | 未実行 |
+| UTV4-AC-105 | UTV4-FR-089 | ― | no | 2.0.0 | 未実行 |
+| UTV4-AC-106 | UTV4-FR-090 | ― | no | 2.0.0 | 未実行 |
+| UTV4-AC-107 | UTV4-FR-091 | ― | no | 2.0.0 | 未実行 |
+| UTV4-AC-108 | UTV4-FR-092 | ― | no | 2.0.0 | 未実行 |
+| UTV4-AC-109 | UTV4-FR-093 | ― | no | 2.0.0 | 未実行 |
+| UTV4-AC-110 | UTV4-FR-094 | ― | no | 2.0.0 | 未実行 |
+| UTV4-AC-111 | UTV4-FR-095 | ― | yes | 1.0.0 | 未実行 |
 
 元の刺激/oracleはPR #517の固定HEADの候補を参照。追加要求の対応は[要件の対応表](REQUIREMENT_COVERAGE.md)と各workstreamにある。sourceへの参照は[出典](../SOURCES.md)。

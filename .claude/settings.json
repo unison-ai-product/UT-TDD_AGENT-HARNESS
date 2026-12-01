@@ -8,7 +8,7 @@
             "type": "command",
             "command": "node",
             "args": ["${CLAUDE_PROJECT_DIR}/.claude/hooks/agent-guard.ts"],
-            "timeout": 5,
+            "timeout": 60,
             "statusMessage": "explicit-model + frontmatter-floor guard (env-independent TS)",
             "onFailure": "block"
           }
@@ -21,7 +21,7 @@
             "type": "command",
             "command": "node",
             "args": ["${CLAUDE_PROJECT_DIR}/.claude/hooks/work-guard.ts"],
-            "timeout": 5,
+            "timeout": 60,
             "statusMessage": "work guard: block edits to foreign uncommitted files unless explicitly bypassed",
             "onFailure": "block"
           }
@@ -35,7 +35,7 @@
             "type": "command",
             "command": "node",
             "args": ["${CLAUDE_PROJECT_DIR}/src/cli.ts", "session", "start"],
-            "timeout": 30,
+            "timeout": 60,
             "statusMessage": "session-log: session start (fail-open)"
           }
         ]
@@ -49,7 +49,7 @@
             "type": "command",
             "command": "node",
             "args": ["${CLAUDE_PROJECT_DIR}/src/cli.ts", "hook", "post-tool-use"],
-            "timeout": 30,
+            "timeout": 60,
             "statusMessage": "session-log: post tool use (fail-open)"
           }
         ]
@@ -62,7 +62,7 @@
             "type": "command",
             "command": "node",
             "args": ["${CLAUDE_PROJECT_DIR}/src/cli.ts", "session", "summary"],
-            "timeout": 30,
+            "timeout": 60,
             "statusMessage": "session-log: PLAN digest summary (fail-open)"
           }
         ]
