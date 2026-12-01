@@ -6,18 +6,12 @@
 import { spawnSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import {
-  closeSync,
-  constants,
   copyFileSync,
   existsSync,
-  linkSync,
   mkdirSync,
   mkdtempSync,
-  openSync,
   readFileSync,
-  renameSync,
   rmSync,
-  unlinkSync,
   writeFileSync,
 } from "node:fs";
 import { createRequire } from "node:module";
@@ -36,6 +30,7 @@ import {
   renderAutofixResult,
   type ToolText,
 } from "./autofix.ts";
+import { writeWithBackup } from "./autofix-write.ts";
 
 export interface AutofixOptions {
   cwd: string;
@@ -55,7 +50,7 @@ const ZERO_SHA = /^0+$/;
 const BACKUP_NAME = /^(.+)\.autofix-orig\.([0-9a-f]{12})\.[A-Za-z0-9]+$/;
 const DEFAULT_INCLUDES = ["src/**/*.ts", "tests/**/*.ts"];
 const sha256 = (bytes: Buffer): string => createHash("sha256").update(bytes).digest("hex");
-const rand = (): string => randomBytes(4).toString("hex");
+const _rand = (): string => randomBytes(4).toString("hex");
 
 function git(root: string, args: string[]): Buffer | null {
   const run = spawnSync("git", args, {
@@ -217,108 +212,6 @@ function worktreeEol(root: string, path: string): "lf" | "crlf" {
 function statusOf(root: string, path: string): string {
   const out = git(root, ["status", "--porcelain=v1", "--untracked-files=no", "--", path]);
   return out === null ? "??" : out.toString("utf8").slice(0, 2);
-}
-
-export interface WriteHooks {
-  beforeWrite?: () => void;
-  afterRename?: () => void;
-  beforeRestore?: () => void;
-  afterLink?: () => void;
-}
-
-type WriteOutcome = "fixed" | "skippedChanged" | "conflict" | "failed";
-
-/** 上書きしない配置。hard link が使えない file system では、排他的な copy に落とす。 */
-function placeNoClobber(src: string, dest: string): void {
-  try {
-    linkSync(src, dest);
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "EEXIST") throw error;
-    copyFileSync(src, dest, constants.COPYFILE_EXCL);
-  }
-}
-
-/** 退避名を排他的に予約する (空 file を `wx` で作る。衝突したら乱数を替えて再試行する)。 */
-function reserveBackup(abs: string, hash12: string): string | null {
-  for (let attempt = 0; attempt < 8; attempt += 1) {
-    const candidate = `${abs}.autofix-orig.${hash12}.${rand()}`;
-    try {
-      closeSync(openSync(candidate, "wx"));
-      return candidate;
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "EEXIST") return null;
-    }
-  }
-  return null;
-}
-
-/**
- * §4 の 5。他者の編集を上書きしない書き込み。成功時は退避を残して `backup` に載せる (次の write 実行で後始末)。
- * conflict で退避を残したときだけ `backup` を返す。原本は、必ず対象 path か退避のどちらかに残る。
- */
-export function writeWithBackup(
-  abs: string,
-  text: string,
-  evalHash: string,
-  eol: "lf" | "crlf",
-  hooks: WriteHooks = {},
-): { outcome: WriteOutcome; backup?: string } {
-  const current = existsSync(abs) ? sha256(readFileSync(abs)) : "";
-  if (current !== evalHash) return { outcome: "skippedChanged" };
-  let tmp = `${abs}.autofix-tmp.${rand()}`;
-  let tmpOwned = false;
-  const backup = reserveBackup(abs, evalHash.slice(0, 12));
-  if (backup === null) return { outcome: "failed" };
-  try {
-    hooks.beforeWrite?.();
-    const body = eol === "crlf" ? text.replaceAll("\n", "\r\n") : text;
-    for (let attempt = 0; ; attempt++) {
-      try {
-        writeFileSync(tmp, body, { flag: "wx" });
-        tmpOwned = true;
-        break;
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== "EEXIST" || attempt >= 8) throw error;
-        tmp = `${abs}.autofix-tmp.${rand()}`;
-      }
-    }
-    renameSync(abs, backup);
-    hooks.afterRename?.();
-  } catch {
-    if (tmpOwned) rmSync(tmp, { force: true });
-    if (existsSync(abs) || !existsSync(backup)) rmSync(backup, { force: true });
-    else renameSync(backup, abs);
-    return { outcome: "failed" };
-  }
-  try {
-    if (sha256(readFileSync(backup)) !== evalHash) {
-      rmSync(tmp, { force: true });
-      hooks.beforeRestore?.();
-      try {
-        placeNoClobber(backup, abs);
-        unlinkSync(backup);
-        return { outcome: "conflict" };
-      } catch {
-        return { outcome: "conflict", backup };
-      }
-    }
-    placeNoClobber(tmp, abs);
-    hooks.afterLink?.();
-    unlinkSync(tmp);
-    return { outcome: "fixed", backup };
-  } catch {
-    rmSync(tmp, { force: true });
-    if (!existsSync(abs)) {
-      try {
-        placeNoClobber(backup, abs);
-        unlinkSync(backup);
-        return { outcome: "failed" };
-      } catch {
-        return { outcome: "conflict", backup };
-      }
-    }
-    return { outcome: "conflict", backup };
-  }
 }
 
 /** repo にある退避 (`*.autofix-orig.*`) を、今回の変更範囲に依らずに探す。 */

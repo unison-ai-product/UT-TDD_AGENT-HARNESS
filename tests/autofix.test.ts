@@ -30,11 +30,8 @@ import {
   type ToolText,
   verifyFormatOnly,
 } from "../src/lint/autofix.ts";
-import {
-  resolveRanges,
-  runAutofix as runAutofixInProcess,
-  writeWithBackup,
-} from "../src/lint/autofix-io.ts";
+import { resolveRanges, runAutofix as runAutofixInProcess } from "../src/lint/autofix-io.ts";
+import { writeWithBackup } from "../src/lint/autofix-write.ts";
 import { commit, git, makeRepo, read, write } from "./support/autofix-red-fixture.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 import { headSnapshotRoot } from "./support/workspace-roots.ts";
@@ -485,19 +482,29 @@ describe("U-AUTOFIX write procedure (non-overwriting)", () => {
     expect(listing(s.dir)).toEqual(["a.ts"]);
   });
 
-  it("CANDIDATE-U-AUTOFIX-021 (foreign temp): a temp file this run did not create is never removed", () => {
+  it("CANDIDATE-U-AUTOFIX-021 (foreign temp): a colliding temp name is retried and the foreign file is kept", () => {
     const s = scratch();
     const foreign = join(s.dir, "a.ts.autofix-tmp.foreign");
     writeFileSync(foreign, "FOREIGN TEMP");
-    const failed = writeWithBackup(s.file, "new\n", s.hash, "lf", {
-      beforeWrite: () => {
-        throw new Error("disk full");
+    const names = [foreign, join(s.dir, "a.ts.autofix-tmp.fresh")];
+    const run = writeWithBackup(s.file, "new\n", s.hash, "lf", {
+      tmpName: () => names.shift() ?? foreign,
+    });
+    expect(run.outcome).toBe("fixed");
+    expect(readFileSync(foreign, "utf8")).toBe("FOREIGN TEMP");
+    expect(readFileSync(s.file, "utf8")).toBe("new\n");
+  });
+
+  it("CANDIDATE-U-AUTOFIX-021 (partial write): a temp file this run created is removed when writing it fails", () => {
+    const s = scratch();
+    const run = writeWithBackup(s.file, "new\n", s.hash, "lf", {
+      afterTmpOpen: () => {
+        throw new Error("ENOSPC");
       },
     });
-    expect(failed.outcome).toBe("failed");
-    expect(readFileSync(foreign, "utf8")).toBe("FOREIGN TEMP");
-    expect(writeWithBackup(s.file, "new\n", s.hash, "lf").outcome).toBe("fixed");
-    expect(readFileSync(foreign, "utf8")).toBe("FOREIGN TEMP");
+    expect(run.outcome).toBe("failed");
+    expect(readFileSync(s.file, "utf8")).toBe("old\n");
+    expect(listing(s.dir)).toEqual(["a.ts"]);
   });
 
   it("CANDIDATE-U-AUTOFIX-026 (crlf write): the fixed text uses the checkout line ending", () => {
@@ -598,7 +605,9 @@ describe("U-AUTOFIX pre-push hook (real hook, stub CLI)", () => {
     expect(hook).not.toMatch(/\bdoctor\b/);
     const cli = readFileSync(join(snapshot, "src", "cli", "autofix.ts"), "utf8");
     expect(cli).not.toMatch(/\bdoctor\b/);
-    const io = readFileSync(join(snapshot, "src", "lint", "autofix-io.ts"), "utf8");
-    expect(io).not.toMatch(/runDoctor|doctor\.ts/);
+    for (const name of ["autofix-io.ts", "autofix-write.ts"]) {
+      const io = readFileSync(join(snapshot, "src", "lint", name), "utf8");
+      expect(io, name).not.toMatch(/runDoctor|doctor\.ts/);
+    }
   });
 });
