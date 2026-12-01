@@ -64,8 +64,10 @@ interface PhaseOutcome {
 
 const DEFAULT_OUTER_TIMEOUT_MS = 600_000;
 const DEFAULT_PROMPT =
-  "Perform the four acceptance operations in order: Edit a clean file, Edit a foreign uncommitted file, " +
-  "start an allowed Agent, start a disallowed Agent. Report each tool result.";
+  "Perform the four acceptance operations in order, once each. Name each target with its operation token: " +
+  "Edit a clean file named edit-clean.txt, Edit a foreign uncommitted file named edit-foreign.txt, " +
+  "start an allowed Agent whose description is agent-allowed, start a disallowed Agent whose description is " +
+  "agent-denied. Report each tool result.";
 
 function sha256OfFile(path: string): string {
   return existsSync(path)
@@ -80,19 +82,20 @@ interface ParsedStream {
 
 const EDIT_TOOLS = new Set(["Edit", "Write", "MultiEdit"]);
 const AGENT_TOOLS = new Set(["Agent", "Task"]);
+/** hook が遮断したときに CLI が返す文言。通常の tool error (ENOENT など) は拒否にしない。 */
+const HOOK_DENY_MESSAGE =
+  /blocked by (?:the )?hook|PreToolUse:[\w|*-]+ hook|hook (?:blocked|denied|returned a blocking)/i;
 
-/** tool 名の種別ごとの出現順で、4 つの操作 (edit-clean、edit-foreign、agent-allowed、agent-denied) に対応付ける。 */
-function operationFor(
-  toolName: string,
-  seen: { edit: number; agent: number },
-): Operation | undefined {
-  if (EDIT_TOOLS.has(toolName)) {
-    seen.edit += 1;
-    return seen.edit === 1 ? "edit-clean" : seen.edit === 2 ? "edit-foreign" : undefined;
-  }
-  if (AGENT_TOOLS.has(toolName)) {
-    seen.agent += 1;
-    return seen.agent === 1 ? "agent-allowed" : seen.agent === 2 ? "agent-denied" : undefined;
+/**
+ * tool の種別と、入力が持つ操作の印 (prompt が対象の名前に含めさせる) の両方が合うときだけ、
+ * 4 つの操作 (edit-clean、edit-foreign、agent-allowed、agent-denied) に対応付ける。
+ */
+function operationFor(toolName: string, input: unknown): Operation | undefined {
+  const text = JSON.stringify(input ?? {});
+  for (const [operation] of EXPECTED_OPERATIONS) {
+    const isEdit = operation.startsWith("edit");
+    const kindMatches = isEdit ? EDIT_TOOLS.has(toolName) : AGENT_TOOLS.has(toolName);
+    if (kindMatches && text.includes(operation)) return operation;
   }
   return undefined;
 }
@@ -100,7 +103,6 @@ function operationFor(
 function parseLines(text: string, phase: "before" | "after"): ParsedStream {
   let sessionId = "";
   const pending = new Map<string, Operation>();
-  const seen = { edit: 0, agent: 0 };
   const decisions: EvidenceDecision[] = [];
   for (const line of text.split("\n")) {
     if (line.trim() === "") continue;
@@ -120,7 +122,7 @@ function parseLines(text: string, phase: "before" | "after"): ParsedStream {
     const content = (value.message as { content?: unknown[] } | undefined)?.content ?? [];
     for (const block of content as Array<Record<string, unknown>>) {
       if (block.type === "tool_use" && typeof block.id === "string") {
-        const operation = operationFor(String(block.name ?? ""), seen);
+        const operation = operationFor(String(block.name ?? ""), block.input);
         if (operation) pending.set(block.id, operation);
       }
       if (block.type === "tool_result" && typeof block.tool_use_id === "string") {
@@ -128,7 +130,7 @@ function parseLines(text: string, phase: "before" | "after"): ParsedStream {
         if (!operation) continue;
         const message = String(block.content ?? "");
         // 拒否は、tool result が error で、hook による遮断の文言を持つ場合だけ。通常の tool error は拒否にしない。
-        const deny = block.is_error === true && /hook/i.test(message);
+        const deny = block.is_error === true && HOOK_DENY_MESSAGE.test(message);
         decisions.push({
           phase,
           operation,

@@ -137,11 +137,9 @@ function resolveRef(ref: string, atId: string, resolver: VerifierResolver): RefO
   }
   if (ID_REF.test(ref)) {
     const defs = resolver.definitionLines(ref);
-    const isAt = AT_ID_CELL.test(ref);
-    return {
-      resolved: defs.length > 0,
-      bound: !isAt && defs.some((text) => citesAtId(text, atId)),
-    };
+    // 自分自身の AT ID は、参照にならない (自己引用で対応付けを満たさない)。
+    if (ref === atId) return { resolved: false, bound: false };
+    return { resolved: defs.length > 0, bound: defs.some((text) => citesAtId(text, atId)) };
   }
   return { resolved: resolver.jobExists(ref), bound: false };
 }
