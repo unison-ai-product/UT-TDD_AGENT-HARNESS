@@ -112,7 +112,7 @@ describe("environment isolation of work-guard Git subprocesses", () => {
     expect(writer).toEqual(ambient);
   });
 
-  it.fails("CANDIDATE-U-HGIT-003 sets optional locks off in the work-guard Git child", () => {
+  it("CANDIDATE-U-HGIT-003 sets optional locks off in the work-guard Git child", () => {
     expect(reader.GIT_OPTIONAL_LOCKS).toBe("0");
   });
 });

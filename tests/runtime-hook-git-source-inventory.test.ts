@@ -3,6 +3,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { extractHookGitInvocations, readHookGitEntries } from "./support/hook-git-entry-closure.ts";
 import {
   compareHookGitExemptions,
+  type HookGitFileExemption,
   hookGitFileExemptions,
 } from "./support/hook-git-file-exemptions.ts";
 import {
@@ -41,6 +42,7 @@ const settingsFor = (entry: string) => ({
 function inspectFixture(
   sources: Record<string, string>,
   exemptions: readonly GitSiteExemption[] = [],
+  fileExemptions: readonly HookGitFileExemption[] = [],
 ) {
   const invocations = extractHookGitInvocations(settingsFor(entryPath));
   const entries = [...new Set(invocations.map(({ entry }) => entry))];
@@ -49,6 +51,7 @@ function inspectFixture(
     entries,
     new Map(Object.entries(sources)),
     exemptions,
+    fileExemptions,
   );
 }
 
@@ -89,7 +92,7 @@ describe("hook Git launch inventory", () => {
     ).toEqual([]);
   });
 
-  it.fails("CANDIDATE-U-HGIT-004: hook Git reads use the common runner", () => {
+  it("CANDIDATE-U-HGIT-004: hook Git reads use the common runner", () => {
     expect(inventory.findings).toEqual([]);
   });
 });
@@ -312,6 +315,127 @@ describe("HGIT-004 rule 3: static deny-by-default corpus", () => {
         line: 99,
         symbol: "getBuiltinModule",
         reason: "unused site exemption",
+      },
+    ]);
+  });
+
+  it("spends each off-path symbol exemption once", () => {
+    const source = [
+      'import { execFileSync } from "node:child_process";',
+      'execFileSync("git", ["status"]);',
+      'execFileSync("git", ["log"]);',
+    ].join("\n");
+    const result = inspectFixture(
+      { [entryPath]: source },
+      [],
+      [
+        {
+          path: entryPath,
+          keepActiveLines: [],
+          offPathSymbols: ["binding:node:child_process", "git:execFileSync:git"],
+          allowLiteralGit: false,
+          reason: "fixture outside hook",
+          issue: 2079,
+        },
+      ],
+    );
+
+    expect(result.findings).toEqual([
+      {
+        path: entryPath,
+        line: 3,
+        symbol: "execFileSync:git",
+        reason: nativeBindingReason,
+        category: "git",
+      },
+    ]);
+  });
+
+  it("reports an unused off-path symbol exemption", () => {
+    const result = inspectFixture(
+      { [entryPath]: "const allowed = true;" },
+      [],
+      [
+        {
+          path: entryPath,
+          keepActiveLines: [],
+          offPathSymbols: ["binding:node:child_process"],
+          reason: "fixture outside hook",
+          issue: 2079,
+        },
+      ],
+    );
+
+    expect(result.findings).toEqual([
+      { path: entryPath, line: 1, symbol: "git", reason: "unused file exemption" },
+      {
+        path: entryPath,
+        line: 1,
+        symbol: "binding:node:child_process",
+        reason: "unused file exemption symbol",
+      },
+    ]);
+  });
+
+  it("keeps observed Git call sites active in a file exemption", () => {
+    const source = [
+      'import { execFileSync } from "node:child_process";',
+      'execFileSync("git", ["log"]);',
+      'execFileSync("git", ["status"]);',
+    ].join("\n");
+    const result = inspectFixture(
+      { [entryPath]: source },
+      [],
+      [
+        {
+          path: entryPath,
+          keepActiveLines: [3],
+          offPathSymbols: ["binding:node:child_process"],
+          reason: "fixture outside hook",
+          issue: 2079,
+        },
+      ],
+    );
+
+    expect(result.findings).toEqual([
+      {
+        path: entryPath,
+        line: 3,
+        symbol: "execFileSync:git",
+        reason: nativeBindingReason,
+        category: "git",
+      },
+    ]);
+  });
+
+  it("leaves literal Git findings when a file exemption disallows them", () => {
+    const result = inspectFixture(
+      {
+        [entryPath]: [
+          'import { execFileSync } from "node:child_process";',
+          'execFileSync("git", ["status"]);',
+        ].join("\n"),
+      },
+      [],
+      [
+        {
+          path: entryPath,
+          keepActiveLines: [],
+          allowLiteralGit: false,
+          offPathSymbols: ["binding:node:child_process"],
+          reason: "fixture outside hook",
+          issue: 2079,
+        },
+      ],
+    );
+
+    expect(result.findings).toEqual([
+      {
+        path: entryPath,
+        line: 2,
+        symbol: "execFileSync:git",
+        reason: nativeBindingReason,
+        category: "git",
       },
     ]);
   });

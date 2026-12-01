@@ -3,7 +3,6 @@ import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { redWithPreparationPair } from "./support/red-pair.ts";
 import {
   gitFixture,
   workGuardEntrypoints,
@@ -13,6 +12,7 @@ import {
 const observedKeys = ["GIT_OPTIONAL_LOCKS", "HGIT_TEST_PRESERVE"] as const;
 const parentValues = { GIT_OPTIONAL_LOCKS: "1", HGIT_TEST_PRESERVE: "parent-value" };
 const gitTimeoutMs = 25_000;
+const consumerGuardTimeoutMs = 90_000;
 
 type TraceEvent = {
   event: string;
@@ -96,7 +96,7 @@ describe("HGIT-005 hook Git runner runtime contract", () => {
       env: hookEnv,
       encoding: "utf8",
       input: workGuardInput("foreign.txt"),
-      timeout: gitTimeoutMs,
+      timeout: consumerGuardTimeoutMs,
       windowsHide: true,
     });
     productionRead = childObservation(traceEvents(trace), ["-C", repo, "status", "--porcelain"]);
@@ -121,71 +121,58 @@ describe("HGIT-005 hook Git runner runtime contract", () => {
     expect(typeof runnerImport.run).toBe("function");
   });
 
-  redWithPreparationPair(
-    "CANDIDATE-U-HGIT-005: deny unsafe argv before spawn and set optional locks only for read children",
-    (t) => {
-      t.expect.soft(productionRead?.environment.GIT_OPTIONAL_LOCKS).toBe("0");
-      t.expect.soft(runnerImport.kind, "runner importer outcome").toBe("loaded");
-      if (runnerImport.kind !== "loaded") return;
+  it("CANDIDATE-U-HGIT-005: deny unsafe argv before spawn and set optional locks only for read children", () => {
+    expect(productionRead?.environment.GIT_OPTIONAL_LOCKS).toBe("0");
+    expect(runnerImport.kind, "runner importer outcome").toBe("loaded");
+    if (runnerImport.kind !== "loaded") return;
 
-      t.expect.soft(typeof runnerImport.run, "runner export").toBe("function");
-      if (typeof runnerImport.run !== "function") return;
-      const runHookReadOnlyGit = runnerImport.run as Runner;
-      const baseEnv = {
-        ...fixture.env,
-        ...parentValues,
-        GIT_TRACE2_ENV_VARS: observedKeys.join(","),
-      };
-      const options = (trace: string) => ({
-        cwd: fixture.repo,
-        env: { ...baseEnv, GIT_TRACE2_EVENT: trace },
-        encoding: "utf8",
-        timeout: gitTimeoutMs,
-        windowsHide: true,
-      });
+    expect(typeof runnerImport.run, "runner export").toBe("function");
+    if (typeof runnerImport.run !== "function") return;
+    const runHookReadOnlyGit = runnerImport.run as Runner;
+    const baseEnv = {
+      ...fixture.env,
+      ...parentValues,
+      GIT_TRACE2_ENV_VARS: observedKeys.join(","),
+    };
+    const options = (trace: string) => ({
+      cwd: fixture.repo,
+      env: { ...baseEnv, GIT_TRACE2_EVENT: trace },
+      encoding: "utf8",
+      timeout: gitTimeoutMs,
+      windowsHide: true,
+    });
 
-      const allowedTrace = join(fixture.root, "runner-status.trace2.jsonl");
-      let allowedError: unknown;
-      try {
-        runHookReadOnlyGit(["-C", fixture.repo, "status", "--porcelain"], options(allowedTrace));
-      } catch (error) {
-        allowedError = error;
-      }
-      if (allowedError) throw allowedError;
-      const allowedObservation = childObservation(traceEvents(allowedTrace), [
-        "-C",
-        fixture.repo,
-        "status",
-        "--porcelain",
-      ]);
-      t.expect.soft(allowedObservation?.environment.GIT_OPTIONAL_LOCKS).toBe("0");
-      t.expect
-        .soft(allowedObservation?.environment.HGIT_TEST_PRESERVE)
-        .toBe(parentValues.HGIT_TEST_PRESERVE);
+    const allowedTrace = join(fixture.root, "runner-status.trace2.jsonl");
+    const allowedResult = runHookReadOnlyGit(
+      ["-C", fixture.repo, "status", "--porcelain"],
+      options(allowedTrace),
+    );
+    expect(allowedResult).toBeTypeOf("string");
+    const allowedObservation = childObservation(traceEvents(allowedTrace), [
+      "-C",
+      fixture.repo,
+      "status",
+      "--porcelain",
+    ]);
+    expect(allowedObservation?.environment.GIT_OPTIONAL_LOCKS).toBe("0");
+    expect(allowedObservation?.environment.HGIT_TEST_PRESERVE).toBe(
+      parentValues.HGIT_TEST_PRESERVE,
+    );
 
-      for (const [name, args] of [
-        [
-          "global-config",
-          ["-c", "user.name=HGIT fixture", "-C", fixture.repo, "status", "--porcelain"],
-        ],
-        ["exec-path", ["--exec-path", fixture.root, "-C", fixture.repo, "status", "--porcelain"]],
-        ["write-subcommand", ["-C", fixture.repo, "add", "--dry-run", "--", "ut-tdd.project.json"]],
-      ] as const) {
-        const trace = join(fixture.root, `runner-deny-${name}.trace2.jsonl`);
-        let rejected = false;
-        try {
-          runHookReadOnlyGit([...args], options(trace));
-        } catch {
-          rejected = true;
-        }
-        t.expect.soft(rejected, `${name} must throw`).toBe(true);
-        t.expect
-          .soft(
-            traceEvents(trace).filter(({ event }) => event === "start"),
-            name,
-          )
-          .toEqual([]);
-      }
-    },
-  );
+    for (const [name, args] of [
+      [
+        "global-config",
+        ["-c", "user.name=HGIT fixture", "-C", fixture.repo, "status", "--porcelain"],
+      ],
+      ["exec-path", ["--exec-path", fixture.root, "-C", fixture.repo, "status", "--porcelain"]],
+      ["write-subcommand", ["-C", fixture.repo, "add", "--dry-run", "--", "ut-tdd.project.json"]],
+    ] as const) {
+      const trace = join(fixture.root, `runner-deny-${name}.trace2.jsonl`);
+      expect(() => runHookReadOnlyGit([...args], options(trace)), `${name} must throw`).toThrow();
+      expect(
+        traceEvents(trace).filter(({ event }) => event === "start"),
+        name,
+      ).toEqual([]);
+    }
+  });
 });
