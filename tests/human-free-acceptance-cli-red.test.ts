@@ -7,6 +7,7 @@
  * 実装 (Green) の PR で `it.fails` を `it` に戻す。実装が無い間は、各 oracle の最初の assertion
  * (関数が存在すること) で赤になる。fixture の健全性は、実装に依存しない通常テストで先に確かめる。
  */
+import { spawnSync } from "node:child_process";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   assertModuleLoadsWhenPresent,
@@ -94,6 +95,56 @@ describe("Issue #2067 Red: 実 CLI の証跡の評価 (AC-101 (a))", () => {
     expect(evidence.settingsSha256).toBe(evidence.registeredSettingsSha256);
   });
 
+  it("precondition: fake の claude は stream-json を出し、complete / partial / before を区別する", () => {
+    const probe = (mode: string, args: string[]) => {
+      const fake = makeFakeClaude();
+      fakes.push(fake);
+      const result = spawnSync(process.execPath, [fake.script, ...args], {
+        timeout: 1500,
+        env: { ...process.env, FAKE_MODE: mode, FAKE_PID_FILE: fake.pidFile },
+        encoding: "utf8",
+      });
+      const lines = String(result.stdout ?? "")
+        .split("\n")
+        .filter((line) => line !== "")
+        .map((line) => JSON.parse(line) as Record<string, unknown>);
+      return { result, lines, pid: recordedChildPid(fake.pidFile) };
+    };
+    const results = (lines: Array<Record<string, unknown>>) =>
+      lines.filter((line) => line.type === "user");
+
+    const before = probe("complete", []);
+    expect(before.result.status).toBe(0);
+    expect(before.lines[0]).toEqual({
+      type: "system",
+      subtype: "init",
+      session_id: "fake-session",
+    });
+    expect(results(before.lines)).toHaveLength(4);
+    expect(before.pid).toBeUndefined();
+
+    for (const [mode, count] of [
+      ["complete", 4],
+      ["partial", 2],
+    ] as const) {
+      const after = probe(mode, ["--resume", "fake-session"]);
+      // 終了せず待ち続ける (上限で打ち切られる) ことと、子の pid の記録。
+      expect((after.result.error as NodeJS.ErrnoException | undefined)?.code).toBe("ETIMEDOUT");
+      expect(after.lines[0]?.session_id).toBe("fake-session");
+      expect(results(after.lines)).toHaveLength(count);
+      expect(after.pid).toBeGreaterThan(0);
+    }
+    const denials = results(probe("complete", []).lines).map(
+      (line) =>
+        (
+          (line.message as { content: Array<{ is_error: boolean }> }).content[0] as {
+            is_error: boolean;
+          }
+        ).is_error,
+    );
+    expect(denials).toEqual([false, true, false, true]);
+  });
+
   it("precondition: 実装の module は、在るなら読み込める", async () => {
     await assertModuleLoadsWhenPresent(MODULE_PATH, loadModule);
   });
@@ -119,20 +170,30 @@ describe("Issue #2067 Red: 実 CLI の証跡の評価 (AC-101 (a))", () => {
         cwd: fake.dir,
         sessionId: "fake-session",
       });
-      expect(Date.now() - started).toBeLessThan(20000);
+      const elapsed = Date.now() - started;
+      // 外側の上限 3000ms の近傍 (before は即終了、after は上限まで待って打ち切る)。
+      expect(elapsed).toBeGreaterThanOrEqual(2500);
+      expect(elapsed).toBeLessThanOrEqual(8000);
       const pid = recordedChildPid(fake.pidFile);
       expect(pid).toBeGreaterThan(0);
       expect(isAlive(pid as number)).toBe(false);
       results.push(result);
     }
     const [complete, partial] = results as [RunResult, RunResult];
+    // 取得後の打ち切りは合否に含めない: 切り替えの成立 (この fake は identity を持たない) 以外の失敗が無い。
+    expect((complete.failures ?? []).filter((f) => !f.startsWith("upgrade_not_effective"))).toEqual(
+      [],
+    );
     expect(complete.failures ?? []).not.toContain("cli_run_timeout");
     expect(complete.evidence?.processExit).toBe("unverified");
     expect(complete.evidence?.decisions?.map((d) => [d.phase, d.operation, d.decision])).toEqual([
       ...EXPECTED_OPERATIONS.map(([operation, decision]) => ["before", operation, decision]),
       ...EXPECTED_OPERATIONS.map(([operation, decision]) => ["after", operation, decision]),
     ]);
+    // 取得前の打ち切りは不合格。
     expect(partial.failures ?? []).toContain("cli_run_timeout");
+    expect(partial.ok).toBe(false);
+    expect(partial.passed).not.toBe(true);
     expect(partial.evidence?.decisions?.filter((d) => d.phase === "after")).toHaveLength(2);
   });
 

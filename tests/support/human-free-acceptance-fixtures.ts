@@ -134,7 +134,8 @@ export type HookFixture = {
 const WRAPPER = `
 import { spawn } from "node:child_process";
 import { writeFileSync } from "node:fs";
-const child = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore" });
+const child = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore", detached: process.platform === "win32" });
+child.unref();
 writeFileSync(process.argv[2], String(child.pid));
 setTimeout(() => process.exit(0), 10000);
 `;
@@ -256,7 +257,8 @@ for (const [index, [op, deny]] of ops.slice(0, limit).entries()) {
   emit({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: id, is_error: deny, content: deny ? "blocked by hook: " + op : "ok" }] } });
 }
 if (after) {
-  const child = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore" });
+  const child = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore", detached: process.platform === "win32" });
+child.unref();
   writeFileSync(process.env.FAKE_PID_FILE, String(child.pid));
   setInterval(() => {}, 1000);
 } else {
