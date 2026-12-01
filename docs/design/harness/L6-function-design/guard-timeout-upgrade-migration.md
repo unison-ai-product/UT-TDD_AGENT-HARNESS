@@ -11,6 +11,8 @@ created: 2026-12-01
 issue: 2091
 ---
 
+> **L6 contract marker**: `migrateCanary7ClaudeGuards(repoRoot: string) => boolean` は unit-test-granularity contract である。移行したら true、書き換える entry が無ければ false を返し、false のとき file に書き込まない。DbC は末尾の「DbC」にまとめる。oracle は `docs/test-design/harness/L7-guard-timeout-upgrade-migration-test-design.md` の `CANDIDATE-U-GUARDTIMEOUT-001`〜`004` が固定する。
+
 # 版上げでの既存 consumer の guard の timeout の移行 — 関数設計 (issue #2091、親 #1057)
 
 予算の値と扱いは [hook-timeout-budget.md](hook-timeout-budget.md) (#1057) が定める。本書はその予算を、版上げ (in-place upgrade) で既存 consumer の設定へ反映する移行だけを定める。
@@ -25,3 +27,10 @@ issue: 2091
 - 移行は冪等とする。移行後の entry は移行元に一致しないので、再実行は書き込みをしない。
 - 記録 hook (30 → 60 など) は移行しない。これらは fail-open で、時間切れが tool を拒否しない (hook-timeout-budget.md §2)。guard だけが拒否になるため、本節は guard に限る。記録 hook の移行は別 Issue とする。
 - 書き込みの方式 (一時 file、競合検知、atomic rename、他の entry の byte 保持) は変えない。
+
+## DbC
+
+- pre: `repoRoot/.claude/settings.json` が通常 file で、UTF-8 の JSON として読める。読めない・存在しない場合は何もせず false を返す (従来どおり)。
+- post: 戻り値 true のとき、標準登録 (上の 2 形、timeout 5) だった guard の entry だけが `hookTimeoutSeconds(id)` の timeout の標準形になり、他の byte は変わらない。戻り値 false のとき file は byte 不変である。
+- invariant: 利用者が書いた値 (timeout が 5 以外、追加フィールド、標準以外の entry) は書き換わらない。2 回続けて呼ぶと 2 回目は false である (冪等)。
+- oracle: `CANDIDATE-U-GUARDTIMEOUT-001`〜`004` と、既存の `U-RTUPD-012`・`013`。
