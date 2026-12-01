@@ -14,6 +14,10 @@ next_pair_freeze: L7
 
 本書は、Pack 側の hosted acceptance と公開の境界を定める。目的は、公開 prerelease を作成する前に、候補 canary がサポート対象の Windows consumer で動くことを確認することである。実行可能な oracle は対となる L7 が定める。Linux の独立した acceptance 経路 (#928) は本書の対象外とする。
 
+> **L6 contract marker**: `checkPackBuildInputBinding(sourceSha, packC1Sha, git) => BuildInputBindingResult` は固定した二つの committed tree から、対象 path、両 blob OID、一致結果を返す。失敗時は理由付きで build を拒否する。読み取りを注入し、checkout と公開物への書き込みは行わない。対応 oracle は `CANDIDATE-U-HPR-024` と `CANDIDATE-U-HPR-025`。
+
+`admitHostedPrerelease(subject, evidence) => HostedPrereleaseDecision` は exact tag、Pack C1/C2 と source SHA に結び付く §5 の証跡を受け取る。必須結果がそろったときにだけ公開可とし、それ以外は最初に不成立となった項目を返す。公開自体は呼び出し側が行う。対応 oracle は `CANDIDATE-U-HPR-017`、`CANDIDATE-U-HPR-023` と `CANDIDATE-U-HPR-027`。
+
 ## 1. 識別情報と正本
 
 workflow の正本は `docs/templates/github/common/pack-release-acceptance.yml` とする。`distribution sync-pack` は明示した Pack 専用の source-to-target mapping と allowlist entry を通じて、Pack repository の `.github/workflows/release-acceptance.yml` に配置する。mapping はコピーした bytes を追跡対象の source template blob に結び付ける。workflow を consumer artifact として配布してはならず、Pack 側のコピーを直接編集しない。 配布先 `.github/workflows/release-acceptance.yml` は `src/setup/distribution.ts` の `CLEAN_ALLOW_FILES` に登録し、対応する source template を明示的に解決する。
