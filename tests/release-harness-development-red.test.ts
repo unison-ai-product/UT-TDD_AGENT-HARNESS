@@ -60,7 +60,13 @@ import {
 } from "./support/release-harness-development-red-fixture.ts";
 
 type Finding = { path: string; command: string };
-type ProbeSpec = { id: string; argv: string[]; stdin: unknown };
+type ProbeSpec = {
+  id: string;
+  argv: string[];
+  stdin: unknown;
+  /** probe は、この env を launcher の起動にそのまま渡す。 */
+  env: Record<string, string>;
+};
 type ProbeOutcome = {
   id: string;
   exit_code: number;
@@ -104,11 +110,50 @@ const [CLAUDE, CODEX] = templateHookConfigs() as [HookConfig, HookConfig];
 const PROJECT_DIR = ["$", "{CLAUDE_PROJECT_DIR}"].join("");
 const SOURCE_CLI = `${PROJECT_DIR}/src/cli.ts`;
 
-function probeSpecs(root: string, sessionPrefix: string): ProbeSpec[] {
+/** 起動を記録する spy (`--require`)。起動した process ごとに argv を 1 行追記する。 */
+function makeSpy(dir: string, tag: string): { env: Record<string, string>; log: string } {
+  const spyPath = join(dir, `spy-${tag}.cjs`);
+  const log = join(dir, `spawn-${tag}.log`);
+  writeFile(
+    dir,
+    `spy-${tag}.cjs`,
+    `require("node:fs").appendFileSync(process.env.RELDEV_SPAWN_LOG, JSON.stringify(process.argv.slice(1)) + "\\n");\n`,
+  );
+  const required = spyPath.replaceAll("\\", "/");
+  return { env: { NODE_OPTIONS: `--require=${required}`, RELDEV_SPAWN_LOG: log }, log };
+}
+
+function launches(log: string): string[][] {
+  if (!existsSync(log)) return [];
+  return readFileSync(log, "utf8")
+    .split("\n")
+    .filter((line) => line.trim() !== "")
+    .map((line) => JSON.parse(line) as string[]);
+}
+
+/** 各 probe に結び付いた実起動: launcher を、その probe の argv で起動した記録が在る。 */
+function expectEachProbeLaunched(log: string, specs: ProbeSpec[]): void {
+  const all = launches(log);
+  for (const spec of specs) {
+    const hit = all.find(
+      (argv) =>
+        argv[0]?.replaceAll("\\", "/").endsWith(LAUNCHER_REL) &&
+        JSON.stringify(argv.slice(1)) === JSON.stringify(spec.argv),
+    );
+    expect(hit, `launcher launch for probe ${spec.id}`).toBeDefined();
+  }
+}
+
+function probeSpecs(
+  root: string,
+  sessionPrefix: string,
+  env: Record<string, string> = {},
+): ProbeSpec[] {
   return [
     {
       id: "hook-allow",
       argv: ["hook", "post-tool-use"],
+      env,
       stdin: {
         session_id: `${sessionPrefix}-hook`,
         tool_name: "Read",
@@ -118,6 +163,7 @@ function probeSpecs(root: string, sessionPrefix: string): ProbeSpec[] {
     {
       id: "guard-deny",
       argv: ["hook", "agent-guard"],
+      env,
       stdin: {
         session_id: `${sessionPrefix}-agent`,
         tool_name: "Agent",
@@ -127,9 +173,10 @@ function probeSpecs(root: string, sessionPrefix: string): ProbeSpec[] {
     {
       id: "guard-allow",
       argv: ["hook", "work-guard"],
+      env,
       stdin: editPayload(root, `${sessionPrefix}-work`),
     },
-    { id: "gate", argv: ["doctor", "--setup-smoke"], stdin: {} },
+    { id: "gate", argv: ["doctor", "--setup-smoke"], stdin: {}, env },
   ];
 }
 
@@ -206,6 +253,20 @@ describe("issue #2117 Red: static resolution (RELDEV-001, 006)", () => {
     expect(findings[0]?.command).toContain(".claude/hooks/work-guard.ts");
   });
 
+  it.fails("CANDIDATE-U-RELDEV-001: a command with no development path but another entry point is reported", async () => {
+    const claude = mutateHook(CLAUDE, "session-log: session start", (entry) => {
+      entry.args = ["-e", "process.exit(0)"];
+    });
+    const codex = mutateHook(CODEX, "work-guard", (entry) => {
+      entry.command = "node scripts/other-entry.mjs hook work-guard";
+    });
+    const findings = await assertStatic([claude, codex]);
+    expect(findings.map((finding) => finding.path).sort()).toEqual([
+      ".claude/settings.json",
+      ".codex/hooks.json",
+    ]);
+  });
+
   it.fails("CANDIDATE-U-RELDEV-006: the verdict does not depend on where the development code lives", async () => {
     // 設定は src/ の path に依存しないので、置き場が変わっても結果は同じ (空)。
     expect(await assertStatic([CLAUDE, CODEX])).toEqual([]);
@@ -269,6 +330,32 @@ describe("issue #2117: a disposable consumer with real release assets (RELDEV-00
         expect(config.text).not.toMatch(/src\/cli\.ts|\.claude\/hooks\/[a-z-]+\.ts/);
       }
     });
+
+    it(
+      "the spawn spy records a launcher launch with the probe's argv (so the launch evidence cannot be faked by a constant)",
+      () => {
+        const spy = makeSpy(consumer.caseRoot, "self");
+        const specs = probeSpecs(root, "reldev-spy", spy.env).slice(0, 1);
+        const [spec] = specs as [ProbeSpec];
+        const run = spawnSync(process.execPath, [join(root, LAUNCHER_REL), ...spec.argv], {
+          cwd: root,
+          encoding: "utf8",
+          input: `${JSON.stringify(spec.stdin)}
+`,
+          windowsHide: true,
+          env: {
+            ...process.env,
+            UT_TDD_SKIP_UPDATE_CHECK: "1",
+            CLAUDE_PROJECT_DIR: root,
+            ...spec.env,
+          },
+        });
+        expect(run.status).toBe(0);
+        expectEachProbeLaunched(spy.log, specs);
+        expect(() => expectEachProbeLaunched(spy.log, probeSpecs(root, "x", spy.env))).toThrow();
+      },
+      HEAVY_TEST_MS,
+    );
 
     it("CANDIDATE-U-RELDEV-003 (negative control): loading a sentinel writes the marker and throws", () => {
       const dir = join(consumer.caseRoot, "control");
@@ -345,7 +432,10 @@ describe("issue #2117: a disposable consumer with real release assets (RELDEV-00
       "CANDIDATE-U-RELDEV-002: verdicts match the independent measurement, with real effects and no sentinel loaded",
       async () => {
         const expected = measure(root, probeSpecs(root, "reldev-expected"));
-        const result = await probe(root, probeSpecs(root, "reldev-probe"));
+        const spy = makeSpy(consumer.caseRoot, "002");
+        const specs = probeSpecs(root, "reldev-probe", spy.env);
+        const result = await probe(root, specs);
+        expectEachProbeLaunched(spy.log, specs);
         expect(result.probes.map((p) => [p.id, p.exit_code])).toEqual(expected);
         expect(result.probes.map((p) => p.decision)).toEqual(
           expected.map(([, code]) => (code === 0 ? "allow" : "deny")),
@@ -375,8 +465,11 @@ describe("issue #2117: a disposable consumer with real release assets (RELDEV-00
     it.fails(
       "CANDIDATE-U-RELDEV-004: each verdict's evidence records the generation_id that the active bundle names",
       async () => {
-        const specs = probeSpecs(root, "reldev-gen");
+        const spy = makeSpy(consumer.caseRoot, "004");
+        const specs = probeSpecs(root, "reldev-gen", spy.env);
+        const expected = measure(root, probeSpecs(root, "reldev-gen-expected"));
         const result = await probe(root, specs);
+        expectEachProbeLaunched(spy.log, specs);
         const active = activeGenerationId(root);
         expect(active).not.toBe("");
         expect(result.activeGenerationId).toBe(active);
@@ -385,6 +478,7 @@ describe("issue #2117: a disposable consumer with real release assets (RELDEV-00
         const evidence = readEvidence(result.evidencePath);
         expect(evidence.map((e) => e.id)).toEqual(specs.map((s) => s.id));
         for (const entry of evidence) expect(entry.generation_id).toBe(active);
+        expect(evidence.map((e) => [e.id, e.exit_code])).toEqual(expected);
       },
       HEAVY_TEST_MS,
     );
@@ -392,7 +486,8 @@ describe("issue #2117: a disposable consumer with real release assets (RELDEV-00
     it.fails(
       "CANDIDATE-U-RELDEV-006: moving the development code to a registry path leaves the verdicts and the static result unchanged",
       async () => {
-        const specs = probeSpecs(root, "reldev-moved");
+        const spy = makeSpy(consumer.caseRoot, "006");
+        const specs = probeSpecs(root, "reldev-moved", spy.env);
         const before = measure(root, probeSpecs(root, "reldev-moved-before"));
         const moved = "product/engine/cli.ts";
         const original = readText(root, "src/cli.ts");
@@ -400,6 +495,7 @@ describe("issue #2117: a disposable consumer with real release assets (RELDEV-00
           rmSync(join(root, "src/cli.ts"));
           writeFile(root, moved, SENTINEL_SOURCE);
           const result = await probe(root, specs);
+          expectEachProbeLaunched(spy.log, specs);
           expect(result.probes.map((p) => [p.id, p.exit_code])).toEqual(before);
           expect(result.markerCount).toBe(0);
           expect(markerExists(root)).toBe(false);
@@ -478,6 +574,26 @@ describe("issue #2117: a disposable consumer with real release assets (RELDEV-00
         HEAVY_TEST_MS,
       );
 
+      it(
+        `known gap (flips in Green): ${guard.id} registration passes the launcher's 78 through, so the Claude host does not block`,
+        () => {
+          try {
+            const run = withFile(POINTER_REL, "{}", () =>
+              runGeneratedClaudeHook(root, guard.id, guard.payload()),
+            );
+            expect(run.status).toBe(78);
+            expect(run.stderr).toContain("consumer_runtime_resolution_denied");
+            if (guard.id === "work-guard") {
+              expect(claudeHostEdit(root, run.status)).toBe("executed");
+              expect(readText(root, PROTECTED_REL)).not.toBe(PROTECTED_BYTES);
+            }
+          } finally {
+            restoreProtected(root);
+          }
+        },
+        HEAVY_TEST_MS,
+      );
+
       it.fails(
         `CANDIDATE-U-RELDEV-005 (b): ${guard.id} blocks with exit 2 (not 78) when active.json lacks required fields`,
         () => {
@@ -485,6 +601,9 @@ describe("issue #2117: a disposable consumer with real release assets (RELDEV-00
             const run = withFile(POINTER_REL, "{}", () =>
               runGeneratedClaudeHook(root, guard.id, guard.payload()),
             );
+            // Red の理由を 78 の透過に限る: 診断は launcher の符号のまま届き、起動は成功している。
+            expect(run.status).not.toBeNull();
+            expect(run.stderr).toContain("consumer_runtime_resolution_denied");
             expectBlocked(run, guard.id, "consumer_runtime_resolution_denied");
           } finally {
             restoreProtected(root);
