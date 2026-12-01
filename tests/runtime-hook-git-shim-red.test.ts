@@ -1,9 +1,10 @@
 import { spawnSync } from "node:child_process";
-import { readFileSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { canonicalProjectIdentityBytes } from "../src/kernel/project-identity.ts";
 import { ensureHarnessSchema } from "../src/state-db/maintenance.ts";
+import sourceProfile from "./fixtures/hook-git-source-profile.json" with { type: "json" };
 import {
   classifyHookGitCommand,
   summarizeHookGitSources,
@@ -27,27 +28,6 @@ type HookRun = {
   stderr: string;
   error?: string;
   calls: ReturnType<ReturnType<typeof createRuntimeGitShim>["read"]>;
-};
-
-const sourceProfile = JSON.parse(
-  readFileSync(new URL("./fixtures/hook-git-source-profile.json", import.meta.url), "utf8"),
-) as {
-  expected: {
-    schemaCommit: { launches: number; readSites: number; writes: number };
-    packSmall: { launches: number; readSites: number; writes: number };
-    catalogWorkerFull: { launches: number; readSites: number; writes: number };
-    combined: { launches: number; readSites: number; writes: number };
-  };
-  trials: Record<
-    string,
-    {
-      launches: number;
-      sources: number;
-      records: Array<{ source: string; argv: string[]; count: number }>;
-    }
-  >;
-  sourceSiteUnion: Record<string, number>;
-  writeCalls: unknown[];
 };
 
 function inputFor(event: string, matcher: string | undefined, sessionId: string): string {
