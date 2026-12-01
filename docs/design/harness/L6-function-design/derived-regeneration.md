@@ -55,6 +55,7 @@ UTV4-FR-080: 派生する一覧 (要件の trace 表・受入 catalog・進捗�
   3. 印候補に `編集禁止` があるが、`ut-tdd:derived v1`・`id`・`generator`・`source_digest` (`sha256:` + 64 桁の小文字 hex) のどれかが欠ける、または形が不正 (`v2`、hex が 63 桁など) → `derived-source-identity-missing`。
   4. 完全な印は §5 の期待値と比較され、違えば `derived-source-identity-mismatch`、一致すれば本文を byte 比較する。
 - `sources` は印に書かない (登録簿だけが持つ。二重の正本を作らない)。
+- output の組立式 (`renderDerived`): `output = marker + "\n\n" + body`。`marker` は上の 1 行 (行末の改行を含まない)、`body` は generator の返す text の CRLF を LF に直し、末尾の改行をすべて取り除いたうえで LF を 1 つだけ足したもの (§4)。したがって印は 1 行目、2 行目は空行、本文は 3 行目から始まり、末尾の改行はちょうど 1 つ。
 - `source_digest` は `sha256(generator id@n + "\n" + 各 source を path の code point 昇順に並べた "<path>\t<sha256>\n" の連結)`。各 source の sha256 は、改行を LF に正規化したバイト列の hash。generator の版を入れるので、generator を変えると digest が変わる。
 - FR-084 の「生成物 (先頭に「編集禁止」の生成元 marker を持つ file)」は、この印 (`ut-tdd:derived` と `編集禁止` を同じ行に持つ) を指す。
 
@@ -119,8 +120,10 @@ entry・登録簿の違反 (これらがあると、write は**何も書かな�
 | `derived-ci-continue-on-error` | その step または job に `continue-on-error: true` がある |
 | `derived-ci-skippable` | その step に `if:` がある、またはその job の `if:` が `pull_request` を除外しうる (`always()` は可) |
 | `derived-ci-not-required` | その job が、集約 job `harness-check` の `needs` に含まれない |
+| `derived-ci-swallowed` | その step の command が終了値を握り潰す (`ut-tdd regenerate --check || true`、`|| :`、`; true`、同じ step 内の `set +e`) |
+| `derived-ci-aggregate-ignores` | 集約 job `harness-check` の step の text に、その job の結果を参照する式 `needs.<job id>.result` が無い (集約が `if: always()` で動くため、`needs` に加えるだけでは失敗が伝わらない) |
 
-job の置き場は問わない (FR-064 の job 構造に従う)。どの job でも、失敗が `harness-check` まで伝わることだけを求める。
+job の置き場は問わない (FR-064 の job 構造に従う)。どの job でも、失敗が `harness-check` まで伝わることだけを求める。「伝わる」とは、step の失敗が握り潰されず (`swallowed`)、job が集約の `needs` にあり (`not-required`)、集約が `needs.<job id>.result` を検査する (`aggregate-ignores`) ことをいう。集約が実際に `success` を要求するかの意味の検査は、集約 job の実装 (FR-064) の範囲であり、本書は参照の有無だけを機械的に求める。
 
 ## 7. 公開関数・入力・結果
 
@@ -133,6 +136,7 @@ job の置き場は問わない (FR-064 の job 構造に従う)。どの job �
 | `isDerivedFile` | `(path, registry, head) => boolean` | §8 |
 | `analyzeRegenerateCiWiring` | `(workflows) => { rule, subject }[]` | §6.1 |
 | `exitCodeOf` | `(result) => 0 \| 1` | 使い方の error (2) は CLI 層が決める |
+| `runRegenerateCli` | `(argv: string[], deps: { input: RegenerateInput; io: RegenerateIo }) => { exitCode: 0 \| 1 \| 2; stdout: string }` | CLI 層 (`src/cli/regenerate.ts`)。argv の解釈 (`--check` / `--only` / `--json`、未知の flag は exit 2)、`--json` のときの標準出力の文字列を返す。unit test は process を起動せずこの関数を呼ぶ |
 
 ```ts
 interface RegisteredEntry { id: string; output: string; sources: string[]; generator: string; format: "markdown"; }
@@ -189,7 +193,7 @@ interface RegenerateResult {
 **FR-084 の改訂後に有効になる部分** (接続の提案。FR-084 側の PR が取り込んだときに有効化する。本書は FR-084 を改訂しない):
 
 - クラス D は `planRegenerate` と `applyRegeneratePlan` を呼ぶ。autofix は独自の再生成を持たず、D が直した file は `changed` の output を `classes: ["D"]` で `fixed` に載せる。
-- D の検証 (直してよい証明) は、「適用後に `planRegenerate` を再実行して `changed` と `findings` が空」。
+- D の検証 (直してよい証明) は、「適用後に `planRegenerate` を再実行して、全 entry の `status` が `unchanged` で `findings` が空」。
 - 対象外の判定は共通関数 `isDerivedFile(path, registry, head)` とし、**登録簿の output に一致する、または先頭 5 行に印候補がある**の和集合で true を返す (印が消えた派生物が A / B / C に巻き込まれないため)。FR-084 の「先頭の marker を持つ file」を、この和集合へ広げる改訂になる。
 - 有効化の条件は、FR-084 の L6 が上の 3 点を取り込む PR が merge されること。それまで L7 の対応する oracle (023 の (c)) は無効のままにする。
 
