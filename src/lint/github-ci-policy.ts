@@ -655,15 +655,6 @@ function checkRuntimeAggregate(input: {
     });
   const aggregateValue = input.jobs["harness-check"];
   const aggregate = recordValue(aggregateValue) as WorkflowJob | null;
-  // 集約 job は GITHUB_TOKEN の権限を広げてはならない (job の permissions は workflow 全体の指定を置き換える)。
-  if (aggregate && (aggregate as Record<string, unknown>).permissions !== undefined) {
-    pushViolation({
-      violations: input.violations,
-      doc: input.doc,
-      reason: "missing_permission",
-      detail: "jobs.harness-check must not carry job-level permissions",
-    });
-  }
   if (aggregateValue === undefined) {
     pushViolation({
       violations: input.violations,

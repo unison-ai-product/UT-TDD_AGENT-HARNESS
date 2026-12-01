@@ -129,7 +129,8 @@ export interface SourceLinuxPolicyProblem {
     | "missing_runtime_leg"
     | "forbidden_lane_skip_step"
     | "forbidden_job_level_lane_skip"
-    | "malformed_workflow_shape";
+    | "malformed_workflow_shape"
+    | "missing_permission";
   detail: string;
 }
 
@@ -239,6 +240,24 @@ interface SourceLinuxPolicyInput {
   semantic: (value: unknown) => unknown;
   matchesFullOnly: (text: string) => boolean;
   stepText: (step: Record<string, unknown>) => string;
+}
+
+/** 集約 job は GITHUB_TOKEN の権限を広げてはならない (job の permissions は workflow 全体の指定を置き換える)。 */
+function aggregatePermissionProblems(jobs: Record<string, unknown>): SourceLinuxPolicyProblem[] {
+  const aggregate = jobs["harness-check"];
+  const hasPermissions =
+    aggregate !== null &&
+    typeof aggregate === "object" &&
+    (aggregate as Record<string, unknown>).permissions !== undefined;
+  return hasPermissions
+    ? [
+        {
+          job: "harness-check",
+          reason: "missing_permission",
+          detail: "jobs.harness-check must not carry job-level permissions",
+        },
+      ]
+    : [];
 }
 
 export function sourceLinuxPolicyProblems(
@@ -355,5 +374,6 @@ export function sourceLinuxPolicyProblems(
     }
     if (name !== "classify") problems.push(...laneSkipProblems(name, steps, input));
   }
+  problems.push(...aggregatePermissionProblems(input.jobs));
   return problems;
 }

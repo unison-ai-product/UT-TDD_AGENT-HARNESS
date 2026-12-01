@@ -10,10 +10,10 @@ import { headSnapshotRoot } from "./support/workspace-roots.ts";
 const RUNTIME_FILE = ".github/workflows/harness-check.yml";
 const DETAIL =
   "jobs.harness-check-static must match its fail-close Linux split manifest and need exactly classify";
-const sourceDocs = loadGithubCiPolicyDocs({
-  repoRoot: headSnapshotRoot(),
-  runtimeProfile: "source",
-});
+function loadSourceDocs(repoRoot: string) {
+  return loadGithubCiPolicyDocs({ repoRoot, runtimeProfile: "source" });
+}
+const sourceDocs = loadSourceDocs(headSnapshotRoot());
 const runtime = sourceDocs.find((doc) => doc.file === RUNTIME_FILE);
 
 function withRuntime(content: string) {
