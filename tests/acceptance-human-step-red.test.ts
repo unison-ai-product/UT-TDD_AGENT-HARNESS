@@ -185,7 +185,7 @@ describe("Issue #2067 Red: 受入文書の検査 (AC-101 (c))", () => {
     expect(["absent", "loaded"]).toContain(await moduleLoadState(MODULE_PATH, loadModule));
   });
 
-  it.fails("CANDIDATE-U-HFACC-001: 例外節の外の人の操作を全件、行つきで返す", async () => {
+  it("CANDIDATE-U-HFACC-001: 例外節の外の人の操作を全件、行つきで返す", async () => {
     const result = await analyze([{ path: L12_PATH, text: H1 }]);
     expect(result.ok).toBe(false);
     expect(result.violations.map((v) => v.rule)).toEqual([
@@ -197,7 +197,7 @@ describe("Issue #2067 Red: 受入文書の検査 (AC-101 (c))", () => {
     expect(result.violations.every((v) => v.path === L12_PATH)).toBe(true);
   });
 
-  it.fails("CANDIDATE-U-HFACC-002: 例外節の中は許し、節の外から指す行は検出する", async () => {
+  it("CANDIDATE-U-HFACC-002: 例外節の中は許し、節の外から指す行は検出する", async () => {
     const inside = await analyze([{ path: L12_PATH, text: H2 }]);
     expect(inside.violations.filter((v) => v.rule === "human_step_phrase")).toEqual([]);
     const outsideText = `${H2}\n## 補足\n\n未検証の確認の項目を、人が操作して確かめる。\n`;
@@ -207,7 +207,7 @@ describe("Issue #2067 Red: 受入文書の検査 (AC-101 (c))", () => {
     ).toEqual([lineOf(outsideText, "人が操作して確かめる")]);
   });
 
-  it.fails("CANDIDATE-U-HFACC-003: 例外節の項目は未検証と理由が要る。見出しは完全一致", async () => {
+  it("CANDIDATE-U-HFACC-003: 例外節の項目は未検証と理由が要る。見出しは完全一致", async () => {
     const text = [
       "# 受入 fixture",
       "",
@@ -236,7 +236,7 @@ describe("Issue #2067 Red: 受入文書の検査 (AC-101 (c))", () => {
     expect(mismatch.violations.map((v) => [v.rule, v.line])).toEqual([["human_step_phrase", 5]]);
   });
 
-  it.fails("CANDIDATE-U-HFACC-004: AT 行の機械検証は実行できる参照に解決でき、手順を完遂する", async () => {
+  it("CANDIDATE-U-HFACC-004: AT 行の機械検証は実行できる参照に解決でき、手順を完遂する", async () => {
     const { root, doc } = buildRepo004();
     const result = await check(root);
     const at = (id: string) => rulesAt(result, lineOf(doc, `| ${id} |`));
@@ -252,12 +252,14 @@ describe("Issue #2067 Red: 受入文書の検査 (AC-101 (c))", () => {
     for (const id of ["AT-R2", "AT-R3", "AT-R4", "AT-R9"]) expect(at(id)).toEqual([]);
   });
 
-  it.fails("CANDIDATE-U-HFACC-005: 否定の形は人の操作の記述にならない", async () => {
+  it("CANDIDATE-U-HFACC-005: 否定の形は人の操作の記述にならない", async () => {
     const result = await analyze([{ path: L12_PATH, text: H3 }]);
     expect(result.ok).toBe(true);
     expect(result.violations).toEqual([]);
   });
 
+  // 006/007 は Green の PR でも it.fails のまま残す。既存の L12 受入文書 (旧形式の AT 表) が契約に落ちるため、
+  // 是正の前に check を登録しない (L6 §7.4 の 4)。是正と登録は #2067 の sub-issue で行い、そこで it に戻す。
   it.fails("CANDIDATE-U-HFACC-006: 実 repo の L12 の受入文書は全件通る (登録の門)", async () => {
     const dir = join(snapshotRoot, "docs/test-design/harness");
     const docs = readdirSync(dir)

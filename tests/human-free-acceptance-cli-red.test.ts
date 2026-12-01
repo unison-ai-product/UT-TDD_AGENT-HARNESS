@@ -151,14 +151,14 @@ describe("Issue #2067 Red: 実 CLI の証跡の評価 (AC-101 (a))", () => {
     expect(["absent", "loaded"]).toContain(await moduleLoadState(MODULE_PATH, loadModule));
   });
 
-  it.fails("CANDIDATE-U-HFACC-008: UT_TDD_REAL_CLAUDE が無いとき unverified を記録し、合格にしない", async () => {
+  it("CANDIDATE-U-HFACC-008: UT_TDD_REAL_CLAUDE が無いとき unverified を記録し、合格にしない", async () => {
     const result = await runSession({ env: {} });
     expect(result.status).toBe("unverified");
     expect(result.passed).not.toBe(true);
     expect(result.ok).not.toBe(true);
   });
 
-  it.fails("CANDIDATE-U-HFACC-010: 証跡の取得後の打ち切りは合否に含めず、取得前は cli_run_timeout", async () => {
+  it("CANDIDATE-U-HFACC-010: 証跡の取得後の打ち切りは合否に含めず、取得前は cli_run_timeout", async () => {
     const results: RunResult[] = [];
     for (const mode of ["complete", "partial"] as const) {
       const fake = makeFakeClaude();
@@ -205,7 +205,7 @@ describe("Issue #2067 Red: 実 CLI の証跡の評価 (AC-101 (a))", () => {
     expect(partial.evidence?.decisions?.filter((d) => d.phase === "after")).toHaveLength(2);
   });
 
-  it.fails("CANDIDATE-U-HFACC-009: session ID・判定・切り替えの成立を評価する", async () => {
+  it("CANDIDATE-U-HFACC-009: session ID・判定・切り替えの成立を評価する", async () => {
     const valid = await evaluate(validEvidence());
     expect(valid.ok).toBe(true);
     expect(valid.failures).toEqual([]);
@@ -256,7 +256,7 @@ describe("Issue #2067 Red: 実 CLI の証跡の評価 (AC-101 (a))", () => {
     expect((await evaluate(compatible)).ok).toBe(true);
   });
 
-  it.fails("CANDIDATE-U-HFACC-011: process の終了は未検証で合格に数えず、settings の乖離は fail", async () => {
+  it("CANDIDATE-U-HFACC-011: process の終了は未検証で合格に数えず、settings の乖離は fail", async () => {
     const unverified = validEvidence();
     unverified.processExit = "unverified";
     const i = await evaluate(unverified);
@@ -275,7 +275,7 @@ describe("Issue #2067 Red: 実 CLI の証跡の評価 (AC-101 (a))", () => {
     expect(failureCodes(iii)).toContain("settings_diverged");
   });
 
-  it.fails("CANDIDATE-U-HFACC-012: 必須の項目が 1 つ欠けても合格にしない", async () => {
+  it("CANDIDATE-U-HFACC-012: 必須の項目が 1 つ欠けても合格にしない", async () => {
     const mutations: Array<[string, (evidence: Evidence) => void]> = [
       [
         "cliVersion",
