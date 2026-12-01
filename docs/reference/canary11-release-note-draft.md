@@ -118,11 +118,7 @@ WORK=/c/dev/ut-canary11-work-<日付>        # 空の directory (Pack の外)
    ```bash
    cd "$SRC_DIR" && node src/cli.ts distribution sync-pack --repo-dir "$PACK_DIR" --tag "$TAG" --prune-local --json
    ```
-   `ok` が true で、`privacyScan` / `secretScan` の該当が 0 件であること。`--prune-local` が消したのは `release/manifest.yaml` だけで、ビルド入力 (52 件、`pack.buildInputs.count`) は `sync-pack` の copy の対象ではありませんでした (#1882 は OPEN。予行 2026-12-01)。固定した SHA の tracked file から、ビルド入力を同じ相対 path で bytes を変えずに Pack へ戻し (内容が同一なら `git status` に出ません)、後の B3 で C1 の blob と照合します。
-   ```bash
-   node -e 'const j=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"));console.log(j.pack.buildInputs.paths.join("\n"))' <sync-pack の --json 出力> > "$WORK/build-inputs.txt"
-   while IFS= read -r f; do mkdir -p "$PACK_DIR/$(dirname "$f")"; cp "$SRC_DIR/$f" "$PACK_DIR/$f"; done < "$WORK/build-inputs.txt"
-   ```
+   `ok` が true で、`privacyScan` / `secretScan` の該当が 0 件であること。`--prune-local` が消したのは `release/manifest.yaml` だけです。ビルド入力 (52 件、`pack.buildInputs.count`) は、`sync-pack` が自分で Pack の checkout へコピーします (`src/cli/distribution-pack-sync.ts` の `buildInputPaths`。`copyPlan` には出ません)。手動のコピーは不要で、コピーが bytes を変えていないことは B3 の照合 (全件 `ok`) で確かめます (予行 2026-12-01、runbook §3 の「人が行う」の記述より先に実装されていました)。
    実行 bit は `git add` の後に `git update-index --chmod=+x -- scripts/ut-tdd scripts/git-hooks/pre-push`。
    **コピー後の検査 (runbook §3、予行で手段を固定)**: **B2 の C1 の commit の後、B3 の照合と同じ時点で**実行します (C1 の前は、旧い Pack の HEAD を見るだけで、コピーした候補を検査しません)。次の 2 つがどちらも該当 0 件でなければ、B4 (C2) 以降へ進みません。denylist の照合は `sync-pack` の `privacyScan` が行います (入力に build input を含みます)。
    ```bash
@@ -163,6 +159,11 @@ WORK=/c/dev/ut-canary11-work-<日付>        # 空の directory (Pack の外)
    node .ut-tdd/bin/ut-tdd.mjs status && node .ut-tdd/bin/ut-tdd.mjs doctor --setup-smoke
    ```
    launcher の bytes が変わらず、`doctor --setup-smoke` が `checked=23, failed=0` であること。`.claude/settings.json` の差分は、**guard の timeout の移行 (5 → 60) だけ**であること (`diff "$WORK/settings-before.json" .claude/settings.json`)。上げた後に `grep -n timeout .claude/settings.json` で、agent-guard と work-guard の timeout が 60 になっていることを確かめます。必要なら canary.7 を入れた fixture でも同じことを行います (canary.10 の AT-CANARY-UPGRADE-001 と同じ)。
+1b. **in-place で上げた consumer への 005B (C の 2 の戻しの前に実行する)**: C の 1 の fixture (`$FIX`。tracked な README.md が必要。canary.11 へ上げた直後で、timeout が移行された登録) に対して、次を実行し、PASS であること。戻した後 (canary.10 の登録、timeout 5) の fixture では実行しません。公開の完了条件です (control の決定 2026-12-01、#2091 を canary.11 に取り込んだため)。コマンドは C の 3 と同じです。
+   ```bash
+   node "$SRC_DIR/scripts/at-canary-upgrade-005b.mjs" --consumer "$FIX" --host "<claude.exe の絶対 path>" --evidence "$WORK/005b-inplace.json"   # 終了コード 0 が PASS
+   ```
+   (限界は C の 3 に記載のとおりです。)
 2. **旧 pointer への手動の戻し (捨てる fixture の中だけ)**: `active.json` は read-only (0444) なので、`cp` の前に `rm -f` で消します (予行で `Permission denied` になりました)。1 の後に、保存した `active-before.json` と `settings-before.json` の bytes で戻し、旧版の `status` と `doctor --setup-smoke` が動くことを確かめます。
    ```bash
    rm -f .ut-tdd/runtime/activation/active.json && cp "$WORK/active-before.json" .ut-tdd/runtime/activation/active.json && cp "$WORK/settings-before.json" .claude/settings.json
@@ -176,7 +177,7 @@ WORK=/c/dev/ut-canary11-work-<日付>        # 空の directory (Pack の外)
    FIX2=/c/dev/ut-canary11-fix2-<日付>   # 空の directory に、origin に GitHub 形式の URL を付けた git repository と、tracked な README.md を作り、候補 asset で `setup --solo` する
    node "$SRC_DIR/scripts/at-canary-upgrade-005b.mjs" --consumer "$FIX2" --host "<claude.exe の絶対 path>" --evidence "$WORK/005b.json"   # 終了コード 0 が PASS
    ```
-   canary.10 から in-place で上げた consumer (C の 1 の fixture) でも、005B を実行し、PASS であること (guard の timeout が移行された後の登録で、通常試行が登録 timeout 内に判定を返すこと)。これは公開の完了条件です (control の決定 2026-12-01、#2091 を canary.11 に取り込んだため)。この検査の限界: 遅延は guard の起動前に入るため、git の実行中に kill が入る状況は再現しません (その回帰は #1909 の Green の試験が担います)。
+   (canary.10 から in-place で上げた consumer への 005B は、C の 1 の直後、C の 2 の戻しの前に実行します。上の C の 1b を参照。)
    予行の実測 (修正前、2026-12-01): canary.10 の consumer の登録 (timeout 5) で、guard 3 種を `spawnSync` で直接起動したところ、この PC では所要が 4.6〜6.6 秒で、5 秒の登録では cold / warm の全 9 回が timeout で打ち切られました (SIGTERM、判定なし)。60 秒の上限では判定が返りました。この結果が、#2091 を canary.11 に取り込む理由です。
 
 ### D. 公開 (runbook §7)
