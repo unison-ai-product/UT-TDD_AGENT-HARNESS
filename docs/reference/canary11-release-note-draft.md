@@ -20,7 +20,7 @@ canary.10 の実機受入 (AT-CANARY-UPGRADE-005、cold 1 回目) で、`work-gu
 - 契約と Red: #2059 (merge commit: `<PH-2059-SHA>`)。実装 (Green): `<PH-1909-GREEN-PR>` (merge commit: `<PH-1909-GREEN-SHA>`)。
 - 出口の確認 (v4 の梯子): 「hook を timeout で打ち切っても lock が残らない」回帰試験と、「helper の外での git の spawn を拒否する」検査が、どちらも Green であること。
 
-### guard と同期的に記録する hook の timeout を 5 秒から 60 秒にしました (#1057)
+### guard の timeout を 5 秒から、同期的に記録する hook の timeout を 30 秒から、それぞれ 60 秒にしました (#1057)
 
 canary.10 では、負荷のある環境で cold の最初の `Edit` が `work-guard` の 5 秒 timeout に当たりました。guard と、同期的に記録する hook の予算を 60 秒にしました。実装: #2071 (merge commit: `bcd3eaf2f0a6acd85b72e7b4251f4d988ac48351`)。
 
@@ -28,7 +28,7 @@ canary.10 では、負荷のある環境で cold の最初の `Edit` が `work-g
 - 実機確認 (Claude Code 同梱の `claude.exe -p`、使い捨て repo): 10 秒止まってから exit 0 する guard は通過し、70 秒止まる guard は約 60 秒で打ち切られて拒否されました (`timed out; blocking because onFailure is "block"`)。
 
 - timeout は fail-close です (guard を素通りする方向の失敗ではありません)。60 秒は、素通りさせずに、遅い環境でも判定を返せるようにするための値です。
-- **既存の環境の `.claude/settings.json` は、その場の版上げでは書き換わりません。** 版上げが書き換える guard 登録は、canary.7 が生成した標準の形 2 つだけで、書き換え後の timeout は 5 秒のままです (`src/setup/consumer-claude-guard-migration.ts`、#2071 はこのファイルを変えていません)。したがって 60 秒の予算を受け取るのは、canary.11 で新しく setup した環境です。既存の環境は、setup の confirm を経た上書きで受け取ります (L6 `hook-timeout-budget.md` §10。移行の仕組みは作っていません)。上書きの経路はリハーサルで確かめていないため、手で直す場合は `.claude/settings.json` の `hooks.PreToolUse` の `agent-guard` と `work-guard` の `timeout` を 60 にしてください (`onFailure` は変えません)。
+- **その場の版上げは、既存の環境の `.claude/settings.json` の timeout の値を 60 秒に変えません。** 版上げが書き換える guard 登録は、canary.7 が生成した標準の形 2 つだけ (同じ版の流し直しでも同じ) で、書き換え後の timeout は 5 秒のままです。canary.8 以降の形の登録は書き換えません (`src/setup/consumer-claude-guard-migration.ts`、#2071 はこのファイルを変えていません)。したがって 60 秒の予算を受け取るのは、canary.11 で新しく setup した環境です。既存の環境は、setup の confirm を経た上書きで受け取ります (L6 `hook-timeout-budget.md` §10。移行の仕組みは作っていません)。上書きの経路はリハーサルで確かめていないため、手で直す場合は `.claude/settings.json` の `hooks.PreToolUse` の `agent-guard` と `work-guard` の `timeout` を 60 にしてください (`onFailure` は変えません)。
 
 ## 既知の制限
 
@@ -61,10 +61,10 @@ canary.10 以前では、hook が timeout で打ち切られたときに `.git/i
    - Git Bash: `ps -W | grep -i git`
    - PowerShell: `Get-Process git -ErrorAction SilentlyContinue`
 2. git の process が 1 つでも動いている場合は、**lock を消さず**、その処理が終わるのを待ってください。
-3. 動いていないことを確かめてから、その repository の lock だけを消します (`<repo>` は main root か、linked worktree の場合は `git rev-parse --git-dir` が示す directory)。
+3. 動いていないことを確かめてから、その repository の lock だけを消します (`git rev-parse --git-dir` は、main root では `.git`、linked worktree ではその worktree 専用の directory を返します。linked worktree の `.git` はファイルなので、`rm .git/index.lock` では消せません)。
 
    ```sh
-   rm .git/index.lock
+   rm "$(git rev-parse --git-dir)/index.lock"
    ```
 
 4. `git status` が成功することを確かめます。
@@ -100,6 +100,7 @@ WORK=/c/dev/ut-canary11-work-<日付>        # 空の directory (Pack の外)
    git clone https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS.git "$SRC_DIR"
    git clone https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS-Pack.git "$PACK_DIR"
    cd "$SRC_DIR" && npm ci --ignore-scripts
+   mkdir -p "$OUT" "$WORK"   # どちらも Pack の外。§4.1 と C の保存先として、最初の書き込みの前に作る
    git -C "$PACK_DIR" status --short   # 空であること
    ```
 4. **source の SHA を固定** (runbook §2)。この 40 桁を全手順で使い、release note の `<TBD>` に書きます。
@@ -115,6 +116,7 @@ WORK=/c/dev/ut-canary11-work-<日付>        # 空の directory (Pack の外)
    cd "$SRC_DIR" && node src/cli.ts distribution sync-pack --repo-dir "$PACK_DIR" --tag "$TAG" --prune-local --json
    ```
    `privacyScan` / `secretScan` の該当が 0 件であること。`--prune-local` はビルド入力を消すため、固定した SHA の tracked file から、ビルド入力を同じ相対 path で bytes を変えずに Pack へ戻し、件数を `git ls-tree` と照合します (canary.8 / canary.10 は 52 件。#1882 が Green なら `sync-pack` が copy します。どちらかは `nextCommands` と JSON で確かめる)。実行 bit は `git add` の後に `git update-index --chmod=+x -- scripts/ut-tdd scripts/git-hooks/pre-push`。
+   手で戻したビルド入力には、コピーの後に、Pack の checkout に対して privacy-scan (denylist) を別途かけます (runbook §3)。該当が 1 件でもあれば C1 に進みません。この scan の実行手段は runbook に定めがなく、専用のコマンドも見つかっていないため、リハーサルの A の時点で手段を確定します (`<TBD:privacy-scan-method>`)。確定できなければ、B2 に進みません。
 2. **C1** (§4): Pack で作業 branch を切り、`nextCommands` の `git add` の後に commit します。message の末尾に `Source-Commit: <40 桁>` の trailer を書きます。
 3. **§4.1 の照合**: runbook §4.1 のコマンドをそのまま実行し、`build-input-oids.txt` の全行と最後の `OK` を記録します。
 4. **C2** (§4): Pack の checkout を cwd にして実行し、`release/manifest.yaml` だけを commit します。
@@ -173,9 +175,9 @@ WORK=/c/dev/ut-canary11-work-<日付>        # 空の directory (Pack の外)
    ```
    `setup` が exit 0、`doctor --setup-smoke` が `OK (checked=23, failed=0)`、`status` が exit 0 であること。
 4. **hook の cold / warm の確認 (AT-CANARY-UPGRADE-005 の置き換え)**: PO の指示 (2026-11-30) で、実機の VS Code の操作は人に求めません。#2023 の control の記録のとおり、拡張が同梱する本体 (`anthropic.claude-code-<版>\resources\native-binary\claude.exe`) を `-p` で直接起動し、公開した canary.11 を入れた consumer で、`Edit` の許可 / 拒否と `Agent` の許可 / 拒否を流します。canary.11 の合否は、次の 2 点です。
-   - guard hook が全件で判定を返し、**`.git/index.lock` が残らない** (`test ! -e .git/index.lock`)。
-   - hook を登録どおりの timeout で直接起動する検査 (#1909) が Green であること (cold の再現は CLI では 1 回の実行で出なかったため、この検査で補います)。
-
+   L12 の合格条件 (`AT-CANARY-UPGRADE-005` と `005B`、#2068 後の改訂) をそのまま適用します。次のどれが欠けても合格に数えません。
+   - **005**: 同一の session ID を `--resume` で切替の前後にまたぐこと。切替後に、hook cache と `.ut-tdd/` の生成物を消した状態から cold 1 回 → warm 2 回を、時刻が重ならないよう直列に起動すること。各回で `Edit` の許可 / 拒否と `Agent` の許可 / 拒否が期待どおりの判定と文言で返ること。各回の終了後に `test ! -e .git/index.lock`。各 hook の開始・終了時刻、`claude.exe` の絶対 path と版、argv を記録すること。
+   - **005B**: `work-guard` と `agent-guard` を登録どおりの argv・env・timeout で直接起動する。通常試行 (cold 1 回、warm 2 回) に加えて、**時間切れを必ず起こす試行を両 guard に各 1 回以上**行う。経過時間が登録 timeout を超えたことを記録し、host と同じ終了処理の後に、(a) 判定が block で message が記録されている、(b) 子 process が終了している (pid の不在)、(c) `.git/index.lock` その他の lock が残らない、の全てを満たすこと。通常試行だけの Green は合格ではありません。
    CLI は 4 項目の後に `Stop` の hook (`claude-memory-wake`、timeout 930 秒) の待ちで止まるため、最後の tool result で打ち切ります (上限を置く)。
 
 ### 人が必要な手順
