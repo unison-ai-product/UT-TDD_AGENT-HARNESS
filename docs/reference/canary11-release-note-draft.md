@@ -1,6 +1,6 @@
 # v0.2.0-canary.11 リリースノート (下書き)
 
-> 状態: **下書き (準備段階)**。`<PH-...>` は、依存する PR (#1909 の Green と、005B の runner の PR) の merge 後に SHA と番号を入れるだけのプレースホルダです。`<TBD:...>` は、リハーサル (pack-release-runbook.md §2〜§6) の実施後に埋める値です。公開の承認は #530 のコメント 7276064829 に記録済みで、canary.11 の 1 回に限り、同コメントの 4 条件をすべて満たすまで公開しません。まだ公開していません。構成は `canary10-release-note-draft.md` に合わせています (版ごとに 1 ファイル)。
+> 状態: **下書き (準備段階)**。`<PH-...>` は、依存する PR (005B の runner の PR、#2091 の契約 #2104 と実装 #2101) の merge 後に SHA と番号を入れるだけのプレースホルダです。`<TBD:...>` は、リハーサル (pack-release-runbook.md §2〜§6) の実施後に埋める値です。公開の承認は #530 のコメント 7276064829 に記録済みで、canary.11 の 1 回に限り、同コメントの 4 条件をすべて満たすまで公開しません。まだ公開していません。構成は `canary10-release-note-draft.md` に合わせています (版ごとに 1 ファイル)。
 
 - tag: `v0.2.0-canary.11` (prerelease。`latest` は変えません)
 - 主題: guard hook の安定化
@@ -28,7 +28,7 @@ canary.10 では、負荷のある環境で cold の最初の `Edit` が `work-g
 - 実機確認 (Claude Code 同梱の `claude.exe -p`、使い捨て repo): 10 秒止まってから exit 0 する guard は通過し、70 秒止まる guard は約 60 秒で打ち切られて拒否されました (`timed out; blocking because onFailure is "block"`)。
 
 - timeout は fail-close です (guard を素通りする方向の失敗ではありません)。60 秒は、素通りさせずに、遅い環境でも判定を返せるようにするための値です。
-- **その場の版上げは、既存の環境の `.claude/settings.json` の timeout の値を 60 秒に変えません。** 版上げが書き換える guard 登録は、canary.7 が生成した標準の形 2 つだけ (同じ版の流し直しでも同じ) で、書き換え後の timeout は 5 秒のままです。canary.8 以降の形の登録は書き換えません (`src/setup/consumer-claude-guard-migration.ts`、#2071 はこのファイルを変えていません)。したがって 60 秒の予算を受け取るのは、canary.11 で新しく setup した環境です。既存の環境は、setup の confirm を経た上書きで受け取ります (L6 `hook-timeout-budget.md` §10。移行の仕組みは作っていません)。上書きの経路はリハーサルで確かめていないため、手で直す場合は `.claude/settings.json` の `hooks.PreToolUse` の `agent-guard` と `work-guard` の `timeout` を 60 にしてください (`onFailure` は変えません)。
+- **その場の版上げは、既存の環境の guard の timeout も 60 秒に移行します (#2091 で修正済み。契約 #2104、merge commit `<PH-2104-SHA>`。実装 #2101、merge commit `<PH-2101-SHA>`)。** canary.10 以前に作った環境の `.claude/settings.json` で、版上げが書き換える対象は、旧い標準の guard 登録です。利用者が書いた entry と、その範囲の外の bytes は変わりません。移行の範囲と、移行しない登録の扱いは、契約 #2104 に従います。この修正の前に起きていた、版上げの後も timeout が 5 秒のまま残る問題は、予行 (2026-12-01) で確かめたものです。
 
 ## 既知の制限
 
@@ -87,9 +87,9 @@ WORK=/c/dev/ut-canary11-work-<日付>        # 空の directory (Pack の外)
 
 ### A. 前提の確認 (runbook §0〜§2)
 
-1. **前提の merge を確かめます**: #2071 (#1057、merge 済み `bcd3eaf2f`)、#2059 (#1909 の契約と Red)、#1909 の Green PR (#2086)、005B の runner の PR (#2095) が、非著者の closing review の PASS の後に merge 済みであること (#2059 は merge 済み)。出口の 2 つ (lock が残らない回帰試験、helper の外の git spawn を拒否する検査) が main で Green であること。未 merge なら、ここで止めます。
+1. **前提の merge を確かめます**: #2071 (#1057、merge 済み `bcd3eaf2f`)、#2059 (#1909 の契約と Red)、#1909 の Green PR (#2086)、005B の runner の PR (#2095)、#2091 の契約 (#2104) と実装 (#2101) が、非著者の closing review の PASS の後に merge 済みであること (#2059 は merge 済み)。出口の 2 つ (lock が残らない回帰試験、helper の外の git spawn を拒否する検査) が main で Green であること。未 merge なら、ここで止めます。
    ```bash
-   for n in 2071 2059 2086 2095; do gh pr view $n --repo unison-ai-product/UT-TDD_AGENT-HARNESS --json number,state,mergeCommit --jq '"#\(.number) \(.state) \(.mergeCommit.oid)"'; done
+   for n in 2071 2059 2086 2095 2104 2101; do gh pr view $n --repo unison-ai-product/UT-TDD_AGENT-HARNESS --json number,state,mergeCommit --jq '"#\(.number) \(.state) \(.mergeCommit.oid)"'; done
    ```
 2. **Node と denylist**: `node -v` が `.node-version` と一致すること、`which -a node npm` が home の外であること、`~/.ut-tdd/privacy-denylist.txt` が在って空でないこと (サイズだけ。`cat` しない)。
    ```bash
@@ -159,7 +159,7 @@ WORK=/c/dev/ut-canary11-work-<日付>        # 空の directory (Pack の外)
    sha256sum .ut-tdd/bin/ut-tdd.mjs | diff - "$WORK/launcher-before.txt" && echo launcher-unchanged
    node .ut-tdd/bin/ut-tdd.mjs status && node .ut-tdd/bin/ut-tdd.mjs doctor --setup-smoke
    ```
-   launcher の bytes が変わらず、`doctor --setup-smoke` が `checked=23, failed=0` であること。`.claude/settings.json` は、canary.10 から上げる場合は **差分が 0** であること (`diff "$WORK/settings-before.json" .claude/settings.json`。timeout は 5 のまま残ります。予行 2026-12-01 で確認)。必要なら canary.7 を入れた fixture でも同じことを行います (canary.10 の AT-CANARY-UPGRADE-001 と同じ)。
+   launcher の bytes が変わらず、`doctor --setup-smoke` が `checked=23, failed=0` であること。`.claude/settings.json` の差分は、**guard の timeout の移行 (5 → 60) だけ**であること (`diff "$WORK/settings-before.json" .claude/settings.json`)。上げた後に `grep -n timeout .claude/settings.json` で、agent-guard と work-guard の timeout が 60 になっていることを確かめます。必要なら canary.7 を入れた fixture でも同じことを行います (canary.10 の AT-CANARY-UPGRADE-001 と同じ)。
 2. **旧 pointer への手動の戻し (捨てる fixture の中だけ)**: `active.json` は read-only (0444) なので、`cp` の前に `rm -f` で消します (予行で `Permission denied` になりました)。1 の後に、保存した `active-before.json` と `settings-before.json` の bytes で戻し、旧版の `status` と `doctor --setup-smoke` が動くことを確かめます。
    ```bash
    rm -f .ut-tdd/runtime/activation/active.json && cp "$WORK/active-before.json" .ut-tdd/runtime/activation/active.json && cp "$WORK/settings-before.json" .claude/settings.json
@@ -173,8 +173,8 @@ WORK=/c/dev/ut-canary11-work-<日付>        # 空の directory (Pack の外)
    FIX2=/c/dev/ut-canary11-fix2-<日付>   # 空の directory に、origin に GitHub 形式の URL を付けた git repository と、tracked な README.md を作り、候補 asset で `setup --solo` する
    node "$SRC_DIR/scripts/at-canary-upgrade-005b.mjs" --consumer "$FIX2" --host "<claude.exe の絶対 path>" --evidence "$WORK/005b.json"   # 終了コード 0 が PASS
    ```
-   canary.10 から in-place で上げた consumer は、登録の timeout が 5 のまま残るため、負荷のある PC では通常試行が timeout で FAIL します (#2091)。これは公開の合否ではなく既知の制限として、結果を記録します。この検査の限界: 遅延は guard の起動前に入るため、git の実行中に kill が入る状況は再現しません (その回帰は #1909 の Green の試験が担います)。
-   予行の実測: canary.10 の consumer の登録 (timeout 5) で、guard 3 種を `spawnSync` で直接起動したところ、この PC では所要が 4.6〜6.6 秒で、5 秒の登録では cold / warm の全 9 回が timeout で打ち切られ (SIGTERM、判定なし)、60 秒の上限では判定が返りました。これは、その場の版上げの後も既存の登録が 5 秒のままであることの影響を示します (上の #1057 の節)。
+   canary.10 から in-place で上げた consumer (C の 1 の fixture) でも、005B を実行し、PASS であること (guard の timeout が移行された後の登録で、通常試行が登録 timeout 内に判定を返すこと)。これは公開の完了条件です (control の決定 2026-12-01、#2091 を canary.11 に取り込んだため)。この検査の限界: 遅延は guard の起動前に入るため、git の実行中に kill が入る状況は再現しません (その回帰は #1909 の Green の試験が担います)。
+   予行の実測 (修正前、2026-12-01): canary.10 の consumer の登録 (timeout 5) で、guard 3 種を `spawnSync` で直接起動したところ、この PC では所要が 4.6〜6.6 秒で、5 秒の登録では cold / warm の全 9 回が timeout で打ち切られました (SIGTERM、判定なし)。60 秒の上限では判定が返りました。この結果が、#2091 を canary.11 に取り込む理由です。
 
 ### D. 公開 (runbook §7)
 
@@ -206,7 +206,7 @@ WORK=/c/dev/ut-canary11-work-<日付>        # 空の directory (Pack の外)
 
 | 手順 | 状態 |
 |---|---|
-| D1 PO の公開の承認 | 承認済み (#530 のコメント 7276064829)。canary.11 の 1 回に限る。同コメントの 4 条件を満たしたことを確かめてから公開する (取り消せない操作のため) |
+| D1 PO の公開の承認 | 承認済み (#530 のコメント 7276064829)。canary.11 の 1 回に限る。同コメントの 4 条件に加え、control の決定 (2026-12-01) の追加条件を満たしたことを確かめてから公開する (取り消せない操作のため)。追加条件: **canary.10 から上書き更新して、guard の timeout が移行されること、と 005B が PASS** |
 
 L12 の `AT-CANARY-UPGRADE-005` は、PO の指示 (2026-11-30、#2023) により、人の VS Code 操作から CLI の非対話実行に置き換え済みです (#2068、merge commit `3257f0946`)。人の作業はありません。L12 §4 は 005 / 005B を公開前に全件 PASS 必須としています。#530 の承認条件 4 は公開前を C の 1〜2 としていますが、control の決定 (2026-12-01) で、**005B を公開前 (C の 3)、005 を公開後 (E の 4)** とします。公開前の範囲が承認条件より強くなりますが、承認の範囲内として扱います。
 
