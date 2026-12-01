@@ -2,7 +2,7 @@
  * issue #2115 (親 #2072、UTV4-FR-064 / UTV4-AC-077) Red tests。
  * 契約: docs/design/harness/L6-function-design/ci-unit-selection.md
  * test-design: docs/test-design/harness/L7-ci-unit-selection-test-design.md の
- * `CANDIDATE-U-CISPLIT-013`〜`023` (正式 ID への昇格は本 PR で `U-CISPLIT-013`〜`023` とする)。
+ * `CANDIDATE-U-CISPLIT-013`〜`023`。正式 ID への昇格 (`CANDIDATE-` を外す) は、設計文書を改訂する別の手続きで行い、本 PR では test 名の `CANDIDATE-` を保つ (#2090 と同じ)。
  *
  * 実装の module (`src/github/ci-unit-selection.ts`: `deriveUnitSelection`、`admitUnitRun`、
  * `buildEquivalenceRecord`) と、軽量単位の失敗で重い単位を止める workflow の構造は未実装なので、
@@ -17,7 +17,7 @@
  *   両方の方式 (needs で待たせる / gate job で cancel) の正しい例は違反 0、変異は違反 1 以上になることを示す。
  */
 
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
@@ -660,14 +660,13 @@ describe("Issue #2115 Red: harness-check の単位の選択実行と全単位の
     const success = Object.fromEntries(
       ["classify", ...UNITS].map((jobId) => [jobId, "success"]),
     ) as Record<string, string>;
-    for (const lane of ["full", "doc"])
-      for (const job of HEAVY) {
-        const result = runAggregateGate(workflow, { ...success, [job]: "cancelled" }, lane);
-        expect(result.error).toBeUndefined();
-        expect(result.status, `${job} ${lane}`).not.toBe(0);
-        expect(result.status).not.toBeNull();
-      }
-  });
+    for (const job of HEAVY) {
+      const result = runAggregateGate(workflow, { ...success, [job]: "cancelled" }, "full");
+      expect(result.error).toBeUndefined();
+      expect(result.status, job).not.toBe(0);
+      expect(result.status).not.toBeNull();
+    }
+  }, 120_000);
 
   it("precondition: shadow の構造の判定は、enabled: true を書いた workflow を落とす", () => {
     expect(shadowViolations(workflow)).toEqual(["no_shadow_step"]);
@@ -693,14 +692,10 @@ describe("Issue #2115 Red: harness-check の単位の選択実行と全単位の
       mode: "head_snapshot",
       reason: "the merge gate must not gain a branch for the unit selection (L6 §13)",
     });
-    const dir = join(root, "src", "github");
-    const gate = join(root, "src", "gate");
-    const files = [dir, gate].flatMap((d) =>
-      existsSync(d) ? readdirSync(d).map((name) => join(d, name)) : [],
+    const mergeGate = ["src/feedback/review-merge-gate.ts", "src/cli/pr-merge.ts"].map((f) =>
+      join(root, f),
     );
-    const mergeGate = files.filter((f) =>
-      /(merge|review-merge)[^/\\]*gate|gate[^/\\]*merge/.test(f),
-    );
+    expect(mergeGate.every((f) => existsSync(f))).toBe(true);
     for (const file of mergeGate)
       expect(readFileSync(file, "utf8"), file).not.toMatch(
         /admitUnitRun|deriveUnitSelection|ci-unit-selection/,

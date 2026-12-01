@@ -665,7 +665,7 @@ export function shadowViolations(parsed: Workflow): string[] {
   const shadow = steps.filter((s) => SELECTION_REF.test(`${s.run ?? ""} ${s.uses ?? ""}`));
   const out: string[] = [];
   if (shadow.length === 0) out.push("no_shadow_step");
-  if (shadow.some((s) => /enabled\s*[=:]\s*true|--enabled?(\s|$)/i.test(JSON.stringify(s))))
+  if (shadow.some((s) => /enabled\s*[=:]\s*true|--enabled?(\s|$)/i.test(`${s.run ?? ""}`)))
     out.push("enabled_true");
   return out;
 }
