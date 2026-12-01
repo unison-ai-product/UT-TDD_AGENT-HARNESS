@@ -79,7 +79,9 @@ AC-099 の (f) (依頼を出し、しきい値に満たないまま置く) は�
 ## 5. 優先と重なり (同じ PR で重なったとき)
 
 1. `head-mismatch` が出る PR には、`review-unanswered` と `merge-waiting` を出さない (古い head の依頼・verdict で鳴らさない)。
-2. `review-unanswered` と `merge-waiting` は、PR の**現在の head**に対する依頼・verdict・check だけで判定する。古い head の PASS で `merge-waiting` を出さない。
+2. `review-unanswered` と `merge-waiting` は、PR の**現在の head**に対する**現行の依頼** (下の注) と、その依頼に対する有効な受領・check だけで判定する。古い head の PASS で `merge-waiting` を出さない。
+
+注 (現行の依頼): 現在の head 宛ての依頼が複数あるとき (同じ head への再依頼で `reviewRevision` が増えた場合)、**`requestedAt` が最も遅い依頼 1 件だけ**を現行とする (同時刻なら `reviewRevision` の辞書順で大きい方、それも同じなら `memoryId` の辞書順で大きい方)。それより前の同 head の依頼は失効 (superseded) とし、`review-unanswered` にも `merge-waiting` にも使わない。旧依頼の有効な `PASS` も現行の依頼の受領ではないので、`merge-waiting` の根拠にしない。これにより同じ PR・同じ head で `review-unanswered` と `merge-waiting` が同時に出ることはない。
 3. `ready-no-request` は、依頼が一度も無い PR だけに出す。一度でも依頼があれば `head-mismatch` / `review-unanswered` の領分である。
 4. `lane-unanswered` は PR / Issue ごとに独立で、ほかの種別と重なっても出す。
 

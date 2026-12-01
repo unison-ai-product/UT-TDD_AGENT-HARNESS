@@ -16,7 +16,7 @@ issue: 2073
 
 対になる設計文書は `docs/design/harness/L6-function-design/stall-detection.md` (未実装の目標契約)。本書はその §4 種別としきい値、§5 重なり、§6 印、§7 出力、§8 古い結果を検証する oracle を定義する。共有の `L7-unit-test-design.md` には索引行を足さない。
 
-候補 ID `CANDIDATE-U-STALL-001`〜`020` を宣言する。oracle ファミリ ID `U-STALL` は `git grep U-STALL` で未使用を確認済み (2026-11-30、`61ccf501a`)。正式 ID への昇格は #2042 の L7 §1 と同じ三段階 (昇格 PR で 1:1)。
+候補 ID `CANDIDATE-U-STALL-001`〜`021` を宣言する。oracle ファミリ ID `U-STALL` は `git grep U-STALL` で未使用を確認済み (2026-11-30、`61ccf501a`)。正式 ID への昇格は #2042 の L7 §1 と同じ三段階 (昇格 PR で 1:1)。
 
 ## 2. fixture の共通の約束
 
@@ -61,6 +61,7 @@ issue: 2073
 | `CANDIDATE-U-STALL-017` | しきい値の定数。(a) 既定値は `{ reviewUnansweredMin: 60, headMismatchMin: 0, mergeWaitMin: 30, readyNoRequestMin: 15, laneRequestMin: 30 }` (注入できるのは `reviewUnansweredMin` を除く 4 つ。L6 §3)。(b) `mergeWaitMin = 45`、`laneRequestMin = 45` を注入して 006 と 010 を再実行。(c) `reviewUnansweredMin` は注入できず `DEFAULT_REVIEW_DISPATCH_SLA` に従う (002 (iii)) | (a) の 5 値が一致。(b) どちらも 30 分では出ず 45 分で出る。(c) 002 のとおり | しきい値を関数内に直書きして注入を無効にしない。FR-083 の「数値になっていない」状態に戻さない |
 | `CANDIDATE-U-STALL-018` | 取得と古い結果 (`loadStallInputs` にフェイクの取得関数を渡す)。(i) 取得成功、(ii) 取得失敗でキャッシュあり (取得時刻 T-20m のスナップショット)、(iii) 取得失敗でキャッシュなし、(iv) 取得が 10 秒を超えて戻らない | (i) `{ items, fetchedAt: now, stale: false }`。(ii) `stale = true`、`fetchedAt = T-20m`、**経過は今の `now` で再計算** (T-20m のとき 40m だった項目は 60m と出る)。(iii) `{ unavailable: true }` (空の `items` ではない)。(iv) 10 秒で打ち切り (ii) か (iii) と同じ結果。(ii)〜(iv) とも例外を投げず、呼び出し元が成功の exit にできる | 出力をキャッシュして経過を固めない。取得できないのを「滞留ゼロ」にしない。session の開始を待たせ続けない |
 | `CANDIDATE-U-STALL-019` | 表示。(a) `formatStallLines` が 001 / 004 / 006 / 008 / 010 の項目から作る行。(b) session の開始の digest と `roadmap next` が、同じ入力に対し同じ行を表示する (両方が `formatStallLines` の出力を使う)。(c) `unavailable` の表示 | (a) 各行に `kind`、`PR #N` か `Issue #N`、`lane=<lane>`、`<elapsedMin>m` が含まれる (例: `review-unanswered PR #301 lane=codex 61m`)。(b) 2 つの表示の滞留の節が一致する。(c) `stalls: unavailable` の 1 行で滞留 0 の行ではない | lane か経過を欠いた行を出さない。表示側に検出の規則を再実装しない |
+| `CANDIDATE-U-STALL-021` | **現行の依頼の選択** (L6 §5 の注)。同じ PR #301・同じ head H1 に 2 件の依頼を置く。(i) r1 = T-120m (受領なし)、r2 = T-90m、r2 に有効な `PASS` (T-60m)、H1 の成功 check (T-30m00s)。(ii) r1 = T-120m に有効な `PASS` (T-100m)、r2 = T-90m で受領なし。(iii) (ii) で r2 を T-61m にする。(iv) r1 と r2 の `requestedAt` が同じ T-90m で、`reviewRevision` が `r1` と `r2`。(v) r1 = T-120m 受領なし、r2 = T-30m 受領なし | (i) `merge-waiting` の 1 件だけ (`elapsedMin = 30`)。r1 の `review-unanswered` は出ない (失効)。(ii) `review-unanswered` の 1 件だけ (`startedAt` = r2 の T-90m、`elapsedMin = 90`)。r1 の `PASS` では `merge-waiting` も `review-unanswered` の解消も起きない。(iii) `review-unanswered` の 1 件だけ (`elapsedMin = 61`、r2 の起点)。(iv) `r2` が現行で、r2 に受領が無ければ `review-unanswered` の 1 件だけ (`elapsedMin = 90`、同時刻の同点で出力が不安定にならない)。(v) r1 の分は出ず、r2 は 30 分でしきい値 (60) 未満なので何も出ない | 旧依頼を現行と取り違えて、`review-unanswered` と `merge-waiting` を同じ PR・head で同時に出さない。旧 revision の `PASS` で `merge-waiting` を出さない。旧依頼の未応答を新依頼の後も出し続けない |
 | `CANDIDATE-U-STALL-020` | 記憶に依らない。(a) `stall-detection.ts` の import が `node:fs`、`node:child_process`、`Date` の直接参照、memory・handover の module を含まない (構文解析)。(b) `Date.now` を 1 時間ずらした状態で同じ入力と `nowMs` を渡して同じ出力。(c) 入力 `StallInput` の型に memory / ローカル記録のフィールドが無い | (a)〜(c) を満たす | 純粋関数に時計・I/O を入れて、検出が呼び出した時刻や環境に依るようにしない |
 
 ## 5. Red の判定の形
