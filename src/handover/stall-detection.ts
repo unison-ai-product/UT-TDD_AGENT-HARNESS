@@ -122,14 +122,16 @@ interface Subject {
  * 起点と経過から 1 項目を作る。起点が欠けている・未来のときは data_incomplete で落とさず出す。
  * 経過 >= しきい値のときだけ stalled として出す。しきい値に満たなければ undefined。
  */
-function makeItem(
-  kind: StallKind,
-  subject: Subject,
-  lane: string,
-  startMs: number | undefined,
-  thresholdMin: number,
-  nowMs: number,
-): StallItem | undefined {
+interface ItemSpec {
+  kind: StallKind;
+  subject: Subject;
+  lane: string;
+  startMs: number | undefined;
+  thresholdMin: number;
+}
+
+function makeItem(spec: ItemSpec, nowMs: number): StallItem | undefined {
+  const { kind, subject, lane, startMs, thresholdMin } = spec;
   if (startMs === undefined || !Number.isFinite(nowMs) || startMs > nowMs) {
     return {
       kind,
@@ -214,13 +216,18 @@ function resolveThresholds(thresholds: StallThresholds | undefined): ResolvedThr
   };
 }
 
+interface ReviewScope {
+  requests: ReviewRequest[];
+  receipts: ReviewReceipt[];
+  limits: ResolvedThresholds;
+}
+
 function reviewStalls(
   pr: StallPr,
-  requests: ReviewRequest[],
-  receipts: ReviewReceipt[],
-  limits: ResolvedThresholds,
+  scope: ReviewScope,
   nowMs: number,
 ): Array<StallItem | undefined> {
+  const { requests, receipts, limits } = scope;
   const subject: Subject = { type: "pr", number: pr.number };
   const stale = requests.filter((request) => request.exactHead !== pr.headSha);
   const current = requests
@@ -235,11 +242,13 @@ function reviewStalls(
     const lane = author === undefined ? "unassigned" : String(author);
     return [
       makeItem(
-        "head-mismatch",
-        subject,
-        lane,
-        parseTime(pr.headChangedAt),
-        limits.headMismatchMin,
+        {
+          kind: "head-mismatch",
+          subject,
+          lane,
+          startMs: parseTime(pr.headChangedAt),
+          thresholdMin: limits.headMismatchMin,
+        },
         nowMs,
       ),
     ];
@@ -250,11 +259,13 @@ function reviewStalls(
     const threshold = DEFAULT_REVIEW_DISPATCH_SLA.verdictMinutes;
     return [
       makeItem(
-        "review-unanswered",
-        subject,
-        lane,
-        parseTime(current.requestedAt),
-        threshold,
+        {
+          kind: "review-unanswered",
+          subject,
+          lane,
+          startMs: parseTime(current.requestedAt),
+          thresholdMin: threshold,
+        },
         nowMs,
       ),
     ];
@@ -264,7 +275,14 @@ function reviewStalls(
   const checkedAt = parseTime(pr.requiredChecks.completedAt);
   const start =
     passedAt === undefined || checkedAt === undefined ? undefined : Math.max(passedAt, checkedAt);
-  return [makeItem("merge-waiting", subject, "control", start, limits.mergeWaitMin, nowMs)];
+  const spec: ItemSpec = {
+    kind: "merge-waiting",
+    subject,
+    lane: "control",
+    startMs: start,
+    thresholdMin: limits.mergeWaitMin,
+  };
+  return [makeItem(spec, nowMs)];
 }
 
 function readyLane(pr: StallPr): string {
@@ -313,11 +331,15 @@ function marksOf(comments: StallComment[]): Mark[] {
   return marks;
 }
 
+interface LaneWindow {
+  limitMin: number;
+  nowMs: number;
+}
+
 function laneStalls(
   subject: Subject,
   comments: StallComment[],
-  limit: number,
-  nowMs: number,
+  window: LaneWindow,
 ): Array<StallItem | undefined> {
   const marks = marksOf(comments);
   const lanes = [...new Set(marks.filter((mark) => mark.kind === "request").map((m) => m.lane))];
@@ -335,9 +357,14 @@ function laneStalls(
     if (unresolved.length === 0) continue;
     const unknown = unresolved.some((mark) => mark.at === undefined);
     const earliest = Math.min(...unresolved.map((mark) => mark.at ?? Number.POSITIVE_INFINITY));
-    items.push(
-      makeItem("lane-unanswered", subject, lane, unknown ? undefined : earliest, limit, nowMs),
-    );
+    const spec: ItemSpec = {
+      kind: "lane-unanswered",
+      subject,
+      lane,
+      startMs: unknown ? undefined : earliest,
+      thresholdMin: window.limitMin,
+    };
+    items.push(makeItem(spec, window.nowMs));
   }
   return items;
 }
@@ -355,33 +382,31 @@ function compareItems(left: StallItem, right: StallItem): number {
 /** L6 §3〜§7。入力と現在時刻 (ms) だけから、止まっている項目の一覧を決定的に導く。 */
 export function detectStalls(input: StallInput, nowMs: number): StallItem[] {
   const limits = resolveThresholds(input.thresholds);
+  const laneWindow: LaneWindow = { limitMin: limits.laneRequestMin, nowMs };
   const found: Array<StallItem | undefined> = [];
   for (const pr of input.prs) {
     const subject: Subject = { type: "pr", number: pr.number };
     if (pr.state !== "OPEN") continue;
     const requests = input.reviewRequests.filter((request) => request.pr === pr.number);
     const receipts = input.reviewReceipts.filter((receipt) => receipt.pr === pr.number);
-    const review = reviewStalls(pr, requests, receipts, limits, nowMs);
+    const review = reviewStalls(pr, { requests, receipts, limits }, nowMs);
     found.push(...review);
     if (requests.length === 0 && !pr.isDraft) {
-      const start = parseTime(pr.readyAt);
-      found.push(
-        makeItem(
-          "ready-no-request",
-          subject,
-          readyLane(pr),
-          start,
-          limits.readyNoRequestMin,
-          nowMs,
-        ),
-      );
+      const spec: ItemSpec = {
+        kind: "ready-no-request",
+        subject,
+        lane: readyLane(pr),
+        startMs: parseTime(pr.readyAt),
+        thresholdMin: limits.readyNoRequestMin,
+      };
+      found.push(makeItem(spec, nowMs));
     }
-    found.push(...laneStalls(subject, pr.comments, limits.laneRequestMin, nowMs));
+    found.push(...laneStalls(subject, pr.comments, laneWindow));
   }
   for (const issue of input.issues) {
     if (issue.state !== "OPEN") continue;
     const subject: Subject = { type: "issue", number: issue.number };
-    found.push(...laneStalls(subject, issue.comments, limits.laneRequestMin, nowMs));
+    found.push(...laneStalls(subject, issue.comments, laneWindow));
   }
   return found.filter((item): item is StallItem => item !== undefined).sort(compareItems);
 }
