@@ -8,12 +8,14 @@ import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
   appendFileSync,
+  closeSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
   writeFileSync,
+  writeSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -500,6 +502,28 @@ describe("U-AUTOFIX write procedure (non-overwriting)", () => {
     const run = writeWithBackup(s.file, "new\n", s.hash, "lf", {
       afterTmpOpen: () => {
         throw new Error("ENOSPC");
+      },
+    });
+    expect(run.outcome).toBe("failed");
+    expect(readFileSync(s.file, "utf8")).toBe("old\n");
+    expect(listing(s.dir)).toEqual(["a.ts"]);
+  });
+
+  it("CANDIDATE-U-AUTOFIX-021 (short write): a short write is continued until every byte is written", () => {
+    const s = scratch();
+    const run = writeWithBackup(s.file, "export const repaired = 2;\n", s.hash, "lf", {
+      writeChunk: (fd, bytes, offset) => writeSync(fd, bytes, offset, 3),
+    });
+    expect(run.outcome).toBe("fixed");
+    expect(readFileSync(s.file, "utf8")).toBe("export const repaired = 2;\n");
+  });
+
+  it("CANDIDATE-U-AUTOFIX-021 (close failure): a close that fails still removes the temp file this run created", () => {
+    const s = scratch();
+    const run = writeWithBackup(s.file, "new\n", s.hash, "lf", {
+      closeTmp: (fd) => {
+        closeSync(fd);
+        throw new Error("EIO");
       },
     });
     expect(run.outcome).toBe("failed");

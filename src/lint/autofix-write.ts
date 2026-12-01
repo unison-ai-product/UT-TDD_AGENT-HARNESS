@@ -24,6 +24,8 @@ export interface WriteHooks {
   afterLink?: () => void;
   tmpName?: () => string;
   afterTmpOpen?: () => void;
+  writeChunk?: (fd: number, bytes: Buffer, offset: number) => number;
+  closeTmp?: (fd: number) => void;
 }
 
 type WriteOutcome = "fixed" | "skippedChanged" | "conflict" | "failed";
@@ -63,15 +65,22 @@ function createTmp(abs: string, body: string, hooks: WriteHooks): string {
       if ((error as NodeJS.ErrnoException).code !== "EEXIST" || attempt >= 8) throw error;
       continue;
     }
+    const bytes = Buffer.from(body, "utf8");
     try {
       hooks.afterTmpOpen?.();
-      writeSync(fd, body);
+      // 短い書込みでも全バイトを書き終えるまで続ける。
+      for (let done = 0; done < bytes.length; )
+        done += hooks.writeChunk?.(fd, bytes, done) ?? writeSync(fd, bytes, done);
+      (hooks.closeTmp ?? closeSync)(fd);
     } catch (error) {
-      closeSync(fd);
+      try {
+        (hooks.closeTmp ?? closeSync)(fd);
+      } catch {
+        // close の失敗に依らず、所有する tmp の後始末へ進む。
+      }
       rmSync(name, { force: true });
       throw error;
     }
-    closeSync(fd);
     return name;
   }
 }
