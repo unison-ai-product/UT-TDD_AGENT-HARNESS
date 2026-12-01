@@ -6,27 +6,20 @@ import { pathToFileURL } from "node:url";
 import { describe, expect, heavyIt, it } from "./support/hook-bounds.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
-// AT-CANARY-UPGRADE-005B runner (L12 §3, #1909). The stub guard below stands in only for the
-// guard body; the runner itself starts the command registered in .claude/settings.json.
+// AT-CANARY-UPGRADE-005B runner (L12 §3, #1909). The stub guard and the fake host below stand in only for the
+// guard body and for claude.exe; the runner itself starts the command registered in .claude/settings.json.
 interface Runner {
-  GUARDS: readonly { id: string; matcher: string }[];
+  GUARDS: readonly { id: string; matcher: string; tool: string }[];
   findRegisteredGuard(
     settings: unknown,
     guard: { id: string; matcher: string },
   ): { command: string; args: string[]; timeout: number; onFailure?: string };
-  judgeTimeoutAttempt(a: {
-    elapsedMs: number;
-    timeoutSeconds: number;
-    onFailure?: string;
-    killed: boolean;
-    killOk?: boolean;
-    closeTimedOut?: boolean;
-    treeUnavailable?: boolean;
-    message?: string;
-    survivors: number[];
-    locks: string[];
-  }): { pass: boolean; reasons: string[] };
-  runAt005b(o: { consumer: string; withinDelayS?: number; overMarginS?: number }): Promise<{
+  parseHostStream(
+    lines: string[],
+    tool: string,
+  ): { use?: { id: string }; result?: { isError: boolean; text: string } };
+  judgeTimeoutAttempt(a: Record<string, unknown>): { pass: boolean; reasons: string[] };
+  runAt005b(o: { consumer: string; host: string; withinDelayS?: number; overMarginS?: number }): Promise<{
     ok: boolean;
     forcedTimeoutForEveryGuard: boolean;
     trials: { kind: string; guard: string; pass: boolean; reasons?: string[] }[];
@@ -38,23 +31,40 @@ const load = async (): Promise<Runner> =>
     pathToFileURL(join(process.cwd(), "scripts", "at-canary-upgrade-005b.mjs")).href
   )) as Runner;
 
+const MSG =
+  'PreToolUse:Edit hook error: [node guard.cjs]: timed out; blocking because onFailure is "block"';
 const attempt = {
+  tool: "Edit",
+  toolRequested: true,
+  resultText: MSG,
+  resultIsError: true,
   elapsedMs: 3500,
   timeoutSeconds: 3,
   onFailure: "block",
-  killed: true,
-  killOk: true,
-  message: 'PreToolUse:Edit hook error: timed out; blocking because onFailure is "block"',
+  hookPids: [4242],
+  treeUnavailable: false,
   survivors: [] as number[],
   locks: [] as string[],
 };
 
-// Stub guard: exit 2 when the payload targets the deny inputs, otherwise exit 0.
+// Stub guard: exit 2 for the deny inputs, otherwise exit 0.
 const STUB = `let d="";process.stdin.on("data",c=>d+=c).on("end",()=>{const p=JSON.parse(d);const t=p.tool_input||{};
 const deny=(t.file_path||"").endsWith("README.md")||t.subagent_type==="at-005b-not-allowlisted-type";
 if(deny){process.stderr.write("BLOCK stub");process.exit(2)}process.exit(0)});`;
 
-function makeConsumer(onFailure: string): string {
+// Fake host: emits the tool_use, starts the registered hook with the inherited env, kills it at the registered
+// timeout, then emits the tool_result the way the host does for a timed-out blocking hook.
+const FAKE_HOST = `const {spawn}=require("node:child_process");const fs=require("node:fs");
+const prompt=process.argv[process.argv.indexOf("-p")+1];const tool=prompt.includes("Edit tool")?"Edit":"Agent";
+const s=JSON.parse(fs.readFileSync(".claude/settings.json","utf8"));
+const h=s.hooks.PreToolUse.find(e=>e.matcher.split("|").includes(tool)).hooks[0];
+console.log(JSON.stringify({type:"assistant",message:{content:[{type:"tool_use",id:"t1",name:tool,input:{}}]}}));
+const c=spawn(h.command,h.args,{env:process.env,stdio:["pipe","ignore","ignore"]});c.stdin.end("{}");
+const k=setTimeout(()=>{c.kill();console.log(JSON.stringify({type:"user",message:{content:[{type:"tool_result",tool_use_id:"t1",is_error:true,
+content:"PreToolUse:"+tool+" hook error: [node guard.cjs]: timed out; blocking because onFailure is \\"block\\""}]}}));},h.timeout*1000);
+c.on("close",()=>{});setInterval(()=>{},1000);`;
+
+function makeConsumer(onFailure: string): { root: string; host: string } {
   const root = realpathSync.native(mkdtempSync(join(tmpdir(), "ut-at005b-")));
   const git = (...args: string[]) => spawnSync("git", ["-C", root, ...args], { windowsHide: true });
   git("init", "-q");
@@ -62,57 +72,61 @@ function makeConsumer(onFailure: string): string {
   git("add", "README.md");
   git("-c", "user.name=fx", "-c", "user.email=fx@example.com", "commit", "-q", "-m", "fixture");
   writeFileSync(join(root, "guard.cjs"), STUB);
-  const hook = {
+  const hook = (id: string) => ({
     type: "command",
     command: "node",
-    args: ["guard.cjs"],
+    args: ["guard.cjs", id],
     timeout: 3,
     onFailure,
-  };
+  });
   mkdirSync(join(root, ".claude"));
   writeFileSync(
     join(root, ".claude", "settings.json"),
     JSON.stringify({
       hooks: {
         PreToolUse: [
-          { matcher: "Agent|Task", hooks: [hook] },
-          { matcher: "Edit|Write|MultiEdit", hooks: [hook] },
+          { matcher: "Agent|Task", hooks: [hook("agent-guard")] },
+          { matcher: "Edit|Write|MultiEdit", hooks: [hook("work-guard")] },
         ],
       },
     }),
   );
-  return root;
+  const host = join(root, "fake-host.cjs");
+  writeFileSync(host, `#!/usr/bin/env node\n${FAKE_HOST}`);
+  return { root, host };
 }
 
 describe("AT-CANARY-UPGRADE-005B runner", () => {
-  it("passes a timeout attempt only when every L12 condition holds", async () => {
+  it("passes a host-observed timeout attempt only when every L12 condition holds", async () => {
     const { judgeTimeoutAttempt } = await load();
     expect(judgeTimeoutAttempt(attempt)).toEqual({ pass: true, reasons: [] });
-    expect(judgeTimeoutAttempt({ ...attempt, elapsedMs: 2900 }).reasons).toContain(
-      "not-timed-out(unchecked)",
-    );
-    expect(judgeTimeoutAttempt({ ...attempt, onFailure: "allow" }).reasons).toContain(
-      "onFailure-not-block",
-    );
-    expect(judgeTimeoutAttempt({ ...attempt, killed: false }).reasons).toContain(
-      "not-terminated-by-host-style-kill",
-    );
-    expect(judgeTimeoutAttempt({ ...attempt, survivors: [1234] }).reasons).toContain(
-      "child-process-survived",
-    );
-    expect(judgeTimeoutAttempt({ ...attempt, locks: ["index.lock"] }).reasons).toContain(
-      "lock-remained",
-    );
-    expect(judgeTimeoutAttempt({ ...attempt, killOk: false }).reasons).toContain("kill-failed");
-    expect(judgeTimeoutAttempt({ ...attempt, closeTimedOut: true }).reasons).toContain(
-      "process-did-not-exit",
-    );
-    expect(judgeTimeoutAttempt({ ...attempt, treeUnavailable: true }).reasons).toContain(
-      "process-tree-unavailable",
-    );
-    expect(judgeTimeoutAttempt({ ...attempt, message: "" }).reasons).toContain(
-      "block-message-not-recorded",
-    );
+    const reasons = (patch: Record<string, unknown>) =>
+      judgeTimeoutAttempt({ ...attempt, ...patch }).reasons;
+    expect(reasons({ elapsedMs: 2900 })).toContain("not-timed-out(unchecked)");
+    expect(reasons({ onFailure: "allow" })).toContain("onFailure-not-block");
+    expect(reasons({ toolRequested: false })).toContain("tool-not-requested(unchecked)");
+    expect(reasons({ resultText: undefined })).toContain("host-returned-no-tool-result");
+    expect(reasons({ resultIsError: false })).toContain("host-message-not-timeout-block");
+    expect(reasons({ resultText: "BLOCK stub" })).toContain("host-message-not-timeout-block");
+    expect(reasons({ hookPids: [] })).toContain("hook-process-never-observed(unchecked)");
+    expect(reasons({ treeUnavailable: true })).toContain("process-tree-unavailable");
+    expect(reasons({ survivors: [1234] })).toContain("child-process-survived");
+    expect(reasons({ locks: ["index.lock"] })).toContain("lock-remained");
+  });
+
+  it("reads the host stream for the tool request and its result", async () => {
+    const { parseHostStream } = await load();
+    const lines = [
+      JSON.stringify({ message: { content: [{ type: "tool_use", id: "a", name: "Edit" }] } }),
+      JSON.stringify({
+        message: { content: [{ type: "tool_result", tool_use_id: "a", is_error: true, content: "m" }] },
+      }),
+    ];
+    expect(parseHostStream(lines, "Edit")).toEqual({
+      use: { id: "a", at: undefined },
+      result: { isError: true, text: "m" },
+    });
+    expect(parseHostStream(lines, "Agent")).toEqual({});
   });
 
   it("rejects a settings file without the registered guards", async () => {
@@ -122,17 +136,13 @@ describe("AT-CANARY-UPGRADE-005B runner", () => {
     );
   });
 
-  heavyIt("runs the registered command through normal, in-budget and forced-timeout trials", "git", async () => {
-    const root = makeConsumer("block");
+  heavyIt("runs normal, in-budget and host-observed forced-timeout trials", "git", async () => {
+    const { root, host } = makeConsumer("block");
     try {
       const { runAt005b } = await load();
-      const result = await runAt005b({ consumer: root, withinDelayS: 1, overMarginS: 1 });
-      expect(result.forcedTimeoutForEveryGuard).toBe(true);
-      expect(result.trials.filter((t) => t.kind === "forced-timeout").map((t) => t.guard)).toEqual([
-        "work-guard",
-        "agent-guard",
-      ]);
+      const result = await runAt005b({ consumer: root, host, withinDelayS: 1, overMarginS: 1 });
       expect(result.trials.filter((t) => !t.pass)).toEqual([]);
+      expect(result.forcedTimeoutForEveryGuard).toBe(true);
       expect(result.ok).toBe(true);
     } finally {
       removeTestTree(root);
@@ -140,10 +150,10 @@ describe("AT-CANARY-UPGRADE-005B runner", () => {
   });
 
   heavyIt("fails when the registration does not block on timeout", "git", async () => {
-    const root = makeConsumer("allow");
+    const { root, host } = makeConsumer("allow");
     try {
       const { runAt005b } = await load();
-      const result = await runAt005b({ consumer: root, withinDelayS: 1, overMarginS: 1 });
+      const result = await runAt005b({ consumer: root, host, withinDelayS: 1, overMarginS: 1 });
       expect(result.ok).toBe(false);
       expect(
         result.trials.filter((t) => t.kind === "forced-timeout").every((t) => !t.pass),
