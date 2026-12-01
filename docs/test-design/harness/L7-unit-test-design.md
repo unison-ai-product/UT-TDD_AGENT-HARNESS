@@ -947,6 +947,7 @@ This addendum pairs `screen-spec.md` with L7 unit-test oracles. It covers the L6
 | gate-confirm.md | judgment gate と confirm 結合 (U-GCONF) | tests/gate-confirm.test.ts | covered |
 | plan-schedule-lint.md | 工程表 schedule 最小強制 (旧 U-PLANSCH) | S7 で退役 (`tests/plan-lint.test.ts` も退役) | PLAN 専用 oracle 退役。代替 coverage は主張しない |
 | screen-spec.md | parseScreenQuery/validateScreenQuery/handleScreenEvent/loadScreenViewModel/buildRouteRegistry (U-SCREEN-001〜006) | tests/screen-impl-pair-freeze.test.ts は pair-freeze gate のみを被覆し、上記個別関数 (parseScreenQuery 等) を直接 Grep しても実 test 未検出 | **gap** |
+| record-schema-compat.md | 版互換、書き込み、版上げ、更新前検査、rollback の判定。詳細は [対の L7](harness/L7-record-schema-compat-test-design.md) の `U-RECSCHEMA-001`〜`023` | `tests/record-schema-compat-red.test.ts`、`tests/record-schema-write-and-bump-red.test.ts`、`tests/record-schema-upgrade-red.test.ts`、`tests/record-schema-rollback-red.test.ts`、`tests/record-schema-compat-purity-red.test.ts` | Red 登録済み。実登録簿の確認は Green 後、更新機構との配線・実機検証は #961 |
 
 ## PLAN-L6-38 Router Function Contracts Addendum (駆動モデルルーター関数契約、2026-07-07)
 
