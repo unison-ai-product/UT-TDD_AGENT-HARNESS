@@ -124,10 +124,12 @@ pair L6: `docs/design/harness/L6-function-design/provider-invocation-input-valid
 | 020 | `it.fails` | `cli.ts:611-615`、`:3972`、`:3978`、`review-custody-runner.ts:289`、`review-live.ts:261-264`、`review-merge-github.ts`の`readGhMergeCommitTree` (`gh pr view --json mergeCommit`) の6起動点に`timeout: GH_COMMAND_TIMEOUT_MS`と`env: ghCommandEnv(`の記述が無い。 |
 | 021 | `it` | `gh-attestation-verifier.ts:36-38`が`error`を`status: null`へ写し、`:141-142`で`audit_unavailable`を返す。`review-live.ts:125`は`status`をそのまま返し、`:136`の`status !== 0`で`pull_request_head_unavailable`になる。 |
 | 022 | `it` | `setup/index.ts:1182-1184`のcatchが`ok: false`を返す。`review-merge-gate.ts:342-353`は`getPullRequest`の例外で`ok: false`を返し、mergeへ進まない。 |
-| 023 | `it` | マージの時間切れ後に照合がOPENなら`merge_failed` / `gh_merge_failed:`を返し、マージの試行と失敗後の照合は各1回だけである。 |
+| 023 | `it` | `review-merge-gate.ts:436-446`が`merge_failed` / `gh_merge_failed:`を返し、`:547`の呼出しは1回だけである。 |
 | 024 | `it` | `delegation.ts:212-221`、`adapter.ts:341-347`、`cli.ts:3439-3448`のoptionsに`timeout`が無い。 |
 | 025 | `it.fails` | `post-merge-backstop.ts:138`の`timeout: POST_MERGE_COMMAND_TIMEOUT_MS`は既に成り立つが、`:136-141`に`env`が無いため、`env`のassertionで落ちる。 |
 | 026 | `it` | `review-live.ts:120-124`の`git`呼出しのoptionsに`timeout`も`env`も無い。 |
 | 028 | `it` | `review-live.ts:261`は`gh pr comment`を1回だけ呼び、`live-review-projection.ts:226-230`のcatchが`derived_verdict_publish_failed`を返し、`review-live.ts:412`でexit 1になる。 |
 
 Red 登録時の `it` は既存の拒否経路・対象外の境界を固定した。`it.fails` の Red の条件は対象 assertion での失敗とし、017 は読み込み失敗を例外として扱った。#1812 の Green で全件を通常テストにした。`update-check`の`LS_REMOTE_TIMEOUT_MS` (5000) は既存の`U-UPDCHK-*`で扱う。
+
+#2089 で改訂した U-CMDINPUT-023 は、マージ試行の失敗後に同じ PR を一度照合し、OPEN の場合に拒否することを検査する。この照合が無い実装では、照合回数の assertion が失敗する。上表は #1811 時点の登録根拠を示す。

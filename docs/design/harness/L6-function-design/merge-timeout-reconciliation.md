@@ -26,7 +26,7 @@ issue: 2089
 2. マージの子プロセスが時間切れまたは例外で終わったら、同じ PR に gh pr view --json state,mergeCommit を一度実行する。失敗した子プロセスの出力は結果判定に使わない。
 3. state が MERGED で、有効な完全 OID の mergeCommit が得られたら、同じ GitHub リポジトリからそのコミットと直接の親を取得する。応答のコミット OID と取得対象が一致し、親に承認済みの exact HEAD が含まれる場合に限り成功とする。祖先に含まれるだけでは足りない。読み取りは既存の gh の timeout と対話抑止を使い、再度のマージ要求は送らない。
 4. 成功時は既存の merge_result receipt に decision=merge と承認情報を記録し、CLI は終了コード 0 を返す。時間切れの照合成功は reason=merge_reconciled_after_gh_timeout、その他の応答失敗からの成功は reason=merge_reconciled_after_gh_failure とする。利用可能な baseline preview の合流後照合、receipt 書き込み失敗の扱いは既存と同じにする。
-5. OPEN・CLOSED、確認コマンドの失敗、応答不正、親の不一致は merge_failed のままにする。reason には元の gh_merge_failed と、照合で判明した状態または失敗理由を両方記録する。
+5. OPEN・CLOSED、確認コマンドの失敗、応答不正、親の不一致は merge_failed のままにする。reason は `gh_merge_failed:` で始め、元のマージ失敗と照合で判明した状態または失敗理由を続けて記録する。
 
 ## 監査との対応
 
