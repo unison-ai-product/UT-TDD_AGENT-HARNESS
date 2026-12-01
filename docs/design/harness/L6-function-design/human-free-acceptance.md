@@ -2,7 +2,7 @@
 title: "人の操作なしの受入 (FR-085 / AC-101)"
 layer: L6
 artifact_type: design_doc
-status: draft
+status: confirmed
 sub_doc: function-spec
 artifact_role: topic_human_free_acceptance
 pair_artifact: docs/test-design/harness/L7-human-free-acceptance-test-design.md
