@@ -61,6 +61,7 @@ interface IssueSnapshot {
   number: number; state: "OPEN" | "CLOSED"; createdAt: string;
   labels: string[]; ancestors: number[];         // 親、祖父母、…の番号 (近い順、最大 3 段)
   subIssueTotal: number; blockedBy: { number: number; state: "OPEN" | "CLOSED" }[];
+  blockedByComplete: boolean;                    // blockedBy を全件取得できたか。false (ページが残った) は未解消と同じに扱う
 }
 interface StageView { id: string; parentIssue: number; lane: string; entry: string[]; exit: string[]; }
 interface PrSnapshot { number: number; isDraft: boolean; labels: string[]; body: string; closingIssues: number[]; }
@@ -70,7 +71,7 @@ interface PrSnapshot { number: number; isDraft: boolean; labels: string[]; body:
 - `startStatus` は FR-005 の検査の出力である。本書は `claimed` と `in-progress` の意味を定めない (`claimed` は Issue の self-assign、FR-005)。`in-progress` は FR-005 の検査が「着手済みの PR がある」を返すときの値で、FR-005 側が未対応なら `unknown` を返し、本書は候補にしない (§10 Q2)。
 - `entryStatus` に key が無い stage は `unknown`、`startStatus` に key が無い Issue は `unknown` として扱う。
 - `issues` の順序、`labels` の順序、object の key 順は結果に影響しない。
-- `selectNext` は `Selection` (`lane`、`outcome` の `selected` / `none`、`selected`、`candidates`、`excluded`、`orphans`、`unplannedPrs`) だけを返す純粋関数で、`source` と `stalls` を作らない。`buildReport` が `Envelope` を足して §5 の `RoadmapNextResult` にする。`unavailable` は取得の層が `buildReport` を呼ばずに作る (選定する入力が無い)。`exitCodeOf` は結果の `unplannedPrs`、`source.stale`、引数の誤りだけで決まり、期間の判定 (`unplannedPrFailAfter` と `nowMs`) は `selectNext` が `Selection.unplannedFail: boolean` として返す。
+- `selectNext` は `Selection` (`lane`、`outcome` の `selected` / `none`、`selected`、`candidates`、`excluded`、`orphans`、`unplannedPrs`) だけを返す純粋関数で、`source` と `stalls` を作らない。`buildReport` が `Envelope` を足して §5 の `RoadmapNextResult` にする。`unavailable` は取得の層が `buildReport` を呼ばずに作る (選定する入力が無い)。期間の判定 (`unplannedPrFailAfter` と `nowMs`) は `selectNext` が `Selection.unplannedFail: boolean` として返し、`buildReport` が **そのまま `RoadmapNextResult.unplannedFail` に写す** (§5)。`renderRoadmapNext` は `unplannedFail` かつ stale でないときだけ `fail:`、それ以外は `warning:` を出し、`exitCodeOf` は `unplannedFail && !source.stale` のとき 1 を返す。結果の外の情報 (`nowMs` など) で出力と終了コードを決めない。
 
 ## 4. 選定 (`selectNext`)
 
@@ -85,7 +86,7 @@ open の Issue ごとに、次の順で最初に当てはまる除外の理由�
 | 5 | `orphan:stage-no-exit` / `orphan:stage-no-lane` | 属する工程の `exit` が空、または `lane` が空 |
 | 6 | `created-invalid` | `Date.parse(createdAt)` が NaN |
 | 7 | `other-lane` | 属する工程の `lane` が `input.lane` と違う |
-| 8 | `dependency-unresolved` | `blockedBy` に `state = OPEN` が 1 件でもある |
+| 8 | `dependency-unresolved` | `blockedBy` に `state = OPEN` が 1 件でもある、または `blockedByComplete = false` |
 | 9 | `entry-unmet` / `entry-unknown` | 工程の `entryStatus` が `unmet` / `unknown` |
 | 10 | `claimed` / `in-progress` / `start-unknown` | `startStatus` が `claimed` / `in-progress` / `unknown` |
 
@@ -109,6 +110,7 @@ interface RoadmapNextResult {
   excluded: { number: number; reason: string }[];   // 番号の昇順
   orphans: { number: number; reason: string }[];    // 番号の昇順
   unplannedPrs: number[];                        // 昇順
+  unplannedFail: boolean;                        // 期間の後で unplannedPrs が非空 (stale でも true になりうる。終了コードは stale を見る)
   stalls: string[] | null;                       // FR-083 の formatStallLines の出力。取得できなければ null
   source: { fetchedAt: string; stale: boolean };
 }
@@ -148,8 +150,8 @@ GitHub を読めない状態 (古い結果も `unavailable` も) は成功で、
 
 ## 8. 取得、キャッシュ、古い結果 (`next-inputs.ts`)
 
-- 取得は GraphQL で open の Issue と PR をページングし、open の PR が参照する Issue (state を問わない) と blockedBy の Issue を追加で取得して 1 回の取得にまとめる (Issue は `parent{number parent{number parent{number}}}`、`subIssuesSummary{total}`、`blockedBy(first: 50){nodes{number state}}`、`labels`、`createdAt`。blockedBy が 50 件を超える Issue は `dependency-unresolved` の側に倒す)。全体で 10 秒 (`POST_MERGE_COMMAND_TIMEOUT_MS` と同じ値) で打ち切る。途中の失敗で部分的な結果を使わない。
-- 成功した取得は、`RoadmapNextInput` の全体 (**`stages` を含む**。`issues`、`stages`、`entryStatus`、`startStatus`、`prs`、`unplannedPrFailAfter`、`exemptLabels`) と `stalls` を含む `Envelope` の値と取得時刻を、`schema_version` つきで `.ut-tdd/state/roadmap-snapshot.json` に原子的に書く (出力ではなく入力を保存する。滞留の検出 §8 と同じ)。失敗したら、このキャッシュだけから (**現行の `stages` は読まずに**) 同じ `selectNext` を走らせ、`source.stale = true` と取得時刻を出す。工程の定義が取得後に変わっていても、古い結果は取得時点の工程で一意に再生される。キャッシュが読めない・破損・`schema_version` 不一致のときは、キャッシュが無いものとして扱う。
+- 取得は GraphQL で open の Issue と PR をページングし、open の PR が参照する Issue (state を問わない) と blockedBy の Issue を追加で取得して 1 回の取得にまとめる (Issue は `parent{number parent{number parent{number}}}`、`subIssuesSummary{total}`、`blockedBy(first: 50){nodes{number state}}`、`labels`、`createdAt`。`pageInfo.hasNextPage` が true の Issue は `blockedByComplete = false` として入力に載せる。純粋関数は 50 件の件数を知らず、`blockedByComplete` だけで未解消と同じに扱う)。全体で 10 秒 (`POST_MERGE_COMMAND_TIMEOUT_MS` と同じ値) で打ち切る。途中の失敗で部分的な結果を使わない。
+- 成功した取得は、`RoadmapNextInput` から **`lane` と `nowMs` を除いた全体** (**`stages` を含む**。`issues`、`stages`、`entryStatus`、`startStatus`、`prs`、`unplannedPrFailAfter`、`exemptLabels`) と `stalls` を含む `Envelope` の値と取得時刻を、`schema_version` つきで `.ut-tdd/state/roadmap-snapshot.json` に原子的に書く (出力ではなく入力を保存する。滞留の検出 §8 と同じ)。失敗したら、このキャッシュだけから (**現行の `stages` は読まずに**)、**今回要求された `lane` と現在の `nowMs` を与えて** `selectNext` を走らせ、`source.stale = true` と取得時刻を出す。工程の定義が取得後に変わっていても、古い結果は取得時点の工程で一意に再生される。キャッシュの `stages` に要求された lane が無いときは引数の誤り (§7 の順 1、終了コード 2、既知の lane はキャッシュの `stages` から出す) とする。キャッシュが読めない・破損・`schema_version` 不一致のときは、キャッシュが無いものとして扱う。lane は lane ごとのキャッシュに分けず、1 つのキャッシュを lane 違いで再生してよい。
 - キャッシュが一度も無く取得もできないときは、空の結果にせず `unavailable` を返す (空は `ready なし` に見えるため)。
 - Green で作るもの: ラベル `priority:P0`〜`priority:P3` (GitHub のラベルの追加。書き込み権限の変更ではない)。
 
@@ -165,6 +167,7 @@ GitHub を読めない状態 (古い結果も `unavailable` も) は成功で、
 | Q1 | FR-081 の正本の項目名 (`StageView` が本書の仮定と違う場合) | FR-081 の契約が merge されたら、本書の §3 を合わせて改訂する (参照するだけで二重に定義しない) |
 | Q2 | FR-005 の検査が `in-progress` (着手済みの PR) を返すか | 返さないなら FR-005 側の実装 Issue で足す。本書は `unknown` を候補にしないので、足りない間は選定が保守的になるだけで、誤って選ぶことはない |
 | Q3 | `unplannedPrFailAfter` の日付 | 移行の期間の長さは control が決める。Green の実装は値を注入で受け、既定は `null` (警告だけ) |
+| Q6 | `stall-detection.md` (#2075) は起草中で、この文書の作成時点の origin/main にはまだ無い。本書は FR-083 の `formatStallLines` と、取得不能時の文言 `stalls: unavailable (GitHub を読めない)` (#2075 の §8) を参照する | #2075 の merge 後に文言を再確認し、違えば合わせる。違いがあっても本書の選定には影響しない |
 | Q5 | FR-081 / FR-005 / FR-083 の実ポートの接続 | 実装の完了条件に入れる (L7 §6)。fake の合格だけで FR-082 の実装 Issue を close しない |
 | Q4 | この repo は assignee が 1 つの GitHub account を共有する (FR-005 の claim の運用) | FR-005 の運用の問題で、本書の範囲外。`startStatus` が正しく返れば本書は動く |
 
