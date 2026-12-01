@@ -3,11 +3,11 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { extractHookGitInvocations, readHookGitEntries } from "./support/hook-git-entry-closure.ts";
 import {
   compareHookGitExemptions,
+  type HookGitFileExemption,
   hookGitFileExemptions,
 } from "./support/hook-git-file-exemptions.ts";
 import {
   type GitSiteExemption,
-  type HookGitFileExemption,
   hookReadOnlyGitPath,
   inspectHookGitInventory,
 } from "./support/hook-git-inventory.ts";
