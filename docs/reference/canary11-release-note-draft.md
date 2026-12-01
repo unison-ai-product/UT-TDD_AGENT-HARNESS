@@ -87,9 +87,9 @@ WORK=/c/dev/ut-canary11-work-<日付>        # 空の directory (Pack の外)
 
 ### A. 前提の確認 (runbook §0〜§2)
 
-1. **前提の merge を確かめます**: #2071 (#1057、merge 済み `bcd3eaf2f`)、#2059 (#1909 の契約と Red)、#1909 の Green PR (`<PH-1909-GREEN-PR>`)、005B の runner の PR (`<PH-005B-PR>`) が、非著者の closing review の PASS の後に merge 済みであること (#2059 は merge 済み)。出口の 2 つ (lock が残らない回帰試験、helper の外の git spawn を拒否する検査) が main で Green であること。未 merge なら、ここで止めます。
+1. **前提の merge を確かめます**: #2071 (#1057、merge 済み `bcd3eaf2f`)、#2059 (#1909 の契約と Red)、#1909 の Green PR (`<PH-1909-GREEN-PR>`)、005B の runner の PR (#2095) が、非著者の closing review の PASS の後に merge 済みであること (#2059 は merge 済み)。出口の 2 つ (lock が残らない回帰試験、helper の外の git spawn を拒否する検査) が main で Green であること。未 merge なら、ここで止めます。
    ```bash
-   for n in 2071 2059 <PH-1909-GREEN-PR> <PH-005B-PR>; do gh pr view $n --repo unison-ai-product/UT-TDD_AGENT-HARNESS --json number,state,mergeCommit --jq '"#\(.number) \(.state) \(.mergeCommit.oid)"'; done
+   for n in 2071 2059 <PH-1909-GREEN-PR> 2095; do gh pr view $n --repo unison-ai-product/UT-TDD_AGENT-HARNESS --json number,state,mergeCommit --jq '"#\(.number) \(.state) \(.mergeCommit.oid)"'; done
    ```
 2. **Node と denylist**: `node -v` が `.node-version` と一致すること、`which -a node npm` が home の外であること、`~/.ut-tdd/privacy-denylist.txt` が在って空でないこと (サイズだけ。`cat` しない)。
    ```bash
@@ -168,7 +168,7 @@ WORK=/c/dev/ut-canary11-work-<日付>        # 空の directory (Pack の外)
 
 3. **`AT-CANARY-UPGRADE-005B` (公開前、control の決定 2026-12-01)**: L12 §4 に合わせ、005B は公開前に、候補 asset (`$OUT`) を入れた使い捨ての consumer で実行します (E の 005 は公開後)。
    - **005B**: `work-guard` と `agent-guard` を登録どおりの argv・env・timeout で直接起動する。通常試行 (cold 1 回、warm 2 回) に加えて、**時間切れを必ず起こす試行を両 guard に各 1 回以上**行う。経過時間が登録 timeout を超えたことを記録し、host と同じ終了処理の後に、(a) 判定が block で message が記録されている、(b) 子 process が終了している (pid の不在)、(c) `.git/index.lock` その他の lock が残らない、の全てを満たすこと。通常試行だけの Green は合格ではありません。
-   実行は、PR `<PH-005B-PR>` (merge commit `<PH-005B-SHA>`、`scripts/at-canary-upgrade-005b.mjs`) の 1 本のコマンドです。登録のままの command・argv・timeout で guard を起動し、遅延は `NODE_OPTIONS` の module と環境変数 1 つで注入します (guard は差し替えません)。対象は、**候補 asset を新規 setup した使い捨ての consumer** です (配布される形。timeout は 60)。`$SRC_DIR` はこの PR の merge 後の main の clone です。所要は 10 分前後です (予行: 通常 12 回、範囲内 2 回、時間切れ 2 回で約 6 分)。
+   実行は、PR #2095 (merge commit `<PH-005B-SHA>`、`scripts/at-canary-upgrade-005b.mjs`) の 1 本のコマンドです。登録のままの command・argv・timeout で guard を起動し、遅延は `NODE_OPTIONS` の module と環境変数 1 つで注入します (guard は差し替えません)。対象は、**候補 asset を新規 setup した使い捨ての consumer** です (配布される形。timeout は 60)。`$SRC_DIR` はこの PR の merge 後の main の clone です。所要は 10 分前後です (予行: 通常 12 回、範囲内 2 回、時間切れ 2 回で約 6 分)。
    ```bash
    FIX2=/c/dev/ut-canary11-fix2-<日付>   # 空の directory に、origin に GitHub 形式の URL を付けた git repository と、tracked な README.md を作り、候補 asset で `setup --solo` する
    node "$SRC_DIR/scripts/at-canary-upgrade-005b.mjs" --consumer "$FIX2" --evidence "$WORK/005b.json"   # 終了コード 0 が PASS
