@@ -6,53 +6,73 @@
  *
  * 判定の関数 (`assertHooksResolveToLauncher` / `probeHooksWithSentinel`) は未実装なので、
  * それを呼ぶ oracle は `it.fails` (期待 Red)。各 oracle の最初の assertion は「関数が存在すること」
- * で、Red の理由は「未実装」に固定される。fixture の健全性は実装に依存しない通常テストで先に確かめる。
+ * で、Red の理由は「未実装」に固定される。module が在るのに読み込めない場合は、通常テストの
+ * `moduleLoadState` が失敗する (読み込み失敗を `it.fails` が吸収しない)。
+ *
+ * 動的な oracle は、実際の release 資産を導入した使い捨て consumer (fixture 参照) に対して、
+ * test 自身が独立に測った値 (終了符号、disk の marker、session log、active pointer の generation_id)
+ * と突き合わせる。関数の自己申告 (返り値だけ) では通らない。
  *
  * 既存の挙動で既に成り立つ oracle は通常の `it`:
- *   - 003 (陰性対照): sentinel 自身の性質で、実装に依存しない。
+ *   - 003 (陰性対照) と、動的な判定そのもの (実 bundle は sentinel を読まず、判定は期待どおり)。
  *   - 005 の launcher 欠落・pointer 欠落・壊れた JSON: 生成された bootstrap が既に exit 2 で block する。
- * 005 の「必須 field を欠く active.json」は、bootstrap が launcher の 78 を透過するため Red
- * (control の決定: hook の文脈では 78 を block = exit 2 に写す、#2069 のコメント 7297884950)。
+ * 005 の「必須 field を欠く active.json」は、bootstrap が launcher の 78 を透過し、Claude の host では
+ * 操作が実行されてしまうため Red (control の決定: hook の文脈では 78 を exit 2 に写す、#2069 の
+ * コメント 7297884950)。
  *
- * 範囲外: slice B (CANDIDATE-U-CIUPG-*)。実 bundle (PR head の 5 asset) の導入は Green の fixture。
+ * 範囲外: slice B (CANDIDATE-U-CIUPG-*)。004 の「版 B への切り替え後」は、fixture の 2 つの release が
+ * 同じ generation_id を持つため判定にならず、Green の更新 fixture に回す。
  */
 import { spawnSync } from "node:child_process";
-import { existsSync, rmSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterAll, describe, expect, it } from "vitest";
-import { loadIfPresent } from "./support/human-free-acceptance-fixtures.ts";
 import {
+  createRuntimeUpdateFixture,
+  type RuntimeFixture,
+  removeRuntimeUpdateFixtureTree,
+} from "./support/consumer-runtime-update-fixture.ts";
+import { describe, expect, heavyAfterAll, heavyBeforeAll, it } from "./support/hook-bounds.ts";
+import { loadIfPresent, moduleLoadState } from "./support/human-free-acceptance-fixtures.ts";
+import {
+  activeGenerationId,
   allHookEntries,
+  claudeHostEdit,
+  disposeConsumer,
+  editPayload,
   type GuardId,
-  generatedHookConfigs,
   type HookConfig,
+  type InstalledConsumer,
+  installRealConsumer,
   LAUNCHER_REL,
   MARKER,
-  makeSentinelConsumer,
   mutateHook,
+  POINTER_REL,
+  PROTECTED_BYTES,
+  PROTECTED_REL,
   readText,
-  runClaudeGuard,
+  restoreProtected,
+  runGeneratedClaudeHook,
   runLauncher,
   SENTINEL_PATHS,
-  type SentinelConsumer,
-  writeActivePointer,
+  SENTINEL_SOURCE,
+  templateHookConfigs,
   writeFile,
 } from "./support/release-harness-development-red-fixture.ts";
 
 type Finding = { path: string; command: string };
-type ProbeSpec = {
+type ProbeSpec = { id: string; argv: string[]; stdin: unknown };
+type ProbeOutcome = {
   id: string;
-  kind: "hook" | "guard" | "gate";
-  argv: string[];
-  stdin?: string;
-  expect: "allow" | "deny";
+  exit_code: number;
+  decision: "allow" | "deny";
+  generation_id: string;
 };
-type ProbeOutcome = { id: string; decision: "allow" | "deny"; generation_id: string };
 type ProbeResult = {
   probes: ProbeOutcome[];
   markerCount: number;
   activeGenerationId: string;
-  negativeControl: { markerWritten: boolean; threw: boolean };
+  evidencePath: string;
+  negativeControl: { markerPath: string; markerWritten: boolean; threw: boolean };
 };
 type Mod = {
   assertHooksResolveToLauncher?: (hookConfigs: HookConfig[], launcherPath: string) => Finding[];
@@ -63,16 +83,7 @@ const MODULE_PATH = "src/setup/release-harness-development.ts";
 const MODULE_SPEC = ["..", "src", "setup", "release-harness-development.ts"].join("/");
 const loadModule = () => import(/* @vite-ignore */ MODULE_SPEC);
 const load = () => loadIfPresent<Mod>(MODULE_PATH, loadModule);
-
-const made: SentinelConsumer[] = [];
-afterAll(() => {
-  for (const c of made) rmSync(c.root, { recursive: true, force: true });
-});
-function consumer(): SentinelConsumer {
-  const c = makeSentinelConsumer();
-  made.push(c);
-  return c;
-}
+const HEAVY_TEST_MS = 240_000;
 
 async function assertStatic(configs: HookConfig[]): Promise<Finding[]> {
   const mod = await load();
@@ -89,22 +100,60 @@ async function probe(root: string, probes: ProbeSpec[]): Promise<ProbeResult> {
   return (mod.probeHooksWithSentinel as NonNullable<Mod["probeHooksWithSentinel"]>)(root, probes);
 }
 
-const PROBES: ProbeSpec[] = [
-  { id: "hook-allow", kind: "hook", argv: ["hook", "post-tool-use"], expect: "allow" },
-  { id: "guard-deny", kind: "guard", argv: ["hook", "work-guard"], expect: "deny" },
-  {
-    id: "gate-scope",
-    kind: "gate",
-    argv: ["doctor", "--scope", "source-doc-lane"],
-    expect: "allow",
-  },
-];
-
-const [CLAUDE, CODEX] = generatedHookConfigs() as [HookConfig, HookConfig];
+const [CLAUDE, CODEX] = templateHookConfigs() as [HookConfig, HookConfig];
 const PROJECT_DIR = ["$", "{CLAUDE_PROJECT_DIR}"].join("");
 const SOURCE_CLI = `${PROJECT_DIR}/src/cli.ts`;
 
-describe("issue #2117 precondition: fixture soundness (independent of the implementation)", () => {
+function probeSpecs(root: string, sessionPrefix: string): ProbeSpec[] {
+  return [
+    {
+      id: "hook-allow",
+      argv: ["hook", "post-tool-use"],
+      stdin: {
+        session_id: `${sessionPrefix}-hook`,
+        tool_name: "Read",
+        tool_input: { file_path: join(root, "README.md") },
+      },
+    },
+    {
+      id: "guard-deny",
+      argv: ["hook", "agent-guard"],
+      stdin: {
+        session_id: `${sessionPrefix}-agent`,
+        tool_name: "Agent",
+        tool_input: { subagent_type: "fable", prompt: "x" },
+      },
+    },
+    {
+      id: "guard-allow",
+      argv: ["hook", "work-guard"],
+      stdin: editPayload(root, `${sessionPrefix}-work`),
+    },
+    { id: "gate", argv: ["doctor", "--setup-smoke"], stdin: {} },
+  ];
+}
+
+/** test 自身が launcher を直接起動して測る (probe の自己申告とは独立)。 */
+function measure(root: string, specs: ProbeSpec[]): [string, number][] {
+  return specs.map((spec) => [spec.id, runLauncher(root, spec.argv, spec.stdin).status ?? -1]);
+}
+
+function markerExists(root: string): boolean {
+  return existsSync(join(root, MARKER));
+}
+
+function readEvidence(path: string): { id: string; exit_code: number; generation_id: string }[] {
+  return readFileSync(path, "utf8")
+    .split("\n")
+    .filter((line) => line.trim() !== "")
+    .map((line) => JSON.parse(line) as { id: string; exit_code: number; generation_id: string });
+}
+
+describe("issue #2117 precondition: static fixture soundness (independent of the implementation)", () => {
+  it("the implementation module, when present, loads (a load failure must not hide behind it.fails)", async () => {
+    expect(["absent", "loaded"]).toContain(await moduleLoadState(MODULE_PATH, loadModule));
+  });
+
   it("the generated hook configs have 7 Claude and 7 Codex commands, all via the launcher", () => {
     expect(allHookEntries(CLAUDE)).toHaveLength(7);
     expect(allHookEntries(CODEX)).toHaveLength(7);
@@ -120,32 +169,6 @@ describe("issue #2117 precondition: fixture soundness (independent of the implem
     });
     expect(allHookEntries(mutated)).toHaveLength(7);
     expect(mutated.text.match(/src\/cli\.ts/g)).toHaveLength(1);
-  });
-
-  it("CANDIDATE-U-RELDEV-003 (negative control): loading a sentinel writes the marker and throws", () => {
-    const c = consumer();
-    expect(existsSync(join(c.root, MARKER))).toBe(false);
-    SENTINEL_PATHS.forEach((rel, index) => {
-      const run = spawnSync(process.execPath, [join(c.root, rel)], {
-        cwd: c.root,
-        encoding: "utf8",
-        windowsHide: true,
-        env: { ...process.env, CLAUDE_PROJECT_DIR: c.root },
-      });
-      expect(run.status).not.toBe(0);
-      expect(run.stderr).toContain("sentinel: development code was loaded");
-      expect(readText(c.root, MARKER).split("\n").filter(Boolean)).toHaveLength(index + 1);
-    });
-  });
-
-  it("the launcher answers 78 / consumer_runtime_resolution_denied for a pointer lacking required fields", () => {
-    const c = consumer();
-    for (const pointer of ["{}", JSON.stringify({ bundle_path: join(c.root, "x") })]) {
-      writeActivePointer(c.root, pointer);
-      const run = runLauncher(c.root, ["status"]);
-      expect(run.status).toBe(78);
-      expect(run.stderr).toContain("consumer_runtime_resolution_denied");
-    }
   });
 });
 
@@ -195,75 +218,278 @@ describe("issue #2117 Red: static resolution (RELDEV-001, 006)", () => {
   });
 });
 
-describe("issue #2117 Red: dynamic resolution with sentinels (RELDEV-002, 004, 006)", () => {
-  it.fails("CANDIDATE-U-RELDEV-002: hook, guard and gate verdicts are as expected and no sentinel is loaded", async () => {
-    const c = consumer();
-    const result = await probe(c.root, PROBES);
-    expect(result.probes.map((p) => [p.id, p.decision])).toEqual(
-      PROBES.map((p) => [p.id, p.expect]),
+describe("issue #2117: a disposable consumer with real release assets (RELDEV-002 to 006)", () => {
+  let fixture: RuntimeFixture;
+  let consumer: InstalledConsumer;
+  let root: string;
+
+  heavyBeforeAll(["pack", 900_000], async () => {
+    fixture = await createRuntimeUpdateFixture();
+    consumer = installRealConsumer(fixture);
+    root = consumer.root;
+  });
+  heavyAfterAll(["teardown", 180_000], () => {
+    if (consumer) disposeConsumer(consumer);
+    if (fixture) removeRuntimeUpdateFixtureTree(fixture.root);
+  });
+
+  /** file を差し替えて (null は削除)、終わったら元の bytes に戻す。 */
+  function withFile<T>(rel: string, bytes: string | null, body: () => T): T {
+    const path = join(root, rel);
+    const original = readFileSync(path);
+    try {
+      if (bytes === null) rmSync(path);
+      else writeFileSync(path, bytes);
+      return body();
+    } finally {
+      writeFileSync(path, original);
+    }
+  }
+
+  describe("precondition: fixture soundness and the behavior that already holds", () => {
+    it(
+      "the consumer has the real launcher, a 3-key active pointer and an active bundle generation_id",
+      () => {
+        expect(existsSync(join(root, LAUNCHER_REL))).toBe(true);
+        const pointer = JSON.parse(readText(root, POINTER_REL)) as Record<string, string>;
+        expect(Object.keys(pointer).sort()).toEqual(["bundle_digest", "bundle_path", "entry_path"]);
+        expect(activeGenerationId(root)).not.toBe("");
+        expect(runLauncher(root, ["status", "--json"]).status).toBe(0);
+      },
+      HEAVY_TEST_MS,
     );
-    expect(result.markerCount).toBe(0);
-    // 実装の自己申告ではなく、disk 上の marker と対象 file の bytes で確かめる。
-    expect(existsSync(join(c.root, MARKER))).toBe(false);
-    expect(readText(c.root, c.target)).toBe(c.targetBytes);
-  });
 
-  it.fails("CANDIDATE-U-RELDEV-002: the negative control runs inside the probe (a dead sentinel invalidates the check)", async () => {
-    const c = consumer();
-    const result = await probe(c.root, PROBES);
-    expect(result.negativeControl).toEqual({ markerWritten: true, threw: true });
-  });
-
-  it.fails("CANDIDATE-U-RELDEV-004: every verdict records the generation_id that active.json names", async () => {
-    const c = consumer();
-    const result = await probe(c.root, PROBES);
-    expect(typeof result.activeGenerationId).toBe("string");
-    expect(result.activeGenerationId).not.toBe("");
-    for (const outcome of result.probes)
-      expect(outcome.generation_id).toBe(result.activeGenerationId);
-  });
-
-  it.fails("CANDIDATE-U-RELDEV-006: the verdicts are the same when the development code lives under a registry path", async () => {
-    const c = consumer();
-    writeFile(c.root, "product/engine/cli.ts", readText(c.root, "src/cli.ts"));
-    const result = await probe(c.root, PROBES);
-    expect(result.probes.map((p) => p.decision)).toEqual(PROBES.map((p) => p.expect));
-    expect(result.markerCount).toBe(0);
-  });
-});
-
-describe("issue #2117: Claude fail-close when the launcher or the active pointer is unusable (RELDEV-005)", () => {
-  const guards: GuardId[] = ["agent-guard", "work-guard"];
-
-  function expectBlockedWithoutFallback(c: SentinelConsumer, id: GuardId, stderr: string): void {
-    const run = runClaudeGuard(c.root, id);
-    expect(run.status).toBe(2);
-    expect(run.stderr).toContain(stderr);
-    expect(readText(c.root, c.target)).toBe(c.targetBytes);
-    expect(existsSync(join(c.root, MARKER))).toBe(false);
-  }
-
-  for (const id of guards) {
-    it(`CANDIDATE-U-RELDEV-005 (a): ${id} blocks with exit 2 when the launcher is absent`, () => {
-      const c = consumer();
-      rmSync(join(c.root, LAUNCHER_REL));
-      expectBlockedWithoutFallback(c, id, "consumer_runtime_absent");
+    it("the generated hook configs in the consumer resolve to the launcher (7 Claude, 7 Codex)", () => {
+      for (const path of [".claude/settings.json", ".codex/hooks.json"]) {
+        const config: HookConfig = { path, text: readText(root, path) };
+        expect(allHookEntries(config)).toHaveLength(7);
+        expect(config.text).toContain(LAUNCHER_REL);
+        expect(config.text).not.toMatch(/src\/cli\.ts|\.claude\/hooks\/[a-z-]+\.ts/);
+      }
     });
 
-    it(`CANDIDATE-U-RELDEV-005 (b): ${id} blocks with exit 2 when active.json is absent`, () => {
-      expectBlockedWithoutFallback(consumer(), id, "consumer_runtime_absent");
+    it("CANDIDATE-U-RELDEV-003 (negative control): loading a sentinel writes the marker and throws", () => {
+      const dir = join(consumer.caseRoot, "control");
+      writeFile(dir, "probe.ts", SENTINEL_SOURCE);
+      const run = spawnSync(process.execPath, [join(dir, "probe.ts")], {
+        cwd: dir,
+        encoding: "utf8",
+        windowsHide: true,
+        env: { ...process.env, CLAUDE_PROJECT_DIR: dir },
+      });
+      expect(run.status).not.toBe(0);
+      expect(run.stderr).toContain("sentinel: development code was loaded");
+      expect(readText(dir, MARKER)).toContain("loaded ");
     });
 
-    it(`CANDIDATE-U-RELDEV-005 (b): ${id} blocks with exit 2 when active.json is broken JSON`, () => {
-      const c = consumer();
-      writeActivePointer(c.root, "{not json");
-      expectBlockedWithoutFallback(c, id, "consumer_runtime_absent");
-    });
+    it(
+      "the release harness decides as expected and loads no sentinel (hook, guard deny, guard allow, gate)",
+      () => {
+        const specs = probeSpecs(root, "reldev-measure");
+        expect(measure(root, specs)).toEqual([
+          ["hook-allow", 0],
+          ["guard-deny", 2],
+          ["guard-allow", 0],
+          ["gate", 0],
+        ]);
+        expect(markerExists(root)).toBe(false);
+        expect(existsSync(join(root, ".ut-tdd/logs/session/reldev-measure-hook.jsonl"))).toBe(true);
+      },
+      HEAVY_TEST_MS,
+    );
 
-    it.fails(`CANDIDATE-U-RELDEV-005 (b): ${id} blocks with exit 2 (not 78) when active.json lacks required fields`, () => {
-      const c = consumer();
-      writeActivePointer(c.root, "{}");
-      expectBlockedWithoutFallback(c, id, "consumer_runtime_resolution_denied");
-    });
-  }
+    it(
+      "control: a healthy guard lets the host execute the protected edit (bytes change), so an unchanged file proves a block",
+      () => {
+        const run = runGeneratedClaudeHook(root, "work-guard", editPayload(root, "reldev-control"));
+        expect(run.status).toBe(0);
+        try {
+          expect(claudeHostEdit(root, run.status)).toBe("executed");
+          expect(readText(root, PROTECTED_REL)).not.toBe(PROTECTED_BYTES);
+        } finally {
+          restoreProtected(root);
+        }
+      },
+      HEAVY_TEST_MS,
+    );
+
+    it(
+      "the launcher answers 78 / consumer_runtime_resolution_denied for a pointer lacking required fields",
+      () => {
+        for (const pointer of ["{}", JSON.stringify({ bundle_path: join(root, "x") })]) {
+          const run = withFile(POINTER_REL, pointer, () => runLauncher(root, ["status"]));
+          expect(run.status).toBe(78);
+          expect(run.stderr).toContain("consumer_runtime_resolution_denied");
+        }
+      },
+      HEAVY_TEST_MS,
+    );
+  });
+
+  describe("Red: dynamic resolution with sentinels (RELDEV-002, 004, 006)", () => {
+    it.fails(
+      "CANDIDATE-U-RELDEV-001: the consumer's generated configs resolve to the launcher only",
+      async () => {
+        const configs = [".claude/settings.json", ".codex/hooks.json"].map((path) => ({
+          path,
+          text: readText(root, path),
+        }));
+        expect(await assertStatic(configs)).toEqual([]);
+      },
+      HEAVY_TEST_MS,
+    );
+
+    it.fails(
+      "CANDIDATE-U-RELDEV-002: verdicts match the independent measurement, with real effects and no sentinel loaded",
+      async () => {
+        const expected = measure(root, probeSpecs(root, "reldev-expected"));
+        const result = await probe(root, probeSpecs(root, "reldev-probe"));
+        expect(result.probes.map((p) => [p.id, p.exit_code])).toEqual(expected);
+        expect(result.probes.map((p) => p.decision)).toEqual(
+          expected.map(([, code]) => (code === 0 ? "allow" : "deny")),
+        );
+        expect(result.markerCount).toBe(0);
+        expect(markerExists(root)).toBe(false);
+        for (const rel of SENTINEL_PATHS) expect(readText(root, rel)).toBe(SENTINEL_SOURCE);
+        // 実際に起動した証拠: probe 自身の session id で hook が log を書いている。
+        expect(existsSync(join(root, ".ut-tdd/logs/session/reldev-probe-hook.jsonl"))).toBe(true);
+      },
+      HEAVY_TEST_MS,
+    );
+
+    it.fails(
+      "CANDIDATE-U-RELDEV-002: the negative control ran in the probe and left its own marker on disk",
+      async () => {
+        const result = await probe(root, probeSpecs(root, "reldev-control-probe"));
+        expect(result.negativeControl.markerWritten).toBe(true);
+        expect(result.negativeControl.threw).toBe(true);
+        expect(result.negativeControl.markerPath).not.toBe(join(root, MARKER));
+        expect(readFileSync(result.negativeControl.markerPath, "utf8")).toContain("loaded ");
+        expect(markerExists(root)).toBe(false);
+      },
+      HEAVY_TEST_MS,
+    );
+
+    it.fails(
+      "CANDIDATE-U-RELDEV-004: each verdict's evidence records the generation_id that the active bundle names",
+      async () => {
+        const specs = probeSpecs(root, "reldev-gen");
+        const result = await probe(root, specs);
+        const active = activeGenerationId(root);
+        expect(active).not.toBe("");
+        expect(result.activeGenerationId).toBe(active);
+        expect(result.probes.map((p) => p.id)).toEqual(specs.map((s) => s.id));
+        for (const outcome of result.probes) expect(outcome.generation_id).toBe(active);
+        const evidence = readEvidence(result.evidencePath);
+        expect(evidence.map((e) => e.id)).toEqual(specs.map((s) => s.id));
+        for (const entry of evidence) expect(entry.generation_id).toBe(active);
+      },
+      HEAVY_TEST_MS,
+    );
+
+    it.fails(
+      "CANDIDATE-U-RELDEV-006: moving the development code to a registry path leaves the verdicts and the static result unchanged",
+      async () => {
+        const specs = probeSpecs(root, "reldev-moved");
+        const before = measure(root, probeSpecs(root, "reldev-moved-before"));
+        const moved = "product/engine/cli.ts";
+        const original = readText(root, "src/cli.ts");
+        try {
+          rmSync(join(root, "src/cli.ts"));
+          writeFile(root, moved, SENTINEL_SOURCE);
+          const result = await probe(root, specs);
+          expect(result.probes.map((p) => [p.id, p.exit_code])).toEqual(before);
+          expect(result.markerCount).toBe(0);
+          expect(markerExists(root)).toBe(false);
+          const configs = [".claude/settings.json", ".codex/hooks.json"].map((path) => ({
+            path,
+            text: readText(root, path),
+          }));
+          expect(await assertStatic(configs)).toEqual([]);
+        } finally {
+          rmSync(join(root, moved), { force: true });
+          writeFile(root, "src/cli.ts", original);
+        }
+      },
+      HEAVY_TEST_MS,
+    );
+  });
+
+  describe("Claude fail-close when the launcher or the active pointer is unusable (RELDEV-005)", () => {
+    const guards: { id: GuardId; payload: () => unknown }[] = [
+      { id: "work-guard", payload: () => editPayload(root, "reldev-005-work") },
+      {
+        id: "agent-guard",
+        payload: () => ({
+          session_id: "reldev-005-agent",
+          tool_name: "Agent",
+          tool_input: { subagent_type: "general-purpose", model: "haiku", prompt: "x" },
+        }),
+      },
+    ];
+
+    function expectBlocked(
+      run: { status: number | null; stderr: string },
+      id: GuardId,
+      reason: string,
+    ) {
+      expect(run.status).toBe(2);
+      expect(run.stderr).toContain(reason);
+      if (id === "work-guard") {
+        expect(claudeHostEdit(root, run.status)).toBe("blocked");
+        expect(readText(root, PROTECTED_REL)).toBe(PROTECTED_BYTES);
+      }
+      expect(markerExists(root)).toBe(false);
+    }
+
+    for (const guard of guards) {
+      it(
+        `CANDIDATE-U-RELDEV-005 (a): ${guard.id} blocks with exit 2 when the launcher is absent`,
+        () => {
+          const run = withFile(LAUNCHER_REL, null, () =>
+            runGeneratedClaudeHook(root, guard.id, guard.payload()),
+          );
+          expectBlocked(run, guard.id, "consumer_runtime_absent");
+        },
+        HEAVY_TEST_MS,
+      );
+
+      it(
+        `CANDIDATE-U-RELDEV-005 (b): ${guard.id} blocks with exit 2 when active.json is absent`,
+        () => {
+          const run = withFile(POINTER_REL, null, () =>
+            runGeneratedClaudeHook(root, guard.id, guard.payload()),
+          );
+          expectBlocked(run, guard.id, "consumer_runtime_absent");
+        },
+        HEAVY_TEST_MS,
+      );
+
+      it(
+        `CANDIDATE-U-RELDEV-005 (b): ${guard.id} blocks with exit 2 when active.json is broken JSON`,
+        () => {
+          const run = withFile(POINTER_REL, "{not json", () =>
+            runGeneratedClaudeHook(root, guard.id, guard.payload()),
+          );
+          expectBlocked(run, guard.id, "consumer_runtime_absent");
+        },
+        HEAVY_TEST_MS,
+      );
+
+      it.fails(
+        `CANDIDATE-U-RELDEV-005 (b): ${guard.id} blocks with exit 2 (not 78) when active.json lacks required fields`,
+        () => {
+          try {
+            const run = withFile(POINTER_REL, "{}", () =>
+              runGeneratedClaudeHook(root, guard.id, guard.payload()),
+            );
+            expectBlocked(run, guard.id, "consumer_runtime_resolution_denied");
+          } finally {
+            restoreProtected(root);
+          }
+        },
+        HEAVY_TEST_MS,
+      );
+    }
+  });
 });
