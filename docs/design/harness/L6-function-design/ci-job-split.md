@@ -227,7 +227,7 @@ PO の決定 (2026-12-01、#530 に記録) に従い、次の折衷とする。
 
 **契約 (観測できる挙動。方式は縛らない)**
 
-1. `pull_request` で、軽量単位 (`harness-check-pr-discipline`、`harness-check-static`) のどれかが `failure` になったら、重い単位 (`harness-check-linux`、`harness-check-windows`、`node-generation-linux`、`node-generation-windows`) は `success` で終わらない (起動しない、または `cancelled` になる)。軽量単位 2 つの結果が出そろうのを待ってから止めるので、軽量単位どうしの失敗は両方見える。
+1. `pull_request` で、軽量単位 (`harness-check-pr-discipline`、`harness-check-static`) の 2 つがともに結果を出し (`t_f`)、そのどちらかが `failure` のとき、重い単位 (`harness-check-linux`、`harness-check-windows`、`node-generation-linux`、`node-generation-windows`) を、`t_f` の時点の状態で次のとおり扱う。(i) 既に完了した単位は、その結果 (`success` でも `failure` でも) を変えない。cancel は完了済みの結果を書き換えられない。集約は、軽量単位の `failure` で失敗する。(ii) 実行中の単位は、`success` で終わらない (`cancelled` になる)。(iii) 未起動の単位は起動しない (`needs` で待たせる方式のとき)。軽量単位 2 つの結果が出そろうのを待つので、軽量単位どうしの失敗は両方見え、待ちは遅いほうの軽量単位の所要時間 (#729 の AC の「約 1〜2 分」) を超えない。軽量単位の一方が先に `failure` でも、他方が終わるまで重い単位は止めない。
 2. そのとき集約 `harness-check` は失敗する (`cancelled` は §5 で既に失敗である)。集約の summary には「軽量単位の失敗による cancel」と出し、重い単位自身の flaky と読み間違えない。
 3. 軽量単位が全部 `success` の run では、全単位が走る。cancel は、失敗が確定した run だけで起きる。`success` になる run で検査を省くことは無い (「省略せずに」)。
 4. `pull_request` 以外の event (`push` to `main` など) では、止めない (§10.2、AC-077 (g))。
@@ -357,7 +357,7 @@ run = { head_sha, run_id, run_attempt, event, purpose, selection: UnitSelection,
         results: { unit, result, head_sha, run_id, run_attempt }[],
         executed: { unit, env, lane, files: { path, cases }[] }[],   // vitest の JSON 報告から求めた、実際に実行したテスト
         executed_ats: string[] }
-expect = { head_sha,
+expect = { head_sha, run_id, run_attempt,   // 現在の run と attempt。全単位の結果と run をこれに照合する
            expected: { unit, env, lane, files: { path, cases }[] }[],  // 単位・環境・lane ごとの、分割前から決まっている期待
            expected_ats: string[] }                                    // HEAD の全 AT
 ```
@@ -368,7 +368,7 @@ expect = { head_sha,
 
 | reason | 条件 | AC-077 |
 |---|---|---|
-| `unit_head_mismatch` | いずれかの単位の結果の `head_sha`・`run_id`・`run_attempt` が、`expect` や他の単位と違う (別 HEAD・別 run の結果を混ぜた) | (h) |
+| `unit_head_mismatch` | 次のどれかを満たす。`run.head_sha`・`run.run_id`・`run.run_attempt` が `expect` と違う。いずれかの単位の結果の `head_sha`・`run_id`・`run_attempt` が `expect` と違う (別 HEAD・別 run・別 attempt の結果を混ぜた。全 6 単位がそろって旧 attempt のものである場合を含む)。単位の結果どうしが違う | (h) |
 | `partial_units_on_full_required` | `event` が `pull_request` 以外、または `purpose` が `main-push` / `release` / `stable-promotion` で、`applied_units` が全 6 単位でない | (g) |
 | `omitted_without_equivalence` | `applied_units` が全 6 単位でないのに、`equivalence` が無効 (§12.2) | (c) |
 | `affected_unit_not_run` | `proposed_units` に入っている単位の `result` が `skipped` か欠落している (影響ありと導いたのに回していない)。`failure` と `cancelled` は §5 が受ける | (j) |
@@ -376,8 +376,17 @@ expect = { head_sha,
 | `denominator_shrunk` | (単位, 環境, lane) の組ごとに、`expected` のテストファイルが `executed` に全部あり、各ファイルの `cases` が `expected` 以上であることを満たさない。`executed` が欠けている・読めない場合も同じ | (i) |
 
 - (f) の「単位を選べない変更は全単位を要求する」は、§5 の判定が既に受けている。`admitUnitRun` は §5 の判定を置き換えない。
-- 件数の判定は、組ごとの比較であり、全単位の合計ではない (合計は、Linux と Windows の重複実行で、一方の欠けを隠す)。`expected` は、分割前から決まっている規則から作る。full lane の Linux 回帰は HEAD の全テスト (`vitest list`)、Windows 回帰は全テストから `test:windows` の除外 (`--exclude`) を引いた集合 (3 shard の和、`windows-ci-shard-partition` の等価性と同じ)、doc lane は `test:doc-lane` のファイルである。`expected` を、分割後の workflow から生成しない (§6.1 の manifest と同じ規律)。
-- 既存の doc lane は、§5.1 のとおり全 job が `success` でも、full 専用の step (vitest 全回帰) を省く。このため `expected` は lane ごとに持ち、doc lane の Linux 回帰の期待は `test:doc-lane` のファイルだけにする。省いたことを件数不足として常時拒否することも、省いたことを隠すこともしない。
+- 件数の判定は、組ごとの比較であり、全単位の合計ではない (合計は、Linux と Windows の重複実行で、一方の欠けを隠す)。組は、検査を実際に担当する単位で決める (§3 の配置)。`expected` は、分割前から決まっている規則から作り、分割後の workflow から生成しない (§6.1 の manifest と同じ規律)。
+- 担当ごとの期待 (`files` が空の組は、その lane で何も実行しないことが期待である。実行記録が無くてよい)。
+
+| 単位 | 環境 | lane = `full` の期待 | lane = `doc` の期待 |
+|---|---|---|---|
+| `harness-check-linux` (回帰) | linux | HEAD の全テスト (`vitest list`) | 空 (vitest 全回帰の step を省く、§5.1) |
+| `harness-check-static` | linux | 空 (vitest を実行しない) | `test:doc-lane` のファイル (§3 の step 15) |
+| `harness-check-windows` | windows | 全テストから `test:windows` の除外 (`--exclude`) を引いた集合 (3 shard の和、`windows-ci-shard-partition` の等価性と同じ) | 空 (source doctor だけ) |
+| `harness-check-pr-discipline`、`node-generation-*` | - | 空 (vitest を実行しない) | 空 |
+
+  doc lane の正常な run は、`harness-check-static` に `test:doc-lane` の記録があり、回帰の組が空であるので、通る。回帰の組に `test:doc-lane` の実行を要求しない (検査の重複と配置違反になる)。full lane で期待が空でない組の記録が欠けたら `denominator_shrunk` になり、期待が空の組で何かが実行されていても、このゲートの拒否の対象にしない (件数の不足だけを見る)。
 
 ## 14. shadow mode と、canary.13 の出口の段階分け
 
