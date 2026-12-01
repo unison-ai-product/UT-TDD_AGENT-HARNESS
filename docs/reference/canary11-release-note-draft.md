@@ -168,12 +168,12 @@ WORK=/c/dev/ut-canary11-work-<日付>        # 空の directory (Pack の外)
 
 3. **`AT-CANARY-UPGRADE-005B` (公開前、control の決定 2026-12-01)**: L12 §4 に合わせ、005B は公開前に、候補 asset (`$OUT`) を入れた使い捨ての consumer で実行します (E の 005 は公開後)。
    - **005B**: `work-guard` と `agent-guard` を登録どおりの argv・env・timeout で直接起動する。通常試行 (cold 1 回、warm 2 回) に加えて、**時間切れを必ず起こす試行を両 guard に各 1 回以上**行う。経過時間が登録 timeout を超えたことを記録し、host と同じ終了処理の後に、(a) 判定が block で message が記録されている、(b) 子 process が終了している (pid の不在)、(c) `.git/index.lock` その他の lock が残らない、の全てを満たすこと。通常試行だけの Green は合格ではありません。
-   実行は、PR #2095 (merge commit `<PH-005B-SHA>`、`scripts/at-canary-upgrade-005b.mjs`) の 1 本のコマンドです。登録のままの command・argv・timeout で guard を起動し、遅延は `NODE_OPTIONS` の module と環境変数 1 つで注入します (guard は差し替えません)。対象は、**候補 asset を新規 setup した使い捨ての consumer** です (配布される形。timeout は 60)。`$SRC_DIR` はこの PR の merge 後の main の clone です。所要は 10 分前後です (予行: 通常 12 回、範囲内 2 回、時間切れ 2 回で約 6 分)。
+   実行は、PR #2095 (merge commit `<PH-005B-SHA>`、`scripts/at-canary-upgrade-005b.mjs`) の 1 本のコマンドです。登録のままの command・argv・timeout で guard を起動し、時間切れの試行は実際の host (`claude.exe -p`、拡張が同梱する本体) で流して、host の終了処理と block の message を観測します。遅延は `NODE_OPTIONS` の module と環境変数で、対象の guard にだけ注入します (guard は差し替えません)。対象は、**候補 asset を新規 setup した使い捨ての consumer** です (配布される形。timeout は 60)。`$SRC_DIR` はこの PR の merge 後の main の clone です。所要は 10 分前後です (予行: 通常 12 回、範囲内 2 回、host での時間切れ 2 回で約 3.5 分)。
    ```bash
    FIX2=/c/dev/ut-canary11-fix2-<日付>   # 空の directory に、origin に GitHub 形式の URL を付けた git repository と、tracked な README.md を作り、候補 asset で `setup --solo` する
-   node "$SRC_DIR/scripts/at-canary-upgrade-005b.mjs" --consumer "$FIX2" --evidence "$WORK/005b.json"   # 終了コード 0 が PASS
+   node "$SRC_DIR/scripts/at-canary-upgrade-005b.mjs" --consumer "$FIX2" --host "<claude.exe の絶対 path>" --evidence "$WORK/005b.json"   # 終了コード 0 が PASS
    ```
-   canary.10 から in-place で上げた consumer は、登録の timeout が 5 のまま残るため、負荷のある PC では通常試行が timeout で FAIL します (#2091)。これは公開の合否ではなく既知の制限として、結果を記録します。この検査の限界: host の終了 signal は観測できず、遅延は guard の起動前に入るため、git の実行中に kill が入る状況は再現しません (その回帰は #1909 の Green の試験が担います)。
+   canary.10 から in-place で上げた consumer は、登録の timeout が 5 のまま残るため、負荷のある PC では通常試行が timeout で FAIL します (#2091)。これは公開の合否ではなく既知の制限として、結果を記録します。この検査の限界: 遅延は guard の起動前に入るため、git の実行中に kill が入る状況は再現しません (その回帰は #1909 の Green の試験が担います)。
    予行の実測: canary.10 の consumer の登録 (timeout 5) で、guard 3 種を `spawnSync` で直接起動したところ、この PC では所要が 4.6〜6.6 秒で、5 秒の登録では cold / warm の全 9 回が timeout で打ち切られ (SIGTERM、判定なし)、60 秒の上限では判定が返りました。これは、その場の版上げの後も既存の登録が 5 秒のままであることの影響を示します (上の #1057 の節)。
 
 ### D. 公開 (runbook §7)
