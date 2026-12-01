@@ -14,7 +14,7 @@
   "src/feedback/provider-judgment-composition.ts": { "lines": null, "functionExcess": 25 },
   "src/feedback/review-attestation.ts": { "lines": 604, "functionExcess": 1 },
   "src/feedback/review-custody.ts": { "lines": 630, "functionExcess": null },
-  "src/feedback/review-dispatch.ts": { "lines": 606, "functionExcess": 27 },
+  "src/feedback/review-dispatch.ts": { "lines": 568, "functionExcess": 21 },
   "src/feedback/review-verdict-custody.ts": { "lines": 672, "functionExcess": 10 },
   "src/forward/application/forward-workflow.ts": { "lines": null, "functionExcess": 7 },
   "src/gate/right-arm-static.ts": { "lines": 1431, "functionExcess": 41 },
