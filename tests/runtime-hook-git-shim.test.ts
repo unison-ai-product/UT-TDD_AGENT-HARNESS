@@ -128,7 +128,9 @@ describe("HGIT-006 runtime Git environment regression", () => {
         ({ args, site }) =>
           args.includes("status") &&
           args.includes("--porcelain") &&
-          (site?.path === safeEdit.entry || site?.path === "src/runtime/hook-read-only-git.ts"),
+          site?.path === "src/runtime/hook-read-only-git.ts" &&
+          Number.isSafeInteger(site.line) &&
+          site.line > 0,
       ),
     ).toBe(true);
   });
@@ -137,9 +139,12 @@ describe("HGIT-006 runtime Git environment regression", () => {
     expect(compareHookGitExemptions(runs.flatMap(({ calls }) => calls))).toEqual([]);
   });
 
-  it.fails("CANDIDATE-U-HGIT-006 every hook Git launch receives the runner's optional-lock env", () => {
+  it("CANDIDATE-U-HGIT-006 every hook Git launch receives the runner's optional-lock env", () => {
     const calls = runs.flatMap(({ calls }) => calls);
     expect(calls.length).toBeGreaterThan(0);
     expect(calls.every(({ optionalLocks }) => optionalLocks === "0")).toBe(true);
+    expect(calls.every(({ site }) => site?.path === "src/runtime/hook-read-only-git.ts")).toBe(
+      true,
+    );
   });
 });

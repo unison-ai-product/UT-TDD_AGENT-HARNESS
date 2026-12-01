@@ -104,7 +104,7 @@ describe.skipIf(process.platform !== "win32")("interrupted work-guard Git child 
     observation = await interruptWorkGuardStatus();
   }, 60_000);
 
-  it.fails("CANDIDATE-U-HGIT-002 rejects optional index lock residue and preserves immediate git add (#1909)", () => {
+  it("CANDIDATE-U-HGIT-002 rejects optional index lock residue and preserves immediate git add (#1909)", () => {
     expect(observation).toEqual({ lockStayed: false, addStatus: 0 });
   });
 });

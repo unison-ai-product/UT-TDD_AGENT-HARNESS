@@ -43,7 +43,8 @@ async function readStdin(): Promise<string> {
 
 function gitUncommittedFiles(): string[] {
   // porcelain v1: "XY <path>" / rename "R  old -> new"。path 部のみを repo-relative で取る。
-  const out = runHookReadOnlyGit(["-C", repoRoot, "status", "--porcelain"], {
+  const out = runHookReadOnlyGit(["status", "--porcelain"], {
+    cwd: repoRoot,
     encoding: "utf8",
     windowsHide: true,
   });

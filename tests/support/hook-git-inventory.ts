@@ -346,15 +346,21 @@ export function inspectHookGitInventory(
   const pending = [...exemptions];
   const scans = [...files].map(([path, file]) => scanFile(path, file));
   const usedFiles = new Set<HookGitFileExemption>();
+  const pendingSymbols = new Map(
+    fileExemptions.map((entry) => [entry, [...(entry.offPathSymbols ?? [])]]),
+  );
   const findings = scans
     .flatMap((scan) => scan.findings)
     .filter((finding) => {
-      if (finding.category === "git") {
-        const file = fileExemptions.find(
-          (entry) => entry.reason.trim() && entry.issue > 0 && isExemptHookGitSite(finding, entry),
-        );
-        if (file) {
+      const file = fileExemptions.find(
+        (entry) => entry.reason.trim() && entry.issue > 0 && isExemptHookGitSite(finding, entry),
+      );
+      if (file) {
+        const symbols = pendingSymbols.get(file) ?? [];
+        const symbol = symbols.indexOf(`${finding.category ?? "binding"}:${finding.symbol}`);
+        if ((finding.category === "git" && file.allowLiteralGit !== false) || symbol >= 0) {
           usedFiles.add(file);
+          if (symbol >= 0) symbols.splice(symbol, 1);
           return false;
         }
       }
@@ -372,6 +378,9 @@ export function inspectHookGitInventory(
   for (const entry of fileExemptions) {
     if (!usedFiles.has(entry)) {
       findings.push({ path: entry.path, line: 1, symbol: "git", reason: "unused file exemption" });
+    }
+    for (const symbol of pendingSymbols.get(entry) ?? []) {
+      findings.push({ path: entry.path, line: 1, symbol, reason: "unused file exemption symbol" });
     }
   }
   for (const load of unresolvedLoads) {
