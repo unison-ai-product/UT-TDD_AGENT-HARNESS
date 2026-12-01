@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
@@ -42,6 +42,7 @@ export interface AutofixRun {
   stdout: string;
   stderr: string;
   result: AutofixResult;
+  gitTrace: string;
 }
 
 export function git(dir: string, args: string[]): string {
@@ -79,6 +80,7 @@ export function makeRepo(): { dir: string; base: string } {
     }),
   );
   write(dir, ".gitattributes", "* text=auto eol=lf\n");
+  write(dir, ".gitignore", "*.autofix-orig.*\n");
   write(dir, "package.json", '{"name":"autofix-fixture","private":true}\n');
   write(dir, "src/a.ts", "export const a = 1;\n");
   git(dir, ["add", "."]);
@@ -96,27 +98,123 @@ export function commit(dir: string, files: Record<string, string>): string {
   return git(dir, ["rev-parse", "HEAD"]).trim();
 }
 
+const FORBIDDEN_GIT = new Set([
+  "add",
+  "commit",
+  "stash",
+  "checkout",
+  "switch",
+  "reset",
+  "restore",
+  "rm",
+  "mv",
+  "rebase",
+  "merge",
+  "cherry-pick",
+  "apply",
+  "update-index",
+]);
+
+/** `GIT_TRACE` の出力から、実行された git の subcommand の一覧を取る。 */
+export function gitSubcommands(traceText: string): string[] {
+  const names: string[] = [];
+  for (const line of traceText.split(/\r?\n/)) {
+    const m =
+      /(?:built-in|run_command|exec): "?git"?\s+(?:-[-\w]+(?:[= ]\S+)?\s+)*([a-z][a-z-]*)/.exec(
+        line,
+      );
+    if (m?.[1] !== undefined) names.push(m[1]);
+  }
+  return names;
+}
+
+export function forbiddenGitCalls(traceText: string): string[] {
+  return gitSubcommands(traceText).filter((name) => FORBIDDEN_GIT.has(name));
+}
+
+const STRING_ARRAYS = ["wouldFix", "skippedDirty", "skippedChanged", "backups"] as const;
+
+function isAscending(values: string[]): boolean {
+  return values.every((value, index) => index === 0 || (values[index - 1] ?? "") < value);
+}
+
+/** L7 §3 の結果型 (autofix-result.v1) を、全フィールドの型と path 昇順まで実行時に検証する。 */
+export function validateResultShape(value: unknown): string[] {
+  const problems: string[] = [];
+  const r = value as Record<string, unknown>;
+  if (typeof r !== "object" || r === null) return ["result is not an object"];
+  if (r.schema_version !== AUTOFIX_SCHEMA) problems.push("schema_version");
+  if (r.mode !== "write" && r.mode !== "check-only") problems.push("mode");
+  if (typeof r.ok !== "boolean") problems.push("ok");
+  for (const key of STRING_ARRAYS) {
+    const v = r[key];
+    if (!Array.isArray(v) || v.some((x) => typeof x !== "string")) problems.push(key);
+    else if (!isAscending(v as string[])) problems.push(`${key} not ascending`);
+  }
+  for (const key of ["fixed", "pending"] as const) {
+    const v = r[key];
+    const ok =
+      Array.isArray(v) &&
+      v.every(
+        (x) =>
+          typeof x?.path === "string" &&
+          Array.isArray(x.classes) &&
+          x.classes.every((c: unknown) => c === "A" || c === "B" || c === "C"),
+      );
+    if (!ok) problems.push(key);
+    else if (!isAscending((v as FixedEntry[]).map((x) => x.path)))
+      problems.push(`${key} not ascending`);
+  }
+  const u = r.unfixable;
+  if (
+    !Array.isArray(u) ||
+    u.some((x) => typeof x?.path !== "string" || typeof x?.rule !== "string")
+  )
+    problems.push("unfixable");
+  else if (!isAscending((u as { path: string }[]).map((x) => x.path)))
+    problems.push("unfixable not ascending");
+  return problems;
+}
+
+export interface RunOptions {
+  /** `GIT_TRACE` を有効にして、実行された git subcommand を `gitTrace` に載せる。 */
+  trace?: boolean;
+}
+
 /**
  * `ut-tdd autofix --json` を実行する。結果が契約の JSON でなければ、ここで assert の形で落とす
  * (未実装のコマンドが「何も変えなかった」ことを理由に通ってしまわないため)。
  */
-export function runAutofix(dir: string, args: string[]): AutofixRun {
+export function runAutofix(dir: string, args: string[], options: RunOptions = {}): AutofixRun {
+  const traceFile = options.trace
+    ? join(mkdtempSync(join(tmpdir(), "utautofix-trace-")), "git.log")
+    : "";
   const run = spawnSync("node", [cliPath, "autofix", "--json", ...args], {
     cwd: dir,
     encoding: "utf8",
-    env: gitEnv,
+    env: options.trace ? { ...gitEnv, GIT_TRACE: traceFile } : gitEnv,
     windowsHide: true,
     maxBuffer: 16 * 1024 * 1024,
   });
-  let parsed: AutofixResult | null = null;
+  let parsed: unknown = null;
   try {
-    parsed = JSON.parse(run.stdout) as AutofixResult;
+    parsed = JSON.parse(run.stdout);
   } catch {
     parsed = null;
   }
   const detail = `exit=${run.status} stdout=${run.stdout.slice(0, 300)} stderr=${run.stderr.slice(0, 300)}`;
-  if (parsed === null || parsed.schema_version !== AUTOFIX_SCHEMA) {
-    throw new Error(`autofix did not return ${AUTOFIX_SCHEMA}: ${detail}`);
+  const problems = parsed === null ? ["stdout is not JSON"] : validateResultShape(parsed);
+  if (problems.length > 0) {
+    throw new Error(
+      `autofix did not return a valid ${AUTOFIX_SCHEMA} (${problems.join(", ")}): ${detail}`,
+    );
   }
-  return { status: run.status, stdout: run.stdout, stderr: run.stderr, result: parsed };
+  const gitTrace = traceFile !== "" && existsSync(traceFile) ? readFileSync(traceFile, "utf8") : "";
+  return {
+    status: run.status,
+    stdout: run.stdout,
+    stderr: run.stderr,
+    result: parsed as AutofixResult,
+    gitTrace,
+  };
 }
