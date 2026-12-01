@@ -19,6 +19,10 @@ interface Runner {
     timeoutSeconds: number;
     onFailure?: string;
     killed: boolean;
+    killOk?: boolean;
+    closeTimedOut?: boolean;
+    treeUnavailable?: boolean;
+    message?: string;
     survivors: number[];
     locks: string[];
   }): { pass: boolean; reasons: string[] };
@@ -39,6 +43,8 @@ const attempt = {
   timeoutSeconds: 3,
   onFailure: "block",
   killed: true,
+  killOk: true,
+  message: 'PreToolUse:Edit hook error: timed out; blocking because onFailure is "block"',
   survivors: [] as number[],
   locks: [] as string[],
 };
@@ -96,6 +102,16 @@ describe("AT-CANARY-UPGRADE-005B runner", () => {
     );
     expect(judgeTimeoutAttempt({ ...attempt, locks: ["index.lock"] }).reasons).toContain(
       "lock-remained",
+    );
+    expect(judgeTimeoutAttempt({ ...attempt, killOk: false }).reasons).toContain("kill-failed");
+    expect(judgeTimeoutAttempt({ ...attempt, closeTimedOut: true }).reasons).toContain(
+      "process-did-not-exit",
+    );
+    expect(judgeTimeoutAttempt({ ...attempt, treeUnavailable: true }).reasons).toContain(
+      "process-tree-unavailable",
+    );
+    expect(judgeTimeoutAttempt({ ...attempt, message: "" }).reasons).toContain(
+      "block-message-not-recorded",
     );
   });
 
