@@ -17,7 +17,7 @@
 canary.10 の実機受入 (AT-CANARY-UPGRADE-005、cold 1 回目) で、`work-guard` が timeout で打ち切られたときに `.git/index.lock` が残りました。read-only の git 呼び出しが index を更新しようとして lock を取り、その最中に hook が kill されたためです。
 
 - hook の read-only な git 呼び出しは、共通の helper を通し、`GIT_OPTIONAL_LOCKS=0` を付けて実行します。timeout で kill されても lock を残しません。
-- 契約と Red: #2059 (merge commit: `eedde34b77f8fba48d728d3505f62159c6bad19d`)。実装 (Green): `<PH-1909-GREEN-PR>` (merge commit: `<PH-1909-GREEN-SHA>`)。
+- 契約と Red: #2059 (merge commit: `eedde34b77f8fba48d728d3505f62159c6bad19d`)。実装 (Green): #2086 (merge commit: `027af459622b646ab8e800fec2079164c61d4ba9`)。
 - 出口の確認 (v4 の梯子): 「hook を timeout で打ち切っても lock が残らない」回帰試験と、「helper の外での git の spawn を拒否する」検査が、どちらも Green であること。
 
 ### guard の timeout を 5 秒から、同期的に記録する hook の timeout を 30 秒から、それぞれ 60 秒にしました (#1057)
@@ -87,9 +87,9 @@ WORK=/c/dev/ut-canary11-work-<日付>        # 空の directory (Pack の外)
 
 ### A. 前提の確認 (runbook §0〜§2)
 
-1. **前提の merge を確かめます**: #2071 (#1057、merge 済み `bcd3eaf2f`)、#2059 (#1909 の契約と Red)、#1909 の Green PR (`<PH-1909-GREEN-PR>`)、005B の runner の PR (#2095) が、非著者の closing review の PASS の後に merge 済みであること (#2059 は merge 済み)。出口の 2 つ (lock が残らない回帰試験、helper の外の git spawn を拒否する検査) が main で Green であること。未 merge なら、ここで止めます。
+1. **前提の merge を確かめます**: #2071 (#1057、merge 済み `bcd3eaf2f`)、#2059 (#1909 の契約と Red)、#1909 の Green PR (#2086)、005B の runner の PR (#2095) が、非著者の closing review の PASS の後に merge 済みであること (#2059 は merge 済み)。出口の 2 つ (lock が残らない回帰試験、helper の外の git spawn を拒否する検査) が main で Green であること。未 merge なら、ここで止めます。
    ```bash
-   for n in 2071 2059 <PH-1909-GREEN-PR> 2095; do gh pr view $n --repo unison-ai-product/UT-TDD_AGENT-HARNESS --json number,state,mergeCommit --jq '"#\(.number) \(.state) \(.mergeCommit.oid)"'; done
+   for n in 2071 2059 2086 2095; do gh pr view $n --repo unison-ai-product/UT-TDD_AGENT-HARNESS --json number,state,mergeCommit --jq '"#\(.number) \(.state) \(.mergeCommit.oid)"'; done
    ```
 2. **Node と denylist**: `node -v` が `.node-version` と一致すること、`which -a node npm` が home の外であること、`~/.ut-tdd/privacy-denylist.txt` が在って空でないこと (サイズだけ。`cat` しない)。
    ```bash
