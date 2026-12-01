@@ -242,4 +242,3 @@ canary.8 の Windows consumer では、VS Code の Claude 拡張で cold が31.5
 - 移行は冪等とする。移行後の entry は移行元に一致しないので、再実行は書き込みをしない。
 - 記録 hook (30 → 60 など) は移行しない。これらは fail-open で、時間切れが tool を拒否しない (§2)。guard だけが拒否になるため、本節は guard に限る。記録 hook の移行は別 Issue とする。
 - 書き込みの方式 (一時 file、競合検知、atomic rename、他の entry の byte 保持) は変えない。
-

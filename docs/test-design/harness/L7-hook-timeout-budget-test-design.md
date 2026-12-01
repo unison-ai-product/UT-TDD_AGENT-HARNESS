@@ -177,11 +177,9 @@ L6 §10 の受け入れ条件 3 の手動の確認は、自動テストの oracl
 
 | ID | 入力 | 期待結果 |
 | --- | --- | --- |
-| `U-GUARDTIMEOUT-001` | canary.8 以降の標準の guard 2 つ (timeout 5) | 戻り値 true。2 つとも `timeout` が `hookTimeoutSeconds(id)`、他のフィールドは不変 |
-| `U-GUARDTIMEOUT-002` | canary.8 以降の形で、guard の一方の timeout が 17 | 17 の entry は byte 不変。もう一方 (5) だけ移る |
-| `U-GUARDTIMEOUT-003` | 既に 60 の標準の guard | 戻り値 false、file は byte 不変 (冪等) |
-| `U-GUARDTIMEOUT-004` | 標準の entry に利用者が追加のフィールドを足した guard (timeout 5) | 書き換えない |
-| `U-GUARDTIMEOUT-005` | canary.7 の標準の settings (既存の `U-RTUPD-012`・`013`) | 移行後の timeout が `hookTimeoutSeconds(id)`。利用者が変えた 13 の guard は不変 |
+| `CANDIDATE-U-GUARDTIMEOUT-001` | canary.8 以降の標準の guard 2 つ (timeout 5) | 戻り値 true。2 つとも `timeout` が `hookTimeoutSeconds(id)`、他のフィールドは不変 |
+| `CANDIDATE-U-GUARDTIMEOUT-002` | canary.8 以降の形で、guard の一方の timeout が 17 | 17 の entry は byte 不変。もう一方 (5) だけ移る |
+| `CANDIDATE-U-GUARDTIMEOUT-003` | 既に 60 の標準の guard | 戻り値 false、file は byte 不変 (冪等) |
+| `CANDIDATE-U-GUARDTIMEOUT-004` | 標準の entry に利用者が追加のフィールドを足した guard (timeout 5) | 書き換えない |
 
-`U-RTUPD-012`・`013` の oracle は、移行後の guard の timeout が 5 のまま保たれる前提を、`hookTimeoutSeconds(id)` へ改める。
-
+既存の `U-RTUPD-012`・`013` (canary.7 の標準 settings の移行) の oracle は、移行後の guard の timeout が 5 のまま保たれる前提を、`hookTimeoutSeconds(id)` へ改める。
