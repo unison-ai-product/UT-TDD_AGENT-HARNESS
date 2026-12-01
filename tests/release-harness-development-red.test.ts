@@ -11,6 +11,7 @@ import {
   assertStatic,
   loadModule,
   MODULE_PATH,
+  MODULE_SPEC_RESOLVED,
 } from "./support/release-harness-development-red-oracles.ts";
 
 const [CLAUDE, CODEX] = templateHookConfigs() as [HookConfig, HookConfig];
@@ -20,6 +21,12 @@ const SOURCE_CLI = `${PROJECT_DIR}/src/cli.ts`;
 describe("issue #2117 precondition: static fixture soundness (independent of the implementation)", () => {
   it("the implementation module, when present, loads (a load failure must not hide behind it.fails)", async () => {
     expect(["absent", "loaded"]).toContain(await moduleLoadState(MODULE_PATH, loadModule));
+  });
+
+  it("the import path of the implementation module resolves to src/setup (it must not point under tests/)", () => {
+    const resolved = MODULE_SPEC_RESOLVED.replaceAll("\\", "/");
+    expect(resolved.endsWith("/src/setup/release-harness-development.ts")).toBe(true);
+    expect(resolved).not.toContain("/tests/");
   });
 
   it("the generated hook configs have 7 Claude and 5 Codex commands, all via the launcher", () => {
