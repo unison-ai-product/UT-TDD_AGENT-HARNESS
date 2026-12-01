@@ -596,14 +596,3 @@ export function loadRuntimePortabilityDocs(
     .map((path) => ({ path, text: readFileSync(join(repoRoot, path), "utf8") }))
     .sort((a, b) => a.path.localeCompare(b.path));
 }
-
-export function runtimePortabilityMessages(result: RuntimePortabilityResult): string[] {
-  if (result.ok) {
-    return [`runtime-portability - OK (checked=${result.checked}, TS/Bun/Node surfaces clean)`];
-  }
-  const sample = result.violations
-    .slice(0, 8)
-    .map((v) => `${v.path}:${v.line}:${v.rule}`)
-    .join(", ");
-  return [`runtime-portability - violation ${result.violations.length} (${sample})`];
-}
