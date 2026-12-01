@@ -17,78 +17,12 @@ import {
   makeInput,
   OUT,
   type Plan,
-  readSnapshotSource,
   SRC,
   SRC_TEXT,
   workflowYaml,
   X,
 } from "./support/derived-regeneration-fixture.ts";
-import { api, CORE_PATH, check, withOut } from "./support/derived-regeneration-harness.ts";
-import { forbiddenReferences } from "./support/derived-regeneration-source-scan.ts";
-
-describe("issue #2114 Red preconditions (028 b): the static scan detects aliased references", () => {
-  it("reports aliased env / cwd / crypto / Date / Math.random / locale references and passes a clean source", () => {
-    const aliased = `import * as c from "node:crypto";
-import { arch } from "node:os";
-const { env, cwd } = process;
-const t = new Date();
-const r = Math.random();
-const s = ["b", "a"].sort((x, y) => x.localeCompare(y));
-env.TZ; cwd(); c.randomUUID();`;
-    expect(forbiddenReferences(aliased)).toEqual(
-      expect.arrayContaining([
-        "Date",
-        "Math.random",
-        "import:os",
-        "localeCompare",
-        "process",
-        "randomUUID",
-      ]),
-    );
-    const clean = `import { createHash } from "node:crypto";
-export const digest = (text: string) => createHash("sha256").update(text).digest("hex");
-export const max = Math.max(1, 2);`;
-    expect(forbiddenReferences(clean)).toEqual([]);
-    const namespaceHash = `import * as crypto from "node:crypto";
-import type { Hash } from "node:crypto";
-export const h = (t: string): string => crypto.createHash("sha256").update(t).digest("hex");`;
-    expect(forbiddenReferences(namespaceHash)).toEqual([]);
-    // 文字列の要素アクセスでも乱数 API を捕まえる
-    expect(
-      forbiddenReferences(`import * as crypto from "node:crypto";\ncrypto["randomUUID"]();`),
-    ).toEqual(['["randomUUID"]']);
-    expect(forbiddenReferences("const k = 'x'; crypto[k]();")).toEqual(["crypto[computed]"]);
-    expect(forbiddenReferences('globalThis["process"].env;')).toContain('["process"]');
-    // 同名のローカル識別子や安全な globalThis の参照は拒否しない
-    expect(forbiddenReferences("export const process = (text: string) => text.trim();")).toEqual(
-      [],
-    );
-    expect(forbiddenReferences("export const s = globalThis.JSON.stringify([]);")).toEqual([]);
-    expect(forbiddenReferences("const g = globalThis; g.process;")).toContain("globalThis");
-    // スコープを解決する: 別関数の引数宣言は本物のグローバル参照を隠さない
-    expect(
-      forbiddenReferences("function f(process: string) { return process; } process.env.TZ;"),
-    ).toEqual(["process"]);
-    expect(forbiddenReferences("function f(Date: string) { return Date; } Date.now();")).toEqual([
-      "Date",
-    ]);
-    expect(forbiddenReferences("function f(process: string) { return process; }")).toEqual([]);
-    // import 別名の computed 参照
-    expect(
-      forbiddenReferences('import * as c from "node:crypto"; const k = "randomUUID"; c[k]();'),
-    ).toEqual(["c[computed]"]);
-    // 禁止 API を指さない参照は拒否しない
-    expect(forbiddenReferences("export const m = globalThis.Math.max(1, 2);")).toEqual([]);
-    expect(forbiddenReferences('export const m = Math["max"](1, 2);')).toEqual([]);
-    expect(
-      forbiddenReferences('const data = { process: "ok" }; export const v = data["process"];'),
-    ).toEqual([]);
-    expect(forbiddenReferences("export const r = globalThis.Math.random();")).toContain(
-      "Math.random",
-    );
-    expect(forbiddenReferences('export const r = Math["random"]();')).toContain("Math.random");
-  });
-});
+import { api, check, withOut } from "./support/derived-regeneration-harness.ts";
 
 describe("issue #2114 Red: derived regeneration (FR-080 / AC-096) 3/3", () => {
   describe("CANDIDATE-U-DERIVE-027 (AC-096 a): CI failure propagation", () => {
@@ -201,7 +135,7 @@ describe("issue #2114 Red: derived regeneration (FR-080 / AC-096) 3/3", () => {
     });
   });
 
-  it.fails("CANDIDATE-U-DERIVE-028: output does not depend on environment, cwd or time", async () => {
+  it.fails("CANDIDATE-U-DERIVE-028 (a): output does not depend on environment, cwd or time", async () => {
     const a = await api();
     const plans: Plan[] = [];
     for (const [tz, lang, user, home, cwd, time] of [
@@ -231,9 +165,6 @@ describe("issue #2114 Red: derived regeneration (FR-080 / AC-096) 3/3", () => {
       expect(p.findings).toEqual(plans[0]?.findings);
       expect(p.findings).toEqual([{ rule: "derived-stale", subject: OUT }]);
     }
-    const source = readSnapshotSource(CORE_PATH);
-    expect(source, `${CORE_PATH} must exist`).not.toBeNull();
-    expect(forbiddenReferences(source ?? "")).toEqual([]);
   });
 
   it.fails("CANDIDATE-U-DERIVE-029: source_digest is verified against independent literals", async () => {

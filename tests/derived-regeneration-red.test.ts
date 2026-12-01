@@ -15,6 +15,9 @@
  *   (a)(b) は現在の FR-084 だけで有効なので登録する。
  * - 025: 実 repo の登録簿・`ut-tdd regenerate --check`・workflow の step が Green PR で入るため、
  *   Green 後に有効化する (L7 §4 の 025 と §6)。
+ * - 028 (b) (regenerate.ts の import と識別子の構文解析): 字句 scanner では束縛の解決ができず、
+ *   保証にならない (review r1〜r5 の指摘が束縛の迂回に集中した)。方式を型検査器に変えて、別 PR で登録する。
+ *   028 (a) (環境・cwd・時刻を変えても出力が同じ) は登録する。
  *
  * 024 は FR-084 のクラス A (`fixClassA`、src/lint/autofix.ts) を呼ぶ (L7 §4)。FR-084 の実装 (#2110) が
  * 入るまでは module が無く、実装の不在で赤になる。021 は `node:child_process` の呼び出しを記録して、

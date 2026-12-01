@@ -6,7 +6,7 @@
  */
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { headSnapshotRoot } from "./workspace-roots.ts";
 
@@ -213,11 +213,6 @@ export async function moduleLoadState(
   if (!existsSync(join(headSnapshotRoot(), sourcePath))) return "absent";
   await load();
   return "loaded";
-}
-
-export function readSnapshotSource(sourcePath: string): string | null {
-  const full = join(headSnapshotRoot(), sourcePath);
-  return existsSync(full) ? readFileSync(full, "utf8") : null;
 }
 
 /** 027 の本番相当の runScript: 実際の bash を起動する。env は渡したものだけ (PATH を除く)。 */
