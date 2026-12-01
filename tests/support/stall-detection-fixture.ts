@@ -1,9 +1,13 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { pathToFileURL } from "node:url";
 
-export const REPO_ROOT = fileURLToPath(new URL("../..", import.meta.url));
-export const STALL_MODULE_PATH = join(REPO_ROOT, "src", "handover", "stall-detection.ts");
+/** 実装 module の path。実行 snapshot (UT_TDD_TEST_EXECUTION_ROOT) の中を指す。 */
+export function stallModulePath(): string {
+  const executionRoot = process.env.UT_TDD_TEST_EXECUTION_ROOT;
+  if (!executionRoot) throw new Error("The test execution snapshot is required");
+  return join(executionRoot, "src", "handover", "stall-detection.ts");
+}
 
 /** L7 §2: now は 2026-11-30T12:00:00.000Z で固定する。 */
 export const NOW = Date.parse("2026-11-30T12:00:00.000Z");
@@ -146,10 +150,11 @@ export function input(overrides: Partial<FixtureInput> = {}): FixtureInput {
 }
 
 export async function loadStallModule(): Promise<StallModule> {
-  if (!existsSync(STALL_MODULE_PATH)) {
+  const path = stallModulePath();
+  if (!existsSync(path)) {
     throw new Error("RED: src/handover/stall-detection.ts is not implemented (FR-083, #2073)");
   }
-  return (await import(pathToFileURL(STALL_MODULE_PATH).href)) as StallModule;
+  return (await import(pathToFileURL(path).href)) as StallModule;
 }
 
 export async function detect(value: FixtureInput): Promise<StallItemShape[]> {
