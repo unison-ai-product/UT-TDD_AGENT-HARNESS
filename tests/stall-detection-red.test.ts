@@ -102,8 +102,12 @@ function resolveStallInputType() {
   const source = program.getSourceFile(path);
   const moduleSymbol = source ? checker.getSymbolAtLocation(source) : undefined;
   const exported = moduleSymbol ? checker.getExportsOfModule(moduleSymbol) : [];
-  const symbol = exported.find((candidate) => candidate.name === "StallInput");
-  if (!source || !symbol) throw new Error("StallInput is not exported");
+  const detect = exported.find((candidate) => candidate.name === "detectStalls");
+  if (!source || !detect) throw new Error("detectStalls is not exported");
+  // StallInput の export の有無に依らず、公開関数 detectStalls の第 1 引数の型を解決する。
+  const detectType = checker.getTypeOfSymbolAtLocation(detect, detect.valueDeclaration ?? source);
+  const firstParameter = detectType.getCallSignatures()[0]?.getParameters()[0];
+  if (!firstParameter) throw new Error("detectStalls has no input parameter");
   const names = (type: ts.Type, seen = new Set<ts.Type>(), out = new Set<string>()) => {
     if (seen.has(type)) return out;
     seen.add(type);
@@ -121,7 +125,10 @@ function resolveStallInputType() {
     }
     return out;
   };
-  const inputType = checker.getDeclaredTypeOfSymbol(symbol);
+  const inputType = checker.getTypeOfSymbolAtLocation(
+    firstParameter,
+    firstParameter.valueDeclaration ?? source,
+  );
   const thresholds = inputType.getProperty("thresholds");
   const thresholdType = thresholds
     ? checker.getTypeOfSymbolAtLocation(thresholds, thresholds.valueDeclaration ?? source)
@@ -143,6 +150,14 @@ describe("Issue #2073 Red: stall detection (FR-083)", () => {
   it.fails("CANDIDATE-U-STALL-001: review request past the threshold is reported", async () => {
     const items = await detect(input({ prs: [pr()], reviewRequests: [request()] }));
     expect(brief(items)).toEqual([
+      {
+        kind: "review-unanswered",
+        subject: "pr#305",
+        lane: "codex",
+        elapsedMin: 61,
+        thresholdMin: 60,
+        status: "stalled",
+      },
       {
         kind: "review-unanswered",
         subject: "pr#301",
@@ -489,6 +504,14 @@ describe("Issue #2073 Red: stall detection (FR-083)", () => {
     expect(items).toEqual([
       {
         kind: "review-unanswered",
+        subject: "pr#305",
+        lane: "codex",
+        elapsedMin: 61,
+        thresholdMin: 60,
+        status: "stalled",
+      },
+      {
+        kind: "review-unanswered",
         subject: "pr#301",
         lane: "codex",
         thresholdMin: 60,
@@ -500,14 +523,6 @@ describe("Issue #2073 Red: stall detection (FR-083)", () => {
         lane: "codex",
         thresholdMin: 60,
         ...incomplete,
-      },
-      {
-        kind: "review-unanswered",
-        subject: "pr#305",
-        lane: "codex",
-        elapsedMin: 61,
-        thresholdMin: 60,
-        status: "stalled",
       },
       {
         kind: "ready-no-request",
@@ -585,8 +600,10 @@ describe("Issue #2073 Red: stall detection (FR-083)", () => {
       ["ready-no-request", "PR #305", "lane=unassigned", "90m"],
       ["ready-no-request", "PR #310", "lane=unassigned", "45m"],
     ];
-    expected.forEach((parts, index) => {
-      for (const part of parts) expect(lines[index]).toContain(part);
+    expected.forEach(([kind, subject, lane, elapsed], index) => {
+      for (const part of [kind, subject, lane]) expect(lines[index]).toContain(part);
+      // 経過は数値と m を 1 つの独立したトークンとして照合する (35m や 135m を 5m と取り違えない)。
+      expect(lines[index]).toMatch(new RegExp(`(?<![0-9A-Za-z])${elapsed}(?![0-9A-Za-z])`));
     });
     const issue = {
       number: 50,
@@ -596,9 +613,10 @@ describe("Issue #2073 Red: stall detection (FR-083)", () => {
     const onIssue = input({ issues: [issue], thresholds: PROVISIONAL });
     const issueLines = module.formatStallLines(module.detectStalls(onIssue, NOW));
     expect(issueLines).toHaveLength(1);
-    for (const part of ["lane-unanswered", "Issue #50", "lane=codex", "30m"]) {
+    for (const part of ["lane-unanswered", "Issue #50", "lane=codex"]) {
       expect(issueLines[0]).toContain(part);
     }
+    expect(issueLines[0]).toMatch(/(?<![0-9A-Za-z])30m(?![0-9A-Za-z])/);
   });
 
   describe("CANDIDATE-U-STALL-020: no memory, clock or I/O", () => {
