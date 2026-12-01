@@ -275,10 +275,17 @@ function runHostTimeout({ root, claude, guard, registered, delayModule, over, mo
     let done = false;
     const snapshot = () => {
       try {
-        hookPids = descendants(child.pid, guard.id).filter((r) => r.match).map((r) => r.pid);
+        for (const r of descendants(child.pid, guard.id)) if (r.match && !hookPids.includes(r.pid)) hookPids.push(r.pid);
       } catch {
         treeUnavailable = true;
       }
+    };
+    // Sample the host's process tree back to back while it waits on the hook, so a slow process listing under
+    // load cannot miss the hook; every guard-named process seen is remembered and checked after the result.
+    const sampleUntilResult = () => {
+      if (done || resultAt !== undefined) return;
+      snapshot();
+      setTimeout(sampleUntilResult, 200);
     };
     const finish = () => {
       if (done) return;
@@ -310,7 +317,7 @@ function runHostTimeout({ root, claude, guard, registered, delayModule, over, mo
         if (use && useAt === undefined) {
           useAt = Date.now();
           // Record the hook process while the host is waiting on it, before the host's termination.
-          setTimeout(snapshot, Math.min(registered.timeout * 250, 15_000));
+          setImmediate(sampleUntilResult);
         }
         if (/"tool_result"/.test(text) && useAt !== undefined && resultAt === undefined) {
           const parsed = parseHostStream(lines.map((x) => x.text), guard.tool);
