@@ -159,6 +159,9 @@ describe("Issue #2084 Red: 現在地・CI の配線・実 file・宣言 ID の�
     expect((gate?.env as Record<string, string>).STATIC_RESULT).toBe(
       ["$", "{{ needs.harness-check-static.result }}"].join(""),
     );
+    expect(gate?.["continue-on-error"]).toBeUndefined();
+    expect(gate?.if).toBeUndefined();
+    expect(aggregate["continue-on-error"]).toBeUndefined();
     expect(String(gate?.run)).toContain('test "$STATIC_RESULT" = "success"');
     expect(String(gate?.run)).not.toMatch(/set \+e|\|\|\s*true/);
     const ok = Object.fromEntries(

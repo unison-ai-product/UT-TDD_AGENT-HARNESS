@@ -72,7 +72,7 @@ export type Mod = {
 };
 
 export const MODULE_PATH = "src/roadmap/canonical.ts";
-export const MODULE_SPEC = ["..", "src", "roadmap", "canonical.ts"].join("/");
+export const MODULE_SPEC = ["..", "..", "src", "roadmap", "canonical.ts"].join("/");
 export const loadModule = () => import(/* @vite-ignore */ MODULE_SPEC);
 export const snapshotRoot = headSnapshotRoot();
 export const ROADMAP_PATH = "docs/governance/roadmap.json";
