@@ -81,7 +81,7 @@ describe("HGIT-005 hook Git runner runtime contract", () => {
 
     const executionRoot = process.env.UT_TDD_TEST_EXECUTION_ROOT;
     if (!executionRoot) throw new Error("The test execution snapshot is required");
-    runnerUrl = pathToFileURL(join(executionRoot, "src", "runtime", "hook-read-only-git.ts"));
+    runnerUrl = pathToFileURL(join(executionRoot, "src", "git", "hook-read-only-git.ts"));
     runnerImport = await importRunner(runnerUrl);
 
     const trace = join(root, "production-work-guard.trace2.jsonl");
