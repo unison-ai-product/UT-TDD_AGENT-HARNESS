@@ -65,6 +65,28 @@ export const h = (t: string): string => crypto.createHash("sha256").update(t).di
     );
     expect(forbiddenReferences("export const s = globalThis.JSON.stringify([]);")).toEqual([]);
     expect(forbiddenReferences("const g = globalThis; g.process;")).toContain("globalThis");
+    // スコープを解決する: 別関数の引数宣言は本物のグローバル参照を隠さない
+    expect(
+      forbiddenReferences("function f(process: string) { return process; } process.env.TZ;"),
+    ).toEqual(["process"]);
+    expect(forbiddenReferences("function f(Date: string) { return Date; } Date.now();")).toEqual([
+      "Date",
+    ]);
+    expect(forbiddenReferences("function f(process: string) { return process; }")).toEqual([]);
+    // import 別名の computed 参照
+    expect(
+      forbiddenReferences('import * as c from "node:crypto"; const k = "randomUUID"; c[k]();'),
+    ).toEqual(["c[computed]"]);
+    // 禁止 API を指さない参照は拒否しない
+    expect(forbiddenReferences("export const m = globalThis.Math.max(1, 2);")).toEqual([]);
+    expect(forbiddenReferences('export const m = Math["max"](1, 2);')).toEqual([]);
+    expect(
+      forbiddenReferences('const data = { process: "ok" }; export const v = data["process"];'),
+    ).toEqual([]);
+    expect(forbiddenReferences("export const r = globalThis.Math.random();")).toContain(
+      "Math.random",
+    );
+    expect(forbiddenReferences('export const r = Math["random"]();')).toContain("Math.random");
   });
 });
 

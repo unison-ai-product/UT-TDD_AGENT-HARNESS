@@ -169,8 +169,19 @@ describe("issue #2114 Red: derived regeneration (FR-080 / AC-096) 2/3", () => {
       expect(line).toContain(part);
     expect(line).not.toContain(SRC);
     // L6 §7 は MarkerParse の分類だけを定める。返却の構造は固定せず、分類 (complete / none) だけを見る。
-    expect(JSON.stringify(w.a.parseDerivedMarker(head.join("\n")))).toContain("complete");
-    expect(JSON.stringify(w.a.parseDerivedMarker("# plain\n"))).toContain("none");
+    // 返された値のどこかの文字列が分類の名前と完全に一致し、他の分類の名前は含まない。
+    const classes = ["none", "candidate-no-forbid", "identity-invalid", "complete"];
+    const classOf = (value: unknown): string[] => {
+      const strings: string[] = [];
+      const walk = (v: unknown) => {
+        if (typeof v === "string") strings.push(v);
+        else if (v && typeof v === "object") Object.values(v).forEach(walk);
+      };
+      walk(value);
+      return classes.filter((name) => strings.includes(name));
+    };
+    expect(classOf(w.a.parseDerivedMarker(head.join("\n")))).toEqual(["complete"]);
+    expect(classOf(w.a.parseDerivedMarker("# plain\n"))).toEqual(["none"]);
     // FR-084 の現行の除外規則 (先頭 5 行以内で `編集禁止` と生成元 marker を持つ)
     expect(head.some((l) => l.includes("編集禁止") && l.includes("ut-tdd:derived"))).toBe(true);
   });
