@@ -28,7 +28,7 @@ Pack C2 とその Pack C1 の対応がレビュー済みであることを確認
 
 upgrade の基準は、候補と同じ `vMAJOR.MINOR.PATCH` release train に属する、より前の公開済み prerelease のうち最も新しいものとする。Pack の canonical な公開 release から決定的に選び、候補 tag と未公開または draft の release は除外する。採用する release は、正確な tag、canonical release URL、C1/C2 identity、公開 asset 5 点の digest、manifest、独立記録された外部 consumer anchor を結び付ける authoritative public record を持つこと。#2136 の契約に従い、setup より前に公開 asset 5 点の bytes を独立に download し、記録値と照合する。record の source comment URL は Pack Release body から流用せず、独立して選択する。公開 release と download した asset が record に一致しなければならない。該当 release がない場合や値が不一致の場合は fail closed とし、別の基準を黙って選んだり、候補の証拠で代用したりしない。
 
-過去の公開 release を、サポート対象の実 consumer install/update surface を使って使い捨て Windows consumer に導入する。upgrade 前に active pointer と関連する hook settings の bytes、旧 bundle 全ファイルの SHA-256、runtime identity、登録済み guard command と timeout 値を保存して特定する。実際に過去の公開 release が導入した registration を使い、配布済み旧 guard の状態を更新試験する。新規 consumer を upgrade と呼び替えてはならない。
+過去の公開 release を、サポート対象の実 consumer install/update surface を使って使い捨て Windows consumer に導入する。upgrade 前に active pointer と hook settings の raw bytes、旧 bundle 全ファイルの SHA-256、runtime identity、work-guard と agent-guard の完全な登録 entry を保存する。entry には `statusMessage` を含め、インストーラーが実際に書いた設定 bytes として取得する。両 guard の command、timeout、その他の field を含む entry 全体を証跡に結び付ける。実際に過去の公開 release が導入した registration を使い、配布済み旧 guard の状態を更新試験する。新規 consumer を upgrade と呼び替えてはならない。
 
 ## 3. workflow 境界と credential
 
@@ -36,7 +36,9 @@ canonical Pack repository のみで実行する。trigger は条件を満たす 
 
 build と acceptance job は `contents: read` とする。全 acceptance 結果に依存する publication job のみ `contents: write` を持てる。必須結果がすべて完了し PASS になるまで公開を開始してはならない。他の write permission は付与しない。PR trigger は設定しない。
 
-唯一の provider credential は `ANTHROPIC_API_KEY` とし、control/PO が `release-acceptance` Environment に登録する。これを参照できるのは個別の real-Claude provider step だけとする。build、publication、dispatch parsing、その他の step に公開しない。値、形式、prefix を出力・変換・記録せずに log masking を確認する。証跡に credential を含めない。
+唯一の provider credential は `ANTHROPIC_API_KEY` とし、control/PO が `release-acceptance` Environment に登録する。これを参照できるのは個別の real-Claude provider step だけとする。build、publication、dispatch parsing、その他の step に公開しない。provider step 内で、CLI の stdout/stderr と生成証跡を公開前に捕捉し、実 credential の完全一致をメモリ内で走査する。検出時は内容を出す前に処理を止め、値を含まない sanitize 済み理由だけを出す。未検出時に限り、秘密を含まない boolean、件数、case metadata のみを出力する。実 credential の値・形式・prefix は出力、変換、保存しない。
+
+同じ step で生成した非秘密の mask-probe sentinel を GitHub mask command に登録し、その sentinel をラベル `mask-probe` とともに出力する。sentinel は非秘密の run ID、attempt、OS から決定的に導出し、audit が同じ期待値を再計算する。acceptance 完了後の別の read-only audit は、対象の run/attempt と acceptance job に結び付いた完了済み log と in-memory scanner の PASS 結果を読み取る。audit は `actions: read` のみを持ち、secret を使わず、write permission を持たず、取得した log を再出力しない。audit はラベル付き probe が `***` に redact され、元の合成 sentinel が log に存在せず、scanner が PASS であることを確認する。job log 取得に必要な権限と masking の動作は GitHub の [log download API](https://docs.github.com/en/rest/actions/workflow-jobs#download-job-logs-for-a-workflow-run) と [masking documentation](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-commands#masking-a-value-in-a-log) に従う。publication はこの audit の PASS に依存する。controlled offline sentinel test は scanner の検査能力を確かめる単体証拠であり、実 hosted log の redaction を証明しない。実 hosted log の probe audit が別途必須である。
 
 workflow run ごとの real Claude CLI process start は OS ごとに最大 4 回とする。各 start の直前に累積予算を確認・予約し、各 invocation に `--max-turns 2` を渡す。5 回目は process を作る前に遮断する。retry や再開で counter を reset しない。累積使用数を確定できない場合は fail closed とする。hosted workflow の初期対象 OS は Windows 1 種とし、Linux は #928 の独立した acceptance 範囲に残す。
 
@@ -47,7 +49,7 @@ workflow run ごとの real Claude CLI process start は OS ごとに最大 4 �
 採用済みの過去公開 canary を導入した既存 consumer で次の順に実施する。
 
 1. consumer root を作り直さずに、サポート対象の update surface で候補を既存環境へ適用する。
-2. 更新後の実 registration に対して 005B を実行する。work-guard と agent-guard の両 host-observed timeout case が block し、子 process を終了し、残留 lock を残さないこと。更新前後の command と timeout を記録する。
+2. 005B の前に、更新後の work-guard と agent-guard の完全な標準 registration entry が、候補インストーラーの正確な出力と一致し、旧 entry が一つも残っていないことを確認する。`statusMessage` を含む全 field と settings の raw bytes を検査する。005B 前に正規化、補完、置換して一致させてはならない。不一致なら試験を開始せず失敗する。条件を満たした実 registration に対して 005B を実行し、両 guard の host-observed timeout case が block し、子 process を終了し、残留 lock を残さないこと。更新前後の settings bytes と両 guard の全 entry を記録する。
 3. 保存した旧 active pointer と hook settings の bytes を復元する。両方の復元 bytes と旧 bundle 全ファイルの SHA-256 が更新前と一致することを確認し、旧 runtime identity を確認し、status と setup smoke の成功を必須とする。
 
 次に、別の空の Windows consumer root を作り、候補だけを導入し、setup smoke と両方の real-host 005B timeout case を実行する。fresh root が upgrade root と異なることを証明する。失敗、skip、timeout、証拠不足、予期しない書き込み、候補 bytes の不一致があれば run を失敗させ、公開を止める。
@@ -56,7 +58,7 @@ build 後、install/update 前、公開直前の最終 gate、および公開 st
 
 ## 5. 公開と公開後の確認
 
-公開を許可するのは、Pack C1 の `Source-Commit` が指す source SHA の `harness-check` が green であり、定義済み acceptance がすべて完了して PASS、Windows upgrade/rollback/fresh-install 順序が成功し、asset 5 点と外部 anchor が一致し、provider 使用量が予算内の場合だけである。failure、skip、証拠欠落、timeout があれば prerelease を作成しない。
+公開を許可するのは、Pack C1 の `Source-Commit` が指す source SHA の `harness-check` が green であり、定義済み acceptance と read-only log audit がすべて完了して PASS、Windows upgrade/rollback/fresh-install 順序が成功し、asset 5 点と外部 anchor が一致し、provider 使用量が予算内の場合だけである。failure、skip、証拠欠落、timeout があれば prerelease を作成しない。
 
 対象 tag に Release が無い場合は、受け入れ済みの asset で prerelease を作成し、既存 release を置き換えたり書き換えたりしない。同じ tag の release がすでにある場合は immutable として扱う。tag、canonical release URL、asset 5 点すべての bytes と digest、manifest、外部 anchor が受け入れ済み候補と完全一致した場合だけ冪等 retry を認める。不一致があれば削除、上書き、二重公開を行わず失敗する。
 
@@ -68,4 +70,4 @@ build 後、install/update 前、公開直前の最終 gate、および公開 st
 
 完了した run の証跡は、workflow run と event、tag/ref/Pack C2、Pack C1 と `Source-Commit`、その source SHA の `harness-check`、過去の公開 record と tag、候補 manifest/provenance、asset 5 点の名前と digest、外部 anchor、Windows consumer identity、upgrade/rollback/fresh の結果、両方の 005B 結果、provider start 数と invocation limit、公開結果、独立した公開後取得を結び付ける。credential や個人情報を記録しない。証拠の欠落または結び付きの欠如は FAIL とする。
 
-対となる L7 は、trigger/ref binding、source template の配布、permission と secret 範囲、provider 予算、過去 record の正確な選択、asset と anchor の完全性、実 upgrade の前提、rollback と fresh root の分離、公開 gate、同一 tag の immutability、公開後取得の negative case を定める。静的 test は保守対象 workflow source と mapping を検査し、orchestrator test は gate と副作用を観測する。実際の provider と consumer の振る舞いを示す証拠は hosted Windows run のみとする。
+対となる L7 は、trigger/ref binding、source template の配布、permission と secret 範囲、provider 予算と安全な出力走査、実 hosted log audit、過去 record の正確な選択、asset と anchor の完全性、実 upgrade の前提、registration 全体の一致、rollback と fresh root の分離、公開 gate、同一 tag の immutability、公開後取得の negative case を定める。静的 test は保守対象 workflow source と mapping を検査し、orchestrator test は gate と副作用を観測する。controlled offline sentinel test は実 hosted log の証拠と区別する。
