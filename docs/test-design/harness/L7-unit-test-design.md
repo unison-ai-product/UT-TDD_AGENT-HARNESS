@@ -922,7 +922,7 @@ This addendum pairs `screen-spec.md` with L7 unit-test oracles. It covers the L6
 
 ## §5 L6 設計 ↔ 単体テスト設計 対応表 (PLAN-L7-330、可視化のみ、2026-07-03)
 
-> L6 設計 21 本 (`docs/design/harness/L6-function-design/*.md`) と実 `tests/` 配下の対応関係を機械的 Grep (U-ID / 関数名) で突合した棚卸し。§2 量閉じ一覧の集合的宣言 (孤児 0) を doc 単位の行に展開し、テスト設計粒度を可視化する。個別 doc 化はしない最小対処 (本 PLAN スコープ)。 記録の版互換の検証は [専用の L7 テスト設計](harness/L7-record-schema-compat-test-design.md) を参照。
+> L6 設計 21 本 (`docs/design/harness/L6-function-design/*.md`) と実 `tests/` 配下の対応関係を機械的 Grep (U-ID / 関数名) で突合した棚卸し。§2 量閉じ一覧の集合的宣言 (孤児 0) を doc 単位の行に展開し、テスト設計粒度を可視化する。個別 doc 化はしない最小対処 (本 PLAN スコープ)。 記録の版互換の検証は [専用の L7 テスト設計](L7-record-schema-compat-test-design.md) を参照。
 
 | L6 doc | 機能 | 対応 test ファイル | 判定 |
 |---|---|---|---|
