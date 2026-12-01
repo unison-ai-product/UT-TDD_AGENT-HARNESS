@@ -121,7 +121,7 @@ WORK=/c/dev/ut-canary11-work-<日付>        # 空の directory (Pack の外)
    while IFS= read -r f; do mkdir -p "$PACK_DIR/$(dirname "$f")"; cp "$SRC_DIR/$f" "$PACK_DIR/$f"; done < "$WORK/build-inputs.txt"
    ```
    実行 bit は `git add` の後に `git update-index --chmod=+x -- scripts/ut-tdd scripts/git-hooks/pre-push`。
-   **コピー後の検査 (runbook §3、予行で手段を固定)**: C1 の commit の後に、次の 2 つを実行し、どちらも該当 0 件でなければ B2 以降へ進みません。denylist の照合は `sync-pack` の `privacyScan` が行います (入力に build input を含みます)。
+   **コピー後の検査 (runbook §3、予行で手段を固定)**: **B2 の C1 の commit の後、B3 の照合と同じ時点で**実行します (C1 の前は、旧い Pack の HEAD を見るだけで、コピーした候補を検査しません)。次の 2 つがどちらも該当 0 件でなければ、B4 (C2) 以降へ進みません。denylist の照合は `sync-pack` の `privacyScan` が行います (入力に build input を含みます)。
    ```bash
    # (1) 既存の検査 (email の形。denylist は読まない)。cwd は Pack の checkout
    cd "$PACK_DIR" && node "$SRC_DIR/src/cli.ts" privacy-scan check --mode tree --rev HEAD --fail-close     # email=0 であること
