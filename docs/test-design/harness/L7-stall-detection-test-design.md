@@ -5,7 +5,7 @@ executed_at_layer: L7
 artifact_type: test_design
 pair_artifact: docs/design/harness/L6-function-design/stall-detection.md
 parent_doc: docs/design/harness/L6-function-design/stall-detection.md
-status: confirmed
+status: draft
 updated: 2026-11-30
 issue: 2073
 ---
@@ -16,7 +16,7 @@ issue: 2073
 
 対になる設計文書は `docs/design/harness/L6-function-design/stall-detection.md` (未実装の目標契約)。本書はその §4 種別としきい値、§5 重なり、§6 印、§7 出力、§8 古い結果を検証する oracle を定義する。共有の `L7-unit-test-design.md` には索引行を足さない。
 
-候補 ID `CANDIDATE-U-STALL-001`〜`021` を宣言する。oracle ファミリ ID `U-STALL` は `git grep U-STALL` で未使用を確認済み (2026-11-30、`61ccf501a`)。正式 ID への昇格は #2042 の L7 §1 と同じ三段階 (昇格 PR で 1:1)。
+候補 ID `CANDIDATE-U-STALL-001`〜`023` を宣言する (022 と 023 は L6 §8.2 と §9 の配線を検証する。018 と 019 (c) は L6 §8.1 の凍結に合わせて書き直した)。oracle ファミリ ID `U-STALL` は `git grep U-STALL` で未使用を確認済み (2026-11-30、`61ccf501a`)。正式 ID への昇格は #2042 の L7 §1 と同じ三段階 (昇格 PR で 1:1)。
 
 ## 2. fixture の共通の約束
 
@@ -37,6 +37,7 @@ issue: 2073
 | (f) | しきい値に満たないまま置く (出ない) | 011 |
 | (g) | (e) に返事が届くと消える | 012 |
 | 「解消すると消える」 | (a)〜(d) の解消 | 013 |
+| 取得できないとき | 古い結果と unavailable の扱い (L6 §8) | 018、019 (c)、022、023 |
 
 ## 4. oracle 宣言の一覧
 
@@ -59,16 +60,18 @@ issue: 2073
 | `CANDIDATE-U-STALL-015` | データの異常。(i) 依頼の `requestedAt` が欠けている、(ii) `requestedAt` が `now` より未来 (T+5m)、(iii) `readyAt` が不正な文字列 | いずれも落とさず 1 件ずつ出る。`status = data_incomplete`、`elapsedMin = 0`。正常な項目は `status = stalled` のまま | 異常な時刻の項目を黙って落とさない。例外を投げない |
 | `CANDIDATE-U-STALL-016` | 並び順と決定性。5 種を 1 つずつ含み、同じ種別が経過 45m / 90m / 90m (PR 番号 310 / 305 / 301) の 3 件ある入力。(i) そのまま 2 回呼ぶ、(ii) 入力配列の順を逆にして呼ぶ | 種別の順 (`head-mismatch` → `review-unanswered` → `merge-waiting` → `lane-unanswered` → `ready-no-request`)、同種別は `elapsedMin` の降順、同値は番号の昇順 (301 → 305 → 310)。(i)(ii) とも完全に同じ出力 | 入力の順に依存しない。同点で不安定にならない |
 | `CANDIDATE-U-STALL-017` | しきい値の定数。(a) 既定値は `{ reviewUnansweredMin: 60, headMismatchMin: 0, mergeWaitMin: 30, readyNoRequestMin: 15, laneRequestMin: 30 }` (注入できるのは `reviewUnansweredMin` を除く 4 つ。L6 §3)。(b) `mergeWaitMin = 45`、`laneRequestMin = 45` を注入して 006 と 010 を再実行。(c) `reviewUnansweredMin` は注入できず `DEFAULT_REVIEW_DISPATCH_SLA` に従う (002 (iii)) | (a) の 5 値が一致。(b) どちらも 30 分では出ず 45 分で出る。(c) 002 のとおり | しきい値を関数内に直書きして注入を無効にしない。FR-083 の「数値になっていない」状態に戻さない |
-| `CANDIDATE-U-STALL-018` | 取得と古い結果 (`loadStallInputs` にフェイクの取得関数を渡す)。(i) 取得成功、(ii) 取得失敗でキャッシュあり (取得時刻 T-20m のスナップショット)、(iii) 取得失敗でキャッシュなし、(iv) 取得が 10 秒を超えて戻らない | (i) `{ items, fetchedAt: now, stale: false }`。(ii) `stale = true`、`fetchedAt = T-20m`、**経過は今の `now` で再計算** (T-20m のとき 40m だった項目は 60m と出る)。(iii) `{ unavailable: true }` (空の `items` ではない)。(iv) 10 秒で打ち切り (ii) か (iii) と同じ結果。(ii)〜(iv) とも例外を投げず、呼び出し元が成功の exit にできる | 出力をキャッシュして経過を固めない。取得できないのを「滞留ゼロ」にしない。session の開始を待たせ続けない |
-| `CANDIDATE-U-STALL-019` | 表示。(a) `formatStallLines` が 001 / 004 / 006 / 008 / 010 の項目から作る行。(b) session の開始の digest と `roadmap next` が、同じ入力に対し同じ行を表示する (両方が `formatStallLines` の出力を使う)。(c) `unavailable` の表示 | (a) 各行に `kind`、`PR #N` か `Issue #N`、`lane=<lane>`、`<elapsedMin>m` が含まれる (例: `review-unanswered PR #301 lane=codex 61m`)。(b) 2 つの表示の滞留の節が一致する。(c) `stalls: unavailable` の 1 行で滞留 0 の行ではない | lane か経過を欠いた行を出さない。表示側に検出の規則を再実装しない |
+| `CANDIDATE-U-STALL-018` | 取得と古い結果 (`loadStalls` に、`fetchGithub` / `readReviewRecords` / `readCache` / `writeCache` のフェイクを渡す。L6 §8.1)。(i) 取得成功、(ii) 取得失敗 (`fetchGithub` が throw) でキャッシュあり (`fetchedAt` = T-20m)、(iii) 取得失敗でキャッシュなし、(iv) `fetchGithub` に渡る `timeoutMs`、(v) キャッシュの `fetchedAt` が T-180m00s と T-180m01s、(vi) `fetchedAt` が不正な文字列と `now` より未来、(vii) `readReviewRecords` が throw、(viii) `writeCache` が throw、(ix) (ii) で `readReviewRecords` の記録が取得時から変わっている (キャッシュ後に依頼が付いた PR) | (i) `{ items, fetchedAt: now の ISO, stale: false }` で、`writeCache` が `{ fetchedAt: now の ISO, github }` で 1 回だけ呼ばれる。(ii) `stale = true`、`fetchedAt = T-20m`、**経過は今の `now` で再計算** (T-20m のとき 40m だった項目は 60m と出る)、`writeCache` は呼ばれない。(iii) `{ unavailable: true }`。(iv) `10000`。(v) T-180m00s は使える (`stale = true`)、T-180m01s は `{ unavailable: true }`。(vi) どちらも `{ unavailable: true }`。(vii) `{ unavailable: true }` で `writeCache` は呼ばれない。(viii) (i) の結果は変わらない。(ix) 今の記録で判定する (依頼が付いた PR に `ready-no-request` を出さない)。すべて例外を投げない | 出力をキャッシュして経過を固めない。取得できないのを「滞留ゼロ」にしない。180 分を超えた古い一覧を出し続けない。repo の記録を GitHub のキャッシュと一緒に古くしない。不完全な取得をキャッシュしない |
+| `CANDIDATE-U-STALL-019` | 表示。(a) `formatStallLines` が 001 / 004 / 006 / 008 / 010 の項目から作る行。(b) session の開始の digest と `roadmap next` が、同じ入力に対し同じ行を表示する (両方が `formatStallSection` の出力を使う)。(c) `formatStallSection` に (i) `{ unavailable: true }`、(ii) 空の `items` で `stale = false`、(iii) `stale = true` で `items` が 1 件、(iv) `stale = true` で空の `items` | (a) 各行に `kind`、`PR #N` か `Issue #N`、`lane=<lane>`、`<elapsedMin>m` が含まれる (例: `review-unanswered PR #301 lane=codex 61m`)。(b) 2 つの表示の滞留の節が一致する。(c) (i) は `stalls: unavailable (GitHub を読めない)` の**1 行だけ**。(ii) は `stalls: none` の 1 行。(iii) は先頭が `stalls: stale snapshot (fetchedAt=<ISO>)` で、続きが `formatStallLines` の行。(iv) は `stalls: stale snapshot (fetchedAt=<ISO>)` の次に `stalls: none` | lane か経過を欠いた行を出さない。表示側に検出の規則を再実装しない。`unavailable` を滞留 0 の行にしない。古い一覧を新しい一覧に見せない |
+| `CANDIDATE-U-STALL-022` | GitHub 応答の変換 (`toGithubSnapshot` に GraphQL 応答の fixture を渡す。L6 §8.2)。(i) 最新の `ReadyForReviewEvent` が 2 件ある PR と、無い PR。(ii) `headChangedAt`: (a) `HeadRefForcePushedEvent` が T-30m で現在の head の check suite が T-10m、(b) 強制 push が T-10m で check suite が T-30m、(c) どちらも無い。(iii) `requiredChecks`: (a) 必須 2 件 (完了 T-40m と T-30m、どちらも成功) と必須でない失敗 1 件、(b) 必須 1 件が失敗、(c) 必須が 0 件、(d) 必須 1 件の完了時刻が無い、(e) check が古い head の commit のもの。(iv) コメントが 100 件を超える。(v) OPEN でない Issue。(vi) ページ分割 (2 ページ) と、ページ数の上限超え、1 ページの失敗 | (i) `readyAt` は最新の時刻、無ければ `createdAt`。(ii) (a) T-10m (b) T-10m (c) `null` (`committedDate` / `updatedAt` で代用しない)。(iii) (a) `allSuccess = true`、`completedAt` = T-30m (必須だけの最大)、(b) `false`、(c) `false`、(d) `completedAt = null`、(e) `requiredChecks.headSha` が現在の head と異なる (`merge-waiting` の根拠にならない)。(iv) 新しい方 100 件。(v) 一覧に出ない。(vi) 2 ページとも結合する。上限超えと失敗は throw する (途中までを返さない) | `updatedAt` や `committedDate` で `headChangedAt` を代用しない。必須でない check で `allSuccess` を決めない。不完全な取得を完全として返さない |
+| `CANDIDATE-U-STALL-023` | digest の配線 (L6 §9-3)。(i) `renderSessionStartDigest` に `stalls` (`formatStallSection` の対象) を持つ digest を渡す。(ii) `externalObservationsStatus = "not_checked"`。(iii) `selectSessionStartDigest` に `stalls` を入力で渡す (`:memory:` の DB)。(iv) `stalls` を渡さず `:memory:` の DB | (i) `[1/4 runtime-signals]` の中で post-merge backstop の行の次に、`formatStallSection` の行が並ぶ。(ii) `  stalls: not checked` が `EXTERNAL_OBSERVATIONS_NOT_CHECKED` に含まれ、滞留の行は出ない。(iii) 渡した結果が digest に入る。(iv) 取得を試みず (`gh` を呼ばず)、`stalls` の節を出さない | digest が滞留の規則を再実装しない。`:memory:` の DB で外部へ取得しにいかない。取得しなかったことを「滞留なし」と表示しない |
 | `CANDIDATE-U-STALL-021` | **現行の依頼の選択** (L6 §5 の注)。同じ PR #301・同じ head H1 に 2 件の依頼を置く。(i) r1 = T-120m (受領なし)、r2 = T-90m、r2 に有効な `PASS` (T-60m)、H1 の成功 check (T-30m00s)。(ii) r1 = T-120m に有効な `PASS` (T-100m)、r2 = T-90m で受領なし。(iii) (ii) で r2 を T-61m にする。(iv) r1 と r2 の `requestedAt` が同じ T-90m で、`reviewRevision` が `r1` と `r2`。(v) r1 = T-120m 受領なし、r2 = T-30m 受領なし | (i) `merge-waiting` の 1 件だけ (`elapsedMin = 30`)。r1 の `review-unanswered` は出ない (失効)。(ii) `review-unanswered` の 1 件だけ (`startedAt` = r2 の T-90m、`elapsedMin = 90`)。r1 の `PASS` では `merge-waiting` も `review-unanswered` の解消も起きない。(iii) `review-unanswered` の 1 件だけ (`elapsedMin = 61`、r2 の起点)。(iv) `r2` が現行で、r2 に受領が無ければ `review-unanswered` の 1 件だけ (`elapsedMin = 90`、同時刻の同点で出力が不安定にならない)。(v) r1 の分は出ず、r2 は 30 分でしきい値 (60) 未満なので何も出ない | 旧依頼を現行と取り違えて、`review-unanswered` と `merge-waiting` を同じ PR・head で同時に出さない。旧 revision の `PASS` で `merge-waiting` を出さない。旧依頼の未応答を新依頼の後も出し続けない |
 | `CANDIDATE-U-STALL-020` | 記憶に依らない。(a) `stall-detection.ts` の import が `node:fs`、`node:child_process`、`Date` の直接参照、memory・handover の module を含まない (構文解析)。(b) `Date.now` を 1 時間ずらした状態で同じ入力と `nowMs` を渡して同じ出力。(c) 入力 `StallInput` の型に memory / ローカル記録のフィールドが無い | (a)〜(c) を満たす | 純粋関数に時計・I/O を入れて、検出が呼び出した時刻や環境に依るようにしない |
 
 ## 5. Red の判定の形
 
 - 001〜017、020 は純粋関数の unit test。実装前は import が解決しない (module 不在) か、関数が未定義で fail する (Red)。
-- 018 は `stall-inputs.ts` の unit test (フェイクの取得関数)。019 は session の開始と `roadmap next` の双方の描画を 1 つの入力で比べる。019 (b) の `roadmap next` 側は FR-082 の実装が前提なので、FR-082 が未実装の間は `formatStallLines` の出力を session の開始の側だけで検証し、(b) の比較は FR-082 の Green PR で有効化する (本書では FR-082 の範囲に踏み込まない)。
-- AC-099 の合格条件「(a)〜(e) とも担当 lane と経過時間つきで出る」は 001・004・006・008・010 の `lane` と `elapsedMin` の assertion で、「(f) は出ない」は 011、「(g) の後に消える」は 012、「解消した項目は消える」は 013 で判定する。
+- 018 は `stall-load.ts` の unit test (フェイクの port)。019 (c) は `formatStallSection` の unit test。022 は `stall-inputs.ts` の `toGithubSnapshot` の unit test (fixture の応答)。023 は digest の組み立てと描画の unit test。019 (b) の `roadmap next` 側は FR-082 の実装が前提なので、FR-082 が未実装の間は `formatStallSection` の出力を session の開始の側だけで検証し、(b) の比較は FR-082 の Green PR で有効化する (本書では FR-082 の範囲に踏み込まない)。
+- 017 (a) の既定値の固定は #1465 の確定後に有効化する (確定前は 30 分の 2 つを注入して検証する)。AC-099 の合格条件「(a)〜(e) とも担当 lane と経過時間つきで出る」は 001・004・006・008・010 の `lane` と `elapsedMin` の assertion で、「(f) は出ない」は 011、「(g) の後に消える」は 012、「解消した項目は消える」は 013 で判定する。
 
 ## 6. 矛盾の報告
 

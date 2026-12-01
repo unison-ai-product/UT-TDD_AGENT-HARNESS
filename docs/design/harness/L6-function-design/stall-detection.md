@@ -1,7 +1,7 @@
 ---
 layer: L6
 artifact_type: design_doc
-status: confirmed
+status: draft
 sub_doc: function-spec
 artifact_role: topic_stall_detection
 pair_artifact: docs/test-design/harness/L7-stall-detection-test-design.md
@@ -11,7 +11,7 @@ created: 2026-11-30
 issue: 2073
 ---
 
-> **L6 contract marker**: `detectStalls(input: StallInput, nowMs: number) => StallItem[]` は unit-test-granularity contract である (未実装の目標契約。実装は本書の凍結後)。置き場は `src/handover/stall-detection.ts` (純粋関数。fs / network / 時計を読まない) と `src/handover/stall-inputs.ts` (GitHub の取得とキャッシュ) を想定する。oracle は `docs/test-design/harness/L7-stall-detection-test-design.md` の候補 ID `CANDIDATE-U-STALL-001`〜 が固定する。
+> **L6 contract marker**: `detectStalls(input: StallInput, nowMs: number) => StallItem[]` は unit-test-granularity contract である。置き場は `src/handover/stall-detection.ts` (純粋関数。fs / network / 時計を読まない。実装済み)、`src/handover/stall-load.ts` (port を受け取る取得・キャッシュ・表示の組み立て)、`src/handover/stall-inputs.ts` (GitHub の取得と変換) である。oracle は `docs/test-design/harness/L7-stall-detection-test-design.md` の候補 ID `CANDIDATE-U-STALL-001`〜 が固定する。
 
 # 滞留の検出 — 関数設計 (issue #2073、親 #530、UTV4-FR-083 / UTV4-AC-099)
 
@@ -120,19 +120,66 @@ interface StallItem {
 
 `formatStallLines(items) => string[]` は 1 項目 1 行で、`kind`、対象 (`PR #N` / `Issue #N`)、`lane=<lane>`、`<elapsedMin>m` を含める。session の開始と `roadmap next` は、この関数の出力を表示するだけにする。
 
-## 8. 取得と古い結果
+## 8. 取得・キャッシュ・表示 (`loadStalls` と `formatStallSection`)
 
-- GitHub からの取得は 10 秒 (`POST_MERGE_COMMAND_TIMEOUT_MS`) で打ち切る。session の開始を止めない。
-- キャッシュするのは**入力のスナップショット**と取得時刻であり、出力ではない。古い結果は、キャッシュした入力に**今の `nowMs`** で `detectStalls` をかけ直して出す (経過の分が進む)。
-- 戻り値は `{ items, fetchedAt, stale }` か `{ unavailable: true }`。キャッシュが一度も無く取得できないときは**空の一覧にせず** `unavailable` を返す (空は「滞留なし」に見える)。表示は `stalls: unavailable (GitHub を読めない)` の 1 行。
-- 取得の失敗は exit を失敗にしない。
+GitHub の取得とキャッシュは、検出の規則 (§4〜§7) と分ける。`src/handover/stall-load.ts` が、取得の手段を **port として受け取る**純粋な組み立て (`loadStalls`、`formatStallSection`) を持つ。`gh` の実行と GraphQL 応答の変換は `src/handover/stall-inputs.ts` (§8.2) が持つ。
+
+### 8.1 型と規則
+
+```ts
+interface StallGithubSnapshot { prs: StallPr[]; issues: StallIssue[] }
+interface StallCache { fetchedAt: string; github: StallGithubSnapshot }   // 入力のスナップショットと取得時刻。出力ではない
+interface StallLoadPorts {
+  fetchGithub: (timeoutMs: number) => StallGithubSnapshot;   // 失敗・打ち切り・不完全な取得 (ページの取りこぼし) は throw する
+  readReviewRecords: () => { reviewRequests: ReviewRequest[]; reviewReceipts: ReviewReceipt[] };   // repo の記録。毎回読み、キャッシュしない
+  readCache: () => StallCache | undefined;                    // 無い・読めない・形が違うときは undefined
+  writeCache: (cache: StallCache) => void;
+}
+type StallLoadResult =
+  | { items: StallItem[]; fetchedAt: string; stale: boolean }
+  | { unavailable: true };
+loadStalls(ports: StallLoadPorts, nowMs: number) => StallLoadResult
+formatStallSection(result: StallLoadResult) => string[]
+```
+
+`loadStalls` の規則 (**例外を投げない**。session の開始を止めず、取得の失敗で exit を失敗にしない):
+
+1. `ports.fetchGithub(STALL_FETCH_TIMEOUT_MS)` を呼ぶ。`STALL_FETCH_TIMEOUT_MS` は 10 秒 (`POST_MERGE_COMMAND_TIMEOUT_MS` と同じ値)。実際の打ち切りは port の実装の責務で、打ち切ったら throw する。
+2. 成功したら、`ports.writeCache({ fetchedAt: <nowMs の ISO>, github })` を呼び (書き込みの失敗は結果に影響させず握りつぶす)、`ports.readReviewRecords()` の記録と合わせて `detectStalls` を `nowMs` で呼ぶ。`{ items, fetchedAt: <nowMs の ISO>, stale: false }`。**不完全な取得はキャッシュしない** (`fetchGithub` が throw するので書き込みに到達しない)。
+3. 取得が失敗したら `ports.readCache()` を読む。キャッシュが無い、`fetchedAt` が不正、`nowMs - fetchedAt` が `STALL_CACHE_MAX_AGE_MIN` (**180 分**) を**超える**、または `fetchedAt` が `nowMs` より未来のときは `{ unavailable: true }` にする (空の `items` にしない。空は「滞留なし」に見える)。使えるキャッシュは、その `github` に `readReviewRecords()` の**今の**記録を合わせ、**今の `nowMs`** で `detectStalls` をかけ直す (経過の分が進む)。`{ items, fetchedAt: <cache の fetchedAt>, stale: true }`。
+4. `ports.readReviewRecords()` が失敗したら、GitHub の取得の成否に関わらず `{ unavailable: true }` にする (依頼の記録を空として扱うと、依頼済みの PR が `ready-no-request` に見える)。キャッシュは書かない。
+5. キャッシュするのは GitHub の部分だけ。repo の記録は古いキャッシュと混ぜず、毎回その時点のものを使う。
+
+180 分の根拠: 取得が失敗したままの古い一覧は、新しく出た PR を含まない。session をまたぐ作業の長さ (3 時間) を超えた一覧は「滞留なし」の判断材料にしない。値は仮 (#1465 の確定で見直す) で、名前付き定数 `STALL_CACHE_MAX_AGE_MIN` とする。
+
+`formatStallSection(result)` は session の開始の digest と `roadmap next` が**同じ関数**で表示するための行を返す (表示側に検出の規則を持たない):
+
+- `{ unavailable: true }` は `stalls: unavailable (GitHub を読めない)` の 1 行だけ。
+- `items` が空なら `stalls: none` の 1 行。滞留 0 を表すのは、取得できた (`unavailable` でない) ときだけ。
+- `items` があれば `formatStallLines(items)` の行をそのまま並べる。
+- `stale = true` のときは、先頭に `stalls: stale snapshot (fetchedAt=<ISO>)` の 1 行を足す (空の `items` のときも)。
+
+### 8.2 GitHub の取得と変換 (`src/handover/stall-inputs.ts`)
+
+`gh api graphql` を使う (`ghCommandEnv` を通す。打ち切りは 10 秒)。取得は、OPEN の PR 全件と OPEN の Issue 全件で、それぞれ **ページ分割 (cursor)** を最後まで辿る。ページ数の上限 (PR 5 ページ、Issue 5 ページ、各 100 件) を超える、または 1 ページでも失敗したら、途中までのデータを返さず throw する (不完全なスナップショットを完全として扱わない)。
+
+応答から `StallPr` / `StallIssue` への変換は、純粋関数 `toGithubSnapshot(response)` が持つ。規則:
+
+- `headSha` = 現在の head の oid。`state`、`isDraft`、`mergeable`、`labels` (名前の配列)、`createdAt` は応答の値。
+- `readyAt` = 最新の `ReadyForReviewEvent` の `createdAt`。無ければ `createdAt`。
+- `headChangedAt` = (最新の `HeadRefForcePushedEvent` の `createdAt`) と (現在の head の commit の check suite のうち最も早い `createdAt`) の**遅い方**。どちらも無ければ `null` (§4 の注のとおり `data_incomplete` にし、`committedDate` や `updatedAt` で代用しない)。GraphQL の `PullRequestCommit` には push の時刻が無いため、通常の push の時刻は、その push が起こした check suite の作成時刻で代える (差は数秒)。
+- `requiredChecks` = 現在の head の commit の status check のうち、**必須**のもの (`isRequired`) だけを対象にする。`headSha` は現在の head。`allSuccess` は、必須が 1 件以上あり、すべて成功 (`CheckRun` の conclusion が `SUCCESS`、`StatusContext` の state が `SUCCESS`) のとき真。`completedAt` は必須の check の完了時刻 (`CheckRun.completedAt`、`StatusContext.createdAt`) の最大。1 件でも時刻が無ければ `null`。必須が 0 件なら `allSuccess = false`。
+- `comments` は新しい方から最大 100 件 (`author.login`、`createdAt`、`body`)。古い 100 件より前の印は読まない (依頼が 100 件のコメントより古い PR / Issue は、滞留の検出の対象として十分に新しくない)。
+- Issue は OPEN のものだけを `StallIssue` にする。
+
+repo の記録 (`readReviewRecords`) は、`.ut-tdd/review/requests/*.json` と `.ut-tdd/review/receipts/*.json` を読む (`post-merge-backstop.ts` の `readJsonFiles` と同じ置き場。ファイルが無ければ空、JSON が壊れていれば throw)。
 
 ## 9. 実装の配線 (Green 側。契約の範囲外のものは触れない)
 
-1. `src/handover/stall-detection.ts` (純粋関数、`formatStallLines`)。
-2. `src/handover/stall-inputs.ts` (`gh` の取得、キャッシュ、timeout)。
-3. `renderSessionStartDigest` に 1 節を足す。`roadmap next` (FR-082) は同じ `formatStallLines` を呼ぶ。
-4. §lane 間の依頼 に印の 1 行を足す。
+1. `src/handover/stall-detection.ts` (純粋関数、`formatStallLines`)。実装済み (#2109)。
+2. `src/handover/stall-load.ts` (`loadStalls`、`formatStallSection`。§8.1) と `src/handover/stall-inputs.ts` (`gh` の取得、`toGithubSnapshot`、port の組み立て。§8.2)。
+3. `renderSessionStartDigest` の `[1/4 runtime-signals]` に、post-merge backstop の行の次に `formatStallSection` の行を足す。`selectSessionStartDigest` は `stalls` を入力で受け取り、無ければ (`:memory:` の DB と `externalObservationsStatus === "not_checked"` を除き) `loadStalls` を実 port で呼ぶ (post-merge backstop と同じ形)。`not_checked` のときは `  stalls: not checked` の 1 行を、`EXTERNAL_OBSERVATIONS_NOT_CHECKED` の末尾に足す。`roadmap next` (FR-082) は同じ `formatStallSection` を呼ぶ (FR-082 の Green の範囲)。
+4. §lane 間の依頼 (`docs/governance/operating-rules-delegation-routing.md`) に、§6 の印の 1 行を足す。
 5. `docs/governance/candidates/v4-roadmap/trace/AC_COVERAGE.md` の AC-099 行を、実装の PR で更新する。
 
 ## 10. 未決事項 (本書では決めない)
@@ -142,3 +189,4 @@ interface StallItem {
 | Q1 | `lane:<name>` ラベルの付与率 (低いと `ready-no-request` の担当が `unassigned` ばかりになる) | 実装の前に実測する。`unassigned` でも一覧には出すので検出は損なわれない |
 | Q2 | 30 分 2 つの仮の値 (#1465 で確定) | 名前付き定数で注入可能。確定したら表を改訂する |
 | Q3 | FLAG 後に新 head が出ない状態 | §1 の範囲外。FR-083 の改訂が必要なら別 Issue |
+| Q4 | 180 分の `STALL_CACHE_MAX_AGE_MIN` と、通常の push の時刻を check suite の作成時刻で代える §8.2 の近似 | 実測で見直す。`headChangedAt` が取れない PR は `data_incomplete` で一覧に出る (検出は損なわれない) |
