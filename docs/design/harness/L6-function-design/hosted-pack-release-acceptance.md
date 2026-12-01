@@ -1,7 +1,7 @@
 ---
 layer: L6
 artifact_type: design_doc
-status: draft
+status: confirmed
 sub_doc: function-spec
 artifact_role: topic_hosted_pack_release_acceptance
 pair_artifact: docs/test-design/harness/L7-hosted-pack-release-acceptance-test-design.md
