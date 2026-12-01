@@ -120,10 +120,11 @@ entry・登録簿の違反 (これらがあると、write は**何も書かな�
 | `derived-ci-continue-on-error` | その step または job に `continue-on-error: true` がある |
 | `derived-ci-skippable` | その step に `if:` がある、またはその job の `if:` が `pull_request` を除外しうる (`always()` は可) |
 | `derived-ci-not-required` | その job が、集約 job `harness-check` の `needs` に含まれない |
-| `derived-ci-swallowed` | その step の command が終了値を握り潰す (`ut-tdd regenerate --check || true`、`|| :`、`; true`、同じ step 内の `set +e`) |
+| `derived-ci-swallowed` | その step の command が終了値を握り潰す (`ut-tdd regenerate --check \|\| true`、`\|\| :`、`; true`、同じ step 内の `set +e`) |
 | `derived-ci-aggregate-ignores` | 集約 job `harness-check` の step の text に、その job の結果を参照する式 `needs.<job id>.result` が無い (集約が `if: always()` で動くため、`needs` に加えるだけでは失敗が伝わらない) |
+| `derived-ci-aggregate-passes-on-failure` | 集約 job の `run:` script を、その job の結果の env を `failure`、ほかの `needs` の結果の env を `success` にして実行すると、終了値が 0 になる (参照していても結果を使っていない) |
 
-job の置き場は問わない (FR-064 の job 構造に従う)。どの job でも、失敗が `harness-check` まで伝わることだけを求める。「伝わる」とは、step の失敗が握り潰されず (`swallowed`)、job が集約の `needs` にあり (`not-required`)、集約が `needs.<job id>.result` を検査する (`aggregate-ignores`) ことをいう。集約が実際に `success` を要求するかの意味の検査は、集約 job の実装 (FR-064) の範囲であり、本書は参照の有無だけを機械的に求める。
+job の置き場は問わない (FR-064 の job 構造に従う)。どの job でも、失敗が `harness-check` まで伝わることだけを求める。「伝わる」とは、step の失敗が握り潰されず (`swallowed`)、job が集約の `needs` にあり (`not-required`)、集約が `needs.<job id>.result` を参照し (`aggregate-ignores`)、**その結果が `failure` のとき集約の script が 0 以外で終わる** (`aggregate-passes-on-failure`) ことをいう。最後の判定は挙動の検査で、集約 step の `env:` の値が `${{ needs.<job id>.result }}` である変数を読み取り、対象の job の変数を `failure`、ほかを `success` にして `run:` の script を `bash` で実行し、終了値を見る (実 workflow の他の step や job の構造は FR-064 の範囲で、本書は集約の script が失敗を終了値に反映することだけを求める)。
 
 ## 7. 公開関数・入力・結果
 
