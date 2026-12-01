@@ -66,8 +66,8 @@ canary.11 (#1909、PR #2059) の oracle `CANDIDATE-U-HGIT-001`〜`004` は、本
 | `CANDIDATE-U-HFACC-013` | CI | fixture の settings に、guard の hook を `timeout: 2`、`onFailure: "block"` で登録し、command を 10 秒待つ wrapper にする。実行器で起動する | 2 秒の近傍 (許容は ±1.5 秒) で process が終了し、判定が `block`。wrapper の子 process が残らない。10 秒待たない |
 | `CANDIDATE-U-HFACC-014` | CI (Windows) | 013 と同じ fixture の wrapper は、実 work-guard を起動し、その子の `git status` が走っている間は待つ。時間切れの直後に、`.git/index.lock` の有無と、独立した `git add` の成否を見る | `.git/index.lock` が存在しない。`git add` が exit 0。canary.10 と同じ起動 (`GIT_OPTIONAL_LOCKS` なし) の対照 fixture では lock が残る (対照が赤にならなければ、この test は何も立証していないので fail) |
 | `CANDIDATE-U-HFACC-015` | CI | `timeout: 2` と `timeout: 3` を登録した 2 つの settings を、同じ wrapper (10 秒待つ) で起動する | 終了が 2 秒の近傍と 3 秒の近傍にそれぞれ出る (登録の値に従う、I3)。実行器の定数の値では説明できない |
-| `CANDIDATE-U-HFACC-016` | CI | `onFailure: "block"` の settings と、`onFailure` を持たない settings を、同じ時間切れの wrapper で起動する | 前者は `block`、後者は `allow_on_failure` (I4)。どちらも lock が残らない |
-| `CANDIDATE-U-HFACC-017` | 手元 gate | `UT_TDD_REAL_CLAUDE=1`。013 と同じ fixture の settings を実 CLI に登録し、guard の対象の tool を起こす。同じ fixture を 013・014 の実行器にも通す | (1) 実 CLI が出す文言が `timed out; blocking because onFailure is "block"` を含む。(2) 実 CLI の実行後の孤児の子 process の有無と `.git/index.lock` の有無が、実行器の判定と同じ。違えば `host_kill_divergence` の fail で、実行器の kill の方式を直す。`UT_TDD_REAL_CLAUDE` が無いときは `unverified` を記録する |
+| `CANDIDATE-U-HFACC-016` | CI | `onFailure: "block"` の settings と、`onFailure` を持たない settings を、同じ時間切れの wrapper で起動する | 前者は `block`、後者は `allow_on_failure` (I4)。どちらも lock が残らず、終了が登録の 2 秒の近傍 (許容は ±1.5 秒) に出て、子 process が残らない |
+| `CANDIDATE-U-HFACC-017` | 手元 gate | `UT_TDD_REAL_CLAUDE=1`。013 と同じ fixture の settings を実 CLI に登録し、guard の対象の tool を起こす。同じ fixture を 013・014 の実行器にも通す | (1) 実 CLI が出す文言が `timed out; blocking because onFailure is "block"` を含む。(2) 実 CLI の実行後の孤児の子 process の有無と `.git/index.lock` の有無が、実行器の判定と同じ。(3) 実行器の判定が、時間切れによる `block` で、(1) の実 CLI の block と一致する。違えば `host_kill_divergence` の fail で、実行器の kill の方式を直す。`UT_TDD_REAL_CLAUDE` が無いときは `unverified` を記録する |
 | `CANDIDATE-U-HFACC-018` | CI | 013〜016 の実行の前後で、fixture の settings・hook の script・repo の追跡ファイルの bytes を比べる。あわせて、本書の実装の差分が `.claude/settings.json`・`.claude/hooks/`・`src/lint/project-hook.ts` を変えていないことを `git diff` で見る | fixture の settings は実行の前後で byte 同一 (実行器は timeout の値を書き換えない)。実 repo の hook と settings の差分は 0 (I8) |
 
 ## 4. 変異の一覧
@@ -130,13 +130,13 @@ canary.11 (#1909、PR #2059) の oracle `CANDIDATE-U-HGIT-001`〜`004` は、本
 | M14 | 008・010・011 | `process_exit` を `unverified` と記録する assertion (010 は (i)、011 は (i)) |
 | M15 | 011 | (iii) |
 | M16 | 012 | 008 の「必須の項目がすべて埋まる」は実際の証跡の完全性であり、評価関数の変異では赤にならない |
-| M17 | 013・014・015・016・017・018 | 時間切れを強制しないので、実行器を通す全 oracle が赤になる (018 は 013〜016 の実行が終わらない) |
-| M18 | 013・016・017 | block の assertion (013、016 の前者)、017 は実 CLI の block との突き合わせ |
+| M17 | 013・014・015・016・017 | 時間切れを強制しないので、実行器を通す oracle が赤になる (013・015・016 は終了時刻と子 process の残存、014 は孤児が握る lock、017 は (3) の block)。018 は bytes の比較だけなので数えない |
+| M18 | 013・016・017 | block の assertion (013、016 の前者)、017 は (3) の実行器の判定と実 CLI の block の一致 |
 | M19 | 014・016・017 | 014 は対照 fixture と本体の lock、016 は「どちらも lock が残らない」、017 は実 CLI の lock との突き合わせ |
-| M20 | 013・015 | 013 の 2 秒の許容、015 の 2 つの値 |
+| M20 | 013・015・016 | 013 の 2 秒の許容、015 の 2 つの値、016 の 2 秒の許容 |
 | M21 | 016 | `onFailure` の無い settings で `block` になる |
 | M22 | 013・014・016・017 | 013 は「子 process が残らない」、014 と 016 は孤児が握る lock、017 は実 CLI との突き合わせ |
-| M23 | 013・014・015・016・017・018 | 60 秒に書き換わるので、10 秒で終わる wrapper は時間切れせず、timeout を使う全 oracle が赤になる。018 は bytes の差でも赤になる |
+| M23 | 013・014・015・016・017・018 | 60 秒に書き換わるので、10 秒で終わる wrapper は時間切れせず、終了時刻 (013・015・016)、孤児が握る lock (014)、017 の (3) の block が赤になる。018 は bytes の差でも赤になる |
 | M24 | 008 | `UT_TDD_REAL_CLAUDE` が無いとき `unverified` を記録することの assertion |
 | M25 | 004 | (6)(7)(8) |
 | M26 | 008・010・011 | 取得後の打ち切りを合否に含めない assertion (008 は #2023 の Stop 待ち、010 は (i)、011 は (i)) |
