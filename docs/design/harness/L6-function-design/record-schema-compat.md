@@ -45,7 +45,7 @@ UTV4-FR-079: 構造化正本の記録 (receipt・verdict・設計の版など) �
 | 登録簿 | tracked の `docs/governance/record-schema-registry.json` が**唯一の登録簿**。family ごとに `schema_id`、`readable_versions` (昇順で重複の無い正の整数の配列)、`writable_version` (`readable_versions` の要素)、`migration_ref` (string または null) を持つ。記録 1 件ごとに `readable_versions` を持たせない | reader の知識は family の単位で 1 か所 |
 | 読む | `readRecord` は、(`schema_id`、`schema_revision`) が登録簿に合うときだけ記録を**そのまま**返す。欄の補完・削除・型の変換・近い版への読み替えをしない。読めないときは記録の中身を返さず、finding だけを返す | AC-095 (a)「黙って読み替えない」 |
 | 書く | `writeRecord` は envelope を**自分で付ける** (`schema_revision` = `writable_version`)。呼び出し側が版を指定するなら、それが `writable_version` と厳密に等しいときだけ受ける。本文に envelope の欄を含めることを禁止する | AC-095 (b) |
-| 引き上げ | `writable_version` の引き上げは、`migration_ref` (形式 `<repo 相対 path>#<from>-to-<to>`、`from` = 引き上げ前の `writable_version`、`to` = 引き上げ後) が実在する移行を指すときだけ許す。引き下げは別の判定 (rollback、§9) で、この判定は deny する | AC-095 (c) |
+| 引き上げ | `writable_version` の引き上げは、`migration_ref` (形式 `<repo 相対 path>#<from>-to-<to>`。path は repo 内の相対 path で、先頭が `/`・drive 名 (`C:`)・`\`・`..` の segment・空の segment を含まない。`from` = 引き上げ前の `writable_version`、`to` = 引き上げ後) が実在する移行を指すときだけ許す。引き下げは別の判定 (rollback、§9) で、この判定は deny する | AC-095 (c) |
 | 更新の前の検査 | `startUpgrade` が**唯一の入口**。検査 (導入済みの全記録が新しい版の `readable_versions` に入るか) が通ったときだけ、更新の変更を行う callback `gate.proceed` を 1 回呼ぶ。通らなければ呼ばない (= 更新を始めない) | AC-095 (d)、FR-079「consumer の更新は 1 本の手順」 |
 | rollback | `startRollback` も同じ形。**全か無か**: 戻せない記録が 1 件でもあれば、全体を拒否し、何も変えない。ただし結果には、戻せる範囲 (旧版で読める / 退避から戻せる) と戻せない範囲をすべて示す | AC-095 (e)。部分 rollback は混在した状態を作る |
 | 全記録 | 検査の対象は「導入済みの全記録」。呼び出し側が渡す記録の一覧 (`installed.records`) が、全 path の一覧 (`installed.allRecordPaths`) を覆わなければ、検査は通さない (標本で通さない) | AC-095 (d)「全記録」 |
@@ -92,7 +92,7 @@ UTV4-FR-079: 構造化正本の記録 (receipt・verdict・設計の版など) �
 | `record-schema-bump-denied` | `migration-ref-absent` / `migration-ref-format` / `migration-ref-range` / `migration-ref-not-found` / `writable-lowered` | (c) `writable_version` の引き上げの違反と、引き下げ |
 | `upgrade-record-unreadable` | `version-not-readable` / `envelope-missing` / `family-removed` | (d) 導入済みの記録が、新しい登録簿で読めない |
 | `upgrade-inventory-incomplete` | - | (d) `allRecordPaths` にあるのに `records` に無い path |
-| `rollback-unreadable-records-remain` | `newer-writable-record` / `family-absent-in-target` / `backup-missing` / `backup-not-intact` / `backup-version-unreadable` | (e) 旧版で読めず、退避からも戻せない記録 |
+| `rollback-unreadable-records-remain` | `envelope-missing` / `newer-writable-record` / `family-absent-in-target` / `backup-missing` / `backup-not-intact` / `backup-version-unreadable` | (e) 旧版で読めず、退避からも戻せない記録 |
 | `rollback-inventory-incomplete` | - | (e) 記録の一覧が全 path を覆わない |
 
 1 件の記録につき、読み (`readRecord`) の主たる違反は次の順で最初に当たる 1 つだけ: `record-schema-registry-invalid` → `record-schema-unknown-family` → `record-schema-missing` → `record-schema-id-mismatch` → `record-schema-revision-invalid` → `record-schema-unreadable-version`。
@@ -130,13 +130,13 @@ deny のとき `io.writeFile` は呼ばない。組み立てた text は `readRe
 - `next.writable_version === prev.writable_version` → 違反なし (`readable_versions` だけの変更も違反にしない。読める版を足すだけなら移行は要らない)。
 - `next.writable_version < prev.writable_version` → `record-schema-bump-denied` (`writable-lowered`)。引き下げは rollback の判定 (§9) で扱う。
 - `next.writable_version > prev.writable_version` (引き上げ) → 次を順に評価し、最初に当たる 1 つを出す:
-  1. `migration_ref` が null・空文字・欄なし → `migration-ref-absent`。
-  2. 形式 `^[^#\s]+#(\d+)-to-(\d+)$` でない → `migration-ref-format`。
+  1. `migration_ref` が null または空文字 → `migration-ref-absent`。(欄そのものが無い登録簿は、`migration_ref` が string か null の不変条件に反するので、この判定より前に `record-schema-registry-invalid` (`migration-ref-type`) で止まる。)
+  2. 形式 `^[^#\s]+#(\d+)-to-(\d+)$` でない、または path が repo 内の相対 path でない (先頭が `/`、`^[A-Za-z]:` で始まる、`\` を含む、`..` の segment を含む、空の segment を含む) → `migration-ref-format`。
   3. `from` が `prev.writable_version`、`to` が `next.writable_version` と一致しない → `migration-ref-range`。
   4. `deps.exists(<path>)` が false → `migration-ref-not-found`。
 - 引き上げで 1 〜 4 のどれにも当たらなければ違反なし。複数の version を一度に上げてもよい (`#1-to-3`)。
 
-登録簿の不変条件の違反 (`next` または `prev` が `validateSchemaRegistry` に通らない) は、`checkWritableBump` もその finding を返して止まる。
+登録簿の不変条件の違反 (`next` または `prev` が `validateSchemaRegistry` に通らない) は、`checkWritableBump` が `record-schema-registry-invalid` だけを返して止まる (引き上げの finding は重ねない。不変条件が先で、引き上げの判定は不変条件を満たす登録簿の間だけ行う)。
 
 「移行前の記録は戻せる形で残す」は、移行の手順 (工程 ③) が `startRollback` の入力 `backups` を作ることで満たし、その有無は §9 が判定する。本節は、移行の参照があることだけを検査する。
 
@@ -151,7 +151,7 @@ startUpgrade({ next, installed }, gate) => { allowStart: boolean; findings: Find
   1. `allRecordPaths` にあるのに `records` に無い path → `upgrade-inventory-incomplete` (subject = path)。
   2. 各記録: `schema_revision = null` → `upgrade-record-unreadable` (`envelope-missing`)。family が `next` に無い → `family-removed`。`schema_revision` が `next` の family の `readable_versions` に無い → `version-not-readable` (`found`、`readable` を載せる)。
   3. 1 件でも finding があれば `allowStart = false`。全記録を調べ、違反は**すべて**返す (最初の 1 件で打ち切らない)。
-- `allowStart = true` のときだけ `gate.proceed()` を**ちょうど 1 回**呼ぶ。`false` のとき `gate.proceed` は呼ばない。`gate.proceed` は更新の変更 (tree の書き換え) を行う callback で、更新機構 (工程 ③) が渡す。検査より前に変更を行う実装を許さない。
+- `allowStart = true` のときだけ `gate.proceed(decision)` を**ちょうど 1 回**呼ぶ。`decision` は返す `{ allowStart, findings }` と同じ値で、**検査が終わった後に作って渡す** (検査の前に変更を始める実装は、検査の結果を `proceed` に渡せない)。`false` のとき `gate.proceed` は呼ばない。`gate.proceed` は更新の変更 (tree の書き換え) を行う callback で、更新機構 (工程 ③) が渡す。検査より前に変更を行う実装を許さない。
 - 記録 0 件・`allRecordPaths` 0 件は通る。
 
 ## 9. rollback の判定 (`startRollback`、AC-095 (e))
@@ -162,11 +162,11 @@ startRollback({ target, installed, backups }, gate) => RollbackDecision
 
 - `target`: rollback 先の版の登録簿。`installed`: §8 と同じ形。`backups`: `{ record_path, schema_id, schema_revision, backup_path, intact: boolean }[]` (移行前に退避した記録。`intact` は退避の digest を照合した結果で、呼び出し側が与える)。
 - 各記録を次の順で分類する。
-  1. **readable**: family が `target` にあり、`schema_revision` が `target` の `readable_versions` に入る (旧版のまま読める範囲)。
+  1. **readable**: `schema_revision` が null でなく、family が `target` にあり、`schema_revision` が `target` の `readable_versions` に入る (旧版のまま読める範囲)。
   2. **restorable**: 1 でなく、`record_path` と `schema_id` が一致する退避があり、`intact = true` で、退避の `schema_revision` が `target` の `readable_versions` に入る (移行前の退避から戻せる範囲)。
-  3. **blocked**: 上のどちらでもない。理由 (`reason`): family が `target` に無い → `family-absent-in-target`。退避が無い → `backup-missing` (記録の版が `target` の `readable_versions` の最大値より大きいときは、代わりに `newer-writable-record`)。退避はあるが `intact = false` → `backup-not-intact`。`intact = true` だが退避の版が `target` で読めない → `backup-version-unreadable` (判定はこの順)。
-- 結果: `{ allow, readable: string[], restorable: string[], blocked: { path, schema_id, found, reason }[], unrollbackable: { schema_id, revisions: number[] }[], findings }`。`blocked` が 1 件でもある、または記録の一覧が全 path を覆わない (`rollback-inventory-incomplete`) とき `allow = false`。`findings` は blocked 1 件につき `rollback-unreadable-records-remain` (subject = path)。`unrollbackable` は「rollback できない範囲」で、family と版の昇順。
-- `allow = true` のときだけ `gate.proceed()` を 1 回呼ぶ。`allow = false` では呼ばない (= 更新の前に拒否し、何も変えない)。拒否のときも、`readable` と `restorable` (戻せる範囲) を結果に載せる。
+  3. **blocked**: 上のどちらでもない。理由 (`reason`) は次の順で最初に当たるもの: `schema_revision = null` で退避からも戻せない → `envelope-missing` (版が不明なので `found = null`)。family が `target` に無い → `family-absent-in-target`。一致する退避が無い → `backup-missing` (記録の版が `target` の `readable_versions` の最大値より大きいときは、代わりに `newer-writable-record`)。「一致する退避」は `record_path` と `schema_id` の両方が記録と等しい退避だけで、別 path・別 family の退避は数えない。一致する退避はあるが `intact = false` → `backup-not-intact`。`intact = true` だが退避の版が `target` で読めない → `backup-version-unreadable`。
+- 結果: `{ allow, readable: string[], restorable: string[], blocked: { path, schema_id, found, reason }[], unrollbackable: { schema_id, revisions: number[] }[], findings }`。`blocked` が 1 件でもある、または記録の一覧が全 path を覆わない (`rollback-inventory-incomplete`) とき `allow = false`。`findings` は blocked 1 件につき `rollback-unreadable-records-remain` (subject = path)。`unrollbackable` は「rollback できない範囲」で、family の昇順、版は昇順 (版が不明な `null` は末尾)。版が不明な記録も範囲から落とさない。
+- `allow = true` のときだけ `gate.proceed(decision)` を 1 回呼ぶ (`decision` は返す `RollbackDecision` と同じ値で、**検査が終わった後に作って渡す**)。`allow = false` では呼ばない (= 更新の前に拒否し、何も変えない)。拒否のときも、`readable` と `restorable` (戻せる範囲) を結果に載せる。
 - 「新しい `writable_version` で書いた記録が残っている間」は、`schema_revision` が `target` の `readable_versions` に無い記録が `installed` にある状態として判定する。時刻・書いた時期の記録は使わない。
 
 ## 10. 公開関数・入力・結果
@@ -177,8 +177,8 @@ startRollback({ target, installed, backups }, gate) => RollbackDecision
 | `readRecord` | `(input: { registry; expectedSchemaId: string; raw: unknown; subject: string }) => ReadOutcome` | 純粋。§5 |
 | `writeRecord` | `(input: { registry; schemaId: string; subject: string; requestedRevision?: unknown; body: Record<string, unknown> }, io: { writeFile: (path: string, text: string) => void }) => WriteOutcome` | §6。通ったときだけ `io.writeFile` を 1 回 |
 | `checkWritableBump` | `(prev: SchemaRegistry \| null, next: SchemaRegistry, deps: { exists: (path: string) => boolean }) => Finding[]` | 純粋 (読み取りは注入した `exists` だけ)。§7 |
-| `startUpgrade` | `(input: { next: SchemaRegistry; installed: Inventory }, gate: { proceed: () => void }) => { allowStart: boolean; findings: Finding[] }` | §8 |
-| `startRollback` | `(input: { target: SchemaRegistry; installed: Inventory; backups: Backup[] }, gate: { proceed: () => void }) => RollbackDecision` | §9 |
+| `startUpgrade` | `(input: { next: SchemaRegistry; installed: Inventory }, gate: { proceed: (decision: UpgradeDecision) => void }) => UpgradeDecision` | §8 |
+| `startRollback` | `(input: { target: SchemaRegistry; installed: Inventory; backups: Backup[] }, gate: { proceed: (decision: RollbackDecision) => void }) => RollbackDecision` | §9 |
 
 ```ts
 interface SchemaFamily { schema_id: string; readable_versions: number[]; writable_version: number; migration_ref: string | null }
@@ -187,11 +187,12 @@ interface Finding { rule: string; subject: string; reason?: string; schema_id?: 
 type ReadOutcome = { ok: true; revision: number; record: Record<string, unknown> } | { ok: false; finding: Finding }
 type WriteOutcome = { ok: true; revision: number; text: string } | { ok: false; finding: Finding }
 interface Inventory { records: { path: string; schema_id: string; schema_revision: number | null }[]; allRecordPaths: string[] }
+interface UpgradeDecision { allowStart: boolean; findings: Finding[] }
 interface Backup { record_path: string; schema_id: string; schema_revision: number; backup_path: string; intact: boolean }
 interface RollbackDecision {
   allow: boolean; readable: string[]; restorable: string[];
   blocked: { path: string; schema_id: string; found: number | null; reason: string }[];
-  unrollbackable: { schema_id: string; revisions: number[] }[]; findings: Finding[];
+  unrollbackable: { schema_id: string; revisions: (number | null)[] }[]; findings: Finding[];
 }
 ```
 
@@ -207,7 +208,7 @@ interface RollbackDecision {
 ## 12. 段階と未決
 
 - 段階: (1) 契約 PR (本書と L7)、(2) Red PR (AC-095 (a)〜(e) を判定する test)、(3) Green PR (純粋関数 + 登録簿の adapter。family の登録は family ごとに別 PR)。
-- 骨格 (family ごとの整数の版、唯一の登録簿、envelope を writer が付ける、更新と rollback の入口を関数 1 本にして `gate.proceed` を検査の後に 1 回だけ呼ぶ、rollback は全か無か) は、既存の要件の本文から一意に導いた技術判断である。高影響境界 (認証・課金・PII・本番・破壊的な data 操作) に当たらない。
+- 骨格 (family ごとの整数の版、唯一の登録簿、envelope を writer が付ける、更新と rollback の入口を関数 1 本にして `gate.proceed(decision)` を検査の後に 1 回だけ呼ぶ、rollback は全か無か) は、既存の要件の本文から一意に導いた技術判断である。高影響境界 (認証・課金・PII・本番・破壊的な data 操作) に当たらない。
 
 | ID | 内容 | 扱い |
 | --- | --- | --- |
