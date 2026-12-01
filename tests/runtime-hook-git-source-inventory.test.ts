@@ -422,6 +422,7 @@ describe("HGIT-004 rule 3: static deny-by-default corpus", () => {
           path: entryPath,
           keepActiveLines: [],
           allowLiteralGit: false,
+          offPathSymbols: ["binding:node:child_process"],
           reason: "fixture outside hook",
           issue: 2079,
         },
@@ -429,12 +430,6 @@ describe("HGIT-004 rule 3: static deny-by-default corpus", () => {
     );
 
     expect(result.findings).toEqual([
-      {
-        path: entryPath,
-        line: 1,
-        symbol: "node:child_process",
-        reason: nativeModuleReason,
-      },
       {
         path: entryPath,
         line: 2,

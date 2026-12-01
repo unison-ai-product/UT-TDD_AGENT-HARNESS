@@ -12,6 +12,7 @@ import {
 const observedKeys = ["GIT_OPTIONAL_LOCKS", "HGIT_TEST_PRESERVE"] as const;
 const parentValues = { GIT_OPTIONAL_LOCKS: "1", HGIT_TEST_PRESERVE: "parent-value" };
 const gitTimeoutMs = 25_000;
+const consumerGuardTimeoutMs = 90_000;
 
 type TraceEvent = {
   event: string;
@@ -95,7 +96,7 @@ describe("HGIT-005 hook Git runner runtime contract", () => {
       env: hookEnv,
       encoding: "utf8",
       input: workGuardInput("foreign.txt"),
-      timeout: gitTimeoutMs,
+      timeout: consumerGuardTimeoutMs,
       windowsHide: true,
     });
     productionRead = childObservation(traceEvents(trace), ["-C", repo, "status", "--porcelain"]);

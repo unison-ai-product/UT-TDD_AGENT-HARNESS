@@ -4,7 +4,7 @@ layer: L7
 executed_at_layer: L7
 artifact_type: test_design
 pair_artifact: docs/design/harness/L6-function-design/hook-git-optional-locks.md
-status: draft
+status: confirmed
 issue: 1909
 ---
 
@@ -21,7 +21,7 @@ issue: 1909
 | `CANDIDATE-U-HGIT-005` | 読み取り argv と許可外 subcommand、危険な global option を runner 境界に渡し、spawn と子環境を観測 | 許可外では spawn 前に throw する。読み取りでは元の環境を保ちつつ子の `GIT_OPTIONAL_LOCKS` が `0` になる |
 | `CANDIDATE-U-HGIT-006` | PATH の先頭に記録用 Git shim を置き、各設定 entry を実行。各 entry が fixture 上で期待した終了状態に達したことを確認し、Git 起動記録と既知の読み取り経路を照合する。入口の初期化失敗は対照の失敗とする | 記録された全 Git に runner の子環境が付く。shim が観測した発行元と免除を照合し、免除した site の実行は finding にする。kill 後の lock 確認は補助証拠 |
 
-補足実験 (HGIT-006 の CI fixture 要件ではない): 全追跡 V-model checkout を含む emitted Pack を使い、detached Stop worker が `src/disposition/adapters/git-authoring-provenance.ts:32` と `src/disposition/adapters/tracked-target-registry.ts:49` に到達することを確認した。この実験では read 10 / write 0。静的 inventory は Git site 71 件で、そのうち実行未観測は61件 (3 entry cases)。file exemptions は31件で、この2 site は実行到達済みのため免除しない。
+補足実験 (HGIT-006 の CI fixture 要件ではない): 全追跡 V-model checkout を含む emitted Pack を使い、detached Stop worker が `src/disposition/adapters/git-authoring-provenance.ts:32` と `src/disposition/adapters/tracked-target-registry.ts:49` に到達することを確認した。計測は3条件で行った。ソース版は設定の7登録から37起動・読み取り8箇所、小規模の配布版は40起動・読み取り7箇所、全追跡 V-model checkout の配布版 Stop worker は12起動・読み取り3箇所。合計89起動を argv と発行元で照合し、重複を除くと読み取り10箇所・書き込み0箇所だった。静的検査の直接起動71箇所から未観測61箇所を31ファイルの免除に登録し、実測した2 adapter site を対象に残す。
 
 契約レビュー r5 の PASS は、HGIT-004 の三つの許可形を機械的に強制すること、違反 fixture を全件検出すること、HGIT-005 と HGIT-006 の双方が現行製品で Red になることの3条件で判定する。
 
