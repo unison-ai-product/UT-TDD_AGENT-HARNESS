@@ -318,120 +318,134 @@ function runReconciliationCase({
 }
 
 describe("reconciliation after an ambiguous GitHub merge result", () => {
-  it.fails("CANDIDATE-U-MRGRECON-001: a timed-out merge with the approved direct parent succeeds", () => {
-    const { result, receipts, mutations, observations, parentReads } = runReconciliationCase();
-    expect(mutations).toHaveLength(1);
-    expect(observations).toHaveLength(1);
-    expect(parentReads).toHaveLength(1);
-    expect(
-      [...observations, ...parentReads].map(({ options }) => [
-        options.timeout,
-        options.env?.GH_PROMPT_DISABLED,
-      ]),
-    ).toEqual([
-      [30_000, "1"],
-      [30_000, "1"],
-    ]);
-    expect(result).toMatchObject({
-      ok: true,
-      decision: "merge",
-      reason: "merge_reconciled_after_gh_timeout",
-    });
-    expect(receipts).toHaveLength(2);
-    expect(receipts[1]).toMatchObject({
-      receiptKind: "merge_result",
-      decision: "merge",
-      reason: "merge_reconciled_after_gh_timeout",
-      headSha: head,
-      verdict: "PASS",
-      authorizedEntry: expect.any(Object),
+  describe("U-MRGRECON-001: approved direct-parent merge succeeds after timeout", () => {
+    it.fails("a timed-out merge with the approved direct parent succeeds", () => {
+      const { result, receipts, mutations, observations, parentReads } = runReconciliationCase();
+      expect(mutations).toHaveLength(1);
+      expect(observations).toHaveLength(1);
+      expect(parentReads).toHaveLength(1);
+      expect(
+        [...observations, ...parentReads].map(({ options }) => [
+          options.timeout,
+          options.env?.GH_PROMPT_DISABLED,
+        ]),
+      ).toEqual([
+        [30_000, "1"],
+        [30_000, "1"],
+      ]);
+      expect(result).toMatchObject({
+        ok: true,
+        decision: "merge",
+        reason: "merge_reconciled_after_gh_timeout",
+      });
+      expect(receipts).toHaveLength(2);
+      expect(receipts[1]).toMatchObject({
+        receiptKind: "merge_result",
+        decision: "merge",
+        reason: "merge_reconciled_after_gh_timeout",
+        headSha: head,
+        verdict: "PASS",
+        authorizedEntry: expect.any(Object),
+      });
     });
   });
 
-  for (const state of ["OPEN", "CLOSED"]) {
-    it.fails(`CANDIDATE-U-MRGRECON-002: a timed-out merge followed by ${state} stays failed`, () => {
+  describe("U-MRGRECON-002: timed-out merge followed by non-merged state stays failed", () => {
+    for (const state of ["OPEN", "CLOSED"]) {
+      it.fails(`a timed-out merge followed by ${state} stays failed`, () => {
+        const { result, mutations, observations, parentReads } = runReconciliationCase({
+          review: { state, mergeCommit: null },
+        });
+        expect(mutations).toHaveLength(1);
+        expect(observations).toHaveLength(1);
+        expect(parentReads).toHaveLength(0);
+        expect(result).toMatchObject({ ok: false, decision: "merge_failed" });
+        expect(result.reason).toMatch(/^gh_merge_failed:.*merge process timed out/);
+        expect(result.reason).toContain(state);
+      });
+    }
+  });
+
+  describe("U-MRGRECON-003: reports both merge and reconciliation failures", () => {
+    for (const read of ["review", "commit"] as const) {
+      it.fails(`reports both failures when reading the ${read}`, () => {
+        const lookupError = new Error(`${read} lookup failed`);
+        const { result, receipts, mutations, observations } = runReconciliationCase({
+          [read]: lookupError,
+        });
+        expect(mutations).toHaveLength(1);
+        expect(observations).toHaveLength(1);
+        expect(result).toMatchObject({ ok: false, decision: "merge_failed" });
+        expect(result.reason).toMatch(/^gh_merge_failed:.*merge process timed out/);
+        expect(result.reason).toContain(lookupError.message);
+        expect(receipts[1]).toMatchObject({
+          receiptKind: "merge_result",
+          decision: "merge_failed",
+          reason: result.reason,
+        });
+      });
+    }
+  });
+
+  describe("U-MRGRECON-004: refuses invalid merge commit identity or parent", () => {
+    for (const [label, input] of [
+      ["missing commit", { review: { state: "MERGED", mergeCommit: null } }],
+      ["invalid commit", { review: { state: "MERGED", mergeCommit: { oid: "not-an-oid" } } }],
+      ["wrong commit response", { commit: { sha: otherHead, parents: [{ sha: head }] } }],
+      ["wrong direct parent", { commit: { sha: mergeCommit, parents: [{ sha: otherHead }] } }],
+    ] as const) {
+      it.fails(`refuses reconciliation with ${label}`, () => {
+        const { result, mutations, observations } = runReconciliationCase(input);
+        expect(mutations).toHaveLength(1);
+        expect(observations).toHaveLength(1);
+        expect(result).toMatchObject({ ok: false, decision: "merge_failed" });
+        expect(result.reason).toMatch(/^gh_merge_failed:.*merge process timed out/);
+        expect(result.reason).not.toBe("gh_merge_failed:merge process timed out");
+      });
+    }
+  });
+
+  describe("U-MRGRECON-005: reconciles non-timeout subprocess failure only", () => {
+    it.fails("reconciles a non-timeout subprocess error", () => {
+      const mutationError = Object.assign(new Error("merge subprocess exited"), { status: 1 });
+      const { result, receipts, mutations, observations } = runReconciliationCase({
+        mutationError,
+      });
+      expect(mutations).toHaveLength(1);
+      expect(observations).toHaveLength(1);
+      expect(result).toMatchObject({
+        ok: true,
+        decision: "merge",
+        reason: "merge_reconciled_after_gh_failure",
+      });
+      expect(receipts[1]).toMatchObject({
+        decision: "merge",
+        reason: "merge_reconciled_after_gh_failure",
+      });
+    });
+
+    it("ordinary successful merge requires no reconciliation", () => {
       const { result, mutations, observations, parentReads } = runReconciliationCase({
-        review: { state, mergeCommit: null },
+        mutationError: null,
+      });
+      expect(mutations).toHaveLength(1);
+      expect(observations).toHaveLength(0);
+      expect(parentReads).toHaveLength(0);
+      expect(result).toMatchObject({ ok: true, decision: "merge", reason: "merge_ready" });
+    });
+  });
+
+  describe("U-MRGRECON-007: reconciliation uses the requested repository and PR", () => {
+    it.fails("uses the original PR number and repository", () => {
+      const { result, mutations, observations, parentReads } = runReconciliationCase({
+        checkTarget: true,
+        review: { state: "OPEN", mergeCommit: null },
       });
       expect(mutations).toHaveLength(1);
       expect(observations).toHaveLength(1);
       expect(parentReads).toHaveLength(0);
       expect(result).toMatchObject({ ok: false, decision: "merge_failed" });
-      expect(result.reason).toMatch(/^gh_merge_failed:.*merge process timed out/);
-      expect(result.reason).toContain(state);
+      expect(result.reason).toContain("OPEN");
     });
-  }
-
-  for (const read of ["review", "commit"] as const) {
-    it.fails(`CANDIDATE-U-MRGRECON-003: reports both failures when reading the ${read}`, () => {
-      const lookupError = new Error(`${read} lookup failed`);
-      const { result, receipts, mutations, observations } = runReconciliationCase({
-        [read]: lookupError,
-      });
-      expect(mutations).toHaveLength(1);
-      expect(observations).toHaveLength(1);
-      expect(result).toMatchObject({ ok: false, decision: "merge_failed" });
-      expect(result.reason).toMatch(/^gh_merge_failed:.*merge process timed out/);
-      expect(result.reason).toContain(lookupError.message);
-      expect(receipts[1]).toMatchObject({
-        receiptKind: "merge_result",
-        decision: "merge_failed",
-        reason: result.reason,
-      });
-    });
-  }
-
-  for (const [label, input] of [
-    ["missing commit", { review: { state: "MERGED", mergeCommit: null } }],
-    ["invalid commit", { review: { state: "MERGED", mergeCommit: { oid: "not-an-oid" } } }],
-    ["wrong commit response", { commit: { sha: otherHead, parents: [{ sha: head }] } }],
-    ["wrong direct parent", { commit: { sha: mergeCommit, parents: [{ sha: otherHead }] } }],
-  ] as const) {
-    it.fails(`CANDIDATE-U-MRGRECON-004: refuses reconciliation with ${label}`, () => {
-      const { result, mutations, observations } = runReconciliationCase(input);
-      expect(mutations).toHaveLength(1);
-      expect(observations).toHaveLength(1);
-      expect(result).toMatchObject({ ok: false, decision: "merge_failed" });
-      expect(result.reason).toMatch(/^gh_merge_failed:.*merge process timed out/);
-      expect(result.reason).not.toBe("gh_merge_failed:merge process timed out");
-    });
-  }
-
-  it.fails("CANDIDATE-U-MRGRECON-005: reconciles a non-timeout subprocess error", () => {
-    const mutationError = Object.assign(new Error("merge subprocess exited"), { status: 1 });
-    const { result, receipts, mutations, observations } = runReconciliationCase({ mutationError });
-    expect(mutations).toHaveLength(1);
-    expect(observations).toHaveLength(1);
-    expect(result).toMatchObject({
-      ok: true,
-      decision: "merge",
-      reason: "merge_reconciled_after_gh_failure",
-    });
-    expect(receipts[1]).toMatchObject({
-      decision: "merge",
-      reason: "merge_reconciled_after_gh_failure",
-    });
-  });
-
-  it("CANDIDATE-U-MRGRECON-005: ordinary successful merge requires no reconciliation", () => {
-    const { result, mutations, observations, parentReads } = runReconciliationCase({
-      mutationError: null,
-    });
-    expect(mutations).toHaveLength(1);
-    expect(observations).toHaveLength(0);
-    expect(parentReads).toHaveLength(0);
-    expect(result).toMatchObject({ ok: true, decision: "merge", reason: "merge_ready" });
-  });
-
-  it.fails("CANDIDATE-U-MRGRECON-007: uses the original PR number and repository", () => {
-    const { result, mutations, observations, parentReads } = runReconciliationCase({
-      checkTarget: true,
-      review: { state: "OPEN", mergeCommit: null },
-    });
-    expect(mutations).toHaveLength(1);
-    expect(observations).toHaveLength(1);
-    expect(parentReads).toHaveLength(0);
-    expect(result).toMatchObject({ ok: false, decision: "merge_failed" });
-    expect(result.reason).toContain("OPEN");
   });
 });
