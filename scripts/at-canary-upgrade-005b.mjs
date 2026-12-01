@@ -159,9 +159,11 @@ function runOnce({ root, registered, payload, delayMs, delayModule, kill, killAt
     let closeTimedOut = false;
     let tree = [];
     let done = false;
+    let closeTimer;
     const finish = (code, signal) => {
       if (done) return;
       done = true;
+      clearTimeout(closeTimer);
       const endedAt = new Date();
       // Let orphans settle, then look for survivors of the process and of its recorded descendants.
       setTimeout(() => {
@@ -188,7 +190,8 @@ function runOnce({ root, registered, payload, delayMs, delayModule, kill, killAt
         killOk = r.status === 0 && !r.error;
       } else killOk = child.kill("SIGTERM");
       // A process that ignores the kill must still end the run as a FAIL, never hang the CLI.
-      setTimeout(() => {
+      closeTimer = setTimeout(() => {
+        if (done) return;
         closeTimedOut = true;
         try {
           process.kill(child.pid, "SIGKILL");
