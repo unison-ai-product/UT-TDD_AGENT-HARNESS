@@ -261,9 +261,31 @@ export interface CliRun {
   stderr: string;
   /** fake の gh が受けた呼び出し (取得を試みたか)。 */
   ghCalls: string[];
+  /** CLI process が読んだ roadmap.json (正本を読んだか)。 */
+  readCalls: string[];
 }
 
 let fakeBin: string | undefined;
+
+/** `NODE_OPTIONS --require` の logger。実行 file 名が gh なら引数を GH_LOG へ、それ以外は roadmap.json の読み取りを READ_LOG へ記録する。 */
+const LOGGER = String.raw`
+const path = require("node:path");
+const fs = require("node:fs");
+const log = (file, line) => { if (file) fs.appendFileSync(file, line + "\n"); };
+if (/^gh(\.exe)?$/i.test(path.basename(process.execPath))) {
+  log(process.env.GH_LOG, process.argv.slice(1).join(" "));
+} else if (process.env.READ_LOG) {
+  const note = (p) => {
+    if (typeof p === "string" && /roadmap\.json$/.test(p.replace(/\\/g, "/"))) log(process.env.READ_LOG, "read:" + p);
+  };
+  for (const name of ["readFileSync", "openSync", "readFile", "open", "createReadStream"]) {
+    const orig = fs[name];
+    if (typeof orig === "function") fs[name] = function (p, ...rest) { note(p); return orig.call(this, p, ...rest); };
+  }
+  const readFile = fs.promises.readFile;
+  fs.promises.readFile = function (p, ...rest) { note(p); return readFile.call(this, p, ...rest); };
+}
+`;
 
 /**
  * 呼ばれた回数を記録して常に失敗する fake の gh を置いた directory (test file で 1 つ)。
@@ -273,10 +295,7 @@ let fakeBin: string | undefined;
 export function fakeGhBin(): string {
   if (fakeBin !== undefined) return fakeBin;
   const bin = mkdtempSync(join(tmpdir(), "utrmnext-bin-"));
-  writeFileSync(
-    join(bin, "gh-log.cjs"),
-    'const p=require("node:path");if(/^gh(\\.exe)?$/i.test(p.basename(process.execPath))&&process.env.GH_LOG)require("node:fs").appendFileSync(process.env.GH_LOG,process.argv.slice(1).join(" ")+"\\n");\n',
-  );
+  writeFileSync(join(bin, "gh-log.cjs"), LOGGER);
   if (process.platform === "win32") {
     copyFileSync(process.execPath, join(bin, "gh.exe"));
   } else {
@@ -311,6 +330,7 @@ function cliEnv(dir: string, ghLog: string): Record<string, string | undefined> 
   env.PATH = bin;
   env.CLAUDE_PROJECT_DIR = dir;
   env.GH_LOG = ghLog;
+  env.READ_LOG = `${ghLog}.read`;
   env.NODE_OPTIONS = `--require "${join(bin, "gh-log.cjs").replace(/\\/g, "/")}"`;
   delete env.GH_TOKEN;
   delete env.GITHUB_TOKEN;
@@ -338,17 +358,27 @@ export function runCli(dir: string, ghLog: string, args: string[]): CliRun {
     stdout: run.stdout ?? "",
     stderr: run.stderr ?? "",
     ghCalls: ghCallsOf(ghLog),
+    readCalls: ghCallsOf(`${ghLog}.read`),
   };
 }
 
-/** precondition 用: CLI が起動できること (依存の欠落や timeout を、Red の偽の成功と区別する)。 */
-export function runCliHelp(): { error?: Error; status: number | null; stderr: string } {
+/** precondition 用: fixture の環境 (fake の gh だけの PATH、logger) で CLI が正常に起動すること。 */
+export function runCliHelp(dir: string, ghLog: string): CliRun & { error?: Error } {
   const run = spawnSync(process.execPath, [cliPath, "--help"], {
+    cwd: dir,
     encoding: "utf8",
+    env: cliEnv(dir, ghLog),
     timeout: 60_000,
     windowsHide: true,
   });
-  return { error: run.error, status: run.status, stderr: run.stderr ?? "" };
+  return {
+    error: run.error,
+    status: run.status,
+    stdout: run.stdout ?? "",
+    stderr: run.stderr ?? "",
+    ghCalls: ghCallsOf(ghLog),
+    readCalls: ghCallsOf(`${ghLog}.read`),
+  };
 }
 
 export const ROADMAP_PATH = "docs/governance/roadmap.json";

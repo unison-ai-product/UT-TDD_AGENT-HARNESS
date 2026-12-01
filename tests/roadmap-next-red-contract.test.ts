@@ -43,33 +43,48 @@ describe("issue #2111 Red: roadmap next 契約 (静的・終了コード・入�
     const forbiddenModule =
       /^(node:)?(fs|fs\/promises|child_process|os|net|http|https|worker_threads)$/;
     const forbiddenImportPath = /(^|\/)(runtime|advisor)(\/|$)|advisor/;
-    const forbiddenIdentifiers = new Set(["fetch", "XMLHttpRequest"]);
     const startFields = new Set(["assignee", "assignees", "closingIssues", "body"]);
     const offenders: string[] = [];
-    const inSelect: string[] = [];
-    let selectBody = false;
-    const visit = (node: ts.Node, inside: boolean): void => {
-      if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) {
-        const spec = (node as ts.ImportDeclaration).moduleSpecifier;
-        if (spec && ts.isStringLiteral(spec)) {
-          if (forbiddenModule.test(spec.text) || forbiddenImportPath.test(spec.text))
-            offenders.push(`import ${spec.text}`);
+    const moduleOffender = (spec: string): boolean =>
+      forbiddenModule.test(spec) || forbiddenImportPath.test(spec);
+    // top-level の関数的な宣言を局所名で引く。公開名 selectNext の束縛 (alias を含む) を解決する。
+    const bodies = new Map<string, ts.Node>();
+    let publicLocal: string | undefined;
+    for (const st of file.statements) {
+      if (ts.isFunctionDeclaration(st) && st.name) {
+        bodies.set(st.name.text, st);
+        if (st.name.text === "selectNext") publicLocal = "selectNext";
+      }
+      if (ts.isVariableStatement(st)) {
+        for (const d of st.declarationList.declarations) {
+          if (ts.isIdentifier(d.name) && d.initializer) {
+            bodies.set(d.name.text, d.initializer);
+            if (d.name.text === "selectNext") publicLocal = "selectNext";
+          }
         }
       }
-      if (
-        ts.isCallExpression(node) &&
-        ts.isIdentifier(node.expression) &&
-        node.expression.text === "require"
-      ) {
-        const a = node.arguments[0];
-        if (
-          a &&
-          ts.isStringLiteral(a) &&
-          (forbiddenModule.test(a.text) || forbiddenImportPath.test(a.text))
-        )
-          offenders.push(`require ${a.text}`);
+      if (ts.isExportDeclaration(st) && st.exportClause && ts.isNamedExports(st.exportClause)) {
+        for (const e of st.exportClause.elements) {
+          if (e.name.text === "selectNext") publicLocal = (e.propertyName ?? e.name).text;
+        }
       }
-      if (ts.isIdentifier(node) && forbiddenIdentifiers.has(node.text)) offenders.push(node.text);
+    }
+    const visit = (node: ts.Node): void => {
+      if ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && node.moduleSpecifier) {
+        const spec = node.moduleSpecifier;
+        if (ts.isStringLiteral(spec) && moduleOffender(spec.text))
+          offenders.push(`import ${spec.text}`);
+      }
+      if (ts.isCallExpression(node)) {
+        const dynamic = node.expression.kind === ts.SyntaxKind.ImportKeyword;
+        const req = ts.isIdentifier(node.expression) && node.expression.text === "require";
+        const arg = node.arguments[0];
+        if ((dynamic || req) && arg && (!ts.isStringLiteral(arg) || moduleOffender(arg.text))) {
+          offenders.push(`${dynamic ? "import()" : "require"} ${arg.getText(file)}`);
+        }
+        if (ts.isIdentifier(node.expression) && node.expression.text === "fetch")
+          offenders.push("fetch");
+      }
       if (ts.isPropertyAccessExpression(node)) {
         const target = node.expression.getText(file);
         const name = node.name.text;
@@ -82,23 +97,37 @@ describe("issue #2111 Red: roadmap next 契約 (静的・終了コード・入�
         ts.isNewExpression(node) &&
         node.expression.getText(file) === "Date" &&
         (node.arguments?.length ?? 0) === 0
-      )
+      ) {
         offenders.push("new Date()");
-      const named =
-        (ts.isFunctionDeclaration(node) && node.name?.text === "selectNext") ||
-        (ts.isVariableDeclaration(node) &&
-          ts.isIdentifier(node.name) &&
-          node.name.text === "selectNext");
-      const here = inside || named;
-      if (named) selectBody = true;
-      if (here && ts.isIdentifier(node) && startFields.has(node.text)) inSelect.push(node.text);
-      if (here && ts.isStringLiteral(node) && startFields.has(node.text)) inSelect.push(node.text);
-      ts.forEachChild(node, (child) => visit(child, here));
+      }
+      ts.forEachChild(node, visit);
     };
-    visit(file, false);
-    expect(selectBody, "selectNext is declared (function or const)").toBe(true);
+    visit(file);
+    expect(publicLocal, "selectNext is exported (function, const or alias)").toBeTypeOf("string");
+    const target = bodies.get(publicLocal as string);
+    expect(target, "selectNext binding is a top-level function or arrow").toBeDefined();
+    // 選定の関数が読む欄だけを見る (識別子や文字列の存在ではなく、property と element の読み取り)。
+    const reads: string[] = [];
+    const scan = (node: ts.Node): void => {
+      if (ts.isPropertyAccessExpression(node) && startFields.has(node.name.text))
+        reads.push(node.name.text);
+      if (
+        ts.isElementAccessExpression(node) &&
+        ts.isStringLiteralLike(node.argumentExpression) &&
+        startFields.has(node.argumentExpression.text)
+      ) {
+        reads.push(node.argumentExpression.text);
+      }
+      if (ts.isBindingElement(node)) {
+        const key = node.propertyName ?? node.name;
+        if ((ts.isIdentifier(key) || ts.isStringLiteralLike(key)) && startFields.has(key.text))
+          reads.push(key.text);
+      }
+      ts.forEachChild(node, scan);
+    };
+    scan(target as ts.Node);
     expect(offenders).toEqual([]);
-    expect(inSelect).toEqual([]);
+    expect(reads).toEqual([]);
   });
   it.fails("CANDIDATE-U-RMNEXT-021: exit code priority and the nowMs flip", async () => {
     const prs = [pr({ number: 301, body: "Refs #999" })];
@@ -152,11 +181,13 @@ describe("issue #2111 Red: roadmap next 契約 (静的・終了コード・入�
       const usage = runCli(dir, ghLog, []);
       expect(usage.status).toBe(2);
       expect(usage.ghCalls).toEqual([]);
+      expect(usage.readCalls).toEqual([]);
       writeProjectFile(dir, SNAPSHOT_PATH, "not json");
       const both = runCli(dir, ghLog, ["--lane", "ghost"]);
       expect(both.status).toBe(2);
       expect(both.stdout).toBe("");
       expect(both.ghCalls).toEqual([]);
+      expect(both.readCalls).toEqual([]);
     } finally {
       removeTestTree(dir);
     }
@@ -211,7 +242,14 @@ describe("issue #2111 Red: roadmap next 契約 (静的・終了コード・入�
     expect(calls[0]?.timeoutMs).toBeLessThanOrEqual(10_000);
     const slow = stage({ entry: [cmd("a"), cmd("b"), cmd("c"), cmd("d")] });
     calls.length = 0;
-    expect(m.evaluateStageEntry(slow, mk({ runCommand: () => "timeout" }))).toBe("unknown");
+    const slowDeps = mk({
+      runCommand: (argv, timeoutMs) => {
+        calls.push({ argv, timeoutMs });
+        return "timeout";
+      },
+    });
+    expect(m.evaluateStageEntry(slow, slowDeps)).toBe("unknown");
+    expect(calls.length).toBeGreaterThan(0);
     const budget = calls.reduce((sum, c) => sum + c.timeoutMs, 0);
     expect(calls.every((c) => c.timeoutMs <= 10_000)).toBe(true);
     expect(budget).toBeLessThanOrEqual(30_000);
@@ -301,6 +339,7 @@ describe("issue #2111 Red: roadmap next 黒箱 (実 CLI、fake の gh は常に�
         for (const lane of ["control", "claude", "codex"]) expect(out.stderr).toContain(lane);
         expect(out.stderr).not.toMatch(/unknown command/i);
         expect(out.ghCalls, args.join(" ")).toEqual([]);
+        expect(out.readCalls, args.join(" ")).toEqual([]);
       }
       // a valid lane proceeds to loading the roadmap (absent here): invalid, still no fetch
       const ok = runCli(dir, ghLog, ["--lane", "control"]);
@@ -348,8 +387,9 @@ describe("issue #2111 Red: 取得の層・実ポート・session 配線 (入口�
   }
 
   it.fails("CANDIDATE-U-RMNEXT-005 (cache replay): a cached input is re-selected with the current lane, marked stale, exit 0", async () => {
-    // L7 005 の (1)(2)(4)(5)(6)(8): 有効な cache の形 (schema_version と保存構造) は L6 §8 が定めていないため、
-    // cache は実装の保存経路が作ったものを使う必要がある。Green で入口が決まったら具体化する。
+    // L7 005 の (1)(2)(4)(5)(6)(7)(8): 有効な cache の形 (schema_version の値と保存構造) は L6 §8 が定めていない。
+    // 契約の補足 (別 Issue) と、実装の保存経路を通す fake gh の注入が決まるまで body を具体化できない。
+    // それまでこの項目は「常に fail」であり、cache の再生を検査した実績にならない (Green の完了条件に含める)。
     await pendingAdapter();
   });
 

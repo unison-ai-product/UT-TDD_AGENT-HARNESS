@@ -77,17 +77,23 @@ describe("issue #2111 precondition: fixture と未実装の理由", () => {
     expect(reorder(shuffled)).toEqual(input);
   });
 
-  it("CLI は起動でき (依存の欠落・timeout ではない)、黒箱の project は fake の gh だけを PATH に持つ", () => {
-    const help = runCliHelp();
-    expect(help.error).toBeUndefined();
-    expect(help.status).not.toBeNull();
-    expect(help.stderr).not.toMatch(/ERR_MODULE_NOT_FOUND|Cannot find (module|package)/);
+  it("CLI は fixture の環境 (fake の gh だけの PATH、logger) で正常に起動し、roadmap は未登録の command である", () => {
     const { dir, ghLog } = makeProject();
     try {
+      const help = runCliHelp(dir, ghLog);
+      expect(help.error).toBeUndefined();
+      expect(help.status).toBe(0);
+      expect(help.stdout).toContain("Usage");
+      expect(help.stderr).not.toMatch(
+        /ERR_MODULE_NOT_FOUND|Cannot find (module|package)|SyntaxError/,
+      );
+      expect(help.ghCalls).toEqual([]);
       const out = runCli(dir, ghLog, ["--lane", "claude"]);
       expect(out.stdout).not.toContain("next:");
       expect(out.stdout).not.toBe(`${NONE_LINE}\n`);
-      expect(out.stderr).not.toMatch(/ERR_MODULE_NOT_FOUND|Cannot find (module|package)/);
+      expect(out.stderr).not.toMatch(
+        /ERR_MODULE_NOT_FOUND|Cannot find (module|package)|SyntaxError/,
+      );
     } finally {
       removeTestTree(dir);
     }

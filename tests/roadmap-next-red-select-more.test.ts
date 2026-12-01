@@ -163,7 +163,9 @@ describe("issue #2111 Red: roadmap next 純粋関数 (続き)", () => {
         stalls: ["stall: #50 12d", "stall: #51 9d"],
       },
     );
-    expect(r.text.stdout.startsWith("next: #102 ")).toBe(true);
+    expect(lines(r.text.stdout)).toEqual([
+      "next: #102 lane=claude stage=S01 priority=P0 created=2026-11-15T00:00:00Z candidates=1 decided-by=only-candidate runner-up=none",
+    ]);
     expect(r.text.stderr).toContain("warning: orphan #201 orphan:no-parent");
     expect(r.text.stderr).toContain("warning: unplanned-pr #301");
     expect(r.text.stderr).toContain("stall: #50 12d");
@@ -252,6 +254,34 @@ describe("issue #2111 Red: roadmap next 純粋関数 (続き)", () => {
         spec(3, { createdAt: "2026-11-01" }),
       ]),
       makeInput([spec(206, { state: "CLOSED" }), spec(207)]),
+      // 004 / 004b: PR を含む入力
+      makeInput([spec(102), spec(103, { subIssueTotal: 1 })], {
+        prs: [pr({ number: 301, body: "Refs #999" }), pr({ number: 302, body: "Refs #103" })],
+      }),
+      // 007: 同じ優先度の 3 件、番号だけの tie、時刻の表記違い
+      makeInput([
+        spec(103, { priority: "priority:P1", createdAt: "2026-11-20T00:00:00Z" }),
+        spec(105, { priority: "priority:P1", createdAt: "2026-11-10T00:00:00Z" }),
+        spec(110, { priority: "priority:P1", createdAt: "2026-11-01T00:00:00Z" }),
+        spec(120, { priority: "priority:P1", createdAt: "2026-11-05T00:00:00Z" }),
+        spec(121, { priority: "priority:P1", createdAt: "2026-11-05T00:00:00Z" }),
+        spec(150, { priority: "priority:P1", createdAt: "2026-11-05T09:00:00+09:00" }),
+        spec(151, { priority: "priority:P1", createdAt: "2026-11-05T00:30:00Z" }),
+      ]),
+      // 014: 優先度ラベルの全種類
+      makeInput([
+        spec(1),
+        spec(2, { priority: ["priority:P0", "priority:P2"] }),
+        spec(3, { priority: "priority:P9" }),
+        spec(4, { priority: "Priority:P0" }),
+        spec(5, { priority: "priority:P3" }),
+      ]),
+      // 018: 3 件で比較のキーが違う
+      makeInput([
+        spec(1, { priority: "priority:P1", createdAt: "2026-11-01T00:00:00Z" }),
+        spec(2, { priority: "priority:P1", createdAt: "2026-11-02T00:00:00Z" }),
+        spec(3, { priority: "priority:P2", createdAt: "2026-10-01T00:00:00Z" }),
+      ]),
     ];
     for (const input of inputs) {
       const r = await run(input);
