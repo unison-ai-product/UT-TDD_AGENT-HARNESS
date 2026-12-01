@@ -1,0 +1,71 @@
+---
+layer: L6
+artifact_type: design_doc
+status: draft
+sub_doc: function-spec
+artifact_role: topic_hosted_pack_release_acceptance
+pair_artifact: docs/test-design/harness/L7-hosted-pack-release-acceptance-test-design.md
+related_l0: docs/governance/ut-tdd-agent-harness-concept_v3.1.md
+issue: 961
+next_pair_freeze: L7
+---
+
+# Hosted Pack canary リリース受け入れ (Issue #961)
+
+本書は、Pack 側の hosted acceptance と公開の境界を定める。目的は、公開 prerelease を作成する前に、候補 canary がサポート対象の Windows consumer で動くことを確認することである。実行可能な oracle は対となる L7 が定める。Linux の独立した acceptance 経路 (#928) は本書の対象外とする。
+
+## 1. 識別情報と正本
+
+workflow の正本は `docs/templates/github/common/pack-release-acceptance.yml` とする。`distribution sync-pack` は明示した Pack 専用の source-to-target mapping と allowlist entry を通じて、Pack repository の `.github/workflows/release-acceptance.yml` に配置する。mapping はコピーした bytes を追跡対象の source template blob に結び付ける。workflow を consumer artifact として配布してはならず、Pack 側のコピーを直接編集しない。 配布先 `.github/workflows/release-acceptance.yml` は `src/setup/distribution.ts` の `CLEAN_ALLOW_FILES` に登録し、対応する source template を明示的に解決する。
+
+各 run は正確な canary tag と、その tag が指す Pack C2 commit に結び付ける。tag push は `v*-canary.*` のみを受け付ける。`workflow_dispatch` はその形式の tag ref 自体を target とし、同じ tag を checkout する。dispatch の branch、移動する branch、代替 tag、`latest` を使ってはならない。tag、解決した ref、Pack C2 SHA を記録し、一致しなければ build や provider 起動より前に失敗させる。PR event (`pull_request_target` を含む) は禁止する。
+
+Pack C2 とその Pack C1 の対応がレビュー済みであることを確認し、Pack C1 の `Source-Commit` trailer から正確な source repository の SHA を得る。acceptance より前に、source repository でその SHA に対する `harness-check` の成功を確認する。別 SHA の結果、pending、failed、skipped、未取得は証拠にならない。候補は Pack C2 から正確な source CLI を使って build する。候補の manifest、provenance、artifact digest、外部 consumer anchor は候補そのものの証拠であり、過去 release の正本となる公開記録の代用にはできない。
+
+候補の `distribution package` より前に、#1897 の [runbook §4.1 の照合](../../../reference/pack-release-runbook.md) を自動実行する。Pack C1 に有効な40桁の `Source-Commit` trailer が1件あることと、source checkout がその commit に固定されていることを確認する。その source commit の tracked tree から、同じ revision の `selectPackBuildInputs` で対象 path 一覧を生成する。各 path について、Pack C1 と固定 source commit にある blob OID を読み、存在と一致を確認する。記録には Pack C1 SHA、source SHA、対象件数、path ごとの両 OID と一致結果を残す。trailer 不正・source 未解決、一覧の取得失敗、blob 欠落、OID 不一致のいずれかで build 前に失敗させる。比較は commit 済みの blob に対して行い、作業木のファイルは比較に使わない。
+
+## 2. 過去の公開 release の採用
+
+upgrade の基準は、候補と同じ `vMAJOR.MINOR.PATCH` release train に属する、より前の公開済み prerelease のうち最も新しいものとする。Pack の canonical な公開 release から決定的に選び、候補 tag と未公開または draft の release は除外する。採用する release は、正確な tag、canonical release URL、C1/C2 identity、公開 asset 5 点の digest、manifest、独立記録された外部 consumer anchor を結び付ける authoritative public record を持つこと。#2136 の契約に従い、setup より前に公開 asset 5 点の bytes を独立に download し、記録値と照合する。record の source comment URL は Pack Release body から流用せず、独立して選択する。公開 release と download した asset が record に一致しなければならない。該当 release がない場合や値が不一致の場合は fail closed とし、別の基準を黙って選んだり、候補の証拠で代用したりしない。
+
+過去の公開 release を、サポート対象の実 consumer install/update surface を使って使い捨て Windows consumer に導入する。upgrade 前に active pointer と関連する hook settings の bytes、旧 bundle 全ファイルの SHA-256、runtime identity、登録済み guard command と timeout 値を保存して特定する。実際に過去の公開 release が導入した registration を使い、配布済み旧 guard の状態を更新試験する。新規 consumer を upgrade と呼び替えてはならない。
+
+## 3. workflow 境界と credential
+
+canonical Pack repository のみで実行する。trigger は条件を満たす canary tag push と、同じ canary tag ref を target にした明示的な dispatch とする。workflow_dispatch は branch 上の workflow run にしてはならない。GitHub Environment `release-acceptance` は tag deployment pattern `v*-canary.*` を設定し、required reviewer は設定しない。dispatch の ref も同じ tag に限定する。dispatch の前提として workflow が Pack の default branch に存在しなければならない。GitHub は Environment の tag deployment rule と workflow dispatch の ref 選択を別々に定義しているため、両方を設定する: [deployment environments](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments) および [workflow dispatch](https://docs.github.com/en/rest/actions/workflows#create-a-workflow-dispatch-event)。
+
+build と acceptance job は `contents: read` とする。全 acceptance 結果に依存する publication job のみ `contents: write` を持てる。必須結果がすべて完了し PASS になるまで公開を開始してはならない。他の write permission は付与しない。PR trigger は設定しない。
+
+唯一の provider credential は `ANTHROPIC_API_KEY` とし、control/PO が `release-acceptance` Environment に登録する。これを参照できるのは個別の real-Claude provider step だけとする。build、publication、dispatch parsing、その他の step に公開しない。値、形式、prefix を出力・変換・記録せずに log masking を確認する。証跡に credential を含めない。
+
+workflow run ごとの real Claude CLI process start は OS ごとに最大 4 回とする。各 start の直前に累積予算を確認・予約し、各 invocation に `--max-turns 2` を渡す。5 回目は process を作る前に遮断する。retry や再開で counter を reset しない。累積使用数を確定できない場合は fail closed とする。hosted workflow の初期対象 OS は Windows 1 種とし、Linux は #928 の独立した acceptance 範囲に残す。
+
+## 4. Windows acceptance 順序
+
+正確な Pack C2 から候補 release asset 5 点を build する。各 asset と外部 `.consumer.sha256` anchor の SHA-256 を独立に計算する。consumer のどちらかに書き込む前に、完全な asset set、候補 manifest と provenance を解決済みの tag/C2、および独立記録値と照合する。埋め込み metadata だけでは外部 anchor の証明にならない。
+
+採用済みの過去公開 canary を導入した既存 consumer で次の順に実施する。
+
+1. consumer root を作り直さずに、サポート対象の update surface で候補を既存環境へ適用する。
+2. 更新後の実 registration に対して 005B を実行する。work-guard と agent-guard の両 host-observed timeout case が block し、子 process を終了し、残留 lock を残さないこと。更新前後の command と timeout を記録する。
+3. 保存した旧 active pointer と hook settings の bytes を復元する。両方の復元 bytes と旧 bundle 全ファイルの SHA-256 が更新前と一致することを確認し、旧 runtime identity を確認し、status と setup smoke の成功を必須とする。
+
+次に、別の空の Windows consumer root を作り、候補だけを導入し、setup smoke と両方の real-host 005B timeout case を実行する。fresh root が upgrade root と異なることを証明する。失敗、skip、timeout、証拠不足、予期しない書き込み、候補 bytes の不一致があれば run を失敗させ、公開を止める。
+
+build 後、install/update 前、公開直前の最終 gate、および公開 staging directory で、候補 asset 5 点すべての SHA-256 と外部 anchor を独立に再確認する。bytes が変わった場合、その phase の PASS 証拠は無効となる。依存する acceptance を再計算・再実行するか、失敗させる。確認を通過した staging bytes そのものを公開する。
+
+## 5. 公開と公開後の確認
+
+公開を許可するのは、Pack C1 の `Source-Commit` が指す source SHA の `harness-check` が green であり、定義済み acceptance がすべて完了して PASS、Windows upgrade/rollback/fresh-install 順序が成功し、asset 5 点と外部 anchor が一致し、provider 使用量が予算内の場合だけである。failure、skip、証拠欠落、timeout があれば prerelease を作成しない。
+
+対象 tag に Release が無い場合は、受け入れ済みの asset で prerelease を作成し、既存 release を置き換えたり書き換えたりしない。同じ tag の release がすでにある場合は immutable として扱う。tag、canonical release URL、asset 5 点すべての bytes と digest、manifest、外部 anchor が受け入れ済み候補と完全一致した場合だけ冪等 retry を認める。不一致があれば削除、上書き、二重公開を行わず失敗する。
+
+作成する Release 本文に、既存の公開指示で対象 tag に結び付けられた source issue の comment URL を `publish-record: <canonical comment URL>` として記載する。公開後の照合済み digest は同じ公開記録に接合できる JSON として出力する。
+
+公開後、public release を独立に取得し、asset 5 点の bytes/digest、manifest、anchor、tag、release URL を受け入れ済み候補と照合する。独立検証済みの公開結果だけを、後続 run の過去 release authoritative record にできる。公開前の候補証拠を、自分自身の公開 provenance の確立に使ってはならない。この確認と記録形式は #2136 の post-publication collector 契約と整合させる。
+
+## 6. 証跡と test の境界
+
+完了した run の証跡は、workflow run と event、tag/ref/Pack C2、Pack C1 と `Source-Commit`、その source SHA の `harness-check`、過去の公開 record と tag、候補 manifest/provenance、asset 5 点の名前と digest、外部 anchor、Windows consumer identity、upgrade/rollback/fresh の結果、両方の 005B 結果、provider start 数と invocation limit、公開結果、独立した公開後取得を結び付ける。credential や個人情報を記録しない。証拠の欠落または結び付きの欠如は FAIL とする。
+
+対となる L7 は、trigger/ref binding、source template の配布、permission と secret 範囲、provider 予算、過去 record の正確な選択、asset と anchor の完全性、実 upgrade の前提、rollback と fresh root の分離、公開 gate、同一 tag の immutability、公開後取得の negative case を定める。静的 test は保守対象 workflow source と mapping を検査し、orchestrator test は gate と副作用を観測する。実際の provider と consumer の振る舞いを示す証拠は hosted Windows run のみとする。

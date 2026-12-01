@@ -1,0 +1,76 @@
+---
+layer: L7
+executed_at_layer: L7
+artifact_type: test_design
+status: draft
+pair_artifact: docs/design/harness/L6-function-design/hosted-pack-release-acceptance.md
+issue: 961
+---
+
+# Pack canary prerelease の hosted acceptance テスト設計
+
+本書は `docs/design/harness/L6-function-design/hosted-pack-release-acceptance.md` の L7 oracle を定める。workflow の正本は source の `docs/templates/github/common/pack-release-acceptance.yml`、Pack への配置先は `.github/workflows/release-acceptance.yml` とする。`distribution sync-pack` の明示的な source-to-target mapping と Pack 配布の `CLEAN_ALLOW_FILES` に登録し、コピー bytes を追跡済み source template blob に束縛する。consumer artifact には含めない。Pack 側を直接編集しない。
+
+対象は Windows の hosted acceptance とする。Linux の独立した #928 acceptance は本書の対象外である。各負系は、他の入力が正しい状態から契約軸を 1 つだけ変える。拒否時は公開 Release に変更がないことを確認する。必要な証跡が欠ける場合は PASS と推定せず FAIL とする。
+
+## workflow と信頼境界
+
+- 起動は `v*-canary.*` に一致する tag push と `workflow_dispatch` のみとする。dispatch は canary tag を必須入力とし、その tag の ref と commit を解決して checkout する。dispatch branch、移動する branch、別 tag、`latest` への代替を認めない。`pull_request` と `pull_request_target` は trigger に含めない。
+- build と acceptance job は `contents: read`。`contents: write` は、全 acceptance 結果に依存する最終 publication job だけに付ける。
+- workflow は canonical Pack repo だけで実行する。GitHub Environment `release-acceptance` の deployment tag rule は `v*-canary.*`、required reviewer は 0 人とし、dispatch は同じ許可済み tag ref に制限する。dispatch 用 workflow は Pack default branch に存在すること。唯一の secret は `ANTHROPIC_API_KEY` とし、control/PO が登録する。参照箇所は実 Claude provider を起動する単一 step に限り、PR CI と fork から利用できないこと。値・形式・prefix を表示、変換、記録せず、ログ mask を確認する。
+- provider 上限は workflow run あたり OS ごとに実 Claude CLI 起動 4 回。各起動で `--max-turns 2` を指定する。起動直前に回数を検査・予約し、5 回目は process 起動前に fail-close する。retry で counter を初期化しない。
+- 前版は candidate と同じ `vMAJOR.MINOR.PATCH` train の公開済み prerelease から、candidate tag より前の最も新しいものを決定的に選ぶ。draft/unpublished release を除外する。canonical public record は tag、canonical Release URL、C1/C2 identity、公開済み 5 asset digest、manifest、独立記録した外部 consumer anchor を束縛し、取得した asset も一致させる。前版がない、または不一致なら他候補へ fallback せず fail-close する。
+- 候補は tag が指す exact Pack C2 から、対応する Pack C1 の `Source-Commit` が指す source CLI で build する。前版として使う public canary record は別の信頼根である。candidate manifest、5 artifact の digest、consumer anchor、build provenance は candidate evidence であり、将来の public record として前倒し利用しない。
+- Windows の実 consumer surface で acceptance する。前版の公開 canary から導入済み consumer を用意し、実配布された旧 guard registration を使って in-place update する。upgrade 後に 005B を実行し、保存した前版 pointer と settings の bytes を復元し、前版 bundle 全ファイルの SHA-256 と復元後の実行を照合して rollback を検証する。その後、upgrade 用とは別の空 consumer に candidate を fresh install し、そこで 005B を実行する。公開前と公開後に 5 artifact の SHA-256 と外部 consumer anchor を照合する。
+- 5 candidate artifact と外部 anchor は build 後、install/update 前、最終 pre-publication gate、staged publication directory で毎回独立再照合する。途中で bytes が変わった場合、その phase の PASS を無効化し、依存する acceptance を再実行するか fail する。公開するのは照合済み staged bytes のみ。
+- prerelease は、Pack C1 の `Source-Commit` が指す source SHA の `harness-check` が success で、全 acceptance check が完了し PASS、5 artifact と外部 anchor が一致し、provider 回数が上限内の場合に限り作成する。FAIL、skip、証跡欠落、timeout があれば workflow を失敗させ、Release を作成しない。同じ tag の Release が既にある場合は immutable とし、取得した artifact bytes が accepted bytes と完全一致する場合だけ確認成功とする。上書き・置換は禁止する。再実行は既存 Release の一致を検証できるが、不一致なら変更せず fail-close する。公開後は public Release を独立取得し、accepted candidate の bytes/digest、manifest、anchor、tag、URL と比較する。次回の前版 record にできるのはこの検証済み結果だけであり、#2136 の collector 契約と一致すること。
+
+## 候補 oracle
+
+| 候補 ID | 1 軸の変異 / Given・When | 期待する観測結果 |
+| --- | --- | --- |
+| `CANDIDATE-U-HPR-001` | `v*-canary.*` に一致しない tag push から起動する。別例では tag 入力なし、または形式不正の dispatch を行う | build/provider 起動前に拒否。candidate artifact、Release、public write は 0。拒否 event/ref と provider 起動数 0 を記録する |
+| `CANDIDATE-U-HPR-002` | dispatch の tag 入力と解決した tag/ref を食い違わせる。または checkout commit を tag commit と異ならせる | build 前に exact-ref binding 失敗。要求 tag、解決 ref、commit を証跡に残す。別 ref への fallback、provider 起動、公開を行わない |
+| `CANDIDATE-U-HPR-003` | workflow trigger に `pull_request` または `pull_request_target` を 1 つ追加する | 静的契約検査が禁止 event を示して失敗。secret/Environment 参照と公開 job に到達しない |
+| `CANDIDATE-U-HPR-004` | build または acceptance に `contents: write` を付ける。または publication 以外の job に write 権限を付ける | 静的権限検査が job/scope を示して失敗する。build と acceptance は read-only、公開だけが write で全 acceptance に依存すること |
+| `CANDIDATE-U-HPR-005` | Environment を削除・改名する、または required reviewer を設定する | provider 起動前に Environment 契約検査が失敗する。正しい Environment 名、tag/dispatch deployment 規則、required reviewer 0 人を確認する |
+| `CANDIDATE-U-HPR-006` | `ANTHROPIC_API_KEY` を provider step 以外から参照する。または build/publication/PR CI に利用可能にする | secret scope 検査が参照 step/job を示して失敗し、provider 起動数 0。検査出力に secret value を含めない |
+| `CANDIDATE-U-HPR-007` | provider 上限を 5 にする、Claude 起動から `--max-turns 2` を除く、または事前 counter check を迂回する (各実行で 1 軸) | 静的検査が budget/argument/guard の変異を検出する。実行時の超過要求は process 起動前に拒否し、OS ごとの起動数は 4 以下 |
+| `CANDIDATE-U-HPR-008` | source repository における exact source SHA の `harness-check` を失敗・pending にする、または別 SHA の check を使う (各実行で 1 軸) | 公開前に fail-close。証跡は check run URL と結論を Pack C1 の `Source-Commit` が指す source SHA に束縛し、別 SHA の green を受け入れない |
+| `CANDIDATE-U-HPR-009` | candidate から tag 名付き 5 asset の 1 つを欠落、余分な asset を追加、他 tag の asset を混在、または 1 byte 改変する (各実行で 1 軸) | exact asset set/digest 検査が失敗し、公開しない。5 asset 全てで candidate manifest と独立 SHA-256 readback が一致すること |
+| `CANDIDATE-U-HPR-010` | candidate files と内部 metadata を保ち、外部 `.consumer.sha256` anchor だけ変更する | install/update 前に独立 anchor 照合で失敗。consumer root write と provider 起動は 0。内部の自己申告値を外部 anchor の代わりにしない |
+| `CANDIDATE-U-HPR-011` | candidate manifest/digest/provenance を前版 public record の代わりに使う。または別 tag/release の public record を前版に指定する | 前版 admission が失敗する。前版の canonical public record、tag/release URL、公開済み 5 asset digest、外部 anchor を独立に束縛し、candidate evidence を流用しない |
+| `CANDIDATE-U-HPR-012` | fresh consumer、または前版 public canary から導入されていない consumer を upgrade 元にする | update 前提検査が失敗する。candidate install 前に前版 public tag、launcher/runtime identity、実 guard command と timeout の証跡を要求する |
+| `CANDIDATE-U-HPR-013` | candidate update 後の 005B でどちらかの guard の real-host timeout を省略、登録 command/timeout を改変、または失敗結果を渡す (各実行で 1 軸) | upgrade acceptance が失敗する。旧版の登録入力を保持し、work-guard と agent-guard 両方の host-observed forced timeout、block verdict、子 process 終了、lock 非残留を要求する。後続 rollback/fresh の PASS で失敗を隠せない |
+| `CANDIDATE-U-HPR-014` | upgrade 後の rollback 前に保存済み pointer または settings の 1 byte を変更する。または両方の byte sequence を復元せず成功扱いにする | rollback が exact-byte 比較に失敗する。upgrade 前/rollback 後の SHA-256 と byte equality、復元 runtime identity、成功した status/setup-smoke を記録し、公開を止める |
+| `CANDIDATE-U-HPR-015` | fresh install に upgrade 済み consumer を再利用する。または fresh consumer の 005B を省略する | fresh acceptance が失敗する。upgrade root と異なる空 consumer root、candidate のみの install、成功した setup smoke、両 guard の real-host timeout を要求する |
+| `CANDIDATE-U-HPR-016` | build 後/install 前、install 後/final digest gate 前、または publish staging 中に candidate artifact を 1 byte 改変する (各実行で 1 軸) | その phase の独立 SHA-256 検査が artifact と phase を示して失敗する。古い PASS を後続 gate で再利用せず、Release を作成しない |
+| `CANDIDATE-U-HPR-017` | 必須結果のどれか 1 つを fail、skip、timeout にする、または証跡を欠落させる | 全条件がそろうまで publication job を起動しない。workflow は失敗し、対象 tag の新 prerelease がないことを public Release lookup で確認する。aggregate boolean や job success だけで全 PASS とみなさない |
+| `CANDIDATE-U-HPR-018` | 公開後、同 tag で再実行する。正例は public bytes が一致する場合、負例は既存 asset byte/digest を 1 つ変える場合 | 正例は既存 immutable Release の tag、URL、5 asset bytes/digests、manifest、anchor を検証し、置換せず成功する。負例は fail-close し、既存 Release を上書き/削除せず、二重公開しない |
+| `CANDIDATE-U-HPR-019` | crash 後の 2 回目の workflow attempt で provider counter を reset または欠落させる | acceptance attempt 累積回数が 4 以下と証明できない場合は budget admission 失敗。retry で上限をリセットできない。各起動に `--max-turns 2` を記録し、secret を含む出力を残さない |
+| `CANDIDATE-U-HPR-020` | 公開後 retrieval を省略する、別 tag/release を取得する、または candidate evidence は保ったまま公開 asset を 1 byte 変更する | public verification が失敗する。同じ tag の 5 asset を独立取得し、accepted candidate の bytes/digests、manifest、外部 anchor、tag、Release URL と照合する。この検証済み public record だけを次回の前版にする |
+| `CANDIDATE-U-HPR-021` | `sync-pack` の mapping/allowlist から source template を外す、target path を `.github/workflows/release-acceptance.yml` 以外にする、または Pack copy bytes を template blob と異ならせる (各実行で 1 軸) | source-to-target mapping 検査が失敗し、誤った Pack copy を作らない。正例は source template blob と Pack destination bytes が一致し、consumer artifact には workflow が入らない |
+| `CANDIDATE-U-HPR-022` | 同一 release train に eligible な先行 public prerelease が複数あるとき、最も新しい先行版でない record を選ぶ。または draft/unpublished release を選ぶ | prior-record selection が失敗する。candidate tag を除く同一 train の最も新しい公開 prerelease を決定的に選び、record と取得済み asset が全て一致すること。別 candidate evidence への fallback は拒否する |
+| `CANDIDATE-U-HPR-023` | 既存の公開指示で指定された comment URL を欠くか、別の comment URL を Release 本文に入れようとする | gate は prerelease 作成前に拒否する。正例では本文の `publish-record:` URL を対象 tag に束縛し、公開後の配布物を独立取得した digest の JSON が同じ公開記録を指すことを確認する |
+| `CANDIDATE-U-HPR-024` | Pack C1 の `Source-Commit` が欠落・複数・形式不正、指定 commit 未取得、または source checkout が別 SHA。各試行で1条件だけ変える | build 前に拒否する。候補 artifact・provider 起動・Release 作成は0。証跡は拒否された Pack C1 と取得できた source SHA を示す |
+| `CANDIDATE-U-HPR-025` | `selectPackBuildInputs` が対象一覧を返せない、Pack C1 の blob が欠落、または対象 blob の OID が1件不一致。最後の例では作業木のファイルを正しい bytes にそろえる | committed blob のみを読み、`package` 前に拒否する。正例は全件一致、両 SHA・対象件数・path ごとの両 OID と判定を保存したときだけ build へ進む |
+
+## 完了 run の証跡
+
+workflow run URL/event、candidate tag/ref/Pack C2、Pack C1 と source SHA、前版 public record URL/tag、C1
+`harness-check` 結果、candidate manifest/provenance identity、5 asset 名と
+SHA-256、外部 anchor、Windows consumer identity、upgrade/rollback/fresh の
+結果、両 consumer の 005B evidence、各 invocation の `--max-turns` と累積
+provider 起動数、publication 結果、独立取得した public asset digest を記録
+する。provider credentials と個人情報は記録しない。必須結果が全て存在し、
+PASS かつ同一 tag/Pack C2/source SHA に束縛される場合のみ run を完了とする。
+
+## 実行可能 test への昇格
+
+各候補は同番号の `U-HPR-*` assertion として workflow contract check または
+focused workflow/orchestrator test に昇格する。静的検査は実 workflow source の
+trigger、permission、Environment、secret reference、job dependency、固定 budget
+を読む。orchestrator test は ref 解決、前版 record admission、artifact set/digest、
+consumer 分離、rollback byte check、公開拒否、同 tag immutable、public retrieval
+を独立に観測する。real Windows hosted run は provider と consumer の証跡を担い、
+mock test を実 Claude CLI の証明としない。本書に Linux 実行を追加しない。
