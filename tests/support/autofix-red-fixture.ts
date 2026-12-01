@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
+import { removeTestTree } from "./temp-tree.ts";
 
 /**
  * FR-084 / AC-100 の Red 用 fixture。凍結済み L6 `autofix-before-fail.md` の CLI 契約
@@ -201,35 +202,39 @@ export interface RunOptions {
  * (未実装のコマンドが「何も変えなかった」ことを理由に通ってしまわないため)。
  */
 export function runAutofix(dir: string, args: string[], options: RunOptions = {}): AutofixRun {
-  const traceFile = options.trace
-    ? join(mkdtempSync(join(tmpdir(), "utautofix-trace-")), "git.log")
-    : "";
-  const run = spawnSync("node", [cliPath, "autofix", "--json", ...args], {
-    cwd: dir,
-    encoding: "utf8",
-    env: options.trace ? { ...gitEnv, GIT_TRACE: traceFile } : gitEnv,
-    windowsHide: true,
-    maxBuffer: 16 * 1024 * 1024,
-  });
-  let parsed: unknown = null;
+  const traceDir = options.trace ? mkdtempSync(join(tmpdir(), "utautofix-trace-")) : "";
+  const traceFile = traceDir === "" ? "" : join(traceDir, "git.log");
   try {
-    parsed = JSON.parse(run.stdout);
-  } catch {
-    parsed = null;
+    const run = spawnSync("node", [cliPath, "autofix", "--json", ...args], {
+      cwd: dir,
+      encoding: "utf8",
+      env: options.trace ? { ...gitEnv, GIT_TRACE: traceFile } : gitEnv,
+      windowsHide: true,
+      maxBuffer: 16 * 1024 * 1024,
+    });
+    let parsed: unknown = null;
+    try {
+      parsed = JSON.parse(run.stdout);
+    } catch {
+      parsed = null;
+    }
+    const detail = `exit=${run.status} stdout=${run.stdout.slice(0, 300)} stderr=${run.stderr.slice(0, 300)}`;
+    const problems = parsed === null ? ["stdout is not JSON"] : validateResultShape(parsed);
+    if (problems.length > 0) {
+      throw new Error(
+        `autofix did not return a valid ${AUTOFIX_SCHEMA} (${problems.join(", ")}): ${detail}`,
+      );
+    }
+    const gitTrace =
+      traceFile !== "" && existsSync(traceFile) ? readFileSync(traceFile, "utf8") : "";
+    return {
+      status: run.status,
+      stdout: run.stdout,
+      stderr: run.stderr,
+      result: parsed as AutofixResult,
+      gitTrace,
+    };
+  } finally {
+    if (traceDir !== "") removeTestTree(traceDir);
   }
-  const detail = `exit=${run.status} stdout=${run.stdout.slice(0, 300)} stderr=${run.stderr.slice(0, 300)}`;
-  const problems = parsed === null ? ["stdout is not JSON"] : validateResultShape(parsed);
-  if (problems.length > 0) {
-    throw new Error(
-      `autofix did not return a valid ${AUTOFIX_SCHEMA} (${problems.join(", ")}): ${detail}`,
-    );
-  }
-  const gitTrace = traceFile !== "" && existsSync(traceFile) ? readFileSync(traceFile, "utf8") : "";
-  return {
-    status: run.status,
-    stdout: run.stdout,
-    stderr: run.stderr,
-    result: parsed as AutofixResult,
-    gitTrace,
-  };
 }
