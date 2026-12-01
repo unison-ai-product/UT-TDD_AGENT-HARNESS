@@ -38,8 +38,10 @@ export interface AcceptanceHumanStepResult {
 export interface VerifierResolver {
   fileExists(path: string): boolean;
   fileCites(path: string, atId: string): boolean;
-  /** oracle ID・AT ID が定義されている行 (L7・L12 の文書)。 */
+  /** oracle ID・AT ID を表の 1 列目で定義している行 (L7・L12 の文書)。参照しているだけの行は含めない。 */
   definitionLines(id: string): string[];
+  /** その AT ID を、tests/ か L7 の文書が引用しているか (command の対応付け)。 */
+  citedByTestsOrDesign(atId: string): boolean;
   jobExists(name: string): boolean;
 }
 
@@ -58,6 +60,7 @@ const HUMAN_PHRASE = new RegExp(
 );
 const COMMAND = /^(?:ut-tdd|claude -p|vitest|node)(?:\s|$)/;
 const FILE_PATH = /^[\w./-]+\.(?:ts|tsx|js|mjs|cjs)$/;
+const TEST_FILE = /^tests\/.+\.test\.[cm]?[jt]sx?$/;
 const ID_REF = /^(?:CANDIDATE-)?U-[A-Z0-9-]+$|^AT-[A-Za-z0-9-]+$/;
 const AT_ID_CELL = /^AT-[A-Za-z0-9-]+$/;
 const REASON = /#\d+|再現できない|再現不能/;
@@ -127,14 +130,18 @@ interface RefOutcome {
 }
 
 function resolveRef(ref: string, atId: string, resolver: VerifierResolver): RefOutcome {
-  if (COMMAND.test(ref)) return { resolved: true, bound: true };
+  if (COMMAND.test(ref)) return { resolved: true, bound: resolver.citedByTestsOrDesign(atId) };
   if (FILE_PATH.test(ref)) {
-    const exists = resolver.fileExists(ref);
+    const exists = TEST_FILE.test(ref) && resolver.fileExists(ref);
     return { resolved: exists, bound: exists && resolver.fileCites(ref, atId) };
   }
   if (ID_REF.test(ref)) {
     const defs = resolver.definitionLines(ref);
-    return { resolved: defs.length > 0, bound: defs.some((text) => citesAtId(text, atId)) };
+    const isAt = AT_ID_CELL.test(ref);
+    return {
+      resolved: defs.length > 0,
+      bound: !isAt && defs.some((text) => citesAtId(text, atId)),
+    };
   }
   return { resolved: resolver.jobExists(ref), bound: false };
 }
@@ -170,14 +177,17 @@ interface TableRow {
 function checkAtRow(row: TableRow, ctx: RowContext): void {
   const { cells, line, raw } = row;
   const { table, add, resolver } = ctx;
-  const atId = cells[table.atCol] ?? "";
+  const atId = (cells[table.atCol] ?? "").replaceAll("`", "").trim();
   if (!AT_ID_CELL.test(atId)) return;
   const stepText =
     table.stepCol >= 0
       ? (cells[table.stepCol] ?? "")
       : cells.filter((_, i) => i !== table.atCol && i !== table.verifierCol).join(" ");
   for (const step of splitSteps(stepText)) {
-    if (codeSpans(step).length === 0) add(line, "step_without_executable", raw);
+    const executable = codeSpans(step).some((span) =>
+      resolver ? resolveRef(span, atId, resolver).resolved : COMMAND.test(span),
+    );
+    if (!executable) add(line, "step_without_executable", raw);
   }
   const verifierText =
     table.verifierCol >= 0
@@ -193,7 +203,11 @@ function checkAtRow(row: TableRow, ctx: RowContext): void {
     add(line, "unresolvable_verifier", raw);
     return;
   }
-  if (!resolver) return;
+  if (!resolver) {
+    // 参照を解決できないので、検証成功として扱わない。
+    add(line, "unresolvable_verifier", raw);
+    return;
+  }
   const outcomes = refs.map((ref) => resolveRef(ref, atId, resolver));
   if (outcomes.some((outcome) => !outcome.resolved)) {
     add(line, "unresolvable_verifier", raw);
@@ -273,16 +287,47 @@ function ciJobs(repoRoot: string): Set<string> {
   return jobs;
 }
 
+function firstCell(line: string): string {
+  return isTableRow(line) ? (splitCells(line)[0] ?? "").replaceAll("`", "").trim() : "";
+}
+
+function collectTestFiles(dir: string, found: string[]): string[] {
+  if (!existsSync(dir)) return found;
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = join(dir, entry.name);
+    if (entry.isDirectory()) collectTestFiles(full, found);
+    else if (/\.[cm]?[jt]sx?$/.test(entry.name)) found.push(full);
+  }
+  return found;
+}
+
+function citedAtIds(repoRoot: string, designLines: string[]): Set<string> {
+  const ids = new Set<string>();
+  const texts = collectTestFiles(join(repoRoot, "tests"), []).map((file) =>
+    readFileSync(file, "utf8"),
+  );
+  for (const text of [...texts, designLines.join("\n")]) {
+    for (const match of text.matchAll(/AT-[A-Za-z0-9-]+/g)) ids.add(match[0].replace(/-+$/, ""));
+  }
+  return ids;
+}
+
 function buildResolver(repoRoot: string): VerifierResolver {
   const defs = readDocs(repoRoot, /^L(?:7|12)-.*\.md$/).flatMap((doc) => doc.text.split("\n"));
+  const designLines = readDocs(repoRoot, /^L7-.*\.md$/).flatMap((doc) => doc.text.split("\n"));
   const jobs = ciJobs(repoRoot);
+  let cited: Set<string> | undefined;
   return {
     fileExists: (path) => existsSync(join(repoRoot, path)),
     fileCites: (path, atId) => {
       const full = join(repoRoot, path);
       return existsSync(full) && citesAtId(readFileSync(full, "utf8"), atId);
     },
-    definitionLines: (id) => defs.filter((line) => line.includes(id)),
+    definitionLines: (id) => defs.filter((line) => firstCell(line) === id),
+    citedByTestsOrDesign: (atId) => {
+      cited ??= citedAtIds(repoRoot, designLines);
+      return cited.has(atId);
+    },
     jobExists: (name) => jobs.has(name),
   };
 }

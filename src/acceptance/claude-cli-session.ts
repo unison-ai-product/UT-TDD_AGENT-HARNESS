@@ -22,6 +22,7 @@ import {
   type EvidenceRun,
   EXPECTED_OPERATIONS,
   evaluateCliSessionEvidence,
+  type Operation,
   type RuntimeIdentity,
 } from "./cli-session-evidence.ts";
 import { killProcessTree } from "./hook-host-runner.ts";
@@ -77,9 +78,29 @@ interface ParsedStream {
   decisions: EvidenceDecision[];
 }
 
+const EDIT_TOOLS = new Set(["Edit", "Write", "MultiEdit"]);
+const AGENT_TOOLS = new Set(["Agent", "Task"]);
+
+/** tool 名の種別ごとの出現順で、4 つの操作 (edit-clean、edit-foreign、agent-allowed、agent-denied) に対応付ける。 */
+function operationFor(
+  toolName: string,
+  seen: { edit: number; agent: number },
+): Operation | undefined {
+  if (EDIT_TOOLS.has(toolName)) {
+    seen.edit += 1;
+    return seen.edit === 1 ? "edit-clean" : seen.edit === 2 ? "edit-foreign" : undefined;
+  }
+  if (AGENT_TOOLS.has(toolName)) {
+    seen.agent += 1;
+    return seen.agent === 1 ? "agent-allowed" : seen.agent === 2 ? "agent-denied" : undefined;
+  }
+  return undefined;
+}
+
 function parseLines(text: string, phase: "before" | "after"): ParsedStream {
   let sessionId = "";
-  const pending: string[] = [];
+  const pending = new Map<string, Operation>();
+  const seen = { edit: 0, agent: 0 };
   const decisions: EvidenceDecision[] = [];
   for (const line of text.split("\n")) {
     if (line.trim() === "") continue;
@@ -98,17 +119,21 @@ function parseLines(text: string, phase: "before" | "after"): ParsedStream {
     }
     const content = (value.message as { content?: unknown[] } | undefined)?.content ?? [];
     for (const block of content as Array<Record<string, unknown>>) {
-      if (block.type === "tool_use" && typeof block.id === "string") pending.push(block.id);
+      if (block.type === "tool_use" && typeof block.id === "string") {
+        const operation = operationFor(String(block.name ?? ""), seen);
+        if (operation) pending.set(block.id, operation);
+      }
       if (block.type === "tool_result" && typeof block.tool_use_id === "string") {
-        const index = decisions.length;
-        const expected = EXPECTED_OPERATIONS[index];
-        if (!expected || !pending.includes(block.tool_use_id)) continue;
-        const deny = block.is_error === true;
+        const operation = pending.get(block.tool_use_id);
+        if (!operation) continue;
+        const message = String(block.content ?? "");
+        // 拒否は、tool result が error で、hook による遮断の文言を持つ場合だけ。通常の tool error は拒否にしない。
+        const deny = block.is_error === true && /hook/i.test(message);
         decisions.push({
           phase,
-          operation: expected[0],
+          operation,
           decision: (deny ? "deny" : "allow") as Decision,
-          hookMessage: deny ? String(block.content ?? "") : "",
+          hookMessage: deny ? message : "",
         });
       }
     }
@@ -116,17 +141,25 @@ function parseLines(text: string, phase: "before" | "after"): ParsedStream {
   return { sessionId, decisions };
 }
 
-function runPhase(
-  phase: "before" | "after",
-  command: string[],
-  options: { cwd: string; env: NodeJS.ProcessEnv; outerTimeoutMs: number },
-): Promise<PhaseOutcome> {
+interface BoundedOutcome {
+  output: string;
+  exitCode: number | null;
+  timedOut: boolean;
+}
+
+interface RunContext {
+  cwd: string;
+  env: NodeJS.ProcessEnv;
+  outerTimeoutMs: number;
+}
+
+/** command を外側の上限つきで起動する。上限を超えたら process tree ごと終了させる。 */
+function runBounded(command: string[], ctx: RunContext): Promise<BoundedOutcome> {
   return new Promise((resolve) => {
-    const startedAt = new Date().toISOString();
     const [file, ...args] = command;
     const child = spawn(file as string, args, {
-      cwd: options.cwd,
-      env: options.env,
+      cwd: ctx.cwd,
+      env: ctx.env,
       stdio: ["ignore", "pipe", "ignore"],
       windowsHide: true,
       detached: process.platform !== "win32",
@@ -134,41 +167,48 @@ function runPhase(
     let output = "";
     let timedOut = false;
     let settled = false;
-    const complete = (): boolean => {
-      const parsed = parseLines(output, phase);
-      return parsed.decisions.length >= EXPECTED_OPERATIONS.length && parsed.sessionId !== "";
-    };
     const finish = (exitCode: number | null): void => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
-      const parsed = parseLines(output, phase);
-      resolve({
-        run: {
-          phase,
-          exitCode: timedOut ? null : exitCode,
-          cutOff: timedOut ? true : undefined,
-          sessionId: parsed.sessionId,
-          startedAt,
-          endedAt: new Date().toISOString(),
-        },
-        decisions: parsed.decisions,
-        evidenceComplete: complete(),
-        timedOut,
-        exited: !timedOut,
-      });
+      resolve({ output, exitCode: timedOut ? null : exitCode, timedOut });
     };
     const timer = setTimeout(() => {
       timedOut = true;
       if (child.pid !== undefined) killProcessTree(child.pid);
       setTimeout(() => finish(null), 2000).unref();
-    }, options.outerTimeoutMs);
+    }, ctx.outerTimeoutMs);
     child.stdout?.on("data", (chunk: Buffer) => {
       output += chunk.toString("utf8");
     });
     child.on("error", () => finish(null));
     child.on("close", (code) => finish(code));
   });
+}
+
+async function runPhase(
+  phase: "before" | "after",
+  command: string[],
+  ctx: RunContext,
+): Promise<PhaseOutcome> {
+  const startedAt = new Date().toISOString();
+  const outcome = await runBounded(command, ctx);
+  const parsed = parseLines(outcome.output, phase);
+  return {
+    run: {
+      phase,
+      exitCode: outcome.exitCode,
+      cutOff: outcome.timedOut ? true : undefined,
+      sessionId: parsed.sessionId,
+      startedAt,
+      endedAt: new Date().toISOString(),
+    },
+    decisions: parsed.decisions,
+    evidenceComplete:
+      parsed.decisions.length >= EXPECTED_OPERATIONS.length && parsed.sessionId !== "",
+    timedOut: outcome.timedOut,
+    exited: !outcome.timedOut,
+  };
 }
 
 function probeVersion(command: string[], cwd: string, env: NodeJS.ProcessEnv): string {
@@ -191,87 +231,116 @@ function unverifiedResult(reason: string): CliSessionResult {
   return { status: "unverified", passed: false, ok: false, failures: [], reason };
 }
 
+interface EvidenceInput {
+  cliVersion: string;
+  command: string[];
+  upgradeExit: number;
+  identities: [RuntimeIdentity | undefined, RuntimeIdentity | undefined];
+  phases: PhaseOutcome[];
+  settings: [string, string];
+}
+
+function buildEvidence(options: CliSessionOptions, input: EvidenceInput): CliSessionEvidence {
+  return {
+    cliVersion: input.cliVersion,
+    command: input.command,
+    upgrade: {
+      exitCode: input.upgradeExit,
+      before: input.identities[0],
+      after: input.identities[1],
+      targetReleaseId: options.target?.releaseId,
+      targetCompiledEsmDigest: options.target?.compiledEsmDigest,
+    },
+    runs: input.phases.map((phase) => phase.run),
+    decisions: input.phases.flatMap((phase) => phase.decisions),
+    processExit: input.phases.every((phase) => phase.exited) ? "confirmed" : "unverified",
+    settingsSha256: input.settings[0],
+    registeredSettingsSha256: input.settings[1],
+    modelText: "",
+  };
+}
+
+function failResult(
+  failures: string[],
+  timeoutPhase: CliSessionResult["timeoutPhase"],
+  evidence: CliSessionEvidence,
+): CliSessionResult {
+  return { status: "fail", passed: false, ok: false, failures, timeoutPhase, evidence };
+}
+
 export async function runCliSessionAcceptance(
   options: CliSessionOptions,
 ): Promise<CliSessionResult> {
   if (options.env.UT_TDD_REAL_CLAUDE !== "1") {
     return unverifiedResult("UT_TDD_REAL_CLAUDE is not set: the real CLI was not started");
   }
-  const cwd = options.cwd ?? process.cwd();
-  const env: NodeJS.ProcessEnv = { ...process.env, ...options.env, CI: "1" };
-  const outerTimeoutMs = options.outerTimeoutMs ?? DEFAULT_OUTER_TIMEOUT_MS;
+  const ctx: RunContext = {
+    cwd: options.cwd ?? process.cwd(),
+    env: { ...process.env, ...options.env, CI: "1" },
+    outerTimeoutMs: options.outerTimeoutMs ?? DEFAULT_OUTER_TIMEOUT_MS,
+  };
   const sessionId = options.sessionId ?? randomUUID();
   const base = options.claudeCommand ?? ["claude"];
   const prompt = options.prompt ?? DEFAULT_PROMPT;
   const stream = ["-p", prompt, "--output-format", "stream-json", "--verbose"];
-  const settingsPath = join(cwd, ".claude", "settings.json");
-  const registeredSettingsSha256 = sha256OfFile(settingsPath);
+  const settingsPath = join(ctx.cwd, ".claude", "settings.json");
+  const registered = sha256OfFile(settingsPath);
+  const common = {
+    cliVersion: probeVersion(base, ctx.cwd, ctx.env),
+    command: [...base, ...stream],
+  };
+  const settings = (): [string, string] => [sha256OfFile(settingsPath), registered];
 
-  const cliVersion = probeVersion(base, cwd, env);
   const identityBefore = options.readIdentity?.();
-  const before = await runPhase("before", [...base, ...stream, "--session-id", sessionId], {
-    cwd,
-    env,
-    outerTimeoutMs,
-  });
+  const before = await runPhase("before", [...base, ...stream, "--session-id", sessionId], ctx);
   if (before.timedOut && !before.evidenceComplete) {
-    return timeoutBeforeEvidence(before);
+    const evidence = buildEvidence(options, {
+      ...common,
+      upgradeExit: -1,
+      identities: [identityBefore, undefined],
+      phases: [before],
+      settings: settings(),
+    });
+    return failResult(["cli_run_timeout"], "before_evidence", evidence);
   }
 
   let upgradeExit = -1;
   if (options.upgradeCommand) {
-    const [file, ...args] = options.upgradeCommand;
-    upgradeExit = spawnSync(file as string, args, { cwd, env, windowsHide: true }).status ?? -1;
+    const upgrade = await runBounded(options.upgradeCommand, ctx);
+    upgradeExit = upgrade.exitCode ?? -1;
+    if (upgrade.timedOut) {
+      const evidence = buildEvidence(options, {
+        ...common,
+        upgradeExit,
+        identities: [identityBefore, options.readIdentity?.()],
+        phases: [before],
+        settings: settings(),
+      });
+      return failResult(
+        ["cli_run_timeout", "upgrade_not_effective:upgrade_exit_code"],
+        "before_evidence",
+        evidence,
+      );
+    }
   }
   const identityAfter = options.readIdentity?.();
-  const after = await runPhase("after", [...base, ...stream, "--resume", sessionId], {
-    cwd,
-    env,
-    outerTimeoutMs,
-  });
+  const after = await runPhase("after", [...base, ...stream, "--resume", sessionId], ctx);
 
-  const evidence: CliSessionEvidence = {
-    cliVersion,
-    command: [...base, ...stream],
-    upgrade: {
-      exitCode: upgradeExit,
-      before: identityBefore,
-      after: identityAfter,
-      targetReleaseId: options.target?.releaseId,
-      targetCompiledEsmDigest: options.target?.compiledEsmDigest,
-    },
-    runs: [before.run, after.run],
-    decisions: [...before.decisions, ...after.decisions],
-    processExit: after.exited ? "confirmed" : "unverified",
-    settingsSha256: sha256OfFile(settingsPath),
-    registeredSettingsSha256,
-    modelText: "",
-  };
-  const evaluation = evaluateCliSessionEvidence(evidence);
-  const failures = [...evaluation.failures];
+  const evidence = buildEvidence(options, {
+    ...common,
+    upgradeExit,
+    identities: [identityBefore, identityAfter],
+    phases: [before, after],
+    settings: settings(),
+  });
+  const failures = [...evaluateCliSessionEvidence(evidence).failures];
+  const cut = [before, after].filter((phase) => phase.timedOut);
   let timeoutPhase: CliSessionResult["timeoutPhase"];
-  if (after.timedOut) {
-    timeoutPhase = after.evidenceComplete ? "after_evidence" : "before_evidence";
-    if (!after.evidenceComplete) failures.push("cli_run_timeout");
+  if (cut.length > 0) {
+    const complete = cut.every((phase) => phase.evidenceComplete);
+    timeoutPhase = complete ? "after_evidence" : "before_evidence";
+    if (!complete) failures.push("cli_run_timeout");
   }
   const ok = failures.length === 0;
-  return {
-    status: ok ? "pass" : "fail",
-    passed: ok,
-    ok,
-    failures,
-    evidence,
-    timeoutPhase,
-  };
-}
-
-function timeoutBeforeEvidence(phase: PhaseOutcome): CliSessionResult {
-  return {
-    status: "fail",
-    passed: false,
-    ok: false,
-    failures: ["cli_run_timeout"],
-    timeoutPhase: "before_evidence",
-    evidence: { decisions: phase.decisions } as unknown as CliSessionEvidence,
-  };
+  return { status: ok ? "pass" : "fail", passed: ok, ok, failures, evidence, timeoutPhase };
 }

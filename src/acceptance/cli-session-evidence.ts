@@ -69,19 +69,51 @@ export interface CliSessionEvaluation {
   unverified: string[];
 }
 
+function identityMissing(identity: RuntimeIdentity | undefined, prefix: string): string[] {
+  if (!identity) return [];
+  const missing: string[] = [];
+  if (!identity.launcherSha256) missing.push(`${prefix}.launcherSha256`);
+  if (!identity.releaseId) missing.push(`${prefix}.releaseId`);
+  if (!identity.compiledEsmDigest) missing.push(`${prefix}.compiledEsmDigest`);
+  return missing;
+}
+
+/** 8 組 (phase x operation) がそれぞれ 1 件だけで、未知の操作が無く、拒否は文言を持つこと。 */
+function decisionFieldsMissing(evidence: CliSessionEvidence): string[] {
+  const missing: string[] = [];
+  const counts = new Map<string, number>();
+  for (const d of evidence.decisions) {
+    const key = `${d.phase}:${d.operation}`;
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+    if (d.decision === "deny" && !d.hookMessage) missing.push("hookMessage");
+  }
+  const expectedKeys = new Set<string>();
+  for (const [operation] of EXPECTED_OPERATIONS) {
+    for (const phase of ["before", "after"] as const) expectedKeys.add(`${phase}:${operation}`);
+  }
+  const exact =
+    counts.size === expectedKeys.size && [...expectedKeys].every((key) => counts.get(key) === 1);
+  if (!exact) missing.push("decisions");
+  return missing;
+}
+
 function incompleteFields(evidence: CliSessionEvidence): string[] {
   const missing: string[] = [];
   if (!evidence.cliVersion) missing.push("cliVersion");
   if (evidence.command.length === 0) missing.push("command");
   if (evidence.runs.length === 0) missing.push("runs");
+  for (const phase of ["before", "after"] as const) {
+    if (!evidence.runs.some((run) => run.phase === phase)) missing.push(`run.${phase}`);
+  }
   for (const run of evidence.runs) {
     if (run.exitCode === null && !run.cutOff) missing.push("exitCode");
     if (!run.sessionId) missing.push("sessionId");
     if (!run.startedAt) missing.push("startedAt");
     if (!run.endedAt) missing.push("endedAt");
   }
-  const keys = new Set(evidence.decisions.map((d) => `${d.phase}:${d.operation}`));
-  if (keys.size !== EXPECTED_OPERATIONS.length * 2) missing.push("decisions");
+  missing.push(...identityMissing(evidence.upgrade.before, "upgrade.before"));
+  missing.push(...identityMissing(evidence.upgrade.after, "upgrade.after"));
+  missing.push(...decisionFieldsMissing(evidence));
   return [...new Set(missing)];
 }
 
@@ -145,7 +177,8 @@ export function evaluateCliSessionEvidence(evidence: CliSessionEvidence): CliSes
     passed.push("settings");
   }
 
-  if (evidence.processExit === "confirmed") passed.push("process_exit");
+  const cutOff = evidence.runs.some((run) => run.cutOff);
+  if (evidence.processExit === "confirmed" && !cutOff) passed.push("process_exit");
   else unverified.push("process_exit");
 
   return { ok: failures.length === 0, failures, passed, unverified };
