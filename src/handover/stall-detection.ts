@@ -18,6 +18,8 @@ const MS_PER_MIN = 60_000;
 const DO_NOT_MERGE_LABEL = "do-not-merge";
 const LANE_LABEL_PATTERN = /^lane:([a-z][a-z0-9-]*)$/;
 const LANE_REQUEST_PATTERN = /^lane-request: to=([a-z][a-z0-9-]*)$/;
+// 行頭 3 桁までの空白に続く、同じ文字 (` か ~) 3 つ以上の並び。続きは info 文字列か空白。
+const FENCE_PATTERN = /^ {0,3}(`{3,}|~{3,})(.*)$/;
 const LANE_REPLY_PATTERN = /^lane-reply: from=([a-z][a-z0-9-]*)$/;
 const ZONED_TIMESTAMP_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$/;
 
@@ -162,10 +164,15 @@ function compareRequestsNewestFirst(left: ReviewRequest, right: ReviewRequest): 
 
 /**
  * L6 §4 注: review-dispatch の受領条件と同じ。memoryId・pr・head・reviewRevision が依頼と一致し、
- * 別 family で、依頼以後の verdict。review-dispatch の検証は 40 桁 head などを要求するため、
- * 条件だけを同じにしてここで判定する。
+ * 別 family で、依頼以後・現在以前の verdict。review-dispatch の検証は 40 桁 head や
+ * FLAG の blockingFindings を要求し、凍結済みの oracle の入力 (head `H1`、findings 無しの FLAG) と
+ * 合わないため、受領の対応づけの条件だけを同じにしてここで判定する。
  */
-function validVerdicts(request: ReviewRequest, receipts: ReviewReceipt[]): ReviewReceipt[] {
+function validVerdicts(
+  request: ReviewRequest,
+  receipts: ReviewReceipt[],
+  nowMs: number,
+): ReviewReceipt[] {
   const requestedAt = parseTime(request.requestedAt);
   if (requestedAt === undefined) return [];
   return receipts
@@ -179,7 +186,8 @@ function validVerdicts(request: ReviewRequest, receipts: ReviewReceipt[]): Revie
         receipt.reviewRevision === request.reviewRevision &&
         receipt.reviewerFamily !== request.authorFamily &&
         at !== undefined &&
-        at >= requestedAt
+        at >= requestedAt &&
+        at <= nowMs
       );
     })
     .sort(
@@ -228,7 +236,9 @@ function reviewStalls(
     .filter((request) => request.exactHead === pr.headSha)
     .sort(compareRequestsNewestFirst)[0];
   if (current === undefined) {
-    const staleReceipt = receipts.some((receipt) => receipt.head !== pr.headSha);
+    const staleReceipt = receipts.some(
+      (receipt) => receipt.kind === "verdict" && receipt.head !== pr.headSha,
+    );
     if (stale.length === 0 && !staleReceipt) return [];
     const author = [...stale].sort(compareRequestsNewestFirst)[0]?.authorFamily;
     const lane = author === undefined ? "unassigned" : String(author);
@@ -243,7 +253,7 @@ function reviewStalls(
       ),
     ];
   }
-  const verdict = validVerdicts(current, receipts)[0];
+  const verdict = validVerdicts(current, receipts, nowMs)[0];
   if (verdict === undefined) {
     const lane = laneOf(current.authorFamily);
     const threshold = DEFAULT_REVIEW_DISPATCH_SLA.verdictMinutes;
@@ -284,14 +294,24 @@ interface Mark {
 function marksOf(comments: StallComment[]): Mark[] {
   const marks: Mark[] = [];
   for (const entry of comments) {
-    let inFence = false;
+    let fence: { char: string; length: number } | undefined;
     for (const rawLine of String(entry.body).split("\n")) {
       const line = rawLine.replace(/\r$/, "");
-      if (line.trimStart().startsWith("```")) {
-        inFence = !inFence;
+      const marker = FENCE_PATTERN.exec(line);
+      if (fence === undefined) {
+        if (marker?.[1]) {
+          fence = { char: marker[1].charAt(0), length: marker[1].length };
+          continue;
+        }
+      } else {
+        const closes =
+          marker?.[1] !== undefined &&
+          marker[1].charAt(0) === fence.char &&
+          marker[1].length >= fence.length &&
+          marker[2]?.trim() === "";
+        if (closes) fence = undefined;
         continue;
       }
-      if (inFence) continue;
       const request = LANE_REQUEST_PATTERN.exec(line);
       if (request?.[1])
         marks.push({ kind: "request", lane: request[1], at: parseTime(entry.createdAt) });
@@ -336,7 +356,7 @@ function compareItems(left: StallItem, right: StallItem): number {
     KIND_ORDER.indexOf(left.kind) - KIND_ORDER.indexOf(right.kind) ||
     right.elapsedMin - left.elapsedMin ||
     left.subject.number - right.subject.number ||
-    compareText(left.subject.type, right.subject.type) ||
+    (left.subject.type === right.subject.type ? 0 : left.subject.type === "pr" ? -1 : 1) ||
     compareText(left.lane, right.lane)
   );
 }
@@ -352,8 +372,7 @@ export function detectStalls(input: StallInput, nowMs: number): StallItem[] {
     const receipts = input.reviewReceipts.filter((receipt) => receipt.pr === pr.number);
     const review = reviewStalls(pr, requests, receipts, limits, nowMs);
     found.push(...review);
-    const hasHeadMismatch = review.some((item) => item?.kind === "head-mismatch");
-    if (requests.length === 0 && !hasHeadMismatch && !pr.isDraft) {
+    if (requests.length === 0 && !pr.isDraft) {
       const start = parseTime(pr.readyAt);
       found.push(
         makeItem(
