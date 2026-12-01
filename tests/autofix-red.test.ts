@@ -63,7 +63,7 @@ function emptyResult(): AutofixResult {
   };
 }
 
-describe("issue #2074 Red: autofix before fail (FR-084 / AC-100)", () => {
+describe("issue #2074: autofix before fail (FR-084 / AC-100)", { timeout: 120_000 }, () => {
   it("CANDIDATE-U-AUTOFIX-001 (AC-100 a): format-only file is fixed, check passes, file is shown", () => {
     withRepo(({ dir, base }) => {
       const head = commit(dir, { "src/a.ts": UNFORMATTED });

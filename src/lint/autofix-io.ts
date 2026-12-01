@@ -193,14 +193,21 @@ function backupsFor(root: string, path: string): string[] {
     .map((name) => (dirname(path) === "." ? name : `${dirname(path)}/${name}`));
 }
 
+export interface WriteHooks {
+  beforeWrite?: () => void;
+  afterRename?: () => void;
+  afterLink?: () => void;
+}
+
 type WriteOutcome = "fixed" | "skippedChanged" | "conflict" | "failed";
 
 /** §4 の 5。他者の編集を上書きしない書き込み。成功時は退避を残して `backup` に載せる。 */
-function writeWithBackup(
+export function writeWithBackup(
   abs: string,
   text: string,
   evalHash: string,
   eol: "lf" | "crlf",
+  hooks: WriteHooks = {},
 ): { outcome: WriteOutcome; backup?: string } {
   const current = existsSync(abs) ? sha256(readFileSync(abs)) : "";
   if (current !== evalHash) return { outcome: "skippedChanged" };
@@ -208,8 +215,10 @@ function writeWithBackup(
   const tmp = `${abs}.autofix-tmp.${id}`;
   const backup = `${abs}.autofix-orig.${evalHash.slice(0, 12)}.${id}`;
   try {
+    hooks.beforeWrite?.();
     writeFileSync(tmp, eol === "crlf" ? text.replaceAll("\n", "\r\n") : text);
     renameSync(abs, backup);
+    hooks.afterRename?.();
   } catch {
     rmSync(tmp, { force: true });
     return { outcome: "failed" };
@@ -221,6 +230,7 @@ function writeWithBackup(
       return { outcome: "conflict", backup };
     }
     linkSync(tmp, abs);
+    hooks.afterLink?.();
     unlinkSync(tmp);
     return { outcome: "fixed", backup };
   } catch {
