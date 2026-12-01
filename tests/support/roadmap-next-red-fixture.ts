@@ -1,7 +1,16 @@
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
+import { removeTestTree } from "./temp-tree.ts";
 
 /**
  * issue #2111 (FR-082 / AC-098) Red の fixture。凍結済み L6 `roadmap-next.md` の型 (§3、§5) と
@@ -250,13 +259,43 @@ export interface CliRun {
   status: number | null;
   stdout: string;
   stderr: string;
+  /** fake の gh が受けた呼び出し (取得を試みたか)。 */
+  ghCalls: string[];
 }
 
-/** project root = temp dir。PATH から `gh` を外し、GitHub を読めない状態を作る。 */
-export function makeProject(): { dir: string; emptyBin: string } {
+let fakeBin: string | undefined;
+
+/**
+ * 呼ばれた回数を記録して常に失敗する fake の gh を置いた directory (test file で 1 つ)。
+ * Windows では node.exe の copy を `gh.exe` にし、`NODE_OPTIONS --require` の logger が
+ * 「実行 file の名前が gh」のときだけ引数を `GH_LOG` へ追記する。
+ */
+export function fakeGhBin(): string {
+  if (fakeBin !== undefined) return fakeBin;
+  const bin = mkdtempSync(join(tmpdir(), "utrmnext-bin-"));
+  writeFileSync(
+    join(bin, "gh-log.cjs"),
+    'const p=require("node:path");if(/^gh(\\.exe)?$/i.test(p.basename(process.execPath))&&process.env.GH_LOG)require("node:fs").appendFileSync(process.env.GH_LOG,process.argv.slice(1).join(" ")+"\\n");\n',
+  );
+  if (process.platform === "win32") {
+    copyFileSync(process.execPath, join(bin, "gh.exe"));
+  } else {
+    writeFileSync(join(bin, "gh"), '#!/bin/sh\necho "$@" >> "$GH_LOG"\nexit 1\n');
+    chmodSync(join(bin, "gh"), 0o755);
+  }
+  fakeBin = bin;
+  return bin;
+}
+
+export function cleanupFakeGh(): void {
+  if (fakeBin !== undefined) removeTestTree(fakeBin);
+  fakeBin = undefined;
+}
+
+/** project root = temp dir。PATH は fake の gh だけで、取得は必ず失敗し、呼び出しが記録される。 */
+export function makeProject(): { dir: string; ghLog: string } {
   const dir = mkdtempSync(join(tmpdir(), "utrmnext-"));
-  const emptyBin = mkdtempSync(join(tmpdir(), "utrmnext-bin-"));
-  return { dir, emptyBin };
+  return { dir, ghLog: join(dir, ".gh-calls.log") };
 }
 
 export function writeProjectFile(dir: string, path: string, text: string): void {
@@ -265,40 +304,61 @@ export function writeProjectFile(dir: string, path: string, text: string): void 
   writeFileSync(full, text);
 }
 
-export function runCli(dir: string, emptyBin: string, args: string[]): CliRun {
+function cliEnv(dir: string, ghLog: string): Record<string, string | undefined> {
   const env: Record<string, string | undefined> = { ...process.env };
   for (const key of Object.keys(env)) if (/^path$/i.test(key)) delete env[key];
-  env.PATH = emptyBin;
+  const bin = fakeGhBin();
+  env.PATH = bin;
   env.CLAUDE_PROJECT_DIR = dir;
+  env.GH_LOG = ghLog;
+  env.NODE_OPTIONS = `--require "${join(bin, "gh-log.cjs").replace(/\\/g, "/")}"`;
   delete env.GH_TOKEN;
   delete env.GITHUB_TOKEN;
+  return env;
+}
+
+function ghCallsOf(ghLog: string): string[] {
+  return existsSync(ghLog)
+    ? readFileSync(ghLog, "utf8")
+        .split("\n")
+        .filter((l) => l !== "")
+    : [];
+}
+
+export function runCli(dir: string, ghLog: string, args: string[]): CliRun {
   const run = spawnSync(process.execPath, [cliPath, "roadmap", "next", ...args], {
     cwd: dir,
     encoding: "utf8",
-    env,
+    env: cliEnv(dir, ghLog),
     timeout: 60_000,
     windowsHide: true,
   });
-  return { status: run.status, stdout: run.stdout ?? "", stderr: run.stderr ?? "" };
+  return {
+    status: run.status,
+    stdout: run.stdout ?? "",
+    stderr: run.stderr ?? "",
+    ghCalls: ghCallsOf(ghLog),
+  };
+}
+
+/** precondition 用: CLI が起動できること (依存の欠落や timeout を、Red の偽の成功と区別する)。 */
+export function runCliHelp(): { error?: Error; status: number | null; stderr: string } {
+  const run = spawnSync(process.execPath, [cliPath, "--help"], {
+    encoding: "utf8",
+    timeout: 60_000,
+    windowsHide: true,
+  });
+  return { error: run.error, status: run.status, stderr: run.stderr ?? "" };
 }
 
 export const ROADMAP_PATH = "docs/governance/roadmap.json";
+/** 内容は読まれない前提の破損した cache (JSON でない)。有効な snapshot の形は L6 が定めていない。 */
 export const SNAPSHOT_PATH = ".ut-tdd/state/roadmap-snapshot.json";
-/**
- * L6 §8 は snapshot の `schema_version` の値を定めていない。fixture は `roadmap-snapshot.v1` と仮定する
- * (Green で L6 が値を固定したら、ここだけ直す)。
- */
-export const SNAPSHOT_SCHEMA = "roadmap-snapshot.v1";
-
-/** 取得に成功したときに保存される snapshot (入力 − lane − nowMs + Envelope の stalls + 取得時刻)。 */
-export function snapshotOf(input: RoadmapNextInput, fetchedAt = "2026-11-30T23:00:00Z"): string {
-  const { lane: _lane, nowMs: _nowMs, ...rest } = input;
-  return JSON.stringify({ schema_version: SNAPSHOT_SCHEMA, fetchedAt, stalls: [], ...rest });
-}
 
 /** command の条件だけを使う正本 (acceptance 台帳に依らず checkRoadmap を通る形)。 */
 export function roadmapJson(roadmap: Roadmap): string {
-  return `${JSON.stringify(roadmap, null, 2)}\n`;
+  return `${JSON.stringify(roadmap, null, 2)}
+`;
 }
 
 /** exit の条件を command に置き換えた正本 (CLI の黒箱用。oracle の台帳を参照しない)。 */

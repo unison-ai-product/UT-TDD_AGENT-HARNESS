@@ -18,9 +18,11 @@
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import * as ts from "typescript";
+import { afterAll, describe, expect, it } from "vitest";
 import { loadIfPresent, moduleLoadState } from "./support/human-free-acceptance-fixtures.ts";
 import {
+  cleanupFakeGh,
   commandOnly,
   DEFAULT_ENVELOPE,
   defaultRoadmap,
@@ -39,11 +41,11 @@ import {
   reorder,
   roadmapJson,
   runCli,
+  runCliHelp,
   type Selection,
   SNAPSHOT_PATH,
   STALLS_UNAVAILABLE_LINE,
   type Stage,
-  snapshotOf,
   UNAVAILABLE_LINE,
   writeProjectFile,
 } from "./support/roadmap-next-red-fixture.ts";
@@ -100,7 +102,8 @@ async function run(input: RoadmapNextInput, envelope: Envelope = DEFAULT_ENVELOP
   };
 }
 
-const lines = (stdout: string): string[] => stdout.replace(/\n+$/, "").split("\n");
+const lines = (stdout: string): string[] =>
+  (stdout.endsWith("\n") ? stdout.slice(0, -1) : stdout).split("\n");
 const spec = (number: number, over: Partial<IssueSpec> = {}): IssueSpec => ({ number, ...over });
 const reasonOf = (r: Run, n: number): string | undefined =>
   r.result.excluded.find((e) => e.number === n)?.reason;
@@ -132,6 +135,8 @@ function emptyQueueSpecs(): IssueSpec[] {
     spec(191, { stage: "S03" }),
   ];
 }
+
+afterAll(() => cleanupFakeGh());
 
 describe("issue #2111 precondition: fixture と未実装の理由", () => {
   it("module は未実装 (absent)、または読み込める (loaded)。読めない状態の Red を許さない", async () => {
@@ -181,15 +186,19 @@ describe("issue #2111 precondition: fixture と未実装の理由", () => {
     expect(reorder(shuffled)).toEqual(input);
   });
 
-  it("黒箱の project は PATH に gh を持たず、現行の CLI は roadmap を知らない", () => {
-    const { dir, emptyBin } = makeProject();
+  it("CLI は起動でき (依存の欠落・timeout ではない)、黒箱の project は fake の gh だけを PATH に持つ", () => {
+    const help = runCliHelp();
+    expect(help.error).toBeUndefined();
+    expect(help.status).not.toBeNull();
+    expect(help.stderr).not.toMatch(/ERR_MODULE_NOT_FOUND|Cannot find (module|package)/);
+    const { dir, ghLog } = makeProject();
     try {
-      const out = runCli(dir, emptyBin, ["--lane", "claude"]);
+      const out = runCli(dir, ghLog, ["--lane", "claude"]);
       expect(out.stdout).not.toContain("next:");
       expect(out.stdout).not.toBe(`${NONE_LINE}\n`);
+      expect(out.stderr).not.toMatch(/ERR_MODULE_NOT_FOUND|Cannot find (module|package)/);
     } finally {
       removeTestTree(dir);
-      removeTestTree(emptyBin);
     }
   });
 });
@@ -200,9 +209,9 @@ describe("issue #2111 Red: roadmap next 純粋関数 (FR-082 / AC-098 a〜j)", (
     const first = await run(input);
     const second = await run(input);
     const shuffled = await run(reorder(input));
-    expect(first.text.stdout.trimEnd()).toBe(
+    expect(lines(first.text.stdout)).toEqual([
       "next: #102 lane=claude stage=S01 priority=P0 created=2026-11-20T00:00:00Z candidates=2 decided-by=priority runner-up=#101",
-    );
+    ]);
     expect(second.text).toEqual(first.text);
     expect(shuffled.text).toEqual(first.text);
     expect(second.json.stdout).toBe(first.json.stdout);
@@ -285,8 +294,7 @@ describe("issue #2111 Red: roadmap next 純粋関数 (FR-082 / AC-098 a〜j)", (
   it.fails("CANDIDATE-U-RMNEXT-003 (AC-098 c): no ready work prints one fixed line and exits 0", async () => {
     const r = await run(makeInput([spec(170, { start: "claimed" })]));
     expect(r.result.outcome).toBe("none");
-    expect(r.text.stdout.trimEnd()).toBe(NONE_LINE);
-    expect(lines(r.text.stdout)).toHaveLength(1);
+    expect(lines(r.text.stdout)).toEqual([NONE_LINE]);
     expect(r.exit).toBe(0);
     expect(r.result.selected).toBeNull();
   });
@@ -423,7 +431,7 @@ describe("issue #2111 Red: roadmap next 純粋関数 (FR-082 / AC-098 a〜j)", (
   it.fails("CANDIDATE-U-RMNEXT-010 (AC-098 j): an empty queue prints one line without numbers", async () => {
     const r = await run(makeInput(emptyQueueSpecs()));
     expect(r.result.outcome).toBe("none");
-    expect(r.text.stdout.trimEnd()).toBe(NONE_LINE);
+    expect(lines(r.text.stdout)).toEqual([NONE_LINE]);
     expect(r.text.stdout).not.toMatch(/[#0-9]/);
     expect(r.text.stderr).toEqual([]);
     expect(r.exit).toBe(0);
@@ -522,6 +530,17 @@ describe("issue #2111 Red: roadmap next 純粋関数 (FR-082 / AC-098 a〜j)", (
     const alone = await run(makeInput([spec(1)]));
     expect(alone.result.selected?.number).toBe(1);
     expect(alone.result.selected?.priority).toBe("none");
+    const single: Array<[string | string[], string]> = [
+      ["priority:P3", "P3"],
+      [["priority:P0", "priority:P2"], "P0"],
+      ["priority:P9", "none"],
+      ["Priority:P0", "none"],
+      ["priority:P1", "P1"],
+    ];
+    for (const [labels, priority] of single) {
+      const one = await run(makeInput([spec(1, { priority: labels })]));
+      expect(one.result.selected?.priority, JSON.stringify(labels)).toBe(priority);
+    }
   });
 
   it.fails("CANDIDATE-U-RMNEXT-015: an unreadable createdAt is excluded, a date-only value is a candidate", async () => {
@@ -552,7 +571,6 @@ describe("issue #2111 Red: roadmap next 純粋関数 (FR-082 / AC-098 a〜j)", (
         stalls: ["stall: #50 12d", "stall: #51 9d"],
       },
     );
-    expect(lines(r.text.stdout)).toHaveLength(1);
     expect(r.text.stdout.startsWith("next: #102 ")).toBe(true);
     expect(r.text.stderr).toContain("warning: orphan #201 orphan:no-parent");
     expect(r.text.stderr).toContain("warning: unplanned-pr #301");
@@ -597,51 +615,133 @@ describe("issue #2111 Red: roadmap next 純粋関数 (FR-082 / AC-098 a〜j)", (
     expect(three.result.candidates).toEqual([1, 2, 3]);
   });
 
-  it.fails("CANDIDATE-U-RMNEXT-019: every open issue is exactly one of candidate or excluded", async () => {
-    const inputs = [
+  it.fails("CANDIDATE-U-RMNEXT-019: every open issue is exactly one of candidate or excluded, over all fixtures", async () => {
+    const orphanSpecs: IssueSpec[] = [
+      spec(201, { stage: null, parent: null }),
+      spec(202, { stage: null, parent: 888 }),
+      spec(203, { labels: [] }),
+      spec(204, { labels: ["lane:claude", "lane:codex"] }),
+      spec(205, { labels: ["lane:pack"] }),
+      spec(207, { stage: null, parent: null, subIssueTotal: 1 }),
+      spec(299, { priority: "priority:P3" }),
+    ];
+    const inputs: RoadmapNextInput[] = [
       makeInput(baseSpecs()),
-      makeInput(emptyQueueSpecs()),
       makeInput([
-        spec(201, { stage: null, parent: null }),
-        spec(203, { labels: [] }),
-        spec(204, { subIssueTotal: 1 }),
-        spec(205, { createdAt: "" }),
-        spec(206, { state: "CLOSED" }),
-        spec(207),
+        spec(160, { blockedBy: [{ number: 161, state: "OPEN" }] }),
+        spec(161, { stage: "S03" }),
+        spec(162),
       ]),
+      makeInput([
+        spec(160, { blockedBy: [{ number: 161, state: "CLOSED" }], blockedByComplete: false }),
+        spec(161, { stage: "S03", state: "CLOSED" }),
+      ]),
+      makeInput([spec(170, { start: "claimed" })]),
+      makeInput([
+        spec(130, { start: "claimed" }),
+        spec(132, { start: "in-progress" }),
+        spec(131, { start: "absent" }),
+        spec(133, { start: "unknown" }),
+      ]),
+      makeInput([spec(140, { stage: "S02" }), spec(141)]),
+      makeInput(emptyQueueSpecs()),
+      makeInput(orphanSpecs),
+      makeInput(orphanSpecs, { lane: "codex" }),
+      makeInput([
+        spec(900, { subIssueTotal: 2 }),
+        spec(204),
+        spec(205, { subIssueTotal: 1 }),
+        spec(206),
+      ]),
+      makeInput([spec(210), spec(211, { stage: "S03" }), spec(212, { labels: ["lane:codex"] })]),
+      makeInput([
+        spec(1, { createdAt: "" }),
+        spec(2, { createdAt: "2026-13-45" }),
+        spec(3, { createdAt: "2026-11-01" }),
+      ]),
+      makeInput([spec(206, { state: "CLOSED" }), spec(207)]),
     ];
     for (const input of inputs) {
       const r = await run(input);
-      const open = input.issues.filter((i) => i.state === "OPEN").map((i) => i.number);
+      const open = new Set(input.issues.filter((i) => i.state === "OPEN").map((i) => i.number));
+      const closed = new Set(input.issues.filter((i) => i.state === "CLOSED").map((i) => i.number));
       const cands = r.result.candidates;
       const excluded = r.result.excluded.map((e) => e.number);
-      for (const n of open) {
-        expect(Number(cands.includes(n)) + Number(excluded.includes(n)), `#${n}`).toBe(1);
-      }
-      expect(cands.filter((n) => excluded.includes(n))).toEqual([]);
-      for (const i of input.issues.filter((x) => x.state === "CLOSED")) {
-        expect([...cands, ...excluded]).not.toContain(i.number);
+      const counts = new Map<number, number>();
+      for (const n of [...cands, ...excluded]) counts.set(n, (counts.get(n) ?? 0) + 1);
+      for (const n of open) expect(counts.get(n), `#${n} appears exactly once`).toBe(1);
+      for (const n of counts.keys()) {
+        expect(open.has(n), `#${n} is an open issue of the input`).toBe(true);
+        expect(closed.has(n)).toBe(false);
       }
       expect(excluded).toEqual([...excluded].sort((a, b) => a - b));
+      expect(new Set(excluded).size).toBe(excluded.length);
     }
   });
-
   it.fails("CANDIDATE-U-RMNEXT-020: next.ts is pure and does not rebuild the start check", async () => {
     const text = readIfPresent(NEXT_PATH);
     expect(text).toBeTypeOf("string");
-    const source = text as string;
-    expect(source).not.toMatch(
-      /child_process|from "node:fs"|from "fs"|fetch\(|Date\.now|new Date\(\)|Math\.random/,
-    );
-    expect(source).not.toMatch(/src\/runtime\/|advisor/);
-    const start = source.indexOf("function selectNext");
-    expect(start).toBeGreaterThanOrEqual(0);
-    const rest = source.slice(start + 1);
-    const next = rest.search(/\n(export )?(async )?function /);
-    const body = next === -1 ? rest : rest.slice(0, next);
-    expect(body).not.toMatch(/assignee|closingIssues|\.body\b/);
+    const file = ts.createSourceFile(NEXT_PATH, text as string, ts.ScriptTarget.ES2022, true);
+    const forbiddenModule =
+      /^(node:)?(fs|fs\/promises|child_process|os|net|http|https|worker_threads)$/;
+    const forbiddenImportPath = /(^|\/)(runtime|advisor)(\/|$)|advisor/;
+    const forbiddenIdentifiers = new Set(["fetch", "XMLHttpRequest"]);
+    const startFields = new Set(["assignee", "assignees", "closingIssues", "body"]);
+    const offenders: string[] = [];
+    const inSelect: string[] = [];
+    let selectBody = false;
+    const visit = (node: ts.Node, inside: boolean): void => {
+      if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) {
+        const spec = (node as ts.ImportDeclaration).moduleSpecifier;
+        if (spec && ts.isStringLiteral(spec)) {
+          if (forbiddenModule.test(spec.text) || forbiddenImportPath.test(spec.text))
+            offenders.push(`import ${spec.text}`);
+        }
+      }
+      if (
+        ts.isCallExpression(node) &&
+        ts.isIdentifier(node.expression) &&
+        node.expression.text === "require"
+      ) {
+        const a = node.arguments[0];
+        if (
+          a &&
+          ts.isStringLiteral(a) &&
+          (forbiddenModule.test(a.text) || forbiddenImportPath.test(a.text))
+        )
+          offenders.push(`require ${a.text}`);
+      }
+      if (ts.isIdentifier(node) && forbiddenIdentifiers.has(node.text)) offenders.push(node.text);
+      if (ts.isPropertyAccessExpression(node)) {
+        const target = node.expression.getText(file);
+        const name = node.name.text;
+        if ((target === "Date" && name === "now") || (target === "Math" && name === "random"))
+          offenders.push(`${target}.${name}`);
+        if (target === "process" && (name === "env" || name === "cwd"))
+          offenders.push(`process.${name}`);
+      }
+      if (
+        ts.isNewExpression(node) &&
+        node.expression.getText(file) === "Date" &&
+        (node.arguments?.length ?? 0) === 0
+      )
+        offenders.push("new Date()");
+      const named =
+        (ts.isFunctionDeclaration(node) && node.name?.text === "selectNext") ||
+        (ts.isVariableDeclaration(node) &&
+          ts.isIdentifier(node.name) &&
+          node.name.text === "selectNext");
+      const here = inside || named;
+      if (named) selectBody = true;
+      if (here && ts.isIdentifier(node) && startFields.has(node.text)) inSelect.push(node.text);
+      if (here && ts.isStringLiteral(node) && startFields.has(node.text)) inSelect.push(node.text);
+      ts.forEachChild(node, (child) => visit(child, here));
+    };
+    visit(file, false);
+    expect(selectBody, "selectNext is declared (function or const)").toBe(true);
+    expect(offenders).toEqual([]);
+    expect(inSelect).toEqual([]);
   });
-
   it.fails("CANDIDATE-U-RMNEXT-021: exit code priority and the nowMs flip", async () => {
     const prs = [pr({ number: 301, body: "Refs #999" })];
     const specs = [spec(102, { priority: "priority:P0" })];
@@ -689,7 +789,20 @@ describe("issue #2111 Red: roadmap next 純粋関数 (FR-082 / AC-098 a〜j)", (
       source: { fetchedAt: "", stale: true },
     };
     expect(m.exitCodeOf(unavailable)).toBe(0);
-    expect(m.renderRoadmapNext(unavailable, "text").stdout.trimEnd()).toBe(UNAVAILABLE_LINE);
+    const { dir, ghLog } = makeProject();
+    try {
+      const usage = runCli(dir, ghLog, []);
+      expect(usage.status).toBe(2);
+      expect(usage.ghCalls).toEqual([]);
+      writeProjectFile(dir, SNAPSHOT_PATH, "not json");
+      const both = runCli(dir, ghLog, ["--lane", "ghost"]);
+      expect(both.status).toBe(2);
+      expect(both.stdout).toBe("");
+      expect(both.ghCalls).toEqual([]);
+    } finally {
+      removeTestTree(dir);
+    }
+    expect(lines(m.renderRoadmapNext(unavailable, "text").stdout)).toEqual([UNAVAILABLE_LINE]);
   });
 
   it.fails("CANDIDATE-U-RMNEXT-022: stalls are printed as given, or one fixed line when unavailable", async () => {
@@ -712,24 +825,30 @@ describe("issue #2111 Red: roadmap next 純粋関数 (FR-082 / AC-098 a〜j)", (
     expect(missing.text.stdout).toBe(given.text.stdout);
   });
 
-  it.fails("CANDIDATE-U-RMNEXT-023: stage membership comes from members, with the lexicographically first stage winning", async () => {
+  it.fails("CANDIDATE-U-RMNEXT-023: stage membership comes from members and parent_issue, with the lexicographically first stage winning", async () => {
     const own = await run(
-      makeInput([spec(910, { stage: "S02" })], {
+      makeInput([spec(910, { stage: null, parent: null })], {
         entryStatus: { S01: "met", S02: "met", S03: "met", S04: "unmet" },
       }),
     );
+    expect(own.result.orphans).toEqual([]);
     expect(own.result.selected?.number).toBe(910);
     expect(own.result.selected?.stage).toBe("S02");
     const grandchild = await run(makeInput([spec(931, { parent: 930 })]));
     expect(grandchild.result.orphans).toEqual([]);
     expect(grandchild.result.selected?.stage).toBe("S01");
     const both = makeInput([spec(950, { alsoStages: ["S04"] })]);
-    const forward = await run(both);
-    const backward = await run({ ...both, members: reorder(both.members) });
-    expect(forward.result.selected?.stage).toBe("S01");
-    expect(backward.result).toEqual(forward.result);
+    const reversedStages = {
+      ...both,
+      roadmap: { ...both.roadmap, stages: [...both.roadmap.stages].reverse() },
+      members: reorder(both.members),
+    };
+    for (const input of [both, reversedStages]) {
+      const r = await run(input);
+      expect(r.result.selected?.stage).toBe("S01");
+    }
+    expect((await run(both)).result).toEqual((await run(reversedStages)).result);
   });
-
   it.fails("CANDIDATE-U-RMNEXT-025: --json schema and key order per outcome", async () => {
     const keys = [
       "schema_version",
@@ -828,21 +947,40 @@ describe("issue #2111 Red: roadmap next 純粋関数 (FR-082 / AC-098 a〜j)", (
     expect(calls).toEqual([{ argv: ["ut-tdd", "status"], timeoutMs: expect.any(Number) }]);
     expect(calls[0]?.timeoutMs).toBeLessThanOrEqual(10_000);
     const slow = stage({ entry: [cmd("a"), cmd("b"), cmd("c"), cmd("d")] });
+    calls.length = 0;
     expect(m.evaluateStageEntry(slow, mk({ runCommand: () => "timeout" }))).toBe("unknown");
-    const chain = stage({ depends_on: ["S02"] });
+    const budget = calls.reduce((sum, c) => sum + c.timeoutMs, 0);
+    expect(calls.every((c) => c.timeoutMs <= 10_000)).toBe(true);
+    expect(budget).toBeLessThanOrEqual(30_000);
     const seen: number[] = [];
+    const verdicts: string[] = [];
+    const roadmap = defaultRoadmap();
+    const chain = roadmap.stages.map((st) =>
+      st.id === "S01"
+        ? { ...st, depends_on: ["S02"] }
+        : st.id === "S02"
+          ? { ...st, depends_on: ["S03"] }
+          : st,
+    );
+    const top = chain[0] as Stage;
     expect(
       m.evaluateStageEntry(
-        chain,
+        top,
         mk({
+          stageById: (id) => chain.find((st) => st.id === id),
           parentIssueState: (n) => {
             seen.push(n);
-            return n === 910 ? "CLOSED" : "OPEN";
+            return n === 920 ? "OPEN" : "CLOSED";
+          },
+          oracleVerdict: (id) => {
+            verdicts.push(id);
+            return "pass";
           },
         }),
       ),
     ).toBe("met");
     expect(seen).toEqual([910]);
+    expect(verdicts).toEqual([]);
   });
 });
 
@@ -854,10 +992,10 @@ function readIfPresent(path: string): string | undefined {
   }
 }
 
-describe("issue #2111 Red: roadmap next 黒箱 (実 CLI、GitHub を読めない状態)", () => {
+describe("issue #2111 Red: roadmap next 黒箱 (実 CLI、fake の gh は常に失敗し呼び出しを記録する)", () => {
   function withProject(
     files: Record<string, string>,
-    body: (ctx: { dir: string; emptyBin: string }) => void,
+    body: (ctx: { dir: string; ghLog: string }) => void,
   ): void {
     const ctx = makeProject();
     try {
@@ -865,68 +1003,30 @@ describe("issue #2111 Red: roadmap next 黒箱 (実 CLI、GitHub を読めない
       body(ctx);
     } finally {
       removeTestTree(ctx.dir);
-      removeTestTree(ctx.emptyBin);
     }
   }
 
   const cliRoadmap = () => commandOnly(defaultRoadmap());
-  const cacheInput = (): RoadmapNextInput =>
-    makeInput([...baseSpecs(), spec(211, { stage: "S03", priority: "priority:P0" })], {
-      roadmap: cliRoadmap(),
-    });
 
-  it.fails("CANDIDATE-U-RMNEXT-005 (AC-098 e): GitHub unreachable uses the cache, never an empty result, always exit 0", () => {
-    const stage1 = (changeParent?: number): string => {
-      const roadmap = cliRoadmap();
-      if (changeParent !== undefined && roadmap.stages[0])
-        roadmap.stages[0].parent_issue = changeParent;
-      return roadmapJson(roadmap);
-    };
-    // (1)(4) cache present, fetch fails
-    withProject(
-      { [ROADMAP_PATH]: stage1(), [SNAPSHOT_PATH]: snapshotOf(cacheInput()) },
-      ({ dir, emptyBin }) => {
-        const out = runCli(dir, emptyBin, ["--lane", "claude"]);
-        const rows = lines(out.stdout);
-        expect(rows[0]).toMatch(/^next: #102 /);
-        expect(rows[1]).toBe("stale: fetchedAt=2026-11-30T23:00:00Z");
-        expect(out.status).toBe(0);
-        // (8) lane switch replays the same cache for codex
-        const codex = runCli(dir, emptyBin, ["--lane", "codex"]);
-        expect(lines(codex.stdout)[0]).toMatch(/^next: #211 /);
-        expect(codex.status).toBe(0);
-      },
-    );
-    // (6) current roadmap.json changed after the cache: the cache's own roadmap is used
-    withProject(
-      { [ROADMAP_PATH]: stage1(905), [SNAPSHOT_PATH]: snapshotOf(cacheInput()) },
-      ({ dir, emptyBin }) => {
-        const out = runCli(dir, emptyBin, ["--lane", "claude"]);
-        expect(lines(out.stdout)[0]).toMatch(/^next: #102 /);
-        expect(out.status).toBe(0);
-      },
-    );
-    // (3) no cache, (7) corrupt cache or schema mismatch
-    const corrupt = [
-      undefined,
-      "not json",
-      snapshotOf(cacheInput()).replace(/roadmap-snapshot\.v1/, "other.v9"),
-    ];
-    for (const cache of corrupt) {
-      const files: Record<string, string> = { [ROADMAP_PATH]: stage1() };
+  it.fails("CANDIDATE-U-RMNEXT-005 (AC-098 e): GitHub unreachable without a usable cache is unavailable (not an empty result), exit 0", () => {
+    const base = roadmapJson(cliRoadmap());
+    for (const cache of [undefined, "not json"]) {
+      const files: Record<string, string> = { [ROADMAP_PATH]: base };
       if (cache !== undefined) files[SNAPSHOT_PATH] = cache;
-      withProject(files, ({ dir, emptyBin }) => {
-        const out = runCli(dir, emptyBin, ["--lane", "claude"]);
-        expect(out.stdout.trimEnd()).toBe(UNAVAILABLE_LINE);
+      withProject(files, ({ dir, ghLog }) => {
+        const out = runCli(dir, ghLog, ["--lane", "claude"]);
+        expect(lines(out.stdout)).toEqual([UNAVAILABLE_LINE]);
         expect(out.stdout).not.toContain(NONE_LINE);
         expect(out.status).toBe(0);
+        expect(out.ghCalls.length).toBeGreaterThan(0);
       });
     }
-    // (9) roadmap unreadable: invalid, exit 3, cache not used
-    withProject({ [SNAPSHOT_PATH]: snapshotOf(cacheInput()) }, ({ dir, emptyBin }) => {
-      const out = runCli(dir, emptyBin, ["--lane", "claude"]);
-      expect(out.stdout.trimEnd()).toBe(INVALID_LINE);
+    // (9) roadmap unreadable: invalid, exit 3, no fetch attempted
+    withProject({ [SNAPSHOT_PATH]: "not json" }, ({ dir, ghLog }) => {
+      const out = runCli(dir, ghLog, ["--lane", "claude"]);
+      expect(lines(out.stdout)).toEqual([INVALID_LINE]);
       expect(out.status).toBe(3);
+      expect(out.ghCalls).toEqual([]);
     });
   });
 
@@ -937,23 +1037,25 @@ describe("issue #2111 Red: roadmap next 黒箱 (実 CLI、GitHub を読めない
       [],
       ["--lane", "claude", "--lane", "codex"],
     ];
-    withProject({}, ({ dir, emptyBin }) => {
+    withProject({}, ({ dir, ghLog }) => {
       for (const args of bad) {
-        const out = runCli(dir, emptyBin, args);
+        const out = runCli(dir, ghLog, args);
         expect(out.status, args.join(" ")).toBe(2);
         expect(out.stdout, args.join(" ")).toBe("");
         expect(out.stderr).toContain("--lane");
         for (const lane of ["control", "claude", "codex"]) expect(out.stderr).toContain(lane);
         expect(out.stderr).not.toMatch(/unknown command/i);
+        expect(out.ghCalls, args.join(" ")).toEqual([]);
       }
-      // a valid lane proceeds to loading the roadmap (absent here), so it is not a usage error
-      const ok = runCli(dir, emptyBin, ["--lane", "control"]);
-      expect(ok.stdout.trimEnd()).toBe(INVALID_LINE);
+      // a valid lane proceeds to loading the roadmap (absent here): invalid, still no fetch
+      const ok = runCli(dir, ghLog, ["--lane", "control"]);
+      expect(lines(ok.stdout)).toEqual([INVALID_LINE]);
       expect(ok.status).toBe(3);
+      expect(ok.ghCalls).toEqual([]);
     });
   });
 
-  it.fails("CANDIDATE-U-RMNEXT-030: a defective roadmap is roadmap-invalid (exit 3) and is not hidden by the cache", () => {
+  it.fails("CANDIDATE-U-RMNEXT-030: a defective roadmap is roadmap-invalid (exit 3) without fetching or using the cache", () => {
     const dupParent = cliRoadmap();
     if (dupParent.stages[1]) dupParent.stages[1].parent_issue = 900;
     const cycle = cliRoadmap();
@@ -969,13 +1071,13 @@ describe("issue #2111 Red: roadmap next 黒箱 (実 CLI、GitHub を読めない
       ["RM-CYCLE", roadmapJson(cycle)],
     ];
     for (const [name, text] of variants) {
-      const files: Record<string, string> = { [SNAPSHOT_PATH]: snapshotOf(cacheInput()) };
+      const files: Record<string, string> = { [SNAPSHOT_PATH]: "not json" };
       if (text !== undefined) files[ROADMAP_PATH] = text;
-      withProject(files, ({ dir, emptyBin }) => {
-        const out = runCli(dir, emptyBin, ["--lane", "claude"]);
-        expect(out.stdout.trimEnd(), name).toBe(INVALID_LINE);
+      withProject(files, ({ dir, ghLog }) => {
+        const out = runCli(dir, ghLog, ["--lane", "claude"]);
+        expect(lines(out.stdout), name).toEqual([INVALID_LINE]);
         expect(out.status, name).toBe(3);
-        expect(out.stdout, name).not.toContain("stale:");
+        expect(out.ghCalls, name).toEqual([]);
       });
     }
   });
@@ -989,6 +1091,12 @@ describe("issue #2111 Red: 取得の層・実ポート・session 配線 (入口�
       "取得の層の入口名と fake gh の注入方法を L6 が定めていない。Green で入口が決まったらこの body を具体化する",
     );
   }
+
+  it.fails("CANDIDATE-U-RMNEXT-005 (cache replay): a cached input is re-selected with the current lane, marked stale, exit 0", async () => {
+    // L7 005 の (1)(2)(4)(5)(6)(8): 有効な cache の形 (schema_version と保存構造) は L6 §8 が定めていないため、
+    // cache は実装の保存経路が作ったものを使う必要がある。Green で入口が決まったら具体化する。
+    await pendingAdapter();
+  });
 
   it.fails("CANDIDATE-U-RMNEXT-024: snapshot is written atomically from the input, blockedBy paging, 10 second budget", async () => {
     await pendingAdapter();
