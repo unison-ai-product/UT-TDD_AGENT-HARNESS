@@ -1,0 +1,27 @@
+---
+layer: L6
+artifact_type: design_doc
+status: confirmed
+sub_doc: function-spec
+artifact_role: topic_guard_timeout_upgrade_migration
+pair_artifact: docs/test-design/harness/L7-guard-timeout-upgrade-migration-test-design.md
+related_l0: docs/governance/ut-tdd-agent-harness-concept_v3.1.md
+next_pair_freeze: L7
+created: 2026-12-01
+issue: 2091
+---
+
+# 版上げでの既存 consumer の guard の timeout の移行 — 関数設計 (issue #2091、親 #1057)
+
+予算の値と扱いは [hook-timeout-budget.md](hook-timeout-budget.md) (#1057) が定める。本書はその予算を、版上げ (in-place upgrade) で既存 consumer の設定へ反映する移行だけを定める。
+
+`src/setup/consumer-claude-guard-migration.ts` の `migrateCanary7ClaudeGuards` は、版上げで consumer の `.claude/settings.json` の `hooks.PreToolUse` にある guard (agent-guard / work-guard) の標準登録を書き換える。#2071 で guard の予算を `hookTimeoutSeconds(id)` (60) にしたが、この移行の移行先は timeout 5 に固定されており、canary.10 から上げた consumer の guard が 5 秒のまま残った (#1057 の症状の継続)。
+
+契約。
+
+- 移行先 (`next`) の `timeout` は `hookTimeoutSeconds(id)` から取る。数値を移行側に持たない。
+- 移行元は標準登録の 2 形だけとする。(1) canary.7 の形 (`args: [".ut-tdd/bin/ut-tdd.mjs", "hook", id]`、`blockOnFailure: true`、`timeout: 5`)、(2) canary.8 以降の形 (`args: guardBootstrapHookArgs(id)`、`onFailure: "block"`、`timeout: 5`)。どちらも `matcher`・`type`・`command`・`statusMessage` を含む entry 全体が標準と深い等価であるときだけ書き換える。(1) は従来どおり形も新しい形へ移し、(2) は `timeout` だけが変わる。
+- 既定値由来かどうかは、「標準の entry 全体が一致し、かつ `timeout` が旧既定の 5 である」ことで判別する。`timeout` が 5 以外 (利用者が 17 などに設定した値、または既に 60)、他のフィールドの追加・変更、標準以外の matcher の entry は書き換えない。限界として、利用者が標準の形のまま明示的に 5 を書いた登録は既定値と区別できず、60 に移る。5 は #1057 で不足と実測された値であり、許容する。
+- 移行は冪等とする。移行後の entry は移行元に一致しないので、再実行は書き込みをしない。
+- 記録 hook (30 → 60 など) は移行しない。これらは fail-open で、時間切れが tool を拒否しない (hook-timeout-budget.md §2)。guard だけが拒否になるため、本節は guard に限る。記録 hook の移行は別 Issue とする。
+- 書き込みの方式 (一時 file、競合検知、atomic rename、他の entry の byte 保持) は変えない。

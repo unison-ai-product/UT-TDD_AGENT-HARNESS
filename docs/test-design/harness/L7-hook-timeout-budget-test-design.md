@@ -170,16 +170,3 @@ L6 §10 の受け入れ条件 3 の手動の確認は、自動テストの oracl
 共有 `L7-unit-test-design.md` の凍結が解けた後、Green に続く正式 ID 昇格の PR（`src/`・`scripts/` を含まない）で、`U-SLOG-010` の Claude・Codex SessionStart の数値記述を PACKSTART への参照に替える。`U-SLOG-011` の source SessionStart の数値記述も、#1057 の source 設定の oracle を指す記述に替える。共有文書にはこの改訂のタイミングまで従来の記録が残り、Pack の SessionStart には本節を適用する。
 
 4件の設定検査は host の完走や中断時の回復を測らない。配布後の実機計測では canary.9 の実配布物と Windows host を使い、各 run の設定値、whole-hook の時間、終了またはキャンセル、該当 session の記録と digest を記録する。canary.8 の `AT-835-008` の観測を上書きしない。
-
-## 9. 版上げでの guard の timeout の移行 (#2091)
-
-[L6 §12](../../design/harness/L6-function-design/hook-timeout-budget.md#12-版上げでの既存-consumer-の-guard-の-timeout-の移行-2091) を検証する。実 consumer の settings ファイルを一時 dir に置き、`migrateCanary7ClaudeGuards` を呼ぶ単体テストである (`tests/consumer-claude-guard-timeout-migration.test.ts`)。
-
-| ID | 入力 | 期待結果 |
-| --- | --- | --- |
-| `CANDIDATE-U-GUARDTIMEOUT-001` | canary.8 以降の標準の guard 2 つ (timeout 5) | 戻り値 true。2 つとも `timeout` が `hookTimeoutSeconds(id)`、他のフィールドは不変 |
-| `CANDIDATE-U-GUARDTIMEOUT-002` | canary.8 以降の形で、guard の一方の timeout が 17 | 17 の entry は byte 不変。もう一方 (5) だけ移る |
-| `CANDIDATE-U-GUARDTIMEOUT-003` | 既に 60 の標準の guard | 戻り値 false、file は byte 不変 (冪等) |
-| `CANDIDATE-U-GUARDTIMEOUT-004` | 標準の entry に利用者が追加のフィールドを足した guard (timeout 5) | 書き換えない |
-
-既存の `U-RTUPD-012`・`013` (canary.7 の標準 settings の移行) の oracle は、移行後の guard の timeout が 5 のまま保たれる前提を、`hookTimeoutSeconds(id)` へ改める。
