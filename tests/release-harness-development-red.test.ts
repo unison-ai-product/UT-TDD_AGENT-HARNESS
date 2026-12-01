@@ -24,7 +24,7 @@
  * 同じ generation_id を持つため判定にならず、Green の更新 fixture に回す。
  */
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   createRuntimeUpdateFixture,
@@ -154,9 +154,9 @@ describe("issue #2117 precondition: static fixture soundness (independent of the
     expect(["absent", "loaded"]).toContain(await moduleLoadState(MODULE_PATH, loadModule));
   });
 
-  it("the generated hook configs have 7 Claude and 7 Codex commands, all via the launcher", () => {
+  it("the generated hook configs have 7 Claude and 5 Codex commands, all via the launcher", () => {
     expect(allHookEntries(CLAUDE)).toHaveLength(7);
-    expect(allHookEntries(CODEX)).toHaveLength(7);
+    expect(allHookEntries(CODEX)).toHaveLength(5);
     for (const config of [CLAUDE, CODEX]) {
       expect(config.text).toContain(LAUNCHER_REL);
       expect(config.text).not.toMatch(/src\/cli\.ts|\.claude\/hooks\/[a-z-]+\.ts/);
@@ -237,12 +237,14 @@ describe("issue #2117: a disposable consumer with real release assets (RELDEV-00
   function withFile<T>(rel: string, bytes: string | null, body: () => T): T {
     const path = join(root, rel);
     const original = readFileSync(path);
+    const mode = statSync(path).mode & 0o777;
     try {
-      if (bytes === null) rmSync(path);
-      else writeFileSync(path, bytes);
+      rmSync(path);
+      if (bytes !== null) writeFileSync(path, bytes);
       return body();
     } finally {
-      writeFileSync(path, original);
+      rmSync(path, { force: true });
+      writeFileSync(path, original, { mode });
     }
   }
 
@@ -259,10 +261,10 @@ describe("issue #2117: a disposable consumer with real release assets (RELDEV-00
       HEAVY_TEST_MS,
     );
 
-    it("the generated hook configs in the consumer resolve to the launcher (7 Claude, 7 Codex)", () => {
+    it("the generated hook configs in the consumer resolve to the launcher (7 Claude, 5 Codex)", () => {
       for (const path of [".claude/settings.json", ".codex/hooks.json"]) {
         const config: HookConfig = { path, text: readText(root, path) };
-        expect(allHookEntries(config)).toHaveLength(7);
+        expect(allHookEntries(config)).toHaveLength(path.startsWith(".claude") ? 7 : 5);
         expect(config.text).toContain(LAUNCHER_REL);
         expect(config.text).not.toMatch(/src\/cli\.ts|\.claude\/hooks\/[a-z-]+\.ts/);
       }
