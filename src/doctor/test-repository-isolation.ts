@@ -95,6 +95,13 @@ repositoryReadContracts["tests/privacy-scan-distribution.test.ts"] = {
     "privacy-scan candidate 014/018 copy the clean Pack artifact set of the execution snapshot into temporary roots",
 };
 
+repositoryReadContracts["tests/acceptance-human-step-red.test.ts"] = {
+  mode: "head_snapshot",
+  calls: 1,
+  reason:
+    "acceptance-human-step Red oracles 006/007 read the real L12 documents and doctor wiring from the immutable HEAD; 001-005 use temporary repositories",
+};
+
 repositoryReadContracts["tests/design-root.test.ts"] = {
   mode: "head_snapshot",
   calls: 1,
