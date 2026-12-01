@@ -155,14 +155,21 @@ function readHeader(cells: string[]): AtTable | undefined {
   };
 }
 
-function checkAtRow(
-  cells: string[],
-  table: AtTable,
-  line: number,
-  raw: string,
-  add: Add,
-  resolver: VerifierResolver | undefined,
-): void {
+interface RowContext {
+  table: AtTable;
+  add: Add;
+  resolver: VerifierResolver | undefined;
+}
+
+interface TableRow {
+  cells: string[];
+  line: number;
+  raw: string;
+}
+
+function checkAtRow(row: TableRow, ctx: RowContext): void {
+  const { cells, line, raw } = row;
+  const { table, add, resolver } = ctx;
   const atId = cells[table.atCol] ?? "";
   if (!AT_ID_CELL.test(atId)) return;
   const stepText =
@@ -210,7 +217,7 @@ function scanTables(lines: string[], add: Add, resolver: VerifierResolver | unde
       return;
     }
     if (isSeparator(raw) || !table) return;
-    checkAtRow(splitCells(raw), table, index + 1, raw, add, resolver);
+    checkAtRow({ cells: splitCells(raw), line: index + 1, raw }, { table, add, resolver });
   });
 }
 
