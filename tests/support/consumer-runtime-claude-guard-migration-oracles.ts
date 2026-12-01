@@ -159,9 +159,9 @@ function maskStockGuardBytes(raw: string, timeoutFor: (id: string) => number): s
 }
 
 function assertMigratedSettings(beforeRaw: string, afterRaw: string): void {
-  expect(maskStockGuardBytes(afterRaw, (id) => hookTimeoutSeconds(id as "agent-guard" | "work-guard"))).toBe(
-    maskStockGuardBytes(beforeRaw, () => 5),
-  );
+  expect(
+    maskStockGuardBytes(afterRaw, (id) => hookTimeoutSeconds(id as "agent-guard" | "work-guard")),
+  ).toBe(maskStockGuardBytes(beforeRaw, () => 5));
   const before = parseSettings(beforeRaw);
   const after = parseSettings(afterRaw);
   for (const { matcher, id } of STOCK_GUARDS) {

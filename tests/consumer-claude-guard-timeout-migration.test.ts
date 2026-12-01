@@ -55,7 +55,10 @@ function timeouts(path: string): number[] {
 it("U-GUARDTIMEOUT-001: canary.8+ stock guards at the old default move to the budget", () => {
   const { root, path } = setup([entry("agent-guard", 5), entry("work-guard", 5)]);
   expect(migrateCanary7ClaudeGuards(root)).toBe(true);
-  expect(timeouts(path)).toEqual([hookTimeoutSeconds("agent-guard"), hookTimeoutSeconds("work-guard")]);
+  expect(timeouts(path)).toEqual([
+    hookTimeoutSeconds("agent-guard"),
+    hookTimeoutSeconds("work-guard"),
+  ]);
   const parsed = JSON.parse(readFileSync(path, "utf8")) as {
     hooks: { PreToolUse: unknown[] };
   };
