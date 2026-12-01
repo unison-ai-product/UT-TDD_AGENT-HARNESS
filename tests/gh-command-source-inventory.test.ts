@@ -21,6 +21,8 @@ const expectedLaunches = [
   "src/feedback/review-merge-github.ts:readGhView",
   "src/feedback/review-merge-github.ts:readGhMergeCommitTree",
   "src/feedback/review-merge-github.ts:createGhPrMergePorts.mergePullRequest",
+  "src/feedback/review-merge-github.ts:reconcileGhMerge",
+  "src/feedback/review-merge-github.ts:reconcileGhMerge",
 ] as const;
 
 const staticSites = [
@@ -174,7 +176,7 @@ const staticOptions = staticSites.map(([site, index, label]) => ({
 }));
 
 describe("U-CMDINPUT-020 gh runtime options", () => {
-  it("matches all twelve GitHub launch sites and locates the six static option objects", () => {
+  it("matches the GitHub launch inventory and locates the six static option objects", () => {
     expect(ghLaunches.map(({ site }) => site).sort()).toEqual([...expectedLaunches].sort());
     for (const { label, options } of staticOptions) {
       expect(options, label).toBeDefined();
