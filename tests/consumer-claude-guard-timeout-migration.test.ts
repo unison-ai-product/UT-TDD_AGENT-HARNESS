@@ -118,3 +118,22 @@ it("CANDIDATE-U-GUARDTIMEOUT-005: the real canary.10 settings move both stock gu
   workHook.timeout = hookTimeoutSeconds("work-guard");
   expect(JSON.parse(readFileSync(path, "utf8"))).toEqual(expected);
 });
+
+it("CANDIDATE-U-GUARDTIMEOUT-006: the legacy canary.7 argv shape with the canary.8+ message is not a published form and is kept", () => {
+  const mixed = {
+    matcher: "Agent|Task",
+    hooks: [
+      {
+        type: "command",
+        command: "node",
+        timeout: 5,
+        statusMessage: "agent-guard: generic subagent type and model check",
+        args: [".ut-tdd/bin/ut-tdd.mjs", "hook", "agent-guard"],
+        blockOnFailure: true,
+      },
+    ],
+  };
+  const { root, path, raw } = setup([mixed]);
+  expect(migrateCanary7ClaudeGuards(root)).toBe(false);
+  expect(readFileSync(path, "utf8")).toBe(raw);
+});
