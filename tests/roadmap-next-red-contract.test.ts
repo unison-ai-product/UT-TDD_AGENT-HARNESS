@@ -36,7 +36,7 @@ import { removeTestTree } from "./support/temp-tree.ts";
 afterAll(() => cleanupFakeGh());
 
 describe("issue #2111 Red: roadmap next 契約 (静的・終了コード・入口の評価)", () => {
-  it.fails("CANDIDATE-U-RMNEXT-020: next.ts is pure and does not rebuild the start check", async () => {
+  it("CANDIDATE-U-RMNEXT-020: next.ts is pure and does not rebuild the start check", async () => {
     const text = readIfPresent(NEXT_PATH);
     expect(text).toBeTypeOf("string");
     const file = ts.createSourceFile(NEXT_PATH, text as string, ts.ScriptTarget.ES2022, true);
@@ -129,7 +129,7 @@ describe("issue #2111 Red: roadmap next 契約 (静的・終了コード・入�
     expect(offenders).toEqual([]);
     expect(reads).toEqual([]);
   });
-  it.fails("CANDIDATE-U-RMNEXT-021: exit code priority and the nowMs flip", async () => {
+  it("CANDIDATE-U-RMNEXT-021: exit code priority and the nowMs flip", async () => {
     const prs = [pr({ number: 301, body: "Refs #999" })];
     const specs = [spec(102, { priority: "priority:P0" })];
     const before = await run(
@@ -194,7 +194,7 @@ describe("issue #2111 Red: roadmap next 契約 (静的・終了コード・入�
     expect(lines(m.renderRoadmapNext(unavailable, "text").stdout)).toEqual([UNAVAILABLE_LINE]);
   });
 
-  it.fails("CANDIDATE-U-RMNEXT-029: evaluateStageEntry follows L6 4.1", async () => {
+  it("CANDIDATE-U-RMNEXT-029: evaluateStageEntry follows L6 4.1", async () => {
     const m = await api();
     const calls: Array<{ argv: string[]; timeoutMs: number }> = [];
     const mk = (over: Partial<EntryDeps> = {}): EntryDeps => ({
@@ -301,6 +301,8 @@ describe("issue #2111 Red: roadmap next 黒箱 (実 CLI、fake の gh は常に�
 
   const cliRoadmap = () => commandOnly(defaultRoadmap());
 
+  // #2151 (Green slice 1) の時点では期待 Red のまま: 取得の層 (next-inputs.ts) は、snapshot の形と入口を
+  // 定める契約の補足 (#2125) の後に実装する。(9) の正本の欠陥は 030 と同じ経路で既に通る。
   it.fails("CANDIDATE-U-RMNEXT-005 (AC-098 e): GitHub unreachable without a usable cache is unavailable (not an empty result), exit 0", () => {
     const base = roadmapJson(cliRoadmap());
     for (const cache of [undefined, "not json"]) {
@@ -323,7 +325,7 @@ describe("issue #2111 Red: roadmap next 黒箱 (実 CLI、fake の gh は常に�
     });
   });
 
-  it.fails("CANDIDATE-U-RMNEXT-016: a bad --lane is a usage error (exit 2) before any fetch", () => {
+  it("CANDIDATE-U-RMNEXT-016: a bad --lane is a usage error (exit 2) before any fetch", () => {
     const bad = [
       ["--lane", "Claude"],
       ["--lane", "ghost"],
@@ -349,7 +351,7 @@ describe("issue #2111 Red: roadmap next 黒箱 (実 CLI、fake の gh は常に�
     });
   });
 
-  it.fails("CANDIDATE-U-RMNEXT-030: a defective roadmap is roadmap-invalid (exit 3) without fetching or using the cache", () => {
+  it("CANDIDATE-U-RMNEXT-030: a defective roadmap is roadmap-invalid (exit 3) without fetching or using the cache", () => {
     const dupParent = cliRoadmap();
     if (dupParent.stages[1]) dupParent.stages[1].parent_issue = 900;
     const cycle = cliRoadmap();
