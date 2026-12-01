@@ -10,7 +10,7 @@ next_pair_freeze: L7
 issue: 2066
 ---
 
-> **L6 contract marker**: 本書は (1) このリポジトリの開発で、hook・gate・guard の判定を `.ut-tdd/` の下のリリース harness だけで行う契約 (UTV4-FR-071 / UTV4-AC-084) と、(2) CI で canary.10 から現行へ in-place に版上げできることを確かめる job の契約を定める (未実装の目標契約)。対応 oracle は対の L7 の `U-RELDEV-001`〜`006` と `U-CIUPG-001`〜`008`。共有の `function-spec.md` と L7 unit-test index への登録は、本書の凍結後に別 PR で行う。L12 の `AT-CANARY-UPGRADE-*` は別 worker が改訂中のため、本書は参照するだけで改訂しない。
+> **L6 contract marker**: 本書は (1) このリポジトリの開発で、hook・gate・guard の判定を `.ut-tdd/` の下のリリース harness だけで行う契約 (UTV4-FR-071 / UTV4-AC-084) と、(2) CI で canary.10 から現行へ in-place に版上げできることを確かめる job の契約を定める (未実装の目標契約)。対応 oracle は対の L7 の `CANDIDATE-U-RELDEV-001`〜`006` と `CANDIDATE-U-CIUPG-001`〜`008`。共有の `function-spec.md` と L7 unit-test index への登録は、本書の凍結後に別 PR で行う。L12 の `AT-CANARY-UPGRADE-*` は別 worker が改訂中のため、本書は参照するだけで改訂しない。
 
 # release harness による開発と CI の in-place 版上げ — 関数設計 (issue #2066)
 
@@ -40,8 +40,8 @@ canary.12 の出口は、v4-roadmap README の canary 表 (正本) のとおり�
 
 ### 4.0 段階分け (PO 決定、#530 に記録)
 
-- **canary.12 の出口**: AC-084 の動的検査 (§4.2、使い捨ての consumer、`U-RELDEV-002`〜`006` の該当分) と、CI の in-place 版上げ (§5、`U-CIUPG-001`〜`008`)。
-- **#961 の完了後の版に回す**: この repo の `.claude/settings.json`、`.codex/hooks.json`、`.claude/CLAUDE.md` の hook 一覧を launcher 経由へ切り替えること (§4.3 の切り替え)、およびその静的検査 (§4.1、`U-RELDEV-001` のこの repo への適用)。`U-RELDEV-001` の検査の関数は canary.12 で使い捨ての consumer に対して書いてよいが、この repo への適用は後続の版とする。
+- **canary.12 の出口**: AC-084 の動的検査 (§4.2、使い捨ての consumer、`CANDIDATE-U-RELDEV-002`〜`006` の該当分) と、CI の in-place 版上げ (§5、`CANDIDATE-U-CIUPG-001`〜`008`)。
+- **#961 の完了後の版に回す**: この repo の `.claude/settings.json`、`.codex/hooks.json`、`.claude/CLAUDE.md` の hook 一覧を launcher 経由へ切り替えること (§4.3 の切り替え)、およびその静的検査 (§4.1、`CANDIDATE-U-RELDEV-001` のこの repo への適用)。`CANDIDATE-U-RELDEV-001` の検査の関数は canary.12 で使い捨ての consumer に対して書いてよいが、この repo への適用は後続の版とする。
 
 ### 4.1 静的な解決先
 
@@ -64,7 +64,7 @@ canary.12 の出口は、v4-roadmap README の canary 表 (正本) のとおり�
 ### 4.3 順序と範囲
 
 - 新しい gate を足す PR は、その gate 自身では守られない。内部デプロイの後から効く (`repository-placement.md` §7、コンパイラの bootstrap と同じ扱い)。
-- 置き場所の移行 (`src/` から `product/engine/` へ) は、L4 の `repository-placement.md` §8 が定める順序で行う。移行の前後で hook の解決先は launcher のまま変わらない。解決先が `src/` の path に依存しないことを、静的検査で確かめる (`U-RELDEV-006`)。
+- 置き場所の移行 (`src/` から `product/engine/` へ) は、L4 の `repository-placement.md` §8 が定める順序で行う。移行の前後で hook の解決先は launcher のまま変わらない。解決先が `src/` の path に依存しないことを、静的検査で確かめる (`CANDIDATE-U-RELDEV-006`)。
 - 前提: (a) 自己導入 (#961、工程 ③) で release harness が導入されていること、(b) canary.11 の guard hook の安定化 (#1909 / #1057) が済んでいること。(b) は hook の起動が全判定の入口であるため。
 - 切り替え (Green) は、`.claude/settings.json`、`.codex/hooks.json`、`.claude/CLAUDE.md` の hook 一覧を 1 つの変更で行う。
 
@@ -94,7 +94,7 @@ canary.12 の出口は、v4-roadmap README の canary 表 (正本) のとおり�
 - tag は動かせるため、信頼の根拠は sha256 だけにする。tag は取得の指定にだけ使い、取得後に pin と照合する。
 - digest の不一致は fail-close で、終了符号を取得失敗と分ける。**再試行してよいのは取得の失敗 (ネットワーク、HTTP 5xx) だけ**で、digest の不一致は再試行しない。
 - Pack は公開 repo のため、取得に token は要らない前提とする。workflow の `permissions` は `contents: read` だけにし、追加の secret を使わない。GitHub Action は commit SHA で固定する。取得したものをその場で実行する形 (パイプで shell に渡すなど) は使わない。
-- **pin の sha256 は、Release API の実測だけで決めない**。API の値は asset と同じ配布の経路の値で、差し替えられた asset と一緒に変わりうる。公開時の build 側の記録と突き合わせる (**根拠の必須**: 5 asset のそれぞれに、Release API の値と独立の根拠が最低 2 つ要る。2 つは (a) の公開 Issue のコメントの sha256 と (b) の release note の表を原則とし、`.consumer-runtime.json` と `.consumer.sha256` は (c) を加える。根拠が足りない asset が 1 つでもあれば、pin を確定せず fail-close とし、fixture を書かずに PO へ報告する。「根拠なし」の注記だけで採用してはならない): (a) 公開時に `pack-release-runbook.md` §6 に従って公開 Issue のコメントへ残した 5 つの sha256、(b) release note の sha256 の表、(c) `.consumer-runtime.json` が持つ receipt の attestation digest と `.consumer.sha256` の関係、(d) 可能なら、Pack の C1 / C2 の commit から producer を再実行した値 (runbook §6 の再現性の確認)。pin は、Release API と、build 側の記録 (a)〜(d) のうち存在するものが全て一致した値だけを採る。fixture の各 asset には、根拠ごとの値と参照先 (Issue コメントの URL、release note の位置など) を持たせ、`U-CIUPG-001` が値と参照先の一致を検査する (注記の自己申告では通らない)。
+- **pin の sha256 は、Release API の実測だけで決めない**。API の値は asset と同じ配布の経路の値で、差し替えられた asset と一緒に変わりうる。公開時の build 側の記録と突き合わせる (**根拠の必須**: 5 asset のそれぞれに、Release API の値と独立の根拠が最低 2 つ要る。2 つは (a) の公開 Issue のコメントの sha256 と (b) の release note の表を原則とし、`.consumer-runtime.json` と `.consumer.sha256` は (c) を加える。根拠が足りない asset が 1 つでもあれば、pin を確定せず fail-close とし、fixture を書かずに PO へ報告する。「根拠なし」の注記だけで採用してはならない): (a) 公開時に `pack-release-runbook.md` §6 に従って公開 Issue のコメントへ残した 5 つの sha256、(b) release note の sha256 の表、(c) `.consumer-runtime.json` が持つ receipt の attestation digest と `.consumer.sha256` の関係、(d) 可能なら、Pack の C1 / C2 の commit から producer を再実行した値 (runbook §6 の再現性の確認)。pin は、Release API と、build 側の記録 (a)〜(d) のうち存在するものが全て一致した値だけを採る。fixture の各 asset には、根拠ごとの値と参照先 (Issue コメントの URL、release note の位置など) を持たせ、`CANDIDATE-U-CIUPG-001` が値と参照先の一致を検査する (注記の自己申告では通らない)。
 - 公開から 14 日以上という条件は、本設計では使わない (PO 決定、#530)。canary.10 を起点にした CI の版上げは例外承認なしで進める。完全性は pin の digest と tag の commit SHA で確かめる。
 
 ### 5.3 置き場と trigger
@@ -120,5 +120,5 @@ advisor `claude-fable-5-2` / decision `design` に、AC-084 の判定方法、CI
 1. (解決、PO 決定) 公開から 14 日未満の版の扱い: 上の §5.2 のとおり、例外承認なしで進める。
 2. **現行の 5 asset を CI で作る手段**: `distribution package` は cwd を Pack の checkout として動く (`src/cli/distribution.ts`)。PR head の source から Pack の形の tree を作る手段 (`sync-pack` を一時 directory へ流す、など) と、その所要時間は未実測である。Red の段階で実測し、PR ごとの実行時間が許容を超えるなら trigger の見直しを別途決める。
 3. (解決、PO 決定) この repo の hook の切り替えと静的検査の適用は、#961 の完了後の版に回す (§4.0)。
-5. active pointer の欠落・破損 (launcher は存在) のときの拒否の方式: 現行の bootstrap は launcher の符号 (78) を透過し、Claude で block にならない可能性がある (§4.2)。実測して、bootstrap の符号の写像を変える設計判断が要る。決まるまで `U-RELDEV-005` の (b) は Red のままとする。
+5. active pointer の欠落・破損 (launcher は存在) のときの拒否の方式: 現行の bootstrap は launcher の符号 (78) を透過し、Claude で block にならない可能性がある (§4.2)。実測して、bootstrap の符号の写像を変える設計判断が要る。決まるまで `CANDIDATE-U-RELDEV-005` の (b) は Red のままとする。
 4. Codex の launcher 欠落時の拒否の方式: 未測定。Red の段階で実測し、fail-close できる方式を決めるまで、Codex では fail-close を契約にしない。
