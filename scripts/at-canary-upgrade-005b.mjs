@@ -155,7 +155,7 @@ export function parseHostStream(lines, tool) {
     const content = j?.message?.content;
     if (!Array.isArray(content)) continue;
     for (const c of content) {
-      if (c.type === "tool_use" && c.name === tool && !use) use = { id: c.id, at: l.at };
+      if (c.type === "tool_use" && c.name === tool && !use) use = { id: c.id };
       if (c.type === "tool_result" && use && c.tool_use_id === use.id && !result)
         result = {
           isError: c.is_error === true,
@@ -310,7 +310,7 @@ function runHostTimeout({ root, claude, guard, registered, delayModule, over, mo
         if (use && useAt === undefined) {
           useAt = Date.now();
           // Record the hook process while the host is waiting on it, before the host's termination.
-          setTimeout(snapshot, Math.min(registered.timeout * 500, 15_000));
+          setTimeout(snapshot, Math.min(registered.timeout * 250, 15_000));
         }
         if (/"tool_result"/.test(text) && useAt !== undefined && resultAt === undefined) {
           const parsed = parseHostStream(lines.map((x) => x.text), guard.tool);

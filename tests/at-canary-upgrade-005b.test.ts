@@ -76,7 +76,7 @@ function makeConsumer(onFailure: string): { root: string; host: string } {
     type: "command",
     command: "node",
     args: ["guard.cjs", id],
-    timeout: 3,
+    timeout: 6,
     onFailure,
   });
   mkdirSync(join(root, ".claude"));
@@ -123,7 +123,7 @@ describe("AT-CANARY-UPGRADE-005B runner", () => {
       }),
     ];
     expect(parseHostStream(lines, "Edit")).toEqual({
-      use: { id: "a", at: undefined },
+      use: { id: "a" },
       result: { isError: true, text: "m" },
     });
     expect(parseHostStream(lines, "Agent")).toEqual({});
