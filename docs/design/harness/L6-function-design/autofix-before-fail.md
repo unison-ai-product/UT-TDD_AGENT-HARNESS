@@ -117,6 +117,8 @@ pre-push と CI の扱い: 終了コードが 0 以外なら、どちらも止�
 
 ## 6. 関数のシグネチャ
 
+oracle ファミリは `U-AUTOFIX-*` (候補 ID `CANDIDATE-U-AUTOFIX-001`〜`028`。L7 の oracle ID と 1:1)。下表の `oracle` 列の数字は、この ID の末尾 3 桁。
+
 | Function | Signature | oracle |
 |---|---|---|
 | `classifyTarget` | `classifyTarget(path: string, ctx: TargetContext) => { eligible: boolean; classes: ("A" \| "B" \| "C")[] }` | `012` |
