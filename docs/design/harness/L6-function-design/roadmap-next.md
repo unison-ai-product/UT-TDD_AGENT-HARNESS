@@ -21,7 +21,7 @@ UTV4-FR-082: `ut-tdd roadmap next --lane <lane>` は、その lane が次にや�
 
 実測 (origin/main `bcd3eaf2f`、2026-12-01): `src/` に `roadmap` の実装は無い。GitHub (`unison-ai-product/UT-TDD_AGENT-HARNESS`) について次を確かめた。
 
-- Issue に **優先度を持つラベルは無い** (ラベル一覧に `P0` / `priority:*` は無い)。`lane:claude` / `lane:codex` / `lane:pack` / `lane:staged` はあるが、本書は lane を Issue のラベルから取らない (§2)。
+- Issue に **優先度を持つラベルは無い** (ラベル一覧に `P0` / `priority:*` は無い)。`lane:claude` / `lane:codex` / `lane:pack` / `lane:staged` はあるが、本書は lane を Issue のラベル `lane:<l>` から読む (§2。`lane:pack` / `lane:staged` は lane の値でないので無視する)。
 - GraphQL は `Issue.parent`、`Issue.subIssuesSummary`、`Issue.blockedBy` (依存)、`Issue.assignees`、`Issue.labels`、`Issue.createdAt` を返す。REST の `issues/N/dependencies/blocked_by` と `issues/N/sub_issues` も使える。
 - PR の `closingIssuesReferences` は `Refs #N` を拾わない (#2016 は本文に `Refs` を持つが `closingIssuesReferences` は空)。契約 PR は `Refs` を使うので、PR と Issue の結び付けは本文の解析も要る (§6)。
 
@@ -105,7 +105,7 @@ open の Issue ごとに、次の順で最初に当てはまる除外の理由�
 1. **依存**: `stage.depends_on` の各工程について、その `parent_issue` が `CLOSED` なら満たす。`OPEN` なら `unmet`、`unknown` なら `unknown`。(工程の完了は、その `parent_issue` の close で表す。`github-issue-hierarchy.md` §4「親 Issue は必須子 Issue と親固有 AC が完了するまで close しない」。工程の `exit` の条件は評価しない。重い検査を入口のたびに走らせないため)
 2. **自分の入口**: `stage.entry` の各条件を評価する。`command` は **shell を通さず** `argv` のまま実行し、終了コード 0 なら満たす、非 0 なら `unmet`、`timeout` / `error` なら `unknown` (1 件 10 秒。入口の評価の全体で 30 秒を超えたら、残りは `unknown`)。`oracle` は `oracleVerdict(id)` が `pass` なら満たし、`fail` / `none` なら `unmet`、`unknown` なら `unknown`。
 3. **合成**: 依存と入口の全条件が満たされれば `met`。1 つでも `unmet` があれば (他に `unknown` があっても) `unmet`。`unmet` が無く `unknown` があれば `unknown`。条件が 1 つも無い (依存なし、入口なし) 工程は `met`。
-4. `command` の `argv[0]` の制約 (`ut-tdd` / `node` / `npm run`) は FR-081 の検査が保証する。本書は追加で検査しない。実行は read-only の検査でなければならないという規範は、FR-081 の `command` の定義に従う (本書は副作用の有無を判定しない)。
+4. 入口の評価は直接の依存だけを見る (推移的にはたどらない)。`depends_on` の循環は `checkRoadmap` が `RM-CYCLE` で拒否するので、評価関数は循環を検出せず、到達もしない (§8)。`command` の `argv[0]` の制約 (`ut-tdd` / `node` / `npm run`) は FR-081 の検査が保証する。本書は追加で検査しない。実行は read-only の検査でなければならないという規範は、FR-081 の `command` の定義に従う (本書は副作用の有無を判定しない)。
 5. `oracleVerdict` の実体 (どこの証跡を読んで `pass` とするか) は FR-081 が定めておらず、本書も v1 では定めない。実装が束縛するまで、すべての `oracle` の入口の条件を `unknown` として返す (fail-close。§10 Q7)。
 
 ## 5. 出力
@@ -156,7 +156,7 @@ interface RoadmapNextResult {
 | 順 | 条件 | 終了コード |
 |---|---|---|
 | 1 | 引数の誤り (`--lane` が無い、複数ある、値が `control` / `claude` / `codex` のどれでもない)。取得の前に行い、誤りなら取得せず終了する。lane の値は FR-081 の `Stage.lane` の列挙と同じ固定の集合で、`stages` や取得結果に依らない | 2 (標準エラーに使い方と、3 つの lane) |
-| 2 | `roadmap-invalid` (`loadRoadmap` が `violations` または `unreadable`) | 3 |
+| 2 | `roadmap-invalid` (`loadRoadmap` が `violations` / `unreadable`、または `checkRoadmap` が違反を返す) | 3 |
 | 3 | 予定外の PR が期間の後で、stale でない | 1 |
 | 4 | 上のどれでもない (選定した、`ready なし`、古い結果を出した、`unavailable`) | 0 |
 
@@ -164,7 +164,7 @@ GitHub を読めない状態 (古い結果も `unavailable` も) は成功で、
 
 ## 8. 取得、キャッシュ、古い結果 (`next-inputs.ts`)
 
-- 正本は取得より先に `loadRoadmap` で読む (local の file で、GitHub に依らない)。`violations` / `unreadable` なら `roadmap-invalid` で終了し (キャッシュを使わない)、`ok` のときだけ進む。`checkRoadmap` (意味検査) は CI の責務で、本 command は呼ばない。
+- 正本は取得より先に `loadRoadmap` で読む (local の file で、GitHub に依らない)。`violations` / `unreadable` なら `roadmap-invalid` で終了する。`ok` のときは続けて `checkRoadmap(roadmap, catalog)` (FR-081 §3.1。`deriveStageMembers` の事前条件は「`loadRoadmap` が成功して `checkRoadmap` が空を返したもの」) を呼び、違反が 1 件でもあれば `roadmap-invalid` で終了する (`catalog` は repo の file だけから組み立て、ネットを触らない。FR-081 §3.3)。どちらの場合もキャッシュを使わず、取得も行わない。`roadmap check` の GitHub 照会 (`verifyParents`) は呼ばない (それは CI の責務)。したがって工程 id の重複、`parent_issue` の重複、`depends_on` の循環などは、選定や入口の評価に到達しない。
 - 取得は GraphQL で repo の open の Issue すべて (親の無い Issue の一覧の取得元)、open の PR をページングし、`deriveStageMembers` で `members` を導く (sub-issue の取得は FR-081 の層を使う)。open の Issue のほかに、open の PR が参照する Issue (state を問わない) と blockedBy の Issue を追加で取得して 1 回の取得にまとめる (Issue は `parent{number}`、`subIssuesSummary{total}`、`blockedBy(first: 50){nodes{number state}}`、`labels`、`createdAt`。`pageInfo.hasNextPage` が true の Issue は `blockedByComplete = false` として入力に載せる。純粋関数は 50 件の件数を知らず、`blockedByComplete` だけで未解消と同じに扱う)。全体で 10 秒 (`POST_MERGE_COMMAND_TIMEOUT_MS` と同じ値) で打ち切る。途中の失敗で部分的な結果を使わない。
 - 成功した取得は、`RoadmapNextInput` から **`lane` と `nowMs` を除いた全体** (**`roadmap` と `members` を含む**。`issues`、`roadmap`、`members`、`entryStatus`、`startStatus`、`prs`、`unplannedPrFailAfter`、`exemptLabels`) と `stalls` を含む `Envelope` の値と取得時刻を、`schema_version` つきで `.ut-tdd/state/roadmap-snapshot.json` に原子的に書く (出力ではなく入力を保存する。滞留の検出 §8 と同じ)。失敗したら、このキャッシュだけから (**取得時点の `roadmap` を使い、再読込した `roadmap` の内容は使わずに**)、**今回要求された `lane` と現在の `nowMs` を与えて** `selectNext` を走らせ、`source.stale = true` と取得時刻を出す。工程の定義が取得後に変わっていても、古い結果は取得時点の工程で一意に再生される (正本が壊れているかの判定だけは、取得の前に現行の file で行う)。lane は固定の集合なので、キャッシュの内容で lane の検証を変えない。キャッシュが読めない・破損・`schema_version` 不一致のときは、キャッシュが無いものとして扱う。lane は lane ごとのキャッシュに分けず、1 つのキャッシュを lane 違いで再生してよい。
 - キャッシュが一度も無く取得もできないときは、空の結果にせず `unavailable` を返す (空は `ready なし` に見えるため)。
