@@ -81,10 +81,21 @@ describe("Issue #2115 Red: fixture の健全性と既存の挙動の固定", () 
     expect(aggregateAdmissionViolations(workflow)).toEqual(["no_admission_step"]);
     const ok = installStep(workflow, "harness-check", { name: "admit", run: NODE_STEP });
     expect(aggregateAdmissionViolations(ok)).toEqual([]);
+    // rule_digest 用に workflow を読む参照は、期待の生成元ではないので許す
+    const digest = installStep(workflow, "harness-check", {
+      name: "admit",
+      run: `${NODE_STEP} --rule-workflow .github/workflows/harness-check.yml`,
+    });
+    expect(aggregateAdmissionViolations(digest)).toEqual([]);
     const bad: Record<string, Parameters<typeof installStep>[2]> = {
       "echo only": { name: "admit", run: "echo ci-unit-selection" },
       "failure swallowed": { name: "admit", run: `${NODE_STEP} || true` },
       "continue-on-error": { name: "admit", run: NODE_STEP, "continue-on-error": true },
+      "step never runs (if: false)": { name: "admit", run: NODE_STEP, if: false },
+      "selection name only in a comment": {
+        name: "admit",
+        run: "node --version # ci-unit-selection",
+      },
       "expected from workflow": {
         name: "admit",
         run: `${NODE_STEP} --expected-from .github/workflows/harness-check.yml`,
@@ -106,6 +117,7 @@ describe("Issue #2115 Red: fixture の健全性と既存の挙動の固定", () 
       "node src/cli.ts github ci-unit-selection --enabled true",
       "node src/cli.ts github ci-unit-selection --shadow enabled=true",
       "echo ci-unit-selection",
+      "node --version # ci-unit-selection",
       "node src/cli.ts github ci-unit-selection --shadow || true",
     ])
       expect(shadowViolations(installShadowStep(workflow, text)).length, text).toBeGreaterThan(0);

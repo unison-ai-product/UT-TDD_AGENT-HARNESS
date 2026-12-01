@@ -199,6 +199,16 @@ function check016(impl: Impl): void {
       reason: "omitted_without_equivalence",
     });
   }
+  // 追加の引数 (配列・object・Set) で除外を渡しても、無効のまま (Function.length は default 引数を数えない)
+  const withExtra = impl.admitUnitRun as (...args: unknown[]) => unknown;
+  for (const arg of [[9], { excluded_runs: [9] }, { flaky: [9] }, new Set([9])])
+    expect(
+      withExtra(partialRun(missing), expectInput, arg),
+      JSON.stringify([...Object.values(arg)]),
+    ).toMatchObject({
+      ok: false,
+      reason: "omitted_without_equivalence",
+    });
   // 全 6 単位を回した run は、証跡が無くても通る
   expect(impl.admitUnitRun(makeRun(), expectInput)).toEqual({ ok: true });
 }
@@ -289,6 +299,25 @@ const mutantMatrix: Record<string, Impl[]> = {
         run.selection.applied_units.length < 6 && !evidenceValid(run.equivalence)
           ? { ok: true }
           : admitRef(run, exp),
+    },
+    {
+      // 第 3 引数 (default 引数) で除外を受ける実装 (Function.length は 2 のまま)
+      ...reference,
+      admitUnitRun: (run, exp, excluded: number[] = []) =>
+        admitRef(
+          run.equivalence
+            ? {
+                ...run,
+                equivalence: {
+                  ...run.equivalence,
+                  records: run.equivalence.records.filter(
+                    (r) => !(Array.isArray(excluded) ? excluded : []).includes(r.run_id),
+                  ),
+                },
+              }
+            : run,
+          exp,
+        ),
     },
     {
       // 除外の欄 (excluded_runs) を受ける実装

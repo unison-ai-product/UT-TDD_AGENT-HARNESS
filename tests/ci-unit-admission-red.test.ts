@@ -219,6 +219,15 @@ const RULE: RuleInputs = {
   mapping: { "tests/a.test.ts": ["harness-check-linux"] },
   workflow_jobs: { "harness-check-linux": { needs: ["classify"] } },
 };
+const RESULTS = UNITS.map((unit, i) => ({
+  unit,
+  result: ["success", "failure", "cancelled", "skipped", "success", "failure"][i] as string,
+}));
+const DENOMINATORS = UNITS.map((unit, i) => ({
+  unit,
+  test_files: i + 1,
+  test_cases: (i + 1) * 10,
+}));
 function check023Pure(impl: Impl): void {
   // 記録を書く関数 (名前は fixture が置いた。L6 §12.1 の記録を返す)
   expect(impl.buildEquivalenceRecord).toBeTypeOf("function");
@@ -240,15 +249,17 @@ function check023Pure(impl: Impl): void {
       run_id: 100,
       run_attempt: 2,
       selection,
-      results: UNITS.map((unit) => ({ unit, result: "success" })),
-      denominators: [],
+      results: RESULTS,
+      denominators: DENOMINATORS,
       rule_inputs: rule,
     });
   const record = build(SHA, RULE);
   expect(record).toMatchObject({ head_sha: SHA, run_id: 100, run_attempt: 2 });
   expect(record.rule_digest).toMatch(/^[0-9a-f]{64}$/);
   expect(record.proposed_units).toEqual(selection.proposed_units);
-  expect(record.results).toHaveLength(6);
+  // 実結果と件数が、入力どおりに記録される (全 success・空に固定しない)
+  expect(record.results).toEqual(RESULTS);
+  expect(record.denominators).toEqual(DENOMINATORS);
   expect(build("e".repeat(40), RULE).rule_digest).toBe(record.rule_digest);
   for (const [key, value] of [
     ["selection_source", "export function deriveUnitSelection() { return 1; }"],
@@ -318,6 +329,17 @@ const mutantMatrix: Record<string, Impl[]> = {
       }),
     },
     { ...reference, buildEquivalenceRecord: (input) => ({ ...recordRef(input), rule_digest: "" }) },
+    {
+      ...reference,
+      buildEquivalenceRecord: (input) => ({
+        ...recordRef(input),
+        results: input.results.map((r) => ({ ...r, result: "success" })),
+      }),
+    },
+    {
+      ...reference,
+      buildEquivalenceRecord: (input) => ({ ...recordRef(input), denominators: [] }),
+    },
     { ...reference, deriveUnitSelection: mutants.derive.ignoresEnabledFlag },
   ],
 };

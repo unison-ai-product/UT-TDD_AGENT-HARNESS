@@ -10,6 +10,8 @@ export interface ExprContext {
   needs: Record<string, string>;
   /** 式を評価する job / step が依存する job (success() / failure() の対象)。 */
   scope: string[];
+  /** step の評価では、同じ job の前の step が全部成功しているか (success() / failure() の対象)。 */
+  stepOk?: boolean;
 }
 
 const STATUS_FUNCTIONS = /\b(always|success|failure|cancelled)\(\)/;
@@ -37,8 +39,14 @@ export function evalExpression(raw: string, ctx: ExprContext): boolean {
     if (token === "false") return false;
     if (token === "always()") return true;
     if (token === "cancelled()") return false;
-    if (token === "success()") return ctx.scope.every((n) => ctx.needs[n] === "success");
-    if (token === "failure()") return ctx.scope.some((n) => ctx.needs[n] === "failure");
+    if (token === "success()")
+      return ctx.stepOk !== undefined
+        ? ctx.stepOk
+        : ctx.scope.every((n) => ctx.needs[n] === "success");
+    if (token === "failure()")
+      return ctx.stepOk !== undefined
+        ? !ctx.stepOk
+        : ctx.scope.some((n) => ctx.needs[n] === "failure");
     if (token === "github.event_name") return ctx.event;
     const needs = /^needs\.([A-Za-z0-9_-]+)\.result$/.exec(token);
     if (needs?.[1]) return ctx.needs[needs[1]] ?? "";
@@ -93,10 +101,18 @@ export function conditionHolds(
   ctx: ExprContext,
   level: "job" | "step" = "job",
 ): boolean {
+  if (typeof condition === "boolean")
+    return (
+      condition && (level === "step" ? (ctx.stepOk ?? true) : evalExpression("success()", ctx))
+    );
   const text = typeof condition === "string" ? condition : "";
   const explicit = text.trim() === "" ? false : hasStatusFunction(text);
   // step の暗黙の success() は同じ job の前の step を指す (needs の結果ではない)
-  const implicit = explicit || level === "step" ? true : evalExpression("success()", ctx);
+  const implicit = explicit
+    ? true
+    : level === "step"
+      ? (ctx.stepOk ?? true)
+      : evalExpression("success()", ctx);
   if (text.trim() === "") return implicit;
   return implicit && evalExpression(text, ctx);
 }
