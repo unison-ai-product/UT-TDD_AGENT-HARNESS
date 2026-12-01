@@ -53,6 +53,18 @@ export const max = Math.max(1, 2);`;
 import type { Hash } from "node:crypto";
 export const h = (t: string): string => crypto.createHash("sha256").update(t).digest("hex");`;
     expect(forbiddenReferences(namespaceHash)).toEqual([]);
+    // 文字列の要素アクセスでも乱数 API を捕まえる
+    expect(
+      forbiddenReferences(`import * as crypto from "node:crypto";\ncrypto["randomUUID"]();`),
+    ).toEqual(['["randomUUID"]']);
+    expect(forbiddenReferences("const k = 'x'; crypto[k]();")).toEqual(["crypto[computed]"]);
+    expect(forbiddenReferences('globalThis["process"].env;')).toContain('["process"]');
+    // 同名のローカル識別子や安全な globalThis の参照は拒否しない
+    expect(forbiddenReferences("export const process = (text: string) => text.trim();")).toEqual(
+      [],
+    );
+    expect(forbiddenReferences("export const s = globalThis.JSON.stringify([]);")).toEqual([]);
+    expect(forbiddenReferences("const g = globalThis; g.process;")).toContain("globalThis");
   });
 });
 
