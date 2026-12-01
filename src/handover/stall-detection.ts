@@ -6,7 +6,10 @@
  * (現在時刻は `nowMs` で受け取る)。状態を持たず、毎回入力から導く。
  */
 import type { ReviewReceipt, ReviewRequest } from "../feedback/review-dispatch.ts";
-import { DEFAULT_REVIEW_DISPATCH_SLA } from "../feedback/review-dispatch.ts";
+import {
+  DEFAULT_REVIEW_DISPATCH_SLA,
+  isReceiptAcceptedForRequest,
+} from "../feedback/review-dispatch.ts";
 
 /** L6 §4: 仮の値 (#1465 で確定する)。注入できるよう名前付きの定数にする。 */
 export const STALL_MERGE_WAIT_MIN = 30;
@@ -163,33 +166,21 @@ function compareRequestsNewestFirst(left: ReviewRequest, right: ReviewRequest): 
 }
 
 /**
- * L6 §4 注: review-dispatch の受領条件と同じ。memoryId・pr・head・reviewRevision が依頼と一致し、
- * 別 family で、依頼以後・現在以前の verdict。review-dispatch の検証は 40 桁 head や
- * FLAG の blockingFindings を要求し、凍結済みの oracle の入力 (head `H1`、findings 無しの FLAG) と
- * 合わないため、受領の対応づけの条件だけを同じにしてここで判定する。
+ * L6 §4 注: 受領の対応づけ (識別の一致・別 family・依頼以後・現在以前) は review-dispatch の
+ * `isReceiptAcceptedForRequest` を共有し、ここでは kind = verdict の絞り込みと並べ替えだけを持つ。
+ * `analyzeReviewDispatch` 全体は 40 桁 head や FLAG の blockingFindings を要求し、凍結済みの oracle の
+ * 入力 (head `H1`、findings 無しの FLAG) と合わないため呼ばない。
  */
 function validVerdicts(
   request: ReviewRequest,
   receipts: ReviewReceipt[],
   nowMs: number,
 ): ReviewReceipt[] {
-  const requestedAt = parseTime(request.requestedAt);
-  if (requestedAt === undefined) return [];
   return receipts
-    .filter((receipt) => {
-      const at = parseTime(receipt.at);
-      return (
-        receipt.kind === "verdict" &&
-        receipt.memoryId === request.memoryId &&
-        receipt.pr === request.pr &&
-        receipt.head === request.exactHead &&
-        receipt.reviewRevision === request.reviewRevision &&
-        receipt.reviewerFamily !== request.authorFamily &&
-        at !== undefined &&
-        at >= requestedAt &&
-        at <= nowMs
-      );
-    })
+    .filter(
+      (receipt) =>
+        receipt.kind === "verdict" && isReceiptAcceptedForRequest(request, receipt, nowMs),
+    )
     .sort(
       (left, right) =>
         (parseTime(right.at) ?? 0) - (parseTime(left.at) ?? 0) ||
