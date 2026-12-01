@@ -113,7 +113,7 @@ function expectStaticBudgets(
   for (const id of ids) {
     const timeout =
       isSource && id === "session-start"
-        ? 30
+        ? 60
         : (literalBudgets.find(([candidate]) => candidate === id)?.[1] ?? 0);
     expectOneHook(records, id, timeout);
   }
@@ -206,11 +206,11 @@ describe("hook timeout budget", () => {
     expectStaticBudgets(codexMirror, "codex", false);
   });
 
-  it("CANDIDATE-U-HOOKBUDGET-006: source Claude budgets keep SessionStart at 30 seconds", () => {
+  it("CANDIDATE-U-HOOKBUDGET-006: source Claude budgets set SessionStart to 60 seconds", () => {
     expectStaticBudgets(sourceClaude, "claude", true);
   });
 
-  it("CANDIDATE-U-HOOKBUDGET-007: source Codex budgets keep SessionStart at 30 seconds", () => {
+  it("CANDIDATE-U-HOOKBUDGET-007: source Codex budgets set SessionStart to 60 seconds", () => {
     expectStaticBudgets(sourceCodex, "codex", true);
   });
 

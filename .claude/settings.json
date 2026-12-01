@@ -35,7 +35,7 @@
             "type": "command",
             "command": "node",
             "args": ["${CLAUDE_PROJECT_DIR}/src/cli.ts", "session", "start"],
-            "timeout": 30,
+            "timeout": 60,
             "statusMessage": "session-log: session start (fail-open)"
           }
         ]
