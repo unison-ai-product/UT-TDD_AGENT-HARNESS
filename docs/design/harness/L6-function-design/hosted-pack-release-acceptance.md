@@ -75,3 +75,31 @@ build 後、install/update 前、公開直前の最終 gate、および公開 st
 完了した run の証跡は、workflow run と event、tag/ref/Pack C2、Pack C1 と `Source-Commit`、その source SHA の `harness-check`、過去の公開 record と tag、候補 manifest/provenance、asset 5 点の名前と digest、外部 anchor、Windows consumer identity、upgrade/rollback/fresh の結果、両方の 005B 結果、provider start 数と invocation limit、公開結果、独立した公開後取得を結び付ける。credential や個人情報を記録しない。証拠の欠落または結び付きの欠如は FAIL とする。
 
 対となる L7 は、trigger/ref binding、source template の配布、permission と secret 範囲、provider 予算と安全な出力走査、実 hosted log audit、過去 record の正確な選択、asset と anchor の完全性、実 upgrade の前提、registration 全体の一致、rollback と fresh root の分離、公開 gate、同一 tag の immutability、公開後取得の negative case を定める。静的 test は保守対象 workflow source と mapping を検査し、orchestrator test は gate と副作用を観測する。controlled offline sentinel test は実 hosted log の証拠と区別する。
+
+## 7. 公開受入の脅威モデル
+
+守る資産は provider の secret、Pack の tag、workflow 正本と配布コピー、公開 Release と5 asset、公開記録、consumer の導入先と復元用の状態である。
+
+タグを push できる人と dispatch を実行できる人は、候補の受入を起動する。PR 作者と fork は workflow を変更提案できる。依存 Action と hosted runner はビルド・受入・公開の処理を実行する。consumer は公開物を受け取る。信頼境界は source から Pack への配布、Pack の tag と実行 ref の解決、job 間の証跡と asset の受け渡し、secret を受け取る provider step、公開面と consumer の間に置く。
+
+| 脅威 | 対策と観測する結果 | L7 oracle |
+| --- | --- | --- |
+| PR や fork の PR 起動で secret を使う | tag push と tag を対象とする dispatch に入口を限定する。PR event を追加した構成を静的検査で拒否する | `CANDIDATE-U-HPR-003` |
+| 正規 Pack 以外から同じ workflow を起動する | Pack repository の完全一致を build や secret 使用より前に検査する | `CANDIDATE-U-HPR-031` |
+| 別 job が provider secret を参照する | `release-acceptance` の実 provider step に参照を限定し、step 外の参照を拒否する | `CANDIDATE-U-HPR-006` |
+| provider の出力、ログまたは証跡に secret が混入する | 出力と証跡を同じ step 内で走査し、許可した情報だけを出す。別の read-only audit が非秘密 probe のマスクを観測する | `CANDIDATE-U-HPR-027` |
+| raw 証跡や意図しないファイルが artifact に含まれる | 5 asset と検査済み証跡の明示的な許可集合だけを upload 対象とし、他の入力を upload 前に拒否する | `CANDIDATE-U-HPR-029` |
+| build 後から公開までに候補 bytes が変わる | install 前、公開の最終判定と staging で SHA-256 を再照合して、食い違う候補を公開しない | `CANDIDATE-U-HPR-016` |
+| 公開後に asset が差し替わる | 公開 endpoint から独立取得した bytes の差を検知し、その版を後続 run の信頼根に採用しない | `CANDIDATE-U-HPR-020` |
+| tag 入力と実行 ref、Pack C2 の一部が食い違う | dispatch event 自体の tag ref を含め、指定、解決した ref、checkout を exact 照合する | `CANDIDATE-U-HPR-002` |
+| 公開記録の出所を別 comment にすり替える | 公開指示に束縛した comment URL を Release 本文へ渡し、collector が公開本文の URL と照合する | `CANDIDATE-U-HPR-023` |
+| 配布した workflow を Pack で直接変更する | `sync-pack` の許可パスを検査し、Pack C1 の workflow blob を追跡済み source template と照合する。不一致なら候補を受け入れない | `CANDIDATE-U-HPR-021` |
+| 依存 Action や reusable workflow が移動する ref を読む | 外部の `uses:` をレビュー済みの完全な commit SHA に固定し、未固定や指定 SHA の不一致を拒否する | `CANDIDATE-U-HPR-028` |
+| build や acceptance が公開権限を持つ | `contents: write` を publication job のみに与え、それ以外の書き込み権限を拒否する | `CANDIDATE-U-HPR-004` |
+| Environment が対象外の ref を受け入れる | `release-acceptance` の tag rule と dispatch が対象とする tag ref を検査する | `CANDIDATE-U-HPR-005` |
+| 受入結果が欠けたまま公開する | 失敗・skip・時間切れ・欠落があれば publication job を開始しない | `CANDIDATE-U-HPR-017` |
+| provider 起動数や turn が上限を超える | 1 OS 最大4起動、各 `--max-turns 2` を起動前に検査し、予約できない場合は止める | `CANDIDATE-U-HPR-007` |
+| retry で起動数を初期化する | 同じ run の累積使用数を照合し、上限を証明できない場合は追加起動を拒否する | `CANDIDATE-U-HPR-019` |
+| consumer の install、update または rollback が作業領域外へ書き込む | 実パスで一時作業領域内の使い捨て root を確認し、fresh と upgrade の保存・復元先もその範囲に束縛する | `CANDIDATE-U-HPR-030` |
+
+残余リスクは、GitHub の管理基盤や runner 自体の侵害、tag・Environment・Release を設定できる特権主体による直接変更、レビュー済み Action の内部と依存先の動作である。これらの侵害を検知する oracle は未対応で、同じ基盤上の workflow は管理基盤を独立に検証できない。管理者権限と利用する Action のレビューを信頼の前提に置き、job 権限を限定し、独立の公開照合で後続 run への波及を抑える。secret の値に一致しない変形や外部持ち出しを log probe で検知する oracle も未対応である。raw 出力を公開対象に入れず、実 provider の step を分離することで露出範囲を絞る。実運用開始時はこれらの前提を control が受け入れる。権限や Environment の範囲を広げる必要が生じた場合は control に判断を戻す。
