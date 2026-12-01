@@ -9,10 +9,13 @@ import { selectTakeoverFeedback } from "../feedback/surface.ts";
 import type { MemoryEntry } from "../memory/index.ts";
 import type { ClaudeInboxBacklogSummary } from "../runtime/claude-memory-wake.ts";
 import type { HarnessDb } from "../state-db/index.ts";
+import { createStallPorts } from "./stall-inputs.ts";
+import { formatStallSection, loadStalls, type StallLoadResult } from "./stall-load.ts";
 
 export const EXTERNAL_OBSERVATIONS_NOT_CHECKED = [
   "  inbox PR state: not checked (pending reviews retained)",
   "  post-merge backstop: not checked",
+  "  stalls: not checked",
 ] as const;
 
 export interface GateRunDigestRow {
@@ -29,6 +32,7 @@ export interface SessionStartDigest {
   escalation_lines: string[];
   external_observations_status?: "not_checked";
   post_merge_backstop?: PostMergeBackstopResult;
+  stalls?: StallLoadResult;
   unclaimed_inbox?: ClaudeInboxBacklogSummary;
 }
 
@@ -77,6 +81,7 @@ export function selectSessionStartDigest(
     externalObservationsStatus?: "not_checked";
     memory?: MemoryEntry[];
     postMergeBackstop?: PostMergeBackstopResult;
+    stalls?: StallLoadResult;
     unclaimedInbox?: ClaudeInboxBacklogSummary;
   } = {},
 ): SessionStartDigest {
@@ -89,6 +94,11 @@ export function selectSessionStartDigest(
       : scanPostMergeBackstop({
           repoRoot: resolve(dirname(resolve(db.path)), ".."),
         }));
+  const stalls =
+    input.stalls ??
+    (db.path === ":memory:" || input.externalObservationsStatus === "not_checked"
+      ? undefined
+      : loadStalls(createStallPorts(resolve(dirname(resolve(db.path)), "..")), Date.now()));
   db.exec("BEGIN");
   try {
     const gateRuns = selectLatestGateRuns(db);
@@ -100,6 +110,7 @@ export function selectSessionStartDigest(
       escalation_lines: escalationLines.filter(Boolean),
       external_observations_status: input.externalObservationsStatus,
       post_merge_backstop: postMergeBackstop,
+      stalls,
       unclaimed_inbox: input.unclaimedInbox,
     };
     db.exec("COMMIT");
@@ -129,6 +140,9 @@ export function renderSessionStartDigest(digest: SessionStartDigest): string {
   }
   if (digest.post_merge_backstop) {
     lines.push(`  ${formatPostMergeBackstop(digest.post_merge_backstop)}`);
+  }
+  if (digest.stalls) {
+    for (const line of formatStallSection(digest.stalls)) lines.push(`  ${line}`);
   }
   const gateFeedback = digest.feedback.items.filter((item) => item.bucket === "gate");
   for (const item of gateFeedback) lines.push(feedbackLine(item));
