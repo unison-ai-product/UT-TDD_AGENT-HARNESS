@@ -11,7 +11,7 @@ created: 2026-12-01
 issue: 2084
 ---
 
-> **L6 contract marker**: `loadRoadmap(path, io) => LoadResult`、`checkRoadmap(roadmap, catalog) => Violation[]`、`verifyParents(roadmap, resolver) => Promise<ParentCheck>`、`deriveStageMembers(roadmap, source) => StageMembers` は unit-test-granularity contract である (未実装の目標契約。実装は本書の凍結後)。対応 oracle は対の L7 の `CANDIDATE-U-RMAP-001`〜`015`。共有の `function-spec.md` と L7 unit-test index への登録は、本書の凍結後に別 PR で行う。FR-082 (`roadmap next`、#2082) が読む入力の正本は本書が定める。
+> **L6 contract marker**: `loadRoadmap(path, io) => LoadResult`、`checkRoadmap(roadmap, catalog) => Violation[]`、`verifyParents(roadmap, resolver) => Promise<ParentCheck>`、`deriveStageMembers(roadmap, source) => StageMembers` は unit-test-granularity contract である (未実装の目標契約。実装は本書の凍結後)。対応 oracle は対の L7 の `CANDIDATE-U-RMAP-001`〜`016`。共有の `function-spec.md` と L7 unit-test index への登録は、本書の凍結後に別 PR で行う。FR-082 (`roadmap next`、#2082) が読む入力の正本は本書が定める。
 
 # ロードマップの正本 — 関数設計 (issue #2084、親 #530、UTV4-FR-081 / UTV4-AC-097)
 
@@ -22,7 +22,7 @@ UTV4-FR-081: ロードマップの正本を、機械が読める 1 つの file �
 実測 (origin/main `bcd3eaf2f`、2026-12-01):
 
 - ロードマップの正本は無い。現在地は `docs/governance/candidates/v4-roadmap/README.md` の「現在地」の節に、人が文章で保守している。工程 ①〜⑪ の表と、canary の表も同じ README にある。
-- 既存の台帳検査 `docs/governance/candidates/v4-ledger-check.mjs` は、JSON の決定台帳と要求・要件・受入の対応を手書きの検査で確かめる (schema の依存は使っていない)。`package.json` に ajv は無い。
+- 既存の台帳検査 `docs/governance/candidates/v4-ledger-check.mjs` は、JSON の決定台帳と要求・要件・受入の対応を手書きの検査で確かめる。`package.json` に ajv は無いが、`zod` は既存の依存で、`src/schema/` が使っている (ADR-001 の単一正本)。
 - `src/github/gh-command.ts` に `gh` の呼び出しの層はあるが、sub-issue の取得や Issue の存在確認・状態の取得の実装は無い。
 - `.github/workflows/harness-check.yml` の `permissions` は `contents: read` だけである。
 
@@ -34,7 +34,7 @@ advisor `claude-fable-5-2` / decision `design` に相談し (2026-12-01)、repo 
 
 | 論点 | 決定 | 根拠 |
 |---|---|---|
-| 形式と置き場 | `docs/governance/roadmap.json` (JSON)。schema の正本は §3 の field 表と `checkRoadmap` の検査で、別の JSON Schema file は置かない | 決定台帳と同じ流儀で、依存の追加が要らない (ゼロトラスト原則で依存の追加は PO 承認が要る)。YAML のコメントは、条件を文章で書く抜け道になる。schema を 2 か所に書くと drift 源になる。置き場所の移行 (工程 ④) の後の path は registry が定める |
+| 形式と置き場 | `docs/governance/roadmap.json` (JSON)。schema の正本は §3 の field 表を表した **zod の定義 1 つ** (ADR-001「core 内部は zod を単一正本」。`package.json` の既存の依存 `zod`、依存の追加なし)。object は strict (未知の key を拒否)。別の JSON Schema file は置かない | ADR-001 の方針に従い、実行時の検証と型を 1 定義で持つ。依存の追加はゼロトラスト原則で PO 承認が要るため避ける。YAML のコメントは、条件を文章で書く抜け道になる。schema を 2 か所に書くと drift 源になる。置き場所の移行 (工程 ④) の後の path は registry が定める |
 | 自由文 | 各工程の `title` の 1 つだけに限る | 説明欄を足すと、出口の文章化と Issue の割り当ての抜け道になる |
 | 条件の表現 | 判別 union `{kind: "oracle", id}` と `{kind: "command", argv}`。文字列だけの条件は拒否する。`oracle` の `id` は、宣言された検査の ID の集合に実在すること (§3.3 の `catalog`)。`command` は §3.2 の規則で、文章を包んだだけの argv を拒否する | 存在しない ID と、文章を object で包んだだけの command は、実質は文章である |
 | 出口と入口 | 出口は 1 件以上。入口は空でもよい | 工程の完了は検査で判定できなければならない |
@@ -85,15 +85,15 @@ Condition = { "kind": "oracle",  "id": string }          // 例: "UTV4-AC-097"�
 2. `/issues/<数字>` または `/pull/<数字>`。
 3. 大文字小文字を区別せず、`issue`、`parent`、`child` を含む option の `=<数字>` (例: `--issue=3001`)。
 4. 要素が数字だけ (例: `["--issue", "3001"]` の `"3001"`)。
-5. `title` に **3 桁以上の数字の連なり**がある (例: `工程の対象 Issue は 3001`)。版の番号 (`1.0.0`、`canary.14`) と 2 桁以下の数字は許す。
+5. `title` と `command` の `argv` の全要素に、**3 桁以上の数字の連なり**がある (例: title `工程の対象 Issue は 3001`、argv の要素 `工程の対象 Issue は 3001`)。版の番号 (`1.0.0`、`canary.14`) と 2 桁以下の数字は許す。
 
-`oracle` の `id` (`UTV4-AC-097` など) は、`catalog` に実在する ID として別に検査し、この規則の対象にしない。この規則に当たる正当な `title` を書きたい場合は、数字を書かない (番号は Issue に置く)。
+`oracle` の `id` (`UTV4-AC-097` など) は、`catalog` に実在する ID として別に検査し、この規則の対象にしない。この規則に当たる正当な `title` や `argv` を書きたい場合は、数字を書かない (番号は Issue や script 側に置く)。
 
 ### 3.3 `catalog` の中身
 
 `checkRoadmap` が受け取る `catalog` は、呼び出し側が組み立てて注入する (検査を純粋に保つ)。
 
-- `oracleIds`: 宣言された検査の ID の集合。`docs/governance/candidates/ut-tdd-concept-v4-acceptance.md` の `UTV4-AC-NNN` と、`docs/test-design/` の文書が表で宣言した ID (`AT-*`、`U-*`、`CANDIDATE-*` を含む)。宣言の収集は、既存の `src/lint/oracle-test-trace.ts` の宣言の収集と同じ規則を使う (二重に定義しない)。
+- `oracleIds`: 宣言された検査の ID の集合。`docs/governance/candidates/ut-tdd-concept-v4-acceptance.md` の `UTV4-AC-NNN` と、`docs/test-design/` の文書が表で宣言した ID (`AT-*`、`U-*`、`CANDIDATE-*` を含む)。宣言の収集は新設の `collectDeclaredCheckIds(docs) => Set<string>` が行う (§3.1)。`src/lint/oracle-test-trace.ts` の `ORACLE_ID` は `U|IT|ST|P|M` だけを対象にし `CANDIDATE-*` と `AT-*` を一致させないので、そのままは再利用できない。`collectDeclaredCheckIds` は、`U|IT|ST|P|M` の部分は同じ正規表現を使い (二重に定義しない)、`AT-*`、`CANDIDATE-` 接頭辞つき、`UTV4-AC-NNN` の収集を足す。
 - `cliCommands`: CLI に登録された command 名の集合。
 - `fileExists(path)`: repo の相対 path の file の有無。
 - `npmScripts`: `package.json` の `scripts` の key の集合。
@@ -105,11 +105,12 @@ Condition = { "kind": "oracle",  "id": string }          // 例: "UTV4-AC-097"�
 - `loadRoadmap(path, io) => LoadResult`: file を読み、parse と §3 の形の検査 (型・必須・未知の key・文字列だけの条件) までを行う。`LoadResult` は `{kind: "ok", roadmap}`、`{kind: "violations", violations}`、`{kind: "unreadable", reason}` の 3 つを区別する。Issue の割り当てを表す key (`issues` / `children` / `members` / `assigned`) の判定 (`RM-ASSIGN-KEY`) は、一般の未知の key (`RM-SHAPE`) より先に、**この関数が**行う。ネットを触らない。`roadmap status` と FR-082 の `roadmap next` が共有する唯一の読み込み口である。
 - `checkRoadmap(roadmap, catalog) => Violation[]`: 意味検査 (§3.3 の `catalog` 以外の入力は読まない)。工程 id の重複、`depends_on` の未定義と循環、`exit` の欠落、`oracle` の `id` の実在、`command` の形 (§3.2)、`parent_issue` の工程間の重複、Issue 番号の混入 (§3.2 の規則) を調べる。
 - `verifyParents(roadmap, resolver) => Promise<ParentCheck>`: `IssueResolver.lookup(n) => IssueRef | NotFound | Unavailable` を呼び、`parent_issue` が **Issue** として存在することを確かめる (PR は不可、open と closed は問わない)。`ParentCheck` は `{kind: "checked", violations}` と `{kind: "unavailable", unresolved: number[]}` を区別し、`Unavailable` を空の違反として返さない。`unavailable` は CLI で終了符号 3 (`--offline` なら 4) になる (§5)。
+- `collectDeclaredCheckIds(docs) => Set<string>` (新設): `docs/test-design/` の文書の表で宣言された検査の ID (`U|IT|ST|P|M` の ID、`AT-*`、`CANDIDATE-` 接頭辞つきのもの) と、acceptance 台帳の `UTV4-AC-NNN` を集める。呼び出し側が `catalog.oracleIds` を組み立てるために使う。
 - `deriveStageMembers(roadmap, source) => StageMembers`: `SubIssueSource.children(n) => number[] | Unavailable` と `IssueStateSource.state(n) => "open" | "closed" | Unavailable` から、各工程の `parent_issue` の子孫の Issue 番号と状態を導く。本 file は読むだけで書かない。FR-082 と `roadmap status` が使う。
 
 - pre: `loadRoadmap` は path が読めること。読めなければ `{kind: "unreadable"}` を返し、CLI は検査不能 (終了符号 3、§5) とする。`verifyParents` と `deriveStageMembers` の入力の `roadmap` は、`loadRoadmap` が成功して `checkRoadmap` が空を返したものに限る。
-- post: `checkRoadmap` の戻り値は、入力が同じなら **同じ順序で同じ内容** である (§4 の並べ順)。`loadRoadmap` と `checkRoadmap` は file も repo の状態も変えない。`command` を実行しない。
-- invariant: Issue の番号が存在してよい場所は、各工程の `parent_issue` (integer) の 1 か所だけである。出口は文章だけで書けない。現在地は file に書かれない (出力だけ)。
+- post: `checkRoadmap` の戻り値は、入力が同じなら **同じ順序で同じ内容** である (§4 の並べ順)。`loadRoadmap` と `checkRoadmap` は file も repo の状態も変えない。`roadmap status` が書くのは gitignore された `.ut-tdd/cache/roadmap-status.json` だけである (§6)。`command` を実行しない。
+- invariant: Issue の番号が存在してよい場所は、各工程の `parent_issue` (integer) の 1 か所だけである。出口は文章だけで書けない。現在地は tracked な file に書かれない (出力と、gitignore された実行時の保存結果だけ)。
 
 ## 4. 違反コードと並べ順
 
@@ -124,7 +125,7 @@ Condition = { "kind": "oracle",  "id": string }          // 例: "UTV4-AC-097"�
 | `RM-CYCLE` | `depends_on` に循環がある (自己参照を含む)。`detail` に循環の経路を、工程 id の昇順の最小の点から始めて 1 回だけ載せる |
 | `RM-EXIT-EMPTY` | `exit` が空 |
 | `RM-COND-UNKNOWN-ORACLE` | `oracle` の `id` が `catalog.oracleIds` に無い |
-| `RM-PARENT-DUP` | `parent_issue` が複数の工程で同じ |
+| `RM-PARENT-DUP` | `parent_issue` が複数の工程で同じ。工程の出現順で後ろの工程について 1 件ずつ返し、`detail` に先の工程の id を載せる |
 | `RM-PARENT-MISSING` | `parent_issue` が Issue として存在しない (存在しない番号、PR の番号) |
 | `RM-ASSIGN-KEY` | 工程に `issues` / `children` / `members` / `assigned` など Issue の割り当てを表す key がある |
 | `RM-ASSIGN-EMBEDDED` | `title` や `argv` に、§3.2 の Issue 番号の混入の規則 (1〜5) に当たる文字列がある |
@@ -152,7 +153,7 @@ Condition = { "kind": "oracle",  "id": string }          // 例: "UTV4-AC-097"�
 ## 6. 現在地: `ut-tdd roadmap status [--json]`
 
 - `loadRoadmap` と `deriveStageMembers` の結果から、工程ごとに、`parent_issue`、`lane`、`depends_on`、`entry` と `exit` の条件の列挙、導いた子孫の Issue の open / closed の件数を、取得時刻つきで出力する。
-- 出力するだけで、file にも repo にも書かない (commit される現在地を作らない)。
+- 出力が本体で、tracked な file には書かない (commit される現在地を作らない)。書くのは、取得に成功したときの gitignore された実行時の保存結果 `.ut-tdd/cache/roadmap-status.json` だけである (下の障害時の動作のため。保存は成功時に **行う**)。
 - 条件を **満たしているかの評価は行わない** (`command` を実行しない。`oracle` の合否の証跡の読み方は定めない)。入口の条件の評価は FR-082 の契約が持つ。FR-081 は、評価に使われる条件の形だけを定める。
 - 取得に成功した結果は、gitignore された実行時の状態 `.ut-tdd/cache/roadmap-status.json` (commit しない。`.gitignore` は `.ut-tdd/cache/*` を除外している) に取得時刻つきで保存する。GitHub を読めないときは、この保存した結果を `stale: true` と取得時刻つきで出し、終了符号は成功とする (session の開始を止めない)。保存した結果が無い初回は、file の内容だけ (`members: null`、`stale: true`、`snapshot: "none"`) を出し、終了符号は成功とする。`status` のこの障害時の動作は本書が定め、FR-082 の障害時の動作とは別の契約である (FR-082 の側は FR-082 の契約が定める)。
 
@@ -167,5 +168,5 @@ Condition = { "kind": "oracle",  "id": string }          // 例: "UTV4-AC-097"�
 ## 8. 未決事項
 
 1. **CI の権限**: 親 Issue の存在検査を CI で行うには、static job に `issues: read` の権限が要る (現状は `contents: read` だけ)。GITHUB_TOKEN の権限の追加は authorization の境界に当たるため、実装の前に PO の承認が要る。承認が得られない場合の代替は、親 Issue の存在検査を CI の外 (control が手で行う) にすることだが、AC-097 (c) の「CI で fail-close」を満たさない。
-2. **`catalog.oracleIds` の宣言の収集**: `src/lint/oracle-test-trace.ts` の宣言の収集を再利用する前提だが、`UTV4-AC-NNN` (acceptance 台帳) も同じ収集に載せられるかは実装の時に確かめる。載せられなければ、台帳の読み取りを別に足す (契約の変更は不要)。
+2. **宣言の収集の置き場**: `collectDeclaredCheckIds` を `oracle-test-trace.ts` の隣に置くか、同 file の `ORACLE_ID` を export して共有するかは、実装の時に決める (どちらでも契約は変わらない)。
 3. **FR-082 との合意**: §3 の `Roadmap` 型と `loadRoadmap` の戻り値を FR-082 の契約が前提にすること。FR-082 の契約 PR (#2082) の側で、本書の型を参照して二重に定義しないことを確かめる。
