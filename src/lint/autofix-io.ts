@@ -6,12 +6,14 @@
 import { spawnSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import {
+  closeSync,
+  constants,
   copyFileSync,
   existsSync,
   linkSync,
   mkdirSync,
   mkdtempSync,
-  readdirSync,
+  openSync,
   readFileSync,
   renameSync,
   rmSync,
@@ -32,6 +34,7 @@ import {
   mergeResults,
   planFile,
   renderAutofixResult,
+  type ToolText,
 } from "./autofix.ts";
 
 export interface AutofixOptions {
@@ -54,11 +57,10 @@ const DEFAULT_INCLUDES = ["src/**/*.ts", "tests/**/*.ts"];
 const sha256 = (bytes: Buffer): string => createHash("sha256").update(bytes).digest("hex");
 const rand = (): string => randomBytes(4).toString("hex");
 
-function git(root: string, args: string[], input?: Buffer): Buffer | null {
+function git(root: string, args: string[]): Buffer | null {
   const run = spawnSync("git", args, {
     cwd: root,
     env: { ...process.env, GIT_OPTIONAL_LOCKS: "0" },
-    input,
     windowsHide: true,
     maxBuffer: 256 * 1024 * 1024,
   });
@@ -75,10 +77,13 @@ function failure(rule: string, subject: string, mode: AutofixResult["mode"]): Au
   return finalizeResult(result);
 }
 
-/** §4 の 1。stdin (pre-push) の各行、`--base`、`origin/main` の順で範囲を決める。 */
+/**
+ * §4 の 1。`--base`、pre-push の stdin、`origin/main` の順で範囲を決める。
+ * `--check` は `--base` (CI) か stdin を必須とし、無ければ空範囲として通さず fail-close。
+ */
 export function resolveRanges(
   root: string,
-  opts: { base?: string; stdin?: string },
+  opts: { base?: string; stdin?: string; check?: boolean },
 ): Range[] | { rule: string; subject: string } {
   const head = gitText(root, ["rev-parse", "HEAD"]);
   if (head === null) return { rule: "autofix-range-unavailable", subject: "HEAD" };
@@ -91,6 +96,8 @@ export function resolveRanges(
       : [{ base, target: head }];
   }
   if (opts.stdin === undefined) {
+    if (opts.check)
+      return { rule: "autofix-range-unavailable", subject: "--check requires --base" };
     const base = resolve("origin/main");
     return base === null
       ? { rule: "autofix-range-unavailable", subject: "origin/main" }
@@ -148,10 +155,11 @@ function makeTools(root: string): AutofixTools {
     });
   const stdinTool =
     (sub: string[]) =>
-    (path: string, text: string): string | null => {
-      if (bin === null) return null;
+    (path: string, text: string): ToolText => {
+      if (bin === null) return { kind: "unavailable" };
       const out = run([...sub, `--stdin-file-path=${path}`], root, text);
-      return out.status === 0 && out.error === undefined ? out.stdout : null;
+      if (out.error !== undefined || out.status === null) return { kind: "unavailable" };
+      return out.status === 0 ? { kind: "ok", text: out.stdout } : { kind: "rejected" };
     };
   return {
     format: stdinTool(["format"]),
@@ -165,7 +173,7 @@ function makeTools(root: string): AutofixTools {
         mkdirSync(dirname(join(dir, path)), { recursive: true });
         writeFileSync(join(dir, path), text);
         const out = run(["check", "--error-on-warnings", path], dir);
-        return out.error !== undefined ? null : out.status !== 0;
+        return out.error !== undefined || out.status === null ? null : out.status !== 0;
       } finally {
         rmSync(dir, { recursive: true, force: true });
       }
@@ -178,30 +186,49 @@ function worktreeEol(root: string, path: string): "lf" | "crlf" {
   return out?.endsWith("eol: crlf") ? "crlf" : "lf";
 }
 
-/** `git status` の XY。無ければ clean。untracked は見ない。 */
+/** `git status` の XY。clean なら空。untracked は見ない。git が失敗したら `??` (dirty 扱い)。 */
 function statusOf(root: string, path: string): string {
   const out = git(root, ["status", "--porcelain=v1", "--untracked-files=no", "--", path]);
   return out === null ? "??" : out.toString("utf8").slice(0, 2);
 }
 
-function backupsFor(root: string, path: string): string[] {
-  const dir = join(root, dirname(path));
-  if (!existsSync(dir)) return [];
-  const prefix = `${basename(path)}.autofix-orig.`;
-  return readdirSync(dir)
-    .filter((name) => name.startsWith(prefix) && BACKUP_NAME.test(name))
-    .map((name) => (dirname(path) === "." ? name : `${dirname(path)}/${name}`));
-}
-
 export interface WriteHooks {
   beforeWrite?: () => void;
   afterRename?: () => void;
+  beforeRestore?: () => void;
   afterLink?: () => void;
 }
 
 type WriteOutcome = "fixed" | "skippedChanged" | "conflict" | "failed";
 
-/** §4 の 5。他者の編集を上書きしない書き込み。成功時は退避を残して `backup` に載せる。 */
+/** 上書きしない配置。hard link が使えない file system では、排他的な copy に落とす。 */
+function placeNoClobber(src: string, dest: string): void {
+  try {
+    linkSync(src, dest);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "EEXIST") throw error;
+    copyFileSync(src, dest, constants.COPYFILE_EXCL);
+  }
+}
+
+/** 退避名を排他的に予約する (空 file を `wx` で作る。衝突したら乱数を替えて再試行する)。 */
+function reserveBackup(abs: string, hash12: string): string | null {
+  for (let attempt = 0; attempt < 8; attempt += 1) {
+    const candidate = `${abs}.autofix-orig.${hash12}.${rand()}`;
+    try {
+      closeSync(openSync(candidate, "wx"));
+      return candidate;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "EEXIST") return null;
+    }
+  }
+  return null;
+}
+
+/**
+ * §4 の 5。他者の編集を上書きしない書き込み。成功時は退避を残して `backup` に載せる (次の write 実行で後始末)。
+ * conflict で退避を残したときだけ `backup` を返す。原本は、必ず対象 path か退避のどちらかに残る。
+ */
 export function writeWithBackup(
   abs: string,
   text: string,
@@ -211,55 +238,86 @@ export function writeWithBackup(
 ): { outcome: WriteOutcome; backup?: string } {
   const current = existsSync(abs) ? sha256(readFileSync(abs)) : "";
   if (current !== evalHash) return { outcome: "skippedChanged" };
-  const id = rand();
-  const tmp = `${abs}.autofix-tmp.${id}`;
-  const backup = `${abs}.autofix-orig.${evalHash.slice(0, 12)}.${id}`;
+  const tmp = `${abs}.autofix-tmp.${rand()}`;
+  const backup = reserveBackup(abs, evalHash.slice(0, 12));
+  if (backup === null) return { outcome: "failed" };
   try {
     hooks.beforeWrite?.();
-    writeFileSync(tmp, eol === "crlf" ? text.replaceAll("\n", "\r\n") : text);
+    writeFileSync(tmp, eol === "crlf" ? text.replaceAll("\n", "\r\n") : text, { flag: "wx" });
     renameSync(abs, backup);
     hooks.afterRename?.();
   } catch {
     rmSync(tmp, { force: true });
+    if (existsSync(abs) || !existsSync(backup)) rmSync(backup, { force: true });
+    else renameSync(backup, abs);
     return { outcome: "failed" };
   }
   try {
     if (sha256(readFileSync(backup)) !== evalHash) {
-      if (!existsSync(abs)) linkSync(backup, abs);
       rmSync(tmp, { force: true });
-      return { outcome: "conflict", backup };
+      hooks.beforeRestore?.();
+      try {
+        placeNoClobber(backup, abs);
+        unlinkSync(backup);
+        return { outcome: "conflict" };
+      } catch {
+        return { outcome: "conflict", backup };
+      }
     }
-    linkSync(tmp, abs);
+    placeNoClobber(tmp, abs);
     hooks.afterLink?.();
     unlinkSync(tmp);
     return { outcome: "fixed", backup };
   } catch {
     rmSync(tmp, { force: true });
+    if (!existsSync(abs)) {
+      try {
+        placeNoClobber(backup, abs);
+        unlinkSync(backup);
+        return { outcome: "failed" };
+      } catch {
+        return { outcome: "conflict", backup };
+      }
+    }
     return { outcome: "conflict", backup };
   }
 }
 
-/** 退避の後始末。write mode では消す (hash 一致のみ)、check-only では報告だけ。 */
+/** repo にある退避 (`*.autofix-orig.*`) を、今回の変更範囲に依らずに探す。 */
+function findBackups(root: string): string[] {
+  const listed = git(root, [
+    "ls-files",
+    "-o",
+    "-z",
+    "--",
+    ":(glob)**/*.autofix-orig.*",
+    ":(exclude)node_modules",
+  ]);
+  return (listed?.toString("utf8").split("\0") ?? []).filter((rel) =>
+    BACKUP_NAME.test(basename(rel)),
+  );
+}
+
+/** 退避の後始末 (実行ごとに 1 度、評価の前)。write mode では hash 一致のものだけ消し、check-only は報告だけ。 */
 function settleBackups(
   root: string,
-  paths: string[],
   mode: AutofixResult["mode"],
   result: AutofixResult,
   notices: string[],
 ): void {
-  for (const path of paths) {
-    for (const rel of backupsFor(root, path)) {
-      const hash = BACKUP_NAME.exec(basename(rel))?.[2] ?? "";
-      if (mode === "check-only") {
-        notices.push(
-          `autofix: 退避 ${rel} が残っている (次の write 実行で後始末される。check-only では消さない)`,
-        );
-      } else if (sha256(readFileSync(join(root, rel))).startsWith(hash)) {
-        rmSync(join(root, rel), { force: true });
-      } else {
-        result.unfixable.push({ path: rel, rule: "autofix-conflict" });
-      }
+  for (const rel of findBackups(root)) {
+    const match = BACKUP_NAME.exec(basename(rel));
+    const hash = match?.[2] ?? "";
+    const targetRel = rel.slice(0, rel.length - basename(rel).length) + (match?.[1] ?? "");
+    if (mode === "check-only") {
+      notices.push(
+        `autofix: 退避 ${rel} が残っている (次の write 実行で後始末される。check-only では消さない)`,
+      );
+      continue;
     }
+    const matches = sha256(readFileSync(join(root, rel))).startsWith(hash);
+    if (matches && existsSync(join(root, targetRel))) rmSync(join(root, rel), { force: true });
+    else result.unfixable.push({ path: rel, rule: "autofix-conflict" });
   }
 }
 
@@ -268,7 +326,6 @@ function evaluateRange(
   range: Range,
   opts: AutofixOptions,
   tools: AutofixTools,
-  notices: string[],
 ): AutofixResult {
   const head = gitText(root, ["rev-parse", "HEAD"]);
   const mode: AutofixResult["mode"] = !opts.check && range.target === head ? "write" : "check-only";
@@ -278,13 +335,17 @@ function evaluateRange(
     "--name-only",
     "-z",
     "--diff-filter=ACMR",
-    `${range.base}...${range.target}`,
+    `${range.base}..${range.target}`,
   ]);
   if (listed === null) return failure("autofix-range-unavailable", range.base.slice(0, 12), mode);
-  const paths = listed.toString("utf8").split("\0").filter(Boolean);
-  settleBackups(root, paths, mode, result, notices);
   const includes = biomeIncludes(root);
-  for (const path of paths) evaluateFile(root, range, path, mode, includes, tools, result);
+  for (const path of listed.toString("utf8").split("\0").filter(Boolean)) {
+    try {
+      evaluateFile(root, range, path, mode, includes, tools, result);
+    } catch {
+      result.unfixable.push({ path, rule: "autofix-tool-unavailable" });
+    }
+  }
   return finalizeResult(result);
 }
 
@@ -317,12 +378,13 @@ function evaluateFile(
   if (plan.fixedText === null) return;
   const entryResult = { path, classes: plan.classes };
   const abs = join(root, path);
-  const eol = worktreeEol(root, path);
-  const status = statusOf(root, path);
+  // 評価時の working tree の bytes と hash を先に取り、その後で clean を確かめる。
+  // clean の確認の後に入った編集は、書く前の再確認 (評価時 hash との比較) で見つかる。
   const worktree = existsSync(abs) ? readFileSync(abs) : Buffer.alloc(0);
+  const evalHash = sha256(worktree);
+  const status = statusOf(root, path);
   const normalized = worktree.toString("utf8").replaceAll("\r\n", "\n");
-  const isHead = mode === "write" || range.target === gitText(root, ["rev-parse", "HEAD"]);
-  if (isHead && normalized === plan.fixedText && status[0] === " ") {
+  if (mode === "write" && normalized === plan.fixedText && status[0] === " ") {
     result.pending.push(entryResult);
     return;
   }
@@ -334,13 +396,16 @@ function evaluateFile(
     result.skippedDirty.push(path);
     return;
   }
-  const written = writeWithBackup(abs, plan.fixedText, sha256(worktree), eol);
+  const written = writeWithBackup(abs, plan.fixedText, evalHash, worktreeEol(root, path));
   if (written.outcome === "fixed") {
     result.fixed.push(entryResult);
     if (written.backup !== undefined) result.backups.push(relativeTo(root, written.backup));
   } else if (written.outcome === "skippedChanged") result.skippedChanged.push(path);
   else if (written.outcome === "conflict")
-    result.unfixable.push({ path, rule: "autofix-conflict" });
+    result.unfixable.push({
+      path: written.backup === undefined ? path : relativeTo(root, written.backup),
+      rule: "autofix-conflict",
+    });
   else result.unfixable.push({ path, rule: "autofix-write-failed" });
 }
 
@@ -374,8 +439,15 @@ export function runAutofix(opts: AutofixOptions): {
   const ranges = resolveRanges(root, opts);
   if (!Array.isArray(ranges)) return render(failure(ranges.rule, ranges.subject, mode));
   const tools = makeTools(root);
+  const head = gitText(root, ["rev-parse", "HEAD"]);
+  const anyWrite = !opts.check && ranges.some((range) => range.target === head);
+  const cleanup = emptyResult(anyWrite ? "write" : "check-only");
   const notices: string[] = [];
-  const results = ranges.map((range) => evaluateRange(root, range, opts, tools, notices));
-  const merged = results.length === 0 ? finalizeResult(emptyResult(mode)) : mergeResults(results);
-  return render(merged, [...new Set(notices)]);
+  try {
+    settleBackups(root, cleanup.mode, cleanup, notices);
+  } catch {
+    cleanup.unfixable.push({ path: "(backups)", rule: "autofix-tool-unavailable" });
+  }
+  const results = [cleanup, ...ranges.map((range) => evaluateRange(root, range, opts, tools))];
+  return render(mergeResults(results), [...new Set(notices)]);
 }

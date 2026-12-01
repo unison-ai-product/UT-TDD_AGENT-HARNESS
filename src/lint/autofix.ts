@@ -59,7 +59,7 @@ export function syntaxSignature(text: string): string {
       const body = text
         .slice(range.pos, range.end)
         .split(/\r?\n/)
-        .map((line) => line.trim())
+        .map((line) => line.trimEnd())
         .join("\n");
       comments.set(range.pos, body);
     }
@@ -74,8 +74,8 @@ export function syntaxSignature(text: string): string {
     const kind = ts.SyntaxKind[node.kind];
     if (ts.isIdentifier(node) || ts.isPrivateIdentifier(node)) nodes.push(`${kind}:${node.text}`);
     else if (ts.isStringLiteral(node)) nodes.push(`${kind}:${JSON.stringify(node.text)}`);
-    else if (ts.isNumericLiteral(node) || ts.isBigIntLiteral(node))
-      nodes.push(`${kind}:${node.text}`);
+    else if (ts.isNumericLiteral(node)) nodes.push(`${kind}:${node.text}`);
+    else if (ts.isBigIntLiteral(node)) nodes.push(`${kind}:${bigIntValue(node.text)}`);
     else if (ts.isNoSubstitutionTemplateLiteral(node) || ts.isTemplateLiteralToken(node))
       nodes.push(`${kind}:${node.rawText ?? node.text}`);
     else if (node.getChildCount(file) === 0) nodes.push(`${kind}:${node.getText(file)}`);
@@ -87,8 +87,27 @@ export function syntaxSignature(text: string): string {
   return JSON.stringify({ nodes, comments: ordered });
 }
 
+function bigIntValue(text: string): string {
+  try {
+    return BigInt(text.replaceAll("_", "").replace(/n$/, "")).toString();
+  } catch {
+    return text;
+  }
+}
+
 export function verifyFormatOnly(before: string, after: string): boolean {
   return syntaxSignature(before) === syntaxSignature(after);
+}
+
+export type BiomeStatus = "included" | "ignored" | "other";
+
+/** `files.includes` の判定。`!` で除外された path は Biome の ignore (対象外)、どれにも当たらなければ非対象 (other)。 */
+export function biomeStatus(path: string, includes: readonly string[]): BiomeStatus {
+  if (matchesBiomeIncludes(path, includes)) return "included";
+  const negated = includes.some(
+    (pattern) => pattern.startsWith("!") && matchesBiomeIncludes(path, [pattern.slice(1)]),
+  );
+  return negated ? "ignored" : "other";
 }
 
 /** biome.json の `files.includes` (`!` で除外) を path に当てる。`**` と `*` だけを解釈する。 */
@@ -137,16 +156,21 @@ export function classifyTarget(
     path.includes(".autofix-orig.") ||
     path.includes(".autofix-tmp.");
   if (skipped) return { eligible: false, classes: [] };
-  return {
-    eligible: true,
-    classes: matchesBiomeIncludes(path, ctx.biomeIncludes) ? ["B", "C"] : ["A"],
-  };
+  const status = biomeStatus(path, ctx.biomeIncludes);
+  if (status === "ignored") return { eligible: false, classes: [] };
+  return { eligible: true, classes: status === "included" ? ["A", "B", "C"] : ["A"] };
 }
 
 /** Biome を呼ぶ I/O。失敗 (起動不能) は null。 */
+export type ToolText =
+  | { kind: "ok"; text: string }
+  | { kind: "rejected" }
+  | { kind: "unavailable" };
+
 export interface AutofixTools {
-  format: (path: string, text: string) => string | null;
-  safeFix: (path: string, text: string) => string | null;
+  /** rejected: Biome が入力を診断つきで拒否した (構文エラーなど)。unavailable: 起動できない。 */
+  format: (path: string, text: string) => ToolText;
+  safeFix: (path: string, text: string) => ToolText;
   /** 読み取り専用の `biome check`。診断が残れば true、起動不能は null。 */
   hasDiagnostics: (path: string, text: string) => boolean | null;
 }
@@ -182,25 +206,28 @@ export function planFile(
   if (blobText.includes("\r")) return none("eol-blob-mismatch");
   let text = blobText;
   const used: AutofixClass[] = [];
-  if (classes.includes("B")) {
-    const formatted = tools.format(path, text);
-    if (formatted === null) return none("autofix-tool-unavailable");
-    if (formatted !== text) {
-      if (!verifyFormatOnly(text, formatted)) return none("autofix-not-format-only");
-      text = formatted;
-      used.push("B");
-    }
-    const fixed = tools.safeFix(path, text);
-    if (fixed === null) return none("autofix-tool-unavailable");
-    if (fixed !== text) {
-      text = fixed;
-      used.push("C");
-    }
-  } else if (classes.includes("A")) {
+  if (classes.includes("A")) {
     const fixed = fixClassA(text, "lf");
     if (fixed !== text) {
       text = fixed;
       used.push("A");
+    }
+  }
+  if (classes.includes("B")) {
+    const formatted = tools.format(path, text);
+    if (formatted.kind === "unavailable") return none("autofix-tool-unavailable");
+    if (formatted.kind === "rejected") return none("biome-lint");
+    if (formatted.text !== text) {
+      if (!verifyFormatOnly(text, formatted.text)) return none("autofix-not-format-only");
+      text = formatted.text;
+      used.push("B");
+    }
+    const fixed = tools.safeFix(path, text);
+    if (fixed.kind === "unavailable") return none("autofix-tool-unavailable");
+    if (fixed.kind === "rejected") return none("biome-lint");
+    if (fixed.text !== text) {
+      text = fixed.text;
+      used.push("C");
     }
   }
   const unfixable: Unfixable[] = readabilityRules(path, text).map((rule) => ({ path, rule }));
@@ -278,7 +305,11 @@ export function renderAutofixResult(result: AutofixResult, format: "text" | "jso
     lines.push(`autofix: 未 commit の変更があるため触らない ${p}`);
   for (const p of result.skippedChanged)
     lines.push(`autofix: 評価の後に変更されたため書かない ${p}`);
-  for (const u of result.unfixable) lines.push(`autofix: 直せない違反 ${u.path} [${u.rule}]`);
+  for (const u of result.unfixable) {
+    lines.push(`autofix: 直せない違反 ${u.path} [${u.rule}]`);
+    if (u.rule === "eol-blob-mismatch")
+      lines.push(`autofix:   手順: git add --renormalize ${u.path} (autofix は stage しない)`);
+  }
   const code = exitCodeOf(result);
   if (code === 10)
     lines.push(
