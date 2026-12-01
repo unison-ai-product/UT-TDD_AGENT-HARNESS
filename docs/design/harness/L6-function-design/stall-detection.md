@@ -161,7 +161,7 @@ formatStallSection(result: StallLoadResult) => string[]
 
 ### 8.2 GitHub の取得と変換 (`src/handover/stall-inputs.ts`)
 
-`gh api graphql` を使う (`ghCommandEnv` を通す。打ち切りは 10 秒)。取得は、OPEN の PR 全件と OPEN の Issue 全件で、それぞれ **ページ分割 (cursor)** を最後まで辿る。ページ数の上限 (PR 5 ページ、Issue 5 ページ、各 100 件) を超える、または 1 ページでも失敗したら、途中までのデータを返さず throw する (不完全なスナップショットを完全として扱わない)。
+`gh api graphql` を使う (`ghCommandEnv` を通す。打ち切りは 10 秒)。取得は、OPEN の PR 全件 (番号の一覧を取り、20 件ずつの alias の 1 クエリで詳細を取る) と、OPEN の Issue のうち**コメントに `lane-request` を含むもの**で、それぞれ **ページ分割 (cursor)** を最後まで辿る。Issue は GraphQL の issue search (`repo:<owner>/<name> is:issue is:open "lane-request"`) で絞る。全件のコメントを取ると、OPEN の Issue 286 件で約 8 秒かかり、10 秒の予算を使い切る (2026-12-01 の実測)。ページ数の上限 (各 5 ページ、1 ページ 100 件) を超える、または 1 回でも失敗したら、途中までのデータを返さず throw する (不完全なスナップショットを完全として扱わない)。
 
 応答から `StallPr` / `StallIssue` への変換は、純粋関数 `toGithubSnapshot(response)` が持つ。規則:
 
@@ -170,7 +170,7 @@ formatStallSection(result: StallLoadResult) => string[]
 - `headChangedAt` = (最新の `HeadRefForcePushedEvent` の `createdAt`) と (現在の head の commit の check suite のうち最も早い `createdAt`) の**遅い方**。どちらも無ければ `null` (§4 の注のとおり `data_incomplete` にし、`committedDate` や `updatedAt` で代用しない)。GraphQL の `PullRequestCommit` には push の時刻が無いため、通常の push の時刻は、その push が起こした check suite の作成時刻で代える (差は数秒)。
 - `requiredChecks` = 現在の head の commit の status check のうち、**必須**のもの (`isRequired`) だけを対象にする。`headSha` は現在の head。`allSuccess` は、必須が 1 件以上あり、すべて成功 (`CheckRun` の conclusion が `SUCCESS`、`StatusContext` の state が `SUCCESS`) のとき真。`completedAt` は必須の check の完了時刻 (`CheckRun.completedAt`、`StatusContext.createdAt`) の最大。1 件でも時刻が無ければ `null`。必須が 0 件なら `allSuccess = false`。
 - `comments` は新しい方から最大 100 件 (`author.login`、`createdAt`、`body`)。古い 100 件より前の印は読まない (依頼が 100 件のコメントより古い PR / Issue は、滞留の検出の対象として十分に新しくない)。
-- Issue は OPEN のものだけを `StallIssue` にする。
+- Issue は OPEN のものだけを `StallIssue` にする。search で絞るため、`lane-request` を含まない Issue は `issues` に入らない (印が無いので `lane-unanswered` の対象にもならない)。
 
 repo の記録 (`readReviewRecords`) は、`.ut-tdd/review/requests/*.json` と `.ut-tdd/review/receipts/*.json` を読む (`post-merge-backstop.ts` の `readJsonFiles` と同じ置き場。ファイルが無ければ空、JSON が壊れていれば throw)。
 
@@ -189,4 +189,5 @@ repo の記録 (`readReviewRecords`) は、`.ut-tdd/review/requests/*.json` と 
 | Q1 | `lane:<name>` ラベルの付与率 (低いと `ready-no-request` の担当が `unassigned` ばかりになる) | 実装の前に実測する。`unassigned` でも一覧には出すので検出は損なわれない |
 | Q2 | 30 分 2 つの仮の値 (#1465 で確定) | 名前付き定数で注入可能。確定したら表を改訂する |
 | Q3 | FLAG 後に新 head が出ない状態 | §1 の範囲外。FR-083 の改訂が必要なら別 Issue |
+| Q5 | issue search の索引の遅れ。投稿直後のコメントが検索に出るまで数分かかりうる | `lane-unanswered` のしきい値 (30 分) より十分短いので、一覧への出現が遅れるだけで検出は損なわれない。実測で遅れが長い場合は PR と同じ全件取得に戻す |
 | Q4 | 180 分の `STALL_CACHE_MAX_AGE_MIN` と、通常の push の時刻を check suite の作成時刻で代える §8.2 の近似 | 実測で見直す。`headChangedAt` が取れない PR は `data_incomplete` で一覧に出る (検出は損なわれない) |
