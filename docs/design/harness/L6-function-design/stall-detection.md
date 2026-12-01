@@ -178,7 +178,7 @@ repo の記録 (`readReviewRecords`) は、`.ut-tdd/review/requests/*.json` と 
 
 1. `src/handover/stall-detection.ts` (純粋関数、`formatStallLines`)。実装済み (#2109)。
 2. `src/handover/stall-load.ts` (`loadStalls`、`formatStallSection`。§8.1) と `src/handover/stall-inputs.ts` (`gh` の取得、`toGithubSnapshot`、port の組み立て。§8.2)。
-3. `renderSessionStartDigest` の `[1/4 runtime-signals]` に、post-merge backstop の行の次に `formatStallSection` の行を足す。`selectSessionStartDigest` は `stalls` を入力で受け取り、無ければ (`:memory:` の DB と `externalObservationsStatus === "not_checked"` を除き) `loadStalls` を実 port で呼ぶ (post-merge backstop と同じ形)。`not_checked` のときは `  stalls: not checked` の 1 行を、`EXTERNAL_OBSERVATIONS_NOT_CHECKED` の末尾に足す。`roadmap next` (FR-082) は同じ `formatStallSection` を呼ぶ (FR-082 の Green の範囲)。
+3. `renderSessionStartDigest` の `[1/4 runtime-signals]` に、post-merge backstop の行の次に `formatStallSection` の行を足す。`selectSessionStartDigest` は `stalls` を入力で受け取り、無ければ (`:memory:` の DB と `externalObservationsStatus === "not_checked"` を除き) `loadStalls` を実 port で呼ぶ (post-merge backstop と同じ形)。`not_checked` のときは `  stalls: not checked` の 1 行を、`EXTERNAL_OBSERVATIONS_NOT_CHECKED` の末尾に足す。SessionStart の実経路 (`src/cli.ts`) は CANDIDATE-U-SSOBS-001 (SessionStart は GitHub を呼ばない) のため常に `not_checked` を渡し、`stalls: not checked` と表示する (滞留の検出で SessionStart に GitHub 取得を持ち込まない)。取得して表示するのは、明示的に `loadStalls` を呼ぶ側である。`roadmap next` (FR-082) は同じ `loadStalls` と `formatStallSection` を呼ぶ (FR-082 の Green の範囲)。
 4. §lane 間の依頼 (`docs/governance/operating-rules-delegation-routing.md`) に、§6 の印の 1 行を足す。
 5. `docs/governance/candidates/v4-roadmap/trace/AC_COVERAGE.md` の AC-099 行を、実装の PR で更新する。
 
