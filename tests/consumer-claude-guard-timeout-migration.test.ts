@@ -88,3 +88,33 @@ it("CANDIDATE-U-GUARDTIMEOUT-004: a guard with an extra user field is not rewrit
   expect(migrateCanary7ClaudeGuards(root)).toBe(false);
   expect(readFileSync(path, "utf8")).toBe(raw);
 });
+
+// Real .claude/settings.json produced by the published canary.10 Pack asset (setup --solo).
+// canary.8/9/10 templates carry the same stock guard entries (checked against each tag's
+// src/setup/templates.ts), so this one file stands for all three.
+const canary10Settings = readFileSync(
+  new URL("./fixtures/consumer-claude-settings-canary10-real.json", import.meta.url),
+  "utf8",
+);
+
+type RealSettings = { hooks: Record<string, Array<{ hooks: Array<{ timeout: number }> }>> };
+
+it("CANDIDATE-U-GUARDTIMEOUT-005: the real canary.10 settings move both stock guards and nothing else", () => {
+  const root = mkdtempSync(join(tmpdir(), "ut-tdd-guard-timeout-"));
+  roots.push(root);
+  mkdirSync(join(root, ".claude"));
+  const path = join(root, ".claude", "settings.json");
+  writeFileSync(path, canary10Settings);
+  expect(migrateCanary7ClaudeGuards(root)).toBe(true);
+
+  const expected = JSON.parse(canary10Settings) as RealSettings;
+  const [agentGuard, workGuard] = expected.hooks.PreToolUse;
+  if (agentGuard === undefined || workGuard === undefined) throw new Error("fixture shape");
+  const agentHook = agentGuard.hooks[0];
+  const workHook = workGuard.hooks[0];
+  if (agentHook === undefined || workHook === undefined) throw new Error("fixture shape");
+  expect([agentHook.timeout, workHook.timeout]).toEqual([5, 5]);
+  agentHook.timeout = hookTimeoutSeconds("agent-guard");
+  workHook.timeout = hookTimeoutSeconds("work-guard");
+  expect(JSON.parse(readFileSync(path, "utf8"))).toEqual(expected);
+});
