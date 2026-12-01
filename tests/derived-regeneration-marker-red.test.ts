@@ -3,6 +3,7 @@
  * 続き: 001〜013 は derived-regeneration-red.test.ts、014〜026 は derived-regeneration-marker-red.test.ts、
  * 027〜029 は derived-regeneration-ci-red.test.ts。除外した oracle と理由は derived-regeneration-red.test.ts の先頭。
  */
+import cp, { spawnSync } from "node:child_process";
 import { describe, expect, it, vi } from "vitest";
 import {
   acCoverage,
@@ -20,6 +21,7 @@ import {
   MARKER,
   makeInput,
   markerOf,
+  moduleLoadState,
   OUT,
   type Plan,
   type Result,
@@ -51,7 +53,7 @@ vi.mock("node:child_process", async (importOriginal) => {
       spawned.push(`${name} ${JSON.stringify(args.slice(0, 2))}`);
       return (actual[name] as (...a: unknown[]) => unknown)(...args);
     };
-  return {
+  const wrapped = {
     ...actual,
     spawn: record("spawn"),
     spawnSync: record("spawnSync"),
@@ -61,6 +63,8 @@ vi.mock("node:child_process", async (importOriginal) => {
     execFileSync: record("execFileSync"),
     fork: record("fork"),
   };
+  // named import と default import (`import cp from "node:child_process"`) の両方の経路を記録する
+  return { ...wrapped, default: wrapped };
 });
 
 const VARIANTS_015 = [
@@ -72,6 +76,23 @@ const VARIANTS_015 = [
 ];
 
 describe("issue #2114 Red preconditions (marker): mutations differ from X", () => {
+  it("the child_process recorder observes named and default import paths", () => {
+    spawned.length = 0;
+    spawnSync(process.execPath, ["-e", "0"]);
+    cp.execFileSync(process.execPath, ["-e", "0"]);
+    cp.spawnSync(process.execPath, ["-e", "0"]);
+    expect(spawned.map((entry) => entry.split(" ")[0])).toEqual([
+      "spawnSync",
+      "execFileSync",
+      "spawnSync",
+    ]);
+    spawned.length = 0;
+  });
+
+  it("existing implementation sources (regenerate and the FR-084 autofix) must load", async () => {
+    expect(["absent", "loaded"]).toContain(await moduleLoadState(AUTOFIX_PATH, loadAutofix));
+  });
+
   it("every 015 mutation differs from X and keeps a marker candidate with 編集禁止", () => {
     expect(new Set(VARIANTS_015).size).toBe(VARIANTS_015.length);
     for (const text of VARIANTS_015) {

@@ -39,7 +39,6 @@ env.TZ; cwd(); c.randomUUID();`;
       expect.arrayContaining([
         "Date",
         "Math.random",
-        "import:crypto (only { createHash } is allowed)",
         "import:os",
         "localeCompare",
         "process",
@@ -50,6 +49,10 @@ env.TZ; cwd(); c.randomUUID();`;
 export const digest = (text: string) => createHash("sha256").update(text).digest("hex");
 export const max = Math.max(1, 2);`;
     expect(forbiddenReferences(clean)).toEqual([]);
+    const namespaceHash = `import * as crypto from "node:crypto";
+import type { Hash } from "node:crypto";
+export const h = (t: string): string => crypto.createHash("sha256").update(t).digest("hex");`;
+    expect(forbiddenReferences(namespaceHash)).toEqual([]);
   });
 });
 
