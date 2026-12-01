@@ -26,6 +26,13 @@ const SOURCE_LINUX_JOB_IDS = [
   "harness-check-linux",
 ] as const;
 
+function canonicalPermissions(value: unknown): Record<string, unknown> | null {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) return null;
+  return Object.fromEntries(
+    Object.entries(value as Record<string, unknown>).sort(([a], [b]) => a.localeCompare(b)),
+  );
+}
+
 const step = (name: string, fields: Record<string, unknown>) => ({ name, ...fields });
 const run = (name: string, command: string, condition?: string) =>
   step(name, { ...(condition ? { if: condition } : {}), run: command });
@@ -256,8 +263,18 @@ export function sourceLinuxPolicyProblems(
       rawJob !== null && typeof rawJob === "object" && !Array.isArray(rawJob)
         ? (rawJob as Record<string, unknown>)
         : null;
+    // harness-check-static だけが job の permissions を持つ。FR-081 の `roadmap check` が親 Issue の
+    // 存在を GITHUB_TOKEN で読むため `issues: read` を足す (PO 承認済み 2026-12-01)。他の権限は足さない。
     const expectedKeys =
-      name === "classify" ? ["runs-on", "outputs", "steps"] : ["runs-on", "needs", "steps"];
+      name === "classify"
+        ? ["runs-on", "outputs", "steps"]
+        : name === "harness-check-static"
+          ? ["runs-on", "needs", "permissions", "steps"]
+          : ["runs-on", "needs", "steps"];
+    const permissionsValid =
+      name !== "harness-check-static" ||
+      JSON.stringify(canonicalPermissions(job?.permissions)) ===
+        JSON.stringify({ contents: "read", issues: "read" });
     const steps = input.stepsOf(job);
     if (!job) {
       problems.push({ job: name, reason: "missing_runtime_leg", detail: `jobs.${name}` });
@@ -308,6 +325,7 @@ export function sourceLinuxPolicyProblems(
       job["runs-on"] !== "ubuntu-latest" ||
       !keysMatch ||
       !bindingValid ||
+      !permissionsValid ||
       steps.some((step) => !input.failClose(step));
     if (invalidJobShape) {
       problems.push({
