@@ -12,11 +12,11 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
-  assertModuleLoadsWhenPresent,
   type HookFixture,
   isAlive,
   loadIfPresent,
   makeHookFixture,
+  moduleLoadState,
   probeWrapper,
   recordedChildPid,
 } from "./support/human-free-acceptance-fixtures.ts";
@@ -83,7 +83,7 @@ describe("Issue #2067 Red: hook の timeout の実行器 (AC-101 (b))", () => {
   });
 
   it("precondition: 実装の module は、在るなら読み込める", async () => {
-    await assertModuleLoadsWhenPresent(MODULE_PATH, loadModule);
+    expect(["absent", "loaded"]).toContain(await moduleLoadState(MODULE_PATH, loadModule));
   });
 
   it.fails("CANDIDATE-U-HFACC-013: 登録の timeout で終了し、判定は block で、子が残らない", async () => {

@@ -10,13 +10,13 @@
 import { spawnSync } from "node:child_process";
 import { afterEach, describe, expect, it } from "vitest";
 import {
-  assertModuleLoadsWhenPresent,
   cloneEvidence,
   type Evidence,
   EXPECTED_OPERATIONS,
   isAlive,
   loadIfPresent,
   makeFakeClaude,
+  moduleLoadState,
   recordedChildPid,
   validEvidence,
 } from "./support/human-free-acceptance-fixtures.ts";
@@ -41,6 +41,8 @@ type RunResult = {
   ok?: boolean;
   failures?: string[];
   evidence?: Partial<Evidence>;
+  /** 打ち切りが、必要な証跡 (8 判定と同一 session ID) の取得より後か前か。打ち切りが無ければ undefined。 */
+  timeoutPhase?: "after_evidence" | "before_evidence";
 };
 type CliSession = {
   evaluateCliSessionEvidence?: (evidence: Evidence) => Evaluation;
@@ -146,7 +148,7 @@ describe("Issue #2067 Red: 実 CLI の証跡の評価 (AC-101 (a))", () => {
   });
 
   it("precondition: 実装の module は、在るなら読み込める", async () => {
-    await assertModuleLoadsWhenPresent(MODULE_PATH, loadModule);
+    expect(["absent", "loaded"]).toContain(await moduleLoadState(MODULE_PATH, loadModule));
   });
 
   it.fails("CANDIDATE-U-HFACC-008: UT_TDD_REAL_CLAUDE が無いとき unverified を記録し、合格にしない", async () => {
@@ -173,7 +175,7 @@ describe("Issue #2067 Red: 実 CLI の証跡の評価 (AC-101 (a))", () => {
       const elapsed = Date.now() - started;
       // 外側の上限 3000ms の近傍 (before は即終了、after は上限まで待って打ち切る)。
       expect(elapsed).toBeGreaterThanOrEqual(2500);
-      expect(elapsed).toBeLessThanOrEqual(8000);
+      expect(elapsed).toBeLessThanOrEqual(5000);
       const pid = recordedChildPid(fake.pidFile);
       expect(pid).toBeGreaterThan(0);
       expect(isAlive(pid as number)).toBe(false);
@@ -185,12 +187,15 @@ describe("Issue #2067 Red: 実 CLI の証跡の評価 (AC-101 (a))", () => {
       [],
     );
     expect(complete.failures ?? []).not.toContain("cli_run_timeout");
+    // 打ち切りの分類 (L6 §5.3)。取得後の合格そのものは、評価関数の 011-(i) (processExit が未検証でも合格) が固定する。
+    expect(complete.timeoutPhase).toBe("after_evidence");
     expect(complete.evidence?.processExit).toBe("unverified");
     expect(complete.evidence?.decisions?.map((d) => [d.phase, d.operation, d.decision])).toEqual([
       ...EXPECTED_OPERATIONS.map(([operation, decision]) => ["before", operation, decision]),
       ...EXPECTED_OPERATIONS.map(([operation, decision]) => ["after", operation, decision]),
     ]);
     // 取得前の打ち切りは不合格。
+    expect(partial.timeoutPhase).toBe("before_evidence");
     expect(partial.failures ?? []).toContain("cli_run_timeout");
     expect(partial.ok).toBe(false);
     expect(partial.passed).not.toBe(true);

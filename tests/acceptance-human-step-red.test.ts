@@ -13,10 +13,7 @@ import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { SOURCE_DOC_LANE_OUTPUT_IDS, TOOLCHAIN_DOCTOR_OUTPUT_IDS } from "../src/doctor/profiles.ts";
 import { analyzeArtifacts } from "../src/lint/readability.ts";
-import {
-  assertModuleLoadsWhenPresent,
-  loadIfPresent,
-} from "./support/human-free-acceptance-fixtures.ts";
+import { loadIfPresent, moduleLoadState } from "./support/human-free-acceptance-fixtures.ts";
 import { headSnapshotRoot } from "./support/workspace-roots.ts";
 
 type Violation = { path: string; line: number; rule: string; text: string };
@@ -185,7 +182,7 @@ describe("Issue #2067 Red: 受入文書の検査 (AC-101 (c))", () => {
   });
 
   it("precondition: 実装の module は、在るなら読み込める", async () => {
-    await assertModuleLoadsWhenPresent(MODULE_PATH, loadModule);
+    expect(["absent", "loaded"]).toContain(await moduleLoadState(MODULE_PATH, loadModule));
   });
 
   it.fails("CANDIDATE-U-HFACC-001: 例外節の外の人の操作を全件、行つきで返す", async () => {

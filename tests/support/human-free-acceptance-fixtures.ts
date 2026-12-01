@@ -212,7 +212,7 @@ export function probeWrapper(
 /**
  * 実装 module の読み込み。module のソースが (独立した HEAD の snapshot に) 無い間だけ、空の namespace を返す。
  * ソースが在るのに読み込めない (syntax error・依存の不在・top-level の throw) ときは例外を伝え、
- * `it.fails` が実装の不在以外の理由で成功することを、`assertModuleLoadsWhenPresent` が通常テストで防ぐ。
+ * `it.fails` が実装の不在以外の理由で成功することを、`moduleLoadState` を使う通常テストが防ぐ。
  */
 export async function loadIfPresent<T>(
   sourcePath: string,
@@ -222,17 +222,13 @@ export async function loadIfPresent<T>(
   return (await load()) as Partial<T>;
 }
 
-export async function assertModuleLoadsWhenPresent(
+export async function moduleLoadState(
   sourcePath: string,
   load: () => Promise<unknown>,
-): Promise<void> {
-  const { expect } = await import("vitest");
-  const present = existsSync(join(headSnapshotRoot(), sourcePath));
-  if (!present) {
-    expect(present).toBe(false);
-    return;
-  }
-  expect(await load()).toBeTypeOf("object");
+): Promise<"absent" | "loaded"> {
+  if (!existsSync(join(headSnapshotRoot(), sourcePath))) return "absent";
+  await load();
+  return "loaded";
 }
 
 // ---- 実 CLI を使わない決定的な fake の claude (010) ----
