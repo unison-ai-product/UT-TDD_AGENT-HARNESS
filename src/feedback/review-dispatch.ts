@@ -341,42 +341,6 @@ function validateSla(sla: ReviewDispatchSla): boolean {
   );
 }
 
-/** 受領が依頼の識別 (memoryId・pr・head・reviewRevision) に一致するか。 */
-export function receiptMatchesRequestIdentity(
-  request: ReviewRequest,
-  receipt: ReviewReceipt,
-): boolean {
-  return (
-    receipt.memoryId === request.memoryId &&
-    receipt.pr === request.pr &&
-    receipt.head === request.exactHead &&
-    receipt.reviewRevision === request.reviewRevision
-  );
-}
-
-/**
- * 受領が依頼に対する受領として受け入れられる対応づけか。識別が一致し、依頼と別 family で、
- * 受領時刻が (依頼時刻 以上、nowMs 以下) にある。kind と verdict の中身は見ない。
- * 滞留の検出 (src/handover/stall-detection.ts) が、この判定を共有する。
- */
-export function isReceiptAcceptedForRequest(
-  request: ReviewRequest,
-  receipt: ReviewReceipt,
-  nowMs: number,
-): boolean {
-  const requestedAt = parseExplicitZoneTimestamp(request.requestedAt);
-  const receiptAt = parseExplicitZoneTimestamp(receipt.at);
-  return (
-    receiptMatchesRequestIdentity(request, receipt) &&
-    receipt.reviewerFamily !== request.authorFamily &&
-    requestedAt != null &&
-    receiptAt != null &&
-    receiptAt >= requestedAt &&
-    Number.isFinite(nowMs) &&
-    receiptAt <= nowMs
-  );
-}
-
 function elapsedMinutes(requestedAt: string, nowMs: number): number | null {
   const requestedMs = parseExplicitZoneTimestamp(requestedAt);
   return requestedMs != null && Number.isFinite(nowMs) && requestedMs <= nowMs
@@ -415,7 +379,13 @@ function analyzeRequest(
   const progressDiagnostics = new Set<string>();
   if (duplicateRequestConflict) reasons.add("duplicate_request_conflict");
   const requestTimestamp = parseExplicitZoneTimestamp(request.requestedAt);
-  const candidates = receipts.filter((receipt) => receiptMatchesRequestIdentity(request, receipt));
+  const candidates = receipts.filter(
+    (receipt) =>
+      receipt.memoryId === request.memoryId &&
+      receipt.pr === request.pr &&
+      receipt.head === request.exactHead &&
+      receipt.reviewRevision === request.reviewRevision,
+  );
   for (const receipt of candidates) {
     for (const reason of validateReceipt(receipt, nowMs)) reasons.add(reason);
   }

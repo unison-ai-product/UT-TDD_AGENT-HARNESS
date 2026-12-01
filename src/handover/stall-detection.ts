@@ -6,10 +6,11 @@
  * (現在時刻は `nowMs` で受け取る)。状態を持たず、毎回入力から導く。
  */
 import type { ReviewReceipt, ReviewRequest } from "../feedback/review-dispatch.ts";
+import { DEFAULT_REVIEW_DISPATCH_SLA } from "../feedback/review-dispatch.ts";
 import {
-  DEFAULT_REVIEW_DISPATCH_SLA,
   isReceiptAcceptedForRequest,
-} from "../feedback/review-dispatch.ts";
+  parseZonedTimestamp,
+} from "../feedback/review-receipt-match.ts";
 
 /** L6 §4: 仮の値 (#1465 で確定する)。注入できるよう名前付きの定数にする。 */
 export const STALL_MERGE_WAIT_MIN = 30;
@@ -24,8 +25,6 @@ const LANE_REQUEST_PATTERN = /^lane-request: to=([a-z][a-z0-9-]*)$/;
 // 行頭 3 桁までの空白に続く、同じ文字 (` か ~) 3 つ以上の並び。続きは info 文字列か空白。
 const FENCE_PATTERN = /^ {0,3}(`{3,}|~{3,})(.*)$/;
 const LANE_REPLY_PATTERN = /^lane-reply: from=([a-z][a-z0-9-]*)$/;
-const ZONED_TIMESTAMP_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$/;
-
 export interface StallComment {
   author: string;
   createdAt: string;
@@ -96,9 +95,7 @@ const KIND_ORDER: StallKind[] = [
 
 /** timezone 明示の ISO 時刻だけを読む。欠落・不正は undefined。 */
 function parseTime(value: unknown): number | undefined {
-  if (typeof value !== "string" || !ZONED_TIMESTAMP_PATTERN.test(value)) return undefined;
-  const parsed = Date.parse(value);
-  return Number.isNaN(parsed) ? undefined : parsed;
+  return parseZonedTimestamp(value);
 }
 
 function compareText(left: string, right: string): number {
@@ -168,8 +165,8 @@ function compareRequestsNewestFirst(left: ReviewRequest, right: ReviewRequest): 
 }
 
 /**
- * L6 §4 注: 受領の対応づけ (識別の一致・別 family・依頼以後・現在以前) は review-dispatch の
- * `isReceiptAcceptedForRequest` を共有し、ここでは kind = verdict の絞り込みと並べ替えだけを持つ。
+ * L6 §4 注: 受領の対応づけ (識別の一致・別 family・依頼以後・現在以前) は review-dispatch と同じ条件の
+ * `review-receipt-match.ts` の `isReceiptAcceptedForRequest` を共有し、ここでは kind = verdict の絞り込みと並べ替えだけを持つ。
  * `analyzeReviewDispatch` 全体は 40 桁 head や FLAG の blockingFindings を要求し、凍結済みの oracle の
  * 入力 (head `H1`、findings 無しの FLAG) と合わないため呼ばない。
  */
