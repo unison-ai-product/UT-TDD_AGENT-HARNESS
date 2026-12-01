@@ -24,9 +24,7 @@ describe("issue #2117 precondition: static fixture soundness (independent of the
   });
 
   it("the import path of the implementation module resolves to src/setup (it must not point under tests/)", () => {
-    const resolved = MODULE_SPEC_RESOLVED.replaceAll("\\", "/");
-    expect(resolved.endsWith("/src/setup/release-harness-development.ts")).toBe(true);
-    expect(resolved).not.toContain("/tests/");
+    expect(MODULE_SPEC_RESOLVED).toBe("/repo/src/setup/release-harness-development.ts");
   });
 
   it("the generated hook configs have 7 Claude and 5 Codex commands, all via the launcher", () => {

@@ -1,7 +1,6 @@
 /** issue #2117 Red の共有 oracle helper (実装に依存しない)。契約は test file の冒頭を参照。 */
 import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join, posix } from "node:path";
 import { expect } from "vitest";
 import { loadIfPresent } from "./human-free-acceptance-fixtures.ts";
 import {
@@ -42,7 +41,7 @@ export type Mod = {
 export const MODULE_PATH = "src/setup/release-harness-development.ts";
 export const MODULE_SPEC = ["..", "..", "src", "setup", "release-harness-development.ts"].join("/");
 /** MODULE_SPEC をこの file から解決した path (import の不整合を、module が無い間も検出する)。 */
-export const MODULE_SPEC_RESOLVED = fileURLToPath(new URL(MODULE_SPEC, import.meta.url));
+export const MODULE_SPEC_RESOLVED = posix.resolve("/repo/tests/support", MODULE_SPEC);
 export const loadModule = () => import(/* @vite-ignore */ MODULE_SPEC);
 const load = () => loadIfPresent<Mod>(MODULE_PATH, loadModule);
 export const HEAVY_TEST_MS = 240_000;
