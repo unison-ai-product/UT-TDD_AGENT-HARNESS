@@ -5,6 +5,10 @@ import { afterEach, expect, it } from "vitest";
 import { guardBootstrapHookArgs, hookTimeoutSeconds } from "../src/lint/project-hook.ts";
 import { migrateCanary7ClaudeGuards } from "../src/setup/consumer-claude-guard-migration.ts";
 
+import canary10Fixture from "./fixtures/consumer-claude-settings-canary10-real.json" with {
+  type: "json",
+};
+
 const roots: string[] = [];
 afterEach(() => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
@@ -92,10 +96,8 @@ it("CANDIDATE-U-GUARDTIMEOUT-004: a guard with an extra user field is not rewrit
 // Real .claude/settings.json produced by the published canary.10 Pack asset (setup --solo).
 // canary.8/9/10 templates carry the same stock guard entries (checked against each tag's
 // src/setup/templates.ts), so this one file stands for all three.
-const canary10Settings = readFileSync(
-  new URL("./fixtures/consumer-claude-settings-canary10-real.json", import.meta.url),
-  "utf8",
-);
+const canary10Settings = `${JSON.stringify(canary10Fixture, null, 2)}
+`;
 
 type RealSettings = { hooks: Record<string, Array<{ hooks: Array<{ timeout: number }> }>> };
 
