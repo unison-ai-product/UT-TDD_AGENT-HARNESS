@@ -153,6 +153,7 @@ import {
 import { emitClaudeVersionWarning } from "./runtime/claude-version-warning.ts";
 import { detectMode, nextActionForMode, type RuntimeDetection } from "./runtime/detect.ts";
 import { scanDanglingStops } from "./runtime/forced-stop.ts";
+import { runHookReadOnlyGit } from "./runtime/hook-read-only-git.ts";
 import {
   createNodeInvocation,
   runNodeInvocationProbe,
@@ -293,7 +294,7 @@ function gitBranch(): string | null {
 
 function gitHead(): string | null {
   try {
-    return execFileSync("git", ["rev-parse", "--short", "HEAD"], { encoding: "utf8" }).trim();
+    return runHookReadOnlyGit(["rev-parse", "--short", "HEAD"], { encoding: "utf8" }).trim();
   } catch {
     return null;
   }
@@ -472,7 +473,7 @@ function attemptEscalationBlock(repoRoot: string, currentSessionId?: string): st
 /** DB state、HEAD、actionable、memory を固定4段で返す。各入力は fail-open。 */
 function recentHeadCommits(repoRoot: string, limit = 5): string[] {
   try {
-    const output = execFileSync("git", ["log", `-${limit}`, "--format=%h %s"], {
+    const output = runHookReadOnlyGit(["log", `-${limit}`, "--format=%h %s"], {
       cwd: repoRoot,
       encoding: "utf8",
     }).trim();

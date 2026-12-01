@@ -20,9 +20,9 @@
  * 全 Edit を止めない。block は「衝突を確実に検知できた時」のみ。
  */
 import "../../src/runtime/windows-hide.ts";
-import { execFileSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { runHookReadOnlyGit } from "../../src/runtime/hook-read-only-git.ts";
 import { fileURLToPath } from "node:url";
 import {
   evaluateWorkGuard,
@@ -43,8 +43,7 @@ async function readStdin(): Promise<string> {
 
 function gitUncommittedFiles(): string[] {
   // porcelain v1: "XY <path>" / rename "R  old -> new"。path 部のみを repo-relative で取る。
-  const out = execFileSync("git", ["status", "--porcelain"], {
-    cwd: repoRoot,
+  const out = runHookReadOnlyGit(["-C", repoRoot, "status", "--porcelain"], {
     encoding: "utf8",
     windowsHide: true,
   });

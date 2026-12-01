@@ -1,4 +1,3 @@
-import { execFileSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import {
   appendFileSync,
@@ -12,6 +11,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
+import { runHookReadOnlyGit } from "./hook-read-only-git.ts";
 import { fileURLToPath } from "node:url";
 import type { MemoryEntry } from "../memory/index.ts";
 import { isCanonicalMemorySourcePath } from "../memory/service.ts";
@@ -40,8 +40,7 @@ function runtimeSourceRevision(): string {
   const moduleRoot = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
   for (const cwd of [moduleRoot, process.cwd()]) {
     try {
-      return execFileSync("git", ["rev-parse", "HEAD"], {
-        cwd,
+      return runHookReadOnlyGit(["-C", cwd, "rev-parse", "HEAD"], {
         encoding: "utf8",
         stdio: ["ignore", "pipe", "ignore"],
         windowsHide: true,

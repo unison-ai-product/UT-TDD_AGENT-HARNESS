@@ -1,7 +1,7 @@
-import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, lstatSync, readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
+import { runHookReadOnlyGit } from "../runtime/hook-read-only-git.ts";
 
 const projectPath = "ut-tdd.project.json";
 export const PROJECT_IDENTITY_ORIGIN_RECOVERY_COMMANDS = [
@@ -96,9 +96,10 @@ export function loadProjectIdentityFromHead(input: {
       `^100644 blob ([a-f0-9]{${objectFormat === "sha1" ? 40 : 64}})\\t${projectPath}$`,
     ).exec(entry);
     if (!match) return failed("plan-repository-identity-missing", "tracked HEAD config missing");
-    const bytes = execFileSync("git", ["-C", repoRoot, "show", `${sourceCommit}:${projectPath}`], {
-      windowsHide: true,
-    });
+    const bytes = runHookReadOnlyGit(
+      ["-C", repoRoot, "show", `${sourceCommit}:${projectPath}`],
+      { windowsHide: true },
+    );
     if (gitText(repoRoot, ["rev-parse", "HEAD"]).trim() !== sourceCommit) {
       return failed("identity_head_toctou", "HEAD changed while reading project identity");
     }
@@ -283,7 +284,10 @@ function sha256(bytes: Uint8Array): string {
 }
 
 function gitText(repoRoot: string, args: readonly string[]): string {
-  return execFileSync("git", ["-C", repoRoot, ...args], { encoding: "utf8", windowsHide: true });
+  return runHookReadOnlyGit(["-C", repoRoot, ...args], {
+    encoding: "utf8",
+    windowsHide: true,
+  });
 }
 
 function failed(ruleId: RuleId, message: string): Result<never> {
