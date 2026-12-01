@@ -9,6 +9,7 @@
  * 健全性は、実装に依存しない通常テストで先に確かめる。
  * 期待値は literal で持ち、実装の定数から組み立てない。
  */
+import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
@@ -151,7 +152,8 @@ describe("Issue #2084 Red: 現在地・CI の配線・実 file・宣言 ID の�
     expect(step).toBeDefined();
     expect(step?.["continue-on-error"]).toBeUndefined();
     expect(step?.if).toBeUndefined();
-    expect(String(step?.run)).not.toMatch(/set \+e|\|\|\s*true|;\s*true\s*$/m);
+    // 失敗の握りつぶし (`|| :`、`;`、`&`、pipe など) を許さないよう、run は 1 つの command だけに限る。
+    expect(String(step?.run).trim()).toMatch(/^node src\/cli\.ts roadmap check( --json)?$/);
     const aggregate = wf.jobs["harness-check"];
     expect(aggregate.needs).toContain("harness-check-static");
     expect(aggregate.if).toBe(["$", "{{ always() }}"].join(""));
@@ -163,7 +165,27 @@ describe("Issue #2084 Red: 現在地・CI の配線・実 file・宣言 ID の�
     expect(gate?.if).toBeUndefined();
     expect(aggregate["continue-on-error"]).toBeUndefined();
     expect(String(gate?.run)).toContain('test "$STATIC_RESULT" = "success"');
-    expect(String(gate?.run)).not.toMatch(/set \+e|\|\|\s*true/);
+    // 実際の run を bash -e で実行し、static=failure で非 0、全て success で 0 になることを確かめる。
+    const results = [
+      "CLASSIFY_RESULT",
+      "PR_DISCIPLINE_RESULT",
+      "STATIC_RESULT",
+      "LINUX_RESULT",
+      "WINDOWS_RESULT",
+      "NODE_GENERATION_LINUX_RESULT",
+      "NODE_GENERATION_WINDOWS_RESULT",
+    ];
+    const runGate = (overrides: Record<string, string>) =>
+      spawnSync("bash", ["-e", "-c", String(gate?.run)], {
+        env: {
+          ...process.env,
+          ...Object.fromEntries(results.map((name) => [name, "success"])),
+          CLASSIFY_LANE: "full",
+          ...overrides,
+        },
+      }).status;
+    expect(runGate({})).toBe(0);
+    expect(runGate({ STATIC_RESULT: "failure" })).not.toBe(0);
     const ok = Object.fromEntries(
       [
         "classify",
