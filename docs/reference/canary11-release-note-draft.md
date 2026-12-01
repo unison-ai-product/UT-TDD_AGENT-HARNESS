@@ -115,18 +115,32 @@ WORK=/c/dev/ut-canary11-work-<日付>        # 空の directory (Pack の外)
    ```bash
    cd "$SRC_DIR" && node src/cli.ts distribution sync-pack --repo-dir "$PACK_DIR" --tag "$TAG" --prune-local --json
    ```
-   `privacyScan` / `secretScan` の該当が 0 件であること。`--prune-local` はビルド入力を消すため、固定した SHA の tracked file から、ビルド入力を同じ相対 path で bytes を変えずに Pack へ戻し、件数を `git ls-tree` と照合します (canary.8 / canary.10 は 52 件。#1882 が Green なら `sync-pack` が copy します。どちらかは `nextCommands` と JSON で確かめる)。実行 bit は `git add` の後に `git update-index --chmod=+x -- scripts/ut-tdd scripts/git-hooks/pre-push`。
-   手で戻したビルド入力には、コピーの後に、Pack の checkout に対して privacy-scan (denylist) を別途かけます (runbook §3)。該当が 1 件でもあれば C1 に進みません。この scan の実行手段は runbook に定めがなく、専用のコマンドも見つかっていないため、リハーサルの A の時点で手段を確定します (`<TBD:privacy-scan-method>`)。確定できなければ、B2 に進みません。
-2. **C1** (§4): Pack で作業 branch を切り、`nextCommands` の `git add` の後に commit します。message の末尾に `Source-Commit: <40 桁>` の trailer を書きます。
-3. **§4.1 の照合**: runbook §4.1 のコマンドをそのまま実行し、`build-input-oids.txt` の全行と最後の `OK` を記録します。
+   `ok` が true で、`privacyScan` / `secretScan` の該当が 0 件であること。`--prune-local` が消したのは `release/manifest.yaml` だけで、ビルド入力 (52 件、`pack.buildInputs.count`) は `sync-pack` の copy の対象ではありませんでした (#1882 は OPEN。予行 2026-12-01)。固定した SHA の tracked file から、ビルド入力を同じ相対 path で bytes を変えずに Pack へ戻し (内容が同一なら `git status` に出ません)、後の B3 で C1 の blob と照合します。
+   ```bash
+   node -e 'const j=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"));console.log(j.pack.buildInputs.paths.join("\n"))' <sync-pack の --json 出力> > "$WORK/build-inputs.txt"
+   while IFS= read -r f; do mkdir -p "$PACK_DIR/$(dirname "$f")"; cp "$SRC_DIR/$f" "$PACK_DIR/$f"; done < "$WORK/build-inputs.txt"
+   ```
+   実行 bit は `git add` の後に `git update-index --chmod=+x -- scripts/ut-tdd scripts/git-hooks/pre-push`。
+   **コピー後の検査 (runbook §3、予行で手段を固定)**: C1 の commit の後に、次の 2 つを実行し、どちらも該当 0 件でなければ B2 以降へ進みません。denylist の照合は `sync-pack` の `privacyScan` が行います (入力に build input を含みます)。
+   ```bash
+   # (1) 既存の検査 (email の形。denylist は読まない)。cwd は Pack の checkout
+   cd "$PACK_DIR" && node "$SRC_DIR/src/cli.ts" privacy-scan check --mode tree --rev HEAD --fail-close     # email=0 であること
+   # (2) 固定パターン。一致した行は出さず、件数だけを見る。実在の値はパターンに入れない
+   cd "$PACK_DIR" && while IFS= read -r f; do git show "HEAD:$f"; done < "$WORK/build-inputs.txt" | grep -c -i -E 'C:\\Users\\|ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|BEGIN [A-Z ]*PRIVATE KEY|^[A-Z][A-Z0-9_]*(TOKEN|SECRET|PASSWORD|API_KEY)[A-Z0-9_]*=|[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+\.[A-Za-z]{2,}'   # 0 であること (grep の exit 1 が正常)
+   ```
+2. **C1** (§4): Pack で作業 branch を切り、`nextCommands` の `git add` と `git rm` を実行し (JSON の `pack.nextCommands` から、`add` と `rm` の行だけを取り出して流せます)、実行 bit を付けて commit します。message の末尾に `Source-Commit: <40 桁>` の trailer を書きます。
+3. **§4.1 の照合**: runbook §4.1 のコマンドをそのまま実行し、`build-input-oids.txt` の全行と最後の `OK` を記録します。runbook の block の先頭 4 行はプレースホルダの代入なので、`SRC_DIR` `PACK_DIR` `WORK` `C1` を export してから、その 4 行を除いて流します。
 4. **C2** (§4): Pack の checkout を cwd にして実行し、`release/manifest.yaml` だけを commit します。
    ```bash
    cd "$PACK_DIR" && node "$SRC_DIR/src/cli.ts" distribution c2-manifest --c1 <C1 の SHA> --tag "$TAG" --previous <Pack main の SHA> --json
    ```
-5. **Pack の Draft PR** を出し、Pack の CI を green にします。tag はこの時点では付けません。
+5. **Pack の Draft PR** を出し、Pack の CI を green にします。**公開用の tag は push しません** が、`package` は Pack の checkout の `refs/tags/$TAG` を読む (`resolveTagRevision`、`src/cli/distribution.ts`) ため、**C2 に local の tag を付けてから** B6 を実行します (予行で `tag source revision unavailable` で止まりました)。
+   ```bash
+   git -C "$PACK_DIR" tag "$TAG" <C2 の SHA>   # local のみ。push しない
+   ```
 6. **`package`** (§5): 空の出力先で、cwd を Pack の checkout にして実行します。
    ```bash
-   mkdir -p "$OUT" && cd "$PACK_DIR" && node "$SRC_DIR/src/cli.ts" distribution package --tag "$TAG" --out "$OUT" --json
+   cd "$PACK_DIR" && node "$SRC_DIR/src/cli.ts" distribution package --tag "$TAG" --out "$OUT" --json
    ```
 7. **sha256 の独立検証** (§6): 別の道具で 5 asset を計算し、producer の JSON と照合します。
    ```bash
@@ -134,7 +148,7 @@ WORK=/c/dev/ut-canary11-work-<日付>        # 空の directory (Pack の外)
    ```
    再現性は、別の Pack の checkout (同じ C1 / C2) で `package` を再実行し、5 asset の sha256 が一致することで確かめます (同じ PC なので 5 つとも一致するはずです)。
 
-### C. 公開前の受け入れ (canary.10 と同じ順。1 と 2 は公開前)
+### C. 公開前の受け入れ (1〜2 は canary.10 と同じ順、3 は 005B)
 
 結果は公開 Issue (#2023 と同じ系列) のコメントに残します。fixture は、受入専用に作って捨てるものだけを使います。
 
@@ -145,12 +159,17 @@ WORK=/c/dev/ut-canary11-work-<日付>        # 空の directory (Pack の外)
    sha256sum .ut-tdd/bin/ut-tdd.mjs | diff - "$WORK/launcher-before.txt" && echo launcher-unchanged
    node .ut-tdd/bin/ut-tdd.mjs status && node .ut-tdd/bin/ut-tdd.mjs doctor --setup-smoke
    ```
-   launcher の bytes が変わらず、`doctor --setup-smoke` が `checked=23, failed=0` であること。`.claude/settings.json` の差分が、変更点で説明できるものだけであること (`diff "$WORK/settings-before.json" .claude/settings.json`)。必要なら canary.7 を入れた fixture でも同じことを行います (canary.10 の AT-CANARY-UPGRADE-001 と同じ)。
-2. **旧 pointer への手動の戻し (捨てる fixture の中だけ)**: 1 の後に、保存した `active-before.json` と `settings-before.json` の bytes で戻し、旧版の `status` と `doctor --setup-smoke` が動くことを確かめます。
+   launcher の bytes が変わらず、`doctor --setup-smoke` が `checked=23, failed=0` であること。`.claude/settings.json` は、canary.10 から上げる場合は **差分が 0** であること (`diff "$WORK/settings-before.json" .claude/settings.json`。timeout は 5 のまま残ります。予行 2026-12-01 で確認)。必要なら canary.7 を入れた fixture でも同じことを行います (canary.10 の AT-CANARY-UPGRADE-001 と同じ)。
+2. **旧 pointer への手動の戻し (捨てる fixture の中だけ)**: `active.json` は read-only (0444) なので、`cp` の前に `rm -f` で消します (予行で `Permission denied` になりました)。1 の後に、保存した `active-before.json` と `settings-before.json` の bytes で戻し、旧版の `status` と `doctor --setup-smoke` が動くことを確かめます。
    ```bash
-   cp "$WORK/active-before.json" .ut-tdd/runtime/activation/active.json && cp "$WORK/settings-before.json" .claude/settings.json
+   rm -f .ut-tdd/runtime/activation/active.json && cp "$WORK/active-before.json" .ut-tdd/runtime/activation/active.json && cp "$WORK/settings-before.json" .claude/settings.json
    node .ut-tdd/bin/ut-tdd.mjs status && node .ut-tdd/bin/ut-tdd.mjs doctor --setup-smoke
    ```
+
+3. **`AT-CANARY-UPGRADE-005B` (公開前、control の決定 2026-12-01)**: L12 §4 に合わせ、005B は公開前に、候補 asset (`$OUT`) を入れた使い捨ての consumer で実行します (E の 005 は公開後)。
+   - **005B**: `work-guard` と `agent-guard` を登録どおりの argv・env・timeout で直接起動する。通常試行 (cold 1 回、warm 2 回) に加えて、**時間切れを必ず起こす試行を両 guard に各 1 回以上**行う。経過時間が登録 timeout を超えたことを記録し、host と同じ終了処理の後に、(a) 判定が block で message が記録されている、(b) 子 process が終了している (pid の不在)、(c) `.git/index.lock` その他の lock が残らない、の全てを満たすこと。通常試行だけの Green は合格ではありません。
+   現時点では、この検査を実行するコマンドも fixture もありません (予行 2026-12-01)。登録どおりの argv・env・timeout で guard を直接起動する probe (spawnSync) までは書けますが、時間切れを人工的に起こす fixture (guard の待ちを遅らせる手段) は #1909 の Green と一緒に用意する必要があります。**用意できなければ、005B は未実施であり、公開しません** (承認条件の範囲内)。
+   予行の実測: canary.10 の consumer の登録 (timeout 5) で、guard 3 種を `spawnSync` で直接起動したところ、この PC では所要が 4.6〜6.6 秒で、5 秒の登録では cold / warm の全 9 回が timeout で打ち切られ (SIGTERM、判定なし)、60 秒の上限では判定が返りました。これは、その場の版上げの後も既存の登録が 5 秒のままであることの影響を示します (上の #1057 の節)。
 
 ### D. 公開 (runbook §7)
 
@@ -165,7 +184,7 @@ WORK=/c/dev/ut-canary11-work-<日付>        # 空の directory (Pack の外)
    mkdir -p "$WORK/dl" && gh release download "$TAG" --repo unison-ai-product/UT-TDD_AGENT-HARNESS-Pack --dir "$WORK/dl" && cd "$WORK/dl" && sha256sum *
    ```
 
-### E. 公開後の受け入れ (3 と 4 は公開後。runbook §8)
+### E. 公開後の受け入れ (3 と 4 は公開後、4 は 005。runbook §8)
 
 3. **Windows で新しい導入**: 新しい空の directory と、GitHub 形式の origin を付けた新しい git repository を作り、公開した asset だけ (E3 でダウンロードしたもの) で導入します。source / worktree / Pack の checkout は参照しません。
    ```bash
@@ -174,10 +193,8 @@ WORK=/c/dev/ut-canary11-work-<日付>        # 空の directory (Pack の外)
    node .ut-tdd/bin/ut-tdd.mjs doctor --setup-smoke && node .ut-tdd/bin/ut-tdd.mjs status
    ```
    `setup` が exit 0、`doctor --setup-smoke` が `OK (checked=23, failed=0)`、`status` が exit 0 であること。
-4. **hook の cold / warm の確認 (AT-CANARY-UPGRADE-005 の置き換え)**: PO の指示 (2026-11-30) で、実機の VS Code の操作は人に求めません。#2023 の control の記録のとおり、拡張が同梱する本体 (`anthropic.claude-code-<版>\resources\native-binary\claude.exe`) を `-p` で直接起動し、公開した canary.11 を入れた consumer で、`Edit` の許可 / 拒否と `Agent` の許可 / 拒否を流します。canary.11 の合否は、次の 2 点です。
-   L12 の合格条件 (`AT-CANARY-UPGRADE-005` と `005B`、#2068 後の改訂) をそのまま適用します。次のどれが欠けても合格に数えません。
+4. **hook の cold / warm の確認 (`AT-CANARY-UPGRADE-005`、CLI の非対話実行)**: PO の指示 (2026-11-30) で、実機の VS Code の操作は人に求めません。#2023 の control の記録のとおり、拡張が同梱する本体 (`anthropic.claude-code-<版>\resources\native-binary\claude.exe`) を `-p` で直接起動し、公開した canary.11 を入れた consumer で、`Edit` の許可 / 拒否と `Agent` の許可 / 拒否を流します。L12 の合格条件をそのまま適用します。次のどれが欠けても合格に数えません。
    - **005**: 同一の session ID を `--resume` で切替の前後にまたぐこと。切替後に、hook cache と `.ut-tdd/` の生成物を消した状態から cold 1 回 → warm 2 回を、時刻が重ならないよう直列に起動すること。各回で `Edit` の許可 / 拒否と `Agent` の許可 / 拒否が期待どおりの判定と文言で返ること。各回の終了後に `test ! -e .git/index.lock`。各 hook の開始・終了時刻、`claude.exe` の絶対 path と版、argv を記録すること。
-   - **005B**: `work-guard` と `agent-guard` を登録どおりの argv・env・timeout で直接起動する。通常試行 (cold 1 回、warm 2 回) に加えて、**時間切れを必ず起こす試行を両 guard に各 1 回以上**行う。経過時間が登録 timeout を超えたことを記録し、host と同じ終了処理の後に、(a) 判定が block で message が記録されている、(b) 子 process が終了している (pid の不在)、(c) `.git/index.lock` その他の lock が残らない、の全てを満たすこと。通常試行だけの Green は合格ではありません。
    CLI は 4 項目の後に `Stop` の hook (`claude-memory-wake`、timeout 930 秒) の待ちで止まるため、最後の tool result で打ち切ります (上限を置く)。
 
 ### 人が必要な手順
@@ -186,7 +203,7 @@ WORK=/c/dev/ut-canary11-work-<日付>        # 空の directory (Pack の外)
 |---|---|
 | D1 PO の公開の承認 | 承認済み (#530 のコメント 7276064829)。canary.11 の 1 回に限る。同コメントの 4 条件を満たしたことを確かめてから公開する (取り消せない操作のため) |
 
-L12 の `AT-CANARY-UPGRADE-005` は、PO の指示 (2026-11-30、#2023) により、人の VS Code 操作から CLI の非対話実行に置き換え済みです (#2068、merge commit `3257f0946`)。E4 は人の作業を要しません。**L12 §4 は 005 / 005B を含む 001〜006 を公開前に全件 PASS 必須としていますが、#530 の承認条件 4 は公開前を C の 1〜2 としています。** この下書きは承認条件に合わせて E4 を公開後に置いています。005B (登録どおりの timeout での直接起動) は、公開前の候補 asset でも実行できるため、公開前に実行することを推奨します (control の判断)。
+L12 の `AT-CANARY-UPGRADE-005` は、PO の指示 (2026-11-30、#2023) により、人の VS Code 操作から CLI の非対話実行に置き換え済みです (#2068、merge commit `3257f0946`)。人の作業はありません。L12 §4 は 005 / 005B を公開前に全件 PASS 必須としています。#530 の承認条件 4 は公開前を C の 1〜2 としていますが、control の決定 (2026-12-01) で、**005B を公開前 (C の 3)、005 を公開後 (E の 4)** とします。公開前の範囲が承認条件より強くなりますが、承認の範囲内として扱います。
 
 上記以外の手順には、人の作業はありません。
 
@@ -204,4 +221,4 @@ runbook が「安全で元に戻せる」と明記している dry-run は、`re
 | `v0.2.0-canary.11.consumer-runtime.json` | `<TBD:sha-consumer-runtime.json>` |
 | `v0.2.0-canary.11.consumer.sha256` | `<TBD:sha-consumer.sha256>` |
 
-consumer anchor (`sha256:...`): `<TBD:consumer-anchor>`
+consumer anchor (`sha256:...`): `<TBD:consumer-anchor>` (`package` の JSON の `consumerAnchorDigest`。`sha256:` を付けた形で `--expected-consumer-digest` に渡す。`consumer.sha256` の sha256 と同じ値)
