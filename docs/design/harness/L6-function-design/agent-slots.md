@@ -165,21 +165,7 @@ Type/pseudocode の内容:
 
 ## §3 テスト指針 (V-pair)
 
-generates pair: `docs/test-design/harness/L7-agent-slots-test-design.md` **§1.9 U-SLOT-001〜008** / **§1.10 U-TEAM-001〜003**。本書 §2.3 の全関数を被覆 (孤児 0)。trace は G7 で双方向凍結。
-
-| U-ID | 対象関数 | 観点 |
-|------|----------|------|
-| U-SLOT-001 | `loadSlots` | 不在/壊れ/非配列 → `[]` / never throw |
-| U-SLOT-002 | `fireSlot` / `releaseSlot` | running 追記 / terminal 化 / idempotent |
-| U-SLOT-003 | `listActiveSlots` / `listStaleSlots` | active 絞り / 閾値境界 |
-| U-SLOT-004 | `peakParallel` | 重なり/非重なり / `null=実行中` |
-| U-SLOT-005 | `exceedsParallelLimit` | `>= max` 境界 / max override |
-| U-SLOT-006 | `recordGuardFire` | `>= max` 境界 / stale 自動失効 |
-| U-SLOT-007 | `sweepStaleGuardSlots` | 閾値超 guard slot 失効 / 閾値内・非 guard・既 release 不変 / 冪等 |
-| U-SLOT-008 | `releaseOldestGuardSlot` | 最古 FIFO release / `completed` / 非 guard 対象外 / 対象なし `null` / n 回で count 厳密 |
-| U-TEAM-001 | `teamDefinitionSchema` | default / 空 members reject / 不正 role/strategy reject / serialize_after + serialization 受理 |
-| U-TEAM-002 | `mustSerialize` | 3 条件 OR / `undefined → false` |
-| U-TEAM-003 | `recommendTeamLaunch` | trivial/simple は単独 / risk or standard+ は hybrid team / non-hybrid は unavailable |
+generates pair: [L7 エージェント枠とチーム定義のテスト設計](../../../test-design/harness/L7-agent-slots-test-design.md) の **§1.9 U-SLOT-001〜008** / **§1.10 U-TEAM-001〜003** に、対象関数と期待結果を定義する。対象は本書 §2.3 の関数。trace は G7 で双方向凍結。
 
 ## §4 carry / 次工程
 
