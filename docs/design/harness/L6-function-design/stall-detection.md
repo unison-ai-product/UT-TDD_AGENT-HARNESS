@@ -189,5 +189,5 @@ repo の記録 (`readReviewRecords`) は、`.ut-tdd/review/requests/*.json` と 
 | Q1 | `lane:<name>` ラベルの付与率 (低いと `ready-no-request` の担当が `unassigned` ばかりになる) | 実装の前に実測する。`unassigned` でも一覧には出すので検出は損なわれない |
 | Q2 | 30 分 2 つの仮の値 (#1465 で確定) | 名前付き定数で注入可能。確定したら表を改訂する |
 | Q3 | FLAG 後に新 head が出ない状態 | §1 の範囲外。FR-083 の改訂が必要なら別 Issue |
-| Q5 | issue search の索引の遅れ。投稿直後のコメントが検索に出るまで数分かかりうる | `lane-unanswered` のしきい値 (30 分) より十分短いので、一覧への出現が遅れるだけで検出は損なわれない。実測で遅れが長い場合は PR と同じ全件取得に戻す |
 | Q4 | 180 分の `STALL_CACHE_MAX_AGE_MIN` と、通常の push の時刻を check suite の作成時刻で代える §8.2 の近似 | 実測で見直す。`headChangedAt` が取れない PR は `data_incomplete` で一覧に出る (検出は損なわれない) |
+| Q5 | issue search の索引の遅れ。投稿直後のコメントが検索に出るまで数分かかりうる | `lane-unanswered` のしきい値 (30 分) より十分短いので、一覧への出現が遅れるだけで検出は損なわれない。実測で遅れが長い場合は PR と同じ全件取得に戻す |
