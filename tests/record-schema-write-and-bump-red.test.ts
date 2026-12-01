@@ -124,7 +124,9 @@ describe("Issue #2098 Red: record schema writes and migration, candidates 006–
           },
           { writeFile: (path, text) => writes.push({ path, text }) },
         );
-        expectRule(result, testCase.rule, testCase.reason);
+        expect(result).toMatchObject({ ok: false });
+        if (result.ok) throw new Error("Expected write to be denied");
+        expectRule(result.finding, testCase.rule, testCase.reason);
         expect(writes).toEqual([]);
       }
     });
@@ -301,12 +303,14 @@ describe("Issue #2098 Red: record schema writes and migration, candidates 006–
         reason: "writable-lowered",
       });
 
-      const multiStep = cloneRegistry(prev);
+      const multiStepPrev = cloneRegistry(prev);
+      registryWithFamily(multiStepPrev, "review-verdict").writable_version = 1;
+      const multiStep = cloneRegistry(multiStepPrev);
       const multiFamily = registryWithFamily(multiStep, "review-verdict");
       multiFamily.readable_versions = [1, 2, 3];
       multiFamily.writable_version = 3;
       multiFamily.migration_ref = "docs/m.md#1-to-3";
-      expect(checkWritableBump(prev, multiStep, noPath)).toEqual([]);
+      expect(checkWritableBump(multiStepPrev, multiStep, noPath)).toEqual([]);
 
       const invalidCases: Array<{ registry: SchemaRegistry; reason: string; subject?: string }> =
         [];
