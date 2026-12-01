@@ -37,7 +37,7 @@ function cancelRuns(parsed: Workflow, event: string, results: Record<string, str
     if (steps.length === 0 || !jobRuns(job, event, results)) return false;
     const needs = asArray(job.needs);
     const known = Object.fromEntries(needs.map((n) => [n, results[n] ?? "success"]));
-    return steps.some((st) => conditionHolds(st.if, { event, needs: known, scope: needs }));
+    return steps.some((st) => conditionHolds(st.if, { event, needs: known, scope: needs }, "step"));
   });
 }
 function canCancel(parsed: Workflow): boolean {

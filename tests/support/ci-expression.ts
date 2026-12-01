@@ -88,10 +88,15 @@ export function evalExpression(raw: string, ctx: ExprContext): boolean {
 }
 
 /** job / step の `if` を評価する。`if` が無い、または状態関数を含まないときは暗黙の success() を足す。 */
-export function conditionHolds(condition: unknown, ctx: ExprContext): boolean {
+export function conditionHolds(
+  condition: unknown,
+  ctx: ExprContext,
+  level: "job" | "step" = "job",
+): boolean {
   const text = typeof condition === "string" ? condition : "";
   const explicit = text.trim() === "" ? false : hasStatusFunction(text);
-  const implicit = explicit ? true : evalExpression("success()", ctx);
+  // step の暗黙の success() は同じ job の前の step を指す (needs の結果ではない)
+  const implicit = explicit || level === "step" ? true : evalExpression("success()", ctx);
   if (text.trim() === "") return implicit;
   return implicit && evalExpression(text, ctx);
 }
