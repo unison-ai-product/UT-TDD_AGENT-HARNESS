@@ -15,8 +15,10 @@
  *   (a)(b) は現在の FR-084 だけで有効なので登録する。
  * - 025: 実 repo の登録簿・`ut-tdd regenerate --check`・workflow の step が Green PR で入るため、
  *   Green 後に有効化する (L7 §4 の 025 と §6)。
- * - 021 のうち git の操作 0 回: `RegenerateIo` は `writeFile` だけを持つ契約で、fake の io は
- *   それ以外のプロパティへの参照で例外を投げる (git の経路が io に存在しないことを構造で確かめる)。
+ *
+ * 024 は FR-084 のクラス A (`fixClassA`、src/lint/autofix.ts) を呼ぶ (L7 §4)。FR-084 の実装 (#2110) が
+ * 入るまでは module が無く、実装の不在で赤になる。021 は `node:child_process` の呼び出しを記録して、
+ * git を含む子 process の起動が 0 回であることを観測する。
  */
 import { describe, expect, it } from "vitest";
 import {
@@ -46,6 +48,7 @@ import {
   X,
 } from "./support/derived-regeneration-fixture.ts";
 import {
+  api,
   CLI_PATH,
   CORE_PATH,
   check,
@@ -58,7 +61,24 @@ import {
   write,
 } from "./support/derived-regeneration-harness.ts";
 
+// 変異の fixture。実装に依存しない通常テスト (下の precondition) で、変異が X と違うことを先に確かめる。
+const VARIANTS_003 = [
+  X.replace("| AC-1 | FR-1 |", "| AC-1 | FR-1 | "),
+  X.replace(BODY, BODY.replace(/\n/g, "\r\n")),
+  `${X}\n`,
+  X.replace(/\n$/, ""),
+  X.replace("| AC-1 | FR-1 |\n| AC-2 | FR-2 |", "| AC-2 | FR-2 |\n| AC-1 | FR-1 |"),
+];
+const EDITED_005 = X.replace(BODY, `${BODY}| AC-9 | FR-9 |\n`);
+
 describe("issue #2114 Red preconditions: fixture soundness (no implementation needed)", () => {
+  it("every 003 / 005 mutation differs from X, and 005 keeps the correct marker line", () => {
+    expect(new Set(VARIANTS_003).size).toBe(VARIANTS_003.length);
+    for (const text of VARIANTS_003) expect(text).not.toBe(X);
+    expect(EDITED_005).not.toBe(X);
+    expect(EDITED_005.split("\n")[0]).toBe(MARKER);
+  });
+
   it("example F literals agree with the independent L6 section 3 computation", () => {
     expect(expectedDigest("ac-coverage@1", { [SRC]: SRC_TEXT })).toBe(DIGEST);
     expect(expectedDigest("ac-coverage@2", { [SRC]: SRC_TEXT })).toBe(DIGEST_GEN2);
@@ -121,15 +141,8 @@ describe("issue #2114 Red: derived regeneration (FR-080 / AC-096) 1/3", () => {
   });
 
   it.fails("CANDIDATE-U-DERIVE-003 (AC-096 a): byte-exact comparison, no normalization", async () => {
-    const variants = [
-      X.replace("| AC-1 | FR-1 |", "| AC-1 | FR-1 | "),
-      X.replace(BODY, BODY.replace(/\n/g, "\r\n")),
-      `${X}\n`,
-      X.replace(/\n$/, ""),
-      X.replace("| AC-1 | FR-1 |\n| AC-2 | FR-2 |", "| AC-2 | FR-2 |\n| AC-1 | FR-1 |"),
-    ];
-    for (const text of variants) {
-      expect(text).not.toBe(X);
+    await api();
+    for (const text of VARIANTS_003) {
       const c = await check(withOut(text), [E1]);
       expect(rules(c.result.findings)).toEqual(["derived-stale"]);
       expect(c.result.ok).toBe(false);
@@ -151,9 +164,8 @@ describe("issue #2114 Red: derived regeneration (FR-080 / AC-096) 1/3", () => {
   });
 
   it.fails("CANDIDATE-U-DERIVE-005 (AC-096 a): a correct marker does not make an edited body trusted", async () => {
-    const edited = X.replace(BODY, `${BODY}| AC-9 | FR-9 |\n`);
-    expect(edited.split("\n")[0]).toBe(MARKER);
-    const c = await check(withOut(edited), [E1]);
+    await api();
+    const c = await check(withOut(EDITED_005), [E1]);
     expect(c.result.findings).toEqual([{ rule: "derived-stale", subject: OUT }]);
     expect(c.result.ok).toBe(false);
   });

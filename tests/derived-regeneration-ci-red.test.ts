@@ -3,7 +3,6 @@
  * 続き: 001〜013 は derived-regeneration-red.test.ts、014〜026 は derived-regeneration-marker-red.test.ts、
  * 027〜029 は derived-regeneration-ci-red.test.ts。除外した oracle と理由は derived-regeneration-red.test.ts の先頭。
  */
-import ts from "typescript";
 import { describe, expect, it, vi } from "vitest";
 import {
   baseFiles,
@@ -25,6 +24,34 @@ import {
   X,
 } from "./support/derived-regeneration-fixture.ts";
 import { api, CORE_PATH, check, withOut } from "./support/derived-regeneration-harness.ts";
+import { forbiddenReferences } from "./support/derived-regeneration-source-scan.ts";
+
+describe("issue #2114 Red preconditions (028 b): the static scan detects aliased references", () => {
+  it("reports aliased env / cwd / crypto / Date / Math.random / locale references and passes a clean source", () => {
+    const aliased = `import * as c from "node:crypto";
+import { arch } from "node:os";
+const { env, cwd } = process;
+const t = new Date();
+const r = Math.random();
+const s = ["b", "a"].sort((x, y) => x.localeCompare(y));
+env.TZ; cwd(); c.randomUUID();`;
+    expect(forbiddenReferences(aliased)).toEqual(
+      expect.arrayContaining([
+        "Date",
+        "Math.random",
+        "import:crypto (only { createHash } is allowed)",
+        "import:os",
+        "localeCompare",
+        "process",
+        "randomUUID",
+      ]),
+    );
+    const clean = `import { createHash } from "node:crypto";
+export const digest = (text: string) => createHash("sha256").update(text).digest("hex");
+export const max = Math.max(1, 2);`;
+    expect(forbiddenReferences(clean)).toEqual([]);
+  });
+});
 
 describe("issue #2114 Red: derived regeneration (FR-080 / AC-096) 3/3", () => {
   describe("CANDIDATE-U-DERIVE-027 (AC-096 a): CI failure propagation", () => {
@@ -169,25 +196,7 @@ describe("issue #2114 Red: derived regeneration (FR-080 / AC-096) 3/3", () => {
     }
     const source = readSnapshotSource(CORE_PATH);
     expect(source, `${CORE_PATH} must exist`).not.toBeNull();
-    const file = ts.createSourceFile(CORE_PATH, source ?? "", ts.ScriptTarget.Latest, true);
-    const refs: string[] = [];
-    const walk = (node: ts.Node) => {
-      if (
-        ts.isImportDeclaration(node) &&
-        /^(node:)?(os|crypto)$/.test((node.moduleSpecifier as ts.StringLiteral).text)
-      ) {
-        const text = (node.moduleSpecifier as ts.StringLiteral).text;
-        if (/os$/.test(text) || node.getText().includes("randomUUID")) refs.push(text);
-      }
-      if (ts.isPropertyAccessExpression(node)) {
-        const name = node.getText();
-        if (/^(process\.(env|cwd)|Math\.random|crypto\.randomUUID)$/.test(name)) refs.push(name);
-      }
-      if (ts.isIdentifier(node) && node.text === "Date") refs.push("Date");
-      ts.forEachChild(node, walk);
-    };
-    walk(file);
-    expect(refs).toEqual([]);
+    expect(forbiddenReferences(source ?? "")).toEqual([]);
   });
 
   it.fails("CANDIDATE-U-DERIVE-029: source_digest is verified against independent literals", async () => {

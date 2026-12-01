@@ -3,17 +3,20 @@
  * 続き: 001〜013 は derived-regeneration-red.test.ts、014〜026 は derived-regeneration-marker-red.test.ts、
  * 027〜029 は derived-regeneration-ci-red.test.ts。除外した oracle と理由は derived-regeneration-red.test.ts の先頭。
  */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
+  acCoverage,
   BODY,
   baseFiles,
   DIGEST,
   E0,
+  E0_OUT,
   E1,
   type Entry,
   expectedDigest,
   expectedOutput,
   fakeRepo,
+  loadIfPresent,
   MARKER,
   makeInput,
   markerOf,
@@ -29,10 +32,55 @@ import {
   check,
   cliApi,
   rules,
-  withE0,
   withOut,
   write,
 } from "./support/derived-regeneration-harness.ts";
+
+const AUTOFIX_PATH = "src/lint/autofix.ts";
+const loadAutofix = () => import(/* @vite-ignore */ ["..", "src", "lint", "autofix.ts"].join("/"));
+
+// child_process の呼び出しを記録する (021: git の操作 0 回を観測する)。実際の呼び出しは通す。
+const spawned = vi.hoisted(() => [] as string[]);
+vi.mock("node:child_process", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("node:child_process")>();
+  const record =
+    <K extends "spawn" | "spawnSync" | "exec" | "execSync" | "execFile" | "execFileSync" | "fork">(
+      name: K,
+    ) =>
+    (...args: unknown[]) => {
+      spawned.push(`${name} ${JSON.stringify(args.slice(0, 2))}`);
+      return (actual[name] as (...a: unknown[]) => unknown)(...args);
+    };
+  return {
+    ...actual,
+    spawn: record("spawn"),
+    spawnSync: record("spawnSync"),
+    exec: record("exec"),
+    execSync: record("execSync"),
+    execFile: record("execFile"),
+    execFileSync: record("execFileSync"),
+    fork: record("fork"),
+  };
+});
+
+const VARIANTS_015 = [
+  X.replace(` | source_digest=sha256:${DIGEST}`, ""),
+  X.replace("id=ac-coverage | ", ""),
+  X.replace("generator=ac-coverage@1 | ", ""),
+  X.replace(`sha256:${DIGEST}`, `sha256:${DIGEST.slice(0, 63)}`),
+  X.replace("ut-tdd:derived v1", "ut-tdd:derived v2"),
+];
+
+describe("issue #2114 Red preconditions (marker): mutations differ from X", () => {
+  it("every 015 mutation differs from X and keeps a marker candidate with 編集禁止", () => {
+    expect(new Set(VARIANTS_015).size).toBe(VARIANTS_015.length);
+    for (const text of VARIANTS_015) {
+      expect(text).not.toBe(X);
+      expect(text.split("\n").slice(0, 5).join("\n")).toContain("ut-tdd:derived");
+      expect(text.split("\n")[0]).toContain("編集禁止");
+    }
+  });
+});
 
 describe("issue #2114 Red: derived regeneration (FR-080 / AC-096) 2/3", () => {
   it.fails("CANDIDATE-U-DERIVE-014 (AC-096 c): files without a valid marker candidate are not accepted as derived", async () => {
@@ -49,16 +97,8 @@ describe("issue #2114 Red: derived regeneration (FR-080 / AC-096) 2/3", () => {
   });
 
   it.fails("CANDIDATE-U-DERIVE-015 (AC-096 c): an incomplete identity is repaired, not treated as marker-less", async () => {
-    const hex = DIGEST;
-    const variants = [
-      X.replace(` | source_digest=sha256:${hex}`, ""),
-      X.replace("id=ac-coverage | ", ""),
-      X.replace("generator=ac-coverage@1 | ", ""),
-      X.replace(`sha256:${hex}`, `sha256:${hex.slice(0, 63)}`),
-      X.replace("ut-tdd:derived v1", "ut-tdd:derived v2"),
-    ];
-    for (const text of variants) {
-      expect(text).not.toBe(X);
+    await api();
+    for (const text of VARIANTS_015) {
       const c = await check(withOut(text), [E1]);
       expect(c.result.findings).toEqual([
         { rule: "derived-source-identity-missing", subject: OUT },
@@ -107,9 +147,8 @@ describe("issue #2114 Red: derived regeneration (FR-080 / AC-096) 2/3", () => {
     ])
       expect(line).toContain(part);
     expect(line).not.toContain(SRC);
-    const parsed = JSON.stringify(w.a.parseDerivedMarker(head.join("\n")));
-    for (const part of ["complete", "ac-coverage", "ac-coverage@1", DIGEST])
-      expect(parsed).toContain(part);
+    // L6 §7 は MarkerParse の分類だけを定める。返却の構造は固定せず、分類 (complete / none) だけを見る。
+    expect(JSON.stringify(w.a.parseDerivedMarker(head.join("\n")))).toContain("complete");
     expect(JSON.stringify(w.a.parseDerivedMarker("# plain\n"))).toContain("none");
     // FR-084 の現行の除外規則 (先頭 5 行以内で `編集禁止` と生成元 marker を持つ)
     expect(head.some((l) => l.includes("編集禁止") && l.includes("ut-tdd:derived"))).toBe(true);
@@ -154,7 +193,17 @@ describe("issue #2114 Red: derived regeneration (FR-080 / AC-096) 2/3", () => {
     expect(byId(forward).b).toBe(
       expectedOutput(two, { [SRC]: SRC_TEXT, "docs/other.md": "AC-5 FR-5\n" }),
     );
+    // (iv) source の path の並びは code point 順 (localeCompare では a < B < é になる)
     const paths = ["docs/B.md", "docs/a.md", "docs/é.md"];
+    const sourceFiles = Object.fromEntries(paths.map((p, i) => [p, `AC-${i + 1} FR-${i + 1}\n`]));
+    const multi: Entry = {
+      ...E1,
+      id: "multi",
+      output: "docs/trace/MULTI.md",
+      sources: [...paths].reverse(),
+    };
+    const multiPlan = plan({ ...baseFiles(), ...sourceFiles }, [multi]);
+    expect(multiPlan.entries[0]?.expected).toBe(expectedOutput(multi, sourceFiles));
     const entries: Entry[] = [...paths]
       .reverse()
       .map((p, i) => ({ ...E1, id: `p${i}`, output: p, sources: [SRC] }));
@@ -167,7 +216,16 @@ describe("issue #2114 Red: derived regeneration (FR-080 / AC-096) 2/3", () => {
   it.fails("CANDIDATE-U-DERIVE-020: a nondeterministic generator is rejected and nothing is written", async () => {
     let calls = 0;
     const unstable = () => `body ${calls++}\n`;
-    const w = await write(withE0(X), [E0, E1], { generators: { "ac-coverage@1": unstable } });
+    // E0 は決定的な generator (stable@1) を使い、単独なら必ず書かれる。非決定なのは E1 だけ。
+    const e0: Entry = { ...E0, generator: "stable@1" };
+    const e0Stale = `${expectedOutput(e0, { [SRC]: SRC_TEXT }).split("\n\n")[0]}\n\n| stale |\n`;
+    const solo = await write(withOut(X, { [E0_OUT]: e0Stale }), [e0], {
+      generators: { "stable@1": acCoverage },
+    });
+    expect(solo.repo.writes.map((x) => x.path)).toEqual([E0_OUT]);
+    const w = await write(withOut(X, { [E0_OUT]: e0Stale }), [e0, E1], {
+      generators: { "stable@1": acCoverage, "ac-coverage@1": unstable },
+    });
     expect(w.result.findings).toContainEqual({
       rule: "derived-nondeterministic",
       subject: "ac-coverage",
@@ -183,12 +241,16 @@ describe("issue #2114 Red: derived regeneration (FR-080 / AC-096) 2/3", () => {
       [OUT]: X.replace("FR-1 |", "FR-8 |"),
       "docs/trace/E2.md": expectedOutput(e2, { [SRC]: SRC_TEXT }),
     };
+    await api();
+    spawned.length = 0;
     const w = await write(files, [E1, e2]);
     expect(w.repo.writes.map((x) => x.path)).toEqual([OUT]);
     expect(w.repo.files[SRC]).toBe(SRC_TEXT);
     const c = await check(files, [E1, e2]);
     expect(c.repo.writes).toEqual([]);
     expect(c.repo.files).toEqual(files);
+    // git (add / commit / stash / checkout / reset ほか) を含め、子 process の起動は 0 回
+    expect(spawned).toEqual([]);
   });
 
   it.fails("CANDIDATE-U-DERIVE-022: exit codes and the JSON result", async () => {
@@ -236,6 +298,13 @@ describe("issue #2114 Red: derived regeneration (FR-080 / AC-096) 2/3", () => {
   });
 
   it.fails("CANDIDATE-U-DERIVE-024: output always ends with exactly one newline", async () => {
+    await api();
+    // FR-084 のクラス A (`fixClassA`、L6 autofix-before-fail.md §公開関数、src/lint/autofix.ts)。
+    // FR-084 が未実装の間は module が無く、ここで赤になる (Red の理由は実装の不在)。
+    const autofix = await loadIfPresent<{
+      fixClassA: (text: string, eol: "lf" | "crlf") => string;
+    }>(AUTOFIX_PATH, loadAutofix);
+    expect(autofix.fixClassA, `${AUTOFIX_PATH} must export fixClassA`).toBeTypeOf("function");
     for (const body of ["no newline", "two blank\n\n\n", "one\n"]) {
       const c = await check(baseFiles(), [E1], { generators: { "ac-coverage@1": () => body } });
       const expected = c.plan.entries[0]?.expected ?? "";
@@ -243,8 +312,7 @@ describe("issue #2114 Red: derived regeneration (FR-080 / AC-096) 2/3", () => {
       expect(expected).toBe(
         `${markerOf(E1, expectedDigest("ac-coverage@1", { [SRC]: SRC_TEXT }))}\n\n${body.replace(/\n+$/, "")}\n`,
       );
-      // FR-084 のクラス A (末尾の改行を 1 つにする) が何も変えない
-      expect(expected.replace(/\n*$/, "\n")).toBe(expected);
+      expect(autofix.fixClassA?.(expected, "lf")).toBe(expected);
     }
   });
 

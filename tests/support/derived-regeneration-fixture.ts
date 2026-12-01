@@ -135,6 +135,7 @@ export function acCoverageBody(texts: string[]): string {
       const match = /^(AC-\d+) (FR-\d+)$/.exec(line);
       if (match) rows.push(`| ${match[1]} | ${match[2]} |`);
     }
+  rows.sort(); // 入力 source の並びに依存しない (digest の順序依存は 019/029 が別に確かめる)
   return `| AC | FR |\n|---|---|\n${rows.join("\n")}${rows.length > 0 ? "\n" : ""}`;
 }
 export const acCoverage: Generator = (sources) => acCoverageBody(sources.map((s) => s.text));
