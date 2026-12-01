@@ -63,7 +63,7 @@ ST-DATA-07 はpairの有無・解決可能性・双方向traceの限定された
 | ST-ARCH-01 | 依存方向 schema 一方向・循環禁止 (§3) | 循環 import 導入 → 検出 (D-03=0) | dependency lint (L7) |
 | ST-ARCH-02 | fail-close (§2/§5) | guard/lint/gate が exit≠0 で停止 | vitest 統合 |
 | ST-ARCH-03 | agent-guard hook 配線 (§6) | PreToolUse(Agent) で型の閉集合・model 明示・fable 禁止を検証 (#1002) | vitest agent-guard (既存) |
-| ST-ARCH-04 | CLI ↔ module 統合 (§3.1) | status/doctor/plan/vmodel end-to-end | vitest CLI 統合 |
+| ST-ARCH-04 | CLI ↔ module 統合 (§3.1) | `status` の JSON と人向け出力での既存項目と更新情報、`doctor` の named consumer-safe profile の実行と無効な指定の拒否、`vmodel template` の出力生成と不正入力の拒否を実 CLI で確認する。旧 PLAN entrypoint は S7 で退役した。 | status は `tests/update-check.test.ts` の U-UPDCHK-015/016/019/020、doctor は `tests/cli-surface.test.ts` の named profile と拒否ケース、vmodel は `tests/release-consumer-vmodel-template.test.ts` の U-RCDEV-014/015。現行行の検収は同じ revision の指定 assertion の実行記録を要する。 |
 
 ### §1.3 ST-FUNC (function.md 由来 — コマンド / workflow end-to-end)
 
