@@ -90,7 +90,7 @@ C は「整形だけ」ではない。結果は `classes` に `"C"` として出
    3. 対象 file を、**毎回新しい一意な退避名** (`<path>.autofix-orig.<評価時 hash の先頭 12 桁>.<乱数>`、既存と衝突したら乱数を替えて再試行。以前の conflict で残った退避は決して上書きしない) へ rename する (atomic)。
    4. 退避した file の hash を取り、評価時と一致しなければ、他者の編集が入っている。退避を元の path へ戻すときは **上書きしない方法** (hard link を作ってから退避を消す) を使い、対象 path に他者の file が既にあれば両方を残す。どちらでも `autofix-conflict` として退避名を報告し、一時 file は消す。上書きしない。
    5. 一致したら、一時 file を対象 path へ **既存を上書きしない** 方法 (hard link を作る) で置く。置けなければ (他者が先に作った) 4 と同じ `autofix-conflict`。置けたら、**退避はこの実行では消さない**。結果の `backups` に退避名を載せ、一時 file だけを消す。
-   6. 退避の後始末は **次の実行の最初** (範囲の評価より前) に行う。対象 path に対応する `<path>.autofix-orig.*` を探し、退避の内容の hash が名前に埋めた評価時 hash と一致するものだけを消す。一致しない退避 (他者が元のハンドルを開いたまま、置いた後に書いた編集が入っている) は消さず、`autofix-conflict` として退避名を報告する (対象 path は直した内容、他者の編集は退避に残る)。
+   6. 退避の後始末は **write mode の次の実行の最初** (範囲の評価より前) にだけ行う。check-only (`--check`、および対象 sha が HEAD でない実行) は何も書かず消さない。残っている退避は検出して、標準エラーに 1 行 (退避の path と「次の write 実行で後始末される」旨) 報告するだけで、結果の型にも終了コードにも影響しない (退避は ignore 対象の local file で、CI の fresh checkout には存在しない)。write mode では、対象 path に対応する `<path>.autofix-orig.*` を探し、退避の内容の hash が名前に埋めた評価時 hash と一致するものだけを消す。一致しない退避 (他者が元のハンドルを開いたまま、置いた後に書いた編集が入っている) は消さず、`autofix-conflict` として退避名を報告する (対象 path は直した内容、他者の編集は退避に残る)。
    7. 書き込みの失敗は元の file を残し、`autofix-write-failed`。
 
    保証は「退避の hash を確認した時点までに入った編集を失わせない」であり、その時点より後に、他者が古いハンドルへ書いた編集までは保証しない (限界。§7)。退避を次の実行まで残すのは、この限界の窓を、書いた直後から次の実行の確認までへ広げて検出を確実にするためである。退避は untracked の file なので、Green で `.gitignore` に `*.autofix-orig.*` を足し、対象 file の選定 (§3 の対象外) にも含める。
@@ -124,7 +124,7 @@ pre-push と CI の扱い: 終了コードが 0 以外なら、どちらも止�
 | `syntaxSignature` | `syntaxSignature(text: string) => string` (§3.1) | `025` |
 | `verifyFormatOnly` | `verifyFormatOnly(before: string, after: string) => boolean` (署名の一致) | `001`、`006`、`025` |
 | `planAutofix` | `planAutofix(input: AutofixInput) => AutofixPlan` | `001`〜`005`、`007`、`008`、`010`、`013`、`014`、`027` |
-| `applyAutofixPlan` | `applyAutofixPlan(plan: AutofixPlan, io: AutofixIo) => AutofixResult` | `003`、`009`、`015`、`021` |
+| `applyAutofixPlan` | `applyAutofixPlan(plan: AutofixPlan, io: AutofixIo) => AutofixResult` | `003`、`009`、`015`、`021`、`028` |
 | `resolveRange` | `resolveRange(opts: { base?: string; stdin?: string }, mergeBase: (sha: string) => string \| null) => Range[] \| Failure` | `010`、`011`、`023` |
 | `exitCodeOf` | `exitCodeOf(result: AutofixResult) => 0 \| 1 \| 10 \| 11` (§5 の優先順) | `017` |
 | `renderAutofixResult` | `renderAutofixResult(result: AutofixResult, format: "text" \| "json") => string` | `016`、`017` |
