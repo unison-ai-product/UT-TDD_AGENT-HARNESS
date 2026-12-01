@@ -28,7 +28,7 @@ canary.10 では、負荷のある環境で cold の最初の `Edit` が `work-g
 - 実機確認 (Claude Code 同梱の `claude.exe -p`、使い捨て repo): 10 秒止まってから exit 0 する guard は通過し、70 秒止まる guard は約 60 秒で打ち切られて拒否されました (`timed out; blocking because onFailure is "block"`)。
 
 - timeout は fail-close です (guard を素通りする方向の失敗ではありません)。60 秒は、素通りさせずに、遅い環境でも判定を返せるようにするための値です。
-- **その場の版上げは、既存の環境の guard の timeout も 60 秒に移行します (#2091 で修正済み。契約 #2104、merge commit `<PH-2104-SHA>`。実装 #2101、merge commit `<PH-2101-SHA>`)。** canary.10 以前に作った環境の `.claude/settings.json` で、版上げが書き換える対象は、旧い標準の guard 登録です。利用者が書いた entry と、その範囲の外の bytes は変わりません。移行の範囲と、移行しない登録の扱いは、契約 #2104 に従います。この修正の前に起きていた、版上げの後も timeout が 5 秒のまま残る問題は、予行 (2026-12-01) で確かめたものです。
+- **その場の版上げは、既存の環境の guard の timeout も 60 秒に移行します (#2091 で修正済み。契約 #2104、merge commit `f360ca389a55b0f0fbf7614da5f587eea970eeb8`。実装 #2101、merge commit `<PH-2101-SHA>`)。** canary.10 以前に作った環境の `.claude/settings.json` で、版上げが書き換える対象は、旧い標準の guard 登録です。利用者が書いた entry と、その範囲の外の bytes は変わりません。移行の範囲と、移行しない登録の扱いは、契約 #2104 に従います。この修正の前に起きていた、版上げの後も timeout が 5 秒のまま残る問題は、予行 (2026-12-01) で確かめたものです。
 
 ## 既知の制限
 
