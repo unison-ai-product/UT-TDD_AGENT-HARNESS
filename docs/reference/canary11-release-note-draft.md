@@ -17,7 +17,7 @@
 canary.10 の実機受入 (AT-CANARY-UPGRADE-005、cold 1 回目) で、`work-guard` が timeout で打ち切られたときに `.git/index.lock` が残りました。read-only の git 呼び出しが index を更新しようとして lock を取り、その最中に hook が kill されたためです。
 
 - hook の read-only な git 呼び出しは、共通の helper を通し、`GIT_OPTIONAL_LOCKS=0` を付けて実行します。timeout で kill されても lock を残しません。
-- 契約と Red: #2059 (merge commit: `<PH-2059-SHA>`)。実装 (Green): `<PH-1909-GREEN-PR>` (merge commit: `<PH-1909-GREEN-SHA>`)。
+- 契約と Red: #2059 (merge commit: `eedde34b77f8fba48d728d3505f62159c6bad19d`)。実装 (Green): `<PH-1909-GREEN-PR>` (merge commit: `<PH-1909-GREEN-SHA>`)。
 - 出口の確認 (v4 の梯子): 「hook を timeout で打ち切っても lock が残らない」回帰試験と、「helper の外での git の spawn を拒否する」検査が、どちらも Green であること。
 
 ### guard の timeout を 5 秒から、同期的に記録する hook の timeout を 30 秒から、それぞれ 60 秒にしました (#1057)
