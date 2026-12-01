@@ -36,6 +36,19 @@ canary.12 の出口は、v4-roadmap README の canary 表 (正本) のとおり�
 - CI に版上げの job は無い。`harness-check.yml` の job は classify / static / linux / windows / node-generation / 集約で、公開 Release を取得する job は無い。
 - 版上げの経路 (#930) は canary.10 で出荷済み。L12 の `AT-CANARY-UPGRADE-001`〜`006` は、公開前の運用受入 (手動、隔離 fixture は PR #2026) であり、CI の job ではない。
 
+### 3.1 契約上の関数シグネチャ
+
+本書が新設する関数を次に挙げる (名前は契約上のもの。すべて新設で、実装は Green で足す)。
+
+- `assertHooksResolveToLauncher(hookConfigs, launcherPath) => ResolutionFinding[]`: §4.1 の静的検査。全 hook command の解決先を調べ、launcher 以外の解決先を finding として返す。
+- `probeHooksWithSentinel(consumerRoot, probes) => SentinelProbeResult`: §4.2 の動的検査。sentinel を置いた使い捨て consumer で hook・gate・guard を実起動し、判定、marker の件数、`generation_id` を返す。
+- `verifyReleasePin(pin, assetDir) => PinVerdict`: §5.2 の検査。pin と取得物の sha256 を照合し、digest の不一致と取得の失敗を別の結果として返す。
+- `runInPlaceUpgrade(consumerRoot, originAssets, currentAssets) => UpgradeResult`: §5.1 の版上げ。同じ consumer root で、起点の導入、現行の asset での setup の再実行、検査を行う。
+
+- pre: `probeHooksWithSentinel` の対象は、PR head から `distribution package` で作った実 asset を導入し、`setup` が生成した hook 設定を持つ使い捨て consumer である。`verifyReleasePin` の pin は、Release API と build 側の記録の突き合わせ済みの値である (§5.2)。
+- post: 判定が release harness だけから返ったとき、sentinel の marker は 0 件で、evidence の `generation_id` が `active.json` と一致する。版上げに成功したとき、起点の bundle は byte 同一のまま残り、`active.json` が現行の generation を指す。
+- invariant: 開発中のコードは判定の経路に入らない。digest の不一致は再試行しない (取得の失敗だけを再試行する)。新しい符号は足さず、既存の `consumer_runtime_*` の符号を使う。
+
 ## 4. 契約 A: 判定は release harness だけが行う (FR-071 / AC-084)
 
 ### 4.0 段階分け (PO 決定、#530 に記録)
