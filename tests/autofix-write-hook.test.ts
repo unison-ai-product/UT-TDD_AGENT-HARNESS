@@ -22,7 +22,6 @@ import { describe, expect, it } from "vitest";
 import { writeWithBackup } from "../src/lint/autofix-write.ts";
 import { git } from "./support/autofix-red-fixture.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
-import { headSnapshotRoot } from "./support/workspace-roots.ts";
 
 describe("U-AUTOFIX write procedure (non-overwriting)", () => {
   function scratch(): { dir: string; file: string; hash: string } {
@@ -160,7 +159,9 @@ describe("U-AUTOFIX write procedure (non-overwriting)", () => {
 });
 
 describe("U-AUTOFIX pre-push hook (real hook, stub CLI)", () => {
-  const snapshot = headSnapshotRoot();
+  // 実 hook は書き込める実行 snapshot から起動する。POSIX では HEAD snapshot が 0o444 で封印され、
+  // 実行 bit の無い hook を git が黙って飛ばすため (tests/secret-scan-diff.test.ts と同じ置き場)。
+  const snapshot = process.cwd();
   const hooksDir = join(snapshot, "scripts", "git-hooks");
   const stubCli = [
     'import { readFileSync, writeFileSync } from "node:fs";',
