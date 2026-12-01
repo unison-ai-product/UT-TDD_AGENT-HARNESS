@@ -1,0 +1,208 @@
+/**
+ * issue #2084 Red: ロードマップの正本 (FR-081 / AC-097)。
+ * 契約: docs/design/harness/L6-function-design/roadmap-canonical.md
+ * test-design: docs/test-design/harness/L7-roadmap-canonical-test-design.md の
+ * CANDIDATE-U-RMAP-001〜016。
+ *
+ * 実装 (Green) の PR で `it.fails` を `it` に戻す。実装 module が無い間は、各 oracle の最初の
+ * assertion (関数が存在すること、または実装が置く file / 配線が在ること) で赤になる。fixture の
+ * 健全性は、実装に依存しない通常テストで先に確かめる。
+ * 期待値は literal で持ち、実装の定数から組み立てない。
+ */
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { afterAll, describe, expect, it } from "vitest";
+import {
+  base,
+  type Catalog,
+  catalog,
+  cleanupTempRoots,
+  cmd,
+  contentsOf,
+  declarationDocs,
+  downSource,
+  exitOf,
+  expectOnlyCacheAdded,
+  fn,
+  type Io,
+  ioOf,
+  type Json,
+  ROADMAP_PATH,
+  resolver,
+  rmapStep,
+  type Source,
+  STATIC_VIOLATING,
+  seedTracked,
+  setExit,
+  setParent,
+  snapshotFile,
+  snapshotRoot,
+  source,
+  stages,
+  tmpRoot,
+  with_,
+  workflow,
+} from "./support/roadmap-canonical-fixtures.ts";
+
+afterAll(cleanupTempRoots);
+
+describe("Issue #2084 Red: 現在地・CI の配線・実 file・宣言 ID の収集 (AC-097)", () => {
+  it.fails("CANDIDATE-U-RMAP-009: 検査も現在地も command を実行しない", async () => {
+    const root = tmpRoot("rmap-009-");
+    mkdirSync(join(root, "scripts"));
+    writeFileSync(
+      join(root, "scripts/fixture-marker.mjs"),
+      `import { writeFileSync } from "node:fs";\nwriteFileSync(${JSON.stringify(join(root, "marker.txt"))}, "ran");\n`,
+    );
+    const r = with_(setExit(cmd("node", "scripts/fixture-marker.mjs")));
+    const checked = await (await fn("runRoadmapCheck"))({
+      path: ROADMAP_PATH,
+      io: ioOf(r),
+      catalog: catalog(),
+      resolver: resolver(),
+      cwd: root,
+    });
+    expect(checked.exitCode).toBe(0);
+    const status = await (await fn("runRoadmapStatus"))({
+      path: ROADMAP_PATH,
+      io: ioOf(r),
+      catalog: catalog(),
+      source: source(),
+      cachePath: join(root, ".ut-tdd/cache/roadmap-status.json"),
+      now: () => new Date("2026-12-01T00:00:00Z"),
+      cwd: root,
+    });
+    expect(status.exitCode).toBe(0);
+    expect(status.output.stale).toBe(false);
+    expect(existsSync(join(root, "marker.txt"))).toBe(false);
+  });
+
+  it.fails("CANDIDATE-U-RMAP-010: 現在地は sub-issue から導き、書くのは cache だけ", async () => {
+    const root = tmpRoot("rmap-010-");
+    const text = JSON.stringify(base(), null, 2);
+    expect(text).not.toContain("3001");
+    seedTracked(root, text);
+    const before = contentsOf(root);
+    const out = await (await fn("runRoadmapStatus"))({
+      path: ROADMAP_PATH,
+      io: { readText: (p) => readFileSync(join(root, p), "utf8") },
+      catalog: catalog(),
+      source: source(),
+      cachePath: join(root, ".ut-tdd/cache/roadmap-status.json"),
+      now: () => new Date("2026-12-01T00:00:00Z"),
+      cwd: root,
+    });
+    expect(out.exitCode).toBe(0);
+    const s03 = out.output.stages.find((s) => s.id === "S03");
+    expect(s03?.members).toEqual([3001, 3002, 3003]);
+    expect([s03?.open, s03?.closed]).toEqual([2, 1]);
+    expect(typeof out.output.fetchedAt).toBe("string");
+    expectOnlyCacheAdded(root, before);
+  });
+
+  it.fails("CANDIDATE-U-RMAP-011: CI の static job が roadmap check を --offline なしで呼ぶ", () => {
+    const job = workflow().jobs["harness-check-static"];
+    const runs = job.steps
+      .map((s) => String(s.run ?? ""))
+      .filter((run) => /roadmap check/.test(run));
+    expect(runs).toHaveLength(1);
+    expect(runs[0]).not.toContain("--offline");
+    expect(job.permissions).toEqual({ contents: "read", issues: "read" });
+  });
+
+  it.fails("CANDIDATE-U-RMAP-013: 実 file が検査を通り、README の現在地は参照に置き換わる", async () => {
+    expect(existsSync(join(snapshotRoot, ROADMAP_PATH))).toBe(true);
+    const io: Io = { readText: (p) => readFileSync(join(snapshotRoot, p), "utf8") };
+    const loaded = (await fn("loadRoadmap"))(ROADMAP_PATH, io);
+    expect(loaded.kind).toBe("ok");
+    const ids = (await fn("collectDeclaredCheckIds"))(declarationDocs());
+    const pkg = JSON.parse(snapshotFile("package.json")) as { scripts: Record<string, string> };
+    const real: Catalog = {
+      oracleIds: ids,
+      cliCommands: new Set(
+        [...snapshotFile("src/cli.ts").matchAll(/\.command\("([a-z-]+)/g)].map((m) => m[1]),
+      ),
+      fileExists: (p) => existsSync(join(snapshotRoot, p)),
+      npmScripts: new Set(Object.keys(pkg.scripts)),
+    };
+    const roadmap = (loaded as { roadmap: Json }).roadmap;
+    expect((await fn("checkRoadmap"))(roadmap, real)).toEqual([]);
+    expect(stages(roadmap)).toHaveLength(11);
+    for (const s of stages(roadmap)) {
+      const exits = s.exit as { kind: string; id?: string }[];
+      const acs = exits.filter((c) => c.kind === "oracle" && /^UTV4-AC-[0-9]{3}$/.test(c.id ?? ""));
+      expect([s.id, acs.length > 0]).toEqual([s.id, true]);
+      for (const c of acs) expect(ids.has(c.id as string)).toBe(true);
+    }
+    const readme = snapshotFile("docs/governance/candidates/v4-roadmap/README.md");
+    expect(readme).not.toMatch(/^#+ .*現在地/m);
+    expect(readme).toContain("roadmap status");
+  });
+
+  it.fails("CANDIDATE-U-RMAP-014: CI での失敗が握りつぶされず、終了符号が非 0 になる", async () => {
+    const wf = workflow();
+    const job = wf.jobs["harness-check-static"];
+    expect(job["continue-on-error"]).toBeUndefined();
+    const step = rmapStep(job);
+    expect(step).toBeDefined();
+    expect(step?.["continue-on-error"]).toBeUndefined();
+    expect(step?.if).toBeUndefined();
+    expect(String(step?.run)).not.toMatch(/set \+e|\|\|\s*true|;\s*true\s*$/m);
+    expect(wf.jobs["harness-check"].needs).toContain("harness-check-static");
+    expect(STATIC_VIOLATING).toHaveLength(28);
+    for (const [index, input] of STATIC_VIOLATING.entries())
+      expect([index, (await exitOf(input)).exitCode]).toEqual([index, 1]);
+    for (const parent of [9999, 2069])
+      expect((await exitOf(with_(setParent(1, parent)))).exitCode).toBe(1);
+    expect((await exitOf(with_(setParent(1, 7777)))).exitCode).toBe(3);
+    expect((await exitOf(base(), { offline: true })).exitCode).toBe(4);
+  });
+
+  it.fails("CANDIDATE-U-RMAP-015: GitHub を読めない status は保存結果を stale で出す", async () => {
+    const root = tmpRoot("rmap-015-");
+    seedTracked(root, JSON.stringify(base(), null, 2));
+    const before = contentsOf(root);
+    const run = await fn("runRoadmapStatus");
+    const input = (src: Source, now: string) => ({
+      path: ROADMAP_PATH,
+      io: ioOf(base()),
+      catalog: catalog(),
+      source: src,
+      cachePath: join(root, ".ut-tdd/cache/roadmap-status.json"),
+      now: () => new Date(now),
+      cwd: root,
+    });
+    const first = await run(input(downSource(), "2026-12-01T00:00:00Z"));
+    expect(first.exitCode).toBe(0);
+    expect(first.output.stale).toBe(true);
+    expect(first.output.snapshot).toBe("none");
+    for (const s of first.output.stages) expect(s.members).toBeNull();
+    expectOnlyCacheAdded(root, before);
+    const fresh = await run(input(source(), "2026-12-01T01:00:00Z"));
+    expect(fresh.output.stale).toBe(false);
+    const stale = await run(input(downSource(), "2026-12-01T02:00:00Z"));
+    expect(stale.exitCode).toBe(0);
+    expect(stale.output.stale).toBe(true);
+    expect(stale.output.fetchedAt).toBe(fresh.output.fetchedAt);
+    expect(stale.output.stages.find((s) => s.id === "S03")?.members).toEqual([3001, 3002, 3003]);
+    expectOnlyCacheAdded(root, before);
+  });
+
+  it.fails("CANDIDATE-U-RMAP-016: 宣言された検査 ID を repo の文書から集める", async () => {
+    const docs = declarationDocs();
+    const ids = (await fn("collectDeclaredCheckIds"))(docs);
+    for (const id of [
+      "UTV4-AC-097",
+      "AT-CANARY-UPGRADE-001",
+      "U-RTUPD-001",
+      "CANDIDATE-U-RMAP-001",
+    ])
+      expect(ids.has(id)).toBe(true);
+    // oracle-test-trace.ts の ORACLE_ID と同じ規則 (literal のコピー。二重定義は実装側で解消する)。
+    const oracle = "(?<![A-Z0-9-])(?:U|IT|ST|P|M)-[A-Z0-9]+(?:-[A-Z0-9]+)*-[0-9]{2,3}(?![A-Z0-9-])";
+    const expected = new Set(docs.flatMap((d) => d.text.match(new RegExp(oracle, "g")) ?? []));
+    expect(expected.size).toBeGreaterThan(0);
+    const got = new Set([...ids].filter((id) => new RegExp(`^${oracle}$`).test(id)));
+    expect([...got].sort()).toEqual([...expected].sort());
+  });
+});
