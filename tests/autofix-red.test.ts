@@ -262,8 +262,7 @@ describe("issue #2074 Red: autofix before fail (FR-084 / AC-100)", () => {
         expect(withoutBackup.stderr).not.toMatch(WRITE_NOTICE);
         expect(read(dir, "src/a.ts")).toBe(FORMATTED);
         // 不一致の退避 (古いハンドルへの遅れた書き込み) も、--check では消さず、結果を変えない。
-        appendFileSync(join(dir, kept), "a late write through an old handle
-");
+        appendFileSync(join(dir, kept), "a late write through an old handle\n");
         const lateText = read(dir, kept);
         const mismatchCheck = runAutofix(dir, ["--check", "--base", base]);
         const baselineCheck = runAutofix(other.dir, ["--check", "--base", other.base]);
