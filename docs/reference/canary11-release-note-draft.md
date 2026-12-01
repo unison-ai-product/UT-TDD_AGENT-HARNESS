@@ -12,6 +12,9 @@
 
 ## 変更点
 
+> **公開直前に作り直す (列車方式、control の決定 2026-12-01)**: canary.11 は、公開条件がそろった時点の main をそのまま出します。以下の節 (#1909、#1057、#2091) は主題の変更で、公開時には、canary.10 の source SHA (`11864cd3803203d3a04d1abd19affe29c08c3e45`) から、固定した source の SHA までの `git log --first-parent --merges` で、同乗した変更の一覧をこの節の後ろに足します。同乗した変更のうち、受入が間に合わないものは「同梱、受入は次の canary」と明記します。
+
+
 ### hook の read-only な git 呼び出しが `.git/index.lock` を残さなくなりました (#1909)
 
 canary.10 の実機受入 (AT-CANARY-UPGRADE-005、cold 1 回目) で、`work-guard` が timeout で打ち切られたときに `.git/index.lock` が残りました。read-only の git 呼び出しが index を更新しようとして lock を取り、その最中に hook が kill されたためです。
@@ -168,7 +171,7 @@ WORK=/c/dev/ut-canary11-work-<日付>        # 空の directory (Pack の外)
 
 3. **`AT-CANARY-UPGRADE-005B` (公開前、control の決定 2026-12-01)**: L12 §4 に合わせ、005B は公開前に、候補 asset (`$OUT`) を入れた使い捨ての consumer で実行します (E の 005 は公開後)。
    - **005B**: `work-guard` と `agent-guard` を登録どおりの argv・env・timeout で直接起動する。通常試行 (cold 1 回、warm 2 回) に加えて、**時間切れを必ず起こす試行を両 guard に各 1 回以上**行う。経過時間が登録 timeout を超えたことを記録し、host と同じ終了処理の後に、(a) 判定が block で message が記録されている、(b) 子 process が終了している (pid の不在)、(c) `.git/index.lock` その他の lock が残らない、の全てを満たすこと。通常試行だけの Green は合格ではありません。
-   実行は、PR #2095 (merge commit `<PH-005B-SHA>`、`scripts/at-canary-upgrade-005b.mjs`) の 1 本のコマンドです。登録のままの command・argv・timeout で guard を起動し、時間切れの試行は実際の host (`claude.exe -p`、拡張が同梱する本体) で流して、host の終了処理と block の message を観測します。遅延は `NODE_OPTIONS` の module と環境変数で、対象の guard にだけ注入します (guard は差し替えません)。対象は、**候補 asset を新規 setup した使い捨ての consumer** です (配布される形。timeout は 60)。`$SRC_DIR` はこの PR の merge 後の main の clone です。所要は 10 分前後です (予行: 通常 12 回、範囲内 2 回、host での時間切れ 2 回で約 3.5 分)。
+   実行は、PR #2095 (merge commit `eabcfda6eff006fe2f66a5eebd1c5ed478470ee3`、`scripts/at-canary-upgrade-005b.mjs`) の 1 本のコマンドです。登録のままの command・argv・timeout で guard を起動し、時間切れの試行は実際の host (`claude.exe -p`、拡張が同梱する本体) で流して、host の終了処理と block の message を観測します。遅延は `NODE_OPTIONS` の module と環境変数で、対象の guard にだけ注入します (guard は差し替えません)。対象は、**候補 asset を新規 setup した使い捨ての consumer** です (配布される形。timeout は 60)。`$SRC_DIR` はこの PR の merge 後の main の clone です。所要は 10 分前後です (予行: 通常 12 回、範囲内 2 回、host での時間切れ 2 回で約 3.5 分)。
    ```bash
    FIX2=/c/dev/ut-canary11-fix2-<日付>   # 空の directory に、origin に GitHub 形式の URL を付けた git repository と、tracked な README.md を作り、候補 asset で `setup --solo` する
    node "$SRC_DIR/scripts/at-canary-upgrade-005b.mjs" --consumer "$FIX2" --host "<claude.exe の絶対 path>" --evidence "$WORK/005b.json"   # 終了コード 0 が PASS
