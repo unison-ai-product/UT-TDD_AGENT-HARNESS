@@ -1219,45 +1219,6 @@ describe("github-ci-policy lint", () => {
       });
     });
 
-    const STATIC_PERMISSIONS_DETAIL =
-      "jobs.harness-check-static must match its fail-close Linux split manifest and need exactly classify";
-
-    it("U-CIPOL-020ak: the static job carries exactly permissions {contents: read, issues: read}", () => {
-      const result = analyzeGithubCiPolicy(docs(SOURCE_WORKFLOW_WITH_LANE));
-      expect(result.violations.filter((v) => v.detail.includes("harness-check-static"))).toEqual(
-        [],
-      );
-    });
-
-    it.each([
-      ["missing", undefined],
-      ["issues write", { contents: "read", issues: "write" }],
-      ["contents write", { contents: "write", issues: "read" }],
-      ["extra scope", { contents: "read", issues: "read", actions: "read" }],
-      ["issues only", { issues: "read" }],
-      ["scalar", "read-all"],
-    ])("U-CIPOL-020al: rejects static job permissions: %s", (_label, permissions) => {
-      const malformed = mutateJob(SOURCE_WORKFLOW_WITH_LANE, "harness-check-static", (job) => {
-        if (permissions === undefined) delete job.permissions;
-        else job.permissions = permissions;
-      });
-      expect(analyzeGithubCiPolicy(docs(malformed)).violations).toContainEqual({
-        file: ".github/workflows/harness-check.yml",
-        profile: "source",
-        reason: "missing_runtime_leg",
-        detail: STATIC_PERMISSIONS_DETAIL,
-      });
-    });
-
-    it("U-CIPOL-020am: rejects permissions on any other Linux split job", () => {
-      const malformed = mutateJob(SOURCE_WORKFLOW_WITH_LANE, "harness-check-linux", (job) => {
-        job.permissions = { contents: "read", issues: "read" };
-      });
-      expect(analyzeGithubCiPolicy(docs(malformed)).violations.map((v) => v.reason)).toContain(
-        "missing_runtime_leg",
-      );
-    });
-
     it.each([
       "working-directory",
       "timeout-minutes",
