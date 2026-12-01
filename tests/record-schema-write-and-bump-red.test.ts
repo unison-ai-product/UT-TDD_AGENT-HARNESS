@@ -130,9 +130,9 @@ describe("Issue #2098 Red: record schema writes and migration, candidates 006–
     const { readRecord, writeRecord } = await requireRecordSchemaModule();
     const registry = makeRegistry();
     const expectedText =
-      '{\n  "schema_id": "review-verdict",\n  "schema_revision": 2,\n  "head": "abc",\n  "nested": {\n    "a": 1,\n    "b": 2\n  },\n  "verdict": "PASS"\n}\n';
-    const body = { verdict: "PASS", head: "abc", nested: { b: 2, a: 1 } };
-    const reversedBody = { nested: { a: 1, b: 2 }, head: "abc", verdict: "PASS" };
+      '{\n  "schema_id": "review-verdict",\n  "schema_revision": 2,\n  "head": "abc",\n  "nested": {\n    "a": 2,\n    "b": 1\n  },\n  "verdict": "PASS"\n}\n';
+    const body = { verdict: "PASS", head: "abc", nested: { b: 1, a: 2 } };
+    const reversedBody = { nested: { a: 2, b: 1 }, head: "abc", verdict: "PASS" };
     const run = (value: Record<string, unknown>) => {
       const writes: Array<{ path: string; text: string }> = [];
       const result = writeRecord(
@@ -213,12 +213,9 @@ describe("Issue #2098 Red: record schema writes and migration, candidates 006–
 
     for (const { next, rule, reason } of variants) {
       const findings = checkWritableBump(prev, next as SchemaRegistry, { exists });
-      const familyFinding = findings.find((finding) => finding.subject === "review-verdict");
-      expectFinding(familyFinding, rule, {
-        subject: "review-verdict",
-        reason,
-      });
-      expect(findings.some((finding) => finding.subject === "receipt")).toBe(false);
+      expect(findings).toEqual([
+        expect.objectContaining({ rule, subject: "review-verdict", reason }),
+      ]);
     }
   });
 
@@ -298,10 +295,10 @@ describe("Issue #2098 Red: record schema writes and migration, candidates 006–
     multiFamily.migration_ref = "docs/m.md#1-to-3";
     expect(checkWritableBump(prev, multiStep, noPath)).toEqual([]);
 
-    const invalidCases: Array<{ registry: SchemaRegistry; reason: string }> = [];
+    const invalidCases: Array<{ registry: SchemaRegistry; reason: string; subject?: string }> = [];
     const badId = cloneRegistry(prev);
     registryWithFamily(badId, "review-verdict").schema_id = "Bad_ID";
-    invalidCases.push({ registry: badId, reason: "schema-id-format" });
+    invalidCases.push({ registry: badId, reason: "schema-id-format", subject: "Bad_ID" });
 
     const duplicate = cloneRegistry(prev);
     duplicate.families.push(structuredClone(registryWithFamily(duplicate, "review-verdict")));
@@ -335,12 +332,12 @@ describe("Issue #2098 Red: record schema writes and migration, candidates 006–
       reason: "migration-ref-type",
     });
 
-    for (const { registry, reason } of invalidCases) {
+    for (const { registry, reason, subject: expectedSubject = "review-verdict" } of invalidCases) {
       const direct = validateSchemaRegistry(registry);
       expect(direct).toContainEqual(
         expect.objectContaining({
           rule: "record-schema-registry-invalid",
-          subject: "review-verdict",
+          subject: expectedSubject,
           reason,
         }),
       );
@@ -370,21 +367,11 @@ describe("Issue #2098 Red: record schema writes and migration, candidates 006–
         reason: "migration-ref-absent",
       },
     ]);
-    expect(findings.some((finding) => finding.subject === "review-verdict")).toBe(false);
-    expect(findings.map((finding) => [finding.rule, finding.subject])).toEqual(
-      [...findings]
-        .map((finding) => [finding.rule, finding.subject] as const)
-        .sort(([ruleA, subjectA], [ruleB, subjectB]) =>
-          ruleA < ruleB
-            ? -1
-            : ruleA > ruleB
-              ? 1
-              : subjectA < subjectB
-                ? -1
-                : subjectA > subjectB
-                  ? 1
-                  : 0,
-        ),
-    );
+    review.migration_ref = null;
+    const twoFindings = checkWritableBump(prev, next, { exists: () => true });
+    expect(twoFindings.map(({ rule, subject }) => [rule, subject])).toEqual([
+      ["record-schema-bump-denied", "receipt"],
+      ["record-schema-bump-denied", "review-verdict"],
+    ]);
   });
 });

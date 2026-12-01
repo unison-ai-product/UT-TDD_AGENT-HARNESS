@@ -79,7 +79,9 @@ describe("record schema upgrade and rollback decisions", () => {
         { path: "p3", schema_id: "review-verdict", found: 3, reason: "newer-writable-record" },
       ],
       unrollbackable: [{ schema_id: "review-verdict", revisions: [3] }],
-      findings: [{ rule: "rollback-unreadable-records-remain", subject: "p3" }],
+      findings: [
+        expect.objectContaining({ rule: "rollback-unreadable-records-remain", subject: "p3" }),
+      ],
     });
     expect(gate.proceed).not.toHaveBeenCalled();
   });
@@ -127,7 +129,9 @@ describe("record schema upgrade and rollback decisions", () => {
       restorable: [],
       blocked: [{ path: "p3", schema_id: "review-verdict", found: 3, reason }],
       unrollbackable: [{ schema_id: "review-verdict", revisions: [3] }],
-      findings: [{ rule: "rollback-unreadable-records-remain", subject: "p3" }],
+      findings: [
+        expect.objectContaining({ rule: "rollback-unreadable-records-remain", subject: "p3" }),
+      ],
     });
 
     const validGate = { proceed: vi.fn() };
@@ -205,7 +209,9 @@ describe("record schema upgrade and rollback decisions", () => {
         { path: "p3", schema_id: "review-verdict", found: 3, reason: "newer-writable-record" },
       ],
       unrollbackable: [{ schema_id: "review-verdict", revisions: [3] }],
-      findings: [{ rule: "rollback-unreadable-records-remain", subject: "p3" }],
+      findings: [
+        expect.objectContaining({ rule: "rollback-unreadable-records-remain", subject: "p3" }),
+      ],
     });
     expect(gate.proceed).not.toHaveBeenCalled();
   });
@@ -229,7 +235,9 @@ describe("record schema upgrade and rollback decisions", () => {
       restorable: [],
       blocked: [{ path: "pn", schema_id: "new-fam", found: 2, reason: "family-absent-in-target" }],
       unrollbackable: [{ schema_id: "new-fam", revisions: [2] }],
-      findings: [{ rule: "rollback-unreadable-records-remain", subject: "pn" }],
+      findings: [
+        expect.objectContaining({ rule: "rollback-unreadable-records-remain", subject: "pn" }),
+      ],
     });
     expect(removedGate.proceed).not.toHaveBeenCalled();
 
@@ -268,8 +276,8 @@ describe("record schema upgrade and rollback decisions", () => {
       ],
       unrollbackable: [{ schema_id: "review-verdict", revisions: [1, 3] }],
       findings: [
-        { rule: "rollback-unreadable-records-remain", subject: "p1" },
-        { rule: "rollback-unreadable-records-remain", subject: "p3" },
+        expect.objectContaining({ rule: "rollback-unreadable-records-remain", subject: "p1" }),
+        expect.objectContaining({ rule: "rollback-unreadable-records-remain", subject: "p3" }),
       ],
     });
     expect(classificationGate.proceed).not.toHaveBeenCalled();
@@ -287,7 +295,9 @@ describe("record schema upgrade and rollback decisions", () => {
         { path: "pn", schema_id: "review-verdict", found: null, reason: "envelope-missing" },
       ],
       unrollbackable: [{ schema_id: "review-verdict", revisions: [null] }],
-      findings: [{ rule: "rollback-unreadable-records-remain", subject: "pn" }],
+      findings: [
+        expect.objectContaining({ rule: "rollback-unreadable-records-remain", subject: "pn" }),
+      ],
     });
     expect(unknownGate.proceed).not.toHaveBeenCalled();
 

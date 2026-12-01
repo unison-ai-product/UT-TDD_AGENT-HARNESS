@@ -52,7 +52,7 @@ function backup(
 const allowUpgrade = { allowStart: true, findings: [] };
 const allowRollback = {
   allow: true,
-  readable: [],
+  readable: ["p1"],
   restorable: [],
   blocked: [],
   unrollbackable: [],
