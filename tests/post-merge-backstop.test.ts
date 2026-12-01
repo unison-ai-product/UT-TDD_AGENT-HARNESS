@@ -167,7 +167,7 @@ describe("D2-D post-merge bypass backstop", () => {
   });
 
   describe("U-MRGRECON-006: post-merge backstop accepts only valid merge receipts", () => {
-    it.fails("timeout reconciliation success is accepted", () => {
+    it("timeout reconciliation success is accepted", () => {
       const repoRoot = root();
       receipt(repoRoot, 610, { reason: "merge_reconciled_after_gh_timeout" });
 
@@ -176,7 +176,7 @@ describe("D2-D post-merge bypass backstop", () => {
       expect(result).toMatchObject({ ok: true, detections: [], pagesScanned: 1 });
     });
 
-    it.fails("gh failure reconciliation success is accepted", () => {
+    it("gh failure reconciliation success is accepted", () => {
       const repoRoot = root();
       receipt(repoRoot, 611, { reason: "merge_reconciled_after_gh_failure" });
 
