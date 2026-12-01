@@ -73,7 +73,7 @@ install、setup、doctor、typecheck を検証している。本書の専用テ�
 | `CANDIDATE-ST-PACKCANARY-008` | 第 2 層 | 実際にダウンロードした `v0.2.0-canary.2` の 5 asset に対し `--expected-consumer-digest` を未指定・形式違反 (`sha256:` 桁数不足等)・publish 記録と異なる値にして installer コマンドを実行する | 公開 bundle の `PLAN-L7-628` §6.2 手順 0 が `consumer_runtime_anchor_mismatch` として deny し、consumer root へ 1 byte も書かれない。殺す mutation は「公開 bundle が anchor 照合を欠く / 未指定で install を通す」であり、`CANDIDATE-U-PACKRT-007(d)` (source build 対象) を代替しない |
 | `CANDIDATE-ST-PACKCANARY-009` | PR-2 CI (offline) | (a) runner の installer 呼び出しを `--consumer-runtime-input` (source-CLI helper `tests/support/pack-consumer-runtime.ts` と同じ経路) に差し替える、(b) runner が anchor を publish 記録ではなく `<release-dir>` の `.consumer.sha256` から再計算する、(c) 受入記録の tag が fixture tag など exact `v0.2.0-canary.2` 以外 | runner を offline で呼ぶ。(b) の対照入力は、`.ut-tdd.mjs` を実行意味を変えない形 (末尾へのコメント 1 行追記等) で改変し `.consumer.sha256` を整合的に書き換えた偽造 release-dir と、5 asset の sha256 entry (producer 値・独立再計算値とも) を偽造 release-dir に合わせ `consumer_anchor_digest` (2 値とも) だけを真正 fixture の anchor に固定した記録である。asset 照合・exact 5 件・tag exact・2 値一致の guard はすべて通り、結果を分けるのは anchor の出所だけになる。正しい runner は spawn 引数の `--expected-consumer-digest` に記録の anchor を渡し、手順 0 の `consumer_runtime_anchor_mismatch` で deny・consumer root write 0。anchor を偽造 release-dir から再計算する mutant は手順 0〜2 を通過して deny されず、観測点 (spawn 引数の anchor 値と deny 有無) の結果が反転する ((b) が Red)。runner が anchor と `.consumer.sha256` entry の相互照合を持つ場合は、005(b) と同じく相互照合を外した対照で実行する。spawn 引数に `--consumer-runtime-release` があり `--consumer-runtime-input` が無いことを assert ((a) が Red)。tag が exact でなければ受入記録を生成しない ((c) が Red) |
 | `CANDIDATE-ST-PACKCANARY-010` | 第 1 層 / 第 2 層 | 撤去・別 shell 後の fixture で、生成 `.claude/settings.json` / `.codex/hooks.json` の PreToolUse work-guard command を登録文字列のまま合成 payload で実行する。変異: (a) 正常系も block する (canary.1 実測の全編集 block と同型)、(b) command が撤去済み path・存在しない launcher を指し hook 失敗が非 block で素通りする、(c) 禁止系を通す | 正常系 payload は通過、禁止系 payload は各 runtime の block 規約どおり block。(a)(b)(c) はいずれも Red。hook の schema・内容 (`PLAN-L7-668` 等) は再所有しない |
-| `CANDIDATE-ST-PACKCANARY-015` | 第 2 層 (agent 確認経路 E2E、`PLAN-L7-531` §3.6) | exact `v0.2.0-canary.7` 以外の tag (`v0.2.0-canary.2`〜`.6`、`latest`、prefix)、5 asset の 1 byte 変異・欠落・余剰、publish 記録 2 値の不一致 | runner が canary.7 の exact 5 asset と Issue #946 の publish 記録 (2 値一致) の照合を installer 起動前に行い、canary.2〜canary.6 の bytes を受け付けず deny する。consumer root write 0 |
+| `CANDIDATE-ST-PACKCANARY-015` | 第 2 層 (agent 確認経路 E2E、`PLAN-L7-531` §3.6) | control が選んだ公開済み exact tag と一致しない tag (prefix / `latest` / fake tag)、5 asset の 1 byte 変異・欠落・余剰、publish 記録の asset / consumer anchor digest 2 値の不一致 | runner が引数の `--tag` を当該公開 Release の canonical publish comment / record、canonical Release URL、tag 由来の exact 5 asset、独立記録 digest / consumer anchor に束縛し、installer 起動前に拒否する。consumer root write 0。v0.2.0-canary.7 / #946 の既存結果はその版の履歴証跡として維持し、現行 tag の決め打ち根拠にはしない |
 | `CANDIDATE-ST-PACKCANARY-016` | 第 2 層 | subject を closed stub・手書き文書・source helper 出力で作る、または baseline と subject を同一 commit にする | subject は `ut-tdd vmodel template` 配送のテンプレートから実エージェント (Claude または Codex) が書き、baseline (functional / screen 等) は subject より前の別 commit。provider・model・実 invocation の記録を欠く場合は証跡として受け付けない |
 | `CANDIDATE-ST-PACKCANARY-017` | 第 2 層 | 正しく書いた L1 business-requirements subject の commit に対して `G1` を実行する (Red 対照: subject を空にする) | `G1` が `applicable:true` かつ `passed:true` で、`could not run` を含まない。空 subject は `passed:false` |
 | `CANDIDATE-ST-PACKCANARY-018` | 第 2 層 | positive の子 commit として、consumer の必須 core 文書 `docs/design/L1-requirements/functional-requirements.md` を除いた別 revision を作り `G1` を実行する | `G1` が `applicable:true` / `passed:false` で、messages に `missing_core_doc:DOC-L1-REQUIREMENTS` を含み、business-requirements を含まない。positive subject は変異させない。consumer の G1 は business-requirements を読まず、`vmodel-document-catalog.md` §1 の core 行だけを読む (`consumer-trace-gates.md` §、U-RCDEV-027) |
@@ -83,13 +83,13 @@ install、setup、doctor、typecheck を検証している。本書の専用テ�
 | 受入行 | 入力 | 判定・証跡 |
 | --- | --- | --- |
 | `AT-DIST-002` | 公開済み exact `v0.2.0-canary.2` の5 asset、#418 publish記録、外部anchor、sourceを含まないWindows/Linuxのclean consumer | runnerがasset bytesとanchorを照合し、別process/cwd/envでPLAN・DB・doctor・review・hookを再現。Bun invocationとsource path参照は0。Linux/Windows実runとpublish記録への束縛が揃うまで未達とする |
-| `AT-DIST-003` | 公開後の exact `v0.2.0-canary.7` の5 asset、Issue #946 publish記録、外部anchor、sourceを含まないclean consumer、実エージェントが書いたL1 subject | 015〜019 を全件通す: G1 positive/negative と、実subjectの非著者 review receipt が exact revision に束縛される。AT-DIST-002 と別行で互いに代替しない。実run・非著者receiptが揃うまで未達。Linux は §3.6.9 の専用 WSL2 条件を用い、実 provider review の段階だけ provider / 専用 consumer repository 通信と明示済み distro setup 通信を許す。Remote-SSH は distro 内 sshd の `127.0.0.1` のみへ接続し、受入専用鍵対の公開鍵のみを distro に配置する。VS Code Server と Claude 拡張は distro 側で動き、該当 Claude 拡張プロセスの実環境から `CLAUDE_CODE_ENTRYPOINT=claude-vscode` を測定する。AT-DIST-002 へは波及しない |
+| `AT-DIST-003` | control が選んだ公開済み exact tag (`--tag`; target `v0.2.0-canary.11` は canonical publication record が出た後に使用)、その canonical publish comment / record、canonical Release URL と exact 5 assets、記録内の独立 SHA-256 / consumer anchor、source を含まない clean consumer、実エージェントが書いた L1 subject | §3.6 の collector contract と 015〜019 を同一 tag で通す: install / verify / evidence の tag が一致し、G1 positive/negative と実 subject の非著者 review receipt が exact revision に束縛される。AT-DIST-002 と別行で互いに代替しない。実 run・非著者 receipt が揃うまで未達。Linux は §3.6.9 の専用 WSL2 条件を用い、実 provider review の段階だけ provider / 専用 consumer repository 通信と明示済み distro setup 通信を許す。Remote-SSH は distro 内 sshd の `127.0.0.1` のみへ接続し、受入専用鍵対の公開鍵のみを distro に配置する。VS Code Server と Claude 拡張は distro 側で動き、該当 Claude 拡張プロセスの実環境から `CLAUDE_CODE_ENTRYPOINT=claude-vscode` を測定する。AT-DIST-002 へは波及しない |
 
-canary.7 の受入で AT-DIST-003 (015〜019) は全件再検査する。AT-835-008もcontrol #946指定で再実行し、既存 PASS をcanary.7へ自動再利用しない。既存ATの再利用候補は、
+v0.2.0-canary.7 / #946 は過去の AT-DIST-003 証跡として保持する。現在選定した公開 tag で AT-DIST-003 (015〜019) は全件再検査する。AT-835-008 も当該 control 指定 tag で再実行し、canary.7 の既存 PASS を新しい tag へ自動再利用しない。既存 AT の再利用候補は、
 Pack producer/operator の canonical C1 を使った
 `git diff --name-status --no-renames <C6-C1> <C7-C1> -- src/runtime/ src/cli.ts docs/templates/adapter/.claude/settings.json src/setup/templates.ts`
 が両 commit の存在・到達性確認後に exit 0 / 空出力の場合だけ再利用できる。差分があれば自動再利用を拒否し、
-影響する AT のみを再検査する。C6/C7のcanonical C1を公開記録へ束縛し、実受入証拠が存在しなければ空diffでも再利用/PASSを作らない。C6以前の履歴は保持する。
+影響する AT のみを再検査する。C6/C7 の canonical C1 をそれぞれの公開記録へ束縛し、実受入証拠が存在しなければ空 diff でも再利用 / PASS を作らない。canary.7 以前の履歴は保持する。
 
 Candidate は pair-freeze 時点の設計候補である。PR-1 の第 1 層では、同番号の
 `U-ST-PACKCANARY-001..004`、`U-ST-PACKCANARY-006` (unit)、
@@ -137,7 +137,9 @@ digest 再計算を独立に確認する。
 
 ### AT-DIST-003 collector の offline implementation oracles (Candidate 未昇格)
 
-2026-10-07 の入力契約改訂は、未完の AT-DIST-003 を canary.5 へ再束縛した。PR #884 は offline runner/test を canary.5 に接合したが、canary.5 の公開 Release、実 provider run、AT-DIST-003 PASS は主張していない。本改訂は同じ未完 AT-DIST-003 を exact canary.6 へ再束縛する契約のみであり、既存 offline oracle と所有 test 名は canary.5 時点の実装を表す。次の bounded implementation で exact-tag owner test と fixture を canary.6 へ接合する。C5 failure/history (#888 を含む) はそのまま保持し、canary.5 の個別の authoring/G1 成果まで無効とは扱わない。標準 AT-DIST-002 の canary.2 束縛は変更しない。別途記載した AT-DIST-002 (canary.3) の historical evidence は保持し、標準 offline runner tag と混同しない。
+AT-DIST-003 は公開後の canary を受け入れる経路であり、control 指定の `--tag` とその tag に対応する公開記録で対象版を選ぶ。control comments #1078/7307015031 と correction /7307021331 が定める target は `v0.2.0-canary.11` だが、canonical publication record が利用可能になるまで受入は実行可能扱いにしない。canary.11 の公開前後に行う hosted prerelease orchestration、workflow dispatch、provider secret の配置・利用はこの collector 契約の対象外とし、後続の #961 で設計する。AT-DIST-002 の isolated standard lane は引き続き exact `v0.2.0-canary.2` と #418 record を使う。
+
+`v0.2.0-canary.7` / Issue #946 の公開記録と受入例は、その版について採取された有効な履歴証跡として保持する。これは現在の tag を canary.7 に固定する根拠ではない。2026-10-07 の canary.5 / canary.6 契約と #888 を含む失敗履歴も履歴として残し、現行 collector 契約は下表の `U-ST-PACKCANARY-015` とする。
 
 次の `U-ST-PACKCANARY-015..019` は、第 2 層 collector の validator / wiring を offline fixture で検査する実装 oracle である。
 同番号の `CANDIDATE-ST-PACKCANARY-015..019` が要求する実 provider、公開 Release からの実 bytes、canonical custody、
@@ -145,24 +147,43 @@ digest 再計算を独立に確認する。
 
 | Oracle ID | 所有 test (`tests/pack-canary-acceptance.test.ts`) | この oracle が保証する範囲 (実 provider / AT-DIST-003 acceptance は対象外) |
 | --- | --- | --- |
-| `U-ST-PACKCANARY-015` | 現行C7実装: `U-ST-PACKCANARY-015: accepts exact canary.7 for the agent lane and canary.2 for the standard lane`; `U-ST-PACKCANARY-015: the AT-DIST-003 lane accepts only exact canary.7 bytes and its record anchor` | Issue #946 の exact C7 / #946 publish comment 束縛を検査し、C6 bytes と別Issueを拒否する。標準 AT-DIST-002 の canary.2 / #418 lane は不変。上記C5/C6記述は履歴であり、この行が現行実装への接合を表す。公開 Release の独立再取得や install 実行は証明しない |
+| `U-ST-PACKCANARY-015` | 既存 owner test を改訂し、exact selected tag の正例、caller JSON だけで作った未公開 fake tag、tag / Release URL / manifest asset の取り違え、asset または consumer-anchor digest mismatch、install → verify → evidence の tag 変異を個別に観測する。標準 lane の canary.2 は既存の別 test で維持する | AT-DIST-003 collector は明示 `--tag` を受入 target とし、同じ値を publish-record validation、Release URL、tag 由来の exact 5 asset 名、installer invocation、install evidence、verify evidence に通す。canonical record の全 asset pair (`producer_sha256` / `independent_sha256`) と実 asset bytes の再計算値、consumer anchor pair と installer へ渡す anchor を全件照合し、欠落・余剰・別名・1 byte 変異・不一致は installer 起動前かつ consumer-root write 0 で拒否する。fake tag の記録 JSON が `--tag` と内部整合しても、それだけでは公開 provenance にならない。正例は control が識別した canonical public comment の record copy を使い、comment URL と copy の SHA-256 を evidence に記録する。owner test は canonical input tuple を argv から独立に与え、caller が作った synthetic JSON / comment URL で自分自身を承認する変異を拒否する。offline oracle は comment の GitHub 上の存在・本文をネットワークなしに証明しない。受入を published と呼ぶ前に、非著者 reviewer が canonical comment (tag、URL、5 asset、manifest、digest pair、anchor) と record copy の SHA-256 / 内容を照合する。既存 v0.2.0-canary.7 / #946 test data は historical regression case として残す。standard AT-DIST-002 の canary.2 / #418 lane は不変 |
 | `U-ST-PACKCANARY-016` | `U-ST-PACKCANARY-016: rejects missing or non-agent authoring provenance`; `U-ST-PACKCANARY-016: rejects prefixed github.com repository identity`; `U-ST-PACKCANARY-016: routes authoring through registered se role and rejects worker`; `U-ST-PACKCANARY-016..018: mock adapter exercises consumer CLI wiring (not provider evidence)` | provenance / canonical repository identity validator の fail-close、production delegation routing の se 正系・worker 否定系、mock での normal consumer CLI 呼出し順。Codex provider 実 invocation は証明しない |
 | `U-ST-PACKCANARY-017` | `U-ST-PACKCANARY-017: rejects a non-applicable, failed, or could-not-run G1 positive`; `U-ST-PACKCANARY-016..018: mock adapter exercises consumer CLI wiring (not provider evidence)` | positive G1 evidence shape の拒否条件と mock の CLI wiring。実 subject の G1 pass は証明しない |
 | `U-ST-PACKCANARY-018` | `U-ST-PACKCANARY-018: rejects same-revision or unnamed-slot G1 negative`; `U-ST-PACKCANARY-016..018: mock adapter exercises consumer CLI wiring (not provider evidence)` | negative G1 evidence shape の拒否条件と mock の CLI wiring。実 subject の別 child revision に対する G1 fail は証明しない |
 | `U-ST-PACKCANARY-019` | `U-ST-PACKCANARY-019: rejects same-family, wrong-head, or noncanonical review receipts`; `U-ST-PACKCANARY-015..019: offline structural join accepts a complete fixture (not an AT-DIST-003 run)` | canonical join validator の offline positive / negative shape。live review、実 provider、既存専用 consumer PR、canonical custody の受入を証明しない |
 
+#### Collector の入力と証跡
+
+AT-DIST-003 install は既存引数を使い、対象 release tag を明示する。
+
+```text
+node scripts/pack-canary-acceptance.mjs --phase install --tag <published-tag> --record <record-copy.json> --comment-url <canonical-publish-comment-url> --release-dir <exact-release-dir> --consumer-root <empty-temp-dir> --evidence <evidence.json>
+```
+
+`--tag` は `vMAJOR.MINOR.PATCH-canary.N` 形式の公開 canary tag を指定し、文字列として exact match する。prefix、`latest`、semver range、暗黙 default、fixture tag から解決しない。collector は tag を expected publish-record tag とし、canonical Release URL、tag から作る exact 5 asset 名 (`.tar.gz`, `.tar.gz.sha256`, `.ut-tdd.mjs`, `.consumer-runtime.json` manifest, `.consumer.sha256`)、publish record の全 asset SHA-256 pair、実 asset bytes の独立再計算値、consumer-anchor pair を照合する。`--expected-consumer-digest` には record の producer / independent が一致した anchor を渡す。どれかの照合が失敗した場合は setup を spawn せず、consumer root を空のままにする。
+
+clean-restart verify は同じ `--tag` を明示して `--evidence` を読む。evidence の `tag`、`release_url`、`source_publish_comment_url`、`publish_record_sha256`、`asset_sha256`、`consumer_anchor_digest` を install の記録から保ち、別 tag を指定した verify は証跡を受け入れない。現行 CLI の `--evidence` JSON が install / verify の証跡先であり、独立した report phase は追加しない。owner test は install の captured spawn argv と evidence を確認し、verify に同じ tag を渡す正例、異なる tag を渡す負例を置く。
+
+collector は installer を起動する前に、canonical Pack repository の公開 Release を `--tag` の exact tag で確認する。Release が未公開、tag / URL が不一致、または asset の集合が不一致なら拒否する。続けて control が指定した source repository の canonical publish comment を `--comment-url` から読み、URL、対象 issue、comment ID、tag、Release URL、C1/C2、5 asset の digest pair、consumer-anchor pair を照合する。comment の公開記録と `--record` の JSON は同じ記録項目で比較する。canary.7 / #946 で使用した表形式の公開記録と、その JSON 写しを引き続き照合できる。取得または照合に失敗した場合、install を開始しない。
+
+owner test では公開 Release と canonical comment の読み取りだけを注入する。期待する tag、公開記録と asset の組は呼び出し元の `--record` と独立した fixture が返す。fake tag と、それに自己整合する Release URL、asset 名、digest pair を持つ synthetic JSON / assets を渡した場合、公開記録と tag が一致しないため `publish-record-tag-not-exact` で拒否する。canonical comment が解決できない場合は `publish-record-source-unavailable`、取得した記録と JSON 写しに差がある場合は `publish-record-copy-mismatch` で拒否する。すべて installer spawn と consumer-root write は 0。offline owner test と、実 Release から取得した bytes を使う正式受入の証跡はそれぞれの実行結果に記録する。
+
 `U-ST-PACKCANARY-010` を含む full closure (別process/cwd/env、PLAN/DB/doctor/review、hook、Bun/source path trace) は
 既存 `tests/pack-internal-canary-boundary.test.ts` の real-producer offline fixture が所有し、公開 asset 接合の
-ために重複実装しない。実際の canary.2 run は public Releaseから取得したbytesでこの閉包を1回実行し、結果を
-`#418` へ記録する。公開と実受入は PO 承認後のみである。
+ために重複実装しない。実際の canary.2 run は AT-DIST-002 の public Release から取得した bytes でこの閉包を1回実行し、結果を
+`#418` へ記録する。これは AT-DIST-003 の対象 tag / 証跡ではない。公開と実受入は PO 承認後のみである。
 
 ## 4. 実行手順
 
 1. 第 1 層では一時 clean root に tagged release commit を作り、実 producer
    (`distribution package --tag <fixture tag>`、AT-DIST-001 と同じ機構) が出力した exact 5 asset の
    release-dir を用意する (実 GitHub 取得はしない。名前だけ模した手書き asset は使わない)。
-   第 2 層では公開済み `v0.2.0-canary.2` の exact 5 asset を取得し、tag は exact match で解決し、
-   `PLAN-L7-531` §3.4 の publish 記録と asset 集合・sha256 を照合する。いずれも source
+   第 2 層の AT-DIST-002 では公開済み `v0.2.0-canary.2` の exact 5 asset を取得し、
+   `PLAN-L7-531` §3.4 の #418 publish 記録と asset 集合・SHA-256 を照合する。AT-DIST-003 では
+   control 指定の `--tag <published-tag>` と、その tag の canonical publish comment / record を使い、
+   tag、canonical Release URL、exact 5 asset / manifest、SHA-256 / consumer anchor を installer より前に照合する。
+   Record copy の SHA-256 と canonical comment URL は evidence に残す。いずれも source
    repositoryをfixtureの入力に残さない。
 2. `PLAN-L7-628` §6.2 の installer コマンド (`node <release-dir>/<tag>.ut-tdd.mjs setup --solo
    --consumer-runtime-release <release-dir> --expected-consumer-digest sha256:<anchor>`) を空の
