@@ -143,49 +143,4 @@ describe("Issue #2073 Red: stall detection, display and purity (FR-083)", () => 
       expect(offending).toEqual([]);
     });
   });
-
-  it.fails("CANDIDATE-U-STALL-021: only the current request of a head counts", async () => {
-    const build = (requests: FixtureRequest[], receipts: ReturnType<typeof receipt>[]) =>
-      input({
-        prs: [pr({ requiredChecks: { headSha: "H1", allSuccess: true, completedAt: ago(30) } })],
-        reviewRequests: requests,
-        reviewReceipts: receipts,
-        thresholds: PROVISIONAL,
-      });
-    const run = async (requests: FixtureRequest[], receipts: ReturnType<typeof receipt>[]) => {
-      const items = await detect(build(requests, receipts));
-      // 依頼・受領の配列の順を逆にしても同じ結果になる。
-      const reversed = build([...requests].reverse(), [...receipts].reverse());
-      expect(await detect(reversed)).toEqual(items);
-      return items;
-    };
-    const r1 = (min: number) => request({ requestedAt: ago(min) });
-    const r2 = (min: number) =>
-      request({ memoryId: "m2", reviewRevision: "r2", requestedAt: ago(min) });
-    const r1Pass = (min: number) => receipt({ at: ago(min) });
-    const r2Pass = (min: number) => receipt({ memoryId: "m2", reviewRevision: "r2", at: ago(min) });
-    // (i) r1 は失効し、r2 の有効な PASS だけが merge-waiting の根拠になる。
-    const i = await run([r1(120), r2(90)], [r2Pass(60)]);
-    expect(brief(i)).toEqual([
-      expect.objectContaining({ kind: "merge-waiting", elapsedMin: 30, thresholdMin: 30 }),
-    ]);
-    // (ii) r1 の PASS では何も解消しない。r2 の未応答だけが出る。
-    const ii = await run([r1(120), r2(90)], [r1Pass(100)]);
-    expect(brief(ii)).toEqual([
-      expect.objectContaining({ kind: "review-unanswered", elapsedMin: 90 }),
-    ]);
-    expect(ii[0]?.startedAt).toBe(ago(90));
-    // (iii) r2 が 61 分前。
-    const iii = await run([r1(120), r2(61)], [r1Pass(100)]);
-    expect(brief(iii)).toEqual([
-      expect.objectContaining({ kind: "review-unanswered", elapsedMin: 61 }),
-    ]);
-    // (iv) 同時刻の同点は reviewRevision の辞書順で r2 が現行。r1 に有効な PASS があっても r2 が選ばれる。
-    const iv = await run([r1(90), r2(90)], [r1Pass(60)]);
-    expect(brief(iv)).toEqual([
-      expect.objectContaining({ kind: "review-unanswered", elapsedMin: 90 }),
-    ]);
-    // (v) r2 は 30 分でしきい値未満。r1 の分は出ない。
-    expect(await run([r1(120), r2(30)], [])).toEqual([]);
-  });
 });

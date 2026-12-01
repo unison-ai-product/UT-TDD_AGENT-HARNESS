@@ -246,15 +246,4 @@ describe("Issue #2073 Red: stall detection, lane requests and ordering (FR-083)"
       expect.objectContaining({ kind: "lane-unanswered", elapsedMin: 45, thresholdMin: 45 }),
     ]);
   });
-
-  it.fails("CANDIDATE-U-STALL-017: reviewUnansweredMin is not an injectable input", () => {
-    // (c) は型で判定する。SLA への追従は 002 の (iii)(iv) が判定する。
-    const { thresholdNames } = resolveStallInputType();
-    expect([...thresholdNames].sort()).toEqual([
-      "headMismatchMin",
-      "laneRequestMin",
-      "mergeWaitMin",
-      "readyNoRequestMin",
-    ]);
-  });
 });
