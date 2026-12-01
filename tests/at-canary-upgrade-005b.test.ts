@@ -19,7 +19,12 @@ interface Runner {
     tool: string,
   ): { use?: { id: string }; result?: { isError: boolean; text: string } };
   judgeTimeoutAttempt(a: Record<string, unknown>): { pass: boolean; reasons: string[] };
-  runAt005b(o: { consumer: string; host: string; withinDelayS?: number; overMarginS?: number }): Promise<{
+  runAt005b(o: {
+    consumer: string;
+    host: string;
+    withinDelayS?: number;
+    overMarginS?: number;
+  }): Promise<{
     ok: boolean;
     forcedTimeoutForEveryGuard: boolean;
     trials: { kind: string; guard: string; pass: boolean; reasons?: string[] }[];
@@ -119,7 +124,9 @@ describe("AT-CANARY-UPGRADE-005B runner", () => {
     const lines = [
       JSON.stringify({ message: { content: [{ type: "tool_use", id: "a", name: "Edit" }] } }),
       JSON.stringify({
-        message: { content: [{ type: "tool_result", tool_use_id: "a", is_error: true, content: "m" }] },
+        message: {
+          content: [{ type: "tool_result", tool_use_id: "a", is_error: true, content: "m" }],
+        },
       }),
     ];
     expect(parseHostStream(lines, "Edit")).toEqual({
@@ -155,9 +162,9 @@ describe("AT-CANARY-UPGRADE-005B runner", () => {
       const { runAt005b } = await load();
       const result = await runAt005b({ consumer: root, host, withinDelayS: 1, overMarginS: 1 });
       expect(result.ok).toBe(false);
-      expect(
-        result.trials.filter((t) => t.kind === "forced-timeout").every((t) => !t.pass),
-      ).toBe(true);
+      expect(result.trials.filter((t) => t.kind === "forced-timeout").every((t) => !t.pass)).toBe(
+        true,
+      );
     } finally {
       removeTestTree(root);
     }

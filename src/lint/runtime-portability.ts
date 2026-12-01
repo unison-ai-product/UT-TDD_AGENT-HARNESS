@@ -34,6 +34,7 @@ const ALLOWED_NODE_SCRIPT_ENTRYPOINTS = new Set([
   "scripts/node-generation-ci-aggregate.mjs",
   "scripts/oracle-baseline-ratchet.mjs",
   "scripts/pack-canary-acceptance.mjs",
+  "scripts/at-canary-upgrade-005b.mjs",
   ...WINDOWS_CI_SHARD_SCRIPTS.map((check) => `scripts/windows-ci-shard-${check}.mjs`),
 ]);
 const VITEST_ENTRYPOINT = /\b(?:vitest\s+run|scripts[\\/]run-vitest-snapshot\.ts)\b/;

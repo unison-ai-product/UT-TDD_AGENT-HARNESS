@@ -1,3 +1,4 @@
+import "../src/runtime/windows-hide.ts";
 // AT-CANARY-UPGRADE-005B runner (L12 consumer-runtime-upgrade-acceptance-test-design.md, #1909).
 // Starts the guard commands REGISTERED in a disposable consumer's .claude/settings.json.
 //  - Normal trials (cold 1 + warm 2, allow and deny) and an in-budget delay trial start the registered
