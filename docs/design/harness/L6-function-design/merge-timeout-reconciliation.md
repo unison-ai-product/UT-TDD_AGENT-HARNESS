@@ -18,6 +18,8 @@ issue: 2089
 
 #2068 と #2076 では、GitHub がマージを完了した後にローカルの gh が時間切れになり、merge_failed が記録された。既存の exact HEAD の非著者判定、CI、baseline、intent receipt を経て送ったマージ要求について、応答失敗後の結果を照合する。
 
+この照合は、[プロバイダー呼び出しのL6](provider-invocation-input-validation.md#84-timeoutになったときの挙動)の実行子がマージ要求の失敗を返した後に適用する。
+
 ## 確認手順
 
 1. gh pr merge を一度だけ送る。正常応答なら従来の merge_ready で結果を書き、照合は行わない。送信前の観測・承認・intent receipt の失敗には適用しない。

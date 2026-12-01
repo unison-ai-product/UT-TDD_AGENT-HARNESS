@@ -148,7 +148,7 @@ gitの起動に対してはfail-closeとする: 拒否時は `listRemoteTags` �
 | `src/cli/review-live.ts:261` `publishLiveReviewReceipt` | `gh pr comment` (変更系) | 無し | throwし、`consumeLiveReview`のcatch (`live-review-projection.ts:226-230`) で`derived_verdict_publish_failed`、exit 1 |
 | `src/feedback/post-merge-backstop.ts:136` `defaultFetchMergedPrPage` | `gh api .../pulls` | `POST_MERGE_COMMAND_TIMEOUT_MS` (10_000) | throwし、呼出し元の既存処理 |
 | `src/feedback/review-merge-github.ts` の `readGhView` / `readGhMergeCommitTree` | `gh pr view` と `gh pr view --json mergeCommit` (後者はマージ後の tree 確認) | 無し | 前者は `getPullRequest` で `ok: false`、後者は取得エラーを伝播し、不正な SHA は `merge_commit_sha_unavailable` |
-| `src/feedback/review-merge-github.ts` の `createGhPrMergePorts().mergePullRequest` | `gh pr merge` (変更系、`stdio: "inherit"`) | 無し | throwし、`merge_failed` / `gh_merge_failed:<message>` |
+| `src/feedback/review-merge-github.ts` の `createGhPrMergePorts().mergePullRequest` | `gh pr merge` (変更系、`stdio: "inherit"`) | 無し | throwし、ゲートが[マージ結果を照合](merge-timeout-reconciliation.md)。照合で確定できなければ `merge_failed` / `gh_merge_failed:<message>` |
 
 対象外とする起動と、その理由:
 
@@ -180,14 +180,14 @@ gitの起動に対してはfail-closeとする: 拒否時は `listRemoteTags` �
 
 ### 8.4 timeoutになったときの挙動
 
-Nodeは、`spawnSync`では`error` (code `ETIMEDOUT`) と`status: null`を返し、`execFileSync`では例外を投げる。L2では新しい分岐や診断literalを足さず、timeoutを各起動点の既存の失敗経路 (§8.1の表の右列) にそのまま載せる。
+Nodeは、`spawnSync`では`error` (code `ETIMEDOUT`) と`status: null`を返し、`execFileSync`では例外を投げる。L2の起動点はtimeoutを各起動点の失敗経路 (§8.1の表の右列) に渡す。例外を受け取ったマージゲートの処理は下記のマージ結果照合に従う。
 
 - **成功に丸めない**: timeout時の`stdout`に妥当に見える出力 (head SHAやJSON) が含まれても使わない。`status: null`を`0`扱いにしない。
-- **変更系のtimeoutは「結果不明」である**: `gh pr merge`、`gh pr comment`は、終了要求の時点でserver側に反映済みの可能性がある。ここでのfail-closeは「成功を認定しない」の意味に限り、「更新されなかった」ことは保証しない。既存の失敗経路で報告する: `review-merge-gate.ts:437-446`は`mergePullRequest`の例外を`decision: "merge_failed"`・`reason: gh_merge_failed:<message>`にする (mergeが実際に済んでいても成功とは報告しない)。`review-live.ts:252-264`は`writeMemory`でreceipt memoryを書いた後に`gh pr comment`を呼ぶため、commentのtimeoutではmemoryは書かれたまま、commentの有無は不明のまま`derived_verdict_publish_failed` (exit 1) になる。
+- **変更系のtimeoutは「結果不明」である**: `gh pr merge`、`gh pr comment`は、終了要求の時点でserver側に反映済みの可能性がある。`gh pr merge`の要求送信後は、別の読み取りで同じPRのマージ済み状態と承認済みHEADを[マージ結果照合のL6](merge-timeout-reconciliation.md)に従って確認する。確認できた場合に限り成功とし、それ以外は`merge_failed`で元のエラーと照合結果を記録する。`review-live.ts:252-264`は`writeMemory`でreceipt memoryを書いた後に`gh pr comment`を呼ぶため、commentのtimeoutではmemoryは書かれたまま、commentの有無は不明のまま`derived_verdict_publish_failed` (exit 1) になる。
 - **自動でretryしない**: 変更系を再実行すると、反映済みだった場合に二重のmergeの試行や重複commentを生む。重複更新を防ぐため、実行子の呼出しは1回だけとする。読み取り系もL2ではretryを足さない。
 - **advisoryはfail-open**: `observeClaudeInboxPullRequest`、`nodeGh`は、既存どおり`undefined` / `{ ok: false }`を返してthrowしない。
-- **gate・custodyはfail-close**: review custody runner、attestation verify、merge gate、review subjectの検証、`github policy`は、既存どおり非0終了・`audit_unavailable`・`ok: false`になる。
-- 診断へtimeoutを示す新しい文言を足さない。既存のmessage (`gh_merge_failed:<message>`等) にNodeのerror messageが入ることは許す。
+- **gate・custodyはfail-close**: review custody runner、attestation verify、merge gate、review subjectの検証、`github policy`は、読み取りやマージ要求送信前のtimeoutは既存どおり非0終了・`audit_unavailable`・`ok: false`になる。
+- 起動点の診断には既存のmessageを使い、Nodeのerror messageを含めてよい。マージ要求送信後の照合結果と結果receiptのreasonは[マージ結果照合のL6](merge-timeout-reconciliation.md)が定める。
 
 ### 8.5 不変条件
 
