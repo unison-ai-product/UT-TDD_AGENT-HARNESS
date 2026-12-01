@@ -52,12 +52,12 @@ canary.11 (#1909、PR #2059) の oracle `CANDIDATE-U-HGIT-001`〜`004` は、本
 | 候補 ID | レベル | 入力と操作 | 観測する判定 |
 |---|---|---|---|
 | `CANDIDATE-U-HFACC-001` | unit | `H1` を `docs/test-design/harness/L12-x.md` として `analyzeAcceptanceHumanSteps` へ渡す | 最初の assertion は「関数である」。続けて、`ok` が false で、違反がちょうど 3 件、いずれも rule は `human_step_phrase`、`line` が各記述の実際の行、`path` が渡した path。1 件目で止まらない (I1)。表のセルの違反と地の文の違反の両方が出る |
-| `CANDIDATE-U-HFACC-002` | unit | `H2` を渡す。続けて、`H2` の節の外に、節の項目を指して人の操作を求める行を 1 行足した文書を渡す | `H2` は `human_step_phrase` が 0 件。足した文書は、節の外の行だけが `human_step_phrase` になる (例外節が抜け穴にならない) |
-| `CANDIDATE-U-HFACC-003` | unit | `## 未検証の確認` の節に、(i) `未検証` の語が無い項目、(ii) `未検証` はあるが理由 (CLI で再現できない理由か Issue の番号) が無い項目、(iii) どちらも持つ項目、を 1 つずつ置く | (i) と (ii) の各行が `unverified_without_reason`、(iii) は違反なし。節の見出しが `## 未検証の確認` と完全一致でない (`## 未検証の確認事項`) 場合は、節として扱わず、中の人の操作の記述が `human_step_phrase` になる |
+| `CANDIDATE-U-HFACC-002` | unit | `H2` を渡す。続けて、`H2` の節の外に、節の項目を指して人の操作を求める **地の文** の行を 1 行足した文書を渡す | `H2` は `human_step_phrase` が 0 件。足した文書は、節の外の行だけが `human_step_phrase` になる (例外節が抜け穴にならない) |
+| `CANDIDATE-U-HFACC-003` | unit | `## 未検証の確認` の節に、(i) `未検証` の語が無い項目、(ii) `未検証` はあるが理由 (CLI で再現できない理由か Issue の番号) が無い項目、(iii) どちらも持つ項目、を 1 つずつ置く。3 項目はいずれも `H1` と同じ人の操作の記述を **地の文** で含む | (i) と (ii) の各行が `unverified_without_reason`、(iii) は違反なし (`human_step_phrase` も出ない)。節の見出しが `## 未検証の確認` と完全一致でない (`## 未検証の確認事項`) 場合は、節として扱わず、中の人の操作の記述が `human_step_phrase` になる |
 | `CANDIDATE-U-HFACC-004` | unit | fixture の repo (ファイル集合 `tests/ok.test.ts`、`.github/workflows/ci.yml` の job `harness-check`、L7 の oracle ID `CANDIDATE-U-X-001`) と AT の表 (見出しに `AT-ID`) に 9 行を置く。(1) `機械検証` 列が空、(2) `機械検証` 列に `tests/ok.test.ts` (存在する)、(3) `実行コマンド` 列に `ut-tdd status`、(4) 列は無いが行の本文に `claude -p` のコードスパン、(5) 見出しが `AT ID` の表で手順に command が無い、(6) 手順 `担当者が画面のボタンをクリックする`・`機械検証` 列 `目視`、(7) `機械検証` 列 `確認する`、(8) `機械検証` 列 `tests/missing.test.ts` (fixture に無い)、(9) `機械検証` 列に oracle ID `CANDIDATE-U-X-001` と CI job `harness-check`、(10) 手順 `画面で承認ボタンを押す`・`機械検証` 列 `ut-tdd status` (有効な command)、(11) `機械検証` 列 `tests/ok.test.ts` だが、その test が当該 AT ID を引用していない、(12) 手順 `担当者による画面ボタンの打鍵後、結果を照合する`・`機械検証` 列 `tests/ok.test.ts` (fixture の test が当該 AT ID を引用し、`ut-tdd status` の検査だけを持つ)、(13) 手順 「(1) `ut-tdd status` を実行する (2) 画面のボタンを打鍵する」 (2 段目にコードスパンが無い) | (1) と (5) が `no_machine_verifier`。(6)(7)(8) が `unresolvable_verifier` (列が非空でも、実行できる参照に解決できなければ finding。参照の型は L6 §7.3 の列挙のみ)。(2)(3)(4) は違反なし (いずれも fixture の test が当該 AT ID を引用)。`AT ID` の見出しの表も認識される。(6) は `human_step_phrase` も出る。(10) は `human_step_phrase` (画面操作の動詞)、(11) は `verifier_not_bound`。(12)(13) は列挙語にも対応付けにも当たらないが、手順の段にコードスパンが無いので `step_without_executable` (人の打鍵の言い換えを語彙に頼らず落とす)。(9) は fixture の test と oracle 文書が当該 AT ID を引用しているので違反なし |
 | `CANDIDATE-U-HFACC-005` | unit | `H3` を渡す | `ok` が true、違反 0 件。`人の操作を要しない`・`人の操作なしで` は `human_step_phrase` にならない (否定の形の誤検知なし) |
 | `CANDIDATE-U-HFACC-006` | static | 実 repo の `docs/test-design/harness/L12-*.md` の全件を `analyzeAcceptanceHumanSteps` へ渡す | 違反 0 件。この oracle は導入順 (L6 §7.4) の門である。L12 の `AT-CANARY-UPGRADE-005` の改訂が入る前は赤であり、その間は check を登録しない。Green の PR は、この oracle が緑であることを登録の前提とする |
-| `CANDIDATE-U-HFACC-007` | static | (1) `check-definition-groups.ts` の定義を読む。(2) `profiles.ts` の出力 ID を読む。(3) 一時 repo に `L12-new.md` (`H1` の内容) と `L14-x.md` (`H1` の内容) を作り、`checkAcceptanceHumanStep` を呼ぶ | (1) `acceptance-human-step` が `completion-and-readability` group にちょうど 1 件、`full` で登録されている。(2) `SOURCE_DOC_LANE_OUTPUT_IDS` にあり、toolchain の出力 ID にない。`readability` の違反に人の操作の記述が混ざらない。(3) 新しい `L12-new.md` が自動で対象になり (glob)、`L14-x.md` は対象にならない |
+| `CANDIDATE-U-HFACC-007` | static | (1) `check-definition-groups.ts` の定義を読む。(2) `profiles.ts` の出力 ID を読む。(3) 一時 repo に `L12-new.md` (`H1` の内容) と `L14-x.md` (`H1` の内容) を作り、`checkAcceptanceHumanStep` を呼ぶ | (1) `acceptance-human-step` が `completion-and-readability` group にちょうど 1 件、`full` で登録されている。(2) `SOURCE_DOC_LANE_OUTPUT_IDS` にあり、toolchain の出力 ID にない。`readability` の違反に人の操作の記述が混ざらない。(3) 新しい `L12-new.md` が自動で対象になり (glob)、`human_step_phrase` がちょうど 3 件 (`H1` の件数) 出る。`L14-x.md` は対象にならず、0 件 |
 | `CANDIDATE-U-HFACC-008` | 手元 gate | `UT_TDD_REAL_CLAUDE=1`。版上げ前の consumer で、実 CLI を `-p`、stdin を閉じ、`CI=1` で起動する。session ID を指定して、`Edit` の許可 (clean) と拒否 (foreign の未 commit)、`Agent` の許可と拒否を各 1 回。実際の版上げの経路を実行する。同じ session ID を再開して、同じ 4 操作 | 切り替えの前後のすべての呼び出しで `session_id` が同一。切り替え前の active bundle の `release_id`・`compiled_esm_digest` が旧版、切り替え後が入力の対象版の値と一致し、版上げの command の exit code が 0。launcher の SHA-256 は前後とも記録し、変化は要求しない (互換更新では launcher を書き換えない、`consumer-runtime-update.md`)。8 つの判定が literal の期待 (allow, deny, allow, deny が 2 回) と、host が返す hook の文言で一致。人の入力 (TTY・trust の対話) を要した呼び出しが 0 回。8 つの判定と同一 session ID を取り終えた後に CLI が Stop の待ちで終了しなくても、打ち切りは合否に含めず、`process_exit` を `unverified` と記録して合格とする (L12 `AT-CANARY-UPGRADE-005` と同じ)。`CliSessionEvidence` の必須の項目 (L6 §5.2) がすべて埋まる。`UT_TDD_REAL_CLAUDE` が無いときは `unverified` を記録し、合格にしない |
 | `CANDIDATE-U-HFACC-009` | unit | 保存した証跡の fixture を評価関数に渡す。(i) 全部一致、(ii) 再開後の `session_id` だけが違う、(iii) 再開後の拒否のはずが allow、(iv) model の応答の文だけを期待と違う文にして、tool result は期待どおり、(v) 判定は全部一致だが active bundle が旧版のまま (launcher は変わらない)、(v2) 判定は全部一致だが launcher だけが変わり bundle が旧版のまま、(v3) 判定は全部一致だが bundle が対象版と別の版、(vi) 判定は全部一致だが版上げの exit code が 0 でない、(vii) 判定は全部一致で bundle が旧版から対象版へ変わり launcher は同一 (正常な互換更新) | (i) 合格。(ii) は `session_id_changed` の fail。(iii) は `decision_mismatch` の fail。(iv) は合格 (応答の内容を見ない)。(v)(v2)(v3)(vi) は `upgrade_not_effective` の fail。(vii) は合格 (launcher の据え置きで赤にならない) |
 | `CANDIDATE-U-HFACC-010` | unit | 終了しない wrapper を実行器に渡し、外側の上限を 3 秒にする。(i) 8 つの判定と `session_id` を出した後に待ち続ける wrapper、(ii) 判定を 4 つだけ出して待ち続ける wrapper | (i) 上限の近傍で打ち切り、子と孫が残らない。証跡は完了で、`process_exit` は `unverified`、`cli_run_timeout` は出ず、合否は判定と session ID だけで決まる。(ii) `cli_run_timeout` の fail (証跡の取得が未完)。どちらも test が hang しない (I5)。それまでの出力から取れた `session_id` と判定は証跡に残る |
@@ -81,11 +81,6 @@ canary.11 (#1909、PR #2059) の oracle `CANDIDATE-U-HGIT-001`〜`004` は、本
 | M3 | 最初の違反で止まる (I1) |
 | M4 | 例外節の項目を、`未検証` と理由が無くても通す。または見出しの完全一致でなく前方一致で節とみなす |
 | M5 | 機械の検証手段の無い AT 行を通す。または `AT ID` の見出しの表を認識しない |
-| M28 | 切り替えの成否と active bundle の旧版から対象版への変化を見ず、同じ session の判定だけで合格にする |
-| M30 | launcher を含む全成分の変化を要求する (正常な互換更新を赤にする)、または launcher の変化だけで切り替え成立とみなす |
-| M31 | 手順の各段にコードスパンを要求せず、列挙語と AT ID の引用だけで通す |
-| M29 | 有効な参照 (command) と人手の手順が同居する行を通す (画面操作の動詞・AT ID の対応付けを見ない) |
-| M25 | `機械検証` 列が非空なら、実行できる参照に解決できなくても (`目視`・`確認する`・存在しない test) 通す |
 | M6 | 否定の形 (`人の操作を要しない`) を違反とする |
 | M7 | 対象を固定の一覧にする (新しい L12 を読まない)、または L12 以外の層を読む |
 | M8 | check を group に登録しない、または `SOURCE_DOC_LANE_OUTPUT_IDS` に入れない、または `readability` の結果に混ぜる |
@@ -94,8 +89,6 @@ canary.11 (#1909、PR #2059) の oracle `CANDIDATE-U-HGIT-001`〜`004` は、本
 | M11 | 評価関数が `session_id` の不一致を見ない |
 | M12 | 評価関数が tool result でなく model の応答の文で判定する |
 | M13 | 外側の上限 timeout が無い (終了しない子で hang する) |
-| M26 | 証跡の取得が完了した後の Stop 待ちの打ち切りを fail にする (L12 の合否と割れる) |
-| M27 | 証跡の取得が未完のまま打ち切られた実行を合格にする |
 | M14 | 「process の終了」を、確認が無くても合格として数える |
 | M15 | Stop hook を外した settings での受入を通す |
 | M16 | 証跡の必須項目が欠けても合格にする |
@@ -105,37 +98,55 @@ canary.11 (#1909、PR #2059) の oracle `CANDIDATE-U-HGIT-001`〜`004` は、本
 | M20 | 実行器が timeout を定数 (例: 5 秒) にして設定を読まない |
 | M21 | 実行器が `onFailure` を無視して常に `block` にする |
 | M22 | 実行器の kill が host と違い、孤児を残す (または host が残す孤児を残さない) |
-| M23 | 実行器が fixture の settings の timeout を書き換えてから起動する |
+| M23 | 実行器が fixture の settings の timeout を 60 (予算の値) に書き換えてから起動する |
 | M24 | 手元 gate が `UT_TDD_REAL_CLAUDE` が無いときに skip で合格に見せる |
+| M25 | `機械検証` 列が非空なら、実行できる参照に解決できなくても (`目視`・`確認する`・存在しない test) 通す |
+| M26 | 証跡の取得が完了した後の Stop 待ちの打ち切りを fail にする (L12 の合否と割れる) |
+| M27 | 証跡の取得が未完のまま打ち切られた実行を合格にする |
+| M28 | 切り替えの成否と active bundle の旧版から対象版への変化を見ず、同じ session の判定だけで合格にする |
+| M29 | 有効な参照 (command) と人手の手順が同居する行を通す (画面操作の動詞・AT ID の対応付けを見ない) |
+| M30 | launcher を含む全成分の変化を要求する (正常な互換更新を赤にする)、または launcher の変化だけで切り替え成立とみなす |
+| M31 | 手順の各段にコードスパンを要求せず、列挙語と AT ID の引用だけで通す |
 
 ## 5. 変異と oracle の対応 (kill matrix)
 
-表は実際に赤になる oracle をすべて挙げる。fixture は oracle ごとに独立して組むが、時間切れの実行を共有する 013〜016 は、同じ変異が複数で赤になる。
+表は、各変異について、本書の oracle の assertion の本文から機械的に洗い出した、実際に赤になる oracle をすべて挙げる。fixture は oracle ごとに独立して組むが、時間切れの実行を共有する 013〜016 は、同じ変異が複数で赤になる。`UT_TDD_REAL_CLAUDE` が無い環境では 008・017 は `unverified` を記録するだけで、変異は検出されない。
 
-| 変異 | 赤にする oracle | 備考 |
+| 変異 | 赤にする oracle | 根拠となる assertion |
 |---|---|---|
-| M1 | 002 | |
-| M2・M3 | 001 | |
-| M4 | 003 | |
-| M5・M25・M29・M31 | 004 | M29 は (10) (11)、M31 は (12) (13) が赤にする |
-| M6 | 005 | |
-| M7・M8 | 007 | |
-| M9 | 006 | |
-| M10・M24 | 008 | M24 は `UT_TDD_REAL_CLAUDE` が無いとき `unverified` を記録することを assert する |
-| M28・M30 | 008・009 | 008 は実行の bundle の変化、009 は (v)〜(vii) の評価 (M30 は (vii) で赤) |
-| M11・M12 | 009 | |
-| M13 | 010 | |
-| M26 | 008・010・011 | 取得後の打ち切りを合格とする assertion を持つ 3 つ |
-| M27 | 010 | (ii) が赤にする |
-| M14 | 008・010・011 | `process_exit` が `unverified` と記録される assertion を持つ 3 つ (010 は (i)) |
-| M15 | 011 | |
-| M16 | 012 | |
-| M17 | 013・014・015・016 | 時間切れを強制しないので、timeout を使うすべての oracle が赤になる |
-| M18 | 013・016 | block の assertion を持つ 2 つ |
-| M19 | 014・016・017 | 014 は対照 fixture と本体の lock、016 は「どちらも lock が残らない」、017 は実 CLI の lock の突き合わせ |
-| M20 | 013・015 | 定数の 5 秒は、013 の 2 秒の許容と、015 の 2 つの値の両方を破る |
+| M1 | 002・003 | 002 は節の中の記述が 0 件、003 は (iii) に `human_step_phrase` が出ない、の assertion |
+| M2 | 001・002・003・007 | 001 の地の文 2 件、002 の足した行、003 の地の文の記述、007(3) の 3 件の assertion |
+| M3 | 001・003・004・007 | 複数の違反を全件返す assertion (001 の 3 件、003 の (i)(ii)、004 の複数行、007(3) の 3 件) |
+| M4 | 003 | (i)(ii) の項目と見出しの完全一致 |
+| M5 | 004 | (1)(5) と `AT ID` の見出しの認識 |
+| M6 | 005 | 006 は実 repo の文面に依存するので数えない |
+| M7 | 007 | (3) の glob と L14 の除外 |
+| M8 | 007 | (1)(2) と readability への混入 |
+| M9 | 006 |  |
+| M10 | 008 | stdin を閉じた非対話の起動 |
+| M11 | 009 | (ii) |
+| M12 | 009 | (iv) |
+| M13 | 008・010 | 010 は終了しない wrapper の 2 ケース、008 は #2023 で Stop 待ちが起きると hang する |
+| M14 | 008・010・011 | `process_exit` を `unverified` と記録する assertion (010 は (i)、011 は (i)) |
+| M15 | 011 | (iii) |
+| M16 | 012 | 008 の「必須の項目がすべて埋まる」は実際の証跡の完全性であり、評価関数の変異では赤にならない |
+| M17 | 013・014・015・016・017・018 | 時間切れを強制しないので、実行器を通す全 oracle が赤になる (018 は 013〜016 の実行が終わらない) |
+| M18 | 013・016・017 | block の assertion (013、016 の前者)、017 は実 CLI の block との突き合わせ |
+| M19 | 014・016・017 | 014 は対照 fixture と本体の lock、016 は「どちらも lock が残らない」、017 は実 CLI の lock との突き合わせ |
+| M20 | 013・015 | 013 の 2 秒の許容、015 の 2 つの値 |
 | M21 | 016 | `onFailure` の無い settings で `block` になる |
-| M22 | 013・014・016・017 | 014 と 016 は孤児が握る lock の assertion、013 は「子 process が残らない」の assertion、017 は実 CLI との突き合わせ。host の kill との差は 017 でしか見えない |
+| M22 | 013・014・016・017 | 013 は「子 process が残らない」、014 と 016 は孤児が握る lock、017 は実 CLI との突き合わせ |
+| M23 | 013・014・015・016・017・018 | 60 秒に書き換わるので、10 秒で終わる wrapper は時間切れせず、timeout を使う全 oracle が赤になる。018 は bytes の差でも赤になる |
+| M24 | 008 | `UT_TDD_REAL_CLAUDE` が無いとき `unverified` を記録することの assertion |
+| M25 | 004 | (6)(7)(8) |
+| M26 | 008・010・011 | 取得後の打ち切りを合否に含めない assertion (008 は #2023 の Stop 待ち、010 は (i)、011 は (i)) |
+| M27 | 010 | (ii) |
+| M28 | 008・009 | 008 は bundle の旧版から対象版への変化、009 は (v)(v2)(v3)(vi) |
+| M29 | 004 | (10)(11) |
+| M30 | 008・009 | 008 は launcher 据え置きの実際の互換更新、009 は (v2)(vii) |
+| M31 | 004 | (12)(13) |
+
+host の kill との差は 017 でしか見えない |
 | M23 | 015・018 | 書き換えた timeout で 015 の終了時刻がずれ、018 の bytes 比較が崩れる |
 
 host の kill との差 (M22 のうち実行器の模型と host が違う部分) は 017 が走らない環境では検出されない。このため、AC-101 (b) の合格は 017 の証跡を要する (L6 §8)。
