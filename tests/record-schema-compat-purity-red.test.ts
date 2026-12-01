@@ -83,8 +83,10 @@ describe("record schema compatibility source boundary", () => {
     expect(impurityReferences("// Date; process.env; import 'node:fs';")).toEqual([]);
   });
 
-  it.fails("CANDIDATE-U-RECSCHEMA-023: compatibility decisions use pure inputs", async () => {
-    await requireRecordSchemaModule();
-    expect(impurityReferences(readRecordSchemaSource())).toEqual([]);
+  describe("U-RECSCHEMA-023", () => {
+    it.fails("compatibility decisions use pure inputs", async () => {
+      await requireRecordSchemaModule();
+      expect(impurityReferences(readRecordSchemaSource())).toEqual([]);
+    });
   });
 });
