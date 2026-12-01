@@ -1,6 +1,4 @@
-import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { pathToFileURL } from "node:url";
 
 /** 実装 module の path。実行 snapshot (UT_TDD_TEST_EXECUTION_ROOT) の中を指す。 */
 export function stallModulePath(): string {
@@ -149,12 +147,13 @@ export function input(overrides: Partial<FixtureInput> = {}): FixtureInput {
   return { prs: [], reviewRequests: [], reviewReceipts: [], issues: [], ...overrides };
 }
 
+/**
+ * 実装 module を読む。test が static に import する review-dispatch.ts と同じ module graph で
+ * 解決するため、literal の相対 path で import する (URL や絶対 path で読むと Windows で別の
+ * module instance になり、002 の `DEFAULT_REVIEW_DISPATCH_SLA` の変更が実装に届かない)。
+ */
 export async function loadStallModule(): Promise<StallModule> {
-  const path = stallModulePath();
-  if (!existsSync(path)) {
-    throw new Error("RED: src/handover/stall-detection.ts is not implemented (FR-083, #2073)");
-  }
-  return (await import(pathToFileURL(path).href)) as StallModule;
+  return (await import("../../src/handover/stall-detection.ts")) as unknown as StallModule;
 }
 
 export async function detect(value: FixtureInput): Promise<StallItemShape[]> {

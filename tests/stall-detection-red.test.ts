@@ -1,13 +1,10 @@
 /**
- * Issue #2073 Red: 滞留の検出 (UTV4-FR-083 / UTV4-AC-099)。
+ * Issue #2073 Green: 滞留の検出 (UTV4-FR-083 / UTV4-AC-099)。
  *
  * 凍結済みの L6 `stall-detection.md` と L7 `L7-stall-detection-test-design.md` の
- * `CANDIDATE-U-STALL-*` を、実装 (`src/handover/stall-detection.ts`) が無いことで Red になる
- * test にする。Red は `it.fails` で表す (実装が入ると反転して fail するので、Green の PR で
- * `it.fails` を `it` に戻す)。
- *
- * Red の理由: 実装 module が存在しないこと。最初の test (`Red reason`) が、その理由と
- * fixture の自己整合を `it.fails` ではなく通常の `it` で固定する。
+ * `CANDIDATE-U-STALL-*` を、実装 (`src/handover/stall-detection.ts`) に対して検証する。
+ * Red の PR (#2094) で `it.fails` にしていた oracle を、Green の PR で `it` に戻した
+ * (期待は変えていない)。
  *
  * この file が扱わない oracle (理由は PR 本文):
  * - `CANDIDATE-U-STALL-019` (b): FR-082 (`roadmap next`) の Green の後に有効になる。
@@ -35,15 +32,15 @@ import {
 } from "./support/stall-detection-fixture.ts";
 import { mergeReady, PROVISIONAL } from "./support/stall-detection-scenarios.ts";
 
-describe("Issue #2073 Red: stall detection (FR-083)", () => {
-  it("Red reason: the only missing piece is the implementation module", () => {
-    expect(existsSync(stallModulePath())).toBe(false);
+describe("Issue #2073 Green: stall detection (FR-083)", () => {
+  it("fixture is self-consistent and the implementation module exists", () => {
+    expect(existsSync(stallModulePath())).toBe(true);
     expect(ago(61)).toBe("2026-11-30T10:59:00.000Z");
     expect(ago(59, 59)).toBe("2026-11-30T11:00:01.000Z");
     expect(NOW).toBe(Date.parse("2026-11-30T12:00:00.000Z"));
   });
 
-  it.fails("CANDIDATE-U-STALL-001: review request past the threshold is reported", async () => {
+  it("CANDIDATE-U-STALL-001: review request past the threshold is reported", async () => {
     const items = await detect(input({ prs: [pr()], reviewRequests: [request()] }));
     expect(brief(items)).toEqual([
       {
@@ -58,7 +55,7 @@ describe("Issue #2073 Red: stall detection (FR-083)", () => {
     expect(items[0]?.startedAt).toBe(ago(61));
   });
 
-  it.fails("CANDIDATE-U-STALL-002: boundary is >= threshold and follows the SLA", async () => {
+  it("CANDIDATE-U-STALL-002: boundary is >= threshold and follows the SLA", async () => {
     const at = (min: number, sec: number) =>
       detect(input({ prs: [pr()], reviewRequests: [request({ requestedAt: ago(min, sec) })] }));
     const exact = await at(60, 0);
@@ -78,7 +75,7 @@ describe("Issue #2073 Red: stall detection (FR-083)", () => {
     }
   });
 
-  it.fails("CANDIDATE-U-STALL-003: only a valid verdict resolves the request", async () => {
+  it("CANDIDATE-U-STALL-003: only a valid verdict resolves the request", async () => {
     const run = (receipts: ReturnType<typeof receipt>[]) =>
       detect(input({ prs: [pr()], reviewRequests: [request()], reviewReceipts: receipts }));
     const stillStalled = [
@@ -98,7 +95,7 @@ describe("Issue #2073 Red: stall detection (FR-083)", () => {
     }
   });
 
-  it.fails("CANDIDATE-U-STALL-004: a changed head reports head-mismatch only", async () => {
+  it("CANDIDATE-U-STALL-004: a changed head reports head-mismatch only", async () => {
     const stale = request({ requestedAt: ago(90) });
     const changed = pr({ headSha: "H2", headChangedAt: ago(10), committedDate: ago(60 * 24) });
     const items = await detect(input({ prs: [changed], reviewRequests: [stale] }));
@@ -120,7 +117,7 @@ describe("Issue #2073 Red: stall detection (FR-083)", () => {
     ]);
   });
 
-  it.fails("CANDIDATE-U-STALL-005: head-mismatch is limited to a missing re-request", async () => {
+  it("CANDIDATE-U-STALL-005: head-mismatch is limited to a missing re-request", async () => {
     const flagged = [request({ requestedAt: ago(90) })];
     const flag = [receipt({ verdict: "FLAG", at: ago(80) })];
     const h2 = pr({ headSha: "H2", headChangedAt: ago(10) });
@@ -143,7 +140,7 @@ describe("Issue #2073 Red: stall detection (FR-083)", () => {
     expect(kinds(await detect(iv))).toEqual(["review-unanswered"]);
   });
 
-  it.fails("CANDIDATE-U-STALL-006: merge-waiting starts at the later time", async () => {
+  it("CANDIDATE-U-STALL-006: merge-waiting starts at the later time", async () => {
     const items = await detect(mergeReady(ago(40), ago(30)));
     expect(brief(items)).toEqual([
       {
@@ -164,7 +161,7 @@ describe("Issue #2073 Red: stall detection (FR-083)", () => {
     expect(late[0]?.elapsedMin).toBe(30);
   });
 
-  it.fails("CANDIDATE-U-STALL-007: invalid PASS or check never waits", async () => {
+  it("CANDIDATE-U-STALL-007: invalid PASS or check never waits", async () => {
     const check = ago(30);
     const none = async (value: ReturnType<typeof input>) =>
       expect(kinds(await detect(value))).not.toContain("merge-waiting");
@@ -210,7 +207,7 @@ describe("Issue #2073 Red: stall detection (FR-083)", () => {
     expect(kinds(await detect(before))).toEqual(["review-unanswered"]);
   });
 
-  it.fails("CANDIDATE-U-STALL-008: ready without a request is reported with its lane", async () => {
+  it("CANDIDATE-U-STALL-008: ready without a request is reported with its lane", async () => {
     const labeled = pr({ readyAt: ago(15), labels: ["lane:codex"] });
     const items = await detect(input({ prs: [labeled] }));
     expect(brief(items)).toEqual([
@@ -237,7 +234,7 @@ describe("Issue #2073 Red: stall detection (FR-083)", () => {
     ]);
   });
 
-  it.fails("CANDIDATE-U-STALL-009: ready-no-request boundary and start time", async () => {
+  it("CANDIDATE-U-STALL-009: ready-no-request boundary and start time", async () => {
     const run = (overrides: Partial<FixturePr>, requests: FixtureRequest[] = []) =>
       detect(input({ prs: [pr(overrides)], reviewRequests: requests }));
     expect(await run({ readyAt: ago(14, 59) })).toEqual([]);
@@ -252,7 +249,7 @@ describe("Issue #2073 Red: stall detection (FR-083)", () => {
     expect(kinds(other)).not.toContain("ready-no-request");
   });
 
-  it.fails("CANDIDATE-U-STALL-021: only the current request of a head counts", async () => {
+  it("CANDIDATE-U-STALL-021: only the current request of a head counts", async () => {
     const build = (requests: FixtureRequest[], receipts: ReturnType<typeof receipt>[]) =>
       input({
         prs: [pr({ requiredChecks: { headSha: "H1", allSuccess: true, completedAt: ago(30) } })],
