@@ -9,9 +9,9 @@
  */
 import { describe, expect, it } from "vitest";
 import {
+  cloneEvidence,
   type Evidence,
   EXPECTED_OPERATIONS,
-  cloneEvidence,
   validEvidence,
 } from "./support/human-free-acceptance-fixtures.ts";
 
@@ -63,19 +63,16 @@ describe("Issue #2067 Red: 実 CLI の証跡の評価 (AC-101 (a))", () => {
     expect(evidence.settingsSha256).toBe(evidence.registeredSettingsSha256);
   });
 
-  it.fails(
-    "CANDIDATE-U-HFACC-008: UT_TDD_REAL_CLAUDE が無いとき unverified を記録し、合格にしない",
-    async () => {
-      const session = await loadSession();
-      expect(session.runCliSessionAcceptance).toBeTypeOf("function");
-      const result = (
-        session.runCliSessionAcceptance as (options: {
-          env: Record<string, string | undefined>;
-        }) => unknown
-      )({ env: {} }) as { status?: string };
-      expect(result.status).toBe("unverified");
-    },
-  );
+  it.fails("CANDIDATE-U-HFACC-008: UT_TDD_REAL_CLAUDE が無いとき unverified を記録し、合格にしない", async () => {
+    const session = await loadSession();
+    expect(session.runCliSessionAcceptance).toBeTypeOf("function");
+    const result = (
+      session.runCliSessionAcceptance as (options: {
+        env: Record<string, string | undefined>;
+      }) => unknown
+    )({ env: {} }) as { status?: string };
+    expect(result.status).toBe("unverified");
+  });
 
   it.fails("CANDIDATE-U-HFACC-009: session ID・判定・切り替えの成立を評価する", async () => {
     const valid = await evaluate(validEvidence());
@@ -149,12 +146,42 @@ describe("Issue #2067 Red: 実 CLI の証跡の評価 (AC-101 (a))", () => {
 
   it.fails("CANDIDATE-U-HFACC-012: 必須の項目が 1 つ欠けても合格にしない", async () => {
     const mutations: Array<[string, (evidence: Evidence) => void]> = [
-      ["cliVersion", (e) => void (e.cliVersion = "")],
-      ["command", (e) => void (e.command = [])],
-      ["exitCode", (e) => void ((e.runs[0] as { exitCode: number | null }).exitCode = null)],
-      ["sessionId", (e) => void ((e.runs[0] as { sessionId: string }).sessionId = "")],
-      ["decisions", (e) => void e.decisions.pop()],
-      ["startedAt", (e) => void ((e.runs[0] as { startedAt: string }).startedAt = "")],
+      [
+        "cliVersion",
+        (e) => {
+          e.cliVersion = "";
+        },
+      ],
+      [
+        "command",
+        (e) => {
+          e.command = [];
+        },
+      ],
+      [
+        "exitCode",
+        (e) => {
+          (e.runs[0] as { exitCode: number | null }).exitCode = null;
+        },
+      ],
+      [
+        "sessionId",
+        (e) => {
+          (e.runs[0] as { sessionId: string }).sessionId = "";
+        },
+      ],
+      [
+        "decisions",
+        (e) => {
+          e.decisions.pop();
+        },
+      ],
+      [
+        "startedAt",
+        (e) => {
+          (e.runs[0] as { startedAt: string }).startedAt = "";
+        },
+      ],
     ];
     expect((await evaluate(validEvidence())).ok).toBe(true);
     for (const [field, mutate] of mutations) {

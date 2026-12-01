@@ -11,8 +11,8 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import { analyzeArtifacts } from "../src/lint/readability.ts";
 import { SOURCE_DOC_LANE_OUTPUT_IDS, TOOLCHAIN_DOCTOR_OUTPUT_IDS } from "../src/doctor/profiles.ts";
+import { analyzeArtifacts } from "../src/lint/readability.ts";
 import { headSnapshotRoot } from "./support/workspace-roots.ts";
 
 type Violation = { path: string; line: number; rule: string; text: string };
@@ -96,12 +96,7 @@ const H2 = [
 ].join("\n");
 
 // H3: 否定の形だけを含む。
-const H3 = [
-  "# 受入 fixture",
-  "",
-  "人の操作を要しない。人の操作なしで完了する。",
-  "",
-].join("\n");
+const H3 = ["# 受入 fixture", "", "人の操作を要しない。人の操作なしで完了する。", ""].join("\n");
 
 describe("Issue #2067 Red: 受入文書の検査 (AC-101 (c))", () => {
   it("precondition: fixture の行と語彙は実装に依存せず想定どおり", () => {

@@ -76,7 +76,10 @@ describe("Issue #2067 Red: hook の timeout の実行器 (AC-101 (b))", () => {
     const settings = JSON.parse(readFileSync(fixture.settingsPath, "utf8")) as {
       hooks: { PreToolUse: Array<{ hooks: Array<{ timeout: number; onFailure?: string }> }> };
     };
-    expect(settings.hooks.PreToolUse[0]?.hooks[0]).toMatchObject({ timeout: 2, onFailure: "block" });
+    expect(settings.hooks.PreToolUse[0]?.hooks[0]).toMatchObject({
+      timeout: 2,
+      onFailure: "block",
+    });
     expect(lockPresent(fixture)).toBe(false);
   });
 

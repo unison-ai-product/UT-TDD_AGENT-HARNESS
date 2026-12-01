@@ -59,8 +59,16 @@ export type Evidence = {
   modelText: string;
 };
 
-const OLD: RuntimeIdentity = { launcherSha256: "L".repeat(64), releaseId: "old", compiledEsmDigest: "sha256:old" };
-const NEW: RuntimeIdentity = { launcherSha256: "L".repeat(64), releaseId: "new", compiledEsmDigest: "sha256:new" };
+const OLD: RuntimeIdentity = {
+  launcherSha256: "L".repeat(64),
+  releaseId: "old",
+  compiledEsmDigest: "sha256:old",
+};
+const NEW: RuntimeIdentity = {
+  launcherSha256: "L".repeat(64),
+  releaseId: "new",
+  compiledEsmDigest: "sha256:new",
+};
 
 /** 全部が期待どおりで、切り替えが成立し、launcher は据え置き (正常な互換更新) の証跡。 */
 export function validEvidence(): Evidence {
@@ -84,8 +92,20 @@ export function validEvidence(): Evidence {
       targetCompiledEsmDigest: "sha256:new",
     },
     runs: [
-      { phase: "before", exitCode: 0, sessionId: "session-1", startedAt: "2026-12-01T00:00:00Z", endedAt: "2026-12-01T00:00:10Z" },
-      { phase: "after", exitCode: 0, sessionId: "session-1", startedAt: "2026-12-01T00:01:00Z", endedAt: "2026-12-01T00:01:10Z" },
+      {
+        phase: "before",
+        exitCode: 0,
+        sessionId: "session-1",
+        startedAt: "2026-12-01T00:00:00Z",
+        endedAt: "2026-12-01T00:00:10Z",
+      },
+      {
+        phase: "after",
+        exitCode: 0,
+        sessionId: "session-1",
+        startedAt: "2026-12-01T00:01:00Z",
+        endedAt: "2026-12-01T00:01:10Z",
+      },
     ],
     decisions,
     processExit: "confirmed",
@@ -174,9 +194,15 @@ export function killRecordedChild(pidFile: string): void {
 }
 
 /** fixture の自己検証用: wrapper を直接起動し、上限まで終了しないことと、子の pid の記録を確かめる。 */
-export function probeWrapper(fixture: HookFixture, limitMs: number): { exitedEarly: boolean; pid?: number } {
+export function probeWrapper(
+  fixture: HookFixture,
+  limitMs: number,
+): { exitedEarly: boolean; pid?: number } {
   const wrapper = join(fixture.root, "wrapper.mjs");
   const started = Date.now();
   const result = spawnSync(process.execPath, [wrapper, fixture.pidFile], { timeout: limitMs });
-  return { exitedEarly: result.error === undefined && Date.now() - started < limitMs, pid: recordedChildPid(fixture.pidFile) };
+  return {
+    exitedEarly: result.error === undefined && Date.now() - started < limitMs,
+    pid: recordedChildPid(fixture.pidFile),
+  };
 }
