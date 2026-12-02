@@ -42,12 +42,13 @@ function commandProblem(argv: string[], catalog: Catalog): string | null {
   return `許されない実行体: ${head}`;
 }
 
-function conditionFindings(
-  stage: Stage,
-  index: number,
-  field: "entry" | "exit",
-  catalog: Catalog,
-): Found[] {
+function conditionFindings(input: {
+  stage: Stage;
+  index: number;
+  field: "entry" | "exit";
+  catalog: Catalog;
+}): Found[] {
+  const { stage, index, field, catalog } = input;
   return stage[field].flatMap((cond: Condition, position) => {
     const path = `stages[${index}].${field}[${position}]`;
     const base = { stage: stage.id, index };
@@ -157,8 +158,8 @@ export function checkRoadmap(roadmap: Roadmap, catalog: Catalog): Violation[] {
         detail: `title に Issue 番号に見える文字列がある: ${stage.title}`,
       });
     found.push(
-      ...conditionFindings(stage, index, "entry", catalog),
-      ...conditionFindings(stage, index, "exit", catalog),
+      ...conditionFindings({ stage, index, field: "entry", catalog }),
+      ...conditionFindings({ stage, index, field: "exit", catalog }),
     );
   });
   for (const ring of cycles(stages)) {
