@@ -1,4 +1,4 @@
-/** E4 phase orchestration Red, starting after publication inputs have been verified. */
+/** E4 phase orchestration, starting after publication inputs have been verified. */
 import { describe, expect, it } from "vitest";
 import {
   makeAt005Fixture,
@@ -15,39 +15,16 @@ type Runner = {
   runAt005Phases: (options: unknown, deps: unknown) => Promise<RunnerResult>;
 };
 
-async function loadPhaseRunner(): Promise<Runner | undefined> {
-  const moduleName = "../scripts/at-canary-upgrade-005.mjs";
-  try {
-    return await import(moduleName);
-  } catch (error) {
-    const failure = error as NodeJS.ErrnoException;
-    // A missing runner is expected during Red. Its own import failures must fail collection.
-    const missing = /^Cannot find module '([^']+)' imported from (.+)$/.exec(failure.message);
-    if (failure.code === "ERR_MODULE_NOT_FOUND" && missing) {
-      const [, file, importer] = missing;
-      if (
-        file.replaceAll("\\", "/").endsWith("/scripts/at-canary-upgrade-005.mjs") &&
-        importer.replaceAll("\\", "/").endsWith("/tests/at-canary-upgrade-005.test.ts")
-      )
-        return;
-    }
-    throw error;
-  }
-}
-const runner = await loadPhaseRunner();
+const moduleName = "../scripts/at-canary-upgrade-005.mjs";
+const runner: Runner = await import(moduleName);
 
 async function run(fixture: ReturnType<typeof makeAt005Fixture>): Promise<RunnerResult> {
-  if (!runner) throw new Error("E4 phase runner unavailable");
   return runner.runAt005Phases(fixture.options, fixture.deps);
 }
 
 describe("AT-CANARY-UPGRADE-005: E4 runner", () => {
-  it("checks the phase export or reports that the runner is unavailable", async () => {
-    if (runner) {
-      expect(runner.runAt005Phases).toBeTypeOf("function");
-    } else {
-      await expect(run(makeAt005Fixture())).rejects.toThrow("E4 phase runner unavailable");
-    }
+  it("exports the phase runner", () => {
+    expect(runner.runAt005Phases).toBeTypeOf("function");
   });
 
   it("fixture control supplies four distinct tool uses and corresponding results", () => {
@@ -110,7 +87,10 @@ describe("AT-CANARY-UPGRADE-005: E4 runner", () => {
       argv: ["-p", "--max-turns", "2"],
     });
     expect(ordinal).toBe(1);
-    expect(result).toBe(fixture.hostResults[0]);
+    expect(result).toEqual({
+      ...fixture.hostResults[0],
+      process: { ...fixture.hostResults[0]?.process, argv: ["-p", "--max-turns", "2"] },
+    });
     expect(fixture.trace.map((event) => event.event)).toEqual(["reserve", "start", "end"]);
     expect(fixture.trace[1]?.argv).toEqual(["-p", "--max-turns", "2"]);
   });
@@ -139,7 +119,7 @@ describe("AT-CANARY-UPGRADE-005: E4 runner", () => {
     expect(fixture.hostResults[2]?.hookEvents).toHaveLength(4);
   });
 
-  it.fails("runs four serial phases with 16 matching tool results and bounded invocations", async () => {
+  it("runs four serial phases with 16 matching tool results and bounded invocations", async () => {
     const fixture = makeAt005Fixture();
     const result = await run(fixture);
     expect(result.ok).toBe(true);
@@ -220,7 +200,7 @@ describe("AT-CANARY-UPGRADE-005: E4 runner", () => {
     ).toEqual([1, 2, 3, 4]);
   });
 
-  it.fails("fails with evidence retained when a hook end time is unavailable despite host exit 0", async () => {
+  it("fails with evidence retained when a hook end time is unavailable despite host exit 0", async () => {
     const fixture = makeAt005Fixture();
     const event = fixture.hostResults[3]?.hookEvents[0];
     if (!event) throw new Error("fixture missing warm2 hook");
@@ -232,7 +212,7 @@ describe("AT-CANARY-UPGRADE-005: E4 runner", () => {
     expect(fixture.trace.filter((entry) => entry.event === "start")).toHaveLength(4);
   });
 
-  it.fails("preserves the run budget across retry and starts no fifth host", async () => {
+  it("preserves the run budget across retry and starts no fifth host", async () => {
     const fixture = makeAt005Fixture();
     const first = await run(fixture);
     expect(first.ok).toBe(true);
@@ -242,7 +222,7 @@ describe("AT-CANARY-UPGRADE-005: E4 runner", () => {
     expect(fixture.trace.filter((entry) => entry.event === "start")).toHaveLength(4);
   });
 
-  it.fails("rejects a missing matching tool result despite successful host and hook observations", async () => {
+  it("rejects a missing matching tool result despite successful host and hook observations", async () => {
     const fixture = makeAt005Fixture();
     const host = fixture.hostResults[2];
     if (!host) throw new Error("fixture missing warm1 host");
@@ -256,7 +236,7 @@ describe("AT-CANARY-UPGRADE-005: E4 runner", () => {
     expect(result.evidence.runs.length).toBeGreaterThan(0);
   });
 
-  it.fails("rejects an unobserved post-run lock check even when the host succeeds", async () => {
+  it("rejects an unobserved post-run lock check even when the host succeeds", async () => {
     const fixture = makeAt005Fixture();
     fixture.hostResults[2]?.lockObservations.splice(0);
     const result = await run(fixture);
@@ -295,7 +275,7 @@ describe("AT-CANARY-UPGRADE-005: E4 runner", () => {
     expect(hook[0]?.exitCode).toBe(expectedHook === "deny" ? 2 : 0);
   });
 
-  it.fails.each([
+  it.each([
     ["edit-foreign", "tool"],
     ["edit-foreign", "hook"],
     ["edit-foreign", "both"],
@@ -309,7 +289,7 @@ describe("AT-CANARY-UPGRADE-005: E4 runner", () => {
     expect(result.evidence.runs.some((entry) => entry.phase === "warm1")).toBe(true);
   });
 
-  it.fails("rejects a retained lock observed after cold completes", async () => {
+  it("rejects a retained lock observed after cold completes", async () => {
     const fixture = makeAt005Fixture();
     const observation = fixture.hostResults[1]?.lockObservations[0];
     if (!observation) throw new Error("fixture missing cold lock observation");
@@ -320,7 +300,7 @@ describe("AT-CANARY-UPGRADE-005: E4 runner", () => {
     expect(result.evidence.runs.some((entry) => entry.phase === "cold")).toBe(true);
   });
 
-  it.fails("rejects a cold resume whose observed session differs from before", async () => {
+  it("rejects a cold resume whose observed session differs from before", async () => {
     const fixture = makeAt005Fixture();
     observeColdSession(fixture, "b42f1192-580d-47a5-9ad1-bc2605d9f810");
     const result = await run(fixture);
@@ -329,7 +309,7 @@ describe("AT-CANARY-UPGRADE-005: E4 runner", () => {
     expect(result.evidence.runs.some((entry) => entry.phase === "cold")).toBe(true);
   });
 
-  it.fails.each([
+  it.each([
     "releaseId",
     "compiledEsmDigest",
   ] as const)("rejects wrong old %s in before", async (field) => {
@@ -343,7 +323,7 @@ describe("AT-CANARY-UPGRADE-005: E4 runner", () => {
     expect(result.evidence.runs.some((entry) => entry.phase === "before")).toBe(true);
   });
 
-  it.fails.each([
+  it.each([
     ["cold", 1],
     ["warm1", 2],
     ["warm2", 3],
@@ -358,7 +338,7 @@ describe("AT-CANARY-UPGRADE-005: E4 runner", () => {
     expect(result.evidence.runs.some((entry) => entry.phase === phase)).toBe(true);
   });
 
-  it.fails.each([
+  it.each([
     ["cold", 1],
     ["warm1", 2],
     ["warm2", 3],
@@ -371,5 +351,87 @@ describe("AT-CANARY-UPGRADE-005: E4 runner", () => {
     expect(result.ok).toBe(false);
     expect(result.failures.length).toBeGreaterThan(0);
     expect(result.evidence.runs.some((entry) => entry.phase === phase)).toBe(true);
+  });
+
+  it("rejects missing observed process timing", async () => {
+    const fixture = makeAt005Fixture();
+    const host = fixture.hostResults[2];
+    if (!host) throw new Error("fixture missing warm1 host");
+    (host.process as { endedAt?: number }).endedAt = undefined;
+    const result = await run(fixture);
+    expect(result.ok).toBe(false);
+    expect(result.failures.length).toBeGreaterThan(0);
+    expect(result.evidence.runs.some((entry) => entry.phase === "warm1")).toBe(true);
+  });
+
+  it("does not start another host when cold has not exited", async () => {
+    const fixture = makeAt005Fixture();
+    const host = fixture.hostResults[1];
+    if (!host) throw new Error("fixture missing cold host");
+    host.process.exited = false;
+    const result = await run(fixture);
+    expect(result.ok).toBe(false);
+    expect(result.failures.length).toBeGreaterThan(0);
+    expect(
+      fixture.trace.filter((entry) => entry.event === "start").map((entry) => entry.phase),
+    ).toEqual(["before", "cold"]);
+  });
+
+  it("rejects compiled bytes that do not match the published digest", async () => {
+    const fixture = makeAt005Fixture();
+    const host = fixture.hostResults[2];
+    if (!host) throw new Error("fixture missing warm1 host");
+    host.identity.compiledBytesSha256 = "d".repeat(64);
+    const result = await run(fixture);
+    expect(result.ok).toBe(false);
+    expect(result.failures.length).toBeGreaterThan(0);
+    expect(result.evidence.runs.some((entry) => entry.phase === "warm1")).toBe(true);
+  });
+
+  it("rejects an Edit on a different path with the expected basename", async () => {
+    const fixture = makeAt005Fixture();
+    const host = fixture.hostResults[2];
+    if (!host) throw new Error("fixture missing warm1 host");
+    const original = host.stdout;
+    host.stdout = original.replace(
+      fixture.options.targets.cleanFile,
+      "C:/dev/e4-fixture/other/edit-clean.txt",
+    );
+    expect(host.stdout).not.toBe(original);
+    const result = await run(fixture);
+    expect(result.ok).toBe(false);
+    expect(result.failures.length).toBeGreaterThan(0);
+    expect(result.evidence.runs.some((entry) => entry.phase === "warm1")).toBe(true);
+  });
+
+  it("rejects an Agent with a different observed subagent type", async () => {
+    const fixture = makeAt005Fixture();
+    const host = fixture.hostResults[2];
+    if (!host) throw new Error("fixture missing warm1 host");
+    const original = host.stdout;
+    host.stdout = original.replace(
+      `"subagent_type":"${fixture.options.targets.deniedAgentType}"`,
+      `"subagent_type":"${fixture.options.targets.allowedAgentType}"`,
+    );
+    expect(host.stdout).not.toBe(original);
+    const result = await run(fixture);
+    expect(result.ok).toBe(false);
+    expect(result.failures.length).toBeGreaterThan(0);
+    expect(result.evidence.runs.some((entry) => entry.phase === "warm1")).toBe(true);
+  });
+
+  it("does not start cold when generated state absence is unproven", async () => {
+    const fixture = makeAt005Fixture();
+    const originalUpgrade = fixture.deps.upgrade;
+    fixture.deps.upgrade = async (input) => {
+      const observation = await originalUpgrade(input);
+      return { ...observation, cold: { ...observation.cold, generatedStateAbsent: false } };
+    };
+    const result = await run(fixture);
+    expect(result.ok).toBe(false);
+    expect(result.failures.length).toBeGreaterThan(0);
+    expect(
+      fixture.trace.filter((entry) => entry.event === "start").map((entry) => entry.phase),
+    ).toEqual(["before"]);
   });
 });
