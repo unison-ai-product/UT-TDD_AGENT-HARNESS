@@ -105,7 +105,7 @@ describe("AT-DIST-003 historical canary.7 provenance", () => {
     expect(recordCopy.assets[`${tag}.consumer.sha256`]).toEqual(digestPair(digest));
   });
 
-  it.fails.each([
+  it.each([
     {
       label: "accepts the historical copy up to the asset download",
       reason: "publish-release-asset-digest-unavailable",
