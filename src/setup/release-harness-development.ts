@@ -8,6 +8,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  realpathSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -132,6 +133,39 @@ function activeGenerationId(consumerRoot: string): string {
   return manifest.identity.generation_id;
 }
 
+function bundleGenerationId(bundleDir: string): string | undefined {
+  try {
+    const manifest = JSON.parse(readFileSync(join(bundleDir, "bundle-manifest.json"), "utf8")) as {
+      identity?: { generation_id?: string };
+    };
+    return manifest.identity?.generation_id;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * 実行側の証跡: probe の起動で実際に走った node process の entry のうち、consumer の release harness の
+ * bundle (`.ut-tdd/runtime/bundles/`) の下のものから、実行された generation_id を読む。
+ * active.json の転記ではない (別 generation の bundle を実行すれば、その generation_id になる)。
+ */
+function executedGenerationId(consumerRoot: string, tracePath: string): string {
+  if (!existsSync(tracePath)) return "";
+  // launcher は realpath で解決するため、短い形式の path (Windows の 8.3 など) の違いを両方受理する。
+  const bundleRoots = [consumerRoot, realpathSync.native(consumerRoot)].map((root) =>
+    normalize(join(root, ".ut-tdd", "runtime", "bundles")).toLowerCase(),
+  );
+  for (const line of readFileSync(tracePath, "utf8").split("\n")) {
+    if (line.trim() === "") continue;
+    const argv = JSON.parse(line) as string[];
+    const entry = argv[0] === undefined ? "" : normalize(argv[0]);
+    if (!bundleRoots.some((root) => entry.toLowerCase().startsWith(`${root}/`))) continue;
+    const generation = bundleGenerationId(dirname(argv[0] as string));
+    if (generation !== undefined) return generation;
+  }
+  return "";
+}
+
 function runNegativeControl(): SentinelProbeResult["negativeControl"] {
   const dir = mkdtempSync(join(tmpdir(), "ut-tdd-sentinel-control-"));
   const script = join(dir, "sentinel.mjs");
@@ -166,8 +200,18 @@ export function probeHooksWithSentinel(
   mkdirSync(dirname(evidencePath), { recursive: true });
   rmSync(evidencePath, { force: true });
   const launcher = join(consumerRoot, ".ut-tdd", "bin", "ut-tdd.mjs");
+  const traceDir = mkdtempSync(join(tmpdir(), "ut-tdd-probe-trace-"));
+  const tracer = join(traceDir, "tracer.cjs");
+  writeFileSync(
+    tracer,
+    `require("node:fs").appendFileSync(process.env.UT_TDD_PROBE_TRACE, JSON.stringify(process.argv.slice(1)) + "\\n");\n`,
+  );
   const outcomes: SentinelProbeOutcome[] = [];
   for (const probe of probes) {
+    const tracePath = join(traceDir, `trace-${outcomes.length}.log`);
+    const nodeOptions = [probe.env.NODE_OPTIONS, `--require=${normalize(tracer)}`]
+      .filter((option) => option !== undefined && option !== "")
+      .join(" ");
     const run = spawnSync(process.execPath, [launcher, ...probe.argv], {
       cwd: consumerRoot,
       encoding: "utf8",
@@ -179,6 +223,8 @@ export function probeHooksWithSentinel(
         UT_TDD_SKIP_UPDATE_CHECK: "1",
         CLAUDE_PROJECT_DIR: consumerRoot,
         ...probe.env,
+        NODE_OPTIONS: nodeOptions,
+        UT_TDD_PROBE_TRACE: tracePath,
       },
     });
     const exitCode = run.status ?? -1;
@@ -186,11 +232,12 @@ export function probeHooksWithSentinel(
       id: probe.id,
       exit_code: exitCode,
       decision: exitCode === 0 ? "allow" : "deny",
-      generation_id: generationId,
+      generation_id: executedGenerationId(consumerRoot, tracePath),
     };
     outcomes.push(outcome);
     appendFileSync(evidencePath, `${JSON.stringify(outcome)}\n`);
   }
+  rmSync(traceDir, { recursive: true, force: true });
   const markerPath = join(consumerRoot, SENTINEL_MARKER);
   const markerCount = existsSync(markerPath)
     ? readFileSync(markerPath, "utf8")

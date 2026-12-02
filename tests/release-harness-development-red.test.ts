@@ -51,7 +51,7 @@ describe("issue #2117 Red: static resolution (RELDEV-001, 006)", () => {
   });
 
   it("CANDIDATE-U-RELDEV-001: one source-wired command among the generated ones is reported (not only a representative)", async () => {
-    const last = mutateHook(CLAUDE, "subagent-stop", (entry) => {
+    const last = mutateHook(CLAUDE, "agent-slots:", (entry) => {
       entry.args = [SOURCE_CLI, "hook", "subagent-stop"];
     });
     const findings = await assertStatic([last, CODEX]);
