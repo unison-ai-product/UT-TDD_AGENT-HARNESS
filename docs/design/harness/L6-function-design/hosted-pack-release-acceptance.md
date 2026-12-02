@@ -30,6 +30,19 @@ workflow の正本は `docs/templates/github/common/pack-release-acceptance.yml`
 
 候補の `distribution package` より前に、#1897 の [runbook §4.1 の照合](../../../reference/pack-release-runbook.md) を自動実行する。Pack C1 に有効な40桁の `Source-Commit` trailer が1件あることと、source checkout がその commit に固定されていることを確認する。その source commit の tracked tree から、同じ revision の `selectPackBuildInputs` で対象 path 一覧を生成する。各 path について、Pack C1 と固定 source commit にある blob OID を読み、存在と一致を確認する。記録には Pack C1 SHA、source SHA、対象件数、path ごとの両 OID と一致結果を残す。trailer 不正・source 未解決、一覧の取得失敗、blob 欠落、OID 不一致のいずれかで build 前に失敗させる。比較は commit 済みの blob に対して行い、作業木のファイルは比較に使わない。
 
+### 共通 build 入口と照合証跡 (#1897)
+
+canonical workflow の canary tag `push` と `workflow_dispatch` は、どちらも同じ `node <sourceRoot>/scripts/hosted-pack-build.mjs --input <run-input.json>` を呼ぶ。sourceRoot は検証済み sourceSha の checkout、packRoot は指定 tag の検証済み Pack C2 checkout に固定する。呼び出し側は U-HPR-024 の C1/C2・Source-Commit・source checkout の照合を先に完了する。入力 JSON は信頼済み job が作り、`eventName` (`push` または `workflow_dispatch`)、`runId`、`runAttempt`、`tag`、`sourceSha`、`packC1Sha`、`packC2Sha`、`sourceRoot`、`packRoot`、`evidenceDir`、`outDir` を渡す。`runId` は run を識別する文字列、`runAttempt` は正の整数とする。evidenceDir は当該 run と attempt に隔離された directory とする。
+
+同じ script は `runHostedPackBuild(input, ports)` を export し、CLI と注入可能な test の双方がその関数を呼ぶ。ports は、固定された両 repository の committed tree を読む `checkPackBuildInputBinding` 用 Git reader、当該 run/attempt の証跡を保存する `writeEvidence` と読み戻す `readEvidence`、および `runPackage` とする。関数は次の順序を守る。
+
+1. 指定 sourceSha と packC1Sha を使い `checkPackBuildInputBinding` を呼ぶ。拒否、取得不能、選定不能、blob 欠落、不一致のいずれも理由付き失敗とし、package を呼ばない。
+2. 成功した照合結果を当該 attempt の専用 directory 内の `<evidenceDir>/build-input-binding.json` に新規作成する。leaf が既に存在する場合は拒否し、上書き、既存証跡の再利用、前 attempt の保存先への fallback を行わない。JSON は `schema_version: "ut-tdd.hosted-build-input-binding/v1"`、`eventName`、`runId`、`runAttempt`、`tag`、`sourceSha`、`packC1Sha`、`packC2Sha`、`ok: true`、`count`、`paths` を持つ。`paths` の各行は `path`、`sourceOid`、`packC1Oid`、`matches: true` を持ち、選定された全 path を重複なく含む。
+3. 同じ run/attempt の保存先から証跡を読み戻し、今回の input と照合結果に対して `schema_version`、`eventName`、`tag`、`runId`、`runAttempt`、`sourceSha`・`packC1Sha`・`packC2Sha`、件数、重複のない完全な path 集合、各行の両 OID と一致判定、全体判定が意味的に一致することを確認する。JSON の key 順は問わない。保存失敗、取得失敗、欠落、部分記録、別 subject や attempt、重複、不一致、今回新たに保存されたと確認できない既存証跡は拒否する。
+4. 確認後に限り `runPackage` を一度呼ぶ。実装は packRoot を cwd とし、`node <sourceRoot>/src/cli.ts distribution package --tag <tag> --out <outDir> --json` を実行する。package の失敗も失敗として返す。
+
+失敗時は package 前の拒否理由を呼び出し側へ返し、CLI は非ゼロで終了する。証跡の書き込み自体が失敗した場合も、書き込み先に依存せず stderr に理由を出す。Release の作成・変更はこの script の責務に含めず、後続の publication gate が所有する。実 template の job dependency は §5 の公開条件を維持し、build が拒否・失敗・skip された場合に publication を動かさない。これらの関数・CLI・workflow は設計対象であり、この契約の記載だけで実装済みや実 hosted run の成功を意味しない。
+
 ## 2. 過去の公開 release の採用
 
 upgrade の基準は、候補と同じ `vMAJOR.MINOR.PATCH` release train に属する、より前の公開済み prerelease のうち最も新しいものとする。Pack の canonical な公開 release から決定的に選び、候補 tag と未公開または draft の release は除外する。採用する release は、正確な tag、canonical release URL、C1/C2 identity、公開 asset 5 点の digest、manifest、独立記録された外部 consumer anchor を結び付ける authoritative public record を持つこと。#2136 の契約に従い、setup より前に公開 asset 5 点の bytes を独立に download し、記録値と照合する。record の source comment URL は Pack Release body から流用せず、独立して選択する。公開 release と download した asset が record に一致しなければならない。該当 release がない場合や値が不一致の場合は fail closed とし、別の基準を黙って選んだり、候補の証拠で代用したりしない。
