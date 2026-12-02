@@ -125,6 +125,7 @@ function zeroTrustFindings(text: string): string[] {
   return findings;
 }
 
+const DOLLAR = "$";
 const GOOD_WORKFLOW = [
   "name: release-upgrade",
   "on:",
@@ -139,7 +140,7 @@ const GOOD_WORKFLOW = [
   "    strategy:",
   "      matrix:",
   "        os: [ubuntu-latest, windows-latest]",
-  "    runs-on: ${{ matrix.os }}",
+  `    runs-on: ${DOLLAR}{{ matrix.os }}`,
   "    steps:",
   `      - uses: actions/checkout@${"a".repeat(40)}`,
   "      - run: node scripts/fetch-pinned-assets.mjs --pin tests/fixtures/release-upgrade/canary10-pin.json && sha256sum -c pinned.sha256",
