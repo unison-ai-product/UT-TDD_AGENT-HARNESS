@@ -5,7 +5,7 @@ executed_at_layer: L7
 artifact_type: test_design
 pair_artifact: docs/design/harness/L6-function-design/roadmap-canonical.md
 status: confirmed
-updated: 2026-12-01
+updated: 2026-12-02
 issue: 2084
 ---
 
@@ -56,8 +56,8 @@ AC-097 は、(a)〜(d) が全て fail し、正しい正本が pass するとき
 | `CANDIDATE-U-RMAP-014` | CI での失敗の伝播 | 入力: `.github/workflows/harness-check.yml` と、`001`〜`007` の各 fixture での `roadmap check` の終了符号。期待: (i) `roadmap check` を呼ぶ step と job に `continue-on-error` が無い、step の `run` が失敗を握りつぶさない (`set +e` や、末尾に `true` を足して終了符号を常に成功にする記述を含まない)、step に条件付きの skip (`if:`) が無い。(ii) 集約の job `harness-check` の `needs` に static job が含まれ、集約が static job の失敗で失敗する。(iii) `001`〜`005` の各違反の fixture は終了符号 1、`007` (i) は 3、`007` (ii) は 4 で、いずれも 0 でない (CI の step が失敗する)。反例: `continue-on-error: true`、末尾に `true` を足す記述、条件付き skip、集約の `needs` から外れる、照会不能が終了符号 0 |
 | `CANDIDATE-U-RMAP-015` | status の障害時 | 入力: (i) GitHub を読めない fixture で、事前に取得した保存結果 (`.ut-tdd/cache/roadmap-status.json`、取得時刻つき) がある、(ii) 読めず、保存結果が無い初回。期待: (i) は保存結果を `stale: true` と元の取得時刻つきで出し、終了符号 0、(ii) は file の内容だけ (`members: null`、`stale: true`、`snapshot: "none"`) を出し、終了符号 0。どちらも tracked な file を変えない。反例: 読めないとき終了符号が非 0、保存結果が無いのに子孫の件数を捏造する、古い結果を `stale` なしで出す |
 | `CANDIDATE-U-RMAP-012` | 工程 id の重複・未定義の依存 | 入力: (i) `S02` を 2 回置く、(ii) `S03` が `depends_on: ["S99"]`。期待: (i) は `RM-ID-DUP`、(ii) は `RM-DEP-UNKNOWN`。終了符号 1。反例: 重複を許す、未定義の依存を無視する |
-| `CANDIDATE-U-RMAP-016` | 宣言された検査 ID の収集 | 入力: repo の実際の文書に対して `collectDeclaredCheckIds` を流す。期待: 結果に、`UTV4-AC-097` (acceptance 台帳)、`AT-CANARY-UPGRADE-001` (L12 の宣言)、`U-RTUPD-001` (L7 の正式な宣言)、`CANDIDATE-U-RMAP-001` (本書の宣言) が全て含まれる。`U|IT|ST|P|M` の部分は `oracle-test-trace.ts` の `ORACLE_ID` の結果と一致する。反例: `AT-*` や `CANDIDATE-` を取りこぼす、`ORACLE_ID` と別の規則で `U-*` を数える |
-| `CANDIDATE-U-RMAP-013` | 実 file の pass | 入力: repo の `docs/governance/roadmap.json` (実装 Green の PR が置く、工程 ①〜⑪)。期待: `loadRoadmap` と `checkRoadmap` が違反なし (実 acceptance 台帳に対して)。各工程の `exit` は実在の `UTV4-AC-NNN` を指す。README の「現在地」の節が、`ut-tdd roadmap status` への参照に置き換わっている。反例: 実 file が検査に落ちる、README に手で保守する現在地の表が残る。(実 file が無い間は Red) |
+| `CANDIDATE-U-RMAP-016` | 宣言された検査 ID の収集 | 入力: repo の実際の文書に対して `collectDeclaredCheckIds` を流す。期待: 結果に、`UTV4-AC-097` (acceptance 台帳)、`AT-CANARY-UPGRADE-005` (L12 の表の宣言)、`AT-ROADMAP-S11-001` (本書 §7 の表の宣言)、`U-RTUPD-001` (L7 の正式な宣言)、`CANDIDATE-U-RMAP-001` (本書の宣言) が全て含まれる。`U|IT|ST|P|M` の部分は `oracle-test-trace.ts` の `ORACLE_ID` の結果と一致する。箇条書きや本文で触れただけの `AT-*` (例: `- `AT-FAKE-001``) は集めない。反例: `AT-*` や `CANDIDATE-` を取りこぼす、`ORACLE_ID` と別の規則で `U-*` を数える、表で宣言していない `AT-*` を宣言として扱う |
+| `CANDIDATE-U-RMAP-013` | 実 file の pass | 入力: repo の `docs/governance/roadmap.json` (実装 Green の PR が置く、工程 ①〜⑪)。期待: `loadRoadmap` と `checkRoadmap` が違反なし (実 acceptance 台帳に対して)。各工程の `exit` は `oracle` だけで、`catalog.oracleIds` に宣言された ID を指す。L6 §3 の末尾の表の出口 (① は `AT-DIST-003` を含む、④ は `UTV4-AC-079`・`082`・`083`、⑪ は `AT-ROADMAP-S11-001`) を固定する。README の「現在地」の節が、`ut-tdd roadmap status` への参照に置き換わっている。反例: 実 file が検査に落ちる、README に手で保守する現在地の表が残る。(実 file が無い間は Red) |
 
 ## 5. Red の順序
 
@@ -68,3 +68,11 @@ AC-097 は、(a)〜(d) が全て fail し、正しい正本が pass するとき
 - CI の static job への `issues: read` の追加は PO の承認が要る (`011` の前提)。
 - `catalog.oracleIds` の宣言の収集に `UTV4-AC-NNN` を載せる方法 (L6 §8 の未決 2)。
 - FR-082 の契約が本書の `Roadmap` 型を前提にすることの確認。
+
+## 7. 工程の出口の受入 (2026-12-02 の改訂で追加)
+
+ロードマップの工程の出口のうち、要件の AC (`UTV4-AC-NNN`) も既存の受入 (`AT-*`) も受けないものを、ここで宣言する。手順は人の運用を含むため、機械検証は無い。
+
+| 受入 ID | 工程 | 手順と合格条件 | 機械検証 |
+|---|---|---|---|
+| `AT-ROADMAP-S11-001` | ⑪ 別プロジェクトの案件にチームで投入 (親 #2197) | 1.0.0 以降の Pack を、本 repo ではない別プロジェクトの repo に、2 人以上のチーム運用で導入する。Issue → PR → 非著者 family の review → `ut-tdd pr merge` の 1 周期を回す。合格条件: 導入先で setup と `doctor` が exit 0 で終わる。周期の PR に非著者の review の証跡と merge の記録が残る。導入と周期の記録が #2197 にある | 無し (運用での受入。結果は #2197 に記録する) |

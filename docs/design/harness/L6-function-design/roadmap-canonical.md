@@ -8,6 +8,7 @@ pair_artifact: docs/test-design/harness/L7-roadmap-canonical-test-design.md
 related_l0: docs/governance/ut-tdd-agent-harness-concept_v3.1.md
 next_pair_freeze: L7
 created: 2026-12-01
+updated: 2026-12-02
 issue: 2084
 ---
 
@@ -60,7 +61,7 @@ Stage = {
   "entry":       Condition[]          // 空でよい
   "exit":        Condition[]          // 1 件以上
 }
-Condition = { "kind": "oracle",  "id": string }          // 例: "UTV4-AC-097"。acceptance 台帳に実在
+Condition = { "kind": "oracle",  "id": string }          // 例: "UTV4-AC-097"、"AT-DIST-003"。catalog.oracleIds に実在 (§3.3)
           | { "kind": "command", "argv": string[] }       // §3.2 の規則に合うこと
 ```
 
@@ -93,12 +94,22 @@ Condition = { "kind": "oracle",  "id": string }          // 例: "UTV4-AC-097"�
 
 `checkRoadmap` が受け取る `catalog` は、呼び出し側が組み立てて注入する (検査を純粋に保つ)。
 
-- `oracleIds`: 宣言された検査の ID の集合。`docs/governance/candidates/ut-tdd-concept-v4-acceptance.md` の `UTV4-AC-NNN` と、`docs/test-design/` の文書が表で宣言した ID (`AT-*`、`U-*`、`CANDIDATE-*` を含む)。宣言の収集は新設の `collectDeclaredCheckIds(docs) => Set<string>` が行う (§3.1)。`src/lint/oracle-test-trace.ts` の `ORACLE_ID` は `U|IT|ST|P|M` だけを対象にし `CANDIDATE-*` と `AT-*` を一致させないので、そのままは再利用できない。`collectDeclaredCheckIds` は、`U|IT|ST|P|M` の部分は同じ正規表現を使い (二重に定義しない)、`AT-*`、`CANDIDATE-` 接頭辞つき、`UTV4-AC-NNN` の収集を足す。
+- `oracleIds`: 宣言された検査の ID の集合。`docs/governance/candidates/ut-tdd-concept-v4-acceptance.md` の `UTV4-AC-NNN` と、`docs/test-design/` の文書が表で宣言した ID (`AT-*`、`U-*`、`CANDIDATE-*` を含む)。宣言の収集は新設の `collectDeclaredCheckIds(docs) => Set<string>` が行う (§3.1)。`src/lint/oracle-test-trace.ts` の `ORACLE_ID` は `U|IT|ST|P|M` だけを対象にし `CANDIDATE-*` と `AT-*` を一致させないので、そのままは再利用できない。`collectDeclaredCheckIds` は、`U|IT|ST|P|M` の部分は同じ正規表現を使い (二重に定義しない)、`AT-*`、`CANDIDATE-` 接頭辞つき、`UTV4-AC-NNN` の収集を足す。`AT-*`・`CANDIDATE-*`・`UTV4-AC-NNN` は、表の先頭のセルで宣言したものに限る (本文や箇条書きでの言及は数えない)。`U|IT|ST|P|M` の ID は、`oracle-test-trace.ts` と同じく文書中の出現を数える (同じ規則を二重に持たないため。2026-12-02 の改訂で明記)。
 - `cliCommands`: CLI に登録された command 名の集合。
 - `fileExists(path)`: repo の相対 path の file の有無。
 - `npmScripts`: `package.json` の `scripts` の key の集合。
 
-- canary の表と「版のはしご」は本 file の対象ではない (FR-081 が持つ項目に含まれない)。工程 ①〜⑪ への移し替えは Green の PR で行い、各工程の `exit` は、既に存在する AC の ID で書く。
+- canary の表と「版のはしご」は本 file の対象ではない (FR-081 が持つ項目に含まれない)。工程 ①〜⑪ への移し替えは Green の PR で行う。各工程の `exit` は `{kind: "oracle"}` だけで書き、`id` は `catalog.oracleIds` に宣言された ID (`UTV4-AC-NNN` と、test-design の表で宣言された `AT-*` など) とする。その工程の完了条件を表す検査を選ぶ。撤回された要件の AC や、工程の一部しか受けない AC で埋めない。
+
+**改訂 (2026-12-02、#2084 の Green の review r1)**: 改訂前は「既に存在する AC の ID」(`UTV4-AC-NNN` だけ) と書いていた。しかし台帳の AC は FR 単位であり、リリース・移行の工程の完了 (公開・投入など) を受ける AC はほとんど無い。そのため、§3.3 の `catalog.oracleIds` (元から `AT-*` を含む) に揃えた。宣言の収集は、表の先頭のセルの宣言に限る (§3.3。本文や箇条書きでの言及は宣言ではない)。工程の出口と親 Issue は次のとおりとする (README の「結論：工程 ①〜⑪」と各工程の親 Issue に基づく)。
+
+| 工程 | 親 Issue | 出口 (`exit` の oracle) |
+|---|---|---|
+| ① | #946 | `AT-DIST-003` (L12 `L12-pack-internal-canary-test-design.md`。公開 asset からの受入) |
+| ④ | #2196 | `UTV4-AC-079`、`UTV4-AC-082`、`UTV4-AC-083` (README の canary.16 → 0.3.0 の行が名指しする ④ の出口) |
+| ⑪ | #2197 | `AT-ROADMAP-S11-001` (対の L7 §7 で宣言する) |
+
+その他の工程の出口と親 Issue は、Green の PR が同じ規則で選び、その PR の review で判定する。親 Issue 同士は祖先・子孫の関係にしない (子孫の集計が二重になるため)。v4 全体の親 #530 は、どの工程の `parent_issue` にもしない。
 
 ## 3.1 契約上の関数シグネチャ
 
