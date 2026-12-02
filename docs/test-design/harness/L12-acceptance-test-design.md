@@ -78,7 +78,7 @@ updated: 2026-07-09
 | **AT-FR-11-03** | AC-FR-11-03 (debt 閾値超過) | debt 30 件超過 → readiness warn / 起票続行可 | vitest readiness test |
 | **AT-FR-12-01** | AC-FR-12-01 (skill 推奨) | layer=L3 → L3-injection.yaml 5 skill 推奨 + 根拠ログ | vitest skill suggest test |
 | **AT-FR-12-02** | AC-FR-12-02 (yaml 不在) | L3-injection.yaml なし → fail-close error | vitest skill suggest test |
-| **AT-FR-12-03** | AC-FR-12-03 (skill override) | skill_override 指定 → 推奨より優先 + TL の判断を audit に記録 | vitest skill suggest test |
+| **AT-FR-12-03** | AC-FR-12-03 (skill override) | skill_override 指定 + TL の signoff 記録 (fixture) あり → 推奨より優先し、その signoff を audit に記録する。TL の signoff 記録の無い override は優先しない (AC-FR-12-03 の人間判断点は signoff 記録の有無で検証し、判断そのものは受入の手順に含めない) | vitest skill suggest test |
 | **AT-FR-13-01** | AC-FR-13-01 (Forward next) | G3 pass 後 → `ut-tdd next` で L4 提示 | vitest next test |
 | **AT-FR-13-02** | AC-FR-13-02 (G3 未通過 L4 block) | G3 未通過で L4 PLAN 起票 → fail-close | vitest plan + gate test |
 | **AT-FR-13-03** | AC-FR-13-03 (Incident 並行例外) | L3 中に Incident troubleshoot PLAN → 許可 + audit | vitest plan test |

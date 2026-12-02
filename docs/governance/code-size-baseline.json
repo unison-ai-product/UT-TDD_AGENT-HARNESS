@@ -114,7 +114,7 @@
   "tests/snapshot-runner-lifecycle.test.ts": { "lines": 573, "functionExcess": null },
   "tests/spec-ir-projections.test.ts": { "lines": 945, "functionExcess": null },
   "tests/state-channel-consolidation.test.ts": { "lines": 2737, "functionExcess": null },
-  "tests/support/pack-internal-canary.ts": { "lines": 600, "functionExcess": null },
+  "tests/support/pack-internal-canary.ts": { "lines": 585, "functionExcess": null },
   "tests/team-model-policy.test.ts": { "lines": 750, "functionExcess": null },
   "tests/team-run.test.ts": { "lines": 535, "functionExcess": null },
   "tests/token-tracker.test.ts": { "lines": 869, "functionExcess": null },
