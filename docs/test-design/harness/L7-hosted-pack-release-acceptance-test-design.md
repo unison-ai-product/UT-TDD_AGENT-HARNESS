@@ -32,7 +32,7 @@ issue: 961
 
 ## oracle
 
-`U-HPR-025` は #1897 の committed build-input 照合を担当する。登録済みの関数 Red `tests/pack-build-input-binding-red.test.ts` は固定 source commit の `selectPackBuildInputs` による選定、双方の committed blob OID の照合、拒否理由と一致時の両 SHA・件数・path ごとの両 OID と判定を検証する。同 oracle の workflow 結合検査は、正本 `docs/templates/github/common/pack-release-acceptance.yml` の `v*-canary.*` tag push と `workflow_dispatch` が通る build 経路を対象にし、下表の package 呼び出しと run 証跡を観測する。この結合検査は未実装。残る 36 件は候補とする。
+`U-HPR-025` は #1897 の committed build-input 照合を担当する。登録済みの関数検査 `tests/pack-build-input-binding-red.test.ts` は固定 source commit の `selectPackBuildInputs` による選定、双方の committed blob OID の照合、拒否理由と一致時の両 SHA・件数・path ごとの両 OID と判定を検証する。同 oracle の workflow 結合検査は、正本 `docs/templates/github/common/pack-release-acceptance.yml` の `v*-canary.*` tag push と `workflow_dispatch` が通る build 経路を対象にし、下表の package 呼び出しと run 証跡を観測する。この結合検査は未実装。残る 36 件は候補とする。
 
 | oracle ID | 1 軸の変異 / Given・When | 期待する観測結果 |
 | --- | --- | --- |
@@ -86,7 +86,7 @@ PASS かつ同一 tag/Pack C2/source SHA に束縛される場合のみ run を�
 
 ## 実行可能 test への昇格
 
-`U-HPR-025` は、後続の #961 hosted workflow Red で上記の結合検査を同 ID の focused workflow/orchestrator assertion として登録する。正負両方で package 呼び出しの有無・順序と run 証跡の保存内容を検証した時点で結合範囲の昇格を完了する。関数 Red の登録だけでは結合範囲を完了扱いにしない。
+`U-HPR-025` は、後続の #961 hosted workflow Red で上記の結合検査を同 ID の focused workflow/orchestrator assertion として登録する。正負両方で package 呼び出しの有無・順序と run 証跡の保存内容を検証した時点で結合範囲の昇格を完了する。関数検査の登録だけでは結合範囲を完了扱いにしない。
 
 残る候補は同番号の `U-HPR-*` assertion として workflow contract check または
 focused workflow/orchestrator test に昇格する。静的検査は実 workflow source の
