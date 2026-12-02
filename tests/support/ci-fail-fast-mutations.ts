@@ -1,12 +1,37 @@
 import {
+  asArray,
   clone,
   ex,
   installGateMethod,
   installNeedsMethod,
   SUMMARY_TEXT,
 } from "./ci-fail-fast-fixture.ts";
-import { type Workflow, workflow } from "./ci-job-split-fixture.ts";
+import { workflow as realWorkflow, type Workflow } from "./ci-job-split-fixture.ts";
 import { HEAVY, LIGHT } from "./ci-unit-selection-fixture.ts";
+
+/**
+ * Green の機構 (heavy 単位の needs と if、集約の summary・shadow・受け入れの step) を除いた基準の workflow。
+ * 正常例と変異は、止める機構が無い状態から組む。実 workflow が契約を満たすことは oracle 013・022・023 が判定する。
+ */
+export function baselineWorkflow(parsed: Workflow = realWorkflow): Workflow {
+  const wf = clone(parsed);
+  for (const h of HEAVY) {
+    const job = wf.jobs[h];
+    if (!job) continue;
+    job.needs = asArray(job.needs).filter((n) => !(LIGHT as readonly string[]).includes(n));
+    if (job.needs.length === 0) delete job.needs;
+    delete job.if;
+  }
+  const aggregate = wf.jobs["harness-check"];
+  if (aggregate?.steps)
+    aggregate.steps = aggregate.steps.filter(
+      (st) =>
+        !/ci-unit-selection/.test(st.run ?? "") &&
+        !(st.name ?? "").startsWith("summary (lightweight"),
+    );
+  return wf;
+}
+const workflow = baselineWorkflow();
 
 // 013 の判定 (failFastViolations) の健全性のための、同じ挙動の別の綴りの正常例と、L7 の変異。
 

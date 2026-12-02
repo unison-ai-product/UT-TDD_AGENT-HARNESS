@@ -20,14 +20,19 @@ import {
   installStep,
   shadowViolations,
 } from "./support/ci-fail-fast-fixture.ts";
-import { equivalentMethods, failFastMutations } from "./support/ci-fail-fast-mutations.ts";
+import {
+  baselineWorkflow,
+  equivalentMethods,
+  failFastMutations,
+} from "./support/ci-fail-fast-mutations.ts";
 import { runAggregateGate } from "./support/ci-job-split-aggregate.ts";
-import { workflow } from "./support/ci-job-split-fixture.ts";
 import { HEAVY, LIGHT, UNITS } from "./support/ci-unit-selection-fixture.ts";
 import { classifyWith, loadModule, MODULE_PATH } from "./support/ci-unit-selection-load.ts";
 import { loadIfPresent, moduleLoadState } from "./support/human-free-acceptance-fixtures.ts";
 import { workspaceRead } from "./support/workspace-roots.ts";
 
+/** Green の機構を除いた基準の workflow (実 workflow の判定は oracle 013・022・023)。 */
+const workflow = baselineWorkflow();
 const NODE_STEP =
   "node src/cli.ts github ci-unit-selection --admit --expected tests/fixtures/ci/expected.json";
 const allSuccess = () =>
@@ -58,7 +63,7 @@ describe("Issue #2115 Red: fixture の健全性と既存の挙動の固定", () 
         expect(failFastViolations(mutated).length, name).toBeGreaterThan(0);
     }, 300_000);
 
-  it("013: 現行の workflow は、Windows の strategy は契約どおりで、止める機構と summary が無い", () => {
+  it("013: 基準の workflow は、Windows の strategy は契約どおりで、止める機構と summary が無い", () => {
     const violations = failFastViolations(workflow);
     expect(violations).toEqual(
       expect.arrayContaining(["no_fail_fast_mechanism", "summary_missing"]),

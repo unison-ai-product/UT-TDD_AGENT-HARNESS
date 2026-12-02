@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parse as parseYaml } from "yaml";
+import { FAIL_FAST_IF, FAIL_FAST_IF_CLASSIFY } from "../../src/lint/github-ci-windows-shard.ts";
 import { workspaceRead } from "./workspace-roots.ts";
 
 export type ManifestEntry = {
@@ -121,6 +122,13 @@ function conditionRuns(
     .replace(/^\$\{\{\s*|\s*\}\}$/g, "")
     .trim();
   if (expression === "always()") return true;
+  // fail-fast (L6 ci-unit-selection §10.1): 実行計画は、軽量 2 単位が success の run を前提にする
+  if (
+    [FAIL_FAST_IF, FAIL_FAST_IF_CLASSIFY].some(
+      (c) => c.replace(/^\$\{\{\s*|\s*\}\}$/g, "").trim() === expression,
+    )
+  )
+    return true;
   if (expression === "github.event_name == 'pull_request'") return event === "pull_request";
   if (expression === 'github.event_name == "pull_request"') return event === "pull_request";
   const laneMatch = expression.match(

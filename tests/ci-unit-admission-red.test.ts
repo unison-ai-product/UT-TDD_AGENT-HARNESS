@@ -7,7 +7,7 @@
  * fixture の健全性は `ci-unit-selection-health.test.ts`。
  *
  * 実装の module (`src/github/ci-unit-selection.ts`: `deriveUnitSelection`、`admitUnitRun`) と、軽量単位の失敗で重い単位を止める
- * workflow の構造は未実装なので、oracle の本体は `it.fails` (期待 Red)。Green の PR で `it.fails` を `it` に戻す。
+ * workflow の構造は未実装なので、oracle の本体は Green の PR (#2178) で `it.fails` から `it` に戻した。
  * Red の理由は「未実装」に固定する: 関数が存在しないこと (module が在るのに読めないときは例外を伝える) と、
  * workflow に機構が無いことで落ちる。判定が空振りしないことは、参照実装と変異による通常 test で示す。
  */
@@ -405,7 +405,7 @@ describe("Issue #2115 Red: 単位の結果の受け入れと workflow の構造 
     }
   });
 
-  it.fails("CANDIDATE-U-CISPLIT-013 (AC-077 外、FR-064 本文): 軽量単位の失敗で重い単位を止める構造", () => {
+  it("CANDIDATE-U-CISPLIT-013 (AC-077 外、FR-064 本文): 軽量単位の失敗で重い単位を止める構造", () => {
     check013(workflow);
   });
 
@@ -416,9 +416,10 @@ describe("Issue #2115 Red: 単位の結果の受け入れと workflow の構造 
     ["022", "(j) 影響ありの単位を回さない"],
     ["023", "shadow mode の不変条件"],
   ] as const)
-    it.fails(`CANDIDATE-U-CISPLIT-${id} ${title}`, async () => {
+    it(`CANDIDATE-U-CISPLIT-${id} ${title}`, async () => {
       const check = checks[id];
       if (!check) throw new Error(`fixture: no check for ${id}`);
-      check(await loadImpl());
+      const impl = await loadImpl();
+      expect(() => check(impl)).not.toThrow();
     });
 });

@@ -28,6 +28,10 @@
 # orchestrator の lane 誤予測を招いた実害への countermeasure)。
 # biome lint と branch-type guard は lane に依らず常に実行する。doc lane では代わりに
 # readability / rule-drift のみを実行する (doc-lane checks step)。
+# lane の判定 (doc / full) は pull_request にだけ適用する。push / workflow_dispatch / schedule など
+# それ以外の event は、diff の範囲に依らず lane を full に固定する (L6 ci-unit-selection §10.2)。
+# 軽量単位 (pr-discipline / static) の 2 つがそろって success になるまで、pull_request では重い単位
+# (linux / windows / node-generation-*) を起動しない (needs 方式の fail-fast、L6 §10.1、権限変更なし)。
 # 集約 job (`harness-check`) は変更種別に依らず常に生成され (`if: always()`)、skip 可能な
 # step の allowlist は `src/lint/github-ci-policy.ts` の `checkLaneSkipSafety` が fail-close 検査する
 # (PLAN-RECOVERY-15 の aggregate 契約は不変)。
@@ -191,7 +195,8 @@ jobs:
         run: node src/cli.ts audit quality --include-tests --limit 20
 
   harness-check-linux:
-    needs: [classify]
+    needs: [classify, harness-check-pr-discipline, harness-check-static]
+    if: ${{ always() && needs.classify.result == 'success' && (github.event_name != 'pull_request' || (needs.harness-check-pr-discipline.result == 'success' && needs.harness-check-static.result == 'success')) }}
     runs-on: ubuntu-latest
     steps:
       - name: checkout
@@ -250,6 +255,8 @@ jobs:
   # ため toolchain scope に絞る。ここで顕在化した Windows 固有 Red の修正は個別 PLAN / debt route
   # へ分離する (PLAN-L7-448 スコープ 2)。
   harness-check-windows:
+    needs: [harness-check-pr-discipline, harness-check-static]
+    if: ${{ always() && (github.event_name != 'pull_request' || (needs.harness-check-pr-discipline.result == 'success' && needs.harness-check-static.result == 'success')) }}
     runs-on: windows-latest
     strategy:
       fail-fast: false
@@ -345,6 +352,8 @@ jobs:
   # on both supported OSes. These jobs are separate from the harness legs so a
   # harness-only success cannot masquerade as Node generation evidence.
   node-generation-linux:
+    needs: [harness-check-pr-discipline, harness-check-static]
+    if: ${{ always() && (github.event_name != 'pull_request' || (needs.harness-check-pr-discipline.result == 'success' && needs.harness-check-static.result == 'success')) }}
     runs-on: ubuntu-latest
     steps:
       - name: checkout
@@ -377,6 +386,8 @@ jobs:
           if-no-files-found: error
 
   node-generation-windows:
+    needs: [harness-check-pr-discipline, harness-check-static]
+    if: ${{ always() && (github.event_name != 'pull_request' || (needs.harness-check-pr-discipline.result == 'success' && needs.harness-check-static.result == 'success')) }}
     runs-on: windows-latest
     steps:
       - name: checkout
@@ -474,3 +485,30 @@ jobs:
 
       - name: admit Windows shard evidence
         run: node scripts/windows-ci-shard-aggregate.mjs --evidence-dir "$RUNNER_TEMP/windows-ci-evidence"
+
+      # fail-fast (L6 ci-unit-selection §10.1): 軽量単位の失敗で重い単位を起動しなかった run を、重い単位自身の flaky と読み間違えない。
+      - name: summary (lightweight unit failure)
+        if: ${{ always() }}
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          LIGHT_PR_DISCIPLINE: ${{ needs.harness-check-pr-discipline.result }}
+          LIGHT_STATIC: ${{ needs.harness-check-static.result }}
+        run: |
+          if [ "$EVENT_NAME" = "pull_request" ] && { [ "$LIGHT_PR_DISCIPLINE" = "failure" ] || [ "$LIGHT_STATIC" = "failure" ]; }; then
+            echo "軽量単位の失敗による cancel: 重い単位 (linux / windows / node-generation) は起動していない。重い単位自身の flaky ではない。" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      # 選択案の記録 (shadow mode、L6 ci-unit-selection §12.1・§14)。実行する単位は常に全単位で、記録を書くだけである。
+      - name: record unit selection (shadow, never enabled)
+        if: ${{ always() }}
+        env:
+          NEEDS_JSON: ${{ toJSON(needs) }}
+        run: node scripts/ci-unit-selection.mjs --shadow --out "$RUNNER_TEMP/unit-selection-record.json"
+
+      # 単位の結果の受け入れ (L6 ci-unit-selection §13)。deny は集約 job を失敗させる。
+      # 実行記録と期待 (件数の判定) は G2 (#2179) が供給する。
+      - name: admit unit results (exact head, run, attempt)
+        if: ${{ always() }}
+        env:
+          NEEDS_JSON: ${{ toJSON(needs) }}
+        run: node scripts/ci-unit-selection.mjs --admit

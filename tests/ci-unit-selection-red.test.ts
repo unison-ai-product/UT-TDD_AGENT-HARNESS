@@ -6,7 +6,7 @@
  *
  * 実装の module (`src/github/ci-unit-selection.ts`: `deriveUnitSelection`、`admitUnitRun`、
  * `buildEquivalenceRecord`) と、軽量単位の失敗で重い単位を止める workflow の構造は未実装なので、
- * oracle の本体は `it.fails` (期待 Red)。Green の PR で `it.fails` を `it` に戻す。
+ * oracle の本体は Green の PR (#2178) で `it.fails` から `it` に戻した。
  *
  * Red の理由を「未実装」に固定する仕組み:
  * - 各 oracle の判定は `checkNNN(impl)` に切り出し、通常の test で、参照実装 (fixture) は合格し、
@@ -365,9 +365,10 @@ describe("Issue #2115 Red: 影響導出と一致の証跡 (FR-064 / AC-077 (a)�
     ["017", "(d) stable への昇格"],
     ["018", "(e) 一致が示された後の文書だけの変更"],
   ] as const)
-    it.fails(`CANDIDATE-U-CISPLIT-${id} ${title}`, async () => {
+    it(`CANDIDATE-U-CISPLIT-${id} ${title}`, async () => {
       const check = checks[id];
       if (!check) throw new Error(`fixture: no check for ${id}`);
-      check(await loadImpl());
+      const impl = await loadImpl();
+      expect(() => check(impl)).not.toThrow();
     });
 });
