@@ -70,8 +70,9 @@ describe("local vitest worker cap: block E", () => {
       const local = await loadConfigMaxWorkers("");
       t.expect(typeof local).toBe("number");
       t.expect(local).toBe(resolve({ env: { CI: "" }, cpuCount: availableParallelism() }));
+      // CI 側も純関数の値と比べる。CI の値そのもの (undefined) は 033 が見る (テスト設計 §4.4b、r1 の FLAG)。
       const ci = await loadConfigMaxWorkers("true");
-      t.expect(ci).toBeUndefined();
+      t.expect(ci).toBe(resolve({ env: { CI: "true" }, cpuCount: availableParallelism() }));
     },
   );
 });
