@@ -56,8 +56,8 @@ AC-097 は、(a)〜(d) が全て fail し、正しい正本が pass するとき
 | `CANDIDATE-U-RMAP-014` | CI での失敗の伝播 | 入力: `.github/workflows/harness-check.yml` と、`001`〜`007` の各 fixture での `roadmap check` の終了符号。期待: (i) `roadmap check` を呼ぶ step と job に `continue-on-error` が無い、step の `run` が失敗を握りつぶさない (`set +e` や、末尾に `true` を足して終了符号を常に成功にする記述を含まない)、step に条件付きの skip (`if:`) が無い。(ii) 集約の job `harness-check` の `needs` に static job が含まれ、集約が static job の失敗で失敗する。(iii) `001`〜`005` の各違反の fixture は終了符号 1、`007` (i) は 3、`007` (ii) は 4 で、いずれも 0 でない (CI の step が失敗する)。反例: `continue-on-error: true`、末尾に `true` を足す記述、条件付き skip、集約の `needs` から外れる、照会不能が終了符号 0 |
 | `CANDIDATE-U-RMAP-015` | status の障害時 | 入力: (i) GitHub を読めない fixture で、事前に取得した保存結果 (`.ut-tdd/cache/roadmap-status.json`、取得時刻つき) がある、(ii) 読めず、保存結果が無い初回。期待: (i) は保存結果を `stale: true` と元の取得時刻つきで出し、終了符号 0、(ii) は file の内容だけ (`members: null`、`stale: true`、`snapshot: "none"`) を出し、終了符号 0。どちらも tracked な file を変えない。反例: 読めないとき終了符号が非 0、保存結果が無いのに子孫の件数を捏造する、古い結果を `stale` なしで出す |
 | `CANDIDATE-U-RMAP-012` | 工程 id の重複・未定義の依存 | 入力: (i) `S02` を 2 回置く、(ii) `S03` が `depends_on: ["S99"]`。期待: (i) は `RM-ID-DUP`、(ii) は `RM-DEP-UNKNOWN`。終了符号 1。反例: 重複を許す、未定義の依存を無視する |
-| `CANDIDATE-U-RMAP-016` | 宣言された検査 ID の収集 | 入力: repo の実際の文書に対して `collectDeclaredCheckIds` を流す。期待: 結果に、`UTV4-AC-097` (acceptance 台帳)、`AT-CANARY-UPGRADE-005` (L12 の表の宣言)、本書 §7 の表で宣言した ⑪ の受入、`U-RTUPD-001` (L7 の正式な宣言)、`CANDIDATE-U-RMAP-001` (本書の宣言) が全て含まれる。`U|IT|ST|P|M` の部分は `oracle-test-trace.ts` の `ORACLE_ID` の結果と一致する。箇条書きや本文で触れただけの `AT-*` は集めない。反例: `AT-*` や `CANDIDATE-` を取りこぼす、`ORACLE_ID` と別の規則で `U-*` を数える、表で宣言していない `AT-*` を宣言として扱う |
-| `CANDIDATE-U-RMAP-013` | 実 file の pass | 入力: repo の `docs/governance/roadmap.json` (実装 Green の PR が置く、工程 ①〜⑪)。期待: `loadRoadmap` と `checkRoadmap` が違反なし (実 acceptance 台帳に対して)。各工程の `exit` は `oracle` だけで、`catalog.oracleIds` に宣言された ID を指す。L6 §3 の末尾の表の出口 (①・④・⑪) を固定する。README の「現在地」の節が、`ut-tdd roadmap status` への参照に置き換わっている。反例: 実 file が検査に落ちる、README に手で保守する現在地の表が残る。(実 file が無い間は Red) |
+| `CANDIDATE-U-RMAP-016` | 宣言された検査 ID の収集 | 入力: repo の実際の文書に対して `collectDeclaredCheckIds` を流す。期待: 結果に、`UTV4-AC-097` (acceptance 台帳)、`AT-CANARY-UPGRADE-005` (L12 の表の宣言)、本書 §7 の表で宣言した工程の出口の受入、`U-RTUPD-001` (L7 の正式な宣言)、`CANDIDATE-U-RMAP-001` (本書の宣言) が全て含まれる。`U|IT|ST|P|M` の部分は `oracle-test-trace.ts` の `ORACLE_ID` の結果と一致する。`AT-*`・`CANDIDATE-*`・`UTV4-AC-NNN` のそれぞれについて、箇条書き・本文・表の 2 列目以降で触れただけのものは集めない (表の先頭のセルの宣言は集める)。反例: `AT-*` や `CANDIDATE-` を取りこぼす、`ORACLE_ID` と別の規則で `U-*` を数える、表で宣言していない `AT-*` を宣言として扱う |
+| `CANDIDATE-U-RMAP-013` | 実 file の pass | 入力: repo の `docs/governance/roadmap.json` (実装 Green の PR が置く、工程 ①〜⑪)。期待: `loadRoadmap` と `checkRoadmap` が違反なし (実 acceptance 台帳に対して)。各工程の `exit` は `oracle` だけで、`catalog.oracleIds` に宣言された ID を指す。L6 §3 の末尾の表の出口 (①・④・⑪) を完全一致で固定する。README の「現在地」の節が、`ut-tdd roadmap status` への参照に置き換わっている。反例: 実 file が検査に落ちる、README に手で保守する現在地の表が残る。(実 file が無い間は Red) |
 
 ## 5. Red の順序
 
@@ -71,8 +71,10 @@ AC-097 は、(a)〜(d) が全て fail し、正しい正本が pass するとき
 
 ## 7. 工程の出口の受入 (2026-12-02 の改訂で追加)
 
-ロードマップの工程の出口のうち、要件の AC (`UTV4-AC-NNN`) も既存の受入 (`AT-*`) も受けないものを、ここで宣言する。手順は人の運用を含むため、機械検証は無い。
+ロードマップの工程の出口のうち、要件の AC (`UTV4-AC-NNN`) や既存の受入 (`AT-*`) だけでは工程全体を受けないものを、ここで宣言する。手順は人の運用を含むため、機械検証は無い。
 
 | 受入 ID | 工程 | 手順と合格条件 | 機械検証 |
 |---|---|---|---|
+| `AT-RMAP-S01-001` | ① 現行のリリースパックを出す (親 #946) | README の ① の完了条件 3 点を全部確かめる。(1) canary.6 が公開されている (公開記録)。(2) その公開 tag の asset から、`L12-pack-internal-canary-test-design.md` の配布受入 (015〜019) と、SessionStart の起動性能の受入 (`L7-session-start-order-test-design.md`) が PASS している。(3) #418 が close されている。合格条件: 3 点の証跡 (公開記録、受入の記録、#418 の状態) が #946 にあり、別 tag の受入で代えていない | 無し (完了済みの工程の記録の照合。結果は #946 に記録する) |
+| `AT-RMAP-S04-001` | ④ 新ディレクトリ構成へ再編 (親 #2196) | canary.10 と canary.15 の **両方** を起点にして、再編後の版へ版上げする。合格条件: 両方の起点で、更新・保持の確認・rollback が成功する。片方の起点だけの成功は不合格 | 無し (起点ごとの実行記録を #2196 に記録する) |
 | `AT-RMAP-S11-001` | ⑪ 別プロジェクトの案件にチームで投入 (親 #2197) | 1.0.0 以降の Pack を、本 repo ではない別プロジェクトの repo に、2 人以上のチーム運用で導入する。Issue → PR → 非著者 family の review → `ut-tdd pr merge` の 1 周期を回す。合格条件: 導入先で setup と `doctor` が exit 0 で終わる。周期の PR に非著者の review の証跡と merge の記録が残る。導入と周期の記録が #2197 にある | 無し (運用での受入。結果は #2197 に記録する) |

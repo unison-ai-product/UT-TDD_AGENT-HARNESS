@@ -105,8 +105,8 @@ Condition = { "kind": "oracle",  "id": string }          // 例: "UTV4-AC-097"�
 
 | 工程 | 親 Issue | 出口 (`exit` の oracle) |
 |---|---|---|
-| ① | #946 | `AT-DIST-003` (L12 `L12-pack-internal-canary-test-design.md`。公開 asset からの受入) |
-| ④ | #2196 | `UTV4-AC-079`、`UTV4-AC-082`、`UTV4-AC-083` (README の canary.16 → 0.3.0 の行が名指しする ④ の出口) |
+| ① | #946 | `AT-RMAP-S01-001` (対の L7 §7。README の ① の完了条件 3 点 = canary.6 の公開、その公開 asset からの `AT-DIST-003` (015〜019) と `AT-835-008` の PASS、#418 の close を全部受ける) |
+| ④ | #2196 | `UTV4-AC-079`、`UTV4-AC-082`、`UTV4-AC-083` (README の canary.16 → 0.3.0 の行が名指しする ④ の出口) と `AT-RMAP-S04-001` (同じ行が加えて求める、canary.10 と canary.15 の両方を起点とする版上げの成功。対の L7 §7) |
 | ⑪ | #2197 | `AT-RMAP-S11-001` (対の L7 §7 で宣言する) |
 
 その他の工程の出口と親 Issue は、Green の PR が同じ規則で選び、その PR の review で判定する。親 Issue 同士は祖先・子孫の関係にしない (子孫の集計が二重になるため)。v4 全体の親 #530 は、どの工程の `parent_issue` にもしない。
