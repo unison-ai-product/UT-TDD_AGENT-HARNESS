@@ -78,7 +78,19 @@ issue: 2067
 2. 切り替え: 実際の版上げの経路 (consumer の runtime を入れ替える公式の更新) を実行する。版上げの実装の正しさは FR-071 / #930 の担当で、本書は再検証しない。ただし、**この実行で切り替えが成立したこと** は (a) の必須の前提とする (§5.2)。
 3. 切り替え後: 同じ session ID を再開して、1 と同じ 4 つの操作を起こす。
 
-判定は、各 tool use の結果と、host が返す hook の文言だけで行う。model の応答の内容は assert しない (非決定性を、assert を `session_id` と tool result に絞ることで抑える)。
+判定は、各 tool use の結果と、host が返す hook の文言で行う。公開後 E4 は §5.1.1 の実 guard 観測も必要とする。model の応答の内容は assert しない。
+
+**5.1.1 E4 の実 guard 観測 (#2163、設計)**
+
+公開後 E4 の 4 起動では、上記の tool result と登録済み guard 自身の判定を同じ tool use に結び付ける。本節は未実装の契約である。[control の決定](https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/1078#issuecomment-7337100456)
+
+- source では `.claude/hooks/work-guard.ts` と `.claude/hooks/agent-guard.ts`、consumer では登録済み bootstrap から `.ut-tdd/bin/ut-tdd.mjs hook <guard>` を経て動く compiled CLI を対象とする。両入口とも実 guard が決めた許可・拒否、stdout、stderr、exit code をそのまま返す。
+- runner は各起動に専用の空ディレクトリを新規作成し、`e4-run.json` に `runId`、`os`、`phase` とそのディレクトリの正規化済み絶対パスを記録する。このパスを子 host の環境変数 `UT_TDD_E4_HOOK_EVIDENCE_DIR` に渡す。未設定・空の場合は既存経路へ直接進む。観測に伴う時計の読み取り、ファイル操作、timer、追加出力は 0 回とする。
+- opt-in 時は実ディレクトリと起動記録のパス・対象を照合する。書き込み先はこのディレクトリ直下に限る。既存の consumer `.ut-tdd/` 配下、`harness.db`、リンクやジャンクションを介した別の場所は対象外とする。runner は自分が予約した run・OS・phase の値を独立に保持する。
+- guard は判定処理の入口と出口で時刻を測り、既存の終了処理に渡す判定と exit code を採る。1 invocation につき 1 件の完了 JSON を排他的に新規作成する。ファイル名は invocation ごとに生成し、stdin の値をパスに用いない。記録する項目は `runId`、`os`、`phase`、`guard`、stdin の実 `tool_use_id` に由来する `toolUseId`、`startedAt` と `endedAt`（Unix 時刻、ミリ秒）、その差 `elapsedMs`、`decision`、`exitCode`、規定の拒否文言の照合に必要な最小の `message` に限る。本文、認証情報、ファイルパスを含む生の tool input や stderr 全文は保存しない。
+- 宛先不正・書き込み失敗でも実 guard の結果を返す。ID の欠落、強制終了、途中書き込みのときは照合できる完了記録が存在しない。runner は予約済みの対象と実 session の tool ID に対して完了記録が一意かを確かめ、欠落・重複・不一致を E4 未達として返す。
+
+観測対応の旧版を選ぶ条件は [L12 §6](../../../test-design/harness/L12-consumer-runtime-upgrade-acceptance-test-design.md) が定める。005B の強制 timeout と host 終了の検査は本書 §6 が扱う。
 
 **5.2 証跡**
 
@@ -182,7 +194,7 @@ AC-101 (a) を「CI が green」で達成と書いてはならない。(a) は�
 - **I5**: 外側の上限 timeout を超える実行は hang しない。証跡の取得が未完なら `cli_run_timeout` の fail、取得が完了した後なら合否に含めず `process_exit` を未検証と記録する。
 - **I6**: 手元 gate の証跡 (CLI の版・command・exit code・session ID・各判定) が 1 つでも欠ければ合格にしない。
 - **I7**: 未検証の確認 (証跡の取得後に打ち切った process の終了を含む) は合格として数えない。ただし打ち切りそのものは合否に含めない。
-- **I8**: 本書の機構は hook を変更しない。hook の判定・予算・Git の起動は、`hook-timeout-budget.md` と `hook-git-optional-locks.md` が所有する。
+- **I8**: 本書の機構は hook の判定を差し替えず、shim を模擬しない。§5.1.1 の opt-in 観測だけを実 guard に追加できる。hook の判定・予算・Git の起動は、`hook-timeout-budget.md` と `hook-git-optional-locks.md` が所有する。
 
 ## 10. 未決事項と実測が要る点
 

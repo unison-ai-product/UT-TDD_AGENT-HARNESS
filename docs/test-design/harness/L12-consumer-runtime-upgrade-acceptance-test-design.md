@@ -102,6 +102,8 @@ VS Code 前提の項目は次のとおり扱う。
 
 ## 6. 公開後の E4 (2026-12-02、Issue #2163)
 
+**旧版の選定条件**　登録済みの work-guard と agent-guard がともに E4 証跡を記録できる最初の公開版を、公開記録から特定する。起動 1 の旧版には、その最初の対応公開版より後に公開された対応版を使う。更新先はさらに後の対応公開版とする。run の証跡に、最初の対応公開版・選んだ旧版・更新先の各 exact tag と、それぞれを特定した公開記録を残す。この条件を満たす組が存在しない間は、理由を添えて E4 を「未実施」と記録し、provider 起動数を 0 とする。[control の決定](https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/1078#issuecomment-7337100456)
+
 [control の決定](https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/1078#issuecomment-7332878535) により、E4 は公開完了後に行う Windows の独立した solo run とする。control が独立に指定した公開済みの exact tag と canonical source comment URL、および独立に供給された公開記録の写しを受け取り、正式 Release 本文の公開記録へのポインタが指定 URL と一致することを確かめる。[公開記録の照合契約](L12-pack-internal-canary-test-design.md) に従って tag、Release URL、Pack C1/C2、5 asset の実際の bytes と SHA-256、manifest、外部 consumer anchor を照合し、欠落・不一致なら導入前に停止する。公開前の 005B は独立した検査であり、4 起動の上限を維持する。
 
 拡張同梱の `claude.exe` を Windows の disposable consumer で `-p` と `--max-turns 2` を指定して直接起動し、consumer の `.claude/settings.json` を読ませる。[L6 の起動予算](../../design/harness/L6-function-design/hosted-pack-release-acceptance.md) に従い、各起動直前に run・OS ごとの通算枠を予約する。再試行前の使用数を確認できない場合や 5 回目の要求は起動前に拒否する。次の順で、前の process が終了してから次を起動する。
@@ -112,6 +114,8 @@ VS Code 前提の項目は次のとおり扱う。
 | 2 | main root を公開対象版に切り替える。consumer の hook cache と生成物を cold 条件にし、起動 1 の ID で `--resume` する。同一 session の再開と cold 計測をこの 1 起動で行う。 |
 | 3 | 更新後の runtime で warm 1 を行う。 |
 | 4 | 更新後の runtime で warm 2 を行う。 |
+
+各起動の直前に、runner は当該 run・OS・phase 専用の証跡ディレクトリを準備し、起動する host に `UT_TDD_E4_HOOK_EVIDENCE_DIR` を渡す。終了後、その起動で登録済み guard 自身が書いた完了記録を読み、実 session の tool use と result に tool ID で対応付ける。4 起動の各回で、4 操作の guard、判定・拒否文言、実 exit、開始・終了と所要時間を照合する。欠落、重複、未完了、別の run・phase・tool ID の記録は未達とし、取得済みの証跡と理由を残す。[L6 の guard 観測契約](../../design/harness/L6-function-design/human-free-acceptance.md)・[L7 の回帰条件](L7-human-free-acceptance-test-design.md)
 
 旧版の起動を含む各回で、`Edit` の許可 (clean な file) と拒否 (別 lane の uncommitted file)、`Agent` の許可 (allowlist 内の type) と拒否 (allowlist 外の type) を実際の tool use と結果で照合する。各回の終了後に `.git/index.lock` が無いことを確認する。4 判定のいずれかが不足した場合、session ID が一致しない場合、起動が重複した場合、lock が残った場合は未達とする。2 turns で成立しない場合は取得できた証跡と不足した判定を control に返す。turn 上限は維持し、再試行でも通算起動数を戻さない。
 
