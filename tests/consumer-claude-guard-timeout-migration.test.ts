@@ -212,3 +212,16 @@ it("CANDIDATE-U-GUARDTIMEOUT-006: the legacy canary.7 argv shape with the canary
   expect(migrateCanary7ClaudeGuards(root)).toBe(false);
   expect(readFileSync(path, "utf8")).toBe(raw);
 });
+
+it("CANDIDATE-U-GUARDTIMEOUT-010: the canary.7 agent-guard message on the previous bootstrap at 60 is not a published form and is kept", () => {
+  const mixed = JSON.parse(canary11Settings) as RealSettingsFull;
+  const [agentHook] = guardHooks(mixed);
+  agentHook.statusMessage = "agent-guard: subagent allowlist/model enforcement";
+  const text = `${JSON.stringify(mixed, null, 2)}
+`;
+  const { root, path } = writeSettings(text);
+  expect(migrateCanary7ClaudeGuards(root)).toBe(true);
+  const [agentAfter, workAfter] = guardHooks(JSON.parse(readFileSync(path, "utf8")));
+  expect(agentAfter).toEqual(agentHook);
+  expect(workAfter.args).toEqual([...guardBootstrapHookArgs("work-guard")]);
+});
