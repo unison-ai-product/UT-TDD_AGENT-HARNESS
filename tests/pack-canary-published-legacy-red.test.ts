@@ -4,13 +4,13 @@ import {
   mkdirSync,
   mkdtempSync,
   readdirSync,
-  readFileSync,
   realpathSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
+import publishComment from "./fixtures/pack-canary-7-publish-comment.json" with { type: "json" };
 import { removeTestTree } from "./support/temp-tree.ts";
 
 const tag = "v0.2.0-canary.7";
@@ -23,10 +23,7 @@ const { main } = (await import(runnerPath)) as {
   main(argv: string[], deps: Record<string, unknown>): unknown;
 };
 
-const commentBody = readFileSync(
-  new URL("./fixtures/pack-canary-7-publish-comment.md", import.meta.url),
-  "utf8",
-);
+const commentBody = publishComment.body;
 
 const digestPair = (hex: string) => ({
   producer_sha256: `sha256:${hex}`,
@@ -79,6 +76,11 @@ describe("AT-DIST-003 historical canary.7 provenance", () => {
   it("binds the historical fixture to #946 and preserves the five published digest pairs", () => {
     expect(commentUrl).toBe(
       "https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/946#issuecomment-6077458038",
+    );
+    expect(publishComment.id).toBe(commentId);
+    expect(publishComment.html_url).toBe(commentUrl);
+    expect(createHash("sha256").update(commentBody, "utf8").digest("hex")).toBe(
+      "1a173ff869c932edca17766f2675be9c1b0e94d02387220dbde173de67319be5",
     );
     expect(release.body).not.toContain("publish-record:");
     expect(release.assets).toHaveLength(5);
@@ -137,12 +139,7 @@ describe("AT-DIST-003 historical canary.7 provenance", () => {
           ? commentUrl.replace(String(commentId), String(commentId + 1))
           : commentUrl;
       const readPublishedRelease = vi.fn(() => release);
-      const readPublishComment = vi.fn(() => ({
-        id: commentId,
-        html_url: commentUrl,
-        issue_url: "https://api.github.com/repos/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/946",
-        body: commentBody,
-      }));
+      const readPublishComment = vi.fn(() => publishComment);
       const readPublishedAsset = vi.fn((_id: number) => {
         throw new Error("historical public asset bytes unavailable in offline fixture");
       });

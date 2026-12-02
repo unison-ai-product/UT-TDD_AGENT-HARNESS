@@ -36,6 +36,7 @@ import {
   resolveReleaseArtifacts,
 } from "../../src/setup/release-artifact-resolver.ts";
 import { materializeReleaseArtifacts } from "../../src/setup/release-materializer.ts";
+import { readCanaryProducerResult } from "./pack-canary-producer-result.ts";
 import { writeSyntheticPrivacyDenylist } from "./privacy-denylist-home.ts";
 import { removeTestTree } from "./temp-tree.ts";
 
@@ -491,31 +492,7 @@ export async function createCanaryFixture(tag = CANARY_FIXTURE_TAG): Promise<Can
       // Keep a finite bound, but do not apply the short CLI bound to that nested build.
       300_000,
     );
-    if (producer.status !== 0)
-      throw new Error(
-        `distribution package failed: ${JSON.stringify({
-          status: producer.status,
-          signal: producer.signal,
-          error: producer.error
-            ? {
-                name: producer.error.name,
-                message: producer.error.message,
-                code: (producer.error as NodeJS.ErrnoException).code,
-              }
-            : null,
-          stdout: producer.stdout.slice(-4000),
-          stderr: producer.stderr.slice(-4000),
-        })}`,
-      );
-    const result = JSON.parse(producer.stdout) as {
-      ok: boolean;
-      tag: string;
-      sourceRevision: string;
-      assetDigests: Record<string, string>;
-      consumerAnchorDigest: string;
-    };
-    if (result.ok !== true || result.sourceRevision !== artifactCommit)
-      throw new Error(`unexpected producer result: ${producer.stdout}`);
+    const result = readCanaryProducerResult(producer, artifactCommit);
     selectExactCanaryAssets(result.tag, readdirSync(releaseDir), tag);
     const names = releaseArtifactFileNames(tag);
     const checksumBytes = readFileSync(join(releaseDir, names.consumerChecksum));
