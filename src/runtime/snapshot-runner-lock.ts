@@ -1,126 +1,322 @@
-// 契約形の stub (issue #1665 の Red、設計書保護 gate §10.3 手順 1')。
+// snapshot runner の同時実行の排他 (issue #1665) の公開の入口。
 // 契約: docs/design/harness/L6-function-design/snapshot-runner-lock.md と
-// snapshot-runner-lock-protocol.md。判定・測定・I/O の実装は Green の PR で入れる。
-// ここが返す値は fail-close の値だけで、成功を期待する oracle を偶然通さない。
+// snapshot-runner-lock-protocol.md (以下「手順書」)。
+// 判定は純関数が持ち (I9)、ファイル操作と process の観測は deps で注入する。
+// 型と定数は snapshot-runner-lock-model.ts、lock dir の読み書きは snapshot-runner-lock-store.ts にある。
 
-export interface ProcessIdentity {
-  pid: number;
-  startToken: string | null;
-}
-export type ProcessObservation = ProcessIdentity | null | "query_failed";
-export type Presence = true | false | "unknown";
-export interface SnapshotLockRecord {
-  schema: 1;
-  lockId: string;
-  runner: { pid: number; startToken: string };
-  repoRoot: string;
-  queuedAt: string;
-  generation: number | null;
-  acquiredAt: string | null;
-}
-export type SnapshotLockRead =
-  | { kind: "text"; text: string }
-  | { kind: "error"; code: string | null };
-export type SnapshotLockReadResult =
-  | { kind: "ok"; record: SnapshotLockRecord }
-  | { kind: "absent" }
-  | { kind: "unavailable"; reason: string };
-export type ClaimState = "live" | "stale";
-export interface SnapshotLockStepInput {
-  self: { lockId: string; queuedAt: string };
-  current: { generation: number; state: "free" | "live" | "stale" } | null;
-  waiters: { lockId: string; queuedAt: string; state: ClaimState }[];
-  waitedMs: number;
-  maxWaitMs: number;
-}
-export type SnapshotLockStep =
-  | { action: "attempt"; generation: number }
-  | { action: "wait" }
-  | { action: "give_up" };
-export type SnapshotLockMode = "skip_ci" | "nested" | "acquire";
-export type SnapshotLockAcquisition =
-  | { kind: "acquired"; lockId: string; generation: number; release: () => void }
-  | { kind: "nested"; generation: number }
-  | { kind: "skipped_ci" }
-  | { kind: "busy"; holder: SnapshotLockRecord | null; waitedMs: number; lockDir: string }
-  | { kind: "unavailable"; reason: string; lockDir: string };
-export interface SnapshotLockModeInput {
-  env: { CI?: string; UT_TDD_SNAPSHOT_LOCK_TOKEN?: string };
-  current: { record: SnapshotLockRecord; released: boolean } | null;
-  currentPresence: Presence | null;
-}
+import { randomUUID } from "node:crypto";
+import {
+  arrivalOrder,
+  type ClaimState,
+  isNonEmptyString,
+  type Presence,
+  type ProcessObservation,
+  type QueueEntry,
+  SNAPSHOT_LOCK_NOTICE_MS,
+  SNAPSHOT_LOCK_POLL_MS,
+  type SnapshotLockAcquisition,
+  type SnapshotLockDeps,
+  type SnapshotLockMode,
+  type SnapshotLockModeInput,
+  type SnapshotLockOptions,
+  type SnapshotLockRead,
+  type SnapshotLockReadResult,
+  type SnapshotLockRecord,
+  type SnapshotLockStep,
+  type SnapshotLockStepInput,
+} from "./snapshot-runner-lock-model.ts";
+import { SnapshotLockStore, type WalkResult } from "./snapshot-runner-lock-store.ts";
 
-export interface SnapshotLockIo {
-  mkdir(path: string): void;
-  writeFile(path: string, data: string): void;
-  rename(from: string, to: string): void;
-  link(existing: string, created: string): void;
-  readFile(path: string): string;
-  readdir(path: string): string[];
-  unlink(path: string): void;
-}
-export interface SnapshotLockDeps {
-  io: SnapshotLockIo;
-  presence(pid: number): Presence;
-  observeIdentity(pid: number): ProcessObservation;
-  now(): number;
-  sleep(ms: number): void;
-  write(line: string): void;
-  resolveMode(input: SnapshotLockModeInput): SnapshotLockMode;
-  interpretRead(read: SnapshotLockRead): SnapshotLockReadResult;
-  classify(
-    record: SnapshotLockRecord,
-    presence: Presence,
-    observed: ProcessObservation | "not_observed",
-  ): ClaimState;
-  decide(input: SnapshotLockStepInput): SnapshotLockStep;
-}
-export interface SnapshotLockOptions {
-  tmpRoot: string;
-  repoRoot: string;
-  env: { CI?: string; UT_TDD_SNAPSHOT_LOCK_TOKEN?: string };
-  maxWaitMs: number;
-}
+export type {
+  ClaimState,
+  Presence,
+  ProcessIdentity,
+  ProcessObservation,
+  SnapshotLockAcquisition,
+  SnapshotLockDeps,
+  SnapshotLockIo,
+  SnapshotLockMode,
+  SnapshotLockModeInput,
+  SnapshotLockOptions,
+  SnapshotLockRead,
+  SnapshotLockReadResult,
+  SnapshotLockRecord,
+  SnapshotLockStep,
+  SnapshotLockStepInput,
+} from "./snapshot-runner-lock-model.ts";
+export {
+  identityProbeDue,
+  SNAPSHOT_LOCK_DIR_NAME,
+  SNAPSHOT_LOCK_IDENTITY_PROBE_MS,
+  SNAPSHOT_LOCK_NOTICE_MS,
+  SNAPSHOT_LOCK_POLL_MS,
+  snapshotLockDir,
+} from "./snapshot-runner-lock-model.ts";
 
-export function resolveSnapshotLockMode(_input: SnapshotLockModeInput): SnapshotLockMode {
+// ---- 純関数 (I9) ----
+
+export function resolveSnapshotLockMode(input: SnapshotLockModeInput): SnapshotLockMode {
+  if (input.env.CI === "true") return "skip_ci";
+  const token = input.env.UT_TDD_SNAPSHOT_LOCK_TOKEN;
+  const current = input.current;
+  if (
+    token &&
+    current !== null &&
+    current.record.lockId === token &&
+    !current.released &&
+    input.currentPresence !== false
+  )
+    return "nested";
   return "acquire";
 }
+
 export function parseSnapshotLockWaitMs(
-  _raw: string | undefined,
+  raw: string | undefined,
 ): { ok: true; ms: number } | { ok: false; message: string } {
-  return { ok: false, message: "not implemented" };
+  if (raw === undefined || raw === "") return { ok: true, ms: 0 };
+  if (/^[0-9]+$/.test(raw)) {
+    const ms = Number(raw);
+    if (Number.isSafeInteger(ms)) return { ok: true, ms };
+  }
+  return {
+    ok: false,
+    message: `UT_TDD_SNAPSHOT_LOCK_WAIT_MS must be a non-negative decimal integer in milliseconds (got ${JSON.stringify(raw)})`,
+  };
 }
-export function presenceFromKill(_errorCode: string | null): Presence {
+
+export function presenceFromKill(errorCode: string | null): Presence {
+  if (errorCode === null || errorCode === "EPERM") return true;
+  if (errorCode === "ESRCH") return false;
   return "unknown";
 }
-export function snapshotLockDir(_tmpRoot: string): string {
-  return "";
+
+export function interpretSnapshotLockRead(read: SnapshotLockRead): SnapshotLockReadResult {
+  if (read.kind === "error") {
+    if (read.code === "ENOENT") return { kind: "absent" };
+    return { kind: "unavailable", reason: read.code ?? "UNKNOWN" };
+  }
+  let value: unknown;
+  try {
+    value = JSON.parse(read.text);
+  } catch {
+    return { kind: "unavailable", reason: "malformed" };
+  }
+  if (typeof value !== "object" || value === null)
+    return { kind: "unavailable", reason: "malformed" };
+  const record = value as Record<string, unknown>;
+  const runner = record.runner as Record<string, unknown> | null | undefined;
+  if (
+    record.schema !== 1 ||
+    !isNonEmptyString(record.lockId) ||
+    typeof runner !== "object" ||
+    runner === null ||
+    typeof runner.pid !== "number" ||
+    !Number.isInteger(runner.pid) ||
+    runner.pid <= 0 ||
+    !isNonEmptyString(runner.startToken)
+  )
+    return { kind: "unavailable", reason: "malformed" };
+  return { kind: "ok", record: value as SnapshotLockRecord };
 }
-export function interpretSnapshotLockRead(_read: SnapshotLockRead): SnapshotLockReadResult {
-  return { kind: "unavailable", reason: "not_implemented" };
-}
+
 export function classifySnapshotLockClaim(
-  _record: SnapshotLockRecord,
-  _presence: Presence,
-  _observed: ProcessObservation | "not_observed",
+  record: SnapshotLockRecord,
+  presence: Presence,
+  observed: ProcessObservation | "not_observed",
 ): ClaimState {
-  return "live";
+  if (presence === false) return "stale"; // K1
+  if (observed === null) return "stale"; // K2
+  if (
+    typeof observed === "object" &&
+    typeof observed.startToken === "string" &&
+    observed.startToken !== record.runner.startToken
+  )
+    return "stale"; // K3
+  return "live"; // K4
 }
-export function decideSnapshotLockStep(_input: SnapshotLockStepInput): SnapshotLockStep {
+
+export function decideSnapshotLockStep(input: SnapshotLockStepInput): SnapshotLockStep {
+  const head = [input.self, ...input.waiters.filter((waiter) => waiter.state === "live")].sort(
+    arrivalOrder,
+  )[0];
+  const attemptable = input.current === null || input.current.state !== "live";
+  if (attemptable && head?.lockId === input.self.lockId)
+    return {
+      action: "attempt",
+      generation: input.current === null ? 1 : input.current.generation + 1,
+    };
+  if (input.waitedMs >= input.maxWaitMs) return { action: "give_up" };
   return { action: "wait" };
 }
-export function identityProbeDue(_lastProbeMs: number | null, _nowMs: number): boolean {
-  return false;
-}
+
 export function snapshotStageEnv(
   env: NodeJS.ProcessEnv,
-  _acquisition: SnapshotLockAcquisition,
+  acquisition: SnapshotLockAcquisition,
 ): NodeJS.ProcessEnv {
-  return { ...env };
+  if (acquisition.kind !== "acquired") return { ...env };
+  return { ...env, UT_TDD_SNAPSHOT_LOCK_TOKEN: acquisition.lockId };
 }
+
+// ---- 取得と解放の手順 (手順書 §2) ----
+
+const holderOf = (walked: WalkResult): SnapshotLockRecord | null =>
+  walked.kind === "ok" && walked.generation > 0 && !walked.released ? walked.record : null;
+
+/** 現在の世代を読んだ後の mode の判定 (本体 §8)。lock dir に書かず、identity の port を呼ばない (I5)。 */
+function resolveAfterRead(
+  current: Extract<WalkResult, { kind: "ok" }>,
+  options: SnapshotLockOptions,
+  deps: SnapshotLockDeps,
+): SnapshotLockAcquisition | null {
+  const holder = holderOf(current);
+  const mode = deps.resolveMode({
+    env: options.env,
+    current: holder === null ? null : { record: holder, released: false },
+    currentPresence: holder === null ? null : deps.presence(holder.runner.pid),
+  });
+  if (mode === "skip_ci") {
+    deps.write("snapshot-lock: skipped reason=ci");
+    return { kind: "skipped_ci" };
+  }
+  if (mode === "nested") {
+    deps.write(
+      `snapshot-lock: nested generation=${current.generation} holder_pid=${holder?.runner.pid ?? ""}`,
+    );
+    return { kind: "nested", generation: current.generation };
+  }
+  return null;
+}
+
+function positionOf(self: QueueEntry, waiters: readonly QueueEntry[]): string {
+  const queue = [self, ...waiters].sort(arrivalOrder);
+  return `${queue.findIndex((entry) => entry.lockId === self.lockId) + 1}/${queue.length}`;
+}
+
+/** 手順 1: 自分の identity (I4)。startToken が文字列で得られなければ null (何も書かない)。 */
+function selfClaim(options: SnapshotLockOptions, deps: SnapshotLockDeps) {
+  const selfPid = options.pid ?? process.pid;
+  const identity = deps.observeIdentity(selfPid);
+  if (identity === null || identity === "query_failed" || !isNonEmptyString(identity.startToken))
+    return null;
+  const startToken = identity.startToken;
+  const startedMs = deps.now();
+  const self: QueueEntry = { lockId: randomUUID(), queuedAt: new Date(startedMs).toISOString() };
+  const recordOf = <G extends number | null>(generation: G) => ({
+    schema: 1 as const,
+    lockId: self.lockId,
+    runner: { pid: selfPid, startToken },
+    repoRoot: options.repoRoot,
+    queuedAt: self.queuedAt,
+    generation,
+    acquiredAt: generation === null ? null : new Date(deps.now()).toISOString(),
+  });
+  return { self, startedMs, recordOf };
+}
+
 export function acquireSnapshotLock(
   options: SnapshotLockOptions,
-  _deps: SnapshotLockDeps,
+  deps: SnapshotLockDeps,
 ): SnapshotLockAcquisition {
-  return { kind: "unavailable", reason: "not_implemented", lockDir: options.tmpRoot };
+  const store = new SnapshotLockStore(options.tmpRoot, deps);
+  const lockDir = store.lockDir;
+  const unavailable = (reason: string): SnapshotLockAcquisition => ({
+    kind: "unavailable",
+    reason,
+    lockDir,
+  });
+  if (deps.resolveMode({ env: options.env, current: null, currentPresence: null }) === "skip_ci") {
+    deps.write("snapshot-lock: skipped reason=ci");
+    return { kind: "skipped_ci" };
+  }
+  let current = store.walk();
+  if (current.kind === "unavailable") return unavailable(current.reason);
+  const early = resolveAfterRead(current, options, deps);
+  if (early !== null) return early;
+
+  const claim = selfClaim(options, deps);
+  if (claim === null) return unavailable("identity_unavailable");
+  const { self, startedMs, recordOf } = claim;
+  const prepared = store.prepare();
+  if (!prepared.ok) return unavailable(prepared.reason);
+
+  // 手順 2: 待つ場合は queue entry を公開する。
+  let queuePath: string | null = null;
+  if (options.maxWaitMs > 0) {
+    const published = store.publishQueue(recordOf(null));
+    if (!published.ok) return unavailable(published.reason);
+    queuePath = published.value;
+  }
+  const dropQueue = (): void => {
+    const path = queuePath;
+    queuePath = null;
+    if (path !== null) store.ignore(() => deps.io.unlink(path));
+  };
+  const finish = (result: SnapshotLockAcquisition): SnapshotLockAcquisition => {
+    dropQueue();
+    return result;
+  };
+
+  let announced = false;
+  let nextNotice = SNAPSHOT_LOCK_NOTICE_MS;
+  for (let first = true; ; first = false) {
+    if (!first) current = store.walk();
+    if (current.kind === "unavailable") return finish(unavailable(current.reason));
+    const holder = holderOf(current);
+    const state: SnapshotLockStepInput["current"] =
+      current.generation === 0
+        ? null
+        : {
+            generation: current.generation,
+            state: holder === null ? "free" : store.classify(holder),
+          };
+    const waiters = store.waiters(self.lockId);
+    if (!waiters.ok) return finish(unavailable(waiters.reason));
+    const waitedMs = deps.now() - startedMs;
+    const step = deps.decide({
+      self,
+      current: state,
+      waiters: waiters.value,
+      waitedMs,
+      maxWaitMs: options.maxWaitMs,
+    });
+
+    if (step.action === "attempt") {
+      const attempted = store.attempt(recordOf(step.generation));
+      if (attempted.kind === "unavailable") return finish(unavailable(attempted.reason));
+      if (attempted.kind === "taken") {
+        // 他者が先に作った番号。読まずに先の番号を試さず、その番号から walk を続ける (I3)。
+        store.markTaken(step.generation);
+        continue;
+      }
+      // 手順 5: holder になったら自分の queue entry を消し、hint を書く (どちらも失敗しても続ける)。
+      dropQueue();
+      const generation = step.generation;
+      store.writeHint(self.lockId, generation);
+      deps.write(
+        `snapshot-lock: acquired generation=${generation} waited_ms=${deps.now() - startedMs} lock=${lockDir}`,
+      );
+      return {
+        kind: "acquired",
+        lockId: self.lockId,
+        generation,
+        release: () => store.release({ lockId: self.lockId, generation }),
+      };
+    }
+    if (step.action === "give_up") return finish({ kind: "busy", holder, waitedMs, lockDir });
+
+    if (!announced) {
+      announced = true;
+      deps.write(
+        `snapshot-lock: waiting position=${positionOf(self, waiters.value)} holder_pid=${holder?.runner.pid ?? ""} lock=${lockDir}`,
+      );
+    }
+    deps.sleep(SNAPSHOT_LOCK_POLL_MS);
+    const waitedAfter = deps.now() - startedMs;
+    if (waitedAfter >= nextNotice) {
+      deps.write(
+        `snapshot-lock: still-waiting waited_ms=${waitedAfter} position=${positionOf(self, waiters.value)}`,
+      );
+      while (nextNotice <= waitedAfter) nextNotice += SNAPSHOT_LOCK_NOTICE_MS;
+    }
+  }
 }

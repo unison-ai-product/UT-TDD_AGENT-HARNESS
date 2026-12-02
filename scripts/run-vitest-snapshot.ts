@@ -6,17 +6,36 @@ import {
   cpSync,
   copyFileSync,
   existsSync,
+  linkSync,
   lstatSync,
   mkdirSync,
   readdirSync,
+  readFileSync,
   readlinkSync,
   realpathSync,
+  renameSync,
   rmSync,
+  unlinkSync,
+  writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { performance } from "node:perf_hooks";
 import { dirname, join, relative, win32 } from "node:path";
 import { resolveDefaultBranchRef } from "../src/git/default-branch.ts";
+import { observeProcessIdentity } from "../src/runtime/process-identity.ts";
+import {
+  acquireSnapshotLock,
+  classifySnapshotLockClaim,
+  decideSnapshotLockStep,
+  interpretSnapshotLockRead,
+  parseSnapshotLockWaitMs,
+  presenceFromKill,
+  resolveSnapshotLockMode,
+  type SnapshotLockAcquisition,
+  type SnapshotLockDeps,
+  type SnapshotLockOptions,
+  snapshotStageEnv,
+} from "../src/runtime/snapshot-runner-lock.ts";
 import { hashFileChunkedWithDiagnostics } from "../tests/support/chunked-hash.ts";
 
 function run(
@@ -505,6 +524,7 @@ export function runSnapshotTests(
   args = process.argv.slice(2),
   repoRoot = process.cwd(),
   getuid = process.getuid,
+  stageEnv: NodeJS.ProcessEnv = process.env,
 ): void {
   const parsedArgs = parseSnapshotRunnerArgs(args);
   if (parsedArgs.kind === "help") {
@@ -546,10 +566,10 @@ export function runSnapshotTests(
         assertSnapshotContentMatch(snapshotRoot, referenceRoot),
       );
     measureSnapshotStage("npm-ci", () =>
-      run(node, [npmCli, "ci", "--no-audit", "--no-fund"], snapshotRoot),
+      run(node, [npmCli, "ci", "--no-audit", "--no-fund"], snapshotRoot, stageEnv),
     );
     measureSnapshotStage("db-rebuild", () =>
-      run(node, ["src/cli.ts", "db", "rebuild"], snapshotRoot),
+      run(node, ["src/cli.ts", "db", "rebuild"], snapshotRoot, stageEnv),
     );
     measureSnapshotStage("copy-runtime-inputs", () =>
       copyReferenceRuntimeInputs(snapshotRoot, referenceRoot),
@@ -568,7 +588,7 @@ export function runSnapshotTests(
     );
     measureSnapshotStage("vitest", () =>
       run(node, [join("node_modules", "vitest", "vitest.mjs"), "run", ...args], snapshotRoot, {
-        ...process.env,
+        ...stageEnv,
         INIT_CWD: snapshotRoot,
         UT_TDD_TEST_EXECUTION_ROOT: snapshotRoot,
         UT_TDD_TEST_FENCE_ROOT: repoRoot,
@@ -609,4 +629,127 @@ export function runSnapshotTests(
   if (primaryError) throw primaryError;
 }
 
-if ((import.meta as ImportMeta & { main?: boolean }).main) runSnapshotTests();
+// ---- 同時実行の排他 (issue #1665、docs/design/harness/L6-function-design/snapshot-runner-lock.md) ----
+
+function sleepSync(ms: number): void {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+}
+
+export function defaultSnapshotLockDeps(
+  write: (line: string) => void = (line) => process.stderr.write(`${line}\n`),
+): SnapshotLockDeps {
+  return {
+    io: {
+      mkdir: (path) => void mkdirSync(path, { recursive: true }),
+      writeFile: (path, data) => writeFileSync(path, data),
+      rename: (from, to) => renameSync(from, to),
+      link: (existing, created) => linkSync(existing, created),
+      readFile: (path) => readFileSync(path, "utf8"),
+      readdir: (path) => readdirSync(path),
+      unlink: (path) => unlinkSync(path),
+    },
+    presence: (pid) => {
+      try {
+        process.kill(pid, 0);
+        return presenceFromKill(null);
+      } catch (error) {
+        const code = (error as { code?: unknown }).code;
+        return presenceFromKill(typeof code === "string" ? code : null);
+      }
+    },
+    observeIdentity: (pid) => observeProcessIdentity(pid),
+    now: () => Date.now(),
+    sleep: sleepSync,
+    write,
+    resolveMode: resolveSnapshotLockMode,
+    interpretRead: interpretSnapshotLockRead,
+    classify: classifySnapshotLockClaim,
+    decide: decideSnapshotLockStep,
+  };
+}
+
+export interface SnapshotRunnerMainDeps {
+  acquire(options: SnapshotLockOptions): SnapshotLockAcquisition;
+  release(acquisition: SnapshotLockAcquisition): void;
+  run(args: readonly string[], repoRoot: string, stageEnv: NodeJS.ProcessEnv): void;
+  parseWaitMs(raw: string | undefined): { ok: true; ms: number } | { ok: false; message: string };
+  stageEnv(env: NodeJS.ProcessEnv, acquisition: SnapshotLockAcquisition): NodeJS.ProcessEnv;
+  getuid?: () => number;
+  write(line: string): void;
+  repoRoot?: string;
+  tmpRoot?: string;
+}
+
+export function defaultSnapshotRunnerMainDeps(): SnapshotRunnerMainDeps {
+  const write = (line: string) => process.stderr.write(`${line}\n`);
+  return {
+    acquire: (options) => acquireSnapshotLock(options, defaultSnapshotLockDeps(write)),
+    release: (acquisition) => {
+      if (acquisition.kind === "acquired") acquisition.release();
+    },
+    run: (args, repoRoot, stageEnv) =>
+      runSnapshotTests([...args], repoRoot, process.getuid, stageEnv),
+    parseWaitMs: parseSnapshotLockWaitMs,
+    stageEnv: snapshotStageEnv,
+    getuid: process.getuid,
+    write,
+  };
+}
+
+/**
+ * runner の入口 (設計 §8・§9・§11)。引数・root・待ち時間の判定を取得より前に終え (I6)、
+ * 取得してから run し、run の後に (失敗しても) 解放する (I7)。終了コード: busy 2、unavailable 3。
+ */
+export function runSnapshotRunnerMain(
+  argv: readonly string[],
+  env: NodeJS.ProcessEnv,
+  deps: SnapshotRunnerMainDeps,
+): number {
+  const parsed = parseSnapshotRunnerArgs(argv);
+  if (parsed.kind === "help") {
+    process.stdout.write(SNAPSHOT_RUNNER_USAGE);
+    return 0;
+  }
+  if (parsed.kind === "unknown-option") throw new Error(parsed.message);
+  assertNotRoot(deps.getuid);
+  const wait = deps.parseWaitMs(env.UT_TDD_SNAPSHOT_LOCK_WAIT_MS);
+  if (!wait.ok) {
+    deps.write(`snapshot-lock: invalid-wait ${wait.message}`);
+    return 1;
+  }
+  const repoRoot = deps.repoRoot ?? process.cwd();
+  const acquisition = deps.acquire({
+    tmpRoot: deps.tmpRoot ?? tmpdir(),
+    repoRoot,
+    env,
+    maxWaitMs: wait.ms,
+  });
+  if (acquisition.kind === "busy") {
+    const holder = acquisition.holder;
+    deps.write(
+      `snapshot-lock: busy holder_pid=${holder?.runner.pid ?? ""} holder_repo=${holder?.repoRoot ?? ""} since=${holder?.acquiredAt ?? ""} generation=${holder?.generation ?? ""} waited_ms=${acquisition.waitedMs} lock=${acquisition.lockDir}`,
+    );
+    deps.write(
+      "snapshot-lock: hint set UT_TDD_SNAPSHOT_LOCK_WAIT_MS=<ms> to wait in arrival order; a dead holder is replaced by the next start",
+    );
+    return 2;
+  }
+  if (acquisition.kind === "unavailable") {
+    deps.write(`snapshot-lock: unavailable reason=${acquisition.reason} lock=${acquisition.lockDir}`);
+    return 3;
+  }
+  const stageEnv = deps.stageEnv(env, acquisition);
+  try {
+    deps.run(parsed.args, repoRoot, stageEnv);
+  } finally {
+    if (acquisition.kind === "acquired") deps.release(acquisition);
+  }
+  return 0;
+}
+
+if ((import.meta as ImportMeta & { main?: boolean }).main)
+  process.exitCode = runSnapshotRunnerMain(
+    process.argv.slice(2),
+    process.env,
+    defaultSnapshotRunnerMainDeps(),
+  );
