@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import {
+  copyFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -17,6 +18,7 @@ import {
   createE4Observation,
   disposeE4Observation,
   type E4Observation,
+  guardTraceNodeOptions,
   guardTracePreloadPath,
   readE4Receipts,
 } from "./support/e4-guard-observation.ts";
@@ -81,9 +83,12 @@ describe("consumer registered guard observation", () => {
   let lastBounds = { before: 0, after: 0 };
   const baselines = new Map<string, ReturnType<typeof invoke>>();
 
-  function traceEnv(): { NODE_OPTIONS: string; UT_E4_FS_TRACE: string } {
+  function traceEnv(preloadPath = guardTracePreloadPath()): {
+    NODE_OPTIONS: string;
+    UT_E4_FS_TRACE: string;
+  } {
     return {
-      NODE_OPTIONS: `--require="${guardTracePreloadPath()}"`,
+      NODE_OPTIONS: guardTraceNodeOptions(preloadPath),
       UT_E4_FS_TRACE: join(traceRoot, "trace.jsonl"),
     };
   }
@@ -139,7 +144,7 @@ describe("consumer registered guard observation", () => {
     const events = traceEvents(trace.UT_E4_FS_TRACE);
     expect(
       events.filter((event) => event.op === "preload").length,
-      `${test.name}: bootstrap and consumer launcher preload`,
+      `${test.name}: bootstrap and consumer launcher preload; stderr=${result.stderr}`,
     ).toBeGreaterThanOrEqual(2);
     const forbiddenRoots = [
       join(consumer, ".ut-tdd"),
@@ -167,7 +172,23 @@ describe("consumer registered guard observation", () => {
     ).hooks.PreToolUse;
     for (const test of cases) {
       const baseline = invoke(test, { UT_TDD_E4_HOOK_EVIDENCE_DIR: "" });
-      expect(baseline.status, test.name).toBe(test.code);
+      const target = test.input.tool_input.file_path;
+      const targetStatus =
+        baseline.status !== test.code && target
+          ? spawnSync("git", ["status", "--porcelain", "--untracked-files=all", "--", target], {
+              cwd: consumer,
+              encoding: "utf8",
+              windowsHide: true,
+            })
+          : undefined;
+      expect(
+        baseline.status,
+        [
+          `${test.name}: stderr=${baseline.stderr}`,
+          `git status target=${targetStatus?.stdout?.trim() ?? ""}`,
+          `git error=${targetStatus?.stderr?.trim() ?? ""}`,
+        ].join("; "),
+      ).toBe(test.code);
       if (test.code === 2)
         expect(baseline.stderr).toMatch(
           test.guard === "work-guard" ? /uncommitted/ : /not an allowed generic type/,
@@ -221,6 +242,22 @@ describe("consumer registered guard observation", () => {
       true,
     );
     expect(existsSync(target)).toBe(false);
+  });
+
+  it("loads the filesystem trace preload from a path containing spaces", () => {
+    const spacedRoot = join(traceRoot, "node options path with spaces");
+    mkdirSync(spacedRoot, { recursive: true });
+    const preload = join(spacedRoot, "filesystem trace preload.cjs");
+    copyFileSync(guardTracePreloadPath(), preload);
+    const env = traceEnv(preload);
+    writeFileSync(env.UT_E4_FS_TRACE, "");
+    const result = spawnSync(process.execPath, ["-e", "process.exit(0)"], {
+      env: { ...process.env, ...env },
+      encoding: "utf8",
+      windowsHide: true,
+    });
+    expect(result.status, result.stderr).toBe(0);
+    expect(traceEvents(env.UT_E4_FS_TRACE).some((event) => event.op === "preload")).toBe(true);
   });
 
   it("CANDIDATE-U-HFACC-019: unset and empty opt-in do not touch the prepared evidence tree", () => {

@@ -7,6 +7,7 @@ import {
   assertE4Receipt,
   createE4Observation,
   disposeE4Observation,
+  guardTraceNodeOptions,
   guardTracePreloadPath,
   readE4Receipts,
 } from "./support/e4-guard-observation.ts";
@@ -77,13 +78,15 @@ describe("E4 real source guards", () => {
       windowsHide: true,
     });
     if (result.error || result.signal || result.status === null)
-      throw new Error(`guard setup failed: ${result.error?.message ?? result.signal}`);
+      throw new Error(
+        `guard setup failed: ${result.error?.message ?? result.signal}; stderr=${result.stderr}`,
+      );
     return { status: result.status, stdout: result.stdout, stderr: result.stderr };
   }
   function tracing(root: string) {
     const log = join(root, "fs-trace.jsonl");
     const preload = guardTracePreloadPath();
-    return { log, env: { NODE_OPTIONS: `--require="${preload}"`, UT_E4_FS_TRACE: log } };
+    return { log, env: { NODE_OPTIONS: guardTraceNodeOptions(preload), UT_E4_FS_TRACE: log } };
   }
   function expectNoWrites(log: string, root: string) {
     const entries = readFileSync(log, "utf8")

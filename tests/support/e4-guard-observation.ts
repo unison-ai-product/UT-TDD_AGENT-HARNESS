@@ -17,6 +17,10 @@ export function guardTracePreloadPath(): string {
   return join(headSnapshotRoot(), "tests", "support", "e4-guard-filesystem-trace.cjs");
 }
 
+export function guardTraceNodeOptions(preloadPath = guardTracePreloadPath()): string {
+  return `--require="${preloadPath.replaceAll("\\", "/")}"`;
+}
+
 export type E4Reservation = { runId: string; os: string; phase: string; evidenceDir: string };
 export type E4Observation = {
   root: string;

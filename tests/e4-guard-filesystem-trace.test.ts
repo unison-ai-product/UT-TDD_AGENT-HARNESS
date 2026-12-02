@@ -6,14 +6,14 @@ import { describe, expect, it } from "vitest";
 import {
   createE4Observation,
   disposeE4Observation,
-  guardTracePreloadPath,
+  guardTraceNodeOptions,
 } from "./support/e4-guard-observation.ts";
 
 function tracing(root: string) {
   const log = join(root, "fs-trace.jsonl");
   return {
     log,
-    env: { NODE_OPTIONS: `--require="${guardTracePreloadPath()}"`, UT_E4_FS_TRACE: log },
+    env: { NODE_OPTIONS: guardTraceNodeOptions(), UT_E4_FS_TRACE: log },
   };
 }
 const cleanEnv = Object.fromEntries(
@@ -41,7 +41,7 @@ describe("E4 filesystem trace controls", () => {
         },
       );
       expect(child.error).toBeUndefined();
-      expect(child.status).toBe(0);
+      expect(child.status, child.stderr).toBe(0);
       const entries = readFileSync(trace.log, "utf8")
         .trim()
         .split("\n")
@@ -86,7 +86,7 @@ describe("E4 filesystem trace controls", () => {
         },
       );
       expect(child.error).toBeUndefined();
-      expect(child.status).toBe(0);
+      expect(child.status, child.stderr).toBe(0);
       const events = readFileSync(trace.log, "utf8")
         .trim()
         .split("\n")
