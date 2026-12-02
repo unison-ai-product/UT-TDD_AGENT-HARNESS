@@ -3,7 +3,7 @@ title: "L7 process reap test design"
 layer: L7
 executed_at_layer: L7
 artifact_type: test_design
-status: draft
+status: confirmed
 updated: 2026-12-02
 pair_artifact: docs/design/harness/L6-function-design/process-reap.md
 ---
