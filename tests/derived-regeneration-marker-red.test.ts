@@ -104,7 +104,7 @@ describe("issue #2114 Red preconditions (marker): mutations differ from X", () =
 });
 
 describe("issue #2114 Red: derived regeneration (FR-080 / AC-096) 2/3", () => {
-  it.fails("CANDIDATE-U-DERIVE-014 (AC-096 c): files without a valid marker candidate are not accepted as derived", async () => {
+  it("CANDIDATE-U-DERIVE-014 (AC-096 c): files without a valid marker candidate are not accepted as derived", async () => {
     const noForbid = X.replace(" | 編集禁止: `ut-tdd regenerate` で再生成する", "");
     const late = `l1\nl2\nl3\nl4\nl5\n${MARKER}\n\n${BODY}`;
     for (const text of ["| AC | FR |\n", noForbid, late]) {
@@ -117,7 +117,7 @@ describe("issue #2114 Red: derived regeneration (FR-080 / AC-096) 2/3", () => {
     }
   });
 
-  it.fails("CANDIDATE-U-DERIVE-015 (AC-096 c): an incomplete identity is repaired, not treated as marker-less", async () => {
+  it("CANDIDATE-U-DERIVE-015 (AC-096 c): an incomplete identity is repaired, not treated as marker-less", async () => {
     await api();
     for (const text of VARIANTS_015) {
       const c = await check(withOut(text), [E1]);
@@ -134,7 +134,7 @@ describe("issue #2114 Red: derived regeneration (FR-080 / AC-096) 2/3", () => {
     }
   });
 
-  it.fails("CANDIDATE-U-DERIVE-016 (AC-096 c): a complete marker that disagrees with the registry is a mismatch", async () => {
+  it("CANDIDATE-U-DERIVE-016 (AC-096 c): a complete marker that disagrees with the registry is a mismatch", async () => {
     const flipped = DIGEST.replace(/^./, DIGEST.startsWith("0") ? "1" : "0");
     const variants = [
       X.replace("id=ac-coverage", "id=other"),
@@ -153,7 +153,7 @@ describe("issue #2114 Red: derived regeneration (FR-080 / AC-096) 2/3", () => {
     }
   });
 
-  it.fails("CANDIDATE-U-DERIVE-017: the written marker has the specified content and round-trips", async () => {
+  it("CANDIDATE-U-DERIVE-017: the written marker has the specified content and round-trips", async () => {
     const w = await write(baseFiles(), [E1]);
     const text = w.repo.files[OUT] ?? "";
     const head = text.split("\n").slice(0, 5);
@@ -186,7 +186,7 @@ describe("issue #2114 Red: derived regeneration (FR-080 / AC-096) 2/3", () => {
     expect(head.some((l) => l.includes("編集禁止") && l.includes("ut-tdd:derived"))).toBe(true);
   });
 
-  it.fails("CANDIDATE-U-DERIVE-018: unregistered derived files are found, quoted markers are not", async () => {
+  it("CANDIDATE-U-DERIVE-018: unregistered derived files are found, quoted markers are not", async () => {
     const found = await check(withOut(X), [E1], {
       scan: [{ path: "docs/x.md", head: `${X.split("\n").slice(0, 3).join("\n")}\n` }],
     });
@@ -202,7 +202,7 @@ describe("issue #2114 Red: derived regeneration (FR-080 / AC-096) 2/3", () => {
     expect(quoted.result.ok).toBe(true);
   });
 
-  it.fails("CANDIDATE-U-DERIVE-019: output is independent of input order, line endings and locale", async () => {
+  it("CANDIDATE-U-DERIVE-019: output is independent of input order, line endings and locale", async () => {
     const a = await api();
     const plan = (files: Record<string, string>, registry: Entry[]) =>
       a.planRegenerate(makeInput(fakeRepo(files), registry));
@@ -245,7 +245,7 @@ describe("issue #2114 Red: derived regeneration (FR-080 / AC-096) 2/3", () => {
     expect(w.result.changed.map((e) => e.output)).toEqual(paths);
   });
 
-  it.fails("CANDIDATE-U-DERIVE-020: a nondeterministic generator is rejected and nothing is written", async () => {
+  it("CANDIDATE-U-DERIVE-020: a nondeterministic generator is rejected and nothing is written", async () => {
     let calls = 0;
     const unstable = () => `body ${calls++}\n`;
     // E0 は決定的な generator (stable@1) を使い、単独なら必ず書かれる。非決定なのは E1 だけ。
@@ -266,7 +266,7 @@ describe("issue #2114 Red: derived regeneration (FR-080 / AC-096) 2/3", () => {
     expect(w.repo.writes).toEqual([]);
   });
 
-  it.fails("CANDIDATE-U-DERIVE-021: write touches only the differing outputs, check touches nothing", async () => {
+  it("CANDIDATE-U-DERIVE-021: write touches only the differing outputs, check touches nothing", async () => {
     const e2: Entry = { ...E1, id: "e2", output: "docs/trace/E2.md" };
     const files = {
       ...baseFiles(),
@@ -285,7 +285,7 @@ describe("issue #2114 Red: derived regeneration (FR-080 / AC-096) 2/3", () => {
     expect(spawned).toEqual([]);
   });
 
-  it.fails("CANDIDATE-U-DERIVE-022: exit codes and the JSON result", async () => {
+  it("CANDIDATE-U-DERIVE-022: exit codes and the JSON result", async () => {
     const cli = await cliApi();
     const run = (files: Record<string, string>, registry: Entry[], argv: string[]) => {
       const repo = fakeRepo(files);
@@ -314,7 +314,7 @@ describe("issue #2114 Red: derived regeneration (FR-080 / AC-096) 2/3", () => {
     ]);
   });
 
-  it.fails("CANDIDATE-U-DERIVE-023 (a)(b): the D verification and isDerivedFile truth table", async () => {
+  it("CANDIDATE-U-DERIVE-023 (a)(b): the D verification and isDerivedFile truth table", async () => {
     const w = await write(baseFiles(), [E1]);
     const again = w.a.planRegenerate(makeInput(w.repo, [E1]));
     expect(again.entries.every((e) => e.status === "unchanged")).toBe(true);
@@ -329,7 +329,7 @@ describe("issue #2114 Red: derived regeneration (FR-080 / AC-096) 2/3", () => {
     );
   });
 
-  it.fails("CANDIDATE-U-DERIVE-024: output always ends with exactly one newline", async () => {
+  it("CANDIDATE-U-DERIVE-024: output always ends with exactly one newline", async () => {
     await api();
     // FR-084 のクラス A (`fixClassA`、L6 autofix-before-fail.md §公開関数、src/lint/autofix.ts)。
     // FR-084 が未実装の間は module が無く、ここで赤になる (Red の理由は実装の不在)。
@@ -348,7 +348,7 @@ describe("issue #2114 Red: derived regeneration (FR-080 / AC-096) 2/3", () => {
     }
   });
 
-  it.fails("CANDIDATE-U-DERIVE-026: --only narrows evaluation but not registry validation", async () => {
+  it("CANDIDATE-U-DERIVE-026: --only narrows evaluation but not registry validation", async () => {
     const e2: Entry = { ...E1, id: "e2", output: "docs/trace/E2.md" };
     const files = {
       ...baseFiles(),

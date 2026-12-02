@@ -80,48 +80,42 @@ describe("snapshot runner lock: fixture preconditions", () => {
 });
 
 describe("snapshot runner lock: block A pure functions", () => {
-  redWithPreparationPair(
-    "CANDIDATE-U-SNAPLOCK-001: CI=true skips and other values acquire",
-    (t) => {
-      const mode = (CI?: string) =>
-        resolveSnapshotLockMode({
-          env: CI === undefined ? {} : { CI },
-          current: null,
-          currentPresence: null,
-        });
-      t.expect(mode("true")).toBe("skip_ci");
-      t.expect(mode("false")).toBe("acquire");
-      t.expect(mode("1")).toBe("acquire");
-      t.expect(mode("")).toBe("acquire");
-      t.expect(mode(undefined)).toBe("acquire");
-    },
-  );
+  redWithPreparationPair("U-SNAPLOCK-001: CI=true skips and other values acquire", (t) => {
+    const mode = (CI?: string) =>
+      resolveSnapshotLockMode({
+        env: CI === undefined ? {} : { CI },
+        current: null,
+        currentPresence: null,
+      });
+    t.expect(mode("true")).toBe("skip_ci");
+    t.expect(mode("false")).toBe("acquire");
+    t.expect(mode("1")).toBe("acquire");
+    t.expect(mode("")).toBe("acquire");
+    t.expect(mode(undefined)).toBe("acquire");
+  });
+
+  redWithPreparationPair("U-SNAPLOCK-002: nested needs a matching live unreleased token", (t) => {
+    const current = (released = false) => ({ record: rec("L3", { gen: 3 }), released });
+    const mode = (
+      token: string | undefined,
+      presence: true | false | "unknown",
+      released = false,
+    ) =>
+      resolveSnapshotLockMode({
+        env: token === undefined ? {} : { UT_TDD_SNAPSHOT_LOCK_TOKEN: token },
+        current: current(released),
+        currentPresence: presence,
+      });
+    t.expect(mode("L3", true)).toBe("nested");
+    t.expect(mode("L9", true)).toBe("acquire");
+    t.expect(mode("L3", false)).toBe("acquire");
+    t.expect(mode("L3", true, true)).toBe("acquire");
+    t.expect(mode(undefined, true)).toBe("acquire");
+    t.expect(mode("L3", "unknown")).toBe("nested");
+  });
 
   redWithPreparationPair(
-    "CANDIDATE-U-SNAPLOCK-002: nested needs a matching live unreleased token",
-    (t) => {
-      const current = (released = false) => ({ record: rec("L3", { gen: 3 }), released });
-      const mode = (
-        token: string | undefined,
-        presence: true | false | "unknown",
-        released = false,
-      ) =>
-        resolveSnapshotLockMode({
-          env: token === undefined ? {} : { UT_TDD_SNAPSHOT_LOCK_TOKEN: token },
-          current: current(released),
-          currentPresence: presence,
-        });
-      t.expect(mode("L3", true)).toBe("nested");
-      t.expect(mode("L9", true)).toBe("acquire");
-      t.expect(mode("L3", false)).toBe("acquire");
-      t.expect(mode("L3", true, true)).toBe("acquire");
-      t.expect(mode(undefined, true)).toBe("acquire");
-      t.expect(mode("L3", "unknown")).toBe("nested");
-    },
-  );
-
-  redWithPreparationPair(
-    "CANDIDATE-U-SNAPLOCK-003: wait ms accepts only unset, empty and decimal digits",
+    "U-SNAPLOCK-003: wait ms accepts only unset, empty and decimal digits",
     (t) => {
       t.expect(parseSnapshotLockWaitMs(undefined)).toEqual({ ok: true, ms: 0 });
       t.expect(parseSnapshotLockWaitMs("")).toEqual({ ok: true, ms: 0 });
@@ -133,25 +127,22 @@ describe("snapshot runner lock: block A pure functions", () => {
     },
   );
 
-  redWithPreparationPair(
-    "CANDIDATE-U-SNAPLOCK-004: presence from kill and unknown stays live",
-    (t) => {
-      t.expect(presenceFromKill(null)).toBe(true);
-      t.expect(presenceFromKill("EPERM")).toBe(true);
-      t.expect(presenceFromKill("ESRCH")).toBe(false);
-      t.expect(presenceFromKill("EINVAL")).toBe("unknown");
-      t.expect(classifySnapshotLockClaim(claim(), "unknown", "not_observed")).toBe("live");
-    },
-  );
+  redWithPreparationPair("U-SNAPLOCK-004: presence from kill and unknown stays live", (t) => {
+    t.expect(presenceFromKill(null)).toBe(true);
+    t.expect(presenceFromKill("EPERM")).toBe(true);
+    t.expect(presenceFromKill("ESRCH")).toBe(false);
+    t.expect(presenceFromKill("EINVAL")).toBe("unknown");
+    t.expect(classifySnapshotLockClaim(claim(), "unknown", "not_observed")).toBe("live");
+  });
 
-  redWithPreparationPair("CANDIDATE-U-SNAPLOCK-005: absent process is stale (K1)", (t) => {
+  redWithPreparationPair("U-SNAPLOCK-005: absent process is stale (K1)", (t) => {
     const same = { pid: 100, startToken: "T1" };
     t.expect(classifySnapshotLockClaim(claim(), false, "not_observed")).toBe("stale");
     t.expect(classifySnapshotLockClaim(claim(), false, same)).toBe("stale");
   });
 
   redWithPreparationPair(
-    "CANDIDATE-U-SNAPLOCK-006: identity observation decides stale only on a proven mismatch (K2-K4)",
+    "U-SNAPLOCK-006: identity observation decides stale only on a proven mismatch (K2-K4)",
     (t) => {
       const at = (startToken: string | null) => ({ pid: 100, startToken });
       t.expect(classifySnapshotLockClaim(claim("T1"), true, at("T2"))).toBe("stale");
@@ -164,7 +155,7 @@ describe("snapshot runner lock: block A pure functions", () => {
   );
 
   redWithPreparationPair(
-    "CANDIDATE-U-SNAPLOCK-007: read interpretation separates absent, unavailable and ok (R1-R4)",
+    "U-SNAPLOCK-007: read interpretation separates absent, unavailable and ok (R1-R4)",
     (t) => {
       const text = (o: unknown) =>
         interpretSnapshotLockRead({ kind: "text", text: JSON.stringify(o) });
@@ -198,41 +189,36 @@ describe("snapshot runner lock: block A pure functions", () => {
     },
   );
 
-  redWithPreparationPair(
-    "CANDIDATE-U-SNAPLOCK-008: only the earliest live waiter may attempt",
-    (t) => {
-      const step = (
-        current: "free" | "stale" | null,
-        w: { lockId: string; queuedAt: string },
-        self: { lockId: string; queuedAt: string },
-      ) =>
-        decideSnapshotLockStep({
-          self,
-          current: current === null ? null : { generation: 3, state: current },
-          waiters: [{ ...w, state: "live" }],
-          waitedMs: 0,
-          maxWaitMs: 600000,
-        }).action;
-      t.expect(step(null, { lockId: "a", queuedAt: T1 }, { lockId: "s", queuedAt: T2 })).toBe(
-        "wait",
-      );
-      t.expect(step("stale", { lockId: "a", queuedAt: T1 }, { lockId: "s", queuedAt: T2 })).toBe(
-        "wait",
-      );
-      t.expect(step("free", { lockId: "a", queuedAt: T1 }, { lockId: "b", queuedAt: T1 })).toBe(
-        "wait",
-      );
-      t.expect(step("free", { lockId: "b", queuedAt: T1 }, { lockId: "a", queuedAt: T1 })).toBe(
-        "attempt",
-      );
-      t.expect(step("free", { lockId: "a", queuedAt: T2 }, { lockId: "z", queuedAt: T1 })).toBe(
-        "attempt",
-      );
-    },
-  );
+  redWithPreparationPair("U-SNAPLOCK-008: only the earliest live waiter may attempt", (t) => {
+    const step = (
+      current: "free" | "stale" | null,
+      w: { lockId: string; queuedAt: string },
+      self: { lockId: string; queuedAt: string },
+    ) =>
+      decideSnapshotLockStep({
+        self,
+        current: current === null ? null : { generation: 3, state: current },
+        waiters: [{ ...w, state: "live" }],
+        waitedMs: 0,
+        maxWaitMs: 600000,
+      }).action;
+    t.expect(step(null, { lockId: "a", queuedAt: T1 }, { lockId: "s", queuedAt: T2 })).toBe("wait");
+    t.expect(step("stale", { lockId: "a", queuedAt: T1 }, { lockId: "s", queuedAt: T2 })).toBe(
+      "wait",
+    );
+    t.expect(step("free", { lockId: "a", queuedAt: T1 }, { lockId: "b", queuedAt: T1 })).toBe(
+      "wait",
+    );
+    t.expect(step("free", { lockId: "b", queuedAt: T1 }, { lockId: "a", queuedAt: T1 })).toBe(
+      "attempt",
+    );
+    t.expect(step("free", { lockId: "a", queuedAt: T2 }, { lockId: "z", queuedAt: T1 })).toBe(
+      "attempt",
+    );
+  });
 
   redWithPreparationPair(
-    "CANDIDATE-U-SNAPLOCK-009: stale waiters do not count and the next generation is current + 1",
+    "U-SNAPLOCK-009: stale waiters do not count and the next generation is current + 1",
     (t) => {
       const base = { self: { lockId: "s", queuedAt: T1 }, waitedMs: 0, maxWaitMs: 600000 };
       const stale = [waiter("S", T3, "stale")];
@@ -263,7 +249,7 @@ describe("snapshot runner lock: block A pure functions", () => {
   );
 
   redWithPreparationPair(
-    "CANDIDATE-U-SNAPLOCK-010: give up only when the wait limit is reached and nothing is attemptable",
+    "U-SNAPLOCK-010: give up only when the wait limit is reached and nothing is attemptable",
     (t) => {
       const step = (state: "free" | "live", waitedMs: number, maxWaitMs: number) =>
         decideSnapshotLockStep({
@@ -281,7 +267,7 @@ describe("snapshot runner lock: block A pure functions", () => {
   );
 
   redWithPreparationPair(
-    "CANDIDATE-U-SNAPLOCK-011: identity probe is due on first sight and after 300000 ms",
+    "U-SNAPLOCK-011: identity probe is due on first sight and after 300000 ms",
     (t) => {
       t.expect(identityProbeDue(null, 0)).toBe(true);
       t.expect(identityProbeDue(1000, 300999)).toBe(false);
@@ -291,7 +277,7 @@ describe("snapshot runner lock: block A pure functions", () => {
   );
 
   redWithPreparationPair(
-    "CANDIDATE-U-SNAPLOCK-012: only an acquired runner adds the token to the stage env",
+    "U-SNAPLOCK-012: only an acquired runner adds the token to the stage env",
     (t) => {
       const acquired: SnapshotLockAcquisition = {
         kind: "acquired",
@@ -311,7 +297,7 @@ describe("snapshot runner lock: block A pure functions", () => {
   );
 
   redWithPreparationPair(
-    "CANDIDATE-U-SNAPLOCK-013: lock dir is derived from tmpRoot and avoids the vitest root names",
+    "U-SNAPLOCK-013: lock dir is derived from tmpRoot and avoids the vitest root names",
     (t) => {
       for (const tmpRoot of ["/t", "C:\\t"]) {
         const dir = snapshotLockDir(tmpRoot);

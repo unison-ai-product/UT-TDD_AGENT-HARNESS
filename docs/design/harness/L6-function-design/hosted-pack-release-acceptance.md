@@ -30,6 +30,27 @@ workflow の正本は `docs/templates/github/common/pack-release-acceptance.yml`
 
 候補の `distribution package` より前に、#1897 の [runbook §4.1 の照合](../../../reference/pack-release-runbook.md) を自動実行する。Pack C1 に有効な40桁の `Source-Commit` trailer が1件あることと、source checkout がその commit に固定されていることを確認する。その source commit の tracked tree から、同じ revision の `selectPackBuildInputs` で対象 path 一覧を生成する。各 path について、Pack C1 と固定 source commit にある blob OID を読み、存在と一致を確認する。記録には Pack C1 SHA、source SHA、対象件数、path ごとの両 OID と一致結果を残す。trailer 不正・source 未解決、一覧の取得失敗、blob 欠落、OID 不一致のいずれかで build 前に失敗させる。比較は commit 済みの blob に対して行い、作業木のファイルは比較に使わない。
 
+### source trailer と checkout の事前照合 (U-HPR-024)
+
+正規 Pack PR で承認された exact C2 とその唯一の親 C1 を先に確定し、レビュー済み Pack workflow に直接書いた step で照合する。照合 step が呼ぶ外部コマンドは Git plumbing に限定し、件数・形式・等値の判定は同じ step のシェルで行う。照合が成立するまで、source checkout のファイル、npm script、Node や source CLI の起動回数は 0 とする。Pack C1 と指定 source commit の取得には明示した fetch または必要な full history を使い、shallow checkout による未取得を成功扱いしない。
+
+固定 C1 の commit object から Git の trailer 機能で `Source-Commit` の全レコードを key を含めて取得し、空値を含む件数を数える。0 件または複数件は拒否し、唯一の値も完全な 40 桁の小文字 hex SHA でなければ拒否する。空値を取り除いてから件数を判定しない。Git plumbing の例は `git diff-tree --no-patch --always --root '--format=format:%(trailers:key=Source-Commit,only,separator=%x00)' <C1>` である。source repository にその SHA の object が取得でき、`git cat-file -t <SHA>` が `commit` を返すことと、source checkout の `git rev-parse --verify HEAD` が同じ SHA であることを確認する。C1 / source の取得失敗、object 不在・型不一致、checkout HEAD 不一致、またはいずれかの確認が不確定な場合は fail-close とする。
+
+拒否時は理由、対象 Pack C2・C1 と、取得できた source SHA または取得不能を run の証跡に残し、build、候補 artifact 作成、provider 起動、Release 作成を解除しない。両 event は同じ前段を通り、照合済み source SHA と Pack C1 / C2 だけを後続の共通 build 入口に渡す。この記載は既存の Pack PR 承認や C2 / C1 の認定を置き換えず、未実装の workflow を実行済みとしない。
+
+### 共通 build 入口と照合証跡 (#1897)
+
+canonical workflow の canary tag `push` と `workflow_dispatch` は、どちらも同じ `node <sourceRoot>/scripts/hosted-pack-build.mjs --input <run-input.json>` を呼ぶ。sourceRoot は検証済み sourceSha の checkout、packRoot は指定 tag の検証済み Pack C2 checkout に固定する。呼び出し側は U-HPR-024 の C1/C2・Source-Commit・source checkout の照合を先に完了する。入力 JSON は信頼済み job が作り、`eventName` (`push` または `workflow_dispatch`)、`runId`、`runAttempt`、`tag`、`sourceSha`、`packC1Sha`、`packC2Sha`、`sourceRoot`、`packRoot`、`evidenceDir`、`outDir` を渡す。`runId` は run を識別する文字列、`runAttempt` は正の整数とする。evidenceDir は当該 run と attempt に隔離された directory とする。
+
+同じ script は `runHostedPackBuild(input, ports)` を export し、CLI と注入可能な test の双方がその関数を呼ぶ。ports は、固定された両 repository の committed tree を読む `checkPackBuildInputBinding` 用 Git reader、当該 run/attempt の証跡を保存する `writeEvidence` と読み戻す `readEvidence`、および `runPackage` とする。関数は次の順序を守る。
+
+1. 指定 sourceSha と packC1Sha を使い `checkPackBuildInputBinding` を呼ぶ。拒否、取得不能、選定不能、blob 欠落、不一致のいずれも理由付き失敗とし、package を呼ばない。
+2. 成功した照合結果を当該 attempt の専用 directory 内の `<evidenceDir>/build-input-binding.json` に新規作成する。leaf が既に存在する場合は拒否し、上書き、既存証跡の再利用、前 attempt の保存先への fallback を行わない。JSON は `schema_version: "ut-tdd.hosted-build-input-binding/v1"`、`eventName`、`runId`、`runAttempt`、`tag`、`sourceSha`、`packC1Sha`、`packC2Sha`、`ok: true`、`count`、`paths` を持つ。`paths` の各行は `path`、`sourceOid`、`packC1Oid`、`matches: true` を持ち、選定された全 path を重複なく含む。
+3. 同じ run/attempt の保存先から証跡を読み戻し、今回の input と照合結果に対して `schema_version`、`eventName`、`tag`、`runId`、`runAttempt`、`sourceSha`・`packC1Sha`・`packC2Sha`、件数、重複のない完全な path 集合、各行の両 OID と一致判定、全体判定が意味的に一致することを確認する。JSON の key 順は問わない。保存失敗、取得失敗、欠落、部分記録、別 subject や attempt、重複、不一致、今回新たに保存されたと確認できない既存証跡は拒否する。
+4. 確認後に限り `runPackage` を一度呼ぶ。実装は packRoot を cwd とし、`node <sourceRoot>/src/cli.ts distribution package --tag <tag> --out <outDir> --json` を実行する。package の失敗も失敗として返す。
+
+失敗時は package 前の拒否理由を呼び出し側へ返し、CLI は非ゼロで終了する。証跡の書き込み自体が失敗した場合も、書き込み先に依存せず stderr に理由を出す。Release の作成・変更はこの script の責務に含めず、後続の publication gate が所有する。実 template の job dependency は §5 の公開条件を維持し、build が拒否・失敗・skip された場合に publication を動かさない。これらの関数・CLI・workflow は設計対象であり、この契約の記載だけで実装済みや実 hosted run の成功を意味しない。
+
 ## 2. 過去の公開 release の採用
 
 upgrade の基準は、候補と同じ `vMAJOR.MINOR.PATCH` release train に属する、より前の公開済み prerelease のうち最も新しいものとする。Pack の canonical な公開 release から決定的に選び、候補 tag と未公開または draft の release は除外する。採用する release は、正確な tag、canonical release URL、C1/C2 identity、公開 asset 5 点の digest、manifest、独立記録された外部 consumer anchor を結び付ける authoritative public record を持つこと。#2136 の契約に従い、setup より前に公開 asset 5 点の bytes を独立に download し、記録値と照合する。record の source comment URL は Pack Release body から流用せず、独立して選択する。公開 release と download した asset が record に一致しなければならない。該当 release がない場合や値が不一致の場合は fail closed とし、別の基準を黙って選んだり、候補の証拠で代用したりしない。
@@ -73,6 +94,8 @@ workflow run ごとの real Claude CLI process start は OS ごとに最大 4 �
 公開前の Windows run は、upgrade 済み consumer と fresh consumer でそれぞれ work-guard と agent-guard の実 host timeout を測定する。この 005B に 4 起動を割り当てる。公開完了後の E4 (`AT-CANARY-UPGRADE-005`、#2163) は、control が指定した公開済み exact tag と公開記録を照合し、当該 Release の asset を使って独立の run で実施する。両 run にそれぞれ上記の起動予約、OS ごと 4 起動、各起動 `--max-turns 2`、再試行を含む累積上限を適用する。
 
 E4 の順序は旧版での開始、更新後に同じ session を `--resume` する cold、warm 1、warm 2 とする。各起動で Edit と Agent の許可・拒否を実際の tool 結果で確かめる。2 turns 以内に必要な判定がそろわなければ未達として、取得できた証跡を control に返す。計測と終了コードの判定は [L12 の版上げ受入](../../../test-design/harness/L12-consumer-runtime-upgrade-acceptance-test-design.md) に従う。[control 決定](https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/1078#issuecomment-7332878535)
+
+公開入力と consumer を照合した後、runner は `runAt005Phases` でこの 4 起動を指揮する。予約、host の起動、版上げを呼び出し、session の tool use と result、hook の観測、終了後の lock 検査から各回の結果を組み立てる。途中で判定できなくなった場合も、それまでの証跡と理由を返す。コマンド全体の合格には、L12 §6 が定める公開記録・asset・実行環境の照合と実 host の証跡も要る。
 
 ## 4. Windows acceptance 順序
 
@@ -133,7 +156,7 @@ Pack repository の実効権限が write 以上の主体の集合を信頼され
 | 公開後に asset が差し替わる | 公開 endpoint から独立取得した bytes の差を検知し、その版を後続 run の信頼根に採用しない | `CANDIDATE-U-HPR-020` |
 | tag 入力と実行 ref、Pack C2 の一部が食い違う | dispatch event 自体の tag ref を含め、指定、解決した ref、checkout を exact 照合する | `CANDIDATE-U-HPR-002` |
 | 公開記録の出所を別 comment にすり替える | 公開指示に束縛した comment URL を Release 本文へ渡し、collector が公開本文の URL と照合する | `CANDIDATE-U-HPR-023` |
-| 配布経路で workflow コピーが正本からずれる | `sync-pack` の allowlist と Pack C1 の workflow blob を追跡済み source template と照合し、配布差分を検知する | `CANDIDATE-U-HPR-021` |
+| 配布経路で workflow コピーが正本からずれる | `sync-pack` の allowlist と Pack C1 の workflow blob を追跡済み source template と照合し、配布差分を検知する | `U-HPR-021` |
 | 承認済み maintainer 以外が、変更した workflow を canary tag で起動する | workflow の外で GitHub の tag 作成制限と作成後の変更禁止を適用する。開始時に ruleset と Environment を照合する | `CANDIDATE-U-HPR-032` |
 | 未承認の C2 または別 C1 に結び付いた C2 を候補にする | 正規 Pack PR の exact C2 の承認、実際の親 C1 と差分範囲を検査する | `CANDIDATE-U-HPR-035` |
 | 受入後に tag の指す C2 が変わる | 公開直前に canonical Pack の tag を解決し直し、受入時の C2 と異なる場合は公開しない | `CANDIDATE-U-HPR-033` |
