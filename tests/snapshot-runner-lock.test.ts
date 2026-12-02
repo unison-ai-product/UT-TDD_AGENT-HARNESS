@@ -323,15 +323,13 @@ describe("snapshot runner lock: process identity port (design §14 step 4)", () 
         if (boot instanceof Error) throw boot;
         return boot;
       };
-    const ok = observeLinuxIdentity(42, reader("b-1
-"));
+    const ok = observeLinuxIdentity(42, reader("b-1\n"));
     expect(ok).toEqual({ pid: 42, startToken: "linux:b-1:999" });
     // 成功 → 失敗: 同じ process の token が変わらず、観測の失敗 (K4 で live) になる。
     expect(
       observeLinuxIdentity(42, reader(Object.assign(new Error("EACCES"), { code: "EACCES" }))),
     ).toBe("query_failed");
-    expect(observeLinuxIdentity(42, reader("  
-"))).toBe("query_failed");
+    expect(observeLinuxIdentity(42, reader("  \n"))).toBe("query_failed");
     // 失敗 → 成功: 読めたときは元と同じ token に戻る。
     expect(observeLinuxIdentity(42, reader("b-1"))).toEqual(ok);
     const missing = (path: string): string => {
