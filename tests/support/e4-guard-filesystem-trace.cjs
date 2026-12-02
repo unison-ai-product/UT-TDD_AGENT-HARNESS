@@ -73,10 +73,24 @@ for (const name of ["readFile", "stat", "lstat", "access", "readdir", "realpath"
       const key = `${name}${suffix}`;
       const original = api[key];
       if (typeof original !== "function") continue;
-      api[key] = function (...args) {
+      const wrapped = function (...args) {
         if (!recording && watched(args[0])) record(key, [args[0]]);
         return original.apply(this, args);
       };
+      if (api === fs && name === "realpath" && typeof original.native === "function") {
+        const descriptor = Object.getOwnPropertyDescriptor(original, "native");
+        const native = descriptor?.value;
+        if (typeof native === "function" && descriptor) {
+          Object.defineProperty(wrapped, "native", {
+            ...descriptor,
+            value: function (...args) {
+              if (!recording && watched(args[0])) record(`${key}.native`, [args[0]]);
+              return native.apply(original, args);
+            },
+          });
+        }
+      }
+      api[key] = wrapped;
     }
   }
 }

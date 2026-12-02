@@ -26,20 +26,24 @@ describe("E4 filesystem trace controls", () => {
     try {
       const trace = tracing(observation.root);
       const probe = join(observation.root, "probe");
-      const child = spawnSync(
-        process.execPath,
-        [
-          "-e",
-          "const fs=require('node:fs');fs.writeFileSync(process.argv[1],'x');fs.readFileSync(process.argv[1]);fs.unlinkSync(process.argv[1])",
-          probe,
-        ],
-        {
-          env: { ...cleanEnv, ...trace.env, UT_E4_FS_WATCH_ROOT: observation.root },
-          encoding: "utf8",
-          windowsHide: true,
-          timeout: 60000,
-        },
-      );
+      const script = [
+        "const fs = require('node:fs');",
+        "const target = process.argv[1];",
+        "fs.writeFileSync(target, 'x');",
+        "fs.readFileSync(target);",
+        "const expected = fs.realpathSync.native(target);",
+        "fs.realpath.native(target, (error, actual) => {",
+        "  if (error) throw error;",
+        "  if (actual !== expected) throw new Error('native realpath result mismatch');",
+        "  fs.unlinkSync(target);",
+        "});",
+      ].join("\n");
+      const child = spawnSync(process.execPath, ["-e", script, probe], {
+        env: { ...cleanEnv, ...trace.env, UT_E4_FS_WATCH_ROOT: observation.root },
+        encoding: "utf8",
+        windowsHide: true,
+        timeout: 60000,
+      });
       expect(child.error).toBeUndefined();
       expect(child.status, child.stderr).toBe(0);
       const entries = readFileSync(trace.log, "utf8")
@@ -51,6 +55,14 @@ describe("E4 filesystem trace controls", () => {
           expect.objectContaining({ op: "preload" }),
           expect.objectContaining({ op: "writeFileSync", paths: expect.arrayContaining([probe]) }),
           expect.objectContaining({ op: "readFileSync", paths: expect.arrayContaining([probe]) }),
+          expect.objectContaining({
+            op: "realpathSync.native",
+            paths: expect.arrayContaining([probe]),
+          }),
+          expect.objectContaining({
+            op: "realpath.native",
+            paths: expect.arrayContaining([probe]),
+          }),
           expect.objectContaining({ op: "unlinkSync", paths: expect.arrayContaining([probe]) }),
         ]),
       );
