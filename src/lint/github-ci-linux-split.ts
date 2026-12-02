@@ -97,6 +97,10 @@ fi`,
         "node src/cli.ts audit quality --include-tests --limit 20",
         FULL,
       ),
+      step("roadmap check (FR-081)", {
+        env: { GH_TOKEN: githubExpression("github.token") },
+        run: "node src/cli.ts roadmap check",
+      }),
     ],
     "harness-check-linux": [
       ...common,

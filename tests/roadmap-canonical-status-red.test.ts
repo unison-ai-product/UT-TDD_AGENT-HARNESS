@@ -102,7 +102,7 @@ describe("Issue #2084 Red: 現在地・CI の配線・実 file・宣言 ID の�
     expectOnlyCacheAdded(root, before);
   });
 
-  it.fails("CANDIDATE-U-RMAP-011: CI の static job が roadmap check を --offline なしで呼ぶ", () => {
+  it("CANDIDATE-U-RMAP-011: CI の static job が roadmap check を --offline なしで呼ぶ", () => {
     const job = workflow().jobs["harness-check-static"];
     const runs = job.steps
       .map((s) => String(s.run ?? ""))
@@ -144,7 +144,7 @@ describe("Issue #2084 Red: 現在地・CI の配線・実 file・宣言 ID の�
     expect(readme).toContain("roadmap status");
   });
 
-  it.fails("CANDIDATE-U-RMAP-014: CI での失敗が握りつぶされず、終了符号が非 0 になる", async () => {
+  it("CANDIDATE-U-RMAP-014: CI での失敗が握りつぶされず、終了符号が非 0 になる", async () => {
     const wf = workflow();
     const job = wf.jobs["harness-check-static"];
     expect(job["continue-on-error"]).toBeUndefined();

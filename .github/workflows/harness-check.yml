@@ -190,6 +190,13 @@ jobs:
         if: ${{ needs.classify.outputs.lane == 'full' }}
         run: node src/cli.ts audit quality --include-tests --limit 20
 
+      # FR-081 (#2084): ロードマップの正本の静的検査と親 Issue の存在確認。--offline なしで呼び、
+      # GitHub を読めないとき (終了符号 3) も失敗にする (fail-close)。token は job の issues: read の範囲で使う。
+      - name: roadmap check (FR-081)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node src/cli.ts roadmap check
+
   harness-check-linux:
     needs: [classify]
     runs-on: ubuntu-latest
