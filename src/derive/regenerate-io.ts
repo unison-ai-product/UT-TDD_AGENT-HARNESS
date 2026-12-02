@@ -3,7 +3,6 @@
  * 実 repo から作り、書き込みは output の file だけに限る。git の stage / commit には触れない。
  */
 
-import { spawnSync } from "node:child_process";
 import { type Dirent, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { GENERATORS } from "./generators.ts";
@@ -59,15 +58,29 @@ function listFiles(root: string, dir: string, extensions: RegExp): string[] {
   return found.sort();
 }
 
+const SKIPPED_DIRS = new Set(["node_modules", ".git", ".ut-tdd", "dist", "coverage"]);
+
+function markdownFiles(root: string, dir: string): string[] {
+  const found: string[] = [];
+  let names: Dirent[] = [];
+  try {
+    names = readdirSync(join(root, dir), { withFileTypes: true });
+  } catch {
+    return found;
+  }
+  for (const name of names) {
+    const path = dir === "" ? name.name : `${dir}/${name.name}`;
+    if (name.isDirectory() && !SKIPPED_DIRS.has(name.name))
+      found.push(...markdownFiles(root, path));
+    else if (name.isFile() && name.name.endsWith(".md")) found.push(path);
+  }
+  return found.sort();
+}
+
+/** repo の markdown の path と先頭 5 行 (`derived-unregistered` の検出用)。git には触れない。 */
 function trackedMarkdown(root: string): { path: string; head: string }[] {
-  const run = spawnSync("git", ["ls-files", "-z", "--", "*.md"], {
-    cwd: root,
-    encoding: "utf8",
-    windowsHide: true,
-  });
-  if (run.status !== 0) return [];
   const files: { path: string; head: string }[] = [];
-  for (const path of run.stdout.split("\0").filter((entry) => entry !== "")) {
+  for (const path of markdownFiles(root, "")) {
     const text = readText(root, path);
     if (text !== null) files.push({ path, head: text.split("\n").slice(0, HEAD_LINES).join("\n") });
   }
