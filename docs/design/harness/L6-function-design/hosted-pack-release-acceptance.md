@@ -72,6 +72,8 @@ workflow run ごとの real Claude CLI process start は OS ごとに最大 4 �
 
 E4 の順序は旧版での開始、更新後に同じ session を `--resume` する cold、warm 1、warm 2 とする。各起動で Edit と Agent の許可・拒否を実際の tool 結果で確かめる。2 turns 以内に必要な判定がそろわなければ未達として、取得できた証跡を control に返す。計測と終了コードの判定は [L12 の版上げ受入](../../../test-design/harness/L12-consumer-runtime-upgrade-acceptance-test-design.md) に従う。[control 決定](https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/1078#issuecomment-7332878535)
 
+公開入力と consumer を照合した後、runner は `runAt005Phases` でこの 4 起動を指揮する。予約、host の起動、版上げを呼び出し、session の tool use と result、hook の観測、終了後の lock 検査から各回の結果を組み立てる。途中で判定できなくなった場合も、それまでの証跡と理由を返す。コマンド全体の合格には、L12 §6 が定める公開記録・asset・実行環境の照合と実 host の証跡も要る。
+
 ## 4. Windows acceptance 順序
 
 正確な Pack C2 から候補 release asset 5 点を build する。各 asset と外部 `.consumer.sha256` anchor の SHA-256 を独立に計算する。consumer のどちらかに書き込む前に、完全な asset set、候補 manifest と provenance を解決済みの tag/C2、および独立記録値と照合する。埋め込み metadata だけでは外部 anchor の証明にならない。

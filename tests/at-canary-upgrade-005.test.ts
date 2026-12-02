@@ -1,0 +1,241 @@
+/// <reference types="vite/client" />
+/** E4 phase orchestration Red, starting after publication inputs have been verified. */
+import { describe, expect, it } from "vitest";
+import { makeAt005Fixture } from "./support/at-canary-upgrade-005.ts";
+
+type RunnerResult = {
+  ok: boolean;
+  failures: string[];
+  evidence: { runs: Array<Record<string, unknown>> };
+};
+type Runner = {
+  runAt005Phases: (options: unknown, deps: unknown) => Promise<RunnerResult>;
+};
+
+// An absent module is expected during Red. Import errors in an existing module must surface.
+const modules = import.meta.glob<Runner>("../scripts/at-canary-upgrade-005.mjs");
+const loadRunner = modules["../scripts/at-canary-upgrade-005.mjs"];
+
+async function run(fixture: ReturnType<typeof makeAt005Fixture>): Promise<RunnerResult> {
+  if (!loadRunner) throw new Error("E4 phase runner unavailable");
+  const runner = await loadRunner();
+  return runner.runAt005Phases(fixture.options, fixture.deps);
+}
+
+describe("AT-CANARY-UPGRADE-005: E4 runner", () => {
+  it("exposes broken imports or missing phase export when the runner exists", async () => {
+    if (loadRunner) expect((await loadRunner()).runAt005Phases).toBeTypeOf("function");
+  });
+
+  it("fixture control supplies four distinct tool uses and corresponding results", () => {
+    const fixture = makeAt005Fixture();
+    expect(fixture.hostResults).toHaveLength(4);
+    for (const host of fixture.hostResults) {
+      const blocks = host.stdout
+        .trim()
+        .split("\n")
+        .flatMap((line) => {
+          const value = JSON.parse(line);
+          return value.message?.content ?? [];
+        });
+      const uses = blocks.filter((block: { type: string }) => block.type === "tool_use");
+      const results = blocks.filter((block: { type: string }) => block.type === "tool_result");
+      expect(uses.map((block: { name: string }) => block.name)).toEqual([
+        "Edit",
+        "Edit",
+        "Agent",
+        "Agent",
+      ]);
+      expect(results.map((block: { tool_use_id: string }) => block.tool_use_id)).toEqual(
+        uses.map((block: { id: string }) => block.id),
+      );
+      expect(results.map((block: { is_error: boolean }) => block.is_error)).toEqual([
+        false,
+        true,
+        false,
+        true,
+      ]);
+      expect(host.hookEvents.map((event) => event.toolUseId)).toEqual(
+        uses.map((block: { id: string }) => block.id),
+      );
+      expect(host.lockObservations[0]?.present).toBe(false);
+    }
+    expect(fixture.hostResults.map((host) => host.identity.releaseId)).toEqual([
+      "old",
+      "new",
+      "new",
+      "new",
+    ]);
+  });
+
+  it("fixture control retains the reservation count across calls", () => {
+    const fixture = makeAt005Fixture();
+    for (const [index, phase] of (["before", "cold", "warm1", "warm2"] as const).entries()) {
+      expect(fixture.deps.reserveStart({ runId: "run-1", os: "win32", phase })).toBe(index + 1);
+    }
+    expect(() =>
+      fixture.deps.reserveStart({ runId: "run-1", os: "win32", phase: "before" }),
+    ).toThrow();
+    expect(fixture.trace.filter((entry) => entry.event === "start")).toHaveLength(0);
+  });
+
+  it("fixture host records the invocation independently of its returned output", async () => {
+    const fixture = makeAt005Fixture();
+    const ordinal = fixture.deps.reserveStart({ runId: "run-1", os: "win32", phase: "before" });
+    const result = await fixture.deps.runHost({
+      phase: "before",
+      argv: ["-p", "--max-turns", "2"],
+    });
+    expect(ordinal).toBe(1);
+    expect(result).toBe(fixture.hostResults[0]);
+    expect(fixture.trace.map((event) => event.event)).toEqual(["reserve", "start", "end"]);
+    expect(fixture.trace[1]?.argv).toEqual(["-p", "--max-turns", "2"]);
+  });
+
+  it("fixture detects overlapping host calls", async () => {
+    const fixture = makeAt005Fixture();
+    await Promise.all([
+      fixture.deps.runHost({ phase: "before", argv: [] }),
+      fixture.deps.runHost({ phase: "cold", argv: [] }),
+    ]);
+    expect(fixture.trace.map((event) => event.event)).toContain("overlap");
+  });
+
+  it("fixture mutation changes only the intended tool result ID", () => {
+    const fixture = makeAt005Fixture();
+    const original = fixture.hostResults[2]?.stdout ?? "";
+    const changed = original.replace(
+      '"tool_use_id":"warm1-tool-4"',
+      '"tool_use_id":"unrelated-tool"',
+    );
+    expect(changed).not.toBe(original);
+    expect(changed.replace('"tool_use_id":"unrelated-tool"', '"tool_use_id":"warm1-tool-4"')).toBe(
+      original,
+    );
+    expect(fixture.hostResults[2]?.exitCode).toBe(0);
+    expect(fixture.hostResults[2]?.hookEvents).toHaveLength(4);
+  });
+
+  it.fails("runs four serial phases with 16 matching tool results and bounded invocations", async () => {
+    const fixture = makeAt005Fixture();
+    const result = await run(fixture);
+    expect(result.ok).toBe(true);
+    expect(result.failures).toEqual([]);
+    expect(result.evidence.runs).toHaveLength(4);
+    expect(result.evidence.runs.map((entry) => entry.phase)).toEqual([
+      "before",
+      "cold",
+      "warm1",
+      "warm2",
+    ]);
+    for (const [index, entry] of result.evidence.runs.entries()) {
+      const expected = fixture.hostResults[index];
+      expect(entry.decisions).toEqual([
+        expect.objectContaining({
+          operation: "edit-clean",
+          decision: "allow",
+          toolUseId: `${entry.phase}-tool-1`,
+        }),
+        expect.objectContaining({
+          operation: "edit-foreign",
+          decision: "deny",
+          toolUseId: `${entry.phase}-tool-2`,
+        }),
+        expect.objectContaining({
+          operation: "agent-allowed",
+          decision: "allow",
+          toolUseId: `${entry.phase}-tool-3`,
+        }),
+        expect.objectContaining({
+          operation: "agent-denied",
+          decision: "deny",
+          toolUseId: `${entry.phase}-tool-4`,
+        }),
+      ]);
+      expect(entry.hookEvents).toEqual(
+        expected?.hookEvents.map((event) => expect.objectContaining(event)),
+      );
+      expect(entry.lockObservations).toEqual(
+        expected?.lockObservations.map((observation) => expect.objectContaining(observation)),
+      );
+    }
+    expect(fixture.trace.map((entry) => entry.event)).toEqual([
+      "reserve",
+      "start",
+      "end",
+      "upgrade",
+      "reserve",
+      "start",
+      "end",
+      "reserve",
+      "start",
+      "end",
+      "reserve",
+      "start",
+      "end",
+    ]);
+    const starts = fixture.trace.filter((entry) => entry.event === "start");
+    expect(starts.map((entry) => entry.phase)).toEqual(["before", "cold", "warm1", "warm2"]);
+    for (const start of starts) {
+      const argv = start.argv ?? [];
+      expect(argv).toContain("-p");
+      const index = argv.indexOf("--max-turns");
+      expect(index).toBeGreaterThanOrEqual(0);
+      expect(argv[index + 1]).toBe("2");
+    }
+    const before = starts[0]?.argv ?? [];
+    expect(before).toContain("--session-id");
+    expect(before[before.indexOf("--session-id") + 1]).toBe(fixture.options.sessionId);
+    const cold = starts[1]?.argv ?? [];
+    expect(cold).toContain("--resume");
+    expect(cold[cold.indexOf("--resume") + 1]).toBe(fixture.options.sessionId);
+    expect(
+      fixture.trace.filter((entry) => entry.event === "reserve").map((entry) => entry.ordinal),
+    ).toEqual([1, 2, 3, 4]);
+  });
+
+  it.fails("fails with evidence retained when a hook end time is unavailable despite host exit 0", async () => {
+    const fixture = makeAt005Fixture();
+    const event = fixture.hostResults[3]?.hookEvents[0];
+    if (!event) throw new Error("fixture missing warm2 hook");
+    (event as { endedAt?: number }).endedAt = undefined;
+    const result = await run(fixture);
+    expect(result.ok).toBe(false);
+    expect(result.failures).toContain("hook_timing_incomplete:warm2:warm2-tool-1");
+    expect(result.evidence.runs).toHaveLength(4);
+    expect(fixture.trace.filter((entry) => entry.event === "start")).toHaveLength(4);
+  });
+
+  it.fails("preserves the run budget across retry and starts no fifth host", async () => {
+    const fixture = makeAt005Fixture();
+    const first = await run(fixture);
+    expect(first.ok).toBe(true);
+    const retry = await run(fixture);
+    expect(retry.ok).toBe(false);
+    expect(retry.failures).toContain("provider_start_budget_exhausted");
+    expect(fixture.trace.filter((entry) => entry.event === "start")).toHaveLength(4);
+  });
+
+  it.fails("rejects a missing matching tool result despite successful host and hook observations", async () => {
+    const fixture = makeAt005Fixture();
+    const host = fixture.hostResults[2];
+    if (!host) throw new Error("fixture missing warm1 host");
+    host.stdout = host.stdout.replace(
+      '"tool_use_id":"warm1-tool-4"',
+      '"tool_use_id":"unrelated-tool"',
+    );
+    const result = await run(fixture);
+    expect(result.ok).toBe(false);
+    expect(result.failures).toContain("tool_result_incomplete:warm1:warm1-tool-4");
+    expect(result.evidence.runs.length).toBeGreaterThan(0);
+  });
+
+  it.fails("rejects an unobserved post-run lock check even when the host succeeds", async () => {
+    const fixture = makeAt005Fixture();
+    fixture.hostResults[2]?.lockObservations.splice(0);
+    const result = await run(fixture);
+    expect(result.ok).toBe(false);
+    expect(result.failures).toContain("lock_check_unverified:warm1");
+    expect(result.evidence.runs.length).toBeGreaterThan(0);
+  });
+});
