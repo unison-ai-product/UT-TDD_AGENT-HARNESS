@@ -122,7 +122,7 @@ interface StallItem {
 
 ## 8. 取得・キャッシュ・表示 (`loadStalls` と `formatStallSection`)
 
-GitHub の取得とキャッシュは、検出の規則 (§4〜§7) と分ける。`src/handover/stall-load.ts` が、取得の手段を **port として受け取る**純粋な組み立て (`loadStalls`、`formatStallSection`) を持つ。`gh` の実行 (取得) は `src/handover/stall-inputs.ts`、GraphQL 応答から入力への変換は `src/handover/stall-snapshot.ts` (§8.2) が持つ。
+GitHub の取得とキャッシュは、検出の規則 (§4〜§7) と分ける。`src/handover/stall-load.ts` が、取得の手段を **port として受け取る**純粋な組み立て (`loadStalls`、`formatStallSection`) を持つ。`gh` の実行と GraphQL 応答の変換は `src/handover/stall-inputs.ts` (§8.2) が持つ。
 
 ### 8.1 型と規則
 
@@ -168,7 +168,7 @@ formatStallSection(result: StallLoadResult) => string[]
 - OPEN の PR 全件: 詳細の fragment を付けた単一の一覧クエリ (`pullRequests(states: OPEN, first: 25, after: $cursor)`) を cursor で最後まで辿る (番号の一覧と詳細の 2 段にしない。呼び出し回数を 30 秒の予算に収めるため。2026-12-01 の実測)。各 PR の接続 (labels、status check の contexts) が 1 ページに収まらないものは不完全として throw。
 - コメント (PR・Issue 共通): 最新 100 件を取り、`hasPreviousPage` が真なら `before` cursor で古い方を最後まで辿る (全件を取る)。1 つの対象で 5 ページ (500 件) を超えたら throw (古い未返信の依頼を黙って落とさない)。
 - OPEN の Issue: GraphQL の issue search (`repo:<owner>/<name> is:issue is:open "lane-request"`) で、コメントに `lane-request` を含むものだけを取る。全件のコメントを取ると OPEN の Issue 286 件で約 8 秒かかり、予算を食う (2026-12-01 の実測)。search は title・body・comments を検索するので、取得後に §6 の印を parse して絞る (余分な一致は誤検出にならない)。
-- ページ数の上限 (PR の一覧・search とも 5 ページ。1 ページは PR の一覧が 25 件、search が 100 件) を超える、または 1 回でも失敗・予算切れなら throw。
+- ページ数の上限 (番号の一覧・search とも 5 ページ、1 ページ 100 件) を超える、または 1 回でも失敗・予算切れなら throw。
 - 必須 check 名: PR の base ref ごとに、(a) GraphQL の `baseRef.branchProtectionRule.requiredStatusCheckContexts` と (b) REST の `repos/<owner>/<name>/rules/branches/<base>` の `required_status_checks` の context の**和集合**。
 - push event: REST の `repos/<owner>/<name>/events` (PushEvent。最新 100 件ずつ、最大 3 ページ)。
 
@@ -189,7 +189,7 @@ repo の記録 (`readReviewRecords`) は、`.ut-tdd/review/requests/*.json` と 
 2. `src/handover/stall-load.ts` (`loadStalls`、`formatStallSection`。§8.1) と `src/handover/stall-inputs.ts` (`gh` の取得、port の組み立て。§8.2) と `src/handover/stall-snapshot.ts` (応答から入力への純粋な変換 `toGithubSnapshot`。§8.2。ファイルの行数ゲートのため取得と分ける)。
 3. `renderSessionStartDigest` の `[1/4 runtime-signals]` に、post-merge backstop の行の次に `formatStallSection` の行を足す。`selectSessionStartDigest` は `stalls` (注入した結果) を入力で受け取り、無ければ (`:memory:` の DB と `externalObservationsStatus === "not_checked"` を除き) `stallLoader(repoRoot, nowMs)` を 1 回呼ぶ (post-merge backstop と同じ形。`stallLoader` の既定は `loadStalls` を実 port で呼ぶ関数で、test が差し替えられる入力にする)。優先は 注入した `stalls` > `not_checked` / `:memory:` (取得しない) > `stallLoader`。`not_checked` のときは `  stalls: not checked` の 1 行を、`EXTERNAL_OBSERVATIONS_NOT_CHECKED` の末尾に足す。SessionStart の実経路 (`src/cli.ts`) は CANDIDATE-U-SSOBS-001 (SessionStart は GitHub を呼ばない) のため常に `not_checked` を渡し、`stalls: not checked` と表示する (滞留の検出で SessionStart に GitHub 取得を持ち込まない)。取得して表示するのは、明示的に `loadStalls` を呼ぶ側である。`roadmap next` (FR-082) は同じ `loadStalls` と `formatStallSection` を呼ぶ (FR-082 の Green の範囲)。
 4. §lane 間の依頼 (`docs/governance/operating-rules-delegation-routing.md`) に、§6 の印の 1 行を足す。
-5. `docs/governance/candidates/v4-roadmap/trace/AC_COVERAGE.md` の AC-099 行の「状態」は、他の行と同じく受入の実行まで「未実行」のまま据え置く (017 (a) は #1465、019 (b) は FR-082 が未了で、AC-099 の受入は未完了)。
+5. `docs/governance/candidates/v4-roadmap/trace/AC_COVERAGE.md` の AC-099 行を、実装の PR で更新する。
 
 ## 10. 未決事項 (本書では決めない)
 
