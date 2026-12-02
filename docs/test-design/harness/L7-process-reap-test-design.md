@@ -16,7 +16,7 @@ pair_artifact: docs/design/harness/L6-function-design/process-reap.md
 
 工程 (設計保護 gate §10.2):
 
-1. **契約 PR + Red (本 PR)**: oracle の宣言と、`tests/process-reap.test.ts` の Red (`it.fails`) を同じ PR で入れる。テストは開発 repo を読まないので、`repositoryReadContracts` の登録は要らない。`src/` と `scripts/` を変えない。
+1. **契約 PR + Red (本 PR)**: oracle の宣言と、`tests/process-reap-plan.test.ts` (001〜019) と `tests/process-reap-apply.test.ts` (020〜029) の Red (`it.fails`)。共有の型・fixture・fake port は `tests/support/process-reap-fixture.ts` に置く を同じ PR で入れる。テストは開発 repo を読まないので、`repositoryReadContracts` の登録は要らない。`src/` と `scripts/` を変えない。
 2. **実装 PR (L6 §11 の 2)**: `it.fails` を `it` に戻して Green にする。実装 PR は `docs/test-design/` を変えない。
 
 **Red の読み方 (弱い Red であることの明示)**: 対象 module (`src/runtime/process-reap.ts` / `process-registry.ts` / `process-reap-apply.ts` / `process-port.ts` / `src/cli/reap.ts`) は本 PR では存在せず、各テストの中の動的 import の失敗が `it.fails` を通す。これは個々の規則が Red である証拠ではない。実装 PR は、`it` に戻す前に oracle ごとに mutation probe (対象の規則を 1 つ外すとその oracle が落ちること) を取り、PR 本文に記録する。

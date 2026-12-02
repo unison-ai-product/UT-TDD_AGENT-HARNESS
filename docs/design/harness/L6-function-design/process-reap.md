@@ -11,7 +11,7 @@ created: 2026-12-02
 issue: 1459
 ---
 
-> **L6 contract marker**: 本書は、ut-tdd が起動して記録したプロセスのうち、所有者を失って残ったもの (孤児) を見つけて片付ける `ut-tdd reap` の契約である (未実装の目標契約)。判定は `src/runtime/process-reap.ts` の純関数 (`parseRegistryEntry` / `classifyLiveness` / `planReap`) が持ち、プロセス表の取得と停止は `src/runtime/process-port.ts` の port 越しに、記録の読み書きは `src/runtime/process-registry.ts` 越しに注入する。片付けの実行手順は `src/runtime/process-reap-apply.ts` の `applyReap` が持つ。型と DbC は §9 にまとめる。oracle は `docs/test-design/harness/L7-process-reap-test-design.md` の `U-REAP-001`〜`029` が固定する。
+> **L6 contract marker**: 本書は、ut-tdd が起動して記録したプロセスのうち、所有者を失って残ったもの (孤児) を見つけて片付ける `ut-tdd reap` の契約である (未実装の目標契約)。判定は `src/runtime/process-reap.ts` の純関数 (`parseRegistryEntry(text) => RegistryReadResult` / `classifyLiveness(recorded, table) => Liveness` / `planReap(input) => ReapPlan`) が持ち、プロセス表の取得と停止は `src/runtime/process-port.ts` の port 越しに、記録の読み書きは `src/runtime/process-registry.ts` 越しに注入する。片付けの実行手順は `src/runtime/process-reap-apply.ts` の `applyReap(input, deps) => ReapApplyResult` が持つ。型と DbC は §9 にまとめる。oracle は `docs/test-design/harness/L7-process-reap-test-design.md` の `U-REAP-001`〜`029` が固定する。
 
 # 残ったプロセスの回収 (reap) — 関数設計 (issue #1459)
 
@@ -51,13 +51,13 @@ issue: 1459
 
 ## 3. 記録 (registry)
 
-### 3.1 置き場と形
+**3.1 置き場と形**
 
 - 置き場: その repo の main worktree の `.ut-tdd/state/process-registry/`。main worktree は `git rev-parse --git-common-dir` の親で求める。worktree をまたいで 1 か所に集め、repo の外 (他の repo、OS の tmp) には置かない。利用者ごとの checkout の中なので、他の利用者の記録は混ざらない。
 - 1 プロセス 1 ファイル `<entryId>.json`。`entryId` は起動ごとのランダム値 (`randomUUID`)。
 - 形 (`RegistryEntry`): `{ schema: 1, entryId, kind, process: ProcessIdentity, owner: ProcessIdentity, worktree: string, createdAt: string }`。`process` は記録したプロセス、`owner` はそれを起動して終了を待つ ut-tdd のプロセスである。どちらの `startToken` も空でない文字列を必須にする。
 
-### 3.2 kind と寿命の契約
+**3.2 kind と寿命の契約**
 
 kind は「owner が死んだら、そのプロセスの木の作業を誰も使わない」と言えるものだけを載せる。kind を足すときは本表の改訂 (契約 PR) を先に入れる。
 
@@ -67,7 +67,7 @@ kind は「owner が死んだら、そのプロセスの木の作業を誰も使
 
 載せないもの: provider (`claude` / `codex`) の本体 (§5.1 R7 で常に保護)、stop-refresh の detached worker (実測 5)、hook のプロセス (実測 6)。
 
-### 3.3 書き込みと削除
+**3.3 書き込みと削除**
 
 - 書き込みは同じディレクトリの一時ファイル (`<entryId>.json.tmp-<pid>`) へ書いて `rename` で置き換える。
 - launcher は、プロセスの終了を見届けたら自分の `entryId` のファイルだけを消す (`ENOENT` は無視)。
@@ -89,7 +89,7 @@ kind は「owner が死んだら、そのプロセスの木の作業を誰も使
 
 入力は `{ entries: RegistryRead[]; table: ProcessTable; self: { pid: number }; repoPaths: string[]; hostImages: string[]; suspectImages: string[] }`。`RegistryRead = { file: string; result: { kind: "ok"; entry: RegistryEntry } | { kind: "invalid"; reason: string } }`。`repoPaths` は main worktree と `git worktree list` の各 path。`hostImages` の既定は `claude.exe` / `codex.exe` / `Code.exe` (POSIX は `claude` / `codex` / `code`)、`suspectImages` の既定は `node.exe` / `npm.cmd` / `bash.exe` / `sh.exe` (POSIX は `node` / `npm` / `bash` / `sh`)。比較は大文字小文字を区別しない。
 
-### 5.1 記録に載ったプロセスの分類
+**5.1 記録に載ったプロセスの分類**
 
 liveness (`classifyLiveness(recorded, table)`): 表が `query_failed` なら `unknown`。表に同じ pid が無ければ `dead`。同じ pid があり、記録と表の `startToken` が共に文字列で等しければ `alive`、共に文字列で違えば `dead` (pid の再利用)、どちらかが `null` なら `unknown`。
 
@@ -113,7 +113,7 @@ liveness (`classifyLiveness(recorded, table)`): 表が `query_failed` なら `un
 - `self` の祖先は `walkAncestors(self.pid)` で求める。その結果が `unknown` なら、全ての `orphan` 候補を `protected` に倒す (自分を止める可能性を排除できないため)。
 - `ended` は、記録したプロセスが終わったのに launcher が記録を消さなかった (launcher が先に死んだ) ことを示す。生き残った孫がいても、所有の連続を証明できないので victims にしない (`snapshot-runner-lifecycle.md` §4.2 S5 と同じ)。孫は §5.2 の報告に現れる。
 
-### 5.2 記録に無いプロセスの報告 (suspects、報告だけ)
+**5.2 記録に無いプロセスの報告 (suspects、報告だけ)**
 
 次の全てに当たる行を `suspects` として報告する。**止めない**。
 
@@ -122,18 +122,18 @@ liveness (`classifyLiveness(recorded, table)`): 表が `query_failed` なら `un
 - `self` でも `self` の祖先でもない。
 - 祖先の探索が `unknown` でなく、`hostImages` の行に当たらない。
 
-### 5.3 出力 (`ReapPlan`)
+**5.3 出力 (`ReapPlan`)**
 
 `{ registered: { file; entryId: string | null; kind: string | null; status; reason: string | null; victims: ProcessIdentity[] }[]; suspects: { pid; ppid; image; startToken; matchedPath }[] }`。`registered` は `file` の辞書順、`suspects` は pid の昇順で返す。入力の並び順に依らず同じ出力になる。
 
 ## 6. 片付け (`applyReap`)
 
-### 6.1 前提
+**6.1 前提**
 
 - `--apply` を付けたときだけ動く。付けないときは、停止も記録の削除も監査の書き込みも行わない。
 - 停止は Windows だけで行う。POSIX は `orphan` を `skipped: platform_unproven` として報告し、停止しない。POSIX には、照合したプロセスと停止するプロセスを同じものに結び付ける手段が Node の標準 API に無い (pidfd が無い) ためである。`ended` の記録の整理 (§6.4) は OS に依らず行う。
 
-### 6.2 手順 (順序は固定)
+**6.2 手順 (順序は固定)**
 
 1. **排他**: `process-registry/reap.lock` を `mkdir` で排他的に作る。既にあれば `reap_busy` で、停止も削除もせずに終える (報告は出す)。lock の中に自分の `{ pid, startToken }` を書く。lock の持ち主の死を `classifyLiveness` で `dead` と確かめられたときだけ、lock を消して 1 回だけ作り直す。
 2. **再観測**: 表を取り直して `planReap` をやり直す。`--apply` の前に出した報告の計画は使わない。
@@ -143,19 +143,19 @@ liveness (`classifyLiveness(recorded, table)`): 表が `query_failed` なら `un
 6. **結果の記録**: `{ at, phase: "outcome", entryId, outcome: "reaped" | "partial" | "skipped", results: [{ pid, result }] }` を 1 行足す。
 7. lock を消す。
 
-### 6.3 1 つのプロセスの停止 (`terminateIfIdentity`)
+**6.3 1 つのプロセスの停止 (`terminateIfIdentity`)**
 
 - 木ごとの停止 (`taskkill /T`) は使わない。照合した後に生まれた子孫 (保護すべき host を含む) まで止めてしまうためである。照合した 1 プロセスだけを止める。
 - Windows の手順は 1 回の PowerShell の中で行う: `[System.Diagnostics.Process]::GetProcessById(pid)` で開き、`Handle` を読んでプロセスの handle を保持する。Windows は handle が開いている間 pid を再利用しないので、以後の照合と停止は同じプロセスに対して行われる。その handle で `StartTime` を読み、§4 と同じ精度の `startToken` が記録と違えば `identity_mismatch`。`ProcessName` が `hostImages` に当たれば `protected`。どちらでもなければ `Kill()` し、5 秒待つ。
 - 結果は終了コードだけで返し、出力の文面を解析しない。開けなければ `absent`、それ以外の失敗は `failed`。
 - 照合の精度が表と揃わない場合は `identity_mismatch` になり、止めない側に倒れる (誤って止めることは無い)。精度の一致は実プロセスの oracle (`U-REAP-028`) で確かめる。
 
-### 6.4 `ended` と `invalid` の記録
+**6.4 `ended` と `invalid` の記録**
 
 - `ended` の記録は、`--apply` のとき、記録の中身を監査ログへ `{ phase: "archive", entry }` として 1 行書いた後に消す。監査に書けなければ消さない。
 - `invalid` の記録は消さない。報告だけにする。
 
-### 6.5 既知の限界
+**6.5 既知の限界**
 
 - 照合の後に victim が生んだ子孫は止めない。次の報告で suspects に現れる。
 - launcher が先に死に、記録した process も終わった後の孫 (`ended`) は止めない。
@@ -237,7 +237,7 @@ export function registerProcess(input: { kind: "snapshot-runner"; process: Proce
 
 ## 11. 実装 PR の順序 (1 PR = 1 論点)
 
-1. **契約 PR + Red (本 PR、`src/` を含まない)**: 本書、`L7-process-reap-test-design.md`、`tests/process-reap.test.ts` の Red (`it.fails`)。
+1. **契約 PR + Red (本 PR、`src/` を含まない)**: 本書、`L7-process-reap-test-design.md`、`tests/process-reap-plan.test.ts` / `tests/process-reap-apply.test.ts` の Red (`it.fails`)。
 2. **Green 1**: `process-reap.ts` (純関数)、`process-registry.ts` (記録の読み書き)、`process-port.ts` の `observeProcessTable` と `terminateIfIdentity`、`process-reap-apply.ts`、CLI `ut-tdd reap` (報告と `--apply`)。この時点では記録を書く launcher が無いので、`--apply` が止めるものは無い。報告の suspects で残骸が見える。
 3. **Green 2 (配線)**: `scripts/run-vitest-snapshot.ts` が自分を `snapshot-runner` として記録する。#1129 / #1665 の runner 改修の merge 後に入れる。
 4. 後続: SessionStart の報告 (§12 の測定の後)、EOD close-out の手順への追記。
