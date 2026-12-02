@@ -33,6 +33,7 @@ import {
   REPO,
   type RegistryIo,
   type RegistryRead,
+  type RegistryReadIo,
   type Table,
   type TerminateResult,
   withoutOwner,
@@ -286,6 +287,34 @@ describe("process reap — 記録の読み取り", () => {
       }
       removeTestTree(dir);
       removeTestTree(outside);
+    }
+  });
+  it.fails("U-REAP-030 readProcessRegistry は通常のファイルへのリンクも io の lstat で判定し読まない", async () => {
+    const { readProcessRegistry } = await loadRegistry();
+    const dir = mkdtempSync(join(tmpdir(), "ut-tdd-reap-read-io-"));
+    try {
+      const linkId = "5b5c3a52-7d1e-4a51-9a3e-2f6f1c1d9e06";
+      fs.writeFileSync(join(dir, FILE), JSON.stringify(entry()));
+      // 実体は読める正しい記録。io の lstat だけが「通常のファイルへのリンク」と答える。
+      fs.writeFileSync(join(dir, `${linkId}.json`), JSON.stringify(entry({ entryId: linkId })));
+      const read: string[] = [];
+      const io: RegistryReadIo = {
+        readdir: (path) => fs.readdirSync(path),
+        lstat: (path) =>
+          path.endsWith(`${linkId}.json`)
+            ? { isFile: () => false, isSymbolicLink: () => true }
+            : fs.lstatSync(path),
+        readFile: (path) => {
+          read.push(path);
+          return fs.readFileSync(path, "utf8");
+        },
+      };
+      const byFile = new Map(readProcessRegistry(dir, io).map((r) => [r.file, r.result.kind]));
+      expect(byFile.get(FILE)).toBe("ok");
+      expect(byFile.get(`${linkId}.json`)).toBe("invalid");
+      expect(read.some((p) => p.endsWith(`${linkId}.json`))).toBe(false);
+    } finally {
+      removeTestTree(dir);
     }
   });
 });

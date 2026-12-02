@@ -99,8 +99,13 @@ export interface RegistryIo {
   rename(from: string, to: string): void;
   unlink(path: string): void;
 }
+export interface RegistryReadIo {
+  readdir(path: string): string[];
+  lstat(path: string): { isFile(): boolean; isSymbolicLink(): boolean };
+  readFile(path: string): string;
+}
 export interface RegistryApi {
-  readProcessRegistry(registryDir: string): RegistryRead[];
+  readProcessRegistry(registryDir: string, io?: RegistryReadIo): RegistryRead[];
   registerProcess(
     input: {
       kind: "snapshot-runner";

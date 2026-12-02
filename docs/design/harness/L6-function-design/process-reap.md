@@ -72,7 +72,7 @@ kind は「owner が死んだら、そのプロセスの木の作業を誰も使
 - 書き込みは同じディレクトリの一時ファイル (`<entryId>.json.tmp-<pid>`) へ書いて `rename` で置き換える。
 - launcher は、プロセスの終了を見届けたら自分の `entryId` のファイルだけを消す (`ENOENT` は無視)。
 - 書き込みに失敗しても launcher の本来の処理は止めない (`unavailable` を返し、1 行の診断を出す)。記録が無いプロセスは回収されないだけで、誤って止められることは無い。
-- 読み取り (`readProcessRegistry(registryDir) => RegistryRead[]`) は、通常のファイル (`lstat` で symlink・junction・ディレクトリでない) で、名前が `<uuid>.json` で、中身の `entryId` が名前と一致するものだけを `ok` にする。それ以外は `invalid` として報告し、中身を判定に使わない・消さない。`reap.lock` (§6.2) と書き込み途中の一時ファイル (`*.tmp-<pid>`) は一覧から除く。
+- 読み取り (`readProcessRegistry(registryDir, io?) => RegistryRead[]`。`io` は `readdir` / `lstat` / `readFile` を持ち、既定は `node:fs`。リンクの判定は必ず `io.lstat` で行い、`stat` のようにリンクを辿る呼び出しを使わない) は、通常のファイル (`lstat` で symlink・junction・ディレクトリでない) で、名前が `<uuid>.json` で、中身の `entryId` が名前と一致するものだけを `ok` にする。それ以外は `invalid` として報告し、中身を判定に使わない・消さない。`reap.lock` (§6.2) と書き込み途中の一時ファイル (`*.tmp-<pid>`) は一覧から除く。
 
 ## 4. プロセス表の port (`process-port.ts`)
 
