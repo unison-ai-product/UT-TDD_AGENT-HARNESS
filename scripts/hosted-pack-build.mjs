@@ -1,7 +1,8 @@
+import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { spawnSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
+import { isDeepStrictEqual } from "node:util";
 import { checkPackBuildInputBinding } from "../src/setup/pack-build-inputs.ts";
 import { createLocalGitObjectReader } from "../src/setup/release-artifact-resolver.ts";
 
@@ -21,66 +22,57 @@ function validateInput(input) {
     return "runAttempt must be a positive integer";
   if (typeof input.tag !== "string" || input.tag.length === 0) return "tag must be a non-empty string";
   for (const name of ["sourceSha", "packC1Sha", "packC2Sha"])
-    if (typeof input[name] !== "string" || !SHA1.test(input[name])) return `${name} must be a full lowercase commit SHA`;
+    if (typeof input[name] !== "string" || !SHA1.test(input[name]))
+      return `${name} must be a full lowercase commit SHA`;
   for (const name of ["sourceRoot", "packRoot", "evidenceDir", "outDir"])
     if (typeof input[name] !== "string" || input[name].length === 0) return `${name} must be a non-empty path`;
   return undefined;
 }
 
-function sameBindingEvidence(saved, expected, input) {
+function sameBindingEvidence(saved, expected) {
   if (!saved || typeof saved !== "object" || Array.isArray(saved)) return false;
-  const evidenceKeys = [
-    "schema_version", "eventName", "runId", "runAttempt", "tag", "sourceSha", "packC1Sha",
-    "packC2Sha", "ok", "count", "paths",
-  ];
-  if (Object.keys(saved).length !== evidenceKeys.length || evidenceKeys.some((key) => !Object.hasOwn(saved, key)))
-    return false;
-  if (
-    saved.schema_version !== EVIDENCE_SCHEMA ||
-    saved.eventName !== input.eventName ||
-    saved.runId !== input.runId ||
-    saved.runAttempt !== input.runAttempt ||
-    saved.tag !== input.tag ||
-    saved.sourceSha !== input.sourceSha ||
-    saved.packC1Sha !== input.packC1Sha ||
-    saved.packC2Sha !== input.packC2Sha ||
-    saved.ok !== true ||
-    saved.count !== expected.count ||
-    !Array.isArray(saved.paths) ||
-    saved.paths.length !== expected.paths.length
-  ) return false;
+  const { paths: savedPaths, ...savedRecord } = saved;
+  const { paths: expectedPaths, ...expectedRecord } = expected;
+  if (!isDeepStrictEqual(savedRecord, expectedRecord) || !Array.isArray(savedPaths)) return false;
 
-  const byPath = new Map();
-  for (const row of saved.paths) {
+  const remaining = new Map(expectedPaths.map((row) => [row.path, row]));
+  if (remaining.size !== expectedPaths.length || savedPaths.length !== expectedPaths.length) return false;
+  for (const row of savedPaths) {
     if (
-      !row || typeof row !== "object" || Array.isArray(row) ||
-      Object.keys(row).length !== 4 ||
-      !["path", "sourceOid", "packC1Oid", "matches"].every((key) => Object.hasOwn(row, key)) ||
-      typeof row.path !== "string" || byPath.has(row.path)
+      !row ||
+      typeof row !== "object" ||
+      Array.isArray(row) ||
+      typeof row.path !== "string" ||
+      !remaining.has(row.path) ||
+      !isDeepStrictEqual(row, remaining.get(row.path))
     )
       return false;
-    byPath.set(row.path, row);
+    remaining.delete(row.path);
   }
-  if (byPath.size !== expected.paths.length) return false;
-  return expected.paths.every((row) => {
-    const actual = byPath.get(row.path);
-    return actual && actual.sourceOid === row.sourceOid && actual.packC1Oid === row.packC1Oid && actual.matches === row.matches;
-  });
+  return remaining.size === 0;
 }
 
 function packageCall(input) {
   return {
     cwd: input.packRoot,
     command: process.execPath,
-    args: [join(input.sourceRoot, "src/cli.ts"), "distribution", "package", "--tag", input.tag, "--out", input.outDir, "--json"],
+    args: [
+      join(input.sourceRoot, "src/cli.ts"),
+      "distribution",
+      "package",
+      "--tag",
+      input.tag,
+      "--out",
+      input.outDir,
+      "--json",
+    ],
   };
 }
 
 /** Validate committed build inputs, persist and verify this attempt's evidence, then package once. */
-export async function runHostedPackBuild(input, ports) {
+export async function runHostedPackBuild(input, ports = {}) {
   const invalid = validateInput(input);
   if (invalid) return failure(`invalid input: ${invalid}`);
-  if (ports === undefined) ports = {};
   if (!ports || typeof ports !== "object") return failure("ports are invalid");
 
   try {
@@ -107,7 +99,8 @@ export async function runHostedPackBuild(input, ports) {
       paths: binding.paths,
     };
     const bytes = `${JSON.stringify(evidence, null, 2)}\n`;
-    const writeEvidence = ports.writeEvidence ?? ((path, contents) => writeFileSync(path, contents, { flag: "wx" }));
+    const writeEvidence =
+      ports.writeEvidence ?? ((path, contents) => writeFileSync(path, contents, { flag: "wx" }));
     const readEvidence = ports.readEvidence ?? ((path) => {
       try {
         return readFileSync(path);
@@ -136,7 +129,8 @@ export async function runHostedPackBuild(input, ports) {
     } catch {
       return failure("evidence readback is invalid JSON");
     }
-    if (!sameBindingEvidence(parsed, evidence, input)) return failure("evidence readback does not match this run and binding");
+    if (!sameBindingEvidence(parsed, evidence))
+      return failure("evidence readback does not match this run and binding");
 
     const call = packageCall(input);
     const runPackage = ports.runPackage ?? ((request) => {
@@ -165,7 +159,8 @@ export async function runHostedPackBuild(input, ports) {
 }
 
 async function main(argv) {
-  if (argv.length !== 2 || argv[0] !== "--input") throw new Error("usage: node scripts/hosted-pack-build.mjs --input <json>");
+  if (argv.length !== 2 || argv[0] !== "--input")
+    throw new Error("usage: node scripts/hosted-pack-build.mjs --input <json>");
   let input;
   try {
     input = JSON.parse(readFileSync(argv[1], "utf8"));
@@ -173,7 +168,7 @@ async function main(argv) {
     throw new Error(`cannot read input JSON: ${error instanceof Error ? error.message : String(error)}`);
   }
   const result = await runHostedPackBuild(input);
-  if (!result.ok) throw new Error(result.reason ?? result.reasons?.join(", ") ?? "build rejected");
+  if (!result.ok) throw new Error(result.reason ?? "build rejected");
 }
 
 const entryPath = process.argv[1] ? pathToFileURL(process.argv[1]).href : "";
