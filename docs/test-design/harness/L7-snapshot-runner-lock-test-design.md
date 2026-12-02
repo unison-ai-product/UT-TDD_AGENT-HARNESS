@@ -94,7 +94,7 @@ issue: 1665
 | ID | 対象 | 入力 | 期待 (設計の節) |
 |---|---|---|---|
 | `U-SNAPLOCK-033` | `resolveLocalVitestMaxWorkers` | env `{}` で cpuCount が 12 / 8 / 9 / 6 / 3 / 2 / 1 / 0 / `NaN`。cpuCount 12 で env が `{ CI: "true" }` / `{ CI: "1" }` / `{ CI: "false" }` / `{ CI: "" }` | env `{}` では順に 4 / 4 / 4 / 3 / 1 / 1 / 1 / 1 / 1。`{ CI: "true" }` は `undefined`、他の 3 つは 4 (`vitest-worker-cap.md` §2) |
-| `U-SNAPLOCK-034` | `vitest.config.ts` の `test.maxWorkers` | module の cache を捨てて config を読み直す。env の `CI` を (a) 空文字にした状態 (b) `"true"` にした状態 (`vi.stubEnv`、後で戻す) | (a) `test.maxWorkers` が数で、`resolveLocalVitestMaxWorkers({ env: { CI: "" }, cpuCount: availableParallelism() })` と等しい。(b) `test.maxWorkers` が `undefined` (key が無い場合を含む) (`vitest-worker-cap.md` §2) |
+| `U-SNAPLOCK-034` | `vitest.config.ts` の `test.maxWorkers` | module の cache を捨てて config を読み直す。env の `CI` を (a) 空文字にした状態 (b) `"true"` にした状態 (`vi.stubEnv`、後で戻す) | (a) `test.maxWorkers` が数で、`resolveLocalVitestMaxWorkers({ env: { CI: "" }, cpuCount: availableParallelism() })` と等しい。(b) `test.maxWorkers` が `resolveLocalVitestMaxWorkers({ env: { CI: "true" }, cpuCount: availableParallelism() })` と等しい (正しい実装ではどちらも `undefined`、key が無い場合を含む)。CI の値そのもの (`undefined`) は 033 が見る (`vitest-worker-cap.md` §2) |
 
 - block E の oracle は、新規 module と `vitest.config.ts` だけを見る。lock の関数・runner の entrypoint を呼ばない。
 - 明示の `--maxWorkers` が config より優先することは Vitest の仕様なので oracle にしない (§5 の実測 8)。
@@ -233,7 +233,9 @@ block C の中で重ならない理由: 026 は取得に届かないので、取
 | M77 | config が CI の判定を無視して、常に上限を置く (純関数に env を渡さない) | ・ | ● |
 | 検出数 | | 5 | 2 |
 
-block E の中で重ならない理由: 033 は純関数だけを呼ぶので、config の変異 (M76、M77) は結果を変えない。034 は config の値を純関数の値と比べるので、純関数の値の変異 (M71〜M75) は両辺に同じく効き、結果を変えない。M76 は (a) で、M77 は (b) で落ちる。block E の変異は block A〜D の oracle が呼ぶ関数に触れず、block A〜D の変異は block E の oracle が呼ぶ関数に触れない。
+block E の中で重ならない理由: 033 は純関数だけを呼ぶので、config の変異 (M76、M77) は結果を変えない。034 は (a) と (b) の両方で config の値を純関数の値と比べ、固定値を期待しないので、純関数の値の変異 (M71〜M75) は両辺に同じく効き、結果を変えない (r1 の FLAG: (b) が `undefined` を固定で期待していたため、M75 が 034 でも落ちていた)。M76 は (a) で、M77 は (b) で落ちる。block E の変異は block A〜D の oracle が呼ぶ関数に触れず、block A〜D の変異は block E の oracle が呼ぶ関数に触れない。
+
+2026-12-02 (PR #2174 r1 の是正の後) に、block E の模型 (純関数と config の正しい形と M71〜M77 を模した使い捨ての script、PR の外) で、CPU 数 2 / 4 / 12 / 64 のそれぞれについて、正しい実装ではどの oracle も落ちず、各変異で落ちる oracle がちょうど 1 つで表の ● と一致することを確かめた (結果は「MODEL OK」)。
 
 ### 4.5 表の機械的な確認
 
