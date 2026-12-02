@@ -83,12 +83,13 @@ function propagationFindings(check: CheckStep, workflow: { name: string; text: s
   return { findings, aggregate, document };
 }
 
-function aggregateFindings(
-  check: CheckStep,
-  aggregate: Json,
-  document: Json,
-  runScript: (script: string, env: Record<string, string>) => number,
-): CiFinding[] {
+function aggregateFindings(parts: {
+  check: CheckStep;
+  aggregate: Json;
+  document: Json;
+  runScript: (script: string, env: Record<string, string>) => number;
+}): CiFinding[] {
+  const { check, aggregate, document, runScript } = parts;
   const aggregateStep = steps(aggregate).find((step) => typeof step.run === "string");
   if (!aggregateStep) return [{ rule: "derived-ci-aggregate-ignores", subject: AGGREGATE_JOB }];
   const env = {
@@ -131,7 +132,12 @@ export function analyzeRegenerateCiWiring(
   const propagation = propagationFindings(first, workflows);
   findings.push(...propagation.findings);
   findings.push(
-    ...aggregateFindings(first, propagation.aggregate, propagation.document, runScript),
+    ...aggregateFindings({
+      check: first,
+      aggregate: propagation.aggregate,
+      document: propagation.document,
+      runScript,
+    }),
   );
   return findings;
 }

@@ -281,12 +281,13 @@ export function planRegenerate(input: RegenerateInput): RegeneratePlan {
   return { entries, findings: sortFindings(findings), writable };
 }
 
-function resultOf(
-  mode: "write" | "check",
-  plan: RegeneratePlan,
-  changedEntries: PlanEntry[],
-  findings: Finding[],
-): RegenerateResult {
+function resultOf(parts: {
+  mode: "write" | "check";
+  plan: RegeneratePlan;
+  changedEntries: PlanEntry[];
+  findings: Finding[];
+}): RegenerateResult {
+  const { mode, plan, changedEntries, findings } = parts;
   const byOutput = (a: { output: string }, b: { output: string }) =>
     compareCodePoints(a.output, b.output);
   return {
@@ -311,15 +312,21 @@ function resultOf(
 const isChangeable = (entry: PlanEntry) => entry.status === "differs" || entry.status === "absent";
 
 export function checkRegeneratePlan(plan: RegeneratePlan): RegenerateResult {
-  return resultOf("check", plan, plan.entries.filter(isChangeable), plan.findings);
+  return resultOf({
+    mode: "check",
+    plan,
+    changedEntries: plan.entries.filter(isChangeable),
+    findings: plan.findings,
+  });
 }
 
 export function applyRegeneratePlan(plan: RegeneratePlan, io: RegenerateIo): RegenerateResult {
   const remaining = plan.findings.filter((finding) => !OUTPUT_LEVEL_RULES.has(finding.rule));
-  if (!plan.writable) return resultOf("write", plan, [], remaining);
+  if (!plan.writable)
+    return resultOf({ mode: "write", plan, changedEntries: [], findings: remaining });
   const changed = plan.entries.filter(isChangeable);
   for (const entry of changed) io.writeFile(entry.output, entry.expected);
-  return resultOf("write", plan, changed, remaining);
+  return resultOf({ mode: "write", plan, changedEntries: changed, findings: remaining });
 }
 
 export function exitCodeOf(result: RegenerateResult): 0 | 1 {
