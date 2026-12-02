@@ -58,8 +58,9 @@ describe("runtime-portability lint", () => {
     expect(runtimePortabilityMessages(result)[0]).toContain("OK");
   });
 
-  it("admits only the three standalone Pack collector companions", () => {
+  it("admits only the approved standalone Pack scripts", () => {
     const paths = [
+      "scripts/hosted-pack-build.mjs",
       "scripts/pack-canary-public-read.mjs",
       "scripts/pack-canary-publish-comment.mjs",
       "scripts/pack-canary-published-input.mjs",
