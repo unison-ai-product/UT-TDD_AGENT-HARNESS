@@ -94,11 +94,9 @@ describe("AT-DIST-003 historical canary.7 provenance", () => {
         `| ${name} | ${pair.producer_sha256} | ${pair.independent_sha256} | ✓ |`,
       );
     }
-    const anchorBytes = ["ut-tdd.mjs", "consumer-runtime.json"]
-      .map((suffix) => {
-        const name = `${tag}.${suffix}`;
-        return `${assetPairs[name].independent_sha256.slice("sha256:".length)}  ${name}\n`;
-      })
+    const anchorFiles = [`${tag}.ut-tdd.mjs`, `${tag}.consumer-runtime.json`] as const;
+    const anchorBytes = anchorFiles
+      .map((name) => `${assetPairs[name].independent_sha256.slice("sha256:".length)}  ${name}\n`)
       .join("");
     const digest = createHash("sha256").update(anchorBytes).digest("hex");
     expect(recordCopy.consumer_anchor_digest).toEqual(digestPair(digest));
