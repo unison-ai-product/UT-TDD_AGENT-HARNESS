@@ -37,7 +37,7 @@ updated: 2026-07-09
 
 | AT-ID | 対応条件 | 受入条件 | 機械検証 |
 |-------|---------|---------|---------|
-| **AT-DIST-001** | clean distribution / installable same-core CLI environment | Planned clean artifact set を temp repo に展開し、`bun install --frozen-lockfile` 後に `status --json`、`distribution plan --tag v0.1.0 --json`、`typecheck` が通る。外部 clean GitHub repo 作成、tag push、signed tarball publish は PO 承認後の公開操作として本 smoke では実行しない。source repo 用 full `doctor` は dogfood PLAN/design/test-design/runtime artifacts を要求するため、clean distribution の受入条件ではなく consumer doctor profile の別設計対象とする。 | `tests/distribution-acceptance.test.ts` |
+| **AT-DIST-001** | clean distribution / installable same-core CLI environment | Planned clean artifact set を temp repo に展開し、`bun install --frozen-lockfile` 後に `status --json`、`distribution plan --tag v0.1.0 --json`、`typecheck` が通る。外部 clean GitHub repo 作成、tag push、signed tarball publish は公開操作 (runbook の所管、L6 `human-free-acceptance.md` §7.2) であり、本 smoke では実行しない。source repo 用 full `doctor` は dogfood PLAN/design/test-design/runtime artifacts を要求するため、clean distribution の受入条件ではなく consumer doctor profile の別設計対象とする。 | `tests/distribution-acceptance.test.ts` |
 
 ### §1.1 functional sub-doc 由来 AT (FR-01〜18 × AC 3 件 = 54+ AT)
 
@@ -72,13 +72,13 @@ updated: 2026-07-09
 | **AT-FR-09-03** | AC-FR-09-03 (PO bypass) | UT_TDD_ALLOW_RAW_AGENT=1 + 理由 → warn + audit / exit 0 | vitest agent-guard test |
 | **AT-FR-10-01** | AC-FR-10-01 (Recovery 再開ポイント) | 5 連続 gate fail + budget 超過 → Recovery / cutover コマンド生成 | vitest recovery test |
 | **AT-FR-10-02** | AC-FR-10-02 (再開ポイント無し) | 全 gate fail → warn / `ut-tdd reset --to-charter` 案内 | vitest recovery test |
-| **AT-FR-10-03** | AC-FR-10-03 (UI 直接実行不可) | HM-06 UI ロールバックボタンクリック → 「CLI 実行のみ」表示 | E2E UI test (L4 carry、Phase A は UI placeholder) |
+| **AT-FR-10-03** | AC-FR-10-03 (UI 直接実行不可) | HM-06 UI からのロールバックの要求 (E2E test が UI の操作を自動で発火する) → 「CLI 実行のみ」表示 | E2E UI test (L4 carry、Phase A は UI placeholder) |
 | **AT-FR-11-01** | AC-FR-11-01 (interrupt 正常) | `ut-tdd interrupt` → PLAN-040 interrupted / PLAN-041 起票 / context handover 保存 | vitest interrupt test |
 | **AT-FR-11-02** | AC-FR-11-02 (二重 interrupt) | 既 interrupted PLAN 再 interrupt → fail-close error | vitest interrupt test |
 | **AT-FR-11-03** | AC-FR-11-03 (debt 閾値超過) | debt 30 件超過 → readiness warn / 起票続行可 | vitest readiness test |
 | **AT-FR-12-01** | AC-FR-12-01 (skill 推奨) | layer=L3 → L3-injection.yaml 5 skill 推奨 + 根拠ログ | vitest skill suggest test |
 | **AT-FR-12-02** | AC-FR-12-02 (yaml 不在) | L3-injection.yaml なし → fail-close error | vitest skill suggest test |
-| **AT-FR-12-03** | AC-FR-12-03 (skill override) | skill_override 指定 → 推奨より優先 + TL 承認 audit | vitest skill suggest test |
+| **AT-FR-12-03** | AC-FR-12-03 (skill override) | skill_override 指定 + TL の signoff 記録 (fixture) あり → 推奨より優先し、その signoff を audit に記録する。TL の signoff 記録の無い override は優先しない (AC-FR-12-03 の人間判断点は signoff 記録の有無で検証し、判断そのものは受入の手順に含めない) | vitest skill suggest test |
 | **AT-FR-13-01** | AC-FR-13-01 (Forward next) | G3 pass 後 → `ut-tdd next` で L4 提示 | vitest next test |
 | **AT-FR-13-02** | AC-FR-13-02 (G3 未通過 L4 block) | G3 未通過で L4 PLAN 起票 → fail-close | vitest plan + gate test |
 | **AT-FR-13-03** | AC-FR-13-03 (Incident 並行例外) | L3 中に Incident troubleshoot PLAN → 許可 + audit | vitest plan test |
@@ -235,23 +235,25 @@ updated: 2026-07-09
 ## §6 G12-WORKFLOW
 
 test_strategy: L3 FR / AC / NFR / BR 派生を本番受入可能性として確認する risk-based acceptance verification。
-test_plan: L12 slice ごとに AT-* / NFR-* / BR21 派生の必須・任意・defer を選び、受入証跡と承認境界へ結合する。
-test_conditions: 選択 AT は対応 FR / AC / NFR / BR と受入条件、環境条件、承認者、失敗時の差戻し先を持つ。
+test_plan: L12 slice ごとに AT-* / NFR-* / BR21 派生の必須・任意・defer を選び、受入証跡と、公開の判断の境界 (runbook の所管) へ結合する。
+test_conditions: 対象に選んだ AT は対応 FR / AC / NFR / BR と受入条件、環境条件、判定者、失敗時の差戻し先を持つ。
 coverage_items: AT-* coverage は functional、business、NFR、workflow core、distribution / migration carry へ map する。
-test_procedures: mapped vitest、doctor、CI、distribution smoke、または人間承認記録を実行し、exit code と signoff を残す。
+test_procedures: mapped vitest、doctor、CI、distribution smoke を無人で実行し、exit code を残す。人の判断を要する項目は受入の手順に含めず、`## 未検証の確認` に理由と Issue を付けて置く (UTV4-FR-085)。
 execution_evidence: acceptance evidence manifest は command、AT/NFR ID、evidence path、signoff、defer、result を記録する。
-exit_criteria: 必須 acceptance row は pass または明示 defer を持ち、L12 リリース承認に必要な PO signoff が欠落していない。
+exit_criteria: 必須 acceptance row は pass または明示 defer を持ち、公開の判断 (runbook の所管) に必要な PO signoff が欠落していない。
 defect_routing: failed AT は L12 correction、L3/L4 back-prop、Reverse、Recovery、Incident へ scope 別に route する。
-verification_design: 検証環境、受入データ実在性、計測方法、評価基準、実行手順、承認記録を選択 AT-* ごとに明示する。
+verification_design: 検証環境、受入データ実在性、計測方法、評価基準、実行手順、signoff の記録を、対象に選んだ AT-* ごとに明示する。
 
 ## §7 Engine-swap acceptance / deploy cases
 
-| AT ID | 前提 | 手順 | 合格条件 |
-|---|---|---|---|
-| `AT-ENGINE-01` | G11 UAT 3/3 pass | clean checkoutでinstall→typecheck→全回帰→doctorを実行 | 全command exit 0、hard finding 0 |
-| `AT-ENGINE-02` | legacy PLAN/catalog/DB fixture | migration→DB rebuild→status/trace queryを実行 | identity loss 0、numeric collision未判断0 |
-| `AT-ENGINE-03` | Pack artifactと既存版 | update→smoke→rollback→再smokeを実行 | update/rollback双方doctor exit 0 |
-| `AT-ENGINE-04` | G8-G11 evidence manifests | acceptance manifestへjoinする | mandatory evidence missing/stale 0、PO signoffあり |
+engine-swap の受入行 `AT-ENGINE-01`〜`04` は、無人で完遂する機械検証 (test・CI job) が repo に無いため、末尾の `## 未検証の確認` に置く (#2149)。前提・手順・合格条件はそこに記す。
 
 engine-swap mandatory ATは4/4 passを要求し、deferはprogram acceptへ使用できない。失敗はL12 correction、
 deployment design Reverse、L7 implementation、Recovery/Incidentへscope別にrouteする。
+
+## 未検証の確認
+
+- `AT-ENGINE-01` (前提: G11 UAT 3/3 pass): clean checkout で install → typecheck → 全回帰 → doctor を実行し、全 command exit 0、hard finding 0。未検証: 無人で完遂する repo 内の test・CI job が無い (#2149)。
+- `AT-ENGINE-02` (前提: legacy PLAN/catalog/DB fixture): migration → DB rebuild → status/trace query を実行し、identity loss 0、numeric collision 未判断 0。未検証: 無人で完遂する repo 内の test・CI job が無い (#2149)。
+- `AT-ENGINE-03` (前提: Pack artifact と既存版): update → smoke → rollback → 再 smoke を実行し、update/rollback 双方で doctor exit 0。未検証: 無人で完遂する repo 内の test・CI job が無い (#2149)。
+- `AT-ENGINE-04` (前提: G8-G11 evidence manifests): acceptance manifest へ join し、mandatory evidence の missing/stale 0、PO signoff あり。未検証: 無人で完遂する repo 内の test・CI job が無い (#2149)。

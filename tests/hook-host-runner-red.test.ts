@@ -86,7 +86,7 @@ describe("Issue #2067 Red: hook の timeout の実行器 (AC-101 (b))", () => {
     expect(["absent", "loaded"]).toContain(await moduleLoadState(MODULE_PATH, loadModule));
   });
 
-  it.fails("CANDIDATE-U-HFACC-013: 登録の timeout で終了し、判定は block で、子が残らない", async () => {
+  it("CANDIDATE-U-HFACC-013: 登録の timeout で終了し、判定は block で、子が残らない", async () => {
     const fixture = fixtureRepo({ timeout: 2, onFailure: "block" });
     const result = await run(fixture);
     expect(result.timedOut).toBe(true);
@@ -98,7 +98,7 @@ describe("Issue #2067 Red: hook の timeout の実行器 (AC-101 (b))", () => {
     expect(isAlive(pid as number)).toBe(false);
   });
 
-  it.fails("CANDIDATE-U-HFACC-015: 終了の時刻は登録の timeout の値に従う", async () => {
+  it("CANDIDATE-U-HFACC-015: 終了の時刻は登録の timeout の値に従う", async () => {
     const two = fixtureRepo({ timeout: 2, onFailure: "block" });
     const three = fixtureRepo({ timeout: 3, onFailure: "block" });
     const a = await run(two);
@@ -110,9 +110,9 @@ describe("Issue #2067 Red: hook の timeout の実行器 (AC-101 (b))", () => {
     expect(b.elapsedMs - a.elapsedMs).toBeGreaterThanOrEqual(500);
   });
 
-  // 凍結 L7 の 016 の「どちらも lock が残らない」は、実 work-guard と git status を起動する 014 の
-  // fixture (canary.11 #1909 の Green に依存) が要るため、ここでは登録しない (未検証)。
-  it.fails("CANDIDATE-U-HFACC-016: 判定は onFailure から導く", async () => {
+  // 凍結 L7 の 016 の「どちらも lock が残らない」は、実 work-guard と git status を起動する 014 と同じ
+  // fixture で tests/hook-host-runner-lock.test.ts が検査する (#2106)。
+  it("CANDIDATE-U-HFACC-016: 判定は onFailure から導く", async () => {
     const blocking = fixtureRepo({ timeout: 2, onFailure: "block" });
     const open = fixtureRepo({ timeout: 2 });
     const a = await run(blocking);
@@ -131,7 +131,7 @@ describe("Issue #2067 Red: hook の timeout の実行器 (AC-101 (b))", () => {
     }
   });
 
-  it.fails("CANDIDATE-U-HFACC-018: 実行器は fixture の settings と hook の script を書き換えない", async () => {
+  it("CANDIDATE-U-HFACC-018: 実行器は fixture の settings と hook の script を書き換えない", async () => {
     const fixture = fixtureRepo({ timeout: 2, onFailure: "block" });
     const wrapper = join(fixture.root, "wrapper.mjs");
     const before = [readFileSync(fixture.settingsPath), readFileSync(wrapper)];
