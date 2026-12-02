@@ -94,7 +94,7 @@ canary.11 (#1909、PR #2059) の oracle `CANDIDATE-U-HGIT-001`〜`004` は、本
 
 022 では runner の予約と `e4-run.json` の run・OS・phase・path を独立に用意し、強制終了による途中 JSON も個別に検査する。拒否されるべき各例が通る変異を検出する。公開後の実測は [L12 §6](L12-consumer-runtime-upgrade-acceptance-test-design.md) で判定する。
 
-runner と adapter の受け渡しは、予約結果と実際の `runHost` 呼出しを観測する。起動番号が一致した場合は `{ phase, ordinal }` を保持し、host に `{ argv, consumer, host, ordinal, os, phase, runId }` を渡す。不一致の phase では host の起動は 0 回で、先行 phase の証跡と未達理由が残る。fixture で確認できるのはこの受け渡しまでで、物理ファイルの読戻しと独立予約との照合は未検証である。
+runner と adapter の受け渡しは実際の `runHost` 呼出しと返却結果で観測する。一致した予約では runner が `{ phase, ordinal }` を保持して host に `{ argv, consumer, host, ordinal, os, phase, runId }` を渡す。予約拒否では、その phase とすべての後続 phase の `runHost` 呼出しが 0 回、結果が `ok: false` となる。起動番号の不一致は `start_reservation_invalid:<phase>` となる。整数の返値が 4 を超える場合と、予約呼出しが起動予算の枯渇を示す例外を返す場合は `provider_start_budget_exhausted`、その他の予約例外は `start_reservation_failed:<phase>` となる。拒否より前の予約・実行証跡は保持する。fixture で確認するのはこの受け渡しと中断結果までとする。物理ファイルの読戻しと独立予約との照合は未検証である。
 
 ## 4. 変異の一覧
 
