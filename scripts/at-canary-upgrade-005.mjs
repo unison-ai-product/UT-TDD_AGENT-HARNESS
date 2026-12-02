@@ -122,13 +122,13 @@ function lockFailures(phase, host, expectedPath, paths) {
 function observePhase(host, request, options, previousEnd) {
   const { phase, ordinal } = request;
   const hookEvents = Array.isArray(host.hookEvents) ? host.hookEvents : [];
-  const tools = evaluateE4ToolObservations(
+  const tools = evaluateE4ToolObservations({
     phase,
-    typeof host.stdout === "string" ? host.stdout : "",
+    stdout: typeof host.stdout === "string" ? host.stdout : "",
     hookEvents,
-    options.targets,
-    options.os,
-  );
+    targets: options.targets,
+    os: options.os,
+  });
   const paths = options.os === "win32" ? win32 : posix;
   const lockPath = paths.join(options.gitDir, "index.lock");
   const failures = [

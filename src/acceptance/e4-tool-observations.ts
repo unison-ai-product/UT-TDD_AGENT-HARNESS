@@ -29,11 +29,21 @@ export interface E4Targets {
   deniedAgentType: string;
 }
 
+interface TargetContext {
+  targets: E4Targets;
+  os: "win32" | "linux";
+}
+
+export interface E4ObservationInput extends TargetContext {
+  phase: E4Phase;
+  stdout: string;
+  hookEvents: readonly E4HookEvent[];
+}
+
 function targetMatches(
   operation: Operation,
   input: unknown,
-  targets: E4Targets,
-  os: "win32" | "linux",
+  { targets, os }: TargetContext,
 ): boolean {
   if (
     !input ||
@@ -67,7 +77,7 @@ function mentionsOtherOperation(text: string, operation: Operation): boolean {
   return EXPECTED_OPERATIONS.some(([name]) => name !== operation && text.includes(name));
 }
 
-function parseE4Stream(phase: E4Phase, stdout: string, targets: E4Targets, os: "win32" | "linux") {
+function parseE4Stream(phase: E4Phase, stdout: string, context: TargetContext) {
   let sessionId = "";
   const observedSessions = new Set<string>();
   const failures: string[] = [];
@@ -103,7 +113,7 @@ function parseE4Stream(phase: E4Phase, stdout: string, targets: E4Targets, os: "
       ) {
         useCounts.set(block.id, (useCounts.get(block.id) ?? 0) + 1);
         const operation = operationFor(String(block.name ?? ""), block.input);
-        if (operation && targetMatches(operation, block.input, targets, os))
+        if (operation && targetMatches(operation, block.input, context))
           uses.set(block.id, [...(uses.get(block.id) ?? []), operation]);
       } else if (
         value.type === "user" &&
@@ -121,19 +131,13 @@ function parseE4Stream(phase: E4Phase, stdout: string, targets: E4Targets, os: "
 }
 
 /** Join the independently observed hook and tool result for each actual tool use. */
-export function evaluateE4ToolObservations(
-  phase: E4Phase,
-  stdout: string,
-  hookEvents: readonly E4HookEvent[],
-  targets: E4Targets,
-  os: "win32" | "linux",
-): { sessionId: string; decisions: E4Decision[]; failures: string[] } {
-  const { sessionId, failures, uses, useCounts, results } = parseE4Stream(
-    phase,
-    stdout,
-    targets,
-    os,
-  );
+export function evaluateE4ToolObservations(input: E4ObservationInput): {
+  sessionId: string;
+  decisions: E4Decision[];
+  failures: string[];
+} {
+  const { phase, stdout, hookEvents } = input;
+  const { sessionId, failures, uses, useCounts, results } = parseE4Stream(phase, stdout, input);
   const decisions: E4Decision[] = [];
   for (const [operation, expected] of EXPECTED_OPERATIONS) {
     const matching = [...uses].filter(([, operations]) => operations.includes(operation));
