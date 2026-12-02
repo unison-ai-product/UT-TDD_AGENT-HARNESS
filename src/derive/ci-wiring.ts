@@ -21,7 +21,7 @@ type Workflow = { name: string; text: string };
 
 const AGGREGATE_JOB = "harness-check";
 const REGEN_COMMAND =
-  /^(?:[A-Za-z_]\w*=\S*\s+)*(?:ut-tdd|(?:node|bun|tsx)\s+\S*src\/cli\.ts|npx\s+ut-tdd)\s+regenerate(?=\s|$)(.*)$/;
+  /^(?:[A-Za-z_]\w*=\S*\s+)*(?:ut-tdd|(?:node|tsx)\s+\S*src\/cli\.ts|npx\s+ut-tdd)\s+regenerate(?=\s|$)(.*)$/;
 const COMMAND_SPLIT = /&&|\|\||;|\|/;
 const CHECK_FLAG = /(?:^|\s)--check(?![\w-])/;
 const ONLY_FLAG = /(?:^|\s)--only(?![\w-])/;
