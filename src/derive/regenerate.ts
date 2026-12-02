@@ -135,14 +135,17 @@ function renderDerived(entry: RegisteredEntry, digest: string, body: string): st
 
 // ---- 検査 (L6 §5、§6) ----
 
+/** Windows / macOS の大小文字を区別しない file system での同一視 (重複・連鎖・禁止領域の検査用)。 */
+const caseKey = (path: string): string => path.toLowerCase();
+
 function isInvalidPath(path: string): boolean {
   return (
     path.startsWith("/") ||
     path.includes("\\") ||
     /^[A-Za-z]:/.test(path) ||
     path.split("/").some((part) => part === ".." || part === "." || part === "") ||
-    path.startsWith(".ut-tdd/") ||
-    path.startsWith("node_modules/")
+    caseKey(path).startsWith(".ut-tdd/") ||
+    caseKey(path).startsWith("node_modules/")
   );
 }
 
@@ -154,8 +157,8 @@ function entryFindings(input: RegenerateInput): Finding[] {
   const findings: Finding[] = [];
   const outputs = new Map<string, number>();
   for (const entry of input.registry)
-    outputs.set(entry.output, (outputs.get(entry.output) ?? 0) + 1);
-  const outputSet = new Set(input.registry.map((entry) => entry.output));
+    outputs.set(caseKey(entry.output), (outputs.get(caseKey(entry.output)) ?? 0) + 1);
+  const outputSet = new Set(input.registry.map((entry) => caseKey(entry.output)));
   for (const entry of input.registry) {
     if (EXECUTION_FIELDS.some((field) => field in entry))
       findings.push({ rule: "derived-multiple-commands", subject: entry.id });
@@ -164,13 +167,13 @@ function entryFindings(input: RegenerateInput): Finding[] {
       [entry.output, ...entry.sources].some((path) => input.escapes?.(path) === true)
     )
       findings.push({ rule: "derived-path-invalid", subject: entry.id });
-    if ((outputs.get(entry.output) ?? 0) > 1)
+    if ((outputs.get(caseKey(entry.output)) ?? 0) > 1)
       findings.push({ rule: "derived-duplicate-output", subject: entry.output });
     if (generatorOf(input, entry.generator) === undefined)
       findings.push({ rule: "derived-generator-unknown", subject: entry.id });
     if (entry.sources.some((source) => input.read(source) === null))
       findings.push({ rule: "derived-source-missing", subject: entry.id });
-    if (entry.sources.some((source) => outputSet.has(source)))
+    if (entry.sources.some((source) => outputSet.has(caseKey(source))))
       findings.push({ rule: "derived-source-is-derived", subject: entry.id });
   }
   return findings;

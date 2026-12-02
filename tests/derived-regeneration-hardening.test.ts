@@ -86,6 +86,38 @@ describe("issue #2159 hardening (r1 findings)", () => {
     );
   });
 
+  it("case variants of forbidden areas and duplicate outputs are rejected (case-insensitive file systems)", () => {
+    for (const output of ["Node_Modules/probe.md", ".UT-TDD/probe.md"])
+      expect(rulesOf([{ ...E1, output }])).toContain("derived-path-invalid");
+    const rules = rulesOf([
+      { ...E1, id: "a", output: "docs/a.md" },
+      { ...E1, id: "b", output: "docs/A.md" },
+    ]);
+    expect(rules).toContain("derived-duplicate-output");
+  });
+
+  it("trailing comments are not commands and quoted flags are real arguments", () => {
+    expect(ciRules({ step: "echo ok # ; ut-tdd regenerate --check" })).toContain(
+      "derived-ci-missing",
+    );
+    expect(ciRules({ step: "ut-tdd regenerate # --check" })).toContain("derived-ci-missing");
+    expect(ciRules({ step: 'ut-tdd regenerate --check "--only" x' })).toContain(
+      "derived-ci-partial",
+    );
+    expect(ciRules({ step: 'ut-tdd regenerate "--check"' })).toEqual([]);
+  });
+
+  it("an aggregate job with an earlier setup step still propagates the failure", () => {
+    const text = workflowYaml({ envPlacement: "job" }).replace(
+      "    steps:\n      - run: test",
+      "    steps:\n      - run: echo setup\n      - run: test",
+    );
+    expect(text).toContain("echo setup");
+    expect(analyzeRegenerateCiWiring([{ name: "harness-check.yml", text }], bashRunScript)).toEqual(
+      [],
+    );
+  });
+
   it("writes through a junction or symlink are refused", () => {
     const root = mkdtempSync(join(tmpdir(), "regen-root-"));
     const outside = mkdtempSync(join(tmpdir(), "regen-out-"));

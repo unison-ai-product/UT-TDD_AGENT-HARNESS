@@ -15,16 +15,11 @@ interface CheckStep {
   jobId: string;
   job: Json;
   step: Json;
-  args: string;
+  args: string[];
 }
 type Workflow = { name: string; text: string };
 
 const AGGREGATE_JOB = "harness-check";
-const REGEN_COMMAND =
-  /^(?:[A-Za-z_]\w*=\S*\s+)*(?:ut-tdd|(?:node|tsx)\s+\S*src\/cli\.ts|npx\s+ut-tdd)\s+regenerate(?=\s|$)(.*)$/;
-const COMMAND_SPLIT = /&&|\|\||;|\|/;
-const CHECK_FLAG = /(?:^|\s)--check(?![\w-])/;
-const ONLY_FLAG = /(?:^|\s)--only(?![\w-])/;
 const RESULT_REF = /^\$\{\{\s*needs\.([\w-]+)\.result\s*\}\}$/;
 const ALWAYS = /^(?:\$\{\{\s*always\(\)\s*\}\}|always\(\))$/;
 const SWALLOW = /(?:\|\|\s*(?:true|:|exit\s+0)|;\s*(?:true|:)\s*$|\bset\s+\+e\b)/m;
@@ -50,20 +45,60 @@ function needsOf(job: Json): string[] {
   return typeof job.needs === "string" ? [job.needs] : [];
 }
 
-/** run の script から ut-tdd regenerate の呼び出しの引数を取り出す (コメント・引用符内・継続行を考慮)。 */
-function regenInvocations(run: string): string[] {
-  const found: string[] = [];
-  const joined = run.replace(/\\\r?\n/g, " ");
-  for (const line of joined.split("\n")) {
-    if (line.trim().startsWith("#")) continue;
-    const bare = line.replace(/"[^"]*"|'[^']*'/g, '""');
-    for (const segment of bare.split(COMMAND_SPLIT)) {
-      const match = REGEN_COMMAND.exec(segment.trim().replace(/^[({]\s*/, ""));
-      if (match) found.push(match[1] ?? "");
-    }
+/** 引用符・コメント・継続行を解釈して、区切り (; | & 改行) ごとの単語列に分ける。 */
+function shellSegments(script: string): string[][] {
+  const segments: string[][] = [];
+  let words: string[] = [];
+  let word: string | null = null;
+  let quote: string | null = null;
+  const endWord = () => {
+    if (word !== null) words.push(word);
+    word = null;
+  };
+  const endSegment = () => {
+    endWord();
+    if (words.length > 0) segments.push(words);
+    words = [];
+  };
+  const text = script.replace(/\\\r?\n/g, " ");
+  for (let index = 0; index < text.length; index += 1) {
+    const ch = text[index] ?? "";
+    if (quote !== null) {
+      if (ch === quote) quote = null;
+      else word = (word ?? "") + ch;
+    } else if (ch === '"' || ch === "'") {
+      quote = ch;
+      word = word ?? "";
+    } else if (ch === "#" && word === null) {
+      const newline = text.indexOf("\n", index);
+      index = newline === -1 ? text.length : newline - 1;
+    } else if (";|&\n".includes(ch)) endSegment();
+    else if (/\s/.test(ch)) endWord();
+    else if (word === null && (ch === "(" || ch === "{")) continue;
+    else word = (word ?? "") + ch;
+  }
+  endSegment();
+  return segments;
+}
+
+/** ut-tdd regenerate の呼び出しごとの引数 (単語列) を取り出す。 */
+function regenInvocations(run: string): string[][] {
+  const found: string[][] = [];
+  for (const segment of shellSegments(run)) {
+    const words = segment.slice(segment.findIndex((word) => !/^[A-Za-z_]\w*=/.test(word)));
+    const [first, second] = words;
+    let start = -1;
+    if (first === "ut-tdd") start = 1;
+    else if (first === "npx" && second === "ut-tdd") start = 2;
+    else if ((first === "node" || first === "tsx") && second?.endsWith("src/cli.ts")) start = 2;
+    if (start > 0 && words[start] === "regenerate") found.push(words.slice(start + 1));
   }
   return found;
 }
+
+const hasCheck = (args: string[]): boolean => args.includes("--check");
+const hasOnly = (args: string[]): boolean =>
+  args.some((arg) => arg === "--only" || arg.startsWith("--only="));
 
 function regenSteps(workflows: Workflow[]): { checks: CheckStep[]; writes: CheckStep[] } {
   const checks: CheckStep[] = [];
@@ -74,7 +109,7 @@ function regenSteps(workflows: Workflow[]): { checks: CheckStep[]; writes: Check
       const job = asRecord(raw);
       for (const step of steps(job)) {
         for (const args of typeof step.run === "string" ? regenInvocations(step.run) : []) {
-          const target = CHECK_FLAG.test(args) ? checks : writes;
+          const target = hasCheck(args) ? checks : writes;
           target.push({ workflow: workflow.name, jobId, job, step, args });
         }
       }
@@ -88,7 +123,7 @@ function propagationFindings(check: CheckStep, workflow: Workflow[]) {
   const { jobId, job, step, args } = check;
   const add = (rule: string) => findings.push({ rule, subject: jobId });
   const run = String(step.run);
-  if (ONLY_FLAG.test(args)) add("derived-ci-partial");
+  if (hasOnly(args)) add("derived-ci-partial");
   if (!isFalse(step["continue-on-error"]) || !isFalse(job["continue-on-error"]))
     add("derived-ci-continue-on-error");
   const jobIf = typeof job.if === "string" ? job.if.trim() : undefined;
@@ -116,24 +151,28 @@ function aggregateFindings(parts: {
     ...stringEnv(step.env),
   });
   const runSteps = steps(aggregate).filter((step) => typeof step.run === "string");
-  const references = (step: Json) =>
+  const refersToCheck = (step: Json) =>
     Object.values(envOf(step)).some((value) => RESULT_REF.exec(value)?.[1] === check.jobId);
-  const aggregateStep = runSteps.find(references) ?? runSteps[0];
-  if (!aggregateStep) return [{ rule: "derived-ci-aggregate-ignores", subject: AGGREGATE_JOB }];
-  const env = envOf(aggregateStep);
-  const values = Object.values(env);
   const findings: CiFinding[] = [];
-  if (!values.some((value) => RESULT_REF.exec(value)?.[1] === check.jobId))
+  if (!runSteps.some(refersToCheck))
     findings.push({ rule: "derived-ci-aggregate-ignores", subject: AGGREGATE_JOB });
-  if (values.some((value) => value.includes("${{") && !RESULT_REF.test(value)))
+  if (
+    runSteps.some((step) =>
+      Object.values(envOf(step)).some((value) => value.includes("${{") && !RESULT_REF.test(value)),
+    )
+  )
     findings.push({ rule: "derived-ci-unsupported-expression", subject: AGGREGATE_JOB });
   if (findings.length > 0) return findings;
-  const runEnv: Record<string, string> = {};
-  for (const [key, value] of Object.entries(env)) {
-    const ref = RESULT_REF.exec(value)?.[1];
-    runEnv[key] = ref === undefined ? value : ref === check.jobId ? "failure" : "success";
-  }
-  if (runScript(String(aggregateStep.run), runEnv) === 0)
+  // step は順に実行され、最初に 0 以外で終わった step で job が失敗する。
+  const propagates = runSteps.some((step) => {
+    const runEnv: Record<string, string> = {};
+    for (const [key, value] of Object.entries(envOf(step))) {
+      const ref = RESULT_REF.exec(value)?.[1];
+      runEnv[key] = ref === undefined ? value : ref === check.jobId ? "failure" : "success";
+    }
+    return runScript(String(step.run), runEnv) !== 0;
+  });
+  if (!propagates)
     findings.push({ rule: "derived-ci-aggregate-passes-on-failure", subject: AGGREGATE_JOB });
   return findings;
 }
@@ -153,8 +192,7 @@ export function analyzeRegenerateCiWiring(
   if (checks.length > 1) {
     findings.push({ rule: "derived-ci-multiple-check", subject: workflows[0]?.name ?? "" });
     for (const item of checks)
-      if (ONLY_FLAG.test(item.args))
-        findings.push({ rule: "derived-ci-partial", subject: item.jobId });
+      if (hasOnly(item.args)) findings.push({ rule: "derived-ci-partial", subject: item.jobId });
   }
   if (checks.length !== 1 || first === undefined) return findings;
   const propagation = propagationFindings(first, workflows);
