@@ -45,7 +45,7 @@ describe("snapshot runner lock: block B acquisition and release", () => {
     a.kind === "busy" ? a.holder?.generation : undefined;
 
   redWithPreparationPair(
-    "CANDIDATE-U-SNAPLOCK-014: nested and skip_ci neither write nor probe identity",
+    "U-SNAPLOCK-014: nested and skip_ci neither write nor probe identity",
     (t) => {
       const nested = makeLockHarness({
         resolveMode: ({ current }) => (current === null ? "acquire" : "nested"),
@@ -72,7 +72,7 @@ describe("snapshot runner lock: block B acquisition and release", () => {
   );
 
   redWithPreparationPair(
-    "CANDIDATE-U-SNAPLOCK-015: a live generation is never replaced because of elapsed time",
+    "U-SNAPLOCK-015: a live generation is never replaced because of elapsed time",
     (t) => {
       const h = makeLockHarness({ maxWaitMs: 4000, classify: () => "live" });
       const old = makeRecord({ lockId: "OLD", generation: 1, queuedAtMs: T0 - 10 * 3600_000 });
@@ -161,12 +161,12 @@ describe("snapshot runner lock: block B acquisition and release", () => {
   };
 
   redWithPreparationPair(
-    "CANDIDATE-U-SNAPLOCK-016: a stalled attempt cannot link over a number that other runners advanced past",
+    "U-SNAPLOCK-016: a stalled attempt cannot link over a number that other runners advanced past",
     (t) => body016(t),
   );
 
   redWithPreparationPair(
-    "CANDIDATE-U-SNAPLOCK-017: release only creates its own released mark and never touches history",
+    "U-SNAPLOCK-017: release only creates its own released mark and never touches history",
     (t) => {
       const acquire = (extra?: (h: ReturnType<typeof makeLockHarness>) => void) => {
         const h = makeLockHarness();
@@ -215,7 +215,7 @@ describe("snapshot runner lock: block B acquisition and release", () => {
   );
 
   redWithPreparationPair(
-    "CANDIDATE-U-SNAPLOCK-018: link and release-mark read failures are unavailable, not busy",
+    "U-SNAPLOCK-018: link and release-mark read failures are unavailable, not busy",
     (t) => {
       const a = makeLockHarness({ maxWaitMs: 0 });
       a.fs.failOn(["link", "writeFile", "rename"], /gen-1\.json$/, "EPERM");
@@ -236,7 +236,7 @@ describe("snapshot runner lock: block B acquisition and release", () => {
   );
 
   redWithPreparationPair(
-    "CANDIDATE-U-SNAPLOCK-019: the own queue entry is written and removed on every exit path",
+    "U-SNAPLOCK-019: the own queue entry is written and removed on every exit path",
     (t) => {
       const own = (h: ReturnType<typeof makeLockHarness>) => {
         const published = h.fs
@@ -262,7 +262,7 @@ describe("snapshot runner lock: block B acquisition and release", () => {
   );
 
   redWithPreparationPair(
-    "CANDIDATE-U-SNAPLOCK-020: a stale generation is replaced and nothing in history is removed",
+    "U-SNAPLOCK-020: a stale generation is replaced and nothing in history is removed",
     (t) => {
       const h = makeLockHarness({ maxWaitMs: 0, classify: liveSet() });
       for (let g = 1; g <= 3; g += 1) h.fs.seedGen(g, rec(`G${g}`, { gen: g }));
@@ -279,7 +279,7 @@ describe("snapshot runner lock: block B acquisition and release", () => {
   );
 
   redWithPreparationPair(
-    "CANDIDATE-U-SNAPLOCK-021: stale waiters are cleaned up and live waiters are kept",
+    "U-SNAPLOCK-021: stale waiters are cleaned up and live waiters are kept",
     (t) => {
       const h = makeLockHarness({
         maxWaitMs: 4000,
@@ -294,23 +294,20 @@ describe("snapshot runner lock: block B acquisition and release", () => {
     },
   );
 
-  redWithPreparationPair(
-    "CANDIDATE-U-SNAPLOCK-023: without an own startToken nothing is written",
-    (t) => {
-      const failures: ProcessObservation[] = ["query_failed", null, { pid: 1, startToken: null }];
-      for (const observation of failures) {
-        const h = makeLockHarness({ maxWaitMs: 4000, observeIdentity: () => observation });
-        const result = acquireSnapshotLock(h.options, h.deps);
-        t.expect(result.kind).toBe("unavailable");
-        t.expect(h.fs.writeOpCount()).toBe(0);
-        // stub は identity を観測せずに unavailable を返す。実装は自分の identity を 1 回観測した上で書かずに終える。
-        t.expect(h.observed).toHaveLength(1);
-      }
-    },
-  );
+  redWithPreparationPair("U-SNAPLOCK-023: without an own startToken nothing is written", (t) => {
+    const failures: ProcessObservation[] = ["query_failed", null, { pid: 1, startToken: null }];
+    for (const observation of failures) {
+      const h = makeLockHarness({ maxWaitMs: 4000, observeIdentity: () => observation });
+      const result = acquireSnapshotLock(h.options, h.deps);
+      t.expect(result.kind).toBe("unavailable");
+      t.expect(h.fs.writeOpCount()).toBe(0);
+      // stub は identity を観測せずに unavailable を返す。実装は自分の identity を 1 回観測した上で書かずに終える。
+      t.expect(h.observed).toHaveLength(1);
+    }
+  });
 
   redWithPreparationPair(
-    "CANDIDATE-U-SNAPLOCK-024: while waiting only waiting, still-waiting every 60000 ms and the result are printed",
+    "U-SNAPLOCK-024: while waiting only waiting, still-waiting every 60000 ms and the result are printed",
     (t) => {
       const h = makeLockHarness({
         maxWaitMs: 600000,
@@ -335,29 +332,26 @@ describe("snapshot runner lock: block B acquisition and release", () => {
     },
   );
 
-  redWithPreparationPair(
-    "CANDIDATE-U-SNAPLOCK-025: the lock scope is tmpRoot, not the checkout",
-    (t) => {
-      const first = makeLockHarness({ maxWaitMs: 0, repoRoot: "/repo/a" });
-      const a = acquireSnapshotLock(first.options, first.deps);
-      t.expect(a.kind).toBe("acquired");
-      first.fs.files.delete(lockPath("hint"));
-      const second = makeLockHarness({
-        maxWaitMs: 0,
-        repoRoot: "/repo/b",
-        fs: first.fs,
-        classify: () => "live",
-      });
-      const b = acquireSnapshotLock(second.options, second.deps);
-      t.expect(b.kind).toBe("busy");
-      t.expect(b.kind === "busy" ? b.holder?.lockId : undefined).toBe(
-        a.kind === "acquired" ? a.lockId : "missing",
-      );
-    },
-  );
+  redWithPreparationPair("U-SNAPLOCK-025: the lock scope is tmpRoot, not the checkout", (t) => {
+    const first = makeLockHarness({ maxWaitMs: 0, repoRoot: "/repo/a" });
+    const a = acquireSnapshotLock(first.options, first.deps);
+    t.expect(a.kind).toBe("acquired");
+    first.fs.files.delete(lockPath("hint"));
+    const second = makeLockHarness({
+      maxWaitMs: 0,
+      repoRoot: "/repo/b",
+      fs: first.fs,
+      classify: () => "live",
+    });
+    const b = acquireSnapshotLock(second.options, second.deps);
+    t.expect(b.kind).toBe("busy");
+    t.expect(b.kind === "busy" ? b.holder?.lockId : undefined).toBe(
+      a.kind === "acquired" ? a.lockId : "missing",
+    );
+  });
 
   redWithPreparationPair(
-    "CANDIDATE-U-SNAPLOCK-031: unreadable or malformed records fail closed without replacing anyone",
+    "U-SNAPLOCK-031: unreadable or malformed records fail closed without replacing anyone",
     (t) => {
       const base = (maxWaitMs: number) => {
         const h = makeLockHarness({ maxWaitMs, classify: () => "live" });
@@ -401,7 +395,7 @@ describe("snapshot runner lock: block B acquisition and release", () => {
     },
   );
 
-  redWithPreparationPair("CANDIDATE-U-SNAPLOCK-032: the hint is advice only", (t) => {
+  redWithPreparationPair("U-SNAPLOCK-032: the hint is advice only", (t) => {
     const seeded = (
       hint: ((h: ReturnType<typeof makeLockHarness>) => void) | null,
       withReleased5 = false,

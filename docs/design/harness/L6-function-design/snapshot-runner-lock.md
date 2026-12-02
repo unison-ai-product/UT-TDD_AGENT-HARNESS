@@ -11,7 +11,7 @@ created: 2026-11-13
 issue: 1665
 ---
 
-> **L6 contract marker**: 本書は snapshot runner (`scripts/run-vitest-snapshot.ts`) の**同時実行の排他**の契約である (未実装の目標契約)。判定は `src/runtime/snapshot-runner-lock.ts` の純関数 (`resolveSnapshotLockMode` / `parseSnapshotLockWaitMs` / `presenceFromKill` / `interpretSnapshotLockRead` / `classifySnapshotLockClaim` / `decideSnapshotLockStep` / `identityProbeDue` / `snapshotStageEnv` / `snapshotLockDir`) が持ち、ファイルの操作と process の観測は port 越しに注入する。取得・解放の手順とその安全性の論証、記録の読み取りと生存の分類と失敗の扱いは `snapshot-runner-lock-protocol.md` (以下「手順書」) に分けた (本書の §5 と §7 はそこを指す)。型と DbC は §11 にまとめる。oracle は `docs/test-design/harness/L7-snapshot-runner-lock-test-design.md` の候補 ID `CANDIDATE-U-SNAPLOCK-001`〜`032` (022 と 030 は r2 で退役) が固定する。行番号と実測は 2026-11-13 の `main` (`09ce4e761`)、Windows 11、node v24.22.3 で取った。
+> **L6 contract marker**: 本書は snapshot runner (`scripts/run-vitest-snapshot.ts`) の**同時実行の排他**の契約である (未実装の目標契約)。判定は `src/runtime/snapshot-runner-lock.ts` の純関数 (`resolveSnapshotLockMode` / `parseSnapshotLockWaitMs` / `presenceFromKill` / `interpretSnapshotLockRead` / `classifySnapshotLockClaim` / `decideSnapshotLockStep` / `identityProbeDue` / `snapshotStageEnv` / `snapshotLockDir`) が持ち、ファイルの操作と process の観測は port 越しに注入する。取得・解放の手順とその安全性の論証、記録の読み取りと生存の分類と失敗の扱いは `snapshot-runner-lock-protocol.md` (以下「手順書」) に分けた (本書の §5 と §7 はそこを指す)。型と DbC は §11 にまとめる。oracle は `docs/test-design/harness/L7-snapshot-runner-lock-test-design.md` の正式 ID `U-SNAPLOCK-001`〜`034` (022 と 030 は r2 で退役。033 と 034 は §16 の worker 数の上限) が固定する。行番号と実測は 2026-11-13 の `main` (`09ce4e761`)、Windows 11、node v24.22.3 で取った。
 
 # snapshot runner の同時実行の排他 — 関数設計 (issue #1665)
 
@@ -24,6 +24,7 @@ issue: 1665
 - runner の entrypoint (`import.meta.main` の経路) での lock の取得・待ち・解放・古い lock の回収。
 - 入れ子の実行 (runner の Vitest の中から runner を起動するテスト) と CI での扱い。
 - Vitest の一時 dir (`<tmp>/ut-tdd-vitest-*`) の衝突の扱い (§10)。
+- ローカルの既定の Vitest worker 数の上限 (§16、2026-12-02 の追補)。
 
 範囲外: runner の固定費の削減 (#98)、終わったのに残っている process の片付け (#1459、および寿命の契約 `snapshot-runner-lifecycle.md`)、doctor の lock の回収の修正 (#1460)。
 
@@ -232,7 +233,7 @@ export function snapshotStageEnv(env: NodeJS.ProcessEnv, acquisition: SnapshotLo
 ## 13. 受け入れ条件
 
 - [ ] 本書と `L7-snapshot-runner-lock-test-design.md` が非著者 family の review で PASS する。
-- [ ] `CANDIDATE-U-SNAPLOCK-001`〜`032` (退役した 022 と 030 を除く) の Red、正式 ID への昇格、Green が §14 の順で入り、Refactor の commit がある (または「Refactor なし (理由)」)。
+- [ ] `U-SNAPLOCK-001`〜`032` (退役した 022 と 030 を除く) の Red、正式 ID への昇格、Green が §14 の順で入り、Refactor の commit がある (または「Refactor なし (理由)」)。
 - [ ] 実測 1: 別の worktree で runner を 2 本同時に起動すると、既定では 2 本目が exit 2 と holder の pid・`lock=` を出し、自分の pid の一時 root を作らない。
 - [ ] 実測 2: `UT_TDD_SNAPSHOT_LOCK_WAIT_MS` を与えた 3 本は到着順に 1 本ずつ走り、待っている間は §9 の行だけを出す。
 - [ ] 実測 3: holder を強制終了すると、待っている者が次の世代を作って走り始める (経過時間ではなく 手順書 §3.2 の K1 / K3 による)。
@@ -242,6 +243,7 @@ export function snapshotStageEnv(env: NodeJS.ProcessEnv, acquisition: SnapshotLo
 - [ ] 実測 7: 世代を 10,000 個置いた lock dir で、hint が在るときと消したときの取得にかかる時間を記録する。hint が無いときの時間が運用に耐えないなら、hint の扱いを見直す (排他の規則は変えない)。
 - [ ] U-TESTHYGIENE-050 / 051 が他のテストファイルの一時 root を数えず、消さない。
 - [ ] 規範文書と worker への指示から、手で空きを判定する手順を外す (§14 の後続)。
+- [ ] 実測 8: ローカルで明示の `--maxWorkers` なしに Vitest を起動すると worker 数が §16 の上限になり、`--maxWorkers=2` を渡すと 2 になり、`CI=true` では Vitest の既定のままである (§16)。
 
 ## 14. 実装の順序と後続
 
@@ -251,7 +253,13 @@ export function snapshotStageEnv(env: NodeJS.ProcessEnv, acquisition: SnapshotLo
 4. **Green 1**: `src/runtime/snapshot-runner-lock.ts` (純関数と `acquireSnapshotLock` / 解放) と、単一の pid の identity の観測 (`src/runtime/process-identity.ts`。Windows は CIM の `CreationDate`、Linux は `/proc/<pid>/stat` の starttime、その他は `LC_ALL=C ps -o lstart=`。timeout 5 秒・再試行なし)。寿命の契約の port が後から入るときは、この観測を共有する。寿命の契約の `src/runtime/snapshot-run-lease.ts` は作らない (同書の候補 Red を予定外に通してしまうため)。
 5. **Red 2 → Green 2**: 入口の oracle (026〜028) は、既存の `scripts/run-vitest-snapshot.ts` の `runSnapshotRunnerMain` を対象にするので、Red 1 に含めない (既存 module へ stub を足す順序は、設計保護 gate の例外の外である)。Green 2 の直前に、テストだけの PR (Red 2。`src/` も `scripts/` も変えず、stub を足さない) で 026〜028 の `it.fails` を入れる。`runSnapshotRunnerMain` が無い間は、動的 import した module の属性参照の失敗で通る。昇格 (3 と同じ手順) の後、**Green 2** で `scripts/run-vitest-snapshot.ts` の entrypoint (`runSnapshotRunnerMain`)、stage の環境の受け渡し、終了コード 2 / 3 を入れる。Red 2 と Green 2 の順序は、`docs/test-design/harness/L7-snapshot-runner-lock-test-design.md` §1 が持つ。
 6. **テストの衛生 (§10、テストだけ)**: `ownSnapshotRootEntries` と 050 / 051 の観測の範囲。他の段と独立で、先に入れてよい。
-7. **規範文書 (別の作業の範囲)**: `CLAUDE.md` / `AGENTS.md` / worker への指示から手での空き判定を外し、exit 2 / 3 の扱い、`UT_TDD_SNAPSHOT_LOCK_WAIT_MS`、ローカルで `CI=true` を設定しないことを書く。
+7. **規範文書**: `CLAUDE.md` / `AGENTS.md` / worker への指示から手での空き判定を外し、exit 2 / 3 の扱い、`UT_TDD_SNAPSHOT_LOCK_WAIT_MS`、ローカルで `CI=true` を設定しないことを書く。lock の振る舞いが入る PR-B (下記) で、共通の規範文書 (`docs/governance/operating-rules-general.md` §Shared Guard Discipline) に書く。
+
+**2026-12-02 の改訂 (順序の畳み込み、#1665 の canary.13 への搭載)**: 1 と 2 は merge 済み (#1685、#1712)。残りの 3〜5 と §16 を、次の 2 つの PR に畳む。既存 module に stub を足さないという 5 の趣旨と、実装 PR がテスト設計を変えないという設計保護 gate の規則 (`design-protection-diff-gate.md` §10.2) は変えない。
+
+- **PR-A (src/ も scripts/ も含まない)**: Red 1 の候補 (001〜021、023〜025、029、031、032) の正式 ID への昇格と引用の書き換え、共有の索引の行、Red 2 (026〜028 の `it.fails`、正式 ID で引用する。`runSnapshotRunnerMain` が無い間は、動的 import した module の属性が無いことで失敗する)、§16 の契約と、その Red (033 と 034 の `it.fails`。対象の新規 module `src/runtime/vitest-worker-cap.ts` は stub を置かず、動的 import の失敗で失敗する) を入れる。026〜028、033、034 は §10.2 の「昇格と Red を同じ PR で入れる」形で、最初から正式 ID で宣言する。各 Red は、同じ準備を通る対の通常 `it` を持つ (テスト設計 §1)。
+- **PR-B (実装 PR)**: 4 (Green 1) と 5 の Green 2 と §16 の実装と 7 を 1 つの PR で入れ、`it.fails` を `it` に戻す。テスト設計 §1 の変異の確認 (§4 の表の変異を入れて、対応する oracle がちょうど 1 つ落ちること) は、この PR で行い、行った変異と結果を PR 本文に残す。
+- 6 (テストの衛生) は、#1755 の `usePrivateTmpdir()` で 050 / 051 の観測の範囲が既に狭まっている (テスト設計 §6)。029 の helper (`ownSnapshotRootEntries`) の Green は PR-B に入れる。
 
 ## 15. advisor の相談・review の指摘と未実測の点
 
@@ -288,3 +296,31 @@ closing review (r2、非著者 family) の FLAG と扱い:
 - Linux の `/proc/<pid>/stat` の starttime と macOS の `ps -o lstart=` での identity の取得 (本書では未実測)。
 - Windows でウイルス対策などが記録の読み取りに一時的な `EBUSY` / `EPERM` を返す頻度。多ければ R2 の exit 3 が増える (安全側だが利便を損なう)。その場合も R2 を `stale` に変えず、読み取りの再試行の回数を足す改訂で扱う。
 - 履歴の増え方と walk の費用 (実測 7)。hint が無いときに walk が運用に耐えるか。
+
+## 16. ローカルの Vitest worker 数の上限 (2026-12-02 の追補)
+
+### 16.1 目的と実測
+
+control の負荷対策の優先順位 (#98 のコメント 7334361351) で、ローカル PC の CPU とメモリの圧迫を目下の最大のボトルネックとし、#1665 に「ローカルの既定の並列数に上限を設ける」ことを足した。Vitest 4.1.12 の既定の worker 数は、`--maxWorkers` も config の `test.maxWorkers` も無いとき、論理 CPU 数から 1 を引いた数である。この PC (`os.availableParallelism()` が 12) では 11 になる。§3 の lock で最上位の runner は 1 本になるが、その 1 本が 11 の worker を起こすと、他の lane の作業 (doctor、git、エディタ) と CPU とメモリを取り合う。
+
+テストの件数・隔離・判定は変えない。worker 数を減らすと、待ち時間 (壁時計の時間) は延びうる。それは許容する。
+
+### 16.2 規則
+
+- 純関数 `resolveLocalVitestMaxWorkers({ env, cpuCount }) => number | undefined` を新規 module `src/runtime/vitest-worker-cap.ts` に置く。
+  - `env.CI === "true"` なら `undefined` (Vitest の既定のまま。CI は job ごとに別の機械で、従来の並列数を変えない)。値が `"true"` 以外なら CI として扱わない (§8 の 1 と同じ判定)。
+  - それ以外は `max(1, min(4, floor(cpuCount / 2)))`。`cpuCount` が有限の正の数でない (0、負、`NaN`) ときは 1。
+  - 純粋である (環境変数・CPU 数を自分では読まず、引数で受ける。I9 と同じ)。
+- 置き場は `vitest.config.ts` の `test.maxWorkers` とし、`resolveLocalVitestMaxWorkers({ env: process.env, cpuCount: availableParallelism() })` の値を入れる。`undefined` のときは key を置かない (Vitest の既定に任せる)。
+  - config に置く理由: snapshot runner (`scripts/run-vitest-snapshot.ts`) が clone の中で起動する Vitest も、直接起動する Vitest も、同じ config を読む。runner の argv に `--maxWorkers` を足す方式は、明示の指定の検出・重複・順序を runner が独自に扱うことになる (2026-12-02 の advisor の相談、§16.4)。
+  - 明示の `--maxWorkers` (runner の引数、npm script の引数、直接の CLI) は、Vitest の仕様で config より優先する。runner は `--maxWorkers` をそのまま Vitest に渡す (`snapshot-runner-argv.md` の受理集合は変えない)。
+- runner の引数の契約、lock、終了コードは変えない。
+
+### 16.3 oracle と受け入れ
+
+- `U-SNAPLOCK-033` が純関数の値 (境界と CI の判定)、`U-SNAPLOCK-034` が `vitest.config.ts` の配線 (CI でない env と `CI=true` の env で config を読み直し、`test.maxWorkers` が純関数の値と一致すること) を固定する (テスト設計 §3.5)。
+- 明示の `--maxWorkers` が config より優先することは Vitest の仕様であり、oracle にしない。PR-B で、固定した版 (4.1.12) で 1 回確かめ、結果を PR 本文に残す (§13 の実測 8、テスト設計 §5)。
+
+### 16.4 advisor の相談
+
+相談: `ut-tdd advisor --decision implementation --current-model claude-opus-5-5 --execute` → `gpt-6.1-sol` (exit 0、2026-12-02)。置き場は config と純関数を推奨 (runner の argv に足す方式は、明示の指定の検出・重複・優先順位を独自に扱う負担が増える)。PR の畳み方 (§14 の改訂) は、本書とテスト設計の順序を明示的に改訂し、非著者 family の review を通すことを条件に支持された。退役した 022 / 030 を昇格の対象から外すこと、対の通常 `it` と変異の確認を省かないことを求められ、採用した。

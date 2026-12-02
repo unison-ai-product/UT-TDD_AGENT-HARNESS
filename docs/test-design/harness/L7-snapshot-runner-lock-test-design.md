@@ -6,7 +6,7 @@ artifact_type: test_design
 pair_artifact: docs/design/harness/L6-function-design/
 parent_doc: docs/design/harness/L6-function-design/snapshot-runner-lock.md
 status: confirmed
-updated: 2026-11-17
+updated: 2026-12-02
 issue: 1665
 ---
 
@@ -14,13 +14,15 @@ issue: 1665
 
 ## 1. 位置付け
 
-対になる設計文書は `docs/design/harness/L6-function-design/snapshot-runner-lock.md` (未実装の目標契約) と、そこから取得の手順と記録の読み取りを分けた `docs/design/harness/L6-function-design/snapshot-runner-lock-protocol.md` (以下「手順書」、同じく本書を対に持つ) である。2 本の設計を 1 本で受けるので、frontmatter の `pair_artifact` は両者の置き場の dir を指し、`parent_doc` で本体を指す (`L7-confirmed-document-placeholder-detection-test-design.md` と同じ形)。本書は設計の §4 lock の範囲と置き場、手順書 §2 世代ファイルによる取得と解放、§6 待ち方と順番、手順書 §3 記録の読み取りと古い claim の判定、§8 入れ子の実行と CI、§9 終了コードと出力、§10 Vitest の一時 dir の衝突、§11 の DbC を検証する oracle を、候補 ID `CANDIDATE-U-SNAPLOCK-001`〜`032` で宣言する (022 と 030 は r2 で退役。§6)。共有の `docs/test-design/harness/L7-unit-test-design.md` には、この PR では索引の行を足さない (設計 §14 の 3 で足す)。
+対になる設計文書は `docs/design/harness/L6-function-design/snapshot-runner-lock.md` (未実装の目標契約) と、そこから取得の手順と記録の読み取りを分けた `docs/design/harness/L6-function-design/snapshot-runner-lock-protocol.md` (以下「手順書」、同じく本書を対に持つ) である。2 本の設計を 1 本で受けるので、frontmatter の `pair_artifact` は両者の置き場の dir を指し、`parent_doc` で本体を指す (`L7-confirmed-document-placeholder-detection-test-design.md` と同じ形)。本書は設計の §4 lock の範囲と置き場、手順書 §2 世代ファイルによる取得と解放、§6 待ち方と順番、手順書 §3 記録の読み取りと古い claim の判定、§8 入れ子の実行と CI、§9 終了コードと出力、§10 Vitest の一時 dir の衝突、§11 の DbC と §16 の worker 数の上限を検証する oracle を、正式 ID `U-SNAPLOCK-001`〜`034` で宣言する (022 と 030 は r2 で退役。§6)。001〜021、023〜025、029、031、032 は #1712 で候補 ID として Red を入れ、2026-12-02 の PR-A (設計 §14 の改訂) で昇格した。026〜028、033、034 は同じ PR-A で、Red と同時に正式 ID で宣言した (`design-protection-diff-gate.md` §10.2)。共有の `docs/test-design/harness/L7-unit-test-design.md` には索引の行だけを置く。
 
 進め方は設計保護 gate の三段階に従う。
 
 1. **Red**: 候補 ID を引用した `it.fails` を `tests/snapshot-runner-lock.test.ts` に入れる (029 は `tests/snapshot-root-hygiene.test.ts`)。Red は 2 段に分ける。**Red 1** は新規 module `src/runtime/snapshot-runner-lock.ts` が対象の oracle (block A・B と、`tests/` の helper を見る block D)。この段が足してよい `src/` は、設計保護 gate (`design-protection-diff-gate.md` §10.3 手順 1') の例外の範囲、すなわち新規 module の契約形の stub (と必要な登録) だけで、既存 module には触れない。**Red 2** は入口 (block C の 026〜028、対象は既存の `scripts/run-vitest-snapshot.ts` の `runSnapshotRunnerMain`) で、設計 §14 の Green 2 の直前に、テストだけの PR として入れる。Red 2 は `src/` も `scripts/` も変えず (stub を足さない)、`runSnapshotRunnerMain` が未実装の間の失敗は、動的 import した module の属性が無いことによる (下の「Red の弱さ」と同じ扱い)。各 Red の前提 (fixture が作れる、stub が呼ばれる、一時 dir が在る) は、同じ準備処理を使う対の通常 `it` で確かめ、準備の失敗が期待どおりの失敗に紛れないようにする (#1452 と同じ流儀)。
 2. **昇格 (src を含まない)**: 接頭辞 `CANDIDATE-` を外した正式 ID `U-SNAPLOCK-*` へ、段ごとに (Red 1 の候補は Red 1 の後、026〜028 は Red 2 の後に) 改め、テスト名の引用を同時に書き換える。正式 ID を引用より先に作らない (`oracle-test-trace`)。
 3. **実装 PR**: `it.fails` を `it` に戻して Green にする。実装 PR は `docs/test-design/` を変えない。
+
+**2026-12-02 の順序の改訂** (設計 §14 の改訂): Red 2 (026〜028) は Green 1 の後ではなく、昇格と同じ PR-A (src/ も scripts/ も含まない) に入れる。§16 の Red (033、034) も同じ PR-A に入れる。対象の新規 module `src/runtime/vitest-worker-cap.ts` には stub を置かず (置くと PR-A が実装 PR になり、本書を変えられない)、動的 import の失敗で `it.fails` が通る。Green 1、Green 2、§16 の Green は 1 つの実装 PR (PR-B) に入れ、下の「Red の弱さの明示」の変異の確認を PR-B で行う。Red 2 と §16 の Red の対の通常 `it` は、対象の関数の代わりに実装に依らない代用 (何もしない関数) を呼んで、準備 (stub の deps、argv の組、config の読み直し) を最後まで通す。
 
 **Red の弱さの明示**: 対象の module (`src/runtime/snapshot-runner-lock.ts`) が無い間、動的 import の失敗で `it.fails` が通る (stub がある間は、stub が oracle の期待を満たさない fail-close の値を返すことで通る。stub は成功側の値を返さない)。Red 2 では、`runSnapshotRunnerMain` が無い属性参照の失敗で通る。Red に対の通常 `it` が要るのは、これらの失敗が準備の失敗と区別できないためで、通常 `it` が確かめるのは準備 (fixture・stub の deps・一時 dir) であって、まだ無い関数の存在ではない。これは個々の規則が Red である証拠ではない。Green の PR は、§4 の表の変異を 1 つずつ入れて、対応する oracle がちょうど 1 つ落ちることを確かめてから `it` に戻す。
 
@@ -33,43 +35,43 @@ issue: 1665
 - **block D (テストの衛生)**: `tests/support/` の `ownSnapshotRootEntries(names, pid)` を直接呼ぶ。
 - 開発 repo の作業 tree を読むテストは無い (`repositoryReadContracts` の登録は要らない)。
 
-## 3. 候補 oracle
+## 3. oracle
 
 ### 3.1 block A (純関数)
 
 | ID | 対象 | 入力 | 期待 (設計の節) |
 |---|---|---|---|
-| `CANDIDATE-U-SNAPLOCK-001` | `resolveSnapshotLockMode` | current は null。env が (a) `{ CI: "true" }` (b) `{ CI: "false" }` (c) `{ CI: "1" }` (d) `{ CI: "" }` (e) `{}` | (a) `skip_ci`、(b)〜(e) `acquire` (§8 の 1) |
-| `CANDIDATE-U-SNAPLOCK-002` | `resolveSnapshotLockMode` | env に CI は無い。current は世代 3 (lockId `L3`、released でない)、presence true を基準に、(a) token `L3` (b) token `L9` (c) token `L3` で presence false (d) token `L3` で released (e) token 無し (f) token `L3` で presence `"unknown"` | (a)(f) `nested`、(b)(c)(d)(e) `acquire` (§8 の 2) |
-| `CANDIDATE-U-SNAPLOCK-003` | `parseSnapshotLockWaitMs` | `undefined` / `""` / `"0"` / `"120000"` / `"-1"` / `"1.5"` / `" 5"` / `"5s"` / `"9007199254740992"` | 前の 4 つは ok で 0 / 0 / 0 / 120000、後ろの 5 つは `ok: false` (§6) |
-| `CANDIDATE-U-SNAPLOCK-004` | `presenceFromKill` と `classifySnapshotLockClaim` | code が null / `"EPERM"` / `"ESRCH"` / `"EINVAL"`。有効な記録を presence `"unknown"`・観測 `"not_observed"` で分類 | true / true / false / `"unknown"`。分類は `live` (手順書 §3.2) |
-| `CANDIDATE-U-SNAPLOCK-005` | `classifySnapshotLockClaim` | 有効な記録、presence false、観測が (a) `"not_observed"` (b) 記録と同じ identity | 両方 `stale` (手順書 §3.2 K1) |
-| `CANDIDATE-U-SNAPLOCK-006` | `classifySnapshotLockClaim` | 有効な記録 (startToken `T1`)、presence true、観測が (a) 同じ pid で `T2` (b) `"query_failed"` (c) null (d) 同じ pid で `T1` (e) 同じ pid で startToken null (f) `"not_observed"` | (a)(c) `stale`、(b)(d)(e)(f) `live` (手順書 §3.2 K2〜K4) |
-| `CANDIDATE-U-SNAPLOCK-007` | `interpretSnapshotLockRead` | (a) error `ENOENT` (b) error `EACCES` (c) error `EIO` (d) error code null (e) text `"{"` (f) 有効な記録で startToken が null (g) startToken が `""` (h) pid が 0 (i) lockId が無い (j) schema が 2 (k) 有効な記録の text | (a) `absent`。(b)(c) unavailable で reason が `EACCES` / `EIO`、(d) reason `UNKNOWN`。(e)〜(j) unavailable で reason `malformed`。(k) ok で record が入力と deep equal (手順書 §3.1 R1〜R4) |
-| `CANDIDATE-U-SNAPLOCK-008` | `decideSnapshotLockStep` | waited 0、max 600000。(a) current null、live の待っている者 A (queuedAt t1)、self は t2 (> t1) (b) current stale で (a) と同じ (c) current free、A と self の queuedAt が同じで lockId は A=`a`・self=`b` (d) (c) で A=`b`・self=`a` (e) current free、A は (t2, `a`)、self は (t1, `z`) | (a)(b)(c) `wait`、(d)(e) `attempt`。世代番号は検査しない (§6 の順番) |
-| `CANDIDATE-U-SNAPLOCK-009` | `decideSnapshotLockStep` | waited 0、max 600000。(a) current null、待っている者は stale の S (queuedAt t0) だけ、self は t1 (b) current null で待っている者なし (c) current free 世代 7 (d) current stale 世代 7 | (a) `attempt`、(b) 世代 1 の `attempt`、(c)(d) 世代 8 の `attempt` (§6、手順書 §2.2) |
-| `CANDIDATE-U-SNAPLOCK-010` | `decideSnapshotLockStep` | 待っている者なし。current live 世代 2 で (a) waited 59999・max 60000 (b) waited 60000・max 60000 (c) waited 0・max 0。current free で (d) waited 70000・max 60000 | (a) `wait`、(b)(c) `give_up`、(d) `attempt` (§6 の上限) |
-| `CANDIDATE-U-SNAPLOCK-011` | `identityProbeDue` | (前回, 今) が (null, 0) / (1000, 300999) / (1000, 301000) / (1000, 1000) | 順に true / false / true / false (§6) |
-| `CANDIDATE-U-SNAPLOCK-012` | `snapshotStageEnv` | base env が `{ PATH: "p" }` と `{ PATH: "p", UT_TDD_SNAPSHOT_LOCK_TOKEN: "old" }` の 2 つ。acquisition が (a) acquired (lockId `L5`) (b) nested (c) skipped_ci | (a) 両方の base で token が `L5`、他の key は base と同じ。(b)(c) 返り値が base と deep equal (§8 の token の受け渡し) |
-| `CANDIDATE-U-SNAPLOCK-013` | `snapshotLockDir` | tmpRoot が `/t` と `C:\t` | `join(tmpRoot, "ut-tdd-snapshot-runner-lock")`。名前は `ut-tdd-vitest-` で始まらず、寿命の契約の名前の規則 `ut-tdd-vitest-(head-\|cache-)?\d+-\d+` に一致しない (§4、I8) |
+| `U-SNAPLOCK-001` | `resolveSnapshotLockMode` | current は null。env が (a) `{ CI: "true" }` (b) `{ CI: "false" }` (c) `{ CI: "1" }` (d) `{ CI: "" }` (e) `{}` | (a) `skip_ci`、(b)〜(e) `acquire` (§8 の 1) |
+| `U-SNAPLOCK-002` | `resolveSnapshotLockMode` | env に CI は無い。current は世代 3 (lockId `L3`、released でない)、presence true を基準に、(a) token `L3` (b) token `L9` (c) token `L3` で presence false (d) token `L3` で released (e) token 無し (f) token `L3` で presence `"unknown"` | (a)(f) `nested`、(b)(c)(d)(e) `acquire` (§8 の 2) |
+| `U-SNAPLOCK-003` | `parseSnapshotLockWaitMs` | `undefined` / `""` / `"0"` / `"120000"` / `"-1"` / `"1.5"` / `" 5"` / `"5s"` / `"9007199254740992"` | 前の 4 つは ok で 0 / 0 / 0 / 120000、後ろの 5 つは `ok: false` (§6) |
+| `U-SNAPLOCK-004` | `presenceFromKill` と `classifySnapshotLockClaim` | code が null / `"EPERM"` / `"ESRCH"` / `"EINVAL"`。有効な記録を presence `"unknown"`・観測 `"not_observed"` で分類 | true / true / false / `"unknown"`。分類は `live` (手順書 §3.2) |
+| `U-SNAPLOCK-005` | `classifySnapshotLockClaim` | 有効な記録、presence false、観測が (a) `"not_observed"` (b) 記録と同じ identity | 両方 `stale` (手順書 §3.2 K1) |
+| `U-SNAPLOCK-006` | `classifySnapshotLockClaim` | 有効な記録 (startToken `T1`)、presence true、観測が (a) 同じ pid で `T2` (b) `"query_failed"` (c) null (d) 同じ pid で `T1` (e) 同じ pid で startToken null (f) `"not_observed"` | (a)(c) `stale`、(b)(d)(e)(f) `live` (手順書 §3.2 K2〜K4) |
+| `U-SNAPLOCK-007` | `interpretSnapshotLockRead` | (a) error `ENOENT` (b) error `EACCES` (c) error `EIO` (d) error code null (e) text `"{"` (f) 有効な記録で startToken が null (g) startToken が `""` (h) pid が 0 (i) lockId が無い (j) schema が 2 (k) 有効な記録の text | (a) `absent`。(b)(c) unavailable で reason が `EACCES` / `EIO`、(d) reason `UNKNOWN`。(e)〜(j) unavailable で reason `malformed`。(k) ok で record が入力と deep equal (手順書 §3.1 R1〜R4) |
+| `U-SNAPLOCK-008` | `decideSnapshotLockStep` | waited 0、max 600000。(a) current null、live の待っている者 A (queuedAt t1)、self は t2 (> t1) (b) current stale で (a) と同じ (c) current free、A と self の queuedAt が同じで lockId は A=`a`・self=`b` (d) (c) で A=`b`・self=`a` (e) current free、A は (t2, `a`)、self は (t1, `z`) | (a)(b)(c) `wait`、(d)(e) `attempt`。世代番号は検査しない (§6 の順番) |
+| `U-SNAPLOCK-009` | `decideSnapshotLockStep` | waited 0、max 600000。(a) current null、待っている者は stale の S (queuedAt t0) だけ、self は t1 (b) current null で待っている者なし (c) current free 世代 7 (d) current stale 世代 7 | (a) `attempt`、(b) 世代 1 の `attempt`、(c)(d) 世代 8 の `attempt` (§6、手順書 §2.2) |
+| `U-SNAPLOCK-010` | `decideSnapshotLockStep` | 待っている者なし。current live 世代 2 で (a) waited 59999・max 60000 (b) waited 60000・max 60000 (c) waited 0・max 0。current free で (d) waited 70000・max 60000 | (a) `wait`、(b)(c) `give_up`、(d) `attempt` (§6 の上限) |
+| `U-SNAPLOCK-011` | `identityProbeDue` | (前回, 今) が (null, 0) / (1000, 300999) / (1000, 301000) / (1000, 1000) | 順に true / false / true / false (§6) |
+| `U-SNAPLOCK-012` | `snapshotStageEnv` | base env が `{ PATH: "p" }` と `{ PATH: "p", UT_TDD_SNAPSHOT_LOCK_TOKEN: "old" }` の 2 つ。acquisition が (a) acquired (lockId `L5`) (b) nested (c) skipped_ci | (a) 両方の base で token が `L5`、他の key は base と同じ。(b)(c) 返り値が base と deep equal (§8 の token の受け渡し) |
+| `U-SNAPLOCK-013` | `snapshotLockDir` | tmpRoot が `/t` と `C:\t` | `join(tmpRoot, "ut-tdd-snapshot-runner-lock")`。名前は `ut-tdd-vitest-` で始まらず、寿命の契約の名前の規則 `ut-tdd-vitest-(head-\|cache-)?\d+-\d+` に一致しない (§4、I8) |
 
 ### 3.2 block B (取得と解放の手順)
 
 | ID | 対象 | 入力 | 期待 (設計の節) |
 |---|---|---|---|
-| `CANDIDATE-U-SNAPLOCK-014` | nested / skip_ci の経路 | 世代 1 (lockId `L1`) が在る lock dir。`resolveMode` の stub が (a) `nested` (b) 常に `skip_ci` | (a) `{ kind: "nested", generation: 1 }` と `snapshot-lock: nested` の行、(b) `{ kind: "skipped_ci" }` と `snapshot-lock: skipped reason=ci` の行。両方とも書き込み系の操作 (mkdir / writeFile / rename / link / unlink) が 0 回、`observeIdentity` の呼び出しが 0 回。(b) は lock dir への操作 (readFile / readdir を含む) が 0 回 (§8、I5) |
-| `CANDIDATE-U-SNAPLOCK-015` | 経過時間を使わない | 世代 1 の記録の `acquiredAt` と `queuedAt` が now の 10 時間前。`classify` の stub は常に `live`。maxWait 4000 | busy で holder は世代 1。`gen-2.json` は作られず、`gen-1.json` は残る (手順書 §3.2、I1) |
-| `CANDIDATE-U-SNAPLOCK-016` | 消えない番号への link の排他 (実 fs、r2 の FLAG の interleaving) | 一時 dir の lock dir に `gen-1.json` と `released-1` (世代 1 は free)。自分 A は walk で世代 1 を読み、世代 2 を `attempt` する。maxWait 0。(a) step hook で、A の `gen-2.json` への link の直前に、他者 H の記録の `gen-2.json` を置く (`classify` の stub は H を `live`) (b) 同じ位置の hook で、他者が世代 2〜100 を順に取得した状態を置く: `gen-2`〜`gen-100` と `released-2`〜`released-99`、`gen-100` は H (`live`) | (a)(b) とも、A の link は `gen-2.json` への 1 回だけで `EEXIST` になり、`gen-2.json` の中身は他者の記録のまま。結果は busy で、holder は (a) 世代 2、(b) 世代 100。`snapshot-lock: acquired` の行が無い (手順書 §2.2 手順 4、§2.3 の補題 2、I3) |
-| `CANDIDATE-U-SNAPLOCK-017` | 解放 | (a) 世代 5 の handle で、現在も世代 5 (b) 世代 5 の handle で、世代 6 が在る (c) (a) で `released-5` の作成が `EIO` を投げる | (a)(b) 新しく作られるのは `released-5` だけ。`gen-5.json` と `gen-6.json` は消えず rename もされない。(b) で `released-6` は作られない。(c) `release()` は例外を投げず、`snapshot-lock: release-failed` の行に `reason=EIO` があり、`gen-5.json` は残る (手順書 §2.4、I2、I7) |
-| `CANDIDATE-U-SNAPLOCK-018` | link と解放の印の確かめの失敗 | maxWait 0。(a) lock dir が空で、`gen-1.json` の作成 (link) が `EPERM` を投げる (b) `gen-1.json` (`classify` の stub は `stale`) が在り、`released-1` の readFile が `EACCES` を投げる | 各々 `{ kind: "unavailable" }` で reason が `EPERM` / `EACCES`。世代ファイルを作らず、busy も返さない。(b) は link が 0 回 (手順書 §2.2 手順 4、§3.1、§3.3、I3) |
-| `CANDIDATE-U-SNAPLOCK-019` | 自分の queue entry の公開と後始末 | maxWait 4000 で (a) current が live (stub) のまま上限に届く (b) current が無く取得する (c) current が無く、手順 4 の `gen-1.json` の作成 (link) が `EPERM` を投げる | 3 つとも、偽の io の操作の記録に、自分の `queue/<自分の lockId>.json` を作る操作 (rename の移動先、または writeFile の path) が 1 回以上あり、かつ終了時にその path が無い。**観測するのは自分の queue entry の公開の有無と終了時の有無だけで、結果の種類 (busy / acquired / unavailable) は検査しない** (結果の種類は (a) が 015、(b) が 020、(c) が 018 の観測である)。上限が正なので 3 つとも手順 2 で公開する (手順書 §2.2 手順 2・5、§6)。「公開が 1 回以上」を足したのは、queue を作らない stub でも「終了時に無い」が成り立ち、全件 `it.fails` の Red にならないためである (r1b の FLAG) |
-| `CANDIDATE-U-SNAPLOCK-020` | stale の世代の置き換えと、消さないこと | `gen-1`〜`gen-3` と `released-1`・`released-2` が在り、世代 3 は `classify` の stub で `stale`、待っている者なし | acquired で世代 4。取得の全体 (walk から hint の書き込みまで) で、**操作の時点で偽の fs に既に在る** `gen-*` と `released-*` への書き込み系の操作が 0 回で、`gen-1`〜`gen-3` と `released-1`・`released-2` は残り、中身も開始時のままである。数える操作は unlink、rename の移動元、rename の移動先 (置き換え)、writeFile の path の 4 つで、rename は**移動元と移動先の両方**を見る。操作の前に無い path (新しい世代 `gen-4.json` を含む) への作成は数えない。新しい世代の path を link 以外で作ること、競合者の記録を上書きすることは 016 の観測である (手順書 §2.2、§2.4、I2、境界は §4.2) |
-| `CANDIDATE-U-SNAPLOCK-021` | 待っている者の記録 | current は live (stub)。queue に S (`classify` の stub は `stale`) と L (`live`)。maxWait 4000 | 終了時に S の記録は消え、L の記録は残る (§6) |
-| `CANDIDATE-U-SNAPLOCK-023` | 自分の identity | `observeIdentity(自分の pid)` が (a) `"query_failed"` (b) null (c) startToken null の identity | 各々 `{ kind: "unavailable" }` で、書き込み系の操作が 0 回 (手順書 §2.2 手順 1、I4) |
-| `CANDIDATE-U-SNAPLOCK-024` | 待っている間の行 | 時計を注入する。current は世代 1 が live で、130,000 ms 後に `released-1` が現れる。maxWait 600000 | `waiting` 1 行、`still-waiting` 2 行 (60,000 ms と 120,000 ms)、`acquired` 1 行の計 4 行だけ (§9、I10) |
-| `CANDIDATE-U-SNAPLOCK-025` | 範囲 | 同じ tmpRoot で repoRoot が違う 2 回の取得。1 回目は取得して解放しない。テストは 1 回目の後に hint を消す (hint の変異が 025 に効かないようにするため)。2 回目は maxWait 0 で、`classify` の stub は 1 回目の記録を `live` とする | 2 回目は busy で、holder の lockId が 1 回目のもの (§4、I8) |
-| `CANDIDATE-U-SNAPLOCK-031` | 記録の読み取りの境界 (r1 の FLAG 2) | `gen-1.json` (他者の記録) が在り `released-1` は無い。link はどの番号にも成功する (偽の io)。maxWait 0 で (a) `gen-1.json` の readFile が `EACCES` を投げる (b) 同じく `EIO` (c) `gen-1.json` の中身が `"{"`。(d) maxWait 4000、`classify` の stub は `live`。step hook で、2 回目の walk の `gen-1.json` の readFile の直前に `gen-1.json` を偽の fs から消す (e) `gen-1.json` は無く、maxWait 4000 で待っている者 W の `queue/W.json` の readFile が `EACCES` を投げる | (a)(b)(c) unavailable で reason が `EACCES` / `EIO` / `malformed`、`gen-2.json` への link が 0 回、`classify` の stub の呼び出しが 0 回。(d) unavailable で reason `generation_missing`、link が 0 回。(e) unavailable で reason `EACCES`、`gen-1.json` への link が 0 回 (手順書 §3.1、§3.3、I11) |
-| `CANDIDATE-U-SNAPLOCK-032` | hint は助言に過ぎない | `gen-1`〜`gen-5` と `released-1`〜`released-4` が在り、世代 5 は `classify` の stub で `live`、maxWait 0。hint が (a) `3` (低い) (b) `abc` (c) `50` (大きすぎる) (d) readFile が `EACCES` を投げる (e) 無い。(f) `released-5` も在り、hint は `50` | (a)〜(e) busy で holder は世代 5、link が 0 回、unavailable を返さない。(f) acquired で世代 6、link は `gen-6.json` への 1 回だけ、終了時の hint の中身が `6` (手順書 §2.1、§2.4、I12) |
+| `U-SNAPLOCK-014` | nested / skip_ci の経路 | 世代 1 (lockId `L1`) が在る lock dir。`resolveMode` の stub が (a) `nested` (b) 常に `skip_ci` | (a) `{ kind: "nested", generation: 1 }` と `snapshot-lock: nested` の行、(b) `{ kind: "skipped_ci" }` と `snapshot-lock: skipped reason=ci` の行。両方とも書き込み系の操作 (mkdir / writeFile / rename / link / unlink) が 0 回、`observeIdentity` の呼び出しが 0 回。(b) は lock dir への操作 (readFile / readdir を含む) が 0 回 (§8、I5) |
+| `U-SNAPLOCK-015` | 経過時間を使わない | 世代 1 の記録の `acquiredAt` と `queuedAt` が now の 10 時間前。`classify` の stub は常に `live`。maxWait 4000 | busy で holder は世代 1。`gen-2.json` は作られず、`gen-1.json` は残る (手順書 §3.2、I1) |
+| `U-SNAPLOCK-016` | 消えない番号への link の排他 (実 fs、r2 の FLAG の interleaving) | 一時 dir の lock dir に `gen-1.json` と `released-1` (世代 1 は free)。自分 A は walk で世代 1 を読み、世代 2 を `attempt` する。maxWait 0。(a) step hook で、A の `gen-2.json` への link の直前に、他者 H の記録の `gen-2.json` を置く (`classify` の stub は H を `live`) (b) 同じ位置の hook で、他者が世代 2〜100 を順に取得した状態を置く: `gen-2`〜`gen-100` と `released-2`〜`released-99`、`gen-100` は H (`live`) | (a)(b) とも、A の link は `gen-2.json` への 1 回だけで `EEXIST` になり、`gen-2.json` の中身は他者の記録のまま。結果は busy で、holder は (a) 世代 2、(b) 世代 100。`snapshot-lock: acquired` の行が無い (手順書 §2.2 手順 4、§2.3 の補題 2、I3) |
+| `U-SNAPLOCK-017` | 解放 | (a) 世代 5 の handle で、現在も世代 5 (b) 世代 5 の handle で、世代 6 が在る (c) (a) で `released-5` の作成が `EIO` を投げる | (a)(b) 新しく作られるのは `released-5` だけ。`gen-5.json` と `gen-6.json` は消えず rename もされない。(b) で `released-6` は作られない。(c) `release()` は例外を投げず、`snapshot-lock: release-failed` の行に `reason=EIO` があり、`gen-5.json` は残る (手順書 §2.4、I2、I7) |
+| `U-SNAPLOCK-018` | link と解放の印の確かめの失敗 | maxWait 0。(a) lock dir が空で、`gen-1.json` の作成 (link) が `EPERM` を投げる (b) `gen-1.json` (`classify` の stub は `stale`) が在り、`released-1` の readFile が `EACCES` を投げる | 各々 `{ kind: "unavailable" }` で reason が `EPERM` / `EACCES`。世代ファイルを作らず、busy も返さない。(b) は link が 0 回 (手順書 §2.2 手順 4、§3.1、§3.3、I3) |
+| `U-SNAPLOCK-019` | 自分の queue entry の公開と後始末 | maxWait 4000 で (a) current が live (stub) のまま上限に届く (b) current が無く取得する (c) current が無く、手順 4 の `gen-1.json` の作成 (link) が `EPERM` を投げる | 3 つとも、偽の io の操作の記録に、自分の `queue/<自分の lockId>.json` を作る操作 (rename の移動先、または writeFile の path) が 1 回以上あり、かつ終了時にその path が無い。**観測するのは自分の queue entry の公開の有無と終了時の有無だけで、結果の種類 (busy / acquired / unavailable) は検査しない** (結果の種類は (a) が 015、(b) が 020、(c) が 018 の観測である)。上限が正なので 3 つとも手順 2 で公開する (手順書 §2.2 手順 2・5、§6)。「公開が 1 回以上」を足したのは、queue を作らない stub でも「終了時に無い」が成り立ち、全件 `it.fails` の Red にならないためである (r1b の FLAG) |
+| `U-SNAPLOCK-020` | stale の世代の置き換えと、消さないこと | `gen-1`〜`gen-3` と `released-1`・`released-2` が在り、世代 3 は `classify` の stub で `stale`、待っている者なし | acquired で世代 4。取得の全体 (walk から hint の書き込みまで) で、**操作の時点で偽の fs に既に在る** `gen-*` と `released-*` への書き込み系の操作が 0 回で、`gen-1`〜`gen-3` と `released-1`・`released-2` は残り、中身も開始時のままである。数える操作は unlink、rename の移動元、rename の移動先 (置き換え)、writeFile の path の 4 つで、rename は**移動元と移動先の両方**を見る。操作の前に無い path (新しい世代 `gen-4.json` を含む) への作成は数えない。新しい世代の path を link 以外で作ること、競合者の記録を上書きすることは 016 の観測である (手順書 §2.2、§2.4、I2、境界は §4.2) |
+| `U-SNAPLOCK-021` | 待っている者の記録 | current は live (stub)。queue に S (`classify` の stub は `stale`) と L (`live`)。maxWait 4000 | 終了時に S の記録は消え、L の記録は残る (§6) |
+| `U-SNAPLOCK-023` | 自分の identity | `observeIdentity(自分の pid)` が (a) `"query_failed"` (b) null (c) startToken null の identity | 各々 `{ kind: "unavailable" }` で、書き込み系の操作が 0 回 (手順書 §2.2 手順 1、I4) |
+| `U-SNAPLOCK-024` | 待っている間の行 | 時計を注入する。current は世代 1 が live で、130,000 ms 後に `released-1` が現れる。maxWait 600000 | `waiting` 1 行、`still-waiting` 2 行 (60,000 ms と 120,000 ms)、`acquired` 1 行の計 4 行だけ (§9、I10) |
+| `U-SNAPLOCK-025` | 範囲 | 同じ tmpRoot で repoRoot が違う 2 回の取得。1 回目は取得して解放しない。テストは 1 回目の後に hint を消す (hint の変異が 025 に効かないようにするため)。2 回目は maxWait 0 で、`classify` の stub は 1 回目の記録を `live` とする | 2 回目は busy で、holder の lockId が 1 回目のもの (§4、I8) |
+| `U-SNAPLOCK-031` | 記録の読み取りの境界 (r1 の FLAG 2) | `gen-1.json` (他者の記録) が在り `released-1` は無い。link はどの番号にも成功する (偽の io)。maxWait 0 で (a) `gen-1.json` の readFile が `EACCES` を投げる (b) 同じく `EIO` (c) `gen-1.json` の中身が `"{"`。(d) maxWait 4000、`classify` の stub は `live`。step hook で、2 回目の walk の `gen-1.json` の readFile の直前に `gen-1.json` を偽の fs から消す (e) `gen-1.json` は無く、maxWait 4000 で待っている者 W の `queue/W.json` の readFile が `EACCES` を投げる | (a)(b)(c) unavailable で reason が `EACCES` / `EIO` / `malformed`、`gen-2.json` への link が 0 回、`classify` の stub の呼び出しが 0 回。(d) unavailable で reason `generation_missing`、link が 0 回。(e) unavailable で reason `EACCES`、`gen-1.json` への link が 0 回 (手順書 §3.1、§3.3、I11) |
+| `U-SNAPLOCK-032` | hint は助言に過ぎない | `gen-1`〜`gen-5` と `released-1`〜`released-4` が在り、世代 5 は `classify` の stub で `live`、maxWait 0。hint が (a) `3` (低い) (b) `abc` (c) `50` (大きすぎる) (d) readFile が `EACCES` を投げる (e) 無い。(f) `released-5` も在り、hint は `50` | (a)〜(e) busy で holder は世代 5、link が 0 回、unavailable を返さない。(f) acquired で世代 6、link は `gen-6.json` への 1 回だけ、終了時の hint の中身が `6` (手順書 §2.1、§2.4、I12) |
 
 退役した候補: `CANDIDATE-U-SNAPLOCK-022` (古い世代の整理) と `CANDIDATE-U-SNAPLOCK-030` (link の後の一覧による検証) は、r2 で整理と検証の一覧を設計から撤去したので退役させた。番号は再利用しない。
 
@@ -77,15 +79,25 @@ issue: 1665
 
 | ID | 対象 | 入力 | 期待 (設計の節) |
 |---|---|---|---|
-| `CANDIDATE-U-SNAPLOCK-026` | 取得より前の判定 | argv が `--help` / `--not-an-option` / `--watch`、getuid が 0、`parseWaitMs` の stub が `{ ok: false }` (各々別のケース) | `acquire` の stub が 1 回も呼ばれない (I6) |
-| `CANDIDATE-U-SNAPLOCK-027` | 順序と解放 | 普通の argv。`acquire` の stub は acquired、`stageEnv` の stub は目印の env を返す。(a) `run` の stub が正常に戻る (b) `run` の stub が例外を投げる | (a) `acquire` → `stageEnv` → `run` → `release` の順に 1 回ずつ呼ばれ (取得より前の判定との順序は 026 が見るので、ここでは検査しない)、`run` の第 3 引数が目印の env。(b) `release` が `run` の後に呼ばれ、`run` の例外がそのまま投げ直される (I6、I7、§8) |
-| `CANDIDATE-U-SNAPLOCK-028` | busy と unavailable | `acquire` の stub が (a) busy (holder の pid 4242、lockDir `D`) (b) unavailable (reason `EPERM`、lockDir `D`) | (a) 終了コード 2、(b) 3。両方とも `acquire` より後に `run` も `release` も呼ばれない。(a) の stderr に `holder_pid=4242` と `lock=D`、(b) に `reason=EPERM` と `lock=D` がある (§9) |
+| `U-SNAPLOCK-026` | 取得より前の判定 | argv が `--help` / `--not-an-option` / `--watch`、getuid が 0、`parseWaitMs` の stub が `{ ok: false }` (各々別のケース) | `acquire` の stub が 1 回も呼ばれない (I6) |
+| `U-SNAPLOCK-027` | 順序と解放 | 普通の argv。`acquire` の stub は acquired、`stageEnv` の stub は目印の env を返す。(a) `run` の stub が正常に戻る (b) `run` の stub が例外を投げる | (a) `acquire` → `stageEnv` → `run` → `release` の順に 1 回ずつ呼ばれ (取得より前の判定との順序は 026 が見るので、ここでは検査しない)、`run` の第 3 引数が目印の env。(b) `release` が `run` の後に呼ばれ、`run` の例外がそのまま投げ直される (I6、I7、§8) |
+| `U-SNAPLOCK-028` | busy と unavailable | `acquire` の stub が (a) busy (holder の pid 4242、lockDir `D`) (b) unavailable (reason `EPERM`、lockDir `D`) | (a) 終了コード 2、(b) 3。両方とも `acquire` より後に `run` も `release` も呼ばれない。(a) の stderr に `holder_pid=4242` と `lock=D`、(b) に `reason=EPERM` と `lock=D` がある (§9) |
 
 ### 3.4 block D (テストの衛生)
 
 | ID | 対象 | 入力 | 期待 (設計の節) |
 |---|---|---|---|
-| `CANDIDATE-U-SNAPLOCK-029` | `ownSnapshotRootEntries` | pid 123 で names が `ut-tdd-vitest-123-1`、`ut-tdd-vitest-head-123-1`、`ut-tdd-vitest-cache-123-1`、`ut-tdd-vitest-456-1`、`ut-tdd-vitest-1230-1`、`ut-tdd-vitest-leases`、`ut-tdd-snapshot-runner-lock`、`other` | 最初の 3 つだけを返す (§10) |
+| `U-SNAPLOCK-029` | `ownSnapshotRootEntries` | pid 123 で names が `ut-tdd-vitest-123-1`、`ut-tdd-vitest-head-123-1`、`ut-tdd-vitest-cache-123-1`、`ut-tdd-vitest-456-1`、`ut-tdd-vitest-1230-1`、`ut-tdd-vitest-leases`、`ut-tdd-snapshot-runner-lock`、`other` | 最初の 3 つだけを返す (§10) |
+
+### 3.5 block E (ローカルの Vitest worker 数の上限、設計 §16)
+
+| ID | 対象 | 入力 | 期待 (設計の節) |
+|---|---|---|---|
+| `U-SNAPLOCK-033` | `resolveLocalVitestMaxWorkers` | env `{}` で cpuCount が 12 / 8 / 9 / 6 / 3 / 2 / 1 / 0 / `NaN`。cpuCount 12 で env が `{ CI: "true" }` / `{ CI: "1" }` / `{ CI: "false" }` / `{ CI: "" }` | env `{}` では順に 4 / 4 / 4 / 3 / 1 / 1 / 1 / 1 / 1。`{ CI: "true" }` は `undefined`、他の 3 つは 4 (§16.2) |
+| `U-SNAPLOCK-034` | `vitest.config.ts` の `test.maxWorkers` | module の cache を捨てて config を読み直す。env の `CI` を (a) 空文字にした状態 (b) `"true"` にした状態 (`vi.stubEnv`、後で戻す) | (a) `test.maxWorkers` が数で、`resolveLocalVitestMaxWorkers({ env: { CI: "" }, cpuCount: availableParallelism() })` と等しい。(b) `test.maxWorkers` が `undefined` (key が無い場合を含む) (§16.2) |
+
+- block E の oracle は、新規 module と `vitest.config.ts` だけを見る。lock の関数・runner の entrypoint を呼ばない。
+- 明示の `--maxWorkers` が config より優先することは Vitest の仕様なので oracle にしない (§5 の実測 8)。
 
 ## 4. 変異 × oracle の表
 
@@ -208,6 +220,21 @@ block C の中で重ならない理由: 026 は取得に届かないので、取
 | M69 | pid の直後の `-` を照合しない | ● |
 | 検出数 | | 2 |
 
+### 4.4b block E (ローカルの Vitest worker 数の上限)
+
+| 変異 | 内容 | 033 | 034 |
+|---|---|---|---|
+| M71 | 上限 4 を掛けない (`floor(cpuCount / 2)` のまま) | ● | ・ |
+| M72 | CPU 数を半分にしない (`min(4, cpuCount)`) | ● | ・ |
+| M73 | 下限 1 を掛けない (cpuCount 1 で 0) | ● | ・ |
+| M74 | `CI` が `"true"` 以外の空でない値でも `undefined` にする | ● | ・ |
+| M75 | `CI=true` でも上限を返す | ● | ・ |
+| M76 | config の `test.maxWorkers` に純関数の値を入れない (key を置かない) | ・ | ● |
+| M77 | config が CI の判定を無視して、常に上限を置く (純関数に env を渡さない) | ・ | ● |
+| 検出数 | | 5 | 2 |
+
+block E の中で重ならない理由: 033 は純関数だけを呼ぶので、config の変異 (M76、M77) は結果を変えない。034 は config の値を純関数の値と比べるので、純関数の値の変異 (M71〜M75) は両辺に同じく効き、結果を変えない。M76 は (a) で、M77 は (b) で落ちる。block E の変異は block A〜D の oracle が呼ぶ関数に触れず、block A〜D の変異は block E の oracle が呼ぶ関数に触れない。
+
 ### 4.5 表の機械的な確認
 
 表の ● の数だけでは、oracle の文面が検査すると書いた観測と、§4 の「重ならない理由」との食い違いを検出できない (r3 の指摘: 019 (c) が結果の種類を検査すると書きながら、§4.2 は検査しないとしていた)。そこで、契約の手順を変異の旗つきで模した使い捨ての模型 (PR の外、`.ut-tdd/handover/control-tools/wf-1685-r1/model.mjs`) で、各 oracle の文面どおりの観測を評価し、変異ごとに落ちる oracle の集合を求めて、ちょうど 1 つでありかつ本書の ● と一致すること、正しい実装ではどの oracle も落ちないこと、各 oracle が 1 つ以上の変異で落ちることを確かめた。block B は §2 の stub (resolveMode / interpretRead / classify / decide) を使う。M45 は 2 つの変種の両方を確かめた。2026-11-16 の結果は「MODEL OK」(oracle 30 件、変異 69 件と変種 1 件) だった。
@@ -226,10 +253,11 @@ block C の中で重ならない理由: 026 は取得に届かないので、取
 - 実測 6 は、Claude lane・Codex lane・review worktree の各 runner の `lock=` を比べる。値が違えば設計 §4 の範囲の決め方へ戻る。
 - 停止の位置による排他の安全性 (手順書 §2.3) は実時間の競合で確かめない。決定的に再現できる 016 (step hook) が oracle である。
 - 実測 7 (世代 10,000 個での walk の時間) は、性能の記録であり oracle にしない。
+- 実測 8 (設計 §16): PR-B で、明示の `--maxWorkers` を渡さない Vitest と `--maxWorkers=2` を渡した Vitest の解決後の worker 数を、固定した版 (4.1.12) で 1 回確かめる。負荷の前後の比較 (CPU の総消費時間とピークメモリ) は、同じ対象の 1 ファイルを上限の前後で流して記録する。
 
 ## 6. 注記
 
-- 本書の候補は、昇格前に正式な oracle として扱わない。
+- 退役した候補 (022、030) は正式な oracle として扱わない。
 - U-TESTHYGIENE-050 / 051 の oracle の意味は変えない。観測の範囲を狭める方式は、029 の helper ではなく、`tests/support/private-tmpdir.ts` の `usePrivateTmpdir()` に定める (#1755)。これは `os.tmpdir()` の解決元である `TMPDIR` / `TEMP` / `TMP` を、test ごとの空の一時ルートへ切り替える。旧記述の「029 の helper を使う」は、この方式で置き換える。
 - 方式の理由: 別のテストファイルは別 worker で並行に走り、同じ OS の一時ディレクトリへ `ut-tdd-vitest-*` を作る。`<pid>-<ms>` で決まる runner の snapshot dir も衝突する。専用ルートへ切り替えれば、観測も衝突も自分のテストの中だけで決まる。
 - 050 の観測の境界: `usePrivateTmpdir()` が返す専用ルートだけを見る。`runSnapshotTests` が uid=0 で例外を投げた後、そのルートの `readdirSync` が空であることを確かめる (snapshot の副作用が 0)。共有の `os.tmpdir()` 全体は見ない。期待値 (副作用なし) は変えない。051 も同じ専用ルートの下で動かす (存在しない repo root はその下に置く)。
