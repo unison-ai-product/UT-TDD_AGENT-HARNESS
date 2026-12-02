@@ -97,22 +97,7 @@ export function identityProbeDue(lastProbeMs: number | null, nowMs: number): boo
   return lastProbeMs === null || nowMs - lastProbeMs >= SNAPSHOT_LOCK_IDENTITY_PROBE_MS;
 }
 
-export type QueueEntry = { lockId: string; queuedAt: string };
-
-/** 到着順 (queuedAt、同じなら lockId の辞書順)。本体 §6。 */
-export function arrivalOrder(a: QueueEntry, b: QueueEntry): number {
-  const at = Date.parse(a.queuedAt);
-  const bt = Date.parse(b.queuedAt);
-  if (at !== bt) return at < bt ? -1 : 1;
-  if (a.lockId === b.lockId) return 0;
-  return a.lockId < b.lockId ? -1 : 1;
-}
-
 export function errorCode(error: unknown): string | null {
   const code = (error as { code?: unknown } | null)?.code;
   return typeof code === "string" ? code : null;
-}
-
-export function isNonEmptyString(value: unknown): value is string {
-  return typeof value === "string" && value.length > 0;
 }

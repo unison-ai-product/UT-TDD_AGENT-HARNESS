@@ -6,12 +6,9 @@
 
 import { randomUUID } from "node:crypto";
 import {
-  arrivalOrder,
   type ClaimState,
-  isNonEmptyString,
   type Presence,
   type ProcessObservation,
-  type QueueEntry,
   SNAPSHOT_LOCK_NOTICE_MS,
   SNAPSHOT_LOCK_POLL_MS,
   type SnapshotLockAcquisition,
@@ -54,6 +51,21 @@ export {
 } from "./snapshot-runner-lock-model.ts";
 
 // ---- 純関数 (I9) ----
+
+type QueueEntry = { lockId: string; queuedAt: string };
+
+/** 到着順 (queuedAt、同じなら lockId の辞書順)。本体 §6。 */
+function arrivalOrder(a: QueueEntry, b: QueueEntry): number {
+  const at = Date.parse(a.queuedAt);
+  const bt = Date.parse(b.queuedAt);
+  if (at !== bt) return at < bt ? -1 : 1;
+  if (a.lockId === b.lockId) return 0;
+  return a.lockId < b.lockId ? -1 : 1;
+}
+
+function isNonEmptyString(value: unknown): value is string {
+  return typeof value === "string" && value.length > 0;
+}
 
 export function resolveSnapshotLockMode(input: SnapshotLockModeInput): SnapshotLockMode {
   if (input.env.CI === "true") return "skip_ci";
@@ -101,22 +113,25 @@ export function interpretSnapshotLockRead(read: SnapshotLockRead): SnapshotLockR
   } catch {
     return { kind: "unavailable", reason: "malformed" };
   }
-  if (typeof value !== "object" || value === null)
-    return { kind: "unavailable", reason: "malformed" };
-  const record = value as Record<string, unknown>;
-  const runner = record.runner as Record<string, unknown> | null | undefined;
-  if (
-    record.schema !== 1 ||
-    !isNonEmptyString(record.lockId) ||
-    typeof runner !== "object" ||
-    runner === null ||
-    typeof runner.pid !== "number" ||
-    !Number.isInteger(runner.pid) ||
-    runner.pid <= 0 ||
-    !isNonEmptyString(runner.startToken)
-  )
-    return { kind: "unavailable", reason: "malformed" };
-  return { kind: "ok", record: value as SnapshotLockRecord };
+  if (!isValidRecord(value)) return { kind: "unavailable", reason: "malformed" };
+  return { kind: "ok", record: value };
+}
+
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null;
+
+/** record の最小の形 (schema 1・lockId・runner.pid 正の整数・runner.startToken)。 */
+function isValidRecord(value: unknown): value is SnapshotLockRecord {
+  if (!isObject(value) || value.schema !== 1 || !isNonEmptyString(value.lockId)) return false;
+  const runner = value.runner;
+  if (!isObject(runner)) return false;
+  const pid = runner.pid;
+  return (
+    typeof pid === "number" &&
+    Number.isInteger(pid) &&
+    pid > 0 &&
+    isNonEmptyString(runner.startToken)
+  );
 }
 
 export function classifySnapshotLockClaim(
@@ -178,13 +193,11 @@ function resolveAfterRead(
     deps.write("snapshot-lock: skipped reason=ci");
     return { kind: "skipped_ci" };
   }
-  if (mode === "nested") {
-    deps.write(
-      `snapshot-lock: nested generation=${current.generation} holder_pid=${holder?.runner.pid ?? ""}`,
-    );
-    return { kind: "nested", generation: current.generation };
-  }
-  return null;
+  if (mode !== "nested") return null;
+  deps.write(
+    `snapshot-lock: nested generation=${current.generation} holder_pid=${holder?.runner.pid ?? ""}`,
+  );
+  return { kind: "nested", generation: current.generation };
 }
 
 function positionOf(self: QueueEntry, waiters: readonly QueueEntry[]): string {
@@ -213,110 +226,153 @@ function selfClaim(options: SnapshotLockOptions, deps: SnapshotLockDeps) {
   return { self, startedMs, recordOf };
 }
 
+type SelfClaim = NonNullable<ReturnType<typeof selfClaim>>;
+
+/** 手順 2〜5 (待ち・順番・link・解放の handle)。1 回の取得の状態を持つ。 */
+class AcquireSession {
+  private readonly store: SnapshotLockStore;
+  private readonly deps: SnapshotLockDeps;
+  private readonly maxWaitMs: number;
+  private readonly claim: SelfClaim;
+  private queuePath: string | null = null;
+  private announced = false;
+  private nextNotice = SNAPSHOT_LOCK_NOTICE_MS;
+
+  constructor(
+    store: SnapshotLockStore,
+    deps: SnapshotLockDeps,
+    input: { maxWaitMs: number; claim: SelfClaim },
+  ) {
+    this.store = store;
+    this.deps = deps;
+    this.maxWaitMs = input.maxWaitMs;
+    this.claim = input.claim;
+  }
+
+  unavailable(reason: string): SnapshotLockAcquisition {
+    return { kind: "unavailable", reason, lockDir: this.store.lockDir };
+  }
+
+  private dropQueue(): void {
+    const path = this.queuePath;
+    this.queuePath = null;
+    if (path !== null) this.store.ignore(() => this.deps.io.unlink(path));
+  }
+
+  private finish(result: SnapshotLockAcquisition): SnapshotLockAcquisition {
+    this.dropQueue();
+    return result;
+  }
+
+  /** 手順 2: 待つ場合は queue entry を公開する。失敗は unavailable。 */
+  publish(): SnapshotLockAcquisition | null {
+    if (this.maxWaitMs <= 0) return null;
+    const published = this.store.publishQueue(this.claim.recordOf(null));
+    if (!published.ok) return this.unavailable(published.reason);
+    this.queuePath = published.value;
+    return null;
+  }
+
+  /** 手順 3 の繰り返し。最初の walk の結果を受け取る。 */
+  run(first: WalkResult): SnapshotLockAcquisition {
+    let current = first;
+    for (;;) {
+      if (current.kind === "unavailable") return this.finish(this.unavailable(current.reason));
+      const holder = holderOf(current);
+      const waiters = this.store.waiters(this.claim.self.lockId);
+      if (!waiters.ok) return this.finish(this.unavailable(waiters.reason));
+      const waitedMs = this.deps.now() - this.claim.startedMs;
+      const step = this.deps.decide({
+        self: this.claim.self,
+        current: this.stateOf(current, holder),
+        waiters: waiters.value,
+        waitedMs,
+        maxWaitMs: this.maxWaitMs,
+      });
+      if (step.action === "give_up")
+        return this.finish({ kind: "busy", holder, waitedMs, lockDir: this.store.lockDir });
+      if (step.action === "attempt") {
+        const result = this.attempt(step.generation);
+        if (result !== null) return result;
+      } else this.wait(holder, waiters.value);
+      current = this.store.walk();
+    }
+  }
+
+  private stateOf(
+    current: Extract<WalkResult, { kind: "ok" }>,
+    holder: SnapshotLockRecord | null,
+  ): SnapshotLockStepInput["current"] {
+    if (current.generation === 0) return null;
+    return {
+      generation: current.generation,
+      state: holder === null ? "free" : this.store.classify(holder),
+    };
+  }
+
+  /** 手順 4・5。null は EEXIST (他者が先に作った番号から walk を続ける、I3)。 */
+  private attempt(generation: number): SnapshotLockAcquisition | null {
+    const attempted = this.store.attempt(this.claim.recordOf(generation));
+    if (attempted.kind === "unavailable") return this.finish(this.unavailable(attempted.reason));
+    if (attempted.kind === "taken") {
+      this.store.markTaken(generation);
+      return null;
+    }
+    this.dropQueue();
+    const { lockId } = this.claim.self;
+    this.store.writeHint(lockId, generation);
+    this.deps.write(
+      `snapshot-lock: acquired generation=${generation} waited_ms=${this.deps.now() - this.claim.startedMs} lock=${this.store.lockDir}`,
+    );
+    return {
+      kind: "acquired",
+      lockId,
+      generation,
+      release: () => this.store.release({ lockId, generation }),
+    };
+  }
+
+  /** 待ち始めの 1 行、60,000 ms ごとの 1 行 (I10)。 */
+  private wait(holder: SnapshotLockRecord | null, waiters: readonly QueueEntry[]): void {
+    const { self, startedMs } = this.claim;
+    if (!this.announced) {
+      this.announced = true;
+      this.deps.write(
+        `snapshot-lock: waiting position=${positionOf(self, waiters)} holder_pid=${holder?.runner.pid ?? ""} lock=${this.store.lockDir}`,
+      );
+    }
+    this.deps.sleep(SNAPSHOT_LOCK_POLL_MS);
+    const waited = this.deps.now() - startedMs;
+    if (waited < this.nextNotice) return;
+    this.deps.write(
+      `snapshot-lock: still-waiting waited_ms=${waited} position=${positionOf(self, waiters)}`,
+    );
+    while (this.nextNotice <= waited) this.nextNotice += SNAPSHOT_LOCK_NOTICE_MS;
+  }
+}
+
 export function acquireSnapshotLock(
   options: SnapshotLockOptions,
   deps: SnapshotLockDeps,
 ): SnapshotLockAcquisition {
   const store = new SnapshotLockStore(options.tmpRoot, deps);
-  const lockDir = store.lockDir;
   const unavailable = (reason: string): SnapshotLockAcquisition => ({
     kind: "unavailable",
     reason,
-    lockDir,
+    lockDir: store.lockDir,
   });
   if (deps.resolveMode({ env: options.env, current: null, currentPresence: null }) === "skip_ci") {
     deps.write("snapshot-lock: skipped reason=ci");
     return { kind: "skipped_ci" };
   }
-  let current = store.walk();
+  const current = store.walk();
   if (current.kind === "unavailable") return unavailable(current.reason);
   const early = resolveAfterRead(current, options, deps);
   if (early !== null) return early;
-
   const claim = selfClaim(options, deps);
   if (claim === null) return unavailable("identity_unavailable");
-  const { self, startedMs, recordOf } = claim;
   const prepared = store.prepare();
   if (!prepared.ok) return unavailable(prepared.reason);
-
-  // 手順 2: 待つ場合は queue entry を公開する。
-  let queuePath: string | null = null;
-  if (options.maxWaitMs > 0) {
-    const published = store.publishQueue(recordOf(null));
-    if (!published.ok) return unavailable(published.reason);
-    queuePath = published.value;
-  }
-  const dropQueue = (): void => {
-    const path = queuePath;
-    queuePath = null;
-    if (path !== null) store.ignore(() => deps.io.unlink(path));
-  };
-  const finish = (result: SnapshotLockAcquisition): SnapshotLockAcquisition => {
-    dropQueue();
-    return result;
-  };
-
-  let announced = false;
-  let nextNotice = SNAPSHOT_LOCK_NOTICE_MS;
-  for (let first = true; ; first = false) {
-    if (!first) current = store.walk();
-    if (current.kind === "unavailable") return finish(unavailable(current.reason));
-    const holder = holderOf(current);
-    const state: SnapshotLockStepInput["current"] =
-      current.generation === 0
-        ? null
-        : {
-            generation: current.generation,
-            state: holder === null ? "free" : store.classify(holder),
-          };
-    const waiters = store.waiters(self.lockId);
-    if (!waiters.ok) return finish(unavailable(waiters.reason));
-    const waitedMs = deps.now() - startedMs;
-    const step = deps.decide({
-      self,
-      current: state,
-      waiters: waiters.value,
-      waitedMs,
-      maxWaitMs: options.maxWaitMs,
-    });
-
-    if (step.action === "attempt") {
-      const attempted = store.attempt(recordOf(step.generation));
-      if (attempted.kind === "unavailable") return finish(unavailable(attempted.reason));
-      if (attempted.kind === "taken") {
-        // 他者が先に作った番号。読まずに先の番号を試さず、その番号から walk を続ける (I3)。
-        store.markTaken(step.generation);
-        continue;
-      }
-      // 手順 5: holder になったら自分の queue entry を消し、hint を書く (どちらも失敗しても続ける)。
-      dropQueue();
-      const generation = step.generation;
-      store.writeHint(self.lockId, generation);
-      deps.write(
-        `snapshot-lock: acquired generation=${generation} waited_ms=${deps.now() - startedMs} lock=${lockDir}`,
-      );
-      return {
-        kind: "acquired",
-        lockId: self.lockId,
-        generation,
-        release: () => store.release({ lockId: self.lockId, generation }),
-      };
-    }
-    if (step.action === "give_up") return finish({ kind: "busy", holder, waitedMs, lockDir });
-
-    if (!announced) {
-      announced = true;
-      deps.write(
-        `snapshot-lock: waiting position=${positionOf(self, waiters.value)} holder_pid=${holder?.runner.pid ?? ""} lock=${lockDir}`,
-      );
-    }
-    deps.sleep(SNAPSHOT_LOCK_POLL_MS);
-    const waitedAfter = deps.now() - startedMs;
-    if (waitedAfter >= nextNotice) {
-      deps.write(
-        `snapshot-lock: still-waiting waited_ms=${waitedAfter} position=${positionOf(self, waiters.value)}`,
-      );
-      while (nextNotice <= waitedAfter) nextNotice += SNAPSHOT_LOCK_NOTICE_MS;
-    }
-  }
+  const session = new AcquireSession(store, deps, { maxWaitMs: options.maxWaitMs, claim });
+  return session.publish() ?? session.run(current);
 }
