@@ -195,7 +195,13 @@ export function readHostedBuildWorkflow(
   if (!gitTextRaw(root, "ls-tree", "HEAD", "--", entry))
     return { kind: "missing-entry", detail: entry };
   // Import from the test checkout with its installed dependencies after binding the bytes to HEAD.
-  const runtimeRoot = process.cwd();
+  const runtimeRoot = process.env.UT_TDD_TEST_EXECUTION_ROOT;
+  if (!runtimeRoot) throw new Error("The test execution snapshot is required");
+  if (
+    gitTextTrimmed(runtimeRoot, ["rev-parse", "HEAD"]) !==
+    gitTextTrimmed(root, ["rev-parse", "HEAD"])
+  )
+    throw new Error("execution checkout does not match the selected commit");
   const committed = gitTextTrimmed(root, ["rev-parse", `HEAD:${entry}`]);
   if (gitTextTrimmed(runtimeRoot, ["hash-object", `--path=${entry}`, "--", entry]) !== committed)
     throw new Error("execution checkout does not contain the selected committed entry");
