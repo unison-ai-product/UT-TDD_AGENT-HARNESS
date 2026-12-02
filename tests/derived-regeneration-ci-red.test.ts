@@ -40,7 +40,7 @@ describe("issue #2114 Red: derived regeneration (FR-080 / AC-096) 3/3", () => {
     };
     const failingEnv = { CLASSIFY_RESULT: "success", REGEN_RESULT: "failure" };
 
-    it.fails("(i)(viii)(xv) correct wirings have no violation and the aggregate fails on a failed check", async () => {
+    it("(i)(viii)(xv) correct wirings have no violation and the aggregate fails on a failed check", async () => {
       for (const options of [
         {},
         { jobExtra: "if: ${{ always() }}" },
@@ -53,7 +53,7 @@ describe("issue #2114 Red: derived regeneration (FR-080 / AC-096) 3/3", () => {
       }
     });
 
-    it.fails("(ii)(iii) missing and write-mode steps", async () => {
+    it("(ii)(iii) missing and write-mode steps", async () => {
       expect((await run({ step: "echo noop" })).rules).toEqual(["derived-ci-missing"]);
       expect((await run({ step: "ut-tdd regenerate" })).rules).toEqual([
         "derived-ci-missing",
@@ -61,7 +61,7 @@ describe("issue #2114 Red: derived regeneration (FR-080 / AC-096) 3/3", () => {
       ]);
     });
 
-    it.fails("(iv)(v)(vi)(vii) continue-on-error, skippable and not-required", async () => {
+    it("(iv)(v)(vi)(vii) continue-on-error, skippable and not-required", async () => {
       expect((await run({ stepExtra: "continue-on-error: true" })).rules).toEqual([
         "derived-ci-continue-on-error",
       ]);
@@ -74,7 +74,7 @@ describe("issue #2114 Red: derived regeneration (FR-080 / AC-096) 3/3", () => {
       expect((await run({ needs: ["classify"] })).rules).toEqual(["derived-ci-not-required"]);
     });
 
-    it.fails("(ix)(x) swallowed exit status", async () => {
+    it("(ix)(x) swallowed exit status", async () => {
       expect((await run({ step: "ut-tdd regenerate --check || true" })).rules).toEqual([
         "derived-ci-swallowed",
       ]);
@@ -83,7 +83,7 @@ describe("issue #2114 Red: derived regeneration (FR-080 / AC-096) 3/3", () => {
       ]);
     });
 
-    it.fails("(xi)(xii)(xiii)(xiv) aggregate that ignores, does not use, or cannot interpret the result", async () => {
+    it("(xi)(xii)(xiii)(xiv) aggregate that ignores, does not use, or cannot interpret the result", async () => {
       const ignores = await run({
         aggregateEnv: ["CLASSIFY_RESULT: ${{ needs.classify.result }}"],
         aggregateRun: 'test "$CLASSIFY_RESULT" = "success"',
@@ -109,7 +109,7 @@ describe("issue #2114 Red: derived regeneration (FR-080 / AC-096) 3/3", () => {
       expect(unsupported.calls).toHaveLength(0);
     });
 
-    it.fails("(xvi)(xvii) partial and split checks", async () => {
+    it("(xvi)(xvii) partial and split checks", async () => {
       expect((await run({ step: "ut-tdd regenerate --check --only ac-coverage" })).rules).toEqual([
         "derived-ci-partial",
       ]);
@@ -135,7 +135,7 @@ describe("issue #2114 Red: derived regeneration (FR-080 / AC-096) 3/3", () => {
     });
   });
 
-  it.fails("CANDIDATE-U-DERIVE-028 (a): output does not depend on environment, cwd or time", async () => {
+  it("CANDIDATE-U-DERIVE-028 (a): output does not depend on environment, cwd or time", async () => {
     const a = await api();
     const plans: Plan[] = [];
     for (const [tz, lang, user, home, cwd, time] of [
@@ -167,7 +167,7 @@ describe("issue #2114 Red: derived regeneration (FR-080 / AC-096) 3/3", () => {
     }
   });
 
-  it.fails("CANDIDATE-U-DERIVE-029: source_digest is verified against independent literals", async () => {
+  it("CANDIDATE-U-DERIVE-029: source_digest is verified against independent literals", async () => {
     const digestOf = async (files: Record<string, string>, entry: Entry) => {
       const c = await check(files, [entry]);
       const match = /source_digest=sha256:([0-9a-f]{64})/.exec(c.plan.entries[0]?.expected ?? "");

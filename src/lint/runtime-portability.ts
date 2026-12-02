@@ -38,7 +38,7 @@ const ALLOWED_NODE_SCRIPTS = new Set([
   "scripts/pack-canary-public-read.mjs",
   "scripts/pack-canary-publish-comment.mjs",
   "scripts/pack-canary-published-input.mjs",
-  "scripts/at-canary-upgrade-005b.mjs",
+  ...["005", "005b"].map((id) => `scripts/at-canary-upgrade-${id}.mjs`),
   ...WINDOWS_CI_SHARD_SCRIPTS.map((check) => `scripts/windows-ci-shard-${check}.mjs`),
 ]);
 const VITEST_ENTRYPOINT = /\b(?:vitest\s+run|scripts[\\/]run-vitest-snapshot\.ts)\b/;
