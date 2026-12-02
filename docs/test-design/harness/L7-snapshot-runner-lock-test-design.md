@@ -22,7 +22,7 @@ issue: 1665
 2. **昇格 (src を含まない)**: 接頭辞 `CANDIDATE-` を外した正式 ID `U-SNAPLOCK-*` へ、段ごとに (Red 1 の候補は Red 1 の後、026〜028 は Red 2 の後に) 改め、テスト名の引用を同時に書き換える。正式 ID を引用より先に作らない (`oracle-test-trace`)。
 3. **実装 PR**: `it.fails` を `it` に戻して Green にする。実装 PR は `docs/test-design/` を変えない。
 
-**2026-12-02 の順序の改訂** (設計 §14 の改訂): Red 2 (026〜028) は Green 1 の後ではなく、昇格と同じ PR-A (src/ も scripts/ も含まない) に入れる。§16 の Red (033、034) も同じ PR-A に入れる。対象の新規 module `src/runtime/vitest-worker-cap.ts` には stub を置かず (置くと PR-A が実装 PR になり、本書を変えられない)、動的 import の失敗で `it.fails` が通る。Green 1、Green 2、§16 の Green は 1 つの実装 PR (PR-B) に入れ、下の「Red の弱さの明示」の変異の確認を PR-B で行う。Red 2 と §16 の Red の対の通常 `it` は、対象の関数の代わりに実装に依らない代用 (何もしない関数) を呼んで、準備 (stub の deps、argv の組、config の読み直し) を最後まで通す。
+**2026-12-02 の順序の改訂** (設計 §14 の改訂): Red 2 (026〜028) は Green 1 の後ではなく、昇格と同じ PR-A (src/ も scripts/ も含まない) に入れる。§16 の Red (033、034) も同じ PR-A に入れる。対象の新規 module `src/runtime/vitest-worker-cap.ts` には stub を置かず (置くと PR-A が実装 PR になり、本書を変えられない)、動的 import の失敗で `it.fails` が通る。Green 1、Green 2、§16 の Green は 1 つの実装 PR (PR-B) に入れる。下の「Red の弱さの明示」の変異の確認は、PR-B で安全性の中心の変異 (少なくとも M32、M34、M52) を実物に入れて行い、表の全件の性質は §4.5 の模型の確認に依る (設計 §14 の改訂)。Red 2 と §16 の Red の対の通常 `it` は、対象の関数の代わりに実装に依らない代用 (何もしない関数) を呼んで、準備 (stub の deps、argv の組、config の読み直し) を最後まで通す。
 
 **Red の弱さの明示**: 対象の module (`src/runtime/snapshot-runner-lock.ts`) が無い間、動的 import の失敗で `it.fails` が通る (stub がある間は、stub が oracle の期待を満たさない fail-close の値を返すことで通る。stub は成功側の値を返さない)。Red 2 では、`runSnapshotRunnerMain` が無い属性参照の失敗で通る。Red に対の通常 `it` が要るのは、これらの失敗が準備の失敗と区別できないためで、通常 `it` が確かめるのは準備 (fixture・stub の deps・一時 dir) であって、まだ無い関数の存在ではない。これは個々の規則が Red である証拠ではない。Green の PR は、§4 の表の変異を 1 つずつ入れて、対応する oracle がちょうど 1 つ落ちることを確かめてから `it` に戻す。
 
