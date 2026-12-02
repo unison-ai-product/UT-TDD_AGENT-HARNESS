@@ -1,0 +1,114 @@
+/**
+ * `ut-tdd regenerate` の file I/O adapter (UTV4-FR-080、L6 §7)。純粋関数 (`regenerate.ts`) へ渡す入力を
+ * 実 repo から作り、書き込みは output の file だけに限る。git の stage / commit には触れない。
+ */
+
+import { spawnSync } from "node:child_process";
+import { type Dirent, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { GENERATORS } from "./generators.ts";
+import type {
+  CommandSurface,
+  RegenerateInput,
+  RegenerateIo,
+  RegisteredEntry,
+} from "./regenerate.ts";
+
+export const REGISTRY_PATH = "docs/governance/derived-registry.json";
+const HEAD_LINES = 5;
+
+function isInside(path: string): boolean {
+  return !(
+    path.startsWith("/") ||
+    path.includes("\\") ||
+    /^[A-Za-z]:/.test(path) ||
+    path.split("/").includes("..")
+  );
+}
+
+function readText(root: string, path: string): string | null {
+  if (!isInside(path)) return null;
+  try {
+    return readFileSync(join(root, path), "utf8");
+  } catch {
+    return null;
+  }
+}
+
+export function loadRegistry(root: string): RegisteredEntry[] {
+  const text = readText(root, REGISTRY_PATH);
+  if (text === null) return [];
+  const parsed = JSON.parse(text) as { entries?: RegisteredEntry[] };
+  return parsed.entries ?? [];
+}
+
+function listFiles(root: string, dir: string, extensions: RegExp): string[] {
+  const found: string[] = [];
+  let names: Dirent[] = [];
+  try {
+    names = readdirSync(join(root, dir), { withFileTypes: true });
+  } catch {
+    return found;
+  }
+  for (const name of names) {
+    const path = `${dir}/${name.name}`;
+    if (name.isDirectory() && name.name !== "node_modules")
+      found.push(...listFiles(root, path, extensions));
+    else if (name.isFile() && extensions.test(name.name)) found.push(path);
+  }
+  return found.sort();
+}
+
+function trackedMarkdown(root: string): { path: string; head: string }[] {
+  const run = spawnSync("git", ["ls-files", "-z", "--", "*.md"], {
+    cwd: root,
+    encoding: "utf8",
+    windowsHide: true,
+  });
+  if (run.status !== 0) return [];
+  const files: { path: string; head: string }[] = [];
+  for (const path of run.stdout.split("\0").filter((entry) => entry !== "")) {
+    const text = readText(root, path);
+    if (text !== null) files.push({ path, head: text.split("\n").slice(0, HEAD_LINES).join("\n") });
+  }
+  return files;
+}
+
+function commandSurface(root: string, cli: CommandSurface["cli"]): CommandSurface {
+  const scripts = listFiles(root, "scripts", /\.(mjs|cjs|js|ts|sh|ps1)$/).flatMap((path) => {
+    const text = readText(root, path);
+    return text === null ? [] : [{ path, text }];
+  });
+  const workflows = listFiles(root, ".github/workflows", /\.ya?ml$/).flatMap((path) => {
+    const text = readText(root, path);
+    return text === null ? [] : [{ name: path.split("/").pop() ?? path, text }];
+  });
+  const packageText = readText(root, "package.json");
+  const packageScripts =
+    packageText === null
+      ? {}
+      : ((JSON.parse(packageText) as { scripts?: Record<string, string> }).scripts ?? {});
+  return { cli, scripts, packageScripts, workflows };
+}
+
+export function buildRegenerateInput(root: string, cli: CommandSurface["cli"]): RegenerateInput {
+  return {
+    registry: loadRegistry(root),
+    read: (path) => readText(root, path),
+    generators: GENERATORS,
+    commandSurface: commandSurface(root, cli),
+    scan: trackedMarkdown(root),
+  };
+}
+
+export function makeRegenerateIo(root: string): RegenerateIo {
+  return {
+    writeFile: (path, text) => {
+      if (!isInside(path))
+        throw new Error(`regenerate: refusing to write outside the repo: ${path}`);
+      const full = join(root, path);
+      mkdirSync(dirname(full), { recursive: true });
+      writeFileSync(full, text, "utf8");
+    },
+  };
+}

@@ -117,7 +117,7 @@ describe("issue #2114 Red preconditions: fixture soundness (no implementation ne
 });
 
 describe("issue #2114 Red: derived regeneration (FR-080 / AC-096) 1/3", () => {
-  it.fails("CANDIDATE-U-DERIVE-001 (AC-096 a baseline): matching output has no findings", async () => {
+  it("CANDIDATE-U-DERIVE-001 (AC-096 a baseline): matching output has no findings", async () => {
     const { plan, result, exit } = await check(withOut(X), [E1]);
     expect(result.findings).toEqual([]);
     expect(result.changed).toEqual([]);
@@ -127,7 +127,7 @@ describe("issue #2114 Red: derived regeneration (FR-080 / AC-096) 1/3", () => {
     expect(plan.entries[0]?.expected).toBe(X);
   });
 
-  it.fails("CANDIDATE-U-DERIVE-002 (AC-096 a): a hand edit is stale on check and overwritten on write", async () => {
+  it("CANDIDATE-U-DERIVE-002 (AC-096 a): a hand edit is stale on check and overwritten on write", async () => {
     const edited = X.replace("| AC-1 | FR-1 |", "| AC-1 | FR-9 |");
     const c = await check(withOut(edited), [E1]);
     expect(c.result.findings).toEqual([{ rule: "derived-stale", subject: OUT }]);
@@ -143,7 +143,7 @@ describe("issue #2114 Red: derived regeneration (FR-080 / AC-096) 1/3", () => {
     expect(w.exit).toBe(0);
   });
 
-  it.fails("CANDIDATE-U-DERIVE-003 (AC-096 a): byte-exact comparison, no normalization", async () => {
+  it("CANDIDATE-U-DERIVE-003 (AC-096 a): byte-exact comparison, no normalization", async () => {
     await api();
     for (const text of VARIANTS_003) {
       const c = await check(withOut(text), [E1]);
@@ -153,7 +153,7 @@ describe("issue #2114 Red: derived regeneration (FR-080 / AC-096) 1/3", () => {
     }
   });
 
-  it.fails("CANDIDATE-U-DERIVE-004 (AC-096 a): a changed source with an unregenerated output is a mismatch only", async () => {
+  it("CANDIDATE-U-DERIVE-004 (AC-096 a): a changed source with an unregenerated output is a mismatch only", async () => {
     const files = { ...withOut(X), [SRC]: `${SRC_TEXT}AC-3 FR-3\n` };
     const c = await check(files, [E1]);
     expect(c.result.findings).toEqual([{ rule: "derived-source-identity-mismatch", subject: OUT }]);
@@ -166,14 +166,14 @@ describe("issue #2114 Red: derived regeneration (FR-080 / AC-096) 1/3", () => {
     expect(w.result.findings).toEqual([]);
   });
 
-  it.fails("CANDIDATE-U-DERIVE-005 (AC-096 a): a correct marker does not make an edited body trusted", async () => {
+  it("CANDIDATE-U-DERIVE-005 (AC-096 a): a correct marker does not make an edited body trusted", async () => {
     await api();
     const c = await check(withOut(EDITED_005), [E1]);
     expect(c.result.findings).toEqual([{ rule: "derived-stale", subject: OUT }]);
     expect(c.result.ok).toBe(false);
   });
 
-  it.fails("CANDIDATE-U-DERIVE-006: regeneration is idempotent", async () => {
+  it("CANDIDATE-U-DERIVE-006: regeneration is idempotent", async () => {
     const edited = X.replace("FR-1 |", "FR-7 |");
     const w = await write(withOut(edited), [E1]);
     expect(w.result.changed).toEqual([
@@ -189,7 +189,7 @@ describe("issue #2114 Red: derived regeneration (FR-080 / AC-096) 1/3", () => {
     expect(second.changed).toEqual([]);
   });
 
-  it.fails("CANDIDATE-U-DERIVE-007: an absent output is stale on check and created on write", async () => {
+  it("CANDIDATE-U-DERIVE-007: an absent output is stale on check and created on write", async () => {
     const c = await check(baseFiles(), [E1]);
     expect(c.result.findings).toEqual([
       { rule: "derived-stale", subject: OUT, reason: "output-absent" },
@@ -205,7 +205,7 @@ describe("issue #2114 Red: derived regeneration (FR-080 / AC-096) 1/3", () => {
     expect(w.result.ok).toBe(true);
   });
 
-  it.fails("CANDIDATE-U-DERIVE-008: a marker-less hand-written output is protected; a broken registry writes nothing", async () => {
+  it("CANDIDATE-U-DERIVE-008: a marker-less hand-written output is protected; a broken registry writes nothing", async () => {
     const hand = "| hand | edited |\n";
     const c = await check(withOut(hand), [E1]);
     expect(c.result.findings).toEqual([{ rule: "derived-marker-missing", subject: OUT }]);
@@ -224,7 +224,7 @@ describe("issue #2114 Red: derived regeneration (FR-080 / AC-096) 1/3", () => {
     );
   });
 
-  it.fails("CANDIDATE-U-DERIVE-009 (AC-096 b): an entry with an execution field is rejected", async () => {
+  it("CANDIDATE-U-DERIVE-009 (AC-096 b): an entry with an execution field is rejected", async () => {
     for (const field of [{ command: "node scripts/x.mjs" }, { script: "x" }, { run: "x" }]) {
       const entry: Entry = { ...E1, ...field };
       const w = await write(withE0(X), [E0, entry]);
@@ -241,7 +241,7 @@ describe("issue #2114 Red: derived regeneration (FR-080 / AC-096) 1/3", () => {
     expect(ok.result.ok).toBe(true);
   });
 
-  it.fails("CANDIDATE-U-DERIVE-010 (AC-096 b): only extra derived-writing commands are rejected", async () => {
+  it("CANDIDATE-U-DERIVE-010 (AC-096 b): only extra derived-writing commands are rejected", async () => {
     const regenerate = { name: "regenerate", derivedWriter: true };
     const status = { name: "status", derivedWriter: false };
     const surface = (cli: { name: string; derivedWriter: boolean }[]) => ({
@@ -266,7 +266,7 @@ describe("issue #2114 Red: derived regeneration (FR-080 / AC-096) 1/3", () => {
     }
   });
 
-  it.fails("CANDIDATE-U-DERIVE-011 (AC-096 b): direct generator calls are rejected with a per-entrance subject", async () => {
+  it("CANDIDATE-U-DERIVE-011 (AC-096 b): direct generator calls are rejected with a per-entrance subject", async () => {
     const withSurface = (commandSurface: Partial<Input["commandSurface"]>) =>
       check(withOut(X), [E1], {
         commandSurface: {
@@ -308,7 +308,7 @@ describe("issue #2114 Red: derived regeneration (FR-080 / AC-096) 1/3", () => {
     ).toEqual([]);
   });
 
-  it.fails("CANDIDATE-U-DERIVE-012: entry violations write nothing and have distinct subjects", async () => {
+  it("CANDIDATE-U-DERIVE-012: entry violations write nothing and have distinct subjects", async () => {
     const mk = (n: number, patch: Partial<Entry>): Entry => ({
       ...E1,
       id: `v${n}`,
@@ -343,7 +343,7 @@ describe("issue #2114 Red: derived regeneration (FR-080 / AC-096) 1/3", () => {
     expect(new Set(subjects).size).toBe(cases.length);
   });
 
-  it.fails("CANDIDATE-U-DERIVE-013: a derived output as another entry's source is rejected", async () => {
+  it("CANDIDATE-U-DERIVE-013: a derived output as another entry's source is rejected", async () => {
     const e2: Entry = { ...E1, id: "e2", output: "docs/trace/E2.md", sources: [OUT] };
     const w = await write(withE0(X), [E0, E1, e2]);
     expect(w.result.findings).toContainEqual({ rule: "derived-source-is-derived", subject: "e2" });

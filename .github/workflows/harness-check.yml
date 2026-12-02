@@ -182,6 +182,9 @@ jobs:
       - name: lint (biome)
         run: npm run lint
 
+      - name: derived lists are up to date (ut-tdd regenerate --check)
+        run: node src/cli.ts regenerate --check
+
       - name: audit quality (gate findings)
         if: ${{ needs.classify.outputs.lane == 'full' }}
         run: node src/cli.ts audit quality --include-tests --limit 20
