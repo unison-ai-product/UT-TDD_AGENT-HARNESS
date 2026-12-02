@@ -30,6 +30,14 @@ workflow の正本は `docs/templates/github/common/pack-release-acceptance.yml`
 
 候補の `distribution package` より前に、#1897 の [runbook §4.1 の照合](../../../reference/pack-release-runbook.md) を自動実行する。Pack C1 に有効な40桁の `Source-Commit` trailer が1件あることと、source checkout がその commit に固定されていることを確認する。その source commit の tracked tree から、同じ revision の `selectPackBuildInputs` で対象 path 一覧を生成する。各 path について、Pack C1 と固定 source commit にある blob OID を読み、存在と一致を確認する。記録には Pack C1 SHA、source SHA、対象件数、path ごとの両 OID と一致結果を残す。trailer 不正・source 未解決、一覧の取得失敗、blob 欠落、OID 不一致のいずれかで build 前に失敗させる。比較は commit 済みの blob に対して行い、作業木のファイルは比較に使わない。
 
+### source trailer と checkout の事前照合 (U-HPR-024)
+
+正規 Pack PR で承認された exact C2 とその唯一の親 C1 を先に確定し、レビュー済み Pack workflow に直接書いた step で照合する。照合 step が呼ぶ外部コマンドは Git plumbing に限定し、件数・形式・等値の判定は同じ step のシェルで行う。照合が成立するまで、source checkout のファイル、npm script、Node や source CLI の起動回数は 0 とする。Pack C1 と指定 source commit の取得には明示した fetch または必要な full history を使い、shallow checkout による未取得を成功扱いしない。
+
+固定 C1 の commit object から Git の trailer 機能で `Source-Commit` の全レコードを key を含めて取得し、空値を含む件数を数える。0 件または複数件は拒否し、唯一の値も完全な 40 桁の小文字 hex SHA でなければ拒否する。空値を取り除いてから件数を判定しない。Git plumbing の例は `git diff-tree --no-patch --always --root '--format=format:%(trailers:key=Source-Commit,only,separator=%x00)' <C1>` である。source repository にその SHA の object が取得でき、`git cat-file -t <SHA>` が `commit` を返すことと、source checkout の `git rev-parse --verify HEAD` が同じ SHA であることを確認する。C1 / source の取得失敗、object 不在・型不一致、checkout HEAD 不一致、またはいずれかの確認が不確定な場合は fail-close とする。
+
+拒否時は理由、対象 Pack C2・C1 と、取得できた source SHA または取得不能を run の証跡に残し、build、候補 artifact 作成、provider 起動、Release 作成を解除しない。両 event は同じ前段を通り、照合済み source SHA と Pack C1 / C2 だけを後続の共通 build 入口に渡す。この記載は既存の Pack PR 承認や C2 / C1 の認定を置き換えず、未実装の workflow を実行済みとしない。
+
 ### 共通 build 入口と照合証跡 (#1897)
 
 canonical workflow の canary tag `push` と `workflow_dispatch` は、どちらも同じ `node <sourceRoot>/scripts/hosted-pack-build.mjs --input <run-input.json>` を呼ぶ。sourceRoot は検証済み sourceSha の checkout、packRoot は指定 tag の検証済み Pack C2 checkout に固定する。呼び出し側は U-HPR-024 の C1/C2・Source-Commit・source checkout の照合を先に完了する。入力 JSON は信頼済み job が作り、`eventName` (`push` または `workflow_dispatch`)、`runId`、`runAttempt`、`tag`、`sourceSha`、`packC1Sha`、`packC2Sha`、`sourceRoot`、`packRoot`、`evidenceDir`、`outDir` を渡す。`runId` は run を識別する文字列、`runAttempt` は正の整数とする。evidenceDir は当該 run と attempt に隔離された directory とする。
