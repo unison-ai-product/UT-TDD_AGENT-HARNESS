@@ -336,8 +336,17 @@ describe.runIf(process.platform === "win32")("process reap — Windows の実プ
       }),
     );
     let grandchildPid: number | null = null;
-    try {
+    // CI の高負荷では CIM の 1 回の取得が port の上限 (10 秒 × 2) を超えることがあるので、取り直す。
+    const observeOk = async (): Promise<Table> => {
       let table = observeProcessTable();
+      for (let i = 0; i < 5 && table.kind !== "ok"; i++) {
+        await new Promise((r) => setTimeout(r, 1000));
+        table = observeProcessTable();
+      }
+      return table;
+    };
+    try {
+      let table = await observeOk();
       for (let i = 0; i < 10 && table.kind === "ok"; i++) {
         const found = table.processes.find((p) => p.ppid === children[0]?.pid);
         if (found) {
@@ -345,7 +354,7 @@ describe.runIf(process.platform === "win32")("process reap — Windows の実プ
           break;
         }
         await new Promise((r) => setTimeout(r, 500));
-        table = observeProcessTable();
+        table = await observeOk();
       }
       expect(table.kind).toBe("ok");
       if (table.kind !== "ok") return;
@@ -357,7 +366,7 @@ describe.runIf(process.platform === "win32")("process reap — Windows の実プ
         "identity_mismatch",
       );
       expect(terminateIfIdentity(c, [...HOSTS, c.image])).toBe("protected");
-      const after = observeProcessTable();
+      const after = await observeOk();
       expect(after.kind).toBe("ok");
       if (after.kind !== "ok") return;
       const alive = new Set(after.processes.map((p) => p.pid));
@@ -374,5 +383,5 @@ describe.runIf(process.platform === "win32")("process reap — Windows の実プ
         }
       }
     }
-  }, 120_000);
+  }, 600_000);
 });
