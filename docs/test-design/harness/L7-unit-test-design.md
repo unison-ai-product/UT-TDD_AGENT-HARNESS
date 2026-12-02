@@ -2953,20 +2953,3 @@ oracle の詳細 (入力・期待・殺す mutant) は専用の
 
 上表の ID は backtick 無し表記である。候補台帳への再掲ではなく専用文書への参照であり、U-VMSRC-009 の一意性検査の対象外とする。
 正規 `U-SNAPLC-*` への昇格は、実プロセスの oracle (013〜017・020) の Red を追加する PR の後に、src/ を含まない別 PR で行う (正式宣言を citation より先に作らない)。
-
-## snapshot runner の同時実行の排他 (Issue #1665) — 索引
-
-L6 契約は `docs/design/harness/L6-function-design/snapshot-runner-lock.md` と `snapshot-runner-lock-protocol.md`。
-oracle の詳細 (入力・期待・殺す変異) は専用の
-`docs/test-design/harness/L7-snapshot-runner-lock-test-design.md` に置き、本節は索引だけを持つ。
-
-| 範囲 | 検証面 | 詳細 |
-| --- | --- | --- |
-| U-SNAPLOCK-001〜013 | 純関数 (CI と入れ子の判定、待ち時間の値、生存の分類、記録の読み取り、順番、identity の観測の間隔、stage の環境、lock dir) | 専用文書 §3.1 |
-| U-SNAPLOCK-014〜021、023〜025、031、032 | 取得と解放の手順 (消えない連続の世代、link の排他、fail-close、queue、待ちの出力、範囲、hint) | 専用文書 §3.2 |
-| U-SNAPLOCK-026〜028 | runner の入口 (取得より前の判定、順序と解放、終了コード 2 / 3) | 専用文書 §3.3 |
-| U-SNAPLOCK-029 | 自分の pid の snapshot root だけを数える helper | 専用文書 §3.4 |
-| U-SNAPLOCK-033〜034 | ローカルの Vitest worker 数の上限 (純関数と vitest.config.ts の配線) | 専用文書 §3.5 |
-
-上表の ID は backtick 無し表記である。候補台帳への再掲ではなく専用文書への参照であり、U-VMSRC-009 の一意性検査の対象外とする。
-022 と 030 は退役した候補で、正式 ID を作らない。

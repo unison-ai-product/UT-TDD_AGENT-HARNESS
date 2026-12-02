@@ -14,7 +14,7 @@ issue: 1665
 
 ## 1. 位置付け
 
-対になる設計文書は `docs/design/harness/L6-function-design/snapshot-runner-lock.md` (未実装の目標契約) と、そこから取得の手順と記録の読み取りを分けた `docs/design/harness/L6-function-design/snapshot-runner-lock-protocol.md` (以下「手順書」、同じく本書を対に持つ) である。2 本の設計を 1 本で受けるので、frontmatter の `pair_artifact` は両者の置き場の dir を指し、`parent_doc` で本体を指す (`L7-confirmed-document-placeholder-detection-test-design.md` と同じ形)。本書は設計の §4 lock の範囲と置き場、手順書 §2 世代ファイルによる取得と解放、§6 待ち方と順番、手順書 §3 記録の読み取りと古い claim の判定、§8 入れ子の実行と CI、§9 終了コードと出力、§10 Vitest の一時 dir の衝突、§11 の DbC と §16 の worker 数の上限を検証する oracle を、正式 ID `U-SNAPLOCK-001`〜`034` で宣言する (022 と 030 は r2 で退役。§6)。001〜021、023〜025、029、031、032 は #1712 で候補 ID として Red を入れ、2026-12-02 の PR-A (設計 §14 の改訂) で昇格した。026〜028、033、034 は同じ PR-A で、Red と同時に正式 ID で宣言した (`design-protection-diff-gate.md` §10.2)。共有の `docs/test-design/harness/L7-unit-test-design.md` には索引の行だけを置く。
+対になる設計文書は `docs/design/harness/L6-function-design/snapshot-runner-lock.md` (未実装の目標契約) と、そこから取得の手順と記録の読み取りを分けた `docs/design/harness/L6-function-design/snapshot-runner-lock-protocol.md` (以下「手順書」、同じく本書を対に持つ) と、§16 から分けた `docs/design/harness/L6-function-design/vitest-worker-cap.md` (block E の対) である。2 本の設計を 1 本で受けるので、frontmatter の `pair_artifact` は両者の置き場の dir を指し、`parent_doc` で本体を指す (`L7-confirmed-document-placeholder-detection-test-design.md` と同じ形)。本書は設計の §4 lock の範囲と置き場、手順書 §2 世代ファイルによる取得と解放、§6 待ち方と順番、手順書 §3 記録の読み取りと古い claim の判定、§8 入れ子の実行と CI、§9 終了コードと出力、§10 Vitest の一時 dir の衝突、§11 の DbC と §16 の worker 数の上限を検証する oracle を、正式 ID `U-SNAPLOCK-001`〜`034` で宣言する (022 と 030 は r2 で退役。§6)。001〜021、023〜025、029、031、032 は #1712 で候補 ID として Red を入れ、2026-12-02 の PR-A (設計 §14 の改訂) で昇格した。026〜028、033、034 は同じ PR-A で、Red と同時に正式 ID で宣言した (`design-protection-diff-gate.md` §10.2)。共有の `docs/test-design/harness/L7-unit-test-design.md` には索引の行を足さない (同書が doc-split の baseline の行数と責務数の上限に達しており、索引の行は同じ ID を別の説明で再び宣言する重複にもなるため。本書が正本である)。
 
 進め方は設計保護 gate の三段階に従う。
 
@@ -89,12 +89,12 @@ issue: 1665
 |---|---|---|---|
 | `U-SNAPLOCK-029` | `ownSnapshotRootEntries` | pid 123 で names が `ut-tdd-vitest-123-1`、`ut-tdd-vitest-head-123-1`、`ut-tdd-vitest-cache-123-1`、`ut-tdd-vitest-456-1`、`ut-tdd-vitest-1230-1`、`ut-tdd-vitest-leases`、`ut-tdd-snapshot-runner-lock`、`other` | 最初の 3 つだけを返す (§10) |
 
-### 3.5 block E (ローカルの Vitest worker 数の上限、設計 §16)
+### 3.5 block E (ローカルの Vitest worker 数の上限、設計 §16、`vitest-worker-cap.md`)
 
 | ID | 対象 | 入力 | 期待 (設計の節) |
 |---|---|---|---|
-| `U-SNAPLOCK-033` | `resolveLocalVitestMaxWorkers` | env `{}` で cpuCount が 12 / 8 / 9 / 6 / 3 / 2 / 1 / 0 / `NaN`。cpuCount 12 で env が `{ CI: "true" }` / `{ CI: "1" }` / `{ CI: "false" }` / `{ CI: "" }` | env `{}` では順に 4 / 4 / 4 / 3 / 1 / 1 / 1 / 1 / 1。`{ CI: "true" }` は `undefined`、他の 3 つは 4 (§16.2) |
-| `U-SNAPLOCK-034` | `vitest.config.ts` の `test.maxWorkers` | module の cache を捨てて config を読み直す。env の `CI` を (a) 空文字にした状態 (b) `"true"` にした状態 (`vi.stubEnv`、後で戻す) | (a) `test.maxWorkers` が数で、`resolveLocalVitestMaxWorkers({ env: { CI: "" }, cpuCount: availableParallelism() })` と等しい。(b) `test.maxWorkers` が `undefined` (key が無い場合を含む) (§16.2) |
+| `U-SNAPLOCK-033` | `resolveLocalVitestMaxWorkers` | env `{}` で cpuCount が 12 / 8 / 9 / 6 / 3 / 2 / 1 / 0 / `NaN`。cpuCount 12 で env が `{ CI: "true" }` / `{ CI: "1" }` / `{ CI: "false" }` / `{ CI: "" }` | env `{}` では順に 4 / 4 / 4 / 3 / 1 / 1 / 1 / 1 / 1。`{ CI: "true" }` は `undefined`、他の 3 つは 4 (`vitest-worker-cap.md` §2) |
+| `U-SNAPLOCK-034` | `vitest.config.ts` の `test.maxWorkers` | module の cache を捨てて config を読み直す。env の `CI` を (a) 空文字にした状態 (b) `"true"` にした状態 (`vi.stubEnv`、後で戻す) | (a) `test.maxWorkers` が数で、`resolveLocalVitestMaxWorkers({ env: { CI: "" }, cpuCount: availableParallelism() })` と等しい。(b) `test.maxWorkers` が `undefined` (key が無い場合を含む) (`vitest-worker-cap.md` §2) |
 
 - block E の oracle は、新規 module と `vitest.config.ts` だけを見る。lock の関数・runner の entrypoint を呼ばない。
 - 明示の `--maxWorkers` が config より優先することは Vitest の仕様なので oracle にしない (§5 の実測 8)。
@@ -253,7 +253,7 @@ block E の中で重ならない理由: 033 は純関数だけを呼ぶので、
 - 実測 6 は、Claude lane・Codex lane・review worktree の各 runner の `lock=` を比べる。値が違えば設計 §4 の範囲の決め方へ戻る。
 - 停止の位置による排他の安全性 (手順書 §2.3) は実時間の競合で確かめない。決定的に再現できる 016 (step hook) が oracle である。
 - 実測 7 (世代 10,000 個での walk の時間) は、性能の記録であり oracle にしない。
-- 実測 8 (設計 §16): PR-B で、明示の `--maxWorkers` を渡さない Vitest と `--maxWorkers=2` を渡した Vitest の解決後の worker 数を、固定した版 (4.1.12) で 1 回確かめる。負荷の前後の比較 (CPU の総消費時間とピークメモリ) は、同じ対象の 1 ファイルを上限の前後で流して記録する。
+- 実測 8 (設計 §16、`vitest-worker-cap.md`): PR-B で、明示の `--maxWorkers` を渡さない Vitest と `--maxWorkers=2` を渡した Vitest の解決後の worker 数を、固定した版 (4.1.12) で 1 回確かめる。負荷の前後の比較 (CPU の総消費時間とピークメモリ) は、同じ対象の 1 ファイルを上限の前後で流して記録する。
 
 ## 6. 注記
 
