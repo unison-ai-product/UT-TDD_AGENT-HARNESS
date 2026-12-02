@@ -14,7 +14,7 @@ next_pair_freeze: L7
 
 本書は、Pack 側の hosted acceptance と公開の境界を定める。目的は、公開 prerelease を作成する前に、候補 canary がサポート対象の Windows consumer で動くことを確認することである。実行可能な oracle は対となる L7 が定める。Linux の独立した acceptance 経路 (#928) は本書の対象外とする。
 
-> **L6 contract marker**: `checkPackBuildInputBinding(sourceSha, packC1Sha, git) => BuildInputBindingResult` は固定した二つの committed tree から、対象 path、両 blob OID、一致結果を返す。失敗時は理由付きで build を拒否する。読み取りを注入し、checkout と公開物への書き込みは行わない。対応 oracle は `CANDIDATE-U-HPR-024` と `U-HPR-025`。後者は `tests/pack-build-input-binding-red.test.ts` に登録する。
+> **L6 contract marker**: `checkPackBuildInputBinding(sourceSha, packC1Sha, git) => BuildInputBindingResult` は固定した二つの committed tree から、対象 path、両 blob OID、一致結果を返す。失敗時は理由付きで build を拒否する。読み取りを注入し、checkout と公開物への書き込みは行わない。対応 oracle は `CANDIDATE-U-HPR-024` と `U-HPR-025`。`U-HPR-025` の関数検査は `tests/pack-build-input-binding-red.test.ts` が担い、workflow による `distribution package` の前段での拒否と照合証跡の保存は L7 の同 oracle の結合検査が担う。
 
 `git` は `sourceRepository` と `packRepository` を持ち、既存の `LocalGitObjectReader.listTree(repository, revision)` で対応する repository と固定 SHA の tree をそれぞれ読む。`BuildInputBindingResult` は `ok`、`sourceSha`、`packC1Sha` を返す。成功時は `count` と全選定 path の `paths` を返す。各行は `path`、`sourceOid`、`packC1Oid`、`matches` を示す。拒否時は `reason` を返し、blob 欠落や不一致の path は取得できた OID と `matches: false` を示す。
 
@@ -97,6 +97,12 @@ build 後、install/update 前、公開直前の最終 gate、および公開 st
 ## 6. 証跡と test の境界
 
 完了した run の証跡は、workflow run と event、tag/ref/Pack C2、前後の tag 解決、ruleset・Environment 検査、正規 Pack PR の exact C2 の承認と Pack C1 の照合、Pack C1 と `Source-Commit`、その source SHA の `harness-check`、過去の公開 record と tag、候補 manifest/provenance、asset 5 点の名前と digest、外部 anchor、Windows consumer identity、upgrade/rollback/fresh の結果、両方の 005B 結果、provider start 数と invocation limit、公開結果、独立した公開後取得を結び付ける。credential や個人情報を記録しない。証拠の欠落または結び付きの欠如は FAIL とする。
+
+### U-HPR-025 の関数と workflow の検証境界
+
+関数の失敗結果 `ok: false` は、`reason` に失敗の種類を示す文字列リテラルを返す。`tree_unavailable` は committed tree の取得失敗、`selector_rejected` は対象選定の拒否、`blob_missing` は選定済み path の committed blob 欠落、`oid_mismatch` は両 blob OID の不一致とする。関数 Red は各失敗で対応する値を検証する。
+
+workflow 結合検査は、上記の Pack C1 と source SHA に束縛した照合証跡を完了 run から読み戻す。対象件数、各 path の source と Pack C1 の blob OID、各 path の一致判定と全体判定を保存する。全件一致し、完全な証跡が保存された場合のみ `distribution package` に進む。照合の拒否または証跡の保存失敗では理由を記録し、`distribution package` の呼び出し前に build を停止する。
 
 対となる L7 は、trigger/ref binding、source template の配布、permission と secret 範囲、provider 予算と安全な出力走査、実 hosted log audit、過去 record の正確な選択、asset と anchor の完全性、実 upgrade の前提、registration 全体の一致、rollback と fresh root の分離、公開 gate、同一 tag の immutability、公開後取得の negative case を定める。静的 test は保守対象 workflow source と mapping を検査し、orchestrator test は gate と副作用を観測する。controlled offline sentinel test は実 hosted log の証拠と区別する。
 

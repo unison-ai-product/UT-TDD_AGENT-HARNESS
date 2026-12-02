@@ -221,7 +221,7 @@ describe("Hosted Pack committed build input binding", () => {
       ok: false,
       sourceSha: SOURCE_SHA,
       packC1Sha: PACK_C1_SHA,
-      reason: expect.stringMatching(/\S/),
+      reason: "tree_unavailable",
     });
   });
 
@@ -230,7 +230,7 @@ describe("Hosted Pack committed build input binding", () => {
       ok: false,
       sourceSha: SOURCE_SHA,
       packC1Sha: PACK_C1_SHA,
-      reason: expect.stringMatching(/\S/),
+      reason: "selector_rejected",
     });
   });
 
@@ -239,7 +239,7 @@ describe("Hosted Pack committed build input binding", () => {
       ok: false,
       sourceSha: SOURCE_SHA,
       packC1Sha: PACK_C1_SHA,
-      reason: expect.stringMatching(/\S/),
+      reason: "blob_missing",
       paths: expect.arrayContaining([
         expect.objectContaining({
           path: TARGET,
@@ -256,7 +256,7 @@ describe("Hosted Pack committed build input binding", () => {
       ok: false,
       sourceSha,
       packC1Sha,
-      reason: expect.stringMatching(/\S/),
+      reason: "oid_mismatch",
       paths: expect.arrayContaining([
         expect.objectContaining({
           path: TARGET,
