@@ -151,6 +151,7 @@ function bundleGenerationId(bundleDir: string): string | undefined {
  */
 function executedGenerationId(consumerRoot: string, tracePath: string): string {
   if (!existsSync(tracePath)) return "";
+  const generations = new Set<string>();
   // launcher は realpath で解決するため、短い形式の path (Windows の 8.3 など) の違いを両方受理する。
   const bundleRoots = [consumerRoot, realpathSync.native(consumerRoot)].map((root) =>
     normalize(join(root, ".ut-tdd", "runtime", "bundles")).toLowerCase(),
@@ -161,9 +162,12 @@ function executedGenerationId(consumerRoot: string, tracePath: string): string {
     const entry = argv[0] === undefined ? "" : normalize(argv[0]);
     if (!bundleRoots.some((root) => entry.toLowerCase().startsWith(`${root}/`))) continue;
     const generation = bundleGenerationId(dirname(argv[0] as string));
-    if (generation !== undefined) return generation;
+    if (generation !== undefined) generations.add(generation);
   }
-  return "";
+  // 全実行を見る。異なる generation が混在した判定は、どれか 1 つの generation の判定ではない。
+  if (generations.size === 0) return "";
+  if (generations.size === 1) return [...generations][0] as string;
+  return `mixed:${[...generations].sort().join(",")}`;
 }
 
 function runNegativeControl(): SentinelProbeResult["negativeControl"] {
@@ -209,7 +213,7 @@ export function probeHooksWithSentinel(
   const outcomes: SentinelProbeOutcome[] = [];
   for (const probe of probes) {
     const tracePath = join(traceDir, `trace-${outcomes.length}.log`);
-    const nodeOptions = [probe.env.NODE_OPTIONS, `--require=${normalize(tracer)}`]
+    const nodeOptions = [probe.env.NODE_OPTIONS, `--require="${normalize(tracer)}"`]
       .filter((option) => option !== undefined && option !== "")
       .join(" ");
     const run = spawnSync(process.execPath, [launcher, ...probe.argv], {
