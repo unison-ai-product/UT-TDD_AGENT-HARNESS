@@ -75,6 +75,26 @@ issue: 961
 | `CANDIDATE-U-HPR-036` | checkout の `persist-credentials: false` を削除する、依存 Action の SHA を変える、audit に `contents: write` を足す、publication/audit token の参照を不要な step・ログ・job 出力・artifact に追加する。別例では開始 job に `actions: read` 以外の明示権限、Environment、secret、write / Administration 権限のある credential を加える、または canonical source の reviewed `Source-Commit` SHA と固定 path の匿名 blob 取得を変更する (各実行で 1 軸) | 静的検査が変更された job/step/権限を示して失敗。正例は明示した checkout 設定、固定 SHA、開始 job の `actions: read` と暗黙の `metadata: read`、無認証の source blob 取得、publication `contents: write`・audit `actions: read` の境界と、token を必要な API step だけで使うことを確認する |
 | `CANDIDATE-U-HPR-037` | 既存 tag に workflow 外で作成された Release があり、独立指定された canonical source の公開記録コメントが欠落する、Release 本文の URL がそのコメントと異なる、または Release・tag・C2・5 asset digest・外部 consumer anchor のいずれかが欠落または不一致となる | 記録・公開 bytes・anchor がそろう正例では照合完了後に setup が始まる。各負例では公開済み Release を残したまま、consumer が #2136 の導入前契約に従って拒否することを HPR-037 で観測する。setup の実行と consumer root への書き込みは 0 件。既存の `U-ST-PACKCANARY-015` は collector の照合を offline fixture で検証する補助 oracle とする。C2 は信頼済み記録と照合し、tag の参照先の独立解決は HPR-034 で検証する |
 
+### Pack C1 の Source-Commit と source checkout の照合（024）
+
+タグ push と同じ canary tag に対する dispatch の両方で、レビュー済み Pack workflow の照合 step を検査する。隔離した Pack と source に実 commit を用意し、承認済み C2、その単独の親 C1、source commit S をテスト側で先に固定する。照合前の source checkout に実行されたら記録を残す npm script とファイルを置く。どちらも起動されず、実際の照合 step が Git の読取りだけで判定することを確認する。テスト専用の trailer parser や代替 workflow の結果で実 step を代用しない。
+
+各負例は正例から 1 条件だけを変える。「拒否」は照合 step の失敗、build job を解放した回数 0、候補 artifact・provider 起動・Release 作成の各 0 を表す。判定は step の実 exit と、後続 job の依存・成功条件から検査する。証跡は照合対象の C1 と取得できた source SHA を同じ run に結び付ける。正しい SHA を一意に決められない場合は、その理由を残す。
+
+| 試行 | 入力または変更 | 期待する観測結果 |
+|---|---|---|
+| 正例 | C1 の trailer が 1 件で値は S の完全な 40 桁 SHA。canonical source から S を取得済みで checkout HEAD も S | 照合成功。C1、S、実 HEAD の一致を記録し、後続の build-input 照合へ進める |
+| trailer なし | C1 の本文中に `Source-Commit:` の文字列があるが、末尾の trailer は 0 件 | 0 件を理由に拒否。本文に含まれる SHA を採用しない |
+| trailer が複数 | C1 に同じ正しい値を 2 件置く。別の試行では 1 件を空値にする | どちらも 2 件として拒否。最初の値や空でない値だけを採用しない |
+| trailer の値が不正 | 1 件の値を空、短縮 SHA、または 40 文字だが非 16 進にする。各値を別に試す | 完全 SHA の形式違反で拒否。短縮値が実在する一意の commit を指していても build は解放しない |
+| commit が存在しない | 履歴または指定 SHA の取得を試みた後も、完全 SHA の commit が canonical source にない | 検証できなかった SHA と C1 を記録して拒否 |
+| object の型が異なる | 1 件の完全 SHA が実在する blob を指す | object は取得できても commit の型検査で拒否 |
+| checkout が別 commit | 指定 commit S は存在するが、checkout した HEAD は別の実 commit | S と観測した HEAD を記録し、不一致で拒否 |
+| 履歴不足 | 初期の浅い取得には S がなく、canonical source には S が存在する。追加取得が成功する場合と通信エラーになる場合を別に試す | 取得が成功した試行は S を checkout し、その型と実 HEAD を照合してから build を解放する。通信エラーは取得不能を理由に拒否し、commit 不在と区別する |
+| 起動順の変異 | 正常な fixture で、照合より前に source checkout の npm script またはファイルを起動する step を入れる | 後の SHA 照合が成功しても、実行記録から違反を検出する。正本の workflow では照合完了までこの記録は 0 件 |
+
+この節は候補 024 の設計である。実 workflow に対する Red の登録と、公開 Pack での観測は後続で行う。
+
 ## 完了 run の証跡
 
 workflow run URL/event、candidate tag/ref/Pack C2、開始時の ruleset・Environment の照合と設定証跡の source SHA・固定 path、Pack PR の exact C2 と C1 の審査証跡、公開直前と公開後の tag 解決結果、Pack C1 と source SHA、前版 public record URL/tag、C1
