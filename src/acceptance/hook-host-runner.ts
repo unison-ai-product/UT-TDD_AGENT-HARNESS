@@ -79,7 +79,8 @@ export function killProcessTree(pid: number): void {
   }
 }
 
-async function waitForGroupGone(pid: number | undefined): Promise<void> {
+/** POSIX で、process group (detached で起動した子とその孫) が消えるまで短く待つ。Windows は taskkill /T が同期で終える。 */
+export async function waitForGroupGone(pid: number | undefined): Promise<void> {
   if (pid === undefined || process.platform === "win32") return;
   for (let i = 0; i < 25; i++) {
     try {

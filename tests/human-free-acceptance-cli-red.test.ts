@@ -173,9 +173,15 @@ describe("Issue #2067 Red: 実 CLI の証跡の評価 (AC-101 (a))", () => {
         sessionId: "fake-session",
       });
       const elapsed = Date.now() - started;
-      // 外側の上限 3000ms の近傍 (before は即終了、after は上限まで待って打ち切る)。
       expect(elapsed).toBeGreaterThanOrEqual(2500);
-      expect(elapsed).toBeLessThanOrEqual(5000);
+      // 外側の上限 3000ms の近傍での打ち切りは、上限が掛かる after の run の所要で見る (#2160)。全体の経過には
+      // probeVersion・before・upgrade の 3 回の node の起動が入り、負荷時の Windows では 3 秒を超えた (6423ms、#1673)。
+      // startedAt は起動の前に取るので、所要は上限以上 (timer の丸めに 50ms を許す)。上の限度 5500 は runBounded の
+      // 構造上の上限: 外側の上限 3000 + close が来ない場合の保険 2000 + process group の消滅待ちの最大 500。
+      const afterRun = result.evidence?.runs?.find((run) => run.phase === "after");
+      const cutMs = Date.parse(afterRun?.endedAt ?? "") - Date.parse(afterRun?.startedAt ?? "");
+      expect(cutMs).toBeGreaterThanOrEqual(2950);
+      expect(cutMs).toBeLessThanOrEqual(5500);
       const pid = recordedChildPid(fake.pidFile);
       expect(pid).toBeGreaterThan(0);
       expect(isAlive(pid as number)).toBe(false);
