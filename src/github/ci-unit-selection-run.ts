@@ -2,7 +2,6 @@
 // 純関数 (ci-unit-selection.ts) に、git と環境変数の入力を束ねる。L6 ci-unit-selection §11〜§14。
 // G1 の範囲: 受け入れの入力のうち、分割後の実行記録 (executed) と期待 (expected) は G2 (#2179) が供給する。
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
 import { resolveChangeDiffRange } from "./change-lane.ts";
 import { buildImpactGraph } from "./ci-impact-graph.ts";
 import {
@@ -56,24 +55,46 @@ export function unitResults(needsJson: string): { unit: UnitResult["unit"]; resu
   });
 }
 
+/** HEAD の blob を 1 つの git cat-file --batch で読む (作業ツリー・index は読まない)。無い path は含めない。 */
+export function readHeadBlobs(root: string, paths: string[]): Map<string, string> {
+  const out = execFileSync("git", ["-C", root, "cat-file", "--batch"], {
+    input: paths.map((p) => `HEAD:${p}\n`).join(""),
+    maxBuffer: 1024 * 1024 * 1024,
+  });
+  const blobs = new Map<string, string>();
+  let offset = 0;
+  for (const path of paths) {
+    const end = out.indexOf(10, offset);
+    if (end < 0) break;
+    const header = out.subarray(offset, end).toString("utf8").split(" ");
+    offset = end + 1;
+    if (header[1] !== "blob") continue;
+    const size = Number(header[2]);
+    blobs.set(path, out.subarray(offset, offset + size).toString("utf8"));
+    offset += size + 1;
+  }
+  return blobs;
+}
+
 function selectionFor(env: SelectionRunEnv): {
   selection: UnitSelection;
   ruleInputs: Parameters<typeof buildEquivalenceRecord>[0]["rule_inputs"];
 } {
   const root = env.repoRoot;
   const headTree = git(root, ["rev-parse", "HEAD^{tree}"]).trim();
-  const tracked = git(root, ["ls-files"]).split(/\r?\n/).filter(Boolean);
-  const graph = buildImpactGraph({
-    tracked,
-    headTree,
-    read: (path) => {
-      try {
-        return readFileSync(`${root}/${path}`, "utf8");
-      } catch {
-        return null;
-      }
-    },
-  });
+  // HEAD の tree から一覧と本文を読む。作業ツリーの未コミットの変更や、index だけのファイルは入らない (§11.2)。
+  const tracked = git(root, ["ls-tree", "-r", "--name-only", "HEAD"])
+    .split(/\r?\n/)
+    .filter(Boolean);
+  const readable = (p: string) =>
+    /\.(ts|mts|cts|js|mjs|cjs)$/.test(p) || /^docs\/test-design\/harness\/L12-[^/]*\.md$/.test(p);
+  const blobs = readHeadBlobs(root, [
+    ...tracked.filter(readable),
+    "src/github/ci-unit-selection.ts",
+    "src/github/ci-impact-graph.ts",
+    ".github/workflows/harness-check.yml",
+  ]);
+  const graph = buildImpactGraph({ tracked, headTree, read: (path) => blobs.get(path) ?? null });
   // 変更ファイルを解決できない (範囲が無い・git が失敗) ときは 0 件として、全 6 単位に倒す (§11.3)。
   let changedFiles: string[] = [];
   try {
@@ -89,13 +110,7 @@ function selectionFor(env: SelectionRunEnv): {
     changedFiles = [];
   }
   const selection = deriveForRun({ changedFiles, headTree, graph, eventName: env.eventName });
-  const text = (path: string) => {
-    try {
-      return readFileSync(`${root}/${path}`, "utf8");
-    } catch {
-      return "";
-    }
-  };
+  const text = (path: string) => blobs.get(path) ?? "";
   return {
     selection,
     ruleInputs: {

@@ -238,7 +238,10 @@ export function admitUnitRun(run: RunInput, expect: ExpectInput): AdmitResult {
     const gotFiles = Array.isArray(got?.files) ? got.files : [];
     for (const file of exp.files) {
       const found = gotFiles.find((f) => f.path === file.path);
-      if (!found || found.cases < file.cases) short.push(`${exp.unit}:${exp.env}:${file.path}`);
+      // 実件数が有限の非負整数でなければ、読めない記録として不足にする (NaN・欠落・文字列)
+      const cases = found?.cases;
+      if (!found || !Number.isInteger(cases) || (cases as number) < Math.max(file.cases, 0))
+        short.push(`${exp.unit}:${exp.env}:${file.path}`);
     }
   }
   if (short.length > 0) return fail("denominator_shrunk", short);
