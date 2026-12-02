@@ -20,6 +20,7 @@ const outsideHookPaths: ReadonlyArray<[string, readonly number[]]> = [
   ["src/cli.ts", []],
   ["src/cli/distribution-privacy.ts", []],
   ["src/cli/distribution.ts", []],
+  ["src/cli/reap.ts", []],
   ["src/feedback/baseline-conflict.ts", []],
   ["src/feedback/baseline-preview.ts", []],
   ["src/feedback/repository-root.ts", []],
@@ -73,6 +74,7 @@ const nonGitFindingsByFile: Record<string, readonly string[]> = {
     "nonliteral:spawnSync:unresolved",
     "nonliteral:spawnSync:unresolved",
   ],
+  "src/cli/reap.ts": ["binding:node:child_process"],
   "src/cli/review-live.ts": [
     "binding:node:child_process",
     "nonliteral:spawnSync:unresolved",
@@ -136,6 +138,7 @@ const nonGitFindingsByFile: Record<string, readonly string[]> = {
     "nonliteral:execFileSync:unresolved",
     "nonliteral:execFileSync:unresolved",
   ],
+  "src/runtime/process-port.ts": ["binding:node:child_process", "shell:spawnSync:powershell.exe"],
   "src/runtime/windows-hide.ts": ["binding:childProcess", "binding:node:child_process"],
   "src/runtime/worktree-topology-collector.ts": ["binding:node:child_process"],
   "src/setup/consumer-worktree-runtime.ts": ["binding:node:child_process"],

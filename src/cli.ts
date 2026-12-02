@@ -2033,9 +2033,7 @@ automation
   });
 
 registerGuardrailCommands(program);
-registerLintGateCommands(program);
-registerIssueCommands(program);
-registerReapCommands(program);
+for (const r of [registerLintGateCommands, registerIssueCommands, registerReapCommands]) r(program);
 
 const trouble = program.command("trouble").description("trouble taxonomy events");
 trouble

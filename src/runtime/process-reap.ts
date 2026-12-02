@@ -187,9 +187,10 @@ function normalizePath(path: string): string {
 function finding(
   read: RegistryRead,
   status: ReapStatus,
-  reason: string | null,
-  victims: ProcessIdentity[] = [],
+  detail: { reason?: string | null; victims?: ProcessIdentity[] } = {},
 ): RegisteredFinding {
+  const reason = detail.reason ?? null;
+  const victims = detail.victims ?? [];
   const entry = read.result.kind === "ok" ? read.result.entry : null;
   return {
     file: read.file,
@@ -209,8 +210,8 @@ export function planReap(input: PlanReapInput): ReapPlan {
     return {
       registered: reads.map((read) =>
         read.result.kind === "invalid"
-          ? finding(read, "invalid", read.result.reason)
-          : finding(read, "unknown", "query_failed"),
+          ? finding(read, "invalid", { reason: read.result.reason })
+          : finding(read, "unknown", { reason: "query_failed" }),
       ),
       suspects: [],
     };
@@ -224,35 +225,34 @@ export function planReap(input: PlanReapInput): ReapPlan {
 
   const claimed = new Set<number>();
   const registered = reads.map((read): RegisteredFinding => {
-    if (read.result.kind === "invalid") return finding(read, "invalid", read.result.reason);
+    if (read.result.kind === "invalid")
+      return finding(read, "invalid", { reason: read.result.reason });
     const entry = read.result.entry;
     const processLiveness = classifyLiveness(entry.process, table);
-    if (processLiveness === "dead") return finding(read, "ended", null);
-    if (processLiveness === "unknown") return finding(read, "unknown", "process_unknown");
+    if (processLiveness === "dead") return finding(read, "ended");
+    if (processLiveness === "unknown")
+      return finding(read, "unknown", { reason: "process_unknown" });
     const row = byPid.get(entry.process.pid) as ProcessRecord;
     claimed.add(row.pid);
     const ownerLiveness = classifyLiveness(entry.owner, table);
-    if (ownerLiveness === "alive") return finding(read, "running", null);
-    if (ownerLiveness === "unknown") return finding(read, "unknown", "owner_unknown");
+    if (ownerLiveness === "alive") return finding(read, "running");
+    if (ownerLiveness === "unknown") return finding(read, "unknown", { reason: "owner_unknown" });
     const walk = walkAncestors(row, byPid);
     if (walk.kind === "ok" && walk.ancestors.some((a) => imageMatches(a.image, input.hostImages)))
-      return finding(read, "running", "host_ancestor");
+      return finding(read, "running", { reason: "host_ancestor" });
     const descend = collectDescendants(row, processes);
     if (walk.kind === "unknown" || descend.kind === "unknown")
-      return finding(read, "unknown", "tree_unknown");
+      return finding(read, "unknown", { reason: "tree_unknown" });
     const tree = [...descend.leavesFirst, row];
     if (
       selfWalk.kind === "unknown" ||
       tree.some((p) => imageMatches(p.image, input.hostImages) || selfSet.has(p.pid))
     )
-      return finding(read, "protected", null);
+      return finding(read, "protected");
     for (const p of tree) claimed.add(p.pid);
-    return finding(
-      read,
-      "orphan",
-      null,
-      tree.map((p) => ({ pid: p.pid, startToken: p.startToken })),
-    );
+    return finding(read, "orphan", {
+      victims: tree.map((p) => ({ pid: p.pid, startToken: p.startToken })),
+    });
   });
 
   const repoPaths = input.repoPaths.map(normalizePath).filter((p) => p.length > 0);

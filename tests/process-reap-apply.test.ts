@@ -321,8 +321,9 @@ describe.runIf(process.platform === "win32")("process reap — Windows の実プ
   it("U-REAP-028 照合した 1 プロセスだけを止める", async () => {
     const { observeProcessTable, terminateIfIdentity } = await loadPort();
     // a は自分の子 (孫) を起動する。a を止めても孫は止まらないこと (木ごと止めない) を確かめる。
+    // 孫は detached で起動する。libuv は detached でない子を kill-on-close の job に入れ、親の終了で OS が止めるため。
     const parentScript =
-      "require('node:child_process').spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore', windowsHide: true }); setInterval(() => {}, 1000)";
+      "require('node:child_process').spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { detached: true, stdio: 'ignore', windowsHide: true }); setInterval(() => {}, 1000)";
     const children = [
       parentScript,
       "setInterval(() => {}, 1000)",
