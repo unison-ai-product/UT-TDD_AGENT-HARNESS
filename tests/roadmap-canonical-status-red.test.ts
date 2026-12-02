@@ -146,7 +146,7 @@ describe("Issue #2084 Red: 現在地・CI の配線・実 file・宣言 ID の�
       );
     expect(exitIds("S01")).toContain("AT-DIST-003");
     expect(exitIds("S04")).toEqual(["UTV4-AC-079", "UTV4-AC-082", "UTV4-AC-083"]);
-    expect(exitIds("S11")).toEqual(["AT-ROADMAP-S11-001"]);
+    expect(exitIds("S11")).toEqual(["AT-RMAP-S11-001"]);
     const readme = snapshotFile("docs/governance/candidates/v4-roadmap/README.md");
     expect(readme).not.toMatch(/^#+ .*現在地/m);
     expect(readme).toContain("roadmap status");
@@ -250,7 +250,7 @@ describe("Issue #2084 Red: 現在地・CI の配線・実 file・宣言 ID の�
     for (const id of [
       "UTV4-AC-097",
       "AT-CANARY-UPGRADE-005",
-      "AT-ROADMAP-S11-001",
+      "AT-RMAP-S11-001",
       "U-RTUPD-001",
       "CANDIDATE-U-RMAP-001",
     ])

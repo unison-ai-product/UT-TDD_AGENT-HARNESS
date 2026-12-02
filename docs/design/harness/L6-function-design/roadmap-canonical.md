@@ -107,7 +107,7 @@ Condition = { "kind": "oracle",  "id": string }          // 例: "UTV4-AC-097"�
 |---|---|---|
 | ① | #946 | `AT-DIST-003` (L12 `L12-pack-internal-canary-test-design.md`。公開 asset からの受入) |
 | ④ | #2196 | `UTV4-AC-079`、`UTV4-AC-082`、`UTV4-AC-083` (README の canary.16 → 0.3.0 の行が名指しする ④ の出口) |
-| ⑪ | #2197 | `AT-ROADMAP-S11-001` (対の L7 §7 で宣言する) |
+| ⑪ | #2197 | `AT-RMAP-S11-001` (対の L7 §7 で宣言する) |
 
 その他の工程の出口と親 Issue は、Green の PR が同じ規則で選び、その PR の review で判定する。親 Issue 同士は祖先・子孫の関係にしない (子孫の集計が二重になるため)。v4 全体の親 #530 は、どの工程の `parent_issue` にもしない。
 
