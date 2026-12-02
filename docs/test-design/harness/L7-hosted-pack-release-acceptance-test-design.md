@@ -88,6 +88,16 @@ PASS かつ同一 tag/Pack C2/source SHA に束縛される場合のみ run を�
 
 `U-HPR-025` は、後続の #961 hosted workflow Red で上記の結合検査を同 ID の focused workflow/orchestrator assertion として登録する。正負両方で package 呼び出しの有無・順序と run 証跡の保存内容を検証した時点で結合範囲の昇格を完了する。関数 Red の登録だけでは結合範囲を完了扱いにしない。
 
+### U-HPR-025 の workflow 結合入口と観測
+
+`v*-canary.*` tag push と `workflow_dispatch` の双方で、正本 `docs/templates/github/common/pack-release-acceptance.yml` を構造として読み、build の同一 step path を解決する。その step は pin 済み source の `node <sourceRoot>/scripts/hosted-pack-build.mjs --input <run-input.json>` を呼ぶ。script は `runHostedPackBuild(input, ports)` を export し、CLI と結合 test は同じ関数を使う。入力は `eventName`、`runId`、`runAttempt`、`tag`、`sourceSha`、`packC1Sha`、`packC2Sha`、`sourceRoot`、`packRoot`、`evidenceDir`、`outDir` とする。test 専用の別 orchestrator で workflow の成功を代行しない。
+
+既存の committed Git checker で source と Pack C1 を照合し、`writeEvidence` と `readEvidence` で当該 run・attempt 専用の `<evidenceDir>/build-input-binding.json` を今回新規に保存して読み戻す。記録は `schema_version: ut-tdd.hosted-build-input-binding/v1`、`eventName`、`runId`、`runAttempt`、`tag`、`sourceSha`、`packC1Sha`、`packC2Sha`、`count`、`paths`（各行の `path`、`sourceOid`、`packC1Oid`、`matches`）、全体の `ok` を含む。両 SHA と全 subject、対象件数、一意な全 path の両 OID・一致判定、全体判定を意味として照合し、JSON の key 順には依存しない。当該 attempt の保存 leaf が既存なら拒否し、排他的に新規作成する。前 attempt への fallback、別 run・attempt の記録や不完全な読み戻しを使わない。schema・subject・各行は鍵順に依存せず照合する。
+
+後続の結合 Red は両 event の各正例で、保存・読み戻し完了後に `runPackage` がちょうど 1 回呼ばれることを観測する。package port の入口で独立に保存済み記録を読み、全 subject と行集合を committed tree から独立に得た期待値と比較する。呼出しは pin 済み Pack C2 を cwd とし source の CLI を使う。完了後にも記録を読み戻し、package 開始時と完了後の両方で完全な記録があることを確かめる。
+
+両 event の負例は committed OID 不一致（checkout bytes は一致）、証跡の欠落、書込み失敗、保存の遅延、別 run・attempt または別 subject の stale record、部分 record、読み戻し失敗をそれぞれ与える。各試行で理由付き FAIL、`runPackage` 0 回、Release 作成 0 回を確認する。証跡を書けない場合も CLI の stderr に理由を残す。package の後に記録を保存する変異、行の欠落・重複・OID 不一致を通す変異、もう一方の event が別経路を通る変異を検出する。build の failure / skip で publication に到達しない実 template の job 依存と成功条件を別に観測する。script に Release port が無いことだけを Release 0 の根拠にせず、外部 publish は実行しない。正例とは別に、Red では template / script が未実装である診断を明示する。欠落、未対応の実行形、setup exception は期待する業務拒否として数えない。この節は結合 test の設計を固定するものであり、test の実装・昇格は未完了である。
+
 残る候補は同番号の `U-HPR-*` assertion として workflow contract check または
 focused workflow/orchestrator test に昇格する。静的検査は実 workflow source の
 trigger、permission、Environment、secret/token reference、checkout 設定、job dependency、固定 budget
