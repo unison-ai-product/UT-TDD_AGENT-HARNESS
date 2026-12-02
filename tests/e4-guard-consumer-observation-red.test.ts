@@ -43,7 +43,7 @@ type Case = {
 type Hook = { command: string; args: string[] };
 type Entry = { matcher: string; hooks: Hook[] };
 
-describe("consumer registered guard observation (U-HFACC-020/022)", () => {
+describe("consumer registered guard observation", () => {
   let consumer = "";
   let traceRoot = "";
   let entries: Entry[] = [];
@@ -239,10 +239,10 @@ describe("consumer registered guard observation (U-HFACC-020/022)", () => {
   }, 120_000);
 
   for (const test of cases) {
-    it.fails(`U-HFACC-020: consumer ${test.name} records the real completed invocation`, () => {
+    it.fails(`CANDIDATE-U-HFACC-020: consumer ${test.name} records the real completed invocation`, () => {
       expect(observed.get(test.name)?.count).toBe(1);
     });
-    it(`U-HFACC-020: any consumer ${test.name} receipt is valid`, () => {
+    it(`CANDIDATE-U-HFACC-020: any consumer ${test.name} receipt is valid`, () => {
       const value = observed.get(test.name);
       if (!value) throw new Error("fixture setup did not complete");
       const receipts = readE4Receipts(value.fixture);
