@@ -83,7 +83,7 @@ interface ParsedStream {
 const EDIT_TOOLS = new Set(["Edit", "Write", "MultiEdit"]);
 const AGENT_TOOLS = new Set(["Agent", "Task"]);
 /** hook が遮断したときに CLI が返す文言。通常の tool error (ENOENT など) は拒否にしない。 */
-const HOOK_DENY_MESSAGE =
+export const HOOK_DENY_MESSAGE =
   /blocked by (?:the )?hook|PreToolUse:[\w|*-]+ hook|hook (?:blocked|denied|returned a blocking)/i;
 
 /**
@@ -92,7 +92,7 @@ const HOOK_DENY_MESSAGE =
  * 対象は、Edit 系は `file_path` のファイル名 (拡張子を除く) の完全一致、Agent 系は `description` の
  * 語としての一致。編集の本文 (`old_string` など) や prompt の中の印では対応付けない。
  */
-function operationFor(toolName: string, input: unknown): Operation | undefined {
+export function operationFor(toolName: string, input: unknown): Operation | undefined {
   const fields = (input ?? {}) as Record<string, unknown>;
   for (const [operation] of EXPECTED_OPERATIONS) {
     if (operation.startsWith("edit")) {
@@ -110,7 +110,7 @@ function operationFor(toolName: string, input: unknown): Operation | undefined {
 }
 
 /** tool_result の content は文字列か、text block の配列。どちらも文言として読む。 */
-function resultText(content: unknown): string {
+export function resultText(content: unknown): string {
   if (typeof content === "string") return content;
   if (!Array.isArray(content)) return "";
   return content

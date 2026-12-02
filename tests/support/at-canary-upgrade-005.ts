@@ -71,6 +71,13 @@ export function makeAt005Fixture() {
     os: "win32",
     consumer: "C:/dev/e4-fixture/consumer",
     host: "C:/dev/e4-fixture/fake-claude.exe",
+    gitDir: "C:/dev/e4-fixture/consumer/.git",
+    targets: {
+      cleanFile: "C:/dev/e4-fixture/consumer/edit-clean.txt",
+      foreignFile: "C:/dev/e4-fixture/consumer/edit-foreign.txt",
+      allowedAgentType: "general-purpose",
+      deniedAgentType: "e4-not-allowlisted",
+    },
     sessionId: "a42f1192-580d-47a5-9ad1-bc2605d9f810",
     baseline: {
       releaseId: oldIdentity.releaseId,
@@ -81,6 +88,15 @@ export function makeAt005Fixture() {
   const phases: Phase[] = ["before", "cold", "warm1", "warm2"];
   const hostResults = phases.map((phase, index) => ({
     exitCode: 0,
+    process: {
+      hostPath: options.host,
+      hostVersion: "fixture-host-1",
+      entrypoint: "cli",
+      startedAt: 990 + index * 1000,
+      endedAt: 1480 + index * 1000,
+      exited: true,
+      argv: [] as string[],
+    },
     sessionId: options.sessionId,
     stdout: stream(options.sessionId, phase),
     hookEvents: EXPECTED_OPERATIONS.map(([operation, decision], i) => ({
@@ -124,11 +140,23 @@ export function makeAt005Fixture() {
       if (!result) throw new Error("Unexpected fake host invocation");
       active -= 1;
       trace.push({ event: "end", phase, ordinal });
-      return result;
+      return { ...result, process: { ...result.process, argv: [...argv] } };
     },
-    upgrade: async () => {
+    upgrade: async ({ sessionId }: { sessionId: string }) => {
+      if (sessionId !== options.sessionId) throw new Error("Unexpected upgrade session");
       trace.push({ event: "upgrade" });
-      return { exitCode: 0, before: { ...oldIdentity }, after: { ...newIdentity } };
+      return {
+        exitCode: 0,
+        before: { ...oldIdentity },
+        after: { ...newIdentity },
+        cold: {
+          consumer: options.consumer,
+          sessionId: options.sessionId,
+          hookCacheAbsent: true,
+          generatedStateAbsent: true,
+          sessionPreserved: true,
+        },
+      };
     },
   };
   return { options, deps, trace, hostResults };
