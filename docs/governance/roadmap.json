@@ -11,7 +11,7 @@
       "exit": [
         {
           "kind": "oracle",
-          "id": "UTV4-AC-084"
+          "id": "AT-RMAP-S01-001"
         }
       ]
     },
@@ -54,7 +54,7 @@
     {
       "id": "S04",
       "title": "新ディレクトリ構成へ再編する",
-      "parent_issue": 384,
+      "parent_issue": 2196,
       "lane": "control",
       "depends_on": [
         "S03"
@@ -63,7 +63,19 @@
       "exit": [
         {
           "kind": "oracle",
+          "id": "UTV4-AC-079"
+        },
+        {
+          "kind": "oracle",
+          "id": "UTV4-AC-082"
+        },
+        {
+          "kind": "oracle",
           "id": "UTV4-AC-083"
+        },
+        {
+          "kind": "oracle",
+          "id": "AT-RMAP-S04-001"
         }
       ]
     },
@@ -90,7 +102,7 @@
     {
       "id": "S06",
       "title": "要件を再整理して凍結する",
-      "parent_issue": 1800,
+      "parent_issue": 1005,
       "lane": "control",
       "depends_on": [
         "S05"
@@ -178,7 +190,7 @@
     {
       "id": "S11",
       "title": "別プロジェクト案件にチームで投入する",
-      "parent_issue": 530,
+      "parent_issue": 2197,
       "lane": "control",
       "depends_on": [
         "S10"
@@ -187,11 +199,7 @@
       "exit": [
         {
           "kind": "oracle",
-          "id": "UTV4-AC-040"
-        },
-        {
-          "kind": "oracle",
-          "id": "UTV4-AC-067"
+          "id": "AT-RMAP-S11-001"
         }
       ]
     }
