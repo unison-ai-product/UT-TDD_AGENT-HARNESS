@@ -5,7 +5,7 @@
 import { describe, expect, it } from "vitest";
 import { detectStalls } from "../src/handover/stall-detection.ts";
 import { toGithubSnapshot } from "../src/handover/stall-snapshot.ts";
-import { ago, input, NOW, request } from "./support/stall-detection-fixture.ts";
+import { ago, input, NOW, receipt, request } from "./support/stall-detection-fixture.ts";
 import {
   check,
   commentNode,
@@ -91,15 +91,19 @@ describe("Issue #2108: toGithubSnapshot (FR-083, L6 §8.2)", () => {
     const old = firstPr({ headRefOid: "H1", commitOid: "H0", checks: [a, b] });
     expect(old?.headSha).toBe("H1");
     expect(old?.requiredChecks.headSha).toBe("H0");
-    const stalls = detectStalls(
-      input({
-        prs: old ? [old] : [],
-        reviewRequests: [request({ requestedAt: ago(120) })],
-        reviewReceipts: [],
-      }),
-      NOW,
-    );
-    expect(stalls.map((item) => item.kind)).not.toContain("merge-waiting");
+    // 現在の head 宛ての有効な PASS の受領を与える。check の head が現在の head と一致するときだけ
+    // merge-waiting が出る (対照)。H0 のものでは出ない。
+    const stallKinds = (pr: typeof old) =>
+      detectStalls(
+        input({
+          prs: pr ? [pr] : [],
+          reviewRequests: [request({ requestedAt: ago(120) })],
+          reviewReceipts: [receipt({ at: ago(100) })],
+        }),
+        NOW,
+      ).map((item) => item.kind);
+    expect(stallKinds(firstPr({ checks: [a, b] }))).toContain("merge-waiting");
+    expect(stallKinds(old)).not.toContain("merge-waiting");
     // (g) 同名の check が複数あれば、最も遅い完了のものを使う。
     const rerun = required([
       check({ name: "A", success: false, at: ago(50) }),

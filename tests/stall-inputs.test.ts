@@ -36,6 +36,8 @@ interface FakeOptions {
   /** PR #301 のコメント。最新 100 件を最初の応答に、残りを前方の cursor で返す。 */
   commentCount?: number;
   commentsNeverEnd?: boolean;
+  /** 追加のコメント取得が node: null を返す (対象が消えた応答)。 */
+  commentsGone?: boolean;
   issuePages?: number[][];
   ruleset?: string[];
   events?: Json[][];
@@ -103,6 +105,7 @@ function fakes(options: FakeOptions = {}) {
       };
     }
     if (query.includes("node(id")) {
+      if (options.commentsGone === true) return { data: { node: null } };
       const before = Number(variables.before?.slice(1));
       const from = Math.max(0, before - PAGE);
       const hasPrevious = options.commentsNeverEnd === true || from > 0;
@@ -169,6 +172,12 @@ describe("Issue #2108: fetchGithubSnapshot (FR-083, L6 §8.2)", () => {
   it("CANDIDATE-U-STALL-024: comments beyond 5 pages throw instead of dropping the oldest", () => {
     expect(() => fetchWith({ commentCount: 150, commentsNeverEnd: true })).toThrow(
       /comments exceed 5 pages/,
+    );
+  });
+
+  it("CANDIDATE-U-STALL-024: a missing comment response throws instead of dropping the older comments", () => {
+    expect(() => fetchWith({ commentCount: 150, commentsGone: true })).toThrow(
+      /comments response is missing/,
     );
   });
 

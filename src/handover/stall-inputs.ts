@@ -63,9 +63,19 @@ function remaining(budget: Budget): number {
   return left;
 }
 
+/** 応答の connection。nodes と pageInfo が無ければ欠落として throw する (空として扱わない)。 */
+function requireConnection(value: unknown, label: string): Json {
+  const connection = record(value);
+  if (!Array.isArray(connection.nodes) || Object.keys(record(connection.pageInfo)).length === 0) {
+    throw new Error(`stall fetch: ${label} response is missing`);
+  }
+  return connection;
+}
+
 function connectionOf(response: unknown, field: string): Json {
   const data = record(record(response).data);
-  return record(field === "search" ? data.search : record(data.repository)[field]);
+  const value = field === "search" ? data.search : record(data.repository)[field];
+  return requireConnection(value, field);
 }
 
 interface PageSpec {
@@ -105,7 +115,7 @@ function withAllComments(graphql: GraphqlRunner, budget: Budget, node: Json): Js
     const before = text(pageInfo.startCursor);
     if (!before) throw new Error("stall fetch: comment cursor is missing");
     const response = graphql(MORE_COMMENTS_QUERY, { id: text(node.id), before }, remaining(budget));
-    const more = record(record(record(record(response).data).node).comments);
+    const more = requireConnection(record(record(record(response).data).node).comments, "comments");
     comments = [...nodesOf(more), ...comments];
     pageInfo = record(more.pageInfo);
   }
