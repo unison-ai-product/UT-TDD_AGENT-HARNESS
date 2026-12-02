@@ -19,7 +19,6 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
-import { gunzipSync } from "node:zlib";
 import { stringify } from "yaml";
 import { projectTrackedTeamBlob } from "../src/setup/authoring-template-inventory.ts";
 import * as setupApi from "../src/setup/index.ts";
@@ -70,9 +69,9 @@ import {
   assertConsumerWorkflowExcluded,
   assertInstalledConsumerWorkflow,
   assertPackWorkflowSource,
-  canonical,
+  assertSourceWorkflowExcluded,
   expectBytesNotToContain,
-  expectUnboundRepositorySetup,
+  readTarEntries,
   seedPackWorkflow,
 } from "./support/pack-consumer-workflow-oracles.ts";
 import { useSyntheticPrivacyHome } from "./support/privacy-denylist-home.ts";
@@ -119,6 +118,15 @@ const manifest = {
   channelOrder: ["canary", "stable"],
 };
 
+const canonical = (value: unknown): string => {
+  if (value === null || typeof value !== "object") return JSON.stringify(value);
+  if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`;
+  return `{${Object.entries(value as Record<string, unknown>)
+    .sort(([left], [right]) => left.localeCompare(right))
+    .map(([key, item]) => `${JSON.stringify(key)}:${canonical(item)}`)
+    .join(",")}}`;
+};
+
 const receiptUnsigned = {
   schema_version: 2,
   generation_id: "node-fixture",
@@ -150,12 +158,6 @@ function fixtureGit(root: string, args: readonly string[]): string {
 interface RawGitTreeEntry {
   readonly path: string;
   readonly mode: string;
-  readonly bytes: Buffer;
-}
-
-interface TarReadbackEntry {
-  readonly path: string;
-  readonly mode: "100644" | "100755";
   readonly bytes: Buffer;
 }
 
@@ -218,51 +220,6 @@ function readRawGitTree(root: string, revision: string): Map<string, RawGitTreeE
     const bytes = blobs.get(entry.objectId);
     if (!bytes) throw new Error(`raw Git batch blob missing: ${entry.objectId}`);
     entries.set(entry.path, { path: entry.path, mode: entry.mode, bytes });
-  }
-  return entries;
-}
-
-function readTarEntries(tarballBytes: Uint8Array): TarReadbackEntry[] {
-  const archive = gunzipSync(tarballBytes);
-  const entries: TarReadbackEntry[] = [];
-  let offset = 0;
-  let longName: string | undefined;
-  while (offset + 512 <= archive.length) {
-    const header = archive.subarray(offset, offset + 512);
-    if (header.every((byte) => byte === 0)) break;
-    const readString = (start: number, length: number) =>
-      header
-        .subarray(start, start + length)
-        .toString("utf8")
-        .replace(/\0.*$/s, "");
-    const parseOctal = (start: number, length: number) => {
-      const value = readString(start, length).trim();
-      return value ? Number.parseInt(value, 8) : 0;
-    };
-    const size = parseOctal(124, 12);
-    const type = header[156] ?? 0;
-    const name = readString(0, 100);
-    const prefix = readString(345, 155);
-    const rawPath = longName ?? (prefix ? `${prefix}/${name}` : name);
-    longName = undefined;
-    const contentStart = offset + 512;
-    const content = archive.subarray(contentStart, contentStart + size);
-    if (type === 0x4c) {
-      longName = content.toString("utf8").replace(/[\0\n]+$/, "");
-    } else if (type === 0x78) {
-      const pathRecord = content
-        .toString("utf8")
-        .split("\n")
-        .find((line) => line.includes(" path="));
-      if (pathRecord) longName = pathRecord.slice(pathRecord.indexOf(" path=") + 6);
-    } else if (type === 0 || type === 0x30 || type === 0x37) {
-      const path = rawPath.replace(/^\.\//, "");
-      if (path && !path.endsWith("/")) {
-        const mode = parseOctal(100, 8) & 0o111 ? "100755" : "100644";
-        entries.push({ path, mode, bytes: Buffer.from(content) });
-      }
-    }
-    offset = contentStart + Math.ceil(size / 512) * 512;
   }
   return entries;
 }
@@ -901,6 +858,16 @@ function runRuntimeInstaller(
     windowsHide: true,
     maxBuffer: 64 * 1024 * 1024,
   });
+}
+
+function expectUnboundRepositorySetup(run: {
+  status: number | null;
+  stdout: string;
+  stderr: string;
+}): void {
+  expect(run.status, `stdout:\n${run.stdout}\nstderr:\n${run.stderr}`).toBe(2);
+  expect(run.stderr).toContain("identity: denied (identity_repository_unbound)");
+  expect(run.stderr).toContain("recovery:");
 }
 
 function fileTreeSnapshot(root: string): string[] {
@@ -1574,18 +1541,25 @@ describe("Pack consumer runtime release installer", () => {
     if (fixture) removeInstallerFixtureTree(fixture.root);
   });
 
-  it.each([
+  describe.each([
     ["canary", "v0.2.0-canary.2"],
     ["stable", "v0.2.0"],
-  ])(
-    "CANDIDATE-U-RELAGGV2-002: %s 完全inventoryを実producerから実installerへ渡す",
-    async (channel, tag) => {
+  ])("CANDIDATE-U-RELAGGV2-002: %s producer and installer", (channel, tag) => {
+    const observations: Record<
+      "tar" | "attestation" | "cachedTar" | "cachedAttestation",
+      string[]
+    > = {
+      tar: [],
+      attestation: [],
+      cachedTar: [],
+      cachedAttestation: [],
+    };
+    heavyBeforeAll(["pack", 120_000], async () => {
       const producer = await createProducerFixture(true, tag, true, true);
       const testCase = copyInstallerCase(fixture);
       try {
         // U-HPR-021: prove a Pack workflow exists before checking consumer exclusion.
         assertPackWorkflowSource(producer.root, producer.c1);
-        // 既存の手作りinstaller documentを使わず、producerの全assetで置き換える。
         for (const name of readdirSync(testCase.releaseDir))
           unlinkSync(join(testCase.releaseDir, name));
         await packageConsumerRuntimeRelease({
@@ -1597,17 +1571,17 @@ describe("Pack consumer runtime release installer", () => {
           buildGeneration: fakeGenerationBuilder({ compiledBytes: fixture.compiledBytes }),
         });
         const names = releaseArtifactFileNames(producer.tag);
-        assertConsumerWorkflowExcluded(
-          readTarEntries(readFileSync(join(testCase.releaseDir, names.tarball))).map(
-            (entry) => entry.path,
-          ),
-        );
+        observations.tar = readTarEntries(
+          readFileSync(join(testCase.releaseDir, names.tarball)),
+        ).map((entry) => entry.path);
+        assertConsumerWorkflowExcluded(observations.tar);
         const document = validateConsumerRuntimeRelease(
           JSON.parse(readFileSync(join(testCase.releaseDir, names.consumerRuntime), "utf8")),
         );
-        assertConsumerWorkflowExcluded(
-          document.admission_input.aggregate_input.attestation.entries.map((entry) => entry.path),
+        observations.attestation = document.admission_input.aggregate_input.attestation.entries.map(
+          (entry) => entry.path,
         );
+        assertConsumerWorkflowExcluded(observations.attestation);
         expect(
           document.admission_input.aggregate_input.final_tree.channelMappings.length,
         ).toBeGreaterThan(2);
@@ -1619,7 +1593,6 @@ describe("Pack consumer runtime release installer", () => {
           testCase.consumerRoot,
           anchor,
         );
-        // runtime installは成功、その後の未束縛product identityは既存の正規deny。
         expectUnboundRepositorySetup(run);
         expect(
           existsSync(
@@ -1629,14 +1602,40 @@ describe("Pack consumer runtime release installer", () => {
         assertInstalledConsumerWorkflow(testCase.consumerRoot);
         const installed = consumerActivePointer(testCase.consumerRoot);
         expect(installed.bytes.length).toBeGreaterThan(0);
+        const releaseId = document.admission_input.aggregate_input.attestation.releaseId;
+        const cache = join(
+          testCase.consumerRoot,
+          ".git",
+          "ut-tdd",
+          "runtime-cache",
+          releaseId.slice("rel-sha256:".length),
+        );
+        observations.cachedTar = readTarEntries(readFileSync(join(cache, names.tarball))).map(
+          (entry) => entry.path,
+        );
+        const cached = validateConsumerRuntimeRelease(
+          JSON.parse(readFileSync(join(cache, names.consumerRuntime), "utf8")),
+        );
+        observations.cachedAttestation =
+          cached.admission_input.aggregate_input.attestation.entries.map((entry) => entry.path);
+        expect(observations.cachedTar.length).toBeGreaterThan(0);
+        expect(observations.cachedAttestation.length).toBeGreaterThan(0);
       } finally {
         removeInstallerFixtureTree(testCase.root);
         rmSync(producer.root, { recursive: true, force: true });
       }
-    },
-    120_000,
-  );
-
+    });
+    it("retains ordinary producer and installer controls", () => {
+      for (const paths of Object.values(observations)) expect(paths.length).toBeGreaterThan(0);
+    });
+    it.fails.each([
+      "tar",
+      "attestation",
+      "cachedTar",
+      "cachedAttestation",
+    ] as const)("U-HPR-021 excludes source workflow from %s", (key) =>
+      assertSourceWorkflowExcluded(observations[key]));
+  });
   it("U-PACKRT-005: installs from Release assets in a git-init-only consumer and runs offline", () => {
     expect(typeof Reflect.get(setupApi, "installConsumerRuntimeRelease")).toBe("function");
     expect(readdirSync(fixture.releaseDir).sort()).toEqual(
