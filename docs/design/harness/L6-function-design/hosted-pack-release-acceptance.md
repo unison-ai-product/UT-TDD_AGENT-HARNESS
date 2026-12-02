@@ -14,7 +14,9 @@ next_pair_freeze: L7
 
 本書は、Pack 側の hosted acceptance と公開の境界を定める。目的は、公開 prerelease を作成する前に、候補 canary がサポート対象の Windows consumer で動くことを確認することである。実行可能な oracle は対となる L7 が定める。Linux の独立した acceptance 経路 (#928) は本書の対象外とする。
 
-> **L6 contract marker**: `checkPackBuildInputBinding(sourceSha, packC1Sha, git) => BuildInputBindingResult` は固定した二つの committed tree から、対象 path、両 blob OID、一致結果を返す。失敗時は理由付きで build を拒否する。読み取りを注入し、checkout と公開物への書き込みは行わない。対応 oracle は `CANDIDATE-U-HPR-024` と `CANDIDATE-U-HPR-025`。
+> **L6 contract marker**: `checkPackBuildInputBinding(sourceSha, packC1Sha, git) => BuildInputBindingResult` は固定した二つの committed tree から、対象 path、両 blob OID、一致結果を返す。失敗時は理由付きで build を拒否する。読み取りを注入し、checkout と公開物への書き込みは行わない。対応 oracle は `CANDIDATE-U-HPR-024` と `U-HPR-025`。後者は `tests/pack-build-input-binding-red.test.ts` に登録する。
+
+`git` は `sourceRepository` と `packRepository` を持ち、既存の `LocalGitObjectReader.listTree(repository, revision)` で対応する repository と固定 SHA の tree をそれぞれ読む。`BuildInputBindingResult` は `ok`、`sourceSha`、`packC1Sha` を返す。成功時は `count` と全選定 path の `paths` を返す。各行は `path`、`sourceOid`、`packC1Oid`、`matches` を示す。拒否時は `reason` を返し、blob 欠落や不一致の path は取得できた OID と `matches: false` を示す。
 
 `admitHostedPrerelease(subject, evidence) => HostedPrereleaseDecision` は exact tag、Pack C1/C2 と source SHA に結び付く §5 の証跡を受け取る。必須結果がそろったときにだけ公開可とし、それ以外は最初に不成立となった項目を返す。公開自体は呼び出し側が行う。対応 oracle は `CANDIDATE-U-HPR-017`、`CANDIDATE-U-HPR-023` と `CANDIDATE-U-HPR-027`。
 

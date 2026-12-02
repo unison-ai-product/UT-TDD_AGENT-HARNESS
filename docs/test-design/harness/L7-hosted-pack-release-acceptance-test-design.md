@@ -29,9 +29,11 @@ issue: 961
 - 5 candidate artifact と外部 anchor は build 後、install/update 前、最終 pre-publication gate、staged publication directory で毎回独立再照合する。途中で bytes が変わった場合、その phase の PASS を無効化し、依存する acceptance を再実行するか fail する。公開するのは照合済み staged bytes のみ。
 - prerelease は、Pack C1 の `Source-Commit` が指す source SHA の `harness-check` が success で、全 acceptance check が完了し PASS、5 artifact と外部 anchor が一致し、provider 回数が上限内の場合に限り作成する。FAIL、skip、証跡欠落、timeout があれば workflow を失敗させ、Release を作成しない。同じ tag の Release が既にある場合は immutable とし、取得した artifact bytes が accepted bytes と完全一致する場合だけ確認成功とする。上書き・置換は禁止する。再実行は既存 Release の一致を検証できるが、不一致なら変更せず fail-close する。受入完了後、Release 作成または既存 Release の受理の直前に、canonical Pack で tag を再解決し、その commit を受入済み C2 と比較する。公開後は public Release と tag を独立取得し、accepted candidate の bytes/digest、manifest、anchor、tag、URL と、公開記録が指す C2 を比較する。次回の前版 record にできるのはこの検証済み結果だけであり、#2136 の collector 契約と一致すること。
 
-## 候補 oracle
+## oracle
 
-| 候補 ID | 1 軸の変異 / Given・When | 期待する観測結果 |
+`U-HPR-025` は #1897 の committed build-input 照合を検証する登録済み Red とし、`tests/pack-build-input-binding-red.test.ts` が担う。Red は固定 source commit の `selectPackBuildInputs` による選定、固定 source commit と Pack C1 それぞれの committed blob OID の照合、拒否理由と一致時の両 SHA・件数・path ごとの両 OID と判定を検証する。`distribution package` の実行前の拒否と証跡の保存は workflow 結合時に検証する。残る 36 件は候補とする。
+
+| oracle ID | 1 軸の変異 / Given・When | 期待する観測結果 |
 | --- | --- | --- |
 | `CANDIDATE-U-HPR-001` | `v*-canary.*` に一致しない tag push から起動する。別例では tag 入力なし、または形式不正の dispatch を行う | build/provider 起動前に拒否。candidate artifact、Release、public write は 0。拒否 event/ref と provider 起動数 0 を記録する |
 | `CANDIDATE-U-HPR-002` | dispatch の tag 入力と解決した tag/ref を食い違わせる。別例では正規 tag を入力して branch ref で dispatch する、または checkout commit を tag commit と異ならせる | build 前に exact-ref binding 失敗。要求 tag、解決 ref、commit を証跡に残す。別 ref への fallback、provider 起動、公開を行わない |
@@ -57,7 +59,7 @@ issue: 961
 | `CANDIDATE-U-HPR-022` | 同一 release train に eligible な先行 public prerelease が複数あるとき、最も新しい先行版でない record を選ぶ。または draft/unpublished release を選ぶ | prior-record selection が失敗する。candidate tag を除く同一 train の最も新しい公開 prerelease を決定的に選び、record と取得済み asset が全て一致すること。別 candidate evidence への fallback は拒否する |
 | `CANDIDATE-U-HPR-023` | 既存の公開指示で指定された comment URL を欠くか、別の comment URL を Release 本文に入れようとする | gate は prerelease 作成前に拒否する。正例では本文の `publish-record:` URL を対象 tag に束縛し、公開後の配布物を独立取得した digest の JSON が同じ公開記録を指すことを確認する |
 | `CANDIDATE-U-HPR-024` | Pack C1 の `Source-Commit` が欠落・複数・形式不正、指定 commit 未取得、または source checkout が別 SHA。各試行で1条件だけ変える | build 前に拒否する。候補 artifact・provider 起動・Release 作成は0。証跡は拒否された Pack C1 と取得できた source SHA を示す |
-| `CANDIDATE-U-HPR-025` | `selectPackBuildInputs` が対象一覧を返せない、Pack C1 の blob が欠落、または対象 blob の OID が1件不一致。最後の例では作業木のファイルを正しい bytes にそろえる | committed blob のみを読み、`package` 前に拒否する。正例は全件一致、両 SHA・対象件数・path ごとの両 OID と判定を保存したときだけ build へ進む |
+| `U-HPR-025` | `selectPackBuildInputs` が対象一覧を返せない、Pack C1 の blob が欠落、または対象 blob の OID が1件不一致。最後の例では作業木のファイルを正しい bytes にそろえる | committed blob のみを読み、`package` 前に拒否する。正例は全件一致、両 SHA・対象件数・path ごとの両 OID と判定を保存したときだけ build へ進む |
 | `CANDIDATE-U-HPR-026` | 正しい upgrade fixture で agent-guard の更新後 entry は current command と timeout を持つが、`statusMessage` だけを前版の値に戻す | 005B 前の full-entry deep equality 検査が失敗し、旧 `statusMessage` の entry を current registration と誤認しない。更新後に旧 entry が残った状態で 005B や公開へ進まない |
 | `CANDIDATE-U-HPR-027` | offline scanner に既知の synthetic secret input を渡す。別の実 hosted run では非 secret probe を GitHub mask 登録後に labelled で出力する | offline synthetic-input case は完全一致の secret 露出を検出し、出力値を含めず固定 leak error と失敗 boolean のみ返す。実 hosted run では provider step が real secret を使う provider の stdout/stderr/evidence を捕捉・走査してから allowlisted/redacted evidence と scanner PASS だけを出す。別の非 secret mask probe は acceptance log に `mask-probe: ***` として現れる。read-only audit job は acceptance job の完了 log を読み、labelled redaction、raw probe 不在、scanner PASS を確認し、不足時は publication を止める。offline 結果だけで hosted mask 成功を主張しない |
 | `CANDIDATE-U-HPR-028` | 依存 Action または外部 reusable workflow の参照を tag、branch、短い SHA、またはレビュー済みと異なる完全 SHA にする | build より前に静的検査で拒否する。各参照が指定の完全な commit SHA である正例は通過する |
@@ -83,7 +85,7 @@ PASS かつ同一 tag/Pack C2/source SHA に束縛される場合のみ run を�
 
 ## 実行可能 test への昇格
 
-各候補は同番号の `U-HPR-*` assertion として workflow contract check または
+残る候補は同番号の `U-HPR-*` assertion として workflow contract check または
 focused workflow/orchestrator test に昇格する。静的検査は実 workflow source の
 trigger、permission、Environment、secret/token reference、checkout 設定、job dependency、固定 budget
 を読む。orchestrator test は開始時の Pack 設定と C2/C1 の審査証跡、公開前後の ref 再解決、前版 record admission、artifact set/digest、
