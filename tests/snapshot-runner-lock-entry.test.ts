@@ -17,7 +17,11 @@ interface RedContextAsync {
 // Green の後の oracle (テスト設計 §1 の 3)。本体を本物の expect で走らせる。
 function greenOracleAsync(name: string, body: (t: RedContextAsync) => Promise<void>): void {
   it(name, async () => {
+    expect.hasAssertions();
+    let completed = false;
     await body({ expect, mode: "red" });
+    completed = true;
+    expect(completed).toBe(true);
   });
 }
 

@@ -33,6 +33,10 @@ export function redWithPreparationPair(name: string, body: (t: RedContext) => vo
 // 本物の expect で走らせる。対の通常 `it` は、Red の弱さを補うためのものなので Green では持たない。
 export function greenOracle(name: string, body: (t: RedContext) => void): void {
   it(name, () => {
+    expect.hasAssertions();
+    let completed = false;
     body({ expect, mode: "red" });
+    completed = true;
+    expect(completed).toBe(true);
   });
 }
