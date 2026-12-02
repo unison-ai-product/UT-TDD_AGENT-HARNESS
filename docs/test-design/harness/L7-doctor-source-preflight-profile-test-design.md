@@ -4,7 +4,7 @@ layer: L7
 executed_at_layer: L7
 artifact_type: test_design
 status: confirmed
-updated: 2026-11-13
+updated: 2026-12-01
 pair_artifact: docs/design/harness/L6-function-design/doctor-source-preflight-profile.md
 issue: 1037
 ---
@@ -80,11 +80,11 @@ oracle は、正しい実装に 1 つだけ加えた変異 (反例、§3) を基
 
 013 は HEAD の 8 件が実際に OK であることにも依存する。HEAD の member に本物の違反があれば 013 も赤になるが、その違反は CI の全件 doctor でも同じ check の赤として見える。
 
-### 4.1 小さい既存 profile の固定値 (L6 の I4a、origin/main `09ce4e761`)
+### 4.1 小さい既存 profile の固定値 (L6 の I4a、origin/main `09ce4e761`、2026-12-01 改訂 #2105)
 
 | profile | `outputIds` の固定値 |
 |---|---|
-| `source-doc-lane` | `["readability", "runtime-readability", "rule-drift", "secret-scan"]` |
+| `source-doc-lane` | `["readability", "runtime-readability", "rule-drift", "secret-scan", "acceptance-human-step"]` (`acceptance-human-step` は #2105 で L6 `human-free-acceptance.md` §7.1 に従い追加) |
 | `source-toolchain` | `["toolchain-pin", "claude-version-floor"]` |
 | `consumer-toolchain` | `["toolchain-pin", "claude-version-floor"]` |
 | `consumer-setup-smoke` | `[]` |
