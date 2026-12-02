@@ -88,7 +88,7 @@ function selectionFor(env: SelectionRunEnv): {
   } catch {
     changedFiles = [];
   }
-  const selection = deriveForRun(changedFiles, headTree, graph, env.eventName);
+  const selection = deriveForRun({ changedFiles, headTree, graph, eventName: env.eventName });
   const text = (path: string) => {
     try {
       return readFileSync(`${root}/${path}`, "utf8");
@@ -107,12 +107,13 @@ function selectionFor(env: SelectionRunEnv): {
   };
 }
 
-function deriveForRun(
-  changedFiles: string[],
-  headTree: string,
-  graph: ImpactGraph,
-  eventName: string,
-): UnitSelection {
+function deriveForRun(input: {
+  changedFiles: string[];
+  headTree: string;
+  graph: ImpactGraph;
+  eventName: string;
+}): UnitSelection {
+  const { changedFiles, headTree, graph, eventName } = input;
   // shadow mode: enabled は常に false で、実行する単位は常に全 6 つ (L6 §14)。
   return deriveUnitSelection({
     changedFiles,

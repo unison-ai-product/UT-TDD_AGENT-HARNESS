@@ -368,6 +368,7 @@ describe("Issue #2115 Red: 影響導出と一致の証跡 (FR-064 / AC-077 (a)�
     it(`CANDIDATE-U-CISPLIT-${id} ${title}`, async () => {
       const check = checks[id];
       if (!check) throw new Error(`fixture: no check for ${id}`);
-      check(await loadImpl());
+      const impl = await loadImpl();
+      expect(() => check(impl)).not.toThrow();
     });
 });

@@ -34,11 +34,11 @@ const ALLOWED_NODE_SCRIPTS = new Set([
   "scripts/node-generation-ci-aggregate.mjs",
   "scripts/oracle-baseline-ratchet.mjs",
   "scripts/pack-canary-acceptance.mjs",
-  // AT-DIST-003 collector companions: standalone Node verification and public reads without source dependencies.
   "scripts/pack-canary-public-read.mjs",
   "scripts/pack-canary-publish-comment.mjs",
   "scripts/pack-canary-published-input.mjs",
   "scripts/at-canary-upgrade-005b.mjs",
+  "scripts/ci-unit-selection.mjs",
   ...WINDOWS_CI_SHARD_SCRIPTS.map((check) => `scripts/windows-ci-shard-${check}.mjs`),
 ]);
 const VITEST_ENTRYPOINT = /\b(?:vitest\s+run|scripts[\\/]run-vitest-snapshot\.ts)\b/;

@@ -419,6 +419,7 @@ describe("Issue #2115 Red: 単位の結果の受け入れと workflow の構造 
     it(`CANDIDATE-U-CISPLIT-${id} ${title}`, async () => {
       const check = checks[id];
       if (!check) throw new Error(`fixture: no check for ${id}`);
-      check(await loadImpl());
+      const impl = await loadImpl();
+      expect(() => check(impl)).not.toThrow();
     });
 });

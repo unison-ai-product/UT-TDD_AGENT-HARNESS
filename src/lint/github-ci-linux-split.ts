@@ -168,9 +168,17 @@ export function sourceAggregateSteps(): object[] {
   );
 }
 
-/** 集約 job の末尾に任意で置ける、fail-fast の summary・選択案の記録・結果の受け入れの step (canary.13、#2072)。 */
-export function sourceAggregateSelectionSteps(): object[] {
-  return [...harnessSelectionSteps()];
+/** 集約 job の step の正しい列: 正準の列か、その末尾に fail-fast の summary・選択案の記録・結果の受け入れ (canary.13、#2072) を足した列。 */
+export function sourceAggregateStepsMatch(
+  steps: unknown,
+  canonical: (value: unknown) => unknown,
+  failClose: (value: unknown) => unknown,
+): boolean {
+  const base = sourceAggregateSteps();
+  return [base, [...base, ...harnessSelectionSteps()]].some(
+    (expected) =>
+      JSON.stringify(canonical(failClose(steps))) === JSON.stringify(canonical(expected)),
+  );
 }
 
 export function sourceRequiredSteps(
