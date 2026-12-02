@@ -2,6 +2,8 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 
+import { emitMergeProgress, GIT_TIMEOUT_MS, rethrowGitTimeout } from "./pr-merge-progress.ts";
+
 export interface BaselinePreviewFinding {
   path: string;
   kind: string;
@@ -37,13 +39,24 @@ export interface BaselinePreviewResult {
   reason: string | null;
 }
 
-function git(repoRoot: string, args: readonly string[]): string {
-  return execFileSync("git", ["-C", repoRoot, ...args], {
-    encoding: "utf8",
-    windowsHide: true,
-    stdio: ["ignore", "pipe", "pipe"],
-    maxBuffer: 64 * 1024 * 1024,
-  });
+/** timeout を超えた呼び出しは `git_timeout:<step>` で投げる (Issue #2191)。 */
+function git(
+  repoRoot: string,
+  args: readonly string[],
+  step = "git",
+  timeout: number = GIT_TIMEOUT_MS.local,
+): string {
+  try {
+    return execFileSync("git", ["-C", repoRoot, ...args], {
+      encoding: "utf8",
+      windowsHide: true,
+      stdio: ["ignore", "pipe", "pipe"],
+      maxBuffer: 64 * 1024 * 1024,
+      timeout,
+    });
+  } catch (error) {
+    return rethrowGitTimeout(error, step);
+  }
 }
 
 function gitFailureReason(error: unknown): string {
@@ -208,12 +221,12 @@ function calculateBaselinePreview(
     requireMergeTreeSupport(input.repoRoot);
     let treeSha: string;
     try {
-      const output = git(input.repoRoot, [
-        "merge-tree",
-        "--write-tree",
-        input.mainSha,
-        input.headSha,
-      ]);
+      const output = git(
+        input.repoRoot,
+        ["merge-tree", "--write-tree", input.mainSha, input.headSha],
+        "merge_tree",
+        GIT_TIMEOUT_MS.mergeTree,
+      );
       treeSha = output.split(/\r?\n/)[0]?.trim() ?? "";
     } catch (error) {
       // merge-tree exits 1 for a content conflict. Path-level conflict reporting
@@ -227,20 +240,25 @@ function calculateBaselinePreview(
       throw new Error("merge_tree_output_invalid");
     }
 
-    const commitSha = git(input.repoRoot, [
-      "-c",
-      "user.name=UT-TDD baseline preview",
-      "-c",
-      "user.email=ut-tdd-baseline-preview@example.invalid",
-      "commit-tree",
-      treeSha,
-      "-p",
-      input.mainSha,
-      "-p",
-      input.headSha,
-      "-m",
-      "UT-TDD baseline preview",
-    ]).trim();
+    const commitSha = git(
+      input.repoRoot,
+      [
+        "-c",
+        "user.name=UT-TDD baseline preview",
+        "-c",
+        "user.email=ut-tdd-baseline-preview@example.invalid",
+        "commit-tree",
+        treeSha,
+        "-p",
+        input.mainSha,
+        "-p",
+        input.headSha,
+        "-m",
+        "UT-TDD baseline preview",
+      ],
+      "commit_tree",
+      GIT_TIMEOUT_MS.commitTree,
+    ).trim();
     if (!/^[0-9a-f]{40,64}$/i.test(commitSha)) {
       throw new Error("preview_commit_invalid");
     }
@@ -254,8 +272,15 @@ function calculateBaselinePreview(
     };
     state.candidatePreview = preview;
     state.previewPath = ownedPreviewPath(input.repoRoot, input.pr);
-    git(input.repoRoot, ["worktree", "add", "-q", "--detach", state.previewPath, commitSha]);
+    emitMergeProgress("preview-checkout", state.previewPath);
+    git(
+      input.repoRoot,
+      ["worktree", "add", "-q", "--detach", state.previewPath, commitSha],
+      "worktree_add",
+      GIT_TIMEOUT_MS.worktreeAdd,
+    );
     state.registered = true;
+    emitMergeProgress("gate-check", input.gates.map((gate) => gate.name).join(","));
     return { preview, reason: evaluatePreviewGates(state.previewPath, input.gates, preview) };
   } catch (error) {
     const reason =

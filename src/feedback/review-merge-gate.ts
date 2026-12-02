@@ -3,6 +3,7 @@ import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync } from
 import { join, resolve } from "node:path";
 import { checkBaselineConflictWithPreview } from "./baseline-conflict.ts";
 import type { BaselinePreview } from "./baseline-preview.ts";
+import { emitMergeProgress } from "./pr-merge-progress.ts";
 import { resolveRepositoryRoot } from "./repository-root.ts";
 import {
   analyzeReviewDispatch,
@@ -398,6 +399,7 @@ export function runPrMerge(input: {
     return deny("invalid_pr");
   }
 
+  emitMergeProgress("facts", `pr=#${input.pr}`);
   let facts: MergeGateFacts;
   try {
     facts = input.ports.getPullRequest(input.pr);
@@ -405,6 +407,7 @@ export function runPrMerge(input: {
     return deny(`gh_fetch_failed:${errorMessage(error)}`);
   }
 
+  emitMergeProgress("review-inputs");
   let decision: MergeGateDecision;
   try {
     const reviewInputs = loadReviewInputs(repoRoot);
@@ -423,6 +426,7 @@ export function runPrMerge(input: {
     });
   }
 
+  emitMergeProgress("baseline", `head=${decision.headSha}`);
   const baselineCheck = input.ports.checkBaselineConflict
     ? { reason: input.ports.checkBaselineConflict(repoRoot, decision.headSha), preview: null }
     : checkBaselineConflictWithPreview(repoRoot, decision.headSha, { pr: input.pr });
@@ -451,6 +455,7 @@ export function runPrMerge(input: {
     return deny(reason, { headSha: decision.headSha, verdict: decision.verdict });
   }
 
+  emitMergeProgress("merge", `pr=#${input.pr}`);
   const attempt = attemptMerge(input.ports, input.pr, decision.headSha);
   if (!attempt.ok) {
     return makeResult({
@@ -467,6 +472,7 @@ export function runPrMerge(input: {
       authorizedEntry: decision.authorizedEntry,
     });
   }
+  emitMergeProgress("post-merge");
   const resultPreview = buildMergedPreview(baselineCheck.preview, input.ports, input.pr);
   return makeResult({
     result: {
