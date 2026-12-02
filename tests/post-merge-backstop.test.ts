@@ -166,45 +166,47 @@ describe("D2-D post-merge bypass backstop", () => {
     );
   });
 
-  it.fails("CANDIDATE-U-MRGRECON-006: timeout reconciliation success is accepted by the post-merge backstop", () => {
-    const repoRoot = root();
-    receipt(repoRoot, 610, { reason: "merge_reconciled_after_gh_timeout" });
+  describe("U-MRGRECON-006: post-merge backstop accepts only valid merge receipts", () => {
+    it("timeout reconciliation success is accepted", () => {
+      const repoRoot = root();
+      receipt(repoRoot, 610, { reason: "merge_reconciled_after_gh_timeout" });
 
-    const result = scan(repoRoot, [[merged(610)]]);
+      const result = scan(repoRoot, [[merged(610)]]);
 
-    expect(result).toMatchObject({ ok: true, detections: [], pagesScanned: 1 });
-  });
-
-  it.fails("CANDIDATE-U-MRGRECON-006: gh failure reconciliation success is accepted by the post-merge backstop", () => {
-    const repoRoot = root();
-    receipt(repoRoot, 611, { reason: "merge_reconciled_after_gh_failure" });
-
-    const result = scan(repoRoot, [[merged(611)]]);
-
-    expect(result).toMatchObject({ ok: true, detections: [], pagesScanned: 1 });
-  });
-
-  it("CANDIDATE-U-MRGRECON-006: only known successful merge reasons with matching custody are accepted", () => {
-    const repoRoot = root();
-    receipt(repoRoot, 612);
-    receipt(repoRoot, 613, { reason: "merge_reconciled_after_gh_unknown" });
-    receipt(repoRoot, 614, { reason: "merge_reconciled_after_gh_timeout_extra" });
-    receipt(repoRoot, 615, {
-      decision: "merge_failed",
-      reason: "merge_reconciled_after_gh_timeout",
-    });
-    receipt(repoRoot, 617, { verdict: "FLAG", reason: "merge_reconciled_after_gh_failure" });
-    receipt(repoRoot, 616, {
-      headSha: sha(999),
-      reason: "merge_reconciled_after_gh_timeout",
+      expect(result).toMatchObject({ ok: true, detections: [], pagesScanned: 1 });
     });
 
-    const result = scan(repoRoot, [
-      [merged(612), merged(613), merged(614), merged(615), merged(616), merged(617)],
-    ]);
+    it("gh failure reconciliation success is accepted", () => {
+      const repoRoot = root();
+      receipt(repoRoot, 611, { reason: "merge_reconciled_after_gh_failure" });
 
-    expect(result.detections.map((finding) => finding.pr)).toEqual([613, 614, 615, 616, 617]);
-    expect(result.detections.every((finding) => finding.reason === "bypass_merge")).toBe(true);
+      const result = scan(repoRoot, [[merged(611)]]);
+
+      expect(result).toMatchObject({ ok: true, detections: [], pagesScanned: 1 });
+    });
+
+    it("unknown reasons and failed or mismatched custody stay rejected", () => {
+      const repoRoot = root();
+      receipt(repoRoot, 612);
+      receipt(repoRoot, 613, { reason: "merge_reconciled_after_gh_unknown" });
+      receipt(repoRoot, 614, { reason: "merge_reconciled_after_gh_timeout_extra" });
+      receipt(repoRoot, 615, {
+        decision: "merge_failed",
+        reason: "merge_reconciled_after_gh_timeout",
+      });
+      receipt(repoRoot, 617, { verdict: "FLAG", reason: "merge_reconciled_after_gh_failure" });
+      receipt(repoRoot, 616, {
+        headSha: sha(999),
+        reason: "merge_reconciled_after_gh_timeout",
+      });
+
+      const result = scan(repoRoot, [
+        [merged(612), merged(613), merged(614), merged(615), merged(616), merged(617)],
+      ]);
+
+      expect(result.detections.map((finding) => finding.pr)).toEqual([613, 614, 615, 616, 617]);
+      expect(result.detections.every((finding) => finding.reason === "bypass_merge")).toBe(true);
+    });
   });
 
   it("U-RVMG-017: cutoff baseline より前の merge は対象外で tracked 定数を使う", () => {
