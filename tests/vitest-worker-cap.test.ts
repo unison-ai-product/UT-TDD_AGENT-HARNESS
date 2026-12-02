@@ -1,9 +1,7 @@
 /**
- * ローカルの既定の Vitest worker 数の上限 (issue #1665) の Red (block E)。
+ * ローカルの既定の Vitest worker 数の上限 (issue #1665) の oracle。
  * 契約: docs/design/harness/L6-function-design/snapshot-runner-lock.md §16、
  * oracle: docs/test-design/harness/L7-snapshot-runner-lock-test-design.md §3.5。
- * 対象の新規 module `src/runtime/vitest-worker-cap.ts` は stub を置かず、動的 import の失敗で Red になる
- * (テスト設計 §1 の 2026-12-02 の順序の改訂)。実装 PR (Green) で `it.fails` を `it` に戻す。
  */
 import { availableParallelism } from "node:os";
 import { describe, expect, it, vi } from "vitest";
@@ -13,21 +11,10 @@ interface RedContextAsync {
   mode: "red" | "pair";
 }
 
-const noop: unknown = new Proxy(() => noop, { get: () => noop, apply: () => noop });
-
-// tests/support/red-pair.ts の async 版。対の通常 it は、同じ準備を最後まで通す。
-function redWithPreparationPairAsync(
-  name: string,
-  body: (t: RedContextAsync) => Promise<void>,
-): void {
-  it.fails(name, async () => {
+// Green の後の oracle (テスト設計 §1 の 3)。本体を本物の expect で走らせる。
+function greenOracleAsync(name: string, body: (t: RedContextAsync) => Promise<void>): void {
+  it(name, async () => {
     await body({ expect, mode: "red" });
-  });
-  it(`${name} [preparation pair]`, async () => {
-    let completed = false;
-    await body({ expect: noop as typeof expect, mode: "pair" });
-    completed = true;
-    expect(completed).toBe(true);
   });
 }
 
@@ -57,7 +44,7 @@ async function loadConfigMaxWorkers(ci: string): Promise<unknown> {
 }
 
 describe("local vitest worker cap: block E", () => {
-  redWithPreparationPairAsync(
+  greenOracleAsync(
     "U-SNAPLOCK-033: local default workers are min(4, floor(cpus / 2)) with a floor of 1, CI=true keeps the Vitest default",
     async (t) => {
       const resolve = await loadResolve(t);
@@ -72,7 +59,7 @@ describe("local vitest worker cap: block E", () => {
     },
   );
 
-  redWithPreparationPairAsync(
+  greenOracleAsync(
     "U-SNAPLOCK-034: vitest.config.ts sets test.maxWorkers from the cap outside CI and leaves it unset under CI=true",
     async (t) => {
       const resolve = await loadResolve(t);

@@ -1,9 +1,7 @@
 /**
- * snapshot runner の同時実行の排他 (issue #1665) の Red 2: runner の入口 (block C)。
+ * snapshot runner の同時実行の排他 (issue #1665) の runner の入口 (block C) の oracle。
  * 契約: docs/design/harness/L6-function-design/snapshot-runner-lock.md §8・§9・§11・§14、
  * oracle: docs/test-design/harness/L7-snapshot-runner-lock-test-design.md §3.3。
- * `runSnapshotRunnerMain` が無い間は、動的 import した module の属性が無いことで Red になる
- * (テスト設計 §1 の「Red の弱さの明示」)。実装 PR (Green) で `it.fails` を `it` に戻す。
  */
 import { describe, expect, it } from "vitest";
 import type {
@@ -16,21 +14,10 @@ interface RedContextAsync {
   mode: "red" | "pair";
 }
 
-const noop: unknown = new Proxy(() => noop, { get: () => noop, apply: () => noop });
-
-// tests/support/red-pair.ts の async 版。対の通常 it は、同じ準備を最後まで通す。
-function redWithPreparationPairAsync(
-  name: string,
-  body: (t: RedContextAsync) => Promise<void>,
-): void {
-  it.fails(name, async () => {
+// Green の後の oracle (テスト設計 §1 の 3)。本体を本物の expect で走らせる。
+function greenOracleAsync(name: string, body: (t: RedContextAsync) => Promise<void>): void {
+  it(name, async () => {
     await body({ expect, mode: "red" });
-  });
-  it(`${name} [preparation pair]`, async () => {
-    let completed = false;
-    await body({ expect: noop as typeof expect, mode: "pair" });
-    completed = true;
-    expect(completed).toBe(true);
   });
 }
 
@@ -116,7 +103,7 @@ function harness(o: {
 const afterAcquire = (calls: string[]): string[] => calls.slice(calls.indexOf("acquire") + 1);
 
 describe("snapshot runner lock: block C entrypoint", () => {
-  redWithPreparationPairAsync(
+  greenOracleAsync(
     "U-SNAPLOCK-026: argument, root and wait-value checks finish before acquiring",
     async (t) => {
       const main = await loadMain(t);
@@ -142,7 +129,7 @@ describe("snapshot runner lock: block C entrypoint", () => {
     },
   );
 
-  redWithPreparationPairAsync(
+  greenOracleAsync(
     "U-SNAPLOCK-027: acquire, stage env, run and release run in order and release survives a failing run",
     async (t) => {
       const main = await loadMain(t);
@@ -175,7 +162,7 @@ describe("snapshot runner lock: block C entrypoint", () => {
     },
   );
 
-  redWithPreparationPairAsync(
+  greenOracleAsync(
     "U-SNAPLOCK-028: busy exits 2 and unavailable exits 3 without running or releasing",
     async (t) => {
       const main = await loadMain(t);

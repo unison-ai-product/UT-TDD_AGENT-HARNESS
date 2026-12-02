@@ -141,6 +141,13 @@ fallback.
   worktree へ手設定して再実行しない。その実行は Red / Green やレビューの証拠にならない
   (Issue #890 の実例)。Red テストを先に通常 commit し、`npm run test:vitest-snapshot` 系
   (`scripts/run-vitest-snapshot.ts`) を committed HEAD に対して流す。
+- **snapshot runner の空きを手で判定しない** (Issue #1665)。runner 自身が PC 単位 (`os.tmpdir()` 単位) の
+  lock を持つ。`node.exe` や `run-vitest-snapshot` の process を数えて空きを判定する手順は使わない。
+  2 本目は既定で exit 2 (`snapshot-lock: busy holder_pid=… lock=…`) になる。順番を待つときは
+  `UT_TDD_SNAPSHOT_LOCK_WAIT_MS=<ミリ秒>` を付けて起動する (到着順)。exit 3 (`unavailable`) は lock dir の
+  読み書きの障害で、lock なしでは走らない。lock dir の中身を手で消さない。ローカルで `CI=true` を設定して
+  排他を外さない。ローカルの既定の Vitest worker 数は `min(4, CPU 数の半分)` (下限 1) で、明示の
+  `--maxWorkers` が優先する (`docs/design/harness/L6-function-design/vitest-worker-cap.md`)。
 - **Docker Desktop は使っていないときは停止する** (PO 2026-10-01)。Linux 受入の使い捨て container
   など必要な作業の前に `docker desktop start` で起動し、作業と証跡の退避が終わったら
   `docker desktop stop` で落とす。

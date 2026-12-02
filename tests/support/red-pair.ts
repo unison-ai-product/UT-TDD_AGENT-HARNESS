@@ -28,3 +28,11 @@ export function redWithPreparationPair(name: string, body: (t: RedContext) => vo
     expect(completed).toBe(true);
   });
 }
+
+// Green の後の oracle (L7 snapshot runner lock test design §1 の 3)。Red の本体をそのまま
+// 本物の expect で走らせる。対の通常 `it` は、Red の弱さを補うためのものなので Green では持たない。
+export function greenOracle(name: string, body: (t: RedContext) => void): void {
+  it(name, () => {
+    body({ expect, mode: "red" });
+  });
+}
