@@ -38,8 +38,12 @@ async function run(fixture: ReturnType<typeof makeAt005Fixture>): Promise<Runner
 }
 
 describe("AT-CANARY-UPGRADE-005: E4 runner", () => {
-  it("exposes broken imports or missing phase export when the runner exists", () => {
-    if (runner) expect(runner.runAt005Phases).toBeTypeOf("function");
+  it("checks the phase export or reports that the runner is unavailable", async () => {
+    if (runner) {
+      expect(runner.runAt005Phases).toBeTypeOf("function");
+    } else {
+      await expect(run(makeAt005Fixture())).rejects.toThrow("E4 phase runner unavailable");
+    }
   });
 
   it("fixture control supplies four distinct tool uses and corresponding results", () => {
