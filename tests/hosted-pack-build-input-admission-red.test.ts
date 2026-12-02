@@ -9,6 +9,7 @@ import {
   createHostedBuildInputFixture,
   createHostedBuildPorts,
   disposeHostedBuildInputFixture,
+  HOSTED_BUILD_INPUT_PATHS,
   makeHostedBuildInput,
 } from "./support/hosted-pack-build-input-admission.ts";
 import { readHostedBuildWorkflow } from "./support/hosted-pack-build-workflow.ts";
@@ -128,25 +129,34 @@ describe.skipIf(workflow.kind !== "ready")("U-HPR-025 actual build entry", () =>
       });
     });
 
-    describe.each([
-      "stale",
-      "attempt",
-      "packC2",
-      "schema",
-      "count",
-      "oid",
-      "decision",
-      "partial",
-      "corrupt",
-      "duplicate",
-    ] as const)(`${event}: %s readback`, (mutation) => {
+    describe(`${event}: readback mutations`, () => {
       let fixture: ReturnType<typeof createHostedBuildInputFixture>;
+      let caseNumber = 0;
       beforeAll(() => {
         fixture = createHostedBuildInputFixture("match");
       });
       afterAll(() => disposeHostedBuildInputFixture(fixture));
-      it("rejects before package", async () => {
+      it.each([
+        "stale",
+        "attempt",
+        "packC2",
+        "schema",
+        "count",
+        "oid",
+        "decision",
+        "partial",
+        "corrupt",
+        "duplicate",
+        "eventName",
+        "tag",
+        "sourceSha",
+        "packC1Sha",
+        "ok",
+        ...HOSTED_BUILD_INPUT_PATHS.map((path) => `sourceOid:${path}`),
+      ])("rejects %s before package", async (mutation) => {
         const input = makeHostedBuildInput(fixture, event);
+        input.evidenceDir = join(input.evidenceDir, `case-${caseNumber++}`);
+        mkdirSync(input.evidenceDir, { recursive: true });
         const observed = createHostedBuildPorts(fixture, input, {
           mutateRead: (bytes) => {
             if (mutation === "corrupt") return Buffer.from("{");
@@ -160,10 +170,31 @@ describe.skipIf(workflow.kind !== "ready")("U-HPR-025 actual build entry", () =>
             if (mutation === "decision") value.paths[0].matches = false;
             if (mutation === "partial") value.paths.pop();
             if (mutation === "duplicate") value.paths[1] = value.paths[0];
+            if (mutation === "eventName")
+              value.eventName = event === "push" ? "workflow_dispatch" : "push";
+            if (mutation === "tag") value.tag = `${input.tag}-changed`;
+            if (mutation === "sourceSha" || mutation === "packC1Sha") {
+              expect(value[mutation]).toBe(input[mutation]);
+              value[mutation] =
+                value[mutation] === "f".repeat(40) ? "e".repeat(40) : "f".repeat(40);
+            }
+            if (mutation === "ok") value.ok = false;
+            if (mutation.startsWith("sourceOid:")) {
+              const path = mutation.slice("sourceOid:".length);
+              const row = value.paths.find((entry: { path: string }) => entry.path === path);
+              const expected = fixture.expected.find((entry) => entry.path === path);
+              expect(row?.sourceOid).toBe(expected?.sourceOid);
+              expect(row?.sourceOid).toBeTruthy();
+              row.sourceOid = row.sourceOid === "f".repeat(40) ? "e".repeat(40) : "f".repeat(40);
+            }
             return Buffer.from(JSON.stringify(value));
           },
         });
         const result = await build(input, observed.ports);
+        expect(observed.trace).toContainEqual(
+          expect.objectContaining({ operation: "fault", args: ["mutate_read"] }),
+        );
+        expect(observed.observeAfter().valid).toBe(true);
         expect(result.ok).toBe(false);
         expect(result.reason || result.reasons?.length).toBeTruthy();
         expect(observed.trace.filter((row) => row.operation === "package")).toHaveLength(0);
