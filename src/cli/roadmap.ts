@@ -75,14 +75,18 @@ export function createGhSubIssueSource(): SubIssueSource {
         "--paginate",
         `repos/{owner}/{repo}/issues/${n}/sub_issues?per_page=100`,
         "--jq",
-        ".[].number",
+        '.[] | "\\(.number) \\(.state)"',
       ]);
       if (!r.ok) return { kind: "unavailable" };
-      return r.stdout
-        .split("\n")
-        .map((line) => line.trim())
-        .filter((line) => line !== "")
-        .map(Number);
+      const children: number[] = [];
+      for (const line of r.stdout.split("\n")) {
+        const [num, state] = line.trim().split(" ");
+        if (!num) continue;
+        children.push(Number(num));
+        // 一覧が返す状態を覚え、state() で Issue ごとに gh を呼ばずに済ませる。
+        if (state === "open" || state === "closed") known.set(Number(num), state);
+      }
+      return children;
     },
     state: async (n) => {
       const cached = known.get(n);
