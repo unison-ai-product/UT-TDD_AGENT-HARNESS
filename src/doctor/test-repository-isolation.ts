@@ -101,7 +101,7 @@ repositoryReadContracts["tests/design-root.test.ts"] = {
   reason: "missing consumer roots preserve the immutable HEAD gate definition fallback bytes",
 };
 
-const HEAD_SNAPSHOT_ROWS = `
+const HEAD_SNAPSHOT_ROWS = `hosted-pack-source-trailer-preflight-red.test.ts:1 hosted-pack-source-preflight-trial.test.ts:1
 github-pr-trace.test.ts:1 model-id-ssot-drift.test.ts:1 model-id-ssot.test.ts:1 consumer-ci-workflow-red.test.ts:1 consumer-g3-trace-red.test.ts:1 gate-run-coverage-stat-retirement.test.ts:1 gate-run-bootstrap-hook-budget.test.ts:1 consumer-doctor-cli-test-budget.test.ts:1 pack-sessionstart-timeout.test.ts:2 hook-timeout-budget.test.ts:1 github-ci-static-permissions.test.ts:1 consumer-generated-instructions-red.test.ts:1 acceptance-human-step-red.test.ts:1 support/derived-regeneration-fixture.ts:2 support/roadmap-next-red-harness.ts:1 support/human-free-acceptance-fixtures.ts:2 support/roadmap-canonical-fixtures.ts:1
 doctor-source-preflight-profile.test.ts:2 setup-project-identity-bootstrap.test.ts:2 plan-mechanism-retirement.test.ts:1 sub-doc-schema-integrity.test.ts:3 disposition/issue-only-projection.test.ts:1 zero-trust-download-integration.test.ts:2 plan-mechanism-retirement-acceptance.test.ts:1 gh-command-source-inventory.test.ts:1
 `;

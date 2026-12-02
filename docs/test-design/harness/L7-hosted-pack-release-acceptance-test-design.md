@@ -33,7 +33,7 @@ issue: 961
 
 ## oracle
 
-`U-HPR-025` は #1897 の committed build-input 照合を担当する。登録済みの関数 Red `tests/pack-build-input-binding-red.test.ts` は固定 source commit の `selectPackBuildInputs` による選定、双方の committed blob OID の照合、拒否理由と一致時の両 SHA・件数・path ごとの両 OID と判定を検証する。同 oracle の workflow 結合検査は、正本 `docs/templates/github/common/pack-release-acceptance.yml` の `v*-canary.*` tag push と `workflow_dispatch` が通る build 経路を対象にし、下表の package 呼び出しと run 証跡を観測する。この結合検査は未実装。`U-HPR-021` の Red は `tests/hosted-pack-workflow-mapping-red.test.ts` と `tests/pack-consumer-runtime-release.test.ts` に置く。前者は隔離 Git fixture の committed source blob と Pack C1 の別 fixture を使い、mapping、allowlist、copy bytes の結合と、既存 `auditPackPublication` が一致時に `attested`、不一致時に `commit_entries_mismatch` を返すことを検査する。実 source 側の非空 template の存在も別に要求する。後者は canary と stable の各 case で、合成 fixture から実 producer が作る tar と runtime のファイル一覧、および実 installer が導入した consumer を調べる。Pack の配置先と元の template の両パスが consumer に含まれないことを検査する。両 fixture は実 repository の正本 source bytes や正式 Pack C1 の証明ではなく、その照合は実配布時に必要である。workflow と mapping の Green は未実装。残る 35 件は候補とする。
+`U-HPR-025` は #1897 の committed build-input 照合を担当する。登録済みの関数 Red `tests/pack-build-input-binding-red.test.ts` は固定 source commit の `selectPackBuildInputs` による選定、双方の committed blob OID の照合、拒否理由と一致時の両 SHA・件数・path ごとの両 OID と判定を検証する。同 oracle の workflow 結合検査は、正本 `docs/templates/github/common/pack-release-acceptance.yml` の `v*-canary.*` tag push と `workflow_dispatch` が通る build 経路を対象にし、下表の package 呼び出しと run 証跡を観測する。この結合検査は未実装。`U-HPR-021` の Red は `tests/hosted-pack-workflow-mapping-red.test.ts` と `tests/pack-consumer-runtime-release.test.ts` に置く。前者は隔離 Git fixture の committed source blob と Pack C1 の別 fixture を使い、mapping、allowlist、copy bytes の結合と、既存 `auditPackPublication` が一致時に `attested`、不一致時に `commit_entries_mismatch` を返すことを検査する。実 source 側の非空 template の存在も別に要求する。後者は canary と stable の各 case で、合成 fixture から実 producer が作る tar と runtime のファイル一覧、および実 installer が導入した consumer を調べる。Pack の配置先と元の template の両パスが consumer に含まれないことを検査する。両 fixture は実 repository の正本 source bytes や正式 Pack C1 の証明ではなく、その照合は実配布時に必要である。workflow と mapping の Green は未実装。残る 34 件は候補とする。
 
 | oracle ID | 1 軸の変異 / Given・When | 期待する観測結果 |
 | --- | --- | --- |
@@ -60,7 +60,7 @@ issue: 961
 | `U-HPR-021` | `sync-pack` の mapping/allowlist から source template を外す、target path を `.github/workflows/release-acceptance.yml` 以外にする、または Pack copy bytes を template blob と異ならせる (各実行で 1 軸) | mapping 検査または Pack C1 の committed blob と source template の照合が失敗し、誤った配布コピーを正式候補にしない。正例は source template blob と Pack destination bytes が一致し、consumer artifact には workflow が入らない |
 | `CANDIDATE-U-HPR-022` | 同一 release train に eligible な先行 public prerelease が複数あるとき、最も新しい先行版でない record を選ぶ。または draft/unpublished release を選ぶ | prior-record selection が失敗する。candidate tag を除く同一 train の最も新しい公開 prerelease を決定的に選び、record と取得済み asset が全て一致すること。別 candidate evidence への fallback は拒否する |
 | `CANDIDATE-U-HPR-023` | 既存の公開指示で指定された comment URL を欠くか、別の comment URL を Release 本文に入れようとする | gate は prerelease 作成前に拒否する。正例では本文の `publish-record:` URL を対象 tag に束縛し、公開後の配布物を独立取得した digest の JSON が同じ公開記録を指すことを確認する |
-| `CANDIDATE-U-HPR-024` | Pack C1 の `Source-Commit` が欠落・複数・形式不正、指定 commit 未取得、または source checkout が別 SHA。各試行で1条件だけ変える | build 前に拒否する。候補 artifact・provider 起動・Release 作成は0。証跡は拒否された Pack C1 と取得できた source SHA を示す |
+| `U-HPR-024` | Pack C1 の `Source-Commit` が欠落・複数・形式不正、指定 commit 未取得、または source checkout が別 SHA。各試行で1条件だけ変える | build 前に拒否する。候補 artifact・provider 起動・Release 作成は0。証跡は拒否された Pack C1 と取得できた source SHA を示す |
 | `U-HPR-025` | committed tree 取得失敗、`selectPackBuildInputs` による拒否、Pack C1 の blob 欠落、または対象 blob の OID が1件不一致。OID 不一致の例では作業木のファイルを正しい bytes にそろえる。workflow 結合では build-input 照合の拒否、証跡の欠落または保存失敗も与える | committed blob のみを読む。関数は各失敗に対応する `tree_unavailable`、`selector_rejected`、`blob_missing`、`oid_mismatch` を返す。結合検査の負例では理由付き FAIL となり、`distribution package` の呼び出しと Release 作成は 0 件。正例では全件一致し、両 SHA・対象件数・各 path の両 OID と一致判定・全体判定を当該 run の証跡に保存した後にのみ `distribution package` を呼び出す |
 | `CANDIDATE-U-HPR-026` | 正しい upgrade fixture で agent-guard の更新後 entry は current command と timeout を持つが、`statusMessage` だけを前版の値に戻す | 005B 前の full-entry deep equality 検査が失敗し、旧 `statusMessage` の entry を current registration と誤認しない。更新後に旧 entry が残った状態で 005B や公開へ進まない |
 | `CANDIDATE-U-HPR-027` | offline scanner に既知の synthetic secret input を渡す。別の実 hosted run では非 secret probe を GitHub mask 登録後に labelled で出力する | offline synthetic-input case は完全一致の secret 露出を検出し、出力値を含めず固定 leak error と失敗 boolean のみ返す。実 hosted run では provider step が real secret を使う provider の stdout/stderr/evidence を捕捉・走査してから allowlisted/redacted evidence と scanner PASS だけを出す。別の非 secret mask probe は acceptance log に `mask-probe: ***` として現れる。read-only audit job は acceptance job の完了 log を読み、labelled redaction、raw probe 不在、scanner PASS を確認し、不足時は publication を止める。offline 結果だけで hosted mask 成功を主張しない |
@@ -77,6 +77,8 @@ issue: 961
 
 ### Pack C1 の Source-Commit と source checkout の照合（024）
 
+`tests/hosted-pack-source-trailer-preflight-red.test.ts` は実 Git の trailer 出力、object、shallow fetch を校正する。`tests/hosted-pack-source-preflight-topology.test.ts` は workflow の順序・依存、`tests/hosted-pack-source-preflight-trial.test.ts` は正本の commit から抽出した照合 step の終了結果を扱う。正本 template が存在する場合は、tag push と dispatch の両方で同じ照合を要求する。未導入時は欠落を期待失敗で示し、正本 step を必要とする試行を skip する。実 step の動的検査は Linux の Bash を用いる。
+
 タグ push と同じ canary tag に対する dispatch の両方で、レビュー済み Pack workflow の照合 step を検査する。隔離した Pack と source に実 commit を用意し、承認済み C2、その単独の親 C1、source commit S をテスト側で先に固定する。照合前の source checkout に実行されたら記録を残す npm script とファイルを置く。どちらも起動されず、実際の照合 step が Git の読取りだけで判定することを確認する。テスト専用の trailer parser や代替 workflow の結果で実 step を代用しない。
 
 各負例は正例から 1 条件だけを変える。「拒否」は照合 step の失敗、build job を解放した回数 0、候補 artifact・provider 起動・Release 作成の各 0 を表す。判定は step の実 exit と、後続 job の依存・成功条件から検査する。証跡は照合対象の C1 と取得できた source SHA を同じ run に結び付ける。正しい SHA を一意に決められない場合は、その理由を残す。
@@ -87,10 +89,12 @@ issue: 961
 | trailer なし | C1 の本文中に `Source-Commit:` の文字列があるが、末尾の trailer は 0 件 | 0 件を理由に拒否。本文に含まれる SHA を採用しない |
 | trailer が複数 | C1 に同じ正しい値を 2 件置く。別の試行では 1 件を空値にする | どちらも 2 件として拒否。最初の値や空でない値だけを採用しない |
 | trailer の値が不正 | 1 件の値を空、短縮 SHA、または 40 文字だが非 16 進にする。各値を別に試す | 完全 SHA の形式違反で拒否。短縮値が実在する一意の commit を指していても build は解放しない |
+| 大文字の完全 SHA | 正例に使った S の英字だけを大文字にする | 同じ object が存在しても小文字 40 桁の条件で拒否 |
 | commit が存在しない | 履歴または指定 SHA の取得を試みた後も、完全 SHA の commit が canonical source にない | 検証できなかった SHA と C1 を記録して拒否 |
 | object の型が異なる | 1 件の完全 SHA が実在する blob を指す | object は取得できても commit の型検査で拒否 |
 | checkout が別 commit | 指定 commit S は存在するが、checkout した HEAD は別の実 commit | S と観測した HEAD を記録し、不一致で拒否 |
 | 履歴不足 | 初期の浅い取得には S がなく、canonical source には S が存在する。追加取得が成功する場合と通信エラーになる場合を別に試す | 取得が成功した試行は S を checkout し、その型と実 HEAD を照合してから build を解放する。通信エラーは取得不能を理由に拒否し、commit 不在と区別する |
+| C1 の取得失敗 | Pack の浅い checkout で、正規の C1 の追加取得を試みる。C1 が remote にない例と remote 自体に接続できない例を分ける | どちらも source の照合前に拒否し、取得不能の理由を残す |
 | 起動順の変異 | 正常な fixture で、照合より前に source checkout の npm script またはファイルを起動する step を入れる | 後の SHA 照合が成功しても、実行記録から違反を検出する。正本の workflow では照合完了までこの記録は 0 件 |
 
 この節は候補 024 の設計である。実 workflow に対する Red の登録と、公開 Pack での観測は後続で行う。
