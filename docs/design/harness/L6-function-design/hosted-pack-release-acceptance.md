@@ -68,6 +68,12 @@ build と acceptance job は `contents: read` とする。全 acceptance 結果�
 
 workflow run ごとの real Claude CLI process start は OS ごとに最大 4 回とする。各 start の直前に累積予算を確認・予約し、各 invocation に `--max-turns 2` を渡す。5 回目は process を作る前に遮断する。retry や再開で counter を reset しない。累積使用数を確定できない場合は fail closed とする。hosted workflow の初期対象 OS は Windows 1 種とし、Linux は #928 の独立した acceptance 範囲に残す。
 
+### 公開前の 005B と公開後の E4 の起動予算
+
+公開前の Windows run は、upgrade 済み consumer と fresh consumer でそれぞれ work-guard と agent-guard の実 host timeout を測定する。この 005B に 4 起動を割り当てる。公開完了後の E4 (`AT-CANARY-UPGRADE-005`、#2163) は、control が指定した公開済み exact tag と公開記録を照合し、当該 Release の asset を使って独立の run で実施する。両 run にそれぞれ上記の起動予約、OS ごと 4 起動、各起動 `--max-turns 2`、再試行を含む累積上限を適用する。
+
+E4 の順序は旧版での開始、更新後に同じ session を `--resume` する cold、warm 1、warm 2 とする。各起動で Edit と Agent の許可・拒否を実際の tool 結果で確かめる。2 turns 以内に必要な判定がそろわなければ未達として、取得できた証跡を control に返す。計測と終了コードの判定は [L12 の版上げ受入](../../../test-design/harness/L12-consumer-runtime-upgrade-acceptance-test-design.md) に従う。[control 決定](https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/1078#issuecomment-7332878535)
+
 ## 4. Windows acceptance 順序
 
 正確な Pack C2 から候補 release asset 5 点を build する。各 asset と外部 `.consumer.sha256` anchor の SHA-256 を独立に計算する。consumer のどちらかに書き込む前に、完全な asset set、候補 manifest と provenance を解決済みの tag/C2、および独立記録値と照合する。埋め込み metadata だけでは外部 anchor の証明にならない。
