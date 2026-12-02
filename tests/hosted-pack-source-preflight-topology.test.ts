@@ -14,9 +14,11 @@ jobs:
     needs: review
     steps:
       - uses: actions/checkout@v4
-        with: { path: pack }
+        with: { path: pack, fetch-depth: 1 }
       - uses: actions/checkout@v4
-        with: { repository: unison-ai-product/UT-TDD_AGENT-HARNESS, path: source, ref: "\${{ needs.review.outputs.source_sha }}" }
+        with: { repository: unison-ai-product/UT-TDD_AGENT-HARNESS, path: source, ref: "\${{ needs.review.outputs.source_sha }}", fetch-depth: 1 }
+      - run: git -C pack fetch origin "$PACK_C1"
+        env: { PACK_C1: "\${{ needs.review.outputs.pack_c1_sha }}" }
       - shell: bash
         env: { PACK_C1: "\${{ needs.review.outputs.pack_c1_sha }}" }
         run: |
@@ -42,11 +44,33 @@ describe("preflight topology extraction controls", () => {
       packCheckoutPath: "pack",
       sourceCheckoutPath: "source",
       c1Expression: `\${{ needs.review.outputs.pack_c1_sha }}`,
+      checkoutBindings: {
+        pack: { path: "pack", fetchDepth: 1 },
+        source: { path: "source", fetchDepth: 1 },
+      },
+      acquisitionSteps: [
+        {
+          jobId: "verify",
+          stepIndex: 2,
+          body: 'git -C pack fetch origin "$PACK_C1"',
+          shell: "bash",
+        },
+      ],
     });
   });
   it("passes a deleted Git comparison through to the physical mutation test", () => {
     const broken = workflow.replace("git -C source cat-file", "true # cat-file");
     expect(inspectSourcePreflightWorkflow(broken, "push").kind).toBe("ready");
+  });
+  it("preserves explicitly declared full-history checkout mode", () => {
+    const fullHistory = workflow.replaceAll("fetch-depth: 1", "fetch-depth: 0");
+    expect(inspectSourcePreflightWorkflow(fullHistory, "push")).toMatchObject({
+      kind: "ready",
+      checkoutBindings: {
+        pack: { fetchDepth: 0 },
+        source: { fetchDepth: 0 },
+      },
+    });
   });
   it.each([
     workflow.replace("trailers:key=Source-Commit", "trailers:key=Other"),
@@ -59,6 +83,19 @@ describe("preflight topology extraction controls", () => {
     workflow.replace("    needs: build", "    needs: absent"),
     workflow.replace("pack_c1_sha:", "wrong_sha:"),
     workflow.replace("needs.review.outputs.source_sha", "needs.absent.outputs.source_sha"),
+    workflow.replace(
+      "      - shell: bash",
+      "      - run: node source/early.mjs\n      - shell: bash",
+    ),
+    workflow.replace('run: "git rev-parse HEAD"', 'run: "node source/early.mjs"'),
+    workflow.replace(
+      'run: "git rev-parse HEAD"',
+      'run: "git rev-parse HEAD; git fetch origin $PACK_C1"',
+    ),
+    workflow.replace(
+      "      - run: git -C pack fetch",
+      "      - if: false\n        run: git -C pack fetch",
+    ),
   ])("rejects missing, off-path or unsafe gates", (mutated) => {
     expect(inspectSourcePreflightWorkflow(mutated, "push").kind).not.toBe("ready");
   });

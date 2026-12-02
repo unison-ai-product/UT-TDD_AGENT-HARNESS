@@ -4,6 +4,15 @@ import { gitTextRaw } from "./git.ts";
 const template = "docs/templates/github/common/pack-release-acceptance.yml";
 type MapValue = Record<string, unknown>;
 export type PreflightEvent = "push" | "workflow_dispatch";
+type CheckoutBinding = { path: string; ref?: string; fetchDepth: number; stepIndex: number };
+type AcquisitionStep = {
+  jobId: string;
+  stepIndex: number;
+  body: string;
+  shell: "bash";
+  workingDirectory?: string;
+  env: Record<string, string>;
+};
 export type PreflightResult =
   | { kind: "missing-template" | "missing-step" | "invalid-workflow"; detail: string }
   | {
@@ -18,6 +27,8 @@ export type PreflightResult =
       packCheckoutPath: string;
       sourceCheckoutPath: string;
       c1Expression: string;
+      checkoutBindings: { pack: CheckoutBinding; source: CheckoutBinding };
+      acquisitionSteps: AcquisitionStep[];
     };
 
 function object(value: unknown): MapValue {
@@ -44,7 +55,9 @@ function depends(jobs: MapValue, child: string, parent: string, seen = new Set<s
   if (!defaultSuccess(job)) return false;
   return needs(job).some((next) => next === parent || depends(jobs, next, parent, new Set(seen)));
 }
-function checkout(step: MapValue): { path: string; source: boolean; ref: unknown } | undefined {
+function checkout(
+  step: MapValue,
+): { path: string; source: boolean; ref?: string; fetchDepth: number } | undefined {
   if (!defaultSuccess(step) || !/^actions\/checkout@[\w.-]+$/i.test(String(step.uses))) return;
   const withs = object(step.with);
   const dir = withs.path ?? ".";
@@ -56,7 +69,20 @@ function checkout(step: MapValue): { path: string; source: boolean; ref: unknown
     return;
   const repository = String(withs.repository ?? "").toLowerCase();
   if (repository && repository !== "unison-ai-product/ut-tdd_agent-harness") return;
-  return { path: dir, source: Boolean(repository), ref: withs.ref };
+  const depth = withs["fetch-depth"] ?? 1;
+  if (
+    (typeof depth !== "number" && typeof depth !== "string") ||
+    !/^\d+$/.test(String(depth)) ||
+    !Number.isSafeInteger(Number(depth))
+  )
+    return;
+  if (withs.ref !== undefined && typeof withs.ref !== "string") return;
+  return {
+    path: dir,
+    source: Boolean(repository),
+    ref: withs.ref as string | undefined,
+    fetchDepth: Number(depth),
+  };
 }
 function executable(body: string): string {
   return body
@@ -155,11 +181,22 @@ export function inspectSourcePreflightWorkflow(
       other.steps.map(object).some((s) => typeof s.run === "string" && unsafe(s.run))
     )
       return invalid("Node or source can run before preflight in another job");
+    if (
+      depends(jobs, jobId, otherId) &&
+      Array.isArray(other.steps) &&
+      other.steps
+        .map(object)
+        .some((s) => typeof s.run === "string" && /\bgit\b[^\n]*\bfetch\b/.test(executable(s.run)))
+    )
+      return invalid("acquisition in another job is unsupported");
   }
   if (String(step.shell ?? "bash") !== "bash") return invalid("unsupported preflight shell");
   const checkouts = steps
     .slice(0, index)
-    .map(checkout)
+    .map((item, stepIndex) => {
+      const binding = checkout(item);
+      return binding && { ...binding, stepIndex };
+    })
     .filter((x) => x !== undefined);
   const packs = checkouts.filter((x) => !x.source);
   const sources = checkouts.filter((x) => x.source);
@@ -174,6 +211,31 @@ export function inspectSourcePreflightWorkflow(
     return invalid("unsupported action before preflight");
   if (steps.slice(0, index).some((s) => typeof s.run === "string" && unsafe(s.run)))
     return invalid("source or Node runs before preflight");
+  const acquisitionSteps: AcquisitionStep[] = [];
+  for (const [stepIndex, earlier] of steps.slice(0, index).entries()) {
+    if (typeof earlier.run !== "string" || !/\bgit\b[^\n]*\bfetch\b/.test(executable(earlier.run)))
+      continue;
+    if (
+      !defaultSuccess(earlier) ||
+      String(earlier.shell ?? "bash") !== "bash" ||
+      (earlier["working-directory"] !== undefined &&
+        typeof earlier["working-directory"] !== "string")
+    )
+      return invalid("unsupported conditional or shell on acquisition step");
+    const acquisitionEnv = Object.fromEntries(
+      Object.entries(object(earlier.env)).map(([key, value]) => [key, String(value)]),
+    );
+    if (Object.values(acquisitionEnv).some((value) => /\$\{\{\s*secrets\./i.test(value)))
+      return invalid("acquisition step receives a secret");
+    acquisitionSteps.push({
+      jobId,
+      stepIndex,
+      body: earlier.run,
+      shell: "bash",
+      workingDirectory: earlier["working-directory"] as string | undefined,
+      env: acquisitionEnv,
+    });
+  }
   const builds = Object.entries(jobs).filter(
     ([, raw]) =>
       Array.isArray(object(raw).steps) &&
@@ -246,6 +308,21 @@ export function inspectSourcePreflightWorkflow(
     packCheckoutPath: packs[0].path,
     sourceCheckoutPath: sources[0].path,
     c1Expression: c1[0],
+    checkoutBindings: {
+      pack: {
+        path: packs[0].path,
+        ref: packs[0].ref,
+        fetchDepth: packs[0].fetchDepth,
+        stepIndex: packs[0].stepIndex,
+      },
+      source: {
+        path: sources[0].path,
+        ref: sources[0].ref,
+        fetchDepth: sources[0].fetchDepth,
+        stepIndex: sources[0].stepIndex,
+      },
+    },
+    acquisitionSteps,
   };
 }
 
