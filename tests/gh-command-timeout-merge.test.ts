@@ -203,7 +203,11 @@ describe("gh command timeout and prompt controls for PR merge ports", () => {
       seedReview(root);
       const calls: CapturedCall[] = [];
       const exec = spyExecFileSync((call) => {
-        if (call.args[1] === "view") return prView();
+        if (call.args[1] === "view") {
+          return call.args.includes("state,mergeCommit")
+            ? JSON.stringify({ state: "OPEN", mergeCommit: null })
+            : prView();
+        }
         throw Object.assign(new Error("gh merge timed out"), {
           code: "ETIMEDOUT",
           stdout: Buffer.from("Successfully merged PR #465\n"),
@@ -229,6 +233,8 @@ describe("gh command timeout and prompt controls for PR merge ports", () => {
         ),
       ).toHaveLength(2);
       expect(calls.filter((call) => call.args[1] === "merge")).toHaveLength(1);
+      expect(calls.filter(({ args }) => args.includes("state,mergeCommit"))).toHaveLength(1);
+      expect(result.reason).toContain("OPEN");
     } finally {
       removeTestTree(root);
     }
@@ -319,7 +325,7 @@ function runReconciliationCase({
 
 describe("reconciliation after an ambiguous GitHub merge result", () => {
   describe("U-MRGRECON-001: approved direct-parent merge succeeds after timeout", () => {
-    it.fails("a timed-out merge with the approved direct parent succeeds", () => {
+    it("a timed-out merge with the approved direct parent succeeds", () => {
       const { result, receipts, mutations, observations, parentReads } = runReconciliationCase();
       expect(mutations).toHaveLength(1);
       expect(observations).toHaveLength(1);
@@ -352,7 +358,7 @@ describe("reconciliation after an ambiguous GitHub merge result", () => {
 
   describe("U-MRGRECON-002: timed-out merge followed by non-merged state stays failed", () => {
     for (const state of ["OPEN", "CLOSED"]) {
-      it.fails(`a timed-out merge followed by ${state} stays failed`, () => {
+      it(`a timed-out merge followed by ${state} stays failed`, () => {
         const { result, mutations, observations, parentReads } = runReconciliationCase({
           review: { state, mergeCommit: null },
         });
@@ -368,7 +374,7 @@ describe("reconciliation after an ambiguous GitHub merge result", () => {
 
   describe("U-MRGRECON-003: reports both merge and reconciliation failures", () => {
     for (const read of ["review", "commit"] as const) {
-      it.fails(`reports both failures when reading the ${read}`, () => {
+      it(`reports both failures when reading the ${read}`, () => {
         const lookupError = new Error(`${read} lookup failed`);
         const { result, receipts, mutations, observations } = runReconciliationCase({
           [read]: lookupError,
@@ -394,7 +400,7 @@ describe("reconciliation after an ambiguous GitHub merge result", () => {
       ["wrong commit response", { commit: { sha: otherHead, parents: [{ sha: head }] } }],
       ["wrong direct parent", { commit: { sha: mergeCommit, parents: [{ sha: otherHead }] } }],
     ] as const) {
-      it.fails(`refuses reconciliation with ${label}`, () => {
+      it(`refuses reconciliation with ${label}`, () => {
         const { result, mutations, observations } = runReconciliationCase(input);
         expect(mutations).toHaveLength(1);
         expect(observations).toHaveLength(1);
@@ -406,7 +412,7 @@ describe("reconciliation after an ambiguous GitHub merge result", () => {
   });
 
   describe("U-MRGRECON-005: reconciles non-timeout subprocess failure only", () => {
-    it.fails("reconciles a non-timeout subprocess error", () => {
+    it("reconciles a non-timeout subprocess error", () => {
       const mutationError = Object.assign(new Error("merge subprocess exited"), { status: 1 });
       const { result, receipts, mutations, observations } = runReconciliationCase({
         mutationError,
@@ -436,7 +442,7 @@ describe("reconciliation after an ambiguous GitHub merge result", () => {
   });
 
   describe("U-MRGRECON-007: reconciliation uses the requested repository and PR", () => {
-    it.fails("uses the original PR number and repository", () => {
+    it("uses the original PR number and repository", () => {
       const { result, mutations, observations, parentReads } = runReconciliationCase({
         checkTarget: true,
         review: { state: "OPEN", mergeCommit: null },
