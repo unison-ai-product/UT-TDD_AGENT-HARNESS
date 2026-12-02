@@ -158,29 +158,12 @@ function evidenceFindings(assets: PinAsset[]): string[] {
   return findings;
 }
 
-const FETCH_COMMAND = /\b(curl|wget|Invoke-WebRequest|iwr)\b|gh\s+release\s+download/i;
-
 /**
- * 1 つの step の中で、(1) 新しい空 directory を作り、(2) その directory へ pin を使って取得し、
- * (3) その後に digest を照合する順になっているかを判定する。語の有無ではなく順序と変数の対応を見る。
+ * 002: 取得のゼロトラストのうち、構造として決まる 6 項目の違反を列挙する (L7 §5、#2205)。
+ * pin との照合・新しい空 directory への取得・tag だけの取得の拒否は、シェルの意味の判定のため
+ * ここでは見ず、CIUPG-001 の (d)(e) と CIUPG-008 の実行ベースの判定が担う。
+ * zero-trust-download-lint 本体の実行は #1741 の Green 待ち。
  */
-function pinnedFetchInFreshDirectory(run: string): { ok: boolean; variable?: string } {
-  const shell = run.match(/(\w+)=\$\(mktemp\s+-d\)/);
-  const pwsh = run.match(
-    /\$(\w+)\s*=\s*(?:New-Item[^\n]*-ItemType\s+Directory|Join-Path\s+\$env:RUNNER_TEMP)/i,
-  );
-  const created = shell ?? pwsh;
-  const variable = created?.[1];
-  if (!created || !variable) return { ok: false };
-  const start = created.index ?? 0;
-  const pin = run.indexOf("canary10-pin.json", start);
-  const out = run.slice(start).search(new RegExp(`--out\\s+"?\\$\\{?${variable}\\b`));
-  const compare = run.search(/(sha256sum|shasum)\s+(-a\s*256\s+)?-c\b|Get-FileHash/i);
-  const ok = pin >= 0 && out >= 0 && compare >= 0 && start + out < compare && pin < compare;
-  return { ok, variable };
-}
-
-/** 002: 取得のゼロトラストの違反を列挙する (zero-trust-download-lint 自体の実行は #1741 の Green 待ち)。 */
 function zeroTrustFindings(text: string): string[] {
   const findings: string[] = [];
   const workflow = parseWorkflow(text);
@@ -195,19 +178,8 @@ function zeroTrustFindings(text: string): string[] {
     }
     if (/\blatest\b/i.test(run) || /releases\/latest/.test(run)) findings.push("uses latest");
   }
-  const runList = steps.map((s) => s.run ?? "");
-  const fresh = runList.map(pinnedFetchInFreshDirectory);
-  if (!fresh.some((result) => result.ok)) {
-    findings.push("no pinned fetch into a fresh directory followed by a digest comparison");
-  }
-  for (const [index, run] of runList.entries()) {
-    const variable = fresh[index]?.variable;
-    for (const line of run.split("\n")) {
-      if (!FETCH_COMMAND.test(line)) continue;
-      const writesToFresh =
-        variable !== undefined && new RegExp(`\\$\\{?${variable}\\b`).test(line);
-      if (!writesToFresh) findings.push(`download outside the fresh directory: ${line.trim()}`);
-    }
+  if (!steps.some((step) => JSON.stringify(step).includes("canary10-pin.json"))) {
+    findings.push("no step references the pin fixture");
   }
   const levels = [
     workflow.permissions,
@@ -228,7 +200,7 @@ function zeroTrustFindings(text: string): string[] {
   return findings;
 }
 
-const NO_PINNED_FETCH = "no pinned fetch into a fresh directory followed by a digest comparison";
+const NO_PIN_STEP = "no step references the pin fixture";
 const DOLLAR = "$";
 const GOOD_WORKFLOW = [
   "name: release-upgrade",
@@ -298,33 +270,8 @@ describe("issue #2169 precondition: the checks themselves are sound (independent
     }
     const tokenOnly = `${GOOD_WORKFLOW}\n      - run: echo ${DOLLAR}{{ secrets.GITHUB_TOKEN }}`;
     expect(zeroTrustFindings(tokenOnly)).not.toContain("uses an extra secret");
-    const noCompare = GOOD_WORKFLOW.replace(
-      ' && (cd "$dir" && sha256sum -c pinned.sha256)',
-      " && echo sha256 digest ok",
-    );
-    expect(zeroTrustFindings(noCompare)).toContain(NO_PINNED_FETCH);
-    const tagOnly = GOOD_WORKFLOW.replace(/--pin \S+ /, "--tag v4.0.0-canary.10 ");
-    expect(zeroTrustFindings(tagOnly)).toContain(NO_PINNED_FETCH);
-    const reused = GOOD_WORKFLOW.replace("dir=$(mktemp -d)", "dir=./assets");
-    expect(zeroTrustFindings(reused)).toContain(NO_PINNED_FETCH);
-    const keywordsOnly = GOOD_WORKFLOW.replace(
-      /- run: .*$/m,
-      "- run: echo tests/fixtures/release-upgrade/canary10-pin.json RUNNER_TEMP && curl -o ./assets/asset https://example.invalid/asset && echo Get-FileHash",
-    );
-    const keywordFindings = zeroTrustFindings(keywordsOnly);
-    expect(keywordFindings).toContain(NO_PINNED_FETCH);
-    expect(keywordFindings.some((f) => f.startsWith("download outside the fresh directory"))).toBe(
-      true,
-    );
-    const compareFirst = GOOD_WORKFLOW.replace(
-      /- run: .*$/m,
-      '- run: dir=$(mktemp -d) && sha256sum -c pinned.sha256 && node scripts/fetch-pinned-assets.mjs --pin tests/fixtures/release-upgrade/canary10-pin.json --out "$dir"',
-    );
-    expect(zeroTrustFindings(compareFirst)).toContain(NO_PINNED_FETCH);
-    const otherDirectory = `${GOOD_WORKFLOW}\n      - run: curl -o ./other/asset https://example.invalid/asset`;
-    expect(
-      zeroTrustFindings(otherDirectory).some((f) => f.startsWith("download outside the fresh")),
-    ).toBe(true);
+    const noPin = GOOD_WORKFLOW.replace("canary10-pin.json", "other.json");
+    expect(zeroTrustFindings(noPin)).toContain(NO_PIN_STEP);
     const bracketToken = `${GOOD_WORKFLOW}\n      - run: echo ${DOLLAR}{{ secrets["GITHUB_TOKEN"] }}`;
     expect(zeroTrustFindings(bracketToken)).not.toContain("uses an extra secret");
   });
