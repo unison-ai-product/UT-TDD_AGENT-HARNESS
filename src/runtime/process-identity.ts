@@ -2,13 +2,13 @@
 // 契約: docs/design/harness/L6-function-design/snapshot-runner-lock.md §11 の前提と §14 の 4。
 // 同じ process に対して、生きている間ずっと同じ startToken を返す (正規化した値)。
 // Windows は CIM の CreationDate、Linux は /proc/<pid>/stat の starttime、その他は `ps -o lstart=`。
-// timeout は 5 秒、再試行しない。観測できないときは "query_failed"、process が無いときは null。
+// timeout は 15 秒 (設計 §14 の 4)、再試行しない。観測できないときは "query_failed"、process が無いときは null。
 
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import type { ProcessObservation } from "./snapshot-runner-lock.ts";
 
-const TIMEOUT_MS = 5_000;
+const TIMEOUT_MS = 15_000;
 
 /** /proc/<pid>/stat の starttime (22 番目の値)。comm に空白や括弧が入っても最後の ')' から数える。 */
 export function linuxStartTimeFromStat(stat: string): string | null {

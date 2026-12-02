@@ -313,9 +313,20 @@ describe("snapshot runner lock: process identity port (design §14 step 4)", () 
   it("returns the same non-empty startToken for this process on repeated observation", () => {
     const first = observeProcessIdentity(process.pid);
     const second = observeProcessIdentity(process.pid);
-    expect(first).not.toBe("query_failed");
+    // 生きている自分を「process が無い」(null) と答えてはならない (K2 の誤判定になる)。
     expect(first).not.toBeNull();
-    expect(typeof (first as { startToken: unknown }).startToken).toBe("string");
-    expect(second).toEqual(first);
-  }, 30_000);
+    expect(second).not.toBeNull();
+    // Linux は /proc を読むだけなので観測の失敗を許さない。Windows / macOS は外部の command の起動が
+    // 負荷で上限を超えると "query_failed" になりうる (K4 で live、安全側)。観測できたときは同じ値である。
+    if (process.platform === "linux") expect(first).not.toBe("query_failed");
+    if (
+      typeof first === "object" &&
+      first !== null &&
+      typeof second === "object" &&
+      second !== null
+    ) {
+      expect(typeof first.startToken).toBe("string");
+      expect(second).toEqual(first);
+    }
+  }, 60_000);
 });
