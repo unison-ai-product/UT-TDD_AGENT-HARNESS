@@ -45,6 +45,13 @@ A4 D5 (#1168、#2040) は `src/lint/backfill-pairing.ts` と `src/lint/forward-c
 4. [既存の oracle 退役手順 §6.5](oracle-test-citation-trace.md#65-工程-2-pr) に従い、正式宣言とテストの ID 引用を先に同じ非実装 PR で外す。対応する意味の行き先と、どの PLAN assertion を退役させたかを記録する。
 5. 先行変更の main CI が揃った後、承認済みのソースとテスト本体を後続 PR で取り除き、`DEFERRED_LINTS`、repository-read roster、参照する規範文書を同期する。旧監査記録は履歴として参照可能にする。削除後 main で L14 監査、参照解決、Windows と Linux の CI を確かめる。
 
+### 4.1 手順2の照合条件
+
+- **個別合流。** 元作業の Issue・route・exact HEAD と、合流先 layer・パス・義務を特定する。合流 PR には元作業から辿れる関係、承認された exact HEAD と base、main の取り込み commit を求める。対象 revision に必要な差分と設計・テスト設計の双方向参照があり、その義務を検証する assertion が同じ revision の実行記録で合格したとき、証拠が揃う。合流が別 PR の場合は元作業と合流 PR をそれぞれの revision に結び付ける。実行記録には検証名または oracle ID と run・job を残す。PR の green 表示だけでは assertion の実行を確認できない。
+- **条件付き Reverse と局所完結。** Reverse が必要なら、対象の実装と対象層の Reverse に相互の参照を求める。局所補正は `local_impl_only` として、同じ Issue・route・exact HEAD に、変更範囲、影響しうる上位の箇所、Reverse が不要な具体的理由を紐付ける。base と審査対象の比較、および該当する差分やテストの証跡から、L1/L3/L4–L6 の意味、受入条件、外部契約、運用手順の不変を確認する。根拠を欠く場合は当該義務を未接合とする。条件を満たす局所完結は audit に記録する。[requirements v1.2 §6.8.8](../../../governance/ut-tdd-agent-harness-requirements_v1.2.md) · [Forward の discovery 手順](../../../process/forward/overview.md)
+- **用語と先送り。** 追加が必要な用語は、対象の正本用語集のパスと revision で当該定義を確認する。先送りは対象の担当 Issue と送り先、残る義務を記録し、その義務を追跡中とする。後続作業は元の対象と残る義務を結び直し、個別合流と同じ証拠を揃えてから完了とする。
+- **L14 へ渡す証拠。** 対象ごとに実在する合流正例と、同じ対象の証拠を一つずつ誤接続・欠落させた負例の実行結果を確認する。未接合の場合は担当 Issue と欠けている根拠を明記し、手順3の付け替え条件を満たすまで追跡する。
+
 ## 5. 検証契約
 
 | 機能 | Signature | pre | post | invariant | oracle |
