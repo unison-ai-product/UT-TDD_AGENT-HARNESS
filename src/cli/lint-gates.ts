@@ -3,6 +3,7 @@ import { registerAutofixCommands } from "./autofix.ts";
 import { registerCodeSizeCommands } from "./code-size.ts";
 import { registerDocSplitCommands } from "./doc-split.ts";
 import { registerPrivacyScanCommands } from "./privacy-scan.ts";
+import { registerRegenerateCommands } from "./regenerate.ts";
 
 /** Repository lint gates that own a CLI group, registered in their former `cli.ts` order. */
 export function registerLintGateCommands(program: Command): void {
@@ -10,4 +11,5 @@ export function registerLintGateCommands(program: Command): void {
   registerPrivacyScanCommands(program);
   registerCodeSizeCommands(program);
   registerAutofixCommands(program);
+  registerRegenerateCommands(program);
 }

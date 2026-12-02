@@ -341,7 +341,7 @@ describe("AT-DIST-003 published provenance collector", () => {
     }
   });
 
-  it.fails("admits only the exact published release and downloads all five official assets before the first setup", () => {
+  it("admits only the exact published release and downloads all five official assets before the first setup", () => {
     const input = candidateFixture();
     try {
       invoke(input);
@@ -388,6 +388,11 @@ describe("AT-DIST-003 published provenance collector", () => {
     {
       name: "a self-consistent caller record and assets for a fake exact tag",
       options: { callerTag: "v0.2.0-canary.99" },
+      reason: "publish-record-tag-not-exact",
+    },
+    {
+      name: "an explicit canary.2 request whose independent release is for another tag",
+      options: { callerTag: "v0.2.0-canary.2" },
       reason: "publish-record-tag-not-exact",
     },
     {
@@ -486,7 +491,7 @@ describe("AT-DIST-003 published provenance collector", () => {
   ];
 
   for (const { name, options, reason, readsComment, readsAsset } of rejections) {
-    it.fails(`rejects ${name} before setup or evidence writes`, () => {
+    it(`rejects ${name} before setup or evidence writes`, () => {
       const input = candidateFixture(options);
       try {
         const actualReason = invoke(input);

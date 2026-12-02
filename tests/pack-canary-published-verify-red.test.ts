@@ -226,7 +226,7 @@ describe("AT-DIST-003 published tag continuity in clean-restart verification", (
       if (fixture) removeCanaryFixtureTree(fixture.root);
     });
 
-    it.fails("preserves install evidence across clean restart only for the installed exact tag", () => {
+    it("preserves install evidence across clean restart only for the installed exact tag", () => {
       if (!fixture) throw new Error("canary fixture is missing");
       const { consumerRoot, releaseDir, alternateCwd, wrapper } = fixture;
       const { recordPath, evidencePath, expectedEvidence } = input;
@@ -324,6 +324,35 @@ describe("AT-DIST-003 published tag continuity in clean-restart verification", (
         [localWrapper, "doctor", "--setup-smoke"],
         expect.objectContaining({ cwd: realpathSync.native(alternateCwd) }),
       );
+      expect(
+        execFileSync("git", ["config", "--get", "remote.origin.url"], {
+          cwd: consumer,
+          encoding: "utf8",
+          windowsHide: true,
+        }).trim(),
+      ).toBe("https://github.com/example/canary-consumer.git");
+      const cliCalls = run.mock.calls.filter(
+        ([command, args]) => command === process.execPath && args[0] === localWrapper,
+      );
+      const mergeCalls = cliCalls.filter(([, args]) => args.slice(1, 3).join(" ") === "pr merge");
+      expect(mergeCalls).toHaveLength(2);
+      for (const [index, [, , options]] of cliCalls.entries()) {
+        const environment = options.env ?? {};
+        expect(environment.GIT_ALLOW_PROTOCOL).toBe("file");
+        if (index === cliCalls.indexOf(mergeCalls[1])) {
+          expect(environment.GIT_CONFIG_COUNT).toBe("1");
+          expect(environment.GIT_CONFIG_KEY_0).toEqual(
+            expect.stringMatching(/^url\.file:.*\.insteadOf$/),
+          );
+          expect(environment.GIT_CONFIG_VALUE_0).toBe(
+            "https://github.com/example/canary-consumer.git",
+          );
+        } else {
+          expect(environment.GIT_CONFIG_COUNT).toBeUndefined();
+          expect(environment.GIT_CONFIG_KEY_0).toBeUndefined();
+          expect(environment.GIT_CONFIG_VALUE_0).toBeUndefined();
+        }
+      }
       const verified = JSON.parse(readFileSync(evidencePath, "utf8"));
       expect(verified).toMatchObject({
         ...expectedEvidence,
@@ -331,6 +360,9 @@ describe("AT-DIST-003 published tag continuity in clean-restart verification", (
         closed_review_stub: true,
       });
       expect(verified.asset_sha256).toEqual(expectedEvidence.asset_sha256);
+      expect(verified.smoke_transcript).toContainEqual(
+        expect.objectContaining({ label: "pr-merge-gate-closed-stub", exit_code: 0 }),
+      );
     }, 600_000);
   });
 });

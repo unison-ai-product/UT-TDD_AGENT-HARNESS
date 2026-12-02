@@ -25,7 +25,7 @@ import {
   type Operation,
   type RuntimeIdentity,
 } from "./cli-session-evidence.ts";
-import { killProcessTree } from "./hook-host-runner.ts";
+import { killProcessTree, waitForGroupGone } from "./hook-host-runner.ts";
 
 export type { CliSessionEvaluation, CliSessionEvidence };
 export { evaluateCliSessionEvidence };
@@ -197,16 +197,21 @@ function runBounded(command: string[], ctx: RunContext): Promise<BoundedOutcome>
       clearTimeout(timer);
       resolve({ output, exitCode: timedOut ? null : exitCode, timedOut });
     };
+    // 時間切れのときは、子の close だけでなく、孫まで含む process group が消えてから返す
+    // (L7 010 の「子と孫が残らない」。SIGKILL の配送は非同期で、子の close が孫の終了より先に来ることがある)。
+    const finishAfterTree = (exitCode: number | null): void => {
+      void waitForGroupGone(child.pid).then(() => finish(exitCode));
+    };
     const timer = setTimeout(() => {
       timedOut = true;
       if (child.pid !== undefined) killProcessTree(child.pid);
-      setTimeout(() => finish(null), 2000).unref();
+      setTimeout(() => finishAfterTree(null), 2000).unref();
     }, ctx.outerTimeoutMs);
     child.stdout?.on("data", (chunk: Buffer) => {
       output += chunk.toString("utf8");
     });
     child.on("error", () => finish(null));
-    child.on("close", (code) => finish(code));
+    child.on("close", (code) => (timedOut ? finishAfterTree(code) : finish(code)));
   });
 }
 
