@@ -159,13 +159,13 @@ formatStallSection(result: StallLoadResult) => string[]
 - `items` があれば `formatStallLines(items)` の行をそのまま並べる。
 - `stale = true` のときは、先頭に `stalls: stale snapshot (fetchedAt=<ISO>)` の 1 行を足す (空の `items` のときも)。
 
-### 8.2 GitHub の取得と変換 (`src/handover/stall-inputs.ts`)
+### 8.2 GitHub の取得と変換 (取得は `src/handover/stall-inputs.ts`、変換は `src/handover/stall-snapshot.ts`)
 
 2 つの関数に分ける。**取得** `fetchGithubSnapshot(runners, slug, timing) => StallGithubSnapshot` は、GraphQL と REST の runner (`graphql(query, variables, timeoutMs)`、`rest(path, timeoutMs)`) を呼んで応答を集める。**変換** `toGithubSnapshot(raw) => StallGithubSnapshot` は、集めた応答 (`raw` = PR と Issue の node、push event の一覧、base ref ごとの必須 check 名) を `StallPr` / `StallIssue` にする純粋関数。runner の既定は `gh api` (`ghCommandEnv` を通す) で、全体の予算 (`timing.timeoutMs`) の残りを 1 回ごとの呼び出しに渡す。
 
 取得の規則 (途中までのデータを返さず、不完全なら throw する。不完全なスナップショットを完全として扱わない):
 
-- OPEN の PR 全件: 番号の一覧を cursor で最後まで辿り、20 件ずつの alias の 1 クエリで詳細を取る。1 クエリ内の接続 (labels) が 1 ページに収まらない PR は不完全として throw。
+- OPEN の PR 全件: 詳細の fragment を付けた単一の一覧クエリ (`pullRequests(states: OPEN, first: 25, after: $cursor)`) を cursor で最後まで辿る (番号の一覧と詳細の 2 段にしない。呼び出し回数を 30 秒の予算に収めるため。2026-12-01 の実測)。各 PR の接続 (labels、status check の contexts) が 1 ページに収まらないものは不完全として throw。
 - コメント (PR・Issue 共通): 最新 100 件を取り、`hasPreviousPage` が真なら `before` cursor で古い方を最後まで辿る (全件を取る)。1 つの対象で 5 ページ (500 件) を超えたら throw (古い未返信の依頼を黙って落とさない)。
 - OPEN の Issue: GraphQL の issue search (`repo:<owner>/<name> is:issue is:open "lane-request"`) で、コメントに `lane-request` を含むものだけを取る。全件のコメントを取ると OPEN の Issue 286 件で約 8 秒かかり、予算を食う (2026-12-01 の実測)。search は title・body・comments を検索するので、取得後に §6 の印を parse して絞る (余分な一致は誤検出にならない)。
 - ページ数の上限 (番号の一覧・search とも 5 ページ、1 ページ 100 件) を超える、または 1 回でも失敗・予算切れなら throw。
@@ -176,7 +176,7 @@ formatStallSection(result: StallLoadResult) => string[]
 
 - `headSha` = PR の現在の head の oid。`state`、`isDraft`、`mergeable`、`labels` (名前の配列)、`createdAt` は応答の値。
 - `readyAt` = 最新の `ReadyForReviewEvent` の `createdAt`。無ければ `createdAt`。
-- `headChangedAt` = **現在の head の oid に対応づけられる**更新の時刻だけを使う。(a) `afterCommit.oid` が現在の head の `HeadRefForcePushedEvent` の `createdAt`、(b) `payload.head` が現在の head で `payload.ref` が PR の head の branch (`refs/heads/<headRefName>`) の PushEvent の `created_at`。該当が複数あれば遅い方。該当が無ければ `null` (§4 の注のとおり `data_incomplete` にし、`committedDate`・`updatedAt`・check suite の作成時刻で代用しない。check suite は SHA 単位で、別の branch への push と共有されうるため、現在の head の更新と対応づけられない)。
+- `headChangedAt` = **現在の head の oid に対応づけられる**更新の時刻だけを使う。(a) `afterCommit.oid` が現在の head の `HeadRefForcePushedEvent` の `createdAt`、(b) `payload.head` が現在の head で `payload.ref` が PR の head の branch (`refs/heads/<headRefName>`) の PushEvent の `created_at`。該当が複数あれば遅い方。ただし選んだ更新が、**その branch について分かっているすべての更新** ((a) と (b) の対象外のものも含む、現在以外の head への force push と PushEvent) の中で最新でなければ `null` とする (repository events は 30 秒〜6 時間遅れうる。T-120m に H1 へ force push、T-60m に H2 へ force push、T-10m に H1 へ通常 push で戻した場合に、最後の PushEvent が未反映なら過去の H1 宛てイベントを選んで 120 分と誤表示するのを防ぐ。遅延を取り切れる証拠は無いので、最新と確認できない更新は採用せず `data_incomplete` にする)。該当が無ければ `null` (§4 の注のとおり `data_incomplete` にし、`committedDate`・`updatedAt`・check suite の作成時刻で代用しない。check suite は SHA 単位で、別の branch への push と共有されうるため、現在の head の更新と対応づけられない)。
 - `requiredChecks` = 必須 check 名の集合 (上の取得の和集合) を基準にする。応答の check (`CheckRun.name`、`StatusContext.context`) のうち、その名前に一致するものを必須の check として見る。`headSha` は**応答の commit の oid** (現在の head と異なれば、§4 のとおり `merge-waiting` の根拠にならない)。`allSuccess` は、必須の名前の集合が 1 件以上あり、**そのすべて**に一致する check が応答にあって成功 (`CheckRun` の conclusion が `SUCCESS`、`StatusContext` の state が `SUCCESS`) のとき真。1 件でも未報告 (応答に無い) ・未完了・失敗なら偽。必須の名前の集合が空 (読めない・設定が無い) なら偽。`completedAt` は一致した必須 check の完了時刻 (`CheckRun.completedAt`、`StatusContext.createdAt`) の最大で、1 件でも時刻が無ければ `null`。同じ名前の check が複数あれば、最も遅い完了のものを使う。
 - `comments` は取得した全件 (`author.login`、`createdAt`、`body`。古い順)。
 - Issue は OPEN のものだけを `StallIssue` にする。search で絞るため、`lane-request` を含まない Issue は `issues` に入らない (印が無いので `lane-unanswered` の対象にもならない)。
@@ -186,7 +186,7 @@ repo の記録 (`readReviewRecords`) は、`.ut-tdd/review/requests/*.json` と 
 ## 9. 実装の配線 (Green 側。契約の範囲外のものは触れない)
 
 1. `src/handover/stall-detection.ts` (純粋関数、`formatStallLines`)。実装済み (#2109)。
-2. `src/handover/stall-load.ts` (`loadStalls`、`formatStallSection`。§8.1) と `src/handover/stall-inputs.ts` (`gh` の取得、`toGithubSnapshot`、port の組み立て。§8.2)。
+2. `src/handover/stall-load.ts` (`loadStalls`、`formatStallSection`。§8.1) と `src/handover/stall-inputs.ts` (`gh` の取得、port の組み立て。§8.2) と `src/handover/stall-snapshot.ts` (応答から入力への純粋な変換 `toGithubSnapshot`。§8.2。ファイルの行数ゲートのため取得と分ける)。
 3. `renderSessionStartDigest` の `[1/4 runtime-signals]` に、post-merge backstop の行の次に `formatStallSection` の行を足す。`selectSessionStartDigest` は `stalls` (注入した結果) を入力で受け取り、無ければ (`:memory:` の DB と `externalObservationsStatus === "not_checked"` を除き) `stallLoader(repoRoot, nowMs)` を 1 回呼ぶ (post-merge backstop と同じ形。`stallLoader` の既定は `loadStalls` を実 port で呼ぶ関数で、test が差し替えられる入力にする)。優先は 注入した `stalls` > `not_checked` / `:memory:` (取得しない) > `stallLoader`。`not_checked` のときは `  stalls: not checked` の 1 行を、`EXTERNAL_OBSERVATIONS_NOT_CHECKED` の末尾に足す。SessionStart の実経路 (`src/cli.ts`) は CANDIDATE-U-SSOBS-001 (SessionStart は GitHub を呼ばない) のため常に `not_checked` を渡し、`stalls: not checked` と表示する (滞留の検出で SessionStart に GitHub 取得を持ち込まない)。取得して表示するのは、明示的に `loadStalls` を呼ぶ側である。`roadmap next` (FR-082) は同じ `loadStalls` と `formatStallSection` を呼ぶ (FR-082 の Green の範囲)。
 4. §lane 間の依頼 (`docs/governance/operating-rules-delegation-routing.md`) に、§6 の印の 1 行を足す。
 5. `docs/governance/candidates/v4-roadmap/trace/AC_COVERAGE.md` の AC-099 行を、実装の PR で更新する。
@@ -198,5 +198,5 @@ repo の記録 (`readReviewRecords`) は、`.ut-tdd/review/requests/*.json` と 
 | Q1 | `lane:<name>` ラベルの付与率 (低いと `ready-no-request` の担当が `unassigned` ばかりになる) | 実装の前に実測する。`unassigned` でも一覧には出すので検出は損なわれない |
 | Q2 | 30 分 2 つの仮の値 (#1465 で確定) | 名前付き定数で注入可能。確定したら表を改訂する |
 | Q3 | FLAG 後に新 head が出ない状態 | §1 の範囲外。FR-083 の改訂が必要なら別 Issue |
-| Q4 | 180 分の `STALL_CACHE_MAX_AGE_MIN`。push event (REST の events) は直近 300 件・90 日までしか遡れない | 実測で見直す。遡れない PR の `headChangedAt` は `null` で `data_incomplete` として一覧に出る (検出は損なわれず、経過だけが分からない) |
+| Q4 | 180 分の `STALL_CACHE_MAX_AGE_MIN`。push event (REST の events) は直近 300 件・90 日までしか遡れない | 実測で見直す。遡れない PR、events が未反映で最新と確認できない PR の `headChangedAt` は `null` で `data_incomplete` として一覧に出る (検出は損なわれず、経過だけが分からない) |
 | Q5 | issue search の索引の遅れ。投稿直後のコメントが検索に出るまでの時間は保証されない | 遅れた分は一覧への出現が遅れる (PR は search を使わず全件取得するので影響しない)。Issue で取りこぼしが実測されたら、PR と同じ全件取得に戻す |
