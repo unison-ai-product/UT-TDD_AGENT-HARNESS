@@ -11,7 +11,7 @@ created: 2026-12-01
 issue: 2098
 ---
 
-> **L6 contract marker**: `validateSchemaRegistry(registry)`、`readRecord(input)`、`writeRecord(input, io)`、`checkWritableBump(prev, next, deps)`、`startUpgrade(input, gate)`、`startRollback(input, gate)` は unit-test-granularity contract である (未実装の目標契約。実装は本書の凍結後)。置き場は `src/records/schema-compat.ts` (純粋関数。file・`process`・時刻に触れない)。登録簿は tracked の `docs/governance/record-schema-registry.json`、その読み込みの adapter は `src/records/schema-compat-io.ts`。oracle は `docs/test-design/harness/L7-record-schema-compat-test-design.md` の候補 ID `CANDIDATE-U-RECSCHEMA-001`〜 が固定する。
+> **L6 contract marker**: `validateSchemaRegistry(registry)`、`readRecord(input)`、`writeRecord(input, io)`、`checkWritableBump(prev, next, deps)`、`startUpgrade(input, gate)`、`startRollback(input, gate)` は unit-test-granularity contract である (未実装の目標契約。実装は本書の凍結後)。置き場は `src/records/schema-compat.ts` (純粋関数。file・`process`・時刻に触れない)。登録簿は tracked の `docs/governance/record-schema-registry.json`、その読み込みの adapter は `src/records/schema-compat-io.ts`。oracle は `docs/test-design/harness/L7-record-schema-compat-test-design.md` の`U-RECSCHEMA-001`〜`023` が固定する。実 repo の `CANDIDATE-U-RECSCHEMA-024` は登録簿の Green 後に有効にする。
 
 # 構造化正本の記録の版互換と rollback の限界 — 関数設計 (issue #2098、親 #530、UTV4-FR-079 / UTV4-AC-095)
 

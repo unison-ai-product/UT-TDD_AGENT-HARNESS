@@ -212,7 +212,7 @@ advisor への相談 (2026-11-13、`ut-tdd advisor --decision implementation`、
 - consumer の実際の guard と記録 hook の全体の所要を、負荷時に同じ run で測る (bootstrap、2 つ目の node、hook 本体、I/O)。60 秒を超える値が出たら本書を改訂する。
 - 方式 C (入口を軽くする) は、上の計測で phase ごとの所要が分かってから、issue #1057 の対応方針 2 として別に切り出す。
 - consumer の `hook work-guard` が git の失敗で exit 1 になり、Claude で拒否になること (§2。source の shim は通す) を、source の shim の扱いにそろえるかの判断。予算とは別の論点なので、別 Issue で扱う。
-- 既存の consumer は、setup の confirm を経た上書きで新しい予算を受け取る。移行の仕組みは作らない。Pack のリリースノートで知らせる。
+- 既存の consumer への予算の反映は `guard-timeout-upgrade-migration.md` で扱う (#2091)。setup の confirm を経た上書きに加え、版上げ (in-place upgrade) の既存の移行が guard の標準登録の timeout を移す。Pack のリリースノートでも知らせる。
 
 ## 11. canary.9 の Pack consumer SessionStart (#1938)
 
