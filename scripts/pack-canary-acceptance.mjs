@@ -21,6 +21,7 @@ import { tmpdir } from "node:os";
 export const CANARY_TAG = "v0.2.0-canary.2";
 export const AGENT_E2E_TAG = "v0.2.0-canary.7";
 const CANARY_ISSUE_NUMBER = 418;
+const CANARY_CONSUMER_ORIGIN = "https://github.com/example/canary-consumer.git";
 export const PACK_RELEASE_PREFIX =
   "https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS-Pack/releases/tag/";
 export const SOURCE_ISSUE_PREFIX =
@@ -720,7 +721,7 @@ export function main(argv = process.argv.slice(2), deps = {}) {
   runProductGit(run, consumerRoot, ["init", "--quiet"]);
   runProductGit(run, consumerRoot, ["config", "user.email", "canary@example.invalid"]);
   runProductGit(run, consumerRoot, ["config", "user.name", "Canary acceptance"]);
-  runProductGit(run, consumerRoot, ["remote", "add", "origin", "https://github.com/example/canary-consumer.git"]);
+  runProductGit(run, consumerRoot, ["remote", "add", "origin", CANARY_CONSUMER_ORIGIN]);
   writeFileSync(join(consumerRoot, "README.md"), "# Isolated canary consumer\n", { flag: "wx" });
   runProductGit(run, consumerRoot, ["add", "--", "README.md"]);
   runProductGit(run, consumerRoot, ["commit", "--quiet", "-m", "canary consumer baseline"]);
@@ -830,8 +831,10 @@ export function verifyWrongAnchorDenial(
   }
 }
 
-function runProductGit(run, consumerRoot, args) {
-  const child = run("git", args, { cwd: consumerRoot, encoding: "utf8", windowsHide: true });
+function runProductGit(run, cwd, args, timeout) {
+  const child = run("git", args, {
+    cwd, encoding: "utf8", windowsHide: true, ...(timeout === undefined ? {} : { timeout }),
+  });
   if (child.error || child.status !== 0)
     throw new Error(`consumer-git-failed:${args[0]}:${child.error?.message ?? child.stderr ?? child.status}`);
   return (child.stdout ?? "").trim();
@@ -870,6 +873,7 @@ function verifySmoke(parsed, { now, run }) {
       !existsSync(active.bundle_path) || !existsSync(active.entry_path))
     throw new Error("consumer-runtime-activation-not-local");
   const auditRoot = mkdtempSync(join(tmpdir(), "ut-canary-audit-"));
+  const offlineOrigin = join(auditRoot, "offline-origin.git");
   const isolatedHome = join(auditRoot, "home");
   const binDir = join(auditRoot, "bin");
   mkdirSync(isolatedHome, { recursive: true });
@@ -898,6 +902,10 @@ function verifySmoke(parsed, { now, run }) {
     LOCALAPPDATA: join(auditRoot, "localappdata"),
     CODEX_HOME: join(auditRoot, "codex-home"),
     UT_TDD_SKIP_UPDATE_CHECK: "1",
+    GIT_ALLOW_PROTOCOL: "file",
+    GIT_CONFIG_COUNT: "1",
+    GIT_CONFIG_KEY_0: `url.${pathToFileURL(offlineOrigin).href}.insteadOf`,
+    GIT_CONFIG_VALUE_0: CANARY_CONSUMER_ORIGIN,
     NODE_OPTIONS: `--import=${pathToFileURL(auditModule).href}`,
     UT_TDD_CANARY_ACCESS_LOG: accessLog,
     UT_TDD_CLAUDE_BIN: reviewProviders.claudeCommand,
@@ -923,6 +931,9 @@ function verifySmoke(parsed, { now, run }) {
     return { child, output };
   };
   try {
+    // Seed only this closed smoke with the exact installed consumer commit.
+    runProductGit(run, auditRoot, ["init", "--bare", "--quiet", offlineOrigin], 30_000);
+    runProductGit(run, offlineOrigin, ["fetch", "--no-tags", consumerRoot, `${evidence.consumer_head}:refs/heads/main`], 30_000);
     runCli("doctor-setup-smoke", ["doctor", "--setup-smoke"]);
     runCli("doctor-consumer-profile", ["doctor", "--profile", "consumer-setup-smoke"]);
     const authoringDocument = readFileSync(join(consumerRoot, "docs", "design", "canary-function-spec.md"));

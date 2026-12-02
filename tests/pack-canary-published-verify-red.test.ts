@@ -324,6 +324,13 @@ describe("AT-DIST-003 published tag continuity in clean-restart verification", (
         [localWrapper, "doctor", "--setup-smoke"],
         expect.objectContaining({ cwd: realpathSync.native(alternateCwd) }),
       );
+      expect(
+        execFileSync("git", ["config", "--get", "remote.origin.url"], {
+          cwd: consumer,
+          encoding: "utf8",
+          windowsHide: true,
+        }).trim(),
+      ).toBe("https://github.com/example/canary-consumer.git");
       const verified = JSON.parse(readFileSync(evidencePath, "utf8"));
       expect(verified).toMatchObject({
         ...expectedEvidence,
@@ -331,6 +338,9 @@ describe("AT-DIST-003 published tag continuity in clean-restart verification", (
         closed_review_stub: true,
       });
       expect(verified.asset_sha256).toEqual(expectedEvidence.asset_sha256);
+      expect(verified.smoke_transcript).toContainEqual(
+        expect.objectContaining({ label: "pr-merge-gate-closed-stub", exit_code: 0 }),
+      );
     }, 600_000);
   });
 });
