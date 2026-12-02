@@ -46,13 +46,17 @@ const stockGuards = [
 ] as const;
 
 // Guard timeouts that published Packs wrote (L6 guard-timeout-upgrade-migration): canary.7 to canary.10
-// wrote the old default 5 (#1057); canary.11 wrote 60. Only an entry whose whole stock shape still
-// carries one of these values is treated as Pack-generated. A user-set value never matches.
-const publishedBootstrapTimeoutSeconds = [5, 60] as const;
+// wrote the old default 5 (#1057); canary.11 wrote 60 with the previous bootstrap and the latest message.
+// Only an entry whose whole stock shape still carries one of these published combinations is treated
+// as Pack-generated. A user-set value, or a combination no Pack wrote, never matches.
 const legacyTimeoutSeconds = 5;
+const oldDefaultTimeoutSeconds = 5;
+const canary11TimeoutSeconds = 60;
 
 const migrations = stockGuards.flatMap(([id, matcher, legacyMessages, bootstrapMessages]) => {
   const current = guardBootstrapHookArgs(id);
+  const previous = previousGuardBootstrapHookArgs(id);
+  const latestMessage = bootstrapMessages[bootstrapMessages.length - 1] ?? "";
   const priorHook = (statusMessage: string, timeout: number, shape: Record<string, unknown>) => ({
     matcher,
     hooks: [{ type: "command", command: "node", statusMessage, timeout, ...shape }],
@@ -77,16 +81,18 @@ const migrations = stockGuards.flatMap(([id, matcher, legacyMessages, bootstrapM
     }),
     next: next(message),
   }));
-  // Every bootstrap a published Pack generated, plus the current one at the old timeout, is
-  // rewritten to the current registration. An entry that already equals it is left untouched.
-  const bootstrap = bootstrapMessages.flatMap((message) =>
-    [current, previousGuardBootstrapHookArgs(id)].flatMap((args) =>
-      publishedBootstrapTimeoutSeconds.map((timeout) => ({
-        prior: priorHook(message, timeout, { args, onFailure: "block" }),
-        next: next(message),
-      })),
+  // canary.8 to canary.10 (previous bootstrap, 5) and the current bootstrap at the old default
+  // (accepted since #2101), under either agent-guard message; then canary.11 (previous bootstrap,
+  // 60) under the latest message only.
+  const bootstrap = [
+    ...bootstrapMessages.flatMap((message) =>
+      [current, previous].map((args) => ({ message, args, timeout: oldDefaultTimeoutSeconds })),
     ),
-  );
+    { message: latestMessage, args: previous, timeout: canary11TimeoutSeconds },
+  ].map(({ message, args, timeout }) => ({
+    prior: priorHook(message, timeout, { args, onFailure: "block" }),
+    next: next(message),
+  }));
   return [...legacy, ...bootstrap].filter(
     ({ prior, next: target }) => !isDeepStrictEqual(prior, target),
   );
