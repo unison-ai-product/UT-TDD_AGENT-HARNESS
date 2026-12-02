@@ -1,7 +1,10 @@
 import {
+  FAIL_FAST_IF_CLASSIFY,
+  FAIL_FAST_NEEDS,
   githubExpression,
   harnessAggregateSteps,
   harnessLaneEvidenceSteps,
+  harnessSelectionSteps,
   LINUX_FULL_REGRESSION_ENV,
 } from "./github-ci-windows-shard.ts";
 
@@ -165,6 +168,11 @@ export function sourceAggregateSteps(): object[] {
   );
 }
 
+/** 集約 job の末尾に任意で置ける、fail-fast の summary・選択案の記録・結果の受け入れの step (canary.13、#2072)。 */
+export function sourceAggregateSelectionSteps(): object[] {
+  return [...harnessSelectionSteps()];
+}
+
 export function sourceRequiredSteps(
   jobs: Record<string, unknown>,
   validStep: (value: unknown) => boolean,
@@ -284,12 +292,16 @@ export function sourceLinuxPolicyProblems(
         : null;
     // harness-check-static だけが job の permissions を持つ。FR-081 の `roadmap check` が親 Issue の
     // 存在を GITHUB_TOKEN で読むため `issues: read` を足す (PO 承認済み 2026-12-01)。他の権限は足さない。
+    // harness-check-linux だけが、fail-fast の needs と if を組で任意に持てる (L6 ci-unit-selection §10.1)。
+    const failFast = name === "harness-check-linux" && job?.if === FAIL_FAST_IF_CLASSIFY;
     const expectedKeys =
       name === "classify"
         ? ["runs-on", "outputs", "steps"]
         : name === "harness-check-static"
           ? ["runs-on", "needs", "permissions", "steps"]
-          : ["runs-on", "needs", "steps"];
+          : failFast
+            ? ["runs-on", "needs", "steps", "if"]
+            : ["runs-on", "needs", "steps"];
     const permissionsValid =
       name !== "harness-check-static" ||
       JSON.stringify(canonicalPermissions(job?.permissions)) ===
@@ -309,7 +321,7 @@ export function sourceLinuxPolicyProblems(
         detail: `jobs.${name}.steps must be an array of mappings`,
       });
     }
-    if (job.if !== undefined) {
+    if (job.if !== undefined && !failFast) {
       problems.push({
         job: name,
         reason: "forbidden_job_level_lane_skip",
@@ -336,7 +348,9 @@ export function sourceLinuxPolicyProblems(
         ? !!outputs &&
           Object.keys(outputs).length === 1 &&
           outputs.lane === ["$", "{{ steps.classify.outputs.lane }}"].join("")
-        : needs?.length === 1 && needs[0] === "classify";
+        : failFast
+          ? JSON.stringify(needs) === JSON.stringify(["classify", ...FAIL_FAST_NEEDS])
+          : needs?.length === 1 && needs[0] === "classify";
     const manifestMatches =
       JSON.stringify(input.semantic(steps)) ===
       JSON.stringify(input.semantic(input.manifests[name]));

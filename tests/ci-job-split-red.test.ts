@@ -166,7 +166,12 @@ describe("Issue #1981 Red: harness-check Linux job split", () => {
     ]) {
       const job = workflow.jobs[jobId];
       if (!job) throw new Error(`precondition: split job missing: ${jobId}`);
-      expect(job.needs).toEqual(["classify"]);
+      // fail-fast (L6 ci-unit-selection §10.1): 回帰の job だけは、軽量 2 単位の結果を待つ needs も持つ
+      expect(job.needs).toEqual(
+        jobId === "harness-check-linux"
+          ? ["classify", "harness-check-pr-discipline", "harness-check-static"]
+          : ["classify"],
+      );
       expect((job.steps ?? []).some((step) => step.if?.includes("steps.classify"))).toBe(false);
     }
     expect(JSON.stringify(workflow.jobs)).not.toMatch(/outputs\.lane\s*!=/);

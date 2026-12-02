@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parse as parseYaml } from "yaml";
 import {
+  sourceAggregateSelectionSteps,
   sourceAggregateSteps,
   sourceLinuxPolicyProblems,
   sourceLinuxStepManifests,
@@ -11,6 +12,7 @@ import {
 export { REQUIRED_AGGREGATE_COMMAND } from "./github-ci-linux-split.ts";
 
 import {
+  FAIL_FAST_IF,
   githubExpression,
   harnessLaneEvidenceSteps,
   runtimeLegShapeProblems,
@@ -457,6 +459,15 @@ function sourceFailCloseSemantic(value: unknown): unknown {
   );
 }
 
+// 集約 job の step は、正準の列か、その末尾に fail-fast の summary・選択案の記録・結果の受け入れ (canary.13) を足した列だけが正しい。
+function aggregateStepsMatch(steps: unknown): boolean {
+  const actual = JSON.stringify(canonicalSemantic(sourceFailCloseSemantic(steps)));
+  const base = sourceAggregateSteps();
+  return [base, [...base, ...sourceAggregateSelectionSteps()]].some(
+    (expected) => actual === JSON.stringify(canonicalSemantic(expected)),
+  );
+}
+
 function checkLaneSkipSafety(input: {
   legs: readonly (WorkflowJob | null)[];
   doc: GithubWorkflowDoc;
@@ -467,7 +478,7 @@ function checkLaneSkipSafety(input: {
     const name = RUNTIME_LEGS[index];
     for (const detail of runtimeLegShapeProblems(name, leg))
       pushViolation({ ...input, reason: "missing_runtime_leg", detail });
-    if (leg.if !== undefined) {
+    if (leg.if !== undefined && leg.if !== FAIL_FAST_IF) {
       pushViolation({
         violations: input.violations,
         doc: input.doc,
@@ -700,8 +711,7 @@ function checkRuntimeAggregate(input: {
       Array.isArray(aggregate.steps) && aggregate.steps.every(workflowStep) ? aggregate.steps : [];
     const failCloseDisabled =
       ![undefined, false].includes(aggregate["continue-on-error"] as undefined | false) ||
-      JSON.stringify(canonicalSemantic(sourceFailCloseSemantic(aggregateSteps))) !==
-        JSON.stringify(canonicalSemantic(sourceAggregateSteps()));
+      !aggregateStepsMatch(aggregateSteps);
     for (const leg of failCloseDisabled ? AGGREGATE_LEGS : []) {
       pushViolation({
         violations: input.violations,
