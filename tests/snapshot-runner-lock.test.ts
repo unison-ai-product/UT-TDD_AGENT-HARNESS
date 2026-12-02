@@ -1,6 +1,10 @@
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { linuxStartTimeFromStat, observeProcessIdentity } from "../src/runtime/process-identity.ts";
+import {
+  linuxStartTimeFromStat,
+  observeLinuxIdentity,
+  observeProcessIdentity,
+} from "../src/runtime/process-identity.ts";
 import {
   acquireSnapshotLock,
   classifySnapshotLockClaim,
@@ -308,6 +312,32 @@ describe("snapshot runner lock: process identity port (design §14 step 4)", () 
     fields[19] = "987654";
     expect(linuxStartTimeFromStat(`42 (node (x) y) ${fields.join(" ")}`)).toBe("987654");
     expect(linuxStartTimeFromStat("42 node S 1")).toBeNull();
+  });
+
+  it("fails the Linux observation instead of dropping an unreadable or empty boot_id", () => {
+    const stat = `42 (node) S ${Array.from({ length: 18 }, (_, i) => String(i + 4)).join(" ")} 999`;
+    const reader =
+      (boot: string | Error) =>
+      (path: string): string => {
+        if (path === "/proc/42/stat") return stat;
+        if (boot instanceof Error) throw boot;
+        return boot;
+      };
+    const ok = observeLinuxIdentity(42, reader("b-1
+"));
+    expect(ok).toEqual({ pid: 42, startToken: "linux:b-1:999" });
+    // 成功 → 失敗: 同じ process の token が変わらず、観測の失敗 (K4 で live) になる。
+    expect(
+      observeLinuxIdentity(42, reader(Object.assign(new Error("EACCES"), { code: "EACCES" }))),
+    ).toBe("query_failed");
+    expect(observeLinuxIdentity(42, reader("  
+"))).toBe("query_failed");
+    // 失敗 → 成功: 読めたときは元と同じ token に戻る。
+    expect(observeLinuxIdentity(42, reader("b-1"))).toEqual(ok);
+    const missing = (path: string): string => {
+      throw Object.assign(new Error(path), { code: "ENOENT" });
+    };
+    expect(observeLinuxIdentity(42, missing)).toBeNull();
   });
 
   it("returns the same non-empty startToken for this process on repeated observation", () => {

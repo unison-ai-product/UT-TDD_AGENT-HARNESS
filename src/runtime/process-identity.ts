@@ -23,21 +23,30 @@ export function linuxStartTimeFromStat(stat: string): string | null {
   return value !== undefined && /^[0-9]+$/.test(value) ? value : null;
 }
 
-function observeLinux(pid: number): ProcessObservation {
+export type ReadText = (path: string) => string;
+const readText: ReadText = (path) => readFileSync(path, "utf8");
+
+/**
+ * Linux の identity。startToken は boot_id と starttime から作る。boot_id が読めない・空のときは
+ * 観測の失敗 (query_failed) にする。空文字で代用すると、同じ生存 process の token が読めたときと
+ * 読めないときで変わり、他者が K3 で stale と誤判定する (PR #2182 r1 の FLAG)。
+ */
+export function observeLinuxIdentity(pid: number, read: ReadText = readText): ProcessObservation {
   let stat: string;
   try {
-    stat = readFileSync(`/proc/${pid}/stat`, "utf8");
+    stat = read(`/proc/${pid}/stat`);
   } catch (error) {
     return (error as { code?: string }).code === "ENOENT" ? null : "query_failed";
   }
   const start = linuxStartTimeFromStat(stat);
   if (start === null) return "query_failed";
-  let boot = "";
+  let boot: string;
   try {
-    boot = readFileSync("/proc/sys/kernel/random/boot_id", "utf8").trim();
+    boot = read("/proc/sys/kernel/random/boot_id").trim();
   } catch {
-    // boot_id が読めない環境では starttime だけで識別する。
+    return "query_failed";
   }
+  if (boot === "") return "query_failed";
   return { pid, startToken: `linux:${boot}:${start}` };
 }
 
@@ -76,6 +85,6 @@ export function observeProcessIdentity(
 ): ProcessObservation {
   if (!Number.isInteger(pid) || pid <= 0) return null;
   if (platform === "win32") return observeWindows(pid);
-  if (platform === "linux") return observeLinux(pid);
+  if (platform === "linux") return observeLinuxIdentity(pid);
   return observePs(pid);
 }
