@@ -99,17 +99,18 @@ function conflictReason(conflicts: readonly BaselineConflict[]): string {
 
 /** `git diff -M --name-status -z` の出力から、rename の旧 path と新 path を含む path 一覧を得る。 */
 function changedPaths(repoRoot: string, from: string, to: string): string[] {
-  const tokens = execFileSync(
-    "git",
-    ["-C", repoRoot, "diff", "-M", "--name-status", "-z", from, to],
-    {
+  let output: string;
+  try {
+    output = execFileSync("git", ["-C", repoRoot, "diff", "-M", "--name-status", "-z", from, to], {
       encoding: "utf8",
       windowsHide: true,
       stdio: ["ignore", "pipe", "pipe"],
-    },
-  )
-    .split("\0")
-    .filter((token) => token !== "");
+      timeout: GIT_TIMEOUT_MS.local,
+    });
+  } catch (error) {
+    return rethrowGitTimeout(error, "diff");
+  }
+  const tokens = output.split("\0").filter((token) => token !== "");
   const paths: string[] = [];
   for (let i = 0; i < tokens.length; ) {
     const count = /^[RC]/.test(tokens[i]) ? 2 : 1;

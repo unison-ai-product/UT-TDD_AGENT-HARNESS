@@ -17,7 +17,7 @@ import { heavyAfterAll, heavyBeforeAll } from "./support/hook-bounds.ts";
 // U-RVMG-2191: `ut-tdd pr merge` の git 呼び出しの timeout と段階進捗 (Issue #2191)。
 const injected = vi.hoisted(() => ({
   /** この subcommand の呼び出しで ETIMEDOUT を投げる。 */
-  timeoutOn: "" as "" | "fetch" | "worktree-add" | "merge-tree" | "commit-tree",
+  timeoutOn: "" as "" | "fetch" | "diff" | "worktree-add" | "merge-tree" | "commit-tree",
   /** timeout を投げる前に本物の呼び出しを実行する (途中まで進んだ checkout の再現)。 */
   runBeforeTimeout: false,
   calls: [] as { sub: string; timeout: unknown }[],
@@ -110,6 +110,7 @@ describe.sequential("review merge gate git timeout and progress (U-RVMG-2191)", 
 
   it.each([
     ["fetch", "fetch"],
+    ["diff", "diff"],
     ["merge-tree", "merge_tree"],
     ["commit-tree", "commit_tree"],
     ["worktree-add", "worktree_add"],
@@ -134,6 +135,7 @@ describe.sequential("review merge gate git timeout and progress (U-RVMG-2191)", 
     runMerge(fixture);
     const timeoutOf = (sub: string) => injected.calls.find((call) => call.sub === sub)?.timeout;
     expect(timeoutOf("fetch")).toBe(120_000);
+    expect(timeoutOf("diff")).toBe(60_000);
     expect(timeoutOf("worktree-add")).toBe(300_000);
     expect(timeoutOf("merge-tree")).toBe(60_000);
     expect(timeoutOf("commit-tree")).toBe(60_000);
