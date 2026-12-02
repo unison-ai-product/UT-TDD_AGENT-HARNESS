@@ -13,6 +13,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
+import { runHookReadOnlyGit } from "../git/hook-read-only-git.ts";
 import { ghCommandEnv } from "../github/gh-command.ts";
 import type { StallCache, StallGithubSnapshot, StallLoadPorts } from "./stall-load.ts";
 import {
@@ -222,7 +223,7 @@ function runGhRest(path: string, timeoutMs: number): unknown {
 
 function repositorySlug(repoRoot: string): RepositorySlug {
   const remote = String(
-    execFileSync("git", ["-C", repoRoot, "remote", "get-url", "origin"], {
+    runHookReadOnlyGit(["-C", repoRoot, "remote", "get-url", "origin"], {
       encoding: "utf8",
       timeout: 10_000,
       windowsHide: true,

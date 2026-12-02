@@ -16,8 +16,10 @@ import {
 import { formatStallSection, type StallLoadResult } from "../src/handover/stall-load.ts";
 import { type HarnessDb, openHarnessDb } from "../src/state-db/index.ts";
 import { migrate } from "../src/state-db/migration.ts";
+import { removeTestTree } from "./support/temp-tree.ts";
 
 const opened: HarnessDb[] = [];
+const roots: string[] = [];
 
 function memoryDb(): HarnessDb {
   const value = openHarnessDb(":memory:");
@@ -33,11 +35,13 @@ function fileDb(): { db: HarnessDb; root: string } {
   const db = openHarnessDb(join(root, ".ut-tdd", "harness.db"), { repoRoot: root });
   migrate(db);
   opened.push(db);
+  roots.push(root);
   return { db, root };
 }
 
 afterEach(() => {
   for (const database of opened.splice(0)) database.close();
+  for (const root of roots.splice(0)) removeTestTree(root);
 });
 
 const STALLED: StallLoadResult = {

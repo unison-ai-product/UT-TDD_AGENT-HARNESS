@@ -109,6 +109,7 @@ const nonGitFindingsByFile: Record<string, readonly string[]> = {
   "src/github/change-lane.ts": ["binding:node:child_process"],
   "src/github/git-diff.ts": ["binding:node:child_process"],
   "src/github/guard-commit-range.ts": ["binding:node:child_process"],
+  "src/handover/stall-inputs.ts": ["binding:execFileSync", "binding:node:child_process"],
   "src/lint/autofix-io.ts": ["binding:node:child_process", "nonliteral:spawnSync:unresolved"],
   "src/lint/branch-kind.ts": ["binding:node:child_process"],
   "src/lint/bun-final-retirement.ts": ["binding:node:child_process"],
