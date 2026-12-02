@@ -55,7 +55,7 @@ canary の番号は予定で、修理の canary が挟まれば後ろへずれ�
 
 ## 工程の進み具合と着手条件
 
-工程ごとの現在地 (状態・親 Issue・子 Issue の open / closed の件数) は、手で保守する表ではなく `ut-tdd roadmap status` の出力で見る。工程・親 Issue・出口の条件の正本は [`docs/governance/roadmap.json`](../roadmap.json) で、`ut-tdd roadmap check` が検査する (UTV4-FR-081)。2026-11-25 時点で表に書いていた個別の状態の記述は、この参照に置き換えた (履歴は git の履歴にある)。
+工程ごとの現在地 (状態・親 Issue・子 Issue の open / closed の件数) は、手で保守する表ではなく `ut-tdd roadmap status` の出力で見る。工程・親 Issue・出口の条件の正本は [`docs/governance/roadmap.json`](../../roadmap.json) で、`ut-tdd roadmap check` が検査する (UTV4-FR-081)。2026-11-25 時点で表に書いていた個別の状態の記述は、この参照に置き換えた (履歴は git の履歴にある)。
 
 **親 Issue の段への割り当て (2026-11-25)**: 2026-11-25 に、top-level の親 Issue 18 件へ、回収する工程を割り当てた (各 Issue に control のコメント「回収する段の割り当て」で記録)。② = #108・#958。③ = #961・#224・#1528。⑤ = #109・#873・#875・#1084。#1141 は worktree の事故の分が ③ の着手条件、残りが ⑤。⑥ = #530・#134・#793・#876・#588。⑦ = #877。⑧ = #1142。⑨ = #766。段が来るまで、子 Issue は新しく着手しない。
 

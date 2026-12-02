@@ -29,8 +29,8 @@ function commandProblem(argv: string[], catalog: Catalog): string | null {
   if (head === "node") {
     const relative =
       second !== undefined &&
-      !/^(?:[A-Za-z]:|[/])/.test(second) &&
-      !second.split(/[/]/).includes("..");
+      !/^(?:[A-Za-z]:|[/\\])/.test(second) &&
+      !second.split(/[/\\]/).includes("..");
     return relative && catalog.fileExists(second)
       ? null
       : `node の file が repo の相対 path として実在しない: ${second ?? "(なし)"}`;

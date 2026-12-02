@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { isAbsolute, join, relative, resolve } from "node:path";
 import type { Command } from "commander";
 import { GH_COMMAND_TIMEOUT_MS, ghCommandEnv } from "../github/gh-command.ts";
 import {
@@ -107,6 +107,17 @@ function markdownFiles(dir: string): string[] {
   });
 }
 
+/** repo の中にある通常の file か (repo の外を指す path とディレクトリは false)。 */
+function isRepoFile(root: string, path: string): boolean {
+  const rel = relative(resolve(root), resolve(root, path));
+  if (rel === "" || rel.startsWith("..") || isAbsolute(rel)) return false;
+  try {
+    return statSync(resolve(root, path)).isFile();
+  } catch {
+    return false;
+  }
+}
+
 /** repo から catalog を組み立てる (宣言された検査 ID・CLI の command 名・file の有無・npm scripts)。 */
 export function buildRepoCatalog(root: string, cliCommands: string[]): Catalog {
   const docs = [join(root, ACCEPTANCE_LEDGER), ...markdownFiles(join(root, "docs/test-design"))]
@@ -118,7 +129,7 @@ export function buildRepoCatalog(root: string, cliCommands: string[]): Catalog {
   return {
     oracleIds: collectDeclaredCheckIds(docs),
     cliCommands: new Set(cliCommands),
-    fileExists: (path) => existsSync(join(root, path)),
+    fileExists: (path) => isRepoFile(root, path),
     npmScripts: new Set(Object.keys(pkg.scripts ?? {})),
   };
 }
@@ -181,9 +192,14 @@ export function registerRoadmapCommands(program: Command): void {
         process.stdout.write(
           `roadmap status: snapshot=${o.snapshot ?? "-"} stale=${String(o.stale)} fetchedAt=${o.fetchedAt ?? "-"}\n`,
         );
+        const cond = (list: unknown[]) =>
+          (list as { kind: string; id?: string; argv?: string[] }[])
+            .map((c) => (c.kind === "oracle" ? c.id : (c.argv ?? []).join(" ")))
+            .join(", ") || "-";
         for (const s of o.stages)
           process.stdout.write(
-            `${s.id} parent=#${s.parent_issue} lane=${s.lane} open=${s.open ?? "?"} closed=${s.closed ?? "?"}\n`,
+            `${s.id} parent=#${s.parent_issue} lane=${s.lane} open=${s.open ?? "?"} closed=${s.closed ?? "?"}\n` +
+              `  depends_on=${(s.depends_on ?? []).join(", ") || "-"} entry=${cond(s.entry ?? [])} exit=${cond(s.exit ?? [])}\n`,
           );
         for (const v of result.violations ?? [])
           process.stdout.write(`${v.code} ${v.stage ?? "-"} ${v.path}: ${v.detail}\n`);
