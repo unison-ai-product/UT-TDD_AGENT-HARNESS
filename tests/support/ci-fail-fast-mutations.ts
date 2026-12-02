@@ -132,6 +132,17 @@ export function failFastMutations(): Record<string, Workflow> {
     const step = j["lightweight-fail-fast-gate"]?.steps?.[0];
     if (step) step.run = `if false; then\n  gh run cancel ${ex("github.run_id")}\nfi`;
   }, gate);
+  out["gate: github-script cancels another run (the id only starts with this run id)"] = nj((j) => {
+    const step = j["lightweight-fail-fast-gate"]?.steps?.[0];
+    if (step) {
+      delete step.run;
+      step.uses = "actions/github-script@v7";
+      (step as unknown as { with: unknown }).with = {
+        script:
+          "await github.rest.actions.cancelWorkflowRun({ owner: context.repo.owner, repo: context.repo.repo, run_id: context.runId * 10 + 6 });",
+      };
+    }
+  }, gate);
   out["gate: github-script only mentions the cancel API in a comment"] = nj((j) => {
     const step = j["lightweight-fail-fast-gate"]?.steps?.[0];
     if (step) {

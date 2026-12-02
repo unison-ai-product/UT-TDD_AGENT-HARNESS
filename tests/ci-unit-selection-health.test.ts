@@ -103,6 +103,9 @@ describe("Issue #2115 Red: fixture の健全性と既存の挙動の固定", () 
         ),
       );
     expect(withPrior("exit 1 # stop")).toContain("admission_step_not_run");
+    expect(withPrior("exit 1; node --version")).toContain("admission_step_not_run");
+    expect(withPrior("node --version; exit 1")).toContain("admission_step_not_run");
+    expect(withPrior("node --version && echo ok")).toEqual([]);
     expect(withPrior("if false; then\n  exit 1\nfi")).toEqual([]);
     const bad: Record<string, Parameters<typeof installStep>[2]> = {
       "echo only": { name: "admit", run: "echo ci-unit-selection" },

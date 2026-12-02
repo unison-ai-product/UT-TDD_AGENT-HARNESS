@@ -32,7 +32,13 @@ type StepJob = {
   "continue-on-error"?: unknown;
 };
 type ExecInfo = { status: number; calls: string[][]; summary: string };
-const EXTERNAL = /(^|[ ;&|(])(node|npm|npx|bun|git)[ ]/;
+/** 外部 command (node など) は実行せず成功を返す関数に置換し、shell の制御フロー (exit・if・&&・||) は実際に評価する。 */
+const EXTERNAL_STUBS = ["node", "npm", "npx", "bun", "git"]
+  .map(
+    (n) => `${n}() { return 0; }
+`,
+  )
+  .join("");
 const RUN_ID = "12345";
 const execCache = new Map<string, ExecInfo>();
 /** `${{ ... }}` を、評価対象の run の値に束縛する (needs の結果、event、run id)。 */
@@ -69,16 +75,23 @@ const context = { runId: ${RUN_ID}, repo: { owner: "o", repo: "r" } };
     const cached = execCache.get(key);
     if (cached) return cached;
     const r = spawnSync(process.execPath, ["-e", wrapper], { encoding: "utf8" });
-    const called = (r.stdout ?? "").includes(`"run_id":${RUN_ID}`);
+    // stub が受け取った呼び出しを構造化して読み、run_id をそのまま (完全一致で照合できる形で) 返す
+    const line = (r.stdout ?? "").split(/\r?\n/).find((l) => l.startsWith("CALLS:"));
+    let received: { run_id?: unknown }[] = [];
+    try {
+      received = line ? (JSON.parse(line.slice("CALLS:".length)) as { run_id?: unknown }[]) : [];
+    } catch {
+      received = [];
+    }
     const info = {
       status: r.status ?? 1,
-      calls: called ? [["run", "cancel", RUN_ID]] : [],
+      calls: received.map((a) => ["run", "cancel", String(a.run_id)]),
       summary: "",
     };
     execCache.set(key, info);
     return info;
   }
-  if (!st.run || st.uses || EXTERNAL.test(st.run)) return none;
+  if (!st.run || st.uses) return none;
   const env = Object.fromEntries(
     Object.entries({
       ...((parsed as unknown as { env?: Record<string, unknown> }).env ?? {}),
@@ -92,7 +105,7 @@ const context = { runId: ${RUN_ID}, repo: { owner: "o", repo: "r" } };
   const dir = mkdtempSync(join(tmpdir(), "ffx-"));
   const summaryPath = join(dir, "summary.md");
   writeFileSync(summaryPath, "");
-  const script = `gh() { printf 'GH'; for a in "$@"; do printf '\t%s' "$a"; done; printf '\n'; }\n${bindValue(st.run, event, known)}`;
+  const script = `${EXTERNAL_STUBS}gh() { printf 'GH'; for a in "$@"; do printf '\t%s' "$a"; done; printf '\n'; }\n${bindValue(st.run, event, known)}`;
   const r = spawnSync(
     bashExecutable,
     ["--noprofile", "--norc", "-e", "-o", "pipefail", "-c", script],
