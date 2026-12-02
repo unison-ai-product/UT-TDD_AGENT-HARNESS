@@ -41,7 +41,7 @@ describe("preflight topology extraction controls", () => {
       event,
       packCheckoutPath: "pack",
       sourceCheckoutPath: "source",
-      c1Expression: "${{ needs.review.outputs.pack_c1_sha }}",
+      c1Expression: `\${{ needs.review.outputs.pack_c1_sha }}`,
     });
   });
   it("passes a deleted Git comparison through to the physical mutation test", () => {
