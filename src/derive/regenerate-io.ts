@@ -3,8 +3,16 @@
  * 実 repo から作り、書き込みは output の file だけに限る。git の stage / commit には触れない。
  */
 
-import { type Dirent, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import {
+  type Dirent,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  writeFileSync,
+} from "node:fs";
+import { dirname, isAbsolute, join, relative } from "node:path";
 import { GENERATORS } from "./generators.ts";
 import type {
   CommandSurface,
@@ -25,8 +33,21 @@ function isInside(path: string): boolean {
   );
 }
 
+/** 存在する最も深い祖先の実体 path が root の実体の内側か (symlink / junction で外へ出ない)。 */
+function escapesRoot(root: string, path: string): boolean {
+  if (!isInside(path)) return true;
+  let probe = join(root, path);
+  while (!existsSync(probe)) {
+    const parent = dirname(probe);
+    if (parent === probe) return true;
+    probe = parent;
+  }
+  const rel = relative(realpathSync(root), realpathSync(probe));
+  return rel.startsWith("..") || isAbsolute(rel);
+}
+
 function readText(root: string, path: string): string | null {
-  if (!isInside(path)) return null;
+  if (!isInside(path) || escapesRoot(root, path)) return null;
   try {
     return readFileSync(join(root, path), "utf8");
   } catch {
@@ -108,6 +129,7 @@ export function buildRegenerateInput(root: string, cli: CommandSurface["cli"]): 
   return {
     registry: loadRegistry(root),
     read: (path) => readText(root, path),
+    escapes: (path) => escapesRoot(root, path),
     generators: GENERATORS,
     commandSurface: commandSurface(root, cli),
     scan: trackedMarkdown(root),
@@ -117,7 +139,7 @@ export function buildRegenerateInput(root: string, cli: CommandSurface["cli"]): 
 export function makeRegenerateIo(root: string): RegenerateIo {
   return {
     writeFile: (path, text) => {
-      if (!isInside(path))
+      if (escapesRoot(root, path))
         throw new Error(`regenerate: refusing to write outside the repo: ${path}`);
       const full = join(root, path);
       mkdirSync(dirname(full), { recursive: true });

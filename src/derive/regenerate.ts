@@ -29,6 +29,8 @@ export interface CommandSurface {
 export interface RegenerateInput {
   registry: RegisteredEntry[];
   read: (path: string) => string | null;
+  /** 実体 path (symlink / junction の先) が repo 外に出るか。注入しなければ検査しない。 */
+  escapes?: (path: string) => boolean;
   generators: Record<string, Generator>;
   commandSurface: CommandSurface;
   scan: { path: string; head: string }[];
@@ -106,7 +108,7 @@ export function parseDerivedMarker(head: string): MarkerParse {
   if (!line.includes("編集禁止")) return { kind: "candidate-no-forbid" };
   const id = /\| id=(\S+) \|/.exec(line)?.[1];
   const generator = /\| generator=(\S+@\d+) \|/.exec(line)?.[1];
-  const digest = /\| source_digest=sha256:([0-9a-f]{64})(?![0-9a-f])/.exec(line)?.[1];
+  const digest = /\| source_digest=sha256:([0-9a-f]{64})(?= \|)/.exec(line)?.[1];
   if (!line.includes("ut-tdd:derived v1 |") || !id || !generator || !digest)
     return { kind: "identity-invalid" };
   return { kind: "complete", id, generator, digest };
@@ -138,10 +140,14 @@ function isInvalidPath(path: string): boolean {
     path.startsWith("/") ||
     path.includes("\\") ||
     /^[A-Za-z]:/.test(path) ||
-    path.split("/").includes("..") ||
+    path.split("/").some((part) => part === ".." || part === "." || part === "") ||
     path.startsWith(".ut-tdd/") ||
     path.startsWith("node_modules/")
   );
+}
+
+function generatorOf(input: RegenerateInput, name: string): Generator | undefined {
+  return Object.hasOwn(input.generators, name) ? input.generators[name] : undefined;
 }
 
 function entryFindings(input: RegenerateInput): Finding[] {
@@ -153,11 +159,14 @@ function entryFindings(input: RegenerateInput): Finding[] {
   for (const entry of input.registry) {
     if (EXECUTION_FIELDS.some((field) => field in entry))
       findings.push({ rule: "derived-multiple-commands", subject: entry.id });
-    if ([entry.output, ...entry.sources].some(isInvalidPath))
+    if (
+      [entry.output, ...entry.sources].some(isInvalidPath) ||
+      [entry.output, ...entry.sources].some((path) => input.escapes?.(path) === true)
+    )
       findings.push({ rule: "derived-path-invalid", subject: entry.id });
     if ((outputs.get(entry.output) ?? 0) > 1)
       findings.push({ rule: "derived-duplicate-output", subject: entry.output });
-    if (input.generators[entry.generator] === undefined)
+    if (generatorOf(input, entry.generator) === undefined)
       findings.push({ rule: "derived-generator-unknown", subject: entry.id });
     if (entry.sources.some((source) => input.read(source) === null))
       findings.push({ rule: "derived-source-missing", subject: entry.id });
@@ -202,7 +211,7 @@ interface Built {
 }
 
 function build(input: RegenerateInput, entry: RegisteredEntry, findings: Finding[]): Built | null {
-  const generate = input.generators[entry.generator];
+  const generate = generatorOf(input, entry.generator);
   const sources = readSources(input, entry);
   if (generate === undefined || sources === null) return null;
   const first = generate(sources);

@@ -15,17 +15,25 @@ interface CheckStep {
   jobId: string;
   job: Json;
   step: Json;
+  args: string;
 }
+type Workflow = { name: string; text: string };
 
 const AGGREGATE_JOB = "harness-check";
-const REGEN_COMMAND = /(?:ut-tdd|src\/cli\.ts)\s+regenerate\b([^\n]*)/;
+const REGEN_COMMAND =
+  /^(?:[A-Za-z_]\w*=\S*\s+)*(?:ut-tdd|(?:node|bun|tsx)\s+\S*src\/cli\.ts|npx\s+ut-tdd)\s+regenerate(?=\s|$)(.*)$/;
+const COMMAND_SPLIT = /&&|\|\||;|\|/;
+const CHECK_FLAG = /(?:^|\s)--check(?![\w-])/;
+const ONLY_FLAG = /(?:^|\s)--only(?![\w-])/;
 const RESULT_REF = /^\$\{\{\s*needs\.([\w-]+)\.result\s*\}\}$/;
 const ALWAYS = /^(?:\$\{\{\s*always\(\)\s*\}\}|always\(\))$/;
 const SWALLOW = /(?:\|\|\s*(?:true|:|exit\s+0)|;\s*(?:true|:)\s*$|\bset\s+\+e\b)/m;
 
 const asRecord = (value: unknown): Json =>
   value !== null && typeof value === "object" && !Array.isArray(value) ? (value as Json) : {};
-const truthy = (value: unknown): boolean => value === true || value === "true";
+/** 未指定か明示的な false だけを「失敗を伝える」とみなす (式・true は fail-closed で検出する)。 */
+const isFalse = (value: unknown): boolean =>
+  value === undefined || value === false || value === "false";
 
 function steps(job: Json): Json[] {
   return Array.isArray(job.steps) ? job.steps.map(asRecord) : [];
@@ -42,10 +50,22 @@ function needsOf(job: Json): string[] {
   return typeof job.needs === "string" ? [job.needs] : [];
 }
 
-function regenSteps(workflows: { name: string; text: string }[]): {
-  checks: CheckStep[];
-  writes: CheckStep[];
-} {
+/** run の script から ut-tdd regenerate の呼び出しの引数を取り出す (コメント・引用符内・継続行を考慮)。 */
+function regenInvocations(run: string): string[] {
+  const found: string[] = [];
+  const joined = run.replace(/\\\r?\n/g, " ");
+  for (const line of joined.split("\n")) {
+    if (line.trim().startsWith("#")) continue;
+    const bare = line.replace(/"[^"]*"|'[^']*'/g, '""');
+    for (const segment of bare.split(COMMAND_SPLIT)) {
+      const match = REGEN_COMMAND.exec(segment.trim().replace(/^[({]\s*/, ""));
+      if (match) found.push(match[1] ?? "");
+    }
+  }
+  return found;
+}
+
+function regenSteps(workflows: Workflow[]): { checks: CheckStep[]; writes: CheckStep[] } {
   const checks: CheckStep[] = [];
   const writes: CheckStep[] = [];
   for (const workflow of workflows) {
@@ -53,27 +73,27 @@ function regenSteps(workflows: { name: string; text: string }[]): {
     for (const [jobId, raw] of Object.entries(jobs)) {
       const job = asRecord(raw);
       for (const step of steps(job)) {
-        const match = typeof step.run === "string" ? REGEN_COMMAND.exec(step.run) : null;
-        if (!match) continue;
-        const target = /(?:^|\s)--check(?![\w-])/.test(match[1] ?? "") ? checks : writes;
-        target.push({ workflow: workflow.name, jobId, job, step });
+        for (const args of typeof step.run === "string" ? regenInvocations(step.run) : []) {
+          const target = CHECK_FLAG.test(args) ? checks : writes;
+          target.push({ workflow: workflow.name, jobId, job, step, args });
+        }
       }
     }
   }
   return { checks, writes };
 }
 
-function propagationFindings(check: CheckStep, workflow: { name: string; text: string }[]) {
+function propagationFindings(check: CheckStep, workflow: Workflow[]) {
   const findings: CiFinding[] = [];
-  const { jobId, job, step } = check;
+  const { jobId, job, step, args } = check;
   const add = (rule: string) => findings.push({ rule, subject: jobId });
   const run = String(step.run);
-  if (/(?:^|\s)--only(?![\w-])/.test(REGEN_COMMAND.exec(run)?.[1] ?? "")) add("derived-ci-partial");
-  if (truthy(step["continue-on-error"]) || truthy(job["continue-on-error"]))
+  if (ONLY_FLAG.test(args)) add("derived-ci-partial");
+  if (!isFalse(step["continue-on-error"]) || !isFalse(job["continue-on-error"]))
     add("derived-ci-continue-on-error");
   const jobIf = typeof job.if === "string" ? job.if.trim() : undefined;
-  if (step.if !== undefined || (jobIf !== undefined && !ALWAYS.test(jobIf)))
-    add("derived-ci-skippable");
+  const jobSkippable = job.if !== undefined && (jobIf === undefined || !ALWAYS.test(jobIf));
+  if (step.if !== undefined || jobSkippable) add("derived-ci-skippable");
   const document = asRecord(
     parse(workflow.find((item) => item.name === check.workflow)?.text ?? ""),
   );
@@ -90,13 +110,17 @@ function aggregateFindings(parts: {
   runScript: (script: string, env: Record<string, string>) => number;
 }): CiFinding[] {
   const { check, aggregate, document, runScript } = parts;
-  const aggregateStep = steps(aggregate).find((step) => typeof step.run === "string");
-  if (!aggregateStep) return [{ rule: "derived-ci-aggregate-ignores", subject: AGGREGATE_JOB }];
-  const env = {
+  const envOf = (step: Json): Record<string, string> => ({
     ...stringEnv(document.env),
     ...stringEnv(aggregate.env),
-    ...stringEnv(aggregateStep.env),
-  };
+    ...stringEnv(step.env),
+  });
+  const runSteps = steps(aggregate).filter((step) => typeof step.run === "string");
+  const references = (step: Json) =>
+    Object.values(envOf(step)).some((value) => RESULT_REF.exec(value)?.[1] === check.jobId);
+  const aggregateStep = runSteps.find(references) ?? runSteps[0];
+  if (!aggregateStep) return [{ rule: "derived-ci-aggregate-ignores", subject: AGGREGATE_JOB }];
+  const env = envOf(aggregateStep);
   const values = Object.values(env);
   const findings: CiFinding[] = [];
   if (!values.some((value) => RESULT_REF.exec(value)?.[1] === check.jobId))
@@ -115,7 +139,7 @@ function aggregateFindings(parts: {
 }
 
 export function analyzeRegenerateCiWiring(
-  workflows: { name: string; text: string }[],
+  workflows: Workflow[],
   runScript: (script: string, env: Record<string, string>) => number,
 ): CiFinding[] {
   const { checks, writes } = regenSteps(workflows);
@@ -126,8 +150,12 @@ export function analyzeRegenerateCiWiring(
   const [first] = checks;
   if (checks.length === 0)
     findings.push({ rule: "derived-ci-missing", subject: workflows[0]?.name ?? "" });
-  if (checks.length > 1)
+  if (checks.length > 1) {
     findings.push({ rule: "derived-ci-multiple-check", subject: workflows[0]?.name ?? "" });
+    for (const item of checks)
+      if (ONLY_FLAG.test(item.args))
+        findings.push({ rule: "derived-ci-partial", subject: item.jobId });
+  }
   if (checks.length !== 1 || first === undefined) return findings;
   const propagation = propagationFindings(first, workflows);
   findings.push(...propagation.findings);
