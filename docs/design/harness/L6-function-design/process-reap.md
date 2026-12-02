@@ -35,6 +35,7 @@ issue: 1459
 | snapshot runner の親喪失検知と、死んだ runner の lease の回収 | #1129 (`snapshot-runner-lifecycle.md`)。プロセス表の port は本書と共有する (§4) |
 | doctor の lock の判定順、PC 全体の重い処理の同時実行数 | #1460、#1665 |
 | review attempt の custody の残骸 | #493、#1457 |
+| OS の custody container (Job Object / cgroup) で子孫を開始時から囲い、終了時に managed orphan 0 を証明する起動経路 | Resource Kernel (#152 D0-R、`L4-basic-design/architecture.md` §10.1、`L5-detailed-design/resource-kernel-wire-custody.md`。未実装の目標契約)。本書はそれが無い現在の起動経路の残骸の後始末で、Resource Kernel の実装後は、その管理下で起動したプロセスを記録の対象にしない |
 
 ## 2. 現状の実測 (2026-12-02、`main` `d6f895e6f`)
 
