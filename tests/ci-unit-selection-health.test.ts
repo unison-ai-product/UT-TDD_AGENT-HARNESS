@@ -49,10 +49,10 @@ describe("Issue #2115 Red: fixture の健全性と既存の挙動の固定", () 
     for (const [name, wf] of Object.entries(equivalentMethods()))
       expect(failFastViolations(wf), name).toEqual([]);
     const mutations = failFastMutations();
-    expect(Object.keys(mutations).length).toBeGreaterThanOrEqual(14);
+    expect(Object.keys(mutations).length).toBeGreaterThanOrEqual(24);
     for (const [name, mutated] of Object.entries(mutations))
       expect(failFastViolations(mutated).length, name).toBeGreaterThan(0);
-  });
+  }, 120_000);
 
   it("013: 現行の workflow は、Windows の strategy は契約どおりで、止める機構と summary が無い", () => {
     const violations = failFastViolations(workflow);
