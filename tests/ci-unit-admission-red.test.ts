@@ -164,6 +164,17 @@ function check021(impl: Impl): void {
     docExpected(),
   );
   expect(ok(docMissing, docExpected())).toMatchObject(shrunk);
+  // executed 自体の欠落・読めない入力・files の欠落は、実行記録が無いので不足
+  for (const broken of [
+    undefined,
+    null,
+    "garbage",
+    {},
+    [{ unit: "harness-check-linux", env: "linux", lane: "full" }],
+  ])
+    expect(ok({ ...makeRun(), executed: broken as never }), JSON.stringify(broken)).toMatchObject(
+      shrunk,
+    );
   // 期待が空の組で何かが実行されていても拒否しない
   const extra = mutate((e) => {
     e.push({
@@ -302,6 +313,11 @@ const mutantMatrix: Record<string, Impl[]> = {
     },
   ],
   "021": [
+    {
+      // executed が配列でないと、不足を見ずに通す実装
+      ...reference,
+      admitUnitRun: (run, exp) => (Array.isArray(run.executed) ? admitRef(run, exp) : { ok: true }),
+    },
     {
       ...reference,
       admitUnitRun: (run, exp) => {

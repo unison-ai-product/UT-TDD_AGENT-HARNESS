@@ -1,13 +1,15 @@
+import { spawnSync } from "node:child_process";
 import { conditionHolds } from "./ci-expression.ts";
-import { type Workflow, workflow } from "./ci-job-split-fixture.ts";
+import { bashExecutable } from "./ci-job-split-aggregate.ts";
+import type { Workflow } from "./ci-job-split-fixture.ts";
 import { HEAVY, LIGHT, UNITS } from "./ci-unit-selection-fixture.ts";
 
 // ---- 013: fail-fast の構造 ----
 const GATE_JOB_IDS = new Set(["classify", ...UNITS, "harness-check"]);
-const ex = (expression: string): string => ["$", "{{ ", expression, " }}"].join("");
-const asArray = (needs: string[] | string | undefined): string[] =>
+export const ex = (expression: string): string => ["$", "{{ ", expression, " }}"].join("");
+export const asArray = (needs: string[] | string | undefined): string[] =>
   Array.isArray(needs) ? needs : needs ? [needs] : [];
-const SUMMARY_TEXT = "軽量単位の失敗による cancel";
+export const SUMMARY_TEXT = "軽量単位の失敗による cancel";
 
 type JobLike = {
   needs?: string[] | string;
@@ -16,17 +18,36 @@ type JobLike = {
   permissions?: unknown;
 };
 const CANCEL = /cancelWorkflowRun|gh run cancel|actions[/]cancel/;
-const RUN_CANCEL_LINE = /^[ ]*gh[ ]+run[ ]+cancel[ ]+.*github[.]run_id/m;
 const FAILING_STEP = /^[ ]*(exit[ ]+[1-9][0-9]*|false)[ ]*$/m;
-/** 実際に、この run を cancel する呼び出し (echo や名前だけの step は数えない)。 */
+const REQUIRE_STEP = "require harness and Node generation success";
+const cancelCache = new Map<string, boolean>();
+const withoutExpressions = (text: string) =>
+  text
+    .replace(/[$][{][{] *github[.]run_id *[}][}]/g, "12345")
+    .replace(/[$][{][{][^}]*[}][}]/g, "x");
+/** 実際に、この run を cancel する呼び出しに到達するか (cancel の command / API を stub にして実行する)。 */
 function isRealCancel(st: { run?: string; uses?: string; with?: unknown }): boolean {
-  if (RUN_CANCEL_LINE.test(st.run ?? "")) return true;
-  const text = JSON.stringify(st);
-  return (
-    (st.uses ?? "").startsWith("actions/github-script") &&
-    text.includes("cancelWorkflowRun") &&
-    text.includes("context.runId")
-  );
+  const key = JSON.stringify(st);
+  const cached = cancelCache.get(key);
+  if (cached !== undefined) return cached;
+  let real = false;
+  if (st.run) {
+    const script = `gh() { echo "GH:$*"; }\n${withoutExpressions(st.run)}`;
+    const r = spawnSync(bashExecutable, ["--noprofile", "--norc", "-c", script], {
+      encoding: "utf8",
+    });
+    real = (r.stdout ?? "").split(/\r?\n/).some((line) => line.startsWith("GH:run cancel 12345"));
+  } else if ((st.uses ?? "").startsWith("actions/github-script")) {
+    const script = String((st.with as { script?: unknown } | undefined)?.script ?? "");
+    const wrapper = `const calls = [];
+const github = { rest: { actions: { cancelWorkflowRun: async (a) => { calls.push(a); } } } };
+const context = { runId: 12345, repo: { owner: "o", repo: "r" } };
+(async () => {\n${script}\n})().then(() => console.log("CALLS:" + JSON.stringify(calls)));`;
+    const r = spawnSync(process.execPath, ["-e", wrapper], { encoding: "utf8" });
+    real = (r.stdout ?? "").includes('"run_id":12345');
+  }
+  cancelCache.set(key, real);
+  return real;
 }
 
 function jobRuns(
@@ -41,21 +62,42 @@ function jobRuns(
   const known = Object.fromEntries(needs.map((n) => [n, results[n] ?? "success"]));
   return conditionHolds(job.if, { event, needs: known, scope: needs });
 }
+type StepJob = {
+  name?: string;
+  if?: unknown;
+  run?: string;
+  uses?: string;
+  "continue-on-error"?: unknown;
+};
+/** 先行の step の結果と各 step の `if` を順に評価して、target の step に到達するか。 */
+function stepReached(
+  parsed: Workflow,
+  jobId: string,
+  target: unknown,
+  event: string,
+  results: Record<string, string>,
+): boolean {
+  const job = parsed.jobs[jobId] as JobLike | undefined;
+  if (!jobRuns(job, event, results)) return false;
+  const needs = asArray(job?.needs);
+  const known = Object.fromEntries(needs.map((n) => [n, results[n] ?? "success"]));
+  let stepOk = true;
+  for (const st of (job?.steps ?? []) as StepJob[]) {
+    const runs = conditionHolds(st.if, { event, needs: known, scope: needs, stepOk }, "step");
+    if (st === target) return runs;
+    const failing =
+      FAILING_STEP.test(st.run ?? "") ||
+      (st.name === REQUIRE_STEP && Object.values(known).some((r) => r !== "success"));
+    if (runs && failing && st["continue-on-error"] !== true) stepOk = false;
+  }
+  return false;
+}
 function cancelRuns(parsed: Workflow, event: string, results: Record<string, string>): boolean {
   return Object.entries(parsed.jobs).some(([id, raw]) => {
     if (GATE_JOB_IDS.has(id)) return false;
-    const job = raw as JobLike;
-    if (!jobRuns(job, event, results)) return false;
-    const needs = asArray(job.needs);
-    const known = Object.fromEntries(needs.map((n) => [n, results[n] ?? "success"]));
-    let stepOk = true;
-    for (const st of job.steps ?? []) {
-      const ctx = { event, needs: known, scope: needs, stepOk };
-      if (!conditionHolds(st.if, ctx, "step")) continue;
-      if (isRealCancel(st)) return true;
-      if (FAILING_STEP.test(st.run ?? "") && st["continue-on-error"] !== true) stepOk = false;
-    }
-    return false;
+    return ((raw as JobLike).steps ?? []).some(
+      (st) => isRealCancel(st) && stepReached(parsed, id, st, event, results),
+    );
   });
 }
 function canCancel(parsed: Workflow): boolean {
@@ -81,6 +123,17 @@ const SCENARIOS: { event: string; pr: string; st: string; stop: boolean | "wait"
   { event: "pull_request", pr: "failure", st: "success", stop: true },
   { event: "pull_request", pr: "success", st: "failure", stop: true },
   { event: "pull_request", pr: "failure", st: "failure", stop: true },
+  ...[
+    ["failure", "skipped"],
+    ["skipped", "failure"],
+    ["failure", "cancelled"],
+    ["cancelled", "failure"],
+  ].map(([pr, st]) => ({
+    event: "pull_request",
+    pr: pr as string,
+    st: st as string,
+    stop: true as const,
+  })),
   ...[
     ["failure", "pending"],
     ["pending", "failure"],
@@ -120,6 +173,12 @@ export function failFastViolations(parsed: Workflow): string[] {
   const heavyGuarded = HEAVY.some((h) => LIGHT.some((l) => asArray(jobs[h]?.needs).includes(l)));
   if (!cancelsAnywhere && !heavyGuarded) out.push("no_fail_fast_mechanism");
   if (cancelsAnywhere && !canCancel(parsed)) out.push("gate_permission");
+  // cancel を行う job が重い単位の完了を待つと、軽量単位の失敗から遅れて止める
+  for (const [id, raw] of Object.entries(jobs)) {
+    if (GATE_JOB_IDS.has(id) || !CANCEL.test(JSON.stringify(raw))) continue;
+    if (asArray((raw as JobLike).needs).some((n) => (HEAVY as readonly string[]).includes(n)))
+      out.push(`gate_waits_for_heavy:${id}`);
+  }
   for (const sc of SCENARIOS) {
     const results = { [LIGHT[0] as string]: sc.pr, [LIGHT[1] as string]: sc.st } as Record<
       string,
@@ -144,15 +203,24 @@ export function failFastViolations(parsed: Workflow): string[] {
       out.push(`heavy_not_stopped:${label}`);
     }
   }
-  const aggregateSteps = (jobs["harness-check"]?.steps ?? []) as { run?: string }[];
-  const summarised = aggregateSteps.some(
+  // 集約の summary は、軽量単位が失敗し重い単位が cancel された run でも出力に到達する
+  const aggregate = jobs["harness-check"] as JobLike | undefined;
+  const summaryStep = (aggregate?.steps ?? []).find(
     (st) => (st.run ?? "").includes(SUMMARY_TEXT) && (st.run ?? "").includes("GITHUB_STEP_SUMMARY"),
   );
-  if (!summarised) out.push("summary_missing");
+  const failedRun = Object.fromEntries(
+    asArray(aggregate?.needs).map((n) => [
+      n,
+      (HEAVY as readonly string[]).includes(n) ? "cancelled" : "success",
+    ]),
+  );
+  failedRun[LIGHT[0] as string] = "failure";
+  if (!summaryStep || !stepReached(parsed, "harness-check", summaryStep, "pull_request", failedRun))
+    out.push("summary_missing");
   return out;
 }
 
-function clone(parsed: Workflow): Workflow {
+export function clone(parsed: Workflow): Workflow {
   return JSON.parse(JSON.stringify(parsed)) as Workflow;
 }
 const NEEDS_IF = ex(
@@ -168,6 +236,7 @@ export function installNeedsMethod(parsed: Workflow): Workflow {
   }
   wf.jobs["harness-check"]?.steps?.push({
     name: "summary",
+    if: ex("always()"),
     run: `echo "${SUMMARY_TEXT}" >> "$GITHUB_STEP_SUMMARY"`,
   });
   return wf;
@@ -191,143 +260,11 @@ export function installGateMethod(parsed: Workflow): Workflow {
   };
   wf.jobs["harness-check"]?.steps?.push({
     name: "summary",
+    if: ex("always()"),
     run: `echo "${SUMMARY_TEXT}" >> "$GITHUB_STEP_SUMMARY"`,
   });
   return wf;
 }
-/** 同じ挙動を、別の綴りで実現する正常例 (方式を縛らないことの確認)。 */
-export function equivalentMethods(): Record<string, Workflow> {
-  const needs = installNeedsMethod(workflow);
-  for (const h of HEAVY) {
-    const job = needs.jobs[h];
-    if (job) job.if = String(job.if).replace("always()", "!cancelled()");
-  }
-  const gate = installGateMethod(workflow);
-  const gateJob = gate.jobs["lightweight-fail-fast-gate"] as unknown as { permissions?: unknown };
-  delete gateJob.permissions;
-  (gate as unknown as { permissions?: unknown }).permissions = {
-    contents: "read",
-    actions: "write",
-  };
-  return {
-    "needs method with !cancelled()": needs,
-    "gate method with workflow-level permissions": gate,
-  };
-}
-export function failFastMutations(): Record<string, Workflow> {
-  const out: Record<string, Workflow> = {};
-  const needs = installNeedsMethod(workflow);
-  const gate = installGateMethod(workflow);
-  const nj = (mut: (jobs: Workflow["jobs"]) => void, base = needs) => {
-    const c = clone(base);
-    mut(c.jobs);
-    return c;
-  };
-  out["needs: one heavy job is not held"] = nj((j) => {
-    const job = j["node-generation-linux"];
-    if (job) job.needs = ["classify"];
-  });
-  out["needs: push also stops heavy jobs"] = nj((j) => {
-    const job = j["harness-check-linux"];
-    if (job)
-      job.if = ex(
-        "always() && needs.harness-check-pr-discipline.result == 'success' && needs.harness-check-static.result == 'success'",
-      );
-  });
-  out["needs: no always() so push skips"] = nj((j) => {
-    const job = j["harness-check-windows"];
-    if (job) job.if = String(job.if).replace("always() && ", "");
-  });
-  out["needs: held on one light only"] = nj((j) => {
-    const job = j["harness-check-linux"];
-    if (job)
-      job.if = String(job.if).replace(" && needs.harness-check-static.result == 'success'", "");
-  });
-  out["gate: not always()"] = nj((j) => {
-    const job = j["lightweight-fail-fast-gate"];
-    if (job) job.if = ex("success()");
-  }, gate);
-  out["gate: cancels on push too"] = nj((j) => {
-    const step = j["lightweight-fail-fast-gate"]?.steps?.[0];
-    if (step)
-      step.if = ex(
-        "needs.harness-check-pr-discipline.result == 'failure' || needs.harness-check-static.result == 'failure'",
-      );
-  }, gate);
-  out["gate: cancels when lightweight units succeed"] = nj((j) => {
-    const step = j["lightweight-fail-fast-gate"]?.steps?.[0];
-    if (step)
-      step.if = ex(
-        "github.event_name == 'pull_request' && needs.harness-check-pr-discipline.result == 'success' && needs.harness-check-static.result == 'success'",
-      );
-  }, gate);
-  out["gate: waits for one light unit only"] = nj((j) => {
-    const job = j["lightweight-fail-fast-gate"];
-    if (job) job.needs = ["harness-check-static"];
-  }, gate);
-  out["gate: no actions: write"] = nj((j) => {
-    const job = j["lightweight-fail-fast-gate"] as unknown as { permissions?: unknown };
-    if (job) delete job.permissions;
-  }, gate);
-  out["needs: heavy jobs still run after a lightweight failure (|| true)"] = nj((j) => {
-    for (const h of HEAVY) {
-      const job = j[h];
-      if (job) job.if = String(job.if).replace(" }}", " || true }}");
-    }
-  });
-  out["gate: never cancels (&& false)"] = nj((j) => {
-    const step = j["lightweight-fail-fast-gate"]?.steps?.[0];
-    if (step) step.if = String(step.if).replace(" }}", " && false }}");
-  }, gate);
-  out["needs: heavy job has a boolean if: false"] = nj((j) => {
-    const job = j["harness-check-linux"] as unknown as { if: unknown };
-    job.if = false;
-  });
-  out["needs: push skips heavy jobs only when static failed"] = nj((j) => {
-    const job = j["harness-check-windows"];
-    if (job)
-      job.if = ex(
-        "always() && !(github.event_name == 'push' && needs.harness-check-static.result == 'failure') && (github.event_name != 'pull_request' || (needs.harness-check-pr-discipline.result == 'success' && needs.harness-check-static.result == 'success'))",
-      );
-  });
-  out["gate: a heavy job waits on one light only and skips"] = nj((j) => {
-    const job = j["harness-check-linux"];
-    if (job) {
-      job.needs = ["classify", "harness-check-static"];
-      job.if = ex("needs.harness-check-static.result == 'success'");
-    }
-  }, gate);
-  out["gate: the cancel step only echoes the command"] = nj((j) => {
-    const step = j["lightweight-fail-fast-gate"]?.steps?.[0];
-    if (step) step.run = `echo gh run cancel ${ex("github.run_id")}`;
-  }, gate);
-  out["gate: a failing step precedes the cancel step"] = nj((j) => {
-    j["lightweight-fail-fast-gate"]?.steps?.unshift({ name: "fail", run: "exit 1" });
-  }, gate);
-  out["aggregate summary text is only in the step name"] = nj((j) => {
-    const steps = j["harness-check"]?.steps;
-    if (steps) {
-      const i = steps.findIndex((st) => st.name === "summary");
-      steps[i] = { name: SUMMARY_TEXT, run: "echo done" };
-    }
-  });
-  const failFastTrue = clone(needs);
-  (
-    failFastTrue.jobs["harness-check-windows"] as unknown as { strategy: { "fail-fast": boolean } }
-  ).strategy["fail-fast"] = true;
-  out["windows strategy fail-fast: true"] = failFastTrue;
-  const shard = clone(needs);
-  (
-    shard.jobs["harness-check-windows"] as unknown as { strategy: { matrix: { shard: string[] } } }
-  ).strategy.matrix.shard = ["1/2", "2/2"];
-  out["windows matrix.shard changed"] = shard;
-  const noSummary = clone(needs);
-  const agg = noSummary.jobs["harness-check"];
-  if (agg?.steps) agg.steps = agg.steps.filter((s) => s.name !== "summary");
-  out["aggregate summary does not say the cancel reason"] = noSummary;
-  return out;
-}
-
 // ---- 022・023: 集約の受け入れ step と shadow の step の構造 ----
 const NODE_CALL = /(^|[ ;&|(])node[ ]+[^ ]+/;
 const SWALLOW = /[|][|][ ]*(true|echo|:)|set[ ]+[+]e|;[ ]*(true|exit[ ]+0)[ ]*$/m;
@@ -357,16 +294,11 @@ export function aggregateAdmissionViolations(parsed: Workflow): string[] {
   const found = steps.filter((st) => SELECTION_REF.test(stepText(st)));
   if (found.length === 0) return ["no_admission_step"];
   const aggregateNeeds = asArray(parsed.jobs["harness-check"]?.needs);
-  const scopes = [
-    Object.fromEntries(aggregateNeeds.map((n) => [n, "success"])),
-    Object.fromEntries(aggregateNeeds.map((n, i) => [n, i === 0 ? "failure" : "success"])),
-  ];
+  const allSuccess = Object.fromEntries(aggregateNeeds.map((n) => [n, "success"]));
   return found.flatMap((st) => [
     ...commandProblems(st),
-    // 受け入れは、集約 job の他の単位が失敗していても (success でも) 実行される
-    ...(scopes.every((needs) =>
-      conditionHolds(st.if, { event: "pull_request", needs, scope: [], stepOk: true }, "step"),
-    )
+    // 全単位が success の run で、受け入れの step に到達する (job の条件と先行 step の結果を評価する)
+    ...(stepReached(parsed, "harness-check", st, "pull_request", allSuccess)
       ? []
       : ["admission_step_not_run"]),
     // 期待 (--expected*) を分割後の workflow から作らない。rule_digest 用の workflow の参照は許す。
@@ -374,16 +306,20 @@ export function aggregateAdmissionViolations(parsed: Workflow): string[] {
   ]);
 }
 export function shadowViolations(parsed: Workflow): string[] {
-  const steps = Object.values(parsed.jobs).flatMap((j) => (j.steps ?? []) as StepLike[]);
-  const shadow = steps.filter((st) => SELECTION_REF.test(stepText(st)));
+  const located = Object.entries(parsed.jobs).flatMap(([id, j]) =>
+    ((j.steps ?? []) as StepLike[]).map((st) => ({ id, st })),
+  );
+  const shadow = located.filter(({ st }) => SELECTION_REF.test(stepText(st)));
   if (shadow.length === 0) return ["no_shadow_step"];
-  const out = shadow.flatMap(commandProblems);
-  for (const st of shadow)
-    if (
-      !conditionHolds(st.if, { event: "pull_request", needs: {}, scope: [], stepOk: true }, "step")
+  const everyUnit = Object.fromEntries(["classify", ...UNITS].map((u) => [u, "success"]));
+  const out = shadow.flatMap(({ st }) => commandProblems(st));
+  for (const { id, st } of shadow)
+    if (!stepReached(parsed, id, st, "pull_request", everyUnit)) out.push("shadow_step_not_run");
+  if (
+    shadow.some(({ st }) =>
+      /enabled *[=: ] *true|--enabled( |$)/i.test(stripComments(st.run ?? "")),
     )
-      out.push("shadow_step_not_run");
-  if (shadow.some((st) => /enabled *[=: ] *true|--enabled( |$)/i.test(stripComments(st.run ?? ""))))
+  )
     out.push("enabled_true");
   return out;
 }

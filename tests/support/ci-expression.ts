@@ -17,7 +17,8 @@ export interface ExprContext {
 const STATUS_FUNCTIONS = /\b(always|success|failure|cancelled)\(\)/;
 
 export function hasStatusFunction(expression: string): boolean {
-  return STATUS_FUNCTIONS.test(expression);
+  // 文字列 literal の中は、関数の呼び出しではない
+  return STATUS_FUNCTIONS.test(expression.replace(/'[^']*'/g, "''"));
 }
 
 function strip(raw: string): string {
@@ -63,12 +64,15 @@ export function evalExpression(raw: string, ctx: ExprContext): boolean {
     }
     return value(token);
   };
+  // Actions の比較: 文字列は大文字小文字を区別しない
+  const same = (a: string | boolean, b: string | boolean) =>
+    typeof a === "string" && typeof b === "string" ? a.toLowerCase() === b.toLowerCase() : a === b;
   const comparison = (): string | boolean => {
     const left = primary();
     if (peek() === "==" || peek() === "!=") {
       const op = take();
       const right = primary();
-      return op === "==" ? left === right : left !== right;
+      return op === "==" ? same(left, right) : !same(left, right);
     }
     return left;
   };
@@ -77,7 +81,7 @@ export function evalExpression(raw: string, ctx: ExprContext): boolean {
     while (peek() === "&&") {
       take();
       const right = comparison();
-      left = Boolean(left) && Boolean(right);
+      left = left ? right : left; // Actions の && は operand を返す
     }
     return left;
   };
@@ -86,7 +90,7 @@ export function evalExpression(raw: string, ctx: ExprContext): boolean {
     while (peek() === "||") {
       take();
       const right = and();
-      left = Boolean(left) || Boolean(right);
+      left = left ? left : right; // Actions の || は operand を返す
     }
     return left;
   };

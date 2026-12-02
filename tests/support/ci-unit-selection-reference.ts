@@ -165,11 +165,13 @@ export function admitRef(run: RunInput, expect: ExpectInput): AdmitResult {
   }
   const short: string[] = [];
   for (const exp of expect.expected) {
-    const got = run.executed.find(
+    // executed の欠落・読めない入力 (配列でない) は、実行記録が無いのと同じ (L7 021: denominator_shrunk)
+    const executed = Array.isArray(run.executed) ? run.executed : [];
+    const got = executed.find(
       (e) => e.unit === exp.unit && e.env === exp.env && e.lane === exp.lane,
     );
     for (const file of exp.files) {
-      const found = got?.files.find((f) => f.path === file.path);
+      const found = (Array.isArray(got?.files) ? got.files : []).find((f) => f.path === file.path);
       if (!found || found.cases < file.cases) short.push(`${exp.unit}:${exp.env}:${file.path}`);
     }
   }

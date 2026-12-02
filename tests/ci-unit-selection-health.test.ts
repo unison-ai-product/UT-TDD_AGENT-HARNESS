@@ -13,8 +13,6 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   aggregateAdmissionViolations,
-  equivalentMethods,
-  failFastMutations,
   failFastViolations,
   installGateMethod,
   installNeedsMethod,
@@ -22,6 +20,7 @@ import {
   installStep,
   shadowViolations,
 } from "./support/ci-fail-fast-fixture.ts";
+import { equivalentMethods, failFastMutations } from "./support/ci-fail-fast-mutations.ts";
 import { runAggregateGate } from "./support/ci-job-split-aggregate.ts";
 import { workflow } from "./support/ci-job-split-fixture.ts";
 import { HEAVY, LIGHT, UNITS } from "./support/ci-unit-selection-fixture.ts";
