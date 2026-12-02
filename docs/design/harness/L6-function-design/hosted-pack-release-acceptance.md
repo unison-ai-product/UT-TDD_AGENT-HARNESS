@@ -133,7 +133,7 @@ Pack repository の実効権限が write 以上の主体の集合を信頼され
 | 公開後に asset が差し替わる | 公開 endpoint から独立取得した bytes の差を検知し、その版を後続 run の信頼根に採用しない | `CANDIDATE-U-HPR-020` |
 | tag 入力と実行 ref、Pack C2 の一部が食い違う | dispatch event 自体の tag ref を含め、指定、解決した ref、checkout を exact 照合する | `CANDIDATE-U-HPR-002` |
 | 公開記録の出所を別 comment にすり替える | 公開指示に束縛した comment URL を Release 本文へ渡し、collector が公開本文の URL と照合する | `CANDIDATE-U-HPR-023` |
-| 配布経路で workflow コピーが正本からずれる | `sync-pack` の allowlist と Pack C1 の workflow blob を追跡済み source template と照合し、配布差分を検知する | `CANDIDATE-U-HPR-021` |
+| 配布経路で workflow コピーが正本からずれる | `sync-pack` の allowlist と Pack C1 の workflow blob を追跡済み source template と照合し、配布差分を検知する | `U-HPR-021` |
 | 承認済み maintainer 以外が、変更した workflow を canary tag で起動する | workflow の外で GitHub の tag 作成制限と作成後の変更禁止を適用する。開始時に ruleset と Environment を照合する | `CANDIDATE-U-HPR-032` |
 | 未承認の C2 または別 C1 に結び付いた C2 を候補にする | 正規 Pack PR の exact C2 の承認、実際の親 C1 と差分範囲を検査する | `CANDIDATE-U-HPR-035` |
 | 受入後に tag の指す C2 が変わる | 公開直前に canonical Pack の tag を解決し直し、受入時の C2 と異なる場合は公開しない | `CANDIDATE-U-HPR-033` |

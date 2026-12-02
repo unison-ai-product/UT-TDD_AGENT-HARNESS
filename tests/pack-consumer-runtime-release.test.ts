@@ -66,6 +66,15 @@ import {
 } from "../src/setup/release-artifact-resolver.ts";
 import { materializeReleaseArtifacts } from "../src/setup/release-materializer.ts";
 import { copyPackBuildInputs, copyPackFiles } from "./support/pack-build-input-fixture.ts";
+import {
+  assertConsumerWorkflowExcluded,
+  assertInstalledConsumerWorkflow,
+  assertPackWorkflowSource,
+  canonical,
+  expectBytesNotToContain,
+  expectUnboundRepositorySetup,
+  seedPackWorkflow,
+} from "./support/pack-consumer-workflow-oracles.ts";
 import { useSyntheticPrivacyHome } from "./support/privacy-denylist-home.ts";
 
 const privacyHome = useSyntheticPrivacyHome();
@@ -108,15 +117,6 @@ const manifest = {
   },
   channels: { canary: releaseId, stable: releaseId },
   channelOrder: ["canary", "stable"],
-};
-
-const canonical = (value: unknown): string => {
-  if (value === null || typeof value !== "object") return JSON.stringify(value);
-  if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`;
-  return `{${Object.entries(value as Record<string, unknown>)
-    .sort(([left], [right]) => left.localeCompare(right))
-    .map(([key, item]) => `${JSON.stringify(key)}:${canonical(item)}`)
-    .join(",")}}`;
 };
 
 const receiptUnsigned = {
@@ -390,6 +390,7 @@ async function createProducerFixture(
   fullInventory = true,
   tag = "v0.2.0-canary.2",
   includeReleaseManifest = true,
+  includePackWorkflow = false,
 ): Promise<ProducerFixture> {
   const root = mkdtempSync(join(tmpdir(), "ut-tdd-packrt-producer-"));
   const repositoryRoot = resolve(process.cwd());
@@ -422,6 +423,7 @@ async function createProducerFixture(
   ];
   copyPackFiles(repositoryRoot, root, artifactPaths, sourcePaths);
   copyPackBuildInputs(repositoryRoot, root, sourcePaths);
+  if (includePackWorkflow) seedPackWorkflow(root);
   rmSync(join(root, ".github", "workflows", "harness-check.yml"), { force: true });
   commitFixtureArtifact(root);
   const fixturePlan = buildCleanDistributionPlan({
@@ -737,16 +739,6 @@ function assetBuffers(root: string, tag: string): Buffer[] {
   return Object.values(releaseArtifactFileNames(tag)).map((name) => readFileSync(join(root, name)));
 }
 
-function expectBytesNotToContain(buffers: Iterable<Buffer>, forbidden: Iterable<string>): void {
-  for (const bytes of buffers) {
-    for (const value of forbidden) {
-      if (!value || value.length < 4) continue;
-      if (bytes.includes(Buffer.from(value, "utf8")))
-        throw new Error(`forbidden producer identity bytes: ${JSON.stringify(value)}`);
-    }
-  }
-}
-
 function validDocument(): ConsumerRuntimeRelease {
   return {
     schema_version: "ut-tdd.consumer-runtime.v1",
@@ -909,12 +901,6 @@ function runRuntimeInstaller(
     windowsHide: true,
     maxBuffer: 64 * 1024 * 1024,
   });
-}
-
-function expectUnboundRepositorySetup(run: ReturnType<typeof runRuntimeInstaller>): void {
-  expect(run.status, `stdout:\n${run.stdout}\nstderr:\n${run.stderr}`).toBe(2);
-  expect(run.stderr).toContain("identity: denied (identity_repository_unbound)");
-  expect(run.stderr).toContain("recovery:");
 }
 
 function fileTreeSnapshot(root: string): string[] {
@@ -1594,9 +1580,11 @@ describe("Pack consumer runtime release installer", () => {
   ])(
     "CANDIDATE-U-RELAGGV2-002: %s 完全inventoryを実producerから実installerへ渡す",
     async (channel, tag) => {
-      const producer = await createProducerFixture(true, tag);
+      const producer = await createProducerFixture(true, tag, true, true);
       const testCase = copyInstallerCase(fixture);
       try {
+        // U-HPR-021: prove a Pack workflow exists before checking consumer exclusion.
+        assertPackWorkflowSource(producer.root, producer.c1);
         // 既存の手作りinstaller documentを使わず、producerの全assetで置き換える。
         for (const name of readdirSync(testCase.releaseDir))
           unlinkSync(join(testCase.releaseDir, name));
@@ -1609,8 +1597,16 @@ describe("Pack consumer runtime release installer", () => {
           buildGeneration: fakeGenerationBuilder({ compiledBytes: fixture.compiledBytes }),
         });
         const names = releaseArtifactFileNames(producer.tag);
+        assertConsumerWorkflowExcluded(
+          readTarEntries(readFileSync(join(testCase.releaseDir, names.tarball))).map(
+            (entry) => entry.path,
+          ),
+        );
         const document = validateConsumerRuntimeRelease(
           JSON.parse(readFileSync(join(testCase.releaseDir, names.consumerRuntime), "utf8")),
+        );
+        assertConsumerWorkflowExcluded(
+          document.admission_input.aggregate_input.attestation.entries.map((entry) => entry.path),
         );
         expect(
           document.admission_input.aggregate_input.final_tree.channelMappings.length,
@@ -1630,6 +1626,7 @@ describe("Pack consumer runtime release installer", () => {
             join(testCase.consumerRoot, ".ut-tdd", "runtime", "activation", "active.json"),
           ),
         ).toBe(true);
+        assertInstalledConsumerWorkflow(testCase.consumerRoot);
         const installed = consumerActivePointer(testCase.consumerRoot);
         expect(installed.bytes.length).toBeGreaterThan(0);
       } finally {
