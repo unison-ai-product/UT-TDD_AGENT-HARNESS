@@ -65,21 +65,21 @@ export function evaluateBaselineConflict(
   return { conflicts };
 }
 
-function git(
-  repoRoot: string,
-  args: readonly string[],
-  step: string,
-  timeout: number = GIT_TIMEOUT_MS.local,
-): string {
+interface GitLimit {
+  step: string;
+  timeout?: number;
+}
+
+function git(repoRoot: string, args: readonly string[], limit: GitLimit): string {
   try {
     return execFileSync("git", ["-C", repoRoot, ...args], {
       encoding: "utf8",
       windowsHide: true,
       stdio: ["ignore", "pipe", "pipe"],
-      timeout,
+      timeout: limit.timeout ?? GIT_TIMEOUT_MS.local,
     }).trim();
   } catch (error) {
-    return rethrowGitTimeout(error, step);
+    return rethrowGitTimeout(error, limit.step);
   }
 }
 
@@ -140,14 +140,12 @@ export function checkBaselineConflictWithPreview(
   const { gates = BASELINE_GATES, pr = 0 } = options;
   try {
     emitMergeProgress("fetch", "origin/main");
-    git(
-      repoRoot,
-      ["fetch", "-q", "origin", "+refs/heads/main:refs/remotes/origin/main"],
-      "fetch",
-      GIT_TIMEOUT_MS.fetch,
-    );
-    const mainSha = git(repoRoot, ["rev-parse", "origin/main^{commit}"], "rev_parse");
-    const mergeBase = git(repoRoot, ["merge-base", headSha, mainSha], "merge_base");
+    git(repoRoot, ["fetch", "-q", "origin", "+refs/heads/main:refs/remotes/origin/main"], {
+      step: "fetch",
+      timeout: GIT_TIMEOUT_MS.fetch,
+    });
+    const mainSha = git(repoRoot, ["rev-parse", "origin/main^{commit}"], { step: "rev_parse" });
+    const mergeBase = git(repoRoot, ["merge-base", headSha, mainSha], { step: "merge_base" });
     const { conflicts } = evaluateBaselineConflict(
       changedPaths(repoRoot, mergeBase, headSha),
       changedPaths(repoRoot, mergeBase, mainSha),

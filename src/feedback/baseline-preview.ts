@@ -43,8 +43,7 @@ export interface BaselinePreviewResult {
 function git(
   repoRoot: string,
   args: readonly string[],
-  step = "git",
-  timeout: number = GIT_TIMEOUT_MS.local,
+  limit: { step: string; timeout?: number } = { step: "git" },
 ): string {
   try {
     return execFileSync("git", ["-C", repoRoot, ...args], {
@@ -52,10 +51,10 @@ function git(
       windowsHide: true,
       stdio: ["ignore", "pipe", "pipe"],
       maxBuffer: 64 * 1024 * 1024,
-      timeout,
+      timeout: limit.timeout ?? GIT_TIMEOUT_MS.local,
     });
   } catch (error) {
-    return rethrowGitTimeout(error, step);
+    return rethrowGitTimeout(error, limit.step);
   }
 }
 
@@ -224,8 +223,7 @@ function calculateBaselinePreview(
       const output = git(
         input.repoRoot,
         ["merge-tree", "--write-tree", input.mainSha, input.headSha],
-        "merge_tree",
-        GIT_TIMEOUT_MS.mergeTree,
+        { step: "merge_tree", timeout: GIT_TIMEOUT_MS.mergeTree },
       );
       treeSha = output.split(/\r?\n/)[0]?.trim() ?? "";
     } catch (error) {
@@ -256,8 +254,7 @@ function calculateBaselinePreview(
         "-m",
         "UT-TDD baseline preview",
       ],
-      "commit_tree",
-      GIT_TIMEOUT_MS.commitTree,
+      { step: "commit_tree", timeout: GIT_TIMEOUT_MS.commitTree },
     ).trim();
     if (!/^[0-9a-f]{40,64}$/i.test(commitSha)) {
       throw new Error("preview_commit_invalid");
@@ -273,12 +270,10 @@ function calculateBaselinePreview(
     state.candidatePreview = preview;
     state.previewPath = ownedPreviewPath(input.repoRoot, input.pr);
     emitMergeProgress("preview-checkout", state.previewPath);
-    git(
-      input.repoRoot,
-      ["worktree", "add", "-q", "--detach", state.previewPath, commitSha],
-      "worktree_add",
-      GIT_TIMEOUT_MS.worktreeAdd,
-    );
+    git(input.repoRoot, ["worktree", "add", "-q", "--detach", state.previewPath, commitSha], {
+      step: "worktree_add",
+      timeout: GIT_TIMEOUT_MS.worktreeAdd,
+    });
     state.registered = true;
     emitMergeProgress("gate-check", input.gates.map((gate) => gate.name).join(","));
     return { preview, reason: evaluatePreviewGates(state.previewPath, input.gates, preview) };
