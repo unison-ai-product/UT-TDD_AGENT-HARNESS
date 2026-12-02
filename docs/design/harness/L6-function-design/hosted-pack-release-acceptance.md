@@ -106,7 +106,7 @@ build 後、install/update 前、公開直前の最終 gate、および公開 st
 
 ### U-HPR-025 の関数と workflow の検証境界
 
-関数の失敗結果 `ok: false` は、`reason` に失敗の種類を示す文字列リテラルを返す。`tree_unavailable` は committed tree の取得失敗、`selector_rejected` は対象選定の拒否、`blob_missing` は選定済み path の committed blob 欠落、`oid_mismatch` は両 blob OID の不一致とする。関数検査は各失敗で対応する値を検証する。
+関数の失敗結果 `ok: false` は、`reason` に失敗の種類を示す文字列リテラルを返す。`tree_unavailable` は committed tree の取得失敗、`selector_rejected` は対象選定の拒否、`blob_missing` は選定済み path の committed blob 欠落、`oid_mismatch` は両 blob OID の不一致とする。関数 Red は各失敗で対応する値を検証する。
 
 workflow 結合検査は、上記の Pack C1 と source SHA に束縛した照合証跡を完了 run から読み戻す。対象件数、各 path の source と Pack C1 の blob OID、各 path の一致判定と全体判定を保存する。全件一致し、完全な証跡が保存された場合のみ `distribution package` に進む。照合の拒否または証跡の保存失敗では理由を記録し、`distribution package` の呼び出し前に build を停止する。
 
