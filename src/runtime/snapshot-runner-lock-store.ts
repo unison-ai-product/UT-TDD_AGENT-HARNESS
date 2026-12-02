@@ -44,10 +44,10 @@ export class SnapshotLockStore {
   private known = 0;
   private readonly lastProbe = new Map<string, number>();
 
-  constructor(
-    tmpRoot: string,
-    private readonly deps: SnapshotLockDeps,
-  ) {
+  private readonly deps: SnapshotLockDeps;
+
+  constructor(tmpRoot: string, deps: SnapshotLockDeps) {
+    this.deps = deps;
     this.lockDir = snapshotLockDir(tmpRoot);
   }
 
