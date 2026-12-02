@@ -15,7 +15,8 @@ import {
   type StallLoadPorts,
   type StallReviewRecords,
 } from "../src/handover/stall-load.ts";
-import { ago, NOW, pr, receipt, request } from "./support/stall-detection-fixture.ts";
+import { ago, NOW, pr, request } from "./support/stall-detection-fixture.ts";
+import { allKinds } from "./support/stall-detection-scenarios.ts";
 
 const NOW_ISO = new Date(NOW).toISOString();
 
@@ -29,27 +30,32 @@ function stalledRecords(): StallReviewRecords {
 }
 
 interface Calls {
+  order: string[];
   fetch: number[];
   writes: StallCache[];
-  records: number;
 }
 
 function fakePorts(overrides: Partial<StallLoadPorts> = {}): {
   ports: StallLoadPorts;
   calls: Calls;
 } {
-  const calls: Calls = { fetch: [], writes: [], records: 0 };
+  const calls: Calls = { order: [], fetch: [], writes: [] };
   const ports: StallLoadPorts = {
     fetchGithub: (timeoutMs) => {
+      calls.order.push("fetchGithub");
       calls.fetch.push(timeoutMs);
       return stalledGithub();
     },
     readReviewRecords: () => {
-      calls.records += 1;
+      calls.order.push("readReviewRecords");
       return stalledRecords();
     },
-    readCache: () => undefined,
+    readCache: () => {
+      calls.order.push("readCache");
+      return undefined;
+    },
     writeCache: (cache) => {
+      calls.order.push("writeCache");
       calls.writes.push(cache);
     },
     ...overrides,
@@ -80,6 +86,8 @@ describe("Issue #2108: loadStalls (FR-083, L6 §8.1)", () => {
     });
     expect(calls.writes).toEqual([{ fetchedAt: NOW_ISO, github: stalledGithub() }]);
     expect(Object.keys(calls.writes[0] ?? {}).sort()).toEqual(["fetchedAt", "github"]);
+    // 記録を最初に読み、取得し、成功した後にだけ書く。
+    expect(calls.order).toEqual(["readReviewRecords", "fetchGithub", "writeCache"]);
   });
 
   it("CANDIDATE-U-STALL-018: the fetch is given the 30 second budget", () => {
@@ -135,14 +143,38 @@ describe("Issue #2108: loadStalls (FR-083, L6 §8.1)", () => {
     expect(bad(ago(-1))).toEqual({ unavailable: true });
   });
 
-  it("CANDIDATE-U-STALL-018: unreadable review records are unavailable and nothing is cached", () => {
-    const { ports, calls } = fakePorts({
-      readReviewRecords: () => {
-        throw new Error("malformed receipt json");
-      },
-    });
-    expect(loadStalls(ports, NOW)).toEqual({ unavailable: true });
-    expect(calls.writes).toEqual([]);
+  it("CANDIDATE-U-STALL-018: unreadable review records stop everything, with or without a cache", () => {
+    const recordingPorts = (fetchFails: boolean, cache: StallCache | undefined) => {
+      const order: string[] = [];
+      const ports: StallLoadPorts = {
+        readReviewRecords: () => {
+          order.push("readReviewRecords");
+          throw new Error("malformed receipt json");
+        },
+        fetchGithub: () => {
+          order.push("fetchGithub");
+          if (fetchFails) throw new Error("gh: timed out");
+          return stalledGithub();
+        },
+        readCache: () => {
+          order.push("readCache");
+          return cache;
+        },
+        writeCache: () => {
+          order.push("writeCache");
+        },
+      };
+      return { ports, order };
+    };
+    // (a) 取得が成功する場合、(b) 取得が失敗してキャッシュがある場合 (古いキャッシュで表示しない)。
+    for (const [fetchFails, cache] of [
+      [false, undefined],
+      [true, cacheAt(20)],
+    ] as const) {
+      const { ports, order } = recordingPorts(fetchFails, cache);
+      expect(loadStalls(ports, NOW)).toEqual({ unavailable: true });
+      expect(order).toEqual(["readReviewRecords"]);
+    }
   });
 
   it("CANDIDATE-U-STALL-018: a failing cache write does not change the result", () => {
@@ -156,28 +188,53 @@ describe("Issue #2108: loadStalls (FR-083, L6 §8.1)", () => {
   });
 
   it("CANDIDATE-U-STALL-018: review records are read fresh, even with a stale GitHub cache", () => {
-    const github: StallGithubSnapshot = { prs: [pr({ readyAt: ago(30) })], issues: [] };
-    const cached: StallCache = { fetchedAt: ago(20), github };
-    const noRequest = fakePorts({
-      fetchGithub: failingFetch(),
-      readCache: () => cached,
-      readReviewRecords: () => ({ reviewRequests: [], reviewReceipts: [] }),
+    const cached: StallCache = {
+      fetchedAt: ago(20),
+      github: { prs: [pr({ readyAt: ago(30) })], issues: [] },
+    };
+    const withRecords = (records: StallReviewRecords) =>
+      loadStalls(
+        fakePorts({
+          fetchGithub: failingFetch(),
+          readCache: () => cached,
+          readReviewRecords: () => records,
+        }).ports,
+        NOW,
+      );
+    // (a) 記録が空: ready-no-request の 1 件 (経過 30 分)。
+    const empty = withRecords({ reviewRequests: [], reviewReceipts: [] });
+    expect(empty).toEqual({
+      items: [
+        expect.objectContaining({
+          kind: "ready-no-request",
+          subject: { type: "pr", number: 301 },
+          elapsedMin: 30,
+        }),
+      ],
+      fetchedAt: ago(20),
+      stale: true,
     });
-    const before = loadStalls(noRequest.ports, NOW);
-    expect("items" in before && before.items.map((item) => item.kind)).toEqual([
-      "ready-no-request",
-    ]);
-    // キャッシュの後に依頼が付いた。今の記録で判定するので ready-no-request は出ない。
-    const requested = fakePorts({
-      fetchGithub: failingFetch(),
-      readCache: () => cached,
-      readReviewRecords: () => ({
-        reviewRequests: [request({ requestedAt: ago(1) })],
-        reviewReceipts: [receipt({ at: ago(0, 30) })],
-      }),
-    });
-    expect(loadStalls(requested.ports, NOW)).toEqual({
+    // (b) キャッシュの後に T-1m の依頼が付いた: 何も出ない。
+    expect(
+      withRecords({ reviewRequests: [request({ requestedAt: ago(1) })], reviewReceipts: [] }),
+    ).toEqual({
       items: [],
+      fetchedAt: ago(20),
+      stale: true,
+    });
+    // (c) T-90m の未応答の依頼: review-unanswered の 1 件だけで、ready-no-request は出ない。
+    const unanswered = withRecords({
+      reviewRequests: [request({ requestedAt: ago(90) })],
+      reviewReceipts: [],
+    });
+    expect(unanswered).toEqual({
+      items: [
+        expect.objectContaining({
+          kind: "review-unanswered",
+          subject: { type: "pr", number: 301 },
+          elapsedMin: 90,
+        }),
+      ],
       fetchedAt: ago(20),
       stale: true,
     });
@@ -198,8 +255,18 @@ describe("Issue #2108: loadStalls (FR-083, L6 §8.1)", () => {
 });
 
 describe("Issue #2108: formatStallSection (FR-083, L6 §8.1)", () => {
-  const stalled = loadStalls(fakePorts().ports, NOW);
-  const items = "items" in stalled ? stalled.items : [];
+  const github: StallGithubSnapshot = { prs: allKinds().prs, issues: [] };
+  const everything = loadStalls(
+    fakePorts({
+      fetchGithub: () => github,
+      readReviewRecords: () => ({
+        reviewRequests: allKinds().reviewRequests,
+        reviewReceipts: allKinds().reviewReceipts,
+      }),
+    }).ports,
+    NOW,
+  );
+  const items = "items" in everything ? everything.items : [];
 
   it("CANDIDATE-U-STALL-019: unavailable is exactly one line and not a zero-stall line", () => {
     expect(formatStallSection({ unavailable: true })).toEqual([
@@ -213,19 +280,19 @@ describe("Issue #2108: formatStallSection (FR-083, L6 §8.1)", () => {
     ]);
   });
 
-  it("CANDIDATE-U-STALL-019: a fresh result lists the stall lines unchanged", () => {
-    expect(items).toHaveLength(1);
-    expect(formatStallSection({ items, fetchedAt: NOW_ISO, stale: false })).toEqual(
-      formatStallLines(items),
-    );
+  it("CANDIDATE-U-STALL-019: a fresh non-empty result is exactly the stall lines", () => {
+    expect(items).toHaveLength(7);
+    const lines = formatStallSection({ items, fetchedAt: NOW_ISO, stale: false });
+    expect(lines).toEqual(formatStallLines(items));
+    expect(lines).toHaveLength(7);
+    expect(lines[0]).toBe("stall: head-mismatch PR #320 lane=claude 5m");
   });
 
   it("CANDIDATE-U-STALL-019: a stale result starts with the snapshot time", () => {
     const header = `stalls: stale snapshot (fetchedAt=${ago(20)})`;
-    expect(formatStallSection({ items, fetchedAt: ago(20), stale: true })).toEqual([
-      header,
-      ...formatStallLines(items),
-    ]);
+    const lines = formatStallSection({ items, fetchedAt: ago(20), stale: true });
+    expect(lines).toEqual([header, ...formatStallLines(items)]);
+    expect(lines).toHaveLength(8);
     expect(formatStallSection({ items: [], fetchedAt: ago(20), stale: true })).toEqual([
       header,
       "stalls: none",

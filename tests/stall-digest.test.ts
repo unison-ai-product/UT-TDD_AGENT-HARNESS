@@ -1,11 +1,16 @@
 /**
  * Issue #2108: session start の digest への滞留の節 (UTV4-FR-083、L6 §9-3)。
- * `CANDIDATE-U-STALL-023`。`:memory:` の DB と注入した結果だけを使い、`gh` は呼ばない。
+ * `CANDIDATE-U-STALL-023`。取得は `stallLoader` のフェイクに差し替え、`gh` は呼ばない
+ * (post-merge backstop も注入した結果を渡す)。
  */
+import { mkdirSync, mkdtempSync, realpathSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   EXTERNAL_OBSERVATIONS_NOT_CHECKED,
   renderSessionStartDigest,
+  type StallLoader,
   selectSessionStartDigest,
 } from "../src/handover/session-start-digest.ts";
 import { formatStallSection, type StallLoadResult } from "../src/handover/stall-load.ts";
@@ -14,11 +19,21 @@ import { migrate } from "../src/state-db/migration.ts";
 
 const opened: HarnessDb[] = [];
 
-function db(): HarnessDb {
+function memoryDb(): HarnessDb {
   const value = openHarnessDb(":memory:");
   migrate(value);
   opened.push(value);
   return value;
+}
+
+/** `<root>/.ut-tdd/harness.db` の通常の DB。repo の root は `<root>`。 */
+function fileDb(): { db: HarnessDb; root: string } {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "ut-stall-digest-")));
+  mkdirSync(join(root, ".ut-tdd"), { recursive: true });
+  const db = openHarnessDb(join(root, ".ut-tdd", "harness.db"), { repoRoot: root });
+  migrate(db);
+  opened.push(db);
+  return { db, root };
 }
 
 afterEach(() => {
@@ -43,9 +58,59 @@ const STALLED: StallLoadResult = {
 
 const BACKSTOP = { ok: true, detections: [], pagesScanned: 1 };
 
+function recordingLoader(result: StallLoadResult = STALLED) {
+  const calls: Array<{ repoRoot: string; nowMs: number }> = [];
+  const loader: StallLoader = (repoRoot, nowMs) => {
+    calls.push({ repoRoot, nowMs });
+    return result;
+  };
+  return { loader, calls };
+}
+
 describe("Issue #2108: stall section of the session-start digest (FR-083)", () => {
+  it("CANDIDATE-U-STALL-023: a normal DB loads the stalls exactly once from its repo root", () => {
+    const { db, root } = fileDb();
+    const { loader, calls } = recordingLoader();
+    const digest = selectSessionStartDigest(db, [], {
+      postMergeBackstop: BACKSTOP,
+      stallLoader: loader,
+    });
+    expect(calls).toHaveLength(1);
+    expect(realpathSync(calls[0]?.repoRoot ?? "")).toBe(root);
+    expect(Number.isFinite(calls[0]?.nowMs)).toBe(true);
+    expect(digest.stalls).toEqual(STALLED);
+  });
+
+  it("CANDIDATE-U-STALL-023: not_checked, an injected result and an in-memory DB never load", () => {
+    const notChecked = recordingLoader();
+    const checked = selectSessionStartDigest(fileDb().db, [], {
+      externalObservationsStatus: "not_checked",
+      stallLoader: notChecked.loader,
+    });
+    expect(notChecked.calls).toHaveLength(0);
+    expect(checked.stalls).toBeUndefined();
+
+    const injected = recordingLoader();
+    const wins = selectSessionStartDigest(fileDb().db, [], {
+      postMergeBackstop: BACKSTOP,
+      stalls: { unavailable: true },
+      stallLoader: injected.loader,
+    });
+    expect(injected.calls).toHaveLength(0);
+    expect(wins.stalls).toEqual({ unavailable: true });
+
+    const memory = recordingLoader();
+    const inMemory = selectSessionStartDigest(memoryDb(), [], {
+      postMergeBackstop: BACKSTOP,
+      stallLoader: memory.loader,
+    });
+    expect(memory.calls).toHaveLength(0);
+    expect(inMemory.stalls).toBeUndefined();
+    expect(renderSessionStartDigest(inMemory)).not.toContain("stalls:");
+  });
+
   it("CANDIDATE-U-STALL-023: the stall lines follow the post-merge backstop line", () => {
-    const digest = selectSessionStartDigest(db(), [], {
+    const digest = selectSessionStartDigest(memoryDb(), [], {
       postMergeBackstop: BACKSTOP,
       stalls: STALLED,
     });
@@ -60,11 +125,15 @@ describe("Issue #2108: stall section of the session-start digest (FR-083)", () =
   });
 
   it("CANDIDATE-U-STALL-023: unavailable and stale results are rendered by the same function", () => {
-    for (const stalls of [
-      { unavailable: true } satisfies StallLoadResult,
-      { ...STALLED, stale: true, fetchedAt: "2026-11-30T11:40:00.000Z" } satisfies StallLoadResult,
-    ]) {
-      const digest = selectSessionStartDigest(db(), [], { postMergeBackstop: BACKSTOP, stalls });
+    const results: StallLoadResult[] = [
+      { unavailable: true },
+      { ...STALLED, stale: true, fetchedAt: "2026-11-30T11:40:00.000Z" },
+    ];
+    for (const stalls of results) {
+      const digest = selectSessionStartDigest(memoryDb(), [], {
+        postMergeBackstop: BACKSTOP,
+        stalls,
+      });
       const text = renderSessionStartDigest(digest);
       for (const line of formatStallSection(stalls)) expect(text).toContain(`  ${line}\n`);
     }
@@ -72,27 +141,12 @@ describe("Issue #2108: stall section of the session-start digest (FR-083)", () =
 
   it("CANDIDATE-U-STALL-023: not_checked marks the stalls as unobserved and shows no stall line", () => {
     expect(EXTERNAL_OBSERVATIONS_NOT_CHECKED).toContain("  stalls: not checked");
-    const digest = selectSessionStartDigest(db(), [], {
+    const digest = selectSessionStartDigest(memoryDb(), [], {
       externalObservationsStatus: "not_checked",
     });
-    expect(digest.stalls).toBeUndefined();
     const text = renderSessionStartDigest(digest);
     expect(text).toContain("  stalls: not checked\n");
     expect(text).not.toContain("stalls: none");
     expect(text).not.toContain("stalls: unavailable");
-  });
-
-  it("CANDIDATE-U-STALL-023: an injected result is kept in the digest", () => {
-    const digest = selectSessionStartDigest(db(), [], {
-      postMergeBackstop: BACKSTOP,
-      stalls: STALLED,
-    });
-    expect(digest.stalls).toEqual(STALLED);
-  });
-
-  it("CANDIDATE-U-STALL-023: an in-memory DB without a result does not fetch and shows no section", () => {
-    const digest = selectSessionStartDigest(db(), [], { postMergeBackstop: BACKSTOP });
-    expect(digest.stalls).toBeUndefined();
-    expect(renderSessionStartDigest(digest)).not.toContain("stalls:");
   });
 });

@@ -18,6 +18,12 @@ export const EXTERNAL_OBSERVATIONS_NOT_CHECKED = [
   "  stalls: not checked",
 ] as const;
 
+/** 滞留の取得。test が差し替えられるよう、digest の入力にする (L6 §9-3)。 */
+export type StallLoader = (repoRoot: string, nowMs: number) => StallLoadResult;
+
+const defaultStallLoader: StallLoader = (repoRoot, nowMs) =>
+  loadStalls(createStallPorts(repoRoot), nowMs);
+
 export interface GateRunDigestRow {
   gate_id: string;
   status: string;
@@ -82,6 +88,7 @@ export function selectSessionStartDigest(
     memory?: MemoryEntry[];
     postMergeBackstop?: PostMergeBackstopResult;
     stalls?: StallLoadResult;
+    stallLoader?: StallLoader;
     unclaimedInbox?: ClaudeInboxBacklogSummary;
   } = {},
 ): SessionStartDigest {
@@ -98,7 +105,10 @@ export function selectSessionStartDigest(
     input.stalls ??
     (db.path === ":memory:" || input.externalObservationsStatus === "not_checked"
       ? undefined
-      : loadStalls(createStallPorts(resolve(dirname(resolve(db.path)), "..")), Date.now()));
+      : (input.stallLoader ?? defaultStallLoader)(
+          resolve(dirname(resolve(db.path)), ".."),
+          Date.now(),
+        ));
   db.exec("BEGIN");
   try {
     const gateRuns = selectLatestGateRuns(db);

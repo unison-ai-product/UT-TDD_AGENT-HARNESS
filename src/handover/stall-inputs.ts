@@ -1,7 +1,7 @@
 /**
- * 滞留の検出の入力の取得 (UTV4-FR-083、L6 stall-detection.md §8.2)。
- * `gh api graphql` の応答を `StallGithubSnapshot` に変換する純粋関数 `toGithubSnapshot`、ページ分割を
- * 辿る `fetchGithubSnapshot`、`loadStalls` に渡す実 port の `createStallPorts` を持つ。
+ * 滞留の検出の入力の取得 (UTV4-FR-083、L6 stall-detection.md §8.2 の取得)。
+ * ページ分割を最後まで辿る `fetchGithubSnapshot` と、`loadStalls` に渡す実 port の
+ * `createStallPorts` を持つ。応答の変換は stall-snapshot.ts の純粋関数。
  */
 import { execFileSync } from "node:child_process";
 import {
@@ -13,143 +13,38 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
-import { parseZonedTimestamp } from "../feedback/review-receipt-match.ts";
 import { ghCommandEnv } from "../github/gh-command.ts";
-import type { StallComment, StallIssue, StallPr } from "./stall-detection.ts";
 import type { StallCache, StallGithubSnapshot, StallLoadPorts } from "./stall-load.ts";
+import {
+  type Json,
+  list,
+  nodesOf,
+  type RawGithub,
+  record,
+  text,
+  toGithubSnapshot,
+} from "./stall-snapshot.ts";
 
 const MAX_PAGES = 5;
-const MAX_COMMENTS = 100;
+const MAX_EVENT_PAGES = 3;
+const PAGE_SIZE = 100;
 const CACHE_SCHEMA_VERSION = 1;
 const CACHE_RELATIVE_PATH = join(".ut-tdd", "state", "stall-input-cache.json");
 const GH_MAX_BUFFER_BYTES = 64 * 1024 * 1024;
-const PR_BATCH_SIZE = 20;
-
-type Json = Record<string, unknown>;
-
-function record(value: unknown): Json {
-  return typeof value === "object" && value !== null && !Array.isArray(value)
-    ? (value as Json)
-    : {};
-}
-
-function list(value: unknown): unknown[] {
-  return Array.isArray(value) ? value : [];
-}
-
-function text(value: unknown): string {
-  return typeof value === "string" ? value : "";
-}
-
-function nodesOf(connection: unknown): Json[] {
-  return list(record(connection).nodes).map(record);
-}
-
-function toComments(connection: unknown): StallComment[] {
-  return nodesOf(connection)
-    .slice(-MAX_COMMENTS)
-    .map((node) => ({
-      author: text(record(node.author).login),
-      createdAt: text(node.createdAt),
-      body: text(node.body),
-    }));
-}
-
-/** 時刻の文字列のうち、最も遅い / 早いものを返す。不正な時刻は無視する。 */
-function pickTime(values: unknown[], pick: "latest" | "earliest"): string | undefined {
-  let best: { at: number; value: string } | undefined;
-  for (const value of values) {
-    const at = parseZonedTimestamp(value);
-    if (at === undefined || typeof value !== "string") continue;
-    const better = best === undefined || (pick === "latest" ? at > best.at : at < best.at);
-    if (better) best = { at, value };
-  }
-  return best?.value;
-}
-
-/** 現在の head の commit の check suite の最も早い作成時刻と、最新の force push の遅い方。 */
-function headChangedAt(node: Json, commit: Json): string | null {
-  const forcePushed = nodesOf(node.timelineItems)
-    .filter((item) => item.__typename === "HeadRefForcePushedEvent")
-    .map((item) => item.createdAt);
-  const suiteCreated = pickTime(
-    nodesOf(commit.checkSuites).map((suite) => suite.createdAt),
-    "earliest",
-  );
-  const latestPush = pickTime(forcePushed, "latest");
-  return pickTime([latestPush, suiteCreated], "latest") ?? null;
-}
-
-function requiredChecks(headSha: string, commit: Json): StallPr["requiredChecks"] {
-  const contexts = nodesOf(record(record(commit.statusCheckRollup).contexts));
-  const required = contexts.filter((context) => context.isRequired === true);
-  const succeeded = (context: Json) =>
-    context.__typename === "CheckRun"
-      ? context.conclusion === "SUCCESS"
-      : context.state === "SUCCESS";
-  const times = required.map((context) =>
-    context.__typename === "CheckRun" ? context.completedAt : context.createdAt,
-  );
-  const parsed = times.map((value) => parseZonedTimestamp(value));
-  const complete = required.length > 0 && parsed.every((value) => value !== undefined);
-  return {
-    headSha,
-    allSuccess: required.length > 0 && required.every(succeeded),
-    completedAt: complete ? (pickTime(times, "latest") ?? null) : null,
-  };
-}
-
-function toPr(node: Json): StallPr {
-  const headRefOid = text(node.headRefOid);
-  const commit = record(record(nodesOf(node.commits)[0]).commit);
-  const headSha = text(commit.oid) || headRefOid;
-  const createdAt = text(node.createdAt);
-  const readyEvents = nodesOf(node.timelineItems)
-    .filter((item) => item.__typename === "ReadyForReviewEvent")
-    .map((item) => item.createdAt);
-  return {
-    number: Number(node.number),
-    state: node.state as StallPr["state"],
-    isDraft: node.isDraft === true,
-    headSha: headRefOid || headSha,
-    headChangedAt: headChangedAt(node, commit),
-    createdAt,
-    readyAt: pickTime(readyEvents, "latest") ?? createdAt,
-    mergeable: node.mergeable as StallPr["mergeable"],
-    labels: nodesOf(node.labels).map((label) => text(label.name)),
-    requiredChecks: requiredChecks(headSha, commit),
-    comments: toComments(node.comments),
-  };
-}
-
-/** L6 §8.2: GraphQL の応答 (PR と Issue の node) を StallInput の GitHub の部分に変換する。 */
-export function toGithubSnapshot(raw: {
-  pullRequests: unknown[];
-  issues: unknown[];
-}): StallGithubSnapshot {
-  return {
-    prs: raw.pullRequests
-      .map(record)
-      .filter((node) => node.state === "OPEN")
-      .map(toPr),
-    issues: raw.issues
-      .map(record)
-      .filter((node) => node.state === "OPEN")
-      .map(
-        (node): StallIssue => ({
-          number: Number(node.number),
-          state: "OPEN",
-          comments: toComments(node.comments),
-        }),
-      ),
-  };
-}
+const COMMENT_NODES = "nodes{author{login} createdAt body}";
+const COMMENT_FIELDS = `comments(last:100){pageInfo{hasPreviousPage startCursor} ${COMMENT_NODES}}`;
 
 export type GraphqlRunner = (
   query: string,
   variables: Record<string, string>,
   timeoutMs: number,
 ) => unknown;
+export type RestRunner = (path: string, timeoutMs: number) => unknown;
+
+export interface Runners {
+  graphql: GraphqlRunner;
+  rest: RestRunner;
+}
 
 export interface RepositorySlug {
   owner: string;
@@ -172,18 +67,20 @@ function connectionOf(response: unknown, field: string): Json {
   return record(field === "search" ? data.search : record(data.repository)[field]);
 }
 
+interface PageSpec {
+  query: string;
+  variables: Record<string, string>;
+  field: string;
+}
+
 /** cursor を最後まで辿る。上限のページ数を超える、または 1 ページでも失敗したら throw する。 */
-function collectPages(
-  run: GraphqlRunner,
-  budget: Budget,
-  spec: { query: string; variables: Record<string, string>; field: string },
-): Json[] {
+function collectPages(graphql: GraphqlRunner, budget: Budget, spec: PageSpec): Json[] {
   const nodes: Json[] = [];
   let cursor: string | undefined;
   for (let page = 0; page < MAX_PAGES; page += 1) {
     const variables: Record<string, string> = { ...spec.variables };
     if (cursor !== undefined) variables.cursor = cursor;
-    const connection = connectionOf(run(spec.query, variables, remaining(budget)), spec.field);
+    const connection = connectionOf(graphql(spec.query, variables, remaining(budget)), spec.field);
     nodes.push(...nodesOf(connection));
     const pageInfo = record(connection.pageInfo);
     if (pageInfo.hasNextPage !== true) return nodes;
@@ -193,60 +90,118 @@ function collectPages(
   throw new Error(`stall fetch: ${spec.field} exceeds ${MAX_PAGES} pages`);
 }
 
-const PR_NUMBERS_QUERY = `query($owner:String!,$name:String!,$cursor:String){repository(owner:$owner,name:$name){pullRequests(states:OPEN,first:100,after:$cursor){pageInfo{hasNextPage endCursor} nodes{number}}}}`;
-const ISSUES_QUERY = `query($q:String!,$cursor:String){search(query:$q,type:ISSUE,first:100,after:$cursor){pageInfo{hasNextPage endCursor} nodes{...on Issue{number state comments(last:${MAX_COMMENTS}){nodes{author{login} createdAt body}}}}}}`;
+const PR_FIELDS = `id number state isDraft createdAt mergeable headRefOid headRefName baseRefName baseRef{branchProtectionRule{requiredStatusCheckContexts}} labels(first:50){pageInfo{hasNextPage} nodes{name}} ${COMMENT_FIELDS} timelineItems(last:100,itemTypes:[HEAD_REF_FORCE_PUSHED_EVENT,READY_FOR_REVIEW_EVENT]){nodes{__typename ...on HeadRefForcePushedEvent{createdAt afterCommit{oid}} ...on ReadyForReviewEvent{createdAt}}} commits(last:1){nodes{commit{oid statusCheckRollup{contexts(first:100){pageInfo{hasNextPage} nodes{__typename ...on CheckRun{name conclusion completedAt} ...on StatusContext{context state createdAt}}}}}}}`;
+const PRS_QUERY = `query($owner:String!,$name:String!,$cursor:String){repository(owner:$owner,name:$name){pullRequests(states:OPEN,first:25,after:$cursor){pageInfo{hasNextPage endCursor} nodes{${PR_FIELDS}}}}}`;
+const ISSUES_QUERY = `query($q:String!,$cursor:String){search(query:$q,type:ISSUE,first:100,after:$cursor){pageInfo{hasNextPage endCursor} nodes{...on Issue{id number state ${COMMENT_FIELDS}}}}}`;
+const MORE_COMMENTS_QUERY = `query($id:ID!,$before:String){node(id:$id){...on PullRequest{comments(last:100,before:$before){pageInfo{hasPreviousPage startCursor} ${COMMENT_NODES}}} ...on Issue{comments(last:100,before:$before){pageInfo{hasPreviousPage startCursor} ${COMMENT_NODES}}}}}`;
 
-function prFragment(number: number): string {
-  return `p${number}:pullRequest(number:${number}){number state isDraft createdAt mergeable headRefOid labels(first:50){pageInfo{hasNextPage} nodes{name}} comments(last:${MAX_COMMENTS}){nodes{author{login} createdAt body}} timelineItems(last:100,itemTypes:[HEAD_REF_FORCE_PUSHED_EVENT,READY_FOR_REVIEW_EVENT]){nodes{__typename ...on HeadRefForcePushedEvent{createdAt} ...on ReadyForReviewEvent{createdAt}}} commits(last:1){nodes{commit{oid checkSuites(first:100){pageInfo{hasNextPage} nodes{createdAt}} statusCheckRollup{contexts(first:100){pageInfo{hasNextPage} nodes{__typename ...on CheckRun{isRequired(pullRequestNumber:${number}) conclusion completedAt} ...on StatusContext{isRequired(pullRequestNumber:${number}) state createdAt}}}}}}}}`;
+/** 最新 100 件に収まらないコメントを、前方の cursor で最後まで辿って全件にする。 */
+function withAllComments(graphql: GraphqlRunner, budget: Budget, node: Json): Json {
+  let comments = nodesOf(node.comments);
+  let pageInfo = record(record(node.comments).pageInfo);
+  for (let page = 1; pageInfo.hasPreviousPage === true; page += 1) {
+    if (page >= MAX_PAGES) throw new Error(`stall fetch: comments exceed ${MAX_PAGES} pages`);
+    const before = text(pageInfo.startCursor);
+    if (!before) throw new Error("stall fetch: comment cursor is missing");
+    const response = graphql(MORE_COMMENTS_QUERY, { id: text(node.id), before }, remaining(budget));
+    const more = record(record(record(record(response).data).node).comments);
+    comments = [...nodesOf(more), ...comments];
+    pageInfo = record(more.pageInfo);
+  }
+  return { ...node, comments: { nodes: comments } };
 }
 
 function incompleteConnections(node: Json): boolean {
   const commit = record(record(nodesOf(node.commits)[0]).commit);
   const contexts = record(record(commit.statusCheckRollup).contexts);
-  return [node.labels, commit.checkSuites, contexts].some(
+  return [node.labels, contexts].some(
     (connection) => record(record(connection).pageInfo).hasNextPage === true,
   );
 }
 
-function fetchPullRequests(run: GraphqlRunner, budget: Budget, slug: RepositorySlug): Json[] {
-  const numbers = collectPages(run, budget, {
-    query: PR_NUMBERS_QUERY,
-    variables: { owner: slug.owner, name: slug.name },
+function fetchPullRequests(graphql: GraphqlRunner, budget: Budget, slug: RepositorySlug): Json[] {
+  const variables = { owner: slug.owner, name: slug.name };
+  const found = collectPages(graphql, budget, {
+    query: PRS_QUERY,
+    variables,
     field: "pullRequests",
-  })
-    .map((node) => Number(node.number))
-    .filter((number) => Number.isInteger(number) && number > 0);
-  const found: Json[] = [];
-  for (let start = 0; start < numbers.length; start += PR_BATCH_SIZE) {
-    const batch = numbers.slice(start, start + PR_BATCH_SIZE);
-    const query = `query($owner:String!,$name:String!){repository(owner:$owner,name:$name){${batch.map(prFragment).join(" ")}}}`;
-    const response = run(query, { owner: slug.owner, name: slug.name }, remaining(budget));
-    const repository = record(record(record(response).data).repository);
-    for (const number of batch) {
-      const node = record(repository[`p${number}`]);
-      if (node.number === undefined || incompleteConnections(node)) {
-        throw new Error(`stall fetch: PR #${number} is incomplete`);
-      }
-      found.push(node);
-    }
-  }
-  return found;
+  });
+  return found.map((node) => {
+    if (incompleteConnections(node))
+      throw new Error(`stall fetch: PR #${node.number} is incomplete`);
+    return withAllComments(graphql, budget, node);
+  });
 }
 
-/** L6 §8.2: OPEN の PR と Issue を全件取る。途中までのデータは返さず、不完全なら throw する。 */
+function fetchIssues(graphql: GraphqlRunner, budget: Budget, slug: RepositorySlug): Json[] {
+  const q = `repo:${slug.owner}/${slug.name} is:issue is:open "lane-request"`;
+  const spec: PageSpec = { query: ISSUES_QUERY, variables: { q }, field: "search" };
+  return collectPages(graphql, budget, spec).map((node) => withAllComments(graphql, budget, node));
+}
+
+/** base ref ごとの必須 check 名: branch protection と ruleset の和集合。 */
+function fetchRequiredContexts(
+  runners: Runners,
+  budget: Budget,
+  scope: { slug: RepositorySlug; pullRequests: Json[] },
+): Record<string, string[]> {
+  const result: Record<string, string[]> = {};
+  for (const node of scope.pullRequests) {
+    const base = text(node.baseRefName);
+    if (!base || result[base] !== undefined) continue;
+    const rule = record(record(node.baseRef).branchProtectionRule);
+    const fromProtection = list(rule.requiredStatusCheckContexts).map(text);
+    const path = `repos/${scope.slug.owner}/${scope.slug.name}/rules/branches/${encodeURIComponent(base)}`;
+    const fromRuleset = list(runners.rest(path, remaining(budget)))
+      .map(record)
+      .filter((entry) => entry.type === "required_status_checks")
+      .flatMap((entry) => list(record(entry.parameters).required_status_checks))
+      .map((check) => text(record(check).context));
+    result[base] = [...new Set([...fromProtection, ...fromRuleset].filter(Boolean))];
+  }
+  return result;
+}
+
+function fetchPushEvents(rest: RestRunner, budget: Budget, slug: RepositorySlug): unknown[] {
+  const events: unknown[] = [];
+  for (let page = 1; page <= MAX_EVENT_PAGES; page += 1) {
+    const path = `repos/${slug.owner}/${slug.name}/events?per_page=${PAGE_SIZE}&page=${page}`;
+    const batch = list(rest(path, remaining(budget)));
+    events.push(...batch);
+    if (batch.length < PAGE_SIZE) break;
+  }
+  return events;
+}
+
+/**
+ * L6 §8.2 の取得。OPEN の PR 全件と、lane-request を含む OPEN の Issue を取る。
+ * 途中までのデータは返さず、不完全 (ページ超過・失敗・予算切れ) なら throw する。
+ */
 export function fetchGithubSnapshot(
-  run: GraphqlRunner,
+  runners: Runners,
   slug: RepositorySlug,
   timing: { timeoutMs: number; clock: () => number },
 ): StallGithubSnapshot {
   const budget: Budget = { clock: timing.clock, deadline: timing.clock() + timing.timeoutMs };
-  const pullRequests = fetchPullRequests(run, budget, slug);
-  const issues = collectPages(run, budget, {
-    query: ISSUES_QUERY,
-    variables: { q: `repo:${slug.owner}/${slug.name} is:issue is:open "lane-request"` },
-    field: "search",
+  const pullRequests = fetchPullRequests(runners.graphql, budget, slug);
+  const raw: RawGithub = {
+    pullRequests,
+    issues: fetchIssues(runners.graphql, budget, slug),
+    pushEvents: fetchPushEvents(runners.rest, budget, slug),
+    requiredContexts: fetchRequiredContexts(runners, budget, { slug, pullRequests }),
+  };
+  return toGithubSnapshot(raw);
+}
+
+function ghApi(args: string[], timeoutMs: number): unknown {
+  const output = execFileSync("gh", ["api", ...args], {
+    encoding: "utf8",
+    timeout: timeoutMs,
+    env: ghCommandEnv(process.env),
+    maxBuffer: GH_MAX_BUFFER_BYTES,
+    windowsHide: true,
   });
-  return toGithubSnapshot({ pullRequests, issues });
+  return JSON.parse(String(output)) as unknown;
 }
 
 function runGhGraphql(
@@ -254,18 +209,15 @@ function runGhGraphql(
   variables: Record<string, string>,
   timeoutMs: number,
 ): unknown {
-  const args = ["api", "graphql", "-f", `query=${query}`];
+  const args = ["graphql", "-f", `query=${query}`];
   for (const [key, value] of Object.entries(variables)) args.push("-f", `${key}=${value}`);
-  const output = execFileSync("gh", args, {
-    encoding: "utf8",
-    timeout: timeoutMs,
-    env: ghCommandEnv(process.env),
-    maxBuffer: GH_MAX_BUFFER_BYTES,
-    windowsHide: true,
-  });
-  const parsed = JSON.parse(String(output)) as unknown;
+  const parsed = ghApi(args, timeoutMs);
   if (list(record(parsed).errors).length > 0) throw new Error("stall fetch: GraphQL errors");
   return parsed;
+}
+
+function runGhRest(path: string, timeoutMs: number): unknown {
+  return ghApi([path], timeoutMs);
 }
 
 function repositorySlug(repoRoot: string): RepositorySlug {
@@ -291,14 +243,14 @@ function readJsonFiles<T>(repoRoot: string, category: "requests" | "receipts"): 
 }
 
 export interface StallPortOptions {
-  run?: GraphqlRunner;
+  runners?: Runners;
   clock?: () => number;
   slug?: RepositorySlug;
 }
 
 /** `loadStalls` に渡す実 port。キャッシュは `.ut-tdd/state/stall-input-cache.json` (入力だけ)。 */
 export function createStallPorts(repoRoot: string, options: StallPortOptions = {}): StallLoadPorts {
-  const run = options.run ?? runGhGraphql;
+  const runners = options.runners ?? { graphql: runGhGraphql, rest: runGhRest };
   const clock = options.clock ?? Date.now;
   const slugOf = () => options.slug ?? repositorySlug(repoRoot);
   const cachePath = join(repoRoot, CACHE_RELATIVE_PATH);
@@ -307,7 +259,7 @@ export function createStallPorts(repoRoot: string, options: StallPortOptions = {
     return `${slug.owner}/${slug.name}`;
   };
   return {
-    fetchGithub: (timeoutMs) => fetchGithubSnapshot(run, slugOf(), { timeoutMs, clock }),
+    fetchGithub: (timeoutMs) => fetchGithubSnapshot(runners, slugOf(), { timeoutMs, clock }),
     readReviewRecords: () => ({
       reviewRequests: readJsonFiles(repoRoot, "requests"),
       reviewReceipts: readJsonFiles(repoRoot, "receipts"),
@@ -315,8 +267,9 @@ export function createStallPorts(repoRoot: string, options: StallPortOptions = {
     readCache: (): StallCache | undefined => {
       try {
         const raw = record(JSON.parse(readFileSync(cachePath, "utf8")) as unknown);
-        if (raw.schemaVersion !== CACHE_SCHEMA_VERSION || raw.repository !== label())
+        if (raw.schemaVersion !== CACHE_SCHEMA_VERSION || raw.repository !== label()) {
           return undefined;
+        }
         const github = record(raw.github);
         if (!Array.isArray(github.prs) || !Array.isArray(github.issues)) return undefined;
         return { fetchedAt: text(raw.fetchedAt), github: github as unknown as StallGithubSnapshot };
