@@ -331,6 +331,28 @@ describe("AT-DIST-003 published tag continuity in clean-restart verification", (
           windowsHide: true,
         }).trim(),
       ).toBe("https://github.com/example/canary-consumer.git");
+      const cliCalls = run.mock.calls.filter(
+        ([command, args]) => command === process.execPath && args[0] === localWrapper,
+      );
+      const mergeCalls = cliCalls.filter(([, args]) => args.slice(1, 3).join(" ") === "pr merge");
+      expect(mergeCalls).toHaveLength(2);
+      for (const [index, [, , options]] of cliCalls.entries()) {
+        const environment = options.env ?? {};
+        expect(environment.GIT_ALLOW_PROTOCOL).toBe("file");
+        if (index === cliCalls.indexOf(mergeCalls[1])) {
+          expect(environment.GIT_CONFIG_COUNT).toBe("1");
+          expect(environment.GIT_CONFIG_KEY_0).toEqual(
+            expect.stringMatching(/^url\.file:.*\.insteadOf$/),
+          );
+          expect(environment.GIT_CONFIG_VALUE_0).toBe(
+            "https://github.com/example/canary-consumer.git",
+          );
+        } else {
+          expect(environment.GIT_CONFIG_COUNT).toBeUndefined();
+          expect(environment.GIT_CONFIG_KEY_0).toBeUndefined();
+          expect(environment.GIT_CONFIG_VALUE_0).toBeUndefined();
+        }
+      }
       const verified = JSON.parse(readFileSync(evidencePath, "utf8"));
       expect(verified).toMatchObject({
         ...expectedEvidence,

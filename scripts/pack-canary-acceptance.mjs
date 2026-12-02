@@ -903,9 +903,6 @@ function verifySmoke(parsed, { now, run }) {
     CODEX_HOME: join(auditRoot, "codex-home"),
     UT_TDD_SKIP_UPDATE_CHECK: "1",
     GIT_ALLOW_PROTOCOL: "file",
-    GIT_CONFIG_COUNT: "1",
-    GIT_CONFIG_KEY_0: `url.${pathToFileURL(offlineOrigin).href}.insteadOf`,
-    GIT_CONFIG_VALUE_0: CANARY_CONSUMER_ORIGIN,
     NODE_OPTIONS: `--import=${pathToFileURL(auditModule).href}`,
     UT_TDD_CANARY_ACCESS_LOG: accessLog,
     UT_TDD_CLAUDE_BIN: reviewProviders.claudeCommand,
@@ -915,11 +912,11 @@ function verifySmoke(parsed, { now, run }) {
     ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}),
   };
   const transcript = [];
-  const runCli = (label, cliArgs, { status = 0 } = {}) => {
+  const runCli = (label, cliArgs, { status = 0, envOverride = {} } = {}) => {
     const child = run(process.execPath, [wrapper, ...cliArgs], {
       cwd: alternateCwd,
       encoding: "utf8",
-      env,
+      env: { ...env, ...envOverride },
       windowsHide: true,
       timeout: 300_000,
       maxBuffer: 64 * 1024 * 1024,
@@ -985,7 +982,13 @@ function verifySmoke(parsed, { now, run }) {
         receipt.verdict !== "PASS" || !Array.isArray(receipt.blockingFindings) ||
         receipt.blockingFindings.length !== 0 || !existsSync(reviewProviders.claudeMarker))
       throw new Error("canary-review-receipt-invalid");
-    const merge = runCli("pr-merge-gate-closed-stub", ["pr", "merge", "--pr", "418", "--json"]);
+    const merge = runCli("pr-merge-gate-closed-stub", ["pr", "merge", "--pr", "418", "--json"], {
+      envOverride: {
+        GIT_CONFIG_COUNT: "1",
+        GIT_CONFIG_KEY_0: `url.${pathToFileURL(offlineOrigin).href}.insteadOf`,
+        GIT_CONFIG_VALUE_0: CANARY_CONSUMER_ORIGIN,
+      },
+    });
     const mergeDecision = JSON.parse(merge.child.stdout);
     if (mergeDecision.ok !== true || mergeDecision.decision !== "merge" ||
         mergeDecision.headSha !== evidence.consumer_head || mergeDecision.verdict !== "PASS" ||
