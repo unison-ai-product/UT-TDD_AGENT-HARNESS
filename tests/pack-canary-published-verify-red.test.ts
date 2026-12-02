@@ -226,7 +226,7 @@ describe("AT-DIST-003 published tag continuity in clean-restart verification", (
       if (fixture) removeCanaryFixtureTree(fixture.root);
     });
 
-    it.fails("preserves install evidence across clean restart only for the installed exact tag", () => {
+    it("preserves install evidence across clean restart only for the installed exact tag", () => {
       if (!fixture) throw new Error("canary fixture is missing");
       const { consumerRoot, releaseDir, alternateCwd, wrapper } = fixture;
       const { recordPath, evidencePath, expectedEvidence } = input;
