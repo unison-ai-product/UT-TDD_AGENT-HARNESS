@@ -4,7 +4,6 @@ import {
   mkdirSync,
   mkdtempSync,
   readdirSync,
-  readFileSync,
   realpathSync,
   writeFileSync,
 } from "node:fs";
@@ -12,6 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import publication from "./fixtures/pack-canary-11-publication.json" with { type: "json" };
+import recordCopy from "./fixtures/pack-canary-11-publish-record.json" with { type: "json" };
 import { removeTestTree } from "./support/temp-tree.ts";
 
 const tag = "v0.2.0-canary.11";
@@ -23,9 +23,7 @@ const assetIds = [820187977, 820187978, 820187981, 820187982, 820187984];
 const { comment, release } = publication;
 const c1 = "06277f62d48131735e822959ec692c03f76bff96";
 const changedC1 = "a".repeat(40);
-const copy = readFileSync(
-  new URL("./fixtures/pack-canary-11-publish-record.json", import.meta.url),
-);
+const copy = Buffer.from(recordCopy.raw, "utf8");
 const sha = (bytes: string | Buffer) => createHash("sha256").update(bytes).digest("hex");
 const runnerPath = "../scripts/pack-canary-acceptance.mjs";
 const { main } = (await import(runnerPath)) as {
