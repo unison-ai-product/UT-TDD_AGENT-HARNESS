@@ -1,5 +1,5 @@
-import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { createRequire } from "node:module";
 
 const packApi = "https://api.github.com/repos/unison-ai-product/UT-TDD_AGENT-HARNESS-Pack";
 const sourceApi = "https://api.github.com/repos/unison-ai-product/UT-TDD_AGENT-HARNESS";
@@ -7,26 +7,19 @@ const tagPattern = /^v(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)-canary\.(?:
 const commentPattern = /^https:\/\/github\.com\/unison-ai-product\/UT-TDD_AGENT-HARNESS\/issues\/([1-9]\d*)#issuecomment-([1-9]\d*)$/;
 // GitHub release assets are limited to 2 GiB; cap capture at that service limit.
 const maxBytes = 2 * 1024 * 1024 * 1024;
+const defaultRead = (kind, value) =>
+  createRequire(import.meta.url)("./pack-canary-acceptance.mjs").readPublicWorker(kind, value);
 
-function read(kind, value) {
-  const result = spawnSync(process.execPath, [fileURLToPath(import.meta.url), "--public-read-worker", kind, String(value)], {
-    encoding: null, timeout: 180_000, maxBuffer: maxBytes, windowsHide: true,
-    env: { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, TEMP: process.env.TEMP, TMP: process.env.TMP },
-  });
-  if (result.error || result.status !== 0 || !result.stdout) throw new Error("public-read-failed");
-  return kind === "asset" ? result.stdout : JSON.parse(result.stdout.toString("utf8"));
-}
-
-export function readPublishedRelease(tag) {
+export function readPublishedRelease(tag, read = defaultRead) {
   if (typeof tag !== "string" || (!tagPattern.test(tag) || tag === "v0.0.0-canary.0")) throw new Error("invalid-tag");
   return read("release", tag);
 }
-export function readPublishComment(url) {
+export function readPublishComment(url, read = defaultRead) {
   const match = typeof url === "string" && commentPattern.exec(url);
   if (!match || (!Number.isSafeInteger(Number(match[1])) || !Number.isSafeInteger(Number(match[2])))) throw new Error("invalid-comment-url");
   return read("comment", url);
 }
-export function readPublishedAsset(id) {
+export function readPublishedAsset(id, read = defaultRead) {
   if (!Number.isSafeInteger(id) || id <= 0) throw new Error("invalid-asset-id");
   return read("asset", id);
 }

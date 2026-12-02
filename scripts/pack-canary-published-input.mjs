@@ -65,9 +65,9 @@ function fetchComment(readComment, source, location) {
 
 /** Synchronously bind the caller copy and local files to independently fetched public bytes. */
 export function verifyPublishedInputs({ tag, commentUrl, recordValue, releaseDir, assetNames, parseRecord, checkReleaseDirectory, readers = {} }) {
-  const readRelease = readers.readPublishedRelease ?? readPublishedRelease;
-  const readComment = readers.readPublishComment ?? readPublishComment;
-  const readAsset = readers.readPublishedAsset ?? readPublishedAsset;
+  const readRelease = readers.readPublishedRelease ?? ((tag) => readPublishedRelease(tag, readers.publicRead));
+  const readComment = readers.readPublishComment ?? ((url) => readPublishComment(url, readers.publicRead));
+  const readAsset = readers.readPublishedAsset ?? ((id) => readPublishedAsset(id, readers.publicRead));
   let release;
   try { release = readRelease(tag); } catch { fail("publish-release-unavailable"); }
   validateRelease(release, tag, assetNames);

@@ -36,6 +36,17 @@ export const canaryAssetsForTag = (tag) => Object.freeze([
 ]);
 export const CANARY_ASSETS = canaryAssetsForTag(CANARY_TAG);
 
+/** Run the standalone public-read worker without forwarding credentials. */
+export function readPublicWorker(kind, value) {
+  const workerPath = fileURLToPath(new URL("./pack-canary-public-read.mjs", import.meta.url));
+  const result = spawnSync(process.execPath, [workerPath, "--public-read-worker", kind, String(value)], {
+    encoding: null, timeout: 180_000, maxBuffer: 2 * 1024 * 1024 * 1024, windowsHide: true,
+    env: { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, TEMP: process.env.TEMP, TMP: process.env.TMP },
+  });
+  if (result.error || result.status !== 0 || !result.stdout) throw new Error("public-read-failed");
+  return kind === "asset" ? result.stdout : JSON.parse(result.stdout.toString("utf8"));
+}
+
 const digestPattern = /^sha256:[a-f0-9]{64}$/;
 const commitPattern = /^[a-f0-9]{40}$/;
 const fixtureTag = "v0.0.0-canary.0";
@@ -696,7 +707,8 @@ export function main(argv = process.argv.slice(2), deps = {}) {
     const { verifyPublishedInputs } = createRequire(import.meta.url)("./pack-canary-published-input.mjs");
     ({ record, directory, actualDigests } = verifyPublishedInputs({
       tag, commentUrl: args["--comment-url"], recordValue, releaseDir: args["--release-dir"],
-      assetNames: canaryAssetsForTag(tag), parseRecord: parsePublishRecord, checkReleaseDirectory, readers: deps,
+      assetNames: canaryAssetsForTag(tag), parseRecord: parsePublishRecord, checkReleaseDirectory,
+      readers: { publicRead: readPublicWorker, ...deps },
     }));
   }
   const consumerRoot = realpathSync.native(resolve(args["--consumer-root"]));

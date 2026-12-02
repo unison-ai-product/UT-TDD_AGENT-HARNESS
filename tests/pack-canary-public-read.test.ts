@@ -2,14 +2,22 @@ import { describe, expect, it, vi } from "vitest";
 
 type Fetcher = (url: string, options: RequestInit) => Promise<Response>;
 const modulePath = "../scripts/pack-canary-public-read.mjs";
-const { resolvePublishedAsset } = (await import(modulePath)) as {
+const { resolvePublishedAsset, readPublishedAsset } = (await import(modulePath)) as {
   resolvePublishedAsset: (id: number, fetcher: Fetcher) => Promise<Buffer>;
+  readPublishedAsset: (id: number, read: (kind: string, value: number) => Buffer) => Buffer;
 };
 
 const endpoint =
   "https://api.github.com/repos/unison-ai-product/UT-TDD_AGENT-HARNESS-Pack/releases/assets/42";
 
 describe("public asset response", () => {
+  it("passes only a valid asset ID to the injected synchronous worker", () => {
+    const read = vi.fn(() => Buffer.from("bytes"));
+    expect(readPublishedAsset(42, read).toString()).toBe("bytes");
+    expect(read).toHaveBeenCalledExactlyOnceWith("asset", 42);
+    expect(() => readPublishedAsset(0, read)).toThrow("invalid-asset-id");
+    expect(read).toHaveBeenCalledTimes(1);
+  });
   it("accepts a direct JSON manifest", async () => {
     const fetcher = vi.fn(
       async (_url: string, _options: RequestInit) =>
