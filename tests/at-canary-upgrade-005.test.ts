@@ -1,4 +1,3 @@
-/// <reference types="vite/client" />
 /** E4 phase orchestration Red, starting after publication inputs have been verified. */
 import { describe, expect, it } from "vitest";
 import { makeAt005Fixture } from "./support/at-canary-upgrade-005.ts";
@@ -12,19 +11,35 @@ type Runner = {
   runAt005Phases: (options: unknown, deps: unknown) => Promise<RunnerResult>;
 };
 
-// An absent module is expected during Red. Import errors in an existing module must surface.
-const modules = import.meta.glob<Runner>("../scripts/at-canary-upgrade-005.mjs");
-const loadRunner = modules["../scripts/at-canary-upgrade-005.mjs"];
+async function loadPhaseRunner(): Promise<Runner | undefined> {
+  const moduleName = "../scripts/at-canary-upgrade-005.mjs";
+  try {
+    return await import(moduleName);
+  } catch (error) {
+    const failure = error as NodeJS.ErrnoException;
+    // A missing runner is expected during Red. Its own import failures must fail collection.
+    const missing = /^Cannot find module '([^']+)' imported from (.+)$/.exec(failure.message);
+    if (failure.code === "ERR_MODULE_NOT_FOUND" && missing) {
+      const [, file, importer] = missing;
+      if (
+        file.replaceAll("\\", "/").endsWith("/scripts/at-canary-upgrade-005.mjs") &&
+        importer.replaceAll("\\", "/").endsWith("/tests/at-canary-upgrade-005.test.ts")
+      )
+        return;
+    }
+    throw error;
+  }
+}
+const runner = await loadPhaseRunner();
 
 async function run(fixture: ReturnType<typeof makeAt005Fixture>): Promise<RunnerResult> {
-  if (!loadRunner) throw new Error("E4 phase runner unavailable");
-  const runner = await loadRunner();
+  if (!runner) throw new Error("E4 phase runner unavailable");
   return runner.runAt005Phases(fixture.options, fixture.deps);
 }
 
 describe("AT-CANARY-UPGRADE-005: E4 runner", () => {
-  it("exposes broken imports or missing phase export when the runner exists", async () => {
-    if (loadRunner) expect((await loadRunner()).runAt005Phases).toBeTypeOf("function");
+  it("exposes broken imports or missing phase export when the runner exists", () => {
+    if (runner) expect(runner.runAt005Phases).toBeTypeOf("function");
   });
 
   it("fixture control supplies four distinct tool uses and corresponding results", () => {
