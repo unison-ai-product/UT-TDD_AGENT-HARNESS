@@ -118,6 +118,28 @@ describe("issue #2159 hardening (r1 findings)", () => {
     );
   });
 
+  it("only steps that really fail the aggregate job count as propagation", () => {
+    for (const extra of ["if: false", "continue-on-error: true"]) {
+      const text = workflowYaml({ envPlacement: "job" }).replace(
+        "    steps:\n      - run: test",
+        `    steps:\n      - run: echo setup\n      - ${extra}\n        run: test`,
+      );
+      expect(text).toContain(extra);
+      const rules = analyzeRegenerateCiWiring(
+        [{ name: "harness-check.yml", text }],
+        bashRunScript,
+      ).map((f) => f.rule);
+      expect(rules).toContain("derived-ci-aggregate-passes-on-failure");
+    }
+  });
+
+  it("escaped quotes do not end a quoted string", () => {
+    expect(ciRules({ step: 'echo "escaped \\" ; ut-tdd regenerate --check # "' })).toContain(
+      "derived-ci-missing",
+    );
+    expect(ciRules({ step: "ut-tdd regenerate --check" })).toEqual([]);
+  });
+
   it("writes through a junction or symlink are refused", () => {
     const root = mkdtempSync(join(tmpdir(), "regen-root-"));
     const outside = mkdtempSync(join(tmpdir(), "regen-out-"));

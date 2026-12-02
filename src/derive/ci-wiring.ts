@@ -65,7 +65,13 @@ function shellSegments(script: string): string[][] {
     const ch = text[index] ?? "";
     if (quote !== null) {
       if (ch === quote) quote = null;
-      else word = (word ?? "") + ch;
+      else if (ch === "\\" && quote === '"' && index + 1 < text.length) {
+        index += 1;
+        word = (word ?? "") + (text[index] ?? "");
+      } else word = (word ?? "") + ch;
+    } else if (ch === "\\" && index + 1 < text.length) {
+      index += 1;
+      word = (word ?? "") + (text[index] ?? "");
     } else if (ch === '"' || ch === "'") {
       quote = ch;
       word = word ?? "";
@@ -164,7 +170,11 @@ function aggregateFindings(parts: {
     findings.push({ rule: "derived-ci-unsupported-expression", subject: AGGREGATE_JOB });
   if (findings.length > 0) return findings;
   // step は順に実行され、最初に 0 以外で終わった step で job が失敗する。
-  const propagates = runSteps.some((step) => {
+  const runsAlways = (step: Json) =>
+    (step.if === undefined || ALWAYS.test(String(step.if).trim())) &&
+    isFalse(step["continue-on-error"]) &&
+    isFalse(aggregate["continue-on-error"]);
+  const propagates = runSteps.filter(runsAlways).some((step) => {
     const runEnv: Record<string, string> = {};
     for (const [key, value] of Object.entries(envOf(step))) {
       const ref = RESULT_REF.exec(value)?.[1];
