@@ -1,5 +1,13 @@
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
@@ -8,106 +16,135 @@ import { removeTestTree } from "./support/temp-tree.ts";
 const tag = "v0.2.0-canary.11";
 const releasePrefix =
   "https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS-Pack/releases/tag/";
-const sourcePrefix =
-  "https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/928#issuecomment-";
-const legacyTag = "v0.2.0-canary.7";
-const legacyCommentUrl =
-  "https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/946#issuecomment-6077458038";
+const issueUrl = "https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/928";
+const commentUrl = `${issueUrl}#issuecomment-928000001`;
+const publishPointer = `publish-record: ${commentUrl}`;
+const installerName = `${tag}.ut-tdd.mjs`;
+const manifestName = `${tag}.consumer-runtime.json`;
+const renamedManifest = "v0.2.0-canary.12.consumer-runtime.json";
+const anchorName = `${tag}.consumer.sha256`;
+const names = [`${tag}.tar.gz`, `${tag}.tar.gz.sha256`, installerName, manifestName, anchorName];
 const runnerPath = "../scripts/pack-canary-acceptance.mjs";
-const { main, canaryAssetsForTag } = (await import(runnerPath)) as {
+const { main } = (await import(runnerPath)) as {
   main(argv: string[], deps: Record<string, unknown>): unknown;
-  canaryAssetsForTag(tag: string): string[];
 };
 
 const sha = (value: string | Buffer) =>
   `sha256:${createHash("sha256").update(value).digest("hex")}`;
+const pair = (digest: string) => ({ producer_sha256: digest, independent_sha256: digest });
 
-function candidateFixture(
-  overrides: {
-    commentUrl?: string;
-    missingAsset?: string;
-    tamperLocalAsset?: string;
-    recordTag?: string;
-  } = {},
-) {
+function flipLastByte(value: Buffer): Buffer {
+  const changed = Buffer.from(value);
+  changed[changed.length - 1] ^= 1;
+  return changed;
+}
+
+interface FixtureOptions {
+  callerTag?: string;
+  callerC1?: string;
+  callerCommentUrl?: string;
+  releaseBody?: string;
+  releaseUrl?: string;
+  recordedReleaseUrl?: string;
+  releaseAssetSet?: "missing" | "extra" | "renamed";
+  unpublished?: boolean;
+  commentUnavailable?: boolean;
+  commentIdentity?: { id?: number; html_url?: string; issue_url?: string };
+  unavailableAsset?: string;
+  tamperedDownload?: string;
+  tamperedLocalAsset?: string;
+  wrongAnchor?: boolean;
+}
+
+function candidateFixture(options: FixtureOptions = {}) {
+  const officialBytes = Object.fromEntries(
+    names.map((name) => [name, Buffer.from(`official:${name}`)]),
+  );
+  const expectedAnchor = sha(officialBytes[anchorName]);
+  const canonicalRecord = {
+    tag,
+    release_url: options.recordedReleaseUrl ?? `${releasePrefix}${tag}`,
+    c1_commit: "a".repeat(40),
+    c2_commit: "b".repeat(40),
+    recorded_by: "offline collector fixture",
+    recorded_at: "2026-12-01T00:00:00.000Z",
+    assets: Object.fromEntries(names.map((name) => [name, pair(sha(officialBytes[name]))])),
+    consumer_anchor_digest: pair(options.wrongAnchor ? sha("other anchor") : expectedAnchor),
+  };
+  const downloadAssets = [...names, `${tag}.extra`].map((name, index) => ({
+    id: 9281100 + index,
+    name,
+    bytes: officialBytes[name] ?? Buffer.from("official extra asset"),
+  }));
+  const releaseAssets = downloadAssets
+    .filter(
+      ({ name }, index) =>
+        options.releaseAssetSet === "extra" ||
+        (index < names.length && !(options.releaseAssetSet === "missing" && name === manifestName)),
+    )
+    .map(({ id, name, bytes }) => {
+      const publishedName =
+        options.releaseAssetSet === "renamed" && name === manifestName ? renamedManifest : name;
+      return {
+        id,
+        name: publishedName,
+        digest: sha(bytes),
+        browser_download_url: `https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS-Pack/releases/download/${tag}/${publishedName}`,
+      };
+    });
+  const release = {
+    id: 92811,
+    tag_name: tag,
+    draft: options.unpublished ?? false,
+    prerelease: true,
+    published_at: options.unpublished ? null : "2026-12-01T00:00:00.000Z",
+    html_url: options.releaseUrl ?? `${releasePrefix}${tag}`,
+    body: options.releaseBody ?? `Public release\n\n${publishPointer}\n`,
+    assets: releaseAssets,
+  };
+  const comment = {
+    id: 928000001,
+    html_url: commentUrl,
+    issue_url: "https://api.github.com/repos/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/928",
+    body: JSON.stringify(canonicalRecord),
+    ...options.commentIdentity,
+  };
+
   const root = mkdtempSync(join(realpathSync.native(tmpdir()), "ut-pack-published-provenance-"));
   const releaseDirectory = join(root, "release");
   const consumerRoot = join(root, "consumer");
   mkdirSync(releaseDirectory);
   mkdirSync(consumerRoot);
-  const names = canaryAssetsForTag(tag);
-  const recordTag = overrides.recordTag ?? tag;
-  const recordNames = canaryAssetsForTag(recordTag);
-  const bytes = Object.fromEntries(names.map((name) => [name, Buffer.from(`official:${name}`)]));
-  const callerBytes =
-    recordTag === tag
-      ? bytes
-      : Object.fromEntries(recordNames.map((name) => [name, Buffer.from(`caller-only:${name}`)]));
-  const pair = (value: Buffer) => ({ producer_sha256: sha(value), independent_sha256: sha(value) });
-  const commentUrl = overrides.commentUrl ?? `${sourcePrefix}928000001`;
-  const record = {
-    tag: recordTag,
-    release_url: `${releasePrefix}${recordTag}`,
-    c1_commit: "a".repeat(40),
-    c2_commit: "b".repeat(40),
-    recorded_by: "offline collector fixture",
-    recorded_at: "2026-12-01T00:00:00.000Z",
-    assets: Object.fromEntries(recordNames.map((name) => [name, pair(callerBytes[name])])),
-    consumer_anchor_digest: pair(callerBytes[recordNames[4]]),
-  };
+  const callerTag = options.callerTag ?? tag;
+  const record = structuredClone(canonicalRecord);
+  const callerBytes = Object.fromEntries(
+    names.map((name) =>
+      callerTag === tag
+        ? [name, Buffer.from(officialBytes[name])]
+        : [name.replace(tag, callerTag), Buffer.from(`caller-only:${name}`)],
+    ),
+  );
+  if (callerTag !== tag) {
+    record.tag = callerTag;
+    record.release_url = `${releasePrefix}${callerTag}`;
+    record.assets = Object.fromEntries(
+      Object.entries(callerBytes).map(([name, bytes]) => [name, pair(sha(bytes))]),
+    );
+    record.consumer_anchor_digest = record.assets[anchorName.replace(tag, callerTag)];
+  }
+  record.c1_commit = options.callerC1 ?? record.c1_commit;
   const recordPath = join(root, "record.json");
   const evidencePath = join(root, "evidence.json");
   writeFileSync(recordPath, JSON.stringify(record));
-  for (const name of recordNames) {
-    const local = Buffer.from(callerBytes[name]);
-    if (overrides.tamperLocalAsset === name) local[local.length - 1] ^= 1;
-    writeFileSync(join(releaseDirectory, name), local);
+  for (const [name, bytes] of Object.entries(callerBytes)) {
+    writeFileSync(
+      join(releaseDirectory, name),
+      options.tamperedLocalAsset === name ? flipLastByte(bytes) : bytes,
+    );
   }
-  const release = {
-    id: 92811,
-    tag_name: tag,
-    draft: false,
-    prerelease: true,
-    published_at: "2026-12-01T00:00:00.000Z",
-    html_url: `${releasePrefix}${tag}`,
-    body: `Public release\n\npublish-record: ${commentUrl}\n`,
-    assets: names.map((name, index) => ({
-      id: 9281100 + index,
-      name,
-      digest: sha(bytes[name]),
-      browser_download_url: `https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS-Pack/releases/download/${tag}/${name}`,
-    })),
-  };
-  const comment = {
-    id: Number(commentUrl.slice(commentUrl.lastIndexOf("-") + 1)),
-    html_url: commentUrl,
-    issue_url: "https://api.github.com/repos/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/928",
-    body: JSON.stringify(record),
-  };
-  const readPublishedAsset = vi.fn((assetId: number) => {
-    if (
-      overrides.missingAsset &&
-      release.assets.find((asset) => asset.name === overrides.missingAsset)?.id === assetId
-    )
-      throw new Error("offline-fixture-asset-unavailable");
-    const index = assetId - 9281100;
-    return bytes[names[index]];
-  });
-  const installerCalls: string[][] = [];
+
+  const setupCalls: string[][] = [];
   const events: string[] = [];
-  const expectedAnchor = sha(bytes[names[4]]);
-  const spawnSync = vi.fn((_binary: string, args: string[]) => {
-    if (args.includes("setup")) {
-      const anchorIndex = args.indexOf("--expected-consumer-digest");
-      if (args[anchorIndex + 1] === expectedAnchor) {
-        installerCalls.push(args);
-        events.push("candidate-installer");
-        return { status: 1, stdout: "", stderr: "fixture stops after installer admission" };
-      }
-      return { status: 1, stdout: "", stderr: "consumer_runtime_anchor_mismatch" };
-    }
-    return { status: 0, stdout: "", stderr: "" };
-  });
   const deps = {
     readPublishedRelease: vi.fn((_requestedTag: string) => {
       events.push("release");
@@ -115,23 +152,39 @@ function candidateFixture(
     }),
     readPublishedAsset: vi.fn((assetId: number) => {
       events.push(`asset:${assetId}`);
-      return readPublishedAsset(assetId);
+      const asset = downloadAssets.find(({ id }) => id === assetId);
+      if (!asset || asset.name === options.unavailableAsset)
+        throw new Error("offline-fixture-asset-unavailable");
+      return asset.name === options.tamperedDownload
+        ? flipLastByte(asset.bytes)
+        : Buffer.from(asset.bytes);
     }),
     readPublishComment: vi.fn((_url: string) => {
       events.push("comment");
+      if (options.commentUnavailable) throw new Error("offline-fixture-comment-unavailable");
       return comment;
     }),
-    spawnSync,
+    spawnSync: vi.fn((_binary: string, args: string[]) => {
+      if (!args.includes("setup")) return { status: 0, stdout: "", stderr: "" };
+      events.push("setup");
+      setupCalls.push(args);
+      const anchorIndex = args.indexOf("--expected-consumer-digest");
+      const stderr =
+        args[anchorIndex + 1] === expectedAnchor
+          ? "fixture stops after installer admission"
+          : "consumer_runtime_anchor_mismatch";
+      return { status: 1, stdout: "", stderr };
+    }),
   };
   const argv = [
     "--phase",
     "install",
     "--tag",
-    recordTag,
+    callerTag,
     "--record",
     recordPath,
     "--comment-url",
-    commentUrl,
+    options.callerCommentUrl ?? commentUrl,
     "--release-dir",
     releaseDirectory,
     "--consumer-root",
@@ -141,8 +194,8 @@ function candidateFixture(
   ];
   return {
     root,
-    names,
-    bytes,
+    officialBytes,
+    expectedAnchor,
     record,
     release,
     comment,
@@ -152,195 +205,306 @@ function candidateFixture(
     consumerRoot,
     argv,
     deps,
-    installerCalls,
-    readPublishedAsset,
+    setupCalls,
     events,
   };
 }
 
-function invoke(input: ReturnType<typeof candidateFixture>, change?: (argv: string[]) => void) {
-  const argv = [...input.argv];
-  change?.(argv);
-  let reason: string | undefined;
+type Fixture = ReturnType<typeof candidateFixture>;
+
+const invalidAssetSets = [
+  {
+    releaseAssetSet: "missing",
+    description: "a missing manifest",
+    publishedNames: names.filter((name) => name !== manifestName),
+  },
+  {
+    releaseAssetSet: "extra",
+    description: "an extra asset",
+    publishedNames: [...names, `${tag}.extra`],
+  },
+  {
+    releaseAssetSet: "renamed",
+    description: "a manifest named for a different tag",
+    publishedNames: names.map((name) => (name === manifestName ? renamedManifest : name)),
+  },
+] as const;
+
+function invoke(input: Fixture) {
   try {
-    main(argv, input.deps);
+    main(input.argv, input.deps);
   } catch (error) {
     if (!(error instanceof Error)) throw error;
-    reason = error.message;
+    return error.message;
   }
-  return { reason, entries: readdirSync(input.consumerRoot) };
+}
+
+function expectNoSideEffects(input: Fixture) {
+  expect(input.deps.spawnSync).not.toHaveBeenCalled();
+  expect(readdirSync(input.consumerRoot)).toEqual([]);
+  expect(existsSync(input.evidencePath)).toBe(false);
 }
 
 describe("AT-DIST-003 published provenance collector", () => {
-  it("fixture control maps official release metadata, asset IDs, record pairs, and exact tag", () => {
-    const input = candidateFixture();
+  it("fixture control keeps the canonical record independent of a C1-only caller edit", () => {
+    const c1 = "c".repeat(40);
+    const input = candidateFixture({ callerC1: c1 });
     try {
+      const canonical = JSON.parse(input.comment.body);
+      const copy = JSON.parse(readFileSync(input.recordPath, "utf8"));
       expect(input.release.tag_name).toBe(tag);
       expect(input.release.html_url).toBe(`${releasePrefix}${tag}`);
-      expect(input.release.assets.map((asset) => asset.name)).toEqual(input.names);
-      expect(input.release.assets.map((asset) => asset.id)).toEqual([
+      expect(input.release.body).toContain(publishPointer);
+      expect(input.comment.html_url).toBe(commentUrl);
+      expect(canonical.tag).toBe(tag);
+      expect(canonical.release_url).toBe(input.release.html_url);
+      expect(canonical.c1_commit).toBe("a".repeat(40));
+      expect(copy).toEqual({ ...canonical, c1_commit: c1 });
+      expect(Object.keys(canonical.assets)).toEqual(names);
+      expect(input.release.assets.map(({ id }) => id)).toEqual([
         9281100, 9281101, 9281102, 9281103, 9281104,
       ]);
-      expect(input.comment.html_url).toBe(`${sourcePrefix}928000001`);
-      expect(input.comment.body).toContain(`"tag":"${tag}"`);
-      expect(Object.keys(input.record.assets)).toEqual(input.names);
-      for (const asset of input.release.assets) {
-        expect(asset.digest).toBe(sha(input.bytes[asset.name]));
-        expect(input.record.assets[asset.name]).toEqual({
-          producer_sha256: asset.digest,
-          independent_sha256: asset.digest,
-        });
+      for (const { name, digest } of input.release.assets) {
+        expect(digest).toBe(sha(input.officialBytes[name]));
+        expect(canonical.assets[name]).toEqual(pair(digest));
+        expect(sha(readFileSync(join(input.releaseDirectory, name)))).toBe(digest);
       }
-      expect(input.record.consumer_anchor_digest).toEqual({
-        producer_sha256: sha(input.bytes[input.names[4]]),
-        independent_sha256: sha(input.bytes[input.names[4]]),
-      });
-      expect(input.readPublishedAsset).not.toHaveBeenCalled();
+      expect(canonical.consumer_anchor_digest).toEqual(pair(input.expectedAnchor));
+      expect(input.events).toEqual([]);
     } finally {
       removeTestTree(input.root);
     }
   });
 
-  it.fails("accepts the exact published release and reaches the installer only after all five official downloads", () => {
+  it("fixture control changes only the selected byte source and records the first setup probe", () => {
+    const input = candidateFixture({
+      tamperedDownload: installerName,
+      tamperedLocalAsset: manifestName,
+    });
+    try {
+      const installer = input.release.assets[2];
+      input.deps.readPublishedRelease(tag);
+      input.deps.readPublishComment(commentUrl);
+      const download = input.deps.readPublishedAsset(installer.id);
+      expect(download.subarray(0, -1)).toEqual(input.officialBytes[installerName].subarray(0, -1));
+      expect(download.at(-1)).toBe((input.officialBytes[installerName].at(-1) ?? 0) ^ 1);
+      expect(sha(readFileSync(join(input.releaseDirectory, installerName)))).toBe(installer.digest);
+      expect(input.record.assets[installerName]).toEqual(pair(installer.digest));
+      expect(input.deps.readPublishedAsset(input.release.assets[3].id)).toEqual(
+        input.officialBytes[manifestName],
+      );
+      expect(readFileSync(join(input.releaseDirectory, manifestName))).toEqual(
+        flipLastByte(input.officialBytes[manifestName]),
+      );
+      const probe = [
+        join(input.releaseDirectory, installerName),
+        "setup",
+        "--expected-consumer-digest",
+        sha("wrong anchor"),
+      ];
+      input.deps.spawnSync("node", probe);
+      expect(input.setupCalls).toEqual([probe]);
+      expect(input.events).toEqual([
+        "release",
+        "comment",
+        "asset:9281102",
+        "asset:9281103",
+        "setup",
+      ]);
+    } finally {
+      removeTestTree(input.root);
+    }
+  });
+
+  it("fixture control changes the Release asset set independently of the local inputs and downloads", () => {
+    for (const { releaseAssetSet, publishedNames } of invalidAssetSets) {
+      const input = candidateFixture({ releaseAssetSet });
+      try {
+        expect(input.release.assets.map(({ name }) => name)).toEqual(publishedNames);
+        expect(readdirSync(input.releaseDirectory).sort()).toEqual([...names].sort());
+        const copy = JSON.parse(readFileSync(input.recordPath, "utf8"));
+        expect(copy).toEqual(JSON.parse(input.comment.body));
+        for (const name of names) {
+          const local = readFileSync(join(input.releaseDirectory, name));
+          expect(copy.assets[name]).toEqual(pair(sha(local)));
+        }
+        for (const { id, digest } of input.release.assets)
+          expect(sha(input.deps.readPublishedAsset(id))).toBe(digest);
+        if (releaseAssetSet === "renamed") {
+          const renamed = input.release.assets.find(({ name }) => name === renamedManifest);
+          expect(renamed?.id).toBe(9281103);
+          expect(renamed?.digest).toBe(sha(input.officialBytes[manifestName]));
+        }
+      } finally {
+        removeTestTree(input.root);
+      }
+    }
+  });
+
+  it.fails("admits only the exact published release and downloads all five official assets before the first setup", () => {
     const input = candidateFixture();
     try {
       invoke(input);
       expect(input.deps.readPublishedRelease).toHaveBeenCalledExactlyOnceWith(tag);
-      expect(input.readPublishedAsset).toHaveBeenCalledTimes(5);
-      expect(input.deps.readPublishComment).toHaveBeenCalledExactlyOnceWith(input.comment.html_url);
-      expect(input.installerCalls).toHaveLength(1);
-      expect(input.installerCalls[0]).toContain(join(input.releaseDirectory, `${tag}.ut-tdd.mjs`));
-      const installer = input.events.indexOf("candidate-installer");
-      expect(installer).toBeGreaterThan(input.events.lastIndexOf("comment"));
-      for (const { id } of input.release.assets) {
-        expect(installer).toBeGreaterThan(input.events.lastIndexOf(`asset:${id}`));
-      }
-    } finally {
-      removeTestTree(input.root);
-    }
-  });
-
-  it.fails("rejects caller JSON self-consistent with a fake tag that has no matching public provenance", () => {
-    const input = candidateFixture({ recordTag: "v0.2.0-canary.99" });
-    try {
-      const result = invoke(input);
-      expect(result.reason).toBe("publish-record-tag-not-exact");
-      expect(input.deps.spawnSync).not.toHaveBeenCalled();
-      expect(result.entries).toEqual([]);
-    } finally {
-      removeTestTree(input.root);
-    }
-  });
-
-  it.fails("rejects a different source issue comment URL while official release assets remain valid", () => {
-    const input = candidateFixture();
-    try {
-      const result = invoke(input, (argv) => {
-        argv[argv.indexOf("--comment-url") + 1] = input.comment.html_url.replace(
-          "/issues/928#",
-          "/issues/929#",
-        );
+      expect(input.deps.readPublishComment).toHaveBeenCalledExactlyOnceWith(commentUrl);
+      const firstSetup = input.events.indexOf("setup");
+      expect(firstSetup).toBeGreaterThan(input.events.indexOf("comment"));
+      const downloadsBeforeSetup = input.events
+        .slice(0, firstSetup)
+        .filter((event) => event.startsWith("asset:"))
+        .sort();
+      expect(downloadsBeforeSetup).toEqual([
+        "asset:9281100",
+        "asset:9281101",
+        "asset:9281102",
+        "asset:9281103",
+        "asset:9281104",
+      ]);
+      expect(input.deps.readPublishedAsset).toHaveBeenCalledTimes(5);
+      const candidateSetup = input.setupCalls.find((args) => {
+        const index = args.indexOf("--expected-consumer-digest");
+        return index >= 0 && args[index + 1] === input.expectedAnchor;
       });
-      expect(result.reason).toBe("publish-record-source-mismatch");
-      expect(input.deps.spawnSync).not.toHaveBeenCalled();
-      expect(result.entries).toEqual([]);
+      expect(candidateSetup?.[0]).toBe(join(input.releaseDirectory, installerName));
+      expect(candidateSetup).toContain("--consumer-runtime-release");
     } finally {
       removeTestTree(input.root);
     }
   });
 
-  it.fails("rejects a tampered local asset against the independently downloaded official bytes", () => {
-    const input = candidateFixture({ tamperLocalAsset: `${tag}.ut-tdd.mjs` });
-    try {
-      const result = invoke(input);
-      expect(result.reason).toBe("publish-release-asset-digest-mismatch");
-      const asset = input.release.assets.find(({ name }) => name === `${tag}.ut-tdd.mjs`);
-      expect(asset).toBeDefined();
-      expect(input.readPublishedAsset).toHaveBeenCalledWith(asset?.id);
-      expect(input.deps.spawnSync).not.toHaveBeenCalled();
-      expect(result.entries).toEqual([]);
-    } finally {
-      removeTestTree(input.root);
-    }
-  });
+  const rejections: Array<{
+    name: string;
+    options: FixtureOptions;
+    reason?: string;
+    readsComment?: boolean;
+    readsAsset?: string;
+  }> = [
+    {
+      name: "a caller copy with only C1 changed",
+      options: { callerC1: "c".repeat(40) },
+      reason: "publish-record-copy-mismatch",
+      readsComment: true,
+    },
+    {
+      name: "a self-consistent caller record and assets for a fake exact tag",
+      options: { callerTag: "v0.2.0-canary.99" },
+      reason: "publish-record-tag-not-exact",
+    },
+    {
+      name: "an exact tag whose release is unpublished",
+      options: { unpublished: true },
+    },
+    {
+      name: "an exact tag with a different release URL",
+      options: { releaseUrl: `${releasePrefix}v0.2.0-canary.12` },
+    },
+    {
+      name: "an agreeing public record and caller copy with a URL different from the exact Release",
+      options: { recordedReleaseUrl: `${releasePrefix}v0.2.0-canary.12` },
+      readsComment: true,
+    },
+    ...invalidAssetSets.map(({ releaseAssetSet, description }) => ({
+      name: `a canonical Release with ${description} while the local inputs are valid`,
+      options: { releaseAssetSet },
+    })),
+    {
+      name: "a caller URL for a different source issue",
+      options: { callerCommentUrl: commentUrl.replace("/issues/928#", "/issues/929#") },
+      reason: "publish-record-source-mismatch",
+    },
+    {
+      name: "a missing Release body pointer",
+      options: { releaseBody: "Public release" },
+      reason: "publish-record-source-unavailable",
+    },
+    {
+      name: "duplicate Release body pointers",
+      options: { releaseBody: `${publishPointer}\n${publishPointer}\n` },
+      reason: "publish-record-source-unavailable",
+    },
+    {
+      name: "a malformed Release body pointer",
+      options: { releaseBody: "publish-record: invalid-url\n" },
+      reason: "publish-record-source-unavailable",
+    },
+    {
+      name: "an unfetchable canonical comment",
+      options: { commentUnavailable: true },
+      reason: "publish-record-source-unavailable",
+      readsComment: true,
+    },
+    {
+      name: "a fetched comment with a different issue identity",
+      options: {
+        commentIdentity: {
+          issue_url:
+            "https://api.github.com/repos/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/929",
+        },
+      },
+      readsComment: true,
+    },
+    {
+      name: "a fetched comment with a different comment ID",
+      options: { commentIdentity: { id: 928000002 } },
+      readsComment: true,
+    },
+    {
+      name: "a fetched comment with a different HTML URL",
+      options: { commentIdentity: { html_url: `${issueUrl}#issuecomment-928000002` } },
+      readsComment: true,
+    },
+    {
+      name: "an official download with one changed byte while its metadata and the local file match",
+      options: { tamperedDownload: installerName },
+      reason: "publish-release-asset-digest-mismatch",
+      readsAsset: installerName,
+    },
+    {
+      name: "a local installer with one changed byte while the official download and metadata match",
+      options: { tamperedLocalAsset: installerName },
+      reason: "publish-release-asset-digest-mismatch",
+      readsAsset: installerName,
+    },
+    {
+      name: "an unavailable official asset",
+      options: { unavailableAsset: manifestName },
+      reason: "publish-release-asset-digest-unavailable",
+      readsAsset: manifestName,
+    },
+    {
+      name: "a substituted local consumer-runtime manifest",
+      options: { tamperedLocalAsset: manifestName },
+      reason: "publish-release-asset-digest-mismatch",
+      readsAsset: manifestName,
+    },
+    {
+      name: "a matching anchor pair that differs from the official anchor asset despite five valid asset pairs",
+      options: { wrongAnchor: true },
+      readsComment: true,
+      readsAsset: anchorName,
+    },
+  ];
 
-  it.fails("rejects an unavailable official asset digest before installer or consumer writes", () => {
-    const input = candidateFixture({ missingAsset: `${tag}.consumer-runtime.json` });
-    try {
-      const result = invoke(input);
-      expect(result.reason).toBe("publish-release-asset-digest-unavailable");
-      expect(input.deps.spawnSync).not.toHaveBeenCalled();
-      expect(result.entries).toEqual([]);
-    } finally {
-      removeTestTree(input.root);
-    }
-  });
-
-  it("preserves the historical canary.7 comment identity and maps its table fields to the record shape", () => {
-    const body = [
-      "## publish 記録: v0.2.0-canary.7 (PLAN-L7-531 §3.4 の様式)",
-      "- tag: `v0.2.0-canary.7` (exact)",
-      `- Release: ${releasePrefix}${legacyTag}`,
-      "- C1 (artifactSourceCommit): `ee693cc78b2000c3a91ec72d7e851a2a9fa2501f`",
-      "- C2 (release commit、tag が指す先): `97384dd706095f166bd6396d7691a97f62a2a389`",
-      "- 記録者: Claude control lane (Opus) / 記録日時: 2026-10-09T08:37:38Z",
-      "| 値 | producer stdout 値 | 独立再計算値 | 一致 |",
-      "|---|---|---|---|",
-      `| ${legacyTag}.tar.gz | sha256:52d30abd4a0c86ce0ffea63b061525a0555c5dc368110e62ac05016df23fda52 | sha256:52d30abd4a0c86ce0ffea63b061525a0555c5dc368110e62ac05016df23fda52 | ✓ |`,
-      `| ${legacyTag}.tar.gz.sha256 | sha256:51ac74566b1f9565e9c4582dd4c8c443b5d666365e7a8e15fe96c94c56f59801 | sha256:51ac74566b1f9565e9c4582dd4c8c443b5d666365e7a8e15fe96c94c56f59801 | ✓ |`,
-      `| ${legacyTag}.ut-tdd.mjs | sha256:1a7822cac14d698a2e1c68412bfda811035f6aa27b13cbed53cee4beece7d97a | sha256:1a7822cac14d698a2e1c68412bfda811035f6aa27b13cbed53cee4beece7d97a | ✓ |`,
-      `| ${legacyTag}.consumer-runtime.json | sha256:cc2000474f30b4e779b23447627483060886f5309f7d3c999219c5fac6c324e7 | sha256:cc2000474f30b4e779b23447627483060886f5309f7d3c999219c5fac6c324e7 | ✓ |`,
-      `| ${legacyTag}.consumer.sha256 | sha256:bb00b13e38d5ac978f8e65e8091fa578aa1de4a3e981f67032c79bd54e8cd019 | sha256:bb00b13e38d5ac978f8e65e8091fa578aa1de4a3e981f67032c79bd54e8cd019 | ✓ |`,
-      "| consumer_anchor_digest | sha256:bb00b13e38d5ac978f8e65e8091fa578aa1de4a3e981f67032c79bd54e8cd019 | sha256:bb00b13e38d5ac978f8e65e8091fa578aa1de4a3e981f67032c79bd54e8cd019 | ✓ |",
-    ].join("\n");
-    const tagFromComment = body.match(/^- tag: `([^`]+)` \(exact\)$/m)?.[1];
-    const releaseUrl = body.match(/^- Release: (\S+)$/m)?.[1];
-    const c1 = body.match(/^- C1 \(artifactSourceCommit\): `([a-f0-9]{40})`$/m)?.[1];
-    const c2 = body.match(/^- C2 \(release commit、tag が指す先\): `([a-f0-9]{40})`$/m)?.[1];
-    const recording = body.match(/^- 記録者: (.+) \/ 記録日時: ([^\s]+)$/m);
-    const fields = Object.fromEntries(
-      [
-        ...body.matchAll(
-          /^\| ([^|]+) \| (sha256:[a-f0-9]{64}) \| (sha256:[a-f0-9]{64}) \| ✓ \|$/gm,
-        ),
-      ].map((match) => [
-        match[1].trim(),
-        { producer_sha256: match[2], independent_sha256: match[3] },
-      ]),
-    );
-    const assetNames = canaryAssetsForTag(legacyTag);
-    const mappedRecord = {
-      tag: tagFromComment,
-      release_url: releaseUrl,
-      c1_commit: c1,
-      c2_commit: c2,
-      recorded_by: recording?.[1],
-      recorded_at: recording?.[2],
-      assets: Object.fromEntries(assetNames.map((name) => [name, fields[name]])),
-      consumer_anchor_digest: fields.consumer_anchor_digest,
-    };
-    expect(legacyCommentUrl).toBe(
-      "https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/946#issuecomment-6077458038",
-    );
-    expect(body).toContain(`- tag: \`${legacyTag}\` (exact)`);
-    expect(body).toContain(`- Release: ${releasePrefix}${legacyTag}`);
-    expect(mappedRecord).toMatchObject({
-      tag: legacyTag,
-      release_url: `${releasePrefix}${legacyTag}`,
-      c1_commit: "ee693cc78b2000c3a91ec72d7e851a2a9fa2501f",
-      c2_commit: "97384dd706095f166bd6396d7691a97f62a2a389",
-      recorded_by: "Claude control lane (Opus)",
-      recorded_at: "2026-10-09T08:37:38Z",
+  for (const { name, options, reason, readsComment, readsAsset } of rejections) {
+    it.fails(`rejects ${name} before setup or evidence writes`, () => {
+      const input = candidateFixture(options);
+      try {
+        const actualReason = invoke(input);
+        expect(input.deps.readPublishedRelease).toHaveBeenCalledExactlyOnceWith(
+          options.callerTag ?? tag,
+        );
+        if (readsComment)
+          expect(input.deps.readPublishComment).toHaveBeenCalledExactlyOnceWith(commentUrl);
+        if (readsAsset)
+          expect(input.deps.readPublishedAsset).toHaveBeenCalledWith(
+            input.release.assets.find(({ name }) => name === readsAsset)?.id,
+          );
+        if (reason) expect(actualReason).toBe(reason);
+        else expect(actualReason).toBeDefined();
+        expectNoSideEffects(input);
+      } finally {
+        removeTestTree(input.root);
+      }
     });
-    expect(Object.keys(mappedRecord.assets)).toEqual(assetNames);
-    expect(fields[`${legacyTag}.tar.gz`]).toEqual({
-      producer_sha256: "sha256:52d30abd4a0c86ce0ffea63b061525a0555c5dc368110e62ac05016df23fda52",
-      independent_sha256: "sha256:52d30abd4a0c86ce0ffea63b061525a0555c5dc368110e62ac05016df23fda52",
-    });
-    expect(fields.consumer_anchor_digest).toEqual({
-      producer_sha256: "sha256:bb00b13e38d5ac978f8e65e8091fa578aa1de4a3e981f67032c79bd54e8cd019",
-      independent_sha256: "sha256:bb00b13e38d5ac978f8e65e8091fa578aa1de4a3e981f67032c79bd54e8cd019",
-    });
-    expect(Object.keys(fields)).toHaveLength(6);
-  });
+  }
 });
