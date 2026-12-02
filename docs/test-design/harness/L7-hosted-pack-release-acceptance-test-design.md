@@ -24,6 +24,7 @@ issue: 961
 - secret を使う実 provider step は provider process の stdout/stderr と生成 evidence を内部で捕捉する。環境から読んだ secret の完全な値をメモリ内でのみ照合し、許可済み項目だけを redaction 後に出力する。照合で secret の露出を検出した場合は値を出さず、固定 `secret-leak-detected` error と失敗 boolean だけを返す。GitHub mask の実動確認には、secret ではない一時 probe を生成・登録し、固定 label 付きでだけ出力する。acceptance 完了後の read-only audit job は実 secret を受け取らず、完了済み acceptance job log に `mask-probe: ***` があり、生 probe 文字列が無く、provider scanner の PASS があることを確認する。audit が PASS しない限り publication job は起動しない。offline synthetic-input 検査は redaction/scanner の論理を確かめるだけで、実 hosted step のログ確認とは別の証拠とする。
 - provider 上限は workflow run あたり OS ごとに実 Claude CLI 起動 4 回。各起動で `--max-turns 2` を指定する。起動直前に回数を検査・予約し、5 回目は process 起動前に fail-close する。retry で counter を初期化しない。
 - 公開前の 005B は upgrade と fresh で各 2 起動を使う。公開後の E4 は公開済み exact tag と正本を固定した別 run で、旧版開始、更新後の同一 session の cold、warm 1、warm 2 に 4 起動を使う。既存の起動上限と retry の oracle (`CANDIDATE-U-HPR-007`、`CANDIDATE-U-HPR-019`) は run ごとの起動を計数する。E4 自体の合否と実測証跡は [L12 の AT-CANARY-UPGRADE-005](L12-consumer-runtime-upgrade-acceptance-test-design.md) が担当する。
+- `tests/at-canary-upgrade-005.test.ts` は公開入力の照合後から始め、4 回の予約・起動・終了と、その間の版上げを記録する。各回の 4 判定を実行ごとの tool ID、結果、hook 時間、lock 観測と照合する。別 ID の結果、hook の終了時刻の欠落、lock 検査の欠落をそれぞれ単独で与えると未達になり、再試行で 5 回目の host を起動しない。fixture はこの回帰検査に使い、公開後の E4 実測は #2163 で追跡する。
 - 前版は candidate と同じ `vMAJOR.MINOR.PATCH` train の公開済み prerelease から、candidate tag より前の最も新しいものを決定的に選ぶ。draft/unpublished release を除外する。canonical public record は tag、canonical Release URL、C1/C2 identity、公開済み 5 asset digest、manifest、独立記録した外部 consumer anchor を束縛し、取得した asset も一致させる。前版がない、または不一致なら他候補へ fallback せず fail-close する。
 - 候補は tag が指す exact Pack C2 から、対応する Pack C1 の `Source-Commit` が指す source CLI で build する。build 前に正規 Pack PR における exact C2 のレビュー承認、C1 が C2 の単独の親であること、差分が `release/` 内であることを確認する。前版として使う public canary record は別の信頼根である。candidate manifest、5 artifact の digest、consumer anchor、build provenance は candidate evidence であり、将来の public record として前倒し利用しない。
 - Windows の実 consumer surface で acceptance する。前版の公開 canary から導入済み consumer を用意し、実配布された旧 guard registration を使って in-place update する。upgrade 後に 005B を実行し、保存した前版 pointer と settings の bytes を復元し、前版 bundle 全ファイルの SHA-256 と復元後の実行を照合して rollback を検証する。その後、upgrade 用とは別の空 consumer に candidate を fresh install し、そこで 005B を実行する。公開前と公開後に 5 artifact の SHA-256 と外部 consumer anchor を照合する。
@@ -32,7 +33,7 @@ issue: 961
 
 ## oracle
 
-`U-HPR-025` は #1897 の committed build-input 照合を担当する。登録済みの関数 Red `tests/pack-build-input-binding-red.test.ts` は固定 source commit の `selectPackBuildInputs` による選定、双方の committed blob OID の照合、拒否理由と一致時の両 SHA・件数・path ごとの両 OID と判定を検証する。同 oracle の workflow 結合検査は、正本 `docs/templates/github/common/pack-release-acceptance.yml` の `v*-canary.*` tag push と `workflow_dispatch` が通る build 経路を対象にし、下表の package 呼び出しと run 証跡を観測する。この結合検査は未実装。残る 36 件は候補とする。
+`U-HPR-025` は #1897 の committed build-input 照合を担当する。登録済みの関数 Red `tests/pack-build-input-binding-red.test.ts` は固定 source commit の `selectPackBuildInputs` による選定、双方の committed blob OID の照合、拒否理由と一致時の両 SHA・件数・path ごとの両 OID と判定を検証する。同 oracle の workflow 結合検査は、正本 `docs/templates/github/common/pack-release-acceptance.yml` の `v*-canary.*` tag push と `workflow_dispatch` が通る build 経路を対象にし、下表の package 呼び出しと run 証跡を観測する。この結合検査は未実装。`U-HPR-021` の Red は `tests/hosted-pack-workflow-mapping-red.test.ts` と `tests/pack-consumer-runtime-release.test.ts` に置く。前者は隔離 Git fixture の committed source blob と Pack C1 の別 fixture を使い、mapping、allowlist、copy bytes の結合と、既存 `auditPackPublication` が一致時に `attested`、不一致時に `commit_entries_mismatch` を返すことを検査する。実 source 側の非空 template の存在も別に要求する。後者は canary と stable の各 case で、合成 fixture から実 producer が作る tar と runtime のファイル一覧、および実 installer が導入した consumer を調べる。Pack の配置先と元の template の両パスが consumer に含まれないことを検査する。両 fixture は実 repository の正本 source bytes や正式 Pack C1 の証明ではなく、その照合は実配布時に必要である。workflow と mapping の Green は未実装。残る 35 件は候補とする。
 
 | oracle ID | 1 軸の変異 / Given・When | 期待する観測結果 |
 | --- | --- | --- |
@@ -56,7 +57,7 @@ issue: 961
 | `CANDIDATE-U-HPR-018` | 公開後、同 tag で再実行する。正例は public bytes が一致する場合、負例は既存 asset byte/digest を 1 つ変える場合 | 正例は既存 immutable Release の tag、URL、5 asset bytes/digests、manifest、anchor を検証し、置換せず成功する。負例は fail-close し、既存 Release を上書き/削除せず、二重公開しない |
 | `CANDIDATE-U-HPR-019` | crash 後の 2 回目の workflow attempt で provider counter を reset または欠落させる | acceptance attempt 累積回数が 4 以下と証明できない場合は budget admission 失敗。retry で上限をリセットできない。各起動に `--max-turns 2` を記録し、secret を含む出力を残さない |
 | `CANDIDATE-U-HPR-020` | 公開後 retrieval を省略する、別 tag/release を取得する、または candidate evidence は保ったまま公開 asset を 1 byte 変更する | public verification が失敗する。同じ tag の 5 asset を独立取得し、accepted candidate の bytes/digests、manifest、外部 anchor、tag、Release URL と照合する。この検証済み public record だけを次回の前版にする |
-| `CANDIDATE-U-HPR-021` | `sync-pack` の mapping/allowlist から source template を外す、target path を `.github/workflows/release-acceptance.yml` 以外にする、または Pack copy bytes を template blob と異ならせる (各実行で 1 軸) | mapping 検査または Pack C1 の committed blob と source template の照合が失敗し、誤った配布コピーを正式候補にしない。正例は source template blob と Pack destination bytes が一致し、consumer artifact には workflow が入らない |
+| `U-HPR-021` | `sync-pack` の mapping/allowlist から source template を外す、target path を `.github/workflows/release-acceptance.yml` 以外にする、または Pack copy bytes を template blob と異ならせる (各実行で 1 軸) | mapping 検査または Pack C1 の committed blob と source template の照合が失敗し、誤った配布コピーを正式候補にしない。正例は source template blob と Pack destination bytes が一致し、consumer artifact には workflow が入らない |
 | `CANDIDATE-U-HPR-022` | 同一 release train に eligible な先行 public prerelease が複数あるとき、最も新しい先行版でない record を選ぶ。または draft/unpublished release を選ぶ | prior-record selection が失敗する。candidate tag を除く同一 train の最も新しい公開 prerelease を決定的に選び、record と取得済み asset が全て一致すること。別 candidate evidence への fallback は拒否する |
 | `CANDIDATE-U-HPR-023` | 既存の公開指示で指定された comment URL を欠くか、別の comment URL を Release 本文に入れようとする | gate は prerelease 作成前に拒否する。正例では本文の `publish-record:` URL を対象 tag に束縛し、公開後の配布物を独立取得した digest の JSON が同じ公開記録を指すことを確認する |
 | `CANDIDATE-U-HPR-024` | Pack C1 の `Source-Commit` が欠落・複数・形式不正、指定 commit 未取得、または source checkout が別 SHA。各試行で1条件だけ変える | build 前に拒否する。候補 artifact・provider 起動・Release 作成は0。証跡は拒否された Pack C1 と取得できた source SHA を示す |
@@ -87,6 +88,16 @@ PASS かつ同一 tag/Pack C2/source SHA に束縛される場合のみ run を�
 ## 実行可能 test への昇格
 
 `U-HPR-025` は、後続の #961 hosted workflow Red で上記の結合検査を同 ID の focused workflow/orchestrator assertion として登録する。正負両方で package 呼び出しの有無・順序と run 証跡の保存内容を検証した時点で結合範囲の昇格を完了する。関数 Red の登録だけでは結合範囲を完了扱いにしない。
+
+### U-HPR-025 の workflow 結合入口と観測
+
+`v*-canary.*` tag push と `workflow_dispatch` の双方で、正本 `docs/templates/github/common/pack-release-acceptance.yml` を構造として読み、build の同一 step path を解決する。その step は pin 済み source の `node <sourceRoot>/scripts/hosted-pack-build.mjs --input <run-input.json>` を呼ぶ。script は `runHostedPackBuild(input, ports)` を export し、CLI と結合 test は同じ関数を使う。入力は `eventName`、`runId`、`runAttempt`、`tag`、`sourceSha`、`packC1Sha`、`packC2Sha`、`sourceRoot`、`packRoot`、`evidenceDir`、`outDir` とする。test 専用の別 orchestrator で workflow の成功を代行しない。
+
+既存の committed Git checker で source と Pack C1 を照合し、`writeEvidence` と `readEvidence` で当該 run・attempt 専用の `<evidenceDir>/build-input-binding.json` を今回新規に保存して読み戻す。記録は `schema_version: ut-tdd.hosted-build-input-binding/v1`、`eventName`、`runId`、`runAttempt`、`tag`、`sourceSha`、`packC1Sha`、`packC2Sha`、`count`、`paths`（各行の `path`、`sourceOid`、`packC1Oid`、`matches`）、全体の `ok` を含む。両 SHA と全 subject、対象件数、一意な全 path の両 OID・一致判定、全体判定を意味として照合し、JSON の key 順には依存しない。当該 attempt の保存 leaf が既存なら拒否し、排他的に新規作成する。前 attempt への fallback、別 run・attempt の記録や不完全な読み戻しを使わない。schema・subject・各行は鍵順に依存せず照合する。
+
+後続の結合 Red は両 event の各正例で、保存・読み戻し完了後に `runPackage` がちょうど 1 回呼ばれることを観測する。package port の入口で独立に保存済み記録を読み、全 subject と行集合を committed tree から独立に得た期待値と比較する。呼出しは pin 済み Pack C2 を cwd とし source の CLI を使う。完了後にも記録を読み戻し、package 開始時と完了後の両方で完全な記録があることを確かめる。
+
+両 event の負例は committed OID 不一致（checkout bytes は一致）、証跡の欠落、書込み失敗、保存の遅延、別 run・attempt または別 subject の stale record、部分 record、読み戻し失敗をそれぞれ与える。各試行で理由付き FAIL、`runPackage` 0 回、Release 作成 0 回を確認する。証跡を書けない場合も CLI の stderr に理由を残す。package の後に記録を保存する変異、行の欠落・重複・OID 不一致を通す変異、もう一方の event が別経路を通る変異を検出する。build の failure / skip で publication に到達しない実 template の job 依存と成功条件を別に観測する。script に Release port が無いことだけを Release 0 の根拠にせず、外部 publish は実行しない。正例とは別に、Red では template / script が未実装である診断を明示する。欠落、未対応の実行形、setup exception は期待する業務拒否として数えない。この節は結合 test の設計を固定するものであり、test の実装・昇格は未完了である。
 
 残る候補は同番号の `U-HPR-*` assertion として workflow contract check または
 focused workflow/orchestrator test に昇格する。静的検査は実 workflow source の
