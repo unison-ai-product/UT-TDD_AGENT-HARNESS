@@ -17,7 +17,7 @@ import { headSnapshotRoot } from "./support/workspace-roots.ts";
 const templatePath = "docs/templates/github/common/pack-release-acceptance.yml";
 const sha = "0123456789abcdef0123456789abcdef01234567";
 
-describe("U-HPR-024 Git trailer calibration", () => {
+describe("CANDIDATE-U-HPR-024 Git trailer calibration", () => {
   let root: string;
   let tree: string;
   beforeAll(() => {
@@ -153,7 +153,7 @@ describe("U-HPR-024 Git trailer calibration", () => {
 
 const snapshot = headSnapshotRoot();
 const entry = git(snapshot, ["ls-tree", "HEAD", "--", templatePath]);
-describe("U-HPR-024 committed workflow contract", () => {
+describe("CANDIDATE-U-HPR-024 committed workflow contract", () => {
   const templateTest = entry.length === 0 ? it.fails : it;
   templateTest("contains a valid committed source workflow template", () => {
     expect(

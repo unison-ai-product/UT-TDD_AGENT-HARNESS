@@ -84,7 +84,7 @@ describe("bounded Git step trial calibration (POSIX Bash)", () => {
   );
 });
 
-describe("U-HPR-024 actual workflow step", () => {
+describe("CANDIDATE-U-HPR-024 actual workflow step", () => {
   it("has valid topology whenever the workflow and step exist", () => {
     expect(push.kind, push.kind === "ready" ? "" : push.detail).not.toBe("invalid-workflow");
     expect(dispatch.kind, dispatch.kind === "ready" ? "" : dispatch.detail).not.toBe(
