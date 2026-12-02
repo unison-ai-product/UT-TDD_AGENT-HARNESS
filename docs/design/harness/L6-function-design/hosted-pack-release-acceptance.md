@@ -48,9 +48,15 @@ control と PO は本契約を merge した後、GitHub 側で次の設定を行
 | 変更防止用 tag ruleset | `update` と `deletion` を制限し、bypass actor は 0 件とする。作成用 ruleset を迂回できても既存 tag は変更できない |
 | Environment `release-acceptance` | 選択した tag のみを許可し、tag policy は `v*-canary.*` 1 件、branch policy と required reviewer は 0 件とする |
 
-Environment の tag pattern と ruleset は GitHub 上の別設定である。開始時は Environment と provider secret を持たない job が canonical Pack の ruleset と Environment / deployment policy を API で読み、上表の対象範囲、適用状態、rule、required reviewer と全ページの policy 種別を検査する。build と provider job はこの検査の PASS に依存する。GitHub の ruleset API は設定を書き換えられる権限がないと `bypass_actors` を返さない。actor 欄を読めない場合は、control/PO が Pack 候補から独立した source 側で承認した設定証跡を、API が示す repository、各 ruleset ID と更新時刻に束縛する。証跡には作成用 ruleset の承認済み actor 集合と、変更防止用 ruleset の空の bypass 集合を記録する。actor 欄の省略を空配列として扱わない。deployment policy の種別が返らない場合も名前から推定せず、同じ独立証跡を Environment ID と更新時刻、policy ID・名前・全件数に束縛して `tag` だと確認する。API を読めない、証跡が欠ける、または不一致の場合は fail-close する。workflow に管理権限を付与しない。[Rulesets API](https://docs.github.com/en/rest/repos/rules#get-a-repository-ruleset) · [Environment API](https://docs.github.com/en/rest/deployments/environments#get-an-environment) · [Deployment policies API](https://docs.github.com/en/rest/deployments/branch-policies#list-deployment-branch-policies)
+Environment の tag pattern と ruleset は GitHub 上の別設定である。開始 job は canonical Pack の ruleset と Environment / deployment policy を API で読み、上表の対象範囲、適用状態、rule、required reviewer と全ページの policy を検査する。build と provider job はこの検査の PASS に依存する。
+
+設定証跡の取得元は canonical source repository `unison-ai-product/UT-TDD_AGENT-HARNESS` の `docs/reference/pack-release-acceptance-settings.json` に固定する。Pack C1 の唯一の有効な `Source-Commit` と、control/PO が Pack 候補から独立してレビュー・承認した source commit の完全 SHA が一致することを先に確認する。その SHA の tree で固定 path が指す正確な Git blob を取得する。revision は取得元の commit で確定し、JSON 内に自己参照 SHA は持たせない。
+
+JSON は `schema_version: 1`、`pack_repository_id`、`rulesets.creation` と `rulesets.immutability` (各 `id`、`updated_at`、`bypass_actors[{actor_type,actor_id,bypass_mode}]`)、`environment` (`id`、`name`、`updated_at`、`policies[{id,name,type}]`) を必須とする。現行 API の repository、ruleset、Environment の ID と対応する更新時刻を照合し、actor と policy は型を検証したうえで重複を拒否し、順序に依存しない全件集合で比較する。actor が API で省略された場合は、現行 ID・更新時刻に束縛できる承認済み証跡の集合を使用し、省略を空集合と扱わない。policy の種別が一覧で省略された場合は個別 GET で確認する。それでも取得できない場合は、正確な policy ID と承認済みの種別を変更不能な identity に束縛できる場合に限り証跡を採用する。名前や Environment の更新時刻だけでは種別を確定できない。API 未取得、証跡の欠落・未承認・陳腐化、照合不一致、別 repository・revision・path への fallback はすべて拒否する。[Rulesets API](https://docs.github.com/en/rest/repos/rules#get-a-repository-ruleset) · [Environment API](https://docs.github.com/en/rest/deployments/environments#get-an-environment) · [Deployment policies API](https://docs.github.com/en/rest/deployments/branch-policies#list-deployment-branch-policies)
 
 ### job 権限と出力の取り扱い
+
+開始 job は Environment と provider secret を持たず、Environment / deployment policy の取得に `actions: read`、ruleset の取得に暗黙の Metadata read を使う。public source の設定証跡は canonical source の exact commit と固定 path への匿名 GET で取得する。この job に管理 scope や管理用 credential を渡さない。[Rulesets API の権限](https://docs.github.com/en/rest/repos/rules#get-a-repository-ruleset) · [Environment API の権限](https://docs.github.com/en/rest/deployments/environments#get-an-environment) · [公開 source blob の取得](https://docs.github.com/en/rest/repos/contents#get-repository-content)
 
 build と acceptance job は `contents: read` とする。全 acceptance 結果に依存する publication job のみ `contents: write` を持てる。必須結果がすべて完了し PASS になるまで公開を開始してはならない。他の write permission は付与しない。publication の `contents: write` token と audit の `actions: read` token は各 job 内の必要な API 利用に限定する。全 checkout は `persist-credentials: false` とし、依存 Action と reusable workflow はレビュー済みの完全な commit SHA で固定する。token をログ、証跡、artifact、子 job への出力に残さない。PR trigger は設定しない。
 
@@ -98,6 +104,10 @@ build 後、install/update 前、公開直前の最終 gate、および公開 st
 
 タグを push できる人と dispatch を実行できる人は、候補の受入を起動する。PR 作者と fork は workflow を変更提案できる。依存 Action と hosted runner はビルド・受入・公開の処理を実行する。consumer は公開物を受け取る。信頼境界は source から Pack への配布、Pack の tag と実行 ref の解決、job 間の証跡と asset の受け渡し、secret を受け取る provider step、公開面と consumer の間に置く。
 
+Pack repository の実効権限が write 以上の主体の集合を信頼された Pack maintainer の集合と一致させる。control/PO は個別付与、Team、Role、継承、App 等による実効権限とその変更を管理する。tag ruleset は tag の操作を制限する。既存 tag への Release 直接作成は、maintainer 本人の credential や別 workflow の明示的な `contents: write` でも可能である。既定 workflow 権限は明示された `permissions` の上限にならないため、直接公開への防御には数えない。
+
+配布後は #2136 の consumer 導入前検査を適用する。control が Release 本文と独立に選んだ canonical source issue の comment URL を信頼できる経路から取得し、その記録との URL、公開 Release identity、exact tag、記録内 C2、5 点すべての asset 名と digest の組、独立取得した公開 bytes、外部 consumer anchor の照合が成立した場合にのみ setup に進める。公開 tag が実際に指す commit と記録の C2 の照合は §5 が担う。source repository に write 権限を持たない主体も issue comment を作成できるため、canonical source issue にコメントがあることだけでは承認を示せない。control による URL の選定元と、選定済み記録の完全性を信頼境界とし、その確認が成立しなければ導入を拒否する。
+
 | 脅威 | 対策と観測する結果 | L7 oracle |
 | --- | --- | --- |
 | PR や fork の PR 起動で secret を使う | tag push と tag を対象とする dispatch に入口を限定する。PR event を追加した構成を静的検査で拒否する | `CANDIDATE-U-HPR-003` |
@@ -110,11 +120,12 @@ build 後、install/update 前、公開直前の最終 gate、および公開 st
 | tag 入力と実行 ref、Pack C2 の一部が食い違う | dispatch event 自体の tag ref を含め、指定、解決した ref、checkout を exact 照合する | `CANDIDATE-U-HPR-002` |
 | 公開記録の出所を別 comment にすり替える | 公開指示に束縛した comment URL を Release 本文へ渡し、collector が公開本文の URL と照合する | `CANDIDATE-U-HPR-023` |
 | 配布経路で workflow コピーが正本からずれる | `sync-pack` の allowlist と Pack C1 の workflow blob を追跡済み source template と照合し、配布差分を検知する | `CANDIDATE-U-HPR-021` |
-| Pack を書ける maintainer 以外が変更した workflow を canary tag で起動する | workflow の外で GitHub の tag 作成制限と作成後の変更禁止を適用する。開始時に ruleset と Environment を照合する | `CANDIDATE-U-HPR-032` |
+| 承認済み maintainer 以外が、変更した workflow を canary tag で起動する | workflow の外で GitHub の tag 作成制限と作成後の変更禁止を適用する。開始時に ruleset と Environment を照合する | `CANDIDATE-U-HPR-032` |
 | 未承認の C2 または別 C1 に結び付いた C2 を候補にする | 正規 Pack PR の exact C2 の承認、実際の親 C1 と差分範囲を検査する | `CANDIDATE-U-HPR-035` |
 | 受入後に tag の指す C2 が変わる | 公開直前に canonical Pack の tag を解決し直し、受入時の C2 と異なる場合は公開しない | `CANDIDATE-U-HPR-033` |
 | 公開後に tag が別 commit を指す | 公開後と次回の前版選択時に実 tag の commit を公開記録の C2 と照合する | `CANDIDATE-U-HPR-034` |
 | checkout に残った credential や依存 Action を経由して publication / audit の token が漏れる | checkout の認証情報を永続化せず、依存 Action の SHA、job ごとの最小 permissions と token の出力境界を検査する | `CANDIDATE-U-HPR-036` |
+| Pack writer が workflow 外で公開し、対応する公開記録が無い Release を consumer に導入させる | writer を承認済み maintainer に限定する。配布後は独立に選定した source の記録を照合し、不成立なら setup を開始しない | `CANDIDATE-U-HPR-037`。collector の補助検証は #2136 `U-ST-PACKCANARY-015` |
 | 依存 Action や reusable workflow が移動する ref を読む | 外部の `uses:` をレビュー済みの完全な commit SHA に固定し、未固定や指定 SHA の不一致を拒否する | `CANDIDATE-U-HPR-028` |
 | build や acceptance が公開権限を持つ | `contents: write` を publication job のみに与え、それ以外の書き込み権限を拒否する | `CANDIDATE-U-HPR-004` |
 | Environment が対象外の ref を受け入れる | `release-acceptance` の tag rule と dispatch が対象とする tag ref を検査する | `CANDIDATE-U-HPR-005` |
@@ -123,4 +134,4 @@ build 後、install/update 前、公開直前の最終 gate、および公開 st
 | retry で起動数を初期化する | 同じ run の累積使用数を照合し、上限を証明できない場合は追加起動を拒否する | `CANDIDATE-U-HPR-019` |
 | consumer の install、update または rollback が作業領域外へ書き込む | 実パスで一時作業領域内の使い捨て root を確認し、fresh と upgrade の保存・復元先もその範囲に束縛する | `CANDIDATE-U-HPR-030` |
 
-悪意のある Pack maintainer による tag の初回作成と、設定を変えられる管理者による特権操作は未対応とする。実行 workflow 自身の照合でその workflow の安全を証明できない。PO の即時公開要件により required reviewer は設けず、control/PO による maintainer の権限管理と GitHub 側の ruleset を運用の前提とする。Team や Role を actor に使う場合、その所属の変更は ruleset の更新時刻だけでは観測できないため、control/PO が actor 集合とともに管理する。run をまたいだ provider 使用量の合算上限も未対応とする。1 run の上限を保ち、新しい tag の作成を承認済み maintainer に、既存 tag の再実行を dispatch 権限者に限定する。残余リスクには GitHub の管理基盤や runner 自体の侵害、レビュー済み Action の内部と依存先の動作も含む。これらの侵害を検知する oracle は未対応で、同じ基盤上の workflow は管理基盤を独立に検証できない。管理者権限と利用する Action のレビューを信頼の前提に置き、job 権限を限定し、独立の公開照合で後続 run への波及を抑える。secret の値に一致しない変形や外部持ち出しを log probe で検知する oracle も未対応である。raw 出力を公開対象に入れず、実 provider の step を分離することで露出範囲を絞る。実運用開始時はこれらの前提を control が受け入れる。権限や Environment の範囲を広げる必要が生じた場合は control に判断を戻す。
+悪意のある Pack maintainer による tag の初回作成・workflow 外の直接公開と、設定を変えられる管理者による特権操作は残余リスクとして受け入れる。実行 workflow 自身の照合でその workflow の安全を証明できない。PO の即時公開要件により required reviewer は設けず、control/PO による maintainer の権限管理と GitHub 側の ruleset を運用の前提とする。Team や Role を actor に使う場合、その所属の変更は ruleset の更新時刻だけでは観測できないため、control/PO が actor 集合とともに管理する。run をまたいだ provider 使用量の合算上限も未対応とする。1 run の上限を保ち、新しい tag の作成を承認済み maintainer に、既存 tag の再実行を dispatch 権限者に限定する。残余リスクには GitHub の管理基盤や runner 自体の侵害、レビュー済み Action の内部と依存先の動作も含む。これらの侵害を検知する oracle は未対応で、同じ基盤上の workflow は管理基盤を独立に検証できない。管理者権限と利用する Action のレビューを信頼の前提に置き、job 権限を限定し、独立の公開照合で後続 run への波及を抑える。secret の値に一致しない変形や外部持ち出しを log probe で検知する oracle も未対応である。raw 出力を公開対象に入れず、実 provider の step を分離することで露出範囲を絞る。実運用開始時はこれらの前提を control が受け入れる。権限や Environment の範囲を広げる必要が生じた場合は control に判断を戻す。
