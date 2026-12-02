@@ -100,6 +100,7 @@ export interface RegistryIo {
   unlink(path: string): void;
 }
 export interface RegistryApi {
+  readProcessRegistry(registryDir: string): RegistryRead[];
   registerProcess(
     input: {
       kind: "snapshot-runner";

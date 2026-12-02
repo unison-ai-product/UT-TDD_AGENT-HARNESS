@@ -11,7 +11,7 @@ created: 2026-12-02
 issue: 1459
 ---
 
-> **L6 contract marker**: 本書は、ut-tdd が起動して記録したプロセスのうち、所有者を失って残ったもの (孤児) を見つけて片付ける `ut-tdd reap` の契約である (未実装の目標契約)。判定は `src/runtime/process-reap.ts` の純関数 (`parseRegistryEntry(text) => RegistryReadResult` / `classifyLiveness(recorded, table) => Liveness` / `planReap(input) => ReapPlan`) が持ち、プロセス表の取得と停止は `src/runtime/process-port.ts` の port 越しに、記録の読み書きは `src/runtime/process-registry.ts` 越しに注入する。片付けの実行手順は `src/runtime/process-reap-apply.ts` の `applyReap(input, deps) => ReapApplyResult` が持つ。型と DbC は §9 にまとめる。oracle は `docs/test-design/harness/L7-process-reap-test-design.md` の `U-REAP-001`〜`029` が固定する。
+> **L6 contract marker**: 本書は、ut-tdd が起動して記録したプロセスのうち、所有者を失って残ったもの (孤児) を見つけて片付ける `ut-tdd reap` の契約である (未実装の目標契約)。判定は `src/runtime/process-reap.ts` の純関数 (`parseRegistryEntry(text) => RegistryReadResult` / `classifyLiveness(recorded, table) => Liveness` / `planReap(input) => ReapPlan`) が持ち、プロセス表の取得と停止は `src/runtime/process-port.ts` の port 越しに、記録の読み書きは `src/runtime/process-registry.ts` 越しに注入する。片付けの実行手順は `src/runtime/process-reap-apply.ts` の `applyReap(input, deps) => ReapApplyResult` が持つ。型と DbC は §9 にまとめる。oracle は `docs/test-design/harness/L7-process-reap-test-design.md` の `U-REAP-001`〜`030` が固定する。
 
 # 残ったプロセスの回収 (reap) — 関数設計 (issue #1459)
 
@@ -72,7 +72,7 @@ kind は「owner が死んだら、そのプロセスの木の作業を誰も使
 - 書き込みは同じディレクトリの一時ファイル (`<entryId>.json.tmp-<pid>`) へ書いて `rename` で置き換える。
 - launcher は、プロセスの終了を見届けたら自分の `entryId` のファイルだけを消す (`ENOENT` は無視)。
 - 書き込みに失敗しても launcher の本来の処理は止めない (`unavailable` を返し、1 行の診断を出す)。記録が無いプロセスは回収されないだけで、誤って止められることは無い。
-- 読み取りは、通常のファイル (`lstat` で symlink・junction・ディレクトリでない) で、名前が `<uuid>.json` のものだけを対象にする。それ以外は `invalid` として報告し、読まない・消さない。
+- 読み取り (`readProcessRegistry(registryDir) => RegistryRead[]`) は、通常のファイル (`lstat` で symlink・junction・ディレクトリでない) で、名前が `<uuid>.json` で、中身の `entryId` が名前と一致するものだけを `ok` にする。それ以外は `invalid` として報告し、中身を判定に使わない・消さない。`reap.lock` (§6.2) と書き込み途中の一時ファイル (`*.tmp-<pid>`) は一覧から除く。
 
 ## 4. プロセス表の port (`process-port.ts`)
 

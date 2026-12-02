@@ -16,7 +16,7 @@ pair_artifact: docs/design/harness/L6-function-design/process-reap.md
 
 工程 (設計保護 gate §10.2):
 
-1. **契約 PR + Red (本 PR)**: oracle の宣言と、`tests/process-reap-plan.test.ts` (001〜019) と `tests/process-reap-apply.test.ts` (020〜029) の Red (`it.fails`)。共有の型・fixture・fake port は `tests/support/process-reap-fixture.ts` に置く を同じ PR で入れる。テストは開発 repo を読まないので、`repositoryReadContracts` の登録は要らない。`src/` と `scripts/` を変えない。
+1. **契約 PR + Red (本 PR)**: oracle の宣言と、`tests/process-reap-plan.test.ts` (001〜019) と `tests/process-reap-apply.test.ts` (020〜030) の Red (`it.fails`)。共有の型・fixture・fake port は `tests/support/process-reap-fixture.ts` に置く を同じ PR で入れる。テストは開発 repo を読まないので、`repositoryReadContracts` の登録は要らない。`src/` と `scripts/` を変えない。
 2. **実装 PR (L6 §11 の 2)**: `it.fails` を `it` に戻して Green にする。実装 PR は `docs/test-design/` を変えない。
 
 **Red の読み方 (弱い Red であることの明示)**: 対象 module (`src/runtime/process-reap.ts` / `process-registry.ts` / `process-reap-apply.ts` / `process-port.ts` / `src/cli/reap.ts`) は本 PR では存在せず、各テストの中の動的 import の失敗が `it.fails` を通す。これは個々の規則が Red である証拠ではない。実装 PR は、`it` に戻す前に oracle ごとに mutation probe (対象の規則を 1 つ外すとその oracle が落ちること) を取り、PR 本文に記録する。
@@ -25,7 +25,7 @@ pair_artifact: docs/design/harness/L6-function-design/process-reap.md
 
 - 001〜019 は純関数 (`parseRegistryEntry` / `classifyLiveness` / `planReap`) のテストで、ファイル・環境変数・時刻・実プロセスを使わない。表は手で組んだ `ProcessRecord[]` で、最小の完備 fixture を基準に 1 点だけ変える。
 - 基準の fixture: host `codex.exe` (pid 10、startOrder 100)、その下の owner `node.exe` (pid 20、startOrder 200)、owner が起動した記録の process `node.exe` (pid 30、startOrder 300)、その子 `node.exe` (pid 40、startOrder 400)、孫 `node.exe` (pid 50、startOrder 500)。self は `node.exe` (pid 90、startOrder 900、親は pid 10)。`startToken` は `t<pid>-<startOrder>`。
-- 020〜027 は `applyReap` / `registerProcess` を fake の port (呼び出しを記録する) で呼ぶ。027 だけは一時ディレクトリ (`mkdtemp`) のファイルを使う。
+- 020〜027 は `applyReap` / `registerProcess` を fake の port (呼び出しを記録する) で呼ぶ。027 と 030 は一時ディレクトリ (`mkdtemp`) のファイルを使う。030 の junction は Windows では特権なしで作れる種類で、POSIX ではディレクトリへの symlink になる。
 - 028 は実プロセスの oracle で、Windows だけで走る。自分が `detached: true` で起動した fixture の node プロセスだけを対象にし、終了時に必ず止める。POSIX では §6.1 のとおり停止を行わないので、028 は Windows 以外では skip する (OS に無い面)。
 - 029 は CLI の関数 (`runReapCommand(options, deps)`) を fake の deps で呼ぶ。
 
@@ -60,5 +60,6 @@ pair_artifact: docs/design/harness/L6-function-design/process-reap.md
 | U-REAP-025 | `ended` の記録 1 件と `invalid` の記録 1 件 (`--apply`) | `ended` は archive の行を書いた後に消す (archive の書き込みが失敗したら消さない)。`invalid` は消さない | archive せずに消す、`invalid` を消す |
 | U-REAP-026 | `runReapCommand` を `apply: false` で、`orphan` / `ended` / `invalid` がある状態で呼ぶ | 停止・記録の削除・監査の書き込み・lock の取得が全て 0 回、終了コード 0 | 報告モードで副作用を起こす |
 | U-REAP-027 | `registerProcess` を一時ディレクトリに対して呼び、`unregister()` を 2 回呼ぶ。書き込みが失敗する io でも呼ぶ | 一時ファイルへ書いて `rename` する (目的のファイルが途中の内容で現れない)。`unregister()` は自分のファイルだけを消し、2 回目も投げない。書き込みの失敗は `unavailable` を返し投げない | 目的のファイルへ直接書く、他の記録を消す、失敗で投げる |
-| U-REAP-028 | Windows で `detached: true` の node fixture を起動し、`observeProcessTable` でその行を取り、(a) その `startToken` で `terminateIfIdentity`、(b) 別の fixture に違う `startToken` で `terminateIfIdentity`、(c) `hostImages` にその image を入れて `terminateIfIdentity` | (a) `terminated` で再観測では不在、(b) `identity_mismatch` で生存、(c) `protected` で生存。fixture は最後に必ず止める | 照合の精度が表と違う、照合せずに止める、保護を見ない |
+| U-REAP-028 | Windows で `detached: true` の node fixture を 3 本起動する。1 本目 (a) は自分の子 (孫) を 1 本起動する。`observeProcessTable` でそれらの行を取り、(a) その `startToken` で `terminateIfIdentity`、(b) 別の fixture に違う `startToken` で `terminateIfIdentity`、(c) `hostImages` にその image を入れて `terminateIfIdentity` | (a) `terminated` で再観測では不在、a の孫は再観測で生存 (木ごと止めない、I10)、(b) `identity_mismatch` で生存、(c) `protected` で生存。fixture と孫は最後に必ず止める | 照合の精度が表と違う、照合せずに止める、保護を見ない、照合の後に木ごと止める (`taskkill /T`) |
 | U-REAP-029 | `runReapCommand` を `json: true` で、記録・suspects・stale slot が各 1 件ある状態で呼ぶ | JSON に `registered` (分類ごとの件数を含む)・`suspects`・`staleSlots` が載る。`apply: true` で `busy` のときは終了コード 2、`partial` があれば 1、全て `reaped` なら 0 | 区分を落とす、終了コードの規則を崩す |
+| U-REAP-030 | 一時ディレクトリに、正しい記録 / 名前が `<uuid>.json` でないファイル / `<uuid>.json` という名前の junction (外のディレクトリを指す) / `<uuid>.json` という名前のディレクトリ / 名前と中身の `entryId` が違う記録 / `reap.lock` / 書き込み途中の `*.tmp-<pid>` を置き、`readProcessRegistry` を呼ぶ | 正しい記録だけが `ok`。名前違い・junction・ディレクトリ・`entryId` の不一致は `invalid`。`reap.lock` と `*.tmp-<pid>` は一覧に出ない。呼ぶ前後でディレクトリと junction の先の中身が変わらない | ファイル名の検証を省く、`lstat` を省いてリンクを辿る、名前と中身の照合を省く、読み取りで消す |

@@ -18,6 +18,7 @@ import {
   afterKill,
   applyInput,
   baseProcs,
+  entry,
   FILE,
   fakeDeps,
   HOSTS,
@@ -241,20 +242,86 @@ describe("process reap — 片付け (fake port)", () => {
   });
 });
 
+describe("process reap — 記録の読み取り", () => {
+  it.fails("U-REAP-030 readProcessRegistry は不正な名前・リンク・ディレクトリを読まず消さない", async () => {
+    const { readProcessRegistry } = await loadRegistry();
+    const dir = mkdtempSync(join(tmpdir(), "ut-tdd-reap-read-"));
+    const outside = mkdtempSync(join(tmpdir(), "ut-tdd-reap-outside-"));
+    try {
+      const valid = entry();
+      const linkId = "2b5c3a52-7d1e-4a51-9a3e-2f6f1c1d9e03";
+      const dirId = "3b5c3a52-7d1e-4a51-9a3e-2f6f1c1d9e04";
+      const otherId = "4b5c3a52-7d1e-4a51-9a3e-2f6f1c1d9e05";
+      fs.writeFileSync(join(dir, FILE), JSON.stringify(valid));
+      fs.writeFileSync(join(dir, "not-a-uuid.json"), JSON.stringify(valid));
+      fs.writeFileSync(join(outside, "target.json"), JSON.stringify(entry({ entryId: linkId })));
+      fs.symlinkSync(outside, join(dir, `${linkId}.json`), "junction");
+      fs.mkdirSync(join(dir, `${dirId}.json`));
+      fs.writeFileSync(join(dir, `${otherId}.json`), JSON.stringify(valid));
+      fs.mkdirSync(join(dir, "reap.lock"));
+      fs.writeFileSync(join(dir, `${FILE}.tmp-123`), "{");
+      const before = readdirSync(dir).sort();
+      const reads = readProcessRegistry(dir);
+      const byFile = new Map(reads.map((r) => [r.file, r.result.kind]));
+      expect(byFile.get(FILE)).toBe("ok");
+      expect(byFile.get("not-a-uuid.json")).toBe("invalid");
+      expect(byFile.get(`${linkId}.json`)).toBe("invalid");
+      expect(byFile.get(`${dirId}.json`)).toBe("invalid");
+      // 名前と中身の entryId が違う記録も読まない。
+      expect(byFile.get(`${otherId}.json`)).toBe("invalid");
+      expect(byFile.has("reap.lock")).toBe(false);
+      expect(byFile.has(`${FILE}.tmp-123`)).toBe(false);
+      expect(readdirSync(dir).sort()).toEqual(before);
+      expect(readdirSync(outside)).toEqual(["target.json"]);
+    } finally {
+      const link = join(dir, "2b5c3a52-7d1e-4a51-9a3e-2f6f1c1d9e03.json");
+      try {
+        fs.unlinkSync(link);
+      } catch {
+        try {
+          fs.rmdirSync(link);
+        } catch {
+          // junction が無い
+        }
+      }
+      removeTestTree(dir);
+      removeTestTree(outside);
+    }
+  });
+});
+
 describe.runIf(process.platform === "win32")("process reap — Windows の実プロセス", () => {
   it.fails("U-REAP-028 照合した 1 プロセスだけを止める", async () => {
     const { observeProcessTable, terminateIfIdentity } = await loadPort();
-    const children = [0, 1, 2].map(() =>
-      spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], {
+    // a は自分の子 (孫) を起動する。a を止めても孫は止まらないこと (木ごと止めない) を確かめる。
+    const parentScript =
+      "require('node:child_process').spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore', windowsHide: true }); setInterval(() => {}, 1000)";
+    const children = [
+      parentScript,
+      "setInterval(() => {}, 1000)",
+      "setInterval(() => {}, 1000)",
+    ].map((script) =>
+      spawn(process.execPath, ["-e", script], {
         detached: true,
         stdio: "ignore",
         windowsHide: true,
       }),
     );
+    let grandchildPid: number | null = null;
     try {
-      const table = observeProcessTable();
+      let table = observeProcessTable();
+      for (let i = 0; i < 10 && table.kind === "ok"; i++) {
+        const found = table.processes.find((p) => p.ppid === children[0]?.pid);
+        if (found) {
+          grandchildPid = found.pid;
+          break;
+        }
+        await new Promise((r) => setTimeout(r, 500));
+        table = observeProcessTable();
+      }
       expect(table.kind).toBe("ok");
       if (table.kind !== "ok") return;
+      expect(grandchildPid).not.toBeNull();
       const rows = children.map((c) => table.processes.find((p) => p.pid === c.pid) as Proc);
       const [a, b, c] = rows as [Proc, Proc, Proc];
       expect(terminateIfIdentity(a, HOSTS)).toBe("terminated");
@@ -267,16 +334,17 @@ describe.runIf(process.platform === "win32")("process reap — Windows の実プ
       if (after.kind !== "ok") return;
       const alive = new Set(after.processes.map((p) => p.pid));
       expect(alive.has(a.pid)).toBe(false);
+      expect(alive.has(grandchildPid as number)).toBe(true);
       expect(alive.has(b.pid)).toBe(true);
       expect(alive.has(c.pid)).toBe(true);
     } finally {
-      for (const child of children) {
+      for (const pid of [...children.map((c) => c.pid), grandchildPid]) {
         try {
-          if (child.pid) process.kill(child.pid);
+          if (pid) process.kill(pid);
         } catch {
           // 既に止まっている
         }
       }
     }
-  }, 30_000);
+  }, 120_000);
 });
