@@ -143,7 +143,7 @@ describe("AT-DIST-003 published canary.11 Markdown record", () => {
     expect(changed.readPublishedAsset).not.toHaveBeenCalled();
   });
 
-  it.fails("matches the fenced record and then rejects unavailable public asset bytes", () => {
+  it("matches the fenced record and then rejects unavailable public asset bytes", () => {
     expect(observed.failure).toEqual(new Error("publish-release-asset-digest-unavailable"));
     expect(observed.readPublishedRelease).toHaveBeenCalledExactlyOnceWith(tag);
     expect(observed.readPublishComment).toHaveBeenCalledExactlyOnceWith(commentUrl);
@@ -154,7 +154,7 @@ describe("AT-DIST-003 published canary.11 Markdown record", () => {
     for (const [id] of observed.readPublishedAsset.mock.calls) expect(assetIds).toContain(id);
   });
 
-  it.fails("rejects a changed C1 inside the fence even when the matching prose is unchanged", () => {
+  it("rejects a changed C1 inside the fence even when the matching prose is unchanged", () => {
     expect(changed.failure).toEqual(new Error("publish-record-copy-mismatch"));
     expect(changed.readPublishedRelease).toHaveBeenCalledExactlyOnceWith(tag);
     expect(changed.readPublishComment).toHaveBeenCalledExactlyOnceWith(commentUrl);

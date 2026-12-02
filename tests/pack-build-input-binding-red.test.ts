@@ -30,11 +30,6 @@ type GitBindingReader = {
   packRepository: string;
   listTree: LocalGitObjectReader["listTree"];
 };
-type CheckBinding = (
-  sourceSha: string,
-  packC1Sha: string,
-  git: GitBindingReader,
-) => Promise<unknown>;
 
 function blobOid(bytes: Buffer): string {
   return createHash("sha1").update(`blob ${bytes.length}\0`).update(bytes).digest("hex");
@@ -49,12 +44,16 @@ function treeRecords(files: ReadonlyMap<string, Buffer>): Uint8Array {
   );
 }
 
-function fixture(change: "none" | "unavailable" | "unselectable" | "missing") {
+function fixture(change: "none" | "unavailable" | "unselectable" | "missing" | "bom") {
   const sourceTree = new Map([...SELECTED, UNSELECTED].map((path) => [path, Buffer.from(path)]));
   const packTree = new Map(sourceTree);
   packTree.set(UNSELECTED, Buffer.from("unselected Pack bytes"));
 
   if (change === "unselectable") sourceTree.delete(TARGET);
+  if (change === "bom") {
+    sourceTree.delete(TARGET);
+    sourceTree.set(`\uFEFF${TARGET}`, Buffer.from(TARGET));
+  }
   if (change === "missing") packTree.delete(TARGET);
 
   const listTree = vi.fn<LocalGitObjectReader["listTree"]>(async (repository, revision) => {
@@ -130,6 +129,7 @@ describe("Hosted Pack committed build input binding", () => {
     unavailable: fixture("unavailable"),
     unselectable: fixture("unselectable"),
     missing: fixture("missing"),
+    bom: fixture("bom"),
   };
   const { equal, missing } = cases;
   const results: Record<string, unknown> = {};
@@ -151,14 +151,14 @@ describe("Hosted Pack committed build input binding", () => {
       blobOid(Buffer.from(DIFFERENT_BYTES)),
     );
 
-    const check: unknown = Reflect.get(packBuildInputs, "checkPackBuildInputBinding");
-    if (check === undefined) return;
-    if (typeof check !== "function") throw new Error("Expected callable build input binding check");
-    // Keep subject calls outside it.fails so an exception cannot satisfy Red.
     for (const [name, inputs] of Object.entries(cases)) {
-      results[name] = await (check as CheckBinding)(SOURCE_SHA, PACK_C1_SHA, inputs.git);
+      results[name] = await packBuildInputs.checkPackBuildInputBinding(
+        SOURCE_SHA,
+        PACK_C1_SHA,
+        inputs.git,
+      );
     }
-    results.mismatch = await (check as CheckBinding)(sourceSha, packC1Sha, git);
+    results.mismatch = await packBuildInputs.checkPackBuildInputBinding(sourceSha, packC1Sha, git);
   });
 
   afterAll(() => {
@@ -195,7 +195,7 @@ describe("Hosted Pack committed build input binding", () => {
     expect(missing.packTree.has(TARGET)).toBe(false);
   });
 
-  it.fails("U-HPR-025: matches and reports every selected path from the exact committed trees", () => {
+  it("U-HPR-025: matches and reports every selected path from the exact committed trees", () => {
     expect(results.equal).toMatchObject({
       ok: true,
       sourceSha: SOURCE_SHA,
@@ -216,7 +216,7 @@ describe("Hosted Pack committed build input binding", () => {
     expectExactTreeReads(equal.git, SOURCE_SHA, PACK_C1_SHA);
   });
 
-  it.fails("U-HPR-025: denies build admission when the source tree is unavailable", () => {
+  it("U-HPR-025: denies build admission when the source tree is unavailable", () => {
     expect(results.unavailable).toMatchObject({
       ok: false,
       sourceSha: SOURCE_SHA,
@@ -225,7 +225,7 @@ describe("Hosted Pack committed build input binding", () => {
     });
   });
 
-  it.fails("U-HPR-025: denies build admission when the selector cannot select the committed inputs", () => {
+  it("U-HPR-025: denies build admission when the selector cannot select the committed inputs", () => {
     expect(results.unselectable).toMatchObject({
       ok: false,
       sourceSha: SOURCE_SHA,
@@ -234,7 +234,18 @@ describe("Hosted Pack committed build input binding", () => {
     });
   });
 
-  it.fails("U-HPR-025: denies build admission when a selected Pack C1 blob is absent", () => {
+  it("U-HPR-025: does not treat a BOM-prefixed committed path as the required path", () => {
+    expect(cases.bom.sourceTree.has(TARGET)).toBe(false);
+    expect(cases.bom.sourceTree.has(`\uFEFF${TARGET}`)).toBe(true);
+    expect(results.bom).toMatchObject({
+      ok: false,
+      sourceSha: SOURCE_SHA,
+      packC1Sha: PACK_C1_SHA,
+      reason: "selector_rejected",
+    });
+  });
+
+  it("U-HPR-025: denies build admission when a selected Pack C1 blob is absent", () => {
     expect(results.missing).toMatchObject({
       ok: false,
       sourceSha: SOURCE_SHA,
@@ -250,7 +261,7 @@ describe("Hosted Pack committed build input binding", () => {
     });
   });
 
-  it.fails("U-HPR-025: denies build admission on a committed OID mismatch despite matching local bytes", () => {
+  it("U-HPR-025: denies build admission on a committed OID mismatch despite matching local bytes", () => {
     const { sourceSha, packC1Sha, git } = mismatch;
     expect(results.mismatch).toMatchObject({
       ok: false,

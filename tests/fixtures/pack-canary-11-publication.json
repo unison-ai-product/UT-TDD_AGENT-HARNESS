@@ -18,31 +18,36 @@
         "id": 820187978,
         "name": "v0.2.0-canary.11.consumer-runtime.json",
         "size": 20009115,
-        "digest": "sha256:f9f482d1ce6ef87f6ca45720be101276ef41a532a96cf77803f4bc2dd9e59bab"
+        "digest": "sha256:f9f482d1ce6ef87f6ca45720be101276ef41a532a96cf77803f4bc2dd9e59bab",
+        "browser_download_url": "https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS-Pack/releases/download/v0.2.0-canary.11/v0.2.0-canary.11.consumer-runtime.json"
       },
       {
         "id": 820187981,
         "name": "v0.2.0-canary.11.consumer.sha256",
         "size": 199,
-        "digest": "sha256:aa44915b009a8d0fe2431f6eb5b43802d92a9ce7b4976d1934614262e8d81e8c"
+        "digest": "sha256:aa44915b009a8d0fe2431f6eb5b43802d92a9ce7b4976d1934614262e8d81e8c",
+        "browser_download_url": "https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS-Pack/releases/download/v0.2.0-canary.11/v0.2.0-canary.11.consumer.sha256"
       },
       {
         "id": 820187977,
         "name": "v0.2.0-canary.11.tar.gz",
         "size": 13130751,
-        "digest": "sha256:5ea3aa887c8205ce6f738cfa935ff280e5f46ea383df144c71fe20ef8a2be812"
+        "digest": "sha256:5ea3aa887c8205ce6f738cfa935ff280e5f46ea383df144c71fe20ef8a2be812",
+        "browser_download_url": "https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS-Pack/releases/download/v0.2.0-canary.11/v0.2.0-canary.11.tar.gz"
       },
       {
         "id": 820187984,
         "name": "v0.2.0-canary.11.tar.gz.sha256",
         "size": 90,
-        "digest": "sha256:ddbf9be7f957fd5eec25d6df74a3a095e7a34d32275e8f05a1b8a5509a84112b"
+        "digest": "sha256:ddbf9be7f957fd5eec25d6df74a3a095e7a34d32275e8f05a1b8a5509a84112b",
+        "browser_download_url": "https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS-Pack/releases/download/v0.2.0-canary.11/v0.2.0-canary.11.tar.gz.sha256"
       },
       {
         "id": 820187982,
         "name": "v0.2.0-canary.11.ut-tdd.mjs",
         "size": 15002905,
-        "digest": "sha256:b975bdc51b8cd5adf11de34907b93df2a8c5a75b5ec1477d8a1cfde694f0313d"
+        "digest": "sha256:b975bdc51b8cd5adf11de34907b93df2a8c5a75b5ec1477d8a1cfde694f0313d",
+        "browser_download_url": "https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS-Pack/releases/download/v0.2.0-canary.11/v0.2.0-canary.11.ut-tdd.mjs"
       }
     ]
   }

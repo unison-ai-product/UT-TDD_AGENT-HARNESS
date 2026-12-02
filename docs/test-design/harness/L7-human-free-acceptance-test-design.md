@@ -68,7 +68,31 @@ canary.11 (#1909、PR #2059) の oracle `CANDIDATE-U-HGIT-001`〜`004` は、本
 | `CANDIDATE-U-HFACC-015` | CI | `timeout: 2` と `timeout: 3` を登録した 2 つの settings を、同じ wrapper (10 秒待つ) で起動する | 終了が 2 秒の近傍と 3 秒の近傍にそれぞれ出る (登録の値に従う、I3)。実行器の定数の値では説明できない |
 | `CANDIDATE-U-HFACC-016` | CI | `onFailure: "block"` の settings と、`onFailure` を持たない settings を、同じ時間切れの wrapper で起動する | 前者は `block`、後者は `allow_on_failure` (I4)。どちらも lock が残らず、終了が登録の 2 秒の近傍 (許容は ±1.5 秒) に出て、子 process が残らない |
 | `CANDIDATE-U-HFACC-017` | 手元 gate | `UT_TDD_REAL_CLAUDE=1`。013 と同じ fixture の settings を実 CLI に登録し、guard の対象の tool を起こす。同じ fixture を 013・014 の実行器にも通す | (1) 実 CLI が出す文言が `timed out; blocking because onFailure is "block"` を含む。(2) 実 CLI の実行後の孤児の子 process の有無と `.git/index.lock` の有無が、実行器の判定と同じ。(3) 実行器の判定が、時間切れによる `block` で、(1) の実 CLI の block と一致する。違えば `host_kill_divergence` の fail で、実行器の kill の方式を直す。`UT_TDD_REAL_CLAUDE` が無いときは `unverified` を記録する |
-| `CANDIDATE-U-HFACC-018` | CI | 013〜016 の実行の前後で、fixture の settings・hook の script・repo の追跡ファイルの bytes を比べる。あわせて、本書の実装の差分が `.claude/settings.json`・`.claude/hooks/`・`src/lint/project-hook.ts` を変えていないことを `git diff` で見る | fixture の settings は実行の前後で byte 同一 (実行器は timeout の値を書き換えない)。実 repo の hook と settings の差分は 0 (I8) |
+| `CANDIDATE-U-HFACC-018` | CI | 013〜016 の実行の前後で、fixture の settings・hook の script・repo の追跡ファイルの bytes を比べる。あわせて、timeout 実行器の実装差分が `.claude/settings.json`・`.claude/hooks/`・`src/lint/project-hook.ts` を変えていないことを `git diff` で見る | fixture の settings は実行の前後で byte 同一 (実行器は timeout の値を書き換えない)。timeout 実行器による実 repo の hook と settings の差分は 0 (I8) |
+
+### 3.1 公開後 E4 の opt-in guard 観測候補 (#2163)
+
+以下は [control の決定](https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/1078#issuecomment-7337100456) に基づく**未実装の候補**である。008〜012 は CLI session と保存済み証跡の評価を扱い、013〜018 は host timeout の較正を扱う。ここでは登録済み guard 自身の観測を検査する。fixture の回帰が通っても公開版 E4 の実 host 受入を完了したとは扱わない。
+
+| 候補 ID | レベル | 入力と操作 | 観測する判定 |
+|---|---|---|---|
+| `CANDIDATE-U-HFACC-019` | unit / entrypoint | `UT_TDD_E4_HOOK_EVIDENCE_DIR` 未指定の状態で、source shim と consumer launcher に登録された work-guard / agent-guard の allow・deny を実行する。観測追加前の対照と比べ、観測用 clock・filesystem・timer・出力の port を spy する | 追加の clock 読取、filesystem / I/O、timer、stdout / stderr が 0 件。各 guard の判定と実 exit code、既存 stdout / stderr は対照と同一。既存処理の計測値をゼロと誤認せず、追加分を照合する |
+| `CANDIDATE-U-HFACC-020` | entrypoint / CI | runner が `UT_TDD_E4_HOOK_EVIDENCE_DIR` を設定し、run・OS・phase ごとに分けた専用 directory で、登録された source shim と consumer launcher の work-guard / agent-guard の allow・deny をそれぞれ起動する | guard が invocation ごとに no-clobber の JSON を作り、`toolUseId`、guard 名、判定、実 `exitCode`、開始・終了時刻、elapsed、拒否の文言を含む。tool ID と各 guard の実結果を照合し、開始・終了の順序と elapsed を検証する。観測なし対照と判定・実 exit code・stdout / stderr は同一。記録は指定した run 専用 directory 内だけにあり、観測のため既存 `.ut-tdd/` や `harness.db` に書き込まない |
+| `CANDIDATE-U-HFACC-021` | CI | 同じ run/OS/phase で別 tool ID を持つ guard invocation を同時に起動し、続いて同一名に競合する保存を与える | 各 invocation の JSON は互いに混ざらず、既存の証跡を上書きしない。衝突・保存不能は観測失敗として残り、欠けた記録を成功として扱わない。guard の判定・実 exit code・stdout / stderr は観測なし対照から変わらない |
+| `CANDIDATE-U-HFACC-022` | unit / entrypoint | 書込失敗、記録の欠落・部分 JSON・重複・別 tool ID・別 run/OS/phase・開始または終了時刻の欠落を各 1 軸で与える。不正な宛先と予約の例は下表を個別に与える | guard の判定・実 exit code・stdout / stderr は観測なし対照と同一。runner は不正・欠落・不一致を E4 未達として非ゼロを返し、取得済み証跡と理由を残す。書込失敗を別 invocation / run の記録で補完しない |
+| `CANDIDATE-U-HFACC-023` | unit / 受入条件 | E4 の旧版が観測機能を含む最初の公開版以前、またはそれより後の公開版であるケースを独立に与える。実 host 起動の有無も区別する | 前者は旧版 1 回目の実測を満たせず E4 未実施。後者でも公開物 identity と 4 起動の実 host 証跡がそろうまで E4 完了にしない。fixture の 16 判定や現行版だけの記録で旧版の観測を代用しない |
+
+022 の各行は source shim / consumer launcher の両 guard の allow・deny それぞれに適用する。事前に同一入力の観測なし対照と禁止先の tree / bytes を独立に固定し、実行後に比較する。禁止先には隔離 consumer の `.ut-tdd/`（`harness.db` を含む）と link / junction の解決先を含め、ファイル操作の記録でも一時書込みや書戻しがないことを確かめる。
+
+| 022 の不正入力 | 各入力で観測する期待結果 |
+|---|---|
+| 観測先を直接 `.ut-tdd/` 配下に指定 | 禁止先への write 0、guard の判定・実 exit code・stdout / stderr は対照と同一、runner の E4 は非ゼロ |
+| 観測先 directory 自体が leaf link / junction | 禁止先への write 0、guard の判定・実 exit code・stdout / stderr は対照と同一、runner の E4 は非ゼロ |
+| 観測先の祖先が link / junction で、`.ut-tdd/` または別の場所へ解決 | 禁止先への write 0、guard の判定・実 exit code・stdout / stderr は対照と同一、runner の E4 は非ゼロ |
+| `e4-run.json` 自体が link / junction | 禁止先への write 0、guard の判定・実 exit code・stdout / stderr は対照と同一、runner の E4 は非ゼロ |
+| 独立した予約の run / OS / phase / path が欠落または `e4-run.json` と不一致（各項目を1軸ずつ） | 禁止先への write 0、guard の判定・実 exit code・stdout / stderr は対照と同一、runner の E4 は非ゼロ |
+
+022 では runner の予約と `e4-run.json` の run・OS・phase・path を独立に用意し、強制終了による途中 JSON も個別に検査する。拒否されるべき各例が通る変異を検出する。公開後の実測は [L12 §6](L12-consumer-runtime-upgrade-acceptance-test-design.md) で判定する。
 
 ## 4. 変異の一覧
 

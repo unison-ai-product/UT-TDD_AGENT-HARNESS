@@ -12,20 +12,17 @@ describe("snapshot root hygiene", () => {
     expect(typeof ownSnapshotRootEntries).toBe("function");
   });
 
-  redWithPreparationPair(
-    "CANDIDATE-U-SNAPLOCK-029: only this pid's snapshot roots are returned",
-    (t) => {
-      const names = [
-        "ut-tdd-vitest-123-1",
-        "ut-tdd-vitest-head-123-1",
-        "ut-tdd-vitest-cache-123-1",
-        "ut-tdd-vitest-456-1",
-        "ut-tdd-vitest-1230-1",
-        "ut-tdd-vitest-leases",
-        "ut-tdd-snapshot-runner-lock",
-        "other",
-      ];
-      t.expect(ownSnapshotRootEntries(names, 123)).toEqual(names.slice(0, 3));
-    },
-  );
+  redWithPreparationPair("U-SNAPLOCK-029: only this pid's snapshot roots are returned", (t) => {
+    const names = [
+      "ut-tdd-vitest-123-1",
+      "ut-tdd-vitest-head-123-1",
+      "ut-tdd-vitest-cache-123-1",
+      "ut-tdd-vitest-456-1",
+      "ut-tdd-vitest-1230-1",
+      "ut-tdd-vitest-leases",
+      "ut-tdd-snapshot-runner-lock",
+      "other",
+    ];
+    t.expect(ownSnapshotRootEntries(names, 123)).toEqual(names.slice(0, 3));
+  });
 });
