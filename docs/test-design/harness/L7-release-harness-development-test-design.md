@@ -5,7 +5,7 @@ executed_at_layer: L7
 artifact_type: test_design
 pair_artifact: docs/design/harness/L6-function-design/release-harness-development.md
 status: confirmed
-updated: 2026-11-30
+updated: 2026-12-02
 issue: 2066
 ---
 
@@ -47,14 +47,14 @@ issue: 2066
 
 | ID | 対象 | 入力・期待・反例 |
 |---|---|---|
-| `CANDIDATE-U-CIUPG-001` | pin の完全性と digest 不一致の fail-close | 入力: `canary10-pin.json` と取得した 5 asset。(a) 正しい asset、(b) 1 asset の 1 byte を変える、(c) 取得の失敗 (HTTP 5xx) を注入する。期待: (a) は通る。(b) は取得物の digest 不一致で fail-close し、再試行せず、終了符号は (c) と異なる。(c) だけが再試行され、上限で取得失敗として落ちる。pin は tag、tag の commit SHA、5 asset の sha256、consumer anchor を持つ。fixture の各 asset は、Release API の値に加えて独立の根拠を最低 2 つ (公開 Issue のコメントの sha256、release note の表。`.consumer-runtime.json` と `.consumer.sha256` は receipt の attestation digest も) 値と参照先つきで持ち、全て一致することを検査する。根拠が 1 asset でも足りなければ pin を確定せず fail-close (注記の自己申告では通らない)。反例: digest 不一致を再試行する、asset 内の値だけで検証する、(b) と (c) が同じ終了符号 |
-| `CANDIDATE-U-CIUPG-002` | 取得のゼロトラスト | 入力: `release-upgrade.yml` と取得手順。期待: tag は取得の指定にだけ使い、取得後に pin と照合する。取得先は新しい空 directory で、取得時に実行しない。GitHub Action は commit SHA で固定。`latest` や範囲指定が無い。`permissions` は `contents: read` だけで、追加 secret を使わない。既存の `zero-trust-download-lint` を通る。反例: tag だけで取得して照合しない、パイプで shell へ渡す、`latest` |
+| `CANDIDATE-U-CIUPG-001` | pin の完全性と digest 不一致の fail-close | 入力: `canary10-pin.json` と取得した 5 asset。(a) 正しい asset、(b) 1 asset の 1 byte を変える、(c) 取得の失敗 (HTTP 5xx) を注入する、(d) 取得先に前回の file が残る (汚染された) directory を指定する、(e) tag だけを指定して pin の digest を与えない。期待: (a) は通る。(b) は取得物の digest 不一致で fail-close し、再試行せず、終了符号は (c) と異なる。(c) だけが再試行され、上限で取得失敗として落ちる。(d) は新しい空 directory を作って取得するため残った file の影響を受けず、取得先を指定された場合は空でなければ fail-close する。(e) は pin との照合が行われない取得として fail-close する (照合の有無は静的な文字列では判定せず、実行して確かめる。002 から移した判定)。pin は tag、tag の commit SHA、5 asset の sha256、consumer anchor を持つ。fixture の各 asset は、Release API の値に加えて独立の根拠を最低 2 つ (公開 Issue のコメントの sha256、release note の表。`.consumer-runtime.json` と `.consumer.sha256` は receipt の attestation digest も) 値と参照先つきで持ち、全て一致することを検査する。根拠が 1 asset でも足りなければ pin を確定せず fail-close (注記の自己申告では通らない)。反例: digest 不一致を再試行する、asset 内の値だけで検証する、(b) と (c) が同じ終了符号、汚染された directory の file を取得物として使う、tag だけで取得して成功する |
+| `CANDIDATE-U-CIUPG-002` | 取得のゼロトラスト (構造として決まる項目) | 入力: `release-upgrade.yml`。期待 (静的に決まる 6 項目): (1) 全ての GitHub Action が commit SHA で固定されている。(2) `permissions` が `contents: read` だけである。(3) 追加の secret を使わない (`secrets.GITHUB_TOKEN` は許す。ドット形式・添字形式・全体の参照のいずれも検査する)。(4) 取得物を shell へパイプしない。(5) `latest` や範囲指定が無い。(6) pin の fixture (`canary10-pin.json`) を参照する step が存在する。補助として、既存の `zero-trust-download-lint` (#1741) を通る (lint 本体は #1741 の Green 後に有効)。**取得物の pin との照合、取得先が新しい空 directory であること、tag だけで取得しないことは、シェルの意味の判定であり、文字列の検査では反例が尽きないため、本 oracle では判定しない。`CANDIDATE-U-CIUPG-001` の (d)(e) と `CANDIDATE-U-CIUPG-008` の実行ベースの判定が担う** (#2205、control 判断 2026-12-02、記録は #1078)。反例: tag で固定した Action、shell へのパイプ、`latest`、`contents: write`、追加 secret の添字形式での参照、pin の fixture を参照する step が無い |
 | `CANDIDATE-U-CIUPG-003` | 起点が canary.10 であることの確認 | 入力: 版上げの前に、起点の launcher で導入した consumer。期待: `status` が canary.10 の `release_id` を示し、`doctor --setup-smoke` が exit 0。この確認が通らなければ版上げの step へ進まない。反例: 起点の確認が無く、導入に失敗しても版上げが「成功」と見える |
 | `CANDIDATE-U-CIUPG-004` | in-place である | 入力: 起点の導入後、同じ consumer root で、削除も clone のやり直しもなく、現行の asset で setup を再実行する。期待: exit 0、`active.json` が現行の generation を指し、consumer root の path と git の `HEAD` は版上げの前後で同一。反例: root を作り直す、新しい clone へ導入する、`active.json` が起点のまま |
 | `CANDIDATE-U-CIUPG-005` | 起点の bundle の保持 | 入力: 版上げの前後で canary.10 の bundle の全 file。期待: 相対 path・mode・sha256 の一覧が完全一致 (tree 全体の hash の一致)。反例: 1 file が変わる、消える |
 | `CANDIDATE-U-CIUPG-006` | 現行の asset は PR head から作り、版上げ後に動く | 入力: PR head から `distribution package` で作った 5 asset。期待: asset の source revision が PR head の SHA と一致する。版上げ後に `status` が現行を示し、`doctor --setup-smoke` が exit 0 で `failed=0` (`checked` の件数は固定しない)。反例: 公開 Release を現行として使う、source revision が PR head と違う |
 | `CANDIDATE-U-CIUPG-007` | workflow の構造 | 入力: `.github/workflows/release-upgrade.yml`。期待: `harness-check.yml` とは別の workflow。`release-upgrade` job が `ubuntu-latest` と `windows-latest` の両方で走る。trigger は pull_request、main への push、`workflow_dispatch`。path filter が無い。反例: `harness-check.yml` に混ぜる、Linux だけ、path filter あり |
-| `CANDIDATE-U-CIUPG-008` | job が実際に落ちること (陰性) | 入力: (a) pin の digest を 1 byte 変えた pin、(b) 版上げ後に起点の bundle の file を書き換えるよう細工した現行。期待: (a) は `CANDIDATE-U-CIUPG-001` の fail-close で job が失敗する。(b) は `CANDIDATE-U-CIUPG-005` で job が失敗する。反例: どちらも成功する (job が何も判定していない) |
+| `CANDIDATE-U-CIUPG-008` | job が実際に落ちること (陰性) | 入力: (a) pin の digest を 1 byte 変えた pin、(b) 版上げ後に起点の bundle の file を書き換えるよう細工した現行。期待: (a) は `CANDIDATE-U-CIUPG-001` の fail-close で job が失敗する (取得物が pin と照合されていることの実行ベースの証拠であり、tag だけで取得して照合を省く実装は (a) でも job が成功するため検出される)。(b) は `CANDIDATE-U-CIUPG-005` で job が失敗する。反例: どちらも成功する (job が何も判定していない) |
 
 ## 6. Red の順序
 
@@ -64,3 +64,7 @@ issue: 2066
 
 - 現行の 5 asset を CI で作る手段と所要時間は未実測。`CANDIDATE-U-CIUPG-006` の fixture はこの実測の後に確定する。
 - pin の値は L6 §5.2 の候補を、Release API と build 側の記録 (公開 Issue のコメントの sha256、release note の表、receipt の attestation digest、あれば producer の再実行) の全てと突き合わせて確定する (`CANDIDATE-U-CIUPG-001` の入力)。公開から 14 日の条件は使わない (PO 決定)。
+
+## 8. 改訂履歴
+
+- 2026-12-02 (#2205): `CANDIDATE-U-CIUPG-002` を構造として決まる 6 項目に絞った。取得物の pin 照合、新しい空 directory への取得、tag だけの取得の拒否は、`CANDIDATE-U-CIUPG-001` の (d)(e) と `CANDIDATE-U-CIUPG-008` の実行ベースの判定へ移した。契機は #2172 (slice B の Red) の review で、シェルの意味を正規表現で検査する方式が r2・r3 で続けて指摘されたこと。対の L6 §5 の要求 (新しい空 directory、pin との照合) は変えず、検査の割り当てだけを変える。`CANDIDATE-U-CIUPG-001`・`008` が実行ベースで本当に fail-close するかは、slice B の Green の責務である。
