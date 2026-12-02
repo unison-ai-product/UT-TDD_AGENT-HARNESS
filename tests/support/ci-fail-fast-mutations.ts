@@ -43,7 +43,19 @@ export function equivalentMethods(): Record<string, Workflow> {
   const operand = installGateMethod(workflow);
   const operandJob = operand.jobs["lightweight-fail-fast-gate"];
   if (operandJob) operandJob.if = ex("always() || false");
+  // 正しい別表現: "$GITHUB_RUN_ID" と step の env
+  const envRun = installGateMethod(workflow);
+  const envStep = envRun.jobs["lightweight-fail-fast-gate"]?.steps?.[0];
+  if (envStep) {
+    envStep.run = 'gh run cancel "$TARGET_RUN"';
+    (envStep as unknown as { env: unknown }).env = { TARGET_RUN: ex("github.run_id") };
+  }
+  const idEnv = installGateMethod(workflow);
+  const idStep = idEnv.jobs["lightweight-fail-fast-gate"]?.steps?.[0];
+  if (idStep) idStep.run = 'gh run cancel "$GITHUB_RUN_ID"';
   return {
+    "gate method with a step env": envRun,
+    "gate method with $GITHUB_RUN_ID": idEnv,
     "needs method with !cancelled()": needs,
     "gate method with workflow-level permissions": gate,
     "gate method with an upper-case 'FAILURE'": upper,
@@ -144,6 +156,30 @@ export function failFastMutations(): Record<string, Workflow> {
   });
   out["aggregate summary step has no always() after the failing require step"] = nj((j) => {
     const st = j["harness-check"]?.steps?.find((x) => x.name === "summary");
+    if (st) delete st.if;
+  });
+  out["gate: waits transitively for a heavy unit (gate -> wait-heavy -> heavy)"] = nj((j) => {
+    (j as Record<string, unknown>)["wait-heavy"] = { needs: ["node-generation-linux"], steps: [] };
+    const job = j["lightweight-fail-fast-gate"];
+    if (job) job.needs = [...LIGHT, "wait-heavy"];
+  }, gate);
+  out["gate: the command is preceded by a failing line under bash -e"] = nj((j) => {
+    const step = j["lightweight-fail-fast-gate"]?.steps?.[0];
+    if (step) step.run = `false\ngh run cancel ${ex("github.run_id")}`;
+  }, gate);
+  out["gate: cancels another run (the id only starts with this run id)"] = nj((j) => {
+    const step = j["lightweight-fail-fast-gate"]?.steps?.[0];
+    if (step) step.run = "gh run cancel 123456";
+  }, gate);
+  out["aggregate: summary is written only under if false; then"] = nj((j) => {
+    const st = j["harness-check"]?.steps?.find((x) => x.name === "summary");
+    if (st) st.run = `if false; then\n  echo "${SUMMARY_TEXT}" >> "$GITHUB_STEP_SUMMARY"\nfi`;
+  });
+  out["aggregate: the require step is renamed and summary has no always()"] = nj((j) => {
+    const steps = j["harness-check"]?.steps ?? [];
+    const req = steps.find((x) => (x.run ?? "").includes("PR_DISCIPLINE_RESULT"));
+    if (req) req.name = "gate";
+    const st = steps.find((x) => x.name === "summary");
     if (st) delete st.if;
   });
   out["gate: never cancels (&& false)"] = nj((j) => {

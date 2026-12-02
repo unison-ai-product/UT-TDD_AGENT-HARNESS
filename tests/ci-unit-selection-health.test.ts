@@ -48,11 +48,15 @@ describe("Issue #2115 Red: fixture の健全性と既存の挙動の固定", () 
     expect(failFastViolations(installGateMethod(workflow))).toEqual([]);
     for (const [name, wf] of Object.entries(equivalentMethods()))
       expect(failFastViolations(wf), name).toEqual([]);
-    const mutations = failFastMutations();
-    expect(Object.keys(mutations).length).toBeGreaterThanOrEqual(24);
-    for (const [name, mutated] of Object.entries(mutations))
-      expect(failFastViolations(mutated).length, name).toBeGreaterThan(0);
-  }, 120_000);
+  }, 300_000);
+
+  for (const chunk of [0, 1, 2, 3])
+    it(`013: fail-fast の変異は違反になる (${chunk + 1}/4)`, () => {
+      const entries = Object.entries(failFastMutations());
+      expect(entries.length).toBeGreaterThanOrEqual(30);
+      for (const [name, mutated] of entries.filter((_, i) => i % 4 === chunk))
+        expect(failFastViolations(mutated).length, name).toBeGreaterThan(0);
+    }, 300_000);
 
   it("013: 現行の workflow は、Windows の strategy は契約どおりで、止める機構と summary が無い", () => {
     const violations = failFastViolations(workflow);
@@ -86,6 +90,20 @@ describe("Issue #2115 Red: fixture の健全性と既存の挙動の固定", () 
       run: `${NODE_STEP} --rule-workflow .github/workflows/harness-check.yml`,
     });
     expect(aggregateAdmissionViolations(digest)).toEqual([]);
+    // 先行 step の結果は、行の見かけではなく shell の制御フローを反映した終了結果で決まる
+    const withPrior = (run: string) =>
+      aggregateAdmissionViolations(
+        installStep(
+          installStep(workflow, "harness-check", { name: "prior", run }),
+          "harness-check",
+          {
+            name: "admit",
+            run: NODE_STEP,
+          },
+        ),
+      );
+    expect(withPrior("exit 1 # stop")).toContain("admission_step_not_run");
+    expect(withPrior("if false; then\n  exit 1\nfi")).toEqual([]);
     const bad: Record<string, Parameters<typeof installStep>[2]> = {
       "echo only": { name: "admit", run: "echo ci-unit-selection" },
       "failure swallowed": { name: "admit", run: `${NODE_STEP} || true` },
@@ -111,6 +129,12 @@ describe("Issue #2115 Red: fixture の健全性と既存の挙動の固定", () 
     expect(shadowViolations(workflow)).toEqual(["no_shadow_step"]);
     const shadow = installShadowStep(workflow, "node src/cli.ts github ci-unit-selection --shadow");
     expect(shadowViolations(shadow)).toEqual([]);
+    // 軽量単位が failure・重い単位が cancelled の run では、集約の require step が失敗するので、always() の無い shadow は走らない
+    const noAlways = installStep(workflow, "harness-check", {
+      name: "shadow",
+      run: "node src/cli.ts github ci-unit-selection --shadow",
+    });
+    expect(shadowViolations(noAlways)).toContain("shadow_step_not_run");
     for (const text of [
       "node src/cli.ts github ci-unit-selection --enabled",
       "node src/cli.ts github ci-unit-selection --enabled true",

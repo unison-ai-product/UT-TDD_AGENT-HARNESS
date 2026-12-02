@@ -1,4 +1,7 @@
 import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { conditionHolds } from "./ci-expression.ts";
 import { bashExecutable } from "./ci-job-split-aggregate.ts";
 import type { Workflow } from "./ci-job-split-fixture.ts";
@@ -14,41 +17,111 @@ export const SUMMARY_TEXT = "軽量単位の失敗による cancel";
 type JobLike = {
   needs?: string[] | string;
   if?: unknown;
-  steps?: { if?: unknown; run?: string; uses?: string; "continue-on-error"?: unknown }[];
+  env?: Record<string, unknown>;
+  steps?: StepJob[];
   permissions?: unknown;
 };
 const CANCEL = /cancelWorkflowRun|gh run cancel|actions[/]cancel/;
-const FAILING_STEP = /^[ ]*(exit[ ]+[1-9][0-9]*|false)[ ]*$/m;
-const REQUIRE_STEP = "require harness and Node generation success";
-const cancelCache = new Map<string, boolean>();
-const withoutExpressions = (text: string) =>
-  text
-    .replace(/[$][{][{] *github[.]run_id *[}][}]/g, "12345")
-    .replace(/[$][{][{][^}]*[}][}]/g, "x");
-/** 実際に、この run を cancel する呼び出しに到達するか (cancel の command / API を stub にして実行する)。 */
-function isRealCancel(st: { run?: string; uses?: string; with?: unknown }): boolean {
-  const key = JSON.stringify(st);
-  const cached = cancelCache.get(key);
-  if (cached !== undefined) return cached;
-  let real = false;
-  if (st.run) {
-    const script = `gh() { echo "GH:$*"; }\n${withoutExpressions(st.run)}`;
-    const r = spawnSync(bashExecutable, ["--noprofile", "--norc", "-c", script], {
-      encoding: "utf8",
-    });
-    real = (r.stdout ?? "").split(/\r?\n/).some((line) => line.startsWith("GH:run cancel 12345"));
-  } else if ((st.uses ?? "").startsWith("actions/github-script")) {
+type StepJob = {
+  name?: string;
+  if?: unknown;
+  run?: string;
+  uses?: string;
+  with?: unknown;
+  env?: Record<string, unknown>;
+  "continue-on-error"?: unknown;
+};
+type ExecInfo = { status: number; calls: string[][]; summary: string };
+const EXTERNAL = /(^|[ ;&|(])(node|npm|npx|bun|git)[ ]/;
+const RUN_ID = "12345";
+const execCache = new Map<string, ExecInfo>();
+/** `${{ ... }}` を、評価対象の run の値に束縛する (needs の結果、event、run id)。 */
+function bindValue(text: string, event: string, known: Record<string, string>): string {
+  return text.replace(/[$][{][{] *([^}]*?) *[}][}]/g, (_m, e: string) => {
+    if (e === "github.run_id") return RUN_ID;
+    if (e === "github.event_name") return event;
+    if (e === "needs.classify.outputs.lane") return "full";
+    const m = /^needs[.]([A-Za-z0-9_-]+)[.]result$/.exec(e);
+    if (m?.[1]) return known[m[1]] ?? "success";
+    return "x";
+  });
+}
+/**
+ * step を実行した結果 (終了コード、gh の呼び出し、step summary の内容)。shell の step は実際に bash -e で実行し
+ * (gh は stub、GITHUB_RUN_ID・GITHUB_STEP_SUMMARY・env を評価対象の run に束縛する)、制御フローを反映した終了結果を得る。
+ * node / npm などの外部 command と uses の step は実行せず、成功とみなす (github-script の cancel だけ stub で実行する)。
+ */
+function execStep(
+  parsed: Workflow,
+  job: JobLike,
+  st: StepJob,
+  event: string,
+  known: Record<string, string>,
+): ExecInfo {
+  const none: ExecInfo = { status: 0, calls: [], summary: "" };
+  if ((st.uses ?? "").startsWith("actions/github-script")) {
     const script = String((st.with as { script?: unknown } | undefined)?.script ?? "");
     const wrapper = `const calls = [];
 const github = { rest: { actions: { cancelWorkflowRun: async (a) => { calls.push(a); } } } };
-const context = { runId: 12345, repo: { owner: "o", repo: "r" } };
+const context = { runId: ${RUN_ID}, repo: { owner: "o", repo: "r" } };
 (async () => {\n${script}\n})().then(() => console.log("CALLS:" + JSON.stringify(calls)));`;
+    const key = JSON.stringify(["script", wrapper]);
+    const cached = execCache.get(key);
+    if (cached) return cached;
     const r = spawnSync(process.execPath, ["-e", wrapper], { encoding: "utf8" });
-    real = (r.stdout ?? "").includes('"run_id":12345');
+    const called = (r.stdout ?? "").includes(`"run_id":${RUN_ID}`);
+    const info = {
+      status: r.status ?? 1,
+      calls: called ? [["run", "cancel", RUN_ID]] : [],
+      summary: "",
+    };
+    execCache.set(key, info);
+    return info;
   }
-  cancelCache.set(key, real);
-  return real;
+  if (!st.run || st.uses || EXTERNAL.test(st.run)) return none;
+  const env = Object.fromEntries(
+    Object.entries({
+      ...((parsed as unknown as { env?: Record<string, unknown> }).env ?? {}),
+      ...(job.env ?? {}),
+      ...(st.env ?? {}),
+    }).map(([k, v]) => [k, bindValue(String(v), event, known)]),
+  );
+  const key = JSON.stringify([st.run, env, event, known]);
+  const cached = execCache.get(key);
+  if (cached) return cached;
+  const dir = mkdtempSync(join(tmpdir(), "ffx-"));
+  const summaryPath = join(dir, "summary.md");
+  writeFileSync(summaryPath, "");
+  const script = `gh() { printf 'GH'; for a in "$@"; do printf '\t%s' "$a"; done; printf '\n'; }\n${bindValue(st.run, event, known)}`;
+  const r = spawnSync(
+    bashExecutable,
+    ["--noprofile", "--norc", "-e", "-o", "pipefail", "-c", script],
+    {
+      encoding: "utf8",
+      env: { ...process.env, ...env, GITHUB_RUN_ID: RUN_ID, GITHUB_STEP_SUMMARY: summaryPath },
+    },
+  );
+  const info: ExecInfo = {
+    status: r.status ?? 1,
+    calls: (r.stdout ?? "")
+      .split(/\r?\n/)
+      .filter((line) => line.startsWith("GH\t"))
+      .map((line) => line.split("\t").slice(1)),
+    summary: readFileSync(summaryPath, "utf8"),
+  };
+  rmSync(dir, { recursive: true, force: true });
+  execCache.set(key, info);
+  return info;
 }
+/** gh run cancel が、評価対象の run の ID を完全一致で受け取って呼ばれたか。 */
+const cancelsThisRun = (info: ExecInfo) =>
+  info.calls.some(
+    (c) =>
+      c[0] === "run" &&
+      c[1] === "cancel" &&
+      c[2] === RUN_ID &&
+      c.slice(3).every((a) => a.startsWith("--")),
+  );
 
 function jobRuns(
   job: JobLike | undefined,
@@ -62,43 +135,58 @@ function jobRuns(
   const known = Object.fromEntries(needs.map((n) => [n, results[n] ?? "success"]));
   return conditionHolds(job.if, { event, needs: known, scope: needs });
 }
-type StepJob = {
-  name?: string;
-  if?: unknown;
-  run?: string;
-  uses?: string;
-  "continue-on-error"?: unknown;
-};
-/** 先行の step の結果と各 step の `if` を順に評価して、target の step に到達するか。 */
-function stepReached(
+/**
+ * 先行の step の実行結果 (終了コード) と各 step の `if` を順に評価して、target の step に到達したときの実行結果を返す
+ * (到達しなければ null)。
+ */
+function stepOutcome(
   parsed: Workflow,
   jobId: string,
   target: unknown,
   event: string,
   results: Record<string, string>,
-): boolean {
+): ExecInfo | null {
   const job = parsed.jobs[jobId] as JobLike | undefined;
-  if (!jobRuns(job, event, results)) return false;
-  const needs = asArray(job?.needs);
+  if (!job || !jobRuns(job, event, results)) return null;
+  const needs = asArray(job.needs);
   const known = Object.fromEntries(needs.map((n) => [n, results[n] ?? "success"]));
   let stepOk = true;
-  for (const st of (job?.steps ?? []) as StepJob[]) {
+  for (const st of job.steps ?? []) {
     const runs = conditionHolds(st.if, { event, needs: known, scope: needs, stepOk }, "step");
-    if (st === target) return runs;
-    const failing =
-      FAILING_STEP.test(st.run ?? "") ||
-      (st.name === REQUIRE_STEP && Object.values(known).some((r) => r !== "success"));
-    if (runs && failing && st["continue-on-error"] !== true) stepOk = false;
+    if (st === target) return runs ? execStep(parsed, job, st, event, known) : null;
+    if (
+      runs &&
+      st["continue-on-error"] !== true &&
+      execStep(parsed, job, st, event, known).status !== 0
+    )
+      stepOk = false;
   }
-  return false;
+  return null;
 }
+const stepReached = (
+  parsed: Workflow,
+  jobId: string,
+  target: unknown,
+  event: string,
+  results: Record<string, string>,
+) => stepOutcome(parsed, jobId, target, event, results) !== null;
 function cancelRuns(parsed: Workflow, event: string, results: Record<string, string>): boolean {
   return Object.entries(parsed.jobs).some(([id, raw]) => {
     if (GATE_JOB_IDS.has(id)) return false;
-    return ((raw as JobLike).steps ?? []).some(
-      (st) => isRealCancel(st) && stepReached(parsed, id, st, event, results),
-    );
+    return ((raw as JobLike).steps ?? []).some((st) => {
+      const outcome = stepOutcome(parsed, id, st, event, results);
+      return outcome !== null && cancelsThisRun(outcome);
+    });
   });
+}
+/** needs の推移的な依存先。 */
+function needsClosure(jobs: Workflow["jobs"], id: string, seen = new Set<string>()): Set<string> {
+  for (const n of asArray((jobs[id] as JobLike | undefined)?.needs))
+    if (!seen.has(n)) {
+      seen.add(n);
+      needsClosure(jobs, n, seen);
+    }
+  return seen;
 }
 function canCancel(parsed: Workflow): boolean {
   const workflowPermissions = (parsed as unknown as { permissions?: unknown }).permissions;
@@ -176,7 +264,7 @@ export function failFastViolations(parsed: Workflow): string[] {
   // cancel を行う job が重い単位の完了を待つと、軽量単位の失敗から遅れて止める
   for (const [id, raw] of Object.entries(jobs)) {
     if (GATE_JOB_IDS.has(id) || !CANCEL.test(JSON.stringify(raw))) continue;
-    if (asArray((raw as JobLike).needs).some((n) => (HEAVY as readonly string[]).includes(n)))
+    if ([...needsClosure(jobs, id)].some((n) => (HEAVY as readonly string[]).includes(n)))
       out.push(`gate_waits_for_heavy:${id}`);
   }
   for (const sc of SCENARIOS) {
@@ -205,9 +293,6 @@ export function failFastViolations(parsed: Workflow): string[] {
   }
   // 集約の summary は、軽量単位が失敗し重い単位が cancel された run でも出力に到達する
   const aggregate = jobs["harness-check"] as JobLike | undefined;
-  const summaryStep = (aggregate?.steps ?? []).find(
-    (st) => (st.run ?? "").includes(SUMMARY_TEXT) && (st.run ?? "").includes("GITHUB_STEP_SUMMARY"),
-  );
   const failedRun = Object.fromEntries(
     asArray(aggregate?.needs).map((n) => [
       n,
@@ -215,8 +300,14 @@ export function failFastViolations(parsed: Workflow): string[] {
     ]),
   );
   failedRun[LIGHT[0] as string] = "failure";
-  if (!summaryStep || !stepReached(parsed, "harness-check", summaryStep, "pull_request", failedRun))
-    out.push("summary_missing");
+  // 軽量単位が failure で重い単位が cancelled の run で、step summary に cancel の理由が実際に書かれる
+  const summarised = (aggregate?.steps ?? []).some(
+    (st) =>
+      stepOutcome(parsed, "harness-check", st, "pull_request", failedRun)?.summary.includes(
+        SUMMARY_TEXT,
+      ) === true,
+  );
+  if (!summarised) out.push("summary_missing");
   return out;
 }
 
@@ -313,8 +404,20 @@ export function shadowViolations(parsed: Workflow): string[] {
   if (shadow.length === 0) return ["no_shadow_step"];
   const everyUnit = Object.fromEntries(["classify", ...UNITS].map((u) => [u, "success"]));
   const out = shadow.flatMap(({ st }) => commandProblems(st));
+  // run ごとに記録する: 全単位 success の run だけでなく、軽量単位が failure・重い単位が cancelled の run でも到達する
+  const failedEvery = Object.fromEntries(
+    ["classify", ...UNITS].map((u) => [
+      u,
+      (HEAVY as readonly string[]).includes(u) ? "cancelled" : "success",
+    ]),
+  );
+  failedEvery[LIGHT[0] as string] = "failure";
   for (const { id, st } of shadow)
-    if (!stepReached(parsed, id, st, "pull_request", everyUnit)) out.push("shadow_step_not_run");
+    if (
+      !stepReached(parsed, id, st, "pull_request", everyUnit) ||
+      !stepReached(parsed, id, st, "pull_request", failedEvery)
+    )
+      out.push("shadow_step_not_run");
   if (
     shadow.some(({ st }) =>
       /enabled *[=: ] *true|--enabled( |$)/i.test(stripComments(st.run ?? "")),
@@ -329,5 +432,9 @@ export function installStep(parsed: Workflow, jobId: string, step: StepLike): Wo
   return wf;
 }
 export function installShadowStep(parsed: Workflow, runText: string): Workflow {
-  return installStep(parsed, "harness-check", { name: "shadow selection record", run: runText });
+  return installStep(parsed, "harness-check", {
+    name: "shadow selection record",
+    if: ex("always()"),
+    run: runText,
+  });
 }
