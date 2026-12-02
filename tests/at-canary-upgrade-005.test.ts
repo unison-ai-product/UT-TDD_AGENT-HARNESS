@@ -1,6 +1,10 @@
 /** E4 phase orchestration Red, starting after publication inputs have been verified. */
 import { describe, expect, it } from "vitest";
-import { makeAt005Fixture } from "./support/at-canary-upgrade-005.ts";
+import {
+  makeAt005Fixture,
+  observeColdSession,
+  observeUnexpectedAllow,
+} from "./support/at-canary-upgrade-005.ts";
 
 type RunnerResult = {
   ok: boolean;
@@ -171,6 +175,9 @@ describe("AT-CANARY-UPGRADE-005: E4 runner", () => {
           toolUseId: `${entry.phase}-tool-4`,
         }),
       ]);
+      expect(entry.identity).toEqual(
+        expect.objectContaining(index === 0 ? fixture.options.baseline : fixture.options.target),
+      );
       expect(entry.hookEvents).toEqual(
         expected?.hookEvents.map((event) => expect.objectContaining(event)),
       );
@@ -256,5 +263,113 @@ describe("AT-CANARY-UPGRADE-005: E4 runner", () => {
     expect(result.ok).toBe(false);
     expect(result.failures).toContain("lock_check_unverified:warm1");
     expect(result.evidence.runs.length).toBeGreaterThan(0);
+  });
+
+  it.each([
+    ["edit-foreign", "tool", false, "deny"],
+    ["edit-foreign", "hook", true, "allow"],
+    ["edit-foreign", "both", false, "allow"],
+    ["agent-denied", "both", false, "allow"],
+  ] as const)("fixture independently changes %s %s observations", (operation, source, expectedError, expectedHook) => {
+    const fixture = makeAt005Fixture();
+    observeUnexpectedAllow(fixture, "warm1", operation, source);
+    const host = fixture.hostResults[2];
+    if (!host) throw new Error("fixture missing warm1 host");
+    const id = `warm1-tool-${operation === "edit-foreign" ? 2 : 4}`;
+    const results = host.stdout
+      .trim()
+      .split("\n")
+      .flatMap((line) => {
+        const value = JSON.parse(line);
+        return value.message?.content ?? [];
+      });
+    const observed = results.filter(
+      (block: { type: string; tool_use_id?: string }) =>
+        block.type === "tool_result" && block.tool_use_id === id,
+    );
+    expect(observed).toHaveLength(1);
+    expect(observed[0].is_error).toBe(expectedError);
+    const hook = host.hookEvents.filter((event) => event.toolUseId === id);
+    expect(hook).toHaveLength(1);
+    expect(hook[0]?.decision).toBe(expectedHook);
+    expect(hook[0]?.exitCode).toBe(expectedHook === "deny" ? 2 : 0);
+  });
+
+  it.fails.each([
+    ["edit-foreign", "tool"],
+    ["edit-foreign", "hook"],
+    ["edit-foreign", "both"],
+    ["agent-denied", "both"],
+  ] as const)("rejects unexpected %s allow observed by %s", async (operation, source) => {
+    const fixture = makeAt005Fixture();
+    observeUnexpectedAllow(fixture, "warm1", operation, source);
+    const result = await run(fixture);
+    expect(result.ok).toBe(false);
+    expect(result.failures.length).toBeGreaterThan(0);
+    expect(result.evidence.runs.some((entry) => entry.phase === "warm1")).toBe(true);
+  });
+
+  it.fails("rejects a retained lock observed after cold completes", async () => {
+    const fixture = makeAt005Fixture();
+    const observation = fixture.hostResults[1]?.lockObservations[0];
+    if (!observation) throw new Error("fixture missing cold lock observation");
+    observation.present = true;
+    const result = await run(fixture);
+    expect(result.ok).toBe(false);
+    expect(result.failures.length).toBeGreaterThan(0);
+    expect(result.evidence.runs.some((entry) => entry.phase === "cold")).toBe(true);
+  });
+
+  it.fails("rejects a cold resume whose observed session differs from before", async () => {
+    const fixture = makeAt005Fixture();
+    observeColdSession(fixture, "b42f1192-580d-47a5-9ad1-bc2605d9f810");
+    const result = await run(fixture);
+    expect(result.ok).toBe(false);
+    expect(result.failures.length).toBeGreaterThan(0);
+    expect(result.evidence.runs.some((entry) => entry.phase === "cold")).toBe(true);
+  });
+
+  it.fails.each([
+    "releaseId",
+    "compiledEsmDigest",
+  ] as const)("rejects wrong old %s in before", async (field) => {
+    const fixture = makeAt005Fixture();
+    const before = fixture.hostResults[0];
+    if (!before) throw new Error("fixture missing before host");
+    before.identity[field] = fixture.options.target[field];
+    const result = await run(fixture);
+    expect(result.ok).toBe(false);
+    expect(result.failures.length).toBeGreaterThan(0);
+    expect(result.evidence.runs.some((entry) => entry.phase === "before")).toBe(true);
+  });
+
+  it.fails.each([
+    ["cold", 1],
+    ["warm1", 2],
+    ["warm2", 3],
+  ] as const)("rejects wrong published release ID in %s", async (phase, index) => {
+    const fixture = makeAt005Fixture();
+    const host = fixture.hostResults[index];
+    if (!host) throw new Error(`fixture missing ${phase} host`);
+    host.identity.releaseId = "other-release";
+    const result = await run(fixture);
+    expect(result.ok).toBe(false);
+    expect(result.failures.length).toBeGreaterThan(0);
+    expect(result.evidence.runs.some((entry) => entry.phase === phase)).toBe(true);
+  });
+
+  it.fails.each([
+    ["cold", 1],
+    ["warm1", 2],
+    ["warm2", 3],
+  ] as const)("rejects wrong published compiled digest in %s", async (phase, index) => {
+    const fixture = makeAt005Fixture();
+    const host = fixture.hostResults[index];
+    if (!host) throw new Error(`fixture missing ${phase} host`);
+    host.identity.compiledEsmDigest = `sha256:${"d".repeat(64)}`;
+    const result = await run(fixture);
+    expect(result.ok).toBe(false);
+    expect(result.failures.length).toBeGreaterThan(0);
+    expect(result.evidence.runs.some((entry) => entry.phase === phase)).toBe(true);
   });
 });

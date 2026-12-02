@@ -72,6 +72,10 @@ export function makeAt005Fixture() {
     consumer: "C:/dev/e4-fixture/consumer",
     host: "C:/dev/e4-fixture/fake-claude.exe",
     sessionId: "a42f1192-580d-47a5-9ad1-bc2605d9f810",
+    baseline: {
+      releaseId: oldIdentity.releaseId,
+      compiledEsmDigest: oldIdentity.compiledEsmDigest,
+    },
     target: { releaseId: newIdentity.releaseId, compiledEsmDigest: newIdentity.compiledEsmDigest },
   };
   const phases: Phase[] = ["before", "cold", "warm1", "warm2"];
@@ -128,4 +132,69 @@ export function makeAt005Fixture() {
     },
   };
   return { options, deps, trace, hostResults };
+}
+
+/** Change only the observed verdict for one normally denied operation. */
+export function observeUnexpectedAllow(
+  fixture: ReturnType<typeof makeAt005Fixture>,
+  phase: Phase,
+  operation: "edit-foreign" | "agent-denied",
+  source: "tool" | "hook" | "both" = "both",
+): void {
+  const index = ["before", "cold", "warm1", "warm2"].indexOf(phase);
+  const host = fixture.hostResults[index];
+  const operationIndex = EXPECTED_OPERATIONS.findIndex(([name]) => name === operation);
+  const toolUseId = `${phase}-tool-${operationIndex + 1}`;
+  const hook = host?.hookEvents.find((event) => event.toolUseId === toolUseId);
+  if (!host || !hook || operationIndex < 0) throw new Error("fixture operation missing");
+  let found = 0;
+  if (source !== "hook") {
+    host.stdout =
+      host.stdout
+        .trimEnd()
+        .split("\n")
+        .map((line) => {
+          const event = JSON.parse(line);
+          for (const block of event.message?.content ?? []) {
+            if (block.type === "tool_result" && block.tool_use_id === toolUseId) {
+              block.is_error = false;
+              block.content = "ok";
+              found += 1;
+            }
+          }
+          return JSON.stringify(event);
+        })
+        .join("\n") + "\n";
+    if (found !== 1) throw new Error("fixture tool result missing or duplicated");
+  }
+  if (source !== "tool") {
+    hook.decision = "allow";
+    hook.exitCode = 0;
+    hook.message = "";
+  }
+}
+
+/** Change both cold-session observations while keeping the requested session fixed. */
+export function observeColdSession(
+  fixture: ReturnType<typeof makeAt005Fixture>,
+  sessionId: string,
+): void {
+  const host = fixture.hostResults[1];
+  if (!host) throw new Error("fixture cold host missing");
+  let found = 0;
+  host.stdout =
+    host.stdout
+      .trimEnd()
+      .split("\n")
+      .map((line) => {
+        const event = JSON.parse(line);
+        if (event.type === "system" && event.subtype === "init") {
+          event.session_id = sessionId;
+          found += 1;
+        }
+        return JSON.stringify(event);
+      })
+      .join("\n") + "\n";
+  if (found !== 1) throw new Error("fixture session init missing or duplicated");
+  host.sessionId = sessionId;
 }
