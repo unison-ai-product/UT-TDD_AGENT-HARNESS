@@ -97,6 +97,14 @@ describe("process reap — 判定 (純関数)", () => {
     expect(r.victims.map((v) => v.startToken)).toEqual(["t50-500", "t40-400", "t30-300"]);
   });
 
+  it("U-REAP-006b 枝分かれした木は深さの降順、同じ深さは pid の昇順", async () => {
+    const { planReap } = await loadReap();
+    const procs = [...withoutOwner(), proc(35, 30, 350), proc(60, 35, 600)];
+    const r = only(planReap(input(procs)));
+    expect(r.status).toBe("orphan");
+    expect(pids(r.victims)).toEqual([50, 60, 35, 40, 30]);
+  });
+
   it("U-REAP-007 owner の pid が再利用されていれば owner は死んでいる", async () => {
     const { planReap } = await loadReap();
     const r = only(planReap(input(replace(baseProcs(), proc(20, 10, 350)))));

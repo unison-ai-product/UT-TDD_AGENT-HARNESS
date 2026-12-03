@@ -62,6 +62,14 @@ describe("process reap — 片付け (fake port)", () => {
     expect(failing.log.removed).toEqual([]);
     const ok = fakeDeps([orphanTable, afterKill], [okRead()]);
     applyReap(applyInput(), ok.deps);
+    const intent = ok.log.audit.find((l) => l.phase === "intent") as
+      | { victims: Record<string, unknown>[] }
+      | undefined;
+    expect(intent?.victims).toEqual([
+      { pid: 50, startToken: "t50-500", image: "node.exe" },
+      { pid: 40, startToken: "t40-400", image: "node.exe" },
+      { pid: 30, startToken: "t30-300", image: "node.exe" },
+    ]);
     const intentAt = ok.log.calls.indexOf("audit:intent");
     const firstKill = ok.log.calls.findIndex((c) => c.startsWith("terminate:"));
     expect(intentAt).toBeGreaterThanOrEqual(0);
@@ -362,7 +370,9 @@ describe.runIf(process.platform === "win32")("process reap — Windows の実プ
       const rows = children.map((c) => table.processes.find((p) => p.pid === c.pid) as Proc);
       const [a, b, c] = rows as [Proc, Proc, Proc];
       expect(terminateIfIdentity(a, HOSTS)).toBe("terminated");
-      expect(terminateIfIdentity({ pid: b.pid, startToken: "wrong" }, HOSTS)).toBe(
+      // 形式が正しい (数字だけの) 別の token。start 時刻の照合そのものを検査する
+      const wrongToken = String(BigInt(b.startToken as string) + 1n);
+      expect(terminateIfIdentity({ pid: b.pid, startToken: wrongToken }, HOSTS)).toBe(
         "identity_mismatch",
       );
       expect(terminateIfIdentity(c, [...HOSTS, c.image])).toBe("protected");
