@@ -6,7 +6,7 @@ artifact_type: test_design
 pair_artifact: docs/design/harness/L6-function-design/human-free-acceptance.md
 status: confirmed
 created: 2026-11-30
-updated: 2026-12-02
+updated: 2026-12-03
 issue: 2067
 ---
 
@@ -72,7 +72,7 @@ canary.11 (#1909、PR #2059) の oracle `CANDIDATE-U-HGIT-001`〜`004` は、本
 
 ### 3.1 公開後 E4 の opt-in guard 観測候補 (#2163)
 
-以下は [control の決定](https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/1078#issuecomment-7337100456) に基づく**未実装の候補**である。008〜012 は CLI session と保存済み証跡の評価を扱い、013〜018 は host timeout の較正を扱う。ここでは登録済み guard 自身の観測を検査する。fixture の回帰が通っても公開版 E4 の実 host 受入を完了したとは扱わない。
+以下は [control の決定](https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/1078#issuecomment-7337100456) に基づく**未実装の候補**である。008〜012 は CLI session と保存済み証跡の評価を扱い、013〜018 は host timeout の較正を扱う。019〜023 は登録済み guard 自身の観測と対象版選定を検査し、024 は公開 runner による物理 receipt readback を検査する。[024 の #2163 指定](https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/1078#issuecomment-7365278797) に沿う。fixture の回帰が通っても公開版 E4 の実 host 受入を完了したとは扱わない。
 
 | 候補 ID | レベル | 入力と操作 | 観測する判定 |
 |---|---|---|---|
@@ -81,6 +81,7 @@ canary.11 (#1909、PR #2059) の oracle `CANDIDATE-U-HGIT-001`〜`004` は、本
 | `CANDIDATE-U-HFACC-021` | CI | 同じ run/OS/phase で別 tool ID を持つ guard invocation を同時に起動し、続いて同一名に競合する保存を与える | 各 invocation の JSON は互いに混ざらず、既存の証跡を上書きしない。衝突・保存不能は観測失敗として残り、欠けた記録を成功として扱わない。guard の判定・実 exit code・stdout / stderr は観測なし対照から変わらない |
 | `CANDIDATE-U-HFACC-022` | unit / entrypoint | 書込失敗、記録の欠落・部分 JSON・重複・別 tool ID・別 run/OS/phase・開始または終了時刻の欠落を各 1 軸で与える。不正な宛先と予約の例は下表を個別に与える | guard の判定・実 exit code・stdout / stderr は観測なし対照と同一。runner は不正・欠落・不一致を E4 未達として非ゼロを返し、取得済み証跡と理由を残す。書込失敗を別 invocation / run の記録で補完しない |
 | `CANDIDATE-U-HFACC-023` | unit / 受入条件 | E4 の旧版が観測機能を含む最初の公開版以前、またはそれより後の公開版であるケースを独立に与える。実 host 起動の有無も区別する | 前者は旧版 1 回目の実測を満たせず E4 未実施。後者でも公開物 identity と 4 起動の実 host 証跡がそろうまで E4 完了にしない。fixture の 16 判定や現行版だけの記録で旧版の観測を代用しない |
+| `CANDIDATE-U-HFACC-024` | unit / public runner CLI | `--config <trusted-run-config.json>` で一回の E4 run を呼ぶ。config は evidence files と独立に用意し、`runId` / `os` / `evidenceRoot` と既存 run-admission 入力を持つ。fixture host port から session identity / tool-use ID / result を観測させ、runner 内の各 `reserveStart` から phase / ordinal を得る。正例に加え、`e4-run.json` の4 field を各1軸で欠落・変更し、guard receipt の欠落・重複・余分・別 run/OS/phase/guard/tool ID、invalid timing、decision / exit / message の各 mismatch を個別に与える。予約拒否の既存3 reason、usage/config invalid、未接続も与える | trusted config と runner の reservation / fixture host observation を、物理 `e4-run.json` と guard receipts の各値に対して照合する。guard の時刻は host process の観測区間に収まり、所要時間が一致することを確認する。有効な invocation の結果は stdout の単一 JSON、usage/config invalid と未接続の理由は stderr で観測する。caller/config/receipt から phase・ordinal・session identity・tool-use ID/result を偽装して合格できない。全必要結果一致時だけ `{ ok: true, failures: [], evidence }` / exit 0。run admission / reservation / host / readback / acceptance failure は `{ ok: false, failures, evidence }` / exit 1 で、以前に得た証跡を保つ。reservation failures `start_reservation_invalid:<phase>` / `provider_start_budget_exhausted` / `start_reservation_failed:<phase>` は文字列を保ち、拒否 phase と後続 host 起動は0。usage/config invalid と未接続は exit 2。fixture pass は live host evidence として数えない。 |
 
 022 の各行は source shim / consumer launcher の両 guard の allow・deny それぞれに適用する。事前に同一入力の観測なし対照と禁止先の tree / bytes を独立に固定し、実行後に比較する。禁止先には隔離 consumer の `.ut-tdd/`（`harness.db` を含む）と link / junction の解決先を含め、ファイル操作の記録でも一時書込みや書戻しがないことを確かめる。
 
@@ -95,6 +96,8 @@ canary.11 (#1909、PR #2059) の oracle `CANDIDATE-U-HGIT-001`〜`004` は、本
 022 では runner の予約と `e4-run.json` の run・OS・phase・path を独立に用意し、強制終了による途中 JSON も個別に検査する。拒否されるべき各例が通る変異を検出する。公開後の実測は [L12 §6](L12-consumer-runtime-upgrade-acceptance-test-design.md) で判定する。
 
 runner と adapter の受け渡しは実際の `runHost` 呼出しと返却結果で観測する。一致した予約では runner が `{ phase, ordinal }` を保持して host に `{ argv, consumer, host, ordinal, os, phase, runId }` を渡す。予約拒否では、その phase とすべての後続 phase の `runHost` 呼出しが 0 回、結果が `ok: false` となる。起動番号の不一致は `start_reservation_invalid:<phase>` となる。整数の返値が 4 を超える場合と、予約呼出しが起動予算の枯渇を示す例外を返す場合は `provider_start_budget_exhausted`、その他の予約例外は `start_reservation_failed:<phase>` となる。拒否より前の予約・実行証跡は保持する。fixture で確認するのはこの受け渡しと中断結果までとする。物理ファイルの読戻しと独立予約との照合は未検証である。
+
+024 は公開 runner の境界だけを対象にする。正例で確認した readback と `{ ok, failures, evidence }` result を基準に、各不正入力を一つずつ変え、evidence files から trusted input を作る変異、caller/config から host observation や runner reservation を偽装する変異、phase / tool ID の取り違え、重複で成功扱いする変異、readback 不成立を exit 0 にする変異、usage / 未接続と有効な run failure を同じ分類にする変異を検出する。exit 0 / 1 / 2 と新しい readback failure 名はこの frozen candidate の planned semantics であり、既存の公開・実行済み挙動ではない。L12 §6 の公開後 E4 は引き続き未検証である。
 
 ## 4. 変異の一覧
 

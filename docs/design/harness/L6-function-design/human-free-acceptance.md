@@ -93,6 +93,17 @@ issue: 2067
 
 fixture 経路の合格は、runner による物理 `e4-run.json` と guard 完了 JSON の読戻し・独立予約との照合を証明しない。この照合は未検証であり、公開後 E4 の完了に読み替えない。失敗時は取得済みの証跡と未達理由を保持する (L12 §6)。
 
+**5.1.2 公開 runner の receipt readback (#2163、設計候補)**
+
+公開後の E4 runner は、L12 §6 の独立した solo run 1 回を実行し、実 host の観測後に receipt を読み戻して acceptance を決める。[control の #2163 指定](https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/1078#issuecomment-7365278797) に沿う未実装の候補契約であり、公開版の E4 acceptance は明示的に未検証のままである。
+
+- Public Node CLI は `--config <trusted-run-config.json>` を受け取る。control が別経路で与える設定には `runId`、`os`、専用 `evidenceRoot`、および L12 §6 の既存 run admission に必要な入力を含める。設定と evidence root は検査対象の `e4-run.json` / guard receipts から導出しない。1 回の invocation は L12 の 4 phase を順に処理し、`phase` は runner の固定順序から、`ordinal` は各 `reserveStart({ runId, os, phase })` の応答から得て独立に保持する。caller は phase / ordinal や host の観測結果を申告しない。
+- run admission が許可した実 host から session identity、tool-use ID、tool result、expected guard / phase 対応を取得する。これらは config JSON や receipt file を入力として受けず、admitted host の観測から作る。fixture はこの port 境界の挙動を置き換えて回帰確認できるが、live host evidence の代用にはならない。
+- runner は `evidenceRoot` 内に run・OS・phase ごとの専用 receipt location を決め、既存の path / link / `.ut-tdd/` 拒否境界を適用する。`e4-run.json` の `runId`、`os`、`phase`、`evidenceDir` の 4 canonical fields を、trusted config、runner が独立保持する予約、および独立算出した正規化済み `hooks/` path と個別照合する。欠落、非通常ファイル、JSON 不正、field 不正、各 field 不一致を失敗として分類し、ファイル記載の path へ探索先を切り替えない。
+- 実 session の各 expected tool-use ID / phase に guard receipt がちょうど 1 件あることを確認する。receipt の `runId` / `os` / `phase` / `guard` / `toolUseId` は config / reservation / host observation と照合し、既存 shape の `decision`、`exitCode`、`message` は guard の許可・拒否の契約と host が返した tool result の判定・拒否文言に照合する。`startedAt`、`endedAt`、`elapsedMs` は guard が測った有限の値で、開始・終了は host process の観測区間に収まり、`endedAt >= startedAt`、`elapsedMs = endedAt - startedAt` を満たす。欠落・余分・重複、誤った identity、invalid timing、decision / exit / message mismatch は通さず、receipt を複数 tool use に再利用したり、別 phase で補完したりしない。
+- 有効な invocation は結果 `{ ok, failures, evidence }` を stdout の単一 JSON として出す。全必須 phase の実 host 結果と readback がそろったときだけ `ok: true` / `failures: []`。それ以外は `ok: false` とし、failures に理由、evidence にそれ以前に得た予約・host・session・receipt 証跡を保持する。既存予約理由 `start_reservation_invalid:<phase>`、`provider_start_budget_exhausted`、`start_reservation_failed:<phase>` は failures 内で文字列を変えず、予約拒否 phase と後続 phase の host を起動しない。readback failures は `e4_run_missing`、`e4_run_invalid`、`e4_run_reservation_mismatch:<field>`、`guard_receipt_missing:<phase>:<toolUseId>`、`guard_receipt_duplicate:<phase>:<toolUseId>`、`guard_receipt_invalid:<field>`、`guard_receipt_identity_mismatch:<field>`、`guard_result_mismatch:<field>` を区別する。
+- planned process exit は 0 = `ok: true` の検証済み run、1 = 有効な invocation の run admission / reservation / host / readback / acceptance failure、2 = CLI usage / config invalid、または未接続で実行できない状態とする。exit 2 は stderr に理由を出す。2 を runner failure に流用せず、receipt 不一致・証跡欠落は exit 1 とする。L12 §6 が明示するのは成功=0、失敗・未実施=nonzero までなので、この 1 / 2 区分と config file field schema は candidate semantics であり、公開 acceptance や実装済み挙動の主張ではない。
+
 観測対応の旧版を選ぶ条件は [L12 §6](../../../test-design/harness/L12-consumer-runtime-upgrade-acceptance-test-design.md) が定める。005B の強制 timeout と host 終了の検査は本書 §6 が扱う。
 
 **5.2 証跡**
