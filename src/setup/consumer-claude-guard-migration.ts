@@ -45,48 +45,57 @@ const stockGuards = [
   ],
 ] as const;
 
-// The old default budget (#1057). Only an entry whose whole stock shape still carries this value
-// is treated as default-derived (L6 hook-timeout-budget §12). A user-set value never matches.
-const staleGuardTimeoutSeconds = 5;
+// Guard timeouts that published Packs wrote (L6 guard-timeout-upgrade-migration): canary.7 to canary.10
+// wrote the old default 5 (#1057); canary.11 wrote 60 with the previous bootstrap and the latest message.
+// Only an entry whose whole stock shape still carries one of these published combinations is treated
+// as Pack-generated. A user-set value, or a combination no Pack wrote, never matches.
+const legacyTimeoutSeconds = 5;
+const oldDefaultTimeoutSeconds = 5;
+const canary11TimeoutSeconds = 60;
 
 const migrations = stockGuards.flatMap(([id, matcher, legacyMessages, bootstrapMessages]) => {
-  const migrationFor = (
-    statusMessage: string,
-    shape: "legacy" | "bootstrap",
-    bootstrapArgs: readonly string[] = guardBootstrapHookArgs(id),
-  ) => {
-    const command = { type: "command", command: "node", statusMessage };
-    const stale = { ...command, timeout: staleGuardTimeoutSeconds };
-    return {
-      prior: {
-        matcher,
-        hooks: [
-          shape === "legacy"
-            ? { ...stale, args: [".ut-tdd/bin/ut-tdd.mjs", "hook", id], blockOnFailure: true }
-            : { ...stale, args: bootstrapArgs, onFailure: "block" },
-        ],
+  const current = guardBootstrapHookArgs(id);
+  const previous = previousGuardBootstrapHookArgs(id);
+  const latestMessage = bootstrapMessages[bootstrapMessages.length - 1] ?? "";
+  const priorHook = (statusMessage: string, timeout: number, shape: Record<string, unknown>) => ({
+    matcher,
+    hooks: [{ type: "command", command: "node", statusMessage, timeout, ...shape }],
+  });
+  const next = (statusMessage: string) => ({
+    matcher,
+    hooks: [
+      {
+        type: "command",
+        command: "node",
+        statusMessage,
+        timeout: hookTimeoutSeconds(id),
+        args: current,
+        onFailure: "block",
       },
-      next: {
-        matcher,
-        hooks: [
-          {
-            ...command,
-            timeout: hookTimeoutSeconds(id),
-            args: shape === "legacy" ? guardBootstrapHookArgs(id) : bootstrapArgs,
-            onFailure: "block",
-          },
-        ],
-      },
-    };
-  };
-  return [
-    ...legacyMessages.map((message) => migrationFor(message, "legacy")),
-    ...bootstrapMessages.map((message) => migrationFor(message, "bootstrap")),
-    // 公開済みの Pack (78 を透過する bootstrap) の設定は、args を保ったまま timeout だけを移す。
-    ...bootstrapMessages.map((message) =>
-      migrationFor(message, "bootstrap", previousGuardBootstrapHookArgs(id)),
+    ],
+  });
+  const legacy = legacyMessages.map((message) => ({
+    prior: priorHook(message, legacyTimeoutSeconds, {
+      args: [".ut-tdd/bin/ut-tdd.mjs", "hook", id],
+      blockOnFailure: true,
+    }),
+    next: next(message),
+  }));
+  // canary.8 to canary.10 (previous bootstrap, 5) and the current bootstrap at the old default
+  // (accepted since #2101), under either agent-guard message; then canary.11 (previous bootstrap,
+  // 60) under the latest message only.
+  const bootstrap = [
+    ...bootstrapMessages.flatMap((message) =>
+      [current, previous].map((args) => ({ message, args, timeout: oldDefaultTimeoutSeconds })),
     ),
-  ];
+    { message: latestMessage, args: previous, timeout: canary11TimeoutSeconds },
+  ].map(({ message, args, timeout }) => ({
+    prior: priorHook(message, timeout, { args, onFailure: "block" }),
+    next: next(message),
+  }));
+  return [...legacy, ...bootstrap].filter(
+    ({ prior, next: target }) => !isDeepStrictEqual(prior, target),
+  );
 });
 
 function statIfPresent(path: string): Stats | undefined {
