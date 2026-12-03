@@ -57,7 +57,7 @@ v1 の正本は既存 [release-channel-manifest.md](release-channel-manifest.md)
 
 ## 6. 関数契約
 
-| Function(s) | Signature | pre | post | invariant | oracle |
+| Function | Signature | pre | post | invariant | oracle |
 | --- | --- | --- | --- | --- | --- |
 | PF-2 | `materializeReleaseArtifacts(input, dependencies?) => ReleaseMaterializationResult` | `input` は保存 version と固定 Git tree から読み取った source entries を持つ。 | v1 は既存の結果を返す。v2 は §3 の選択済み entries とその canonical digest を返す。検査で見つかった不正入力と未対応 version は既存の型付き失敗にする。 | 純粋な変換として入力を保ち、固定した bytes・mode・変換・順序から決定的に導出する。 | `CANDIDATE-U-RELMAT2-001`、`CANDIDATE-U-RELMAT2-002`、`CANDIDATE-U-RELMAT2-003`、`CANDIDATE-U-RELMAT2-008`、`CANDIDATE-U-RELMAT2-009` |
 | PF-3 | `resolveReleaseArtifacts(input, dependencies) => Promise<ReleaseArtifactResolution>` | `input.release` は保存 version と固定した source commit を含む。 | 固定 Git object を解決し、保存 version を PF-2 に渡して計算済み entries と digest を取得する。 | 既存の全件照合は PF-4 と consumer の検証経路が担当する。PF-3 は版の推測や再試行を行わない。 | `CANDIDATE-U-RELMAT2-004`〜`CANDIDATE-U-RELMAT2-008` |
