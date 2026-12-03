@@ -28,7 +28,9 @@ const injected = vi.hoisted(() => ({
     | "worktree-list",
   /** timeout を投げる前に本物の呼び出しを実行する (途中まで進んだ checkout の再現)。 */
   runBeforeTimeout: false,
-  calls: [] as { sub: string; timeout: unknown }[],
+  /** preview worktree (`-C <ut-tdd-baseline-preview-*>`) 内のこの subcommand だけ ETIMEDOUT にする。 */
+  timeoutInPreview: "" as "" | "merge-base" | "ls-tree" | "show" | "diff",
+  calls: [] as { sub: string; timeout: unknown; inPreview: boolean }[],
 }));
 
 function subcommand(args: string[]): string {
@@ -48,7 +50,13 @@ vi.mock("node:child_process", async (importOriginal) => {
       if (command === "git") {
         const sub = subcommand(commandArgs);
         const options = (args[2] ?? {}) as { timeout?: unknown };
-        injected.calls.push({ sub, timeout: options.timeout });
+        const inPreview = (commandArgs[commandArgs.indexOf("-C") + 1] ?? "").includes(
+          "ut-tdd-baseline-preview-",
+        );
+        injected.calls.push({ sub, timeout: options.timeout, inPreview });
+        if (injected.timeoutInPreview !== "" && inPreview && sub === injected.timeoutInPreview) {
+          throw Object.assign(new Error(`spawnSync git ETIMEDOUT`), { code: "ETIMEDOUT" });
+        }
         if (injected.timeoutOn !== "" && sub === injected.timeoutOn) {
           if (injected.runBeforeTimeout) actual.execFileSync(...args);
           throw Object.assign(new Error(`spawnSync git ETIMEDOUT`), { code: "ETIMEDOUT" });
@@ -108,6 +116,7 @@ describe.sequential("review merge gate git timeout and progress (U-RVMG-2191)", 
   afterEach(() => {
     injected.timeoutOn = "";
     injected.runBeforeTimeout = false;
+    injected.timeoutInPreview = "";
     injected.calls = [];
     vi.restoreAllMocks();
   });
@@ -139,6 +148,30 @@ describe.sequential("review merge gate git timeout and progress (U-RVMG-2191)", 
     expect(result.ok).toBe(false);
     expect(result.reason).toBe(`review_input_failed:git_timeout:${step}`);
     expect(merges).toBe(0);
+  });
+
+  it.each([
+    ["merge-base", "merge_base"],
+    ["ls-tree", "ls_tree"],
+    ["show", "show"],
+  ] as const)("preview gate 内の %s の timeout は git_timeout:%s で拒否し、merge しない", (sub, step) => {
+    injected.timeoutInPreview = sub;
+    const { result, merges } = runMerge(fixture);
+    expect(result.ok).toBe(false);
+    expect(result.reason).toBe(`baseline_conflict_unknown:git_timeout:${step}`);
+    expect(merges).toBe(0);
+    expect(previewDirs()).toEqual([]);
+  });
+
+  it("preview gate 内の git 呼び出しはすべて有限の timeout を持つ", () => {
+    runMerge(fixture);
+    const inPreview = injected.calls.filter((call) => call.inPreview);
+    expect(inPreview.map((call) => call.sub)).toEqual(
+      expect.arrayContaining(["merge-base", "ls-tree", "show"]),
+    );
+    for (const call of inPreview.filter((c) => !c.sub.startsWith("worktree"))) {
+      expect(call.timeout, call.sub).toBe(60_000);
+    }
   });
 
   it("worktree add が途中まで進んでから timeout しても、preview の worktree と directory を残さない", () => {
