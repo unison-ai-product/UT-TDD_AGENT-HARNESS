@@ -3,7 +3,7 @@ import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync } from
 import { join, resolve } from "node:path";
 import { checkBaselineConflictWithPreview } from "./baseline-conflict.ts";
 import type { BaselinePreview } from "./baseline-preview.ts";
-import { emitMergeProgress } from "./pr-merge-progress.ts";
+import { emitMergeProgress, GIT_TIMEOUT_MS, isGitTimeout } from "./pr-merge-progress.ts";
 import { resolveRepositoryRoot } from "./repository-root.ts";
 import {
   analyzeReviewDispatch,
@@ -120,11 +120,14 @@ function reviewInputRoots(repoRoot: string): string[] {
     const output = execFileSync("git", ["-C", repoRoot, "worktree", "list", "--porcelain"], {
       encoding: "utf8",
       stdio: ["ignore", "pipe", "ignore"],
+      windowsHide: true,
+      timeout: GIT_TIMEOUT_MS.local,
     });
     for (const line of String(output).split(/\r?\n/)) {
       if (line.startsWith("worktree ")) add(line.slice("worktree ".length));
     }
-  } catch {
+  } catch (error) {
+    if (isGitTimeout(error)) throw new Error("git_timeout:worktree_list");
     throw new Error("review_input_worktree_enumeration_failed");
   }
   return [...roots.values()].sort((left, right) => (left < right ? -1 : left > right ? 1 : 0));
