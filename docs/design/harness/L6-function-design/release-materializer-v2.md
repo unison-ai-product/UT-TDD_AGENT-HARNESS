@@ -22,7 +22,7 @@ next_pair_freeze: L7
 
 | 保存された `materializerVersion` | replay 契約 |
 | --- | --- |
-| `"1"` | 既存 PF-2/PF-3 と C2 の動作を完全に維持する。履歴上の source entries、v1 clean distribution plan、transform、順序、byte framing を従来どおり解決し、本書の除外を適用しない。合成 legacy input と既存の `artifactSetDigest` も対象であり、現在公開済みの Pack record に範囲を限定しない。 |
+| `"1"` | 既存 PF-2/PF-3 と C2 の動作を完全に維持する。履歴上の source entries、v1 clean distribution plan、transform、順序、byte framing を従来どおり解決する。既存 plan が Pack workflow destination を既に対象外にしている場合は、その v1 の暗黙の除外を維持する。合成 legacy input と既存の `artifactSetDigest` も対象であり、現在公開済みの Pack record に範囲を限定しない。 |
 | `"2"` | §3 の exact two-path projection を適用してから consumer C2 artifacts、artifact inventory、`artifactSetDigest`、release identity、tar/gzip、attestation、consumer replay を導出する。 |
 | その他の値 | unavailable/unsupported として拒否する。coerce せず、path や manifest shape から推測せず、v1 replay に retry/fallback しない。 |
 
@@ -39,7 +39,9 @@ v1 の artifact-set framing と結果の digest は不変である。v2 は異�
 
 v2 は、materialized artifact の exact `sourcePath` が正本 source template と一致する場合、または exact `destinationPath` が Pack workflow の配置先と一致する場合に、その artifact を consumer の選択集合から除く。path は完全一致だけで判定する。親 directory、basename、prefix、類似 workflow、隣接 template は除外しない。
 
-既存の入力検査を先に維持する。path と mode の形式、重複・destination collision、unsupported kind、distribution plan の検証は従来どおり行い、除外 path を不正入力の握りつぶしに使わない。有効性を確認した候補 artifacts にだけ projection を適用し、consumer の最終集合を確定してから C2 inventory/digest と下流の tar/attestation を導出する。残る全 entry には既存の clean distribution plan、検査、transform、sort、digest framing をそのまま適用する。
+通常の入力検査を維持し、既存 plan が選んだ候補 artifacts を検証してから v2 projection を適用する。projection は選択済み artifact の path、mode、重複・destination collision、unsupported kind などの既存検査を回避させない。不正な選択候補を除外して正常な結果にする経路を設けない。consumer の最終集合を確定してから C2 inventory/digest と下流の tar/attestation を導出する。残る全 entry には既存の clean distribution plan、検査、transform、sort、digest framing をそのまま適用する。
+
+v1 の通常 plan では、Pack workflow の配置先は既に除外対象である。その行の mode が選択候補には許されない値でも、`materializeReleaseArtifacts` はその mode を検査せずに行を除外する。v1 は入力全体の source-entry 重複検査も従来どおり行う。v2 の projection は、plan による選択と、選択された候補の検査が完了した時点で実行する。配置先が plan で選択される場合は、候補の mode 等を検査し、検査に通過した行を配置先の完全一致で除外する。
 
 Pack の正本 template が tracked tree にそろった時点で、`distribution sync-pack` は明示した mapping を通して正本の bytes を `.github/workflows/release-acceptance.yml` へそのままコピーする。consumer の v2 projection は、既存の resolver が選んだ固定 commit の Git tree を入力とする。Pack C1 から C2 を作る場合は、選択した C1 の committed tree を使う。sync の作業ツリーやコピー計画を release の入力に使わない。
 
@@ -57,5 +59,5 @@ v1 の正本は既存 [release-channel-manifest.md](release-channel-manifest.md)
 
 | Function(s) | Signature | pre | post | invariant | oracle |
 | --- | --- | --- | --- | --- | --- |
-| PF-2 | `materializeReleaseArtifacts(input, dependencies?) => ReleaseMaterializationResult` | `input` は保存 version と固定 Git tree から読み取った source entries を持つ。 | v1 は既存の結果を返す。v2 は §3 の選択済み entries とその canonical digest を返す。入力不正と未対応 version は既存の型付き失敗にする。 | 純粋な変換として入力を保ち、固定した bytes・mode・変換・順序から決定的に導出する。 | `CANDIDATE-U-RELMAT2-001`、`CANDIDATE-U-RELMAT2-002`、`CANDIDATE-U-RELMAT2-003`、`CANDIDATE-U-RELMAT2-008`、`CANDIDATE-U-RELMAT2-009` |
+| PF-2 | `materializeReleaseArtifacts(input, dependencies?) => ReleaseMaterializationResult` | `input` は保存 version と固定 Git tree から読み取った source entries を持つ。 | v1 は既存の結果を返す。v2 は §3 の選択済み entries とその canonical digest を返す。検査で見つかった不正入力と未対応 version は既存の型付き失敗にする。 | 純粋な変換として入力を保ち、固定した bytes・mode・変換・順序から決定的に導出する。 | `CANDIDATE-U-RELMAT2-001`、`CANDIDATE-U-RELMAT2-002`、`CANDIDATE-U-RELMAT2-003`、`CANDIDATE-U-RELMAT2-008`、`CANDIDATE-U-RELMAT2-009` |
 | PF-3 | `resolveReleaseArtifacts(input, dependencies) => Promise<ReleaseArtifactResolution>` | `input.release` は保存 version と固定した source commit を含む。 | 固定 Git object を解決し、保存 version を PF-2 に渡して計算済み entries と digest を取得する。 | 既存の全件照合は PF-4 と consumer の検証経路が担当する。PF-3 は版の推測や再試行を行わない。 | `CANDIDATE-U-RELMAT2-004`〜`CANDIDATE-U-RELMAT2-008` |
