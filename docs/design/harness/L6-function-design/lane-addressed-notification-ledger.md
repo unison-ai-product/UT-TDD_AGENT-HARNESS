@@ -150,16 +150,16 @@ session は SessionStart で `lane-sessions/<sessionId>.json` へ `{ sessionId, 
 
 | 関数 | pre | post | invariant | oracle |
 | --- | --- | --- | --- | --- |
-| `parseLaneAddress(raw)` | なし | 形式に合えば `LaneAddress`、合わなければ typed deny | role の正規表現に閉じる | CANDIDATE-U-LANEWAKE-001 |
-| `buildLaneNotice(input)` | project identity 検証済み | `noticeId` が `{projectId, destination, reference}` だけから決まる entry | 本文・要約を持たない | CANDIDATE-U-LANEWAKE-002 / 003 |
-| `publishLaneNotice(root, notice)` | root は project namespace 配下 | no-clobber で 1 度だけ書く | 同じ ID・異 bytes は conflict | CANDIDATE-U-LANEWAKE-004 / 016 |
-| `registerLaneSession(root, input)` | なし | 登録を作成・更新する。lane 未宣言は登録 0 | 認証を主張しない | CANDIDATE-U-LANEWAKE-010 |
-| `selectLaneClaimant(root, lane, now)` | なし | 優先 session を 1 つ返す (§7) | 他 lane の session を返さない | CANDIDATE-U-LANEWAKE-011 / 012 |
-| `claimLaneNotice(root, id, session, now)` | session が優先または譲渡条件を満たす | no-clobber で lease を作る | 同時 claim の勝者は 1 つ。敗者は write 0 | CANDIDATE-U-LANEWAKE-005 / 006 |
-| `ackLaneNotice(root, id, leaseId)` | emit 成功 | 同じ `leaseId` のときだけ ack を作る | 古い lease の ack は `lease_lost` | CANDIDATE-U-LANEWAKE-007 / 008 |
-| `peekLaneNotices(root, lane, seenDigest)` | なし | 件数と digest を返す | 状態 write 0 (登録の時刻を除く)、network 0 | CANDIDATE-U-LANEWAKE-013 |
-| `renderLaneNotice(notice)` | なし | `noticeId`・lane・`reference` を含む 1 行 | 本文を含まない | CANDIDATE-U-LANEWAKE-014 |
-| `previewSessionEnvelopeMigration` / `applySessionEnvelopeMigration` | apply は preview digest が一致 | §8 の区分に全件が帰着 | 旧 file を削除しない。再実行は冪等 | CANDIDATE-U-LANEWAKE-017 から 020 |
+| `parseLaneAddress(raw: string) => LaneAddress \| Deny` | なし | 形式に合えば `LaneAddress`、合わなければ typed deny | role の正規表現に閉じる | CANDIDATE-U-LANEWAKE-001 |
+| `buildLaneNotice(input: LaneNoticeInput) => LaneNotice` | project identity 検証済み | `noticeId` が `{projectId, destination, reference}` だけから決まる entry | 本文・要約を持たない | CANDIDATE-U-LANEWAKE-002 / 003 |
+| `publishLaneNotice(root: string, notice: LaneNotice) => PublishResult` | root は project namespace 配下 | no-clobber で 1 度だけ書く | 同じ ID・異 bytes は conflict | CANDIDATE-U-LANEWAKE-004 / 016 |
+| `registerLaneSession(root: string, input: SessionInput) => RegisterResult` | なし | 登録を作成・更新する。lane 未宣言は登録 0 | 認証を主張しない | CANDIDATE-U-LANEWAKE-010 |
+| `selectLaneClaimant(root: string, lane: LaneAddress, now: Date) => SessionId \| undefined` | なし | 優先 session を 1 つ返す (§7) | 他 lane の session を返さない | CANDIDATE-U-LANEWAKE-011 / 012 |
+| `claimLaneNotice(root: string, id: string, session: SessionId, now: Date) => ClaimResult` | session が優先または譲渡条件を満たす | no-clobber で lease を作る | 同時 claim の勝者は 1 つ。敗者は write 0 | CANDIDATE-U-LANEWAKE-005 / 006 |
+| `ackLaneNotice(root: string, id: string, leaseId: string) => AckResult` | emit 成功 | 同じ `leaseId` のときだけ ack を作る | 古い lease の ack は `lease_lost` | CANDIDATE-U-LANEWAKE-007 / 008 |
+| `peekLaneNotices(root: string, lane: LaneAddress, seenDigest: string) => PeekResult` | なし | 件数と digest を返す | 状態 write 0 (登録の時刻を除く)、network 0 | CANDIDATE-U-LANEWAKE-013 |
+| `renderLaneNotice(notice: LaneNotice) => string` | なし | `noticeId`・lane・`reference` を含む 1 行 | 本文を含まない | CANDIDATE-U-LANEWAKE-014 |
+| `previewSessionEnvelopeMigration(root: string, opts: MigrationOpts) => MigrationPreview` / `applySessionEnvelopeMigration(root: string, preview: MigrationPreview) => MigrationResult` | apply は preview digest が一致 | §8 の区分に全件が帰着 | 旧 file を削除しない。再実行は冪等 | CANDIDATE-U-LANEWAKE-017 から 020 |
 
 ## 11. 実装への引き渡し条件
 
