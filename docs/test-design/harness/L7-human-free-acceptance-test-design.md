@@ -6,7 +6,7 @@ artifact_type: test_design
 pair_artifact: docs/design/harness/L6-function-design/human-free-acceptance.md
 status: confirmed
 created: 2026-11-30
-updated: 2026-12-01
+updated: 2026-12-02
 issue: 2067
 ---
 
@@ -93,6 +93,8 @@ canary.11 (#1909、PR #2059) の oracle `CANDIDATE-U-HGIT-001`〜`004` は、本
 | 独立した予約の run / OS / phase / path が欠落または `e4-run.json` と不一致（各項目を1軸ずつ） | 禁止先への write 0、guard の判定・実 exit code・stdout / stderr は対照と同一、runner の E4 は非ゼロ |
 
 022 では runner の予約と `e4-run.json` の run・OS・phase・path を独立に用意し、強制終了による途中 JSON も個別に検査する。拒否されるべき各例が通る変異を検出する。公開後の実測は [L12 §6](L12-consumer-runtime-upgrade-acceptance-test-design.md) で判定する。
+
+runner と adapter の受け渡しは実際の `runHost` 呼出しと返却結果で観測する。一致した予約では runner が `{ phase, ordinal }` を保持して host に `{ argv, consumer, host, ordinal, os, phase, runId }` を渡す。予約拒否では、その phase とすべての後続 phase の `runHost` 呼出しが 0 回、結果が `ok: false` となる。起動番号の不一致は `start_reservation_invalid:<phase>` となる。整数の返値が 4 を超える場合と、予約呼出しが起動予算の枯渇を示す例外を返す場合は `provider_start_budget_exhausted`、その他の予約例外は `start_reservation_failed:<phase>` となる。拒否より前の予約・実行証跡は保持する。fixture で確認するのはこの受け渡しと中断結果までとする。物理ファイルの読戻しと独立予約との照合は未検証である。
 
 ## 4. 変異の一覧
 

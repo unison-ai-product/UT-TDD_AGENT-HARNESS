@@ -86,9 +86,12 @@ issue: 2067
 
 - source では `.claude/hooks/work-guard.ts` と `.claude/hooks/agent-guard.ts`、consumer では登録済み bootstrap から `.ut-tdd/bin/ut-tdd.mjs hook <guard>` を経て動く compiled CLI を対象とする。両入口とも実 guard が決めた許可・拒否、stdout、stderr、exit code をそのまま返す。
 - runner は各起動に run・OS・phase 専用の新規 directory を用意し、その直下に空の `hooks/` と `e4-run.json` を置く。`e4-run.json` は起動前に予約済みの `runId`、`os`、`phase` と `hooks/` の正規化済み絶対パス `evidenceDir` を記録する。子 host に `UT_TDD_E4_HOOK_EVIDENCE_DIR` として `hooks/` の絶対パス、`UT_TDD_E4_RUN_ID`、`UT_TDD_E4_OS`、`UT_TDD_E4_PHASE` として予約値を渡す。guard は指定 `hooks/` の親にある通常ファイル `e4-run.json` を読み、その 4 項目を子に渡された予約値（run ID、OS、phase、証跡ディレクトリ）と個別に照合する。記録が link / junction の場合や通常ファイルとして確認できない場合は観測を行わない。runner 自身も起動前に独立に保持した予約値と読み戻した記録を照合する。予約を確認できない場合は観測を受理しない。未設定・空の `UT_TDD_E4_HOOK_EVIDENCE_DIR` の場合は既存経路へ直接進み、観測に伴う時計の読み取り、ファイル操作、timer、追加出力は 0 回とする。
+- runner は `reserveStart({ runId, os, phase })` を呼び、数値の `ordinal` を受け取る。予定の起動番号と異なる場合はその phase の host を起動せず、整数の返値が 4 を超えれば `provider_start_budget_exhausted`、それ以外は `start_reservation_invalid:<phase>` を記録する。予約呼出しの例外も budget code / message の場合は `provider_start_budget_exhausted`、それ以外は `start_reservation_failed:<phase>` とし、いずれも後続 phase を起動しない。一致した場合、要求した `phase` と確認した `ordinal` を予約結果 `{ phase, ordinal }` として保持し、`runHost` に `{ argv, consumer, host, ordinal, os, phase, runId }` を渡す。拒否時も `ok: false` を返し、それ以前に取得した証跡を保持する。
 - opt-in 時は指定先とその親を含む経路の実体を確認し、専用 `hooks/` の直下だけに書く。指定先そのものが link / junction の場合、経路が link / junction を通る場合、または指定先もしくは実体が consumer `.ut-tdd/` 配下の場合は拒否する。`harness.db` を含む `.ut-tdd/` 配下への新規作成・変更は禁止する。起動記録や予約の run・OS・phase・path が欠落または不一致の場合も書き込まない。これらの拒否は guard の判定・実 exit code・stdout / stderr を変えず、runner は E4 未達とする。
 - guard は判定処理の入口と出口で時刻を測り、既存の終了処理に渡す判定と exit code を採る。1 invocation につき 1 件の完了 JSON を排他的に新規作成する。ファイル名は invocation ごとに生成し、stdin の値をパスに用いない。記録する項目は `runId`、`os`、`phase`、`guard`、stdin の実 `tool_use_id` に由来する `toolUseId`、`startedAt` と `endedAt`（Unix 時刻、ミリ秒）、その差 `elapsedMs`、`decision`、`exitCode`、規定の拒否文言の照合に必要な最小の `message` に限る。本文、認証情報、ファイルパスを含む生の tool input や stderr 全文は保存しない。
 - 宛先不正・書き込み失敗でも実 guard の結果を返す。ID の欠落、強制終了、途中書き込みのときは照合できる完了記録が存在しない。runner は予約済みの対象と実 session の tool ID に対して完了記録が一意かを確かめ、欠落・重複・不一致を E4 未達として返す。
+
+fixture 経路の合格は、runner による物理 `e4-run.json` と guard 完了 JSON の読戻し・独立予約との照合を証明しない。この照合は未検証であり、公開後 E4 の完了に読み替えない。失敗時は取得済みの証跡と未達理由を保持する (L12 §6)。
 
 観測対応の旧版を選ぶ条件は [L12 §6](../../../test-design/harness/L12-consumer-runtime-upgrade-acceptance-test-design.md) が定める。005B の強制 timeout と host 終了の検査は本書 §6 が扱う。
 
