@@ -281,10 +281,11 @@ class AcquireSession {
       const holder = holderOf(current);
       const waiters = this.store.waiters(this.claim.self.lockId);
       if (!waiters.ok) return this.finish(this.unavailable(waiters.reason));
+      const state = this.stateOf(current, holder);
       const waitedMs = this.deps.now() - this.claim.startedMs;
       const step = this.deps.decide({
         self: this.claim.self,
-        current: this.stateOf(current, holder),
+        current: state,
         waiters: waiters.value,
         waitedMs,
         maxWaitMs: this.maxWaitMs,
