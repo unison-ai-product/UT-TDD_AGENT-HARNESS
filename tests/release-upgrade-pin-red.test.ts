@@ -18,7 +18,7 @@
  * 拒否の理由の種別は throw なら error の code (無ければ name)、返値なら kind。digest 不一致と取得失敗は
  * 理由の種別が互いに異なること。比較するのは結果の種別だけで、path などの付帯情報は見ない。
  * 実行記録は test プロセスが listen する localhost の TCP socket で観測する。asset は実行されると
- * その socket へ接続して通知するので、verifier からは記録を消せない (ファイルに記録しない)。
+ * その socket へ接続する (接続数を実行回数とする。親が spawnSync で待つ場合も接続は backlog に残る)ので、verifier からは記録を消せない (ファイルに記録しない)。
  */
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -73,9 +73,8 @@ type Observer = { port: number; count: () => number; close: () => Promise<void> 
 async function startObserver(): Promise<Observer> {
   let received = 0;
   const server: Server = createServer((socket) => {
-    socket.on("data", (chunk) => {
-      if (chunk.toString().includes("executed")) received += 1;
-    });
+    received += 1;
+    socket.destroy();
     socket.on("error", () => undefined);
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
