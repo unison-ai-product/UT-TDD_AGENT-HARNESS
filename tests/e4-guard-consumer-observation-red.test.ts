@@ -1,3 +1,4 @@
+/** Consumer fixtures only; HFACC-019 clock/timer deltas and HFACC-023 published-build/physical-host E4 remain unverified. */
 import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import {
@@ -13,6 +14,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { isAbsolute, join, relative } from "node:path";
+
 import {
   assertE4Receipt,
   createE4Observation,
@@ -20,6 +22,7 @@ import {
   type E4Observation,
   guardTraceNodeOptions,
   guardTracePreloadPath,
+  readE4MutationTrace,
   readE4Receipts,
 } from "./support/e4-guard-observation.ts";
 import { describe, expect, heavyAfterAll, heavyBeforeAll, it } from "./support/hook-bounds.ts";
@@ -93,12 +96,31 @@ describe("consumer registered guard observation", () => {
     };
   }
 
-  function traceEvents(path: string): { op: string; paths: string[] }[] {
+  type FsTraceEvent = { op: string; paths: string[] };
+  function traceEvents(path: string): FsTraceEvent[] {
     return readFileSync(path, "utf8")
       .trim()
       .split("\n")
       .filter(Boolean)
-      .map((line) => JSON.parse(line));
+      .map((line) => JSON.parse(line) as FsTraceEvent);
+  }
+  function normalizeMutationPath(value: string, roots: string[]): string {
+    for (const [index, root] of roots.entries()) {
+      if (root && within(value, root)) {
+        const suffix = relative(root, value).replaceAll("\\", "/");
+        return `<root-${index}>${suffix ? `/${suffix}` : ""}`;
+      }
+    }
+    return value.replaceAll("\\", "/");
+  }
+  function guardOutput(result: ReturnType<typeof invoke> | undefined) {
+    if (!result) throw new Error("missing no-opt-in guard baseline");
+    return {
+      status: result.status,
+      stdout: result.stdout,
+      stderr: result.stderr,
+      writes: result.writes,
+    };
   }
 
   function within(path: string, root: string): boolean {
@@ -154,7 +176,24 @@ describe("consumer registered guard observation", () => {
     const writes = events.filter((event) =>
       event.paths.some((path) => forbiddenRoots.some((root) => within(path, root))),
     );
-    return { status: result.status, stdout: result.stdout, stderr: result.stderr, writes };
+    const roots = [consumer, executionRoot ?? "", traceRoot, ...additionalForbidden];
+    const mutations = readE4MutationTrace(trace.UT_E4_FS_TRACE)
+      .map((event) => ({
+        op: event.op,
+        paths: event.paths.map((path) => normalizeMutationPath(path, roots)),
+      }))
+      .sort((left, right) =>
+        `${left.op}:${left.paths.join("\n")}`.localeCompare(
+          `${right.op}:${right.paths.join("\n")}`,
+        ),
+      );
+    return {
+      status: result.status,
+      stdout: result.stdout,
+      stderr: result.stderr,
+      writes,
+      mutations,
+    };
   }
 
   heavyBeforeAll(["pack", 420_000], async () => {
@@ -197,7 +236,7 @@ describe("consumer registered guard observation", () => {
       const fixture = createE4Observation();
       observations.push(fixture);
       const actual = invoke(test, fixture.env);
-      expect(actual, test.name).toEqual(baseline);
+      expect(guardOutput(actual), test.name).toEqual(guardOutput(baseline));
       observed.set(test.name, {
         fixture,
         count: readdirSync(fixture.hooks).length,
@@ -260,17 +299,20 @@ describe("consumer registered guard observation", () => {
     expect(traceEvents(env.UT_E4_FS_TRACE).some((event) => event.op === "preload")).toBe(true);
   });
 
-  it("CANDIDATE-U-HFACC-019: unset and empty opt-in do not touch the prepared evidence tree", () => {
+  it("CANDIDATE-U-HFACC-019: unset and empty opt-in do not mutate beyond the no-opt-in baseline", () => {
     for (const test of cases) {
       const fixture = createE4Observation();
       observations.push(fixture);
-      const watch = { UT_E4_FS_WATCH_ROOT: fixture.root };
-      const absent = invoke(test, { ...watch, UT_TDD_E4_HOOK_EVIDENCE_DIR: undefined }, [
-        fixture.root,
-      ]);
+      const reservationEnv = { ...fixture.env };
+      delete reservationEnv.UT_TDD_E4_HOOK_EVIDENCE_DIR;
+      const watch = { ...reservationEnv, UT_E4_FS_WATCH_ROOT: fixture.root };
+      const absent = invoke(test, watch, [fixture.root]);
       const empty = invoke(test, { ...watch, UT_TDD_E4_HOOK_EVIDENCE_DIR: "" }, [fixture.root]);
-      expect(absent, test.name).toEqual(baselines.get(test.name));
-      expect(empty, test.name).toEqual(absent);
+      const baseline = baselines.get(test.name);
+      expect(guardOutput(absent), test.name).toEqual(guardOutput(baseline));
+      expect(guardOutput(empty), test.name).toEqual(guardOutput(absent));
+      expect(absent.mutations, test.name).toEqual(baseline?.mutations);
+      expect(empty.mutations, test.name).toEqual(absent.mutations);
       expect(readE4Receipts(fixture), test.name).toEqual([]);
     }
   }, 120_000);
@@ -359,9 +401,11 @@ describe("consumer registered guard observation", () => {
       const baseline = baselines.get(test.name);
       expect(baseline, test.name).toBeDefined();
       expect(
-        invoke(test, { ...fixture.env, UT_TDD_E4_HOOK_EVIDENCE_DIR: forbidden }, [fixture.hooks]),
+        guardOutput(
+          invoke(test, { ...fixture.env, UT_TDD_E4_HOOK_EVIDENCE_DIR: forbidden }, [fixture.hooks]),
+        ),
         test.name,
-      ).toEqual(baseline);
+      ).toEqual(guardOutput(baseline));
       expect(readdirSync(forbidden), test.name).toEqual([]);
       expect(readE4Receipts(fixture), test.name).toEqual([]);
     }
@@ -407,12 +451,14 @@ describe("consumer registered guard observation", () => {
         const baseline = baselines.get(test.name);
         expect(baseline, test.name).toBeDefined();
         expect(
-          invoke(test, { ...fixture.env, UT_TDD_E4_HOOK_EVIDENCE_DIR: destination }, [
-            fixture.hooks,
-            destination,
-          ]),
+          guardOutput(
+            invoke(test, { ...fixture.env, UT_TDD_E4_HOOK_EVIDENCE_DIR: destination }, [
+              fixture.hooks,
+              destination,
+            ]),
+          ),
           test.name,
-        ).toEqual(baseline);
+        ).toEqual(guardOutput(baseline));
         expect(readE4Receipts(fixture), test.name).toEqual([]);
       }
     }, 120_000);

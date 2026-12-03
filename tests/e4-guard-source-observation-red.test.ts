@@ -1,4 +1,7 @@
-/** Physical source-shim observations; no provider is started. */
+/**
+ * Isolated source-shim fixtures only; no provider or physical host is exercised.
+ * HFACC-019 opt-in clock/timer deltas and HFACC-023 published-build/physical-host E4 remain unverified.
+ */
 import { spawn, spawnSync } from "node:child_process";
 import { mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { isAbsolute, join, relative } from "node:path";
@@ -9,6 +12,7 @@ import {
   disposeE4Observation,
   guardTraceNodeOptions,
   guardTracePreloadPath,
+  readE4MutationTrace,
   readE4Receipts,
 } from "./support/e4-guard-observation.ts";
 import { gitTextTrimmed } from "./support/git.ts";
@@ -88,17 +92,28 @@ describe("E4 real source guards", () => {
     const preload = guardTracePreloadPath();
     return { log, env: { NODE_OPTIONS: guardTraceNodeOptions(preload), UT_E4_FS_TRACE: log } };
   }
-  function expectNoWrites(log: string, root: string) {
-    const entries = readFileSync(log, "utf8")
+  type FsTraceEvent = { op: string; paths: string[] };
+  function traceEvents(log: string): FsTraceEvent[] {
+    return readFileSync(log, "utf8")
       .trim()
       .split("\n")
-      .map((line) => JSON.parse(line) as { op: string; paths: string[] });
+      .filter(Boolean)
+      .map((line) => JSON.parse(line) as FsTraceEvent);
+  }
+  function mutations(log: string) {
+    return readE4MutationTrace(log);
+  }
+  function expectNoWrites(log: string, root: string) {
+    const entries = traceEvents(log);
     expect(entries.some((entry) => entry.op === "preload")).toBe(true);
     const inside = (path: string) => {
       const rel = relative(root, path);
       return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel));
     };
     expect(entries.flatMap((entry) => entry.paths).filter(inside)).toEqual([]);
+  }
+  function expectNoMutations(log: string) {
+    expect(mutations(log)).toEqual([]);
   }
   const key = (item: Case) => `${item.guard}-${item.decision}`;
   beforeAll(() => {
@@ -143,30 +158,32 @@ describe("E4 real source guards", () => {
   it.each([
     "unset",
     "empty",
-  ] as const)("does not read or write observation paths when opt-in is %s", (mode) => {
-    const observation = createE4Observation();
-    try {
-      const trace = tracing(observation.root);
-      for (const item of cases) {
+  ] as const)("does not mutate any path when opt-in is %s with a valid independent reservation", (mode) => {
+    for (const item of cases) {
+      const observation = createE4Observation();
+      try {
+        const trace = tracing(observation.root);
+        const reservationEnv = { ...observation.env };
+        delete reservationEnv.UT_TDD_E4_HOOK_EVIDENCE_DIR;
         const env = {
+          ...reservationEnv,
           ...trace.env,
           UT_E4_FS_WATCH_ROOT: observation.root,
           ...(mode === "empty" ? { UT_TDD_E4_HOOK_EVIDENCE_DIR: "" } : {}),
         };
         expect(invoke(item, env)).toEqual(controls.get(key(item)));
+        expectNoWrites(trace.log, observation.hooks);
+        // Mutation events are global; writes outside the watched hooks directory must also fail.
+        expectNoMutations(trace.log);
+        expect(readE4Receipts(observation)).toEqual([]);
+        expect(
+          traceEvents(trace.log).filter((event) =>
+            event.paths.some((path) => path === join(observation.root, "e4-run.json")),
+          ),
+        ).toEqual([]);
+      } finally {
+        disposeE4Observation(observation);
       }
-      expectNoWrites(trace.log, observation.hooks);
-      const events = readFileSync(trace.log, "utf8")
-        .trim()
-        .split("\n")
-        .map((line) => JSON.parse(line) as { op: string; paths: string[] });
-      expect(
-        events.filter((event) =>
-          event.paths.some((path) => path === join(observation.root, "e4-run.json")),
-        ),
-      ).toEqual([]);
-    } finally {
-      disposeE4Observation(observation);
     }
   }, 300000);
 
@@ -192,7 +209,7 @@ describe("E4 real source guards", () => {
       expect(timing.startedAt).toBeGreaterThanOrEqual(observed.startedAt);
       expect(timing.endedAt).toBeLessThanOrEqual(observed.endedAt);
       expect(JSON.stringify(observed.records[0])).not.toContain("e4-private-payload-7c3c");
-      expect(JSON.stringify(observed.records[0])).not.toContain(box.repo);
+      expect(JSON.stringify(observed.records[0])).not.toContain(box.repo.replaceAll("\\", "\\\\"));
     }
   });
 

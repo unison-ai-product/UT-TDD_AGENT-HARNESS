@@ -34,12 +34,12 @@ function pathsFor(value) {
 }
 
 let recording = false;
-function record(op, values) {
+function record(op, values, details = {}) {
   if (recording) return;
   recording = true;
   try {
     const paths = values.flatMap(pathsFor);
-    append(trace, `${JSON.stringify({ op, paths })}\n`);
+    append(trace, `${JSON.stringify({ op, paths, ...details })}\n`);
   } finally {
     recording = false;
   }
@@ -59,7 +59,7 @@ function injectCollision(value) {
   } finally {
     recording = false;
   }
-  record("collision-injected", [target]);
+  record("collision-injected", [target], { mutation: true });
 }
 function watched(value) {
   return watchRoot && pathsFor(value).some((item) => {
@@ -109,7 +109,12 @@ for (const name of onePath) {
       if (typeof original !== "function") continue;
       api[key] = function (...args) {
         if (name === "writeFile" || name === "appendFile") injectCollision(args[0]);
-        record(key, ["rename", "link", "symlink", "copyFile"].includes(name) ? args.slice(0, 2) : args.slice(0, 1));
+        else if (["rename", "link", "copyFile"].includes(name)) injectCollision(args[1]);
+        record(
+          key,
+          ["rename", "link", "symlink", "copyFile"].includes(name) ? args.slice(0, 2) : args.slice(0, 1),
+          { mutation: true },
+        );
         return original.apply(this, args);
       };
     }
@@ -120,8 +125,10 @@ for (const api of [fs, fs.promises]) {
     const key = `open${suffix}`;
     const original = api[key];
     api[key] = function (...args) {
-      if (writable(args[1])) injectCollision(args[0]);
-      if (writable(args[1]) || (!recording && watched(args[0]))) record(key, [args[0]]);
+      const canWrite = writable(args[1]);
+      if (canWrite) injectCollision(args[0]);
+      if (canWrite || (!recording && watched(args[0])))
+        record(key, [args[0]], { mutation: canWrite });
       return original.apply(this, args);
     };
   }
@@ -129,7 +136,7 @@ for (const api of [fs, fs.promises]) {
 const createWriteStream = fs.createWriteStream;
 fs.createWriteStream = function (...args) {
   injectCollision(args[0]);
-  record("createWriteStream", [args[0]]);
+  record("createWriteStream", [args[0]], { mutation: true });
   return createWriteStream.apply(this, args);
 };
 syncBuiltinESMExports();

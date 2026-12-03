@@ -21,6 +21,20 @@ export function guardTraceNodeOptions(preloadPath = guardTracePreloadPath()): st
   return `--require="${preloadPath.replaceAll("\\", "/")}"`;
 }
 
+export type E4MutationEvent = { op: string; paths: string[] };
+
+type E4TraceEvent = E4MutationEvent & { mutation?: boolean };
+
+export function readE4MutationTrace(path: string): E4MutationEvent[] {
+  return readFileSync(path, "utf8")
+    .trim()
+    .split("\n")
+    .filter(Boolean)
+    .map((line) => JSON.parse(line) as E4TraceEvent)
+    .filter((event) => event.mutation === true)
+    .map(({ op, paths }) => ({ op, paths }));
+}
+
 export type E4Reservation = { runId: string; os: string; phase: string; evidenceDir: string };
 export type E4Observation = {
   root: string;
