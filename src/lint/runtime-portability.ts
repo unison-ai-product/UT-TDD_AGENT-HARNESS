@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { LEGACY_SOURCE_REPO } from "./personal-path.ts";
+import { ALLOWED_NODE_SCRIPTS } from "./runtime-portability-script-policy.ts";
 import { normalizePath } from "./shared.ts";
 
 export interface RuntimePortabilityDoc {
@@ -26,20 +27,6 @@ const ALLOWED_SCRIPT_WRAPPERS = new Set([
   "scripts/ut-tdd",
   "scripts/ut-tdd.ps1",
   "scripts/run-vitest-snapshot.ts",
-]);
-const WINDOWS_CI_SHARD_SCRIPTS = ["aggregate", "evidence", "partition", "measurement"];
-const ALLOWED_NODE_SCRIPTS = new Set([
-  "scripts/build-node.mjs",
-  "scripts/node-generation-ci.mjs",
-  "scripts/node-generation-ci-aggregate.mjs",
-  "scripts/oracle-baseline-ratchet.mjs",
-  "scripts/pack-canary-acceptance.mjs",
-  "scripts/pack-canary-public-read.mjs",
-  "scripts/pack-canary-publish-comment.mjs",
-  "scripts/pack-canary-published-input.mjs",
-  ...["005", "005b"].map((id) => `scripts/at-canary-upgrade-${id}.mjs`),
-  "scripts/ci-unit-selection.mjs",
-  ...WINDOWS_CI_SHARD_SCRIPTS.map((check) => `scripts/windows-ci-shard-${check}.mjs`),
 ]);
 const VITEST_ENTRYPOINT = /\b(?:vitest\s+run|scripts[\\/]run-vitest-snapshot\.ts)\b/;
 
