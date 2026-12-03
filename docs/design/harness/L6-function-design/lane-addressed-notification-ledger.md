@@ -60,7 +60,7 @@ LaneNotice = {
 - `reference.kind: "memory"` は `memoryId` と `contentHash` を持つ。hook は memory の存在を確かめない。解決不能の判定 (`reference_unresolvable`) は移行 (§8) と将来の sweep だけが行う。
 - 配置は `<runtimeBusRoot>/lane-notices/<provider>/<role>/` とする (`runtimeBusRoot` は #424 の project namespace の runtime bus)。file は次の 4 種で、状態は file の有無から導く (別の状態 DB を持たない)。
   - `<noticeId>.json`: entry (不変、no-clobber で一度だけ作る)
-  - `<noticeId>.lease`: lease (§5)
+  - `<noticeId>.lease.<attempt>`: 世代 (attempt) ごとの lease (§5)。世代は 1 から始まり、現在の lease は存在する最大の世代である
   - `<noticeId>.ack`: 配送確認 (terminal)
   - `<noticeId>.terminal.json`: ack 以外の terminal (期限切れ・上限・移行など)
 - 同じ path に異 bytes の entry を置こうとしたら `notice_conflict` で deny し、上書きしない (last-write-wins 禁止、#424 §3 と同じ)。
@@ -70,7 +70,7 @@ LaneNotice = {
 ```
 pending --claim--> leased --ack--> acked              (terminal)
    |                  |
-   |                  +-- lease 期限切れ --> pending (attempt + 1)
+   |                  +-- lease 期限切れ --> 次の世代の lease を作れる (attempt + 1)
    +-- expiresAt 経過 -----------------> expired      (terminal)
    +-- attempt が MAX_ATTEMPTS ---------> exhausted   (terminal)
    +-- migration / reference 不能 ------> terminal.json の reason で終端
@@ -82,6 +82,7 @@ pending --claim--> leased --ack--> acked              (terminal)
 | `LANE_LEASE_MS` | 15 分 | `CLAUDE_INBOX_BACKLOG_WARN_AGE_MS` と同じ。hook が emit を終えてから ack を書くまでの余裕 |
 | `LANE_NOTICE_MAX_ATTEMPTS` | 5 | lease 期限切れによる再配送の上限。無限に再配送しない |
 | `LANE_HANDOFF_MS` | 60 秒 | §7 の譲渡条件 (b) |
+| `PR_STATE_MAX_AGE_MS` | 10 分 | §8 の PR 状態入力の鮮度上限。超えたら保留 |
 
 terminal reason は `acked`、`expired`、`exhausted`、`readdressed_to_lane` (§8)、`session_absent_expired` (§8)、`legacy_schema_unbound` (§8)、`reference_unresolvable`、`project_id_mismatch` に閉じる。未知の reason の marker は有効な terminal として扱わない。terminal は不可逆で、同じ noticeId の再発行は `already_terminal` を返し、新しい配送を作らない (期限切れ後に同じ参照を再通知したいときは、新しいコメントを作って参照を変える)。
 
@@ -89,11 +90,12 @@ terminal reason は `acked`、`expired`、`exhausted`、`readdressed_to_lane` (�
 
 配送は at-least-once とし、重複は noticeId の dedup で吸収する。exactly-once は保証しない。
 
-1. **claim**: 受信 session が `<noticeId>.lease` を no-clobber (`link` 相当) で作る。内容は `{ noticeId, leaseId, sessionId, leasedAt, leaseExpiresAt, attempt }`。`leaseId` は claim ごとに新規 (乱数)。claim は完全な payload が公開されるか、存在しないかのどちらかで、空・部分 file を有効な lease と推測しない。
+0. **原子的な遷移の定義**: lease・ack・terminal の遷移はすべて「no-clobber の file 作成 1 回」だけで成立し、rename・削除・上書きを使わない。状態は file 集合から次の純関数で導く。(1) `<noticeId>.ack` または有効な `<noticeId>.terminal.json` が存在すれば terminal (acked など)。lease より常に優先する。(2) そうでなければ、存在する最大の世代 N の `.lease.<N>` が現在の lease で、`leaseExpiresAt` 以内なら leased、超えていれば再 claim 可能 (pending 相当)。(3) lease が 1 つも無ければ pending。世代の file 名が排他の単位なので、同じ世代の lease を作れるのは 1 つの session だけである。
+1. **claim**: 受信 session が現在の世代 N を読み (無ければ N = 0)、世代 N + 1 の `<noticeId>.lease.<N+1>` を no-clobber (`link` 相当) で作る。ただし N が期限内なら作らない。内容は `{ noticeId, leaseId, sessionId, leasedAt, leaseExpiresAt, attempt: N+1 }`。`leaseId` は claim ごとに新規 (乱数)。claim は完全な payload が公開されるか、存在しないかのどちらかで、空・部分 file を有効な lease と推測しない。作成後に `.ack` / `.terminal.json` を再確認し、存在すれば作った世代は無効として emit しない (状態導出 (1) が優先)。
 2. **emit**: claim に成功した session だけが、hook の出力へ通知 1 行 (`noticeId`・宛先 lane・`reference`) を書く。
-3. **ack**: emit が成功した (出力を書き終えた) 後で、同じ `leaseId` を持つ session だけが `<noticeId>.ack` を no-clobber で作る。`leaseId` が現在の lease と異なる ack は `lease_lost` で deny する (lease 期限切れ後に別 session が再 claim した場合、古い session の遅い ack を受けない)。
-4. **crash**: claim 後・emit 前に落ちた場合、lease の期限が切れた時点で `pending` に戻り、`attempt + 1` で再 claim できる。emit 後・ack 前に落ちた場合も同じ経路で再配送され、通知が重複する (at-least-once)。通知文に `noticeId` を含めるので、受信側は同じ ID を 2 度見ても同じ通知と分かる。
-5. 再 claim は、期限切れの lease を **削除せず** `<noticeId>.lease.<attempt>` へ rename して退避した後に新しい lease を作る。退避に競合して負けた session は新 lease を作らない (敗者は何も書かない)。
+3. **ack**: emit が成功した (出力を書き終えた) 後で、`<noticeId>.ack` を no-clobber で作る。内容は `{ noticeId, leaseId, attempt }`。作成前に、自分の `leaseId` が現在の世代の lease と一致することを確かめ、一致しなければ `lease_lost` で deny する (期限切れ後に別 session が再 claim した場合、古い session の遅い ack を受けない)。この確認から `.ack` 作成までの間に別 session が次の世代を作る interleaving は排除できないが、状態導出 (1) により `.ack` の存在が常に優先するので、結果は「acked の terminal がちょうど 1 つ」に収束する。再 claim 側の遅い ack は `already_terminal` を返す。この場合の被害は通知の重複だけで、at-least-once の範囲内である。通知が 0 回で terminal になる経路にはならない。
+4. **crash**: claim 後・emit 前に落ちた場合、lease の期限が切れた時点で次の世代を claim できる。emit 後・ack 前に落ちた場合も同じ経路で再配送され、通知が重複する (at-least-once)。通知文に `noticeId` を含めるので、受信側は同じ ID を 2 度見ても同じ通知と分かる。
+5. **再 claim の競合**: 期限切れの世代 N を複数の session が同時に読んだ場合、世代 N + 1 の作成が no-clobber なので勝者は 1 つで、敗者は何も書かない。遅れて来た敗者が世代 N を再び退避・削除することはできない (rename も削除も無い) ので、新しい世代の lease を壊せない。旧世代の file は削除せず証跡として残る。世代が `LANE_NOTICE_MAX_ATTEMPTS` に達した状態でさらに期限が切れたら、`exhausted` の terminal を no-clobber で作る。
 
 ack は「hook が通知を出力した」ことを意味する。model が読んだ・対応したことは意味しない。対応の完了は本文の正本 (GitHub / memory) 側の返答で表す。
 
@@ -103,11 +105,11 @@ ack は「hook が通知を出力した」ことを意味する。model が読�
 |---|---|---|---|
 | `SessionStart` | session の lane を宣言・登録し (§7)、自 lane 宛ての `pending` を claim して emit・ack する | 登録 + claim + ack | 既存 SessionStart の予算内 (#1938)。network・git・gh を起動しない。fail-open |
 | `UserPromptSubmit` | 自 lane 宛ての `pending` (と lease 期限切れ) の **件数だけ** を調べ、前回表示した件数集合の digest と変わったときに 1 行を出す | **なし** (登録の `lastPromptAt` / `lastActiveAt` を除く) | file の stat と最小の読取のみ。#1970 と同じ予算。fail-open で入力を止めない |
-| `Stop` | 自 lane 宛ての `pending` を 1 回だけ走査し、claim・emit・ack する。新しい待機を足さない | claim + ack | 既存 Stop の予算内。fail-open |
+| `Stop` | 自 lane 宛ての `pending` を 1 回だけ走査し、claim・emit・ack する。新しい待機を足さない。**Codex の Stop は未確認のため何もしない** (下記) | claim + ack (Claude のみ) | 既存 Stop の予算内。fail-open |
 
 - `UserPromptSubmit` は claim も ack もしない。「未読がある」という知らせだけで、配送の確定は SessionStart / Stop が行う。表示済み digest は session ごとに `lane-notice-seen/<sessionId>.json` へ置き、同じ集合を 2 度出さない (#1970 の「1 度だけ」)。
 - Claude の `Stop` は既存の `hook claude-memory-wake` の待機とは別の 1 回走査とし、待機の中で lane 通知を待たない。session 宛ての v4 envelope の配送は変えない。
-- Codex の hook は `.codex/hooks.json` の `SessionStart` / `UserPromptSubmit` / `Stop` に配線する。Codex の Stop が stdout を文脈へ注入できるかは未確認であり、注入できない場合は SessionStart と UserPromptSubmit の表示だけを配送の根拠とし、出力が取り込まれない hook では ack を書かない (§12-5)。
+- Codex の hook は `.codex/hooks.json` の `SessionStart` / `UserPromptSubmit` / `Stop` に配線する。Codex の Stop が stdout を文脈へ注入できるかは未確認である。確認できるまで **Codex の Stop は配送対象から外す**。claim も emit も ack も行わず、台帳に何も書かない (配線は置くが no-op)。「claim だけして ack を抑止する」状態は、lease 期限ごとの再試行で参照を一度も届けずに `exhausted` になりうるため作らない。Codex の配送は、出力が文脈へ取り込まれる境界 (SessionStart) だけを根拠とし、`UserPromptSubmit` の件数通知は読み取り専用の補助的な知らせとする。Codex の Stop を配送対象へ戻す条件は、実機で stdout 注入を確認し、その証跡を本書へ追記することである (§12-5)。
 - どの hook も、台帳の読取失敗・schema 不明・project 不一致では emit も claim もせず、hook 全体は fail-open で exit 0 とする (入力・ターンを止めない)。
 
 ## 7. 同じ lane の複数 session
@@ -128,16 +130,18 @@ session は SessionStart で `lane-sessions/<sessionId>.json` へ `{ sessionId, 
 
 | 区分 | 条件 | 結果 |
 |---|---|---|
-| lane へ再宛先付け | v4 かつ binding (`envelope-bindings`) が有効、memory purpose、`createdAt` から `LANE_NOTICE_TTL_MS` 以内、宛先 provider が claude | 既定の宛先 lane `claude/control` で `LaneNotice` を作る (`reference` は `{ kind: "memory", memoryId, contentHash }`)。旧 entry は `readdressed_to_lane` で終端し、新 `noticeId` を記録する |
+| lane へ再宛先付け | v4 かつ binding (`envelope-bindings`) が有効、memory purpose、`createdAt` から `LANE_NOTICE_TTL_MS` 以内、宛先 provider が claude | 既定の宛先 lane `claude/control` で `LaneNotice` を作る (`reference` は `{ kind: "memory", memoryId, contentHash }`)。旧 entry は `readdressed_to_lane` で終端し、新 `noticeId` を記録する。`noticeId` は §3 の digest である |
 | review の再宛先付け | v4 かつ review purpose。既存の `evaluateClaudeInboxTerminal` が非 terminal (PR open、exact head 一致) かつ TTL 以内 | memory purpose と同様に再宛先付けする (`reference` は request の memory 側) |
 | 既存理由で終端 | review で PR merged / closed / head 置換 | 既存の terminal marker の reason (`pr_merged` など) をそのまま使う。再宛先付けしない |
 | 期限切れで終端 | `createdAt` から TTL を超えた | `session_absent_expired` |
 | legacy で終端 | v2 / v3 (宛先が session に束縛されていない) | `legacy_schema_unbound`。再宛先付けしない |
-| 保留 | binding 無効・欠落、envelope integrity 不一致、`projectId` 不一致、`reference` が作れない | 変更せず `migration_blocked` として報告に挙げる。推測で補わない |
+| 保留 | binding 無効・欠落、envelope integrity 不一致、`projectId` 不一致、`reference` が作れない、review の PR 状態が下記の入力として得られない・古い (`pr_state_unavailable`) | 変更せず `migration_blocked` として報告に挙げる。推測で補わない |
 
 - 既定の宛先 lane `claude/control` は、現行で session 宛ての Claude envelope を受けるのが GUI の常駐 lane だけであることに基づく既定である。別の lane へ向けたいときは、preview で lane を明示指定する。
 - 手順は **preview** (read-only。対象 entry・区分・新 `noticeId`・inbox snapshot digest を返す) と **apply** (preview の digest を提示した場合だけ書く) の 2 段にする。apply は、preview 後に inbox が変わっていれば `snapshot_digest_mismatch` で全件 write 0 とする。#935 の承認の考え方を踏襲するが、`memory inbox-ack` とは別の経路で、実装時に `ut-tdd memory` group へ置く (hook からは呼ばない)。
-- apply は entry ごとに **新 notice を先に** no-clobber で作り (`noticeId` は旧 entry id から決まるので再実行は冪等)、その後に旧 entry の terminal marker を書く。途中で落ちても、再実行は同じ `noticeId` を `already_exists` として扱い、terminal marker だけを完了する。旧 entry の file は削除しない。
+- **移行の noticeId と固定 payload**: 移行で作る notice の `noticeId` は §3 と同じ `sha256(canonical({ projectId, destination, reference }))` の 1 つだけである (旧 entry id からは導かない)。`reference` は旧 entry の `memoryId` / `contentHash` から決まり、`destination` は preview で確定した lane なので、同じ旧 entry・同じ lane なら常に同じ `noticeId` になる。payload の他の欄も再生成しない。`createdAt` は旧 entry の `createdAt`、`expiresAt` は旧 `createdAt` + `LANE_NOTICE_TTL_MS`、`producer` は旧 envelope の producer (欠落時は固定値 `{ provider: "claude", sessionId: "migration" }`) をそのまま写す。現在時刻・乱数・実行回数を payload に入れない。これにより crash 後に再 preview して apply しても、新 notice の bytes は 1 回目と同一で `already_exists` (冪等) になり、`notice_conflict` にならない。
+- apply は entry ごとに **新 notice を先に** no-clobber で作り、その後に旧 entry の terminal marker を書く。途中で落ちても、再実行 (再 preview を含む) は同じ `noticeId` を `already_exists` として扱い、terminal marker だけを完了する。旧 entry の file は削除しない。
+- **PR 状態の入力 (`PrStateSnapshot`)**: review 区分の判断 (PR open / merged / closed、exact head) は、migration 関数自身が network・`gh`・`git` を呼ばず、呼び出し側が事前に取得して渡す検証済みの入力だけを使う。入力は PR ごとに `{ pr, state, headSha, fetchedAt, source }` で、`source` は取得手段の識別子 (例 `gh_pr_view`)、取得は migration 関数の外 (CLI の wrapper) で行う。`fetchedAt` が `PR_STATE_MAX_AGE_MS` (10 分、契約候補) より古い、対象 PR の行が無い、取得に失敗した、`headSha` の形式が不正、のいずれでも推測せず、その entry を `migration_blocked` (`pr_state_unavailable`) として保留する。snapshot は preview の snapshot digest に含め、apply は preview と同じ snapshot を使う (取り直さない)。memory purpose の entry は PR 状態を使わない。
 - 完了条件: preview の件数が `readdressed + terminal(各理由) + migration_blocked` に過不足なく分解され、実 inbox に対する apply 後、`session_absent` の警告が `migration_blocked` の分を除いて 0 になる。
 
 ## 9. project identity (#424) と fail-close
@@ -155,11 +159,11 @@ session は SessionStart で `lane-sessions/<sessionId>.json` へ `{ sessionId, 
 | `publishLaneNotice(root: string, notice: LaneNotice) => PublishResult` | root は project namespace 配下 | no-clobber で 1 度だけ書く | 同じ ID・異 bytes は conflict | CANDIDATE-U-LANEWAKE-004 / 016 |
 | `registerLaneSession(root: string, input: SessionInput) => RegisterResult` | なし | 登録を作成・更新する。lane 未宣言は登録 0 | 認証を主張しない | CANDIDATE-U-LANEWAKE-010 |
 | `selectLaneClaimant(root: string, lane: LaneAddress, now: Date) => SessionId \| undefined` | なし | 優先 session を 1 つ返す (§7) | 他 lane の session を返さない | CANDIDATE-U-LANEWAKE-011 / 012 |
-| `claimLaneNotice(root: string, id: string, session: SessionId, now: Date) => ClaimResult` | session が優先または譲渡条件を満たす | no-clobber で lease を作る | 同時 claim の勝者は 1 つ。敗者は write 0 | CANDIDATE-U-LANEWAKE-005 / 006 |
-| `ackLaneNotice(root: string, id: string, leaseId: string) => AckResult` | emit 成功 | 同じ `leaseId` のときだけ ack を作る | 古い lease の ack は `lease_lost` | CANDIDATE-U-LANEWAKE-007 / 008 |
+| `claimLaneNotice(root: string, id: string, session: SessionId, now: Date) => ClaimResult` | session が優先または譲渡条件を満たす | 次の世代の lease を no-clobber で作る | 同時 claim の勝者は 1 つ。敗者は write 0。rename・削除なし | CANDIDATE-U-LANEWAKE-005 / 006 |
+| `ackLaneNotice(root: string, id: string, leaseId: string) => AckResult` | emit 成功 | 同じ `leaseId` のときだけ ack を作る | 古い lease の ack は `lease_lost` | CANDIDATE-U-LANEWAKE-007 / 008 / 027 / 028 |
 | `peekLaneNotices(root: string, lane: LaneAddress, seenDigest: string) => PeekResult` | なし | 件数と digest を返す | 状態 write 0 (登録の時刻を除く)、network 0 | CANDIDATE-U-LANEWAKE-013 |
 | `renderLaneNotice(notice: LaneNotice) => string` | なし | `noticeId`・lane・`reference` を含む 1 行 | 本文を含まない | CANDIDATE-U-LANEWAKE-014 |
-| `previewSessionEnvelopeMigration(root: string, opts: MigrationOpts) => MigrationPreview` / `applySessionEnvelopeMigration(root: string, preview: MigrationPreview) => MigrationResult` | apply は preview digest が一致 | §8 の区分に全件が帰着 | 旧 file を削除しない。再実行は冪等 | CANDIDATE-U-LANEWAKE-017 から 020 |
+| `previewSessionEnvelopeMigration(root: string, opts: MigrationOpts) => MigrationPreview` (`opts` は `lane` と検証済みの `prStates: PrStateSnapshot[]` を持つ) / `applySessionEnvelopeMigration(root: string, preview: MigrationPreview) => MigrationResult` | apply は preview digest が一致 | §8 の区分に全件が帰着 | 旧 file を削除しない。再実行は冪等 | CANDIDATE-U-LANEWAKE-017 から 020 / 029 |
 
 ## 11. 実装への引き渡し条件
 
@@ -174,4 +178,4 @@ session は SessionStart で `lane-sessions/<sessionId>.json` へ `{ sessionId, 
 2. **lane role の集合**: 閉じた列挙にするか、導入先の自由な識別子にするか。本書は自由な識別子 (形式のみ検査) とした。
 3. **既定の移行先 lane**: 23 件の既定を `claude/control` とした。Claude の GUI lane が control 以外の名で宣言される場合は preview で上書きする。
 4. **定数の値** (TTL 7 日、lease 15 分、最大 5 回、譲渡 60 秒) は既存の定数 (15 分) と運用の推測による既定であり、実測で決めていない。
-5. **Codex の Stop hook の stdout 注入**: #600 でも未確認。確認できるまで、Codex 側の Stop 配送を ack 確定の根拠にしない (§6)。
+5. **Codex の Stop hook の stdout 注入**: #600 でも未確認。確認できるまで、Codex 側の Stop は claim も含めて配送対象から外す (§6)。確認後に対象へ戻す。
