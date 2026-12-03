@@ -1,7 +1,7 @@
 ---
 layer: L6
 artifact_type: design_doc
-status: draft
+status: confirmed
 sub_doc: function-spec
 artifact_role: topic_lane_addressed_notification_ledger
 pair_artifact: docs/test-design/harness/L7-lane-addressed-notification-ledger-test-design.md
