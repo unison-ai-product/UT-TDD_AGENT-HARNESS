@@ -5,7 +5,7 @@
  */
 
 import { execFileSync } from "node:child_process";
-import { GIT_TIMEOUT_MS, isGitTimeout } from "../feedback/pr-merge-progress.ts";
+import { GIT_TIMEOUT_MS, isGitTimeout } from "../shared/git-timeout.ts";
 
 export function boundedGit(repoRoot: string, args: readonly string[], step: string): string | null {
   try {
