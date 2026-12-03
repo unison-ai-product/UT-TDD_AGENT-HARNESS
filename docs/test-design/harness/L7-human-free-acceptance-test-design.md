@@ -83,7 +83,7 @@ canary.11 (#1909、PR #2059) の oracle `CANDIDATE-U-HGIT-001`〜`004` は、本
 | `CANDIDATE-U-HFACC-023` | unit / 受入条件 | E4 の旧版が観測機能を含む最初の公開版以前、またはそれより後の公開版であるケースを独立に与える。実 host 起動の有無も区別する | 前者は旧版 1 回目の実測を満たせず E4 未実施。後者でも公開物 identity と 4 起動の実 host 証跡がそろうまで E4 完了にしない。fixture の 16 判定や現行版だけの記録で旧版の観測を代用しない |
 | `CANDIDATE-U-HFACC-024` | unit / public runner CLI | `--config <trusted-run-config.json>` で1 run。runner が4 operation slotを各host launch前に固定し、fixture host port が session/tool-use ID/result を観測させる。`e4-run.json` / guard receipt の1軸 mutation を与える | L12 §6 に従いlaunchごとに4 slotを個別照合し、計16実測結果すべてを検証する。legacy L12 §5 / L6 §5.3 の8 session判定だけでは通らない。不足・不一致を理由別にfailし、詳細は下の mutation matrix で指定する。結果は `{ ok, failures, evidence }`、exit は verified=0 / valid-run failure=1 / usage・config invalid・最初の予約前に検出した未接続=2。reservation failure code を保持し、それ以前の証跡を維持する。fixture pass は live evidence ではない |
 
-#### CANDIDATE-U-HFACC-024 の操作slotと一軸 mutation oracle
+#### 操作 slot と一軸 mutation oracle
 
 runner は以下の4 slotを各phase / host launch前に固定する。phase は L12 §6 の起動 1〜4、`toolUseId` は各 admitted host が返した実 session tool event から得る。起動1と2の session ID は一致する。runner が固定した対象操作と実 tool use で slot を特定し、slot ごとに host event が 1 件であることを確かめる。実 session identity、receipt の guard、実 tool result の decision を固定期待値と照合する。legacy L12 §5 / L6 §5.3 の8 session判定を公開 E4 の集約値に読み替えず、L12 §6 が定める4起動 × 4 slot、計16件すべてを evidence に残す。
 
