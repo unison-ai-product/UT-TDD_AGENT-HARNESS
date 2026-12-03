@@ -27,7 +27,7 @@
       "exit": [
         {
           "kind": "oracle",
-          "id": "UTV4-AC-013"
+          "id": "AT-RMAP-S02-001"
         }
       ]
     },
@@ -43,11 +43,7 @@
       "exit": [
         {
           "kind": "oracle",
-          "id": "UTV4-AC-095"
-        },
-        {
-          "kind": "oracle",
-          "id": "UTV4-AC-103"
+          "id": "AT-RMAP-S03-001"
         }
       ]
     },
@@ -91,11 +87,7 @@
       "exit": [
         {
           "kind": "oracle",
-          "id": "UTV4-AC-064"
-        },
-        {
-          "kind": "oracle",
-          "id": "UTV4-AC-081"
+          "id": "AT-RMAP-S05-001"
         }
       ]
     },
@@ -111,11 +103,7 @@
       "exit": [
         {
           "kind": "oracle",
-          "id": "UTV4-AC-071"
-        },
-        {
-          "kind": "oracle",
-          "id": "UTV4-AC-079"
+          "id": "AT-RMAP-S06-001"
         }
       ]
     },
@@ -131,7 +119,7 @@
       "exit": [
         {
           "kind": "oracle",
-          "id": "UTV4-AC-082"
+          "id": "AT-RMAP-S07-001"
         }
       ]
     },
@@ -147,11 +135,7 @@
       "exit": [
         {
           "kind": "oracle",
-          "id": "UTV4-AC-043"
-        },
-        {
-          "kind": "oracle",
-          "id": "UTV4-AC-077"
+          "id": "AT-RMAP-S08-001"
         }
       ]
     },
@@ -167,7 +151,7 @@
       "exit": [
         {
           "kind": "oracle",
-          "id": "UTV4-AC-080"
+          "id": "AT-RMAP-S09-001"
         }
       ]
     },
@@ -183,7 +167,7 @@
       "exit": [
         {
           "kind": "oracle",
-          "id": "UTV4-AC-048"
+          "id": "AT-RMAP-S10-001"
         }
       ]
     },
