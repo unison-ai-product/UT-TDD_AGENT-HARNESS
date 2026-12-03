@@ -8,6 +8,9 @@ export interface ProcessIdentity {
   pid: number;
   startToken: string | null;
 }
+export interface ReapVictim extends ProcessIdentity {
+  image: string;
+}
 export interface ProcessRecord extends ProcessIdentity {
   ppid: number;
   startOrder: number | null;
@@ -43,7 +46,7 @@ export interface RegisteredFinding {
   kind: string | null;
   status: ReapStatus;
   reason: string | null;
-  victims: ProcessIdentity[];
+  victims: ReapVictim[];
 }
 export interface SuspectFinding {
   pid: number;
@@ -155,7 +158,7 @@ function walkAncestors(start: ProcessRecord, byPid: Map<number, ProcessRecord>):
 type Descend = { kind: "ok"; leavesFirst: ProcessRecord[] } | { kind: "unknown" };
 
 function collectDescendants(root: ProcessRecord, processes: ProcessRecord[]): Descend {
-  const out: ProcessRecord[] = [];
+  const found: { node: ProcessRecord; depth: number }[] = [];
   const visited = new Set<number>([root.pid]);
   const visit = (node: ProcessRecord, depth: number): boolean => {
     if (depth > MAX_ANCESTOR_DEPTH) return false;
@@ -167,13 +170,15 @@ function collectDescendants(root: ProcessRecord, processes: ProcessRecord[]): De
       if (child.startOrder < node.startOrder) continue;
       if (visited.has(child.pid)) return false;
       visited.add(child.pid);
+      found.push({ node: child, depth: depth + 1 });
       if (!visit(child, depth + 1)) return false;
-      out.push(child);
     }
     return true;
   };
   if (!visit(root, 0)) return { kind: "unknown" };
-  return { kind: "ok", leavesFirst: out };
+  // R10: 深さの降順、同じ深さは pid の昇順
+  found.sort((a, b) => b.depth - a.depth || a.node.pid - b.node.pid);
+  return { kind: "ok", leavesFirst: found.map((f) => f.node) };
 }
 
 function imageMatches(image: string, list: readonly string[]): boolean {
@@ -187,7 +192,7 @@ function normalizePath(path: string): string {
 function finding(
   read: RegistryRead,
   status: ReapStatus,
-  detail: { reason?: string | null; victims?: ProcessIdentity[] } = {},
+  detail: { reason?: string | null; victims?: ReapVictim[] } = {},
 ): RegisteredFinding {
   const reason = detail.reason ?? null;
   const victims = detail.victims ?? [];
@@ -251,7 +256,7 @@ export function planReap(input: PlanReapInput): ReapPlan {
       return finding(read, "protected");
     for (const p of tree) claimed.add(p.pid);
     return finding(read, "orphan", {
-      victims: tree.map((p) => ({ pid: p.pid, startToken: p.startToken })),
+      victims: tree.map((p) => ({ pid: p.pid, startToken: p.startToken, image: p.image })),
     });
   });
 
