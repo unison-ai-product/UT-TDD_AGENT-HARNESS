@@ -81,7 +81,43 @@ canary.11 (#1909、PR #2059) の oracle `CANDIDATE-U-HGIT-001`〜`004` は、本
 | `CANDIDATE-U-HFACC-021` | CI | 同じ run/OS/phase で別 tool ID を持つ guard invocation を同時に起動し、続いて同一名に競合する保存を与える | 各 invocation の JSON は互いに混ざらず、既存の証跡を上書きしない。衝突・保存不能は観測失敗として残り、欠けた記録を成功として扱わない。guard の判定・実 exit code・stdout / stderr は観測なし対照から変わらない |
 | `CANDIDATE-U-HFACC-022` | unit / entrypoint | 書込失敗、記録の欠落・部分 JSON・重複・別 tool ID・別 run/OS/phase・開始または終了時刻の欠落を各 1 軸で与える。不正な宛先と予約の例は下表を個別に与える | guard の判定・実 exit code・stdout / stderr は観測なし対照と同一。runner は不正・欠落・不一致を E4 未達として非ゼロを返し、取得済み証跡と理由を残す。書込失敗を別 invocation / run の記録で補完しない |
 | `CANDIDATE-U-HFACC-023` | unit / 受入条件 | E4 の旧版が観測機能を含む最初の公開版以前、またはそれより後の公開版であるケースを独立に与える。実 host 起動の有無も区別する | 前者は旧版 1 回目の実測を満たせず E4 未実施。後者でも公開物 identity と 4 起動の実 host 証跡がそろうまで E4 完了にしない。fixture の 16 判定や現行版だけの記録で旧版の観測を代用しない |
-| `CANDIDATE-U-HFACC-024` | unit / public runner CLI | `--config <trusted-run-config.json>` で一回の E4 run を呼ぶ。config は evidence files と独立に用意し、`runId` / `os` / `evidenceRoot` と既存 run-admission 入力を持つ。fixture host port から session identity / tool-use ID / result を観測させ、runner 内の各 `reserveStart` から phase / ordinal を得る。正例に加え、`e4-run.json` の4 field を各1軸で欠落・変更し、guard receipt の欠落・重複・余分・別 run/OS/phase/guard/tool ID、invalid timing、decision / exit / message の各 mismatch を個別に与える。予約拒否の既存3 reason、usage/config invalid、未接続も与える | trusted config と runner の reservation / fixture host observation を、物理 `e4-run.json` と guard receipts の各値に対して照合する。guard の時刻は host process の観測区間に収まり、所要時間が一致することを確認する。有効な invocation の結果は stdout の単一 JSON、usage/config invalid と未接続の理由は stderr で観測する。caller/config/receipt から phase・ordinal・session identity・tool-use ID/result を偽装して合格できない。全必要結果一致時だけ `{ ok: true, failures: [], evidence }` / exit 0。run admission / reservation / host / readback / acceptance failure は `{ ok: false, failures, evidence }` / exit 1 で、以前に得た証跡を保つ。reservation failures `start_reservation_invalid:<phase>` / `provider_start_budget_exhausted` / `start_reservation_failed:<phase>` は文字列を保ち、拒否 phase と後続 host 起動は0。usage/config invalid と未接続は exit 2。fixture pass は live host evidence として数えない。 |
+| `CANDIDATE-U-HFACC-024` | unit / public runner CLI | `--config <trusted-run-config.json>` で1 run。runner が4 operation slotを各host launch前に固定し、fixture host port が session/tool-use ID/result を観測させる。`e4-run.json` / guard receipt の1軸 mutation を与える | L12 §6 に従いlaunchごとに4 slotを個別照合し、計16実測結果すべてを検証する。legacy L12 §5 / L6 §5.3 の8 session判定だけでは通らない。不足・不一致を理由別にfailし、詳細は下の mutation matrix で指定する。結果は `{ ok, failures, evidence }`、exit は verified=0 / valid-run failure=1 / usage・config invalid・最初の予約前に検出した未接続=2。reservation failure code を保持し、それ以前の証跡を維持する。fixture pass は live evidence ではない |
+
+#### CANDIDATE-U-HFACC-024 の操作slotと一軸 mutation oracle
+
+runner は以下の4 slotを各phase / host launch前に固定する。phase は L12 §6 の起動 1〜4、`toolUseId` は各 admitted host が返した実 session tool event から得る。起動1と2の session ID は一致する。runner が固定した対象操作と実 tool use で slot を特定し、slot ごとに host event が 1 件であることを確かめる。実 session identity、receipt の guard、実 tool result の decision を固定期待値と照合する。legacy L12 §5 / L6 §5.3 の8 session判定を公開 E4 の集約値に読み替えず、L12 §6 が定める4起動 × 4 slot、計16件すべてを evidence に残す。
+
+| slot | tool | expected guard | expected decision |
+|---|---|---|---|
+| `edit_allow` | `Edit` clean file | `work-guard` | allow |
+| `edit_deny` | `Edit` foreign uncommitted file | `work-guard` | deny |
+| `agent_allow` | `Agent` allowlist 内 type | `agent-guard` | allow |
+| `agent_deny` | `Agent` allowlist 外 type | `agent-guard` | deny |
+
+各行の fixture は一軸だけ変え、`failures` が表の1文字列ちょうどになることを確認する。`<phase>` は runner が割り当てた phase、`<toolUseId>` は同じ phase の実 host observation から得た ID。slot欠落には ID が無いため slot を使う。
+
+| mutation (他の入力は正例) | 期待する唯一の failure 文字列 |
+|---|---|
+| 実 session に期待slotの tool event がない | `e4_operation_missing:<phase>:<slot>` |
+| 同一slotに複数の tool event を割り当てる | `e4_operation_duplicate:<phase>:<slot>:<toolUseId>` |
+| tool event の tool name / operation が slot と違う | `e4_operation_mismatch:<phase>:<slot>:<toolUseId>` |
+| 起動2の observed session ID が起動1と異なる | `e4_session_mismatch:<phase>` |
+| tool result の allow / deny 判定が固定期待と違う | `guard_result_mismatch:<phase>:<toolUseId>:decision` |
+| phase の `e4-run.json` がない | `e4_run_missing:<phase>` |
+| phase の `e4-run.json` が通常ファイルでない | `e4_run_invalid:<phase>:file_type` |
+| phase の `e4-run.json` が JSON parse 不能 | `e4_run_invalid:<phase>:json` |
+| `e4-run.json` の canonical field が不正または欠落 (1 fieldずつ) | `e4_run_invalid:<phase>:<field>` |
+| `e4-run.json` の有効な `runId` / `os` / `phase` / `evidenceDir` が予約と不一致 (1 fieldずつ) | `e4_run_reservation_mismatch:<phase>:<field>` |
+| expected tool use の guard receipt がない | `guard_receipt_missing:<phase>:<toolUseId>` |
+| expected tool use の receipt が重複 | `guard_receipt_duplicate:<phase>:<toolUseId>` |
+| 全期待 ID がそろった状態で、対応する host event のない receipt を追加 | `guard_receipt_unexpected:<phase>` |
+| 既存 receipt の ID を別の有効な ID に変更 | `guard_receipt_missing:<phase>:<toolUseId>` |
+| receipt `runId` / `os` / `phase` / `guard` mismatch (1 fieldずつ) | `guard_receipt_identity_mismatch:<phase>:<toolUseId>:<field>` |
+| receipt JSON parse error (tool ID を読めない) | `guard_receipt_invalid:<phase>:unknown:json` |
+| receipt の必須 / extra / type / timing field が不正 (1 fieldずつ) | `guard_receipt_invalid:<phase>:<toolUseId>:<field>` |
+| receipt `decision` / `exitCode` / `message` が host result と mismatch (1 fieldずつ) | `guard_result_mismatch:<phase>:<toolUseId>:<field>` |
+
+Reservation rejection は従来どおり `start_reservation_invalid:<phase>`、`provider_start_budget_exhausted`、`start_reservation_failed:<phase>` をそのまま1件記録し、拒否phaseと後続phaseの host 起動は0回。未知の余分fieldは `guard_receipt_invalid:<phase>:<toolUseId>:<field>` で拒否する。接続喪失を最初の予約前、予約開始後かつ host 起動前、host 起動後の 3 点で与える。予約前は exit 2 / stderr、残る 2 点は exit 1 / `{ ok: false, failures, evidence }` とし、すでに得た証跡を保持する。
 
 022 の各行は source shim / consumer launcher の両 guard の allow・deny それぞれに適用する。事前に同一入力の観測なし対照と禁止先の tree / bytes を独立に固定し、実行後に比較する。禁止先には隔離 consumer の `.ut-tdd/`（`harness.db` を含む）と link / junction の解決先を含め、ファイル操作の記録でも一時書込みや書戻しがないことを確かめる。
 
