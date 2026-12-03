@@ -1,11 +1,9 @@
 /**
- * 残ったプロセスの回収 (reap、issue #1459) の Red (片付け・記録・port・CLI)。
+ * 残ったプロセスの回収 (reap、issue #1459) の oracle (片付け・記録・port・CLI)。
  * 契約: docs/design/harness/L6-function-design/process-reap.md、
  * 対の oracle は docs/test-design/harness/L7-process-reap-test-design.md (§3)。
  *
- * 対象 module はこの契約 PR では存在しない。各テストの中の動的 import の失敗が `it.fails` を
- * 通すのは、個々の規則が Red である証拠ではない (test design §1)。実装 PR は oracle ごとに
- * mutation probe を取ってから `it.fails` を `it` に戻す。
+ * 実装: src/runtime/process-reap.ts ほか (L6 §11 の 2)。
  */
 import { spawn } from "node:child_process";
 import * as fs from "node:fs";
@@ -41,7 +39,7 @@ import {
 import { removeTestTree } from "./support/temp-tree.ts";
 
 describe("process reap — 片付け (fake port)", () => {
-  it.fails("U-REAP-020 POSIX では停止しない", async () => {
+  it("U-REAP-020 POSIX では停止しない", async () => {
     const { applyReap } = await loadApply();
     const { deps, log } = fakeDeps([orphanTable], [okRead()]);
     const result = applyReap(applyInput("linux"), deps);
@@ -54,7 +52,7 @@ describe("process reap — 片付け (fake port)", () => {
     }
   });
 
-  it.fails("U-REAP-021 意図を監査に書けなければ止めない。書けるときは停止より前に書く", async () => {
+  it("U-REAP-021 意図を監査に書けなければ止めない。書けるときは停止より前に書く", async () => {
     const { applyReap } = await loadApply();
     const failing = fakeDeps([orphanTable, afterKill], [okRead()], {
       appendAudit: (line) => line.phase !== "intent",
@@ -64,20 +62,28 @@ describe("process reap — 片付け (fake port)", () => {
     expect(failing.log.removed).toEqual([]);
     const ok = fakeDeps([orphanTable, afterKill], [okRead()]);
     applyReap(applyInput(), ok.deps);
+    const intent = ok.log.audit.find((l) => l.phase === "intent") as
+      | { victims: Record<string, unknown>[] }
+      | undefined;
+    expect(intent?.victims).toEqual([
+      { pid: 50, startToken: "t50-500", image: "node.exe" },
+      { pid: 40, startToken: "t40-400", image: "node.exe" },
+      { pid: 30, startToken: "t30-300", image: "node.exe" },
+    ]);
     const intentAt = ok.log.calls.indexOf("audit:intent");
     const firstKill = ok.log.calls.findIndex((c) => c.startsWith("terminate:"));
     expect(intentAt).toBeGreaterThanOrEqual(0);
     expect(intentAt).toBeLessThan(firstKill);
   });
 
-  it.fails("U-REAP-022 lock が取れなければ何もしない", async () => {
+  it("U-REAP-022 lock が取れなければ何もしない", async () => {
     const { applyReap } = await loadApply();
     const { deps, log } = fakeDeps([orphanTable], [okRead()], { acquireLock: () => "busy" });
     expect(applyReap(applyInput(), deps)).toEqual({ kind: "busy" });
     expect(log.calls.some((c) => /^(terminate|remove|audit):/.test(c))).toBe(false);
   });
 
-  it.fails("U-REAP-023 停止の失敗・生存・観測失敗では記録を残す", async () => {
+  it("U-REAP-023 停止の失敗・生存・観測失敗では記録を残す", async () => {
     const { applyReap } = await loadApply();
     const cases: { tables: Table[]; terminate?: TerminateResult }[] = [
       { tables: [orphanTable, afterKill], terminate: "identity_mismatch" },
@@ -97,7 +103,7 @@ describe("process reap — 片付け (fake port)", () => {
     }
   });
 
-  it.fails("U-REAP-024 全員の死を確かめたら記録を消す。停止は葉から、計画は取り直した表で", async () => {
+  it("U-REAP-024 全員の死を確かめたら記録を消す。停止は葉から、計画は取り直した表で", async () => {
     const { applyReap } = await loadApply();
     const { deps, log } = fakeDeps([orphanTable, afterKill], [okRead()]);
     const result = applyReap(applyInput(), deps);
@@ -114,7 +120,7 @@ describe("process reap — 片付け (fake port)", () => {
     expect(alive.log.calls.filter((c) => c.startsWith("terminate:"))).toEqual([]);
   });
 
-  it.fails("U-REAP-025 ended は archive の後に消し、invalid は消さない", async () => {
+  it("U-REAP-025 ended は archive の後に消し、invalid は消さない", async () => {
     const { applyReap } = await loadApply();
     const endedTable: Table = { kind: "ok", processes: baseProcs().filter((p) => p.pid !== 30) };
     const reads: RegistryRead[] = [
@@ -132,7 +138,7 @@ describe("process reap — 片付け (fake port)", () => {
     expect(failing.log.removed).toEqual([]);
   });
 
-  it.fails("U-REAP-026 報告モードは副作用を起こさない", async () => {
+  it("U-REAP-026 報告モードは副作用を起こさない", async () => {
     const { runReapCommand } = await loadCli();
     const reads: RegistryRead[] = [
       okRead(),
@@ -154,7 +160,7 @@ describe("process reap — 片付け (fake port)", () => {
     expect(log.calls.some((c) => /^(terminate|remove|audit):|^lock$/.test(c))).toBe(false);
   });
 
-  it.fails("U-REAP-027 registerProcess は一時ファイルから rename し、自分の記録だけを消す", async () => {
+  it("U-REAP-027 registerProcess は一時ファイルから rename し、自分の記録だけを消す", async () => {
     const { registerProcess } = await loadRegistry();
     const dir = mkdtempSync(join(tmpdir(), "ut-tdd-reap-registry-"));
     try {
@@ -213,7 +219,7 @@ describe("process reap — 片付け (fake port)", () => {
     }
   });
 
-  it.fails("U-REAP-029 CLI の JSON の区分と終了コード", async () => {
+  it("U-REAP-029 CLI の JSON の区分と終了コード", async () => {
     const { runReapCommand } = await loadCli();
     const run = (apply: boolean, deps: ApplyDeps) => {
       const out: string[] = [];
@@ -244,7 +250,7 @@ describe("process reap — 片付け (fake port)", () => {
 });
 
 describe("process reap — 記録の読み取り", () => {
-  it.fails("U-REAP-030 readProcessRegistry は不正な名前・リンク・ディレクトリを読まず消さない", async () => {
+  it("U-REAP-030 readProcessRegistry は不正な名前・リンク・ディレクトリを読まず消さない", async () => {
     const { readProcessRegistry } = await loadRegistry();
     const dir = mkdtempSync(join(tmpdir(), "ut-tdd-reap-read-"));
     const outside = mkdtempSync(join(tmpdir(), "ut-tdd-reap-outside-"));
@@ -289,7 +295,7 @@ describe("process reap — 記録の読み取り", () => {
       removeTestTree(outside);
     }
   });
-  it.fails("U-REAP-030 readProcessRegistry は通常のファイルへのリンクも io の lstat で判定し読まない", async () => {
+  it("U-REAP-030 readProcessRegistry は通常のファイルへのリンクも io の lstat で判定し読まない", async () => {
     const { readProcessRegistry } = await loadRegistry();
     const dir = mkdtempSync(join(tmpdir(), "ut-tdd-reap-read-io-"));
     try {
@@ -320,11 +326,12 @@ describe("process reap — 記録の読み取り", () => {
 });
 
 describe.runIf(process.platform === "win32")("process reap — Windows の実プロセス", () => {
-  it.fails("U-REAP-028 照合した 1 プロセスだけを止める", async () => {
+  it("U-REAP-028 照合した 1 プロセスだけを止める", async () => {
     const { observeProcessTable, terminateIfIdentity } = await loadPort();
     // a は自分の子 (孫) を起動する。a を止めても孫は止まらないこと (木ごと止めない) を確かめる。
+    // 孫は detached で起動する。libuv は detached でない子を kill-on-close の job に入れ、親の終了で OS が止めるため。
     const parentScript =
-      "require('node:child_process').spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore', windowsHide: true }); setInterval(() => {}, 1000)";
+      "require('node:child_process').spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { detached: true, stdio: 'ignore', windowsHide: true }); setInterval(() => {}, 1000)";
     const children = [
       parentScript,
       "setInterval(() => {}, 1000)",
@@ -337,8 +344,17 @@ describe.runIf(process.platform === "win32")("process reap — Windows の実プ
       }),
     );
     let grandchildPid: number | null = null;
-    try {
+    // CI の高負荷では CIM の 1 回の取得が port の上限 (10 秒 × 2) を超えることがあるので、取り直す。
+    const observeOk = async (): Promise<Table> => {
       let table = observeProcessTable();
+      for (let i = 0; i < 5 && table.kind !== "ok"; i++) {
+        await new Promise((r) => setTimeout(r, 1000));
+        table = observeProcessTable();
+      }
+      return table;
+    };
+    try {
+      let table = await observeOk();
       for (let i = 0; i < 10 && table.kind === "ok"; i++) {
         const found = table.processes.find((p) => p.ppid === children[0]?.pid);
         if (found) {
@@ -346,7 +362,7 @@ describe.runIf(process.platform === "win32")("process reap — Windows の実プ
           break;
         }
         await new Promise((r) => setTimeout(r, 500));
-        table = observeProcessTable();
+        table = await observeOk();
       }
       expect(table.kind).toBe("ok");
       if (table.kind !== "ok") return;
@@ -354,11 +370,13 @@ describe.runIf(process.platform === "win32")("process reap — Windows の実プ
       const rows = children.map((c) => table.processes.find((p) => p.pid === c.pid) as Proc);
       const [a, b, c] = rows as [Proc, Proc, Proc];
       expect(terminateIfIdentity(a, HOSTS)).toBe("terminated");
-      expect(terminateIfIdentity({ pid: b.pid, startToken: "wrong" }, HOSTS)).toBe(
+      // 形式が正しい (数字だけの) 別の token。start 時刻の照合そのものを検査する
+      const wrongToken = String(BigInt(b.startToken as string) + 1n);
+      expect(terminateIfIdentity({ pid: b.pid, startToken: wrongToken }, HOSTS)).toBe(
         "identity_mismatch",
       );
       expect(terminateIfIdentity(c, [...HOSTS, c.image])).toBe("protected");
-      const after = observeProcessTable();
+      const after = await observeOk();
       expect(after.kind).toBe("ok");
       if (after.kind !== "ok") return;
       const alive = new Set(after.processes.map((p) => p.pid));
@@ -375,5 +393,5 @@ describe.runIf(process.platform === "win32")("process reap — Windows の実プ
         }
       }
     }
-  }, 120_000);
+  }, 600_000);
 });
