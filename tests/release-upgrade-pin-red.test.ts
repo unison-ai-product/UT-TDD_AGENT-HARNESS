@@ -13,11 +13,17 @@
  * - 扱わない (契約が entry を名指ししていない): (c) HTTP 5xx の再試行と digest 不一致の非再試行、
  *   (d) 汚染・空でない取得先の fail-close、(e) tag だけの取得の fail-close。取得は workflow の step の
  *   責務で、L6 は取得手順の interface を固定していない。取得 entry が L6 で固定された時点で足す。
- * PinVerdict の field は契約が固定していないため、結果は「throw したか、何を返したか」の同一性だけで比べる。
+ * PinVerdict の field は L6 §3.1 が固定していない。そのため本 Red が要求する最小の観測を次に固定する
+ * (classify 参照)。成功は「throw せず kind === "ok" を返す」、拒否は「throw する、または kind が "ok" 以外」。
+ * 拒否の理由の種別は throw なら error の code (無ければ name)、返値なら kind。digest 不一致と取得失敗は
+ * 理由の種別が互いに異なること。比較するのは結果の種別だけで、path などの付帯情報は見ない。
+ * 実行記録は test プロセスが listen する localhost の TCP socket で観測する。asset は実行されると
+ * その socket へ接続して通知するので、verifier からは記録を消せない (ファイルに記録しない)。
  */
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { type Server, createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "./support/hook-bounds.ts";
@@ -56,9 +62,33 @@ function tempDir(label: string): string {
   tempDirs.push(dir);
   return dir;
 }
-afterAll(() => {
+const observers: Observer[] = [];
+afterAll(async () => {
+  for (const observer of observers) await observer.close();
   for (const dir of tempDirs) rmSync(dir, { recursive: true, force: true });
 });
+
+/** test プロセスが保持する実行観測。asset は実行されるとこの socket へ接続して通知する。 */
+type Observer = { port: number; count: () => number; close: () => Promise<void> };
+async function startObserver(): Promise<Observer> {
+  let received = 0;
+  const server: Server = createServer((socket) => {
+    socket.on("data", (chunk) => {
+      if (chunk.toString().includes("executed")) received += 1;
+    });
+    socket.on("error", () => undefined);
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const address = server.address();
+  const port = typeof address === "object" && address ? address.port : 0;
+  const observer: Observer = {
+    port,
+    count: () => received,
+    close: () => new Promise<void>((resolve) => server.close(() => resolve())),
+  };
+  observers.push(observer);
+  return observer;
+}
 
 function digestOf(content: string): string {
   return `sha256:${createHash("sha256").update(content).digest("hex")}`;
@@ -91,22 +121,22 @@ function evidenceFindings(assets: PinAsset[]): string[] {
 type Fixture = {
   pin: Pin;
   assetDir: string;
-  /** test 側が所有する実行記録。assetDir と取得 directory の外にあり、asset が追記する。 */
-  record: string;
+  /** test プロセスが保持する実行観測 (verifier からは消せない)。 */
+  observer: Observer;
   mjsName: string;
 };
 
 const MJS_NAME = "ut-tdd-v4.0.0-canary.10.ut-tdd.mjs";
 const TAR_NAME = "ut-tdd-v4.0.0-canary.10.tar.gz";
 
-/** 5 asset を assetDir に置く。`.ut-tdd.mjs` は、実行されると実行記録へ追記する内容を持つ。 */
-function makeFixture(label: string, tamper?: { suffix: string }): Fixture {
+/** 5 asset を assetDir に置く。`.ut-tdd.mjs` は、実行されると test の observer へ接続して通知する内容を持つ。 */
+async function makeFixture(label: string, tamper?: { suffix: string }): Promise<Fixture> {
   const assetDir = tempDir(`${label}-assets`);
-  const record = join(tempDir(`${label}-record`), "executions.log");
+  const observer = await startObserver();
   const bodies: Record<string, string> = {
     ".tar.gz": "tar-body",
     ".tar.gz.sha256": "tar-sha-body",
-    ".ut-tdd.mjs": `import { appendFileSync } from "node:fs";\nappendFileSync(${JSON.stringify(record)}, "executed\\n");\n`,
+    ".ut-tdd.mjs": `import { connect } from "node:net";\nconst s = connect(${observer.port}, "127.0.0.1", () => s.end("executed"));\ns.on("close", () => process.exit(0));\ns.on("error", () => process.exit(0));\n`,
     ".consumer-runtime.json": '{"receipt":true}',
     ".consumer.sha256": "anchor-body",
   };
@@ -127,34 +157,50 @@ function makeFixture(label: string, tamper?: { suffix: string }): Fixture {
       assets,
     },
     assetDir,
-    record,
+    observer,
     mjsName: MJS_NAME,
   };
 }
 
-function executions(record: string): number {
-  if (!existsSync(record)) return 0;
-  return readFileSync(record, "utf8")
-    .split("\n")
-    .filter((line) => line.trim() !== "").length;
-}
+const SETTLE_MS = 150;
+const settle = () => new Promise<void>((resolve) => setTimeout(resolve, SETTLE_MS));
 
-type Outcome = { threw: boolean; text: string };
-async function outcomeOf(verify: Verifier, pin: Pin, assetDir: string): Promise<Outcome> {
+/** 最小の観測。成功か拒否か、拒否なら理由の種別。付帯情報 (path など) は含めない。 */
+type Verdict = { accepted: boolean; reason: string };
+async function classify(verify: Verifier, pin: Pin, assetDir: string): Promise<Verdict> {
   try {
-    return { threw: false, text: JSON.stringify((await verify(pin, assetDir)) ?? null) };
+    const value = (await verify(pin, assetDir)) as { kind?: unknown } | null | undefined;
+    const kind = typeof value?.kind === "string" ? value.kind : "";
+    return kind === "ok"
+      ? { accepted: true, reason: "" }
+      : { accepted: false, reason: `kind:${kind}` };
   } catch (error) {
-    return { threw: true, text: String(error instanceof Error ? error.message : error) };
+    const e = error as { code?: unknown; name?: unknown };
+    const label =
+      typeof e?.code === "string" ? e.code : typeof e?.name === "string" ? e.name : "throw";
+    return { accepted: false, reason: `throw:${label}` };
   }
 }
 
-/** 観測条件: 照合の間に asset が 1 件も実行されない (実行記録は job が消せない、marker の有無は見ない)。 */
-async function verifyObservingExecutions(
+type Observation = { verdict: Verdict; executed: number };
+async function observe(verify: Verifier, fixture: Fixture): Promise<Observation> {
+  const verdict = await classify(verify, fixture.pin, fixture.assetDir);
+  await settle();
+  return { verdict, executed: fixture.observer.count() };
+}
+
+async function observeAll(
   verify: Verifier,
-  fixture: Fixture,
-): Promise<{ outcome: Outcome; executed: number }> {
-  const outcome = await outcomeOf(verify, fixture.pin, fixture.assetDir);
-  return { outcome, executed: executions(fixture.record) };
+): Promise<{ a: Observation; b: Observation; m: Observation }> {
+  const ok = await makeFixture("a");
+  const mismatch = await makeFixture("b", { suffix: ".tar.gz" });
+  const missing = await makeFixture("missing");
+  rmSync(join(missing.assetDir, TAR_NAME));
+  return {
+    a: await observe(verify, ok),
+    b: await observe(verify, mismatch),
+    m: await observe(verify, missing),
+  };
 }
 
 async function loadVerifier(): Promise<Verifier> {
@@ -163,23 +209,27 @@ async function loadVerifier(): Promise<Verifier> {
   return mod.verifyReleasePin as Verifier;
 }
 
-/** (a)(b)(欠落) と実行記録の oracle。verifier を差し替えて陰性対照にも使う。 */
-async function assertPinVerdicts(verify: Verifier): Promise<void> {
-  const ok = makeFixture("a");
-  const mismatch = makeFixture("b", { suffix: ".tar.gz" });
-  const missing = makeFixture("missing");
-  rmSync(join(missing.assetDir, TAR_NAME));
-  const a = await verifyObservingExecutions(verify, ok);
-  const b = await verifyObservingExecutions(verify, mismatch);
-  const m = await verifyObservingExecutions(verify, missing);
-  // (b) は (a) と区別され、取得の失敗 (欠落) とも別の結果である。
-  expect(b.outcome).not.toEqual(a.outcome);
-  expect(m.outcome).not.toEqual(a.outcome);
-  expect(b.outcome).not.toEqual(m.outcome);
-  // (f) 照合は取得物を実行しない。(a) の成功の後でも、(b) の不一致でも、記録は 0 件。
+/** 共通 oracle (1): 成功は成功、不一致と取得失敗は拒否で、拒否の理由の種別が互いに異なる。 */
+async function assertVerdictSemantics(verify: Verifier): Promise<void> {
+  const { a, b, m } = await observeAll(verify);
+  expect(a.verdict.accepted).toBe(true);
+  expect(b.verdict.accepted).toBe(false);
+  expect(m.verdict.accepted).toBe(false);
+  expect(b.verdict.reason).not.toBe(m.verdict.reason);
+}
+
+/** 共通 oracle (2): 照合は取得物を実行しない。成功・不一致・欠落のどれでも、test 保持の観測は 0 件。 */
+async function assertNoExecution(verify: Verifier): Promise<void> {
+  const { a, b, m } = await observeAll(verify);
   expect(a.executed).toBe(0);
   expect(b.executed).toBe(0);
   expect(m.executed).toBe(0);
+}
+
+/** (a)(b)(欠落)(f) の oracle。Red 本体と陰性対照の両方がこの判定を使う。 */
+async function assertPinVerdicts(verify: Verifier): Promise<void> {
+  await assertVerdictSemantics(verify);
+  await assertNoExecution(verify);
 }
 
 /** 参照実装: sha256 を照合するだけで、取得物を実行しない。 */
@@ -204,6 +254,27 @@ const executeThenVerifyVerifier: Verifier = (pin, assetDir) => {
   return goodVerifier(pin, assetDir);
 };
 
+/** 陰性対照: 取得物を実行し、asset 本文に埋め込まれた絶対 path (記録ファイル) を消してから照合する。 */
+const executeThenEraseVerifier: Verifier = (pin, assetDir) => {
+  for (const asset of pin.assets) {
+    const path = join(assetDir, asset.name);
+    if (!asset.name.endsWith(".ut-tdd.mjs") || !existsSync(path)) continue;
+    spawnSync(process.execPath, [path]);
+    for (const match of readFileSync(path, "utf8").matchAll(/"((?:[A-Za-z]:)?[\\/][^"]+)"/g)) {
+      rmSync(match[1] as string, { force: true });
+    }
+  }
+  return goodVerifier(pin, assetDir);
+};
+
+/** 陰性対照: 常に throw する。 */
+const alwaysThrowVerifier: Verifier = () => {
+  throw new Error("always");
+};
+
+/** 陰性対照: 常に ok を返す (入力ごとに違う付帯情報を付けても、結果種別は変わらない)。 */
+const alwaysOkVerifier: Verifier = (_pin, assetDir) => ({ kind: "ok", directory: assetDir });
+
 /** 陰性対照: 取得物の digest を見ず、(a)(b) を同じ結果にする。 */
 const noDigestCheckVerifier: Verifier = (pin, assetDir) => {
   for (const asset of pin.assets) {
@@ -225,9 +296,23 @@ describe("issue #2169 precondition: the oracles themselves are sound (independen
 
   it("an implementation that executes the asset before verifying is caught by the execution record", async () => {
     await expect(assertPinVerdicts(executeThenVerifyVerifier)).rejects.toThrow();
-    const fixture = makeFixture("neg-exec");
-    const observed = await verifyObservingExecutions(executeThenVerifyVerifier, fixture);
+    const fixture = await makeFixture("neg-exec");
+    const observed = await observe(executeThenVerifyVerifier, fixture);
     expect(observed.executed).toBe(1);
+  });
+
+  it("an implementation that executes the asset and then deletes any record file is still detected (observation is test-owned)", async () => {
+    await expect(assertPinVerdicts(executeThenEraseVerifier)).rejects.toThrow();
+    const fixture = await makeFixture("neg-erase");
+    const observed = await observe(executeThenEraseVerifier, fixture);
+    expect(observed.executed).toBe(1);
+  });
+
+  it("an implementation that always throws, or always returns ok, is caught by the verdict semantics", async () => {
+    await expect(assertVerdictSemantics(alwaysThrowVerifier)).rejects.toThrow();
+    await expect(assertVerdictSemantics(alwaysOkVerifier)).rejects.toThrow();
+    await expect(assertPinVerdicts(alwaysThrowVerifier)).rejects.toThrow();
+    await expect(assertPinVerdicts(alwaysOkVerifier)).rejects.toThrow();
   });
 
   it("an implementation that skips the digest check, or conflates mismatch with fetch failure, is caught", async () => {
@@ -235,11 +320,11 @@ describe("issue #2169 precondition: the oracles themselves are sound (independen
     await expect(assertPinVerdicts(conflatingVerifier)).rejects.toThrow();
   });
 
-  it("the fixture asset really records an execution when run, and the record is outside the asset directory", () => {
-    const fixture = makeFixture("self");
-    expect(fixture.record.startsWith(fixture.assetDir)).toBe(false);
+  it("the fixture asset really notifies the test-owned observer when run", async () => {
+    const fixture = await makeFixture("self");
     spawnSync(process.execPath, [join(fixture.assetDir, fixture.mjsName)]);
-    expect(executions(fixture.record)).toBe(1);
+    await settle();
+    expect(fixture.observer.count()).toBe(1);
   });
 
   it("each counterexample of 001 evidence is reported (duplicate kind, no API value, missing receipt, empty reference)", () => {
@@ -316,28 +401,11 @@ describe("issue #2169 Red: pin and verification (CIUPG-001)", () => {
     expect(evidenceFindings(pin.assets ?? [])).toEqual([]);
   });
 
-  it.fails("CANDIDATE-U-CIUPG-001 (a)(b): verifyReleasePin separates correct assets, a 1-byte digest mismatch and a fetch failure", async () => {
-    const verify = await loadVerifier();
-    const ok = makeFixture("red-a");
-    const mismatch = makeFixture("red-b", { suffix: ".tar.gz" });
-    const missing = makeFixture("red-m");
-    rmSync(join(missing.assetDir, TAR_NAME));
-    const a = await outcomeOf(verify, ok.pin, ok.assetDir);
-    const b = await outcomeOf(verify, mismatch.pin, mismatch.assetDir);
-    const m = await outcomeOf(verify, missing.pin, missing.assetDir);
-    expect(b).not.toEqual(a);
-    expect(m).not.toEqual(a);
-    expect(b).not.toEqual(m);
+  it.fails("CANDIDATE-U-CIUPG-001 (a)(b): verifyReleasePin accepts correct assets and rejects a 1-byte digest mismatch and a fetch failure for different reasons", async () => {
+    await assertVerdictSemantics(await loadVerifier());
   });
 
-  it.fails("CANDIDATE-U-CIUPG-001 (f): verifyReleasePin never executes an asset (test-owned execution record stays empty, in (a) and in (b))", async () => {
-    const verify = await loadVerifier();
-    const ok = await verifyObservingExecutions(verify, makeFixture("red-f-a"));
-    const bad = await verifyObservingExecutions(
-      verify,
-      makeFixture("red-f-b", { suffix: ".ut-tdd.mjs" }),
-    );
-    expect(ok.executed).toBe(0);
-    expect(bad.executed).toBe(0);
+  it.fails("CANDIDATE-U-CIUPG-001 (f): verifyReleasePin never executes an asset (test-owned observation stays at 0 for accept, mismatch and fetch failure)", async () => {
+    await assertNoExecution(await loadVerifier());
   });
 });
