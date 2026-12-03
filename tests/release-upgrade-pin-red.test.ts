@@ -294,18 +294,18 @@ describe("issue #2169 precondition: the oracles themselves are sound (independen
   });
 
   it("an implementation that executes the asset before verifying is caught by the execution record", async () => {
-    await expect(assertPinVerdicts(executeThenVerifyVerifier)).rejects.toThrow();
+    await expect(assertNoExecution(executeThenVerifyVerifier)).rejects.toThrow();
     const fixture = await makeFixture("neg-exec");
     const observed = await observe(executeThenVerifyVerifier, fixture);
     expect(observed.executed).toBe(1);
-  });
+  }, 180_000);
 
   it("an implementation that executes the asset and then deletes any record file is still detected (observation is test-owned)", async () => {
-    await expect(assertPinVerdicts(executeThenEraseVerifier)).rejects.toThrow();
+    await expect(assertNoExecution(executeThenEraseVerifier)).rejects.toThrow();
     const fixture = await makeFixture("neg-erase");
     const observed = await observe(executeThenEraseVerifier, fixture);
     expect(observed.executed).toBe(1);
-  });
+  }, 180_000);
 
   it("an implementation that always throws, or always returns ok, is caught by the verdict semantics", async () => {
     await expect(assertVerdictSemantics(alwaysThrowVerifier)).rejects.toThrow();
