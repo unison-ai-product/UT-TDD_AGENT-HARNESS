@@ -17,7 +17,15 @@ import { heavyAfterAll, heavyBeforeAll } from "./support/hook-bounds.ts";
 // U-RVMG-2191: `ut-tdd pr merge` の git 呼び出しの timeout と段階進捗 (Issue #2191)。
 const injected = vi.hoisted(() => ({
   /** この subcommand の呼び出しで ETIMEDOUT を投げる。 */
-  timeoutOn: "" as "" | "fetch" | "diff" | "worktree-add" | "merge-tree" | "commit-tree",
+  timeoutOn: "" as
+    | ""
+    | "fetch"
+    | "diff"
+    | "worktree-add"
+    | "merge-tree"
+    | "commit-tree"
+    | "rev-parse"
+    | "worktree-list",
   /** timeout を投げる前に本物の呼び出しを実行する (途中まで進んだ checkout の再現)。 */
   runBeforeTimeout: false,
   calls: [] as { sub: string; timeout: unknown }[],
@@ -122,6 +130,17 @@ describe.sequential("review merge gate git timeout and progress (U-RVMG-2191)", 
     expect(merges).toBe(0);
   });
 
+  it.each([
+    ["rev-parse", "rev_parse"],
+    ["worktree-list", "worktree_list"],
+  ] as const)("%s の timeout は review_input_failed:git_timeout:%s で拒否し、merge しない", (sub, step) => {
+    injected.timeoutOn = sub;
+    const { result, merges } = runMerge(fixture);
+    expect(result.ok).toBe(false);
+    expect(result.reason).toBe(`review_input_failed:git_timeout:${step}`);
+    expect(merges).toBe(0);
+  });
+
   it("worktree add が途中まで進んでから timeout しても、preview の worktree と directory を残さない", () => {
     injected.timeoutOn = "worktree-add";
     injected.runBeforeTimeout = true;
@@ -139,6 +158,8 @@ describe.sequential("review merge gate git timeout and progress (U-RVMG-2191)", 
     expect(timeoutOf("worktree-add")).toBe(300_000);
     expect(timeoutOf("merge-tree")).toBe(60_000);
     expect(timeoutOf("commit-tree")).toBe(60_000);
+    expect(timeoutOf("rev-parse")).toBe(60_000);
+    expect(timeoutOf("worktree-list")).toBe(60_000);
   });
 
   it("段階ごとの進捗を stderr に 1 行ずつ、順に出す", () => {
