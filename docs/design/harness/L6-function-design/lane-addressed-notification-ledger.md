@@ -30,7 +30,7 @@ issue: 2208
 - 通知本文の保存。本文の正本は GitHub (Issue / PR コメント) と HARNESS memory のままとする。
 - review request / verdict / merge の権限。通知の ack は review の実施・PASS を意味しない。
 
-## 2. lane address
+## 2. lane の宛先 (LaneAddress)
 
 宛先は `LaneAddress = { provider: "claude" | "codex"; role: LaneRole }` とする。`LaneRole` は `^[a-z][a-z0-9-]{0,31}$` に合う小文字の識別子で、現行の運用語 (`control`、`author`、`reviewer`、`worker`) を例とする。role の集合は閉じない (導入先が lane 名を持つため)。形式に合わない値は typed deny (`lane_address_invalid`) にする。
 
