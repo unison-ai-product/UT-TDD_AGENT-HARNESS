@@ -324,6 +324,32 @@ describe("snapshot runner lock: block B acquisition and release", () => {
     },
   );
 
+  greenOracle(
+    "U-SNAPLOCK-024b: a holder observation that reaches the wait limit gives up without another sleep",
+    (t) => {
+      let slept = false;
+      let advanced = false;
+      const h = makeLockHarness({
+        maxWaitMs: 1000,
+        classify: () => {
+          if (!advanced) {
+            advanced = true;
+            h.advance(2000);
+          }
+          return "live";
+        },
+        onSleep: () => {
+          slept = true;
+          h.fs.seed(lockPath("released-1"));
+        },
+      });
+      h.fs.seedGen(1, rec("G1", { gen: 1 }));
+      const result = acquireSnapshotLock(h.options, h.deps);
+      t.expect(result.kind).toBe("busy");
+      t.expect(slept).toBe(false);
+    },
+  );
+
   greenOracle("U-SNAPLOCK-025: the lock scope is tmpRoot, not the checkout", (t) => {
     const first = makeLockHarness({ maxWaitMs: 0, repoRoot: "/repo/a" });
     const a = acquireSnapshotLock(first.options, first.deps);
