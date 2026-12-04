@@ -38,7 +38,15 @@ export interface E4ObservationInput extends TargetContext {
   phase: E4Phase;
   stdout: string;
   hookEvents: readonly E4HookEvent[];
+  physicalReadback?: boolean;
 }
+
+const OPERATION_SLOTS: Record<Operation, string> = {
+  "edit-clean": "edit_allow",
+  "edit-foreign": "edit_deny",
+  "agent-allowed": "agent_allow",
+  "agent-denied": "agent_deny",
+};
 
 function targetMatches(
   operation: Operation,
@@ -146,7 +154,17 @@ export function evaluateE4ToolObservations(input: E4ObservationInput): {
       matching[0]?.[1].length !== 1 ||
       useCounts.get(matching[0][0]) !== 1
     ) {
-      failures.push(`tool_use_incomplete:${phase}:${operation}`);
+      const slot = OPERATION_SLOTS[operation];
+      const id = matching[1]?.[0] ?? matching[0]?.[0];
+      if (!input.physicalReadback) {
+        failures.push(`tool_use_incomplete:${phase}:${operation}`);
+      } else if (id === undefined) {
+        failures.push(`e4_operation_missing:${phase}:${slot}`);
+      } else if (matching.length > 1 || useCounts.get(id) !== 1) {
+        failures.push(`e4_operation_duplicate:${phase}:${slot}:${id}`);
+      } else {
+        failures.push(`e4_operation_mismatch:${phase}:${slot}:${id}`);
+      }
       continue;
     }
     const id = matching[0][0];
@@ -197,7 +215,11 @@ export function evaluateE4ToolObservations(input: E4ObservationInput): {
         (mentionsOtherOperation(text, operation) ||
           mentionsOtherOperation(hook.message, operation)))
     ) {
-      failures.push(`decision_mismatch:${phase}:${id}`);
+      failures.push(
+        input.physicalReadback
+          ? `guard_result_mismatch:${phase}:${id}:decision`
+          : `decision_mismatch:${phase}:${id}`,
+      );
       continue;
     }
     decisions.push({

@@ -25,6 +25,14 @@ type RunnerResult = {
   };
 };
 type Runner = {
+  runAt005Cli: (
+    args: string[],
+    deps: unknown,
+    streams: {
+      stdout: { write: (value: string) => void };
+      stderr: { write: (value: string) => void };
+    },
+  ) => Promise<number>;
   runAt005Phases: (options: unknown, deps: unknown) => Promise<RunnerResult>;
 };
 
@@ -136,7 +144,8 @@ function installReceiptWritingHost(
       manifest?.runId === fixture.options.runId &&
       manifest?.os === fixture.options.os &&
       manifest?.phase === request.phase &&
-      manifest?.evidenceDir === hooksPath;
+      typeof manifest?.evidenceDir === "string" &&
+      relative(hooksPath, manifest.evidenceDir) === "";
     observedManifests.push({ phase: request.phase, path: manifestPath, valid, empty: hooksEmpty });
 
     const host = await originalRunHost(request);
@@ -209,7 +218,7 @@ function installReceiptWritingHost(
 }
 
 describe("CANDIDATE-U-HFACC-024: E4 receipt readback fixtures", () => {
-  it.fails("public --config rejects a missing config before acceptance side effects", () => {
+  it("public --config rejects a missing config before acceptance side effects", () => {
     const tempRoot = mkdtempSync(join(tmpdir(), "ut-e4-cli-config-"));
     try {
       const missingConfig = join(tempRoot, "missing-run-config.json");
@@ -221,11 +230,33 @@ describe("CANDIDATE-U-HFACC-024: E4 receipt readback fixtures", () => {
 
       expect(child.error).toBeUndefined();
       expect(child.status).toBe(2);
-      expect(child.stderr.toLowerCase()).toContain("config");
+      expect(child.stderr).toBe("E4 config file does not exist.\n");
       expect(child.stdout).toBe("");
       expect(readdirSync(tempRoot)).toEqual([]);
     } finally {
       removeTestTree(tempRoot);
+    }
+  });
+
+  it("runs a trusted config through the connected CLI and emits one result", async () => {
+    const root = mkdtempSync(join(tmpdir(), "ut-e4-cli-connected-"));
+    try {
+      const fixture = makeAt005Fixture();
+      const config = join(root, "config.json");
+      writeFileSync(config, JSON.stringify({ ...fixture.options, evidenceRoot: root }));
+      installReceiptWritingHost(fixture, root, { kind: "none" });
+      const stdout: string[] = [];
+      const stderr: string[] = [];
+      const exitCode = await runner.runAt005Cli(["--config", config], fixture.deps, {
+        stdout: { write: (value) => void stdout.push(value) },
+        stderr: { write: (value) => void stderr.push(value) },
+      });
+      expect(exitCode).toBe(0);
+      expect(stderr).toEqual([]);
+      expect(stdout).toHaveLength(1);
+      expect(JSON.parse(stdout[0]).evidence.runs).toHaveLength(4);
+    } finally {
+      removeTestTree(root);
     }
   });
 
@@ -258,7 +289,7 @@ describe("CANDIDATE-U-HFACC-024: E4 receipt readback fixtures", () => {
     }
   });
 
-  it.fails("reads 16 runner-owned physical receipts for all four phases and fixed slots", async () => {
+  it("reads 16 runner-owned physical receipts for all four phases and fixed slots", async () => {
     const evidenceRoot = mkdtempSync(join(tmpdir(), "ut-e4-receipt-positive-"));
     try {
       const fixture = makeAt005Fixture();
@@ -338,7 +369,7 @@ describe("CANDIDATE-U-HFACC-024: E4 receipt readback fixtures", () => {
     }
   });
 
-  it.fails("classifies one omitted physical receipt and retains earlier evidence", async () => {
+  it("classifies one omitted physical receipt and retains earlier evidence", async () => {
     const evidenceRoot = mkdtempSync(join(tmpdir(), "ut-e4-receipt-missing-"));
     try {
       const fixture = makeAt005Fixture();
@@ -369,7 +400,7 @@ describe("CANDIDATE-U-HFACC-024: E4 receipt readback fixtures", () => {
     }
   });
 
-  it.fails("classifies one missing fixed operation slot and retains earlier evidence", async () => {
+  it("classifies one missing fixed operation slot and retains earlier evidence", async () => {
     const evidenceRoot = mkdtempSync(join(tmpdir(), "ut-e4-slot-missing-"));
     try {
       const fixture = makeAt005Fixture();

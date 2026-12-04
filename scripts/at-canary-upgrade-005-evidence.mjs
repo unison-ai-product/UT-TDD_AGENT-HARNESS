@@ -1,0 +1,135 @@
+import { lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
+import { isAbsolute, join, relative, resolve, sep } from "node:path";
+
+export function validateEvidenceRoot(root) {
+  if (!isAbsolute(root)) throw new Error("evidence root must be absolute");
+  const resolved = resolve(root);
+  const canonical = realpathSync(resolved);
+  if (
+    relative(resolved, canonical) !== "" ||
+    canonical.split(sep).some((part) => part.toLowerCase() === ".ut-tdd") ||
+    !lstatSync(resolved).isDirectory()
+  ) {
+    throw new Error("invalid evidence root");
+  }
+  return canonical;
+}
+
+export function reservePhaseEvidence(root, { runId, os, phase }) {
+  const canonical = validateEvidenceRoot(root);
+  const directory = mkdtempSync(join(canonical, `${phase}-`));
+  const evidenceDir = join(directory, "hooks");
+  mkdirSync(evidenceDir);
+  const manifestPath = join(directory, "e4-run.json");
+  const expected = { runId, os, phase, evidenceDir };
+  writeFileSync(manifestPath, JSON.stringify(expected), { flag: "wx" });
+  return { manifestPath, expected };
+}
+
+export function phaseManifestFailure({ manifestPath, expected }) {
+  const { phase } = expected;
+  let decoded;
+  try {
+    if (!lstatSync(manifestPath).isFile()) return `e4_run_invalid:${phase}:file_type`;
+    decoded = JSON.parse(readFileSync(manifestPath, "utf8"));
+  } catch (error) {
+    return error?.code === "ENOENT"
+      ? `e4_run_missing:${phase}`
+      : `e4_run_invalid:${phase}:json`;
+  }
+  if (!decoded || typeof decoded !== "object" || Array.isArray(decoded)) {
+    return `e4_run_invalid:${phase}:file`;
+  }
+  for (const [field, value] of Object.entries(expected)) {
+    if (typeof decoded[field] !== "string" || decoded[field].length === 0) {
+      return `e4_run_invalid:${phase}:${field}`;
+    }
+    if (decoded[field] !== value) return `e4_run_reservation_mismatch:${phase}:${field}`;
+  }
+}
+
+const RECEIPT_FIELDS = [
+  "runId", "os", "phase", "guard", "toolUseId", "startedAt", "endedAt",
+  "elapsedMs", "decision", "exitCode", "message",
+];
+
+function invalidReceiptField(receipt) {
+  if (!receipt || typeof receipt !== "object" || Array.isArray(receipt)) return "json";
+  for (const key of Object.keys(receipt)) {
+    if (!RECEIPT_FIELDS.includes(key)) return key;
+  }
+  for (const key of ["runId", "os", "phase", "guard", "toolUseId", "decision"]) {
+    if (typeof receipt[key] !== "string" || !receipt[key]) return key;
+  }
+  for (const key of ["startedAt", "endedAt", "elapsedMs"]) {
+    if (!Number.isFinite(receipt[key]) || receipt[key] < 0) return key;
+  }
+  if (receipt.endedAt < receipt.startedAt) return "endedAt";
+  if (receipt.endedAt - receipt.startedAt !== receipt.elapsedMs) return "elapsedMs";
+  if (!["allow", "deny"].includes(receipt.decision)) return "decision";
+  if (!Number.isInteger(receipt.exitCode)) return "exitCode";
+  if (typeof receipt.message !== "string") return "message";
+}
+
+export function readPhaseReceipts({ expected }, decisions, observations) {
+  const { evidenceDir, runId, os, phase } = expected;
+  const bound = [];
+  const failures = [];
+  const receipts = new Map();
+  const knownIds = new Set(decisions.map(({ toolUseId }) => toolUseId));
+  try {
+    if (!lstatSync(evidenceDir).isDirectory() || relative(evidenceDir, realpathSync(evidenceDir))) {
+      return { bound, failures: [`guard_receipt_invalid:${phase}:unknown:file_type`] };
+    }
+    for (const item of readdirSync(evidenceDir, { withFileTypes: true })) {
+      if (!item.isFile() || !item.name.endsWith(".json")) {
+        failures.push(`guard_receipt_invalid:${phase}:unknown:file_type`);
+        continue;
+      }
+      let receipt;
+      try {
+        receipt = JSON.parse(readFileSync(join(evidenceDir, item.name), "utf8"));
+      } catch {
+        failures.push(`guard_receipt_invalid:${phase}:unknown:json`);
+        continue;
+      }
+      const invalid = invalidReceiptField(receipt);
+      const id = receipt?.toolUseId;
+      if (invalid) {
+        failures.push(`guard_receipt_invalid:${phase}:${knownIds.has(id) ? id : "unknown"}:${invalid}`);
+        continue;
+      }
+      receipts.set(id, [...(receipts.get(id) ?? []), receipt]);
+    }
+  } catch {
+    return { bound, failures: [`guard_receipt_invalid:${phase}:unknown:file_type`] };
+  }
+  for (const { operation, toolUseId, decision } of decisions) {
+    const matches = receipts.get(toolUseId) ?? [];
+    if (matches.length !== 1) {
+      failures.push(`guard_receipt_${matches.length ? "duplicate" : "missing"}:${phase}:${toolUseId}`);
+      continue;
+    }
+    const [receipt] = matches;
+    const guard = operation.startsWith("edit-") ? "work-guard" : "agent-guard";
+    const identity = Object.entries({ runId, os, phase, guard }).find(([k, v]) => receipt[k] !== v);
+    if (identity) {
+      failures.push(`guard_receipt_identity_mismatch:${phase}:${toolUseId}:${identity[0]}`);
+      continue;
+    }
+    const hook = observations.find((event) => event.toolUseId === toolUseId);
+    const observed = { decision, exitCode: decision === "deny" ? 2 : 0,
+      message: hook?.message, startedAt: hook?.startedAt, endedAt: hook?.endedAt,
+      elapsedMs: hook?.elapsedMs };
+    const mismatch = Object.entries(observed).find(([k, v]) => receipt[k] !== v);
+    if (mismatch) {
+      failures.push(`guard_result_mismatch:${phase}:${toolUseId}:${mismatch[0]}`);
+      continue;
+    }
+    bound.push(receipt);
+  }
+  if (knownIds.size === 4 && bound.length === 4 && receipts.size > knownIds.size) {
+    failures.push(`guard_receipt_unexpected:${phase}`);
+  }
+  return { bound, failures };
+}
