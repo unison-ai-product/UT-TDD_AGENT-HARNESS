@@ -29,7 +29,7 @@ issue: 2066
 - **使い捨て consumer**: 一時 directory に git repo を作り、**審査対象の source (PR head) から `distribution package` で作った実際の 5 asset** を既存の導入経路 (`setup --solo --consumer-runtime-release`) で入れる。hook の設定は `setup` が実際に生成したものを使う。判定と `generation_id` を返すだけの偽の Release は使わない (製品の launcher が開発中のコードを読む回帰を検出できないため)。実 repo の `src/` と実ネットワークは使わない (`U-RELDEV-*`)。
 - **sentinel**: 使い捨て consumer の `src/cli.ts` と `.claude/hooks/agent-guard.ts`、`.claude/hooks/work-guard.ts` に、読み込まれたら marker file (`.sentinel-marker`) を追記して throw するファイルを置く。
 - **CI の起点**: canary.10 の公開 asset 5 つ。pin は `tests/fixtures/release-upgrade/canary10-pin.json` (tag、tag の commit SHA、5 asset の sha256、consumer anchor)。
-- **現行**: PR head (push の場合は main の HEAD) の source から `distribution package` で作る 5 asset。手段は L6 §8 未決 2 の実測で確定した (一時 directory の Pack の形の tree に `sync-pack` し、C1 / C2 / tag を作って `package`)。前提 A・B (L6 §8 未決 2) が未解決のため、CI での fixture の確定は保留する。
+- **現行**: PR head (push の場合は main の HEAD) の source から `distribution package` で作る 5 asset。手段は L6 §8 未決 2 の実測で確定した (一時 directory の Pack の形の tree に `sync-pack` し、C1 / C2 / tag を作って `package`)。前提 A・B (L6 §8 未決 2) は L6 §5.4 (step を限った HOME / USERPROFILE の付け替えと合成 denylist) で解いた。
 - 「byte 同一」は、`.ut-tdd/runtime/` 配下の旧 bundle の全 file の相対 path・mode・sha256 の一覧の完全一致で判定する。
 
 ## 4. oracle (契約 A: AC-084)
