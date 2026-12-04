@@ -154,6 +154,7 @@ import {
 } from "./runtime/claude-memory-wake.ts";
 import { emitClaudeVersionWarning } from "./runtime/claude-version-warning.ts";
 import { detectMode, nextActionForMode, type RuntimeDetection } from "./runtime/detect.ts";
+import { beginE4GuardReceipt } from "./runtime/e4-guard-receipt.ts";
 import { scanDanglingStops } from "./runtime/forced-stop.ts";
 import {
   createNodeInvocation,
@@ -1245,6 +1246,7 @@ hook
   )
   .action(() => {
     const repoRoot = requireRuntimeRepoRoot();
+    const finishReceipt = beginE4GuardReceipt("agent-guard");
     const input = parseHookInput<AgentGuardInput>(readStdin());
     if (!input) {
       process.stderr.write("[ut-tdd-guard] BLOCK: malformed hook JSON (fail-close)\n");
@@ -1265,6 +1267,7 @@ hook
         // Slot telemetry is advisory; guard enforcement already passed.
       }
     }
+    finishReceipt?.(input, decision.code, decision.message);
     process.exitCode = decision.code;
   });
 
@@ -1275,6 +1278,7 @@ hook
   )
   .action(() => {
     const repoRoot = requireRuntimeRepoRoot();
+    const finishReceipt = beginE4GuardReceipt("work-guard");
     const input = parseHookInput<{ tool_input?: unknown; session_id?: string }>(readStdin());
     if (!input) {
       // Work guard remains fail-open on malformed hook I/O, matching the repo-local shim.
@@ -1291,7 +1295,9 @@ hook
       bypass: override.bypass,
     });
     if (result.blocked) process.stderr.write(`${result.blocked.message}\n`);
-    process.exitCode = result.decision === "block" ? 2 : 0;
+    const exitCode = result.decision === "block" ? 2 : 0;
+    finishReceipt?.(input, exitCode, result.blocked?.message);
+    process.exitCode = exitCode;
   });
 
 hook

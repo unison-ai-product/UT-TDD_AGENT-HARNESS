@@ -19,6 +19,7 @@
  * 内部エラー (git 失敗 / parse 失敗 / state 不明) は **fail-open** (exit 0): ガードの不調で
  * 全 Edit を止めない。block は「衝突を確実に検知できた時」のみ。
  */
+import { beginE4GuardReceipt } from "../../src/runtime/e4-guard-receipt.ts";
 import "../../src/runtime/windows-hide.ts";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -129,6 +130,7 @@ function consumeOverrideMarker(): void {
 // fail-open: 検証不能 (stdin/JSON/git/state) は exit 0。block は衝突を確証できた時のみ。
 // tool_input は Claude (file_path) と Codex apply_patch (freeform patch 本文) で形が違うため unknown で受け、
 // extractEditTargets で両形を吸収する (PLAN-L7-139)。
+const finishReceipt = beginE4GuardReceipt("work-guard");
 let input: { tool_input?: unknown; session_id?: string };
 try {
   const raw = await readStdin();
@@ -171,6 +173,7 @@ try {
     // 使用したら marker を消費 (one-shot)。残置による恒久バイパスを防ぐ。
     consumeOverrideMarker();
   }
+  finishReceipt?.(input, blocked ? 2 : 0, blocked?.message);
   if (blocked) {
     process.stderr.write(`${blocked.message}\n`);
     process.exit(2);
