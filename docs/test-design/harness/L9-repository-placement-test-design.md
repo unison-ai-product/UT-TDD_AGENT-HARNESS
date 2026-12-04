@@ -27,7 +27,9 @@ plan: pending (PLAN-L4-35 は issue 596 の ledger 取り込み後に plan draft
 | CANDIDATE-PLACE-009 | 内部デプロイ (§7) | この repo の hook が、開発中の `src/cli.ts` を直接起動している | hook が、インストールしたリリース済みの `ut-tdd.mjs` を経由して起動する |
 | CANDIDATE-PLACE-010 | 配る物の判定 (§4 component ルール) | ファイル名のパターンで配る物と配らない物を分ける。consumer の入口から import で到達するファイルが `dev/` に置かれる | 配る物の判定が import graph の到達性で決まる。到達するファイルはすべて `product/` 側にあり、`dev/release/` には到達しないファイルだけがある |
 | CANDIDATE-PLACE-011 | review receipt の置き場 (§3.1、Issue #530、V4D-102) | review receipt が `dev/records/` に置かれても registry が通す。`dev/records/` の説明に receipt が残り、`refs/ut-tdd/receipts/` が正本だという記述と食い違う | `dev/records/` には memory・決定の記録だけが置かれ、receipt の正本は origin の `refs/ut-tdd/receipts/` にあると registry と文書が一致する。`dev/records/` 配下の receipt は誤配置として検知される |
+| CANDIDATE-PLACE-012 | 移動表の検証の規則 (§4.1、草案) | 規則 1〜7 のどれかに外れた表 (`base_commit` が main の祖先でない、`from` が `base_commit` に無いか `kind` と食い違う、`to` が既に在る、移動の path が重なるか大文字小文字だけ違う、`from` の昇順でない、`.ut-tdd/` などの禁止領域を指す、余分な key がある) で、codemod が file を動かす | 外れた表では何も動かさずに失敗し、外れた規則が分かる。規則に合う表だけが実行に進む |
+| CANDIDATE-PLACE-013 | 期待 tree の一致 (§4.1、草案) | exact head を作った実行と同じ checkout の再実行で一致を確かめる。実行の記録に `base_commit`・表の sha256・codemod の commit のどれかが欠ける | 別の clean checkout で同じ 3 つの入力から作り直した tree の hash が exact head の tree の hash と一致し、3 つの入力が記録に残る |
 
 ## 実行環境
 
-CANDIDATE-PLACE-001〜007 と CANDIDATE-PLACE-010 は、repo 内の fixture と実 repo の両方で実行する (実 repo に対する回帰テストを含む)。CANDIDATE-PLACE-008 は、段階 3 の canary の受入で実行する。CANDIDATE-PLACE-009 は、内部デプロイの最初の 1 歩 (canary.5 の公開後) で確認する。
+CANDIDATE-PLACE-001〜007 と CANDIDATE-PLACE-010 は、repo 内の fixture と実 repo の両方で実行する (実 repo に対する回帰テストを含む)。CANDIDATE-PLACE-008 は、段階 3 の canary の受入で実行する。CANDIDATE-PLACE-009 は、内部デプロイの最初の 1 歩 (canary.5 の公開後) で確認する。CANDIDATE-PLACE-012 と CANDIDATE-PLACE-013 は、canary.15 の再編のリハーサル (Issue #2196) で、使い捨ての branch に対して実行する。
