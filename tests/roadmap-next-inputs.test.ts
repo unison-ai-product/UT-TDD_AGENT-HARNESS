@@ -275,7 +275,8 @@ describe("issue #2125 Green: roadmap next 黒箱 (実 CLI、fake の gh は常�
       expect(lines(out.stdout)[1]).toBe(STALE_LINE);
       expect(out.status).toBe(0);
     });
-  });
+    // 実 CLI を 5 回起動する (1 回あたり数秒)。既定の 30 秒では足りない。
+  }, 180_000);
 });
 
 describe("issue #2125 Green: 取得の層 (fake の GraphQL を options.graphql で注入)", () => {
