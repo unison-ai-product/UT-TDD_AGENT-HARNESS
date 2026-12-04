@@ -78,7 +78,8 @@ function normalizeCondition(condition: unknown): string {
 }
 
 /** CI 検証専用 (L6 §5.4): asset を外へ出す step (upload / publish / release の作成・push) を検出する。 */
-const PUBLISH_ACTION = /upload-artifact|upload-release-asset|action-gh-release|create-release|publish/i;
+const PUBLISH_ACTION =
+  /upload-artifact|upload-release-asset|action-gh-release|create-release|publish/i;
 const PUBLISH_RUN =
   /\bgh\s+release\s+(?:create|upload|edit)\b|\bnpm\s+publish\b|\bgit\b[^\n]*\bpush\b|uploads\.github\.com/;
 
