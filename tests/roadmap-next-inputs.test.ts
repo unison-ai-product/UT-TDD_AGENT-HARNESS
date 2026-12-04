@@ -1,35 +1,37 @@
 /**
  * issue #2125 Green: roadmap next の取得の層 (`src/roadmap/next-inputs.ts`、L6 `roadmap-next.md` §8)。
  *
- * L7 `L7-roadmap-next-test-design.md` の 005 (cache の再生)、024、028、029 (実 command)、031 を、
- * L6 §8.1 の snapshot の形と §8.2 の入口 (`loadRoadmapNext` / `createRoadmapNextPorts`、fake の gh は
- * `options.graphql`) で判定する。snapshot の期待は実装の定数から組み立てず literal で書く。
+ * L7 `L7-roadmap-next-test-design.md` の 005 (cache の再生と黒箱) と 024 を、L6 §8.1 の snapshot の形と
+ * §8.2 の入口 (`loadRoadmapNext` / `createRoadmapNextPorts`、fake の gh は `options.graphql`) で判定する。
+ * snapshot の期待は実装の定数から組み立てず literal で書く。031 / 028 / 029 (実 command) は
+ * tests/roadmap-next-inputs-ports.test.ts。
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import { detectStalls, formatStallLines } from "../src/handover/stall-detection.ts";
-import type { StallLoadPorts } from "../src/handover/stall-load.ts";
-import { evaluateStageEntry, renderRoadmapNext } from "../src/roadmap/next.ts";
+import { renderRoadmapNext } from "../src/roadmap/next.ts";
+import { loadRoadmapNext } from "../src/roadmap/next-inputs.ts";
 import {
-  createEntryCommandRunner,
-  createRoadmapNextPorts,
-  type GraphqlRunner,
-  loadRoadmapNext,
-} from "../src/roadmap/next-inputs.ts";
-import { deriveStageMembers } from "../src/roadmap/remote.ts";
-import type { Roadmap as SchemaRoadmap } from "../src/roadmap/schema.ts";
+  baseSpecs,
+  cliRoadmap,
+  type FakeRepo,
+  FETCHED_AT,
+  NOW,
+  ports,
+  SELECTED_102,
+  STAGE_PARENTS,
+  STALE_LINE,
+  START_UNBOUND,
+  snapshotText,
+  withProject,
+} from "./support/roadmap-next-inputs-fake.ts";
 import {
   cleanupFakeGh,
-  commandOnly,
-  defaultRoadmap,
-  type IssueSpec,
   makeInput,
   makeProject,
   NONE_LINE,
   pr,
   ROADMAP_PATH,
-  type RoadmapNextInput,
   roadmapJson,
   runCli,
   SNAPSHOT_PATH,
@@ -37,181 +39,9 @@ import {
   writeProjectFile,
 } from "./support/roadmap-next-red-fixture.ts";
 import { lines, spec } from "./support/roadmap-next-red-harness.ts";
-import { NOW as STALL_NOW } from "./support/stall-detection-fixture.ts";
-import { allKinds } from "./support/stall-detection-scenarios.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
 afterAll(() => cleanupFakeGh());
-
-const FETCHED_AT = "2026-11-30T23:00:00Z";
-const SELECTED_102 =
-  "next: #102 lane=claude stage=S01 priority=P0 created=2026-11-20T00:00:00Z candidates=2 decided-by=priority runner-up=#101";
-const STALE_LINE = `stale: fetchedAt=${FETCHED_AT}`;
-const START_UNBOUND = "warning: start-status unbound (FR-005 未接続)";
-const cliRoadmap = () => commandOnly(defaultRoadmap());
-
-/** L6 §8.1 の snapshot (literal の形)。input は `lane` と `nowMs` を除いた入力。 */
-function snapshotText(
-  input: RoadmapNextInput,
-  over: { schema_version?: string; fetchedAt?: string; stalls?: string[] | null } = {},
-): string {
-  const { lane: _lane, nowMs: _nowMs, ...rest } = input;
-  return `${JSON.stringify({
-    schema_version: over.schema_version ?? "roadmap-snapshot.v1",
-    fetchedAt: over.fetchedAt ?? FETCHED_AT,
-    input: rest,
-    stalls: over.stalls === undefined ? [] : over.stalls,
-  })}\n`;
-}
-
-const baseSpecs = (): IssueSpec[] => [
-  spec(101, { priority: "priority:P2", createdAt: "2026-11-01T00:00:00Z" }),
-  spec(102, { priority: "priority:P0", createdAt: "2026-11-20T00:00:00Z" }),
-];
-
-function withProject(
-  files: Record<string, string>,
-  body: (ctx: { dir: string; ghLog: string }) => void,
-): void {
-  const ctx = makeProject();
-  try {
-    // catalog (checkRoadmap) は package.json を読む。正本の欠陥と区別するため置く。
-    writeProjectFile(ctx.dir, "package.json", "{}\n");
-    for (const [path, text] of Object.entries(files)) writeProjectFile(ctx.dir, path, text);
-    body(ctx);
-  } finally {
-    removeTestTree(ctx.dir);
-  }
-}
-
-// ---- fake の GraphQL (repo の状態を持ち、呼び出しを記録する) ----
-
-interface FakeIssue {
-  number: number;
-  state?: "OPEN" | "CLOSED";
-  createdAt?: string;
-  labels?: string[];
-  parent?: number | null;
-  subIssueTotal?: number;
-  blockedBy?: { number: number; state: "OPEN" | "CLOSED" }[];
-  blockedByMore?: boolean;
-}
-interface FakeRepo {
-  issues: FakeIssue[];
-  prs?: {
-    number: number;
-    body: string;
-    isDraft?: boolean;
-    labels?: string[];
-    closing?: number[];
-  }[];
-  /** open の Issue の 1 ページの件数 (ページングの検査)。 */
-  pageSize?: number;
-  /** n 回目の呼び出し (1 始まり) で throw する。 */
-  failAt?: number;
-}
-
-function issueNode(i: FakeIssue) {
-  return {
-    number: i.number,
-    state: i.state ?? "OPEN",
-    createdAt: i.createdAt ?? "2026-11-15T00:00:00Z",
-    labels: { pageInfo: { hasNextPage: false }, nodes: (i.labels ?? []).map((name) => ({ name })) },
-    parent: i.parent === undefined || i.parent === null ? null : { number: i.parent },
-    subIssuesSummary: { total: i.subIssueTotal ?? 0 },
-    blockedBy: {
-      pageInfo: { hasNextPage: i.blockedByMore === true },
-      nodes: i.blockedBy ?? [],
-    },
-  };
-}
-
-function fakeGraphql(repo: FakeRepo, calls: { query: string; timeoutMs: number }[]): GraphqlRunner {
-  return (query, variables, timeoutMs) => {
-    calls.push({ query, timeoutMs });
-    if (repo.failAt !== undefined && calls.length === repo.failAt) throw new Error("fake gh fails");
-    if (query.includes("issues(states:OPEN")) {
-      const open = repo.issues.filter((i) => (i.state ?? "OPEN") === "OPEN");
-      const size = repo.pageSize ?? 100;
-      const start = variables.cursor === undefined ? 0 : Number(variables.cursor);
-      const page = open.slice(start, start + size);
-      const next = start + size < open.length;
-      return {
-        data: {
-          repository: {
-            issues: {
-              pageInfo: { hasNextPage: next, endCursor: next ? String(start + size) : null },
-              nodes: page.map(issueNode),
-            },
-          },
-        },
-      };
-    }
-    if (query.includes("pullRequests(states:OPEN")) {
-      return {
-        data: {
-          repository: {
-            pullRequests: {
-              pageInfo: { hasNextPage: false, endCursor: null },
-              nodes: (repo.prs ?? []).map((p) => ({
-                number: p.number,
-                isDraft: p.isDraft ?? false,
-                body: p.body,
-                labels: {
-                  pageInfo: { hasNextPage: false },
-                  nodes: (p.labels ?? []).map((name) => ({ name })),
-                },
-                closingIssuesReferences: {
-                  pageInfo: { hasNextPage: false },
-                  nodes: (p.closing ?? []).map((number) => ({ number })),
-                },
-              })),
-            },
-          },
-        },
-      };
-    }
-    const repository: Record<string, unknown> = {};
-    for (const m of query.matchAll(/i(\d+): issue\(number:(\d+)\)/g)) {
-      const found = repo.issues.find((i) => i.number === Number(m[2]));
-      repository[`i${m[1]}`] = found === undefined ? null : issueNode(found);
-    }
-    return { data: { repository } };
-  };
-}
-
-const STAGE_PARENTS: FakeIssue[] = [
-  { number: 900, subIssueTotal: 1, labels: ["lane:claude"] },
-  { number: 910, subIssueTotal: 0, labels: ["lane:claude"] },
-  { number: 920, subIssueTotal: 0, labels: ["lane:codex"] },
-  { number: 930, subIssueTotal: 0, labels: ["lane:claude"] },
-];
-
-const freeAll = (issues: { number: number }[]) =>
-  Object.fromEntries(issues.map((i) => [i.number, "free" as const]));
-const noStalls: StallLoadPorts = {
-  fetchGithub: () => ({ prs: [], issues: [] }),
-  readReviewRecords: () => ({ reviewRequests: [], reviewReceipts: [] }),
-  readCache: () => undefined,
-  writeCache: () => undefined,
-};
-const NOW = Date.parse("2026-12-01T00:00:00.000Z");
-
-function ports(
-  dir: string,
-  repo: FakeRepo,
-  calls: { query: string; timeoutMs: number }[],
-  extra: Parameters<typeof createRoadmapNextPorts>[2] = {},
-) {
-  return createRoadmapNextPorts(dir, cliRoadmap() as unknown as SchemaRoadmap, {
-    graphql: fakeGraphql(repo, calls),
-    clock: () => NOW,
-    startCheck: freeAll,
-    runCommand: () => ({ exit: 1 }),
-    stallPorts: noStalls,
-    ...extra,
-  });
-}
 
 describe("issue #2125 Green: roadmap next 黒箱 (実 CLI、fake の gh は常に失敗する)", () => {
   it("CANDIDATE-U-RMNEXT-005 (AC-098 e、cache の再生): a valid snapshot is re-selected with the current lane, stale, exit 0", () => {
@@ -412,139 +242,6 @@ describe("issue #2125 Green: 取得の層 (fake の GraphQL を options.graphql 
       expect(calls.length).toBeGreaterThan(0);
       for (const call of calls) expect(call.timeoutMs).toBeLessThanOrEqual(10_000);
       expect(existsSync(join(stateDir, "roadmap-snapshot.json"))).toBe(true);
-    } finally {
-      removeTestTree(ctx.dir);
-    }
-  });
-
-  it("CANDIDATE-U-RMNEXT-031: orphans come from all open issues; members come from deriveStageMembers", async () => {
-    const repo: FakeRepo = {
-      issues: [
-        ...STAGE_PARENTS,
-        { number: 301, parent: 900, labels: ["lane:claude"] },
-        { number: 302, parent: null, labels: ["lane:claude"] },
-        { number: 303, parent: 888, labels: ["lane:claude"] },
-      ],
-    };
-    const calls: { query: string; timeoutMs: number }[] = [];
-    const derived: unknown[] = [];
-    const ctx = makeProject();
-    try {
-      const result = await loadRoadmapNext(
-        ports(ctx.dir, repo, calls, {
-          derive: async (roadmap, source) => {
-            const out = await deriveStageMembers(roadmap, source);
-            derived.push(out);
-            return out;
-          },
-        }),
-        { lane: "claude", nowMs: NOW },
-      );
-      expect(derived).toHaveLength(1);
-      const saved = JSON.parse(readFileSync(join(ctx.dir, SNAPSHOT_PATH), "utf8"));
-      const s01 = (derived[0] as { stages: { id: string; members: number[] }[] }).stages.find(
-        (s) => s.id === "S01",
-      );
-      expect(s01?.members).toEqual([301]);
-      expect(saved.input.members.S01).toEqual([301]);
-      expect(result.orphans).toEqual([
-        { number: 302, reason: "orphan:no-parent" },
-        { number: 303, reason: "orphan:stage-unresolved" },
-      ]);
-      expect(result.selected?.number).toBe(301);
-      // sub-issue を取得の層で独自にたどらない
-      for (const call of calls) expect(call.query).not.toMatch(/subIssues\s*\(/);
-    } finally {
-      removeTestTree(ctx.dir);
-    }
-  });
-
-  it("CANDIDATE-U-RMNEXT-028: the real formatStallLines output reaches stderr unmodified", async () => {
-    const { prs, issues, reviewRequests, reviewReceipts } = allKinds();
-    const stallPorts: StallLoadPorts = {
-      fetchGithub: () => ({ prs, issues }),
-      readReviewRecords: () => ({ reviewRequests, reviewReceipts }),
-      readCache: () => undefined,
-      writeCache: () => undefined,
-    };
-    const expected = formatStallLines(
-      detectStalls({ prs, issues, reviewRequests, reviewReceipts }, STALL_NOW),
-    );
-    expect(expected.length).toBeGreaterThan(0);
-    const ctx = makeProject();
-    try {
-      const result = await loadRoadmapNext(
-        ports(
-          ctx.dir,
-          { issues: [...STAGE_PARENTS, { number: 301, parent: 900, labels: ["lane:claude"] }] },
-          [],
-          {
-            clock: () => STALL_NOW,
-            stallPorts,
-          },
-        ),
-        { lane: "claude", nowMs: STALL_NOW },
-      );
-      expect(result.stalls).toEqual(expected);
-      const stderr = renderRoadmapNext(result, "text").stderr;
-      expect(stderr.slice(stderr.length - expected.length)).toEqual(expected);
-      // 滞留を取得できないときは null (unavailable の 1 行)
-      const failing = await loadRoadmapNext(
-        ports(ctx.dir, { issues: STAGE_PARENTS }, [], {
-          clock: () => STALL_NOW,
-          stallPorts: {
-            ...stallPorts,
-            fetchGithub: () => {
-              throw new Error("down");
-            },
-          },
-        }),
-        { lane: "claude", nowMs: STALL_NOW },
-      );
-      expect(failing.stalls).toBeNull();
-      expect(renderRoadmapNext(failing, "text").stderr).toContain(
-        "stalls: unavailable (GitHub を読めない)",
-      );
-    } finally {
-      removeTestTree(ctx.dir);
-    }
-  });
-
-  it("CANDIDATE-U-RMNEXT-029 (実 command): entry commands run without a shell and map to met / unmet / unknown", () => {
-    const ctx = makeProject();
-    try {
-      const run = createEntryCommandRunner(ctx.dir);
-      const node = process.execPath;
-      expect(run([node, "-e", "process.exit(0)"], 10_000)).toEqual({ exit: 0 });
-      expect(run([node, "-e", "process.exit(3)"], 10_000)).toEqual({ exit: 3 });
-      expect(run([node, "-e", "setTimeout(() => {}, 20000)"], 300)).toBe("timeout");
-      expect(run(["ut-tdd-no-such-binary-2125"], 10_000)).toBe("error");
-      // shell を通さない: shell の構文は引数のまま渡る
-      expect(
-        run(
-          [node, "-e", "process.exit(process.argv[1] === '$(exit 7)' ? 0 : 1)", "$(exit 7)"],
-          10_000,
-        ),
-      ).toEqual({ exit: 0 });
-      const stage = (argv: string[]) => ({
-        id: "S02",
-        title: "s",
-        parent_issue: 910,
-        lane: "claude" as const,
-        depends_on: [],
-        entry: [{ kind: "command" as const, argv }],
-        exit: [],
-      });
-      const deps = {
-        runCommand: run,
-        oracleVerdict: () => "unknown" as const,
-        parentIssueState: () => "unknown" as const,
-        stageById: () => undefined,
-        nowMs: () => Date.now(),
-      };
-      expect(evaluateStageEntry(stage([node, "-e", "process.exit(0)"]), deps)).toBe("met");
-      expect(evaluateStageEntry(stage([node, "-e", "process.exit(1)"]), deps)).toBe("unmet");
-      expect(evaluateStageEntry(stage(["ut-tdd-no-such-binary-2125"]), deps)).toBe("unknown");
     } finally {
       removeTestTree(ctx.dir);
     }
