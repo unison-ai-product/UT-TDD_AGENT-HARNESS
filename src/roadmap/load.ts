@@ -6,6 +6,14 @@ import {
   type Violation,
 } from "./schema.ts";
 
+/** L6 §4 の並べ順: 工程の出現順 (file 全体の違反が先) → path の辞書順。load の違反は code が 1 種類だけ。 */
+function sortByStageThenPath(violations: Violation[]): Violation[] {
+  const stageIndex = (v: Violation) => Number(/^stages\[(\d+)\]/.exec(v.path)?.[1] ?? -1);
+  return [...violations].sort(
+    (a, b) => stageIndex(a) - stageIndex(b) || (a.path < b.path ? -1 : a.path > b.path ? 1 : 0),
+  );
+}
+
 function pathOf(segments: PropertyKey[]): string {
   return segments.reduce<string>(
     (acc, part) =>
@@ -62,16 +70,19 @@ export function loadRoadmap(path: string, io: RoadmapIo): LoadResult {
     };
   }
   const assignment = assignmentKeyViolations(raw);
-  if (assignment.length > 0) return { kind: "violations", violations: assignment };
+  if (assignment.length > 0)
+    return { kind: "violations", violations: sortByStageThenPath(assignment) };
   const parsed = roadmapSchema.safeParse(raw);
   if (parsed.success) return { kind: "ok", roadmap: parsed.data };
   return {
     kind: "violations",
-    violations: parsed.error.issues.map((issue) => ({
-      code: "RM-SHAPE",
-      stage: stageIdAt(raw, issue.path),
-      path: pathOf(issue.path),
-      detail: issue.message,
-    })),
+    violations: sortByStageThenPath(
+      parsed.error.issues.map((issue) => ({
+        code: "RM-SHAPE",
+        stage: stageIdAt(raw, issue.path),
+        path: pathOf(issue.path),
+        detail: issue.message,
+      })),
+    ),
   };
 }

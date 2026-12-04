@@ -1,6 +1,6 @@
-import { spawnSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { execFile } from "node:child_process";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { isAbsolute, join, relative, resolve } from "node:path";
 import type { Command } from "commander";
 import { GH_COMMAND_TIMEOUT_MS, ghCommandEnv } from "../github/gh-command.ts";
 import {
@@ -20,27 +20,37 @@ const STATUS_CACHE = ".ut-tdd/cache/roadmap-status.json";
 
 type GhResult = { ok: boolean; notFound: boolean; stdout: string };
 
-function gh(args: string[]): GhResult {
-  const result = spawnSync("gh", args, {
-    encoding: "utf8",
-    windowsHide: true,
-    timeout: GH_COMMAND_TIMEOUT_MS,
-    env: ghCommandEnv(process.env),
+function gh(args: string[]): Promise<GhResult> {
+  return new Promise((resolve) => {
+    execFile(
+      "gh",
+      args,
+      {
+        encoding: "utf8",
+        windowsHide: true,
+        timeout: GH_COMMAND_TIMEOUT_MS,
+        env: ghCommandEnv(process.env),
+        maxBuffer: 16 * 1024 * 1024,
+      },
+      (error, stdout, stderr) => {
+        const failed = error !== null;
+        const code = (error as { code?: unknown } | null)?.code;
+        const spawnFailed = failed && typeof code !== "number";
+        resolve({
+          ok: !failed,
+          notFound: failed && !spawnFailed && /HTTP 404|Not Found/i.test(`${stderr}${stdout}`),
+          stdout: spawnFailed ? "" : stdout,
+        });
+      },
+    );
   });
-  if (result.error) return { ok: false, notFound: false, stdout: "" };
-  const text = `${result.stderr ?? ""}${result.stdout ?? ""}`;
-  return {
-    ok: result.status === 0,
-    notFound: result.status !== 0 && /\b404\b|Not Found/i.test(text),
-    stdout: result.stdout ?? "",
-  };
 }
 
 /** 本番の IssueResolver。PR は `pull_request` key の有無で Issue と区別する。取得不能は unavailable。 */
 export function createGhIssueResolver(): IssueResolver {
   return {
     lookup: async (n): Promise<IssueRef> => {
-      const r = gh(["api", `repos/{owner}/{repo}/issues/${n}`]);
+      const r = await gh(["api", `repos/{owner}/{repo}/issues/${n}`]);
       if (r.notFound) return { kind: "not_found" };
       if (!r.ok) return { kind: "unavailable" };
       try {
@@ -58,24 +68,31 @@ export function createGhIssueResolver(): IssueResolver {
 
 /** 本番の SubIssueSource。GitHub の sub-issue API から子と状態を読む。 */
 export function createGhSubIssueSource(): SubIssueSource {
+  const known = new Map<number, "open" | "closed">();
   return {
     children: async (n) => {
-      const r = gh([
+      const r = await gh([
         "api",
         "--paginate",
         `repos/{owner}/{repo}/issues/${n}/sub_issues?per_page=100`,
         "--jq",
-        ".[].number",
+        '.[] | "\\(.number) \\(.state)"',
       ]);
       if (!r.ok) return { kind: "unavailable" };
-      return r.stdout
-        .split("\n")
-        .map((line) => line.trim())
-        .filter((line) => line !== "")
-        .map(Number);
+      const children: number[] = [];
+      for (const line of r.stdout.split("\n")) {
+        const [num, state] = line.trim().split(" ");
+        if (!num) continue;
+        children.push(Number(num));
+        // 一覧が返す状態を覚え、state() で Issue ごとに gh を呼ばずに済ませる。
+        if (state === "open" || state === "closed") known.set(Number(num), state);
+      }
+      return children;
     },
     state: async (n) => {
-      const r = gh(["api", `repos/{owner}/{repo}/issues/${n}`, "--jq", ".state"]);
+      const cached = known.get(n);
+      if (cached) return cached;
+      const r = await gh(["api", `repos/{owner}/{repo}/issues/${n}`, "--jq", ".state"]);
       const state = r.stdout.trim();
       return r.ok && (state === "open" || state === "closed") ? state : { kind: "unavailable" };
     },
@@ -91,6 +108,17 @@ function markdownFiles(dir: string): string[] {
   });
 }
 
+/** repo の中にある通常の file か (repo の外を指す path とディレクトリは false)。 */
+function isRepoFile(root: string, path: string): boolean {
+  const rel = relative(resolve(root), resolve(root, path));
+  if (rel === "" || rel.startsWith("..") || isAbsolute(rel)) return false;
+  try {
+    return statSync(resolve(root, path)).isFile();
+  } catch {
+    return false;
+  }
+}
+
 /** repo から catalog を組み立てる (宣言された検査 ID・CLI の command 名・file の有無・npm scripts)。 */
 export function buildRepoCatalog(root: string, cliCommands: string[]): Catalog {
   const docs = [join(root, ACCEPTANCE_LEDGER), ...markdownFiles(join(root, "docs/test-design"))]
@@ -102,7 +130,7 @@ export function buildRepoCatalog(root: string, cliCommands: string[]): Catalog {
   return {
     oracleIds: collectDeclaredCheckIds(docs),
     cliCommands: new Set(cliCommands),
-    fileExists: (path) => existsSync(join(root, path)),
+    fileExists: (path) => isRepoFile(root, path),
     npmScripts: new Set(Object.keys(pkg.scripts ?? {})),
   };
 }
@@ -167,9 +195,14 @@ export function registerRoadmapCommands(program: Command): void {
         process.stdout.write(
           `roadmap status: snapshot=${o.snapshot ?? "-"} stale=${String(o.stale)} fetchedAt=${o.fetchedAt ?? "-"}\n`,
         );
+        const cond = (list: unknown[]) =>
+          (list as { kind: string; id?: string; argv?: string[] }[])
+            .map((c) => (c.kind === "oracle" ? c.id : (c.argv ?? []).join(" ")))
+            .join(", ") || "-";
         for (const s of o.stages)
           process.stdout.write(
-            `${s.id} parent=#${s.parent_issue} lane=${s.lane} open=${s.open ?? "?"} closed=${s.closed ?? "?"}\n`,
+            `${s.id} parent=#${s.parent_issue} lane=${s.lane} open=${s.open ?? "?"} closed=${s.closed ?? "?"}\n` +
+              `  depends_on=${(s.depends_on ?? []).join(", ") || "-"} entry=${cond(s.entry ?? [])} exit=${cond(s.exit ?? [])}\n`,
           );
         for (const v of result.violations ?? [])
           process.stdout.write(`${v.code} ${v.stage ?? "-"} ${v.path}: ${v.detail}\n`);

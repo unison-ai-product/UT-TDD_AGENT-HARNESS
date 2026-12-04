@@ -12,7 +12,7 @@ created: 2026-11-16
 issue: 1665
 ---
 
-> **L6 contract marker**: 本書は snapshot runner の排他 (`snapshot-runner-lock.md`、以下「本体」) のうち、**取得・解放の手順とその安全性の論証**、**記録の読み取りと生存の分類と失敗の扱い**の契約である (未実装の目標契約)。純関数 `interpretSnapshotLockRead(read) => SnapshotLockReadResult` と `classifySnapshotLockClaim(record, presence, observed) => ClaimState`、手順 `acquireSnapshotLock(options, deps) => SnapshotLockAcquisition` の型と DbC (I1〜I12) は本体 §11 にある。oracle は本体と同じ `docs/test-design/harness/L7-snapshot-runner-lock-test-design.md` の候補 ID `CANDIDATE-U-SNAPLOCK-001`〜`032` (022 と 030 は退役) が固定する (本書の規則を主に検証するのは 005〜007、014〜021、023〜025、031、032)。
+> **L6 contract marker**: 本書は snapshot runner の排他 (`snapshot-runner-lock.md`、以下「本体」) のうち、**取得・解放の手順とその安全性の論証**、**記録の読み取りと生存の分類と失敗の扱い**の契約である (未実装の目標契約)。純関数 `interpretSnapshotLockRead(read) => SnapshotLockReadResult` と `classifySnapshotLockClaim(record, presence, observed) => ClaimState`、手順 `acquireSnapshotLock(options, deps) => SnapshotLockAcquisition` の型と DbC (I1〜I12) は本体 §11 にある。oracle は本体と同じ `docs/test-design/harness/L7-snapshot-runner-lock-test-design.md` の正式 ID `U-SNAPLOCK-001`〜`032` (022 と 030 は退役) が固定する (本書の規則を主に検証するのは 005〜007、014〜021、023〜025、031、032)。
 
 # snapshot runner の lock の取得の手順と記録の読み取り — 関数設計 (issue #1665)
 

@@ -61,6 +61,9 @@ control lane の合図を待つことを基本にせず、止まったら相手�
 - **待機を状態として使わない**。自分の作業が他の lane や control で止まったら、待たずに相手へ依頼をかける。
 - **依頼に書くもの**: (1) 何をしてほしいか、(2) 対象の Issue / PR と exact HEAD、(3) それが済むと自分が何を
   始めるか、(4) 依頼を出した時刻。
+- **機械が読む印**: PR / Issue のコメントに、行全体が `lane-request: to=<lane>` の行 (依頼) と
+  `lane-reply: from=<lane>` の行 (返事) を書くと、`session start` の滞留の一覧 (`lane-unanswered`) が読む。
+  引用行 (行頭 `>`) と code fence の中は読まない。詳細は L6 `stall-detection.md` §6。
 - **依頼の相手**:
   - control: review の request、merge、割り当て、順序、設計判断、高影響境界。
   - ほかの lane: その PR / Issue に直接コメントする。
