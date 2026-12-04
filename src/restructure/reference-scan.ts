@@ -61,16 +61,6 @@ function overlaps(spans: readonly Span[], start: number, end: number): boolean {
   return spans.some((span) => start < span.end && span.start < end);
 }
 
-function existsAtBase(
-  path: string,
-  baseFiles: ReadonlySet<string>,
-  baseDirs: ReadonlySet<string>,
-): boolean {
-  return (
-    IMPLICIT_SUFFIXES.some((suffix) => baseFiles.has(`${path}${suffix}`)) || baseDirs.has(path)
-  );
-}
-
 interface LineContext {
   file: string;
   newFile: string;
@@ -90,21 +80,36 @@ function relativeHits(line: string, ctx: LineContext, spans: Span[]): ReferenceH
     const resolved = posix
       .normalize(posix.join(posix.dirname(ctx.file), pathPart))
       .replace(/\/$/, "");
-    if (resolved.startsWith("../") || resolved === "..") continue;
-    const movedTarget = mapMovedPath(resolved, ctx.moves);
-    const owner = ctx.moves.find((move) => isSameOrUnder(resolved, move.from));
     const sourceMoved = ctx.newFile !== ctx.file;
-    if (!movedTarget && !sourceMoved) continue;
-    const span = { start, end: start + spec.length };
-    spans.push(span);
+    const escapes = resolved.startsWith("../") || resolved === "..";
+    // 拡張子省略 (`./foo` → `foo.ts`) は base に実在する対象へ解決してから移動写像を当てる。
+    const implicit = escapes
+      ? undefined
+      : IMPLICIT_SUFFIXES.find((suffixCandidate) =>
+          ctx.baseFiles.has(`${resolved}${suffixCandidate}`),
+        );
+    const exists = implicit !== undefined || ctx.baseDirs.has(resolved);
+    const target = implicit ? `${resolved}${implicit}` : resolved;
+    const movedTarget = escapes ? null : mapMovedPath(target, ctx.moves);
+    const touchesMove =
+      movedTarget !== null || (!escapes && mapMovedPath(resolved, ctx.moves) !== null);
+    if (!touchesMove && !sourceMoved) continue;
+    spans.push({ start, end: start + spec.length });
+    const owner = ctx.moves.find((move) => isSameOrUnder(target, move.from));
     const from =
       owner?.from ?? ctx.moves.find((move) => isSameOrUnder(ctx.file, move.from))?.from ?? "";
     const hit = { file: ctx.file, line: ctx.lineNo, column: start + 1, from, text: spec };
-    if (!movedTarget && !existsAtBase(resolved, ctx.baseFiles, ctx.baseDirs)) {
+    let newTarget = movedTarget ?? target;
+    if (implicit) {
+      if (!newTarget.endsWith(implicit)) newTarget = "";
+      else newTarget = newTarget.slice(0, newTarget.length - implicit.length);
+    }
+    // repo の外・base に実在しない・拡張子が変わる参照は機械的に決められない (fail-close)。
+    if (escapes || !exists || newTarget === "") {
       hits.push({ ...hit, kind: "ambiguous" });
       continue;
     }
-    let next = posix.relative(posix.dirname(ctx.newFile), movedTarget ?? resolved) || ".";
+    let next = posix.relative(posix.dirname(ctx.newFile), newTarget) || ".";
     if (!next.startsWith("../") && next !== "..") next = `./${next}`;
     if (pathPart.endsWith("/") && !next.endsWith("/")) next = `${next}/`;
     next = `${next}${suffix}`;
@@ -189,7 +194,9 @@ export function scanReferences(
   baseCommit: string,
   moves: readonly MoveEntry[],
 ): ReferenceScan {
-  const paths = listTreeFiles(repo, baseCommit);
+  const entries = listTreeFiles(repo, baseCommit);
+  const symlinks = new Set(entries.filter((entry) => entry.symlink).map((entry) => entry.path));
+  const paths = entries.map((entry) => entry.path);
   const baseFiles = new Set(paths);
   const baseDirs = new Set(
     paths.flatMap((path) =>
@@ -206,11 +213,13 @@ export function scanReferences(
   for (const file of paths) {
     const newFile = mapMovedPath(file, moves) ?? file;
     const blob = blobs.get(file) ?? Buffer.alloc(0);
-    if (blob.includes(0)) {
+    const text = blob.toString("utf8");
+    // binary・非 UTF-8・symlink は内容を書き換えない (移動だけ)。
+    if (symlinks.has(file) || blob.includes(0) || !Buffer.from(text, "utf8").equals(blob)) {
       files.push({ from: file, to: newFile });
       continue;
     }
-    const lines = blob.toString("utf8").split("\n");
+    const lines = text.split("\n");
     let changed = false;
     const rewritten = lines.map((line, index) => {
       const ctx: LineContext = { file, newFile, lineNo: index + 1, moves, baseFiles, baseDirs };

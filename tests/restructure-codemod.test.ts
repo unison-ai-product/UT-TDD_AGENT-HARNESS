@@ -54,6 +54,8 @@ const FILES: Record<string, string> = {
   "src/load.ts":
     'const dir = "docs/design/L7-unit";\nimport a from "../docs/design/L7-unit/a.md";\n',
   ".github/workflows/ci.yml": "paths: [docs/design/L7-unit/**]\n",
+  "src/util.ts": "export const u = 1;\n",
+  "src/b.ts": 'import { u } from "./util";\n',
 };
 
 const table = (moves: unknown, baseCommit = base) => ({
@@ -142,6 +144,14 @@ describe("restructure codemod", () => {
     if (validation.ok)
       expect(validation.ordered.map((move) => move.from)).toEqual([moves[1].from, moves[0].from]);
   });
+
+  it("rewrites an extension-less import through the base file it resolves to", () => {
+    const moves = [{ from: "src/util.ts", to: "lib/util.ts", kind: "file" }];
+    const scan = scanReferences(repo, base, moves as never);
+    expect(scan.hits.map((hit) => [hit.file, hit.kind, hit.replacement])).toEqual([
+      ["src/b.ts", "relative", "../lib/util"],
+    ]);
+  });
 });
 
 describe("restructure move table validation (fail-close)", () => {
@@ -156,6 +166,9 @@ describe("restructure move table validation (fail-close)", () => {
     expect(codes(table([{ from: "../x", to: "y", kind: "dir" }]))).toContain("schema");
     expect(codes(table([{ from: "src/load.ts", to: "y", kind: "link" }]))).toContain("schema");
     expect(codes(table([]))).toContain("schema");
+    expect(codes(table([{ from: "src", to: "C:/outside/x", kind: "dir" }]))).toContain("schema");
+    expect(codes(table([{ from: "src", to: ".git/x", kind: "dir" }]))).toContain("schema");
+    expect(codes(table([{ from: "src", to: "a\nb", kind: "dir" }]))).toContain("schema");
   });
 
   it("rejects a missing from, a kind mismatch, collisions, overlaps, and cycles", () => {
@@ -210,10 +223,11 @@ describe("restructure rewrite leaks (fail-close)", () => {
     const work = join(root, "leak");
     git(root, "clone", "-q", repo, work);
     write(work, "docs/notes.md", "L7-unit の文書を見る\nC:/dev/x/docs/design/L7-unit/a.md\n");
-    write(work, "docs/design/L7-unit/c.md", "[gone](../../../outside/missing.md)\n");
+    write(work, "docs/design/L7-unit/c.md", "[gone](./missing.md) [out](../../../../x.md)\n");
     const leakBase = commitAll(work, "leak");
     const scan = scanReferences(work, leakBase, layerMove as never);
     expect(blockingHits(scan).map((hit) => `${hit.file}:${hit.line}:${hit.kind}`)).toEqual([
+      "docs/design/L7-unit/c.md:1:ambiguous",
       "docs/design/L7-unit/c.md:1:ambiguous",
       "docs/notes.md:1:unresolved",
       "docs/notes.md:2:ambiguous",
@@ -221,7 +235,7 @@ describe("restructure rewrite leaks (fail-close)", () => {
     const worktree = nextWorktree();
     const result = runCodemod(work, table(layerMove, leakBase), { worktree });
     expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.blocking).toHaveLength(3);
+    if (!result.ok) expect(result.blocking).toHaveLength(4);
     expect(existsSync(worktree)).toBe(false);
   });
 });

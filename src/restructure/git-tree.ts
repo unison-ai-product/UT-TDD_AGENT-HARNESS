@@ -44,17 +44,17 @@ export function commitExists(cwd: string, commit: string): boolean {
   return result.status === 0;
 }
 
-/** commit の tracked file を path 順で列挙する (submodule の gitlink は除く)。 */
-export function listTreeFiles(cwd: string, commit: string): string[] {
+/** commit の tracked file を path 順で列挙する (submodule の gitlink は除く)。symlink は mode で区別する。 */
+export function listTreeFiles(cwd: string, commit: string): { path: string; symlink: boolean }[] {
   const out = git(cwd, ["ls-tree", "-r", "-z", "--full-tree", commit]).toString("utf8");
-  const files: string[] = [];
+  const files: { path: string; symlink: boolean }[] = [];
   for (const record of out.split("\0")) {
     if (!record) continue;
     const tab = record.indexOf("\t");
-    const [, type] = record.slice(0, tab).split(" ");
-    if (type === "blob") files.push(record.slice(tab + 1));
+    const [mode, type] = record.slice(0, tab).split(" ");
+    if (type === "blob") files.push({ path: record.slice(tab + 1), symlink: mode === "120000" });
   }
-  return files.sort();
+  return files.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
 }
 
 /** `git cat-file --batch` で commit 上の blob をまとめて読む。 */

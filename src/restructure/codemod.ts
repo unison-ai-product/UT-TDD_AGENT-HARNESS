@@ -56,19 +56,25 @@ export function runCodemod(
   }
   const branchArgs = options.branch ? ["-b", options.branch] : ["--detach"];
   git(repo, ["worktree", "add", ...branchArgs, worktree, table.base_commit]);
-  applyMoves(worktree, ordered);
-  for (const file of scan.files) {
-    if (file.content) writeFileSync(join(worktree, file.to), file.content);
+  try {
+    applyMoves(worktree, ordered);
+    for (const file of scan.files) {
+      if (file.content) writeFileSync(join(worktree, file.to), file.content);
+    }
+    git(worktree, ["add", "-A", "--", "."]);
+    git(worktree, [
+      ...COMMIT_IDENTITY,
+      "commit",
+      "--no-verify",
+      "--allow-empty",
+      "-m",
+      `chore(restructure): rehearsal codemod from ${table.base_commit}`,
+    ]);
+  } catch (error) {
+    // 途中で失敗した使い捨て worktree は残さない (branch は git worktree の外なので消さない)。
+    git(repo, ["worktree", "remove", "--force", worktree]);
+    return { ok: false, issues: [], blocking: [], error: String(error) };
   }
-  git(worktree, ["add", "-A", "--", "."]);
-  git(worktree, [
-    ...COMMIT_IDENTITY,
-    "commit",
-    "--no-verify",
-    "--allow-empty",
-    "-m",
-    `chore(restructure): rehearsal codemod from ${table.base_commit}`,
-  ]);
   return {
     ok: true,
     base_commit: table.base_commit,
