@@ -11,7 +11,7 @@ created: 2026-12-01
 issue: 2082
 ---
 
-> **L6 contract marker**: `selectNext(input: RoadmapNextInput) => Selection` (純粋関数)、`buildReport(selection, envelope: Envelope) => RoadmapNextResult`、`renderRoadmapNext(result, format) => { stdout: string; stderr: string[] }`、`exitCodeOf(result) => 0 | 1 | 2 | 3`、`evaluateStageEntry(stage, deps) => "met" | "unmet" | "unknown"` は unit-test-granularity contract である (未実装の目標契約。実装は本書の凍結後)。取得の層の `parseRoadmapSnapshot`、`loadRoadmapNext`、`createRoadmapNextPorts` (§8.1、§8.2) も同じ粒度の契約である (#2125 の補足)。置き場は `src/roadmap/next.ts` (純粋関数。fs / network / 時計を読まない)、`src/roadmap/next-inputs.ts` (GitHub の取得とキャッシュ)、CLI は `src/cli/roadmap.ts`。oracle は `docs/test-design/harness/L7-roadmap-next-test-design.md` の候補 ID `CANDIDATE-U-RMNEXT-001`〜 が固定する。
+> **L6 contract marker**: `selectNext(input: RoadmapNextInput) => Selection` (純粋関数)、`buildReport(selection, envelope: Envelope) => RoadmapNextResult`、`renderRoadmapNext(result, format) => { stdout: string; stderr: string[] }`、`exitCodeOf(result) => 0 | 1 | 2 | 3`、`evaluateStageEntry(stage, deps) => "met" | "unmet" | "unknown"` は unit-test-granularity contract である (未実装の目標契約。実装は本書の凍結後)。置き場は `src/roadmap/next.ts` (純粋関数。fs / network / 時計を読まない)、`src/roadmap/next-inputs.ts` (GitHub の取得とキャッシュ)、CLI は `src/cli/roadmap.ts`。oracle は `docs/test-design/harness/L7-roadmap-next-test-design.md` の候補 ID `CANDIDATE-U-RMNEXT-001`〜 が固定する。
 
 # 次の作業の選定 — 関数設計 (issue #2082、親 #530、UTV4-FR-082 / UTV4-AC-098)
 
@@ -170,45 +170,6 @@ GitHub を読めない状態 (古い結果も `unavailable` も) は成功で、
 - キャッシュが一度も無く取得もできないときは、空の結果にせず `unavailable` を返す (空は `ready なし` に見えるため)。
 - Green で作るもの: ラベル `priority:P0`〜`priority:P3` と `lane:control` (GitHub のラベルの追加。書き込み権限の変更ではない)。
 
-### 8.1 snapshot の形と読み込みの検証 (#2125 の補足)
-
-`.ut-tdd/state/roadmap-snapshot.json` は 1 つの JSON で、key はこの順に 4 つだけ持つ。
-
-```ts
-interface RoadmapSnapshot {
-  schema_version: "roadmap-snapshot.v1";          // 完全一致。版を上げたら旧版は読まない
-  fetchedAt: string;                               // 取得を始めた時刻 (ISO、UTC の `toISOString()`)
-  input: {                                         // RoadmapNextInput から lane と nowMs を除いたもの (§3 の型。key はこの順)
-    issues: IssueSnapshot[]; roadmap: Roadmap; members: StageMembers;
-    entryStatus: Record<string, "met" | "unmet" | "unknown">;
-    startStatus: Record<number, "free" | "claimed" | "in-progress" | "unknown">;
-    prs: PrSnapshot[]; unplannedPrFailAfter: string | null; exemptLabels: string[];
-  };
-  stalls: string[] | null;                         // Envelope の stalls (§8.2 の 5)
-}
-```
-
-- 読み込みでは、次のどれかに当たれば **キャッシュが無いもの**として扱う (§8 の `unavailable` の経路)。JSON として読めない。`schema_version` が `"roadmap-snapshot.v1"` と完全一致しない。`fetchedAt` が `Date.parse` で NaN、または今回の `nowMs` より未来。`stalls` が null でも文字列の配列でもない。`input` の各 field が §3 の型に合わない (`issues` / `prs` の要素の field と型、`roadmap.schema_version = "ut-tdd.roadmap/v1"` と `stages` が配列、`members` の値が整数の配列、`entryStatus` / `startStatus` の値が上の列挙、`unplannedPrFailAfter` が null か文字列、`exemptLabels` が文字列の配列)。検証を通っても `selectNext` が例外を投げる snapshot も、キャッシュが無いものとして扱う。
-- 古さの上限は設けない。古い結果には必ず `stale: fetchedAt=<ISO>` を付けるので、読み手が古さを判断できる (FR-083 の 180 分の上限は持ち込まない)。repo 名は保存しない (file は repo の `.ut-tdd/state/` にあり、repo ごとに分かれる)。
-- 書き込みは、同じ directory の一意な一時 file (`<path>.<pid>.<乱数>.tmp`) に全体を書いてから rename する。複数の lane を同時に実行しても、書きかけの file を読ませない。書き込みの失敗は、今回の結果と終了コードに影響させない。
-
-### 8.2 取得の層の入口 (`next-inputs.ts`、#2125 の補足)
-
-| 関数 | 契約 |
-|---|---|
-| `parseRoadmapSnapshot(text) => RoadmapSnapshot \| undefined` | §8.1 の検証 (未来の `fetchedAt` の判定を除く)。純粋関数 |
-| `loadRoadmapNext(ports, { lane, nowMs }) => Promise<RoadmapNextResult>` | 例外を投げない。取得に成功すれば snapshot を書き、`selectNext` → `buildReport` (`stale = false`)。失敗すれば snapshot だけから、今回の `lane` と `nowMs` で再選定する (`stale = true`、snapshot の `fetchedAt` と `stalls`)。snapshot も無ければ `unavailableResult`。正本の読み込みと `checkRoadmap` は呼び出し側 (CLI) が取得の前に済ませる (§8 の 1 項目め) |
-| `RoadmapNextPorts` | `{ fetchInput(timeoutMs) => Promise<{ input, stalls }>; readSnapshot() => string \| undefined; writeSnapshot(text); clock() }`。`fetchInput` は失敗・途中の失敗・予算の超過で throw し、部分の結果を返さない |
-| `createRoadmapNextPorts(repoRoot, roadmap, options)` | 実 port。`options` で `graphql` (GraphQL の 1 回の呼び出し `(query, variables, timeoutMs) => 応答`。FR-083 の `stall-inputs.ts` の `GraphqlRunner` と同じ形)、`clock`、`startCheck`、`runCommand`、`stallPorts`、`derive` を差し替えられる。**fake の gh は `options.graphql` で注入する**。CLI の黒箱は PATH の fake の `gh` で検査する |
-
-1. **取得**: GraphQL で open の Issue 全件と open の PR 全件をページングする (Issue の `labels` は 50 件、PR の `labels` と `closingIssuesReferences` は 50 件で、残りのページがあれば取得の失敗)。そのあと、open の PR が参照する Issue (§6 の規則)、`blockedBy` の Issue、工程の `parent_issue` を番号指定 (alias の一括 query) で追加し、さらに取得集合の Issue の `parent` を、null か取得済みに届くまで追加する (10 回を超える反復は取得の失敗)。番号指定で存在しない番号 (PR の番号を含む。GraphQL の `NOT_FOUND`) は `issues` に載せない。`NOT_FOUND` 以外の GraphQL の error は取得の失敗。repo は `gh api graphql -F owner={owner} -F name={repo}` の placeholder で、`repoRoot` を cwd にして gh に解決させる (2026-12-04 に実 gh で、placeholder の解決と、`NOT_FOUND` のとき応答の JSON が残り gh が非 0 で終わることを確かめた)。
-2. **members** (§10 Q1 の決着): `deriveStageMembers(roadmap, source)` を 1 回呼び、`source` は取得集合から作る (`children(n)` = 取得集合で `parent = n` の Issue の番号の昇順、`state(n)` = 取得集合の状態)。sub-issue の REST の再帰は 10 秒に収まらないので使わない。戻り値 `{ ok, stages: [{ id, members }] }` を `StageMembers` (`Record<工程 id, number[]>`) に写す。`ok = false` または `members = null` は空にせず取得の失敗とする。open の Issue と PR の参照先は祖先の鎖が取得集合に入るので、所属は REST の再帰と同じになる。取得集合に無いのは「参照されない closed の子孫」だけで、`selectNext` は closed を読まず、予定外の PR の判定は参照先だけを見るので、選定は変わらない。snapshot の `members` は選定のための部分集合で、`roadmap status` の open / closed の件数とは一致しない。
-3. **entryStatus**: 工程ごとに `evaluateStageEntry` を 1 回呼ぶ。`parentIssueState` は取得集合の状態 (無ければ `unknown`)、`oracleVerdict` は §4.1 の 5 のとおり常に `unknown`。`runCommand` は shell を通さず `argv` のまま起動し、`argv[0] = ut-tdd` は実行中の CLI の入口 (`process.execPath` と `process.argv[1]`) で起動する。timeout は `timeout`、起動できない・signal で終わったものは `error`。入口の評価は 10 秒の取得の予算の外で、§4.1 の 30 秒の予算を使う。
-4. **startStatus**: `startCheck(open の Issue)` の port。FR-005 の検査は未実装なので、既定は全件 `unknown` (§10 Q2、fail-close)。既定の port を使う間、CLI は `selected` / `none` の結果の標準エラーの先頭に固定の 1 行 `warning: start-status unbound (FR-005 未接続)` を足す (`ready なし` を「仕事なし」と読ませないため)。標準出力と終了コードは変えない。
-5. **stalls**: FR-083 の `loadStalls` を、取得の予算の残りで打ち切って呼び (`fetchGithub` の timeout を `min(要求, 残り)` にする)、`formatStallLines(items)` を `stalls` にする。FR-083 が `unavailable`、または FR-083 自身のキャッシュの古い結果 (`stale`) を返したら null (古い滞留の行を新しい `fetchedAt` で保存しない)。残りの予算が無ければ null。取得に失敗したときは、live に取り直さず snapshot の `stalls` を再生する。
-6. `unplannedPrFailAfter` は §10 Q3 のとおり既定 null、`exemptLabels` は §6 の既定 (`dependencies`、`github_actions`)。
-7. `session start` からの呼び出し (L7 `026`) は、FR-005 の実 port (L7 `027`) が接続されるまで配線しない。未接続の間に繋ぐと、session の開始のたびに `ready なし` を出すため。
-
 ## 9. 不変条件
 
 - Pre: `lane` は検証済み。入力は §3 の型。
@@ -218,7 +179,7 @@ interface RoadmapSnapshot {
 
 | ID | 内容 | 扱い |
 |---|---|---|
-| Q1 | `StageMembers` の正確な形 (FR-081 は戻り値を「各工程の子孫の Issue 番号と状態」と述べるだけで、型を固定していない) | **決着 (#2125)**: 選定の入力は `Record<工程 id, number[]>`。FR-081 の実装の戻り値 `{ ok, stages }` からの写し方と、`ok = false` / `members = null` を取得の失敗とする規則は §8.2 の 2 |
+| Q1 | `StageMembers` の正確な形 (FR-081 は戻り値を「各工程の子孫の Issue 番号と状態」と述べるだけで、型を固定していない) | FR-081 の実装で固定される。本書は「工程 id から子孫の番号を引ける」ことだけに依存する。`Roadmap` / `Stage` / `Condition` は FR-081 §3 に一致済み |
 | Q2 | FR-005 の検査が `in-progress` (着手済みの PR) を返すか | 返さないなら FR-005 側の実装 Issue で足す。本書は `unknown` を候補にしないので、足りない間は選定が保守的になるだけで、誤って選ぶことはない |
 | Q3 | `unplannedPrFailAfter` の日付 | 移行の期間の長さは control が決める。Green の実装は値を注入で受け、既定は `null` (警告だけ) |
 | Q6 | `stall-detection.md` (#2075) は起草中で、この文書の作成時点の origin/main にはまだ無い。本書は FR-083 の `formatStallLines` と、取得不能時の文言 `stalls: unavailable (GitHub を読めない)` (#2075 の §8) を参照する | #2075 の merge 後に文言を再確認し、違えば合わせる。違いがあっても本書の選定には影響しない |
