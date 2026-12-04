@@ -1,7 +1,7 @@
 /**
  * issue #2169 Red (#2066 slice B、#2172 の分割 PR-A): CANDIDATE-U-CIUPG-002 / 007。
  * #2066 slice B の Green (release-upgrade.yml の追加) で 002 / 007 を `it` に昇格した。007 には
- * CI 検証専用 (L6 §5.4) の upload / publish の step が無いことを加えた。
+ * CI 検証専用 (L6 §5.3) の upload / publish の step が無いことを加えた。
  * 契約: docs/design/harness/L6-function-design/release-harness-development.md §5、
  * docs/test-design/harness/L7-release-harness-development-test-design.md §5・§6。
  * 期待値は literal で持ち、実装の定数から組み立てない。003〜006・008 は workflow が無い間は
@@ -77,11 +77,12 @@ function normalizeCondition(condition: unknown): string {
     .trim();
 }
 
-/** CI 検証専用 (L6 §5.4): asset を外へ出す step (upload / publish / release の作成・push) を検出する。 */
+/** CI 検証専用 (L6 §5.3): asset を外へ出す step (upload / publish / release の作成・push) を検出する。 */
 const PUBLISH_ACTION =
   /upload-artifact|upload-release-asset|action-gh-release|create-release|publish/i;
+/** `git push` は subcommand として検出する (`scripts/git-hooks/pre-push` のような path は数えない)。 */
 const PUBLISH_RUN =
-  /\bgh\s+release\s+(?:create|upload|edit)\b|\bnpm\s+publish\b|\bgit\b[^\n]*\bpush\b|uploads\.github\.com/;
+  /\bgh\s+release\s+(?:create|upload|edit)\b|\bnpm\s+publish\b|\bgit(?:\s+-C\s+\S+)?\s+push\b|uploads\.github\.com/;
 
 function publishesAssets(step: Step): boolean {
   if (step.uses && PUBLISH_ACTION.test(step.uses)) return true;
@@ -237,10 +238,13 @@ describe("issue #2169 precondition: the checks themselves are sound (independent
       "      - run: gh release create v0.2.0-canary.99 out/x.tar.gz",
       "      - run: npm publish",
       "      - run: git -C pack push origin v0.2.0-canary.99",
+      "      - run: git push origin HEAD",
     ]) {
       const findings = structureFindings(`${GOOD_WORKFLOW}\n${publish}`);
       expect(findings.some((f) => f.startsWith("step publishes assets"))).toBe(true);
     }
+    const chmod = `${GOOD_WORKFLOW}\n      - run: git -C pack update-index --chmod=+x -- scripts/git-hooks/pre-push`;
+    expect(structureFindings(chmod)).toEqual([]);
   });
 
   it("each counterexample of 002 is reported", () => {

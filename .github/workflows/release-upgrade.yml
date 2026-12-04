@@ -8,10 +8,10 @@
 # 同じ consumer root をその場で版上げする。
 #
 # - harness-check.yml には混ぜない (Pack 側の障害で全 PR を止めないため、L6 §5.1)。
-# - CI 検証専用で、作った asset は公開しない。upload / publish / release の step を置かない (L6 §5.4)。
+# - CI 検証専用で、作った asset は公開しない。upload / publish / release の step を置かない (L6 §5.3)。
 # - 取得は token なし (Pack は公開 repo)、追加の secret なし、permissions は contents: read だけ。
 # - package を動かす step だけ HOME / USERPROFILE を $RUNNER_TEMP 配下へ向け、合成の privacy denylist を
-#   置く (L6 §5.4)。合成語は文字列の連結で作り、この file 自身が denylist に当たらないようにする。
+#   置く (L6 §5.3)。置くのは test と同じ helper で、合成語はその中で連結して作る (この file に語も path も書かない)。
 # - 終了符号: 取得の失敗 = 2 (再試行するのは取得だけ)、digest の不一致 = 3 (再試行しない)。
 name: release-upgrade
 
@@ -256,9 +256,11 @@ jobs:
           set -euo pipefail
           started=$(date +%s)
           echo "- package step HOME: \`$HOME\` / USERPROFILE: \`$USERPROFILE\`" | tee -a "$GITHUB_STEP_SUMMARY"
-          # 合成の denylist (最低 1 語)。語は連結で作り、この workflow の本文には現れない。
-          mkdir -p "$HOME/.ut-tdd"
-          printf '%s-%s-%s-%s\n' ciupg synthetic denylist probe > "$HOME/.ut-tdd/privacy-denylist.txt"
+          # 合成の denylist (最低 1 語) を、test と同じ helper (tests/support/privacy-denylist-home.ts) で HOME に置く。
+          # 合成語は helper の中で連結して作られ、この workflow には denylist の path も語も書かない (U-PRIVSCAN-016)。
+          helper_url=$(node -e 'console.log(require("node:url").pathToFileURL(process.argv[1]).href)' "$SOURCE_DIR/tests/support/privacy-denylist-home.ts")
+          node --input-type=module -e 'const m = await import(process.argv[1]); m.writeSyntheticPrivacyDenylist(process.argv[2]);' "$helper_url" "$HOME"
+          echo "- 合成 denylist: test の helper で HOME 配下に 1 語" >> "$GITHUB_STEP_SUMMARY"
           pack="$WORK/pack"
           # 出力は logs/ の別名に置く。Pack の祖先 directory に package.json を置くと、builder (esbuild) が読む。
           mkdir -p "$WORK/logs"
