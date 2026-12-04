@@ -214,7 +214,7 @@ describe("issue #2114 Red: derived regeneration (FR-080 / AC-096) 3/3", () => {
     it("(xxv) the aggregate script runs under bash -e, not plain bash", async () => {
       const script =
         'test "$CLASSIFY_RESULT" = "success" && test "$REGEN_RESULT" = "success"\necho done\n';
-      const r = await run({ aggregateRun: `|\n          ${script.replace("\n", "\n          ")}` });
+      const r = await run({ aggregateRun: `|\n          ${script.trimEnd().split("\n").join("\n          ")}\n` });
       expect(r.rules).toEqual([]);
       expect(r.calls.map((c) => c.env)).toEqual([failingEnv, passingEnv]);
       expect(r.calls[0]?.script).toBe(script);
