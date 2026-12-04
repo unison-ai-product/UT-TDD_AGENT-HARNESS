@@ -217,13 +217,18 @@ source の `product/` → Pack repo → asset → consumer とこの repo の ro
 
 **検証の規則** (表が正しいと言える条件。codemod は実行の前にこれを確かめ、1 つでも外れたら何も動かさずに失敗する)
 
+**正規形**: path の各要素を Unicode の単純な小文字化 (JavaScript の `toLowerCase()` 相当) で変換した形を、その path の正規形と呼ぶ。Windows と macOS の既定の checkout は大文字と小文字を区別しないので、正規形が同じ path は同じ場所とみなす。規則 4・5・7 の「同じ」「祖先」「子孫」「存在する」「下」は、**すべて正規形で比べる**。バイト列で比べるのは、規則 3 の `from` の存在の確認と規則 6 の並び順だけである。
+
 1. `base_commit` は 40 桁の小文字 16 進で、origin の `main` の祖先である。
 2. path は POSIX 区切りの repo 相対 path で、先頭の `/`、末尾の `/`、`.` と `..` の要素、空の要素を含まない。
 3. `kind: file` の `from` は、`base_commit` で追跡されている通常の file (blob。symlink と gitlink を除く) である。`kind: dir` の `from` は `base_commit` の tree であり、移動の対象はその下で追跡されている file だけとする (追跡されない file と ignore 対象は動かさない)。
-4. `to` は `base_commit` に存在しない。`to` の祖先の path に、`base_commit` の file (blob) が無い。
-5. 移動の間で path が重ならない。ある move の `from` または `to` が、別の move の `from` または `to` と同じか、その祖先または子孫であってはならない。大文字と小文字だけが違う path も同じものとみなす (Windows の checkout で衝突するため)。
+4. `to` と `base_commit` の tree を正規形で比べ、次の 3 つを満たす。
+   - `to` と正規形が同じ path (blob でも tree でも) が `base_commit` に無い。例: 既存の `README.md` があるとき、`to: README.MD` は不可。
+   - `to` の祖先のどれとも正規形が同じ blob が `base_commit` に無い。例: 既存の `README.md` があるとき、`to: README.MD/child.json` は不可。
+   - `to` の祖先と正規形が同じ tree が `base_commit` にあるなら、その祖先は既存の tree とバイト列でも一致する (大文字小文字だけ違う兄弟の dir を作らない)。例: 既存の `docs/` があるとき、`to: Docs/x.json` は不可。
+5. 移動の間で path が重ならない。ある move の `from` または `to` が、別の move の `from` または `to` と、正規形で同じか、その祖先または子孫であってはならない。
 6. `moves` は空ではなく、`from` のバイト列の昇順に並び、重複が無い。
-7. `from` と `to` のどちらにも、`.git`、`.ut-tdd/`、`.claude/`、`.codex/`、`.github/` とその下を指定しない (生成物と実行状態。§3.1 の ▲ と ●)。表の file 自身も移動の対象に含めない。
+7. `from` と `to` のどちらも、正規形で `.git`、`.ut-tdd`、`.claude`、`.codex`、`.github` のどれかと同じか、その下であってはならない (生成物と実行状態。§3.1 の ▲ と ●)。例: `to: .GITHUB/review.json` は不可。表の file 自身も、正規形で比べて移動の対象に含めない。
 
 **置き場**
 
