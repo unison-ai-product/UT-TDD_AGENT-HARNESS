@@ -222,10 +222,11 @@ source の `product/` → Pack repo → asset → consumer とこの repo の ro
 1. `base_commit` は 40 桁の小文字 16 進で、origin の `main` の祖先である。
 2. path は POSIX 区切りの repo 相対 path で、先頭の `/`、末尾の `/`、`.` と `..` の要素、空の要素を含まない。
 3. `kind: file` の `from` は、`base_commit` で追跡されている通常の file (blob。symlink と gitlink を除く) である。`kind: dir` の `from` は `base_commit` の tree であり、移動の対象はその下で追跡されている file だけとする (追跡されない file と ignore 対象は動かさない)。
-4. `to` と `base_commit` の tree を正規形で比べ、次の 3 つを満たす。
+4. `to` を `base_commit` の tree と、また表の move 同士で正規形で比べ、次の 4 つを満たす。
    - `to` と正規形が同じ path (blob でも tree でも) が `base_commit` に無い。例: 既存の `README.md` があるとき、`to: README.MD` は不可。
    - `to` の祖先のどれとも正規形が同じ blob が `base_commit` に無い。例: 既存の `README.md` があるとき、`to: README.MD/child.json` は不可。
    - `to` の祖先と正規形が同じ tree が `base_commit` にあるなら、その祖先は既存の tree とバイト列でも一致する (大文字小文字だけ違う兄弟の dir を作らない)。例: 既存の `docs/` があるとき、`to: Docs/x.json` は不可。
+   - 表の**すべての** move の `to` と、その祖先 (move が暗黙に新しく作る dir を含む) を 1 つの集合に集める。その集合の中で正規形が同じ 2 つの path は、バイト列でも一致する。上の 3 つは `base_commit` の既存 tree だけを見るので、新しく作る共有の祖先同士の衝突を排除できないためである。例: 1 件目の `to` が `product/Parts/templates/prompts`、2 件目の `to` が `product/parts/templates/state/vmodel.json` のとき、`product/Parts` と `product/parts` は正規形が同じでバイト列が違うので不可 (Linux では別の tree、Windows では同じ dir になり、期待 tree が OS で一致しない)。
 5. 移動の間で path が重ならない。ある move の `from` または `to` が、別の move の `from` または `to` と、正規形で同じか、その祖先または子孫であってはならない。
 6. `moves` は空ではなく、`from` のバイト列の昇順に並び、重複が無い。
 7. `from` と `to` のどちらも、正規形で `.git`、`.ut-tdd`、`.claude`、`.codex`、`.github` のどれかと同じか、その下であってはならない (生成物と実行状態。§3.1 の ▲ と ●)。例: `to: .GITHUB/review.json` は不可。表の file 自身も、正規形で比べて移動の対象に含めない。
