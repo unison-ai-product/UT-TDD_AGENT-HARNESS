@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { posix, win32 } from "node:path";
 import { pathToFileURL } from "node:url";
 import { evaluateE4ToolObservations } from "../src/acceptance/e4-tool-observations.ts";
-import { createStartReservation, phaseManifestFailure, readPhaseReceipts, reservePhaseEvidence, validateEvidenceRoot } from "./at-canary-upgrade-005-evidence.mjs";
+import { createStartReservation, phaseManifestFailure, readPhaseReceipts, reservePhaseEvidence, validateEvidenceRoot } from "../src/acceptance/e4-phase-evidence.ts";
 
 const PHASES = ["before", "cold", "warm1", "warm2"];
 const SHA256 = /^[a-f0-9]{64}$/;
