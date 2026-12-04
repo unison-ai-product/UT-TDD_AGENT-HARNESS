@@ -11,7 +11,7 @@ created: 2026-12-04
 issue: 481
 ---
 
-> **L6 contract marker**: `RECORD_ROOTS`、`collectRecordInventory(input, fs)`、`readRecordSchemaSnapshot(input, fs)`、`checkRecordSchemaBeforeSwitch(input, gate)`、`buildRollbackGateInput(input)` は unit-test-granularity contract である (未実装の目標契約。実装は本書の凍結後)。置き場は `src/records/record-inventory.ts` (列挙と snapshot の adapter) と、`src/setup/consumer-node-runtime.ts` の install の port 列への 1 か所の差し込み。判定そのものは `record-schema-compat.md` の `startUpgrade` / `startRollback` を呼ぶだけで、本書は二重に定義しない。oracle は `docs/test-design/harness/L7-record-schema-update-gate-test-design.md` の候補 ID `CANDIDATE-U-RSUPG-001`〜 が固定する。
+> **L6 contract marker**: `RECORD_ROOTS`、`collectRecordInventory(input, fs)`、`readRecordSchemaSnapshot(input, fs)`、`publishRecordSchemaSnapshot(snapshot, fs)`、`checkRecordSchemaBeforeSwitch(input, gate)`、`buildRollbackGateInput(input)` は unit-test-granularity contract である (未実装の目標契約。実装は本書の凍結後)。置き場は `src/records/record-inventory.ts` (列挙と snapshot の adapter) と、`src/setup/consumer-node-runtime.ts` の install の port 列への 1 か所の差し込み。判定そのものは `record-schema-compat.md` の `startUpgrade` / `startRollback` を呼ぶだけで、本書は二重に定義しない。oracle は `docs/test-design/harness/L7-record-schema-update-gate-test-design.md` の候補 ID `CANDIDATE-U-RSUPG-001`〜 が固定する。
 
 # 記録の版互換の検査を consumer の更新機構へ配線する — 関数設計 (issue #481、UTV4-FR-079 / UTV4-AC-095 (d)(e))
 
@@ -49,10 +49,10 @@ issue: 481
 | rollback 経路で使う関数 | #481 の rollback は `startRollback` を唯一の入口として呼ぶ。`target` は戻り先の generation の snapshot (§5)、`backups` は #481 の退避の一覧 | 退避から戻せる範囲を示せるのは `startRollback` だけ (AC-095 (e)) |
 | 記録の列挙 | `RECORD_ROOTS` (consumer root から見た相対 directory の一覧) の下にある**全ての entry** を数える。初期値は空。family を登録簿に載せる PR が、その family の記録の置き場を同じ PR で `RECORD_ROOTS` に足す | 既存の envelope の無い記録を数えると、全ての版上げが `envelope-missing` で止まる。置き場を宣言した family だけを数え、宣言の外を数えない |
 | 列挙の起点 | 実行中のコードの `RECORD_ROOTS` と、現在 active な generation の snapshot (§5) の `record_roots` の**和集合** | 旧い版へ戻すとき、戻り先のコードは新しい family の置き場を知らない。現在の generation が宣言した置き場も数えないと、新しい記録が列挙から漏れ、「記録 0 件は通る」で黙って通る |
-| snapshot | 切り替えに成功したら、その generation が使った登録簿と `RECORD_ROOTS` を `<runtime_root>/record-schema/<generation_id>.json` に残す。bundle の外に置く | 実測 2。rollback 経路と、次の setup の列挙の起点に使う |
-| snapshot が無い generation | 「宣言なし」(file が無い) は空の登録簿 `{ "registry_revision": 1, "families": [] }` と空の `record_roots` とみなす。「宣言あり、壊れている」(parse できない、形が違う、`validateSchemaRegistry` の finding がある、`generation_id` が path と違う) は fail-close | 配線より前の版 (canary.14 以前) は snapshot を持たない。一律に fail-close にすると旧版からの版上げ (roadmap canary.16 の出口) が壊れる。空とみなしても、列挙の起点が和集合なので新しい記録は `family-removed` / `family-absent-in-target` で止まる |
+| snapshot | その generation が使う登録簿と `RECORD_ROOTS` を `<runtime_root>/record-schema/<generation_id>.json` に置く。bundle の外に置く。**active pointer の切り替えの前に**耐久化して公開する (§4 手順 5)。公開に失敗したら切り替えない | 実測 2。rollback 経路と、次の setup の列挙の起点に使う。切り替えの後に公開すると、公開に失敗した generation が snapshot を持たないまま active になり、次の setup がそれを「宣言なし」(空) と区別できず、その generation の置き場の記録が和集合から漏れる (r1 [P1]) |
+| snapshot が無い generation | 「宣言なし」(file が無い) は空の登録簿 `{ "registry_revision": 1, "families": [] }` と空の `record_roots` とみなす。「宣言あり、壊れている」(parse できない、形が違う、`validateSchemaRegistry` の finding がある、`generation_id` が path と違う) は fail-close | 配線を持つ版は切り替えの前に必ず snapshot を公開する (上の行) ので、active な generation に snapshot が無いのは、配線より前の版 (canary.14 以前) の generation だけである。配線より前の版は snapshot を持たない。一律に fail-close にすると旧版からの版上げ (roadmap canary.16 の出口) が壊れる。空とみなしても、列挙の起点が和集合なので新しい記録は `family-removed` / `family-absent-in-target` で止まる |
 | 拒否の符号 | setup 経路の拒否は新しい符号 `consumer_runtime_record_schema_incompatible` とし、`startUpgrade` の findings をそのまま結果と stderr に載せる。exit は非 0 | 既存の検証失敗の符号 (asset・digest・launcher) とは原因が違い、利用者がすべきこと (記録の移行・退避) も違う。`consumer-runtime-update.md` §9 決定 b は版上げの入口の符号の話で、記録の版は対象外だった |
-| 同じ版の再実行 | `already-installed` の経路では検査しない (切り替えが無い)。snapshot が無ければ作る (回復) | `consumer-runtime-update.md` §3 手順 6 と同じ。変更の無い再実行を止めない |
+| 同じ版の再実行 | `already-installed` の経路では検査しない (切り替えが無い)。snapshot が無ければ作る (回復。実行中のコードとその generation は同じ版なので、作る内容は切り替えのときと同じ) | `consumer-runtime-update.md` §3 手順 6 と同じ。変更の無い再実行を止めない |
 
 ## 4. setup 経路の流れ
 
@@ -63,7 +63,11 @@ issue: 481
    3. `startUpgrade({ next: 実行中の登録簿, installed }, gate)` を呼ぶ。
 3. 許可が記録されなければ、lock を外して終わる。consumer tree (`.ut-tdd/runtime/` を含む) は実行前と byte 同一で、staging の directory も作られない。
 4. 許可が記録されたら、`createPrivateStaging` 以降を従来どおり進める。
-5. `verifyActiveBundle` と reconcile が成功した後、`<runtime_root>/record-schema/<generation_id>.json` を同じ directory の一時ファイル + rename で公開する。この書き込みの失敗は、pointer が新しい generation を指したままで `consumer_runtime_indeterminate` とする (`consumer-runtime-update.md` §3.2 の設定の移行と同じ扱い。旧版への巻き戻しは試みない)。
+5. `sealActivationBundle` の後、`atomicRenameActivePointerCAS` の前に、port `publishRecordSchemaSnapshot` で `<runtime_root>/record-schema/<generation_id>.json` を公開する。同じ directory の一時ファイルに書いて fsync し、rename し、directory を fsync する。
+   - 同じ path に snapshot がすでにある (保持していた generation へ戻す場合) とき、bytes が今回の内容と同一なら書かずに進む。違うなら `consumer_runtime_record_schema_incompatible` (`record-schema-snapshot-invalid`) で終わる。この既存の file は片付けの対象にしない。
+   - 公開の失敗 (一時ファイルの書き込み・fsync・rename の失敗) は、pointer を切り替える前の失敗として扱う。`consumer-runtime-update.md` §4 と同じく、旧 pointer と mode を保ち、新 bundle と、本 port が作った snapshot と一時ファイルを片付けて非 0 で終わる。tree は実行前と同一である。片付けの失敗は `consumer_runtime_indeterminate`。
+   - `atomicRenameActivePointerCAS` が rename の前に失敗したときも、本 port が作った snapshot を新 bundle と一緒に片付ける。
+   - したがって、配線を持つ版の generation が snapshot 無しで active になることはない。
 
 ## 5. snapshot
 
@@ -82,9 +86,9 @@ issue: 481
 
 ## 6. 記録の列挙 (`collectRecordInventory`)
 
-- 各 root の下を再帰的にたどり、全 entry を consumer root からの相対 path (区切りは `/`) で `allRecordPaths` に入れる。root 自体が無いときは 0 件。root が directory でないときは、その root を `allRecordPaths` に入れる (下の規則で `records` に入らず、`upgrade-inventory-incomplete` で止まる)。
+- 各 root の下を再帰的にたどる。**通常の directory (symlink でない directory) は走査専用で、`allRecordPaths` にも `records` にも入れない** (中身だけをたどる。空の directory は何も足さない)。directory 以外の全 entry を consumer root からの相対 path (区切りは `/`) で `allRecordPaths` に入れる。root 自体が無いときは 0 件。root が通常の directory でない (file・symlink など) ときは、その root を `allRecordPaths` に入れる (下の規則で `records` に入らず、`upgrade-inventory-incomplete` で止まる)。
 - 通常の file で、拡張子が `.json` で、JSON の object として読め、最上位の `schema_id` が string のものだけを `records` に入れる。`schema_revision` は正の整数ならその値、そうでなければ `null`。
-- `schema_id` が無い・string でない `.json`、`.json` 以外の file、symlink、directory 以外の特殊な entry は `records` に入れない。`allRecordPaths` には入るので、`startUpgrade` が `upgrade-inventory-incomplete` で止める (標本で通さない、`record-schema-compat.md` §2「全記録」)。
+- `schema_id` が無い・string でない `.json`、`.json` 以外の file、symlink (directory を指すものを含む。たどらない)、その他の特殊な entry は `records` に入れない。`allRecordPaths` には入るので、`startUpgrade` が `upgrade-inventory-incomplete` で止める (標本で通さない、`record-schema-compat.md` §2「全記録」)。
 - 並び順は path の code point 昇順。file の読み取りは注入した `fs` だけで行う。
 
 ## 7. rollback 経路の契約 (#481)
@@ -103,6 +107,7 @@ issue: 481
 | `RECORD_ROOTS` | `readonly string[]` | 実行中のコードが宣言する記録の置き場。初期値は空 |
 | `collectRecordInventory` | `(input: { consumerRoot: string; roots: readonly string[] }, fs: InventoryFs) => Inventory` | §6 |
 | `readRecordSchemaSnapshot` | `(input: { runtimeRoot: string; generationId: string }, fs: SnapshotFs) => SnapshotRead` | §5 |
+| `publishRecordSchemaSnapshot` (port) | `(snapshot, fs) => { created: boolean }` | §4 手順 5。`created` は本 port が file を作ったか (片付けの対象か) |
 | `checkRecordSchemaBeforeSwitch` | `(input: { executingRegistry: SchemaRegistry; executingRoots: readonly string[]; activeSnapshot: SnapshotRead; consumerRoot: string }, deps: { fs: InventoryFs; gate: { proceed: (decision: UpgradeDecision) => void } }) => UpgradeDecision` | §4 手順 2。`invalid` の snapshot では `startUpgrade` を呼ばず、`{ allowStart: false, findings: [record-schema-snapshot-invalid] }` を返す |
 | `buildRollbackGateInput` | §7 | §7 |
 
