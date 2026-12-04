@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { posix, win32 } from "node:path";
 import { pathToFileURL } from "node:url";
 import { evaluateE4ToolObservations } from "../src/acceptance/e4-tool-observations.ts";
-import { phaseManifestFailure, readPhaseReceipts, reservePhaseEvidence, validateEvidenceRoot } from "./at-canary-upgrade-005-evidence.mjs";
+import { createStartReservation, phaseManifestFailure, readPhaseReceipts, reservePhaseEvidence, validateEvidenceRoot } from "./at-canary-upgrade-005-evidence.mjs";
 
 const PHASES = ["before", "cold", "warm1", "warm2"];
 const SHA256 = /^[a-f0-9]{64}$/;
@@ -386,10 +386,13 @@ export async function runAt005Cli(args, deps, streams = process) {
   } catch {
     return fail("E4 config evidence root is invalid.");
   }
-  if (["reserveStart", "runHost", "upgrade"].some((key) => typeof deps?.[key] !== "function")) {
+  if (["runHost", "upgrade"].some((key) => typeof deps?.[key] !== "function")) {
     return fail(disconnected);
   }
-  const result = await runAt005Phases(config, deps);
+  const result = await runAt005Phases(config, {
+    ...deps,
+    reserveStart: deps.reserveStart ?? createStartReservation(config.evidenceRoot, PHASES),
+  });
   streams.stdout.write(`${JSON.stringify(result)}\n`);
   return result.ok ? 0 : 1;
 }

@@ -249,7 +249,8 @@ describe("CANDIDATE-U-HFACC-024: E4 receipt readback fixtures", () => {
       installReceiptWritingHost(fixture, root, { kind: "none" });
       const stdout: string[] = [];
       const stderr: string[] = [];
-      const exitCode = await runner.runAt005Cli(["--config", config], fixture.deps, {
+      const ports = { runHost: fixture.deps.runHost, upgrade: fixture.deps.upgrade };
+      const exitCode = await runner.runAt005Cli(["--config", config], ports, {
         stdout: { write: (value) => void stdout.push(value) },
         stderr: { write: (value) => void stderr.push(value) },
       });
@@ -257,6 +258,28 @@ describe("CANDIDATE-U-HFACC-024: E4 receipt readback fixtures", () => {
       expect(stderr).toEqual([]);
       expect(stdout).toHaveLength(1);
       expect(JSON.parse(stdout[0]).evidence.runs).toHaveLength(4);
+      const reservationDir = readdirSync(root).find((name) => name.startsWith("reservations-"));
+      expect(typeof reservationDir).toBe("string");
+      const retry: string[] = [];
+      const retryCode = await runner.runAt005Cli(
+        ["--config", config],
+        {
+          ...ports,
+          runHost: async () => {
+            throw new Error("a previously reserved run must not launch another host");
+          },
+        },
+        { stdout: { write: (value) => void retry.push(value) }, stderr: { write: () => {} } },
+      );
+      expect(retryCode).toBe(1);
+      expect(retry).toHaveLength(1);
+      expect(JSON.parse(retry[0]).failures).toEqual(["start_reservation_failed:before"]);
+      expect(readdirSync(join(root, reservationDir ?? ""))).toEqual([
+        "1.json",
+        "2.json",
+        "3.json",
+        "4.json",
+      ]);
     } finally {
       removeTestTree(root);
     }

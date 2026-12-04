@@ -1,4 +1,5 @@
-import { lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
+import { closeSync, fsyncSync, lstatSync, openSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { EXPECTED_OPERATIONS } from "../src/acceptance/cli-session-evidence.ts";
 
@@ -14,6 +15,33 @@ export function validateEvidenceRoot(root) {
     throw new Error("invalid evidence root");
   }
   return canonical;
+}
+
+export function createStartReservation(root, phases) {
+  const canonical = validateEvidenceRoot(root);
+  return ({ runId, os, phase }) => {
+    const ordinal = phases.indexOf(phase) + 1;
+    if (ordinal === 0) return 0;
+    const key = createHash("sha256").update(JSON.stringify([runId, os])).digest("hex");
+    const directory = join(canonical, `reservations-${key}`);
+    if (ordinal === 1) {
+      mkdirSync(directory);
+    } else if (
+      !lstatSync(directory).isDirectory() ||
+      relative(directory, realpathSync(directory)) !== "" ||
+      !lstatSync(join(directory, `${ordinal - 1}.json`)).isFile()
+    ) {
+      return 0;
+    }
+    const fd = openSync(join(directory, `${ordinal}.json`), "wx");
+    try {
+      writeFileSync(fd, JSON.stringify({ runId, os, phase, ordinal }));
+      fsyncSync(fd);
+    } finally {
+      closeSync(fd);
+    }
+    return ordinal;
+  };
 }
 
 export function reservePhaseEvidence(root, { runId, os, phase }) {
