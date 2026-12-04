@@ -7,6 +7,7 @@ import {
   readdirSync,
   readFileSync,
   realpathSync,
+  unlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -144,6 +145,7 @@ function installReceiptWritingHost(
       manifest?.runId === fixture.options.runId &&
       manifest?.os === fixture.options.os &&
       manifest?.phase === request.phase &&
+      hooksPath !== undefined &&
       typeof manifest?.evidenceDir === "string" &&
       relative(hooksPath, manifest.evidenceDir) === "";
     observedManifests.push({ phase: request.phase, path: manifestPath, valid, empty: hooksEmpty });
@@ -366,6 +368,45 @@ describe("CANDIDATE-U-HFACC-024: E4 receipt readback fixtures", () => {
       }
     } finally {
       removeTestTree(evidenceRoot);
+    }
+  });
+
+  it.each([
+    ["missing", "e4_run_missing:warm1"],
+    ["json", "e4_run_invalid:warm1:json"],
+    ["field", "e4_run_invalid:warm1:runId"],
+    ["reservation", "e4_run_reservation_mismatch:warm1:runId"],
+  ])("classifies a %s manifest after the host returns", async (mutation, failure) => {
+    const root = mkdtempSync(join(tmpdir(), "ut-e4-manifest-mutation-"));
+    try {
+      const fixture = makeAt005Fixture();
+      const physical = installReceiptWritingHost(fixture, root, { kind: "none" });
+      const runHost = fixture.deps.runHost;
+      fixture.deps.runHost = async (request) => {
+        const host = await runHost(request);
+        if (request.phase !== "warm1") return host;
+        const path = physical.observedManifests.at(-1)?.path;
+        if (!path) throw new Error("warm1 manifest required");
+        if (mutation === "missing") {
+          unlinkSync(path);
+        } else if (mutation === "json") {
+          writeFileSync(path, "{");
+        } else {
+          const manifest = JSON.parse(readFileSync(path, "utf8"));
+          manifest.runId = mutation === "field" ? null : "different-run";
+          writeFileSync(path, JSON.stringify(manifest));
+        }
+        return host;
+      };
+      const result = await runner.runAt005Phases(
+        { ...fixture.options, evidenceRoot: root },
+        fixture.deps,
+      );
+      expect(result.ok).toBe(false);
+      expect(result.failures).toEqual([failure]);
+      expect(result.evidence.runs.map(({ phase }) => phase)).toEqual(["before", "cold", "warm1"]);
+    } finally {
+      removeTestTree(root);
     }
   });
 
