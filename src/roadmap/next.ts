@@ -161,7 +161,7 @@ function excludeReason(
 }
 
 /** PR の本文から参照する Issue 番号を読む (code fence の中と `>` の引用行は読まない)。 */
-function referencedIssues(pr: PrSnapshot): number[] {
+export function referencedIssues(pr: PrSnapshot): number[] {
   const refs = new Set<number>(pr.closingIssues);
   let fenced = false;
   for (const line of pr.body.split(/\r?\n/)) {
