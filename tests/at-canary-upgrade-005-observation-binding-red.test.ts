@@ -136,32 +136,44 @@ describe("CANDIDATE-U-HFACC-024: bind E4 receipt to host observations", () => {
     }
   });
 
-  it.each([
-    "outside process interval",
-    "inconsistent duration",
-  ])("rejects a receipt with %s timing", async (mutation) => {
+  async function expectTimingRejection(
+    field: "startedAt" | "endedAt" | "elapsedMs",
+    mutate: Parameters<typeof mutateWarm1Receipt>[3],
+  ) {
     const root = mkdtempSync(join(tmpdir(), "ut-e4-receipt-timing-"));
     try {
       const fixture = makeAt005Fixture();
       const physical = installReceiptWritingHost(fixture, root, { kind: "none" });
-      mutateWarm1Receipt(fixture, physical, "warm1-tool-1", (row, host) => {
-        if (mutation === "outside process interval") {
-          row.startedAt = host.process.startedAt - 1;
-          row.elapsedMs = Number(row.endedAt) - Number(row.startedAt);
-        } else {
-          row.elapsedMs = Number(row.elapsedMs) + 1;
-        }
-      });
-
+      mutateWarm1Receipt(fixture, physical, "warm1-tool-1", mutate);
       const result = await runner.runAt005Phases(
         { ...fixture.options, evidenceRoot: root },
         fixture.deps,
       );
       expect(result.ok).toBe(false);
-      expect(result.failures.length).toBeGreaterThan(0);
+      expect(result.failures).toEqual([`guard_receipt_invalid:warm1:warm1-tool-1:${field}`]);
     } finally {
       removeTestTree(root);
     }
+  }
+
+  it.fails("classifies receipt start before the host process as invalid", async () => {
+    await expectTimingRejection("startedAt", (row, host) => {
+      row.startedAt = host.process.startedAt - 1;
+      row.elapsedMs = Number(row.endedAt) - Number(row.startedAt);
+    });
+  });
+
+  it.fails("classifies receipt end after the host process as invalid", async () => {
+    await expectTimingRejection("endedAt", (row, host) => {
+      row.endedAt = host.process.endedAt + 1;
+      row.elapsedMs = Number(row.endedAt) - Number(row.startedAt);
+    });
+  });
+
+  it("classifies an inconsistent receipt duration as invalid", async () => {
+    await expectTimingRejection("elapsedMs", (row) => {
+      row.elapsedMs = Number(row.elapsedMs) + 1;
+    });
   });
 
   it.each([
@@ -183,7 +195,7 @@ describe("CANDIDATE-U-HFACC-024: bind E4 receipt to host observations", () => {
         fixture.deps,
       );
       expect(result.ok).toBe(false);
-      expect(result.failures).toContain(`guard_result_mismatch:warm1:${toolUseId}:message`);
+      expect(result.failures).toEqual([`guard_result_mismatch:warm1:${toolUseId}:message`]);
     } finally {
       removeTestTree(root);
     }
