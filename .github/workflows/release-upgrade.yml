@@ -304,7 +304,14 @@ jobs:
           DIAG
           preload=$(node -e 'console.log(require("node:url").pathToFileURL(process.argv[1]).href)' "$WORK/bin/diag-preload.mjs")
           mkdir -p "$WORK/diag-assets"
-          (cd "$WORK/pack" && node --import "$preload" "$SOURCE_DIR/src/cli.ts" distribution package --tag "$CURRENT_TAG" --out "$WORK/diag-assets" --json 2>&1 | grep -v '^ *"' | tail -n 120)
+          (cd "$WORK/pack" && node --import "$preload" "$SOURCE_DIR/src/cli.ts" distribution package --tag "$CURRENT_TAG" --out "$WORK/diag-assets" --json 2>&1 | tail -n 200)
+          # package と同じ置き方 (Pack の隣の scratch、tag の shared clone、npm ci、builder) を単独で再現する。
+          scratch="$WORK/.ut-tdd-consumer-runtime-package-diag"
+          git clone --quiet --shared --no-checkout "$WORK/pack" "$scratch/source"
+          git -C "$scratch/source" checkout --quiet --detach "$CURRENT_TAG"
+          (cd "$scratch/source" && npm ci --no-audit --no-fund > "$WORK/diag-npm.log" 2>&1; echo "npm ci exit=$?"; tail -n 5 "$WORK/diag-npm.log"; ls node_modules/@esbuild || true)
+          mkdir -p "$scratch/generation/dist/node-generations/.staging-diag"
+          (cd "$scratch/source" && UT_TDD_REPO_ROOT="$scratch/source" node scripts/build-node.mjs "$scratch/generation/dist/node-generations/.staging-diag/ut-tdd.mjs" "$scratch/generation/dist/node-generations/.staging-diag/ut-tdd.mjs.metafile.json" > "$WORK/diag-builder.log" 2>&1; echo "builder exit=$?"; tail -c 6000 "$WORK/diag-builder.log"; ls -l "$scratch/generation/dist/node-generations/.staging-diag" || true)
           exit 0
 
       - name: in-place の版上げ (同じ consumer root、削除も clone のやり直しもしない)
