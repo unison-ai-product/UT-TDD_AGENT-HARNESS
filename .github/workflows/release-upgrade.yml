@@ -256,10 +256,9 @@ jobs:
           set -euo pipefail
           started=$(date +%s)
           echo "- package step HOME: \`$HOME\` / USERPROFILE: \`$USERPROFILE\`" | tee -a "$GITHUB_STEP_SUMMARY"
-          # 合成の denylist (最低 1 語) を、test と同じ helper (tests/support/privacy-denylist-home.ts) で HOME に置く。
-          # 合成語は helper の中で連結して作られ、この workflow には denylist の path も語も書かない (U-PRIVSCAN-016)。
-          helper_url=$(node -e 'console.log(require("node:url").pathToFileURL(process.argv[1]).href)' "$SOURCE_DIR/tests/support/privacy-denylist-home.ts")
-          node --input-type=module -e 'const m = await import(process.argv[1]); m.writeSyntheticPrivacyDenylist(process.argv[2]);' "$helper_url" "$HOME"
+          # 合成の denylist (最低 1 語) を HOME に置く。置くのは test と同じ helper で、合成語はその中で連結して
+          # 作られる。この workflow には denylist の path も語も書かない (U-PRIVSCAN-016)。
+          node tests/support/release-upgrade-ci-home.ts "$HOME"
           echo "- 合成 denylist: test の helper で HOME 配下に 1 語" >> "$GITHUB_STEP_SUMMARY"
           pack="$WORK/pack"
           # 出力は logs/ の別名に置く。Pack の祖先 directory に package.json を置くと、builder (esbuild) が読む。
