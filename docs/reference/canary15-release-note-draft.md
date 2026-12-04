@@ -27,7 +27,7 @@
 |---|---|---|---|
 | AC-095 (FR-079) | 記録の版互換 (a)〜(e) | Green の PR が無い (設計と Red のみ main にある) | `<TBD:合格 / 部分合格 / 未達>` |
 | (出口外) 再編のリハーサル | canary.15 の出口外 (#2196 の PO 決定 C')。工程④の凍結の入口条件へ移った | - | 対象外 |
-| AC-084 slice B (FR-071) | CI での canary.10 からの in-place 版上げ | #2233 が open で CI が fail。未達 | `<TBD:合格 / 未達 (canary.16 へ送る)>` |
+| AC-084 slice B (FR-071) | CI での canary.10 からの in-place 版上げ | #2233 が open で CI が fail (両 OS の release-upgrade)。12/4 中に両 OS で green でなければ未達 | `<TBD:12/4 中に Linux と Windows の両方で green なら合格。それ以外は「未達、CI 上の実行は未検証」で canary.16 へ送る>` |
 | AC-098 (FR-082) | `ut-tdd roadmap next` | #2228 (slice 1) は merge 済み。取得の層は未実装。部分 | `<TBD:合格 / 部分合格>` |
 | AC-077 G2 (FR-064) | 実 CI での 021 / 022 | #2179 に対応する PR が無い。未達 | `<TBD:合格 / 未達>` |
 | AC-096 の CI step (FR-080) | `regenerate --check` の CI での fail | #2230 (設計) と #2232 (配線) が open | `<TBD:合格 / 部分合格>` |
@@ -47,7 +47,7 @@
 
 - CI で canary.10 から現行への in-place の版上げを検査する workflow (`release-upgrade.yml`) です。実測 (#2229) は merge 済みです。
 - workflow 本体: `<TBD:#2233 の merge commit。2026-12-04 時点で open かつ CI が fail>`。CIUPG-001 の期待 Red (#2216) と CIUPG-006 の oracle 改訂 (#2231): merge 済み (`e5e3a38615bc516c28dedb2ab75546378e38439e`)
-- **公開する head で CI の in-place 版上げが成功していなければ「未検証」とし、canary.16 へ送ります (PO 決定済み、README 版2.12)。**
+- **PO 決定 (#530 の 2026-12-04 午後のコメント、README 版2.14) のとおり、2026-12-04 中に Linux と Windows の両方で green にならなければ、canary.15 では「未達、CI 上の実行は未検証」と記録し、出口を canary.16 に移します。12/4 中に両 OS で green になった場合だけ、canary.15 で合格とします。期限後 (12/5 以降) に green になっても、canary.15 の合格とは書きません。**
 
 ### 次の作業の選定 (FR-082 / AC-098、#2082 / #2151 / #2125)
 
@@ -72,7 +72,7 @@
 
 ### 再編のリハーサル (#2196): canary.15 の出口外
 
-- canary.15 の出口外 (#2196 の PO 決定 C')。工程④の凍結の入口条件に移りました (README 版2.14、#2243)。
+- canary.15 の出口外 (#2196 の PO 決定 C')。工程④の凍結の入口条件に移りました (README 版2.14、#2243 は merge 済み)。
 
 ## 未検証
 
