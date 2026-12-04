@@ -508,7 +508,10 @@ describe("CANDIDATE-U-HFACC-024: E4 receipt readback fixtures", () => {
     }
   });
 
-  it("reports the observed ID when one fixed slot has the wrong tool name", async () => {
+  it.each([
+    ["wrong tool", "e4_operation_mismatch:warm1:edit_allow:warm1-tool-1"],
+    ["unrelated tool", "e4_operation_missing:warm1:edit_allow"],
+  ])("classifies %s independently of the missing slot", async (mutation, failure) => {
     const root = mkdtempSync(join(tmpdir(), "ut-e4-slot-mismatch-"));
     try {
       const fixture = makeAt005Fixture();
@@ -523,7 +526,9 @@ describe("CANDIDATE-U-HFACC-024: E4 receipt readback fixtures", () => {
           .map((line) => {
             const event = JSON.parse(line);
             for (const block of event.message?.content ?? []) {
-              if (block.type === "tool_use" && block.id === "warm1-tool-1") block.name = "Read";
+              if (block.type !== "tool_use" || block.id !== "warm1-tool-1") continue;
+              block.name = "Read";
+              if (mutation === "unrelated tool") block.input = { file_path: "C:/unrelated.txt" };
             }
             return JSON.stringify(event);
           })
@@ -535,7 +540,7 @@ describe("CANDIDATE-U-HFACC-024: E4 receipt readback fixtures", () => {
         fixture.deps,
       );
       expect(result.ok).toBe(false);
-      expect(result.failures).toEqual(["e4_operation_mismatch:warm1:edit_allow:warm1-tool-1"]);
+      expect(result.failures).toEqual([failure]);
     } finally {
       removeTestTree(root);
     }

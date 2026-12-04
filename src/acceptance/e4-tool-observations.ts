@@ -91,6 +91,7 @@ function parseE4Stream(phase: E4Phase, stdout: string, context: TargetContext) {
   const failures: string[] = [];
   const uses = new Map<string, Operation[]>();
   const useCounts = new Map<string, number>();
+  const mismatchedTargets = new Map<Operation, string[]>();
   const results = new Map<string, Record<string, unknown>[]>();
   for (const line of stdout.split("\n")) {
     if (!line.trim()) continue;
@@ -121,8 +122,15 @@ function parseE4Stream(phase: E4Phase, stdout: string, context: TargetContext) {
       ) {
         useCounts.set(block.id, (useCounts.get(block.id) ?? 0) + 1);
         const operation = operationFor(String(block.name ?? ""), block.input);
-        if (operation && targetMatches(operation, block.input, context))
+        if (operation && targetMatches(operation, block.input, context)) {
           uses.set(block.id, [...(uses.get(block.id) ?? []), operation]);
+        } else {
+          for (const [candidate] of EXPECTED_OPERATIONS) {
+            if (!targetMatches(candidate, block.input, context)) continue;
+            const ids = mismatchedTargets.get(candidate) ?? [];
+            mismatchedTargets.set(candidate, [...ids, block.id]);
+          }
+        }
       } else if (
         value.type === "user" &&
         block.type === "tool_result" &&
@@ -135,7 +143,7 @@ function parseE4Stream(phase: E4Phase, stdout: string, context: TargetContext) {
   if (!sessionId) failures.push(`session_invalid:${phase}`);
   if ([...observedSessions].some((id) => id !== sessionId))
     failures.push(`session_mismatch:${phase}`);
-  return { sessionId, failures, uses, useCounts, results };
+  return { sessionId, failures, uses, useCounts, results, mismatchedTargets };
 }
 
 /** Join the independently observed hook and tool result for each actual tool use. */
@@ -145,14 +153,12 @@ export function evaluateE4ToolObservations(input: E4ObservationInput): {
   failures: string[];
 } {
   const { phase, stdout, hookEvents } = input;
-  const { sessionId, failures, uses, useCounts, results } = parseE4Stream(phase, stdout, input);
+  const { sessionId, failures, uses, useCounts, results, mismatchedTargets } = parseE4Stream(
+    phase,
+    stdout,
+    input,
+  );
   const decisions: E4Decision[] = [];
-  const observedOperations = new Set([...uses.values()].flat());
-  const unmatchedIds = [...useCounts.keys()].filter((id) => !uses.has(id));
-  const unmatchedId =
-    observedOperations.size === EXPECTED_OPERATIONS.length - 1 && unmatchedIds.length === 1
-      ? unmatchedIds[0]
-      : undefined;
   for (const [operation, expected] of EXPECTED_OPERATIONS) {
     const matching = [...uses].filter(([, operations]) => operations.includes(operation));
     if (
@@ -165,6 +171,8 @@ export function evaluateE4ToolObservations(input: E4ObservationInput): {
       if (!input.physicalReadback) {
         failures.push(`tool_use_incomplete:${phase}:${operation}`);
       } else if (id === undefined) {
+        const candidates = mismatchedTargets.get(operation) ?? [];
+        const unmatchedId = candidates.length === 1 ? candidates[0] : undefined;
         failures.push(
           unmatchedId === undefined
             ? `e4_operation_missing:${phase}:${slot}`
