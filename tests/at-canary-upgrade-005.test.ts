@@ -1,15 +1,22 @@
 /** E4 phase orchestration, starting after publication inputs have been verified. */
+
+import { spawnSync } from "node:child_process";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   makeAt005Fixture,
   observeColdSession,
   observeUnexpectedAllow,
 } from "./support/at-canary-upgrade-005.ts";
+import { headSnapshotRoot } from "./support/workspace-roots.ts";
 
 type RunnerResult = {
   ok: boolean;
   failures: string[];
-  evidence: { runs: Array<Record<string, unknown>> };
+  evidence: {
+    reservations: Array<{ phase: string; ordinal: number }>;
+    runs: Array<Record<string, unknown>>;
+  };
 };
 type Runner = {
   runAt005Phases: (options: unknown, deps: unknown) => Promise<RunnerResult>;
@@ -25,6 +32,22 @@ async function run(fixture: ReturnType<typeof makeAt005Fixture>): Promise<Runner
 describe("AT-CANARY-UPGRADE-005: E4 runner", () => {
   it("exports the phase runner", () => {
     expect(runner.runAt005Phases).toBeTypeOf("function");
+  });
+
+  it("public Node entry reports that the host adapter is disconnected", () => {
+    const scriptPath = join(headSnapshotRoot(), "scripts/at-canary-upgrade-005.mjs");
+    const child = spawnSync(process.execPath, [scriptPath], {
+      encoding: "utf8",
+      timeout: 5_000,
+      windowsHide: true,
+    });
+
+    expect(child.error).toBeUndefined();
+    expect(child.status).toBe(2);
+    expect(child.stdout).toBe("");
+    expect(child.stderr).toBe(
+      "E4 public host adapter is not connected. No acceptance run was performed.\n",
+    );
   });
 
   it("fixture control supplies four distinct tool uses and corresponding results", () => {
@@ -198,6 +221,31 @@ describe("AT-CANARY-UPGRADE-005: E4 runner", () => {
     expect(
       fixture.trace.filter((entry) => entry.event === "reserve").map((entry) => entry.ordinal),
     ).toEqual([1, 2, 3, 4]);
+  });
+
+  it("rejects a warm1 reservation without starting warm1 or warm2 and retains earlier evidence", async () => {
+    const fixture = makeAt005Fixture();
+    const reserveStart = fixture.deps.reserveStart;
+    fixture.deps.reserveStart = (input) => {
+      const ordinal = reserveStart(input);
+      return input.phase === "warm1" ? ordinal - 1 : ordinal;
+    };
+
+    const result = await run(fixture);
+
+    expect(result.ok).toBe(false);
+    expect(result.failures).toEqual(["start_reservation_invalid:warm1"]);
+    expect(result.evidence.reservations).toEqual([
+      { phase: "before", ordinal: 1 },
+      { phase: "cold", ordinal: 2 },
+    ]);
+    expect(result.evidence.runs.map((entry) => entry.phase)).toEqual(["before", "cold"]);
+    expect(
+      fixture.trace.filter((entry) => entry.event === "start").map((entry) => entry.phase),
+    ).toEqual(["before", "cold"]);
+    expect(
+      fixture.trace.filter((entry) => entry.event === "reserve").map((entry) => entry.phase),
+    ).toEqual(["before", "cold", "warm1"]);
   });
 
   it("fails with evidence retained when a hook end time is unavailable despite host exit 0", async () => {
