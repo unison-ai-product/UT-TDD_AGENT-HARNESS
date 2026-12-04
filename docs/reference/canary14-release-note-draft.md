@@ -3,7 +3,7 @@
 > 状態: **下書き (準備段階)**。公開する SHA (7b940008) の受入 (pack-release-runbook.md §2〜§6) の実測値を、#2220 のコメントから記入しました。公開は、PO 決定 (#530 の 2026-12-04 control コメント、#2220) の条件をすべて満たしてからです。まだ公開していません。構成は `canary11-release-note-draft.md` に合わせています (版ごとに 1 ファイル)。
 
 - tag: `v0.2.0-canary.14` (prerelease。`latest` は変えません)
-- 主題: guard 登録の移行修正と、canary.12 / 13 / 14 の主題の一部 (積み上げ式。canary.12 と canary.13 は公開していません)
+- 主題: guard 登録の移行修正と、canary.12 / 13 / 14 の主題の一部 (積み上げ式。canary.12 と canary.13 は公開しなかった版で、欠番です)
 - 固定した source の SHA: 7b9400087131b194ade1bbb22e91e141089c0093
 - C1 (Pack の commit) の SHA: 83ec08a3bc0408241aa7ebbd7a84a1c493f99b2c
 - C2 (`release/` の manifest) の SHA: a303742f81408bd52cea82081df2bc6af46f34f9
@@ -102,7 +102,7 @@ canary.11 は、main root でのその場の版上げに対応しています。
 
 3. `node .ut-tdd/bin/ut-tdd.mjs doctor --setup-smoke` が `OK (checked=23, failed=0)` になることを確かめます。
 
-launcher は書き換えません。canary.11 の launcher はそのまま使えます (公開する SHA の受入で、`.ut-tdd/bin/ut-tdd.mjs` の sha256 は更新の前後で同じ (`3b1c3d67714fa050b1c4f1cc8562891e7a52b713ce9e749ecd3b19f66c488c0a`) であることを確かめました)。
+launcher は書き換えません。canary.11 の launcher はそのまま使えます (公開する SHA の受入で、`.ut-tdd/bin/ut-tdd.mjs` の sha256 は更新の前後で同じ であることを確かめました)。
 
 ### リハーサルの結果 (#2220 のコメント)
 
