@@ -1,11 +1,6 @@
 import type { Command } from "commander";
 import { checkRoadmap, loadRoadmap, ROADMAP_RELATIVE_PATH } from "../roadmap/canonical.ts";
 import { exitCodeOf, invalidResult, LANES, renderRoadmapNext } from "../roadmap/next.ts";
-import {
-  createRoadmapNextPorts,
-  loadRoadmapNext,
-  START_STATUS_UNBOUND_LINE,
-} from "../roadmap/next-inputs.ts";
 import type { Catalog, RoadmapIo } from "../roadmap/schema.ts";
 
 /** `ut-tdd roadmap next` の使い方の文 (L6 roadmap-next §7 の 1: 3 つの lane を示す)。 */
@@ -56,13 +51,17 @@ export function registerRoadmapNextCommand(
         return;
       }
       // L6 §8: 取得し、失敗したら snapshot から再生する。どちらも無ければ unavailable (終了コード 0)。
+      // 取得の層 (gh / FR-083 の取得を含む) は、引数と正本の検査を通った後にだけ読み込む。
+      const { createRoadmapNextPorts, loadRoadmapNext, START_STATUS_UNBOUND_LINE } = await import(
+        "../roadmap/next-inputs.ts"
+      );
       const result = await loadRoadmapNext(createRoadmapNextPorts(deps.root(), loaded.roadmap), {
         lane,
         nowMs: Date.now(),
       });
       const out = renderRoadmapNext(result, opts.json === true ? "json" : "text");
       process.stdout.write(out.stdout);
-      // L6 §8.3: FR-005 の検査が未接続の間は、`ready なし` を「仕事なし」と読ませないため 1 行を足す。
+      // L6 §8.2 の 4: FR-005 の検査が未接続の間は、`ready なし` を「仕事なし」と読ませないため 1 行を足す。
       const stderr =
         result.outcome === "selected" || result.outcome === "none"
           ? [START_STATUS_UNBOUND_LINE, ...out.stderr]

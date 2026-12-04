@@ -37,7 +37,7 @@ export const ROADMAP_SNAPSHOT_SCHEMA_VERSION = "roadmap-snapshot.v1";
 export const ROADMAP_SNAPSHOT_RELATIVE_PATH = join(".ut-tdd", "state", "roadmap-snapshot.json");
 /** GitHub の取得全体の予算 (L6 §8、`POST_MERGE_COMMAND_TIMEOUT_MS` と同じ 10 秒)。 */
 export const ROADMAP_FETCH_TIMEOUT_MS = POST_MERGE_COMMAND_TIMEOUT_MS;
-/** FR-005 の検査が未接続の間、選定の結果に添える標準エラーの 1 行 (L6 §8.3)。 */
+/** FR-005 の検査が未接続の間、選定の結果に添える標準エラーの 1 行 (L6 §8.2 の 4)。 */
 export const START_STATUS_UNBOUND_LINE = "warning: start-status unbound (FR-005 未接続)";
 /** 予定外の検査の対象外にする既定のラベル (L6 §6)。 */
 export const DEFAULT_EXEMPT_LABELS = ["dependencies", "github_actions"];

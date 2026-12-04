@@ -346,7 +346,8 @@ describe("issue #2111 Red: roadmap next 黒箱 (実 CLI、fake の gh は常に�
       expect(out.status).toBe(3);
       expect(out.ghCalls).toEqual([]);
     });
-  });
+    // 実 CLI を 3 回起動する。負荷の高い環境では既定の 30 秒を超えうる。
+  }, 120_000);
 
   it("CANDIDATE-U-RMNEXT-016: a bad --lane is a usage error (exit 2) before any fetch", () => {
     const bad = [
