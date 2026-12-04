@@ -210,3 +210,14 @@ advisor: `claude-fable-5-2` (design、2026-12-04、Issue #2237)。提示した�
 7. **exact head は git の object だけで作る。** Windows の大小文字と git filter の論点は、working tree を通さないことで期待 tree から外す。checkout の側の差は、§10 の 5 の `git status --porcelain` で別に確かめる。filter driver は実測で無い。
 8. **固定の参照の URL は、`main` 以外の ref をすべて不変として扱い、他の repo の URL は書き換えない。** 文字列からは branch 名と tag を区別できないので、書き換えてよいと決まるのは `main` だけである。
 9. **置き場は `docs/design/harness/L6-function-design/restructure-codemod.md` と L7 の対にする。** 一度きりの移行の道具だが、#2237 の受入条件 1 が設計文書と pair-freeze を求める。本書自身が移動の対象の dir に置かれ、旧 path を例示する問題は、§9 の検査 6 で解決表の `keep` に一本化して扱う。
+
+## 13. 関数契約 (DbC、契約候補)
+
+関数名と型は契約候補であり、実装済みの API ではない。oracle は対の L7 の候補番号を示す。
+
+| 関数 | pre | post | invariant | oracle |
+|---|---|---|---|---|
+| `scanRestructureReferences(input: { baseCommit, moveTable, resolutions? }) => ReferenceScanReport` | 移動表が RP §4.1 規則 1〜7 に合格している。`baseCommit` が 40 桁の SHA | §5 の分類ごとの件数と出現の一覧を返す。blob を書かない | 母集合は `git ls-tree -r <baseCommit>` の blob だけ。同じ入力から同じ bytes の報告 | CANDIDATE-U-RCODEMOD-001〜005、010〜018、037、038 |
+| `validateResolutions(input: { baseCommit, moveTableSha256, resolutions }) => ResolutionCheck` | 解決表が §6 の形式 | 不一致の entry があれば `resolution_stale` / `resolution_not_needed` を返し、適用しない | 解決表は止める分類と keep の出現だけを解く (除外の抜け道にしない) | CANDIDATE-U-RCODEMOD-020〜025 |
+| `buildRestructureCommit(input: { baseCommit, moveTable, resolutions }) => RestructureCommitResult` | scan に止める出現が無い (または解決表で全件解かれている) | 成功なら `baseCommit` を親とする 1 つの commit と tree の oid を返す。失敗なら commit を作らない | working tree と index を変えない。置き換えは 1 回の走査で、一致した範囲以外の bytes を変えない。属性の変わる移動と、tree 全体の大小文字の衝突で止める | CANDIDATE-U-RCODEMOD-030〜036 |
+| `checkPostMoveReferences(input: { baseCommit, head, resolutions }) => IndependentCheckResult` | `head` が `buildRestructureCommit` の結果である | §9 の検査 1〜7 の合否を個別に返す | 走査と書き換えの module を import しない | CANDIDATE-U-RCODEMOD-026、040〜044 |
