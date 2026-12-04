@@ -138,15 +138,18 @@ entry・登録簿の違反 (これらがあると、write は**何も書かな�
 
 | rule | 条件 |
 | --- | --- |
-| `derived-ci-aggregate-passes-on-failure` | 評価可能な step が 1 つも無い、または評価可能な step のどの `run:` script を次の env で `runScript` に渡しても終了値が 0 になる |
+| `derived-ci-aggregate-passes-on-failure` | 評価可能な step が 1 つも無い、または評価可能な step のどの `run:` script を次の失敗側の env で `runScript` に渡しても終了値が 0 になる |
+| `derived-ci-aggregate-fails-on-success` | 失敗側の env で 0 以外に終わる評価可能な step はあるが、そのどれもが成功側の env (`--check` の job も `success`) でも 0 以外に終わる (失敗が結果ではなく環境の欠落などで起きており、伝播の証拠にならない) |
 
-実行する env は評価可能な step ごとに**一意**に次で作る。(1) その step・集約 job・workflow の `env:` を合成する。(2) 値がちょうど `${{ needs.<id>.result }}` の変数は、`<id>` が `--check` の job なら `failure`、それ以外の job なら `success` にする。(3) 値が式を含まない literal の変数は literal のまま残す (結果を参照しない変数も保持する。取り除かない)。(4) `${{ ... }}` を含むそれ以外の変数を持つ step は評価可能でないので、実行しない (評価可能な step が 1 つも無ければ `unsupported-expression` で fail-closed)。literal の変数が他の値の未設定で早期に失敗する、といった偽の合格を避けるため、(3) で literal を必ず保持する。
+評価可能な step が失敗を伝えるとは、失敗側の env で 0 以外、かつ成功側の env で 0 に終わることをいう (成功側の対照)。そのような step が 1 つでもあれば挙動の rule は出さない。`runScript` には合成した env だけを渡し (adapter が足してよいのは `PATH` だけ)、GitHub Actions の既定の環境変数 (`GITHUB_*` など) は与えない。script が必要とする値は `env:` に明示する。
+
+実行する env は評価可能な step ごとに**一意**に次で作る。(1) その step・集約 job・workflow の `env:` を合成する。(2) 値がちょうど `${{ needs.<id>.result }}` の変数は、`<id>` が `--check` の job なら失敗側で `failure`・成功側で `success`、それ以外の job なら両側とも `success` にする。(3) 値が式を含まない literal の変数は literal のまま残す (結果を参照しない変数も保持する。取り除かない)。(4) `${{ ... }}` を含むそれ以外の変数を持つ step は評価可能でないので、実行しない (評価可能な step が 1 つも無ければ `unsupported-expression` で fail-closed)。literal の変数が他の値の未設定で早期に失敗する、といった偽の合格を避けるため、(3) で literal を必ず保持する。
 
 `--check` の step が無いとき (`derived-ci-missing`)、または複数あるとき (`derived-ci-multiple-check`)、その step または job に依存する rule (`continue-on-error`、`skippable`、`not-required`、`swallowed`、`aggregate-ignores`、`unsupported-expression`、挙動の rule) は評価しない。
 
 複数の rule が同時に成立しうる。**抑制はこの表の 1 か所だけ**(挙動の rule を静的な 2 つの rule が抑制する)で、それ以外は成立した rule をすべて出す。例えば `--check` の step を `--check` なしに替えると、`derived-ci-write-mode` と `derived-ci-missing` の両方が出る。
 
-job の置き場は問わない (FR-064 の job 構造に従う)。どの job でも、失敗が `harness-check` まで伝わることだけを求める。「伝わる」とは、step の失敗が握り潰されず (`swallowed`)、job が集約の `needs` にあり (`not-required`)、集約の env が job の結果を受け取り (`aggregate-ignores`)、その結果が `failure` のとき集約の script が 0 以外で終わる (`aggregate-passes-on-failure`) ことをいう。実 workflow の他の step や job の構造は FR-064 の範囲で、本書は集約の評価可能な step の script が失敗を終了値に反映することだけを求める。実 repo では `--check` の step を `harness-check-static` に置き、集約 job に `harness-check-static` の結果だけを参照する専用 step (`require derived regenerate check (FR-080)`) を置く (FR-064 の `require harness and Node generation success` step は `CLASSIFY_LANE` の式を持つため評価可能でない)。
+job の置き場は問わない (FR-064 の job 構造に従う)。どの job でも、失敗が `harness-check` まで伝わることだけを求める。「伝わる」とは、step の失敗が握り潰されず (`swallowed`)、job が集約の `needs` にあり (`not-required`)、集約の env が job の結果を受け取り (`aggregate-ignores`)、その結果が `failure` のとき集約の script が 0 以外で終わり (`aggregate-passes-on-failure`)、`success` のとき 0 で終わる (`aggregate-fails-on-success`) ことをいう。実 workflow の他の step や job の構造は FR-064 の範囲で、本書は集約の評価可能な step の script が失敗を終了値に反映することだけを求める。実 repo では `--check` の step を `harness-check-static` に置き、集約 job に `harness-check-static` の結果だけを参照する専用 step (`require derived regenerate check (FR-080)`) を置く (FR-064 の `require harness and Node generation success` step は `CLASSIFY_LANE` の式を持つため評価可能でない)。
 
 ## 7. 公開関数・入力・結果
 
