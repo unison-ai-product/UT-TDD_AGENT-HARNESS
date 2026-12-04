@@ -197,6 +197,7 @@ describe("issue #2111 Red: roadmap next 契約 (静的・終了コード・入�
   it("CANDIDATE-U-RMNEXT-029: evaluateStageEntry follows L6 4.1", async () => {
     const m = await api();
     const calls: Array<{ argv: string[]; timeoutMs: number }> = [];
+    let clock = 0;
     const mk = (over: Partial<EntryDeps> = {}): EntryDeps => ({
       runCommand: (argv, timeoutMs) => {
         calls.push({ argv, timeoutMs });
@@ -205,6 +206,7 @@ describe("issue #2111 Red: roadmap next 契約 (静的・終了コード・入�
       oracleVerdict: () => "pass",
       parentIssueState: () => "CLOSED",
       stageById: (id) => defaultRoadmap().stages.find((s) => s.id === id),
+      nowMs: () => clock,
       ...over,
     });
     const stage = (over: Partial<Stage>): Stage =>
@@ -240,11 +242,31 @@ describe("issue #2111 Red: roadmap next 契約 (静的・終了コード・入�
     expect(m.evaluateStageEntry(withCmd, mk())).toBe("met");
     expect(calls).toEqual([{ argv: ["ut-tdd", "status"], timeoutMs: expect.any(Number) }]);
     expect(calls[0]?.timeoutMs).toBeLessThanOrEqual(10_000);
+    // 回帰 (#2228 r1 P1): 予算から引くのは実際の経過時間。すぐ成功する 4 件は全部評価される
+    clock = 0;
+    calls.length = 0;
+    const fast = stage({ entry: [cmd("a"), cmd("b"), cmd("c"), cmd("d")] });
+    expect(m.evaluateStageEntry(fast, mk())).toBe("met");
+    expect(calls.map((c) => c.argv[0])).toEqual(["a", "b", "c", "d"]);
+    // 経過が 30 秒に達した後の command は実行せず unknown
+    clock = 0;
+    calls.length = 0;
+    const lateStart = mk({
+      runCommand: (argv, timeoutMs) => {
+        calls.push({ argv, timeoutMs });
+        clock += 30_000;
+        return { exit: 0 };
+      },
+    });
+    expect(m.evaluateStageEntry(fast, lateStart)).toBe("unknown");
+    expect(calls).toHaveLength(1);
+    clock = 0;
     const slow = stage({ entry: [cmd("a"), cmd("b"), cmd("c"), cmd("d")] });
     calls.length = 0;
     const slowDeps = mk({
       runCommand: (argv, timeoutMs) => {
         calls.push({ argv, timeoutMs });
+        clock += timeoutMs; // timeout は上限まで時間を使い切る
         return "timeout";
       },
     });
@@ -351,7 +373,27 @@ describe("issue #2111 Red: roadmap next 黒箱 (実 CLI、fake の gh は常に�
     });
   });
 
+  // catalog を組み立てられる project (package.json と、工程の exit が参照する検査 ID の宣言)
+  const SOUND_PROJECT: Record<string, string> = {
+    "package.json": JSON.stringify({ scripts: {} }),
+    "docs/governance/candidates/ut-tdd-concept-v4-acceptance.md": [
+      "| ID | 内容 |",
+      "| --- | --- |",
+      ...["095", "096", "097", "098"].map((n) => `| UTV4-AC-${n} | 検査 |`),
+      "",
+    ].join("\n"),
+  };
+
   it("CANDIDATE-U-RMNEXT-030: a defective roadmap is roadmap-invalid (exit 3) without fetching or using the cache", () => {
+    // 対照: 欠陥の無い正本は意味検査を通り、roadmap-invalid にならず取得の層へ進む (取得の層は未実装なので標準出力は空)
+    withProject(
+      { ...SOUND_PROJECT, [ROADMAP_PATH]: roadmapJson(cliRoadmap()), [SNAPSHOT_PATH]: "not json" },
+      ({ dir, ghLog }) => {
+        const out = runCli(dir, ghLog, ["--lane", "claude"]);
+        expect(out.stdout).not.toContain(INVALID_LINE);
+        expect(out.stderr).toContain("next-inputs");
+      },
+    );
     const dupParent = cliRoadmap();
     if (dupParent.stages[1]) dupParent.stages[1].parent_issue = 900;
     const cycle = cliRoadmap();
@@ -367,7 +409,7 @@ describe("issue #2111 Red: roadmap next 黒箱 (実 CLI、fake の gh は常に�
       ["RM-CYCLE", roadmapJson(cycle)],
     ];
     for (const [name, text] of variants) {
-      const files: Record<string, string> = { [SNAPSHOT_PATH]: "not json" };
+      const files: Record<string, string> = { ...SOUND_PROJECT, [SNAPSHOT_PATH]: "not json" };
       if (text !== undefined) files[ROADMAP_PATH] = text;
       withProject(files, ({ dir, ghLog }) => {
         const out = runCli(dir, ghLog, ["--lane", "claude"]);
