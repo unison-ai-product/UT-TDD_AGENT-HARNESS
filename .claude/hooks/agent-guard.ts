@@ -16,8 +16,6 @@ import { fileURLToPath } from "node:url";
 import { type AgentGuardInput, evaluateAgentGuard } from "../../src/runtime/agent-guard.ts";
 import { DEFAULT_MAX_PARALLEL, nodeAgentSlotsDeps, recordGuardFire } from "../../src/runtime/agent-slots.ts";
 
-import { beginE4GuardReceipt } from "../../src/runtime/e4-guard-receipt.ts";
-
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = join(here, "..", "..");
 
@@ -29,7 +27,6 @@ async function readStdin(): Promise<string> {
 
 // matcher="Agent" でのみ発火する hook のため、stdin 読取・JSON 解析の失敗は
 // 「Agent 呼び出しの安全性を検証できない」状態 = fail-close で block する (exit 2)。
-const finishReceipt = beginE4GuardReceipt("agent-guard");
 let raw: string;
 try {
   raw = await readStdin();
@@ -70,5 +67,4 @@ if (decision.code === 0 && passedKind) {
   }
 }
 
-finishReceipt?.(input, decision.code, decision.message);
 process.exit(decision.code);

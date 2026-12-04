@@ -13,7 +13,6 @@ import {
   runRoadmapStatus,
   type SubIssueSource,
 } from "../roadmap/canonical.ts";
-import { registerRoadmapNextCommand } from "./roadmap-next.ts";
 
 const ACCEPTANCE_LEDGER = "docs/governance/candidates/ut-tdd-concept-v4-acceptance.md";
 const STATUS_CACHE = ".ut-tdd/cache/roadmap-status.json";
@@ -173,8 +172,6 @@ export function registerRoadmapCommands(program: Command): void {
       }
       process.exitCode = result.exitCode;
     });
-
-  registerRoadmapNextCommand(roadmap, { io, catalog });
 
   roadmap
     .command("status")

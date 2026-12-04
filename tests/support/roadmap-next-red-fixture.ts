@@ -115,7 +115,6 @@ export interface EntryDeps {
   oracleVerdict: (id: string) => "pass" | "fail" | "none" | "unknown";
   parentIssueState: (n: number) => "OPEN" | "CLOSED" | "unknown";
   stageById: (id: string) => Stage | undefined;
-  nowMs: () => number;
 }
 
 export const DEFAULT_ENVELOPE: Envelope = {

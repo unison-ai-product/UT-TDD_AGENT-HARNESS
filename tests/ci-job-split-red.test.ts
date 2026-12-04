@@ -48,10 +48,11 @@ describe("Issue #1981 Red: harness-check Linux job split", () => {
     expect(githubTrackedPreflight).toMatch(/^git version /);
     expect(trackedGithubFiles.filter((path) => /branch[-_ ]protection/i.test(path))).toEqual([]);
     // #2084 (FR-081): static job の roadmap check を全 lane/event に 1 件ずつ足した。
-    expect(manifest.full.pull_request).toHaveLength(15);
-    expect(manifest.full.push).toHaveLength(13);
-    expect(manifest.doc.pull_request).toHaveLength(12);
-    expect(manifest.doc.push).toHaveLength(10);
+    // #2179 (G2): 単位ごとの JSON 報告の upload (static と linux の 2 step) を全 lane/event に足した。
+    expect(manifest.full.pull_request).toHaveLength(17);
+    expect(manifest.full.push).toHaveLength(15);
+    expect(manifest.doc.pull_request).toHaveLength(14);
+    expect(manifest.doc.push).toHaveLength(12);
 
     for (const mutated of mutations.removed)
       expect(planDiffers(mutated, "full", "pull_request")).toBe(true);

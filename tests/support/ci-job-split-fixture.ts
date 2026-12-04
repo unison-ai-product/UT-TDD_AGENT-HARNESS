@@ -77,6 +77,8 @@ export const expectedJobByStep: Record<string, string> = {
   "lint (biome)": "harness-check-static",
   "audit quality (gate findings)": "harness-check-static",
   "roadmap check (FR-081)": "harness-check-static",
+  "upload unit vitest report (static)": "harness-check-static",
+  "upload unit vitest report (linux)": "harness-check-linux",
   "job summary (UT-TDD projection)": "harness-check-linux",
 };
 
@@ -97,6 +99,8 @@ const checkIds: Record<string, string> = {
   "lint (biome)": "lint",
   "audit quality (gate findings)": "audit-quality-full",
   "roadmap check (FR-081)": "roadmap-check",
+  "upload unit vitest report (static)": "upload-unit-report-static",
+  "upload unit vitest report (linux)": "upload-unit-report-linux",
   "job summary (UT-TDD projection)": "job-summary",
 };
 const preparationSteps = new Set([
