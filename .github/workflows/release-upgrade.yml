@@ -267,6 +267,22 @@ jobs:
             echo "- 所要 (秒): sync-pack $((t1 - t0))、C1/C2 $((t2 - t1))、package $((t3 - t2))、step 全体 $((t3 - started))"
           } >> "$GITHUB_STEP_SUMMARY"
 
+      # package は builder の stderr を返さないため、失敗したときだけ同じ tag の source で builder を
+      # 単独に動かして理由を出す (診断のみ。job の失敗は変えない)。
+      - name: 診断 (現行の組み立てが失敗したとき、builder の stderr)
+        if: failure()
+        env:
+          HOME: ${{ runner.temp }}/ciupg-privacy-home
+          USERPROFILE: ${{ runner.temp }}/ciupg-privacy-home
+        run: |
+          set -uo pipefail
+          diag="$WORK/diag-source"
+          git clone --quiet --shared --no-checkout "$WORK/pack" "$diag" || exit 0
+          git -C "$diag" checkout --quiet --detach "$CURRENT_TAG" || exit 0
+          (cd "$diag" && npm ci --no-audit --no-fund 2>&1 | tail -n 20)
+          (cd "$diag" && UT_TDD_REPO_ROOT="$diag" node scripts/build-node.mjs "$WORK/diag-out.mjs" "$WORK/diag-out.meta.json" 2>&1 | tail -n 60)
+          exit 0
+
       - name: in-place の版上げ (同じ consumer root、削除も clone のやり直しもしない)
         run: |
           set -euo pipefail
