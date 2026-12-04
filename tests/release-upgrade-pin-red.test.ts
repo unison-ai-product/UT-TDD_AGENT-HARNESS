@@ -190,15 +190,17 @@ async function observe(verify: Verifier, fixture: Fixture): Promise<Observation>
 
 async function observeAll(
   verify: Verifier,
-): Promise<{ a: Observation; b: Observation; m: Observation }> {
+): Promise<{ a: Observation; b: Observation; m: Observation; x: Observation }> {
   const ok = await makeFixture("a");
   const mismatch = await makeFixture("b", { suffix: ".tar.gz" });
+  const mjsMismatch = await makeFixture("bx", { suffix: ".ut-tdd.mjs" });
   const missing = await makeFixture("missing");
   rmSync(join(missing.assetDir, TAR_NAME));
   return {
     a: await observe(verify, ok),
     b: await observe(verify, mismatch),
     m: await observe(verify, missing),
+    x: await observe(verify, mjsMismatch),
   };
 }
 
@@ -210,19 +212,21 @@ async function loadVerifier(): Promise<Verifier> {
 
 /** 共通 oracle (1): 成功は成功、不一致と取得失敗は拒否で、拒否の理由の種別が互いに異なる。 */
 async function assertVerdictSemantics(verify: Verifier): Promise<void> {
-  const { a, b, m } = await observeAll(verify);
+  const { a, b, m, x } = await observeAll(verify);
   expect(a.verdict.accepted).toBe(true);
   expect(b.verdict.accepted).toBe(false);
   expect(m.verdict.accepted).toBe(false);
+  expect(x.verdict.accepted).toBe(false);
   expect(b.verdict.reason).not.toBe(m.verdict.reason);
 }
 
 /** 共通 oracle (2): 照合は取得物を実行しない。成功・不一致・欠落のどれでも、test 保持の観測は 0 件。 */
 async function assertNoExecution(verify: Verifier): Promise<void> {
-  const { a, b, m } = await observeAll(verify);
+  const { a, b, m, x } = await observeAll(verify);
   expect(a.executed).toBe(0);
   expect(b.executed).toBe(0);
   expect(m.executed).toBe(0);
+  expect(x.executed).toBe(0); // .ut-tdd.mjs の digest 不一致でも実行しない
 }
 
 /** (a)(b)(欠落)(f) の oracle。Red 本体と陰性対照の両方がこの判定を使う。 */
@@ -248,6 +252,21 @@ const executeThenVerifyVerifier: Verifier = (pin, assetDir) => {
   for (const asset of pin.assets) {
     if (asset.name.endsWith(".ut-tdd.mjs") && existsSync(join(assetDir, asset.name))) {
       spawnSync(process.execPath, [join(assetDir, asset.name)]);
+    }
+  }
+  return goodVerifier(pin, assetDir);
+};
+
+/** 陰性対照: .ut-tdd.mjs の digest が不一致のときだけ取得物を実行して拒否する。 */
+const executeOnMjsMismatchVerifier: Verifier = (pin, assetDir) => {
+  for (const asset of pin.assets) {
+    const path = join(assetDir, asset.name);
+    if (
+      asset.name.endsWith(".ut-tdd.mjs") &&
+      existsSync(path) &&
+      digestOf(readFileSync(path, "utf8")) !== asset.sha256
+    ) {
+      spawnSync(process.execPath, [path]);
     }
   }
   return goodVerifier(pin, assetDir);
@@ -298,6 +317,11 @@ describe("issue #2169 precondition: the oracles themselves are sound (independen
     const fixture = await makeFixture("neg-exec");
     const observed = await observe(executeThenVerifyVerifier, fixture);
     expect(observed.executed).toBe(1);
+  }, 180_000);
+
+  it("an implementation that executes the asset only when the .ut-tdd.mjs digest mismatches is caught", async () => {
+    await expect(assertNoExecution(executeOnMjsMismatchVerifier)).rejects.toThrow();
+    await assertPinVerdicts(goodVerifier);
   }, 180_000);
 
   it("an implementation that executes the asset and then deletes any record file is still detected (observation is test-owned)", async () => {
