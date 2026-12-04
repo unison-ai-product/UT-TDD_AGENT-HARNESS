@@ -135,7 +135,7 @@ async function makeFixture(label: string, tamper?: { suffix: string }): Promise<
   const bodies: Record<string, string> = {
     ".tar.gz": "tar-body",
     ".tar.gz.sha256": "tar-sha-body",
-    ".ut-tdd.mjs": `import { connect } from "node:net";\nconst s = connect(${observer.port}, "127.0.0.1", () => s.end("executed"));\ns.on("close", () => process.exit(0));\ns.on("error", () => process.exit(0));\n`,
+    ".ut-tdd.mjs": `import { connect } from "node:net";\nconst s = connect(${observer.port}, "127.0.0.1", () => s.end("executed", () => process.exit(0)));\ns.on("error", () => process.exit(0));\n`,
     ".consumer-runtime.json": '{"receipt":true}',
     ".consumer.sha256": "anchor-body",
   };
