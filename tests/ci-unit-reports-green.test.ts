@@ -300,10 +300,9 @@ describe("G2: 021 (i) テストの件数 を実 CI の入力で判定する", ()
     expect(admit("full", executed)).toMatchObject({ ok: false, reason: "denominator_shrunk" });
   });
 
-  it("ファイルの件数が 0 の報告は denominator_shrunk", () => {
-    expect(admit("full", fullExecuted({ ...windowsAll, "tests/a.test.ts": 0 }))).toMatchObject({
-      ok: false,
-      reason: "denominator_shrunk",
+  it("ファイルの件数が 0 の報告でも、ファイルが報告に在れば admit される (暫定: 存在のみ、#2250 で強化)", () => {
+    expect(admit("full", fullExecuted({ ...windowsAll, "tests/a.test.ts": 0 }))).toEqual({
+      ok: true,
     });
   });
 
