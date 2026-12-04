@@ -111,7 +111,7 @@ entry・登録簿の違反 (これらがあると、write は**何も書かな�
 
 ### 6.1 CI の失敗の伝播 (AC-096 (a) の「CI が fail する」)
 
-`analyzeRegenerateCiWiring(workflows, runScript) => Finding[]` は、workflow の YAML から次を判定する。実 repo を読まない (実 repo への適用は Green 後)。YAML の解析は純粋で、集約 job の script を実行する部分だけが注入した `runScript(script: string, env: Record<string, string>) => number` (終了値を返す) を呼ぶ。本番の `runScript` は `bash` を起動する adapter で、unit test は 027 で実際の `bash` を使う (CI の Linux と Windows の Git Bash の両方にあり、027 はこの oracle だけが process を起動する)。
+`analyzeRegenerateCiWiring(workflows, runScript) => Finding[]` は、workflow の YAML から次を判定する。実 repo を読まない (実 repo への適用は Green 後)。YAML の解析は純粋で、集約 job の script を実行する部分だけが注入した `runScript(script: string, env: Record<string, string>) => number` (終了値を返す) を呼ぶ。本番の `runScript` は `bash -e` (GitHub Actions の Linux runner で `shell:` を省いた `run:` の既定と同じ) を起動する adapter で、unit test は 027 で実際の `bash -e` を使う (CI の Linux と Windows の Git Bash の両方にあり、027 はこの oracle だけが process を起動する)。
 
 静的な rule (YAML だけから判定する):
 
@@ -125,22 +125,28 @@ entry・登録簿の違反 (これらがあると、write は**何も書かな�
 | `derived-ci-skippable` | `--check` の step に `if:` がある、またはその job の `if:` が `pull_request` を除外しうる (`always()` は可) |
 | `derived-ci-not-required` | `--check` の job が、集約 job `harness-check` の `needs` に含まれない |
 | `derived-ci-swallowed` | `--check` の step の command が終了値を握り潰す (`ut-tdd regenerate --check \|\| true`、`\|\| :`、`; true`、同じ step 内の `set +e`) |
-| `derived-ci-aggregate-ignores` | 集約 job の step の `env:` (step・job・workflow の合成。step が job に、job が workflow に優先) に、値がちょうど `${{ needs.<id>.result }}` (`<id>` は `--check` の job の id) である変数が 1 つも無い (集約が `if: always()` で動くため、`needs` に加えるだけでは失敗が伝わらない) |
-| `derived-ci-unsupported-expression` | 集約 job の `env:` に、上の形以外の `${{ ... }}` 式を値に持つ変数がある (fail-closed。解釈できない式は実行検査の入力にしない) |
+| `derived-ci-aggregate-ignores` | 集約 job の `run:` を持つ step のうち、`env:` (step・job・workflow の合成。step が job に、job が workflow に優先) に、値がちょうど `${{ needs.<id>.result }}` (`<id>` は `--check` の job の id) である変数を持つ step (以下「参照 step」) が 1 つも無い (集約が `if: always()` で動くため、`needs` に加えるだけでは失敗が伝わらない) |
+| `derived-ci-unsupported-expression` | 参照 step はあるが「評価可能な step」(下記) が 1 つも無く、参照 step のどれかが、合成した `env:` に上の形以外の `${{ ... }}` 式を値に持つ変数、または `run:` の本文に `${{` を持つ (fail-closed。解釈できない式は実行検査の入力にしない) |
 
-挙動の rule (集約の script を実行して判定する。`aggregate-ignores` と `unsupported-expression` が出ていないときだけ評価する):
+**検査の対象は参照 step だけ** (2026-12-04 改訂、#2159)。集約 job の参照 step 以外の step (他の job の結果だけを見る step、`toJSON(needs)` を渡して script を実行する step など) は、式の検査にも実行にも使わない。実 repo の集約 job は FR-064 の入力として `${{ needs.classify.outputs.lane }}`・`${{ github.event_name }}`・`${{ toJSON(needs) }}` を持つため、集約 job の全 step を対象にすると、配線が正しくても `unsupported-expression` になる。
+
+**評価可能な step**: 参照 step のうち、次をすべて満たすもの。(1) 合成した `env:` に `${{ needs.<id>.result }}` 以外の式が無く、`run:` の本文に `${{` が無い。(2) step の `if:` が無いか `always()`。(3) step と集約 job の `continue-on-error` が無いか `false`。(4) step の `shell:`、集約 job と workflow の `defaults.run.shell` が無い (`runScript` の `bash -e` と同じ shell で動く)。
+
+評価できない参照 step を無視してよい理由: GitHub Actions の job は、`continue-on-error` の無い step が 1 つでも 0 以外で終われば失敗し、後続の step はその失敗を打ち消せない。したがって、評価可能な step の 1 つが `--check` の job の `failure` で 0 以外に終われば、他の参照 step の内容にかかわらず集約 job は失敗する。(2) で `if:` を `always()` に限るのは、評価可能な step が実行されないまま合格する (0 本の実行で通る) 配線を排除するためである (`if:` が無い step は暗黙の `success()` で、先行 step が失敗していれば job はその時点で失敗している)。
+
+挙動の rule (評価可能な step の script を実行して判定する。`aggregate-ignores` と `unsupported-expression` が出ていないときだけ評価する):
 
 | rule | 条件 |
 | --- | --- |
-| `derived-ci-aggregate-passes-on-failure` | 集約 job の `run:` script を、次の env で `runScript` に渡したとき、終了値が 0 になる |
+| `derived-ci-aggregate-passes-on-failure` | 評価可能な step が 1 つも無い、または評価可能な step のどの `run:` script を次の env で `runScript` に渡しても終了値が 0 になる |
 
-実行する env は**一意**に次で作る。(1) 集約 job の step・job・workflow の `env:` を合成する。(2) 値がちょうど `${{ needs.<id>.result }}` の変数は、`<id>` が `--check` の job なら `failure`、それ以外の job なら `success` にする。(3) 値が式を含まない literal の変数は literal のまま残す (結果を参照しない変数も保持する。取り除かない)。(4) `${{ ... }}` を含むそれ以外の変数は `unsupported-expression` で fail-closed とし、実行しない。literal の変数が他の値の未設定で早期に失敗する、といった偽の合格を避けるため、(3) で literal を必ず保持する。
+実行する env は評価可能な step ごとに**一意**に次で作る。(1) その step・集約 job・workflow の `env:` を合成する。(2) 値がちょうど `${{ needs.<id>.result }}` の変数は、`<id>` が `--check` の job なら `failure`、それ以外の job なら `success` にする。(3) 値が式を含まない literal の変数は literal のまま残す (結果を参照しない変数も保持する。取り除かない)。(4) `${{ ... }}` を含むそれ以外の変数を持つ step は評価可能でないので、実行しない (評価可能な step が 1 つも無ければ `unsupported-expression` で fail-closed)。literal の変数が他の値の未設定で早期に失敗する、といった偽の合格を避けるため、(3) で literal を必ず保持する。
 
 `--check` の step が無いとき (`derived-ci-missing`)、または複数あるとき (`derived-ci-multiple-check`)、その step または job に依存する rule (`continue-on-error`、`skippable`、`not-required`、`swallowed`、`aggregate-ignores`、`unsupported-expression`、挙動の rule) は評価しない。
 
 複数の rule が同時に成立しうる。**抑制はこの表の 1 か所だけ**(挙動の rule を静的な 2 つの rule が抑制する)で、それ以外は成立した rule をすべて出す。例えば `--check` の step を `--check` なしに替えると、`derived-ci-write-mode` と `derived-ci-missing` の両方が出る。
 
-job の置き場は問わない (FR-064 の job 構造に従う)。どの job でも、失敗が `harness-check` まで伝わることだけを求める。「伝わる」とは、step の失敗が握り潰されず (`swallowed`)、job が集約の `needs` にあり (`not-required`)、集約の env が job の結果を受け取り (`aggregate-ignores`)、その結果が `failure` のとき集約の script が 0 以外で終わる (`aggregate-passes-on-failure`) ことをいう。実 workflow の他の step や job の構造は FR-064 の範囲で、本書は集約の script が失敗を終了値に反映することだけを求める。
+job の置き場は問わない (FR-064 の job 構造に従う)。どの job でも、失敗が `harness-check` まで伝わることだけを求める。「伝わる」とは、step の失敗が握り潰されず (`swallowed`)、job が集約の `needs` にあり (`not-required`)、集約の env が job の結果を受け取り (`aggregate-ignores`)、その結果が `failure` のとき集約の script が 0 以外で終わる (`aggregate-passes-on-failure`) ことをいう。実 workflow の他の step や job の構造は FR-064 の範囲で、本書は集約の評価可能な step の script が失敗を終了値に反映することだけを求める。実 repo では `--check` の step を `harness-check-static` に置き、集約 job に `harness-check-static` の結果だけを参照する専用 step (`require derived regenerate check (FR-080)`) を置く (FR-064 の `require harness and Node generation success` step は `CLASSIFY_LANE` の式を持つため評価可能でない)。
 
 ## 7. 公開関数・入力・結果
 
@@ -151,7 +157,7 @@ job の置き場は問わない (FR-064 の job 構造に従う)。どの job �
 | `checkRegeneratePlan` | `(plan: RegeneratePlan) => RegenerateResult` | `--check`。何も書かない |
 | `parseDerivedMarker` | `(head: string) => MarkerParse` | §3 の分類 (`none` / `candidate-no-forbid` / `identity-invalid` / `complete`) |
 | `isDerivedFile` | `(path, registry, head) => boolean` | §8 |
-| `analyzeRegenerateCiWiring` | `(workflows, runScript: (script: string, env: Record<string, string>) => number) => Finding[]` | §6.1。`runScript` は注入する (本番は `bash` を起動する adapter) |
+| `analyzeRegenerateCiWiring` | `(workflows, runScript: (script: string, env: Record<string, string>) => number) => Finding[]` | §6.1。`runScript` は注入する (本番は `bash -e` を起動する adapter) |
 | `exitCodeOf` | `(result) => 0 \| 1` | 使い方の error (2) は CLI 層が決める |
 | `runRegenerateCli` | `(argv: string[], deps: { input: RegenerateInput; io: RegenerateIo }) => { exitCode: 0 \| 1 \| 2; stdout: string }` | CLI 層 (`src/cli/regenerate.ts`)。argv の解釈 (`--check` / `--only` / `--json`、未知の flag は exit 2)、`--json` のときの標準出力の文字列を返す。unit test は process を起動せずこの関数を呼ぶ |
 
@@ -219,6 +225,7 @@ interface RegenerateResult {
 ## 9. 段階と未決
 
 - 段階: (1) 契約 PR (本書と L7)、(2) Red PR (AC-096 (a)(b)(c) を判定する test)、(3) Green PR (純関数 + adapter + CLI + 登録簿 + CI の `ut-tdd regenerate --check` の 1 step)。CI の job の置き場は FR-064 の job 構造に従い、本書は決めない。決めるのは、どこに置いても `--check` の意味が §7 のとおりであることだけ。
+- 改訂 (2026-12-04、#2159。advisor claude-fable-5-2 に design で相談し、案 A を条件付きで採用): §6.1 の集約 job の検査を参照 step に絞り、評価可能な step の定義 (式なし・`if:` なしか `always()`・`continue-on-error` なし・shell の上書きなし) と `run:` 本文の `${{` の検査を足した。新 job を足す案 (B) は FR-064 の 7 脚固定の policy と fixture を広く変えるため、集約から `CLASSIFY_LANE` を除く案 (C) は FR-064 の lane 検証を消すため採らない。
 - 決定 (advisor claude-fable-5-2 に design で相談、2026-12-01。非著者 review r1 の指摘も反映): 骨格 (CLI 1 本・登録簿 1 つ・`--check`・非公開の generator 表) は維持。反映した指摘は、判定基準を byte 比較に一本化、`sources` を印から除く、`isDerivedFile` を和集合に、write が印の無い既存 file を上書きしない、部分導出の禁止、code point 順と POSIX path、連鎖の禁止、`--only` は別名ではないこと、`planRegenerate` の純粋の定義。
 
 | ID | 内容 | 扱い |
