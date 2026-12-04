@@ -63,9 +63,20 @@ issue: 481
    3. `startUpgrade({ next: 実行中の登録簿, installed }, gate)` を呼ぶ。
 3. 許可が記録されなければ、lock を外して終わる。consumer tree (`.ut-tdd/runtime/` を含む) は実行前と byte 同一で、staging の directory も作られない。
 4. 許可が記録されたら、`createPrivateStaging` 以降を従来どおり進める。
-5. `sealActivationBundle` の後、`atomicRenameActivePointerCAS` の前に、port `publishRecordSchemaSnapshot` で `<runtime_root>/record-schema/<generation_id>.json` を公開する。同じ directory の一時ファイルに書いて fsync し、rename し、directory を fsync する。
+5. `sealActivationBundle` の後、`atomicRenameActivePointerCAS` の前に、port `publishRecordSchemaSnapshot` で `<runtime_root>/record-schema/<generation_id>.json` を公開する。手順は次の 5 段で、この順序を守る。前の段が成功したときだけ次の段へ進む。
+   1. 同じ directory (`<runtime_root>/record-schema/`。無ければ作り、作ったことを記録する) に一時ファイル `.<generation_id>-<operation_id>.tmp` を排他作成 (`wx`) で開き、内容を書く。
+   2. 一時ファイルの fd を fsync して閉じる。
+   3. 一時ファイルを `<generation_id>.json` へ rename する。
+   4. directory の fd を fsync する (rename の耐久化)。
+   5. 1〜4 が全て成功した後でだけ、`atomicRenameActivePointerCAS` へ進む。
+   各段の失敗の扱い (どれも pointer の切り替えの前の失敗であり、`atomicRenameActivePointerCAS` は呼ばない):
+   - 段 1・2 の失敗: 一時ファイルを消す。
+   - 段 3 (rename) の失敗: 一時ファイルを消す。`<generation_id>.json` は作られていない。
+   - 段 4 (directory の fsync) の失敗: rename は済んでいるが耐久性が保証されないので、本 port が作った `<generation_id>.json` を消し、directory を再び fsync する。
+   - いずれも、続けて新 bundle を片付け、本 port が作った directory を空なら消す。片付けが全て成功したら通常の非 0 で終わり、tree は実行前と byte 同一である。片付けのどれか (一時ファイル・snapshot の削除、再度の directory の fsync、新 bundle の削除) が失敗したら `consumer_runtime_indeterminate` で終わり、旧 pointer の bytes と mode は保ち、残骸を隠さない。
+   - fsync の失敗を自動で再試行しない (`consumer-runtime-update.md` §9 技術 4 と同じ)。
    - 同じ path に snapshot がすでにある (保持していた generation へ戻す場合) とき、bytes が今回の内容と同一なら書かずに進む。違うなら `consumer_runtime_record_schema_incompatible` (`record-schema-snapshot-invalid`) で終わる。この既存の file は片付けの対象にしない。
-   - 公開の失敗 (一時ファイルの書き込み・fsync・rename の失敗) は、pointer を切り替える前の失敗として扱う。`consumer-runtime-update.md` §4 と同じく、旧 pointer と mode を保ち、新 bundle と、本 port が作った snapshot と一時ファイルを片付けて非 0 で終わる。tree は実行前と同一である。片付けの失敗は `consumer_runtime_indeterminate`。
+   - 上の各段の失敗は、pointer を切り替える前の失敗として扱う。`consumer-runtime-update.md` §4 と同じく、旧 pointer と mode を保ち、新 bundle と、本 port が作った snapshot と一時ファイルを片付けて非 0 で終わる。tree は実行前と同一である。片付けの失敗は `consumer_runtime_indeterminate`。
    - `atomicRenameActivePointerCAS` が rename の前に失敗したときも、本 port が作った snapshot を新 bundle と一緒に片付ける。
    - したがって、配線を持つ版の generation が snapshot 無しで active になることはない。
 

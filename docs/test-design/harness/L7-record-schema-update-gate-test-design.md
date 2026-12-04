@@ -16,12 +16,12 @@ issue: 481
 
 対になる設計文書は `docs/design/harness/L6-function-design/record-schema-update-gate.md` (未実装の目標契約)。本書はその §3 決定、§4 setup 経路の流れ、§5 snapshot、§6 記録の列挙、§7 rollback 経路の契約を検証する oracle を定義する。判定関数 (`startUpgrade` / `startRollback`) の中身は `L7-record-schema-compat-test-design.md` の `U-RECSCHEMA-*` が持ち、本書は重ねない。
 
-候補 ID `CANDIDATE-U-RSUPG-001`〜`016` を宣言する。oracle ファミリ ID `U-RSUPG` は `git grep RSUPG` で未使用を確認済み (2026-12-04、`0394be4a2`)。正式 ID への昇格は `L7-record-schema-compat-test-design.md` §1 と同じ三段階 (契約 → Red → 昇格 PR で 1:1)。共有の `L7-unit-test-design.md` への索引行と、AC-095 の手段欄・FR-079 の凍結の注記の更新は、昇格 PR で行う。
+候補 ID `CANDIDATE-U-RSUPG-001`〜`018` を宣言する。oracle ファミリ ID `U-RSUPG` は `git grep RSUPG` で未使用を確認済み (2026-12-04、`0394be4a2`)。正式 ID への昇格は `L7-record-schema-compat-test-design.md` §1 と同じ三段階 (契約 → Red → 昇格 PR で 1:1)。共有の `L7-unit-test-design.md` への索引行と、AC-095 の手段欄・FR-079 の凍結の注記の更新は、昇格 PR で行う。
 
 ## 2. fixture の共通の約束
 
 - 001〜005・011〜013 は、注入した `fs` (メモリ上の tree)、登録簿のリテラル、spy の `gate.proceed` を直接渡す。実 file・`process`・時刻を使わない。
-- 006〜010・014〜016 は、`consumer-runtime-update` の既存の fixture (`tests/support/consumer-runtime-update-fixture.ts`) と同じく、使い捨ての consumer root に版 A を入れた状態から、版 B の Release で setup を流す。版 B の「実行中の登録簿」と `RECORD_ROOTS` は、test から注入する (実 repo の登録簿は family が 0 件なので使わない)。
+- 006〜010・014〜018 は、`consumer-runtime-update` の既存の fixture (`tests/support/consumer-runtime-update-fixture.ts`) と同じく、使い捨ての consumer root に版 A を入れた状態から、版 B の Release で setup を流す。版 B の「実行中の登録簿」と `RECORD_ROOTS` は、test から注入する (実 repo の登録簿は family が 0 件なので使わない)。
 - **登録簿 N** (版 B 相当): `review-verdict` (`readable_versions = [2, 3]`、`writable_version = 3`)。**登録簿 O** (旧版相当): `review-verdict` (`readable_versions = [1, 2]`、`writable_version = 2`)。被検関数から作らず、独立に書いたリテラルにする。
 - **置き場**: `RECORD_ROOTS = [".ut-tdd/records/review-verdict"]`。記録 `v1.json` は `{ "schema_id": "review-verdict", "schema_revision": 1 }`、`v2.json` は版 2、`v3.json` は版 3。
 - **同居の E0**: 置き場の外 (`.ut-tdd/evidence/legacy.json`、envelope 無し) を常に置き、列挙が置き場の外を数えないことを判定する。
@@ -35,7 +35,7 @@ issue: 481
 | AC-095 (e) の配線 | 旧版へ戻すとき、現在の generation が宣言した置き場の記録も数え、戻せない範囲を示して拒否する | 008、011、012 |
 | L6 §6 列挙 | 全 entry を数え、標本で通さない。通常の directory は走査専用 | 001、002、003、013 |
 | L6 §5 snapshot | 宣言なし = 空、壊れている = fail-close | 004、005、009 |
-| L6 §4 手順 5 snapshot の公開の順序 | 切り替えの前に耐久化して公開し、公開に失敗したら切り替えない | 007、014、015、016 |
+| L6 §4 手順 5 snapshot の公開の順序 | 切り替えの前に耐久化して公開し、公開に失敗したら切り替えない | 007、014、015、016、017、018 |
 | L6 §3 setup 経路は `startUpgrade` だけ | `rollback-*` を出さない | 010 |
 
 ## 4. oracle 宣言の一覧
@@ -58,9 +58,11 @@ issue: 481
 | `CANDIDATE-U-RSUPG-014` | **snapshot の公開の失敗 (r1 [P1])**。版 A (snapshot あり、`record_roots = []`) が有効。版 B (登録簿 N、`RECORD_ROOTS` あり、置き場は `v2.json` だけ) の setup で、`publishRecordSchemaSnapshot` の (i) 一時ファイルの書き込み、(ii) rename に失敗を注入する | (i)(ii) とも非 0 で、`consumer_runtime_indeterminate` ではない通常の失敗。`atomicRenameActivePointerCAS` は 0 回。`active.json` の bytes と mode、tree 全体が実行前と byte 同一 (新 bundle・版 B の snapshot・一時ファイルが残らない)。続けて版 B を障害なしで再実行すると 007 の結果になり、その後 `RECORD_ROOTS = []` の版 C の setup は、置き場に `v3.json` を足した状態で 008 と同じ `family-removed` で止まる | snapshot の公開に失敗しても pointer を版 B へ切り替える (次の setup が版 B の置き場を和集合に入れられず、版 C が通る)。失敗を indeterminate にして版 B を active のまま残す |
 | `CANDIDATE-U-RSUPG-015` | (i) snapshot の公開の後、`atomicRenameActivePointerCAS` の rename の前に失敗を注入する。(ii) さらに、本 port が作った snapshot の片付け (`rmSync`) にも失敗を注入する | (i) 非 0 の通常の失敗。版 B の snapshot と新 bundle が片付けられ、tree が実行前と byte 同一。(ii) `consumer_runtime_indeterminate`。旧 pointer の bytes と mode は不変。残骸を隠さない | 切り替えなかった generation の snapshot を残す (tree が変わる)。片付けの失敗を通常の失敗にする |
 | `CANDIDATE-U-RSUPG-016` | 保持していた generation へ戻す。版 B → 版 C の後、版 B の Release で再び setup を流す。(i) 版 B の snapshot がそのまま残っている、(ii) 版 B の snapshot の `record_roots` を書き換えてある。(i) では続けて rename の前に失敗を注入した場合も見る | (i) snapshot を書き直さない (bytes と mtime 不変) で切り替える。rename の前の失敗では、既存の版 B の snapshot を片付けない (byte 同一で残る)。(ii) `consumer_runtime_record_schema_incompatible` (`record-schema-snapshot-invalid`) で非 0、pointer は版 C のまま、tree は byte 同一 | 既存の snapshot を上書きする。既存の snapshot を自分が作ったものとして片付ける。内容の違う snapshot を黙って採用する |
+| `CANDIDATE-U-RSUPG-017` | **snapshot の公開の段の順序 (r2)**。007 と同じ成功の版上げで、snapshot の directory・一時ファイル・`<generation_id>.json`・`active.json` に向く fs の呼び出し (`openSync`・`writeSync`/`writeFileSync`・`fsyncSync` (fd と対象の path を対応づける)・`closeSync`・`renameSync`) を順に記録する | 記録の順は、一時ファイルの排他作成と書き込み → 一時ファイルの fd の `fsyncSync` → `closeSync` → 一時ファイルから `<generation_id>.json` への `renameSync` (ちょうど 1 回) → `record-schema/` の directory の fd の `fsyncSync` → `active.json` を移動先とする `renameSync`。`<generation_id>.json` への直接の書き込みは 0 回 | 一時ファイルの fsync を省く。directory の fsync を省く。directory の fsync を rename の前に行う。rename の後に一時ファイルを fsync する。directory の fsync の前に pointer を切り替える。snapshot を直接書く |
+| `CANDIDATE-U-RSUPG-018` | **snapshot の公開の各段の失敗 (r2)**。007 の入力で次の 1 か所に失敗を注入する: (a) 一時ファイルの fd の `fsyncSync`、(b) 一時ファイルから `<generation_id>.json` への `renameSync`、(c) rename の後の directory の fd の `fsyncSync`。それぞれに、(i) 片付けは成功、(ii) 片付けの 1 つ (a・b は一時ファイルの削除、c は `<generation_id>.json` の削除) にも失敗を注入、の 2 通り | (a)(b)(c) の (i): 非 0 の通常の失敗 (`consumer_runtime_indeterminate` でない)。`active.json` を移動先とする `renameSync` は 0 回。`active.json` の bytes と mode、tree 全体が実行前と byte 同一 (一時ファイル・`<generation_id>.json`・新 bundle・作った directory が残らない)。(c) では `<generation_id>.json` の削除の後に directory の fsync が再び呼ばれる。失敗した fsync を再試行しない。(ii): `consumer_runtime_indeterminate` で非 0。`active.json` を移動先とする `renameSync` は 0 回、旧 pointer の bytes と mode は不変。削除できなかった残骸は残り、成功を装わない | fsync や directory の fsync の失敗を無視して pointer を切り替える (クラッシュ後に pointer が B で snapshot が欠ける r1 [P1] の経路)。(c) で rename 済みの snapshot を残したまま通常の失敗にする。片付けの失敗を通常の失敗にする。fsync を再試行する |
 
 ## 5. 置き場と段階
 
-- 001〜005・011〜013 は `tests/record-schema-update-gate.test.ts` (純粋・注入の fs)。006〜010・014〜016 は `tests/record-schema-update-gate-setup.test.ts` (使い捨ての consumer root)。
-- 段階: 本書と対の L6 の契約 PR → Red (`it.fails`、001〜016) → 昇格 (候補 ID を正式 ID へ、src を含まない PR) → Green。Green は `record-schema-compat.md` の判定関数の Green (#2098 系) の merge 後に着手する (判定関数を import するため)。
+- 001〜005・011〜013 は `tests/record-schema-update-gate.test.ts` (純粋・注入の fs)。006〜010・014〜018 は `tests/record-schema-update-gate-setup.test.ts` (使い捨ての consumer root)。
+- 段階: 本書と対の L6 の契約 PR → Red (`it.fails`、001〜018) → 昇格 (候補 ID を正式 ID へ、src を含まない PR) → Green。Green は `record-schema-compat.md` の判定関数の Green (#2098 系) の merge 後に着手する (判定関数を import するため)。
 - 実機の oracle (自己導入で、最初の family の登録後に版上げが実際に止まること) は工程 ③ (#961) の受入で扱い、本書には置かない (L6 §9)。
