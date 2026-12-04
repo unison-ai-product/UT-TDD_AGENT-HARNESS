@@ -464,6 +464,50 @@ describe("CANDIDATE-U-HFACC-024: E4 receipt readback fixtures", () => {
     }
   });
 
+  it.each([
+    ["duplicate", "guard_receipt_duplicate:warm1:warm1-tool-1"],
+    ["unexpected", "guard_receipt_unexpected:warm1"],
+    ["identity", "guard_receipt_identity_mismatch:warm1:warm1-tool-1:runId"],
+    ["result", "guard_result_mismatch:warm1:warm1-tool-1:message"],
+    ["invalid", "guard_receipt_invalid:warm1:warm1-tool-1:elapsedMs"],
+  ])("rejects a %s guard receipt", async (mutation, failure) => {
+    const root = mkdtempSync(join(tmpdir(), "ut-e4-receipt-mutation-"));
+    try {
+      const fixture = makeAt005Fixture();
+      const physical = installReceiptWritingHost(fixture, root, { kind: "none" });
+      const runHost = fixture.deps.runHost;
+      fixture.deps.runHost = async (request) => {
+        const host = await runHost(request);
+        if (request.phase !== "warm1") return host;
+        const path = physical.receiptPaths.find((candidate) => {
+          const row = JSON.parse(readFileSync(candidate, "utf8"));
+          return row.toolUseId === "warm1-tool-1";
+        });
+        if (!path) throw new Error("warm1 receipt required");
+        const row = JSON.parse(readFileSync(path, "utf8"));
+        if (mutation === "duplicate" || mutation === "unexpected") {
+          if (mutation === "unexpected") row.toolUseId = "unobserved-tool";
+          writeFileSync(join(dirname(path), "extra.json"), JSON.stringify(row));
+        } else {
+          if (mutation === "identity") row.runId = "different-run";
+          if (mutation === "result") row.message = "unrelated result";
+          if (mutation === "invalid") row.elapsedMs = -1;
+          writeFileSync(path, JSON.stringify(row));
+        }
+        return host;
+      };
+      const result = await runner.runAt005Phases(
+        { ...fixture.options, evidenceRoot: root },
+        fixture.deps,
+      );
+      expect(result.ok).toBe(false);
+      expect(result.failures).toEqual([failure]);
+      expect(result.evidence.runs.map(({ phase }) => phase)).toEqual(["before", "cold", "warm1"]);
+    } finally {
+      removeTestTree(root);
+    }
+  });
+
   it("reports the observed ID when one fixed slot has the wrong tool name", async () => {
     const root = mkdtempSync(join(tmpdir(), "ut-e4-slot-mismatch-"));
     try {

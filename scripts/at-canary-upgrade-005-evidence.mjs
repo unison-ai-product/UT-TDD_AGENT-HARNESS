@@ -105,6 +105,7 @@ export function readPhaseReceipts({ expected }, decisions, observations) {
   const bound = [];
   const failures = [];
   const receipts = new Map();
+  const invalidIds = new Set();
   const knownIds = new Set(decisions.map(({ toolUseId }) => toolUseId));
   try {
     if (!lstatSync(evidenceDir).isDirectory() || relative(evidenceDir, realpathSync(evidenceDir))) {
@@ -125,6 +126,7 @@ export function readPhaseReceipts({ expected }, decisions, observations) {
       const invalid = invalidReceiptField(receipt);
       const id = receipt?.toolUseId;
       if (invalid) {
+        if (knownIds.has(id)) invalidIds.add(id);
         failures.push(`guard_receipt_invalid:${phase}:${knownIds.has(id) ? id : "unknown"}:${invalid}`);
         continue;
       }
@@ -134,6 +136,7 @@ export function readPhaseReceipts({ expected }, decisions, observations) {
     return { bound, failures: [`guard_receipt_invalid:${phase}:unknown:file_type`] };
   }
   for (const { operation, toolUseId, decision } of decisions) {
+    if (invalidIds.has(toolUseId)) continue;
     const matches = receipts.get(toolUseId) ?? [];
     if (matches.length !== 1) {
       failures.push(`guard_receipt_${matches.length ? "duplicate" : "missing"}:${phase}:${toolUseId}`);
