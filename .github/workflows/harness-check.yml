@@ -186,7 +186,7 @@ jobs:
       # G2 (#2179): 単位ごとの vitest の JSON 報告。集約の件数の判定 (L6 ci-unit-selection §13) の実行記録になる。
       - name: upload unit vitest report (static)
         if: ${{ always() }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: unit-report-harness-check-static-attempt-${{ github.run_attempt }}
           path: ${{ runner.temp }}/unit-vitest-report.json
@@ -261,7 +261,7 @@ jobs:
 
       - name: upload unit vitest report (linux)
         if: ${{ always() }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: unit-report-harness-check-linux-attempt-${{ github.run_attempt }}
           path: ${{ runner.temp }}/unit-vitest-report.json
@@ -366,7 +366,7 @@ jobs:
 
       - name: upload unit vitest report (windows)
         if: ${{ always() }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: unit-report-harness-check-windows-${{ strategy.job-index }}-attempt-${{ github.run_attempt }}
           path: ${{ runner.temp }}/windows-vitest-report.json
@@ -532,7 +532,7 @@ jobs:
 
       - name: download unit vitest reports
         if: ${{ always() }}
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           pattern: unit-report-*-attempt-*
           path: ${{ runner.temp }}/unit-reports

@@ -29,6 +29,9 @@ export function parseReportArtifactName(
   return m ? { unit: m[1] as ReportUnit, attempt: Number(m[3]) } : null;
 }
 
+/** 実際に実行したテストの status。pending / skipped / todo / disabled は実行していないので数えない (L6 §13)。 */
+const EXECUTED_STATUS = new Set(["passed", "failed"]);
+
 /** vitest の JSON 報告 (`--reporter=json`) から、ファイルごとの実行したテストの件数を求める。読めなければ throw。 */
 export function casesFromReport(report: unknown): { path: string; cases: number }[] {
   const results = (report as { testResults?: unknown } | null)?.testResults;
@@ -41,7 +44,10 @@ export function casesFromReport(report: unknown): { path: string; cases: number 
       throw new Error("vitest report: malformed file entry");
     const m = REPORTED_PATH.exec(name.replaceAll("\\", "/"));
     if (!m) throw new Error(`vitest report: not a repository test path: ${name}`);
-    byPath.set(m[1] as string, (byPath.get(m[1] as string) ?? 0) + assertions.length);
+    const ran = assertions.filter((a) =>
+      EXECUTED_STATUS.has((a as { status?: unknown } | null)?.status as string),
+    ).length;
+    byPath.set(m[1] as string, (byPath.get(m[1] as string) ?? 0) + ran);
   }
   return [...byPath]
     .map(([path, cases]) => ({ path, cases }))

@@ -76,13 +76,34 @@ describe("G2: vitest の JSON 報告から executed を求める", () => {
     expect(
       casesFromReport({
         testResults: [
-          { name: "D:\\a\\repo\\repo\\tests\\a.test.ts", assertionResults: [{}, {}] },
-          { name: "/x/tests/support/b.test.ts", assertionResults: [{}] },
+          {
+            name: "D:\\a\\repo\\repo\\tests\\a.test.ts",
+            assertionResults: [{ status: "passed" }, { status: "failed" }],
+          },
+          { name: "/x/tests/support/b.test.ts", assertionResults: [{ status: "passed" }] },
         ],
       }),
     ).toEqual([
       { path: "tests/a.test.ts", cases: 2 },
       { path: "tests/support/b.test.ts", cases: 1 },
+    ]);
+  });
+
+  it("pending / skipped / todo / disabled は実行したテストに数えない", () => {
+    const statuses = ["passed", "pending", "skipped", "todo", "disabled", "failed", undefined];
+    expect(
+      casesFromReport({
+        testResults: [
+          {
+            name: "/x/tests/a.test.ts",
+            assertionResults: statuses.map((status) => ({ status })),
+          },
+          { name: "/x/tests/b.test.ts", assertionResults: [{ status: "skipped" }] },
+        ],
+      }),
+    ).toEqual([
+      { path: "tests/a.test.ts", cases: 2 },
+      { path: "tests/b.test.ts", cases: 0 },
     ]);
   });
 
