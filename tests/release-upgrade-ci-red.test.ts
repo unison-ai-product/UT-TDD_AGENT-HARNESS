@@ -1,5 +1,7 @@
 /**
  * issue #2169 Red (#2066 slice B、#2172 の分割 PR-A): CANDIDATE-U-CIUPG-002 / 007。
+ * #2066 slice B の Green (release-upgrade.yml の追加) で 002 / 007 を `it` に昇格した。007 には
+ * CI 検証専用 (L6 §5.4) の upload / publish の step が無いことを加えた。
  * 契約: docs/design/harness/L6-function-design/release-harness-development.md §5、
  * docs/test-design/harness/L7-release-harness-development-test-design.md §5・§6。
  * 期待値は literal で持ち、実装の定数から組み立てない。003〜006・008 は workflow が無い間は
@@ -75,6 +77,16 @@ function normalizeCondition(condition: unknown): string {
     .trim();
 }
 
+/** CI 検証専用 (L6 §5.4): asset を外へ出す step (upload / publish / release の作成・push) を検出する。 */
+const PUBLISH_ACTION = /upload-artifact|upload-release-asset|action-gh-release|create-release|publish/i;
+const PUBLISH_RUN =
+  /\bgh\s+release\s+(?:create|upload|edit)\b|\bnpm\s+publish\b|\bgit\b[^\n]*\bpush\b|uploads\.github\.com/;
+
+function publishesAssets(step: Step): boolean {
+  if (step.uses && PUBLISH_ACTION.test(step.uses)) return true;
+  return PUBLISH_RUN.test(step.run ?? "");
+}
+
 /** 007: workflow の構造の違反を列挙する。 */
 function structureFindings(text: string): string[] {
   const findings: string[] = [];
@@ -102,6 +114,11 @@ function structureFindings(text: string): string[] {
   const branches =
     push && typeof push === "object" ? (push as { branches?: unknown }).branches : undefined;
   if (!Array.isArray(branches) || !branches.includes("main")) findings.push("push is not on main");
+  for (const step of Object.values(workflow.jobs ?? {}).flatMap((j) => j.steps ?? [])) {
+    if (publishesAssets(step)) {
+      findings.push(`step publishes assets: ${step.name ?? step.uses ?? "run"}`);
+    }
+  }
   return findings;
 }
 
@@ -213,6 +230,16 @@ describe("issue #2169 precondition: the checks themselves are sound (independent
     expect(structureFindings(conditional)).toContain("release-upgrade job is conditional");
     const noDispatch = GOOD_WORKFLOW.replace("  workflow_dispatch:\n", "");
     expect(structureFindings(noDispatch)).toContain("no trigger workflow_dispatch");
+    for (const publish of [
+      `      - uses: actions/upload-artifact@${"b".repeat(40)}`,
+      "      - run: gh release upload v0.2.0-canary.99 out/x.tar.gz",
+      "      - run: gh release create v0.2.0-canary.99 out/x.tar.gz",
+      "      - run: npm publish",
+      "      - run: git -C pack push origin v0.2.0-canary.99",
+    ]) {
+      const findings = structureFindings(`${GOOD_WORKFLOW}\n${publish}`);
+      expect(findings.some((f) => f.startsWith("step publishes assets"))).toBe(true);
+    }
   });
 
   it("each counterexample of 002 is reported", () => {
@@ -279,13 +306,13 @@ describe("issue #2169 precondition: the checks themselves are sound (independent
   });
 });
 
-describe("issue #2169 Red: workflow and pin (CIUPG-002, 007)", () => {
-  it.fails("CANDIDATE-U-CIUPG-007: release-upgrade.yml is a separate workflow with the required structure", () => {
+describe("issue #2066 slice B Green: workflow (CIUPG-002, 007)", () => {
+  it("CANDIDATE-U-CIUPG-007: release-upgrade.yml is a separate workflow with the required structure", () => {
     expect(existsSync(join(ROOT, WORKFLOW_REL))).toBe(true);
     expect(structureFindings(readRepo(WORKFLOW_REL))).toEqual([]);
   });
 
-  it.fails("CANDIDATE-U-CIUPG-002: the download is zero-trust (pinned actions, no pipe to a shell, contents: read only)", () => {
+  it("CANDIDATE-U-CIUPG-002: the download is zero-trust (pinned actions, no pipe to a shell, contents: read only)", () => {
     expect(existsSync(join(ROOT, WORKFLOW_REL))).toBe(true);
     expect(zeroTrustFindings(readRepo(WORKFLOW_REL))).toEqual([]);
   });

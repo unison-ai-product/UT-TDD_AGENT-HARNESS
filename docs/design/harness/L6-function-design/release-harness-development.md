@@ -116,6 +116,14 @@ canary.12 の出口は、v4-roadmap README の canary 表 (正本) のとおり�
 - trigger は pull_request、main への push、`workflow_dispatch`。入力を全て固定しているので日次は不要。path filter は付けない (required check にしたとき pending のまま固まるため)。
 - canary.12 の出口の証跡は、release 対象 commit に対する main push の run とする。
 
+### 5.4 現行の asset の組み立て (CI 検証専用、2026-12-04)
+
+- **CI 検証専用で、asset は公開しない**。job が作る現行の 5 asset と、組み立てに使う Pack の clone・C1・C2・tag は runner の一時 directory にだけ置き、job の終了で捨てる。workflow に upload・publish・release の作成・`git push` の step を置かない。これを `CANDIDATE-U-CIUPG-007` の構造検査に含める。
+- 手順は §8 の未決 2 の実測 (#2131) のとおり: 公開 Pack の clone → `distribution sync-pack --prune-local` → C1 (trailer `Source-Commit: <source の HEAD>`) → `distribution c2-manifest` → C2 と tag → `distribution package`。§5.1 の手順 3 は `package` を Pack の形の checkout の上で動かすため、PR head の source から Pack の形の tree を作る `sync-pack` を省けない。tag は使い捨ての `v0.2.0-canary.99` とし、公開しない。
+- **私有 denylist と home の扱い**: `sync-pack` と `package` を動かす step に限り、環境変数で `HOME` と `USERPROFILE` を `$RUNNER_TEMP` 配下の directory に向け、そこに合成の privacy denylist (`.ut-tdd/privacy-denylist.txt`、最低 1 語) を置く。前例は `tests/support/privacy-denylist-home.ts`。合成語は workflow の中で文字列を連結して作り、Pack の走査対象に自分で当たらないようにする。これで、私有の denylist が CI に無いこと (§8 の未決 2 の前提 A) と、Linux の runner で repo が home 配下にあると `package` が拒否すること (前提 B、`src/cli/distribution.ts` の `pathWithin(homeDirectory, repoRoot)`) を、製品の guard を変えずに解く。免除のスイッチは作らず、secret も使わない (control 決定、#2066 のコメント。advisor `claude-fable-5-2` と合意)。
+- 現行の identity は、C1 の `Source-Commit` が source の HEAD と一致し、asset の `release.source_revision` が C1 と一致することで確かめる (`CANDIDATE-U-CIUPG-006`。asset の `source_revision` は C1 の SHA であり、PR head の SHA ではない)。
+- 最初の run で `HOME`・`USERPROFILE`・workspace・`RUNNER_TEMP` の位置と各段の所要時間を job summary に記録し、§8 の未決 2 の CI での所要時間の証跡にする。
+
 ## 6. 方式の決定 (advisor 相談、2026-11-30)
 
 advisor `claude-fable-5-2` / decision `design` に、AC-084 の判定方法、CI job の構成、置き場を相談した。採択した点は次のとおり。
