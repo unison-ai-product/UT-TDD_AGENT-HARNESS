@@ -6,6 +6,7 @@ import {
   createRuntimeUpdateFixture,
   type RuntimeFixture,
   removeRuntimeUpdateFixtureTree,
+  runtimeUpdateActivePointer,
   snapshotRuntimeUpdateTree,
 } from "./support/consumer-runtime-update-fixture.ts";
 import { createRuntimeUpdateOracleRunner } from "./support/consumer-runtime-update-red-helper.ts";
@@ -253,31 +254,45 @@ describe("record schema update gate Red candidates (setup path)", () => {
   });
 
   it.fails("CANDIDATE-U-RSUPG-015: a pre-rename pointer failure removes the snapshot this run created", async () => {
+    const barriers: string[] = [];
     let before: string[] = [];
     await runner(EMPTY)({
       beforeUpdate: ({ consumerRoot }) => {
         writeRecord(consumerRoot, "v2.json", 2);
         before = snapshotRuntimeUpdateTree(consumerRoot);
       },
-      installUpdate: install(N, [], "atomicRenameActivePointerCAS"),
+      installUpdate: install(N, barriers, "atomicRenameActivePointerCAS"),
       expectUpdateError: (error, { consumerRoot }) => {
+        // 本 port が snapshot を公開した後に CAS が失敗したことを前提として確かめる。
+        const publish = barriers.indexOf("publishRecordSchemaSnapshot");
+        expect(publish).toBeGreaterThanOrEqual(0);
+        expect(publish).toBeLessThan(barriers.indexOf("atomicRenameActivePointerCAS"));
         expect(String(error)).not.toContain(INDETERMINATE);
         expect(snapshotRuntimeUpdateTree(consumerRoot)).toEqual(before);
       },
     });
   });
 
-  it.fails("CANDIDATE-U-RSUPG-016: returning to a retained generation reuses its snapshot", async () => {
+  // 016 は「旧版の Release で setup を流し直す (同じ generation_id の再実体化)」。
+  // 保持している bundle は使わない (保持 bundle からの戻しは consumer-runtime-rollback.md の update rollback)。
+  it.fails("CANDIDATE-U-RSUPG-016: re-running setup with the old Release reuses the generation's snapshot", async () => {
     await runner(EMPTY)({
       beforeUpdate: ({ consumerRoot }) => writeRecord(consumerRoot, "v2.json", 2),
       installUpdate: install(N),
-      afterUpdate: async ({ consumerRoot }) => {
+      afterUpdate: async ({ consumerRoot, priorPointer }) => {
         const files = snapshotFiles(consumerRoot);
+        // A と B の snapshot がある (配線は切り替えの前に必ず公開する)。
+        expect(files.length).toBeGreaterThanOrEqual(2);
         const stats = files.map((name) => {
           const path = join(snapshotDir(consumerRoot), name);
           return [readFileSync(path), statSync(path, { bigint: true }).mtimeNs] as const;
         });
-        await install(EMPTY)(fixture, { consumerRoot });
+        await expect(install(EMPTY)(fixture, { consumerRoot })).resolves.toMatchObject({
+          status: "installed",
+        });
+        // 前提: 再実体化の bundle_path は初回と違い、sealActivationBundle で衝突しない。
+        const again = runtimeUpdateActivePointer(consumerRoot);
+        expect(again.bundlePath).not.toBe(priorPointer.bundlePath);
         files.forEach((name, index) => {
           const path = join(snapshotDir(consumerRoot), name);
           expect(readFileSync(path).equals(stats[index]?.[0] ?? Buffer.alloc(0))).toBe(true);
@@ -287,7 +302,7 @@ describe("record schema update gate Red candidates (setup path)", () => {
     });
   });
 
-  it.fails("CANDIDATE-U-RSUPG-016: a retained generation's snapshot with different content fails closed", async () => {
+  it.fails("CANDIDATE-U-RSUPG-016: a re-materialized generation's snapshot with different content fails closed", async () => {
     await runner(EMPTY)({
       beforeUpdate: ({ consumerRoot }) => writeRecord(consumerRoot, "v2.json", 2),
       installUpdate: install(N),
@@ -299,23 +314,26 @@ describe("record schema update gate Red candidates (setup path)", () => {
           const value = JSON.parse(readFileSync(path, "utf8")) as { record_roots: string[] };
           return value.record_roots.length === 0;
         });
-        if (!changed) throw new Error("expected the retained snapshot of the first generation");
+        if (!changed) throw new Error("expected the snapshot of the first generation");
         const value = JSON.parse(readFileSync(changed, "utf8")) as Record<string, unknown>;
         writeFileSync(
           changed,
           JSON.stringify({ ...value, record_roots: [".ut-tdd/records/other"] }),
         );
         const before = snapshotRuntimeUpdateTree(consumerRoot);
-        await expect(install(EMPTY)(fixture, { consumerRoot })).rejects.toThrow(
-          /consumer_runtime_record_schema_incompatible[sS]*record-schema-snapshot-invalid|record-schema-snapshot-invalid[sS]*consumer_runtime_record_schema_incompatible/,
+        const error = await install(EMPTY)(fixture, { consumerRoot }).then(
+          () => undefined,
+          (caught: unknown) => caught,
         );
+        expect(String(error)).toContain(INCOMPATIBLE);
+        expect(String(error)).toContain("record-schema-snapshot-invalid");
         expect(readFileSync(nextPointer.path).equals(nextPointer.bytes)).toBe(true);
         expect(snapshotRuntimeUpdateTree(consumerRoot)).toEqual(before);
       },
     });
   });
 
-  it.fails("CANDIDATE-U-RSUPG-016: a pre-rename failure keeps a retained snapshot", async () => {
+  it.fails("CANDIDATE-U-RSUPG-016: a pre-rename failure keeps the existing snapshot", async () => {
     await runner(EMPTY)({
       beforeUpdate: ({ consumerRoot }) => writeRecord(consumerRoot, "v2.json", 2),
       installUpdate: install(N),
@@ -323,9 +341,13 @@ describe("record schema update gate Red candidates (setup path)", () => {
         const before = snapshotFiles(consumerRoot).map(
           (name) => [name, readFileSync(join(snapshotDir(consumerRoot), name))] as const,
         );
+        expect(before.length).toBeGreaterThanOrEqual(2);
+        const barriers: string[] = [];
         await expect(
-          install(EMPTY, [], "atomicRenameActivePointerCAS")(fixture, { consumerRoot }),
+          install(EMPTY, barriers, "atomicRenameActivePointerCAS")(fixture, { consumerRoot }),
         ).rejects.toThrow();
+        expect(barriers).toContain("publishRecordSchemaSnapshot");
+        expect(snapshotFiles(consumerRoot)).toEqual(before.map(([name]) => name));
         for (const [name, bytes] of before)
           expect(readFileSync(join(snapshotDir(consumerRoot), name)).equals(bytes), name).toBe(
             true,
