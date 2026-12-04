@@ -29,7 +29,7 @@ issue: 2066
 - **使い捨て consumer**: 一時 directory に git repo を作り、**審査対象の source (PR head) から `distribution package` で作った実際の 5 asset** を既存の導入経路 (`setup --solo --consumer-runtime-release`) で入れる。hook の設定は `setup` が実際に生成したものを使う。判定と `generation_id` を返すだけの偽の Release は使わない (製品の launcher が開発中のコードを読む回帰を検出できないため)。実 repo の `src/` と実ネットワークは使わない (`U-RELDEV-*`)。
 - **sentinel**: 使い捨て consumer の `src/cli.ts` と `.claude/hooks/agent-guard.ts`、`.claude/hooks/work-guard.ts` に、読み込まれたら marker file (`.sentinel-marker`) を追記して throw するファイルを置く。
 - **CI の起点**: canary.10 の公開 asset 5 つ。pin は `tests/fixtures/release-upgrade/canary10-pin.json` (tag、tag の commit SHA、5 asset の sha256、consumer anchor)。
-- **現行**: PR head (push の場合は main の HEAD) の source から `distribution package` で作る 5 asset (L6 §8 の未決 2 の実測の結果で手段を確定する)。
+- **現行**: PR head (push の場合は main の HEAD) の source から `distribution package` で作る 5 asset。手段は L6 §8 未決 2 の実測で確定した (一時 directory の Pack の形の tree に `sync-pack` し、C1 / C2 / tag を作って `package`)。前提 A・B (L6 §8 未決 2) が未解決のため、CI での fixture の確定は保留する。
 - 「byte 同一」は、`.ut-tdd/runtime/` 配下の旧 bundle の全 file の相対 path・mode・sha256 の一覧の完全一致で判定する。
 
 ## 4. oracle (契約 A: AC-084)
@@ -62,7 +62,9 @@ issue: 2066
 
 ## 7. 未実測・未決 (L6 §8 と同じ)
 
-- 現行の 5 asset を CI で作る手段と所要時間は未実測。`CANDIDATE-U-CIUPG-006` の fixture はこの実測の後に確定する。
+- 現行の 5 asset を CI で作る手段は L6 §8 未決 2 のとおり確定した (一時 directory に公開 Pack を clone → `sync-pack` → C1 → `c2-manifest` → C2 と tag → `package`)。ローカル (Windows) の所要時間は約 276 秒 (約 4.6 分)。Linux / Windows の CI runner の所要時間は未実測で、`release-upgrade.yml` の最初の run で測る。
+- 未解決 (L6 §8 未決 2 の前提 A・B): (A) 私有の denylist が CI に無く `sync-pack` / `package` が止まる (privacy / secret の高影響境界、PO 判断の候補)。(B) Linux runner の workspace が home 配下で `package` が拒否する。これが解決するまで、`CANDIDATE-U-CIUPG-006` の fixture と Green の workflow の組み立て step は確定しない。
+- `CANDIDATE-U-CIUPG-006` の「asset の source revision が PR head の SHA と一致する」は、asset の `source_revision` が Pack の C1 の SHA であるため、そのままでは満たせない。PR head の SHA は C1 の `Source-Commit` trailer にある。oracle 本文の改訂 (trailer と `source_revision` の対応で判定する) は別の契約改訂 PR で行う。
 - pin の値は L6 §5.2 の候補を、Release API と build 側の記録 (公開 Issue のコメントの sha256、release note の表、receipt の attestation digest、あれば producer の再実行) の全てと突き合わせて確定する (`CANDIDATE-U-CIUPG-001` の入力)。公開から 14 日の条件は使わない (PO 決定)。
 
 ## 8. 改訂履歴
@@ -70,3 +72,4 @@ issue: 2066
 - 2026-12-02 (#2205): `CANDIDATE-U-CIUPG-002` を構造として決まる 6 項目に絞った。取得物の pin 照合、新しい空 directory への取得、tag だけの取得の拒否は、`CANDIDATE-U-CIUPG-001` の (d)(e) と `CANDIDATE-U-CIUPG-008` の実行ベースの判定へ移した。契機は #2172 (slice B の Red) の review で、シェルの意味を正規表現で検査する方式が r2・r3 で続けて指摘されたこと。対の L6 §5 の要求 (新しい空 directory、pin との照合) は変えず、検査の割り当てだけを変える。`CANDIDATE-U-CIUPG-001`・`008` が実行ベースで本当に fail-close するかは、slice B の Green の責務である。
 - 2026-12-03 (#2205、r1 FLAG の是正): 旧 002 の「取得時に実行しない」(L6 §5.1(1)/§5.2 の実行禁止) が 001/008 へ移っていなかったため、002 (4) のパイプ禁止だけでは「取得して node で実行してから digest を検査する」実装を検出できなかった。`CANDIDATE-U-CIUPG-001` (f) に marker file による実行前観測を足し、`CANDIDATE-U-CIUPG-008` (c) に、正しい pin を固定して取得物だけを改ざんし実際の job の取得経路へ注入する陰性を足した (pin の改ざんだけの (a) では、job が取得物の検証へ配線されていないことを検出できないため)。対の L6 は変えない。
 - 2026-12-03 (#2205、r2 FLAG の是正): marker file の有無を完了時に見るだけでは、実行して marker を作り、後で消して digest 不一致で終了する実装を検出できなかった。`CANDIDATE-U-CIUPG-001` (f) の観測を、job が消せない test 側所有の実行記録 (job の workspace と取得 directory の外へ追記、または execute / delete の event を保持する monitor) に改め、照合の成功より前の実行が無いこと、不一致では実行が無いことを、記録の順序で判定する。照合の成功後の導入のための実行は許す。陰性対照として「実行して marker を消す実装」を足し、`CANDIDATE-U-CIUPG-008` (c) も同じ記録を使う。対の L6 は変えない。
+- 2026-12-04 (#2131): L6 §8 未決 2 の実測結果 (手段、ローカルの所要時間、前提 A・B、006 への含意) を §3 と §7 に反映した。oracle の本文は変えていない。

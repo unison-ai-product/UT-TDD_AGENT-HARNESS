@@ -1,0 +1,191 @@
+{
+  "schema_version": "ut-tdd.roadmap/v1",
+  "stages": [
+    {
+      "id": "S01",
+      "title": "現行のリリースパックを出す",
+      "parent_issue": 946,
+      "lane": "control",
+      "depends_on": [],
+      "entry": [],
+      "exit": [
+        {
+          "kind": "oracle",
+          "id": "AT-RMAP-S01-001"
+        }
+      ]
+    },
+    {
+      "id": "S02",
+      "title": "設計正本を凍結し PLAN を退役させる",
+      "parent_issue": 958,
+      "lane": "control",
+      "depends_on": [
+        "S01"
+      ],
+      "entry": [],
+      "exit": [
+        {
+          "kind": "oracle",
+          "id": "AT-RMAP-S02-001"
+        }
+      ]
+    },
+    {
+      "id": "S03",
+      "title": "自己導入と Pack 経由の版上げ・rollback を実測する",
+      "parent_issue": 961,
+      "lane": "control",
+      "depends_on": [
+        "S02"
+      ],
+      "entry": [],
+      "exit": [
+        {
+          "kind": "oracle",
+          "id": "AT-RMAP-S03-001"
+        }
+      ]
+    },
+    {
+      "id": "S04",
+      "title": "新ディレクトリ構成へ再編する",
+      "parent_issue": 2196,
+      "lane": "control",
+      "depends_on": [
+        "S03"
+      ],
+      "entry": [],
+      "exit": [
+        {
+          "kind": "oracle",
+          "id": "UTV4-AC-079"
+        },
+        {
+          "kind": "oracle",
+          "id": "UTV4-AC-082"
+        },
+        {
+          "kind": "oracle",
+          "id": "UTV4-AC-083"
+        },
+        {
+          "kind": "oracle",
+          "id": "AT-RMAP-S04-001"
+        }
+      ]
+    },
+    {
+      "id": "S05",
+      "title": "リバースリファクタリングで責務を分割する",
+      "parent_issue": 1084,
+      "lane": "control",
+      "depends_on": [
+        "S04"
+      ],
+      "entry": [],
+      "exit": [
+        {
+          "kind": "oracle",
+          "id": "AT-RMAP-S05-001"
+        }
+      ]
+    },
+    {
+      "id": "S06",
+      "title": "要件を再整理して凍結する",
+      "parent_issue": 1005,
+      "lane": "control",
+      "depends_on": [
+        "S05"
+      ],
+      "entry": [],
+      "exit": [
+        {
+          "kind": "oracle",
+          "id": "AT-RMAP-S06-001"
+        }
+      ]
+    },
+    {
+      "id": "S07",
+      "title": "テンプレートとスキルを補強する",
+      "parent_issue": 877,
+      "lane": "control",
+      "depends_on": [
+        "S06"
+      ],
+      "entry": [],
+      "exit": [
+        {
+          "kind": "oracle",
+          "id": "AT-RMAP-S07-001"
+        }
+      ]
+    },
+    {
+      "id": "S08",
+      "title": "実装・内部デプロイ・リリースのサイクルを回す",
+      "parent_issue": 1142,
+      "lane": "control",
+      "depends_on": [
+        "S07"
+      ],
+      "entry": [],
+      "exit": [
+        {
+          "kind": "oracle",
+          "id": "AT-RMAP-S08-001"
+        }
+      ]
+    },
+    {
+      "id": "S09",
+      "title": "リバース工程に入り設計と検証を行う",
+      "parent_issue": 766,
+      "lane": "control",
+      "depends_on": [
+        "S08"
+      ],
+      "entry": [],
+      "exit": [
+        {
+          "kind": "oracle",
+          "id": "AT-RMAP-S09-001"
+        }
+      ]
+    },
+    {
+      "id": "S10",
+      "title": "設計正本を直し製本してフル Pack をデプロイする",
+      "parent_issue": 1033,
+      "lane": "control",
+      "depends_on": [
+        "S09"
+      ],
+      "entry": [],
+      "exit": [
+        {
+          "kind": "oracle",
+          "id": "AT-RMAP-S10-001"
+        }
+      ]
+    },
+    {
+      "id": "S11",
+      "title": "別プロジェクト案件にチームで投入する",
+      "parent_issue": 2197,
+      "lane": "control",
+      "depends_on": [
+        "S10"
+      ],
+      "entry": [],
+      "exit": [
+        {
+          "kind": "oracle",
+          "id": "AT-RMAP-S11-001"
+        }
+      ]
+    }
+  ]
+}

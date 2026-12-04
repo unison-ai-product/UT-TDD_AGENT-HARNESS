@@ -49,7 +49,7 @@ import {
 afterAll(cleanupTempRoots);
 
 describe("Issue #2084 Red: 現在地・CI の配線・実 file・宣言 ID の収集 (AC-097)", () => {
-  it.fails("CANDIDATE-U-RMAP-009: 検査も現在地も command を実行しない", async () => {
+  it("CANDIDATE-U-RMAP-009: 検査も現在地も command を実行しない", async () => {
     const root = tmpRoot("rmap-009-");
     mkdirSync(join(root, "scripts"));
     writeFileSync(
@@ -79,7 +79,7 @@ describe("Issue #2084 Red: 現在地・CI の配線・実 file・宣言 ID の�
     expect(existsSync(join(root, "marker.txt"))).toBe(false);
   });
 
-  it.fails("CANDIDATE-U-RMAP-010: 現在地は sub-issue から導き、書くのは cache だけ", async () => {
+  it("CANDIDATE-U-RMAP-010: 現在地は sub-issue から導き、書くのは cache だけ", async () => {
     const root = tmpRoot("rmap-010-");
     const text = JSON.stringify(base(), null, 2);
     expect(text).not.toContain("3001");
@@ -102,7 +102,7 @@ describe("Issue #2084 Red: 現在地・CI の配線・実 file・宣言 ID の�
     expectOnlyCacheAdded(root, before);
   });
 
-  it.fails("CANDIDATE-U-RMAP-011: CI の static job が roadmap check を --offline なしで呼ぶ", () => {
+  it("CANDIDATE-U-RMAP-011: CI の static job が roadmap check を --offline なしで呼ぶ", () => {
     const job = workflow().jobs["harness-check-static"];
     const runs = job.steps
       .map((s) => String(s.run ?? ""))
@@ -112,7 +112,7 @@ describe("Issue #2084 Red: 現在地・CI の配線・実 file・宣言 ID の�
     expect(job.permissions).toEqual({ contents: "read", issues: "read" });
   });
 
-  it.fails("CANDIDATE-U-RMAP-013: 実 file が検査を通り、README の現在地は参照に置き換わる", async () => {
+  it("CANDIDATE-U-RMAP-013: 実 file が検査を通り、README の現在地は参照に置き換わる", async () => {
     expect(existsSync(join(snapshotRoot, ROADMAP_PATH))).toBe(true);
     const io: Io = { readText: (p) => readFileSync(join(snapshotRoot, p), "utf8") };
     const loaded = (await fn("loadRoadmap"))(ROADMAP_PATH, io);
@@ -157,7 +157,7 @@ describe("Issue #2084 Red: 現在地・CI の配線・実 file・宣言 ID の�
     expect(readme).toContain("roadmap status");
   });
 
-  it.fails("CANDIDATE-U-RMAP-014: CI での失敗が握りつぶされず、終了符号が非 0 になる", async () => {
+  it("CANDIDATE-U-RMAP-014: CI での失敗が握りつぶされず、終了符号が非 0 になる", async () => {
     const wf = workflow();
     const job = wf.jobs["harness-check-static"];
     expect(job["continue-on-error"]).toBeUndefined();
@@ -219,7 +219,7 @@ describe("Issue #2084 Red: 現在地・CI の配線・実 file・宣言 ID の�
     expect((await exitOf(base(), { offline: true })).exitCode).toBe(4);
   });
 
-  it.fails("CANDIDATE-U-RMAP-015: GitHub を読めない status は保存結果を stale で出す", async () => {
+  it("CANDIDATE-U-RMAP-015: GitHub を読めない status は保存結果を stale で出す", async () => {
     const root = tmpRoot("rmap-015-");
     seedTracked(root, JSON.stringify(base(), null, 2));
     const before = contentsOf(root);
@@ -249,7 +249,7 @@ describe("Issue #2084 Red: 現在地・CI の配線・実 file・宣言 ID の�
     expectOnlyCacheAdded(root, before);
   });
 
-  it.fails("CANDIDATE-U-RMAP-016: 宣言された検査 ID を repo の文書から集める", async () => {
+  it("CANDIDATE-U-RMAP-016: 宣言された検査 ID を repo の文書から集める", async () => {
     const docs = declarationDocs();
     const ids = (await fn("collectDeclaredCheckIds"))(docs);
     for (const id of [
