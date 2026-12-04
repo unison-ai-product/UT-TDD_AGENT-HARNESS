@@ -47,10 +47,11 @@ describe("Issue #1981 Red: harness-check Linux job split", () => {
   it("precondition: YAML, static manifest, Git/Bash fixtures, and current-YAML mutations are valid", () => {
     expect(githubTrackedPreflight).toMatch(/^git version /);
     expect(trackedGithubFiles.filter((path) => /branch[-_ ]protection/i.test(path))).toEqual([]);
-    expect(manifest.full.pull_request).toHaveLength(14);
-    expect(manifest.full.push).toHaveLength(12);
-    expect(manifest.doc.pull_request).toHaveLength(11);
-    expect(manifest.doc.push).toHaveLength(9);
+    // #2084 (FR-081): static job の roadmap check を全 lane/event に 1 件ずつ足した。
+    expect(manifest.full.pull_request).toHaveLength(15);
+    expect(manifest.full.push).toHaveLength(13);
+    expect(manifest.doc.pull_request).toHaveLength(12);
+    expect(manifest.doc.push).toHaveLength(10);
 
     for (const mutated of mutations.removed)
       expect(planDiffers(mutated, "full", "pull_request")).toBe(true);
