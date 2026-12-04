@@ -104,8 +104,9 @@ function listedFiles(script: unknown): string[] {
 
 /**
  * 単位・環境・lane ごとの期待 (L6 §13 の表)。期待が空の組は含めない。
- * `cases` は 1 以上とする: `vitest list` は全テストを collect するため CI の集約では使えず (#2179)、
- * 件数の下限は「そのファイルが 1 件以上のテストを実行した」ことまでを求める。
+ * `cases` は 0 とする (暫定): `vitest list` は全テストを collect するため CI の集約では使えず (#2179)、
+ * list mode が入る (#2250) までは、件数ではなく「そのファイルが報告に現れた (存在する)」ことだけを求める。
+ * 環境で全件 skip になる file (Windows 専用・fixture 等) が誤って denominator_shrunk にならないための値である。
  */
 export function expectedEntries(input: {
   lane: CiLane;
@@ -123,7 +124,7 @@ export function expectedEntries(input: {
             unit,
             env: ENV_OF[unit],
             lane: input.lane,
-            files: files.map((path) => ({ path, cases: 1 })),
+            files: files.map((path) => ({ path, cases: 0 })),
           },
         ];
   if (input.lane === "doc")

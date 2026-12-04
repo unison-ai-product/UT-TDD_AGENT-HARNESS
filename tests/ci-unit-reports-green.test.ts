@@ -169,7 +169,7 @@ describe("G2: expected を分割前から決まっている規則で作る (L6 �
     expect(files("harness-check-windows")).not.toContain("tests/doctor.test.ts");
     expect(files("harness-check-windows")).toHaveLength(4);
     expect(files("harness-check-static")).toBeNull();
-    expect(expected.every((e) => e.lane === "full" && e.files.every((f) => f.cases >= 1))).toBe(
+    expect(expected.every((e) => e.lane === "full" && e.files.every((f) => f.cases === 0))).toBe(
       true,
     );
   });
@@ -181,8 +181,8 @@ describe("G2: expected を分割前から決まっている規則で作る (L6 �
         env: "linux",
         lane: "doc",
         files: [
-          { path: "tests/readability.test.ts", cases: 1 },
-          { path: "tests/rule-drift.test.ts", cases: 1 },
+          { path: "tests/readability.test.ts", cases: 0 },
+          { path: "tests/rule-drift.test.ts", cases: 0 },
         ],
       },
     ]);
@@ -246,6 +246,46 @@ describe("G2: 021 (i) テストの件数 を実 CI の入力で判定する", ()
   });
 
   it("Windows の 1 ファイルが欠けた run は denominator_shrunk (合計では隠せない)", () => {
+    const { "tests/b.test.ts": _dropped, ...shrunk } = windowsAll;
+    expect(admit("full", fullExecuted(shrunk))).toMatchObject({
+      ok: false,
+      reason: "denominator_shrunk",
+    });
+  });
+
+  it("全件 skip のファイルが skip だけで報告に出ていれば admit される (cases 0 は存在のみ)", () => {
+    const skipOnly = {
+      testResults: [
+        { name: "/work/repo/tests/b.test.ts", assertionResults: [{ status: "skipped" }] },
+      ],
+    };
+    const windows = executedEntries("full", [
+      {
+        unit: "harness-check-windows",
+        report: report({
+          "tests/a.test.ts": 1,
+          "tests/readability.test.ts": 1,
+          "tests/rule-drift.test.ts": 1,
+        }),
+      },
+      { unit: "harness-check-windows", report: skipOnly },
+    ]);
+    const linux = executedEntries("full", [
+      {
+        unit: "harness-check-linux",
+        report: report({
+          "tests/a.test.ts": 1,
+          "tests/b.test.ts": 0,
+          "tests/doctor.test.ts": 1,
+          "tests/readability.test.ts": 1,
+          "tests/rule-drift.test.ts": 1,
+        }),
+      },
+    ]);
+    expect(admit("full", [...linux, ...windows])).toEqual({ ok: true });
+  });
+
+  it("全件 skip のファイル自体が報告から消えたら denominator_shrunk", () => {
     const { "tests/b.test.ts": _dropped, ...shrunk } = windowsAll;
     expect(admit("full", fullExecuted(shrunk))).toMatchObject({
       ok: false,
@@ -329,11 +369,11 @@ describe("G2: workflow が報告を upload し、集約が実 CI の入力を渡
 });
 
 describe("受け入れ ok の既知の制限の明記 (#2179 G2)", () => {
-  it("AT 照合が未供給であることと件数下限 1 case/file を summary 文言に含む", () => {
+  it("AT 照合が未供給であることと件数が暫定でファイルの存在のみであることを summary 文言に含む", () => {
     expect(ADMIT_LIMITS_NOTICE).toContain(
       "AT 照合は未供給 (expected_ats/executed_ats 空、#2179 sub-issue で設計中)",
     );
-    expect(ADMIT_LIMITS_NOTICE).toContain("1 file あたり 1 case");
+    expect(ADMIT_LIMITS_NOTICE).toContain("cases 0、#2250 の list mode で強化予定");
     expect(readFileSync(join(process.cwd(), "scripts/ci-unit-selection.mjs"), "utf8")).toContain(
       "受け入れ: ok\\n${ADMIT_LIMITS_NOTICE}",
     );

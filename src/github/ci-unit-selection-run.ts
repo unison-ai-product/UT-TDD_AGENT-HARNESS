@@ -51,7 +51,7 @@ function git(root: string, args: string[]): string {
 export const ADMIT_LIMITS_NOTICE = [
   "既知の制限 (#2179 sub-issue で設計中):",
   "- AT 照合は未供給 (expected_ats/executed_ats 空、#2179 sub-issue で設計中)。この ok は AT を含まない。",
-  "- 期待件数の下限は 1 file あたり 1 case (file 内の case 減少は検出しない)。",
+  "- 期待件数は暫定でファイルの存在のみ (cases 0、#2250 の list mode で強化予定)。file 内の case 減少は検出しない。",
   "",
 ].join("\n");
 
