@@ -283,7 +283,9 @@ describe("U-RELMAN-011 versioned release materializer", () => {
         selected.map(({ source }) => ({ path: source, mode: "100644", content: bytes(source) })),
       );
       const sources = new Map(selected.map(({ source, destination }) => [destination, source]));
-      const destinations = new Map(selected.map(({ source, destination }) => [source, destination]));
+      const destinations = new Map(
+        selected.map(({ source, destination }) => [source, destination]),
+      );
       return materializeReleaseArtifacts(
         { materializerVersion: version, entries },
         {
@@ -291,7 +293,8 @@ describe("U-RELMAN-011 versioned release materializer", () => {
             const plan = buildCleanDistributionPlan({ paths: required });
             return { ...plan, artifactPaths: [...plan.artifactPaths, ...sources.keys()] };
           },
-          sourcePath: (path, paths) => sources.get(path) ?? cleanDistributionSourcePath(path, paths),
+          sourcePath: (path, paths) =>
+            sources.get(path) ?? cleanDistributionSourcePath(path, paths),
           artifactPath: (path) => destinations.get(path) ?? cleanDistributionArtifactPath(path),
         },
       );
