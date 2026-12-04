@@ -72,7 +72,7 @@ issue: 481
    各段の失敗の扱い (どれも pointer の切り替えの前の失敗であり、`atomicRenameActivePointerCAS` は呼ばない):
    - 段 1・2 の失敗: 一時ファイルを消す。
    - 段 3 (rename) の失敗: 一時ファイルを消す。`<generation_id>.json` は作られていない。
-   - 段 4 (directory の fsync) の失敗: rename は済んでいるが耐久性が保証されないので、本 port が作った `<generation_id>.json` を消し、directory を再び fsync する。
+   - 段 4 (directory の fsync) の失敗: rename は済んでいるが耐久性が保証されないので、本 port が作った `<generation_id>.json` を消し、directory を再び fsync する (削除の耐久化)。この再度の fsync は 1 回だけ試す。削除と再度の fsync のどちらかが失敗したら、snapshot が消えたことを耐久化できないので、残りの片付け (新 bundle の削除など) は試みたうえで、結果は必ず `consumer_runtime_indeterminate` とする。通常の非 0 にしてはならない。
    - いずれも、続けて新 bundle を片付け、本 port が作った directory を空なら消す。片付けが全て成功したら通常の非 0 で終わり、tree は実行前と byte 同一である。片付けのどれか (一時ファイル・snapshot の削除、再度の directory の fsync、新 bundle の削除) が失敗したら `consumer_runtime_indeterminate` で終わり、旧 pointer の bytes と mode は保ち、残骸を隠さない。
    - fsync の失敗を自動で再試行しない (`consumer-runtime-update.md` §9 技術 4 と同じ)。
    - 同じ path に snapshot がすでにある (保持していた generation へ戻す場合) とき、bytes が今回の内容と同一なら書かずに進む。違うなら `consumer_runtime_record_schema_incompatible` (`record-schema-snapshot-invalid`) で終わる。この既存の file は片付けの対象にしない。
