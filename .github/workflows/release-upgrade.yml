@@ -260,6 +260,8 @@ jobs:
           mkdir -p "$HOME/.ut-tdd"
           printf '%s-%s-%s-%s\n' ciupg synthetic denylist probe > "$HOME/.ut-tdd/privacy-denylist.txt"
           pack="$WORK/pack"
+          # 出力は logs/ の別名に置く。Pack の祖先 directory に package.json を置くと、builder (esbuild) が読む。
+          mkdir -p "$WORK/logs"
           out="$WORK/current-assets"
           git -c core.autocrlf=false clone --quiet https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS-Pack.git "$pack"
           git -C "$pack" config core.autocrlf false
@@ -267,20 +269,20 @@ jobs:
           git -C "$pack" config user.email "release-upgrade-ci@example.invalid"
           pack_main=$(git -C "$pack" rev-parse HEAD)
           t0=$(date +%s)
-          node "$SOURCE_DIR/src/cli.ts" distribution sync-pack --repo-dir "$pack" --tag "$CURRENT_TAG" --prune-local --json | tee "$WORK/sync-pack.json"
+          node "$SOURCE_DIR/src/cli.ts" distribution sync-pack --repo-dir "$pack" --tag "$CURRENT_TAG" --prune-local --json | tee "$WORK/logs/sync-pack-output.json"
           t1=$(date +%s)
           git -C "$pack" add -A
           git -C "$pack" update-index --chmod=+x -- scripts/ut-tdd scripts/git-hooks/pre-push
           git -C "$pack" commit --quiet -m "chore: sync clean pack $CURRENT_TAG" -m "Source-Commit: $SOURCE_SHA"
           c1=$(git -C "$pack" rev-parse HEAD)
-          (cd "$pack" && node "$SOURCE_DIR/src/cli.ts" distribution c2-manifest --c1 "$c1" --tag "$CURRENT_TAG" --previous "$pack_main" --json | tee "$WORK/c2-manifest.json")
+          (cd "$pack" && node "$SOURCE_DIR/src/cli.ts" distribution c2-manifest --c1 "$c1" --tag "$CURRENT_TAG" --previous "$pack_main" --json | tee "$WORK/logs/c2-manifest-output.json")
           git -C "$pack" add -- release/
           git -C "$pack" commit --quiet -m "chore: release manifest $CURRENT_TAG"
           git -C "$pack" tag "$CURRENT_TAG"
           t2=$(date +%s)
           mkdir -p "$out"
           preload=$(node -e 'console.log(require("node:url").pathToFileURL(process.argv[1]).href)' "$WORK/bin/diag-preload.mjs")
-          (cd "$pack" && node --import "$preload" "$SOURCE_DIR/src/cli.ts" distribution package --tag "$CURRENT_TAG" --out "$out" --json | tee "$WORK/package.json")
+          (cd "$pack" && node --import "$preload" "$SOURCE_DIR/src/cli.ts" distribution package --tag "$CURRENT_TAG" --out "$out" --json | tee "$WORK/logs/package-output.json")
           t3=$(date +%s)
           ls -l "$out"
           # 現行の identity: C1 の Source-Commit が PR head、asset の source_revision が C1 (CIUPG-006)。
@@ -294,28 +296,6 @@ jobs:
             echo "- 現行: \`$CURRENT_TAG\` (source \`$SOURCE_SHA\`、C1 \`$c1\`、Pack main \`$pack_main\`)"
             echo "- 所要 (秒): sync-pack $((t1 - t0))、C1/C2 $((t2 - t1))、package $((t3 - t2))、step 全体 $((t3 - started))"
           } >> "$GITHUB_STEP_SUMMARY"
-
-      # package は子 process (builder・npm) の stderr を返さないため、失敗したときだけ、子 process の
-      # 失敗を stderr に出す preload を付けて package をもう一度動かし、理由を出す (診断のみ。job の失敗は変えない)。
-      - name: 診断 (現行の組み立てが失敗したとき、子 process の stderr)
-        if: failure()
-        env:
-          HOME: ${{ runner.temp }}/ciupg-privacy-home
-          USERPROFILE: ${{ runner.temp }}/ciupg-privacy-home
-        run: |
-          set -uo pipefail
-          [ -d "$WORK/pack" ] || exit 0
-          preload=$(node -e 'console.log(require("node:url").pathToFileURL(process.argv[1]).href)' "$WORK/bin/diag-preload.mjs")
-          mkdir -p "$WORK/diag-assets"
-          (cd "$WORK/pack" && node --import "$preload" "$SOURCE_DIR/src/cli.ts" distribution package --tag "$CURRENT_TAG" --out "$WORK/diag-assets" --json 2>&1 | tail -n 200)
-          # package と同じ置き方 (Pack の隣の scratch、tag の shared clone、npm ci、builder) を単独で再現する。
-          scratch="$WORK/.ut-tdd-consumer-runtime-package-diag"
-          git clone --quiet --shared --no-checkout "$WORK/pack" "$scratch/source"
-          git -C "$scratch/source" checkout --quiet --detach "$CURRENT_TAG"
-          (cd "$scratch/source" && npm ci --no-audit --no-fund > "$WORK/diag-npm.log" 2>&1; echo "npm ci exit=$?"; tail -n 5 "$WORK/diag-npm.log"; ls node_modules/@esbuild || true)
-          mkdir -p "$scratch/generation/dist/node-generations/.staging-diag"
-          (cd "$scratch/source" && UT_TDD_REPO_ROOT="$scratch/source" node scripts/build-node.mjs "$scratch/generation/dist/node-generations/.staging-diag/ut-tdd.mjs" "$scratch/generation/dist/node-generations/.staging-diag/ut-tdd.mjs.metafile.json" > "$WORK/diag-builder.log" 2>&1; echo "builder exit=$?"; tail -c 6000 "$WORK/diag-builder.log"; ls -l "$scratch/generation/dist/node-generations/.staging-diag" || true)
-          exit 0
 
       - name: in-place の版上げ (同じ consumer root、削除も clone のやり直しもしない)
         run: |
