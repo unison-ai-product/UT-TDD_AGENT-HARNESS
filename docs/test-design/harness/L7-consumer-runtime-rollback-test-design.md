@@ -15,6 +15,7 @@ issue: 481
 改訂履歴:
 
 - 2026-12-04 初版 (#481)。理由: 対の L6 `consumer-runtime-rollback.md` の初版と同時に、rollback の CLI・戻し方・記録の版の検査・失敗の扱いの oracle を固定するため。
+- 2026-12-04 r2 (#481、PR #2255 r1 の [P1])。理由: 既存の `verifyNodeGeneration` が現在の Node と照合すると誤って書いていた。L6 §6 手順 4b に新設した現在の Node との照合の oracle `CANDIDATE-U-RTRB-019` を足した。
 
 ## 1. 位置付け
 
@@ -22,7 +23,7 @@ issue: 481
 
 - 判定関数 `startRollback` の中身は `L7-record-schema-compat-test-design.md` の `U-RECSCHEMA-*` が、`buildRollbackGateInput` の入力の組み立ては `L7-record-schema-update-gate-test-design.md` (PR #2242、head `3213bb9734caac7386a34bcb2a9033574901a53e`) の `CANDIDATE-U-RSUPG-*` が持つ。本書は重ねず、rollback の経路がそれを**呼ぶ順序と結果の扱い**だけを見る。
 - pointer の公開の原子性・EPERM の非再試行は `L7-consumer-runtime-update-test-design.md` の `U-RTUPD-003`・`010`・`011` が持つ。本書は、rollback が同じ port 列を通ることだけを見る。
-- 候補 ID `CANDIDATE-U-RTRB-001`〜`018` を宣言する。oracle ファミリ ID `U-RTRB` は `git grep RTRB` で未使用を確認した (2026-12-04、`17c1be22b`)。正式 ID への昇格は契約 → Red (`it.fails`) → 昇格 PR で 1:1 に行う。Red の test は `tests/consumer-runtime-rollback-red.test.ts` に置く。共有の `L7-unit-test-design.md` への索引行は昇格 PR で足す。
+- 候補 ID `CANDIDATE-U-RTRB-001`〜`019` を宣言する。oracle ファミリ ID `U-RTRB` は `git grep RTRB` で未使用を確認した (2026-12-04、`17c1be22b`)。正式 ID への昇格は契約 → Red (`it.fails`) → 昇格 PR で 1:1 に行う。Red の test は `tests/consumer-runtime-rollback-red.test.ts` に置く。共有の `L7-unit-test-design.md` への索引行は昇格 PR で足す。
 
 ## 2. fixture の共通の約束
 
@@ -46,6 +47,7 @@ issue: 481
 | §5 戻せる generation、源の bundle | history にあり、無傷な bundle があり、active と違う。源は新しい順で最初に無傷な bundle | 013、014 |
 | §6・§7 記録の版の検査 | staging の前に `startRollback` を呼び、拒否なら tree 不変。現在・戻り先の snapshot の invalid は拒否 | 009、010、011 |
 | §3・§8 退避 | `restorable` が空でなければ拒否 (`rollback-restore-unimplemented`)。壊れた manifest は `record-backups-invalid` | 012、018 |
+| §6 手順 4b 現在の Node との照合 | 戻り先の Node と現在の Node が違えば staging の前に拒否、tree 不変 | 019 |
 | §9 失敗と indeterminate | rename の前の失敗は tree 不変、後の失敗は indeterminate、中断後の再実行は収束する | 015、017 |
 
 ## 4. 候補の oracle
@@ -70,11 +72,13 @@ issue: 481
 | `CANDIDATE-U-RTRB-016` | setup の再実行は保持 bundle を使わない (L6 §10.1) | 入力: 状態 S から版 C へ setup で版上げした後、版 B の Release で setup を流す。`sealActivationBundle` と `node:fs` の read に spy を置く。期待: exit 0 で active な bundle の `ut-tdd.mjs` が版 B の bytes。新しい bundle の `bundle_path` は、B の初回の bundle の `bundle_path` と違い、`sealActivationBundle` は `consumer_runtime_indeterminate` を投げない。新しい history record の `operation_kind` は `update`。B の初回の bundle の file は read されない (bytes は Release から取る)。反例: B の初回の bundle の path と衝突して indeterminate になる (このときは L6 §10.1 のとおり setup 経路の側を直す)、保持 bundle を源に使う、`operation_kind` が `rollback` |
 | `CANDIDATE-U-RTRB-017` | 中断後の再実行は収束する | 入力: (a) 001 の rollback を `sealActivationBundle` の前で止め (プロセスを終える相当の例外)、同じ `--to A` を再実行する。(b) rename の後、reconcile の前で止め、同じ `--to A` を再実行する。期待: (a) 同じ `operation_id` で計画からやり直して exit 0、history の rollback の record は 1 件。(b) `already-active` で exit 0、history の rollback の record は 1 件。(c) 補足: 前回の片付けに失敗して同じ `bundle_path` に残骸があるときは、`consumer_runtime_indeterminate` で止まり、残骸を上書きしない。反例: rollback の record が 2 件、残骸を上書きして成功する |
 | `CANDIDATE-U-RTRB-018` | 退避の manifest の読み取り | 入力: `readRecordBackups` に注入した `fs` で、(a) `record-backups/` が無い、(b) 正しい manifest 2 つ、(c) parse できない manifest、(d) `backup_path` に `..` の segment、(e) `backup_path` の file が無い。期待: (a) `backups = []`。(b) 全 entry が `Backup` の形で、`intact` は sha256 の再計算の一致で決まる。(c)(d) は findings `record-backups-invalid` (rollback では `startRollback` を呼ばずに拒否)。(e) その entry の `intact = false` (manifest 全体は通す)。反例: 壊れた manifest を「退避なし」として通す、manifest の `sha256` を照合せずに `intact = true` にする |
+| `CANDIDATE-U-RTRB-019` | 現在の Node との照合 (L6 §6 手順 4b) | 入力: 状態 S で A へ rollback する。`readCurrentNodeIdentity` を注入し、(a) A の identity の `node_executable_identity` と同じ値、(b) 版だけ違う値、(c) 版は同じで sha256 だけ違う値 (A を入れた後に Node の実行物を入れ替えて B を入れ、A へ戻す場面の相当)、(d) 実行物を読めず例外を投げる port、を返す。`createPrivateStaging` と `verifyNodeGeneration` に spy を置く。期待: (a) は 001 と同じく exit 0。(b)(c)(d) は `consumer_runtime_rollback_node_mismatch` で exit 1、結果に `expected` (A の値) と `actual` (注入した値。(d) は無し) が載る。(b)〜(d) では `createPrivateStaging` が 0 回、tree が byte 同一。`--dry-run` でも (b)〜(d) は同じ符号で exit 1。比較 (反例の固定): 照合を外して既存の `verifyNodeGeneration` だけに頼る実装は、(c) で exit 0 になり旧 receipt の bundle を公開するので、この oracle に落ちる。反例: (c) を通す、照合を staging の後に行う、port の例外を握りつぶして通す |
 
 ## 5. 実測と前提
 
 - `operation_kind = "rollback"` の検査 (`prior_identity` が history にあること、`prior_attestation`) は実装済み (`src/setup/consumer-node-runtime.ts:262-286`、既存の `CANDIDATE-U-PACKNODE-012/014` が「入れたことの無い generation への rollback」を拒否する)。002・014 はその検査を CLI の経路から通すことを見る。
 - launcher が、源の bundle から写した `node-bootstrap-receipt.json` を新しい `operation_id` の identity で通すかは、静的には通る見込み (launcher は generation identity の digest を取るときに `operation_id` と `attempt` を除く、`src/setup/consumer-node-runtime.ts:676`) だが未実測である。001 の「`ut-tdd status` が版 A で動く」がこれを固定する。
+- 019 は注入した port で固定する。consumer が普段 receipt と同じ Node の実行物で動いているか (L6 §11 Q2 (a)) は未実測であり、Red の段で公開済みの canary の consumer で最初に確かめる。
 - 016 の「`bundle_path` が衝突しない」は L6 §10.1 の静的な読みであり、未実測である。Red の段で最初に確かめる。
 - 登録簿の family が 0 件の間、009〜012 の記録の版の拒否は注入した登録簿でだけ起きる。実機で rollback が記録の版で止まることは、最初の family の登録の後に確かめる (L6 §7)。
 - AC-083 (e) の実機の受入 (canary.15 の consumer を工程 ④ の版へ上げ、`update rollback` で戻す) は本書ではなく `L12-consumer-runtime-upgrade-acceptance-test-design.md` に行を足して行う。本書の oracle は runtime の bytes を戻す部分だけを固定する (L6 §11 Q1)。
