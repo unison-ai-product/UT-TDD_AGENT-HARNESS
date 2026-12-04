@@ -144,6 +144,33 @@ jobs:
           console.log(value);
           EOF
 
+          # 子 process (builder・npm) の失敗を stderr に出す preload。package は子 process の stderr を返さないため、
+          # 現行の組み立てに付けて理由を残す (挙動は変えない)。
+          cat > "$WORK/bin/diag-preload.mjs" <<'DIAG'
+          import { createRequire, syncBuiltinESMExports } from "node:module";
+          const require = createRequire(import.meta.url);
+          const cp = require("node:child_process");
+          for (const name of ["execFileSync", "spawnSync"]) {
+            const original = cp[name];
+            cp[name] = function (...args) {
+              let result;
+              try {
+                result = original.apply(this, args);
+              } catch (error) {
+                console.error(`[diag] ${name} threw: ${args[0]} ${JSON.stringify(args[1])} status=${error.status}`);
+                console.error(`[diag] stderr: ${String(error.stderr ?? "").slice(-6000)}`);
+                console.error(`[diag] stdout: ${String(error.stdout ?? "").slice(-2000)}`);
+                throw error;
+              }
+              if (name === "spawnSync" && result && result.status !== 0) {
+                console.error(`[diag] spawnSync status=${result.status}: ${args[0]} ${JSON.stringify(args[1])}`);
+                console.error(`[diag] stderr: ${String(result.stderr ?? "").slice(-6000)}`);
+              }
+              return result;
+            };
+          }
+          syncBuiltinESMExports();
+          DIAG
       - name: install deps (frozen)
         run: npm ci --ignore-scripts --no-audit --no-fund
 
@@ -252,7 +279,8 @@ jobs:
           git -C "$pack" tag "$CURRENT_TAG"
           t2=$(date +%s)
           mkdir -p "$out"
-          (cd "$pack" && node "$SOURCE_DIR/src/cli.ts" distribution package --tag "$CURRENT_TAG" --out "$out" --json | tee "$WORK/package.json")
+          preload=$(node -e 'console.log(require("node:url").pathToFileURL(process.argv[1]).href)' "$WORK/bin/diag-preload.mjs")
+          (cd "$pack" && node --import "$preload" "$SOURCE_DIR/src/cli.ts" distribution package --tag "$CURRENT_TAG" --out "$out" --json | tee "$WORK/package.json")
           t3=$(date +%s)
           ls -l "$out"
           # 現行の identity: C1 の Source-Commit が PR head、asset の source_revision が C1 (CIUPG-006)。
@@ -277,31 +305,6 @@ jobs:
         run: |
           set -uo pipefail
           [ -d "$WORK/pack" ] || exit 0
-          cat > "$WORK/bin/diag-preload.mjs" <<'DIAG'
-          import { createRequire, syncBuiltinESMExports } from "node:module";
-          const require = createRequire(import.meta.url);
-          const cp = require("node:child_process");
-          for (const name of ["execFileSync", "spawnSync"]) {
-            const original = cp[name];
-            cp[name] = function (...args) {
-              let result;
-              try {
-                result = original.apply(this, args);
-              } catch (error) {
-                console.error(`[diag] ${name} threw: ${args[0]} ${JSON.stringify(args[1])} status=${error.status}`);
-                console.error(`[diag] stderr: ${String(error.stderr ?? "").slice(-6000)}`);
-                console.error(`[diag] stdout: ${String(error.stdout ?? "").slice(-2000)}`);
-                throw error;
-              }
-              if (name === "spawnSync" && result && result.status !== 0) {
-                console.error(`[diag] spawnSync status=${result.status}: ${args[0]} ${JSON.stringify(args[1])}`);
-                console.error(`[diag] stderr: ${String(result.stderr ?? "").slice(-6000)}`);
-              }
-              return result;
-            };
-          }
-          syncBuiltinESMExports();
-          DIAG
           preload=$(node -e 'console.log(require("node:url").pathToFileURL(process.argv[1]).href)' "$WORK/bin/diag-preload.mjs")
           mkdir -p "$WORK/diag-assets"
           (cd "$WORK/pack" && node --import "$preload" "$SOURCE_DIR/src/cli.ts" distribution package --tag "$CURRENT_TAG" --out "$WORK/diag-assets" --json 2>&1 | tail -n 200)
