@@ -270,6 +270,52 @@ describe("U-RELMAN-011 versioned release materializer", () => {
     });
   });
 
+  describe("CANDIDATE-U-RELMAT2-002 exact workflow projection", () => {
+    const sourceTemplate = "docs/templates/github/common/pack-release-acceptance.yml";
+    const workflowDestination = ".github/workflows/release-acceptance.yml";
+    const rows = [
+      { source: sourceTemplate, destination: "docs/source-template-control.yml" },
+      { source: "docs/other-workflow.yml", destination: workflowDestination },
+    ];
+
+    function project(version: string, selected: typeof rows) {
+      const entries = fixture(
+        selected.map(({ source }) => ({ path: source, mode: "100644", content: bytes(source) })),
+      );
+      const sources = new Map(selected.map(({ source, destination }) => [destination, source]));
+      const destinations = new Map(selected.map(({ source, destination }) => [source, destination]));
+      return materializeReleaseArtifacts(
+        { materializerVersion: version, entries },
+        {
+          buildPlan: () => {
+            const plan = buildCleanDistributionPlan({ paths: required });
+            return { ...plan, artifactPaths: [...plan.artifactPaths, ...sources.keys()] };
+          },
+          sourcePath: (path, paths) => sources.get(path) ?? cleanDistributionSourcePath(path, paths),
+          artifactPath: (path) => destinations.get(path) ?? cleanDistributionArtifactPath(path),
+        },
+      );
+    }
+
+    it("projection 前の対照では独立した両候補が出力される", () => {
+      const result = project("1", rows);
+      if (!result.ok) throw new Error(result.error);
+      expect(result.entries.map(({ path }) => path)).toEqual(
+        expect.arrayContaining(rows.map(({ destination }) => destination)),
+      );
+    });
+
+    it.fails.each([
+      ["source path", rows.slice(0, 1)],
+      ["destination path", rows.slice(1)],
+      ["both paths", rows],
+    ] as const)("%s の候補だけを除外する", (_, selected) => {
+      const result = project("2", selected);
+      if (!result.ok) throw new Error(result.error);
+      expect(result).toEqual(ok());
+    });
+  });
+
   it("入力順に依存せず入力byteを変更せずcontrol manifestを明示除外する", () => {
     const control = {
       path: "release/manifest.yaml",
