@@ -26,9 +26,9 @@
 | AC | 内容 | 2026-12-04 時点の状態 | 公開時の結果 |
 |---|---|---|---|
 | AC-095 (FR-079) | 記録の版互換 (a)〜(e) | Green の PR が無い (設計と Red のみ main にある) | `<TBD:合格 / 部分合格 / 未達>` |
-| 再編のリハーサル | 旧形式の記録を読め、使い捨ての branch で移動表と codemod が成功する | 未着手 | `<TBD:合格 / 未検証>` |
+| (出口外) 再編のリハーサル | canary.15 の出口外 (#2196 の PO 決定 C')。工程④の凍結の入口条件へ移った | - | 対象外 |
 | AC-084 slice B (FR-071) | CI での canary.10 からの in-place 版上げ | #2233 が open で CI が fail。未達 | `<TBD:合格 / 未達 (canary.16 へ送る)>` |
-| AC-098 (FR-082) | `ut-tdd roadmap next` | #2228 (slice 1) が open。取得の層は未実装。部分 | `<TBD:合格 / 部分合格>` |
+| AC-098 (FR-082) | `ut-tdd roadmap next` | #2228 (slice 1) は merge 済み。取得の層は未実装。部分 | `<TBD:合格 / 部分合格>` |
 | AC-077 G2 (FR-064) | 実 CI での 021 / 022 | #2179 に対応する PR が無い。未達 | `<TBD:合格 / 未達>` |
 | AC-096 の CI step (FR-080) | `regenerate --check` の CI での fail | #2230 (設計) と #2232 (配線) が open | `<TBD:合格 / 部分合格>` |
 | AC-100 の CI step (FR-084) | `autofix --check --base` の CI の step | #2224 が open (conflict) | `<TBD:合格 / 部分合格>` |
@@ -46,12 +46,12 @@
 ### CI での in-place 版上げ (FR-071 / AC-084 slice B、#2066 / #2169 / #2131)
 
 - CI で canary.10 から現行への in-place の版上げを検査する workflow (`release-upgrade.yml`) です。実測 (#2229) は merge 済みです。
-- workflow 本体: `<TBD:#2233 の merge commit。2026-12-04 時点で open かつ CI が fail>`。CIUPG-001 の期待 Red (#2216) と CIUPG-006 の oracle 改訂 (#2231): `<TBD:merge の状況>`
+- workflow 本体: `<TBD:#2233 の merge commit。2026-12-04 時点で open かつ CI が fail>`。CIUPG-001 の期待 Red (#2216) と CIUPG-006 の oracle 改訂 (#2231): merge 済み (`e5e3a38615bc516c28dedb2ab75546378e38439e`)
 - **公開する head で CI の in-place 版上げが成功していなければ「未検証」とし、canary.16 へ送ります (PO 決定済み、README 版2.12)。**
 
 ### 次の作業の選定 (FR-082 / AC-098、#2082 / #2151 / #2125)
 
-- `ut-tdd roadmap next` の純粋関数と `--lane` の検証 (slice 1、#2228): `<TBD:merge commit。2026-12-04 時点で open>`
+- `ut-tdd roadmap next` の純粋関数と `--lane` の検証 (slice 1、#2228): merge 済み (merge commit `fe6426d3e142b68bba2b07b1f88a12385997d3ac`)
 - 取得の層 (#2125 の schema_version と保存構造): `<TBD:2026-12-04 時点で未実装 (oracle は it.fails)>`
 - **取得の層が入らなければ、AC-098 は部分合格です。「同じ入力で同じ 1 件と理由を出す」を全体として「合格」とは書きません。**
 
@@ -70,9 +70,9 @@
 - `autofix --check --base` を `harness-check-static` に配線します (#2224): `<TBD:merge の状況。2026-12-04 時点で conflict>`
 - **配線が入らなければ、AC-100 は部分合格のままです。**
 
-### 再編のリハーサル (#2196)
+### 再編のリハーサル (#2196): canary.15 の出口外
 
-- 使い捨ての branch で、移動表と codemod が成功することを確かめます。`<TBD:実施の有無と結果。2026-12-04 時点で未着手>`
+- canary.15 の出口外 (#2196 の PO 決定 C')。工程④の凍結の入口条件に移りました (README 版2.14、#2243)。
 
 ## 未検証
 
