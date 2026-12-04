@@ -323,12 +323,14 @@ function toPr(node: Json): PrSnapshot {
   };
 }
 
-function collect(
-  graphql: GraphqlRunner,
-  budget: Budget,
-  query: string,
-  field: "issues" | "pullRequests",
-): Json[] {
+/** ページングする 1 種類の一覧 (query と、応答の repository の下の field)。 */
+interface PageSpec {
+  query: string;
+  field: "issues" | "pullRequests";
+}
+
+function collect(graphql: GraphqlRunner, budget: Budget, spec: PageSpec): Json[] {
+  const { query, field } = spec;
   const nodes: Json[] = [];
   let cursor: string | undefined;
   for (let page = 0; page < MAX_PAGES; page += 1) {
@@ -403,11 +405,11 @@ export async function fetchRoadmapNextInput(
   const budget: Budget = { clock: options.clock, deadline: options.clock() + timeoutMs };
   const { graphql, roadmap } = options;
   const byNumber = new Map<number, IssueSnapshot>();
-  for (const node of collect(graphql, budget, ISSUES_QUERY, "issues")) {
+  for (const node of collect(graphql, budget, { query: ISSUES_QUERY, field: "issues" })) {
     const issue = toIssue(node);
     byNumber.set(issue.number, issue);
   }
-  const prs = collect(graphql, budget, PRS_QUERY, "pullRequests").map(toPr);
+  const prs = collect(graphql, budget, { query: PRS_QUERY, field: "pullRequests" }).map(toPr);
   // open の PR が参照する Issue、blockedBy の Issue、工程の parent_issue (state を問わない)。
   const wanted = new Set<number>();
   for (const pr of prs) for (const n of referencedIssues(pr)) wanted.add(n);
