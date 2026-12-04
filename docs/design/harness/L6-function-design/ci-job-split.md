@@ -33,7 +33,7 @@ created: 2026-11-25
 |---|---|---|
 | `classify` | 変更ファイルを分類し lane を 1 回だけ決める。lane 証跡 (linux 脚) を書く | 常に実行 |
 | `harness-check-pr-discipline` | PR の作法 (oracle baseline ratchet、branch-type guard、design-protection、privacy scan) | 常に実行 |
-| `harness-check-static` | 静的検査 (typecheck、lint、doc lane checks、doc lane source doctor、audit quality) | 常に実行 (step 単位で lane を見る) |
+| `harness-check-static` | 静的検査 (typecheck、lint、doc lane checks、doc lane source doctor、audit quality。後から足した roadmap check (FR-081、#2084)、derived regenerate check (FR-080、#2159)) | 常に実行 (step 単位で lane を見る) |
 | `harness-check-linux` | Linux の回帰 (db rebuild、doctor、vitest 全回帰、job summary) | 常に実行 (step 単位で lane を見る。doc lane でも skip しない) |
 | `harness-check-windows` | Windows の回帰。**変更しない** | 常に実行 (step 単位で lane を見る) |
 | `node-generation-linux` / `node-generation-windows` | Node generation。**変更しない** | 常に実行 |
@@ -120,6 +120,8 @@ Windows の回帰 job は現状のまま、自分で `classify` する (job 間�
 3. `failure` と `cancelled` は、期待が何であっても失敗とする。
 
 現行の集約 job の後続 step (`admit exact Node generation run`、Windows の lane 証跡と shard 証跡の admission) は変えない。
+
+集約 job には、3 段の判定 step (`require harness and Node generation success`) の直後に、`harness-check-static` の結果だけを `REGEN_CHECK_RESULT` で受けて `success` を求める専用 step `require derived regenerate check (FR-080)` を置く (2026-12-04 追記、#2159)。判定の意味は 2 段目と重なるが、FR-080 の CI の配線の検査 (`derived-regeneration.md` §6.1) が、式 (`CLASSIFY_LANE`) を持たない step だけを実行して失敗の伝播を確かめるために要る。正準 manifest は `src/lint/github-ci-linux-split.ts` の `sourceAggregateSteps()` である。
 
 **5.1 lane ごとの期待結果**
 
