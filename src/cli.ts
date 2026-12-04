@@ -30,10 +30,12 @@ import {
 } from "./cli/delegation.ts";
 import { registerDistributionCommands } from "./cli/distribution.ts";
 import { registerFeedbackCommands } from "./cli/feedback.ts";
+import { hookTargetPaths, parseHookInput } from "./cli/guard-hook-input.ts";
 import { registerGuardrailCommands } from "./cli/guardrail.ts";
 import { registerIssueCommands } from "./cli/issue.ts";
 import { registerLintGateCommands } from "./cli/lint-gates.ts";
 import { registerPrMergeCommands } from "./cli/pr-merge.ts";
+import { registerReapCommands } from "./cli/reap.ts";
 import { registerLiveReviewCommands } from "./cli/review-live.ts";
 import { contextSuggest } from "./context/doc-router.ts";
 import {
@@ -153,6 +155,7 @@ import {
 } from "./runtime/claude-memory-wake.ts";
 import { emitClaudeVersionWarning } from "./runtime/claude-version-warning.ts";
 import { detectMode, nextActionForMode, type RuntimeDetection } from "./runtime/detect.ts";
+import { beginE4GuardReceipt } from "./runtime/e4-guard-receipt.ts";
 import { scanDanglingStops } from "./runtime/forced-stop.ts";
 import {
   createNodeInvocation,
@@ -389,20 +392,6 @@ function sessionLogTargetCandidates(target: string, repoRoot: string): string[] 
 
 function guardTargetsFromPatchText(patchText: string, repoRoot: string): string[] {
   return extractEditTargets({ input: patchText }).map((target) =>
-    normalizeRepoRelative(target, repoRoot),
-  );
-}
-
-function parseHookInput<T>(raw: string): T | null {
-  try {
-    return JSON.parse(raw.replace(/^\uFEFF/, "") || "{}") as T;
-  } catch {
-    return null;
-  }
-}
-
-function hookTargetPaths(input: { tool_input?: unknown } | null, repoRoot: string): string[] {
-  return extractEditTargets(input?.tool_input).map((target) =>
     normalizeRepoRelative(target, repoRoot),
   );
 }
@@ -1244,6 +1233,7 @@ hook
   )
   .action(() => {
     const repoRoot = requireRuntimeRepoRoot();
+    const finishReceipt = beginE4GuardReceipt("agent-guard");
     const input = parseHookInput<AgentGuardInput>(readStdin());
     if (!input) {
       process.stderr.write("[ut-tdd-guard] BLOCK: malformed hook JSON (fail-close)\n");
@@ -1264,6 +1254,7 @@ hook
         // Slot telemetry is advisory; guard enforcement already passed.
       }
     }
+    finishReceipt?.(input, decision.code, decision.message);
     process.exitCode = decision.code;
   });
 
@@ -1274,6 +1265,7 @@ hook
   )
   .action(() => {
     const repoRoot = requireRuntimeRepoRoot();
+    const finishReceipt = beginE4GuardReceipt("work-guard");
     const input = parseHookInput<{ tool_input?: unknown; session_id?: string }>(readStdin());
     if (!input) {
       // Work guard remains fail-open on malformed hook I/O, matching the repo-local shim.
@@ -1290,7 +1282,9 @@ hook
       bypass: override.bypass,
     });
     if (result.blocked) process.stderr.write(`${result.blocked.message}\n`);
-    process.exitCode = result.decision === "block" ? 2 : 0;
+    const exitCode = result.decision === "block" ? 2 : 0;
+    finishReceipt?.(input, exitCode, result.blocked?.message);
+    process.exitCode = exitCode;
   });
 
 hook
@@ -2032,8 +2026,7 @@ automation
   });
 
 registerGuardrailCommands(program);
-registerLintGateCommands(program);
-registerIssueCommands(program);
+for (const r of [registerLintGateCommands, registerIssueCommands, registerReapCommands]) r(program);
 
 const trouble = program.command("trouble").description("trouble taxonomy events");
 trouble

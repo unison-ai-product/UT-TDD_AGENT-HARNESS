@@ -3,6 +3,7 @@ import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync } from
 import { join, resolve } from "node:path";
 import { checkBaselineConflictWithPreview } from "./baseline-conflict.ts";
 import type { BaselinePreview } from "./baseline-preview.ts";
+import { emitMergeProgress, GIT_TIMEOUT_MS, isGitTimeout } from "./pr-merge-progress.ts";
 import { resolveRepositoryRoot } from "./repository-root.ts";
 import {
   analyzeReviewDispatch,
@@ -86,6 +87,12 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
+function errorCode(error: unknown): unknown {
+  return error !== null && typeof error === "object" && "code" in error
+    ? (error as { code?: unknown }).code
+    : undefined;
+}
+
 /**
  * Review requests/receipts are runtime evidence, not worktree-local source.
  * A linked worktree may receive the request while the merge command runs from
@@ -113,11 +120,14 @@ function reviewInputRoots(repoRoot: string): string[] {
     const output = execFileSync("git", ["-C", repoRoot, "worktree", "list", "--porcelain"], {
       encoding: "utf8",
       stdio: ["ignore", "pipe", "ignore"],
+      windowsHide: true,
+      timeout: GIT_TIMEOUT_MS.local,
     });
     for (const line of String(output).split(/\r?\n/)) {
       if (line.startsWith("worktree ")) add(line.slice("worktree ".length));
     }
-  } catch {
+  } catch (error) {
+    if (isGitTimeout(error)) throw new Error("git_timeout:worktree_list");
     throw new Error("review_input_worktree_enumeration_failed");
   }
   return [...roots.values()].sort((left, right) => (left < right ? -1 : left > right ? 1 : 0));
@@ -332,6 +342,33 @@ function buildMergedPreview(
   }
 }
 
+function attemptMerge(
+  ports: GhPrMergePorts,
+  pr: number,
+  headSha: string,
+): { ok: boolean; reason: string } {
+  try {
+    ports.mergePullRequest(pr, headSha);
+    return { ok: true, reason: "merge_ready" };
+  } catch (error) {
+    const failure = `gh_merge_failed:${errorMessage(error)}`;
+    if (!ports.reconcileMerge) return { ok: false, reason: failure };
+
+    try {
+      const reconciliation = ports.reconcileMerge(pr, headSha);
+      if (!reconciliation.ok) return { ok: false, reason: `${failure},${reconciliation.reason}` };
+    } catch (reconcileError) {
+      return { ok: false, reason: `${failure},reconcile_failed:${errorMessage(reconcileError)}` };
+    }
+
+    const reason =
+      errorCode(error) === "ETIMEDOUT"
+        ? "merge_reconciled_after_gh_timeout"
+        : "merge_reconciled_after_gh_failure";
+    return { ok: true, reason };
+  }
+}
+
 export function runPrMerge(input: {
   repoRoot: string;
   pr: number;
@@ -365,6 +402,7 @@ export function runPrMerge(input: {
     return deny("invalid_pr");
   }
 
+  emitMergeProgress("facts", `pr=#${input.pr}`);
   let facts: MergeGateFacts;
   try {
     facts = input.ports.getPullRequest(input.pr);
@@ -372,6 +410,7 @@ export function runPrMerge(input: {
     return deny(`gh_fetch_failed:${errorMessage(error)}`);
   }
 
+  emitMergeProgress("review-inputs");
   let decision: MergeGateDecision;
   try {
     const reviewInputs = loadReviewInputs(repoRoot);
@@ -390,6 +429,7 @@ export function runPrMerge(input: {
     });
   }
 
+  emitMergeProgress("baseline", `head=${decision.headSha}`);
   const baselineCheck = input.ports.checkBaselineConflict
     ? { reason: input.ports.checkBaselineConflict(repoRoot, decision.headSha), preview: null }
     : checkBaselineConflictWithPreview(repoRoot, decision.headSha, { pr: input.pr });
@@ -418,9 +458,9 @@ export function runPrMerge(input: {
     return deny(reason, { headSha: decision.headSha, verdict: decision.verdict });
   }
 
-  try {
-    input.ports.mergePullRequest(input.pr, decision.headSha);
-  } catch (error) {
+  emitMergeProgress("merge", `pr=#${input.pr}`);
+  const attempt = attemptMerge(input.ports, input.pr, decision.headSha);
+  if (!attempt.ok) {
     return makeResult({
       result: {
         ok: false,
@@ -428,13 +468,14 @@ export function runPrMerge(input: {
         headSha: decision.headSha,
         verdict: decision.verdict,
         decision: "merge_failed",
-        reason: `gh_merge_failed:${errorMessage(error)}`,
+        reason: attempt.reason,
       },
       repoRoot,
       timestamp,
       authorizedEntry: decision.authorizedEntry,
     });
   }
+  emitMergeProgress("post-merge");
   const resultPreview = buildMergedPreview(baselineCheck.preview, input.ports, input.pr);
   return makeResult({
     result: {
@@ -443,7 +484,7 @@ export function runPrMerge(input: {
       headSha: decision.headSha,
       verdict: decision.verdict,
       decision: "merge",
-      reason: "merge_ready",
+      reason: attempt.reason,
     },
     repoRoot,
     timestamp,

@@ -1,13 +1,10 @@
 /**
- * Issue #2073 Red: 滞留の検出 (UTV4-FR-083 / UTV4-AC-099)。
+ * Issue #2073 Green: 滞留の検出 (UTV4-FR-083 / UTV4-AC-099)。
  *
  * 凍結済みの L6 `stall-detection.md` と L7 `L7-stall-detection-test-design.md` の
- * `CANDIDATE-U-STALL-*` を、実装 (`src/handover/stall-detection.ts`) が無いことで Red になる
- * test にする。Red は `it.fails` で表す (実装が入ると反転して fail するので、Green の PR で
- * `it.fails` を `it` に戻す)。
- *
- * Red の理由: 実装 module が存在しないこと。最初の test (`Red reason`) が、その理由と
- * fixture の自己整合を `it.fails` ではなく通常の `it` で固定する。
+ * `CANDIDATE-U-STALL-*` を、実装 (`src/handover/stall-detection.ts`) に対して検証する。
+ * Red の PR (#2094) で `it.fails` にしていた oracle を、Green の PR で `it` に戻した
+ * (期待は変えていない)。
  *
  * この file が扱わない oracle (理由は PR 本文):
  * - `CANDIDATE-U-STALL-019` (b): FR-082 (`roadmap next`) の Green の後に有効になる。
@@ -36,8 +33,8 @@ import {
   PROVISIONAL,
 } from "./support/stall-detection-scenarios.ts";
 
-describe("Issue #2073 Red: stall detection, lane requests and ordering (FR-083)", () => {
-  it.fails("CANDIDATE-U-STALL-010: unanswered lane request on a PR or an issue", async () => {
+describe("Issue #2073 Green: stall detection, lane requests and ordering (FR-083)", () => {
+  it("CANDIDATE-U-STALL-010: unanswered lane request on a PR or an issue", async () => {
     const value = input({ prs: [laneRequestPr(302, ago(30))], thresholds: PROVISIONAL });
     const items = await detect(value);
     expect(brief(items)).toEqual([
@@ -70,7 +67,7 @@ describe("Issue #2073 Red: stall detection, lane requests and ordering (FR-083)"
     expect(onIssue[0]?.startedAt).toBe(ago(30));
   });
 
-  it.fails("CANDIDATE-U-STALL-011: below the threshold is not reported", async () => {
+  it("CANDIDATE-U-STALL-011: below the threshold is not reported", async () => {
     const both = input({
       prs: [laneRequestPr(302, ago(30)), laneRequestPr(303, ago(29, 59), "claude")],
       thresholds: PROVISIONAL,
@@ -91,7 +88,7 @@ describe("Issue #2073 Red: stall detection, lane requests and ordering (FR-083)"
     ]);
   });
 
-  it.fails("CANDIDATE-U-STALL-012: a reply resolves earlier requests", async () => {
+  it("CANDIDATE-U-STALL-012: a reply resolves earlier requests", async () => {
     const run = (comments: ReturnType<typeof comment>[]) =>
       detect(input({ prs: [pr({ number: 302, comments })], thresholds: PROVISIONAL }));
     const ask = (min: number) => comment("lane-request: to=codex", ago(min));
@@ -107,7 +104,7 @@ describe("Issue #2073 Red: stall detection, lane requests and ordering (FR-083)"
     ]);
   });
 
-  it.fails("CANDIDATE-U-STALL-013: a resolved item disappears and no state is kept", async () => {
+  it("CANDIDATE-U-STALL-013: a resolved item disappears and no state is kept", async () => {
     const stalled = input({ prs: [pr()], reviewRequests: [request()] });
     expect(kinds(await detect(stalled))).toEqual(["review-unanswered"]);
     const answered = { ...stalled, reviewReceipts: [receipt()] };
@@ -127,7 +124,7 @@ describe("Issue #2073 Red: stall detection, lane requests and ordering (FR-083)"
     expect(kinds(await detect(ready))).toEqual(["ready-no-request"]);
   });
 
-  it.fails("CANDIDATE-U-STALL-014: only whole-line marks of open items count", async () => {
+  it("CANDIDATE-U-STALL-014: only whole-line marks of open items count", async () => {
     const run = (body: string, overrides: Partial<FixturePr> = {}) =>
       detect(
         input({
@@ -156,7 +153,7 @@ describe("Issue #2073 Red: stall detection, lane requests and ordering (FR-083)"
     expect(await run("lane-request: to=codex", { state: "CLOSED" })).toEqual([]);
   });
 
-  it.fails("CANDIDATE-U-STALL-015: bad timestamps become data_incomplete items", async () => {
+  it("CANDIDATE-U-STALL-015: bad timestamps become data_incomplete items", async () => {
     const missing = { ...request({ pr: 301 }), requestedAt: undefined };
     const future = request({ pr: 302, memoryId: "m2", requestedAt: ago(-5) });
     const value = input({
@@ -207,7 +204,7 @@ describe("Issue #2073 Red: stall detection, lane requests and ordering (FR-083)"
     ]);
   });
 
-  it.fails("CANDIDATE-U-STALL-016: order is deterministic", async () => {
+  it("CANDIDATE-U-STALL-016: order is deterministic", async () => {
     const value = allKinds();
     const first = await detect(value);
     expect(brief(first).map((item) => `${item.kind}:${item.subject}`)).toEqual([
@@ -229,7 +226,7 @@ describe("Issue #2073 Red: stall detection, lane requests and ordering (FR-083)"
     expect(await detect(reversed)).toEqual(first);
   });
 
-  it.fails("CANDIDATE-U-STALL-017: injected thresholds apply", async () => {
+  it("CANDIDATE-U-STALL-017: injected thresholds apply", async () => {
     const wider = { mergeWaitMin: 45, laneRequestMin: 45 };
     const merge = mergeReady(ago(60), ago(30));
     merge.thresholds = wider;

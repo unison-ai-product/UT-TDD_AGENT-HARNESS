@@ -151,14 +151,14 @@ describe("Issue #2067 Red: 実 CLI の証跡の評価 (AC-101 (a))", () => {
     expect(["absent", "loaded"]).toContain(await moduleLoadState(MODULE_PATH, loadModule));
   });
 
-  it.fails("CANDIDATE-U-HFACC-008: UT_TDD_REAL_CLAUDE が無いとき unverified を記録し、合格にしない", async () => {
+  it("CANDIDATE-U-HFACC-008: UT_TDD_REAL_CLAUDE が無いとき unverified を記録し、合格にしない", async () => {
     const result = await runSession({ env: {} });
     expect(result.status).toBe("unverified");
     expect(result.passed).not.toBe(true);
     expect(result.ok).not.toBe(true);
   });
 
-  it.fails("CANDIDATE-U-HFACC-010: 証跡の取得後の打ち切りは合否に含めず、取得前は cli_run_timeout", async () => {
+  it("CANDIDATE-U-HFACC-010: 証跡の取得後の打ち切りは合否に含めず、取得前は cli_run_timeout", async () => {
     const results: RunResult[] = [];
     for (const mode of ["complete", "partial"] as const) {
       const fake = makeFakeClaude();
@@ -173,9 +173,19 @@ describe("Issue #2067 Red: 実 CLI の証跡の評価 (AC-101 (a))", () => {
         sessionId: "fake-session",
       });
       const elapsed = Date.now() - started;
-      // 外側の上限 3000ms の近傍 (before は即終了、after は上限まで待って打ち切る)。
       expect(elapsed).toBeGreaterThanOrEqual(2500);
-      expect(elapsed).toBeLessThanOrEqual(5000);
+      // 打ち切りは、上限が掛かる after の run の所要 (startedAt → endedAt) で見る (#2160)。全体の経過には
+      // probeVersion・before・upgrade の node の起動が入り、上限は phase ごとに掛かるからである。
+      // 所要 = 打ち切りの発火 (外側の上限 3000ms) + 後始末 (tree の終了と close の待ち)。
+      // - 下限 2950: 発火が上限より早くないこと。startedAt は起動の前に取るので所要は 3000 以上 (timer の丸めに 50ms)。
+      // - 上限 10500: 後始末が有界であること。runBounded と killProcessTree の構造上の上限で、外側の上限 3000 +
+      //   taskkill を待つ上限 TASKKILL_TIMEOUT_MS 5000 (Windows) + close が来ない場合の保険 2000 + process group の
+      //   消滅待ちの最大 500 (POSIX)。実測は CI で約 3.0〜6.4 秒、負荷時の手元の Windows で 5568〜6535ms (#2177 r1)。
+      //   発火の時刻だけを外から分けて測るには証跡の契約 (L6 §5.2) の変更が要るので、ここでは下限と上限で分ける。
+      const afterRun = result.evidence?.runs?.find((run) => run.phase === "after");
+      const cutMs = Date.parse(afterRun?.endedAt ?? "") - Date.parse(afterRun?.startedAt ?? "");
+      expect(cutMs).toBeGreaterThanOrEqual(2950);
+      expect(cutMs).toBeLessThanOrEqual(10500);
       const pid = recordedChildPid(fake.pidFile);
       expect(pid).toBeGreaterThan(0);
       expect(isAlive(pid as number)).toBe(false);
@@ -205,7 +215,7 @@ describe("Issue #2067 Red: 実 CLI の証跡の評価 (AC-101 (a))", () => {
     expect(partial.evidence?.decisions?.filter((d) => d.phase === "after")).toHaveLength(2);
   });
 
-  it.fails("CANDIDATE-U-HFACC-009: session ID・判定・切り替えの成立を評価する", async () => {
+  it("CANDIDATE-U-HFACC-009: session ID・判定・切り替えの成立を評価する", async () => {
     const valid = await evaluate(validEvidence());
     expect(valid.ok).toBe(true);
     expect(valid.failures).toEqual([]);
@@ -256,7 +266,7 @@ describe("Issue #2067 Red: 実 CLI の証跡の評価 (AC-101 (a))", () => {
     expect((await evaluate(compatible)).ok).toBe(true);
   });
 
-  it.fails("CANDIDATE-U-HFACC-011: process の終了は未検証で合格に数えず、settings の乖離は fail", async () => {
+  it("CANDIDATE-U-HFACC-011: process の終了は未検証で合格に数えず、settings の乖離は fail", async () => {
     const unverified = validEvidence();
     unverified.processExit = "unverified";
     const i = await evaluate(unverified);
@@ -275,7 +285,7 @@ describe("Issue #2067 Red: 実 CLI の証跡の評価 (AC-101 (a))", () => {
     expect(failureCodes(iii)).toContain("settings_diverged");
   });
 
-  it.fails("CANDIDATE-U-HFACC-012: 必須の項目が 1 つ欠けても合格にしない", async () => {
+  it("CANDIDATE-U-HFACC-012: 必須の項目が 1 つ欠けても合格にしない", async () => {
     const mutations: Array<[string, (evidence: Evidence) => void]> = [
       [
         "cliVersion",
