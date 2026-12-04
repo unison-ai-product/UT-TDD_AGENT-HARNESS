@@ -1,0 +1,61 @@
+---
+title: "L7 record schema update gate test design"
+layer: L7
+executed_at_layer: L7
+artifact_type: test_design
+pair_artifact: docs/design/harness/L6-function-design/record-schema-update-gate.md
+parent_doc: docs/design/harness/L6-function-design/record-schema-update-gate.md
+status: confirmed
+updated: 2026-12-04
+issue: 481
+---
+
+# 記録の版互換の検査を consumer の更新機構へ配線する テスト設計 (issue #481、UTV4-AC-095 (d)(e))
+
+## 1. 位置付け
+
+対になる設計文書は `docs/design/harness/L6-function-design/record-schema-update-gate.md` (未実装の目標契約)。本書はその §3 決定、§4 setup 経路の流れ、§5 snapshot、§6 記録の列挙、§7 rollback 経路の契約を検証する oracle を定義する。判定関数 (`startUpgrade` / `startRollback`) の中身は `L7-record-schema-compat-test-design.md` の `U-RECSCHEMA-*` が持ち、本書は重ねない。
+
+候補 ID `CANDIDATE-U-RSUPG-001`〜`012` を宣言する。oracle ファミリ ID `U-RSUPG` は `git grep RSUPG` で未使用を確認済み (2026-12-04、`0394be4a2`)。正式 ID への昇格は `L7-record-schema-compat-test-design.md` §1 と同じ三段階 (契約 → Red → 昇格 PR で 1:1)。共有の `L7-unit-test-design.md` への索引行と、AC-095 の手段欄・FR-079 の凍結の注記の更新は、昇格 PR で行う。
+
+## 2. fixture の共通の約束
+
+- 001〜005・009〜012 は、注入した `fs` (メモリ上の tree)、登録簿のリテラル、spy の `gate.proceed` を直接渡す。実 file・`process`・時刻を使わない。
+- 006〜008 は、`consumer-runtime-update` の既存の fixture (`tests/support/consumer-runtime-update-fixture.ts`) と同じく、使い捨ての consumer root に版 A を入れた状態から、版 B の Release で setup を流す。版 B の「実行中の登録簿」と `RECORD_ROOTS` は、test から注入する (実 repo の登録簿は family が 0 件なので使わない)。
+- **登録簿 N** (版 B 相当): `review-verdict` (`readable_versions = [2, 3]`、`writable_version = 3`)。**登録簿 O** (旧版相当): `review-verdict` (`readable_versions = [1, 2]`、`writable_version = 2`)。被検関数から作らず、独立に書いたリテラルにする。
+- **置き場**: `RECORD_ROOTS = [".ut-tdd/records/review-verdict"]`。記録 `v1.json` は `{ "schema_id": "review-verdict", "schema_revision": 1 }`、`v2.json` は版 2、`v3.json` は版 3。
+- **同居の E0**: 置き場の外 (`.ut-tdd/evidence/legacy.json`、envelope 無し) を常に置き、列挙が置き場の外を数えないことを判定する。
+- 「tree が byte 同一」は、consumer root の全 file の path・bytes・mode を実行の前後で比べる (`.ut-tdd/runtime/` を含む)。
+
+## 3. AC-095 / L6 との対応
+
+| 対象 | 内容 | oracle |
+| --- | --- | --- |
+| AC-095 (d) の配線 | 新しい版で読めない記録があれば、setup 経路は切り替えを始めず、tree を変えない | 006、007 |
+| AC-095 (e) の配線 | 旧版へ戻すとき、現在の generation が宣言した置き場の記録も数え、戻せない範囲を示して拒否する | 008、011、012 |
+| L6 §6 列挙 | 全 entry を数え、標本で通さない | 001、002、003 |
+| L6 §5 snapshot | 宣言なし = 空、壊れている = fail-close | 004、005、009 |
+| L6 §3 setup 経路は `startUpgrade` だけ | `rollback-*` を出さない | 010 |
+
+## 4. oracle 宣言の一覧
+
+| ID | 入力 | 期待 | 反例 (この入力では違反にしない / 通さない) |
+| --- | --- | --- | --- |
+| `CANDIDATE-U-RSUPG-001` | `collectRecordInventory`。置き場に `v1.json`・`v2.json`、E0 を置く | `allRecordPaths = [".ut-tdd/records/review-verdict/v1.json", ".ut-tdd/records/review-verdict/v2.json"]`、`records` は同じ 2 件で `schema_revision` が 1 と 2。E0 は含まれない。並びは code point 昇順 | 置き場の外 (E0) を数える。`records` を `schema_id` で絞って `allRecordPaths` から落とす |
+| `CANDIDATE-U-RSUPG-002` | 置き場に (i) `notes.txt`、(ii) `schema_id` の無い `x.json`、(iii) JSON として読めない `y.json`、(iv) symlink `z.json` を、それぞれ 1 つずつ `v2.json` と同居させる | (i)〜(iv) とも、その path は `allRecordPaths` にあり `records` に無い。続けて `startUpgrade` (登録簿 N) に渡すと `upgrade-inventory-incomplete` (subject = その path) で `allowStart = false` | 読めない entry を黙って飛ばして `allRecordPaths` からも落とす (標本で通す) |
+| `CANDIDATE-U-RSUPG-003` | `schema_revision` が (i) `"2"`、(ii) `0`、(iii) 欄なし の `.json` (`schema_id` は `review-verdict`) | `records` に `schema_revision = null` で入る。`startUpgrade` で `upgrade-record-unreadable` (`envelope-missing`) | 文字列 `"2"` を 2 と読む。欄なしを記録から外す |
+| `CANDIDATE-U-RSUPG-004` | `readRecordSchemaSnapshot`。snapshot の file が無い | `{ kind: "absent" }`。`checkRecordSchemaBeforeSwitch` はこれを空の登録簿・空の `record_roots` として扱い、実行中の `RECORD_ROOTS` だけで列挙する | 無いことを `invalid` にする (配線より前の版からの版上げが止まる) |
+| `CANDIDATE-U-RSUPG-005` | snapshot が (i) JSON として読めない、(ii) `schema` が違う、(iii) `registry` が `validateSchemaRegistry` の finding を持つ (`readable_versions = []`)、(iv) `generation_id` が path の `<generation_id>` と違う、(v) `record_roots` に `../x` を含む | (i)〜(v) とも `{ kind: "invalid", findings }`。`checkRecordSchemaBeforeSwitch` は `startUpgrade` を呼ばず `allowStart = false`、finding は `record-schema-snapshot-invalid`、`gate.proceed` 0 回 | 壊れた snapshot を「宣言なし」と同じに扱って通す |
+| `CANDIDATE-U-RSUPG-006` | **AC-095 (d) の配線の基準**。版 A が有効、置き場に `v1.json`・`v2.json`。版 B (登録簿 N) の Release で setup を流す。port の呼び出しを順に記録する | 非 0、符号 `consumer_runtime_record_schema_incompatible`、結果と stderr に `upgrade-record-unreadable` (`subject = .ut-tdd/records/review-verdict/v1.json`、`found = 1`、`readable = [2, 3]`) が 1 件。port の記録は `snapshotPriorActivePointer` の後に `checkRecordSchema` があり、`createPrivateStaging` 以降は 0 回。consumer lock は外れている。tree が byte 同一で、staging の directory も新しい snapshot も無い | staging・seal の後に検査する。検査の拒否の後に新 bundle の残骸が残る。既存の検証失敗の符号で返す |
+| `CANDIDATE-U-RSUPG-007` | 006 から `v1.json` を除いた状態 (置き場は `v2.json` だけ) で同じ setup | exit 0。`gate.proceed` がちょうど 1 回、`createPrivateStaging` より前に呼ばれる。`active.json` が版 B を指す (`U-RTUPD-001` と同じ結果)。`<runtime_root>/record-schema/<版 B の generation_id>.json` が作られ、`registry` は登録簿 N、`record_roots` は注入した `RECORD_ROOTS` と一致する | 検査を通った版上げを止める。snapshot を作らない。snapshot に旧版の登録簿を書く |
+| `CANDIDATE-U-RSUPG-008` | **AC-095 (e) の setup 経路**。版 B (登録簿 N、`RECORD_ROOTS` あり) が有効で snapshot がある。置き場に `v3.json`。版 C (登録簿は family 0 件、`RECORD_ROOTS = []`) の Release で setup を流す (配線を持つ旧い登録簿への downgrade 相当) | 非 0、`consumer_runtime_record_schema_incompatible`、finding は `upgrade-record-unreadable` (`family-removed`、subject = `v3.json`)。tree が byte 同一 | 版 C 自身の `RECORD_ROOTS` (空) だけで列挙して「記録 0 件」で通す (列挙の起点が和集合でない) |
+| `CANDIDATE-U-RSUPG-009` | 版 B が有効で snapshot が 005 (iii) の形に壊れている。版 C の setup | 非 0、`consumer_runtime_record_schema_incompatible`、finding `record-schema-snapshot-invalid`。tree が byte 同一 | 壊れた snapshot を無視して版 C の列挙だけで通す |
+| `CANDIDATE-U-RSUPG-010` | 006 と 008 の結果の findings の全件 | `rule` はすべて `upgrade-*` か `record-schema-snapshot-invalid` で、`rollback-*` は 0 件。setup 経路で `startRollback` の spy は 0 回 | 版の上げ下げを推測して `startRollback` を呼ぶ |
+| `CANDIDATE-U-RSUPG-011` | **AC-095 (e) の rollback 経路の契約**。`buildRollbackGateInput`: `targetSnapshot = absent`、`currentSnapshot` は登録簿 N と置き場あり、`executingRoots = []`、置き場に `v2.json`・`v3.json`、`backups = []`。結果を `startRollback` に渡す (spy の `gate.proceed`) | `target` は空の登録簿、`installed.allRecordPaths` は 2 件 (現在の snapshot の置き場から列挙)。`startRollback` の結果は `allow = false`、`blocked` 2 件 (`family-absent-in-target`)、`unrollbackable = [{ schema_id: "review-verdict", revisions: [2, 3] }]`、`gate.proceed` 0 回 | 戻り先の snapshot が無いことで列挙を空にして通す |
+| `CANDIDATE-U-RSUPG-012` | 011 で `targetSnapshot` を 005 (iii) の壊れた形にする | `{ findings }` (`record-schema-snapshot-invalid`) を返し、`target` を作らない。呼び出し側は `startRollback` を呼ばない | 壊れた戻り先を空の登録簿とみなして判定へ進む |
+
+## 5. 置き場と段階
+
+- 001〜005・011・012 は `tests/record-schema-update-gate.test.ts` (純粋・注入の fs)。006〜010 は `tests/record-schema-update-gate-setup.test.ts` (使い捨ての consumer root)。
+- 段階: 本書と対の L6 の契約 PR → Red (`it.fails`、001〜012) → 昇格 (候補 ID を正式 ID へ、src を含まない PR) → Green。Green は `record-schema-compat.md` の判定関数の Green (#2098 系) の merge 後に着手する (判定関数を import するため)。
+- 実機の oracle (自己導入で、最初の family の登録後に版上げが実際に止まること) は工程 ③ (#961) の受入で扱い、本書には置かない (L6 §9)。
