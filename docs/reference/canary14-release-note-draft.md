@@ -64,8 +64,8 @@ canary.11 の予行では、その場の版上げの後も、既存の環境の 
 
 ### 派生一覧の再生成 (FR-080 / AC-096、#2159)
 
-- `ut-tdd regenerate` を実装しました。派生物の手編集は、再生成の差分として CI が fail にします。再生成のコマンドは 1 本です。実装 (Green): #2162 (merge commit: `d72dde9b9`)。
-- **CI の step (`regenerate --check`) は、`.github/workflows` に配線されていません (2026-12-04 時点。#2162 で延期)。** そのため、「手編集で CI が fail」は未達です。配線する PR (#2159) が公開する head に merge されれば AC-096 は合格、されなければ部分合格 (純関数・CLI・pre-push までは合格で、CI の step は canary.15) です。`<TBD:ac096-ci-wiring>`: 公開前に確定して記入。
+- `ut-tdd regenerate` を実装しました。`ut-tdd regenerate --check` は、派生物の手編集を再生成との差分として検出し、fail を返します。再生成のコマンドは 1 本です。CI での fail は、下の CI の step を配線するまで成立しません。実装 (Green): #2162 (merge commit: `d72dde9b9`)。
+- **CI の step (`regenerate --check`) は、`.github/workflows` に配線されていません (2026-12-04 時点。#2162 で延期)。** そのため、「手編集で CI が fail」は未達です。canary.14 では AC-096 を部分合格とします (純関数・CLI・登録簿までは合格で、CI の step は canary.15)。L6 の文言どおりに配線すると、検査器が CI の分割 (FR-064) の正規の式も違反にするため、L6 の改訂が先に要ります (#2159 の control コメント)。
 
 ## 未検証
 
