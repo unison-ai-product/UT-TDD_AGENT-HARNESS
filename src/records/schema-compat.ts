@@ -193,7 +193,11 @@ function orderedEntries(value: Record<string, unknown>): [string, unknown][] {
   return Object.entries(value).sort(([left], [right]) => compareCodePoints(left, right));
 }
 
-function collection(open: string, close: string, entries: string[], depth: number): string {
+function collection(
+  [open, close]: readonly [string, string],
+  entries: string[],
+  depth: number,
+): string {
   if (entries.length === 0) return open + close;
   const current = "  ".repeat(depth);
   const indent = `${current}  `;
@@ -206,14 +210,13 @@ function encodeObject(entries: [string, unknown][], depth: number): string {
     const encoded = encodeJson(value, depth + 1);
     if (encoded !== undefined) lines.push(`${JSON.stringify(key)}: ${encoded}`);
   }
-  return collection("{", "}", lines, depth);
+  return collection(["{", "}"], lines, depth);
 }
 
 function encodeJson(value: unknown, depth: number): string | undefined {
   if (Array.isArray(value)) {
     return collection(
-      "[",
-      "]",
+      ["[", "]"],
       Array.from(value, (item) => encodeJson(item, depth + 1) ?? "null"),
       depth,
     );
