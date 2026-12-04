@@ -18,6 +18,9 @@ const workflow = parseYaml(
   readFileSync(join(headSnapshotRoot(), ".github/workflows/harness-check.yml"), "utf8"),
 ) as Workflow;
 
+// GitHub Actions の式 (biome の noTemplateCurlyInString を避けて組み立てる)。
+const expr = (body: string): string => `$\{{ ${body} }}`;
+
 const autofixSteps = Object.entries(workflow.jobs).flatMap(([jobId, job]) =>
   (job.steps ?? [])
     .filter((step) => typeof step.run === "string" && /\bautofix\s+--check\b/.test(step.run))
@@ -44,8 +47,8 @@ describe("Issue #2074: CI の autofix --check (FR-084 oracle 020 b / 023 CI 側)
     const env = found?.step.env ?? {};
     expect(run).toMatch(/autofix\s+--check\s+--base\s+"\$\{?[A-Z_]+\}?"/);
     expect(run).not.toContain("origin/main");
-    expect(Object.values(env)).toContain("${{ github.event.pull_request.base.sha }}");
-    expect(Object.values(env)).toContain("${{ github.event.before }}");
+    expect(Object.values(env)).toContain(expr("github.event.pull_request.base.sha"));
+    expect(Object.values(env)).toContain(expr("github.event.before"));
     expect(run).toContain("pull_request");
   });
 
