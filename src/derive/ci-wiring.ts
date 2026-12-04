@@ -183,17 +183,30 @@ function aggregateFindings(parts: {
   );
   if (evaluable.length === 0 && referring.some(unsupported))
     return [{ rule: "derived-ci-unsupported-expression", subject: AGGREGATE_JOB }];
-  const propagates = evaluable.some((step) => {
+  // 失敗側 (--check の job だけ failure) と成功側 (全 job success) の対照で評価する。runScript には
+  // 合成した env だけを渡す (GitHub の既定の環境変数に頼る script は成功側で 0 にならず、伝播と見なさない)。
+  const exitWith = (step: Json, checkResult: "failure" | "success") => {
     const runEnv: Record<string, string> = {};
     for (const [key, value] of Object.entries(envOf(step))) {
       const ref = RESULT_REF.exec(value)?.[1];
-      runEnv[key] = ref === undefined ? value : ref === check.jobId ? "failure" : "success";
+      runEnv[key] = ref === undefined ? value : ref === check.jobId ? checkResult : "success";
     }
-    return runScript(String(step.run), runEnv) !== 0;
-  });
-  return propagates
-    ? []
-    : [{ rule: "derived-ci-aggregate-passes-on-failure", subject: AGGREGATE_JOB }];
+    return runScript(String(step.run), runEnv);
+  };
+  let failsOnSuccess = false;
+  for (const step of evaluable) {
+    if (exitWith(step, "failure") === 0) continue;
+    if (exitWith(step, "success") === 0) return [];
+    failsOnSuccess = true;
+  }
+  return [
+    {
+      rule: failsOnSuccess
+        ? "derived-ci-aggregate-fails-on-success"
+        : "derived-ci-aggregate-passes-on-failure",
+      subject: AGGREGATE_JOB,
+    },
+  ];
 }
 
 export function analyzeRegenerateCiWiring(
