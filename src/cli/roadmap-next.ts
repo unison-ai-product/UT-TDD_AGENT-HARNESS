@@ -6,7 +6,7 @@ import {
   loadRoadmapNext,
   START_STATUS_UNBOUND_LINE,
 } from "../roadmap/next-inputs.ts";
-import type { Catalog, Roadmap, RoadmapIo } from "../roadmap/schema.ts";
+import type { Catalog, RoadmapIo } from "../roadmap/schema.ts";
 
 /** `ut-tdd roadmap next` の使い方の文 (L6 roadmap-next §7 の 1: 3 つの lane を示す)。 */
 export const ROADMAP_NEXT_USAGE = `usage: ut-tdd roadmap next --lane <${LANES.join("|")}> [--json]`;
@@ -16,15 +16,6 @@ export function parseLane(values: string[]): string | undefined {
   if (values.length !== 1) return undefined;
   const lane = values[0] as string;
   return (LANES as readonly string[]).includes(lane) ? lane : undefined;
-}
-
-/** 意味検査を通るか。catalog を組み立てられない (package.json が読めない等) のも正本を読めない扱いにする。 */
-function isRoadmapSound(roadmap: Roadmap, catalog: () => Catalog): boolean {
-  try {
-    return checkRoadmap(roadmap, catalog()).length === 0;
-  } catch {
-    return false;
-  }
 }
 
 /**
@@ -57,7 +48,7 @@ export function registerRoadmapNextCommand(
       }
       // L6 §8: 正本は取得より先に現行の file で読む。欠陥があれば取得もキャッシュも使わず roadmap-invalid。
       const loaded = loadRoadmap(ROADMAP_RELATIVE_PATH, deps.io());
-      if (loaded.kind !== "ok" || !isRoadmapSound(loaded.roadmap, deps.catalog)) {
+      if (loaded.kind !== "ok" || checkRoadmap(loaded.roadmap, deps.catalog()).length > 0) {
         const result = invalidResult(lane);
         const out = renderRoadmapNext(result, opts.json === true ? "json" : "text");
         process.stdout.write(out.stdout);

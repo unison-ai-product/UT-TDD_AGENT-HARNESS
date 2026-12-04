@@ -442,6 +442,8 @@ export async function fetchRoadmapNextInput(
       oracleVerdict: () => "unknown",
       parentIssueState: (n) => byNumber.get(n)?.state ?? "unknown",
       stageById,
+      // L6 §4.1: 入口の評価全体の 30 秒は、注入した時計で実際の経過から求める (#2228)。
+      nowMs: options.clock,
     });
   }
   const open = issues.filter((i) => i.state === "OPEN");

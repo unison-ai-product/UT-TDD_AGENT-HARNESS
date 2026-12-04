@@ -540,6 +540,7 @@ describe("issue #2125 Green: 取得の層 (fake の GraphQL を options.graphql 
         oracleVerdict: () => "unknown" as const,
         parentIssueState: () => "unknown" as const,
         stageById: () => undefined,
+        nowMs: () => Date.now(),
       };
       expect(evaluateStageEntry(stage([node, "-e", "process.exit(0)"]), deps)).toBe("met");
       expect(evaluateStageEntry(stage([node, "-e", "process.exit(1)"]), deps)).toBe("unmet");
