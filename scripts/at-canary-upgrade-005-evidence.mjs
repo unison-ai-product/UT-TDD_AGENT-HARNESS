@@ -1,5 +1,6 @@
 import { lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
+import { EXPECTED_OPERATIONS } from "../src/acceptance/cli-session-evidence.ts";
 
 export function validateEvidenceRoot(root) {
   if (!isAbsolute(root)) throw new Error("evidence root must be absolute");
@@ -128,7 +129,7 @@ export function readPhaseReceipts({ expected }, decisions, observations) {
     }
     bound.push(receipt);
   }
-  if (knownIds.size === 4 && bound.length === 4 && receipts.size > knownIds.size) {
+  if (knownIds.size === EXPECTED_OPERATIONS.length && bound.length === EXPECTED_OPERATIONS.length && receipts.size > knownIds.size) {
     failures.push(`guard_receipt_unexpected:${phase}`);
   }
   return { bound, failures };

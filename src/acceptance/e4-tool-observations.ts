@@ -147,6 +147,12 @@ export function evaluateE4ToolObservations(input: E4ObservationInput): {
   const { phase, stdout, hookEvents } = input;
   const { sessionId, failures, uses, useCounts, results } = parseE4Stream(phase, stdout, input);
   const decisions: E4Decision[] = [];
+  const observedOperations = new Set([...uses.values()].flat());
+  const unmatchedIds = [...useCounts.keys()].filter((id) => !uses.has(id));
+  const unmatchedId =
+    observedOperations.size === EXPECTED_OPERATIONS.length - 1 && unmatchedIds.length === 1
+      ? unmatchedIds[0]
+      : undefined;
   for (const [operation, expected] of EXPECTED_OPERATIONS) {
     const matching = [...uses].filter(([, operations]) => operations.includes(operation));
     if (
@@ -159,7 +165,11 @@ export function evaluateE4ToolObservations(input: E4ObservationInput): {
       if (!input.physicalReadback) {
         failures.push(`tool_use_incomplete:${phase}:${operation}`);
       } else if (id === undefined) {
-        failures.push(`e4_operation_missing:${phase}:${slot}`);
+        failures.push(
+          unmatchedId === undefined
+            ? `e4_operation_missing:${phase}:${slot}`
+            : `e4_operation_mismatch:${phase}:${slot}:${unmatchedId}`,
+        );
       } else if (matching.length > 1 || useCounts.get(id) !== 1) {
         failures.push(`e4_operation_duplicate:${phase}:${slot}:${id}`);
       } else {

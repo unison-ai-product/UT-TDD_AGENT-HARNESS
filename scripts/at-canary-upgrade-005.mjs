@@ -222,17 +222,21 @@ async function runPhase(phase, ordinal, options, deps, evidence, failures, previ
     argv: hostArgv(phase, options),
   };
   evidence.reservations.push({ phase, ordinal });
-  try {
-    const physical = options.evidenceRoot === undefined
-      ? undefined
-      : reservePhaseEvidence(options.evidenceRoot, request);
-    if (physical) {
-      const failure = phaseManifestFailure(physical);
-      if (failure) {
-        failures.push(failure);
-        return;
-      }
+  let physical;
+  if (options.evidenceRoot !== undefined) {
+    try {
+      physical = reservePhaseEvidence(options.evidenceRoot, request);
+    } catch {
+      failures.push(`e4_run_invalid:${phase}:evidenceDir`);
+      return;
     }
+    const failure = phaseManifestFailure(physical);
+    if (failure) {
+      failures.push(failure);
+      return;
+    }
+  }
+  try {
     const host = await deps.runHost({
       ...request,
       argv: [...request.argv],

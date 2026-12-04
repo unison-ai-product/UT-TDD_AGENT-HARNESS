@@ -441,6 +441,39 @@ describe("CANDIDATE-U-HFACC-024: E4 receipt readback fixtures", () => {
     }
   });
 
+  it("reports the observed ID when one fixed slot has the wrong tool name", async () => {
+    const root = mkdtempSync(join(tmpdir(), "ut-e4-slot-mismatch-"));
+    try {
+      const fixture = makeAt005Fixture();
+      installReceiptWritingHost(fixture, root, { kind: "none" });
+      const runHost = fixture.deps.runHost;
+      fixture.deps.runHost = async (request) => {
+        const host = await runHost(request);
+        if (request.phase !== "warm1") return host;
+        host.stdout = host.stdout
+          .trimEnd()
+          .split("\n")
+          .map((line) => {
+            const event = JSON.parse(line);
+            for (const block of event.message?.content ?? []) {
+              if (block.type === "tool_use" && block.id === "warm1-tool-1") block.name = "Read";
+            }
+            return JSON.stringify(event);
+          })
+          .join("\n");
+        return host;
+      };
+      const result = await runner.runAt005Phases(
+        { ...fixture.options, evidenceRoot: root },
+        fixture.deps,
+      );
+      expect(result.ok).toBe(false);
+      expect(result.failures).toEqual(["e4_operation_mismatch:warm1:edit_allow:warm1-tool-1"]);
+    } finally {
+      removeTestTree(root);
+    }
+  });
+
   it("classifies one missing fixed operation slot and retains earlier evidence", async () => {
     const evidenceRoot = mkdtempSync(join(tmpdir(), "ut-e4-slot-missing-"));
     try {
