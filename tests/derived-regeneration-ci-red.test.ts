@@ -133,6 +133,64 @@ describe("issue #2114 Red: derived regeneration (FR-080 / AC-096) 3/3", () => {
       });
       expect(split.rules).toEqual(["derived-ci-multiple-check"]);
     });
+
+    // (xviii)〜(xxii): L6 §6.1 の 2026-12-04 改訂 (#2159)。検査の対象は参照 step、実行は評価可能な step だけ。
+    const runText = async (text: string) => {
+      const a = await api();
+      const calls: { script: string; env: Record<string, string> }[] = [];
+      const found = a.analyzeRegenerateCiWiring([{ name: "harness-check.yml", text }], (s, e) => {
+        calls.push({ script: s, env: e });
+        return bashRunScript(s, e);
+      });
+      return { rules: found.map((f) => f.rule).sort(), calls };
+    };
+    // GitHub Actions の式 (noTemplateCurlyInString を避けて組み立てる)。
+    const ex = (body: string) => ["$", "{{ ", body, " }}"].join("");
+    const laneEnv = [
+      `CLASSIFY_RESULT: ${ex("needs.classify.result")}`,
+      `REGEN_RESULT: ${ex("needs.regen-check.result")}`,
+      `LANE: ${ex("needs.classify.outputs.lane")}`,
+    ];
+    const dedicated = (extra = "") =>
+      `      - ${extra}env:\n          REGEN_RESULT: \${{ needs.regen-check.result }}\n        run: test "$REGEN_RESULT" = "success"\n`;
+
+    it("(xviii)(xix) only evaluable referring steps run; an unrunnable dedicated step is not a pass", async () => {
+      const base = workflowYaml({ aggregateEnv: laneEnv });
+      const ok = await runText(base + dedicated());
+      expect(ok.rules).toEqual([]);
+      expect(ok.calls).toEqual([
+        { script: 'test "$REGEN_RESULT" = "success"', env: { REGEN_RESULT: "failure" } },
+      ]);
+      const skipped = await runText(base + dedicated("if: github.event_name == 'push'\n        "));
+      expect(skipped.rules).toEqual(["derived-ci-unsupported-expression"]);
+      expect(skipped.calls).toHaveLength(0);
+    });
+
+    it("(xx) an expression in the run body is unsupported, not a bash expansion failure", async () => {
+      const r = await run({ aggregateRun: `test "${ex("needs.regen-check.result")}" = "success"` });
+      expect(r.rules).toEqual(["derived-ci-unsupported-expression"]);
+      expect(r.calls).toHaveLength(0);
+    });
+
+    it("(xxi) a non-referring step with other expressions is neither checked nor run", async () => {
+      const r = await runText(
+        `${workflowYaml()}      - if: \${{ always() }}\n        env:\n          NEEDS_JSON: \${{ toJSON(needs) }}\n        run: exit 0\n`,
+      );
+      expect(r.rules).toEqual([]);
+      expect(r.calls).toHaveLength(1);
+      expect(r.calls[0]?.env).toEqual(failingEnv);
+    });
+
+    it("(xxii) a step with an overridden shell is not evaluable", async () => {
+      const text = workflowYaml().replace(
+        "        run: test",
+        "        shell: sh\n        run: test",
+      );
+      expect(text).toContain("shell: sh");
+      const r = await runText(text);
+      expect(r.rules).toEqual(["derived-ci-aggregate-passes-on-failure"]);
+      expect(r.calls).toHaveLength(0);
+    });
   });
 
   it("CANDIDATE-U-DERIVE-028 (a): output does not depend on environment, cwd or time", async () => {
