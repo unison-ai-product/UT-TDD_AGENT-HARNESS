@@ -2,7 +2,7 @@
 // --admit は単位の結果を受け入れる (deny は exit 1)。L6 ci-unit-selection §12〜§14。
 import "../src/runtime/windows-hide.ts";
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
-import { admitRun, ciUnitInputs, shadowRecord } from "../src/github/ci-unit-selection-run.ts";
+import { ADMIT_LIMITS_NOTICE, admitRun, ciUnitInputs, shadowRecord } from "../src/github/ci-unit-selection-run.ts";
 
 const args = process.argv.slice(2);
 const flag = (name) => args.includes(name);
@@ -68,7 +68,7 @@ if (flag("--shadow")) {
     summary(`単位の結果の受け入れを拒否: ${outcome.reason} (${outcome.affected.join(", ")})\n`);
     process.exit(1);
   }
-  summary("単位の結果の受け入れ: ok\n");
+  summary(`単位の結果の受け入れ: ok\n${ADMIT_LIMITS_NOTICE}`);
 } else {
   process.stderr.write("usage: ci-unit-selection.mjs --shadow [--out file] | --admit [--executed file] [--expected file]\n");
   process.exit(2);

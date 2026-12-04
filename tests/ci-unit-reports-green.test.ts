@@ -14,6 +14,7 @@ import {
   parseReportArtifactName,
 } from "../src/github/ci-unit-reports.ts";
 import { admitUnitRun, UNITS } from "../src/github/ci-unit-selection.ts";
+import { ADMIT_LIMITS_NOTICE } from "../src/github/ci-unit-selection-run.ts";
 import { cloneWorkflow } from "./support/ci-job-split-fixture.ts";
 import { workspaceRead } from "./support/workspace-roots.ts";
 
@@ -324,5 +325,17 @@ describe("G2: workflow が報告を upload し、集約が実 CI の入力を渡
       expect(Object.keys(step.env)).toEqual(expect.arrayContaining(["UNIT_REPORT_DIR", "CI_LANE"]));
       expect(step.env.CI_LANE).toContain("needs.classify.outputs.lane");
     }
+  });
+});
+
+describe("受け入れ ok の既知の制限の明記 (#2179 G2)", () => {
+  it("AT 照合が未供給であることと件数下限 1 case/file を summary 文言に含む", () => {
+    expect(ADMIT_LIMITS_NOTICE).toContain(
+      "AT 照合は未供給 (expected_ats/executed_ats 空、#2179 sub-issue で設計中)",
+    );
+    expect(ADMIT_LIMITS_NOTICE).toContain("1 file あたり 1 case");
+    expect(readFileSync(join(process.cwd(), "scripts/ci-unit-selection.mjs"), "utf8")).toContain(
+      "受け入れ: ok\\n${ADMIT_LIMITS_NOTICE}",
+    );
   });
 });
