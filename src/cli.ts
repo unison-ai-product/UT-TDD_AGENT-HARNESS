@@ -30,6 +30,7 @@ import {
 } from "./cli/delegation.ts";
 import { registerDistributionCommands } from "./cli/distribution.ts";
 import { registerFeedbackCommands } from "./cli/feedback.ts";
+import { hookTargetPaths, parseHookInput } from "./cli/guard-hook-input.ts";
 import { registerGuardrailCommands } from "./cli/guardrail.ts";
 import { registerIssueCommands } from "./cli/issue.ts";
 import { registerLintGateCommands } from "./cli/lint-gates.ts";
@@ -391,20 +392,6 @@ function sessionLogTargetCandidates(target: string, repoRoot: string): string[] 
 
 function guardTargetsFromPatchText(patchText: string, repoRoot: string): string[] {
   return extractEditTargets({ input: patchText }).map((target) =>
-    normalizeRepoRelative(target, repoRoot),
-  );
-}
-
-function parseHookInput<T>(raw: string): T | null {
-  try {
-    return JSON.parse(raw.replace(/^\uFEFF/, "") || "{}") as T;
-  } catch {
-    return null;
-  }
-}
-
-function hookTargetPaths(input: { tool_input?: unknown } | null, repoRoot: string): string[] {
-  return extractEditTargets(input?.tool_input).map((target) =>
     normalizeRepoRelative(target, repoRoot),
   );
 }

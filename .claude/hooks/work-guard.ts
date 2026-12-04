@@ -19,10 +19,10 @@
  * 内部エラー (git 失敗 / parse 失敗 / state 不明) は **fail-open** (exit 0): ガードの不調で
  * 全 Edit を止めない。block は「衝突を確実に検知できた時」のみ。
  */
-import { beginE4GuardReceipt } from "../../src/runtime/e4-guard-receipt.ts";
 import "../../src/runtime/windows-hide.ts";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { beginE4GuardReceipt } from "../../src/runtime/e4-guard-receipt.ts";
 import { runHookReadOnlyGit } from "../../src/git/hook-read-only-git.ts";
 import { fileURLToPath } from "node:url";
 import {
