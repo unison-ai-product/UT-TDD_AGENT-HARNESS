@@ -21,7 +21,7 @@ import { dirname, isAbsolute, join, resolve } from "node:path";
 import { stringify } from "yaml";
 import {
   assertProducerPathsOutsideHome,
-  type ConsumerRuntimeReleaseProducerError,
+  ConsumerRuntimeReleaseProducerError,
   collectDistributionCandidatePaths,
   packageConsumerRuntimeRelease,
   resolveConsumerRuntimeReleaseSourceBinding,
@@ -624,6 +624,54 @@ function assetBuffers(root: string, tag: string): Buffer[] {
   return Object.values(releaseArtifactFileNames(tag)).map((name) => readFileSync(join(root, name)));
 }
 
+function createVersionBindingFixture(
+  packageVersion: string,
+  lockVersion: string,
+): { root: string; tag: string; c1: string; c2: string } {
+  const root = mkdtempSync(join(tmpdir(), "ut-tdd-relver-017-"));
+  fixtureGit(root, ["init", "--quiet"]);
+  fixtureGit(root, ["config", "user.email", "test@example.invalid"]);
+  fixtureGit(root, ["config", "user.name", "UT test"]);
+  writeFileSync(
+    join(root, "package.json"),
+    `${JSON.stringify({ name: "fixture", version: packageVersion }, null, 2)}
+`,
+    "utf8",
+  );
+  writeFileSync(
+    join(root, "package-lock.json"),
+    `${JSON.stringify(
+      {
+        name: "fixture",
+        version: lockVersion,
+        lockfileVersion: 3,
+        requires: true,
+        packages: { "": { name: "fixture", version: lockVersion } },
+      },
+      null,
+      2,
+    )}
+`,
+    "utf8",
+  );
+  fixtureGit(root, ["add", "--", "package.json", "package-lock.json"]);
+  fixtureGit(root, ["commit", "--quiet", "-m", "artifact with package version"]);
+  const c1 = fixtureGit(root, ["rev-parse", "HEAD"]);
+  fixtureGit(root, ["checkout", "-qb", "release", c1]);
+  mkdirSync(join(root, "release"), { recursive: true });
+  writeFileSync(
+    join(root, "release", "manifest.yaml"),
+    stringify(releaseManifestForFixture(c1)),
+    "utf8",
+  );
+  fixtureGit(root, ["add", "--", "release/manifest.yaml"]);
+  fixtureGit(root, ["commit", "--quiet", "-m", "release manifest"]);
+  const c2 = fixtureGit(root, ["rev-parse", "HEAD"]);
+  const tag = "v0.2.0-canary.2";
+  fixtureGit(root, ["tag", tag]);
+  return { root, tag, c1, c2 };
+}
+
 describe("Pack consumer runtime release producer contract", () => {
   it("U-PACKRT-011: binds the tagged release commit to a first-parent artifact source", async () => {
     const normal = createReleaseBindingFixture("normal");
@@ -878,6 +926,55 @@ describe("Pack consumer runtime release producer contract", () => {
 
   it("U-PACKRT-004: accepts the schema without any producer workspace path field", () => {
     expect(validateConsumerRuntimeRelease(validDocument()).release.product_id).toBe("ut-tdd");
+  });
+  it("CANDIDATE-U-RELVER-017: producer fail-closes when the artifact package version disagrees with the tag", () => {
+    const cases = [
+      {
+        name: "package.json and lockfile match the tag",
+        packageVersion: "0.2.0-canary.2",
+        lockVersion: "0.2.0-canary.2",
+        ok: true,
+      },
+      {
+        name: "package.json differs from the tag",
+        packageVersion: "0.2.0-canary.1",
+        lockVersion: "0.2.0-canary.2",
+        ok: false,
+      },
+      {
+        name: "package-lock.json alone differs from the tag",
+        packageVersion: "0.2.0-canary.2",
+        lockVersion: "0.2.0-canary.1",
+        ok: false,
+      },
+    ];
+    for (const item of cases) {
+      const fixture = createVersionBindingFixture(item.packageVersion, item.lockVersion);
+      try {
+        if (item.ok) {
+          expect(
+            resolveConsumerRuntimeReleaseSourceBinding(fixture.root, fixture.tag),
+            item.name,
+          ).toEqual({
+            releaseRevision: fixture.c2,
+            artifactSourceRevision: fixture.c1,
+            channel: "canary",
+          });
+          continue;
+        }
+        let thrown: unknown;
+        try {
+          resolveConsumerRuntimeReleaseSourceBinding(fixture.root, fixture.tag);
+        } catch (error) {
+          thrown = error;
+        }
+        expect(thrown, item.name).toBeInstanceOf(ConsumerRuntimeReleaseProducerError);
+        expect((thrown as ConsumerRuntimeReleaseProducerError).code, item.name).toMatch(/version/);
+        expect((thrown as Error).message, item.name).toContain(fixture.tag);
+      } finally {
+        rmSync(fixture.root, { recursive: true, force: true });
+      }
+    }
   });
 });
 
