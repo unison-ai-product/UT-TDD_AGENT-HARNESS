@@ -9,6 +9,7 @@ const full = githubExpression("steps.classify.outputs.lane == 'full'");
 const shard = githubExpression("matrix.shard");
 const temp = githubExpression("runner.temp");
 const attempt = githubExpression("github.run_attempt");
+const UNIT_REPORT_DIRECTORY = `${githubExpression("runner.temp")}/unit-reports`;
 const evidenceDirectory = `${temp}/windows-ci-evidence`;
 const pairRetirementEnv = {
   PAIR_RETIREMENT_EVENT_NAME: githubExpression("github.event_name"),
@@ -50,6 +51,20 @@ export function harnessLaneEvidenceSteps(leg: "linux" | "windows"): readonly obj
   ];
 }
 
+/** G2 (#2179): 単位ごとの vitest の JSON 報告の upload。件数の判定 (§13) の実行記録になる。lane に依らず試み、無ければ ignore する。 */
+export const unitReportUploadStep = (unit: string, report: string, suffix = ""): object => ({
+  name: `upload unit vitest report (${unit.replace("harness-check-", "")})`,
+  if: githubExpression("always()"),
+  uses: "actions/upload-artifact@v4",
+  with: {
+    name: `unit-report-${unit}${suffix}-attempt-${attempt}`,
+    path: `${temp}/${report}`,
+    "if-no-files-found": "ignore",
+  },
+});
+export const LINUX_UNIT_REPORT = "unit-vitest-report.json";
+export const UNIT_REPORT_ARGS = `--reporter=json "--outputFile=$RUNNER_TEMP/${LINUX_UNIT_REPORT}"`;
+
 export const WINDOWS_SHARD_REGRESSION_STEPS = [
   {
     name: "test — Windows full 回帰 (vitest run, windows leg)",
@@ -78,6 +93,11 @@ export const WINDOWS_SHARD_REGRESSION_STEPS = [
       "if-no-files-found": "error",
     },
   },
+  unitReportUploadStep(
+    "harness-check-windows",
+    "windows-vitest-report.json",
+    `-${githubExpression("strategy.job-index")}`,
+  ),
 ] as const;
 
 export function harnessAggregateSteps(requiredCommand: string): readonly object[] {
@@ -146,6 +166,10 @@ const SUMMARY_RUN = [
 export function harnessSelectionSteps(): readonly object[] {
   const always = githubExpression("always()");
   const needsJson = { NEEDS_JSON: githubExpression("toJSON(needs)") };
+  const unitReportEnv = {
+    UNIT_REPORT_DIR: UNIT_REPORT_DIRECTORY,
+    CI_LANE: githubExpression("needs.classify.outputs.lane"),
+  };
   return [
     {
       name: "summary (lightweight unit failure)",
@@ -158,15 +182,25 @@ export function harnessSelectionSteps(): readonly object[] {
       run: SUMMARY_RUN,
     },
     {
+      name: "download unit vitest reports",
+      if: always,
+      uses: "actions/download-artifact@v4",
+      with: {
+        pattern: "unit-report-*-attempt-*",
+        path: UNIT_REPORT_DIRECTORY,
+        "merge-multiple": false,
+      },
+    },
+    {
       name: "record unit selection (shadow, never enabled)",
       if: always,
-      env: needsJson,
+      env: { ...needsJson, ...unitReportEnv },
       run: 'node scripts/ci-unit-selection.mjs --shadow --out "$RUNNER_TEMP/unit-selection-record.json"',
     },
     {
       name: "admit unit results (exact head, run, attempt)",
       if: always,
-      env: needsJson,
+      env: { ...needsJson, ...unitReportEnv },
       run: "node scripts/ci-unit-selection.mjs --admit",
     },
   ];
