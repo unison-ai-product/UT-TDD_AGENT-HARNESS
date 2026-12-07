@@ -369,8 +369,8 @@ describe("受け入れ ok の既知の制限の明記 (#2179 G2)", () => {
       "AT 照合は未供給 (expected_ats/executed_ats 空、#2179 sub-issue で設計中)",
     );
     expect(ADMIT_LIMITS_NOTICE).toContain("cases 0、#2250 の list mode で強化予定");
-    expect(readFileSync(join(headSnapshotRoot(), "scripts/ci-unit-selection.mjs"), "utf8")).toContain(
-      "受け入れ: ok\\n${ADMIT_LIMITS_NOTICE}",
-    );
+    expect(
+      readFileSync(join(headSnapshotRoot(), "scripts/ci-unit-selection.mjs"), "utf8"),
+    ).toContain("受け入れ: ok\\n${ADMIT_LIMITS_NOTICE}");
   });
 });
