@@ -24,6 +24,7 @@ const expectedLaunches = [
   "src/feedback/review-merge-github.ts:reconcileGhMerge",
   "src/feedback/review-merge-github.ts:reconcileGhMerge",
   "src/handover/stall-inputs.ts:ghApi",
+  "src/roadmap/next-fetch.ts:createGhGraphqlRunner",
 ] as const;
 
 const staticSites = [
