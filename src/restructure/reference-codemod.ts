@@ -218,7 +218,16 @@ export function buildRestructureCommit(
     stops.push({ reason: resolution.reason });
   }
   if (resolution.unresolvedHits.length > 0) {
-    stops.push({ reason: "unresolved", hits: resolution.unresolvedHits });
+    const candidates = new Map(
+      input.hits.map((hit) => [`${hit.file}\0${hit.blob}\0${hit.offset}`, hit] as const),
+    );
+    stops.push({
+      reason: "unresolved",
+      hits: resolution.unresolvedHits.flatMap((hit) => {
+        const candidate = candidates.get(`${hit.file}\0${hit.blob}\0${hit.offset}`);
+        return candidate ? [candidate] : [];
+      }),
+    });
   }
 
   const manualResolutions: readonly RewriteResolution[] = resolution.ok ? resolution.entries : [];
