@@ -6,6 +6,7 @@ export const ALLOWED_NODE_SCRIPTS = new Set([
   "scripts/node-generation-ci.mjs",
   "scripts/node-generation-ci-aggregate.mjs",
   "scripts/oracle-baseline-ratchet.mjs",
+  "scripts/measure-path-impact.mjs",
   "scripts/pack-canary-acceptance.mjs",
   "scripts/hosted-pack-build.mjs",
   // AT-DIST-003 collector companions: standalone Node verification and public reads without source dependencies.
