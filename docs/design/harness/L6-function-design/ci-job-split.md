@@ -47,7 +47,7 @@ Linux の job は `classify` / `harness-check-pr-discipline` / `harness-check-st
 
 ## 3. 現行 step から job への対応
 
-現行の `harness-check-linux` の step は 19 個である。次の表は各 step を **ちょうど 1 回** 配置する (準備の 3 step だけは、方針により各 job に複製し、まとめない。§8)。`if` 欄は現行 YAML の値を原文のまま写している。`-` は `if` が無いことを表す。
+分割時点の `harness-check-linux` の step は 19 個である (表の 1〜19)。20 と 21 は、分割後に検査として足した step で、§3.2 で記録する。次の表は各 step を **ちょうど 1 回** 配置する (準備の 3 step だけは、方針により各 job に複製し、まとめない。§8)。`if` 欄は現行 YAML の値を原文のまま写している。`-` は `if` が無いことを表す。
 
 | # | 現行の step 名 | 現行の `if` | 配置先 |
 |---|---|---|---|
@@ -70,8 +70,27 @@ Linux の job は `classify` / `harness-check-pr-discipline` / `harness-check-st
 | 17 | `lint (biome)` | - | `harness-check-static` |
 | 18 | `audit quality (gate findings)` | `${{ steps.classify.outputs.lane == 'full' }}` | `harness-check-static` |
 | 19 | `job summary (UT-TDD projection)` | `${{ always() }}` | `harness-check-linux` (#1981 の決定。doc lane でも job を skip しない) |
+| 20 | `autofix check (FR-084、読み取り専用・fail-close)` | - | `harness-check-static` (#2074。分割後に足した検査。§3.2) |
+| 21 | `roadmap check (FR-081)` | - | `harness-check-static` (#2084。分割後に足した検査。§3.2) |
 
 分けた後の `if` の書き換えは次のとおりである。lane の参照は `steps.classify.outputs.lane` から `needs.classify.outputs.lane` へ変わる。意味は変えない。`github.event_name == 'pull_request'` と `always()` は変えない。`harness-check-linux` の job 自体は lane で skip しない (doc lane でも実行する)。full 専用の step (12〜14) は、現行と同じ step の `if` で飛ばす。`job summary` は `if: always()` のまま doc lane でも走る。job ごと skip すると、走る検査の集合が変わるためである (#1981 の決定)。step の `if` の意味は manifest が比べる (§6)。
+
+**3.2 分割後に足した検査 (manifest の更新と一緒に人が書く、§6.1)**
+
+§6.1 のとおり、manifest の更新は設計文書の改訂と同じ PR で記録する。分割後に足した検査は次の 2 つである。どちらも `harness-check-static` に置き、`if` を持たない (lane に依らず、full・doc の両方、pull_request・push の両方で実行する)。`continue-on-error` は付けない。
+
+| 検査 (`check_id`) | 内容 | 配置 | 備考 |
+|---|---|---|---|
+| `autofix-check` (#2074) | autofix check (FR-084、AC-100)。`node src/cli.ts autofix --check --base "$AUTOFIX_BASE"`。読み取り専用で、何も書かない。pre-push hook を `--no-verify` で迂回した違反を CI が止める。fail-close | `harness-check-static` の `lint (biome)` (17) の直後、`audit quality` (18) の前 | CI に書き込み権限を足さない (`permissions` は `read` のまま) |
+| `roadmap-check` (#2084) | roadmap check (FR-081)。`node src/cli.ts roadmap check`。ロードマップの正本の静的検査と親 Issue の存在確認。GitHub を読めない場合も失敗にする (fail-close) | `harness-check-static` の末尾 (`audit quality` の後) | job に `issues: read` を足している (PO 承認済み、2026-12-01) |
+
+`autofix-check` の base sha の起点規則は次のとおりである。起点は呼び出し側 (workflow) が渡し、`origin/main` へは落とさない (`origin/main` と HEAD が同じ空範囲で違反を通さないため、L7 oracle `CANDIDATE-U-AUTOFIX-023`)。
+
+| event | 起点 (`AUTOFIX_BASE`) | 取得元 |
+|---|---|---|
+| `pull_request` | PR の base sha | `${{ github.event.pull_request.base.sha }}` (env `PR_BASE_SHA`) |
+| `push` | push 前の sha | `${{ github.event.before }}` (env `PUSH_BEFORE_SHA`) |
+| 起点が全 0 (新規ブランチの push など) または解決できない値 | 検査を通さず失敗にする | `autofix --check` は起点を解決できないとき `autofix-range-unavailable` で fail-close し、空範囲として通さない |
 
 **3.1 step 間のファイルと状態の受け渡し (現行 YAML から洗い出した)**
 
@@ -191,3 +210,10 @@ manifest は、検査 1 件を 1 つのエントリとする配列を、`lane` (
 - oracle baseline ratchet の shell (約 90 行) を `scripts/` の薄い入口へ出す整理は、#1981 の別 PR で行う。整理の PR は、manifest の `command` の記述を同じ PR で更新して比較を通す。
 - branch protection の設定変更。必須 check 名は `harness-check` のままである。
 - 実装 (job の分割) は Green PR で行う。本書は契約だけである。
+
+## 9. 改訂履歴
+
+| 日付 | Issue | 内容 |
+|---|---|---|
+| 2026-11-25 | #1981 | 新設。`harness-check-linux` を責務ごとの job に分け、検査の契約 manifest を定めた |
+| 2026-12-04 | #2074 | §3 の step 表に 20 `autofix check (FR-084)` と 21 `roadmap check (FR-081)` を足し、§3.2 を新設した。autofix check の配置 (`lint (biome)` の直後)、base sha の起点規則 (PR は base sha、push は `github.event.before`、全 0 は fail-close) を記録した。manifest `tests/fixtures/ci/harness-check-contract.json` の `autofix-check` と `roadmap-check` の追加と対応する |

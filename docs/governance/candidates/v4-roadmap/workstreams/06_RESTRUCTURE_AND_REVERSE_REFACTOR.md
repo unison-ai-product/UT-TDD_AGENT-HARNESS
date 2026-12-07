@@ -55,7 +55,7 @@
 
 | 項目 | 内容 | 補足 |
 |---|---|---|
-| B1 registry | RP 段階 1。registry は「移動表の正本」と、報告だけの patrol にする。**参照の付け替え API は作らない** | RP §4・§8 の段階 1 は registry + 報告だけの patrol までで、付け替え API は契約に無い。153 件の path 参照には `.github` の YAML、`.claude` の JSON、tests の fixture が含まれ、TS の registry を import できない (件数は §8 の未再測) |
+| B1 registry | RP 段階 1。registry は「移動表の正本」と、報告だけの patrol にする。**参照の付け替え API は作らない**。移動表の形式・置き場・凍結の規則は RP §4.1 (草案、2026-12-07 に凍結の予定、#2196) | RP §4・§8 の段階 1 は registry + 報告だけの patrol までで、付け替え API は契約に無い。153 件の path 参照には `.github` の YAML、`.claude` の JSON、tests の fixture が含まれ、TS の registry を import できない (件数は §8 の未再測) |
 | B2 参照の書き換え | codemod で一括。実行時に path を解決する src (docs/design・test-design を参照する約 62 件、層ディレクトリ名を参照する約 37 件) だけ registry 経由にする | **RP の改訂が先** (pair-freeze)。契約に無い方式を実装中に発明しない (`CLAUDE.md` §PR スコープ規律 2) |
 | B3 書き込み guard | RP 段階 2 | `work-guard.ts` の拡張 (RP §5)。Codex 側の hook の実測は RP に宿題として残っている |
 | B4 baseline の再キー | 論理名キーにしない。**移動表で再キー**し、検証は「再キー前後で値の多重集合が一致」 | 新しい仕組みを足さない。code-size gate は空白行を除いて数えるので `src/cli.ts` は 3,994 行で baseline と一致する (全行は 4,103。`src/lint/code-size.ts:249,263`)。baseline 140 entry に、実測が超えるもの・stale・存在しない file は 0 で、増加は `code-size-required` / `baseline-grown` で止まる (`code-size.ts:303-320,340-373`)。再キーの前提に古さの調査は要らない |
@@ -202,11 +202,11 @@
 3. [A] hook を installed `ut-tdd.mjs` 経由へ切り替える (③ 本体、§4 の 7)。担当を #961 の子として確認する。
 4. [A] `src/plan-asset` と `src/plan-admission` の退役による削除 (約 11,410 行)。既存の ② の退役系 Issue の続きかを確認してから起票する。
 5. [A] consumer 入口からの import の切り離し (RP §8 段階 3 の前提)。
-6. [B] file-placement registry (移動表の正本) と、報告だけの patrol を実装する (RP 段階 1、§4 の 1)。
+6. [B] file-placement registry (移動表の正本) と、報告だけの patrol を実装する (RP 段階 1、§4 の 1)。移動表の形式と凍結の規則は RP §4.1 (草案、#2196) に書いた。registry の実装後は、JSON の表を registry から生成する。
 7. [B] 書き込み guard (RP 段階 2) を実装する。Codex 側の hook の実測を含める。
 8. [B] path 参照の影響範囲を測る再現可能な script を置く (§4 の 2)。件数 153 / 62 / 37 を HEAD で再測する。
 9. [B] code-size baseline の移動表による再キー手順の契約 (§4 の 3、B4)。
-10. [B] 層番号の対応表を凍結する (oracle ID と test ID は据え置き、L8/L9 を個別に定義、§4 の 8)。
+10. [B] 層番号の対応表を凍結する (oracle ID と test ID は据え置き、L8/L9 を個別に定義、§4 の 8)。**済み**: #1791 で前倒しして凍結 (2026-11-27 close、正本は `ut-tdd-concept-v4-requirements.md` の「層番号の旧→新対応表」)。RP §4.1 の移動表は対応を自前で定義しない。
 11. [B] 旧 Pack と新 Pack の配布 tree の差分を実測し、consumer 移行方式 (2 本立て) を契約する (§4 の 6、#481 の対応範囲の確認を含む)。
 12. [B] harness.db の path キーの行の扱いを設計する (§4 の 4)。
 13. [B] 切り替えの凍結窓の手順 (drain の条件、worktree の扱い、§4 の 14) と、rollback の互換 (§4 の 9)。
@@ -224,4 +224,4 @@
 - `cli.ts` が 28 ディレクトリから import する件数、functionExcess の値、projection の同名関数 6 組は再測していない。
 - updater (#481) が構成変更を扱うか、harness.db の path キーの行の扱い (§4 の 4・6) は**未検証**。
 - 相談 (`claude-fable-5-2`) の回答のうち、本書に採った反駁 6 件 (hook 切り替えは ③ 本体、橋渡し版、registry 経由の付け替えは契約外、pure rename は不成立、consumer 移行の 2 本立て、⑤ の親は既存) は、control lane が repo の実物で確かめている (`canonicalJson` 5 か所、sha256 系の重複、#1084 と #1212 の実在、`ut-tdd.mjs` が repo root に無いこと)。
-- 本書は設計文書ではない。契約本文 (移動表の形式、codemod の仕様、橋渡し版の解決規則) は、各 Issue の設計文書へ書く。
+- 本書は設計文書ではない。契約本文 (移動表の形式、codemod の仕様、橋渡し版の解決規則) は、各 Issue の設計文書へ書く。移動表の形式は RP §4.1 (草案、#2196) にある。
