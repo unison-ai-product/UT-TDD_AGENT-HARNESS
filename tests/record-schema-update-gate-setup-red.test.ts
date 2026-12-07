@@ -1,4 +1,4 @@
-import { readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, it, vi } from "vitest";
 import {
@@ -176,21 +176,47 @@ describe("record schema update gate Red candidates (setup path)", () => {
     }
   });
 
-  it.each([
-    "port",
-    "renameSnapshot",
-  ] as const)("U-RSUPG-014: snapshot publication failure (%s) keeps the prior pointer", async (where) => {
+  it("U-RSUPG-014: a write failure restores a legacy tree, then retry succeeds and downgrade is denied", async () => {
+    let before: string[] = [];
+    await runner(EMPTY)({
+      beforeUpdate: ({ consumerRoot }) => {
+        writeRecord(consumerRoot, "v2.json", 2);
+        // Simulate canary.14: active generation has no record-schema snapshot yet.
+        rmSync(snapshotDir(consumerRoot), { recursive: true, force: true });
+        before = snapshotRuntimeUpdateTree(consumerRoot);
+        resetSnapshotIo(["writeTemp"]);
+      },
+      installUpdate: install(N),
+      expectUpdateError: async (error, { consumerRoot, nextFixture }) => {
+        snapshotIo.enabled = false;
+        expect(String(error)).not.toContain(INDETERMINATE);
+        expect(snapshotIo.fired).toEqual(["writeTemp"]);
+        expect(pointerRenames()).toBe(0);
+        expect(snapshotRuntimeUpdateTree(consumerRoot)).toEqual(before);
+        expect(existsSync(snapshotDir(consumerRoot))).toBe(false);
+
+        resetSnapshotIo();
+        await install(N)(nextFixture, { consumerRoot });
+        expect(snapshotFiles(consumerRoot).length).toBeGreaterThan(0);
+        snapshotIo.enabled = false;
+        await expect(install(EMPTY)(fixture, { consumerRoot })).rejects.toThrow(INCOMPATIBLE);
+      },
+    });
+  });
+
+  it("U-RSUPG-014: a snapshot rename failure preserves the prior pointer and tree", async () => {
     let before: string[] = [];
     await runner(EMPTY)({
       beforeUpdate: ({ consumerRoot }) => {
         writeRecord(consumerRoot, "v2.json", 2);
         before = snapshotRuntimeUpdateTree(consumerRoot);
-        resetSnapshotIo(where === "renameSnapshot" ? ["renameSnapshot"] : []);
+        resetSnapshotIo(["renameSnapshot"]);
       },
-      installUpdate: install(N, [], where === "port" ? "publishRecordSchemaSnapshot" : undefined),
+      installUpdate: install(N),
       expectUpdateError: (error, { consumerRoot }) => {
         snapshotIo.enabled = false;
         expect(String(error)).not.toContain(INDETERMINATE);
+        expect(snapshotIo.fired).toEqual(["renameSnapshot"]);
         expect(pointerRenames()).toBe(0);
         expect(snapshotRuntimeUpdateTree(consumerRoot)).toEqual(before);
       },
@@ -214,6 +240,35 @@ describe("record schema update gate Red candidates (setup path)", () => {
         expect(publish).toBeLessThan(barriers.indexOf("atomicRenameActivePointerCAS"));
         expect(String(error)).not.toContain(INDETERMINATE);
         expect(snapshotRuntimeUpdateTree(consumerRoot)).toEqual(before);
+      },
+    });
+  });
+
+  it("U-RSUPG-015(ii): a snapshot deletion failure remains observable after a pre-CAS failure", async () => {
+    const barriers: string[] = [];
+    await runner(EMPTY)({
+      beforeUpdate: ({ consumerRoot }) => {
+        writeRecord(consumerRoot, "v2.json", 2);
+        resetSnapshotIo(["removeSnapshot"]);
+      },
+      installUpdate: install(N, barriers, "atomicRenameActivePointerCAS"),
+      expectUpdateError: (error, { consumerRoot, priorPointer }) => {
+        snapshotIo.enabled = false;
+        expect(barriers.indexOf("publishRecordSchemaSnapshot")).toBeGreaterThanOrEqual(0);
+        expect(barriers.indexOf("publishRecordSchemaSnapshot")).toBeLessThan(
+          barriers.indexOf("atomicRenameActivePointerCAS"),
+        );
+        expect(String(error)).toContain(INDETERMINATE);
+        expect(String(error)).not.toContain("consumer_runtime_permission:");
+        const cause = (error as Error & { cause?: { cleanup?: unknown } }).cause;
+        expect(String(cause?.cleanup)).toContain("injected removeSnapshot");
+        expect(pointerRenames()).toBe(0);
+        expect(readFileSync(priorPointer.path)).toEqual(priorPointer.bytes);
+        expect(snapshotIo.fired).toEqual(["removeSnapshot"]);
+        expect(
+          snapshotIo.events.some((event) => event.op === "remove" && event.path.endsWith(".json")),
+        ).toBe(true);
+        expect(snapshotFiles(consumerRoot)).toHaveLength(2);
       },
     });
   });

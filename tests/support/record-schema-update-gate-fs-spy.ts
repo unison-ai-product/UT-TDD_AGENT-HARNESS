@@ -12,6 +12,7 @@ export type SnapshotIoEvent =
 
 export type SnapshotFault =
   | "fsyncTemp"
+  | "writeTemp"
   | "renameSnapshot"
   | "fsyncDirectory"
   | "removeTemp"
@@ -96,7 +97,10 @@ export function createRecordSchemaSnapshotFsSpy(actual: typeof import("node:fs")
     }) as typeof actual.writeSync,
     writeFileSync: ((target: unknown, ...rest: unknown[]) => {
       const p = typeof target === "number" ? fdPaths.get(target) : norm(target);
-      if (snapshotIo.enabled && p && watched(p)) snapshotIo.events.push({ op: "write", path: p });
+      if (snapshotIo.enabled && p && watched(p)) {
+        snapshotIo.events.push({ op: "write", path: p });
+        if (isTemp(p) && snapshotIo.faults.has("writeTemp")) fail("writeTemp");
+      }
       return (actual.writeFileSync as (...args: unknown[]) => void)(target, ...rest);
     }) as typeof actual.writeFileSync,
     fsyncSync: ((fd: number) => {

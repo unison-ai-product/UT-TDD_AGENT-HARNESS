@@ -71,7 +71,9 @@ export function consumerRuntimeInstallFailure(input: {
   readonly reason: string;
   readonly error?: unknown;
 }): Error {
-  return new Error(`${input.reason}${input.error === undefined ? "" : `:${String(input.error)}`}`);
+  return input.error === undefined
+    ? new Error(input.reason)
+    : new Error(input.reason, { cause: input.error });
 }
 
 export function recordSchemaOptions(
@@ -470,11 +472,9 @@ export async function completeConsumerRuntimeInstallation(input: {
   const setup = await input.setup();
   const runtimeInstall = setup.consumerRuntime?.result;
   if (!runtimeInstall?.ok)
-    throw new Error(
-      runtimeInstall && !runtimeInstall.ok
-        ? `${runtimeInstall.reason}${runtimeInstall.error === undefined ? "" : `:${String(runtimeInstall.error)}`}`
-        : "consumer_runtime_install_failed",
-    );
+    throw runtimeInstall && !runtimeInstall.ok
+      ? consumerRuntimeInstallFailure(runtimeInstall)
+      : new Error("consumer_runtime_install_failed");
   const commonDir = mainWorktreeCommonDir(input.consumerRoot);
   if (!commonDir) return { status: "installed", setup };
   const cache = cacheConsumerRuntimeRelease({

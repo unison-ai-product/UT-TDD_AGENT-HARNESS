@@ -80,8 +80,9 @@ export async function runConsumerRuntimeUpdateRetentionOracle(input: {
     input: {
       readonly consumerRoot: string;
       readonly priorPointer: ReturnType<typeof runtimeUpdateActivePointer>;
+      readonly nextFixture: RuntimeFixture;
     },
-  ) => void;
+  ) => void | Promise<void>;
   readonly updateFault?: (barrier: string) => void;
   readonly sameReleaseIdWithDifferentCompiledArtifact?: boolean;
   readonly useWrongUpdateAnchor?: boolean;
@@ -213,7 +214,11 @@ export async function runConsumerRuntimeUpdateRetentionOracle(input: {
       expect(result).toMatchObject({ status: "installed" });
     } catch (error) {
       if (!input.expectUpdateError) throw error;
-      input.expectUpdateError(error, { consumerRoot: testCase.consumerRoot, priorPointer });
+      await input.expectUpdateError(error, {
+        consumerRoot: testCase.consumerRoot,
+        priorPointer,
+        nextFixture,
+      });
       return;
     }
     const nextPointer = input.activePointer(testCase.consumerRoot);

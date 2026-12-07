@@ -8,6 +8,7 @@ import {
   readdirSync,
   readFileSync,
   renameSync,
+  rmdirSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -102,7 +103,7 @@ export function nodeSnapshotPublishFs(
     close: (fd) => closeSync(fd),
     rename: (from, to) => renameSync(from, to),
     remove: (path) => rmSync(path),
-    removeDirectory: (path) => rmSync(path),
+    removeDirectory: (path) => rmdirSync(path),
     exists: existsSync,
     readdir: (path) => readdirSync(path),
   };
