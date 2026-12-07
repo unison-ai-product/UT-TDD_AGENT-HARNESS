@@ -262,12 +262,10 @@ async function runPhase(phase, ordinal, options, deps, evidence, failures, previ
         !observed.failures.includes(`process_exit_unconfirmed:${phase}`) &&
         !observed.failures.includes(`process_timing_invalid:${phase}`)
       ) {
-        const receipts = readPhaseReceipts(
-          physical,
-          observed.run.decisions,
-          observed.run.hookEvents,
-          host.process,
-        );
+        const receipts = readPhaseReceipts(physical, observed.run.decisions, {
+          observations: observed.run.hookEvents,
+          process: host.process,
+        });
         observed.run.guardReceipts = receipts.bound;
         failures.push(...receipts.failures);
       }

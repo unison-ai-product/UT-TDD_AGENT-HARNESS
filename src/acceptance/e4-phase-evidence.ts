@@ -146,8 +146,10 @@ function invalidReceiptField(receipt: Receipt | null) {
 export function readPhaseReceipts(
   { expected }: PhaseEvidence,
   decisions: readonly E4Decision[],
-  observations: readonly E4HookEvent[],
-  process: { startedAt: number; endedAt: number },
+  {
+    observations,
+    process,
+  }: { observations: readonly E4HookEvent[]; process: { startedAt: number; endedAt: number } },
 ) {
   const { evidenceDir, runId, os, phase } = expected;
   const bound: Receipt[] = [];
