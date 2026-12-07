@@ -18,7 +18,7 @@ issue: 2098
 
 UTV4-AC-095 の単体判定は本書に置き、共有の `L7-unit-test-design.md` から索引する。(d)(e) は `startUpgrade` / `startRollback` の判定と `gate.proceed` の順序を検証する。更新機構との配線と自己導入での実機検証は工程 ③ (#961) で決める (L6 §12 Q2)。
 
-Red PR #2121 の候補 001〜023 は #2128 で正式 ID `U-RECSCHEMA-001`〜`023` に昇格済み。各 ID は `describe` の静的な名前で実テストに結び付く。#2248 (合流 `06f3c7fb33b98dea56018d60d0684e451ab3bd9a`) で通常のテストへ切り替えた。実 repo の `CANDIDATE-U-RECSCHEMA-024` の有効化は #2252 で扱う。
+Red PR #2121 の候補 001〜023 は #2128 で正式 ID `U-RECSCHEMA-001`〜`023` に昇格済み。各 ID は `describe` の静的な名前で実テストに結び付く。#2248 (合流 `06f3c7fb33b98dea56018d60d0684e451ab3bd9a`) で通常のテストへ切り替えた。実 repo の 024 は #2252 で正式 ID `U-RECSCHEMA-024` に昇格し、`tests/record-schema-real-registry.test.ts` の `describe` の静的な名前に結び付けた。
 
 ## 2. fixture の共通の約束
 
@@ -83,7 +83,7 @@ Red PR #2121 の候補 001〜023 は #2128 で正式 ID `U-RECSCHEMA-001`〜`023
 | `U-RECSCHEMA-021` | (e) の全か無かと範囲の提示 (E0 同居)。記録: `p1` は版 1 (読める)、`p2` は版 3 で intact な退避 (版 2) がある、`p3` は版 3 で退避なし | `allow = false`。`readable = ["p1"]`、`restorable = ["p2"]`、`blocked` は `p3` だけ、`unrollbackable = [{ review-verdict, [3] }]`。`gate.proceed` 0 回 (部分 rollback をしない)。拒否でも戻せる範囲を結果に載せる | 戻せる記録だけを先に戻さない。拒否のときに戻せる範囲を隠さない |
 | `U-RECSCHEMA-022` | (e) の family と一覧。(i) 記録の family (`new-fam`) が `target` に無く、退避もある、(ii) `allRecordPaths` に `p8` があり `records` に無い、(iii) `reason` の分類: `target` の `readable_versions` が `[2]` の family で、版 3 の記録 (退避なし) と版 1 の記録 (退避なし)、(iv) `schema_revision = null` の記録 `pn` を、退避なしと、intact で版 2 の退避ありの 2 通り | (i) `blocked` の `reason = family-absent-in-target`、`allow = false`。(ii) `rollback-inventory-incomplete` (`subject = p8`)、`allow = false`、`gate.proceed` 0 回。(iii) 版 3 は `newer-writable-record`、版 1 は `backup-missing` (L6 §9 の分類の順)。(iv) 退避なしは `blocked` の `reason = envelope-missing`、`found = null`、`unrollbackable` に `revisions: [null]` が載り、`allow = false`、`gate.proceed` 0 回。退避ありは `restorable = ["pn"]`、`allow = true` | target に無い family の記録を通さない。一覧に載らなかった記録を「無い」ことにしない |
 | `U-RECSCHEMA-023` | **純粋性** (L6 §2「判定の純粋性」)。`src/records/schema-compat.ts` の import と識別子を構文解析する | `node:fs`、`node:fs/promises`、`node:os`、`node:child_process`、`process.env`、`process.cwd`、`Date`、`Math.random`、`crypto.randomUUID`、`localeCompare` への参照が 0 | file・環境・時刻・乱数・locale に触れる実装を許さない (更新機構から独立した unit test を保つ) |
-| `CANDIDATE-U-RECSCHEMA-024` | 実 repo (Green 後に有効、`test-repository-isolation` に登録)。(a) 実 repo の `docs/governance/record-schema-registry.json` が `validateSchemaRegistry` の finding 0、(b) `origin/main` の同 file を `prev` として `checkWritableBump` の finding 0、(c) 変更前の実 repo の登録簿のコピーを `prev` とし (families が空なら 1 family を足したものを `prev` にする)、その既存の family の `writable_version` を 1 つ上げ、その版を `readable_versions` に足し、`migration_ref` を null にしたものを `next` として `checkWritableBump(prev, next)` を呼ぶと `record-schema-bump-denied` (`migration-ref-absent`)。(c) の `prev` は `origin/main` ではなく (b) と独立に作るので、`origin/main` に登録簿が無い・family が無い間も成立する。`origin/main` に登録簿が無い間は (b) の `prev = null` で finding 0 | (a)〜(c) の記述どおり | 登録簿が実 repo で壊れている・移行なしの引き上げが CI をすり抜ける状態を許さない |
+| `U-RECSCHEMA-024` | 実 repo (`test-repository-isolation` に登録)。(a) 実 repo の `docs/governance/record-schema-registry.json` が `validateSchemaRegistry` の finding 0、(b) `origin/main` の同 file を `prev` として `checkWritableBump` の finding 0、(c) 変更前の実 repo の登録簿のコピーを `prev` とし (families が空なら 1 family を足したものを `prev` にする)、その既存の family の `writable_version` を 1 つ上げ、その版を `readable_versions` に足し、`migration_ref` を null にしたものを `next` として `checkWritableBump(prev, next)` を呼ぶと `record-schema-bump-denied` (`migration-ref-absent`)。(c) の `prev` は `origin/main` ではなく (b) と独立に作るので、`origin/main` に登録簿が無い・family が無い間も成立する。`origin/main` に登録簿が無い間は (b) の `prev = null` で finding 0 | (a)〜(c) の記述どおり | 登録簿が実 repo で壊れている・移行なしの引き上げが CI をすり抜ける状態を許さない |
 
 ## 5. 変異 (mutation) と oracle の対応
 
@@ -120,6 +120,6 @@ Red PR #2121 の候補 001〜023 は #2128 で正式 ID `U-RECSCHEMA-001`〜`023
 
 ## 6. 単体検証と実行証跡
 
-- 001〜023 は純粋関数と fake の `io` / `gate` の unit test (023 は source の構文解析)。[合流前の exact HEAD `b81865168` の CI](https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/actions/runs/47281681740) で Linux と Windows 3 分割が通過した。Linux の対象 5 ファイルは 25 件すべて通過し、正式 oracle 23 件と補助テスト 2 件を含む。024 は #2252 の候補として残る。
+- 001〜023 は純粋関数と fake の `io` / `gate` の unit test (023 は source の構文解析)。[合流前の exact HEAD `b81865168` の CI](https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/actions/runs/47281681740) で Linux と Windows 3 分割が通過した。Linux の対象 5 ファイルは 25 件すべて通過し、正式 oracle 23 件と補助テスト 2 件を含む。024 は実 repo を読む test で、#2252 で有効化した。
 - AC-095 の合格条件「(a) 型付きの finding で止める」は 001・002・003、「(b)(c) deny する」は 006・007 (b) と 010・011 (c)、「(d) 更新を始めない」は 014・016、「(e) 更新の前に拒否し、rollback できない範囲を示す。旧版の `readable_versions` に入る範囲と退避から戻せる範囲は rollback できる」は 018・019・020・021 の assertion で判定する。
 - (d)(e) の oracle は、更新機構に依らない判定関数と `gate.proceed` の順序までを判定する。更新機構との配線は #481、自己導入での実機検証は工程 ③ (#961) で扱う (L6 §12 Q2)。

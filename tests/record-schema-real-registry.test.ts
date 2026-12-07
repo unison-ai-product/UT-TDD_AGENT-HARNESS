@@ -15,16 +15,30 @@ function readRealRegistry(): SchemaRegistry {
   return JSON.parse(readFileSync(join(root, registryPath), "utf8")) as SchemaRegistry;
 }
 
-// origin/main の登録簿。基点に登録簿が無い (ref も file も無い) ときは契約どおり null。
-function readBaseRegistry(): unknown {
-  const git = (...args: string[]) =>
-    execFileSync("git", args, { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+type GitRun = (...args: string[]) => string;
+
+// origin/main の登録簿。基点に登録簿が無い (ref が無い、または ref に file が無い) ときだけ契約どおり null。
+// それ以外の Git の失敗 (権限・破損・git 不在) は null にせず投げる。
+function readBaseRegistryWith(git: GitRun): unknown {
+  const ref = `origin/main:${registryPath}`;
   try {
-    git("cat-file", "-e", `origin/main:${registryPath}`);
-  } catch {
-    return null;
+    git("cat-file", "-e", ref);
+  } catch (error) {
+    const text = `${(error as { stderr?: unknown }).stderr ?? ""}${(error as Error).message ?? ""}`;
+    if (
+      /does not exist|exists on disk, but not in|Not a valid object name|bad object/i.test(text)
+    ) {
+      return null;
+    }
+    throw error;
   }
-  return JSON.parse(git("show", `origin/main:${registryPath}`));
+  return JSON.parse(git("show", ref));
+}
+
+function readBaseRegistry(): unknown {
+  return readBaseRegistryWith((...args) =>
+    execFileSync("git", args, { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }),
+  );
 }
 
 const exists = (path: string) => existsSync(join(root, path));
@@ -63,6 +77,26 @@ describe("record schema real registry", () => {
           reason: "migration-ref-absent",
         },
       ]);
+    });
+  });
+
+  describe("base registry read narrowing", () => {
+    const failure = (stderr: string) => () => {
+      throw Object.assign(new Error("git failed"), { stderr });
+    };
+
+    it("a missing ref or a file absent from the base is the only case that maps to prev = null", () => {
+      expect(
+        readBaseRegistryWith(failure("fatal: path 'x' does not exist in 'origin/main'")),
+      ).toBeNull();
+      expect(
+        readBaseRegistryWith(failure("fatal: Not a valid object name origin/main:x")),
+      ).toBeNull();
+    });
+
+    it("any other Git failure is not treated as a missing base", () => {
+      expect(() => readBaseRegistryWith(failure("fatal: unable to read tree"))).toThrow();
+      expect(() => readBaseRegistryWith(failure("fatal: detected dubious ownership"))).toThrow();
     });
   });
 });
