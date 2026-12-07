@@ -135,7 +135,8 @@ fallback.
 
 - **並列 subagent は既定上限 8** (`DEFAULT_MAX_PARALLEL`、`src/runtime/agent-slots.ts`)。
   `agent-slots` が fire/release を記録し上限到達を警告する (fail-open advisory であって
-  fail-close gate ではない)。
+  fail-close gate ではない)。Codex lane の容量 (親を含む同時 7 slot) は
+  `docs/governance/operating-rules-delegation-routing.md` の並列の容量の段落を正本とする。
 - **Vitest の snapshot guard を env で迂回しない**。raw Vitest が global-setup に拒否されたとき、
   `UT_TDD_TEST_EXECUTION_ROOT` / `UT_TDD_TEST_FENCE_ROOT` / `UT_TDD_HEAD_SNAPSHOT_ROOT` を dirty な
   worktree へ手設定して再実行しない。その実行は Red / Green やレビューの証拠にならない

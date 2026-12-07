@@ -50,6 +50,11 @@ VS Code session と Codex の GUI root lane) で、Issue / PR コメントと HA
 - レーンの中の並列 (Luna の subagent、Claude の Agent tool) は手を動かす層の話であり、closing の権限を持たない。本節は制限しない。上限は
   §Shared Guard Discipline の 8 のまま。
 
+並列の容量 (PO 2026-12-07): Codex lane は親を含めて同時 7 slot であり、subagent (Luna) は最大 6 体である。
+Claude lane の既定上限は 8 (`DEFAULT_MAX_PARALLEL`) だが、実効上限はホストの空きメモリで律速される。
+control lane は両 lane を互いに独立した項目で埋め、Codex を単一の直列 worker として使わない。
+投入は critical path の項目を先頭にする。モデルの世代交代に伴い、この前提は本段落を正本として更新する。
+
 2026-10-08 の決定は Claude の私的メモリと #733 にしか無く、規律の正本に入っていなかった。その間に、
 control lane は補助のはずの CLI 経路を記録なしに常用していた (2026-10-13、#998 の昇格対象の実例)。
 
