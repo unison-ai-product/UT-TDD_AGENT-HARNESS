@@ -1,4 +1,5 @@
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -13,6 +14,11 @@ import {
 
 // L7: docs/test-design/harness/L7-vmodel-layer-registry-test-design.md (#2338)。
 // 020 (doctor)、022b (v3.1 compiler の不変)、023 (実 file)。
+
+// 作業ツリーを読まず、commit 済みの HEAD の内容を git から得る (repository-read を増やさない)。
+function gitShow(path: string): string {
+  return execFileSync("git", ["show", `HEAD:${path}`], { encoding: "utf8" });
+}
 
 function repoWith(registryText?: string): string {
   const root = mkdtempSync(join(tmpdir(), "lrg-"));
@@ -48,7 +54,7 @@ describe("vmodel layer registry doctor Red candidates", () => {
   });
 
   it.fails("CANDIDATE-U-LRG-020: layer-registry is registered in the full doctor group", () => {
-    const text = readFileSync("src/doctor/check-definition-groups.ts", "utf8");
+    const text = gitShow("src/doctor/check-definition-groups.ts");
     expect(text).toMatch(/full\(\s*"layer-registry"/);
   });
 
@@ -59,7 +65,12 @@ describe("vmodel layer registry doctor Red candidates", () => {
   it.fails("CANDIDATE-U-LRG-023: the real registry and contract pass", async () => {
     const { loadLayerRegistryInputs } = await requireLayerRegistryLoader();
     const { checkLayerRegistry } = await requireLayerRegistryModule();
-    expect(checkLayerRegistry(loadLayerRegistryInputs(process.cwd()))).toEqual({
+    const root = repoWith(gitShow("docs/process/vmodel-layer-registry.yaml"));
+    writeFileSync(
+      join(root, "docs", "process", "vmodel-contract.yaml"),
+      gitShow("docs/process/vmodel-contract.yaml"),
+    );
+    expect(checkLayerRegistry(loadLayerRegistryInputs(root))).toEqual({
       ok: true,
       findings: [],
     });

@@ -182,22 +182,47 @@ describe("vmodel layer registry Red candidates (pure)", () => {
     expect(r.findings.every((f) => f.startsWith("lr.schema_invalid"))).toBe(true);
   });
 
-  it.fails("CANDIDATE-U-LRG-021: pure, deterministic, sorted", async () => {
+  it.fails("CANDIDATE-U-LRG-021: pure, deterministic, sorted, key-order independent", async () => {
     const { checkLayerRegistry } = await requireLayerRegistryModule();
-    const input = lrgOk();
-    right(input, "L10").name = "x";
-    right(input, "L8").pairs = [];
-    const before = JSON.stringify(input);
-    const first = checkLayerRegistry(input);
-    expect(JSON.stringify(input)).toBe(before);
-    expect(checkLayerRegistry(JSON.parse(before))).toEqual(first);
-    expect(first.findings).toEqual([...first.findings].sort());
+    const reorder = (value: unknown): unknown => {
+      if (Array.isArray(value)) return value.map(reorder);
+      if (value && typeof value === "object") {
+        return Object.fromEntries(
+          Object.entries(value as Record<string, unknown>)
+            .reverse()
+            .map(([k, v]) => [k, reorder(v)]),
+        );
+      }
+      return value;
+    };
+    const mutations: ((i: ReturnType<typeof lrgOk>) => void)[] = [
+      () => {},
+      (i) => {
+        right(i, "L10").name = "x";
+        right(i, "L8").pairs = [];
+      },
+      (i) => {
+        right(i, "L9").pairs = [];
+      },
+      (i) => {
+        i.registry.retired_layers = [];
+      },
+    ];
+    for (const mutate of mutations) {
+      const input = lrgOk();
+      mutate(input);
+      const before = JSON.stringify(input);
+      const first = checkLayerRegistry(input);
+      expect(JSON.stringify(input)).toBe(before);
+      expect(checkLayerRegistry(reorder(input) as typeof input)).toEqual(first);
+      expect(first.findings).toEqual([...first.findings].sort());
+    }
   });
 
   it.fails("CANDIDATE-U-LRG-022a: duplicated gate/evidence keys are rejected", async () => {
     const r = await run((i) => {
       Object.assign(right(i, "L9"), { gate: "G9", required_artifacts: ["x"], pair_layers: ["L5"] });
     });
-    has(r.findings, "lr.schema_invalid");
+    expect(r.findings.some((f) => f.startsWith("lr.schema_invalid"))).toBe(true);
   });
 });
