@@ -18,7 +18,7 @@ export interface PlacementWriteDecision {
 export interface PlacementWriteInput {
   targetPath: string;
   targetExists: boolean;
-  registry: PlacementRegistryPort;
+  registry: PlacementRegistryPort | undefined;
   overrideReason: string | null;
 }
 
@@ -55,7 +55,7 @@ function evaluate(input: PlacementWriteInput): Evaluated {
   if (input.targetExists) return { result: pass("existing-file"), suggested: none };
   let classification: ReturnType<PlacementRegistryPort["classify"]>;
   try {
-    classification = input.registry.classify(input.targetPath);
+    classification = (input.registry as PlacementRegistryPort).classify(input.targetPath);
   } catch {
     return { result: pass("registry-unavailable"), suggested: none };
   }
@@ -83,7 +83,7 @@ export function evaluatePlacementWrite(input: PlacementWriteInput): PlacementWri
 
 export function evaluatePlacementWrites(input: {
   targets: readonly { targetPath: string; targetExists: boolean }[];
-  registry: PlacementRegistryPort;
+  registry: PlacementRegistryPort | undefined;
   overrideReason: string | null;
 }): PlacementWriteDecision {
   const unique = new Map<string, boolean>();

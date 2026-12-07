@@ -25,6 +25,7 @@ import {
   checkResourceKernelFixtureManifest,
   checkResourceKernelPairMapping,
 } from "./doc-registry.ts";
+import { checkFilePlacementForRepo } from "./file-placement.ts";
 import {
   checkAssetDrift,
   checkBranchKind,
@@ -224,6 +225,7 @@ export function buildDoctorCheckDefinitionGroups(
       id: "runtime-surface",
       definitions: [
         full("runtime-state-location", () => checkRuntimeStateLocation(deps.repoRoot)),
+        full("file-placement", () => checkFilePlacementForRepo(deps.repoRoot)),
         full("test-repository-isolation", () => checkTestRepositoryIsolation(deps.repoRoot)),
         full("project-hook", () => checkProjectHooks(deps.repoRoot)),
         full("github-ci-policy", () => checkGithubCiPolicy(deps.repoRoot)),

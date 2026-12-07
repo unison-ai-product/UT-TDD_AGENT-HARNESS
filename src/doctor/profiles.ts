@@ -95,6 +95,7 @@ export const FULL_DOCTOR_OUTPUT_IDS = [
   "cycle-p4-verification",
   "l14-close-audit",
   "runtime-state-location",
+  "file-placement",
   "test-repository-isolation",
   "project-hook",
   "github-ci-policy",

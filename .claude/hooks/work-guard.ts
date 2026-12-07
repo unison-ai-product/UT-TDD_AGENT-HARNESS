@@ -25,6 +25,8 @@ import { dirname, join } from "node:path";
 import { beginE4GuardReceipt } from "../../src/runtime/e4-guard-receipt.ts";
 import { runHookReadOnlyGit } from "../../src/git/hook-read-only-git.ts";
 import { fileURLToPath } from "node:url";
+import { evaluatePlacementWrites } from "../../src/placement/placement-guard.ts";
+import { resolvePlacementRegistry } from "../../src/placement/placement-registry.ts";
 import {
   evaluateWorkGuard,
   extractEditTargets,
@@ -127,6 +129,38 @@ function consumeOverrideMarker(): void {
   }
 }
 
+const PLACEMENT_MARKER = join(repoRoot, ".ut-tdd", "state", "placement-override");
+const PLACEMENT_AUDIT = join(repoRoot, ".ut-tdd", "logs", "placement-overrides.jsonl");
+
+/** 置き場の guard (L6 placement-guard §2)。新規 file だけを評価し、override は理由つき marker (one-shot)。 */
+function evaluatePlacement(
+  targets: string[],
+  sessionId: string,
+): { blocked: boolean; message: string } {
+  try {
+    const reason = existsSync(PLACEMENT_MARKER) ? readFileSync(PLACEMENT_MARKER, "utf8") : null;
+    const decision = evaluatePlacementWrites({
+      targets: targets.map((targetPath) => ({
+        targetPath,
+        targetExists: existsSync(join(repoRoot, targetPath)),
+      })),
+      registry: resolvePlacementRegistry(),
+      overrideReason: reason,
+    });
+    if (decision.reason === "override") {
+      mkdirSync(dirname(PLACEMENT_AUDIT), { recursive: true });
+      appendFileSync(
+        PLACEMENT_AUDIT,
+        `${JSON.stringify({ ts: new Date().toISOString(), target: targets.join(", "), reason: reason?.trim(), sessionId })}\n`,
+      );
+      rmSync(PLACEMENT_MARKER, { force: true });
+    }
+    return { blocked: decision.decision === "deny", message: decision.message };
+  } catch {
+    return { blocked: false, message: "" }; // fail-open
+  }
+}
+
 // fail-open: 検証不能 (stdin/JSON/git/state) は exit 0。block は衝突を確証できた時のみ。
 // tool_input は Claude (file_path) と Codex apply_patch (freeform patch 本文) で形が違うため unknown で受け、
 // extractEditTargets で両形を吸収する (PLAN-L7-139)。
@@ -173,9 +207,14 @@ try {
     // 使用したら marker を消費 (one-shot)。残置による恒久バイパスを防ぐ。
     consumeOverrideMarker();
   }
-  finishReceipt?.(input, blocked ? 2 : 0, blocked?.message);
-  if (blocked) {
-    process.stderr.write(`${blocked.message}\n`);
+  const placement = evaluatePlacement(targets, input.session_id ?? "unknown");
+  const message = [blocked?.message, placement.blocked ? placement.message : ""]
+    .filter(Boolean)
+    .join("\n");
+  const deny = Boolean(blocked) || placement.blocked;
+  finishReceipt?.(input, deny ? 2 : 0, message || undefined);
+  if (deny) {
+    process.stderr.write(`${message}\n`);
     process.exit(2);
   }
   process.exit(0);

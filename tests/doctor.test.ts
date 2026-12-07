@@ -2166,6 +2166,7 @@ describe("runDoctor", () => {
       "readability",
       "runtime-readability",
       "runtime-state-location",
+      "file-placement",
       "test-repository-isolation",
       "project-hook",
       "codex-wrapper-parity",
