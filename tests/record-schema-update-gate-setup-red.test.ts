@@ -525,6 +525,26 @@ describe("record schema update gate Red candidates (setup path)", () => {
       true,
     ),
   ];
+  // 準備の健全性 (非 it.fails): fixture の準備と spy の配線が壊れていれば、ここで落ちる。
+  // 上の it.fails 群が「準備の失敗」で偶然通ることを防ぐ。配線 (gate) が無い現状でも成立する。
+  it("018 preflight: the fixture prepares, the spy records, and an update runs", async () => {
+    let prepared = false;
+    await runner(EMPTY)({
+      beforeUpdate: ({ consumerRoot }) => {
+        writeRecord(consumerRoot, "v2.json", 2);
+        resetSnapshotIo(["fsyncTemp"]);
+        prepared = true;
+      },
+      installUpdate: install(N, undefined, undefined, "win32"),
+      afterUpdate: () => {
+        snapshotIo.enabled = false;
+        expect(prepared).toBe(true);
+        expect(snapshotIo.events.some((e) => e.op === "rename")).toBe(true);
+        expect(snapshotIo.fired).toEqual([]);
+      },
+    });
+  });
+
   it.fails.each(step018)("CANDIDATE-U-RSUPG-018: $label", async (spec) => {
     const { platform, faults, outcome, dirFsyncs, removal } = spec;
     let before: string[] = [];
@@ -533,6 +553,15 @@ describe("record schema update gate Red candidates (setup path)", () => {
       snapshotIo.enabled = false;
       const events = snapshotIo.events;
       const removeAt = events.findIndex((e) => e.op === "remove" && e.path.endsWith(".json"));
+      // 注入した失敗が実際に、指定した順と回数で発火した (別の早い失敗で通っていない)。
+      expect(snapshotIo.fired).toEqual(faults);
+      // 一時ファイルの fsync は必ず 1 回試みられる (a は注入した失敗で失敗する)。
+      const tempFsyncs = events.filter((e) => e.op === "fsync" && e.path.endsWith(".tmp"));
+      expect(tempFsyncs).toHaveLength(1);
+      if (spec.label.startsWith("(a)") || spec.label.startsWith("(b)")) {
+        // a・b は一時ファイルの削除が試みられる ((ii) では削除の失敗が発火済み)。
+        expect(events.some((e) => e.op === "remove" && e.path.endsWith(".tmp"))).toBe(true);
+      }
       if (outcome === "success") {
         expect(readFileSync(priorPointerPath).equals(pointerBefore ?? Buffer.alloc(0))).toBe(false);
         expect(pointerRenames()).toBe(1);
@@ -547,8 +576,6 @@ describe("record schema update gate Red candidates (setup path)", () => {
       } else {
         expect(pointerRenames()).toBe(0);
         expect(readFileSync(priorPointerPath).equals(pointerBefore ?? Buffer.alloc(0))).toBe(true);
-        const tempFsyncs = events.filter((e) => e.op === "fsync" && e.path.endsWith(".tmp"));
-        expect(tempFsyncs.length).toBeLessThanOrEqual(1);
         if (outcome === "indeterminate") {
           expect(String(error)).toContain(INDETERMINATE);
         } else {

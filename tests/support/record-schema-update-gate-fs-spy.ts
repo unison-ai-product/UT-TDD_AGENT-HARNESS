@@ -29,6 +29,8 @@ export const snapshotIo = {
   faults: new Set<SnapshotFault>(),
   directoryFsyncs: 0,
   directoryOpens: 0,
+  /** 実際に発火した失敗の注入 (発火した順)。fault の設定だけでは発火を保証しない。 */
+  fired: [] as SnapshotFault[],
 };
 
 export function resetSnapshotIo(faults: SnapshotFault[] = []): void {
@@ -37,6 +39,7 @@ export function resetSnapshotIo(faults: SnapshotFault[] = []): void {
   snapshotIo.faults = new Set(faults);
   snapshotIo.directoryFsyncs = 0;
   snapshotIo.directoryOpens = 0;
+  snapshotIo.fired = [];
 }
 
 const norm = (value: unknown) => String(value).replaceAll("\\", "/");
@@ -50,6 +53,7 @@ const watched = (path: string) => isSnapshotDir(path) || isSnapshotPath(path) ||
 export function createRecordSchemaSnapshotFsSpy(actual: typeof import("node:fs")) {
   const fdPaths = new Map<number, string>();
   const fail = (fault: SnapshotFault, code = "EIO") => {
+    snapshotIo.fired.push(fault);
     const error = Object.assign(new Error(`injected ${fault}`), { code });
     throw error;
   };
