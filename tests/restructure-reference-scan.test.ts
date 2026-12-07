@@ -197,7 +197,7 @@ describe("read-only Git tree path scanner", () => {
     const result = spawnSync(
       process.execPath,
       [
-        "scripts/measure-path-impact.mjs",
+        join(snapshotRoot, "scripts/measure-path-impact.mjs"),
         "--base-commit",
         repoCommit,
         "--move-table",

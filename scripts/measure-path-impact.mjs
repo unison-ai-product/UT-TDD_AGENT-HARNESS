@@ -10,6 +10,7 @@
  * Method and results: docs/governance/candidates/v4-roadmap/workstreams/
  * 2235_PATH_IMPACT_MEASUREMENT.md
  */
+import "../src/runtime/windows-hide.ts";
 import { createHash } from "node:crypto";
 import { Buffer } from "node:buffer";
 import { execFileSync } from "node:child_process";
