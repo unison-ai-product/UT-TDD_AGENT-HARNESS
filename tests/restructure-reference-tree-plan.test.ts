@@ -58,7 +58,7 @@ describe("exact target tree planning", () => {
     ).toEqual({
       ok: false,
       reason: "case_collision",
-      paths: ["Product/parts/prompts/a.md", "product/parts/prompts/a.md"],
+      paths: ["Product", "product"],
     });
   });
 

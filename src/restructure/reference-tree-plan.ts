@@ -80,16 +80,20 @@ export function planReferenceTree(input: ReferenceTreePlanInput): ReferenceTreeP
 
   const entriesByNormalizedPath = new Map<string, string>();
   for (const entry of targetEntries) {
-    const normalized = input.normalizePath(entry.path);
-    const prior = entriesByNormalizedPath.get(normalized);
-    if (prior !== undefined && prior !== entry.path) {
-      return {
-        ok: false,
-        reason: "case_collision",
-        paths: [prior, entry.path].sort(compareUtf8),
-      };
+    const parts = entry.path.split("/");
+    for (let index = 1; index <= parts.length; index += 1) {
+      const path = parts.slice(0, index).join("/");
+      const normalized = input.normalizePath(path);
+      const prior = entriesByNormalizedPath.get(normalized);
+      if (prior !== undefined && prior !== path) {
+        return {
+          ok: false,
+          reason: "case_collision",
+          paths: [prior, path].sort(compareUtf8),
+        };
+      }
+      entriesByNormalizedPath.set(normalized, path);
     }
-    entriesByNormalizedPath.set(normalized, entry.path);
   }
   targetEntries.sort((left, right) => compareUtf8(left.path, right.path));
   return { ok: true, entries: targetEntries, movedFileCount, rewrittenFileCount };

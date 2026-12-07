@@ -25,10 +25,12 @@ describe("single-pass byte-preserving rewrite", () => {
 
   it("rejects overlaps and invalid byte ranges without returning partial output", () => {
     const source = Buffer.from("abcdef", "utf8");
-    expect(rewriteBlob(source, [
-      { offset: 1, end: 4, replacement: "x" },
-      { offset: 3, end: 5, replacement: "y" },
-    ])).toEqual({ ok: false, reason: "rewrite_overlap" });
+    expect(
+      rewriteBlob(source, [
+        { offset: 1, end: 4, replacement: "x" },
+        { offset: 3, end: 5, replacement: "y" },
+      ]),
+    ).toEqual({ ok: false, reason: "rewrite_overlap" });
     expect(rewriteBlob(source, [{ offset: -1, end: 1, replacement: "x" }])).toEqual({
       ok: false,
       reason: "rewrite_range_invalid",

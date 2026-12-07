@@ -24,6 +24,12 @@ export interface ReferenceCodemodReport {
     reason?: string;
   };
   counts: Readonly<Record<string, number>>;
+  hits: readonly RewriteCandidate[];
+  stop_reasons: readonly {
+    reason: CodemodStop["reason"];
+    occurrences: readonly RewriteCandidate[];
+    paths?: readonly string[];
+  }[];
   stopped: readonly CodemodStop[];
   tail_generic: readonly RewriteCandidate[];
   excluded: readonly RewriteCandidate[];
@@ -145,6 +151,12 @@ function makeReport(
     codemod_commit: input.codemodCommit,
     resolution_table: resolution,
     counts: input.counts,
+    hits: input.hits,
+    stop_reasons: orderStops(stops).map((stop) => ({
+      reason: stop.reason,
+      occurrences: stop.hits ?? [],
+      ...(stop.paths ? { paths: stop.paths } : {}),
+    })),
     stopped: orderStops(stops),
     tail_generic: input.hits.filter((hit) => hit.kind === "tail_generic").sort(hitOrder),
     excluded: input.hits
