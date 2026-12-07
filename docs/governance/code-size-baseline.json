@@ -1,5 +1,5 @@
 {
-  "src/cli.ts": { "lines": 3856, "functionExcess": 106 },
+  "src/cli.ts": { "lines": 3855, "functionExcess": 106 },
   "src/cli/delegation.ts": { "lines": 554, "functionExcess": 205 },
   "src/cli/distribution.ts": { "lines": 1129, "functionExcess": 334 },
   "src/cli/review-live.ts": { "lines": null, "functionExcess": 25 },

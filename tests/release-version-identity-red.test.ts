@@ -16,9 +16,9 @@ import {
   buildConsumerNodeRuntimePayloads,
   type ConsumerNodeRuntimeIdentity,
   digestConsumerRuntimeValue,
-  isConsumerRuntimeReleaseTag,
 } from "../src/setup/consumer-node-runtime.ts";
 import type { ConsumerRuntimeRelease } from "../src/setup/consumer-runtime-release.ts";
+import { isConsumerRuntimeReleaseTag } from "../src/setup/package-semver.ts";
 import {
   checkForUpdate,
   renderUpdateLine,

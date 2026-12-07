@@ -12,7 +12,6 @@ import {
   type ConsumerNodeRuntimePriorPointer,
   digestConsumerRuntimeBytes,
   digestConsumerRuntimeValue,
-  isConsumerRuntimeReleaseTag,
   contained as isStrictlyContainedPath,
   validateConsumerNodeRuntimeBundle,
 } from "./consumer-node-runtime.ts";
@@ -24,6 +23,7 @@ import type {
 import type { verifyConsumerRuntimeReleaseAssets } from "./consumer-runtime-release.ts";
 import type { ConsumerRuntimePin } from "./consumer-worktree-runtime.ts";
 import { cacheConsumerRuntimeRelease, mainWorktreeCommonDir } from "./consumer-worktree-runtime.ts";
+import { isConsumerRuntimeReleaseTag } from "./package-semver.ts";
 import type { ReleaseChannelAttestation } from "./release-channel-adapter.ts";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -332,12 +332,11 @@ export function parseConsumerRuntimeReceipt(input: {
 }
 
 export function admitConsumerRuntimeIdentity(input: {
-  readonly productId: string;
+  readonly release: { readonly product_id: string; readonly tag: string };
   readonly consumerRoot: string;
   readonly runtimeRoot: string;
   readonly operationId: string;
   readonly releaseId: string;
-  readonly releaseTag: string;
   readonly sourceRevision: string;
   readonly materializerVersion: string;
   readonly generationId: string;
@@ -355,7 +354,7 @@ export function admitConsumerRuntimeIdentity(input: {
   readonly admission: ConsumerLocalRuntimeAdmission;
   readonly identity: ConsumerNodeRuntimeIdentity;
 } {
-  if (!isConsumerRuntimeReleaseTag(input.releaseTag))
+  if (!isConsumerRuntimeReleaseTag(input.release.tag))
     throw new Error("consumer_runtime_identity_mismatch");
   const artifactIdentity = {
     materializerVersion: input.materializerVersion,
@@ -364,14 +363,14 @@ export function admitConsumerRuntimeIdentity(input: {
     artifactSetDigest: input.artifactSetDigest,
   };
   const admissionResult = admitConsumerLocalRuntime({
-    productId: input.productId,
+    productId: input.release.product_id,
     consumerRoot: input.consumerRoot,
     runtimeRoot: input.runtimeRoot,
     plan: input.plan,
     manifest: artifactIdentity,
     receipt: {
       ...artifactIdentity,
-      productId: input.productId,
+      productId: input.release.product_id,
       consumerRoot: input.consumerRoot,
       runtimeRoot: input.runtimeRoot,
     },
@@ -382,7 +381,7 @@ export function admitConsumerRuntimeIdentity(input: {
   return {
     admission: admissionResult.admission,
     identity: {
-      product_id: input.productId,
+      product_id: input.release.product_id,
       consumer_root: input.consumerRoot,
       runtime_root: input.runtimeRoot,
       operation_id: input.operationId,
@@ -395,7 +394,7 @@ export function admitConsumerRuntimeIdentity(input: {
       source_graph_digest: `sha256:${input.sourceGraphDigest}`,
       compiled_esm_digest: input.compiledEsmDigest,
       release_id: input.releaseId,
-      release_tag: input.releaseTag,
+      release_tag: input.release.tag,
       materializer_version: input.materializerVersion,
       artifact_set_digest: input.artifactSetDigest,
       control_manifest_digest: admissionResult.admission.controlManifestSnapshotDigest,

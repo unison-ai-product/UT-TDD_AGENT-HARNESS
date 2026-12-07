@@ -386,12 +386,11 @@ export async function installConsumerRuntimeRelease(input: {
   }
 
   const { admission, identity } = admitConsumerRuntimeIdentity({
-    productId: release.product_id,
+    release,
     consumerRoot,
     runtimeRoot,
     operationId,
     releaseId: aggregate.plan.releaseId,
-    releaseTag: release.tag,
     sourceRevision: release.source_revision,
     materializerVersion: release.materializer_version,
     generationId: generation.generation_id,
