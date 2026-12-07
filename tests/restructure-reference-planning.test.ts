@@ -17,6 +17,7 @@ describe("move-aware hit rewrite planning", () => {
         kind: "relative",
         from: "docs/design/harness/L6-function-design",
         text: "../../design/harness/L6-function-design/api.md",
+        replacement: "",
         resolvedPath: "docs/design/harness/L6-function-design/api.md",
       },
       {
@@ -27,6 +28,7 @@ describe("move-aware hit rewrite planning", () => {
         kind: "path",
         from: "docs/templates/prompts",
         text: "docs/templates/prompts",
+        replacement: "",
       },
       {
         file: "src/other.ts",
@@ -36,6 +38,7 @@ describe("move-aware hit rewrite planning", () => {
         kind: "relative",
         from: "docs/templates/prompts",
         text: "../templates/prompts/readme.md",
+        replacement: "",
         resolvedPath: "docs/templates/prompts/readme.md",
       },
     ];
@@ -84,6 +87,7 @@ describe("move-aware hit rewrite planning", () => {
         kind: "tail_distinctive",
         from: "L6-function-design",
         text: "L6-function-design",
+        replacement: "",
       },
       {
         file: "src/template.ts",
@@ -93,6 +97,7 @@ describe("move-aware hit rewrite planning", () => {
         kind: "path",
         from: "docs/templates/prompts",
         text: "docs/templates/prompts",
+        replacement: "",
       },
     ];
     const baseResolutions = [

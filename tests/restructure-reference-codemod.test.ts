@@ -39,7 +39,11 @@ describe("restructure codemod orchestration", () => {
         { from: "docs/guide", to: "docs/manual", kind: "dir" as const },
       ];
       const scan = scanReferences(root, baseCommit, moves);
-      const plan = planReferenceRewrites(scan.hits, moves, []);
+      const plan = planReferenceRewrites(
+        scan.hits.map((hit) => ({ ...hit, replacement: "" })),
+        moves,
+        [],
+      );
 
       expect(plan.ok).toBe(true);
       if (!plan.ok) throw new Error(JSON.stringify(plan));
@@ -115,6 +119,7 @@ describe("restructure codemod orchestration", () => {
             kind: "path",
             from: oldPath,
             text: oldPath,
+            replacement: "product/parts/prompts",
           },
         ],
         counts: { path: 1 },
@@ -188,6 +193,7 @@ describe("restructure codemod orchestration", () => {
             kind: "tail_distinctive",
             from: "docs/design/harness/L6-function-design",
             text: "L6-function-design",
+            replacement: "",
           },
         ],
         counts: { tail_distinctive: 1 },

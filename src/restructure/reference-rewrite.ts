@@ -12,7 +12,7 @@ export interface RewriteMove {
   kind: "file" | "dir";
 }
 
-export interface RewriteCandidate extends Pick<ByteRewrite, "offset" | "end"> {
+export interface RewriteCandidate extends ByteRewrite {
   file: string;
   blob: string;
   kind: string;
