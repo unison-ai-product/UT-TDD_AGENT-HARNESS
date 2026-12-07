@@ -1487,7 +1487,7 @@ db.command("status")
       `db status: schema v${s.schemaVersion}${stale}, tables ${s.tableCount}, rows ${s.totalRows}, orphan trace_edges ${s.orphanTraceEdges}\n`,
     );
     if (s.missingTables.length > 0) {
-      process.stdout.write(`  ⚠ missing tables: ${s.missingTables.join(", ")}\n`);
+      process.stdout.write(`  ! missing tables: ${s.missingTables.join(", ")}\n`);
     }
   });
 db.command("rebuild")
