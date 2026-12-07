@@ -51,6 +51,8 @@ issue: 2268
       | `core.worktree` 明示の separate-git-dir の checkout から `worktree add` した `<w>` | `<o>/.git/worktrees/<w>` / `<o>/.git` | `M = <o>`: inside `false` | `main_root_unresolved` |
       | `core.worktree` 未設定の separate-git-dir の checkout `<in>` から `worktree add` した `<w>` | `<o>/.git/worktrees/<w>` / `<o>/.git` | `M = <o>`: git-dir `<o>/.git`、inside `true`、toplevel `<o>` | main root = `<o>` (既知の限界。下記) |
 
+      実測の layout では、候補の inside の照合と toplevel の照合は片方だけを外しても他方が拒否する多重防御である。L7 の 015 は両方を外した mutant だけを殺す対象にする。
+
    **既知の限界**: 最後の layout では、主の checkout `<in>` の場所は git の記録に残らず、git 自身の `git worktree list --porcelain` も先頭 (主の worktree) に `<o>` を出す。本書は git と同じ `<o>` を表示し、これ以上の推測をしない。HEAD と ref は `C` (`<o>/.git`) にあるので、数えた先行と遅れは `<in>` から数えた値と同じであり、誤るのは表示する path だけである。
 2. **branch**: `git -C <mainRoot> rev-parse --abbrev-ref HEAD`。結果が `HEAD` なら `{ status: "detached", mainRoot }`。`main` 以外なら `{ status: "not_on_main", branch, mainRoot }` で、数えない (別の branch の HEAD と origin/main の差は意味を持たない)。失敗は `unavailable` (`main_root_unresolved`)。
 3. **数える**: `git -C <mainRoot> rev-list --left-right --count HEAD...refs/remotes/origin/main`。出力の左が先行 (`ahead`)、右が遅れ (`behind`) である。成功なら `{ status: "compared", ahead, behind, mainRoot }`。失敗 (origin/main の ref の不在を含む) と、2 つの非負整数として読めない出力は `{ status: "unavailable", reason: "count_failed" }`。
