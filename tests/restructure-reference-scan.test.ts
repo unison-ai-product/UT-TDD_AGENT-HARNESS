@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -11,6 +11,21 @@ const roots: string[] = [];
 
 function git(repo: string, ...args: string[]): string {
   return execFileSync("git", ["-C", repo, ...args], {
+    encoding: "utf8",
+    env: {
+      ...process.env,
+      GIT_AUTHOR_NAME: "UT-TDD fixture",
+      GIT_AUTHOR_EMAIL: "fixture@example.invalid",
+      GIT_COMMITTER_NAME: "UT-TDD fixture",
+      GIT_COMMITTER_EMAIL: "fixture@example.invalid",
+    },
+    windowsHide: true,
+  }).trim();
+}
+
+function gitWithInput(repo: string, input: string, ...args: string[]): string {
+  return execFileSync("git", ["-C", repo, ...args], {
+    input,
     encoding: "utf8",
     env: {
       ...process.env,
@@ -46,6 +61,15 @@ function createFixtureRepo(): {
   mkdirSync(join(repo, "docs", "é"), { recursive: true });
   writeFileSync(join(repo, "docs", "é", "index.md"), "UTF-8 path ordering fixture\n");
   git(repo, "add", "--", ...Object.keys(fixture.files), "docs/é/index.md");
+  const symlinkBlob = gitWithInput(
+    repo,
+    "docs/templates/prompts/quickstart.md",
+    "hash-object",
+    "-w",
+    "--stdin",
+  );
+  git(repo, "update-index", "--add", "--cacheinfo", `120000,${symlinkBlob},src/path-link`);
+  git(repo, "update-index", "--add", "--cacheinfo", `120000,${symlinkBlob},docs/archive/path-link`);
   git(repo, "commit", "-qm", "fixture");
   return { repo, commit: git(repo, "rev-parse", "HEAD"), moves: fixture.moves };
 }
@@ -62,6 +86,12 @@ describe("read-only Git tree path scanner", () => {
     expect(scan.base_commit).toBe(commit);
     expect(scan.summary.path).toBe(8);
     expect(scan.summary.relative).toBe(2);
+    expect(
+      scan.hits.filter((hit) => hit.kind === "relative").map((hit) => hit.resolvedPath),
+    ).toEqual([
+      "docs/design/harness/L6-function-design/api.md",
+      "docs/design/harness/L6-function-design/api.md",
+    ]);
     expect(scan.summary.segment_split).toBe(4);
     expect(scan.summary.tail_generic).toBe(1);
     expect(scan.summary.tail_distinctive).toBe(2);
@@ -69,6 +99,13 @@ describe("read-only Git tree path scanner", () => {
     expect(scan.summary.excluded_pinned).toBe(1);
     expect(scan.summary.excluded_foreign_repo).toBe(1);
     expect(scan.summary.blocked_binary).toBe(2);
+    expect(scan.summary.blocked_link).toBe(1);
+    expect(
+      scan.hits.some((hit) => hit.file === "src/path-link" && hit.kind === "blocked_link"),
+    ).toBe(true);
+    expect(
+      scan.hits.some((hit) => hit.file === "docs/archive/path-link" && hit.kind === "excluded"),
+    ).toBe(true);
     expect(
       scan.hits.some(
         (hit) => hit.file === "src/consumer.ts" && hit.text === "xdocs/templates/promptsx",
@@ -134,5 +171,33 @@ describe("read-only Git tree path scanner", () => {
     expect(literalFiles).toContain(".github/workflows/check.yml");
     expect(literalFiles).toContain(".claude/settings.json");
     expect(literalFiles).toContain("tests/fixtures/path-reference.txt");
+  });
+
+  it("rejects a move-table digest mismatch before scanning", async () => {
+    const repoCommit = git(process.cwd(), "rev-parse", "HEAD");
+    const result = spawnSync(
+      process.execPath,
+      [
+        "scripts/measure-path-impact.mjs",
+        "--base-commit",
+        repoCommit,
+        "--move-table",
+        "docs/governance/candidates/v4-roadmap/migration/issue2196-move-table-rehearsal-canary15.json",
+        "--move-table-sha256",
+        "0".repeat(64),
+        "--codemod-commit",
+        repoCommit,
+      ],
+      { cwd: process.cwd(), encoding: "utf8", windowsHide: true },
+    );
+    expect(result.status).toBe(2);
+    const report = JSON.parse(result.stdout) as {
+      move_table_sha256: string;
+      expected_move_table_sha256: string;
+      stop_reasons: { reason: string }[];
+    };
+    expect(report.stop_reasons.map((stop) => stop.reason)).toEqual(["table_invalid"]);
+    expect(report.expected_move_table_sha256).toBe("0".repeat(64));
+    expect(report.move_table_sha256).not.toBe(report.expected_move_table_sha256);
   });
 });
