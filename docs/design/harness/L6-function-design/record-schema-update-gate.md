@@ -70,13 +70,13 @@ issue: 481
    2. 一時ファイルの fd を fsync して閉じる。
    3. 一時ファイルを `<generation_id>.json` へ rename する。
       - **段 3a** (win32 だけ、r4): §12 の `fsyncRenamedFile` を呼ぶ。win32 ではそれが `<generation_id>.json` を `r+` で開き、その fd を fsync して閉じる。POSIX ではこの段は何もしない。platform の判定は `fsyncRenamedFile` の中だけで行う。
-   4. directory の fd を fsync する (rename の耐久化)。directory の fsync は必ず §12 の `fsyncDirectory` を通す (段 4 の後の再度の fsync も同じ)。win32 で fsync の段が許容する符号で失敗したときは、段 4 は成功として次へ進む。
+   4. directory の fd を fsync する (rename の耐久化)。directory の fsync は必ず §12 の `fsyncDirectory` を `purpose: "publish"` で通す。win32 で fsync の段が許容する符号で失敗したときは、段 4 は成功として次へ進む (段 3a の file の flush が先にあるときだけ許容できる。§12)。
    5. 1〜4 (win32 では 3a を含む) が全て成功した後でだけ、`atomicRenameActivePointerCAS` へ進む。
    各段の失敗の扱い (どれも pointer の切り替えの前の失敗であり、`atomicRenameActivePointerCAS` は呼ばない):
    - 段 1・2 の失敗: 一時ファイルを消す。
    - 段 3 (rename) の失敗: 一時ファイルを消す。`<generation_id>.json` は作られていない。
    - 段 3a (win32 の rename 先の file の fsync) の失敗 (open・fsync・close のどれか): 段 4 の失敗と同じに扱う。
-   - 段 4 (directory の fsync) の失敗 (§12 で許容されない失敗): rename は済んでいるが耐久性が保証されないので、本 port が作った `<generation_id>.json` を消し、directory を再び fsync する (削除の耐久化)。この再度の fsync は 1 回だけ試し、§12 の `fsyncDirectory` を通す (win32 で許容する符号の失敗は成功とみなす)。削除と再度の fsync のどちらかが失敗したら、snapshot が消えたことを耐久化できないので、残りの片付け (新 bundle の削除など) は試みたうえで、結果は必ず `consumer_runtime_indeterminate` とする。通常の非 0 にしてはならない。
+   - 段 4 (directory の fsync) の失敗 (§12 で許容されない失敗): rename は済んでいるが耐久性が保証されないので、本 port が作った `<generation_id>.json` を消し、directory を再び fsync する (削除の耐久化)。この再度の fsync は 1 回だけ試し、§12 の `fsyncDirectory` を `purpose: "delete"` で通す。削除の後には flush できる file が無く、NTFS の前提 (§12) が成り立たないので、win32 でも `EPERM` を含むどの符号も許容しない (r4 r1 [P2])。削除と再度の fsync のどちらかが失敗したら、snapshot が消えたことを耐久化できないので、残りの片付け (新 bundle の削除など) は試みたうえで、結果は必ず `consumer_runtime_indeterminate` とする。通常の非 0 にしてはならない。
    - いずれも、続けて新 bundle を片付け、本 port が作った directory を空なら消す。片付けが全て成功したら通常の非 0 で終わり、tree は実行前と byte 同一である。片付けのどれか (一時ファイル・snapshot の削除、再度の directory の fsync、新 bundle の削除) が失敗したら `consumer_runtime_indeterminate` で終わり、旧 pointer の bytes と mode は保ち、残骸を隠さない。
    - fsync の失敗を自動で再試行しない (`consumer-runtime-update.md` §9 技術 4 と同じ)。
    - 同じ path に snapshot がすでにある (保持していた generation へ戻す場合) とき、bytes が今回の内容と同一なら書かずに進む。違うなら `consumer_runtime_record_schema_incompatible` (`record-schema-snapshot-invalid`) で終わる。この既存の file は片付けの対象にしない。
@@ -147,18 +147,20 @@ issue: 481
 | Q2 | consumer lock が、動いているセッションの記録の書き込みを止めるか。検査と切り替えの間に新しい記録が書かれうる | 工程 ③ の自己導入で実測する。止めないなら、§4 手順 5 の後に再列挙して `startUpgrade` を再度通す (2 回目の拒否は indeterminate) 案を、実測の結果で決める |
 | Q3 | 実行中のコードへ登録簿を組み込む方式 (build 時に `docs/governance/record-schema-registry.json` を埋め込む) | 実装の段で決める技術判断。Release の asset の集合は変えない (実測 1・2) |
 | Q4 | `src/setup/pack-publication-adapter.ts` の `syncDirectory` (§12 の先例 B) を §12 の 1 か所へ寄せる | 本書の範囲外 (PLAN-L7-565 の設計が正本)。寄せる slice は #481 の Green とは別に切る。寄せるまでは drift が残ることを §12 に記録する (r4) |
-| Q5 | win32 では `openSync(dir, "r+")` で開いた directory の fd の fsync が成功した (§12 の実測)。許容の代わりにこの open の形を使うか | 採らない (r4)。POSIX では directory を書き込み可で開けず (`EISDIR`)、open の形が platform で分かれる。また directory の handle の `FlushFileBuffers` が rename の耐久化を意味するとは文書化されていない。Green の段で再検討してよいが、採るなら §12 の 1 か所で行う |
+| Q5 | win32 では `openSync(dir, "r+")` で開いた directory の fd の fsync が成功した (§12 の実測)。許容の代わりにこの open の形を使うか | 採らない (r4)。理由は 2 つ: (1) POSIX では directory を書き込み可で開けず (`EISDIR`)、open の形が platform で分かれる。(2) #481 r4 の範囲 (Windows で失敗しない耐久化の最小の改訂) を超える。採る場合は段 3a の置き換えではなく追加とし (段 3a も、directory の handle の flush も、効果は文書化されていない前提である点で同じ)、受け入れ条件は「CI の Windows runner で実測する」と「その flush が何を書き出すかの証跡」とする。採れば §12 の既知の限界 (削除の耐久化) を解く候補になる。採るなら §12 の 1 か所で行う |
 | Q6 | NTFS 以外 (FAT32・exFAT・ReFS・network share) の win32 での耐久性 | 本書は NTFS を前提とする (§12)。それ以外の volume の検出も拒否もしない。consumer root を NTFS 以外に置く利用者が現れたら再検討する (r4) |
+| Q7 | 段 3a の file の flush の代わりに、段 1 の `wx` の fd を rename の後まで保ち、その fd を fsync する (同じ module の pointer の切り替えの先例、`src/setup/consumer-runtime-filesystem.ts` の rename の直後の `fsyncSync(fd)`) | 非 blocking (r4 r1)。採れば `r+` で開き直さずに済み、「段 3a の前に読み取り専用にしない」という制約が消える。Green の段で決め、採るなら §12 の `fsyncRenamedFile` の規則と L7 017 の順序を同じ PR で改める |
 
 ## 12. directory の fsync の platform 差 (win32、r4)
 
-**唯一の置き場**: 許容する符号の集合と platform の判定は、`src/setup/consumer-runtime-filesystem.ts` の `fsyncDirectory(path, deps)` ・`fsyncRenamedFile(path, deps)` と、同じ module の定数 `WIN32_TOLERATED_DIRECTORY_FSYNC_CODES = ["EPERM"]` の 1 か所 (1 つの module) だけに置く (未実装の目標契約)。`deps.platform` は注入し、composition root (install の port の組み立て) だけが `process.platform` を渡す。§4 手順 5 の段 3a・段 4・再度の fsync と、§10 の既存の呼び出し元は全てこの関数を通す。`process.platform` を個別に読む分岐や、符号の集合の写しを他に置かない。
+**唯一の置き場**: 許容する符号の集合と platform の判定は、`src/setup/consumer-runtime-filesystem.ts` の `fsyncDirectory(path, deps, purpose)` ・`fsyncRenamedFile(path, deps)` と、同じ module の定数 `WIN32_TOLERATED_DIRECTORY_FSYNC_CODES = ["EPERM"]` の 1 か所 (1 つの module) だけに置く (未実装の目標契約)。`deps.platform` は注入し、composition root (install の port の組み立て) だけが `process.platform` を渡す。§4 手順 5 の段 3a・段 4・再度の fsync と、§10 の既存の呼び出し元は全てこの関数を通す。`process.platform` を個別に読む分岐や、符号の集合の写しを他に置かない。
 
 `fsyncDirectory` の規則:
 
 1. `openSync(path, "r")` で開く。open の段の失敗は、どの platform でも失敗として投げる。
-2. `fsyncSync(fd)` の段の失敗は、`deps.platform === "win32"` で、かつ符号が `WIN32_TOLERATED_DIRECTORY_FSYNC_CODES` に含まれるときだけ「満たした」とみなして戻る。それ以外 (POSIX の全ての失敗、win32 の `EIO` など) は投げる。
+2. `fsyncSync(fd)` の段の失敗は、`purpose === "publish"` で、`deps.platform === "win32"` で、かつ符号が `WIN32_TOLERATED_DIRECTORY_FSYNC_CODES` に含まれるときだけ「満たした」とみなして戻る。それ以外 (POSIX の全ての失敗、win32 の `EIO` など) は投げる。
 3. fd は成否によらず閉じる。再試行しない。
+4. `purpose` は `"publish"` (rename の耐久化。win32 では直前に rename 先の file の flush があるので許容できる) と `"delete"` (削除の耐久化。どの platform でも許容しない) の 2 つ。§10 の既存の呼び出し元 (pointer の切り替え・`fsyncStaging`・`sealActivationBundle`) は `"publish"` とし、現在の許容を保つ (その妥当性は `consumer-runtime-update.md` の範囲)。
 
 `fsyncRenamedFile` の規則: `deps.platform === "win32"` のときだけ、`openSync(path, "r+")` → `fsyncSync(fd)` → `closeSync(fd)` を行い、どの段の失敗も投げる (許容しない)。それ以外の platform では fs を呼ばずに戻る。
 
@@ -179,6 +181,8 @@ issue: 481
 したがって、許容する符号は fsync の段の `EPERM` だけとする。`EISDIR` は書き込み用の flag で open したときだけ出る open の段の符号で、規則 1 の open (`"r"`) では出ない。`ENOTSUP` は観測していない。段 3a は `r+` で開く (`r` では fsync が `EPERM`)。段 3a の前に snapshot を読み取り専用にしない (読み取り専用の file は `r+` で開けない)。
 
 **NTFS の前提**: NTFS では rename による directory の項目の変更は metadata として NTFS の journal に記録される。本書は、rename 先の file の handle の `FlushFileBuffers` (Node の `fsyncSync`) が、その file の data と metadata を書き出し、rename を含む journal を耐久化する、という前提を置く。電源断の試験でこの前提を確かめてはいない。NTFS 以外の volume は前提の外である (§11 Q6)。
+
+**既知の限界 (r4 r1 [P2])**: この前提は rename 先の file が残っている publish にだけ使える。段 3a・段 4 の失敗の後の削除には flush できる file が無く、削除の耐久化を確かめる手段が win32 には無い (`"r"` の directory の fsync は常に `EPERM`)。そのため win32 の実機では、段 3a・段 4 が失敗すると、削除の後の再度の fsync が `EPERM` で失敗し、結果は常に `consumer_runtime_indeterminate` になる (通常の非 0 にはならない)。これは安全側の限界として受け入れる。解く候補は §11 Q5。
 
 **先例の drift**: src には directory の fsync の Windows の扱いが 2 つあり、食い違っている (2026-12-07、origin/main `84d434405`)。
 
