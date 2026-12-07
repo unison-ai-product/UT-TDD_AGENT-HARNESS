@@ -1,0 +1,339 @@
+# release-upgrade — CI での in-place 版上げ (FR-071 slice B、AC-084 の追加出口、issue #2066)
+#
+# 契約: docs/design/harness/L6-function-design/release-harness-development.md §5
+# 対の test design: docs/test-design/harness/L7-release-harness-development-test-design.md §5
+#
+# 公開済みの canary.10 の 5 asset を pin (tests/fixtures/release-upgrade/canary10-pin.json) と照合して
+# 使い捨て consumer に入れ、PR head (push では main の HEAD) の source から作った現行の 5 asset で、
+# 同じ consumer root をその場で版上げする。
+#
+# - harness-check.yml には混ぜない (Pack 側の障害で全 PR を止めないため、L6 §5.1)。
+# - CI 検証専用で、作った asset は公開しない。upload / publish / release の step を置かない (L6 §5.3)。
+# - 取得は token なし (Pack は公開 repo)、追加の secret なし、permissions は contents: read だけ。
+# - package を動かす step だけ HOME / USERPROFILE を $RUNNER_TEMP 配下へ向け、合成の privacy denylist を
+#   置く (L6 §5.3)。置くのは test と同じ helper で、合成語はその中で連結して作る (この file に語も path も書かない)。
+# - 終了符号: 取得の失敗 = 2 (再試行するのは取得だけ)、digest の不一致 = 3 (再試行しない)。
+name: release-upgrade
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-upgrade-${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  release-upgrade:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    env:
+      CURRENT_TAG: v0.2.0-canary.99
+    steps:
+      - name: checkout (PR head, push では main の HEAD)
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+
+      - name: setup node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "24.22.3"
+
+      - name: 作業場所の記録 (HOME / workspace / RUNNER_TEMP)
+        run: |
+          set -euo pipefail
+          work=$(cygpath -m "$RUNNER_TEMP" 2>/dev/null || printf '%s' "$RUNNER_TEMP")
+          echo "WORK=$work/ciupg" >> "$GITHUB_ENV"
+          echo "SOURCE_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+          echo "SOURCE_DIR=$(pwd -W 2>/dev/null || pwd)" >> "$GITHUB_ENV"
+          {
+            echo "## release-upgrade (${{ matrix.os }})"
+            echo "- HOME: \`${HOME:-}\`"
+            echo "- USERPROFILE: \`${USERPROFILE:-}\`"
+            echo "- GITHUB_WORKSPACE: \`$GITHUB_WORKSPACE\`"
+            echo "- RUNNER_TEMP: \`$RUNNER_TEMP\`"
+            echo "- node: \`$(command -v node)\` $(node -v)"
+            echo "- npm: \`$(command -v npm)\` $(npm -v)"
+            echo "- source HEAD: \`$(git rev-parse HEAD)\`"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+          date +%s > "$RUNNER_TEMP/ciupg-start"
+
+      - name: 検査用の補助 script を書く (取得物は実行しない)
+        run: |
+          set -euo pipefail
+          mkdir -p "$WORK/bin"
+          # pin との照合: 取得物を読むだけで実行しない。集合の不一致は 2 (取得の失敗)、digest の不一致は 3。
+          cat > "$WORK/bin/verify-pin.mjs" <<'EOF'
+          import { createHash } from "node:crypto";
+          import { readFileSync, readdirSync } from "node:fs";
+          import { join } from "node:path";
+          const [pinPath, dir] = process.argv.slice(2);
+          const pin = JSON.parse(readFileSync(pinPath, "utf8"));
+          const expected = pin.assets.map((a) => a.name).sort();
+          const present = readdirSync(dir).sort();
+          if (JSON.stringify(present) !== JSON.stringify(expected)) {
+            console.error(`asset set differs from pin: present=${present.join(",")}`);
+            process.exit(2);
+          }
+          const mismatches = [];
+          for (const asset of pin.assets) {
+            const actual = `sha256:${createHash("sha256").update(readFileSync(join(dir, asset.name))).digest("hex")}`;
+            if (actual !== asset.sha256) mismatches.push(`${asset.name}: pin=${asset.sha256} actual=${actual}`);
+          }
+          const anchor = pin.assets.find((a) => a.name.endsWith(".consumer.sha256"));
+          if (!anchor || anchor.sha256 !== pin.consumer_anchor) mismatches.push("consumer anchor differs from pin");
+          if (mismatches.length > 0) {
+            console.error(`digest mismatch:\n${mismatches.join("\n")}`);
+            process.exit(3);
+          }
+          console.log(`pin verified: ${pin.tag} (${pin.assets.length} assets)`);
+          EOF
+          # tree 全体の一覧 (相対 path・mode・sha256) と、その hash。
+          cat > "$WORK/bin/tree-hash.mjs" <<'EOF'
+          import { createHash } from "node:crypto";
+          import { readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+          import { join, relative, sep } from "node:path";
+          const [root, out] = process.argv.slice(2);
+          const rows = [];
+          const visit = (dir) => {
+            for (const name of readdirSync(dir).sort()) {
+              const path = join(dir, name);
+              const stat = statSync(path);
+              if (stat.isDirectory()) visit(path);
+              else {
+                const rel = relative(root, path).split(sep).join("/");
+                const digest = createHash("sha256").update(readFileSync(path)).digest("hex");
+                rows.push(`${rel} ${(stat.mode & 0o777).toString(8)} ${digest}`);
+              }
+            }
+          };
+          visit(root);
+          const text = `${rows.join("\n")}\n`;
+          writeFileSync(out, text);
+          console.log(`${rows.length} files, tree sha256 ${createHash("sha256").update(text).digest("hex")}`);
+          EOF
+          # active.json が指す bundle の identity。
+          cat > "$WORK/bin/active-identity.mjs" <<'EOF'
+          import { readFileSync } from "node:fs";
+          import { join } from "node:path";
+          const [consumer] = process.argv.slice(2);
+          const pointer = JSON.parse(readFileSync(join(consumer, ".ut-tdd", "runtime", "activation", "active.json"), "utf8"));
+          const manifest = JSON.parse(readFileSync(join(pointer.bundle_path, "bundle-manifest.json"), "utf8"));
+          console.log(JSON.stringify({ bundle_path: pointer.bundle_path, bundle_digest: pointer.bundle_digest, release_id: manifest.identity.release_id, compiled_esm_digest: manifest.identity.compiled_esm_digest }));
+          EOF
+          # consumer-runtime.json の field を読む (実行はしない)。
+          cat > "$WORK/bin/runtime-field.mjs" <<'EOF'
+          import { readFileSync } from "node:fs";
+          const [file, ...path] = process.argv.slice(2);
+          let value = JSON.parse(readFileSync(file, "utf8"));
+          for (const key of path) value = value?.[key];
+          if (typeof value !== "string") process.exit(1);
+          console.log(value);
+          EOF
+
+          # 子 process (builder・npm) の失敗を stderr に出す preload。package は子 process の stderr を返さないため、
+          # 現行の組み立てに付けて理由を残す (挙動は変えない)。
+          cat > "$WORK/bin/diag-preload.mjs" <<'DIAG'
+          import { createRequire, syncBuiltinESMExports } from "node:module";
+          const require = createRequire(import.meta.url);
+          const cp = require("node:child_process");
+          for (const name of ["execFileSync", "spawnSync"]) {
+            const original = cp[name];
+            cp[name] = function (...args) {
+              let result;
+              try {
+                result = original.apply(this, args);
+              } catch (error) {
+                console.error(`[diag] ${name} threw: ${args[0]} ${JSON.stringify(args[1])} status=${error.status}`);
+                console.error(`[diag] stderr: ${String(error.stderr ?? "").slice(-6000)}`);
+                console.error(`[diag] stdout: ${String(error.stdout ?? "").slice(-2000)}`);
+                throw error;
+              }
+              if (name === "spawnSync" && result && result.status !== 0) {
+                console.error(`[diag] spawnSync status=${result.status}: ${args[0]} ${JSON.stringify(args[1])}`);
+                console.error(`[diag] stderr: ${String(result.stderr ?? "").slice(-6000)}`);
+              }
+              return result;
+            };
+          }
+          syncBuiltinESMExports();
+          DIAG
+      - name: install deps (frozen)
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: 起点の取得 (canary.10、新しい空の directory、pin と照合)
+        env:
+          PIN_FILE: tests/fixtures/release-upgrade/canary10-pin.json
+        run: |
+          set -euo pipefail
+          origin="$WORK/origin-assets"
+          if [ -e "$origin" ]; then echo "取得先が既にある: $origin" >&2; exit 2; fi
+          mkdir -p "$origin"
+          repo=$(node -e 'console.log(JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).repository)' "$PIN_FILE")
+          tag=$(node -e 'console.log(JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).tag)' "$PIN_FILE")
+          tag_commit=$(node -e 'console.log(JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).tag_commit_sha)' "$PIN_FILE")
+          # tag は取得の指定にだけ使う。tag が pin の commit を指すことを確かめる。
+          remote_commit=$(git ls-remote "https://github.com/$repo.git" "refs/tags/$tag" | cut -f1)
+          if [ "$remote_commit" != "$tag_commit" ]; then
+            echo "tag commit differs from pin: remote=$remote_commit pin=$tag_commit" >&2
+            exit 3
+          fi
+          node -e 'for (const a of JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).assets) console.log(a.name)' "$PIN_FILE" | tr -d '\r' > "$WORK/origin-names.txt"
+          while IFS= read -r name; do
+            # 再試行は取得の失敗だけ。取得したものはここでは実行しない。
+            if ! curl --fail --silent --show-error --location --retry 3 --retry-all-errors \
+              --output "$origin/$name" "https://github.com/$repo/releases/download/$tag/$name"; then
+              echo "fetch failed: $name" >&2
+              exit 2
+            fi
+          done < "$WORK/origin-names.txt"
+          node "$WORK/bin/verify-pin.mjs" "$PIN_FILE" "$origin"
+          echo "ORIGIN_ASSETS=$origin" >> "$GITHUB_ENV"
+          echo "ORIGIN_TAG=$tag" >> "$GITHUB_ENV"
+          echo "ORIGIN_ANCHOR=$(node -e 'console.log(JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).consumer_anchor)' "$PIN_FILE")" >> "$GITHUB_ENV"
+
+      - name: 起点の導入 (使い捨て consumer に canary.10)
+        run: |
+          set -euo pipefail
+          consumer="$WORK/consumer"
+          mkdir -p "$consumer"
+          cd "$consumer"
+          git init --initial-branch=main
+          git config user.name "UT-TDD release-upgrade CI"
+          git config user.email "release-upgrade-ci@example.invalid"
+          git config core.autocrlf false
+          git remote add origin https://github.com/ut-tdd-fixture/release-upgrade-ci-consumer.git
+          printf '# Disposable release-upgrade consumer\n' > README.md
+          git add README.md
+          git commit -m "test: initialize disposable consumer"
+          printf '\n.ut-tdd/\n' >> .git/info/exclude
+          node "$ORIGIN_ASSETS/$ORIGIN_TAG.ut-tdd.mjs" setup --solo \
+            --consumer-runtime-release "$ORIGIN_ASSETS" --expected-consumer-digest "$ORIGIN_ANCHOR"
+          git add -A
+          git commit -m "test: record origin consumer setup"
+          echo "CONSUMER=$consumer" >> "$GITHUB_ENV"
+
+      - name: 起点の確認 (canary.10 が動く、CIUPG-003)
+        run: |
+          set -euo pipefail
+          cd "$CONSUMER"
+          node .ut-tdd/bin/ut-tdd.mjs status | tee "$WORK/origin-status.txt"
+          node .ut-tdd/bin/ut-tdd.mjs doctor --setup-smoke | tee "$WORK/origin-smoke.txt"
+          grep -q "failed=0" "$WORK/origin-smoke.txt"
+          identity=$(node "$WORK/bin/active-identity.mjs" "$CONSUMER")
+          echo "$identity" > "$WORK/origin-identity.json"
+          expected=$(node "$WORK/bin/runtime-field.mjs" "$ORIGIN_ASSETS/$ORIGIN_TAG.consumer-runtime.json" generation compiled_esm_digest)
+          actual=$(node -e 'console.log(JSON.parse(process.argv[1]).compiled_esm_digest)' "$identity")
+          if [ "$actual" != "$expected" ]; then
+            echo "active bundle is not canary.10: active=$actual expected=$expected" >&2
+            exit 1
+          fi
+          bundle=$(node -e 'console.log(JSON.parse(process.argv[1]).bundle_path)' "$identity")
+          echo "ORIGIN_BUNDLE=$bundle" >> "$GITHUB_ENV"
+          node "$WORK/bin/tree-hash.mjs" "$bundle" "$WORK/origin-bundle-before.txt"
+          echo "CONSUMER_HEAD_BEFORE=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+          echo "CONSUMER_ROOT_BEFORE=$(pwd -P)" >> "$GITHUB_ENV"
+          echo "- 起点: \`$ORIGIN_TAG\` / \`$(node -e 'console.log(JSON.parse(process.argv[1]).release_id)' "$identity")\`" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: 現行の 5 asset を作る (PR head の source、CI 検証専用で公開しない)
+        env:
+          HOME: ${{ runner.temp }}/ciupg-privacy-home
+          USERPROFILE: ${{ runner.temp }}/ciupg-privacy-home
+        run: |
+          set -euo pipefail
+          started=$(date +%s)
+          echo "- package step HOME: \`$HOME\` / USERPROFILE: \`$USERPROFILE\`" | tee -a "$GITHUB_STEP_SUMMARY"
+          # 合成の denylist (最低 1 語) を HOME に置く。置くのは test と同じ helper で、合成語はその中で連結して
+          # 作られる。この workflow には denylist の path も語も書かない (U-PRIVSCAN-016)。
+          node tests/support/release-upgrade-ci-home.ts "$HOME"
+          echo "- 合成 denylist: test の helper で HOME 配下に 1 語" >> "$GITHUB_STEP_SUMMARY"
+          pack="$WORK/pack"
+          # 出力は logs/ の別名に置く。Pack の祖先 directory に package.json を置くと、builder (esbuild) が読む。
+          mkdir -p "$WORK/logs"
+          out="$WORK/current-assets"
+          git -c core.autocrlf=false clone --quiet https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS-Pack.git "$pack"
+          git -C "$pack" config core.autocrlf false
+          git -C "$pack" config user.name "UT-TDD release-upgrade CI"
+          git -C "$pack" config user.email "release-upgrade-ci@example.invalid"
+          pack_main=$(git -C "$pack" rev-parse HEAD)
+          t0=$(date +%s)
+          node "$SOURCE_DIR/src/cli.ts" distribution sync-pack --repo-dir "$pack" --tag "$CURRENT_TAG" --prune-local --json | tee "$WORK/logs/sync-pack-output.json"
+          t1=$(date +%s)
+          git -C "$pack" add -A
+          git -C "$pack" update-index --chmod=+x -- scripts/ut-tdd scripts/git-hooks/pre-push
+          git -C "$pack" commit --quiet -m "chore: sync clean pack $CURRENT_TAG" -m "Source-Commit: $SOURCE_SHA"
+          c1=$(git -C "$pack" rev-parse HEAD)
+          (cd "$pack" && node "$SOURCE_DIR/src/cli.ts" distribution c2-manifest --c1 "$c1" --tag "$CURRENT_TAG" --previous "$pack_main" --json | tee "$WORK/logs/c2-manifest-output.json")
+          git -C "$pack" add -- release/
+          git -C "$pack" commit --quiet -m "chore: release manifest $CURRENT_TAG"
+          git -C "$pack" tag "$CURRENT_TAG"
+          t2=$(date +%s)
+          mkdir -p "$out"
+          preload=$(node -e 'console.log(require("node:url").pathToFileURL(process.argv[1]).href)' "$WORK/bin/diag-preload.mjs")
+          (cd "$pack" && node --import "$preload" "$SOURCE_DIR/src/cli.ts" distribution package --tag "$CURRENT_TAG" --out "$out" --json | tee "$WORK/logs/package-output.json")
+          t3=$(date +%s)
+          ls -l "$out"
+          # 現行の identity: C1 の Source-Commit が PR head、asset の source_revision が C1 (CIUPG-006)。
+          trailer=$(git -C "$pack" log -1 --format='%(trailers:key=Source-Commit,valueonly,unfold)' "$c1" | tr -d '[:space:]')
+          if [ "$trailer" != "$SOURCE_SHA" ]; then echo "C1 Source-Commit differs from source HEAD" >&2; exit 1; fi
+          revision=$(node "$WORK/bin/runtime-field.mjs" "$out/$CURRENT_TAG.consumer-runtime.json" release source_revision)
+          if [ "$revision" != "$c1" ]; then echo "asset source_revision $revision differs from C1 $c1" >&2; exit 1; fi
+          echo "CURRENT_ASSETS=$out" >> "$GITHUB_ENV"
+          echo "CURRENT_ANCHOR=sha256:$(sha256sum "$out/$CURRENT_TAG.consumer.sha256" | cut -d' ' -f1)" >> "$GITHUB_ENV"
+          {
+            echo "- 現行: \`$CURRENT_TAG\` (source \`$SOURCE_SHA\`、C1 \`$c1\`、Pack main \`$pack_main\`)"
+            echo "- 所要 (秒): sync-pack $((t1 - t0))、C1/C2 $((t2 - t1))、package $((t3 - t2))、step 全体 $((t3 - started))"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: in-place の版上げ (同じ consumer root、削除も clone のやり直しもしない)
+        run: |
+          set -euo pipefail
+          cd "$CONSUMER"
+          node "$CURRENT_ASSETS/$CURRENT_TAG.ut-tdd.mjs" setup --solo \
+            --consumer-runtime-release "$CURRENT_ASSETS" --expected-consumer-digest "$CURRENT_ANCHOR"
+
+      - name: 検査 (CIUPG-004 / 005 / 006)
+        run: |
+          set -euo pipefail
+          cd "$CONSUMER"
+          # 004: root と HEAD が同一、active.json が現行を指す。
+          [ "$(pwd -P)" = "$CONSUMER_ROOT_BEFORE" ] || { echo "consumer root changed" >&2; exit 1; }
+          [ "$(git rev-parse HEAD)" = "$CONSUMER_HEAD_BEFORE" ] || { echo "consumer HEAD changed" >&2; exit 1; }
+          identity=$(node "$WORK/bin/active-identity.mjs" "$CONSUMER")
+          echo "$identity" > "$WORK/current-identity.json"
+          expected=$(node "$WORK/bin/runtime-field.mjs" "$CURRENT_ASSETS/$CURRENT_TAG.consumer-runtime.json" generation compiled_esm_digest)
+          actual=$(node -e 'console.log(JSON.parse(process.argv[1]).compiled_esm_digest)' "$identity")
+          if [ "$actual" != "$expected" ]; then
+            echo "active.json does not point to the current generation: active=$actual expected=$expected" >&2
+            exit 1
+          fi
+          # 006: 版上げ後に現行で動く。
+          node .ut-tdd/bin/ut-tdd.mjs status | tee "$WORK/current-status.txt"
+          node .ut-tdd/bin/ut-tdd.mjs doctor --setup-smoke | tee "$WORK/current-smoke.txt"
+          grep -q "failed=0" "$WORK/current-smoke.txt"
+          # 005: 起点の bundle の全 file が前後で byte 同一 (相対 path・mode・sha256 の一覧)。
+          node "$WORK/bin/tree-hash.mjs" "$ORIGIN_BUNDLE" "$WORK/origin-bundle-after.txt"
+          if ! cmp -s "$WORK/origin-bundle-before.txt" "$WORK/origin-bundle-after.txt"; then
+            diff "$WORK/origin-bundle-before.txt" "$WORK/origin-bundle-after.txt" || true
+            echo "origin bundle changed" >&2
+            exit 1
+          fi
+          start=$(cat "$RUNNER_TEMP/ciupg-start")
+          {
+            echo "- 版上げ後: \`$(node -e 'console.log(JSON.parse(process.argv[1]).release_id)' "$identity")\`"
+            echo "- setup-smoke: \`$(grep -o 'checked=[0-9]*, failed=[0-9]*' "$WORK/current-smoke.txt" | head -n 1)\`"
+            echo "- job 全体 (秒): $(( $(date +%s) - start ))"
+          } >> "$GITHUB_STEP_SUMMARY"
