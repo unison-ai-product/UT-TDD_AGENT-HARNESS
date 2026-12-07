@@ -43,7 +43,7 @@ hook-native-launcher:1 claude-memory-terminal-gc:1 release-version-identity:2 wi
 profile/tracked-loader:2
 disposition/git-authoring-provenance:3 disposition/projection:6 disposition/tracked-target-registry:2
   forward-escape-issue-contract:2
-  pack-consumer-runtime-release:3 release-consumer-vmodel-template:1
+  pack-consumer-runtime-release:2 release-version-identity-red:1 support/pack-runtime-installer-fixture.ts:1 release-consumer-vmodel-template:1
   release-consumer-setup-artifacts:1
   pack-internal-canary-boundary:1 support/pack-internal-canary.ts:1
   pack-build-inputs-wiring:2 pack-canary-acceptance:2 at-canary-upgrade-005b:1 pack-canary-issue-design:1 claude-version-doctor-fence:2 claude-version-probe:1 pack-publication-audit-wiring:1 autofix-write-hook:1
@@ -102,8 +102,8 @@ repositoryReadContracts["tests/design-root.test.ts"] = {
 };
 
 const HEAD_SNAPSHOT_ROWS = `hosted-pack-source-trailer-preflight-red.test.ts:1 hosted-pack-source-preflight-trial.test.ts:1 e4-guard-source-observation-red.test.ts:1 support/e4-guard-observation.ts:1
-autofix-ci-wiring.test.ts:1 github-pr-trace.test.ts:1 model-id-ssot-drift.test.ts:1 model-id-ssot.test.ts:1 consumer-ci-workflow-red.test.ts:1 consumer-g3-trace-red.test.ts:1 gate-run-coverage-stat-retirement.test.ts:1 gate-run-bootstrap-hook-budget.test.ts:1 consumer-doctor-cli-test-budget.test.ts:1 pack-sessionstart-timeout.test.ts:2 hook-timeout-budget.test.ts:1 github-ci-static-permissions.test.ts:1 consumer-generated-instructions-red.test.ts:1 acceptance-human-step-red.test.ts:1 support/derived-regeneration-fixture.ts:2 derived-regeneration-ci-real-repo.test.ts:1 support/roadmap-next-red-harness.ts:1 support/human-free-acceptance-fixtures.ts:2 support/roadmap-canonical-fixtures.ts:1
-doctor-source-preflight-profile.test.ts:2 setup-project-identity-bootstrap.test.ts:2 plan-mechanism-retirement.test.ts:1 sub-doc-schema-integrity.test.ts:3 disposition/issue-only-projection.test.ts:1 zero-trust-download-integration.test.ts:2 plan-mechanism-retirement-acceptance.test.ts:1 gh-command-source-inventory.test.ts:1 support/hosted-pack-direct-entry.ts:1 at-canary-upgrade-005.test.ts:1 at-canary-upgrade-005-readback-red.test.ts:1 release-upgrade-ci-red.test.ts:1 release-upgrade-pin-red.test.ts:1
+ci-unit-reports-green.test.ts:2 autofix-ci-wiring.test.ts:1 github-pr-trace.test.ts:1 model-id-ssot-drift.test.ts:1 model-id-ssot.test.ts:1 consumer-ci-workflow-red.test.ts:1 consumer-g3-trace-red.test.ts:1 gate-run-coverage-stat-retirement.test.ts:1 gate-run-bootstrap-hook-budget.test.ts:1 consumer-doctor-cli-test-budget.test.ts:1 pack-sessionstart-timeout.test.ts:2 hook-timeout-budget.test.ts:1 github-ci-static-permissions.test.ts:1 consumer-generated-instructions-red.test.ts:1 acceptance-human-step-red.test.ts:1 support/derived-regeneration-fixture.ts:2 derived-regeneration-ci-real-repo.test.ts:1 support/roadmap-next-red-harness.ts:1 support/human-free-acceptance-fixtures.ts:2 support/roadmap-canonical-fixtures.ts:1
+record-schema-real-registry.test.ts:1 doctor-source-preflight-profile.test.ts:2 setup-project-identity-bootstrap.test.ts:2 plan-mechanism-retirement.test.ts:1 sub-doc-schema-integrity.test.ts:3 disposition/issue-only-projection.test.ts:1 zero-trust-download-integration.test.ts:2 plan-mechanism-retirement-acceptance.test.ts:1 gh-command-source-inventory.test.ts:1 support/hosted-pack-direct-entry.ts:1 at-canary-upgrade-005.test.ts:1 at-canary-upgrade-005-readback-red.test.ts:1 release-upgrade-ci-red.test.ts:1 release-upgrade-pin-red.test.ts:1
 `;
 
 for (const [name, calls] of HEAD_SNAPSHOT_ROWS.trim()
@@ -184,7 +184,7 @@ repositoryReadContracts["tests/support/pack-consumer-runtime.ts"] = {
 };
 repositoryReadContracts["tests/pack-consumer-runtime-release.test.ts"] = {
   mode: "isolated_fixture",
-  calls: 3,
+  calls: 2,
   reason:
     "clean Pack producer fixture copies tracked assets into a temporary Git repository and installer CLI runs only from the detached execution snapshot",
 };

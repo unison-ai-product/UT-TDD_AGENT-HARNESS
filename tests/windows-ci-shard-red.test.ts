@@ -195,8 +195,12 @@ describe("Issue #1063 Windows leg 3 shard contract (登録 + Red)", () => {
       const step = job(candidate, "harness-check-linux").steps?.find(
         (entry) => entry.name === "test — 全回帰 (vitest run)",
       );
-      if (step?.run !== "npm run test") throw new Error("fixture must contain the Linux test step");
-      step.run = "npm run test -- --shard=1/3";
+      // #2179 (G2): Linux の全回帰は JSON 報告の引数を持つ。そこへ shard の引数を足す変異にする。
+      if (
+        !step?.run?.startsWith("npm run test:vitest-snapshot -- --reporter=default --reporter=json")
+      )
+        throw new Error("fixture must contain the Linux test step");
+      step.run = `${step.run} --shard=1/3`;
     });
     expect(
       addedBy(workflow).some(

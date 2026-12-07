@@ -14,7 +14,7 @@ issue: 867
 
 L6 contract marker: CLI の `--version` 表示と update-check の local version を、実行形態ごとの識別元から解決する。
 DbC pre は無し (**never throws**)、post は表示が「識別済みの version」か明示的な `unknown` 表示 (`unknown (release_id=<id>)` または `unknown`) のどれかであり、
-識別できないことを `0.0.0` で隠さないこと、oracle は `CANDIDATE-U-RELVER-010..016`、`018`、`019`
+識別できないことを `0.0.0` で隠さないこと、oracle は `U-RELVER-010..016`、`018`、`019`
 (`docs/test-design/harness/L7-release-version-identity-test-design.md` §5) とする。
 
 ## 現状 (origin/main e8de1c457 の実測)
@@ -115,11 +115,11 @@ L6 contract marker: `resolveCliVersion(source: VersionSource) => CliVersionResol
 
 | 単位 | 入力 | pre | post | 不変条件 | oracle |
 | --- | --- | --- | --- | --- | --- |
-| `resolveCliVersion(source)` | 形態 (`__UT_TDD_BUNDLED__` の有無)、entry のディレクトリ、source の harness root | never throws | 契約 1 の優先順位 (a sealed の `release_tag` → b source の `package.json` → c `unknown (release_id=<id>)` → d `unknown`) の結果を返す。`0.0.0` を返す経路を持たない | sealed では b へ降りない。bundle 外の `package.json` を読まない | `CANDIDATE-U-RELVER-010`, `011`, `012`, `019` (012 と 019 は bundle 内 entry の直接起動で観測する) |
-| `readSealedVersionIdentity(entryDir)` | bundle の entry と同じディレクトリ | `__UT_TDD_BUNDLED__ === true` | 検証順は、`bundle-manifest.json` の読取 → `validateConsumerNodeRuntimeBundle` → `bundle_digest` の再計算一致、の順。全て通ったときだけ `{ release_tag (先頭の v を除く、無ければ null), release_id }` を返し、それ以外は `null` | 導入元の Release ディレクトリ・network・Pack checkout を読まない。`release_id` から tag を導出しない。Windows と POSIX で同じ entry を解決する | `CANDIDATE-U-RELVER-012`, `013` (いずれも bundle 内 entry の直接起動で観測), `015`, `019` |
-| installer の identity 構築 (`admitConsumerRuntimeIdentity`) | 検証済みの asset 名と release 文書の `release.tag` | tag が `v<package version>` の書式で asset 名・`release.tag` と一致 | `identity.release_tag` が保存され `bundle_digest` の入力に入る。不一致は `consumer_runtime_identity_mismatch` で deny、consumer root への write 0 | `release_tag` なしの旧 generation の launch を妨げない (`unknown (release_id=<id>)`) | `CANDIDATE-U-RELVER-014` |
-| `checkForUpdate(deps)` | local version は `resolveCliVersion` と同じ解決 | never throws | `unknown` 系のとき `checked=false`、`detail` は `harness version unknown`、表示行に `v0.0.0` を出さない。remote の解決順は不変 | 沈黙の条件 (override も `repository.url` も無い) は従来どおり | `CANDIDATE-U-RELVER-016` |
-| launcher の起動拒否 (既存、変更しない) | `.ut-tdd/bin/ut-tdd.mjs` 経由の起動、破損した manifest・pointer・digest | 既存の launcher 検証 | 検証失敗は deny し CLI を起動せず version を表示しない。`release_tag` 欠落で digest が整合する旧 generation だけ通り `unknown (release_id=<id>)` を表示する | version 表示のために launcher の fail-close を緩めない。`resolveCliVersion` の `unknown` は launcher の deny を代替しない | `CANDIDATE-U-RELVER-018` |
+| `resolveCliVersion(source)` | 形態 (`__UT_TDD_BUNDLED__` の有無)、entry のディレクトリ、source の harness root | never throws | 契約 1 の優先順位 (a sealed の `release_tag` → b source の `package.json` → c `unknown (release_id=<id>)` → d `unknown`) の結果を返す。`0.0.0` を返す経路を持たない | sealed では b へ降りない。bundle 外の `package.json` を読まない | `U-RELVER-010`, `011`, `012`, `019` (012 と 019 は bundle 内 entry の直接起動で観測する) |
+| `readSealedVersionIdentity(entryDir)` | bundle の entry と同じディレクトリ | `__UT_TDD_BUNDLED__ === true` | 検証順は、`bundle-manifest.json` の読取 → `validateConsumerNodeRuntimeBundle` → `bundle_digest` の再計算一致、の順。全て通ったときだけ `{ release_tag (先頭の v を除く、無ければ null), release_id }` を返し、それ以外は `null` | 導入元の Release ディレクトリ・network・Pack checkout を読まない。`release_id` から tag を導出しない。Windows と POSIX で同じ entry を解決する | `U-RELVER-012`, `013` (いずれも bundle 内 entry の直接起動で観測), `015`, `019` |
+| installer の identity 構築 (`admitConsumerRuntimeIdentity`) | 検証済みの asset 名と release 文書の `release.tag` | tag が `v<package version>` の書式で asset 名・`release.tag` と一致 | `identity.release_tag` が保存され `bundle_digest` の入力に入る。不一致は `consumer_runtime_identity_mismatch` で deny、consumer root への write 0 | `release_tag` なしの旧 generation の launch を妨げない (`unknown (release_id=<id>)`) | `U-RELVER-014` |
+| `checkForUpdate(deps)` | local version は `resolveCliVersion` と同じ解決 | never throws | `unknown` 系のとき `checked=false`、`detail` は `harness version unknown`、表示行に `v0.0.0` を出さない。remote の解決順は不変 | 沈黙の条件 (override も `repository.url` も無い) は従来どおり | `U-RELVER-016` |
+| launcher の起動拒否 (既存、変更しない) | `.ut-tdd/bin/ut-tdd.mjs` 経由の起動、破損した manifest・pointer・digest | 既存の launcher 検証 | 検証失敗は deny し CLI を起動せず version を表示しない。`release_tag` 欠落で digest が整合する旧 generation だけ通り `unknown (release_id=<id>)` を表示する | version 表示のために launcher の fail-close を緩めない。`resolveCliVersion` の `unknown` は launcher の deny を代替しない | `U-RELVER-018` |
 
 ## 改訂履歴
 
@@ -127,3 +127,4 @@ L6 contract marker: `resolveCliVersion(source: VersionSource) => CliVersionResol
 |---|---|---|
 | 2026-11-16 | #867 (#1704) | 新設。識別元の優先順位、`release_tag` の保存、`unidentified` 表示、producer の P1 を決定 |
 | 2026-12-07 | #867 | 公開 canary.14 の Windows fresh consumer で `0.0.0` が再現したことを受け、advisor (Fable) の範囲 3 点で改訂。tag の無い旧 bundle の表示を `unidentified` から `unknown (release_id=<id>)` に、検証を通らないときを `unknown` に改めた (契約 1c/1d、4、5)。producer の version 整合 (旧契約 6、旧 `CANDIDATE-U-RELVER-017`) を #2272 へ移した。現状の行番号を e8de1c457 で取り直し、S7 (#1379) 待ちの制約を外した |
+| 2026-12-07 | #867 oracle IDs | `010..016`, `018`, `019` を対応する Red oracle の固定 ID として昇格。これは実装の Green 確認を記録するものではない |

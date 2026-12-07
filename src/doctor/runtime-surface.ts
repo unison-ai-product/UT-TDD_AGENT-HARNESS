@@ -7,10 +7,10 @@ import {
 } from "../lint/codex-hook-adapter.ts";
 import {
   analyzeGithubCiPolicy,
-  githubCiPolicyMessages,
   loadGithubCiPolicyDocs,
   resolveGithubCiRuntimeProfile,
 } from "../lint/github-ci-policy.ts";
+import { githubCiPolicyMessages } from "../lint/github-ci-policy-messages.ts";
 import {
   analyzeProjectHooks,
   loadProjectHookDocs,
