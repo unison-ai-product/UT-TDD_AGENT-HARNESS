@@ -3,7 +3,7 @@ title: "L7 harness-check の単位の選択実行と全単位の受け入れ テ
 layer: L7
 executed_at_layer: L7
 artifact_type: test_design
-status: draft
+status: confirmed
 pair_artifact: docs/design/harness/L6-function-design/ci-unit-selection.md
 created: 2026-11-30
 updated: 2026-12-07
