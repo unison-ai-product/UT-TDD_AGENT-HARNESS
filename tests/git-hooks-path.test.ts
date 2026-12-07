@@ -23,7 +23,7 @@ function withTempRepo(run: (root: string) => void, withHooksDir = true): void {
   }
 }
 
-describe("U-AUTOFIX-029 pointsAtTrackedHooks / checkGitHooksPath (FR-084 の hooksPath 検査)", () => {
+describe("CANDIDATE-U-AUTOFIX-029 pointsAtTrackedHooks / checkGitHooksPath (FR-084 の hooksPath 検査)", () => {
   it("scripts/git-hooks を指す設定 (相対・./ 付き・区切り違い・同じ場所の絶対 path) を受理する", () => {
     withTempRepo((root) => {
       for (const value of [
@@ -72,7 +72,7 @@ function setLocal(root: string, value: string): void {
   spawnSync("git", ["config", "--local", "core.hooksPath", value], { cwd: root });
 }
 
-describe("U-AUTOFIX-030 ensureTrackedHooksPath (setup は信頼済みの harness checkout で未設定のときだけ書く)", () => {
+describe("CANDIDATE-U-AUTOFIX-030 ensureTrackedHooksPath (setup は信頼済みの harness checkout で未設定のときだけ書く)", () => {
   it("tracked の hook directory を持つ repo で未設定なら local config に書き、2 回目は already", () => {
     withTempRepo((root) => {
       trackHook(root);

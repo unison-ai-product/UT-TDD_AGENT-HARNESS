@@ -19,7 +19,7 @@ function runHook(message: string): { status: number | null; stderr: string } {
   }
 }
 
-describe("U-AUTOFIX-031 scripts/git-hooks/commit-msg (Conventional Commits + git 既定 message)", () => {
+describe("CANDIDATE-U-AUTOFIX-031 scripts/git-hooks/commit-msg (Conventional Commits + git 既定 message)", () => {
   it.each([
     "feat: add thing\n",
     "fix(auth): handle token\n",
