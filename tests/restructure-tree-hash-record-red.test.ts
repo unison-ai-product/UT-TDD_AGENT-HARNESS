@@ -5,11 +5,13 @@ import {
   api,
   canonicalJson,
   fakeRun,
+  lsOf,
   MOVE_TABLE_PATH,
   RESOLUTION_PATH,
   type Scenario,
   scenario,
   sha256,
+  str,
   verifyInput,
 } from "./support/restructure-tree-hash-fixture.ts";
 
@@ -143,9 +145,9 @@ describe("restructure tree hash: claim scope and record (Red)", () => {
         t.expect(record.schema_version).toBe(1);
         t.expect(record.result_sha256).toBe(sha256(canonicalJson(record.result)));
         t.expect(out.text).toBe(canonicalJson(record));
-        t.expect(String(out.text).endsWith("\n")).toBe(true);
-        t.expect(String(out.text).endsWith("\n\n")).toBe(false);
-        t.expect(String(out.text)).not.toContain("\r");
+        t.expect(str(out.text).endsWith("\n")).toBe(true);
+        t.expect(str(out.text).endsWith("\n\n")).toBe(false);
+        t.expect(str(out.text)).not.toContain("\r");
       });
     },
   );
@@ -168,12 +170,8 @@ describe("restructure tree hash: claim scope and record (Red)", () => {
         );
         t.expect(Object.keys(s.repo.ls(recorded))).toContain(recordPath);
         const after = api(t).runVerification(verifyInput(s, head));
-        t.expect(Object.keys(s.repo.ls(String(after.result.expected_tree)))).not.toContain(
-          recordPath,
-        );
-        t.expect(Object.keys(s.repo.ls(String(after.result.actual_tree)))).not.toContain(
-          recordPath,
-        );
+        t.expect(Object.keys(lsOf(s.repo, after.result.expected_tree))).not.toContain(recordPath);
+        t.expect(Object.keys(lsOf(s.repo, after.result.actual_tree))).not.toContain(recordPath);
         t.expect(canonicalJson(after.result)).toBe(canonicalJson(before.result));
       });
     },

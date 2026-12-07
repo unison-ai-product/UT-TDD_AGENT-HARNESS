@@ -324,3 +324,13 @@ export function fakeRun(
   };
   return { result, environment };
 }
+
+/** 実装の戻り値を文字列として読む (対の `it` の no-op 値や未定義は空文字にする)。 */
+export function str(value: unknown): string {
+  return typeof value === "string" ? value : "";
+}
+
+/** tree が SHA のときだけ一覧を返す (対の `it` では空)。 */
+export function lsOf(repo: GitRepo, tree: unknown): Record<string, { mode: string; sha: string }> {
+  return SHA40.test(str(tree)) ? repo.ls(str(tree)) : {};
+}

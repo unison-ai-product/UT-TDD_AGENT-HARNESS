@@ -8,10 +8,12 @@ import {
   api,
   baseFiles,
   type Files,
+  lsOf,
   MOVE_TABLE_PATH,
   RESOLUTION_PATH,
   type Scenario,
   scenario,
+  str,
   verifyInput,
   writeUntracked,
 } from "./support/restructure-tree-hash-fixture.ts";
@@ -173,7 +175,7 @@ describe("restructure tree hash: tree computation (Red)", () => {
         t.expect(run.exit).toBe(0);
         t.expect(readFileSync(indexPath).equals(before)).toBe(true);
         t.expect(readdirSync(s.repo.dir).sort()).toEqual(workBefore);
-        t.expect(String(run.tempIndexPath ?? "").startsWith(join(s.repo.dir, ".git"))).toBe(false);
+        t.expect(str(run.tempIndexPath ?? "").startsWith(join(s.repo.dir, ".git"))).toBe(false);
         t.expect(readdirSync(join(s.repo.dir, ".git")).filter((n) => /^index\./.test(n))).toEqual(
           [],
         );
@@ -192,9 +194,7 @@ describe("restructure tree hash: tree computation (Red)", () => {
           const run = api(t).runVerification(verifyInput(s, s.head()));
           t.expect(run.exit, autocrlf).toBe(0);
           shas.add(run.result?.expected_tree);
-          t.expect(s.repo.ls(String(run.result?.expected_tree))["scripts/run.ps1"]?.sha).toBe(
-            baseBlob,
-          );
+          t.expect(lsOf(s.repo, run.result?.expected_tree)["scripts/run.ps1"]?.sha).toBe(baseBlob);
         }
         t.expect([...shas]).toEqual([s.expectedTree]);
       });
@@ -247,7 +247,7 @@ describe("restructure tree hash: tree computation (Red)", () => {
             const run = api(t).runVerification(verifyInput(s, s.head()));
             t.expect(run.exit).toBe(0);
             shas.add(run.result?.expected_tree);
-            const listed = s.repo.ls(String(run.result?.expected_tree));
+            const listed = lsOf(s.repo, run.result?.expected_tree);
             t.expect(listed["lib/run.sh"]?.mode).toBe("100755");
             t.expect(listed.link?.mode).toBe("120000");
             t.expect(listed["vendor/sub"]?.mode).toBe("160000");

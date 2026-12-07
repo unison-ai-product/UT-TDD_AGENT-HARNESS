@@ -11,6 +11,7 @@ import {
   type Scenario,
   scenario,
   sha256,
+  str,
   verifyInput,
 } from "./support/restructure-tree-hash-fixture.ts";
 
@@ -37,9 +38,9 @@ describe("restructure tree hash: determinism (Red)", () => {
         const run = api(t).runVerification(input);
         t.expect(run.exit).toBe(0);
         t.expect(run.checkoutPath).not.toBe(s.repo.dir);
-        t.expect(String(run.checkoutPath).startsWith(String(input.workRoot))).toBe(true);
+        t.expect(str(run.checkoutPath).startsWith(String(input.workRoot))).toBe(true);
         t.expect(run.checkoutExistedDuringRun).toBe(true);
-        t.expect(existsSync(String(run.checkoutPath))).toBe(false);
+        t.expect(existsSync(str(run.checkoutPath))).toBe(false);
       });
     },
   );
@@ -153,7 +154,7 @@ describe("restructure tree hash: determinism (Red)", () => {
           String(input.workRoot),
           tmpdir(),
           hostname(),
-          String(run.codemodGeneratedCommit ?? "no-such-commit"),
+          str(run.codemodGeneratedCommit) || "no-such-commit",
         ]) {
           t.expect(resultText).not.toContain(needle);
           t.expect(evidenceText).not.toContain(needle);

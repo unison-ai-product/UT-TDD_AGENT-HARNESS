@@ -8,6 +8,7 @@ import {
   type Files,
   type Scenario,
   scenario,
+  str,
   verifyInput,
 } from "./support/restructure-tree-hash-fixture.ts";
 
@@ -82,7 +83,7 @@ describe("restructure tree hash: mismatch reporting (Red)", () => {
         });
         const e = pick(r, "lib/a.ts");
         t.expect(e?.classification).toBe("rewrite_content_mismatch");
-        t.expect(String(e?.diff)).toMatch(/^@@/m);
+        t.expect(str(e?.diff)).toMatch(/^@@/m);
         t.expect(e?.eol_only).toBeFalsy();
       });
     },
@@ -168,9 +169,9 @@ describe("restructure tree hash: mismatch reporting (Red)", () => {
         t.expect(list.map((e) => e.path)).toEqual(names);
         const counts: Record<string, number> = r.result?.mismatch?.counts ?? {};
         t.expect(Object.values(counts).reduce((a, b) => a + b, 0)).toBe(70);
-        t.expect(String(r.stderr)).toContain("hand/f49.txt");
-        t.expect(String(r.stderr)).not.toContain("hand/f50.txt");
-        t.expect(String(r.stderr)).toContain("70");
+        t.expect(str(r.stderr)).toContain("hand/f49.txt");
+        t.expect(str(r.stderr)).not.toContain("hand/f50.txt");
+        t.expect(str(r.stderr)).toContain("70");
       });
     },
   );
@@ -231,7 +232,7 @@ describe("restructure tree hash: mismatch reporting (Red)", () => {
         t.expect(entries(r)).toHaveLength(1);
         const e = pick(r, "lib/b.ts");
         t.expect(e?.classification).toBe("moved_content_mismatch");
-        t.expect(String(e?.diff)).toMatch(/^@@/m);
+        t.expect(str(e?.diff)).toMatch(/^@@/m);
         t.expect(e?.eol_only).toBeFalsy();
         t.expect(r.result?.mismatch?.counts?.outside_codemod_scope ?? 0).toBe(0);
         t.expect(r.result?.mismatch?.counts?.move_mismatch ?? 0).toBe(0);
