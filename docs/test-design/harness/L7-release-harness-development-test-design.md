@@ -20,7 +20,7 @@ issue: 2066
 | 出口 | 判定する oracle | 判定の手段 (Red の置き場) |
 |---|---|---|
 | UTV4-AC-084 (UTV4-FR-071) | `CANDIDATE-U-RELDEV-001`〜`006` | `tests/release-harness-development-red.test.ts` (静的は repo の設定の検査、動的は使い捨て consumer の実起動) |
-| canary.12 追加出口 (CI で起点の版から現行への in-place 版上げが成功する。起点は当初 canary.10、PO 決定 2026-12-07 で canary.14。L6 §5.4) | `CANDIDATE-U-CIUPG-001`〜`008` | 構造と pin は `tests/release-upgrade-ci-red.test.ts`、実際の版上げは CI job `release-upgrade` 自身 (workflow が無い間は job が存在せず Red) |
+| canary.12 追加出口 (CI で起点の版から現行への in-place 版上げが成功する。起点は当初 canary.10、PO 決定 2026-12-07 で canary.14。L6 `release-upgrade-anchor-floor.md` §5.4) | `CANDIDATE-U-CIUPG-001`〜`008` | 構造と pin は `tests/release-upgrade-ci-red.test.ts`、実際の版上げは CI job `release-upgrade` 自身 (workflow が無い間は job が存在せず Red) |
 
 **段階分け (PO 決定、#530)**: canary.12 の出口の AC-084 は動的検査に絞る。`CANDIDATE-U-RELDEV-002`〜`006` の該当分 (使い捨ての consumer) が全て通ったときに、canary.12 の AC-084 は合格とする。`CANDIDATE-U-RELDEV-001` のこの repo への適用 (この repo の hook の launcher 経由への切り替えと静的検査) は #961 の完了後の版に回す。`CANDIDATE-U-RELDEV-001` の検査の関数は使い捨ての consumer に対して canary.12 で書いてよい。追加出口は、`CANDIDATE-U-CIUPG-001`〜`008` が通り、`release-upgrade` job が Linux と Windows で成功した run があるときだけ合格とする。
 
@@ -28,7 +28,7 @@ issue: 2066
 
 - **使い捨て consumer**: 一時 directory に git repo を作り、**審査対象の source (PR head) から `distribution package` で作った実際の 5 asset** を既存の導入経路 (`setup --solo --consumer-runtime-release`) で入れる。hook の設定は `setup` が実際に生成したものを使う。判定と `generation_id` を返すだけの偽の Release は使わない (製品の launcher が開発中のコードを読む回帰を検出できないため)。実 repo の `src/` と実ネットワークは使わない (`U-RELDEV-*`)。
 - **sentinel**: 使い捨て consumer の `src/cli.ts` と `.claude/hooks/agent-guard.ts`、`.claude/hooks/work-guard.ts` に、読み込まれたら marker file (`.sentinel-marker`) を追記して throw するファイルを置く。
-- **CI の起点**: canary.14 の公開 asset 5 つ (版上げの起点の下限。PO 決定 2026-12-07、L6 §5.4。当初は canary.10)。pin は `tests/fixtures/release-upgrade/canary14-pin.json` (tag、tag の commit SHA、5 asset の sha256、consumer anchor)。
+- **CI の起点**: canary.14 の公開 asset 5 つ (版上げの起点の下限。PO 決定 2026-12-07、L6 `release-upgrade-anchor-floor.md` §5.4。当初は canary.10)。pin は `tests/fixtures/release-upgrade/canary14-pin.json` (tag、tag の commit SHA、5 asset の sha256、consumer anchor)。
 - **現行**: PR head (push の場合は main の HEAD) の source から `distribution package` で作る 5 asset。手段は L6 §8 未決 2 の実測で確定した (一時 directory の Pack の形の tree に `sync-pack` し、C1 / C2 / tag を作って `package`)。前提 A・B (L6 §8 未決 2) は L6 §5.3 (step を限った HOME / USERPROFILE の付け替えと合成 denylist) で解いた。
 - 「byte 同一」は、`.ut-tdd/runtime/` 配下の旧 bundle の全 file の相対 path・mode・sha256 の一覧の完全一致で判定する。
 
