@@ -196,7 +196,7 @@ pointer の切り替え・失敗・片付けの意味は `consumer-runtime-updat
 - `record-schema-compat.md` (#2098、Green は PR #2248): `startRollback` と `Backup` の型の正本。
 - `L12-consumer-runtime-upgrade-acceptance-test-design.md`: 実際の consumer での版上げの受入。canary.16 の AC-083 (e) の実機の受入 (canary.15 の consumer を ④ の版へ上げ、`update rollback` で戻す) はそこへ行を足す (§11 Q1)。
 
-### 10.1 #2242 の L7 `CANDIDATE-U-RSUPG-016` との関係 (control の追加入力、2026-12-04)
+**10.1 #2242 の L7 `CANDIDATE-U-RSUPG-016` との関係 (control の追加入力、2026-12-04)**
 
 - 016 は「版 B → 版 C の後、版 B の Release で再び setup を流して、保持していた generation へ戻す」を前提に、既存の版 B の snapshot を上書きも片付けもしないことを検査する。
 - 本書の決定 (§3「保持 generation への戻しの担い手」) では、この操作は**保持 bundle への戻しではなく、版 B の Release からの再実体化**である。snapshot は `generation_id` の path なので同じ file に当たり、016 の snapshot の扱いの検査 (上書きしない、片付けない、内容が違えば拒否) はこの操作でも意味を持つ。直すべきは 016 の名前と前提の書き方だけである。
