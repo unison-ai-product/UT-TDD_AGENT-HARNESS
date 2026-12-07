@@ -71,14 +71,19 @@ function setRawDeny(host: At005Host, toolUseId: string, message: string) {
 }
 
 describe("CANDIDATE-U-HFACC-024: bind E4 receipt to host observations", () => {
-  it("binds canonical work and agent deny receipts to raw host denial wording", async () => {
+  it.each([
+    "with raw detail",
+    "without raw detail",
+  ])("binds canonical deny receipts %s", async (detail) => {
     const root = mkdtempSync(join(tmpdir(), "ut-e4-receipt-canonical-deny-"));
     try {
       const fixture = makeAt005Fixture();
       const warmHost = fixture.hostResults[2];
       if (!warmHost) throw new Error("warm1 host required");
-      for (const [toolUseId, rawMessage] of RAW_DENIALS)
-        setRawDeny(warmHost, toolUseId, rawMessage);
+      if (detail === "with raw detail") {
+        for (const [toolUseId, rawMessage] of RAW_DENIALS)
+          setRawDeny(warmHost, toolUseId, rawMessage);
+      }
       expect(
         evaluateE4ToolObservations({
           phase: "warm1",

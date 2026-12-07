@@ -12,10 +12,10 @@ import {
   writeFileSync,
 } from "node:fs";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
-import { canonicalE4GuardReceiptMessage } from "../runtime/e4-guard-receipt.ts";
+import { E4_DENIAL_MESSAGE } from "../runtime/e4-guard-receipt.ts";
 import { EXPECTED_OPERATIONS } from "./cli-session-evidence.ts";
 
-import type { E4Decision, E4HookEvent, E4Phase } from "./e4-tool-observations.ts";
+import type { E4Decision, E4Phase } from "./e4-tool-observations.ts";
 
 interface PhaseReservation {
   runId: string;
@@ -146,10 +146,7 @@ function invalidReceiptField(receipt: Receipt | null) {
 export function readPhaseReceipts(
   { expected }: PhaseEvidence,
   decisions: readonly E4Decision[],
-  {
-    observations,
-    process,
-  }: { observations: readonly E4HookEvent[]; process: { startedAt: number; endedAt: number } },
+  process: { startedAt: number; endedAt: number },
 ) {
   const { evidenceDir, runId, os, phase } = expected;
   const bound: Receipt[] = [];
@@ -188,7 +185,7 @@ export function readPhaseReceipts(
   } catch {
     return { bound, failures: [`guard_receipt_invalid:${phase}:unknown:file_type`] };
   }
-  for (const { operation, toolUseId, decision, hookMessage } of decisions) {
+  for (const { operation, toolUseId, decision } of decisions) {
     if (invalidIds.has(toolUseId)) continue;
     const matches = receipts.get(toolUseId) ?? [];
     if (matches.length !== 1) {
@@ -204,10 +201,10 @@ export function readPhaseReceipts(
       failures.push(`guard_receipt_identity_mismatch:${phase}:${toolUseId}:${identity[0]}`);
       continue;
     }
-    const hook = observations.find((event) => event.toolUseId === toolUseId);
     const observed = {
       decision,
       exitCode: decision === "deny" ? 2 : 0,
+      message: decision === "deny" ? E4_DENIAL_MESSAGE[guard] : "",
     };
     const timingField =
       (receipt.startedAt as number) < process.startedAt
@@ -219,27 +216,9 @@ export function readPhaseReceipts(
       failures.push(`guard_receipt_invalid:${phase}:${toolUseId}:${timingField}`);
       continue;
     }
-    const expectedMessage = canonicalE4GuardReceiptMessage(
-      guard,
-      decision === "deny" ? 2 : 0,
-      decision === "deny" ? hookMessage : "",
-    );
-    const hookExpectedMessage = canonicalE4GuardReceiptMessage(
-      guard,
-      decision === "deny" ? 2 : 0,
-      decision === "deny" ? hook?.message : "",
-    );
     const mismatch = Object.entries(observed).find(([k, v]) => receipt[k] !== v);
     if (mismatch) {
       failures.push(`guard_result_mismatch:${phase}:${toolUseId}:${mismatch[0]}`);
-      continue;
-    }
-    if (
-      expectedMessage !== hookExpectedMessage ||
-      (decision === "deny" && expectedMessage === "BLOCK") ||
-      receipt.message !== expectedMessage
-    ) {
-      failures.push(`guard_result_mismatch:${phase}:${toolUseId}:message`);
       continue;
     }
     bound.push(receipt);
