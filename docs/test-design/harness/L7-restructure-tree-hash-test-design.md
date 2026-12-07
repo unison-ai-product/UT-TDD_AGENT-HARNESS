@@ -57,12 +57,12 @@ issue: 2238
 | Oracle ID | 刺激 | 期待結果 (観測可能) |
 |---|---|---|
 | CANDIDATE-U-RTREEHASH-020 (clean checkout) | 検証の実行中の checkout を調べる | exact head を作った実行の checkout とは別の directory。`C:\dev\` の下 (テストでは一時 directory) にあり、実行後に削除されている |
-| CANDIDATE-U-RTREEHASH-021 (checkout が汚れている) | 手順 7 の前に、checkout に追跡されない file を 1 つ置く (または codemod が working tree を書く変異を入れる) | `checkout_dirty` で exit 2 |
-| CANDIDATE-U-RTREEHASH-022 (再実行の差分 0) | 同じ 3 つの入力で、別の一時 directory で 2 回、期待 tree を作る | 2 回の期待 tree の SHA が一致し、`rerun_diff` が 0。2 回の検証の記録が bytes で一致する |
+| CANDIDATE-U-RTREEHASH-021 (checkout が汚れている) | 手順 7 の前に、checkout に追跡されない file を 1 つ置く (または codemod が working tree を書く変異を入れる)。集約の入力では、環境の証跡の 1 つを `status_porcelain_empty: false` にする | どちらも `checkout_dirty` で exit 2。`success` にならない |
+| CANDIDATE-U-RTREEHASH-022 (再実行の差分 0) | 同じ 3 つの入力で、別の一時 directory で 2 回、期待 tree を作る | 2 回の期待 tree の SHA が一致し、`rerun_diff` が 0。2 回の `result` 文書の正規 JSON が bytes で一致し、`result_sha256` が同じ |
 | CANDIDATE-U-RTREEHASH-023 (非決定の検出) | 2 回目の実行だけ、書き換えの順序または 1 つの blob を変える変異を入れる | `nondeterministic` で exit 3。`rerun_diff` が 1 |
-| CANDIDATE-U-RTREEHASH-024 (環境の間の不一致) | 2 つの環境の記録の片方の `expected_tree` を変えた入力で、記録の集約を実行する | `nondeterministic` で exit 3。環境ごとの SHA が出る |
-| CANDIDATE-U-RTREEHASH-025 (1 環境だけ) | 記録の `environments` が 1 つだけの入力 | `verdict` は `partial`。`success` にならない |
-| CANDIDATE-U-RTREEHASH-026 (記録に環境の値を入れない) | 絶対 path、hostname、時刻、一時 directory の名前、codemod が作った commit の SHA が、記録に含まれるかを grep する | どれも含まれない。2 つの別の一時 directory の記録が bytes で一致する |
+| CANDIDATE-U-RTREEHASH-024 (環境の間の不一致) | 集約の入力 (環境ごとの実行出力 = `result` 文書と環境の証跡) の 2 つのうち、片方の `result` の `expected_tree` を変える。対照として、2 つの環境の証跡 (`os`・`git`・`node`・`autocrlf`) だけが違い `result` が同じ入力 | 前者は `nondeterministic` で exit 3。環境ごとの `result_sha256` が出る。後者は一致 (環境の証跡の違いは比べない) |
+| CANDIDATE-U-RTREEHASH-025 (1 環境だけ) | 集約の入力が 1 つの環境だけ | `verdict` は `partial`。`success` にならない |
+| CANDIDATE-U-RTREEHASH-026 (値の置き場) | 絶対 path、hostname、時刻、一時 directory の名前、codemod が作った commit の SHA が、`result` 文書と環境の証跡に含まれるかを grep する。`result` に `os`・`git`・`node`・`autocrlf`・`status_porcelain_empty` の key があるかも調べる | どれも含まれない。`os`・`git`・`node`・`autocrlf`・`status_porcelain_empty` は `environments` の entry にだけある。別の一時 directory の 2 回の `result` が bytes で一致する |
 | CANDIDATE-U-RTREEHASH-027 (commit の SHA を比べない) | 同じ tree で、author・日時・commit message の違う 2 つの exact head | どちらも一致 (exit 0) |
 | CANDIDATE-U-RTREEHASH-028 (列挙の順序) | `LC_ALL` を変え、path の並びが locale で変わる名前 (大文字と小文字、非 ASCII) を含む fixture を実行する | 期待 tree の SHA と報告の並びが変わらない (path の bytes の昇順) |
 
@@ -74,12 +74,16 @@ issue: 2238
 | CANDIDATE-U-RTREEHASH-031 (手書きの削除と変更) | exact head で、移動も書き換えもされない file を、1 つ削除し、別の 1 つを変更する | 2 件とも `outside_codemod_scope` |
 | CANDIDATE-U-RTREEHASH-032 (書き換えの file の内容) | 書き換えた file の blob を、exact head だけで 1 行直す | `rewrite_content_mismatch`。unified diff が添えられ、`eol_only` は付かない |
 | CANDIDATE-U-RTREEHASH-033 (改行だけの差) | 書き換えた file の blob を、exact head だけで CRLF に変える | `rewrite_content_mismatch` に `eol_only: true` が付く |
-| CANDIDATE-U-RTREEHASH-034 (移動の食い違い) | exact head で、移動先を 1 つ別の path にする | `move_mismatch` が 2 件 (期待側にだけある path と、実際の側にだけある path)。件数は分類ごとに集計される |
+| CANDIDATE-U-RTREEHASH-034 (移動先を別の path にする) | exact head で、移動先の blob を、期待した path ではなく移動表に無い別の path に置く (blob は同じ) | `move_mismatch` が 2 件: 期待した移動先 (`role: missing_destination`、規則 4a) と、別の path (`role: unexpected_destination`、規則 4c、(mode, blob SHA) が対になる)。`outside_codemod_scope` は 0 件。件数は分類ごとに集計される |
 | CANDIDATE-U-RTREEHASH-035 (mode だけ) | exact head で `100755` の file を `100644` にする | `mode_only` の 1 件。blob の SHA が同じことが出る |
 | CANDIDATE-U-RTREEHASH-036 (種類の変化) | exact head で、file を symlink に変える | `type_change` の 1 件 |
 | CANDIDATE-U-RTREEHASH-037 (並びと全件) | 70 件の差分を持つ fixture | 記録の `entries` は 70 件すべてで path の bytes の昇順。stderr は先頭の 50 件と件数。分類ごとの `counts` の合計が 70 |
 | CANDIDATE-U-RTREEHASH-038 (原因の切り分け) | 030・032・034 をそれぞれ単独で作った 3 つの fixture | 分類の集計が、手書きの変更・codemod または解決表・移動表の候補を示す (報告が、1 つに決めつけず分類の件数を併記する) |
 | CANDIDATE-U-RTREEHASH-039 (許可リストが無い) | 不一致の path を、設定・解決表・環境変数のどれで指定しても、一致にならない | どの経路でも `tree_mismatch` のまま |
+| CANDIDATE-U-RTREEHASH-046 (移動しただけの file の内容変更、L6 §6 の規則 3b) | 移動するが書き換えられない file (R に入らない) の blob を、exact head だけで 1 行直す。移動先の path・mode・種類は期待どおり | `moved_content_mismatch` の 1 件。`outside_codemod_scope` にも `move_mismatch` にもならない。unified diff が添えられ、`eol_only` は付かない |
+| CANDIDATE-U-RTREEHASH-047 (全域性) | 規則 1〜4e のそれぞれを 1 つずつ含む fixture と、複数の変異を重ねた fixture (移動先の変更と中身の変更、mode と中身の同時変更、同じ blob の file が複数ある移動) | `diff-tree` の全 entry が、ちょうど 1 つの分類になる。分類ごとの件数の合計が entry の総数と一致し、未分類が 0 件。規則 3 で mode も違う entry には `mode_also_differs: true` が付く。同じ入力を 2 回実行して分類が同じ |
+| CANDIDATE-U-RTREEHASH-048 (移動先の変更と中身の変更の同時) | exact head で、移動先を別の path にし、かつその blob も変える (期待側の blob と一致しない) | 期待した移動先は `move_mismatch` (`missing_destination`)。別の path は (mode, blob SHA) が対にならないので `outside_codemod_scope` (規則 4d)。規則の優先順位のとおりに分類され、どの entry も落ちない |
+| CANDIDATE-U-RTREEHASH-049 (移動元が残る) | exact head で、移動元の path にも file を残す (移動先にもある) | 移動元の path は `move_mismatch` (`role: source_remains`、規則 4b) |
 
 ## 6. 一致の主張の範囲と記録 (L6 §7・§8)
 
@@ -88,12 +92,12 @@ issue: 2238
 | CANDIDATE-U-RTREEHASH-040 (一致だけでは成功にしない) | tree は一致、独立した参照検査の 1 つが `fail` | `verdict` は `failure`。`not_run` が 1 つ以上なら `partial` |
 | CANDIDATE-U-RTREEHASH-041 (走査の漏れ) | codemod の走査が拾わない参照 (`L7-restructure-codemod-test-design.md` の 042 と同じ fixture) を含む | tree hash は一致し、参照検査 3・5・6 のどれかが失敗し、`verdict` は `failure`。「成功」と記録されない |
 | CANDIDATE-U-RTREEHASH-042 (成功の定義) | RP §4.1 の 1〜4、独立した参照検査 1〜7、2 環境の一致、再実行の差分 0、`status_porcelain_empty` の各 1 つだけを失敗または欠落させた fixture | どの 1 つが欠けても `success` にならない。全部が通ったときだけ `success` |
-| CANDIDATE-U-RTREEHASH-043 (記録の形) | 記録を生成し、スキーマで検証する | 最上位の key が L6 §8 の形と一致し、余分な key が無く、key は辞書順、LF、末尾の改行 1 つ。`kind` は `tree_hash_verification` |
+| CANDIDATE-U-RTREEHASH-043 (記録の形) | 記録を生成し、スキーマで検証する | 最上位の key が L6 §8 の形 (`schema_version`・`kind`・`result`・`result_sha256`・`environments`・`independent_checks`・`verdict`) と一致し、余分な key が無く、key は辞書順、LF、末尾の改行 1 つ。`kind` は `tree_hash_verification`。`result_sha256` は `result` の正規 JSON の sha256 と一致する |
 | CANDIDATE-U-RTREEHASH-044 (記録が tree に入らない) | 記録の file を `base_commit` より後の commit に置いたあとで、再び検証する | 期待 tree にも exact head の tree にも入らない (置き場が codemod の除外領域であり、exact head に含まれない)。検証の結果は変わらない |
-| CANDIDATE-U-RTREEHASH-045 (入力の識別子) | 記録の `inputs` | `base_commit`、移動表の path と sha256、解決表の path と sha256 (codemod の commit の tree から導いた値)、codemod の commit、exact head、object format が全部ある。どれかが欠けると記録を作らずに失敗する |
+| CANDIDATE-U-RTREEHASH-045 (入力の識別子) | 記録の `result.inputs` | `base_commit`、移動表の path と sha256、解決表の path と sha256 (codemod の commit の tree から導いた値)、codemod の commit、exact head、object format が全部ある。どれかが欠けると記録を作らずに失敗する |
 
 ## 7. 検証実行の境界
 
-- 変異の確認: 比較に commit の SHA を使う (027)、path の許可リストを足す (012・039)、期待 tree を `git add` の経路で作る (016・017)、一時 index でなく repo の index を使う (015)、作業 tree を読む (011)、mode を `core.fileMode` から読む (018)、並びを file system の列挙順にする (028)、`eol_only` の判定を外す (033)、一致だけで `success` にする (040)。それぞれ対応する oracle が失敗すること。
+- 変異の確認: 比較に commit の SHA を使う (027)、path の許可リストを足す (012・039)、期待 tree を `git add` の経路で作る (016・017)、一時 index でなく repo の index を使う (015)、作業 tree を読む (011)、mode を `core.fileMode` から読む (018)、並びを file system の列挙順にする (028)、`eol_only` の判定を外す (033)、分類の規則 3b・4c を落として `outside_codemod_scope` に寄せる (046・034)、`result` に環境の値を入れる (026)、一致だけで `success` にする (040)。それぞれ対応する oracle が失敗すること。
 - 実機のリハーサル (Windows と Linux の 2 環境、実 repo の `base_commit`、凍結した表) は、本書の unit の範囲外とする。結果は L6 §8 の記録と Issue #2196 のコメントで残し、`L9-repository-placement-test-design.md` の CANDIDATE-PLACE-013 の実行として扱う。
 - Red → Green、対象回帰、typecheck、exact HEAD の CI、非著者 family の closing review は未実施。本書は docs のみの PR であり、実装を含まない。

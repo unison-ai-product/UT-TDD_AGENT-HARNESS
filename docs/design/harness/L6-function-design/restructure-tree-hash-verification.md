@@ -108,10 +108,10 @@ issue: 2238
 ## 5. 決定性の要件
 
 - **再実行の差分 0**: 同じ 3 つの入力 (`base_commit`、移動表、codemod の commit) で手順 4 をもう 1 回、別の一時 directory で実行し、期待 tree の SHA が 1 回目と一致する。roadmap 版 2.14 の「codemod を再実行して差分 0」は、この意味とする。06 §3.3 が方式にしないと定めた「変更後の tree で codemod を再実行して差分 0 を確かめる」ことは、ここに含まない。変更後の tree では移動元が既に存在せず、移動表の検証の規則 3 で止まる (入力が違う) ので、そもそも比較にならない。
-- **報告の bytes の一致**: 2 回の実行の検証の記録 (§8) は、bytes で一致する。記録に時刻・絶対 path・hostname・一時 directory の名前・commit の SHA (codemod が作った commit) を入れない。時刻は記録を置く commit と Issue のコメントが持つ。
-- **実行環境の差**: 期待 tree の SHA は、Windows と Linux、改行の設定 (`core.autocrlf=true` と `false`)、大文字と小文字を区別する file system と区別しない file system、列挙の順序の違いに依存しない。リハーサルは少なくとも 2 つの環境 (推奨は Windows と Linux、RP §4.1) で実行し、各環境の期待 tree の SHA を記録に残す。2 つが一致しなければ、`nondeterministic` で失敗とする。1 つの環境だけの実行は「部分成功」とし、「成功」と書かない。
+- **再生成結果の bytes の一致**: 各実行は、§8 の「再生成結果」(`result` 文書) と「環境の証跡」(`environments` の 1 entry) を別々に出す。比べるのは `result` 文書だけで、その正規 JSON (key は辞書順、LF、末尾に改行 1 つ) の bytes の sha256 を `result_sha256` とする。同じ 3 つの入力からは、再実行 (同じ環境の 2 回) でも、環境をまたぐ実行でも、`result_sha256` が一致しなければならない。環境の証跡 (OS、git と Node の version、`core.autocrlf`、`git status --porcelain` が空か) は環境ごとに違うのが正常なので、比べない。`result` 文書にも環境の証跡にも、時刻・絶対 path・hostname・一時 directory の名前・commit の SHA (codemod が作った commit) を入れない。時刻は記録を置く commit と Issue のコメントが持つ。
+- **実行環境の差**: 期待 tree の SHA は、Windows と Linux、改行の設定 (`core.autocrlf=true` と `false`)、大文字と小文字を区別する file system と区別しない file system、列挙の順序の違いに依存しない。リハーサルは少なくとも 2 つの環境 (推奨は Windows と Linux、RP §4.1) で実行し、各環境の `result_sha256` と環境の証跡を記録に残す。`result_sha256` が 1 つでも食い違えば、`nondeterministic` で失敗とする。1 つの環境だけの実行は「部分成功」とし、「成功」と書かない。
 - **並びの固定**: path の列挙・報告の並びは、path の bytes の昇順とする (codemod 契約 §8)。locale、`LC_ALL`、file system の列挙順に依存しない。
-- **version の固定**: 記録に git の version と Node の version を残す。version が違う環境でも、期待 tree の SHA は一致しなければならない。
+- **version の固定**: 環境の証跡に git の version と Node の version を残す。version が違う環境でも、`result_sha256` は一致しなければならない。
 
 ## 6. 失敗の出力と、不一致の見せ方
 
@@ -131,19 +131,29 @@ issue: 2238
 **不一致の差分の見せ方** (`tree_mismatch` のとき。目的は、codemod の対象外に混ざった変更の特定である):
 
 - 差分は `git diff-tree -r --raw --no-renames -z <期待 tree> <実際の tree>` から作る。tree の SHA どうしを直接比べるので、history と rename の検出に依存しない。
-- 差分の各 path を、codemod の報告 (codemod 契約 §8) から作る 2 つの集合に照らして分類する。M = 移動の `to` の集合 (`kind: dir` は、その下の追跡された file)。R = 書き換えた file の集合 (移動後の path で表す)。
+- 分類は、`diff-tree` の全 entry に、次の順序で最初に当たる 1 つの規則を適用する全域な関数とする。どの entry も、ちょうど 1 つの分類になり、「分類されない entry」は無い。記号は次のとおり: 期待側 E と実際の側 A は、その path の (mode, blob SHA)、無ければ「無」。種類は mode から決める (`100644`・`100755` = file、`120000` = symlink、`160000` = gitlink)。F = 移動の `from` の集合 (`kind: dir` は、その下の追跡された file。`base_commit` の path)。M = 移動の `to` の集合 (同様に file へ展開。移動後の path)。R = 書き換えた file の集合 (移動後の path で表す。codemod の報告 (codemod 契約 §8) から作る)。
 
-| 分類 | 条件 | 原因の候補 |
-|---|---|---|
-| `outside_codemod_scope` | path が M にも R にも入らず、期待 tree と実際の tree で違う (追加・削除・変更・種類の変更) | 手書きの変更。codemod の対象外に混ざった変更 |
-| `rewrite_content_mismatch` | path が R に入り、blob の SHA が違う。blob の差分を unified diff で添える | 解決表または codemod の version が、実際の head を作ったときと違う。または、書き換えた file に手書きの変更が混ざった |
-| `move_mismatch` | path が M に入り、片方にだけ存在する、または移動先が違う | 移動表が、実際の head を作ったときと違う。または、手書きの移動 |
-| `mode_only` | blob の SHA は同じで、mode だけが違う | 実行 bit の喪失など。多くは環境 (Windows の `core.fileMode`) |
-| `type_change` | file と symlink と gitlink の間の変化 | 手書きの変更 |
+| 順 | 条件 (前の規則に当たらなかった entry に適用) | 分類 | 原因の候補 |
+|---|---|---|---|
+| 1 | E と A が両方ある。種類が違う | `type_change` | 手書きの変更 |
+| 2 | E と A が両方ある。blob SHA が同じ (mode だけが違う) | `mode_only` | 実行 bit の喪失など。多くは環境 (Windows の `core.fileMode`) |
+| 3a | E と A が両方ある。種類が同じで blob SHA が違う。path が R に入る | `rewrite_content_mismatch` | 解決表または codemod の version が、実際の head を作ったときと違う。または、書き換えた file に手書きの変更が混ざった |
+| 3b | 同上。path が M に入り、R に入らない (移動しただけで書き換わらない file の中身が変わった) | `moved_content_mismatch` | 移動した file への手書きの変更。または、書き換えの対象のはずが対象から外れた (codemod の走査の違い) |
+| 3c | 同上。path が M にも R にも入らない (移動も書き換えもされない file の中身が変わった) | `outside_codemod_scope` | 手書きの変更。codemod の対象外に混ざった変更 |
+| 4a | E だけがある。path が M に入る (期待した移動先が実際の head に無い) | `move_mismatch` (`role: missing_destination`) | 移動表が、実際の head を作ったときと違う。または、手書きの移動 |
+| 4b | A だけがある。path が F に入る (移動元が実際の head に残っている) | `move_mismatch` (`role: source_remains`) | 同上。移動の取りこぼし |
+| 4c | A だけがある。path が F に入らない。かつ (mode, blob SHA) が同じ E だけの entry (4a) と対になる | `move_mismatch` (`role: unexpected_destination`) | 移動先を別の path にした手書きの移動。または、移動表が違う |
+| 4d | 上記以外の、A だけの entry (手書きで足された file) | `outside_codemod_scope` | 手書きの追加 |
+| 4e | 上記以外の、E だけの entry (移動先でも移動元でもない file が削除された) | `outside_codemod_scope` | 手書きの削除 |
 
-- `rewrite_content_mismatch` で、2 つの blob を CRLF を LF に直して比べて一致するときは、`eol_only: true` を付ける (`.gitattributes` の変換が原因の候補)。
+- 規則 3 と 4 は、順序で分けるので重ならない: 規則 3 は両側にある entry、規則 4 は片側にしか無い entry だけを扱う。規則 1・2 に当たらない両側の entry は、blob SHA が違うので、3a〜3c のどれかに必ず当たる (3c が残りを全部受ける)。片側だけの entry は 4a〜4e のどれかに必ず当たる (4d と 4e が残りを全部受ける)。
+- 規則 3 で mode も違うときは、3 の分類に `mode_also_differs: true` を付ける。
+- 規則 4c の対応づけは、(mode, blob SHA) が同じ A だけの entry と E だけの entry を、path の bytes の昇順に 1 対 1 で結ぶ。同じ blob の file が複数あるときも、昇順の並びで決定的に決まる。対にならなかった A だけの entry は 4d、対にならなかった E だけの entry のうち M に入るものは 4a、入らないものは 4e になる。
+- `type_change` と `mode_only` と `outside_codemod_scope` は、集計では「手書きの変更」の候補として併記する (下の原因の切り分け)。
+
+- 規則 3a〜3c で、2 つの blob を CRLF を LF に直して比べて一致するときは、`eol_only: true` を付ける (`.gitattributes` の変換が原因の候補)。
 - 差分の一覧は path の bytes の昇順で、各 path に分類、期待側と実際の側の `mode` と blob の SHA を持つ。件数は分類ごとに集計し、一覧が長いときも省略しない (記録の file に全件を書く。stderr には先頭の 50 件と件数を出す)。
-- 原因の切り分け (Issue #2238 受入 3) は、分類から次のように行う。`outside_codemod_scope` と `mode_only` と `type_change` が主なら「手書きの変更」、`move_mismatch` が主なら「移動表」、`rewrite_content_mismatch` が主なら「codemod または解決表」。複数にまたがるときは、分類ごとの件数を併記し、1 つに決めつけない。切り分けは、報告の分類を人が確認して記録する。
+- 原因の切り分け (Issue #2238 受入 3) は、分類から次のように行う。`outside_codemod_scope` と `moved_content_mismatch` と `mode_only` と `type_change` が主なら「手書きの変更」、`move_mismatch` が主なら「移動表」、`rewrite_content_mismatch` が主なら「codemod または解決表」。複数にまたがるときは、分類ごとの件数を併記し、1 つに決めつけない。切り分けは、報告の分類を人が確認して記録する。
 - 手書きの変更を、期待 tree の側に取り込んで揃える操作 (例外の許可リスト、解決表への「差を許す」entry) は作らない。揃えるなら、移動表・解決表・codemod の commit のどれかを改訂して、凍結し直す。
 
 ## 7. 一致の主張の範囲 (何を言わないか)
@@ -157,41 +167,43 @@ tree hash の一致が示すのは、「exact head の tree は、(`base_commit`
 ## 8. リハーサルの記録
 
 - 置き場: `docs/governance/candidates/v4-roadmap/migration/issue2238-tree-hash-rehearsal-<用途>.json`。`<用途>` は、使った移動表の用途の名前 (例: `rehearsal-canary16`) とする。移動表と同じ置き場にし、新しい directory を作らない。この領域は codemod の書き換えから除かれる (codemod 契約 §4)。記録の file は `base_commit` より後の commit に置き、期待 tree にも exact head の tree にも入らない。
+- 記録は 2 つの部分に分ける。**再生成結果** (`result`) は、同じ入力から必ず同じ bytes になる部分で、環境をまたいで比べる。**環境の証跡** (`environments`) は、環境ごとの測定値で、比べず、記録するだけにする (§5)。
+- 集約の入力は、環境ごとの実行 1 回の出力の集合 (1 つ以上) である。各出力は、`result` 文書 1 つと、環境の証跡 1 つ (`result_sha256` を含む) からなる。集約は (1) すべての `result` 文書の正規 JSON の bytes が一致することを確かめる (一致しなければ `nondeterministic`、exit 3)。(2) 一致した 1 つの `result` を記録に採る。(3) 環境の証跡を `os` の昇順で `environments` に並べる。(4) 独立した参照検査の結果 (`independent_checks`) を取り込む。(5) `verdict` を決める。
 - 記録の形 (契約候補。key は辞書順、LF、末尾に改行 1 つ。時刻・絶対 path・hostname を持たない):
 
 ```json
 {
   "schema_version": 1,
   "kind": "tree_hash_verification",
-  "inputs": {
-    "base_commit": "<40 桁>",
-    "move_table": { "path": "<repo 相対>", "sha256": "<64 桁>" },
-    "resolution_table": { "path": "<repo 相対>", "sha256": "<64 桁>" },
-    "codemod_commit": "<40 桁>",
-    "exact_head": "<40 桁>",
-    "object_format": "sha1"
-  },
   "result": {
+    "inputs": {
+      "base_commit": "<40 桁>",
+      "move_table": { "path": "<repo 相対>", "sha256": "<64 桁>" },
+      "resolution_table": { "path": "<repo 相対>", "sha256": "<64 桁>" },
+      "codemod_commit": "<40 桁>",
+      "exact_head": "<40 桁>",
+      "object_format": "sha1"
+    },
     "expected_tree": "<40 桁>",
     "actual_tree": "<40 桁>",
     "match": true,
     "rerun_expected_tree": "<40 桁>",
     "rerun_diff": 0,
-    "status_porcelain_empty": true
+    "mismatch": { "counts": {}, "entries": [] }
   },
+  "result_sha256": "<64 桁。result の正規 JSON の bytes の sha256>",
   "environments": [
-    { "os": "win32", "git": "<version>", "node": "<version>", "autocrlf": "true", "expected_tree": "<40 桁>" },
-    { "os": "linux", "git": "<version>", "node": "<version>", "autocrlf": "false", "expected_tree": "<40 桁>" }
+    { "os": "linux", "git": "<version>", "node": "<version>", "autocrlf": "false", "result_sha256": "<64 桁>", "status_porcelain_empty": true },
+    { "os": "win32", "git": "<version>", "node": "<version>", "autocrlf": "true", "result_sha256": "<64 桁>", "status_porcelain_empty": true }
   ],
-  "mismatch": { "counts": {}, "entries": [] },
   "independent_checks": { "1": "pass", "2": "pass", "3": "pass", "4": "pass", "5": "pass", "6": "pass", "7": "pass" },
   "verdict": "success"
 }
 ```
 
 - `verdict` は `success` / `partial` / `failure` のどれかで、§7 の定義に従う。`independent_checks` は codemod 契約 §9 の 1〜7 の結果で、各値は `pass` / `fail` / `not_run` とする。1 つでも `not_run` なら `success` にしない。
-- `mismatch.entries` は §6 の一覧で、一致のときは空にする。`rerun_diff` は、再実行の期待 tree が 1 回目と違った path の数ではなく、tree の SHA が違えば 1、同じなら 0 とする (SHA どうしの比較なので、path の数は持たない)。
-- 記録の作成も決定的とし、同じ入力から同じ bytes の記録を作る。環境ごとの `environments` の entry は、`os` の昇順で並べる。
+- `result.mismatch.entries` は §6 の一覧で、一致のときは空にする。`rerun_diff` は、再実行の期待 tree が 1 回目と違った path の数ではなく、tree の SHA が違えば 1、同じなら 0 とする (SHA どうしの比較なので、path の数は持たない)。
+- 環境をまたいで bytes が一致することを求めるのは `result` (と `result_sha256`) だけである。記録の file 全体は環境の証跡を含むので、環境の違う実行の間で一致を求めない。ただし、同じ集約の入力 (同じ `result` と同じ環境の証跡の集合) からは、同じ bytes の記録を作る。`status_porcelain_empty` が `false` の環境が 1 つでもあれば `checkout_dirty` (exit 2) とし、`success` にしない。
 - 記録の file を `main` に merge する PR と、Issue #2196 へのコメント (一致した hash、または不一致の差分と切り分けの結果) の両方で、結果を公開する。コメントには記録の file の sha256 を添える。
 
 ## 9. 実行の順序
