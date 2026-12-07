@@ -137,13 +137,21 @@ oracle ファミリは `U-AUTOFIX-*` (候補 ID `CANDIDATE-U-AUTOFIX-001`〜`028
 
 - Pre: 入力は repo 相対 path の列、各 blob の text、`.gitattributes` の行末規則、clean / dirty の判定、対象 sha と `HEAD`、mode。
 - Post: 書いた file はすべて §3 のクラス A、B、C の検証を満たす。stage、commit、他 file の書き換えは起きない。退避の hash を確認した時点までに入った他者の編集を失わせない (それより後の古いハンドルへの書き込みは §4 の 5 の限界)。同じ入力から同じ出力。
-- 限界: `git push --no-verify` と `core.hooksPath` 未設定では hook は動かない。ローカルは便利機能であり、本当の門は CI の `ut-tdd autofix --check` である (§8)。Biome の version が変わると整形結果が変わるので、`package.json` の固定 version (`2.4.15`) を使う。クラス C は Biome の safe 分類を信頼する (構文署名では証明しない)。型の整合は CI の typecheck が受け持つ。書く前の再確認と退避の間の窓は §4 の 5 のとおり。
+- 限界: `git push --no-verify` では hook は動かない。`core.hooksPath` が未設定でも動かないが、§8.1 のとおり `ut-tdd setup` が設定し、doctor が未設定を知らせる。ローカルは便利機能であり、本当の門は CI の `ut-tdd autofix --check` である (§8)。Biome の version が変わると整形結果が変わるので、`package.json` の固定 version (`2.4.15`) を使う。クラス C は Biome の safe 分類を信頼する (構文署名では証明しない)。型の整合は CI の typecheck が受け持つ。書く前の再確認と退避の間の窓は §4 の 5 のとおり。
 
 ## 8. 配線と段階
 
 - `scripts/git-hooks/pre-push` の改修: 既存の `collect_commits` は stdin を読み切るので、stdin を最初に 1 度だけ変数 (または一時 file) へ保持し、secret 検査と `ut-tdd autofix` の両方へ同じ内容を渡す。両方を実行し、どちらかが 0 以外なら 0 以外で終える (secret 検査の終了は autofix の実行を妨げない)。既存の「対象なしで先に exit 0」は、autofix の実行後に exit するよう改める。hook の許可 path は `src/lint/runtime-portability.ts` の `GIT_HOOK_*` に従い、新しい script file は足さない。
 - CI: `ut-tdd autofix --check --base <sha>` を 1 step 足す。**置き場は FR-064 の job 構造に従う**。本書は job 構造も step の置き場も決めない。決めるのは、どこに置いても結果の意味が §5 のとおりであることと、起点 (§4 の 1) だけである。
 - 段階 (`zero-trust-download-lint.md` §7 に倣う): (1) 契約 PR (本書と L7)、(2) Red PR (`tests/autofix-red.test.ts`、AC-100 (a)(b) を判定)、(3) Green PR (純関数 + adapter + CLI + pre-push 改修 + CI step)。
+
+### 8.1 hook の有効化と commit-msg (Issue #2074 の後続)
+
+tracked hook は `core.hooksPath` が `scripts/git-hooks` を指さないと動かない。実測 (2026-12-07) では local・global とも未設定で、未追跡の旧 `.git/hooks/*` (HELIX 世代) が代わりに動いていた。旧 commit-msg は git 既定の merge message (`Merge branch ...`) を拒否して手戻りを生んでいた。次の 3 点で塞ぐ。
+
+- 有効化: `ut-tdd setup` (dry-run でないとき) が、**信頼済みの harness checkout** に限り `git config --local core.hooksPath scripts/git-hooks` を設定する (`ensureTrackedHooksPath`、`src/git/hooks-path.ts`)。適用条件は 3 つすべて満たすこと: (1) `scripts/git-hooks` がディレクトリである (通常ファイルや不在は対象外)、(2) `git ls-files --error-unmatch scripts/git-hooks/pre-push` が成功する (git が追跡している。未追跡 directory は対象外)、(3) `git rev-parse --show-toplevel` が setup 対象の root と一致する (入れ子 root で親 repo の設定を書き換えない)。**既存の `core.hooksPath` が別の値なら上書きしない** (local・global を問わず、未設定のときだけ設定する)。見送った場合は setup の notice に理由を出し、doctor の `git-hooks-path` advisory がその状態を伝える。local config は worktree 間で共有されるので、主 checkout で 1 度設定すれば `git worktree add` で作る worktree にも効く。global config と `.git/hooks` は書き換えない。持たない repo (consumer) では何もしない。
+- 検査: doctor の `git-hooks-path` (`checkGitHooksPath`、`src/doctor/runtime-surface.ts`) が、設定が `scripts/git-hooks` (相対、または同じ場所の絶対 path) を指すかを報告する。**advisory** であり、未設定でも `ok` は true のまま (CI の fresh checkout は未設定で、hook は CI の門ではない。本当の門は §8 の `--check`)。
+- commit-msg: tracked の `scripts/git-hooks/commit-msg` が 1 行目を Conventional Commits (`feat|fix|docs|style|refactor|perf|test|chore|ci|build|revert`、scope と `!` は任意) で検査する。git が自動で作る `Merge `、`Revert "`、`fixup! `、`squash! `、`amend! ` で始まる行は通す。それ以外の規則 (本文、長さ、footer) は `CLAUDE.md` が要求していないので検査しない。
 
 ## 9. 論点の決定と未決
 
