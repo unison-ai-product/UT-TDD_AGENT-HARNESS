@@ -243,7 +243,12 @@ export async function fetchRoadmapNextInput(
   );
   if (!derived.ok) throw new Error("roadmap next: stage members are unavailable");
   const members: StageMembers = {};
-  for (const stage of derived.stages) members[stage.id] = stage.members ?? [];
+  for (const stage of derived.stages) {
+    // L6 §8.2 の 2: members = null は空にせず取得の失敗とする (fresh の結果や snapshot にしない)。
+    if (stage.members === null)
+      throw new Error(`roadmap next: members of ${stage.id} are unavailable`);
+    members[stage.id] = stage.members;
+  }
   const entryStatus: Record<string, EntryStatus> = {};
   const stageById = (id: string) => roadmap.stages.find((s) => s.id === id);
   for (const stage of roadmap.stages) {

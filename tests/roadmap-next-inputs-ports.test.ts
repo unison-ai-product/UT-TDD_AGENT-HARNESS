@@ -2,7 +2,7 @@
  * issue #2125 Green: 取得の層の接続 (L6 `roadmap-next.md` §8.2 の 2・3・5)。
  * L7 の 031 (`deriveStageMembers` と孤児の取得元)、028 (実の `formatStallLines`)、029 の実 command。
  */
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { detectStalls, formatStallLines } from "../src/handover/stall-detection.ts";
@@ -10,8 +10,22 @@ import type { StallLoadPorts } from "../src/handover/stall-load.ts";
 import { evaluateStageEntry, renderRoadmapNext } from "../src/roadmap/next.ts";
 import { createEntryCommandRunner, loadRoadmapNext } from "../src/roadmap/next-inputs.ts";
 import { deriveStageMembers } from "../src/roadmap/remote.ts";
-import { type FakeRepo, NOW, ports, STAGE_PARENTS } from "./support/roadmap-next-inputs-fake.ts";
-import { makeProject, SNAPSHOT_PATH } from "./support/roadmap-next-red-fixture.ts";
+import {
+  baseSpecs,
+  cliRoadmap,
+  type FakeRepo,
+  FETCHED_AT,
+  NOW,
+  ports,
+  STAGE_PARENTS,
+  snapshotText,
+} from "./support/roadmap-next-inputs-fake.ts";
+import {
+  makeInput,
+  makeProject,
+  SNAPSHOT_PATH,
+  writeProjectFile,
+} from "./support/roadmap-next-red-fixture.ts";
 import { NOW as STALL_NOW } from "./support/stall-detection-fixture.ts";
 import { allKinds } from "./support/stall-detection-scenarios.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
@@ -147,6 +161,122 @@ describe("issue #2125 Green: 取得の層の接続 (deriveStageMembers・FR-083�
       expect(evaluateStageEntry(stage(["ut-tdd-no-such-binary-2125"]), deps)).toBe("unknown");
     } finally {
       removeTestTree(ctx.dir);
+    }
+  });
+  it("CANDIDATE-U-RMNEXT-031 (取得の失敗): derive の ok = false / members = null は stale 再生か unavailable で、snapshot を上書きしない", async () => {
+    const repo: FakeRepo = {
+      issues: [...STAGE_PARENTS, { number: 301, parent: 900, labels: ["lane:claude"] }],
+    };
+    const failures: Array<typeof deriveStageMembers> = [
+      async (roadmap, source) => ({ ...(await deriveStageMembers(roadmap, source)), ok: false }),
+      async (roadmap, source) => {
+        const out = await deriveStageMembers(roadmap, source);
+        return {
+          ok: true,
+          stages: out.stages.map((s) => (s.id === "S01" ? { ...s, members: null } : s)),
+        };
+      },
+    ];
+    const cachedText = snapshotText(makeInput(baseSpecs(), { roadmap: cliRoadmap() }));
+    for (const derive of failures) {
+      // (1) 既存の snapshot あり → stale 再生 (#102)、file はバイト列が同じ
+      const withCache = makeProject();
+      try {
+        writeProjectFile(withCache.dir, SNAPSHOT_PATH, cachedText);
+        const result = await loadRoadmapNext(ports(withCache.dir, repo, [], { derive }), {
+          lane: "claude",
+          nowMs: NOW,
+        });
+        expect(result.outcome).toBe("selected");
+        expect(result.selected?.number).toBe(102);
+        expect(result.source).toEqual({ fetchedAt: FETCHED_AT, stale: true });
+        expect(result.stalls).toEqual([]);
+        expect(readFileSync(join(withCache.dir, SNAPSHOT_PATH), "utf8")).toBe(cachedText);
+      } finally {
+        removeTestTree(withCache.dir);
+      }
+      // (2) snapshot なし → unavailable、file を作らない
+      const noCache = makeProject();
+      try {
+        const result = await loadRoadmapNext(ports(noCache.dir, repo, [], { derive }), {
+          lane: "claude",
+          nowMs: NOW,
+        });
+        expect(result.outcome).toBe("unavailable");
+        expect(existsSync(join(noCache.dir, SNAPSHOT_PATH))).toBe(false);
+      } finally {
+        removeTestTree(noCache.dir);
+      }
+    }
+  });
+
+  it("CANDIDATE-U-RMNEXT-028 (境界): FR-083 の stale は null、予算の残り 0 は呼ばずに null、timeout は min(要求, 残り)", async () => {
+    const { prs, issues, reviewRequests, reviewReceipts } = allKinds();
+    const repo: FakeRepo = {
+      issues: [...STAGE_PARENTS, { number: 301, parent: 900, labels: ["lane:claude"] }],
+    };
+    // (a) FR-083 の取得は失敗し、FR-083 自身のキャッシュが stale を返す → null、snapshot の stalls も null
+    const staleCtx = makeProject();
+    try {
+      const result = await loadRoadmapNext(
+        ports(staleCtx.dir, repo, [], {
+          clock: () => STALL_NOW,
+          stallPorts: {
+            fetchGithub: () => {
+              throw new Error("down");
+            },
+            readReviewRecords: () => ({ reviewRequests, reviewReceipts }),
+            readCache: () => ({
+              fetchedAt: new Date(STALL_NOW - 60_000).toISOString(),
+              github: { prs, issues },
+            }),
+            writeCache: () => undefined,
+          },
+        }),
+        { lane: "claude", nowMs: STALL_NOW },
+      );
+      expect(result.source.stale).toBe(false);
+      expect(result.stalls).toBeNull();
+      const saved = JSON.parse(readFileSync(join(staleCtx.dir, SNAPSHOT_PATH), "utf8"));
+      expect(saved.stalls).toBeNull();
+    } finally {
+      removeTestTree(staleCtx.dir);
+    }
+    // (b)(c) 最後の GraphQL の後 (derive の中) で時計を進め、取得の予算の残りを 0 / 1000 ms にする
+    for (const [left, expectedTimeouts] of [
+      [0, []],
+      [1000, [1000]],
+    ] as const) {
+      let now = NOW;
+      const timeouts: number[] = [];
+      const ctx = makeProject();
+      try {
+        const result = await loadRoadmapNext(
+          ports(ctx.dir, repo, [], {
+            clock: () => now,
+            derive: async (roadmap, source) => {
+              now = NOW + 10_000 - left;
+              return deriveStageMembers(roadmap, source);
+            },
+            stallPorts: {
+              fetchGithub: (timeoutMs) => {
+                timeouts.push(timeoutMs);
+                return { prs, issues };
+              },
+              readReviewRecords: () => ({ reviewRequests, reviewReceipts }),
+              readCache: () => undefined,
+              writeCache: () => undefined,
+            },
+          }),
+          { lane: "claude", nowMs: NOW },
+        );
+        expect(result.source.stale).toBe(false);
+        expect(timeouts).toEqual([...expectedTimeouts]);
+        if (left === 0) expect(result.stalls).toBeNull();
+        else expect(result.stalls).not.toBeNull();
+      } finally {
+        removeTestTree(ctx.dir);
+      }
     }
   });
 });
