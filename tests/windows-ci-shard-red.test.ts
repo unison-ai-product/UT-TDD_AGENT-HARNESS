@@ -156,7 +156,7 @@ describe("Issue #1063 Windows leg 3 shard contract (登録 + Red)", () => {
     // 集約 job は always() を保ち、手動 cancel の run も Red で終わる。
     expect(String(job(compliantWorkflow(), "harness-check").if)).toContain("always()");
     // 旧表記 (always() &&) は、重い単位では受け入れない。
-    for (const name of ["harness-check-linux", "harness-check-windows"]) {
+    for (const name of heavy) {
       const reasons = addedReasons(
         mutated((w) => {
           const target = job(w, name);
