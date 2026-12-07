@@ -6,7 +6,7 @@ artifact_type: test_design
 pair_artifact: docs/design/harness/L6-function-design/
 parent_doc: docs/design/harness/L6-function-design/snapshot-runner-lock.md
 status: confirmed
-updated: 2026-12-02
+updated: 2026-12-07
 issue: 1665
 ---
 
@@ -30,6 +30,8 @@ issue: 1665
 
 - **block A (純関数)**: `resolveSnapshotLockMode` / `parseSnapshotLockWaitMs` / `presenceFromKill` / `interpretSnapshotLockRead` / `classifySnapshotLockClaim` / `decideSnapshotLockStep` / `identityProbeDue` / `snapshotStageEnv` / `snapshotLockDir` を直接呼ぶ。ファイル・環境変数・時刻・実 process を使わない。入力は設計 §11 の型を手で組み、最小の完備な入力を基準に 1 点だけ変える。
 - **block B (取得と解放の手順)**: `acquireSnapshotLock` と解放を、ファイル操作を記録する偽の io (操作名と path を順に記録し、ファイルの中身を map で持つ) と、`presence` / `observeIdentity` / `now` / `sleep` / `write` の stub で呼ぶ。**`resolveMode` / `interpretRead` / `classify` / `decide` は stub にする** (純関数の変異が block B に漏れないようにするため)。`interpretRead` の stub は「text は JSON.parse して ok (失敗は unavailable `malformed`)、error は code が `ENOENT` なら absent、それ以外は unavailable (reason は code)」に固定する。`decide` の stub は「現在の世代が無いか `free` か `stale` なら次の世代の `attempt`、`live` なら待った時間が上限に届くまで `wait`、届いたら `give_up`」に固定する。env は `{}` (CI も token も無い) を基準にし、lock dir の期待値は `snapshotLockDir(tmpRoot)` から計算する。016 だけは link の排他を実物で確かめるため、`mkdtemp` で作った一時 dir の実 fs を使い、`link` だけを step hook 付きの包み (下記) にする。偽の io の `readdir` は `queue/` の一覧にだけ答える (世代の判定に readdir を使わない、設計 I12)。hint は、明記したケース以外では無い (`ENOENT`)。`repoRoot` は 025 以外で `tmpRoot` と同じ値にする (lock dir を checkout から決める変異 M51 が 025 にだけ効くようにするため)。世代ファイルの作成の失敗を注入するときは、その path への作成の操作 (link のほか、writeFile / rename で作る実装でも同じ) に掛ける (作成の操作を差し替える変異 M33 が 016 にだけ効くようにするため)。
+- U-SNAPLOCK-023 の Windows observer boundary fixture は fake lock I/O とは独立にし、Windows process lookup / `StartTime` read / PowerShell launch-and-output の境界で結果を注入できる seam (または同等の抽出した classifier) を使う。`GetProcessById(pid)` の呼び出し自体が PID 不在を示す `ArgumentException` を投げたケースだけが `null`。lookup の access denied、lookup 後の `StartTime` read の全ての失敗 (例外型が `ArgumentException` の場合を含む)、PowerShell の launch error / timeout / nonzero exit、malformed stdout は全て `"query_failed"`。これらの `"query_failed"` を presence `true` で `classifySnapshotLockClaim` に渡すと K4 により `live` (U-SNAPLOCK-006)。この fixture は lock directory / queue を使わない。
+- U-SNAPLOCK-023 の Windows identity port compatibility subcase は、この fake I/O harness とは独立する。現在の test process PID の実 token を、`SystemRoot` から組み立てた絶対 PowerShell path を使う同じ PID への独立した CIM `CreationDate` query (旧方式) と byte-for-byte 比較し、repeat observation でも同値であること、および Node の PATH から `powershell.exe` を外しても observer が動作することを確認する。PATH は test の `finally` で復元する。この subcase は lock directory / queue を使わず、snapshot FIFO も実行しない。
 - **step hook** (016 / 031 で使う): io は、操作 (名前・path・何回目か) ごとに 1 回だけ走る callback を登録できる。callback は操作の**前**に走り、fs の中身 (016 は実 fs、それ以外は偽の fs の map) を書き換えてよい。これにより「取得者が判定の後・link の前で任意の時間止まり、その間に他者が何世代も進む」状況を、実時間や thread を使わずに決定的に作る。callback は例外を投げて、その操作の失敗 (code つき) を注入することもできる。
 - **block C (入口の関数)**: `runSnapshotRunnerMain(argv, env, deps)` を、`acquire` / `release` / `run` / `parseWaitMs` / `stageEnv` / `write` の stub と `getuid` の注入で呼び、呼び出しの順序と終了コードと stderr を観測する。
 - **block D (テストの衛生)**: `tests/support/` の `ownSnapshotRootEntries(names, pid)` を直接呼ぶ。
@@ -67,7 +69,7 @@ issue: 1665
 | `U-SNAPLOCK-019` | 自分の queue entry の公開と後始末 | maxWait 4000 で (a) current が live (stub) のまま上限に届く (b) current が無く取得する (c) current が無く、手順 4 の `gen-1.json` の作成 (link) が `EPERM` を投げる | 3 つとも、偽の io の操作の記録に、自分の `queue/<自分の lockId>.json` を作る操作 (rename の移動先、または writeFile の path) が 1 回以上あり、かつ終了時にその path が無い。**観測するのは自分の queue entry の公開の有無と終了時の有無だけで、結果の種類 (busy / acquired / unavailable) は検査しない** (結果の種類は (a) が 015、(b) が 020、(c) が 018 の観測である)。上限が正なので 3 つとも手順 2 で公開する (手順書 §2.2 手順 2・5、§6)。「公開が 1 回以上」を足したのは、queue を作らない stub でも「終了時に無い」が成り立ち、全件 `it.fails` の Red にならないためである (r1b の FLAG) |
 | `U-SNAPLOCK-020` | stale の世代の置き換えと、消さないこと | `gen-1`〜`gen-3` と `released-1`・`released-2` が在り、世代 3 は `classify` の stub で `stale`、待っている者なし | acquired で世代 4。取得の全体 (walk から hint の書き込みまで) で、**操作の時点で偽の fs に既に在る** `gen-*` と `released-*` への書き込み系の操作が 0 回で、`gen-1`〜`gen-3` と `released-1`・`released-2` は残り、中身も開始時のままである。数える操作は unlink、rename の移動元、rename の移動先 (置き換え)、writeFile の path の 4 つで、rename は**移動元と移動先の両方**を見る。操作の前に無い path (新しい世代 `gen-4.json` を含む) への作成は数えない。新しい世代の path を link 以外で作ること、競合者の記録を上書きすることは 016 の観測である (手順書 §2.2、§2.4、I2、境界は §4.2) |
 | `U-SNAPLOCK-021` | 待っている者の記録 | current は live (stub)。queue に S (`classify` の stub は `stale`) と L (`live`)。maxWait 4000 | 終了時に S の記録は消え、L の記録は残る (§6) |
-| `U-SNAPLOCK-023` | 自分の identity | `observeIdentity(自分の pid)` が (a) `"query_failed"` (b) null (c) startToken null の identity | 各々 `{ kind: "unavailable" }` で、書き込み系の操作が 0 回 (手順書 §2.2 手順 1、I4) |
+| `U-SNAPLOCK-023` | 自分の identity と Windows observer 境界 | `observeIdentity(自分の pid)` が (a) `"query_failed"` (b) null (c) startToken null の identity。Windows boundary fixture が (d) `GetProcessById` 呼び出しの `ArgumentException` (PID 不在) (e) `GetProcessById` access denied (f) 成功した lookup 後の `StartTime` getter failure (g) PowerShell launch error (h) timeout (i) nonzero exit (j) malformed stdout を返す | (a) `{ kind: "unavailable", reason: "query_failed" }`、(b)(c) `{ kind: "unavailable", reason: "identity_unavailable" }` で、いずれも書き込み系の操作が 0 回。(d) は `null`、(e)〜(j) は全て `"query_failed"` とし、presence `true` で分類した結果は全て `live` (K4、U-SNAPLOCK-006)。Windows の実 observer は旧 CIM と byte-for-byte 同じ non-empty token を返し、repeat observation でも一致し、PowerShell の absolute path を使って PATH lookup に依存しない (設計 §14 item 4、手順書 §2.2 手順 1・§3.2 K4、I4) |
 | `U-SNAPLOCK-024` | 待っている間の行 | 時計を注入する。current は世代 1 が live で、130,000 ms 後に `released-1` が現れる。maxWait 600000 | `waiting` 1 行、`still-waiting` 2 行 (60,000 ms と 120,000 ms)、`acquired` 1 行の計 4 行だけ (§9、I10) |
 | `U-SNAPLOCK-025` | 範囲 | 同じ tmpRoot で repoRoot が違う 2 回の取得。1 回目は取得して解放しない。テストは 1 回目の後に hint を消す (hint の変異が 025 に効かないようにするため)。2 回目は maxWait 0 で、`classify` の stub は 1 回目の記録を `live` とする | 2 回目は busy で、holder の lockId が 1 回目のもの (§4、I8) |
 | `U-SNAPLOCK-031` | 記録の読み取りの境界 (r1 の FLAG 2) | `gen-1.json` (他者の記録) が在り `released-1` は無い。link はどの番号にも成功する (偽の io)。maxWait 0 で (a) `gen-1.json` の readFile が `EACCES` を投げる (b) 同じく `EIO` (c) `gen-1.json` の中身が `"{"`。(d) maxWait 4000、`classify` の stub は `live`。step hook で、2 回目の walk の `gen-1.json` の readFile の直前に `gen-1.json` を偽の fs から消す (e) `gen-1.json` は無く、maxWait 4000 で待っている者 W の `queue/W.json` の readFile が `EACCES` を投げる | (a)(b)(c) unavailable で reason が `EACCES` / `EIO` / `malformed`、`gen-2.json` への link が 0 回、`classify` の stub の呼び出しが 0 回。(d) unavailable で reason `generation_missing`、link が 0 回。(e) unavailable で reason `EACCES`、`gen-1.json` への link が 0 回 (手順書 §3.1、§3.3、I11) |
@@ -103,7 +105,7 @@ issue: 1665
 
 正しい実装を基準に、規則を 1 か所だけ壊した変異を先に列挙した。表の ● はその変異で落ちる oracle、・ は落ちない oracle である。各行の ● はちょうど 1 つで、各列の ● は 1 つ以上である (表の下の検出数)。表は §4.5 の手順で機械的に数えて確かめた。
 
-**block をまたいで検出が重ならない理由**: block A の oracle は純関数だけを呼ぶので、block B〜D の変異 (取得の手順・entrypoint・helper) は結果を変えない。block B の oracle は `resolveMode` / `interpretRead` / `classify` / `decide` を stub にし、env に CI も token も持たず、lock dir の期待値を `snapshotLockDir` から計算するので、block A の変異は結果を変えない (M25 / M26 の観測の間隔も、block B は 014 と 023 以外で観測の回数を検査せず、014 は観測しない経路、023 は自分の identity を間隔に依らず 1 回観測する経路である)。block C の oracle は `acquire` / `release` / `run` / `parseWaitMs` / `stageEnv` を stub にするので、block A と B の変異は結果を変えない。block D は helper だけを呼ぶ。
+**block をまたいで検出が重ならない理由**: block A の oracle は純関数だけを呼ぶので、block B〜D の変異 (取得の手順・entrypoint・helper) は結果を変えない。block B の oracle は `resolveMode` / `interpretRead` / `classify` / `decide` を stub にし、env に CI も token も持たず、lock dir の期待値を `snapshotLockDir` から計算するので、block A の変異は結果を変えない (M25 / M26 の観測の間隔も、block B は 014 と 023 以外で観測の回数を検査せず、014 は観測しない経路、023 の acquisition subcase は自分の identity を間隔に依らず 1 回観測する経路である)。U-SNAPLOCK-023 の Windows observer boundary fixture は fake-I/O mutation model の fixture ではなく、M79 がその boundary mapping だけを変える。独立 Windows identity-port compatibility subcase は lock acquisition oracle や fake-I/O mutation model に含めず、process identity contract の integration regression check として実行する。block C の oracle は `acquire` / `release` / `run` / `parseWaitMs` / `stageEnv` を stub にするので、block A と B の変異は結果を変えない。block D は helper だけを呼ぶ。
 
 ### 4.1 block A (純関数)
 
@@ -177,7 +179,9 @@ block A の中で重ならない理由: 分類の規則は K1 (presence) → K2 
 | M58 | 数として解釈できない hint で unavailable で終える | ・ | ・ | ・ | ・ | ・ | ・ | ・ | ・ | ・ | ・ | ・ | ・ | ● |
 | M59 | 取得の後に hint を書かない | ・ | ・ | ・ | ・ | ・ | ・ | ・ | ・ | ・ | ・ | ・ | ・ | ● |
 | M70 | 待つ場合 (上限が正) でも自分の queue entry を公開しない | ・ | ・ | ・ | ・ | ・ | ● | ・ | ・ | ・ | ・ | ・ | ・ | ・ |
-| 検出数 | | 2 | 1 | 2 | 3 | 3 | 4 | 2 | 2 | 1 | 2 | 1 | 3 | 5 |
+| M78 | 自分の観測が `"query_failed"` のとき固定 reason `query_failed` を `identity_unavailable` に潰す | ・ | ・ | ・ | ・ | ・ | ・ | ・ | ・ | ● | ・ | ・ | ・ | ・ |
+| M79 | Windows の `StartTime` getter failure を PID 不在 (`null`) とする | ・ | ・ | ・ | ・ | ・ | ・ | ・ | ・ | ● | ・ | ・ | ・ | ・ |
+| 検出数 | | 2 | 1 | 2 | 3 | 3 | 4 | 2 | 2 | 3 | 2 | 1 | 3 | 5 |
 
 block B の中で重ならない理由: 各 oracle は自分の対象の観測だけを検査する。
 
@@ -195,6 +199,8 @@ block B の中で重ならない理由: 各 oracle は自分の対象の観測�
 - M51 (lock dir を checkout から決める) は、025 以外は `repoRoot` が `tmpRoot` と同じなので結果を変えない。
 - M55 (hint の次の番号への直接の link) は、025 では 1 回目の後に hint を消すので効かない。
 - 015 以外の oracle は、記録の `acquiredAt` を開始時の now にし、偽の時計で 130,000 ms 以内に終わるので M32 が効かない。014 は取得の手順に入らない。
+- M78 は self identity の query failure の安全な診断分類だけを変えるので U-SNAPLOCK-023 だけが検出する。Windows の independent observer compatibility subcase は fake-I/O mutation model に含めない。
+- M79 は PID lookup 後の `StartTime` getter failure だけを誤って absent に変えるので、Windows observer boundary fixture を持つ U-SNAPLOCK-023 だけが検出する。U-SNAPLOCK-006 は `query_failed` が与えられた後の K4 を検査し、観測 boundary の mapping は検査しない。
 
 ### 4.3 block C (入口の関数)
 
@@ -243,7 +249,7 @@ block E の中で重ならない理由: 033 は純関数だけを呼ぶので、
 
 2026-11-17 (r1b の契約改訂) に、019・020・016 の文面どおりの観測 (019 は公開の記録と終了時の有無、020 は既存の履歴に作用する操作の数え方、016 は `EEXIST` と他者の記録の中身) を模した使い捨ての script で確かめた結果は次のとおりである。正しい実装では 3 件とも落ちず、M33 は 016 だけ、M45 の (a) (c) は 020 だけ、M70 と M41 は 019 だけが落ち、queue を作らない stub では 019 の観測が成り立たない (Red になる)。M70 は表の置き場が 4.2 だが番号は最後なので、番号の連続・重複なしは表の順でなく番号の集合で数える。
 
-あわせて、4.1〜4.4 の表を次の規則で数える: 行頭が `| M` の行を変異の行とし、その行の ● の数がちょうど 1 であること、表の見出しの oracle の列ごとに ● が 1 つ以上あること、変異の番号が `M01` から連続して重複しないこと、表の下の「検出数」の行が数えた値と一致すること。2026-11-16 (r2 の是正の後) に本書へ適用した結果は、変異 69 件・oracle 30 件 (退役した 022 と 030 を除く) で、違反は 0 件だった (結果の全文は PR #1685 の是正コメント)。
+あわせて、4.1〜4.4 の表を次の規則で数える: 行頭が `| M` の行を変異の行とし、その行の ● の数がちょうど 1 であること、表の見出しの oracle の列ごとに ● が 1 つ以上あること、変異の番号が `M01` から連続して重複しないこと、表の下の「検出数」の行が数えた値と一致すること。2026-11-16 (r2 の是正の後) に本書へ適用した結果は、変異 69 件・oracle 30 件 (退役した 022 と 030 を除く) で、違反は 0 件だった (結果の全文は PR #1685 の是正コメント)。本改訂で M78 / M79 を追加したため、既存の 69 件の model result はこれらの行を含まない。pair-freeze 前に M78 / M79 と更新後の検出数を同じ機械確認へ加える。
 
 ## 5. 受け入れの実測 (oracle ではない)
 
@@ -264,8 +270,9 @@ block E の中で重ならない理由: 033 は純関数だけを呼ぶので、
 - 方式の理由: 別のテストファイルは別 worker で並行に走り、同じ OS の一時ディレクトリへ `ut-tdd-vitest-*` を作る。`<pid>-<ms>` で決まる runner の snapshot dir も衝突する。専用ルートへ切り替えれば、観測も衝突も自分のテストの中だけで決まる。
 - 050 の観測の境界: `usePrivateTmpdir()` が返す専用ルートだけを見る。`runSnapshotTests` が uid=0 で例外を投げた後、そのルートの `readdirSync` が空であることを確かめる (snapshot の副作用が 0)。共有の `os.tmpdir()` 全体は見ない。期待値 (副作用なし) は変えない。051 も同じ専用ルートの下で動かす (存在しない repo root はその下に置く)。
 - candidate の cleanup と `onTestFinished` の順序: `verifySnapshotCandidate` (`tests/support/snapshot-candidate.ts`) は action の前に `usePrivateTmpdir()` を呼ぶ。candidate の `cleanup()` は `verifySnapshotCandidate` の内側で、action の後に呼ぶ。環境変数の復元と専用ルートの削除は `onTestFinished` で行い、test 本体 (`verifySnapshotCandidate` を含む) が終わった後に走る。そのため、cleanup は専用ルートがまだ在る間に走り、復元と削除はその後になる。失敗時にも `onTestFinished` は走る。
+- M78 / M79 (2026-12-07) は U-SNAPLOCK-023 の固定 query failure reason と Windows observer failure boundary を検査する。既存の block E の M71〜M77 より後の番号だが、対象 oracle の block B に追加している。更新後の変異表は pair-freeze 前に機械確認する。
 - 既存の runner の oracle (`tests/vitest-snapshot-runner.test.ts`、`tests/snapshot-runner-argv-candidates.test.ts`、`tests/global-setup-fence.test.ts`、`tests/windows-ci-single-snapshot.test.ts`) の期待値は変えない。CI では `skip_ci`、runner の下では `nested` になり、どちらも子 process を起動しないので、clone より前の spawn の列 (U-SNAPARG の互換の検査) は変わらない。変える必要が出たら設計の改訂へ戻る。
-- 変異の ID (`M01`〜`M70`) は本書の中だけの番号であり、oracle の ID ではない。
+- 変異の ID (`M01`〜`M79`) は本書の中だけの番号であり、oracle の ID ではない。
 - r1b (#1712 の FLAG への契約改訂、2026-11-17): 019 の観測を「queue entry の公開の有無と終了時の有無」へ広げ (M70 を追加)、020 と 016 の境界 (rename の移動元と移動先の数え方、M33 と M45 の (c)) を定め、Red を Red 1 と Red 2 に分けた (§1、設計 §14)。019 の旧観測は、全件 `it.fails` の Red にならない (stub でも成り立つ) ため置き換えた。
 - 候補 ID の 030 / 031 は r1 の review の後に、032 は r2 の review の後に足した。番号は block の順でなく追加の順で、029 (block D) の後に続く。
 - r2 で退役した候補: 022 (整理) と 030 (検証の一覧)。設計から性質ごと無くなったので、表の列からも外した。番号は再利用しない。016 は「既存の世代ファイルを上書きしない」という性質を保ったまま、r2 の FLAG の interleaving (止まっていた取得者の link が、消えない後の番号で `EEXIST` になる) を加えた。020 は、取得の全体で何も消さないことを検査するように広げた。
