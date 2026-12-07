@@ -1671,9 +1671,16 @@ Cursor / Google Antigravity / GitHub Copilot などは、Claude Code / Codex と
 | adapter | 検出例 | 連携 level | 方針 |
 |---------|--------|------------|------|
 | `cursor` | `cursor` CLI / Cursor config / VSCode 系拡張 | detect / status / prompt handoff / CLI task | CLI が利用可能なら task 実行 adapter を提供。無い場合は検出のみ |
-| `antigravity` | `antigravity` CLI / Antigravity config | detect / status / CLI task / hosted runtime | CLI が利用可能なら background agent 実行候補。Claude Code を内部呼び出しできる場合は `hosted_runtimes` に記録し、仕様変更が速いため fail-open で扱う |
+| `antigravity` | `agy` CLI (`~/.gemini/bin/agy.exe`、Windows では既定で PATH 外) / Antigravity config | detect / status / CLI task / hosted runtime | CLI 名は `antigravity` ではなく実バイナリ `agy`。検出は PATH 上の `agy` と `~/.gemini/bin/agy[.exe]` の両方を探す。CLI が利用可能なら background agent 実行候補。Claude Code を内部呼び出しできる場合は `hosted_runtimes` に記録し、仕様変更が速いため fail-open で扱う。hybrid の計数対象外、review family は `claude` / `codex` のまま不変 |
 | `copilot` | `gh copilot` / `github.copilot` extension | detect / status / prompt assist | `gh copilot` が preview のため、自動実装主体ではなく assist adapter として扱う |
 | `other` | user-defined adapter config | detect / status | `.ut-tdd/adapters/*.yaml` で拡張可能 |
+
+#### Antigravity (`agy`) の位置づけと実測 (Issue #2275、親 #2274)
+
+- **検出**: CLI は `agy` (Windows では `~/.gemini/bin/agy.exe`)。既定では PATH に無いため、PATH 検索に加えて `~/.gemini/bin/agy[.exe]` を明示的に探す。不在・未ログインでも `doctor` / `status` / `gate` は fail しない (fail-open)。
+- **consumer 規約との切り分け**: Antigravity を設計 lane として運用する consumer repo の規約 (Issue ラベル `lane:antigravity`、返信は Issue comment、`AGENTS.md` / `.agents/rules`) は **consumer 側の運用規約** であり、harness の製品ルールではない。harness は adapter の検出・status 表示・安全な task 委譲までを担い、lane 名や返信経路を要件として強制しない。
+- **hybrid / review family**: Antigravity は hybrid の runtime 計数に加算しない。review family は `claude` / `codex` の 2 値のまま変更しない。Antigravity を reviewer として使うかは別 Issue (#2279) で決定するまで扱わない。
+- **実測 (2026-12-07、agy 1.5.25、TTY なし実行)**: `agy --version` / `agy --help` / `agy -p` はいずれも出力なしで、120 秒で timeout した (#2277 コメント)。このため `callable` 以上の probe は、TTY なしの非対話実行では成立しない前提で設計し、timeout 時は `detected` に留めて fail-open で扱う。
 
 adapter 結果は `.ut-tdd/state/tool-adapters.json` に generated state として保存する。`ut-tdd adapter list --json` は adapter name、probe_status、version、capabilities、missing、hosted_runtimes、stability (`stable` / `preview` / `experimental`)、integration_level、safe_commands を返す。
 
@@ -1686,7 +1693,7 @@ adapter は「存在する」と「harness から連携できる」を分けて�
 | integration_level | 意味 | 代表 probe |
 |-------------------|------|------------|
 | `not-installed` | ツール本体が見つからない | command / app path / extension scan が全て不一致 |
-| `detected` | インストールまたは拡張は見つかった | `cursor` / `antigravity` / `gh` / extension ID の存在 |
+| `detected` | インストールまたは拡張は見つかった | `cursor` / `agy` / `gh` / extension ID の存在 |
 | `configured` | project-local または user config を読める | settings / auth / adapter yaml を検出 |
 | `callable` | CLI help / version が exit 0 | `<tool> --version` / `<tool> --help` / `gh copilot --help` |
 | `task-capable` | harness から安全な task / prompt handoff を開始できる | safe command allowlist に一致し、dry-run が通る |
