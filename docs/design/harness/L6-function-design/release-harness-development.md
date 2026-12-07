@@ -10,13 +10,13 @@ next_pair_freeze: L7
 issue: 2066
 ---
 
-> **L6 contract marker**: 本書は (1) このリポジトリの開発で、hook・gate・guard の判定を `.ut-tdd/` の下のリリース harness だけで行う契約 (UTV4-FR-071 / UTV4-AC-084) と、(2) CI で版上げの起点の下限 (canary.14。当初は canary.10 で、PO 決定 2026-12-07 で上げた。`release-upgrade-anchor-floor.md` §5.4) から現行へ in-place に版上げできることを確かめる job の契約を定める (未実装の目標契約)。対応 oracle は対の L7 の `CANDIDATE-U-RELDEV-001`〜`006` と `CANDIDATE-U-CIUPG-001`〜`008`。共有の `function-spec.md` と L7 unit-test index への登録は、本書の凍結後に別 PR で行う。L12 の `AT-CANARY-UPGRADE-*` は別 worker が改訂中のため、本書は参照するだけで改訂しない。
+> **L6 contract marker**: 本書は (1) このリポジトリの開発で、hook・gate・guard の判定を `.ut-tdd/` の下のリリース harness だけで行う契約 (UTV4-FR-071 / UTV4-AC-084) と、(2) CI で版上げの起点の下限 (canary.14。当初は canary.10 で、PO 決定 2026-12-07 で上げた。`hosted-pack-release-acceptance.md` §2 の §5.4) から現行へ in-place に版上げできることを確かめる job の契約を定める (未実装の目標契約)。対応 oracle は対の L7 の `CANDIDATE-U-RELDEV-001`〜`006` と `CANDIDATE-U-CIUPG-001`〜`008`。共有の `function-spec.md` と L7 unit-test index への登録は、本書の凍結後に別 PR で行う。L12 の `AT-CANARY-UPGRADE-*` は別 worker が改訂中のため、本書は参照するだけで改訂しない。
 
 # release harness による開発と CI の in-place 版上げ — 関数設計 (issue #2066)
 
 ## 1. 目的
 
-canary.12 の出口は、v4-roadmap README の canary 表 (正本) のとおり「AC-084 は判定に release harness だけが使われる。加えて CI で canary.10 から現行への in-place の版上げが成功する」である。起点は、PO 決定 2026-12-07 で canary.14 に上げた (`release-upgrade-anchor-floor.md` §5.4)。
+canary.12 の出口は、v4-roadmap README の canary 表 (正本) のとおり「AC-084 は判定に release harness だけが使われる。加えて CI で canary.10 から現行への in-place の版上げが成功する」である。起点は、PO 決定 2026-12-07 で canary.14 に上げた (`hosted-pack-release-acceptance.md` §2 の §5.4)。
 
 - **FR-071** (`ut-tdd-concept-v4-requirements.md`): このリポジトリの開発では、インストール済みのリリース harness (`.ut-tdd/` の下) が規律 (hook・gate・guard) を判定する。開発中のコードは、自分自身の規律の判定に使わない。
 - **AC-084** (`ut-tdd-concept-v4-acceptance.md`): このリポジトリで hook・gate・guard を動かす。判定に使うのは `.ut-tdd/` の下のリリース harness だけ。開発中のコードは判定に使われない。判定方法は hook の解決先テスト。
@@ -87,7 +87,7 @@ canary.12 の出口は、v4-roadmap README の canary 表 (正本) のとおり�
 
 別 workflow `.github/workflows/release-upgrade.yml` に job `release-upgrade` を置く (`harness-check.yml` には混ぜない。公開 Release の取得に依存する job が、Pack 側の障害で全 PR を止めないようにするため)。
 
-1. **起点の取得**: 起点 (canary.14、`release-upgrade-anchor-floor.md` §5.4) の 5 asset (`.tar.gz`、`.tar.gz.sha256`、`.ut-tdd.mjs`、`.consumer-runtime.json`、`.consumer.sha256`) を、Pack の公開 Release から取得する。取得先は新しい空の directory とし、取得時に実行しない。
+1. **起点の取得**: 起点 (canary.14、`hosted-pack-release-acceptance.md` §2 の §5.4) の 5 asset (`.tar.gz`、`.tar.gz.sha256`、`.ut-tdd.mjs`、`.consumer-runtime.json`、`.consumer.sha256`) を、Pack の公開 Release から取得する。取得先は新しい空の directory とし、取得時に実行しない。
 2. **起点の導入**: 使い捨て consumer に、起点の launcher で `setup --solo --consumer-runtime-release <dir> --expected-consumer-digest <anchor>` を実行し、`status` で起点 (canary.14) が動くことを確かめる (空振りの防止)。
 3. **現行の 5 asset を作る**: PR head (push の場合は main の HEAD) の source から `distribution package` で作る。現行の asset の identity は、source revision と結び付く。
 4. **in-place の版上げ**: 同じ consumer root で、削除も clone のやり直しもせず、現行の asset で setup を再実行する (#930 の経路)。
@@ -103,7 +103,7 @@ canary.12 の出口は、v4-roadmap README の canary 表 (正本) のとおり�
   - `.tar.gz`: `sha256:6354b9477f31b67bacdb5e0505941191c14b8154dfbf6ac8a8166ab293edf82b`
   - `.tar.gz.sha256`: `sha256:f61ab8407947ad7f0ad8d0d0ac3c0b397870a8582d88734d886b2e8e3d630e72`
   - `.ut-tdd.mjs`: `sha256:3a695ee91f2a57ba3b59aa4e333a21feaeb9d5bd49ff2ac5c65334c2e6e32a3e`
-- 以前の canary.10 の pin (tag commit `0add3fd28a32c4994a2ad2877bfc5e3e64922e39`、consumer anchor `sha256:c9976347bbe36376ea819dc514705efacdc7760a0734106dc0a6181c9153c09f`) は、`release-upgrade-anchor-floor.md` §5.4 の変更で fixture から外した。値は git の履歴に残る。
+- 以前の canary.10 の pin (tag commit `0add3fd28a32c4994a2ad2877bfc5e3e64922e39`、consumer anchor `sha256:c9976347bbe36376ea819dc514705efacdc7760a0734106dc0a6181c9153c09f`) は、`hosted-pack-release-acceptance.md` §2 の §5.4 の変更で fixture から外した。値は git の履歴に残る。
 - tag は動かせるため、信頼の根拠は sha256 だけにする。tag は取得の指定にだけ使い、取得後に pin と照合する。
 - digest の不一致は fail-close で、終了符号を取得失敗と分ける。**再試行してよいのは取得の失敗 (ネットワーク、HTTP 5xx) だけ**で、digest の不一致は再試行しない。
 - Pack は公開 repo のため、取得に token は要らない前提とする。workflow の `permissions` は `contents: read` だけにし、追加の secret を使わない。GitHub Action は commit SHA で固定する。取得したものをその場で実行する形 (パイプで shell に渡すなど) は使わない。
@@ -116,7 +116,7 @@ canary.12 の出口は、v4-roadmap README の canary 表 (正本) のとおり�
 - trigger は pull_request、main への push、`workflow_dispatch`。入力を全て固定しているので日次は不要。path filter は付けない (required check にしたとき pending のまま固まるため)。
 - canary.12 の出口の証跡は、release 対象 commit に対する main push の run とする。
 
-本節 (起点の下限、PO 決定 2026-12-07) は `docs/design/harness/L6-function-design/release-upgrade-anchor-floor.md` に分離した。内容の正本はそちら。
+本節 (起点の下限、PO 決定 2026-12-07) は `docs/design/harness/L6-function-design/hosted-pack-release-acceptance.md` の §2 の下に分離した。内容の正本はそちら。
 
 ## 6. 方式の決定 (advisor 相談、2026-11-30)
 
@@ -125,7 +125,7 @@ advisor `claude-fable-5-2` / decision `design` に、AC-084 の判定方法、CI
 - **AC-084 の判定は静的と動的の二段** (案 B)。静的は全 command を網羅、動的は hook・gate・guard の代表を実起動する。sentinel は throw と marker の併用。陰性対照と generation の一致を必須にする。
 - **CI の版上げは、PR head から作る現行 asset へ、canary.10 を起点にして上げる** (案 X)。現行を公開 Release にすると PR を検証しないため採らない。L12 の隔離 fixture (PR #2026) は canary.7 起点で出口の文言「canary.10 から」を満たさないため、fixture の形式と手順だけを再利用し、起点を canary.10 にする。
 - **別 workflow、Linux と Windows、PR と main push** で走らせる。
-- (2026-12-07 の追記) 起点は `release-upgrade-anchor-floor.md` §5.4 の PO 決定で canary.14 に上げた。上の「起点を canary.10 にする」は当時の決定の記録である。
+- (2026-12-07 の追記) 起点は §5.4 (`hosted-pack-release-acceptance.md` §2 の下) の PO 決定で canary.14 に上げた。上の「起点を canary.10 にする」は当時の決定の記録である。
 
 ## 7. 実装の分割
 
