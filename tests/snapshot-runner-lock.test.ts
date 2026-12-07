@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
@@ -335,6 +336,9 @@ describe("snapshot runner lock: process identity port (design §14 step 4)", () 
     expect(args[3]).toContain("$ErrorActionPreference = 'Stop'");
     expect(args[3]).toContain("catch [ArgumentException]");
     expect(args[3]).toContain("catch {");
+    const script = windowsIdentityScript(42);
+    expect(script.indexOf("exit 0")).toBeLessThan(script.indexOf("$p.StartTime"));
+    expect(script.slice(script.indexOf("$p.StartTime"))).not.toContain("catch [ArgumentException]");
     expect(observeWindowsIdentity(42, "C:\\Windows", respond("NONE\n"))).toBeNull();
     expect(observeWindowsIdentity(42, "C:\\Windows", respond("FAIL\n", 1))).toBe("query_failed");
     expect(
@@ -350,9 +354,73 @@ describe("snapshot runner lock: process identity port (design §14 step 4)", () 
         respond(`TOKEN:${token}\n`, 0, new Error("timeout")),
       ),
     ).toBe("query_failed");
-    expect(observeWindowsIdentity(42, undefined, respond(`TOKEN:${token}\n`))).toBe("query_failed");
-    expect(windowsIdentityScript(42)).not.toContain("Get-CimInstance");
+    expect(observeWindowsIdentity(42, "", respond(`TOKEN:${token}\n`))).toBe("query_failed");
+    expect(script).not.toContain("Get-CimInstance");
   });
+
+  it.skipIf(process.platform !== "win32")(
+    "matches the CIM UTC token for a live PID repeatedly with PATH empty",
+    () => {
+      const previousPath = process.env.PATH;
+      try {
+        process.env.PATH = "";
+        const first = observeProcessIdentity(process.pid, "win32");
+        const second = observeProcessIdentity(process.pid, "win32");
+        expect(first).not.toBeNull();
+        expect(first).not.toBe("query_failed");
+        expect(second).toEqual(first);
+        if (typeof first !== "object" || first === null)
+          throw new Error("missing process identity");
+
+        const systemRoot = process.env.SystemRoot;
+        if (!systemRoot) throw new Error("SystemRoot is not set");
+        const powershell = join(
+          systemRoot,
+          "System32",
+          "WindowsPowerShell",
+          "v1.0",
+          "powershell.exe",
+        );
+        let injectedStartTimeFailure = false;
+        const injectedObserver = observeWindowsIdentity(
+          process.pid,
+          systemRoot,
+          (executable, args, options) => {
+            const injectedArgs = [...args];
+            const script = injectedArgs[3];
+            if (!script?.includes("$utc = $p.StartTime.ToUniversalTime()"))
+              throw new Error("StartTime injection point is missing");
+            injectedArgs[3] = script.replace(
+              "$utc = $p.StartTime.ToUniversalTime()",
+              "throw [ArgumentException]::new('injected StartTime')",
+            );
+            injectedStartTimeFailure = true;
+            const result = spawnSync(executable, injectedArgs, options);
+            return { error: result.error ?? null, status: result.status, stdout: result.stdout };
+          },
+        );
+        expect(injectedStartTimeFailure).toBe(true);
+        expect(injectedObserver).toBe("query_failed");
+        expect(classifySnapshotLockClaim(claim("T1"), true, injectedObserver)).toBe("live");
+
+        const query =
+          `$p = Get-CimInstance Win32_Process -Filter 'ProcessId=${process.pid}' -ErrorAction Stop; ` +
+          "$p.CreationDate.ToUniversalTime().ToString('o', [Globalization.CultureInfo]::InvariantCulture)";
+        const cim = spawnSync(powershell, ["-NoProfile", "-NonInteractive", "-Command", query], {
+          encoding: "utf8",
+          timeout: 15_000,
+          windowsHide: true,
+        });
+        expect(cim.error).toBeUndefined();
+        expect(cim.status).toBe(0);
+        expect(first.startToken).toBe(`win32:${cim.stdout.trim()}`);
+      } finally {
+        if (previousPath === undefined) delete process.env.PATH;
+        else process.env.PATH = previousPath;
+      }
+    },
+    60_000,
+  );
 
   it("parses starttime after the last ')' even when comm contains spaces and parentheses", () => {
     const fields = Array.from({ length: 20 }, (_, i) => String(i + 3));

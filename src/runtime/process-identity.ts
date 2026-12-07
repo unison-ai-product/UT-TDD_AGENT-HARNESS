@@ -101,15 +101,20 @@ export function observeWindowsIdentity(
     "v1.0",
     "powershell.exe",
   );
-  const result = spawn(
-    executable,
-    ["-NoProfile", "-NonInteractive", "-Command", windowsIdentityScript(pid)],
-    {
-      encoding: "utf8",
-      timeout: TIMEOUT_MS,
-      windowsHide: true,
-    },
-  );
+  let result: ReturnType<WindowsSpawn>;
+  try {
+    result = spawn(
+      executable,
+      ["-NoProfile", "-NonInteractive", "-Command", windowsIdentityScript(pid)],
+      {
+        encoding: "utf8",
+        timeout: TIMEOUT_MS,
+        windowsHide: true,
+      },
+    );
+  } catch {
+    return "query_failed";
+  }
   if (result.error || result.status !== 0) return "query_failed";
   const out = result.stdout.trim();
   if (out === "NONE") return null;
