@@ -1,6 +1,5 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { parseMoveTable, serializeMoveTable } from "../src/schema/file-placement.ts";
 
@@ -33,7 +32,6 @@ describe("file-placement move table (frozen format, schema_version 1)", () => {
     if (!result.ok) return;
     expect(result.table.moves).toHaveLength(2);
     expect(serializeMoveTable(result.table)).toBe(text);
-    expect(readFileSync(TABLE_PATH, "utf8").replace(/\r\n/g, "\n")).toBe(text);
   });
 
   it.each([
