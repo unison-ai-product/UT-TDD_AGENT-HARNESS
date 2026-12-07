@@ -207,7 +207,11 @@ function segmentCandidates(line: string, moves: readonly MoveEntry[]): Candidate
         });
       }
     }
-    const escapedVariants = [move.from.replace(/\//g, "\\/"), move.from.replace(/\//g, "\\\\")];
+    const escapedSource = move.from.replaceAll("\\", "\\\\");
+    const escapedVariants = [
+      escapedSource.replaceAll("/", "\\/"),
+      escapedSource.replaceAll("/", "\\\\"),
+    ];
     for (const text of escapedVariants) {
       for (const start of findAll(line, text)) {
         candidates.push({ start, end: start + text.length, move, kind: "segment_split", text });
