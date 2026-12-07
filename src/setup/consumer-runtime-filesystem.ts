@@ -13,6 +13,13 @@ import {
   writeFileSync,
 } from "node:fs";
 import { dirname } from "node:path";
+import { fsyncDirectory } from "../shared/fs.ts";
+export {
+  type DirectoryFsyncDeps,
+  fsyncDirectory,
+  fsyncRenamedFile,
+  WIN32_TOLERATED_DIRECTORY_FSYNC_CODES,
+} from "../shared/fs.ts";
 
 export type PointerSnapshot = { readonly bytes: Buffer; readonly mode: number } | null;
 
@@ -45,51 +52,6 @@ export function samePointer(left: PointerSnapshot, right: PointerSnapshot): bool
 
 function assertPointer(path: string, expected: PointerSnapshot): void {
   if (!samePointer(readPointer(path), expected)) throw new Error("consumer_runtime_indeterminate");
-}
-
-export const WIN32_TOLERATED_DIRECTORY_FSYNC_CODES = ["EPERM"] as const;
-
-export interface DirectoryFsyncDeps {
-  readonly platform: NodeJS.Platform;
-  readonly open?: typeof openSync;
-  readonly fsync?: typeof fsyncSync;
-  readonly close?: typeof closeSync;
-}
-
-export function fsyncDirectory(
-  path: string,
-  deps: DirectoryFsyncDeps = { platform: process.platform },
-  purpose: "publish" | "delete" = "publish",
-): void {
-  const open = deps.open ?? openSync;
-  const fsync = deps.fsync ?? fsyncSync;
-  const close = deps.close ?? closeSync;
-  const fd = open(path, "r");
-  try {
-    fsync(fd);
-  } catch (error) {
-    if (
-      purpose !== "publish" ||
-      deps.platform !== "win32" ||
-      !WIN32_TOLERATED_DIRECTORY_FSYNC_CODES.includes(errorCode(error) as "EPERM")
-    )
-      throw error;
-  } finally {
-    close(fd);
-  }
-}
-
-export function fsyncRenamedFile(
-  path: string,
-  deps: DirectoryFsyncDeps = { platform: process.platform },
-): void {
-  if (deps.platform !== "win32") return;
-  const fd = (deps.open ?? openSync)(path, "r+");
-  try {
-    (deps.fsync ?? fsyncSync)(fd);
-  } finally {
-    (deps.close ?? closeSync)(fd);
-  }
 }
 
 export function createRuntimeDirectories(path: string, owned: string[]): void {

@@ -1,5 +1,61 @@
 import type { MakeDirectoryOptions } from "node:fs";
-import { existsSync, mkdirSync, statSync } from "node:fs";
+import {
+  closeSync,
+  existsSync,
+  fsyncSync,
+  mkdirSync,
+  openSync,
+  statSync,
+} from "node:fs";
+
+export const WIN32_TOLERATED_DIRECTORY_FSYNC_CODES = ["EPERM"] as const;
+
+export interface DirectoryFsyncDeps {
+  readonly platform: NodeJS.Platform;
+  readonly open?: typeof openSync;
+  readonly fsync?: typeof fsyncSync;
+  readonly close?: typeof closeSync;
+}
+
+function errorCode(error: unknown): string | undefined {
+  return (error as NodeJS.ErrnoException | undefined)?.code;
+}
+
+export function fsyncDirectory(
+  path: string,
+  deps: DirectoryFsyncDeps = { platform: process.platform },
+  purpose: "publish" | "delete" = "publish",
+): void {
+  const open = deps.open ?? openSync;
+  const fsync = deps.fsync ?? fsyncSync;
+  const close = deps.close ?? closeSync;
+  const fd = open(path, "r");
+  try {
+    fsync(fd);
+  } catch (error) {
+    if (
+      purpose !== "publish" ||
+      deps.platform !== "win32" ||
+      !WIN32_TOLERATED_DIRECTORY_FSYNC_CODES.includes(errorCode(error) as "EPERM")
+    )
+      throw error;
+  } finally {
+    close(fd);
+  }
+}
+
+export function fsyncRenamedFile(
+  path: string,
+  deps: DirectoryFsyncDeps = { platform: process.platform },
+): void {
+  if (deps.platform !== "win32") return;
+  const fd = (deps.open ?? openSync)(path, "r+");
+  try {
+    (deps.fsync ?? fsyncSync)(fd);
+  } finally {
+    (deps.close ?? closeSync)(fd);
+  }
+}
 
 export function ensureDir(path: string, options?: MakeDirectoryOptions): void {
   try {

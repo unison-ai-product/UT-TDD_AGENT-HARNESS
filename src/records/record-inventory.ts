@@ -16,7 +16,7 @@ import {
   type DirectoryFsyncDeps,
   fsyncDirectory as fsyncRuntimeDirectory,
   fsyncRenamedFile as fsyncRuntimeRenamedFile,
-} from "../setup/consumer-runtime-filesystem.ts";
+} from "../shared/fs.ts";
 import {
   type Backup,
   type Finding,
