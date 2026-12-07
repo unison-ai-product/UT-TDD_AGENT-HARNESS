@@ -142,6 +142,31 @@ describe("Issue #1063 Windows leg 3 shard contract (登録 + Red)", () => {
     expect(reasons).toContain("forbidden_job_level_lane_skip");
   });
 
+  it("CANDIDATE-U-CISHARD-002: heavy jobs use !cancelled() (not always()) so a superseded run releases its concurrency group", () => {
+    const heavy = [
+      "harness-check-linux",
+      "harness-check-windows",
+      "node-generation-linux",
+      "node-generation-windows",
+    ];
+    for (const name of heavy) {
+      expect(String(job(compliantWorkflow(), name).if)).toContain("!cancelled() && ");
+      expect(String(job(compliantWorkflow(), name).if)).not.toContain("always()");
+    }
+    // 集約 job は always() を保ち、手動 cancel の run も Red で終わる。
+    expect(String(job(compliantWorkflow(), "harness-check").if)).toContain("always()");
+    // 旧表記 (always() &&) は、重い単位では受け入れない。
+    for (const name of heavy) {
+      const reasons = addedReasons(
+        mutated((w) => {
+          const target = job(w, name);
+          target.if = String(target.if).replace("!cancelled() && ", "always() && ");
+        }),
+      );
+      expect(reasons.length, name).toBeGreaterThan(0);
+    }
+  });
+
   it("CANDIDATE-U-CISHARD-002: keeps rejecting a shard-conditional skip on the test step", () => {
     const reasons = addedReasons(
       mutated((w) => {
