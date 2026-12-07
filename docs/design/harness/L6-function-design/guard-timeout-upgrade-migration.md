@@ -74,7 +74,8 @@ issue: 2091
 - `migrateCanary7CodexGuards(repoRoot: string) => CodexGuardMigrationResult` を `src/setup/consumer-claude-guard-migration.ts` に置く。`CodexGuardMigrationResult` は `{ readonly written: boolean; readonly unrecognized: readonly ProjectGuardHookId[] }` である。`repoRoot/.codex/hooks.json` を Claude の移行と同じ読み取りの前提 (`snapshotSettings`) で読み、共有の走査に (`"PreToolUse"`, §2.2 の移行表) を渡す。書き込みは同じ方式 (一時 file、競合検知、atomic rename、mode の保持) で、一時 file 名は `.ut-tdd-guard-hooks-<uuid>.tmp` とする。
 - `unrecognized` (未知の形の報告): `hooks.PreToolUse` の entry のうち、`matcher` が §2.2 の標準の guard の matcher と等しく、移行元のどれとも一致せず、移行先 (現行の生成物) とも一致しないものの hook id を、file 内の出現順に重複なく並べる。その entry は書き換えない。
 - 呼び出し点: 版上げの `update` (`src/setup/consumer-runtime-transaction.ts`) は、`migrateCanary7ClaudeGuards(repoRoot)` の後 (#2266 の `migrateCanary7RecordingHooks` が実装されていればその後) に `migrateCanary7CodexGuards(repoRoot)` を呼ぶ。`written` は、`.claude/settings.json` を書いたときに `consumerClaudeSettingsPath` を 1 回、`.codex/hooks.json` を (記録 hook の移行と guard の移行のどちらかで) 書いたときにその path を 1 回、この順で並べる。`unrecognized` の各 id について、`SetupResult.notices` に `codex_guard_migration_skipped:<id>` を 1 件ずつ足す。replay (`replayCanary7ClaudeGuardMigration`) は Claude の移行の後に同じ関数を呼び、`unrecognized` は捨てる (replay は notices を返さない)。例外の包み方 (`consumer_runtime_indeterminate:post_publish` と `consumer_runtime_indeterminate:settings_migration`) は変えない。
-- 部分的な失敗: Claude の file の書き換えが成功した後に Codex で例外になると `consumer_runtime_indeterminate:post_publish` になる。同じ Release の再実行 (replay) は、移行済みの Claude の file を変えず (冪等)、Codex の file だけを移すので収束する。
+- **失敗の注入点**: 部分的な失敗をテストで再現できるよう、`update` は Claude の側の移行 (`migrateCanary7ClaudeGuards`、#2266 の `migrateCanary7RecordingHooks` が実装されていればその呼び出しも) を終えた後、`migrateCanary7CodexGuards(repoRoot)` を呼ぶ前に、自分の `fault` (`ConsumerRuntimeUpdateFault`、既存の `afterRuntimePublish` と同じ callback。引数は `barrier: string` なので型の変更は要らない) を `fault?.("beforeCodexGuardMigration")` として post_publish の `try` の内側からちょうど 1 回呼ぶ。Claude の file の書き込みの有無 (書き込み、または書き込み不要の判定) に関わらず呼ぶ。`migrateCanary7CodexGuards` 自身は `fault` を受けない (署名は `(repoRoot: string)` のまま)。replay (`replayCanary7ClaudeGuardMigration`) は `fault` を渡さず、この barrier を呼ばない。本番の経路では `fault` は undefined であり、挙動は変わらない。既存の `afterRuntimePublish` (`src/setup/consumer-runtime-transaction.ts` の `update`、Claude の移行の前) と #2266 の `afterClaudeRecordingMigration` (`migrateCanary7RecordingHooks` の内側、Codex の記録 hook の前) はどちらもこの位置にないので、別の barrier として定める。
+- 部分的な失敗: Claude の file の書き換えが成功した後に Codex で (または `beforeCodexGuardMigration` の注入で) 例外になると `consumer_runtime_indeterminate:post_publish` になる。同じ Release の再実行 (replay) は、移行済みの Claude の file を変えず (冪等)、Codex の file だけを移すので収束する。
 - Codex の時間切れの動作 (tool を止めるか) は未実測のままである (hook-timeout-budget.md §5.2)。本節は設定の値を現行の生成物とそろえるだけで、阻止の動作を主張しない。
 
 ### 2.4 fixture の前提 (Red)
@@ -87,7 +88,8 @@ issue: 2091
 
 - pre: `repoRoot/.codex/hooks.json` が通常 file で、UTF-8 の JSON として読める。file が無い、symlink、不正な UTF-8 や JSON、`hooks.PreToolUse` の配列が無い形のときは何もせず `{ written: false, unrecognized: [] }` を返す。読み書きの I/O 障害 (権限、競合検知の `consumer_runtime_settings_changed` など) は例外とし、呼び出し点が従来の reason に包む。
 - post: `written` が true のとき、§2.2 の移行元と一致した matcher object だけが `timeout` を `hookTimeoutSeconds(id)` にした entry になり、他の bytes (`description`、他の event、元の字下げと改行) は変わらない。`written` が false のとき file は byte 不変である。例外のとき file は呼び出し前の bytes (競合検知では変わった後の bytes) のままで、一時 file は残らない。
-- invariant: §2.2 の「移行しないもの」は書き換わらない。`unrecognized` に入った entry は byte 不変である。2 回続けて呼ぶと 2 回目は `written: false` である (冪等)。`.claude/settings.json` には触れない。Claude の移行 (`CANDIDATE-U-GUARDTIMEOUT-001`〜`014`) の結果は変わらない。
+- invariant: §2.2 の「移行しないもの」は書き換わらない。`unrecognized` に入った entry は byte 不変である。2 回続けて呼ぶと 2 回目は `written: false` である (冪等)。`.claude/settings.json` には触れない。Claude の移行 (`CANDIDATE-U-GUARDTIMEOUT-001`〜`014`) の結果は変わらない。照合は `statusMessage` を含む深い等価であり、`matcher`・`command`・`timeout` (5) が移行元と同じでも `statusMessage` が §2.2 の 2 つの agent-guard の文言・work-guard の文言のどれでもない entry は書き換えず、`unrecognized` に入る。
+- 失敗の注入点 (`update` の側): `beforeCodexGuardMigration` は §2.3 の位置で `update` からだけ 1 回呼ばれ、そこで投げた例外は `consumer_runtime_indeterminate:post_publish` に包まれる。その時点で `.codex/hooks.json` の guard は未移行である (#2266 の記録 hook の移行が実装されていれば、記録 hook だけ移った bytes)。
 - oracle: `CANDIDATE-U-GUARDTIMEOUT-015`〜`022`。
 
 ## 改訂履歴
@@ -97,3 +99,4 @@ issue: 2091
 | 2026-12-01 | #2091 | 新設。移行元 (1)〜(4) と DbC を定めた |
 | 2026-12-07 | #2317 | PO 決定 (起点は canary.14、canary.14 の導入先に残る旧版の残骸は範囲) に従い、canary.11 の移行が書いた形 (5) を移行元に足した。移行表を「生成物」と「公開した移行の書き込み結果」の和として全数で定める節を足した。`CANDIDATE-U-GUARDTIMEOUT-010` の期待を「書き換えない」から「移す」に改め、011〜014 を足した |
 | 2026-12-07 | #2293 | Codex の `.codex/hooks.json` の guard の移行を §2 として足した (`migrateCanary7CodexGuards`、移行表 (C1)〜(C3)、DbC、`CANDIDATE-U-GUARDTIMEOUT-015`〜`022`) |
+| 2026-12-07 | #2293 | review FLAG (round 1) の是正: `update` の失敗の注入点 `beforeCodexGuardMigration` を §2.3・§2.5 に定めた (022 の前提)。`statusMessage` だけが未知の entry を書き換えない規律を §2.5 の invariant に明記した (019 (d) の根拠) |

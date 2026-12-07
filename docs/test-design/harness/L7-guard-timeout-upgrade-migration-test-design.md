@@ -48,10 +48,10 @@ fixture は L6 §2.4 の実 bytes (`tests/support/canary7-codex-hooks.ts`、`tes
 | `CANDIDATE-U-GUARDTIMEOUT-016` | 公開した canary.10 の実 `.codex/hooks.json` (移行元 (C2)・(C3)) | 015 と同じ移行 (statusMessage は canary.8 以降の文言のまま) |
 | `CANDIDATE-U-GUARDTIMEOUT-017` | 015 の移行後の file に 2 回目の呼び出し。別に、現行の生成物 (canary.11 以降、timeout 60) の file | どちらも `{ written: false, unrecognized: [] }`、file は byte 不変 (冪等) |
 | `CANDIDATE-U-GUARDTIMEOUT-018` | canary.7 の実 file で、work-guard の timeout が 17 | agent-guard だけ移り `written: true`。work-guard は byte 不変で、`unrecognized` は `["work-guard"]` |
-| `CANDIDATE-U-GUARDTIMEOUT-019` | 標準の matcher のまま移行元に一致しない形を 1 つずつ置いた file: (a) canary.7 の agent-guard の文言に timeout 60、(b) (C3) に追加のフィールド、(c) (C1) の command を利用者が書き換えたもの | どれも `{ written: false }`、file は byte 不変。`unrecognized` はその guard の id を 1 件含む |
+| `CANDIDATE-U-GUARDTIMEOUT-019` | 標準の matcher のまま移行元に一致しない形を 1 つずつ置いた file: (a) canary.7 の agent-guard の文言に timeout 60、(b) (C3) に追加のフィールド、(c) (C1) の command を利用者が書き換えたもの、(d) (C3) の標準の matcher・command・`timeout: 5` のまま `statusMessage` だけを表に無い文言 (例 `"work-guard: custom"`) にしたもの (agent-guard の entry は置かない) | どれも `{ written: false }`、file は byte 不変。`unrecognized` はその guard の id を 1 件含む ((d) は `["work-guard"]`)。(d) は `statusMessage` を照合から外す実装 (timeout・matcher・command だけで移行元と判定する) を落とす |
 | `CANDIDATE-U-GUARDTIMEOUT-020` | canary.7 の実 file で、一時 file を書いた後・rename の前に file を別の内容へ書き換える | `consumer_runtime_settings_changed` の例外。file は書き換えた後の bytes のまま、`.ut-tdd-guard-hooks-*.tmp` は残らない。`.claude/settings.json` は byte 不変 |
 | `CANDIDATE-U-GUARDTIMEOUT-021` | `.codex/hooks.json` が無い / symlink / 不正な JSON / `hooks.PreToolUse` が無い | どれも `{ written: false, unrecognized: [] }`、書き込みをせず例外も出さない |
-| `CANDIDATE-U-GUARDTIMEOUT-022` | `update` に、Claude が 011 の形、Codex が canary.7 の実 file の consumer を渡す。別に、Codex の移行の直前に例外を注入した後、同じ Release の replay を行う | `written` は `[".claude/settings.json", ".codex/hooks.json"]` の順で各 1 回。018 の形を渡すと `notices` に `codex_guard_migration_skipped:work-guard` が 1 件入る。例外の注入では `consumer_runtime_indeterminate:post_publish` になり、その後の replay で Codex の file だけが移り、Claude の file は byte 不変のまま |
+| `CANDIDATE-U-GUARDTIMEOUT-022` | `update` に、Claude が 011 の形、Codex が canary.7 の実 file の consumer を渡す。別に、`update` の `fault` を barrier が `beforeCodexGuardMigration` (L6 §2.3) のときだけ例外を投げる callback にして版上げし、その後 `fault` なしで同じ Release の setup を再実行する (replay) | `written` は `[".claude/settings.json", ".codex/hooks.json"]` の順で各 1 回。018 の形を渡すと `notices` に `codex_guard_migration_skipped:work-guard` が 1 件入る。例外の注入では callback がちょうど 1 回 (その barrier で) 到達し、`consumer_runtime_indeterminate:post_publish` になる。その直後の `.claude/settings.json` は移行済み、`.codex/hooks.json` の guard は `timeout: 5` のまま (#2266 が未実装なら fixture と bytes 同一)。その後の replay で Codex の guard だけが移り、Claude の file は byte 不変のまま。反例: barrier を Claude の移行の前に置く (注入直後に Claude の file が未移行) / barrier を呼ばない (callback が到達しない) / replay から `migrateCanary7CodexGuards` の呼び出しを外す |
 
 ## 改訂履歴
 
@@ -60,3 +60,4 @@ fixture は L6 §2.4 の実 bytes (`tests/support/canary7-codex-hooks.ts`、`tes
 | 2026-12-01 | #2091 | 新設 (001〜010) |
 | 2026-12-07 | #2317 | 010 の期待を「移す」に改め、canary.7 由来の経路 (011)、利用者の値 (012)、未知の形 (013)、競合時の元の bytes の保持 (014) を足した |
 | 2026-12-07 | #2293 | Codex の guard の移行の 015〜022 を足した |
+| 2026-12-07 | #2293 | review FLAG (round 1) の是正: 019 に `statusMessage` だけが未知の形 (d) を足した。022 の注入点を L6 §2.3 の `beforeCodexGuardMigration` に固定した |
