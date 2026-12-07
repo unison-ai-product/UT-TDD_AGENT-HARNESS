@@ -1,4 +1,3 @@
-// biome-ignore-all lint/suspicious/noTemplateCurlyInString: GitHub Actions expressions are literal strings in workflow fixtures
 /**
  * FR-080 / AC-096 の Red 用 fixture。凍結済み L6 `derived-regeneration.md` と
  * L7 `L7-derived-regeneration-test-design.md` の固定の例 F を literal で持つ。
@@ -241,8 +240,8 @@ export function workflowYaml(options: WorkflowOptions = {}): string {
   const step = options.step ?? "ut-tdd regenerate --check";
   const needs = (options.needs ?? ["classify", "regen-check"]).join(", ");
   const env = options.aggregateEnv ?? [
-    "CLASSIFY_RESULT: ${{ needs.classify.result }}",
-    "REGEN_RESULT: ${{ needs.regen-check.result }}",
+    `CLASSIFY_RESULT: \${{ needs.classify.result }}`,
+    `REGEN_RESULT: \${{ needs.regen-check.result }}`,
   ];
   const run =
     options.aggregateRun ??

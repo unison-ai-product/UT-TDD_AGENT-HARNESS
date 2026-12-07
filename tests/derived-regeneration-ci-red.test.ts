@@ -1,4 +1,3 @@
-// biome-ignore-all lint/suspicious/noTemplateCurlyInString: GitHub Actions expressions are literal strings in workflow fixtures
 /**
  * issue #2114 Red tests 3/3 (CANDIDATE-U-DERIVE-027〜029)。
  * 続き: 001〜013 は derived-regeneration-red.test.ts、014〜026 は derived-regeneration-marker-red.test.ts、
@@ -47,7 +46,7 @@ describe("issue #2114 Red: derived regeneration (FR-080 / AC-096) 3/3", () => {
     it("(i)(viii)(xv) correct wirings have no violation and the aggregate fails on a failed check", async () => {
       for (const options of [
         {},
-        { jobExtra: "if: ${{ always() }}" },
+        { jobExtra: `if: \${{ always() }}` },
         { envPlacement: "job" as const },
       ]) {
         const r = await run(options);
@@ -88,7 +87,7 @@ describe("issue #2114 Red: derived regeneration (FR-080 / AC-096) 3/3", () => {
 
     it("(xi)(xii)(xiii)(xiv) aggregate that ignores, does not use, or cannot interpret the result", async () => {
       const ignores = await run({
-        aggregateEnv: ["CLASSIFY_RESULT: ${{ needs.classify.result }}"],
+        aggregateEnv: [`CLASSIFY_RESULT: \${{ needs.classify.result }}`],
         aggregateRun: 'test "$CLASSIFY_RESULT" = "success"',
       });
       expect(ignores.rules).toEqual(["derived-ci-aggregate-ignores"]);
@@ -96,16 +95,19 @@ describe("issue #2114 Red: derived regeneration (FR-080 / AC-096) 3/3", () => {
       const unused = await run({ aggregateRun: 'echo "$CLASSIFY_RESULT $REGEN_RESULT"' });
       expect(unused.rules).toEqual(["derived-ci-aggregate-passes-on-failure"]);
       const literal = await run({
-        aggregateEnv: ["CLASSIFY_RESULT: success", "REGEN_RESULT: ${{ needs.regen-check.result }}"],
+        aggregateEnv: [
+          "CLASSIFY_RESULT: success",
+          `REGEN_RESULT: \${{ needs.regen-check.result }}`,
+        ],
         aggregateRun: 'test "$CLASSIFY_RESULT" = "success" && echo "$REGEN_RESULT"',
       });
       expect(literal.rules).toEqual(["derived-ci-aggregate-passes-on-failure"]);
       expect(literal.calls[0]?.env).toEqual(failingEnv);
       const unsupported = await run({
         aggregateEnv: [
-          "CLASSIFY_RESULT: ${{ needs.classify.result }}",
-          "REGEN_RESULT: ${{ needs.regen-check.result }}",
-          "X: ${{ github.sha }}",
+          `CLASSIFY_RESULT: \${{ needs.classify.result }}`,
+          `REGEN_RESULT: \${{ needs.regen-check.result }}`,
+          `X: \${{ github.sha }}`,
         ],
       });
       expect(unsupported.rules).toEqual(["derived-ci-unsupported-expression"]);
@@ -119,9 +121,9 @@ describe("issue #2114 Red: derived regeneration (FR-080 / AC-096) 3/3", () => {
       const split = await run({
         needs: ["classify", "regen-check-a", "regen-check-b"],
         aggregateEnv: [
-          "CLASSIFY_RESULT: ${{ needs.classify.result }}",
-          "A_RESULT: ${{ needs.regen-check-a.result }}",
-          "B_RESULT: ${{ needs.regen-check-b.result }}",
+          `CLASSIFY_RESULT: \${{ needs.classify.result }}`,
+          `A_RESULT: \${{ needs.regen-check-a.result }}`,
+          `B_RESULT: \${{ needs.regen-check-b.result }}`,
         ],
         aggregateRun: 'test "$A_RESULT" = success || test "$B_RESULT" = success',
         extraJobs: `  regen-check-a:
