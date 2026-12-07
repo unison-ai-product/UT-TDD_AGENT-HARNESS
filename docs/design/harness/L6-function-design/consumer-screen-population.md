@@ -34,8 +34,8 @@ consumer で「1 ページ = 1 チケット = 1 PR」の決まりだけがあり
 - **閉包**: seed の HTML から静的リンクを辿り、repo 内で `exists` が真の `.html` / `.htm` を母集団に加える。繰り返しは訪問済みで止める。
 - **静的リンクとして数えるもの**: `<a href>`、`<area href>`、`<form action>`、`<meta http-equiv="refresh" content="…url=…">`。
 - **抽出の方法**: 新規の依存を足さない。HTML のコメント、`<script>`、`<style>`、`<template>` の内側を取り除いてから、タグの属性を字句で読む。この中の `<a>` は数えない。
-- **解決の規則**: 相対 path はそのリンクを持つ HTML の dir から解決する。fragment と query を捨て、`%XX` は decode する (日本語のファイル名)。末尾が `/` なら `index.html` を補う。`exists` は**大文字小文字を区別して**問う (Windows で通り Linux の CI で dead になる差を隠さない)。`/` 始まりの href は、`prototypeRoot` があればその root 相対、無ければ**解決不能**として辿らず、`unresolvable` の件数に数える (dead にしない)。`<base href>` を持つ HTML は、その HTML の相対解決を行わず `screen_pop.base_href_unsupported:<path>` を 1 件返す。
-- **辿らないもの**: 外部 URL (`scheme://`)、`mailto:`、`tel:`、`javascript:`、`#` だけの href (自己リンク)、拡張子が `.html` / `.htm` でも `/` 終わりでもない参照 (`/submit` や `.pdf` など。サーバ endpoint や資産で、画面ではない)。これらは dead にも母集団にも数えない。
+- **解決の規則**: 相対 path はそのリンクを持つ HTML の dir から解決する。fragment と query を捨て、`%XX` は decode する (日本語のファイル名)。末尾が `/` なら `index.html` を補う。`exists` は**大文字小文字を区別して**問う (Windows で通り Linux の CI で dead になる差を隠さない)。`//` 始まり (scheme-relative URL、`//host/...`) は外部として、`/` 始まりの判定より先に除外する。`/` 始まりの href は、`prototypeRoot` があればその root 相対、無ければ**解決不能**として辿らず、`unresolvable` の件数に数える (dead にしない)。`<base href>` を持つ HTML は、その HTML の相対解決を行わず `screen_pop.base_href_unsupported:<path>` を 1 件返す。
+- **辿らないもの**: 外部 URL (`scheme://` と `//host/...`)、`mailto:`、`tel:`、`javascript:`、`#` だけの href (自己リンク)、拡張子が `.html` / `.htm` でも `/` 終わりでもない参照 (`/submit` や `.pdf` など。サーバ endpoint や資産で、画面ではない)。これらは dead にも母集団にも数えない。
 
 ## 4. 突き合わせと finding
 
