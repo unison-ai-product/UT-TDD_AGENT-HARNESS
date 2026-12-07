@@ -42,14 +42,20 @@ describe("exact tree commit writer", () => {
 
       expect(result.ok).toBe(true);
       if (!result.ok) throw new Error("expected exact Git commit");
-      expect(git(root, ["rev-parse", `${result.commitOid}^`]).toString("utf8").trim()).toBe(baseCommit);
-      expect(git(root, ["rev-parse", `${result.commitOid}^{tree}`]).toString("utf8").trim()).toBe(
-        result.treeOid,
-      );
-      expect(git(root, ["show", `${result.commitOid}:after.md"])).toEqual(replacementBytes);
-      expect(git(root, ["ls-tree", "-r", "--name-only", result.commitOid]).toString("utf8").trim()).toBe(
-        "after.md",
-      );
+      expect(
+        git(root, ["rev-parse", `${result.commitOid}^`])
+          .toString("utf8")
+          .trim(),
+      ).toBe(baseCommit);
+      expect(
+        git(root, ["rev-parse", `${result.commitOid}^{tree}`])
+          .toString("utf8")
+          .trim(),
+      ).toBe(result.treeOid);
+      expect(git(root, ["show", `${result.commitOid}:after.md`])).toEqual(replacementBytes);
+      expect(
+        git(root, ["ls-tree", "-r", "--name-only", result.commitOid]).toString("utf8").trim(),
+      ).toBe("after.md");
       expect(readFileSync(join(root, ".git", "index"))).toEqual(indexBefore);
       expect(readFileSync(join(root, "before.md"))).toEqual(workingTreeBefore);
       expect(() => readFileSync(join(root, "after.md"))).toThrow();
