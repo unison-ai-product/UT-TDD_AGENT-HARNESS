@@ -155,7 +155,7 @@ function relativeCandidates(line: string, file: string, index: CandidateIndex): 
         continue;
       const pathPart = raw.split(/[?#]/, 1)[0] ?? "";
       const ending = raw.slice(pathPart.length);
-      const sourceIndex = (match.index ?? 0) + (match.indices?.[1]?.[0] ?? 0) + wrapper;
+      const sourceIndex = (match.indices?.[1]?.[0] ?? 0) + wrapper;
       const resolved = posix.normalize(posix.join(posix.dirname(file), pathPart));
       const escapes = resolved === ".." || resolved.startsWith("../");
       let selected: string | undefined;

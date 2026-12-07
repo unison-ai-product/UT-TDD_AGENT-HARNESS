@@ -13,12 +13,16 @@ const index = {
   dirs: new Set(["docs/templates", "docs/templates/prompts"]),
 };
 
-const markdownLink = "[a.md](a.md)";
-const relativeHit = candidatesForLine(markdownLink, "docs/templates/prompts/index.md", index).find(
-  (candidate) => candidate.kind === "relative",
-);
-assert.equal(relativeHit?.start, 7, "relative capture offset points to the destination path");
-assert.equal(markdownLink.slice(relativeHit.start, relativeHit.end), "a.md");
+for (const markdownLink of ["[a.md](a.md)", "prefix [a.md](a.md)"]) {
+  const linkStart = markdownLink.indexOf("a.md", markdownLink.indexOf("](") + 2);
+  const relativeHit = candidatesForLine(
+    markdownLink,
+    "docs/templates/prompts/index.md",
+    index,
+  ).find((candidate) => candidate.kind === "relative");
+  assert.equal(relativeHit?.start, linkStart, "relative capture offset points to the destination path");
+  assert.equal(markdownLink.slice(relativeHit.start, relativeHit.end), "a.md");
+}
 
 const sentence = "docs/templates/prompts.";
 const pathHit = candidatesForLine(sentence, "README.md", index).find(

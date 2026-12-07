@@ -97,7 +97,12 @@ describe("read-only Git tree path scanner", () => {
     expect(scan.summary.segment_split).toBe(4);
     expect(scan.summary.tail_generic).toBe(1);
     expect(scan.summary.tail_distinctive).toBe(2);
-    expect(scan.summary.excluded).toBe(2);
+    expect(scan.summary.excluded).toBe(3);
+    expect(scan.hits.filter((hit) => hit.kind === "excluded").map((hit) => hit.file)).toEqual([
+      "docs/archive/old.bin",
+      "docs/archive/old.md",
+      "docs/archive/path-link",
+    ]);
     expect(scan.summary.excluded_pinned).toBe(1);
     expect(scan.summary.excluded_foreign_repo).toBe(1);
     expect(scan.summary.blocked_binary).toBe(2);
@@ -172,7 +177,7 @@ describe("read-only Git tree path scanner", () => {
     );
     expect(result.status, result.stderr).toBe(0);
     const report = JSON.parse(result.stdout) as {
-      source_groups: { id: string; files_count: number }[];
+      source_groups: { id: string; files_count: number; files: { file: string }[] }[];
       string_literals: {
         context_counts: { runtime: number; mention: number; other: number };
         files: { file: string }[];
@@ -181,8 +186,13 @@ describe("read-only Git tree path scanner", () => {
     expect(report.source_groups.map((group) => [group.id, group.files_count])).toEqual([
       ["design_documents", 2],
       ["layer_directory_names", 2],
-      ["templates", 3],
+      ["templates", 4],
     ]);
+    expect(
+      report.source_groups
+        .find((group) => group.id === "templates")
+        ?.files.map((file) => file.file),
+    ).toEqual(["src/comments.ts", "src/consumer.ts", "src/path-link", "src/utf8.ts"]);
     expect(report.string_literals.context_counts.runtime).toBeGreaterThan(0);
     expect(report.string_literals.context_counts.mention).toBeGreaterThan(0);
     expect(report.string_literals.context_counts.other).toBeGreaterThan(0);
