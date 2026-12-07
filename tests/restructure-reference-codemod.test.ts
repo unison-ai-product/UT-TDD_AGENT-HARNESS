@@ -74,6 +74,7 @@ describe("restructure codemod orchestration", () => {
       git(root, ["init", "--quiet"]);
       git(root, ["config", "user.name", "Fixture"]);
       git(root, ["config", "user.email", "fixture@example.invalid"]);
+      git(root, ["config", "core.autocrlf", "false"]);
       mkdirSync(join(root, "docs", "templates", "prompts"), { recursive: true });
       writeFileSync(
         join(root, "docs", "templates", "prompts", "README.md"),
@@ -91,6 +92,7 @@ describe("restructure codemod orchestration", () => {
       const consumerOid = git(root, ["rev-parse", "HEAD:consumer.ts"]).toString("ascii").trim();
       const templateBytes = git(root, ["cat-file", "blob", templateOid]);
       const consumerBytes = git(root, ["cat-file", "blob", consumerOid]);
+      expect(consumerBytes).toEqual(Buffer.from("docs/templates/prompts\r\n", "utf8"));
       const indexBefore = readFileSync(join(root, ".git", "index"));
       const refsBefore = git(root, ["show-ref", "--head"]);
       const oldPath = "docs/templates/prompts";
@@ -141,7 +143,7 @@ describe("restructure codemod orchestration", () => {
           .trim(),
       ).toBe(result.treeOid);
       expect(git(root, ["show", `${result.commitOid}:consumer.ts`])).toEqual(
-        Buffer.from("product/parts/prompts\n", "utf8"),
+        Buffer.from("product/parts/prompts\r\n", "utf8"),
       );
       expect(git(root, ["show", `${result.commitOid}:product/parts/prompts/README.md`])).toEqual(
         templateBytes,
