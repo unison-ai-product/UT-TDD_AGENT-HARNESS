@@ -11,7 +11,7 @@ created: 2026-12-01
 issue: 2098
 ---
 
-> **L6 contract marker**: `validateSchemaRegistry(registry)`、`readRecord(input)`、`writeRecord(input, io)`、`checkWritableBump(prev, next, deps)`、`startUpgrade(input, gate)`、`startRollback(input, gate)` は unit-test-granularity contract である (未実装の目標契約。実装は本書の凍結後)。置き場は `src/records/schema-compat.ts` (純粋関数。file・`process`・時刻に触れない)。登録簿は tracked の `docs/governance/record-schema-registry.json`、その読み込みの adapter は `src/records/schema-compat-io.ts`。oracle は `docs/test-design/harness/L7-record-schema-compat-test-design.md` の`U-RECSCHEMA-001`〜`023` が固定する。実 repo の `CANDIDATE-U-RECSCHEMA-024` は登録簿の Green 後に有効にする。
+> **L6 contract marker**: `validateSchemaRegistry(registry)`、`readRecord(input)`、`writeRecord(input, io)`、`checkWritableBump(prev, next, deps)`、`startUpgrade(input, gate)`、`startRollback(input, gate)` は unit-test-granularity contract である。判定関数・登録簿・読み込み adapter は #2248 で合流した。置き場は `src/records/schema-compat.ts` (純粋関数。file・`process`・時刻に触れない)。登録簿は tracked の `docs/governance/record-schema-registry.json`、その読み込みの adapter は `src/records/schema-compat-io.ts`。oracle は `docs/test-design/harness/L7-record-schema-compat-test-design.md` の`U-RECSCHEMA-001`〜`023` が固定する。実 repo の `CANDIDATE-U-RECSCHEMA-024` の有効化は #2252 で扱う。
 
 # 構造化正本の記録の版互換と rollback の限界 — 関数設計 (issue #2098、親 #530、UTV4-FR-079 / UTV4-AC-095)
 
@@ -202,7 +202,7 @@ interface RollbackDecision {
 - FR-006: 1 記録 = 1 file の構造化正本が前提。本書は file の分け方を決めない。
 - FR-095 (a) / UTV4-AC-111 (a): envelope の欄 (`schema_id`、`schema_revision`) が記録にあるかの**静的検査**は FR-095。本書は読み書きの判定。実際の移行の互換は AC-095 と合わせて確かめる (AC-111 の手段欄)。
 - FR-080: 派生物の印の版 (`ut-tdd:derived v1`) と `regenerate-result.v1` は対象外 (再生成できる)。登録簿自体は手で保守する正本で、派生物ではない。
-- 工程 ③ (#961): 更新機構が `startUpgrade` / `startRollback` を唯一の入口として呼び、`gate.proceed` に変更を渡す。退避 (`backups`) の作成と digest 照合は更新機構の責務。
+- 工程 ③ (#961): #481 の配線で更新機構が `startUpgrade` / `startRollback` を唯一の入口として呼び、`gate.proceed` に変更を渡す。退避 (`backups`) の作成と digest 照合は更新機構の責務。
 - `L7-consumer-safe-upgrade-test-design.md`: 失敗した upgrade の tree の復元。本書の rollback の拒否とは別の範囲。
 
 ## 12. 段階と未決
@@ -213,6 +213,6 @@ interface RollbackDecision {
 | ID | 内容 | 扱い |
 | --- | --- | --- |
 | Q1 | 既存の `schema_version` (31 ファイル、§1) の `schema_id` / `schema_revision` への移行。文字列や数値の形が揃っていない | family ごとに登録簿へ載せる PR で行う。移行までは登録簿に無い family を本書は扱わない (`record-schema-unknown-family`) |
-| Q2 | (d)(e) の検証の置き場。AC-095 の手段欄と FR-079 の凍結の注記は、(d)(e) を凍結の対象外にしている | 本書は更新機構に依らない判定関数と `gate.proceed` の順序までを L7 の oracle にする。更新機構との配線と実機の oracle (自己導入での実測) は工程 ③ (#961)。凍結の注記と AC-095 の手段欄の更新は、正式 ID への昇格 PR で行う |
+| Q2 | (d)(e) の検証の置き場。AC-095 の手段欄と FR-079 の凍結の注記は、(d)(e) を凍結の対象外にしている | 本書は更新機構に依らない判定関数と `gate.proceed` の順序までを L7 の oracle にする。更新機構への配線は #481、自己導入での実機検証は工程 ③ (#961) で扱う。正式 ID 001〜023 の昇格 (#2128) と判定実装 (#2248) の証跡は、FR-079 の凍結の注記と AC-095 の手段欄を参照 |
 | Q3 | 退避の置き場・保持期間・digest の方式 | 工程 ③ の実測で決める。本書は `backups` の形 (`intact` を含む) だけを固定する |
 | Q4 | `harness.db` など DB の行・schema の版 | 範囲外。DB の移行は本書に含めない |
