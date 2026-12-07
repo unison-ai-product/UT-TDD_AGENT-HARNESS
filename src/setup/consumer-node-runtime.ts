@@ -110,7 +110,7 @@ function jsonBytes(value: unknown): Uint8Array {
  * projections, not a second receipt authority: the producer receipt remains
  * byte-for-byte in `node-bootstrap-receipt.json`.
  */
-export function buildConsumerNodeRuntimePayloads(input: {
+type ConsumerNodeRuntimePayloadBuildInput = {
   readonly identity: ConsumerNodeRuntimeIdentity;
   readonly compiled_esm: Uint8Array;
   readonly node_bootstrap_receipt: Uint8Array;
@@ -122,7 +122,37 @@ export function buildConsumerNodeRuntimePayloads(input: {
   readonly prior_pointer?: ConsumerNodeRuntimePriorPointer | null;
   readonly operation_kind?: ConsumerNodeRuntimeOperationKind;
   readonly prior_attestation?: Uint8Array;
-}): ConsumerNodeRuntimePayloads {
+};
+
+function validateRollbackPayloadPrior(
+  input: ConsumerNodeRuntimePayloadBuildInput,
+  priorRecords: ReturnType<typeof parseHistoryRecords>,
+): void {
+  if (!(input.prior_attestation instanceof Uint8Array))
+    throw new Error("rollback attestation missing");
+  if (!input.prior_identity || !validIdentity(input.prior_identity))
+    throw new Error("rollback prior identity missing");
+  const targetGenerationDigest = digestConsumerRuntimeGenerationIdentity(input.prior_identity);
+  const targetRecords = priorRecords.filter(
+    (record) => record.generation_identity_digest === targetGenerationDigest,
+  );
+  const exactTargetDigest = digestConsumerRuntimeValue(input.prior_identity);
+  const exactTargetRecords = targetRecords.filter(
+    (record) => record.identity_digest === exactTargetDigest,
+  );
+  const targetRecord = exactTargetRecords.at(-1) ?? targetRecords.at(-1);
+  if (!targetRecord) throw new Error("rollback prior identity not recorded");
+  if (
+    digestConsumerRuntimeGenerationIdentity(input.identity) !==
+    targetRecord.generation_identity_digest
+  )
+    throw new Error("rollback prior identity mismatch");
+  verifyNodeReceiptForIdentity(input.prior_identity, input.prior_attestation, input.compiled_esm);
+}
+
+export function buildConsumerNodeRuntimePayloads(
+  input: ConsumerNodeRuntimePayloadBuildInput,
+): ConsumerNodeRuntimePayloads {
   if (!validIdentity(input.identity)) throw new Error("invalid consumer runtime identity");
   const sequence = input.history_sequence ?? 0;
   const priorBundle = input.prior_bundle_digest ?? GENESIS;
@@ -163,32 +193,7 @@ export function buildConsumerNodeRuntimePayloads(input: {
     } catch {
       throw new Error("invalid prior pointer");
     }
-    if (operationKind === "rollback") {
-      if (!(input.prior_attestation instanceof Uint8Array))
-        throw new Error("rollback attestation missing");
-      if (!input.prior_identity || !validIdentity(input.prior_identity))
-        throw new Error("rollback prior identity missing");
-      const targetGenerationDigest = digestConsumerRuntimeGenerationIdentity(input.prior_identity);
-      const targetRecords = priorRecords.filter(
-        (record) => record.generation_identity_digest === targetGenerationDigest,
-      );
-      const exactTargetDigest = digestConsumerRuntimeValue(input.prior_identity);
-      const exactTargetRecords = targetRecords.filter(
-        (record) => record.identity_digest === exactTargetDigest,
-      );
-      const targetRecord = exactTargetRecords.at(-1) ?? targetRecords.at(-1);
-      if (!targetRecord) throw new Error("rollback prior identity not recorded");
-      if (
-        digestConsumerRuntimeGenerationIdentity(input.identity) !==
-        targetRecord.generation_identity_digest
-      )
-        throw new Error("rollback prior identity mismatch");
-      verifyNodeReceiptForIdentity(
-        input.prior_identity,
-        input.prior_attestation,
-        input.compiled_esm,
-      );
-    }
+    if (operationKind === "rollback") validateRollbackPayloadPrior(input, priorRecords);
   }
   const marker = {
     identity_digest: identityDigest,
@@ -705,10 +710,10 @@ function assertPriorSnapshot(input: {
   readonly bundle: ConsumerNodeRuntimeBundle;
   readonly payloads: ConsumerNodeRuntimePayloads;
   readonly prior: PointerSnapshot;
-}): void {
+}): string | undefined {
   if (input.bundle.history_sequence === 0) {
     if (input.prior) throw new Error("consumer_runtime_identity_mismatch");
-    return;
+    return undefined;
   }
   if (!input.prior) throw new Error("consumer_runtime_identity_mismatch");
   const suppliedPrior = priorPointerFromOperationState(input.payloads.operation_state);
@@ -746,6 +751,7 @@ function assertPriorSnapshot(input: {
     records.at(-1)?.record_digest !== input.bundle.prior_history_tip_digest
   )
     throw new Error("consumer_runtime_identity_mismatch");
+  return manifest.identity.generation_id;
 }
 
 function bundleFilesIntact(bundle: ConsumerNodeRuntimeBundle): boolean {
@@ -900,12 +906,20 @@ export function createConsumerNodeRuntimeFilesystemPorts(
   const fault = (name: string) => options.fault?.(name);
   const state: {
     prior: PointerSnapshot;
+    priorGeneration: string | undefined;
     sealed: boolean;
     staged: boolean;
     locked: boolean;
     bundleManifest: string | null;
-  } = { prior: null, sealed: false, staged: false, locked: false, bundleManifest: null };
-  const schemaHooks = runtimeSchemaHooks({ identity, options, state, parsePointerSnapshot, fault });
+  } = {
+    prior: null,
+    priorGeneration: undefined,
+    sealed: false,
+    staged: false,
+    locked: false,
+    bundleManifest: null,
+  };
+  const schemaHooks = runtimeSchemaHooks({ identity, options, state, fault });
   const createdDirectories: string[] = [];
   const destroyPrivateStaging = (path: string): void => {
     if (resolve(path) !== resolve(stage)) throw new Error("consumer_runtime_external_path");
@@ -975,7 +989,12 @@ export function createConsumerNodeRuntimeFilesystemPorts(
     },
     snapshotPriorActivePointer: () => {
       state.prior = readPointer(pointerPath);
-      assertPriorSnapshot({ identity, bundle, payloads, prior: state.prior });
+      state.priorGeneration = assertPriorSnapshot({
+        identity,
+        bundle,
+        payloads,
+        prior: state.prior,
+      });
       fault("snapshotPriorActivePointer");
     },
     createPrivateStaging: (path) => {

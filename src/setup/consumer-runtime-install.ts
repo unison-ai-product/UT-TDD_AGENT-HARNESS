@@ -49,6 +49,20 @@ export function ensureConsumerRuntimeReplaySchema(input: {
   });
 }
 
+export function ensureConsumerRuntimeReplayForSetup(
+  setup: Pick<SetupConsumerRuntimeInput, "recordSchema" | "platform">,
+  runtimeRoot: string,
+  generationId: string,
+  operationId: string,
+): void {
+  ensureConsumerRuntimeReplaySchema({
+    ...recordSchemaOptions(setup),
+    runtimeRoot,
+    generationId,
+    operationId,
+  });
+}
+
 export function consumerRuntimeInstallFailure(input: {
   readonly ok: false;
   readonly reason: string;

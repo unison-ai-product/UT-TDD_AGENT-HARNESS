@@ -58,7 +58,7 @@ import {
   consumerReleaseAttestation,
   consumerRuntimeInstallFailure,
   createSetupConsumerRuntimeInput,
-  ensureConsumerRuntimeReplaySchema as ensureReplay,
+  ensureConsumerRuntimeReplayForSetup,
   parseConsumerRuntimeReceipt,
   readCommittedConsumerRuntimePrior,
   recordSchemaOptions,
@@ -357,7 +357,7 @@ export async function installConsumerRuntimeRelease(
         previous.generation_id !== generation.generation_id
       )
         throw new Error("generation_receipt_mismatch");
-      ensureReplay({ runtimeRoot, generationId: previous.generation_id, operationId, ...input });
+      ensureConsumerRuntimeReplayForSetup(input, runtimeRoot, previous.generation_id, operationId);
       if (input.runtimeOnly) ensureConsumerRuntimeLauncher(consumerRoot);
       if (!input.expectedPin && !input.isLinkedWorktree)
         replayCanary7ClaudeGuardMigration(consumerRoot);
