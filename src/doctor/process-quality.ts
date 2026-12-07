@@ -80,6 +80,8 @@ import {
   loadTelemetryClosureDocs,
   telemetryClosureMessages,
 } from "../lint/telemetry-closure.ts";
+import { loadLayerRegistryInputs } from "../vmodel-contract/adapters/layer-registry-loader.ts";
+import { checkLayerRegistry } from "../vmodel-contract/application/layer-registry.ts";
 import { loadGateRunCoverageStats } from "./gate-run-coverage-reconciliation.ts";
 
 export function checkPlaceholderDeps(repoRoot: string): { messages: string[]; ok: boolean } {
@@ -385,4 +387,24 @@ export function checkScreenImplPairFreeze(repoRoot: string): { messages: string[
       ok: false,
     };
   }
+}
+
+export function checkLayerRegistryDoctor(repoRoot: string): { messages: string[]; ok: boolean } {
+  let inputs: { registry: unknown; contract: unknown };
+  try {
+    inputs = loadLayerRegistryInputs(repoRoot);
+  } catch {
+    return { messages: ["layer-registry - violation: registry could not be read"], ok: false };
+  }
+  const result = checkLayerRegistry(inputs);
+  if (!result.ok) {
+    return {
+      messages: result.findings.map((finding) => `layer-registry - violation: ${finding}`),
+      ok: false,
+    };
+  }
+  return {
+    messages: ["layer-registry - ok: L7-L14 order, 3 pairs, 6 review gates"],
+    ok: true,
+  };
 }

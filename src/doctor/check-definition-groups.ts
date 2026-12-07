@@ -47,6 +47,7 @@ import {
   checkL6FrCoverage,
   checkL7Completion,
   checkL14CloseAudit,
+  checkLayerRegistryDoctor,
   checkPlaceholderDeps,
   checkRuleAutomationClosure,
   checkScreenImplPairFreeze,
@@ -182,6 +183,7 @@ export function buildDoctorCheckDefinitionGroups(
       definitions: [
         full("propagation", () => checkPropagation(deps.repoRoot)),
         full("pair-freeze", () => checkPairFreeze(deps.repoRoot)),
+        full("layer-registry", () => checkLayerRegistryDoctor(deps.repoRoot)),
         full("test-design-naming", () => checkTestDesignNaming(deps.repoRoot)),
         full("module-drift", () => checkModuleDrift(deps.repoRoot)),
         full("memory-sync", () => checkMemorySync(deps.repoRoot)),

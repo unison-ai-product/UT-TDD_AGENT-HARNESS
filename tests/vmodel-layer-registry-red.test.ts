@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { lrgOk, requireLayerRegistryModule, right } from "./support/layer-registry-fixture.ts";
 
 // L7: docs/test-design/harness/L7-vmodel-layer-registry-test-design.md (#2338)。
-// 純関数の oracle (001〜019、021、022a)。未実装のため it.fails。
+// 純関数の oracle (001〜019、021、022a)。未実装のため it。
 
 async function run(mutate: (input: ReturnType<typeof lrgOk>) => void) {
   const { checkLayerRegistry } = await requireLayerRegistryModule();
@@ -14,11 +14,11 @@ const has = (findings: string[], code: string) =>
   expect(findings.some((f) => f === code || f.startsWith(`${code} `))).toBe(true);
 
 describe("vmodel layer registry Red candidates (pure)", () => {
-  it.fails("CANDIDATE-U-LRG-001: lrg-ok passes with no findings", async () => {
+  it("CANDIDATE-U-LRG-001: lrg-ok passes with no findings", async () => {
     expect(await run(() => {})).toEqual({ ok: true, findings: [] });
   });
 
-  it.fails("CANDIDATE-U-LRG-002: swapped L8/L9 order", async () => {
+  it("CANDIDATE-U-LRG-002: swapped L8/L9 order", async () => {
     const r = await run((i) => {
       const l = i.registry.layers;
       [l[1], l[2]] = [l[2], l[1]];
@@ -27,28 +27,28 @@ describe("vmodel layer registry Red candidates (pure)", () => {
     expect(r.ok).toBe(false);
   });
 
-  it.fails("CANDIDATE-U-LRG-003: missing L13", async () => {
+  it("CANDIDATE-U-LRG-003: missing L13", async () => {
     const r = await run((i) => {
       i.registry.layers = i.registry.layers.filter((x) => x.layer !== "L13");
     });
     has(r.findings, "lr.layer_missing:L13");
   });
 
-  it.fails("CANDIDATE-U-LRG-004: duplicated L10", async () => {
+  it("CANDIDATE-U-LRG-004: duplicated L10", async () => {
     const r = await run((i) => {
       i.registry.layers.push({ ...right(i, "L10") });
     });
     has(r.findings, "lr.duplicate_layer:L10");
   });
 
-  it.fails("CANDIDATE-U-LRG-005: unknown L15", async () => {
+  it("CANDIDATE-U-LRG-005: unknown L15", async () => {
     const r = await run((i) => {
       i.registry.layers.push({ layer: "L15", name: "x", v31_layers: [], pairs: [] });
     });
     has(r.findings, "lr.unknown_layer:L15");
   });
 
-  it.fails("CANDIDATE-U-LRG-006: wrong L10 name reports actual and expected", async () => {
+  it("CANDIDATE-U-LRG-006: wrong L10 name reports actual and expected", async () => {
     const r = await run((i) => {
       right(i, "L10").name = "総合テスト";
     });
@@ -57,7 +57,7 @@ describe("vmodel layer registry Red candidates (pure)", () => {
     expect(f).toContain("システムテスト");
   });
 
-  it.fails("CANDIDATE-U-LRG-007: v3.1 meaning of L8/L9 is rejected", async () => {
+  it("CANDIDATE-U-LRG-007: v3.1 meaning of L8/L9 is rejected", async () => {
     const r = await run((i) => {
       right(i, "L8").name = "結合テスト";
       right(i, "L9").name = "総合テスト";
@@ -66,14 +66,14 @@ describe("vmodel layer registry Red candidates (pure)", () => {
     has(r.findings, "lr.name_mismatch:L9");
   });
 
-  it.fails("CANDIDATE-U-LRG-008: L9 without L5 pair", async () => {
+  it("CANDIDATE-U-LRG-008: L9 without L5 pair", async () => {
     const r = await run((i) => {
       right(i, "L9").pairs = [];
     });
     has(r.findings, "lr.pair_missing:L5-L9");
   });
 
-  it.fails("CANDIDATE-U-LRG-009: L4-L10 mistaken for L5-L10", async () => {
+  it("CANDIDATE-U-LRG-009: L4-L10 mistaken for L5-L10", async () => {
     const r = await run((i) => {
       right(i, "L10").pairs = ["L5"];
     });
@@ -81,7 +81,7 @@ describe("vmodel layer registry Red candidates (pure)", () => {
     has(r.findings, "lr.pair_unexpected:L5-L10");
   });
 
-  it.fails("CANDIDATE-U-LRG-010: one-sided L5-L9 pair", async () => {
+  it("CANDIDATE-U-LRG-010: one-sided L5-L9 pair", async () => {
     const r = await run((i) => {
       const l5 = i.registry.left_arm_pairs.find((x) => x.layer === "L5");
       if (l5) l5.pairs = ["L8"];
@@ -89,7 +89,7 @@ describe("vmodel layer registry Red candidates (pure)", () => {
     has(r.findings, "lr.pair_not_reciprocal:L5-L9");
   });
 
-  it.fails("CANDIDATE-U-LRG-011: L8 not paired with L6", async () => {
+  it("CANDIDATE-U-LRG-011: L8 not paired with L6", async () => {
     const r = await run((i) => {
       right(i, "L8").pairs = ["L4", "L5"];
     });
@@ -97,7 +97,7 @@ describe("vmodel layer registry Red candidates (pure)", () => {
     expect(r.findings.some((f) => f.includes("L4-L8") || f.includes("L5-L8"))).toBe(false);
   });
 
-  it.fails("CANDIDATE-U-LRG-012: unfrozen pairs are rejected, empty pairs are fine", async () => {
+  it("CANDIDATE-U-LRG-012: unfrozen pairs are rejected, empty pairs are fine", async () => {
     const a = await run((i) => {
       right(i, "L7").pairs = ["L6"];
       const l6 = i.registry.left_arm_pairs.find((x) => x.layer === "L6");
@@ -107,7 +107,7 @@ describe("vmodel layer registry Red candidates (pure)", () => {
     expect(await run(() => {})).toEqual({ ok: true, findings: [] });
   });
 
-  it.fails("CANDIDATE-U-LRG-013: general review kept as L11", async () => {
+  it("CANDIDATE-U-LRG-013: general review kept as L11", async () => {
     const r = await run((i) => {
       right(i, "L11").name = "総合レビュー";
     });
@@ -115,14 +115,14 @@ describe("vmodel layer registry Red candidates (pure)", () => {
     has(r.findings, "lr.name_mismatch:L11");
   });
 
-  it.fails("CANDIDATE-U-LRG-014: retired L11 record is missing", async () => {
+  it("CANDIDATE-U-LRG-014: retired L11 record is missing", async () => {
     const r = await run((i) => {
       i.registry.retired_layers = [];
     });
     has(r.findings, "lr.general_review_remains:L11");
   });
 
-  it.fails("CANDIDATE-U-LRG-015: L5 absent from split_into", async () => {
+  it("CANDIDATE-U-LRG-015: L5 absent from split_into", async () => {
     const r = await run((i) => {
       const s = i.registry.retired_layers[0].split_into;
       i.registry.retired_layers[0].split_into = s.filter((x) => x.layer !== "L5");
@@ -130,7 +130,7 @@ describe("vmodel layer registry Red candidates (pure)", () => {
     has(r.findings, "lr.review_gate_missing:L5");
   });
 
-  it.fails("CANDIDATE-U-LRG-016: unknown layer and mismatched gate in split_into", async () => {
+  it("CANDIDATE-U-LRG-016: unknown layer and mismatched gate in split_into", async () => {
     const a = await run((i) => {
       i.registry.retired_layers[0].split_into.push({ layer: "L2", review_gate: "G2" });
     });
@@ -142,14 +142,14 @@ describe("vmodel layer registry Red candidates (pure)", () => {
     has(b.findings, "lr.review_gate_mismatch:L6");
   });
 
-  it.fails("CANDIDATE-U-LRG-017: v31 layer absent from the contract", async () => {
+  it("CANDIDATE-U-LRG-017: v31 layer absent from the contract", async () => {
     const r = await run((i) => {
       right(i, "L9").v31_layers = ["L88"];
     });
     has(r.findings, "lr.contract_drift:L9");
   });
 
-  it.fails("CANDIDATE-U-LRG-018: v31 mapping must follow the frozen table", async () => {
+  it("CANDIDATE-U-LRG-018: v31 mapping must follow the frozen table", async () => {
     const r = await run((i) => {
       right(i, "L9").v31_layers = ["L9"];
     });
@@ -157,7 +157,7 @@ describe("vmodel layer registry Red candidates (pure)", () => {
     expect(r.findings.some((f) => f.includes(":L8"))).toBe(false);
   });
 
-  it.fails.each([
+  it.each([
     [
       "schema_version",
       (i: ReturnType<typeof lrgOk>) => {
@@ -182,7 +182,7 @@ describe("vmodel layer registry Red candidates (pure)", () => {
     expect(r.findings.every((f) => f.startsWith("lr.schema_invalid"))).toBe(true);
   });
 
-  it.fails("CANDIDATE-U-LRG-021: pure, deterministic, sorted, key-order independent", async () => {
+  it("CANDIDATE-U-LRG-021: pure, deterministic, sorted, key-order independent", async () => {
     const { checkLayerRegistry } = await requireLayerRegistryModule();
     const reorder = (value: unknown): unknown => {
       if (Array.isArray(value)) return value.map(reorder);
@@ -219,7 +219,7 @@ describe("vmodel layer registry Red candidates (pure)", () => {
     }
   });
 
-  it.fails("CANDIDATE-U-LRG-022a: duplicated gate/evidence keys are rejected", async () => {
+  it("CANDIDATE-U-LRG-022a: duplicated gate/evidence keys are rejected", async () => {
     const r = await run((i) => {
       Object.assign(right(i, "L9"), { gate: "G9", required_artifacts: ["x"], pair_layers: ["L5"] });
     });
