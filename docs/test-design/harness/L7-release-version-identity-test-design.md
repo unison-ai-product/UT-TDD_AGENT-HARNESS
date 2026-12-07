@@ -57,29 +57,47 @@ port call ledgerを直接観測する。`releaseId`をsemverへ置換するmutat
 契約は `docs/design/harness/L6-function-design/cli-version-identity.md`。
 §2 の `U-RELVER-001..006/009` は publication 側の oracle であり再所有しない。本節は CLI と update-check の
 表示元だけを扱う。いずれも実装前は `CANDIDATE-*` で、Red→Green を観測したものだけを同番号の正規 ID へ昇格する。
-番号は既存の candidate `007/008` と重ならないよう `010` から振る。
+番号は既存の candidate `007/008` と重ならないよう `010` から振る。`017` は本節では使わない (producer の version 整合は #2272 へ移管した)。
 
 各 case は表示元以外 (digest・receipt・active pointer・tag 書式) を valid に固定し、1 軸だけを変える。
+表示の期待値は stdout の bytes の exact 一致 (値 + `\n`) で判定する。表示の語は 3 種類で、識別済みは `<version>`、
+tag の無い検証済み旧 generation は `unknown (release_id=<identity.release_id>)`、検証を通らない sealed は `unknown` とする (L6 契約 1)。
 
 | Candidate | 独立変異・入力 | 期待結果 |
 | --- | --- | --- |
-| `CANDIDATE-U-RELVER-010` | Release asset だけから導入した sealed consumer (tag `v0.2.0-canary.8`) で、`node .ut-tdd/bin/ut-tdd.mjs --version` を実行する。cwd は harness の `package.json` が無い consumer root | 出力は exact に `0.2.0-canary.8` (先頭の `v` なし、改行のみ付加)。`0.0.0` を含まない。`package.json` の version や `release_id` を表示する変異は Red |
-| `CANDIDATE-U-RELVER-011` | source checkout で `node src/cli.ts --version` を実行する (`__UT_TDD_BUNDLED__` 未定義)。一時 fixture 上で `package.json` の version を別値へ変え、近傍に偽の `bundle-manifest.json` を置く | 出力は fixture の `package.json` の version と exact 一致 (`U-RELVER-001` の CLI 軸を保持)。sealed 用の manifest 探索を source で行う変異は偽 manifest の tag が出て Red |
-| `CANDIDATE-U-RELVER-012` | **観測境界は bundle 内 entry の直接起動** (`node <bundle>/ut-tdd.mjs --version`、launcher `.ut-tdd/bin/ut-tdd.mjs` を経由しない。launcher は起動前に manifest・pointer・digest を検証して deny するので、この破損は launcher 経由では CLI に届かない。`018` が所有する)。sealed bundle の `bundle-manifest.json` を (a) 削除、(b) 不正 JSON、(c) `identity.release_tag` だけ欠落 (旧 generation 相当、digest は整合して再計算) にする。別に (d) リポジトリ外へ手で置いた bundle (`scripts/build-node.mjs` の出力を `bundle-manifest.json` なしで実行)。全 case で bundle の外の近傍に別 version の `package.json` を置く | 全て exit 0 で出力は exact に `unidentified`。`0.0.0` を出さない。bundle 外の `package.json` を拾う変異は近傍の別 version が出て Red |
-| `CANDIDATE-U-RELVER-013` | **観測境界は `012` と同じ (bundle 内 entry の直接起動)**。sealed bundle の `bundle-manifest.json` で `identity.release_tag` だけを別 tag へ書き換え、`bundle_digest` は再計算しない | exit 0 で出力は `unidentified` (書き換え後の tag を表示しない)。launcher 経由なら digest 不一致で deny される (`018`)。digest 検証を省く変異は書き換え後の tag が出て Red |
-| `CANDIDATE-U-RELVER-014` | installer (`completeConsumerRuntimeInstallation` 経路) で tag `v0.2.0-canary.8` の Release を導入し、保存された identity を test 側で独立に読む。別 axis で (a) identity 構築の tag 入力を `release_id` に置換する変異、(b) 書式不一致 (`v` 欠落) の `release.tag` を持つ release 文書を入れる | `identity.release_tag` が asset 名・release 文書の `release.tag` と exact 一致し、`bundle_digest` の入力に含まれる (他を固定して `release_tag` だけ変えると digest が変わる)。(b) は `consumer_runtime_identity_mismatch` で deny、consumer root への write 0。(a) の変異は Red |
-| `CANDIDATE-U-RELVER-015` | `CANDIDATE-U-RELVER-010` の導入後、`<release-dir>` を削除し、network を遮断 (git remote・env の remote を空) して `--version` を実行する | 出力は exact に `0.2.0-canary.8`。release-dir・Pack checkout・network のいずれかを読む変異は削除後に `unidentified` か失敗となり Red (`U-PACKRT-005` と同じ fixture を再利用し、再所有しない) |
-| `CANDIDATE-U-RELVER-016` | `checkForUpdate` の local version 入力を (a) sealed identity の tag `v0.2.0-canary.8`、(b) `unidentified` とし、remote は fixture の stable tag `v0.2.0` を返す | (a) は `localVersion = 0.2.0-canary.8`、`checked=true`、`updateAvailable` は package SemVer precedence どおり (stable `0.2.0` が canary より高い)。(b) は `checked=false`、`detail` に `harness version unidentified`、`renderUpdateLine` に `v0.0.0` を含まない。remote の解決順 (`U-UPDCHK-*`) は不変 |
-| `CANDIDATE-U-RELVER-017` | (P1 採択済み。実装は producer の別 PR) 一時 git repo で artifact commit の `package.json` の version を (a) tag と一致、(b) 不一致、(c) `package-lock.json` だけ不一致にして producer の source binding を実行する | (a) は通過。(b)(c) は出力前に typed error で fail-close し、出力先に asset 0。本 candidate は producer の実装 PR が所有し、`010..016` の実装 PR とは別に昇格する (`010..016` は不変)。 |
-| `CANDIDATE-U-RELVER-018` | launcher 経由の破損は既存の deny を保持する。`node .ut-tdd/bin/ut-tdd.mjs --version` を、各 case を 1 軸ずつ変えた sealed consumer で実行する: (a) `bundle-manifest.json` 削除、(b) 不正 JSON、(c) manifest の `identity.release_tag` だけ書き換え (`bundle_digest` は再計算しない)、(d) `release_tag` 欠落 (旧 generation 相当、digest は整合して再計算した場合は launcher の検証を通るので `010` 系の `unidentified` 経路。(a)(b)(c) と区別して別 case に置く) | (a)(b) は `consumer_runtime_absent`、(c) は `consumer_runtime_digest_mismatch` で deny し、CLI を起動せず version 表示も出さない (exit 非 0)。(d) は launcher が通して `unidentified` を表示する (`--version` のために launcher の fail-close を緩める変異は (a)(b)(c) が表示付きで通り Red)。launcher の deny の reason と順序は既存の `src/setup/consumer-node-runtime.ts` の検証を保持し、本契約は変えない |
+| `CANDIDATE-U-RELVER-010` | Release asset だけから導入した sealed consumer (tag `v0.2.0-canary.8`) で、`node .ut-tdd/bin/ut-tdd.mjs --version` を実行する。cwd は harness の `package.json` が無い consumer root。bundle の entry の 2 階層上 (`.ut-tdd/runtime/bundles`) にも `package.json` は無い | 出力は exact に `0.2.0-canary.8\n` (先頭の `v` なし)。`0.0.0` を含まない。`package.json` の version、`release_id`、`materializer_version` を表示する変異は Red |
+| `CANDIDATE-U-RELVER-011` | source checkout で `node src/cli.ts --version` を実行する (`__UT_TDD_BUNDLED__` 未定義)。一時 fixture 上で `package.json` の version を別値へ変え、近傍に偽の `bundle-manifest.json` (検証を通る形、`release_tag` 付き) を置く | 出力は fixture の `package.json` の version と exact 一致 (`U-RELVER-001` の CLI 軸を保持)。sealed 用の manifest 探索を source で行う変異は偽 manifest の tag が出て Red |
+| `CANDIDATE-U-RELVER-012` | **観測境界は bundle 内 entry の直接起動** (`node <bundle>/ut-tdd.mjs --version`、launcher `.ut-tdd/bin/ut-tdd.mjs` を経由しない。launcher は起動前に manifest・pointer・digest を検証して deny するので、この破損は launcher 経由では CLI に届かない。`018` が所有する)。sealed bundle の `bundle-manifest.json` を (a) 削除、(b) 不正 JSON にする。別に (c) リポジトリ外へ手で置いた bundle (`scripts/build-node.mjs` の出力を `bundle-manifest.json` なしで実行)。全 case で bundle の外の近傍に別 version の `package.json` を置く | 全て exit 0 で出力は exact に `unknown\n`。`0.0.0` を出さない。bundle 外の `package.json` を拾う変異は近傍の別 version が出て Red。`readHarnessVersion` の fail-open を残す変異は `0.0.0` が出て Red |
+| `CANDIDATE-U-RELVER-013` | **観測境界は `012` と同じ (bundle 内 entry の直接起動)**。sealed bundle の `bundle-manifest.json` で (a) `identity.release_tag` だけを別 tag へ書き換える、(b) `release_tag` を持たない旧 generation の `identity.release_id` だけを別の `rel-sha256:` 値へ書き換える。どちらも `bundle_digest` は再計算しない | 両方とも exit 0 で出力は exact に `unknown\n` (書き換え後の tag も `release_id` も表示しない)。launcher 経由なら digest 不一致で deny される (`018`)。digest の再計算を省く変異は (a) で書き換え後の tag、(b) で `unknown (release_id=<書き換え後>)` が出て Red |
+| `CANDIDATE-U-RELVER-014` | installer (`admitConsumerRuntimeIdentity` 経路) で tag `v0.2.0-canary.8` の Release を導入し、保存された identity を test 側で独立に読む。別 axis で (a) identity 構築の tag 入力を `release_id` に置換する変異、(b) tag 入力を `materializer_version` に置換する変異、(c) 書式不一致 (`v` 欠落) の `release.tag` を持つ release 文書を入れる | `identity.release_tag` が asset 名・release 文書の `release.tag` と exact 一致し、`bundle_digest` の入力に含まれる (他を固定して `release_tag` だけ変えると digest が変わる)。(c) は `consumer_runtime_identity_mismatch` で deny、consumer root への write 0。(a)(b) の変異は Red |
+| `CANDIDATE-U-RELVER-015` | `CANDIDATE-U-RELVER-010` の導入後、`<release-dir>` を削除し、network を遮断 (git remote・env の remote を空) して `--version` を実行する | 出力は exact に `0.2.0-canary.8\n`。release-dir・Pack checkout・network のいずれかを読む変異は削除後に `unknown` か失敗となり Red (`U-PACKRT-005` と同じ fixture を再利用し、再所有しない) |
+| `CANDIDATE-U-RELVER-016` | `checkForUpdate` の local version 入力を (a) sealed identity の tag `v0.2.0-canary.8`、(b) `unknown (release_id=<id>)`、(c) `unknown` とし、remote は fixture の stable tag `v0.2.0` を返す | (a) は `localVersion = 0.2.0-canary.8`、`checked=true`、`updateAvailable` は package SemVer precedence どおり (stable `0.2.0` が canary より高い)。(b)(c) は `checked=false`、`detail` に `harness version unknown`、`renderUpdateLine` に `v0.0.0` を含まない。`unknown` 系を prerelease として比較へ渡す変異は (b)(c) が `checked=true` になり Red。remote の解決順 (`U-UPDCHK-*`) は不変 |
+| `CANDIDATE-U-RELVER-018` | launcher 経由の破損は既存の deny を保持する。`node .ut-tdd/bin/ut-tdd.mjs --version` を、各 case を 1 軸ずつ変えた sealed consumer で実行する: (a) `bundle-manifest.json` 削除、(b) 不正 JSON、(c) manifest の `identity.release_tag` だけ書き換え (`bundle_digest` は再計算しない)、(d) `release_tag` 欠落 (旧 generation 相当、digest は整合して再計算した場合は launcher の検証を通るので `019` の経路。(a)(b)(c) と区別して別 case に置く) | (a)(b) は `consumer_runtime_absent`、(c) は `consumer_runtime_digest_mismatch` で deny し、CLI を起動せず version 表示も出さない (exit 非 0)。(d) は launcher が通して exact に `unknown (release_id=<identity.release_id>)\n` を表示する (`--version` のために launcher の fail-close を緩める変異は (a)(b)(c) が表示付きで通り Red)。launcher の deny の reason と順序は既存の `src/setup/consumer-node-runtime.ts` の検証を保持し、本契約は変えない |
+| `CANDIDATE-U-RELVER-019` | **tag の無い旧 generation の明示表示**。`release_tag` を持たず digest が整合する sealed bundle (canary.6〜canary.14 の identity 形) を、(a) bundle 内 entry の直接起動、(b) launcher 経由、の両方で `--version` に掛ける。bundle の外の近傍に別 version の `package.json` を置く | 両方とも exit 0 で、出力は exact に `unknown (release_id=<identity.release_id>)\n` (`<identity.release_id>` は test 側が manifest から独立に読んだ `rel-sha256:<64hex>`)。`0.0.0` を出す変異、`release_id` を省いて `unknown` だけを出す変異、`materializer_version` や近傍の `package.json` を版として出す変異、`release_id` から tag を作る変異は Red。active pointer と bundle の bytes は実行の前後で不変 |
+
+### 実行環境 (Windows と POSIX)
+
+- §5 の全 candidate は Windows と POSIX (Linux) の CI job の両方で同じ test を実行する。`it.skipIf` / `it.runIf` / `describe.skipIf`、
+  `process.platform` による分岐で case を外すことをしない。OS で変わるのは fixture の path の組み立て (`path.join`、一時ディレクトリ) だけである。
+- `010`・`015`・`019` は entry のディレクトリを `fileURLToPath(import.meta.url)` から求める実装を前提とする。`new URL(import.meta.url).pathname` を
+  使う変異は Windows で `/C:/...` となり manifest を見つけられず `unknown` を出して Red になる。POSIX だけで走らせるとこの変異を逃すため、
+  Windows の実行を省かない。
+- 出力の改行は両 OS で `\n` とする。`os.EOL` で改行する変異は Windows で `\r\n` になり exact 一致が Red になる。
+- `012`・`019` の近傍 `package.json` は、Windows では大文字小文字の違う path (`Package.json`) でも置く。大文字小文字を無視するファイルシステムで
+  bundle 外を拾う変異を検出するためである。
 
 ### 判別性
 
 - `010` と `011` は形態 (sealed / source) を分け、識別元の取り違えを互いに落とす。`011` の偽 manifest は sealed 用探索の混入を、
-  `012` の近傍 `package.json` は bundle 外の拾い食いを個別に落とす。
-- `012`/`013` (CLI の識別失敗の表示) と `018` (launcher の起動拒否) は観測境界で分ける。同じ破損入力でも、直接起動なら `unidentified`、launcher 経由なら deny となり、どちらか一方の期待で他方を代用しない。
+  `012`・`019` の近傍 `package.json` は bundle 外の拾い食いを個別に落とす。
+- `012`/`013` (CLI の識別失敗の表示 `unknown`) と `018` (launcher の起動拒否) は観測境界で分ける。同じ破損入力でも、直接起動なら `unknown`、launcher 経由なら deny となり、どちらか一方の期待で他方を代用しない。
+- `019` (検証済みで tag なし → `unknown (release_id=<id>)`) と `013(b)` (検証を通らない → `unknown`) は、`release_id` を表示してよい条件を分ける。`019` だけでは未検証の manifest の `release_id` を出す実装を検出できないため `013(b)` も置く。
 - `013` は identity の digest 束縛を、`014` は保存の書き込み側 (installer) を、`015` は自己完結性を個別に固定する。
   `013` だけでは「保存されない」実装を検出できないため `014` も置く。
-- `0.0.0` への fail-open は `012` (表示) と `016(b)` (update-check) で別々に落とす。
+- `0.0.0` への fail-open は `012`・`019` (表示) と `016(b)(c)` (update-check) で別々に落とす。
 - 実装 PR は candidate ごとに Red (`it.fails`) を先に入れ、Green 後に同番号の `U-RELVER-*` へ昇格する。fixture は一時ディレクトリだけを使う。
-  `src/cli.ts` を変える実装は S7 (#1379) の merge 後とする。
+
+### 改訂履歴
+
+- 2026-11-16 (#867、#1704): 新設。`010..018` を定めた。
+- 2026-12-07 (#867): 公開 canary.14 の Windows fresh consumer で `0.0.0` が再現したことを受け、L6 の advisor 決定 (範囲 3 点) に合わせて改訂した。表示語を `unidentified` から `unknown` / `unknown (release_id=<id>)` に改め、旧 `012(c)` (tag 欠落) を `019` へ分けて `release_id` の明示を oracle にした。`013(b)` (未検証の `release_id` を出さない)、`014(b)` (`materializer_version` からの導出)、`016(b)(c)` の区別、Windows と POSIX の実行環境の節を足した。`017` (producer の version 整合) は #2272 へ移管し、本節から外した。S7 (#1379) は close 済みのため実装の待ちを外した。
