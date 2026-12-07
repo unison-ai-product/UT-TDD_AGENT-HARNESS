@@ -33,13 +33,15 @@ function pairKey(a: string, b: string): string {
   return num(a) <= num(b) ? `${a}-${b}` : `${b}-${a}`;
 }
 
-function exactKeys(value: Rec, keys: string[], path: string, errors: string[]): void {
+function exactKeys(value: Rec, keys: string[], path: string): string[] {
+  const errors: string[] = [];
   for (const key of Object.keys(value)) {
     if (!keys.includes(key)) errors.push(`lr.schema_invalid:${path}.${key} unknown key`);
   }
   for (const key of keys) {
     if (!(key in value)) errors.push(`lr.schema_invalid:${path}.${key} required`);
   }
+  return errors;
 }
 
 function layerList(value: unknown, path: string, errors: string[]): string[] {
@@ -75,11 +77,12 @@ function parse(registry: unknown, contract: unknown, errors: string[]): Parsed {
   if (!isRec(registry)) {
     errors.push("lr.schema_invalid:registry must be a mapping");
   } else {
-    exactKeys(
-      registry,
-      ["schema_version", "freeze_ref", "layers", "left_arm_pairs", "retired_layers"],
-      "registry",
-      errors,
+    errors.push(
+      ...exactKeys(
+        registry,
+        ["schema_version", "freeze_ref", "layers", "left_arm_pairs", "retired_layers"],
+        "registry",
+      ),
     );
     if ("schema_version" in registry && registry.schema_version !== SCHEMA_VERSION) {
       errors.push(`lr.schema_invalid:registry.schema_version expected ${SCHEMA_VERSION}`);
@@ -105,7 +108,7 @@ function parse(registry: unknown, contract: unknown, errors: string[]): Parsed {
           return;
         }
         if (shape === 0) {
-          exactKeys(item, ["layer", "name", "v31_layers", "pairs"], path, errors);
+          errors.push(...exactKeys(item, ["layer", "name", "v31_layers", "pairs"], path));
           if ("layer" in item && !isLayerId(item.layer))
             errors.push(`lr.schema_invalid:${path}.layer must be a layer id`);
           if ("name" in item && typeof item.name !== "string")
@@ -115,13 +118,13 @@ function parse(registry: unknown, contract: unknown, errors: string[]): Parsed {
           const pairs = "pairs" in item ? layerList(item.pairs, `${path}.pairs`, errors) : [];
           out.rows.push({ layer: String(item.layer), name: String(item.name), v31, pairs });
         } else if (shape === 1) {
-          exactKeys(item, ["layer", "pairs"], path, errors);
+          errors.push(...exactKeys(item, ["layer", "pairs"], path));
           if ("layer" in item && !isLayerId(item.layer))
             errors.push(`lr.schema_invalid:${path}.layer must be a layer id`);
           const pairs = "pairs" in item ? layerList(item.pairs, `${path}.pairs`, errors) : [];
           out.left.push({ layer: String(item.layer), pairs });
         } else {
-          exactKeys(item, ["v31_layer", "name", "split_into"], path, errors);
+          errors.push(...exactKeys(item, ["v31_layer", "name", "split_into"], path));
           if ("v31_layer" in item && !isLayerId(item.v31_layer))
             errors.push(`lr.schema_invalid:${path}.v31_layer must be a layer id`);
           if ("name" in item && typeof item.name !== "string")
@@ -136,7 +139,7 @@ function parse(registry: unknown, contract: unknown, errors: string[]): Parsed {
                 errors.push(`lr.schema_invalid:${sp} must be a mapping`);
                 return;
               }
-              exactKeys(s, ["layer", "review_gate"], sp, errors);
+              errors.push(...exactKeys(s, ["layer", "review_gate"], sp));
               if ("layer" in s && !isLayerId(s.layer))
                 errors.push(`lr.schema_invalid:${sp}.layer must be a layer id`);
               if ("review_gate" in s && typeof s.review_gate !== "string")
