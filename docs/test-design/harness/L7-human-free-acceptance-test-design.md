@@ -82,6 +82,7 @@ canary.11 (#1909、PR #2059) の oracle `CANDIDATE-U-HGIT-001`〜`004` は、本
 | `CANDIDATE-U-HFACC-022` | unit / entrypoint | 書込失敗、記録の欠落・部分 JSON・重複・別 tool ID・別 run/OS/phase・開始または終了時刻の欠落を各 1 軸で与える。不正な宛先と予約の例は下表を個別に与える | guard の判定・実 exit code・stdout / stderr は観測なし対照と同一。runner は不正・欠落・不一致を E4 未達として非ゼロを返し、取得済み証跡と理由を残す。書込失敗を別 invocation / run の記録で補完しない |
 | `CANDIDATE-U-HFACC-023` | unit / 受入条件 | E4 の旧版が観測機能を含む最初の公開版以前、またはそれより後の公開版であるケースを独立に与える。実 host 起動の有無も区別する | 前者は旧版 1 回目の実測を満たせず E4 未実施。後者でも公開物 identity と 4 起動の実 host 証跡がそろうまで E4 完了にしない。fixture の 16 判定や現行版だけの記録で旧版の観測を代用しない |
 | `CANDIDATE-U-HFACC-024` | unit / public runner CLI | `--config <trusted-run-config.json>` で1 run。runner が4 operation slotを各host launch前に固定し、fixture host port が session/tool-use ID/result を観測させる。`e4-run.json` / guard receipt の1軸 mutation を与える | L12 §6 に従いlaunchごとに4 slotを個別照合し、計16実測結果すべてを検証する。legacy L12 §5 / L6 §5.3 の8 session判定だけでは通らない。不足・不一致を理由別にfailし、詳細は下の mutation matrix で指定する。結果は `{ ok, failures, evidence }`、exit は verified=0 / valid-run failure=1 / usage・config invalid・最初の予約前に検出した未接続=2。reservation failure code を保持し、それ以前の証跡を維持する。fixture pass は live evidence ではない |
+| `CANDIDATE-U-HFACC-025` | unit / public runner CLI | 同じ固定 slot / tool event の正例で receipt 時刻を `runHost` が観測した outer host session 区間の両端、1 ms 内側、各端の1 ms外側に一軸ずつ置く。allow / deny の decision・exitCode・canonical message を正例とし、誤った deny 理由・exitCode・message を一軸ずつ変える。raw guard detail が無い正例も与える | runner が receipt と独立に観測した outer host session start/end の両端を含む時刻だけを受理し、区間外・逆順・不整合 elapsed は `guard_receipt_invalid:<phase>:<toolUseId>:<field>`。allow=`0`、deny=`2` の対応を必須とする。固定slotと実操作から独立に導出した deny 理由に対する writer の canonical message だけを受理し、誤理由や文言は `guard_result_mismatch:<phase>:<toolUseId>:<field>`。2つの固定 deny slot では汎用 `BLOCK` を拒否する。raw detail が無くても正しい canonical message は通る |
 
 #### 操作 slot と一軸 mutation oracle
 
@@ -116,6 +117,10 @@ runner は以下の4 slotを各phase / host launch前に固定する。phase は
 | receipt JSON parse error (tool ID を読めない) | `guard_receipt_invalid:<phase>:unknown:json` |
 | receipt の必須 / extra / type / timing field が不正 (1 fieldずつ) | `guard_receipt_invalid:<phase>:<toolUseId>:<field>` |
 | receipt `decision` / `exitCode` / `message` が host result と mismatch (1 fieldずつ) | `guard_result_mismatch:<phase>:<toolUseId>:<field>` |
+| receipt `decision` / `exitCode` が固定slotの期待する allow=`0` / deny=`2` と不整合 | `guard_result_mismatch:<phase>:<toolUseId>:<field>` |
+| deny receipt が固定slot・実操作から検証した理由と異なる canonical message を持つ (raw detail の有無は問わない) | `guard_result_mismatch:<phase>:<toolUseId>:message` |
+| receipt の `startedAt` / `endedAt` を `runHost` が独立観測した outer host session 区間の開始端または終了端と一致させる | 合格。両端は包含する |
+| `startedAt` を outer host session 開始より 1 ms 前 / 終了より 1 ms 後、または `endedAt` を outer host session 開始より 1 ms 前 / 終了より 1 ms 後にする (各1軸) | 該当 field の `guard_receipt_invalid:<phase>:<toolUseId>:startedAt` または `guard_receipt_invalid:<phase>:<toolUseId>:endedAt` |
 
 Reservation rejection は従来どおり `start_reservation_invalid:<phase>`、`provider_start_budget_exhausted`、`start_reservation_failed:<phase>` をそのまま1件記録し、拒否phaseと後続phaseの host 起動は0回。未知の余分fieldは `guard_receipt_invalid:<phase>:<toolUseId>:<field>` で拒否する。接続喪失を最初の予約前、予約開始後かつ host 起動前、host 起動後の 3 点で与える。予約前は exit 2 / stderr、残る 2 点は exit 1 / `{ ok: false, failures, evidence }` とし、すでに得た証跡を保持する。
 
