@@ -16,8 +16,7 @@ import { removeTestTree } from "./support/temp-tree.ts";
  * Contract-first Red (Issue #2339, L6 placement-guard §5, L7 CANDIDATE-U-PLACEGUARD-025..037).
  * The subject module is intentionally absent in this slice. A module-resolution failure inside
  * it.fails keeps the contract PR green but is NOT evidence that any individual guard is Red.
- * 035 and the real-repo part of 037 (existing U-DPROT-027..030) read the real repo and its
- * structure doc; they are added with the Green PR together with the isolation-contract row.
+ * 035 here is the fixture version; its real-repo part and the U-DPROT-027..030 rerun of 037 are deferred (L7 section 6).
  */
 
 type Derived = ({ ok: true } & ProtectionPaths) | { ok: false; code: string; prefix: string };
@@ -264,6 +263,24 @@ describe("post-move design protection (f): gate with derived paths", () => {
     mkdirSync(dirname(join(root, p)), { recursive: true });
     writeFileSync(join(root, p), c);
   };
+
+  it.fails("U-PLACEGUARD-035: an untouching table derives the current paths and is ready (fixture)", async () => {
+    const api = await load();
+    const d = api.derivePostMovePaths({ current: CURRENT, moveTable: moveTable([]) });
+    expect(d.ok).toBe(true);
+    const r = api.checkPostMoveProtectionReady({
+      derived: d as ProtectionPaths,
+      structureDoc: structureDoc(CURRENT),
+      trackedFiles: [
+        "src/a.ts",
+        "scripts/b.sh",
+        "docs/design/harness/x.md",
+        "docs/test-design/harness/y.md",
+      ],
+      oldPrefixes: [],
+    });
+    expect(r.ok).toBe(true);
+  });
 
   it.fails("U-PLACEGUARD-036: editing design under the new protected path is denied", async () => {
     const api = await load();

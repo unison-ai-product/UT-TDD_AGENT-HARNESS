@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { loadPlacement, type MoveTable, moveTable } from "./support/placement-guard-fixtures.ts";
 
 /*
@@ -6,6 +6,22 @@ import { loadPlacement, type MoveTable, moveTable } from "./support/placement-gu
  * The subject module is intentionally absent in this slice. A module-resolution failure inside
  * it.fails keeps the contract PR green but is NOT evidence that any individual guard is Red.
  */
+
+const fsCalls = vi.hoisted(() => ({ count: 0 }));
+vi.mock("node:fs", () => {
+  const trap = () => {
+    fsCalls.count += 1;
+    throw new Error("fs access is not allowed");
+  };
+  return { readFileSync: trap, readdirSync: trap, existsSync: trap, statSync: trap, default: {} };
+});
+vi.mock("node:child_process", () => {
+  const trap = () => {
+    fsCalls.count += 1;
+    throw new Error("git execution is not allowed");
+  };
+  return { execFileSync: trap, spawnSync: trap, execSync: trap, default: {} };
+});
 
 interface TreeReader {
   listFiles(): readonly string[];
@@ -83,7 +99,7 @@ describe("old path absence (d)", () => {
       "b.ts": 'const p = "lib/x.ts";\n',
       "c.md": "see lib/.\n",
       "d.md": "see lib/a-b.ts\n",
-      "e.md": "xlib/x lib2/x lib lib-b/x libx\n",
+      "e.md": "xlib/x lib2/x lib-b/x libx\n",
       "f.ts": "lib/x/y.ts\n",
       "g.ts": "lib\\x\\y.ts\n",
     };
@@ -96,6 +112,15 @@ describe("old path absence (d)", () => {
       "f.ts",
       "g.ts",
     ]);
+    expect(r.ok).toBe(false);
+  });
+
+  it.fails("U-PLACEGUARD-020b: a standalone old path counts, in its own fixture file", async () => {
+    const api = await load();
+    const only = { ...CLEAN, "h.ts": 'join(root, "lib");\nlib\n' };
+    const r = run(api, only);
+    expect(r.referenceFailures.filter((f) => f.path === "h.ts")).toHaveLength(2);
+    expect(r.referenceFailures.every((f) => f.path === "h.ts")).toBe(true);
     expect(r.ok).toBe(false);
   });
 
@@ -137,9 +162,11 @@ describe("old path absence (d)", () => {
     expect(r.referenceFailures.map((f) => f.path)).toEqual(["docs/y.md"]);
   });
 
-  it.fails("U-PLACEGUARD-024: reads only the tree port (import-graph independence is checked in the Green PR)", async () => {
+  it.fails("U-PLACEGUARD-024: completes via the port alone while fs and git execution fail", async () => {
     const api = await load();
+    fsCalls.count = 0;
     const r = run(api, { ...CLEAN, "bin.dat": null });
     expect(r.ok).toBe(true);
+    expect(fsCalls.count).toBe(0);
   });
 });
