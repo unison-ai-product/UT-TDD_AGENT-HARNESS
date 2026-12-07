@@ -72,7 +72,7 @@ issue: 2339
 **判定**
 
 - **不在** (path の検査): `kind: file` の `from` は、`listFiles()` に無い。`kind: dir` の `from` は、`from + "/"` で始まる path が `listFiles()` に 1 件も無い (空の dir は git に載らないので、tree に無ければ不在)。
-- **非参照** (内容の検査): `excludedPrefixes` の下ではない、テキストの file すべてで、`from` の path が **path の境界で区切られた形** で現れない。境界は、直前が path の文字 (英数字・`_`・`-`・`.`・`/`・``) でなく、直後が「path の文字、ただし `/` と `` を除く」でないことである。直後の `/` と `` は子孫の区切りであり、境界として扱って現れに数える (`xdocs/templates/prompts`、`docs/templates/promptsx`、`docs/templates/prompts-b` は数えず、`docs/templates/prompts/a.md`、`docs/templates/promptsa.md` は数える)。
+- **非参照** (内容の検査): `excludedPrefixes` の下ではない、テキストの file すべてで、`from` の path が **path の境界で区切られた形** で現れない。境界は、直前が path の文字 (英数字・`_`・`-`・`.`・`/`・`\`) でなく、直後が「path の文字、ただし `/` と `\` を除く」でないことである。直後の `/` と `\` は子孫の区切りであり、境界として扱って現れに数える (`xdocs/templates/prompts`、`docs/templates/promptsx`、`docs/templates/prompts-b` は数えず、`docs/templates/prompts/a.md`、`docs/templates/prompts\a.md` は数える)。
 - 移動先の path の中に旧 path を含む出現 (例: `from` が `src/a`、`to` が `product/engine/src/a`) は、移動先の出現として数え、旧 path の残存に数えない (移動先の出現の範囲と重なる出現は除く)。
 - `keepOccurrences` と一致する出現 (path と text が両方一致) は残存に数えない。一致しない出現は、その 1 件ごとに残存として報告する。`keep` を除外の抜け道にしない (除外の領域は `excludedPrefixes` だけが表す)。
 - 結果は `{ ok, absentFailures, referenceFailures }` で、`absentFailures` は残っている `from` と `kind`、`referenceFailures` は `{ from, path, offset, text }` の列 (path・offset の順)。両方が空のときだけ `ok: true`。1 件でも残れば `ok: false` で、切り替えの記録を「成功」にしない。
