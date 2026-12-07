@@ -19,6 +19,7 @@ import { cloneWorkflow } from "./support/ci-job-split-fixture.ts";
 import { headSnapshotRoot } from "./support/workspace-roots.ts";
 
 const SHA = "a".repeat(40);
+const expr = (body: string): string => ["$", "{{ ", body, " }}"].join("");
 const TRACKED = [
   "tests/a.test.ts",
   "tests/b.test.ts",
@@ -328,12 +329,12 @@ describe("G2: workflow が報告を upload し、集約が実 CI の入力を渡
     ] as const) {
       const [upload] = uploads(job);
       expect(uploads(job), job).toHaveLength(1);
-      expect(upload?.if).toBe("${{ always() }}");
+      expect(upload?.if).toBe(expr("always()"));
       const name = String((upload?.with as { name: string }).name);
       expect(name.startsWith(prefix), name).toBe(true);
       const concrete = name
-        .replace("${{ github.run_attempt }}", "1")
-        .replace("${{ strategy.job-index }}", "0");
+        .replace(expr("github.run_attempt"), "1")
+        .replace(expr("strategy.job-index"), "0");
       expect(parseReportArtifactName(concrete)?.unit, concrete).toBe(job);
     }
   });
@@ -371,6 +372,6 @@ describe("受け入れ ok の既知の制限の明記 (#2179 G2)", () => {
     expect(ADMIT_LIMITS_NOTICE).toContain("cases 0、#2250 の list mode で強化予定");
     expect(
       readFileSync(join(headSnapshotRoot(), "scripts/ci-unit-selection.mjs"), "utf8"),
-    ).toContain("受け入れ: ok\\n${ADMIT_LIMITS_NOTICE}");
+    ).toContain(["受け入れ: ok\n", "$", "{ADMIT_LIMITS_NOTICE}"].join(""));
   });
 });
