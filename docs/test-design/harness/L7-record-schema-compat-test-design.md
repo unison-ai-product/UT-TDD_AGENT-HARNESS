@@ -6,7 +6,7 @@ artifact_type: test_design
 pair_artifact: docs/design/harness/L6-function-design/record-schema-compat.md
 parent_doc: docs/design/harness/L6-function-design/record-schema-compat.md
 status: confirmed
-updated: 2026-12-01
+updated: 2026-12-04
 issue: 2098
 ---
 
@@ -14,11 +14,11 @@ issue: 2098
 
 ## 1. 位置付け
 
-対になる設計文書は `docs/design/harness/L6-function-design/record-schema-compat.md` (未実装の目標契約)。本書はその §2 決定、§3 登録簿、§4 違反、§5 読む、§6 書く、§7 引き上げ、§8 更新の前の検査、§9 rollback、§10 公開関数を検証する oracle を定義する。
+対になる設計文書は `docs/design/harness/L6-function-design/record-schema-compat.md`。本書はその §2 決定、§3 登録簿、§4 違反、§5 読む、§6 書く、§7 引き上げ、§8 更新の前の検査、§9 rollback、§10 公開関数を検証する oracle を定義する。
 
 UTV4-AC-095 の単体判定は本書に置き、共有の `L7-unit-test-design.md` から索引する。(d)(e) は `startUpgrade` / `startRollback` の判定と `gate.proceed` の順序を検証する。更新機構との配線と自己導入での実機検証は工程 ③ (#961) で決める (L6 §12 Q2)。
 
-Red PR #2121 の 001〜023 を、同じ番号の正式 ID `U-RECSCHEMA-001`〜`023` に昇格する。各 ID は `describe` の静的な名前で実テストに結び付け、`it.fails` の判定を維持する。実 repo の `CANDIDATE-U-RECSCHEMA-024` は登録簿が入った Green 後に有効にする。
+Red PR #2121 の候補 001〜023 は #2128 で正式 ID `U-RECSCHEMA-001`〜`023` に昇格済み。各 ID は `describe` の静的な名前で実テストに結び付く。#2248 (合流 `06f3c7fb33b98dea56018d60d0684e451ab3bd9a`) で通常のテストへ切り替えた。実 repo の `CANDIDATE-U-RECSCHEMA-024` の有効化は #2252 で扱う。
 
 ## 2. fixture の共通の約束
 
@@ -118,8 +118,8 @@ Red PR #2121 の 001〜023 を、同じ番号の正式 ID `U-RECSCHEMA-001`〜`0
 | 判定がファイル・環境・時刻・乱数・locale に依存する | 023 |
 | 実 repo の登録簿の破損、移行なしの引き上げが CI をすり抜ける | 024 |
 
-## 6. Red の判定の形
+## 6. 単体検証と実行証跡
 
-- 001〜023 は純粋関数と fake の `io` / `gate` の unit test (023 は source の構文解析)。実装前は module 不在で fail する (Red)。024 は Green 後に有効化する (登録簿が Green PR で入るため)。
+- 001〜023 は純粋関数と fake の `io` / `gate` の unit test (023 は source の構文解析)。[合流前の exact HEAD `b81865168` の CI](https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/actions/runs/47281681740) で Linux と Windows 3 分割が通過した。Linux の対象 5 ファイルは 25 件すべて通過し、正式 oracle 23 件と補助テスト 2 件を含む。024 は #2252 の候補として残る。
 - AC-095 の合格条件「(a) 型付きの finding で止める」は 001・002・003、「(b)(c) deny する」は 006・007 (b) と 010・011 (c)、「(d) 更新を始めない」は 014・016、「(e) 更新の前に拒否し、rollback できない範囲を示す。旧版の `readable_versions` に入る範囲と退避から戻せる範囲は rollback できる」は 018・019・020・021 の assertion で判定する。
-- (d)(e) の oracle は、更新機構に依らない判定関数と `gate.proceed` の順序までを判定する。更新機構との配線と実機の oracle は工程 ③ (#961) の実測で決め、決まったら本書へ追記する (L6 §12 Q2)。
+- (d)(e) の oracle は、更新機構に依らない判定関数と `gate.proceed` の順序までを判定する。更新機構との配線は #481、自己導入での実機検証は工程 ③ (#961) で扱う (L6 §12 Q2)。
