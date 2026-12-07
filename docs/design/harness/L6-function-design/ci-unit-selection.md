@@ -11,7 +11,7 @@ created: 2026-11-30
 updated: 2026-12-07
 ---
 
-> **L6 contract marker**: 本書は、`docs/design/harness/L6-function-design/ci-job-split.md` (#1981、6 単位への job 分割と集約) の続きとして、UTV4-FR-064 / 受入 UTV4-AC-077 の残りの条件 (影響導出、全回帰との一致、単位の全実行、結果の受け入れ) と、軽量単位の失敗で重い単位を止める規則を定める。足す関数は 2 つで、`deriveUnitSelection` (影響導出、§11) と `admitUnitRun` (単位の結果の受け入れ、§13) である。どちらも純関数であり、入出力は §11・§13 が定める。選択は shadow mode (選択案を計算して記録するだけで、実行する単位は常に全単位) であり、実際に単位を省く有効化は後の版である (§14)。oracle は `docs/test-design/harness/L7-ci-unit-selection-test-design.md` の `CANDIDATE-U-CISPLIT-013`〜`028` (正式 ID への昇格は Red PR)。新しい管理機構は足さない (ADR-001 決定 4)。
+> **L6 contract marker**: 本書は、`docs/design/harness/L6-function-design/ci-job-split.md` (#1981、6 単位への job 分割と集約) の続きとして、UTV4-FR-064 / 受入 UTV4-AC-077 の残りの条件 (影響導出、全回帰との一致、単位の全実行、結果の受け入れ) と、軽量単位の失敗で重い単位を止める規則を定める。足す関数は 2 つで、`deriveUnitSelection` (影響導出、§11) と `admitUnitRun` (単位の結果の受け入れ、§13) である。どちらも純関数であり、入出力は §11・§13 が定める。選択は shadow mode (選択案を計算して記録するだけで、実行する単位は常に全単位) であり、実際に単位を省く有効化は後の版である (§14)。oracle は `docs/test-design/harness/L7-ci-unit-selection-test-design.md` の `CANDIDATE-U-CISPLIT-013`〜`030` (正式 ID への昇格は Red PR)。新しい管理機構は足さない (ADR-001 決定 4)。
 
 # harness-check の単位の選択実行と全単位の受け入れ - 機能設計 (Issue #2072)
 
@@ -36,7 +36,7 @@ updated: 2026-12-07
 
 加えて、`CANDIDATE-U-CISPLIT-013` が §10.1 の fail-fast (軽量単位の失敗で重い単位を止める) を、`CANDIDATE-U-CISPLIT-023` が §14 の shadow mode の不変条件を固定する。
 
-Issue #2321 の design lane oracle (`CANDIDATE-U-CISPLIT-025`〜`028`) は §11.5、§12.2、§13、§14.1 に対応する。
+Issue #2321 の design lane oracle (`CANDIDATE-U-CISPLIT-025`〜`030`) は §11.5、§12.2、§13、§14.1 に対応する。
 
 canary.13 の出口と、後の版に残す項目は §14 の表が定める。
 
@@ -202,6 +202,8 @@ AtRunRecord = { head_sha, run_id, run_attempt,
 
 この lane の判定は PR の変更 path と HEAD の graph から再計算し、選択対象の shard ID、path 集合、graph tree ID を run evidence に記録する。選択後の workflow の引数から期待集合を生成してはならない (§13)。
 
+Windows shard は安価な Linux checks の後にのみ開始する。`harness-check-windows` は `needs: [harness-check-pr-discipline, harness-check-static]` を持ち、両方が `success` の場合だけ shard の checkout / setup / install を始める。一方でも `failure`、`cancelled`、`skipped` なら Windows shard は起動しない。stage を迂回する無条件 `always()` は置かない。
+
 実測 (設計の入力): 2026-11-30 の PR #2050 は `docs/design/harness/L6-function-design/unused-export-lint.md` と `docs/test-design/harness/L7-unused-export-lint-test-design.md` だけを変えて `lane = full` になった。この判定は fail-close どおりで、誤りではない。windows 3/3 で `tests/doc-split-integration.test.ts` の `beforeAll` が 60 秒で時間切れになったのは、選択の誤りではなく、Windows の準備 hook が時間切れになる既存の問題 (#1809、#1956) である。本書は、この flaky を隠すために doc lane の prefix を広げない。なお、全単位が回る限り、この種の flaky は選択案の外では起きない。選択を有効にした後に、選択の外の単位で flaky が落ちた場合は、見逃しとして数える (§12.2)。
 
 ## 12. 全回帰との一致の証跡
@@ -317,7 +319,7 @@ shadow mode の内容:
 
 ### 14.1 design lane の凍結・計測・有効化順 (Issue #2321)
 
-本 delta は workflow / code の変更や lane の有効化を許可しない。2026-12-09 夜の tripwire までは、`harness-check.yml`、`github-ci-policy.ts`、集約 gate を凍結する。#2329 と #2320 の merge 後に、queued wait、同時実行 peak、runner 分を再計測し、org 上限への張り付きが続くことと tripwire が Green であることの両方を確認してから、別の実装 Issue に着手する。
+本 delta は workflow / code の変更や lane の有効化を許可しない。2026-12-09 夜の tripwire までは、`harness-check.yml`、`github-ci-policy.ts`、集約 gate を凍結する。#2329 と #2320 の merge 後に、#2321 と同じ 8.5 時間の窓で次を再計測する。(1) PR run の wait time は run 作成から最初の Windows job 開始までとし、累積 wait 分、sample count、p50、p90 を記録する。window 終了までに Windows job が始まらなかった run は right-censored として件数と終了時点の経過 wait を別に記録し、percentile から除外したことを明示する。(2) superseded / discarded run は run 数、開始済み・未開始 job 数と、それら全 run の実行済み job duration 合計 (job-minutes) を記録する。#2321 の観測 baseline は 8.5 時間 / 138 harness-check run、累積 wait 約 320 分、置換 32 run / 23 PR の浪費約 591 runner 分である。138 は全 event の harness-check 総数で、PR wait の sample count とみなさず、run records から同じ PR 母集団を抽出する。比較には同じ集計定義・窓を使い、percentile の変化を述べる場合は #2321 の run-level wait から baseline p50 / p90 も再導出する。concurrency 上限への張り付きが続くことと tripwire が Green であることの両方を確認してから、別の実装 Issue に着手する。
 
 実装はまず 24 時間以上 `design` lane の選択案を記録しながら Windows full baseline (3 shard と全 `test:windows` inventory) を実行する shadow とする。baseline の各 report を graph 由来 `design-read` test set と比較し、set 外で失敗した test が 1 件以上あれば flaky を含め miss 1 run とする。各 shard の result / report / test path を exact run+attempt に一意に束縛できない、欠けている、または曖昧な telemetry は miss-free success ではなく shadow admission failure であり、修正後に 24 時間をやり直す。期間中は miss count 0、`denominator_shrunk` 0、graph/tree mismatch 0 を満たすまで省略を有効にしない。この 24 時間は §12.2 の `min_runs` / `min_failed_runs` と、未決の閾値に代わる条件ではなく追加の最低条件である。条件未達なら全 Windows 回帰を維持し、graph / lane / expected set の設計を改訂して再度 shadow を始める。shadow 終了後に省略を有効化する場合も、`harness-check-pr-discipline`、全 static checks、Linux 全回帰、Windows `design-read` shard、両 Node generation job、required aggregate / attempt-binding admission は残す。非 PR event と通常の full lane の Windows 3 shard は省かない。
 
