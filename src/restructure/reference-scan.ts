@@ -134,12 +134,8 @@ function toByteIndex(line: string, characterIndex: number): number {
   return Buffer.byteLength(line.slice(0, characterIndex), "utf8");
 }
 
-function makeHit(
-  entry: TreeEntry,
-  line: LineData,
-  candidate: Candidate,
-  context: ReferenceContext,
-): ReferenceHit {
+function makeHit(entry: TreeEntry, line: LineData, candidate: Candidate): ReferenceHit {
+  const context = classifyReferenceContext(entry.path, line.text);
   const startByte = toByteIndex(line.text, candidate.start);
   const endByte = toByteIndex(line.text, candidate.end);
   return {
@@ -170,8 +166,7 @@ function compareHits(left: ReferenceHit, right: ReferenceHit): number {
 function matchingOpaqueBytes(
   entry: TreeEntry,
   blob: Buffer,
-  moves: readonly MoveEntry[],
-  kind: "blocked_link" | "blocked_binary",
+  { moves, kind }: { moves: readonly MoveEntry[]; kind: "blocked_link" | "blocked_binary" },
 ): ReferenceHit[] {
   const hits: ReferenceHit[] = [];
   for (const move of moves) {
@@ -236,7 +231,7 @@ export function scanReferences(
     if (!blob) throw new Error(`Git tree blob ${entry.oid} is unavailable`);
     if (exclusion) {
       const before = hits.length;
-      for (const candidate of matchingOpaqueBytes(entry, blob, moves, "blocked_binary")) {
+      for (const candidate of matchingOpaqueBytes(entry, blob, { moves, kind: "blocked_binary" })) {
         hits.push({ ...candidate, kind: "excluded", exclusion });
       }
       fileSummaries.push({
@@ -251,7 +246,7 @@ export function scanReferences(
       continue;
     }
     if (entry.mode === "120000") {
-      const linkHits = matchingOpaqueBytes(entry, blob, moves, "blocked_link");
+      const linkHits = matchingOpaqueBytes(entry, blob, { moves, kind: "blocked_link" });
       hits.push(...linkHits);
       fileSummaries.push({
         file: entry.path,
@@ -274,7 +269,7 @@ export function scanReferences(
       }
     }
     if (text === undefined) {
-      const binaryHits = matchingOpaqueBytes(entry, blob, moves, "blocked_binary");
+      const binaryHits = matchingOpaqueBytes(entry, blob, { moves, kind: "blocked_binary" });
       hits.push(...binaryHits);
       fileSummaries.push({
         file: entry.path,
@@ -289,9 +284,8 @@ export function scanReferences(
     const before = hits.length;
     const lines = lineEntries(blob);
     for (const line of lines) {
-      const context = classifyReferenceContext(entry.path, line.text);
-      const candidates = candidatesForLine(line.text, entry.path, moves, paths, dirs);
-      for (const candidate of candidates) hits.push(makeHit(entry, line, candidate, context));
+      const candidates = candidatesForLine(line.text, entry.path, { moves, files: paths, dirs });
+      for (const candidate of candidates) hits.push(makeHit(entry, line, candidate));
     }
     fileSummaries.push({
       file: entry.path,

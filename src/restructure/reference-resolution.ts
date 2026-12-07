@@ -65,9 +65,7 @@ const NEVER_RESOLVABLE = new Set([
 
 function validateEntries(
   entries: readonly ResolutionSelectionEntry[],
-  hits: readonly ResolutionHit[],
-  baseBlobs: ReadonlyMap<string, Buffer>,
-  baseFileBlobs: ReadonlyMap<string, string>,
+  { hits, baseBlobs, baseFileBlobs }: ResolutionCheckInput,
 ): ResolutionCheckFailure | null {
   const hitByKey = new Map(
     hits.map((hit) => [`${hit.file}\0${hit.blob}\0${hit.offset}`, hit] as const),
@@ -110,7 +108,7 @@ export function inspectResolutions(input: ResolutionCheckInput): ResolutionInspe
     return { ...selection, tablePath: null, sha256: null, entries: [], unresolvedHits };
   }
   const entries = selection.table?.entries ?? [];
-  const invalid = validateEntries(entries, input.hits, input.baseBlobs, input.baseFileBlobs);
+  const invalid = validateEntries(entries, input);
   if (invalid) {
     return {
       ...invalid,

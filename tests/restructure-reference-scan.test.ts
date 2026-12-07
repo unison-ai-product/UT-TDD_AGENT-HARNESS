@@ -3,10 +3,12 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { measureSourceReferences } from "../scripts/measure-path-impact.mjs";
 import { listTreeFiles, readBlobs } from "../src/restructure/git-tree.ts";
 import { scanReferences } from "../src/restructure/reference-scan.ts";
 
+import { headSnapshotRoot } from "./support/workspace-roots.ts";
+
+const snapshotRoot = headSnapshotRoot();
 const roots: string[] = [];
 
 function git(repo: string, ...args: string[]): string {
@@ -48,7 +50,7 @@ function createFixtureRepo(): {
   git(repo, "init", "-q");
   git(repo, "config", "core.autocrlf", "false");
   const fixture = JSON.parse(
-    readFileSync(join(process.cwd(), "tests/fixtures/restructure-path-impact.json"), "utf8"),
+    readFileSync(join(snapshotRoot, "tests/fixtures/restructure-path-impact.json"), "utf8"),
   ) as {
     moves: { from: string; to: string; kind: "dir" }[];
     files: Record<string, string>;
@@ -158,7 +160,24 @@ describe("read-only Git tree path scanner", () => {
 
   it("reports unique src file counts and separates runtime, comment, and fixture references", () => {
     const { repo, commit } = createFixtureRepo();
-    const report = measureSourceReferences(repo, commit);
+    const result = spawnSync(
+      process.execPath,
+      [
+        join(snapshotRoot, "scripts/measure-path-impact.mjs"),
+        "--metrics-only",
+        "--base-commit",
+        commit,
+      ],
+      { cwd: repo, encoding: "utf8", windowsHide: true },
+    );
+    expect(result.status, result.stderr).toBe(0);
+    const report = JSON.parse(result.stdout) as {
+      source_groups: { id: string; files_count: number }[];
+      string_literals: {
+        context_counts: { runtime: number; mention: number; other: number };
+        files: { file: string }[];
+      };
+    };
     expect(report.source_groups.map((group) => [group.id, group.files_count])).toEqual([
       ["design_documents", 2],
       ["layer_directory_names", 2],
@@ -174,7 +193,7 @@ describe("read-only Git tree path scanner", () => {
   });
 
   it("rejects a move-table digest mismatch before scanning", async () => {
-    const repoCommit = git(process.cwd(), "rev-parse", "HEAD");
+    const repoCommit = git(snapshotRoot, "rev-parse", "HEAD");
     const result = spawnSync(
       process.execPath,
       [
@@ -188,7 +207,7 @@ describe("read-only Git tree path scanner", () => {
         "--codemod-commit",
         repoCommit,
       ],
-      { cwd: process.cwd(), encoding: "utf8", windowsHide: true },
+      { cwd: snapshotRoot, encoding: "utf8", windowsHide: true },
     );
     expect(result.status).toBe(2);
     const report = JSON.parse(result.stdout) as {

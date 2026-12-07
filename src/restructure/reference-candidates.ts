@@ -104,13 +104,14 @@ function urlSpans(line: string): { start: number; end: number; kind: UrlKind }[]
   return spans;
 }
 
-function relativeCandidates(
-  line: string,
-  file: string,
-  moves: readonly MoveEntry[],
-  files: ReadonlySet<string>,
-  dirs: ReadonlySet<string>,
-): Candidate[] {
+interface CandidateIndex {
+  moves: readonly MoveEntry[];
+  files: ReadonlySet<string>;
+  dirs: ReadonlySet<string>;
+}
+
+function relativeCandidates(line: string, file: string, index: CandidateIndex): Candidate[] {
+  const { moves, files, dirs } = index;
   const candidates: Candidate[] = [];
   const patterns: RegExp[] = [];
   if (file.endsWith(".md")) {
@@ -216,16 +217,11 @@ function segmentCandidates(line: string, moves: readonly MoveEntry[]): Candidate
   return candidates;
 }
 
-export function candidatesForLine(
-  line: string,
-  file: string,
-  moves: readonly MoveEntry[],
-  files: ReadonlySet<string>,
-  dirs: ReadonlySet<string>,
-): Candidate[] {
+export function candidatesForLine(line: string, file: string, index: CandidateIndex): Candidate[] {
+  const { moves } = index;
   const spans = urlSpans(line);
   const candidates: Candidate[] = [];
-  const relatives = relativeCandidates(line, file, moves, files, dirs);
+  const relatives = relativeCandidates(line, file, index);
   candidates.push(...relatives);
   const segments = segmentCandidates(line, moves);
   candidates.push(...segments);
