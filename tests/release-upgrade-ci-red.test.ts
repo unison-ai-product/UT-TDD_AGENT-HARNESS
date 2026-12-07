@@ -162,7 +162,7 @@ function zeroTrustFindings(text: string): string[] {
     if (/\blatest\b/i.test(run) || /releases\/latest/.test(run)) findings.push("uses latest");
     if (RANGE_SPECIFIER.test(run)) findings.push("uses a version range");
   }
-  if (!steps.some((step) => JSON.stringify(step).includes("canary10-pin.json"))) {
+  if (!steps.some((step) => JSON.stringify(step).includes("canary14-pin.json"))) {
     findings.push("no step references the pin fixture");
   }
   const levels = [
@@ -203,7 +203,7 @@ const GOOD_WORKFLOW = [
   `    runs-on: ${DOLLAR}{{ matrix.os }}`,
   "    steps:",
   `      - uses: actions/checkout@${"a".repeat(40)}`,
-  "      - run: node scripts/fetch-pinned-assets.mjs --pin tests/fixtures/release-upgrade/canary10-pin.json",
+  "      - run: node scripts/fetch-pinned-assets.mjs --pin tests/fixtures/release-upgrade/canary14-pin.json",
 ].join("\n");
 
 describe("issue #2169 precondition: the checks themselves are sound (independent of the implementation)", () => {
@@ -284,7 +284,7 @@ describe("issue #2169 precondition: the checks themselves are sound (independent
     }
     const tokenOnly = `${GOOD_WORKFLOW}\n      - run: echo ${DOLLAR}{{ secrets.GITHUB_TOKEN }}`;
     expect(zeroTrustFindings(tokenOnly)).not.toContain("uses an extra secret");
-    const noPin = GOOD_WORKFLOW.replace("canary10-pin.json", "other.json");
+    const noPin = GOOD_WORKFLOW.replace("canary14-pin.json", "other.json");
     expect(zeroTrustFindings(noPin)).toContain(NO_PIN_STEP);
     const bracketToken = `${GOOD_WORKFLOW}\n      - run: echo ${DOLLAR}{{ secrets["GITHUB_TOKEN"] }}`;
     expect(zeroTrustFindings(bracketToken)).not.toContain("uses an extra secret");

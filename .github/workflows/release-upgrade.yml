@@ -3,7 +3,7 @@
 # 契約: docs/design/harness/L6-function-design/release-harness-development.md §5
 # 対の test design: docs/test-design/harness/L7-release-harness-development-test-design.md §5
 #
-# 公開済みの canary.10 の 5 asset を pin (tests/fixtures/release-upgrade/canary10-pin.json) と照合して
+# 公開済みの canary.14 (版上げの起点の下限、PO 決定 2026-12-07) の 5 asset を pin (tests/fixtures/release-upgrade/canary14-pin.json) と照合して
 # 使い捨て consumer に入れ、PR head (push では main の HEAD) の source から作った現行の 5 asset で、
 # 同じ consumer root をその場で版上げする。
 #
@@ -174,9 +174,9 @@ jobs:
       - name: install deps (frozen)
         run: npm ci --ignore-scripts --no-audit --no-fund
 
-      - name: 起点の取得 (canary.10、新しい空の directory、pin と照合)
+      - name: 起点の取得 (canary.14、新しい空の directory、pin と照合)
         env:
-          PIN_FILE: tests/fixtures/release-upgrade/canary10-pin.json
+          PIN_FILE: tests/fixtures/release-upgrade/canary14-pin.json
         run: |
           set -euo pipefail
           origin="$WORK/origin-assets"
@@ -205,7 +205,7 @@ jobs:
           echo "ORIGIN_TAG=$tag" >> "$GITHUB_ENV"
           echo "ORIGIN_ANCHOR=$(node -e 'console.log(JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).consumer_anchor)' "$PIN_FILE")" >> "$GITHUB_ENV"
 
-      - name: 起点の導入 (使い捨て consumer に canary.10)
+      - name: 起点の導入 (使い捨て consumer に canary.14)
         run: |
           set -euo pipefail
           consumer="$WORK/consumer"
@@ -226,7 +226,7 @@ jobs:
           git commit -m "test: record origin consumer setup"
           echo "CONSUMER=$consumer" >> "$GITHUB_ENV"
 
-      - name: 起点の確認 (canary.10 が動く、CIUPG-003)
+      - name: 起点の確認 (canary.14 が動く、CIUPG-003)
         run: |
           set -euo pipefail
           cd "$CONSUMER"
@@ -238,7 +238,7 @@ jobs:
           expected=$(node "$WORK/bin/runtime-field.mjs" "$ORIGIN_ASSETS/$ORIGIN_TAG.consumer-runtime.json" generation compiled_esm_digest)
           actual=$(node -e 'console.log(JSON.parse(process.argv[1]).compiled_esm_digest)' "$identity")
           if [ "$actual" != "$expected" ]; then
-            echo "active bundle is not canary.10: active=$actual expected=$expected" >&2
+            echo "active bundle is not canary.14: active=$actual expected=$expected" >&2
             exit 1
           fi
           bundle=$(node -e 'console.log(JSON.parse(process.argv[1]).bundle_path)' "$identity")
