@@ -7,7 +7,7 @@ export const E4_SLOTS = (["before", "cold", "warm1", "warm2"] as const).flatMap(
     phase,
     slot: "edit_allow",
     tool: "Edit",
-    guard: "work-guard",
+    guard: "work-guard" as const,
     decision: "allow",
     toolUseId: `${phase}-tool-1`,
   },
@@ -15,7 +15,7 @@ export const E4_SLOTS = (["before", "cold", "warm1", "warm2"] as const).flatMap(
     phase,
     slot: "edit_deny",
     tool: "Edit",
-    guard: "work-guard",
+    guard: "work-guard" as const,
     decision: "deny",
     toolUseId: `${phase}-tool-2`,
   },
@@ -23,7 +23,7 @@ export const E4_SLOTS = (["before", "cold", "warm1", "warm2"] as const).flatMap(
     phase,
     slot: "agent_allow",
     tool: "Agent",
-    guard: "agent-guard",
+    guard: "agent-guard" as const,
     decision: "allow",
     toolUseId: `${phase}-tool-3`,
   },
@@ -31,11 +31,17 @@ export const E4_SLOTS = (["before", "cold", "warm1", "warm2"] as const).flatMap(
     phase,
     slot: "agent_deny",
     tool: "Agent",
-    guard: "agent-guard",
+    guard: "agent-guard" as const,
     decision: "deny",
     toolUseId: `${phase}-tool-4`,
   },
 ]);
+
+function fixtureReceiptMessage(guard: "work-guard" | "agent-guard", decision: "allow" | "deny") {
+  if (decision === "allow") return "";
+  if (guard === "work-guard") return "BLOCK: uncommitted file";
+  return "BLOCK: not an allowed generic type";
+}
 
 type ReceiptMutation =
   | { kind: "none" }
@@ -168,7 +174,7 @@ export function installReceiptWritingHost(
           elapsedMs: hook.elapsedMs,
           decision: hook.decision,
           exitCode: hook.exitCode,
-          message: hook.message,
+          message: fixtureReceiptMessage(guard, hook.decision),
         };
         const path = join(hooksPath, `fixture-receipt-${index++}.json`);
         writeFileSync(path, JSON.stringify(receipt), { flag: "wx" });
