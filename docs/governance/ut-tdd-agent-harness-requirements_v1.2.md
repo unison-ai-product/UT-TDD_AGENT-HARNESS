@@ -1944,8 +1944,8 @@ output:
 
 | Hook | 検証内容 | 想定時間 |
 |------|----------|----------|
-| **pre-commit** | gitleaks / commitlint format / 軽量 lint (markdown / yaml) (`self-test --smoke` は未登録のため削除。tracked の `scripts/git-hooks/` に pre-commit は無い) | < 5s |
-| **pre-push** | §5.3 session 終了前 4 項目 + 軽量 plan lint + 差分対象テスト (設計目標。現実装の tracked hook `scripts/git-hooks/pre-push` は secret scan のみ、`core.hooksPath` 有効化が前提、既定 warn-only、対象は `docs/` `.ut-tdd/audit|logs|memory/`) | < 15s |
+| **pre-commit** | gitleaks / commitlint format / 軽量 lint (markdown / yaml) (`self-test --smoke` は未登録のため削除。tracked の `scripts/git-hooks/` に pre-commit は無い。commit-msg は tracked で Conventional Commits を検査し git 既定の merge message を通す) | < 5s |
+| **pre-push** | §5.3 session 終了前 4 項目 + 軽量 plan lint + 差分対象テスト (設計目標。現実装の tracked hook `scripts/git-hooks/pre-push` は secret scan のみ、`core.hooksPath` 有効化が前提 (`ut-tdd setup` が設定し、doctor の `git-hooks-path` が未設定を知らせる。autofix-before-fail.md §8.1)、既定 warn-only、対象は `docs/` `.ut-tdd/audit|logs|memory/`) | < 15s |
 | **harness-check (CI on every PR base)** | §6.3 の 8 subjob (重い検証 + 全テスト + 回帰確認)。`pull_request`に`branches` / `branches-ignore`を置かない | 数分 |
 
 `vmodel_lint` の完全検証は **pre-push と CI のみ** で実行。pre-commit には乗せない。
