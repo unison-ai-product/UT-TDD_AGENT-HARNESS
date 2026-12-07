@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "base_commit": "0394be4a254cbdc4ce10d9463a26455aac07b34a",
+  "moves": [
+    {
+      "from": "docs/templates/prompts",
+      "to": "product/parts/templates/prompts",
+      "kind": "dir"
+    },
+    {
+      "from": "docs/templates/state/vmodel.json",
+      "to": "product/parts/templates/state/vmodel.json",
+      "kind": "file"
+    }
+  ]
+}

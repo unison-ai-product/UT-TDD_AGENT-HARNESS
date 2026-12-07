@@ -190,6 +190,22 @@ jobs:
       - name: lint (biome)
         run: npm run lint
 
+      # FR-084 (#2074): push 前の自動修正 (pre-push hook) を `--no-verify` で迂回した違反を、CI が止める本当の門。
+      # 読み取り専用 (`--check` は何も書かない)。起点は呼び出し側が渡す: PR は base sha、main への push は push 前の sha。
+      # origin/main へは落とさない (origin/main == HEAD の空範囲で違反を通さないため、L7 oracle 023)。
+      - name: autofix check (FR-084、読み取り専用・fail-close)
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            AUTOFIX_BASE="$PR_BASE_SHA"
+          else
+            AUTOFIX_BASE="$PUSH_BEFORE_SHA"
+          fi
+          node src/cli.ts autofix --check --base "$AUTOFIX_BASE"
+
       - name: audit quality (gate findings)
         if: ${{ needs.classify.outputs.lane == 'full' }}
         run: node src/cli.ts audit quality --include-tests --limit 20

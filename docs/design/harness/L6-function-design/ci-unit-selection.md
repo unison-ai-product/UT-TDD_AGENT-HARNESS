@@ -244,7 +244,7 @@ expect = { head_sha, run_id, run_attempt,   // 現在の run と attempt。全�
 | `omitted_without_equivalence` | `applied_units` が全 6 単位でないのに、`equivalence` が無効 (§12.2) | (c) |
 | `affected_unit_not_run` | `proposed_units` に入っている単位の `result` が `skipped` か欠落している (影響ありと導いたのに回していない)。`failure` と `cancelled` は §5 が受ける | (j) |
 | `acceptance_not_run` | `purpose` が `main-push` / `release` / `stable-promotion` で、`expect.expected_ats` (§11.4 の目的ごとの期待) の ID が `run.executed_ats` に 1 件でもない。AT の一覧を作れない場合 (§11.4) も同じ | (d) |
-| `denominator_shrunk` | (単位, 環境, lane) の組ごとに、`expected` のテストファイルが `executed` に全部あり、各ファイルの `cases` が `expected` 以上であることを満たさない。`executed` が欠けている・読めない場合も同じ | (i) |
+| `denominator_shrunk` | (単位, 環境, lane) の組ごとに、`expected` のテストファイルが `executed` に全部あり、各ファイルの `cases` が `expected` 以上であることを満たさない。`executed` が欠けている・読めない場合、期待の件数の記録 (下記の list mode の artifact) が欠けている・読めない場合も同じ | (i) |
 
 - (f) の「単位を選べない変更は全単位を要求する」は、§5 の判定が既に受けている。`admitUnitRun` は §5 の判定を置き換えない。
 - 件数の判定は、組ごとの比較であり、全単位の合計ではない (合計は、Linux と Windows の重複実行で、一方の欠けを隠す)。組は、検査を実際に担当する単位で決める (§3 の配置)。`expected` は、分割前から決まっている規則から作り、分割後の workflow から生成しない (§6.1 の manifest と同じ規律)。
@@ -252,12 +252,24 @@ expect = { head_sha, run_id, run_attempt,   // 現在の run と attempt。全�
 
 | 単位 | 環境 | lane = `full` の期待 | lane = `doc` の期待 |
 |---|---|---|---|
-| `harness-check-linux` (回帰) | linux | HEAD の全テスト (`vitest list`) | 空 (vitest 全回帰の step を省く、§5.1) |
+| `harness-check-linux` (回帰) | linux | HEAD の全テスト (`test` の script を list mode で数える、下記) | 空 (vitest 全回帰の step を省く、§5.1) |
 | `harness-check-static` | linux | 空 (vitest を実行しない) | `test:doc-lane` のファイル (§3 の step 15) |
 | `harness-check-windows` | windows | 全テストから `test:windows` の除外 (`--exclude`) を引いた集合 (3 shard の和、`windows-ci-shard-partition` の等価性と同じ) | 空 (source doctor だけ) |
 | `harness-check-pr-discipline`、`node-generation-*` | - | 空 (vitest を実行しない) | 空 |
 
   doc lane の正常な run は、`harness-check-static` に `test:doc-lane` の記録があり、回帰の組が空であるので、通る。回帰の組に `test:doc-lane` の実行を要求しない (検査の重複と配置違反になる)。full lane で期待が空でない組の記録が欠けたら `denominator_shrunk` になり、期待が空の組で何かが実行されていても、このゲートの拒否の対象にしない (件数の不足だけを見る)。
+
+**期待の件数の取得と、実行した件数の数え方** (2026-12-04 改訂、#2250)。改訂前は、期待を「HEAD の全テスト (`vitest list`)」とだけ書き、取得の方式を定めていなかった。集約 job は `npm ci` を持たず、`tests/global-setup.ts` は snapshot runner (`scripts/run-vitest-snapshot.ts`) を通さない vitest を拒否し、runner は `vitest run` しか起動しない。そのため、暫定の実装 (#2240) は各ファイルの下限を 1 件にしており、ファイルの中の件数の減少 (`-t` による絞り込みなど) を検出できず、環境に依って全件が skip になるファイルを誤って deny していた。
+
+- **期待のファイルの集合**: 従来どおり、分割前から決まっている規則 (HEAD の tracked な `tests/**/*.test.ts`、`test:windows` の `--exclude`、`test:doc-lane` のファイル) から作る。
+- **期待の各ファイルの `cases`**: snapshot runner に足す list mode の出力 (`vitest list --json`) から求める。list mode が受け取るのは package.json の script 名 1 つ (`test`、`test:windows`、`test:doc-lane`) だけであり、その script のファイルと `--exclude` を使う。workflow の step から渡す引数 (`-t` / `--testNamePattern`、`--shard`、ファイルの絞り込み、`--allowOnly` など) は受け付けず、渡されたら失敗する。これにより、期待は分割後の workflow の引数から生成されない (§6.1 の規律)。
+- **list mode を走らせる場所**: 期待が空でない組の実行を担当する job の中で、同じ checkout・同じ環境のまま、vitest の実行より前に 1 回走らせる。別の job にしない。`skipIf` / `runIf` の条件は platform だけでなく、tool の有無や環境変数にも依るため、別の job では期待と実行の環境がずれ、期待が多ければ誤 deny、少なければ黙って分母が縮むからである。Windows は 3 shard のうち job index 1 の shard だけが、`--shard` を付けずに `test:windows` の全体を list する。出力は artifact `unit-expected-<unit>-attempt-<N>` として upload し、集約 job が download する。集約 job は `npm ci` を持たないまま、JSON を読むだけで判定する。list の step と artifact の名前は、§6.1 の manifest の対象に加える (実装の PR で追従する)。list の所要時間は実装の PR で実測して記録し、critical path を大きく延ばすなら本書を改訂する。
+- **環境に依って全件が skip になるファイル**: `vitest list --json` は、collection の時点で skip になるテスト (`it.skip`、条件が真の `skipIf`、条件が偽の `runIf`、`todo`、`-t` に合わないもの) を出さない (vitest 4.1.12 の `formatCollectedAsJSON` の実測)。したがって、例えば `UT_TDD_FENCE_TRIP` が無い lane の `tests/fixtures/reference-fence-trip.test.ts` や、Linux での `tests/claude-version-path-probe.test.ts` の期待は 0 件になる。除外の一覧を `src/` にも package.json にも持たない。fixture の改名や、platform 専用ファイルを package.json の script の除外として宣言する案は採らない (`skipIf` の条件は platform 以外にもあり、一覧の保守が残るため)。ファイル自体は期待の集合に残し、JSON 報告に (skip だけでも) 現れることを求める。ファイルが消えたことは、これで検出する。
+- **実行した件数 (`executed` の `cases`)**: vitest の JSON 報告で、`status` が `passed` か `failed` のテストの数とする。`skipped`・`pending`・`todo` は数えない。`-t` で落としたテストも報告には `skipped` で載るため、数えると `-t` による削減を見逃す。報告の内部の値 (`duration` の有無など) で skip の種類を見分けることはしない。Windows の `executed` は 3 shard の報告の和である。
+- **実行時の skip の禁止**: 実行時の skip (`ctx.skip()`、テスト関数が受け取る `skip()`) を使うテストは、list には出て報告では `skipped` になるため、正常な run を `denominator_shrunk` にする。そこで、条件付きの skip は collection の時点 (`skipIf` / `runIf`) で書くことを規則とし、実行時の skip を検査で禁止する。HEAD にある実行時の skip (8 か所程度) は、実装の PR で collection の時点の条件へ移す。許容の一覧は持たない。
+- **守備範囲**: この判定が検出するのは、分割の側 (workflow の step の引数、shard の割り当て、step の省略) による件数の減少である。`vitest.config.ts` の `include` の変更や、テストファイルへの `it.skip` の追加は、list と実行が同じ設定とソースを読むため検出しない。それは HEAD のソースの変更であり、分割の前でも同じく効くので、差分の review の領分とする。
+- **暫定の段階**: list mode の実装が着地するまで、集約の `expected` の各ファイルの `cases` は 0 (ファイルの存在だけを見る) とする。#2240 の下限 1 件は、環境に依って全件が skip になるファイルを誤 deny するので使わない。ファイルの中の件数の減少の検出は、list mode の実装 (#2179 の G2 の続き) で成立する。
+- 方式の選択 (advisor `claude-fable-5-2` に design で相談した結論に従う): AST による静的な数え上げは `it.each` やループで作るテストを数えられず、commit した件数の baseline は PR ごとに書き換わって共有ファイルの衝突を生むので採らない。同じ run の報告から期待を作る案は自己参照であり、`-t` による削減と HEAD で宣言された skip を区別できないので採らない。
 
 ## 14. shadow mode と、canary.13 の出口の段階分け
 

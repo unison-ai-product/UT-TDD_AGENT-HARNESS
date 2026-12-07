@@ -44,3 +44,9 @@ fixture は、実リポジトリの `.github/workflows/harness-check.yml` と `t
 - 001 は Red PR で緑にする。002〜012 のうち、分割後の構造を求めるもの (006〜012 と、002〜005 の変異に対する期待) は、Red PR では `it.fails` とし、Green PR で `it` に戻す。
 - 変異テストは YAML ファイルを書き換えず、メモリ上の parse 結果を書き換える (`.github/` を変えない)。
 - 分割後の構造を知らない現行 YAML では、006〜012 の「分割後の job」を参照する比較は成立しない。そのため `it.fails` で包む。
+
+## 4. 改訂履歴
+
+| 日付 | Issue | 内容 |
+|---|---|---|
+| 2026-12-04 | #2074 | 対の設計文書 §3.2 の改訂に合わせた。manifest の 4 つの組 (full / doc × pull_request / push) に `autofix-check` と `roadmap-check` が加わった。`U-CISPLIT-001` の集合一致はこの 2 件を含めて確かめる。`autofix-check` 自体の配線 (起点・fail-close・書き込み権限なし) は `tests/autofix-ci-wiring.test.ts` が持つ |
