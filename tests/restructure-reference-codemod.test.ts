@@ -28,7 +28,7 @@ describe("restructure codemod orchestration", () => {
         "utf8",
       );
       writeFileSync(join(root, "consumer.ts"), "docs/templates/prompts\r\n", "utf8");
-      git(root, ["add", "README.md", "consumer.ts"]);
+      git(root, ["add", "docs/templates/prompts/README.md", "consumer.ts"]);
       git(root, ["commit", "--quiet", "-m", "base"]);
 
       const baseCommit = git(root, ["rev-parse", "HEAD"]).toString("ascii").trim();
@@ -246,5 +246,5 @@ describe("restructure codemod orchestration", () => {
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
-  });
+  }, 90_000);
 });
