@@ -96,11 +96,9 @@ import { materializeSkillAssets } from "./shared/embedded-skills.ts";
 
 export { collectFinalRetirementFindings };
 
+import { reportSetupProjectIdentity } from "./cli/setup-identity-report.ts";
 import { SystemGitCommandPort } from "./github/git-diff.ts";
-import {
-  PROJECT_IDENTITY_COMMIT_RECOVERY_COMMANDS,
-  PROJECT_IDENTITY_ORIGIN_RECOVERY_COMMANDS,
-} from "./kernel/project-identity.ts";
+import { PROJECT_IDENTITY_ORIGIN_RECOVERY_COMMANDS } from "./kernel/project-identity.ts";
 import { computeOutstandingWork, outstandingSummaryLine } from "./lint/outstanding.ts";
 import {
   analyzeRelationImpact,
@@ -3536,6 +3534,10 @@ program
   .option("--team", "Phase 0-B (team) を強制 (自動提案の上書き)")
   .option("--dry-run", "生成物一覧のみ表示 (書き込まない)")
   .option("--apply-branch-protection", "branch protection を対話下で適用 (既定は emit-only)")
+  .option(
+    "--enable-git-hooks",
+    "core.hooksPath=scripts/git-hooks を明示的に設定 (tracked hook を持つ repo のみ)",
+  )
   .option("--tl-team <slug>", "CODEOWNERS の TL team slug")
   .option("--qa-team <slug>", "CODEOWNERS の QA team slug")
   .option("--po-team <slug>", "CODEOWNERS の PO team slug")
@@ -3555,6 +3557,7 @@ program
       team?: boolean;
       dryRun?: boolean;
       applyBranchProtection?: boolean;
+      enableGitHooks?: boolean;
       tlTeam?: string;
       qaTeam?: string;
       poTeam?: string;
@@ -3733,6 +3736,7 @@ program
         ...(phase ? { phase } : {}),
         dryRun: Boolean(opts.dryRun),
         applyBranchProtection: Boolean(opts.applyBranchProtection),
+        enableGitHooks: Boolean(opts.enableGitHooks),
         ...(teams ? { teams } : {}),
         ...(consumerRuntime ? { consumerRuntime } : {}),
       };
@@ -3750,22 +3754,7 @@ program
           "  → scripts/setup-branch-protection.sh を生成。admin 権限の人間が実行してください (本番 merge ゲート変更)\n",
         );
       }
-      if (r.projectIdentity) {
-        if (!r.projectIdentity.ok) {
-          process.stderr.write(
-            `identity: denied (${r.projectIdentity.error.ruleId}): ${r.projectIdentity.error.message}\n`,
-          );
-          for (const command of PROJECT_IDENTITY_ORIGIN_RECOVERY_COMMANDS) {
-            process.stderr.write(`recovery: ${command}\n`);
-          }
-          process.exitCode = 2;
-        } else if (r.projectIdentity.commitRequired) {
-          process.stdout.write(`identity: commit required (${r.projectIdentity.path})\n`);
-          for (const command of PROJECT_IDENTITY_COMMIT_RECOVERY_COMMANDS) {
-            process.stdout.write(`  ${command}\n`);
-          }
-        }
-      }
+      reportSetupProjectIdentity(r.projectIdentity);
     },
   );
 

@@ -73,6 +73,6 @@ export function nodeSetupDeps(repoRoot: string): SetupDeps {
     initializeHarnessDb: () => {
       rebuildHarnessDb({ repoRoot, skipTokenTelemetry: true });
     },
-    ensureGitHooksPath: () => ensureTrackedHooksPath(repoRoot),
+    ensureGitHooksPath: (explicit) => ensureTrackedHooksPath(repoRoot, { explicit }),
   };
 }

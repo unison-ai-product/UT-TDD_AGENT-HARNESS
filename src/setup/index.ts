@@ -301,6 +301,7 @@ export interface SetupArgs {
   phase?: SetupPhase;
   dryRun: boolean;
   applyBranchProtection: boolean;
+  enableGitHooks?: boolean;
   teams?: TeamSlugs;
   consumerRuntime?: SetupConsumerRuntimeInput;
 }
@@ -550,8 +551,7 @@ export interface SetupDeps {
   templates: TemplateSet;
   bootstrapProjectIdentity?: () => ProjectIdentityBootstrapResult;
   initializeHarnessDb?: () => void;
-  /** FR-084: core.hooksPath を tracked hook へ向ける。未指定なら何もしない。 */
-  ensureGitHooksPath?: () => EnsureHooksPathResult;
+  ensureGitHooksPath?: (explicit: boolean) => EnsureHooksPathResult;
 }
 
 const CODEOWNERS_TARGET = join(".github", "CODEOWNERS");
@@ -851,7 +851,7 @@ export function runSetup(args: SetupArgs, deps: SetupDeps): SetupResult {
     }
   }
   if (!args.dryRun && deps.ensureGitHooksPath) {
-    const hooks = deps.ensureGitHooksPath();
+    const hooks = deps.ensureGitHooksPath(args.enableGitHooks === true);
     if (hooks.status === "set") {
       notices.push(
         "core.hooksPath を scripts/git-hooks に設定しました (tracked の commit-msg と pre-push autofix が有効)。",

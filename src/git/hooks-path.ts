@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, realpathSync, statSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { isAbsolute, join, relative, resolve } from "node:path";
 
 /** repo が tracked の git hook を置く場所 (FR-084)。`core.hooksPath` はここを指す。 */
@@ -63,6 +63,18 @@ function sameDirectory(a: string, b: string): boolean {
   }
 }
 
+/** harness 自身の checkout の印: package.json の utTdd.artifactProfile が "source"。 */
+export function isHarnessSourceCheckout(repoRoot: string): boolean {
+  try {
+    const pkg = JSON.parse(readFileSync(join(repoRoot, "package.json"), "utf8")) as {
+      utTdd?: { artifactProfile?: unknown };
+    };
+    return pkg.utTdd?.artifactProfile === "source";
+  } catch {
+    return false;
+  }
+}
+
 /** 信頼済みの harness checkout か (tracked の hook directory を持ち、git の toplevel が root と一致する)。 */
 function untrustedReason(repoRoot: string): string | null {
   const hooksDir = join(repoRoot, TRACKED_HOOKS_PATH);
@@ -80,14 +92,23 @@ function untrustedReason(repoRoot: string): string | null {
 }
 
 /**
- * tracked hook を有効にする。信頼済みの harness checkout (`untrustedReason`) だけが対象で、
+ * tracked hook を有効にする。明示的な有効化 (`explicit`、setup の --enable-git-hooks) か、harness
+ * 自身の checkout の印 (`isHarnessSourceCheckout`) があり、かつ信頼済みの checkout (`untrustedReason`) だけが対象で、
  * 既存の core.hooksPath が別の値なら上書きせず skipped にする (未設定のときだけ設定する)。
  * 設定は local config だけに書く (global には触れない)。
  */
 export function ensureTrackedHooksPath(
   repoRoot: string,
-  read: HooksPathReader = readCoreHooksPath,
+  options: { explicit?: boolean; read?: HooksPathReader } = {},
 ): EnsureHooksPathResult {
+  const read = options.read ?? readCoreHooksPath;
+  if (options.explicit !== true && !isHarnessSourceCheckout(repoRoot)) {
+    return {
+      status: "skipped",
+      reason:
+        "harness source の印 (package.json utTdd.artifactProfile=source) も --enable-git-hooks も無いため設定しません",
+    };
+  }
   const untrusted = untrustedReason(repoRoot);
   if (untrusted !== null) return { status: "skipped", reason: untrusted };
   const configured = read(repoRoot);

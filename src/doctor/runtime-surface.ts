@@ -46,7 +46,7 @@ export function checkGitHooksPath(
   }
   return {
     messages: [
-      `git-hooks-path - advisory: core.hooksPath=${configured ?? "(未設定)"} は ${TRACKED_HOOKS_PATH} を指していません (tracked の commit-msg と pre-push autofix が動きません)。ut-tdd setup か git config core.hooksPath ${TRACKED_HOOKS_PATH} で有効化してください`,
+      `git-hooks-path - advisory: core.hooksPath=${configured ?? "(未設定)"} は ${TRACKED_HOOKS_PATH} を指していません (tracked の commit-msg と pre-push autofix が動きません)。有効化の手順: ut-tdd setup --enable-git-hooks (harness source の checkout では ut-tdd setup だけでも設定されます)`,
     ],
     ok: true,
   };

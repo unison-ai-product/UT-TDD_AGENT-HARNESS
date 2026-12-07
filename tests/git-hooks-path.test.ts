@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import { checkGitHooksPath } from "../src/doctor/runtime-surface.ts";
 import {
   ensureTrackedHooksPath,
+  isHarnessSourceCheckout,
   pointsAtTrackedHooks,
   readCoreHooksPath,
   TRACKED_HOOKS_PATH,
@@ -76,27 +77,27 @@ describe("U-AUTOFIX-030 ensureTrackedHooksPath (setup は信頼済みの harness
     withTempRepo((root) => {
       trackHook(root);
       expect(readCoreHooksPath(root)).toBeNull();
-      expect(ensureTrackedHooksPath(root).status).toBe("set");
+      expect(ensureTrackedHooksPath(root, { explicit: true }).status).toBe("set");
       expect(readCoreHooksPath(root)).toBe(TRACKED_HOOKS_PATH);
-      expect(ensureTrackedHooksPath(root).status).toBe("already");
+      expect(ensureTrackedHooksPath(root, { explicit: true }).status).toBe("already");
     });
   });
 
   it("(a) hook directory が無い、(b) 通常ファイル、(c) 未追跡 directory の repo には何も書かない", () => {
     withTempRepo((root) => {
-      expect(ensureTrackedHooksPath(root).status).toBe("skipped");
+      expect(ensureTrackedHooksPath(root, { explicit: true }).status).toBe("skipped");
       expect(readCoreHooksPath(root)).toBeNull();
     }, false);
     withTempRepo((root) => {
       rmSync(join(root, "scripts", "git-hooks"), { recursive: true });
       writeFileSync(join(root, "scripts", "git-hooks"), "not a directory\n");
       spawnSync("git", ["add", "scripts/git-hooks"], { cwd: root });
-      expect(ensureTrackedHooksPath(root).status).toBe("skipped");
+      expect(ensureTrackedHooksPath(root, { explicit: true }).status).toBe("skipped");
       expect(readCoreHooksPath(root)).toBeNull();
     });
     withTempRepo((root) => {
       writeFileSync(join(root, "scripts", "git-hooks", "pre-push"), "#!/usr/bin/env bash\n");
-      const result = ensureTrackedHooksPath(root);
+      const result = ensureTrackedHooksPath(root, { explicit: true });
       expect(result.status).toBe("skipped");
       expect(result.reason).toContain("追跡されていません");
       expect(readCoreHooksPath(root)).toBeNull();
@@ -110,7 +111,7 @@ describe("U-AUTOFIX-030 ensureTrackedHooksPath (setup は信頼済みの harness
       writeFileSync(join(nested, "scripts", "git-hooks", "pre-push"), "#!/usr/bin/env bash\n");
       spawnSync("git", ["add", "pkg/scripts/git-hooks/pre-push"], { cwd: parent });
       // nested 側で追跡されている pre-push を装うため、親から見た path は pkg/ 付きになる。
-      const result = ensureTrackedHooksPath(nested);
+      const result = ensureTrackedHooksPath(nested, { explicit: true });
       expect(result.status).toBe("skipped");
       expect(readCoreHooksPath(parent)).toBeNull();
     });
@@ -120,10 +121,36 @@ describe("U-AUTOFIX-030 ensureTrackedHooksPath (setup は信頼済みの harness
     withTempRepo((root) => {
       trackHook(root);
       setLocal(root, ".githooks");
-      const result = ensureTrackedHooksPath(root);
+      const result = ensureTrackedHooksPath(root, { explicit: true });
       expect(result.status).toBe("skipped");
       expect(result.reason).toContain(".githooks");
       expect(readCoreHooksPath(root)).toBe(".githooks");
+    });
+  });
+
+  it("(h) 一般の repo が scripts/git-hooks を追跡していても、印もフラグも無ければ config は不変", () => {
+    withTempRepo((root) => {
+      trackHook(root);
+      const result = ensureTrackedHooksPath(root);
+      expect(result.status).toBe("skipped");
+      expect(result.reason).toContain("--enable-git-hooks");
+      expect(readCoreHooksPath(root)).toBeNull();
+      writeFileSync(join(root, "package.json"), JSON.stringify({ name: "other", utTdd: {} }));
+      expect(ensureTrackedHooksPath(root).status).toBe("skipped");
+      expect(readCoreHooksPath(root)).toBeNull();
+    });
+  });
+
+  it("(i) harness source の印 (utTdd.artifactProfile=source) があれば明示フラグ無しで設定する", () => {
+    withTempRepo((root) => {
+      trackHook(root);
+      writeFileSync(
+        join(root, "package.json"),
+        JSON.stringify({ name: "ut-tdd", utTdd: { artifactProfile: "source" } }),
+      );
+      expect(isHarnessSourceCheckout(root)).toBe(true);
+      expect(ensureTrackedHooksPath(root).status).toBe("set");
+      expect(readCoreHooksPath(root)).toBe(TRACKED_HOOKS_PATH);
     });
   });
 });
