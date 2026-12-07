@@ -232,10 +232,10 @@ setup や launcher の標準エラー出力に、`consumer_runtime_...` また�
 | `consumer_runtime_checksum_invalid` | `<版>.consumer.sha256` の形が違う (2 行 + 末尾の改行ではない) | ダウンロードが壊れていないか。取り直しは人に確認する |
 | `consumer_runtime_digest_mismatch` | asset の中身が、checksum に書かれた SHA-256 と違う (ダウンロードの破損、または改ざん)。導入後の launcher が出す場合は、実行中の runtime の digest 不一致 | asset を取り直すかどうかは人に確認する。同じ asset で再試行しない |
 | `consumer_runtime_schema_invalid` | `<版>.consumer-runtime.json` が JSON として読めない、または schema が違う | ファイルが途中で切れていないか |
-| `consumer_runtime_release_binding_mismatch` | ファイル名の版と、runtime 文書の中の版が違う | 異なる版の asset を混ぜていないか |
+| `consumer_runtime_identity_mismatch` | Release tag が `v<SemVer>` でない、またはファイル名の版と runtime 文書の版が一致しない | 異なる版の asset を混ぜていないか。Release tag に `v` 接頭辞があるか確認する |
 | `consumer_runtime_self_digest_mismatch` | 実行した `<版>.ut-tdd.mjs` が、runtime 文書の digest と一致しない。ファイル名が `<版>.ut-tdd.mjs` の形でない場合にも出る | 入口のファイル名を変えていないか。asset を取り直すかは人に確認する |
 | `consumer_runtime_update_unsupported` | linked worktree で、main と違う版の runtime が入っている (§3) | 版上げは main root で行う。既存の runtime を消さない |
-| `consumer_runtime_identity_mismatch`、`consumer_runtime_receipt_mismatch` | 入っている runtime が、この repository・この版の記録と合わない | `.ut-tdd/` を手で触らず、人に聞く |
+| `consumer_runtime_receipt_mismatch` | 入っている runtime が、この repository・この版の記録と合わない | `.ut-tdd/` を手で触らず、人に聞く |
 | `consumer_runtime_absent` | launcher が参照する activation pointer (`.ut-tdd/runtime/activation/active.json`) が無い | `.ut-tdd/runtime/` があるか。無ければ setup が終わっていないので、手順 3 に進む |
 | `consumer_runtime_resolution_denied`、`consumer_runtime_external_path` | runtime の場所の解決が拒否された (repository の外を指している、またはリンク等) | `.ut-tdd/` の中にシンボリックリンクや junction が無いか見る。消さずに人に報告する |
 | `consumer_runtime_permission` | runtime のファイルへの権限が足りない | 権限を変える前に、人に聞く (手順 4) |

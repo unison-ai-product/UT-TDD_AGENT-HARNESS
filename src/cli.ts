@@ -213,9 +213,8 @@ import {
 import type { ReleaseChannelAttestation } from "./setup/release-channel-adapter.ts";
 import {
   checkForUpdate,
-  defaultHarnessRoot,
+  currentCliVersion,
   nodeUpdateCheckDeps,
-  readHarnessVersion,
   renderUpdateLine,
   UPDATE_CHECK_DISABLE_ENV,
   updateCheckDisabled,
@@ -591,8 +590,8 @@ const program = new Command();
 program
   .name("ut-tdd")
   .description("UT-TDD Agent Harness (TypeScript core, ADR-001)")
-  // PLAN-L7-362: update-check の比較元 (harness root package.json) と同一ソースで表示する。
-  .version(readHarnessVersion(defaultHarnessRoot()));
+  // CLI と update-check は実行形態ごとの同じ identity resolver を使う。
+  .version(currentCliVersion());
 
 program
   .command("status")

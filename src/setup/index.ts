@@ -391,6 +391,7 @@ export async function installConsumerRuntimeRelease(input: {
     runtimeRoot,
     operationId,
     releaseId: aggregate.plan.releaseId,
+    releaseTag: release.tag,
     sourceRevision: release.source_revision,
     materializerVersion: release.materializer_version,
     generationId: generation.generation_id,

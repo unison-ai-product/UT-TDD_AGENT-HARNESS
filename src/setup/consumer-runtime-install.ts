@@ -12,6 +12,7 @@ import {
   type ConsumerNodeRuntimePriorPointer,
   digestConsumerRuntimeBytes,
   digestConsumerRuntimeValue,
+  isConsumerRuntimeReleaseTag,
   contained as isStrictlyContainedPath,
   validateConsumerNodeRuntimeBundle,
 } from "./consumer-node-runtime.ts";
@@ -336,6 +337,7 @@ export function admitConsumerRuntimeIdentity(input: {
   readonly runtimeRoot: string;
   readonly operationId: string;
   readonly releaseId: string;
+  readonly releaseTag: string;
   readonly sourceRevision: string;
   readonly materializerVersion: string;
   readonly generationId: string;
@@ -353,6 +355,8 @@ export function admitConsumerRuntimeIdentity(input: {
   readonly admission: ConsumerLocalRuntimeAdmission;
   readonly identity: ConsumerNodeRuntimeIdentity;
 } {
+  if (!isConsumerRuntimeReleaseTag(input.releaseTag))
+    throw new Error("consumer_runtime_identity_mismatch");
   const artifactIdentity = {
     materializerVersion: input.materializerVersion,
     releaseId: input.releaseId,
@@ -391,6 +395,7 @@ export function admitConsumerRuntimeIdentity(input: {
       source_graph_digest: `sha256:${input.sourceGraphDigest}`,
       compiled_esm_digest: input.compiledEsmDigest,
       release_id: input.releaseId,
+      release_tag: input.releaseTag,
       materializer_version: input.materializerVersion,
       artifact_set_digest: input.artifactSetDigest,
       control_manifest_digest: admissionResult.admission.controlManifestSnapshotDigest,

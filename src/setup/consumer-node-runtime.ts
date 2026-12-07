@@ -26,6 +26,7 @@ import {
   samePointer,
   UnpublishedPointerError,
 } from "./consumer-runtime-filesystem.ts";
+import { parsePackageSemver } from "./package-semver.ts";
 
 const DIGEST = /^sha256:[a-f0-9]{64}$/;
 const REVISION = /^[a-f0-9]{40}$/;
@@ -56,6 +57,8 @@ export interface ConsumerNodeRuntimeIdentity {
   readonly source_graph_digest: string;
   readonly compiled_esm_digest: string;
   readonly release_id: string;
+  /** Optional for compatibility with generations sealed before release identity was recorded. */
+  readonly release_tag?: string;
   readonly materializer_version: string;
   readonly artifact_set_digest: string;
   readonly control_manifest_digest: string;
@@ -361,6 +364,13 @@ export function contained(parent: string, child: string): boolean {
 
 export const SAFE_PRODUCT_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 
+/** Release tags are the literal `v` prefix followed by a canonical SemVer value. */
+export function isConsumerRuntimeReleaseTag(value: unknown): value is string {
+  if (typeof value !== "string" || !value.startsWith("v")) return false;
+  const version = value.slice(1);
+  return parsePackageSemver(version) !== null;
+}
+
 function validIdentity(value: unknown): value is ConsumerNodeRuntimeIdentity {
   if (!isRecord(value)) return false;
   if (typeof value.product_id !== "string" || !SAFE_PRODUCT_ID.test(value.product_id)) return false;
@@ -393,6 +403,7 @@ function validIdentity(value: unknown): value is ConsumerNodeRuntimeIdentity {
     DIGEST.test(id.compiled_esm_digest) &&
     typeof id.release_id === "string" &&
     RELEASE_ID.test(id.release_id) &&
+    (id.release_tag === undefined || isConsumerRuntimeReleaseTag(id.release_tag)) &&
     typeof id.materializer_version === "string" &&
     id.materializer_version.length > 0 &&
     typeof id.artifact_set_digest === "string" &&

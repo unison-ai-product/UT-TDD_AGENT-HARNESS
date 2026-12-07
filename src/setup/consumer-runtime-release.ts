@@ -10,6 +10,7 @@ import { parseReleaseManifest } from "../schema/release-manifest.ts";
 import {
   canonicalJson,
   digestConsumerRuntimeBytes,
+  isConsumerRuntimeReleaseTag,
   SAFE_PRODUCT_ID,
 } from "./consumer-node-runtime.ts";
 import { releaseArtifactFileNames } from "./distribution.ts";
@@ -168,8 +169,8 @@ export function verifyConsumerRuntimeReleaseAssets(input: {
     throw new Error("consumer_runtime_schema_invalid");
   }
   const document = validateConsumerRuntimeRelease(parsed);
-  if (document.release.tag !== input.tag)
-    throw new Error("consumer_runtime_release_binding_mismatch");
+  if (!isConsumerRuntimeReleaseTag(document.release.tag) || document.release.tag !== input.tag)
+    throw new Error("consumer_runtime_identity_mismatch");
   if (digestConsumerRuntimeBytes(compiledEsmBytes) !== document.generation.compiled_esm_digest)
     throw new Error("consumer_runtime_self_digest_mismatch");
 
