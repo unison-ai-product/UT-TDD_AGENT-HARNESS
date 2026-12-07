@@ -4,6 +4,9 @@ import {
   linuxStartTimeFromStat,
   observeLinuxIdentity,
   observeProcessIdentity,
+  observeWindowsIdentity,
+  type WindowsSpawn,
+  windowsIdentityScript,
 } from "../src/runtime/process-identity.ts";
 import {
   acquireSnapshotLock,
@@ -307,6 +310,50 @@ describe("snapshot runner lock: block A pure functions", () => {
 });
 
 describe("snapshot runner lock: process identity port (design §14 step 4)", () => {
+  it("uses an absolute PowerShell path and classifies only GetProcessById ArgumentException as absent", () => {
+    let executable = "";
+    let args: string[] = [];
+    let options: Parameters<WindowsSpawn>[2] | undefined;
+    const respond =
+      (stdout: string, status = 0, error: Error | null = null): WindowsSpawn =>
+      (file, argv, opts) => {
+        executable = file;
+        args = argv;
+        options = opts;
+        return { error, status, stdout };
+      };
+    const token = "2026-12-07T01:02:03.1234560Z";
+    expect(observeWindowsIdentity(42, "C:\\Windows", respond(`TOKEN:${token}\n`))).toEqual({
+      pid: 42,
+      startToken: `win32:${token}`,
+    });
+    expect(executable).toBe("C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe");
+    expect(args.slice(0, 3)).toEqual(["-NoProfile", "-NonInteractive", "-Command"]);
+    expect(options).toEqual({ encoding: "utf8", timeout: 15_000, windowsHide: true });
+    expect(args[3]).toContain("GetProcessById(42)");
+    expect(args[3]).toContain("$utc.Ticks % [long]10");
+    expect(args[3]).toContain("$ErrorActionPreference = 'Stop'");
+    expect(args[3]).toContain("catch [ArgumentException]");
+    expect(args[3]).toContain("catch {");
+    expect(observeWindowsIdentity(42, "C:\\Windows", respond("NONE\n"))).toBeNull();
+    expect(observeWindowsIdentity(42, "C:\\Windows", respond("FAIL\n", 1))).toBe("query_failed");
+    expect(
+      observeWindowsIdentity(42, "C:\\Windows", respond("TOKEN:2026-12-07T01:02:03.1234561Z\n")),
+    ).toBe("query_failed");
+    expect(observeWindowsIdentity(42, "C:\\Windows", respond("access denied\n"))).toBe(
+      "query_failed",
+    );
+    expect(
+      observeWindowsIdentity(
+        42,
+        "C:\\Windows",
+        respond(`TOKEN:${token}\n`, 0, new Error("timeout")),
+      ),
+    ).toBe("query_failed");
+    expect(observeWindowsIdentity(42, undefined, respond(`TOKEN:${token}\n`))).toBe("query_failed");
+    expect(windowsIdentityScript(42)).not.toContain("Get-CimInstance");
+  });
+
   it("parses starttime after the last ')' even when comm contains spaces and parentheses", () => {
     const fields = Array.from({ length: 20 }, (_, i) => String(i + 3));
     fields[19] = "987654";
