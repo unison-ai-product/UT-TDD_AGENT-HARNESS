@@ -1,93 +1,127 @@
 # v0.2.0-canary.15 リリースノート (下書き)
 
-> 状態: **下書き (準備段階、2026-12-04 時点)**。未確定の値は `<TBD:...>` で置いています。公開する SHA が決まり、公開前の受入 (pack-release-runbook.md §2〜§6) を終えるまで埋めません。公開は PO の承認後で、まだ公開していません。公開 Issue は #2236 です。構成は `canary14-release-note-draft.md` に合わせています (版ごとに 1 ファイル)。
+> 状態: **下書き (準備段階、2026-12-07 朝の時点)**。2026-12-04 の下書きを、12/7 朝の main (`e8de1c457967f2a20793dd482680ca8ff454a510`) の merge の状況で書き直しました。未確定の値は `<TBD:...>` で置いています。公開する SHA が決まり、公開前の受入 (pack-release-runbook.md §2〜§6) を終えるまで埋めません。公開は PO の承認後で、まだ公開していません。公開 Issue は #2236 です。構成は `canary14-release-note-draft.md` に合わせています (版ごとに 1 ファイル)。
 >
-> **この下書きの AC の状態は、2026-12-04 時点の open PR との照合です。** 月曜 (12/7) の朝に、merge の状況で書き直します。merge されていない PR の内容は、「入った」と書きません。
+> merge されていない PR の内容は、「入った」と書きません。12/7 朝の時点で open の PR (#2232 / #2240 / #2241 / #2255 / #2257) が公開する head より前に merge された場合は、この下書きを書き直します。
 
 - tag: `v0.2.0-canary.15` (prerelease。`latest` は変えません)
 - 主題: 記録の版互換 (FR-079)、canary.14 から送った 3 件、CI の step の配線 (AC-096 / AC-100)。実際に入ったものは、下の「変更点」の各節の状態で確かめてください
-- 固定した source の SHA: `<TBD:公開する source commit の 40 桁>`
+- 固定した source の SHA: `<TBD:公開する source commit の 40 桁。12/7 朝の候補は e8de1c457967f2a20793dd482680ca8ff454a510 (その push の harness-check run 47731685921 は success)>`
 - C1 (Pack の commit) の SHA: `<TBD:C1 の 40 桁>`
 - C2 (`release/` の manifest) の SHA: `<TBD:C2 の 40 桁>`
 - 直前の Pack main の SHA (`c2-manifest --previous`): `<TBD:previous の 40 桁>`
-- ビルド入力の件数: `<TBD:件数>` 件 (`pack-release-runbook.md` §4.1 の照合で、全件 `ok` であること)
+- ビルド入力の件数: `<TBD:件数>` 件 (`pack-release-runbook.md` §4.1 の照合で、全件 `ok` であること。12/4 のリハーサルは 52 件)
+- 版の文字列: `package.json` の `version` は `0.2.0-canary.1` のままです (U-RELVER-001 が固定。canary.8 以降、版ごとの bump はしていません)。公開版の識別は tag (`--tag v0.2.0-canary.15`) で行います。
 
-## 公開の条件 (案。PO の確定は月曜の朝、#2236)
+## 公開の条件 (案。PO の確定待ち、#2236)
 
-1. 公開する SHA から作った pack で、canary.14 からの in-place 更新の setup-smoke が 23/23 になること。22/23 以下なら公開しません。`<TBD:canary.11 からの更新も確かめるか (PO 決定)>`
+1. 公開する SHA から作った pack で、canary.14 からの in-place 更新の setup-smoke が 23/23 になること。22/23 以下なら公開しません。`<TBD:canary.11 からの更新も確かめるか (PO 決定)。12/4 のリハーサルでは canary.14 / canary.11 / canary.10 のいずれからも 23/23>`
 2. 公開する head で harness-check が Green であること。
 3. 部分合格・未検証の AC は、そのとおりに記録すること (「合格」と書かない)。
 4. この release note に、物理 E4 が「未検証」であると明記すること (下の「未検証」)。
 
-## 出口 AC の結果 (README 版2.13 の canary.15 の行)
+## 出口 AC の結果 (README 版2.14 の canary.15 の行)
 
-結果の欄は、公開する head で確かめた値だけを書きます。確かめていないものは「未検証」です。2026-12-04 時点の状態は参考です。
+結果の欄は、公開する head で確かめた値だけを書きます。確かめていないものは「未検証」です。12/7 朝の状態は参考です。
 
-| AC | 内容 | 2026-12-04 時点の状態 | 公開時の結果 |
+| AC | 内容 | 2026-12-07 朝の状態 | 公開時の結果 |
 |---|---|---|---|
-| AC-095 (FR-079) | 記録の版互換 (a)〜(e) | Green の PR が無い (設計と Red のみ main にある) | `<TBD:合格 / 部分合格 / 未達>` |
+| AC-095 (FR-079) | 記録の版互換 (a)〜(e) | 判定の実装 (#2248) と単体検証の記録 (#2253) が main にある。更新機構への配線 (#481)、実機検証と旧形式の読み取り (#961)、実登録簿の検査 (#2252) は未完了。部分 | `<TBD:部分合格 / 合格。12/7 朝の時点では部分合格>` |
 | (出口外) 再編のリハーサル | canary.15 の出口外 (#2196 の PO 決定 C')。工程④の凍結の入口条件へ移った | - | 対象外 |
-| AC-084 slice B (FR-071) | CI での canary.10 からの in-place 版上げ | #2233 が open で CI が fail (両 OS の release-upgrade)。12/4 中に両 OS で green でなければ未達 | `<TBD:12/4 中に Linux と Windows の両方で green なら合格。それ以外は「未達、CI 上の実行は未検証」で canary.16 へ送る>` |
-| AC-098 (FR-082) | `ut-tdd roadmap next` | #2228 (slice 1) は merge 済み。取得の層は未実装。部分 | `<TBD:合格 / 部分合格>` |
-| AC-077 G2 (FR-064) | 実 CI での 021 / 022 | #2179 に対応する PR が無い。未達 | `<TBD:合格 / 未達>` |
-| AC-096 の CI step (FR-080) | `regenerate --check` の CI での fail | #2230 (設計) と #2232 (配線) が open | `<TBD:合格 / 部分合格>` |
-| AC-100 の CI step (FR-084) | `autofix --check --base` の CI の step | #2224 が open (conflict) | `<TBD:合格 / 部分合格>` |
+| AC-084 slice B (FR-071) | CI での canary.10 からの in-place 版上げ | 12/4 に PR head で両 OS が pass、12/7 に main へ merge し main の push でも両 OS が success (下の節に事実を記載) | `<TBD:control / PO の判定待ち。下の「CI での in-place 版上げ」の節を参照>` |
+| AC-098 (FR-082) | `ut-tdd roadmap next` | #2228 (slice 1) は merge 済み。取得の層 (#2241) は open で harness-check が fail。部分 | `<TBD:#2241 が公開する head に入らなければ部分合格>` |
+| AC-077 G2 (FR-064) | 実 CI での 021 / 022 | #2240 が open で harness-check-linux / windows が fail。未達 | `<TBD:#2240 が公開する head に入らなければ未達>` |
+| AC-096 の CI step (FR-080) | `regenerate --check` の CI での fail | 設計 (#2230) は merge 済み。配線 (#2232) は open で CONFLICTING | `<TBD:#2232 が公開する head に入らなければ部分合格>` |
+| AC-100 の CI step (FR-084) | `autofix --check --base` の CI の step | #2224 が main に merge 済み (`e8de1c457967f2a20793dd482680ca8ff454a510`) | `<TBD:公開する head が e8de1c457 を含み、その head の harness-check が Green なら合格>` |
 
 ## 変更点
 
-> **公開直前に作り直す (列車方式)**: 公開時には、canary.14 の source SHA (`7b9400087131b194ade1bbb22e91e141089c0093`) から、固定した source の SHA までの `git log --first-parent --merges` で、同乗した変更の一覧をこの節の後ろに足します。以下は、公開時に merge 済みであることを確かめてから書きます。それまでは各項目を `<TBD:...>` とします。
+> **列車方式**: canary.14 の source SHA (`7b9400087131b194ade1bbb22e91e141089c0093`) から、12/7 朝の main (`e8de1c457`) までの `git log --first-parent --merges` で同乗した変更を、下の「同乗した変更の一覧」に載せました。公開する SHA を固定した時点で、この一覧を作り直します。
 
 ### 記録の版互換と rollback の限界 (FR-079 / AC-095、#2098)
 
 - 内容: (a) readable_versions 外の記録は型付きの finding で止まる、(b)(c) 書き込みの版違反は deny、(d) 全記録が新しい readable_versions に入らなければ更新を始めない、(e) rollback できない範囲を更新前に示す。
-- 設計と Red は main にあります (#2102 / #2121 / #2128 / #2132)。Green: `<TBD:PR 番号と merge commit。2026-12-04 時点で PR は無い>`
-- **Green が公開する head に入らなければ、AC-095 は「未達」と書きます。**
+- 設計と Red は main にあります (#2102 / #2121 / #2128 / #2132)。判定の実装 (Green): #2248 (merge commit `06f3c7fb33b98dea56018d60d0684e451ab3bd9a`)。(a)〜(e) の判定の単体検証は Linux・Windows の CI で通過 (run 47281681740)。単体検証の結果と残る受入の記録: #2253 (merge commit `84d4344058973e68669f38afd7cf080ef47b7c2a`)。更新機構へ配線する L6/L7 契約: #2242 (merge commit `44ba6ab84`)。
+- 残り: 更新機構への配線 (#481)、自己導入での実機検証と旧形式の読み取りの確認 (#961)、実登録簿の検査 (#2252)。
+- **これらが公開する head に入らなければ、AC-095 は「部分合格」と書きます (判定の単体検証まで)。**
 
 ### CI での in-place 版上げ (FR-071 / AC-084 slice B、#2066 / #2169 / #2131)
 
-- CI で canary.10 から現行への in-place の版上げを検査する workflow (`release-upgrade.yml`) です。実測 (#2229) は merge 済みです。
-- workflow 本体: `<TBD:#2233 の merge commit。2026-12-04 時点で open かつ CI が fail>`。CIUPG-001 の期待 Red (#2216) と CIUPG-006 の oracle 改訂 (#2231): merge 済み (`e5e3a38615bc516c28dedb2ab75546378e38439e`)
-- **PO 決定 (#530 の 2026-12-04 午後のコメント、README 版2.14) のとおり、2026-12-04 中に Linux と Windows の両方で green にならなければ、canary.15 では「未達、CI 上の実行は未検証」と記録し、出口を canary.16 に移します。12/4 中に両 OS で green になった場合だけ、canary.15 で合格とします。期限後 (12/5 以降) に green になっても、canary.15 の合格とは書きません。**
+- CI で canary.10 から現行への in-place の版上げを検査する workflow (`release-upgrade.yml`、Linux と Windows) です。
+- workflow 本体: #2233 (merge commit `5da15d4b64c33ff7d285229e42831d5eea0ea556`、2026-12-07 10:11 JST)。CIUPG-001 の期待 Red (#2216、merge commit `c68c50543`)、CIUPG-006 の oracle 改訂 (#2231、merge commit `e5e3a38615bc516c28dedb2ab75546378e38439e`)、実測 (#2229): merge 済み。
+- 事実 (時系列):
+  1. 2026-12-04 16:22 JST: PR #2233 の head `09beb99c21681f727916321be6ac09c63c7f2b02` で、run 47286568316 の `release-upgrade` job が ubuntu-latest と windows-latest の両方で pass (#2066 の control コメント)。同じ run の必須 check `harness-check-linux` は doctor の段で失敗しており、#2233 はこの時点で未 merge。control の当日の判定は「両 OS で CI 上の版上げが成功したことは 12/4 中に実測できた。main で常時実行される状態にはまだなっていない」。
+  2. 2026-12-07 10:11 JST: #2233 を main に merge (`5da15d4b6`。最終の PR head は `07775c23e7`)。その main push の release-upgrade run 47727423668 で ubuntu / windows の両方が success。
+  3. #2224 合流後の main `e8de1c457` の push の release-upgrade run 47731685971 でも両方 success。
+- PO 決定 (#530 の 2026-12-04 午後のコメント、README 版2.14) は、「今日 (12/4) 中に Linux と Windows の両方で green にならなければ canary.15 では『未達、CI 上の実行は未検証』と記録して canary.16 へ移す。今日 green になれば canary.15 で合格とする」です。
+- **判定は control / PO の確認待ちです。** 12/4 中の両 OS の green は PR head での実測で、そのときの PR は必須 check が fail し未 merge でした。main への merge と main 上の green は期限後 (12/7) です。「12/4 中の green」に PR head での実測が当たるか (当たれば合格、当たらなければ「未達」で canary.16 へ) を、この下書きでは決めません。
 
 ### 次の作業の選定 (FR-082 / AC-098、#2082 / #2151 / #2125)
 
 - `ut-tdd roadmap next` の純粋関数と `--lane` の検証 (slice 1、#2228): merge 済み (merge commit `fe6426d3e142b68bba2b07b1f88a12385997d3ac`)
-- 取得の層 (#2125 の schema_version と保存構造): `<TBD:2026-12-04 時点で未実装 (oracle は it.fails)>`
+- 取得の層 (#2125 の schema_version と保存構造): #2241 が open (12/7 朝、harness-check-linux と windows (3/3) が fail)。
 - **取得の層が入らなければ、AC-098 は部分合格です。「同じ入力で同じ 1 件と理由を出す」を全体として「合格」とは書きません。**
 
 ### CI の分割 (FR-064 / AC-077 の G2、#2179)
 
-- 実 CI での 021 / 022 です。`<TBD:対応 PR と merge commit。2026-12-04 時点で PR は無い>`
-- **G2 が確かめられていなければ、AC-077 は G1 のみの部分合格のままです。**
+- 実 CI での 021 / 022 です。期待件数の取得方式の設計: #2256 (merge commit `ca60caf12`)。実 CI の実行記録と期待を集約の受け入れへ供給する実装: #2240 が open (12/7 朝、harness-check-linux と windows (2/3) が fail)。
+- **G2 が確かめられていなければ、AC-077 は G1 のみの部分合格のままで、G2 は未達です。**
 
 ### 派生一覧の再生成の CI step (FR-080 / AC-096、#2159)
 
-- `regenerate --check` を CI に配線し、手編集で CI が fail するようにします。設計の改訂 (#2230) と配線 (#2232): `<TBD:merge の状況。#2230 が先>`
+- `regenerate --check` を CI に配線し、手編集で CI が fail するようにします。設計の改訂: #2230 (merge commit `17c1be22b3b7312882932a5e5ddd54fef93b5495`)。配線: #2232 が open (12/7 朝、CONFLICTING)。
 - **配線が入らなければ、AC-096 は部分合格のままです (純関数・CLI・登録簿まで)。**
 
 ### 落とす前の自動修正の CI step (FR-084 / AC-100、#2074)
 
-- `autofix --check --base` を `harness-check-static` に配線します (#2224): `<TBD:merge の状況。2026-12-04 時点で conflict>`
-- **配線が入らなければ、AC-100 は部分合格のままです。**
+- `autofix --check --base` を `harness-check-static` に配線しました: #2224 (merge commit `e8de1c457967f2a20793dd482680ca8ff454a510`、2026-12-07 10:51 JST)。起点は pull_request では base の SHA、main への push では `github.event.before` です。設計の記録: #2247 (merge commit `4cfbcdd09`)。
+- **公開する head が e8de1c457 を含み、その head の harness-check が Green であれば、AC-100 の CI 側は合格です。** e8de1c457 の push の harness-check (run 47731685921) は success でした (2026-12-07 確認)。
 
 ### 再編のリハーサル (#2196): canary.15 の出口外
 
-- canary.15 の出口外 (#2196 の PO 決定 C')。工程④の凍結の入口条件に移りました (README 版2.14、#2243 は merge 済み)。
+- canary.15 の出口外 (#2196 の PO 決定 C')。工程④の凍結の入口条件に移りました (README 版2.14、#2243 は merge 済み)。移動表の形式と置き場の草案: #2244 (merge 済み、凍結は別途)。
+
+### 同乗した変更の一覧 (7b940008..e8de1c457、first-parent の merge)
+
+| PR | merge commit | 内容 |
+|---|---|---|
+| #2223 | `027c8b6d3` | E4 の段の証跡を guard receipt に結び付ける (#2163) |
+| #2225 | `bcb312f30` | canary.14 のリリースノート草稿の確定値 |
+| #2227 | `4694b2101` | README 版2.13 (roadmap.json の記述と物理 E4 の時期の訂正) |
+| #2226 | `ac46ac42b` | E4 の guard の観測の記録 (#2163) |
+| #2229 | `0394be4a2` | 現行 5 asset の CI での作り方と所要時間の実測 (#2131) |
+| #2228 | `fe6426d3e` | `roadmap next` の純粋関数と `--lane` 検証 (FR-082 slice 1) |
+| #2231 | `e5e3a3861` | CIUPG-006 の oracle の改訂 (#2169) |
+| #2243 | `749c2e343` | README 版2.14 (再編リハーサルを工程④の入口条件へ) |
+| #2239 | `6e87f7c65` | canary.15 リリースノート草稿の追加 |
+| #2216 | `c68c50543` | CIUPG-001 の期待 Red (#2172 分割 PR-B) |
+| #2230 | `17c1be22b` | FR-080 の CI 配線検査を参照 step に絞る設計 (#2159) |
+| #2248 | `06f3c7fb3` | FR-079 の記録の版互換判定の実装 (#2098) |
+| #2242 | `44ba6ab84` | 記録の版互換の検査を更新機構へ配線する L6/L7 契約 (#481) |
+| #2247 | `4cfbcdd09` | ci-job-split に autofix check と roadmap check の step を記録 (FR-084) |
+| #2244 | `5d0df3841` | 移動表の形式と置き場の草案 (#2196) |
+| #2256 | `ca60caf12` | AC-077 (i) の期待件数の取得方式 (#2250) |
+| #2233 | `5da15d4b6` | CI の in-place 版上げ workflow (#2066 slice B) |
+| #2253 | `84d434405` | FR-079 の単体検証結果と残る受入の記録 (#2098) |
+| #2224 | `e8de1c457` | 自動修正の検査を CI に配線 (FR-084、#2074) |
 
 ## 未検証
 
 次は、canary.15 では**検証していません** (公開時に確かめた結果で、この節を書き直します)。合格とは読まないでください。
 
-- **物理 E4 (AC-101 (a))**: 版の切り替えをまたいで同じ session が続き、人の操作なしで完了すること。guard receipt に初めて対応する公開版を canary.15 とすると、最短の組は旧版 canary.16 → 更新先 canary.17 です (README 版2.13、L12 consumer-runtime-upgrade test-design)。公開直後の受入は、「未実施、provider 起動数 0」と記録します。
+- **物理 E4 (AC-101 (a))**: 版の切り替えをまたいで同じ session が続き、人の操作なしで完了すること。guard receipt に初めて対応する公開版を canary.15 とすると、最短の組は旧版 canary.16 → 更新先 canary.17 です (README 版2.13、L12 consumer-runtime-upgrade test-design)。公開直後の受入は、「未実施、provider 起動数 0」と記録します。拒否文言と観測時刻の照合の Red (#2257) は open です。
 - 上の表で「合格」と記録できなかった AC。`<TBD:公開時に列挙>`
 
 ## canary.16 へ送るもの
 
-`<TBD:公開時に未達だった AC を書く (README の改訂で正式に送る)。2026-12-04 時点の候補は、AC-084 の CI での in-place 版上げ (PO 決定済み)>`
+`<TBD:公開時に未達だった AC を書く (README の改訂で正式に送る)。12/7 朝の候補は、AC-077 の G2 (#2240 が未 merge の場合)、AC-096 の CI step (#2232 が未 merge の場合)、AC-098 の取得の層 (#2241 が未 merge の場合)、AC-095 の残り (#481 / #961 / #2252)。AC-084 の CI での in-place 版上げは、上の判定しだい>`
 
 ## 既知の制限
 
 - release asset から入れた環境では、`ut-tdd status` の更新通知が動きません (#867)。新しい版は Pack の Releases を Watch して知ってください。
+- **導入済み runtime で `ut-tdd --version` が `0.0.0` を表示します** (canary.14 以降で確認、canary.15 でも未修正。#867)。release asset から入れた環境の実行世代の識別 (bundle manifest) には、不透明な `release_id` (`rel-sha256:...`) と `materializer_version` だけがあり、tag (`v0.2.0-canary.N`) を持つ項目がありません。動作・更新には影響なし (canary.15 の候補の asset を新しい consumer に入れて確かめました。`ut-tdd status` の更新の行は `update: check skipped (harness package.json unreadable)` で、誤った更新の案内は出ません。更新通知が動かないことは上の項目と同じです)。`<TBD:公開する SHA の asset で同じ確認を取り直す (12/7 の確認は 12/4 のリハーサルの asset (source fe6426d3) で行った)>`
+  - 入っている版の確かめ方: `.ut-tdd/runtime/activation/active.json` の `bundle_path` が指す directory の `bundle-manifest.json` の `release_id` を、Pack の公開 tag の `release/manifest.yaml` の release id と照合します。canary.15 の `release_id` は `<TBD:公開する C2 の release id>` です。導入に使った asset 名と consumer anchor (`--expected-consumer-digest` に渡した値) でも確かめられます。
+  - canary.16 で修正予定 (#867)。Windows で確認、他 OS は未検証。
 - **linked worktree は版上げの対象外です** (#2018)。main を上げても、linked worktree は旧版のまま動きます。
 - canary.6 以前の環境は、「新しい clone へ入れ直す手順」を使ってください。canary.7 より前の launcher との互換は試していません。
 - 動作保証は Windows だけです。macOS は検証していません。Linux / WSL2 はベストエフォートです (#928)。
