@@ -128,6 +128,8 @@ const nonGitFindingsByFile: Record<string, readonly string[]> = {
     "nonliteral:spawnSync:unresolved",
   ],
   "src/memory/service.ts": ["binding:node:child_process"],
+  // roadmap next の入口の command (FR-081 が argv[0] を ut-tdd / node / npm run に限る。git ではない)
+  "src/roadmap/next-inputs.ts": ["binding:node:child_process", "nonliteral:spawnSync:unresolved"],
   "src/runtime/adapter.ts": [
     "binding:node:child_process",
     "nonliteral:execFileSync:unresolved",

@@ -26,10 +26,10 @@ import {
   samePointer,
   UnpublishedPointerError,
 } from "./consumer-runtime-filesystem.ts";
+import { isConsumerRuntimeReleaseIdentity } from "./package-semver.ts";
 
 const DIGEST = /^sha256:[a-f0-9]{64}$/;
 const REVISION = /^[a-f0-9]{40}$/;
-const RELEASE_ID = /^rel-sha256:[a-f0-9]{64}$/;
 const OPERATION_ID = /^[A-Za-z0-9._-]+$/;
 const GENESIS = "genesis";
 export type ConsumerRuntimeDenyReason =
@@ -41,7 +41,7 @@ export type ConsumerRuntimeDenyReason =
   | "consumer_runtime_permission"
   | "consumer_runtime_indeterminate";
 
-/** The runtime identity is data-only; no source checkout is a valid input. */
+/** Data-only identity; source checkouts are invalid and legacy bundles omit release_tag. */
 export interface ConsumerNodeRuntimeIdentity {
   readonly product_id: string;
   readonly consumer_root: string;
@@ -56,6 +56,7 @@ export interface ConsumerNodeRuntimeIdentity {
   readonly source_graph_digest: string;
   readonly compiled_esm_digest: string;
   readonly release_id: string;
+  readonly release_tag?: string;
   readonly materializer_version: string;
   readonly artifact_set_digest: string;
   readonly control_manifest_digest: string;
@@ -391,8 +392,7 @@ function validIdentity(value: unknown): value is ConsumerNodeRuntimeIdentity {
     DIGEST.test(id.source_graph_digest) &&
     typeof id.compiled_esm_digest === "string" &&
     DIGEST.test(id.compiled_esm_digest) &&
-    typeof id.release_id === "string" &&
-    RELEASE_ID.test(id.release_id) &&
+    isConsumerRuntimeReleaseIdentity(id.release_id, id.release_tag) &&
     typeof id.materializer_version === "string" &&
     id.materializer_version.length > 0 &&
     typeof id.artifact_set_digest === "string" &&
