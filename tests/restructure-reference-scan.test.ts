@@ -1,8 +1,9 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { measureSourceReferences } from "../scripts/measure-path-impact.mjs";
 import { listTreeFiles, readBlobs } from "../src/restructure/git-tree.ts";
 import { scanReferences } from "../src/restructure/reference-scan.ts";
 
@@ -11,17 +12,29 @@ const roots: string[] = [];
 function git(repo: string, ...args: string[]): string {
   return execFileSync("git", ["-C", repo, ...args], {
     encoding: "utf8",
-    env: { ...process.env, GIT_AUTHOR_NAME: "UT-TDD fixture", GIT_AUTHOR_EMAIL: "fixture@example.invalid", GIT_COMMITTER_NAME: "UT-TDD fixture", GIT_COMMITTER_EMAIL: "fixture@example.invalid" },
+    env: {
+      ...process.env,
+      GIT_AUTHOR_NAME: "UT-TDD fixture",
+      GIT_AUTHOR_EMAIL: "fixture@example.invalid",
+      GIT_COMMITTER_NAME: "UT-TDD fixture",
+      GIT_COMMITTER_EMAIL: "fixture@example.invalid",
+    },
     windowsHide: true,
   }).trim();
 }
 
-function createFixtureRepo(): { repo: string; commit: string; moves: { from: string; to: string; kind: "dir" }[] } {
+function createFixtureRepo(): {
+  repo: string;
+  commit: string;
+  moves: { from: string; to: string; kind: "dir" }[];
+} {
   const repo = mkdtempSync(join(tmpdir(), "ut-tdd-restructure-scan-"));
   roots.push(repo);
   git(repo, "init", "-q");
   git(repo, "config", "core.autocrlf", "false");
-  const fixture = JSON.parse(readFileSync(join(process.cwd(), "tests/fixtures/restructure-path-impact.json"), "utf8")) as {
+  const fixture = JSON.parse(
+    readFileSync(join(process.cwd(), "tests/fixtures/restructure-path-impact.json"), "utf8"),
+  ) as {
     moves: { from: string; to: string; kind: "dir" }[];
     files: Record<string, string>;
   };
@@ -47,13 +60,28 @@ describe("read-only Git tree path scanner", () => {
     const scan = scanReferences(repo, commit, moves);
 
     expect(scan.base_commit).toBe(commit);
-    expect(scan.summary.path).toBe(1);
+    expect(scan.summary.path).toBe(8);
     expect(scan.summary.relative).toBe(2);
-    expect(scan.summary.segment_split).toBe(1);
-    expect(scan.summary.excluded).toBe(1);
+    expect(scan.summary.segment_split).toBe(4);
+    expect(scan.summary.tail_generic).toBe(1);
+    expect(scan.summary.tail_distinctive).toBe(2);
+    expect(scan.summary.excluded).toBe(2);
     expect(scan.summary.excluded_pinned).toBe(1);
     expect(scan.summary.excluded_foreign_repo).toBe(1);
-    expect(scan.summary.blocked_binary).toBe(1);
+    expect(scan.summary.blocked_binary).toBe(2);
+    expect(
+      scan.hits.some(
+        (hit) => hit.file === "src/consumer.ts" && hit.text === "xdocs/templates/promptsx",
+      ),
+    ).toBe(false);
+    const sameLine = scan.hits.filter((hit) => hit.file === "docs/reference.md" && hit.line === 2);
+    expect(sameLine.map((hit) => hit.kind)).toContain("excluded_pinned");
+    expect(sameLine.map((hit) => hit.kind)).toContain("path");
+    const spans = scan.hits.map((hit) => `${hit.file}:${hit.offset}:${hit.end}`);
+    expect(new Set(spans).size).toBe(spans.length);
+    expect(
+      scan.fileSummaries.find((file) => file.file === "docs/archive/old.bin")?.disposition,
+    ).toBe("excluded");
 
     for (const hit of scan.hits) {
       expect(hit.end).toBeGreaterThan(hit.offset);
@@ -69,11 +97,15 @@ describe("read-only Git tree path scanner", () => {
   it("uses the selected commit, sorts by raw UTF-8 path bytes, and returns Git blob bytes", () => {
     const { repo, commit, moves } = createFixtureRepo();
     const entries = listTreeFiles(repo, commit);
-    expect(entries.map((entry) => entry.pathBytes).every((value, index, all) => index === 0 || Buffer.compare(all[index - 1]!, value) <= 0)).toBe(true);
+    const paths = entries.map((entry) => entry.pathBytes);
+    expect(paths).toEqual([...paths].sort(Buffer.compare));
     const data = readBlobs(repo, entries);
     const binaryEntry = entries.find((entry) => entry.path === "src/binary.bin");
     expect(binaryEntry).toBeDefined();
-    expect(data.get(binaryEntry!.oid)?.toString("hex")).toBe("0070726566697820646f63732f74656d706c617465732f70726f6d7074732073756666697800");
+    if (!binaryEntry) throw new Error("binary fixture entry missing");
+    expect(data.get(binaryEntry.oid)?.toString("hex")).toBe(
+      "0070726566697820646f63732f74656d706c617465732f70726f6d7074732073756666697800",
+    );
 
     const beforeWorktreeEdit = scanReferences(repo, commit, moves);
     writeFileSync(join(repo, "src", "consumer.ts"), "uncommitted docs/templates/prompts/nope.md\n");
@@ -85,5 +117,22 @@ describe("read-only Git tree path scanner", () => {
   it("rejects non-full commit ids before invoking Git", () => {
     const { repo } = createFixtureRepo();
     expect(() => listTreeFiles(repo, "HEAD")).toThrow("full 40-character lowercase SHA");
+  });
+
+  it("reports unique src file counts and separates runtime, comment, and fixture references", () => {
+    const { repo, commit } = createFixtureRepo();
+    const report = measureSourceReferences(repo, commit);
+    expect(report.source_groups.map((group) => [group.id, group.files_count])).toEqual([
+      ["design_documents", 2],
+      ["layer_directory_names", 2],
+      ["templates", 3],
+    ]);
+    expect(report.string_literals.context_counts.runtime).toBeGreaterThan(0);
+    expect(report.string_literals.context_counts.mention).toBeGreaterThan(0);
+    expect(report.string_literals.context_counts.other).toBeGreaterThan(0);
+    const literalFiles = report.string_literals.files.map((file) => file.file);
+    expect(literalFiles).toContain(".github/workflows/check.yml");
+    expect(literalFiles).toContain(".claude/settings.json");
+    expect(literalFiles).toContain("tests/fixtures/path-reference.txt");
   });
 });
