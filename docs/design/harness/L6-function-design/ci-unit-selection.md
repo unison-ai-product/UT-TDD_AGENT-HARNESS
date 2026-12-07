@@ -202,7 +202,7 @@ AtRunRecord = { head_sha, run_id, run_attempt,
 
 この lane の判定は PR の変更 path と HEAD の graph から再計算し、選択対象の shard ID、path 集合、graph tree ID を run evidence に記録する。選択後の workflow の引数から期待集合を生成してはならない (§13)。
 
-Windows shard は安価な Linux checks の後にのみ開始する。`harness-check-windows` は `needs: [harness-check-pr-discipline, harness-check-static]` を持ち、両方が `success` の場合だけ shard の checkout / setup / install を始める。一方でも `failure`、`cancelled`、`skipped` なら Windows shard は起動しない。stage を迂回する無条件 `always()` は置かない。
+`harness-check-pr-discipline` と `harness-check-static` は既存の Windows prerequisites である。加えて `harness-check-linux` の full regression success を Windows shard の新しい prerequisite とする。`harness-check-windows` は `needs: [harness-check-pr-discipline, harness-check-static, harness-check-linux]` を持ち、3 job 全てが `success` の場合だけ shard の checkout / setup / install を始める。いずれかが `failure`、`cancelled`、`skipped` なら Windows shard は起動しない。stage を迂回する無条件 `always()` は置かない。
 
 実測 (設計の入力): 2026-11-30 の PR #2050 は `docs/design/harness/L6-function-design/unused-export-lint.md` と `docs/test-design/harness/L7-unused-export-lint-test-design.md` だけを変えて `lane = full` になった。この判定は fail-close どおりで、誤りではない。windows 3/3 で `tests/doc-split-integration.test.ts` の `beforeAll` が 60 秒で時間切れになったのは、選択の誤りではなく、Windows の準備 hook が時間切れになる既存の問題 (#1809、#1956) である。本書は、この flaky を隠すために doc lane の prefix を広げない。なお、全単位が回る限り、この種の flaky は選択案の外では起きない。選択を有効にした後に、選択の外の単位で flaky が落ちた場合は、見逃しとして数える (§12.2)。
 

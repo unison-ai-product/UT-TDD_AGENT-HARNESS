@@ -1583,7 +1583,7 @@ jobs:
 - Linux の全回帰 (`test`) と Linux Node generation。
 - Windows の typecheck、DB rebuild、toolchain doctor、doc lane source doctor、Node generation と、HEAD graph から逆引きした Windows 対応 test 全件を実行する `design-read` compensation shard 1 つ。
 - required `harness-check` aggregate、exact run/attempt binding、Windows shard evidence admission、および `denominator_shrunk` の fail-close。
-- Windows shard は安価な `harness-check-pr-discipline` と `harness-check-static` を Linux 上で先に完了する。`harness-check-windows` の `needs` に両 job を列挙し、両方が `success` でない限り checkout / setup / install / shard を開始しない。これを迂回する無条件 `always()` は使わない。
+- `harness-check-pr-discipline` と `harness-check-static` は既存の Windows prerequisites である。加えて `harness-check-linux` の full regression success を Windows shard の新しい prerequisite とする。`harness-check-windows` の `needs` に3 job 全てを列挙し、全てが `success` でない限り checkout / setup / install / shard を開始しない。いずれかが `failure`、`cancelled`、`skipped` なら開始しない。これを迂回する無条件 `always()` は使わない。
 
 `design-read` の test path と case 数は immutable plan commit (run が検査する exact HEAD commit) とその tree 上の dependency graph から決定的に導く。expected artifact は plan commit SHA / tree と expected path-case 集合の digest を保持し、run+attempt に束縛する。手書きの path/shard 対応一覧は持たない。期待集合は分割前 inventory と同じ immutable plan commit の graph から独立に生成し、workflow の shard 入力や実行された test の集合から推測しない。Windows の `denominator_shrunk` は期待した各 test file と case 数の不足、list artifact の欠落・読取失敗、plan commit / tree / digest 不一致を拒否する。full lane は現在の全 Windows regression set、doc lane は現在の `test:doc-lane` set を引き続き期待する。
 
