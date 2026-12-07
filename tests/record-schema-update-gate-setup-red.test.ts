@@ -1,4 +1,17 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import {
+  closeSync,
+  existsSync,
+  fsyncSync,
+  mkdirSync,
+  mkdtempSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { expect, it, vi } from "vitest";
 import * as setupApi from "../src/setup/index.ts";
@@ -532,7 +545,7 @@ describe("record schema update gate Red candidates (setup path)", () => {
     await runner(EMPTY)({
       beforeUpdate: ({ consumerRoot }) => {
         writeRecord(consumerRoot, "v2.json", 2);
-        resetSnapshotIo(["fsyncTemp"]);
+        resetSnapshotIo();
         prepared = true;
       },
       installUpdate: install(N, undefined, undefined, "win32"),
@@ -543,6 +556,33 @@ describe("record schema update gate Red candidates (setup path)", () => {
         expect(snapshotIo.fired).toEqual([]);
       },
     });
+  });
+
+  // 注入の健全性 (非 it.fails): spy 単体で、設定した失敗が実際に発火し、符号と発火列が記録される。
+  it("018 injection soundness: the spy fires the configured faults and logs them in order", () => {
+    const dir = mkdtempSync(join(tmpdir(), "rsupg-spy-"));
+    try {
+      const snapDir = join(dir, "runtime", "record-schema");
+      mkdirSync(snapDir, { recursive: true });
+      resetSnapshotIo(["fsyncTemp", "fsyncDirectoryEperm"]);
+      const tmpFd = openSync(join(snapDir, "g.json.tmp"), "wx");
+      expect(() => fsyncSync(tmpFd)).toThrow(/injected fsyncTemp/);
+      closeSync(tmpFd);
+      const dirFd = openSync(snapDir, "r");
+      let code: unknown;
+      try {
+        fsyncSync(dirFd);
+      } catch (error) {
+        code = (error as { code?: string }).code;
+      }
+      closeSync(dirFd);
+      snapshotIo.enabled = false;
+      expect(code).toBe("EPERM");
+      expect(snapshotIo.fired).toEqual(["fsyncTemp", "fsyncDirectoryEperm"]);
+    } finally {
+      snapshotIo.enabled = false;
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it.fails.each(step018)("CANDIDATE-U-RSUPG-018: $label", async (spec) => {
