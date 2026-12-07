@@ -77,6 +77,7 @@ export const expectedJobByStep: Record<string, string> = {
   "lint (biome)": "harness-check-static",
   "audit quality (gate findings)": "harness-check-static",
   "roadmap check (FR-081)": "harness-check-static",
+  "autofix check (FR-084、読み取り専用・fail-close)": "harness-check-static",
   "job summary (UT-TDD projection)": "harness-check-linux",
 };
 
@@ -97,6 +98,7 @@ const checkIds: Record<string, string> = {
   "lint (biome)": "lint",
   "audit quality (gate findings)": "audit-quality-full",
   "roadmap check (FR-081)": "roadmap-check",
+  "autofix check (FR-084、読み取り専用・fail-close)": "autofix-check",
   "job summary (UT-TDD projection)": "job-summary",
 };
 const preparationSteps = new Set([

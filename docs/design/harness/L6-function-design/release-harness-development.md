@@ -116,6 +116,14 @@ canary.12 の出口は、v4-roadmap README の canary 表 (正本) のとおり�
 - trigger は pull_request、main への push、`workflow_dispatch`。入力を全て固定しているので日次は不要。path filter は付けない (required check にしたとき pending のまま固まるため)。
 - canary.12 の出口の証跡は、release 対象 commit に対する main push の run とする。
 
+**現行の asset の組み立て (CI 検証専用、2026-12-04)**
+
+- **CI 検証専用で、asset は公開しない**。job が作る現行の 5 asset と、組み立てに使う Pack の clone・C1・C2・tag は runner の一時 directory にだけ置き、job の終了で捨てる。workflow に upload・publish・release の作成・`git push` の step を置かない。これを `CANDIDATE-U-CIUPG-007` の構造検査に含める。
+- 手順は §8 の未決 2 の実測 (#2131) のとおり: 公開 Pack の clone → `distribution sync-pack --prune-local` → C1 (trailer `Source-Commit: <source の HEAD>`) → `distribution c2-manifest` → C2 と tag → `distribution package`。§5.1 の手順 3 は `package` を Pack の形の checkout の上で動かすため、PR head の source から Pack の形の tree を作る `sync-pack` を省けない。tag は使い捨ての `v0.2.0-canary.99` とし、公開しない。
+- **私有 denylist と home の扱い**: `sync-pack` と `package` を動かす step に限り、環境変数で `HOME` と `USERPROFILE` を `$RUNNER_TEMP` 配下の directory に向け、そこに合成の privacy denylist (`.ut-tdd/privacy-denylist.txt`、最低 1 語) を置く。置くのは test と同じ helper (`tests/support/privacy-denylist-home.ts` の `writeSyntheticPrivacyDenylist`) で、合成語はその中で連結して作るため、Pack の走査対象に自分で当たらない。workflow には denylist の path も語も書かない (`U-PRIVSCAN-016`)。これで、私有の denylist が CI に無いこと (§8 の未決 2 の前提 A) と、Linux の runner で repo が home 配下にあると `package` が拒否すること (前提 B、`src/cli/distribution.ts` の `pathWithin(homeDirectory, repoRoot)`) を、製品の guard を変えずに解く。免除のスイッチは作らず、secret も使わない (control 決定、#2066 のコメント。advisor `claude-fable-5-2` と合意)。
+- 現行の identity は、C1 の `Source-Commit` が source の HEAD と一致し、asset の `release.source_revision` が C1 と一致することで確かめる (`CANDIDATE-U-CIUPG-006`。asset の `source_revision` は C1 の SHA であり、PR head の SHA ではない)。
+- 最初の run で `HOME`・`USERPROFILE`・workspace・`RUNNER_TEMP` の位置と各段の所要時間を job summary に記録し、§8 の未決 2 の CI での所要時間の証跡にする。
+
 ## 6. 方式の決定 (advisor 相談、2026-11-30)
 
 advisor `claude-fable-5-2` / decision `design` に、AC-084 の判定方法、CI job の構成、置き場を相談した。採択した点は次のとおり。
@@ -144,8 +152,8 @@ advisor `claude-fable-5-2` / decision `design` に、AC-084 の判定方法、CI
    | 合計 | | 約 276 (約 4.6 分) |
 
    - 測定条件: Windows 11 のローカル (12 論理 core、npm cache 温、ネットワーク有り)、source は origin/main `7b940008`、tag は使い捨ての `v0.2.0-canary.99`。5 asset は全て生成され (`.tar.gz` 約 14 MB、`.consumer-runtime.json` 約 22 MB、`.ut-tdd.mjs` 約 15 MB)、終了符号 0。**Linux / Windows の CI runner の所要時間は未実測**である (runner は core が少なく cache が冷たいため、ローカルより長い見込み。job 全体では、これに canary.10 の取得、起点の導入、版上げ、`doctor --setup-smoke` が加わる)。実測は `release-upgrade.yml` の最初の run で行い、PR ごとの実行時間が許容を超えるなら trigger の見直しを別途 PO 判断に上げる。
-   - **前提 A (未解決、PO 判断の候補): 私有の denylist が CI に無い。** `sync-pack` / `package` は `~/.ut-tdd/privacy-denylist.txt` が無いと書き出しの前に止まる (実測: HOME を空にして実行し `privacy-denylist-unavailable` / `absent`、`ok:false`)。denylist は repo・環境変数・引数に置かない契約 (`privacy-scan.md` §4) で、§5.2 は追加の secret を使わない。CI の runner に denylist を渡す経路は契約に無い。選択肢は、(i) 空でない最小の denylist を runner 上で生成する (検査の意味が変わる)、(ii) denylist の検査を CI の組み立てだけ免除する mode を足す、(iii) secret で渡す (§5.2 の改訂)。いずれも privacy / secret の高影響境界に触れるため、本書では選ばない。
-   - **前提 B (未解決): `package` は repo が home 配下だと拒否する** (`consumer runtime producer workdir is user-home scoped`、`src/cli/distribution.ts` の `pathWithin(homeDirectory, repoRoot)`)。GitHub-hosted の Linux runner は、既知の配置 (未実測) では workspace が `/home/runner/work/...` で home の下にあるため、そのままでは止まる見込み。Windows runner は workspace が D ドライブ配下で home の外にある見込み (未実測)。Linux では、Pack の checkout を home の外 (例: `/opt` や `/mnt`) に作る、または検査の契約を改訂する必要がある。Linux での実測が済むまで確定しない。
+   - **前提 A (解決、§5.3。control 決定 2026-12-04): 私有の denylist が CI に無い。** 当初の記録: `sync-pack` / `package` は `~/.ut-tdd/privacy-denylist.txt` が無いと書き出しの前に止まる (実測: HOME を空にして実行し `privacy-denylist-unavailable` / `absent`、`ok:false`)。denylist は repo・環境変数・引数に置かない契約 (`privacy-scan.md` §4) で、§5.2 は追加の secret を使わない。CI の runner に denylist を渡す経路は契約に無い。選択肢は、(i) 空でない最小の denylist を runner 上で生成する (検査の意味が変わる)、(ii) denylist の検査を CI の組み立てだけ免除する mode を足す、(iii) secret で渡す (§5.2 の改訂)。いずれも privacy / secret の高影響境界に触れるため、本書では選ばない。
+   - **前提 B (解決、§5.3): `package` は repo が home 配下だと拒否する** (`consumer runtime producer workdir is user-home scoped`、`src/cli/distribution.ts` の `pathWithin(homeDirectory, repoRoot)`)。GitHub-hosted の Linux runner は、既知の配置 (未実測) では workspace が `/home/runner/work/...` で home の下にあるため、そのままでは止まる見込み。Windows runner は workspace が D ドライブ配下で home の外にある見込み (未実測)。Linux では、Pack の checkout を home の外 (例: `/opt` や `/mnt`) に作る、または検査の契約を改訂する必要がある。Linux での実測が済むまで確定しない。
    - **`CANDIDATE-U-CIUPG-006` への含意** (解決、#2169): 作られた asset の `source_revision` は Pack の C1 の SHA であり、PR head の SHA ではない。PR head の SHA は C1 の `Source-Commit` trailer にある。006 の oracle は、C1 の trailer が PR head の SHA と一致し、かつ asset の `source_revision` がその C1 の SHA と一致する、という対応で判定する (L7 §5 を改訂済み)。
    - 後始末: 測定で作った Pack の clone と tag、出力 directory は一時物で、repo には何も残していない。
 3. (解決、PO 決定) この repo の hook の切り替えと静的検査の適用は、#961 の完了後の版に回す (§4.0)。
