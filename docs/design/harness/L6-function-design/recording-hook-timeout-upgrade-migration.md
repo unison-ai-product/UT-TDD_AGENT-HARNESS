@@ -31,7 +31,7 @@ issue: 2266
 - 2026-12-07、`claude-fable-5-2`、`--decision design` (issue #2266 本文): 5 の記録 hook を移行する。guard だけ 60 にして PostToolUse を 5 に残すのは、hook-timeout-budget.md §4.2 が退けた非対称 (guard は通るのに、その入力の記録が落ちる) である。方式は guard の移行と同じ契約 (公開した Pack が生成した標準 entry と deep-equal、かつ timeout が 5 のときだけ移す) から決まり、高影響境界ではない。canary.8〜10 が書いた 30 は移行しない。
 - 2026-12-07、`claude-fable-5-2`、`--decision design` (Codex の範囲): 案 A (Codex の記録 hook を本 slice に含める) を条件付きで採る。案 B (Codex の guard も含める) は照合表が canary.7〜10 の 4 版ぶん要り、#2266 の受け入れ条件の外なので退ける。案 C (Codex を範囲外) は、同じ不具合を Codex 側だけ残す理由が無く、Codex の command 文字列 (`codexCommandString(wrapperHookArgs(id))`、`src/lint/hook-invocation.ts`) が canary.7 から不変で照合対象を 1 形に確定できるので退ける。採る条件として、(1) 2 つの呼び出し点と `written` の扱いを明記する、(2) 走査を (file, event, 表) で共有して複製しない、(3) 実 bytes の fixture を Red の前提にする、(4) Codex の guard の追跡 Issue を本設計の merge 前に #1057 の sub-issue として起票する、(5) 30 を移行しない根拠を実害に基づいて書く、を本書に取り込んだ (§3〜§5)。
 
-- 2026-12-07、非著者 review (Codex、r1) の指摘: §4 の部分的な失敗からの収束を契約にしながら、L7 に失敗の oracle が無かった。§4 に失敗の注入点を定め、L7 に `CANDIDATE-U-RECHOOKMIG-013` を足した。
+- 2026-12-07、非著者 review (Codex、r1) の指摘: §4 の部分的な失敗からの収束を契約にしながら、L7 に失敗の oracle が無かった。§4 に失敗の注入点を定め、L7 に `CANDIDATE-U-RECHOOKMIG-013` を足した。r2 の指摘 (bytes の同一だけでは同じ bytes の再保存を検出できない) を受け、§6 の invariant を「書き込みを行わない」に強め、013 は書き込みの回数を fs の spy で観測する。
 
 ## 3. 範囲
 
@@ -73,7 +73,7 @@ issue: 2266
 
 - pre: 各 file (`repoRoot/.claude/settings.json`、`repoRoot/.codex/hooks.json`) について、通常 file で、UTF-8 の JSON として読める。file が無い、symlink、不正な UTF-8 や JSON、対象の event の配列が無い形のときは、その file に何もしない (戻り値に入らない)。読み書きの I/O 障害 (権限、競合検知の `consumer_runtime_settings_changed` など) は例外とし、呼び出し点が従来の reason に包む。
 - post: 戻り値に入る file では、§3 の移行表の移行元と一致した matcher object だけが、`timeout` を `hookTimeoutSeconds(id)` にした entry になり、他の bytes は変わらない。戻り値に入らない file は bytes 不変である。`update` の `written` は §4 の順で、書き込んだ file だけを含む。
-- invariant: `timeout` が 5 以外 (30、60、利用者の 17 など) の entry、canary.7 の文言以外の `statusMessage`、フィールドの追加・削除、標準以外の matcher、Claude の SessionStart・SubagentStop・claude-memory-wake、Codex の guard、`hooks` の外の値 (Codex の `description` など) は書き換わらない。2 回続けて呼ぶと 2 回目は空の配列を返す (冪等)。Codex の書き込みの前に失敗した後の同じ Release の再実行は、Codex の file だけを移し、Claude の file の bytes と runtime の pointer・bundle・history を変えない。guard の移行 (`CANDIDATE-U-GUARDTIMEOUT-001`〜`010`、`U-RTUPD-012`・`013`) の結果は変わらない。
+- invariant: `timeout` が 5 以外 (30、60、利用者の 17 など) の entry、canary.7 の文言以外の `statusMessage`、フィールドの追加・削除、標準以外の matcher、Claude の SessionStart・SubagentStop・claude-memory-wake、Codex の guard、`hooks` の外の値 (Codex の `description` など) は書き換わらない。2 回続けて呼ぶと 2 回目は空の配列を返す (冪等)。Codex の書き込みの前に失敗した後の同じ Release の再実行は、Codex の file だけを移す。Claude の file には書き込みを 1 回も行わず (同じ bytes の再保存も、rename も、直接の書き込みもしない)、runtime の pointer・bundle・history を変えない。guard の移行 (`CANDIDATE-U-GUARDTIMEOUT-001`〜`010`、`U-RTUPD-012`・`013`) の結果は変わらない。
 - oracle: `CANDIDATE-U-RECHOOKMIG-001`〜`013`。
 
 ## 7. 後続と受け入れ条件
