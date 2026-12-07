@@ -11,7 +11,7 @@ created: 2026-12-07
 issue: 2266
 ---
 
-> **L6 contract marker**: `migrateCanary7RecordingHooks(repoRoot: string) => readonly string[]` は unit-test-granularity contract である (未実装の目標契約)。書き換えた file の repo 相対 path (`.claude/settings.json`、`.codex/hooks.json` の順) を返し、書き換える entry が無い file には書き込まない。DbC は §6 にまとめる。oracle は `docs/test-design/harness/L7-recording-hook-timeout-upgrade-migration-test-design.md` の `CANDIDATE-U-RECHOOKMIG-001`〜`012` が固定する。
+> **L6 contract marker**: `migrateCanary7RecordingHooks(repoRoot: string, fault?: (barrier: string) => void) => readonly string[]` は unit-test-granularity contract である (未実装の目標契約)。書き換えた file の repo 相対 path (`.claude/settings.json`、`.codex/hooks.json` の順) を返し、書き換える entry が無い file には書き込まない。DbC は §6 にまとめる。oracle は `docs/test-design/harness/L7-recording-hook-timeout-upgrade-migration-test-design.md` の `CANDIDATE-U-RECHOOKMIG-001`〜`013` が固定する。
 
 # 版上げでの canary.7 の記録 hook の timeout の移行 — 関数設計 (issue #2266、親 #1057)
 
@@ -30,6 +30,8 @@ issue: 2266
 
 - 2026-12-07、`claude-fable-5-2`、`--decision design` (issue #2266 本文): 5 の記録 hook を移行する。guard だけ 60 にして PostToolUse を 5 に残すのは、hook-timeout-budget.md §4.2 が退けた非対称 (guard は通るのに、その入力の記録が落ちる) である。方式は guard の移行と同じ契約 (公開した Pack が生成した標準 entry と deep-equal、かつ timeout が 5 のときだけ移す) から決まり、高影響境界ではない。canary.8〜10 が書いた 30 は移行しない。
 - 2026-12-07、`claude-fable-5-2`、`--decision design` (Codex の範囲): 案 A (Codex の記録 hook を本 slice に含める) を条件付きで採る。案 B (Codex の guard も含める) は照合表が canary.7〜10 の 4 版ぶん要り、#2266 の受け入れ条件の外なので退ける。案 C (Codex を範囲外) は、同じ不具合を Codex 側だけ残す理由が無く、Codex の command 文字列 (`codexCommandString(wrapperHookArgs(id))`、`src/lint/hook-invocation.ts`) が canary.7 から不変で照合対象を 1 形に確定できるので退ける。採る条件として、(1) 2 つの呼び出し点と `written` の扱いを明記する、(2) 走査を (file, event, 表) で共有して複製しない、(3) 実 bytes の fixture を Red の前提にする、(4) Codex の guard の追跡 Issue を本設計の merge 前に #1057 の sub-issue として起票する、(5) 30 を移行しない根拠を実害に基づいて書く、を本書に取り込んだ (§3〜§5)。
+
+- 2026-12-07、非著者 review (Codex、r1) の指摘: §4 の部分的な失敗からの収束を契約にしながら、L7 に失敗の oracle が無かった。§4 に失敗の注入点を定め、L7 に `CANDIDATE-U-RECHOOKMIG-013` を足した。
 
 ## 3. 範囲
 
@@ -58,7 +60,8 @@ issue: 2266
 - **走査の共有**: `src/setup/consumer-claude-guard-migration.ts` の `migrateSettingsBytes` は `hooks.PreToolUse` に固定されている。これを (event 名, 移行表) を受ける走査に一般化し、guard の移行 (Claude の `PreToolUse`) と本書の移行 (Claude の `PostToolUse`・`Stop`、Codex の `SessionStart`・`PostToolUse`・`Stop`) が同じ走査を使う。走査の複製を作らない。照合は従来どおり、entry の JSON 値の deep-equal と、token 数の一致 (重複 key などで JSON 値が同じでも bytes の形が違う entry を除く) の両方を要する。一致した entry だけを、元の字下げと改行 (`\r\n` を含む) で再描画し、他の bytes を保つ。
 - **書き込み**: file ごとに、従来の方式 (一時 file、競合検知、atomic rename、mode の保持) で書く。file の読み取りの前提 (通常 file、symlink でない、UTF-8、JSON) も `snapshotSettings` と同じである。Claude の `.claude/settings.json` は、guard の移行の書き込みの後に、本書の移行がその結果の bytes を読み直して書く (2 回の書き込みになりうる)。各書き込みは独立に冪等である。
 - **呼び出し点**: `update` (`consumer-runtime-transaction.ts`) は `migrateCanary7ClaudeGuards(repoRoot)` の直後に `migrateCanary7RecordingHooks(repoRoot)` を呼ぶ。`written` は、どちらかが `.claude/settings.json` を書いたときに `consumerClaudeSettingsPath` を 1 回、`.codex/hooks.json` を書いたときにその path を、この順で並べる。replay の `replayCanary7ClaudeGuardMigration` も、guard の移行の後に同じ関数を呼ぶ。例外の包み方 (`consumer_runtime_indeterminate:post_publish` と `consumer_runtime_indeterminate:settings_migration`) は変えない。
-- **部分的な失敗**: 2 つの file の書き換えは原子的ではない。Claude の書き換えが成功した後に Codex で例外になると、`consumer_runtime_indeterminate:post_publish` になり、Claude だけが移行済みで残る。同じ Release の setup の再実行 (replay) は、移行済みの file を変えず (冪等)、残った file だけを移すので収束する。
+- **部分的な失敗**: 2 つの file の書き換えは原子的ではない。Claude の書き換えが成功した後に Codex で例外になると、`consumer_runtime_indeterminate:post_publish` になり、Claude だけが移行済みで残る。同じ Release の setup の再実行 (replay) は、移行済みの file を変えず (冪等)、残った file だけを移すので収束する。再実行は runtime の pointer・bundle・history を変えない (`U-RTUPD-013` の replay の経路)。
+- **失敗の注入点**: この収束をテストで再現できるよう、`migrateCanary7RecordingHooks` は省略可能な `fault` を受け、`.claude/settings.json` の処理 (書き込み、または書き込み不要の判定) を終えた後、`.codex/hooks.json` を読む前に `fault?.("afterClaudeRecordingMigration")` を 1 回呼ぶ。`update` は自分の `fault` (`ConsumerRuntimeUpdateFault`、既存の `afterRuntimePublish` と同じ callback) をそのまま渡す。replay は `fault` を渡さない。本番の経路では `fault` は undefined であり、挙動は変わらない。
 - **Codex の時間切れの動作**: Codex で時間切れが tool を止めるかは未実測のままである (hook-timeout-budget.md §5.2、`CANDIDATE-U-HOOKEXEC-017`)。本書は設定の値を現行の生成物とそろえるだけで、阻止の動作を主張しない。
 
 ## 5. fixture の前提 (Red)
@@ -70,8 +73,8 @@ issue: 2266
 
 - pre: 各 file (`repoRoot/.claude/settings.json`、`repoRoot/.codex/hooks.json`) について、通常 file で、UTF-8 の JSON として読める。file が無い、symlink、不正な UTF-8 や JSON、対象の event の配列が無い形のときは、その file に何もしない (戻り値に入らない)。読み書きの I/O 障害 (権限、競合検知の `consumer_runtime_settings_changed` など) は例外とし、呼び出し点が従来の reason に包む。
 - post: 戻り値に入る file では、§3 の移行表の移行元と一致した matcher object だけが、`timeout` を `hookTimeoutSeconds(id)` にした entry になり、他の bytes は変わらない。戻り値に入らない file は bytes 不変である。`update` の `written` は §4 の順で、書き込んだ file だけを含む。
-- invariant: `timeout` が 5 以外 (30、60、利用者の 17 など) の entry、canary.7 の文言以外の `statusMessage`、フィールドの追加・削除、標準以外の matcher、Claude の SessionStart・SubagentStop・claude-memory-wake、Codex の guard、`hooks` の外の値 (Codex の `description` など) は書き換わらない。2 回続けて呼ぶと 2 回目は空の配列を返す (冪等)。guard の移行 (`CANDIDATE-U-GUARDTIMEOUT-001`〜`010`、`U-RTUPD-012`・`013`) の結果は変わらない。
-- oracle: `CANDIDATE-U-RECHOOKMIG-001`〜`012`。
+- invariant: `timeout` が 5 以外 (30、60、利用者の 17 など) の entry、canary.7 の文言以外の `statusMessage`、フィールドの追加・削除、標準以外の matcher、Claude の SessionStart・SubagentStop・claude-memory-wake、Codex の guard、`hooks` の外の値 (Codex の `description` など) は書き換わらない。2 回続けて呼ぶと 2 回目は空の配列を返す (冪等)。Codex の書き込みの前に失敗した後の同じ Release の再実行は、Codex の file だけを移し、Claude の file の bytes と runtime の pointer・bundle・history を変えない。guard の移行 (`CANDIDATE-U-GUARDTIMEOUT-001`〜`010`、`U-RTUPD-012`・`013`) の結果は変わらない。
+- oracle: `CANDIDATE-U-RECHOOKMIG-001`〜`013`。
 
 ## 7. 後続と受け入れ条件
 

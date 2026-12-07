@@ -18,7 +18,7 @@ issue: 2266
 1. **Red の PR**: 本書の oracle を `tests/consumer-recording-hook-timeout-migration.test.ts` に `it.fails` で置き、`tests/support/canary7-codex-hooks.ts` (L6 §5 の実 bytes の fixture) を同じ PR で入れる。`src/` を変えない。対象の関数がまだ無いことで落ちる弱い Red なので、実装 PR は `it` に戻す前に、下の表の「殺す mutant」を 1 つずつ入れてその oracle が落ちることを確かめ、PR 本文に記録する。
 2. **実装 PR**: `it.fails` を `it` に戻す。`docs/design/` と `docs/test-design/` を変えない。
 
-001〜010 は一時 dir (`mkdtemp`) に置いた consumer の file に対して `migrateCanary7RecordingHooks` を直接呼ぶ。011 と 012 は同じく一時 dir の consumer で、`update` と replay の経路 (`U-RTUPD-012`・`013` と同じ fixture の作り方) を通す。実プロセス・ネットワーク・開発 repo の file を使わないので、Windows と POSIX の両方で `skipIf` なしに走る。改行は fixture の bytes (LF) のほか、`\r\n` に変えた形も 004 で通す。
+001〜010 は一時 dir (`mkdtemp`) に置いた consumer の file に対して `migrateCanary7RecordingHooks` を直接呼ぶ。011〜013 は同じく一時 dir の consumer で、`update` と replay の経路 (`U-RTUPD-012`・`013` と同じ fixture の作り方) を通す。実プロセス・ネットワーク・開発 repo の file を使わないので、Windows と POSIX の両方で `skipIf` なしに走る。改行は fixture の bytes (LF) のほか、`\r\n` に変えた形も 004 で通す。
 
 ## 2. fixture
 
@@ -42,6 +42,7 @@ issue: 2266
 | `CANDIDATE-U-RECHOOKMIG-010` | `.claude/settings.json` が symlink / 不正な UTF-8 / 不正な JSON / `hooks.PostToolUse` と `hooks.Stop` が無い、のそれぞれと、`.codex/hooks.json` = `canary7CodexHooksRaw` | 戻り値 `[".codex/hooks.json"]`。Claude 側は bytes 不変で例外を投げない。symlink の先の file も不変 | 読めない file を例外にする / symlink を辿って書く |
 | `CANDIDATE-U-RECHOOKMIG-011` | `canary7SettingsRaw` と `canary7CodexHooksRaw` を持つ consumer の版上げ (`U-RTUPD-012` と同じ `update` の経路) | `written` が `[".claude/settings.json", ".codex/hooks.json"]`。Claude の guard (`U-RTUPD-012` の期待) と記録 hook の両方が移り、Codex の記録 hook 3 本が移る | `update` から本関数の呼び出しを外す / `written` を Claude に固定したままにする |
 | `CANDIDATE-U-RECHOOKMIG-012` | 011 と同じ consumer で、現行版が有効なまま同じ Release の setup を再実行する (`U-RTUPD-013` の replay の経路) | 1 回目の再実行で記録 hook が移る。もう 1 回の再実行では両 file とも bytes 不変。bundle・pointer・history は bytes 同一 | replay から本関数の呼び出しを外す |
+| `CANDIDATE-U-RECHOOKMIG-013` | 011 と同じ consumer の版上げで、`update` の `fault` を `afterClaudeRecordingMigration` のときだけ例外を投げる callback にする (Claude の書き込みの成功後、Codex の書き込みの前の失敗)。その後、`fault` なしで同じ Release の setup を再実行する | 1 回目: `consumer_runtime_indeterminate:post_publish` で失敗し、`.claude/settings.json` は guard と記録 hook が移行済み、`.codex/hooks.json` は fixture と bytes 同一。再実行: `already-installed` の replay の経路で、`.codex/hooks.json` の記録 hook 3 本だけが移る。`.claude/settings.json` の bytes と、runtime の pointer・bundle・history の bytes は 1 回目の失敗の直後と同一。もう 1 回の再実行では両 file とも bytes 不変 | 注入点を Claude の書き込みの前に置く / replay から本関数の呼び出しを外す / 再実行で Claude の file を再保存する / 再実行で runtime を再 publish して history を増やす |
 
 ## 4. 既存の oracle との関係
 
