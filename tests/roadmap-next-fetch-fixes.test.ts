@@ -43,7 +43,9 @@ describe("fetchRoadmapNextInput の初回の祖先補完", () => {
 });
 
 describe("createGhGraphqlRunner の失敗の受理範囲", () => {
-  beforeEach(() => execMock.mockReset());
+  beforeEach(() => {
+    execMock.mockReset();
+  });
   const notFound = JSON.stringify({ data: {}, errors: [{ type: "NOT_FOUND" }] });
   const failWith = (extra: Record<string, unknown>) => {
     execMock.mockImplementation(() => {
