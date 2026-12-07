@@ -10,7 +10,7 @@ next_pair_freeze: L7
 issue: 898
 ---
 
-> **L6 contract marker**: `checkDesignProtection(input: DesignProtectionInput) => DesignProtectionResult` は unit-test-granularity contract である。DbC pre/post/invariant は §8 にまとめる。oracle の索引は共有の `docs/test-design/harness/L7-unit-test-design.md` (§設計書保護 diff gate) に置き、詳細 (CANDIDATE-U-DPROT-001〜032) は専用の `docs/test-design/harness/L7-design-protection-diff-gate-test-design.md` が固定する。**2026-12-07 改訂 (Issue #2344、草案・pair-freeze 前)**: 第 3 の分類「再編移動 PR」を足す。契約は `design-protection-restructure-move.md` (oracle は同じ L7 の CANDIDATE-U-DPROT-033〜050) に分け、本書は §1・§3・§4・§5・§8・§9 の該当行だけを書き換えた (本書は doc-split の baseline で行と見出しを増やせない)。gate を緩める改訂で issue #898 の PO 決定を改訂するので、非著者 family の review と PO の了承を経て merge された時点で凍結する。
+> **L6 contract marker**: `checkDesignProtection(input: DesignProtectionInput) => DesignProtectionResult` は unit-test-granularity contract である。DbC pre/post/invariant は §8 にまとめる。oracle の索引は共有の `docs/test-design/harness/L7-unit-test-design.md` (§設計書保護 diff gate) に置き、詳細 (CANDIDATE-U-DPROT-001〜032) は専用の `docs/test-design/harness/L7-design-protection-diff-gate-test-design.md` が固定する。**2026-12-07 改訂 (Issue #2344、草案・pair-freeze 前)**: 第 3 の分類「再編移動 PR」を足す。契約は `design-protection-restructure-move.md` (oracle は同じ L7 の CANDIDATE-U-DPROT-033〜050) に分け、本書は §1・§3・§4・§5・§8・§9 の該当行だけを書き換えた (本書は doc-split の baseline で行と見出しを増やせない)。gate を緩める改訂で issue #898 の PO 決定を改訂する (PO 了承済み、#2344 に記録)。非著者 family の review を経て merge された時点で凍結する。
 
 # 設計書保護 diff gate — 関数設計 (issue #898)
 
@@ -22,7 +22,7 @@ issue: 898
 この gate は、PR の変更 path の集合だけを見て、その書き換えを CI で fail-close に止める。
 
 方式は issue #898 の control コメント (案 D、2026-10-08) で決定済みである。
-本書はその決定を関数契約に落とすだけで、方式を変えない。ただし 2026-12-07 の改訂 (Issue #2344) は、§4 の「例外経路は作らない」を再編移動 PR の分類の範囲で改訂する (#898 の PO 決定の改訂。PO の了承を凍結の条件にする)。
+本書はその決定を関数契約に落とすだけで、方式を変えない。ただし 2026-12-07 の改訂 (Issue #2344) は、§4 の「例外経路は作らない」を再編移動 PR の分類の範囲で改訂する (#898 の PO 決定の改訂。PO 了承済み、#2344 に記録)。
 
 ## 2. 入力
 

@@ -14,7 +14,7 @@ issue: 2344
 
 # 設計書保護 gate の再編移動 PR の分類 — 関数設計 (Issue #2344)
 
-状態: 草案 (pair-freeze 前)。本書は `design-protection-diff-gate.md` (以下「本体」) の §4「例外経路は作らない」と、その根拠である issue #898 の PO 決定 (案 D、2026-10-08。PO 決定 comment 6052938069) を改訂する。gate を緩める変更なので、非著者 family の review に加えて PO の了承を得てから凍結する。凍結は、本書と本体の改訂と対の L7 が組で `main` に merge された時点で成立する。本書の関数名・型名・定数名・理由 code は契約候補で、実装済みの API ではない。実装は Red → Green で別の PR が行う (#2344 の受入条件 2)。
+状態: 草案 (pair-freeze 前)。本書は `design-protection-diff-gate.md` (以下「本体」) の §4「例外経路は作らない」と、その根拠である issue #898 の PO 決定 (案 D、2026-10-08。PO 決定 comment 6052938069) を改訂する。gate を緩める変更で、#898 の改訂は PO が了承済みである (#2344 に記録)。非著者 family の review を経て凍結する。凍結は、本書と本体の改訂と対の L7 が組で `main` に merge された時点で成立する。本書の関数名・型名・定数名・理由 code は契約候補で、実装済みの API ではない。実装は Red → Green で別の PR が行う (#2344 の受入条件 2)。
 
 ## 改訂履歴
 
@@ -65,7 +65,7 @@ issue: 2344
 | `TE` | 期待 tree。codemod を、移動表の `base_commit` を対象に、codemod の commit を `B` として実行した結果 (codemod 契約 §2 の 3 つの入力) | codemod の報告の tree の oid を、同上の形で読む |
 
 - 各 tree は path → (mode, object の oid) の写像として扱う。比較は path の bytes の完全一致で、大文字と小文字を区別する。`git diff` の rename 検出 (`--find-renames`) も変更種別 (R / M / D) も使わない。大量の移動では類似度 50% の検出が打ち切られうるためである (#2344 の条件 3)。
-- **検証器と入力は `B` に固定する**: codemod の実装、移動表、codemod 契約 §6 の解決表、§4 の手編集の一覧は、すべて `B` の tree から読む。`H` 側の同じ file は読まない。`H` 側でそれらを変えた差分は、§6 の検査で「一覧外の差分」になる。
+- **検証器と入力は `B` に固定する**: codemod の実装、移動表、codemod 契約 §6 の解決表、§4 の手編集の一覧は、すべて `B` の tree から読む。`H` 側の同じ file は読まない。`H` 側でそれらを変えた差分は、§6 の検査で BLOCK になる (codemod の入口は gate の module なので `restructure-gate-modified`、それ以外は `restructure-outside-mismatch`)。
 - 移動表の `base_commit` は `B` と一致しえない (表を含む commit の SHA を表の中に書けない)。そのため `TE` は `T0` から作り、`T0` と `TB` の差 (main の先行) は §7 で扱う。
 - 移動表は `B` の tree の pin の path から blob として読み (`git cat-file blob B:<path>`)、その bytes の sha256 (RP §4.1 の digest と同じ定義) が pin と一致することを、codemod を起動する前に確かめる。
 
@@ -139,7 +139,7 @@ interface RestructureMovePin {
 - gate の module は 2 を使えない。gate の module が 1 に当たらなければ `restructure-gate-modified` とする (`restructure-outside-mismatch` とは別の code)。
 - codemod が変えたのに `TH` で反映されていない path (適用漏れ) も、1 にも 2 にも当たらないので `restructure-outside-mismatch` になる。
 - 手編集の一覧の path で、`TH` の entry が `TE` と一致するもの (手で直す必要が無かったもの) は `restructure-hand-edit-unused` とする。一覧は実際に手で直した file の集合と一致しなければならない。
-- head 側で codemod・移動表・解決表・手編集の一覧を変えた差分は、§3 のとおり評価に使われず、ここで 1 にも 2 にも当たらない (一覧に載せない限り) ので BLOCK になる。
+- head 側で codemod・移動表・解決表・手編集の一覧を変えた差分は、§3 のとおり評価に使われず、ここで 1 にも 2 にも当たらない (一覧に載せない限り) ので BLOCK になる。codemod の入口 (`codemodEntryPath`) は gate の module なので `restructure-gate-modified`、入口以外の codemod の file・移動表・解決表・一覧は `restructure-outside-mismatch` になる。
 
 ## 7. main の先行 (切り替え中の凍結)
 
