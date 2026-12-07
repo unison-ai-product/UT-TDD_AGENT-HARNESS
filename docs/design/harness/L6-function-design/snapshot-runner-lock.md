@@ -1,13 +1,14 @@
 ---
 layer: L6
 artifact_type: design_doc
-status: confirmed
+status: draft
 sub_doc: function-spec
 artifact_role: topic_snapshot_runner_lock
 pair_artifact: docs/test-design/harness/L7-snapshot-runner-lock-test-design.md
 related_l0: docs/governance/ut-tdd-agent-harness-concept_v3.1.md
 next_pair_freeze: L7
 created: 2026-11-13
+updated: 2026-12-07
 issue: 1665
 ---
 
@@ -128,7 +129,7 @@ issue: 1665
 |---|---|
 | 0 / 1 | 従来どおり (検証の成否、runner の誤り。待ち時間の値の誤りも 1) |
 | 2 | **busy**: 別の最上位の runner が持っていて、上限まで待っても (既定は待たずに) 取れなかった。一時 root も clone も作らない |
-| 3 | **unavailable**: 手順書 §3.3 の表で `unavailable` とした失敗 (lock dir の作成・書き込み、記録の読み取りの R2 / R3、既知の世代の消失 (`generation_missing`)、`released-<M>` の確かめの失敗、`queue/` の一覧の失敗、`EEXIST` 以外の link の失敗、自分の identity を得られない)。一時 root も clone も作らない |
+| 3 | **unavailable**: 手順書 §3.3 の表で `unavailable` とした失敗 (lock dir の作成・書き込み、記録の読み取りの R2 / R3、既知の世代の消失 (`generation_missing`)、`released-<M>` の確かめの失敗、`queue/` の一覧の失敗、`EEXIST` 以外の link の失敗、自分の identity を得られない)。自分の identity の観測が `query_failed` なら `reason=query_failed`、process が無いか非空の startToken を得られないなら `reason=identity_unavailable` とする。どちらも固定の分類値だけを出し、OS error message・stderr・環境変数は出力しない。一時 root も clone も作らない |
 | 75 | 寿命の契約の `EXIT_PARENT_LOST` (変えない) |
 
 出力は全て stderr で、各行の先頭を `snapshot-lock:` とし、値は `key=value` で並べる。行の文面は oracle で解析しない (`key=` の有無と値だけを見る)。
@@ -137,7 +138,7 @@ issue: 1665
 |---|---|
 | 取得 | `snapshot-lock: acquired generation=<g> waited_ms=<n> lock=<dir>` |
 | busy | `snapshot-lock: busy holder_pid=<pid> holder_repo=<path> since=<acquiredAt> generation=<g> waited_ms=<n> lock=<dir>` と、待つには `UT_TDD_SNAPSHOT_LOCK_WAIT_MS` を使うこと・死んだ holder は次の起動で置き換えられることを示す 2 行目 |
-| unavailable | `snapshot-lock: unavailable reason=<code> lock=<dir>` (`reason` は手順書 §3.1 の code、`malformed`、`generation_missing` のどれか) |
+| unavailable | `snapshot-lock: unavailable reason=<code> lock=<dir>` (`reason` は手順書 §3.1 の code、`malformed`、`generation_missing`、`query_failed`、`identity_unavailable` のどれか。identity の理由は固定値で、OS error message・stderr・環境変数を含めない) |
 | 解放の失敗 | `snapshot-lock: release-failed reason=<code> generation=<g> lock=<dir>` |
 | 待ち始め | `snapshot-lock: waiting position=<k>/<n> holder_pid=<pid> lock=<dir>` (1 回) |
 | 待っている間 | `snapshot-lock: still-waiting waited_ms=<n> position=<k>/<n>` (60,000 ms ごとに 1 行。繰り返しごとには出さない) |
@@ -250,7 +251,7 @@ export function snapshotStageEnv(env: NodeJS.ProcessEnv, acquisition: SnapshotLo
 1. **契約 PR (本 PR)**: 本書と L7 のテスト設計。`src/` と `scripts/` を変えない。
 2. **Red 1 (新規 module の stub だけ)**: 新規 module `src/runtime/snapshot-runner-lock.ts` が対象の `CANDIDATE-U-SNAPLOCK-*` (入口の 026〜028 を除く全件) を引用した `it.fails` を `tests/snapshot-runner-lock.test.ts` に入れる。029 の helper の Red も同じ PR に入れてよい。この PR が足してよい `src/` は、設計保護 gate (`docs/design/harness/L6-function-design/design-protection-diff-gate.md` §10.3 手順 1') の例外の範囲、すなわち新規 module の契約形の stub と必要な登録だけで、既存 module (`scripts/run-vitest-snapshot.ts` を含む) には触れない。stub は oracle の期待を満たさない fail-close の値を返す。
 3. **昇格 (`src/` を含まない)**: 引用のそろった候補 (Red 1 の分。026〜028 は Red 2 の後に同じ手順で) を正式 ID `U-SNAPLOCK-*` に改め、テスト名の引用を書き換える。共有の索引の行はこのときに足す。
-4. **Green 1**: `src/runtime/snapshot-runner-lock.ts` (純関数と `acquireSnapshotLock` / 解放) と、単一の pid の identity の観測 (`src/runtime/process-identity.ts`。Windows は CIM の `CreationDate`、Linux は `/proc/<pid>/stat` の starttime、その他は `LC_ALL=C ps -o lstart=`。timeout 15 秒・再試行なし。2026-12-02 の改訂で 5 秒から改めた: 負荷の高い Windows (C: の空きが 100% 近く、Vitest の worker と並行) で、自分の identity の観測 (PowerShell の起動を含む) が 5 秒を超えて `query_failed` になった。自分の identity が得られないと手順書 §2.2 の手順 1 で exit 3 になるので、観測の上限を延ばす。観測は自分に 1 回、他者に 300 秒ごとなので、上限を延ばしても負荷はほぼ変わらない)。寿命の契約の port が後から入るときは、この観測を共有する。寿命の契約の `src/runtime/snapshot-run-lease.ts` は作らない (同書の候補 Red を予定外に通してしまうため)。
+4. **Green 1**: `src/runtime/snapshot-runner-lock.ts` (純関数と `acquireSnapshotLock` / 解放) と、単一の pid の identity の観測 (`src/runtime/process-identity.ts`) を実装する。Windows は `SystemRoot` から得た絶対パスの `System32/WindowsPowerShell/v1.0/powershell.exe` を起動し、`[Diagnostics.Process]::GetProcessById(pid).StartTime` を読む (PATH lookup と CIM query に依存しない)。UTC に変換した .NET ticks を 10 ticks (1 microsecond) 単位で切り下げてから invariant culture の round-trip (`o`) 形式で出し、既存の CIM `CreationDate` と同じ `win32:<UTC timestamp>` token を保つ。raw `StartTime` は同じ live PID でも数 ticks 違うため使わない。`GetProcessById` が PID 不在を示す `ArgumentException` を返した場合だけ process 不在 (`null`) とし、それ以外の失敗 (起動失敗、timeout、アクセス拒否、StartTime 読み取り失敗、出力不正を含む) は `query_failed` とする。観測 timeout は 15 秒、再試行なし。Linux は `/proc/<pid>/stat` の starttime、その他は `LC_ALL=C ps -o lstart=`。self identity の `query_failed` は exit 3 の `reason=query_failed`、process 不在または非空 startToken 欠落は `reason=identity_unavailable` として出し、raw error detail は出さない。これらの変更は既存 schema 1 の holder token の比較可能性を保ち、single slot・FIFO 順序・世代 link の契約を変えない。2026-12-02 の改訂で 5 秒から 15 秒へ延ばした理由は、負荷の高い Windows で PowerShell 起動を含む自分の identity 観測が 5 秒を超えた実測があったためである。寿命の契約の port が後から入るときは、この観測を共有する。寿命の契約の `src/runtime/snapshot-run-lease.ts` は作らない (同書の候補 Red を予定外に通してしまうため)。
 5. **Red 2 → Green 2**: 入口の oracle (026〜028) は、既存の `scripts/run-vitest-snapshot.ts` の `runSnapshotRunnerMain` を対象にするので、Red 1 に含めない (既存 module へ stub を足す順序は、設計保護 gate の例外の外である)。Green 2 の直前に、テストだけの PR (Red 2。`src/` も `scripts/` も変えず、stub を足さない) で 026〜028 の `it.fails` を入れる。`runSnapshotRunnerMain` が無い間は、動的 import した module の属性参照の失敗で通る。昇格 (3 と同じ手順) の後、**Green 2** で `scripts/run-vitest-snapshot.ts` の entrypoint (`runSnapshotRunnerMain`)、stage の環境の受け渡し、終了コード 2 / 3 を入れる。Red 2 と Green 2 の順序は、`docs/test-design/harness/L7-snapshot-runner-lock-test-design.md` §1 が持つ。
 6. **テストの衛生 (§10、テストだけ)**: `ownSnapshotRootEntries` と 050 / 051 の観測の範囲。他の段と独立で、先に入れてよい。
 7. **規範文書**: `CLAUDE.md` / `AGENTS.md` / worker への指示から手での空き判定を外し、exit 2 / 3 の扱い、`UT_TDD_SNAPSHOT_LOCK_WAIT_MS`、ローカルで `CI=true` を設定しないことを書く。lock の振る舞いが入る PR-B (下記) で、共通の規範文書 (`docs/governance/operating-rules-general.md` §Shared Guard Discipline) に書く。
@@ -292,7 +293,7 @@ closing review (r2、非著者 family) の FLAG と扱い:
 未実測の点 (Green の前に測り、本書に追記する):
 
 - Codex lane (sandbox の中を含む) と review worktree で `os.tmpdir()` が Claude lane と同じになるか、hard link が許されるか (実測 6)。違えば lock が分かれるので、範囲の決め方を改める。
-- Windows で identity の観測 (PowerShell 経由の CIM) にかかる時間と失敗の頻度。待っている者の 300 秒ごとの観測の負荷が許せるか。
+- Windows で identity の観測 (PowerShell 経由の `Diagnostics.Process.StartTime`) にかかる時間と失敗の頻度。待っている者の 300 秒ごとの観測の負荷が許せるか。CIM `CreationDate` との互換性は live PID の直接比較で確認し、raw StartTime の sub-microsecond 差を 1 microsecond 境界へ切り下げれば token が一致することを 2026-12-07 に測定した。
 - Linux の `/proc/<pid>/stat` の starttime と macOS の `ps -o lstart=` での identity の取得 (本書では未実測)。
 - Windows でウイルス対策などが記録の読み取りに一時的な `EBUSY` / `EPERM` を返す頻度。多ければ R2 の exit 3 が増える (安全側だが利便を損なう)。その場合も R2 を `stale` に変えず、読み取りの再試行の回数を足す改訂で扱う。
 - 履歴の増え方と walk の費用 (実測 7)。hint が無いときに walk が運用に耐えるか。

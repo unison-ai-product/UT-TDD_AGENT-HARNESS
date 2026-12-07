@@ -1,7 +1,7 @@
 ---
 layer: L6
 artifact_type: design_doc
-status: confirmed
+status: draft
 sub_doc: function-spec
 artifact_role: topic_snapshot_runner_lock_protocol
 parent_doc: docs/design/harness/L6-function-design/snapshot-runner-lock.md
@@ -9,6 +9,7 @@ pair_artifact: docs/test-design/harness/L7-snapshot-runner-lock-test-design.md
 related_l0: docs/governance/ut-tdd-agent-harness-concept_v3.1.md
 next_pair_freeze: L7
 created: 2026-11-16
+updated: 2026-12-07
 issue: 1665
 ---
 
@@ -43,7 +44,7 @@ issue: 1665
 
 ### 2.2 取得の手順 (acquire モード、本体 §8)
 
-1. 自分の identity (`{ pid, startToken }`) を観測する。`startToken` が文字列で得られなければ、queue にも世代ファイルにも書かずに `unavailable` (exit 3) で終える。
+1. 自分の identity (`{ pid, startToken }`) を観測する。観測が `"query_failed"` なら queue にも世代ファイルにも書かず、固定 reason `query_failed` の `unavailable` (exit 3) で終える。観測が `null`、または identity の `startToken` が非空文字列でなければ、同じく固定 reason `identity_unavailable` で終える。raw OS error message、stderr、環境変数は reason に使わない。
 2. 待つ場合 (上限が正) は `queue/<lockId>.json` を書く (本体 §4 の公開の規則)。
 3. 次を繰り返す: walk (§2.1) で現在の世代 `M` とその状態を求め、待っている者を §3 で読んで分類し、`decideSnapshotLockStep` (本体 §6) で次の行動を決める。
 4. 行動が `attempt` (世代番号 `M + 1`、世代が無ければ 1) なら、記録を `tmp/<lockId>.json` に全て書いて閉じ、`link(tmp/<lockId>.json, gen-<M+1>.json)` を試す。
@@ -136,7 +137,7 @@ issue: 1665
 
 | 操作 | 失敗の扱い |
 |---|---|
-| 自分の identity の観測 | `unavailable` (§2.2 手順 1) |
+| 自分の identity の観測 | `"query_failed"` は `unavailable` (`reason=query_failed`)、process 不在 (`null`) または非空 startToken 欠落は `unavailable` (`reason=identity_unavailable`) (§2.2 手順 1)。固定 reason だけを出し、raw OS error message・stderr・環境変数を含めない |
 | lock dir と `queue/` / `tmp/` の作成、`tmp/` への書き込み、queue entry の rename | `unavailable` |
 | 世代ファイル・queue entry の読み取り | §3.1 の R1〜R3 |
 | `released-<M>` の確かめ | `ENOENT` は「無い」。それ以外は `unavailable` |
