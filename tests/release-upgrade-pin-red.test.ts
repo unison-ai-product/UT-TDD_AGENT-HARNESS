@@ -418,7 +418,8 @@ describe("issue #2169 Red: pin and verification (CIUPG-001)", () => {
     for (const asset of pin.assets ?? []) expect(asset.sha256).toMatch(SHA256);
   });
 
-  it.fails("CANDIDATE-U-CIUPG-001: every asset has at least 2 independent evidences beyond the Release API, with value and reference", () => {
+  // #2066 slice B の Green: canary10-pin.json の追加で根拠の検査は通るため `it` に昇格した。
+  it("CANDIDATE-U-CIUPG-001: every asset has at least 2 independent evidences beyond the Release API, with value and reference", () => {
     expect(existsSync(join(ROOT, PIN_REL))).toBe(true);
     const pin = JSON.parse(readFileSync(join(ROOT, PIN_REL), "utf8")) as Partial<Pin>;
     expect(evidenceFindings(pin.assets ?? [])).toEqual([]);
