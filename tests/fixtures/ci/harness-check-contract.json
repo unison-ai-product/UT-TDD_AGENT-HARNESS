@@ -15,6 +15,7 @@
       {"check_id":"lint","command":"npm run lint","condition":true,"env":{},"shell":"","continue_on_error":false},
       {"check_id":"autofix-check","command":"if [ \"$EVENT_NAME\" = \"pull_request\" ]; then\n  AUTOFIX_BASE=\"$PR_BASE_SHA\"\nelse\n  AUTOFIX_BASE=\"$PUSH_BEFORE_SHA\"\nfi\nnode src/cli.ts autofix --check --base \"$AUTOFIX_BASE\"\n","condition":true,"env":{"EVENT_NAME":"${{ github.event_name }}","PR_BASE_SHA":"${{ github.event.pull_request.base.sha }}","PUSH_BEFORE_SHA":"${{ github.event.before }}"},"shell":"","continue_on_error":false},
       {"check_id":"roadmap-check","command":"node src/cli.ts roadmap check","condition":true,"env":{"GH_TOKEN":"${{ github.token }}"},"shell":"","continue_on_error":false},
+      {"check_id":"derived-regenerate-check","command":"node src/cli.ts regenerate --check","condition":true,"env":{},"shell":"","continue_on_error":false},
       {"check_id":"audit-quality-full","command":"node src/cli.ts audit quality --include-tests --limit 20","condition":true,"env":{},"shell":"","continue_on_error":false},
       {"check_id":"job-summary","command":"node src/cli.ts github summary >> \"$GITHUB_STEP_SUMMARY\"","condition":true,"env":{},"shell":"","continue_on_error":false}
     ],
@@ -31,6 +32,7 @@
       {"check_id":"lint","command":"npm run lint","condition":true,"env":{},"shell":"","continue_on_error":false},
       {"check_id":"autofix-check","command":"if [ \"$EVENT_NAME\" = \"pull_request\" ]; then\n  AUTOFIX_BASE=\"$PR_BASE_SHA\"\nelse\n  AUTOFIX_BASE=\"$PUSH_BEFORE_SHA\"\nfi\nnode src/cli.ts autofix --check --base \"$AUTOFIX_BASE\"\n","condition":true,"env":{"EVENT_NAME":"${{ github.event_name }}","PR_BASE_SHA":"${{ github.event.pull_request.base.sha }}","PUSH_BEFORE_SHA":"${{ github.event.before }}"},"shell":"","continue_on_error":false},
       {"check_id":"roadmap-check","command":"node src/cli.ts roadmap check","condition":true,"env":{"GH_TOKEN":"${{ github.token }}"},"shell":"","continue_on_error":false},
+      {"check_id":"derived-regenerate-check","command":"node src/cli.ts regenerate --check","condition":true,"env":{},"shell":"","continue_on_error":false},
       {"check_id":"audit-quality-full","command":"node src/cli.ts audit quality --include-tests --limit 20","condition":true,"env":{},"shell":"","continue_on_error":false},
       {"check_id":"job-summary","command":"node src/cli.ts github summary >> \"$GITHUB_STEP_SUMMARY\"","condition":true,"env":{},"shell":"","continue_on_error":false}
     ]
@@ -49,6 +51,7 @@
       {"check_id":"lint","command":"npm run lint","condition":true,"env":{},"shell":"","continue_on_error":false},
       {"check_id":"autofix-check","command":"if [ \"$EVENT_NAME\" = \"pull_request\" ]; then\n  AUTOFIX_BASE=\"$PR_BASE_SHA\"\nelse\n  AUTOFIX_BASE=\"$PUSH_BEFORE_SHA\"\nfi\nnode src/cli.ts autofix --check --base \"$AUTOFIX_BASE\"\n","condition":true,"env":{"EVENT_NAME":"${{ github.event_name }}","PR_BASE_SHA":"${{ github.event.pull_request.base.sha }}","PUSH_BEFORE_SHA":"${{ github.event.before }}"},"shell":"","continue_on_error":false},
       {"check_id":"roadmap-check","command":"node src/cli.ts roadmap check","condition":true,"env":{"GH_TOKEN":"${{ github.token }}"},"shell":"","continue_on_error":false},
+      {"check_id":"derived-regenerate-check","command":"node src/cli.ts regenerate --check","condition":true,"env":{},"shell":"","continue_on_error":false},
       {"check_id":"job-summary","command":"node src/cli.ts github summary >> \"$GITHUB_STEP_SUMMARY\"","condition":true,"env":{},"shell":"","continue_on_error":false}
     ],
     "push": [
@@ -62,6 +65,7 @@
       {"check_id":"lint","command":"npm run lint","condition":true,"env":{},"shell":"","continue_on_error":false},
       {"check_id":"autofix-check","command":"if [ \"$EVENT_NAME\" = \"pull_request\" ]; then\n  AUTOFIX_BASE=\"$PR_BASE_SHA\"\nelse\n  AUTOFIX_BASE=\"$PUSH_BEFORE_SHA\"\nfi\nnode src/cli.ts autofix --check --base \"$AUTOFIX_BASE\"\n","condition":true,"env":{"EVENT_NAME":"${{ github.event_name }}","PR_BASE_SHA":"${{ github.event.pull_request.base.sha }}","PUSH_BEFORE_SHA":"${{ github.event.before }}"},"shell":"","continue_on_error":false},
       {"check_id":"roadmap-check","command":"node src/cli.ts roadmap check","condition":true,"env":{"GH_TOKEN":"${{ github.token }}"},"shell":"","continue_on_error":false},
+      {"check_id":"derived-regenerate-check","command":"node src/cli.ts regenerate --check","condition":true,"env":{},"shell":"","continue_on_error":false},
       {"check_id":"job-summary","command":"node src/cli.ts github summary >> \"$GITHUB_STEP_SUMMARY\"","condition":true,"env":{},"shell":"","continue_on_error":false}
     ]
   }
