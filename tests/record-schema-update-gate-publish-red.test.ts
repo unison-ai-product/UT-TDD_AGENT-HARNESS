@@ -65,7 +65,7 @@ describe("record schema update gate Red candidates (snapshot publication, platfo
   it.each([
     "linux",
     "win32",
-  ] as const)("CANDIDATE-U-RSUPG-017: snapshot publication order (%s)", async (platform) => {
+  ] as const)("U-RSUPG-017: snapshot publication order (%s)", async (platform) => {
     await runner(EMPTY)({
       beforeUpdate: ({ consumerRoot }) => {
         writeRecord(consumerRoot, "v2.json", 2);
@@ -276,7 +276,7 @@ describe("record schema update gate Red candidates (snapshot publication, platfo
     }
   });
 
-  it.each(step018)("CANDIDATE-U-RSUPG-018: $label", async (spec) => {
+  it.each(step018)("U-RSUPG-018: $label", async (spec) => {
     const { platform, faults, outcome, dirFsyncs, removal } = spec;
     let before: string[] = [];
     let pointerBefore: Buffer | undefined;

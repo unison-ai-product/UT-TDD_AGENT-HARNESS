@@ -24,6 +24,8 @@ export interface ConsumerNodeRuntimeIdentity {
   readonly source_graph_digest: string;
   readonly compiled_esm_digest: string;
   readonly release_id: string;
+  /** Absent on legacy sealed identities; source installs are not valid identities. */
+  readonly release_tag?: string;
   readonly materializer_version: string;
   readonly artifact_set_digest: string;
   readonly control_manifest_digest: string;

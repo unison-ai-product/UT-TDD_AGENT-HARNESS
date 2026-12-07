@@ -18,6 +18,7 @@ import {
   digestConsumerRuntimeValue,
 } from "../src/setup/consumer-node-runtime.ts";
 import type { ConsumerRuntimeRelease } from "../src/setup/consumer-runtime-release.ts";
+import { isConsumerRuntimeReleaseTag } from "../src/setup/package-semver.ts";
 import {
   checkForUpdate,
   renderUpdateLine,
@@ -36,7 +37,7 @@ import {
   runInstallerIn,
   writeRuntimeInstallerAssets,
 } from "./support/pack-runtime-installer-fixture.ts";
-import { redWithPreparationPair } from "./support/red-pair.ts";
+import { greenOracle } from "./support/red-pair.ts";
 
 const installerExecutionRoot = resolve(process.cwd());
 const UPDATE_ROOT = "/harness";
@@ -133,7 +134,12 @@ function mockDeps(
     repository?: unknown;
     tags?: string[] | null;
   } = {},
-): UpdateCheckDeps & { files: Map<string, string>; remoteCalls: string[] } {
+): UpdateCheckDeps & {
+  files: Map<string, string>;
+  remoteCalls: string[];
+  readPaths: string[];
+  writtenPaths: string[];
+} {
   const files = new Map<string, string>();
   if (over.version !== undefined || over.repository !== undefined) {
     files.set(
@@ -145,14 +151,24 @@ function mockDeps(
     );
   }
   const remoteCalls: string[] = [];
+  const readPaths: string[] = [];
+  const writtenPaths: string[] = [];
   const { version: _v, repository: _r, tags, ...rest } = over;
   return {
     files,
     remoteCalls,
+    readPaths,
+    writtenPaths,
     harnessRoot: UPDATE_ROOT,
     nowMs: () => 1_000_000,
-    readText: (p) => files.get(p) ?? null,
-    writeText: (p, c) => files.set(p, c),
+    readText: (p) => {
+      readPaths.push(p);
+      return files.get(p) ?? null;
+    },
+    writeText: (p, c) => {
+      writtenPaths.push(p);
+      files.set(p, c);
+    },
     hasOwnGit: () => true,
     listRemoteTags: (remote) => {
       remoteCalls.push(remote);
@@ -173,47 +189,47 @@ describe("Release version identity", () => {
     if (fixture) removeInstallerFixtureTree(fixture.root);
   });
 
-  redWithPreparationPair(
-    "CANDIDATE-U-RELVER-010: installed sealed consumer prints its Release tag",
-    (t) => {
-      const testCase = copyInstallerCase(fixture);
-      try {
-        expectUnboundRepositorySetup(
-          runInstallerIn(fixture, testCase.releaseDir, testCase.consumerRoot, fixture.anchor),
-        );
-        const launcher = join(testCase.consumerRoot, ".ut-tdd", "bin", "ut-tdd.mjs");
-        const version = runConsumerVersion(testCase.consumerRoot, launcher);
-        expect(version.status, `${version.stdout}\n${version.stderr}`).toBe(0);
-        t.expect(version.stdout).toBe("0.2.0-canary.8\n");
-        t.expect(version.stdout).not.toContain("0.0.0");
-      } finally {
-        removeInstallerFixtureTree(testCase.root);
-      }
-    },
-  );
+  it("accepts exact v-prefixed canonical SemVer tags including build metadata", () => {
+    expect(isConsumerRuntimeReleaseTag("v1.2.3+build.7")).toBe(true);
+    expect(isConsumerRuntimeReleaseTag("1.2.3+build.7")).toBe(false);
+    expect(isConsumerRuntimeReleaseTag("v1.2.3+build.7\n")).toBe(false);
+  });
 
-  redWithPreparationPair(
-    "CANDIDATE-U-RELVER-015: sealed version remains available after Release removal",
-    (t) => {
-      const testCase = copyInstallerCase(fixture);
-      try {
-        expectUnboundRepositorySetup(
-          runInstallerIn(fixture, testCase.releaseDir, testCase.consumerRoot, fixture.anchor),
-        );
-        rmSync(testCase.releaseDir, { recursive: true, force: true });
-        const launcher = join(testCase.consumerRoot, ".ut-tdd", "bin", "ut-tdd.mjs");
-        const version = runConsumerVersion(testCase.consumerRoot, launcher, {
-          UT_TDD_UPDATE_CHECK_REMOTE: "",
-        });
-        expect(version.status, `${version.stdout}\n${version.stderr}`).toBe(0);
-        t.expect(version.stdout).toBe("0.2.0-canary.8\n");
-      } finally {
-        removeInstallerFixtureTree(testCase.root);
-      }
-    },
-  );
+  greenOracle("U-RELVER-010: installed sealed consumer prints its Release tag", (t) => {
+    const testCase = copyInstallerCase(fixture);
+    try {
+      expectUnboundRepositorySetup(
+        runInstallerIn(fixture, testCase.releaseDir, testCase.consumerRoot, fixture.anchor),
+      );
+      const launcher = join(testCase.consumerRoot, ".ut-tdd", "bin", "ut-tdd.mjs");
+      const version = runConsumerVersion(testCase.consumerRoot, launcher);
+      expect(version.status, `${version.stdout}\n${version.stderr}`).toBe(0);
+      t.expect(version.stdout).toBe("0.2.0-canary.8\n");
+      t.expect(version.stdout).not.toContain("0.0.0");
+    } finally {
+      removeInstallerFixtureTree(testCase.root);
+    }
+  });
 
-  it("CANDIDATE-U-RELVER-011: source checkout version ignores a nearby bundle manifest", () => {
+  greenOracle("U-RELVER-015: sealed version remains available after Release removal", (t) => {
+    const testCase = copyInstallerCase(fixture);
+    try {
+      expectUnboundRepositorySetup(
+        runInstallerIn(fixture, testCase.releaseDir, testCase.consumerRoot, fixture.anchor),
+      );
+      rmSync(testCase.releaseDir, { recursive: true, force: true });
+      const launcher = join(testCase.consumerRoot, ".ut-tdd", "bin", "ut-tdd.mjs");
+      const version = runConsumerVersion(testCase.consumerRoot, launcher, {
+        UT_TDD_UPDATE_CHECK_REMOTE: "",
+      });
+      expect(version.status, `${version.stdout}\n${version.stderr}`).toBe(0);
+      t.expect(version.stdout).toBe("0.2.0-canary.8\n");
+    } finally {
+      removeInstallerFixtureTree(testCase.root);
+    }
+  });
+
+  it("U-RELVER-011: source checkout version ignores a nearby bundle manifest", () => {
     const root = mkdtempSync(join(tmpdir(), "ut-tdd-relver-source-"));
     const testCase = copyInstallerCase(fixture);
     try {
@@ -260,144 +276,132 @@ describe("Release version identity", () => {
     }
   });
 
-  redWithPreparationPair(
-    "CANDIDATE-U-RELVER-012: an unverified or absent sealed manifest resolves to unknown",
-    (t) => {
-      const testCase = copyInstallerCase(fixture);
-      try {
-        expectUnboundRepositorySetup(
-          runInstallerIn(fixture, testCase.releaseDir, testCase.consumerRoot, fixture.anchor),
-        );
-        const installed = readInstalledBundle(testCase.consumerRoot);
-        const original = readFileSync(installed.manifestPath);
-        writeNearbyVersionDecoy(dirname(dirname(installed.bundlePath)));
-        const entry = join(installed.bundlePath, "ut-tdd.mjs");
-        for (const mutation of ["missing", "invalid-json"] as const) {
-          if (mutation === "missing") removeFixtureManifest(installed);
-          else writeFileSync(installed.manifestPath, "{not json");
-          const run = runConsumerVersion(testCase.consumerRoot, entry);
-          expect(run.status, `${mutation}: ${run.stdout}\n${run.stderr}`).toBe(0);
-          t.expect(run.stdout, mutation).toBe("unknown\n");
-          writeFileSync(installed.manifestPath, original);
-        }
-
-        const orphanDirectory = join(testCase.root, "orphan-bundle", "generation");
-        mkdirSync(orphanDirectory, { recursive: true });
-        const orphanEntry = join(orphanDirectory, "ut-tdd.mjs");
-        writeFileSync(orphanEntry, fixture.compiledBytes);
-        writeNearbyVersionDecoy(testCase.root);
-        const orphan = runConsumerVersion(testCase.consumerRoot, orphanEntry);
-        expect(orphan.status, `${orphan.stdout}\n${orphan.stderr}`).toBe(0);
-        t.expect(orphan.stdout).toBe("unknown\n");
-      } finally {
-        removeInstallerFixtureTree(testCase.root);
-      }
-    },
-  );
-
-  redWithPreparationPair(
-    "CANDIDATE-U-RELVER-013: digest-invalid tag and release ID are never displayed",
-    (t) => {
-      const testCase = copyInstallerCase(fixture);
-      try {
-        expectUnboundRepositorySetup(
-          runInstallerIn(fixture, testCase.releaseDir, testCase.consumerRoot, fixture.anchor),
-        );
-        const installed = readInstalledBundle(testCase.consumerRoot);
-        const original = readFileSync(installed.manifestPath, "utf8");
-        writeNearbyVersionDecoy(dirname(dirname(installed.bundlePath)));
-        const entry = join(installed.bundlePath, "ut-tdd.mjs");
-        const taggedManifest = JSON.parse(original) as Record<string, unknown>;
-        (taggedManifest.identity as Record<string, unknown>).release_tag = "v9.9.9";
-        chmodSync(installed.manifestPath, 0o600);
-        writeFileSync(installed.manifestPath, JSON.stringify(taggedManifest));
-        const badTag = runConsumerVersion(testCase.consumerRoot, entry);
-        expect(badTag.status, `${badTag.stdout}\n${badTag.stderr}`).toBe(0);
-        t.expect(badTag.stdout).toBe("unknown\n");
-
+  greenOracle("U-RELVER-012: an unverified or absent sealed manifest resolves to unknown", (t) => {
+    const testCase = copyInstallerCase(fixture);
+    try {
+      expectUnboundRepositorySetup(
+        runInstallerIn(fixture, testCase.releaseDir, testCase.consumerRoot, fixture.anchor),
+      );
+      const installed = readInstalledBundle(testCase.consumerRoot);
+      const original = readFileSync(installed.manifestPath);
+      writeNearbyVersionDecoy(dirname(dirname(installed.bundlePath)));
+      const entry = join(installed.bundlePath, "ut-tdd.mjs");
+      for (const mutation of ["missing", "invalid-json"] as const) {
+        if (mutation === "missing") removeFixtureManifest(installed);
+        else writeFileSync(installed.manifestPath, "{not json");
+        const run = runConsumerVersion(testCase.consumerRoot, entry);
+        expect(run.status, `${mutation}: ${run.stdout}\n${run.stderr}`).toBe(0);
+        t.expect(run.stdout, mutation).toBe("unknown\n");
         writeFileSync(installed.manifestPath, original);
-        const legacy = materializeLegacyConsumerBundle(testCase.consumerRoot, fixture);
-        const legacyManifest = JSON.parse(readFileSync(legacy.manifestPath, "utf8")) as Record<
-          string,
-          unknown
-        >;
-        (legacyManifest.identity as Record<string, unknown>).release_id =
-          `rel-sha256:${"f".repeat(64)}`;
-        writeFileSync(legacy.manifestPath, JSON.stringify(legacyManifest));
-        const badReleaseId = runConsumerVersion(testCase.consumerRoot, legacy.entry);
-        expect(badReleaseId.status, `${badReleaseId.stdout}\n${badReleaseId.stderr}`).toBe(0);
-        t.expect(badReleaseId.stdout).toBe("unknown\n");
-      } finally {
-        removeInstallerFixtureTree(testCase.root);
       }
-    },
-  );
 
-  redWithPreparationPair(
-    "CANDIDATE-U-RELVER-014: installed identity binds the verified Release tag",
-    (t) => {
-      const testCase = copyInstallerCase(fixture);
-      try {
-        expectUnboundRepositorySetup(
-          runInstallerIn(fixture, testCase.releaseDir, testCase.consumerRoot, fixture.anchor),
-        );
-        const installed = readInstalledBundle(testCase.consumerRoot);
-        const manifest = installed.manifest;
-        const identity = manifest.identity as Record<string, unknown>;
-        t.expect(identity.release_tag).toBe("v0.2.0-canary.8");
-        const digestInput = {
-          identity,
-          files: manifest.files,
-          history_sequence: manifest.history_sequence,
-          prior_bundle_digest: manifest.prior_bundle_digest,
-          prior_history_tip_digest: manifest.prior_history_tip_digest,
-        };
-        t.expect(manifest.bundle_digest).toBe(digestConsumerRuntimeValue(digestInput));
-        t.expect(
-          digestConsumerRuntimeValue({
-            ...digestInput,
-            identity: { ...identity, release_tag: "v0.2.0-canary.9" },
-          }),
-        ).not.toBe(manifest.bundle_digest);
-      } finally {
-        removeInstallerFixtureTree(testCase.root);
-      }
-    },
-  );
+      const orphanDirectory = join(testCase.root, "orphan-bundle", "generation");
+      mkdirSync(orphanDirectory, { recursive: true });
+      const orphanEntry = join(orphanDirectory, "ut-tdd.mjs");
+      writeFileSync(orphanEntry, fixture.compiledBytes);
+      writeNearbyVersionDecoy(testCase.root);
+      const orphan = runConsumerVersion(testCase.consumerRoot, orphanEntry);
+      expect(orphan.status, `${orphan.stdout}\n${orphan.stderr}`).toBe(0);
+      t.expect(orphan.stdout).toBe("unknown\n");
+    } finally {
+      removeInstallerFixtureTree(testCase.root);
+    }
+  });
 
-  redWithPreparationPair(
-    "CANDIDATE-U-RELVER-014: a mismatched Release tag is denied before consumer writes",
-    (t) => {
-      const testCase = copyInstallerCase(fixture);
-      try {
-        const mismatchedRuntime: ConsumerRuntimeRelease = {
-          ...fixture.runtime,
-          release: { ...fixture.runtime.release, tag: "0.2.0-canary.8" },
-        };
-        const mismatchedAnchor = writeRuntimeInstallerAssets({
-          releaseDir: testCase.releaseDir,
-          tag: fixture.tag,
-          compiledBytes: fixture.compiledBytes,
-          runtime: mismatchedRuntime,
-        });
-        const before = fileTreeSnapshot(testCase.consumerRoot);
-        const run = runInstallerIn(
-          fixture,
-          testCase.releaseDir,
-          testCase.consumerRoot,
-          mismatchedAnchor,
-        );
-        expect(run.error).toBeUndefined();
-        t.expect(run.status, `${run.stdout}\n${run.stderr}`).not.toBe(0);
-        t.expect(`${run.stdout}\n${run.stderr}`).toContain("consumer_runtime_identity_mismatch");
-        t.expect(fileTreeSnapshot(testCase.consumerRoot)).toEqual(before);
-      } finally {
-        removeInstallerFixtureTree(testCase.root);
-      }
-    },
-  );
+  greenOracle("U-RELVER-013: digest-invalid tag and release ID are never displayed", (t) => {
+    const testCase = copyInstallerCase(fixture);
+    try {
+      expectUnboundRepositorySetup(
+        runInstallerIn(fixture, testCase.releaseDir, testCase.consumerRoot, fixture.anchor),
+      );
+      const installed = readInstalledBundle(testCase.consumerRoot);
+      const original = readFileSync(installed.manifestPath, "utf8");
+      writeNearbyVersionDecoy(dirname(dirname(installed.bundlePath)));
+      const entry = join(installed.bundlePath, "ut-tdd.mjs");
+      const taggedManifest = JSON.parse(original) as Record<string, unknown>;
+      (taggedManifest.identity as Record<string, unknown>).release_tag = "v9.9.9";
+      chmodSync(installed.manifestPath, 0o600);
+      writeFileSync(installed.manifestPath, JSON.stringify(taggedManifest));
+      const badTag = runConsumerVersion(testCase.consumerRoot, entry);
+      expect(badTag.status, `${badTag.stdout}\n${badTag.stderr}`).toBe(0);
+      t.expect(badTag.stdout).toBe("unknown\n");
 
-  it("CANDIDATE-U-RELVER-018: launcher continues to deny corrupt sealed manifests", () => {
+      writeFileSync(installed.manifestPath, original);
+      const legacy = materializeLegacyConsumerBundle(testCase.consumerRoot, fixture);
+      const legacyManifest = JSON.parse(readFileSync(legacy.manifestPath, "utf8")) as Record<
+        string,
+        unknown
+      >;
+      (legacyManifest.identity as Record<string, unknown>).release_id =
+        `rel-sha256:${"f".repeat(64)}`;
+      writeFileSync(legacy.manifestPath, JSON.stringify(legacyManifest));
+      const badReleaseId = runConsumerVersion(testCase.consumerRoot, legacy.entry);
+      expect(badReleaseId.status, `${badReleaseId.stdout}\n${badReleaseId.stderr}`).toBe(0);
+      t.expect(badReleaseId.stdout).toBe("unknown\n");
+    } finally {
+      removeInstallerFixtureTree(testCase.root);
+    }
+  });
+
+  greenOracle("U-RELVER-014: installed identity binds the verified Release tag", (t) => {
+    const testCase = copyInstallerCase(fixture);
+    try {
+      expectUnboundRepositorySetup(
+        runInstallerIn(fixture, testCase.releaseDir, testCase.consumerRoot, fixture.anchor),
+      );
+      const installed = readInstalledBundle(testCase.consumerRoot);
+      const manifest = installed.manifest;
+      const identity = manifest.identity as Record<string, unknown>;
+      t.expect(identity.release_tag).toBe("v0.2.0-canary.8");
+      const digestInput = {
+        identity,
+        files: manifest.files,
+        history_sequence: manifest.history_sequence,
+        prior_bundle_digest: manifest.prior_bundle_digest,
+        prior_history_tip_digest: manifest.prior_history_tip_digest,
+      };
+      t.expect(manifest.bundle_digest).toBe(digestConsumerRuntimeValue(digestInput));
+      t.expect(
+        digestConsumerRuntimeValue({
+          ...digestInput,
+          identity: { ...identity, release_tag: "v0.2.0-canary.9" },
+        }),
+      ).not.toBe(manifest.bundle_digest);
+    } finally {
+      removeInstallerFixtureTree(testCase.root);
+    }
+  });
+
+  greenOracle("U-RELVER-014: a mismatched Release tag is denied before consumer writes", (t) => {
+    const testCase = copyInstallerCase(fixture);
+    try {
+      const mismatchedRuntime: ConsumerRuntimeRelease = {
+        ...fixture.runtime,
+        release: { ...fixture.runtime.release, tag: "0.2.0-canary.8" },
+      };
+      const mismatchedAnchor = writeRuntimeInstallerAssets({
+        releaseDir: testCase.releaseDir,
+        tag: fixture.tag,
+        compiledBytes: fixture.compiledBytes,
+        runtime: mismatchedRuntime,
+      });
+      const before = fileTreeSnapshot(testCase.consumerRoot);
+      const run = runInstallerIn(
+        fixture,
+        testCase.releaseDir,
+        testCase.consumerRoot,
+        mismatchedAnchor,
+      );
+      expect(run.error).toBeUndefined();
+      t.expect(run.status, `${run.stdout}\n${run.stderr}`).not.toBe(0);
+      t.expect(`${run.stdout}\n${run.stderr}`).toContain("consumer_runtime_identity_mismatch");
+      t.expect(fileTreeSnapshot(testCase.consumerRoot)).toEqual(before);
+    } finally {
+      removeInstallerFixtureTree(testCase.root);
+    }
+  });
+
+  it("U-RELVER-018: launcher continues to deny corrupt sealed manifests", () => {
     const testCase = copyInstallerCase(fixture);
     try {
       expectUnboundRepositorySetup(
@@ -428,63 +432,96 @@ describe("Release version identity", () => {
     }
   });
 
-  redWithPreparationPair(
-    "CANDIDATE-U-RELVER-019: verified legacy generations show their release ID",
-    (t) => {
-      const testCase = copyInstallerCase(fixture);
-      try {
-        expectUnboundRepositorySetup(
-          runInstallerIn(fixture, testCase.releaseDir, testCase.consumerRoot, fixture.anchor),
-        );
-        const legacy = materializeLegacyConsumerBundle(testCase.consumerRoot, fixture);
-        writeNearbyVersionDecoy(dirname(dirname(legacy.bundlePath)));
-        const pointerBefore = readFileSync(legacy.pointerPath);
-        const manifestBefore = readFileSync(legacy.manifestPath);
-        const bundleBefore = fileTreeSnapshot(legacy.bundlePath);
-        const id = (
-          JSON.parse(manifestBefore.toString("utf8")) as {
-            identity: { release_id: string };
-          }
-        ).identity.release_id;
-        expect(id).toMatch(/^rel-sha256:[a-f0-9]{64}$/);
-
-        for (const entry of [legacy.entry, legacy.launcher]) {
-          const run = runConsumerVersion(testCase.consumerRoot, entry);
-          expect(run.status, `${run.stdout}\n${run.stderr}`).toBe(0);
-          t.expect(run.stdout).toBe(`unknown (release_id=${id})\n`);
+  greenOracle("U-RELVER-019: verified legacy generations show their release ID", (t) => {
+    const testCase = copyInstallerCase(fixture);
+    try {
+      expectUnboundRepositorySetup(
+        runInstallerIn(fixture, testCase.releaseDir, testCase.consumerRoot, fixture.anchor),
+      );
+      const legacy = materializeLegacyConsumerBundle(testCase.consumerRoot, fixture);
+      writeNearbyVersionDecoy(dirname(dirname(legacy.bundlePath)));
+      const pointerBefore = readFileSync(legacy.pointerPath);
+      const manifestBefore = readFileSync(legacy.manifestPath);
+      const bundleBefore = fileTreeSnapshot(legacy.bundlePath);
+      const id = (
+        JSON.parse(manifestBefore.toString("utf8")) as {
+          identity: { release_id: string };
         }
-        expect(readFileSync(legacy.pointerPath)).toEqual(pointerBefore);
-        expect(readFileSync(legacy.manifestPath)).toEqual(manifestBefore);
-        expect(fileTreeSnapshot(legacy.bundlePath)).toEqual(bundleBefore);
-      } finally {
-        removeInstallerFixtureTree(testCase.root);
+      ).identity.release_id;
+      expect(id).toMatch(/^rel-sha256:[a-f0-9]{64}$/);
+
+      for (const entry of [legacy.entry, legacy.launcher]) {
+        const run = runConsumerVersion(testCase.consumerRoot, entry);
+        expect(run.status, `${run.stdout}\n${run.stderr}`).toBe(0);
+        t.expect(run.stdout).toBe(`unknown (release_id=${id})\n`);
       }
-    },
-  );
+      expect(readFileSync(legacy.pointerPath)).toEqual(pointerBefore);
+      expect(readFileSync(legacy.manifestPath)).toEqual(manifestBefore);
+      expect(fileTreeSnapshot(legacy.bundlePath)).toEqual(bundleBefore);
+    } finally {
+      removeInstallerFixtureTree(testCase.root);
+    }
+  });
 });
 
 describe("Release version update comparison", () => {
-  redWithPreparationPair(
-    "CANDIDATE-U-RELVER-016(a): sealed identity tag is normalized for update comparison",
-    (t) => {
-      const canary = checkForUpdate(mockDeps({ version: "v0.2.0-canary.8", tags: ["v0.2.0"] }));
-      t.expect(canary).toMatchObject({
-        checked: true,
-        localVersion: "0.2.0-canary.8",
-        latestVersion: "v0.2.0",
-        updateAvailable: true,
-      });
-    },
-  );
+  greenOracle("U-RELVER-016(a): sealed identity tag is normalized for update comparison", (t) => {
+    const canary = checkForUpdate(
+      mockDeps({
+        localVersion: "v0.2.0-canary.8",
+        localVersionIsReleaseTag: true,
+        tags: ["v0.2.0"],
+      }),
+    );
+    t.expect(canary).toMatchObject({
+      checked: true,
+      localVersion: "0.2.0-canary.8",
+      latestVersion: "v0.2.0",
+      updateAvailable: true,
+    });
+  });
 
-  redWithPreparationPair(
-    "CANDIDATE-U-RELVER-016(b/c): unknown identity skips update comparison",
-    (t) => {
-      for (const version of ["unknown (release_id=rel-sha256:abc)", "unknown"]) {
-        const result = checkForUpdate(mockDeps({ version, tags: ["v0.2.0"] }));
-        t.expect(result).toMatchObject({ checked: false, detail: "harness version unknown" });
-        t.expect(renderUpdateLine(result)).not.toContain("v0.0.0");
-      }
-    },
-  );
+  greenOracle("U-RELVER-016(b/c): unknown identity skips update comparison", (t) => {
+    for (const localVersion of ["unknown (release_id=rel-sha256:abc)", "unknown"]) {
+      const result = checkForUpdate(mockDeps({ localVersion, tags: ["v0.2.0"] }));
+      t.expect(result).toMatchObject({ checked: false, detail: "harness version unknown" });
+      t.expect(renderUpdateLine(result)).not.toContain("v0.0.0");
+    }
+  });
+
+  it("sealed update checks use only explicit remotes and never write an implicit cache", () => {
+    const offline = mockDeps({
+      localVersion: "0.2.0-canary.8",
+      version: "9.9.9",
+      repository: "https://decoy.example/repo.git",
+      tags: ["v0.2.0"],
+    });
+    offline.remoteOverrideOnly = true;
+    offline.cacheEnabled = false;
+    expect(checkForUpdate(offline)).toMatchObject({
+      checked: false,
+      detail: "no canonical remote (package.json repository missing and harness root has no .git)",
+    });
+    expect(offline.readPaths).toEqual([]);
+    expect(offline.remoteCalls).toEqual([]);
+    expect(offline.writtenPaths).toEqual([]);
+
+    const explicit = mockDeps({
+      localVersion: "0.2.0-canary.8",
+      version: "9.9.9",
+      repository: "https://decoy.example/repo.git",
+      tags: ["v0.2.0"],
+    });
+    explicit.remoteOverrideOnly = true;
+    explicit.cacheEnabled = false;
+    explicit.remoteOverride = () => "https://configured.example/repo.git";
+    expect(checkForUpdate(explicit)).toMatchObject({
+      checked: true,
+      localVersion: "0.2.0-canary.8",
+      updateAvailable: true,
+    });
+    expect(explicit.remoteCalls).toEqual(["https://configured.example/repo.git"]);
+    expect(explicit.readPaths).toEqual([]);
+    expect(explicit.writtenPaths).toEqual([]);
+  });
 });

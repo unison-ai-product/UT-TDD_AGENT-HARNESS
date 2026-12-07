@@ -52,7 +52,7 @@ describe("record schema update gate Red candidates (setup path)", () => {
   });
   const runner = (initial: Wiring) => createRunner(() => fixture, initial);
 
-  it("CANDIDATE-U-RSUPG-006: an unreadable record stops the switch before staging", async () => {
+  it("U-RSUPG-006: an unreadable record stops the switch before staging", async () => {
     const barriers: string[] = [];
     let before: string[] = [];
     await runner(EMPTY)({
@@ -76,7 +76,7 @@ describe("record schema update gate Red candidates (setup path)", () => {
     });
   });
 
-  it("CANDIDATE-U-RSUPG-007: a compatible update publishes the snapshot before the pointer switch", async () => {
+  it("U-RSUPG-007: a compatible update publishes the snapshot before the pointer switch", async () => {
     const barriers: string[] = [];
     await runner(EMPTY)({
       beforeUpdate: ({ consumerRoot }) => writeRecord(consumerRoot, "v2.json", 2),
@@ -107,7 +107,7 @@ describe("record schema update gate Red candidates (setup path)", () => {
     });
   });
 
-  it("CANDIDATE-U-RSUPG-008: a downgrade still counts the active generation's roots", async () => {
+  it("U-RSUPG-008: a downgrade still counts the active generation's roots", async () => {
     let before: string[] = [];
     await runner(N)({
       beforeUpdate: ({ consumerRoot }) => {
@@ -123,7 +123,7 @@ describe("record schema update gate Red candidates (setup path)", () => {
     });
   });
 
-  it("CANDIDATE-U-RSUPG-009: a broken active snapshot fails closed", async () => {
+  it("U-RSUPG-009: a broken active snapshot fails closed", async () => {
     let before: string[] = [];
     await runner(N)({
       beforeUpdate: ({ consumerRoot }) => {
@@ -159,7 +159,7 @@ describe("record schema update gate Red candidates (setup path)", () => {
     });
   });
 
-  it("CANDIDATE-U-RSUPG-010: the setup path never reports rollback findings", async () => {
+  it("U-RSUPG-010: the setup path never reports rollback findings", async () => {
     for (const [initial, update, revision] of [
       [EMPTY, N, 1],
       [N, EMPTY, 3],
@@ -179,7 +179,7 @@ describe("record schema update gate Red candidates (setup path)", () => {
   it.each([
     "port",
     "renameSnapshot",
-  ] as const)("CANDIDATE-U-RSUPG-014: snapshot publication failure (%s) keeps the prior pointer", async (where) => {
+  ] as const)("U-RSUPG-014: snapshot publication failure (%s) keeps the prior pointer", async (where) => {
     let before: string[] = [];
     await runner(EMPTY)({
       beforeUpdate: ({ consumerRoot }) => {
@@ -197,7 +197,7 @@ describe("record schema update gate Red candidates (setup path)", () => {
     });
   });
 
-  it("CANDIDATE-U-RSUPG-015: a pre-rename pointer failure removes the snapshot this run created", async () => {
+  it("U-RSUPG-015: a pre-rename pointer failure removes the snapshot this run created", async () => {
     const barriers: string[] = [];
     let before: string[] = [];
     await runner(EMPTY)({
@@ -220,7 +220,7 @@ describe("record schema update gate Red candidates (setup path)", () => {
 
   // 016 は「旧版の Release で setup を流し直す (同じ generation_id の再実体化)」。
   // 保持している bundle は使わない (保持 bundle からの戻しは consumer-runtime-rollback.md の update rollback)。
-  it("CANDIDATE-U-RSUPG-016: re-running setup with the old Release reuses the generation's snapshot", async () => {
+  it("U-RSUPG-016: re-running setup with the old Release reuses the generation's snapshot", async () => {
     await runner(EMPTY)({
       installUpdate: install(N),
       afterUpdate: async ({ consumerRoot, priorPointer }) => {
@@ -246,7 +246,7 @@ describe("record schema update gate Red candidates (setup path)", () => {
     });
   });
 
-  it("CANDIDATE-U-RSUPG-016: a re-materialized generation's snapshot with different content fails closed", async () => {
+  it("U-RSUPG-016: a re-materialized generation's snapshot with different content fails closed", async () => {
     await runner(EMPTY)({
       installUpdate: install(N),
       afterUpdate: async ({ consumerRoot, nextPointer }) => {
@@ -276,7 +276,7 @@ describe("record schema update gate Red candidates (setup path)", () => {
     });
   });
 
-  it("CANDIDATE-U-RSUPG-016: a pre-rename failure keeps the existing snapshot", async () => {
+  it("U-RSUPG-016: a pre-rename failure keeps the existing snapshot", async () => {
     await runner(EMPTY)({
       beforeUpdate: () => resetSnapshotIo(),
       installUpdate: install(N),
