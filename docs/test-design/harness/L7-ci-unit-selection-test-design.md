@@ -3,10 +3,10 @@ title: "L7 harness-check の単位の選択実行と全単位の受け入れ テ
 layer: L7
 executed_at_layer: L7
 artifact_type: test_design
-status: confirmed
+status: draft
 pair_artifact: docs/design/harness/L6-function-design/ci-unit-selection.md
 created: 2026-11-30
-updated: 2026-12-04
+updated: 2026-12-07
 issue: 2072
 ---
 
@@ -35,9 +35,21 @@ fixture は、実リポジトリの `.github/workflows/harness-check.yml` と、
 | `CANDIDATE-U-CISPLIT-023` | shadow mode の不変条件 (L6 §14) | 実 workflow が `deriveUnitSelection` に渡す `enabled` は `false` で、`true` を書くと赤になる。実行する単位は常に全 6 単位。run ごとに `EquivalenceRecord` が書かれ、`head_sha`・`run_id`・`run_attempt` と `rule_digest` を持つ。`rule_digest` は選択関数・対応表・workflow の job 構成のどれを変えても変わり、HEAD だけが変わっても変わらない。変異: `enabled: true` を渡す、記録を書かない、`rule_digest` に HEAD の SHA を含める。いずれも赤になる |
 | `CANDIDATE-U-CISPLIT-024` | (d) AT の一覧・対応・実行の記録・供給前の暫定 (L6 §11.4、#2249 で追加) | fixture の L12 文書と vitest JSON 報告 (Linux と Windows の 3 shard) から、AT の一覧、3 分類、`AtRunRecord` を作る。(1) 一覧: AT の表の AT ID 列だけを数え、太字の ID も読む。本文中の `AT-` の言及 (系列名・旧 ID) は数えない。表が 0 件・AT が 0 件・ID の重複は `acceptance_not_run` で deny。正常な表と解釈できない表 (AT ID 列のセルが空、または AT の ID として読めない行を持つ表) を並べた fixture、および 2 つの L12 文書の一方だけが読めない fixture でも、他方から取れた AT だけの一覧を作らず `acceptance_not_run` で deny。(2) 分類: 型 (i) の参照がすべて解決する行は CI 内、型 (ii)・(iii) だけの行は宣言した CI 外、参照が無い・散文だけ・型 (i) が解決しない行は対応の無い AT。`main-push` の `expected_ats` は CI 内と対応の無い AT で、宣言した CI 外の AT は記録の `outside_ci_ats` と summary に全件出る。(3) 実行: CI 内の AT は、対応の各参照について、対応する case が 1 件以上 `passed` か `failed` で報告にあるとき `executed_ats` に入る。test A と test B の 2 つを参照する AT で、A の case だけが `passed`、B の case は全報告で `skipped` の fixture では、その AT は `executed_ats` に入らず `acceptance_not_run` の affected になる。oracle ID の対応は test の title の ID の境界での完全一致で、本文に ID の文字列があるだけのファイルは対応にしない。Windows の報告だけで実行された case も実行と数える。報告の `head_sha`・`run_id`・`run_attempt` が `expect` と違う報告は読まない。報告が無い・読めないときは `expected_ats` 全件が affected の `acceptance_not_run`。(4) 暫定: 供給の定数が偽のとき、summary に「AT 照合は未供給」と 3 分類の件数が出て、`EvidenceRecord` は `at_check: "not_supplied"` を持つ。定数が真のとき、`main-push` で `expected_ats` が空になる経路と `not_supplied` を出す経路が無い。変異: 全文の正規表現で AT を数える実装、読めた表だけで一覧を作り読めない表を黙って飛ばす実装、複数の参照の実行を OR で判定する実装 (参照の 1 つが実行されれば AT を実行とする)、対応の無い AT を CI 外に落とす実装、全 case が `skipped`・`todo` のファイルが報告に現れるだけで実行とする実装、ファイル本文の引用で対応を取る実装 (fixture の文字列として oracle ID を持つだけの test を対応にする)、ID の前方一致で対応を取る実装 (title が ID の直後に数字を続けた別の ID を持つ test を対応にする)、Linux の報告だけを読む実装、artifact の有無で暫定と供給後を切り替える実装、定数が真で `expected_ats` に空を渡す実装。いずれも赤になる |
 
+### Issue #2321 design lane の追加 oracle
+
+| ID | 対象 | 期待 / Red にする変異 |
+|---|---|---|
+| `CANDIDATE-U-CISPLIT-025` | design lane の分類 (L6 §11.5) | PR の変更 path と同じ HEAD tree の dependency graph から lane を分類する。`docs/design/`・`docs/test-design/`・`docs/governance/` のみで構成され、全 path を graph が解釈し、Windows test 依存を 1 件以上導けるときだけ `design`。通常 `doc` lane は既存条件のまま。source/workflow/lockfile 混在、未知 path、graph 不完全、tree mismatch、Windows test 0 件、変更 0 件は `full`。重複条件では `design` を優先する。 |
+| `CANDIDATE-U-CISPLIT-026` | compensation shard の導出 (L6 §11.5) | 変更文書から HEAD dependency graph を逆引きし、helper / fixture / imported document を介した読取依存を推移的に辿って、Windows 対応の影響 test 全件を path 順・case 数付きで `design-read` shard として作る。動的 path、未解決 reference、読み取り先を一意に決められない helper、coverage 不足は空の shard にせず `full` に倒す。手書き test/path 対応表は持たず、shard id / path 集合 / graph tree id を evidence に記録する。Windows typecheck、DB rebuild、toolchain doctor、doc lane source doctor は維持し、回帰の shard だけを差し替える。 |
+| `CANDIDATE-U-CISPLIT-027` | design lane の `denominator_shrunk` (L6 §13) | design lane の Linux 期待は immutable plan commit の全 test、Windows は同 plan commit の `test:windows` inventory と graph 由来 `design-read` 全 test、static / PR discipline / Node generation は既存担当チェックを分割前 inventory から得る。expected artifact は plan commit SHA / tree / expected path-case digest を持ち run+attempt に束縛する。artifact 不在・読取不能・commit/tree/digest 不一致・期待 file 欠落・case 数不足は組ごとに `denominator_shrunk`。workflow shard 入力から期待集合を作る変異や空集合への fail-open は Red。 |
+| `CANDIDATE-U-CISPLIT-028` | miss count / freeze / shadow (L6 §§12.2, 14.1) | shadow 中は Windows full baseline (3 shard / 全 `test:windows` inventory) を実行し、graph 由来 `design-read` test set の外で起きた失敗を flaky を含め miss として run ごとに記録する。同一 `run_attempt` の全 shard result / report / path mapping が必要。欠落・曖昧 telemetry は miss-free success に数えず shadow admission failure として期間をやり直す。miss 0・`denominator_shrunk` 0・tree mismatch 0 を連続 24 時間以上満たすことは §12.2 の `min_runs` / `min_failed_runs` と未決閾値に追加する最低条件であり、置き換えない。2026-12-09 夜の tripwire まで workflow / CI policy / aggregate gate は凍結し、再計測で org concurrency 上限への張り付き継続と tripwire Green の両方が揃う前に実装しない。retained checks の欠落、retry による miss の隠蔽、期間の短縮も Red。 |
+
+**design lane の期待集合**: `harness-check-linux` は immutable plan commit と同じ full lane 全 test、Windows はその commit の dependency graph から直接・推移的に導いた `design-read` 全 test、static は doc lane と同じ適用検査とする。期待 artifact は plan commit SHA / tree と expected path-case digest を保持し、run+attempt に束縛する。PR discipline と両 `node-generation-*` は既存どおり実行し、Vitest の期待集合は空である。期待の source は分割前 inventory と同じ immutable plan commit の graph であり、workflow の shard 入力から生成しない。
+
 ## 3. 実行の約束
 
 - `CANDIDATE-U-CISPLIT-013`〜`023` は新しい関数 (`deriveUnitSelection`、`admitUnitRun`)、`classify-changes` の event 固定、軽量単位の失敗で重い単位を止める構造を求めるので、Red PR では `it.fails` とし、Green PR で `it` に戻す。AC-077 の (a)〜(j) との対応は L6 (`ci-unit-selection.md`) §9 の表である。(f) は既存の `U-CISPLIT-006` (`L7-ci-job-split-test-design.md`) が受ける。
 - 変異テストは YAML ファイルを書き換えず、メモリ上の parse 結果を書き換える (`.github/` を変えない)。
 - `CANDIDATE-U-CISPLIT-024` (#2249 で追加) も、Red PR で `it.fails` とし、L6 §11.4 の供給の定数を真にする Green PR で `it` に戻す。それまで実 workflow の集約は「AT 照合は未供給」を出す暫定である。
+- design lane の retained checks は `harness-check-pr-discipline`、`harness-check-static` の全適用検査、Linux 全回帰、両 `node-generation-*`、Windows typecheck / DB rebuild / toolchain doctor / doc lane source doctor、Windows graph 由来 `design-read` shard、required aggregate と exact run/attempt admission。非 PR event は引き続き Windows 3 shard 全てを要求する。
 - 正式 ID への昇格 (`CANDIDATE-` を外す) は Red PR で行う。
