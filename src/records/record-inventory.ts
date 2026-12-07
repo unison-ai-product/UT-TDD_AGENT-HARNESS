@@ -480,10 +480,16 @@ export function createRecordSchemaInstallHooks(input: {
         registry: config.registry,
         record_roots: [...new Set(config.roots)].sort(compareCodePoints),
       };
-      published = publishRecordSchemaSnapshot(
-        { runtimeRoot: input.runtimeRoot, snapshot, operationId: input.operationId },
-        fs,
-      );
+      try {
+        published = publishRecordSchemaSnapshot(
+          { runtimeRoot: input.runtimeRoot, snapshot, operationId: input.operationId },
+          fs,
+        );
+      } catch (error) {
+        if (error instanceof Error && error.message === "record-schema-snapshot-invalid")
+          throw new Error(`consumer_runtime_record_schema_incompatible:${error.message}`);
+        throw error;
+      }
       input.fault?.("publishRecordSchemaSnapshot");
     },
     cleanupPublishedRecordSchemaSnapshot: () => {
