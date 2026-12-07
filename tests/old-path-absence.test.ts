@@ -134,9 +134,14 @@ describe("old path absence (d)", () => {
       "docs/archive/a.md",
       "docs/b2.md",
     ]);
-    const withoutExcluded = { moveTable: TABLE, tree: tree(CLEAN), keepOccurrences: [] };
-    // @ts-expect-error excludedPrefixes is required (no default list)
-    expect(() => api.checkOldPathsAbsent(withoutExcluded)).toThrow();
+    // excludedPrefixes is required (no default list), so this input omits it on purpose.
+    type CheckInput = Parameters<Api["checkOldPathsAbsent"]>[0];
+    const withoutExcluded: Omit<CheckInput, "excludedPrefixes"> = {
+      moveTable: TABLE,
+      tree: tree(CLEAN),
+      keepOccurrences: [],
+    };
+    expect(() => api.checkOldPathsAbsent(withoutExcluded as CheckInput)).toThrow();
   });
 
   it.fails("U-PLACEGUARD-022: keep matches only on both path and text", async () => {
