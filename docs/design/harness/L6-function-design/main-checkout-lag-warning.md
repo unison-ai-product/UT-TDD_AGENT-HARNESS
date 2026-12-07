@@ -11,7 +11,7 @@ created: 2026-12-07
 issue: 2268
 ---
 
-> **L6 contract marker**: `observeMainCheckoutLag(repoRoot: string, ports: MainCheckoutLagPorts) => MainCheckoutLag` と `formatMainCheckoutLag(lag: MainCheckoutLag, context: "pr-merge" | "digest") => string` は unit-test-granularity contract である (未実装の目標契約)。読み取りだけを行い、checkout を変えない。DbC は §7 にまとめる。oracle は `docs/test-design/harness/L7-main-checkout-lag-warning-test-design.md` の `CANDIDATE-U-MAINLAG-001`〜`014` が固定する。
+> **L6 contract marker**: `observeMainCheckoutLag(repoRoot: string, ports: MainCheckoutLagPorts) => MainCheckoutLag` と `formatMainCheckoutLag(lag: MainCheckoutLag, context: "pr-merge" | "digest") => string` は unit-test-granularity contract である (未実装の目標契約)。読み取りだけを行い、checkout を変えない。DbC は §7 にまとめる。oracle は `docs/test-design/harness/L7-main-checkout-lag-warning-test-design.md` の `CANDIDATE-U-MAINLAG-001`〜`016` が固定する。
 
 # merge の後の既定の main の checkout の遅れの警告 — 関数設計 (issue #2268、親 #1528)
 
@@ -26,18 +26,26 @@ issue: 2268
 ## 2. 判断 (advisor の記録)
 
 - 2026-12-07、`claude-fable-5-2`、`--decision design` (issue #2268 本文): 採る。警告だけ (読み取りのみ) で、高影響境界ではない。fetch は `ut-tdd pr merge` の直後 (もともとネットワークを使う場所) だけで行い、SessionStart では fetch しない。digest はローカルの ref で数え、「最終 fetch 時点」と明記する。自動の pull はしない (共有 tree に他ランタイムの未 commit があると壊すため)。`post-merge backstop: not checked` の文言を同じ slice で直す。
-- 2026-12-07、`claude-fable-5-2`、`--decision design` (本書の草案への反証): 条件付きで採る。取り込んだ指摘は次のとおり。(1) 遅れだけ数えると、main の checkout が先行 (他ランタイムの直 commit) しているときも 0 になり「最新」と誤るので、先行と遅れを 1 回の `rev-list --left-right --count` で数え、先行があるときは pull を案内しない (§4)。(2) ref の不在と他の失敗を allowlist の追加なしに区別できないので、理由は `count_failed` に畳む。detached HEAD は `not_on_main` と別に示す (§3)。(3) text 出力では merge の結果の行を fetch より先に書き、fetch の待ちで merge 済みなのに結果が出ないまま打ち切られる事故を防ぐ。JSON 出力は 1 つの object なので fetch しない (§5)。(4) `fetch_failed` に git の stderr を載せない (remote URL が混ざりうる)。(5) `resolveDefaultBranchRef` (`src/git/default-branch.ts`、origin/HEAD を解決) を使わず `main` に固定するのは、fetch する ref と比べる ref を baseline の検査と一致させるためである (§3)。(6) digest の field は省略可能にし、SessionStart の呼び出し側が常に渡す (既存の digest のテストを動かさない)。(7) `CANDIDATE-U-SSOBS-001` のテストは文言を完全一致で見ているので、同じ実装 PR で新しい文言に合わせる (§6)。
+- 2026-12-07、`claude-fable-5-2`、`--decision design` (本書の草案への反証): 条件付きで採る。取り込んだ指摘は次のとおり。(1) 遅れだけ数えると、main の checkout が先行 (他ランタイムの直 commit) しているときも 0 になり「最新」と誤るので、先行と遅れを 1 回の `rev-list --left-right --count` で数え、先行があるときは pull を案内しない (§4)。(2) ref の不在と他の失敗を allowlist の追加なしに区別できないので、理由は `count_failed` に畳む。detached HEAD は `not_on_main` と別に示す (§3)。(3) text 出力では merge の結果の行を fetch より先に書き、fetch の待ちで merge 済みなのに結果が出ないまま打ち切られる事故を防ぐ。JSON 出力は 1 つの object なので fetch しない (§5)。(4) `fetch_failed` / `fetch_timeout` に git の stderr を載せない (remote URL が混ざりうる)。(5) `resolveDefaultBranchRef` (`src/git/default-branch.ts`、origin/HEAD を解決) を使わず `main` に固定するのは、fetch する ref と比べる ref を baseline の検査と一致させるためである (§3)。(6) digest の field は省略可能にし、SessionStart の呼び出し側が常に渡す (既存の digest のテストを動かさない)。(7) `CANDIDATE-U-SSOBS-001` のテストは文言を完全一致で見ているので、同じ実装 PR で新しい文言に合わせる (§6)。
+
+- 2026-12-07、非著者 review (Codex、r1) の指摘: basename の `.git` だけでは `--separate-git-dir` や bare の repo を区別できない。§3 の 1 に候補の common dir の同一性と worktree であることの照合を足した。`fetch_timeout` と `fetch_failed` の分類を §5 で port と `isGitTimeout` に固定し、L7 で区別する。
 
 ## 3. 観測 (`observeMainCheckoutLag`)
 
 読み取りだけを行う。`ports` は git の読み取り (`runHookReadOnlyGit` を既定にする) と realpath を差し替えられる形にする。
 
-1. **既定の checkout (main root)**: `git -C <repoRoot> rev-parse --path-format=absolute --git-common-dir` の結果を realpath し、その basename が `.git` のときだけ、その親の dir を main root とする。それ以外 (bare の repo、`--separate-git-dir`、git の失敗) は `{ status: "unavailable", reason: "main_root_unresolved" }`。linked worktree から呼んでも main root は同じになる。
+1. **既定の checkout (main root)**: 次の手順で候補を求め、照合に全部通ったときだけ main root とする。どれかに落ちたら `{ status: "unavailable", reason: "main_root_unresolved" }` を返す。linked worktree から呼んでも main root は同じになる。
+   1. `git -C <repoRoot> rev-parse --path-format=absolute --git-common-dir` の結果を realpath したものを入力の common dir `C` とする。
+   2. `C` の basename が `.git` のときだけ、その親の dir を候補 `M` とする。
+   3. **同一性の照合**: `git -C <M> rev-parse --path-format=absolute --git-common-dir` の realpath が `C` と一致する。
+   4. **worktree であることの照合**: `git -C <M> rev-parse --is-inside-work-tree` が `true` で、かつ `git -C <M> rev-parse --show-toplevel` の realpath が `M` と一致する。
+   basename だけでは区別できない次の形を、3 と 4 が落とす。(a) `--separate-git-dir` で作った checkout の git dir が `<other>/.git` にあり、`<other>` が別の作業ツリー (`core.worktree` が入力の checkout を指す) か作業ツリーでない dir であるとき: `<other>` の top-level が `<other>` にならないか、common dir が `C` と一致しないので落ちる。(b) `.git` という名前の bare の repo を common dir にする worktree: 候補の `--is-inside-work-tree` が `true` にならないので落ちる。(c) 候補の dir に別の repo がある (入れ子の clone など): common dir が `C` と一致しないので落ちる。
 2. **branch**: `git -C <mainRoot> rev-parse --abbrev-ref HEAD`。結果が `HEAD` なら `{ status: "detached", mainRoot }`。`main` 以外なら `{ status: "not_on_main", branch, mainRoot }` で、数えない (別の branch の HEAD と origin/main の差は意味を持たない)。失敗は `unavailable` (`main_root_unresolved`)。
 3. **数える**: `git -C <mainRoot> rev-list --left-right --count HEAD...refs/remotes/origin/main`。出力の左が先行 (`ahead`)、右が遅れ (`behind`) である。成功なら `{ status: "compared", ahead, behind, mainRoot }`。失敗 (origin/main の ref の不在を含む) と、2 つの非負整数として読めない出力は `{ status: "unavailable", reason: "count_failed" }`。
 4. 比べる ref は `refs/remotes/origin/main` に固定する。fetch する ref (§5、baseline の検査と同じ refspec) と一致させるためであり、origin/HEAD を解決する `resolveDefaultBranchRef` は使わない。
 5. `src/git/hook-read-only-git.ts` の allowlist に、次の 1 形だけを足す: `rev-list --left-right --count HEAD...refs/remotes/origin/main` (`-C <path>` の前置きは従来どおり)。他の `rev-list` の形は拒否のままである。
-6. 例外を外へ投げない。予期しない例外も `unavailable` (`count_failed`) にする。
+6. 1〜5 の git の読み取りはすべて allowlist にある形 (`rev-parse --path-format=absolute --git-common-dir`、`rev-parse --is-inside-work-tree`、`rev-parse --show-toplevel`、`rev-parse --abbrev-ref HEAD`) と 5 の 1 形だけである。
+7. 例外を外へ投げない。予期しない例外も `unavailable` (`count_failed`) にする。
 
 ## 4. 表示 (`formatMainCheckoutLag`)
 
@@ -59,7 +67,7 @@ pull の案内は先行が 0 のときだけ出す。先行があるときに `p
 
 - 変えるのは CLI の層 (`src/cli/pr-merge.ts`) だけである。merge の判定 (`runPrMerge`、`src/feedback/review-merge-gate.ts`) と receipt は変えない。
 - `result.ok` が true のときだけ観測する。deny と `merge_failed` では観測も fetch もしない。
-- **text 出力**: 従来の `pr merge — MERGED ...` の行を先に書く。その後に stderr へ `pr merge: [main-checkout] fetch origin/main` の進捗を 1 行書き、`git -C <repoRoot> fetch -q origin +refs/heads/main:refs/remotes/origin/main` を `GIT_TIMEOUT_MS.fetch` の上限で 1 回だけ実行する。成功なら `observeMainCheckoutLag` の結果を `formatMainCheckoutLag(lag, "pr-merge")` で 1 行書く。fetch が失敗したら観測せず、`main checkout: not checked (fetch_failed)` (時間切れは `fetch_timeout`) を書く。git の stderr は載せない。再試行しない。
+- **text 出力**: 従来の `pr merge — MERGED ...` の行を先に書く。その後に stderr へ `pr merge: [main-checkout] fetch origin/main` の進捗を 1 行書き、`git -C <repoRoot> fetch -q origin +refs/heads/main:refs/remotes/origin/main` を `GIT_TIMEOUT_MS.fetch` の上限で 1 回だけ実行する。fetch は CLI の依存として差し替えられる port (`fetchOriginMain(repoRoot): void`、既定は上の `execFileSync`) を通す。成功なら `observeMainCheckoutLag` の結果を `formatMainCheckoutLag(lag, "pr-merge")` で 1 行書く。fetch が例外を投げたら観測せず、例外を `isGitTimeout` (`src/shared/git-timeout.ts`、`code === "ETIMEDOUT"` または `killed` かつ signal あり) で分類して、時間切れは `main checkout: not checked (fetch_timeout)`、それ以外は `main checkout: not checked (fetch_failed)` を書く。git の stderr は載せない。再試行しない。
 - **JSON 出力**: fetch しない (1 つの object なので、結果を先に書けない)。ローカルの ref で `observeMainCheckoutLag` を呼び、出力の object に `mainCheckout: { ...MainCheckoutLag, fetched: false }` を足す。`result.ok` が false のときは `mainCheckout` を足さない。既存の field は変えない。
 - 観測と fetch のどの失敗も、`ok`、`reason`、終了コード (`process.exitCode`) を変えない (fail-open)。
 - merge の直後は origin/main が進むので、main root を pull していない限り、毎回 `behind` の行が出る。これは意図どおりである (Pack #23 の 4 の事象を、その場で知らせる)。
@@ -75,10 +83,10 @@ pull の案内は先行が 0 のときだけ出す。先行があるときに `p
 ## 7. DbC
 
 - pre: `repoRoot` は存在する dir である。git が使えない、repo でない場合も例外にせず `unavailable` を返す。
-- post: `observeMainCheckoutLag` は §3 の 4 つの状態のどれかを返し、例外を投げない。git の呼び出しは §3 の 3 形 (`rev-parse --path-format=absolute --git-common-dir`、`rev-parse --abbrev-ref HEAD`、`rev-list --left-right --count HEAD...refs/remotes/origin/main`) だけで、`fetch`・`pull`・`checkout`・`reset`・`merge` を呼ばない。main root の作業ツリー、index、ref は変わらない。
-- post: `ut-tdd pr merge` の text 出力では、`pr merge — MERGED` の行が `main checkout:` の行より先に出る。`fetch` は `result.ok` のときの text 出力でだけ、1 回だけ呼ばれる。
+- post: `observeMainCheckoutLag` は §3 の 4 つの状態のどれかを返し、例外を投げない。git の呼び出しは §3 の 5 形 (`rev-parse --path-format=absolute --git-common-dir`、`rev-parse --is-inside-work-tree`、`rev-parse --show-toplevel`、`rev-parse --abbrev-ref HEAD`、`rev-list --left-right --count HEAD...refs/remotes/origin/main`) だけで、`fetch`・`pull`・`checkout`・`reset`・`merge` を呼ばない。main root の作業ツリー、index、ref は変わらない。
+- post: `ut-tdd pr merge` の text 出力では、`pr merge — MERGED` の行が `main checkout:` の行より先に出る。`fetch` は `result.ok` のときの text 出力でだけ、1 回だけ呼ばれる。fetch の失敗の表示は、時間切れなら `fetch_timeout`、それ以外なら `fetch_failed` であり、互いに入れ替わらない。
 - invariant: SessionStart は `fetch` も `gh` も起動しない (`CANDIDATE-U-SSOBS-001` の予算を保つ)。merge の判定、receipt、終了コードは本書の観測で変わらない。pull の案内は先行が 0 で遅れが正のときだけ出る。
-- oracle: `CANDIDATE-U-MAINLAG-001`〜`014`。
+- oracle: `CANDIDATE-U-MAINLAG-001`〜`016`。
 
 ## 8. 受け入れ条件と後続
 
