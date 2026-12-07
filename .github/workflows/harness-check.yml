@@ -32,6 +32,8 @@
 # それ以外の event は、diff の範囲に依らず lane を full に固定する (L6 ci-unit-selection §10.2)。
 # 軽量単位 (pr-discipline / static) の 2 つがそろって success になるまで、pull_request では重い単位
 # (linux / windows / node-generation-*) を起動しない (needs 方式の fail-fast、L6 §10.1、権限変更なし)。
+# 重い単位の `if` は `always()` ではなく `!cancelled()` を使う。`always()` は concurrency の cancel-in-progress でも
+# 止まらず、置き換えられた run が group を占有して新しい run を待たせるため (L6 §10.1)。
 # 集約 job (`harness-check`) は変更種別に依らず常に生成され (`if: always()`)、skip 可能な
 # step の allowlist は `src/lint/github-ci-policy.ts` の `checkLaneSkipSafety` が fail-close 検査する
 # (PLAN-RECOVERY-15 の aggregate 契約は不変)。
@@ -181,7 +183,16 @@ jobs:
       # doc lane では全回帰の代わりに doc 系 check (readability / rule-drift) のみ実行する。
       - name: doc lane checks (readability / rule-drift)
         if: ${{ needs.classify.outputs.lane == 'doc' }}
-        run: npm run test:doc-lane
+        run: npm run test:doc-lane -- --reporter=json "--outputFile=$RUNNER_TEMP/unit-vitest-report.json"
+
+      # G2 (#2179): 単位ごとの vitest の JSON 報告。集約の件数の判定 (L6 ci-unit-selection §13) の実行記録になる。
+      - name: upload unit vitest report (static)
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-report-harness-check-static-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/unit-vitest-report.json
+          if-no-files-found: ignore
 
       - name: doc lane source doctor
         if: ${{ needs.classify.outputs.lane == 'doc' }}
@@ -224,7 +235,7 @@ jobs:
 
   harness-check-linux:
     needs: [classify, harness-check-pr-discipline, harness-check-static]
-    if: ${{ always() && needs.classify.result == 'success' && (github.event_name != 'pull_request' || (needs.harness-check-pr-discipline.result == 'success' && needs.harness-check-static.result == 'success')) }}
+    if: ${{ !cancelled() && needs.classify.result == 'success' && (github.event_name != 'pull_request' || (needs.harness-check-pr-discipline.result == 'success' && needs.harness-check-static.result == 'success')) }}
     runs-on: ubuntu-latest
     steps:
       - name: checkout
@@ -269,7 +280,15 @@ jobs:
           PAIR_RETIREMENT_EVENT_NAME: ${{ github.event_name }}
           PAIR_RETIREMENT_BASE_SHA: ${{ github.event.pull_request.base.sha }}
           PAIR_RETIREMENT_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: npm run test
+        run: npm run test:vitest-snapshot -- --reporter=default --reporter=json "--outputFile=$RUNNER_TEMP/unit-vitest-report.json"
+
+      - name: upload unit vitest report (linux)
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-report-harness-check-linux-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/unit-vitest-report.json
+          if-no-files-found: ignore
 
       # PLAN-L7-451 W3: 人間向け projection。判定正本は上の gate 実測であり、
       # summary 生成は常に exit 0 (失敗で CI を red にしない)。
@@ -284,7 +303,7 @@ jobs:
   # へ分離する (PLAN-L7-448 スコープ 2)。
   harness-check-windows:
     needs: [harness-check-pr-discipline, harness-check-static]
-    if: ${{ always() && (github.event_name != 'pull_request' || (needs.harness-check-pr-discipline.result == 'success' && needs.harness-check-static.result == 'success')) }}
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || (needs.harness-check-pr-discipline.result == 'success' && needs.harness-check-static.result == 'success')) }}
     runs-on: windows-latest
     strategy:
       fail-fast: false
@@ -368,6 +387,14 @@ jobs:
           path: ${{ runner.temp }}/shard-evidence.json
           if-no-files-found: error
 
+      - name: upload unit vitest report (windows)
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-report-harness-check-windows-${{ strategy.job-index }}-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/windows-vitest-report.json
+          if-no-files-found: ignore
+
       - name: doc lane source checks
         if: ${{ steps.classify.outputs.lane == 'doc' }}
         run: node src/cli.ts doctor --profile source-doc-lane
@@ -381,7 +408,7 @@ jobs:
   # harness-only success cannot masquerade as Node generation evidence.
   node-generation-linux:
     needs: [harness-check-pr-discipline, harness-check-static]
-    if: ${{ always() && (github.event_name != 'pull_request' || (needs.harness-check-pr-discipline.result == 'success' && needs.harness-check-static.result == 'success')) }}
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || (needs.harness-check-pr-discipline.result == 'success' && needs.harness-check-static.result == 'success')) }}
     runs-on: ubuntu-latest
     steps:
       - name: checkout
@@ -415,7 +442,7 @@ jobs:
 
   node-generation-windows:
     needs: [harness-check-pr-discipline, harness-check-static]
-    if: ${{ always() && (github.event_name != 'pull_request' || (needs.harness-check-pr-discipline.result == 'success' && needs.harness-check-static.result == 'success')) }}
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || (needs.harness-check-pr-discipline.result == 'success' && needs.harness-check-static.result == 'success')) }}
     runs-on: windows-latest
     steps:
       - name: checkout
@@ -532,17 +559,30 @@ jobs:
             echo "軽量単位の失敗による cancel: 重い単位 (linux / windows / node-generation) は起動していない。重い単位自身の flaky ではない。" >> "$GITHUB_STEP_SUMMARY"
           fi
 
+      - name: download unit vitest reports
+        if: ${{ always() }}
+        uses: actions/download-artifact@v4
+        with:
+          pattern: unit-report-*-attempt-*
+          path: ${{ runner.temp }}/unit-reports
+          merge-multiple: false
+
       # 選択案の記録 (shadow mode、L6 ci-unit-selection §12.1・§14)。実行する単位は常に全単位で、記録を書くだけである。
       - name: record unit selection (shadow, never enabled)
         if: ${{ always() }}
         env:
           NEEDS_JSON: ${{ toJSON(needs) }}
+          UNIT_REPORT_DIR: ${{ runner.temp }}/unit-reports
+          CI_LANE: ${{ needs.classify.outputs.lane }}
         run: node scripts/ci-unit-selection.mjs --shadow --out "$RUNNER_TEMP/unit-selection-record.json"
 
       # 単位の結果の受け入れ (L6 ci-unit-selection §13)。deny は集約 job を失敗させる。
-      # 実行記録と期待 (件数の判定) は G2 (#2179) が供給する。
+      # 実行記録 (各単位の JSON 報告) と期待 (HEAD の tracked file と package.json の test script から求める) は
+      # 件数の判定 (§13) の入力で、script が環境変数 UNIT_REPORT_DIR / CI_LANE から供給する (G2、#2179)。
       - name: admit unit results (exact head, run, attempt)
         if: ${{ always() }}
         env:
           NEEDS_JSON: ${{ toJSON(needs) }}
+          UNIT_REPORT_DIR: ${{ runner.temp }}/unit-reports
+          CI_LANE: ${{ needs.classify.outputs.lane }}
         run: node scripts/ci-unit-selection.mjs --admit
