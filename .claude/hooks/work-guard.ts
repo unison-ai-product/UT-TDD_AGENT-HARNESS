@@ -24,9 +24,8 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync } from "nod
 import { dirname, join } from "node:path";
 import { beginE4GuardReceipt } from "../../src/runtime/e4-guard-receipt.ts";
 import { runHookReadOnlyGit } from "../../src/git/hook-read-only-git.ts";
-import { fileURLToPath, pathToFileURL } from "node:url";
-import { evaluatePlacementWrites } from "../../src/placement/placement-guard.ts";
-import type { PlacementRegistryPort } from "../../src/placement/placement-registry-port.ts";
+import { fileURLToPath } from "node:url";
+import { runPlacementGuard } from "../../src/placement/placement-hook.ts";
 import { resolvePlacementRegistry } from "../../src/placement/placement-registry.ts";
 import {
   evaluateWorkGuard,
@@ -130,46 +129,6 @@ function consumeOverrideMarker(): void {
   }
 }
 
-const PLACEMENT_MARKER = join(repoRoot, ".ut-tdd", "state", "placement-override");
-const PLACEMENT_AUDIT = join(repoRoot, ".ut-tdd", "logs", "placement-overrides.jsonl");
-
-/** 置き場の guard (L6 placement-guard §2)。新規 file だけを評価し、override は理由つき marker (one-shot)。 */
-async function loadPlacementRegistry(): Promise<PlacementRegistryPort | undefined> {
-  // test 用の port 注入口 (hook 実行の統合テスト)。未設定なら実 registry の解決口を使う。
-  const injected = process.env.UT_TDD_PLACEMENT_REGISTRY_MODULE;
-  if (!injected) return resolvePlacementRegistry();
-  const mod = (await import(pathToFileURL(injected).href)) as { default?: PlacementRegistryPort };
-  return mod.default;
-}
-
-async function evaluatePlacement(
-  targets: string[],
-  sessionId: string,
-): Promise<{ blocked: boolean; message: string }> {
-  try {
-    const reason = existsSync(PLACEMENT_MARKER) ? readFileSync(PLACEMENT_MARKER, "utf8") : null;
-    const decision = evaluatePlacementWrites({
-      targets: targets.map((targetPath) => ({
-        targetPath,
-        targetExists: existsSync(join(repoRoot, targetPath)),
-      })),
-      registry: await loadPlacementRegistry(),
-      overrideReason: reason,
-    });
-    if (decision.reason === "override") {
-      mkdirSync(dirname(PLACEMENT_AUDIT), { recursive: true });
-      appendFileSync(
-        PLACEMENT_AUDIT,
-        `${JSON.stringify({ ts: new Date().toISOString(), target: targets.join(", "), reason: reason?.trim(), sessionId })}\n`,
-      );
-      rmSync(PLACEMENT_MARKER, { force: true });
-    }
-    return { blocked: decision.decision === "deny", message: decision.message };
-  } catch {
-    return { blocked: false, message: "" }; // fail-open
-  }
-}
-
 // fail-open: 検証不能 (stdin/JSON/git/state) は exit 0。block は衝突を確証できた時のみ。
 // tool_input は Claude (file_path) と Codex apply_patch (freeform patch 本文) で形が違うため unknown で受け、
 // extractEditTargets で両形を吸収する (PLAN-L7-139)。
@@ -216,7 +175,12 @@ try {
     // 使用したら marker を消費 (one-shot)。残置による恒久バイパスを防ぐ。
     consumeOverrideMarker();
   }
-  const placement = await evaluatePlacement(targets, input.session_id ?? "unknown");
+  const placement = runPlacementGuard({
+    repoRoot,
+    targets,
+    sessionId: input.session_id ?? "unknown",
+    registry: resolvePlacementRegistry(),
+  });
   const message = [blocked?.message, placement.blocked ? placement.message : ""]
     .filter(Boolean)
     .join("\n");
