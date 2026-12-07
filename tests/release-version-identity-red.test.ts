@@ -267,8 +267,8 @@ describe("Release version identity", () => {
           writeFileSync(installed.manifestPath, original);
         }
 
-        const orphanDirectory = join(testCase.root, "orphan-bundle");
-        mkdirSync(orphanDirectory);
+        const orphanDirectory = join(testCase.root, "orphan-bundle", "generation");
+        mkdirSync(orphanDirectory, { recursive: true });
         const orphanEntry = join(orphanDirectory, "ut-tdd.mjs");
         writeFileSync(orphanEntry, fixture.compiledBytes);
         writeNearbyVersionDecoy(testCase.root);
