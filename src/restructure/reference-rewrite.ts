@@ -1,3 +1,5 @@
+import { posix } from "node:path";
+
 export interface ByteRewrite {
   offset: number;
   end: number;
@@ -45,7 +47,9 @@ export type RewriteBlobResult =
 
 /** Apply sorted, non-overlapping edits against the original blob bytes exactly once. */
 export function rewriteBlob(source: Buffer, rewrites: readonly ByteRewrite[]): RewriteBlobResult {
-  const edits = [...rewrites].sort((left, right) => left.offset - right.offset || left.end - right.end);
+  const edits = [...rewrites].sort(
+    (left, right) => left.offset - right.offset || left.end - right.end,
+  );
   let cursor = 0;
   let priorOffset = -1;
   for (const edit of edits) {
@@ -70,18 +74,121 @@ export function rewriteBlob(source: Buffer, rewrites: readonly ByteRewrite[]): R
   cursor = 0;
   for (const edit of edits) {
     chunks.push(source.subarray(cursor, edit.offset));
-    chunks.push(typeof edit.replacement === "string" ? Buffer.from(edit.replacement, "utf8") : edit.replacement);
+    chunks.push(
+      typeof edit.replacement === "string"
+        ? Buffer.from(edit.replacement, "utf8")
+        : edit.replacement,
+    );
     cursor = edit.end;
   }
   chunks.push(source.subarray(cursor));
   return { ok: true, bytes: Buffer.concat(chunks), applied: edits.length };
 }
 
-/** Red-stage placeholder: path mapping and sidecar application are not implemented yet. */
 export function planReferenceRewrites(
-  _hits: readonly RewriteCandidate[],
-  _moves: readonly RewriteMove[],
-  _resolutions: readonly RewriteResolution[],
+  hits: readonly RewriteCandidate[],
+  moves: readonly RewriteMove[],
+  resolutions: readonly RewriteResolution[],
 ): ReferenceRewritePlan {
-  return { ok: false, reason: "rewrite_unresolved", unresolved: [] };
+  const resolutionByKey = new Map(
+    resolutions.map(
+      (resolution) =>
+        [`${resolution.file}\0${resolution.blob}\0${resolution.offset}`, resolution] as const,
+    ),
+  );
+  const edits: PlannedRewrite[] = [];
+  const unresolved: RewriteCandidate[] = [];
+  for (const hit of hits) {
+    if (hit.kind === "blocked_link" || hit.kind === "blocked_binary") continue;
+    const resolution = resolutionByKey.get(`${hit.file}\0${hit.blob}\0${hit.offset}`);
+    if (resolution) {
+      if (resolution.action === "keep") continue;
+      if (resolution.replacement === undefined || hit.kind === "path" || hit.kind === "relative") {
+        unresolved.push(hit);
+        continue;
+      }
+      edits.push({
+        file: hit.file,
+        blob: hit.blob,
+        offset: hit.offset,
+        end: hit.end,
+        replacement: resolution.replacement,
+      });
+      continue;
+    }
+    if (
+      ["excluded", "excluded_pinned", "excluded_foreign_repo", "tail_generic"].includes(hit.kind)
+    ) {
+      continue;
+    }
+    if (hit.kind === "path") {
+      const replacement = mapMovedPath(hit.text, moves) ?? mapMovedPath(hit.from, moves);
+      if (!replacement) {
+        unresolved.push(hit);
+      } else if (replacement !== hit.text) {
+        edits.push({
+          file: hit.file,
+          blob: hit.blob,
+          offset: hit.offset,
+          end: hit.end,
+          replacement,
+        });
+      }
+      continue;
+    }
+    if (hit.kind === "relative") {
+      if (!hit.resolvedPath) {
+        unresolved.push(hit);
+        continue;
+      }
+      const movedSource = mapMovedPath(hit.file, moves) ?? hit.file;
+      const movedTarget = mapMovedPath(hit.resolvedPath, moves) ?? hit.resolvedPath;
+      const replacement = posix.relative(posix.dirname(movedSource), movedTarget);
+      if (replacement !== hit.text) {
+        edits.push({
+          file: hit.file,
+          blob: hit.blob,
+          offset: hit.offset,
+          end: hit.end,
+          replacement,
+        });
+      }
+      continue;
+    }
+    if (
+      ["ambiguous", "segment_split", "tail_distinctive", "blocked_link", "blocked_binary"].includes(
+        hit.kind,
+      )
+    ) {
+      unresolved.push(hit);
+      continue;
+    }
+    unresolved.push(hit);
+  }
+  if (unresolved.length > 0) {
+    return { ok: false, reason: "rewrite_unresolved", unresolved };
+  }
+  edits.sort(
+    (left, right) =>
+      Buffer.compare(Buffer.from(left.file, "utf8"), Buffer.from(right.file, "utf8")) ||
+      left.offset - right.offset ||
+      left.end - right.end,
+  );
+  return { ok: true, edits };
+}
+
+export function mapMovedPath(path: string, moves: readonly RewriteMove[]): string | undefined {
+  const move = moves
+    .filter(
+      (candidate) =>
+        path === candidate.from ||
+        (candidate.kind === "dir" && path.startsWith(`${candidate.from}/`)),
+    )
+    .sort(
+      (left, right) =>
+        Buffer.byteLength(right.from, "utf8") - Buffer.byteLength(left.from, "utf8") ||
+        Buffer.compare(Buffer.from(left.from, "utf8"), Buffer.from(right.from, "utf8")),
+    )[0];
+  if (!move) return undefined;
+  return move.kind === "file" ? move.to : `${move.to}${path.slice(move.from.length)}`;
 }

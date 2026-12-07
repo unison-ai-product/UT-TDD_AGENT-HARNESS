@@ -7,8 +7,18 @@ const moves = [
 ];
 
 describe("move-aware hit rewrite planning", () => {
-  it.fails("maps exact path hits and recomputes relative hits from frozen resolved targets", () => {
+  it("maps exact path hits and recomputes relative hits from frozen resolved targets", () => {
     const hits = [
+      {
+        file: "docs/templates/prompts/index.md",
+        blob: "b".repeat(40),
+        offset: 20,
+        end: 20 + Buffer.byteLength("../../design/harness/L6-function-design/api.md"),
+        kind: "relative",
+        from: "docs/design/harness/L6-function-design",
+        text: "../../design/harness/L6-function-design/api.md",
+        resolvedPath: "docs/design/harness/L6-function-design/api.md",
+      },
       {
         file: "src/loader.ts",
         blob: "a".repeat(40),
@@ -19,14 +29,14 @@ describe("move-aware hit rewrite planning", () => {
         text: "docs/templates/prompts",
       },
       {
-        file: "docs/templates/prompts/index.md",
-        blob: "b".repeat(40),
-        offset: 20,
-        end: 20 + Buffer.byteLength("../../design/harness/L6-function-design/api.md"),
+        file: "src/other.ts",
+        blob: "e".repeat(40),
+        offset: 30,
+        end: 30 + Buffer.byteLength("../templates/prompts/readme.md"),
         kind: "relative",
-        from: "docs/design/harness/L6-function-design",
-        text: "../../design/harness/L6-function-design/api.md",
-        resolvedPath: "docs/design/harness/L6-function-design/api.md",
+        from: "docs/templates/prompts",
+        text: "../templates/prompts/readme.md",
+        resolvedPath: "docs/templates/prompts/readme.md",
       },
     ];
     const result = planReferenceRewrites(hits, moves, []);
@@ -38,23 +48,33 @@ describe("move-aware hit rewrite planning", () => {
           blob: hits[0].blob,
           offset: hits[0].offset,
           end: hits[0].end,
-          replacement: "product/parts/templates/prompts",
+          replacement: posix.relative(
+            posix.dirname("product/parts/templates/prompts/index.md"),
+            "docs/design/harness/L6-function-design/api.md",
+          ),
         },
         {
           file: hits[1].file,
           blob: hits[1].blob,
           offset: hits[1].offset,
           end: hits[1].end,
+          replacement: "product/parts/templates/prompts",
+        },
+        {
+          file: hits[2].file,
+          blob: hits[2].blob,
+          offset: hits[2].offset,
+          end: hits[2].end,
           replacement: posix.relative(
-            posix.dirname("product/parts/templates/prompts/index.md"),
-            "docs/design/harness/L6-function-design/api.md",
+            posix.dirname("src/other.ts"),
+            "product/parts/templates/prompts/readme.md",
           ),
         },
       ],
     });
   });
 
-  it.fails("applies manual keep/replace entries and fails closed on unresolved candidates", () => {
+  it("applies manual keep/replace entries and fails closed on unresolved candidates", () => {
     const hits = [
       {
         file: "docs/structure.md",
@@ -92,13 +112,15 @@ describe("move-aware hit rewrite planning", () => {
     ];
     expect(planReferenceRewrites(hits, moves, baseResolutions)).toEqual({
       ok: true,
-      edits: [{
-        file: hits[0].file,
-        blob: hits[0].blob,
-        offset: hits[0].offset,
-        end: hits[0].end,
-        replacement: "L6-function-design-v2",
-      }],
+      edits: [
+        {
+          file: hits[0].file,
+          blob: hits[0].blob,
+          offset: hits[0].offset,
+          end: hits[0].end,
+          replacement: "L6-function-design-v2",
+        },
+      ],
     });
     expect(planReferenceRewrites([hits[0]], moves, [])).toEqual({
       ok: false,
