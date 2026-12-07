@@ -30,21 +30,33 @@ issue: 2268
 
 - 2026-12-07、非著者 review (Codex、r1) の指摘: basename の `.git` だけでは `--separate-git-dir` や bare の repo を区別できない。§3 の 1 に候補の common dir の同一性と worktree であることの照合を足した。`fetch_timeout` と `fetch_failed` の分類を §5 で port と `isGitTimeout` に固定し、L7 で区別する。
 
+- 2026-12-07、非著者 review (Codex、r2) の指摘: r1 の照合 (候補の common dir の同一性、inside、toplevel) は、`core.worktree` を設定しない `--separate-git-dir` の checkout を入力にすると候補 `<o>` が全部通る (実 git で確認)。§3 の 1 を、入力が主の checkout (`G === C`) なら入力の toplevel を使い、候補を推測するのは linked worktree のときだけにする判定に改め、layout ごとの実測値を載せた。git 自身も区別できない layout は既知の限界として明記した。
+
 ## 3. 観測 (`observeMainCheckoutLag`)
 
 読み取りだけを行う。`ports` は git の読み取り (`runHookReadOnlyGit` を既定にする) と realpath を差し替えられる形にする。
 
-1. **既定の checkout (main root)**: 次の手順で候補を求め、照合に全部通ったときだけ main root とする。どれかに落ちたら `{ status: "unavailable", reason: "main_root_unresolved" }` を返す。linked worktree から呼んでも main root は同じになる。
-   1. `git -C <repoRoot> rev-parse --path-format=absolute --git-common-dir` の結果を realpath したものを入力の common dir `C` とする。
-   2. `C` の basename が `.git` のときだけ、その親の dir を候補 `M` とする。
-   3. **同一性の照合**: `git -C <M> rev-parse --path-format=absolute --git-common-dir` の realpath が `C` と一致する。
-   4. **worktree であることの照合**: `git -C <M> rev-parse --is-inside-work-tree` が `true` で、かつ `git -C <M> rev-parse --show-toplevel` の realpath が `M` と一致する。
-   basename だけでは区別できない次の形を、3 と 4 が落とす。(a) `--separate-git-dir` で作った checkout の git dir が `<other>/.git` にあり、`<other>` が別の作業ツリー (`core.worktree` が入力の checkout を指す) か作業ツリーでない dir であるとき: `<other>` の top-level が `<other>` にならないか、common dir が `C` と一致しないので落ちる。(b) `.git` という名前の bare の repo を common dir にする worktree: 候補の `--is-inside-work-tree` が `true` にならないので落ちる。(c) 候補の dir に別の repo がある (入れ子の clone など): common dir が `C` と一致しないので落ちる。
+1. **既定の checkout (main root)**: 入力の `repoRoot` で `git rev-parse` の `--path-format=absolute --git-common-dir`・`--path-format=absolute --git-dir`・`--show-toplevel` を読み、realpath したものをそれぞれ `C`・`G`・`T` とする。どれかが読めない、または `--is-inside-work-tree` が `true` でないときは `{ status: "unavailable", reason: "main_root_unresolved" }`。linked worktree から呼んでも、同じ repo なら main root は同じになる。
+   1. **入力が repo の主の checkout のとき (`G === C`)**: main root は `T` (入力の作業ツリーそのもの) である。`C` の親の dir を推測しない。通常の clone、`--separate-git-dir` で作った checkout (`core.worktree` の有無にかかわらず) はここに入る。
+   2. **入力が linked worktree のとき (`G !== C`)**: `C` の basename が `.git` のときだけ、その親の dir を候補 `M` とする (それ以外は `main_root_unresolved`)。`git -C <M> rev-parse --path-format=absolute --git-dir` の realpath が `C` と一致し、`--is-inside-work-tree` が `true` で、`--show-toplevel` の realpath が `M` と一致するときだけ `M` を main root とする。落ちたら `main_root_unresolved`。
+   3. **実測 (git 2.52.0.windows.1、2026-12-07、一時 dir)**: 各 layout で読んだ値と判定を次に示す。L7 の `CANDIDATE-U-MAINLAG-015` はこの表を固定する。
+
+      | layout (入力) | 入力の `G` / `C` | 候補 `M` の値 | 判定 |
+      | --- | --- | --- | --- |
+      | 通常の clone `<d>` そのもの | `<d>/.git` / `<d>/.git` (`G === C`) | (使わない) | main root = `<d>` |
+      | 通常の clone の linked worktree | `<d>/.git/worktrees/<w>` / `<d>/.git` | `M = <d>`: git-dir `<d>/.git`、inside `true`、toplevel `<d>` | main root = `<d>` |
+      | `git init --separate-git-dir <o>/.git <in>` の `<in>` (`core.worktree` 未設定。git は設定しない) | `<o>/.git` / `<o>/.git` (`G === C`)。toplevel `<in>` | (使わない。参考: `-C <o>` は inside `true`、toplevel `<o>` で、候補の照合だけなら通ってしまう) | main root = `<in>` |
+      | 同上で `core.worktree` を `<in>` に明示設定 | 同上 (`G === C`)。toplevel `<in>` | (使わない。参考: `-C <o>` は inside `false`) | main root = `<in>` |
+      | `git init --bare <p>/.git` から `worktree add` した `<w>` | `<p>/.git/worktrees/<w>` / `<p>/.git` | `M = <p>`: inside `false`、toplevel は失敗 | `main_root_unresolved` |
+      | `core.worktree` 明示の separate-git-dir の checkout から `worktree add` した `<w>` | `<o>/.git/worktrees/<w>` / `<o>/.git` | `M = <o>`: inside `false` | `main_root_unresolved` |
+      | `core.worktree` 未設定の separate-git-dir の checkout `<in>` から `worktree add` した `<w>` | `<o>/.git/worktrees/<w>` / `<o>/.git` | `M = <o>`: git-dir `<o>/.git`、inside `true`、toplevel `<o>` | main root = `<o>` (既知の限界。下記) |
+
+   **既知の限界**: 最後の layout では、主の checkout `<in>` の場所は git の記録に残らず、git 自身の `git worktree list --porcelain` も先頭 (主の worktree) に `<o>` を出す。本書は git と同じ `<o>` を表示し、これ以上の推測をしない。HEAD と ref は `C` (`<o>/.git`) にあるので、数えた先行と遅れは `<in>` から数えた値と同じであり、誤るのは表示する path だけである。
 2. **branch**: `git -C <mainRoot> rev-parse --abbrev-ref HEAD`。結果が `HEAD` なら `{ status: "detached", mainRoot }`。`main` 以外なら `{ status: "not_on_main", branch, mainRoot }` で、数えない (別の branch の HEAD と origin/main の差は意味を持たない)。失敗は `unavailable` (`main_root_unresolved`)。
 3. **数える**: `git -C <mainRoot> rev-list --left-right --count HEAD...refs/remotes/origin/main`。出力の左が先行 (`ahead`)、右が遅れ (`behind`) である。成功なら `{ status: "compared", ahead, behind, mainRoot }`。失敗 (origin/main の ref の不在を含む) と、2 つの非負整数として読めない出力は `{ status: "unavailable", reason: "count_failed" }`。
 4. 比べる ref は `refs/remotes/origin/main` に固定する。fetch する ref (§5、baseline の検査と同じ refspec) と一致させるためであり、origin/HEAD を解決する `resolveDefaultBranchRef` は使わない。
 5. `src/git/hook-read-only-git.ts` の allowlist に、次の 1 形だけを足す: `rev-list --left-right --count HEAD...refs/remotes/origin/main` (`-C <path>` の前置きは従来どおり)。他の `rev-list` の形は拒否のままである。
-6. 1〜5 の git の読み取りはすべて allowlist にある形 (`rev-parse --path-format=absolute --git-common-dir`、`rev-parse --is-inside-work-tree`、`rev-parse --show-toplevel`、`rev-parse --abbrev-ref HEAD`) と 5 の 1 形だけである。
+6. 1〜5 の git の読み取りはすべて allowlist にある形 (`rev-parse --path-format=absolute --git-common-dir`、`rev-parse --path-format=absolute --git-dir`、`rev-parse --is-inside-work-tree`、`rev-parse --show-toplevel`、`rev-parse --abbrev-ref HEAD`) と 5 の 1 形だけである。
 7. 例外を外へ投げない。予期しない例外も `unavailable` (`count_failed`) にする。
 
 ## 4. 表示 (`formatMainCheckoutLag`)
@@ -83,7 +95,7 @@ pull の案内は先行が 0 のときだけ出す。先行があるときに `p
 ## 7. DbC
 
 - pre: `repoRoot` は存在する dir である。git が使えない、repo でない場合も例外にせず `unavailable` を返す。
-- post: `observeMainCheckoutLag` は §3 の 4 つの状態のどれかを返し、例外を投げない。git の呼び出しは §3 の 5 形 (`rev-parse --path-format=absolute --git-common-dir`、`rev-parse --is-inside-work-tree`、`rev-parse --show-toplevel`、`rev-parse --abbrev-ref HEAD`、`rev-list --left-right --count HEAD...refs/remotes/origin/main`) だけで、`fetch`・`pull`・`checkout`・`reset`・`merge` を呼ばない。main root の作業ツリー、index、ref は変わらない。
+- post: `observeMainCheckoutLag` は §3 の 4 つの状態のどれかを返し、例外を投げない。git の呼び出しは §3 の 6 形 (`rev-parse --path-format=absolute --git-common-dir`、`rev-parse --path-format=absolute --git-dir`、`rev-parse --is-inside-work-tree`、`rev-parse --show-toplevel`、`rev-parse --abbrev-ref HEAD`、`rev-list --left-right --count HEAD...refs/remotes/origin/main`) だけで、`fetch`・`pull`・`checkout`・`reset`・`merge` を呼ばない。main root の作業ツリー、index、ref は変わらない。
 - post: `ut-tdd pr merge` の text 出力では、`pr merge — MERGED` の行が `main checkout:` の行より先に出る。`fetch` は `result.ok` のときの text 出力でだけ、1 回だけ呼ばれる。fetch の失敗の表示は、時間切れなら `fetch_timeout`、それ以外なら `fetch_failed` であり、互いに入れ替わらない。
 - invariant: SessionStart は `fetch` も `gh` も起動しない (`CANDIDATE-U-SSOBS-001` の予算を保つ)。merge の判定、receipt、終了コードは本書の観測で変わらない。pull の案内は先行が 0 で遅れが正のときだけ出る。
 - oracle: `CANDIDATE-U-MAINLAG-001`〜`016`。
