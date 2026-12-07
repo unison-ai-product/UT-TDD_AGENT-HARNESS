@@ -17,22 +17,19 @@ function readRealRegistry(): SchemaRegistry {
 
 type GitRun = (...args: string[]) => string;
 
-// origin/main の登録簿。基点に登録簿が無い (ref が無い、または ref に file が無い) ときだけ契約どおり null。
-// それ以外の Git の失敗 (権限・破損・git 不在) は null にせず投げる。
+// origin/main の登録簿。null (基点なし) にしてよいのは「ref が無い」と「基点 tree に path が無い」の 2 つだけ。
+// ref も path もあるのに読めない (bad object・壊れた blob・その他の git エラー) 場合は投げて test を落とす。
 function readBaseRegistryWith(git: GitRun): unknown {
-  const ref = `origin/main:${registryPath}`;
+  const base = "origin/main";
   try {
-    git("cat-file", "-e", ref);
+    git("rev-parse", "--verify", "--quiet", `${base}^{commit}`);
   } catch (error) {
-    const text = `${(error as { stderr?: unknown }).stderr ?? ""}${(error as Error).message ?? ""}`;
-    if (
-      /does not exist|exists on disk, but not in|Not a valid object name|bad object/i.test(text)
-    ) {
-      return null;
-    }
+    // --verify --quiet は ref が無いときだけ status 1 で無出力に終わる。他の失敗は伝播する。
+    if ((error as { status?: unknown }).status === 1) return null;
     throw error;
   }
-  return JSON.parse(git("show", ref));
+  if (git("ls-tree", base, "--", registryPath).trim() === "") return null;
+  return JSON.parse(git("show", `${base}:${registryPath}`));
 }
 
 function readBaseRegistry(): unknown {
@@ -81,22 +78,60 @@ describe("record schema real registry", () => {
   });
 
   describe("base registry read narrowing", () => {
-    const failure = (stderr: string) => () => {
-      throw Object.assign(new Error("git failed"), { stderr });
-    };
+    const registryText = '{"registry_revision":1,"families":[]}';
+    const gitError = (status: number, stderr = "") =>
+      Object.assign(new Error("git failed"), { status, stderr });
+    const fakeGit =
+      (handlers: Record<string, () => string>): GitRun =>
+      (...args) => {
+        const handler = handlers[args[0] ?? ""];
+        if (!handler) throw new Error(`unexpected git ${args.join(" ")}`);
+        return handler();
+      };
+    const refPresent = () => "abc123";
+    const pathPresent = () => `100644 blob abc	${registryPath}`;
 
-    it("a missing ref or a file absent from the base is the only case that maps to prev = null", () => {
+    it("a missing ref or a path absent from the base tree is the only case that maps to null", () => {
       expect(
-        readBaseRegistryWith(failure("fatal: path 'x' does not exist in 'origin/main'")),
+        readBaseRegistryWith(
+          fakeGit({
+            "rev-parse": () => {
+              throw gitError(1);
+            },
+          }),
+        ),
       ).toBeNull();
       expect(
-        readBaseRegistryWith(failure("fatal: Not a valid object name origin/main:x")),
+        readBaseRegistryWith(fakeGit({ "rev-parse": refPresent, "ls-tree": () => "" })),
       ).toBeNull();
     });
 
-    it("any other Git failure is not treated as a missing base", () => {
-      expect(() => readBaseRegistryWith(failure("fatal: unable to read tree"))).toThrow();
-      expect(() => readBaseRegistryWith(failure("fatal: detected dubious ownership"))).toThrow();
+    it("an existing base is read and parsed", () => {
+      expect(
+        readBaseRegistryWith(
+          fakeGit({ "rev-parse": refPresent, "ls-tree": pathPresent, show: () => registryText }),
+        ),
+      ).toEqual({ registry_revision: 1, families: [] });
+    });
+
+    it("a read failure of an existing base (bad object, corrupt blob, other git errors) propagates", () => {
+      const badObject = () => {
+        throw gitError(128, "fatal: bad object abc");
+      };
+      expect(() =>
+        readBaseRegistryWith(
+          fakeGit({ "rev-parse": refPresent, "ls-tree": pathPresent, show: badObject }),
+        ),
+      ).toThrow("git failed");
+      expect(() =>
+        readBaseRegistryWith(fakeGit({ "rev-parse": refPresent, "ls-tree": badObject })),
+      ).toThrow("git failed");
+      expect(() => readBaseRegistryWith(fakeGit({ "rev-parse": badObject }))).toThrow("git failed");
+      expect(() =>
+        readBaseRegistryWith(
+          fakeGit({ "rev-parse": refPresent, "ls-tree": pathPresent, show: () => "{broken" }),
+        ),
+      ).toThrow();
     });
   });
 });
