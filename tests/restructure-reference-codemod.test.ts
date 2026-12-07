@@ -5,6 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { buildRestructureCommit } from "../src/restructure/reference-codemod.ts";
+import { planReferenceRewrites, rewriteBlob } from "../src/restructure/reference-rewrite.ts";
+import { scanReferences } from "../src/restructure/reference-scan.ts";
 import { headSnapshotRoot } from "./support/workspace-roots.ts";
 
 function git(root: string, args: readonly string[], input?: Buffer): Buffer {
@@ -15,6 +17,57 @@ function git(root: string, args: readonly string[], input?: Buffer): Buffer {
 }
 
 describe("restructure codemod orchestration", () => {
+  it("keeps same-directory TS imports relative while recomputing Markdown links", () => {
+    const root = mkdtempSync(join(tmpdir(), "ut-tdd-restructure-relative-same-dir-"));
+    try {
+      git(root, ["init", "--quiet"]);
+      git(root, ["config", "user.name", "Fixture"]);
+      git(root, ["config", "user.email", "fixture@example.invalid"]);
+      mkdirSync(join(root, "src"), { recursive: true });
+      mkdirSync(join(root, "docs", "guide"), { recursive: true });
+      const moduleSource = Buffer.from('import next from "./b.js";\n', "utf8");
+      const markdownSource = Buffer.from("[next](./b.md)\n", "utf8");
+      writeFileSync(join(root, "src", "a.ts"), moduleSource);
+      writeFileSync(join(root, "src", "b.js"), "export default 1;\n", "utf8");
+      writeFileSync(join(root, "docs", "guide", "a.md"), markdownSource);
+      writeFileSync(join(root, "docs", "guide", "b.md"), "# Next\n", "utf8");
+      git(root, ["add", "."]);
+      git(root, ["commit", "--quiet", "-m", "base"]);
+      const baseCommit = git(root, ["rev-parse", "HEAD"]).toString("ascii").trim();
+      const moves = [
+        { from: "src", to: "lib", kind: "dir" as const },
+        { from: "docs/guide", to: "docs/manual", kind: "dir" as const },
+      ];
+      const scan = scanReferences(root, baseCommit, moves);
+      const plan = planReferenceRewrites(
+        scan.hits.map((hit) => ({ ...hit, replacement: "" })),
+        moves,
+        [],
+      );
+
+      expect(plan.ok).toBe(true);
+      if (!plan.ok) throw new Error(JSON.stringify(plan));
+      const moduleRewrite = rewriteBlob(
+        moduleSource,
+        plan.edits.filter((edit) => edit.file === "src/a.ts"),
+      );
+      const markdownRewrite = rewriteBlob(
+        markdownSource,
+        plan.edits.filter((edit) => edit.file === "docs/guide/a.md"),
+      );
+
+      expect(moduleRewrite.ok).toBe(true);
+      expect(markdownRewrite.ok).toBe(true);
+      if (!moduleRewrite.ok || !markdownRewrite.ok) {
+        throw new Error(JSON.stringify({ moduleRewrite, markdownRewrite }));
+      }
+      expect(moduleRewrite.bytes.toString("utf8")).toBe('import next from "./b.js";\n');
+      expect(markdownRewrite.bytes.toString("utf8")).toBe("[next](b.md)\n");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it("applies one scan plan into a parented exact head without changing checkout state", () => {
     const root = mkdtempSync(join(tmpdir(), "ut-tdd-restructure-build-"));
     try {

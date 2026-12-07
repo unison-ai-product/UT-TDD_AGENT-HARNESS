@@ -143,7 +143,10 @@ export function planReferenceRewrites(
       }
       const movedSource = mapMovedPath(hit.file, moves) ?? hit.file;
       const movedTarget = mapMovedPath(hit.resolvedPath, moves) ?? hit.resolvedPath;
-      const replacement = posix.relative(posix.dirname(movedSource), movedTarget);
+      const relative = posix.relative(posix.dirname(movedSource), movedTarget);
+      const isModuleSpecifier = /\.(?:ts|tsx|js|mjs|cjs)$/.test(hit.file);
+      const isRelativeSpecifier = relative.startsWith("./") || relative.startsWith("../");
+      const replacement = isModuleSpecifier && !isRelativeSpecifier ? `./${relative}` : relative;
       if (replacement !== hit.text) {
         edits.push({
           file: hit.file,
