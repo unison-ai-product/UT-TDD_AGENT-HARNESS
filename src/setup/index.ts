@@ -243,6 +243,7 @@ export {
   selectRollbackCandidate,
 } from "./release-promotion-rollback-gate.ts";
 
+import { type EnsureHooksPathResult, ensureTrackedHooksPath } from "../git/hooks-path.ts";
 import {
   embeddedSkillAssets,
   ensureSkillAssetsIgnored,
@@ -555,6 +556,8 @@ export interface SetupDeps {
   templates: TemplateSet;
   bootstrapProjectIdentity?: () => ProjectIdentityBootstrapResult;
   initializeHarnessDb?: () => void;
+  /** FR-084: core.hooksPath を tracked hook へ向ける。未指定なら何もしない。 */
+  ensureGitHooksPath?: () => EnsureHooksPathResult;
 }
 
 const CODEOWNERS_TARGET = join(".github", "CODEOWNERS");
@@ -853,6 +856,16 @@ export function runSetup(args: SetupArgs, deps: SetupDeps): SetupResult {
       );
     }
   }
+  if (!args.dryRun && deps.ensureGitHooksPath) {
+    const hooks = deps.ensureGitHooksPath();
+    if (hooks.status === "set") {
+      notices.push(
+        "core.hooksPath を scripts/git-hooks に設定しました (tracked の commit-msg と pre-push autofix が有効)。",
+      );
+    } else if (hooks.status === "skipped" && hooks.reason !== undefined) {
+      notices.push(`core.hooksPath の設定を見送りました: ${hooks.reason}`);
+    }
+  }
   return {
     phase,
     written,
@@ -1134,5 +1147,6 @@ export function nodeSetupDeps(repoRoot: string): SetupDeps {
     initializeHarnessDb: () => {
       rebuildHarnessDb({ repoRoot, skipTokenTelemetry: true });
     },
+    ensureGitHooksPath: () => ensureTrackedHooksPath(repoRoot),
   };
 }

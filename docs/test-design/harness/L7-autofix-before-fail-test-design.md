@@ -16,7 +16,7 @@ issue: 2074
 
 対になる設計文書は `docs/design/harness/L6-function-design/autofix-before-fail.md` (未実装の目標契約)。本書はその §3 境界、§4 処理、§5 結果、§8 配線を検証する oracle を定義する。UTV4-AC-100 の (a) を `001`〜`003`、(b) を `004`、`005` が直接判定する (Red の test はこの 5 件から書く)。
 
-候補 ID `CANDIDATE-U-AUTOFIX-001`〜`028` を宣言する。oracle ファミリ ID `U-AUTOFIX` は `git grep U-AUTOFIX` で未使用を確認済み。正式 ID への昇格は zero-trust-download-lint の L6 §7 と同じ三段階。
+候補 ID `CANDIDATE-U-AUTOFIX-001`〜`031` を宣言する (`029`〜`031` は L6 §8.1 の hook 有効化と commit-msg)。oracle ファミリ ID `U-AUTOFIX` は `git grep U-AUTOFIX` で未使用を確認済み。正式 ID への昇格は zero-trust-download-lint の L6 §7 と同じ三段階。
 
 ## 2. fixture
 
@@ -56,6 +56,9 @@ issue: 2074
 | `CANDIDATE-U-AUTOFIX-025` | `syntaxSignature` / `verifyFormatOnly`: (a) `'a'` と `"a"`、(b) セミコロンの追加、(c) 末尾カンマの増減、(d) 冗長な括弧、(e) `return 1` と `return 2`、(f) 識別子の変更、(g) コメントの変更、(h) 数値 literal `1` と `2`、(i) `0xFF` と `0xff`、`1` と `1.0`、`1_000` と `1000` | (a)〜(d)、(i) は一致 (値が同じ)。(e)〜(h) は不一致 | (e)〜(h) を「整形」として通さない。(a)〜(d)、(i) を異常として落とさない (Biome 2.4.15 は `0xFF` を `0xff` に整形する) |
 | `CANDIDATE-U-AUTOFIX-026` | クラス A の行末: (a) `eol=lf` の file、(b) `eol=crlf` の `.ps1` の末尾改行が無い | (a) LF を足す。(b) CRLF を足す。どちらも blob へ入る text は LF | (b) に LF だけを足さない |
 | `CANDIDATE-U-AUTOFIX-027` | `useConst` のように Biome が safe と分類する fix でしか直らない違反 (整形は正しい) | クラス C で直り、`fixed` に `classes` が `"C"` を含む。修正後の `biome check` に safe な診断が残らない。AC-100 (a) の「整形だけ」には数えない (A / B の oracle と別) | C を整形として報告しない。unsafe (`014`) と混ぜない |
+| `CANDIDATE-U-AUTOFIX-029` | `checkGitHooksPath(repoRoot, read)` / `pointsAtTrackedHooks`: (a) `scripts/git-hooks`、`./scripts/git-hooks/`、`scripts\git-hooks`、同じ場所の絶対 path、(b) 未設定、`.git/hooks`、`scripts/git-hooks-old`、`other/scripts/git-hooks`、(c) `scripts/git-hooks` を持たない repo | (a) は `git-hooks-path - OK`。(b) は `advisory` を出し、`ok` は true のまま。(c) は対象外で advisory を出さない (`tests/git-hooks-path.test.ts`、temp repo) | (b) を OK にしない。advisory を fail にして CI の fresh checkout を落とさない。接頭辞だけ似た path を通さない |
+| `CANDIDATE-U-AUTOFIX-030` | `ensureTrackedHooksPath(repoRoot)`: (a) 未設定の repo、(b) 設定済みで 2 回目、(c) `.git/hooks` が入っている、(d) `scripts/git-hooks` が無い repo | (a) `set` で local config が `scripts/git-hooks` になる。(b) `already`。(c) `set` で向け直す。(d) `skipped` で何も書かない (`tests/git-hooks-path.test.ts`) | global config を書かない。consumer repo に設定を持ち込まない |
+| `CANDIDATE-U-AUTOFIX-031` | `scripts/git-hooks/commit-msg`: (a) Conventional の 1 行目 (scope、`!`、CRLF を含む)、(b) `Merge branch`、`Merge remote-tracking branch`、`Merge pull request`、`Revert "`、`fixup!`、`squash!`、(c) `update stuff`、大文字の `Feat:`、空白なし、subject 空、1 行目が空、`Mergex:`。実 git で `core.hooksPath` 経由の commit と `merge --no-ff` | (a)(b) は 0。(c) は 1 で標準エラーに Conventional Commits の説明。実 git では非 conventional の commit が止まり、既定の merge message の merge は通る (`tests/commit-msg-hook.test.ts`) | git 既定の merge message を拒否しない。非 conventional を通さない |
 
 ## 4. Red と Green の割り当て
 
