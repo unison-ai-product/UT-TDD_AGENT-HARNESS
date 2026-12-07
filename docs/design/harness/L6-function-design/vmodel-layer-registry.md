@@ -78,7 +78,7 @@ finding は `code:` の文字列で辞書順に返す。メッセージは「何
 
 ## 5. doctor での報告
 
-- doctor check `layer-registry` を `src/doctor/check-definition-groups.ts` の full group の `pair-freeze` の隣に登録する (`src/doctor/process-quality.ts` に `checkLayerRegistry(repoRoot)` を置く)。profile は増やさない。
+- doctor check `layer-registry` を `src/doctor/check-definition-groups.ts` の full group の `pair-freeze` の隣に登録する (`src/doctor/process-quality.ts` に `checkLayerRegistryDoctor(repoRoot)` を置く)。profile は増やさない。
 - 通れば `layer-registry - ok: L7-L14 order, 3 pairs, 6 review gates` を 1 行出す。finding があれば finding ごとに `layer-registry - violation: <finding>` を出し、`ok: false` (fail-close) とする。
 - registry の file が読めない・YAML として不正なときは `layer-registry - violation: registry could not be read` で fail-close とし、silent に pass しない。
 - loader (`src/vmodel-contract/adapters/layer-registry-loader.ts`) は `docs/process/vmodel-layer-registry.yaml` と `docs/process/vmodel-contract.yaml` だけを読む。
