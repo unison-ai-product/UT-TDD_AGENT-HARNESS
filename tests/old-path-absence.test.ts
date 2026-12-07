@@ -83,66 +83,63 @@ describe("old path absence (d)", () => {
       "b.ts": 'const p = "lib/x.ts";\n',
       "c.md": "see lib/.\n",
       "d.md": "see lib/a-b.ts\n",
-      "e.md": "xlib/x lib2/x lib lib-b/x libx
-",
-      "f.ts": "lib/x/y.ts
-",
-      "g.ts": "lib\x\y.ts
-",
+      "e.md": "xlib/x lib2/x lib lib-b/x libx\n",
+      "f.ts": "lib/x/y.ts\n",
+      "g.ts": "lib\\x\\y.ts\n",
     };
-  const r = run(api, files);
-  expect(r.referenceFailures.map((f) => f.path).sort()).toEqual([
-    "a.ts",
-    "b.ts",
-    "c.md",
-    "d.md",
-    "f.ts",
-    "g.ts",
-  ]);
-  expect(r.ok).toBe(false);
-});
+    const r = run(api, files);
+    expect(r.referenceFailures.map((f) => f.path).sort()).toEqual([
+      "a.ts",
+      "b.ts",
+      "c.md",
+      "d.md",
+      "f.ts",
+      "g.ts",
+    ]);
+    expect(r.ok).toBe(false);
+  });
 
-it.fails("U-PLACEGUARD-021: exclusions come only from the caller", async () => {
-  const api = await load();
-  const files = { ...CLEAN, "docs/archive/a.md": "old lib/x\n", "docs/b2.md": "old lib/x\n" };
-  const withExcl = run(api, files, { excluded: ["docs/archive/"] });
-  expect(withExcl.referenceFailures.map((f) => f.path)).toEqual(["docs/b2.md"]);
-  const none = run(api, files, { excluded: [] });
-  expect(none.referenceFailures.map((f) => f.path).sort()).toEqual([
-    "docs/archive/a.md",
-    "docs/b2.md",
-  ]);
-  const withoutExcluded = { moveTable: TABLE, tree: tree(CLEAN), keepOccurrences: [] };
-  // @ts-expect-error excludedPrefixes is required (no default list)
-  expect(() => api.checkOldPathsAbsent(withoutExcluded)).toThrow();
-});
+  it.fails("U-PLACEGUARD-021: exclusions come only from the caller", async () => {
+    const api = await load();
+    const files = { ...CLEAN, "docs/archive/a.md": "old lib/x\n", "docs/b2.md": "old lib/x\n" };
+    const withExcl = run(api, files, { excluded: ["docs/archive/"] });
+    expect(withExcl.referenceFailures.map((f) => f.path)).toEqual(["docs/b2.md"]);
+    const none = run(api, files, { excluded: [] });
+    expect(none.referenceFailures.map((f) => f.path).sort()).toEqual([
+      "docs/archive/a.md",
+      "docs/b2.md",
+    ]);
+    const withoutExcluded = { moveTable: TABLE, tree: tree(CLEAN), keepOccurrences: [] };
+    // @ts-expect-error excludedPrefixes is required (no default list)
+    expect(() => api.checkOldPathsAbsent(withoutExcluded)).toThrow();
+  });
 
-it.fails("U-PLACEGUARD-022: keep matches only on both path and text", async () => {
-  const api = await load();
-  const files = { ...CLEAN, "docs/design/x.md": "lib/x", "docs/design/y.md": "lib/x" };
-  const keep = [
-    { path: "docs/design/x.md", text: "lib/x" },
-    { path: "docs/design/y.md", text: "lib/other" },
-    { path: "docs/other.md", text: "lib/x" },
-  ];
-  const r = run(api, files, { keep });
-  expect(r.referenceFailures.map((f) => f.path)).toEqual(["docs/design/y.md"]);
-});
+  it.fails("U-PLACEGUARD-022: keep matches only on both path and text", async () => {
+    const api = await load();
+    const files = { ...CLEAN, "docs/design/x.md": "lib/x", "docs/design/y.md": "lib/x" };
+    const keep = [
+      { path: "docs/design/x.md", text: "lib/x" },
+      { path: "docs/design/y.md", text: "lib/other" },
+      { path: "docs/other.md", text: "lib/x" },
+    ];
+    const r = run(api, files, { keep });
+    expect(r.referenceFailures.map((f) => f.path)).toEqual(["docs/design/y.md"]);
+  });
 
-it.fails("U-PLACEGUARD-023: an occurrence inside the move target is not a leftover", async () => {
-  const api = await load();
-  const table = moveTable([{ from: "src/a", to: "product/engine/src/a", kind: "dir" }]);
-  const files = {
-    "product/engine/src/a/x.ts": 'import "product/engine/src/a/z";\n',
-    "docs/y.md": "bare src/a/y.ts\n",
-  };
-  const r = run(api, files, { table });
-  expect(r.referenceFailures.map((f) => f.path)).toEqual(["docs/y.md"]);
-});
+  it.fails("U-PLACEGUARD-023: an occurrence inside the move target is not a leftover", async () => {
+    const api = await load();
+    const table = moveTable([{ from: "src/a", to: "product/engine/src/a", kind: "dir" }]);
+    const files = {
+      "product/engine/src/a/x.ts": 'import "product/engine/src/a/z";\n',
+      "docs/y.md": "bare src/a/y.ts\n",
+    };
+    const r = run(api, files, { table });
+    expect(r.referenceFailures.map((f) => f.path)).toEqual(["docs/y.md"]);
+  });
 
-it.fails("U-PLACEGUARD-024: reads only the tree port (import-graph independence is checked in the Green PR)", async () => {
-  const api = await load();
-  const r = run(api, { ...CLEAN, "bin.dat": null });
-  expect(r.ok).toBe(true);
+  it.fails("U-PLACEGUARD-024: reads only the tree port (import-graph independence is checked in the Green PR)", async () => {
+    const api = await load();
+    const r = run(api, { ...CLEAN, "bin.dat": null });
+    expect(r.ok).toBe(true);
+  });
 });
-})
