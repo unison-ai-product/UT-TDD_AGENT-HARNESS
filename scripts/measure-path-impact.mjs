@@ -11,14 +11,13 @@
  * 2235_PATH_IMPACT_MEASUREMENT.md
  */
 import "../src/runtime/windows-hide.ts";
-import { createHash } from "node:crypto";
 import { Buffer } from "node:buffer";
 import { execFileSync } from "node:child_process";
-import { dirname, isAbsolute, resolve } from "node:path";
+import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { listTreeFiles, readBlobs } from "../src/restructure/git-tree.ts";
 import { classifyReferenceContext, scanReferences } from "../src/restructure/reference-scan.ts";
-import { validateMoveTable } from "../src/restructure/move-table-validation.ts";
+import { loadMoveTableInput, MoveTableInputError } from "../src/restructure/move-table-input.ts";
 
 const HISTORICAL_BASELINE = "d6f895e6f87d76bdc859bf5acc67a689a8976074";
 const TEXT = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
@@ -35,10 +34,6 @@ class ContractInputError extends Error {
     this.reason = reason;
     this.details = details;
   }
-}
-
-function tableInvalid(message, details = {}) {
-  return new ContractInputError(message, "table_invalid", details);
 }
 
 function git(repo, args) {
@@ -74,23 +69,6 @@ function requireCommit(repo, commit, label) {
     execFileSync("git", ["cat-file", "-e", `${commit}^{commit}`], { cwd: repo, stdio: "ignore", windowsHide: true });
   } catch {
     throw new ContractInputError(`${label} is not an available commit object`);
-  }
-}
-
-function validateGitPrerequisites(repo, baseCommit) {
-  const versionText = execFileSync("git", ["--version"], { cwd: repo, encoding: "utf8", windowsHide: true });
-  const version = versionText.match(/git version (\d+)\.(\d+)\.(\d+)/);
-  if (!version || Number(version[1]) < 2 || (Number(version[1]) === 2 && Number(version[2]) < 40)) {
-    throw new ContractInputError("Git 2.40 or newer is required");
-  }
-  try {
-    execFileSync("git", ["merge-base", "--is-ancestor", baseCommit, "origin/main"], {
-      cwd: repo,
-      stdio: "ignore",
-      windowsHide: true,
-    });
-  } catch {
-    throw new ContractInputError("base_commit must be an ancestor of origin/main");
   }
 }
 
@@ -216,33 +194,6 @@ export function measureSourceReferences(repo, baseCommit, { includeOccurrences =
   };
 }
 
-function treeBlob(repo, commit, path) {
-  if (
-    isAbsolute(path) ||
-    path.includes("\\") ||
-    path.split("/").some((part) => part === ".." || part === "." || part === "")
-  ) {
-    throw tableInvalid("--move-table must be a normalized repository-relative POSIX path");
-  }
-  const entry = listTreeFiles(repo, commit).find((candidate) => candidate.path === path && candidate.type === "blob");
-  if (!entry) throw tableInvalid(`move table is not a tracked blob at ${commit}: ${path}`);
-  return { entry, bytes: readBlobs(repo, [entry]).get(entry.oid) };
-}
-
-function parseJsonBytes(bytes, label) {
-  let decoded;
-  try {
-    decoded = TEXT.decode(bytes);
-  } catch {
-    throw new ContractInputError(`${label} is not UTF-8`);
-  }
-  try {
-    return JSON.parse(decoded);
-  } catch (error) {
-    throw new ContractInputError(`${label} is invalid JSON: ${error instanceof Error ? error.message : String(error)}`);
-  }
-}
-
 function isOverlapping(left, right) {
   return left.file === right.file && left.offset < right.end && right.offset < left.end;
 }
@@ -282,68 +233,23 @@ function compactSourceMeasurement(sourceMeasurement) {
 }
 
 async function measureFull(repo, baseCommit, codemodCommit, moveTablePath, expectedMoveTableSha256) {
-  const moveTableRoot = dirname(moveTablePath).replaceAll("\\", "/");
-  if (moveTableRoot !== "docs/governance/candidates/v4-roadmap/migration") {
-    throw tableInvalid("move table must be under docs/governance/candidates/v4-roadmap/migration");
-  }
-  const { bytes } = treeBlob(repo, codemodCommit, moveTablePath);
-  if (!bytes) throw new ContractInputError("move table blob is unavailable");
-  const tableSha256 = createHash("sha256").update(bytes).digest("hex");
-  if (tableSha256 !== expectedMoveTableSha256) {
-    throw tableInvalid("move table sha256 does not match --move-table-sha256", {
-      actual_move_table_sha256: tableSha256,
-      expected_move_table_sha256: expectedMoveTableSha256,
-    });
-  }
-  let moveTable;
+  let loaded;
   try {
-    moveTable = parseJsonBytes(bytes, "move table");
-  } catch (error) {
-    throw tableInvalid(error instanceof Error ? error.message : String(error), {
-      actual_move_table_sha256: tableSha256,
+    loaded = loadMoveTableInput({
+      repo,
+      baseCommit,
+      codemodCommit,
+      moveTablePath,
+      expectedSha256: expectedMoveTableSha256,
     });
+  } catch (error) {
+    if (error instanceof MoveTableInputError) {
+      throw new ContractInputError(error.message, error.reason, error.details);
+    }
+    throw error;
   }
-  const invalidMoveTable = (message, details = {}) => tableInvalid(message, {
-    actual_move_table_sha256: tableSha256,
-    ...details,
-  });
-  if (!moveTable || typeof moveTable !== "object" || Array.isArray(moveTable)) {
-    throw invalidMoveTable("move table must be a JSON object");
-  }
-  if (Object.keys(moveTable).sort().join(",") !== "base_commit,moves,schema_version") {
-    throw invalidMoveTable("move table must contain exactly schema_version, base_commit, and moves");
-  }
-  if (typeof moveTable.base_commit !== "string" || moveTable.base_commit !== baseCommit) {
-    throw invalidMoveTable(`move table base_commit ${moveTable.base_commit} does not match selected base ${baseCommit}`);
-  }
-  if (moveTable.schema_version !== 1 || !Array.isArray(moveTable.moves)) {
-    throw invalidMoveTable("move table must have schema_version 1 and a moves array");
-  }
-  if (moveTable.moves.some((move) => !move || typeof move !== "object" || Array.isArray(move) ||
-    Object.keys(move).sort().join(",") !== "from,kind,to" || typeof move.from !== "string" ||
-    typeof move.to !== "string" || (move.kind !== "file" && move.kind !== "dir"))) {
-    throw invalidMoveTable("each move must contain exactly from, to, and kind");
-  }
-  validateGitPrerequisites(repo, baseCommit);
-  const baseTree = listTreeFiles(repo, baseCommit);
-  const violations = validateMoveTable({ baseCommit, moves: moveTable.moves, tree: baseTree, moveTablePath });
-  if (violations.length > 0) {
-    const rules = [...new Set(violations.map((violation) => violation.rule))].sort((left, right) => left - right);
-    throw invalidMoveTable(`move table violates RP rules ${rules.join(",")}`, { rules, violations });
-  }
-  const scan = scanReferences(repo, baseCommit, moveTable.moves);
-  const candidateTree = listTreeFiles(repo, codemodCommit);
-  const sidecarRoot = moveTableRoot;
-  const sidecarEntries = candidateTree.filter((entry) =>
-    entry.type === "blob" &&
-    (sidecarRoot === "." || entry.path.startsWith(`${sidecarRoot}/`)) &&
-    /^issue[0-9]+-move-resolutions-[^/]+\.json$/.test(entry.path.slice(sidecarRoot === "." ? 0 : sidecarRoot.length + 1)),
-  );
-  const sidecarBlobs = readBlobs(repo, sidecarEntries);
-  const tables = sidecarEntries.map((entry) => ({ path: entry.path, bytes: sidecarBlobs.get(entry.oid) }));
-  if (tables.some((table) => !table.bytes)) throw new Error("could not read all candidate resolution tables");
-  const { selectResolutionTable } = await import("../src/restructure/resolution-selection.ts");
-  const selection = selectResolutionTable({ moveTableSha256: tableSha256, tables });
+  const { moveTableSha256: tableSha256, baseTree, moves, resolutionTables: tables, selection } = loaded;
+  const scan = scanReferences(repo, baseCommit, moves);
   const selectedEntries = selection.ok ? (selection.table?.entries ?? []) : [];
   const neededBlobIds = new Set([
     ...scan.hits.map((hit) => hit.blob),
@@ -424,12 +330,12 @@ export async function runMeasurement(args = process.argv.slice(2)) {
     throw new ContractInputError("full scan requires explicit --base-commit, --move-table, --move-table-sha256, and --codemod-commit values");
   }
   const baseCommit = selectedBase(repo, options.base_commit);
-  requireCommit(repo, baseCommit, "base_commit");
-  if (!wantsFullScan) return metricsReport(repo, baseCommit);
-  const codemodCommit = fullCommit(options.codemod_commit, "--codemod-commit");
-  requireCommit(repo, codemodCommit, "codemod commit");
+  if (!wantsFullScan) {
+    requireCommit(repo, baseCommit, "base_commit");
+    return metricsReport(repo, baseCommit);
+  }
+  const codemodCommit = options.codemod_commit;
   if (!options.move_table) throw new ContractInputError("full scan requires --move-table");
-  if (!/^[0-9a-f]{64}$/.test(options.move_table_sha256)) throw tableInvalid("--move-table-sha256 must be 64 lowercase hexadecimal characters");
   const report = await measureFull(repo, baseCommit, codemodCommit, options.move_table, options.move_table_sha256);
   return report;
 }
