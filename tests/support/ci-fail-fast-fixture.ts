@@ -328,7 +328,7 @@ export function clone(parsed: Workflow): Workflow {
   return JSON.parse(JSON.stringify(parsed)) as Workflow;
 }
 const NEEDS_IF = ex(
-  "always() && (github.event_name != 'pull_request' || (needs.harness-check-pr-discipline.result == 'success' && needs.harness-check-static.result == 'success'))",
+  "!cancelled() && (github.event_name != 'pull_request' || (needs.harness-check-pr-discipline.result == 'success' && needs.harness-check-static.result == 'success'))",
 );
 export function installNeedsMethod(parsed: Workflow): Workflow {
   const wf = clone(parsed);

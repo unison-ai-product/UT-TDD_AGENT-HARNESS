@@ -187,9 +187,9 @@ source の `product/` → Pack repo → asset → consumer とこの repo の ro
 - **未知の種類**: governed root (`product/`、`dev/`、それと移行期間中の `src/`、`docs/`、`tests/`、`scripts/`) の中で、どのルールにも当たらない新しいファイルは置けない。先に registry へルールを足す。scratchpad、`.ut-tdd/`、ignore 対象は governed root に含めない。
 - **例外**: 新しい機構は作らない。foreign-edit override と同じ、理由が必須の one-shot marker (`.ut-tdd/state/placement-override`) を再利用する。使うと消費され、監査ログ `.ut-tdd/logs/placement-overrides.jsonl` に残る。
 
-### §4.1 移動表 (move table) — 草案
+### §4.1 移動表 (move table)
 
-> **草案 (2026-12-04)。凍結は 2026-12-07 (月) の予定。** 本節は review の依頼のための草案であり、凍結までは変わりうる。凍結は本節の review の結果を受けて、別の改訂で行う (PO 決定 C'、Issue #2196)。
+> **凍結 (2026-12-07、Issue #2234)。** 2026-12-04 の草案 (PR #2244) を、本改訂で凍結する (PO 決定 C'、Issue #2196)。凍結は、本改訂が非著者 family の review を通って `main` に merge された時点で成立する。凍結の対象は、形式 (`schema_version: 1`)、直列化、検証の規則 1〜7、表に書かないもの、層番号の扱い、切り替えの commit の列、表に無い path、凍結の規則、期待 tree とリハーサルの成功の定義である。本節を変えるときは、対のテスト設計と組で改訂し、非著者 family の review を通す (下の「形式の変更」)。④-1 で使う本番の表は、まだ凍結していない (下の「凍結した表の一覧」)。
 
 移動表は、§8 段階 3 の構造の切り替えで「どの path をどこへ動かすか」を列挙した表である。codemod はこの表を読み、`git mv` と参照の書き換えを行う。本節は、v4 roadmap の工程 ④ の計画候補 (`docs/governance/candidates/v4-roadmap/workstreams/06_RESTRUCTURE_AND_REVERSE_REFACTOR.md`、以下 06) の §7 の手順 1 (RP の改訂) のうち、移動表の部分を先に定める (Issue #2196、canary.15 の出口「再編のリハーサル」)。
 
@@ -214,6 +214,50 @@ source の `product/` → Pack repo → asset → consumer とこの repo の ro
 
 - 上の 3 つの key 以外を最上位に置かない。`moves` の各要素も `from` / `to` / `kind` の 3 つだけとする。書き換えの範囲 (どの file のどの参照を書き換えるか) は表に持たせず、codemod の設計文書が定める。
 - `schema_version` は形式を変えたときだけ上げる。中身 (`moves` や `base_commit`) の変更では上げない。
+- **直列化**: 表の file のバイト列は次の 1 通りに決める。registry から生成する表も、手で書く表も同じである。digest (下の「凍結の規則」) を再現できるようにするためである。
+  - 文字コードは UTF-8 (BOM なし)、改行は LF、字下げは空白 2 つ、file の末尾は改行 1 つで終える。
+  - 最上位の key は `schema_version`・`base_commit`・`moves` の順、move の key は `from`・`to`・`kind` の順に並べる。`moves` の並びは規則 6 の順とする。
+  - 結果は `JSON.stringify(table, null, 2) + "\n"` (key を上の順で入れた object に対して) と同じバイト列になる。例示の表 (下の「置き場」) はこの形である。
+
+**表に書かないもの** (Issue #2234 の受入条件 1 の「区分」「除外・削除の表し方」)
+
+- **区分** (§4 の path ルールの system / parts / dev / tool-root) は列に持たない。区分は `to` から registry の path ルールで導く値であり、表に書くと registry と表の 2 か所に同じ事実ができて drift する。代わりに、すべての move の `to` が registry の path ルールにちょうど 1 つ当たることを検査する (L9 の CANDIDATE-PLACE-016)。registry が実装されるまでは、この検査を実行できない。
+- **除外**: 表は許可の一覧 (allowlist) ではない。表に無い path は動かさず、その場に残る (下の「表に無い path」)。参照の書き換えから除く領域は表では表さず、codemod の設計文書 (`docs/design/harness/L6-function-design/restructure-codemod.md` §4) が定める。
+- **削除**: 表は削除を表さない。`kind` は `file` と `dir` だけで、`delete` などは規則違反として拒否する。移動だけの表なら、「file の内容の集合は、移動の前後で、書き換えた参照を除いて変わらない」と機械で確かめられる。削除を混ぜると、この性質が崩れる。削除は、`base_commit` より前に、振る舞いを変えない別の commit で行う (下の「切り替えの commit の列」)。`kind: dir` の move は、規則 3 によりその下で追跡されているすべての file を運ぶ。移動する dir の下にある削除予定の file を、表で除くことはできない。
+- **統合** (N 個の file または dir を 1 つにまとめる変更) も表さない。統合は移動でも削除でもないので、削除と同じく `base_commit` より前に、別の commit で済ませる。
+- **file の中身の変更** (frontmatter の `layer`・`executed_at_layer`、表示名の層番号など) も表さない。表が動かすのは path だけで、参照の書き換えの範囲は codemod の設計文書が定める (下の「層番号の扱い」)。
+
+**層番号の扱い** (Issue #2234 の受入条件 1 の「L8 / L9 のような意味が入れ替わる層の個別定義」)
+
+- 層番号の対応は、Issue #1791 で凍結した対応表 (`docs/governance/candidates/ut-tdd-concept-v4-requirements.md` の「層番号の旧→新対応表」) が正本である。表はその対応を写すだけで、自前で定義しない。
+- 表は層番号の算術 (「L8 を一律に L9 へ」のような置換) を表さない。層番号が変わる file と dir は、1 件ずつ move の行に書く。`to` は対応表の行から写す。v3.1 の L8 (結合テスト) は v4 の L9 へ移り、v4 の L8 (as-built) は新設である。このように番号と意味が入れ替わる層があるので、算術にすると取り違える。
+- oracle ID と test ID は、不透明な識別子として据え置く (#1791)。表は path だけを持ち、ID を持たない。
+- **連鎖・入れ替え・合流は表せない**: ある move の `to` が別の move の `from` と同じ (連鎖・入れ替え)、または 2 つの move の `to` が同じ (合流。例: v3.1 の L11 と L12 の file が v4 の L12 の同じ名前へ移る) 表は、規則 4・5 で不合格になる。一時的な名前を経由する 2 段の move は、1 つの表の中では作らない。不合格になったときの出口は次の 2 つのどちらかである。
+  1. `to` の名前を変えて衝突を避けた新しい表を作る。
+  2. 表を 2 つに分け、1 つ目の表で作った exact head を merge した commit を、2 つ目の表の `base_commit` にする。2 つの表は、それぞれ凍結してから順に実行する。
+- 連鎖・入れ替え・合流が無いことは、手で数えた件数ではなく、本番の `base_commit` で規則 1〜7 の検証が判定する。
+
+**切り替えの commit の列**
+
+§8 段階 3 と §9 判断 5 の「同じ切り替え」は、1 つの commit ではなく、次の commit の列を指す。
+
+1. **前処理**: 削除、統合、区切りごとの文字列で組み立てた参照を 1 つの文字列にまとめる変更 (codemod の設計文書 §7) を、振る舞いを変えない commit で行い、通常の review を経て `main` に merge する。その merge commit 以降の commit を `base_commit` にする。
+2. **移動**: codemod が、凍結した表から exact head を作る。期待 tree の一致を確かめるのは、この commit だけである。
+3. **中身の振り直し**: 層番号が変わった file の中身 (frontmatter の `layer`・`executed_at_layer`、表示名) を、FR-069 に従って直す。codemod の出力ではないので、tree hash の照合の対象にはせず、通常の review を経る。
+
+Green の要件は次のとおりとする。
+
+- 2 の exact head は、下の「期待 tree とリハーサルの成功の定義」の 1〜4 を満たす。
+- ただし、file 名の層番号と frontmatter の層を照合する検査 (`src/lint/test-design-naming.ts`、doctor の `test-design-naming`) は、2 では層番号が変わる move の `to` の file について新しい違反を出す。2 では、この検査に限り、新しい違反の対象が「層番号が変わる move の `to` (dir の move ならその下の file)」と一致することを確かめ、件数と一覧を実行の記録に残す。
+- 3 の head では、この違反が 0 件で、harness-check の全体が Green である。
+- codemod の設計文書 (`restructure-codemod.md`) §9 の独立した参照検査の 4 (doctor で `base_commit` に無かった error が出ない) は、この例外をまだ含まない。層番号が変わる move を含む表を実行する前に、§9 の 4 をこの例外に合わせて改訂する (Issue #2237)。
+- 層番号が変わる move を含まない表 (例示のリハーサルの表など) では、2 の時点で上の例外は生じない。
+
+**表に無い path** (Issue #2234 の受入条件 4)
+
+- 表に無い path は動かさない。切り替えの後に旧 governed root (`src/`・`docs/`・`tests/`・`scripts/`) に残った file は、新しく作られた file ではないので、§4 の「未知の種類」(新しい file の書き込みを止める規則) には当たらない。§6 の patrol が `misplaced` として報告する (報告だけ)。
+- 切り替えと同じ commit の列で、registry の旧 governed root のルールを外す (§8 の「registry のルールは、段階 3 で目標の構造へ切り替える」)。外さないと、切り替えの前に作られた PR が旧 root へ新しい file を足しても、conflict なしで merge できてしまう。ルールを外せば、旧 root への新しい file は §4 の未知の種類として止まる。
+- patrol が報告した `misplaced` は、④ の受入 (UTV4-AC-083 の「旧 path が残らない」) の前に、0 件にするか、残す理由と担当を書いた Issue にする。報告を放置すると恒久化するためである。
 
 **検証の規則** (表が正しいと言える条件。codemod は実行の前にこれを確かめ、1 つでも外れたら何も動かさずに失敗する)
 
@@ -236,13 +280,26 @@ source の `product/` → Pack repo → asset → consumer とこの repo の ro
 - 暫定の表は `docs/governance/candidates/v4-roadmap/migration/` に置く (v4 roadmap の移行の証跡 JSON の既存の置き場。新しいディレクトリは作らない)。
 - file 名は `issue<番号>-move-table-<用途>.json` とし、用途を名前に必ず含める。canary.15 の再編のリハーサルの表は `issue2196-move-table-rehearsal-canary15.json` である。06 §3.3 の「B で凍結済みの移動表」(④-1 の切り替えで使う本番の表) と取り違えないため、`move-table.json` のような用途の無い名前にしない。
 - 表の file は `base_commit` より後の commit に置いてよい。期待 tree (下の「期待 tree」) に表の file は含まれない。
-- 草案の段階の表は例示用の最小限 (2 件) とする。`kind: dir` の例として `docs/templates/prompts` → `product/parts/templates/prompts`、`kind: file` の例として `docs/templates/state/vmodel.json` → `product/parts/templates/state/vmodel.json` を置く。どちらも移動先が §3.1 の tree (`product/parts/templates/prompts/`・`state/`) から一意に決まり、層ディレクトリの名前と `docs/templates/vmodel/` (§3.5 で廃止) に触れない。参照は `src/`・`tests/`・設計文書にあり、§4.1 末尾の 3 つの論点 (書き換えから除く領域、`artifactPrefix`、区切りごとの文字列) をすべて含む。
+- リハーサルの表は最小限 (2 件) とする。`kind: dir` の例として `docs/templates/prompts` → `product/parts/templates/prompts`、`kind: file` の例として `docs/templates/state/vmodel.json` → `product/parts/templates/state/vmodel.json` を置く。どちらも移動先が §3.1 の tree (`product/parts/templates/prompts/`・`state/`) から一意に決まり、層ディレクトリの名前と `docs/templates/vmodel/` (§3.5 で廃止) に触れない。参照は `src/`・`tests/`・設計文書にあり、§4.1 末尾の 3 つの論点 (書き換えから除く領域、`artifactPrefix`、区切りごとの文字列) をすべて含む。
 
 **凍結の規則**
 
-- 表は、非著者 family の review を通って `main` に merge された時点で凍結する。凍結した表は書き換えない。`moves` か `base_commit` を変えるときは、用途の名前を変えた新しい file を作る (例: `...-rehearsal-canary15-r2.json`)。古い file は削除せず、どの file を使ったかを実行の記録に残す。
-- 草案の段階 (本節が凍結されるまで) に merge された表は、例示であり凍結していない。凍結の前に中身を差し替えてよい。
+- 表は、非著者 family の review を通って `main` に merge され、下の「凍結した表の一覧」に版と digest を載せた時点で凍結する。凍結した表は書き換えない。`moves` か `base_commit` を変えるときは、用途の名前を変えた新しい file を作り (例: `...-rehearsal-canary15-r2.json`)、一覧に行を足す。これが表の版上げである。古い file は削除せず、どの file を使ったかを実行の記録に残す。
+- **digest** は、表の file の git blob のバイト列の sha256 (小文字 16 進 64 桁) とする。`git cat-file blob <commit>:<path> | sha256sum` で求める。working tree の file から求めない (Windows の checkout では改行が変わりうるため)。
 - 実行の記録には、表の file の path と sha256、`base_commit`、codemod を実行した commit の SHA の 3 つを必ず残す。参照の書き換えの範囲は表に無いので、期待 tree は (`base_commit`、表の sha256、codemod の commit) の 3 つで決まる。どれか 1 つでも欠けると、期待 tree を再現できない。
+
+**凍結した表の一覧**
+
+| 版 (表の file) | digest (git blob の sha256) | `base_commit` | 用途 | 凍結 |
+|---|---|---|---|---|
+| `docs/governance/candidates/v4-roadmap/migration/issue2196-move-table-rehearsal-canary15.json` | `5326d96660f1bd51c36f330e5ea7e2d68ee38525c2932c4033fa17b6261be0ca` | `0394be4a254cbdc4ce10d9463a26455aac07b34a` | 工程 ④ の凍結の入口条件である再編のリハーサル (README の版2.14) の入力 | 2026-12-07 (merge は PR #2244、`5d0df3841a6163d904aa4b8af219dc6695d26264`。一覧への記載は Issue #2234) |
+
+- ④-1 の切り替えで使う本番の表は、まだ凍結していない。registry (`src/schema/file-placement.ts`、Issue #2234 の受入条件 2) の実装と、影響範囲を測る再現 script (Issue #2235) の計測の後に、registry から生成し、review を経て上の一覧に行を足して凍結する。
+
+**形式の変更**
+
+- 形式 (表の key、`kind` の値、直列化、検証の規則) を変えるときは、`schema_version` を上げる。本節と対のテスト設計 (L9 の CANDIDATE-PLACE-012〜017) を組で改訂し、非著者 family の review を通す。codemod の設計文書 (`restructure-codemod.md`) も同じ時期に改訂する。
+- codemod と検証は、本節に定めた `schema_version` だけを受け付け、それ以外の値の表は何も動かさずに失敗する。凍結済みの表は、その表の `schema_version` のまま残す。
 
 **期待 tree とリハーサルの成功の定義** (06 §3.3 の検証方式を、canary.15 のリハーサルに当てはめたもの)
 
@@ -253,7 +310,7 @@ source の `product/` → Pack repo → asset → consumer とこの repo の ro
 
 1〜4 がすべて成り立ったときだけ「成功」と記録する。2 と 3 だけが成り立ったときは「部分成功」と記録し、「成功」と書かない。
 
-**codemod の設計文書に委ねる事項** (表の形式では決めない。codemod の担当と合意してから実行する)
+**codemod の設計文書に委ねる事項** (表の形式では決めない。`docs/design/harness/L6-function-design/restructure-codemod.md` が決める。PR #2254)
 
 - 書き換えから除く領域。少なくとも `docs/archive/`、`.ut-tdd/audit/`、`docs/governance/candidates/v4-roadmap/migration/` の証跡 JSON (過去の時点の記録であり、書き換えると記録が変わる)。
 - repo の中の置き場ではなく、consumer や Pack に届く path を表す文字列を書き換えない規則。例: `src/setup/authoring-template-inventory.ts` の `artifactPrefix` は、`sourcePrefix` と同じ `docs/templates/...` という値だが、consumer の導入先の path を表す。
@@ -326,8 +383,15 @@ advisor: `claude-fable-5` (design、2026-10-07)。前提は repo で実測した
 3. **registry は単独の新しい JSON にしない。** 既存の catalog を参照し、新しいルールだけを自前で定義する。既存 catalog の合成だけにすると、どれか 1 つの変更で置き場所が黙って変わる。単独の JSON にすると、4 つ目の正本ができて既存の catalog と drift する。
 4. **未知の種類を止めるのは governed root の中だけにする。** 全域で fail-close にすると、作業中の scratch や新しい文書種で初日から止まる。
 5. **構造の切り替えは、v4 の層の切り替えと同時に行う。** テンプレートの移動、`vmodel/` の廃止、層の番号の付け替えは、触るファイル (`loadTemplates`、`build-node.mjs`、Pack inventory、テスト、catalog) がほぼ同じだからである。
-6. **(草案、凍結は 2026-12-07 の予定) 移動表 (§4.1) の正本は registry とし、JSON は registry から生成する交換形式にする。registry より前の表は、用途を名前に含めた暫定物とする。** (advisor: `claude-fable-5-2`、design、2026-12-04、Issue #2196。前提は HEAD `0394be4a2` で実測した)
+6. **(2026-12-04 に草案、2026-12-07 に凍結、Issue #2234) 移動表 (§4.1) の正本は registry とし、JSON は registry から生成する交換形式にする。registry より前の表は、用途を名前に含めた暫定物とする。** (advisor: `claude-fable-5-2`、design、2026-12-04、Issue #2196。前提は HEAD `0394be4a2` で実測した)
    - 「registry ができるまで JSON を正本にし、後で registry が JSON を読み込む」案は採らない。§4 の「生の JSON にはしない」と、判断 3 の「4 つ目の正本を作らない」の両方に反する。
    - 表に書き換えの範囲を持たせない (#2196 で形式を固定済み)。そのため期待 tree は表だけでは決まらず、`base_commit`・表の sha256・codemod の commit の 3 つで決まる。3 つを実行の記録に残す。
    - 期待 tree の一致は、exact head を作った実行と別の clean checkout で確かめる。同じ実行の再実行で得た一致は自明であり、証拠にならない。
    - リハーサルの表は、`docs/templates` 全体を動かさない。§3.5 は `docs/templates/vmodel/` を「廃止」とするので、全体の dir move は vmodel を運んでしまい、目標の構造と食い違う。移動先が §3.1 の tree から一意に決まり、層ディレクトリの名前 (対応表は #1791 で凍結済み) に触れないものだけを選ぶ。
+7. **移動表は移動だけを表し、`schema_version: 1` の形式のまま凍結する。削除・統合・区分・中身の振り直しは表に持たせない。** (advisor: `claude-fable-5-2`、design、2026-12-07、Issue #2234。前提は HEAD `6ea8a973c` で実測した。advisor の判定は「条件つきで採る」で、条件の 4 つを §4.1 に取り込んだ)
+   - 削除 (`kind: delete`、`schema_version: 2`) は採らない。移動だけの表なら、内容の集合が移動の前後で変わらないことを機械で確かめられる。削除を足すとこの性質が崩れ、codemod の契約 (PR #2254) と実装中の #2235 / #2237 も改訂が要る。削除と統合は、`base_commit` より前の振る舞いを変えない commit で行う。`kind: dir` の move は配下を全部運ぶので、切り替えの後に回すと、消す物の参照まで codemod が書き換えることになる。
+   - 区分は `to` から registry で導く値なので、列にしない (判断 3 と同じ理由)。代わりに、`to` が registry のルールにちょうど 1 つ当たることを検査する。
+   - 層番号は行ごとに明示し、連鎖・入れ替え・合流は不合格で止める。出口は、`to` を変えた新しい表か、`base_commit` の違う 2 つの表を順に凍結することである。実測: `docs/test-design/harness` の右腕の file (L8 1 本、L9 3 本、L10 1 本、L12 3 本、L11 0 本) を対応表どおりに動かすと、連鎖も合流も 0 件である。ただし測ったのはこの範囲だけなので、根拠にはせず、本番の `base_commit` で検証の規則が判定する。
+   - path だけを動かすと、`executed_at_layer` が file 名の層と食い違い、doctor の `test-design-naming` が新しい違反を出す (`src/lint/test-design-naming.ts:87` の照合。実行はしていない)。そのため、「同じ切り替え」を commit の列 (前処理 → 移動 → 中身の振り直し) と定め、移動の commit でだけ、この検査の新しい違反を表から導ける範囲に限って許す。
+   - digest は git blob 基準とし、直列化を 1 通りに決める。registry から生成する表の digest を再現できるようにするためである。
+   - Issue #2234 の「凍結は #2235 の後」は、④-1 の本番の表の凍結を指すと読む。形式とリハーサルの表は、#2235 を待たずに凍結する。

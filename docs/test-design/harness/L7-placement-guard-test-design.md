@@ -1,0 +1,98 @@
+---
+title: "L7 置き場の guard・ずれの報告・旧 path の不在検査・新 path の設計保護のテスト設計"
+layer: L7
+executed_at_layer: L7
+artifact_type: test_design
+pair_artifact: docs/design/harness/L6-function-design/placement-guard.md
+status: confirmed
+updated: 2026-12-07
+issue: 2339
+---
+
+# 置き場の guard・ずれの報告・旧 path の不在検査・新 path の設計保護のテスト設計 (Issue #2339)
+
+状態: pair-freeze (2026-12-07、Issue #2339)。対の L6 と組で凍結する。oracle の刺激と期待結果は凍結したが、実装済み・Green・confirmed oracle とは扱わない。`CANDIDATE-U-PLACEGUARD-*` の番号は、Red の PR の最初の commit で `U-PLACEGUARD-*` に昇格し、Red を先に記録する。番号は昇格の前後で変えない (候補の番号と同じ数字を使う)。
+
+対になる設計文書は `docs/design/harness/L6-function-design/placement-guard.md` (§2 (a) 置き場の guard、§3 (b) ずれの報告、§4 (d) 旧 path の不在、§5 (f) 新 path の設計保護、§8 関数契約)。対応する受入は `docs/governance/candidates/ut-tdd-concept-v4-acceptance.md` の UTV4-AC-083 の (a)(b)(d)(f) である。(c) 版上げ・(e) rollback・(g) 再編後の構成は本書の範囲外 (canary.16 の受入) である。
+
+## 1. fixture とテストレベル
+
+- registry は fake の `PlacementRegistryPort` で与える。fake は `classify(path)` を表で返し、`unplaced` のときの `suggestedPaths` を持つ。実 registry (`src/schema/file-placement.ts`) には依存しない (registry の実装は別の Issue)。置き場所の表を test の中で第 2 の正本として増やさず、fixture は 1 つの定数に集める。
+- 移動表は RP §4.1 の形 (`schema_version: 1`、`from` / `to` / `kind`) の fixture を使う。path は仮の値 (`lib/` → `core/` など) で、実 repo の path を固定しない。切り替えの PR は本番の移動表を渡して同じ test を実行する。
+- (f) の拒否の確認は、temp の実 git repository (`tests/design-protection-repository-contract.test.ts` の `initRepo` と同じ作り方) で `checkDesignProtection` を呼ぶ。`src/github/design-protection.ts` の定数と判定本体は変えない。
+- 期待値は test 側で fixture の内容から独立に組み立てる。実装の関数から期待値を作らない。
+- 各 oracle は、他の入力を正しく保った単独の変異で検証する。決定性の case は同じ入力を 2 回実行して結果を比べる。
+
+## 2. (a) 置き場の guard
+
+`evaluatePlacementWrite` / `evaluatePlacementWrites` (L6 §2)。
+
+| Oracle ID | 刺激 | 期待結果 (観測可能) |
+|---|---|---|
+| CANDIDATE-U-PLACEGUARD-001 (a: 未登録の置き場の拒否) | fake registry が `docs/scratch-notes/x.md` を `unplaced` (`suggestedPaths = ["docs/design/harness/x.md"]`) と返す。`targetExists=false`、`overrideReason=null` で評価する | `decision = deny`、`reason = unplaced`。`message` が対象 path `docs/scratch-notes/x.md` を含む。`updatedInput` に当たる書き換え先のフィールドが結果に無い |
+| CANDIDATE-U-PLACEGUARD-002 (a: 正しい path を示す) | (i) `suggestedPaths` が 2 件 (`a/x.md`、`b/x.md`)。(ii) `suggestedPaths` が 0 件 | (i) `message` が 2 件とも、辞書順で含む。(ii) 候補の path を捏造せず、「registry にルールを足してから書く」旨を含み、override の方法 (理由つき marker) を含む |
+| CANDIDATE-U-PLACEGUARD-003 (a: 既存 file の編集は通す) | 001 と同じ `unplaced` の path で `targetExists=true` | `decision = pass`、`reason = existing-file`。registry の `classify` は呼ばれない (呼び出し回数 0 の fake で観測する) |
+| CANDIDATE-U-PLACEGUARD-004 (a: governed root の外は通す) | `.ut-tdd/state/x.json`、scratchpad、ignore 対象を `outside-governed` と返す fake。`targetExists=false` | `decision = pass`、`reason = outside-governed` |
+| CANDIDATE-U-PLACEGUARD-005 (a: 登録済みの置き場は通す) | registry が `placed` と返す新規 path | `decision = pass`、`reason = placed`。`message` は空 |
+| CANDIDATE-U-PLACEGUARD-006 (a: override は理由が必須) | 001 の入力に `overrideReason` を (i) `"hotfix の一時置き"`、(ii) `""`、(iii) 空白と改行だけ、(iv) `null` で与える | (i) `pass`、`reason = override`。(ii)(iii)(iv) は `deny`、`reason = unplaced`。hook の統合 (tests の fixture repo) では (i) のとき `.ut-tdd/logs/placement-overrides.jsonl` に path と理由が 1 行追記され、marker が消費される (2 回目は deny)。(ii)(iii) のとき追記も消費も起きない |
+| CANDIDATE-U-PLACEGUARD-007 (a: registry の障害は fail-open) | `classify` が例外を投げる fake、`registry` が `undefined` の入力 | `pass`、`reason = registry-unavailable`。例外が外へ出ない。hook の統合では終了コード 0 |
+| CANDIDATE-U-PLACEGUARD-008 (a: 純関数と空の対象) | (i) `targetPath = ""`。(ii) 同じ入力を 2 回。(iii) 評価の前後で入力の object を比べる | (i) `pass`、`reason = no-target`、`classify` は呼ばれない。(ii) 結果が deep equal。(iii) 入力は不変。環境変数 (`UT_TDD_ALLOW_FOREIGN_EDIT` を含む) を変えても結果が変わらない |
+| CANDIDATE-U-PLACEGUARD-009 (a: 複数の対象) | `apply_patch` 形の 3 target (placed 1、unplaced 2) | 全体が `deny`。`message` が unplaced の 2 件とも列挙する (1 件目だけを示さない)。placed の target は列挙されない |
+| CANDIDATE-U-PLACEGUARD-010 (a: 0 件・重複・順序) | (i) target 0 件。(ii) 同じ path の重複 2 件。(iii) 同じ集合を逆の順で与える | (i) `pass`、`reason = no-target`。(ii) 1 件にまとまる。(iii) 結果が deep equal (列挙は path の辞書順) |
+
+## 3. (b) registry とのずれの報告
+
+`reportPlacementDrift` / `checkFilePlacement` (L6 §3)。
+
+| Oracle ID | 刺激 | 期待結果 (観測可能) |
+|---|---|---|
+| CANDIDATE-U-PLACEGUARD-011 (b: ずれの検出) | `trackedFiles` に placed 2 件、unplaced 2 件、outside-governed 1 件を入れる | `findings` は unplaced の 2 件だけで、`kind = misplaced`、path の辞書順。`suggestedPaths` を含む。placed と outside-governed は含まれない |
+| CANDIDATE-U-PLACEGUARD-012 (b: 追跡されない file) | unplaced の path が `trackedFiles` に無い (untracked と ignore 対象を模す)。実 repo の fixture では `git ls-files` を入力に使い、untracked の file を working tree に置く | `findings` が 0 件。報告が `trackedFiles` に無い path を含まない |
+| CANDIDATE-U-PLACEGUARD-013 (b: registry の障害) | `classify` が一部の path で例外を投げる fake | `registryAvailable = false`。例外が外へ出ない。例外の path を「placed」として数えない |
+| CANDIDATE-U-PLACEGUARD-014 (b: 報告するが fail-close にしない) | ずれが 3 件ある `trackedFiles` で `checkFilePlacement` を呼ぶ | `ok = true`。`messages` が `file-placement - warning: misplaced:<path>` を 3 件 (辞書順)、`file-placement - misplaced=3` を 1 行含む。同じ入力から同じ bytes |
+| CANDIDATE-U-PLACEGUARD-015 (b: ずれが無い) | ずれが 0 件 | `ok = true`。`messages` が `file-placement - OK (misplaced=0)` を含み、warning を含まない |
+| CANDIDATE-U-PLACEGUARD-016 (b: doctor の終了コードを変えない) | (i) registry が読めない入力。(ii) doctor の check 登録を通した実行 (`file-placement` の check だけを `--scope` か check 関数の直接呼び出しで実行する。doctor の全 scope を別形式で再起動しない)。ずれのある fixture と、ずれの無い fixture を比べる | (i) `ok = true`、`file-placement - warning: registry-unavailable` を含み、「misplaced=0」の OK を出さない。(ii) 2 つの fixture で check の `ok` が同じで、ずれのある方は warning を含む。check の `ok` はどの入力でも `false` にならない |
+
+## 4. (d) 旧 path の不在と非参照
+
+`checkOldPathsAbsent` (L6 §4)。fixture の tree は fake の `TreeReaderPort` で与える。移動表は `lib/` → `core/` (`kind: dir`) と `lib/x.ts` を含まない別の `kind: file` の move (`tools/a.sh` → `scripts/a.sh`) を 1 件ずつ含む。
+
+| Oracle ID | 刺激 | 期待結果 (観測可能) |
+|---|---|---|
+| CANDIDATE-U-PLACEGUARD-017 (d: file の旧 path の不在) | (i) 移動後の tree。(ii) `tools/a.sh` を残した tree | (i) `absentFailures` が空。(ii) `absentFailures` に `tools/a.sh` (`kind: file`) が 1 件、`ok = false` |
+| CANDIDATE-U-PLACEGUARD-018 (d: dir の旧 path の不在) | (i) `lib/` の下に追跡 file が 0 件の tree。(ii) `lib/old/y.ts` が 1 件残る tree。(iii) `lib/` に似た別の dir (`lib2/y.ts`、`library/y.ts`) だけがある tree | (i)(iii) `absentFailures` が空。(ii) `lib/` (`kind: dir`) が 1 件、`ok = false`。前方一致の誤検知 (`lib2/`) が起きない |
+| CANDIDATE-U-PLACEGUARD-019 (d: 参照が残らない) | tree のどの text blob にも旧 path が無い。移動先 (`core/`、`scripts/a.sh`) の参照だけがある | `ok = true`、`referenceFailures` が空 |
+| CANDIDATE-U-PLACEGUARD-020 (d: path の境界) | 次の形を 1 つずつ別 file に置く。`import "lib/x"`、引用符の中の `"lib/x.ts"`、文末の `lib/.`、`lib/` の直後が path の文字 (`lib/a-b.ts`)、子孫 (`lib/x/y.ts`、`lib\x\y.ts`)。数えない形は、`xlib/x`、`lib2/x`、`lib-b/x`、`libx` を 1 つずつ別 file に置く。単独の `lib` は専用の file 1 つ (内容は `join(root, "lib")` と、行頭から行末までが `lib` だけの行) に置く | 境界で区切られた `lib/x`・`"lib/x.ts"`・`lib/.`・`lib/a-b.ts`・`lib/x/y.ts`・`lib\x\y.ts` は `referenceFailures` に入る (直後の `/` と `\` は子孫の区切りで数える)。**単独の `lib` (前後が path の文字でも `/` `\` でもない) も入る** (L6 §4 と同じ。dir への裸の参照を落とさない)。専用の file の出現は 2 件で、他の file の件数に混ざらない。`xlib/x`・`lib2/x`・`lib-b/x`・`libx` は入らない |
+| CANDIDATE-U-PLACEGUARD-021 (d: 除外は呼び出し側が渡す) | 旧 path を (i) `docs/archive/a.md` (除外に渡す)、(ii) 除外の外の `docs/b.md` に置く。`excludedPrefixes` を (a) `["docs/archive/"]`、(b) `[]` で渡す | (a) (i) は数えず、(ii) だけが `referenceFailures`。(b) (i)(ii) の両方を数える (既定の除外を持たない)。`excludedPrefixes` を省略した呼び出しは型検査で失敗する (`@ts-expect-error` で固定) |
+| CANDIDATE-U-PLACEGUARD-022 (d: keep は完全一致だけ) | 旧 path の出現が 2 件 (`docs/design/x.md` の `lib/x`、`docs/design/y.md` の `lib/x`)。`keepOccurrences` に前者の `{ path, text }` だけを渡す。対照として path だけ一致して text が違う keep、text だけ一致して path が違う keep を渡す | 完全一致した 1 件だけが残存に数えられない。後者の 1 件は `referenceFailures`。path か text の片方だけ一致する keep は効かない |
+| CANDIDATE-U-PLACEGUARD-023 (d: 移動先の出現) | 移動表の 1 件が `src/a` → `product/engine/src/a`。tree の file に `product/engine/src/a/x.ts` の文字列がある。別に裸の `src/a/y.ts` がある | `product/engine/src/a/x.ts` の中の `src/a` は残存に数えない。裸の `src/a/y.ts` は `referenceFailures` に入る |
+| CANDIDATE-U-PLACEGUARD-024 (d: 独立性と working tree) | (i) 実装の import graph を調べる。(ii) `node:fs` の読み取りと `git` の実行を投げて失敗させる環境 (module の mock と `child_process` の差し替え) で、port だけを渡して実行する。(iii) `readText` が `null` (テキストでない blob) を返す file を含める | (i) 走査と書き換えの module (codemod、`scanRestructureReferences` の実装) を import しない。(ii) port だけで完了し、`fs` と `git` の呼び出しが 0 回。working tree と index を読まない。(iii) その file は参照の検査から除かれ、失敗にならない |
+
+## 5. (f) 新 path の設計保護
+
+`derivePostMovePaths` / `checkPostMoveProtectionReady` と、既存の `checkDesignProtection` の組み合わせ (L6 §5)。移動表の fixture は、保護 path と判定 path を動かす仮の表 (`docs/design/` → `spec/design/`、`docs/test-design/` → `spec/test-design/`、`src/` → `product/`、`scripts/` は不動) を使う。
+
+| Oracle ID | 刺激 | 期待結果 (観測可能) |
+|---|---|---|
+| CANDIDATE-U-PLACEGUARD-025 (f: prefix が dir の move と一致) | `current = { implementation: ["src/", "scripts/"], protected: ["docs/design/", "docs/test-design/"] }` に上の移動表を適用する | `{ ok: true, implementation: ["product/", "scripts/"], protected: ["spec/design/", "spec/test-design/"] }` (集合として一致) |
+| CANDIDATE-U-PLACEGUARD-026 (f: prefix が move の子孫) | `protected: ["docs/design/harness/"]` と、`docs/design/` → `spec/design/` の move | `spec/design/harness/` に写る (子孫の部分を保つ) |
+| CANDIDATE-U-PLACEGUARD-027 (f: 触れない prefix と空の移動表) | (i) move が prefix に触れない表。(ii) `moves` が空の表 | (i)(ii) `current` と集合として一致する。`current` の object は変更されない |
+| CANDIDATE-U-PLACEGUARD-028 (f: prefix の一部だけが dir で出る) | `implementation: ["src/"]` と、`src/cli/` → `product/cli/` の move だけの表 | `{ ok: true, implementation: ["product/cli/"] }`。`src/` 自体は P の中に残る move が無いので結果に残さない (残りの file は readiness の条件 3 が検出する) |
+| CANDIDATE-U-PLACEGUARD-029 (f: prefix の中の file が外へ出る) | `protected: ["docs/design/"]` と、`kind: file` の `docs/design/x.md` → `dev/x.md` の move | `prefix_split` (prefix = `docs/design/`) |
+| CANDIDATE-U-PLACEGUARD-030 (f: 決定性) | 同じ入力を 2 回、move の並びを入れ替えた同じ表で 1 回 | 3 回とも集合として一致 (結果の並びは辞書順) |
+| CANDIDATE-U-PLACEGUARD-031 (f: 版上げ後の表との一致) | 025 の導いた値と、`repository-structure.md` §3.1 の 2 つの表を 025 の値に直した文書 (`structureDoc`)、版上げ後の tree の `trackedFiles` (各新 prefix の下に 1 件以上、旧 prefix の下に 0 件) | `ok = true`。表の行の順序を入れ替えた文書でも `ok = true` |
+| CANDIDATE-U-PLACEGUARD-032 (f: 表の不一致と読めない表) | (i) 表を旧 path のまま残した文書。(ii) 表の見出しを変えた文書。(iii) 表の行を 0 件にした文書。(iv) 表に `lib/` を 1 行足した文書 | (i)(iv) `structure_table_mismatch` で、差分の prefix を示す。(ii)(iii) 表を読めないので失敗し、空集合同士の一致にしない |
+| CANDIDATE-U-PLACEGUARD-033 (f: 新 prefix が空) | 新 prefix `spec/design/` の下の追跡 file が 0 件の `trackedFiles` (全部を別の dir へ動かした) | `prefix_empty` (prefix = `spec/design/`)。他の prefix は個別に判定される |
+| CANDIDATE-U-PLACEGUARD-034 (f: 旧 prefix が残る) | 旧 prefix `docs/design/` の下に追跡 file が 1 件残る `trackedFiles` (`oldPrefixes` に渡す) | `old_prefix_populated` (prefix = `docs/design/`) |
+| CANDIDATE-U-PLACEGUARD-035 (f: 変更の無い場合) | 移動表が判定 path と保護 path に触れない (027 (i) の導いた値)。現行の `repository-structure.md` の実 file と実 repo の `git ls-files` | `ok = true`。`oldPrefixes` が空で、旧 prefix の検査は何も失敗しない |
+| CANDIDATE-U-PLACEGUARD-036 (f: 新しい保護 path での設計の編集の拒否) | temp の実 git repository に `product/a.ts`、`spec/design/harness/x.md`、`spec/test-design/harness/y.md` を置く。025 の導いた値を `paths` に渡し、(a) `product/a.ts` と `spec/design/harness/x.md` を M、(b) `product/a.ts` と `spec/test-design/harness/y.md` の削除、(c) `product/a.ts` と `spec/design/harness/x.md` → `dev/x.md` の R | (a) 分類 `implementation`、`ok = false`、違反 `protected-modified` (path = `spec/design/harness/x.md`)。(b) `protected-deleted`。(c) `protected-renamed`。3 件とも別の違反に丸められない |
+| CANDIDATE-U-PLACEGUARD-037 (f: 旧 path の保護の解除と既存 gate の据え置き) | 036 と同じ repository で、同じ `paths` のまま (a) `product/a.ts` と旧 path `docs/design/harness/z.md` (新規) を A、(b) `src/a.ts` の M だけ (旧 prefix の実装 path)。実 repo では `tests/design-protection-repository-contract.test.ts` の U-DPROT-027〜030 を実行する | (a) 旧 path は保護の対象外なので `protected-*` の違反が 0 件 (置き場の誤りは (a) の guard と patrol の責務)。(b) 判定 path の外なので `non-implementation`、`ok = true`。U-DPROT-027〜030 は定数を据え置いたまま Green のまま (本書の実装が定数と判定本体を変えていない) |
+| CANDIDATE-U-PLACEGUARD-038 (f: P の中の改名) | `protected: ["docs/test-design/"]` と、`docs/test-design/harness/L8-a.md` → `docs/test-design/harness/L9-a.md` (`kind: file`)、`docs/test-design/L8` → `docs/test-design/L9` (`kind: dir`) の move | `{ ok: true, protected: ["docs/test-design/"] }` (`prefix_split` にならず、P は変わらない) |
+| CANDIDATE-U-PLACEGUARD-039 (f: 複数の行き先への分割) | `implementation: ["src/"]` と、`src/k` → `product/kernel`、`src/e` → `product/engine`、`src/r` → `dev/release` の `kind: dir` の move | 結果が `product/kernel/`・`product/engine/`・`dev/release/` の 3 つ (集合として一致、P の `src/` は残さない)。部分的な値や `prefix_split` を返さない。move の並びを入れ替えても同じ |
+
+## 6. 検証実行の境界
+
+- 変異の確認: guard の `existing-file` の分岐を外す (003)、`outside-governed` を deny に戻す (004)、空白だけの理由を通す (006)、registry の例外を伝播させる (007)、deny の文面から候補を落とす (002)、複数 target の 1 件目で止める (009)、drift check を `ok: false` にする (014)、untracked を入力に含める (012)、除外の既定値を持たせる (021)、keep を path だけで照合する (022)、dir の前方一致を `lib2/` に広げる (018)、移動先の出現を残存に数える (023)、`kind: file` が P の外へ出る move で `prefix_split` を返さない (029)、P の中の改名を失敗にする (038)、分割の行き先を 1 つに絞る (039)、表を読めないとき空集合を返す (032)、空の新 prefix を通す (033)。各変異で、対応する oracle が赤になる。
+- (d) の実 repo への適用と、`excludedPrefixes` に渡す本番の除外の表の取得は、切り替えの PR (工程 ④-1) で行う。本書の unit の範囲では fixture までを扱う。
+- Red の PR で入れないもの (Green の配線が要るものだけ。これ以外は Red に入れる): 006 の audit と marker の消費 (hook の I/O)、007 の hook の終了コード、016 の (ii) (doctor の check 登録)、024 の (i) の import graph の検査 (実装 file が無いと対象が無い。Green の PR の最初の commit で入れる)、035 の実 repo の `repository-structure.md` と `git ls-files` を読む部分 (fixture 版は Red に入れる)、037 の U-DPROT-027〜030 の再実行 (既存 test の据え置きの確認で、新しい test を足さない)。Red の PR に skip や空の test を置かない。
+- L6 の関数が検査する対象と L7 の番号の対応は、L6 §8 の oracle の列が持つ。本書の凍結は docs のみの PR で行い、実装を含まない。Red → Green、対象回帰、typecheck は、実装の PR で行う。
