@@ -52,7 +52,7 @@ issue: 2266
 - **30 (canary.8〜10 の記録 hook、canary.7 の Claude の SessionStart)**: 5 は Pack #12 で時間切れを観測した値そのものであり、残すと実害がある。30 では実害を観測していない。加えて、Pack #12 の報告者は canary.7 形のまま手で 30 にしており、標準の 30 と区別できない。実害の無い値を、利用者の設定と区別できないまま書き換えない。canary.8〜10 から来た consumer の記録 hook は 30 のまま残る。これは本書の既知の残差である。
 - **Claude の SubagentStop (5)**: 現行の予算も 5 (`hookTimeoutSeconds("subagent-stop")`) なので、移行元と移行先が同じになり、表に入らない。
 - **Claude の claude-memory-wake (930)**: 予算と同じ値である。Stop の配列は 2 entry を持つが、session summary の matcher object だけを照合する。
-- **Codex の guard (agent-guard・work-guard の 5)**: 本書の範囲外とし、#1057 の sub-issue で追う (§7)。
+- **Codex の guard (agent-guard・work-guard の 5)**: 本書の範囲外とし、#1057 の sub-issue #2293 で追う (§7)。
 - **公開していない組合せ**: canary.7 の文言以外の `statusMessage`、`timeout` 5 以外、フィールドの追加・削除、別の matcher は書き換えない。
 
 ## 4. 方式
@@ -78,6 +78,6 @@ issue: 2266
 
 ## 7. 後続と受け入れ条件
 
-- Codex の guard (canary.7〜10 の `.codex/hooks.json` の agent-guard・work-guard の 5) は、本設計の merge 前に #1057 の正式な sub-issue として起票し、その番号を本節に追記する。照合表は guard の移行 (guard-timeout-upgrade-migration.md) の側に足し、本書の共有の走査を使う。
+- Codex の guard (canary.7〜10 の `.codex/hooks.json` の agent-guard・work-guard の 5) は、#1057 の正式な sub-issue #2293 で追う。照合表は guard の移行 (guard-timeout-upgrade-migration.md) の側に足し、本書の共有の走査を使う。
 - 受け入れ条件: 本書と対の L7 が非著者の review を経て freeze する。canary.7 形の consumer を in-place で上げると、記録 hook が `hookTimeoutSeconds(id)` になり、利用者の 30 は変わらないことが Red → Green で示される (`CANDIDATE-U-RECHOOKMIG-*`)。
 - 実装 PR は `docs/design/` と `docs/test-design/` を変えない。方式の変更が要るなら実装を止め、本書と対の L7 を同時に改訂する。
