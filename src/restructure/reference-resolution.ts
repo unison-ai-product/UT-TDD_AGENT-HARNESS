@@ -14,21 +14,21 @@ export interface ResolutionHit {
   text: string;
 }
 
-export interface ResolutionCheckInput {
+export interface ResolutionCheckInput<Hit extends ResolutionHit = ResolutionHit> {
   moveTableSha256: string;
   tables: readonly ResolutionTableBlob[];
-  hits: readonly ResolutionHit[];
+  hits: readonly Hit[];
   baseFileBlobs: ReadonlyMap<string, string>;
   baseBlobs: ReadonlyMap<string, Buffer>;
   selection?: ResolutionSelection;
 }
 
-export interface ResolutionCheckSuccess {
+export interface ResolutionCheckSuccess<Hit extends ResolutionHit = ResolutionHit> {
   ok: true;
   tablePath: string | null;
   sha256: string | null;
   entries: readonly ResolutionSelectionEntry[];
-  unresolvedHits: readonly ResolutionHit[];
+  unresolvedHits: readonly Hit[];
 }
 
 export interface ResolutionCheckFailure {
@@ -43,16 +43,18 @@ export interface ResolutionCheckFailure {
 
 export type ResolutionCheck = ResolutionCheckSuccess | ResolutionCheckFailure;
 
-export interface ResolutionInspectionFailure {
+export interface ResolutionInspectionFailure<Hit extends ResolutionHit = ResolutionHit> {
   ok: false;
   reason: ResolutionCheckFailure["reason"];
   tablePath: string | null;
   sha256: string | null;
   entries: readonly ResolutionSelectionEntry[];
-  unresolvedHits: readonly ResolutionHit[];
+  unresolvedHits: readonly Hit[];
 }
 
-export type ResolutionInspection = ResolutionCheckSuccess | ResolutionInspectionFailure;
+export type ResolutionInspection<Hit extends ResolutionHit = ResolutionHit> =
+  | ResolutionCheckSuccess<Hit>
+  | ResolutionInspectionFailure<Hit>;
 
 const NEVER_RESOLVABLE = new Set([
   "excluded",
@@ -63,9 +65,9 @@ const NEVER_RESOLVABLE = new Set([
   "blocked_binary",
 ]);
 
-function validateEntries(
+function validateEntries<Hit extends ResolutionHit>(
   entries: readonly ResolutionSelectionEntry[],
-  { hits, baseBlobs, baseFileBlobs }: ResolutionCheckInput,
+  { hits, baseBlobs, baseFileBlobs }: ResolutionCheckInput<Hit>,
 ): ResolutionCheckFailure | null {
   const hitByKey = new Map(
     hits.map((hit) => [`${hit.file}\0${hit.blob}\0${hit.offset}`, hit] as const),
@@ -95,7 +97,9 @@ function validateEntries(
 }
 
 /** Inspect sidecar selection, entry binding, and stopping hits without applying edits. */
-export function inspectResolutions(input: ResolutionCheckInput): ResolutionInspection {
+export function inspectResolutions<Hit extends ResolutionHit>(
+  input: ResolutionCheckInput<Hit>,
+): ResolutionInspection<Hit> {
   const stoppingKinds = ["ambiguous", "segment_split", "tail_distinctive"];
   const unresolvedHits = input.hits.filter((hit) => stoppingKinds.includes(hit.kind));
   const selection =

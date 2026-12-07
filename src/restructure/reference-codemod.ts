@@ -1,6 +1,6 @@
 import { checkMovedAttributes } from "./reference-attributes.ts";
 import { type GitTreeEntry, writeGitBlob, writeGitTreeCommit } from "./reference-commit.ts";
-import { inspectResolutions, type ResolutionHit } from "./reference-resolution.ts";
+import { inspectResolutions } from "./reference-resolution.ts";
 import {
   type PlannedRewrite,
   planReferenceRewrites,
@@ -182,19 +182,10 @@ export function buildRestructureCommit(
   input: BuildRestructureCommitInput,
 ): BuildRestructureCommitResult {
   const baseFileBlobs = new Map(input.baseEntries.map((entry) => [entry.path, entry.oid]));
-  const resolution = inspectResolutions({
+  const resolution = inspectResolutions<RewriteCandidate>({
     moveTableSha256: input.moveTableSha256,
     tables: input.resolutionTables,
-    hits: input.hits.map(
-      ({ file, blob, offset, end, kind, text }): ResolutionHit => ({
-        file,
-        blob,
-        offset,
-        end,
-        kind,
-        text,
-      }),
-    ),
+    hits: input.hits,
     baseFileBlobs,
     baseBlobs: input.baseBlobs,
     ...(input.selection ? { selection: input.selection } : {}),
@@ -218,16 +209,7 @@ export function buildRestructureCommit(
     stops.push({ reason: resolution.reason });
   }
   if (resolution.unresolvedHits.length > 0) {
-    const candidates = new Map(
-      input.hits.map((hit) => [`${hit.file}\0${hit.blob}\0${hit.offset}`, hit] as const),
-    );
-    stops.push({
-      reason: "unresolved",
-      hits: resolution.unresolvedHits.flatMap((hit) => {
-        const candidate = candidates.get(`${hit.file}\0${hit.blob}\0${hit.offset}`);
-        return candidate ? [candidate] : [];
-      }),
-    });
+    stops.push({ reason: "unresolved", hits: resolution.unresolvedHits });
   }
 
   const manualResolutions: readonly RewriteResolution[] = resolution.ok ? resolution.entries : [];
