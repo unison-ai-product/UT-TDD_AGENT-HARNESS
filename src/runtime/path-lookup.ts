@@ -42,7 +42,7 @@ function envValue(env: NodeJS.ProcessEnv, name: string, windows: boolean): strin
 }
 
 function isAbsoluteEntry(entry: string, windows: boolean): boolean {
-  return windows ? /^(?:[A-Za-z]:[/]|\\)/.test(entry) : posix.isAbsolute(entry);
+  return windows ? /^(?:[A-Za-z]:[\\/]|\\\\)/.test(entry) : posix.isAbsolute(entry);
 }
 
 /**
