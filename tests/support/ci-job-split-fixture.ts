@@ -80,6 +80,7 @@ export const expectedJobByStep: Record<string, string> = {
   "upload unit vitest report (static)": "harness-check-static",
   "upload unit vitest report (linux)": "harness-check-linux",
   "autofix check (FR-084、読み取り専用・fail-close)": "harness-check-static",
+  "derived regenerate check (FR-080)": "harness-check-static",
   "job summary (UT-TDD projection)": "harness-check-linux",
 };
 
@@ -103,6 +104,7 @@ const checkIds: Record<string, string> = {
   "upload unit vitest report (static)": "upload-unit-report-static",
   "upload unit vitest report (linux)": "upload-unit-report-linux",
   "autofix check (FR-084、読み取り専用・fail-close)": "autofix-check",
+  "derived regenerate check (FR-080)": "derived-regenerate-check",
   "job summary (UT-TDD projection)": "job-summary",
 };
 const preparationSteps = new Set([
