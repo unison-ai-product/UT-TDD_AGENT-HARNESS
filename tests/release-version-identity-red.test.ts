@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
 import {
+  chmodSync,
   cpSync,
   mkdirSync,
   mkdtempSync,
@@ -77,14 +78,19 @@ function materializeLegacyConsumerBundle(root: string, fixture: RuntimeInstaller
     release_tag?: string;
   };
   const { release_tag: _releaseTag, ...legacyFields } = currentIdentity;
-  const identity = legacyFields as ConsumerNodeRuntimeIdentity;
+  // Before release_tag exists, the fixture would otherwise reuse the installed bundle path.
+  const identity: ConsumerNodeRuntimeIdentity = {
+    ...legacyFields,
+    operation_id: `${legacyFields.operation_id}-legacy`,
+  };
   const payloads = buildConsumerNodeRuntimePayloads({
     identity,
     compiled_esm: fixture.compiledBytes,
     node_bootstrap_receipt: readFileSync(join(current.bundlePath, "node-bootstrap-receipt.json")),
   });
   const bundle = buildConsumerNodeRuntimeBundle({ identity, ...payloads });
-  mkdirSync(bundle.bundle_path, { recursive: true });
+  mkdirSync(dirname(bundle.bundle_path), { recursive: true });
+  mkdirSync(bundle.bundle_path);
   const payloadFiles: Readonly<Record<string, Uint8Array>> = {
     "ut-tdd.mjs": payloads.compiled_esm,
     "node-bootstrap-receipt.json": payloads.node_bootstrap_receipt,
@@ -96,6 +102,7 @@ function materializeLegacyConsumerBundle(root: string, fixture: RuntimeInstaller
   for (const [name, bytes] of Object.entries(payloadFiles))
     writeFileSync(join(bundle.bundle_path, name), bytes);
   writeFileSync(join(bundle.bundle_path, "bundle-manifest.json"), JSON.stringify(bundle));
+  chmodSync(active.path, 0o600);
   writeFileSync(
     active.path,
     JSON.stringify({
@@ -295,6 +302,7 @@ describe("Release version identity", () => {
         const entry = join(installed.bundlePath, "ut-tdd.mjs");
         const taggedManifest = JSON.parse(original) as Record<string, unknown>;
         (taggedManifest.identity as Record<string, unknown>).release_tag = "v9.9.9";
+        chmodSync(installed.manifestPath, 0o600);
         writeFileSync(installed.manifestPath, JSON.stringify(taggedManifest));
         const badTag = runConsumerVersion(testCase.consumerRoot, entry);
         expect(badTag.status, `${badTag.stdout}\n${badTag.stderr}`).toBe(0);
