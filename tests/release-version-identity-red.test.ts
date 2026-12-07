@@ -71,6 +71,13 @@ function writeNearbyVersionDecoy(directory: string): void {
   writeFileSync(join(directory, name), JSON.stringify({ version: "9.9.9" }));
 }
 
+function removeFixtureManifest(installed: ReturnType<typeof readInstalledBundle>): void {
+  // Unlink needs a writable directory on POSIX and a writable file on Windows.
+  chmodSync(installed.bundlePath, 0o755);
+  chmodSync(installed.manifestPath, 0o644);
+  rmSync(installed.manifestPath);
+}
+
 function materializeLegacyConsumerBundle(root: string, fixture: RuntimeInstallerFixture) {
   const active = consumerActivePointer(root);
   const current = readInstalledBundle(root);
@@ -266,7 +273,7 @@ describe("Release version identity", () => {
         writeNearbyVersionDecoy(dirname(dirname(installed.bundlePath)));
         const entry = join(installed.bundlePath, "ut-tdd.mjs");
         for (const mutation of ["missing", "invalid-json"] as const) {
-          if (mutation === "missing") rmSync(installed.manifestPath);
+          if (mutation === "missing") removeFixtureManifest(installed);
           else writeFileSync(installed.manifestPath, "{not json");
           const run = runConsumerVersion(testCase.consumerRoot, entry);
           expect(run.status, `${mutation}: ${run.stdout}\n${run.stderr}`).toBe(0);
@@ -406,7 +413,7 @@ describe("Release version identity", () => {
         expect(run.stderr).toContain(reason);
       };
 
-      rmSync(installed.manifestPath);
+      removeFixtureManifest(installed);
       assertDenied("consumer_runtime_absent");
       writeFileSync(installed.manifestPath, "{not json");
       assertDenied("consumer_runtime_absent");
