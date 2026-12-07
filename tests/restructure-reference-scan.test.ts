@@ -75,8 +75,11 @@ describe("read-only Git tree path scanner", () => {
     expect(binaryEntry).toBeDefined();
     expect(data.get(binaryEntry!.oid)?.toString("hex")).toBe("0070726566697820646f63732f74656d706c617465732f70726f6d7074732073756666697800");
 
+    const beforeWorktreeEdit = scanReferences(repo, commit, moves);
     writeFileSync(join(repo, "src", "consumer.ts"), "uncommitted docs/templates/prompts/nope.md\n");
-    expect(scanReferences(repo, commit, moves)).toEqual(scanReferences(repo, commit, moves));
+    const afterWorktreeEdit = scanReferences(repo, commit, moves);
+    expect(afterWorktreeEdit).toEqual(beforeWorktreeEdit);
+    expect(afterWorktreeEdit.hits.some((hit) => hit.text.includes("nope"))).toBe(false);
   });
 
   it("rejects non-full commit ids before invoking Git", () => {
