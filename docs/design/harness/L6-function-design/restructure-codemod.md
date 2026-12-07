@@ -22,6 +22,7 @@ issue: 2237
 | 2026-12-07 | r1 の review (PR #2254) の FLAG への対応 | (1) 解決表を独立した 4 つ目の入力にせず、codemod の commit の tree から読む形にして、RP §4.1 の 3 つの入力の契約に合わせた (§2・§6・§8・§10・§12 の判断 4・§13)。(2) Markdown の相対の参照を `./`・`../` に限らず、接頭辞の無い行き先を含めた (§5)。(3) 除外と特殊 blob (symlink・テキストでない blob) の判定の優先順位を決めた (§3) |
 | 2026-12-07 | r3 の review (PR #2254) の FLAG への対応 | (1) 解決表の改訂で旧版を残すと `resolution_ambiguous` で必ず止まる矛盾を、`supersedes` (旧版の sha256) で改訂の連鎖の先頭を 1 つに選ぶ形で解いた (§6)。(2) 他 repo の `raw.githubusercontent.com` の URL を `excluded_foreign_repo` に含めた (§5、§12 の判断 8) |
 | 2026-12-07 | pair-freeze (Issue #2237) | 実装 (#2235・#2237) と期待 tree の手順 (#2238、PR #2322) が参照する前に、草案に残っていた未定義を閉じて凍結した。(1) sha256 は git blob の内容 bytes で求め、移動表も codemod の commit の tree から読む (§2・§6、RP §4.1 の digest と同じ定義)。(2) 止める理由の閉じた一覧と終了コード (§8)。(3) 解決表の entry の不正の境界と `resolution_malformed` (§6)。(4) 報告に入れるのは tree の oid で、commit の oid は入れない (§2・§8)。(5) `git check-attr` を `base_commit` の tree で評価する (§9)。(6) 層番号が変わる移動を含む表は本書の対象外とし、検査 4 に例外を作らない。検査 4 は隔離した checkout で行う (§9・§11)。(7) 入口は `scripts/` の script とし、公開 CLI にしない (§13)。(8) §11 の事項に追跡先の Issue (#913、#2323) を付けた。§12 の判断 10 |
+| 2026-12-07 | r1 の review (PR #2328) の FLAG への対応 | `--source` だけでは `info/attributes`・`core.attributesFile`・system の `gitattributes` が属性に入り、3 つの入力から結果が決まらない。属性を `base_commit` の tree の `.gitattributes` だけで評価する実行の形 (一時の git dir、`GIT_ATTR_NOSYSTEM=1`、空の `core.attributesFile`) と、対象外の読み先を定めた (§9)。§9 の検査 4 と RP §4.1 (PR #2324) の層番号の例外の関係を明記した |
 
 ## 1. 範囲と所有境界
 
@@ -232,7 +233,13 @@ issue: 2237
 
 - codemod は working tree を使わずに、git の object だけで exact head を作る。一時的な index (`GIT_INDEX_FILE`) に `base_commit` の tree を読み込み、移動 (index の entry の path の付け替え) と書き換え (`git hash-object -w --no-filters` で作った blob への差し替え) を適用し、`write-tree` と `commit-tree` で commit を作る。
   - 理由: 大文字と小文字を区別しない file system、`core.autocrlf`、`.gitattributes` の変換が、期待 tree に入り込まない。同じ 3 つの入力から、Windows でも Linux でも同じ tree になる。
-- 移動元と移動先で、`git check-attr --source=<base_commit> -a -- <path>` の結果が一致しない移動は止める (`attribute_change`)。`--source` で `base_commit` の tree の `.gitattributes` を評価し、working tree の `.gitattributes` を読まない。そのため git は 2.40 以上を要件とし、満たさないときは `input_missing` で止める。`.gitattributes` 自身が書き換えか移動の対象になる場合も `attribute_change` で止める。実測 (HEAD `17c1be22b`): `.gitattributes` に filter driver は無く、`* text=auto eol=lf` と、`*.ps1`・`*.cmd`・`*.bat` の `eol=crlf`、いくつかの `binary` だけである。拡張子で決まる属性は、拡張子を変えない移動では変わらない。
+- 移動元と移動先で属性の結果が一致しない移動は止める (`attribute_change`)。`.gitattributes` 自身が書き換えか移動の対象になる場合も `attribute_change` で止める。
+- **属性は `base_commit` の tree の `.gitattributes` だけで決める。** git は tree の `.gitattributes` のほかに、`$GIT_DIR/info/attributes` (最優先)、`core.attributesFile` (既定は `$XDG_CONFIG_HOME/git/attributes` または `~/.config/git/attributes`)、system の `$(prefix)/etc/gitattributes` を読む (gitattributes(5))。`--source` は tree の `.gitattributes` の読み先を変えるだけで、これらを止めない。実測 (2026-12-07、Git for Windows 2.52.0): `--source` を付けても、`core.attributesFile` と `info/attributes` の内容で同じ path の属性が変わった。Git for Windows の system の file は `*.docx diff=astextplain` などを持ち、Linux の git には無いので、OS で結果が変わる。そのため、属性は次の形だけで評価する。
+  - `git init --bare --template= <一時 dir>` で、`info/attributes` を持たない一時の git dir を作る (`--template=` で template の複写を止める)。
+  - `GIT_DIR=<一時 dir>`、`GIT_ALTERNATE_OBJECT_DIRECTORIES=<作業用の repo の objects の絶対 path>`、`GIT_ATTR_NOSYSTEM=1` を設定し、`git -c core.attributesFile=<空の一時 file> check-attr --source=<base_commit> -a -- <path>...` を実行する。
+  - 対象外の属性の読み先 (結果に影響させないもの): 作業用の repo の `$GIT_DIR/info/attributes`、`core.attributesFile` (global と、その既定の path)、system の `gitattributes`、working tree の `.gitattributes` (commit されていない変更を含む)。
+  - 実測 (同上) で、この形では、作業用の repo の `info/attributes` と `core.attributesFile` に属性を足しても、system の file があっても、結果が `--source` の tree の `.gitattributes` だけから決まる値と一致した。`GIT_ATTR_NOSYSTEM` は手元の git の HTML 文書には載っていないが、実測で system の file を止めた。
+  - git は 2.40 以上を要件とする (`check-attr --source` が 2.40.0 で入った)。満たさないときは `input_missing` で止める。実測 (HEAD `17c1be22b`): `.gitattributes` に filter driver は無く、`* text=auto eol=lf` と、`*.ps1`・`*.cmd`・`*.bat` の `eol=crlf`、いくつかの `binary` だけである。拡張子で決まる属性は、拡張子を変えない移動では変わらない。
 - 作った tree の全体で、正規形 (RP §4.1) が同じでバイト列が違う 2 つの path が無いことを確かめる (あれば `case_collision`)。RP §4.1 規則 4 は `to` とその祖先だけを見るので、tree の全体でもう一度確かめる。
 - 移動と書き換えは 1 つの commit にする。2 つに分けると、間の commit で typecheck と CI が赤になる (06 §3.3)。rename の検出 (類似度) と blame の連続は保証しない。tree hash の比較は history を見ないので、検証に影響しない。
 
@@ -246,7 +253,7 @@ tree hash の一致 (#2238) は、codemod と同じ走査の規則で期待 tree
 4. **doctor**: exact head で `ut-tdd doctor` (全 scope) を実行し、`base_commit` に無かった error が出ない。doctor は設計文書の path を実際に読む consumer である。
    - 実行の場所: doctor の全 scope は checkout の `.ut-tdd/harness.db` に投影を書く。そのため、`base_commit` と exact head のそれぞれを、作業用の repo とは別の一時の clone で checkout して実行する。作業用の repo の `.ut-tdd/harness.db` に、使い捨ての head の行を入れない。
    - 例外を作らない: 新しい error が 1 つでもあれば、検査 4 は失敗し、記録は「成功」にならない。error の種類ごとの許可リスト (whitelist) を、場当たりに作らない。凍結済みの文書の digest や review 証跡の stale 判定が、機械的な書き換えで error になる場合も同じである (§11)。
-   - 層番号が変わる移動: RP §4.1 の「切り替えの commit の列」では、層番号が変わる move の移動の commit で `test-design-naming` が新しい違反を出す。本書は、層番号が変わる move を含む表を対象にしない。そのような表では検査 4 が失敗し、「成功」にならない (fail-close)。検査 4 をどの commit で評価し、どの例外を許すかは、本書と RP §4.1 を組で改訂して決める (§11、Issue #2323)。
+   - 層番号が変わる移動: RP §4.1 の「切り替えの commit の列」では、層番号が変わる move の移動の commit で `test-design-naming` が新しい違反を出す。本書は、層番号が変わる move を含む表を対象にしない。そのような表では検査 4 が失敗し、「成功」にならない (fail-close)。検査 4 をどの commit で評価し、どの例外を許すかは、本書と RP §4.1 を組で改訂して決める (§11、Issue #2323)。RP §4.1 の「切り替えの commit の列」が Issue #2237 に託した「§9 の 4 をこの例外に合わせて改訂する」は、この改訂を指す。それまでは、RP §4.1 が移動の commit で許す `test-design-naming` の新しい違反も、検査 4 では失敗として数える。
 5. **link の解決**: 除外 (§4) の外の Markdown について、相対 link の解決先が exact head に無いものの集合が、`base_commit` で同じ検査をした集合の部分集合である (新しい link 切れが 0)。
 6. **旧 path の残存**: exact head の除外の外で、移動元の path がそのまま残る出現は、解決表の `keep` の出現 (本書と RP §4.1 の例示を含む) と `excluded_pinned`・`excluded_foreign_repo` だけである。自分の例示を暗黙に除く規則は作らない。本書の例示も解決表の `keep` で列挙する。
 7. **consumer に届く path**: Pack の配布の一覧 (consumer の導入先の path の集合) が `base_commit` と exact head で一致する。ただし、移動表が consumer の導入先を変えることを意図する移動 (RP §3.4) は、その差分を移動表から機械的に求めた期待値と比べる。
@@ -293,7 +300,7 @@ advisor: `claude-fable-5-2` (design、2026-12-04、Issue #2237)。提示した�
     - 終了コードは定義する。#2238 の手順 (PR #2322) が「止まらなければ 0」と「止まった」を区別して使うためである。初めの案の「1 = 内容による停止」は採らない。Node の捕捉されない例外も 1 で終わるので、crash が「止めた」と記録されるからである。1 を予約にし、内容による停止を 3 にした。計測は止める出現があっても 0 とする。
     - 層番号が変わる移動の doctor の例外は、今は定めない (案 B)。RP §4.1 の commit の列は複数の commit で、本書の exact head は 1 つの commit なので、検査 4 をどの commit で評価するかは別の設計判断である。未凍結の並行の草案を参照して、oracle の無い例外を凍結することになる案 A は採らない。案 B は、層番号の移動が入れば検査 4 が失敗するので fail-close である。追跡先は Issue #2323 とした。
     - 入口は `scripts/` の script とし、`ut-tdd` の公開 CLI にしない。一度きりの移行の道具 (判断 9) を consumer に届く CLI に載せる理由が無い。module の file 名は凍結せず、境界 (走査の実装を 1 つにする、独立検査は走査と書き換えの module を import しない) だけを凍結する。
-    - 報告に commit の oid を入れない、`git check-attr` を `--source` で評価する、検査 4 を隔離した clone で行う、の 3 つは advisor が挙げた見落としである。
+    - 報告に commit の oid を入れない、`git check-attr` を `--source` で評価する (r1 の review で、`--source` だけでは repo の外の属性が入ると指摘され、§9 の実行の形に改めた)、検査 4 を隔離した clone で行う、の 3 つは advisor が挙げた見落としである。
 
 ## 13. 関数契約 (DbC)
 
