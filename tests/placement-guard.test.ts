@@ -6,10 +6,8 @@ import {
 } from "./support/placement-guard-fixtures.ts";
 
 /*
- * Contract-first Red (Issue #2339, L6 placement-guard §2, L7 CANDIDATE-U-PLACEGUARD-001..010).
- * The subject module is intentionally absent in this slice. A module-resolution failure inside
- * it.fails keeps the contract PR green but is NOT evidence that any individual guard is Red.
- * The Green PR must run candidate-specific mutation probes before turning these into `it`.
+ * Green (Issue #2339, L6 placement-guard, L7 U-PLACEGUARD-001..010).
+ * Hook wiring / doctor registration parts (006 audit, 007 exit code, 016 (ii)) stay in the wiring slice.
  */
 
 interface Decision {
@@ -37,7 +35,7 @@ const load = () => loadPlacement<GuardApi>("placement-guard");
 const NEW_BAD = "docs/scratch-notes/x.md";
 
 describe("placement guard (a)", () => {
-  it.fails("U-PLACEGUARD-001: unplaced new file is denied with the path and no rewrite target", async () => {
+  it("U-PLACEGUARD-001: unplaced new file is denied with the path and no rewrite target", async () => {
     const api = await load();
     const r = api.evaluatePlacementWrite({
       targetPath: NEW_BAD,
@@ -50,7 +48,7 @@ describe("placement guard (a)", () => {
     expect(r).not.toHaveProperty("updatedInput");
   });
 
-  it.fails("U-PLACEGUARD-002: deny shows every suggested path (sorted) or says to add a rule", async () => {
+  it("U-PLACEGUARD-002: deny shows every suggested path (sorted) or says to add a rule", async () => {
     const api = await load();
     const two = api.evaluatePlacementWrite({
       targetPath: "docs/two/x.md",
@@ -72,7 +70,7 @@ describe("placement guard (a)", () => {
     expect(none.message).not.toContain("docs/design/harness/");
   });
 
-  it.fails("U-PLACEGUARD-003: existing file passes without consulting the registry", async () => {
+  it("U-PLACEGUARD-003: existing file passes without consulting the registry", async () => {
     const api = await load();
     const calls: string[] = [];
     const r = api.evaluatePlacementWrite({
@@ -85,7 +83,7 @@ describe("placement guard (a)", () => {
     expect(calls).toHaveLength(0);
   });
 
-  it.fails("U-PLACEGUARD-004: outside governed roots passes", async () => {
+  it("U-PLACEGUARD-004: outside governed roots passes", async () => {
     const api = await load();
     for (const p of [".ut-tdd/state/x.json", "scratchpad/n.md", "node_modules/x/y.js"]) {
       const r = api.evaluatePlacementWrite({
@@ -98,7 +96,7 @@ describe("placement guard (a)", () => {
     }
   });
 
-  it.fails("U-PLACEGUARD-005: placed new file passes with empty message", async () => {
+  it("U-PLACEGUARD-005: placed new file passes with empty message", async () => {
     const api = await load();
     const r = api.evaluatePlacementWrite({
       targetPath: "docs/design/harness/new.md",
@@ -109,7 +107,7 @@ describe("placement guard (a)", () => {
     expect(r).toMatchObject({ decision: "pass", reason: "placed", message: "" });
   });
 
-  it.fails("U-PLACEGUARD-006: override needs a non-blank reason", async () => {
+  it("U-PLACEGUARD-006: override needs a non-blank reason", async () => {
     const api = await load();
     const run = (overrideReason: string | null) =>
       api.evaluatePlacementWrite({
@@ -123,7 +121,7 @@ describe("placement guard (a)", () => {
       expect(run(blank)).toMatchObject({ decision: "deny", reason: "unplaced" });
   });
 
-  it.fails("U-PLACEGUARD-007: registry failure is fail-open and never throws", async () => {
+  it("U-PLACEGUARD-007: registry failure is fail-open and never throws", async () => {
     const api = await load();
     const broken = fakeRegistry({ throwOn: () => true });
     const r = api.evaluatePlacementWrite({
@@ -142,7 +140,7 @@ describe("placement guard (a)", () => {
     expect(missing).toMatchObject({ decision: "pass", reason: "registry-unavailable" });
   });
 
-  it.fails("U-PLACEGUARD-008: empty target passes; function is pure", async () => {
+  it("U-PLACEGUARD-008: empty target passes; function is pure", async () => {
     const api = await load();
     const calls: string[] = [];
     const empty = api.evaluatePlacementWrite({
@@ -168,7 +166,7 @@ describe("placement guard (a)", () => {
     expect(JSON.stringify({ ...input, registry: undefined })).toBe(snapshot);
   });
 
-  it.fails("U-PLACEGUARD-009: multiple targets list every denied target", async () => {
+  it("U-PLACEGUARD-009: multiple targets list every denied target", async () => {
     const api = await load();
     const r = api.evaluatePlacementWrites({
       targets: [
@@ -185,7 +183,7 @@ describe("placement guard (a)", () => {
     expect(r.message).not.toContain("docs/design/harness/ok.md");
   });
 
-  it.fails("U-PLACEGUARD-010: zero targets, duplicates and order do not change the result", async () => {
+  it("U-PLACEGUARD-010: zero targets, duplicates and order do not change the result", async () => {
     const api = await load();
     const registry = fakeRegistry();
     expect(
