@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -62,9 +62,19 @@ describe("U-AUTOFIX-029 pointsAtTrackedHooks / checkGitHooksPath (FR-084 の hoo
   });
 });
 
-describe("U-AUTOFIX-030 ensureTrackedHooksPath (setup が core.hooksPath を設定する)", () => {
-  it("未設定なら local config に scripts/git-hooks を書き、2 回目は already", () => {
+function trackHook(root: string): void {
+  writeFileSync(join(root, "scripts", "git-hooks", "pre-push"), "#!/usr/bin/env bash\n");
+  spawnSync("git", ["add", "scripts/git-hooks/pre-push"], { cwd: root });
+}
+
+function setLocal(root: string, value: string): void {
+  spawnSync("git", ["config", "--local", "core.hooksPath", value], { cwd: root });
+}
+
+describe("U-AUTOFIX-030 ensureTrackedHooksPath (setup は信頼済みの harness checkout で未設定のときだけ書く)", () => {
+  it("tracked の hook directory を持つ repo で未設定なら local config に書き、2 回目は already", () => {
     withTempRepo((root) => {
+      trackHook(root);
       expect(readCoreHooksPath(root)).toBeNull();
       expect(ensureTrackedHooksPath(root).status).toBe("set");
       expect(readCoreHooksPath(root)).toBe(TRACKED_HOOKS_PATH);
@@ -72,18 +82,48 @@ describe("U-AUTOFIX-030 ensureTrackedHooksPath (setup が core.hooksPath を設�
     });
   });
 
-  it("別の値が入っていれば tracked hook へ向け直す", () => {
-    withTempRepo((root) => {
-      spawnSync("git", ["config", "--local", "core.hooksPath", ".git/hooks"], { cwd: root });
-      expect(ensureTrackedHooksPath(root).status).toBe("set");
-      expect(readCoreHooksPath(root)).toBe(TRACKED_HOOKS_PATH);
-    });
-  });
-
-  it("scripts/git-hooks が無い repo では何も書かない", () => {
+  it("(a) hook directory が無い、(b) 通常ファイル、(c) 未追跡 directory の repo には何も書かない", () => {
     withTempRepo((root) => {
       expect(ensureTrackedHooksPath(root).status).toBe("skipped");
       expect(readCoreHooksPath(root)).toBeNull();
     }, false);
+    withTempRepo((root) => {
+      rmSync(join(root, "scripts", "git-hooks"), { recursive: true });
+      writeFileSync(join(root, "scripts", "git-hooks"), "not a directory\n");
+      spawnSync("git", ["add", "scripts/git-hooks"], { cwd: root });
+      expect(ensureTrackedHooksPath(root).status).toBe("skipped");
+      expect(readCoreHooksPath(root)).toBeNull();
+    });
+    withTempRepo((root) => {
+      writeFileSync(join(root, "scripts", "git-hooks", "pre-push"), "#!/usr/bin/env bash\n");
+      const result = ensureTrackedHooksPath(root);
+      expect(result.status).toBe("skipped");
+      expect(result.reason).toContain("追跡されていません");
+      expect(readCoreHooksPath(root)).toBeNull();
+    });
+  });
+
+  it("(d) 入れ子 root (親 repo の中の directory) では親 repo の設定を書き換えない", () => {
+    withTempRepo((parent) => {
+      const nested = join(parent, "pkg");
+      mkdirSync(join(nested, "scripts", "git-hooks"), { recursive: true });
+      writeFileSync(join(nested, "scripts", "git-hooks", "pre-push"), "#!/usr/bin/env bash\n");
+      spawnSync("git", ["add", "pkg/scripts/git-hooks/pre-push"], { cwd: parent });
+      // nested 側で追跡されている pre-push を装うため、親から見た path は pkg/ 付きになる。
+      const result = ensureTrackedHooksPath(nested);
+      expect(result.status).toBe("skipped");
+      expect(readCoreHooksPath(parent)).toBeNull();
+    });
+  });
+
+  it("(e) 既存の異なる core.hooksPath は上書きせず、理由付きで見送る", () => {
+    withTempRepo((root) => {
+      trackHook(root);
+      setLocal(root, ".githooks");
+      const result = ensureTrackedHooksPath(root);
+      expect(result.status).toBe("skipped");
+      expect(result.reason).toContain(".githooks");
+      expect(readCoreHooksPath(root)).toBe(".githooks");
+    });
   });
 });

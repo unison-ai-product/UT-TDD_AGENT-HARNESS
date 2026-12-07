@@ -1,11 +1,10 @@
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
-const hooksDir = resolve(dirname(fileURLToPath(import.meta.url)), "..", "scripts", "git-hooks");
+const hooksDir = join(process.cwd(), "scripts", "git-hooks");
 const hook = join(hooksDir, "commit-msg");
 
 function runHook(message: string): { status: number | null; stderr: string } {

@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, realpathSync, statSync } from "node:fs";
 import { isAbsolute, join, relative, resolve } from "node:path";
 
 /** repo が tracked の git hook を置く場所 (FR-084)。`core.hooksPath` はここを指す。 */
@@ -41,18 +41,63 @@ export interface EnsureHooksPathResult {
   reason?: string;
 }
 
+const TRACKED_HOOK_PROBE = `${TRACKED_HOOKS_PATH}/pre-push`;
+
+function gitOutput(repoRoot: string, args: string[]): string | null {
+  try {
+    return execFileSync("git", args, {
+      cwd: repoRoot,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    }).trim();
+  } catch {
+    return null;
+  }
+}
+
+function sameDirectory(a: string, b: string): boolean {
+  try {
+    return realpathSync(a) === realpathSync(b);
+  } catch {
+    return false;
+  }
+}
+
+/** 信頼済みの harness checkout か (tracked の hook directory を持ち、git の toplevel が root と一致する)。 */
+function untrustedReason(repoRoot: string): string | null {
+  const hooksDir = join(repoRoot, TRACKED_HOOKS_PATH);
+  if (!existsSync(hooksDir) || !statSync(hooksDir).isDirectory()) {
+    return `${TRACKED_HOOKS_PATH} がディレクトリではありません`;
+  }
+  if (gitOutput(repoRoot, ["ls-files", "--error-unmatch", TRACKED_HOOK_PROBE]) === null) {
+    return `${TRACKED_HOOKS_PATH} が git に追跡されていません`;
+  }
+  const toplevel = gitOutput(repoRoot, ["rev-parse", "--show-toplevel"]);
+  if (toplevel === null || !sameDirectory(toplevel, repoRoot)) {
+    return "git の toplevel が setup 対象の root と一致しません";
+  }
+  return null;
+}
+
 /**
- * tracked hook を有効にする。repo に `scripts/git-hooks` が無い (consumer など) 場合は何もしない。
+ * tracked hook を有効にする。信頼済みの harness checkout (`untrustedReason`) だけが対象で、
+ * 既存の core.hooksPath が別の値なら上書きせず skipped にする (未設定のときだけ設定する)。
  * 設定は local config だけに書く (global には触れない)。
  */
 export function ensureTrackedHooksPath(
   repoRoot: string,
   read: HooksPathReader = readCoreHooksPath,
 ): EnsureHooksPathResult {
-  if (!existsSync(join(repoRoot, TRACKED_HOOKS_PATH))) {
-    return { status: "skipped", reason: `${TRACKED_HOOKS_PATH} がありません` };
+  const untrusted = untrustedReason(repoRoot);
+  if (untrusted !== null) return { status: "skipped", reason: untrusted };
+  const configured = read(repoRoot);
+  if (pointsAtTrackedHooks(configured, repoRoot)) return { status: "already" };
+  if (configured !== null) {
+    return {
+      status: "skipped",
+      reason: `既存の core.hooksPath=${configured} を保持しました (上書きしません)`,
+    };
   }
-  if (pointsAtTrackedHooks(read(repoRoot), repoRoot)) return { status: "already" };
   try {
     execFileSync("git", ["config", "--local", "core.hooksPath", TRACKED_HOOKS_PATH], {
       cwd: repoRoot,
