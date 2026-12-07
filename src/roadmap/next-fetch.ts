@@ -225,6 +225,8 @@ export async function fetchRoadmapNextInput(
   for (const issue of byNumber.values()) for (const b of issue.blockedBy) wanted.add(b.number);
   for (const stage of roadmap.stages) wanted.add(stage.parent_issue);
   const missing = new Set<number>();
+  // 初回から、全取得集合 (一覧で取った Issue を含む) の未取得 parent も補完の対象にする (L6 §8.2 の 1)。
+  for (const issue of byNumber.values()) if (issue.parent !== null) wanted.add(issue.parent);
   let pending = [...wanted].filter((n) => !byNumber.has(n));
   // 取得集合の祖先 (parent) を、null か取得済みに届くまで足す (工程への所属を導くため)。
   for (let round = 0; pending.length > 0; round += 1) {
@@ -302,7 +304,17 @@ export function createGhGraphqlRunner(cwd: string): GraphqlRunner {
       });
     } catch (error) {
       // GraphQL の部分 error (NOT_FOUND) でも gh は非 0 で終わる。応答が JSON なら下で判定する。
-      output = String((error as { stdout?: unknown }).stdout ?? "");
+      // timeout・signal・起動の失敗 (status が数値でない) は応答を受理せず必ず再 throw する。
+      const failure = error as {
+        stdout?: unknown;
+        status?: unknown;
+        signal?: unknown;
+        code?: unknown;
+      };
+      if (typeof failure.status !== "number" || failure.status === 0) throw error;
+      if (failure.signal !== null && failure.signal !== undefined) throw error;
+      if (failure.code === "ETIMEDOUT") throw error;
+      output = String(failure.stdout ?? "");
       if (output.trim() === "") throw error;
     }
     const parsed = JSON.parse(output) as unknown;
