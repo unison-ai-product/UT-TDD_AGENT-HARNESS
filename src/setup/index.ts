@@ -1,4 +1,4 @@
-﻿/**
+/**
  * setup — ut-tdd setup solo/team。参加規模を検出 → solo(0-A)/team(0-B) を提案 →
  * 人間確認 → 確定 phase を記録 → phase 別の GitHub 設定を出し分け生成。
  *
@@ -386,7 +386,7 @@ export async function installConsumerRuntimeRelease(input: {
   }
 
   const { admission, identity } = admitConsumerRuntimeIdentity({
-    productId: release.product_id,
+    release,
     consumerRoot,
     runtimeRoot,
     operationId,

@@ -4,15 +4,22 @@ layer: L7
 executed_at_layer: L7
 artifact_type: test_design
 status: draft
-updated: 2026-10-13
+updated: 2026-12-07
 ---
 
 # 設計書保護 diff gate テスト設計 (issue #898)
 
+## 改訂履歴
+
+| 日付 | 改訂 | 理由 |
+|---|---|---|
+| 2026-10-13 | 001〜032 の確定 | issue #898 の契約確認 |
+| 2026-12-07 | §6 (CANDIDATE-U-DPROT-033〜050) を追加 (草案、pair-freeze 前) | Issue #2344。再編移動 PR の分類 (`design-protection-restructure-move.md`) の oracle。#898 の PO 決定を改訂する変更で、改訂は PO が了承済み (#2344 に記録)。非著者 family の review を経て凍結する |
+
 ## 1. 位置付け
 
 対になる設計文書は `docs/design/harness/L6-function-design/design-protection-diff-gate.md` である。
-本書はその §3 分類規則、§4 拒否規則、§5 出力、§7 CI 接続、§8 不変条件を検証する oracle を定義する。
+本書はその §3 分類規則、§4 拒否規則、§5 出力、§7 CI 接続、§8 不変条件を検証する oracle を定義する。再編移動 PR の分類 (`docs/design/harness/L6-function-design/design-protection-restructure-move.md`、Issue #2344) の oracle は §6 に置く。
 共有の `docs/test-design/harness/L7-unit-test-design.md` には索引 (§設計書保護 diff gate) だけを置き、本書が詳細の正本である。
 
 候補IDで引用したRedの登録は #1012 でmainへ到達した。この昇格PRで候補001〜032を正式 ID `U-DPROT-*` へ1:1に昇格し、登録済みRedの引用も同時に書き換える (設計文書 §10.3)。
@@ -94,3 +101,44 @@ temp の実 git repository で共通 commit O に既存の設計 x.md と実装 
 - 各 candidate の Red→Green ログ (mutation を入れた Red の再現を含む)。
 - 既存 admission テスト (`tests/` の plan-admission 系) が無変更で green であること。
 - typecheck / Biome、Linux / Windows / aggregate CI の run ID、exact HEAD、非著者 closing receipt digest。
+
+## 6. 再編移動 PR の oracle (Issue #2344、草案)
+
+対になる設計文書は `docs/design/harness/L6-function-design/design-protection-restructure-move.md` (以下「別文書」) である。本節は別文書の §2 発火、§3 base への固定、§4 pin と手編集の一覧、§5 保護の範囲と tree の一致、§6 範囲の外の差分、§7 main の先行、§8 理由 code と出力、§9 DbC を検証する oracle を定義する。ID は候補 (`CANDIDATE-U-DPROT-033〜050`) で、Red の登録と昇格は §4 と別文書の順序 (本体 L6 §10.2・§10.3) に従う。
+
+### 6.1 fixture
+
+- temp directory に実 git repository を作る。開発 worktree と実 repository を対象にしない (041 だけは実 repo の別文書を読む)。
+- commit の形: `O` = 移動表の `base_commit` (保護対象 `docs/design/harness/x.md`・`docs/test-design/harness/y.md`、実装 `src/a.ts` (x.md の path を文字列で持つ)、移動対象 `docs/templates/p/` の dir と `docs/templates/v.json`)。`B` = `O` に、移動表 (`docs/governance/candidates/v4-roadmap/migration/issue9999-move-table-fixture.json`)、手編集の一覧、codemod の入口 (`scripts/fixture-codemod.mjs`) を足した commit。`H` = `B` を第 1 親とする merge commit で、PR 側の変更を持つ。
+- 期待 tree `TE` は、fake の `RestructureCodemodPort` が、fixture の移動表どおりに `O` の tree の entry を付け替え、移動元の path の文字列を移動先へ置き換えた blob を一時の object dir に書いて作る。fake は呼ばれた `codemodCommit` と `codemodEntryPath` と呼び出し回数を記録する。042(b)・048 だけは system の port を使い、`B` の tree にある小さな入口 script (同じ付け替えを git の plumbing で行う) を実行する。
+- 「移動 PR 相当の H」は、`TE` をそのまま `H` の tree にし、手編集の一覧に載せた file だけを手で変えたものである。各行は別文書の規則を 1 本だけ殺すように、この H から 1 点だけ変えて作る。
+- pin は `checkDesignProtection` の `pin` 引数で渡す (定数 `RESTRUCTURE_MOVE_PIN` は `main` では `null` のまま。041 だけが定数を読む)。
+
+### 6.2 Candidate oracle matrix
+
+| Candidate | 入力 | 期待 | 殺す mutation |
+| --- | --- | --- | --- |
+| `CANDIDATE-U-DPROT-033` | (a) pin = `null` で、移動 PR 相当の H (保護対象の R と M を含む)、(b) pin あり・非実装 PR (docs だけの変更)、(c) pin あり・違反 0 件の実装 PR (`src/a.ts` だけを M) | (a) `ok=false`、分類 `implementation`、本体の違反 (`protected-renamed` など)、`restructure.evaluated=false`。(b)(c) 本体どおり `ok=true`。3 つとも codemod の port の呼び出し 0 回 | pin を見ずに常に評価する / 非実装 PR や違反 0 件の PR でも codemod を起動する |
+| `CANDIDATE-U-DPROT-034` | pin あり、移動 PR 相当の H (保護対象の rename と本文の path の書き換え、`src/a.ts` の書き換え、一覧に載せた `tests/t.test.ts` の手編集)。同じ tree で commit の author・日時・message だけを変えた H' も渡す。環境変数 `UT_TDD_ALLOW_DESIGN_EDIT=1` を設定した実行も行う | H と H' で同じ結果: `ok=true`、分類 `restructure-move`、`violations=[]`、`restructure.reasons=[]`、`restructure` に移動表の digest・codemod の commit (= B)・期待 tree と head の tree の oid。環境変数は結果を変えない | 本体の違反を残したまま `ok=true` にする / commit の metadata や環境変数で結果が変わる / 分類を `implementation` のまま返す |
+| `CANDIDATE-U-DPROT-035` | 034 の H に加えて、head 側で (a) pin の `codemodEntryPath` である `scripts/fixture-codemod.mjs` を、head の tree を出力するように書き換える、(b) 移動表の file を書き換える、(c) 解決表を足す、(d) codemod の入口が import する gate の module でない補助 file `scripts/fixture-codemod-lib.mjs` を、head の tree を出力するように書き換える。いずれも手編集の一覧には載せない | (a) は gate の module なので `ok=false`、理由 `restructure-gate-modified` (その path)。(b)(c)(d) は `ok=false`、理由 `restructure-outside-mismatch` (その path)。いずれも期待 tree は B の codemod (B の入口と補助 file) から作られ、head の変更は TE に反映されない。fake の port が受け取った `codemodCommit` は B で、head の SHA を 1 度も受け取らない。移動表の digest は B の blob から求める | codemod・移動表・解決表を head 側の tree から読む ((a) や (d) が PASS する) / head の差分を一覧外の差分として数えない / codemod の入口を gate の module として扱わない ((a) が `restructure-outside-mismatch` になる) |
+| `CANDIDATE-U-DPROT-036` | 034 の H から 1 点だけ変える: (a) 保護対象の移動先の文書の 1 byte を変える、(b) 移動先の文書の mode を `100755` にする、(c) 保護 path の下に新しい文書を 1 つ足す、(d) 保護対象を保護 path の外 (`docs/archive/`) へ動かす `kind: file` の move を持つ表で、移動先の文書を手編集の一覧に載せて書き換える。加えて (e) 保護対象 60 件を、本文の 60% 以上を書き換えながら別 dir へ動かす表 (`git diff --find-renames` では rename と検出されない) で、H を TE どおりにする | (a)(b)(c) `restructure-protected-mismatch` (その path)。(d) `restructure-hand-edits-invalid` (一覧の path が `R_head`)。(e) `ok=true`、分類 `restructure-move` | 変更種別 (R / M / D) や rename の類似度で判定する ((e) が BLOCK、または (a) が通る) / mode や新規追加を比べない / 保護の外へ出た移動先を保護の範囲から外す ((d) が通る) |
+| `CANDIDATE-U-DPROT-037` | 034 の H で、手編集の一覧に載っていない `src/b.ts` を 1 行だけ手で変える (他は 034 と同じ) | `ok=false`、分類 `implementation`、理由 `restructure-outside-mismatch` 1 件 (path = `src/b.ts`)、本体の違反も全件返る | 一覧外の差分を許す / 最初の不一致で打ち切り本体の違反を落とす |
+| `CANDIDATE-U-DPROT-038` | 034 から 1 点だけ変える: (a) codemod が書き換える `src/a.ts` を H で書き換えずに残す (適用漏れ)、(b) 一覧に載せた `tests/t.test.ts` を H で TE と同じにする (手編集なし)、(c) 一覧の `files` を path の降順にする、(d) 一覧に同じ path を 2 回載せる | (a) `restructure-outside-mismatch` (`src/a.ts`)。(b) `restructure-hand-edit-unused`。(c)(d) `restructure-hand-edits-invalid` | PR が変えた path だけを検査し適用漏れを見逃す / 一覧を実際の手編集の集合と照合しない / 一覧の形式を検査しない |
+| `CANDIDATE-U-DPROT-039` | 034 の H で、(a) gate の module `src/github/design-protection.ts` の pin の値を手で変える、(b) 同じ file を手編集の一覧に載せて変える、(c) `package-lock.json` を変える、(d) pin の `codemodEntryPath` の script を手編集の一覧に載せて変える | (a)(c) `restructure-gate-modified`。(b)(d) `restructure-hand-edits-invalid` | gate の module を一覧で手編集できる / 依存の変更を通す |
+| `CANDIDATE-U-DPROT-040` | pin の `moveTableSha256` を、(a) B の移動表の blob の sha256 と 1 文字違う値にする、(b) 正しい値のまま、B の移動表の末尾に改行を 1 つ足す、(c) 正しい値で、Windows の checkout で working tree の移動表が CRLF になっている。手編集の一覧の sha256 だけを違えた (d) と、codemod の報告の解決表の sha256 が pin の `resolutionsSha256` と違う (e) (B の解決表の `replace` で保護対象に任意の文字列を入れた版) も渡す | (a)(b)(d)(e) `ok=false`、理由 `restructure-digest-mismatch` 1 件 (detail に移動表・一覧・解決表のどれか)、内容の理由を返さない。(a)(b)(d) は codemod の port の呼び出し 0 回。(c) は blob から求めるので一致し、`ok=true` | digest の不一致でも codemod を起動して内容で判定する / digest を working tree の file から求める ((c) が BLOCK) / 一覧の digest を照合しない / 解決表を pin で固定しない ((e) が PASS) |
+| `CANDIDATE-U-DPROT-041` | 実 repo の別文書の「許可した pin の一覧」を `allowedRestructurePins` で読み、`RESTRUCTURE_MOVE_PIN` と照合する。加えて (a) 一覧を 2 行にした文書、(b) 表の見出しを変えた文書、(c) 1 行の一覧と、その行と 1 field だけ違う定数 | 実 repo では一覧 0 行・定数 `null` で一致。(a)(b) は失敗 (読めない表を 0 行として通さない、2 行以上は一回限りに反する)。(c) は不一致で失敗し、違う field を示す | 定数か一覧の片方だけを変えても通る / 表が読めないとき 0 行を返す / 複数の pin を許す |
+| `CANDIDATE-U-DPROT-042` | fail-close: (a) fake の port が `{ ok: false, exitCode: 3, stopReasons: ["unresolved"] }` を返す、(b) system の port で入口 script が終了コード 1 で終わる、(c) port が tree の oid の無い報告を返す、(d) B の tree の `moveTablePath` に file が無い、(e) `handEditsPath` に file が無い、(f) 移動表の `base_commit` が object database に無い | すべて `ok=false`、分類 `implementation`、本体の違反を全件返す。理由は (a)(b)(c) `restructure-codemod-failed` (detail に終了コードと止める理由)、(d) `restructure-table-missing`、(e) `restructure-hand-edits-missing`、(f) `restructure-input-missing`。(d)(e)(f) は port の呼び出し 0 回 | codemod の失敗を「期待 tree = head の tree」や「評価しない (本体の結果だけ)」に倒して PASS / 予期しない終了コード 1 を止めた理由として扱わずに読み飛ばす |
+| `CANDIDATE-U-DPROT-043` | main の先行: (a) `O` と `B` の間で main が保護対象 `x.md` を変えた、(b) `O` と `B` の間で main が codemod の書き換える `src/a.ts` を変えた、(c) `O` と `B` の間で main が codemod の触らない `src/c.ts` を変えた (H は B の `src/c.ts` のまま) | (a)(b) `ok=false`、理由 `restructure-base-advanced` (その path)。(c) `ok=true`、分類 `restructure-move` | 保護の範囲の凍結を検査しない ((a) で main の変更を巻き戻して PASS) / codemod が触る path の先行を見逃す ((b)) / codemod が触らない path の先行まで止める ((c) が BLOCK) |
+| `CANDIDATE-U-DPROT-044` | 移動後の Red → Green: 034 の H を merge した commit を新しい base `B2` とし、codemod が書き換えた定数 (保護 path の移動先を含む `paths`) で、(a) `src/a.ts` と移動先の保護対象の文書を M する通常の実装 PR、(b) 同じ PR を pin を残したまま評価、(c) 同じ差分を移動前の定数 (`paths` = B の値) で評価 | (a) `ok=false`、`protected-modified` (移動先の path)。(b) 同じ違反に加えて `restructure-base-advanced` で BLOCK (一回限り)。(c) 移動先の path は移動前の保護 path の外なので `protected-modified` が出ない (Red の参照値) | 移動後の定数で保護 path を判定しない ((a) が PASS) / 移動 PR の merge 後も同じ pin で再び PASS できる ((b)) |
+| `CANDIDATE-U-DPROT-045` | 保護対象を含まず、`src/a.ts` を判定 path の外 (`product/a.ts`) へ動かすだけの表で、H を TE どおりにする (本体の違反は `implementation-moved-out` だけ) | `ok=true`、分類 `restructure-move` | 再編移動 PR の評価を保護対象の違反があるときだけに限る (`implementation-moved-out` だけの移動 PR が BLOCK) |
+| `CANDIDATE-U-DPROT-046` | pin あり、#973 の境界: (a) `.claude/hooks/work-guard.ts` と保護対象 `x.md` を M、(b) `.github/workflows/harness-check.yml` と `y.md` を M。いずれも src/scripts を含まない | 本体 009(b)(c) と同じ `ok=true`、分類 `non-implementation`、codemod の port の呼び出し 0 回 | 再編移動 PR の導入に合わせて分類対象を hooks / workflow へ広げる / 非実装 PR でも評価する |
+| `CANDIDATE-U-DPROT-047` | pin あり、通常の実装 PR: `src/a.ts` を M し、保護対象 `x.md` の本文を 1 行変える (移動は無い) | `ok=false`、分類 `implementation`、違反 `protected-modified` (x.md) が残る。`restructure.evaluated=true` で、理由に `restructure-protected-mismatch` を含む | pin が有効な間は保護対象の変更を広く通す / 再編移動 PR の評価の失敗で本体の違反を消す |
+| `CANDIDATE-U-DPROT-048` | system の port で 034 の評価を実行し、前後で実 git repository の ref、HEAD、index、working tree、object database の object 数と、一時 dir の残存を比べる | 前後で差 0。期待 tree の object は一時の object dir にだけあり、終了後に一時 dir が残らない | 期待 tree を repository の object database に書く / codemod を working tree や head の checkout で実行する / 一時 dir を残す |
+| `CANDIDATE-U-DPROT-049` | `runDesignProtectionCommand` に fake の git port と codemod port を注入し、(a) 034 の PASS、(b) 037 の BLOCK、(c) 042(a) の BLOCK を実行。`--json` 付きでも実行する | (a) 終了 code 0、`design-protection: PASS (restructure-move)` と digest・期待 tree の行。(b)(c) 終了 code 1、本体の BLOCK 行・違反行に加えて理由 1 件につき 1 行。`--json` は `restructure` を含む | 終了 code を分類から計算する / 再編移動 PR の PASS を本体の PASS 行と区別しない |
+| `CANDIDATE-U-DPROT-050` | 保護の範囲の算出: 表が (1) `docs/design` → `design` の `kind: dir` の move、(2) `docs/test-design/harness/y.md` → `docs/archive/y.md` の `kind: file` の move、(3) `docs/notes/n.md` → `docs/design/harness/n.md` の `kind: file` の move を持ち、codemod が `PROTECTED_PATH_PREFIXES` を `["design/", "docs/test-design/"]` に書き換えた fixture で、`restructureProtectedRegion` に head 側の prefix を渡す | `R_base` は `docs/design/harness/x.md`、`docs/test-design/harness/y.md`、`docs/notes/n.md` (移動先が保護 path) を含み、`src/a.ts` を含まない。`R_head` は `design/harness/x.md`、`docs/archive/y.md` (保護の外への移動先)、`design/harness/n.md`、`TH` で手で足した `docs/design/new.md` を含み、`src/a.ts` を含まない。tree の列挙の順を入れ替えても同じ集合 | 保護の範囲を head 側の prefix だけで決める (`docs/design/new.md` と `R_base` の x.md が漏れる) / base 側の prefix だけで決める (`design/harness/x.md` が漏れる) / `kind: dir` の移動だけを写像する (`docs/archive/y.md` と `docs/notes/n.md` が漏れる) |
+
+### 6.3 Gate and scope fence (再編移動 PR)
+
+- 033〜050 は別文書の契約だけを検証する。本体の 001〜032 の期待は変えない (本体の 009(b)(c) は 046 で再確認する)。
+- 移動 PR そのものの受入 (#2344 の受入条件 2、#2323 のリハーサルで移動 PR 相当の差分が PASS し、通常の実装 PR は BLOCK のまま) は、使い捨ての branch で、B に例示の表 (digest `5326d966…be0ca`) の pin を置いて実行し、その記録を #2323 に残す。`main` の pin は `null` のままで、このリハーサルの pin を `main` へ入れない。
+- 044 の Red → Green は、本番の移動 PR が自分の差分 (codemod が書き換えた定数と、一覧に載せたテスト) で同じ形を示す (別文書 §9、#913 の完了条件 2)。fixture の 044 は、その形が契約として成り立つことの確認であり、本番の証明の代わりにしない。

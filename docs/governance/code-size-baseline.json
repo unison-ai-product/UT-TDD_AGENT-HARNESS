@@ -1,5 +1,5 @@
 {
-  "src/cli.ts": { "lines": 3856, "functionExcess": 106 },
+  "src/cli.ts": { "lines": 3855, "functionExcess": 106 },
   "src/cli/delegation.ts": { "lines": 554, "functionExcess": 205 },
   "src/cli/distribution.ts": { "lines": 1129, "functionExcess": 334 },
   "src/cli/review-live.ts": { "lines": null, "functionExcess": 25 },
@@ -25,7 +25,7 @@
   "src/lint/db-projection-coverage.ts": { "lines": 544, "functionExcess": null },
   "src/lint/ddd-tdd-rules.ts": { "lines": 762, "functionExcess": 38 },
   "src/lint/descent-obligation.ts": { "lines": 533, "functionExcess": 12 },
-  "src/lint/github-ci-policy.ts": { "lines": 1170, "functionExcess": 61 },
+  "src/lint/github-ci-policy.ts": { "lines": 1159, "functionExcess": 61 },
   "src/lint/oracle-test-trace.ts": { "lines": 750, "functionExcess": null },
   "src/lint/proposal-document-coverage.ts": { "lines": null, "functionExcess": 16 },
   "src/lint/relation-graph.ts": { "lines": 613, "functionExcess": null },

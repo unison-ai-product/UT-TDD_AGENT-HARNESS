@@ -11,7 +11,7 @@ created: 2026-12-01
 issue: 2098
 ---
 
-> **L6 contract marker**: `validateSchemaRegistry(registry)`、`readRecord(input)`、`writeRecord(input, io)`、`checkWritableBump(prev, next, deps)`、`startUpgrade(input, gate)`、`startRollback(input, gate)` は unit-test-granularity contract である。判定関数・登録簿・読み込み adapter は #2248 で合流した。置き場は `src/records/schema-compat.ts` (純粋関数。file・`process`・時刻に触れない)。登録簿は tracked の `docs/governance/record-schema-registry.json`、その読み込みの adapter は `src/records/schema-compat-io.ts`。oracle は `docs/test-design/harness/L7-record-schema-compat-test-design.md` の`U-RECSCHEMA-001`〜`023` が固定する。実 repo の `CANDIDATE-U-RECSCHEMA-024` の有効化は #2252 で扱う。
+> **L6 contract marker**: `validateSchemaRegistry(registry)`、`readRecord(input)`、`writeRecord(input, io)`、`checkWritableBump(prev, next, deps)`、`startUpgrade(input, gate)`、`startRollback(input, gate)` は unit-test-granularity contract である。判定関数・登録簿・読み込み adapter は #2248 で合流した。置き場は `src/records/schema-compat.ts` (純粋関数。file・`process`・時刻に触れない)。登録簿は tracked の `docs/governance/record-schema-registry.json`、その読み込みの adapter は `src/records/schema-compat-io.ts`。oracle は `docs/test-design/harness/L7-record-schema-compat-test-design.md` の `U-RECSCHEMA-001`〜`024` が固定する。実 repo の 024 は #2252 で正式 ID `U-RECSCHEMA-024` に昇格し、`test-repository-isolation` の snapshot 読み取りとして有効化した。
 
 # 構造化正本の記録の版互換と rollback の限界 — 関数設計 (issue #2098、親 #530、UTV4-FR-079 / UTV4-AC-095)
 

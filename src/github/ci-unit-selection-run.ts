@@ -1,9 +1,19 @@
 // canary.13 (#2072): 集約 job の step が呼ぶ、選択案の記録 (shadow) と単位の結果の受け入れ。
 // 純関数 (ci-unit-selection.ts) に、git と環境変数の入力を束ねる。L6 ci-unit-selection §11〜§14。
-// G1 の範囲: 受け入れの入力のうち、分割後の実行記録 (executed) と期待 (expected) は G2 (#2179) が供給する。
+// G2 (#2179): 受け入れの入力のうち、実行記録 (executed) は各単位が upload した vitest の JSON 報告から、
+// 期待 (expected) は HEAD の tracked file と package.json の test script から求める (ci-unit-reports.ts)。
 import { execFileSync } from "node:child_process";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { resolveChangeDiffRange } from "./change-lane.ts";
 import { buildImpactGraph } from "./ci-impact-graph.ts";
+import {
+  type CiLane,
+  executedEntries,
+  expectedEntries,
+  parseReportArtifactName,
+  type ReportUnit,
+} from "./ci-unit-reports.ts";
 import {
   admitUnitRun,
   buildEquivalenceRecord,
@@ -36,6 +46,14 @@ function git(root: string, args: string[]): string {
     maxBuffer: 256 * 1024 * 1024,
   });
 }
+
+/** 受け入れ ok の読み違い防止 (#2179 G2 の既知の制限)。ok の step summary に必ず添える。 */
+export const ADMIT_LIMITS_NOTICE = [
+  "既知の制限 (#2179 sub-issue で設計中):",
+  "- AT 照合は未供給 (expected_ats/executed_ats 空、#2179 sub-issue で設計中)。この ok は AT を含まない。",
+  "- 期待件数は暫定でファイルの存在のみ (cases 0、#2250 の list mode で強化予定)。file 内の case 減少は検出しない。",
+  "",
+].join("\n");
 
 export function purposeOf(eventName: string): Purpose {
   return eventName === "pull_request" ? "pr" : "main-push";
@@ -140,7 +158,10 @@ function deriveForRun(input: {
   });
 }
 
-export function shadowRecord(env: SelectionRunEnv): { record: EvidenceRecord; markdown: string } {
+export function shadowRecord(
+  env: SelectionRunEnv,
+  executed: RunInput["executed"] = [],
+): { record: EvidenceRecord; markdown: string } {
   const { selection, ruleInputs } = selectionFor(env);
   const record = buildEquivalenceRecord({
     head_sha: env.headSha,
@@ -148,7 +169,11 @@ export function shadowRecord(env: SelectionRunEnv): { record: EvidenceRecord; ma
     run_attempt: env.runAttempt,
     selection,
     results: unitResults(env.needsJson),
-    denominators: [],
+    denominators: executed.map((e) => ({
+      unit: e.unit,
+      test_files: e.files.length,
+      test_cases: e.files.reduce((sum, f) => sum + f.cases, 0),
+    })),
     rule_inputs: ruleInputs,
   });
   const lines = [
@@ -161,7 +186,60 @@ export function shadowRecord(env: SelectionRunEnv): { record: EvidenceRecord; ma
   return { record, markdown: `${lines.join("\n")}\n` };
 }
 
-/** 集約での受け入れ。executed / expected は G2 (#2179) が供給するまで空で、件数の判定は行わない。 */
+/** 報告の置き場 (download-artifact の path。配下は artifact 名ごとの directory) から、現 attempt の単位の報告を読む。 */
+export function readUnitReports(
+  dir: string,
+  runAttempt: number,
+): { unit: ReportUnit; report: unknown }[] {
+  if (!existsSync(dir)) return [];
+  const reports: { unit: ReportUnit; report: unknown }[] = [];
+  for (const name of readdirSync(dir).sort()) {
+    const parsed = parseReportArtifactName(name);
+    // 別 attempt の報告は読まない (別 attempt の結果を混ぜない、§13 の `unit_head_mismatch` と同じ規律)
+    if (!parsed || parsed.attempt !== runAttempt) continue;
+    for (const file of readdirSync(join(dir, name))
+      .filter((f) => f.endsWith(".json"))
+      .sort()) {
+      try {
+        reports.push({
+          unit: parsed.unit,
+          report: JSON.parse(readFileSync(join(dir, name, file), "utf8")),
+        });
+      } catch {
+        // 読めない報告は、実行記録が無いのと同じ (件数不足として deny される)
+      }
+    }
+  }
+  return reports;
+}
+
+/** 実 CI の run から、受け入れの入力 `executed` と `expected` を供給する。lane が不明なら null (fail-close は呼び出し側)。 */
+export function ciUnitInputs(
+  env: SelectionRunEnv,
+  lane: string,
+  reportDir: string,
+): { executed: RunInput["executed"]; expected: ExpectInput["expected"] } | null {
+  if (lane !== "full" && lane !== "doc") return null;
+  const root = env.repoRoot;
+  const tracked = git(root, ["ls-tree", "-r", "--name-only", "HEAD"])
+    .split(/\r?\n/)
+    .filter(Boolean);
+  const scripts = (
+    JSON.parse(readHeadBlobs(root, ["package.json"]).get("package.json") ?? "{}") as {
+      scripts?: Record<string, unknown>;
+    }
+  ).scripts;
+  const laneId: CiLane = lane;
+  let executed: RunInput["executed"] = [];
+  try {
+    executed = executedEntries(laneId, readUnitReports(reportDir, env.runAttempt));
+  } catch {
+    // 読めない報告は、実行記録が無いのと同じ
+  }
+  return { executed, expected: expectedEntries({ lane: laneId, tracked, scripts: scripts ?? {} }) };
+}
+
+/** 集約での受け入れ。executed / expected は ciUnitInputs が供給する (G2、#2179)。 */
 export function admitRun(
   env: SelectionRunEnv,
   extra: { executed?: RunInput["executed"]; expected?: ExpectInput["expected"] } = {},
