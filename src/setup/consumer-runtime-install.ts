@@ -1,5 +1,9 @@
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { basename, dirname, resolve } from "node:path";
+import {
+  ensureReplayRecordSchemaSnapshot,
+  type RecordSchemaConfig,
+} from "../records/record-inventory.ts";
 import { parseNodeBootstrapReceiptBytes } from "../runtime/node-bootstrap.ts";
 import {
   admitConsumerLocalRuntime,
@@ -27,6 +31,36 @@ import type { ReleaseChannelAttestation } from "./release-channel-adapter.ts";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+export function ensureConsumerRuntimeReplaySchema(input: {
+  readonly runtimeRoot: string;
+  readonly generationId: string;
+  readonly operationId: string;
+  readonly recordSchema?: RecordSchemaConfig;
+  readonly platform?: NodeJS.Platform;
+}): void {
+  ensureReplayRecordSchemaSnapshot({
+    runtimeRoot: input.runtimeRoot,
+    generationId: input.generationId,
+    operationId: input.operationId,
+    config: input.recordSchema,
+    platform: input.platform,
+  });
+}
+
+export function consumerRuntimeInstallFailure(input: {
+  readonly ok: false;
+  readonly reason: string;
+  readonly error?: unknown;
+}): Error {
+  return new Error(`${input.reason}${input.error === undefined ? "" : `:${String(input.error)}`}`);
+}
+
+export function recordSchemaOptions(
+  input: Pick<SetupConsumerRuntimeInput, "recordSchema" | "platform">,
+) {
+  return { recordSchema: input.recordSchema, platform: input.platform };
 }
 
 export function consumerReleaseAttestation(

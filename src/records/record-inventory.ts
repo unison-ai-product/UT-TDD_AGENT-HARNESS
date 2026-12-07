@@ -36,6 +36,14 @@ export interface RecordSchemaConfig {
   readonly roots: readonly string[];
 }
 
+export interface RecordSchemaInstallHooks {
+  readonly checkRecordSchema: () => void;
+  readonly publishRecordSchemaSnapshot: (bundle: {
+    readonly identity: { readonly generation_id: string };
+  }) => void;
+  readonly cleanupPublishedRecordSchemaSnapshot: () => void;
+}
+
 export type RecordEntryKind = "file" | "directory" | "symlink" | "other";
 
 export interface InventoryFs {
@@ -63,7 +71,7 @@ export type SnapshotRead =
 export interface SnapshotPublishFs extends SnapshotFs {
   readonly platform: NodeJS.Platform;
   mkdir(path: string): void;
-  open(path: string, flags: string): number;
+  open(path: string, flags: string | number): number;
   write(fd: number, text: string): void;
   fsync(fd: number): void;
   close(fd: number): void;
@@ -245,7 +253,7 @@ function canonicalJson(value: unknown): string {
 function fsyncDirectory(path: string, fs: SnapshotPublishFs, purpose: "publish" | "delete"): void {
   const deps: DirectoryFsyncDeps = {
     platform: fs.platform,
-    open: (target, flags) => fs.open(target, flags),
+    open: (target, flags) => fs.open(String(target), flags),
     fsync: (fd) => fs.fsync(fd),
     close: (fd) => fs.close(fd),
   };
@@ -255,7 +263,7 @@ function fsyncDirectory(path: string, fs: SnapshotPublishFs, purpose: "publish" 
 function fsyncRenamedFile(path: string, fs: SnapshotPublishFs): void {
   const deps: DirectoryFsyncDeps = {
     platform: fs.platform,
-    open: (target, flags) => fs.open(target, flags),
+    open: (target, flags) => fs.open(String(target), flags),
     fsync: (fd) => fs.fsync(fd),
     close: (fd) => fs.close(fd),
   };
@@ -308,6 +316,41 @@ export function publishRecordSchemaSnapshot(
       throw new AggregateError([error, cleanupError], "consumer_runtime_indeterminate");
     }
     throw error;
+  }
+}
+
+export function ensureReplayRecordSchemaSnapshot(input: {
+  readonly runtimeRoot: string;
+  readonly generationId: string;
+  readonly operationId: string;
+  readonly config?: RecordSchemaConfig;
+  readonly platform?: NodeJS.Platform;
+}): void {
+  const fs = nodeSnapshotPublishFs(input.platform ?? process.platform);
+  const config = input.config ?? { registry: RECORD_SCHEMA_REGISTRY, roots: RECORD_ROOTS };
+  const snapshot: RecordSchemaSnapshot = {
+    schema: "ut-tdd.record-schema-snapshot.v1",
+    generation_id: input.generationId,
+    registry: config.registry,
+    record_roots: [...new Set(config.roots)].sort(compareCodePoints),
+  };
+  const existing = readRecordSchemaSnapshot(
+    { runtimeRoot: input.runtimeRoot, generationId: input.generationId },
+    fs,
+  );
+  if (existing.kind === "invalid")
+    throw new Error("consumer_runtime_record_schema_incompatible:record-schema-snapshot-invalid");
+  if (existing.kind === "ok") {
+    if (
+      fs.readFile(snapshotPath(input.runtimeRoot, input.generationId)) !==
+      `${canonicalJson(snapshot)}\n`
+    )
+      throw new Error("consumer_runtime_record_schema_incompatible:record-schema-snapshot-invalid");
+  } else {
+    publishRecordSchemaSnapshot(
+      { runtimeRoot: input.runtimeRoot, snapshot, operationId: input.operationId },
+      fs,
+    );
   }
 }
 
@@ -393,6 +436,62 @@ export function runRollbackRecordSchemaGate(
   const built = buildRollbackGateInput(input);
   if ("findings" in built) return { allow: false, findings: built.findings };
   return startRollback(built, gate);
+}
+
+export function createRecordSchemaInstallHooks(input: {
+  readonly config?: RecordSchemaConfig;
+  readonly runtimeRoot: string;
+  readonly consumerRoot: string;
+  readonly operationId: string;
+  readonly platform: NodeJS.Platform;
+  readonly priorGeneration: () => string | undefined;
+  readonly fault?: (barrier: string) => void;
+}): RecordSchemaInstallHooks {
+  const config = input.config ?? { registry: RECORD_SCHEMA_REGISTRY, roots: RECORD_ROOTS };
+  const fs = nodeSnapshotPublishFs(input.platform);
+  let published: ReturnType<typeof publishRecordSchemaSnapshot> | undefined;
+  return {
+    checkRecordSchema: () => {
+      const generationId = input.priorGeneration();
+      const activeSnapshot = generationId
+        ? readRecordSchemaSnapshot({ runtimeRoot: input.runtimeRoot, generationId }, fs)
+        : { kind: "absent" as const };
+      const barriers = { count: 0 };
+      const decision = checkRecordSchemaBeforeSwitch(
+        {
+          executingRegistry: config.registry,
+          executingRoots: config.roots,
+          activeSnapshot,
+          consumerRoot: input.consumerRoot,
+          runtimeRoot: input.runtimeRoot,
+        },
+        { fs: nodeInventoryFs(), gate: { proceed: () => (barriers.count += 1) } },
+      );
+      if (!decision.allowStart || barriers.count !== 1)
+        throw new Error(
+          `consumer_runtime_record_schema_incompatible:${JSON.stringify(decision.findings)}`,
+        );
+      input.fault?.("checkRecordSchema");
+    },
+    publishRecordSchemaSnapshot: (bundle) => {
+      const snapshot: RecordSchemaSnapshot = {
+        schema: "ut-tdd.record-schema-snapshot.v1",
+        generation_id: bundle.identity.generation_id,
+        registry: config.registry,
+        record_roots: [...new Set(config.roots)].sort(compareCodePoints),
+      };
+      published = publishRecordSchemaSnapshot(
+        { runtimeRoot: input.runtimeRoot, snapshot, operationId: input.operationId },
+        fs,
+      );
+      input.fault?.("publishRecordSchemaSnapshot");
+    },
+    cleanupPublishedRecordSchemaSnapshot: () => {
+      if (!published) return;
+      removePublishedRecordSchemaSnapshot(published, fs);
+      published = undefined;
+    },
+  };
 }
 
 export function nodeInventoryFs(): InventoryFs {

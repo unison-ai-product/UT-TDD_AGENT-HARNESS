@@ -7,6 +7,8 @@ import type {
   ConsumerNodeRuntimeOperationKind,
   ConsumerNodeRuntimePriorPointer,
 } from "./consumer-node-runtime.ts";
+import type { ConsumerRuntimePin } from "./consumer-worktree-runtime.ts";
+import type { SetupDeps } from "./index.ts";
 import type { ProjectIdentityBootstrapResult } from "./project-identity-bootstrap.ts";
 
 export interface SetupConsumerRuntimeInput {
@@ -50,3 +52,18 @@ export type ConsumerRuntimeReleaseInstallResult =
       readonly cacheCreated?: boolean;
       readonly cacheWarning?: string;
     };
+
+export interface ConsumerRuntimeReleaseInstallInput {
+  readonly releaseDirectory: string;
+  readonly expectedConsumerDigest: string;
+  readonly consumerRoot: string;
+  readonly tag: string;
+  readonly executingModulePath: string;
+  readonly setupDeps?: () => SetupDeps;
+  readonly expectedPin?: ConsumerRuntimePin;
+  readonly isLinkedWorktree?: boolean;
+  readonly runtimeOnly?: boolean;
+  readonly recordSchema?: RecordSchemaConfig;
+  readonly platform?: NodeJS.Platform;
+  readonly fault?: (barrier: string) => void;
+}

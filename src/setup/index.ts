@@ -27,15 +27,6 @@ import {
 } from "node:fs";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { GH_COMMAND_TIMEOUT_MS, ghCommandEnv } from "../github/gh-command.ts";
-import {
-  nodeSnapshotPublishFs,
-  publishRecordSchemaSnapshot,
-  RECORD_ROOTS,
-  RECORD_SCHEMA_REGISTRY,
-  type RecordSchemaConfig,
-  type RecordSchemaSnapshot,
-  readRecordSchemaSnapshot,
-} from "../records/record-inventory.ts";
 import { ensureDir } from "../shared/fs.ts";
 import {
   applyBranchProtection as applyBranchProtectionImpl,
@@ -54,6 +45,7 @@ import {
   renderConsumerNodeWrapper,
 } from "./consumer-node-runtime.ts";
 import type {
+  ConsumerRuntimeReleaseInstallInput,
   ConsumerRuntimeReleaseInstallResult,
   SetupConsumerRuntimeInput,
   SetupConsumerRuntimeInstall,
@@ -64,15 +56,17 @@ import {
   cacheAlreadyInstalledRuntime,
   completeConsumerRuntimeInstallation,
   consumerReleaseAttestation,
+  consumerRuntimeInstallFailure,
   createSetupConsumerRuntimeInput,
+  ensureConsumerRuntimeReplaySchema as ensureReplay,
   parseConsumerRuntimeReceipt,
   readCommittedConsumerRuntimePrior,
+  recordSchemaOptions,
   sameCanonicalSetupPath,
 } from "./consumer-runtime-install.ts";
 import { createConsumerRuntimeOnlyInstaller } from "./consumer-runtime-transaction.ts";
 import {
   assertConsumerRuntimePinMatches,
-  type ConsumerRuntimePin,
   createConsumerRuntimePin,
   setupConsumerWorktreeRuntime as setupConsumerWorktreeRuntimeImpl,
   verifySoloConsumerRuntimeRelease,
@@ -320,20 +314,9 @@ export interface SetupArgs {
 }
 
 /** Consumer-side composition for a verified, offline Pack Release runtime. */
-export async function installConsumerRuntimeRelease(input: {
-  readonly releaseDirectory: string;
-  readonly expectedConsumerDigest: string;
-  readonly consumerRoot: string;
-  readonly tag: string;
-  readonly executingModulePath: string;
-  readonly setupDeps?: () => SetupDeps;
-  readonly expectedPin?: ConsumerRuntimePin;
-  readonly isLinkedWorktree?: boolean;
-  readonly runtimeOnly?: boolean;
-  readonly recordSchema?: RecordSchemaConfig;
-  readonly platform?: NodeJS.Platform;
-  readonly fault?: (barrier: string) => void;
-}): Promise<ConsumerRuntimeReleaseInstallResult> {
+export async function installConsumerRuntimeRelease(
+  input: ConsumerRuntimeReleaseInstallInput,
+): Promise<ConsumerRuntimeReleaseInstallResult> {
   const { document, receiptBytes, compiledEsmBytes } = verifySoloConsumerRuntimeRelease(input);
   const consumerRoot = realpathSync.native(input.consumerRoot);
   const runtimeRoot = join(consumerRoot, ".ut-tdd", "runtime");
@@ -374,30 +357,7 @@ export async function installConsumerRuntimeRelease(input: {
         previous.generation_id !== generation.generation_id
       )
         throw new Error("generation_receipt_mismatch");
-      const replaySchema = input.recordSchema ?? {
-        registry: RECORD_SCHEMA_REGISTRY,
-        roots: RECORD_ROOTS,
-      };
-      const replaySnapshot = {
-        schema: "ut-tdd.record-schema-snapshot.v1" as const,
-        generation_id: previous.generation_id,
-        registry: replaySchema.registry,
-        record_roots: [...new Set(replaySchema.roots)].sort(),
-      } satisfies RecordSchemaSnapshot;
-      const snapshotFs = nodeSnapshotPublishFs(input.platform ?? process.platform);
-      const existingSnapshot = readRecordSchemaSnapshot(
-        { runtimeRoot, generationId: previous.generation_id },
-        snapshotFs,
-      );
-      if (existingSnapshot.kind === "invalid")
-        throw new Error(
-          "consumer_runtime_record_schema_incompatible:record-schema-snapshot-invalid",
-        );
-      if (existingSnapshot.kind === "absent")
-        publishRecordSchemaSnapshot(
-          { runtimeRoot, snapshot: replaySnapshot, operationId },
-          snapshotFs,
-        );
+      ensureReplay({ runtimeRoot, generationId: previous.generation_id, operationId, ...input });
       if (input.runtimeOnly) ensureConsumerRuntimeLauncher(consumerRoot);
       if (!input.expectedPin && !input.isLinkedWorktree)
         replayCanary7ClaudeGuardMigration(consumerRoot);
@@ -447,11 +407,7 @@ export async function installConsumerRuntimeRelease(input: {
     compiledEsm: compiledEsmBytes,
     nodeBootstrapReceipt: receiptBytes,
     ...(prior ? { prior } : {}),
-    recordSchema: input.recordSchema ?? {
-      registry: RECORD_SCHEMA_REGISTRY,
-      roots: RECORD_ROOTS,
-    },
-    platform: input.platform ?? process.platform,
+    ...recordSchemaOptions(input),
   });
   return completeConsumerRuntimeInstallation({
     consumerRoot,
@@ -576,8 +532,7 @@ export async function installConsumerRuntimeFromSetup(
     verifySealedAggregate: () => {
       if (input.verifySealedAggregate) input.verifySealedAggregate();
     },
-    recordSchema: input.recordSchema,
-    platform: input.platform,
+    ...recordSchemaOptions(input),
   });
   return { bundle, result };
 }
@@ -915,10 +870,7 @@ export async function runSetupAsync(args: SetupArgs, deps: SetupDeps): Promise<S
   // setup state behind for the CLI to discover.
   try {
     const consumerRuntime = await installConsumerRuntimeFromSetup(args.consumerRuntime);
-    if (!consumerRuntime.result.ok)
-      throw new Error(
-        `${consumerRuntime.result.reason}${consumerRuntime.result.error === undefined ? "" : `:${String(consumerRuntime.result.error)}`}`,
-      );
+    if (!consumerRuntime.result.ok) throw consumerRuntimeInstallFailure(consumerRuntime.result);
     const result = runSetup(args, deps);
     return { ...result, consumerRuntime };
   } catch (error) {
