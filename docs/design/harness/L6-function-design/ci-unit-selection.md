@@ -66,6 +66,10 @@ PO の決定 (2026-12-01、#530 に記録) に従い、次の折衷とする。
 
 advisor (claude-fable-5-2) の推奨は、軽量単位 2 つを待つ gate job (`needs` と `if: always()`) を並走させ、どちらかが `failure` のとき run を cancel する方式である (緑の run が約 1 分も遅れない)。`needs` で重い単位を軽量単位の後ろに直列に置く方式は、宣言的だが毎回の run が約 1 分延びる。gate job の方式は `actions: write` の権限が要り、job 単位でなく run 単位で止まる。権限の追加は権限変更なので、Green の PR で記録して決める。方式の最終確定は実装方式の判断として別に相談する。
 
+**重い単位の `if` は `!cancelled()` を使う (2026-12-07、CI 効率化)**
+
+needs 方式の重い 4 単位の `if` は、`always() && (...)` ではなく `!cancelled() && (...)` とする (`FAIL_FAST_IF` / `FAIL_FAST_IF_CLASSIFY`、残りの条件は変えない)。`always()` の job は、concurrency の `cancel-in-progress` で置き換えられた run でも止まらず、待機中の job は cancel 後に起動さえする。このため置き換えられた run が group を占有し、新しい run を待たせていた (#2178 以降の実測: 32 件 / 23 PR、無駄な runner 時間 591 分)。`!cancelled()` は軽量単位が `failure` でも評価されるので、契約 1〜4 の挙動は変わらない。集約 `harness-check` は `if: always()` を保つ (手動で cancel した run も Red で終わる。必須 check 名と検証の強さは変えない)。`always() &&` を重い単位へ戻す変更は、policy が `forbidden_job_level_lane_skip` で拒否する。
+
 AC-077 の (a)〜(j) に fail-fast の項は無い。要件本文の「fail-fast」の文言を、この契約に合わせて明確にする改訂は、要件側の follow-up とする (本 PR では要件を書き換えない)。
 
 ### 10.2 event ごとの全単位
