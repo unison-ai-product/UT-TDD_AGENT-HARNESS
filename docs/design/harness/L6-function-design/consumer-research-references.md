@@ -45,7 +45,7 @@ advisor `claude-fable-5-2` (`--decision design`、2026-12-07 の Issue 判断と
 - `researchPathPrefixes: readonly string[]`: 調査置き場の prefix (例 `docs/research/`)。**既定を持たない宣言制**。未宣言なら §4 と §5 の両方を評価せず、結果は `not-applicable` (理由 `調査置き場の未宣言`) とし、未宣言の旨を 1 行出す。
 - `screenPathPrefixes: readonly string[]`: 画面の変更とみなす path の prefix。`docs/design/L2-screen/` は常に含み、consumer の宣言で足せる (例 静的プロトの `prototype/`)。画面のコードの置き場を推測して既定にしない。
 - `markdownDocs: readonly string[]`: loader が `tracked` から列挙した `.md` の path (調査置き場の下と `docs/design/` の下)。
-- `pr?: { changedPaths: string[]; body: string; addedLines: Record<string, string[]> }`: PR の入力。`addedLines` は PR が**追加した行**だけを file ごとに持つ。無ければ §5 を評価しない (理由 `PR 入力なし` を 1 行出す)。
+- `pr?: { changedPaths: string[]; body: string; addedLines: Record<string, { line: number; text: string }[]> }`: PR の入力。`addedLines` は PR が**追加した行**だけを file ごとに持ち、各行は変更後の file での行番号 (`line`、1 始まり) と本文 (`text`) の組である。行番号は §5 でフェンス内の追加を除くために必要で、`text` だけでは足りない。無ければ §5 を評価しない (理由 `PR 入力なし` を 1 行出す)。
 
 ## 4. 検査 A: 調査文書の明示パスの実在
 
@@ -74,7 +74,7 @@ advisor `claude-fable-5-2` (`--decision design`、2026-12-07 の Issue 判断と
 - **画面の変更**: `pr.changedPaths` の 1 つ以上が `screenPathPrefixes` のいずれかで始まる (path は `\` を `/` にし、先頭の `./` を捨てて比べる)。無ければ、検査 B は `pass` (finding なし)。
 - **調査成果物への参照**: 次の場所にある明示パス (§4 と同じ記法と解決の規則) で、解決した path が `exists` で真、かつ `researchPathPrefixes` のいずれかの下にあるもの。
   1. `pr.body` (repo ルート基準で解決する)。
-  2. 変更された file のうち画面の prefix の下にあるものの `addedLines` (その file のディレクトリ基準で解決する)。**文書全体は読まない**。複数画面が 1 本の文書に載る構造で、過去に 1 度貼られたリンクが以後の全 PR を通す silent pass を避けるためである。
+  2. 変更された file のうち画面の prefix の下にあるものの `addedLines` (その file のディレクトリ基準で解決する)。**文書全体のリンクは数えない**。ただし §4 のフェンス・インデントコードブロックの除外を再現するため、まず `read(file)` で得る変更後の file 全体で、行ごとにコードの中かどうかの状態を §4 の規則で求め、その後に `addedLines` の `line` で絞る (コードの中の行は拾わない)。既存のフェンスの中に追加した `[調査](../../research/a.md)` は、開閉のフェンス行が `addedLines` に無くても参照に数えない。`read(file)` が取れない file は、追加行を全て通常の本文として扱う。複数画面が 1 本の文書に載る構造で、過去に 1 度貼られたリンクが以後の全 PR を通す silent pass を避けるためである。
 - 参照が 0 件なら、finding `research.screen_pr_no_ref` を 1 件出す。
 - `pr.body` や `addedLines` の明示パスで、`researchPathPrefixes` の下を指すのに `exists` が偽のものは、参照に数えず、finding `research.ref_missing:pr:<解決した path>` を出す。
 - **宣言による免除**: `pr.body` に、行頭から `調査参照: なし (理由)` (全角括弧も可。理由が空白だけなら不成立) の行があるとき、`research.screen_pr_no_ref` を出さず、`summary.waived` を 1 にする (誤字の修正だけの PR などで警告が鳴り続けるのを避ける。理由の妥当性は人が見る)。
