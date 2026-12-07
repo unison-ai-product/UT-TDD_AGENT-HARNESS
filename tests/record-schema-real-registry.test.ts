@@ -44,7 +44,7 @@ function readBaseRegistry(): unknown {
 const exists = (path: string) => existsSync(join(root, path));
 
 describe("record schema real registry", () => {
-  describe("U-RECSCHEMA-024", () => {
+  describe("CANDIDATE-U-RECSCHEMA-024", () => {
     it("(a) the real registry is valid, (b) its bump from origin/main is allowed", async () => {
       const { validateSchemaRegistry, checkWritableBump } = await requireRecordSchemaModule();
       const real = readRealRegistry();
