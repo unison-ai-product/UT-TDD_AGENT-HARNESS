@@ -268,6 +268,24 @@ describe("checkForUpdate", () => {
     expect(result).toMatchObject({ latestVersion: "v0.1.9", updateAvailable: false });
   });
 
+  it.fails("CANDIDATE-U-RELVER-016(a): sealed identity tag is normalized for update comparison", () => {
+    const canary = checkForUpdate(mockDeps({ version: "v0.2.0-canary.8", tags: ["v0.2.0"] }));
+    expect(canary).toMatchObject({
+      checked: true,
+      localVersion: "0.2.0-canary.8",
+      latestVersion: "v0.2.0",
+      updateAvailable: true,
+    });
+  });
+
+  it.fails("CANDIDATE-U-RELVER-016(b/c): unknown identity skips update comparison", () => {
+    for (const version of ["unknown (release_id=rel-sha256:abc)", "unknown"]) {
+      const result = checkForUpdate(mockDeps({ version, tags: ["v0.2.0"] }));
+      expect(result).toMatchObject({ checked: false, detail: "harness version unknown" });
+      expect(renderUpdateLine(result)).not.toContain("v0.0.0");
+    }
+  });
+
   it("U-UPDCHK-012: package.json repository.url is preferred over the origin fallback", () => {
     const deps = mockDeps({
       version: "0.1.4",

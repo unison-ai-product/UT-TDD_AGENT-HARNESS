@@ -46,6 +46,12 @@ import {
   deriveReleaseRecordDigest,
 } from "../src/schema/release-manifest.ts";
 import {
+  buildConsumerNodeRuntimeBundle,
+  buildConsumerNodeRuntimePayloads,
+  type ConsumerNodeRuntimeIdentity,
+  digestConsumerRuntimeValue,
+} from "../src/setup/consumer-node-runtime.ts";
+import {
   type ConsumerRuntimeRelease,
   ConsumerRuntimeReleaseValidationError,
   validateConsumerRuntimeRelease,
@@ -793,7 +799,8 @@ async function createRuntimeInstallerFixture(): Promise<RuntimeInstallerFixture>
   mkdirSync(consumerRoot, { recursive: true });
   fixtureGit(consumerRoot, ["init", "--quiet"]);
 
-  const names = releaseArtifactFileNames("v0.2.0-canary.2");
+  const tag = "v0.2.0-canary.8";
+  const names = releaseArtifactFileNames(tag);
   const compiledPath = join(releaseDir, names.compiledEsm);
   const metafilePath = `${compiledPath}.metafile.json`;
   execFileSync(
@@ -810,6 +817,7 @@ async function createRuntimeInstallerFixture(): Promise<RuntimeInstallerFixture>
   const base = validDocument();
   const runtime: ConsumerRuntimeRelease = {
     ...base,
+    release: { ...base.release, tag },
     generation: {
       ...base.generation,
       compiled_esm_digest: `sha256:${executableDigest}`,
@@ -938,6 +946,79 @@ function consumerActivePointer(root: string): {
   const bytes = readFileSync(path);
   const pointer = JSON.parse(bytes.toString("utf8")) as { bundle_path: string };
   return { path, bundlePath: pointer.bundle_path, bytes };
+}
+
+function readInstalledBundle(root: string): {
+  readonly bundlePath: string;
+  readonly manifestPath: string;
+  readonly manifest: Record<string, unknown>;
+} {
+  const active = consumerActivePointer(root);
+  const manifestPath = join(active.bundlePath, "bundle-manifest.json");
+  return {
+    bundlePath: active.bundlePath,
+    manifestPath,
+    manifest: JSON.parse(readFileSync(manifestPath, "utf8")) as Record<string, unknown>,
+  };
+}
+
+function runConsumerVersion(root: string, entry: string, environment: NodeJS.ProcessEnv = {}) {
+  return spawnSync(process.execPath, [entry, "--version"], {
+    cwd: root,
+    encoding: "utf8",
+    env: { ...isolatedConsumerEnv(dirname(root)), ...environment },
+    windowsHide: true,
+    maxBuffer: 64 * 1024 * 1024,
+  });
+}
+
+function writeNearbyVersionDecoy(directory: string): void {
+  mkdirSync(directory, { recursive: true });
+  const name = process.platform === "win32" ? "Package.json" : "package.json";
+  writeFileSync(join(directory, name), JSON.stringify({ version: "9.9.9" }));
+}
+
+function materializeLegacyConsumerBundle(root: string, fixture: RuntimeInstallerFixture) {
+  const active = consumerActivePointer(root);
+  const current = readInstalledBundle(root);
+  const currentIdentity = current.manifest.identity as ConsumerNodeRuntimeIdentity & {
+    release_tag?: string;
+  };
+  const { release_tag: _releaseTag, ...legacyFields } = currentIdentity;
+  const identity = legacyFields as ConsumerNodeRuntimeIdentity;
+  const payloads = buildConsumerNodeRuntimePayloads({
+    identity,
+    compiled_esm: fixture.compiledBytes,
+    node_bootstrap_receipt: readFileSync(join(current.bundlePath, "node-bootstrap-receipt.json")),
+  });
+  const bundle = buildConsumerNodeRuntimeBundle({ identity, ...payloads });
+  mkdirSync(bundle.bundle_path, { recursive: true });
+  const payloadFiles: Readonly<Record<string, Uint8Array>> = {
+    "ut-tdd.mjs": payloads.compiled_esm,
+    "node-bootstrap-receipt.json": payloads.node_bootstrap_receipt,
+    "marker.json": payloads.marker,
+    "consumer-receipt.json": payloads.consumer_receipt,
+    "history.jsonl": payloads.history,
+    "operation-state.json": payloads.operation_state,
+  };
+  for (const [name, bytes] of Object.entries(payloadFiles))
+    writeFileSync(join(bundle.bundle_path, name), bytes);
+  writeFileSync(join(bundle.bundle_path, "bundle-manifest.json"), JSON.stringify(bundle));
+  writeFileSync(
+    active.path,
+    JSON.stringify({
+      bundle_path: bundle.bundle_path,
+      entry_path: join(bundle.bundle_path, "ut-tdd.mjs"),
+      bundle_digest: bundle.bundle_digest,
+    }),
+  );
+  return {
+    bundlePath: bundle.bundle_path,
+    entry: join(bundle.bundle_path, "ut-tdd.mjs"),
+    launcher: join(root, ".ut-tdd", "bin", "ut-tdd.mjs"),
+    manifestPath: join(bundle.bundle_path, "bundle-manifest.json"),
+    pointerPath: active.path,
+  };
 }
 
 function copyInstallerCase(fixture: RuntimeInstallerFixture): {
@@ -1676,6 +1757,262 @@ describe("Pack consumer runtime release installer", () => {
         `stdout:\n${offlineHelp.stdout}\nstderr:\n${offlineHelp.stderr}`,
       ).toBe(0);
       expect(offlineHelp.stdout).toContain("Usage: ut-tdd");
+    } finally {
+      removeInstallerFixtureTree(testCase.root);
+    }
+  });
+
+  it.fails("CANDIDATE-U-RELVER-010: installed sealed consumer prints its Release tag", () => {
+    const testCase = copyInstallerCase(fixture);
+    try {
+      expectUnboundRepositorySetup(
+        runInstallerIn(fixture, testCase.releaseDir, testCase.consumerRoot, fixture.anchor),
+      );
+      const launcher = join(testCase.consumerRoot, ".ut-tdd", "bin", "ut-tdd.mjs");
+      const version = runConsumerVersion(testCase.consumerRoot, launcher);
+      expect(version.status, `${version.stdout}\n${version.stderr}`).toBe(0);
+      expect(version.stdout).toBe("0.2.0-canary.8\n");
+      expect(version.stdout).not.toContain("0.0.0");
+    } finally {
+      removeInstallerFixtureTree(testCase.root);
+    }
+  });
+
+  it.fails("CANDIDATE-U-RELVER-015: sealed version remains available after Release removal", () => {
+    const testCase = copyInstallerCase(fixture);
+    try {
+      expectUnboundRepositorySetup(
+        runInstallerIn(fixture, testCase.releaseDir, testCase.consumerRoot, fixture.anchor),
+      );
+      rmSync(testCase.releaseDir, { recursive: true, force: true });
+      const launcher = join(testCase.consumerRoot, ".ut-tdd", "bin", "ut-tdd.mjs");
+      const version = runConsumerVersion(testCase.consumerRoot, launcher, {
+        UT_TDD_UPDATE_CHECK_REMOTE: "",
+      });
+      expect(version.status, `${version.stdout}\n${version.stderr}`).toBe(0);
+      expect(version.stdout).toBe("0.2.0-canary.8\n");
+    } finally {
+      removeInstallerFixtureTree(testCase.root);
+    }
+  });
+
+  it("CANDIDATE-U-RELVER-011: source checkout version ignores a nearby bundle manifest", () => {
+    const root = mkdtempSync(join(tmpdir(), "ut-tdd-relver-source-"));
+    const testCase = copyInstallerCase(fixture);
+    try {
+      expectUnboundRepositorySetup(
+        runInstallerIn(fixture, testCase.releaseDir, testCase.consumerRoot, fixture.anchor),
+      );
+      const source = join(root, "src");
+      cpSync(join(installerExecutionRoot, "src"), source, { recursive: true });
+      writeFileSync(
+        join(root, "package.json"),
+        JSON.stringify({ type: "module", version: "9.8.7-canary.3" }),
+      );
+      symlinkSync(
+        join(installerExecutionRoot, "node_modules"),
+        join(root, "node_modules"),
+        process.platform === "win32" ? "junction" : "dir",
+      );
+      writeFileSync(
+        join(source, "bundle-manifest.json"),
+        readFileSync(readInstalledBundle(testCase.consumerRoot).manifestPath),
+      );
+      const run = spawnSync(process.execPath, [join(source, "cli.ts"), "--version"], {
+        cwd: root,
+        encoding: "utf8",
+        env: isolatedConsumerEnv(root),
+        windowsHide: true,
+        maxBuffer: 64 * 1024 * 1024,
+      });
+      expect(run.status, `${run.stdout}\n${run.stderr}`).toBe(0);
+      expect(run.stdout).toBe("9.8.7-canary.3\n");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+      removeInstallerFixtureTree(testCase.root);
+    }
+  });
+
+  it.fails("CANDIDATE-U-RELVER-012: an unverified or absent sealed manifest resolves to unknown", () => {
+    const testCase = copyInstallerCase(fixture);
+    try {
+      expectUnboundRepositorySetup(
+        runInstallerIn(fixture, testCase.releaseDir, testCase.consumerRoot, fixture.anchor),
+      );
+      const installed = readInstalledBundle(testCase.consumerRoot);
+      const original = readFileSync(installed.manifestPath);
+      writeNearbyVersionDecoy(dirname(dirname(installed.bundlePath)));
+      const entry = join(installed.bundlePath, "ut-tdd.mjs");
+      for (const mutation of ["missing", "invalid-json"] as const) {
+        if (mutation === "missing") rmSync(installed.manifestPath);
+        else writeFileSync(installed.manifestPath, "{not json");
+        const run = runConsumerVersion(testCase.consumerRoot, entry);
+        expect(run.status, `${mutation}: ${run.stdout}\n${run.stderr}`).toBe(0);
+        expect(run.stdout, mutation).toBe("unknown\n");
+        writeFileSync(installed.manifestPath, original);
+      }
+
+      const orphanDirectory = join(testCase.root, "orphan-bundle");
+      mkdirSync(orphanDirectory);
+      const orphanEntry = join(orphanDirectory, "ut-tdd.mjs");
+      writeFileSync(orphanEntry, fixture.compiledBytes);
+      writeNearbyVersionDecoy(testCase.root);
+      const orphan = runConsumerVersion(testCase.consumerRoot, orphanEntry);
+      expect(orphan.status, `${orphan.stdout}\n${orphan.stderr}`).toBe(0);
+      expect(orphan.stdout).toBe("unknown\n");
+    } finally {
+      removeInstallerFixtureTree(testCase.root);
+    }
+  });
+
+  it.fails("CANDIDATE-U-RELVER-013: digest-invalid tag and release ID are never displayed", () => {
+    const testCase = copyInstallerCase(fixture);
+    try {
+      expectUnboundRepositorySetup(
+        runInstallerIn(fixture, testCase.releaseDir, testCase.consumerRoot, fixture.anchor),
+      );
+      const installed = readInstalledBundle(testCase.consumerRoot);
+      const original = readFileSync(installed.manifestPath, "utf8");
+      writeNearbyVersionDecoy(dirname(dirname(installed.bundlePath)));
+      const entry = join(installed.bundlePath, "ut-tdd.mjs");
+      const taggedManifest = JSON.parse(original) as Record<string, unknown>;
+      (taggedManifest.identity as Record<string, unknown>).release_tag = "v9.9.9";
+      writeFileSync(installed.manifestPath, JSON.stringify(taggedManifest));
+      const badTag = runConsumerVersion(testCase.consumerRoot, entry);
+      expect(badTag.status, `${badTag.stdout}\n${badTag.stderr}`).toBe(0);
+      expect(badTag.stdout).toBe("unknown\n");
+
+      writeFileSync(installed.manifestPath, original);
+      const legacy = materializeLegacyConsumerBundle(testCase.consumerRoot, fixture);
+      const legacyManifest = JSON.parse(readFileSync(legacy.manifestPath, "utf8")) as Record<
+        string,
+        unknown
+      >;
+      (legacyManifest.identity as Record<string, unknown>).release_id =
+        `rel-sha256:${"f".repeat(64)}`;
+      writeFileSync(legacy.manifestPath, JSON.stringify(legacyManifest));
+      const badReleaseId = runConsumerVersion(testCase.consumerRoot, legacy.entry);
+      expect(badReleaseId.status, `${badReleaseId.stdout}\n${badReleaseId.stderr}`).toBe(0);
+      expect(badReleaseId.stdout).toBe("unknown\n");
+    } finally {
+      removeInstallerFixtureTree(testCase.root);
+    }
+  });
+
+  it.fails("CANDIDATE-U-RELVER-014: installed identity binds the verified Release tag", () => {
+    const testCase = copyInstallerCase(fixture);
+    try {
+      expectUnboundRepositorySetup(
+        runInstallerIn(fixture, testCase.releaseDir, testCase.consumerRoot, fixture.anchor),
+      );
+      const installed = readInstalledBundle(testCase.consumerRoot);
+      const manifest = installed.manifest;
+      const identity = manifest.identity as Record<string, unknown>;
+      expect(identity.release_tag).toBe("v0.2.0-canary.8");
+      const digestInput = {
+        identity,
+        files: manifest.files,
+        history_sequence: manifest.history_sequence,
+        prior_bundle_digest: manifest.prior_bundle_digest,
+        prior_history_tip_digest: manifest.prior_history_tip_digest,
+      };
+      expect(manifest.bundle_digest).toBe(digestConsumerRuntimeValue(digestInput));
+      expect(
+        digestConsumerRuntimeValue({
+          ...digestInput,
+          identity: { ...identity, release_tag: "v0.2.0-canary.9" },
+        }),
+      ).not.toBe(manifest.bundle_digest);
+    } finally {
+      removeInstallerFixtureTree(testCase.root);
+    }
+  });
+
+  it.fails("CANDIDATE-U-RELVER-014: a mismatched Release tag is denied before consumer writes", () => {
+    const testCase = copyInstallerCase(fixture);
+    try {
+      const mismatchedRuntime: ConsumerRuntimeRelease = {
+        ...fixture.runtime,
+        release: { ...fixture.runtime.release, tag: "0.2.0-canary.8" },
+      };
+      const mismatchedAnchor = writeRuntimeInstallerAssets({
+        releaseDir: testCase.releaseDir,
+        tag: fixture.tag,
+        compiledBytes: fixture.compiledBytes,
+        runtime: mismatchedRuntime,
+      });
+      const before = fileTreeSnapshot(testCase.consumerRoot);
+      const run = runInstallerIn(
+        fixture,
+        testCase.releaseDir,
+        testCase.consumerRoot,
+        mismatchedAnchor,
+      );
+      expect(run.status, `${run.stdout}\n${run.stderr}`).not.toBe(0);
+      expect(`${run.stdout}\n${run.stderr}`).toContain("consumer_runtime_identity_mismatch");
+      expect(fileTreeSnapshot(testCase.consumerRoot)).toEqual(before);
+    } finally {
+      removeInstallerFixtureTree(testCase.root);
+    }
+  });
+
+  it("CANDIDATE-U-RELVER-018: launcher continues to deny corrupt sealed manifests", () => {
+    const testCase = copyInstallerCase(fixture);
+    try {
+      expectUnboundRepositorySetup(
+        runInstallerIn(fixture, testCase.releaseDir, testCase.consumerRoot, fixture.anchor),
+      );
+      const installed = readInstalledBundle(testCase.consumerRoot);
+      const original = readFileSync(installed.manifestPath);
+      const launcher = join(testCase.consumerRoot, ".ut-tdd", "bin", "ut-tdd.mjs");
+      const assertDenied = (reason: string) => {
+        const run = runConsumerVersion(testCase.consumerRoot, launcher);
+        expect(run.status, `${run.stdout}\n${run.stderr}`).not.toBe(0);
+        expect(run.stdout).toBe("");
+        expect(run.stderr).toContain(reason);
+      };
+
+      rmSync(installed.manifestPath);
+      assertDenied("consumer_runtime_absent");
+      writeFileSync(installed.manifestPath, "{not json");
+      assertDenied("consumer_runtime_absent");
+
+      const tampered = JSON.parse(original.toString("utf8")) as Record<string, unknown>;
+      const identity = tampered.identity as Record<string, unknown>;
+      identity.release_tag = "v9.9.9";
+      writeFileSync(installed.manifestPath, JSON.stringify(tampered));
+      assertDenied("consumer_runtime_digest_mismatch");
+    } finally {
+      removeInstallerFixtureTree(testCase.root);
+    }
+  });
+
+  it.fails("CANDIDATE-U-RELVER-019: verified legacy generations show their release ID", () => {
+    const testCase = copyInstallerCase(fixture);
+    try {
+      expectUnboundRepositorySetup(
+        runInstallerIn(fixture, testCase.releaseDir, testCase.consumerRoot, fixture.anchor),
+      );
+      const legacy = materializeLegacyConsumerBundle(testCase.consumerRoot, fixture);
+      writeNearbyVersionDecoy(dirname(dirname(legacy.bundlePath)));
+      const pointerBefore = readFileSync(legacy.pointerPath);
+      const manifestBefore = readFileSync(legacy.manifestPath);
+      const bundleBefore = fileTreeSnapshot(legacy.bundlePath);
+      const id = (
+        JSON.parse(manifestBefore.toString("utf8")) as {
+          identity: { release_id: string };
+        }
+      ).identity.release_id;
+      expect(id).toMatch(/^rel-sha256:[a-f0-9]{64}$/);
+
+      for (const entry of [legacy.entry, legacy.launcher]) {
+        const run = runConsumerVersion(testCase.consumerRoot, entry);
+        expect(run.status, `${run.stdout}\n${run.stderr}`).toBe(0);
+        expect(run.stdout).toBe(`unknown (release_id=${id})\n`);
+      }
+      expect(readFileSync(legacy.pointerPath)).toEqual(pointerBefore);
+      expect(readFileSync(legacy.manifestPath)).toEqual(manifestBefore);
+      expect(fileTreeSnapshot(legacy.bundlePath)).toEqual(bundleBefore);
     } finally {
       removeInstallerFixtureTree(testCase.root);
     }
