@@ -5,7 +5,7 @@ executed_at_layer: L7
 artifact_type: test_design
 pair_artifact: docs/design/harness/L6-function-design/consumer-runtime-update.md
 status: confirmed
-updated: 2026-11-27
+updated: 2026-12-07
 issue: 930
 ---
 
@@ -49,7 +49,7 @@ issue: 930
 
 | ID | 対象 | 入力・期待・反例 |
 |---|---|---|
-| `U-RTUPD-012` | 正規の旧 guard 登録の移行 | 公開 canary.7 が生成した設定の stock 2件を持つ main を版上げすると、現行の bootstrap と `onFailure: "block"` に切り替わる。runtime がない cwd で生成引数を Node に渡すと exit 2 になる。対象の2つの matcher object を除く全 bytes は fixture と一致する。launcher の bytes は版上げの前後で一致する。反例は古い直接起動が残る、利用者設定が再整形される、runtime 不在でも処理を止められない。 |
+| `U-RTUPD-012` | 正規の旧 guard 登録の移行 | 公開 canary.7 が生成した設定の stock 2件を持つ main を版上げすると、現行の bootstrap と `onFailure: "block"` に切り替わる。runtime がない cwd で生成引数を Node に渡すと exit 2 になる。対象の matcher object (guard の2つと、canary.7 の記録 hook の2つ。記録 hook の移行は [L7 recording-hook-timeout-upgrade-migration](L7-recording-hook-timeout-upgrade-migration-test-design.md) の `CANDIDATE-U-RECHOOKMIG-011` が固定する) を除く全 bytes は fixture と一致する。launcher の bytes は版上げの前後で一致する。反例は古い直接起動が残る、利用者設定が再整形される、runtime 不在でも処理を止められない。 |
 | `U-RTUPD-013` | 同版再実行による回復と冪等性 | 現行版が有効で対象の旧設定が残る main で、同じ Release の setup を流すと `already-installed` で設定だけを移行する。bundle・pointer・history は byte 同一。すでに移行済み、または対象が存在しない状態で再実行した場合は設定の書き込みを行わない。反例は設定が移行できない、history が増える、移行済みの設定が再保存される。 |
 | `U-RTUPD-014` | 設定の置換と切替後の失敗 | 版上げ中に設定を移動先とする rename へ失敗を注入する。設定への直接書き込みは0回。設定は元の bytes と mode のままで、一時ファイルを片付ける。active pointer は版 B を指し、`consumer_runtime_indeterminate` で非0を返す。同版再実行でも設定の置換に失敗すれば同じ符号となる。障害を除き版 B を再実行すると `013` の結果になる。pointer の公開前に失敗する `002` では設定を含む tree 全体が元のまま。 |
 
