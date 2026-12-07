@@ -19,6 +19,7 @@ issue: 2237
 | 日付 | 改訂 | 理由 |
 |---|---|---|
 | 2026-12-04 | 初版 (草案) | PO 決定 C' (2026-12-04) で、再編のリハーサルを canary.15 の出口から外し、工程 ④ の凍結の入口条件にした。2026-12-07 (月) の移動表の凍結 (repository-placement.md §4.1) と同時に review できる codemod の契約を置く。spike (PR #2246) の実測 (Issue #2196 のコメント 7403420191) で見つかった 5 つの論点 (履歴の記録、固定 commit の URL、末尾名の誤検知、独立した参照検査、Windows と git filter) をここで決める |
+| 2026-12-07 | r1 の review (PR #2254) の FLAG への対応 | (1) 解決表を独立した 4 つ目の入力にせず、codemod の commit の tree から読む形にして、RP §4.1 の 3 つの入力の契約に合わせた (§2・§6・§8・§10・§12 の判断 4・§13)。(2) Markdown の相対の参照を `./`・`../` に限らず、接頭辞の無い行き先を含めた (§5)。(3) 除外と特殊 blob (symlink・テキストでない blob) の判定の優先順位を決めた (§3) |
 
 ## 1. 範囲と所有境界
 
@@ -39,16 +40,17 @@ issue: 2237
 
 ## 2. 入力と出力
 
-入力は次の 4 つで、すべて凍結した file または commit である。
+入力は RP §4.1 の「凍結の規則」と同じ次の 3 つで、すべて凍結した file または commit である。期待 tree はこの 3 つで決まる。本書は入力を足さない。
 
 | 入力 | 内容 |
 |---|---|
 | `base_commit` | 移動表の `base_commit`。走査も書き換えもこの commit の object だけを読む |
 | 移動表 | RP §4.1 の JSON。sha256 を記録する |
-| 解決表 (sidecar) | §6。機械で決められない出現 1 件ごとの「残す / 置き換える」。sha256 を記録する |
-| codemod の commit | codemod を実行した commit の SHA |
+| codemod の commit | codemod を実行した commit の SHA。codemod の実装と、§6 の解決表 (sidecar) の両方をこの commit の tree から読む |
 
-期待 tree はこの 4 つで決まる。RP §4.1 の「凍結の規則」は 3 つ (`base_commit`、表の sha256、codemod の commit) と書いているので、解決表の sha256 を 4 つ目として足す改訂が RP §4.1 に要る (§12 の判断 4)。
+- 解決表は独立した入力ではない。RP §4.1 は「参照の書き換えの範囲は表に無いので、codemod の commit が決める」としており、解決表は書き換えの範囲の一部である。そのため解決表は codemod の commit の tree の中の file として読み (working tree を読まない)、codemod の commit が決まれば解決表の内容も 1 つに決まる。解決表の内容を変えると、それを含む commit が変わるので、codemod の commit も変わる。同じ 3 つの入力のまま解決表だけが違う、という状態は作れない。
+- そのため、RP §4.1 の手順 (別の clean checkout で同じ 3 つの入力から作り直す、CANDIDATE-PLACE-013) は、解決表を含めてそのまま再現できる。解決表の path と sha256 は、3 つの入力から導いた値として §8 の報告に記録する (入力としては数えない)。
+- 解決表の探し方は §6 で決める。
 
 出力は次の 2 つとする。
 
@@ -62,6 +64,13 @@ issue: 2237
 - symlink (mode `120000`) と gitlink (mode `160000`) は書き換えない。内容に移動元の path を含む symlink は `blocked_link` として止める。
 - 内容は blob の bytes をそのまま読む。working tree・`.gitattributes` の変換・`core.autocrlf` を通さない。
 - NUL byte を含む blob、または UTF-8 として正しくない blob は「テキストでない」とする。テキストでない blob は書き換えない。その blob に移動元の path の bytes が現れたら `blocked_binary` として止め、現れなければ件数だけ報告する。
+- **判定の優先順位**: blob ごとに、次の順で 1 回だけ決める。
+  1. §4 の file の分類を、blob の path (`base_commit` での path) だけで決める。内容と mode は見ない。
+  2. 除外 (excluded) の blob は、mode と内容にかかわらず、ここで扱いが決まる。書き換えず、移動元の path の bytes の出現を除外の件数として報告し、止めない。`blocked_link`・`blocked_binary` は除外の blob には適用しない。理由: 2 つの block は「安全に書き換えられない」ことを理由に止める規則であり、除外の blob はそもそも書き換えないからである。
+  3. 書き換えの対象の blob だけに、mode の判定 (symlink → `blocked_link`、gitlink → 書き換えない) を適用する。
+  4. 残った通常の blob に、テキストかどうかの判定 (テキストでない → `blocked_binary` または件数の報告) を適用する。
+  5. テキストの blob だけを §5 で走査する。
+  - 例: `docs/archive/x.bin` が NUL を含み、移動元の path の bytes を含む場合、手順 2 で除外の件数として報告し、止めない。同じ内容の blob が `src/x.bin` にあれば、手順 4 で `blocked_binary` として止める。
 
 ## 4. file の分類 (全域を 2 つに分ける)
 
@@ -93,12 +102,21 @@ issue: 2237
 |---|---|---|
 | `excluded_pinned` | URL や command の中で、内容が変わらない参照 (下記) | 書き換えない。件数を報告する。止めない |
 | `excluded_foreign_repo` | この repo 以外の `github.com/<owner>/<repo>/` の URL (Pack repo など) | 書き換えない。件数を報告する。止めない |
+| `relative` | 下の「相対の参照」に当たる参照で、参照元か参照先の少なくとも一方が移動する。**移動する file から移動しない file への外向きの参照を含む**。byte 範囲は参照の path の部分全体 (`#` 以降の fragment と `?` 以降の query を除く) | 移動の前後で相対 path を計算し直して置き換える。fragment と query は変えない。参照元が移動し、解決先が `base_commit` に無い参照は `ambiguous` |
 | `path` | 移動元の path 全体が、前後を path の境界で区切って現れる (dir は `from/` に続く子孫を含む)。この repo の `main` を指す URL の path 部分を含む | 移動先へ置き換える |
-| `relative` | `./`・`../` の相対の参照で、参照元か参照先の少なくとも一方が移動する。**移動する file から移動しない file への外向きの参照を含む** (md の link と TS / JS の import の両方) | 移動の前後で相対 path を計算し直して置き換える。解決先が `base_commit` に無い参照は `ambiguous` |
 | `segment_split` | 移動元の path の要素を、区切りごとの文字列に分けた参照。(a) 連続する文字列リテラルの並び (`join(repoRoot, "docs", "templates", "prompts")`、`["docs", "templates"]` の配列)、(b) 区切りを escape した形 (`docs\/templates`、`docs\\templates`) | 書き換えない。`ambiguous` として止める |
 | `ambiguous` | 上のどれにも決まらない一致 (前が `/` の一致、1 要素の `from` の裸の一致、解決できない相対参照、`segment_split`) | 止める (fail-close) |
 | `tail_distinctive` | 移動元の末尾の名前 (basename) だけが単独で現れ、その名前が「特徴的」(下記) | 止める (fail-close)。解決表 (§6) で解く |
 | `tail_generic` | 末尾の名前だけが単独で現れ、その名前が「一般語」(下記) | 書き換えない。件数と一覧を報告する。止めない |
+
+「相対の参照」の条件 (`relative` の母集合。接頭辞の有無で決めない):
+
+- **Markdown** (`*.md`): inline の link と画像の行き先 (`[t](dest)`、`![t](dest)`)、参照定義の行き先 (`[id]: dest`)、HTML の `href="dest"`・`src="dest"`。`dest` のうち、scheme を持つもの (`/^[A-Za-z][A-Za-z0-9+.-]*:/`、例: `https:`・`mailto:`)、`//` で始まるもの、`/` で始まるもの、`#` で始まるもの (同じ file の中の anchor) を除く、**すべて**を相対の参照とする。`./`・`../` で始まるものに限らず、`b.md`・`sub/b.md` のような接頭辞の無い行き先を含む。`<dest>` の形は `<`・`>` を除いた部分を行き先とする。
+- **TS / JS** (`*.ts`・`*.tsx`・`*.js`・`*.mjs`・`*.cjs`): `import`・`export ... from`・`import()`・`require()` の specifier のうち、`./`・`../` で始まるもの。接頭辞の無い specifier は package の名前として解決されるので、相対の参照にしない。拡張子の省略と `index` の省略は、TS の解決の順 (`.ts`・`.tsx`・`.js`・`/index.ts` など) で `base_commit` の blob に当てて解決する。
+- 解決は、参照元の file の dir を起点に POSIX の規則で行う。「参照先が移動する」は、解決した path が移動元の path と同じか、`kind: dir` の移動元の下にあることをいう。
+- 例: `docs/a.md` → `dev/a.md` の移動で、`docs/a.md` の `[b](b.md)` (移動しない `docs/b.md` を指す) は、参照元が移動するので `relative` になり、`../docs/b.md` に置き換わる。
+- 参照元も参照先も移動しない相対の参照は `relative` に入らない (範囲を取らない)。
+- `relative` を `path` より先に判定するのは、行き先が移動元の path の文字列を含む相対の参照 (例: `src/x/README.md` の `[t](../../docs/templates/prompts/a.md)`) を、文字列の置き換えではなく、解決先で計算し直すためである。`path` の置き換えは参照元の位置を見ないので、参照元も移動する場合に誤った行き先を作る。
 
 `excluded_pinned` の条件:
 
@@ -116,6 +134,13 @@ issue: 2237
 ## 6. 解決表 (sidecar)
 
 機械で決められない出現は、手作業で解決し、その結果を codemod が機械的に適用する。解決表は移動表と同じ置き場 (RP §4.1) に置き、名前は `issue<番号>-move-resolutions-<用途>.json` とする。凍結の規則は移動表と同じである (merge で凍結、変えるときは用途の名前を変えた新しい file)。
+
+**解決表の探し方** (§2 の 3 つの入力から 1 つに決める):
+
+- codemod は、codemod の commit の tree (working tree ではない) の上の置き場で、名前が上の形に合う file をすべて読み、`move_table_sha256` が入力の移動表の sha256 と一致するものを選ぶ。
+- 一致が 1 つならそれを使う。0 なら解決表は空とみなす (止める分類の出現が 1 つでもあれば、下の規則で commit を作らない)。2 つ以上なら `resolution_ambiguous` で止め、commit を作らない。
+- 選んだ解決表の path と sha256 を §8 の報告に記録する。これは 3 つの入力から導いた値であり、入力ではない。
+- 解決表を codemod の commit より後に merge しても、その codemod の commit からは見えない。解決表を足したり変えたりしたら、それを含む commit で codemod を実行し直す (codemod の commit が変わる)。
 
 ```json
 {
@@ -153,15 +178,15 @@ issue: 2237
 - 置き換えは `base_commit` の blob の bytes に対して、1 回の走査で行う。置き換えた結果を再び走査しない。移動先の path が別の移動元の path を部分文字列に含んでも、二重に置き換わらない。
 - 1 つの位置に複数の移動元が当たるときは、最も長い移動元 (bytes の長さ) を使う。RP §4.1 規則 5 で移動の path は重ならないので、同じ長さで競合することはない。
 - 置き換えは一致した byte 範囲だけを変える。改行 (CRLF の `*.ps1` を含む)、BOM、末尾の改行の有無、それ以外の bytes を変えない。
-- 出力の並びは、file の path の bytes の昇順、その中で offset の昇順とする。報告に時刻・絶対 path・hostname を入れない。同じ 4 つの入力からは、同じ bytes の報告と同じ tree が出る。
-- 報告 (JSON) は、入力 4 つの識別子 (`base_commit`、移動表の sha256、解決表の sha256、codemod の commit)、分類ごとの件数、止めた出現の一覧、`tail_generic` と `excluded_*` の一覧、移動した file の数、書き換えた file の数を持つ。#2235 の計測 script は同じ走査の結果を、書き換えずにこの形で出す。
+- 出力の並びは、file の path の bytes の昇順、その中で offset の昇順とする。報告に時刻・絶対 path・hostname を入れない。同じ 3 つの入力 (§2) からは、同じ bytes の報告と同じ tree が出る。
+- 報告 (JSON) は、入力 3 つの識別子 (`base_commit`、移動表の sha256、codemod の commit) と、そこから導いた解決表の path と sha256 (§6。解決表が空なら空と記録する)、分類ごとの件数、止めた出現の一覧、`tail_generic` と `excluded_*` の一覧、移動した file の数、書き換えた file の数を持つ。#2235 の計測 script は同じ走査の結果を、書き換えずにこの形で出す。
 
 ## 9. exact head の作り方と、独立した参照検査
 
 **exact head の作り方** (Windows と git filter の論点への答え)
 
 - codemod は working tree を使わずに、git の object だけで exact head を作る。一時的な index (`GIT_INDEX_FILE`) に `base_commit` の tree を読み込み、移動 (index の entry の path の付け替え) と書き換え (`git hash-object -w --no-filters` で作った blob への差し替え) を適用し、`write-tree` と `commit-tree` で commit を作る。
-  - 理由: 大文字と小文字を区別しない file system、`core.autocrlf`、`.gitattributes` の変換が、期待 tree に入り込まない。同じ 4 つの入力から、Windows でも Linux でも同じ tree になる。
+  - 理由: 大文字と小文字を区別しない file system、`core.autocrlf`、`.gitattributes` の変換が、期待 tree に入り込まない。同じ 3 つの入力から、Windows でも Linux でも同じ tree になる。
 - 移動元と移動先で、`git check-attr -a` の結果 (`base_commit` の `.gitattributes` で評価する) が一致しない移動は止める (`attribute_change`)。`.gitattributes` 自身が書き換えの対象になる場合も止める。実測 (HEAD `17c1be22b`): `.gitattributes` に filter driver は無く、`* text=auto eol=lf` と、`*.ps1`・`*.cmd`・`*.bat` の `eol=crlf`、いくつかの `binary` だけである。拡張子で決まる属性は、拡張子を変えない移動では変わらない。
 - 作った tree の全体で、正規形 (RP §4.1) が同じでバイト列が違う 2 つの path が無いことを確かめる。RP §4.1 規則 4 は `to` とその祖先だけを見るので、tree の全体でもう一度確かめる。
 - 移動と書き換えは 1 つの commit にする。2 つに分けると、間の commit で typecheck と CI が赤になる (06 §3.3)。rename の検出 (類似度) と blame の連続は保証しない。tree hash の比較は history を見ないので、検証に影響しない。
@@ -184,9 +209,9 @@ tree hash の一致 (#2238) は、codemod と同じ走査の規則で期待 tree
 
 1. 準備の commit: `segment_split` を 1 つの文字列にまとめるなど、挙動を変えない手作業の変更を、通常の PR で `main` に入れる (§6)。
 2. `base_commit` を決め、計測 (#2235) を実行し、止める出現の一覧を出す。
-3. 移動表と解決表を review して merge し、凍結する。
+3. 移動表と解決表を review して merge し、凍結する。codemod の commit は、その解決表を tree に含む commit とする (§6)。
 4. codemod を、使い捨ての branch (リハーサル) または切り替えの branch で実行し、exact head を作る。
-5. 別の clean checkout で、同じ 4 つの入力から tree を作り直して tree hash を比べる (#2238)。その checkout で `git status --porcelain` が空であることも確かめる (Windows の checkout で、大文字と小文字・改行の差が出ないことの確認)。
+5. 別の clean checkout で、同じ 3 つの入力 (解決表は codemod の commit の tree から読む) から tree を作り直して tree hash を比べる (#2238)。その checkout で `git status --porcelain` が空であることも確かめる (Windows の checkout で、大文字と小文字・改行の差が出ないことの確認)。
 6. exact head で §9 の独立した参照検査を行う。
 
 ## 11. 未検証で、工程 ④ の凍結の入口に残す事項
@@ -204,7 +229,7 @@ advisor: `claude-fable-5-2` (design、2026-12-04、Issue #2237)。提示した�
 1. **書き換えの対象を root の allowlist で列挙せず、「除外の閉じたリスト」の補集合にする。** allowlist の案は、root の `CLAUDE.md`・`AGENTS.md`、`.claude/hooks/`、`.codex/`、`skills/`、`tsconfig.node.json` などの漏れを advisor に指摘された。allowlist と除外の両方を持つと、どちらにも入らない blob の扱いが別に要る。補集合にすると、分類は作りから全域になる。書き換えすぎの危険は、§7 の keep と §9 の検査 7 で抑える。
 2. **履歴の記録は、書き換えずに除外し、件数だけ報告して止めない。** spike の JSON の参照 2,503 件はほぼすべて移行の証跡であり、書き換えると過去の時点の記録が変わる。`.ut-tdd/` は追跡 223 blob を含むが、移動元の候補の path を含む非記録の file は実測で 0 件だった。
 3. **末尾の名前の規則は、手書きの stoplist ではなく、名前の形から機械的に決める。** 初めの案 (一般語の stoplist と、層ディレクトリの名前だけは fail-close) は、2 つの規則が `L6-function-design` でぶつかり、stoplist が本当の参照 (`join(repoRoot, "docs", "templates")`) を黙って漏らすと反証された。tree の中の名前の重複の数で分ける advisor の代案は、実測で `templates` が tree の中に 1 つしかないので使えない。そのため名前の形 (英字だけか) で分け、本当の参照は `segment_split` で別に拾う。
-4. **手作業の解決は、移動の前の手書きの変更ではなく、凍結した解決表を codemod が適用する形にする。** tree 図は配置そのものを描いているので、移動の前に直すと嘘の図になる (advisor の反証)。解決表を入力に足したので、期待 tree は 4 つの入力で決まる。RP §4.1 の「3 つ」を 4 つにする改訂が要る (RP §4.1 を改訂する PR #2244 の review で扱う)。
+4. **手作業の解決は、移動の前の手書きの変更ではなく、凍結した解決表を codemod が適用する形にする。** tree 図は配置そのものを描いているので、移動の前に直すと嘘の図になる (advisor の反証)。解決表は独立した入力にせず、codemod の commit の tree から読む (§2・§6)。RP §4.1 の「期待 tree は 3 つの入力で決まる」契約と CANDIDATE-PLACE-013 の手順を変えずに、解決表を含めて再現できる。r1 の review (PR #2254) で、解決表を 4 つ目の入力にする初版の案は、同じ 3 つの入力で異なる tree を許し L4 の手順で再検証できないと指摘されたため、この形に改めた。
 5. **consumer の path の文字列は、出現ごとの keep で残し、完全性は検査で確かめる。** file 名と識別子の組で残す規則は、列挙が完全だと証明できない。
 6. **独立した参照検査は、tsc だけでなく、全件の Vitest、発見件数の不変、doctor、link、旧 path の残存、consumer に届く path を含める。** 初めの案 (tsc、対象の Vitest、link、残存の grep) は、tsc が文字列の path を見ない、glob が 0 件で通る、選び方が path に依存する、残存の grep が自分の例示に当たる、と反証された。
 7. **exact head は git の object だけで作る。** Windows の大小文字と git filter の論点は、working tree を通さないことで期待 tree から外す。checkout の側の差は、§10 の 5 の `git status --porcelain` で別に確かめる。filter driver は実測で無い。
@@ -217,7 +242,7 @@ advisor: `claude-fable-5-2` (design、2026-12-04、Issue #2237)。提示した�
 
 | 関数 | pre | post | invariant | oracle |
 |---|---|---|---|---|
-| `scanRestructureReferences(input: { baseCommit, moveTable, resolutions? }) => ReferenceScanReport` | 移動表が RP §4.1 規則 1〜7 に合格している。`baseCommit` が 40 桁の SHA | §5 の分類ごとの件数と出現の一覧を返す。blob を書かない | 母集合は `git ls-tree -r <baseCommit>` の blob だけ。同じ入力から同じ bytes の報告 | CANDIDATE-U-RCODEMOD-001〜005、010〜018、037、038 |
-| `validateResolutions(input: { baseCommit, moveTableSha256, resolutions }) => ResolutionCheck` | 解決表が §6 の形式 | 不一致の entry があれば `resolution_stale` / `resolution_not_needed` を返し、適用しない | 解決表は止める分類と keep の出現だけを解く (除外の抜け道にしない) | CANDIDATE-U-RCODEMOD-020〜025 |
-| `buildRestructureCommit(input: { baseCommit, moveTable, resolutions }) => RestructureCommitResult` | scan に止める出現が無い (または解決表で全件解かれている) | 成功なら `baseCommit` を親とする 1 つの commit と tree の oid を返す。失敗なら commit を作らない | working tree と index を変えない。置き換えは 1 回の走査で、一致した範囲以外の bytes を変えない。属性の変わる移動と、tree 全体の大小文字の衝突で止める | CANDIDATE-U-RCODEMOD-030〜036 |
-| `checkPostMoveReferences(input: { baseCommit, head, resolutions }) => IndependentCheckResult` | `head` が `buildRestructureCommit` の結果である | §9 の検査 1〜7 の合否を個別に返す | 走査と書き換えの module を import しない | CANDIDATE-U-RCODEMOD-026、040〜044 |
+| `scanRestructureReferences(input: { baseCommit, moveTable, codemodCommit }) => ReferenceScanReport` | 移動表が RP §4.1 規則 1〜7 に合格している。`baseCommit` が 40 桁の SHA | §5 の分類ごとの件数と出現の一覧を返す。blob を書かない | 母集合は `git ls-tree -r <baseCommit>` の blob だけ。同じ入力から同じ bytes の報告 | CANDIDATE-U-RCODEMOD-001〜006、010〜018、037、038 |
+| `validateResolutions(input: { baseCommit, moveTableSha256, codemodCommit }) => ResolutionCheck` | `codemodCommit` の tree の置き場の解決表が §6 の形式 | §6 の探し方で解決表を 1 つ (または空) に決め、その path と sha256 を返す。該当が 2 つ以上なら `resolution_ambiguous`、不一致の entry があれば `resolution_stale` / `resolution_not_needed` を返し、適用しない | 解決表は止める分類と keep の出現だけを解く (除外の抜け道にしない) | CANDIDATE-U-RCODEMOD-020〜025、027 |
+| `buildRestructureCommit(input: { baseCommit, moveTable, codemodCommit }) => RestructureCommitResult` | scan に止める出現が無い (または解決表で全件解かれている) | 成功なら `baseCommit` を親とする 1 つの commit と tree の oid を返す。失敗なら commit を作らない | working tree と index を変えない。置き換えは 1 回の走査で、一致した範囲以外の bytes を変えない。属性の変わる移動と、tree 全体の大小文字の衝突で止める | CANDIDATE-U-RCODEMOD-030〜036 |
+| `checkPostMoveReferences(input: { baseCommit, head, codemodCommit }) => IndependentCheckResult` | `head` が `buildRestructureCommit` の結果である | §9 の検査 1〜7 の合否を個別に返す | 走査と書き換えの module を import しない | CANDIDATE-U-RCODEMOD-026、040〜044 |
