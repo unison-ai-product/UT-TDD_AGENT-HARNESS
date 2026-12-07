@@ -36,7 +36,12 @@ export function snapshotFiles(consumerRoot: string): string[] {
 
 /** `platform` は L6 §12 の `deps.platform` の注入 (Red が前提にする seam)。host の process.platform は見ない。 */
 export const install =
-  (wiring: Wiring, barriers?: string[], failAt?: string, platform: Platform = "linux") =>
+  (
+    wiring: Wiring,
+    barriers?: string[],
+    failAt?: string,
+    platform: Platform = process.platform === "win32" ? "win32" : "linux",
+  ) =>
   (
     releaseFixture: RuntimeFixture,
     options: { readonly consumerRoot: string; readonly fault?: (barrier: string) => void },
