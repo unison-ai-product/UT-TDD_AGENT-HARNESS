@@ -103,6 +103,20 @@ fi`,
       unitReportUploadStep("harness-check-static", LINUX_UNIT_REPORT),
       run("doc lane source doctor", DOC_DOCTOR, DOC),
       run("lint (biome)", "npm run lint"),
+      step("autofix check (FR-084、読み取り専用・fail-close)", {
+        env: {
+          EVENT_NAME: githubExpression("github.event_name"),
+          PR_BASE_SHA: githubExpression("github.event.pull_request.base.sha"),
+          PUSH_BEFORE_SHA: githubExpression("github.event.before"),
+        },
+        run: `if [ "$EVENT_NAME" = "pull_request" ]; then
+  AUTOFIX_BASE="$PR_BASE_SHA"
+else
+  AUTOFIX_BASE="$PUSH_BEFORE_SHA"
+fi
+node src/cli.ts autofix --check --base "$AUTOFIX_BASE"
+`,
+      }),
       run(
         "audit quality (gate findings)",
         "node src/cli.ts audit quality --include-tests --limit 20",

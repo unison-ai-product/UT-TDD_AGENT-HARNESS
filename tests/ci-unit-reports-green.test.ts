@@ -16,7 +16,7 @@ import {
 import { admitUnitRun, UNITS } from "../src/github/ci-unit-selection.ts";
 import { ADMIT_LIMITS_NOTICE } from "../src/github/ci-unit-selection-run.ts";
 import { cloneWorkflow } from "./support/ci-job-split-fixture.ts";
-import { workspaceRead } from "./support/workspace-roots.ts";
+import { headSnapshotRoot } from "./support/workspace-roots.ts";
 
 const SHA = "a".repeat(40);
 const TRACKED = [
@@ -206,11 +206,7 @@ describe("G2: expected を分割前から決まっている規則で作る (L6 �
   });
 
   it("実際の package.json の test:windows / test:doc-lane を解釈できる", () => {
-    const root = workspaceRead({
-      id: "ci-unit-reports-package-json",
-      mode: "head_snapshot",
-      reason: "期待の規則が実 script の形を読めること",
-    });
+    const root = headSnapshotRoot();
     const scripts = JSON.parse(readFileSync(join(root, "package.json"), "utf8")).scripts;
     expect(expectedEntries({ lane: "full", tracked: TRACKED, scripts }).length).toBeGreaterThan(0);
     expect(
@@ -373,7 +369,7 @@ describe("受け入れ ok の既知の制限の明記 (#2179 G2)", () => {
       "AT 照合は未供給 (expected_ats/executed_ats 空、#2179 sub-issue で設計中)",
     );
     expect(ADMIT_LIMITS_NOTICE).toContain("cases 0、#2250 の list mode で強化予定");
-    expect(readFileSync(join(process.cwd(), "scripts/ci-unit-selection.mjs"), "utf8")).toContain(
+    expect(readFileSync(join(headSnapshotRoot(), "scripts/ci-unit-selection.mjs"), "utf8")).toContain(
       "受け入れ: ok\\n${ADMIT_LIMITS_NOTICE}",
     );
   });
