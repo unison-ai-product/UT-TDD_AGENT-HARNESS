@@ -105,6 +105,9 @@ export async function runConsumerRuntimeUpdateRetentionOracle(input: {
     const nextRevision = input.sameReleaseIdWithDifferentCompiledArtifact
       ? input.fixture.runtime.release.source_revision
       : "f".repeat(40);
+    const nextGenerationId = input.sameReleaseIdWithDifferentCompiledArtifact
+      ? input.fixture.runtime.generation.generation_id
+      : `${input.fixture.runtime.generation.generation_id}-update`;
     const priorReceipt = JSON.parse(
       Buffer.from(
         input.fixture.runtime.generation.node_bootstrap_receipt_base64,
@@ -113,6 +116,7 @@ export async function runConsumerRuntimeUpdateRetentionOracle(input: {
     ) as { compiled_cli: { sha256: string } };
     const nextReceiptValue = {
       ...input.receiptUnsigned,
+      generation_id: nextGenerationId,
       subject_revision: nextRevision,
       compiled_cli: {
         ...input.receiptUnsigned.compiled_cli,
@@ -155,6 +159,7 @@ export async function runConsumerRuntimeUpdateRetentionOracle(input: {
       release: { ...input.fixture.runtime.release, tag: nextTag, source_revision: nextRevision },
       generation: {
         ...input.fixture.runtime.generation,
+        generation_id: nextGenerationId,
         subject_revision: nextRevision,
         compiled_esm_digest: `sha256:${hashHex(nextCompiledBytes)}`,
         node_bootstrap_receipt_base64: nextReceipt.toString("base64"),

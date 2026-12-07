@@ -118,7 +118,8 @@ function errorCode(error: unknown): string | undefined {
 function snapshotPath(runtimeRoot: string, generationId: string): string {
   if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(generationId))
     throw new Error("invalid-generation-id");
-  return join(runtimeRoot, "record-schema", `${generationId}.json`);
+  const paths = runtimeRoot.startsWith("/") && !/^[A-Za-z]:/.test(runtimeRoot) ? posix : { join };
+  return paths.join(runtimeRoot, "record-schema", `${generationId}.json`);
 }
 
 function isValidRecordRoot(value: unknown): value is string {
