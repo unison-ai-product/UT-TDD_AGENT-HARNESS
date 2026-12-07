@@ -46,13 +46,25 @@ function bytePathChar(value: number | undefined): boolean {
   return value !== undefined && PATH_CHAR.test(String.fromCharCode(value));
 }
 
+function terminalPeriod(line: string, end: number): boolean {
+  const after = line[end + 1];
+  return (
+    line[end] === "." && after !== "/" && after !== "\\" && !bytePathChar(after?.charCodeAt(0))
+  );
+}
+
 function moveAt(line: string, start: number, move: MoveEntry): Candidate | undefined {
   const text = move.from;
   const end = start + text.length;
   if (line.slice(start, end) !== text) return undefined;
   const before = line[start - 1];
   const after = line[end];
-  if (bytePathChar(before?.charCodeAt(0)) || bytePathChar(after?.charCodeAt(0))) return undefined;
+  const sentencePeriod = terminalPeriod(line, end);
+  if (
+    bytePathChar(before?.charCodeAt(0)) ||
+    (bytePathChar(after?.charCodeAt(0)) && !sentencePeriod)
+  )
+    return undefined;
   if (after === "/" && move.kind !== "dir") return undefined;
   if (before === "/" || before === "\\" || (!text.includes("/") && after !== "/")) {
     return { start, end, move, kind: "ambiguous", text };
@@ -115,15 +127,15 @@ function relativeCandidates(line: string, file: string, index: CandidateIndex): 
   const candidates: Candidate[] = [];
   const patterns: RegExp[] = [];
   if (file.endsWith(".md")) {
-    patterns.push(/!?\[[^\]]*\]\(\s*(<[^>]+>|[^\s)]+)/g);
-    patterns.push(/^\s*\[[^\]]+\]:\s*(<[^>]+>|[^\s]+)/g);
-    patterns.push(/\b(?:href|src)\s*=\s*["']([^"']+)["']/gi);
+    patterns.push(/!?\[[^\]]*\]\(\s*(<[^>]+>|[^\s)]+)/dg);
+    patterns.push(/^\s*\[[^\]]+\]:\s*(<[^>]+>|[^\s]+)/dg);
+    patterns.push(/\b(?:href|src)\s*=\s*["']([^"']+)["']/dgi);
   }
   if (/\.(?:ts|tsx|js|mjs|cjs)$/.test(file)) {
-    patterns.push(/\b(?:import|export)\b[^;\n]*?\bfrom\s*["']([^"']+)["']/g);
-    patterns.push(/\bimport\s*\(\s*["']([^"']+)["']\s*\)/g);
-    patterns.push(/\brequire\s*\(\s*["']([^"']+)["']\s*\)/g);
-    patterns.push(/\bimport\s*["']([^"']+)["']/g);
+    patterns.push(/\b(?:import|export)\b[^;\n]*?\bfrom\s*["']([^"']+)["']/dg);
+    patterns.push(/\bimport\s*\(\s*["']([^"']+)["']\s*\)/dg);
+    patterns.push(/\brequire\s*\(\s*["']([^"']+)["']\s*\)/dg);
+    patterns.push(/\bimport\s*["']([^"']+)["']/dg);
   }
   const sourceMoved = mapMovedPath(file, moves) !== undefined;
   for (const pattern of patterns) {
@@ -143,7 +155,7 @@ function relativeCandidates(line: string, file: string, index: CandidateIndex): 
         continue;
       const pathPart = raw.split(/[?#]/, 1)[0] ?? "";
       const ending = raw.slice(pathPart.length);
-      const sourceIndex = (match.index ?? 0) + match[0].indexOf(captured) + wrapper;
+      const sourceIndex = (match.index ?? 0) + (match.indices?.[1]?.[0] ?? 0) + wrapper;
       const resolved = posix.normalize(posix.join(posix.dirname(file), pathPart));
       const escapes = resolved === ".." || resolved.startsWith("../");
       let selected: string | undefined;
@@ -248,7 +260,7 @@ export function candidatesForLine(line: string, file: string, index: CandidateIn
     for (const start of findAll(line, name)) {
       const end = start + name.length;
       if (candidates.some((item) => start < item.end && item.start < end)) continue;
-      const sentencePeriod = line[end] === "." && !bytePathChar(line[end + 1]?.charCodeAt(0));
+      const sentencePeriod = terminalPeriod(line, end);
       if (
         bytePathChar(line[start - 1]?.charCodeAt(0)) ||
         (bytePathChar(line[end]?.charCodeAt(0)) && !sentencePeriod)

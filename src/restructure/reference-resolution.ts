@@ -132,5 +132,6 @@ export function inspectResolutions(input: ResolutionCheckInput): ResolutionInspe
 
 /** Validate the selected frozen sidecar against base-commit hits and blob bytes. */
 export function validateResolutions(input: ResolutionCheckInput): ResolutionCheck {
-  return inspectResolutions(input);
+  const inspection = inspectResolutions(input);
+  return inspection.ok ? inspection : { ok: false, reason: inspection.reason };
 }
