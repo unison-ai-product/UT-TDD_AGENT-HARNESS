@@ -227,17 +227,99 @@ export function writeUntracked(dir: string, rel: string, content = "x\n"): void 
 }
 
 // ---- 契約候補 API (L6 §11)。未実装なので module が無い間は Red では throw、対の `it` では no-op。 ----
-export interface TreeHashApi {
-  checkVerificationInputs(input: Record<string, unknown>): Any;
-  computeExpectedTree(input: Record<string, unknown>): Any;
-  verifyDeterminism(input: Record<string, unknown>): Any;
-  classifyTreeMismatch(input: Record<string, unknown>): Any;
-  buildVerificationRecord(input: Record<string, unknown>): Any;
-  /** `ut-tdd restructure verify` 相当の通し実行 (手順 1〜8)。 */
-  runVerification(input: Record<string, unknown>): Any;
+// 戻り値の型は L6 §6 (失敗の分類・不一致の分類) と §8 (記録の形) から導き、L6 が決めない部分
+// (関数の戻りの外殻) は consumer の読み方に合わせる。実装が無いので、実体の形はここで固定しない。
+export type Exit = 0 | 1 | 2 | 3 | 4;
+export type Verdict = "success" | "partial" | "failure";
+export type CheckStatus = "pass" | "fail" | "not_run";
+
+/** L6 §6 の失敗の分類 (`codemod_stopped` を含む)。 */
+export interface TreeHashFailure {
+  exit: Exit;
+  classification: string;
+  /** `table_invalid` のとき、外れた RP §4.1 の規則の番号 (1〜7)。 */
+  rule: number;
+  ok: boolean;
+  missing: string[];
 }
-// biome-ignore lint/suspicious/noExplicitAny: 契約の戻り値は未実装のため緩く扱う
-export type Any = any;
+
+/** L6 §6 の不一致の差分 1 件。 */
+export interface MismatchEntry {
+  path: string;
+  classification: string;
+  role?: string;
+  mode_also_differs?: boolean;
+  eol_only?: boolean;
+  /** 規則 3a〜3c の内容の差分 (unified diff)。consumer は `@@` で始まる hunk を読む。 */
+  diff?: string;
+  expected?: { mode: string; blob: string } | null;
+  actual?: { mode: string; blob: string } | null;
+}
+
+export interface MismatchReport {
+  counts: Record<string, number>;
+  entries: MismatchEntry[];
+}
+
+/** L6 §8 の `result` 文書。 */
+export interface VerificationResult {
+  inputs: {
+    base_commit: string;
+    move_table: { path: string; sha256: string };
+    resolution_table: { path: string; sha256: string };
+    codemod_commit: string;
+    exact_head: string;
+    object_format: string;
+  };
+  expected_tree: string;
+  actual_tree: string;
+  match: boolean;
+  rerun_expected_tree: string;
+  rerun_diff: number;
+  mismatch: MismatchReport;
+}
+
+/** L6 §8 の記録。 */
+export interface VerificationRecord {
+  schema_version: number;
+  kind: string;
+  result: VerificationResult;
+  result_sha256: string;
+  environments: EnvEvidence[];
+  independent_checks: Record<string, CheckStatus>;
+  verdict: Verdict;
+}
+
+/** 各関数の戻りの外殻。どの関数がどの欄を埋めるかは L6 §11 の post に従い、埋めない欄は未定義になる。 */
+export interface TreeHashOutcome extends TreeHashFailure {
+  result: VerificationResult;
+  record: VerificationRecord;
+  verdict: Verdict;
+  environments: EnvEvidence[];
+  result_sha256: string;
+  /** 人が読む報告。原因の切り分け (L6 §6 の「原因の切り分け」) を `causeCandidates` に持つ。 */
+  report: { counts: Record<string, number>; causeCandidates: string[] };
+  stderr: string;
+  text: string;
+  json: string;
+  checkoutPath: string;
+  checkoutExistedDuringRun: boolean;
+  tempIndexPath: string;
+  codemodGeneratedCommit: string;
+  codemodClassification: string;
+  environment: EnvEvidence;
+  inputs: VerificationResult["inputs"];
+}
+
+export interface TreeHashApi {
+  checkVerificationInputs(input: Record<string, unknown>): TreeHashOutcome;
+  computeExpectedTree(input: Record<string, unknown>): TreeHashOutcome;
+  verifyDeterminism(input: Record<string, unknown>): TreeHashOutcome;
+  classifyTreeMismatch(input: Record<string, unknown>): TreeHashOutcome;
+  buildVerificationRecord(input: Record<string, unknown>): TreeHashOutcome;
+  /** `ut-tdd restructure verify` 相当の通し実行 (手順 1〜8)。 */
+  runVerification(input: Record<string, unknown>): TreeHashOutcome;
+}
 
 const MODULE_PATH = "../../src/restructure/tree-hash.ts";
 const loaded: Record<string, (input: Record<string, unknown>) => unknown> | null = await import(

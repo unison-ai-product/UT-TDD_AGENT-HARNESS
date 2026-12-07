@@ -2,13 +2,14 @@ import { spawnSync } from "node:child_process";
 import { describe, expect } from "vitest";
 import { redWithPreparationPair } from "./support/red-pair.ts";
 import {
-  type Any,
   api,
   baseFiles,
   type Files,
+  type MismatchEntry,
   type Scenario,
   scenario,
   str,
+  type TreeHashOutcome,
   verifyInput,
 } from "./support/restructure-tree-hash-fixture.ts";
 
@@ -34,12 +35,12 @@ function run(t: Parameters<typeof api>[0], s: Scenario, mutate: (f: Files) => vo
   return api(t).runVerification(verifyInput(s, s.head(mutate), extra));
 }
 
-function entries(r: Any): Array<Any> {
+function entries(r: TreeHashOutcome): MismatchEntry[] {
   return r.result?.mismatch?.entries ?? [];
 }
 
-function pick(r: Any, path: string): Any {
-  return entries(r).find((e: Any) => e.path === path);
+function pick(r: TreeHashOutcome, path: string): MismatchEntry | undefined {
+  return entries(r).find((e) => e.path === path);
 }
 
 describe("restructure tree hash: mismatch reporting (Red)", () => {
@@ -164,7 +165,7 @@ describe("restructure tree hash: mismatch reporting (Red)", () => {
         const r = run(t, s, (f) => {
           for (const n of [...names].reverse()) f[n] = { content: `${n}\n` };
         });
-        const list: Array<Any> = entries(r);
+        const list: MismatchEntry[] = entries(r);
         t.expect(list).toHaveLength(70);
         t.expect(list.map((e) => e.path)).toEqual(names);
         const counts: Record<string, number> = r.result?.mismatch?.counts ?? {};
@@ -260,7 +261,7 @@ describe("restructure tree hash: mismatch reporting (Red)", () => {
             delete f["docs/archive/old.md"]; // 4e
           });
           const r = api(t).runVerification(verifyInput(s, head));
-          const list: Array<Any> = entries(r);
+          const list: MismatchEntry[] = entries(r);
           const headTree = s.repo.git(["rev-parse", `${head}^{tree}`]);
           const raw = spawnSync(
             "git",

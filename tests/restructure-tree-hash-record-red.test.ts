@@ -1,7 +1,6 @@
 import { describe } from "vitest";
 import { redWithPreparationPair } from "./support/red-pair.ts";
 import {
-  type Any,
   api,
   canonicalJson,
   fakeRun,
@@ -12,6 +11,7 @@ import {
   scenario,
   sha256,
   str,
+  type TreeHashOutcome,
   verifyInput,
 } from "./support/restructure-tree-hash-fixture.ts";
 
@@ -40,7 +40,11 @@ function withScenario(
   }
 }
 
-function build(t: Parameters<typeof api>[0], s: Scenario, over: Record<string, unknown> = {}): Any {
+function build(
+  t: Parameters<typeof api>[0],
+  s: Scenario,
+  over: Record<string, unknown> = {},
+): TreeHashOutcome {
   const linux = fakeRun(s);
   const win = fakeRun(s, { env: { os: "win32", autocrlf: "true" } });
   return api(t).buildVerificationRecord({
