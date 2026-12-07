@@ -8,9 +8,10 @@ pair_artifact: docs/test-design/harness/L7-ci-unit-selection-test-design.md
 parent_doc: docs/design/harness/L5-detailed-design/internal-processing.md
 issue: 2072
 created: 2026-11-30
+updated: 2026-12-04
 ---
 
-> **L6 contract marker**: 本書は、`docs/design/harness/L6-function-design/ci-job-split.md` (#1981、6 単位への job 分割と集約) の続きとして、UTV4-FR-064 / 受入 UTV4-AC-077 の残りの条件 (影響導出、全回帰との一致、単位の全実行、結果の受け入れ) と、軽量単位の失敗で重い単位を止める規則を定める。足す関数は 2 つで、`deriveUnitSelection` (影響導出、§11) と `admitUnitRun` (単位の結果の受け入れ、§13) である。どちらも純関数であり、入出力は §11・§13 が定める。選択は shadow mode (選択案を計算して記録するだけで、実行する単位は常に全単位) であり、実際に単位を省く有効化は後の版である (§14)。oracle は `docs/test-design/harness/L7-ci-unit-selection-test-design.md` の `CANDIDATE-U-CISPLIT-013`〜`023` (正式 ID への昇格は Red PR)。新しい管理機構は足さない (ADR-001 決定 4)。
+> **L6 contract marker**: 本書は、`docs/design/harness/L6-function-design/ci-job-split.md` (#1981、6 単位への job 分割と集約) の続きとして、UTV4-FR-064 / 受入 UTV4-AC-077 の残りの条件 (影響導出、全回帰との一致、単位の全実行、結果の受け入れ) と、軽量単位の失敗で重い単位を止める規則を定める。足す関数は 2 つで、`deriveUnitSelection` (影響導出、§11) と `admitUnitRun` (単位の結果の受け入れ、§13) である。どちらも純関数であり、入出力は §11・§13 が定める。選択は shadow mode (選択案を計算して記録するだけで、実行する単位は常に全単位) であり、実際に単位を省く有効化は後の版である (§14)。oracle は `docs/test-design/harness/L7-ci-unit-selection-test-design.md` の `CANDIDATE-U-CISPLIT-013`〜`024` (正式 ID への昇格は Red PR)。新しい管理機構は足さない (ADR-001 決定 4)。
 
 # harness-check の単位の選択実行と全単位の受け入れ - 機能設計 (Issue #2072)
 
@@ -25,7 +26,7 @@ created: 2026-11-30
 | (a) | 差分から影響するテストと AT を出す | 影響しないと判断した根拠も出る。グラフは HEAD から計算し直す | §11 | `CANDIDATE-U-CISPLIT-014` |
 | (b) | 宣言されていない依存がある | 影響ありとして扱う | §11.3 | `CANDIDATE-U-CISPLIT-015` |
 | (c) | 全回帰との一致を示さずに検査を省く | deny する | §12、§13 | `CANDIDATE-U-CISPLIT-016` |
-| (d) | stable へ昇格する | 全受入が走る | §11.4 | `CANDIDATE-U-CISPLIT-017` |
+| (d) | stable へ昇格する | 全受入が走る | §11.4 | `CANDIDATE-U-CISPLIT-017`、`024` |
 | (e) | 一致が示された後、文書だけの変更で、関係しない単位が回る | 回らない | §11.5 | `CANDIDATE-U-CISPLIT-018` |
 | (f) | 単位を選べない変更が、一部の単位だけで merge できる | 全単位を要求する | §5 (既存) | `U-CISPLIT-006` |
 | (g) | main への merge 後、またはリリースの前に、一部の単位だけを回す | 全単位が回る。一部だけなら deny する | §10、§13 | `CANDIDATE-U-CISPLIT-019` |
@@ -131,7 +132,55 @@ Unit = §2 の 6 単位の job ID
 
 `purpose` が `stable-promotion` (と `main-push`、`release`) のときは、`proposed_units` を全 6 単位とし、`impacted_ats` を全 AT にする。差分による省略が、security など重い受入を飛ばす穴にならない (AC-077 (d))。
 
-「全受入が走る」は、全 AT の一覧と実行の対応で判定する。`admitUnitRun` (§13) は、`expect.expected_ats` (HEAD の全 AT) の各 ID が `run.executed_ats` (実行した AT の記録) にあることを求め、1 件でも欠けたら `acceptance_not_run` で deny する。単位を全 6 つ返すだけでは、この判定を通らない。
+「全受入が走る」は、AT の一覧と実行の対応で判定する。`admitUnitRun` (§13) は、`expect.expected_ats` (目的ごとの期待 AT、下記) の各 ID が `run.executed_ats` (実行した AT の記録) にあることを求め、1 件でも欠けたら `acceptance_not_run` で deny する。単位を全 6 つ返すだけでは、この判定を通らない。
+
+**改訂 (2026-12-04、#2249)**: 改訂前は、`expected_ats` を目的に依らず「HEAD の全 AT」とし、`executed_ats` の供給元を定めていなかった。そのため集約の `admitRun` (`src/github/ci-unit-selection-run.ts`) は両方を空の配列で渡し、実 CI で `acceptance_not_run` が決して発火しなかった (黙った fail-open)。また、公開版や実機の host を要するリハーサルの AT は harness-check の中で実行できず、`main-push` で全 AT を求める規定は、満たせない規定だった。AC-077 (d) の原文は stable への昇格だけを対象にしており、`main-push` と `release` への拡張は本書の追加である。以下で、AT の一覧、AT と検証の対応、目的ごとの期待、実行の記録、供給前の暫定を定める。advisor (claude-fable-5-2 / design、2026-12-04) の条件付きの合意に基づく。
+
+**AT の一覧**: AT は、HEAD の `docs/test-design/harness/L12-*.md` の AT の表 (見出し行に `AT-ID` か `AT ID` の列を持つ表) の、その列のセルの ID とする (太字・コードスパンの装飾を除いて読む)。本文の全文から `AT-` の文字列を拾う方式は、系列名 (`AT-BR21`) や旧 ID の言及を AT と数えるので使わない (2026-12-04 の main で、全文の拾い方は 143 件、表の列は 120 件)。`deriveUnitSelection` の `impacted_ats` と `not_impacted` (kind = at) も、この一覧を分ける。表が 1 つも読めない、AT が 0 件、同じ ID が 2 行以上にある場合は、一覧を作れないとして `expected_ats` を空にせず、`acceptance_not_run` で deny する (affected は理由を示す 1 件)。一部だけ読めない場合も同じく deny する。すなわち、L12 の文書のいずれかが読めない、または AT の表のいずれかが解釈できない (AT ID 列のセルが空、または AT の ID として読めない行を持つ) ときは、他の文書・表から 1 件以上取れても、部分的な一覧で `expected_ats` を作らない。読めない表の AT が黙って `expected_ats` から消えるのを防ぐためである。
+
+**AT と検証の対応 (型で分類する)**: 各 AT の行の `機械検証` (または `実行コマンド`) の列のコードスパンを、`acceptance-human-step` の参照の型 (`human-free-acceptance.md` §7.3 の (i)〜(iii)) で分類する。
+
+| 分類 | 条件 | 実行の判定に使う test case |
+|---|---|---|
+| CI 内の AT | 型 (i) の参照 (test ファイルの path、または oracle ID) を 1 つ以上持ち、そのすべてが HEAD で解決する | path の参照はそのファイルの全 case。oracle ID の参照は、test の title (describe を含む完全な名前) にその ID を ID の境界で完全一致して持つ case (ID の直後に英数字か `-` が続く title は、前方一致にすぎないので当たらない)。ファイルの本文に ID が書かれているだけ (fixture の文字列など) では対応にしない |
+| 宣言した CI 外の AT | 型 (i) を持たず、型 (ii) の command か型 (iii) の CI job 名だけを持ち、それが解決する | なし (harness-check では実行しない) |
+| 対応の無い AT | 上のどちらでもない (参照が無い・散文だけ・型 (i) の参照が解決しない) | なし |
+
+対応の無い AT は、CI 外に落とさない。test の引用を消すか L12 の列を書き換えるだけで期待が黙って縮むのを防ぐためである (`denominator_shrunk` が件数で塞いだ穴の AT 版)。`main-push` では、対応の無い AT を `expected_ats` に入れ、`executed_ats` に入らないので `acceptance_not_run` で deny する。2026-12-04 の main の実測は、120 件のうち CI 内 3 件、宣言した CI 外 0 件、対応の無い 117 件である (117 件の大半は `機械検証` の列が `vitest CLI test` のような散文で、ID が太字のため `acceptance-human-step` の行の検査からも漏れている。#2150、#2149)。このため、L12 の是正が先に要る (下記の切り替えの順序)。
+
+**目的ごとの期待 AT**
+
+| purpose | `expected_ats` | `executed_ats` の供給元 | 照合を呼ぶ側 |
+|---|---|---|---|
+| `pr` | 空 (AT を照合しない) | - | harness-check の集約 |
+| `main-push` | CI 内の AT と、対応の無い AT の全件 (宣言した CI 外の AT を除く) | 同じ run・attempt の、全回帰の vitest JSON 報告 (`harness-check-linux` の報告と `harness-check-windows` の 3 shard の報告。#2240 が集約へ渡す artifact) | harness-check の集約 |
+| `release`、`stable-promotion` | AT の表の全 AT | exact HEAD の `main-push` の run の AT の実行記録と、宣言した CI 外の AT のリハーサルの証跡の和 | 公開・昇格の手順 (harness-check ではない。#2259) |
+
+宣言した CI 外の AT は、`main-push` の記録と step summary に ID と参照を全件列挙する。件数の表示であり、照合の代わりではない。AC-077 (d) の「stable への昇格で全受入が走る」は、`release` と `stable-promotion` の期待 (全 AT) が受ける。CI 外の AT を CI 内へ移すには、L12 の `機械検証` の列に test の参照を足す。
+
+**AT の実行の記録 (`AtRunRecord`)**: 集約 job が、新しいテストの実行を足さず、上の報告から作る。
+
+```
+AtRunRecord = { head_sha, run_id, run_attempt,
+                executed_ats: string[],                            // 実行した CI 内の AT
+                outside_ci_ats: { id: string, refs: string[] }[],  // 宣言した CI 外の AT
+                unbound_ats: { id: string, basis: string }[],      // 対応の無い AT と理由
+                sources: string[] }                                // 読んだ報告の artifact 名
+```
+
+- CI 内の AT は、その AT の対応の各参照について、対応する case が 1 件以上、状態 `passed` か `failed` で報告に現れたとき実行したとする。`skipped`・`pending`・`todo` は実行していない (`it.skip`・`skipIf`・`todo` の case を持つファイルが報告に現れるだけでは足りない)。`failed` は実行したとして数え、失敗は §5 の単位の結果が受ける。
+- 報告は、Linux の全回帰と Windows の 3 shard の和で読む。Windows だけが担当する case (Linux で skip されるもの) も、Windows の報告で実行と数える。どちらの報告でも実行されていなければ未実行である。
+- 報告の `head_sha`・`run_id`・`run_attempt` は `expect` に一致しなければならない。一致しない報告は読まない (§13 の `unit_head_mismatch` と同じ束縛)。報告が無い・読めない場合は、`executed_ats` を空として扱い、`expected_ats` の全件が `acceptance_not_run` の affected になる (fail-close)。
+
+**実 workflow の目的 (実測、2026-12-04)**: `harness-check.yml` の trigger は `push` (`main`) と `pull_request` だけで、`purposeOf(eventName)` は `pull_request` を `pr`、それ以外を `main-push` にする。`release` と `stable-promotion` は harness-check では生じない。この 2 つの照合は、公開・昇格の手順が、exact HEAD の harness-check の run の `AtRunRecord` と CI 外の AT の証跡を入力にして呼ぶ。手順への組み込みは本書の範囲外とし、#2259 (#2072 の子、後の版) が行う。それまで、AC-077 (d) の実 CI での成立は `main-push` の CI 内の AT までであり、昇格時の全 AT は純関数の fixture (`CANDIDATE-U-CISPLIT-017`) までである。
+
+**供給前の暫定と切り替え**: 切り替えは、実行時のデータ (artifact の有無) から推論せず、`src/github/ci-unit-selection-run.ts` のコード上の定数 (例: `AT_RECORD_SUPPLIED`) で行う。artifact を落とせば照合が止まる経路を作らないためである。
+
+- 定数が偽の間 (供給前) は、集約の照合は AT を照合しない。step summary に「AT 照合は未供給」と出し、`EvidenceRecord` に `at_check: "not_supplied"` を書いて、照合の `ok` が AT を含まないことを読めるようにする。summary には、上の 3 分類の件数も出す。
+- 定数が真の後 (供給後) は、`main-push` で `expected_ats` を常に HEAD から作り、空の配列で照合を飛ばす経路を残さない。`at_check: "not_supplied"` を出す経路が残っていれば赤になる (`CANDIDATE-U-CISPLIT-024`)。
+- 順序: (1) 本改訂 (#2249)。(2) L12 の是正 (#2150、#2149。対応の無い AT を 0 件にするか、宣言した CI 外へ書き直す)。(3) Red。(4) Green で定数を真にする。定数を真にする Green は、実 main で対応の無い AT が 0 件であることを条件にし、満たさなければ切り替えずに是正を先にする。暫定の期限は #2179 に束縛する。
+
+**未決事項 (後の Issue で決める)**: `release` と `stable-promotion` が読む `main-push` の `AtRunRecord` の保存先 (artifact は保持期限で消える) と、CI 外の AT の証跡を何に束縛するか (exact HEAD か、公開した版か) は #2259 が決める。失敗した job だけを再実行した attempt (`run_attempt` が 2 以上で、全回帰の単位が再実行されない) で、どの attempt の報告を読むかは、#2240 の報告の受け渡しの規則と合わせて Green の前に決める。決まるまでは、同じ attempt の報告が無い場合を上の fail-close に従って deny とする。
 
 ### 11.5 文書だけの変更 (一致が示された後)
 
@@ -181,7 +230,7 @@ run = { head_sha, run_id, run_attempt, event, purpose, selection: UnitSelection,
         executed_ats: string[] }
 expect = { head_sha, run_id, run_attempt,   // 現在の run と attempt。全単位の結果と run をこれに照合する
            expected: { unit, env, lane, files: { path, cases }[] }[],  // 単位・環境・lane ごとの、分割前から決まっている期待
-           expected_ats: string[] }                                    // HEAD の全 AT
+           expected_ats: string[] }                                    // 目的ごとの期待 AT (§11.4)
 ```
 
 集約 job (§5) の step が呼ぶ。`ok: false` のときは、集約 job を失敗させる。集約 `harness-check` は必須 check なので、merge gate (`ut-tdd pr merge`、`docs/design/harness/L6-function-design/merge-gate-check-run-selection.md`) は、この結果を既存の経路で受けて deny する。merge gate に新しい判定を足さない。
@@ -194,7 +243,7 @@ expect = { head_sha, run_id, run_attempt,   // 現在の run と attempt。全�
 | `partial_units_on_full_required` | `event` が `pull_request` 以外、または `purpose` が `main-push` / `release` / `stable-promotion` で、`applied_units` が全 6 単位でない | (g) |
 | `omitted_without_equivalence` | `applied_units` が全 6 単位でないのに、`equivalence` が無効 (§12.2) | (c) |
 | `affected_unit_not_run` | `proposed_units` に入っている単位の `result` が `skipped` か欠落している (影響ありと導いたのに回していない)。`failure` と `cancelled` は §5 が受ける | (j) |
-| `acceptance_not_run` | `purpose` が `main-push` / `release` / `stable-promotion` で、`expect.expected_ats` の ID が `run.executed_ats` に 1 件でもない | (d) |
+| `acceptance_not_run` | `purpose` が `main-push` / `release` / `stable-promotion` で、`expect.expected_ats` (§11.4 の目的ごとの期待) の ID が `run.executed_ats` に 1 件でもない。AT の一覧を作れない場合 (§11.4) も同じ | (d) |
 | `denominator_shrunk` | (単位, 環境, lane) の組ごとに、`expected` のテストファイルが `executed` に全部あり、各ファイルの `cases` が `expected` 以上であることを満たさない。`executed` が欠けている・読めない場合、期待の件数の記録 (下記の list mode の artifact) が欠けている・読めない場合も同じ | (i) |
 
 - (f) の「単位を選べない変更は全単位を要求する」は、§5 の判定が既に受けている。`admitUnitRun` は §5 の判定を置き換えない。
@@ -229,7 +278,7 @@ PO の決定 (2026-12-01、#530 に記録、案 B) に従い、UTV4-AC-077 の�
 | 段 | 内容 |
 |---|---|
 | canary.13 の出口 | 影響導出と選択案の記録 (shadow mode、§11・§12.1)。`pull_request` 以外は全単位 (§10.2)。軽量単位の失敗で重い単位を止める (§10.1)。結果の受け入れ (§13)。AC-077 は (a)(b)(c)(d)(f)(g)(h)(i)(j) を、純関数 (`deriveUnitSelection`、`admitUnitRun`) の fixture と、実 workflow の構造の検査で判定して通す |
-| 後の版 (選択の有効化) | 選択を有効にして単位を実際に省くこと。AC-077 のうち、(e) の実 workflow での成立 (一致が示された後、文書だけの変更で関係しない単位が実際に回らない)。§12.2 の一致の証跡の有効性の成立 (閾値の決定、蓄積先、実 run で `min_runs` と `min_failed_runs` を満たすこと)。それに依る (c) と (j) の、選択が有効な実 workflow での適用 |
+| 後の版 (選択の有効化) | 選択を有効にして単位を実際に省くこと。AC-077 のうち、(e) の実 workflow での成立 (一致が示された後、文書だけの変更で関係しない単位が実際に回らない)。§12.2 の一致の証跡の有効性の成立 (閾値の決定、蓄積先、実 run で `min_runs` と `min_failed_runs` を満たすこと)。それに依る (c) と (j) の、選択が有効な実 workflow での適用。(d) の `release` と `stable-promotion` の照合を公開・昇格の手順へ組み込むこと (#2259、§11.4) |
 
 (e) と、一致の証跡に依る部分は、canary.13 の出口に含めない。canary.13 の時点では、(e) は fixture (一致が有効、`enabled = true`) の純関数の判定 (`CANDIDATE-U-CISPLIT-018`) までを通す。
 
