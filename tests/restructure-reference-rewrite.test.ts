@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { rewriteBlob } from "../src/restructure/reference-rewrite.ts";
 
 describe("single-pass byte-preserving rewrite", () => {
-  it.fails("changes only original ranges and preserves BOM, mixed newlines, and EOF bytes", () => {
+  it("changes only original ranges and preserves BOM, mixed newlines, and EOF bytes", () => {
     const source = Buffer.concat([
       Buffer.from([0xef, 0xbb, 0xbf]),
       Buffer.from("first old\r\nsecond old\nlast", "utf8"),
@@ -23,7 +23,7 @@ describe("single-pass byte-preserving rewrite", () => {
     });
   });
 
-  it.fails("rejects overlaps and invalid byte ranges without returning partial output", () => {
+  it("rejects overlaps and invalid byte ranges without returning partial output", () => {
     const source = Buffer.from("abcdef", "utf8");
     expect(rewriteBlob(source, [
       { offset: 1, end: 4, replacement: "x" },
