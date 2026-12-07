@@ -71,7 +71,7 @@ function setRawDeny(host: At005Host, toolUseId: string, message: string) {
 }
 
 describe("CANDIDATE-U-HFACC-024: bind E4 receipt to host observations", () => {
-  it.fails("binds canonical work and agent deny receipts to raw host denial wording", async () => {
+  it("binds canonical work and agent deny receipts to raw host denial wording", async () => {
     const root = mkdtempSync(join(tmpdir(), "ut-e4-receipt-canonical-deny-"));
     try {
       const fixture = makeAt005Fixture();
@@ -106,7 +106,7 @@ describe("CANDIDATE-U-HFACC-024: bind E4 receipt to host observations", () => {
     }
   });
 
-  it.fails("accepts a consistent receipt interval strictly inside the host process interval", async () => {
+  it("accepts a consistent receipt interval strictly inside the host process interval", async () => {
     const root = mkdtempSync(join(tmpdir(), "ut-e4-receipt-host-interval-"));
     try {
       const fixture = makeAt005Fixture();
@@ -156,14 +156,14 @@ describe("CANDIDATE-U-HFACC-024: bind E4 receipt to host observations", () => {
     }
   }
 
-  it.fails("classifies receipt start before the host process as invalid", async () => {
+  it("classifies receipt start before the host process as invalid", async () => {
     await expectTimingRejection("startedAt", (row, host) => {
       row.startedAt = host.process.startedAt - 1;
       row.elapsedMs = Number(row.endedAt) - Number(row.startedAt);
     });
   });
 
-  it.fails("classifies receipt end after the host process as invalid", async () => {
+  it("classifies receipt end after the host process as invalid", async () => {
     await expectTimingRejection("endedAt", (row, host) => {
       row.endedAt = host.process.endedAt + 1;
       row.elapsedMs = Number(row.endedAt) - Number(row.startedAt);
@@ -179,6 +179,8 @@ describe("CANDIDATE-U-HFACC-024: bind E4 receipt to host observations", () => {
   it.each([
     ["work-guard", "warm1-tool-2", "BLOCK: not an allowed generic type"],
     ["agent-guard", "warm1-tool-4", "BLOCK: uncommitted file"],
+    ["work-guard", "warm1-tool-2", "BLOCK"],
+    ["agent-guard", "warm1-tool-4", "BLOCK"],
   ])("rejects a wrong canonical %s deny reason", async (_guard, toolUseId, message) => {
     const root = mkdtempSync(join(tmpdir(), "ut-e4-receipt-wrong-deny-reason-"));
     try {

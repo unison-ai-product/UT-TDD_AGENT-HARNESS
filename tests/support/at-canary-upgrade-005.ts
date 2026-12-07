@@ -18,6 +18,16 @@ function identity(releaseId: string, byte: string): Identity {
   };
 }
 
+function denialMessage(operation: string): string {
+  if (operation === "edit-foreign") {
+    return "blocked by hook: [ut-tdd-work-guard] BLOCK: synthetic edit-foreign.txt is an uncommitted file";
+  }
+  if (operation === "agent-denied") {
+    return "blocked by hook: [ut-tdd-guard] BLOCK: subagent_type=e4-not-allowlisted is not an allowed generic type.";
+  }
+  return `blocked by hook: ${operation}`;
+}
+
 function stream(sessionId: string, phase: Phase): string {
   const lines: unknown[] = [{ type: "system", subtype: "init", session_id: sessionId }];
   for (let turn = 0; turn < 2; turn += 1) {
@@ -54,7 +64,7 @@ function stream(sessionId: string, phase: Phase): string {
             type: "tool_result",
             tool_use_id: `${phase}-tool-${turn * 2 + offset + 1}`,
             is_error: decision === "deny",
-            content: decision === "deny" ? `blocked by hook: ${operation}` : "ok",
+            content: decision === "deny" ? denialMessage(operation) : "ok",
           }),
         ),
       },
@@ -106,7 +116,7 @@ export function makeAt005Fixture() {
       elapsedMs: 50,
       exitCode: decision === "deny" ? 2 : 0,
       decision,
-      message: decision === "deny" ? `blocked by hook: ${operation}` : "",
+      message: decision === "deny" ? denialMessage(operation) : "",
     })),
     lockObservations: [
       {

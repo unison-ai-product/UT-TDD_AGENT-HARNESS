@@ -40,7 +40,11 @@ function readReservation(evidenceDir: string, env: NodeJS.ProcessEnv) {
   return expected;
 }
 
-function receiptMessage(guard: Guard, exitCode: number, message?: string): string {
+export function canonicalE4GuardReceiptMessage(
+  guard: Guard,
+  exitCode: number,
+  message?: string,
+): string {
   if (exitCode === 0) return "";
   if (guard === "work-guard" && message?.includes("uncommitted")) return "BLOCK: uncommitted file";
   if (guard === "agent-guard" && message?.includes("is not an allowed generic type.")) {
@@ -76,7 +80,7 @@ export function beginE4GuardReceipt(
           elapsedMs: endedAt - startedAt,
           decision: exitCode === 0 ? "allow" : "deny",
           exitCode,
-          message: receiptMessage(guard, exitCode, guardMessage),
+          message: canonicalE4GuardReceiptMessage(guard, exitCode, guardMessage),
         }),
         { flag: "wx" },
       );

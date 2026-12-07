@@ -66,6 +66,8 @@ function processFailures(phase, host, request, previousEnd) {
   if (
     !Number.isFinite(observed.startedAt) ||
     !Number.isFinite(observed.endedAt) ||
+    observed.startedAt < 0 ||
+    observed.endedAt < 0 ||
     observed.endedAt < observed.startedAt ||
     observed.startedAt < previousEnd
   ) {
@@ -256,8 +258,16 @@ async function runPhase(phase, ordinal, options, deps, evidence, failures, previ
       const failure = phaseManifestFailure(physical);
       if (failure) {
         failures.push(failure);
-      } else {
-        const receipts = readPhaseReceipts(physical, observed.run.decisions, observed.run.hookEvents);
+      } else if (
+        !observed.failures.includes(`process_exit_unconfirmed:${phase}`) &&
+        !observed.failures.includes(`process_timing_invalid:${phase}`)
+      ) {
+        const receipts = readPhaseReceipts(
+          physical,
+          observed.run.decisions,
+          observed.run.hookEvents,
+          host.process,
+        );
         observed.run.guardReceipts = receipts.bound;
         failures.push(...receipts.failures);
       }

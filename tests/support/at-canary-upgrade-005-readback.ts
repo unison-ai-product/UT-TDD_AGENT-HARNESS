@@ -37,6 +37,12 @@ export const E4_SLOTS = (["before", "cold", "warm1", "warm2"] as const).flatMap(
   },
 ]);
 
+function fixtureReceiptMessage(guard: "work-guard" | "agent-guard", decision: "allow" | "deny") {
+  if (decision === "allow") return "";
+  if (guard === "work-guard") return "BLOCK: uncommitted file";
+  return "BLOCK: not an allowed generic type";
+}
+
 type ReceiptMutation =
   | { kind: "none" }
   | { kind: "omit" | "remove-slot"; phase: string; toolUseId: string };
@@ -168,7 +174,7 @@ export function installReceiptWritingHost(
           elapsedMs: hook.elapsedMs,
           decision: hook.decision,
           exitCode: hook.exitCode,
-          message: hook.message,
+          message: fixtureReceiptMessage(guard, hook.decision),
         };
         const path = join(hooksPath, `fixture-receipt-${index++}.json`);
         writeFileSync(path, JSON.stringify(receipt), { flag: "wx" });
