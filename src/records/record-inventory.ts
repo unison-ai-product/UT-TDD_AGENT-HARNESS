@@ -11,7 +11,7 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { dirname, isAbsolute, join, posix, relative, resolve, sep } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import {
   type DirectoryFsyncDeps,
   fsyncDirectory as fsyncRuntimeDirectory,
@@ -118,8 +118,7 @@ function errorCode(error: unknown): string | undefined {
 function snapshotPath(runtimeRoot: string, generationId: string): string {
   if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(generationId))
     throw new Error("invalid-generation-id");
-  const paths = runtimeRoot.startsWith("/") && !/^[A-Za-z]:/.test(runtimeRoot) ? posix : { join };
-  return paths.join(runtimeRoot, "record-schema", `${generationId}.json`);
+  return join(runtimeRoot, "record-schema", `${generationId}.json`);
 }
 
 function isValidRecordRoot(value: unknown): value is string {
@@ -155,9 +154,7 @@ export function collectRecordInventory(
   input: { consumerRoot: string; roots: readonly string[] },
   fs: InventoryFs,
 ): Inventory {
-  const posixRoot = input.consumerRoot.startsWith("/") && !/^[A-Za-z]:/.test(input.consumerRoot);
-  const paths = posixRoot ? posix : { resolve, relative, isAbsolute, join };
-  const consumerRoot = paths.resolve(input.consumerRoot);
+  const consumerRoot = resolve(input.consumerRoot);
   const allRecordPaths: string[] = [];
   const records: Inventory["records"] = [];
   const visitedRoots = [...new Set(input.roots)].sort(compareCodePoints);
@@ -171,7 +168,7 @@ export function collectRecordInventory(
           allRecordPaths.push(`${relativePath}/${name}`);
           continue;
         }
-        walkEntry(paths.join(absolutePath, name), `${relativePath}/${name}`);
+        walkEntry(join(absolutePath, name), `${relativePath}/${name}`);
       }
       return;
     }
@@ -203,10 +200,9 @@ export function collectRecordInventory(
       allRecordPaths.push(root);
       continue;
     }
-    const absolutePath = paths.resolve(consumerRoot, root);
-    const rel = paths.relative(consumerRoot, absolutePath);
-    const parentSegment = posixRoot ? "../" : `..${sep}`;
-    if (rel === ".." || rel.startsWith(parentSegment) || paths.isAbsolute(rel)) {
+    const absolutePath = resolve(consumerRoot, root);
+    const rel = relative(consumerRoot, absolutePath);
+    if (rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel)) {
       allRecordPaths.push(root);
       continue;
     }
@@ -456,6 +452,7 @@ export function createRecordSchemaInstallHooks(input: {
   let published: ReturnType<typeof publishRecordSchemaSnapshot> | undefined;
   return {
     checkRecordSchema: () => {
+      input.fault?.("checkRecordSchema");
       const generationId = input.priorGeneration();
       const activeSnapshot = generationId
         ? readRecordSchemaSnapshot({ runtimeRoot: input.runtimeRoot, generationId }, fs)
@@ -475,7 +472,6 @@ export function createRecordSchemaInstallHooks(input: {
         throw new Error(
           `consumer_runtime_record_schema_incompatible:${JSON.stringify(decision.findings)}`,
         );
-      input.fault?.("checkRecordSchema");
     },
     publishRecordSchemaSnapshot: (bundle) => {
       const snapshot: RecordSchemaSnapshot = {

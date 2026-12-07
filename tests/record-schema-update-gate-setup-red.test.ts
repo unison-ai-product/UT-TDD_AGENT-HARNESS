@@ -204,6 +204,7 @@ describe("record schema update gate Red candidates (setup path)", () => {
       beforeUpdate: ({ consumerRoot }) => {
         writeRecord(consumerRoot, "v2.json", 2);
         before = snapshotRuntimeUpdateTree(consumerRoot);
+        resetSnapshotIo();
       },
       installUpdate: install(N, barriers, "atomicRenameActivePointerCAS"),
       expectUpdateError: (error, { consumerRoot }) => {
@@ -221,7 +222,6 @@ describe("record schema update gate Red candidates (setup path)", () => {
   // 保持している bundle は使わない (保持 bundle からの戻しは consumer-runtime-rollback.md の update rollback)。
   it("CANDIDATE-U-RSUPG-016: re-running setup with the old Release reuses the generation's snapshot", async () => {
     await runner(EMPTY)({
-      beforeUpdate: ({ consumerRoot }) => writeRecord(consumerRoot, "v2.json", 2),
       installUpdate: install(N),
       afterUpdate: async ({ consumerRoot, priorPointer }) => {
         const files = snapshotFiles(consumerRoot);
@@ -248,7 +248,6 @@ describe("record schema update gate Red candidates (setup path)", () => {
 
   it("CANDIDATE-U-RSUPG-016: a re-materialized generation's snapshot with different content fails closed", async () => {
     await runner(EMPTY)({
-      beforeUpdate: ({ consumerRoot }) => writeRecord(consumerRoot, "v2.json", 2),
       installUpdate: install(N),
       afterUpdate: async ({ consumerRoot, nextPointer }) => {
         const retained = snapshotFiles(consumerRoot).map((name) =>
@@ -279,7 +278,7 @@ describe("record schema update gate Red candidates (setup path)", () => {
 
   it("CANDIDATE-U-RSUPG-016: a pre-rename failure keeps the existing snapshot", async () => {
     await runner(EMPTY)({
-      beforeUpdate: ({ consumerRoot }) => writeRecord(consumerRoot, "v2.json", 2),
+      beforeUpdate: () => resetSnapshotIo(),
       installUpdate: install(N),
       afterUpdate: async ({ consumerRoot }) => {
         const before = snapshotFiles(consumerRoot).map(

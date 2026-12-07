@@ -68,5 +68,8 @@ export const install =
     }>;
 
 /** A を `initial` の配線で入れ、B を `update` の配線で流す。 */
-export const createRunner = (getFixture: () => RuntimeFixture, initial: Wiring) =>
-  createRuntimeUpdateOracleRunner(getFixture, install(initial));
+export const createRunner = (getFixture: () => RuntimeFixture, initial: Wiring) => {
+  const run = createRuntimeUpdateOracleRunner(getFixture, install(initial));
+  return (options: Parameters<typeof run>[0] = {}) =>
+    run({ advanceGenerationId: true, ...options });
+};

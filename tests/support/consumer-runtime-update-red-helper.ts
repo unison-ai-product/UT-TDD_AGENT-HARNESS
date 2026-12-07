@@ -85,6 +85,7 @@ export async function runConsumerRuntimeUpdateRetentionOracle(input: {
   readonly updateFault?: (barrier: string) => void;
   readonly sameReleaseIdWithDifferentCompiledArtifact?: boolean;
   readonly useWrongUpdateAnchor?: boolean;
+  readonly advanceGenerationId?: boolean;
 }): Promise<void> {
   const testCase = input.copyInstallerCase(input.fixture);
   try {
@@ -105,9 +106,10 @@ export async function runConsumerRuntimeUpdateRetentionOracle(input: {
     const nextRevision = input.sameReleaseIdWithDifferentCompiledArtifact
       ? input.fixture.runtime.release.source_revision
       : "f".repeat(40);
-    const nextGenerationId = input.sameReleaseIdWithDifferentCompiledArtifact
-      ? input.fixture.runtime.generation.generation_id
-      : `${input.fixture.runtime.generation.generation_id}-update`;
+    const nextGenerationId =
+      input.advanceGenerationId && !input.sameReleaseIdWithDifferentCompiledArtifact
+        ? `${input.fixture.runtime.generation.generation_id}-update`
+        : input.fixture.runtime.generation.generation_id;
     const priorReceipt = JSON.parse(
       Buffer.from(
         input.fixture.runtime.generation.node_bootstrap_receipt_base64,

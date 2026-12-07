@@ -160,7 +160,7 @@ export function publishActivePointer(
       fsyncSync(fd);
       assertPointer(pointerPath, prior);
       // Win32 replacement needs a writable destination. The new file is already read-only.
-      if (platform === "win32" && prior && (prior.mode & 0o222) === 0) {
+      if (process.platform === "win32" && prior && (prior.mode & 0o222) === 0) {
         writablePrior = { bytes: prior.bytes, mode: prior.mode | 0o222 };
         chmodSync(pointerPath, writablePrior.mode);
       }

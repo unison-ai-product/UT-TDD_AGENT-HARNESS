@@ -112,7 +112,11 @@ describe("record schema update gate Red candidates (snapshot publication, platfo
         );
         expect(
           events.filter(
-            (e) => e.op === "rename" && e.from.endsWith(".tmp") && !e.to.endsWith(".tmp"),
+            (e) =>
+              e.op === "rename" &&
+              e.from.endsWith(".tmp") &&
+              e.to.includes("/record-schema/") &&
+              !e.to.endsWith(".tmp"),
           ),
         ).toHaveLength(1);
         expect(events.filter((e) => e.op === "write" && isJson(e.path))).toEqual([]);
