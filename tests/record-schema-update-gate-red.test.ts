@@ -22,7 +22,7 @@ const E0 = { ".ut-tdd/evidence/legacy.json": file(JSON.stringify({ legacy: true 
 const p = (name: string) => `${ROOT}/${name}`;
 
 describe("record schema update gate Red candidates (pure)", () => {
-  it.fails("CANDIDATE-U-RSUPG-001: inventory counts every entry under the declared roots only", async () => {
+  it.fails("U-RSUPG-001: inventory counts every entry under the declared roots only", async () => {
     const { collectRecordInventory } = await requireRecordInventoryModule();
     const fs = memoryFs({
       ...E0,
@@ -44,7 +44,7 @@ describe("record schema update gate Red candidates (pure)", () => {
     ["x.json", file(JSON.stringify({ schema_revision: 2 }))],
     ["y.json", file("{not json")],
     ["z.json", symlink()],
-  ] as const)("CANDIDATE-U-RSUPG-002: unreadable entry %s stays in allRecordPaths and blocks", async (name, node) => {
+  ] as const)("U-RSUPG-002: unreadable entry %s stays in allRecordPaths and blocks", async (name, node) => {
     const { collectRecordInventory } = await requireRecordInventoryModule();
     const { startUpgrade } = await requireRecordSchemaModule();
     const fs = memoryFs({ ...E0, [p("v2.json")]: file(envelope(2)), [p(name)]: node });
@@ -62,7 +62,7 @@ describe("record schema update gate Red candidates (pure)", () => {
     ["string", JSON.stringify({ schema_id: "review-verdict", schema_revision: "2" })],
     ["zero", JSON.stringify({ schema_id: "review-verdict", schema_revision: 0 })],
     ["absent", JSON.stringify({ schema_id: "review-verdict" })],
-  ] as const)("CANDIDATE-U-RSUPG-003: invalid schema_revision (%s) is recorded as null", async (_label, text) => {
+  ] as const)("U-RSUPG-003: invalid schema_revision (%s) is recorded as null", async (_label, text) => {
     const { collectRecordInventory } = await requireRecordInventoryModule();
     const { startUpgrade } = await requireRecordSchemaModule();
     const fs = memoryFs({ ...E0, [p("r.json")]: file(text) });
@@ -84,7 +84,7 @@ describe("record schema update gate Red candidates (pure)", () => {
     ]);
   });
 
-  it.fails("CANDIDATE-U-RSUPG-004: an absent snapshot is an empty declaration", async () => {
+  it.fails("U-RSUPG-004: an absent snapshot is an empty declaration", async () => {
     const { readRecordSchemaSnapshot, checkRecordSchemaBeforeSwitch } =
       await requireRecordInventoryModule();
     const fs = memoryFs({ ...E0, [p("v2.json")]: file(envelope(2)) });
@@ -126,7 +126,7 @@ describe("record schema update gate Red candidates (pure)", () => {
     ],
     ["generation", snapshotText({ generation_id: "gen-other" })],
     ["root", snapshotText({ generation_id: "gen-a", record_roots: ["../x"] })],
-  ] as const)("CANDIDATE-U-RSUPG-005: a broken snapshot (%s) fails closed", async (_label, text) => {
+  ] as const)("U-RSUPG-005: a broken snapshot (%s) fails closed", async (_label, text) => {
     const { readRecordSchemaSnapshot, checkRecordSchemaBeforeSwitch } =
       await requireRecordInventoryModule();
     const fs = memoryFs({ ".ut-tdd/runtime/record-schema/gen-a.json": file(text) });
@@ -149,7 +149,7 @@ describe("record schema update gate Red candidates (pure)", () => {
     expect(gate.proceed).not.toHaveBeenCalled();
   });
 
-  it.fails("CANDIDATE-U-RSUPG-011: rollback to a generation without snapshot counts the current roots", async () => {
+  it.fails("U-RSUPG-011: rollback to a generation without snapshot counts the current roots", async () => {
     const { buildRollbackGateInput, collectRecordInventory, readRecordSchemaSnapshot } =
       await requireRecordInventoryModule();
     const { startRollback } = await requireRecordSchemaModule();
@@ -184,7 +184,7 @@ describe("record schema update gate Red candidates (pure)", () => {
     expect(gate.proceed).not.toHaveBeenCalled();
   });
 
-  it.fails("CANDIDATE-U-RSUPG-012: a broken rollback target is not treated as empty", async () => {
+  it.fails("U-RSUPG-012: a broken rollback target is not treated as empty", async () => {
     const { buildRollbackGateInput, readRecordSchemaSnapshot } =
       await requireRecordInventoryModule();
     const fs = memoryFs({
@@ -218,7 +218,7 @@ describe("record schema update gate Red candidates (pure)", () => {
     });
   });
 
-  it.fails("CANDIDATE-U-RSUPG-013: plain directories are traversal-only, directory symlinks are not followed", async () => {
+  it.fails("U-RSUPG-013: plain directories are traversal-only, directory symlinks are not followed", async () => {
     const { collectRecordInventory } = await requireRecordInventoryModule();
     const { startUpgrade } = await requireRecordSchemaModule();
     const nested = memoryFs({
