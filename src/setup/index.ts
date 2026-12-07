@@ -1,4 +1,4 @@
-﻿/**
+/**
  * setup — ut-tdd setup solo/team。参加規模を検出 → solo(0-A)/team(0-B) を提案 →
  * 人間確認 → 確定 phase を記録 → phase 別の GitHub 設定を出し分け生成。
  *
@@ -58,7 +58,7 @@ import {
   consumerReleaseAttestation,
   consumerRuntimeInstallFailure,
   createSetupConsumerRuntimeInput,
-  ensureConsumerRuntimeReplayForSetup,
+  ensureConsumerRuntimeReplayForSetup as ensureReplayForSetup,
   parseConsumerRuntimeReceipt,
   readCommittedConsumerRuntimePrior,
   recordSchemaOptions,
@@ -357,7 +357,8 @@ export async function installConsumerRuntimeRelease(
         previous.generation_id !== generation.generation_id
       )
         throw new Error("generation_receipt_mismatch");
-      ensureConsumerRuntimeReplayForSetup(input, runtimeRoot, previous.generation_id, operationId);
+      const replay = { runtimeRoot, generationId: previous.generation_id, operationId };
+      ensureReplayForSetup(recordSchemaOptions(input), replay);
       if (input.runtimeOnly) ensureConsumerRuntimeLauncher(consumerRoot);
       if (!input.expectedPin && !input.isLinkedWorktree)
         replayCanary7ClaudeGuardMigration(consumerRoot);

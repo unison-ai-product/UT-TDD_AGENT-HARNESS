@@ -51,15 +51,17 @@ export function ensureConsumerRuntimeReplaySchema(input: {
 
 export function ensureConsumerRuntimeReplayForSetup(
   setup: Pick<SetupConsumerRuntimeInput, "recordSchema" | "platform">,
-  runtimeRoot: string,
-  generationId: string,
-  operationId: string,
+  runtime: {
+    readonly runtimeRoot: string;
+    readonly generationId: string;
+    readonly operationId: string;
+  },
 ): void {
   ensureConsumerRuntimeReplaySchema({
     ...recordSchemaOptions(setup),
-    runtimeRoot,
-    generationId,
-    operationId,
+    runtimeRoot: runtime.runtimeRoot,
+    generationId: runtime.generationId,
+    operationId: runtime.operationId,
   });
 }
 
