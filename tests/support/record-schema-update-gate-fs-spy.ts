@@ -16,13 +16,19 @@ export type SnapshotFault =
   | "fsyncDirectory"
   | "removeTemp"
   | "removeSnapshot"
-  | "refsyncDirectory";
+  | "refsyncDirectory"
+  // r4 (L7 018 の platform 系統): 符号つきの注入。
+  | "fsyncDirectoryEperm" // 最初の directory の fd の fsync を EPERM で失敗させる (c-p / c-w1)
+  | "openDirectoryEperm" // 最初の directory の open を EPERM で失敗させる (c-w3)
+  | "refsyncDirectoryEperm" // 削除の後の再度の directory の fsync だけ EPERM (c-w4)
+  | "fsyncPublishedFile"; // rename 先の file の fd の fsync を EIO で失敗させる (d)
 
 export const snapshotIo = {
   enabled: false,
   events: [] as SnapshotIoEvent[],
   faults: new Set<SnapshotFault>(),
   directoryFsyncs: 0,
+  directoryOpens: 0,
 };
 
 export function resetSnapshotIo(faults: SnapshotFault[] = []): void {
@@ -30,19 +36,21 @@ export function resetSnapshotIo(faults: SnapshotFault[] = []): void {
   snapshotIo.events = [];
   snapshotIo.faults = new Set(faults);
   snapshotIo.directoryFsyncs = 0;
+  snapshotIo.directoryOpens = 0;
 }
 
 const norm = (value: unknown) => String(value).replaceAll("\\", "/");
 const isSnapshotDir = (path: string) => /\/record-schema\/?$/.test(path);
 const isSnapshotPath = (path: string) => /\/record-schema\//.test(path);
 const isTemp = (path: string) => isSnapshotPath(path) && path.endsWith(".tmp");
+const isPublishedFile = (path: string) => isSnapshotPath(path) && path.endsWith(".json");
 const isPointer = (path: string) => path.endsWith("/activation/active.json");
 const watched = (path: string) => isSnapshotDir(path) || isSnapshotPath(path) || isPointer(path);
 
 export function createRecordSchemaSnapshotFsSpy(actual: typeof import("node:fs")) {
   const fdPaths = new Map<number, string>();
-  const fail = (fault: SnapshotFault) => {
-    const error = Object.assign(new Error(`injected ${fault}`), { code: "EIO" });
+  const fail = (fault: SnapshotFault, code = "EIO") => {
+    const error = Object.assign(new Error(`injected ${fault}`), { code });
     throw error;
   };
   const remove = (target: unknown) => {
@@ -56,8 +64,13 @@ export function createRecordSchemaSnapshotFsSpy(actual: typeof import("node:fs")
   return {
     ...actual,
     openSync: ((path: unknown, flags?: unknown, mode?: unknown) => {
-      const fd = actual.openSync(path as string, flags as string, mode as number);
       const p = norm(path);
+      if (snapshotIo.enabled && isSnapshotDir(p)) {
+        snapshotIo.directoryOpens += 1;
+        if (snapshotIo.directoryOpens === 1 && snapshotIo.faults.has("openDirectoryEperm"))
+          fail("openDirectoryEperm", "EPERM");
+      }
+      const fd = actual.openSync(path as string, flags as string, mode as number);
       if (snapshotIo.enabled && watched(p)) {
         fdPaths.set(fd, p);
         snapshotIo.events.push({ op: "open", path: p, flags: String(flags ?? "r") });
@@ -79,12 +92,19 @@ export function createRecordSchemaSnapshotFsSpy(actual: typeof import("node:fs")
       if (snapshotIo.enabled && p) {
         snapshotIo.events.push({ op: "fsync", path: p });
         if (isTemp(p) && snapshotIo.faults.has("fsyncTemp")) fail("fsyncTemp");
+        if (isPublishedFile(p) && snapshotIo.faults.has("fsyncPublishedFile"))
+          fail("fsyncPublishedFile");
         if (isSnapshotDir(p)) {
           snapshotIo.directoryFsyncs += 1;
-          if (snapshotIo.directoryFsyncs === 1 && snapshotIo.faults.has("fsyncDirectory"))
-            fail("fsyncDirectory");
-          if (snapshotIo.directoryFsyncs === 2 && snapshotIo.faults.has("refsyncDirectory"))
-            fail("refsyncDirectory");
+          const n = snapshotIo.directoryFsyncs;
+          if (n === 1 && snapshotIo.faults.has("fsyncDirectory")) fail("fsyncDirectory");
+          if (n === 1 && snapshotIo.faults.has("fsyncDirectoryEperm"))
+            fail("fsyncDirectoryEperm", "EPERM");
+          if (n === 2 && snapshotIo.faults.has("refsyncDirectory")) fail("refsyncDirectory");
+          if (n === 2 && snapshotIo.faults.has("refsyncDirectoryEperm"))
+            fail("refsyncDirectoryEperm", "EPERM");
+          // 失敗を注入しない directory の fd の fsync は成功を返し、実 OS へ渡さない (L7 §2)。
+          return undefined;
         }
       }
       return actual.fsyncSync(fd);

@@ -33,6 +33,7 @@ import {
 //   (実行中のコードに組み込まれた登録簿と RECORD_ROOTS を test から注入する。L7 §2)。
 // - `fault(barrier)` の barrier に新しい port 名 `checkRecordSchema` と
 //   `publishRecordSchemaSnapshot` が現れる (既存の port と同じ注入点)。
+// - `installConsumerRuntimeRelease` の入力 `platform: "linux" | "win32"` (L6 §12 の deps.platform。r4)。
 
 vi.mock("node:fs", async (importOriginal) => {
   const actual = await importOriginal<typeof import("node:fs")>();
@@ -41,6 +42,8 @@ vi.mock("node:fs", async (importOriginal) => {
   );
   return createRecordSchemaSnapshotFsSpy(actual);
 });
+
+type Platform = "linux" | "win32";
 
 interface Wiring {
   readonly registry: SchemaRegistry;
@@ -78,8 +81,9 @@ describe("record schema update gate Red candidates (setup path)", () => {
     if (fixture) removeRuntimeUpdateFixtureTree(fixture.root);
   });
 
+  // `platform` は L6 §12 の `deps.platform` の注入 (Red が前提にする seam)。host の process.platform は見ない。
   const install =
-    (wiring: Wiring, barriers?: string[], failAt?: string) =>
+    (wiring: Wiring, barriers?: string[], failAt?: string, platform: Platform = "linux") =>
     (
       releaseFixture: RuntimeFixture,
       options: { readonly consumerRoot: string; readonly fault?: (barrier: string) => void },
@@ -95,6 +99,7 @@ describe("record schema update gate Red candidates (setup path)", () => {
         ),
         runtimeOnly: true,
         recordSchema: wiring,
+        platform,
         fault: (barrier: string) => {
           barriers?.push(barrier);
           options.fault?.(barrier);
@@ -356,18 +361,23 @@ describe("record schema update gate Red candidates (setup path)", () => {
     });
   });
 
-  it.fails("CANDIDATE-U-RSUPG-017: snapshot publication follows write, fsync, rename, directory fsync", async () => {
+  const dirFsyncPattern = /\/record-schema\/?$/;
+  it.fails.each([
+    "linux",
+    "win32",
+  ] as const)("CANDIDATE-U-RSUPG-017: snapshot publication order (%s)", async (platform) => {
     await runner(EMPTY)({
       beforeUpdate: ({ consumerRoot }) => {
         writeRecord(consumerRoot, "v2.json", 2);
         resetSnapshotIo();
       },
-      installUpdate: install(N),
+      installUpdate: install(N, undefined, undefined, platform),
       afterUpdate: () => {
         snapshotIo.enabled = false;
         const events = snapshotIo.events;
         const at = (predicate: (event: (typeof events)[number]) => boolean) =>
           events.findIndex(predicate);
+        const isJson = (path: string) => path.endsWith(".json") && !path.endsWith("/active.json");
         const open = at((e) => e.op === "open" && e.path.endsWith(".tmp") && e.flags.includes("x"));
         const write = at((e) => e.op === "write" && e.path.endsWith(".tmp"));
         const fsyncTemp = at((e) => e.op === "fsync" && e.path.endsWith(".tmp"));
@@ -375,33 +385,190 @@ describe("record schema update gate Red candidates (setup path)", () => {
         const rename = at(
           (e) => e.op === "rename" && e.from.endsWith(".tmp") && e.to.endsWith(".json"),
         );
-        const fsyncDir = at((e) => e.op === "fsync" && /\/record-schema\/?$/.test(e.path));
+        const fsyncDir = at((e) => e.op === "fsync" && dirFsyncPattern.test(e.path));
         const pointer = at((e) => e.op === "rename" && e.to.endsWith("/activation/active.json"));
-        const order = [open, write, fsyncTemp, close, rename, fsyncDir, pointer];
+        const publishedOpens = events
+          .map((e, index) => ({ e, index }))
+          .filter(({ e }) => e.op === "open" && isJson(e.path));
+        const order = [open, write, fsyncTemp, close, rename];
+        if (platform === "win32") {
+          // 段 3a: rename の後、directory の fsync の前に "r+" の open → fsync → close が 1 組。
+          expect(publishedOpens).toHaveLength(1);
+          const published = publishedOpens[0];
+          expect(published?.e).toMatchObject({ flags: "r+" });
+          const fsyncFile = at((e) => e.op === "fsync" && isJson(e.path));
+          const closeFile = at((e) => e.op === "close" && isJson(e.path));
+          expect(events.filter((e) => e.op === "fsync" && isJson(e.path))).toHaveLength(1);
+          order.push(published?.index ?? -1, fsyncFile, closeFile);
+        } else {
+          expect(publishedOpens).toEqual([]);
+        }
+        order.push(fsyncDir, pointer);
         expect(order.every((index) => index >= 0)).toBe(true);
         expect([...order].sort((left, right) => left - right)).toEqual(order);
+        // win32 系でも directory の fsync を呼ぶ (許容は失敗したときだけ)。
+        expect(events.filter((e) => e.op === "fsync" && dirFsyncPattern.test(e.path))).toHaveLength(
+          1,
+        );
         expect(
           events.filter(
             (e) => e.op === "rename" && e.from.endsWith(".tmp") && !e.to.endsWith(".tmp"),
           ),
         ).toHaveLength(1);
-        expect(events.filter((e) => e.op === "write" && e.path.endsWith(".json"))).toEqual([]);
+        expect(events.filter((e) => e.op === "write" && isJson(e.path))).toEqual([]);
       },
     });
   });
 
-  const step018: [string, SnapshotFault[], boolean][] = [
-    ["(a)(i) temp fsync", ["fsyncTemp"], false],
-    ["(a)(ii) temp fsync + temp removal", ["fsyncTemp", "removeTemp"], true],
-    ["(b)(i) rename", ["renameSnapshot"], false],
-    ["(b)(ii) rename + temp removal", ["renameSnapshot", "removeTemp"], true],
-    ["(c)(i) directory fsync", ["fsyncDirectory"], false],
-    ["(c)(ii) directory fsync + snapshot removal", ["fsyncDirectory", "removeSnapshot"], true],
-    ["(c)(iii) directory fsync + re-fsync", ["fsyncDirectory", "refsyncDirectory"], true],
+  // outcome: plain = 通常の非 0、indeterminate = consumer_runtime_indeterminate、success = exit 0。
+  // dirFsyncs: 期待する directory の fsync の回数 (null = 検査しない)。removal: 公開済み snapshot の削除が試みられる。
+  interface Case018 {
+    readonly label: string;
+    readonly platform: Platform;
+    readonly faults: SnapshotFault[];
+    readonly outcome: "plain" | "indeterminate" | "success";
+    readonly dirFsyncs: number | null;
+    readonly removal: boolean;
+  }
+  const c = (
+    label: string,
+    platform: Platform,
+    faults: SnapshotFault[],
+    outcome: Case018["outcome"],
+    dirFsyncs: number | null,
+    removal: boolean,
+  ): Case018 => ({ label, platform, faults, outcome, dirFsyncs, removal });
+  const step018: Case018[] = [
+    c("(a)(i) temp fsync", "linux", ["fsyncTemp"], "plain", null, false),
+    c(
+      "(a)(ii) temp fsync + temp removal",
+      "linux",
+      ["fsyncTemp", "removeTemp"],
+      "indeterminate",
+      null,
+      false,
+    ),
+    c("(b)(i) rename", "linux", ["renameSnapshot"], "plain", null, false),
+    c(
+      "(b)(ii) rename + temp removal",
+      "linux",
+      ["renameSnapshot", "removeTemp"],
+      "indeterminate",
+      null,
+      false,
+    ),
+    c("(c)(i) directory fsync", "linux", ["fsyncDirectory"], "plain", 2, true),
+    c(
+      "(c)(ii) directory fsync + snapshot removal",
+      "linux",
+      ["fsyncDirectory", "removeSnapshot"],
+      "indeterminate",
+      null,
+      true,
+    ),
+    c(
+      "(c)(iii) directory fsync + re-fsync",
+      "linux",
+      ["fsyncDirectory", "refsyncDirectory"],
+      "indeterminate",
+      2,
+      true,
+    ),
+    // r4 (c-p): POSIX は EPERM を許容しない。
+    c("(c-p) linux directory fsync EPERM", "linux", ["fsyncDirectoryEperm"], "plain", 2, true),
+    // r4 (c-w1): win32 の directory fsync の EPERM は満たしたとみなす (成功。削除も再 fsync もしない)。
+    c(
+      "(c-w1) win32 directory fsync EPERM is tolerated",
+      "win32",
+      ["fsyncDirectoryEperm"],
+      "success",
+      1,
+      false,
+    ),
+    // r4 (c-w2): win32 の EIO は許容しない。POSIX 系の (i)(ii)(iii) と同じ。
+    c("(c-w2)(i) win32 directory fsync EIO", "win32", ["fsyncDirectory"], "plain", 2, true),
+    c(
+      "(c-w2)(ii) win32 directory fsync EIO + snapshot removal",
+      "win32",
+      ["fsyncDirectory", "removeSnapshot"],
+      "indeterminate",
+      null,
+      true,
+    ),
+    c(
+      "(c-w2)(iii) win32 directory fsync EIO + re-fsync",
+      "win32",
+      ["fsyncDirectory", "refsyncDirectory"],
+      "indeterminate",
+      2,
+      true,
+    ),
+    // r4 (c-w3): open の段の EPERM は許容しない (片付けの再 fsync を含み、通常の非 0)。
+    c("(c-w3) win32 directory open EPERM", "win32", ["openDirectoryEperm"], "plain", 1, true),
+    // r4 (c-w4): 削除の後の再 fsync (purpose delete) の EPERM は win32 でも許容しない。
+    c(
+      "(c-w4) win32 re-fsync after delete EPERM",
+      "win32",
+      ["fsyncDirectory", "refsyncDirectoryEperm"],
+      "indeterminate",
+      2,
+      true,
+    ),
+    // r4 (d): rename 先の file の fsync の失敗。(c) の (i)(ii) と同じ。
+    c("(d)(i) win32 published-file fsync EIO", "win32", ["fsyncPublishedFile"], "plain", 1, true),
+    c(
+      "(d)(ii) win32 published-file fsync EIO + snapshot removal",
+      "win32",
+      ["fsyncPublishedFile", "removeSnapshot"],
+      "indeterminate",
+      null,
+      true,
+    ),
   ];
-  it.fails.each(step018)("CANDIDATE-U-RSUPG-018: %s", async (label, faults, indeterminate) => {
+  it.fails.each(step018)("CANDIDATE-U-RSUPG-018: $label", async (spec) => {
+    const { platform, faults, outcome, dirFsyncs, removal } = spec;
     let before: string[] = [];
     let pointerBefore: Buffer | undefined;
+    const check = (consumerRoot: string, priorPointerPath: string, error?: unknown) => {
+      snapshotIo.enabled = false;
+      const events = snapshotIo.events;
+      const removeAt = events.findIndex((e) => e.op === "remove" && e.path.endsWith(".json"));
+      if (outcome === "success") {
+        expect(readFileSync(priorPointerPath).equals(pointerBefore ?? Buffer.alloc(0))).toBe(false);
+        expect(pointerRenames()).toBe(1);
+        expect(removeAt).toBe(-1);
+        expect(snapshotFiles(consumerRoot).filter((f) => f.endsWith(".json"))).toHaveLength(1);
+        const dirFsync = events.findIndex((e) => e.op === "fsync" && dirFsyncPattern.test(e.path));
+        const pointer = events.findIndex(
+          (e) => e.op === "rename" && e.to.endsWith("/activation/active.json"),
+        );
+        expect(dirFsync).toBeGreaterThanOrEqual(0);
+        expect(pointer).toBeGreaterThan(dirFsync);
+      } else {
+        expect(pointerRenames()).toBe(0);
+        expect(readFileSync(priorPointerPath).equals(pointerBefore ?? Buffer.alloc(0))).toBe(true);
+        const tempFsyncs = events.filter((e) => e.op === "fsync" && e.path.endsWith(".tmp"));
+        expect(tempFsyncs.length).toBeLessThanOrEqual(1);
+        if (outcome === "indeterminate") {
+          expect(String(error)).toContain(INDETERMINATE);
+        } else {
+          expect(String(error)).not.toContain(INDETERMINATE);
+          expect(snapshotRuntimeUpdateTree(consumerRoot)).toEqual(before);
+        }
+        if (removal) {
+          expect(removeAt).toBeGreaterThanOrEqual(0);
+          if (dirFsyncs !== null) {
+            expect(snapshotIo.directoryFsyncs).toBe(dirFsyncs);
+            const refsync = events.findLastIndex(
+              (e) => e.op === "fsync" && dirFsyncPattern.test(e.path),
+            );
+            expect(refsync).toBeGreaterThan(removeAt);
+          }
+        }
+      }
+      if (dirFsyncs !== null && outcome === "success")
+        expect(snapshotIo.directoryFsyncs).toBe(dirFsyncs);
+    };
     await runner(EMPTY)({
       beforeUpdate: ({ consumerRoot, priorPointer }) => {
         writeRecord(consumerRoot, "v2.json", 2);
@@ -409,35 +576,26 @@ describe("record schema update gate Red candidates (setup path)", () => {
         pointerBefore = priorPointer.bytes;
         resetSnapshotIo(faults);
       },
-      installUpdate: install(N),
-      expectUpdateError: (error, { consumerRoot, priorPointer }) => {
-        snapshotIo.enabled = false;
-        expect(pointerRenames()).toBe(0);
-        expect(readFileSync(priorPointer.path).equals(pointerBefore ?? Buffer.alloc(0))).toBe(true);
-        const tempFsyncs = snapshotIo.events.filter(
-          (e) => e.op === "fsync" && e.path.endsWith(".tmp"),
-        );
-        expect(tempFsyncs.length).toBeLessThanOrEqual(1);
-        if (indeterminate) {
-          expect(String(error)).toContain(INDETERMINATE);
-        } else {
-          expect(String(error)).not.toContain(INDETERMINATE);
-          expect(snapshotRuntimeUpdateTree(consumerRoot)).toEqual(before);
-        }
-        if (label.startsWith("(c)")) {
-          const removal = snapshotIo.events.findIndex(
-            (e) => e.op === "remove" && e.path.endsWith(".json"),
-          );
-          expect(removal).toBeGreaterThanOrEqual(0);
-          if (label !== "(c)(ii) directory fsync + snapshot removal") {
-            expect(snapshotIo.directoryFsyncs).toBe(2);
-            const refsync = snapshotIo.events.findLastIndex(
-              (e) => e.op === "fsync" && /\/record-schema\/?$/.test(e.path),
-            );
-            expect(refsync).toBeGreaterThan(removal);
+      installUpdate: install(N, undefined, undefined, platform),
+      ...(outcome === "success"
+        ? {
+            afterUpdate: ({
+              consumerRoot,
+              priorPointer,
+            }: {
+              consumerRoot: string;
+              priorPointer: { path: string };
+            }) => check(consumerRoot, priorPointer.path),
           }
-        }
-      },
+        : {
+            expectUpdateError: (
+              error: unknown,
+              {
+                consumerRoot,
+                priorPointer,
+              }: { consumerRoot: string; priorPointer: { path: string } },
+            ) => check(consumerRoot, priorPointer.path, error),
+          }),
     });
   });
 });
