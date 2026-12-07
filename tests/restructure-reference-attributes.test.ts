@@ -65,4 +65,60 @@ describe("base-tree attribute isolation", () => {
       rmSync(globalHome, { recursive: true, force: true });
     }
   });
+
+  it.skipIf(process.platform !== "win32")(
+    "has a Windows system-attribute positive control that disappears in the isolated check",
+    () => {
+      const root = mkdtempSync(join(tmpdir(), "ut-tdd-restructure-system-attrs-"));
+      try {
+        git(root, ["init", "--quiet"]);
+        git(root, ["config", "user.name", "Fixture"]);
+        git(root, ["config", "user.email", "fixture@example.invalid"]);
+        writeFileSync(join(root, "x.docx"), "fixture", "utf8");
+        git(root, ["add", "x.docx"]);
+        git(root, ["commit", "--quiet", "-m", "base"]);
+        const baseCommit = git(root, ["rev-parse", "HEAD"]).toString("ascii").trim();
+
+        const sourceWithSystemAttributes = git(root, [
+          "check-attr",
+          `--source=${baseCommit}`,
+          "-z",
+          "diff",
+          "--",
+          "x.docx",
+        ])
+          .toString("utf8")
+          .split("\0");
+        const targetWithSystemAttributes = git(root, [
+          "check-attr",
+          `--source=${baseCommit}`,
+          "-z",
+          "diff",
+          "--",
+          "y/x.txt",
+        ])
+          .toString("utf8")
+          .split("\0");
+        expect(sourceWithSystemAttributes).toEqual(["x.docx", "diff", "astextplain", ""]);
+        expect(targetWithSystemAttributes).toEqual(["y/x.txt", "diff", "unspecified", ""]);
+
+        expect(
+          checkMovedAttributes({
+            repo: root,
+            baseCommit,
+            moves: [{ from: "x.docx", to: "y/x.txt", kind: "file" }],
+            entries: [
+              {
+                mode: "100644",
+                oid: git(root, ["rev-parse", "HEAD:x.docx"]).toString("ascii").trim(),
+                path: "x.docx",
+              },
+            ],
+          }),
+        ).toEqual({ ok: true });
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
+    },
+  );
 });
