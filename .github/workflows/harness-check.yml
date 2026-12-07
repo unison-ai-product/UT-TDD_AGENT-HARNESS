@@ -278,7 +278,7 @@ jobs:
           PAIR_RETIREMENT_EVENT_NAME: ${{ github.event_name }}
           PAIR_RETIREMENT_BASE_SHA: ${{ github.event.pull_request.base.sha }}
           PAIR_RETIREMENT_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: npm run test -- --reporter=default --reporter=json "--outputFile=$RUNNER_TEMP/unit-vitest-report.json"
+        run: npm run test:vitest-snapshot -- --reporter=default --reporter=json "--outputFile=$RUNNER_TEMP/unit-vitest-report.json"
 
       - name: upload unit vitest report (linux)
         if: ${{ always() }}

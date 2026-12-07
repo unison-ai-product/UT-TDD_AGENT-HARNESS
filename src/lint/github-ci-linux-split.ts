@@ -142,7 +142,7 @@ node src/cli.ts autofix --check --base "$AUTOFIX_BASE"
       step("test — 全回帰 (vitest run)", {
         if: FULL,
         env: LINUX_FULL_REGRESSION_ENV,
-        run: `npm run test -- --reporter=default ${UNIT_REPORT_ARGS}`,
+        run: `npm run test:vitest-snapshot -- --reporter=default ${UNIT_REPORT_ARGS}`,
       }),
       unitReportUploadStep("harness-check-linux", LINUX_UNIT_REPORT),
       run(
