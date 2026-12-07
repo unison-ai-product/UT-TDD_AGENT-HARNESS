@@ -549,6 +549,7 @@ describe("record schema update gate Red candidates (setup path)", () => {
     const { platform, faults, outcome, dirFsyncs, removal } = spec;
     let before: string[] = [];
     let pointerBefore: Buffer | undefined;
+    let snapshotsBefore: string[] = [];
     const check = (consumerRoot: string, priorPointerPath: string, error?: unknown) => {
       snapshotIo.enabled = false;
       const events = snapshotIo.events;
@@ -566,7 +567,15 @@ describe("record schema update gate Red candidates (setup path)", () => {
         expect(readFileSync(priorPointerPath).equals(pointerBefore ?? Buffer.alloc(0))).toBe(false);
         expect(pointerRenames()).toBe(1);
         expect(removeAt).toBe(-1);
-        expect(snapshotFiles(consumerRoot).filter((f) => f.endsWith(".json"))).toHaveLength(1);
+        // 初回の install (旧世代) の snapshot は残り、今回の世代の snapshot がちょうど 1 つ増える。
+        const after = snapshotFiles(consumerRoot).filter((f) => f.endsWith(".json"));
+        const added = after.filter((f) => !snapshotsBefore.includes(f));
+        expect(snapshotsBefore.every((f) => after.includes(f))).toBe(true);
+        expect(added).toHaveLength(1);
+        const content = JSON.parse(
+          readFileSync(join(snapshotDir(consumerRoot), added[0] ?? ""), "utf8"),
+        ) as { registry: unknown; record_roots: unknown };
+        expect(content).toMatchObject({ registry: registryN(), record_roots: [ROOT] });
         const dirFsync = events.findIndex((e) => e.op === "fsync" && dirFsyncPattern.test(e.path));
         const pointer = events.findIndex(
           (e) => e.op === "rename" && e.to.endsWith("/activation/active.json"),
@@ -601,6 +610,7 @@ describe("record schema update gate Red candidates (setup path)", () => {
         writeRecord(consumerRoot, "v2.json", 2);
         before = snapshotRuntimeUpdateTree(consumerRoot);
         pointerBefore = priorPointer.bytes;
+        snapshotsBefore = snapshotFiles(consumerRoot).filter((f) => f.endsWith(".json"));
         resetSnapshotIo(faults);
       },
       installUpdate: install(N, undefined, undefined, platform),
