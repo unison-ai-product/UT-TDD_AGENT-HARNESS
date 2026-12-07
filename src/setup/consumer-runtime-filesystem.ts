@@ -14,6 +14,7 @@ import {
 } from "node:fs";
 import { dirname } from "node:path";
 import { fsyncDirectory } from "../shared/fs.ts";
+
 export {
   type DirectoryFsyncDeps,
   fsyncDirectory,

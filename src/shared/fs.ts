@@ -1,12 +1,5 @@
 import type { MakeDirectoryOptions } from "node:fs";
-import {
-  closeSync,
-  existsSync,
-  fsyncSync,
-  mkdirSync,
-  openSync,
-  statSync,
-} from "node:fs";
+import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, statSync } from "node:fs";
 
 export const WIN32_TOLERATED_DIRECTORY_FSYNC_CODES = ["EPERM"] as const;
 
