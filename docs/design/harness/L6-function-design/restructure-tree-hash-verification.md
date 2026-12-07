@@ -148,7 +148,7 @@ issue: 2238
 
 - 規則 3 と 4 は、順序で分けるので重ならない: 規則 3 は両側にある entry、規則 4 は片側にしか無い entry だけを扱う。規則 1・2 に当たらない両側の entry は、blob SHA が違うので、3a〜3c のどれかに必ず当たる (3c が残りを全部受ける)。片側だけの entry は 4a〜4e のどれかに必ず当たる (4d と 4e が残りを全部受ける)。
 - 規則 3 で mode も違うときは、3 の分類に `mode_also_differs: true` を付ける。
-- 規則 4c の対応づけは、(mode, blob SHA) が同じ A だけの entry と E だけの entry を、path の bytes の昇順に 1 対 1 で結ぶ。同じ blob の file が複数あるときも、昇順の並びで決定的に決まる。対にならなかった A だけの entry は 4d、対にならなかった E だけの entry のうち M に入るものは 4a、入らないものは 4e になる。
+- 規則 4c の対応づけの候補は、A だけの entry (path が F に入らないもの) と、E だけの entry のうち path が M に入るもの (4a の entry) に限る。M に入らない E だけの entry (4e の entry。移動先でも移動元でもない file の削除) は、(mode, blob SHA) が同じでも候補に入れず、対にしない。候補のうち (mode, blob SHA) が同じものを、path の bytes の昇順に 1 対 1 で結ぶ。同じ blob の file が複数あるときも、昇順の並びで決定的に決まる。対になった A だけの entry は 4c、対になった E だけの entry は 4a のままである。対にならなかった A だけの entry は 4d、対にならなかった E だけの entry は、M に入るものが 4a、入らないものが 4e になる。
 - `type_change` と `mode_only` と `outside_codemod_scope` は、集計では「手書きの変更」の候補として併記する (下の原因の切り分け)。
 
 - 規則 3a〜3c で、2 つの blob を CRLF を LF に直して比べて一致するときは、`eol_only: true` を付ける (`.gitattributes` の変換が原因の候補)。
@@ -225,3 +225,15 @@ codemod 契約 §10 の 4〜6 に対応する。
 4. **「codemod の再実行で差分 0」は、`base_commit` からの再生成が同じ tree になることと読む。** 理由: 06 §3.3 が、変更後の tree での再実行を方式にしないと定めている。roadmap の文言との読み替えは、PR の「未決事項」に残す。
 5. **一致だけでは「成功」としない。** 理由: 走査の漏れは tree hash では見えない (codemod 契約 §9)。独立した参照検査と RP §4.1 の 4 つの条件を合わせて、初めて「成功」とする。
 6. **SHA-256 の object format は対象外とする。** 理由: この repo の git は SHA-1 であり、両方に対応する根拠が無い。必要になったときに本書を改訂する。
+
+## 11. 関数契約 (DbC、契約候補)
+
+関数名と型は契約候補であり、実装済みの API ではない。oracle は対の L7 (`docs/test-design/harness/L7-restructure-tree-hash-test-design.md`) の候補番号を示す。pre・post・invariant は、本書の §2〜§8 が定める内容の要約であり、新しい挙動を足さない。
+
+| 関数 | pre | post | invariant | oracle |
+|---|---|---|---|---|
+| `checkVerificationInputs(input: { baseCommit, codemodCommit, exactHead, moveTable }) => InputCheckResult` | 4 つの入力が渡されている。exact head は 40 桁の小文字 16 進 (branch 名・`HEAD`・相対 ref・短縮 SHA は受けない) | 3 つの object が存在し、`base_commit` が exact head の祖先で、object format が SHA-1 で、移動表が RP §4.1 の規則 1〜7 に合格するときだけ合格を返す。外れたら `input_missing` / `base_not_ancestor_of_head` / `object_format_unsupported` / `table_invalid` (exit 2) を返し、tree を作らない | working tree・index・現在の branch を読まない。同じ入力から同じ結果 | CANDIDATE-U-RTREEHASH-001〜005 |
+| `computeExpectedTree(input: { baseCommit, moveTable, codemodCommit }) => ExpectedTreeResult` | 入力の検査に合格している。clean checkout が別の使い捨て directory にある | 一時 index だけで期待 tree の SHA を `git write-tree` で返す。codemod が止まったときは `codemod_stopped` (exit 4) を返し、比較に進まない | repo の `.git/index` と working tree を読まず、書かない。`git add` を使わず、blob の bytes・mode を変えない。path の列挙は bytes の昇順 | CANDIDATE-U-RTREEHASH-006、010〜020、027、028 |
+| `verifyDeterminism(input: { runs }) => DeterminismResult` | 同じ 3 つの入力 (`base_commit`、移動表、codemod の commit) の実行が 1 つ以上ある。各実行は `result` 文書と環境の証跡を持つ | すべての `result` の正規 JSON の bytes が一致すれば `result` を 1 つ返す。一致しなければ `nondeterministic` (exit 3)。環境が 1 つだけなら `partial`。`status_porcelain_empty` が `false` の環境があれば `checkout_dirty` (exit 2) | `result` に時刻・絶対 path・hostname・一時 directory の名前・codemod が作った commit の SHA・環境の証跡を入れない。環境の証跡の違いは比べない | CANDIDATE-U-RTREEHASH-021〜026 |
+| `classifyTreeMismatch(input: { expectedTree, actualTree, moveTable, rewrittenFiles }) => MismatchReport` | 2 つの tree の SHA が違う | `diff-tree` の全 entry を §6 の規則 1〜4e の順序で、ちょうど 1 つの分類にする。差分は path の bytes の昇順で、分類ごとの件数を集計し、全件を返す | 未分類の entry が無い (全域)。許可リストと「差を許す」entry を持たない。history と rename の検出に依存しない | CANDIDATE-U-RTREEHASH-030〜039、046〜049 |
+| `buildVerificationRecord(input: { result, environments, independentChecks }) => VerificationRecord` | `result` が 1 つに決まっている。`independent_checks` の 1〜7 が `pass` / `fail` / `not_run` のどれかで渡されている | §8 の形 (key は辞書順、LF、末尾に改行 1 つ) の記録を返す。`verdict` は §7 の定義に従い、一致だけでは `success` にしない。入力の識別子が欠ければ記録を作らず失敗する | 同じ集約の入力から同じ bytes の記録を作る。記録の file は期待 tree にも exact head の tree にも入らない | CANDIDATE-U-RTREEHASH-040〜045 |
