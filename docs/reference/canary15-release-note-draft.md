@@ -2,7 +2,7 @@
 
 > 状態: **下書き (準備段階、2026-12-07 朝の時点)**。2026-12-04 の下書きを、12/7 朝の main (`e8de1c457967f2a20793dd482680ca8ff454a510`) の merge の状況で書き直しました。未確定の値は `<TBD:...>` で置いています。公開する SHA が決まり、公開前の受入 (pack-release-runbook.md §2〜§6) を終えるまで埋めません。公開は PO の承認後で、まだ公開していません。公開 Issue は #2236 です。構成は `canary14-release-note-draft.md` に合わせています (版ごとに 1 ファイル)。
 >
-> merge されていない PR の内容は、「入った」と書きません。12/7 朝の時点で open の PR (#2232 / #2240 / #2241。#2255 は 12/7 11:37 JST、#2257 は 12/7 12:03 JST に merge 済み) が公開する head より前に merge された場合は、この下書きを書き直します。
+> merge されていない PR の内容は、「入った」と書きません。12/7 13:00 JST 時点で open の PR (#2240 / #2241。#2255 は 11:37 JST、#2257 は 12:03 JST、#2232 は 12:59 JST に merge 済み) が公開する head より前に merge された場合は、この下書きを書き直します。
 
 - tag: `v0.2.0-canary.15` (prerelease。`latest` は変えません)
 - 主題: 記録の版互換 (FR-079)、canary.14 から送った 3 件、CI の step の配線 (AC-096 / AC-100)。実際に入ったものは、下の「変更点」の各節の状態で確かめてください
@@ -29,9 +29,9 @@
 | AC-095 (FR-079) | 記録の版互換 (a)〜(e) | 判定の実装 (#2248) と単体検証の記録 (#2253) が main にある。更新機構への配線 (#481)、実機検証と旧形式の読み取り (#961)、実登録簿の検査 (#2252) は未完了。部分 | **部分合格** (判定の単体検証まで。#481 / #961 / #2252 は canary.16 へ) |
 | (出口外) 再編のリハーサル | canary.15 の出口外 (#2196 の PO 決定 C')。工程④の凍結の入口条件へ移った | - | 対象外 |
 | AC-084 slice B (FR-071) | CI での canary.10 からの in-place 版上げ | 12/4 に PR head で両 OS が pass、12/7 に main へ merge し main の push でも両 OS が success (下の節に事実を記載) | **合格** (control 判定 2026-12-07。12/4 に PR head で両 OS green、main への merge は 12/7。下の節を参照) |
-| AC-098 (FR-082) | `ut-tdd roadmap next` | #2228 (slice 1) は merge 済み。取得の層 (#2241) は open で harness-check が fail。部分 | **部分合格** (slice 1 のみ。取得の層は未実装。canary.16 へ送る。canary.14 → 15 → 16 の 2 回目の持ち越し) |
-| AC-077 G2 (FR-064) | 実 CI での 021 / 022 | #2240 が open で harness-check-linux / windows が fail。未達 | **未達** (canary.16 へ送る。canary.14 → 15 → 16 の 2 回目の持ち越し) |
-| AC-096 の CI step (FR-080) | `regenerate --check` の CI での fail | 設計 (#2230) は merge 済み。配線 (#2232) は open で CONFLICTING | **未達** (配線 #2232 は未 merge。canary.16 へ送る。純関数・CLI・pre-push までは合格。#2232 が 12/7 13:00 JST までに merge された場合は control が書き換える) |
+| AC-098 (FR-082) | `ut-tdd roadmap next` | #2228 (slice 1) は merge 済み。取得の層 (#2241、head `956e4489`) は 12/7 13:00 JST 時点で open。CI は全 success で CLEAN だが未 merge。部分 | **部分合格** (slice 1 のみ。取得の層は未実装。canary.16 へ送る。canary.14 → 15 → 16 の 2 回目の持ち越し) |
+| AC-077 G2 (FR-064) | 実 CI での 021 / 022 | #2240 (head `fc8e6675`) は 12/7 13:00 JST 時点で open。CI 実行中で未 merge。未達 | **未達** (canary.16 へ送る。canary.14 → 15 → 16 の 2 回目の持ち越し) |
+| AC-096 の CI step (FR-080) | `regenerate --check` の CI での fail | 設計 (#2230) は merge 済み。配線 (#2232) は 12/7 12:59:34 JST に merge 済み (merge commit `efd9e98ab0bf2f2251bb70f851b7cb853b444c8d`、全 CI success、run 47743407037)。13:00 JST の締めに間に合った | **合格** (条件: 公開する SHA が #2232 の merge commit `efd9e98ab0bf2f2251bb70f851b7cb853b444c8d` を含む。公開前に確認する) |
 | AC-100 の CI step (FR-084) | `autofix --check --base` の CI の step | #2224 が main に merge 済み (`e8de1c457967f2a20793dd482680ca8ff454a510`) | **合格** (条件: 公開する head が `e8de1c457` を含み、その head の harness-check が Green。公開前に確認する) |
 
 ## 変更点
@@ -60,18 +60,18 @@
 ### 次の作業の選定 (FR-082 / AC-098、#2082 / #2151 / #2125)
 
 - `ut-tdd roadmap next` の純粋関数と `--lane` の検証 (slice 1、#2228): merge 済み (merge commit `fe6426d3e142b68bba2b07b1f88a12385997d3ac`)
-- 取得の層 (#2125 の schema_version と保存構造): #2241 が open (12/7 朝、harness-check-linux と windows (3/3) が fail)。
+- 取得の層 (#2125 の schema_version と保存構造): #2241 は 12/7 13:00 JST 時点で open (head `956e4489`、CI は全 success、未 merge)。
 - **取得の層が入らなければ、AC-098 は部分合格です。「同じ入力で同じ 1 件と理由を出す」を全体として「合格」とは書きません。**
 
 ### CI の分割 (FR-064 / AC-077 の G2、#2179)
 
-- 実 CI での 021 / 022 です。期待件数の取得方式の設計: #2256 (merge commit `ca60caf12`)。実 CI の実行記録と期待を集約の受け入れへ供給する実装: #2240 が open (12/7 朝、harness-check-linux と windows (2/3) が fail)。
+- 実 CI での 021 / 022 です。期待件数の取得方式の設計: #2256 (merge commit `ca60caf12`)。実 CI の実行記録と期待を集約の受け入れへ供給する実装: #2240 は 12/7 13:00 JST 時点で open (head `fc8e6675`、CI 実行中、未 merge)。
 - **G2 が確かめられていなければ、AC-077 は G1 のみの部分合格のままで、G2 は未達です。**
 
 ### 派生一覧の再生成の CI step (FR-080 / AC-096、#2159)
 
-- `regenerate --check` を CI に配線し、手編集で CI が fail するようにします。設計の改訂: #2230 (merge commit `17c1be22b3b7312882932a5e5ddd54fef93b5495`)。配線: #2232 が open (12/7 朝、CONFLICTING)。
-- **配線が入らなければ、AC-096 は部分合格のままです (純関数・CLI・登録簿まで)。**
+- `regenerate --check` を CI に配線し、手編集で CI が fail するようにします。設計の改訂: #2230 (merge commit `17c1be22b3b7312882932a5e5ddd54fef93b5495`)。配線: #2232 は 12/7 12:59:34 JST に merge 済み (merge commit `efd9e98ab0bf2f2251bb70f851b7cb853b444c8d`、全 CI success、run 47743407037)。
+- 公開する SHA が #2232 の merge commit を含めば、AC-096 は合格です (含まなければ公開しません。公開前に確認します)。
 
 ### 落とす前の自動修正の CI step (FR-084 / AC-100、#2074)
 
@@ -111,7 +111,7 @@
 次は、canary.15 では**検証していません** (公開時に確かめた結果で、この節を書き直します)。合格とは読まないでください。
 
 - **物理 E4 (AC-101 (a))**: 版の切り替えをまたいで同じ session が続き、人の操作なしで完了すること。guard receipt に初めて対応する公開版を canary.15 とすると、最短の組は旧版 canary.16 → 更新先 canary.17 です (README 版2.13、L12 consumer-runtime-upgrade test-design)。公開直後の受入は、「未実施、provider 起動数 0」と記録します。拒否文言と観測時刻の照合の Red (#2257) は 12/7 12:03 JST に merge 済み (merge commit `e4c39b54c8db21fb6838b22b4b8ba63d0343a07c`) で、物理 E4 自体は未実施のままです。
-- 上の表で「合格」と記録できなかった AC: AC-095 (部分合格)、AC-098 (部分合格)、AC-077 G2 (未達)、AC-096 の CI step (未達)。いずれも下の「canary.16 へ送るもの」を参照してください。
+- 上の表で「合格」と記録できなかった AC: AC-095 (部分合格)、AC-098 (部分合格)、AC-077 G2 (未達)。いずれも下の「canary.16 へ送るもの」を参照してください。
 
 ## canary.16 へ送るもの
 
@@ -119,10 +119,9 @@ canary.15 は部分合格として出します (受入 23/23、公開する head
 
 - AC-098 (FR-082、部分): #2228 (slice 1) は merge 済み。取得の層 (#2241) は未実装。**canary.14 → 15 → 16 と 2 回目の持ち越し**です。
 - AC-077 G2 (FR-064、未達): 実 CI での 021 / 022 (#2240)。**canary.14 → 15 → 16 と 2 回目の持ち越し**です。
-- AC-096 の CI step (FR-080、未達): 配線 (#2232) は未 merge。#2232 が 12/7 13:00 JST までに merge された場合に限り、control が合格へ書き換えます。
 - AC-095 の残り (部分合格): #481 / #961 / #2252。
 
-AC-084 slice B は合格のため、送りません。
+AC-084 slice B と AC-096 の CI step は合格のため、送りません。
 
 ## 既知の制限
 
