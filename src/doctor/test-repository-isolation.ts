@@ -43,7 +43,7 @@ hook-native-launcher:1 claude-memory-terminal-gc:1 release-version-identity:2 wi
 profile/tracked-loader:2
 disposition/git-authoring-provenance:3 disposition/projection:6 disposition/tracked-target-registry:2
   forward-escape-issue-contract:2
-  pack-consumer-runtime-release:3 release-consumer-vmodel-template:1
+  pack-consumer-runtime-release:2 release-version-identity-red:1 support/pack-runtime-installer-fixture.ts:1 release-consumer-vmodel-template:1
   release-consumer-setup-artifacts:1
   pack-internal-canary-boundary:1 support/pack-internal-canary.ts:1
   pack-build-inputs-wiring:2 pack-canary-acceptance:2 at-canary-upgrade-005b:1 pack-canary-issue-design:1 claude-version-doctor-fence:2 claude-version-probe:1 pack-publication-audit-wiring:1 autofix-write-hook:1
@@ -184,7 +184,7 @@ repositoryReadContracts["tests/support/pack-consumer-runtime.ts"] = {
 };
 repositoryReadContracts["tests/pack-consumer-runtime-release.test.ts"] = {
   mode: "isolated_fixture",
-  calls: 3,
+  calls: 2,
   reason:
     "clean Pack producer fixture copies tracked assets into a temporary Git repository and installer CLI runs only from the detached execution snapshot",
 };
