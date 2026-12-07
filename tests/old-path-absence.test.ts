@@ -1,0 +1,148 @@
+import { describe, expect, it } from "vitest";
+import { loadPlacement, type MoveTable, moveTable } from "./support/placement-guard-fixtures.ts";
+
+/*
+ * Contract-first Red (Issue #2339, L6 placement-guard §4, L7 CANDIDATE-U-PLACEGUARD-017..024).
+ * The subject module is intentionally absent in this slice. A module-resolution failure inside
+ * it.fails keeps the contract PR green but is NOT evidence that any individual guard is Red.
+ */
+
+interface TreeReader {
+  listFiles(): readonly string[];
+  readText(path: string): string | null;
+}
+interface Result {
+  ok: boolean;
+  absentFailures: { from: string; kind: string }[];
+  referenceFailures: { from: string; path: string; offset: number; text: string }[];
+}
+interface Api {
+  checkOldPathsAbsent(input: {
+    moveTable: MoveTable;
+    tree: TreeReader;
+    excludedPrefixes: readonly string[];
+    keepOccurrences: readonly { path: string; text: string }[];
+  }): Result;
+}
+const load = () => loadPlacement<Api>("old-path-absence");
+
+const TABLE = moveTable([
+  { from: "lib", to: "core", kind: "dir" },
+  { from: "tools/a.sh", to: "scripts/a.sh", kind: "file" },
+]);
+
+function tree(files: Record<string, string | null>): TreeReader {
+  return { listFiles: () => Object.keys(files).sort(), readText: (p) => files[p] ?? null };
+}
+const CLEAN = {
+  "core/x.ts": "export {}\n",
+  "scripts/a.sh": "echo core/x.ts\n",
+  "docs/b.md": "see core/x.ts and scripts/a.sh\n",
+};
+const run = (
+  api: Api,
+  files: Record<string, string | null>,
+  o: { excluded?: string[]; keep?: { path: string; text: string }[]; table?: MoveTable } = {},
+) =>
+  api.checkOldPathsAbsent({
+    moveTable: o.table ?? TABLE,
+    tree: tree(files),
+    excludedPrefixes: o.excluded ?? [],
+    keepOccurrences: o.keep ?? [],
+  });
+
+describe("old path absence (d)", () => {
+  it.fails("U-PLACEGUARD-017: a moved file's old path must be absent", async () => {
+    const api = await load();
+    expect(run(api, CLEAN).absentFailures).toEqual([]);
+    const r = run(api, { ...CLEAN, "tools/a.sh": "#!/bin/sh\n" });
+    expect(r.ok).toBe(false);
+    expect(r.absentFailures).toEqual([{ from: "tools/a.sh", kind: "file" }]);
+  });
+
+  it.fails("U-PLACEGUARD-018: a moved dir has no tracked file left (no prefix false positive)", async () => {
+    const api = await load();
+    expect(run(api, { ...CLEAN, "lib2/y.ts": "", "library/y.ts": "" }).absentFailures).toEqual([]);
+    const r = run(api, { ...CLEAN, "lib/old/y.ts": "" });
+    expect(r.ok).toBe(false);
+    expect(r.absentFailures).toEqual([{ from: "lib", kind: "dir" }]);
+  });
+
+  it.fails("U-PLACEGUARD-019: no reference to the old path remains", async () => {
+    const api = await load();
+    const r = run(api, CLEAN);
+    expect(r.ok).toBe(true);
+    expect(r.referenceFailures).toEqual([]);
+  });
+
+  it.fails("U-PLACEGUARD-020: occurrences are matched at path boundaries", async () => {
+    const api = await load();
+    const files = {
+      ...CLEAN,
+      "a.ts": 'import "lib/x";\n',
+      "b.ts": 'const p = "lib/x.ts";\n',
+      "c.md": "see lib/.\n",
+      "d.md": "see lib/a-b.ts\n",
+      "e.md": "xlib/x lib2/x lib lib-b/x libx
+",
+      "f.ts": "lib/x/y.ts
+",
+      "g.ts": "lib\x\y.ts
+",
+    };
+  const r = run(api, files);
+  expect(r.referenceFailures.map((f) => f.path).sort()).toEqual([
+    "a.ts",
+    "b.ts",
+    "c.md",
+    "d.md",
+    "f.ts",
+    "g.ts",
+  ]);
+  expect(r.ok).toBe(false);
+});
+
+it.fails("U-PLACEGUARD-021: exclusions come only from the caller", async () => {
+  const api = await load();
+  const files = { ...CLEAN, "docs/archive/a.md": "old lib/x\n", "docs/b2.md": "old lib/x\n" };
+  const withExcl = run(api, files, { excluded: ["docs/archive/"] });
+  expect(withExcl.referenceFailures.map((f) => f.path)).toEqual(["docs/b2.md"]);
+  const none = run(api, files, { excluded: [] });
+  expect(none.referenceFailures.map((f) => f.path).sort()).toEqual([
+    "docs/archive/a.md",
+    "docs/b2.md",
+  ]);
+  const withoutExcluded = { moveTable: TABLE, tree: tree(CLEAN), keepOccurrences: [] };
+  // @ts-expect-error excludedPrefixes is required (no default list)
+  expect(() => api.checkOldPathsAbsent(withoutExcluded)).toThrow();
+});
+
+it.fails("U-PLACEGUARD-022: keep matches only on both path and text", async () => {
+  const api = await load();
+  const files = { ...CLEAN, "docs/design/x.md": "lib/x", "docs/design/y.md": "lib/x" };
+  const keep = [
+    { path: "docs/design/x.md", text: "lib/x" },
+    { path: "docs/design/y.md", text: "lib/other" },
+    { path: "docs/other.md", text: "lib/x" },
+  ];
+  const r = run(api, files, { keep });
+  expect(r.referenceFailures.map((f) => f.path)).toEqual(["docs/design/y.md"]);
+});
+
+it.fails("U-PLACEGUARD-023: an occurrence inside the move target is not a leftover", async () => {
+  const api = await load();
+  const table = moveTable([{ from: "src/a", to: "product/engine/src/a", kind: "dir" }]);
+  const files = {
+    "product/engine/src/a/x.ts": 'import "product/engine/src/a/z";\n',
+    "docs/y.md": "bare src/a/y.ts\n",
+  };
+  const r = run(api, files, { table });
+  expect(r.referenceFailures.map((f) => f.path)).toEqual(["docs/y.md"]);
+});
+
+it.fails("U-PLACEGUARD-024: reads only the tree port (import-graph independence is checked in the Green PR)", async () => {
+  const api = await load();
+  const r = run(api, { ...CLEAN, "bin.dat": null });
+  expect(r.ok).toBe(true);
+});
+})
