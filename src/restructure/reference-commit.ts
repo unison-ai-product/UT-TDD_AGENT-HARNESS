@@ -41,15 +41,15 @@ function validEntry(entry: GitTreeEntry): boolean {
   );
 }
 
-function git(
-  repo: string,
-  args: readonly string[],
-  env: NodeJS.ProcessEnv,
-  input?: Buffer,
-): Buffer {
-  return execFileSync("git", ["-C", repo, "-c", "core.splitIndex=false", ...args], {
-    env,
-    input,
+function git(options: {
+  repo: string;
+  args: readonly string[];
+  env: NodeJS.ProcessEnv;
+  input?: Buffer;
+}): Buffer {
+  return execFileSync("git", ["-C", options.repo, "-c", "core.splitIndex=false", ...options.args], {
+    env: options.env,
+    input: options.input,
     stdio: ["pipe", "pipe", "pipe"],
   });
 }
@@ -86,20 +86,22 @@ export function writeGitTreeCommit(input: WriteGitTreeCommitInput): WriteGitTree
     indexDirectory = mkdtempSync(join(tmpdir(), "ut-tdd-reference-index-"));
     const indexPath = join(indexDirectory, "index");
     const env = { ...process.env, GIT_INDEX_FILE: indexPath };
-    git(input.repo, ["read-tree", input.baseCommit], env);
+    git({ repo: input.repo, args: ["read-tree", input.baseCommit], env });
     const changes = Buffer.concat([
       indexInfo(input.baseEntries, true),
       indexInfo(input.targetEntries, false),
     ]);
-    git(input.repo, ["update-index", "-z", "--index-info"], env, changes);
-    const treeOid = git(input.repo, ["write-tree"], env).toString("ascii").trim();
+    git({ repo: input.repo, args: ["update-index", "-z", "--index-info"], env, input: changes });
+    const treeOid = git({ repo: input.repo, args: ["write-tree"], env })
+      .toString("ascii")
+      .trim();
     if (!OID.test(treeOid)) return { ok: false, reason: "git_object_write_failed" };
-    const commitOid = git(
-      input.repo,
-      ["-c", "commit.gpgsign=false", "commit-tree", treeOid, "-p", input.baseCommit],
+    const commitOid = git({
+      repo: input.repo,
+      args: ["-c", "commit.gpgsign=false", "commit-tree", treeOid, "-p", input.baseCommit],
       env,
-      Buffer.from(input.message, "utf8"),
-    )
+      input: Buffer.from(input.message, "utf8"),
+    })
       .toString("ascii")
       .trim();
     if (!OID.test(commitOid)) return { ok: false, reason: "git_object_write_failed" };

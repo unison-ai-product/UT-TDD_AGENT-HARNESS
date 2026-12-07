@@ -130,19 +130,28 @@ function orderStops(stops: readonly CodemodStop[]): CodemodStop[] {
     .sort((left, right) => (order.get(left.reason) ?? 0) - (order.get(right.reason) ?? 0));
 }
 
-function makeReport(
-  input: BuildRestructureCommitInput,
+interface MakeReportInput {
+  input: BuildRestructureCommitInput;
   resolution: {
     status: "selected" | "empty" | "blocked";
     path: string;
     sha256: string;
     reason?: string;
-  },
-  stops: readonly CodemodStop[],
+  };
+  stops: readonly CodemodStop[];
+  movedFileCount?: number;
+  rewrittenFileCount?: number;
+  treeOid?: string;
+}
+
+function makeReport({
+  input,
+  resolution,
+  stops,
   movedFileCount = 0,
   rewrittenFileCount = 0,
-  treeOid?: string,
-): ReferenceCodemodReport {
+  treeOid,
+}: MakeReportInput): ReferenceCodemodReport {
   return {
     report_kind: "restructure-codemod",
     base_commit: input.baseCommit,
@@ -176,7 +185,16 @@ export function buildRestructureCommit(
   const resolution = inspectResolutions({
     moveTableSha256: input.moveTableSha256,
     tables: input.resolutionTables,
-    hits: input.hits as readonly ResolutionHit[],
+    hits: input.hits.map(
+      ({ file, blob, offset, end, kind, text }): ResolutionHit => ({
+        file,
+        blob,
+        offset,
+        end,
+        kind,
+        text,
+      }),
+    ),
     baseFileBlobs,
     baseBlobs: input.baseBlobs,
     ...(input.selection ? { selection: input.selection } : {}),
@@ -240,7 +258,7 @@ export function buildRestructureCommit(
   if (stops.length > 0) {
     return {
       ok: false,
-      report: makeReport(input, resolutionTable, stops),
+      report: makeReport({ input, resolution: resolutionTable, stops }),
     };
   }
   if (!treePlan.ok) throw new Error("target tree unavailable after successful preflight");
@@ -263,13 +281,13 @@ export function buildRestructureCommit(
     message: input.commitMessage,
   });
   if (!commit.ok) throw new Error("could not write exact tree commit");
-  const report = makeReport(
+  const report = makeReport({
     input,
-    resolutionTable,
-    [],
-    treePlan.movedFileCount,
-    treePlan.rewrittenFileCount,
-    commit.treeOid,
-  );
+    resolution: resolutionTable,
+    stops: [],
+    movedFileCount: treePlan.movedFileCount,
+    rewrittenFileCount: treePlan.rewrittenFileCount,
+    treeOid: commit.treeOid,
+  });
   return { ok: true, commitOid: commit.commitOid, treeOid: commit.treeOid, report };
 }

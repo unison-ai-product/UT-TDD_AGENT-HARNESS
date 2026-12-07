@@ -63,7 +63,7 @@ describe("shared frozen move-table input loader", () => {
   it("returns typed input/table stop reasons", () => {
     expect(() =>
       loadMoveTableInput({
-        repo: process.cwd(),
+        repo: "unused-before-oid-validation",
         baseCommit: "short",
         codemodCommit: "short",
         moveTablePath: "x.json",
@@ -72,7 +72,7 @@ describe("shared frozen move-table input loader", () => {
     ).toThrow(MoveTableInputError);
     try {
       loadMoveTableInput({
-        repo: process.cwd(),
+        repo: "unused-before-oid-validation",
         baseCommit: "short",
         codemodCommit: "short",
         moveTablePath: "x.json",

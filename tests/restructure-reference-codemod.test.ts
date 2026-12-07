@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { buildRestructureCommit } from "../src/restructure/reference-codemod.ts";
+import { headSnapshotRoot } from "./support/workspace-roots.ts";
 
 function git(root: string, args: readonly string[], input?: Buffer): Buffer {
   return execFileSync("git", ["-C", root, ...args], {
@@ -186,7 +187,7 @@ describe("restructure codemod orchestration", () => {
       const codemodCommit = git(root, ["rev-parse", "HEAD"]).toString("ascii").trim();
       const tableSha256 = createHash("sha256").update(tableBytes).digest("hex");
       const reportPath = join(root, "report.json");
-      const scriptPath = join(process.cwd(), "scripts", "codemod-restructure.mjs");
+      const scriptPath = join(headSnapshotRoot(), "scripts", "codemod-restructure.mjs");
       const args = [
         scriptPath,
         "--base-commit",

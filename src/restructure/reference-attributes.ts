@@ -33,18 +33,18 @@ function runGit(
   });
 }
 
-function attributeValues(
-  repo: string,
-  gitDirectory: string,
-  emptyAttributesFile: string,
-  objectDirectory: string,
-  baseCommit: string,
-  path: string,
-): string[] {
+function attributeValues(input: {
+  repo: string;
+  gitDirectory: string;
+  emptyAttributesFile: string;
+  objectDirectory: string;
+  baseCommit: string;
+  path: string;
+}): string[] {
   const env: NodeJS.ProcessEnv = {
     ...process.env,
-    GIT_DIR: gitDirectory,
-    GIT_ALTERNATE_OBJECT_DIRECTORIES: objectDirectory,
+    GIT_DIR: input.gitDirectory,
+    GIT_ALTERNATE_OBJECT_DIRECTORIES: input.objectDirectory,
     GIT_ATTR_NOSYSTEM: "1",
   };
   delete env.GIT_WORK_TREE;
@@ -53,15 +53,15 @@ function attributeValues(
   const output = runGit(
     [
       "-c",
-      `core.attributesFile=${emptyAttributesFile}`,
+      `core.attributesFile=${input.emptyAttributesFile}`,
       "check-attr",
-      `--source=${baseCommit}`,
+      `--source=${input.baseCommit}`,
       "-z",
       "-a",
       "--",
-      path,
+      input.path,
     ],
-    { cwd: repo, env },
+    { cwd: input.repo, env },
   );
   const fields = output.toString("utf8").split("\0");
   fields.pop();
@@ -71,7 +71,7 @@ function attributeValues(
     const foundPath = fields[index];
     const attribute = fields[index + 1];
     const value = fields[index + 2];
-    if (foundPath !== path || attribute === undefined || value === undefined) {
+    if (foundPath !== input.path || attribute === undefined || value === undefined) {
       throw new Error("git check-attr returned an unexpected record");
     }
     values.push(`${attribute}\0${value}`);
@@ -103,22 +103,22 @@ export function checkMovedAttributes(input: {
     for (const entry of input.entries) {
       const destination = mapMovedPath(entry.path, input.moves);
       if (!destination || destination === entry.path) continue;
-      const sourceAttributes = attributeValues(
-        input.repo,
+      const sourceAttributes = attributeValues({
+        repo: input.repo,
         gitDirectory,
         emptyAttributesFile,
         objectDirectory,
-        input.baseCommit,
-        entry.path,
-      );
-      const destinationAttributes = attributeValues(
-        input.repo,
+        baseCommit: input.baseCommit,
+        path: entry.path,
+      });
+      const destinationAttributes = attributeValues({
+        repo: input.repo,
         gitDirectory,
         emptyAttributesFile,
         objectDirectory,
-        input.baseCommit,
-        destination,
-      );
+        baseCommit: input.baseCommit,
+        path: destination,
+      });
       if (
         sourceAttributes.length !== destinationAttributes.length ||
         sourceAttributes.some((value, index) => value !== destinationAttributes[index])
