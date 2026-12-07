@@ -130,9 +130,9 @@ export const FAIL_FAST_NEEDS = ["harness-check-pr-discipline", "harness-check-st
 const lightSuccess =
   "needs.harness-check-pr-discipline.result == 'success' && needs.harness-check-static.result == 'success'";
 const notPullRequestOrLightSuccess = `github.event_name != 'pull_request' || (${lightSuccess})`;
-export const FAIL_FAST_IF = githubExpression(`always() && (${notPullRequestOrLightSuccess})`);
+export const FAIL_FAST_IF = githubExpression(`!cancelled() && (${notPullRequestOrLightSuccess})`);
 export const FAIL_FAST_IF_CLASSIFY = githubExpression(
-  `always() && needs.classify.result == 'success' && (${notPullRequestOrLightSuccess})`,
+  `!cancelled() && needs.classify.result == 'success' && (${notPullRequestOrLightSuccess})`,
 );
 
 const SUMMARY_RUN = [

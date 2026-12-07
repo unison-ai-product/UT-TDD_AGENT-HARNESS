@@ -32,6 +32,8 @@
 # それ以外の event は、diff の範囲に依らず lane を full に固定する (L6 ci-unit-selection §10.2)。
 # 軽量単位 (pr-discipline / static) の 2 つがそろって success になるまで、pull_request では重い単位
 # (linux / windows / node-generation-*) を起動しない (needs 方式の fail-fast、L6 §10.1、権限変更なし)。
+# 重い単位の `if` は `always()` ではなく `!cancelled()` を使う。`always()` は concurrency の cancel-in-progress でも
+# 止まらず、置き換えられた run が group を占有して新しい run を待たせるため (L6 §10.1)。
 # 集約 job (`harness-check`) は変更種別に依らず常に生成され (`if: always()`)、skip 可能な
 # step の allowlist は `src/lint/github-ci-policy.ts` の `checkLaneSkipSafety` が fail-close 検査する
 # (PLAN-RECOVERY-15 の aggregate 契約は不変)。
@@ -224,7 +226,7 @@ jobs:
 
   harness-check-linux:
     needs: [classify, harness-check-pr-discipline, harness-check-static]
-    if: ${{ always() && needs.classify.result == 'success' && (github.event_name != 'pull_request' || (needs.harness-check-pr-discipline.result == 'success' && needs.harness-check-static.result == 'success')) }}
+    if: ${{ !cancelled() && needs.classify.result == 'success' && (github.event_name != 'pull_request' || (needs.harness-check-pr-discipline.result == 'success' && needs.harness-check-static.result == 'success')) }}
     runs-on: ubuntu-latest
     steps:
       - name: checkout
@@ -284,7 +286,7 @@ jobs:
   # へ分離する (PLAN-L7-448 スコープ 2)。
   harness-check-windows:
     needs: [harness-check-pr-discipline, harness-check-static]
-    if: ${{ always() && (github.event_name != 'pull_request' || (needs.harness-check-pr-discipline.result == 'success' && needs.harness-check-static.result == 'success')) }}
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || (needs.harness-check-pr-discipline.result == 'success' && needs.harness-check-static.result == 'success')) }}
     runs-on: windows-latest
     strategy:
       fail-fast: false
@@ -381,7 +383,7 @@ jobs:
   # harness-only success cannot masquerade as Node generation evidence.
   node-generation-linux:
     needs: [harness-check-pr-discipline, harness-check-static]
-    if: ${{ always() && (github.event_name != 'pull_request' || (needs.harness-check-pr-discipline.result == 'success' && needs.harness-check-static.result == 'success')) }}
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || (needs.harness-check-pr-discipline.result == 'success' && needs.harness-check-static.result == 'success')) }}
     runs-on: ubuntu-latest
     steps:
       - name: checkout
@@ -415,7 +417,7 @@ jobs:
 
   node-generation-windows:
     needs: [harness-check-pr-discipline, harness-check-static]
-    if: ${{ always() && (github.event_name != 'pull_request' || (needs.harness-check-pr-discipline.result == 'success' && needs.harness-check-static.result == 'success')) }}
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || (needs.harness-check-pr-discipline.result == 'success' && needs.harness-check-static.result == 'success')) }}
     runs-on: windows-latest
     steps:
       - name: checkout
