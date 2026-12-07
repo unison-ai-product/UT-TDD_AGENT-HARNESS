@@ -187,6 +187,78 @@ source の `product/` → Pack repo → asset → consumer とこの repo の ro
 - **未知の種類**: governed root (`product/`、`dev/`、それと移行期間中の `src/`、`docs/`、`tests/`、`scripts/`) の中で、どのルールにも当たらない新しいファイルは置けない。先に registry へルールを足す。scratchpad、`.ut-tdd/`、ignore 対象は governed root に含めない。
 - **例外**: 新しい機構は作らない。foreign-edit override と同じ、理由が必須の one-shot marker (`.ut-tdd/state/placement-override`) を再利用する。使うと消費され、監査ログ `.ut-tdd/logs/placement-overrides.jsonl` に残る。
 
+### §4.1 移動表 (move table) — 草案
+
+> **草案 (2026-12-04)。凍結は 2026-12-07 (月) の予定。** 本節は review の依頼のための草案であり、凍結までは変わりうる。凍結は本節の review の結果を受けて、別の改訂で行う (PO 決定 C'、Issue #2196)。
+
+移動表は、§8 段階 3 の構造の切り替えで「どの path をどこへ動かすか」を列挙した表である。codemod はこの表を読み、`git mv` と参照の書き換えを行う。本節は、v4 roadmap の工程 ④ の計画候補 (`docs/governance/candidates/v4-roadmap/workstreams/06_RESTRUCTURE_AND_REVERSE_REFACTOR.md`、以下 06) の §7 の手順 1 (RP の改訂) のうち、移動表の部分を先に定める (Issue #2196、canary.15 の出口「再編のリハーサル」)。
+
+層番号の対応表 (06 §7 の 10) は本節で定めない。対応表は Issue #1791 で前倒しして凍結済み (2026-11-27 close) であり、正本は v4 の要件候補 (`docs/governance/candidates/ut-tdd-concept-v4-requirements.md`) にある。移動表は層ディレクトリの新しい名前をその対応表から写すだけで、対応を自前で定義しない。
+
+**位置づけ (正本の向き)**
+
+- 移動表の正本は、registry (§4、`src/schema/file-placement.ts`) が実装された後は registry である。JSON の表は registry から**生成する交換形式**であり、registry が JSON を読み込む向きにはしない (§4 の「生の JSON にはしない」と、§9 判断 3 の「4 つ目の正本を作らない」を保つ)。
+- registry が実装されるまでの間は、JSON の表を手で書く。これは registry より前の暫定物であり、その表を使う 1 回の用途 (下の「置き場」で名前に含める) にだけ有効とする。
+
+**形式** (#2196 で control が固定したインタフェース。本節で変えない)
+
+```json
+{
+  "schema_version": 1,
+  "base_commit": "<40 桁の小文字 16 進の commit SHA>",
+  "moves": [
+    { "from": "<repo 相対 path>", "to": "<repo 相対 path>", "kind": "file|dir" }
+  ]
+}
+```
+
+- 上の 3 つの key 以外を最上位に置かない。`moves` の各要素も `from` / `to` / `kind` の 3 つだけとする。書き換えの範囲 (どの file のどの参照を書き換えるか) は表に持たせず、codemod の設計文書が定める。
+- `schema_version` は形式を変えたときだけ上げる。中身 (`moves` や `base_commit`) の変更では上げない。
+
+**検証の規則** (表が正しいと言える条件。codemod は実行の前にこれを確かめ、1 つでも外れたら何も動かさずに失敗する)
+
+**正規形**: path の各要素を Unicode の単純な小文字化 (JavaScript の `toLowerCase()` 相当) で変換した形を、その path の正規形と呼ぶ。Windows と macOS の既定の checkout は大文字と小文字を区別しないので、正規形が同じ path は同じ場所とみなす。規則 4・5・7 の「同じ」「祖先」「子孫」「存在する」「下」は、**すべて正規形で比べる**。バイト列で比べるのは、規則 3 の `from` の存在の確認と規則 6 の並び順だけである。
+
+1. `base_commit` は 40 桁の小文字 16 進で、origin の `main` の祖先である。
+2. path は POSIX 区切りの repo 相対 path で、先頭の `/`、末尾の `/`、`.` と `..` の要素、空の要素を含まない。
+3. `kind: file` の `from` は、`base_commit` で追跡されている通常の file (blob。symlink と gitlink を除く) である。`kind: dir` の `from` は `base_commit` の tree であり、移動の対象はその下で追跡されている file だけとする (追跡されない file と ignore 対象は動かさない)。
+4. `to` を `base_commit` の tree と、また表の move 同士で正規形で比べ、次の 4 つを満たす。
+   - `to` と正規形が同じ path (blob でも tree でも) が `base_commit` に無い。例: 既存の `README.md` があるとき、`to: README.MD` は不可。
+   - `to` の祖先のどれとも正規形が同じ blob が `base_commit` に無い。例: 既存の `README.md` があるとき、`to: README.MD/child.json` は不可。
+   - `to` の祖先と正規形が同じ tree が `base_commit` にあるなら、その祖先は既存の tree とバイト列でも一致する (大文字小文字だけ違う兄弟の dir を作らない)。例: 既存の `docs/` があるとき、`to: Docs/x.json` は不可。
+   - 表の**すべての** move の `to` と、その祖先 (move が暗黙に新しく作る dir を含む) を 1 つの集合に集める。その集合の中で正規形が同じ 2 つの path は、バイト列でも一致する。上の 3 つは `base_commit` の既存 tree だけを見るので、新しく作る共有の祖先同士の衝突を排除できないためである。例: 1 件目の `to` が `product/Parts/templates/prompts`、2 件目の `to` が `product/parts/templates/state/vmodel.json` のとき、`product/Parts` と `product/parts` は正規形が同じでバイト列が違うので不可 (Linux では別の tree、Windows では同じ dir になり、期待 tree が OS で一致しない)。
+5. 移動の間で path が重ならない。ある move の `from` または `to` が、別の move の `from` または `to` と、正規形で同じか、その祖先または子孫であってはならない。
+6. `moves` は空ではなく、`from` のバイト列の昇順に並び、重複が無い。
+7. `from` と `to` のどちらも、正規形で `.git`、`.ut-tdd`、`.claude`、`.codex`、`.github` のどれかと同じか、その下であってはならない (生成物と実行状態。§3.1 の ▲ と ●)。例: `to: .GITHUB/review.json` は不可。表の file 自身も、正規形で比べて移動の対象に含めない。
+
+**置き場**
+
+- 暫定の表は `docs/governance/candidates/v4-roadmap/migration/` に置く (v4 roadmap の移行の証跡 JSON の既存の置き場。新しいディレクトリは作らない)。
+- file 名は `issue<番号>-move-table-<用途>.json` とし、用途を名前に必ず含める。canary.15 の再編のリハーサルの表は `issue2196-move-table-rehearsal-canary15.json` である。06 §3.3 の「B で凍結済みの移動表」(④-1 の切り替えで使う本番の表) と取り違えないため、`move-table.json` のような用途の無い名前にしない。
+- 表の file は `base_commit` より後の commit に置いてよい。期待 tree (下の「期待 tree」) に表の file は含まれない。
+- 草案の段階の表は例示用の最小限 (2 件) とする。`kind: dir` の例として `docs/templates/prompts` → `product/parts/templates/prompts`、`kind: file` の例として `docs/templates/state/vmodel.json` → `product/parts/templates/state/vmodel.json` を置く。どちらも移動先が §3.1 の tree (`product/parts/templates/prompts/`・`state/`) から一意に決まり、層ディレクトリの名前と `docs/templates/vmodel/` (§3.5 で廃止) に触れない。参照は `src/`・`tests/`・設計文書にあり、§4.1 末尾の 3 つの論点 (書き換えから除く領域、`artifactPrefix`、区切りごとの文字列) をすべて含む。
+
+**凍結の規則**
+
+- 表は、非著者 family の review を通って `main` に merge された時点で凍結する。凍結した表は書き換えない。`moves` か `base_commit` を変えるときは、用途の名前を変えた新しい file を作る (例: `...-rehearsal-canary15-r2.json`)。古い file は削除せず、どの file を使ったかを実行の記録に残す。
+- 草案の段階 (本節が凍結されるまで) に merge された表は、例示であり凍結していない。凍結の前に中身を差し替えてよい。
+- 実行の記録には、表の file の path と sha256、`base_commit`、codemod を実行した commit の SHA の 3 つを必ず残す。参照の書き換えの範囲は表に無いので、期待 tree は (`base_commit`、表の sha256、codemod の commit) の 3 つで決まる。どれか 1 つでも欠けると、期待 tree を再現できない。
+
+**期待 tree とリハーサルの成功の定義** (06 §3.3 の検証方式を、canary.15 のリハーサルに当てはめたもの)
+
+1. 表が上の検証の規則に合格する。
+2. codemod が、`base_commit` から作った使い捨ての branch で exit 0 で終わり、その branch の head (exact head) を作る。
+3. exact head を作った実行とは**別の clean checkout** で、同じ 3 つの入力から期待 tree を作り直し、その tree の hash が exact head の tree の hash と一致する。同じ checkout で同じ codemod を再実行した一致は、自明に成り立つので証拠にしない。改行 (CRLF / LF) と列挙の順序の非決定性を見るため、2 つの実行は別の OS (Windows と Linux) で行うことを推奨する。
+4. exact head で typecheck が通り、`base_commit` で移動元の path を参照していた `tests/` の file の Vitest が通る。
+
+1〜4 がすべて成り立ったときだけ「成功」と記録する。2 と 3 だけが成り立ったときは「部分成功」と記録し、「成功」と書かない。
+
+**codemod の設計文書に委ねる事項** (表の形式では決めない。codemod の担当と合意してから実行する)
+
+- 書き換えから除く領域。少なくとも `docs/archive/`、`.ut-tdd/audit/`、`docs/governance/candidates/v4-roadmap/migration/` の証跡 JSON (過去の時点の記録であり、書き換えると記録が変わる)。
+- repo の中の置き場ではなく、consumer や Pack に届く path を表す文字列を書き換えない規則。例: `src/setup/authoring-template-inventory.ts` の `artifactPrefix` は、`sourcePrefix` と同じ `docs/templates/...` という値だが、consumer の導入先の path を表す。
+- `join(repoRoot, "docs", "templates", "prompts")` のように、path を区切りごとの文字列に分けて組み立てる参照の扱い (`src/lint/asset-drift.ts` など)。
+
 ## §5 書き込み時の guard
 
 - `PreToolUse(Edit|Write|MultiEdit)` の既存 hook (`.claude/hooks/work-guard.ts`) を拡張する。
@@ -254,3 +326,8 @@ advisor: `claude-fable-5` (design、2026-10-07)。前提は repo で実測した
 3. **registry は単独の新しい JSON にしない。** 既存の catalog を参照し、新しいルールだけを自前で定義する。既存 catalog の合成だけにすると、どれか 1 つの変更で置き場所が黙って変わる。単独の JSON にすると、4 つ目の正本ができて既存の catalog と drift する。
 4. **未知の種類を止めるのは governed root の中だけにする。** 全域で fail-close にすると、作業中の scratch や新しい文書種で初日から止まる。
 5. **構造の切り替えは、v4 の層の切り替えと同時に行う。** テンプレートの移動、`vmodel/` の廃止、層の番号の付け替えは、触るファイル (`loadTemplates`、`build-node.mjs`、Pack inventory、テスト、catalog) がほぼ同じだからである。
+6. **(草案、凍結は 2026-12-07 の予定) 移動表 (§4.1) の正本は registry とし、JSON は registry から生成する交換形式にする。registry より前の表は、用途を名前に含めた暫定物とする。** (advisor: `claude-fable-5-2`、design、2026-12-04、Issue #2196。前提は HEAD `0394be4a2` で実測した)
+   - 「registry ができるまで JSON を正本にし、後で registry が JSON を読み込む」案は採らない。§4 の「生の JSON にはしない」と、判断 3 の「4 つ目の正本を作らない」の両方に反する。
+   - 表に書き換えの範囲を持たせない (#2196 で形式を固定済み)。そのため期待 tree は表だけでは決まらず、`base_commit`・表の sha256・codemod の commit の 3 つで決まる。3 つを実行の記録に残す。
+   - 期待 tree の一致は、exact head を作った実行と別の clean checkout で確かめる。同じ実行の再実行で得た一致は自明であり、証拠にならない。
+   - リハーサルの表は、`docs/templates` 全体を動かさない。§3.5 は `docs/templates/vmodel/` を「廃止」とするので、全体の dir move は vmodel を運んでしまい、目標の構造と食い違う。移動先が §3.1 の tree から一意に決まり、層ディレクトリの名前 (対応表は #1791 で凍結済み) に触れないものだけを選ぶ。

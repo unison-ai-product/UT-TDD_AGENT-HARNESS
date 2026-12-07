@@ -14,6 +14,8 @@ issue: 930
 
 # consumer runtime の版上げ — 関数設計 (issue #930)
 
+> **改訂 2026-12-04 (#481)**: §5 と §8 の「rollback は pointer を旧 generation へ戻す」を、`consumer-runtime-rollback.md` の戻し方 (戻り先と同じ generation identity の新しい bundle を `operation_kind = "rollback"` で作り、本書の切り替えの方式でその bundle へ切り替える) に合わせて改めた。理由: 旧 bundle の directory へ pointer を付け替えると、active な history の tip が古い record へ戻り、update と rollback の record が active な鎖から消える (#481「receipt は append-only」)。本書の切り替えの方式・失敗時の挙動・oracle は変えない。
+
 ## 1. 目的
 
 現状、consumer が runtime の別の版を入れようとすると `consumer_runtime_update_unsupported` で拒否される (`src/setup/index.ts:524` / `:534` / `:548`)。版上げの経路が無いため、Pack の新しい版へ移れない。本書は、main の consumer root で、手元の Release asset と外部 anchor を使って `setup` を流し直すと、digest 検証の後に active pointer が新 generation へ切り替わる契約を凍結する。#481 (自動化) の土台として、旧 generation の bundle は消さずに残す。
@@ -64,7 +66,7 @@ issue: 930
 
 ## 5. 旧 generation の保持
 
-- 切り替え後も、旧 generation の bundle・receipt・identity は消さない。これが #481 の rollback の土台である (rollback は pointer を旧 generation へ戻すだけで済む)。
+- 切り替え後も、旧 generation の bundle・receipt・identity は消さない。これが #481 の rollback の土台である (rollback は、保持した旧 bundle の bytes を源に、旧 generation と同じ identity の bundle を作り、本書の §3・§4 の方式で pointer をそこへ切り替える。`consumer-runtime-rollback.md` §6)。
 - 保持する世代数の上限と、古い世代の掃除 (GC) は #481 で決める。本書は掃除をしない。
 - 旧 bundle は不変であり、版上げが旧 bundle のバイトを 1 つも変えないことを oracle にする。
 
@@ -96,7 +98,7 @@ control の指示にあった `setup-guide.md` の `:108`・`:158` は、2026-11
 - channel の検出 (新しい版があるかの判定)。
 - plan → 承認 → apply の段取り。
 - remote からの取得 (**高影響境界**: 外部 API・ネットワーク前提の変更であり、設計の時点で PO の承認を取る)。
-- 自動 rollback (切り替え後の起動検証と、失敗時に pointer を旧 generation へ戻すこと)。
+- 自動 rollback (切り替え後の起動検証と、失敗時に旧 generation へ戻すこと。戻し方は `consumer-runtime-rollback.md`)。
 - state migration (版をまたぐ状態の移行)。
 - updater 自身の更新。
 - 旧 generation の保持数と GC。
