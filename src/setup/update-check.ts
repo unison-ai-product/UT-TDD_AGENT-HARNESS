@@ -152,19 +152,12 @@ export function parsePackageSemver(value: unknown): PackageSemver | null {
   };
 }
 
-/** Compare canonical package SemVer values; build metadata has no precedence. */
-export function comparePackageSemver(a: PackageSemver, b: PackageSemver): number {
-  for (const key of ["major", "minor", "patch"] as const) {
-    if (a[key] !== b[key]) return a[key] - b[key];
-  }
-  if (a.prerelease.length === 0 || b.prerelease.length === 0) {
-    if (a.prerelease.length === b.prerelease.length) return 0;
-    return a.prerelease.length === 0 ? 1 : -1;
-  }
-  const length = Math.max(a.prerelease.length, b.prerelease.length);
+/** Compare prerelease identifiers by SemVer precedence without `semver` (long inputs only). */
+function comparePrereleaseFallback(a: readonly string[], b: readonly string[]): number {
+  const length = Math.max(a.length, b.length);
   for (let i = 0; i < length; i++) {
-    const left = a.prerelease[i];
-    const right = b.prerelease[i];
+    const left = a[i];
+    const right = b[i];
     if (left === undefined) return -1;
     if (right === undefined) return 1;
     if (left === right) continue;
@@ -178,6 +171,31 @@ export function comparePackageSemver(a: PackageSemver, b: PackageSemver): number
     return left < right ? -1 : 1;
   }
   return 0;
+}
+
+function packageSemverString(v: PackageSemver): string {
+  const core = `${v.major}.${v.minor}.${v.patch}`;
+  return v.prerelease.length === 0 ? core : `${core}-${v.prerelease.join(".")}`;
+}
+
+/**
+ * Compare canonical package SemVer values; build metadata has no precedence.
+ * Delegates to `semver.compare` except where it throws (string length > 256) or
+ * rounds (numeric identifier of 16+ digits); those use the identifier fallback.
+ */
+export function comparePackageSemver(a: PackageSemver, b: PackageSemver): number {
+  const left = packageSemverString(a);
+  const right = packageSemverString(b);
+  const unsafe = (v: PackageSemver, s: string) =>
+    s.length > 256 || v.prerelease.some((id) => /^\d{16,}$/.test(id));
+  if (!unsafe(a, left) && !unsafe(b, right)) return compare(left, right);
+  for (const key of ["major", "minor", "patch"] as const) {
+    if (a[key] !== b[key]) return a[key] - b[key];
+  }
+  if (a.prerelease.length === 0 || b.prerelease.length === 0) {
+    return a.prerelease.length === b.prerelease.length ? 0 : a.prerelease.length === 0 ? 1 : -1;
+  }
+  return comparePrereleaseFallback(a.prerelease, b.prerelease);
 }
 
 /**

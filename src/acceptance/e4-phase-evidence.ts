@@ -12,9 +12,10 @@ import {
   writeFileSync,
 } from "node:fs";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
+import { E4_DENIAL_MESSAGE } from "../runtime/e4-guard-receipt.ts";
 import { EXPECTED_OPERATIONS } from "./cli-session-evidence.ts";
 
-import type { E4Decision, E4HookEvent, E4Phase } from "./e4-tool-observations.ts";
+import type { E4Decision, E4Phase } from "./e4-tool-observations.ts";
 
 interface PhaseReservation {
   runId: string;
@@ -145,7 +146,7 @@ function invalidReceiptField(receipt: Receipt | null) {
 export function readPhaseReceipts(
   { expected }: PhaseEvidence,
   decisions: readonly E4Decision[],
-  observations: readonly E4HookEvent[],
+  process: { startedAt: number; endedAt: number },
 ) {
   const { evidenceDir, runId, os, phase } = expected;
   const bound: Receipt[] = [];
@@ -200,15 +201,21 @@ export function readPhaseReceipts(
       failures.push(`guard_receipt_identity_mismatch:${phase}:${toolUseId}:${identity[0]}`);
       continue;
     }
-    const hook = observations.find((event) => event.toolUseId === toolUseId);
     const observed = {
       decision,
       exitCode: decision === "deny" ? 2 : 0,
-      message: hook?.message,
-      startedAt: hook?.startedAt,
-      endedAt: hook?.endedAt,
-      elapsedMs: hook?.elapsedMs,
+      message: decision === "deny" ? E4_DENIAL_MESSAGE[guard] : "",
     };
+    const timingField =
+      (receipt.startedAt as number) < process.startedAt
+        ? "startedAt"
+        : (receipt.endedAt as number) > process.endedAt
+          ? "endedAt"
+          : undefined;
+    if (timingField) {
+      failures.push(`guard_receipt_invalid:${phase}:${toolUseId}:${timingField}`);
+      continue;
+    }
     const mismatch = Object.entries(observed).find(([k, v]) => receipt[k] !== v);
     if (mismatch) {
       failures.push(`guard_result_mismatch:${phase}:${toolUseId}:${mismatch[0]}`);

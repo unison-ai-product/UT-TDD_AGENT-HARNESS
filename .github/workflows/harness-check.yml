@@ -217,6 +217,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: node src/cli.ts roadmap check
 
+      # FR-080 (#2159): 派生する一覧を再生成して差分が出ないことの検査 (読み取り専用・fail-close)。
+      # 失敗の伝播は集約 job の専用 step が受ける (L6 derived-regeneration §6.1)。
+      - name: derived regenerate check (FR-080)
+        run: node src/cli.ts regenerate --check
+
   harness-check-linux:
     needs: [classify, harness-check-pr-discipline, harness-check-static]
     if: ${{ always() && needs.classify.result == 'success' && (github.event_name != 'pull_request' || (needs.harness-check-pr-discipline.result == 'success' && needs.harness-check-static.result == 'success')) }}
@@ -486,6 +491,12 @@ jobs:
           test "$WINDOWS_RESULT" = "success"
           test "$NODE_GENERATION_LINUX_RESULT" = "success"
           test "$NODE_GENERATION_WINDOWS_RESULT" = "success"
+
+      # FR-080 (#2159): regenerate --check を持つ job の結果だけを参照する専用 step (L6 derived-regeneration §6.1 の評価可能な step)。
+      - name: require derived regenerate check (FR-080)
+        env:
+          REGEN_CHECK_RESULT: ${{ needs.harness-check-static.result }}
+        run: test "$REGEN_CHECK_RESULT" = "success"
 
       - name: admit exact Node generation run
         run: node scripts/node-generation-ci-aggregate.mjs

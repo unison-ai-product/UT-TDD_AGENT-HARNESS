@@ -1,0 +1,96 @@
+---
+title: "L7 再編の codemod と影響範囲の計測のテスト設計"
+layer: L7
+executed_at_layer: L7
+artifact_type: test_design
+pair_artifact: docs/design/harness/L6-function-design/restructure-codemod.md
+status: confirmed
+updated: 2026-12-04
+issue: 2237
+---
+
+# 再編の codemod と影響範囲の計測のテスト設計 (Issue #2237)
+
+状態: candidate。実装済み・Green・confirmed oracle とは扱わない。候補番号の昇格は契約の freeze 後の実装で行う。
+
+改訂履歴: 2026-12-04 初版 (草案)。対の L6 の初版と同時に置く。理由は L6 の改訂履歴と同じ (PO 決定 C'、2026-12-07 の移動表の凍結に合わせた review の材料)。2026-12-07 r1 の review (PR #2254) の FLAG に合わせ、006 (除外と特殊 blob の交差)、011・012 の接頭辞の無い相対 link、027 (解決表を codemod の commit から読む) を足し、033・037 を 3 つの入力に改めた。同日 r3 の review の FLAG に合わせ、014 に他 repo の `raw.githubusercontent.com` の URL を足し、028 (解決表の改訂の連鎖) を足した。
+
+対になる設計文書は `docs/design/harness/L6-function-design/restructure-codemod.md` (§3 母集合、§4 file の分類、§5 出現の分類、§6 解決表、§7 consumer の path、§8 書き換えと報告、§9 exact head と独立検査、§10 順序)。移動表の検証の規則 (RP §4.1 規則 1〜7) は `L9-repository-placement-test-design.md` の CANDIDATE-PLACE-012 が持ち、本書では繰り返さない。期待 tree の比較の手順は Issue #2238 が持つ。
+
+## 1. fixture とテストレベル
+
+- fixture は一時 directory に作る小さな git repo とし、`base_commit` をその中で作る。実 repo の `main` と `.ut-tdd/harness.db` を対象にしない。
+- 期待値 (置き換え後の bytes、tree の hash、件数) は、テスト側で fixture の内容から独立に組み立てる。codemod の走査の関数から期待値を作らない。
+- 各 oracle は、他の入力を正しく保った単独の変異で検証する。
+- 決定性の case は、同じ入力を 2 回、別の一時 directory で実行して bytes を比べる。
+- working tree を使わないこと (L6 §9) は、codemod の実行の前後で fixture の working tree と index の bytes が変わらないことで観測する。
+
+## 2. 母集合と file の分類
+
+| Oracle ID | 刺激 | 期待結果 (観測可能) |
+|---|---|---|
+| CANDIDATE-U-RCODEMOD-001 (母集合) | fixture に、追跡されない file、ignore 対象、入れ子の worktree (`.claude/worktrees/x/` に別の checkout) を置き、それぞれに移動元の path を書く | 報告の出現はすべて追跡された blob のもので、上の 3 つの出現は 0 件。件数は `git ls-tree -r` からテスト側で数えた値と一致する |
+| CANDIDATE-U-RCODEMOD-002 (除外) | L6 §4 の除外の表の各 path の下に、移動元の path を含む file を 1 つずつ置く。同じ内容の file を除外の外にも置く | 除外の下の file は bytes 不変で、分類ごとの件数として報告される。止めない。除外の外の file は置き換わる |
+| CANDIDATE-U-RCODEMOD-003 (分類の全域性) | 除外の表に無い root (root の `CLAUDE.md`、`.claude/hooks/x.ts`、`.codex/x.toml`、`skills/x.md`、`tsconfig.node.json`) に移動元の path を書く | すべて書き換えの対象として置き換わる。「分類されない」blob が報告に現れない |
+| CANDIDATE-U-RCODEMOD-004 (テキストでない blob) | (i) NUL byte を含む blob と UTF-8 として不正な blob に、移動元の path の bytes を含める。(ii) 含めない | (i) `blocked_binary` で止まり、commit を作らない。(ii) 書き換えず件数だけ報告し、続行する |
+| CANDIDATE-U-RCODEMOD-005 (link) | symlink の内容が移動元の path を指す。gitlink を含む | symlink は `blocked_link` で止まる。gitlink は書き換えない |
+| CANDIDATE-U-RCODEMOD-006 (除外と特殊 blob の交差、L6 §3 の判定の優先順位) | (i) `docs/archive/x.bin` に NUL byte と移動元の path の bytes を含める。(ii) `docs/archive/` の下に、内容が移動元の path を指す symlink を置く。(iii) 対照として、(i) と同じ bytes の blob を除外の外 (`src/x.bin`) に置く。(i)(ii) だけの fixture と、(iii) だけの fixture を別に実行する | (i)(ii) は除外の件数として報告され、`blocked_binary`・`blocked_link` にならず、止めずに commit を作る。両 blob の bytes と mode は exact head で不変。(iii) は `blocked_binary` で止まり、commit 0 |
+
+## 3. 出現の分類
+
+| Oracle ID | 刺激 | 期待結果 (観測可能) |
+|---|---|---|
+| CANDIDATE-U-RCODEMOD-010 (path) | 移動元の path を、文中、引用符の中、`from/child` の形、文末の `.` の直前、前後に path の文字が続く形 (`xdocs/templates/prompts`、`docs/templates/promptsx`) で書く | 境界で区切られた出現だけが `path` として置き換わる。前後に path の文字が続く形は一致しない |
+| CANDIDATE-U-RCODEMOD-011 (relative、内向き) | 移動しない md と TS から、移動する file への相対 link と相対 import (拡張子の省略を含む) を書く。md には `./`・`../` で始まるものに加え、接頭辞の無い行き先 (移動しない `docs/x.md` から移動する `docs/a.md` への `[a](a.md)`、`[a](a.md#sec)`、参照定義 `[id]: a.md`、`<a href="a.md">`) を含める。対照として、`https://...`・`mailto:`・`#anchor`・`/abs.md` の行き先と、TS の接頭辞の無い specifier (`import x from "a"`) を置く | 相対の参照は移動後の相対 path に置き換わり、fragment は不変。値はテスト側で `posix.relative` から独立に求めた値と一致する。対照は bytes 不変 |
+| CANDIDATE-U-RCODEMOD-012 (relative、外向き) | 移動する md と TS から、移動しない file への相対 link と相対 import を書く (参照先は移動表に無い)。md には接頭辞の無い行き先を含める (`docs/a.md` → `dev/a.md` の移動で、`docs/a.md` の `[b](b.md)` が移動しない `docs/b.md` を指す) | 移動後の位置から計算し直した相対 path に置き換わる (`[b](b.md)` は `[b](../docs/b.md)`)。置き換えないと link 切れになる fixture で、置き換え後に解決する |
+| CANDIDATE-U-RCODEMOD-013 (固定の参照) | この repo の URL で ref が 40 桁の SHA、7 桁の短縮 SHA、tag の名前、`main` のもの。`raw.githubusercontent.com` の同じ 4 種。`git show <sha>:<path>` | `main` の 2 つだけが置き換わる。他はすべて `excluded_pinned` で bytes 不変、止めない |
+| CANDIDATE-U-RCODEMOD-014 (他の repo) | 別の owner/repo (Pack repo を模した名前) の URL に移動元の path を含める。`github.com/<other>/<repo>/blob/main/...`、`raw.githubusercontent.com/<other>/<repo>/main/docs/templates/prompts/a.md`、同じ 2 つの形で ref が 40 桁の SHA のもの。対照として、この repo の `main` の `raw.githubusercontent.com` の URL を、owner/repo の大文字と小文字を変えて書く | 他 repo の 4 つはすべて `excluded_foreign_repo` で bytes 不変、止めない (`path` にも `ambiguous` にもならない)。対照はこの repo として扱われ、`path` として置き換わる |
+| CANDIDATE-U-RCODEMOD-015 (区切りごとの参照) | `join(repoRoot, "docs", "templates", "prompts")`、`["docs", "templates", "prompts"]`、`"docs\/templates\/prompts"`、`"docs\\templates\\prompts"` | すべて `segment_split` (`ambiguous`) で止まり、commit を作らない |
+| CANDIDATE-U-RCODEMOD-016 (末尾の名前) | 移動元 `docs/templates/prompts` と `docs/design/harness/L6-function-design` に対し、`templates`・`prompts` の単独の出現と、`L6-function-design` の単独の出現 (tree 図の行を含む) を置く | `templates`・`prompts` は `tail_generic` として一覧に出て止めない。`L6-function-design` は `tail_distinctive` で止まる。一般語か特徴的かの判定が報告に名前ごとに記録される |
+| CANDIDATE-U-RCODEMOD-017 (一般語の本当の参照を漏らさない) | `templates` を一般語として扱う fixture に、`join(repoRoot, "docs", "templates", "prompts")` を置く | `tail_generic` に入らず、`segment_split` で止まる (一般語の規則を理由に通さない) |
+| CANDIDATE-U-RCODEMOD-018 (範囲の重なり) | 1 行に、固定の URL の中の path と、同じ path の裸の出現を並べる | URL の中は `excluded_pinned`、裸の方は `path`。1 つの byte 範囲が 2 つの分類に数えられない |
+
+## 4. 解決表と consumer の path
+
+| Oracle ID | 刺激 | 期待結果 (観測可能) |
+|---|---|---|
+| CANDIDATE-U-RCODEMOD-020 (未解決で止まる) | `tail_distinctive` を 1 件含み、解決表に entry が無い | commit 0。報告にその出現 (file、offset、text) が出る |
+| CANDIDATE-U-RCODEMOD-021 (replace) | 016 の tree 図の行を解決表で `replace` する | 置き換えが bytes で適用され、他の行は不変 |
+| CANDIDATE-U-RCODEMOD-022 (stale) | 解決表の `text` か `blob` が `base_commit` の bytes と食い違う | `resolution_stale` で止まり、commit 0 |
+| CANDIDATE-U-RCODEMOD-023 (抜け道の禁止) | `excluded_pinned` と `tail_generic` の出現を解決表に書く | `resolution_not_needed` で止まる |
+| CANDIDATE-U-RCODEMOD-024 (並びと重なり) | 解決表の entry の並びが昇順でない、重複、範囲の重なり | 表全体を不正として止める |
+| CANDIDATE-U-RCODEMOD-025 (keep) | `artifactPrefix: "docs/templates/prompts/"` の出現を `keep` にし、同じ file の `sourcePrefix` の出現は解決表に書かない | `artifactPrefix` は bytes 不変、`sourcePrefix` は置き換わる |
+| CANDIDATE-U-RCODEMOD-027 (解決表は codemod の commit から読む、L6 §2・§6) | (i) 解決表を含む commit A と、同じ移動表を指す別の内容の解決表を含む commit B で、同じ `base_commit` と移動表から実行する。(ii) A で、working tree の解決表だけを書き換えて実行する。(iii) 同じ `move_table_sha256` を持つ解決表を 2 つ含む commit で実行する。(iv) 解決表を含まない commit で、`tail_distinctive` を 1 件含む fixture を実行する | (i) A と B の報告の codemod の commit が異なり、報告に解決表の path と sha256 が記録される。同じ commit A からの再実行は、別の一時 directory でも同じ tree を作る。(ii) working tree の変更は結果に影響しない (A の tree の解決表が使われる)。(iii) `resolution_ambiguous` で止まり、commit 0。(iv) 解決表は空とみなされ、未解決で止まる (commit 0) |
+| CANDIDATE-U-RCODEMOD-028 (解決表の改訂の連鎖、L6 §6) | 同じ移動表に対し、(i) 凍結済みの旧版 R1 (`supersedes: null`) と、R1 の sha256 を `supersedes` に持つ新版 R2 (keep を 1 件直したもの) を両方含む commit で実行する。(ii) (i) に、R2 の sha256 を `supersedes` に持つ R3 を足す。(iii) R1 の sha256 を `supersedes` に持つ R2 と R2' を両方置く。(iv) `supersedes` が tree に無い sha256 を指す。(v) `supersedes` を持たない 2 つの解決表を置く | (i) R2 だけが選ばれ、R2 の keep が適用され、報告に R2 の path と sha256 が出る。R1 は bytes 不変で tree に残る。(ii) R3 だけが選ばれる。(iii)(v) `resolution_ambiguous` で止まり、commit 0。(iv) `resolution_supersedes_invalid` で止まり、commit 0 |
+| CANDIDATE-U-RCODEMOD-026 (keep の漏れは検査で見つかる) | 025 から `keep` の entry を消して codemod を実行し、独立検査 7 を実行する | codemod は通るが、独立検査 7 (consumer に届く path の一致) が不一致の path を示して失敗する |
+
+## 5. 書き換えの規則、決定性、exact head
+
+| Oracle ID | 刺激 | 期待結果 (観測可能) |
+|---|---|---|
+| CANDIDATE-U-RCODEMOD-030 (1 回の走査) | 移動先の path が、別の移動の移動元の path を部分文字列に含む表 (RP §4.1 規則 5 に合格するもの) | 各出現は 1 回だけ置き換わる。置き換えた結果の中の部分文字列は再び置き換わらない |
+| CANDIDATE-U-RCODEMOD-031 (最長一致) | 長さの違う 2 つの移動元が同じ位置から始まる行 (規則 5 に合格する組) | 長い移動元の移動先に置き換わる |
+| CANDIDATE-U-RCODEMOD-032 (bytes の保存) | CRLF の `*.ps1`、BOM 付きの md、末尾に改行の無い file、混在する改行の file に移動元の path を書く | 一致した範囲以外の bytes が完全に一致する (改行・BOM・末尾が不変) |
+| CANDIDATE-U-RCODEMOD-033 (決定性) | 同じ 3 つの入力 (`base_commit`、移動表、解決表を含む codemod の commit) で、別の一時 directory で 2 回実行する。`core.autocrlf=true` の設定でも 1 回実行する | 3 回とも tree の hash と報告の bytes が一致する。報告に時刻・絶対 path・hostname が無い |
+| CANDIDATE-U-RCODEMOD-034 (working tree を使わない) | codemod の実行の前後で fixture の working tree と index を比べる | bytes 不変。exact head は `base_commit` を親に持つ 1 つの commit で、移動と書き換えを両方含む |
+| CANDIDATE-U-RCODEMOD-035 (属性) | (i) 移動元と移動先で `git check-attr -a` の結果が変わる移動 (`x.ps1` → `x.md`)。(ii) `.gitattributes` が書き換えの対象になる表 | どちらも `attribute_change` で止まり、commit 0 |
+| CANDIDATE-U-RCODEMOD-036 (tree 全体の大小文字) | 移動先が、移動表に無い既存の path と大小文字だけ違う path を作る fixture (規則 4 の検査を通る形を作れない場合は、規則 4 を迂回した注入で作る) | tree 全体の検査で止まる |
+| CANDIDATE-U-RCODEMOD-037 (報告) | 各分類を 1 件以上含む fixture | 報告が 3 つの入力の識別子と、そこから導いた解決表の path と sha256、分類ごとの件数、止めた出現、`tail_generic` と `excluded_*` の一覧、移動した数、書き換えた数を持ち、並びが path の bytes と offset の昇順 |
+| CANDIDATE-U-RCODEMOD-038 (計測の共有) | 同じ入力で、#2235 の計測を書き換えなしで実行する | 計測の分類ごとの件数と一覧が、codemod の報告と一致する (走査の規則が 1 つ) |
+
+## 6. 独立した参照検査
+
+| Oracle ID | 刺激 | 期待結果 (観測可能) |
+|---|---|---|
+| CANDIDATE-U-RCODEMOD-040 (独立性) | 独立検査の実装の import graph を調べる | 走査と書き換えの module を import しない |
+| CANDIDATE-U-RCODEMOD-041 (vacuous green) | テストの glob が移動元の dir を指したまま残る fixture で、移動後の Vitest を実行する | Vitest は通るが、発見件数の不変 (検査 3) が件数の差を示して失敗する |
+| CANDIDATE-U-RCODEMOD-042 (新しい link 切れ) | 走査の規則が拾わない参照 (例: `docs/*/prompts/x.md` の形の glob や、定数を経由した組み立て) を含む fixture | tree hash の比較 (#2238) は一致するが、検査 3・5・6 のどれかが失敗する。リハーサルの記録は「成功」にならない |
+| CANDIDATE-U-RCODEMOD-043 (旧 path の残存と自己参照) | 移動表と本書の例示を模した文書に旧 path を置き、解決表で `keep` にする。`keep` に無い旧 path を別に 1 件置く | `keep` の出現は残存に数えない。`keep` に無い 1 件だけが残存として報告され、検査 6 が失敗する |
+| CANDIDATE-U-RCODEMOD-044 (成功の定義) | RP §4.1 の 1〜4 と検査 1〜7 の各 1 つだけを失敗させた fixture を作る | どの 1 つが欠けても記録は「成功」にならない。全部が通ったときだけ「成功」 |
+
+## 7. 検証実行の境界
+
+- 変異の確認: 固定の参照の判定から `main` の条件を外す (013)、末尾の名前の判定を一般語でも止めるように戻す (016)、`segment_split` の検出を外す (015・017)、外向きの相対参照の計算を外す (012)、相対の参照を `./`・`../` で始まるものに限る (011・012 の接頭辞の無い行き先)、除外の判定を binary・symlink の判定の後に回す (006)、解決表を working tree から読む (027)、`supersedes` を無視して一致した解決表をすべて候補にする (028)、`excluded_foreign_repo` を `github.com` の形に限る (014 の raw の他 repo)、1 回の走査を、置き換え後の再走査に変える (030)、`--no-filters` を外す (033)、独立検査が走査の module を import する (040) を 1 つずつ加え、対応する oracle が赤になることを確かめる。
+- Windows の checkout での確認 (L6 §10 の 5) は、L9 のリハーサル (#2238) で実機を使って行い、本書の unit の範囲では fixture の `core.autocrlf` の設定までを扱う。
+- L6 §11 の 3 つ (設計書保護 gate、凍結済みの文書の digest、`harness.db` の path キー) は本書の oracle に含めない。リハーサルで観測した結果を Issue #2196 に記録する。
+- Red → Green、対象回帰、typecheck、exact HEAD の CI、非著者 family の closing review は未実施。本書は docs のみの PR であり、実装を含まない。

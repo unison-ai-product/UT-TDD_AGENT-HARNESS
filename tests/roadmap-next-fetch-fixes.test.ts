@@ -55,10 +55,32 @@ describe("createGhGraphqlRunner の失敗の受理範囲", () => {
     expect(createGhGraphqlRunner(".")("q", {}, 1000)).toEqual(JSON.parse(notFound));
   });
   it.each([
-    ["ETIMEDOUT", { code: "ETIMEDOUT", status: null, signal: "SIGTERM" }],
-    ["SIGTERM", { status: null, signal: "SIGTERM" }],
-    ["status = null", { status: null, signal: null }],
-  ])("%s の例外は stdout が JSON でも再 throw する", (_label, extra) => {
+    ["error なしの空 data", `{"data":{}}`],
+    ["errors が空配列", `{"data":{},"errors":[]}`],
+  ])("非 0 終了で %s の JSON は成功にせず throw する", (_label, stdout) => {
+    failWith({ status: 1, signal: null, stdout });
+    expect(() => createGhGraphqlRunner(".")("q", {}, 1000)).toThrow();
+  });
+  it("非 0 終了で NOT_FOUND 以外の error が混ざる応答は throw する", () => {
+    const mixed = JSON.stringify({
+      data: {},
+      errors: [{ type: "NOT_FOUND" }, { type: "FORBIDDEN" }],
+    });
+    failWith({ status: 1, signal: null, stdout: mixed });
+    expect(() => createGhGraphqlRunner(".")("q", {}, 1000)).toThrow();
+  });
+  // 各 fixture は 1 つの拒否条件だけを成立させ、どの guard が効いているかを個別に確かめる。
+  it.each([
+    [
+      "timeout (code のみ。status は数値・signal なし)",
+      { code: "ETIMEDOUT", status: 1, signal: null },
+    ],
+    ["signal (signal のみ。status は数値・code なし)", { status: 1, signal: "SIGTERM" }],
+    ["timeout (status = null + code)", { code: "ETIMEDOUT", status: null, signal: null }],
+    ["signal (status = null + signal)", { status: null, signal: "SIGTERM" }],
+    ["status = null (code / signal なし)", { status: null, signal: null }],
+    ["status = 0", { status: 0, signal: null }],
+  ])("%s の例外は stdout が NOT_FOUND の JSON でも再 throw する", (_label, extra) => {
     failWith(extra);
     expect(() => createGhGraphqlRunner(".")("q", {}, 1000)).toThrow("gh failed");
   });

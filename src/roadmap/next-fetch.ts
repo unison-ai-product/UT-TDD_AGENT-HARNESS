@@ -292,6 +292,7 @@ export function createGhGraphqlRunner(cwd: string): GraphqlRunner {
     args.push("-f", `query=${query}`);
     for (const [key, value] of Object.entries(variables)) args.push("-f", `${key}=${value}`);
     let output: string;
+    let nonZeroExit = false;
     try {
       output = execFileSync("gh", args, {
         cwd,
@@ -316,10 +317,14 @@ export function createGhGraphqlRunner(cwd: string): GraphqlRunner {
       if (failure.code === "ETIMEDOUT") throw error;
       output = String(failure.stdout ?? "");
       if (output.trim() === "") throw error;
+      nonZeroExit = true;
     }
     const parsed = JSON.parse(output) as unknown;
     const errors = list(record(parsed).errors).map(record);
     if (errors.some((e) => e.type !== "NOT_FOUND")) throw new Error("roadmap next: GraphQL errors");
+    // 非 0 終了の応答は NOT_FOUND を 1 件以上含むときだけ成功として扱う (error なしの JSON は失敗)。
+    if (nonZeroExit && errors.length === 0)
+      throw new Error("roadmap next: gh failed without GraphQL errors");
     return parsed;
   };
 }
