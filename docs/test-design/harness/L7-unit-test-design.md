@@ -1436,9 +1436,9 @@ debt routeを扱う後続5件は、後続sliceでIDを再採番してfreezeす�
 | `U-TESTHYGIENE-010` | `git-workspace-fingerprint.test.ts` | dirty baseline | baselineはgreen |
 | `U-TESTHYGIENE-011` | `git-workspace-fingerprint.test.ts` | fingerprint mutation | `workspace fence violation` |
 | `U-TESTHYGIENE-012` | `workspace-roots.test.ts` | head root capability | `head_snapshot` rootはcwdと異なる |
-| `U-TESTHYGIENE-013` | `doctor-test-repository-isolation.test.ts` | unclassified cwd | `unclassified:<path>:repository-read=1`、exit 1 |
-| `U-TESTHYGIENE-014` | 同上 | mode件数／stale契約 | `callsite-drift:<path>:<mode>:expected=N:actual=M`／`stale-contract`、exit 1 |
-| `U-TESTHYGIENE-015` | 同上 | 実repo台帳 | `checkTestRepositoryIsolation(...).ok=true` |
+| `U-TESTHYGIENE-013` | `doctor-test-repository-isolation.test.ts` | 台帳行の無い隔離read／live root read | 台帳行の無いfileが`process.cwd()`起点の読みだけを持つ場合は`ok=true` (modeは導出)。同じ形のfileが`process.env.INIT_CWD`等のlive rootを読むと`forbidden-live-root-source:<path>`、exit 1。誤実装「台帳に無いfileは全て通す」「台帳行が無いことだけで失敗させる」の両方を落とす。台帳行の無いfileが`headSnapshotRoot()`起点と`process.cwd()`起点の読みを両方持つと`mixed-mode-undeclared:<path>` (`mode_calls`と固有reasonを持つ行を足すと通る)。誤実装「導出したmodeの混在を黙って通す」を落とす |
+| `U-TESTHYGIENE-014` | 同上 | 台帳行のmode件数／stale契約 | 台帳行を持つfileは`callsite-drift:<path>:<mode>:expected=N:actual=M`、実測0件の行は`stale-contract`、exit 1。誤実装「例外行の件数を導出値で上書きして照合を省く」「消えたpathの行を黙認する」を落とす。台帳行を持つfileにlive root読み又はHEAD rootへのwriteを足しても`forbidden-live-root-source`が残る (誤実装「台帳行のあるpathはforbiddenを免除する」を落とす) |
+| `U-TESTHYGIENE-015` | 同上 | 実repoの性質 | `checkTestRepositoryIsolation(...).ok=true`。実repoで台帳に載るのは固有reasonを持つ行だけで、reasonの重複は0件である。同一reasonの2行を持つ台帳は`duplicate-reason:<reason>` (誤実装「導出できる件数を定型reasonの行で再び複写する」を落とす)。sink種別ごとの最小fixture (import alias、分割代入、`join`／`resolve`の静的path、`headSnapshotRoot`のalias、constant-false dead) で期待するmode別件数を検出し、fileを1件も分類できない入力は`ok=true`にしない (誤実装「alias追跡が壊れてsinkを0件と数え、導出後は何も赤くならない」「空入力で緑」を落とす) |
 | `U-TESTHYGIENE-016` | `git-workspace-fingerprint.test.ts` | ignored／empty directory | inventory digest差分を検出 |
 | `U-TESTHYGIENE-017` | `doctor-test-repository-isolation.test.ts` | root alias | `forbidden-live-root-source` |
 | `U-TESTHYGIENE-018` | `doctor-test-repository-isolation.test.ts` | 文字列decoy | 文字列は非検出 |
