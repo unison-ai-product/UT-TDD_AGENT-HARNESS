@@ -13,7 +13,7 @@ issue: 2237
 
 状態: candidate。実装済み・Green・confirmed oracle とは扱わない。候補番号の昇格は契約の freeze 後の実装で行う。
 
-改訂履歴: 2026-12-04 初版 (草案)。対の L6 の初版と同時に置く。理由は L6 の改訂履歴と同じ (PO 決定 C'、2026-12-07 の移動表の凍結に合わせた review の材料)。2026-12-07 r1 の review (PR #2254) の FLAG に合わせ、006 (除外と特殊 blob の交差)、011・012 の接頭辞の無い相対 link、027 (解決表を codemod の commit から読む) を足し、033・037 を 3 つの入力に改めた。
+改訂履歴: 2026-12-04 初版 (草案)。対の L6 の初版と同時に置く。理由は L6 の改訂履歴と同じ (PO 決定 C'、2026-12-07 の移動表の凍結に合わせた review の材料)。2026-12-07 r1 の review (PR #2254) の FLAG に合わせ、006 (除外と特殊 blob の交差)、011・012 の接頭辞の無い相対 link、027 (解決表を codemod の commit から読む) を足し、033・037 を 3 つの入力に改めた。同日 r3 の review の FLAG に合わせ、014 に他 repo の `raw.githubusercontent.com` の URL を足し、028 (解決表の改訂の連鎖) を足した。
 
 対になる設計文書は `docs/design/harness/L6-function-design/restructure-codemod.md` (§3 母集合、§4 file の分類、§5 出現の分類、§6 解決表、§7 consumer の path、§8 書き換えと報告、§9 exact head と独立検査、§10 順序)。移動表の検証の規則 (RP §4.1 規則 1〜7) は `L9-repository-placement-test-design.md` の CANDIDATE-PLACE-012 が持ち、本書では繰り返さない。期待 tree の比較の手順は Issue #2238 が持つ。
 
@@ -44,7 +44,7 @@ issue: 2237
 | CANDIDATE-U-RCODEMOD-011 (relative、内向き) | 移動しない md と TS から、移動する file への相対 link と相対 import (拡張子の省略を含む) を書く。md には `./`・`../` で始まるものに加え、接頭辞の無い行き先 (移動しない `docs/x.md` から移動する `docs/a.md` への `[a](a.md)`、`[a](a.md#sec)`、参照定義 `[id]: a.md`、`<a href="a.md">`) を含める。対照として、`https://...`・`mailto:`・`#anchor`・`/abs.md` の行き先と、TS の接頭辞の無い specifier (`import x from "a"`) を置く | 相対の参照は移動後の相対 path に置き換わり、fragment は不変。値はテスト側で `posix.relative` から独立に求めた値と一致する。対照は bytes 不変 |
 | CANDIDATE-U-RCODEMOD-012 (relative、外向き) | 移動する md と TS から、移動しない file への相対 link と相対 import を書く (参照先は移動表に無い)。md には接頭辞の無い行き先を含める (`docs/a.md` → `dev/a.md` の移動で、`docs/a.md` の `[b](b.md)` が移動しない `docs/b.md` を指す) | 移動後の位置から計算し直した相対 path に置き換わる (`[b](b.md)` は `[b](../docs/b.md)`)。置き換えないと link 切れになる fixture で、置き換え後に解決する |
 | CANDIDATE-U-RCODEMOD-013 (固定の参照) | この repo の URL で ref が 40 桁の SHA、7 桁の短縮 SHA、tag の名前、`main` のもの。`raw.githubusercontent.com` の同じ 4 種。`git show <sha>:<path>` | `main` の 2 つだけが置き換わる。他はすべて `excluded_pinned` で bytes 不変、止めない |
-| CANDIDATE-U-RCODEMOD-014 (他の repo) | 別の owner/repo (Pack repo を模した名前) の `main` の URL に移動元の path を含める | `excluded_foreign_repo` で bytes 不変、止めない |
+| CANDIDATE-U-RCODEMOD-014 (他の repo) | 別の owner/repo (Pack repo を模した名前) の URL に移動元の path を含める。`github.com/<other>/<repo>/blob/main/...`、`raw.githubusercontent.com/<other>/<repo>/main/docs/templates/prompts/a.md`、同じ 2 つの形で ref が 40 桁の SHA のもの。対照として、この repo の `main` の `raw.githubusercontent.com` の URL を、owner/repo の大文字と小文字を変えて書く | 他 repo の 4 つはすべて `excluded_foreign_repo` で bytes 不変、止めない (`path` にも `ambiguous` にもならない)。対照はこの repo として扱われ、`path` として置き換わる |
 | CANDIDATE-U-RCODEMOD-015 (区切りごとの参照) | `join(repoRoot, "docs", "templates", "prompts")`、`["docs", "templates", "prompts"]`、`"docs\/templates\/prompts"`、`"docs\\templates\\prompts"` | すべて `segment_split` (`ambiguous`) で止まり、commit を作らない |
 | CANDIDATE-U-RCODEMOD-016 (末尾の名前) | 移動元 `docs/templates/prompts` と `docs/design/harness/L6-function-design` に対し、`templates`・`prompts` の単独の出現と、`L6-function-design` の単独の出現 (tree 図の行を含む) を置く | `templates`・`prompts` は `tail_generic` として一覧に出て止めない。`L6-function-design` は `tail_distinctive` で止まる。一般語か特徴的かの判定が報告に名前ごとに記録される |
 | CANDIDATE-U-RCODEMOD-017 (一般語の本当の参照を漏らさない) | `templates` を一般語として扱う fixture に、`join(repoRoot, "docs", "templates", "prompts")` を置く | `tail_generic` に入らず、`segment_split` で止まる (一般語の規則を理由に通さない) |
@@ -61,6 +61,7 @@ issue: 2237
 | CANDIDATE-U-RCODEMOD-024 (並びと重なり) | 解決表の entry の並びが昇順でない、重複、範囲の重なり | 表全体を不正として止める |
 | CANDIDATE-U-RCODEMOD-025 (keep) | `artifactPrefix: "docs/templates/prompts/"` の出現を `keep` にし、同じ file の `sourcePrefix` の出現は解決表に書かない | `artifactPrefix` は bytes 不変、`sourcePrefix` は置き換わる |
 | CANDIDATE-U-RCODEMOD-027 (解決表は codemod の commit から読む、L6 §2・§6) | (i) 解決表を含む commit A と、同じ移動表を指す別の内容の解決表を含む commit B で、同じ `base_commit` と移動表から実行する。(ii) A で、working tree の解決表だけを書き換えて実行する。(iii) 同じ `move_table_sha256` を持つ解決表を 2 つ含む commit で実行する。(iv) 解決表を含まない commit で、`tail_distinctive` を 1 件含む fixture を実行する | (i) A と B の報告の codemod の commit が異なり、報告に解決表の path と sha256 が記録される。同じ commit A からの再実行は、別の一時 directory でも同じ tree を作る。(ii) working tree の変更は結果に影響しない (A の tree の解決表が使われる)。(iii) `resolution_ambiguous` で止まり、commit 0。(iv) 解決表は空とみなされ、未解決で止まる (commit 0) |
+| CANDIDATE-U-RCODEMOD-028 (解決表の改訂の連鎖、L6 §6) | 同じ移動表に対し、(i) 凍結済みの旧版 R1 (`supersedes: null`) と、R1 の sha256 を `supersedes` に持つ新版 R2 (keep を 1 件直したもの) を両方含む commit で実行する。(ii) (i) に、R2 の sha256 を `supersedes` に持つ R3 を足す。(iii) R1 の sha256 を `supersedes` に持つ R2 と R2' を両方置く。(iv) `supersedes` が tree に無い sha256 を指す。(v) `supersedes` を持たない 2 つの解決表を置く | (i) R2 だけが選ばれ、R2 の keep が適用され、報告に R2 の path と sha256 が出る。R1 は bytes 不変で tree に残る。(ii) R3 だけが選ばれる。(iii)(v) `resolution_ambiguous` で止まり、commit 0。(iv) `resolution_supersedes_invalid` で止まり、commit 0 |
 | CANDIDATE-U-RCODEMOD-026 (keep の漏れは検査で見つかる) | 025 から `keep` の entry を消して codemod を実行し、独立検査 7 を実行する | codemod は通るが、独立検査 7 (consumer に届く path の一致) が不一致の path を示して失敗する |
 
 ## 5. 書き換えの規則、決定性、exact head
@@ -89,7 +90,7 @@ issue: 2237
 
 ## 7. 検証実行の境界
 
-- 変異の確認: 固定の参照の判定から `main` の条件を外す (013)、末尾の名前の判定を一般語でも止めるように戻す (016)、`segment_split` の検出を外す (015・017)、外向きの相対参照の計算を外す (012)、相対の参照を `./`・`../` で始まるものに限る (011・012 の接頭辞の無い行き先)、除外の判定を binary・symlink の判定の後に回す (006)、解決表を working tree から読む (027)、1 回の走査を、置き換え後の再走査に変える (030)、`--no-filters` を外す (033)、独立検査が走査の module を import する (040) を 1 つずつ加え、対応する oracle が赤になることを確かめる。
+- 変異の確認: 固定の参照の判定から `main` の条件を外す (013)、末尾の名前の判定を一般語でも止めるように戻す (016)、`segment_split` の検出を外す (015・017)、外向きの相対参照の計算を外す (012)、相対の参照を `./`・`../` で始まるものに限る (011・012 の接頭辞の無い行き先)、除外の判定を binary・symlink の判定の後に回す (006)、解決表を working tree から読む (027)、`supersedes` を無視して一致した解決表をすべて候補にする (028)、`excluded_foreign_repo` を `github.com` の形に限る (014 の raw の他 repo)、1 回の走査を、置き換え後の再走査に変える (030)、`--no-filters` を外す (033)、独立検査が走査の module を import する (040) を 1 つずつ加え、対応する oracle が赤になることを確かめる。
 - Windows の checkout での確認 (L6 §10 の 5) は、L9 のリハーサル (#2238) で実機を使って行い、本書の unit の範囲では fixture の `core.autocrlf` の設定までを扱う。
 - L6 §11 の 3 つ (設計書保護 gate、凍結済みの文書の digest、`harness.db` の path キー) は本書の oracle に含めない。リハーサルで観測した結果を Issue #2196 に記録する。
 - Red → Green、対象回帰、typecheck、exact HEAD の CI、非著者 family の closing review は未実施。本書は docs のみの PR であり、実装を含まない。
