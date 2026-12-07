@@ -207,7 +207,10 @@ export function createConsumerRuntimeOnlyInstaller<TSnapshot>(ports: {
     const launcherContent = renderConsumerNodeWrapper();
     try {
       const consumerRuntime = await ports.installConsumerRuntimeFromSetup(input);
-      if (!consumerRuntime.result.ok) throw new Error(consumerRuntime.result.reason);
+      if (!consumerRuntime.result.ok)
+        throw new Error(
+          `${consumerRuntime.result.reason}${consumerRuntime.result.error === undefined ? "" : `:${String(consumerRuntime.result.error)}`}`,
+        );
       fault?.("afterRuntimePublishBeforeLauncher");
       writeRuntimeLauncher(launcherSnapshot);
       return {
@@ -254,7 +257,10 @@ export function createConsumerRuntimeOnlyInstaller<TSnapshot>(ports: {
     if (!launcher) throw new Error("consumer_runtime_setup_snapshot:launcher");
 
     const consumerRuntime = await ports.installConsumerRuntimeFromSetup({ ...input, fault });
-    if (!consumerRuntime.result.ok) throw new Error(consumerRuntime.result.reason);
+    if (!consumerRuntime.result.ok)
+      throw new Error(
+        `${consumerRuntime.result.reason}${consumerRuntime.result.error === undefined ? "" : `:${String(consumerRuntime.result.error)}`}`,
+      );
     try {
       fault?.("afterRuntimePublish");
       const settingsMigrated = migrateCanary7ClaudeGuards(repoRoot);

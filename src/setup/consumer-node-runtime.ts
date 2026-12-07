@@ -11,6 +11,18 @@ import {
   writeFileSync,
 } from "node:fs";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
+import type { RecordSchemaSnapshot } from "../records/record-inventory.ts";
+import {
+  checkRecordSchemaBeforeSwitch,
+  nodeInventoryFs,
+  nodeSnapshotPublishFs,
+  publishRecordSchemaSnapshot,
+  RECORD_ROOTS,
+  RECORD_SCHEMA_REGISTRY,
+  type RecordSchemaConfig,
+  readRecordSchemaSnapshot,
+  removePublishedRecordSchemaSnapshot,
+} from "../records/record-inventory.ts";
 import {
   type NodeBootstrapReceipt,
   parseNodeBootstrapReceiptBytes,
@@ -39,6 +51,7 @@ export type ConsumerRuntimeDenyReason =
   | "consumer_runtime_external_path"
   | "consumer_runtime_resolution_denied"
   | "consumer_runtime_permission"
+  | "consumer_runtime_record_schema_incompatible"
   | "consumer_runtime_indeterminate";
 
 /** The runtime identity is data-only; no source checkout is a valid input. */
@@ -112,6 +125,8 @@ export interface ConsumerNodeRuntimeFilesystemOptions {
   readonly verifySealedAggregate?: () => void;
   /** Physical lock removal seam; production defaults to recursive rmSync. */
   readonly removeLock?: (path: string) => void;
+  readonly recordSchema?: RecordSchemaConfig;
+  readonly platform?: NodeJS.Platform;
 }
 
 export interface ConsumerNodeRuntimeReadinessInput {
@@ -127,6 +142,7 @@ export interface ConsumerNodeRuntimePorts {
   verifyNodeGeneration: () => void | Promise<void>;
   acquireConsumerLock: () => void | Promise<void>;
   snapshotPriorActivePointer: () => void | Promise<void>;
+  checkRecordSchema?: () => void | Promise<void>;
   createPrivateStaging: (path: string) => void | Promise<void>;
   writeGenerationAndReceipt: (
     path: string,
@@ -134,6 +150,8 @@ export interface ConsumerNodeRuntimePorts {
   ) => void | Promise<void>;
   fsyncStaging: (path: string) => void | Promise<void>;
   sealActivationBundle: (path: string, bundle: ConsumerNodeRuntimeBundle) => void | Promise<void>;
+  publishRecordSchemaSnapshot?: (bundle: ConsumerNodeRuntimeBundle) => void | Promise<void>;
+  cleanupPublishedRecordSchemaSnapshot?: () => void | Promise<void>;
   atomicRenameActivePointerCAS: (bundle: ConsumerNodeRuntimeBundle) => void | Promise<void>;
   verifyActiveBundle: (bundle: ConsumerNodeRuntimeBundle) => void | Promise<void>;
   reconcileDurableOperation: () =>
@@ -993,6 +1011,12 @@ export function createConsumerNodeRuntimeFilesystemPorts(
   const stage = stagingPathFor(identity);
   const pointerPath = join(identity.runtime_root, "activation", "active.json");
   const lockPath = join(identity.runtime_root, "locks", `${identity.product_id}.lock`);
+  const recordSchema = options.recordSchema ?? {
+    registry: RECORD_SCHEMA_REGISTRY,
+    roots: RECORD_ROOTS,
+  };
+  const recordFs = nodeSnapshotPublishFs(options.platform ?? process.platform);
+  let publishedRecordSchema: ReturnType<typeof publishRecordSchemaSnapshot> | undefined;
   const state: {
     prior: PointerSnapshot;
     sealed: boolean;
@@ -1068,6 +1092,45 @@ export function createConsumerNodeRuntimeFilesystemPorts(
       assertPriorSnapshot({ identity, bundle, payloads, prior: state.prior });
       fault("snapshotPriorActivePointer");
     },
+    checkRecordSchema: () => {
+      let activeSnapshot: ReturnType<typeof readRecordSchemaSnapshot> = { kind: "absent" };
+      if (state.prior) {
+        const priorPointer = parsePointerSnapshot(state.prior.bytes);
+        const bundlePath = priorPointer.bundle_path;
+        const rel = relative(resolve(identity.runtime_root), bundlePath);
+        if (rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel))
+          throw new Error("consumer_runtime_identity_mismatch");
+        const manifest = JSON.parse(
+          readFileSync(join(bundlePath, "bundle-manifest.json"), "utf8"),
+        ) as { identity?: { generation_id?: unknown } };
+        const priorGeneration = manifest.identity?.generation_id;
+        if (typeof priorGeneration !== "string")
+          throw new Error("consumer_runtime_identity_mismatch");
+        activeSnapshot = readRecordSchemaSnapshot(
+          { runtimeRoot: identity.runtime_root, generationId: priorGeneration },
+          recordFs,
+        );
+      }
+      const barriers = { count: 0 };
+      const decision = checkRecordSchemaBeforeSwitch(
+        {
+          executingRegistry: recordSchema.registry,
+          executingRoots: recordSchema.roots,
+          activeSnapshot,
+          consumerRoot: identity.consumer_root,
+          runtimeRoot: identity.runtime_root,
+        },
+        {
+          fs: nodeInventoryFs(),
+          gate: { proceed: () => (barriers.count += 1) },
+        },
+      );
+      if (!decision.allowStart || barriers.count !== 1)
+        throw new Error(
+          `consumer_runtime_record_schema_incompatible:${JSON.stringify(decision.findings)}`,
+        );
+      fault("checkRecordSchema");
+    },
     createPrivateStaging: (path) => {
       if (resolve(path) !== resolve(stage)) throw new Error("consumer_runtime_external_path");
       ensureRealContained(identity.runtime_root, path);
@@ -1120,7 +1183,7 @@ export function createConsumerNodeRuntimeFilesystemPorts(
     },
     fsyncStaging: (path) => {
       if (!state.bundleManifest || !existsSync(path)) throw new Error("consumer_runtime_absent");
-      fsyncDirectory(path);
+      fsyncDirectory(path, { platform: options.platform ?? process.platform }, "publish");
       fault("fsyncStaging");
     },
     sealActivationBundle: (path, candidate) => {
@@ -1134,20 +1197,41 @@ export function createConsumerNodeRuntimeFilesystemPorts(
       state.staged = false;
       state.sealed = true;
       chmodSync(candidate.bundle_path, 0o555);
-      fsyncDirectory(parent);
+      fsyncDirectory(parent, { platform: options.platform ?? process.platform }, "publish");
+    },
+    publishRecordSchemaSnapshot: (candidate) => {
+      const snapshot: RecordSchemaSnapshot = {
+        schema: "ut-tdd.record-schema-snapshot.v1",
+        generation_id: candidate.identity.generation_id,
+        registry: recordSchema.registry,
+        record_roots: [...new Set(recordSchema.roots)].sort(),
+      };
+      publishedRecordSchema = publishRecordSchemaSnapshot(
+        { runtimeRoot: identity.runtime_root, snapshot, operationId: identity.operation_id },
+        recordFs,
+      );
+      fault("publishRecordSchemaSnapshot");
+    },
+    cleanupPublishedRecordSchemaSnapshot: () => {
+      if (!publishedRecordSchema) return;
+      removePublishedRecordSchemaSnapshot(publishedRecordSchema, recordFs);
+      publishedRecordSchema = undefined;
     },
     atomicRenameActivePointerCAS: (candidate) => {
       if (!state.locked || !state.sealed) throw new Error("consumer_runtime_indeterminate");
       const activation = dirnameOf(pointerPath);
       ensureRealContained(identity.runtime_root, activation);
       createRuntimeDirectories(activation, createdDirectories);
-      publishActivePointer({
-        pointerPath,
-        tempPath: join(activation, `.active-${identity.operation_id}-${identity.attempt}.tmp`),
-        bytes: pointerBytes(candidate),
-        prior: state.prior,
-        beforeRename: () => fault("atomicRenameActivePointerCAS"),
-      });
+      publishActivePointer(
+        {
+          pointerPath,
+          tempPath: join(activation, `.active-${identity.operation_id}-${identity.attempt}.tmp`),
+          bytes: pointerBytes(candidate),
+          prior: state.prior,
+          beforeRename: () => fault("atomicRenameActivePointerCAS"),
+        },
+        options.platform ?? process.platform,
+      );
     },
     verifyActiveBundle: (candidate) => {
       const pointer = readPointer(pointerPath);
@@ -1227,6 +1311,8 @@ export async function installConsumerNodeRuntimeOnFilesystem(input: {
   readonly fault?: (barrier: string) => void;
   readonly verifySealedAggregate?: () => void;
   readonly removeLock?: (path: string) => void;
+  readonly recordSchema?: RecordSchemaConfig;
+  readonly platform?: NodeJS.Platform;
 }): Promise<ConsumerNodeRuntimeInstallResult> {
   return installConsumerNodeRuntime({
     identity: input.identity,
@@ -1259,6 +1345,7 @@ function reasonFromError(error: unknown): ConsumerRuntimeDenyReason | undefined 
     "consumer_runtime_external_path",
     "consumer_runtime_resolution_denied",
     "consumer_runtime_permission",
+    "consumer_runtime_record_schema_incompatible",
     "consumer_runtime_indeterminate",
   ];
   return reasons.find((reason) => message.includes(reason));
@@ -1308,11 +1395,13 @@ export async function installConsumerNodeRuntime(input: {
     locked = true;
     phase = "staging";
     await ports.snapshotPriorActivePointer();
+    await ports.checkRecordSchema?.();
     await ports.createPrivateStaging(stage);
     staged = true;
     await ports.writeGenerationAndReceipt(stage, bundle);
     await ports.fsyncStaging(stage);
     await ports.sealActivationBundle(stage, bundle);
+    await ports.publishRecordSchemaSnapshot?.(bundle);
     renameStarted = true;
     await ports.atomicRenameActivePointerCAS(bundle);
     committed = true;
@@ -1346,6 +1435,16 @@ export async function installConsumerNodeRuntime(input: {
       });
     } else {
       phase = phase === "admission" ? "admission" : "staging";
+      try {
+        await ports.cleanupPublishedRecordSchemaSnapshot?.();
+      } catch (cleanupError) {
+        result = failure({
+          status: "indeterminate",
+          reason: "consumer_runtime_indeterminate",
+          phase: "staging",
+          error: { primary: primaryError, cleanup: cleanupError },
+        });
+      }
       if (staged) {
         try {
           if (ports.destroyPrivateStaging) await ports.destroyPrivateStaging(stage);
@@ -1355,7 +1454,7 @@ export async function installConsumerNodeRuntime(input: {
             status: "indeterminate",
             reason: "consumer_runtime_indeterminate",
             phase: "staging",
-            error: { primary: primaryError, cleanup: cleanupError },
+            error: { primary: result?.error ?? primaryError, cleanup: cleanupError },
           });
         }
       }

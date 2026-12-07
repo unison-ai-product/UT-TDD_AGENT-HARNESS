@@ -47,16 +47,48 @@ function assertPointer(path: string, expected: PointerSnapshot): void {
   if (!samePointer(readPointer(path), expected)) throw new Error("consumer_runtime_indeterminate");
 }
 
-export function fsyncDirectory(path: string): void {
-  let fd: number | undefined;
+export const WIN32_TOLERATED_DIRECTORY_FSYNC_CODES = ["EPERM"] as const;
+
+export interface DirectoryFsyncDeps {
+  readonly platform: NodeJS.Platform;
+  readonly open?: typeof openSync;
+  readonly fsync?: typeof fsyncSync;
+  readonly close?: typeof closeSync;
+}
+
+export function fsyncDirectory(
+  path: string,
+  deps: DirectoryFsyncDeps = { platform: process.platform },
+  purpose: "publish" | "delete" = "publish",
+): void {
+  const open = deps.open ?? openSync;
+  const fsync = deps.fsync ?? fsyncSync;
+  const close = deps.close ?? closeSync;
+  const fd = open(path, "r");
   try {
-    fd = openSync(path, "r");
-    fsyncSync(fd);
+    fsync(fd);
   } catch (error) {
-    // Windows can reject a directory handle for flushing. Preserve other I/O failures.
-    if (process.platform !== "win32" || errorCode(error) !== "EPERM") throw error;
+    if (
+      purpose !== "publish" ||
+      deps.platform !== "win32" ||
+      !WIN32_TOLERATED_DIRECTORY_FSYNC_CODES.includes(errorCode(error) as "EPERM")
+    )
+      throw error;
   } finally {
-    if (fd !== undefined) closeSync(fd);
+    close(fd);
+  }
+}
+
+export function fsyncRenamedFile(
+  path: string,
+  deps: DirectoryFsyncDeps = { platform: process.platform },
+): void {
+  if (deps.platform !== "win32") return;
+  const fd = (deps.open ?? openSync)(path, "r+");
+  try {
+    (deps.fsync ?? fsyncSync)(fd);
+  } finally {
+    (deps.close ?? closeSync)(fd);
   }
 }
 
@@ -111,7 +143,10 @@ function restorePriorPointerMode(
 }
 
 /** Swap one pointer while the caller holds the runtime lock. */
-export function publishActivePointer(input: PointerPublication): void {
+export function publishActivePointer(
+  input: PointerPublication,
+  platform: NodeJS.Platform = process.platform,
+): void {
   const { pointerPath, tempPath, prior } = input;
   let published = false;
   let ownedTemp = false;
@@ -125,7 +160,7 @@ export function publishActivePointer(input: PointerPublication): void {
       fsyncSync(fd);
       assertPointer(pointerPath, prior);
       // Win32 replacement needs a writable destination. The new file is already read-only.
-      if (process.platform === "win32" && prior && (prior.mode & 0o222) === 0) {
+      if (platform === "win32" && prior && (prior.mode & 0o222) === 0) {
         writablePrior = { bytes: prior.bytes, mode: prior.mode | 0o222 };
         chmodSync(pointerPath, writablePrior.mode);
       }
@@ -135,7 +170,7 @@ export function publishActivePointer(input: PointerPublication): void {
       published = true;
       // The write-capable handle still refers to the new pointer across the rename.
       fsyncSync(fd);
-      fsyncDirectory(dirname(pointerPath));
+      fsyncDirectory(dirname(pointerPath), { platform }, "publish");
     } finally {
       closeSync(fd);
     }

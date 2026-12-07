@@ -87,12 +87,16 @@ export function createSetupConsumerRuntimeInput(input: {
   readonly compiledEsm: Uint8Array;
   readonly nodeBootstrapReceipt: Uint8Array;
   readonly prior?: CommittedConsumerRuntimePrior;
+  readonly recordSchema?: import("../records/record-inventory.ts").RecordSchemaConfig;
+  readonly platform?: NodeJS.Platform;
 }): SetupConsumerRuntimeInput {
   return {
     identity: input.identity,
     admission: input.admission,
     compiled_esm: input.compiledEsm,
     node_bootstrap_receipt: input.nodeBootstrapReceipt,
+    ...(input.recordSchema ? { recordSchema: input.recordSchema } : {}),
+    ...(input.platform ? { platform: input.platform } : {}),
     ...(input.prior
       ? {
           prior_bundle: input.prior.bundle,
@@ -414,7 +418,7 @@ export async function completeConsumerRuntimeInstallation(input: {
   if (!runtimeInstall?.ok)
     throw new Error(
       runtimeInstall && !runtimeInstall.ok
-        ? runtimeInstall.reason
+        ? `${runtimeInstall.reason}${runtimeInstall.error === undefined ? "" : `:${String(runtimeInstall.error)}`}`
         : "consumer_runtime_install_failed",
     );
   const commonDir = mainWorktreeCommonDir(input.consumerRoot);

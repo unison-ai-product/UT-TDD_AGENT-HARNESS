@@ -1,3 +1,4 @@
+import type { RecordSchemaConfig } from "../records/record-inventory.ts";
 import type { ConsumerLocalRuntimeAdmission } from "./consumer-local-runtime-admission.ts";
 import type {
   ConsumerNodeRuntimeBundle,
@@ -24,6 +25,8 @@ export interface SetupConsumerRuntimeInput {
   readonly prior_attestation?: Uint8Array;
   readonly fault?: (barrier: string) => void;
   readonly verifySealedAggregate?: () => void;
+  readonly recordSchema?: RecordSchemaConfig;
+  readonly platform?: NodeJS.Platform;
 }
 
 export interface SetupConsumerRuntimeInstall {
