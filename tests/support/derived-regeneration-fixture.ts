@@ -1,3 +1,4 @@
+// biome-ignore-all lint/suspicious/noTemplateCurlyInString: GitHub Actions expressions are literal strings in workflow fixtures
 /**
  * FR-080 / AC-096 の Red 用 fixture。凍結済み L6 `derived-regeneration.md` と
  * L7 `L7-derived-regeneration-test-design.md` の固定の例 F を literal で持つ。

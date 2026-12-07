@@ -1,3 +1,4 @@
+// biome-ignore-all lint/suspicious/noTemplateCurlyInString: GitHub Actions expressions are literal strings in workflow fixtures
 /**
  * issue #2114 Red tests 3/3 (CANDIDATE-U-DERIVE-027〜029)。
  * 続き: 001〜013 は derived-regeneration-red.test.ts、014〜026 は derived-regeneration-marker-red.test.ts、
