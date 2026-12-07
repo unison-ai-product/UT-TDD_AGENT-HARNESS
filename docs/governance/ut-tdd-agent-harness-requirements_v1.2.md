@@ -1680,7 +1680,7 @@ Cursor / Google Antigravity / GitHub Copilot などは、Claude Code / Codex と
 - **検出**: CLI は `agy` (Windows では `~/.gemini/bin/agy.exe`)。既定では PATH に無いため、PATH 検索に加えて `~/.gemini/bin/agy[.exe]` を明示的に探す。不在・未ログインでも `doctor` / `status` / `gate` は fail しない (fail-open)。
 - **consumer 規約との切り分け**: Antigravity を設計 lane として運用する consumer repo の規約 (Issue ラベル `lane:antigravity`、返信は Issue comment、`AGENTS.md` / `.agents/rules`) は **consumer 側の運用規約** であり、harness の製品ルールではない。harness は adapter の検出・status 表示・安全な task 委譲までを担い、lane 名や返信経路を要件として強制しない。
 - **hybrid / review family**: Antigravity は hybrid の runtime 計数に加算しない。review family は `claude` / `codex` の 2 値のまま変更しない。Antigravity を reviewer として使うかは別 Issue (#2279) で決定するまで扱わない。
-- **実測 (2026-12-07、agy 1.5.25、TTY なし実行)**: `agy --version` / `agy --help` / `agy -p` はいずれも出力なしで、120 秒で timeout した (#2277 コメント)。このため `callable` 以上の probe は、TTY なしの非対話実行では成立しない前提で設計し、timeout 時は `detected` に留めて fail-open で扱う。
+- **実測 (2026-12-07、agy 1.5.25、TTY なし・stdin=/dev/null での実行、#2277 コメント)**: コマンドごとに、いずれも出力 0 byte・exit 124 (timeout) だった。`agy --version` は 120 秒 (再試行 20 秒)、`agy --help` / `-h` は 20 秒、`agy -p "Reply with exactly: PONG"` は 45 秒、`cmd /c agy.exe --version` は 30 秒。TTY なしの非対話実行では `callable` を確認できなかった (実測は当該環境・時点に限る)。したがって `callable` 以上の probe は timeout を前提に設計し、timeout 時は `detected` に留めて fail-open で扱う。
 
 adapter 結果は `.ut-tdd/state/tool-adapters.json` に generated state として保存する。`ut-tdd adapter list --json` は adapter name、probe_status、version、capabilities、missing、hosted_runtimes、stability (`stable` / `preview` / `experimental`)、integration_level、safe_commands を返す。
 
