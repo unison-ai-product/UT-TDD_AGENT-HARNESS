@@ -1,15 +1,29 @@
-import { readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { execFileSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
 import { parse as parseYaml } from "yaml";
 
 // PR で起動する workflow は、同じ ref の古い head の run を取り消して runner の滞留を防ぐ。
 // main では取り消さない (main の run を落とすと証跡が欠ける)。
-const WORKFLOWS_DIR = join(import.meta.dirname, "..", ".github", "workflows");
+// working tree は読まず、HEAD の git object から読む (live repo root 参照を避ける)。
+const WORKFLOWS_PREFIX = ".github/workflows/";
 const DOLLAR = "$";
 const CANCEL_EXPR = `${DOLLAR}{{ github.ref != 'refs/heads/main' }}`;
 const GROUP_EXPR = `${DOLLAR}{{ github.workflow }}-${DOLLAR}{{ github.head_ref || github.ref }}`;
 const PR_EVENTS = ["pull_request", "pull_request_target"];
+
+function listWorkflowFiles(): string[] {
+  return execFileSync("git", ["ls-tree", "--name-only", "HEAD", "--", WORKFLOWS_PREFIX], {
+    encoding: "utf8",
+  })
+    .split("\n")
+    .filter((p) => p.length > 0)
+    .map((p) => p.slice(WORKFLOWS_PREFIX.length))
+    .filter((f) => /\.ya?ml$/.test(f));
+}
+
+function readWorkflow(file: string): string {
+  return execFileSync("git", ["show", `HEAD:${WORKFLOWS_PREFIX}${file}`], { encoding: "utf8" });
+}
 
 type Workflow = { on?: unknown; concurrency?: { group?: unknown; "cancel-in-progress"?: unknown } };
 
@@ -54,9 +68,9 @@ describe("CI workflow concurrency (superseded run の取り消し)", () => {
     ).toBe(false);
   });
 
-  const files = readdirSync(WORKFLOWS_DIR).filter((f) => /\.ya?ml$/.test(f));
+  const files = listWorkflowFiles();
   const prTriggered = files.filter((f) =>
-    isPrTriggered((parseYaml(readFileSync(join(WORKFLOWS_DIR, f), "utf8")) as Workflow).on),
+    isPrTriggered((parseYaml(readWorkflow(f)) as Workflow).on),
   );
 
   it("pull_request で起動する workflow が少なくとも 1 件ある", () => {
@@ -64,7 +78,7 @@ describe("CI workflow concurrency (superseded run の取り消し)", () => {
   });
 
   it.each(prTriggered)("%s は main を取り消さない concurrency を持つ", (file) => {
-    const wf = parseYaml(readFileSync(join(WORKFLOWS_DIR, file), "utf8")) as Workflow;
+    const wf = parseYaml(readWorkflow(file)) as Workflow;
     expect(hasSafeConcurrency(wf)).toBe(true);
   });
 });
