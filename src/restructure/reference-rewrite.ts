@@ -4,6 +4,41 @@ export interface ByteRewrite {
   replacement: string | Buffer;
 }
 
+export interface RewriteMove {
+  from: string;
+  to: string;
+  kind: "file" | "dir";
+}
+
+export interface RewriteCandidate extends ByteRewrite {
+  file: string;
+  blob: string;
+  kind: string;
+  from: string;
+  text: string;
+  resolvedPath?: string;
+}
+
+export interface RewriteResolution {
+  file: string;
+  blob: string;
+  offset: number;
+  action: "keep" | "replace";
+  replacement?: string;
+}
+
+export interface PlannedRewrite {
+  file: string;
+  blob: string;
+  offset: number;
+  end: number;
+  replacement: string;
+}
+
+export type ReferenceRewritePlan =
+  | { ok: true; edits: readonly PlannedRewrite[] }
+  | { ok: false; reason: "rewrite_unresolved"; unresolved: readonly RewriteCandidate[] };
+
 export type RewriteBlobResult =
   | { ok: true; bytes: Buffer; applied: number }
   | { ok: false; reason: "rewrite_range_invalid" | "rewrite_overlap" };
@@ -40,4 +75,13 @@ export function rewriteBlob(source: Buffer, rewrites: readonly ByteRewrite[]): R
   }
   chunks.push(source.subarray(cursor));
   return { ok: true, bytes: Buffer.concat(chunks), applied: edits.length };
+}
+
+/** Red-stage placeholder: path mapping and sidecar application are not implemented yet. */
+export function planReferenceRewrites(
+  _hits: readonly RewriteCandidate[],
+  _moves: readonly RewriteMove[],
+  _resolutions: readonly RewriteResolution[],
+): ReferenceRewritePlan {
+  return { ok: false, reason: "rewrite_unresolved", unresolved: [] };
 }
