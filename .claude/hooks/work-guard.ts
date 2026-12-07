@@ -24,8 +24,9 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync } from "nod
 import { dirname, join } from "node:path";
 import { beginE4GuardReceipt } from "../../src/runtime/e4-guard-receipt.ts";
 import { runHookReadOnlyGit } from "../../src/git/hook-read-only-git.ts";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { evaluatePlacementWrites } from "../../src/placement/placement-guard.ts";
+import type { PlacementRegistryPort } from "../../src/placement/placement-registry-port.ts";
 import { resolvePlacementRegistry } from "../../src/placement/placement-registry.ts";
 import {
   evaluateWorkGuard,
@@ -133,10 +134,18 @@ const PLACEMENT_MARKER = join(repoRoot, ".ut-tdd", "state", "placement-override"
 const PLACEMENT_AUDIT = join(repoRoot, ".ut-tdd", "logs", "placement-overrides.jsonl");
 
 /** 置き場の guard (L6 placement-guard §2)。新規 file だけを評価し、override は理由つき marker (one-shot)。 */
-function evaluatePlacement(
+async function loadPlacementRegistry(): Promise<PlacementRegistryPort | undefined> {
+  // test 用の port 注入口 (hook 実行の統合テスト)。未設定なら実 registry の解決口を使う。
+  const injected = process.env.UT_TDD_PLACEMENT_REGISTRY_MODULE;
+  if (!injected) return resolvePlacementRegistry();
+  const mod = (await import(pathToFileURL(injected).href)) as { default?: PlacementRegistryPort };
+  return mod.default;
+}
+
+async function evaluatePlacement(
   targets: string[],
   sessionId: string,
-): { blocked: boolean; message: string } {
+): Promise<{ blocked: boolean; message: string }> {
   try {
     const reason = existsSync(PLACEMENT_MARKER) ? readFileSync(PLACEMENT_MARKER, "utf8") : null;
     const decision = evaluatePlacementWrites({
@@ -144,7 +153,7 @@ function evaluatePlacement(
         targetPath,
         targetExists: existsSync(join(repoRoot, targetPath)),
       })),
-      registry: resolvePlacementRegistry(),
+      registry: await loadPlacementRegistry(),
       overrideReason: reason,
     });
     if (decision.reason === "override") {
@@ -207,7 +216,7 @@ try {
     // 使用したら marker を消費 (one-shot)。残置による恒久バイパスを防ぐ。
     consumeOverrideMarker();
   }
-  const placement = evaluatePlacement(targets, input.session_id ?? "unknown");
+  const placement = await evaluatePlacement(targets, input.session_id ?? "unknown");
   const message = [blocked?.message, placement.blocked ? placement.message : ""]
     .filter(Boolean)
     .join("\n");
