@@ -85,7 +85,7 @@ describe("restructure codemod orchestration", () => {
           .trim(),
       ).toBe(result.treeOid);
       expect(git(root, ["show", `${result.commitOid}:consumer.ts`])).toEqual(
-        Buffer.from("product/parts/prompts\r\n", "utf8"),
+        Buffer.from("product/parts/prompts\n", "utf8"),
       );
       expect(git(root, ["show", `${result.commitOid}:product/parts/prompts/README.md`])).toEqual(
         templateBytes,
