@@ -43,10 +43,9 @@ function usesVitestEntrypoint(
 }
 // git client-side hook entrypoints (PLAN-L7-260 §4, PLAN-L7-424 Step 2 が想定する置き場)。
 // Core scanner logic stays in src/lint/secret-scan.ts, enforced by the two narrow git-hook rules below.
-const ALLOWED_GIT_HOOK_ENTRYPOINTS = new Set([
-  "scripts/git-hooks/pre-push",
-  "scripts/git-hooks/secret-scan-diff.ts",
-]);
+const ALLOWED_GIT_HOOK_ENTRYPOINTS = new Set(
+  ["commit-msg", "pre-push", "secret-scan-diff.ts"].map((name) => `scripts/git-hooks/${name}`),
+);
 const GIT_HOOK_SCANNER_PATH = "scripts/git-hooks/secret-scan-diff.ts";
 const GIT_HOOK_DISPATCHER_PATH = "scripts/git-hooks/pre-push";
 const CORE_FILE_PATTERN = /\.(?:ts|gitkeep)$/;
