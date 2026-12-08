@@ -11,59 +11,9 @@ export interface RepositoryReadContract {
   reason: string;
 }
 
-const CONTRACT_ROWS = `
-agent-guard-delegation-boundary:1 workflow-model-guard:1 e4-guard-consumer-observation-red:1
-asset-catalog:2 asset-drift:1 backfill-pairing:1 cited-command-existence:1 claude-version-floor:1 cli-surface:1 cli:1
-advisory-strict-gate-aging:4
-codex-hook-adapter:5 codex-hook-failure:1 coding-rules:1 context-doc-router:2 cycle-p4-verification:3 db-currency:1 db-projection-coverage:1 db-projection-ingestion:3
-dependency-drift:3 descent-obligation:3 distribution-acceptance:1 distribution-scratch-ignore:1 doctor-runtime-surface:2 doctor:25
-drive-model-passage:1 fr-roadmap-coverage:4 frontend-design-coverage:1 g10-ux-workflow:5 g8-integration-workflow:6 g9-system-workflow:7
-erasable-syntax:1 gate-static:10 import-specifier:2 l6-completion:2 l6-fr-coverage:2 mode-catalog:2 model-id-ssot:1 model-id-ssot-drift:1 module-drift:2 oracle-test-trace:13
-projection-writer:9 proposal-document-coverage:2 readability:5 relation-graph-loader:1 support/plan-mechanism-retirement-s3-migration.ts:1
-release-artifact-resolver:1 release-consumer-skills:4
-right-lung-doc-governance:1 rule-drift:4 runtime-hook-entrypoints:1
-review-live-cli:4
-review-delegation-root:1
-runtime-portability:2 screen-impl-pair-freeze:1 setup-bun-removal:2 ban-lint-detection-power:3 bun-permanent-ban:14 self-pair-normative-guard:1 setup:8 skill-assignment:1 state-db:1
-sub-doc-catalog-drift:5 sub-doc-section-structure:1 telemetry-closure:1 test-design-naming:1 toolchain-pin:1 tracked-canonical:1
-vmodel-contract-compiler:1 vmodel-source-assets:1 work-guard:1 workspace-roots:3 write-encoding-guard:1
-vmodel-consumer-lint:1
-release-consumer-gates:15
-consumer-g14-static:3
-consumer-g1-screen-namespace:1
-vitest-assertion-required:1 doctor-test-repository-isolation:1 persistent-db-cleanup-contract:1 memory-clean-cut-removal:1 memory-legacy-archive:1 memory-clean-cut-non-read:1 memory-curation-ledger:1
-secret-scan-diff:1
-feedback-log:2
-github-repository-policy:3 consumer-ci-guard-red:1 consumer-ci-push-merge-control:1
-gate-run-publish-candidate:3 gate-run-stderr-candidate:1 gate-run-publish-boundary-red:1 gate-run-publish-cli-red:1 gate-run-evidence-diagnostics-red:1 github-ci-policy:1 github-ci-node-version-file:1
-node-self-host-bootstrap:1 node-slice-admission:3
-global-setup.ts:1 support/workspace-roots.ts:3
-global-setup-fence:1 vitest-snapshot-runner:3 snapshot-runner-argv-candidates:2
-hook-native-launcher:1 claude-memory-terminal-gc:1 release-version-identity:2 windows-ci-single-snapshot:2 windows-ci-shard-red:1 pack-authoring-template-scope:3
-profile/tracked-loader:2
-disposition/git-authoring-provenance:3 disposition/projection:6 disposition/tracked-target-registry:2
-  forward-escape-issue-contract:2
-  pack-consumer-runtime-release:2 release-version-identity-red:1 support/pack-runtime-installer-fixture.ts:1 release-consumer-vmodel-template:1
-  release-consumer-setup-artifacts:1
-  pack-internal-canary-boundary:1 support/pack-internal-canary.ts:1
-  pack-build-inputs-wiring:2 pack-canary-acceptance:2 at-canary-upgrade-005b:1 pack-canary-issue-design:1 claude-version-doctor-fence:2 claude-version-probe:1 pack-publication-audit-wiring:1 autofix-write-hook:1 autofix.test.ts:1
-  `;
-
-const repositoryReadContracts: Record<string, RepositoryReadContract> = Object.fromEntries(
-  CONTRACT_ROWS.trim()
-    .split(/\s+/)
-    .map((row) => {
-      const [name, calls] = row.split(":");
-      return [
-        `tests/${name.endsWith(".ts") ? name : `${name}.test.ts`}`,
-        {
-          mode: "isolated_fixture",
-          calls: Number(calls),
-          reason: "repository contract read is isolated in the writable execution snapshot",
-        },
-      ];
-    }),
-);
+// 台帳 (#2283): sourceから導出できない情報 (固有の理由・件数の限定・mode混在の根拠) を持つ行だけを置く。
+// 単一modeの定型read (isolated_fixture / head_snapshot) は性質検査が導出するため登録しない。
+const repositoryReadContracts: Record<string, RepositoryReadContract> = {};
 
 repositoryReadContracts["tests/impl-plan-trace.test.ts"] = {
   mode_calls: { head_snapshot: 1, isolated_fixture: 1 },
@@ -100,20 +50,6 @@ repositoryReadContracts["tests/design-root.test.ts"] = {
   calls: 1,
   reason: "missing consumer roots preserve the immutable HEAD gate definition fallback bytes",
 };
-
-const HEAD_SNAPSHOT_ROWS = `restructure-reference-scan.test.ts:1 restructure-reference-codemod.test.ts:1 hosted-pack-source-trailer-preflight-red.test.ts:1 hosted-pack-source-preflight-trial.test.ts:1 e4-guard-source-observation-red.test.ts:1 support/e4-guard-observation.ts:1
-autofix-ci-wiring.test.ts:1 github-pr-trace.test.ts:1 model-id-ssot-drift.test.ts:1 model-id-ssot.test.ts:1 consumer-ci-workflow-red.test.ts:1 consumer-g3-trace-red.test.ts:1 gate-run-coverage-stat-retirement.test.ts:1 gate-run-bootstrap-hook-budget.test.ts:1 consumer-doctor-cli-test-budget.test.ts:1 pack-sessionstart-timeout.test.ts:2 hook-timeout-budget.test.ts:1 github-ci-static-permissions.test.ts:1 consumer-generated-instructions-red.test.ts:1 acceptance-human-step-red.test.ts:1 support/derived-regeneration-fixture.ts:2 derived-regeneration-ci-real-repo.test.ts:1 support/roadmap-next-red-harness.ts:1 support/human-free-acceptance-fixtures.ts:2 support/roadmap-canonical-fixtures.ts:1 ci-unit-reports-green.test.ts:2
-record-schema-real-registry.test.ts:1 doctor-source-preflight-profile.test.ts:2 setup-project-identity-bootstrap.test.ts:2 plan-mechanism-retirement.test.ts:1 sub-doc-schema-integrity.test.ts:3 disposition/issue-only-projection.test.ts:1 zero-trust-download-integration.test.ts:2 plan-mechanism-retirement-acceptance.test.ts:1 gh-command-source-inventory.test.ts:1 support/hosted-pack-direct-entry.ts:1 at-canary-upgrade-005.test.ts:1 at-canary-upgrade-005-readback-red.test.ts:1 release-upgrade-ci-red.test.ts:1 release-upgrade-pin-red.test.ts:1
-`;
-
-for (const [name, calls] of HEAD_SNAPSHOT_ROWS.trim()
-  .split(/\s+/)
-  .map((row) => row.split(":")))
-  repositoryReadContracts[`tests/${name}`] = {
-    mode: "head_snapshot",
-    calls: Number(calls),
-    reason: "repository contract read is fixed to detached HEAD",
-  };
 
 repositoryReadContracts["tests/disposition/projection.test.ts"] = {
   mode_calls: { head_snapshot: 1 },
@@ -413,14 +349,17 @@ function isDirectRepositoryRead(
 function inspectSource(
   path: string,
   source: string,
-): { modeCalls: Record<RepositoryReadMode, number>; forbidden: boolean } {
+): { modeCalls: Record<RepositoryReadMode, number>; forbidden: boolean; unclassified: number } {
   const file = ts.createSourceFile(path, source, ts.ScriptTarget.ES2022, true, ts.ScriptKind.TS);
   const readAliases = new Map<string, string>();
   const writeAliases = new Map<string, string>();
   const pathAliases = new Map<string, string>();
   const processAliases = new Set<string>(["process"]);
+  const envAliases = new Set<string>();
+  const declared = new Set<string>();
   const headFunctionAliases = new Set<string>(["headSnapshotRoot"]);
   const headRootAliases = new Set<string>();
+  let liveEnvBinding = false;
   const containsKnownHead = (node: ts.Node): boolean => {
     if (ts.isIdentifier(node) && headRootAliases.has(node.text)) return true;
     if (
@@ -435,7 +374,45 @@ function inspectSource(
     });
     return found;
   };
+  const isEnvReference = (node: ts.Expression): boolean =>
+    (ts.isIdentifier(node) && envAliases.has(node.text)) ||
+    (ts.isPropertyAccessExpression(node) &&
+      node.name.text === "env" &&
+      (isProcessReference(node.expression) ||
+        (ts.isIdentifier(node.expression) && processAliases.has(node.expression.text))));
   const collect = (node: ts.Node): void => {
+    if ((ts.isFunctionDeclaration(node) || ts.isClassDeclaration(node)) && node.name)
+      declared.add(node.name.text);
+    if (ts.isParameter(node) || ts.isVariableDeclaration(node) || ts.isBindingElement(node)) {
+      const names: ts.Node[] = [node.name];
+      while (names.length > 0) {
+        const name = names.pop();
+        if (!name) break;
+        if (ts.isIdentifier(name)) declared.add(name.text);
+        else if (ts.isObjectBindingPattern(name) || ts.isArrayBindingPattern(name))
+          for (const element of name.elements)
+            if (ts.isBindingElement(element)) names.push(element.name);
+      }
+    }
+    if (ts.isImportSpecifier(node) || ts.isNamespaceImport(node) || ts.isImportClause(node))
+      if (node.name) declared.add(node.name.text);
+    if (
+      ts.isVariableDeclaration(node) &&
+      ts.isObjectBindingPattern(node.name) &&
+      node.initializer &&
+      isEnvReference(node.initializer)
+    )
+      for (const element of node.name.elements) {
+        const key = element.propertyName?.getText(file) ?? element.name.getText(file);
+        if (["INIT_CWD", "PWD"].includes(key)) liveEnvBinding = true;
+      }
+    if (
+      ts.isVariableDeclaration(node) &&
+      ts.isIdentifier(node.name) &&
+      node.initializer &&
+      isEnvReference(node.initializer)
+    )
+      envAliases.add(node.name.text);
     if (
       ts.isImportDeclaration(node) &&
       node.importClause?.namedBindings &&
@@ -546,7 +523,29 @@ function inspectSource(
     head_snapshot: 0,
     isolated_fixture: 0,
   };
-  let forbidden = false;
+  let forbidden = liveEnvBinding;
+  let unclassified = 0;
+  const NON_PATH_GLOBALS = new Set([
+    "process",
+    "globalThis",
+    "Bun",
+    "require",
+    "undefined",
+    "__dirname",
+  ]);
+  // 解決できない自由変数 (宣言の無い識別子) をpath引数に持つread sinkは分類できない。
+  const hasUndeclaredIdentifier = (node: ts.Node): boolean => {
+    if (ts.isIdentifier(node)) return !declared.has(node.text) && !NON_PATH_GLOBALS.has(node.text);
+    if (ts.isCallExpression(node))
+      return node.arguments.some((argument) => hasUndeclaredIdentifier(argument));
+    if (ts.isPropertyAccessExpression(node)) return hasUndeclaredIdentifier(node.expression);
+    if (ts.isPropertyAssignment(node)) return hasUndeclaredIdentifier(node.initializer);
+    let found = false;
+    ts.forEachChild(node, (child) => {
+      if (hasUndeclaredIdentifier(child)) found = true;
+    });
+    return found;
+  };
   const visit = (node: ts.Node): void => {
     if (ts.isIdentifier(node) && node.text === "__dirname") forbidden = true;
     if (
@@ -589,6 +588,29 @@ function inspectSource(
       modeCalls.head_snapshot += 1;
     if (ts.isCallExpression(node) && isDirectRepositoryRead(node, readAliases, pathAliases))
       modeCalls.isolated_fixture += 1;
+    if (ts.isCallExpression(node)) {
+      const rawName = memberName(node.expression);
+      const readName = rawName ? (readAliases.get(rawName) ?? rawName) : null;
+      const first = node.arguments[0];
+      if (
+        readName &&
+        REPOSITORY_READ_APIS.has(readName) &&
+        first &&
+        staticPath(first, pathAliases) === null &&
+        hasUndeclaredIdentifier(first)
+      )
+        unclassified += 1;
+    }
+    if (
+      (ts.isPropertyAccessExpression(node) &&
+        ["INIT_CWD", "PWD"].includes(node.name.text) &&
+        isEnvReference(node.expression)) ||
+      (ts.isElementAccessExpression(node) &&
+        ts.isStringLiteralLike(node.argumentExpression) &&
+        ["INIT_CWD", "PWD"].includes(node.argumentExpression.text) &&
+        isEnvReference(node.expression))
+    )
+      forbidden = true;
     if (ts.isCallExpression(node)) {
       const writeName = writeApiName(node, writeAliases);
       const targetArgs = writeName
@@ -644,7 +666,7 @@ function inspectSource(
     ts.forEachChild(node, visit);
   };
   visit(file);
-  return { modeCalls, forbidden };
+  return { modeCalls, forbidden, unclassified };
 }
 
 export function analyzeTestRepositoryIsolation(input: {
@@ -653,37 +675,47 @@ export function analyzeTestRepositoryIsolation(input: {
 }): LintResult {
   const contracts = input.contracts ?? REPOSITORY_READ_CONTRACTS;
   const actual = new Map<string, Record<RepositoryReadMode, number>>();
-  const forbidden: string[] = [];
+  const violations: string[] = [];
   for (const file of input.files) {
     const path = file.path.replaceAll("\\", "/");
     const inspected = inspectSource(path, file.source);
-    if (inspected.forbidden) {
-      forbidden.push(`forbidden-live-root-source:${path}`);
-    }
+    if (inspected.forbidden) violations.push(`forbidden-live-root-source:${path}`);
+    if (inspected.unclassified > 0) violations.push(`unclassified-read:${path}`);
     const calls = inspected.modeCalls.head_snapshot + inspected.modeCalls.isolated_fixture;
     if (calls > 0) actual.set(path, inspected.modeCalls);
   }
-  const violations: string[] = [...forbidden];
   for (const [path, modeCalls] of actual) {
     const contract = contracts[path];
-    const calls = modeCalls.head_snapshot + modeCalls.isolated_fixture;
-    if (!contract) violations.push(`unclassified:${path}:repository-read=${calls}`);
-    else {
-      const expected =
-        contract.mode_calls ??
-        (contract.mode && contract.calls !== undefined ? { [contract.mode]: contract.calls } : {});
-      for (const mode of ["head_snapshot", "isolated_fixture"] as const) {
-        const expectedCalls = expected[mode] ?? 0;
-        if (expectedCalls !== modeCalls[mode])
-          violations.push(
-            `callsite-drift:${path}:${mode}:expected=${expectedCalls}:actual=${modeCalls[mode]}`,
-          );
-      }
+    if (!contract) {
+      // P1/P3: 台帳行が無くても単一modeなら許す。2 modeの混在だけは根拠 (台帳行) を要求する。
+      if (modeCalls.head_snapshot > 0 && modeCalls.isolated_fixture > 0)
+        violations.push(`mixed-mode-undeclared:${path}`);
+      continue;
+    }
+    const expected =
+      contract.mode_calls ??
+      (contract.mode && contract.calls !== undefined ? { [contract.mode]: contract.calls } : {});
+    for (const mode of ["head_snapshot", "isolated_fixture"] as const) {
+      const expectedCalls = expected[mode] ?? 0;
+      if (expectedCalls !== modeCalls[mode])
+        violations.push(
+          `callsite-drift:${path}:${mode}:expected=${expectedCalls}:actual=${modeCalls[mode]}`,
+        );
     }
   }
   for (const path of Object.keys(contracts)) {
     if (!actual.has(path)) violations.push(`stale-contract:${path}`);
   }
+  const seenReasons = new Set<string>();
+  for (const contract of Object.values(contracts)) {
+    if (seenReasons.has(contract.reason)) {
+      const violation = `duplicate-reason:${contract.reason}`;
+      if (!violations.includes(violation)) violations.push(violation);
+    }
+    seenReasons.add(contract.reason);
+  }
+  // P5: 何も分類できない入力は空の緑にしない。
+  if (input.files.length > 0 && actual.size === 0) violations.push("no-classified-file");
   return violations.length === 0
     ? {
         ok: true,
