@@ -76,7 +76,7 @@ function parsedPins(text: string): RestructureMovePin[] | null {
   return PIN_API.allowedRestructurePins(text);
 }
 
-describe("issue #2344 U-DPROT-041 L6 static pin table and pure parser", () => {
+describe("issue #2344 L6 static pin table and pure parser", () => {
   it.fails("CANDIDATE-U-DPROT-041: actual L6 snapshot has zero rows and null production pin", () => {
     const actualL6 = l6Snapshot();
     expect(PIN_API.RESTRUCTURE_MOVE_PIN).toBeNull();
