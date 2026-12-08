@@ -4,11 +4,13 @@ layer: L7
 executed_at_layer: L7
 artifact_type: test_design
 pair_artifact: docs/design/harness/L6-function-design/hook-git-optional-locks.md
-status: draft
+status: confirmed
 issue: 1909
 ---
 
 # hook の Git optional lock テスト設計
+
+> pair-freeze 済み (HGIT-007 の契約変更、#2410 の r2 PASS)。
 
 [対になる L6](../../design/harness/L6-function-design/hook-git-optional-locks.md) の Git 起動境界を検証する。Git の代替実装だけで work-guard の判定を立証せず、実 Git を使う。
 

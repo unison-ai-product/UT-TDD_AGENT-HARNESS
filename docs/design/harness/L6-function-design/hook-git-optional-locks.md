@@ -2,7 +2,7 @@
 title: "hook の Git 読み取りと optional lock"
 layer: L6
 artifact_type: design_doc
-status: draft
+status: confirmed
 sub_doc: function-spec
 artifact_role: topic_hook_git_optional_locks
 pair_artifact: docs/test-design/harness/L7-hook-git-optional-locks-test-design.md
@@ -10,6 +10,8 @@ issue: 1909
 ---
 
 # hook の Git 読み取りと optional lock
+
+> pair-freeze 済み (HGIT-007 の契約変更、#2410 の r2 PASS)。
 
 ## 製品契約
 
