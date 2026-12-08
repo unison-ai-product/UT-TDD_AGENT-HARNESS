@@ -5,6 +5,7 @@ import { checkDocSplit } from "../lint/doc-split-inputs.ts";
 import { checkErasableSyntax } from "../lint/erasable-syntax.ts";
 import { checkImportSpecifiers } from "../lint/import-specifier.ts";
 import type { LintResult } from "../lint/lint-result.ts";
+import { checkTestRepositoryIsolation } from "./analyze-test-repository-isolation.ts";
 import { checkClaudeVersionFloor } from "./claude-version-floor-check.ts";
 import {
   checkAgentContractDetection,
@@ -92,7 +93,6 @@ import {
   checkOracleTestTrace,
   checkTrackedCanonical,
 } from "./source-trace.ts";
-import { checkTestRepositoryIsolation } from "./test-repository-isolation.ts";
 import { checkToolchainPin } from "./toolchain.ts";
 import { checkWindowsHide } from "./windows-hide.ts";
 import {

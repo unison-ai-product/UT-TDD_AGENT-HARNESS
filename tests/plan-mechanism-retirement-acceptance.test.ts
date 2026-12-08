@@ -149,7 +149,7 @@ describe("CANDIDATE-U-PLANRET-008 登録の無い PLAN 表の保全", () => {
     expect(r.after.plan_registry?.rows).toBe(3);
     expect(r.after.schedule_entries?.rows).toBe(2);
     expect(r.second.tables).toEqual(expect.arrayContaining(["plan_registry", "schedule_entries"]));
-  });
+  }, 120_000); // 3.2s measured on main (run 48010752287, Windows); 60s stall on Windows shard run 48012363409, #1379
   for (const table of ["plan_registry", "schedule_entries"]) {
     it(`CANDIDATE-U-PLANRET-008 rowCounts に ${table} が出ない`, () => {
       expect(Object.keys(rowCounts(runScenario008().db))).not.toContain(table);
