@@ -150,9 +150,18 @@ function recordOutcome(input: {
       result_sha256: resultSha,
       environments,
     };
+  if (input.result.rerun_diff !== 0)
+    return {
+      exit: 3,
+      classification: "nondeterministic",
+      ok: false,
+      missing: [],
+      result: input.result,
+      result_sha256: resultSha,
+      environments,
+    };
   const anyFailure =
     !input.result.match ||
-    input.result.rerun_diff !== 0 ||
     Object.values(independent).includes("fail") ||
     Object.values(rp).includes("fail");
   const uniqueEnvironments = new Set(

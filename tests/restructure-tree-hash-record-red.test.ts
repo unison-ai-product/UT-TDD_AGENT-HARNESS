@@ -135,8 +135,9 @@ describe("restructure tree hash: claim scope and record (Red)", () => {
           result: { rerun_expected_tree: "f".repeat(40), rerun_diff: 1 },
         });
         const rerunOut = build(t, s, { result: rerun.result });
-        t.expect(rerunOut.exit, "consistent different-hash rerun is recorded").toBe(0);
-        t.expect(rerunOut.record?.verdict, "rerun_diff 1").toBe("failure");
+        t.expect(rerunOut.exit, "consistent different-hash rerun is nondeterministic").toBe(3);
+        t.expect(rerunOut.classification).toBe("nondeterministic");
+        t.expect(rerunOut.record).toBeUndefined();
         const inconsistentRerun = fakeRun(s, {
           result: { rerun_expected_tree: "f".repeat(40), rerun_diff: 0 },
         });
