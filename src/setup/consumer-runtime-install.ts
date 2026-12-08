@@ -1,5 +1,9 @@
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { basename, dirname, resolve } from "node:path";
+import {
+  ensureReplayRecordSchemaSnapshot,
+  type RecordSchemaConfig,
+} from "../records/record-inventory.ts";
 import { parseNodeBootstrapReceiptBytes } from "../runtime/node-bootstrap.ts";
 import {
   admitConsumerLocalRuntime,
@@ -20,14 +24,55 @@ import type {
   SetupConsumerRuntimeInput,
   SetupResult,
 } from "./consumer-runtime-contracts.ts";
+import { consumerRuntimeInstallFailure } from "./consumer-runtime-failure.ts";
 import type { verifyConsumerRuntimeReleaseAssets } from "./consumer-runtime-release.ts";
 import type { ConsumerRuntimePin } from "./consumer-worktree-runtime.ts";
 import { cacheConsumerRuntimeRelease, mainWorktreeCommonDir } from "./consumer-worktree-runtime.ts";
 import { isConsumerRuntimeReleaseTag } from "./package-semver.ts";
 import type { ReleaseChannelAttestation } from "./release-channel-adapter.ts";
 
+export { consumerRuntimeInstallFailure } from "./consumer-runtime-failure.ts";
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+export function ensureConsumerRuntimeReplaySchema(input: {
+  readonly runtimeRoot: string;
+  readonly generationId: string;
+  readonly operationId: string;
+  readonly recordSchema?: RecordSchemaConfig;
+  readonly platform?: NodeJS.Platform;
+}): void {
+  ensureReplayRecordSchemaSnapshot({
+    runtimeRoot: input.runtimeRoot,
+    generationId: input.generationId,
+    operationId: input.operationId,
+    config: input.recordSchema,
+    platform: input.platform,
+  });
+}
+
+export function ensureConsumerRuntimeReplayForSetup(
+  setup: Pick<SetupConsumerRuntimeInput, "recordSchema" | "platform">,
+  runtime: {
+    readonly runtimeRoot: string;
+    readonly generationId: string;
+    readonly operationId: string;
+  },
+): void {
+  ensureConsumerRuntimeReplaySchema({
+    ...recordSchemaOptions(setup),
+    runtimeRoot: runtime.runtimeRoot,
+    generationId: runtime.generationId,
+    operationId: runtime.operationId,
+  });
+}
+
+export function recordSchemaOptions(
+  input: Pick<SetupConsumerRuntimeInput, "recordSchema" | "platform">,
+) {
+  return { recordSchema: input.recordSchema, platform: input.platform };
 }
 
 export function consumerReleaseAttestation(
@@ -88,12 +133,16 @@ export function createSetupConsumerRuntimeInput(input: {
   readonly compiledEsm: Uint8Array;
   readonly nodeBootstrapReceipt: Uint8Array;
   readonly prior?: CommittedConsumerRuntimePrior;
+  readonly recordSchema?: import("../records/record-inventory.ts").RecordSchemaConfig;
+  readonly platform?: NodeJS.Platform;
 }): SetupConsumerRuntimeInput {
   return {
     identity: input.identity,
     admission: input.admission,
     compiled_esm: input.compiledEsm,
     node_bootstrap_receipt: input.nodeBootstrapReceipt,
+    ...(input.recordSchema ? { recordSchema: input.recordSchema } : {}),
+    ...(input.platform ? { platform: input.platform } : {}),
     ...(input.prior
       ? {
           prior_bundle: input.prior.bundle,
@@ -416,11 +465,9 @@ export async function completeConsumerRuntimeInstallation(input: {
   const setup = await input.setup();
   const runtimeInstall = setup.consumerRuntime?.result;
   if (!runtimeInstall?.ok)
-    throw new Error(
-      runtimeInstall && !runtimeInstall.ok
-        ? runtimeInstall.reason
-        : "consumer_runtime_install_failed",
-    );
+    throw runtimeInstall && !runtimeInstall.ok
+      ? consumerRuntimeInstallFailure(runtimeInstall)
+      : new Error("consumer_runtime_install_failed");
   const commonDir = mainWorktreeCommonDir(input.consumerRoot);
   if (!commonDir) return { status: "installed", setup };
   const cache = cacheConsumerRuntimeRelease({
