@@ -16,7 +16,7 @@ issue: 2074
 
 対になる設計文書は `docs/design/harness/L6-function-design/autofix-before-fail.md` (未実装の目標契約)。本書はその §3 境界、§4 処理、§5 結果、§8 配線を検証する oracle を定義する。UTV4-AC-100 の (a) を `001`〜`003`、(b) を `004`、`005` が直接判定する (Red の test はこの 5 件から書く)。
 
-候補 ID `CANDIDATE-U-AUTOFIX-001`〜`031` を宣言する (`029`〜`031` は L6 §8.1 の hook 有効化と commit-msg)。oracle ファミリ ID `U-AUTOFIX` は `git grep U-AUTOFIX` で未使用を確認済み。正式 ID への昇格は zero-trust-download-lint の L6 §7 と同じ三段階。
+候補 ID `CANDIDATE-U-AUTOFIX-001`〜`032` を宣言する (`029`〜`031` は L6 §8.1 の hook 有効化と commit-msg)。`032` は非 ASCII (U+26A0 `⚠`) を含む format-only の変更が、整形のみとして計画され文字が保たれることの oracle である (L6 §4 の literal は変更しない)。oracle ファミリ ID `U-AUTOFIX` は `git grep U-AUTOFIX` で未使用を確認済み。正式 ID への昇格は zero-trust-download-lint の L6 §7 と同じ三段階。
 
 ## 2. fixture
 
