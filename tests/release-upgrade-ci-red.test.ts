@@ -21,6 +21,7 @@ type Job = {
   name?: string;
   "runs-on"?: unknown;
   if?: string;
+  needs?: string | string[];
   strategy?: { matrix?: Record<string, unknown> };
   permissions?: Record<string, string> | string;
   steps?: Step[];
@@ -70,6 +71,13 @@ function excludedOs(job: Job): string[] {
 
 /** 実行を制限しない条件 (常に真) だけを許す。 */
 const ALWAYS_RUNS = new Set(["true", "always()", "!cancelled()"]);
+/** L6 §5.3 (#2321): 前段 job の判定だけで省く形。これ以外の条件は conditional として落とす。 */
+const SCOPE_JOB = "release-upgrade-scope";
+const SCOPE_CONDITION = `needs.${SCOPE_JOB}.outputs.run == 'true'`;
+
+function needsOf(job: Job): string[] {
+  return job.needs === undefined ? [] : Array.isArray(job.needs) ? job.needs : [job.needs];
+}
 
 function normalizeCondition(condition: unknown): string {
   return String(condition)
@@ -99,8 +107,10 @@ function structureFindings(text: string): string[] {
   if (!systems.includes("ubuntu-latest")) findings.push("no ubuntu-latest");
   if (!systems.includes("windows-latest")) findings.push("no windows-latest");
   for (const os of excludedOs(job)) findings.push(`matrix excludes ${os}`);
-  if (job.if !== undefined && !ALWAYS_RUNS.has(normalizeCondition(job.if))) {
-    findings.push("release-upgrade job is conditional");
+  if (job.if !== undefined) {
+    const condition = normalizeCondition(job.if);
+    const scoped = condition === SCOPE_CONDITION && needsOf(job).includes(SCOPE_JOB);
+    if (!ALWAYS_RUNS.has(condition) && !scoped) findings.push("release-upgrade job is conditional");
   }
   const on = triggers(workflow);
   for (const name of ["pull_request", "push", "workflow_dispatch"]) {
@@ -230,6 +240,19 @@ describe("issue #2169 precondition: the checks themselves are sound (independent
       "    if: github.event_name == 'push'\n    strategy:",
     );
     expect(structureFindings(conditional)).toContain("release-upgrade job is conditional");
+    // #2321: 前段 job の判定に別の条件を足す・needs を欠く形も conditional として落とす。
+    for (const [needs, condition] of [
+      [SCOPE_JOB, `${SCOPE_CONDITION} && github.event_name == 'push'`],
+      [SCOPE_JOB, "needs.release-upgrade-scope.outputs.run != 'false'"],
+      [null, SCOPE_CONDITION],
+    ] as const) {
+      const needsLine = needs ? `    needs: ${needs}\n` : "";
+      const withScope = GOOD_WORKFLOW.replace(
+        "    strategy:",
+        `${needsLine}    if: ${DOLLAR}{{ ${condition} }}\n    strategy:`,
+      );
+      expect(structureFindings(withScope)).toContain("release-upgrade job is conditional");
+    }
     const noDispatch = GOOD_WORKFLOW.replace("  workflow_dispatch:\n", "");
     expect(structureFindings(noDispatch)).toContain("no trigger workflow_dispatch");
     for (const publish of [
@@ -301,6 +324,11 @@ describe("issue #2169 precondition: the checks themselves are sound (independent
       const withIf = GOOD_WORKFLOW.replace("    strategy:", `    if: ${condition}\n    strategy:`);
       expect(structureFindings(withIf)).toEqual([]);
     }
+    const scoped = GOOD_WORKFLOW.replace(
+      "    strategy:",
+      `    needs: [${SCOPE_JOB}]\n    if: ${DOLLAR}{{ ${SCOPE_CONDITION} }}\n    strategy:`,
+    );
+    expect(structureFindings(scoped)).toEqual([]);
   });
 
   it("harness-check.yml is a separate workflow and has no release-upgrade job", () => {
