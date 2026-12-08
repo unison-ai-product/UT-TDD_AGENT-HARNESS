@@ -110,7 +110,7 @@ describe("issue #2344 main-advance and move-boundary Red candidates", () => {
     }
   }, 120_000); // Builds and inspects a real multi-commit Git fixture on Windows.
 
-  it.fails("CANDIDATE-U-DPROT-044(a): 移動後の protected constant が通常 PR を止める", async () => {
+  it("CANDIDATE-U-DPROT-044(a): 移動後の protected constant が通常 PR を止める", async () => {
     const scenario = makePostMoveOrdinaryScenario();
     const { fixture, base, head } = scenario;
     try {
@@ -135,7 +135,7 @@ describe("issue #2344 main-advance and move-boundary Red candidates", () => {
     } finally {
       removeTestTree(fixture.root);
     }
-  });
+  }, 120_000); // Builds and evaluates a real multi-commit Git fixture on Windows.
 
   it.fails("CANDIDATE-U-DPROT-044(b): merge 後に残る pin は二度目を止める", async () => {
     const scenario = makePostMoveOrdinaryScenario();
