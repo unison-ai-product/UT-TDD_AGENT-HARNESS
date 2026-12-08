@@ -14,7 +14,7 @@ const expectedLaunches = [
   "src/cli.ts:fetchRulesetsViaGh",
   "src/cli/review-live.ts:validateLiveReviewSubject",
   "src/cli/review-live.ts:publishLiveReviewReceipt",
-  "src/setup/index.ts:nodeGh",
+  "src/setup/node-setup-deps.ts:nodeGh",
   "src/feedback/review-custody-runner.ts:processEnvironment.runGh",
   "src/feedback/adapters/gh-attestation-verifier.ts:createGhAttestationVerifier",
   "src/feedback/post-merge-backstop.ts:defaultFetchMergedPrPage",
