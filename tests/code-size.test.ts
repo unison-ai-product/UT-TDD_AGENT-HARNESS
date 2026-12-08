@@ -7,11 +7,11 @@ import {
   type CodeSizeResult,
   type CodeSizeSource,
   classifyCodeFile,
-  codeSizeMessages,
   measureCodeFile,
   parseCodeSizeBaseline,
   shrinkCodeSizeBaseline,
 } from "../src/lint/code-size.ts";
+import { codeSizeMessages } from "../src/lint/code-size-messages.ts";
 
 const source = (path: string, text: string): CodeSizeSource => ({ path, text });
 const lines = (count: number) => "const a = 1;\n".repeat(count);
@@ -50,13 +50,22 @@ describe("code size gate candidate oracles", () => {
       "src/gone.ts": row(900),
     };
     const result = shrinkCodeSizeBaseline({
-      sources: [codeFile("src/a.ts", 850), codeFile("src/b.ts", 300, 12), codeFile("src/c.ts", 300), codeFile("src/d.ts", 900)],
+      sources: [
+        codeFile("src/a.ts", 850),
+        codeFile("src/b.ts", 300, 12),
+        codeFile("src/c.ts", 300),
+        codeFile("src/d.ts", 900),
+      ],
       baseline,
       previousBaseline: null,
       mergeBaseMeasures: null,
       renames: [],
     });
-    expect(result.baseline).toEqual({ "src/a.ts": row(850), "src/b.ts": row(null, 12), "src/d.ts": row(900) });
+    expect(result.baseline).toEqual({
+      "src/a.ts": row(850),
+      "src/b.ts": row(null, 12),
+      "src/d.ts": row(900),
+    });
     expect(result.changes).toEqual([
       { path: "src/a.ts", kind: "shrunk" },
       { path: "src/b.ts", kind: "shrunk" },
@@ -64,7 +73,12 @@ describe("code size gate candidate oracles", () => {
       { path: "src/gone.ts", kind: "removed" },
     ]);
     const checked = analyzeCodeSize({
-      sources: [codeFile("src/a.ts", 850), codeFile("src/b.ts", 300, 12), codeFile("src/c.ts", 300), codeFile("src/d.ts", 900)],
+      sources: [
+        codeFile("src/a.ts", 850),
+        codeFile("src/b.ts", 300, 12),
+        codeFile("src/c.ts", 300),
+        codeFile("src/d.ts", 900),
+      ],
       baseline: result.baseline,
       previousBaseline: null,
       mergeBaseMeasures: null,
@@ -93,8 +107,20 @@ describe("code size gate candidate oracles", () => {
       mergeBaseMeasures: null,
       renames: [{ from: "src/big.ts", to: "src/sub/big.ts" }],
     });
-    expect(result.baseline).toEqual({ "src/a.ts": row(900), "src/b.ts": row(null), "src/big.ts": row(900), "src/c.ts": row(900) });
-    expect(result.untouched).toEqual(["src/a.ts", "src/b.ts", "src/big.ts", "src/c.ts", "src/new.ts", "src/sub/big.ts"]);
+    expect(result.baseline).toEqual({
+      "src/a.ts": row(900),
+      "src/b.ts": row(null),
+      "src/big.ts": row(900),
+      "src/c.ts": row(900),
+    });
+    expect(result.untouched).toEqual([
+      "src/a.ts",
+      "src/b.ts",
+      "src/big.ts",
+      "src/c.ts",
+      "src/new.ts",
+      "src/sub/big.ts",
+    ]);
   });
 
   it("CANDIDATE-U-CODESIZE-022: is deterministic, idempotent, and parseable", () => {
@@ -121,7 +147,7 @@ describe("code size gate candidate oracles", () => {
     const input = {
       sources: [codeFile("src/a.ts", 850)],
       baseline: { "src/a.ts": row(900) },
-      previousBaseline: null,
+      previousBaseline: { "src/a.ts": row(900) },
       mergeBaseMeasures: null,
       renames: [],
     };
