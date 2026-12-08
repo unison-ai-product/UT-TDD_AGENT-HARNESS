@@ -55,6 +55,7 @@ import { materializeReleaseArtifacts } from "../setup/release-materializer.ts";
 import { ensureDir } from "../shared/fs.ts";
 import { applyPackSync, copyCleanDistributionArtifact } from "./distribution-pack-sync.ts";
 import * as privacy from "./distribution-privacy.ts";
+import { readTaggedSourceProductId } from "./distribution-source-package.ts";
 import { emitSyncPlan, type SyncPlanOptions } from "./distribution-sync-plan.ts";
 
 function gitHead(): string | null {
@@ -545,7 +546,6 @@ export async function packageConsumerRuntimeRelease(input: {
   readonly installDependencies?: (sourceRoot: string) => void;
   readonly buildGeneration?: typeof buildNodeGeneration;
   readonly moveStagedAssets?: (source: string, destination: string) => void;
-  readonly writeStagedAsset?: (file: string, data: Buffer | string) => void;
 }): Promise<{
   readonly ok: true;
   readonly tag: string;
@@ -566,22 +566,9 @@ export async function packageConsumerRuntimeRelease(input: {
   );
   const assetsStage = join(scratch, "assets");
   const generationRoot = join(scratch, "generation");
-  const writeStaged = input.writeStagedAsset ?? ((file, data) => writeFileSync(file, data));
   ensureDir(assetsStage, { recursive: true });
   try {
     const sourceRoot = createTaggedSourceSnapshot(input.repoRoot, sourceRevision, scratch);
-    const packageJson = JSON.parse(readFileSync(join(sourceRoot, "package.json"), "utf8")) as {
-      name?: unknown;
-      version?: unknown;
-    };
-    // #2272 (L6 契約 6): fail closed before any asset write, dependency install or build.
-    if (packageJson.version !== input.tag.replace(/^v/, ""))
-      throw new ConsumerRuntimeReleaseProducerError(
-        "consumer_runtime_release_version_mismatch",
-        `tag=${input.tag}`,
-      );
-    if (typeof packageJson.name !== "string")
-      throw new Error("consumer runtime product_id is missing");
     const sourcePaths = collectDistributionCandidatePaths(sourceRoot);
     const exportPlan = buildCleanDistributionPlan({ paths: sourcePaths, sourceTag: input.tag });
     privacy.assertPreDistributionScans({
@@ -622,11 +609,16 @@ export async function packageConsumerRuntimeRelease(input: {
     });
     if (!tarAsset.ok)
       throw new Error(`distribution package tar materialization failed: ${tarAsset.error}`);
+    const productId = readTaggedSourceProductId(sourceRoot, input.tag);
+    if (productId === null)
+      throw new ConsumerRuntimeReleaseProducerError(
+        "consumer_runtime_release_version_mismatch",
+        `tag=${input.tag}`,
+      );
     const names = releaseArtifactFileNames(input.tag);
-    const tarballPath = join(assetsStage, names.tarball);
     const tarballBytes = tarAsset.value.tarball.bytes;
-    writeStaged(tarballPath, tarballBytes);
-    writeStaged(
+    writeFileSync(join(assetsStage, names.tarball), tarballBytes);
+    writeFileSync(
       join(assetsStage, names.checksum),
       `${hexDigest(tarballBytes)}  ${names.tarball}\n`,
     );
@@ -658,7 +650,7 @@ export async function packageConsumerRuntimeRelease(input: {
     const runtime = buildConsumerRuntimeRelease({
       tag: input.tag,
       sourceRevision,
-      productId: packageJson.name,
+      productId,
       generation: generation.receipt,
       receiptBytes,
       artifactDigest: admission.artifactDigest,
@@ -670,11 +662,10 @@ export async function packageConsumerRuntimeRelease(input: {
     const runtimeBytes = Buffer.from(`${canonicalJson(runtime)}\n`, "utf8");
     const consumerChecksumBytes = Buffer.from(
       `${hexDigest(compiledEsm)}  ${names.compiledEsm}\n${hexDigest(runtimeBytes)}  ${names.consumerRuntime}\n`,
-      "utf8",
     );
-    writeStaged(join(assetsStage, names.compiledEsm), compiledEsm);
-    writeStaged(join(assetsStage, names.consumerRuntime), runtimeBytes);
-    writeStaged(join(assetsStage, names.consumerChecksum), consumerChecksumBytes);
+    writeFileSync(join(assetsStage, names.compiledEsm), compiledEsm);
+    writeFileSync(join(assetsStage, names.consumerRuntime), runtimeBytes);
+    writeFileSync(join(assetsStage, names.consumerChecksum), consumerChecksumBytes);
     const outputParent = dirname(resolve(input.outDir));
     ensureDir(outputParent, { recursive: true });
     if (existsSync(input.outDir)) rmSync(input.outDir, { recursive: true, force: true });

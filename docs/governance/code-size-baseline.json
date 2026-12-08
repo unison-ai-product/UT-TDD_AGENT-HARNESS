@@ -1,7 +1,7 @@
 {
   "src/cli.ts": { "lines": 3844, "functionExcess": 92 },
   "src/cli/delegation.ts": { "lines": 554, "functionExcess": 205 },
-  "src/cli/distribution.ts": { "lines": 1129, "functionExcess": 334 },
+  "src/cli/distribution.ts": { "lines": 1129, "functionExcess": 332 },
   "src/cli/review-live.ts": { "lines": null, "functionExcess": 25 },
   "src/disposition/adapters/tracked-vmodel-loader.ts": { "lines": null, "functionExcess": 9 },
   "src/disposition/domain/document-disposition-catalog.ts": { "lines": 526, "functionExcess": 158 },
@@ -85,7 +85,7 @@
   "tests/node-self-host-bootstrap.test.ts": { "lines": 725, "functionExcess": null },
   "tests/oracle-test-trace.test.ts": { "lines": 1769, "functionExcess": null },
   "tests/pack-canary-acceptance.test.ts": { "lines": 2113, "functionExcess": null },
-  "tests/pack-consumer-runtime-release.test.ts": { "lines": 1734, "functionExcess": null },
+  "tests/pack-consumer-runtime-release.test.ts": { "lines": 1622, "functionExcess": null },
   "tests/pack-internal-canary-boundary.test.ts": { "lines": 668, "functionExcess": null },
   "tests/pack-publication-adapter.test.ts": { "lines": 2666, "functionExcess": null },
   "tests/pack-publication-admission.test.ts": { "lines": 624, "functionExcess": null },

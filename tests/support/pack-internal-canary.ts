@@ -28,7 +28,6 @@ import {
   cleanDistributionSourcePath,
   digestConsumerRuntimeBytes,
   releaseArtifactFileNames,
-  transformCleanDistributionArtifact,
 } from "../../src/setup/index.ts";
 import { selectPackBuildInputs } from "../../src/setup/pack-build-inputs.ts";
 import {
@@ -36,6 +35,7 @@ import {
   resolveReleaseArtifacts,
 } from "../../src/setup/release-artifact-resolver.ts";
 import { materializeReleaseArtifacts } from "../../src/setup/release-materializer.ts";
+import { cleanArtifactForTag } from "./artifact-package-version.ts";
 import { readCanaryProducerResult } from "./pack-canary-producer-result.ts";
 import { writeSyntheticPrivacyDenylist } from "./privacy-denylist-home.ts";
 import { removeTestTree } from "./temp-tree.ts";
@@ -119,7 +119,7 @@ function materializeProducerRoot(root: string, tag: string): void {
     if (artifactPath === "package.json") {
       writeFileSync(
         destination,
-        transformCleanDistributionArtifact(artifactPath, readFileSync(sourcePath, "utf8")),
+        cleanArtifactForTag(artifactPath, readFileSync(sourcePath, "utf8"), tag),
         "utf8",
       );
     } else {
