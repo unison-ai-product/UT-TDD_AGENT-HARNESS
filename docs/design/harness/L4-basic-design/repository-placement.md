@@ -250,7 +250,7 @@ Green の要件は次のとおりとする。
 - 2 の exact head は、下の「期待 tree とリハーサルの成功の定義」の 1〜4 を満たす。
 - ただし、file 名の層番号と frontmatter の層を照合する検査 (`src/lint/test-design-naming.ts`、doctor の `test-design-naming`) は、2 では層番号が変わる move の `to` の file について新しい違反を出す。2 では、この検査に限り、新しい違反の対象が「層番号が変わる move の `to` (dir の move ならその下の file)」と一致することを確かめ、件数と一覧を実行の記録に残す。
 - 3 の head では、この違反が 0 件で、harness-check の全体が Green である。
-- codemod の設計文書 (`restructure-codemod.md`) §9 の独立した参照検査の 4 (doctor で `base_commit` に無かった error が出ない) は、この例外をまだ含まない。層番号が変わる move を含む表を実行する前に、§9 の 4 をこの例外に合わせて改訂する (Issue #2237)。
+- codemod の設計文書 (`restructure-codemod.md`) §9 の独立した参照検査の 4 (doctor で `base_commit` に無かった error が出ない) は、この例外を含む (Issue #2323、2026-12-08)。2 の exact head では、`test-design-naming` の新しい違反が、移動表と `base_commit` の frontmatter から導いた集合 D (層番号が変わる move の `to` で、`executed_at_layer` が file 名の層と食い違うもの) と完全一致するときだけ数えない。余分な違反も欠けた違反も失敗とする。`test-design-naming` 以外の新しい error、特に `pair-freeze` の参照不実在は 0 件でなければならない (codemod が `pair_artifact` などの参照を書き換えれば出ない)。`test-design-naming` の `checked` 件数と `pair-freeze` の pair 数は、`base_commit` と一致する。3 の head には例外が無い。
 - 層番号が変わる move を含まない表 (例示のリハーサルの表など) では、2 の時点で上の例外は生じない。
 
 **表に無い path** (Issue #2234 の受入条件 4)
