@@ -113,10 +113,21 @@ const BUN_DEBT_ALLOWLIST_PATH = join(
   "governance",
   "bun-debt-allowlist.json",
 );
+declare const __UT_TDD_BUNDLED__: boolean;
+const bundled = typeof __UT_TDD_BUNDLED__ !== "undefined" && __UT_TDD_BUNDLED__ === true;
+// 単一 bundle (scripts/build-node.mjs) では import.meta.url が dist 配下を指すため、registry は
+// builder の alias で bundle へ埋め込む (oracle-test-trace baseline と同じ方式)。
+const EMBEDDED_BUN_DEBT_ALLOWLIST = bundled
+  ? (require("ut-tdd-bun-debt-allowlist") as string)
+  : null;
 export function loadBunDebtAllowlists(
-  registryPath: string = BUN_DEBT_ALLOWLIST_PATH,
+  registryPath?: string,
 ): Record<"spawn" | "import" | "global", Map<string, number>> {
-  const raw = JSON.parse(readFileSync(registryPath, "utf8")) as {
+  const text =
+    registryPath === undefined && EMBEDDED_BUN_DEBT_ALLOWLIST !== null
+      ? EMBEDDED_BUN_DEBT_ALLOWLIST
+      : readFileSync(registryPath ?? BUN_DEBT_ALLOWLIST_PATH, "utf8");
+  const raw = JSON.parse(text) as {
     schema_version?: unknown;
     rules?: Record<string, unknown>;
   };

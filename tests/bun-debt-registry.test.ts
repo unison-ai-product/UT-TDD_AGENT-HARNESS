@@ -1,6 +1,7 @@
+import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { loadBunDebtAllowlists } from "../src/lint/runtime-portability.ts";
 
@@ -73,4 +74,16 @@ describe("bun debt allowlist registry (Issue #2284)", () => {
       ).toThrow(/invalid pin for import:x\.ts/);
     }
   });
+
+  it("CANDIDATE-U-RPORT-025: the single bundle starts without the docs tree beside it", () => {
+    const root = resolve(import.meta.dirname, "..");
+    const outfile = join(dir, "bundle", "ut-tdd.mjs");
+    execFileSync(
+      process.execPath,
+      [resolve(root, "scripts/build-node.mjs"), outfile, join(dir, "bundle-meta.json")],
+      { cwd: root, stdio: "pipe" },
+    );
+    const out = execFileSync(process.execPath, [outfile, "--help"], { cwd: dir, encoding: "utf8" });
+    expect(out).toContain("ut-tdd");
+  }, 120000);
 });
