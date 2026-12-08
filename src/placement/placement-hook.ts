@@ -1,5 +1,5 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { evaluatePlacementWrites } from "./placement-guard.ts";
 import type { PlacementRegistryPort } from "./placement-registry-port.ts";
 
@@ -8,6 +8,19 @@ export interface PlacementHookResult {
   message: string;
   /** hook の終了コード (deny なら 2、それ以外は fail-open で 0)。 */
   exitCode: 0 | 2;
+}
+
+/**
+ * 実際の書き込み先を repo 相対・`/` 区切りの正規形へ解決する。`..`・`.`・混在した区切り・絶対 path を
+ * 解いてから registry へ渡す (`src/schema/../../docs/x.md` が `docs/x.md` と同じ判定になる)。
+ * repo の外へ出る path は空文字を返し、判定の対象外 (pass) とする。
+ */
+export function resolvePlacementTarget(repoRoot: string, target: string): string {
+  const raw = target.trim().split("\\").join("/");
+  if (!raw) return "";
+  const rel = relative(resolve(repoRoot), resolve(repoRoot, raw)).split("\\").join("/");
+  if (rel === "" || rel === ".." || rel.startsWith("../") || isAbsolute(rel)) return "";
+  return rel;
 }
 
 /**
@@ -26,10 +39,13 @@ export function runPlacementGuard(input: {
   try {
     const reason = existsSync(marker) ? readFileSync(marker, "utf8") : null;
     const decision = evaluatePlacementWrites({
-      targets: input.targets.map((targetPath) => ({
-        targetPath,
-        targetExists: existsSync(join(input.repoRoot, targetPath)),
-      })),
+      targets: input.targets.map((raw) => {
+        const targetPath = resolvePlacementTarget(input.repoRoot, raw);
+        return {
+          targetPath,
+          targetExists: targetPath ? existsSync(join(input.repoRoot, targetPath)) : false,
+        };
+      }),
       registry: input.registry,
       overrideReason: reason,
     });

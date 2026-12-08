@@ -26,7 +26,10 @@ import { beginE4GuardReceipt } from "../../src/runtime/e4-guard-receipt.ts";
 import { runHookReadOnlyGit } from "../../src/git/hook-read-only-git.ts";
 import { fileURLToPath } from "node:url";
 import { runPlacementGuard } from "../../src/placement/placement-hook.ts";
-import { resolvePlacementRegistry } from "../../src/placement/placement-registry.ts";
+import {
+  createGitIgnoreCheck,
+  resolvePlacementRegistry,
+} from "../../src/placement/placement-registry.ts";
 import {
   evaluateWorkGuard,
   extractEditTargets,
@@ -179,7 +182,7 @@ try {
     repoRoot,
     targets,
     sessionId: input.session_id ?? "unknown",
-    registry: resolvePlacementRegistry(),
+    registry: resolvePlacementRegistry(createGitIgnoreCheck(repoRoot)),
   });
   const message = [blocked?.message, placement.blocked ? placement.message : ""]
     .filter(Boolean)
