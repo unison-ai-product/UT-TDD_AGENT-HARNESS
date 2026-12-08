@@ -1,14 +1,16 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { runPlacementGuard } from "../src/placement/placement-hook.ts";
 import type { PlacementRegistryPort } from "../src/placement/placement-registry-port.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
 /* CANDIDATE-U-PLACEGUARD-006 / 007 の hook 統合 (L7 §2)。判定 I/O は runPlacementGuard を registry 注入つきで呼ぶ。 */
-const workGuardHook = join(import.meta.dirname, "..", ".claude", "hooks", "work-guard.ts");
+// 実行 fixture の hook を使う (test file の位置から辿る。live root は読まない)。
+const workGuardHook = () =>
+  join(dirname(expect.getState().testPath ?? ""), "..", ".claude", "hooks", "work-guard.ts");
 
 const registry: PlacementRegistryPort = {
   classify(path) {
@@ -83,7 +85,7 @@ describe("placement guard hook integration (a)", () => {
     try {
       execFileSync("git", ["init"], { cwd, stdio: "ignore" });
       const run = (file: string) =>
-        spawnSync("node", [workGuardHook], {
+        spawnSync("node", [workGuardHook()], {
           cwd,
           encoding: "utf8",
           env: { ...process.env, CLAUDE_PROJECT_DIR: cwd },
