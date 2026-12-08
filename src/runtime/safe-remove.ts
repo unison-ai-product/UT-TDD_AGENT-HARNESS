@@ -52,8 +52,10 @@ export function detachLinksBeforeRemove(target: string, ops: LinkOps = nodeLinkO
   let children: string[];
   try {
     children = ops.listChildren(target);
-  } catch {
-    return; // ディレクトリでなければ子は無い
+  } catch (error) {
+    // ディレクトリでなければ子は無い。それ以外の列挙失敗はリンクを検査できないので拒否する。
+    if ((error as NodeJS.ErrnoException).code === "ENOTDIR") return;
+    throw new Error(`safe_remove_inspect_failed:${target}:${(error as Error).message}`);
   }
   for (const name of children) {
     const child = join(target, name);

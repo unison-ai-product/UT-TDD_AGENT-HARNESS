@@ -64,4 +64,22 @@ describe("detachLinksBeforeRemove", () => {
     const ops: LinkOps = { lstatIsLink: () => true, unlinkLink: () => {}, listChildren: () => [] };
     expect(() => detachLinksBeforeRemove("x", ops)).toThrow(/safe_remove_link_remains/);
   });
+
+  it("U-SAFERM-006 子の列挙に失敗したら (ENOTDIR 以外) 例外で拒否する", () => {
+    const ops: LinkOps = {
+      lstatIsLink: () => false,
+      unlinkLink: () => {},
+      listChildren: () => {
+        throw Object.assign(new Error("denied"), { code: "EACCES" });
+      },
+    };
+    expect(() => detachLinksBeforeRemove("x", ops)).toThrow(/safe_remove_inspect_failed/);
+    const notDir: LinkOps = {
+      ...ops,
+      listChildren: () => {
+        throw Object.assign(new Error("nd"), { code: "ENOTDIR" });
+      },
+    };
+    expect(() => detachLinksBeforeRemove("x", notDir)).not.toThrow();
+  });
 });

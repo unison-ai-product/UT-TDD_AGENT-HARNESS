@@ -158,10 +158,11 @@ function evaluatePreviewGates(
   return firstFindingReason;
 }
 
-function cleanupPreviewWorktree(
+export function cleanupPreviewWorktree(
   repoRoot: string,
   previewPath: string,
   initiallyRegistered: boolean,
+  detach: (path: string) => void = detachLinksBeforeRemove,
 ): string[] {
   const failures: string[] = [];
   let pathExists = false;
@@ -180,27 +181,30 @@ function cleanupPreviewWorktree(
       registered = true;
     }
   }
+  // #661: 再帰削除がリンク (node_modules junction 等) を辿らないよう、先にリンクを外す。
+  // 外せないときは破壊的な削除 (remove / rmSync) だけを止め、prune は L6 §6(6) どおり試みる。
+  let safeToDelete = true;
   try {
-    // #661: 再帰削除がリンク (node_modules junction 等) を辿らないよう、先にリンクを外す。
-    // 外せないときは削除せず、後始末失敗として記録する。
-    detachLinksBeforeRemove(previewPath);
+    detach(previewPath);
   } catch (error) {
+    safeToDelete = false;
     failures.push(`link_detach:${gitFailureReason(error)}`);
-    return failures;
   }
-  try {
-    git(repoRoot, ["worktree", "remove", "--force", previewPath]);
-  } catch (error) {
-    // A failed add can leave an owned directory that was never registered.
-    // In that case remove reports the expected absence; directory removal
-    // and prune still run below.
-    if (registered) failures.push(`worktree_remove:${gitFailureReason(error)}`);
-  }
-  try {
-    if (existsSync(previewPath)) detachLinksBeforeRemove(previewPath);
-    if (existsSync(previewPath)) rmSync(previewPath, { recursive: true, force: true });
-  } catch (error) {
-    failures.push(`directory_remove:${gitFailureReason(error)}`);
+  if (safeToDelete) {
+    try {
+      git(repoRoot, ["worktree", "remove", "--force", previewPath]);
+    } catch (error) {
+      // A failed add can leave an owned directory that was never registered.
+      // In that case remove reports the expected absence; directory removal
+      // and prune still run below.
+      if (registered) failures.push(`worktree_remove:${gitFailureReason(error)}`);
+    }
+    try {
+      if (existsSync(previewPath)) detach(previewPath);
+      if (existsSync(previewPath)) rmSync(previewPath, { recursive: true, force: true });
+    } catch (error) {
+      failures.push(`directory_remove:${gitFailureReason(error)}`);
+    }
   }
   try {
     git(repoRoot, ["worktree", "prune"]);
