@@ -38,14 +38,17 @@ export async function evaluateMoveFixture(
     headRef,
     git: new SystemGitCommandPort(fixture.root),
     paths: overrides.paths,
-    pin: overrides.pin === undefined ? {
-      moveTablePath: fixture.moveTablePath,
-      moveTableSha256: fixture.moveTableSha256,
-      handEditsPath: fixture.handEditsPath,
-      handEditsSha256: fixture.handEditsSha256,
-      codemodEntryPath: fixture.codemodEntryPath,
-      resolutionsSha256: fixture.resolutionsSha256,
-    } : overrides.pin,
+    pin:
+      overrides.pin === undefined
+        ? {
+            moveTablePath: fixture.moveTablePath,
+            moveTableSha256: fixture.moveTableSha256,
+            handEditsPath: fixture.handEditsPath,
+            handEditsSha256: fixture.handEditsSha256,
+            codemodEntryPath: fixture.codemodEntryPath,
+            resolutionsSha256: fixture.resolutionsSha256,
+          }
+        : overrides.pin,
     codemod: overrides.codemodResult
       ? {
           buildExpectedTree: (request) => {

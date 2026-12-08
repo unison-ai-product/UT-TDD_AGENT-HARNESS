@@ -4,9 +4,9 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { ReferenceCodemodReport } from "../../src/restructure/reference-codemod.ts";
+import { loadGate } from "./design-protection-restructure-gate.ts";
 import { gitTextRaw as git } from "./git.ts";
 import { removeTestTree } from "./temp-tree.ts";
-import { loadGate } from "./design-protection-restructure-gate.ts";
 
 export type Change =
   | { kind: "added"; path: string }
