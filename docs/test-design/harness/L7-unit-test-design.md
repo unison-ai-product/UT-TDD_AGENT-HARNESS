@@ -177,9 +177,7 @@ L6 機能設計の各**関数 signature + DbC + edge** が L7 単体テスト (U
 | U-PROP-003 | `propagationMessages` | 一致 → `"OK"` / 不一致 → `"未伝播"` 文言 |
 | U-PROP-004 | `loadPropagationDocs`+`analyzePropagation` (実 repo 回帰ガード) | concept §2.6 ⇔ requirements §7.8.1 の signal 語彙一致 (`conceptOnly=[]`/`requirementsOnly=[]`) |
 
-> **歴史的退役**: `U-SCRUMREV-005` の正式 oracle 宣言は #1358 A4 PR-1 で退役した。実 `docs/plans/` の `pocOrphans` / `badReverseRefs` を要求する実装 guard と test body は後続 PR（退役 2/2）で物理削除する。合成入力を使う `U-SCRUMREV-001..004` は維持する。
->
-> **退役予定 (#2040 D1)**: `src/lint/scrum-reverse.ts` は本番 importer が無く (`src/lint/lint-wiring.ts` の `DEFERRED_LINTS` の保留登録のみ)、対象の PLAN 機構も撤去済みである。`U-SCRUMREV-001`〜`004` は、実装 PR が `src/lint/scrum-reverse.ts`・`tests/scrum-reverse.test.ts`・`DEFERRED_LINTS` と `tests/lint-wiring.test.ts` の `scrum-reverse` 項目を撤去するときに撤回する。それまでは `oracle-test-trace` のため行を残す。`U-PROP-*` は維持する。
+> **歴史的退役**: `U-SCRUMREV-005` の正式 oracle 宣言は #1358 A4 PR-1 で退役した。実 `docs/plans/` の `pocOrphans` / `badReverseRefs` を要求する実装 guard と test body は後続 PR（退役 2/2）で物理削除する。合成入力を使う `U-SCRUMREV-001..004` は維持する。 **退役予定 (#2040 D1)**: scrum-reverse は本番 importer 無し (`DEFERRED_LINTS` の保留登録のみ)。`U-SCRUMREV-001`〜`004` は実装 PR が `src/lint/scrum-reverse.ts`・test・`DEFERRED_LINTS` 項目を撤去するときに撤回する (それまで `oracle-test-trace` のため行を残す)。`U-PROP-*` は維持。**改訂履歴 2026-12-08 #2040 D1**: `U-SCRUMREV-001..004`・`U-RVDISP-053..063`・`U-WTTOPO-013`/`018` を退役予定と明記。
 
 ### §1.13 U-VPAIR (vmodel pair-freeze lint 由来、PLAN-L7-11 / IMP-067)
 
@@ -2473,7 +2471,7 @@ mutation gateはdeadline再検査削除、strict unknown-field削除、attach前
 > 対象設計は `PLAN-L7-474-worktree-topology-detector`。以下は将来の add-impl PR が実装すべき
 > oracle であり、この文書は collector / analyzer / doctor配線 / テストコードの存在またはgreenを
 > 主張しない。診断は advisory であり、CIのhard gateを変更しない。実装PRはtest citationと同じ
-> commitで `CANDIDATE-*` を `U-*` へ昇格し、未実装の確定oracleを作らない。
+> commitで `CANDIDATE-*` を `U-*` へ昇格し、未実装の確定oracleを作らない。 **退役予定 (#2040 D1)**: `U-WTTOPO-013`・`018` (`src/runtime/worktree-topology-migration.ts`、本番 importer 無し) は実装 PR の撤去で撤回する。
 
 | ID | Owner | 攻撃・入力 | oracle |
 | --- | --- | --- | --- |
@@ -2495,8 +2493,6 @@ mutation gateはdeadline再検査削除、strict unknown-field削除、attach前
 | `U-WTTOPO-016` | PF2 / `PLAN-L7-476` | Windows上に実在するjunction/reparse point（権限があればsymlinkも）と実体pathを作り、drive小文字・backslash・末尾separator経由で収集 | `realpath.native`の実測結果を証跡化し、同一実体はdrive uppercase + `/` + root以外末尾除去へ収束。文字列だけのfakeは禁止。case-only pathはrealpathが別identityを返す場合だけ別物として保持。`tests/worktree-topology-collector.test.ts` |
 | `U-WTTOPO-017` | PF2 / `PLAN-L7-476` | malformed porcelain、Git exit nonzero、root外path、reachability失敗を各1件入力 | `collector_parse_error` / `collector_command_error` / `path_escape` / `reachability_unavailable`を区別し必須fieldを保持、raw command/stdoutは保持しない。`tests/worktree-topology-collector.test.ts` |
 | `U-WTTOPO-018` | PF4 / `PLAN-L7-478` | identity入力順反転、合法remap、重複from、変換後collision、root外escapeを各mutation。既知vectorはfields=`/repo`, `/repo/.git`, `0000000000000000000000000000000000000000`, `1` | `topology-v1:` + 各UTF-8 fieldのuint32be長 + field bytesというpreimage hex=`746f706f6c6f67792d76313a000000052f7265706f0000000a2f7265706f2f2e67697400000028303030303030303030303030303030303030303030303030303030303030303030303030303030300000000131` のSHA-256は既知値`73dd51f0db31880e84c9135c1f02558837ec85b95fa186372d4d358008db6758`。期待値を実装自身で生成しない。合法入力は同一digest、ambiguous/unsafe remapは比較前に拒否。`tests/worktree-topology-migration.test.ts` |
-
-> **退役予定 (#2040 D1)**: `evaluateTopologyMigration` (`src/runtime/worktree-topology-migration.ts`) は本番 importer が無い。`U-WTTOPO-013`・`018` (移設 acceptance の identity 集合 digest) は、実装 PR が `src/runtime/worktree-topology-migration.ts` と `tests/worktree-topology-migration.test.ts` を撤去するときに撤回する。それまでは `oracle-test-trace` のため行を残す。`U-WTTOPO-001`〜`012`・`014`〜`017` (detector / collector / doctor) は維持する。
 
 > ## worktree lifecycle domain FSM（Issue #384 / PLAN-L7-501）
 
@@ -2957,9 +2953,3 @@ oracle の詳細 (入力・期待・殺す mutant) は専用の
 
 上表の ID は backtick 無し表記である。候補台帳への再掲ではなく専用文書への参照であり、U-VMSRC-009 の一意性検査の対象外とする。
 正規 `U-SNAPLC-*` への昇格は、実プロセスの oracle (013〜017・020) の Red を追加する PR の後に、src/ を含まない別 PR で行う (正式宣言を citation より先に作らない)。
-
-## 改訂履歴 (#2040 D1 退役予定)
-
-| 日付 | issue | 変更 |
-|---|---|---|
-| 2026-12-08 | #2040 D1 | `U-SCRUMREV-001..004`、`U-RVDISP-053..063`、`U-WTTOPO-013` / `018` を退役予定と明記 (行は実装 PR の撤去まで残す)。§1.12 の covered 表の scrum-reverse 行に注記。 |
