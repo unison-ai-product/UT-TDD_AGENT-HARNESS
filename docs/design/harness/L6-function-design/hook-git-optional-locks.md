@@ -58,10 +58,10 @@ namespace import、alias、再 export、引数渡し、`.call` / `.apply` / `.bi
 手書きの `hookGitFileExemptions` (path・keepActiveLines・offPathSymbols・reason・issue) と、非 Git 指摘の記号・件数の対応表を廃止し、検査器が閉包の AST 走査から導出する。gh 起動の性質検査 (U-CMDINPUT-020) と同じ型で、走査が見つけた全起動に性質を課し、理由付きの免除だけを短い表に残す。
 
 1. 導出: 閉包内の `child_process` 起動のうち runner 以外のものを走査で全件求める。Git の literal 起動、非 Git の指摘 (binding / nonliteral / shell) の別を問わず、ファイル単位で集める。
-2. 観測済み集合: HGIT-006 の fixture (`tests/fixtures/hook-git-source-profile.json`) の 3 条件の記録から、発行元ファイルの集合を取る。runner 経由の site は発行元が runner になるので、観測済みファイルとは直接起動を持つ実在ファイルだけを指す。
-3. 導出される免除: 手順 1 のファイルのうち、観測済み集合に現れず、かつ次の拒否条件に当たらないものは hook 経路外として許す。免除はファイルごとの記録を持たず、毎回の走査で再計算するため、ファイル追加・削除・行移動で更新漏れが起きない。
-4. 拒否条件 (導出された免除でも許さない): (a) 実行 hook 経路が確定しているファイル、つまり `runHookReadOnlyGit` を import するファイルと、設定から抽出した entry ファイル本体 (CLI の振り分け `src/cli.ts` は除く。そのファイル内の直接起動は観測済み集合で見張る) に直接の Git literal 起動があること。(b) 実測した 2 adapter site を持つファイルが免除側に入ること。(c) 導出された免除ファイルの site が HGIT-006 の shim に現れること (従来と同じ finding)。
-5. 件数の固定: 導出された免除 site 数 (Git literal の直接起動) を、fixture の `expected.unobservedDirectGitSites` と照合する。値は現行の 61。増減は検査を失敗させ、新しい直接起動を人が確認する契機にする。件数は導出と同じ走査で求め、ファイル一覧は持たない。
+2. 実行時の観測: HGIT-006 の shim は、runner 経由の起動を発行元 `src/git/hook-read-only-git.ts` として記録する。runner 以外のファイルを発行元とする起動が 1 つでも現れれば、そのファイルは hook 経路上にあり、免除してはならない。観測は実行ごとに取り直し、手書きの記録を導出に使わない (fixture の記録は実測件数の照合にのみ使う)。
+3. 導出される免除: 手順 1 のファイルのうち、次の拒否条件に当たらないものは hook 経路外として許す。免除はファイルごとの記録を持たず、毎回の走査で再計算するため、ファイル追加・削除・行移動で更新漏れが起きない。
+4. 拒否条件 (導出された免除でも許さない): (a) 実行 hook 経路が確定しているファイル、つまり `runHookReadOnlyGit` を import するファイルと、設定から抽出した entry ファイル本体 (CLI の振り分け `src/cli.ts` は除く。そのファイル内の直接起動は手順 2 の実行時の観測で見張る) に直接の Git literal 起動があること。(b) 実測した 2 adapter site を持つファイルが免除側に入ること。(c) 導出された免除ファイルの site が HGIT-006 の shim に現れること (従来と同じ finding)。
+5. 件数の固定: 導出された免除 site 数 (Git literal の直接起動) を、fixture の `expected.unobservedDirectGitSites` と照合する。値は現行の 61 (実装は旧リストと導出が同じ 61 箇所になることを確認してから置き換える)。増減は検査を失敗させ、新しい直接起動を人が確認する契機にする。件数は導出と同じ走査で求め、ファイル一覧は持たない。
 6. 理由付き免除: 導出で足りない例外だけを短い表 (`hookGitReasonedExemptions`: path・reason・issue) に残す。行は理由が走査から導けないものに限る。現時点の件数は 0 とする。表の行が導出と重なる場合 (導出で既に免除される) と、走査に現れない行は stale として finding にする。
 7. 空走査の拒否: 閉包が空、または Git literal の直接起動と非 Git 指摘がともに 0 件の走査は検査の失敗とする (検査器が壊れて全件 0 になるのを合格にしない)。
 
