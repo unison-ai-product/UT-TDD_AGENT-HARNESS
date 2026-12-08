@@ -1,0 +1,246 @@
+import { createHash } from "node:crypto";
+import { describe, expect, it } from "vitest";
+import {
+  evaluateMoveFixture,
+  type MoveFixture,
+  makeMetadataOnlyCommit,
+  makeMoveFixture,
+  type PoisonedInput,
+} from "./support/design-protection-restructure-fixture.ts";
+import { gitTextRaw as git } from "./support/git.ts";
+import { removeTestTree } from "./support/temp-tree.ts";
+
+describe("issue #2344 restructure move fixture Red candidates", () => {
+  it("034/035 fixture has protected move, reference rewrite, hand edit, and B-pinned inputs", () => {
+    const fixture = makeMoveFixture({ protectedMove: true });
+    try {
+      expect(git(fixture.root, "rev-parse", `${fixture.head}^1`).trim()).toBe(fixture.base);
+      expect(git(fixture.root, "rev-parse", `${fixture.head}^2`).trim()).toBe(fixture.pr);
+      expect(git(fixture.root, "cat-file", "-e", `${fixture.base}:${fixture.moveTablePath}`)).toBe(
+        "",
+      );
+      expect(git(fixture.root, "cat-file", "-e", `${fixture.base}:${fixture.handEditsPath}`)).toBe(
+        "",
+      );
+      expect(git(fixture.root, "show", `${fixture.expectedTree}:design/harness/x.md`)).toBe(
+        "original\n",
+      );
+      expect(git(fixture.root, "show", `${fixture.expectedTree}:src/a.ts`)).toContain(
+        "design/harness/x.md",
+      );
+      expect(git(fixture.root, "show", `${fixture.head}:tests/t.test.ts`)).toContain('"manual"');
+      expect(fixture.report.base_commit).toBe(fixture.original);
+      expect(fixture.report.codemod_commit).toBe(fixture.base);
+
+      const expectedTree = treeEntries(fixture.root, fixture.expectedTree);
+      const baseTree = treeEntries(fixture.root, fixture.base);
+      const headTree = treeEntries(fixture.root, fixture.head);
+      const pinnedInputs = [
+        fixture.moveTablePath,
+        fixture.handEditsPath,
+        fixture.codemodEntryPath,
+        "scripts/fixture-codemod-lib.mjs",
+      ];
+      for (const path of pinnedInputs) expect(headTree.get(path)).toBe(baseTree.get(path));
+      const differences = [...new Set([...expectedTree.keys(), ...headTree.keys()])]
+        .filter((path) => expectedTree.get(path) !== headTree.get(path))
+        .sort();
+      expect(differences).toEqual([...pinnedInputs, "tests/t.test.ts"].sort());
+      expect(headTree.get("tests/t.test.ts")).not.toBe(expectedTree.get("tests/t.test.ts"));
+      expect(expectedTree.get("tests/t.test.ts")).toBeDefined();
+    } finally {
+      removeTestTree(fixture.root);
+    }
+  });
+
+  it.fails("CANDIDATE-U-DPROT-034: merge tree は metadata と許可環境変数に左右されない", async () => {
+    const fixture = makeMoveFixture({ protectedMove: true });
+    const previousAllowEdit = process.env.UT_TDD_ALLOW_DESIGN_EDIT;
+    try {
+      const baseline = await evaluateMoveFixture(fixture);
+      const metadataHead = makeMetadataOnlyCommit(fixture);
+      const metadataResult = await evaluateMoveFixture(fixture, metadataHead);
+      process.env.UT_TDD_ALLOW_DESIGN_EDIT = "1";
+      const withLegacyOverride = await evaluateMoveFixture(fixture);
+      expect(baseline).toMatchObject({
+        ok: true,
+        classification: "restructure-move",
+        violations: [],
+        restructure: {
+          evaluated: true,
+          moveTableSha256: fixture.moveTableSha256,
+          handEditsSha256: fixture.handEditsSha256,
+          codemodCommit: fixture.base,
+          expectedTree: fixture.expectedTree,
+          headTree: git(fixture.root, "rev-parse", `${fixture.head}^{tree}`).trim(),
+          reasons: [],
+        },
+      });
+      expect(metadataResult).toEqual(baseline);
+      expect(withLegacyOverride).toEqual(baseline);
+    } finally {
+      if (previousAllowEdit === undefined) delete process.env.UT_TDD_ALLOW_DESIGN_EDIT;
+      else process.env.UT_TDD_ALLOW_DESIGN_EDIT = previousAllowEdit;
+      removeTestTree(fixture.root);
+    }
+  });
+
+  it.fails("CANDIDATE-U-DPROT-035(a): head の codemod entry は gate-modified", async () => {
+    await expectPoisonedInput("entry", "restructure-gate-modified", "scripts/fixture-codemod.mjs");
+  });
+
+  it.fails("CANDIDATE-U-DPROT-035(b): head の move table は outside-mismatch", async () => {
+    const fixture = makeMoveFixture({ protectedMove: true, poison: "move-table" });
+    await expectPoisonedFixture(fixture, "restructure-outside-mismatch", fixture.moveTablePath);
+  });
+
+  it.fails("CANDIDATE-U-DPROT-035(c): head の resolution table は outside-mismatch", async () => {
+    await expectPoisonedInput(
+      "resolution-table",
+      "restructure-outside-mismatch",
+      "docs/governance/candidates/v4-roadmap/migration/issue9999-resolution-table-fixture.json",
+    );
+  });
+
+  it.fails("CANDIDATE-U-DPROT-035(d): head の helper は outside-mismatch", async () => {
+    await expectPoisonedInput(
+      "helper",
+      "restructure-outside-mismatch",
+      "scripts/fixture-codemod-lib.mjs",
+    );
+  });
+
+  it("047 fixture has concrete O/B/H/TE Git evidence and no adapter error", async () => {
+    const fixture = makeMoveFixture({ ordinaryProtectedEdit: true });
+    try {
+      expect(git(fixture.root, "rev-parse", `${fixture.head}^1`).trim()).toBe(fixture.base);
+      expect(git(fixture.root, "rev-parse", `${fixture.head}^2`).trim()).toBe(fixture.pr);
+      const changes = git(
+        fixture.root,
+        "diff",
+        "--find-renames",
+        "--name-status",
+        fixture.base,
+        fixture.head,
+      )
+        .trim()
+        .split(/\r?\n/)
+        .filter(Boolean);
+      expect(changes).toEqual(["M\tdocs/design/harness/x.md", "M\tsrc/a.ts"]);
+      expect(git(fixture.root, "cat-file", "-e", `${fixture.base}:${fixture.moveTablePath}`)).toBe(
+        "",
+      );
+      expect(git(fixture.root, "cat-file", "-e", `${fixture.base}:${fixture.handEditsPath}`)).toBe(
+        "",
+      );
+      expect(
+        git(fixture.root, "cat-file", "-e", `${fixture.base}:${fixture.codemodEntryPath}`),
+      ).toBe("");
+      const tableBlob = git(fixture.root, "show", `${fixture.base}:${fixture.moveTablePath}`);
+      expect(createHash("sha256").update(tableBlob, "utf8").digest("hex")).toBe(
+        fixture.moveTableSha256,
+      );
+      const handEditsBlob = git(fixture.root, "show", `${fixture.base}:${fixture.handEditsPath}`);
+      expect(createHash("sha256").update(handEditsBlob, "utf8").digest("hex")).toBe(
+        fixture.handEditsSha256,
+      );
+      expect(git(fixture.root, "rev-parse", `${fixture.expectedTree}^{tree}`).trim()).toMatch(
+        /^[0-9a-f]{40}$/,
+      );
+      expect(git(fixture.root, "show", `${fixture.expectedTree}:docs/design/harness/x.md`)).toBe(
+        "original\n",
+      );
+      expect(
+        git(
+          fixture.root,
+          "show",
+          `${fixture.expectedTree}:product/parts/templates/prompts/template.txt`,
+        ),
+      ).toBe("template\n");
+      const result = await evaluateMoveFixture(fixture);
+      expect(result.error).toBeUndefined();
+      expect(result.violations).toContainEqual(
+        expect.objectContaining({ code: "protected-modified", path: "docs/design/harness/x.md" }),
+      );
+    } finally {
+      removeTestTree(fixture.root);
+    }
+  });
+
+  it.fails("CANDIDATE-U-DPROT-047: pin 付き実装 PR でも保護対象の本文変更を保持する", async () => {
+    const fixture = makeMoveFixture({ ordinaryProtectedEdit: true });
+    try {
+      const result = await evaluateMoveFixture(fixture);
+      expect(result.error).toBeUndefined();
+      expect(result).toMatchObject({
+        ok: false,
+        classification: "implementation",
+        violations: expect.arrayContaining([
+          expect.objectContaining({ code: "protected-modified", path: "docs/design/harness/x.md" }),
+        ]),
+        restructure: {
+          evaluated: true,
+          reasons: expect.arrayContaining([
+            expect.objectContaining({
+              code: "restructure-protected-mismatch",
+              path: "docs/design/harness/x.md",
+            }),
+          ]),
+        },
+      });
+    } finally {
+      removeTestTree(fixture.root);
+    }
+  });
+});
+
+async function expectPoisonedInput(
+  poison: PoisonedInput,
+  reason: string,
+  path: string,
+): Promise<void> {
+  const fixture = makeMoveFixture({ protectedMove: true, poison });
+  await expectPoisonedFixture(fixture, reason, path);
+}
+
+async function expectPoisonedFixture(
+  fixture: MoveFixture,
+  reason: string,
+  path: string,
+): Promise<void> {
+  const requests: unknown[] = [];
+  try {
+    const result = await evaluateMoveFixture(fixture, fixture.head, requests);
+    expect(result.error).toBeUndefined();
+    expect(result).toMatchObject({
+      ok: false,
+      classification: "implementation",
+      restructure: {
+        evaluated: true,
+        reasons: [expect.objectContaining({ code: reason, path })],
+      },
+    });
+    expect(requests).toEqual([
+      {
+        codemodCommit: fixture.base,
+        codemodEntryPath: fixture.codemodEntryPath,
+        moveTablePath: fixture.moveTablePath,
+        moveTableSha256: fixture.moveTableSha256,
+      },
+    ]);
+  } finally {
+    removeTestTree(fixture.root);
+  }
+}
+
+function treeEntries(root: string, tree: string): Map<string, string> {
+  const records = git(root, "ls-tree", "-r", "-z", "--full-tree", tree).split("\0");
+  const entries = new Map<string, string>();
+  for (const record of records) {
+    if (!record) continue;
+    const [metadata, path] = record.split("\t");
+    const [mode, _type, oid] = metadata.split(" ");
+    entries.set(path, `${mode}:${oid}`);
+  }
+  return entries;
+}
