@@ -6,9 +6,10 @@ import { describe, expect, it } from "vitest";
 import { runPlacementGuard } from "../src/placement/placement-hook.ts";
 import type { PlacementRegistryPort } from "../src/placement/placement-registry-port.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
+import { headSnapshotRoot } from "./support/workspace-roots.ts";
 
 /* U-PLACEGUARD-006 / 007 の hook 統合 (L7 §2)。判定 I/O は runPlacementGuard を registry 注入つきで呼ぶ。 */
-const workGuardHook = join(process.cwd(), ".claude", "hooks", "work-guard.ts");
+const workGuardHook = join(headSnapshotRoot(), ".claude", "hooks", "work-guard.ts");
 
 const registry: PlacementRegistryPort = {
   classify(path) {
