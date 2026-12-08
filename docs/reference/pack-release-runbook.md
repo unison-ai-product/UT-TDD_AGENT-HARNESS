@@ -49,6 +49,8 @@ denylist は、公開 repo に書けない語 (私有の repo 名、個人名、
 
 [手動]
 
+
+0. **`package.json` の version を tag の version に揃えます** (#867、#2272)。`package.json` の `version` を `<tag> から先頭の v を除いた値` にします (例: tag `v0.2.0-canary.16` なら `0.2.0-canary.16`)。`package-lock.json` の root の version も同じ値にします。この変更を含む commit を、次の手順で固定する source の commit にします。揃えていないと、source の `--version` が tag と違う値を出し、`distribution package` が `consumer_runtime_release_version_mismatch` で止まります (asset は 0 件、[未自動 #2272] 実装後の動作)。
 1. source の公開に使う commit (`main` の SHA) を決め、`git rev-parse HEAD` で 40 桁を控えます。以降の全手順でこの SHA を使います。
 2. 作業木に未 commit の変更が無いことを `git status --short` で確かめます (`sync-pack` は HEAD の tracked path から選びます)。
 3. source の CI (`harness-check`) がその SHA で green であることを確かめます。

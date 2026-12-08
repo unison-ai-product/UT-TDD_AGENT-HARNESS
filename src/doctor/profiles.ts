@@ -99,6 +99,7 @@ export const FULL_DOCTOR_OUTPUT_IDS = [
   "file-placement",
   "test-repository-isolation",
   "project-hook",
+  "git-hooks-path",
   "github-ci-policy",
   "codex-hook-adapter",
   "codex-wrapper-parity",
