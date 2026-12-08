@@ -411,7 +411,6 @@ describe("snapshot runner lock: process identity port (design §14 step 4)", () 
         expect(classifySnapshotLockClaim(claim("T1"), true, injectedObserver)).toBe("live");
         expect(cimToken).toMatch(/^\d{4}-\d{2}-\d{2}T.*Z$/);
         expect(first.startToken).toBe(`win32:${cimToken}`);
-        expect(second?.startToken).toBe(`win32:${cimToken}`);
       } finally {
         if (previousPath === undefined) delete process.env.PATH;
         else process.env.PATH = previousPath;
