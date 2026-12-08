@@ -139,8 +139,8 @@ export function baseFiles(): Files {
 }
 
 export const DEFAULT_MOVES: Move[] = [
-  { from: "src", to: "lib", kind: "dir" },
   { from: "docs/x.md", to: "docs/guide/x.md", kind: "file" },
+  { from: "src", to: "lib", kind: "dir" },
 ];
 export const DEFAULT_REWRITES: Record<string, string> = {
   "lib/a.ts": 'import "./b.ts"; // moved\n',
@@ -173,7 +173,7 @@ export function scenario(
   const moves = opts.moves ?? DEFAULT_MOVES;
   const rewrites = opts.rewrites ?? DEFAULT_REWRITES;
   const base = repo.commit(repo.tree(files), []);
-  const doc = { base_commit: base, moves };
+  const doc = { schema_version: 1, base_commit: base, moves };
   const docText = `${JSON.stringify(doc, null, 2)}\n`;
   const moveTable: MoveTableInput = {
     path: MOVE_TABLE_PATH,
