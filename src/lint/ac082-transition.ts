@@ -1,3 +1,6 @@
+import { TextDecoder } from "node:util";
+import { listTreeFiles, readBlobs } from "../restructure/git-tree.ts";
+
 /**
  * Provisional AC-082 transition audit for #2419.
  *
@@ -105,4 +108,31 @@ export function analyzeAc082(input: {
     findings.push({ code: "ac082.legacy_references", actual: currentReferences.length });
   }
   return { vmodelTemplatePaths, l6TemplatePaths, findings, currentReferences, srcReferences };
+}
+/** Read exactly one committed Git tree. Working-tree and index contents are ignored. */
+export function analyzeAc082Commit(repoRoot: string, commit: string): Ac082Scan & {
+  commit: string;
+  binarySkippedPaths: string[];
+} {
+  const tree = listTreeFiles(repoRoot, commit);
+  const blobs = readBlobs(repoRoot, tree);
+  const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+  const binarySkippedPaths: string[] = [];
+  const trackedFiles: Ac082TrackedFile[] = tree
+    .filter((entry) => entry.type === "blob")
+    .map((entry) => {
+      const bytes = blobs.get(entry.oid);
+      if (!bytes) throw new Error(`git tree blob missing: ${entry.oid}`);
+      if (bytes.includes(0)) {
+        binarySkippedPaths.push(entry.path);
+        return { path: entry.path, content: "" };
+      }
+      try {
+        return { path: entry.path, content: decoder.decode(bytes) };
+      } catch {
+        binarySkippedPaths.push(entry.path);
+        return { path: entry.path, content: "" };
+      }
+    });
+  return { ...analyzeAc082({ trackedFiles }), commit, binarySkippedPaths };
 }
