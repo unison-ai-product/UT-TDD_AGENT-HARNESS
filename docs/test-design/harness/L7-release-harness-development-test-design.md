@@ -5,7 +5,7 @@ executed_at_layer: L7
 artifact_type: test_design
 pair_artifact: docs/design/harness/L6-function-design/release-harness-development.md
 status: confirmed
-updated: 2026-12-07
+updated: 2026-12-08
 issue: 2066
 ---
 
@@ -13,7 +13,7 @@ issue: 2066
 
 ## 1. 位置付け
 
-対になる設計文書は `docs/design/harness/L6-function-design/release-harness-development.md` の §4 (契約 A: 判定は release harness だけ) と §5 (契約 B: CI の in-place 版上げ) である。oracle ID は `CANDIDATE-U-RELDEV-001`〜`006` と `CANDIDATE-U-CIUPG-001`〜`008` を、未実装の oracle の規約どおり `CANDIDATE-` 接頭辞で本書に一意に宣言する (Red の test が citation する昇格の時点で formal ID `U-RELDEV-*` / `U-CIUPG-*` にする)。共有の `L7-unit-test-design.md` と `function-spec.md` には触れない (登録は本書の凍結後に別 PR)。L12 の `AT-CANARY-UPGRADE-*` は別 worker が改訂中のため、参照するだけで改訂しない。
+対になる設計文書は `docs/design/harness/L6-function-design/release-harness-development.md` の §4 (契約 A: 判定は release harness だけ) と §5 (契約 B: CI の in-place 版上げ) である。oracle ID は `CANDIDATE-U-RELDEV-001`〜`006` と `CANDIDATE-U-CIUPG-001`〜`009` を、未実装の oracle の規約どおり `CANDIDATE-` 接頭辞で本書に一意に宣言する (Red の test が citation する昇格の時点で formal ID `U-RELDEV-*` / `U-CIUPG-*` にする)。共有の `L7-unit-test-design.md` と `function-spec.md` には触れない (登録は本書の凍結後に別 PR)。L12 の `AT-CANARY-UPGRADE-*` は別 worker が改訂中のため、参照するだけで改訂しない。
 
 ## 2. 出口との対応
 
@@ -53,8 +53,9 @@ issue: 2066
 | `CANDIDATE-U-CIUPG-004` | in-place である | 入力: 起点の導入後、同じ consumer root で、削除も clone のやり直しもなく、現行の asset で setup を再実行する。期待: exit 0、`active.json` が現行の generation を指し、consumer root の path と git の `HEAD` は版上げの前後で同一。反例: root を作り直す、新しい clone へ導入する、`active.json` が起点のまま |
 | `CANDIDATE-U-CIUPG-005` | 起点の bundle の保持 | 入力: 版上げの前後で起点 (canary.14) の bundle の全 file。期待: 相対 path・mode・sha256 の一覧が完全一致 (tree 全体の hash の一致)。反例: 1 file が変わる、消える |
 | `CANDIDATE-U-CIUPG-006` | 現行の asset は PR head から作り、版上げ後に動く | 入力: PR head から `distribution package` で作った 5 asset。期待: (a) Pack の C1 commit の `Source-Commit` trailer が PR head の SHA と一致する。(b) 5 asset の `source_revision` (`consumer-runtime.json` の `release.source_revision`) がその C1 の SHA と一致する。asset の `source_revision` を PR head の SHA と直接比べない (C1 の SHA であり、PR head の SHA は C1 の trailer にある)。版上げ後に `status` が現行を示し、`doctor --setup-smoke` が exit 0 で `failed=0` (`checked` の件数は固定しない)。反例: 公開 Release を現行として使う、C1 の `Source-Commit` が PR head と違う、asset の `source_revision` が C1 の SHA と違う (別の commit から作った asset) |
-| `CANDIDATE-U-CIUPG-007` | workflow の構造 | 入力: `.github/workflows/release-upgrade.yml`。期待: `harness-check.yml` とは別の workflow。`release-upgrade` job が `ubuntu-latest` と `windows-latest` の両方で走る。trigger は pull_request、main への push、`workflow_dispatch`。path filter が無い。CI 検証専用で、asset を外へ出す step (upload・publish・release の作成・`git push`) が無い (L6 `release-harness-development.md` §5.3)。反例: `harness-check.yml` に混ぜる、Linux だけ、path filter あり、`upload-artifact` や `gh release upload` の step がある |
+| `CANDIDATE-U-CIUPG-007` | workflow の構造 | 入力: `.github/workflows/release-upgrade.yml`。期待: `harness-check.yml` とは別の workflow。`release-upgrade` job が `ubuntu-latest` と `windows-latest` の両方で走る。trigger は pull_request、main への push、`workflow_dispatch`。path filter が無い。`release-upgrade` job の `if` は、無いか、`needs.release-upgrade-scope.outputs.run == 'true'` (前段 job `release-upgrade-scope` を `needs` に持つ) だけである (L6 §5.3、#2321)。CI 検証専用で、asset を外へ出す step (upload・publish・release の作成・`git push`) が無い (L6 `release-harness-development.md` §5.3)。反例: `harness-check.yml` に混ぜる、Linux だけ、path filter あり、それ以外の条件で job を skip する、`upload-artifact` や `gh release upload` の step がある |
 | `CANDIDATE-U-CIUPG-008` | job が実際に落ちること (陰性) | 入力: (a) pin の digest を 1 byte 変えた pin、(b) 版上げ後に起点の bundle の file を書き換えるよう細工した現行、(c) 正しい pin を固定したまま、取得される asset だけを改ざんして (marker file を書く内容を含める) 実際の job の取得経路へ注入する。期待: (a) は `CANDIDATE-U-CIUPG-001` の fail-close で job が失敗する (取得物が pin と照合されていることの実行ベースの証拠であり、tag だけで取得して照合を省く実装は (a) でも job が成功するため検出される)。(b) は `CANDIDATE-U-CIUPG-005` で job が失敗する。(c) は pin が正しいため pin 側の完全性検査では落ちず、job が取得した asset を pin の digest と照合して初めて digest 不一致で失敗する。観測条件は 2 つ: job が digest 不一致の理由で失敗する (終了符号は `CANDIDATE-U-CIUPG-001` (b) と同じ)、改ざんした asset が実行された記録 (001 (f) の test 側所有の実行記録。job が消せない) が無い。独立の根拠から pin だけを検査し、tag だけで取得して asset の照合を省く、または照合の前に実行する job は (c) で検出される。反例: どちらも成功する (job が何も判定していない)、(c) で job が成功する、(c) で失敗しても理由が digest 不一致でない、改ざんした asset が実行される (実行後に marker を消しても記録に残る) |
+| `CANDIDATE-U-CIUPG-009` | PR の文書だけの変更での省略の判定 (fail-close) | 入力: `releaseUpgradeScope({ eventName, changedFiles })` (`src/shared/change-lane.ts`)。(a) pull_request で `docs/design/harness/L6-function-design/x.md` と `docs/test-design/harness/y.md` だけ、(b) pull_request で `docs/plans/z.md` と `docs/archive/w.md` だけ、(c) `docs/governance/vmodel-document-catalog.md` を含む、(d) `docs/reference/`・`docs/templates/`・`docs/skills/` の path か root の `README.md` を含む、(e) skip の tree の `*.md` 以外 (例 `docs/test-design/x.json`)、(f) `src/` を含む、(g) 変更 0 件、(h) event が `push` か `workflow_dispatch` で (a) と同じ変更。期待: (a)(b) は `run = false`。(c)〜(h) は全て `run = true`。加えて、`RELEASE_UPGRADE_SKIP_PREFIXES` の各 prefix の `*.md` は `buildCleanDistributionPlan` の `excludedPaths` に入り、`selectPackBuildInputs` の選ぶ path に入らない。workflow の前段 job は、diff を解けないとき `run = true` を出す。反例: Pack の成果物 (`docs/reference/` など) や build input だけの PR で版上げを省く、変更 0 件や diff の失敗で省く、main push で省く |
 
 ## 6. Red の順序
 
@@ -75,3 +76,4 @@ issue: 2066
 - 2026-12-04 (#2131): L6 `release-harness-development.md` §8 未決 2 の実測結果 (手段、ローカルの所要時間、前提 A・B、006 への含意) を §3 と §7 に反映した。oracle の本文は変えていない。
 - 2026-12-04 (#2169): `CANDIDATE-U-CIUPG-006` の oracle を、「asset の source revision = PR head の SHA」から「C1 の `Source-Commit` trailer = PR head の SHA、かつ asset の `source_revision` = その C1 の SHA」に改めた。asset の `source_revision` は Pack の C1 の SHA であり (`src/cli/distribution.ts` の `artifactSourceCommit`、実データ `ut-c14-out-7b940008` で確認)、旧 oracle は満たせなかった。§7 の該当項を解決済みにした。対の L6 は §3 の記述に合わせ、§8 未決 2 の含意の文言だけを改訂した。
 - 2026-12-04 (#2066 slice B の Green): `CANDIDATE-U-CIUPG-007` に、asset を外へ出す step が無いことを加えた (L6 `release-harness-development.md` §5.3、CI 検証専用)。`release-upgrade.yml` の追加に合わせて `CANDIDATE-U-CIUPG-002`・`007` を `it` に昇格した。
+- 2026-12-08 (#2321): L6 §5.3 に PR の文書だけの変更での版上げの省略を加えたのに合わせ、`CANDIDATE-U-CIUPG-007` の構造検査に許す `if` の形を足し、`CANDIDATE-U-CIUPG-009` (省略の判定の fail-close) を加えた。path filter の禁止は変えない。
