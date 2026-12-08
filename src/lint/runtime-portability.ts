@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { LEGACY_SOURCE_REPO } from "./personal-path.ts";
 import { ALLOWED_NODE_SCRIPTS } from "./runtime-portability-script-policy.ts";
 import { normalizePath } from "./shared.ts";
@@ -102,41 +103,49 @@ const BUN_GLOBAL_PATTERN = new RegExp(
 // することをレビュー規律とする (サイト同一性の機械追跡は AST 化とセットで Issue #134 後続)。
 // また quote lookbehind の副作用で `globalThis["Bun"]` / `process.versions["bun"]` の
 // 文字列 key 形は検出対象外 (検出語彙除外との trade-off、限界の明示)。
-const BUN_SPAWN_DEBT_ALLOWLIST = new Map<string, number>([
-  // step 2 freeze の fixture 例外: Pack/consumer toolchain 検出の posix probe。
-  ["src/cli/distribution.ts", 2],
-  // PLAN-L7-522 S1-b (Issue #470): generated consumer templates no longer
-  // launch the removed findBun/run-bun wrapper, so this source has no spawn pin.
-  // Issue #506: the local bun-launcher helper that this file previously used is retired;
-  // all 10 call sites now run through Node/npm launchers, so this source has no spawn pin
-  // (PLAN-L7-462 exit-criteria progress, does not itself close the criterion — the
-  // separate consumer-template PATH-resolution contract in scripts/run-vitest-snapshot.ts
-  // is out of this issue's scope).
-  // tests/setup.test.ts の bun fallback (U-SETUP-009b) は global 側で計上され、spawn クラスの
-  // 実サイトは 0 (blind review F: 空 pin 枠は置かない)。
-  // 検出語彙 (lint fixture 文字列 / consumer template fixture) であり実発火ではない。
-  ["tests/dependency-drift.test.ts", 1],
-  ["tests/runtime-portability.test.ts", 11],
-  ["tests/doctor-setup-smoke.test.ts", 1],
-  ["tests/doctor.test.ts", 1],
-  // 本 lint 自身 (pattern 定義とその注記 = 検出語彙)。
-  ["src/lint/runtime-portability.ts", 4],
-]);
-const BUN_IMPORT_DEBT_ALLOWLIST = new Map<string, number>([
-  // bun:sqlite / node:sqlite 二重ドライバ (PLAN-L7-45)。node:sqlite 主は
-  // sqliteFallbackViolations が別途強制する。
-  // 検出語彙 (lint fixture 文字列)。本 lint 自身の pattern 定義行は char class 表記のため
-  // 自己一致しない (pin 0 = 収載不要)。
-  ["tests/runtime-portability.test.ts", 5],
-]);
-const BUN_GLOBAL_DEBT_ALLOWLIST = new Map<string, number>([
-  // Issue #506: the U-SETUP-009b wrapper-launch helper's runtime-version probe is retired
-  // in favor of a Node-only launcher, so this source has no global pin.
-  // 検出語彙 (lint fixture 文字列 / isolation 契約テストの Bun.write fixture / 本 lint 自身)。
-  ["tests/runtime-portability.test.ts", 7],
-  ["tests/doctor-test-repository-isolation.test.ts", 2],
-  ["src/lint/runtime-portability.ts", 3],
-]);
+// 許容 debt (path 完全一致 → pin 行数) の正本は docs/governance/bun-debt-allowlist.json (shrink-only)。
+// 収載 entry の理由 (検出語彙 fixture / 本 lint 自身 / distribution の posix probe) は #134 の帰属注記に従う。
+const BUN_DEBT_ALLOWLIST_PATH = join(
+  dirname(fileURLToPath(import.meta.url)),
+  "..",
+  "..",
+  "docs",
+  "governance",
+  "bun-debt-allowlist.json",
+);
+function loadBunDebtAllowlists(): Record<"spawn" | "import" | "global", Map<string, number>> {
+  const raw = JSON.parse(readFileSync(BUN_DEBT_ALLOWLIST_PATH, "utf8")) as {
+    schema_version?: unknown;
+    rules?: Record<string, unknown>;
+  };
+  if (
+    raw.schema_version !== "bun-debt-allowlist.v1" ||
+    typeof raw.rules !== "object" ||
+    !raw.rules
+  ) {
+    throw new Error("bun-debt-allowlist.json: unsupported schema");
+  }
+  const out = {} as Record<"spawn" | "import" | "global", Map<string, number>>;
+  for (const key of ["spawn", "import", "global"] as const) {
+    const table = raw.rules[key];
+    if (typeof table !== "object" || table === null) {
+      throw new Error(`bun-debt-allowlist.json: rules.${key} missing`);
+    }
+    const map = new Map<string, number>();
+    for (const [path, pin] of Object.entries(table)) {
+      if (typeof pin !== "number" || !Number.isInteger(pin) || pin < 0) {
+        throw new Error(`bun-debt-allowlist.json: invalid pin for ${key}:${path}`);
+      }
+      map.set(path, pin);
+    }
+    out[key] = map;
+  }
+  return out;
+}
+const BUN_DEBT_ALLOWLISTS = loadBunDebtAllowlists();
+const BUN_SPAWN_DEBT_ALLOWLIST = BUN_DEBT_ALLOWLISTS.spawn;
+const BUN_IMPORT_DEBT_ALLOWLIST = BUN_DEBT_ALLOWLISTS.import;
+const BUN_GLOBAL_DEBT_ALLOWLIST = BUN_DEBT_ALLOWLISTS.global;
 const LEGACY_RUNTIME_NAME = ["he", "lix"].join("");
 const LEGACY_ENV_PREFIX = ["HE", "LIX_"].join("");
 const LEGACY_RUNTIME_MARKER_PATTERN = new RegExp(
