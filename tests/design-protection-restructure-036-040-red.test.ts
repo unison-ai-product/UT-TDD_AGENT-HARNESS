@@ -212,6 +212,9 @@ describe("issue #2344 protected move and tree comparison Red candidates", () => 
       expect(git(byte.root, "show", `${byte.head}:design/harness/x.md`)).toBe("Original\n");
       expect(git(byte.root, "show", `${byte.expectedTree}:design/harness/x.md`)).toBe("original\n");
       expect(git(mode.root, "ls-tree", mode.head, "design/harness/x.md")).toMatch(/^100755 /);
+      expect(git(mode.root, "ls-files", "--stage", "--", "design/harness/x.md")).toMatch(
+        /^100755 /,
+      );
       expect(git(mode.root, "ls-tree", mode.expectedTree, "design/harness/x.md")).toMatch(
         /^100644 /,
       );

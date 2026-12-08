@@ -193,6 +193,7 @@ export function makeMoveFixture(
     git(root, "init", "--quiet");
     git(root, "config", "user.email", "test@example.invalid");
     git(root, "config", "user.name", "UT-TDD test");
+    if (options.protectedMutation === "mode") git(root, "config", "core.filemode", "false");
     writeRepoFile(root, "docs/design/harness/x.md", "original\n");
     writeRepoFile(root, "docs/test-design/harness/y.md", "test design\n");
     writeRepoFile(root, "src/a.ts", 'export const design = "docs/design/harness/x.md";\n');
