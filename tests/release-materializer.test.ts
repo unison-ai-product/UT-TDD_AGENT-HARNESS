@@ -167,6 +167,26 @@ describe("U-RELMAN-011 versioned release materializer", () => {
     });
   });
 
+  it("explicit authoring projection の source と出力 artifact の同居は衝突ではなく artifact 自身を採用する", () => {
+    const artifact = "docs/templates/design/L6-function-spec-template.md";
+    const source = "docs/templates/vmodel/L6-function-spec.md";
+    for (const order of [
+      [source, artifact],
+      [artifact, source],
+    ]) {
+      const entries = fixture(
+        order.map((path) => ({
+          path,
+          mode: "100644" as const,
+          content: bytes(path === artifact ? "artifact" : "projection-source"),
+        })),
+      );
+      const result = ok(entries);
+      const hit = result.entries.find((entry) => entry.path === artifact);
+      expect(Buffer.from(hit?.content ?? []).toString()).toBe("artifact");
+    }
+  });
+
   it("invalid plan、missing source、0 artifactをtyped invalidへ倒す", () => {
     const invalidPlan = (paths: string[]) => ({
       ...buildCleanDistributionPlan({ paths }),
