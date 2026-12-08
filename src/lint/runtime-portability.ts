@@ -1,5 +1,4 @@
-import { execFileSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { LEGACY_SOURCE_REPO } from "./personal-path.ts";
@@ -155,10 +154,11 @@ export function loadBunDebtAllowlists(
   }
   return out;
 }
-const BUN_DEBT_ALLOWLISTS = loadBunDebtAllowlists();
-const BUN_SPAWN_DEBT_ALLOWLIST = BUN_DEBT_ALLOWLISTS.spawn;
-const BUN_IMPORT_DEBT_ALLOWLIST = BUN_DEBT_ALLOWLISTS.import;
-const BUN_GLOBAL_DEBT_ALLOWLIST = BUN_DEBT_ALLOWLISTS.global;
+let bunDebtAllowlistCache: ReturnType<typeof loadBunDebtAllowlists> | null = null;
+// registry は読込を初回利用時まで遅らせる (import 時に読むと docs/ を持たない source 複製で
+// CLI の --version まで落ちるため)。
+const bunDebtAllowlists = (): ReturnType<typeof loadBunDebtAllowlists> =>
+  (bunDebtAllowlistCache ??= loadBunDebtAllowlists());
 const LEGACY_RUNTIME_NAME = ["he", "lix"].join("");
 const LEGACY_ENV_PREFIX = ["HE", "LIX_"].join("");
 const LEGACY_RUNTIME_MARKER_PATTERN = new RegExp(
@@ -469,19 +469,19 @@ function analyzeRuntimeDoc(doc: RuntimePortabilityDoc): RuntimePortabilityViolat
     const bunRules: readonly [RegExp, Map<string, number>, string, string][] = [
       [
         BUN_SPAWN_PATTERN,
-        BUN_SPAWN_DEBT_ALLOWLIST,
+        bunDebtAllowlists().spawn,
         "bun-runtime-spawn",
         "New bun child-process launches are fail-closed; Node is the runtime authority (PLAN-L7-462 step 3, Issue #134).",
       ],
       [
         BUN_IMPORT_PATTERN,
-        BUN_IMPORT_DEBT_ALLOWLIST,
+        bunDebtAllowlists().import,
         "bun-module-import",
         "New bun: module imports are fail-closed; Node is the runtime authority (PLAN-L7-462 step 3, Issue #134).",
       ],
       [
         BUN_GLOBAL_PATTERN,
-        BUN_GLOBAL_DEBT_ALLOWLIST,
+        bunDebtAllowlists().global,
         "bun-global-reference",
         "New Bun global API references are fail-closed; Node is the runtime authority (PLAN-L7-462 step 3, Issue #134).",
       ],
@@ -551,56 +551,4 @@ export function analyzeRuntimePortability(docs: RuntimePortabilityDoc[]): Runtim
   return { checked: docs.length, violations, ok: violations.length === 0 };
 }
 
-/**
- * git が無い環境 (zip / tarball 配布、`.git` 不在) 用の filesystem fallback。
- * git ls-files と同じ走査面 (root の3ファイル + src/.claude/hooks/scripts 配下) を列挙する。
- * 既知 prefix のみ降下するので node_modules / dist / .git を走査しない。
- */
-function walkRuntimeFiles(repoRoot: string): string[] {
-  const acc: string[] = ["package.json", "tsconfig.json", "package-lock.json"];
-  const descend = (rel: string): void => {
-    const abs = join(repoRoot, rel);
-    if (!existsSync(abs)) return;
-    for (const entry of readdirSync(abs, { withFileTypes: true })) {
-      const childRel = `${rel}/${entry.name}`;
-      if (entry.isDirectory()) descend(childRel);
-      else acc.push(childRel);
-    }
-  };
-  for (const prefix of ["src", ".claude/hooks", "scripts"]) descend(prefix);
-  return acc;
-}
-
-export function loadRuntimePortabilityDocs(
-  repoRoot: string = process.cwd(),
-): RuntimePortabilityDoc[] {
-  let files: string[] = [];
-  try {
-    files = execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard"], {
-      cwd: repoRoot,
-      encoding: "utf8",
-    })
-      .split(/\r?\n/)
-      .filter(Boolean);
-  } catch {
-    // git 不在/失敗時は filesystem を直接走査する (検査面を package.json/tsconfig.json だけに
-    // 縮退させない = 配布物でも src/scripts/hooks を被覆する)。
-    files = walkRuntimeFiles(repoRoot);
-  }
-  return files
-    .map(normalizePath)
-    .filter(
-      (path) =>
-        path === "package.json" ||
-        path === "tsconfig.json" ||
-        path === "package-lock.json" ||
-        path.startsWith("src/") ||
-        path.startsWith(".claude/hooks/") ||
-        path.startsWith("scripts/") ||
-        path.startsWith("tests/"),
-    )
-    .filter((path) => !path.startsWith("src/web/") || path.endsWith(".gitkeep"))
-    .filter((path) => existsSync(join(repoRoot, path)))
-    .map((path) => ({ path, text: readFileSync(join(repoRoot, path), "utf8") }))
-    .sort((a, b) => a.path.localeCompare(b.path));
-}
+export { loadRuntimePortabilityDocs } from "./load-runtime-portability-docs.ts";

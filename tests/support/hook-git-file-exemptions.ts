@@ -118,6 +118,7 @@ const nonGitFindingsByFile: Record<string, readonly string[]> = {
   "src/lint/bun-final-retirement.ts": ["binding:node:child_process"],
   "src/lint/bun-permanent-ban.ts": ["binding:node:child_process"],
   "src/lint/change-impact.ts": ["binding:node:child_process"],
+  "src/lint/load-runtime-portability-docs.ts": ["binding:node:child_process"],
   "src/lint/memory-sync.ts": ["binding:node:child_process"],
   "src/lint/privacy-scan-inputs.ts": ["binding:node:child_process"],
   "src/lint/runtime-portability.ts": ["binding:node:child_process"],
