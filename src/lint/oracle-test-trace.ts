@@ -801,8 +801,13 @@ export function oracleTestTraceMessages(r: OracleTestTraceResult): string[] {
   }
   if (r.undeclaredCitations.length > 0) {
     const ids = [...new Set(r.undeclaredCitations.map((site) => site.id))].sort();
+    const sites = [
+      ...new Set(r.undeclaredCitations.map((site) => `${site.id} (${site.path}:${site.line})`)),
+    ].sort();
     messages.push(
-      `oracle-test-trace — ⚠ test-label citation が test-design 未宣言 ${ids.length} 件 (baseline 外): ${ids.join(", ")}。test-design に正確な ID 行を追加する。`,
+      `oracle-test-trace — ⚠ test-label citation が test-design 未宣言 ${ids.length} 件 (baseline 外): ${sites.join(", ")}。` +
+        "追加先: docs/test-design/harness/L7-unit-test-design.md (該当層の test-design) へ " +
+        "正確な ID 行 (`| <ID> | <観点> |` 形式) を足す。typo なら test 側の label を直す。",
     );
   }
   if (r.staleCitationBaseline.length > 0) {
