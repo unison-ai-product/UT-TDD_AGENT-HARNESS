@@ -206,8 +206,8 @@ describe("U-OPTAD status (CLI process)", () => {
     mkdirSync(home, { recursive: true });
     if (withAgy) {
       mkdirSync(join(home, ".gemini", "bin"), { recursive: true });
-      writeFileSync(join(home, ".gemini", "bin", "agy.exe"), "");
-      writeFileSync(join(home, ".gemini", "bin", "agy"), "");
+      const agyName = process.platform === "win32" ? "agy.exe" : "agy";
+      writeFileSync(join(home, ".gemini", "bin", agyName), "", { mode: 0o755 });
       mkdirSync(join(home, ".gemini", "antigravity"), { recursive: true });
     }
     const env: NodeJS.ProcessEnv = {
@@ -254,8 +254,19 @@ describe("U-OPTAD status (CLI process)", () => {
     expect(present.status).toBe(0);
     const p = JSON.parse(present.stdout);
     expect(p.optional_adapters).toEqual({ antigravity: { detected: true, configured: true } });
-    expect(p.mode).toBe(a.mode);
-    expect(p.nextAction).toBe(a.nextAction);
+    // 不在時を baseline とし、optional_adapters 以外の既存 field が全て同じ (計数・family に影響しない)。
+    for (const k of [
+      "mode",
+      "claude",
+      "codex",
+      "currentRuntime",
+      "availableRuntimes",
+      "missingRuntimes",
+      "nextAction",
+    ]) {
+      expect(p[k]).toEqual(a[k]);
+    }
+    expect(p.availableRuntimes).not.toContain("antigravity");
   });
 
   it("008 status (text): optional_adapters の行がちょうど 1 行", () => {
