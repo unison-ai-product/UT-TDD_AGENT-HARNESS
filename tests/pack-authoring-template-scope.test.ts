@@ -36,7 +36,9 @@ const authoringEntries = AUTHORING_TEMPLATE_ARTIFACT_PATHS.map((path) => ({
   path,
   mode: "100644" as const,
   content:
-    path === teamArtifact ? teamBytes : readFileSync(join(process.cwd(), ...path.split("/"))),
+    path === teamArtifact
+      ? teamBytes
+      : readFileSync(join(process.cwd(), ...(authoringSourcePath(path) ?? path).split("/"))),
 }));
 
 function trackedSourcePaths(): string[] {
@@ -191,16 +193,18 @@ describe("Issue #482 canonical Pack authoring inventory", () => {
       releaseIntegrity: { required: true, artifacts: [] },
     };
     const sourceEntries: ReleaseSourceEntry[] = AUTHORING_TEMPLATE_ARTIFACT_PATHS.map((path) => ({
-      path: path === teamArtifact ? teamSource : path,
+      path: authoringSourcePath(path) ?? path,
       mode: "100644",
       content:
-        path === teamArtifact ? teamBytes : readFileSync(join(process.cwd(), ...path.split("/"))),
+        path === teamArtifact
+          ? teamBytes
+          : readFileSync(join(process.cwd(), ...(authoringSourcePath(path) ?? path).split("/"))),
     }));
     const result = materializeReleaseArtifacts(
       { materializerVersion: "1", entries: sourceEntries },
       {
         buildPlan: () => materializerPlan,
-        sourcePath: (artifactPath) => (artifactPath === teamArtifact ? teamSource : artifactPath),
+        sourcePath: (artifactPath) => authoringSourcePath(artifactPath) ?? artifactPath,
       },
     );
     expect(result.ok).toBe(true);
@@ -217,7 +221,7 @@ describe("Issue #482 canonical Pack authoring inventory", () => {
         { materializerVersion: "1", entries: drifted },
         {
           buildPlan: () => materializerPlan,
-          sourcePath: (artifactPath) => (artifactPath === teamArtifact ? teamSource : artifactPath),
+          sourcePath: (artifactPath) => authoringSourcePath(artifactPath) ?? artifactPath,
         },
       ),
     ).toEqual({

@@ -152,8 +152,13 @@ export function materializeReleaseArtifacts(
     if (excluded.has(source)) continue;
     const destination = artifactPath(source);
     const previous = destinations.get(destination);
-    if (previous !== undefined && previous !== source)
-      return { ok: false, error: "invalid_distribution_plan" };
+    // clean Pack の tree には、build input として projection の source (例: vmodel/L6-function-spec.md) と
+    // その artifact path が同居する。artifact path 自身が唯一の source なので、projection 側は畳む (#2427)。
+    // sourcePath resolver も同じ順序 (artifact 自身を優先) で解決する。
+    if (previous !== undefined && previous !== source) {
+      if (previous === destination) continue;
+      if (source !== destination) return { ok: false, error: "invalid_distribution_plan" };
+    }
     destinations.set(destination, source);
   }
 
