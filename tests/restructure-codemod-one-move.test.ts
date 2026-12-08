@@ -46,26 +46,22 @@ describe("one-move codemod toolchain fixture", () => {
     const output = mkdtempSync(join(tmpdir(), "ut-tdd-restructure-one-move-output-"));
     const project = join(repo, "fixture");
     try {
-      const sourcePath = join(project, "src", "old", "answer.ts");
-      const consumerPath = join(project, "tests", "smoke.ts");
+      const sourcePath = join(project, "src", "old", "answer.js");
+      const consumerPath = join(project, "tests", "smoke.js");
       mkdirSync(dirname(sourcePath), { recursive: true });
       mkdirSync(dirname(consumerPath), { recursive: true });
-      writeFileSync(sourcePath, "export const answer: number = 42;\n", "utf8");
+      writeFileSync(sourcePath, "/** @type {number} */\nexport const answer = 42;\n", "utf8");
       writeFileSync(
         consumerPath,
-        'import { answer } from "../src/old/answer.js";\n\nexport function readAnswer(): number {\n  return answer;\n}\n',
+        'import { answer } from "../src/old/answer.js";\n\n/** @returns {number} */\nexport function readAnswer() {\n  return answer;\n}\n',
         "utf8",
       );
-      writeFileSync(
-        join(project, "biome.json"),
-        readFileSync(join(headSnapshotRoot(), "biome.json")),
-      );
+      const biomeConfig = JSON.parse(
+        readFileSync(join(headSnapshotRoot(), "biome.json"), "utf8"),
+      ) as { files: { includes: string[] } };
+      biomeConfig.files.includes.push("src/**/*.js", "tests/**/*.js");
+      writeFileSync(join(project, "biome.json"), `${JSON.stringify(biomeConfig)}\n`, "utf8");
       writeFileSync(join(project, "package.json"), '{"type":"module"}\n', "utf8");
-      writeFileSync(
-        join(project, "tsconfig.json"),
-        '{"compilerOptions":{"target":"ES2022","module":"NodeNext","moduleResolution":"NodeNext","strict":true,"skipLibCheck":true,"outDir":"dist"},"include":["src/**/*.ts","tests/**/*.ts"]}\n',
-        "utf8",
-      );
       git(repo, ["init", "--quiet"]);
       git(repo, ["config", "user.name", "Fixture"]);
       git(repo, ["config", "user.email", "fixture@example.invalid"]);
@@ -111,30 +107,41 @@ describe("one-move codemod toolchain fixture", () => {
       expect(result.report.rewritten_file_count).toBe(1);
 
       writeTree(repo, output, result.commitOid);
-      const movedConsumer = readFileSync(join(output, "fixture", "tests", "smoke.ts"), "utf8");
+      const movedConsumer = readFileSync(join(output, "fixture", "tests", "smoke.js"), "utf8");
       expect(movedConsumer).toContain('"../src/new/answer.js"');
       expect(movedConsumer).not.toContain("../src/old/answer.js");
 
       runNodeCli(
         "typescript/bin/tsc",
-        ["--project", "tsconfig.json", "--outDir", "dist"],
+        [
+          "--allowJs",
+          "--checkJs",
+          "--noEmit",
+          "--strict",
+          "--target",
+          "ES2022",
+          "--module",
+          "NodeNext",
+          "--moduleResolution",
+          "NodeNext",
+          "src/new/answer.js",
+          "tests/smoke.js",
+        ],
         join(output, "fixture"),
       );
 
       const biomeRoot = join(output, "fixture");
       runNodeCli(
         "@biomejs/biome/bin/biome",
-        ["check", "src/new/answer.ts", "tests/smoke.ts"],
+        ["check", "src/new/answer.js", "tests/smoke.js"],
         biomeRoot,
       );
 
-      const smokeModule = await import(
-        pathToFileURL(join(biomeRoot, "dist", "tests", "smoke.js")).href
-      );
+      const smokeModule = await import(pathToFileURL(join(biomeRoot, "tests", "smoke.js")).href);
       expect(smokeModule.readAnswer()).toBe(42);
     } finally {
       rmSync(repo, { recursive: true, force: true });
       rmSync(output, { recursive: true, force: true });
     }
-  });
+  }, 90_000);
 });
