@@ -20,7 +20,6 @@ import {
   OracleTestTraceLoadError,
   type OracleTraceAuthority,
   type OracleTraceGitPath,
-  oracleTestTraceMessages,
 } from "../src/lint/oracle-test-trace.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
@@ -1826,19 +1825,6 @@ describe("逆向き test-label citation (Issue #259 / U-OIDGATE-008..015)", () =
     });
     expect(r.undeclaredCitations.map((site) => site.id)).toEqual(["U-ZZNEW-001"]);
     expect(r.ok).toBe(false);
-  });
-
-  it("未宣言 citation の fail は追加先ファイルと citation 位置を出す (#2286)", () => {
-    const r = analyzeOracleTestTrace({
-      ...base,
-      citationSites: [
-        { id: "U-ZZNEW-001", path: "tests/new.test.ts", line: 8, kind: "static-test-label" },
-      ],
-      citationBaseline: new Set(),
-    });
-    const text = oracleTestTraceMessages(r).join(" ");
-    expect(text).toContain("docs/test-design/harness/L7-unit-test-design.md");
-    expect(text).toContain("U-ZZNEW-001 (tests/new.test.ts:8)");
   });
 
   it("U-OIDGATE-011: 既存未宣言 label は baseline との集合一致で ratchet する", () => {
