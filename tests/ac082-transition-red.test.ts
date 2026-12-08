@@ -10,12 +10,12 @@ type Ac082Scan = {
   srcReferences: { path: string; termId: string; line: number }[];
 };
 
-async function analyze(files: TrackedFile[], terms: LegacyTerm[] = []): Promise<Ac082Scan> {
+async function analyze(files: TrackedFile[], terms?: LegacyTerm[]): Promise<Ac082Scan> {
   const specifier = "../src/lint/ac082-transition.ts";
   const module = (await import(/* @vite-ignore */ specifier)) as {
     analyzeAc082: (input: {
       trackedFiles: readonly TrackedFile[];
-      legacyTerms: readonly LegacyTerm[];
+      legacyTerms?: readonly LegacyTerm[];
     }) => Ac082Scan;
   };
   expect(typeof module.analyzeAc082).toBe("function");
