@@ -1,9 +1,9 @@
-import type { ForwardEvent, ForwardSubject } from "../domain/types.ts";
+import type { ForwardEvent, ForwardSubject } from "../../src/forward/domain/types.ts";
 import type {
   ForwardLedgerAppend,
   ForwardLedgerLoad,
   ForwardLedgerPort,
-} from "../ports/forward-ledger.ts";
+} from "../../src/forward/ports/forward-ledger.ts";
 
 export class InMemoryForwardLedger implements ForwardLedgerPort {
   readonly appended: ForwardEvent[] = [];

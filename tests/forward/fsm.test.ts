@@ -2,8 +2,6 @@ import { Command } from "commander";
 import { describe, expect, it, vi } from "vitest";
 import { registerForwardWorkflowCommands } from "../../src/forward/adapters/cli-registrar.ts";
 import { HmacEvidenceAttestationIssuer } from "../../src/forward/adapters/hmac-evidence-attestation-authority.ts";
-import { InMemoryForwardLedger } from "../../src/forward/adapters/in-memory-forward-ledger.ts";
-import { InMemoryForwardProjection } from "../../src/forward/adapters/in-memory-forward-projection.ts";
 import { ForwardEvidencePolicy } from "../../src/forward/application/forward-evidence-policy.ts";
 import {
   type ForwardTransitionRequest,
@@ -26,6 +24,8 @@ import type { ForwardEvent, ForwardReduction } from "../../src/forward/domain/ty
 import { ForwardWorkflow } from "../../src/forward/domain/workflow.ts";
 import { HmacEvidenceAttestationVerifier } from "../../src/forward/kernel/hmac-evidence-attestation-verifier.ts";
 import type { ForwardProjectionPort } from "../../src/forward/ports/forward-projection.ts";
+import { InMemoryForwardLedger } from "../support/in-memory-forward-ledger.ts";
+import { InMemoryForwardProjection } from "../support/in-memory-forward-projection.ts";
 
 const subject = {
   subjectId: "asset:344",

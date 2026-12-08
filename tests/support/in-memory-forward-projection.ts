@@ -1,8 +1,12 @@
-import type { ForwardEvent, ForwardReduction, ForwardSubject } from "../domain/types.ts";
+import type {
+  ForwardEvent,
+  ForwardReduction,
+  ForwardSubject,
+} from "../../src/forward/domain/types.ts";
 import type {
   ForwardProjectionPort,
   ForwardProjectionResult,
-} from "../ports/forward-projection.ts";
+} from "../../src/forward/ports/forward-projection.ts";
 
 export class InMemoryForwardProjection implements ForwardProjectionPort {
   readonly writes: ForwardEvent[] = [];
