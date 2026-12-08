@@ -1,3 +1,4 @@
+// 実行ファイルの PATH 探索 (issue #1694)。
 import { accessSync, constants, statSync } from "node:fs";
 import { posix, win32 } from "node:path";
 

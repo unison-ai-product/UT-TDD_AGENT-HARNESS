@@ -168,7 +168,7 @@ tree hash の一致が示すのは、「exact head の tree は、(`base_commit`
 
 - 置き場: `docs/governance/candidates/v4-roadmap/migration/issue2238-tree-hash-rehearsal-<用途>.json`。`<用途>` は、使った移動表の用途の名前 (例: `rehearsal-canary16`) とする。移動表と同じ置き場にし、新しい directory を作らない。この領域は codemod の書き換えから除かれる (codemod 契約 §4)。記録の file は `base_commit` より後の commit に置き、期待 tree にも exact head の tree にも入らない。
 - 記録は 2 つの部分に分ける。**再生成結果** (`result`) は、同じ入力から必ず同じ bytes になる部分で、環境をまたいで比べる。**環境の証跡** (`environments`) は、環境ごとの測定値で、比べず、記録するだけにする (§5)。
-- 集約の入力は、環境ごとの実行 1 回の出力の集合 (1 つ以上) である。各出力は、`result` 文書 1 つと、環境の証跡 1 つ (`result_sha256` を含む) からなる。集約は (1) すべての `result` 文書の正規 JSON の bytes が一致することを確かめる (一致しなければ `nondeterministic`、exit 3)。(2) 一致した 1 つの `result` を記録に採る。(3) 環境の証跡を `os` の昇順で `environments` に並べる。(4) 独立した参照検査の結果 (`independent_checks`) を取り込む。(5) `verdict` を決める。
+- 集約の入力は、環境ごとの実行 1 回の出力の集合 (1 つ以上) である。各出力は、`result` 文書 1 つと、環境の証跡 1 つ (`result_sha256` を含む) からなる。集約は (1) すべての `result` 文書の正規 JSON の bytes が一致することを確かめる (一致しなければ `nondeterministic`、exit 3)。(2) 一致した 1 つの `result` を記録に採る。(3) 環境の証跡を `environments` に並べる。順序は証跡全体の tuple `(os, git, node, autocrlf, result_sha256, status_porcelain_empty)` の辞書順とし、文字列は UTF-8 bytes の辞書順、真偽値は `false` が `true` より先とする。これにより同じ `os` の複数環境も決定的に並ぶ。(4) 独立した参照検査の結果 (`independent_checks`) を取り込む。(5) `verdict` を決める。
 - 記録の形 (契約候補。key は辞書順、LF、末尾に改行 1 つ。時刻・絶対 path・hostname を持たない):
 
 ```json

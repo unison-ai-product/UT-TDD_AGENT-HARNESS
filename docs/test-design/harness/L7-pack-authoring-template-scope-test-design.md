@@ -61,7 +61,7 @@ destination 重複・bytes／mode drift は fail-close とする。
 | runtime state | `.ut-tdd/**`（team sourceを含む） | source pathは0件、許可されるのは選択 revisionから明示 projectionされた `docs/templates/team/example-review-team.yaml` の一件 |
 | personal/source path | personal absolute、home/Temp/OneDrive、source checkout、local Pack checkout、shell home variable | content/manifest/commandに到達せず typed deny |
 | Bun | `bun`/`bunx`、shebang、install/setup action、Bun command | authoring assetとPack smokeの実行面で0件、各単軸復活は Red |
-| legacy-HELIX | legacy runtime command/env、`pmo-helix-*`、source-derived runtime path | executable/env/path形は Red。単なる歴史的 provenance文字列を実行経路と扱わない |
+| retired-framework marker | legacy runtime command/env、source-specific command prefix、source-derived runtime path | executable/env/path形は Red。単なる歴史的 provenance文字列を実行経路と扱わない |
 
 ## 5. skillsとteam schema
 
@@ -87,7 +87,7 @@ advisor合意形成は `claude-fable-5` / effort `low` / decision `design` で
 blob一件から固定destinationへ投影）で、案A（`.ut-tdd/**`全体allow）は却下、案C（sample非採用）は
 案Bをfreezeできない場合のfallbackとされた。本設計は案Bを採用し、明示map、pinned blob、source解決
 →output deny、content scan、drift検知を実装前提として固定する。採用blobの実測は mode `100644`、
-UTF-8 bytes `977`、secret-like／個人path／OneDrive／Bun／legacy-HELIX／email marker 0である。
+UTF-8 bytes `977`、secret-like／個人path／OneDrive／Bun／retired-framework marker／email marker 0である。
 
 ## 6. 実装後の検証接続
 
