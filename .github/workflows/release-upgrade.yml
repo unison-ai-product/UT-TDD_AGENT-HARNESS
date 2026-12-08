@@ -29,7 +29,37 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
+  # PR の変更が Pack に入らない文書 (docs/design/harness・docs/test-design・docs/plans・docs/handover・docs/archive の *.md) だけなら
+  # 版上げを省く (L6 §5.3、#2321)。path filter ではなく job の if で省くので、check は skipped で完了し pending で固まらない。
+  # pull_request 以外の event、diff を解けない、変更 0 件、allowlist 外の path があれば run=true (fail-close)。
+  release-upgrade-scope:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.scope.outputs.run }}
+    steps:
+      - name: checkout (PR の base と head の diff を取るため全履歴)
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+
+      - name: setup node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "24.22.3"
+
+      - name: 版上げを省けるかの判定 (依存の install なし)
+        id: scope
+        env:
+          SCOPE_EVENT_NAME: ${{ github.event_name }}
+          SCOPE_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          SCOPE_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: node scripts/release-upgrade-scope.mjs
+
   release-upgrade:
+    needs: release-upgrade-scope
+    if: ${{ needs.release-upgrade-scope.outputs.run == 'true' }}
     strategy:
       fail-fast: false
       matrix:
