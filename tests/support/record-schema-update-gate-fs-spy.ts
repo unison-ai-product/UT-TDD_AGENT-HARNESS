@@ -12,6 +12,7 @@ export type SnapshotIoEvent =
 
 export type SnapshotFault =
   | "fsyncTemp"
+  | "writeTemp"
   | "renameSnapshot"
   | "fsyncDirectory"
   | "removeTemp"
@@ -52,6 +53,7 @@ const watched = (path: string) => isSnapshotDir(path) || isSnapshotPath(path) ||
 
 export function createRecordSchemaSnapshotFsSpy(actual: typeof import("node:fs")) {
   const fdPaths = new Map<number, string>();
+  const hostOnlyDirectoryFds = new Set<number>();
   const fail = (fault: SnapshotFault, code = "EIO") => {
     snapshotIo.fired.push(fault);
     const error = Object.assign(new Error(`injected ${fault}`), { code });
@@ -75,6 +77,13 @@ export function createRecordSchemaSnapshotFsSpy(actual: typeof import("node:fs")
           fail("openDirectoryEperm", "EPERM");
       }
       const fd = actual.openSync(path as string, flags as string, mode as number);
+      if (
+        process.platform === "win32" &&
+        p.includes("/.ut-tdd/runtime/") &&
+        !isSnapshotDir(p) &&
+        actual.fstatSync(fd).isDirectory()
+      )
+        hostOnlyDirectoryFds.add(fd);
       if (snapshotIo.enabled && watched(p)) {
         fdPaths.set(fd, p);
         snapshotIo.events.push({ op: "open", path: p, flags: String(flags ?? "r") });
@@ -88,11 +97,15 @@ export function createRecordSchemaSnapshotFsSpy(actual: typeof import("node:fs")
     }) as typeof actual.writeSync,
     writeFileSync: ((target: unknown, ...rest: unknown[]) => {
       const p = typeof target === "number" ? fdPaths.get(target) : norm(target);
-      if (snapshotIo.enabled && p && watched(p)) snapshotIo.events.push({ op: "write", path: p });
+      if (snapshotIo.enabled && p && watched(p)) {
+        snapshotIo.events.push({ op: "write", path: p });
+        if (isTemp(p) && snapshotIo.faults.has("writeTemp")) fail("writeTemp");
+      }
       return (actual.writeFileSync as (...args: unknown[]) => void)(target, ...rest);
     }) as typeof actual.writeFileSync,
     fsyncSync: ((fd: number) => {
       const p = fdPaths.get(fd);
+      if (hostOnlyDirectoryFds.has(fd)) return undefined;
       if (snapshotIo.enabled && p) {
         snapshotIo.events.push({ op: "fsync", path: p });
         if (isTemp(p) && snapshotIo.faults.has("fsyncTemp")) fail("fsyncTemp");
@@ -115,6 +128,7 @@ export function createRecordSchemaSnapshotFsSpy(actual: typeof import("node:fs")
     }) as typeof actual.fsyncSync,
     closeSync: ((fd: number) => {
       const p = fdPaths.get(fd);
+      hostOnlyDirectoryFds.delete(fd);
       if (snapshotIo.enabled && p) snapshotIo.events.push({ op: "close", path: p });
       fdPaths.delete(fd);
       return actual.closeSync(fd);
