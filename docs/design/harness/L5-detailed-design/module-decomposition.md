@@ -227,7 +227,7 @@ boundary rule: lint modules は first-class detector のままにする。DB lay
 | W1 | `src/kernel/{result,finding,ids}.ts` | 共通`Result`/`Finding`/branded ID | `src/workflow/contracts-types.ts`から互換re-exportし、consumer移行後に旧定義を除去 |
 | W1 | `src/plan-asset/domain/*` | `PlanAsset`, `PlanRevision`, `EvidenceRecord`, `PlanIdReservation` | legacy frontmatter parserはadapterとしてcanonical DTOを返す |
 | W1 | `src/plan-asset/ledger/*` | `ledgerSchemaDdl`, `migratePlanLedger`、後続append/reducer unit of work | `.ut-tdd/ledger/harness-ledger.db`だけを正本化し、`harness.db`へ混入しない |
-| W1 | `src/kernel/plan-alias.ts` | `resolveLegacyPlanAlias` | state-dbとplan-asset adapterの相互importを除去し、両者からpure kernelへ一方向依存 |
+| W1 | `src/kernel/plan-alias.ts` (退役予定 #2040 D1) | `resolveLegacyPlanAlias` | 本番 importer 0 のため実装 PR で撤去する。当初は state-dbとplan-asset adapterの相互importを除去する目的だった |
 | W1 | `src/forward/domain/*` | `ForwardWorkflow`, `reduceForward`, policy table | 現行workflow helperはapplication facadeへ段階委譲 |
 | W2 | `src/vmodel-contract/{domain,application,ports,adapters}/*` | `VModelContract`, `compileVModelContract` | 手書きgate定数をgenerated registryへ置換し、drift gate後に旧定数を除去 |
 | W2 | `src/disposition/{domain,adapters}/*` | `DocumentDispositionCatalog` | Markdown catalog loaderとDB projectorを分離 |
@@ -255,3 +255,9 @@ consumer一覧、互換re-export削除条件、module graph cycle 0、targeted t
 - module graph cycleは0をhard gateとし、既存超過は件数を隠さずdebt PLANへ送る。
 - projection-rebuild domain/applicationはSQLite、filesystem、path、clockをimportせず、source adapterとcomposition rootだけがI/Oを所有する。
 - 旧`projection-writer.ts`を完了判定から除外しない。consumer import 0、file実体 0、source→pure projector→write sessionの依存方向を満たすまでW5は未完とする。
+
+## 改訂履歴 (#2040 D1)
+
+| 日付 | issue | 変更 |
+|---|---|---|
+| 2026-12-08 | #2040 D1 | W1 の `src/kernel/plan-alias.ts` を退役予定と明記 (本番 importer 0)。 |

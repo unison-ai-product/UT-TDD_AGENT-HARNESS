@@ -178,6 +178,8 @@ L6 機能設計の各**関数 signature + DbC + edge** が L7 単体テスト (U
 | U-PROP-004 | `loadPropagationDocs`+`analyzePropagation` (実 repo 回帰ガード) | concept §2.6 ⇔ requirements §7.8.1 の signal 語彙一致 (`conceptOnly=[]`/`requirementsOnly=[]`) |
 
 > **歴史的退役**: `U-SCRUMREV-005` の正式 oracle 宣言は #1358 A4 PR-1 で退役した。実 `docs/plans/` の `pocOrphans` / `badReverseRefs` を要求する実装 guard と test body は後続 PR（退役 2/2）で物理削除する。合成入力を使う `U-SCRUMREV-001..004` は維持する。
+>
+> **退役予定 (#2040 D1)**: `src/lint/scrum-reverse.ts` は本番 importer が無く (`src/lint/lint-wiring.ts` の `DEFERRED_LINTS` の保留登録のみ)、対象の PLAN 機構も撤去済みである。`U-SCRUMREV-001`〜`004` は、実装 PR が `src/lint/scrum-reverse.ts`・`tests/scrum-reverse.test.ts`・`DEFERRED_LINTS` と `tests/lint-wiring.test.ts` の `scrum-reverse` 項目を撤去するときに撤回する。それまでは `oracle-test-trace` のため行を残す。`U-PROP-*` は維持する。
 
 ### §1.13 U-VPAIR (vmodel pair-freeze lint 由来、PLAN-L7-11 / IMP-067)
 
@@ -933,7 +935,7 @@ This addendum pairs `screen-spec.md` with L7 unit-test oracles. It covers the L6
 | setup-solo-team.md | detectProjectScale/recommendPhase/planSetup/emitSetup/recordSetupState/applyBranchProtection/runSetup | tests/setup.test.ts | covered |
 | handover-mechanism.md | resolveHandoverScope/buildPointer/handoverStale/runHandover | tests/handover.test.ts | covered |
 | agent-slots.md | loadSlots/fireSlot/releaseSlot/releaseOldestGuardSlot/sweepStaleGuardSlots/peakParallel/exceedsParallelLimit | tests/agent-slots.test.ts | covered |
-| governance-enforcement.md | scrum-reverse (pocOrphans/badReverseRefs) + propagation (signal 語彙一致) | tests/scrum-reverse.test.ts, tests/propagation.test.ts | covered |
+| governance-enforcement.md | scrum-reverse (pocOrphans/badReverseRefs、退役予定 #2040 D1) + propagation (signal 語彙一致) | tests/scrum-reverse.test.ts, tests/propagation.test.ts | covered |
 | backfill-pairing.md | parseRequires/parseGlossaryTerms/analyzeBackfill/loadBackfillDocs/checkBackfill | tests/backfill-pairing.test.ts | covered |
 | vmodel-pair-freeze.md | loadPairDocs/analyzePairFreeze (§1-§3) + analyzeVerificationGroups (§7) | tests/vmodel-pair.test.ts | covered |
 | review-evidence.md | `hasReviewEvidence` / `parseReviewPlan` / `analyzeReviewEvidence` / `loadReviewPlans` (旧 PLAN 専用) | S7 で退役 (`tests/review-evidence.test.ts` も退役) | 退役した関数・case は coverage 外。汎用 `EvidencePolicy` の実装は `src/forward/domain/evidence-policy.ts`、既存テストは `tests/forward/evidence-policy.test.ts` だが、旧 review 処理の代替とはしない |
@@ -1533,7 +1535,7 @@ identity は `(memoryId, pr, exactHead, reviewRevision)` とし、入力順・re
 実行対応: `tests/review-dispatch.test.ts` (`U-RVDISP-001`〜`052`) と
 `tests/review-projection-reconciliation.test.ts` (`U-RVDISP-053`〜`063`)。
 
-**退役予定 (#1084)**: `reconcileReviewProjection` (`src/feedback/review-projection-reconciliation.ts`) は production の呼び出し元が無い (`src/` の import 0 件)。request / receipt の identity 照合と fail-close は live の `analyzeReviewDispatch` (`src/feedback/review-merge-gate.ts` の `evaluateMergeGate` → `ut-tdd pr merge`、`src/feedback/post-merge-backstop.ts`) が担い、`U-RVDISP-001`〜`052` と `U-RVMG-*` が検証する。`U-RVDISP-053`〜`063` は、実装 PR が `src/feedback/review-projection-reconciliation.ts` と `tests/review-projection-reconciliation.test.ts` を撤去するときに撤回する。それまでは `oracle-test-trace` (宣言と test citation の対) のため行を残す。filename digest を権限としない境界 (`U-RVDISP-057`・`063`) は live の経路に対応物が無く、退役とともに失われる。
+**退役予定 (#1084 / #2040 D1)**: `reconcileReviewProjection` (`src/feedback/review-projection-reconciliation.ts`) は production の呼び出し元が無い (`src/` の import 0 件)。request / receipt の identity 照合と fail-close は live の `analyzeReviewDispatch` (`src/feedback/review-merge-gate.ts` の `evaluateMergeGate` → `ut-tdd pr merge`、`src/feedback/post-merge-backstop.ts`) が担い、`U-RVDISP-001`〜`052` と `U-RVMG-*` が検証する。`U-RVDISP-053`〜`063` は、実装 PR が `src/feedback/review-projection-reconciliation.ts` と `tests/review-projection-reconciliation.test.ts` を撤去するときに撤回する。それまでは `oracle-test-trace` (宣言と test citation の対) のため行を残す。filename digest を権限としない境界 (`U-RVDISP-057`・`063`) は live の経路に対応物が無く、退役とともに失われる。
 
 Issue #412 実測 (2026-08-26): Red `a5250930` で timestamp-only replay の旧競合挙動を再現し、
 Green `6e8e14bb` で U-RVDISP-021 を更新した。Node detached snapshotでreview-dispatch 52件と
@@ -2494,6 +2496,8 @@ mutation gateはdeadline再検査削除、strict unknown-field削除、attach前
 | `U-WTTOPO-017` | PF2 / `PLAN-L7-476` | malformed porcelain、Git exit nonzero、root外path、reachability失敗を各1件入力 | `collector_parse_error` / `collector_command_error` / `path_escape` / `reachability_unavailable`を区別し必須fieldを保持、raw command/stdoutは保持しない。`tests/worktree-topology-collector.test.ts` |
 | `U-WTTOPO-018` | PF4 / `PLAN-L7-478` | identity入力順反転、合法remap、重複from、変換後collision、root外escapeを各mutation。既知vectorはfields=`/repo`, `/repo/.git`, `0000000000000000000000000000000000000000`, `1` | `topology-v1:` + 各UTF-8 fieldのuint32be長 + field bytesというpreimage hex=`746f706f6c6f67792d76313a000000052f7265706f0000000a2f7265706f2f2e67697400000028303030303030303030303030303030303030303030303030303030303030303030303030303030300000000131` のSHA-256は既知値`73dd51f0db31880e84c9135c1f02558837ec85b95fa186372d4d358008db6758`。期待値を実装自身で生成しない。合法入力は同一digest、ambiguous/unsafe remapは比較前に拒否。`tests/worktree-topology-migration.test.ts` |
 
+> **退役予定 (#2040 D1)**: `evaluateTopologyMigration` (`src/runtime/worktree-topology-migration.ts`) は本番 importer が無い。`U-WTTOPO-013`・`018` (移設 acceptance の identity 集合 digest) は、実装 PR が `src/runtime/worktree-topology-migration.ts` と `tests/worktree-topology-migration.test.ts` を撤去するときに撤回する。それまでは `oracle-test-trace` のため行を残す。`U-WTTOPO-001`〜`012`・`014`〜`017` (detector / collector / doctor) は維持する。
+
 > ## worktree lifecycle domain FSM（Issue #384 / PLAN-L7-501）
 
 > #385 の L4/L9 pair-freeze から、record/event/reducer の最初の実装 slice だけを降ろす。
@@ -2953,3 +2957,9 @@ oracle の詳細 (入力・期待・殺す mutant) は専用の
 
 上表の ID は backtick 無し表記である。候補台帳への再掲ではなく専用文書への参照であり、U-VMSRC-009 の一意性検査の対象外とする。
 正規 `U-SNAPLC-*` への昇格は、実プロセスの oracle (013〜017・020) の Red を追加する PR の後に、src/ を含まない別 PR で行う (正式宣言を citation より先に作らない)。
+
+## 改訂履歴 (#2040 D1 退役予定)
+
+| 日付 | issue | 変更 |
+|---|---|---|
+| 2026-12-08 | #2040 D1 | `U-SCRUMREV-001..004`、`U-RVDISP-053..063`、`U-WTTOPO-013` / `018` を退役予定と明記 (行は実装 PR の撤去まで残す)。§1.12 の covered 表の scrum-reverse 行に注記。 |

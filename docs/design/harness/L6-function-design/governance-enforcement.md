@@ -28,6 +28,7 @@ created: 2026-06-04
 - **pocOrphans**: `kind=poc` ∧ `decision_outcome=confirmed` ∧ `promotion_strategy ∉ {redesign}` ∧ それを requires/references する `kind=reverse` PLAN が無い。→ §1.2「confirmed poc は reverse PLAN を起こす」違反 (IMP-064)。redesign は throwaway 再設計で Forward 再実装のため Reverse 不要 (concept §10.2、例 DISCOVERY-02)。
 - **badReverseRefs**: `kind=reverse` が requires/references する poc が `decision_outcome≠confirmed` (rejected/pivot/未確定)。→ §1.2 line 139「rejected/pivot への接続は exit 1」。
 - `ok = pocOrphans=0 ∧ badReverseRefs=0`。path 末尾一致は `/id.md` 境界固定 (別 id suffix 誤マッチ防止、backfill-pairing と同方針)。
+- **退役予定 (#2040 D1)**: `src/lint/scrum-reverse.ts` は runtime guard が #1358 で退役済みで、`src/` の本番 importer が無く (`DEFERRED_LINTS` の保留登録のみ)、PLAN 機構も撤去済みのため検査対象の入力が存在しない。本節の関数仕様と L7 `U-SCRUMREV-001`〜`004` は、実装 PR が `src/lint/scrum-reverse.ts`・`tests/scrum-reverse.test.ts`・`DEFERRED_LINTS` の `scrum-reverse` 項目を撤去するときに撤回する。それまでは `oracle-test-trace` のため行を残す。
 
 ### §2.2 backfill hard-fail の doctor.ok 連動 (B、`src/doctor/index.ts`)
 
@@ -94,3 +95,9 @@ PowerShell `Get-Content` / `Set-Content` / `Out-File` の既定 encoding 差分�
 | `runWriteEncodingGuard` | `runWriteEncodingGuard(input, deps) -> WriteEncodingGuardResult` | `repoRoot` は作業 repo。検査は advisory である。 | 対象 artifact を single read し、`analyzeArtifacts` を再利用して違反 message と jsonl 証跡を出す。 | 検出ロジックは readability gate と同じ `src/lint` 境界で共有し、hook は exit 0 の fail-open を維持する。 | U-WENC-001..004 |
 
 `hook post-tool-use` は既存 session-log 記録の後に `runWriteEncodingGuard` を呼ぶ。`Write` / `Edit` / `MultiEdit` / `apply_patch` / `write_file` は明示 target だけを検査する。`Bash` / `exec_command` / `local_shell` は tool payload から書込先を決定できないため、`git status --porcelain` の changed file list を fallback target とする。完全性は doctor/CI の `readability` / `runtime-readability` が引き続き担保し、PostToolUse guard は事故の早期発見と連鎖防止を担う。
+
+## 改訂履歴
+
+| 日付 | issue | 変更 |
+|---|---|---|
+| 2026-12-08 | #2040 D1 | §2.1 scrum-reverse lint を退役予定と明記 (本番 importer 0、L7 U-SCRUMREV-001..004 の撤回は実装 PR で行う)。 |
