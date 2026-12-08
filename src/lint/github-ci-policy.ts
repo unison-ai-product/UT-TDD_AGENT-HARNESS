@@ -11,7 +11,7 @@ import {
 export { REQUIRED_AGGREGATE_COMMAND } from "./github-ci-linux-split.ts";
 
 import {
-  FAIL_FAST_IF,
+  failFastContract,
   githubExpression,
   harnessLaneEvidenceSteps,
   runtimeLegShapeProblems,
@@ -469,7 +469,7 @@ function checkLaneSkipSafety(input: {
     const name = RUNTIME_LEGS[index];
     for (const detail of runtimeLegShapeProblems(name, leg))
       pushViolation({ ...input, reason: "missing_runtime_leg", detail });
-    if (leg.if !== undefined && leg.if !== FAIL_FAST_IF) {
+    if (leg.if !== undefined && leg.if !== failFastContract(name).if) {
       pushViolation({
         violations: input.violations,
         doc: input.doc,
