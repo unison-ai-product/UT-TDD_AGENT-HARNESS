@@ -159,6 +159,10 @@ describe("target placement rows consistency", () => {
     expect(
       codes(checkTargetPlacementRows({ rows: bad, transitional: [], selectedIds: ids(bad) })),
     ).toEqual(["source_overlap"]);
+    const dup = [lf("D1", "dev/a/", "td/", 8, 9), lf("D2", "dev/b/", "td/", 8, 10)];
+    expect(
+      codes(checkTargetPlacementRows({ rows: dup, transitional: [], selectedIds: ids(dup) })),
+    ).toEqual(["source_overlap"]);
   });
 
   it("U-TPREG-003: class placement, path form, owner and keep coverage", async () => {
@@ -169,6 +173,10 @@ describe("target placement rows consistency", () => {
     expect(one([p("A", "system", "x.json", null)])).toEqual(["tool_root_misplaced"]);
     expect(one([p("A", "dev", "/dev/a/", null)])).toEqual(["path_form_invalid"]);
     expect(one([p("A", "dev", "dev/a/", "old/x.md")])).toEqual(["path_form_invalid"]);
+    expect(one([p("A", "dev", "dev/a\\b/", null)])).toEqual(["path_form_invalid"]);
+    expect(one([p("A", "dev", "dev/a\u0000/", null)])).toEqual(["path_form_invalid"]);
+    expect(one([p("A", "dev", "dev/a/", "old/", ["old\\k/"])])).toEqual(["path_form_invalid"]);
+    expect(one([p("A", "dev", "dev/a/", "old/", ["old/k\u0000/"])])).toEqual(["path_form_invalid"]);
     expect(one([], [t("T", "old/", 0)])).toEqual(["owner_missing"]);
     expect(one([], [t("T", "old/", 3, " \n")])).toEqual(["owner_missing"]);
     expect(one([p("A", "dev", "dev/a/", "old/", ["old/k/"])])).toEqual(["keep_uncovered"]);

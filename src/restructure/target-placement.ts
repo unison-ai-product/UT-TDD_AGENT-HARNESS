@@ -50,6 +50,7 @@ const norm = (p: string): string => canonicalPath(strip(p));
 const byBytes = (a: string, b: string): number => Buffer.compare(Buffer.from(a), Buffer.from(b));
 
 function validForm(p: string): boolean {
+  if (p.includes("\\") || p.includes("\u0000")) return false;
   const body = strip(p);
   if (body === "" || body.startsWith("/") || body.endsWith("/")) return false;
   return body.split("/").every((part) => part !== "" && part !== "." && part !== "..");
@@ -111,6 +112,7 @@ export function checkTargetPlacementRows(input: {
   for (const row of rows) {
     const paths = row.form === "layer-files" ? [row.target, row.sourceDir] : [row.target];
     if (row.form === "path" && row.source !== null) paths.push(row.source);
+    if (row.form === "path") paths.push(...(row.keep ?? []));
     const formOk =
       paths.every(validForm) &&
       (row.form === "layer-files"
@@ -149,7 +151,15 @@ export function checkTargetPlacementRows(input: {
       const bothLayers = a.form === "layer-files" && b.form === "layer-files";
       if (!(bothLayers && norm(a.target) === norm(b.target)) && related(a.target, b.target))
         add("target_overlap", a.id, b.id);
-      if (bothLayers && norm(a.sourceDir) === norm(b.sourceDir)) continue;
+      if (
+        a.form === "layer-files" &&
+        b.form === "layer-files" &&
+        norm(a.sourceDir) === norm(b.sourceDir)
+      ) {
+        // 同じ sourceDir の行は L<n>- の接頭辞で分ける (L6 §5)。fromLayer が重なると同じ file を二度動かす。
+        if (a.fromLayer === b.fromLayer) add("source_overlap", a.id, b.id);
+        continue;
+      }
       for (const sa of rowSources(a)) {
         for (const sb of rowSources(b)) {
           if (!related(sa, sb)) continue;
