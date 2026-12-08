@@ -72,9 +72,8 @@ describe("CANDIDATE-U-HGIT-007: derived off-path Git exemptions", () => {
         'import { runHookReadOnlyGit } from "./git/hook-read-only-git.ts";',
         gitLaunch,
         'export const ok = () => runHookReadOnlyGit(["status"]);',
-      ].join("
-"),
-      "src/git/hook-read-only-git.ts": runnerSource,,
+      ].join("\n"),
+      "src/git/hook-read-only-git.ts": runnerSource,
     };
     const result = derive(sources);
     expect(result.exemptions.map(({ path }) => path)).toEqual(["src/mixed.ts"]);
