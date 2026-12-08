@@ -1484,6 +1484,7 @@ debt routeを扱う後続5件は、後続sliceでIDを再採番してfreezeす�
 | `U-TESTHYGIENE-061` | 同上 | 型すり替え | 除外option下でもregular file→symlink/directoryの型変更を検知する |
 | `U-TESTHYGIENE-062` | 同上 | exact path限定 | `.bak`／`sub/`／root直下／大文字表記は除外に当たらず内容変更を検知する (case-sensitive exact一致) |
 | `U-TESTHYGIENE-063` | 同上 | 通常runtime file | 除外option下でも`.ut-tdd/logs/*`のような通常ファイルの内容変更を検知する |
+| `U-TESTHYGIENE-064` | `doctor-test-repository-isolation.test.ts` | unclassified-readの境界 | path引数に宣言の無い自由変数を持つread (`readFileSync(unknownPath)`) は既知の`isolated_fixture` readと同一fileでも`unclassified-read:<path>`で失敗する。同じfile内で宣言された変数 (`const tmp = mkdtempSync(...); readFileSync(tmp)`、parameter、import) をpathに持つreadは`unclassified-read`にしない。誤実装「解決できない変数path全般を未分類にして通常のtmp readを落とす」「自由変数でも既知readがあれば通す」の両方を落とす |
 
 実行対応: `tests/git-workspace-fingerprint.test.ts`、`tests/doctor-test-repository-isolation.test.ts`、
 `tests/persistent-db-cleanup-contract.test.ts`、`tests/vitest-snapshot-runner.test.ts`、`tests/global-setup.ts`。
