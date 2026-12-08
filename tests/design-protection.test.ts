@@ -610,22 +610,17 @@ describe("design-protection contract Red", () => {
       git(root, "checkout", "--quiet", main);
       writeRepoFile(root, "docs/design/harness/x.md", "main moved\n");
       const mainTip = commit(root, "main design change");
-      const run = runCli(root, ["github", "design-protection", "--base", mainTip, "--head", head]);
+      const jsonArgs = ["github", "design-protection", "--json"];
+      const run = runCli(root, [...jsonArgs, "--base", mainTip, "--head", head]);
       expect(run.error?.message ?? "", "production CLI must start").toBe("");
       expect(run.status, run.stdout).toBe(0);
-      expect(run.stdout).toContain("design-protection: PASS");
-      // CI 形 (merge commit とその ^1) でも同じ結果になる。
+      expect(requireCliJson(run)).toMatchObject({ ok: true, violations: [] });
+      // CI の base/head 式と等価な形: feat を main tip へ merge した H を作り、H^1 と H で比べる。
       git(root, "checkout", "--quiet", "--detach", mainTip);
       git(root, "merge", "--quiet", "--no-ff", "-m", "merge feat", head);
-      const ciRun = runCli(root, [
-        "github",
-        "design-protection",
-        "--base",
-        "HEAD^1",
-        "--head",
-        "HEAD",
-      ]);
+      const ciRun = runCli(root, [...jsonArgs, "--base", "HEAD^1", "--head", "HEAD"]);
       expect(ciRun.status, ciRun.stdout).toBe(0);
+      expect(requireCliJson(ciRun)).toEqual(requireCliJson(run));
     } finally {
       removeRepo(root);
     }
