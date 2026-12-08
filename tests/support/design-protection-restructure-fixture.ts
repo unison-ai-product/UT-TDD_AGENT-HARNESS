@@ -150,6 +150,8 @@ export interface MoveFixture {
   handEditsPath: string;
   handEditsSha256: string;
   codemodEntryPath: string;
+  resolutionPath: string;
+  resolutionsSha256: string | null;
   report: ReferenceCodemodReport;
 }
 
@@ -158,6 +160,12 @@ export function makeMoveFixture(
     protectedMove?: boolean;
     ordinaryProtectedEdit?: boolean;
     poison?: PoisonedInput;
+    protectedMutation?: "byte" | "mode" | "added";
+    protectedMoveToArchive?: boolean;
+    archiveTargetHandEdit?: boolean;
+    largeProtectedMove?: boolean;
+    appendNewlineToBaseMoveTable?: boolean;
+    includeResolutionTable?: boolean;
   } = {},
 ): MoveFixture {
   const root = mkdtempSync(join(tmpdir(), "ut-tdd-dprot-move-"));
@@ -167,8 +175,8 @@ export function makeMoveFixture(
     "docs/governance/candidates/v4-roadmap/migration/issue9999-move-hand-edits-fixture.json";
   const codemodEntryPath = "scripts/fixture-codemod.mjs";
   const helperPath = "scripts/fixture-codemod-lib.mjs";
-  const moveResolutionPath =
-    "docs/governance/candidates/v4-roadmap/migration/issue9999-resolution-table-fixture.json";
+  const resolutionPath =
+    "docs/governance/candidates/v4-roadmap/migration/issue9999-move-resolutions-fixture.json";
   const sha256 = (value: string): string =>
     createHash("sha256").update(value, "utf8").digest("hex");
   const protectedMove = options.protectedMove ?? false;
@@ -182,11 +190,29 @@ export function makeMoveFixture(
     writeRepoFile(root, "docs/templates/p/template.txt", "template\n");
     writeRepoFile(root, "docs/templates/v.json", '{"version":1}\n');
     writeRepoFile(root, "tests/t.test.ts", 'test("original", () => {});\n');
+    if (options.largeProtectedMove) {
+      for (let index = 1; index <= 60; index += 1) {
+        writeRepoFile(
+          root,
+          `docs/design/harness/bulk/${String(index).padStart(3, "0")}.md`,
+          `original-bulk-${String(index).padStart(3, "0")}\n`,
+        );
+      }
+    }
     const original = commit(root, "fixture O");
 
     const moves = [
       ...(protectedMove
-        ? [{ from: "docs/design/harness/x.md", to: "design/harness/x.md", kind: "file" }]
+        ? [
+            {
+              from: "docs/design/harness/x.md",
+              to: options.protectedMoveToArchive ? "docs/archive/x.md" : "design/harness/x.md",
+              kind: "file",
+            },
+          ]
+        : []),
+      ...(options.largeProtectedMove
+        ? [{ from: "docs/design/harness/bulk", to: "design/harness/bulk", kind: "dir" }]
         : []),
       { from: "docs/templates/p", to: "product/parts/templates/prompts", kind: "dir" },
       {
@@ -195,13 +221,19 @@ export function makeMoveFixture(
         kind: "file",
       },
     ];
+    moves.sort((left, right) => left.from.localeCompare(right.from));
     const moveTable = `${JSON.stringify({ schema_version: 1, base_commit: original, moves }, null, 2)}\n`;
     const moveTableSha256 = sha256(moveTable);
     const handEdits = `${JSON.stringify(
       {
         schema_version: 1,
         move_table_sha256: moveTableSha256,
-        files: protectedMove ? [{ path: "tests/t.test.ts", reason: "fixture manual edit" }] : [],
+        files: [
+          ...(protectedMove ? [{ path: "tests/t.test.ts", reason: "fixture manual edit" }] : []),
+          ...(options.archiveTargetHandEdit
+            ? [{ path: "docs/archive/x.md", reason: "fixture outside-prefix edit" }]
+            : []),
+        ].sort((left, right) => left.path.localeCompare(right.path)),
       },
       null,
       2,
@@ -209,27 +241,96 @@ export function makeMoveFixture(
     const handEditsSha256 = sha256(handEdits);
 
     git(root, "checkout", "-b", "expected");
-    if (protectedMove) git(root, "mv", "docs/design/harness/x.md", "design/harness/x.md");
+    if (protectedMove || options.largeProtectedMove)
+      mkdirSync(join(root, "design", "harness"), { recursive: true });
+    if (protectedMove && options.protectedMoveToArchive)
+      mkdirSync(join(root, "docs", "archive"), { recursive: true });
+    if (protectedMove)
+      git(
+        root,
+        "mv",
+        "docs/design/harness/x.md",
+        options.protectedMoveToArchive ? "docs/archive/x.md" : "design/harness/x.md",
+      );
+    if (options.largeProtectedMove)
+      git(root, "mv", "docs/design/harness/bulk", "design/harness/bulk");
+    mkdirSync(join(root, "product", "parts", "templates"), { recursive: true });
     git(root, "mv", "docs/templates/p", "product/parts/templates/prompts");
+    mkdirSync(join(root, "product", "parts", "templates", "state"), { recursive: true });
     git(root, "mv", "docs/templates/v.json", "product/parts/templates/state/vmodel.json");
     if (protectedMove)
-      writeRepoFile(root, "src/a.ts", 'export const design = "design/harness/x.md";\n');
+      writeRepoFile(
+        root,
+        "src/a.ts",
+        `export const design = "${options.protectedMoveToArchive ? "docs/archive/x.md" : "design/harness/x.md"}";\n`,
+      );
+    if (options.largeProtectedMove) {
+      for (let index = 1; index <= 60; index += 1) {
+        writeRepoFile(
+          root,
+          `design/harness/bulk/${String(index).padStart(3, "0")}.md`,
+          `rewritten-bulk-${String(index).padStart(3, "0")}-${"x".repeat(60)}\n`,
+        );
+      }
+    }
     const expectedCommit = commit(root, "fixture expected tree");
     const expectedTree = git(root, "rev-parse", `${expectedCommit}^{tree}`).trim();
 
     git(root, "checkout", "-b", "base", original);
-    writeRepoFile(root, moveTablePath, moveTable);
+    writeRepoFile(
+      root,
+      moveTablePath,
+      options.appendNewlineToBaseMoveTable ? `${moveTable}\n` : moveTable,
+    );
     writeRepoFile(root, handEditsPath, handEdits);
     writeRepoFile(root, codemodEntryPath, 'import "./fixture-codemod-lib.mjs";\n');
     writeRepoFile(root, helperPath, "export const fixture = true;\n");
+    const protectedBlob = git(root, "rev-parse", `${original}:docs/design/harness/x.md`).trim();
+    const resolutionsContent = options.includeResolutionTable
+      ? `${JSON.stringify(
+          {
+            schema_version: 1,
+            move_table_sha256: moveTableSha256,
+            supersedes: null,
+            resolutions: [
+              {
+                file: "docs/design/harness/x.md",
+                blob: protectedBlob,
+                offset: 0,
+                text: "original",
+                action: "replace",
+                replacement: "replacement from fixture resolution",
+              },
+            ],
+          },
+          null,
+          2,
+        )}\n`
+      : null;
+    const resolutionsSha256 = resolutionsContent ? sha256(resolutionsContent) : null;
+    if (resolutionsContent) writeRepoFile(root, resolutionPath, resolutionsContent);
     const base = commit(root, "fixture B with pinned inputs");
 
     git(root, "checkout", "-b", "pr");
-    if (protectedMove) {
-      git(root, "mv", "docs/design/harness/x.md", "design/harness/x.md");
-      writeRepoFile(root, "src/a.ts", 'export const design = "design/harness/x.md";\n');
-      writeRepoFile(root, "tests/t.test.ts", 'test("manual", () => {});\n');
+    if (protectedMove || options.largeProtectedMove) {
+      const codemodDiff = execFileSync(
+        "git",
+        ["-C", root, "diff", "--binary", original, expectedCommit],
+        { encoding: "buffer" },
+      );
+      execFileSync("git", ["-C", root, "apply", "--index"], { input: codemodDiff });
     }
+    if (protectedMove) {
+      writeRepoFile(root, "tests/t.test.ts", 'test("manual", () => {});\n');
+      if (options.archiveTargetHandEdit)
+        writeRepoFile(root, "docs/archive/x.md", "manual outside-prefix edit\n");
+    }
+    if (options.protectedMutation === "byte")
+      writeRepoFile(root, "design/harness/x.md", "Original\n");
+    if (options.protectedMutation === "mode")
+      git(root, "update-index", "--chmod=+x", "--", "design/harness/x.md");
+    if (options.protectedMutation === "added")
+      writeRepoFile(root, "docs/design/harness/new.md", "added protected document\n");
     if (options.ordinaryProtectedEdit) {
       writeRepoFile(
         root,
@@ -241,7 +342,16 @@ export function makeMoveFixture(
     if (options.poison === "entry") writeRepoFile(root, codemodEntryPath, "// head-side entry\n");
     if (options.poison === "move-table") writeRepoFile(root, moveTablePath, `${moveTable}\n`);
     if (options.poison === "resolution-table")
-      writeRepoFile(root, moveResolutionPath, '{"schema_version":1,"rows":[]}\n');
+      writeRepoFile(
+        root,
+        resolutionPath,
+        `${JSON.stringify({
+          schema_version: 1,
+          move_table_sha256: moveTableSha256,
+          supersedes: null,
+          resolutions: [],
+        })}\n`,
+      );
     if (options.poison === "helper") writeRepoFile(root, helperPath, "export const head = true;\n");
     const pr = commit(root, "fixture PR changes");
 
@@ -254,15 +364,17 @@ export function makeMoveFixture(
       move_table_path: moveTablePath,
       move_table_sha256: moveTableSha256,
       codemod_commit: base,
-      resolution_table: { status: "empty", path: "", sha256: "" },
+      resolution_table: resolutionsContent
+        ? { status: "selected", path: resolutionPath, sha256: resolutionsSha256 ?? "" }
+        : { status: "empty", path: "", sha256: "" },
       counts: {},
       hits: [],
       stop_reasons: [],
       stopped: [],
       tail_generic: [],
       excluded: [],
-      moved_file_count: protectedMove ? 3 : 2,
-      rewritten_file_count: protectedMove ? 1 : 0,
+      moved_file_count: (protectedMove ? 3 : 2) + (options.largeProtectedMove ? 60 : 0),
+      rewritten_file_count: (protectedMove ? 1 : 0) + (options.largeProtectedMove ? 60 : 0),
       tree_oid: expectedTree,
     };
     return {
@@ -277,6 +389,8 @@ export function makeMoveFixture(
       handEditsPath,
       handEditsSha256,
       codemodEntryPath,
+      resolutionPath,
+      resolutionsSha256,
       report,
     };
   } catch (error) {
@@ -292,18 +406,19 @@ export function fixturePinFrom(fixture: MoveFixture): RestructureMovePin {
     handEditsPath: fixture.handEditsPath,
     handEditsSha256: fixture.handEditsSha256,
     codemodEntryPath: fixture.codemodEntryPath,
-    resolutionsSha256: null,
+    resolutionsSha256: fixture.resolutionsSha256,
   };
 }
 
 export function fixtureCodemod(
   fixture: MoveFixture,
   requests: unknown[] = [],
+  report = fixture.report,
 ): RestructureCodemodPort {
   return {
     buildExpectedTree: (request) => {
       requests.push(request);
-      return { ok: true, treeOid: fixture.expectedTree, report: fixture.report };
+      return { ok: true, treeOid: fixture.expectedTree, report };
     },
   };
 }
@@ -312,13 +427,14 @@ export async function evaluateMoveFixture(
   fixture: MoveFixture,
   headRef = fixture.head,
   requests: unknown[] = [],
+  overrides: { pin?: RestructureMovePin; report?: ReferenceCodemodReport } = {},
 ): Promise<CheckResult> {
   return (await loadGate()).checkDesignProtection({
     baseRef: fixture.base,
     headRef,
     git: new SystemGitCommandPort(fixture.root),
-    pin: fixturePinFrom(fixture),
-    codemod: fixtureCodemod(fixture, requests),
+    pin: overrides.pin ?? fixturePinFrom(fixture),
+    codemod: fixtureCodemod(fixture, requests, overrides.report),
   });
 }
 
