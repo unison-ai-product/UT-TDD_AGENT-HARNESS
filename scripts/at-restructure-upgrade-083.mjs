@@ -184,8 +184,9 @@ function buildPostAssets(sourceDir, work, log) {
   mkdirSync(out, { recursive: true });
   const pkg = JSON.parse(must("package", "node", [cli, "distribution", "package", "--tag", CURRENT_TAG, "--out", out, "--json"], { cwd: pack, env }));
   const anchor = `sha256:${sha(readFileSync(join(out, `${CURRENT_TAG}.consumer.sha256`)))}`;
-  log(`post assets built from source ${sourceSha} (C1 ${c1})`);
-  return { out, anchor, sourceSha, c1, packageKeys: Object.keys(pkg) };
+  const expectedEsm = readJson(join(out, `${CURRENT_TAG}.consumer-runtime.json`)).generation.compiled_esm_digest;
+  log(`post assets built from source ${sourceSha} (C1 ${c1}, esm ${expectedEsm})`);
+  return { out, anchor, sourceSha, c1, expectedEsm, packageKeys: Object.keys(pkg) };
 }
 
 // State captured from a real consumer; the judges below take only this, so negatives can be injected (L7 003-005).
@@ -209,14 +210,18 @@ const works = (s, minChecked, exactChecked) =>
   s.status === 0 && s.smoke.exit === 0 && s.smoke.failed === 0 && (exactChecked ? s.smoke.checked === minChecked : s.smoke.checked >= minChecked);
 
 // Steps 5 (L6 section 3): records and settings kept, post version active and working, origin bundle and HEAD unchanged.
-export function judgeUpgrade({ origin, before, after, originBundleAfter }) {
+export function judgeUpgrade({ origin, before, after, originBundleAfter, expectedEsm }) {
   const lost = missingOrChanged(before.records, after.records);
   const sp = settingsProblems(origin, before.settings, after.settings);
   const bundleBad = missingOrChanged(before.bundle, originBundleAfter ?? after.bundle);
   return [
     verdict("003-records-kept", lost.length === 0, lost.slice(0, 5).join(", ")),
     verdict("003-settings-kept", sp.length === 0, sp.join("; ")),
-    verdict("004-active-is-post", after.esm !== before.esm, `esm=${after.esm}`),
+    verdict(
+      "004-active-is-post",
+      typeof expectedEsm === "string" && expectedEsm !== "" && after.esm !== before.esm && after.esm === expectedEsm,
+      after.esm === before.esm ? `esm=${after.esm} equals origin` : `esm=${after.esm} expected=${expectedEsm}`,
+    ),
     verdict("004-post-works", works(after, before.smoke.checked, false), `status=${after.status} checked=${after.smoke.checked} failed=${after.smoke.failed}`),
     verdict("004-origin-bundle-kept", bundleBad.length === 0 && (originBundleAfter ?? after.bundle).size === before.bundle.size, bundleBad.slice(0, 5).join(", ")),
     verdict("004-in-place", after.head === before.head, "consumer HEAD unchanged"),
@@ -288,7 +293,7 @@ export async function runOrigin({ origin, work, post, pinPath, log }) {
     // Step 4: in-place upgrade (same root, no clone).
     must("upgrade setup", "node", [join(post.out, `${CURRENT_TAG}.ut-tdd.mjs`), "setup", "--solo", "--consumer-runtime-release", post.out, "--expected-consumer-digest", post.anchor], { cwd: consumer });
     const afterUp = captureState(consumer, originBundlePath, skip);
-    markAll(judgeUpgrade({ origin, before, after: afterUp }));
+    markAll(judgeUpgrade({ origin, before, after: afterUp, expectedEsm: post.expectedEsm }));
 
     // Step 6: rollback (the documented pointer restore; active.json is read-only).
     const active = join(consumer, ".ut-tdd/runtime/activation/active.json");

@@ -123,6 +123,7 @@ describe("restructure upgrade acceptance (#2421)", () => {
         origin,
         before: baseState(),
         after: baseState({ esm: "sha256:post", ...over }),
+        expectedEsm: "sha256:post",
         ...extra,
       }),
     );
@@ -175,6 +176,11 @@ describe("restructure upgrade acceptance (#2421)", () => {
 
   it("CANDIDATE-U-RSTUP-004: 版上げの判定は起点のまま・smoke 不足・bundle 改変・HEAD の変化を捕まえる (n1〜n6)", () => {
     expect(upgrade("canary15", { esm: "sha256:origin" })).toEqual(["004-active-is-post"]);
+    // 起点とも期待 digest とも違う別 release は成功にしない
+    expect(upgrade("canary15", { esm: "sha256:unrelated-release" })).toEqual([
+      "004-active-is-post",
+    ]);
+    expect(upgrade("canary15", {}, { expectedEsm: undefined })).toEqual(["004-active-is-post"]);
     expect(upgrade("canary15", { smoke: { exit: 0, checked: 23, failed: 1 } })).toEqual([
       "004-post-works",
     ]);
