@@ -274,21 +274,34 @@ describe("code-size live repository and CLI integration candidates", () => {
   });
 
   it("CANDIDATE-U-CODESIZE-023: sync writes only shrinkage, dry-run writes nothing, and untouched growth stays failing", () => {
-    const shrink = createSyncFixture("sync-shrink", { "src/a.ts": { lines: 510, functionExcess: null } }, {
-      "src/a.ts": codeText(510),
-    });
+    const shrink = createSyncFixture(
+      "sync-shrink",
+      { "src/a.ts": { lines: 510, functionExcess: null } },
+      {
+        "src/a.ts": codeText(510),
+      },
+    );
     editFixture(shrink, "src/a.ts", codeText(505));
     const shrinkRun = runCli(shrink, ["sync"]);
     expect(shrinkRun.status).toBe(0);
     expect(parseCodeSizeBaseline(readFileSync(join(shrink, BASELINE_PATH), "utf8"))).toEqual({
       "src/a.ts": { lines: 505, functionExcess: null },
     });
-    expect(execFileSync("git", ["status", "--porcelain"], { cwd: shrink, encoding: "utf8" }).trim())
-      .toBe("M docs/governance/code-size-baseline.json");
+    expect(
+      execFileSync("git", ["status", "--porcelain"], { cwd: shrink, encoding: "utf8" })
+        .trim()
+        .split(/\r?\n/)
+        .map((line) => line.slice(3))
+        .sort(),
+    ).toEqual(["docs/governance/code-size-baseline.json", "src/a.ts"]);
 
-    const dry = createSyncFixture("sync-dry", { "src/a.ts": { lines: 510, functionExcess: null } }, {
-      "src/a.ts": codeText(510),
-    });
+    const dry = createSyncFixture(
+      "sync-dry",
+      { "src/a.ts": { lines: 510, functionExcess: null } },
+      {
+        "src/a.ts": codeText(510),
+      },
+    );
     editFixture(dry, "src/a.ts", codeText(505));
     const dryBefore = readFileSync(join(dry, BASELINE_PATH), "utf8");
     const dryRun = runCli(dry, ["sync", "--dry-run"]);
@@ -312,9 +325,13 @@ describe("code-size live repository and CLI integration candidates", () => {
       "src/shrink.ts": { lines: 505, functionExcess: null },
     });
 
-    const unchanged = createSyncFixture("sync-unchanged", { "src/a.ts": { lines: 510, functionExcess: null } }, {
-      "src/a.ts": codeText(510),
-    });
+    const unchanged = createSyncFixture(
+      "sync-unchanged",
+      { "src/a.ts": { lines: 510, functionExcess: null } },
+      {
+        "src/a.ts": codeText(510),
+      },
+    );
     expect(runCli(unchanged, ["sync"]).status).toBe(0);
 
     const added = createSyncFixture("sync-new", {}, { "src/base.ts": codeText(1) });
