@@ -60,14 +60,14 @@ namespace import、alias、再 export、引数渡し、`.call` / `.apply` / `.bi
 1. 導出: 閉包内の `child_process` 起動のうち runner 以外のものを走査で全件求める。Git の literal 起動、非 Git の指摘 (binding / nonliteral / shell) の別を問わず、ファイル単位で集める。
 2. 実行時の観測: HGIT-006 の shim は、runner 経由の起動を発行元 `src/git/hook-read-only-git.ts` として記録する。runner 以外のファイルを発行元とする起動が 1 つでも現れれば、そのファイルは hook 経路上にあり、免除してはならない。観測は実行ごとに取り直し、手書きの記録を導出に使わない (fixture の記録は実測件数の照合にのみ使う)。
 3. 導出される免除: 手順 1 のファイルのうち、次の拒否条件に当たらないものは hook 経路外として許す。免除はファイルごとの記録を持たず、毎回の走査で再計算するため、ファイル追加・削除・行移動で更新漏れが起きない。
-4. 拒否条件 (導出された免除でも許さない): (a) 実行 hook 経路が確定しているファイル、つまり `runHookReadOnlyGit` を import するファイルと、設定から抽出した entry ファイル本体 (CLI の振り分け `src/cli.ts` は除く。そのファイル内の直接起動は手順 2 の実行時の観測で見張る) に直接の Git literal 起動があること。(b) 実測した 2 adapter site を持つファイルが免除側に入ること。(c) 導出された免除ファイルの site が HGIT-006 の shim に現れること (従来と同じ finding)。
-5. 件数の固定: 導出された免除 site 数 (Git literal の直接起動) を、fixture の `expected.unobservedDirectGitSites` と照合する。値は現行の 61 (実装は旧リストと導出が同じ 61 箇所になることを確認してから置き換える)。増減は検査を失敗させ、新しい直接起動を人が確認する契機にする。件数は導出と同じ走査で求め、ファイル一覧は持たない。
+4. 拒否条件 (導出された免除でも許さない): (a) 実行 hook 経路が確定しているファイル、つまり設定から抽出した entry ファイル本体 (CLI の振り分け `src/cli.ts` は除く。そのファイル内の直接起動は手順 2 の実行時の観測で見張る) に直接の Git literal 起動があること。(b) 実測した 2 adapter site を持つファイルが免除側に入ること。(c) 導出された免除ファイルの site が HGIT-006 の shim に現れること (従来と同じ finding)。
+5. 件数の固定: 導出された免除 site 数 (Git literal の直接起動) を、fixture の `expected.unobservedDirectGitSites` と照合する。値は基準 `144683467` の実測で 65 (45 ファイル、うち Git literal を持つ 33 ファイル)。置き換え前に、旧リストと導出が同じ 45 ファイルになることを確認する。増減は検査を失敗させ、新しい直接起動を人が確認する契機にする。件数は導出と同じ走査で求め、ファイル一覧は持たない。
 6. 理由付き免除: 導出で足りない例外だけを短い表 (`hookGitReasonedExemptions`: path・reason・issue) に残す。行は理由が走査から導けないものに限る。現時点の件数は 0 とする。表の行が導出と重なる場合 (導出で既に免除される) と、走査に現れない行は stale として finding にする。
 7. 空走査の拒否: 閉包が空、または Git literal の直接起動と非 Git 指摘がともに 0 件の走査は検査の失敗とする (検査器が壊れて全件 0 になるのを合格にしない)。
 
 保証の比較: 従来は「閉包内の新しい直接 Git 起動は、手書きの免除を足すまで失敗する」だった。新しい検査は、新しい直接起動を (i) 確定した hook 経路上のファイルでは即失敗、(ii) その他では件数の固定で失敗、(iii) 実行時は shim の観測で失敗、とする。ファイル名の記録は失うが、行番号のずれ (#2059 r5) と未使用免除の更新漏れの原因を除き、拒否条件 (a)(b) と件数固定で新規の逸脱を検出する。非 Git の指摘は shim が Git を拒否する実行時の保証を維持し、静的な記号・件数の照合は廃止する。
 
-実験では、全追跡 V-model checkout を含む emitted Pack の detached Stop worker が上表の 2 adapter site に到達した。したがって、この 2 ファイルは hook 経路外として免除できず、引き続き観測・検査対象に含める。静的検査の Git 直接起動 71 箇所のうち、3 条件で読み取り 10 箇所、書き込み 0 箇所を観測した。未観測の 61 箇所は導出された免除であり、件数で固定する。[control の決定](https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/1078#issuecomment-7296859311)
+実験では、全追跡 V-model checkout を含む emitted Pack の detached Stop worker が上表の 2 adapter site に到達した。したがって、この 2 ファイルは hook 経路外として免除できず、引き続き観測・検査対象に含める。静的検査の Git 直接起動 71 箇所のうち、3 条件で読み取り 10 箇所、書き込み 0 箇所を観測した。未観測の箇所は導出された免除であり、件数で固定する (上記 61 箇所は #1909 の時点の値で、基準 `144683467` では 65 箇所)。`runHookReadOnlyGit` を import しつつ別の直接起動を持つ混在ファイルは導出の対象とし、その起動は実行時の観測と件数固定で見張る。[control の決定](https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/1078#issuecomment-7296859311)
 
 eval、`new Function`、計算プロパティ、文字列を合成した module 名、native addon、Git 以外の子プロセス経由の Git 起動は静的検査の非目標とし、実行時の HGIT-005 が受ける。非目標の回避形は follow-up Issue に記録する。これだけを理由に契約レビューを FLAG にしない。[control の方式決定](https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/1078#issuecomment-7277114786)
 
