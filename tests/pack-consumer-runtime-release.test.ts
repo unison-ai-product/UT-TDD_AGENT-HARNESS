@@ -723,7 +723,7 @@ describe("Pack consumer runtime release producer contract", () => {
       expect(result.assets).toHaveLength(5);
     }, 120_000);
 
-    it.fails.each([
+    it.each([
       ["(b) a different version", "0.2.0-canary.1"],
       ["(c) a non-string version", 2],
       ["(c) a missing version", undefined],
@@ -1329,7 +1329,7 @@ describe("Pack consumer runtime release installer", () => {
     it("retains ordinary producer and installer controls", () => {
       for (const paths of Object.values(observations)) expect(paths.length).toBeGreaterThan(0);
     });
-    it.fails.each([
+    it.each([
       "tar",
       "attestation",
       "cachedTar",
