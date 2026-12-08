@@ -57,7 +57,8 @@ function gitOutput(repoRoot: string, args: string[]): string | null {
 
 function sameDirectory(a: string, b: string): boolean {
   try {
-    return realpathSync(a) === realpathSync(b);
+    // realpathSync.native は Windows の 8.3 短縮名 (RUNNER~1 等) を展開する。git の toplevel は長い名前で返る。
+    return realpathSync.native(a) === realpathSync.native(b);
   } catch {
     return false;
   }
