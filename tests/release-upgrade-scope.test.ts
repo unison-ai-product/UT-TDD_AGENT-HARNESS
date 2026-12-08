@@ -5,9 +5,9 @@
  * 期待値は literal で持つ。
  */
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { buildCleanDistributionPlan } from "../src/setup/distribution.ts";
 import { selectPackBuildInputs } from "../src/setup/pack-build-inputs.ts";
 import { RELEASE_UPGRADE_SKIP_PREFIXES, releaseUpgradeScope } from "../src/shared/change-lane.ts";
@@ -17,6 +17,116 @@ import { headSnapshotRoot } from "./support/workspace-roots.ts";
 const ROOT = headSnapshotRoot();
 const pr = (changedFiles: readonly string[] | null) =>
   releaseUpgradeScope({ eventName: "pull_request", changedFiles });
+
+function git(cwd: string, ...args: string[]) {
+  const r = spawnSync("git", args, { cwd, encoding: "utf8" });
+  if (r.status !== 0) throw new Error(`git ${args.join(" ")}: ${r.stderr}`);
+  return r.stdout.trim();
+}
+
+/** base と head の 2 commit を持つ一時 repo で前段 script を実際に実行し、`run=` 出力を返す。 */
+function runScope(
+  eventName: string,
+  setup: (dir: string) => void,
+  change: (dir: string) => void,
+): string {
+  const dir = mkdtempSync(join(tmpdir(), "ru-scope-wire-"));
+  try {
+    git(dir, "init", "-q");
+    git(dir, "config", "user.email", "t@example.invalid");
+    git(dir, "config", "user.name", "t");
+    git(dir, "config", "commit.gpgsign", "false");
+    setup(dir);
+    git(dir, "add", "-A");
+    git(dir, "commit", "-q", "-m", "base", "--allow-empty");
+    const base = git(dir, "rev-parse", "HEAD");
+    change(dir);
+    git(dir, "add", "-A");
+    git(dir, "commit", "-q", "-m", "head", "--allow-empty");
+    const head = git(dir, "rev-parse", "HEAD");
+    const output = join(dir, "..", `out-${base}.txt`);
+    const result = spawnSync(process.execPath, [join(ROOT, "scripts/release-upgrade-scope.mjs")], {
+      cwd: dir,
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        GITHUB_OUTPUT: output,
+        GITHUB_STEP_SUMMARY: "",
+        SCOPE_EVENT_NAME: eventName,
+        SCOPE_BASE_SHA: base,
+        SCOPE_HEAD_SHA: head,
+      },
+    });
+    expect(result.status).toBe(0);
+    const text = readFileSync(output, "utf8");
+    rmSync(output, { force: true });
+    return text;
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+const put = (dir: string, path: string, body: string) => {
+  mkdirSync(dirname(join(dir, path)), { recursive: true });
+  writeFileSync(join(dir, path), body);
+};
+
+describe("CANDIDATE-U-CIUPG-009 wiring: successful diff reaches the job output", () => {
+  it("(i) docs-only diff outputs run=false", () => {
+    expect(
+      runScope(
+        "pull_request",
+        () => {},
+        (d) => put(d, "docs/plans/z.md", "a"),
+      ),
+    ).toBe("run=false\n");
+  });
+  it("(j) mixed src and docs diff outputs run=true", () => {
+    expect(
+      runScope(
+        "pull_request",
+        () => {},
+        (d) => {
+          put(d, "docs/plans/z.md", "a");
+          put(d, "src/x.ts", "a");
+        },
+      ),
+    ).toBe("run=true\n");
+  });
+  it("(k) empty diff outputs run=true", () => {
+    expect(
+      runScope(
+        "pull_request",
+        () => {},
+        () => {},
+      ),
+    ).toBe("run=true\n");
+  });
+  it("(l) push and workflow_dispatch output run=true for a docs-only diff", () => {
+    for (const eventName of ["push", "workflow_dispatch"]) {
+      expect(
+        runScope(
+          eventName,
+          () => {},
+          (d) => put(d, "docs/plans/z.md", "a"),
+        ),
+        eventName,
+      ).toBe("run=true\n");
+    }
+  });
+  it("(m) a rename out of a Pack path into a skipped tree outputs run=true", () => {
+    expect(
+      runScope(
+        "pull_request",
+        (d) => put(d, "README.md", "readme body that is long enough to be detected as a rename\n"),
+        (d) => {
+          mkdirSync(join(d, "docs/archive"), { recursive: true });
+          renameSync(join(d, "README.md"), join(d, "docs/archive/README.md"));
+        },
+      ),
+    ).toBe("run=true\n");
+  });
+});
 
 describe("CANDIDATE-U-CIUPG-009: release-upgrade scope (fail-close)", () => {
   it("(a)(b) skips a PR that only changes non-shipped doc trees", () => {
@@ -58,7 +168,22 @@ describe("CANDIDATE-U-CIUPG-009: release-upgrade scope (fail-close)", () => {
     const plan = buildCleanDistributionPlan({ paths: samples });
     expect(plan.excludedPaths).toEqual([...samples].sort());
     const inputs = selectPackBuildInputs(samples);
-    const selected = inputs.ok ? inputs.paths : [];
+    expect(inputs.ok).toBe(false);
+    const valid = selectPackBuildInputs([
+      ...samples,
+      "docs/governance/node-toolchain-provenance.json",
+      "tsconfig.node.json",
+      "docs/governance/vmodel-document-catalog.md",
+      "docs/templates/vmodel/x.md",
+    ]);
+    expect(valid.ok).toBe(true);
+    const selected = valid.ok ? valid.paths : [];
+    expect(selected).toEqual([
+      "docs/governance/node-toolchain-provenance.json",
+      "docs/governance/vmodel-document-catalog.md",
+      "docs/templates/vmodel/x.md",
+      "tsconfig.node.json",
+    ]);
     expect(selected.filter((path) => samples.includes(path))).toEqual([]);
     expect(RELEASE_UPGRADE_SKIP_PREFIXES).toEqual([
       "docs/design/harness/",

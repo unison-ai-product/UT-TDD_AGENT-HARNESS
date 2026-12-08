@@ -13,7 +13,7 @@ const headSha = process.env.SCOPE_HEAD_SHA ?? "";
 function changedFiles() {
   if (!/^[0-9a-f]{40}$/.test(baseSha) || !/^[0-9a-f]{40}$/.test(headSha)) return null;
   try {
-    const out = execFileSync("git", ["diff", "--name-only", "-z", `${baseSha}...${headSha}`], {
+    const out = execFileSync("git", ["diff", "--name-only", "--no-renames", "-z", `${baseSha}...${headSha}`], {
       encoding: "utf8",
     });
     return out.split("\0").filter(Boolean);
