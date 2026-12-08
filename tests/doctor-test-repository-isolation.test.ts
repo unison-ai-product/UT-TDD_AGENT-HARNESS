@@ -427,7 +427,7 @@ describe("doctor test repository isolation", () => {
       {
         path: "tests/sinks.test.ts",
         source:
-          "import { readFileSync as r } from 'node:fs'; import { join } from 'node:path'; import { headSnapshotRoot as h } from '../x'; const { readdirSync: ls } = fs; r(join('docs', 'a')); ls('src'); const base = h(); check(base); if (false) check(h()); process.cwd();",
+          "import { readFileSync as r } from 'node:fs'; import { join } from 'node:path'; import { headSnapshotRoot as h } from '../x'; const { readdirSync: ls } = fs; r(join('docs', 'a')); ls('src/lib'); const base = h(); check(base); if (false) check(h()); process.cwd();",
       },
     ];
     const result = analyzeTestRepositoryIsolation({
