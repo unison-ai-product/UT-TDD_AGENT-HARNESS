@@ -113,8 +113,10 @@ const BUN_DEBT_ALLOWLIST_PATH = join(
   "governance",
   "bun-debt-allowlist.json",
 );
-function loadBunDebtAllowlists(): Record<"spawn" | "import" | "global", Map<string, number>> {
-  const raw = JSON.parse(readFileSync(BUN_DEBT_ALLOWLIST_PATH, "utf8")) as {
+export function loadBunDebtAllowlists(
+  registryPath: string = BUN_DEBT_ALLOWLIST_PATH,
+): Record<"spawn" | "import" | "global", Map<string, number>> {
+  const raw = JSON.parse(readFileSync(registryPath, "utf8")) as {
     schema_version?: unknown;
     rules?: Record<string, unknown>;
   };
