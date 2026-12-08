@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { checkFilePlacementForRepo } from "../src/doctor/file-placement.ts";
 
-/* U-PLACEGUARD-016 (ii): doctor 登録の check は ok:true。段階 1 の実 registry では registry-unavailable を出さない。 */
+/* CANDIDATE-U-PLACEGUARD-016 (ii): doctor 登録の check は ok:true。段階 1 の実 registry では registry-unavailable を出さない。 */
 function fixtureRepo(files: string[]): string {
   const root = mkdtempSync(join(tmpdir(), "ut-tdd-file-placement-"));
   execFileSync("git", ["init", "-q"], { cwd: root });
@@ -18,7 +18,7 @@ function fixtureRepo(files: string[]): string {
 }
 
 describe("doctor file-placement check (b)", () => {
-  it("U-PLACEGUARD-016: 実 registry で判定し ok:true、registry-unavailable を出さない", () => {
+  it("CANDIDATE-U-PLACEGUARD-016: 実 registry で判定し ok:true、registry-unavailable を出さない", () => {
     const root = fixtureRepo(["docs/adr/a.md", "src/cli.ts", "docs/scratch-notes/x.md"]);
     try {
       const r = checkFilePlacementForRepo(root);

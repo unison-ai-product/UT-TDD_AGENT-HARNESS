@@ -8,7 +8,7 @@ import type { PlacementRegistryPort } from "../src/placement/placement-registry-
 import { removeTestTree } from "./support/temp-tree.ts";
 import { headSnapshotRoot } from "./support/workspace-roots.ts";
 
-/* U-PLACEGUARD-006 / 007 の hook 統合 (L7 §2)。判定 I/O は runPlacementGuard を registry 注入つきで呼ぶ。 */
+/* CANDIDATE-U-PLACEGUARD-006 / 007 の hook 統合 (L7 §2)。判定 I/O は runPlacementGuard を registry 注入つきで呼ぶ。 */
 const workGuardHook = join(headSnapshotRoot(), ".claude", "hooks", "work-guard.ts");
 
 const registry: PlacementRegistryPort = {
@@ -34,7 +34,7 @@ const call = (repoRoot: string, reg: PlacementRegistryPort | undefined, target: 
   runPlacementGuard({ repoRoot, targets: [target], sessionId: "s-place", registry: reg });
 
 describe("placement guard hook integration (a)", () => {
-  it("U-PLACEGUARD-006: deny exits 2; override consumes the marker once and audits", () => {
+  it("CANDIDATE-U-PLACEGUARD-006: deny exits 2; override consumes the marker once and audits", () => {
     const cwd = tempRepo();
     try {
       const marker = join(cwd, ".ut-tdd", "state", "placement-override");
@@ -65,7 +65,7 @@ describe("placement guard hook integration (a)", () => {
     }
   });
 
-  it("U-PLACEGUARD-007: registry failure/absence, placed and existing files exit 0", () => {
+  it("CANDIDATE-U-PLACEGUARD-007: registry failure/absence, placed and existing files exit 0", () => {
     const cwd = tempRepo();
     try {
       expect(call(cwd, broken, "misc/loose.txt").exitCode).toBe(0);
@@ -79,7 +79,7 @@ describe("placement guard hook integration (a)", () => {
     }
   });
 
-  it("U-PLACEGUARD-007: the real hook fails open while no registry is wired", () => {
+  it("CANDIDATE-U-PLACEGUARD-007: the real hook fails open while no registry is wired", () => {
     const cwd = tempRepo();
     try {
       execFileSync("git", ["init"], { cwd, stdio: "ignore" });

@@ -6,7 +6,7 @@ import {
 } from "./support/placement-guard-fixtures.ts";
 
 /*
- * Green (Issue #2339, L6 placement-guard, L7 U-PLACEGUARD-011..016).
+ * Green (Issue #2339, L6 placement-guard, L7 CANDIDATE-U-PLACEGUARD-011..016).
  * Hook wiring / doctor registration parts (006 audit, 007 exit code, 016 (ii)) stay in the wiring slice.
  */
 
@@ -31,7 +31,7 @@ interface DriftApi {
 const load = () => loadPlacement<DriftApi>("placement-drift");
 
 describe("placement drift report (b)", () => {
-  it("U-PLACEGUARD-011: only unplaced tracked files are reported, sorted", async () => {
+  it("CANDIDATE-U-PLACEGUARD-011: only unplaced tracked files are reported, sorted", async () => {
     const api = await load();
     const r = api.reportPlacementDrift({
       trackedFiles: [
@@ -48,7 +48,7 @@ describe("placement drift report (b)", () => {
     expect(r.findings[1]?.suggestedPaths).toEqual(["dev/other.txt"]);
   });
 
-  it("U-PLACEGUARD-012: paths absent from trackedFiles are never reported", async () => {
+  it("CANDIDATE-U-PLACEGUARD-012: paths absent from trackedFiles are never reported", async () => {
     const api = await load();
     const r = api.reportPlacementDrift({
       trackedFiles: ["docs/design/harness/a.md"],
@@ -57,7 +57,7 @@ describe("placement drift report (b)", () => {
     expect(r.findings).toHaveLength(0);
   });
 
-  it("U-PLACEGUARD-013: registry failure is flagged and not counted as placed", async () => {
+  it("CANDIDATE-U-PLACEGUARD-013: registry failure is flagged and not counted as placed", async () => {
     const api = await load();
     const r = api.reportPlacementDrift({
       trackedFiles: ["misc/loose.txt", "src/b.ts"],
@@ -66,7 +66,7 @@ describe("placement drift report (b)", () => {
     expect(r.registryAvailable).toBe(false);
   });
 
-  it("U-PLACEGUARD-014: drift is warned but never fail-closes", async () => {
+  it("CANDIDATE-U-PLACEGUARD-014: drift is warned but never fail-closes", async () => {
     const api = await load();
     const input = {
       trackedFiles: ["misc/other.txt", "misc/loose.txt", "docs/scratch-notes/x.md", "src/a.ts"],
@@ -85,7 +85,7 @@ describe("placement drift report (b)", () => {
     expect(api.checkFilePlacement(input)).toEqual(r);
   });
 
-  it("U-PLACEGUARD-015: no drift reports OK", async () => {
+  it("CANDIDATE-U-PLACEGUARD-015: no drift reports OK", async () => {
     const api = await load();
     const r = api.checkFilePlacement({ trackedFiles: ["src/a.ts"], registry: fakeRegistry() });
     expect(r.ok).toBe(true);
@@ -93,7 +93,7 @@ describe("placement drift report (b)", () => {
     expect(r.messages.some((m) => m.includes("warning"))).toBe(false);
   });
 
-  it("U-PLACEGUARD-016: unreadable registry warns, is ok:true and never reports misplaced=0 OK", async () => {
+  it("CANDIDATE-U-PLACEGUARD-016: unreadable registry warns, is ok:true and never reports misplaced=0 OK", async () => {
     const api = await load();
     const r = api.checkFilePlacement({
       trackedFiles: ["src/a.ts"],
