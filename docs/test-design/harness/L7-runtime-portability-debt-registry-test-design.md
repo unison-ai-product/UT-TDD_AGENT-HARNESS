@@ -29,3 +29,4 @@ path 完全一致 → 許容行数 pin) が正本で、`src/lint/runtime-portabi
 | `CANDIDATE-U-RPORT-022` | JSON として不正な file、`schema_version` が `bun-debt-allowlist.v1` でない file | 読み込みで throw。未知 schema を受理する実装を落とす。 |
 | `CANDIDATE-U-RPORT-023` | `rules.spawn` / `rules.import` / `rules.global` のいずれかが欠落または非 object | 欠落した rule 名を含むメッセージで throw。欠落 rule を空表として扱う実装を落とす。 |
 | `CANDIDATE-U-RPORT-024` | pin が非整数 (`1.5`)、負数 (`-1`)、非数値 (`"2"`) | path と rule 名を含むメッセージで throw。不正 pin を許容や 0 へ丸める実装を落とす。 |
+| `CANDIDATE-U-RPORT-025` | `scripts/build-node.mjs` で docs の無い場所へ出力した単一 bundle を起動する | 起動が成功し、registry が bundle に埋め込まれている。`import.meta.url` 相対で docs を読む実装 (bundle 起動で ENOENT) を落とす。 |
