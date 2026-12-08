@@ -1,17 +1,13 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
 import { listTreeFiles, readBlobs } from "../src/restructure/git-tree.ts";
 import { buildRestructureCommit } from "../src/restructure/reference-codemod.ts";
 import { planReferenceRewrites } from "../src/restructure/reference-rewrite.ts";
 import { scanReferences } from "../src/restructure/reference-scan.ts";
-import { headSnapshotRoot } from "./support/workspace-roots.ts";
-
-const require = createRequire(import.meta.url);
 
 function git(root: string, args: readonly string[]): Buffer {
   return execFileSync("git", ["-C", root, ...args], {
@@ -33,7 +29,7 @@ function writeTree(repo: string, targetRoot: string, commit: string): void {
 }
 
 function runNodeCli(packageEntry: string, args: readonly string[], cwd: string): void {
-  execFileSync(process.execPath, [require.resolve(packageEntry), ...args], {
+  execFileSync(process.execPath, [fileURLToPath(import.meta.resolve(packageEntry)), ...args], {
     cwd,
     stdio: "pipe",
     windowsHide: true,
@@ -56,11 +52,13 @@ describe("one-move codemod toolchain fixture", () => {
         'import { answer } from "../src/old/answer.js";\n\n/** @returns {number} */\nexport function readAnswer() {\n  return answer;\n}\n',
         "utf8",
       );
-      const biomeConfig = JSON.parse(
-        readFileSync(join(headSnapshotRoot(), "biome.json"), "utf8"),
-      ) as { files: { includes: string[] } };
-      biomeConfig.files.includes.push("src/**/*.js", "tests/**/*.js");
-      writeFileSync(join(project, "biome.json"), `${JSON.stringify(biomeConfig)}\n`, "utf8");
+      const fixtureBiomeConfig = {
+        files: { includes: ["src/**/*.js", "tests/**/*.js"] },
+        formatter: { enabled: true, indentStyle: "space", indentWidth: 2, lineWidth: 100 },
+        linter: { enabled: true, rules: { recommended: true } },
+        javascript: { formatter: { quoteStyle: "double", semicolons: "always" } },
+      };
+      writeFileSync(join(project, "biome.json"), `${JSON.stringify(fixtureBiomeConfig)}\n`, "utf8");
       writeFileSync(join(project, "package.json"), '{"type":"module"}\n', "utf8");
       git(repo, ["init", "--quiet"]);
       git(repo, ["config", "user.name", "Fixture"]);
