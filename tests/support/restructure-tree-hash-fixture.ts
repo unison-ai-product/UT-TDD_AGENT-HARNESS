@@ -6,6 +6,7 @@ import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { TestCodemodPort } from "../../src/restructure/tree-hash-types.ts";
 import type { RedContext } from "./red-pair.ts";
 
 export type Mode = "100644" | "100755" | "120000" | "160000";
@@ -28,6 +29,8 @@ export interface Scenario {
   repo: GitRepo;
   base: string;
   codemodCommit: string;
+  files: Files;
+  moves: Move[];
   moveTable: MoveTableInput;
   rewrites: Record<string, string>;
   expectedFiles: Files;
@@ -139,8 +142,8 @@ export function baseFiles(): Files {
 }
 
 export const DEFAULT_MOVES: Move[] = [
-  { from: "src", to: "lib", kind: "dir" },
   { from: "docs/x.md", to: "docs/guide/x.md", kind: "file" },
+  { from: "src", to: "lib", kind: "dir" },
 ];
 export const DEFAULT_REWRITES: Record<string, string> = {
   "lib/a.ts": 'import "./b.ts"; // moved\n',
@@ -173,7 +176,7 @@ export function scenario(
   const moves = opts.moves ?? DEFAULT_MOVES;
   const rewrites = opts.rewrites ?? DEFAULT_REWRITES;
   const base = repo.commit(repo.tree(files), []);
-  const doc = { base_commit: base, moves };
+  const doc = { schema_version: 1, base_commit: base, moves };
   const docText = `${JSON.stringify(doc, null, 2)}\n`;
   const moveTable: MoveTableInput = {
     path: MOVE_TABLE_PATH,
@@ -193,6 +196,8 @@ export function scenario(
     repo,
     base,
     codemodCommit,
+    files,
+    moves,
     moveTable,
     rewrites,
     expectedFiles,
@@ -214,7 +219,13 @@ export function verifyInput(s: Scenario, exactHead: string, extra: Record<string
     codemodCommit: s.codemodCommit,
     exactHead,
     moveTable: s.moveTable,
-    codemod: { rewrites: s.rewrites },
+    testCodemodPort: {
+      run: ({ repoDir }: Parameters<TestCodemodPort["run"]>[0]) => ({
+        expectedTree: new GitRepo(repoDir).tree(s.expectedFiles),
+        rewrittenFiles: Object.keys(s.rewrites),
+        report: { test_fixture: true },
+      }),
+    },
     workRoot,
     ...extra,
   };
