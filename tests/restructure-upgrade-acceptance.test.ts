@@ -13,8 +13,7 @@ import { removeTestTree } from "./support/temp-tree.ts";
 import { headSnapshotRoot } from "./support/workspace-roots.ts";
 
 const moduleName = "../scripts/at-restructure-upgrade-083.mjs";
-// biome-ignore lint/suspicious/noExplicitAny: the script is plain .mjs and has no declarations.
-const mod: any = await import(moduleName);
+const mod = await import(moduleName);
 const TABLE_DIR = "docs/governance/candidates/v4-roadmap/migration";
 
 function fixtureSource(tableMoves: Array<{ from: string }> | null, existing: string[]): string {
