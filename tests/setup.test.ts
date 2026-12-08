@@ -60,7 +60,7 @@ const codeownersPath = join("/repo", ".github", "CODEOWNERS");
 const statePath = join("/repo", ".ut-tdd", "state", "setup.json");
 
 const AUTHORING_TEMPLATE_SOURCES = [
-  "docs/templates/design/L6-function-spec-template.md",
+  "docs/templates/vmodel/L6-function-spec.md",
   "docs/templates/state/vmodel.json",
   "docs/templates/prompts/effort-classify.md",
   ".ut-tdd/teams/example-review-team.yaml",

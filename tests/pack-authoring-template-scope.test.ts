@@ -63,12 +63,7 @@ const planRetirementInputs = (() => {
   const optionalPaths = [
     ...vmodelIndex.matchAll(/^\|\s*\d{3}\s*\|.*`optional\/([^`]+\.md)`\s*\|/gm),
   ].map(([, path]) => `docs/templates/vmodel/optional/${path}`);
-  const section6Paths = [
-    "docs/templates/design/L6-function-spec-template.md",
-    "docs/templates/vmodel/README.md",
-    ...slotPaths,
-    ...optionalPaths,
-  ];
+  const section6Paths = ["docs/templates/vmodel/README.md", ...slotPaths, ...optionalPaths];
   const frontmatter = new Map<string, string | null>(
     templateBytes
       .filter(({ path }) => path.endsWith(".md"))
@@ -321,9 +316,9 @@ describe("Issue #482 canonical Pack authoring inventory", () => {
       planRetirementInputs;
     expect(slotPaths).toHaveLength(21);
     expect(optionalPaths).toHaveLength(27);
-    expect(section6Paths).toHaveLength(50);
-    expect(new Set(section6Paths).size).toBe(50);
-    expect(section6Paths[0]).toBe("docs/templates/design/L6-function-spec-template.md");
+    expect(section6Paths).toHaveLength(49);
+    expect(new Set(section6Paths).size).toBe(49);
+    expect(section6Paths[0]).toBe("docs/templates/vmodel/README.md");
     const availablePaths = new Set(templateBytes.map(({ path }) => path));
     expect(section6Paths.filter((path) => !availablePaths.has(path))).toEqual([]);
     expect(section6Paths.filter((path) => !frontmatter.get(path)?.trim())).toEqual([]);
