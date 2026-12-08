@@ -6,10 +6,9 @@ import { describe, expect, it } from "vitest";
 import { runPlacementGuard } from "../src/placement/placement-hook.ts";
 import type { PlacementRegistryPort } from "../src/placement/placement-registry-port.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
-import { headSnapshotRoot } from "./support/workspace-roots.ts";
 
 /* CANDIDATE-U-PLACEGUARD-006 / 007 の hook 統合 (L7 §2)。判定 I/O は runPlacementGuard を registry 注入つきで呼ぶ。 */
-const workGuardHook = join(headSnapshotRoot(), ".claude", "hooks", "work-guard.ts");
+const workGuardHook = join(import.meta.dirname, "..", ".claude", "hooks", "work-guard.ts");
 
 const registry: PlacementRegistryPort = {
   classify(path) {
@@ -79,20 +78,25 @@ describe("placement guard hook integration (a)", () => {
     }
   });
 
-  it("CANDIDATE-U-PLACEGUARD-007: the real hook fails open while no registry is wired", () => {
+  it("CANDIDATE-U-PLACEGUARD-007: the real hook denies an unplaced governed path (exit 2) and passes others", () => {
     const cwd = tempRepo();
     try {
       execFileSync("git", ["init"], { cwd, stdio: "ignore" });
-      const result = spawnSync("node", [workGuardHook], {
-        cwd,
-        encoding: "utf8",
-        env: { ...process.env, CLAUDE_PROJECT_DIR: cwd },
-        input: JSON.stringify({ session_id: "s", tool_input: { file_path: "misc/loose.txt" } }),
-        windowsHide: true,
-      });
-      expect(result.status).toBe(0);
+      const run = (file: string) =>
+        spawnSync("node", [workGuardHook], {
+          cwd,
+          encoding: "utf8",
+          env: { ...process.env, CLAUDE_PROJECT_DIR: cwd },
+          input: JSON.stringify({ session_id: "s", tool_input: { file_path: file } }),
+          windowsHide: true,
+        });
+      const denied = run("docs/scratch-notes/x.md");
+      expect({ status: denied.status, stderr: denied.stderr }).toMatchObject({ status: 2 });
+      expect(denied.stderr).toContain("docs/reference/x.md");
+      expect(run("misc/loose.txt").status).toBe(0);
+      expect(run("src/cli.ts").status).toBe(0);
     } finally {
       removeTestTree(cwd);
     }
-  }, 30_000);
+  }, 60_000);
 });

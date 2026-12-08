@@ -91,6 +91,7 @@ export function evaluatePlacementWrites(input: {
     if (t.targetPath && !unique.has(t.targetPath)) unique.set(t.targetPath, t.targetExists);
   }
   const denied: { path: string; suggested: readonly string[] }[] = [];
+  let overridden = false;
   for (const path of [...unique.keys()].sort()) {
     const { result, suggested } = evaluate({
       targetPath: path,
@@ -99,9 +100,11 @@ export function evaluatePlacementWrites(input: {
       overrideReason: input.overrideReason,
     });
     if (result.decision === "deny") denied.push({ path, suggested });
+    if (result.reason === "override") overridden = true;
   }
   if (denied.length > 0) {
     return { decision: "deny", reason: "unplaced", message: denyMessage(denied) };
   }
+  if (overridden) return pass("override");
   return pass(unique.size === 0 ? "no-target" : "placed");
 }
