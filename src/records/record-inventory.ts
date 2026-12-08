@@ -18,6 +18,7 @@ import {
   fsyncDirectory as fsyncRuntimeDirectory,
   fsyncRenamedFile as fsyncRuntimeRenamedFile,
 } from "../shared/fs.ts";
+import { ConsumerRecordSchemaIncompatibilityError } from "./record-schema-install-error.ts";
 import {
   type Backup,
   type Finding,
@@ -381,13 +382,10 @@ export function checkRecordSchemaBeforeSwitch(
   },
   deps: { fs: InventoryFs; gate: { proceed: (decision: UpgradeDecision) => void } },
 ): UpgradeDecision {
-  const invalid = input.activeSnapshot.kind === "invalid";
-  if (invalid)
+  if (input.activeSnapshot.kind === "invalid")
     return {
       allowStart: false,
-      findings: [
-        { rule: "record-schema-snapshot-invalid", subject: input.runtimeRoot ?? "record-schema" },
-      ],
+      findings: input.activeSnapshot.findings,
     };
   const roots = [
     ...input.executingRoots,
@@ -470,9 +468,7 @@ export function createRecordSchemaInstallHooks(input: {
         { fs: nodeInventoryFs(), gate: { proceed: () => (barriers.count += 1) } },
       );
       if (!decision.allowStart || barriers.count !== 1)
-        throw new Error(
-          `consumer_runtime_record_schema_incompatible:${JSON.stringify(decision.findings)}`,
-        );
+        throw new ConsumerRecordSchemaIncompatibilityError(decision.findings);
     },
     publishRecordSchemaSnapshot: (bundle) => {
       const snapshot: RecordSchemaSnapshot = {
@@ -488,7 +484,9 @@ export function createRecordSchemaInstallHooks(input: {
         );
       } catch (error) {
         if (error instanceof Error && error.message === "record-schema-snapshot-invalid")
-          throw new Error(`consumer_runtime_record_schema_incompatible:${error.message}`);
+          throw new ConsumerRecordSchemaIncompatibilityError([
+            { rule: "record-schema-snapshot-invalid", subject: "record-schema" },
+          ]);
         throw error;
       }
       input.fault?.("publishRecordSchemaSnapshot");

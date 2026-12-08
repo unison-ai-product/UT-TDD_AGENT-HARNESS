@@ -24,11 +24,14 @@ import type {
   SetupConsumerRuntimeInput,
   SetupResult,
 } from "./consumer-runtime-contracts.ts";
+import { consumerRuntimeInstallFailure } from "./consumer-runtime-failure.ts";
 import type { verifyConsumerRuntimeReleaseAssets } from "./consumer-runtime-release.ts";
 import type { ConsumerRuntimePin } from "./consumer-worktree-runtime.ts";
 import { cacheConsumerRuntimeRelease, mainWorktreeCommonDir } from "./consumer-worktree-runtime.ts";
 import { isConsumerRuntimeReleaseTag } from "./package-semver.ts";
 import type { ReleaseChannelAttestation } from "./release-channel-adapter.ts";
+
+export { consumerRuntimeInstallFailure } from "./consumer-runtime-failure.ts";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -64,16 +67,6 @@ export function ensureConsumerRuntimeReplayForSetup(
     generationId: runtime.generationId,
     operationId: runtime.operationId,
   });
-}
-
-export function consumerRuntimeInstallFailure(input: {
-  readonly ok: false;
-  readonly reason: string;
-  readonly error?: unknown;
-}): Error {
-  return input.error === undefined
-    ? new Error(input.reason)
-    : new Error(input.reason, { cause: input.error });
 }
 
 export function recordSchemaOptions(
