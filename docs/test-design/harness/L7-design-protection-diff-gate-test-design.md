@@ -4,7 +4,7 @@ layer: L7
 executed_at_layer: L7
 artifact_type: test_design
 status: confirmed
-updated: 2026-12-07
+updated: 2026-12-08
 ---
 
 # 設計書保護 diff gate テスト設計 (issue #898)
@@ -15,6 +15,8 @@ updated: 2026-12-07
 |---|---|---|
 | 2026-10-13 | 001〜032 の確定 | issue #898 の契約確認 |
 | 2026-12-07 | §6 (CANDIDATE-U-DPROT-033〜050) を追加 (草案、pair-freeze 前) | Issue #2344。再編移動 PR の分類 (`design-protection-restructure-move.md`) の oracle。#898 の PO 決定を改訂する変更で、改訂は PO が了承済み (#2344 に記録)。非著者 family の review を経て凍結する |
+| 2026-12-08 | §3 に CANDIDATE-U-DPROT-051〜053 を追加し、§2 の fixture を merge-base 対応にした (草案、pair-freeze 前) | ローカルの `--base origin/main --head HEAD` が、枝を切った後に main が変えた設計書を誤って BLOCK していた。diff 基点を `git merge-base` に改める (L6 §2 の改訂、CI の merge commit `^1` と等価)。本体の diff に限る改訂で、再編移動 PR の base `B` は変えない (#2344)。非著者 family の review を経て merge された時点で凍結する。 |
+| 2026-12-08 | CANDIDATE-U-DPROT-050 の移動先を訂正 | move (3) の移動先を `docs/test-design/` 配下に揃え、保護先から逆算して `R_base` に含める観点を保つ。対応する L6 は変更しない |
 
 ## 1. 位置付け
 
@@ -28,8 +30,8 @@ Redのテスト (`it.fails`) は `tests/design-protection.test.ts` と `tests/de
 
 ## 2. fixture
 
-- 純粋関数 (`classifyPullRequestChanges` / `checkDesignProtection`) の行は、`PlanChange` の配列か、`git diff --name-status -z` 形式の bytes を返す fake `GitCommandPort` で作る。
-- git 経路の行 (013、014、022、023) は temp directory に実 git repository を作る。CLI の終了 code を注入した git port で見る行 (032) と、入力境界の行 (031) は実 git を使わない。開発 worktree や実 repository を対象にしない。
+- 純粋関数 (`classifyPullRequestChanges` / `checkDesignProtection`) の行は、`PlanChange` の配列か、`git diff --name-status -z` 形式の bytes を返す fake `GitCommandPort` で作る。この fake は `rev-parse` と `diff` に加えて `merge-base` にも応答する (`merge-base` は base の解決結果の 40 hex を返す。応答できない fake では 001〜032 が `merge-base` の呼び出しで壊れる)。053 だけは `merge-base` を失敗させる。
+- git 経路の行 (013、014、022、023、051〜053) は temp directory に実 git repository を作る。CLI の終了 code を注入した git port で見る行 (032) と、入力境界の行 (031) は実 git を使わない。開発 worktree や実 repository を対象にしない。
 - 保護対象の既存ファイルは `docs/design/harness/x.md` と `docs/test-design/harness/y.md` を base に commit して用意する。
 - 実装 PR は `src/a.ts` の変更を、scripts の行は `scripts/b.sh` の変更を含めて作る。
 - 単一定義点の行 (027) は実 repo の `docs/governance/repository-structure.md` を読む。028 と 029 は `paths` 引数か fake の変更列を使う純粋関数の行、030 は実 repo と temp の実 git repository の行である。
@@ -72,6 +74,9 @@ Redのテスト (`it.fails`) は `tests/design-protection.test.ts` と `tests/de
 | `U-DPROT-030` | 実 repo の HEAD で `git ls-files` を読み、`IMPLEMENTATION_PATH_PREFIXES` と `PROTECTED_PATH_PREFIXES` の各 prefix の配下の追跡ファイルを数える。加えて、temp の実 git repository で `src/` 配下を全部 `product/` へ動かした commit (定数は据え置き) に同じ確認をかける | 実 repo では各 prefix とも 1 件以上。temp repository では `src/` が 0 件で失敗し、空の prefix に `src/` を示す | 置き場の存在を確かめない (全部を動かしても 027 が一致のまま通る) / working tree を読み、追跡されていないファイルで空を見逃す |
 | `U-DPROT-031` | 呼び出し回数を数える fake `GitCommandPort` を渡し、`baseRef` を (a) NUL を含む文字列、(b) LF を含む文字列、(c) CR を含む文字列にして `checkDesignProtection` を呼ぶ。`headRef` は正常な 40 hex | 3 つとも `ok=false`、分類 `unknown`、`error.code = git-ref-invalid`。fake port の呼び出しは 0 回 | ref を検査せずに git へ渡し、`rev-parse` の失敗経路で同じ `git-ref-invalid` に見せる (fake port が呼ばれるので殺せる) |
 | `U-DPROT-032` | `runDesignProtectionCommand` に fake `GitCommandPort` を注入する。(a) `rev-parse` は 40 hex を返し `diff` だけが `GitDiffAdapterError("git-command-failed")` を投げる、(b) 違反 0 件の正常な diff を返す、(c) 違反 1 件 (実装 PR で x.md を M) の diff を返す | (a) 終了 code 1、出力に `design-protection: BLOCK` と `git-command-failed`。(b) 終了 code 0、`design-protection: PASS`。(c) 終了 code 1 | 終了 code を違反の件数から計算する ((a) が 0 になる) / diff の実行失敗を CLI で握りつぶす |
+| `CANDIDATE-U-DPROT-051` | 実 git の temp repository で `main` に seed commit `S` (x.md と src/a.ts) を作り、枝 `feat` を `S` から切って src/a.ts だけを変更する。枝を切った後に `main` 側で x.md を変更して tip `MT` にする。(a) `--base MT --head feat`。(b) `feat` を `MT` へ `--no-ff` で merge した commit `H` を作り (第 1 親は `MT`、第 2 親は `feat`)、`--base H^1 --head H` | (a)(b) とも終了 code 0、`design-protection: PASS`、違反 0 件。(a) と (b) の `--json` の結果 (分類・違反・implementationPaths) が一致する。(b) が CI の base/head 式と等価な形である | base の tip と head の二点差分を読む ((a) で main が後から変えた x.md が `protected-modified` で残り、(b) と食い違う) |
+| `CANDIDATE-U-DPROT-052` | 051 と同じ repository で、枝が x.md (と y.md は別の設計書として main 側だけが変更) と src/a.ts を実際に変更する。`--base MT --head feat --json` | 終了 code 1、違反は枝が触った x.md の `protected-modified` だけ (main 側だけが変えた y.md は出ない) | merge-base 化と同時に保護を緩め枝自身の設計書変更も通す / 枝の変更を落とす |
+| `CANDIDATE-U-DPROT-053` | (a) fake `GitCommandPort` で `rev-parse` は base / head とも 40 hex を返し、`merge-base` の実行だけが `GitDiffAdapterError("git-command-failed")` を投げる。(b) 実 git で履歴が無関係な 2 つの root commit を base / head にして CLI を実行する | (a) `ok=false`、分類 `unknown`、`error.code = git-command-failed`、違反 0 件、`diff` は 1 回も呼ばれない。(b) 終了 code 1 で出力に `git-command-failed` を含む | merge-base の失敗を二点差分へ fallback して PASS にする / 空 diff として PASS にする |
 
 ### 3.1 main が先行した場合の比較元 (026 の対照)
 
@@ -135,7 +140,7 @@ temp の実 git repository で共通 commit O に既存の設計 x.md と実装 
 | `CANDIDATE-U-DPROT-047` | pin あり、通常の実装 PR: `src/a.ts` を M し、保護対象 `x.md` の本文を 1 行変える (移動は無い) | `ok=false`、分類 `implementation`、違反 `protected-modified` (x.md) が残る。`restructure.evaluated=true` で、理由に `restructure-protected-mismatch` を含む | pin が有効な間は保護対象の変更を広く通す / 再編移動 PR の評価の失敗で本体の違反を消す |
 | `CANDIDATE-U-DPROT-048` | system の port で 034 の評価を実行し、前後で実 git repository の ref、HEAD、index、working tree、object database の object 数と、一時 dir の残存を比べる | 前後で差 0。期待 tree の object は一時の object dir にだけあり、終了後に一時 dir が残らない | 期待 tree を repository の object database に書く / codemod を working tree や head の checkout で実行する / 一時 dir を残す |
 | `CANDIDATE-U-DPROT-049` | `runDesignProtectionCommand` に fake の git port と codemod port を注入し、(a) 034 の PASS、(b) 037 の BLOCK、(c) 042(a) の BLOCK を実行。`--json` 付きでも実行する | (a) 終了 code 0、`design-protection: PASS (restructure-move)` と digest・期待 tree の行。(b)(c) 終了 code 1、本体の BLOCK 行・違反行に加えて理由 1 件につき 1 行。`--json` は `restructure` を含む | 終了 code を分類から計算する / 再編移動 PR の PASS を本体の PASS 行と区別しない |
-| `CANDIDATE-U-DPROT-050` | 保護の範囲の算出: 表が (1) `docs/design` → `design` の `kind: dir` の move、(2) `docs/test-design/harness/y.md` → `docs/archive/y.md` の `kind: file` の move、(3) `docs/notes/n.md` → `docs/design/harness/n.md` の `kind: file` の move を持ち、codemod が `PROTECTED_PATH_PREFIXES` を `["design/", "docs/test-design/"]` に書き換えた fixture で、`restructureProtectedRegion` に head 側の prefix を渡す | `R_base` は `docs/design/harness/x.md`、`docs/test-design/harness/y.md`、`docs/notes/n.md` (移動先が保護 path) を含み、`src/a.ts` を含まない。`R_head` は `design/harness/x.md`、`docs/archive/y.md` (保護の外への移動先)、`design/harness/n.md`、`TH` で手で足した `docs/design/new.md` を含み、`src/a.ts` を含まない。tree の列挙の順を入れ替えても同じ集合 | 保護の範囲を head 側の prefix だけで決める (`docs/design/new.md` と `R_base` の x.md が漏れる) / base 側の prefix だけで決める (`design/harness/x.md` が漏れる) / `kind: dir` の移動だけを写像する (`docs/archive/y.md` と `docs/notes/n.md` が漏れる) |
+| `CANDIDATE-U-DPROT-050` | 保護の範囲の算出: 表が (1) `docs/design` → `design` の `kind: dir` の move、(2) `docs/test-design/harness/y.md` → `docs/archive/y.md` の `kind: file` の move、(3) `docs/notes/n.md` → `docs/test-design/harness/n.md` の `kind: file` の move を持ち、codemod が `PROTECTED_PATH_PREFIXES` を `["design/", "docs/test-design/"]` に書き換えた fixture で、`restructureProtectedRegion` に head 側の prefix を渡す | `R_base` は `docs/design/harness/x.md`、`docs/test-design/harness/y.md`、`docs/notes/n.md` (移動先が保護 path) を含み、`src/a.ts` を含まない。`R_head` は `design/harness/x.md`、`docs/archive/y.md` (保護の外への移動先)、`docs/test-design/harness/n.md`、`TH` で手で足した `docs/design/new.md` を含み、`src/a.ts` を含まない。tree の列挙の順を入れ替えても同じ集合 | 保護の範囲を head 側の prefix だけで決める (`docs/design/new.md` と `R_base` の x.md が漏れる) / base 側の prefix だけで決める (`design/harness/x.md` が漏れる) / `kind: dir` の移動だけを写像する (`docs/archive/y.md` と `docs/notes/n.md` が漏れる) |
 
 ### 6.3 Gate and scope fence (再編移動 PR)
 
