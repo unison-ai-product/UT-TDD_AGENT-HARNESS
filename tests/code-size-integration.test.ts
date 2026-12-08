@@ -289,8 +289,8 @@ describe("code-size live repository and CLI integration candidates", () => {
     });
     expect(
       execFileSync("git", ["status", "--porcelain"], { cwd: shrink, encoding: "utf8" })
-        .trim()
         .split(/\r?\n/)
+        .filter(Boolean)
         .map((line) => line.slice(3))
         .sort(),
     ).toEqual(["docs/governance/code-size-baseline.json", "src/a.ts"]);
