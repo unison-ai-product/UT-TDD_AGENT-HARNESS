@@ -41,16 +41,15 @@ export function sha256(value: string | Buffer): string {
 export function git(
   repo: string,
   args: readonly string[],
-  env: NodeJS.ProcessEnv = {},
-  input?: Buffer,
+  options: { env?: NodeJS.ProcessEnv; input?: Buffer } = {},
 ): Buffer {
   return execFileSync("git", ["-C", repo, ...args], {
     env: {
       ...cleanGitEnvironment(),
       GIT_CONFIG_NOSYSTEM: "1",
-      ...env,
+      ...options.env,
     },
-    input,
+    input: options.input,
     encoding: "buffer",
     stdio: ["pipe", "pipe", "pipe"],
     windowsHide: true,

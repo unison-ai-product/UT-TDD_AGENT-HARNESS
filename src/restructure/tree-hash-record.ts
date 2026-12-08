@@ -129,6 +129,17 @@ function recordOutcome(input: {
       result_sha256: resultSha,
       environments,
     };
+  const rerunDiff = Number(input.result.expected_tree !== input.result.rerun_expected_tree);
+  if (input.result.rerun_diff !== rerunDiff)
+    return {
+      exit: 3,
+      classification: "nondeterministic",
+      ok: false,
+      missing: [],
+      result: input.result,
+      result_sha256: resultSha,
+      environments,
+    };
   if (environments.some((environment) => !environment.status_porcelain_empty))
     return {
       exit: 2,

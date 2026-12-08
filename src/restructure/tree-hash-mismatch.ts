@@ -115,11 +115,11 @@ function moveSets(baseEntries: readonly TreeEntry[], moves: readonly MoveTableMo
 
 function pairMovedDestinations(
   paths: readonly string[],
-  expected: Map<string, TreeSide>,
-  actual: Map<string, TreeSide>,
-  from: ReadonlySet<string>,
-  destination: ReadonlySet<string>,
+  sides: { expected: Map<string, TreeSide>; actual: Map<string, TreeSide> },
+  movePaths: { from: ReadonlySet<string>; destination: ReadonlySet<string> },
 ): Map<string, string> {
+  const { expected, actual } = sides;
+  const { from, destination } = movePaths;
   const onlyExpected = paths.filter((path) => expected.has(path) && !actual.has(path));
   const onlyActual = paths.filter(
     (path) => actual.has(path) && !expected.has(path) && !from.has(path),
@@ -151,7 +151,11 @@ export function classifyTreeMismatch(input: MismatchInput): MismatchReport {
   const base = listTreeFiles(input.repoDir, input.baseCommit);
   const { from, destination } = moveSets(base, input.moves);
   const changed = rawChangedPaths(input.repoDir, input.expectedTree, input.actualTree);
-  const unexpectedPairs = pairMovedDestinations(changed, expected, actual, from, destination);
+  const unexpectedPairs = pairMovedDestinations(
+    changed,
+    { expected, actual },
+    { from, destination },
+  );
   const rewritten = new Set(input.rewrittenFiles);
   const entries: MismatchEntry[] = changed.map((path) => {
     const expectedSide = expected.get(path) ?? null;

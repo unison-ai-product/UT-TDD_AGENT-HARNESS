@@ -59,18 +59,16 @@ export function checkoutPinnedCommit(input: TreeHashInput, run: CleanRun): void 
   git(
     input.repoDir,
     ["clone", "--shared", "--no-checkout", "--quiet", input.repoDir, run.checkoutPath],
-    env,
+    { env },
   );
-  git(run.checkoutPath, ["checkout", "--quiet", "--detach", input.codemodCommit], env);
+  git(run.checkoutPath, ["checkout", "--quiet", "--detach", input.codemodCommit], { env });
   if (!input.testCodemodPort) {
-    const originMain = git(
-      input.repoDir,
-      ["rev-parse", "--verify", "refs/remotes/origin/main"],
+    const originMain = git(input.repoDir, ["rev-parse", "--verify", "refs/remotes/origin/main"], {
       env,
-    )
+    })
       .toString("ascii")
       .trim();
-    git(run.checkoutPath, ["update-ref", "refs/remotes/origin/main", originMain], env);
+    git(run.checkoutPath, ["update-ref", "refs/remotes/origin/main", originMain], { env });
   }
 }
 

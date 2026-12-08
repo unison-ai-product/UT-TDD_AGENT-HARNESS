@@ -133,6 +133,20 @@ describe("restructure tree hash: claim scope and record (Red)", () => {
         t.expect(build(t, s, { result: rerun.result }).record.verdict, "rerun_diff 1").not.toBe(
           "success",
         );
+        const inconsistentRerun = fakeRun(s, {
+          result: { rerun_expected_tree: "f".repeat(40), rerun_diff: 0 },
+        });
+        const inconsistentWindows = fakeRun(s, {
+          result: inconsistentRerun.result,
+          env: { os: "win32" },
+        });
+        const inconsistent = build(t, s, {
+          result: inconsistentRerun.result,
+          environments: [inconsistentRerun.environment, inconsistentWindows.environment],
+        });
+        t.expect(inconsistent.exit).toBe(3);
+        t.expect(inconsistent.classification).toBe("nondeterministic");
+        t.expect(inconsistent.record).toBeUndefined();
         const dirty = fakeRun(s, { env: { os: "win32", status_porcelain_empty: false } });
         const dirtyOut = build(t, s, { environments: [linux.environment, dirty.environment] });
         t.expect(dirtyOut.record?.verdict).not.toBe("success");

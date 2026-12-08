@@ -26,12 +26,11 @@ function entriesForTree(repo: string, treeish: string): Map<string, TreeEntry> {
 
 function rewrittenPaths(
   repo: string,
-  baseCommit: string,
-  expectedTree: string,
+  trees: { baseCommit: string; expectedTree: string },
   table: LoadedTreeHashTable,
 ): string[] {
-  const base = entriesForTree(repo, baseCommit);
-  const expected = entriesForTree(repo, expectedTree);
+  const base = entriesForTree(repo, trees.baseCommit);
+  const expected = entriesForTree(repo, trees.expectedTree);
   const paths = new Set<string>();
   for (const entry of base.values()) {
     const move = table.moves.find((candidate) =>
@@ -52,10 +51,9 @@ function rewrittenPaths(
 
 export function generateExpectedTree(
   input: TreeHashInput,
-  table: LoadedTreeHashTable,
-  run: CleanRun,
-  runNumber = 1,
+  generation: { table: LoadedTreeHashTable; run: CleanRun; runNumber?: number },
 ): ExpectedTreeRun | Outcome {
+  const { table, run, runNumber = 1 } = generation;
   try {
     checkoutPinnedCommit(input, run);
     introduceDirtyCheckoutProbe(run, input.beforeStatusCheck);
@@ -101,8 +99,7 @@ export function generateExpectedTree(
       ...generated,
       rewrittenFiles: rewrittenPaths(
         run.checkoutPath,
-        input.baseCommit,
-        generated.expectedTree,
+        { baseCommit: input.baseCommit, expectedTree: generated.expectedTree },
         table,
       ),
     };

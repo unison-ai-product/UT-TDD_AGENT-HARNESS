@@ -75,7 +75,7 @@ export function computeExpectedTree(value: Record<string, unknown>): Outcome {
   let run: CleanRun | undefined;
   try {
     run = createCleanRun(input, "tree");
-    const generated = generateExpectedTree(input, loaded.table, run);
+    const generated = generateExpectedTree(input, { table: loaded.table, run });
     if (!("expectedTree" in generated)) return generated;
     return {
       exit: 0,
@@ -122,18 +122,21 @@ function stderrFor(result: VerificationResult): string {
 function resultEnvelope(
   input: TreeHashInput,
   result: VerificationResult,
-  env: EnvironmentEvidence,
-  evidence: {
-    generatedCommit: string;
-    first: {
-      checkoutPath: string;
-      checkoutExistedDuringRun: true;
-      statusPorcelainEmpty: boolean;
-      report: Record<string, unknown>;
+  run: {
+    environment: EnvironmentEvidence;
+    evidence: {
+      generatedCommit: string;
+      first: {
+        checkoutPath: string;
+        checkoutExistedDuringRun: true;
+        statusPorcelainEmpty: boolean;
+        report: Record<string, unknown>;
+      };
+      record: Outcome;
     };
-    record: Outcome;
   },
 ): Outcome {
+  const { environment: env, evidence } = run;
   const localExit = result.rerun_diff !== 0 ? 3 : !result.match ? 1 : 0;
   const exit =
     localExit === 3 || evidence.record.exit === 3
@@ -189,7 +192,7 @@ export function runVerification(value: Record<string, unknown>): Outcome {
   try {
     firstRun = createCleanRun(input, "first");
     secondRun = createCleanRun(input, "rerun");
-    const first = generateExpectedTree(input, loaded.table, firstRun, 1);
+    const first = generateExpectedTree(input, { table: loaded.table, run: firstRun, runNumber: 1 });
     if ("exit" in first) return first;
     if (!first.statusPorcelainEmpty)
       return {
@@ -201,7 +204,11 @@ export function runVerification(value: Record<string, unknown>): Outcome {
         checkoutExistedDuringRun: true,
       };
 
-    const second = generateExpectedTree(input, loaded.table, secondRun, 2);
+    const second = generateExpectedTree(input, {
+      table: loaded.table,
+      run: secondRun,
+      runNumber: 2,
+    });
     if ("exit" in second) return second;
     if (!second.statusPorcelainEmpty)
       return {
@@ -236,10 +243,9 @@ export function runVerification(value: Record<string, unknown>): Outcome {
     const resultSha = sha256(stableJson(result));
     const env = environment(firstRun.checkoutPath, resultSha, first.statusPorcelainEmpty);
     const record = captureResultRecord(input, result, env);
-    return resultEnvelope(input, result, env, {
-      generatedCommit: first.generatedCommit,
-      first,
-      record,
+    return resultEnvelope(input, result, {
+      environment: env,
+      evidence: { generatedCommit: first.generatedCommit, first, record },
     });
   } catch (error) {
     return failed("input_missing", [error instanceof Error ? error.message : "verification"]);
