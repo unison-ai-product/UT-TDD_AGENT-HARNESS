@@ -62,8 +62,8 @@ issue: 2066
 
 ## 7. 未実測・未決 (L6 `release-harness-development.md` §8 と同じ)
 
-- 現行の 5 asset を CI で作る手段は L6 `release-harness-development.md` §8 未決 2 のとおり確定した (一時 directory に公開 Pack を clone → `sync-pack` → C1 → `c2-manifest` → C2 と tag → `package`)。ローカル (Windows) の所要時間は約 276 秒 (約 4.6 分)。Linux / Windows の CI runner の所要時間は未実測で、`release-upgrade.yml` の最初の run で測る。
-- 未解決 (L6 `release-harness-development.md` §8 未決 2 の前提 A・B): (A) 私有の denylist が CI に無く `sync-pack` / `package` が止まる (privacy / secret の高影響境界、PO 判断の候補)。(B) Linux runner の workspace が home 配下で `package` が拒否する。これが解決するまで、`CANDIDATE-U-CIUPG-006` の fixture と Green の workflow の組み立て step は確定しない。
+- 現行の 5 asset を CI で作る手段は L6 `release-harness-development.md` §8 未決 2 のとおり確定した (一時 directory に公開 Pack を clone → `sync-pack` → C1 → `c2-manifest` → C2 と tag → `package`)。ローカル (Windows) の所要時間は約 276 秒 (約 4.6 分)。CI runner の所要時間は `release-upgrade.yml` の既存 run で実測済み (2026-12-08、L6 `release-harness-development.md` §8 未決 2 のとおり。asset 作成 step は Linux 約 17 秒、Windows 約 24 秒、job 全体は Linux 約 42 秒、Windows 約 75 秒)。
+- 解決 (L6 `release-harness-development.md` §8 未決 2 の前提 A・B と同じ): (A) 私有の denylist が CI に無い問題は、control 決定 (2026-12-04) により、workflow は test と同じ合成 denylist helper を `$RUNNER_TEMP` 配下の HOME に置く方式で解決した (L6 §5.3)。(B) `package` が repo の home 配下を拒否する問題は、HOME と USERPROFILE を `$RUNNER_TEMP` 配下へ向けることで回避し、CI の実測で Linux / Windows とも成功を確認した (2026-12-08、既存 run。L6 §8 未決 2)。
 - (解決、#2169) `CANDIDATE-U-CIUPG-006` の oracle は、C1 の `Source-Commit` trailer が PR head の SHA と一致し、かつ asset の `source_revision` がその C1 の SHA と一致する、という対応に改めた (§5)。根拠は実測 (#2131): `distribution package` の `source_revision` は C2 の `release/manifest.yaml` の `artifactSourceCommit` (= C1) で、`ut-c14-out-7b940008` の `consumer-runtime.json` は `source_revision` = `83ec08a3…` (Pack の C1)、source の `7b940008` とは異なる。
 - pin の値は L6 §5.2 の候補を、Release API と build 側の記録 (公開 Issue のコメントの sha256、release note の表、receipt の attestation digest、あれば producer の再実行) の全てと突き合わせて確定する (`CANDIDATE-U-CIUPG-001` の入力)。公開から 14 日の条件は使わない (PO 決定)。
 

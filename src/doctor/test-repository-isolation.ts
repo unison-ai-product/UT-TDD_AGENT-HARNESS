@@ -32,7 +32,7 @@ release-consumer-gates:15
 consumer-g14-static:3
 consumer-g1-screen-namespace:1
 vitest-assertion-required:1 doctor-test-repository-isolation:1 persistent-db-cleanup-contract:1 memory-clean-cut-removal:1 memory-legacy-archive:1 memory-clean-cut-non-read:1 memory-curation-ledger:1
-secret-scan-diff:1
+secret-scan-diff:1 commit-msg-hook:1
 feedback-log:2
 github-repository-policy:3 consumer-ci-guard-red:1 consumer-ci-push-merge-control:1
 gate-run-publish-candidate:3 gate-run-stderr-candidate:1 gate-run-publish-boundary-red:1 gate-run-publish-cli-red:1 gate-run-evidence-diagnostics-red:1 github-ci-policy:1 github-ci-node-version-file:1
@@ -46,7 +46,7 @@ disposition/git-authoring-provenance:3 disposition/projection:6 disposition/trac
   pack-consumer-runtime-release:2 release-version-identity-red:1 support/pack-runtime-installer-fixture.ts:1 release-consumer-vmodel-template:1
   release-consumer-setup-artifacts:1
   pack-internal-canary-boundary:1 support/pack-internal-canary.ts:1
-  pack-build-inputs-wiring:2 pack-canary-acceptance:2 at-canary-upgrade-005b:1 pack-canary-issue-design:1 claude-version-doctor-fence:2 claude-version-probe:1 pack-publication-audit-wiring:1 autofix-write-hook:1
+  pack-build-inputs-wiring:2 pack-canary-acceptance:2 at-canary-upgrade-005b:1 pack-canary-issue-design:1 claude-version-doctor-fence:2 claude-version-probe:1 pack-publication-audit-wiring:1 autofix-write-hook:1 autofix.test.ts:1
   `;
 
 const repositoryReadContracts: Record<string, RepositoryReadContract> = Object.fromEntries(
