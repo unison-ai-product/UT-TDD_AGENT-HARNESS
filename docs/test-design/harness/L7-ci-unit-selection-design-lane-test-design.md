@@ -3,7 +3,7 @@ title: "L7 正本文書だけの PR に対する design lane テスト設計"
 layer: L7
 executed_at_layer: L7
 artifact_type: test_design
-status: draft
+status: confirmed
 pair_artifact: docs/design/harness/L6-function-design/ci-unit-selection-design-lane.md
 parent_doc: docs/test-design/harness/L7-ci-unit-selection-test-design.md
 created: 2026-12-07
