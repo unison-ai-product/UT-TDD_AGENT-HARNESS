@@ -8,10 +8,10 @@ pair_artifact: docs/test-design/harness/L7-ci-unit-selection-test-design.md
 parent_doc: docs/design/harness/L5-detailed-design/internal-processing.md
 issue: 2072
 created: 2026-11-30
-updated: 2026-12-04
+updated: 2026-12-07
 ---
 
-> **L6 contract marker**: 本書は、`docs/design/harness/L6-function-design/ci-job-split.md` (#1981、6 単位への job 分割と集約) の続きとして、UTV4-FR-064 / 受入 UTV4-AC-077 の残りの条件 (影響導出、全回帰との一致、単位の全実行、結果の受け入れ) と、軽量単位の失敗で重い単位を止める規則を定める。足す関数は 2 つで、`deriveUnitSelection` (影響導出、§11) と `admitUnitRun` (単位の結果の受け入れ、§13) である。どちらも純関数であり、入出力は §11・§13 が定める。選択は shadow mode (選択案を計算して記録するだけで、実行する単位は常に全単位) であり、実際に単位を省く有効化は後の版である (§14)。oracle は `docs/test-design/harness/L7-ci-unit-selection-test-design.md` の `CANDIDATE-U-CISPLIT-013`〜`024` (正式 ID への昇格は Red PR)。新しい管理機構は足さない (ADR-001 決定 4)。
+> **L6 contract marker**: 本書は、`docs/design/harness/L6-function-design/ci-job-split.md` (#1981、6 単位への job 分割と集約) の続きとして、UTV4-FR-064 / 受入 UTV4-AC-077 の残りの条件 (影響導出、全回帰との一致、単位の全実行、結果の受け入れ) と、軽量単位の失敗で重い単位を止める規則を定める。足す関数は 2 つで、`deriveUnitSelection` (影響導出、§11) と `admitUnitRun` (単位の結果の受け入れ、§13) である。どちらも純関数であり、入出力は §11・§13 が定める。選択は shadow mode (選択案を計算して記録するだけで、実行する単位は常に全単位) であり、実際に単位を省く有効化は後の版である (§14)。Issue #2321 の design lane の詳細契約と oracle `CANDIDATE-U-CISPLIT-025`〜`030` は、対になる `docs/design/harness/L6-function-design/ci-unit-selection-design-lane.md` と `docs/test-design/harness/L7-ci-unit-selection-design-lane-test-design.md` に分ける。既存の oracle `CANDIDATE-U-CISPLIT-013`〜`024` は `docs/test-design/harness/L7-ci-unit-selection-test-design.md` が持つ。新しい管理機構は足さない (ADR-001 決定 4)。
 
 # harness-check の単位の選択実行と全単位の受け入れ - 機能設計 (Issue #2072)
 
@@ -35,6 +35,8 @@ updated: 2026-12-04
 | (j) | 一致が示され、単位を選べる PR で、影響ありと導いた単位を回さずに merge しようとする | merge gate が deny する | §13 | `CANDIDATE-U-CISPLIT-022` |
 
 加えて、`CANDIDATE-U-CISPLIT-013` が §10.1 の fail-fast (軽量単位の失敗で重い単位を止める) を、`CANDIDATE-U-CISPLIT-023` が §14 の shadow mode の不変条件を固定する。
+
+Issue #2321 の design lane の要件・oracle 対応は、対になる `ci-unit-selection-design-lane.md` と `L7-ci-unit-selection-design-lane-test-design.md` に置く。
 
 canary.13 の出口と、後の版に残す項目は §14 の表が定める。
 
@@ -74,7 +76,7 @@ AC-077 の (a)〜(j) に fail-fast の項は無い。要件本文の「fail-fast
 
 ### 10.2 event ごとの全単位
 
-lane の判定 (`doc` / `full`、§4) は、`pull_request` の event にだけ適用する。それ以外の event (`push` to `main`、`workflow_dispatch`、`schedule`、merge queue) は、diff の範囲に依らず lane を `full` に固定し、全単位を回す。
+lane の判定 (`doc` / `design` / `full`、§4 と §11.5) は、`pull_request` の event にだけ適用する。それ以外の event (`push` to `main`、`workflow_dispatch`、`schedule`、merge queue) は、diff の範囲に依らず lane を `full` に固定し、全単位を回す。`design` は `purpose = pr` のときだけ使い、変更 path と HEAD graph の条件は §11.5 に従う。
 
 現状 (実測) は、`push` でも `before...sha` の diff で lane を決める (`src/github/change-lane.ts` の `resolveChangeDiffRange`)。このため、文書だけの変更を main へ merge すると、main の run が doc lane になり得る。これは AC-077 の (g) (main への merge 後は全単位) と食い違う。食い違いは、選択実行とは独立の既存挙動であり、本節で固定する。代償は、文書だけの merge でも main では全単位が回ることである。main への push では §10.1 の cancel もしない (merge 後の証跡は、全部の失敗が見えるほうが価値がある)。
 
@@ -190,7 +192,9 @@ AtRunRecord = { head_sha, run_id, run_attempt,
 
 一致が示され (§12)、選択が有効 (§14) で、`purpose` が `pr` のとき、グラフが「どの単位のテストも読まない」と宣言している文書だけの変更では、関係しない単位は `applied_units` に入らない (AC-077 (e))。
 
-どの文書がどの単位に読まれるかは、グラフが決める。現行の doc lane (`src/shared/change-lane.ts` の `DOC_LANE_PREFIXES` の 4 prefix の `*.md`) は、この「読まれない文書」の最初の集合である。`docs/design/` と `docs/test-design/` は、pair-freeze や doc-split の検査が読むため、読まれる文書であり、doc lane にしない。
+どの文書がどの単位に読まれるかは、グラフが決める。現行の doc lane (`src/shared/change-lane.ts` の `DOC_LANE_PREFIXES` の 4 prefix の `*.md`) は、この「読まれない文書」の最初の集合である。`docs/design/` と `docs/test-design/` は、pair-freeze や doc-split の検査が読むため、読まれる文書であり、既存の doc lane にしない。
+
+Issue #2321 案2 の `design` lane の分類、Windows compensation shard、Windows prerequisites は、専用の対文書 `ci-unit-selection-design-lane.md` と `L7-ci-unit-selection-design-lane-test-design.md` に分ける。
 
 実測 (設計の入力): 2026-11-30 の PR #2050 は `docs/design/harness/L6-function-design/unused-export-lint.md` と `docs/test-design/harness/L7-unused-export-lint-test-design.md` だけを変えて `lane = full` になった。この判定は fail-close どおりで、誤りではない。windows 3/3 で `tests/doc-split-integration.test.ts` の `beforeAll` が 60 秒で時間切れになったのは、選択の誤りではなく、Windows の準備 hook が時間切れになる既存の問題 (#1809、#1956) である。本書は、この flaky を隠すために doc lane の prefix を広げない。なお、全単位が回る限り、この種の flaky は選択案の外では起きない。選択を有効にした後に、選択の外の単位で flaky が落ちた場合は、見逃しとして数える (§12.2)。
 
@@ -203,9 +207,15 @@ AtRunRecord = { head_sha, run_id, run_attempt,
 ```
 EquivalenceRecord = {
   head_sha, run_id, run_attempt,
+  plan_commit: string,                // 期待集合を計算した immutable な tested HEAD commit
+  plan_tree: string,                  // plan_commit の tree ID
+  expected_digest: string,            // plan_commit / lane / expected file-case 集合の digest
   rule_digest,                       // §12.2
   proposed_units: Unit[],
   results: { unit, result: "success" | "failure" | "cancelled" | "skipped" }[],  // 全 6 単位の実際の結果
+  windows_shards: { shard_id, result: "success" | "failure" | "cancelled" | "missing",
+                    telemetry: "ok" | "missing" | "ambiguous",
+                    failed_tests: string[], report_digest: string | null }[], // §12.2 shadow miss count
   denominators: { unit, test_files: number, test_cases: number }[]               // §13 の (i)
 }
 ```
@@ -227,12 +237,14 @@ EquivalenceRecord = {
 
 ```
 admitUnitRun(run, expect) => { ok: true } | { ok: false, reason, affected: string[] }
-run = { head_sha, run_id, run_attempt, event, purpose, selection: UnitSelection,
+run = { head_sha, run_id, run_attempt, plan_commit, plan_tree, expected_digest, event, purpose,
+        selection: UnitSelection,
         equivalence: EquivalenceEvidence | null,
         results: { unit, result, head_sha, run_id, run_attempt }[],
         executed: { unit, env, lane, files: { path, cases }[] }[],   // vitest の JSON 報告から求めた、実際に実行したテスト
         executed_ats: string[] }
-expect = { head_sha, run_id, run_attempt,   // 現在の run と attempt。全単位の結果と run をこれに照合する
+expect = { head_sha, run_id, run_attempt, plan_commit, plan_tree, expected_digest,
+                                           // 現在の run / attempt / immutable plan と結果を照合する
            expected: { unit, env, lane, files: { path, cases }[] }[],  // 単位・環境・lane ごとの、分割前から決まっている期待
            expected_ats: string[] }                                    // 目的ごとの期待 AT (§11.4)
 ```
@@ -243,7 +255,7 @@ expect = { head_sha, run_id, run_attempt,   // 現在の run と attempt。全�
 
 | reason | 条件 | AC-077 |
 |---|---|---|
-| `unit_head_mismatch` | 次のどれかを満たす。`run.head_sha`・`run.run_id`・`run.run_attempt` が `expect` と違う。いずれかの単位の結果の `head_sha`・`run_id`・`run_attempt` が `expect` と違う (別 HEAD・別 run・別 attempt の結果を混ぜた。全 6 単位がそろって旧 attempt のものである場合を含む)。単位の結果どうしが違う | (h) |
+| `unit_head_mismatch` | 次のどれかを満たす。`run.head_sha`・`run.run_id`・`run.run_attempt`・`plan_commit`・`plan_tree`・`expected_digest` が `expect` と違う。いずれかの単位の結果の `head_sha`・`run_id`・`run_attempt` が `expect` と違う (別 HEAD・別 run・別 attempt の結果を混ぜた。全 6 単位がそろって旧 attempt のものである場合を含む)。単位の結果どうしが違う | (h) |
 | `partial_units_on_full_required` | `event` が `pull_request` 以外、または `purpose` が `main-push` / `release` / `stable-promotion` で、`applied_units` が全 6 単位でない | (g) |
 | `omitted_without_equivalence` | `applied_units` が全 6 単位でないのに、`equivalence` が無効 (§12.2) | (c) |
 | `affected_unit_not_run` | `proposed_units` に入っている単位の `result` が `skipped` か欠落している (影響ありと導いたのに回していない)。`failure` と `cancelled` は §5 が受ける | (j) |
@@ -260,6 +272,9 @@ expect = { head_sha, run_id, run_attempt,   // 現在の run と attempt。全�
 | `harness-check-static` | linux | 空 (vitest を実行しない) | `test:doc-lane` のファイル (§3 の step 15) |
 | `harness-check-windows` | windows | 全テストから `test:windows` の除外 (`--exclude`) を引いた集合 (3 shard の和、`windows-ci-shard-partition` の等価性と同じ) | 空 (source doctor だけ) |
 | `harness-check-pr-discipline`、`node-generation-*` | - | 空 (vitest を実行しない) | 空 |
+
+`lane = design` の期待は上表に追加する。Linux は `full` と同じ全テスト、static / PR discipline / Node generation は既存担当検査、Windows は immutable `plan_commit` / `plan_tree` 上の `test:windows` inventory のうち、dependency graph が直接・推移的に導いた `design-read` 全 test path とその list-mode case 数である。Windows typecheck、DB rebuild、toolchain doctor、doc lane source doctor は既存どおり実行し、他の Windows test は `expected` に含めず実行も要求しない。期待 artifact は `plan_commit`、`plan_tree`、lane と expected path-case 集合の digest を持ち、run と exact attempt に束縛する。`design-read` の期待 artifact が無い・読めない・tree/digest と一致しない、または `executed` の file/case 数が期待を下回る場合は、従来どおり `denominator_shrunk` で deny する。動的 / 未解決の read dependency や coverage 不足は空の期待集合に変換せず、`full` lane に倒す。期待集合は workflow の shard 入力からではなく、immutable plan commit の分割前 test inventory と dependency graph から作る。
+`lane = design` の期待集合は、対文書 `ci-unit-selection-design-lane.md` の denominator 契約に従う。
 
   doc lane の正常な run は、`harness-check-static` に `test:doc-lane` の記録があり、回帰の組が空であるので、通る。回帰の組に `test:doc-lane` の実行を要求しない (検査の重複と配置違反になる)。full lane で期待が空でない組の記録が欠けたら `denominator_shrunk` になり、期待が空の組で何かが実行されていても、このゲートの拒否の対象にしない (件数の不足だけを見る)。
 
@@ -292,6 +307,8 @@ shadow mode の内容:
 - `enabled = true` を workflow に書く変更は、検査を弱める変更であり、本書の範囲外とする。後の版の Issue で、閾値 (§12.2) を実測に基づいて決め、本書と L7 を改訂し、非著者の review を通してから行う。
 - `CANDIDATE-U-CISPLIT-023` が、workflow が `enabled` に `true` を渡さないこと、記録が書かれること、`rule_digest` が束縛されることを固定する。
 - 記録の蓄積先 (run をまたいで `min_runs` を数える置き場) は、本書では決めない。後の版の Issue が決める。canary.13 の出口は、記録が run ごとに書かれることまでである。
+
+Issue #2321 の凍結、再計測、shadow、miss admission、有効化条件の詳細は、`ci-unit-selection-design-lane.md` §5 を参照する。従来の AC-077 の出口段階と shadow mode の不変条件は本節に残る。
 
 ## 15. 既存の参照の追従 (Green PR で扱う)
 
