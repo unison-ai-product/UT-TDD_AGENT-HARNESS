@@ -167,6 +167,13 @@ export function makeMoveFixture(
     missingHandEdits?: boolean;
     missingBaseCommit?: boolean;
     implementationMoveOut?: boolean;
+    codemodEntrySource?: (context: {
+      expectedTree: string;
+      original: string;
+      moveTablePath: string;
+      moveTableSha256: string;
+      binaryPatch: Buffer;
+    }) => string;
   } = {},
 ): MoveFixture {
   const root = mkdtempSync(join(tmpdir(), "ut-tdd-dprot-move-"));
@@ -323,7 +330,21 @@ export function makeMoveFixture(
         options.appendNewlineToBaseMoveTable ? `${moveTable}\n` : moveTable,
       );
     if (!options.missingHandEdits) writeRepoFile(root, handEditsPath, handEdits);
-    writeRepoFile(root, codemodEntryPath, 'import "./fixture-codemod-lib.mjs";\n');
+    writeRepoFile(
+      root,
+      codemodEntryPath,
+      options.codemodEntrySource?.({
+        expectedTree,
+        original,
+        moveTablePath,
+        moveTableSha256,
+        binaryPatch: execFileSync(
+          "git",
+          ["-C", root, "diff", "--binary", original, expectedCommit],
+          { encoding: "buffer" },
+        ),
+      }) ?? 'import "./fixture-codemod-lib.mjs";\n',
+    );
     writeRepoFile(root, helperPath, "export const fixture = true;\n");
     const protectedBlob = git(root, "rev-parse", `${original}:docs/design/harness/x.md`).trim();
     const resolutionsContent = options.includeResolutionTable
@@ -469,33 +490,3 @@ export function fixturePinFrom(fixture: MoveFixture): RestructureMovePin {
 }
 
 export { evaluateMoveFixture, fixtureCodemod } from "./design-protection-restructure-evaluate.ts";
-
-export function makeMetadataOnlyCommit(fixture: MoveFixture): string {
-  const tree = git(fixture.root, "rev-parse", `${fixture.head}^{tree}`).trim();
-  return execFileSync(
-    "git",
-    [
-      "-C",
-      fixture.root,
-      "-c",
-      "user.name=Alternate fixture author",
-      "-c",
-      "user.email=alternate@example.invalid",
-      "commit-tree",
-      tree,
-      "-p",
-      fixture.base,
-      "-p",
-      fixture.pr,
-    ],
-    {
-      encoding: "utf8",
-      input: "fixture H with alternate metadata\n",
-      env: {
-        ...process.env,
-        GIT_AUTHOR_DATE: "2001-01-01T00:00:00Z",
-        GIT_COMMITTER_DATE: "2001-01-01T00:00:00Z",
-      },
-    },
-  ).trim();
-}

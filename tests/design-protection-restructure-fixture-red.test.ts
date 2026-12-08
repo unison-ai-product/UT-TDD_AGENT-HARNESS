@@ -1,14 +1,44 @@
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import {
   evaluateMoveFixture,
   type MoveFixture,
-  makeMetadataOnlyCommit,
   makeMoveFixture,
   type PoisonedInput,
 } from "./support/design-protection-restructure-fixture.ts";
 import { gitTextRaw as git } from "./support/git.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
+
+function makeMetadataOnlyCommit(fixture: MoveFixture): string {
+  const tree = git(fixture.root, "rev-parse", `${fixture.head}^{tree}`).trim();
+  return execFileSync(
+    "git",
+    [
+      "-C",
+      fixture.root,
+      "-c",
+      "user.name=Alternate fixture author",
+      "-c",
+      "user.email=alternate@example.invalid",
+      "commit-tree",
+      tree,
+      "-p",
+      fixture.base,
+      "-p",
+      fixture.pr,
+    ],
+    {
+      encoding: "utf8",
+      input: "fixture H with alternate metadata\n",
+      env: {
+        ...process.env,
+        GIT_AUTHOR_DATE: "2001-01-01T00:00:00Z",
+        GIT_COMMITTER_DATE: "2001-01-01T00:00:00Z",
+      },
+    },
+  ).trim();
+}
 
 describe("issue #2344 restructure move fixture Red candidates", () => {
   it("034/035 fixture has protected move, reference rewrite, hand edit, and B-pinned inputs", () => {
