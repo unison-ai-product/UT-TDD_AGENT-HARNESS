@@ -166,6 +166,15 @@ export function makeMoveFixture(
     largeProtectedMove?: boolean;
     appendNewlineToBaseMoveTable?: boolean;
     includeResolutionTable?: boolean;
+    outsideImplementationEdit?: boolean;
+    omitReferenceRewrite?: boolean;
+    omitManualEdit?: boolean;
+    handEditsInvalid?: "descending" | "duplicate";
+    gateModuleHandEdit?: boolean;
+    entryHandEdit?: boolean;
+    modifyGateModule?: boolean;
+    modifyPackageLock?: boolean;
+    secondManualEdit?: boolean;
   } = {},
 ): MoveFixture {
   const root = mkdtempSync(join(tmpdir(), "ut-tdd-dprot-move-"));
@@ -190,6 +199,11 @@ export function makeMoveFixture(
     writeRepoFile(root, "docs/templates/p/template.txt", "template\n");
     writeRepoFile(root, "docs/templates/v.json", '{"version":1}\n');
     writeRepoFile(root, "tests/t.test.ts", 'test("original", () => {});\n');
+    if (options.secondManualEdit)
+      writeRepoFile(root, "tests/u.test.ts", 'test("original-u", () => {});\n');
+    if (options.gateModuleHandEdit || options.modifyGateModule)
+      writeRepoFile(root, "src/github/design-protection.ts", "export const pin = null;\n");
+    if (options.modifyPackageLock) writeRepoFile(root, "package-lock.json", "{}\n");
     if (options.largeProtectedMove) {
       for (let index = 1; index <= 60; index += 1) {
         writeRepoFile(
@@ -224,16 +238,28 @@ export function makeMoveFixture(
     moves.sort((left, right) => left.from.localeCompare(right.from));
     const moveTable = `${JSON.stringify({ schema_version: 1, base_commit: original, moves }, null, 2)}\n`;
     const moveTableSha256 = sha256(moveTable);
+    const handEditFiles = [
+      ...(protectedMove ? [{ path: "tests/t.test.ts", reason: "fixture manual edit" }] : []),
+      ...(protectedMove && options.secondManualEdit
+        ? [{ path: "tests/u.test.ts", reason: "fixture second manual edit" }]
+        : []),
+      ...(options.gateModuleHandEdit
+        ? [{ path: "src/github/design-protection.ts", reason: "fixture gate edit" }]
+        : []),
+      ...(options.entryHandEdit ? [{ path: codemodEntryPath, reason: "fixture entry edit" }] : []),
+      ...(options.archiveTargetHandEdit
+        ? [{ path: "docs/archive/x.md", reason: "fixture outside-prefix edit" }]
+        : []),
+    ].sort((left, right) => left.path.localeCompare(right.path));
+    const firstHandEdit = handEditFiles[0];
+    if (options.handEditsInvalid === "duplicate" && firstHandEdit)
+      handEditFiles.push({ ...firstHandEdit });
+    if (options.handEditsInvalid === "descending") handEditFiles.reverse();
     const handEdits = `${JSON.stringify(
       {
         schema_version: 1,
         move_table_sha256: moveTableSha256,
-        files: [
-          ...(protectedMove ? [{ path: "tests/t.test.ts", reason: "fixture manual edit" }] : []),
-          ...(options.archiveTargetHandEdit
-            ? [{ path: "docs/archive/x.md", reason: "fixture outside-prefix edit" }]
-            : []),
-        ].sort((left, right) => left.path.localeCompare(right.path)),
+        files: handEditFiles,
       },
       null,
       2,
@@ -321,9 +347,18 @@ export function makeMoveFixture(
       execFileSync("git", ["-C", root, "apply", "--index"], { input: codemodDiff });
     }
     if (protectedMove) {
-      writeRepoFile(root, "tests/t.test.ts", 'test("manual", () => {});\n');
+      if (!options.omitManualEdit)
+        writeRepoFile(root, "tests/t.test.ts", 'test("manual", () => {});\n');
+      if (options.secondManualEdit)
+        writeRepoFile(root, "tests/u.test.ts", 'test("manual-u", () => {});\n');
       if (options.archiveTargetHandEdit)
         writeRepoFile(root, "docs/archive/x.md", "manual outside-prefix edit\n");
+      if (options.omitReferenceRewrite)
+        writeRepoFile(
+          root,
+          "src/a.ts",
+          'export const design = "docs/design/harness/x.md";\nexport const userEdit = true;\n',
+        );
     }
     if (options.protectedMutation === "byte")
       writeRepoFile(root, "design/harness/x.md", "Original\n");
@@ -331,6 +366,13 @@ export function makeMoveFixture(
       git(root, "update-index", "--chmod=+x", "--", "design/harness/x.md");
     if (options.protectedMutation === "added")
       writeRepoFile(root, "docs/design/harness/new.md", "added protected document\n");
+    if (options.outsideImplementationEdit)
+      writeRepoFile(root, "src/b.ts", "export const outsideHandEdit = true;\n");
+    if (options.modifyGateModule)
+      writeRepoFile(root, "src/github/design-protection.ts", "export const pin = true;\n");
+    if (options.modifyPackageLock) writeRepoFile(root, "package-lock.json", '{"changed":true}\n');
+    if (options.entryHandEdit)
+      writeRepoFile(root, codemodEntryPath, 'import "./fixture-codemod-lib.mjs";\n// edited\n');
     if (options.ordinaryProtectedEdit) {
       writeRepoFile(
         root,

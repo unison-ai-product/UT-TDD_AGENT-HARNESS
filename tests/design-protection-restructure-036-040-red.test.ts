@@ -1,12 +1,194 @@
+import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import {
   evaluateMoveFixture,
+  fixturePinFrom,
   makeMoveFixture,
+  writeRepoFile,
 } from "./support/design-protection-restructure-fixture.ts";
 import { gitTextRaw as git } from "./support/git.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
 describe("issue #2344 protected move and tree comparison Red candidates", () => {
+  it.fails("CANDIDATE-U-DPROT-037: 手編集一覧にない実装 path は outside-mismatch", async () => {
+    const fixture = makeMoveFixture({ protectedMove: true, outsideImplementationEdit: true });
+    const requests: unknown[] = [];
+    try {
+      expect(git(fixture.root, "show", `${fixture.head}:src/b.ts`)).toBe(
+        "export const outsideHandEdit = true;\n",
+      );
+      const baseline = await evaluateMoveFixture(fixture, fixture.head, [], { pin: null });
+      expect(baseline.violations.length).toBeGreaterThan(0);
+      const result = await evaluateMoveFixture(fixture, fixture.head, requests);
+      expect(result.error).toBeUndefined();
+      expect(result.ok).toBe(false);
+      expect(result.classification).toBe("implementation");
+      expect(result.violations).toEqual(baseline.violations);
+      expect(result.restructure?.reasons).toEqual([
+        expect.objectContaining({ code: "restructure-outside-mismatch", path: "src/b.ts" }),
+      ]);
+      expect(requests).toHaveLength(1);
+    } finally {
+      removeTestTree(fixture.root);
+    }
+  });
+
+  it.fails("CANDIDATE-U-DPROT-038(a): codemod の reference rewrite を適用しない", async () => {
+    const fixture = makeMoveFixture({ protectedMove: true, omitReferenceRewrite: true });
+    try {
+      expect(git(fixture.root, "show", `${fixture.head}:src/a.ts`)).toContain(
+        '"docs/design/harness/x.md"',
+      );
+      const result = await evaluateMoveFixture(fixture);
+      expect(result.error).toBeUndefined();
+      expect(result.ok).toBe(false);
+      expect(result.restructure?.reasons).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ code: "restructure-outside-mismatch", path: "src/a.ts" }),
+        ]),
+      );
+    } finally {
+      removeTestTree(fixture.root);
+    }
+  });
+
+  it.fails("CANDIDATE-U-DPROT-038(b): 一覧に載せたが実際に編集していない file は unused", async () => {
+    const fixture = makeMoveFixture({ protectedMove: true, omitManualEdit: true });
+    try {
+      expect(git(fixture.root, "show", `${fixture.head}:tests/t.test.ts`)).toContain('"original"');
+      const result = await evaluateMoveFixture(fixture);
+      expect(result.error).toBeUndefined();
+      expect(result.ok).toBe(false);
+      expect(result.restructure?.reasons).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            code: "restructure-hand-edit-unused",
+            path: "tests/t.test.ts",
+          }),
+        ]),
+      );
+    } finally {
+      removeTestTree(fixture.root);
+    }
+  });
+
+  it.fails("CANDIDATE-U-DPROT-038(c): 一覧の path を降順にする", async () => {
+    await expectInvalidHandEdits("descending");
+  });
+
+  it.fails("CANDIDATE-U-DPROT-038(d): 一覧に同じ path を重複させる", async () => {
+    await expectInvalidHandEdits("duplicate");
+  });
+
+  it.fails("CANDIDATE-U-DPROT-039(a): gate module の変更は手編集扱いできない", async () => {
+    await expectGateBoundary(
+      { protectedMove: true, modifyGateModule: true },
+      "restructure-gate-modified",
+      "src/github/design-protection.ts",
+    );
+  });
+
+  it.fails("CANDIDATE-U-DPROT-039(b): 一覧に載せても gate module の変更は invalid", async () => {
+    await expectGateBoundary(
+      { protectedMove: true, gateModuleHandEdit: true, modifyGateModule: true },
+      "restructure-hand-edits-invalid",
+    );
+  });
+
+  it.fails("CANDIDATE-U-DPROT-039(c): package-lock の変更は gate modified", async () => {
+    await expectGateBoundary(
+      { protectedMove: true, modifyPackageLock: true },
+      "restructure-gate-modified",
+      "package-lock.json",
+    );
+  });
+
+  it.fails("CANDIDATE-U-DPROT-039(d): codemod entry を一覧に載せるのは invalid", async () => {
+    await expectGateBoundary(
+      { protectedMove: true, entryHandEdit: true },
+      "restructure-hand-edits-invalid",
+      "scripts/fixture-codemod.mjs",
+    );
+  });
+
+  it.fails("CANDIDATE-U-DPROT-040(a): B の移動表 blob と pin digest が違う", async () => {
+    await expectDigestMismatch(
+      { moveTableSha256: "f".repeat(64) },
+      /move table|move.table|移動表/i,
+    );
+  });
+
+  it.fails("CANDIDATE-U-DPROT-040(b): 移動表末尾の改行差を digest mismatch にする", async () => {
+    const fixture = makeMoveFixture({ protectedMove: true, appendNewlineToBaseMoveTable: true });
+    const requests: unknown[] = [];
+    try {
+      const tableBlob = git(fixture.root, "show", `${fixture.base}:${fixture.moveTablePath}`);
+      expect(tableBlob.endsWith("\n\n")).toBe(true);
+      expect(createHash("sha256").update(tableBlob, "utf8").digest("hex")).not.toBe(
+        fixture.moveTableSha256,
+      );
+      const result = await evaluateMoveFixture(fixture, fixture.head, requests);
+      expect(result.error).toBeUndefined();
+      expect(result.ok).toBe(false);
+      expect(result.restructure?.reasons).toEqual([
+        expect.objectContaining({
+          code: "restructure-digest-mismatch",
+          detail: expect.stringMatching(/move table|move.table|移動表/i),
+        }),
+      ]);
+      expect(requests).toEqual([]);
+    } finally {
+      removeTestTree(fixture.root);
+    }
+  });
+
+  it.fails("CANDIDATE-U-DPROT-040(c): working-tree CRLF ではなく B blob を digest する", async () => {
+    const fixture = makeMoveFixture({ protectedMove: true });
+    const requests: unknown[] = [];
+    try {
+      const blob = git(fixture.root, "show", `${fixture.base}:${fixture.moveTablePath}`);
+      const crlf = blob.replace(/\n/g, "\r\n");
+      writeRepoFile(fixture.root, fixture.moveTablePath, crlf);
+      expect(crlf).not.toBe(blob);
+      expect(createHash("sha256").update(blob, "utf8").digest("hex")).toBe(fixture.moveTableSha256);
+      const result = await evaluateMoveFixture(fixture, fixture.head, requests);
+      expect(result.error).toBeUndefined();
+      expect(result).toMatchObject({ ok: true, classification: "restructure-move" });
+      expect(requests).toHaveLength(1);
+    } finally {
+      removeTestTree(fixture.root);
+    }
+  });
+
+  it.fails("CANDIDATE-U-DPROT-040(d): 手編集一覧の pin digest を照合する", async () => {
+    await expectDigestMismatch({ handEditsSha256: "f".repeat(64) }, /hand.?edit|手編集/i);
+  });
+
+  it.fails("CANDIDATE-U-DPROT-040(e): report の解決表 digest が pin と違う", async () => {
+    const fixture = makeMoveFixture({ protectedMove: true, includeResolutionTable: true });
+    const requests: unknown[] = [];
+    try {
+      const result = await evaluateMoveFixture(fixture, fixture.head, requests, {
+        report: {
+          ...fixture.report,
+          resolution_table: {
+            status: "selected",
+            path: fixture.resolutionPath,
+            sha256: "f".repeat(64),
+          },
+        },
+      });
+      expect(result.error).toBeUndefined();
+      expect(result.ok).toBe(false);
+      expect(result.restructure?.reasons).toEqual([
+        expect.objectContaining({ code: "restructure-digest-mismatch" }),
+      ]);
+      expect(requests).toHaveLength(1);
+    } finally {
+      removeTestTree(fixture.root);
+    }
+  });
+
   it("036 fixture variants have distinct byte, mode, added path, escape, and low-similarity evidence", () => {
     const fixtures: ReturnType<typeof makeMoveFixture>[] = [];
     try {
@@ -158,3 +340,69 @@ describe("issue #2344 protected move and tree comparison Red candidates", () => 
     }
   });
 });
+
+async function expectGateBoundary(
+  options: NonNullable<Parameters<typeof makeMoveFixture>[0]>,
+  reason: string,
+  path?: string,
+): Promise<void> {
+  const fixture = makeMoveFixture(options);
+  const requests: unknown[] = [];
+  try {
+    const result = await evaluateMoveFixture(fixture, fixture.head, requests);
+    expect(result.error).toBeUndefined();
+    expect(result.ok).toBe(false);
+    expect(result.restructure?.reasons).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ code: reason, ...(path ? { path } : {}) }),
+      ]),
+    );
+    expect(requests).toEqual([]);
+  } finally {
+    removeTestTree(fixture.root);
+  }
+}
+
+async function expectInvalidHandEdits(handEditsInvalid: "descending" | "duplicate"): Promise<void> {
+  const fixture = makeMoveFixture({
+    protectedMove: true,
+    secondManualEdit: true,
+    handEditsInvalid,
+  });
+  const requests: unknown[] = [];
+  try {
+    const result = await evaluateMoveFixture(fixture, fixture.head, requests);
+    expect(result.error).toBeUndefined();
+    expect(result.ok).toBe(false);
+    expect(result.restructure?.reasons).toEqual(
+      expect.arrayContaining([expect.objectContaining({ code: "restructure-hand-edits-invalid" })]),
+    );
+    expect(requests).toEqual([]);
+  } finally {
+    removeTestTree(fixture.root);
+  }
+}
+
+async function expectDigestMismatch(
+  pinOverride: Partial<ReturnType<typeof fixturePinFrom>>,
+  detail: RegExp,
+): Promise<void> {
+  const fixture = makeMoveFixture({ protectedMove: true });
+  const requests: unknown[] = [];
+  try {
+    const result = await evaluateMoveFixture(fixture, fixture.head, requests, {
+      pin: { ...fixturePinFrom(fixture), ...pinOverride },
+    });
+    expect(result.error).toBeUndefined();
+    expect(result.ok).toBe(false);
+    expect(result.restructure?.reasons).toEqual([
+      expect.objectContaining({
+        code: "restructure-digest-mismatch",
+        detail: expect.stringMatching(detail),
+      }),
+    ]);
+    expect(requests).toEqual([]);
+  } finally {
+    removeTestTree(fixture.root);
+  }
+}
