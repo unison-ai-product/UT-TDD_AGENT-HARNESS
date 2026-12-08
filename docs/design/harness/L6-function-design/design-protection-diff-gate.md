@@ -27,7 +27,7 @@ issue: 898
 ## 2. 入力
 
 入力は base commit と head commit の 2 つの ref である。
-gate は `git diff --name-status -z --find-renames <base> <head>` を pathspec なしで 1 回読む。
+gate は base commit と head commit の merge-base `M` を `git merge-base <base> <head>` で求め、`git diff --name-status -z --find-renames M <head>` を pathspec なしで 1 回読む (2026-12-08 改訂、草案・pair-freeze 前: 旧記述は `<base> <head>` の二点差分で、枝を切った後に base 側が変えた保護対象を枝の変更と誤認していた)。CI は base に merge commit の `^1`、head に merge commit を渡すので `M` は `^1` に一致し、CI の結果は変わらない。ローカルで `--base origin/main --head HEAD` を渡しても CI と同じ結果になる。merge-base が無い (履歴が無関係な) 場合は `git-command-failed` で fail-close にする。
 pathspec を付けない理由は、分類 (§3) に `src/` と `scripts/` の変更も必要だからである。
 
 各変更は次の 4 種に正規化する。
@@ -64,7 +64,7 @@ interface DesignProtectionInput {
 }
 ```
 
-- 全 tree の読み取りは `src/github/design-protection.ts` が持つ。同 file に `readDesignProtectionChanges(git, baseRef, headRef) => GitChange[]` を置き、`resolveCommit` で base と head を解決してから、§2 の `git diff --name-status -z --find-renames <base> <head>` を pathspec なしで 1 回実行し、`splitNul` と `parseNameStatusEntries` で変更列にする。
+- 全 tree の読み取りは `src/github/design-protection.ts` が持つ。同 file に `readDesignProtectionChanges(git, baseRef, headRef) => GitChange[]` を置き、`resolveCommit` で base と head を解決し、`git merge-base` で `M` を求めてから、§2 の `git diff --name-status -z --find-renames M <head>` を pathspec なしで 1 回実行し、`splitNul` と `parseNameStatusEntries` で変更列にする。
 - PLAN 専用の `readAdmissionGitDiff` は `-- docs/plans` に限定された別経路である。S7 で専用 adapter と共に退役する。設計書保護は `src/github/git-diff.ts` の全 tree 用部品を使う。
 - `checkDesignProtection` は `GitDiffAdapterError` だけを捕まえ、その code を `error.code` にして `ok=false` を返す。それ以外の例外は捕まえない (CLI はそのまま非 0 で終わり、fail-close のまま)。
 - ref の事前検査 (空文字、NUL / LF / CR) は `resolveCommit` が subprocess を起動する前に行う。違反なら git を 1 回も呼ばずに `git-ref-invalid` になる。NUL を含む文字列は OS のプロセス引数に載らないので、この検査は CLI ではなく入力境界の unit oracle で固定する (テスト設計の CANDIDATE-U-DPROT-031)。`resolveCommit` は事前検査を通った ref の `rev-parse` が失敗したとき (起動失敗を含む) も `git-ref-invalid` を返す。これは既存の挙動で、本 gate でも変えない (§6)。そのため、CLI に NUL などを渡して subprocess の起動が失敗した結果は、同じ code になっても事前検査の証拠に数えない。事前検査の証拠は、git を 1 回も呼んでいないこと (031 の fake port の呼び出し 0 回) で示す。
@@ -142,7 +142,7 @@ format の一括修正や文字化け修正のように src と docs を同時�
 - 違反は全件を path の辞書順で返す。最初の 1 件で打ち切らない。
 - base の解決失敗、diff の読み取り失敗、不明 status、不正 path はすべて `ok=false` にする (fail-close)。
   - ref の解決失敗は `resolveCommit` の既存の扱いどおり `git-ref-invalid` になる。
-  - ref の解決後に `git diff` の実行自体が失敗した場合は `git-command-failed` になる。これを「変更 0 件」として扱ってはならない (空 diff の PASS と区別する)。
+  - ref の解決後に `git merge-base` (merge-base が無い場合を含む) または `git diff` の実行自体が失敗した場合は `git-command-failed` になる。これを「変更 0 件」として扱ってはならない (空 diff の PASS と区別する)。
 - 終了 code は `ok=true` で 0、それ以外で 1 とする。他の fail-close 系 CLI gate と同じ規約である。
 - 人が読む出力は `design-protection: PASS` / `design-protection: BLOCK` の 1 行と、違反 1 件につき 1 行である。
   BLOCK の行には「契約の変更は src/scripts を含まない別 PR に分ける」旨を 1 行添える。
