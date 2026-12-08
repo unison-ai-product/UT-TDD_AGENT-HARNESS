@@ -22,7 +22,7 @@ function trackedFiles(repoRoot: string): string[] {
 
 /** doctor の `file-placement` check (L6 placement-guard §3)。常に ok:true で fail-close にしない。 */
 export function checkFilePlacementForRepo(repoRoot: string): LintResult {
-  const registry = resolvePlacementRegistry();
+  const registry = resolvePlacementRegistry(() => false); // tracked file は ignore 対象ではない
   if (!registry) return checkFilePlacement({ trackedFiles: ["."], registry: UNAVAILABLE });
   try {
     return checkFilePlacement({ trackedFiles: trackedFiles(repoRoot), registry });
