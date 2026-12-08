@@ -21,8 +21,8 @@ template scopeだけを検証する。docs-only pair-freeze時点では producti
 テスト側で allowlistを複製しない。required artifactは次の4件で、teamの source pathと L6 の source pathは artifact集合に
 現れてはならない。
 
-L6 の雛形は `docs/templates/vmodel/L6-function-spec.md` の 1 本に統合した (#2427、UTV4-AC-082 (c) の前処理)。
-`docs/templates/design/` には file が無くなったため、design family の prefix 行は explicit projection の 1 行に替える。
+L6 の雛形は `docs/templates/vmodel/L6-function-spec.md` の 1 本に統合する (#2427、UTV4-AC-082 (c) の前処理。実装 PR で着地する契約)。
+統合後は `docs/templates/design/` に file が無くなるため、design family の prefix 行は explicit projection の 1 行に替える。
 artifact path は変えない (consumer と canary の観測面を保つ)。
 
 | family | source path / glob | artifact path | count |
