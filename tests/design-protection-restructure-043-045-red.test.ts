@@ -117,6 +117,10 @@ describe("issue #2344 main-advance and move-boundary Red candidates", () => {
       const result = await evaluateMoveFixture(fixture, head, [], {
         baseRef: base,
         pin: null,
+        paths: {
+          implementation: ["src/", "scripts/"],
+          protected: ["docs/design/", "docs/test-design/", "design/"],
+        },
       });
       expect(result).toMatchObject({
         ok: false,
@@ -138,7 +142,13 @@ describe("issue #2344 main-advance and move-boundary Red candidates", () => {
     const { fixture, base, head } = scenario;
     const requests: unknown[] = [];
     try {
-      const result = await evaluateMoveFixture(fixture, head, requests, { baseRef: base });
+      const result = await evaluateMoveFixture(fixture, head, requests, {
+        baseRef: base,
+        paths: {
+          implementation: ["src/", "scripts/"],
+          protected: ["docs/design/", "docs/test-design/", "design/"],
+        },
+      });
       expect(result).toMatchObject({
         ok: false,
         classification: "implementation",

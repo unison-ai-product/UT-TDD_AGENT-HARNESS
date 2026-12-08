@@ -85,6 +85,7 @@ describe("issue #2344 protected move and tree comparison Red candidates", () => 
       { protectedMove: true, modifyGateModule: true },
       "restructure-gate-modified",
       "src/github/design-protection.ts",
+      1,
     );
   });
 
@@ -100,6 +101,7 @@ describe("issue #2344 protected move and tree comparison Red candidates", () => 
       { protectedMove: true, modifyPackageLock: true },
       "restructure-gate-modified",
       "package-lock.json",
+      1,
     );
   });
 
@@ -345,6 +347,7 @@ async function expectGateBoundary(
   options: NonNullable<Parameters<typeof makeMoveFixture>[0]>,
   reason: string,
   path?: string,
+  expectedCodemodCalls = 0,
 ): Promise<void> {
   const fixture = makeMoveFixture(options);
   const requests: unknown[] = [];
@@ -357,7 +360,10 @@ async function expectGateBoundary(
         expect.objectContaining({ code: reason, ...(path ? { path } : {}) }),
       ]),
     );
-    expect(requests).toEqual([]);
+    expect(requests).toHaveLength(expectedCodemodCalls);
+    if (expectedCodemodCalls > 0) {
+      expect(requests[0]).toMatchObject({ codemodCommit: fixture.base });
+    }
   } finally {
     removeTestTree(fixture.root);
   }
