@@ -1,7 +1,7 @@
 ---
 layer: L6
 artifact_type: design_doc
-status: draft
+status: confirmed
 sub_doc: function-spec
 artifact_role: topic_review_status_auto_merge
 pair_artifact: docs/test-design/harness/L7-review-status-auto-merge-test-design.md
