@@ -4,7 +4,7 @@ layer: L7
 executed_at_layer: L7
 artifact_type: test_design
 status: confirmed
-updated: 2026-12-07
+updated: 2026-12-08
 ---
 
 # 設計書保護 diff gate テスト設計 (issue #898)
@@ -15,6 +15,7 @@ updated: 2026-12-07
 |---|---|---|
 | 2026-10-13 | 001〜032 の確定 | issue #898 の契約確認 |
 | 2026-12-07 | §6 (CANDIDATE-U-DPROT-033〜050) を追加 (草案、pair-freeze 前) | Issue #2344。再編移動 PR の分類 (`design-protection-restructure-move.md`) の oracle。#898 の PO 決定を改訂する変更で、改訂は PO が了承済み (#2344 に記録)。非著者 family の review を経て凍結する |
+| 2026-12-08 | CANDIDATE-U-DPROT-050 の移動先を訂正 | move (3) の移動先を `docs/test-design/` 配下に揃え、保護先から逆算して `R_base` に含める観点を保つ。対応する L6 は変更しない |
 
 ## 1. 位置付け
 
@@ -135,7 +136,7 @@ temp の実 git repository で共通 commit O に既存の設計 x.md と実装 
 | `CANDIDATE-U-DPROT-047` | pin あり、通常の実装 PR: `src/a.ts` を M し、保護対象 `x.md` の本文を 1 行変える (移動は無い) | `ok=false`、分類 `implementation`、違反 `protected-modified` (x.md) が残る。`restructure.evaluated=true` で、理由に `restructure-protected-mismatch` を含む | pin が有効な間は保護対象の変更を広く通す / 再編移動 PR の評価の失敗で本体の違反を消す |
 | `CANDIDATE-U-DPROT-048` | system の port で 034 の評価を実行し、前後で実 git repository の ref、HEAD、index、working tree、object database の object 数と、一時 dir の残存を比べる | 前後で差 0。期待 tree の object は一時の object dir にだけあり、終了後に一時 dir が残らない | 期待 tree を repository の object database に書く / codemod を working tree や head の checkout で実行する / 一時 dir を残す |
 | `CANDIDATE-U-DPROT-049` | `runDesignProtectionCommand` に fake の git port と codemod port を注入し、(a) 034 の PASS、(b) 037 の BLOCK、(c) 042(a) の BLOCK を実行。`--json` 付きでも実行する | (a) 終了 code 0、`design-protection: PASS (restructure-move)` と digest・期待 tree の行。(b)(c) 終了 code 1、本体の BLOCK 行・違反行に加えて理由 1 件につき 1 行。`--json` は `restructure` を含む | 終了 code を分類から計算する / 再編移動 PR の PASS を本体の PASS 行と区別しない |
-| `CANDIDATE-U-DPROT-050` | 保護の範囲の算出: 表が (1) `docs/design` → `design` の `kind: dir` の move、(2) `docs/test-design/harness/y.md` → `docs/archive/y.md` の `kind: file` の move、(3) `docs/notes/n.md` → `docs/design/harness/n.md` の `kind: file` の move を持ち、codemod が `PROTECTED_PATH_PREFIXES` を `["design/", "docs/test-design/"]` に書き換えた fixture で、`restructureProtectedRegion` に head 側の prefix を渡す | `R_base` は `docs/design/harness/x.md`、`docs/test-design/harness/y.md`、`docs/notes/n.md` (移動先が保護 path) を含み、`src/a.ts` を含まない。`R_head` は `design/harness/x.md`、`docs/archive/y.md` (保護の外への移動先)、`design/harness/n.md`、`TH` で手で足した `docs/design/new.md` を含み、`src/a.ts` を含まない。tree の列挙の順を入れ替えても同じ集合 | 保護の範囲を head 側の prefix だけで決める (`docs/design/new.md` と `R_base` の x.md が漏れる) / base 側の prefix だけで決める (`design/harness/x.md` が漏れる) / `kind: dir` の移動だけを写像する (`docs/archive/y.md` と `docs/notes/n.md` が漏れる) |
+| `CANDIDATE-U-DPROT-050` | 保護の範囲の算出: 表が (1) `docs/design` → `design` の `kind: dir` の move、(2) `docs/test-design/harness/y.md` → `docs/archive/y.md` の `kind: file` の move、(3) `docs/notes/n.md` → `docs/test-design/harness/n.md` の `kind: file` の move を持ち、codemod が `PROTECTED_PATH_PREFIXES` を `["design/", "docs/test-design/"]` に書き換えた fixture で、`restructureProtectedRegion` に head 側の prefix を渡す | `R_base` は `docs/design/harness/x.md`、`docs/test-design/harness/y.md`、`docs/notes/n.md` (移動先が保護 path) を含み、`src/a.ts` を含まない。`R_head` は `design/harness/x.md`、`docs/archive/y.md` (保護の外への移動先)、`docs/test-design/harness/n.md`、`TH` で手で足した `docs/design/new.md` を含み、`src/a.ts` を含まない。tree の列挙の順を入れ替えても同じ集合 | 保護の範囲を head 側の prefix だけで決める (`docs/design/new.md` と `R_base` の x.md が漏れる) / base 側の prefix だけで決める (`design/harness/x.md` が漏れる) / `kind: dir` の移動だけを写像する (`docs/archive/y.md` と `docs/notes/n.md` が漏れる) |
 
 ### 6.3 Gate and scope fence (再編移動 PR)
 

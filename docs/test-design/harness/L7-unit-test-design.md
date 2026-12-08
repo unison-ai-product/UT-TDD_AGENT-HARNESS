@@ -173,9 +173,7 @@ L6 機能設計の各**関数 signature + DbC + edge** が L7 単体テスト (U
 | U-PROP-003 | `propagationMessages` | 一致 → `"OK"` / 不一致 → `"未伝播"` 文言 |
 | U-PROP-004 | `loadPropagationDocs`+`analyzePropagation` (実 repo 回帰ガード) | concept §2.6 ⇔ requirements §7.8.1 の signal 語彙一致 (`conceptOnly=[]`/`requirementsOnly=[]`) |
 
-> **歴史的退役**: `U-SCRUMREV-005` の正式 oracle 宣言は #1358 A4 PR-1 で退役した。実 `docs/plans/` の `pocOrphans` / `badReverseRefs` を要求する実装 guard と test body は後続 PR（退役 2/2）で物理削除する。合成入力を使う `U-SCRUMREV-001..004` は維持する。
->
-> **退役済み (#2040 D1)**: `src/lint/scrum-reverse.ts` は本番 importer が無かったため、実装 PR が `U-SCRUMREV-001`〜`004`・`tests/scrum-reverse.test.ts`・`DEFERRED_LINTS` の項目と共に撤去した。`U-PROP-*` は維持する。
+> **歴史的退役**: `U-SCRUMREV-005` の正式 oracle 宣言は #1358 A4 PR-1 で退役した。実 `docs/plans/` の `pocOrphans` / `badReverseRefs` を要求する実装 guard と test body は後続 PR（退役 2/2）で物理削除する。合成入力を使う `U-SCRUMREV-001..004` は維持する。 **退役済み (#2040 D1)**: scrum-reverse は本番 importer 無しのため `U-SCRUMREV-001`〜`004`・test・`DEFERRED_LINTS` 項目と共に撤去した (`U-PROP-*` は維持)。**改訂履歴 2026-12-08 #2040 D1**: `U-SCRUMREV-001..004`・`U-RVDISP-053..063`・`U-WTTOPO-013`/`018` を撤去 (oracle-test-trace が test 無し宣言を fail-close するため同 PR、#2354 と同じ例外)。
 
 ### §1.13 U-VPAIR (vmodel pair-freeze lint 由来、PLAN-L7-11 / IMP-067)
 
@@ -1519,7 +1517,7 @@ identity は `(memoryId, pr, exactHead, reviewRevision)` とし、入力順・re
 
 実行対応: `tests/review-dispatch.test.ts` (`U-RVDISP-001`〜`052`)。
 
-**退役済み (#1084 / #2040 D1)**: `reconcileReviewProjection` (`src/feedback/review-projection-reconciliation.ts`) は production の呼び出し元が無かったため、実装 PR が `U-RVDISP-053`〜`063` と共に撤去した。request / receipt の identity 照合と fail-close は live の `analyzeReviewDispatch` (`U-RVDISP-001`〜`052` と `U-RVMG-*`) が担う。
+**退役済み (#1084 / #2040 D1)**: `reconcileReviewProjection` は production の呼び出し元が無く、`U-RVDISP-053`〜`063` と共に撤去した。identity 照合と fail-close は live の `analyzeReviewDispatch` (`U-RVDISP-001`〜`052`、`U-RVMG-*`) が担う。
 
 Issue #412 実測 (2026-08-26): Red `a5250930` で timestamp-only replay の旧競合挙動を再現し、
 Green `6e8e14bb` で U-RVDISP-021 を更新した。Node detached snapshotでreview-dispatch 52件と
@@ -2457,7 +2455,7 @@ mutation gateはdeadline再検査削除、strict unknown-field削除、attach前
 > 対象設計は `PLAN-L7-474-worktree-topology-detector`。以下は将来の add-impl PR が実装すべき
 > oracle であり、この文書は collector / analyzer / doctor配線 / テストコードの存在またはgreenを
 > 主張しない。診断は advisory であり、CIのhard gateを変更しない。実装PRはtest citationと同じ
-> commitで `CANDIDATE-*` を `U-*` へ昇格し、未実装の確定oracleを作らない。
+> commitで `CANDIDATE-*` を `U-*` へ昇格し、未実装の確定oracleを作らない。 **退役済み (#2040 D1)**: `U-WTTOPO-013`・`018` は `worktree-topology-migration.ts` と共に撤去した。
 
 | ID | Owner | 攻撃・入力 | oracle |
 | --- | --- | --- | --- |
@@ -2477,8 +2475,6 @@ mutation gateはdeadline再検査削除、strict unknown-field削除、attach前
 | `U-WTTOPO-015` | PF3 / `PLAN-L7-477` | empty factsとadvisory finding factsをdoctor consumerへ個別入力 | emptyは出力なし。findingは表示するがhard-gate/CI成功判定を変更しない。`tests/worktree-topology-doctor.test.ts` (`npm exec -- vitest --config vitest.pf3.config.ts run tests/worktree-topology-doctor.test.ts --reporter=dot`) |
 | `U-WTTOPO-016` | PF2 / `PLAN-L7-476` | Windows上に実在するjunction/reparse point（権限があればsymlinkも）と実体pathを作り、drive小文字・backslash・末尾separator経由で収集 | `realpath.native`の実測結果を証跡化し、同一実体はdrive uppercase + `/` + root以外末尾除去へ収束。文字列だけのfakeは禁止。case-only pathはrealpathが別identityを返す場合だけ別物として保持。`tests/worktree-topology-collector.test.ts` |
 | `U-WTTOPO-017` | PF2 / `PLAN-L7-476` | malformed porcelain、Git exit nonzero、root外path、reachability失敗を各1件入力 | `collector_parse_error` / `collector_command_error` / `path_escape` / `reachability_unavailable`を区別し必須fieldを保持、raw command/stdoutは保持しない。`tests/worktree-topology-collector.test.ts` |
-
-> **退役済み (#2040 D1)**: `evaluateTopologyMigration` (`src/runtime/worktree-topology-migration.ts`) は本番 importer が無かったため、実装 PR が `U-WTTOPO-013`・`018` と共に撤去した。`U-WTTOPO-001`〜`012`・`014`〜`017` は維持する。
 
 > ## worktree lifecycle domain FSM（Issue #384 / PLAN-L7-501）
 
@@ -2939,9 +2935,3 @@ oracle の詳細 (入力・期待・殺す mutant) は専用の
 
 上表の ID は backtick 無し表記である。候補台帳への再掲ではなく専用文書への参照であり、U-VMSRC-009 の一意性検査の対象外とする。
 正規 `U-SNAPLC-*` への昇格は、実プロセスの oracle (013〜017・020) の Red を追加する PR の後に、src/ を含まない別 PR で行う (正式宣言を citation より先に作らない)。
-
-## 改訂履歴 (#2040 D1)
-
-| 日付 | issue | 変更 |
-|---|---|---|
-| 2026-12-08 | #2040 D1 | `U-SCRUMREV-001..004`、`U-RVDISP-053..063`、`U-WTTOPO-013` / `018` を実装 PR で撤去 (oracle-test-trace が test 無しの宣言 oracle を fail-close するため、行の撤去は同 PR。#2354 と同じ例外)。 |
