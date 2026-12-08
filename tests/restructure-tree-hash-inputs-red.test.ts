@@ -1,5 +1,5 @@
-import { describe } from "vitest";
-import { redWithPreparationPair } from "./support/red-pair.ts";
+import { describe, expect, it } from "vitest";
+import { greenOracle, redWithPreparationPair } from "./support/red-pair.ts";
 import {
   api,
   GitRepo,
@@ -22,27 +22,24 @@ function withScenario(body: (s: Scenario) => void): void {
 const ABSENT = "a".repeat(40);
 
 describe("restructure tree hash: inputs (Red)", () => {
-  redWithPreparationPair(
-    "CANDIDATE-U-RTREEHASH-001: a missing object is input_missing (exit 2)",
-    (t) => {
-      withScenario((s) => {
-        const head = s.head();
-        for (const missing of ["baseCommit", "codemodCommit", "exactHead"] as const) {
-          const input = verifyInput(s, head, { [missing]: ABSENT });
-          const result = api(t).checkVerificationInputs(input);
-          t.expect(result.ok).toBe(false);
-          t.expect(result.classification).toBe("input_missing");
-          t.expect(result.exit).toBe(2);
-          t.expect(result.missing).toBe(missing);
-          const run = api(t).runVerification(input);
-          t.expect(run.exit).toBe(2);
-          t.expect(run.result?.expected_tree).toBeUndefined();
-        }
-      });
-    },
-  );
+  greenOracle("CANDIDATE-U-RTREEHASH-001: a missing object is input_missing (exit 2)", (t) => {
+    withScenario((s) => {
+      const head = s.head();
+      for (const missing of ["baseCommit", "codemodCommit", "exactHead"] as const) {
+        const input = verifyInput(s, head, { [missing]: ABSENT });
+        const result = api(t).checkVerificationInputs(input);
+        t.expect(result.ok).toBe(false);
+        t.expect(result.classification).toBe("input_missing");
+        t.expect(result.exit).toBe(2);
+        t.expect(result.missing).toBe(missing);
+        const run = api(t).runVerification(input);
+        t.expect(run.exit).toBe(2);
+        t.expect(run.result?.expected_tree).toBeUndefined();
+      }
+    });
+  });
 
-  redWithPreparationPair("CANDIDATE-U-RTREEHASH-002: exact head accepts only a 40-hex SHA", (t) => {
+  greenOracle("CANDIDATE-U-RTREEHASH-002: exact head accepts only a 40-hex SHA", (t) => {
     withScenario((s) => {
       const head = s.head();
       s.repo.git(["branch", "rehearsal", head]);
@@ -56,45 +53,39 @@ describe("restructure tree hash: inputs (Red)", () => {
     });
   });
 
-  redWithPreparationPair(
-    "CANDIDATE-U-RTREEHASH-003: base must be an ancestor of exact head",
-    (t) => {
-      withScenario((s) => {
-        const unrelated = s.repo.commit(s.repo.tree({ "other.txt": { content: "o\n" } }), []);
-        const result = api(t).checkVerificationInputs(verifyInput(s, unrelated));
-        t.expect(result.classification).toBe("base_not_ancestor_of_head");
-        t.expect(result.exit).toBe(2);
-      });
-    },
-  );
+  greenOracle("CANDIDATE-U-RTREEHASH-003: base must be an ancestor of exact head", (t) => {
+    withScenario((s) => {
+      const unrelated = s.repo.commit(s.repo.tree({ "other.txt": { content: "o\n" } }), []);
+      const result = api(t).checkVerificationInputs(verifyInput(s, unrelated));
+      t.expect(result.classification).toBe("base_not_ancestor_of_head");
+      t.expect(result.exit).toBe(2);
+    });
+  });
 
-  redWithPreparationPair("CANDIDATE-U-RTREEHASH-004: SHA-256 object format is unsupported", (t) => {
+  it("CANDIDATE-U-RTREEHASH-004: SHA-256 object format is unsupported", (ctx) => {
     let repo: GitRepo | undefined;
     try {
       try {
         repo = GitRepo.init(["--object-format=sha256"]);
       } catch {
-        // git が SHA-256 に対応しない環境では skip を記録し、成功と数えない。
-        t.expect
-          .soft(false, "skipped: git lacks sha256 support (not counted as success)")
-          .toBe(true);
-        return;
+        ctx.skip();
       }
-      const result = api(t).checkVerificationInputs({
+      if (!repo) return;
+      const result = api({ expect, mode: "red" }).checkVerificationInputs({
         repoDir: repo.dir,
         baseCommit: "b".repeat(64),
         codemodCommit: "c".repeat(64),
         exactHead: "d".repeat(64),
-        moveTable: scenario().moveTable,
+        moveTable: { path: "moves.json", sha256: "e".repeat(64) },
       });
-      t.expect(result.classification).toBe("object_format_unsupported");
-      t.expect(result.exit).toBe(2);
+      expect(result.classification).toBe("object_format_unsupported");
+      expect(result.exit).toBe(2);
     } finally {
       repo?.cleanup();
     }
   });
 
-  redWithPreparationPair(
+  greenOracle(
     "CANDIDATE-U-RTREEHASH-005: an invalid move table is table_invalid with the rule number",
     (t) => {
       withScenario((s) => {
@@ -126,7 +117,9 @@ describe("restructure tree hash: inputs (Red)", () => {
       withScenario((s) => {
         const head = s.head();
         for (const stop of ["blocked_binary", "resolution_stale"]) {
-          const run = api(t).runVerification(verifyInput(s, head, { codemod: { stop } }));
+          const run = api(t).runVerification(
+            verifyInput(s, head, { testCodemodPort: { run: () => ({ stop }) } }),
+          );
           t.expect(run.exit).toBe(4);
           t.expect(run.classification).toBe("codemod_stopped");
           t.expect(run.codemodClassification).toBe(stop);

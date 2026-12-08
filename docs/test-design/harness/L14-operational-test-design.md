@@ -13,11 +13,11 @@ updated: 2026-07-09
 # UT-TDD Agent Harness — L1 運用テスト設計 (③ / OT-*)
 
 > **layer (作成層 = V-pair key)**: L1 (要求) / **executed_at_layer (実施層)**: L14 (運用検証) / **artifact**: ③ 運用テスト設計 (V-model 右、① L1 全 sub-doc と対)
-> **pair (V-model L1↔L14)**: `../../design/harness/L1-requirements/{business,functional,screen,technical,nfr}-requirements.md` の 5 sub-doc 全体 ↔ 本書 1 doc (V2 HELIX-workflows 設計概念を参照し、L1 = 5 sub-doc 構造、運用テスト設計は L14 pair として 1 本)
+> **pair (V-model L1↔L14)**: `../../design/harness/L1-requirements/{business,functional,screen,technical,nfr}-requirements.md` の 5 sub-doc 全体 ↔ 本書 1 doc (V2 旧フレームワークの workflow 設計 設計概念を参照し、L1 = 5 sub-doc 構造、運用テスト設計は L14 pair として 1 本)
 > **status**: confirmed (A-100 で ① と対の G1 pair freeze 両側揃い、2026-06-04。BR-07/08・NFR-08 対応 OT は ① 同様 confirmed。5 sub-doc 化 + 14 画面 PM/HM/GD 再採番 に伴う OT 追加は OT-32〜44 で量閉じ完了。PM-06 設計書ビューア追加 (2026-06-22 PO 指示、L2 materialization back-propagation) は OT-47 で量閉じ、計 15 画面)
 > **PLAN**: `../../plans/PLAN-L1-{01..05}-*.md` Step 5 / DoD (5 PLAN すべての DoD で本書を参照)
 > 方針: **軽量** (完全性レビューは課さない)。各 BR / FR-L1 / SR / TR / NFR は最低 1 OT に対応させ孤児要求を作らない (量閉じ)。OT は「運用で何を観測すれば満たされたと言えるか」の検証観点であり、実装テストコード (L7/単体) ではない。
-> v1.2 構造化: 本書は v1.2 で 5 sub-doc 全体の pair 凍結相手として位置付け直された (構想書 §3.1.2.1)。OT は sub-doc 横断で粒度が変わらないため、引き続き **L14 で 1 本** の運用テスト設計とする (HELIX-workflows 設計概念でも L14 = 単一 doc)。
+> v1.2 構造化: 本書は v1.2 で 5 sub-doc 全体の pair 凍結相手として位置付け直された (構想書 §3.1.2.1)。OT は sub-doc 横断で粒度が変わらないため、引き続き **L14 で 1 本** の運用テスト設計とする (旧フレームワークの workflow 設計 設計概念でも L14 = 単一 doc)。
 > **正規式モデル (PLAN-RECOVERY-02、2026-06-04)**: L1⇔L14 の検証本質 = **運用** (実データ × 継続運用で要求が満たせるか)。データ実在性エスカレーションの最上位帯。**L14 の「次サイクル L0 企画へ feedback」が L0 企画の検証ペア (価値検証) を成す** — 運用実績で企画目的・事業価値が実現したかを検証し V の頂点を閉じる (従来 L0 はペア無しの穴埋め、非破壊)。
 
 ## 0. 量閉じ原則 (L1↔L14)
@@ -53,9 +53,9 @@ L3-acceptance §0 (L3↔L12) と**同形式**で、L1 5 sub-doc の各要求カ�
 | **OT-11** | NFR-05 | CI / 証跡 / 権限が GitHub を正本として運用される (ローカル副産物を正本にしない) | gate 証跡・権限が GitHub 上で確認可能 |
 | **OT-12** | NFR-08 | 設計 doc が主張する CLI / file / schema に実装状態列があり、虚偽の「実装済」宣言が review / lint で検知される | implementation_status 欠落・不整合が検知される |
 | **OT-13** | UX-03 | gate / lint 失敗時に next_action が提示され、CLI 出力が分かりやすく、オンボーディングが滑らか | 失敗時に次の一手が明示される |
-| **OT-14** | FR-L1 (functional sub-doc 全般) | HELIX-workflows 設計概念参照 FR-L1-01〜35 (P0 18 件) のうち代表 5 機能 (PLAN 起票 / 4 artifact trace / static ゲート / mode 自動 routing / 横断検出) が業務シナリオで実用され、想定通り発火する | 代表 5 機能が運用環境で発火 + 期待動作 |
+| **OT-14** | FR-L1 (functional sub-doc 全般) | 旧フレームワークの workflow 設計 設計概念参照 FR-L1-01〜35 (P0 18 件) のうち代表 5 機能 (PLAN 起票 / 4 artifact trace / static ゲート / mode 自動 routing / 横断検出) が業務シナリオで実用され、想定通り発火する | 代表 5 機能が運用環境で発火 + 期待動作 |
 | **OT-15** | PM-01〜PM-06 (PM 画面群全般) | L1 画面要求として宣言した PM カテゴリ 6 画面 (PM-01 俯瞰ダッシュボード / PM-02 工程ビュー / PM-03 Gate+詰まり要因 / PM-04 Trace+V-pair / PM-05 Handover / PM-06 設計書ビューア) が L2 モックで lift され、PO が「これで業務要求を満たす」と判定できる (PM-06 固有挙動は OT-47) | L2 mock で PO 判定 pass |
-| **OT-16** | TR-* (technical sub-doc 全般) | state schema 二層構造 + 工程別 skill 注入機構 + 9 mode 共通基盤 + drift 解消方針 が実装に反映され、HELIX-workflows の「新規 drift 0 件 / week」目標と整合する | 新規 drift 0 件 / week を運用観測 |
+| **OT-16** | TR-* (technical sub-doc 全般) | state schema 二層構造 + 工程別 skill 注入機構 + 9 mode 共通基盤 + drift 解消方針 が実装に反映され、旧フレームワークの workflow 設計 の「新規 drift 0 件 / week」目標と整合する | 新規 drift 0 件 / week を運用観測 |
 | **OT-17** | NFR §7 IPA × ISO 25010 二軸表 | 全 NFR-NN が IPA 大項目 × ISO 25010 特性の二軸でタグ付けされ、対象外特性 (機能適合性 / 使用性) の除外理由も整合 | 二軸表に孤児 NFR 0 / 除外理由が査読 pass |
 | **OT-18** | BR-21 / FR-L1-36/43 (AI 実行成果評価。退役完了後の受入条件: FR-L1-38 は PLAN-L6-789 に沿って退役し `model_evaluations` は 0 行を維持する) | 契約 PR 時点では旧3 projection の実装が残る。退役完了後に `skill_evaluations` / `poc_evaluations` の2 projectionを実データで更新し、cold-startは0行、対象run/PLAN追加後はrating・success rate・件数が再計算されることを運用観測する | 2 projectionが実データから再現可能 / model_evaluations は退役完了後 0 行 / cold-start契約を維持 / orphan評価行 0 |
 | **OT-19** | business §3.3 9 mode 統一合流原則 + Add-feature 例外 | concept §2.5 ecosystem 記述と business sub-doc §3.3 の「9 mode 統一合流原則 + Add-feature 例外注記」が整合していることを確認。Scrum/PoC/Reverse は V モデル昇華で収束、Add-feature のみ差分追補例外の記述が一致 | concept §2.5 と business §3.3 の整合 / 例外注記が逸脱なく記載 |
@@ -85,7 +85,7 @@ L3-acceptance §0 (L3↔L12) と**同形式**で、L1 5 sub-doc の各要求カ�
 | **OT-43** | §3 横断原則「詳細データテーブル必須」確認 | 全 15 画面でサマリ表示のみの画面が 0 件であり、raw data を詳細テーブル形式で表示する UI が各画面に存在することを確認。テーブル表示の粒度 (行単位で個別レコードが確認可能) が全画面で保証されることを観測 (not-implemented) | サマリのみ画面 0 件 / 詳細データテーブルが全 15 画面に存在 / 行単位閲覧が可能 |
 | **OT-44** | §3 横断原則「問題箇所視覚化」確認 (🟢/🟡/🔴 色分け) | HM-03 配線図 / HM-04 DB 閲覧 / PM-03 Gate+詰まり要因の 3 画面で正常 (🟢) / 警告 (🟡) / 失敗 (🔴) の色分け表示が動作することを確認。色分けが screen sub-doc §3 横断原則の定義と整合し、他 12 画面でも同一色ルールが適用されることを観測 (not-implemented) | 3 画面で 🟢/🟡/🔴 色分けが動作 / 色ルールが全 15 画面で統一 / 逸脱画面 0 |
 | **OT-45** | functional §1 対応画面列 (G1-trace、P0 19 件) + screen §5 trace マトリクス + business §1.2 BR 一覧 | G1-trace 業務 ⇔ 画面 双方向 trace 整合を機械検証する。R1: 全 BR/UX/BR-21/BR-22 (13 件) が最低 1 画面紐付き / R2: 全 15 画面が最低 1 BR/UX/FR-L1 紐付き / R3: FR-L1 P0 19 件全件画面紐付き。整合確認は `ut-tdd plan lint --gate G1-trace` と `ut-tdd doctor` で実行 | R1〜R3 全条件 pass / 機械検証 fail 時は該当孤児を表示し、screen §5 trace マトリクスの修正先を示す |
-| **OT-46** | BR-22 / FR-L1-46〜49 (内部資産 UT-TDD 化) | skill pack / command docs / CLI command asset を UT-TDD 正本へ再構築し、subagent roster / 定義ファイルを資産として repo にも Pack にも持たないこと (`.claude/agents/` が双方に無い)、HELIX 絶対パス・`helix` 正本 command・vendor runtime 直参照が残らないことを確認する。実行ロジックは TypeScript/Node で再実装、markdown/docs/templates は修正転用、vendor/historical は無修正参照のみとして分類されることを観測 (not-implemented) | FR-L1-46〜49 が L1↔L3↔L4 carry に接続 / runtime 無修正転用 0 / Agent tool の許可は汎用の型のみ / W6/W7/W10/W11/W12/W16 + IMP-033 が trace される / drift lint 設計に接続 |
+| **OT-46** | BR-22 / FR-L1-46〜49 (内部資産 UT-TDD 化) | skill pack / command docs / CLI command asset を UT-TDD 正本へ再構築し、subagent roster / 定義ファイルを資産として repo にも Pack にも持たないこと (`.claude/agents/` が双方に無い)、旧個人環境の絶対パス・旧正本 command・vendor runtime 直参照が残らないことを確認する。実行ロジックは TypeScript/Node で再実装、markdown/docs/templates は修正転用、vendor/historical は無修正参照のみとして分類されることを観測 (not-implemented) | FR-L1-46〜49 が L1↔L3↔L4 carry に接続 / runtime 無修正転用 0 / Agent tool の許可は汎用の型のみ / W6/W7/W10/W11/W12/W16 + IMP-033 が trace される / drift lint 設計に接続 |
 | **OT-47** | PM-06 (設計書ビューア: L0-L14 設計書ツリー + Markdown/YAML/Mermaid 整形プレビュー、2026-06-22 追加) | PM-06 設計書ビューアが screen sub-doc に定義されており、L0-L14 設計書ツリー (layer×sub-doc、status/pair-freeze バッジ) が表示され、選択 doc が Markdown 本文 + YAML frontmatter 構造化 + Mermaid/ASCII 図として見やすくレンダリングされプレビューできることを確認。プロジェクト単位 (`:case`) で read-only (S5=b、編集導線なし)、PM-04 trace への deep-link が動作することを観測 (not-implemented) | 設計書ツリーが L0-L14 全層表示 / Markdown/YAML/Mermaid プレビューが描画 / read-only (編集導線 0) / PM-04 deep-link 動作 |
 
 > **新規 OT-18〜OT-31 (14 件) + OT-32〜OT-44 (13 件) + OT-45〜OT-46 (2 件) + OT-47 (PM-06、2026-06-22) 追加 = 計 47 件** (既存 17 + 新規 30 = 47 件確定、2026-05-28 全面再編更新 + G1-trace 拡張 + 2026-06-02 BR-22 fullback + 2026-06-22 PM-06)
@@ -104,7 +104,7 @@ NFR-07 (実務で機能する完成度 = 5 条件総合) は上記 5 行の総�
 
 ## 3. 量閉じ一覧 (要求 → OT 被覆、孤児チェック)
 
-L1 5 sub-doc 構造に再編 (v1.2、v2 HELIX-workflows 設計概念参照) に合わせ、sub-doc 別に再構成:
+L1 5 sub-doc 構造に再編 (v1.2、v2 旧フレームワークの workflow 設計 設計概念参照) に合わせ、sub-doc 別に再構成:
 
 ### business sub-doc (BR-*) — `docs/design/harness/L1-requirements/business-requirements.md`
 - BR-01→OT-01 / BR-02→OT-02 / BR-03→OT-03 / BR-04→OT-04 / BR-05→OT-05 / BR-06→OT-06 / BR-07→OT-07 / BR-08→OT-08 / BR-22→OT-46。**孤児 BR = 0**。
@@ -114,7 +114,7 @@ L1 5 sub-doc 構造に再編 (v1.2、v2 HELIX-workflows 設計概念参照) に�
 - business §6.5 業務 KPI D-01〜D-09 → **OT-21** (KPI 計測式・目標値・計測場所 整合確認)。**孤児 BR = 0**。
 
 ### functional sub-doc (FR-L1-*) — `docs/design/harness/L1-requirements/functional-requirements.md`
-- FR-L1-01〜35 (HELIX-workflows 設計概念参照) → **OT-14** (代表 5 機能で 1 件、軽量原則)。
+- FR-L1-01〜35 (旧フレームワークの workflow 設計 設計概念参照) → **OT-14** (代表 5 機能で 1 件、軽量原則)。
 - FR-L1-06/08/12/14/16/19/20 (P1 拡張機能代表) → **OT-24** (extended 部分のみ確認)。
 - FR-L1-37/39/40/41/42 (新規 P1 5 件、PO directed 2026-05-28) → **OT-22** (drive 自動判定 + model 推挙 + provider 引継ぎ代表シナリオ)。
 - FR-L1-44 (途中導入 onboarding workflow、新規 P1) → **OT-23** (baseline 作成シナリオ)。
