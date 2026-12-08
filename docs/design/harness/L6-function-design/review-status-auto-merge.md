@@ -11,7 +11,7 @@ created: 2026-12-08
 issue: 2373
 ---
 
-> **L6 contract marker**: 本書は、exact head に対する review の verdict を GitHub の commit status `ut-tdd/review` として書き、branch protection の required check と GitHub の自動 merge で merge させる契約である (未実装の目標契約)。判定は純関数 `evaluateReviewStatus(input) => ReviewStatusDecision` が持ち、`evaluateMergeGate` (`src/feedback/review-merge-gate.ts`) の review の判定と同じ関数を共有する。GitHub への書き込みは port 越しに注入する。oracle は `docs/test-design/harness/L7-review-status-auto-merge-test-design.md` の候補 ID `CANDIDATE-U-RVSTAT-001`〜`021` が固定する。行番号と実測は 2026-12-08 の `main` (`5b0aec0cb`) で取った。
+> **L6 contract marker**: 本書は、exact head に対する review の verdict を GitHub の commit status `ut-tdd/review` として書き、branch protection の required check と GitHub の自動 merge で merge させる契約である (未実装の目標契約)。判定は純関数 `evaluateReviewStatus(input) => ReviewStatusDecision` が持ち、`evaluateMergeGate` (`src/feedback/review-merge-gate.ts`) の review の判定と同じ関数を共有する。GitHub への書き込みは port 越しに注入する。oracle は `docs/test-design/harness/L7-review-status-auto-merge-test-design.md` の候補 ID `CANDIDATE-U-RVSTAT-001`〜`023` が固定する。行番号と実測は 2026-12-08 の `main` (`5b0aec0cb`) で取った。
 
 # review の verdict を commit status にし、GitHub の自動 merge で merge する — 機能設計 (Issue #2373)
 
@@ -91,8 +91,17 @@ PO は 2026-12-07 20:58 にこの方向を承認した。承認は branch protec
 
 - `evaluateMergeGate` の review の部分 (head に束縛した dispatch entry の抽出、diagnostics の投影、`merge_ready` の判定) をこの関数へ移し、`evaluateMergeGate` はこの関数を呼ぶ形にする。同じ入力で、`evaluateMergeGate` の review 由来の reasons が空であることと、`evaluateReviewStatus` が `success` を返すことは同値である (不変条件 I1)。`ut-tdd pr merge` と status が別の規則で判定することはない。
 - 写像: head の entry が 0 件 → `none`。それ以外は、entry ごとに FLAG、blocking finding、同族、受理の拒否、不正な verdict のどれかがあれば `failure`、それが無く verdict の無い entry があれば `pending`、すべての entry が `merge_ready` で reasons が空なら `success`。`failure` は `pending` より強い (同じ head に拒否された entry と verdict 待ちの entry が並ぶときは `failure`)。
-- 受理の述語の再検査 (`ut-tdd pr merge` にも効く意図した変更): `analyzeReviewDispatch` の同族判定に加え、`merge_ready` の entry それぞれについて、verdict の reviewer の provider と model に `reviewerAdmissionDenial({ authorFamily, provider, model })` をかけ、拒否なら `failure` (reason はその拒否名、`same_family_reviewer_denied` / `reviewer_model_below_floor` / `invalid_attempt_outcome`) にする。この再検査は `evaluateReviewStatus` の中に置くので、それを呼ぶ `evaluateMergeGate` にも同じく効く。現行の `analyzeReviewDispatch` には model の床の検査が無く、入口で受理された後に床が上がった場合や、入口を通らずに書かれた verdict の場合は `merge_ready` になりうる。本書はこの穴を両方の経路で同時に閉じる (§7)。入口・dispatch・判定関数の 3 か所が同じ述語を使う。
+- 受理の述語の再検査 (`ut-tdd pr merge` にも効く意図した変更): `analyzeReviewDispatch` の同族判定に加え、`merge_ready` の entry それぞれについて、その verdict receipt の `reviewerFamily` (provider) と `reviewerModel` に受理の述語をかけ、拒否なら `failure` (reason はその拒否名、`same_family_reviewer_denied` / `reviewer_model_below_floor`) にする。model の出所と、model を持たない旧 receipt の扱いは §5.1 による。この再検査は `evaluateReviewStatus` の中に置くので、それを呼ぶ `evaluateMergeGate` にも同じく効く。現行の `analyzeReviewDispatch` には model の床の検査が無く、入口で受理された後に床が上がった場合や、入口を通らずに書かれた verdict の場合は `merge_ready` になりうる。本書はこの穴を両方の経路で同時に閉じる (§7)。入口・dispatch・判定関数の 3 か所が同じ述語を使う。
 - `merge-gate-refactor-stage.md` の `REFACTOR:` 欄の検査 (#1300) は、実装されたらこの関数に入れる。status と `ut-tdd pr merge` の両方に同時に効く。
+
+### 5.1 reviewer の model の出所と旧 receipt
+
+現行の `ReviewReceipt` (`src/feedback/review-dispatch.ts`) は `reviewerFamily` だけを持ち、model を持たない。判定関数の入力 (`requests`、`receipts`) に model が無いまま `reviewerAdmissionDenial` を呼ぶと、空の model は `invalid_attempt_outcome` になり、既存の `merge_ready` がすべて拒否される。これを避けるため、次のように定める。
+
+- **receipt の形**: `ReviewReceipt` に任意の `reviewerModel?: string` を足す。verdict receipt を書く `src/feedback/review-attestation.ts` (`kind: "verdict"` の receipt を組む箇所) が、`input.attestation.model` を入れる。strict custody では、この値は封印した verdict envelope の `reviewerModel` と一致することが既に検査されている (一致しなければ `verdict_identity_mismatch` で receipt を書かない) ので、envelope の値と同じである。progress receipt には足さない。
+- **検査の分け方**: 判定関数は、族の検査と床の検査を分けて行う。族の検査 (`reviewerFamily` と request の `authorFamily` が同族なら `same_family_reviewer_denied`) は、すべての verdict receipt にかける。床の検査 (`isReviewFloorModel(provider, reviewerModel)` が偽なら `reviewer_model_below_floor`) は、`reviewerModel` が空でない string のときだけかける。空の string、string でない値は receipt の形の不正として `failure` (`reviewer_model_invalid`) にする。
+- **旧 receipt**: `reviewerModel` の key を持たない receipt (この変更より前に書かれたもの) は、族の検査だけを行い、床の検査は飛ばす。拒否にはせず、判定結果の `notes` に `legacy_receipt_no_model` を出す (`reasons` には入れないので、`merge_ready` の判定と I1 に影響しない)。status の `description` にも `legacy` と付ける。
+- **旧 receipt の扱いの終わり**: §12 の段階 4 (pilot の退役) の完了をもって終える。その後は `reviewerModel` の無い verdict receipt を `reviewer_model_invalid` で `failure` にする。終える変更は、本書の改訂として別の PR で行う (終える前に、open な PR に旧 receipt が残っていないことを `--sweep` の結果で確かめる)。
 
 ## 6. head の更新と無効化
 
@@ -115,7 +124,7 @@ PO は 2026-12-07 20:58 にこの方向を承認した。承認は branch protec
 | merge intent / result receipt | §10 の事後照合 |
 | CI の 1 回だけの再実行 (pilot) | 移さない (非目標。#2321 が持つ) |
 
-`ut-tdd pr merge` は削除しない。手動の merge、consumer repo、自動 merge を止めている期間 (§12 の rollback) の経路として残す。規則の変更は 1 つだけで、§5 の受理の述語の再検査が `evaluateMergeGate` にも効くようになる (意図した厳格化。これまで `merge_ready` で merge できた、床未満の model や同族の reviewer の verdict を、`ut-tdd pr merge` も拒否する)。それ以外の関門 (CI、draft、競合、baseline conflict、receipt) の規則は変えない。CLAUDE.md の「PR merge は必ず `ut-tdd pr merge --pr <N>` 経由」は PO ルールなので、§12 の段階 3 で「`ut-tdd` が予約した GitHub の自動 merge、または `ut-tdd pr merge`」へ改める (`gh pr merge` の直叩きの禁止は残す)。
+`ut-tdd pr merge` は削除しない。手動の merge、consumer repo、自動 merge を止めている期間 (§12 の rollback) の経路として残す。規則の変更は 1 つだけで、§5 の受理の述語の再検査が `evaluateMergeGate` にも効くようになる (意図した厳格化。これまで `merge_ready` で merge できた、床未満の model や同族の reviewer の verdict を、`ut-tdd pr merge` も拒否する)。床の検査は `reviewerModel` を持つ receipt だけにかかり、旧 receipt は族の検査だけで、現行と同じ結論になる (§5.1)。それ以外の関門 (CI、draft、競合、baseline conflict、receipt) の規則は変えない。CLAUDE.md の「PR merge は必ず `ut-tdd pr merge --pr <N>` 経由」は PO ルールなので、§12 の段階 3 で「`ut-tdd` が予約した GitHub の自動 merge、または `ut-tdd pr merge`」へ改める (`gh pr merge` の直叩きの禁止は残す)。
 
 ## 8. baseline conflict の扱い
 
@@ -164,9 +173,10 @@ context 名 `ut-tdd/review` と接頭辞 `ut-tdd/` を予約する。`harness-ch
 - I2: `success` を書くのは、判定が束縛した exact head に対してだけで、書く直前の再観測で head が同じときだけである。
 - I3: `failure` / `pending` の判定で、自動 merge を予約しない。draft の PR にも予約しない。
 - I4: status の書き込みや予約の失敗は、verdict の封印と review の exit code を変えない。
-- I5: 同族の reviewer、または床未満の model の verdict は、入口・dispatch・判定関数のどこを通っても `success` にならず、`ut-tdd pr merge` でも merge されない。
+- I5: 同族の reviewer の verdict、または `reviewerModel` が床未満の verdict は、入口・dispatch・判定関数のどこを通っても `success` にならず、`ut-tdd pr merge` でも merge されない。
+- I7: `reviewerModel` を持たない旧 receipt に対する判定関数の結論 (`success` か否か、`evaluateMergeGate` の `ok` と `reasons`) は、本書の変更の前と同じである (§5.1 の終わりまで)。
 - I6: 新しい資格情報、secret、workflow の書き込み権限を足さない。
 
 ## 14. oracle 対応
 
-`CANDIDATE-U-RVSTAT-001`〜`021` を `docs/test-design/harness/L7-review-status-auto-merge-test-design.md` に置く。fixture は注入した gh の port とローカルの review 入力だけを使い、実ネットワークと実 repo の設定は読まない。段階 2〜4 の観測 (実際の GitHub の挙動) は L7 の対象外で、§12 の基準で確かめる。
+`CANDIDATE-U-RVSTAT-001`〜`023` を `docs/test-design/harness/L7-review-status-auto-merge-test-design.md` に置く。fixture は注入した gh の port とローカルの review 入力だけを使い、実ネットワークと実 repo の設定は読まない。段階 2〜4 の観測 (実際の GitHub の挙動) は L7 の対象外で、§12 の基準で確かめる。
