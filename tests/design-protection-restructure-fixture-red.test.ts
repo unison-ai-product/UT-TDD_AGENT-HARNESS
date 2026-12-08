@@ -31,6 +31,23 @@ describe("issue #2344 restructure move fixture Red candidates", () => {
       expect(git(fixture.root, "show", `${fixture.head}:tests/t.test.ts`)).toContain('"manual"');
       expect(fixture.report.base_commit).toBe(fixture.original);
       expect(fixture.report.codemod_commit).toBe(fixture.base);
+
+      const expectedTree = treeEntries(fixture.root, fixture.expectedTree);
+      const baseTree = treeEntries(fixture.root, fixture.base);
+      const headTree = treeEntries(fixture.root, fixture.head);
+      const pinnedInputs = [
+        fixture.moveTablePath,
+        fixture.handEditsPath,
+        fixture.codemodEntryPath,
+        "scripts/fixture-codemod-lib.mjs",
+      ];
+      for (const path of pinnedInputs) expect(headTree.get(path)).toBe(baseTree.get(path));
+      const differences = [...new Set([...expectedTree.keys(), ...headTree.keys()])]
+        .filter((path) => expectedTree.get(path) !== headTree.get(path))
+        .sort();
+      expect(differences).toEqual([...pinnedInputs, "tests/t.test.ts"].sort());
+      expect(headTree.get("tests/t.test.ts")).not.toBe(expectedTree.get("tests/t.test.ts"));
+      expect(expectedTree.get("tests/t.test.ts")).toBeDefined();
     } finally {
       removeTestTree(fixture.root);
     }
@@ -98,6 +115,18 @@ describe("issue #2344 restructure move fixture Red candidates", () => {
     try {
       expect(git(fixture.root, "rev-parse", `${fixture.head}^1`).trim()).toBe(fixture.base);
       expect(git(fixture.root, "rev-parse", `${fixture.head}^2`).trim()).toBe(fixture.pr);
+      const changes = git(
+        fixture.root,
+        "diff",
+        "--find-renames",
+        "--name-status",
+        fixture.base,
+        fixture.head,
+      )
+        .trim()
+        .split(/\r?\n/)
+        .filter(Boolean);
+      expect(changes).toEqual(["M\tdocs/design/harness/x.md", "M\tsrc/a.ts"]);
       expect(git(fixture.root, "cat-file", "-e", `${fixture.base}:${fixture.moveTablePath}`)).toBe(
         "",
       );
@@ -146,17 +175,17 @@ describe("issue #2344 restructure move fixture Red candidates", () => {
       expect(result).toMatchObject({
         ok: false,
         classification: "implementation",
-        violations: [
+        violations: expect.arrayContaining([
           expect.objectContaining({ code: "protected-modified", path: "docs/design/harness/x.md" }),
-        ],
+        ]),
         restructure: {
           evaluated: true,
-          reasons: [
+          reasons: expect.arrayContaining([
             expect.objectContaining({
               code: "restructure-protected-mismatch",
               path: "docs/design/harness/x.md",
             }),
-          ],
+          ]),
         },
       });
     } finally {
@@ -202,4 +231,16 @@ async function expectPoisonedFixture(
   } finally {
     removeTestTree(fixture.root);
   }
+}
+
+function treeEntries(root: string, tree: string): Map<string, string> {
+  const records = git(root, "ls-tree", "-r", "-z", "--full-tree", tree).split("\0");
+  const entries = new Map<string, string>();
+  for (const record of records) {
+    if (!record) continue;
+    const [metadata, path] = record.split("\t");
+    const [mode, _type, oid] = metadata.split(" ");
+    entries.set(path, `${mode}:${oid}`);
+  }
+  return entries;
 }

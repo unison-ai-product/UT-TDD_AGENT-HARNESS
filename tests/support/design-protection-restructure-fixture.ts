@@ -209,8 +209,13 @@ export function makeMoveFixture(
     const handEditsSha256 = sha256(handEdits);
 
     git(root, "checkout", "-b", "expected");
-    if (protectedMove) git(root, "mv", "docs/design/harness/x.md", "design/harness/x.md");
+    if (protectedMove) {
+      mkdirSync(join(root, "design", "harness"), { recursive: true });
+      git(root, "mv", "docs/design/harness/x.md", "design/harness/x.md");
+    }
+    mkdirSync(join(root, "product", "parts", "templates"), { recursive: true });
     git(root, "mv", "docs/templates/p", "product/parts/templates/prompts");
+    mkdirSync(join(root, "product", "parts", "templates", "state"), { recursive: true });
     git(root, "mv", "docs/templates/v.json", "product/parts/templates/state/vmodel.json");
     if (protectedMove)
       writeRepoFile(root, "src/a.ts", 'export const design = "design/harness/x.md";\n');
@@ -226,8 +231,14 @@ export function makeMoveFixture(
 
     git(root, "checkout", "-b", "pr");
     if (protectedMove) {
-      git(root, "mv", "docs/design/harness/x.md", "design/harness/x.md");
-      writeRepoFile(root, "src/a.ts", 'export const design = "design/harness/x.md";\n');
+      const codemodDiff = execFileSync(
+        "git",
+        ["-C", root, "diff", "--binary", original, expectedCommit],
+        { encoding: "buffer" },
+      );
+      execFileSync("git", ["-C", root, "apply", "--index"], { input: codemodDiff });
+    }
+    if (protectedMove) {
       writeRepoFile(root, "tests/t.test.ts", 'test("manual", () => {});\n');
     }
     if (options.ordinaryProtectedEdit) {
