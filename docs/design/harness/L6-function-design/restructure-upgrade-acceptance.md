@@ -41,7 +41,7 @@ issue: 2421
 2. **起点の導入**: 起点の asset を pin と照合し (不一致は exit 3、取得物の不在は exit 2)、使い捨て consumer に起点の launcher で `setup --solo` を実行する。起点の `status` と `doctor --setup-smoke` が通ることを確かめる。
 3. **記録と設定の種まき**: consumer に、(a) 追跡される記録の file (`.ut-tdd/` の runtime 以外の記録と、consumer 自身の file) を最低 1 件ずつ、(b) `.claude/settings.json` の利用者の設定 (起点が書いた hook 以外の key) を 1 件置き、前の状態として相対 path・mode・sha256 の一覧と、`active.json` と `settings.json` の bytes を保存する。
 4. **版上げ**: 同じ consumer root で、削除も clone のやり直しもせず、更新先の asset で `setup --solo` を再実行する。
-5. **更新の検査 (AC-083 (c))**: (i) `active.json` が更新先の generation を指す。(ii) 手順 3 の記録の file が全て、path・mode・sha256 まで同一である (移動表で動いた consumer の path があれば、移動先に同じ bytes がある)。(iii) `settings.json` の差分が、起点ごとに固定した許可の一覧 (canary.15 起点は差分なし、canary.14 起点は guard 登録の移行だけ) の中にあり、利用者の設定の key が残る。(iv) `status` が exit 0、`doctor --setup-smoke` が `failed=0` で `checked` が起点以上。(v) 起点の bundle の全 file が前後で byte 同一。
+5. **更新の検査 (AC-083 (c))**: (i) `active.json` が指す bundle の `bundle-manifest.json` の `identity.compiled_esm_digest` が、更新先 asset の `<tag>.consumer-runtime.json` の `generation.compiled_esm_digest` (`expectedEsm`) と一致し、かつ起点の digest と異なる。`expectedEsm` は必須で、未指定または空のときは判定が失敗する (`004-active-is-post`)。(ii) 手順 3 の記録の file が全て、path・mode・sha256 まで同一である (移動表で動いた consumer の path があれば、移動先に同じ bytes がある)。(iii) `settings.json` の差分が、起点ごとに固定した許可の一覧 (canary.15 起点は差分なし、canary.14 起点は guard 登録の移行だけ) の中にあり、利用者の設定の key が残る。(iv) `status` が exit 0、`doctor --setup-smoke` が `failed=0` で `checked` が起点以上。(v) 起点の bundle の全 file が前後で byte 同一。
 6. **rollback (AC-083 (e))**: `update rollback` の CLI が無い間は、canary.14 / canary.15 の release note の戻す手順と同じ、保存した `active.json` と `settings.json` を戻す手順で行う (`active.json` は read-only のため、消してから戻す)。CLI が入った後は、その CLI を使う経路を追加し、手順の経路と併せて確かめる (CLI の追加は本書の改訂で行う)。
 7. **rollback の検査**: (i) `active.json` が起点の generation を指す。(ii) `settings.json` が更新前と `cmp` で一致する。(iii) 手順 3 の記録の一覧が更新前と一致する。(iv) 起点の launcher で `status` が exit 0、`doctor --setup-smoke` が `failed=0` で `checked` が起点と同数。
 
@@ -70,11 +70,11 @@ issue: 2421
 
 - `checkRestructurePrecondition(sourceRoot) => PreconditionResult`: 手順 1 (P0)。`present` (本番の移動表があるか)、`remainingFrom` (tree に残る `moves[].from`)、`ok` を返す。
 - `runRestructureUpgradeAcceptance(input) => AcceptanceResult`: 手順 2〜7 を 1 起点について実行し、手順ごとの判定と終了符号を返す。
-- `judgeUpgrade(before, after) => Verdict[]` / `judgeRollback(before, after) => Verdict[]`: 手順 5・7 の判定。実 consumer から採った前後の状態 (記録の一覧、`settings.json`、`active.json` の identity、smoke の件数、起点の bundle の一覧、`HEAD`) だけを入力にし、入力を注入して否定を検査できる (L7 003〜005)。
+- `judgeUpgrade({ origin, before, after, originBundleAfter, expectedEsm }) => Verdict[]` / `judgeRollback({ before, after }) => Verdict[]`: 手順 5・7 の判定。実 consumer から採った前後の状態 (記録の一覧、`settings.json`、`active.json` の identity、smoke の件数、起点の bundle の一覧、`HEAD`) と、更新先の期待 digest `expectedEsm` (更新先 asset の `consumer-runtime.json` の `generation.compiled_esm_digest`、必須) だけを入力にし、入力を注入して否定を検査できる (L7 003〜005)。
 - `combineOrigins(results) => number`: 2 起点の結果から全体の終了符号を決める (§4)。
 
 | contract point | 条件 |
 |---|---|
-| pre | `checkRestructurePrecondition` が `ok`。作業場所が新しい空の directory。起点の asset が pin と一致 |
+| pre | `checkRestructurePrecondition` が `ok`。作業場所が新しい空の directory。起点の asset が pin と一致。`expectedEsm` が更新先 asset の `consumer-runtime.json` から読まれている |
 | post | 全判定が真のときだけ終了符号 0。判定の失敗は 1、前提の失敗は 4 |
 | invariant | 起点の bundle の bytes は版上げの前後で変わらない。実 HOME と実 consumer に書かない。取得物は照合の前に実行しない |
