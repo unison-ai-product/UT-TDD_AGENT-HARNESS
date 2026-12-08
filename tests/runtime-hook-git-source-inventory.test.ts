@@ -1,12 +1,16 @@
 import { resolve } from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
+import sourceProfile from "./fixtures/hook-git-source-profile.json" with { type: "json" };
 import { extractHookGitInvocations, readHookGitEntries } from "./support/hook-git-entry-closure.ts";
 import {
   compareHookGitExemptions,
   type HookGitFileExemption,
-  hookGitFileExemptions,
+  hookGitReasonedExemptions,
 } from "./support/hook-git-file-exemptions.ts";
 import {
+  checkHookGitDerivedCount,
+  type DerivedHookGitExemptions,
+  deriveHookGitFileExemptions,
   type GitSiteExemption,
   hookReadOnlyGitPath,
   inspectHookGitInventory,
@@ -71,6 +75,7 @@ describe("hook Git launch inventory", () => {
     exemptionCount: 0,
     processExecPathCount: 0,
   };
+  let derived: DerivedHookGitExemptions = { exemptions: [], directGitSites: 0, findings: [] };
 
   beforeAll(() => {
     const root = workspaceRead({
@@ -79,12 +84,15 @@ describe("hook Git launch inventory", () => {
       reason: "Inspect hook entries extracted from the committed Claude settings.",
     });
     entries = readHookGitEntries(root);
-    inventory = inspectHookGitInventory(root, entries, undefined, [], hookGitFileExemptions);
+    derived = deriveHookGitFileExemptions(root, entries, undefined, hookGitReasonedExemptions);
+    inventory = inspectHookGitInventory(root, entries, undefined, [], derived.exemptions);
   }, 60_000);
 
   it("derives the actual hook entry set and leaves no unused exemptions", () => {
     expect(entries.length).toBeGreaterThan(0);
-    expect(inventory.exemptionCount).toBe(hookGitFileExemptions.length);
+    expect(inventory.exemptionCount).toBe(derived.exemptions.length);
+    expect(derived.findings).toEqual([]);
+    expect(checkHookGitDerivedCount(derived, sourceProfile.unobservedDirectGitSites)).toEqual([]);
     expect(
       inventory.findings.filter((finding) =>
         ["unused site exemption", "unused file exemption"].includes(finding.reason),

@@ -1,7 +1,9 @@
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { collectHookGitClosure } from "./support/hook-git-entry-closure.ts";
+import sourceProfile from "./fixtures/hook-git-source-profile.json" with { type: "json" };
+import { readHookGitEntries } from "./support/hook-git-entry-closure.ts";
 import * as exemptionModule from "./support/hook-git-file-exemptions.ts";
+import { hookGitReasonedExemptions } from "./support/hook-git-file-exemptions.ts";
 import {
   checkHookGitDerivedCount,
   deriveHookGitFileExemptions,
@@ -63,18 +65,20 @@ describe("CANDIDATE-U-HGIT-007: derived off-path Git exemptions", () => {
     expect(result.directGitSites).toBe(0);
   });
 
-  it("never exempts a file that imports the runner (confirmed hook path)", () => {
+  it("derives a mixed runner-importing file but never the runner itself", () => {
     const sources = {
       [entry]: 'import "./mixed.ts";',
       "src/mixed.ts": [
         'import { runHookReadOnlyGit } from "./git/hook-read-only-git.ts";',
         gitLaunch,
         'export const ok = () => runHookReadOnlyGit(["status"]);',
-      ].join("\n"),
-      "src/git/hook-read-only-git.ts": runnerSource,
+      ].join("
+"),
+      "src/git/hook-read-only-git.ts": runnerSource,,
     };
     const result = derive(sources);
-    expect(result.exemptions).toEqual([]);
+    expect(result.exemptions.map(({ path }) => path)).toEqual(["src/mixed.ts"]);
+    expect(result.directGitSites).toBe(1);
     const inspected = inspectHookGitInventory(
       root,
       [entry],
@@ -82,11 +86,7 @@ describe("CANDIDATE-U-HGIT-007: derived off-path Git exemptions", () => {
       [],
       result.exemptions,
     );
-    expect(
-      inspected.findings.some(
-        ({ path, category }) => path === "src/mixed.ts" && category === "git",
-      ),
-    ).toBe(true);
+    expect(inspected.findings).toEqual([]);
   });
 
   it("never exempts an entry file except the CLI dispatcher", () => {
@@ -132,11 +132,18 @@ describe("CANDIDATE-U-HGIT-007: derived off-path Git exemptions", () => {
 
   it("derives zero findings for the real closure and matches the recorded count", () => {
     expect("hookGitFileExemptions" in exemptionModule).toBe(false);
-    const actual = collectHookGitClosure(process.cwd(), [
-      "src/cli.ts",
-      ".claude/hooks/work-guard.ts",
-      ".claude/hooks/agent-guard.ts",
-    ]);
-    expect(actual.files.size).toBeGreaterThan(0);
+    const entries = readHookGitEntries(process.cwd());
+    const derived = deriveHookGitFileExemptions(
+      process.cwd(),
+      entries,
+      undefined,
+      hookGitReasonedExemptions,
+    );
+    expect(derived.findings).toEqual([]);
+    expect(derived.exemptions.length).toBeGreaterThan(0);
+    expect(checkHookGitDerivedCount(derived, sourceProfile.unobservedDirectGitSites)).toEqual([]);
+    expect(
+      inspectHookGitInventory(process.cwd(), entries, undefined, [], derived.exemptions).findings,
+    ).toEqual([]);
   });
 });

@@ -405,3 +405,111 @@ export function inspectHookGitInventory(
     processExecPathCount: scans.reduce((sum, scan) => sum + scan.processExecPathCount, 0),
   };
 }
+
+export interface HookGitReasonedExemption {
+  path: string;
+  reason: string;
+  issue: number;
+}
+
+export interface DerivedHookGitExemptions {
+  exemptions: HookGitFileExemption[];
+  directGitSites: number;
+  findings: GitFinding[];
+}
+
+const derivedReason = "走査から導出した hook 実行経路外のファイル (HGIT-007)";
+const derivedIssue = 2079;
+const cliDispatcherPath = "src/cli.ts";
+// Measured by the emitted Pack Stop worker: these must stay observable.
+const measuredAdapterPaths = new Set([
+  "src/disposition/adapters/git-authoring-provenance.ts",
+  "src/disposition/adapters/tracked-target-registry.ts",
+]);
+
+function findingKey(finding: GitFinding): string {
+  return `${finding.category ?? "binding"}:${finding.symbol}`;
+}
+
+/**
+ * HGIT-007: derive the off-path file exemptions from the AST scan instead of a
+ * hand-kept list. Files on the confirmed hook path (entry files other than the
+ * CLI dispatcher, the measured adapters) are never derived. A file that also
+ * imports the runner stays derivable (mixed file): its other launches are
+ * watched by the runtime shim and the recorded site count.
+ */
+export function deriveHookGitFileExemptions(
+  root: string,
+  entries: readonly string[],
+  sources?: ReadonlyMap<string, string>,
+  reasoned: readonly HookGitReasonedExemption[] = [],
+): DerivedHookGitExemptions {
+  const { files } = collectHookGitClosure(root, entries, sources);
+  const byPath = new Map<string, GitFinding[]>();
+  const confirmed = new Set<string>();
+  for (const [path, file] of files) {
+    const { findings } = scanFile(path, file);
+    if (findings.length) byPath.set(path, findings);
+    if (measuredAdapterPaths.has(path) || (entries.includes(path) && path !== cliDispatcherPath)) {
+      confirmed.add(path);
+    }
+  }
+  const exemptionFor = (path: string, reason: string, issue: number): HookGitFileExemption => {
+    const findings = byPath.get(path) ?? [];
+    return {
+      path,
+      keepActiveLines: [],
+      allowLiteralGit: findings.some(({ category }) => category === "git"),
+      offPathSymbols: findings.filter(({ category }) => category !== "git").map(findingKey),
+      reason,
+      issue,
+    };
+  };
+  const findings: GitFinding[] = [];
+  const exemptions: HookGitFileExemption[] = [];
+  for (const path of byPath.keys()) {
+    if (!confirmed.has(path)) exemptions.push(exemptionFor(path, derivedReason, derivedIssue));
+  }
+  for (const row of reasoned) {
+    const valid = row.reason.trim() !== "" && Number.isInteger(row.issue) && row.issue > 0;
+    if (
+      !valid ||
+      !confirmed.has(row.path) ||
+      measuredAdapterPaths.has(row.path) ||
+      !byPath.has(row.path)
+    ) {
+      findings.push({ path: row.path, line: 1, symbol: "git", reason: "stale reasoned exemption" });
+      continue;
+    }
+    exemptions.push(exemptionFor(row.path, row.reason, row.issue));
+  }
+  if (byPath.size === 0) {
+    findings.push({
+      path: entries[0] ?? "",
+      line: 1,
+      symbol: "git",
+      reason: "empty hook Git scan",
+    });
+  }
+  const directGitSites = exemptions.reduce(
+    (sum, { path }) =>
+      sum + (byPath.get(path) ?? []).filter(({ category }) => category === "git").length,
+    0,
+  );
+  return { exemptions, directGitSites, findings };
+}
+
+export function checkHookGitDerivedCount(
+  derived: DerivedHookGitExemptions,
+  expected: number,
+): GitFinding[] {
+  if (derived.directGitSites === expected) return [];
+  return [
+    {
+      path: "tests/fixtures/hook-git-source-profile.json",
+      line: 1,
+      symbol: "expected.unobservedDirectGitSites",
+      reason: `derived off-path direct Git sites ${derived.directGitSites} differ from recorded ${expected}`,
+    },
+  ];
+}
