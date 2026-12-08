@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
-import { readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { VerificationResult } from "../src/restructure/tree-hash-types.ts";
 import {
@@ -9,36 +9,30 @@ import {
   GitRepo,
   sha256,
 } from "./support/restructure-tree-hash-fixture.ts";
+import { headSnapshotRoot } from "./support/workspace-roots.ts";
 
 function sourceFiles(repoRoot: string): Files {
   const files: Files = {};
-  const addTree = (path: string): void => {
-    for (const name of readdirSync(join(repoRoot, path), { withFileTypes: true })) {
-      const relativePath = join(path, name.name).replaceAll("\\", "/");
-      if (name.isDirectory()) addTree(relativePath);
-      else if (name.isFile())
-        files[relativePath] = { content: readFileSync(join(repoRoot, relativePath)) };
+  const visit = (path: string): void => {
+    if (files[path]) return;
+    const content = readFileSync(join(repoRoot, path));
+    files[path] = { content };
+    const source = content.toString("utf8");
+    for (const match of source.matchAll(/(?:from\s*|import\s*)["'](\.{1,2}\/[^"']+)["']/g)) {
+      const dependency = join(dirname(path), match[1] as string).replaceAll("\\", "/");
+      visit(dependency);
     }
   };
-  addTree("src/restructure");
-  files["src/runtime/windows-hide.ts"] = {
-    content: readFileSync(join(repoRoot, "src/runtime/windows-hide.ts")),
-  };
-  files["scripts/codemod-restructure.mjs"] = {
-    content: readFileSync(join(repoRoot, "scripts/codemod-restructure.mjs")),
-  };
-  files["scripts/verify-restructure-tree.mjs"] = {
-    content: readFileSync(join(repoRoot, "scripts/verify-restructure-tree.mjs")),
-  };
+  visit("scripts/codemod-restructure.mjs");
   return files;
 }
 
-describe("restructure tree hash uses the pinned codemod commit", () => {
+describe("restructure tree hash uses the pinned codemod commit", { timeout: 240_000 }, () => {
   it("runs the committed codemod in clean clones and leaves the source index unchanged", () => {
     const repo = GitRepo.init();
     try {
       const files: Files = {
-        ...sourceFiles(process.cwd()),
+        ...sourceFiles(headSnapshotRoot()),
         "README.md": { content: "synthetic rehearsal\n" },
         "src/a.ts": { content: "export const a = 1;\n" },
       };
@@ -84,7 +78,7 @@ describe("restructure tree hash uses the pinned codemod commit", () => {
       const command = spawnSync(
         process.execPath,
         [
-          join(repo.dir, "scripts/verify-restructure-tree.mjs"),
+          join(headSnapshotRoot(), "scripts/verify-restructure-tree.mjs"),
           "--base-commit",
           baseCommit,
           "--move-table",

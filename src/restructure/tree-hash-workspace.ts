@@ -110,6 +110,10 @@ export function runPinnedCodemod(
     GIT_CONFIG_VALUE_0: "false",
     GIT_CONFIG_KEY_1: "core.safecrlf",
     GIT_CONFIG_VALUE_1: "false",
+    GIT_AUTHOR_NAME: "ut-tdd tree verification",
+    GIT_AUTHOR_EMAIL: "ut-tdd-tree-verification@invalid",
+    GIT_COMMITTER_NAME: "ut-tdd tree verification",
+    GIT_COMMITTER_EMAIL: "ut-tdd-tree-verification@invalid",
   };
   const child = spawnSync(process.execPath, args, {
     cwd: run.checkoutPath,
