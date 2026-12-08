@@ -374,14 +374,9 @@ describe("snapshot runner lock: process identity port (design §14 step 4)", () 
 
         const systemRoot = process.env.SystemRoot;
         if (!systemRoot) throw new Error("SystemRoot is not set");
-        const powershell = join(
-          systemRoot,
-          "System32",
-          "WindowsPowerShell",
-          "v1.0",
-          "powershell.exe",
-        );
         let injectedStartTimeFailure = false;
+        let cimToken: string | undefined;
+        let injectedStatus: number | null | undefined;
         const injectedObserver = observeWindowsIdentity(
           process.pid,
           systemRoot,
@@ -394,26 +389,29 @@ describe("snapshot runner lock: process identity port (design §14 step 4)", () 
               "$utc = $p.StartTime.ToUniversalTime()",
               "throw [ArgumentException]::new('injected StartTime')",
             );
+            const cimQuery =
+              `$cim = Get-CimInstance Win32_Process -Filter 'ProcessId=${process.pid}' -ErrorAction Stop; ` +
+              "Write-Output ('CIM:' + $cim.CreationDate.ToUniversalTime().ToString(" +
+              "'o', [Globalization.CultureInfo]::InvariantCulture)); ";
+            injectedArgs[3] = cimQuery + injectedArgs[3];
             injectedStartTimeFailure = true;
             const result = spawnSync(executable, injectedArgs, options);
-            return { error: result.error ?? null, status: result.status, stdout: result.stdout };
+            injectedStatus = result.status;
+            const output = String(result.stdout ?? "");
+            const lines = output.split(/\r?\n/);
+            const cimLines = lines.filter((line) => line.startsWith("CIM:"));
+            if (cimLines.length === 1) cimToken = cimLines[0]?.slice("CIM:".length);
+            const remainingOutput = output.replace(/^CIM:[^\r\n]*(?:\r?\n|$)/m, "");
+            return { error: result.error ?? null, status: result.status, stdout: remainingOutput };
           },
         );
         expect(injectedStartTimeFailure).toBe(true);
+        expect(injectedStatus).toBe(1);
         expect(injectedObserver).toBe("query_failed");
         expect(classifySnapshotLockClaim(claim("T1"), true, injectedObserver)).toBe("live");
-
-        const query =
-          `$p = Get-CimInstance Win32_Process -Filter 'ProcessId=${process.pid}' -ErrorAction Stop; ` +
-          "$p.CreationDate.ToUniversalTime().ToString('o', [Globalization.CultureInfo]::InvariantCulture)";
-        const cim = spawnSync(powershell, ["-NoProfile", "-NonInteractive", "-Command", query], {
-          encoding: "utf8",
-          timeout: 15_000,
-          windowsHide: true,
-        });
-        expect(cim.error).toBeUndefined();
-        expect(cim.status).toBe(0);
-        expect(first.startToken).toBe(`win32:${cim.stdout.trim()}`);
+        expect(cimToken).toMatch(/^\d{4}-\d{2}-\d{2}T.*Z$/);
+        expect(first.startToken).toBe(`win32:${cimToken}`);
+        expect(second?.startToken).toBe(`win32:${cimToken}`);
       } finally {
         if (previousPath === undefined) delete process.env.PATH;
         else process.env.PATH = previousPath;
