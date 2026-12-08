@@ -3,8 +3,7 @@ import { loadPlacement, type MoveTable, moveTable } from "./support/placement-gu
 
 /*
  * Contract-first Red (Issue #2339, L6 placement-guard §4, L7 CANDIDATE-U-PLACEGUARD-017..024).
- * The subject module is intentionally absent in this slice. A module-resolution failure inside
- * it.fails keeps the contract PR green but is NOT evidence that any individual guard is Red.
+ * Green (Issue #2339): the subject module now exists and these cases run as plain `it`.
  */
 
 const fsCalls = vi.hoisted(() => ({ count: 0 }));
@@ -68,7 +67,7 @@ const run = (
   });
 
 describe("old path absence (d)", () => {
-  it.fails("U-PLACEGUARD-017: a moved file's old path must be absent", async () => {
+  it("U-PLACEGUARD-017: a moved file's old path must be absent", async () => {
     const api = await load();
     expect(run(api, CLEAN).absentFailures).toEqual([]);
     const r = run(api, { ...CLEAN, "tools/a.sh": "#!/bin/sh\n" });
@@ -76,7 +75,7 @@ describe("old path absence (d)", () => {
     expect(r.absentFailures).toEqual([{ from: "tools/a.sh", kind: "file" }]);
   });
 
-  it.fails("U-PLACEGUARD-018: a moved dir has no tracked file left (no prefix false positive)", async () => {
+  it("U-PLACEGUARD-018: a moved dir has no tracked file left (no prefix false positive)", async () => {
     const api = await load();
     expect(run(api, { ...CLEAN, "lib2/y.ts": "", "library/y.ts": "" }).absentFailures).toEqual([]);
     const r = run(api, { ...CLEAN, "lib/old/y.ts": "" });
@@ -84,14 +83,14 @@ describe("old path absence (d)", () => {
     expect(r.absentFailures).toEqual([{ from: "lib", kind: "dir" }]);
   });
 
-  it.fails("U-PLACEGUARD-019: no reference to the old path remains", async () => {
+  it("U-PLACEGUARD-019: no reference to the old path remains", async () => {
     const api = await load();
     const r = run(api, CLEAN);
     expect(r.ok).toBe(true);
     expect(r.referenceFailures).toEqual([]);
   });
 
-  it.fails("U-PLACEGUARD-020: occurrences are matched at path boundaries", async () => {
+  it("U-PLACEGUARD-020: occurrences are matched at path boundaries", async () => {
     const api = await load();
     const files = {
       ...CLEAN,
@@ -115,7 +114,7 @@ describe("old path absence (d)", () => {
     expect(r.ok).toBe(false);
   });
 
-  it.fails("U-PLACEGUARD-020b: a standalone old path counts, in its own fixture file", async () => {
+  it("U-PLACEGUARD-020b: a standalone old path counts, in its own fixture file", async () => {
     const api = await load();
     const only = { ...CLEAN, "h.ts": 'join(root, "lib");\nlib\n' };
     const r = run(api, only);
@@ -124,7 +123,7 @@ describe("old path absence (d)", () => {
     expect(r.ok).toBe(false);
   });
 
-  it.fails("U-PLACEGUARD-021: exclusions come only from the caller", async () => {
+  it("U-PLACEGUARD-021: exclusions come only from the caller", async () => {
     const api = await load();
     const files = { ...CLEAN, "docs/archive/a.md": "old lib/x\n", "docs/b2.md": "old lib/x\n" };
     const withExcl = run(api, files, { excluded: ["docs/archive/"] });
@@ -144,7 +143,7 @@ describe("old path absence (d)", () => {
     expect(() => api.checkOldPathsAbsent(withoutExcluded as CheckInput)).toThrow();
   });
 
-  it.fails("U-PLACEGUARD-022: keep matches only on both path and text", async () => {
+  it("U-PLACEGUARD-022: keep matches only on both path and text", async () => {
     const api = await load();
     const files = { ...CLEAN, "docs/design/x.md": "lib/x", "docs/design/y.md": "lib/x" };
     const keep = [
@@ -156,7 +155,7 @@ describe("old path absence (d)", () => {
     expect(r.referenceFailures.map((f) => f.path)).toEqual(["docs/design/y.md"]);
   });
 
-  it.fails("U-PLACEGUARD-023: an occurrence inside the move target is not a leftover", async () => {
+  it("U-PLACEGUARD-023: an occurrence inside the move target is not a leftover", async () => {
     const api = await load();
     const table = moveTable([{ from: "src/a", to: "product/engine/src/a", kind: "dir" }]);
     const files = {
@@ -167,7 +166,7 @@ describe("old path absence (d)", () => {
     expect(r.referenceFailures.map((f) => f.path)).toEqual(["docs/y.md"]);
   });
 
-  it.fails("U-PLACEGUARD-024: completes via the port alone while fs and git execution fail", async () => {
+  it("U-PLACEGUARD-024: completes via the port alone while fs and git execution fail", async () => {
     const api = await load();
     fsCalls.count = 0;
     const r = run(api, { ...CLEAN, "bin.dat": null });
