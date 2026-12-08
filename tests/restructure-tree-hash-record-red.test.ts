@@ -1,5 +1,5 @@
 import { describe } from "vitest";
-import { redWithPreparationPair } from "./support/red-pair.ts";
+import { greenOracle, redWithPreparationPair } from "./support/red-pair.ts";
 import {
   api,
   canonicalJson,
@@ -46,10 +46,12 @@ function build(
   over: Record<string, unknown> = {},
 ): TreeHashOutcome {
   const linux = fakeRun(s);
-  const win = fakeRun(s, { env: { os: "win32", autocrlf: "true" } });
+  const result = (over.result as Record<string, unknown> | undefined) ?? linux.result;
+  const linuxForResult = fakeRun(s, { result });
+  const win = fakeRun(s, { result, env: { os: "win32", autocrlf: "true" } });
   return api(t).buildVerificationRecord({
-    result: linux.result,
-    environments: [linux.environment, win.environment],
+    result,
+    environments: [linuxForResult.environment, win.environment],
     independentChecks: ALL_PASS,
     rpChecks: RP_PASS,
     ...over,
@@ -57,7 +59,7 @@ function build(
 }
 
 describe("restructure tree hash: claim scope and record (Red)", () => {
-  redWithPreparationPair("CANDIDATE-U-RTREEHASH-040: a tree match alone is not success", (t) => {
+  greenOracle("CANDIDATE-U-RTREEHASH-040: a tree match alone is not success", (t) => {
     withScenario((s) => {
       t.expect(build(t, s).record.verdict).toBe("success");
       t.expect(
@@ -69,7 +71,7 @@ describe("restructure tree hash: claim scope and record (Red)", () => {
     });
   });
 
-  redWithPreparationPair(
+  greenOracle(
     "CANDIDATE-U-RTREEHASH-041: a scan leak (stale reference both sides) is a failure although the tree matches",
     (t) => {
       withScenario(
@@ -107,7 +109,7 @@ describe("restructure tree hash: claim scope and record (Red)", () => {
     },
   );
 
-  redWithPreparationPair(
+  greenOracle(
     "CANDIDATE-U-RTREEHASH-042: success needs every one of RP 1-4, checks 1-7, 2 envs, rerun diff 0, clean status",
     (t) => {
       withScenario((s) => {
@@ -129,10 +131,12 @@ describe("restructure tree hash: claim scope and record (Red)", () => {
           build(t, s, { environments: [linux.environment] }).record.verdict,
           "single environment",
         ).not.toBe("success");
-        const rerun = fakeRun(s, { result: { rerun_diff: 1 } });
-        t.expect(build(t, s, { result: rerun.result }).record.verdict, "rerun_diff 1").not.toBe(
-          "success",
-        );
+        const rerun = fakeRun(s, {
+          result: { rerun_expected_tree: "f".repeat(40), rerun_diff: 1 },
+        });
+        const rerunOut = build(t, s, { result: rerun.result });
+        t.expect(rerunOut.exit, "consistent different-hash rerun is recorded").toBe(0);
+        t.expect(rerunOut.record?.verdict, "rerun_diff 1").toBe("failure");
         const inconsistentRerun = fakeRun(s, {
           result: { rerun_expected_tree: "f".repeat(40), rerun_diff: 0 },
         });
@@ -156,7 +160,7 @@ describe("restructure tree hash: claim scope and record (Red)", () => {
     },
   );
 
-  redWithPreparationPair(
+  greenOracle(
     "CANDIDATE-U-RTREEHASH-043: the record has the L6 section 8 shape, canonical bytes, and a matching result_sha256",
     (t) => {
       withScenario((s) => {

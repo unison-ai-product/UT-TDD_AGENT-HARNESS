@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { hostname, tmpdir } from "node:os";
 import { describe } from "vitest";
 import type { TestCodemodPort } from "../src/restructure/tree-hash-types.ts";
-import { redWithPreparationPair } from "./support/red-pair.ts";
+import { greenOracle, redWithPreparationPair } from "./support/red-pair.ts";
 import {
   api,
   applyMoves,
@@ -48,7 +48,7 @@ describe("restructure tree hash: determinism (Red)", () => {
     },
   );
 
-  redWithPreparationPair(
+  greenOracle(
     "CANDIDATE-U-RTREEHASH-021: a dirty checkout is checkout_dirty (exit 2), never success",
     (t) => {
       withScenario((s) => {
@@ -141,16 +141,13 @@ describe("restructure tree hash: determinism (Red)", () => {
     },
   );
 
-  redWithPreparationPair(
-    "CANDIDATE-U-RTREEHASH-025: a single environment is partial, never success",
-    (t) => {
-      withScenario((s) => {
-        const out = api(t).verifyDeterminism({ runs: [fakeRun(s)] });
-        t.expect(out.verdict).toBe("partial");
-        t.expect(out.verdict).not.toBe("success");
-      });
-    },
-  );
+  greenOracle("CANDIDATE-U-RTREEHASH-025: a single environment is partial, never success", (t) => {
+    withScenario((s) => {
+      const out = api(t).verifyDeterminism({ runs: [fakeRun(s)] });
+      t.expect(out.verdict).toBe("partial");
+      t.expect(out.verdict).not.toBe("success");
+    });
+  });
 
   redWithPreparationPair(
     "CANDIDATE-U-RTREEHASH-026: environment values live only in environments, never in result",
