@@ -192,6 +192,103 @@ describe("issue #2344 restructure move fixture Red candidates", () => {
       removeTestTree(fixture.root);
     }
   });
+
+  it.fails("CANDIDATE-U-DPROT-042(a): codemod の明示的失敗は fail-close", async () => {
+    const fixture = makeMoveFixture({ ordinaryProtectedEdit: true });
+    const requests: unknown[] = [];
+    try {
+      const result = await evaluateMoveFixture(fixture, fixture.head, requests, {
+        codemodResult: { ok: false, exitCode: 3, stopReasons: ["unresolved"] },
+      });
+      expect(result).toMatchObject({
+        ok: false,
+        classification: "implementation",
+        violations: expect.arrayContaining([
+          expect.objectContaining({ code: "protected-modified", path: "docs/design/harness/x.md" }),
+        ]),
+        restructure: {
+          evaluated: true,
+          reasons: [expect.objectContaining({ code: "restructure-codemod-failed" })],
+        },
+      });
+      const failure = result.restructure?.reasons.find(
+        (reason) => reason.code === "restructure-codemod-failed",
+      );
+      expect(failure?.detail).toMatch(/3.*unresolved|unresolved.*3/);
+      expect(requests).toHaveLength(1);
+    } finally {
+      removeTestTree(fixture.root);
+    }
+  });
+
+  it.fails("CANDIDATE-U-DPROT-042(c): 成功 port に tree oid が無ければ fail-close", async () => {
+    const fixture = makeMoveFixture({ ordinaryProtectedEdit: true });
+    const requests: unknown[] = [];
+    try {
+      const result = await evaluateMoveFixture(fixture, fixture.head, requests, {
+        codemodResult: { ok: true, report: fixture.report } as never,
+      });
+      expect(result).toMatchObject({
+        ok: false,
+        classification: "implementation",
+        violations: expect.arrayContaining([
+          expect.objectContaining({ code: "protected-modified", path: "docs/design/harness/x.md" }),
+        ]),
+        restructure: {
+          evaluated: true,
+          reasons: [expect.objectContaining({ code: "restructure-codemod-failed" })],
+        },
+      });
+      expect(requests).toHaveLength(1);
+    } finally {
+      removeTestTree(fixture.root);
+    }
+  });
+
+  it.fails.each([
+    ["042(d)", "moveTablePath", "restructure-table-missing"],
+    ["042(e)", "handEditsPath", "restructure-hand-edits-missing"],
+    ["042(f)", "base_commit", "restructure-input-missing"],
+  ])("CANDIDATE-U-DPROT-%s: missing pinned input blocks before codemod", async (candidate, missing, reason) => {
+    expect(candidate).toMatch(/^042\([def]\)$/);
+    const fixture = makeMoveFixture({
+      ordinaryProtectedEdit: true,
+      missingMoveTable: missing === "moveTablePath",
+      missingHandEdits: missing === "handEditsPath",
+      missingBaseCommit: missing === "base_commit",
+    });
+    const requests: unknown[] = [];
+    try {
+      if (missing === "moveTablePath")
+        expect(() =>
+          git(fixture.root, "cat-file", "-e", `${fixture.base}:${fixture.moveTablePath}`),
+        ).toThrow();
+      if (missing === "handEditsPath")
+        expect(() =>
+          git(fixture.root, "cat-file", "-e", `${fixture.base}:${fixture.handEditsPath}`),
+        ).toThrow();
+      if (missing === "base_commit") {
+        const table = JSON.parse(
+          git(fixture.root, "show", `${fixture.base}:${fixture.moveTablePath}`),
+        ) as { base_commit: string };
+        expect(() =>
+          git(fixture.root, "cat-file", "-e", `${table.base_commit}^{commit}`),
+        ).toThrow();
+      }
+      const result = await evaluateMoveFixture(fixture, fixture.head, requests);
+      expect(result).toMatchObject({
+        ok: false,
+        classification: "implementation",
+        violations: expect.arrayContaining([
+          expect.objectContaining({ code: "protected-modified", path: "docs/design/harness/x.md" }),
+        ]),
+        restructure: { evaluated: true, reasons: [expect.objectContaining({ code: reason })] },
+      });
+      expect(requests).toEqual([]);
+    } finally {
+      removeTestTree(fixture.root);
+    }
+  });
 });
 
 async function expectPoisonedInput(

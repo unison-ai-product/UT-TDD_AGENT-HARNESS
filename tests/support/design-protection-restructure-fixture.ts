@@ -3,8 +3,6 @@ import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import * as designProtection from "../../src/github/design-protection.ts";
-import { type GitCommandPort, SystemGitCommandPort } from "../../src/github/git-diff.ts";
 import type { ReferenceCodemodReport } from "../../src/restructure/reference-codemod.ts";
 import { gitTextRaw as git } from "./git.ts";
 import { removeTestTree } from "./temp-tree.ts";
@@ -54,19 +52,9 @@ export interface RestructureCodemodPort {
     | { ok: true; treeOid: string; report: unknown }
     | { ok: false; exitCode: number; stopReasons: string[] };
 }
-interface GateApi {
-  checkDesignProtection(input: {
-    baseRef: string;
-    headRef: string;
-    git: GitCommandPort;
-    pin?: RestructureMovePin | null;
-    codemod?: RestructureCodemodPort;
-  }): CheckResult;
-}
+export { loadGate } from "./design-protection-restructure-gate.ts";
+
 const encoder = new TextEncoder();
-export async function loadGate(): Promise<GateApi> {
-  return designProtection as unknown as GateApi;
-}
 function nul(...fields: string[]): Uint8Array {
   return encoder.encode(fields.length === 0 ? "" : `${fields.join("\0")}\0`);
 }
@@ -175,6 +163,9 @@ export function makeMoveFixture(
     modifyGateModule?: boolean;
     modifyPackageLock?: boolean;
     secondManualEdit?: boolean;
+    missingMoveTable?: boolean;
+    missingHandEdits?: boolean;
+    missingBaseCommit?: boolean;
   } = {},
 ): MoveFixture {
   const root = mkdtempSync(join(tmpdir(), "ut-tdd-dprot-move-"));
@@ -236,7 +227,15 @@ export function makeMoveFixture(
       },
     ];
     moves.sort((left, right) => left.from.localeCompare(right.from));
-    const moveTable = `${JSON.stringify({ schema_version: 1, base_commit: original, moves }, null, 2)}\n`;
+    const moveTable = `${JSON.stringify(
+      {
+        schema_version: 1,
+        base_commit: options.missingBaseCommit ? "f".repeat(40) : original,
+        moves,
+      },
+      null,
+      2,
+    )}\n`;
     const moveTableSha256 = sha256(moveTable);
     const handEditFiles = [
       ...(protectedMove ? [{ path: "tests/t.test.ts", reason: "fixture manual edit" }] : []),
@@ -303,12 +302,13 @@ export function makeMoveFixture(
     const expectedTree = git(root, "rev-parse", `${expectedCommit}^{tree}`).trim();
 
     git(root, "checkout", "-b", "base", original);
-    writeRepoFile(
-      root,
-      moveTablePath,
-      options.appendNewlineToBaseMoveTable ? `${moveTable}\n` : moveTable,
-    );
-    writeRepoFile(root, handEditsPath, handEdits);
+    if (!options.missingMoveTable)
+      writeRepoFile(
+        root,
+        moveTablePath,
+        options.appendNewlineToBaseMoveTable ? `${moveTable}\n` : moveTable,
+      );
+    if (!options.missingHandEdits) writeRepoFile(root, handEditsPath, handEdits);
     writeRepoFile(root, codemodEntryPath, 'import "./fixture-codemod-lib.mjs";\n');
     writeRepoFile(root, helperPath, "export const fixture = true;\n");
     const protectedBlob = git(root, "rev-parse", `${original}:docs/design/harness/x.md`).trim();
@@ -452,33 +452,7 @@ export function fixturePinFrom(fixture: MoveFixture): RestructureMovePin {
   };
 }
 
-export function fixtureCodemod(
-  fixture: MoveFixture,
-  requests: unknown[] = [],
-  report = fixture.report,
-): RestructureCodemodPort {
-  return {
-    buildExpectedTree: (request) => {
-      requests.push(request);
-      return { ok: true, treeOid: fixture.expectedTree, report };
-    },
-  };
-}
-
-export async function evaluateMoveFixture(
-  fixture: MoveFixture,
-  headRef = fixture.head,
-  requests: unknown[] = [],
-  overrides: { pin?: RestructureMovePin; report?: ReferenceCodemodReport } = {},
-): Promise<CheckResult> {
-  return (await loadGate()).checkDesignProtection({
-    baseRef: fixture.base,
-    headRef,
-    git: new SystemGitCommandPort(fixture.root),
-    pin: overrides.pin ?? fixturePinFrom(fixture),
-    codemod: fixtureCodemod(fixture, requests, overrides.report),
-  });
-}
+export { evaluateMoveFixture, fixtureCodemod } from "./design-protection-restructure-evaluate.ts";
 
 export function makeMetadataOnlyCommit(fixture: MoveFixture): string {
   const tree = git(fixture.root, "rev-parse", `${fixture.head}^{tree}`).trim();
