@@ -13,6 +13,14 @@ import {
   writeFileSync,
 } from "node:fs";
 import { dirname } from "node:path";
+import { fsyncDirectory } from "../shared/fs.ts";
+
+export {
+  type DirectoryFsyncDeps,
+  fsyncDirectory,
+  fsyncRenamedFile,
+  WIN32_TOLERATED_DIRECTORY_FSYNC_CODES,
+} from "../shared/fs.ts";
 
 export type PointerSnapshot = { readonly bytes: Buffer; readonly mode: number } | null;
 
@@ -45,19 +53,6 @@ export function samePointer(left: PointerSnapshot, right: PointerSnapshot): bool
 
 function assertPointer(path: string, expected: PointerSnapshot): void {
   if (!samePointer(readPointer(path), expected)) throw new Error("consumer_runtime_indeterminate");
-}
-
-export function fsyncDirectory(path: string): void {
-  let fd: number | undefined;
-  try {
-    fd = openSync(path, "r");
-    fsyncSync(fd);
-  } catch (error) {
-    // Windows can reject a directory handle for flushing. Preserve other I/O failures.
-    if (process.platform !== "win32" || errorCode(error) !== "EPERM") throw error;
-  } finally {
-    if (fd !== undefined) closeSync(fd);
-  }
 }
 
 export function createRuntimeDirectories(path: string, owned: string[]): void {
@@ -111,7 +106,10 @@ function restorePriorPointerMode(
 }
 
 /** Swap one pointer while the caller holds the runtime lock. */
-export function publishActivePointer(input: PointerPublication): void {
+export function publishActivePointer(
+  input: PointerPublication,
+  platform: NodeJS.Platform = process.platform,
+): void {
   const { pointerPath, tempPath, prior } = input;
   let published = false;
   let ownedTemp = false;
@@ -135,7 +133,7 @@ export function publishActivePointer(input: PointerPublication): void {
       published = true;
       // The write-capable handle still refers to the new pointer across the rename.
       fsyncSync(fd);
-      fsyncDirectory(dirname(pointerPath));
+      fsyncDirectory(dirname(pointerPath), { platform }, "publish");
     } finally {
       closeSync(fd);
     }

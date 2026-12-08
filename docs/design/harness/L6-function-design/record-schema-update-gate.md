@@ -11,7 +11,7 @@ created: 2026-12-04
 issue: 481
 ---
 
-> **L6 contract marker**: `RECORD_ROOTS`、`collectRecordInventory(input, fs)`、`readRecordSchemaSnapshot(input, fs)`、`publishRecordSchemaSnapshot(snapshot, fs)`、`checkRecordSchemaBeforeSwitch(input, gate)`、`buildRollbackGateInput(input)` は unit-test-granularity contract である (未実装の目標契約。実装は本書の凍結後)。置き場は `src/records/record-inventory.ts` (列挙と snapshot の adapter) と、`src/setup/consumer-node-runtime.ts` の install の port 列への 1 か所の差し込み。判定そのものは `record-schema-compat.md` の `startUpgrade` / `startRollback` を呼ぶだけで、本書は二重に定義しない。oracle は `docs/test-design/harness/L7-record-schema-update-gate-test-design.md` の候補 ID `CANDIDATE-U-RSUPG-001`〜 が固定する。
+> **L6 contract marker**: `RECORD_ROOTS`、`collectRecordInventory(input, fs)`、`readRecordSchemaSnapshot(input, fs)`、`publishRecordSchemaSnapshot(snapshot, fs)`、`checkRecordSchemaBeforeSwitch(input, gate)`、`buildRollbackGateInput(input)` は unit-test-granularity contract である (未実装の目標契約。実装は本書の凍結後)。置き場は `src/records/record-inventory.ts` (列挙と snapshot の adapter) と、`src/setup/consumer-node-runtime.ts` の install の port 列への 1 か所の差し込み。判定そのものは `record-schema-compat.md` の `startUpgrade` / `startRollback` を呼ぶだけで、本書は二重に定義しない。oracle は `docs/test-design/harness/L7-record-schema-update-gate-test-design.md` の `U-RSUPG-001`〜`018` が固定する。
 
 # 記録の版互換の検査を consumer の更新機構へ配線する — 関数設計 (issue #481、UTV4-FR-079 / UTV4-AC-095 (d)(e))
 
@@ -143,7 +143,7 @@ issue: 481
 
 | ID | 内容 | 扱い |
 | --- | --- | --- |
-| Q1 | 配線を持たない版 (canary.14 以前) へ setup 経路で戻すと、戻り先のコードは検査をしない。新しい family の記録が残っていても止まらない | 本書の範囲では塞げない (戻り先のコードを変えられない)。family の初登録は配線を含む版より後の版で行い、配線より前の版へ戻すときは #481 の rollback 経路 (`ut-tdd update rollback --to <generation_id>`。現在のコードが `startRollback` を呼ぶ、`consumer-runtime-rollback.md`) を使う、と setup-guide に書く。setup-guide の改訂は Green の PR で行う |
+| Q1 | 配線を持たない版 (canary.14 以前) へ setup 経路で戻すと、戻り先のコードは検査をしない。新しい family の記録が残っていても止まらない | 本書の範囲では塞げない (戻り先のコードを変えられない)。family の初登録は配線を含む版より後の版で行う。配線より前の版へ戻す rollback CLI は未提供であり、別の rollback slice と合わせて提供する。setup-guide には、canary.14 以前の版は検査しないことと rollback CLI 未提供を記す |
 | Q2 | consumer lock が、動いているセッションの記録の書き込みを止めるか。検査と切り替えの間に新しい記録が書かれうる | 工程 ③ の自己導入で実測する。止めないなら、§4 手順 5 の後に再列挙して `startUpgrade` を再度通す (2 回目の拒否は indeterminate) 案を、実測の結果で決める |
 | Q3 | 実行中のコードへ登録簿を組み込む方式 (build 時に `docs/governance/record-schema-registry.json` を埋め込む) | 実装の段で決める技術判断。Release の asset の集合は変えない (実測 1・2) |
 | Q4 | `src/setup/pack-publication-adapter.ts` の `syncDirectory` (§12 の先例 B) を §12 の 1 か所へ寄せる | 本書の範囲外 (PLAN-L7-565 の設計が正本)。寄せる slice は #481 の Green とは別に切る。寄せるまでは drift が残ることを §12 に記録する (r4) |
