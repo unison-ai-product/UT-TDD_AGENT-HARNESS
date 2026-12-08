@@ -63,6 +63,7 @@ export interface DoctorRunProfileResolutionOptions {
 export const FULL_DOCTOR_OUTPUT_IDS = [
   "propagation",
   "pair-freeze",
+  "layer-registry",
   "test-design-naming",
   "module-drift",
   "memory-sync",
