@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   analyzeTestRepositoryIsolation,
   checkTestRepositoryIsolation,
-  REPOSITORY_READ_CONTRACTS,
-} from "../src/doctor/test-repository-isolation.ts";
+} from "../src/doctor/analyze-test-repository-isolation.ts";
+import { REPOSITORY_READ_CONTRACTS } from "../src/doctor/test-repository-isolation.ts";
 
 describe("doctor test repository isolation", () => {
   it("U-TESTHYGIENE-013: derives mode without a ledger row and rejects live root or mixed modes", () => {

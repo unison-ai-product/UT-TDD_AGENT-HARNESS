@@ -25,6 +25,7 @@ import { checkWorktreeTopologyAdvisory } from "./worktree-topology-advisory.ts";
 
 export { checkErasableSyntax } from "../lint/erasable-syntax.ts";
 export { checkImportSpecifiers } from "../lint/import-specifier.ts";
+export { checkTestRepositoryIsolation } from "./analyze-test-repository-isolation.ts";
 export type { DoctorOptions } from "./check-registry.ts";
 export { checkClaudeVersionFloor } from "./claude-version-floor-check.ts";
 export {
@@ -114,7 +115,6 @@ export {
   checkOracleTestTrace,
   checkTrackedCanonical,
 } from "./source-trace.ts";
-export { checkTestRepositoryIsolation } from "./test-repository-isolation.ts";
 export { checkToolchainPin } from "./toolchain.ts";
 export {
   checkFrontendDesignCoverage,
