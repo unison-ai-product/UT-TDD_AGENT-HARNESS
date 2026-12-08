@@ -324,3 +324,96 @@ describe("Issue #1063 Windows leg 3 shard contract (登録 + Red)", () => {
     });
   });
 });
+
+// #2321 / #2363 (L6 ci-unit-selection-design-lane §2, CANDIDATE-U-CISPLIT-029):
+// Windows の 2 job は harness-check-linux の全回帰 success の後にだけ起動する。
+describe("CANDIDATE-U-CISPLIT-029: Windows jobs start only after the Linux regression succeeds", () => {
+  const STAGED = [WINDOWS, "node-generation-windows"] as const;
+  const PREREQUISITES = [
+    "harness-check-pr-discipline",
+    "harness-check-static",
+    "harness-check-linux",
+  ] as const;
+
+  function needsOf(workflow: Workflow, name: string): string[] {
+    return [...((job(workflow, name).needs as string[] | undefined) ?? [])];
+  }
+
+  // if 式を、各 needs の result と event を与えて評価する (Windows job が起動するか)。
+  function starts(
+    name: string,
+    results: Record<string, string>,
+    event: "pull_request" | "push",
+    workflow: Workflow = compliantWorkflow(),
+  ): boolean {
+    const expression = String(job(workflow, name).if)
+      .replace(/^\$\{\{\s*|\s*\}\}$/g, "")
+      .replace(/!cancelled\(\)/g, "true")
+      .replace(/always\(\)/g, "true")
+      .replace(/needs\.([\w-]+)\.result/g, (_m, id: string) =>
+        JSON.stringify(results[id] ?? "skipped"),
+      )
+      .replace(/github\.event_name/g, JSON.stringify(event));
+    return new Function(`return (${expression});`)() as boolean;
+  }
+
+  const allSuccess = Object.fromEntries(PREREQUISITES.map((id) => [id, "success"]));
+
+  it.each(
+    STAGED,
+  )("%s needs all three prerequisites and the compliant workflow has no findings", (name) => {
+    expect(needsOf(compliantWorkflow(), name).sort()).toEqual([...PREREQUISITES].sort());
+    expect(findings(compliantWorkflow())).toEqual([]);
+  });
+
+  it.each(STAGED)("%s keeps !cancelled() and never uses always()", (name) => {
+    const expression = String(job(compliantWorkflow(), name).if);
+    expect(expression).toContain("!cancelled() && ");
+    expect(expression).not.toContain("always()");
+    expect(expression).toContain("needs.harness-check-linux.result == 'success'");
+  });
+
+  it.each(STAGED)("%s starts only when all three prerequisites succeed", (name) => {
+    for (const event of ["pull_request", "push"] as const) {
+      expect(starts(name, allSuccess, event), `${name} ${event} all success`).toBe(true);
+      for (const id of PREREQUISITES) {
+        for (const result of ["failure", "cancelled", "skipped"]) {
+          expect(
+            starts(name, { ...allSuccess, [id]: result }, event),
+            `${name} ${event} ${id}=${result}`,
+          ).toBe(event === "push" && id !== "harness-check-linux");
+        }
+      }
+    }
+  });
+
+  it.each(STAGED)("%s: rejects removing harness-check-linux from needs", (name) => {
+    expect(
+      addedBy(
+        mutated((w) => {
+          job(w, name).needs = needsOf(w, name).filter((id) => id !== "harness-check-linux");
+        }),
+      ).length,
+    ).toBeGreaterThan(0);
+  });
+
+  it.each(STAGED)("%s: rejects dropping the Linux result from the if", (name) => {
+    expect(
+      addedBy(
+        mutated((w) => {
+          const target = job(w, name);
+          target.if = String(target.if).replace(
+            " && needs.harness-check-linux.result == 'success'",
+            "",
+          );
+        }),
+      ).length,
+    ).toBeGreaterThan(0);
+  });
+
+  it.each(STAGED)("%s: rejects an unconditional always() bypass", (name) => {
+    expect(
+      addedBy(mutated((w) => (job(w, name).if = `${EXPR_OPEN}always()${EXPR_CLOSE}`))).length,
+    ).toBeGreaterThan(0);
+  });
+});
