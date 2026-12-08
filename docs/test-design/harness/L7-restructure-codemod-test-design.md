@@ -5,7 +5,7 @@ executed_at_layer: L7
 artifact_type: test_design
 pair_artifact: docs/design/harness/L6-function-design/restructure-codemod.md
 status: confirmed
-updated: 2026-12-07
+updated: 2026-12-08
 issue: 2237
 ---
 
@@ -13,7 +13,7 @@ issue: 2237
 
 状態: pair-freeze (2026-12-07、Issue #2237)。対の L6 と組で凍結する。oracle の刺激と期待結果は凍結したが、実装済み・Green・confirmed oracle とは扱わない。`CANDIDATE-U-RCODEMOD-*` の番号は、実装の PR (#2235・#2237) の最初の commit で `U-RCODEMOD-*` に昇格し、Red を先に記録する。番号は昇格の前後で変えない (候補の番号と同じ数字を使う)。
 
-改訂履歴: 2026-12-04 初版 (草案)。対の L6 の初版と同時に置く。理由は L6 の改訂履歴と同じ (PO 決定 C'、2026-12-07 の移動表の凍結に合わせた review の材料)。2026-12-07 r1 の review (PR #2254) の FLAG に合わせ、006 (除外と特殊 blob の交差)、011・012 の接頭辞の無い相対 link、027 (解決表を codemod の commit から読む) を足し、033・037 を 3 つの入力に改めた。同日 r3 の review の FLAG に合わせ、014 に他 repo の `raw.githubusercontent.com` の URL を足し、028 (解決表の改訂の連鎖) を足した。同日の pair-freeze (Issue #2237) で、L6 の凍結の改訂 (L6 の改訂履歴の最終行) に合わせ、007 (移動表の読み込みと sha256)、008 (入力の欠落)、029 (止める理由の並び)、039 (終了コード)、045 (検査 4 の場所と例外の禁止) を足し、022・023・024・035・036・037 に止める理由の名前と境界の case を足した。同日 r1 の review (PR #2328) の FLAG に合わせ、035 に作業用の repo の外の属性 (`info/attributes`・`core.attributesFile`・system の `gitattributes`) の対照 (iv)〜(vi) を足した。
+改訂履歴: 2026-12-04 初版 (草案)。対の L6 の初版と同時に置く。理由は L6 の改訂履歴と同じ (PO 決定 C'、2026-12-07 の移動表の凍結に合わせた review の材料)。2026-12-07 r1 の review (PR #2254) の FLAG に合わせ、006 (除外と特殊 blob の交差)、011・012 の接頭辞の無い相対 link、027 (解決表を codemod の commit から読む) を足し、033・037 を 3 つの入力に改めた。同日 r3 の review の FLAG に合わせ、014 に他 repo の `raw.githubusercontent.com` の URL を足し、028 (解決表の改訂の連鎖) を足した。同日の pair-freeze (Issue #2237) で、L6 の凍結の改訂 (L6 の改訂履歴の最終行) に合わせ、007 (移動表の読み込みと sha256)、008 (入力の欠落)、029 (止める理由の並び)、039 (終了コード)、045 (検査 4 の場所と例外の禁止) を足し、022・023・024・035・036・037 に止める理由の名前と境界の case を足した。同日 r1 の review (PR #2328) の FLAG に合わせ、035 に作業用の repo の外の属性 (`info/attributes`・`core.attributesFile`・system の `gitattributes`) の対照 (iv)〜(vi) を足した。 2026-12-08 Issue #2323 の決定に合わせ、045 の範囲を種類による免除の禁止に絞り、046 (導出集合 D との完全一致)・047 (`test-design-naming` 以外は 0 件と件数の不変)・048 (本文の書き換えへの反応) を追加した。
 
 対になる設計文書は `docs/design/harness/L6-function-design/restructure-codemod.md` (§3 母集合、§4 file の分類、§5 出現の分類、§6 解決表、§7 consumer の path、§8 書き換えと報告、§9 exact head と独立検査、§10 順序)。移動表の検証の規則 (RP §4.1 規則 1〜7) は `L9-repository-placement-test-design.md` の CANDIDATE-PLACE-012 が持ち、本書では繰り返さない。期待 tree の比較の手順は Issue #2238 が持つ。
 
@@ -91,11 +91,14 @@ issue: 2237
 | CANDIDATE-U-RCODEMOD-042 (新しい link 切れ) | 走査の規則が拾わない参照 (例: `docs/*/prompts/x.md` の形の glob や、定数を経由した組み立て) を含む fixture | tree hash の比較 (#2238) は一致するが、検査 3・5・6 のどれかが失敗する。リハーサルの記録は「成功」にならない |
 | CANDIDATE-U-RCODEMOD-043 (旧 path の残存と自己参照) | 移動表と本書の例示を模した文書に旧 path を置き、解決表で `keep` にする。`keep` に無い旧 path を別に 1 件置く | `keep` の出現は残存に数えない。`keep` に無い 1 件だけが残存として報告され、検査 6 が失敗する |
 | CANDIDATE-U-RCODEMOD-044 (成功の定義) | RP §4.1 の 1〜4 と検査 1〜7 の各 1 つだけを失敗させた fixture を作る | どの 1 つが欠けても記録は「成功」にならない。全部が通ったときだけ「成功」 |
-| CANDIDATE-U-RCODEMOD-045 (検査 4 の場所と例外の禁止、L6 §9) | doctor を注入した port で置き換える。(i) 検査 4 を実行し、port が受け取った checkout の path と、作業用の fixture の repo の `.ut-tdd/` の bytes を前後で比べる。(ii) port が exact head でだけ `test-design-naming` の error を 1 件返す (層番号が変わる移動を模す)。(iii) port が exact head でだけ、review 証跡の stale の error を 1 件返す | (i) port は作業用の repo と別の一時の clone の path を受け取り、作業用の repo の `.ut-tdd/` は bytes 不変。(ii)(iii) 検査 4 は失敗し、記録は「成功」にならない。error の種類で失敗を免除する設定や引数が、検査 4 の入力に存在しない |
+| CANDIDATE-U-RCODEMOD-045 (検査 4 の場所と、種類による免除の禁止、L6 §9) | doctor を注入した port で置き換える。(i) 検査 4 を実行し、port が受け取った checkout の path と、作業用の fixture の repo の `.ut-tdd/` の bytes を前後で比べる。(ii) 層番号が変わる move を含まない表で、port が exact head でだけ `test-design-naming` の error を 1 件返す。(iii) port が exact head でだけ、review 証跡の stale の error を 1 件返す | (i) port は作業用の repo と別の一時の clone の path を受け取り、作業用の repo の `.ut-tdd/` は bytes 不変。(ii)(iii) 検査 4 は失敗し、記録は「成功」にならない。error の種類で失敗を免除する設定や引数が、検査 4 の入力に存在しない。層番号が変わる move の例外は、046・047 の導出集合 D だけで決まる |
+| CANDIDATE-U-RCODEMOD-046 (層番号が変わる移動の例外は導出集合 D との完全一致、L6 §9) | 層番号が変わる move (`kind: file` と `kind: dir` の両方) を含む表の fixture で、doctor port が exact head で返す `test-design-naming` の error 集合を、(i) D と同じ、(ii) D に 1 件余分、(iii) D から 1 件欠ける、(iv) D と同じだが `base_commit` から既にあった error を 1 件含む、に変える。D は表と `base_commit` の frontmatter だけから求める | (i) は検査 4 が通り、D の件数と一覧が記録に残る。(ii)(iii) は失敗する。(iv) は `base_commit` にあった error を新しい違反に数えず、通る。D の算出は error の文言の一覧を入力に持たない |
+| CANDIDATE-U-RCODEMOD-047 (`test-design-naming` 以外は 0 件と、件数の不変、L6 §9) | 046 (i) の fixture で、doctor port が `pair-freeze` の参照不実在を 1 件返す。別に、test-design を子 dir へ動かして `checked` 件数が減る fixture と、振り直しの head で `test-design-naming` を 1 件返す fixture | `pair-freeze` の 1 件で検査 4 が失敗する (例外にならない)。`checked` 件数の減少を検査 3 が検出して失敗する。振り直しの head には例外が無く、1 件で失敗する |
+| CANDIDATE-U-RCODEMOD-048 (本文の書き換えへの反応と digest 起因の error の非免除、L6 §9) | confirmed の設計文書の本文だけを path の書き換えで変える fixture で、検査 4 を実行する。別に、port が本文の digest 起因の error を 1 件返す fixture | 前者は新しい error を出さず検査 4 が通る (現状は本文に反応しない)。後者は失敗し、digest 起因を免除する入力が存在しない |
 
 ## 7. 検証実行の境界
 
 - 変異の確認: 固定の参照の判定から `main` の条件を外す (013)、末尾の名前の判定を一般語でも止めるように戻す (016)、`segment_split` の検出を外す (015・017)、外向きの相対参照の計算を外す (012)、相対の参照を `./`・`../` で始まるものに限る (011・012 の接頭辞の無い行き先)、除外の判定を binary・symlink の判定の後に回す (006)、解決表を working tree から読む (027)、`supersedes` を無視して一致した解決表をすべて候補にする (028)、`excluded_foreign_repo` を `github.com` の形に限る (014 の raw の他 repo)、1 回の走査を、置き換え後の再走査に変える (030)、`--no-filters` を外す (033)、独立検査が走査の module を import する (040)、移動表を working tree から読む (007)、`git check-attr` から `--source` を外す (035 の (iii))、属性の評価を作業用の repo の git dir で行う (035 の (iv))、`core.attributesFile` を空にしない (035 の (v))、解決表の形式の検査を `move_table_sha256` の一致の後に回す (024 の (iii)(iv))、報告に commit の oid を入れる (037)、内容による停止を終了コード 1 にする (039)、検査 4 を作業用の repo で実行する (045) を 1 つずつ加え、対応する oracle が赤になることを確かめる。
 - Windows の checkout での確認 (L6 §10 の 5) は、L9 のリハーサル (#2238) で実機を使って行い、本書の unit の範囲では fixture の `core.autocrlf` の設定までを扱う。
-- L6 §11 の 3 つ (設計書保護 gate、凍結済みの文書の digest、`harness.db` の path キー) は本書の oracle に含めない。リハーサルで観測した結果を Issue #2196 に記録する。
+- L6 §11 のうち、層番号が変わる移動の例外と凍結済みの文書の digest は 045〜048 が持つ (Issue #2323)。設計書保護 gate は `design-protection-restructure-move.md` (#2344) と #913 が持つ。`harness.db` の再投影 (L6 §10 の 7) は運用の手順で、unit の oracle には含めず、④-1 の切り替えの記録で確かめる。
 - 本書の凍結は docs のみの PR で行い、実装を含まない。Red → Green、対象回帰、typecheck、exact HEAD の CI は、実装の PR (#2235・#2237) で行う。#2235 の PR は走査に関わる 001〜008・010〜018・038 と計測の終了コード (039 の (ii)) を、#2237 の PR は残りを持つ (L6 §13 の PR の分け方)。
