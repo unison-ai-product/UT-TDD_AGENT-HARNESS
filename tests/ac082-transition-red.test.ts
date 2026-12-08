@@ -5,6 +5,7 @@ type LegacyTerm = { id: string; text: string };
 type Ac082Scan = {
   vmodelTemplatePaths: string[];
   l6TemplatePaths: string[];
+  findings: { code: string; actual?: number }[];
   currentReferences: { path: string; termId: string; line: number }[];
   srcReferences: { path: string; termId: string; line: number }[];
 };
@@ -34,6 +35,9 @@ describe("issue #2419 AC-082 transition scan Red candidates", () => {
       "docs/templates/vmodel/L6-function-spec.md",
       "docs/templates/vmodel/optional/guide.md",
     ]);
+    expect(result.findings.some((finding) => finding.code === "ac082.vmodel_templates_remaining")).toBe(
+      true,
+    );
   });
 
   it("U-A082-002: has no vmodel paths when the tracked tree has none", async () => {
@@ -43,6 +47,9 @@ describe("issue #2419 AC-082 transition scan Red candidates", () => {
     ]);
 
     expect(result.vmodelTemplatePaths).toEqual([]);
+    expect(result.findings.some((finding) => finding.code === "ac082.vmodel_templates_remaining")).toBe(
+      false,
+    );
   });
 
   it("U-A082-003: counts both known L6 source candidates before preprocessing", async () => {
@@ -55,6 +62,8 @@ describe("issue #2419 AC-082 transition scan Red candidates", () => {
       "docs/templates/design/L6-function-spec-template.md",
       "docs/templates/vmodel/L6-function-spec.md",
     ]);
+    expect(result.l6TemplatePaths).toHaveLength(2);
+    expect(result.findings).toContainEqual({ code: "ac082.l6_template_count", actual: 2 });
   });
 
   it("U-A082-004: accepts either known L6 candidate as the single retained target", async () => {
@@ -62,7 +71,19 @@ describe("issue #2419 AC-082 transition scan Red candidates", () => {
       const path = `product/parts/templates/design/${name}`;
       const result = await analyze([{ path, content: "retained template" }]);
       expect(result.l6TemplatePaths).toEqual([path]);
+      expect(result.l6TemplatePaths).toHaveLength(1);
+      expect(result.findings.some((finding) => finding.code === "ac082.l6_template_count")).toBe(
+        false,
+      );
     }
+  });
+
+  it("U-A082-004b: reports zero L6 templates as a violation", async () => {
+    const result = await analyze([{ path: "product/parts/templates/design/L5-example.md", content: "" }]);
+
+    expect(result.l6TemplatePaths).toEqual([]);
+    expect(result.l6TemplatePaths).toHaveLength(0);
+    expect(result.findings).toContainEqual({ code: "ac082.l6_template_count", actual: 0 });
   });
 
   it("U-A082-005: scans supplied legacy terms in product/dev and reports src separately", async () => {
