@@ -203,30 +203,42 @@ describe("read-only Git tree path scanner", () => {
   });
 
   it("rejects a move-table digest mismatch before scanning", async () => {
-    const repoCommit = git(snapshotRoot, "rev-parse", "HEAD");
+    const baseCommit = "0394be4a254cbdc4ce10d9463a26455aac07b34a";
+    const codemodCommit = git(snapshotRoot, "rev-parse", "HEAD");
+    const moveTablePath =
+      "docs/governance/candidates/v4-roadmap/migration/issue2196-move-table-rehearsal-canary15.json";
+    expect(git(snapshotRoot, "merge-base", "--is-ancestor", baseCommit, "origin/main")).toBe("");
+    expect(git(snapshotRoot, "cat-file", "-e", `${codemodCommit}:${moveTablePath}`)).toBe("");
     const result = spawnSync(
       process.execPath,
       [
         join(snapshotRoot, "scripts/measure-path-impact.mjs"),
         "--base-commit",
-        repoCommit,
+        baseCommit,
         "--move-table",
-        "docs/governance/candidates/v4-roadmap/migration/issue2196-move-table-rehearsal-canary15.json",
+        moveTablePath,
         "--move-table-sha256",
         "0".repeat(64),
         "--codemod-commit",
-        repoCommit,
+        codemodCommit,
       ],
       { cwd: snapshotRoot, encoding: "utf8", windowsHide: true },
     );
     expect(result.status).toBe(2);
     const report = JSON.parse(result.stdout) as {
+      base_commit: string;
+      codemod_commit: string;
       move_table_sha256: string;
       expected_move_table_sha256: string;
-      stop_reasons: { reason: string }[];
+      stop_reasons: { reason: string; detail: string }[];
     };
-    expect(report.stop_reasons.map((stop) => stop.reason)).toEqual(["table_invalid"]);
+    expect(report.base_commit).toBe(baseCommit);
+    expect(report.codemod_commit).toBe(codemodCommit);
+    expect(report.stop_reasons).toEqual([
+      { reason: "table_invalid", detail: "move table sha256 does not match expected blob bytes" },
+    ]);
     expect(report.expected_move_table_sha256).toBe("0".repeat(64));
+    expect(report.move_table_sha256).toMatch(/^[0-9a-f]{64}$/);
     expect(report.move_table_sha256).not.toBe(report.expected_move_table_sha256);
   });
 });
