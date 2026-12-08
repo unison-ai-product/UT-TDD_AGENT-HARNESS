@@ -1,6 +1,6 @@
 import { resolve } from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
-import sourceProfile from "./fixtures/hook-git-source-profile.json" with { type: "json" };
+import baseline from "./fixtures/hook-git-derived-baseline.json" with { type: "json" };
 import { extractHookGitInvocations, readHookGitEntries } from "./support/hook-git-entry-closure.ts";
 import {
   compareHookGitExemptions,
@@ -8,7 +8,7 @@ import {
   hookGitReasonedExemptions,
 } from "./support/hook-git-file-exemptions.ts";
 import {
-  checkHookGitDerivedCount,
+  compareHookGitBaseline,
   type DerivedHookGitExemptions,
   deriveHookGitFileExemptions,
   type GitSiteExemption,
@@ -75,7 +75,12 @@ describe("hook Git launch inventory", () => {
     exemptionCount: 0,
     processExecPathCount: 0,
   };
-  let derived: DerivedHookGitExemptions = { exemptions: [], directGitSites: 0, findings: [] };
+  let derived: DerivedHookGitExemptions = {
+    exemptions: [],
+    directGitSites: 0,
+    baseline: {},
+    findings: [],
+  };
 
   beforeAll(() => {
     const root = workspaceRead({
@@ -92,7 +97,7 @@ describe("hook Git launch inventory", () => {
     expect(entries.length).toBeGreaterThan(0);
     expect(inventory.exemptionCount).toBe(derived.exemptions.length);
     expect(derived.findings).toEqual([]);
-    expect(checkHookGitDerivedCount(derived, sourceProfile.unobservedDirectGitSites)).toEqual([]);
+    expect(compareHookGitBaseline(derived, baseline)).toEqual([]);
     expect(
       inventory.findings.filter((finding) =>
         ["unused site exemption", "unused file exemption"].includes(finding.reason),

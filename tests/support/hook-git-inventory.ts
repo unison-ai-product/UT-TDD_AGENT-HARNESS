@@ -412,9 +412,12 @@ export interface HookGitReasonedExemption {
   issue: number;
 }
 
+export type HookGitBaseline = Record<string, { gitLiterals: number; offPathSymbols: string[] }>;
+
 export interface DerivedHookGitExemptions {
   exemptions: HookGitFileExemption[];
   directGitSites: number;
+  baseline: HookGitBaseline;
   findings: GitFinding[];
 }
 
@@ -467,8 +470,15 @@ export function deriveHookGitFileExemptions(
   };
   const findings: GitFinding[] = [];
   const exemptions: HookGitFileExemption[] = [];
-  for (const path of byPath.keys()) {
-    if (!confirmed.has(path)) exemptions.push(exemptionFor(path, derivedReason, derivedIssue));
+  const baseline: HookGitBaseline = {};
+  for (const [path, fileFindings] of [...byPath].sort(([a], [b]) => a.localeCompare(b))) {
+    if (confirmed.has(path)) continue;
+    const exemption = exemptionFor(path, derivedReason, derivedIssue);
+    exemptions.push(exemption);
+    baseline[path] = {
+      gitLiterals: fileFindings.filter(({ category }) => category === "git").length,
+      offPathSymbols: [...(exemption.offPathSymbols ?? [])].sort(),
+    };
   }
   for (const row of reasoned) {
     const valid = row.reason.trim() !== "" && Number.isInteger(row.issue) && row.issue > 0;
@@ -496,20 +506,31 @@ export function deriveHookGitFileExemptions(
       sum + (byPath.get(path) ?? []).filter(({ category }) => category === "git").length,
     0,
   );
-  return { exemptions, directGitSites, findings };
+  return { exemptions, directGitSites, baseline, findings };
 }
 
-export function checkHookGitDerivedCount(
+/**
+ * HGIT-007 (P2): compare the derived result with the recorded per-file baseline.
+ * Any added, removed or changed file is a finding, so offsetting swaps and new
+ * non-Git findings (e.g. a variable-held "git" executable) cannot pass silently.
+ */
+export function compareHookGitBaseline(
   derived: DerivedHookGitExemptions,
-  expected: number,
+  recorded: HookGitBaseline,
 ): GitFinding[] {
-  if (derived.directGitSites === expected) return [];
-  return [
-    {
-      path: "tests/fixtures/hook-git-source-profile.json",
-      line: 1,
-      symbol: "expected.unobservedDirectGitSites",
-      reason: `derived off-path direct Git sites ${derived.directGitSites} differ from recorded ${expected}`,
-    },
-  ];
+  const findings: GitFinding[] = [];
+  const paths = new Set([...Object.keys(derived.baseline), ...Object.keys(recorded)]);
+  for (const path of [...paths].sort()) {
+    const now = JSON.stringify(derived.baseline[path] ?? null);
+    const then = JSON.stringify(recorded[path] ?? null);
+    if (now !== then) {
+      findings.push({
+        path,
+        line: 1,
+        symbol: "baseline",
+        reason: `derived off-path launches differ from the recorded baseline: ${now} vs ${then}`,
+      });
+    }
+  }
+  return findings;
 }

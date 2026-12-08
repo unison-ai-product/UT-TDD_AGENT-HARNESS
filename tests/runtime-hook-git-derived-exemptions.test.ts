@@ -1,11 +1,11 @@
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import sourceProfile from "./fixtures/hook-git-source-profile.json" with { type: "json" };
+import baseline from "./fixtures/hook-git-derived-baseline.json" with { type: "json" };
 import { readHookGitEntries } from "./support/hook-git-entry-closure.ts";
 import * as exemptionModule from "./support/hook-git-file-exemptions.ts";
 import { hookGitReasonedExemptions } from "./support/hook-git-file-exemptions.ts";
 import {
-  checkHookGitDerivedCount,
+  compareHookGitBaseline,
   deriveHookGitFileExemptions,
   inspectHookGitInventory,
 } from "./support/hook-git-inventory.ts";
@@ -105,11 +105,44 @@ describe("CANDIDATE-U-HGIT-007: derived off-path Git exemptions", () => {
     expect(result.exemptions).toEqual([]);
   });
 
-  it("rejects a derived site count that differs from the recorded count in either direction", () => {
-    const derived = { exemptions: [], directGitSites: 61, findings: [] };
-    expect(checkHookGitDerivedCount(derived, 61)).toEqual([]);
-    expect(checkHookGitDerivedCount(derived, 60)).toHaveLength(1);
-    expect(checkHookGitDerivedCount(derived, 62)).toHaveLength(1);
+  it("rejects an offsetting swap: one launch removed, one added in a new file", () => {
+    const recorded = derive({ [entry]: 'import "./a.ts";', "src/a.ts": gitLaunch }).baseline;
+    expect(
+      compareHookGitBaseline(
+        derive({ [entry]: 'import "./a.ts";', "src/a.ts": gitLaunch }),
+        recorded,
+      ),
+    ).toEqual([]);
+    const swapped = derive({ [entry]: 'import "./b.ts";', "src/b.ts": gitLaunch });
+    expect(swapped.directGitSites).toBe(1);
+    expect(compareHookGitBaseline(swapped, recorded).map(({ path }) => path)).toEqual([
+      "src/a.ts",
+      "src/b.ts",
+    ]);
+  });
+
+  it("rejects a new variable-held git launch even though no shim observes it", () => {
+    const variable = [
+      'import { execFileSync } from "node:child_process";',
+      'export const run = () => { const executable = "git"; return execFileSync(executable, ["status"]); };',
+    ].join("\n");
+    const recorded = derive({ [entry]: 'import "./a.ts";', "src/a.ts": gitLaunch }).baseline;
+    const changed = derive({
+      [entry]: 'import "./a.ts";',
+      "src/a.ts": [gitLaunch, variable].join("\n"),
+    });
+    expect(compareHookGitBaseline(changed, recorded).map(({ path }) => path)).toEqual(["src/a.ts"]);
+    const inEntry = derive({ [entry]: variable });
+    expect(inEntry.exemptions).toEqual([]);
+  });
+
+  it("round-trips the baseline regeneration as a per-path diff", () => {
+    const first = derive({ [entry]: 'import "./a.ts";', "src/a.ts": gitLaunch });
+    const regenerated = JSON.parse(JSON.stringify(first.baseline));
+    regenerated["src/a.ts"].gitLiterals = 2;
+    expect(compareHookGitBaseline(first, regenerated).map(({ path }) => path)).toEqual([
+      "src/a.ts",
+    ]);
   });
 
   it("flags stale reasoned exemptions and empty scans", () => {
@@ -140,7 +173,7 @@ describe("CANDIDATE-U-HGIT-007: derived off-path Git exemptions", () => {
     );
     expect(derived.findings).toEqual([]);
     expect(derived.exemptions.length).toBeGreaterThan(0);
-    expect(checkHookGitDerivedCount(derived, sourceProfile.unobservedDirectGitSites)).toEqual([]);
+    expect(compareHookGitBaseline(derived, baseline)).toEqual([]);
     expect(
       inspectHookGitInventory(process.cwd(), entries, undefined, [], derived.exemptions).findings,
     ).toEqual([]);

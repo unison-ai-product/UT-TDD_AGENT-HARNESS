@@ -2,7 +2,6 @@
   "schemaVersion": "ut-tdd.hook-git-source-profile/v1",
   "evidenceHead": "a313e1d5204b30084335ab97308e0e1bceca1bdf",
   "provenance": "dec01-evidence/reconciled.json with raw shim logs and stack site logs from schema-commit, pack, and catalog-worker-v2; each raw launch matched argv and had GIT_OPTIONAL_LOCKS=1. Fixture normalizes only the fixture -C path and observed object IDs.",
-  "unobservedDirectGitSites": 65,
   "expected": {
     "schemaCommit": {
       "launches": 37,
