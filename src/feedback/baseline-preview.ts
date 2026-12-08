@@ -158,15 +158,20 @@ function evaluatePreviewGates(
   return firstFindingReason;
 }
 
+export interface CleanupPreviewWorktreeOptions {
+  initiallyRegistered: boolean;
+  detach?: (path: string) => void;
+}
+
 export function cleanupPreviewWorktree(
   repoRoot: string,
   previewPath: string,
-  initiallyRegistered: boolean,
-  detach: (path: string) => void = detachLinksBeforeRemove,
+  options: CleanupPreviewWorktreeOptions,
 ): string[] {
+  const detach = options.detach ?? detachLinksBeforeRemove;
   const failures: string[] = [];
   let pathExists = false;
-  let registered = initiallyRegistered;
+  let registered = options.initiallyRegistered;
   try {
     pathExists = existsSync(previewPath);
   } catch (error) {
@@ -307,7 +312,9 @@ function cleanupBaselinePreview(
 ): BaselinePreviewResult {
   if (state.previewPath === null) return result;
 
-  const cleanupFailures = cleanupPreviewWorktree(repoRoot, state.previewPath, state.registered);
+  const cleanupFailures = cleanupPreviewWorktree(repoRoot, state.previewPath, {
+    initiallyRegistered: state.registered,
+  });
   if (cleanupFailures.length === 0) return result;
 
   const cleanupReason = cleanupFailures.join("; ");

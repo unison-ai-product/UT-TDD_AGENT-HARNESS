@@ -27,8 +27,11 @@ describe("cleanupPreviewWorktree: link_detach failure", () => {
     git(repo, ["worktree", "add", "-q", "--detach", preview]);
     git(repo, ["worktree", "add", "-q", "--detach", stale]);
     rmSync(stale, { recursive: true, force: true }); // prune 対象の残骸
-    const failures = cleanupPreviewWorktree(repo, preview, true, () => {
-      throw new Error("boom");
+    const failures = cleanupPreviewWorktree(repo, preview, {
+      initiallyRegistered: true,
+      detach: () => {
+        throw new Error("boom");
+      },
     });
     expect(failures.some((f) => f.startsWith("link_detach:"))).toBe(true);
     expect(failures.some((f) => f.startsWith("worktree_remove:"))).toBe(false);
