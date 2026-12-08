@@ -166,6 +166,7 @@ export function makeMoveFixture(
     missingMoveTable?: boolean;
     missingHandEdits?: boolean;
     missingBaseCommit?: boolean;
+    implementationMoveOut?: boolean;
   } = {},
 ): MoveFixture {
   const root = mkdtempSync(join(tmpdir(), "ut-tdd-dprot-move-"));
@@ -219,12 +220,19 @@ export function makeMoveFixture(
       ...(options.largeProtectedMove
         ? [{ from: "docs/design/harness/bulk", to: "design/harness/bulk", kind: "dir" }]
         : []),
-      { from: "docs/templates/p", to: "product/parts/templates/prompts", kind: "dir" },
-      {
-        from: "docs/templates/v.json",
-        to: "product/parts/templates/state/vmodel.json",
-        kind: "file",
-      },
+      ...(options.implementationMoveOut
+        ? [{ from: "src/a.ts", to: "product/a.ts", kind: "file" }]
+        : []),
+      ...(!options.implementationMoveOut
+        ? [
+            { from: "docs/templates/p", to: "product/parts/templates/prompts", kind: "dir" },
+            {
+              from: "docs/templates/v.json",
+              to: "product/parts/templates/state/vmodel.json",
+              kind: "file",
+            },
+          ]
+        : []),
     ];
     moves.sort((left, right) => left.from.localeCompare(right.from));
     const moveTable = `${JSON.stringify(
@@ -279,10 +287,16 @@ export function makeMoveFixture(
       );
     if (options.largeProtectedMove)
       git(root, "mv", "docs/design/harness/bulk", "design/harness/bulk");
-    mkdirSync(join(root, "product", "parts", "templates"), { recursive: true });
-    git(root, "mv", "docs/templates/p", "product/parts/templates/prompts");
-    mkdirSync(join(root, "product", "parts", "templates", "state"), { recursive: true });
-    git(root, "mv", "docs/templates/v.json", "product/parts/templates/state/vmodel.json");
+    if (options.implementationMoveOut) {
+      mkdirSync(join(root, "product"), { recursive: true });
+      git(root, "mv", "src/a.ts", "product/a.ts");
+    }
+    if (!options.implementationMoveOut) {
+      mkdirSync(join(root, "product", "parts", "templates"), { recursive: true });
+      git(root, "mv", "docs/templates/p", "product/parts/templates/prompts");
+      mkdirSync(join(root, "product", "parts", "templates", "state"), { recursive: true });
+      git(root, "mv", "docs/templates/v.json", "product/parts/templates/state/vmodel.json");
+    }
     if (protectedMove)
       writeRepoFile(
         root,
@@ -338,7 +352,7 @@ export function makeMoveFixture(
     const base = commit(root, "fixture B with pinned inputs");
 
     git(root, "checkout", "-b", "pr");
-    if (protectedMove || options.largeProtectedMove) {
+    if (protectedMove || options.largeProtectedMove || options.implementationMoveOut) {
       const codemodDiff = execFileSync(
         "git",
         ["-C", root, "diff", "--binary", original, expectedCommit],
@@ -415,7 +429,9 @@ export function makeMoveFixture(
       stopped: [],
       tail_generic: [],
       excluded: [],
-      moved_file_count: (protectedMove ? 3 : 2) + (options.largeProtectedMove ? 60 : 0),
+      moved_file_count: options.implementationMoveOut
+        ? 1
+        : (protectedMove ? 3 : 2) + (options.largeProtectedMove ? 60 : 0),
       rewritten_file_count: (protectedMove ? 1 : 0) + (options.largeProtectedMove ? 60 : 0),
       tree_oid: expectedTree,
     };

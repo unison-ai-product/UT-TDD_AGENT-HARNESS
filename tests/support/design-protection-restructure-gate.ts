@@ -11,6 +11,7 @@ export interface GateApi {
     baseRef: string;
     headRef: string;
     git: GitCommandPort;
+    paths?: { implementation: readonly string[]; protected: readonly string[] };
     pin?: RestructureMovePin | null;
     codemod?: RestructureCodemodPort;
   }): CheckResult;

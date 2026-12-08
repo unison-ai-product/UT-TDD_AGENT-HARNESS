@@ -25,6 +25,8 @@ export async function evaluateMoveFixture(
   headRef = fixture.head,
   requests: unknown[] = [],
   overrides: {
+    baseRef?: string;
+    paths?: { implementation: readonly string[]; protected: readonly string[] };
     pin?: RestructureMovePin;
     report?: MoveFixture["report"];
     codemodResult?: ReturnType<RestructureCodemodPort["buildExpectedTree"]>;
@@ -32,9 +34,10 @@ export async function evaluateMoveFixture(
 ): Promise<CheckResult> {
   const codemod = fixtureCodemod(fixture, requests, overrides.report);
   return (await loadGate()).checkDesignProtection({
-    baseRef: fixture.base,
+    baseRef: overrides.baseRef ?? fixture.base,
     headRef,
     git: new SystemGitCommandPort(fixture.root),
+    paths: overrides.paths,
     pin: overrides.pin ?? {
       moveTablePath: fixture.moveTablePath,
       moveTableSha256: fixture.moveTableSha256,
