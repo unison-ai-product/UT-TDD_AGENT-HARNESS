@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   detectAntigravity,
@@ -54,7 +54,7 @@ describe("U-OPTAD detectAntigravity", () => {
   });
 
   it("001 cwd の decoy と相対の PATH 要素は拾わない", () => {
-    const cwd = process.cwd();
+    const cwd = join(tmpdir(), "optad-decoy-cwd");
     const fs = fakeFs([`${cwd}/agy`, `${cwd}/rel/agy`], []);
     const r = detectAntigravity({
       platform: "linux",
@@ -194,7 +194,7 @@ describe("U-OPTAD detectOptionalAdapters", () => {
 });
 
 describe("U-OPTAD status (CLI process)", () => {
-  const cliPath = join(process.cwd(), "src", "cli.ts");
+  const cliPath = resolve("src", "cli.ts");
   const roots: string[] = [];
 
   function runStatus(withAgy: boolean, json: boolean) {
@@ -221,7 +221,7 @@ describe("U-OPTAD status (CLI process)", () => {
       UT_TDD_SKIP_UPDATE_CHECK: "1",
     };
     return spawnSync(process.execPath, [cliPath, "status", ...(json ? ["--json"] : [])], {
-      cwd: process.cwd(),
+      cwd: root,
       env,
       encoding: "utf8",
       timeout: 60_000,
