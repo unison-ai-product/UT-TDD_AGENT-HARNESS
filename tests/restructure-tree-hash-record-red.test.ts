@@ -76,7 +76,17 @@ describe("restructure tree hash: claim scope and record (Red)", () => {
         (s) => {
           // 走査が拾わない参照: docs/y.md の旧 path への参照が期待 tree にも head にも残る。
           const r = api(t).runVerification(
-            verifyInput(s, s.head(), { runIndependentChecks: true }),
+            verifyInput(s, s.head(), {
+              measuredIndependentChecks: {
+                "1": "not_run",
+                "2": "not_run",
+                "3": "fail",
+                "4": "not_run",
+                "5": "fail",
+                "6": "fail",
+                "7": "not_run",
+              },
+            }),
           );
           t.expect(r.result.match).toBe(true);
           const checks = r.record.independent_checks;
@@ -126,6 +136,8 @@ describe("restructure tree hash: claim scope and record (Red)", () => {
         const dirty = fakeRun(s, { env: { os: "win32", status_porcelain_empty: false } });
         const dirtyOut = build(t, s, { environments: [linux.environment, dirty.environment] });
         t.expect(dirtyOut.record?.verdict).not.toBe("success");
+        const repeated = build(t, s, { environments: [linux.environment, linux.environment] });
+        t.expect(repeated.record.verdict).toBe("partial");
       });
     },
   );
@@ -152,6 +164,21 @@ describe("restructure tree hash: claim scope and record (Red)", () => {
         t.expect(str(out.text).endsWith("\n")).toBe(true);
         t.expect(str(out.text).endsWith("\n\n")).toBe(false);
         t.expect(str(out.text)).not.toContain("\r");
+        const linux = fakeRun(s);
+        const sameOsDifferentToolchain = fakeRun(s, {
+          env: { git: "2.46.0", node: "24.0.0", autocrlf: "input" },
+        });
+        const forward = build(t, s, {
+          environments: [linux.environment, sameOsDifferentToolchain.environment],
+        });
+        const reverse = build(t, s, {
+          environments: [sameOsDifferentToolchain.environment, linux.environment],
+        });
+        t.expect(forward.text).toBe(reverse.text);
+        const malformed = build(t, s, {
+          result: { ...linux.result, inputs: { ...linux.result.inputs, move_table: null } },
+        });
+        t.expect(malformed.exit).toBe(2);
       });
     },
   );

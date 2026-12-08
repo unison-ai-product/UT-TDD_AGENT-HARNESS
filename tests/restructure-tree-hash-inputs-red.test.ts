@@ -126,7 +126,9 @@ describe("restructure tree hash: inputs (Red)", () => {
       withScenario((s) => {
         const head = s.head();
         for (const stop of ["blocked_binary", "resolution_stale"]) {
-          const run = api(t).runVerification(verifyInput(s, head, { codemod: { stop } }));
+          const run = api(t).runVerification(
+            verifyInput(s, head, { testCodemodPort: { run: () => ({ stop }) } }),
+          );
           t.expect(run.exit).toBe(4);
           t.expect(run.classification).toBe("codemod_stopped");
           t.expect(run.codemodClassification).toBe(stop);

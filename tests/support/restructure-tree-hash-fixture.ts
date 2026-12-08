@@ -6,6 +6,7 @@ import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { TestCodemodPort } from "../../src/restructure/tree-hash-types.ts";
 import type { RedContext } from "./red-pair.ts";
 
 export type Mode = "100644" | "100755" | "120000" | "160000";
@@ -28,6 +29,8 @@ export interface Scenario {
   repo: GitRepo;
   base: string;
   codemodCommit: string;
+  files: Files;
+  moves: Move[];
   moveTable: MoveTableInput;
   rewrites: Record<string, string>;
   expectedFiles: Files;
@@ -193,6 +196,8 @@ export function scenario(
     repo,
     base,
     codemodCommit,
+    files,
+    moves,
     moveTable,
     rewrites,
     expectedFiles,
@@ -214,7 +219,13 @@ export function verifyInput(s: Scenario, exactHead: string, extra: Record<string
     codemodCommit: s.codemodCommit,
     exactHead,
     moveTable: s.moveTable,
-    codemod: { rewrites: s.rewrites },
+    testCodemodPort: {
+      run: ({ repoDir }: Parameters<TestCodemodPort["run"]>[0]) => ({
+        expectedTree: new GitRepo(repoDir).tree(s.expectedFiles),
+        rewrittenFiles: Object.keys(s.rewrites),
+        report: { test_fixture: true },
+      }),
+    },
     workRoot,
     ...extra,
   };
