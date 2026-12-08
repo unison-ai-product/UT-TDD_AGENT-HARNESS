@@ -82,6 +82,7 @@ import { checkRuntimeStateLocation } from "./runtime-state-location.ts";
 import {
   checkCodexHookAdapter,
   checkCodexWrapperParity,
+  checkGitHooksPath,
   checkGithubCiPolicy,
   checkProjectHooks,
 } from "./runtime-surface.ts";
@@ -228,6 +229,7 @@ export function buildDoctorCheckDefinitionGroups(
         full("runtime-state-location", () => checkRuntimeStateLocation(deps.repoRoot)),
         full("test-repository-isolation", () => checkTestRepositoryIsolation(deps.repoRoot)),
         full("project-hook", () => checkProjectHooks(deps.repoRoot)),
+        full("git-hooks-path", () => checkGitHooksPath(deps.repoRoot)),
         full("github-ci-policy", () => checkGithubCiPolicy(deps.repoRoot)),
         full("codex-hook-adapter", () => checkCodexHookAdapter(deps.repoRoot)),
         full("codex-wrapper-parity", () => checkCodexWrapperParity(deps)),
