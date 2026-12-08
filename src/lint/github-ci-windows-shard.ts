@@ -153,10 +153,11 @@ const notPullRequestOrLightSuccess = `github.event_name != 'pull_request' || (${
 export const FAIL_FAST_IF = githubExpression(`!cancelled() && (${notPullRequestOrLightSuccess})`);
 // #2321 / #2363 (L6 ci-unit-selection-design-lane §2): Windows の 2 job は、軽量 2 単位に加えて
 // harness-check-linux の全回帰 success の後にだけ起動する。!cancelled() は保つ (always() は置かない)。
+// 軽量 2 単位は全 event で定義される job なので、event に依らず 3 job 全ての success を要求する。
 export const WINDOWS_STAGED_JOBS = ["harness-check-windows", "node-generation-windows"] as const;
 export const WINDOWS_STAGED_NEEDS = [...FAIL_FAST_NEEDS, "harness-check-linux"] as const;
 export const WINDOWS_STAGED_IF = githubExpression(
-  `!cancelled() && needs.harness-check-linux.result == 'success' && (${notPullRequestOrLightSuccess})`,
+  `!cancelled() && needs.harness-check-linux.result == 'success' && ${lightSuccess}`,
 );
 
 /** runtime leg が任意で持てる fail-fast の needs と if (Windows の 2 job は Linux 後段化の版)。 */
@@ -231,7 +232,8 @@ const WINDOWS_SHARD_STRATEGY = JSON.stringify({
  */
 export function runtimeLegShapeProblems(name: string, leg: object): string[] {
   const sharded = name === "harness-check-windows";
-  const failFast = "needs" in leg || "if" in leg;
+  // Windows の 2 job は needs と if が必須 (外すと stage 検査が素通りする、#2321)。
+  const failFast = WINDOWS_STAGED_JOBS.includes(name as never) || "needs" in leg || "if" in leg;
   const expected = [
     "runs-on",
     "steps",

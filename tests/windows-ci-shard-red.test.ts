@@ -381,7 +381,7 @@ describe("CANDIDATE-U-CISPLIT-029: Windows jobs start only after the Linux regre
           expect(
             starts(name, { ...allSuccess, [id]: result }, event),
             `${name} ${event} ${id}=${result}`,
-          ).toBe(event === "push" && id !== "harness-check-linux");
+          ).toBe(false);
         }
       }
     }
@@ -409,6 +409,37 @@ describe("CANDIDATE-U-CISPLIT-029: Windows jobs start only after the Linux regre
         }),
       ).length,
     ).toBeGreaterThan(0);
+  });
+
+  it.each(
+    STAGED,
+  )("%s: rejects a push-event bypass of the light prerequisites (CANDIDATE-U-CISPLIT-029)", (name) => {
+    expect(
+      addedBy(
+        mutated((w) => {
+          job(w, name).if =
+            `${EXPR_OPEN}!cancelled() && needs.harness-check-linux.result == 'success' && (github.event_name != 'pull_request' || (needs.harness-check-pr-discipline.result == 'success' && needs.harness-check-static.result == 'success'))${EXPR_CLOSE}`;
+        }),
+      ).length,
+    ).toBeGreaterThan(0);
+  });
+
+  it.each(
+    STAGED,
+  )("%s: rejects a job lacking the required needs/if (CANDIDATE-U-CISPLIT-031)", (name) => {
+    const removers: Array<(w: Workflow) => void> = [
+      (w) => {
+        delete job(w, name).needs;
+        delete job(w, name).if;
+      },
+      (w) => {
+        delete job(w, name).if;
+      },
+      (w) => {
+        delete job(w, name).needs;
+      },
+    ];
+    for (const remove of removers) expect(addedBy(mutated(remove)).length).toBeGreaterThan(0);
   });
 
   it.each(STAGED)("%s: rejects an unconditional always() bypass", (name) => {
