@@ -1,7 +1,7 @@
 ---
 layer: L6
 artifact_type: design_doc
-status: draft
+status: confirmed
 sub_doc: function-spec
 artifact_role: topic_target_placement_registry
 pair_artifact: docs/test-design/harness/L7-target-placement-registry-test-design.md
@@ -12,7 +12,7 @@ issue: 2412
 
 # 目標構造の registry (段階 3) の行と本番移動表の生成器 (Issue #2412)
 
-状態: 草案 (2026-12-08、Issue #2412、r2)。対の L7 (`docs/test-design/harness/L7-target-placement-registry-test-design.md`) と組で、非著者 family の review を通って `main` に merge された時点で凍結する。本書は実装済みの API を記述するものではない。
+状態: pair-freeze 済み (r2 PASS、2026-12-08、Issue #2412)。対の L7 (`docs/test-design/harness/L7-target-placement-registry-test-design.md`) と組で凍結した。本改訂が `main` に merge された時点で凍結が成立する。本書は実装済みの API を記述するものではない。
 
 `docs/design/harness/L4-basic-design/repository-placement.md` (以下 RP) §4.1 は、④-1 の本番の移動表を「registry (段階 3 の目標構造のルール) から生成し、review を経て凍結する」と定める。RP §4.2 の「後続」は、段階 3 への差し替えに次の 3 つを含める。本書はこの 3 つの中身と、行から表を作る生成器を定める。
 

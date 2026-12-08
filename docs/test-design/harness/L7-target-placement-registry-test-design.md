@@ -4,14 +4,14 @@ layer: L7
 executed_at_layer: L7
 artifact_type: test_design
 pair_artifact: docs/design/harness/L6-function-design/target-placement-registry.md
-status: draft
+status: confirmed
 updated: 2026-12-08
 issue: 2412
 ---
 
 # 目標構造の registry (段階 3) の行と本番移動表の生成器のテスト設計 (Issue #2412)
 
-状態: 草案 (2026-12-08、Issue #2412、r2。対の L6 の r2 の改訂 (切り替えは 1 回、`keep`、表の置き場) に合わせた)。対の L6 と組で凍結する。oracle の刺激と期待結果は凍結の対象だが、実装済み・Green・confirmed oracle とは扱わない。`CANDIDATE-U-TPREG-*` の番号は、Red の PR の最初の commit で `U-TPREG-*` に昇格し、Red を先に記録する。番号は昇格の前後で変えない。
+状態: pair-freeze 済み (r2 PASS、2026-12-08、Issue #2412)。対の L6 と組で凍結した。oracle の刺激と期待結果は凍結の対象だが、実装済み・Green・confirmed oracle とは扱わない。`CANDIDATE-U-TPREG-*` の番号は、Red の PR の最初の commit で `U-TPREG-*` に昇格し、Red を先に記録する。番号は昇格の前後で変えない。
 
 対になる設計文書は `docs/design/harness/L6-function-design/target-placement-registry.md` (§2 行の形、§3 目標構造の行、§4 経過措置の行、§5 生成器、§6 段階 3 の `classify`、§10 関数契約)。移動表の形式と検証の規則は RP (`docs/design/harness/L4-basic-design/repository-placement.md`) §4.1 と、その対の L9 (CANDIDATE-PLACE-012〜017) が持つ。本書はそれを複製せず、生成した表がそれに合格することだけを確かめる。
 
@@ -53,7 +53,7 @@ issue: 2412
 | Oracle ID | 刺激 | 期待結果 (観測可能) |
 |---|---|---|
 | CANDIDATE-U-TPREG-010 (判定の順序) | governed root を `src/`・`docs/`・`product/`・`dev/` とする fixture。対象の行 `docs/gov/` → `dev/docs/gov/`、経過措置の行 `src/`、`tool-root` の行 `package.json`。(i) `dev/docs/gov/new.md`。(ii) `docs/gov/new.md` (動かした移動元)。(iii) `src/x/new.ts` (経過措置)。(iv) `package.json`。(v) `isIgnored` が真の `dev/tmp.log`。(vi) `docs/unknown/new.md` | (i) `placed`。(ii) `unplaced`。(iii) `placed`。(iv) `outside-governed`。(v) `outside-governed`。(vi) `unplaced` |
-| CANDIDATE-U-TPREG-011 (`suggestedPaths`) | 010 の fixture に、`layer-files` の行 (`td/` の `L8-` → `dev/td/l9/` の `L9-`) を足す。(i) `docs/gov/sub/new.md`。(ii) `td/L8-new.md`。(iii) `docs/unknown/new.md` | (i) `["dev/docs/gov/sub/new.md"]`。(ii) `["dev/td/l9/L9-new.md"]`。(iii) `[]` |
+| CANDIDATE-U-TPREG-011 (`suggestedPaths`) | 010 の fixture に、`layer-files` の行 (`docs/td/` の `L8-` → `dev/td/l9/` の `L9-`) を足す (`sourceDir` は governed root の下に置く)。(i) `docs/gov/sub/new.md`。(ii) `docs/td/L8-new.md`。(iii) `docs/unknown/new.md` | (i) `["dev/docs/gov/sub/new.md"]`。(ii) `["dev/td/l9/L9-new.md"]`。(iii) `[]` |
 | CANDIDATE-U-TPREG-012 (不変条件と決定性) | 010・011 の fixture の全 path で `classify` を呼ぶ。同じ入力を 2 回 | `unplaced` の結果の `suggestedPaths` の各 path を同じ registry で `classify` すると `placed`。2 回の結果が deep equal |
 
 ## 5. 生成の入口と実 repo の行
