@@ -111,7 +111,7 @@ const treesOf = (files: readonly string[]): string[] => {
 const codes = (r: { violations: Violation[] }) => r.violations.map((v) => v.code);
 
 describe("target placement rows consistency", () => {
-  it("U-TPREG-001: target subtrees are exclusive except shared layer-files targets", async () => {
+  it("CANDIDATE-U-TPREG-001: target subtrees are exclusive except shared layer-files targets", async () => {
     const { checkTargetPlacementRows } = await api();
     const run = (rows: Row[]) =>
       checkTargetPlacementRows({ rows, transitional: [], selectedIds: ids(rows) });
@@ -129,7 +129,7 @@ describe("target placement rows consistency", () => {
     );
   });
 
-  it("U-TPREG-002: sources are exclusive; transitional overlap only against selected rows", async () => {
+  it("CANDIDATE-U-TPREG-002: sources are exclusive; transitional overlap only against selected rows", async () => {
     const { checkTargetPlacementRows } = await api();
     const r1 = checkTargetPlacementRows({
       rows: [p("A", "dev", "dev/a/", "old/"), p("B", "dev", "dev/b/", "old/a/")],
@@ -165,7 +165,7 @@ describe("target placement rows consistency", () => {
     ).toEqual(["source_overlap"]);
   });
 
-  it("U-TPREG-003: class placement, path form, owner and keep coverage", async () => {
+  it("CANDIDATE-U-TPREG-003: class placement, path form, owner and keep coverage", async () => {
     const { checkTargetPlacementRows } = await api();
     const one = (rows: Row[], transitional: Trn[] = []) =>
       codes(checkTargetPlacementRows({ rows, transitional, selectedIds: ids(rows) }));
@@ -202,7 +202,7 @@ describe("rows to moves", () => {
       trackedTrees: treesOf(files),
     });
 
-  it("U-TPREG-004: path rows make dir/file moves; keep splits into the minimal move set", async () => {
+  it("CANDIDATE-U-TPREG-004: path rows make dir/file moves; keep splits into the minimal move set", async () => {
     const r = await gen(
       [
         p("A", "dev", "new/a/", "old/a/"),
@@ -234,7 +234,7 @@ describe("rows to moves", () => {
     ]);
   });
 
-  it("U-TPREG-005: layer-files renames the layer prefix of direct children only", async () => {
+  it("CANDIDATE-U-TPREG-005: layer-files renames the layer prefix of direct children only", async () => {
     const files = ["td/L1-a.md", "td/L10-b.md", "td/L8-c.md", "td/sub/L8-d.md"];
     const r = await gen(
       [lf("L8", "new/l9/", "td/", 8, 9), lf("L1", "new/l1/", "td/", 1, 1)],
@@ -247,7 +247,7 @@ describe("rows to moves", () => {
     ]);
   });
 
-  it("U-TPREG-006: a layer-files row with no match is reported, not failed", async () => {
+  it("CANDIDATE-U-TPREG-006: a layer-files row with no match is reported, not failed", async () => {
     const r = await gen(
       [lf("L11", "new/l12/", "td/", 11, 12)],
       ["td/L12-x.md"],
@@ -260,7 +260,7 @@ describe("rows to moves", () => {
     }
   });
 
-  it("U-TPREG-007: a missing source fails without any move", async () => {
+  it("CANDIDATE-U-TPREG-007: a missing source fails without any move", async () => {
     const ok = p("A", "dev", "new/a/", "old/a/");
     for (const bad of [
       p("B", "dev", "new/gone/", "old/gone/"),
@@ -272,7 +272,7 @@ describe("rows to moves", () => {
     }
   });
 
-  it("U-TPREG-008: order of rows and files does not change the result", async () => {
+  it("CANDIDATE-U-TPREG-008: order of rows and files does not change the result", async () => {
     const rows = [p("A", "dev", "new/a/", "a/"), p("Z", "dev", "new/Z/", "Z/")];
     const files = ["a/1.md", "Z/1.md"];
     const first = await gen(rows, files);
@@ -281,7 +281,7 @@ describe("rows to moves", () => {
     expect(first.ok && first.moves.map((m) => m.from)).toEqual(["Z", "a"]);
   });
 
-  it("U-TPREG-009: every tracked file is covered exactly once", async () => {
+  it("CANDIDATE-U-TPREG-009: every tracked file is covered exactly once", async () => {
     const gap = await gen([p("A", "dev", "new/a/", "old/a/")], ["old/a/1.md", "stray/x.md"]);
     expect(gap).toEqual({ ok: false, code: "coverage_gap", detail: ["stray/x.md"] });
     const overlap = await gen(
@@ -328,7 +328,7 @@ describe("stage-3 classify", () => {
       isIgnored: (path) => path === "dev/tmp.log",
     });
 
-  it("U-TPREG-010: decision order", async () => {
+  it("CANDIDATE-U-TPREG-010: decision order", async () => {
     const r = await registry();
     expect(r.classify("dev/docs/gov/new.md").status).toBe("placed");
     expect(r.classify("docs/gov/new.md").status).toBe("unplaced");
@@ -338,14 +338,14 @@ describe("stage-3 classify", () => {
     expect(r.classify("docs/unknown/new.md").status).toBe("unplaced");
   });
 
-  it("U-TPREG-011: suggested paths follow the moved location", async () => {
+  it("CANDIDATE-U-TPREG-011: suggested paths follow the moved location", async () => {
     const r = await registry();
     expect(r.classify("docs/gov/sub/new.md").suggestedPaths).toEqual(["dev/docs/gov/sub/new.md"]);
     expect(r.classify("docs/td/L8-new.md").suggestedPaths).toEqual(["dev/td/l9/L9-new.md"]);
     expect(r.classify("docs/unknown/new.md").suggestedPaths).toEqual([]);
   });
 
-  it("U-TPREG-012: suggestions are placed and results are deterministic", async () => {
+  it("CANDIDATE-U-TPREG-012: suggestions are placed and results are deterministic", async () => {
     const r = await registry();
     const paths = [
       "docs/gov/sub/new.md",
@@ -385,7 +385,7 @@ describe("generation entry and real rows", () => {
     return { repo, head: git(repo, ["rev-parse", "HEAD"]) };
   };
 
-  it("U-TPREG-013: the entry writes canonical, validated, reproducible bytes or nothing", async () => {
+  it("CANDIDATE-U-TPREG-013: the entry writes canonical, validated, reproducible bytes or nothing", async () => {
     const { generateMoveTable } = await load<GenApi>("move-table-generation");
     const { MoveTableSchema, serializeMoveTable } = await import("../src/schema/file-placement.ts");
     const { repo, head } = initRepo({
@@ -436,7 +436,7 @@ describe("generation entry and real rows", () => {
     expect(generateMoveTable({ ...base, outputPath: join(repo, "o.json") }).ok).toBe(false);
   });
 
-  it("U-TPREG-014: the real production rows are consistent and keep the table location in place", async () => {
+  it("CANDIDATE-U-TPREG-014: the real production rows are consistent and keep the table location in place", async () => {
     const fp = (await import("../src/schema/file-placement.ts")) as unknown as {
       TARGET_PLACEMENT_ROWS: readonly Row[];
       TRANSITIONAL_PLACEMENT_ROWS: readonly Trn[];

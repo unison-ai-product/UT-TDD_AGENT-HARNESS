@@ -66,7 +66,9 @@ function related(a: string, b: string): boolean {
 /** path (repo 相対、末尾の / なし) が row の path (subtree か file) に当たる。 */
 function covers(rowPath: string, path: string): boolean {
   const c = canonicalPath(path);
-  return isSubtree(rowPath) ? c.startsWith(canonicalPath(rowPath)) : c === canonicalPath(rowPath);
+  if (!isSubtree(rowPath)) return c === canonicalPath(rowPath);
+  // subtree 行は、その dir 自身 (末尾 / なし) と配下の path を覆う。
+  return c === norm(rowPath) || c.startsWith(canonicalPath(rowPath));
 }
 
 const layerPrefix = (n: number): string => `L${n}-`;
@@ -191,12 +193,13 @@ export function checkTargetPlacementRows(input: {
   return { ok: violations.length === 0, violations };
 }
 
-function keepMoves(
-  row: Extract<TargetPlacementRow, { form: "path" }>,
-  source: string,
-  files: readonly string[],
-  trees: ReadonlySet<string>,
-): GeneratedMove[] {
+function keepMoves(input: {
+  row: Extract<TargetPlacementRow, { form: "path" }>;
+  source: string;
+  files: readonly string[];
+  trees: ReadonlySet<string>;
+}): GeneratedMove[] {
+  const { row, source, files, trees } = input;
   const keeps = (row.keep ?? []).map(strip);
   const moves: GeneratedMove[] = [];
   const visit = (dir: string): void => {
@@ -252,7 +255,7 @@ export function rowsToMoves(input: {
     if (!isSubtree(row.source)) moves.push({ from: source, to: row.target, kind: "file" });
     else if ((row.keep ?? []).length === 0)
       moves.push({ from: source, to: strip(row.target), kind: "dir" });
-    else moves.push(...keepMoves(row, source, files, trees));
+    else moves.push(...keepMoves({ row, source, files, trees }));
   }
   if (missing.length > 0)
     return { ok: false, code: "source_missing", detail: missing.sort(byBytes) };
