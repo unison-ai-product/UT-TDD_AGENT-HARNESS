@@ -70,6 +70,7 @@ issue: 2421
 
 - `checkRestructurePrecondition(sourceRoot) => PreconditionResult`: 手順 1 (P0)。`present` (本番の移動表があるか)、`remainingFrom` (tree に残る `moves[].from`)、`ok` を返す。
 - `runRestructureUpgradeAcceptance(input) => AcceptanceResult`: 手順 2〜7 を 1 起点について実行し、手順ごとの判定と終了符号を返す。
+- `judgeUpgrade(before, after) => Verdict[]` / `judgeRollback(before, after) => Verdict[]`: 手順 5・7 の判定。実 consumer から採った前後の状態 (記録の一覧、`settings.json`、`active.json` の identity、smoke の件数、起点の bundle の一覧、`HEAD`) だけを入力にし、入力を注入して否定を検査できる (L7 003〜005)。
 - `combineOrigins(results) => number`: 2 起点の結果から全体の終了符号を決める (§4)。
 
 | contract point | 条件 |

@@ -1,4 +1,6 @@
----
+---undefined **否定の注入 (判定関数 `judgeRollback`)**: (n1) 戻した `active.json` が起点の identity と違う、(n2) 戻した `settings.json` が更新前と 1 byte 違う、(n3) 記録の file が 1 件欠ける、または 1 byte 違う、(n4) smoke の `checked` が起点より少ない、(n5) `failed` が 1、(n6) `status` が非 0。いずれも exit 1。比較を削除した変異は n1〜n3 のどれかで検出される。 |
+**否定の注入 (`judgeUpgrade`)**: (n1) `active.json` の identity が起点のまま、(n2) smoke の `failed` が 1、(n3) smoke の `checked` が起点より少ない、(n4) `status` が非 0、(n5) 起点の bundle の file を 1 byte 変える、または 1 件消す、(n6) consumer の `HEAD` が変わる。いずれも exit 1。 |
+**否定の注入 (判定関数 `judgeUpgrade` へ前後の状態を与える test。いずれも判定が失敗し、script は exit 1 になる)**: (n1) 記録の file を 1 件削除する、(n2) 記録の 1 byte を変える、(n3) 記録の mode を変える、(n4) `settings.json` から利用者の key `acceptanceSeed` を消す、(n5) 許可の一覧に無い key (`permissions`) を変える、(n6) canary.15 起点で hook 登録を変える。陽性対照: 記録の追加、canary.14 起点での guard 登録の移行は通る。比較を削除した変異 (記録の hash 比較を消す、settings の比較を消す) は n1〜n6 のどれかで必ず検出される。 |
 layer: L6
 executed_at_layer: L7
 artifact_type: test_design
@@ -25,7 +27,7 @@ issue: 2421
 
 ## 2. 検査の置き場
 
-- 判定の関数と終了符号は `tests/restructure-upgrade-acceptance.test.ts` (fixture の source と偽の asset で 001・002・006 の分岐を検査する)。実際の版上げと rollback (003〜005、007 の切り替え後) は script 自身の実行で確かめ、結果を #2196 に記録する。
+- 判定の関数 (`judgeUpgrade`、`judgeRollback`) と終了符号は `tests/restructure-upgrade-acceptance.test.ts` で、fixture の source と、前後の状態を直接与える入力で検査する。003〜005 の否定の注入は全てこの test で行い、各件が判定の失敗 (script では exit 1) になることを確かめる。実際の版上げと rollback (007 の切り替え後) は script 自身の実行で確かめ、結果を #2196 に記録する。
 - Red の順序: 契約 PR (本書と対の L6) → script と test の PR (001・002・006 の判定は Green、再編前の main に対する実行は 007 の Red として exit 4 を記録) → 12/10 の切り替え後に 003〜005 の実行。
 
 ## 3. 実行の手引き (script の PR で確定)
