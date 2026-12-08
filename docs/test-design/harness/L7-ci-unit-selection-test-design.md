@@ -6,7 +6,7 @@ artifact_type: test_design
 status: confirmed
 pair_artifact: docs/design/harness/L6-function-design/ci-unit-selection.md
 created: 2026-11-30
-updated: 2026-12-04
+updated: 2026-12-07
 issue: 2072
 ---
 
@@ -14,7 +14,7 @@ issue: 2072
 
 ## 1. 位置付け
 
-正本は `docs/design/harness/L6-function-design/ci-unit-selection.md` である。本書は、その契約を確かめる候補 oracle `CANDIDATE-U-CISPLIT-013`〜`024` を置く。`U-CISPLIT-001`〜`012` は `docs/test-design/harness/L7-ci-job-split-test-design.md` が持つ (同じ oracle family `U-CISPLIT` の続き番号)。正式 ID への昇格は Red PR で行う。
+正本は `docs/design/harness/L6-function-design/ci-unit-selection.md` である。本書は、その契約を確かめる候補 oracle `CANDIDATE-U-CISPLIT-013`〜`024` を置く。Issue #2321 の design lane oracle `CANDIDATE-U-CISPLIT-025`〜`030` は、対になる `docs/design/harness/L6-function-design/ci-unit-selection-design-lane.md` と `docs/test-design/harness/L7-ci-unit-selection-design-lane-test-design.md` に分ける。`U-CISPLIT-001`〜`012` は `docs/test-design/harness/L7-ci-job-split-test-design.md` が持つ (同じ oracle family `U-CISPLIT` の続き番号)。正式 ID への昇格は Red PR で行う。
 
 fixture は、実リポジトリの `.github/workflows/harness-check.yml` と、`deriveUnitSelection`・`admitUnitRun` の入出力を固定した fixture を、同じ exact HEAD から読む。YAML は文字列の grep ではなく、parse した構造で比べる。変異は、parse 結果や入力を複製して 1 か所だけ書き換え、同じ比較を流す。変異した入力では、比較が不一致を返さなければならない。
 
@@ -34,6 +34,10 @@ fixture は、実リポジトリの `.github/workflows/harness-check.yml` と、
 | `CANDIDATE-U-CISPLIT-022` | (j) 影響ありの単位を回さない | `equivalence` が有効、`purpose = pr`、`enabled = true` で、`proposed_units` の単位の `result` が `skipped` か欠落のとき、`admitUnitRun` は `affected_unit_not_run` で deny し、集約 job の step は非 0 で終わる。集約 `harness-check` は必須 check のままなので、merge gate (`merge-gate-check-run-selection.md`) の既存の経路で deny になる。merge gate の判定コードに本機能のための分岐が増えていないことを確かめる |
 | `CANDIDATE-U-CISPLIT-023` | shadow mode の不変条件 (L6 §14) | 実 workflow が `deriveUnitSelection` に渡す `enabled` は `false` で、`true` を書くと赤になる。実行する単位は常に全 6 単位。run ごとに `EquivalenceRecord` が書かれ、`head_sha`・`run_id`・`run_attempt` と `rule_digest` を持つ。`rule_digest` は選択関数・対応表・workflow の job 構成のどれを変えても変わり、HEAD だけが変わっても変わらない。変異: `enabled: true` を渡す、記録を書かない、`rule_digest` に HEAD の SHA を含める。いずれも赤になる |
 | `CANDIDATE-U-CISPLIT-024` | (d) AT の一覧・対応・実行の記録・供給前の暫定 (L6 §11.4、#2249 で追加) | fixture の L12 文書と vitest JSON 報告 (Linux と Windows の 3 shard) から、AT の一覧、3 分類、`AtRunRecord` を作る。(1) 一覧: AT の表の AT ID 列だけを数え、太字の ID も読む。本文中の `AT-` の言及 (系列名・旧 ID) は数えない。表が 0 件・AT が 0 件・ID の重複は `acceptance_not_run` で deny。正常な表と解釈できない表 (AT ID 列のセルが空、または AT の ID として読めない行を持つ表) を並べた fixture、および 2 つの L12 文書の一方だけが読めない fixture でも、他方から取れた AT だけの一覧を作らず `acceptance_not_run` で deny。(2) 分類: 型 (i) の参照がすべて解決する行は CI 内、型 (ii)・(iii) だけの行は宣言した CI 外、参照が無い・散文だけ・型 (i) が解決しない行は対応の無い AT。`main-push` の `expected_ats` は CI 内と対応の無い AT で、宣言した CI 外の AT は記録の `outside_ci_ats` と summary に全件出る。(3) 実行: CI 内の AT は、対応の各参照について、対応する case が 1 件以上 `passed` か `failed` で報告にあるとき `executed_ats` に入る。test A と test B の 2 つを参照する AT で、A の case だけが `passed`、B の case は全報告で `skipped` の fixture では、その AT は `executed_ats` に入らず `acceptance_not_run` の affected になる。oracle ID の対応は test の title の ID の境界での完全一致で、本文に ID の文字列があるだけのファイルは対応にしない。Windows の報告だけで実行された case も実行と数える。報告の `head_sha`・`run_id`・`run_attempt` が `expect` と違う報告は読まない。報告が無い・読めないときは `expected_ats` 全件が affected の `acceptance_not_run`。(4) 暫定: 供給の定数が偽のとき、summary に「AT 照合は未供給」と 3 分類の件数が出て、`EvidenceRecord` は `at_check: "not_supplied"` を持つ。定数が真のとき、`main-push` で `expected_ats` が空になる経路と `not_supplied` を出す経路が無い。変異: 全文の正規表現で AT を数える実装、読めた表だけで一覧を作り読めない表を黙って飛ばす実装、複数の参照の実行を OR で判定する実装 (参照の 1 つが実行されれば AT を実行とする)、対応の無い AT を CI 外に落とす実装、全 case が `skipped`・`todo` のファイルが報告に現れるだけで実行とする実装、ファイル本文の引用で対応を取る実装 (fixture の文字列として oracle ID を持つだけの test を対応にする)、ID の前方一致で対応を取る実装 (title が ID の直後に数字を続けた別の ID を持つ test を対応にする)、Linux の報告だけを読む実装、artifact の有無で暫定と供給後を切り替える実装、定数が真で `expected_ats` に空を渡す実装。いずれも赤になる |
+
+### Issue #2321 design lane の追加 oracle
+
+`CANDIDATE-U-CISPLIT-025`〜`030` の oracle と design lane の期待集合は、対になる `docs/test-design/harness/L7-ci-unit-selection-design-lane-test-design.md` に移した。
 
 ## 3. 実行の約束
 
