@@ -100,15 +100,26 @@ class FakeGit implements GitPort {
   private readonly diff: Uint8Array;
   private readonly diffError?: GitDiffAdapterError;
 
-  constructor(diff: Uint8Array, diffError?: GitDiffAdapterError) {
+  private readonly mergeBaseError?: GitDiffAdapterError;
+
+  constructor(
+    diff: Uint8Array,
+    diffError?: GitDiffAdapterError,
+    mergeBaseError?: GitDiffAdapterError,
+  ) {
     this.diff = diff;
     this.diffError = diffError;
+    this.mergeBaseError = mergeBaseError;
   }
 
   run(args: readonly string[]): Uint8Array {
     this.calls.push([...args]);
     if (args[0] === "rev-parse") {
       return encoder.encode(args.at(-1)?.includes("base") ? `${GIT_BASE}\n` : `${GIT_HEAD}\n`);
+    }
+    if (args[0] === "merge-base") {
+      if (this.mergeBaseError) throw this.mergeBaseError;
+      return encoder.encode(`${GIT_BASE}\n`);
     }
     if (args[0] === "diff") {
       if (this.diffError) throw this.diffError;
@@ -583,6 +594,114 @@ describe("design-protection contract Red", () => {
           from: "docs/test-design/harness/y.md",
         }),
       );
+    }
+  });
+
+  it("CANDIDATE-U-DPROT-051: main が枝切り後に変えた設計書は枝の変更に数えない", () => {
+    const { root } = initRepo({
+      "src/a.ts": "before\n",
+      "docs/design/harness/x.md": "before\n",
+    });
+    try {
+      const main = git(root, "rev-parse", "--abbrev-ref", "HEAD").trim();
+      git(root, "checkout", "--quiet", "-b", "feat");
+      writeRepoFile(root, "src/a.ts", "after\n");
+      const head = commit(root, "feat src");
+      git(root, "checkout", "--quiet", main);
+      writeRepoFile(root, "docs/design/harness/x.md", "main moved\n");
+      const mainTip = commit(root, "main design change");
+      const run = runCli(root, ["github", "design-protection", "--base", mainTip, "--head", head]);
+      expect(run.error?.message ?? "", "production CLI must start").toBe("");
+      expect(run.status, run.stdout).toBe(0);
+      expect(run.stdout).toContain("design-protection: PASS");
+      // CI 形 (merge commit とその ^1) でも同じ結果になる。
+      git(root, "checkout", "--quiet", "--detach", mainTip);
+      git(root, "merge", "--quiet", "--no-ff", "-m", "merge feat", head);
+      const ciRun = runCli(root, [
+        "github",
+        "design-protection",
+        "--base",
+        "HEAD^1",
+        "--head",
+        "HEAD",
+      ]);
+      expect(ciRun.status, ciRun.stdout).toBe(0);
+    } finally {
+      removeRepo(root);
+    }
+  });
+
+  it("CANDIDATE-U-DPROT-052: 枝自身の設計書変更は merge-base 化後も BLOCK のまま", () => {
+    const { root } = initRepo({
+      "src/a.ts": "before\n",
+      "docs/design/harness/x.md": "before\n",
+      "docs/design/harness/y.md": "before\n",
+    });
+    try {
+      const main = git(root, "rev-parse", "--abbrev-ref", "HEAD").trim();
+      git(root, "checkout", "--quiet", "-b", "feat");
+      writeRepoFile(root, "src/a.ts", "after\n");
+      writeRepoFile(root, "docs/design/harness/x.md", "branch edit\n");
+      const head = commit(root, "feat src and design");
+      git(root, "checkout", "--quiet", main);
+      writeRepoFile(root, "docs/design/harness/y.md", "main moved\n");
+      const mainTip = commit(root, "main design change");
+      const run = runCli(root, [
+        "github",
+        "design-protection",
+        "--base",
+        mainTip,
+        "--head",
+        head,
+        "--json",
+      ]);
+      expect(run.status).toBe(1);
+      const result = requireCliJson(run) as unknown as CheckResult;
+      expect(result.violations.map((v) => `${v.code}:${v.path}`)).toEqual([
+        "protected-modified:docs/design/harness/x.md",
+      ]);
+    } finally {
+      removeRepo(root);
+    }
+  });
+
+  it("CANDIDATE-U-DPROT-053: merge-base が無ければ git-command-failed で fail-close", async () => {
+    const api = await loadGate();
+    const fake = new FakeGit(
+      nul(),
+      undefined,
+      new GitDiffAdapterError("git-command-failed", "fixture no merge-base"),
+    );
+    const result = await api.checkDesignProtection({
+      baseRef: "base",
+      headRef: "head",
+      git: fake,
+    });
+    expect(result).toMatchObject({
+      ok: false,
+      classification: "unknown",
+      violations: [],
+      error: { code: "git-command-failed" },
+    });
+    expect(fake.calls.some((call) => call[0] === "diff")).toBe(false);
+
+    const { root: rootA } = initRepo({ "src/a.ts": "a\n" });
+    const { root: rootB } = initRepo({ "src/b.ts": "b\n" });
+    try {
+      git(rootA, "fetch", "--quiet", rootB, "HEAD");
+      const run = runCli(rootA, [
+        "github",
+        "design-protection",
+        "--base",
+        "FETCH_HEAD",
+        "--head",
+        "HEAD",
+      ]);
+      expect(run.status).toBe(1);
+      expect(run.stdout).toContain("git-command-failed");
+    } finally {
+      removeRepo(rootA);
+      removeRepo(rootB);
     }
   });
 
