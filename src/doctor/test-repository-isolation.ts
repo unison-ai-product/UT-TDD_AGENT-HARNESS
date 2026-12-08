@@ -139,6 +139,15 @@ repositoryReadContracts["tests/windows-ci-single-snapshot.test.ts"] = {
     "workflow oracle reads package.json scripts and .github/workflows/harness-check.yml from the writable execution fixture",
 };
 
+repositoryReadContracts["tests/doctor-file-placement.test.ts"] = {
+  mode_calls: { isolated_fixture: 1 },
+  reason: "file-placement check は実行 fixture の tracked file を registry で判定する",
+};
+repositoryReadContracts["tests/placement-hook-integration.test.ts"] = {
+  mode_calls: { isolated_fixture: 1 },
+  reason: "置き場の guard の hook 統合 test は実行 fixture の work-guard.ts を起動する",
+};
+
 repositoryReadContracts["tests/doctor.test.ts"] = {
   mode_calls: { head_snapshot: 18, isolated_fixture: 7 },
   reason: "doctor aggregate test exercises both detached HEAD and execution fixture",
