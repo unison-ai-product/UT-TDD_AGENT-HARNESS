@@ -10,7 +10,7 @@ import {
 } from "../src/runtime/optional-adapters.ts";
 
 // L7 status-optional-adapters-test-design: CANDIDATE-U-OPTAD-001〜008。
-// Red の段は stub が常に false を返すので、true を期待するケースだけ it.fails。
+// Green: 実装済み。
 
 interface FakeFs extends OptionalAdapterFs {
   asked: string[];
@@ -36,7 +36,7 @@ const WIN_HOME = "C:\\Users\\u";
 const POSIX_HOME = "/home/u";
 
 describe("U-OPTAD detectAntigravity", () => {
-  it.fails("001 PATH で検出 (Windows / POSIX)", () => {
+  it("001 PATH で検出 (Windows / POSIX)", () => {
     const win = detectAntigravity({
       platform: "win32",
       env: { PATH: "C:\\tools", PATHEXT: ".EXE" },
@@ -65,7 +65,7 @@ describe("U-OPTAD detectAntigravity", () => {
     expect(r.detected).toBe(false);
   });
 
-  it.fails("002 既知の置き場で検出 (PATH 外)", () => {
+  it("002 既知の置き場で検出 (PATH 外)", () => {
     const win = detectAntigravity({
       platform: "win32",
       env: { PATH: "C:\\none" },
@@ -105,7 +105,7 @@ describe("U-OPTAD detectAntigravity", () => {
     }
   });
 
-  it.fails("004 configured は antigravity dir の存在だけで決まり、中身を見ない", () => {
+  it("004 configured は antigravity dir の存在だけで決まり、中身を見ない", () => {
     const cfgDir = `${POSIX_HOME}/.gemini/antigravity`;
     const base = { platform: "linux" as const, env: { PATH: "/none" }, homeDir: POSIX_HOME };
     const fsA = fakeFs([], [cfgDir]);
@@ -134,7 +134,7 @@ describe("U-OPTAD detectAntigravity", () => {
     ).toEqual({ detected: false, configured: false });
   });
 
-  it.fails("005 home が相対 path でも PATH 検出は巻き込まれない", () => {
+  it("005 home が相対 path でも PATH 検出は巻き込まれない", () => {
     const r = detectAntigravity({
       platform: "linux",
       env: { PATH: "/opt/bin" },
@@ -151,7 +151,7 @@ describe("U-OPTAD 006 起動しない", () => {
     vi.resetModules();
   });
 
-  it.fails("PATH 上に agy があっても child_process を呼ばない", async () => {
+  it("PATH 上に agy があっても child_process を呼ばない", async () => {
     const calls: string[] = [];
     vi.resetModules();
     vi.doMock("node:child_process", () => {
@@ -232,7 +232,7 @@ describe("U-OPTAD status (CLI process)", () => {
     for (const r of roots.splice(0)) rmSync(r, { recursive: true, force: true });
   });
 
-  it.fails("007 status --json: 不在 / 在 の両方で exit 0、既存 field と mode は不変", () => {
+  it("007 status --json: 不在 / 在 の両方で exit 0、既存 field と mode は不変", () => {
     const absent = runStatus(false, true);
     expect(absent.status).toBe(0);
     const a = JSON.parse(absent.stdout);
@@ -258,7 +258,7 @@ describe("U-OPTAD status (CLI process)", () => {
     expect(p.nextAction).toBe(a.nextAction);
   });
 
-  it.fails("008 status (text): optional_adapters の行がちょうど 1 行", () => {
+  it("008 status (text): optional_adapters の行がちょうど 1 行", () => {
     const absent = runStatus(false, false);
     expect(absent.status).toBe(0);
     const line = (out: string, v: string) =>

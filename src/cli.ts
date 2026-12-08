@@ -160,6 +160,7 @@ import {
   runNodeInvocationProbe,
   verifyNodeGeneration,
 } from "./runtime/node-bootstrap.ts";
+import { detectOptionalAdapters } from "./runtime/optional-adapters.ts";
 import { createPostToolUseInput } from "./runtime/post-tool-use-input.ts";
 import {
   isLinkedWorktreeCheckout,
@@ -608,11 +609,13 @@ program
         : process.env.CI === "true"
           ? updateCheckDisabled("CI")
           : checkForUpdate(nodeUpdateCheckDeps());
+    // Issue #2276: optional adapter の検出 (file 存在確認のみ、fail-soft、mode に加算しない)。
+    const optionalAdapters = detectOptionalAdapters();
     if (opts.json) {
       // 既存 6 フィールド (camelCase 公開契約) に nextAction + outstanding を additive に付加する
       // (A-138 ITEM-1、PLAN-L7-84、IMP-139、taxonomy=current)。判断ゲートの進め方 + 未了量を提示。
       process.stdout.write(
-        `${JSON.stringify({ ...d, nextAction, outstanding, update }, null, 2)}\n`,
+        `${JSON.stringify({ ...d, nextAction, outstanding, update, optional_adapters: optionalAdapters }, null, 2)}\n`,
       );
     } else {
       process.stdout.write(
@@ -621,6 +624,10 @@ program
       process.stdout.write(`next: ${nextAction}\n`);
       process.stdout.write(`${outstandingSummaryLine(outstanding)}\n`);
       process.stdout.write(`${renderUpdateLine(update)}\n`);
+      const ag = optionalAdapters.antigravity;
+      process.stdout.write(
+        `optional_adapters: antigravity detected=${ag.detected} configured=${ag.configured}\n`,
+      );
     }
   });
 
