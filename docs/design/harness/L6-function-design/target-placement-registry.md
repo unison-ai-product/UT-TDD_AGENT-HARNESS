@@ -1,7 +1,7 @@
 ---
 layer: L6
 artifact_type: design_doc
-status: confirmed
+status: draft
 sub_doc: function-spec
 artifact_role: topic_target_placement_registry
 pair_artifact: docs/test-design/harness/L7-target-placement-registry-test-design.md
@@ -12,7 +12,7 @@ issue: 2412
 
 # 目標構造の registry (段階 3) の行と本番移動表の生成器 (Issue #2412)
 
-状態: pair-freeze 済み (r2 PASS、2026-12-08、Issue #2412)。対の L7 (`docs/test-design/harness/L7-target-placement-registry-test-design.md`) と組で凍結した。本改訂が `main` に merge された時点で凍結が成立する。本書は実装済みの API を記述するものではない。
+状態: 草案 (r3、2026-12-08、Issue #2412・#2419)。r2 は pair-freeze 済み (r2 PASS)。r3 は §7.1 (UTV4-AC-082 (a) の旧語の語彙と一致の境界) と、その関数契約 (§10) と oracle (対の L7 の CANDIDATE-U-TPREG-015〜018) だけを足す。§1〜§7・§8 の r2 の中身は変えない。対の L7 (`docs/test-design/harness/L7-target-placement-registry-test-design.md`) と組で、非著者 family の review を経て凍結し直す。本書は実装済みの API を記述するものではない。
 
 `docs/design/harness/L4-basic-design/repository-placement.md` (以下 RP) §4.1 は、④-1 の本番の移動表を「registry (段階 3 の目標構造のルール) から生成し、review を経て凍結する」と定める。RP §4.2 の「後続」は、段階 3 への差し替えに次の 3 つを含める。本書はこの 3 つの中身と、行から表を作る生成器を定める。
 
@@ -34,7 +34,7 @@ issue: 2412
 | RP §3 が一意に定めない置き場 | 行にせず、§8 に未決として列挙する |
 | 移動表の形式・直列化・検証の規則 1〜7 | RP §4.1、`src/schema/file-placement.ts` (PR #2365)。変えない |
 | codemod (参照の書き換え)、期待 tree の照合 | Issue #2237、#2238。触れない |
-| AC-082 の検査器 | Issue #2419 (Codex lane)。本書は §7 で検査の対象の範囲だけを定める |
+| AC-082 の検査器 | Issue #2419 (Codex lane)。本書は §7 で検査の対象の範囲を、§7.1 で旧語の語彙と一致の境界を定める。検査器の置き場と CLI は #2419 が決める |
 | `src/` の帯への振り分け | Issue #2420。本書は経過措置の行の `ownerIssue` に使う |
 
 - 生成器は、Codex lane が #2196 で一度担当を宣言したが、その後 control への返答で「段階 3 の registry と生成器は Codex lane で着手も計画化もしていない、Claude 側で進める」と取り下げた。本書が生成器まで定め、実装は Issue #2412 の code の PR で行う。
@@ -294,6 +294,7 @@ RP §4.1 の「表に無い path」は、切り替えと同じ commit の列で�
   - 対象は、切り替えの後の tree で追跡されている file のうち、`product/` と `dev/` の下にあるもの (本番の表で動かした file と、切り替えの後に新しく置いた file)。
   - 対象外は、経過措置の行の `path` の下 (`src/` を含む)、`dev/docs/archive/` の下、移動表の置き場 (`docs/governance/candidates/v4-roadmap/migration/`) の証跡である。過去の時点の記録と、まだ動かしていない path は数えない。
   - **`src/` の扱い**: `src/` は経過措置の行 (`ownerIssue` #2420) なので、(a) の 0 件の対象に入れない。ただし検査器は `src/` の中の残りの件数を別の行として報告し、#2420 の受入でその件数を 0 にする。層番号を値として持つ code (層の registry、#2338) は、grep ではなく層の registry の検査が受け持つ。
+  - 何を旧語の残りと数えるか (語彙・一致の境界・許容) は §7.1 で定める。
 - **UTV4-AC-082 (b)**: 本番の表は TPR-060〜078 で `docs/templates/vmodel/` の追跡 file をすべて動かす。§5 の規則 7 の網羅で、`docs/templates/vmodel/` の下に動かない file が残れば生成が失敗する。
 - **UTV4-AC-082 (c)**: 前処理の 1。
 
@@ -307,6 +308,93 @@ RP §4.1 の「表に無い path」は、切り替えと同じ commit の列で�
 6. 実行の記録には、RP §4.1 の 3 つ (表の path と sha256、`base_commit`、codemod の commit) に加えて、生成器の commit の SHA と対象の行の ID の集合を残す。行は `base_commit` に含まれるので、行の版は `base_commit` で決まる。
 
 - 凍結の後に行を変えたときは、表の版上げ (RP §4.1 の「凍結の規則」) になる。用途の名前を変えた新しい file (例: `issue2234-move-table-production-r2.json`) を生成し、一覧に行を足す。
+
+## 7.1 UTV4-AC-082 (a) の旧語の語彙と一致の境界 (r3、Issue #2419)
+
+検査の範囲は §7 の (a) の項目のままとする。本節は、範囲の中で何を「廃止した層番号と工程名の残り」と数えるかを定める。検査器の実装は #2419 (Codex lane) が行う。
+
+**番号だけでは判定しない。** v3.1 と v4 では L8〜L12 の番号の意味が入れ替わる (#1791 の対応表の「意味が入れ替わる層」)。`L9` は v3.1 では総合テスト、v4 では結合テストである。そこで違反は、層の番号と工程の語の組で判定する。例外は、v4 にどの意味でも残らない旧工程名 (下の「単独の語」) で、番号が無くても違反にする。
+
+### 7.1.1 語彙の出典
+
+1. **層の registry** (`docs/process/vmodel-layer-registry.yaml`、#2338、凍結済み): `layers[].layer`・`name`・`v31_layers` と `retired_layers[].v31_layer`。番号の対応と v4 の層名はここから読む。検査器は実行のたびに registry から語彙を導き、番号の一覧を自前で持たない。
+2. **旧工程名の定数 `V31_LAYER_TERMS`** (表 A): registry は v3.1 の工程名を持たない。registry の schema は未知の key を拒否する (`lr.schema_invalid`) ので、registry には足さない。出典は #1791 の対応表 (`docs/governance/candidates/ut-tdd-concept-v4-requirements.md` の「層番号の旧→新対応表」) の v3.1 の列と、base `c3bcc82b9` の v3.1 の雛形と test-design の file 名の slug (`docs/templates/vmodel/`・`docs/test-design/harness/`) である。
+3. **v4 の層の別名 `V4_LAYER_ALIASES`** (表 B): registry の `name` に、短い形と英語の slug を足したもの。英語の slug は §3.4 の TPR-030〜038 の `target` の dir 名 `L<m>-<slug>/` と同じにする。
+
+表 A と表 B の値は、対の L7 の oracle (CANDIDATE-U-TPREG-015) が本書の表と deep equal で固定する。語を足す・消すには本書の改訂が要る。
+
+**表 A: `V31_LAYER_TERMS`** (v3.1 の層ごとの旧工程名)
+
+| v3.1 の層 | 組の語 (層の番号と組のときだけ違反) | 単独の語 (番号が無くても違反) | 出典 |
+|---|---|---|---|
+| L7 | `実装`、`implementation` | なし | #1791 表の「L7 実装」。contract の role `implementation_valley` |
+| L8 | `結合テスト`、`結合`、`integration` | なし | #1791 表の「L8 結合テスト」。雛形 `L8-integration-test-design.md` |
+| L9 | `総合テスト`、`総合`、`system` | `総合テスト` | #1791 表の「L9 総合テスト」。雛形 `L9-system-test-design.md` |
+| L10 | `UX 磨き`、`UX磨き`、`磨き`、`UX` | `UX 磨き`、`UX磨き` | #1791 表の「L10 UX 磨き」。雛形 `L10-ux-validation.md` |
+| L11 | `総合レビュー`、`UAT`、`trace`、`トレース` | `総合レビュー` | #1791 表の「L11 総合レビュー + UAT」。registry の `retired_layers`。雛形 `L11-trace-uat.md` |
+| L12 | `デプロイ`、`deploy` | `デプロイ + 受入`、`デプロイ+受入` | #1791 表の「L12 デプロイ + 受入」 |
+
+**表 B: `V4_LAYER_ALIASES`** (v4 の層ごとの語。registry の `name` を含む)
+
+| v4 の層 | registry の `name` | 別名 |
+|---|---|---|
+| L7 | 単体テスト | `単体`、`unit` |
+| L8 | 仕様書作成 (as-built) | `仕様書`、`as-built` |
+| L9 | 結合テスト | `結合`、`integration` |
+| L10 | システムテスト | `システム`、`system` |
+| L11 | UX 検証 | `UX` |
+| L12 | 受入 (UAT を含む) | `受入`、`UAT`、`acceptance` |
+| L13 | デプロイ後検証 | `post-deploy` |
+| L14 | 運用検証 | `operational` |
+
+### 7.1.2 語彙の導出
+
+- **移動の辺**: registry の `layers` の行 r と、`r.v31_layers` の要素 n のうち、n ≠ `r.layer` のもの。辺は n → `r.layer` である。base では L8 → L9、L9 → L10、L10 → L11、L11 → L12 の 4 本。番号が同じ行 (L7 → L7、L12 → L12、L13 → L13、L14 → L14) は辺にしない。
+- **NEW(m)**: v4 の層 m の語。registry の `name` と表 B の別名。
+- **OLD(n)**: v3.1 の層 n の旧語。表 A の n の組の語に、辺 n → m があればその NEW(m) を足したもの (旧番号に新しい名前を付けた形。例: `L8 結合テスト`、`L9 システムテスト`、`L11 受入`)。番号が同じ層の NEW は足さない (`L12 受入` を旧語にしない)。
+- **STANDALONE**: 表 A の単独の語の和集合。
+- **検査の対象の番号**: 表 A の key (L7〜L12)。L0〜L6・L13・L14 は組を作らない。
+- **語彙の整合** (検査器は走査の前に確かめる。外れたら走査の結果を出さずに `vocabulary_invalid` で失敗する):
+  1. すべての辺の n と、`retired_layers` のすべての `v31_layer` が、表 A の key にある (registry に辺が増えたのに語が無い状態を止める)。
+  2. 表 A の各 key の組の語は空でない。
+  3. どの n についても OLD(n) と NEW(n) が交わらない (例: L12 の組の語に `受入` を足すと交わる)。
+  4. STANDALONE のどの語も、どの m の NEW(m) のどの語とも同じでなく、その部分でもない (v4 の正しい名前を単独の語で拾わない)。
+  5. 表 B の層の集合は registry の `layers[].layer` の集合と同じで、各 m の `name` は registry と同じ。
+
+### 7.1.3 一致の単位と境界
+
+- **単位**: 1 行。Markdown の表の行 (先頭が `|`) では、`|` で区切ったセル 1 つを単位にする。組は同じ単位の中でだけ作る (`| L8 | 結合テスト |` は組にならない)。
+- **層の token**: 大文字の `L` と 10 進の番号。前の文字が英数字・`_`・`-`・`.` でなく、後ろの文字が数字でない。`L1` は `L10` に当たらない。小文字の `l9` は当たらない。`PLAN-L8-1`・`CANDIDATE-L9`・`XL10` は token ではない。
+- **区切り**: 半角空白、全角空白、`-`、`_`、`:`、`：`、`(`、`（`、`「`、`[`、`/`、`・` の 0〜3 文字。助詞 `の` を 1 つ含んでよい (前後に区切りがあってよい)。
+- **組の形** (2 つ):
+  - 前置: token、区切り、語。例: `L8 結合テスト`、`L8 の結合`、`L8（結合）`、`L10: UX`、`L8-integration-test-design.md`。
+  - 後置: 語、区切り、token。語は区切りの直前で終わる (日本語の語でも前方一致にしない)。例: `結合テスト (L8)`、`integration L8`。
+- **語の比べ方**: ASCII の文字だけから成る語を英語の語、それ以外を日本語の語とする。日本語の語は前方一致とする (`結合` は `結合テスト` に当たる)。英語の語は大文字と小文字を区別せず (`UX` は `ux` に当たる)、語の直前と直後が英数字でないときだけ当てる (`integration` は `integration-test` に当たり、`integrations` に当たらない。`ux` は `ux-validation` に当たり、`uxbridge` に当たらない)。
+- **判定**: token の番号 n が表 A の key で、組の語 w が OLD(n) に入れば違反 (種別 `paired`)。w が NEW(n) に入るとき、または n が表 A の key でないときは違反にしない。単位の中に STANDALONE の語が部分一致で現れれば、番号の有無によらず違反 (種別 `standalone`)。1 つの単位から複数の違反を数えてよい。同じ token の同じ向きの組で複数の語が当たるとき (`L10 UX 磨き` の `UX 磨き` と `UX`) は 1 件と数え、最も長い語を報告する。同じ位置の語を `paired` と `standalone` の両方に数えない (`paired` を優先する)。
+- **範囲と列挙**: token の後に区切りを挟んで別の token が来る形 (`L8-L12`、`L8/L9`) と、区切りに入らない文字で続く形 (`L8〜L12`、`L10〜L12`) は、前の token が語を持たないので組にならない。
+
+**当たる例** (それぞれ違反 1 件): `L8 結合テスト`、`L8-integration-test-design.md`、`結合テスト (L8)`、`L9 総合テスト`、`L9 システムテスト`、`L9-system-test-design.md`、`L10 UX 磨き`、`L10-ux-validation.md`、`L11 総合レビュー`、`L11 UAT`、`L11-trace-uat.md`、`L12 デプロイ`、`L7 実装`、番号の無い `UX 磨き`・`総合テスト`・`総合レビュー`・`デプロイ + 受入`。
+
+**当たってはならない例**:
+
+- v4 の正しい組: `L7 単体テスト`、`L8 仕様書作成 (as-built)`、`L9 結合テスト`、`L10 システムテスト`、`L11 UX 検証`、`L12 受入 (UAT を含む)`、`L13 デプロイ後検証`。
+- v4 の dir と file 名: `L8-as-built/`、`L9-integration/L9-integration-test-design.md`、`L10-system/L10-system-test-design.md`、`L11-ux/L11-ux-validation.md`、`L12-acceptance/L12-trace-uat.md`、`L13-post-deploy/`。
+- 範囲と列挙: `L8-L12`、`L8〜L12`、`L10〜L12 の受入`。
+- ID と小文字: `PLAN-L8-001`、`IT-001`、`UAT-003`、`G8`、`g8-integration`、`TPR-031`、`new/l9/`。
+- 組にならない語: `結合テスト` (番号なし。v4 の L9 の名前でもある)、`UX`、`システム`、`デプロイ`。
+
+### 7.1.4 違反と許容
+
+- **違反**: §7 の範囲の追跡 text file の中で、§7.1.3 で当たったもの。UTV4-AC-082 (a) の合格は違反 0 件である。binary の file は読まない。
+- **許容** (違反に数えず、理由ごとの件数を別の行で報告する):
+  1. **v3.1 の引用**: 同じ単位に文字列 `v3.1` がある (大文字と小文字を区別しない)。旧語を v3.1 の語として名指す書き方で、現行の名前として使っていないことを行の中で示す。`旧` などの他の印は許容にしない (印が回避の手段になるため)。
+  2. **許容 file の一覧** `OLD_VOCAB_ALLOWED_FILES` (切り替えの後の path、理由、`ownerIssue` を持つ。本書の改訂でだけ足す)。初期値は、対応表と旧語の定義そのものを持つ次の file である。
+     - `dev/docs/governance/candidates/ut-tdd-concept-v4-requirements.md` (#1791 の対応表)
+     - `dev/docs/governance/ut-tdd-agent-harness-concept_v3.1.md` (v3.1 の構想書)
+     - 本書と対の L7 の切り替えの後の path (`dev/docs/design/harness/L6-function-design/target-placement-registry.md`、`dev/docs/test-design/harness/L7-unit/L7-target-placement-registry-test-design.md`)
+     - 層の registry の設計と対の L7 の切り替えの後の path (`dev/docs/design/harness/L6-function-design/vmodel-layer-registry.md`、`dev/docs/test-design/harness/L7-unit/L7-vmodel-layer-registry-test-design.md`)
+- **数えない字面**: gate ID (`G8`〜`G12`)、case ID の接頭辞 (`IT-` など)、oracle と test の ID、evidence の dir 名 (`g8-integration`) は、#1791 の規則 (ID は据え置き) により字面を数えない。gate と層の対応と、`vmodel-contract.yaml` の層の定義は、層の registry の検査 (#2338) の責務である。gate の説明文でも、同じ単位に層の token と旧語の組があれば本規則で数える。
+- **報告**: 違反 (path・行・列・番号・語・種別)、許容の件数 (理由ごと)、`src/` の中の件数 (§7 のとおり別の行。0 件の判定に入れない)。
 
 ## 8. 未決 (RP §3 が一意に定めない置き場)
 
@@ -343,6 +431,7 @@ advisor: `claude-fable-5-2` (design、2026-12-08、Issue #2412)。前提は `c3b
 8. **段階 3 の registry への切り替えは commit の列の 3 で行う。** 2 は codemod の出力だけにし、期待 tree の照合 (#2238) の入力を増やさない。
 9. **RP §3 が一意に定めない置き場は行にしない** (§8)。例外は vmodel の層以外の 3 つ (TPR-076〜078) で、AC-082 (b) を満たすには動かす先が要るので、本書の案として行にし、review で確かめる。
 10. **文書の置き場を L6 にした。** advisor は RP §4.3 (L4) と L9 の CANDIDATE-PLACE の拡張を推奨した。本書は control の指示 (L6 と L7 の組) に従い、凍結済みの RP を改訂せずに済む L6 とした。文書の表は定数の review のための設計で、正本は定数である (§1)。
+11. **旧語は番号と語の組で判定し、語彙は registry から導く** (r3、#2419)。L8〜L12 は番号の意味が入れ替わるので、番号だけの grep は v4 の正しい表記を拾う (#1791 の規則)。番号の対応と v4 の層名は registry から毎回導き、registry に無い v3.1 の工程名だけを定数 (表 A) にし、registry との整合 (§7.1.2) で drift を止める。registry に旧名の key を足す案は、凍結した #2338 の L6 と strict な schema の改訂を要するので採らない。advisor (design、`claude-fable-5-2` の代わりに `gpt-6.1-sol` が応答、2026-12-08) は初案を refuted とし、次を取り込んだ: 番号が同じ層の新名を旧語にしない (L12 受入)、番号の無い旧工程名を単独の語で拾う、語彙の値を oracle で固定する、ID の字面は数えずに説明と対応は別の検査に任せる。L7 の「実装」は #1791 の表が同じ番号の名称の変更として明記するので、表 A に入れた。
 
 ## 10. 関数契約 (DbC)
 
@@ -353,4 +442,5 @@ pre・post・invariant・oracle は凍結の対象である。関数名と型名
 | `checkTargetPlacementRows(input: { rows: readonly TargetPlacementRow[]; transitional: readonly TransitionalPlacementRow[]; selectedIds: readonly string[] }) => RowsCheckResult` | なし | `ok` は §5 の「行同士の整合」をすべて満たすときだけ真。違反は `{ code, ids }` で、`code` は `target_overlap`・`source_overlap`・`transitional_overlap`・`keep_uncovered`・`tool_root_misplaced`・`path_form_invalid`・`owner_missing` のどれか。経過措置の行との重なりは、`selectedIds` の行の移動元とだけ比べる | 純関数。同じ入力から同じ結果 | CANDIDATE-U-TPREG-001〜003 |
 | `rowsToMoves(input: { rows: readonly TargetPlacementRow[]; transitional: readonly TransitionalPlacementRow[]; selectedIds: readonly string[]; trackedFiles: readonly string[]; trackedTrees: readonly string[] }) => RowsToMovesResult` | 行は `checkTargetPlacementRows` に合格している。`trackedFiles`・`trackedTrees` は `base_commit` の追跡 file と tree | 成功なら、§5 の規則 1〜5 で作った move の列 (`from` のバイト列の昇順) と、報告 (経過措置の行ごとの件数、0 件の `layer-files` の行) を返す。規則 6・7 に当たれば `{ ok: false, code: "source_missing" \| "coverage_gap" \| "coverage_overlap", detail }` で、move を 1 件も返さない | 純関数。file system と git を読まない。入力の並びで結果が変わらない | CANDIDATE-U-TPREG-004〜009 |
 | `classifyTargetPlacement(input: { rows: readonly TargetPlacementRow[]; transitional: readonly TransitionalPlacementRow[]; selectedIds: readonly string[]; isIgnored: (path: string) => boolean }) => PlacementRegistryPort` | 行は整合に合格している。path は repo 相対で `/` 区切り | §6 の判定の順序と `suggestedPaths` の規則に従う `classify` を返す | `suggestedPaths` のどの path も同じ registry で `placed`。同じ入力から同じ結果 | CANDIDATE-U-TPREG-010〜012 |
+| `findOldLayerVocabulary(input: { registry: LayerRegistry; transitional: readonly TransitionalPlacementRow[]; allowedFiles: readonly string[]; files: readonly { path: string; text: string }[] }) => OldVocabularyResult` | `registry` は層の registry を読んだ結果。`files` は切り替えの後の tree の追跡 text file | 語彙の整合 (§7.1.2) に外れれば `{ ok: false, code: "vocabulary_invalid", detail }` で、走査の結果を返さない。合えば `{ ok: true, violations, allowed, srcCount }`。`violations` は §7 の範囲で §7.1.3 に当たったもの (path・行・列・番号・語・種別 `paired` | `standalone`)。`allowed` は §7.1.4 の許容の理由ごとの件数。`srcCount` は `src/` の下で当たった件数 | 純関数。file system と git を読まない。`files` の並びで結果が変わらない (`violations` は path のバイト列・行・列の昇順)。表 A と表 B は定数で、入力にしない | CANDIDATE-U-TPREG-015〜018 |
 | 生成の入口 (`rowsToMoves`・`MoveTableSchema`・`validateMoveTable`・`serializeMoveTable` を組み合わせ、git を読んで file を書く) | 実行した tree の HEAD が `base_commit` で、`base_commit` が RP §4.1 の規則 1 を満たす | 表のバイト列が `MoveTableSchema` と RP §4.1 の規則 2〜7 (表の置き場を規則 7 に渡す) に合格する。同じ入力 (§5 の 1〜5) から同じバイト列。失敗のときは file を書かない | 報告は表に入らない | CANDIDATE-U-TPREG-013〜014 |
