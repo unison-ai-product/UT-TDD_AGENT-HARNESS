@@ -168,16 +168,12 @@ L6 機能設計の各**関数 signature + DbC + edge** が L7 単体テスト (U
 
 | U-ID | 関数 | oracle (DbC) |
 |------|------|--------------|
-| U-SCRUMREV-001 | `parseLinks` / `parseSrPlan` | `parseLinks`: `requires:` + `references:` の YAML list を 1 集合へ / frontmatter の `decision_outcome`/`promotion_strategy` を inline コメント除去で抽出 |
-| U-SCRUMREV-002 | `analyzeScrumReverse` (pocOrphans) | confirmed poc (reuse-with-hardening) を指す reverse 無 → `pocOrphans` 1件/`ok=false` / reverse 有 → 0件/`ok=true` / `promotion_strategy=redesign` → 孤児にしない / 非 confirmed (pivot) → 対象外 |
-| U-SCRUMREV-003 | `analyzeScrumReverse` (badReverseRefs) | reverse が confirmed でない poc (pivot) を参照 → `badReverseRefs` 1件/`ok=false` / `status=archived` → 対象外 |
-| U-SCRUMREV-004 | `scrumReverseMessages` | 孤児なし → `"OK"` / 孤児あり → `"Reverse 合流が無い"` 文言 |
 | U-PROP-001 | `extractSignals` | `\| signal \| mode \|` ヘッダのテーブルのみから signal 列 token 抽出 / 別表 (reverse/fullstack) と interrupt subtype は除外 |
 | U-PROP-002 | `analyzePropagation` | 両 doc 一致 → `ok=true` / concept のみ → `conceptOnly`+`ok=false` / requirements のみ → `requirementsOnly`+`ok=false` |
 | U-PROP-003 | `propagationMessages` | 一致 → `"OK"` / 不一致 → `"未伝播"` 文言 |
 | U-PROP-004 | `loadPropagationDocs`+`analyzePropagation` (実 repo 回帰ガード) | concept §2.6 ⇔ requirements §7.8.1 の signal 語彙一致 (`conceptOnly=[]`/`requirementsOnly=[]`) |
 
-> **歴史的退役**: `U-SCRUMREV-005` の正式 oracle 宣言は #1358 A4 PR-1 で退役した。実 `docs/plans/` の `pocOrphans` / `badReverseRefs` を要求する実装 guard と test body は後続 PR（退役 2/2）で物理削除する。合成入力を使う `U-SCRUMREV-001..004` は維持する。
+> **歴史的退役**: `U-SCRUMREV-005` の正式 oracle 宣言は #1358 A4 PR-1 で退役した。実 `docs/plans/` の `pocOrphans` / `badReverseRefs` を要求する実装 guard と test body は後続 PR（退役 2/2）で物理削除する。合成入力を使う `U-SCRUMREV-001..004` は維持する。 **退役済み (#2040 D1)**: scrum-reverse は本番 importer 無しのため `U-SCRUMREV-001`〜`004`・test・`DEFERRED_LINTS` 項目と共に撤去した (`U-PROP-*` は維持)。**改訂履歴 2026-12-08 #2040 D1**: `U-SCRUMREV-001..004`・`U-RVDISP-053..063`・`U-WTTOPO-013`/`018` を撤去 (oracle-test-trace が test 無し宣言を fail-close するため同 PR、#2354 と同じ例外)。
 
 ### §1.13 U-VPAIR (vmodel pair-freeze lint 由来、PLAN-L7-11 / IMP-067)
 
@@ -933,7 +929,7 @@ This addendum pairs `screen-spec.md` with L7 unit-test oracles. It covers the L6
 | setup-solo-team.md | detectProjectScale/recommendPhase/planSetup/emitSetup/recordSetupState/applyBranchProtection/runSetup | tests/setup.test.ts | covered |
 | handover-mechanism.md | resolveHandoverScope/buildPointer/handoverStale/runHandover | tests/handover.test.ts | covered |
 | agent-slots.md | loadSlots/fireSlot/releaseSlot/releaseOldestGuardSlot/sweepStaleGuardSlots/peakParallel/exceedsParallelLimit | tests/agent-slots.test.ts | covered |
-| governance-enforcement.md | scrum-reverse (pocOrphans/badReverseRefs) + propagation (signal 語彙一致) | tests/scrum-reverse.test.ts, tests/propagation.test.ts | covered |
+| governance-enforcement.md | propagation (signal 語彙一致) | tests/propagation.test.ts | covered |
 | backfill-pairing.md | parseRequires/parseGlossaryTerms/analyzeBackfill/loadBackfillDocs/checkBackfill | tests/backfill-pairing.test.ts | covered |
 | vmodel-pair-freeze.md | loadPairDocs/analyzePairFreeze (§1-§3) + analyzeVerificationGroups (§7) | tests/vmodel-pair.test.ts | covered |
 | review-evidence.md | `hasReviewEvidence` / `parseReviewPlan` / `analyzeReviewEvidence` / `loadReviewPlans` (旧 PLAN 専用) | S7 で退役 (`tests/review-evidence.test.ts` も退役) | 退役した関数・case は coverage 外。汎用 `EvidencePolicy` の実装は `src/forward/domain/evidence-policy.ts`、既存テストは `tests/forward/evidence-policy.test.ts` だが、旧 review 処理の代替とはしない |
@@ -1518,22 +1514,10 @@ identity は `(memoryId, pr, exactHead, reviewRevision)` とし、入力順・re
 | `U-RVDISP-047`〜`048` | merge先HEAD横断照合 | old request＋current verdict、old requestだけ＋別HEAD MERGED | current verdictがあればold request終端、無ければmerge先request欠落をfail-close |
 | `U-RVDISP-049`〜`050` | author family receipt併存・不正MERGED孤児 | author/cross-family同kind併存、request無し不正SHA MERGED | cross-family verdictを保持し、不正MERGED observationをfail-close |
 | `U-RVDISP-051`〜`052` | 競合verdictの安全側集約・request以前receipt分離 | 先行PASS＋後発FLAG、request以前PASS＋有効後続PASS | blocking findingを失わず、無効先行receiptが有効後続receiptを隠さない |
-| `U-RVDISP-053` | filesystem projection matching baseline | canonical requestと非author PASS receipt | identity一致したrequestだけを消費 |
-| `U-RVDISP-054` | 独立identity変異 | memoryId/pr/head/reviewRevision/reviewer-family/kind-verdict | identity軸はpending＋`identity_mismatch`、same-familyは`same_family_reviewer`、kind/verdict不整合は`schema_invalid` |
-| `U-RVDISP-055` | runtime directory境界 | missing directory、non-json file | missingはempty、non-jsonは無視 |
-| `U-RVDISP-056` | JSON/schema境界 | malformed JSON、schema欠落 | pendingを隠さずtyped reasonでfail-close |
-| `U-RVDISP-057` | filename digest境界 | request digest drift、別basenameのmatching receipt | basenameを権限化せずfilename不一致をfail-close |
-| `U-RVDISP-058` | duplicate/replay | 同一content replay、同digest競合content、入力順反転 | replayは冪等、競合はfail-close、結果は決定論的 |
-| `U-RVDISP-059` | unrelated receipt隔離 | request identityに属さないreceipt | pending requestを抑止せずtyped orphanを保持 |
-| `U-RVDISP-060` | FLAG verdict projection | identity一致した非author FLAG receipt | requestを`consumed`へ進め、`flagged`を別出力する。`identity_mismatch`へ誤分類しない |
-| `U-RVDISP-061` | null receipt projection | receipt JSONが`null` | TypeErrorを発生させず、対応requestをpending＋`schema_invalid`としてfail-close |
-| `U-RVDISP-062` | receipt ordering projection | identity一致だがrequest以前のreceipt | pending＋`receipt_before_request`としてtyped fail-closeし、`identity_mismatch`へ潰さない |
-| `U-RVDISP-063` | strict request revision projection | basename identity digestと不一致の`rv1-<digest>` | `isStrictReviewRequest`で`filename_digest_mismatch`としてfail-close |
 
-実行対応: `tests/review-dispatch.test.ts` (`U-RVDISP-001`〜`052`) と
-`tests/review-projection-reconciliation.test.ts` (`U-RVDISP-053`〜`063`)。
+実行対応: `tests/review-dispatch.test.ts` (`U-RVDISP-001`〜`052`)。
 
-**退役予定 (#1084)**: `reconcileReviewProjection` (`src/feedback/review-projection-reconciliation.ts`) は production の呼び出し元が無い (`src/` の import 0 件)。request / receipt の identity 照合と fail-close は live の `analyzeReviewDispatch` (`src/feedback/review-merge-gate.ts` の `evaluateMergeGate` → `ut-tdd pr merge`、`src/feedback/post-merge-backstop.ts`) が担い、`U-RVDISP-001`〜`052` と `U-RVMG-*` が検証する。`U-RVDISP-053`〜`063` は、実装 PR が `src/feedback/review-projection-reconciliation.ts` と `tests/review-projection-reconciliation.test.ts` を撤去するときに撤回する。それまでは `oracle-test-trace` (宣言と test citation の対) のため行を残す。filename digest を権限としない境界 (`U-RVDISP-057`・`063`) は live の経路に対応物が無く、退役とともに失われる。
+**退役済み (#1084 / #2040 D1)**: `reconcileReviewProjection` は production の呼び出し元が無く、`U-RVDISP-053`〜`063` と共に撤去した。identity 照合と fail-close は live の `analyzeReviewDispatch` (`U-RVDISP-001`〜`052`、`U-RVMG-*`) が担う。
 
 Issue #412 実測 (2026-08-26): Red `a5250930` で timestamp-only replay の旧競合挙動を再現し、
 Green `6e8e14bb` で U-RVDISP-021 を更新した。Node detached snapshotでreview-dispatch 52件と
@@ -2471,7 +2455,7 @@ mutation gateはdeadline再検査削除、strict unknown-field削除、attach前
 > 対象設計は `PLAN-L7-474-worktree-topology-detector`。以下は将来の add-impl PR が実装すべき
 > oracle であり、この文書は collector / analyzer / doctor配線 / テストコードの存在またはgreenを
 > 主張しない。診断は advisory であり、CIのhard gateを変更しない。実装PRはtest citationと同じ
-> commitで `CANDIDATE-*` を `U-*` へ昇格し、未実装の確定oracleを作らない。
+> commitで `CANDIDATE-*` を `U-*` へ昇格し、未実装の確定oracleを作らない。 **退役済み (#2040 D1)**: `U-WTTOPO-013`・`018` は `worktree-topology-migration.ts` と共に撤去した。
 
 | ID | Owner | 攻撃・入力 | oracle |
 | --- | --- | --- | --- |
@@ -2487,12 +2471,10 @@ mutation gateはdeadline再検査削除、strict unknown-field削除、attach前
 | `U-WTTOPO-010` | PF1 / `PLAN-L7-475` | link/dir findingを持つworktreeと正常worktreeの混在 | finding面を`healthy`に数えない。`tests/worktree-topology.test.ts` |
 | `U-WTTOPO-011` | PF1 / `PLAN-L7-475` | link/dir findingでdirty/merged観測が既定値へ倒れるworktree | 分類は表示しても`retirable`へ混入させない（fail-safe）。`tests/worktree-topology.test.ts` |
 | `U-WTTOPO-012` | PF2 / `PLAN-L7-476` | clean detached HEADがmain/保持対象refのどこからも到達不能、または到達可能性を観測不能 | review-requiredとして`retirable`から除外。`tests/worktree-topology-collector.test.ts` |
-| `U-WTTOPO-013` | PF4 / `PLAN-L7-478` | before/afterでhealthy件数は同じだがworktree Aが壊れ別worktree Cが追加 | normalized path/admin/HEAD identity集合digest不一致で移設acceptance拒否。findings 0かつ許可remap後の集合一致だけを受理する。`tests/worktree-topology-migration.test.ts` |
 | `U-WTTOPO-014` | PF2 / `PLAN-L7-476` | malformed porcelain、root外へ解決する相対gitdir、Git command失敗を各入力 | collectorは正常factsへ丸めずtyped observation findingを返す。`tests/worktree-topology-collector.test.ts` |
 | `U-WTTOPO-015` | PF3 / `PLAN-L7-477` | empty factsとadvisory finding factsをdoctor consumerへ個別入力 | emptyは出力なし。findingは表示するがhard-gate/CI成功判定を変更しない。`tests/worktree-topology-doctor.test.ts` (`npm exec -- vitest --config vitest.pf3.config.ts run tests/worktree-topology-doctor.test.ts --reporter=dot`) |
 | `U-WTTOPO-016` | PF2 / `PLAN-L7-476` | Windows上に実在するjunction/reparse point（権限があればsymlinkも）と実体pathを作り、drive小文字・backslash・末尾separator経由で収集 | `realpath.native`の実測結果を証跡化し、同一実体はdrive uppercase + `/` + root以外末尾除去へ収束。文字列だけのfakeは禁止。case-only pathはrealpathが別identityを返す場合だけ別物として保持。`tests/worktree-topology-collector.test.ts` |
 | `U-WTTOPO-017` | PF2 / `PLAN-L7-476` | malformed porcelain、Git exit nonzero、root外path、reachability失敗を各1件入力 | `collector_parse_error` / `collector_command_error` / `path_escape` / `reachability_unavailable`を区別し必須fieldを保持、raw command/stdoutは保持しない。`tests/worktree-topology-collector.test.ts` |
-| `U-WTTOPO-018` | PF4 / `PLAN-L7-478` | identity入力順反転、合法remap、重複from、変換後collision、root外escapeを各mutation。既知vectorはfields=`/repo`, `/repo/.git`, `0000000000000000000000000000000000000000`, `1` | `topology-v1:` + 各UTF-8 fieldのuint32be長 + field bytesというpreimage hex=`746f706f6c6f67792d76313a000000052f7265706f0000000a2f7265706f2f2e67697400000028303030303030303030303030303030303030303030303030303030303030303030303030303030300000000131` のSHA-256は既知値`73dd51f0db31880e84c9135c1f02558837ec85b95fa186372d4d358008db6758`。期待値を実装自身で生成しない。合法入力は同一digest、ambiguous/unsafe remapは比較前に拒否。`tests/worktree-topology-migration.test.ts` |
 
 > ## worktree lifecycle domain FSM（Issue #384 / PLAN-L7-501）
 
@@ -2834,7 +2816,7 @@ mutation M1–M7は正本§5と同一: exactly-oneへの退行、集合一致へ
 
 ## 設計書保護 diff gate (Issue #898) — 索引
 
-L6 契約は `docs/design/harness/L6-function-design/design-protection-diff-gate.md`。再編移動 PR の分類 (Issue #2344、草案) の L6 契約は `docs/design/harness/L6-function-design/design-protection-restructure-move.md` で、候補 oracle (CANDIDATE-U-DPROT-033〜050) は専用文書 §6 に置く。oracle の詳細 (入力・期待・殺す mutation・fixture・required evidence) は専用の `docs/test-design/harness/L7-design-protection-diff-gate-test-design.md` に置き、本節は索引だけを持つ。
+L6 契約は `docs/design/harness/L6-function-design/design-protection-diff-gate.md`。再編移動 PR の分類 (Issue #2344、草案) の L6 契約は `docs/design/harness/L6-function-design/design-protection-restructure-move.md` で、候補 oracle (CANDIDATE-U-DPROT-033〜050) は専用文書 §6 に置く。diff 基点を merge-base にする改訂 (2026-12-08、草案) の候補 oracle (CANDIDATE-U-DPROT-051〜053: main 先行は PASS・CI 形 `H^1`/`H` と一致、枝自身の設計書変更は BLOCK のまま、merge-base が無ければ fail-close) は専用文書 §3 に置く。oracle の詳細 (入力・期待・殺す mutation・fixture・required evidence) は専用の `docs/test-design/harness/L7-design-protection-diff-gate-test-design.md` に置き、本節は索引だけを持つ。
 
 | 範囲 | 検証面 | 詳細 |
 | --- | --- | --- |
