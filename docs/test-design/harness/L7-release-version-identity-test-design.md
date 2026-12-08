@@ -57,7 +57,7 @@ port call ledgerを直接観測する。`releaseId`をsemverへ置換するmutat
 契約は `docs/design/harness/L6-function-design/cli-version-identity.md`。
 §2 の `U-RELVER-001..006/009` は publication 側の oracle であり再所有しない。本節は CLI と update-check の
 表示元だけを扱う。本節の `010..016`、`018`、`019` は対応する Red oracle の固定 ID とする。この ID 昇格は Red→Green の観測や実装の Green 確認を意味しない。Red test は `it.fails` と candidate-preparation helper の状態を保ち、実装側で Green が確認されるまで変更しない。
-番号は既存の candidate `007/008` と重ならないよう `010` から振る。`017` は本節では使わない (producer の version 整合は #2272 へ移管した)。
+番号は既存の candidate `007/008` と重ならないよう `010` から振る。`017` は退役済みで使わない。producer の version 整合 (L6 契約 6) は新番号 `020` を割り当てる (#2272)。
 
 各 case は表示元以外 (digest・receipt・active pointer・tag 書式) を valid に固定し、1 軸だけを変える。
 表示の期待値は stdout の bytes の exact 一致 (値 + `\n`) で判定する。表示の語は 3 種類で、識別済みは `<version>`、
@@ -74,6 +74,7 @@ tag の無い検証済み旧 generation は `unknown (release_id=<identity.relea
 | `U-RELVER-016` | `checkForUpdate` の local version 入力を (a) sealed identity の tag `v0.2.0-canary.8`、(b) `unknown (release_id=<id>)`、(c) `unknown` とし、remote は fixture の stable tag `v0.2.0` を返す | (a) は `localVersion = 0.2.0-canary.8`、`checked=true`、`updateAvailable` は package SemVer precedence どおり (stable `0.2.0` が canary より高い)。(b)(c) は `checked=false`、`detail` に `harness version unknown`、`renderUpdateLine` に `v0.0.0` を含まない。`unknown` 系を prerelease として比較へ渡す変異は (b)(c) が `checked=true` になり Red。remote の解決順 (`U-UPDCHK-*`) は不変 |
 | `U-RELVER-018` | launcher 経由の破損は既存の deny を保持する。`node .ut-tdd/bin/ut-tdd.mjs --version` を、各 case を 1 軸ずつ変えた sealed consumer で実行する: (a) `bundle-manifest.json` 削除、(b) 不正 JSON、(c) manifest の `identity.release_tag` だけ書き換え (`bundle_digest` は再計算しない)、(d) `release_tag` 欠落 (旧 generation 相当、digest は整合して再計算した場合は launcher の検証を通るので `019` の経路。(a)(b)(c) と区別して別 case に置く) | (a)(b) は `consumer_runtime_absent`、(c) は `consumer_runtime_digest_mismatch` で deny し、CLI を起動せず version 表示も出さない (exit 非 0)。(d) は launcher が通して exact に `unknown (release_id=<identity.release_id>)\n` を表示する (`--version` のために launcher の fail-close を緩める変異は (a)(b)(c) が表示付きで通り Red)。launcher の deny の reason と順序は既存の `src/setup/consumer-node-runtime.ts` の検証を保持し、本契約は変えない |
 | `U-RELVER-019` | **tag の無い旧 generation の明示表示**。`release_tag` を持たず digest が整合する sealed bundle (canary.6〜canary.14 の identity 形) を、(a) bundle 内 entry の直接起動、(b) launcher 経由、の両方で `--version` に掛ける。bundle の外の近傍に別 version の `package.json` を置く | 両方とも exit 0 で、出力は exact に `unknown (release_id=<identity.release_id>)\n` (`<identity.release_id>` は test 側が manifest から独立に読んだ `rel-sha256:<64hex>`)。`0.0.0` を出す変異、`release_id` を省いて `unknown` だけを出す変異、`materializer_version` や近傍の `package.json` を版として出す変異、`release_id` から tag を作る変異は Red。active pointer と bundle の bytes は実行の前後で不変 |
+| `CANDIDATE-U-RELVER-020` | **producer の version 照合 (L6 契約 6)**。`distribution package --tag v<X>` を、artifact source の `package.json` の `version` を 1 軸だけ変えて実行する (他は valid 固定、`installDependencies` / `buildGeneration` は spy): (a) `version` が `<X>` と一致、(b) `version` が別値 (例: `0.2.0-canary.1`)、(c) `version` が欠落または string でない、(d) `version` が `v<X>` (先頭 `v` 付き) | (a) は照合を通り従来どおり 5 asset を作る。(b)(c)(d) は `ConsumerRuntimeReleaseProducerError` の `consumer_runtime_release_version_mismatch` で止まり、`installDependencies` と `buildGeneration` が 0 回呼ばれ、出力 directory に asset が 0 件。照合を省く変異は (b) で asset ができて Red、`v` を除かずに比較する変異は (a) が止まって Red、lockfile の不一致を理由に止める変異 (契約の範囲外) は lockfile だけ変えた (a) 相当が止まって Red |
 
 ### 実行環境 (Windows と POSIX)
 
@@ -88,6 +89,7 @@ tag の無い検証済み旧 generation は `unknown (release_id=<identity.relea
 
 ### 判別性
 
+- `020` は producer の入力 (artifact source の `package.json`) だけを変える。表示側の `010..019` と観測境界が違い、互いを代用しない。公開側の `release_version_mismatch` (`sealPackPublicationIntent`) は既存 oracle が所有し、`020` は asset 生成前の照合だけを固定する。
 - `010` と `011` は形態 (sealed / source) を分け、識別元の取り違えを互いに落とす。`011` の偽 manifest は sealed 用探索の混入を、
   `012`・`019` の近傍 `package.json` は bundle 外の拾い食いを個別に落とす。
 - `012`/`013` (CLI の識別失敗の表示 `unknown`) と `018` (launcher の起動拒否) は観測境界で分ける。同じ破損入力でも、直接起動なら `unknown`、launcher 経由なら deny となり、どちらか一方の期待で他方を代用しない。
@@ -102,3 +104,4 @@ tag の無い検証済み旧 generation は `unknown (release_id=<identity.relea
 - 2026-11-16 (#867、#1704): 新設。`010..018` を定めた。
 - 2026-12-07 (#867): 公開 canary.14 の Windows fresh consumer で `0.0.0` が再現したことを受け、L6 の advisor 決定 (範囲 3 点) に合わせて改訂した。表示語を `unidentified` から `unknown` / `unknown (release_id=<id>)` に改め、旧 `012(c)` (tag 欠落) を `019` へ分けて `release_id` の明示を oracle にした。`013(b)` (未検証の `release_id` を出さない)、`014(b)` (`materializer_version` からの導出)、`016(b)(c)` の区別、Windows と POSIX の実行環境の節を足した。`017` (producer の version 整合) は #2272 へ移管し、本節から外した。S7 (#1379) は close 済みのため実装の待ちを外した。
 - 2026-12-07 (#867 oracle IDs): `010..016`, `018`, `019` を対応する Red oracle の固定 ID に昇格した。Red→Green の観測または実装の Green 確認を記録する変更ではない。
+- 2026-12-08 (#2272、#867 条件 2): producer の version 照合 (L6 契約 6) の oracle として `CANDIDATE-U-RELVER-020` を追加した。実装前のため candidate とし、Red→Green の観測後に正規 ID へ昇格する。

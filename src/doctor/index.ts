@@ -105,6 +105,7 @@ export {
 export {
   checkCodexHookAdapter,
   checkCodexWrapperParity,
+  checkGitHooksPath,
   checkGithubCiPolicy,
   checkProjectHooks,
 } from "./runtime-surface.ts";
