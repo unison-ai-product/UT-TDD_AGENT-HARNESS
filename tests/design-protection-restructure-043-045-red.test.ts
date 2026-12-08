@@ -40,7 +40,7 @@ describe("issue #2344 main-advance and move-boundary Red candidates", () => {
         removeTestTree(fixture.root);
       }
     }
-  });
+  }, 120_000); // Three advanced-base Git repositories are built and inspected serially on Windows.
 
   it.fails.each([
     ["043(a)", "protected", "docs/design/harness/x.md"],
@@ -108,7 +108,7 @@ describe("issue #2344 main-advance and move-boundary Red candidates", () => {
     } finally {
       removeTestTree(fixture.root);
     }
-  });
+  }, 120_000); // Builds and inspects a real multi-commit Git fixture on Windows.
 
   it.fails("CANDIDATE-U-DPROT-044(a): 移動後の protected constant が通常 PR を止める", async () => {
     const scenario = makePostMoveOrdinaryScenario();
@@ -178,7 +178,7 @@ describe("issue #2344 main-advance and move-boundary Red candidates", () => {
     } finally {
       removeTestTree(fixture.root);
     }
-  });
+  }, 120_000); // Builds and evaluates a real multi-commit Git fixture on Windows.
 
   it("045 fixture moves only src/a.ts outside the implementation prefixes", () => {
     const fixture = makeMoveFixture({ implementationMoveOut: true });

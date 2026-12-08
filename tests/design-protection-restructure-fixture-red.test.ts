@@ -81,7 +81,7 @@ describe("issue #2344 restructure move fixture Red candidates", () => {
     } finally {
       removeTestTree(fixture.root);
     }
-  });
+  }, 120_000); // Builds O/B/H/expected-tree commits and inspects their Git trees on Windows.
 
   it.fails("CANDIDATE-U-DPROT-034: merge tree は metadata と許可環境変数に左右されない", async () => {
     const fixture = makeMoveFixture({ protectedMove: true });
@@ -195,7 +195,7 @@ describe("issue #2344 restructure move fixture Red candidates", () => {
     } finally {
       removeTestTree(fixture.root);
     }
-  });
+  }, 120_000); // Builds and evaluates a real multi-commit Git fixture on Windows.
 
   it.fails("CANDIDATE-U-DPROT-047: pin 付き実装 PR でも保護対象の本文変更を保持する", async () => {
     const fixture = makeMoveFixture({ ordinaryProtectedEdit: true });

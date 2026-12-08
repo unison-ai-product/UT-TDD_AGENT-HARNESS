@@ -240,7 +240,7 @@ describe("issue #2344 protected move and tree comparison Red candidates", () => 
     } finally {
       for (const fixture of fixtures) removeTestTree(fixture.root);
     }
-  });
+  }, 180_000); // Five real Git fixture repositories are built and inspected serially on Windows.
 
   it.fails("CANDIDATE-U-DPROT-036(a): 移動先の保護文書で 1 byte が変わる", async () => {
     const fixture = makeMoveFixture({ protectedMove: true, protectedMutation: "byte" });
