@@ -145,4 +145,24 @@ describe("issue #2419 AC-082 transition scan Red candidates", () => {
       { path: "src/workflow.ts", termId: term.id, line: 1 },
     ]);
   });
+
+  it("U-A082-008: uses provisional old layer/name pairs without flagging valid v4 names", async () => {
+    const result = await analyze([
+      {
+        path: "product/guide.md",
+        content: [
+          "Old: L8 結合, L9 総合, L10 UX, L11 UAT",
+          "Valid: L7 unit, L8 as-built, L9 integration, L10 system, L11 UX, L12 acceptance, L13 post-deploy, L14 operational",
+          "Valid names: UX and UAT",
+        ].join("\n"),
+      },
+    ]);
+
+    expect(result.currentReferences).toEqual([
+      { path: "product/guide.md", termId: "tpr-031-old-l8-integration", line: 1 },
+      { path: "product/guide.md", termId: "tpr-032-old-l9-comprehensive", line: 1 },
+      { path: "product/guide.md", termId: "tpr-033-old-l10-ux", line: 1 },
+      { path: "product/guide.md", termId: "tpr-034-old-l11-uat", line: 1 },
+    ]);
+  });
 });

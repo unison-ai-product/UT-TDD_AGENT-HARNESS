@@ -1,0 +1,108 @@
+/**
+ * Provisional AC-082 transition audit for #2419.
+ *
+ * The default vocabulary is deliberately limited to the old number/name pairs
+ * recorded in TPR-031–034. Replace this table when #2412 freezes the formal
+ * vocabulary and matching boundaries. In particular, bare layer numbers and
+ * names that remain valid in v4 are not treated as legacy.
+ */
+export interface Ac082TrackedFile {
+  path: string;
+  content: string;
+}
+
+export interface Ac082LegacyTerm {
+  id: string;
+  text: string;
+}
+
+export interface Ac082Reference {
+  path: string;
+  termId: string;
+  line: number;
+}
+
+export interface Ac082Finding {
+  code: string;
+  actual?: number;
+}
+
+export interface Ac082Scan {
+  vmodelTemplatePaths: string[];
+  l6TemplatePaths: string[];
+  findings: Ac082Finding[];
+  currentReferences: Ac082Reference[];
+  srcReferences: Ac082Reference[];
+}
+
+// Provisional old source pairs from TPR-031–034. This table is intentionally
+// data-only so #2412 can replace vocabulary/boundaries without changing scan flow.
+export const PROVISIONAL_AC082_LEGACY_TERMS: readonly Ac082LegacyTerm[] = [
+  { id: "tpr-031-old-l8-integration", text: "L8 結合" },
+  { id: "tpr-032-old-l9-comprehensive", text: "L9 総合" },
+  { id: "tpr-033-old-l10-ux", text: "L10 UX" },
+  { id: "tpr-034-old-l11-uat", text: "L11 UAT" },
+];
+
+const V_MODEL_PREFIX = "docs/templates/vmodel/";
+const L6_TEMPLATE_PATHS = new Set([
+  "docs/templates/design/L6-function-spec-template.md",
+  "docs/templates/vmodel/L6-function-spec.md",
+  "product/parts/templates/design/L6-function-spec-template.md",
+  "product/parts/templates/design/L6-function-spec.md",
+]);
+const MIGRATION_EVIDENCE_PREFIX = "docs/governance/candidates/v4-roadmap/migration/";
+
+function isCurrentScope(path: string): boolean {
+  return (
+    (path.startsWith("product/") || path.startsWith("dev/")) &&
+    !path.startsWith("dev/docs/archive/") &&
+    !path.startsWith(MIGRATION_EVIDENCE_PREFIX)
+  );
+}
+
+function referencesInFile(path: string, content: string, terms: readonly Ac082LegacyTerm[]): Ac082Reference[] {
+  const references: Ac082Reference[] = [];
+  const lines = content.split(/\r?\n/);
+  for (let lineIndex = 0; lineIndex < lines.length; lineIndex += 1) {
+    for (const term of terms) {
+      if (term.text.length > 0 && lines[lineIndex].includes(term.text)) {
+        references.push({ path, termId: term.id, line: lineIndex + 1 });
+      }
+    }
+  }
+  return references;
+}
+
+/** Analyze tracked-tree content; callers must supply only paths from git's tracked set. */
+export function analyzeAc082(input: {
+  trackedFiles: readonly Ac082TrackedFile[];
+  legacyTerms?: readonly Ac082LegacyTerm[];
+}): Ac082Scan {
+  const paths = input.trackedFiles.map(({ path }) => path).sort();
+  const vmodelTemplatePaths = paths.filter((path) => path.startsWith(V_MODEL_PREFIX));
+  const l6TemplatePaths = paths.filter((path) => L6_TEMPLATE_PATHS.has(path));
+  const currentReferences: Ac082Reference[] = [];
+  const srcReferences: Ac082Reference[] = [];
+  const terms = input.legacyTerms ?? PROVISIONAL_AC082_LEGACY_TERMS;
+
+  for (const file of [...input.trackedFiles].sort((a, b) => a.path.localeCompare(b.path))) {
+    if (isCurrentScope(file.path)) {
+      currentReferences.push(...referencesInFile(file.path, file.content, terms));
+    } else if (file.path.startsWith("src/")) {
+      srcReferences.push(...referencesInFile(file.path, file.content, terms));
+    }
+  }
+
+  const findings: Ac082Finding[] = [];
+  if (vmodelTemplatePaths.length > 0) {
+    findings.push({ code: "ac082.vmodel_templates_remaining", actual: vmodelTemplatePaths.length });
+  }
+  if (l6TemplatePaths.length !== 1) {
+    findings.push({ code: "ac082.l6_template_count", actual: l6TemplatePaths.length });
+  }
+  if (currentReferences.length > 0) {
+    findings.push({ code: "ac082.legacy_references", actual: currentReferences.length });
+  }
+  return { vmodelTemplatePaths, l6TemplatePaths, findings, currentReferences, srcReferences };
+}
