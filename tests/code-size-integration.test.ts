@@ -126,12 +126,31 @@ function createCliFixture(label: string, violated: boolean): string {
   return root;
 }
 
-function runCli(root: string) {
-  return spawnSync(process.execPath, [join(authorRoot, "src/cli.ts"), "code-size", "check"], {
+function runCli(root: string, args = ["check"]) {
+  return spawnSync(process.execPath, [join(authorRoot, "src/cli.ts"), "code-size", ...args], {
     cwd: root,
     encoding: "utf8",
     windowsHide: true,
   });
+}
+
+function createSyncFixture(
+  label: string,
+  baseline: CodeSizeBaseline,
+  files: Record<string, string>,
+): string {
+  const root = join(scratchRoot, label);
+  mkdirSync(root, { recursive: true });
+  for (const [path, text] of Object.entries(files)) writeFixtureFile(root, path, text);
+  writeFixtureFile(root, BASELINE_PATH, `${JSON.stringify(baseline, null, 2)}\n`);
+  initializeGit(root);
+  commitAll(root, "seed code-size sync fixture");
+  pointOriginMainAtHead(root);
+  return root;
+}
+
+function editFixture(root: string, path: string, text: string): void {
+  writeFixtureFile(root, path, text);
 }
 
 function stateMtimes(root: string): Map<string, number> {
@@ -252,5 +271,57 @@ describe("code-size live repository and CLI integration candidates", () => {
     expect(result.status).toBe(1);
     expect(result.stdout).toContain("code-size-required:new-file-over-limit");
     expect(stateMtimes(cliViolationRoot)).toEqual(before);
+  });
+
+  it("CANDIDATE-U-CODESIZE-023: sync writes only shrinkage, dry-run writes nothing, and untouched growth stays failing", () => {
+    const shrink = createSyncFixture("sync-shrink", { "src/a.ts": { lines: 10, functionExcess: null } }, {
+      "src/a.ts": codeText(10),
+    });
+    editFixture(shrink, "src/a.ts", codeText(8));
+    const shrinkRun = runCli(shrink, ["sync"]);
+    expect(shrinkRun.status).toBe(0);
+    expect(parseCodeSizeBaseline(readFileSync(join(shrink, BASELINE_PATH), "utf8"))).toEqual({
+      "src/a.ts": { lines: 8, functionExcess: null },
+    });
+    expect(execFileSync("git", ["status", "--porcelain"], { cwd: shrink, encoding: "utf8" }).trim())
+      .toBe("M docs/governance/code-size-baseline.json");
+
+    const dry = createSyncFixture("sync-dry", { "src/a.ts": { lines: 10, functionExcess: null } }, {
+      "src/a.ts": codeText(10),
+    });
+    editFixture(dry, "src/a.ts", codeText(8));
+    const dryBefore = readFileSync(join(dry, BASELINE_PATH), "utf8");
+    const dryRun = runCli(dry, ["sync", "--dry-run"]);
+    expect(dryRun.status).toBe(0);
+    expect(readFileSync(join(dry, BASELINE_PATH), "utf8")).toBe(dryBefore);
+
+    const mixed = createSyncFixture(
+      "sync-mixed",
+      {
+        "src/grown.ts": { lines: 10, functionExcess: null },
+        "src/shrink.ts": { lines: 10, functionExcess: null },
+      },
+      { "src/grown.ts": codeText(10), "src/shrink.ts": codeText(10) },
+    );
+    editFixture(mixed, "src/grown.ts", codeText(11));
+    editFixture(mixed, "src/shrink.ts", codeText(8));
+    const mixedRun = runCli(mixed, ["sync"]);
+    expect(mixedRun.status).toBe(1);
+    expect(parseCodeSizeBaseline(readFileSync(join(mixed, BASELINE_PATH), "utf8"))).toEqual({
+      "src/grown.ts": { lines: 10, functionExcess: null },
+      "src/shrink.ts": { lines: 8, functionExcess: null },
+    });
+
+    const unchanged = createSyncFixture("sync-unchanged", { "src/a.ts": { lines: 10, functionExcess: null } }, {
+      "src/a.ts": codeText(10),
+    });
+    expect(runCli(unchanged, ["sync"]).status).toBe(0);
+
+    const added = createSyncFixture("sync-new", {}, { "src/base.ts": codeText(1) });
+    editFixture(added, "src/new.ts", codeText(501));
+    const addedRun = runCli(added, ["sync"]);
+    expect(addedRun.status).toBe(1);
+    expect(readFileSync(join(added, BASELINE_PATH), "utf8")).toBe("{}\n");
+    expect(addedRun.stdout).toContain("src/new.ts");
   });
 });
