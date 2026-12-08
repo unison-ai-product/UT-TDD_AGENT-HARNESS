@@ -2834,7 +2834,7 @@ mutation M1–M7は正本§5と同一: exactly-oneへの退行、集合一致へ
 
 ## 設計書保護 diff gate (Issue #898) — 索引
 
-L6 契約は `docs/design/harness/L6-function-design/design-protection-diff-gate.md`。再編移動 PR の分類 (Issue #2344、草案) の L6 契約は `docs/design/harness/L6-function-design/design-protection-restructure-move.md` で、候補 oracle (CANDIDATE-U-DPROT-033〜050) は専用文書 §6 に置く。oracle の詳細 (入力・期待・殺す mutation・fixture・required evidence) は専用の `docs/test-design/harness/L7-design-protection-diff-gate-test-design.md` に置き、本節は索引だけを持つ。
+L6 契約は `docs/design/harness/L6-function-design/design-protection-diff-gate.md`。再編移動 PR の分類 (Issue #2344、草案) の L6 契約は `docs/design/harness/L6-function-design/design-protection-restructure-move.md` で、候補 oracle (CANDIDATE-U-DPROT-033〜050) は専用文書 §6 に置く。diff 基点を merge-base にする改訂 (2026-12-08、草案) の候補 oracle (CANDIDATE-U-DPROT-051〜053) は専用文書 §3 に置く。oracle の詳細 (入力・期待・殺す mutation・fixture・required evidence) は専用の `docs/test-design/harness/L7-design-protection-diff-gate-test-design.md` に置き、本節は索引だけを持つ。
 
 | 範囲 | 検証面 | 詳細 |
 | --- | --- | --- |
@@ -2846,6 +2846,7 @@ L6 契約は `docs/design/harness/L6-function-design/design-protection-diff-gate
 | U-DPROT-020〜023 | diff の実行失敗、copy status、mode だけの変更、削除後の同名追加 | 専用文書 §3 |
 | U-DPROT-024〜026 | CI 接続 (RUNTIME_STEP_MANIFESTS との一致、step の削除・条件緩和・順序違反の検出、pull_request 限定の条件) | 専用文書 §3 |
 | U-DPROT-031〜032 | 入力境界 (NUL / LF / CR の ref を git を呼ばずに拒否) と CLI の終了 code (注入した git port で ok だけから決まる) | 専用文書 §3 |
+| CANDIDATE-U-DPROT-051〜053 | diff 基点の merge-base 化 (main 先行は PASS・CI 形 `H^1`/`H` との一致、枝自身の設計書変更は BLOCK のまま、merge-base が無ければ fail-close) | 専用文書 §3 |
 | U-DPROT-027〜030 | 判定 path と保護 path の単一定義点 (構成正本の表との一致、別構成を渡したときの判定、判定 path の外への rename の拒否、置き場が空でないこと) | 専用文書 §3 |
 
 上表の ID は backtick 無し表記である。候補台帳への再掲ではなく専用文書への参照であり、U-VMSRC-009 の一意性検査の対象外とする。

@@ -10,7 +10,7 @@ next_pair_freeze: L7
 issue: 898
 ---
 
-> **L6 contract marker**: `checkDesignProtection(input: DesignProtectionInput) => DesignProtectionResult` は unit-test-granularity contract である。DbC pre/post/invariant は §8 にまとめる。oracle の索引は共有の `docs/test-design/harness/L7-unit-test-design.md` (§設計書保護 diff gate) に置き、詳細 (CANDIDATE-U-DPROT-001〜032) は専用の `docs/test-design/harness/L7-design-protection-diff-gate-test-design.md` が固定する。**2026-12-07 改訂 (Issue #2344、草案・pair-freeze 前)**: 第 3 の分類「再編移動 PR」を足す。契約は `design-protection-restructure-move.md` (oracle は同じ L7 の CANDIDATE-U-DPROT-033〜050) に分け、本書は §1・§3・§4・§5・§8・§9 の該当行だけを書き換えた (本書は doc-split の baseline で行と見出しを増やせない)。gate を緩める改訂で issue #898 の PO 決定を改訂する (PO 了承済み、#2344 に記録)。非著者 family の review を経て merge された時点で凍結する。
+> **L6 contract marker**: `checkDesignProtection(input: DesignProtectionInput) => DesignProtectionResult` は unit-test-granularity contract である。DbC pre/post/invariant は §8 にまとめる。oracle の索引は共有の `docs/test-design/harness/L7-unit-test-design.md` (§設計書保護 diff gate) に置き、詳細 (CANDIDATE-U-DPROT-001〜032。2026-12-08 の diff 基点の改訂で 051〜053 を足す) は専用の `docs/test-design/harness/L7-design-protection-diff-gate-test-design.md` が固定する。**2026-12-07 改訂 (Issue #2344、草案・pair-freeze 前)**: 第 3 の分類「再編移動 PR」を足す。契約は `design-protection-restructure-move.md` (oracle は同じ L7 の CANDIDATE-U-DPROT-033〜050)。**2026-12-08 改訂 (草案・pair-freeze 前)**: diff の基点を `git merge-base` に改めた (§2・§4。oracle は同じ L7 §3 の CANDIDATE-U-DPROT-051〜053) に分け、本書は §1・§3・§4・§5・§8・§9 の該当行だけを書き換えた (本書は doc-split の baseline で行と見出しを増やせない)。gate を緩める改訂で issue #898 の PO 決定を改訂する (PO 了承済み、#2344 に記録)。非著者 family の review を経て merge された時点で凍結する。
 
 # 設計書保護 diff gate — 関数設計 (issue #898)
 
@@ -27,7 +27,7 @@ issue: 898
 ## 2. 入力
 
 入力は base commit と head commit の 2 つの ref である。
-gate は base commit と head commit の merge-base `M` を `git merge-base <base> <head>` で求め、`git diff --name-status -z --find-renames M <head>` を pathspec なしで 1 回読む (2026-12-08 改訂、草案・pair-freeze 前: 旧記述は `<base> <head>` の二点差分で、枝を切った後に base 側が変えた保護対象を枝の変更と誤認していた)。CI は base に merge commit の `^1`、head に merge commit を渡すので `M` は `^1` に一致し、CI の結果は変わらない。ローカルで `--base origin/main --head HEAD` を渡しても CI と同じ結果になる。merge-base が無い (履歴が無関係な) 場合は `git-command-failed` で fail-close にする。
+gate は base commit と head commit の merge-base `M` を `git merge-base <base> <head>` で求め、`git diff --name-status -z --find-renames M <head>` を pathspec なしで 1 回読む (2026-12-08 改訂、草案・pair-freeze 前: 旧記述は `<base> <head>` の二点差分で、枝を切った後に base 側が変えた保護対象を枝の変更と誤認していた)。CI は base に merge commit `H` の `^1`、head に `H` を渡すので `M` は `H^1` に一致し、CI の結果は変わらない。ローカルで `--base origin/main --head HEAD` を渡したときも、本体の diff (§3 の分類と §4 の拒否規則) は CI と同じ結果になる。この等価は本体の diff に限る。再編移動 PR の評価 (`design-protection-restructure-move.md` §3) の base `B` は、従来どおり入力 `baseRef` を解決した commit であり merge-base ではない。CI では `B = H^1` で本体の `M` と一致するが、ローカルで base が head の祖先でないときは `B` と `M` が食い違い、再編移動 PR の判定は CI と同じとは限らない。この差は本改訂では解消せず、#2344 の契約 (Codex) の課題として記録する。merge-base が無い (履歴が無関係な) 場合は `git-command-failed` で fail-close にする。
 pathspec を付けない理由は、分類 (§3) に `src/` と `scripts/` の変更も必要だからである。
 
 各変更は次の 4 種に正規化する。
@@ -45,8 +45,8 @@ pathspec を付けない理由は、分類 (§3) に `src/` と `scripts/` の�
   - `C<score>` (copy): gate は `--find-copies` を付けないので、通常は出ない。git config `diff.renames=copies` などで出た場合も、copy を added として読み替えずに fail-close にする。PR 全体 (契約 PR を含む) が BLOCK になるが、CI の checkout に config は無いので通常の運用では起きない。
   - `T` (file と symlink などの type 変更) も fail-close にする。
 - mode だけの変更 (例: `100644` → `100755`) は git が `M` として出す。gate は内容と mode を区別せず modified として扱う (保護対象なら §4 で拒否)。
-- diff は base tree と head tree の 2 点比較で、途中の commit 履歴を見ない。break 検出 (`-B`) も使わない。
-  したがって途中の commit で削除して同じ path に追加し直した変更は、内容か mode が base と違えば `M`、同一なら変更なしになる。
+- diff は merge-base `M` の tree と head tree の 2 点比較で、途中の commit 履歴を見ない (`M` は §2 のとおり `git merge-base` で求める)。break 検出 (`-B`) も使わない。
+  したがって途中の commit で削除して同じ path に追加し直した変更は、内容か mode が `M` と違えば `M`、同一なら変更なしになる。
   「削除して作り直す」形で保護対象の書き換えを added に見せることはできない。
 - path は git が出す POSIX 形式の相対 path をそのまま使う。`\`、絶対 path、`.` / `..` を含む path は不正として fail-close にする。
 - path の比較は大文字と小文字を区別する (git tree の path と同じ)。
