@@ -188,14 +188,66 @@ function buildPostAssets(sourceDir, work, log) {
   return { out, anchor, sourceSha, c1, packageKeys: Object.keys(pkg) };
 }
 
+// State captured from a real consumer; the judges below take only this, so negatives can be injected (L7 003-005).
+export function captureState(consumer, bundlePath, skip) {
+  const status = run("node", [".ut-tdd/bin/ut-tdd.mjs", "status"], { cwd: consumer });
+  const settingsText = readFileSync(join(consumer, ".claude/settings.json"), "utf8");
+  return {
+    records: listTree(consumer, skip),
+    settingsText,
+    settings: JSON.parse(settingsText),
+    esm: activeIdentity(consumer).esm,
+    status: status.status,
+    smoke: smoke(consumer),
+    bundle: listTree(bundlePath),
+    head: must("git", "git", ["rev-parse", "HEAD"], { cwd: consumer }).trim(),
+  };
+}
+
+const verdict = (id, ok, detail = "") => ({ id, ok, detail });
+const works = (s, minChecked, exactChecked) =>
+  s.status === 0 && s.smoke.exit === 0 && s.smoke.failed === 0 && (exactChecked ? s.smoke.checked === minChecked : s.smoke.checked >= minChecked);
+
+// Steps 5 (L6 section 3): records and settings kept, post version active and working, origin bundle and HEAD unchanged.
+export function judgeUpgrade({ origin, before, after, originBundleAfter }) {
+  const lost = missingOrChanged(before.records, after.records);
+  const sp = settingsProblems(origin, before.settings, after.settings);
+  const bundleBad = missingOrChanged(before.bundle, originBundleAfter ?? after.bundle);
+  return [
+    verdict("003-records-kept", lost.length === 0, lost.slice(0, 5).join(", ")),
+    verdict("003-settings-kept", sp.length === 0, sp.join("; ")),
+    verdict("004-active-is-post", after.esm !== before.esm, `esm=${after.esm}`),
+    verdict("004-post-works", works(after, before.smoke.checked, false), `status=${after.status} checked=${after.smoke.checked} failed=${after.smoke.failed}`),
+    verdict("004-origin-bundle-kept", bundleBad.length === 0 && (originBundleAfter ?? after.bundle).size === before.bundle.size, bundleBad.slice(0, 5).join(", ")),
+    verdict("004-in-place", after.head === before.head, "consumer HEAD unchanged"),
+  ];
+}
+
+// Step 7: the rolled-back consumer equals the pre-upgrade one.
+export function judgeRollback({ before, after }) {
+  const lost = missingOrChanged(before.records, after.records);
+  return [
+    verdict("005-active-is-origin", after.esm === before.esm, `esm=${after.esm}`),
+    verdict("005-settings-cmp", after.settingsText === before.settingsText, "settings.json byte-identical to the pre-upgrade copy"),
+    verdict("005-records-kept", lost.length === 0, lost.slice(0, 5).join(", ")),
+    verdict("005-origin-works-again", works(after, before.smoke.checked, true), `status=${after.status} checked=${after.smoke.checked} failed=${after.smoke.failed}`),
+  ];
+}
+
 // One origin: steps 2..7 of L6 section 3.
-export async function runOrigin({ origin, sourceDir, work, post, pinPath, log }) {
+export async function runOrigin({ origin, work, post, pinPath, log }) {
   const steps = [];
   const t0 = Date.now();
   const mark = (id, ok, detail) => {
     steps.push({ id, ok, detail, seconds: Math.round((Date.now() - t0) / 1000) });
     log(`${origin} ${id}: ${ok ? "ok" : "FAIL"}${detail ? ` - ${detail}` : ""}`);
     if (!ok) throw new Stop(EXIT.CHECK, `${origin} ${id}: ${detail}`);
+  };
+  const markAll = (verdicts) => {
+    for (const v of verdicts) steps.push({ ...v, seconds: Math.round((Date.now() - t0) / 1000) });
+    const bad = verdicts.filter((v) => !v.ok);
+    for (const v of verdicts) log(`${origin} ${v.id}: ${v.ok ? "ok" : "FAIL"}${v.detail ? ` - ${v.detail}` : ""}`);
+    if (bad.length > 0) throw new Stop(EXIT.CHECK, `${origin} ${bad.map((v) => v.id).join(", ")}: ${bad[0].detail}`);
   };
   try {
     const originDir = join(work, `${origin}-assets`);
@@ -224,52 +276,27 @@ export async function runOrigin({ origin, sourceDir, work, post, pinPath, log })
     writeFileSync(join(consumer, ".ut-tdd/records/acceptance-seed.json"), '{"seed":"record"}\n');
     g("add", "-A");
     g("commit", "-m", "test: record origin setup and seeded records");
-    const status0 = run("node", [".ut-tdd/bin/ut-tdd.mjs", "status"], { cwd: consumer });
-    const smoke0 = smoke(consumer);
-    mark("002-origin-works", status0.status === 0 && smoke0.exit === 0 && smoke0.failed === 0, `status=${status0.status} checked=${smoke0.checked} failed=${smoke0.failed}`);
-    const originId = activeIdentity(consumer);
     const skip = [".git", ".ut-tdd/runtime", ".ut-tdd/bin", ".claude/settings.json"];
-    const recordsBefore = listTree(consumer, skip);
-    const bundleBefore = listTree(originId.bundlePath);
+    const originBundlePath = activeIdentity(consumer).bundlePath;
+    const before = captureState(consumer, originBundlePath, skip);
+    mark("002-origin-works", works(before, 0, false), `status=${before.status} checked=${before.smoke.checked} failed=${before.smoke.failed}`);
     const saved = join(work, `${origin}-saved`);
     mkdirSync(saved);
     cpSync(join(consumer, ".ut-tdd/runtime/activation/active.json"), join(saved, "active.json"));
     cpSync(settingsPath, join(saved, "settings.json"));
-    const settingsBefore = readJson(settingsPath);
-    const headBefore = g("rev-parse", "HEAD").trim();
 
     // Step 4: in-place upgrade (same root, no clone).
     must("upgrade setup", "node", [join(post.out, `${CURRENT_TAG}.ut-tdd.mjs`), "setup", "--solo", "--consumer-runtime-release", post.out, "--expected-consumer-digest", post.anchor], { cwd: consumer });
-
-    // Step 5: update checks (003, 004).
-    const lost = missingOrChanged(recordsBefore, listTree(consumer, skip));
-    mark("003-records-kept", lost.length === 0, lost.length ? `lost or changed: ${lost.slice(0, 5).join(", ")}` : `${recordsBefore.size} records`);
-    const sp = settingsProblems(origin, settingsBefore, readJson(settingsPath));
-    mark("003-settings-kept", sp.length === 0, sp.join("; "));
-    const now = activeIdentity(consumer);
-    mark("004-active-is-post", now.esm !== originId.esm && existsSync(now.bundlePath), `esm=${now.esm}`);
-    const status1 = run("node", [".ut-tdd/bin/ut-tdd.mjs", "status"], { cwd: consumer });
-    const smoke1 = smoke(consumer);
-    mark("004-post-works", status1.status === 0 && smoke1.exit === 0 && smoke1.failed === 0 && smoke1.checked >= smoke0.checked, `status=${status1.status} checked=${smoke1.checked} failed=${smoke1.failed}`);
-    const bundleAfter = listTree(originId.bundlePath);
-    mark("004-origin-bundle-kept", missingOrChanged(bundleBefore, bundleAfter).length === 0 && bundleBefore.size === bundleAfter.size, `${bundleBefore.size} files`);
-    mark("004-in-place", g("rev-parse", "HEAD").trim() === headBefore, "consumer HEAD unchanged");
+    const afterUp = captureState(consumer, originBundlePath, skip);
+    markAll(judgeUpgrade({ origin, before, after: afterUp }));
 
     // Step 6: rollback (the documented pointer restore; active.json is read-only).
     const active = join(consumer, ".ut-tdd/runtime/activation/active.json");
     rmSync(active, { force: true });
     cpSync(join(saved, "active.json"), active);
     cpSync(join(saved, "settings.json"), settingsPath);
-    // Step 7: rollback checks (005).
-    const back = activeIdentity(consumer);
-    mark("005-active-is-origin", back.esm === originId.esm, `esm=${back.esm}`);
-    mark("005-settings-cmp", readFileSync(settingsPath).equals(readFileSync(join(saved, "settings.json"))), "settings.json byte-identical to the pre-upgrade copy");
-    const lost2 = missingOrChanged(recordsBefore, listTree(consumer, skip));
-    mark("005-records-kept", lost2.length === 0, lost2.slice(0, 5).join(", "));
-    const status2 = run("node", [".ut-tdd/bin/ut-tdd.mjs", "status"], { cwd: consumer });
-    const smoke2 = smoke(consumer);
-    mark("005-origin-works-again", status2.status === 0 && smoke2.exit === 0 && smoke2.failed === 0 && smoke2.checked === smoke0.checked, `status=${status2.status} checked=${smoke2.checked} failed=${smoke2.failed}`);
-    return { origin, exit: EXIT.PASS, steps, smoke: { origin: smoke0, post: smoke1, rolledBack: smoke2 } };
+    markAll(judgeRollback({ before, after: captureState(consumer, originBundlePath, skip) }));
+    return { origin, exit: EXIT.PASS, steps, smoke: { origin: before.smoke, post: afterUp.smoke } };
   } catch (error) {
     if (!(error instanceof Stop)) throw error;
     return { origin, exit: error.code, error: error.message, steps };
@@ -311,7 +338,7 @@ export async function main(argv) {
       mkdirSync(work, { recursive: true });
       post = buildPostAssets(sourceDir, work, log);
       for (const origin of origins) {
-        results.push(await runOrigin({ origin, sourceDir, work, post, pinPath: join(sourceDir, `tests/fixtures/release-upgrade/${origin}-pin.json`), log }));
+        results.push(await runOrigin({ origin, work, post, pinPath: join(sourceDir, `tests/fixtures/release-upgrade/${origin}-pin.json`), log }));
       }
       exit = combineOrigins(results);
     }

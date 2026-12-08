@@ -12,8 +12,9 @@ import { describe, expect, it } from "./support/hook-bounds.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 import { headSnapshotRoot } from "./support/workspace-roots.ts";
 
-const scriptUrl = new URL("../scripts/at-restructure-upgrade-083.mjs", import.meta.url).href;
-const mod = (await import(scriptUrl)) as typeof import("../scripts/at-restructure-upgrade-083.mjs");
+const moduleName = "../scripts/at-restructure-upgrade-083.mjs";
+// biome-ignore lint/suspicious/noExplicitAny: the script is plain .mjs and has no declarations.
+const mod: any = await import(moduleName);
 const TABLE_DIR = "docs/governance/candidates/v4-roadmap/migration";
 
 function fixtureSource(tableMoves: Array<{ from: string }> | null, existing: string[]): string {
@@ -91,50 +92,125 @@ describe("restructure upgrade acceptance (#2421)", () => {
     expect(mod.combineOrigins([])).toBe(2);
   });
 
-  it("CANDIDATE-U-RSTUP-003: settings と記録の判定は消えた key・記録・許可外の変更を捕まえる", () => {
-    const before = {
-      acceptanceSeed: "kept",
-      permissions: { allow: ["a"] },
-      hooks: {
-        PreToolUse: [{ matcher: "Edit", hooks: [{ command: "old" }] }],
-        Stop: [{ hooks: [] }],
-      },
-    };
-    const sameButGuard = {
-      ...before,
-      hooks: { ...before.hooks, PreToolUse: [{ matcher: "Edit", hooks: [{ command: "new" }] }] },
-    };
-    expect(mod.settingsProblems("canary15", before, before)).toEqual([]);
-    expect(mod.settingsProblems("canary15", before, sameButGuard)).toEqual([
-      "settings key changed: hooks",
-    ]);
-    expect(mod.settingsProblems("canary14", before, sameButGuard)).toEqual([]);
-    const lostSeed = { ...sameButGuard, acceptanceSeed: undefined };
-    expect(mod.settingsProblems("canary14", before, lostSeed)).toContain(
-      "user setting acceptanceSeed not kept",
-    );
-    const changedPerm = { ...sameButGuard, permissions: { allow: [] } };
-    expect(mod.settingsProblems("canary14", before, changedPerm)).toContain(
-      "settings key changed: permissions",
-    );
-    const records = new Map([
+  // State of a consumer as the judges see it (captureState の形)。否定は、この値を 1 か所ずつ壊して与える。
+  const baseState = (over: Record<string, unknown> = {}) => ({
+    records: new Map([
       ["docs/a.md", "644 aa"],
       ["docs/b.md", "644 bb"],
-    ]);
-    expect(mod.missingOrChanged(records, new Map([...records, ["docs/c.md", "644 cc"]]))).toEqual(
-      [],
+    ]),
+    settings: {
+      acceptanceSeed: "kept",
+      permissions: { allow: ["a"] },
+      hooks: { PreToolUse: [{ matcher: "Edit", hooks: [{ command: "old" }] }] },
+    },
+    settingsText: '{"acceptanceSeed":"kept"}',
+    esm: "sha256:origin",
+    status: 0,
+    smoke: { exit: 0, checked: 23, failed: 0 },
+    bundle: new Map([["bundle-manifest.json", "644 cc"]]),
+    head: "h1",
+    ...over,
+  });
+  const failedIds = (verdicts: Array<{ id: string; ok: boolean }>) =>
+    verdicts.filter((v) => !v.ok).map((v) => v.id);
+  const upgrade = (
+    origin: string,
+    over: Record<string, unknown>,
+    extra: Record<string, unknown> = {},
+  ) =>
+    failedIds(
+      mod.judgeUpgrade({
+        origin,
+        before: baseState(),
+        after: baseState({ esm: "sha256:post", ...over }),
+        ...extra,
+      }),
     );
+  const rollback = (over: Record<string, unknown>) =>
+    failedIds(mod.judgeRollback({ before: baseState(), after: baseState(over) }));
+
+  it("CANDIDATE-U-RSTUP-003: 版上げの判定は記録と設定の欠落を捕まえる (n1〜n6) と陽性対照", () => {
+    // 陽性対照: 記録の追加、canary.14 起点での guard 登録の移行は通る。
+    const records = baseState().records;
     expect(
-      mod.missingOrChanged(
-        records,
-        new Map([
+      upgrade("canary15", { records: new Map([...records, ["docs/c.md", "644 cc"]]) }),
+    ).toEqual([]);
+    const guardMigrated = {
+      acceptanceSeed: "kept",
+      permissions: { allow: ["a"] },
+      hooks: { PreToolUse: [{ matcher: "Edit", hooks: [{ command: "new" }] }] },
+    };
+    expect(upgrade("canary14", { settings: guardMigrated })).toEqual([]);
+    // n1 削除、n2 1 byte 違い、n3 mode 違い
+    expect(upgrade("canary15", { records: new Map([["docs/a.md", "644 aa"]]) })).toEqual([
+      "003-records-kept",
+    ]);
+    expect(
+      upgrade("canary15", {
+        records: new Map([
+          ["docs/a.md", "644 aa"],
+          ["docs/b.md", "644 bX"],
+        ]),
+      }),
+    ).toEqual(["003-records-kept"]);
+    expect(
+      upgrade("canary15", {
+        records: new Map([
+          ["docs/a.md", "644 aa"],
+          ["docs/b.md", "600 bb"],
+        ]),
+      }),
+    ).toEqual(["003-records-kept"]);
+    // n4 利用者の key の消失、n5 許可外の key の変更、n6 canary.15 起点での hook 登録の変更
+    const base = baseState().settings;
+    expect(
+      upgrade("canary14", { settings: { ...guardMigrated, acceptanceSeed: undefined } }),
+    ).toEqual(["003-settings-kept"]);
+    expect(
+      upgrade("canary14", { settings: { ...guardMigrated, permissions: { allow: [] } } }),
+    ).toEqual(["003-settings-kept"]);
+    expect(upgrade("canary15", { settings: guardMigrated })).toEqual(["003-settings-kept"]);
+    expect(base.acceptanceSeed).toBe("kept");
+  });
+
+  it("CANDIDATE-U-RSTUP-004: 版上げの判定は起点のまま・smoke 不足・bundle 改変・HEAD の変化を捕まえる (n1〜n6)", () => {
+    expect(upgrade("canary15", { esm: "sha256:origin" })).toEqual(["004-active-is-post"]);
+    expect(upgrade("canary15", { smoke: { exit: 0, checked: 23, failed: 1 } })).toEqual([
+      "004-post-works",
+    ]);
+    expect(upgrade("canary15", { smoke: { exit: 0, checked: 22, failed: 0 } })).toEqual([
+      "004-post-works",
+    ]);
+    expect(upgrade("canary15", { status: 1 })).toEqual(["004-post-works"]);
+    expect(
+      upgrade("canary15", {}, { originBundleAfter: new Map([["bundle-manifest.json", "644 XX"]]) }),
+    ).toEqual(["004-origin-bundle-kept"]);
+    expect(upgrade("canary15", {}, { originBundleAfter: new Map() })).toEqual([
+      "004-origin-bundle-kept",
+    ]);
+    expect(upgrade("canary15", { head: "h2" })).toEqual(["004-in-place"]);
+    expect(upgrade("canary15", {})).toEqual([]);
+  });
+
+  it("CANDIDATE-U-RSTUP-005: rollback の判定は戻りの不一致を捕まえる (n1〜n6) と陽性対照", () => {
+    expect(rollback({})).toEqual([]);
+    expect(rollback({ esm: "sha256:post" })).toEqual(["005-active-is-origin"]);
+    expect(rollback({ settingsText: '{"acceptanceSeed":"kept" }' })).toEqual(["005-settings-cmp"]);
+    expect(rollback({ records: new Map([["docs/a.md", "644 aa"]]) })).toEqual(["005-records-kept"]);
+    expect(
+      rollback({
+        records: new Map([
           ["docs/a.md", "644 aa"],
           ["docs/b.md", "644 XX"],
         ]),
-      ),
-    ).toEqual(["docs/b.md"]);
-    expect(mod.missingOrChanged(records, new Map([["docs/a.md", "644 aa"]]))).toEqual([
-      "docs/b.md",
+      }),
+    ).toEqual(["005-records-kept"]);
+    expect(rollback({ smoke: { exit: 0, checked: 22, failed: 0 } })).toEqual([
+      "005-origin-works-again",
     ]);
+    expect(rollback({ smoke: { exit: 0, checked: 23, failed: 1 } })).toEqual([
+      "005-origin-works-again",
+    ]);
+    expect(rollback({ status: 1 })).toEqual(["005-origin-works-again"]);
   });
 });
