@@ -9,6 +9,8 @@ export const ALLOWED_NODE_SCRIPTS = new Set([
   "scripts/measure-path-impact.mjs",
   "scripts/pack-canary-acceptance.mjs",
   "scripts/codemod-restructure.mjs",
+  // The pinned tree-hash acceptance test invokes this verifier from the execution snapshot with Node.
+  "scripts/verify-restructure-tree.mjs",
   "scripts/hosted-pack-build.mjs",
   // AT-DIST-003 collector companions: standalone Node verification and public reads without source dependencies.
   "scripts/pack-canary-public-read.mjs",
