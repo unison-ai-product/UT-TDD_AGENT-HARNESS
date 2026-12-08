@@ -151,6 +151,15 @@ function publish(t: RedContext, s: Scenario): Record<string, unknown> {
   return api(t).publishReviewStatus({ pr: PR, repoRoot: s.root, ports: s.ports, now: NOW });
 }
 
+// .ut-tdd/review/receipts/ のうち review_status receipt だけを読む (verdict receipt は除く)。
+function readReviewStatusReceipts(root: string): Array<Record<string, unknown>> {
+  const dir = join(root, ".ut-tdd", "review", "receipts");
+  return readdirSync(dir)
+    .sort()
+    .map((name) => JSON.parse(readFileSync(join(dir, name), "utf8")) as Record<string, unknown>)
+    .filter((receipt) => receipt.receiptKind === "review_status");
+}
+
 describe("review status: publishReviewStatus (Red)", () => {
   redWithPreparationPair(
     "CANDIDATE-U-RVSTAT-001: a PASS on the exact head writes ut-tdd/review success then reserves auto-merge",
@@ -167,6 +176,17 @@ describe("review status: publishReviewStatus (Red)", () => {
         t.expect(s.calls.autoMerge).toHaveLength(1);
         t.expect(s.calls.autoMerge[0]).toMatchObject({ pr: PR, sha: H });
         t.expect(s.calls.names.indexOf("status")).toBeLessThan(s.calls.names.indexOf("autoMerge"));
+        // L6 §4 手順6: 結果を review_status receipt として保存する (内容を検証する)。
+        const saved = readReviewStatusReceipts(s.root);
+        t.expect(saved).toHaveLength(1);
+        t.expect(saved[0]).toMatchObject({
+          receiptKind: "review_status",
+          pr: PR,
+          exactHead: H,
+          state: "success",
+          timestamp: NOW,
+        });
+        t.expect(Array.isArray(saved[0]?.reasons)).toBe(true);
       });
     },
   );
@@ -339,25 +359,51 @@ describe("review status: evaluateReviewStatus (Red)", () => {
     },
   );
 
+  // 同じ head に、verdict 無しの 2 件目の request を足す。
+  const addMissingVerdictRequest = (s: Scenario): void => {
+    writeFileSync(
+      join(s.root, ".ut-tdd", "review", "requests", "request-2.json"),
+      JSON.stringify({
+        memoryId: `review:${PR}:head:2`,
+        pr: PR,
+        exactHead: H,
+        reviewRevision: "review-r2",
+        authorFamily: "codex",
+        requestedAt: "2026-12-08T00:35:00.000Z",
+      }),
+    );
+  };
+
   redWithPreparationPair(
     "CANDIDATE-U-RVSTAT-019: FLAG + missing verdict on the same head is failure, not pending",
     (t) => {
       withScenario({ receipts: [{ verdict: "FLAG", blocking: 1 }] }, (s) => {
-        // 2 件目の request (verdict 無し) を同じ head に足す。
-        writeFileSync(
-          join(s.root, ".ut-tdd", "review", "requests", "request-2.json"),
-          JSON.stringify({
-            memoryId: `review:${PR}:head:2`,
-            pr: PR,
-            exactHead: H,
-            reviewRevision: "review-r2",
-            authorFamily: "codex",
-            requestedAt: "2026-12-08T00:35:00.000Z",
-          }),
-        );
+        addMissingVerdictRequest(s);
         const decision = evaluate(t, s);
         t.expect(decision.state).toBe("failure");
         t.expect(JSON.stringify(decision.reasons)).toContain("verdict_missing");
+        t.expect(JSON.stringify(decision.reasons)).toContain("FLAG");
+        const result = publish(t, s);
+        t.expect(JSON.stringify(result)).toContain("verdict_missing");
+        t.expect(s.calls.autoMerge).toHaveLength(0);
+      });
+    },
+  );
+
+  redWithPreparationPair(
+    "CANDIDATE-U-RVSTAT-019b: same-family denied verdict + missing verdict on the same head is failure, not pending",
+    (t) => {
+      // (b): 1 件は同族 (codex) の reviewer で拒否、もう 1 件は verdict 無し。
+      withScenario({ receipts: [{ reviewerFamily: "codex", verdict: "PASS" }] }, (s) => {
+        addMissingVerdictRequest(s);
+        const decision = evaluate(t, s);
+        t.expect(decision.state).toBe("failure");
+        t.expect(JSON.stringify(decision.reasons)).toContain("verdict_missing");
+        t.expect(JSON.stringify(decision.reasons)).toContain("same_family_reviewer");
+        const result = publish(t, s);
+        t.expect(JSON.stringify(result)).toContain("verdict_missing");
+        t.expect(JSON.stringify(result)).toContain("same_family_reviewer");
+        t.expect(s.calls.autoMerge).toHaveLength(0);
       });
     },
   );
