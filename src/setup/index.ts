@@ -45,6 +45,7 @@ import {
   renderConsumerNodeWrapper,
 } from "./consumer-node-runtime.ts";
 import type {
+  ConsumerRuntimeReleaseInstallInput,
   ConsumerRuntimeReleaseInstallResult,
   SetupConsumerRuntimeInput,
   SetupConsumerRuntimeInstall,
@@ -55,15 +56,17 @@ import {
   cacheAlreadyInstalledRuntime,
   completeConsumerRuntimeInstallation,
   consumerReleaseAttestation,
+  consumerRuntimeInstallFailure,
   createSetupConsumerRuntimeInput,
+  ensureConsumerRuntimeReplayForSetup as ensureReplayForSetup,
   parseConsumerRuntimeReceipt,
   readCommittedConsumerRuntimePrior,
+  recordSchemaOptions,
   sameCanonicalSetupPath,
 } from "./consumer-runtime-install.ts";
 import { createConsumerRuntimeOnlyInstaller } from "./consumer-runtime-transaction.ts";
 import {
   assertConsumerRuntimePinMatches,
-  type ConsumerRuntimePin,
   createConsumerRuntimePin,
   setupConsumerWorktreeRuntime as setupConsumerWorktreeRuntimeImpl,
   verifySoloConsumerRuntimeRelease,
@@ -311,18 +314,9 @@ export interface SetupArgs {
 }
 
 /** Consumer-side composition for a verified, offline Pack Release runtime. */
-export async function installConsumerRuntimeRelease(input: {
-  readonly releaseDirectory: string;
-  readonly expectedConsumerDigest: string;
-  readonly consumerRoot: string;
-  readonly tag: string;
-  readonly executingModulePath: string;
-  readonly setupDeps?: () => SetupDeps;
-  readonly expectedPin?: ConsumerRuntimePin;
-  readonly isLinkedWorktree?: boolean;
-  readonly runtimeOnly?: boolean;
-  readonly fault?: (barrier: string) => void;
-}): Promise<ConsumerRuntimeReleaseInstallResult> {
+export async function installConsumerRuntimeRelease(
+  input: ConsumerRuntimeReleaseInstallInput,
+): Promise<ConsumerRuntimeReleaseInstallResult> {
   const { document, receiptBytes, compiledEsmBytes } = verifySoloConsumerRuntimeRelease(input);
   const consumerRoot = realpathSync.native(input.consumerRoot);
   const runtimeRoot = join(consumerRoot, ".ut-tdd", "runtime");
@@ -363,6 +357,8 @@ export async function installConsumerRuntimeRelease(input: {
         previous.generation_id !== generation.generation_id
       )
         throw new Error("generation_receipt_mismatch");
+      const replay = { runtimeRoot, generationId: previous.generation_id, operationId };
+      ensureReplayForSetup(recordSchemaOptions(input), replay);
       if (input.runtimeOnly) ensureConsumerRuntimeLauncher(consumerRoot);
       if (!input.expectedPin && !input.isLinkedWorktree)
         replayCanary7ClaudeGuardMigration(consumerRoot);
@@ -412,6 +408,7 @@ export async function installConsumerRuntimeRelease(input: {
     compiledEsm: compiledEsmBytes,
     nodeBootstrapReceipt: receiptBytes,
     ...(prior ? { prior } : {}),
+    ...recordSchemaOptions(input),
   });
   return completeConsumerRuntimeInstallation({
     consumerRoot,
@@ -536,6 +533,7 @@ export async function installConsumerRuntimeFromSetup(
     verifySealedAggregate: () => {
       if (input.verifySealedAggregate) input.verifySealedAggregate();
     },
+    ...recordSchemaOptions(input),
   });
   return { bundle, result };
 }
@@ -873,7 +871,7 @@ export async function runSetupAsync(args: SetupArgs, deps: SetupDeps): Promise<S
   // setup state behind for the CLI to discover.
   try {
     const consumerRuntime = await installConsumerRuntimeFromSetup(args.consumerRuntime);
-    if (!consumerRuntime.result.ok) throw new Error(consumerRuntime.result.reason);
+    if (!consumerRuntime.result.ok) throw consumerRuntimeInstallFailure(consumerRuntime.result);
     const result = runSetup(args, deps);
     return { ...result, consumerRuntime };
   } catch (error) {

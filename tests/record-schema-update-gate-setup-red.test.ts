@@ -1,4 +1,4 @@
-import { readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, it, vi } from "vitest";
 import {
@@ -29,7 +29,7 @@ import {
 } from "./support/record-schema-update-gate-setup-harness.ts";
 
 // L7: docs/test-design/harness/L7-record-schema-update-gate-test-design.md (#481)。
-// setup 経路の oracle (006〜010、014〜016)。未実装のため it.fails。
+// setup 経路の oracle (006〜010、014〜016)。Green candidate。
 // 配線 (install / runner) は tests/support/record-schema-update-gate-setup-harness.ts。
 // Red が前提にする seam (Green が用意する): `recordSchema: { registry, roots }` の注入 (L7 §2)、
 // barrier `checkRecordSchema` / `publishRecordSchemaSnapshot`、`platform: "linux" | "win32"` (L6 §12、r4)。
@@ -52,7 +52,7 @@ describe("record schema update gate Red candidates (setup path)", () => {
   });
   const runner = (initial: Wiring) => createRunner(() => fixture, initial);
 
-  it.fails("U-RSUPG-006: an unreadable record stops the switch before staging", async () => {
+  it("U-RSUPG-006: an unreadable record stops the switch before staging", async () => {
     const barriers: string[] = [];
     let before: string[] = [];
     await runner(EMPTY)({
@@ -76,7 +76,7 @@ describe("record schema update gate Red candidates (setup path)", () => {
     });
   });
 
-  it.fails("U-RSUPG-007: a compatible update publishes the snapshot before the pointer switch", async () => {
+  it("U-RSUPG-007: a compatible update publishes the snapshot before the pointer switch", async () => {
     const barriers: string[] = [];
     await runner(EMPTY)({
       beforeUpdate: ({ consumerRoot }) => writeRecord(consumerRoot, "v2.json", 2),
@@ -107,7 +107,7 @@ describe("record schema update gate Red candidates (setup path)", () => {
     });
   });
 
-  it.fails("U-RSUPG-008: a downgrade still counts the active generation's roots", async () => {
+  it("U-RSUPG-008: a downgrade still counts the active generation's roots", async () => {
     let before: string[] = [];
     await runner(N)({
       beforeUpdate: ({ consumerRoot }) => {
@@ -123,7 +123,7 @@ describe("record schema update gate Red candidates (setup path)", () => {
     });
   });
 
-  it.fails("U-RSUPG-009: a broken active snapshot fails closed", async () => {
+  it("U-RSUPG-009: a broken active snapshot fails closed", async () => {
     let before: string[] = [];
     await runner(N)({
       beforeUpdate: ({ consumerRoot }) => {
@@ -159,7 +159,7 @@ describe("record schema update gate Red candidates (setup path)", () => {
     });
   });
 
-  it.fails("U-RSUPG-010: the setup path never reports rollback findings", async () => {
+  it("U-RSUPG-010: the setup path never reports rollback findings", async () => {
     for (const [initial, update, revision] of [
       [EMPTY, N, 1],
       [N, EMPTY, 3],
@@ -176,34 +176,61 @@ describe("record schema update gate Red candidates (setup path)", () => {
     }
   });
 
-  it.fails.each([
-    "port",
-    "renameSnapshot",
-  ] as const)("U-RSUPG-014: snapshot publication failure (%s) keeps the prior pointer", async (where) => {
+  it("U-RSUPG-014: a write failure restores a legacy tree, then retry succeeds and downgrade is denied", async () => {
+    let before: string[] = [];
+    await runner(EMPTY)({
+      beforeUpdate: ({ consumerRoot }) => {
+        writeRecord(consumerRoot, "v2.json", 2);
+        // Simulate canary.14: active generation has no record-schema snapshot yet.
+        rmSync(snapshotDir(consumerRoot), { recursive: true, force: true });
+        before = snapshotRuntimeUpdateTree(consumerRoot);
+        resetSnapshotIo(["writeTemp"]);
+      },
+      installUpdate: install(N),
+      expectUpdateError: async (error, { consumerRoot, nextFixture }) => {
+        snapshotIo.enabled = false;
+        expect(String(error)).not.toContain(INDETERMINATE);
+        expect(snapshotIo.fired).toEqual(["writeTemp"]);
+        expect(pointerRenames()).toBe(0);
+        expect(snapshotRuntimeUpdateTree(consumerRoot)).toEqual(before);
+        expect(existsSync(snapshotDir(consumerRoot))).toBe(false);
+
+        resetSnapshotIo();
+        await install(N)(nextFixture, { consumerRoot });
+        expect(snapshotFiles(consumerRoot).length).toBeGreaterThan(0);
+        snapshotIo.enabled = false;
+        await expect(install(EMPTY)(fixture, { consumerRoot })).rejects.toThrow(INCOMPATIBLE);
+      },
+    });
+  });
+
+  it("U-RSUPG-014: a snapshot rename failure preserves the prior pointer and tree", async () => {
     let before: string[] = [];
     await runner(EMPTY)({
       beforeUpdate: ({ consumerRoot }) => {
         writeRecord(consumerRoot, "v2.json", 2);
         before = snapshotRuntimeUpdateTree(consumerRoot);
-        resetSnapshotIo(where === "renameSnapshot" ? ["renameSnapshot"] : []);
+        resetSnapshotIo(["renameSnapshot"]);
       },
-      installUpdate: install(N, [], where === "port" ? "publishRecordSchemaSnapshot" : undefined),
+      installUpdate: install(N),
       expectUpdateError: (error, { consumerRoot }) => {
         snapshotIo.enabled = false;
         expect(String(error)).not.toContain(INDETERMINATE);
+        expect(snapshotIo.fired).toEqual(["renameSnapshot"]);
         expect(pointerRenames()).toBe(0);
         expect(snapshotRuntimeUpdateTree(consumerRoot)).toEqual(before);
       },
     });
   });
 
-  it.fails("U-RSUPG-015: a pre-rename pointer failure removes the snapshot this run created", async () => {
+  it("U-RSUPG-015: a pre-rename pointer failure removes the snapshot this run created", async () => {
     const barriers: string[] = [];
     let before: string[] = [];
     await runner(EMPTY)({
       beforeUpdate: ({ consumerRoot }) => {
         writeRecord(consumerRoot, "v2.json", 2);
         before = snapshotRuntimeUpdateTree(consumerRoot);
+        resetSnapshotIo();
       },
       installUpdate: install(N, barriers, "atomicRenameActivePointerCAS"),
       expectUpdateError: (error, { consumerRoot }) => {
@@ -217,11 +244,39 @@ describe("record schema update gate Red candidates (setup path)", () => {
     });
   });
 
+  it("U-RSUPG-015(ii): a snapshot deletion failure remains observable after a pre-CAS failure", async () => {
+    const barriers: string[] = [];
+    await runner(EMPTY)({
+      beforeUpdate: ({ consumerRoot }) => {
+        writeRecord(consumerRoot, "v2.json", 2);
+        resetSnapshotIo(["removeSnapshot"]);
+      },
+      installUpdate: install(N, barriers, "atomicRenameActivePointerCAS"),
+      expectUpdateError: (error, { consumerRoot, priorPointer }) => {
+        snapshotIo.enabled = false;
+        expect(barriers.indexOf("publishRecordSchemaSnapshot")).toBeGreaterThanOrEqual(0);
+        expect(barriers.indexOf("publishRecordSchemaSnapshot")).toBeLessThan(
+          barriers.indexOf("atomicRenameActivePointerCAS"),
+        );
+        expect(String(error)).toContain(INDETERMINATE);
+        expect(String(error)).not.toContain("consumer_runtime_permission:");
+        const cause = (error as Error & { cause?: { cleanup?: unknown } }).cause;
+        expect(String(cause?.cleanup)).toContain("injected removeSnapshot");
+        expect(pointerRenames()).toBe(0);
+        expect(readFileSync(priorPointer.path)).toEqual(priorPointer.bytes);
+        expect(snapshotIo.fired).toEqual(["removeSnapshot"]);
+        expect(
+          snapshotIo.events.some((event) => event.op === "remove" && event.path.endsWith(".json")),
+        ).toBe(true);
+        expect(snapshotFiles(consumerRoot)).toHaveLength(2);
+      },
+    });
+  });
+
   // 016 は「旧版の Release で setup を流し直す (同じ generation_id の再実体化)」。
   // 保持している bundle は使わない (保持 bundle からの戻しは consumer-runtime-rollback.md の update rollback)。
-  it.fails("U-RSUPG-016: re-running setup with the old Release reuses the generation's snapshot", async () => {
+  it("U-RSUPG-016: re-running setup with the old Release reuses the generation's snapshot", async () => {
     await runner(EMPTY)({
-      beforeUpdate: ({ consumerRoot }) => writeRecord(consumerRoot, "v2.json", 2),
       installUpdate: install(N),
       afterUpdate: async ({ consumerRoot, priorPointer }) => {
         const files = snapshotFiles(consumerRoot);
@@ -246,9 +301,8 @@ describe("record schema update gate Red candidates (setup path)", () => {
     });
   });
 
-  it.fails("U-RSUPG-016: a re-materialized generation's snapshot with different content fails closed", async () => {
+  it("U-RSUPG-016: a re-materialized generation's snapshot with different content fails closed", async () => {
     await runner(EMPTY)({
-      beforeUpdate: ({ consumerRoot }) => writeRecord(consumerRoot, "v2.json", 2),
       installUpdate: install(N),
       afterUpdate: async ({ consumerRoot, nextPointer }) => {
         const retained = snapshotFiles(consumerRoot).map((name) =>
@@ -277,9 +331,9 @@ describe("record schema update gate Red candidates (setup path)", () => {
     });
   });
 
-  it.fails("U-RSUPG-016: a pre-rename failure keeps the existing snapshot", async () => {
+  it("U-RSUPG-016: a pre-rename failure keeps the existing snapshot", async () => {
     await runner(EMPTY)({
-      beforeUpdate: ({ consumerRoot }) => writeRecord(consumerRoot, "v2.json", 2),
+      beforeUpdate: () => resetSnapshotIo(),
       installUpdate: install(N),
       afterUpdate: async ({ consumerRoot }) => {
         const before = snapshotFiles(consumerRoot).map(
