@@ -18,12 +18,16 @@ template scopeだけを検証する。docs-only pair-freeze時点では producti
 ## 2. 単一 inventory
 
 テスト fixture、clean plan、materializer、tar、Pack smokeは同じ expected inventoryを入力にする。
-テスト側で allowlistを複製しない。required artifactは次の4件で、teamの source pathは artifact集合に
+テスト側で allowlistを複製しない。required artifactは次の4件で、teamの source pathと L6 の source pathは artifact集合に
 現れてはならない。
+
+L6 の雛形は `docs/templates/vmodel/L6-function-spec.md` の 1 本に統合した (#2427、UTV4-AC-082 (c) の前処理)。
+`docs/templates/design/` には file が無くなったため、design family の prefix 行は explicit projection の 1 行に替える。
+artifact path は変えない (consumer と canary の観測面を保つ)。
 
 | family | source path / glob | artifact path | count |
 | --- | --- | --- | ---: |
-| design | `docs/templates/design/**` | `docs/templates/design/L6-function-spec-template.md` | 1 |
+| design L6 projection (explicit) | `docs/templates/vmodel/L6-function-spec.md` | `docs/templates/design/L6-function-spec-template.md` | 1 |
 | state | `docs/templates/state/**` | `docs/templates/state/vmodel.json` | 1 |
 | prompt | `docs/templates/prompts/**` | `docs/templates/prompts/effort-classify.md` | 1 |
 | team projection (explicit) | `.ut-tdd/teams/example-review-team.yaml` | `docs/templates/team/example-review-team.yaml` | 1 |

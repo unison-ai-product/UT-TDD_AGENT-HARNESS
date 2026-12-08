@@ -41,7 +41,7 @@ Sonnet 級の実装失敗は能力不足ではなく**発明の強要**で起き
 
 ## §4 機械強制計画 (PLAN-L7-353)
 
-1. **テンプレ**: `docs/templates/design/L6-function-spec-template.md` (本規約と同時に着地済み) — 新規 L6 文書はこのテンプレートから書く。PLAN-L7-329 の L6 back-fill 6 本は適用例である。
+1. **テンプレ**: `docs/templates/vmodel/L6-function-spec.md` (本規約と同時に着地済み。#2427 で `docs/templates/design/L6-function-spec-template.md` を統合した。Clean Pack では従来の `docs/templates/design/L6-function-spec-template.md` に出力される) — 新規 L6 文書はこのテンプレートから書く。PLAN-L7-329 の L6 back-fill 6 本は適用例である。
 2. **lint `design-ir`** (warn-first): L6 配下の doc を 7 要素で走査し、doc ごとの grade を doctor へ surface。既存 21 本は baseline 台帳 + ratchet test (C 級増加で red)。
 3. **段階 hard 化**: 新規 doc (baseline 外) が C 級なら fail — 発火実績を見て PO が判断。
 4. 検出は見出し名の完全一致でなく**要素の存在検出** (literal/fence/表) にする — 見出し文言の揺れで偽陰性を出さない (sub-doc-section-structure の h2 一致方式より頑健)。
