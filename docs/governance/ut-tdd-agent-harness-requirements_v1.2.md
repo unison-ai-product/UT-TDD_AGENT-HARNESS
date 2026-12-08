@@ -1505,7 +1505,7 @@ A-124/A-125 により relation graphs、diagrams、MCP/test profiles、evidence 
 | Free・private | **2,000 分/月** |
 | public (全プラン) | **無制限** |
 
-runner コスト比 Linux : Windows : macOS ≒ **1 : 1.67 : 10** → **PR は Linux runner のみ**。社内 private repo 前提では分の節約が要件。**CI を回す単位 = merge する単位**であり、毎 commit では回さない (二層分担: ローカル hook = 安価・高頻度 / GitHub Actions = 高価・バッチ。Martin Fowler の commit-stage / secondary-stage 原則と整合)。
+runner コスト比 Linux : Windows : macOS ≒ **1 : 1.67 : 10** → **Linux を PR の基準 runner**とする。cross-platform 受入条件が Windows を要求する場合は、下表の該当条件を維持する。社内 private repo 前提では分の節約が要件。**CI を回す単位 = merge する単位**であり、毎 commit では回さない (二層分担: ローカル hook = 安価・高頻度 / GitHub Actions = 高価・バッチ。Martin Fowler の commit-stage / secondary-stage 原則と整合)。正本文書だけの PR は §6.9.5 の限定 `design` lane により、graph から導く Windows 1 compensation shard を追加できる。
 
 ### 6.9.2 CI 起動単位 (integration-worthy だけ回す)
 
@@ -1514,6 +1514,7 @@ runner コスト比 Linux : Windows : macOS ≒ **1 : 1.67 : 10** → **PR は L
 | 設計層 Pair freeze (L1-L6 各層) | ❌ ローカルのみ | trace / doc-consistency lint。層ごと CI は無駄 |
 | **設計 PLAN / Master hub 完了 PR** | ✅ 1 回 | `vmodel-lint` 必須 (§6.8.3、G1-G6 を CI 担保) + doc-consistency + plan-lint |
 | **L7 trace freeze (G7)** | ✅ **本命アンカー** | 全 vitest + coverage ≥ 80% + 8-edge + vmodel-validator (§2.7) |
+| **正本文書だけの PR (`design` lane)** | ✅ 限定 Windows 補償 | §6.9.5 の graph 由来 `design-read` shard 1 つ。Linux 全回帰と required checks は維持し、Windows の残る shard だけを省く。条件不成立は full lane。詳細設計は `docs/design/harness/L6-function-design/ci-unit-selection-design-lane.md`、oracle は対の `docs/test-design/harness/L7-ci-unit-selection-design-lane-test-design.md` |
 | 詳細設計 API/Schema freeze (G5) | △ | 契約変更時のみ軽 CI。**ただし L5-L7 を同一 feature branch で完結する場合のみ G7 に畳む**。設計 PR / 実装 PR を分ける運用では G5 CI 必須 |
 | 右腕 L8-L14 | ✅ **post-merge / scheduled** | 既に main/staging 上の検証。PR 毎でなく deploy・夜間 schedule。失敗は §6.8.4 で Issue 自動起票 |
 | off-Forward 合流 | ✅ 合流先 feature/* の G7 で | **poc/* は merge せず CI を浪費しない** (§6.4 物理ブロック) |
@@ -1569,6 +1570,26 @@ jobs:
 - [ ] 右腕 CI 失敗が検出サイクル 1 周以内に差し戻し Issue を自動起票 (§6.8.4)
 - [ ] 設計 PLAN 完了 PR で `vmodel-lint` が必須実行 (G1-G6 の CI 担保)
 - [ ] poc/* は merge されず CI 分を消費しない
+- [ ] `design` lane の有効化後も §6.9.5 の retained checks、全単位の main-push / release / stable-promotion、`denominator_shrunk` fail-close が維持される
+
+### 6.9.5 正本文書だけの PR に対する design lane (Issue #2321 案2)
+
+本節は、CI 必須検査を保ったまま runner 分を減らすための狭い例外である。`design` lane は PR に限り、変更が `docs/design/`、`docs/test-design/`、`docs/governance/` 配下だけで構成され、HEAD dependency graph が各変更 path を解釈し、Windows 対応 test を 1 件以上導ける場合に限る。graph は helper / fixture / imported document を介した読取依存を推移的に辿る。動的 path、未解決 reference、読み取り先を一意に定められない helper、または依存 coverage 不足は、空集合にせず `full` に倒す。通常の `doc` lane との重複は `design` を優先する。コード、workflow、lockfile、未知 path、graph/tree mismatch、空または曖昧な Windows test 集合、変更 path 0 件では fail-close で `full` に倒す。PR 以外の event と `main-push` / `release` / `stable-promotion` は既存どおり全単位を要求する。
+
+`design` lane が保持する検査は次のとおりである。
+
+- `harness-check-pr-discipline` の全検査 (design-protection、branch-kind、privacy scan、oracle baseline ratchet 等)。
+- `harness-check-static` の全適用検査 (typecheck、lint、doc-lane checks、source doctor、audit quality、roadmap、derived regenerate)。
+- Linux の全回帰 (`test`) と Linux Node generation。
+- Windows の typecheck、DB rebuild、toolchain doctor、doc lane source doctor、Node generation と、HEAD graph から逆引きした Windows 対応 test 全件を実行する `design-read` compensation shard 1 つ。
+- required `harness-check` aggregate、exact run/attempt binding、Windows shard evidence admission、および `denominator_shrunk` の fail-close。
+- `harness-check-pr-discipline` と `harness-check-static` は既存の Windows prerequisites である。加えて `harness-check-linux` の full regression success を Windows shard の新しい prerequisite とする。`harness-check-windows` の `needs` に3 job 全てを列挙し、全てが `success` でない限り checkout / setup / install / shard を開始しない。いずれかが `failure`、`cancelled`、`skipped` なら開始しない。これを迂回する無条件 `always()` は使わない。
+
+`design-read` の test path と case 数は immutable plan commit (run が検査する exact HEAD commit) とその tree 上の dependency graph から決定的に導く。expected artifact は plan commit SHA / tree と expected path-case 集合の digest を保持し、run+attempt に束縛する。手書きの path/shard 対応一覧は持たない。期待集合は分割前 inventory と同じ immutable plan commit の graph から独立に生成し、workflow の shard 入力や実行された test の集合から推測しない。Windows の `denominator_shrunk` は期待した各 test file と case 数の不足、list artifact の欠落・読取失敗、plan commit / tree / digest 不一致を拒否する。full lane は現在の全 Windows regression set、doc lane は現在の `test:doc-lane` set を引き続き期待する。
+
+この要件の実装・有効化は、2026-12-09 夜の tripwire まで凍結する。#2329 と #2320 merge 後に、#2321 と同じ 8.5 時間の窓で次を再計測する。(1) PR run の wait time は run 作成から最初の Windows job 開始までとし、累積 wait 分、sample count、p50、p90 を記録する。window 終了までに Windows job が始まらなかった run は right-censored として件数と終了時点の経過 wait を別に記録し、percentile から除外したことを明示する。(2) superseded / discarded run は run 数、開始済み・未開始 job 数と、それら全 run の実行済み job duration 合計 (job-minutes) を記録する。#2321 の観測 baseline は 8.5 時間 / 138 harness-check run、累積 wait 約 320 分、置換 32 run / 23 PR の浪費約 591 runner 分である。138 は全 event の harness-check 総数で、PR wait の sample count とみなさず、run records から同じ PR 母集団を抽出する。比較には同じ集計定義・窓を使い、percentile の変化を述べる場合は #2321 の run-level wait から baseline p50 / p90 も再導出する。wait time と discarded job-minutes から concurrency 上限への張り付きが続くこと、tripwire が Green であることの両方を確認してから別 Issue で着手する。最初の有効化は 24 時間以上の shadow とし、その間 Windows full baseline (3 shard / 全 `test:windows` inventory) を実行する。各 report を graph 由来 `design-read` set と比較し、その外の失敗 (flaky を含む) は miss として run ごとに記録する。各 shard の result / report / path mapping を exact run+attempt に一意に結び付けられない、欠けている、または曖昧な telemetry は miss-free success に数えず shadow admission failure として期間をやり直す。miss 0、`denominator_shrunk` 0、graph/tree mismatch 0 を連続 24 時間以上満たすことは §12.2 の `min_runs` / `min_failed_runs` と未決閾値に追加する最低条件であり、それらを置き換えない。未達なら全 Windows 回帰を維持し、design lane の設計を改訂して shadow をやり直す。
+
+設計本文は `docs/design/harness/L6-function-design/ci-unit-selection-design-lane.md`、test oracle と case 対応は対の `docs/test-design/harness/L7-ci-unit-selection-design-lane-test-design.md` を参照する。
 
 ---
 
