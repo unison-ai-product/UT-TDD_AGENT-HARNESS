@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 
+import { detachLinksBeforeRemove } from "../runtime/safe-remove.ts";
 import { emitMergeProgress, GIT_TIMEOUT_MS, rethrowGitTimeout } from "./pr-merge-progress.ts";
 
 export interface BaselinePreviewFinding {
@@ -180,6 +181,14 @@ function cleanupPreviewWorktree(
     }
   }
   try {
+    // #661: 再帰削除がリンク (node_modules junction 等) を辿らないよう、先にリンクを外す。
+    // 外せないときは削除せず、後始末失敗として記録する。
+    detachLinksBeforeRemove(previewPath);
+  } catch (error) {
+    failures.push(`link_detach:${gitFailureReason(error)}`);
+    return failures;
+  }
+  try {
     git(repoRoot, ["worktree", "remove", "--force", previewPath]);
   } catch (error) {
     // A failed add can leave an owned directory that was never registered.
@@ -188,6 +197,7 @@ function cleanupPreviewWorktree(
     if (registered) failures.push(`worktree_remove:${gitFailureReason(error)}`);
   }
   try {
+    if (existsSync(previewPath)) detachLinksBeforeRemove(previewPath);
     if (existsSync(previewPath)) rmSync(previewPath, { recursive: true, force: true });
   } catch (error) {
     failures.push(`directory_remove:${gitFailureReason(error)}`);
