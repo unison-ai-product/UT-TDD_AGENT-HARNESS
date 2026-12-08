@@ -12,7 +12,7 @@ issue: 2237
 
 # 再編の codemod と影響範囲の計測の契約 (Issue #2237)
 
-状態: pair-freeze (2026-12-07、Issue #2237)。本改訂が非著者 family の review を通って `main` に merge された時点で、対の L7 と組で凍結する。凍結の対象は、本書の入力と出力、走査の母集合、file と出現の分類、解決表の形式と探し方、consumer の path を残す規則、書き換えの規則と報告、止める理由の閉じた一覧、exact head の作り方、独立した参照検査、実行の順序、関数契約 (§13) である。Issue #2235 (計測) と #2237 (codemod) の実装は本書に従い、契約に無い方式が要るときは実装を止めて本書の改訂へ戻る。本書を変えるときは、対の L7 と組で改訂し、非著者 family の review を通す。本書は実装済みの API を記述するものではない。§11 の 3 つは本書で決めず、工程 ④-1 の入口条件として残す。draft PR #2246 (`[spike]`) は本書の設計入力であり、本書の実装ではない。
+状態: pair-freeze (2026-12-07、Issue #2237)。本改訂が非著者 family の review を通って `main` に merge された時点で、対の L7 と組で凍結する。凍結の対象は、本書の入力と出力、走査の母集合、file と出現の分類、解決表の形式と探し方、consumer の path を残す規則、書き換えの規則と報告、止める理由の閉じた一覧、exact head の作り方、独立した参照検査、実行の順序、関数契約 (§13) である。Issue #2235 (計測) と #2237 (codemod) の実装は本書に従い、契約に無い方式が要るときは実装を止めて本書の改訂へ戻る。本書を変えるときは、対の L7 と組で改訂し、非著者 family の review を通す。本書は実装済みの API を記述するものではない。§11 の事項のうち設計書保護 gate は本書で決めず (#913・#2344)、残りの 3 つ (Issue #2323) は 2026-12-08 の改訂で決めた。draft PR #2246 (`[spike]`) は本書の設計入力であり、本書の実装ではない。
 
 ## 改訂履歴
 
@@ -24,6 +24,7 @@ issue: 2237
 | 2026-12-07 | pair-freeze (Issue #2237) | 実装 (#2235・#2237) と期待 tree の手順 (#2238、PR #2322) が参照する前に、草案に残っていた未定義を閉じて凍結した。(1) sha256 は git blob の内容 bytes で求め、移動表も codemod の commit の tree から読む (§2・§6、RP §4.1 の digest と同じ定義)。(2) 止める理由の閉じた一覧と終了コード (§8)。(3) 解決表の entry の不正の境界と `resolution_malformed` (§6)。(4) 報告に入れるのは tree の oid で、commit の oid は入れない (§2・§8)。(5) `git check-attr` を `base_commit` の tree で評価する (§9)。(6) 層番号が変わる移動を含む表は本書の対象外とし、検査 4 に例外を作らない。検査 4 は隔離した checkout で行う (§9・§11)。(7) 入口は `scripts/` の script とし、公開 CLI にしない (§13)。(8) §11 の事項に追跡先の Issue (#913、#2323) を付けた。§12 の判断 10 |
 | 2026-12-07 | r1 の review (PR #2328) の FLAG への対応 | `--source` だけでは `info/attributes`・`core.attributesFile`・system の `gitattributes` が属性に入り、3 つの入力から結果が決まらない。属性を `base_commit` の tree の `.gitattributes` だけで評価する実行の形 (一時の git dir、`GIT_ATTR_NOSYSTEM=1`、空の `core.attributesFile`) と、対象外の読み先を定めた (§9)。§9 の検査 4 と RP §4.1 (PR #2324) の層番号の例外の関係を明記した |
 | 2026-12-08 | Issue #2336 の pair 改訂 | system 属性の除外を失う変異が見つかるよう、L7 §5 の対照を `x.docx` → `y/x.txt` に改め、Windows の属性差を明記した。Linux WSL Ubuntu / Git 2.53.0 での `GIT_ATTR_NOSYSTEM` の実測を §9 に追加した |
+| 2026-12-08 | 工程 ④-1 の入口条件の決定 (Issue #2323) | 使い捨ての branch のリハーサル (2026-12-07) の観測に基づき、(1) 層番号が変わる移動の検査 4 を、exact head と振り直しの head の 2 点で評価し、例外を導出集合 D との完全一致で定めた。`pair-freeze` は例外にせず、`checked` 件数と pair 数の不変を検査 3 に加えた (§9)。(2) 凍結済みの文書の digest は現状反応しないことを契約にし、digest の検査の導入時の規則と review の取り直しを定めた (§9)。(3) `harness.db` の再投影は main の merge 後に main で行い、`refactor_candidates` の旧 key を失効として残す (§10 の 7)。§11 を決定の表へ改めた。§12 の判断 11 |
 
 ## 1. 範囲と所有境界
 
@@ -250,11 +251,16 @@ tree hash の一致 (#2238) は、codemod と同じ走査の規則で期待 tree
 
 1. **型検査**: exact head で `tsc --noEmit` が通る。
 2. **全件の Vitest**: 変更範囲で選ぶ (`ci-unit-selection`) のではなく、全件を実行して通る。選び方そのものが path に依存するためである。
-3. **発見件数の不変**: 次の件数が `base_commit` と exact head で一致する。Vitest の test file の数、harness が列挙する設計文書・テスト設計の数と対の数、配布するテンプレートの数。glob が 0 件に当たって Vitest が何も実行せずに通る (vacuous green) のを防ぐ。
+3. **発見件数の不変**: 次の件数が `base_commit` と exact head で一致する。Vitest の test file の数、harness が列挙する設計文書・テスト設計の数と対の数、配布するテンプレートの数、`test-design-naming` の `checked` 件数 (`base_commit` で 156)、`pair-freeze` の pair 数と孤児 0。glob が 0 件に当たって Vitest が何も実行せずに通る (vacuous green) のを防ぐ。`loadTestDesignDocs` は `docs/test-design/harness/` 直下の `.md` だけを読む (`src/lint/test-design-naming.ts`) ので、移動表が test-design を子 dir へ動かすと、この検査は黙って 0 件を検査する。`checked` 件数の不変が、その vacuous を止める。
 4. **doctor**: exact head で `ut-tdd doctor` (全 scope) を実行し、`base_commit` に無かった error が出ない。doctor は設計文書の path を実際に読む consumer である。
    - 実行の場所: doctor の全 scope は checkout の `.ut-tdd/harness.db` に投影を書く。そのため、`base_commit` と exact head のそれぞれを、作業用の repo とは別の一時の clone で checkout して実行する。作業用の repo の `.ut-tdd/harness.db` に、使い捨ての head の行を入れない。
    - 例外を作らない: 新しい error が 1 つでもあれば、検査 4 は失敗し、記録は「成功」にならない。error の種類ごとの許可リスト (whitelist) を、場当たりに作らない。凍結済みの文書の digest や review 証跡の stale 判定が、機械的な書き換えで error になる場合も同じである (§11)。
-   - 層番号が変わる移動: RP §4.1 の「切り替えの commit の列」では、層番号が変わる move の移動の commit で `test-design-naming` が新しい違反を出す。本書は、層番号が変わる move を含む表を対象にしない。そのような表では検査 4 が失敗し、「成功」にならない (fail-close)。検査 4 をどの commit で評価し、どの例外を許すかは、本書と RP §4.1 を組で改訂して決める (§11、Issue #2323)。RP §4.1 の「切り替えの commit の列」が Issue #2237 に託した「§9 の 4 をこの例外に合わせて改訂する」は、この改訂を指す。それまでは、RP §4.1 が移動の commit で許す `test-design-naming` の新しい違反も、検査 4 では失敗として数える。
+   - **層番号が変わる移動 (Issue #2323 で決める)。** 検査 4 は 2 つの head で評価し、例外は「許可リスト」ではなく、移動表から機械的に導いた集合との完全一致で定める。
+     - **exact head (RP §4.1 の 2、移動の commit)**: `base_commit` に無かった error の集合を N とする。移動表に、file 名の層番号が変わる move (`from` と `to` の file 名の層が違う `test-design`) が無いとき、N は空でなければならない。ある表では、N のうち `test-design-naming` の error に限り、導出集合 D と完全一致するときだけ期待された違反として数えない。D = 層番号が変わる move の `to` (`kind: dir` ならその下の test-design file) のうち、`base_commit` の frontmatter の `executed_at_layer` が `to` の file 名の層と食い違うもの。D は移動表と `base_commit` の frontmatter だけから求め、error の文言の手書きの一覧を使わない。N の `test-design-naming` が D に欠ける (余分な違反) または D の一部が出ていない (欠けた違反) ときは失敗する。D の件数と一覧は実行の記録に残す。
+     - **N のうち `test-design-naming` 以外は 0 件を求める。** 特に `pair-freeze` は例外にしない。層番号が変わる移動の直後の `pair-freeze` の「参照不実在」は、codemod が `pair_artifact`・`related` など参照を表す frontmatter の値を書き換えれば出ない (§5)。これが出たら、codemod の書き換えの漏れとして検出できる独立した検査である。
+     - **振り直しの head (RP §4.1 の 3、中身の振り直しの commit)**: 例外は無い。N は空で、harness-check の全体が Green でなければならない。この commit は codemod の出力ではないので、tree hash の照合 (#2238) の対象にせず、通常の review を経る。本書の「成功」は exact head までを指し、振り直しの head の合否は RP §4.1 の Green の要件が持つ。
+     - 実測 (Issue #2323 のリハーサル、2026-12-07): 層番号が変わる `git mv` の直後は `test-design-naming` が 1 件 (frontmatter 未更新) と `pair-freeze` の参照不実在が 1 件出る。frontmatter を振り直しても、`pair_artifact` が旧 path のままなら `pair-freeze` は残る。
+   - **凍結済みの文書の digest と review 証跡の stale 判定 (Issue #2323 で決める)。** 実測 (同上): 設計文書の本文を path の書き換えの形で変えても、`pair-freeze`・`design-doc-cross-integrity`・`typed-spec-ledger-body-sync`・`sub-doc-catalog-drift`・`tracked-canonical`・`gate-confirm`・`forward-freeze-contracts`・`descent-obligation` の 8 検査はすべて OK のままで、doctor の error にならない。`pair-freeze` は frontmatter の参照と path の解決だけを見て、本文の digest を持つ frontmatter キーは設計文書に無い。`review-evidence-stale.md` の stale 判定 (U-REVIEW-007/008) は実装が無く、対象も PLAN の status と `review_evidence` で、設計文書の本文ではない。契約は次のとおりとする。(1) 現状、検査 4 は本文の書き換えに反応しない。実装の無い lint の記述を根拠に Green とも赤ともしない。(2) 本文の digest を検査する doctor の検査が将来導入されたら、その検査の所有者の文書が、codemod の報告 (書き換えた file と出現) と照合して「機械的な書き換え」を区別する規則を持つ。その規則が無い間、検査 4 は digest 起因の error を例外にしない (fail-close)。(3) review の custody は exact head の SHA に束縛され、`document-disposition` の snapshot の `content_sha256` は書き換えで必ず新しい値になる。したがって ④-1 の PR の closing review はその head で取り直す。snapshot を baseline にする consumer が移動後に stale を出すかは、リハーサルの観測の対象に残す (本書は検査 4 の doctor の結果に含める)。
 5. **link の解決**: 除外 (§4) の外の Markdown について、相対 link の解決先が exact head に無いものの集合が、`base_commit` で同じ検査をした集合の部分集合である (新しい link 切れが 0)。
 6. **旧 path の残存**: exact head の除外の外で、移動元の path がそのまま残る出現は、解決表の `keep` の出現 (本書と RP §4.1 の例示を含む) と `excluded_pinned`・`excluded_foreign_repo` だけである。自分の例示を暗黙に除く規則は作らない。本書の例示も解決表の `keep` で列挙する。
 7. **consumer に届く path**: Pack の配布の一覧 (consumer の導入先の path の集合) が `base_commit` と exact head で一致する。ただし、移動表が consumer の導入先を変えることを意図する移動 (RP §3.4) は、その差分を移動表から機械的に求めた期待値と比べる。
@@ -269,17 +275,23 @@ tree hash の一致 (#2238) は、codemod と同じ走査の規則で期待 tree
 4. codemod を、使い捨ての branch (リハーサル) または切り替えの branch で実行し、exact head を作る。
 5. 別の clean checkout で、同じ 3 つの入力 (解決表は codemod の commit の tree から読む) から tree を作り直して tree hash を比べる (#2238)。その checkout で `git status --porcelain` が空であることも確かめる (Windows の checkout で、大文字と小文字・改行の差が出ないことの確認)。
 6. exact head で §9 の独立した参照検査を行う。
+7. **`harness.db` の再投影 (Issue #2323、06 §3.2 B7)**: 移動 PR の merge の後に、main の checkout で `ut-tdd db rebuild` を実行して再投影する。`harness.db` は直接操作しない (sqlite の直接操作・VACUUM・削除をしない)。
+   - **移動 PR の branch の worktree・一時の clone から `ut-tdd db rebuild` を実行しない。** `resolveProjectMemoryRoot` が canonical project root (main の checkout) を返すので、使い捨ての head の行が main の `harness.db` に書き込まれる。§9 の検査 4 の doctor も同じ理由で、隔離した clone の `.ut-tdd/` に閉じて実行する。
+   - 実測 (リハーサル、DB を開かずコード読み): path を持つ表は 35。`rebuild` は `refactor_candidates`・`github_object_bindings`・`github_project_item_projection`・`github_projection_outbox`・`review_evidence_registry` 以外の全表を削除して再投影するので、`artifact_progress`・`artifact_registry`・`graph_nodes`・`search_index`・`spec_defs` などは移動後の rebuild で孤児が残らない。永続表のうち path を含む key を持つのは `refactor_candidates` だけである (`candidate_key = hash(kind:subject)`、`subject` に `${file.path}#...` を含む)。
+   - **`refactor_candidates` の旧 key の扱い**: 移動した file は新しい `candidate_key` で再検出され、新しい行は未決定の状態で始まる。旧 key の行は旧 path のまま残り、削除・prune は行わない (削除する実装は無く、本書も足さない)。旧 key の行は「失効した記録」として残す。決定の履歴 (`state`・`linked_plan_id`・`decided_at`) の新 key への引き継ぎは、codemod の範囲外とし、引き継ぎを行う場合は別の Issue で実装と pair-freeze を経る。切り替えの記録には、旧 path の `subject` を持つ行のうち未決定でない行の件数を、harness の読み取り経路で得られる範囲で残す (得られないときは「未計測」と書き、成功の定義には含めない)。
 
-## 11. 未検証で、工程 ④ の凍結の入口に残す事項
+## 11. ④-1 の入口条件の扱い
 
-次の 4 つは本書で決めない。本書の凍結を止める事項ではなく、切り替え (④-1) の入口条件である。使い捨ての branch のリハーサルでは観測だけを行い、結果を追跡先の Issue に記録する。④-1 の前に、それぞれの所有者の設計文書で決める。
+次の 4 つは、本書の凍結 (2026-12-07) の時点で決めず、工程 ④-1 の入口条件として残した事項である。このうち Issue #2323 の 3 つは、リハーサルの観測 (Issue #2323 のコメント、2026-12-07) を踏まえて本改訂で決めた。
 
-| 事項 | 内容 | 追跡先 |
+| 事項 | 決定 | 決めた場所 |
 |---|---|---|
-| 設計書保護 gate | `design-protection-diff-gate.md` §2 は rename を「`from` の削除 + `path` の追加」として拒否の規則にかける。設計文書と `src/` を同じ commit で動かす切り替えの PR は、この gate に止められうる | Issue #913 |
-| 凍結済みの文書の digest | 書き換えで、confirmed の設計文書の本文が変わる。pair-freeze・review 証跡の stale 判定 (`review-evidence-stale.md`) が、機械的な書き換えにどう反応するかは未確認である。doctor の error になるなら、層番号が変わる移動の無い表でも §9 の検査 4 が失敗し、リハーサルは「成功」にならない (例外を作らない) | Issue #2323 |
-| `harness.db` の path キーの行 (06 §3.2 B7) | 移動で path キーの行が孤児になるかは未確認である。`harness.db` は直接操作せず、harness のコマンドで再投影する前提とする | Issue #2323 |
-| 層番号が変わる移動と検査 4 | RP §4.1 の「切り替えの commit の列」で、移動の commit が `test-design-naming` の新しい違反を出す。本書はそのような表を対象にしない (§9 の検査 4) | Issue #2323 |
+| 設計書保護 gate | 本書で決めない。再編移動 PR の分類は `design-protection-restructure-move.md` (Issue #2344) と #913 が持つ。リハーサルの実測では、設計文書の rename・本文変更と `src/` の変更を同じ commit に含めると `BLOCK` (`protected-modified`・`protected-renamed`) になる | Issue #913、#2344 |
+| 凍結済みの文書の digest | 現状は検査 4 が本文の書き換えに反応しない。将来 digest の検査を導入するときの規則と、review の custody の取り直しを §9 の 4 に定めた | §9 検査 4 の「凍結済みの文書の digest」(Issue #2323) |
+| `harness.db` の path キーの行 (06 §3.2 B7) | 孤児になるのは `refactor_candidates` だけで、他は main での `db rebuild` で再投影する。worktree から rebuild しない。旧 key は失効として残す | §10 の 7 (Issue #2323) |
+| 層番号が変わる移動と検査 4 | exact head では `test-design-naming` の新しい違反が導出集合 D と完全一致するときだけ数えず、他の error は 0 件を求める。振り直しの head に例外は無い | §9 検査 4、RP §4.1 (Issue #2323) |
+
+④-1 の切り替えの PR は、Issue #2323 と #913 が閉じるまで作らない (#913 の完了条件 2 を ④-1 の PR の受け入れ条件として持つ)。
 
 ## 12. 設計判断の記録
 
@@ -302,6 +314,12 @@ advisor: `claude-fable-5-2` (design、2026-12-04、Issue #2237)。提示した�
     - 層番号が変わる移動の doctor の例外は、今は定めない (案 B)。RP §4.1 の commit の列は複数の commit で、本書の exact head は 1 つの commit なので、検査 4 をどの commit で評価するかは別の設計判断である。未凍結の並行の草案を参照して、oracle の無い例外を凍結することになる案 A は採らない。案 B は、層番号の移動が入れば検査 4 が失敗するので fail-close である。追跡先は Issue #2323 とした。
     - 入口は `scripts/` の script とし、`ut-tdd` の公開 CLI にしない。一度きりの移行の道具 (判断 9) を consumer に届く CLI に載せる理由が無い。module の file 名は凍結せず、境界 (走査の実装を 1 つにする、独立検査は走査と書き換えの module を import しない) だけを凍結する。
     - 報告に commit の oid を入れない、`git check-attr` を `--source` で評価する (r1 の review で、`--source` だけでは repo の外の属性が入ると指摘され、§9 の実行の形に改めた)、検査 4 を隔離した clone で行う、の 3 つは advisor が挙げた見落としである。
+
+11. **④-1 の入口条件 (Issue #2323) を、観測に基づく導出の規則で決める (2026-12-08)。** advisor: 本改訂は、リハーサルの実測の結論が既存の層・責務・契約から一意に決まるため、技術判断として決めた (高影響境界には当たらない)。
+    - 検査 4 の例外は、手書きの許可リストではなく、移動表と `base_commit` の frontmatter から導く集合 D との完全一致にした。余分と欠けの両方を失敗にするので、例外が検査を迂回する経路にならない。
+    - `pair-freeze` を例外にしないのは、層番号の移動の直後の参照不実在が codemod の書き換えの漏れの独立した検出になるためである。
+    - digest の検査は現状無いので、無い検査の「例外」を先に作らない。導入されたときの規則の所有者を、その検査の文書にした。
+    - `db rebuild` を main の merge 後・main の checkout に限るのは、`resolveProjectMemoryRoot` が worktree からでも main の `harness.db` を指すためである。
 
 ## 13. 関数契約 (DbC)
 
