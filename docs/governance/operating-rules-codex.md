@@ -42,7 +42,7 @@ PO への質問は **設計判断 (trade-off が実在する方式選択 / spec 
 ADR-001 は拘束力を持つ。以前のフレームワークは設計の参照元にすぎない。UT-TDD の中核実装は TypeScript/Node である。旧 W1-W3a の Python は製品の実行時として移植しない。
 薄い `.ps1` / `.sh` の入口が、コンパイル済みまたは Node ベースの TypeScript core を呼んでよい。UT-TDD が管理するリポジトリの言語は、ハーネスの実装言語とは独立である。
 
-`docs/archive/` は正本ではなく、履歴資料にすぎない。fork が完了したため、HELIX の vendor スナップショットは削除済みである (`docs/migration/helix-fork-completion-plan.md` §11 を参照)。
+`docs/archive/` は正本ではなく、履歴資料にすぎない。fork が完了したため、旧フレームワーク由来の vendor スナップショットは削除済みである ([migration archive](../migration/) の fork-completion 記録 §11 を参照)。
 
 ## TL Driven Mode (Codex 規律)
 

@@ -137,6 +137,7 @@ git ls-files src tests | grep -E '\.(ts|tsx|mts|cts)$' | grep -v '\.d\.ts$' | xa
 | `loadCodeSizeMergeBaseMeasures` | `loadCodeSizeMergeBaseMeasures(repoRoot: string, paths: readonly string[]) => { kind: "found"; measures: CodeSizeBaseline } \| { kind: "unreadable" }` | repo root と baseline の path | merge-base の内容を §3 で測った記録形 | 作業木を読まない | `U-CODESIZE-015` |
 | `loadRenamedCodeFiles` | `loadRenamedCodeFiles(repoRoot: string) => { kind: "found"; renames: CodeRename[] } \| { kind: "unreadable" }` | repo root | 対象に関係する rename の列 | 読めない git を rename なしにしない | `U-CODESIZE-015` |
 | `checkCodeSize` | `checkCodeSize(repoRoot: string) => { messages: string[]; ok: boolean }` | repo root | adapter を合成し `analyzeCodeSize` を呼ぶ | 例外を握りつぶさない | `U-CODESIZE-016`, `U-CODESIZE-017` |
+| `shrinkCodeSizeBaseline` | `shrinkCodeSizeBaseline(input: CodeSizeInput) => { baseline: CodeSizeBaseline; changes: ShrinkChange[]; untouched: string[] }` | 入力は §11 の Pre | §9.1 の規則で縮めた baseline、変えた行の記録、触れなかった行の path | 純粋。値を増やさない。行を足さない。入力順に依存しない | `CANDIDATE-U-CODESIZE-020`〜`022` |
 
 `CodeMeasure` の `functions` は `{ name: string; line: number; lines: number }[]` で、§3 の測り方で測った**全関数**(上限以下も含む)を出現順に持つ。名前の無い関数は `<anon@行番号>`、`tests` では空配列、`functionExcess` が `null`。`overFunctions` は `functions` から行数が上限(120)を超える要素を抜き出した導出値で、行数の降順(同数は出現順)に並べる(field は残す)。`functionExcess` は `functions` から導ける。
 
@@ -147,6 +148,19 @@ git ls-files src tests | grep -E '\.(ts|tsx|mts|cts)$' | grep -v '\.d\.ts$' | xa
 - doctor: check 名 `code-size`、CI の doctor (governance hard gates) で fail-close する。`checkCodeSize` の `{ messages, ok }` を返す。
 - PR 前に流す軽い CLI: `ut-tdd code-size check`。`ok` なら exit 0、そうでなければ exit 1。読み取りだけで、harness.db にも `.ut-tdd/` にも書かない。doctor の singleton には入らない。
 - PR の順序は doc-split gate §8.2 と同じ (設計書保護 gate §10.3 の三段階): (0) 本書と L7 の契約 PR、(1) 登録 + Red PR (実 repo を読む 016 と 017 は `src/doctor/test-repository-isolation.ts` の `repositoryReadContracts` へ登録行を足す。テスト名は候補 ID を引用する。`src/lint/code-size*.ts` は設計書保護 gate §10.3 の 1' に従い、契約形 stub (fail-close の値だけを返す) と `DEFERRED_LINTS` 登録に限って足す)、(2) src を含まない昇格 PR (`CANDIDATE-U-CODESIZE-*` を `U-CODESIZE-*` へ 1:1 で昇格)、(3) 実装 PR (Green。`src/lint/code-size*.ts` の stub を実装に置き換えて `DEFERRED_LINTS` の行を撤去し、doctor と CLI の配線、`docs/governance/code-size-baseline.json` の初期値、`refactor-candidate-policy.ts` の `splitModuleLines` を 400 へ下げる変更と、`refactor-candidates.ts` の関数の拾い方と行数の数え方を §3 に揃える変更 (§10))。分割 PR は src と tests と baseline を同じ PR で変える (設計文書に触れないので設計書保護 gate に当たらない)。
+
+### 9.1 baseline の縮小追従 (#2284、#2280 D)
+
+縮小は人の判断を要さない (§5 は縮小しか許さない) ので、`code-size-stale-baseline` の `shrunk` / `within-limit` / `missing-file` を直すためだけの追従 PR を要らなくする。増加は今までどおり人の判断で、generator は増加を書かない。
+
+- **入口**: `ut-tdd code-size sync`。実測 (§3) と現在の baseline から `shrinkCodeSizeBaseline` で新しい baseline を作り、`docs/governance/code-size-baseline.json` だけに書く。`--dry-run` は書かず、変更の一覧だけを出す。
+- **縮める規則**: baseline の各行を、同じ path の実測の記録形 (`recordForm`) と比べる。(a) 記録形の `lines` が baseline の `lines` より小さい (`shrunk`) なら実測値に直す。(b) 記録形が `lines` も `functionExcess` も持たない (`within-limit`) なら行を消す。(c) path が走査対象に無い (`missing-file`) なら行を消す。ただし rename の `from` に当たる path の行は触れず、`untouched` に載せる (行の付け替えは人が行う、§5)。`functionExcess` も同じ向きで、実測値以下へ縮める。
+- **増やさない**: 実測が baseline の値を超える行 (`exceeds-baseline`)、`null` の行が非 `null` へ変わる場合、baseline に無い path は書き換えず追加もしない。baseline に行が無く上限を超える新規ファイル (`new-file-over-limit`) の path も `untouched` に載せる。これらは `untouched` に載せ、gate の finding として残る。増加の承認は baseline の行を人が編集する PR の review で行い、generator は代行しない。
+- **出力の形**: 1 行 1 path、path の昇順で、現行ファイルと同じ書式にする (並行 PR の衝突を減らし、`regenerate` と同様に決定的にする)。同じ入力へ 2 回かけても結果は同じで、`sync` の直後の `analyzeCodeSize` は、`untouched` に載った path を除いて `shrunk` / `within-limit` / `missing-file` を 1 件も出さない。`untouched` の path は gate の finding として残る (rename の `from` の行は `missing-file`、その `to` は行が無ければ `new-file-over-limit` になりうる)。
+- **終了コード**: `untouched` が空なら 0、空でなければ 1 (gate がなお落ちるため)。縮小分は `untouched` があっても書く。
+- **gate の指示**: stale のメッセージ (§7) の末尾に `run: ut-tdd code-size sync` を付ける。
+
+Bun 負債の allowlist (`src/lint/runtime-portability.ts` の `BUN_*_DEBT_ALLOWLIST`) は同じ規則で縮める。ただし pin が TS の定数で、自動書き換えには JSON の登録簿への移行が先に要る。本節の範囲外とし、別の slice (#2284 の後続 AC) で扱う。
 
 ## 10. 既存の値との整合
 
