@@ -118,4 +118,31 @@ describe("issue #2419 AC-082 transition scan Red candidates", () => {
       { path: "dev/docs/current.md", termId: "old-l9-name", line: 1 },
     ]);
   });
+
+  it("U-A082-007: applies the explicit AC-082 path scope and reports src separately", async () => {
+    const term = { id: "old-l9-name", text: "L9 総合テスト" };
+    const result = await analyze(
+      [
+        { path: "product/engine/current.md", content: "L9 総合テスト\n" },
+        { path: "dev/docs/current.md", content: "L9 総合テスト\n" },
+        { path: "dev/docs/archive/historical.md", content: "L9 総合テスト\n" },
+        { path: "docs/archive/historical.md", content: "L9 総合テスト\n" },
+        {
+          path: "docs/governance/candidates/v4-roadmap/migration/table.json",
+          content: "L9 総合テスト\n",
+        },
+        { path: "tests/fixture.md", content: "L9 総合テスト\n" },
+        { path: "src/workflow.ts", content: "L9 総合テスト\n" },
+      ],
+      [term],
+    );
+
+    expect(result.currentReferences).toEqual([
+      { path: "dev/docs/current.md", termId: term.id, line: 1 },
+      { path: "product/engine/current.md", termId: term.id, line: 1 },
+    ]);
+    expect(result.srcReferences).toEqual([
+      { path: "src/workflow.ts", termId: term.id, line: 1 },
+    ]);
+  });
 });
