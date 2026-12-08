@@ -4,14 +4,14 @@ layer: L7
 executed_at_layer: L7
 artifact_type: test_design
 pair_artifact: docs/design/harness/L6-function-design/status-optional-adapters.md
-status: draft
+status: confirmed
 updated: 2026-12-08
 issue: 2276
 ---
 
 # `ut-tdd status` の optional adapter 表示テスト設計 (issue #2276)
 
-> **状態**: 本書は pair-freeze 前の候補 test design で、非著者の review 前である。ID は正式 oracle ではない。
+> **状態**: 本書は pair-freeze 済みの test design である (非著者 family の review r2 PASS、#2413)。`CANDIDATE-` 接頭辞の ID は、実装 PR が test に写すまで候補の名前を保つ。
 
 ## 1. 対象と上位の契約
 

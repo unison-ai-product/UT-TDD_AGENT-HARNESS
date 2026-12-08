@@ -1,7 +1,7 @@
 ---
 layer: L6
 artifact_type: design_doc
-status: draft
+status: confirmed
 sub_doc: function-spec
 artifact_role: topic_status_optional_adapters
 pair_artifact: docs/test-design/harness/L7-status-optional-adapters-test-design.md
@@ -12,7 +12,7 @@ issue: 2276
 
 > **L6 contract marker**: `detectAntigravity(deps?: OptionalAdapterDeps) => OptionalAdapterDetection` と `detectOptionalAdapters(deps?: OptionalAdapterDeps) => { antigravity: OptionalAdapterDetection }` (新しい module `src/runtime/optional-adapters.ts`) は unit-test-granularity contract である。`ut-tdd status --json` は `optional_adapters` を additive に付加する。DbC は §5、oracle は `docs/test-design/harness/L7-status-optional-adapters-test-design.md` の `CANDIDATE-U-OPTAD-001`〜`008` が受け持つ。
 
-> **契約状態**: 本書は pair-freeze 前の草案である。非著者 family の review を経て凍結する。実装 (Red → Green) は別の PR が行う。
+> **契約状態**: 本書は pair-freeze 済みである (非著者 family の review r2 PASS、#2413)。実装 (Red → Green) は別の PR (#2418) が行う。
 
 # `ut-tdd status` の optional adapter 表示 (Antigravity、Issue #2276、親 #2274)
 
