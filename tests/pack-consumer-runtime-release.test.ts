@@ -286,6 +286,7 @@ async function createProducerFixture(
   tag = "v0.2.0-canary.2",
   includeReleaseManifest = true,
   includePackWorkflow = false,
+  options: { packageVersion?: unknown } = {},
 ): Promise<ProducerFixture> {
   const root = mkdtempSync(join(tmpdir(), "ut-tdd-packrt-producer-"));
   const repositoryRoot = resolve(process.cwd());
@@ -318,6 +319,15 @@ async function createProducerFixture(
   ];
   copyPackFiles(repositoryRoot, root, artifactPaths, sourcePaths);
   copyPackBuildInputs(repositoryRoot, root, sourcePaths);
+  // #2272: the artifact source's package.json version must equal the release tag (without "v").
+  const fixturePackagePath = join(root, "package.json");
+  const fixturePackage = JSON.parse(readFileSync(fixturePackagePath, "utf8")) as Record<
+    string,
+    unknown
+  >;
+  fixturePackage.version = "packageVersion" in options ? options.packageVersion : tag.slice(1);
+  writeFileSync(fixturePackagePath, `${JSON.stringify(fixturePackage, null, 2)}
+`, "utf8");
   if (includePackWorkflow) seedPackWorkflow(root);
   rmSync(join(root, ".github", "workflows", "harness-check.yml"), { force: true });
   commitFixtureArtifact(root);
@@ -671,6 +681,59 @@ describe("Pack consumer runtime release producer contract", () => {
         rmSync(outDir, { recursive: true, force: true });
       }
     }
+  });
+
+  describe("CANDIDATE-U-RELVER-020: producer checks the artifact source package.json version against the tag", () => {
+    const tag = "v0.2.0-canary.2";
+    const run = async (packageVersion: unknown) => {
+      const producer = await createProducerFixture(true, tag, true, false, { packageVersion });
+      const outDir = mkdtempSync(join(tmpdir(), "ut-tdd-relver-020-assets-"));
+      const calls = { install: 0, generation: 0 };
+      try {
+        const outcome = await packageConsumerRuntimeRelease({
+          repoRoot: producer.root,
+          tag,
+          outDir,
+          homeDirectory: privacyHome.path,
+          installDependencies: () => {
+            calls.install += 1;
+          },
+          buildGeneration: async (input) => {
+            calls.generation += 1;
+            return fakeGenerationBuilder()(input);
+          },
+        }).then(
+          () => ({ ok: true as const }),
+          (error: unknown) => ({ ok: false as const, error }),
+        );
+        return { outcome, calls, assets: readdirSync(outDir) };
+      } finally {
+        rmSync(producer.root, { recursive: true, force: true });
+        rmSync(outDir, { recursive: true, force: true });
+      }
+    };
+
+    it("(a) accepts a package.json version equal to the tag version", async () => {
+      const result = await run(tag.slice(1));
+      expect(result.outcome.ok).toBe(true);
+      expect(result.assets).toHaveLength(5);
+    }, 120_000);
+
+    it.fails.each([
+      ["(b) a different version", "0.2.0-canary.1"],
+      ["(c) a non-string version", 2],
+      ["(c) a missing version", undefined],
+      ["(d) a version with a leading v", tag],
+    ] as const)("%s fails closed before install, build and asset output", async (_name, version) => {
+      const result = await run(version);
+      expect(result.outcome.ok).toBe(false);
+      if (!result.outcome.ok)
+        expect(result.outcome.error).toMatchObject({
+          code: "consumer_runtime_release_version_mismatch",
+        });
+      expect(result.calls).toEqual({ install: 0, generation: 0 });
+      expect(result.assets).toEqual([]);
+    }, 120_000);
   });
 
   describe("CANDIDATE-U-PACKRT-012: binds producer channel selection to the tag and rejects v1", () => {
