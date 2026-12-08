@@ -367,9 +367,6 @@ export function shrinkCodeSizeBaseline(input: CodeSizeInput): {
       untouched.add(measure.path);
     }
   }
-  for (const rename of input.renames) {
-    if (Object.hasOwn(input.baseline, rename.from)) untouched.add(rename.to);
-  }
   return {
     baseline: Object.fromEntries(
       Object.entries(next).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
