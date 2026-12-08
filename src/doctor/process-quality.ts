@@ -262,7 +262,7 @@ export function checkL6FrCoverage(repoRoot: string): { messages: string[]; ok: b
     const r = analyzeL6FrCoverage(loadL6FrCoverageDocs(repoRoot));
     return { messages: l6FrCoverageMessages(r), ok: r.ok };
   } catch {
-    return { messages: ["l6-fr-coverage — ⚠ L6 FR coverage matrix を読めない"], ok: false };
+    return { messages: ["l6-fr-coverage — \u26a0 L6 FR coverage matrix を読めない"], ok: false };
   }
 }
 
@@ -277,7 +277,7 @@ export function checkFeedbackLog(repoRoot: string): { messages: string[]; ok: bo
     const r = analyzeFeedbackLog(loadFeedbackLogInput(repoRoot));
     return { messages: feedbackLogMessages(r), ok: r.ok };
   } catch {
-    return { messages: ["feedback-log — ⚠ docs/feedback-log.md を読めない"], ok: false };
+    return { messages: ["feedback-log — \u26a0 docs/feedback-log.md を読めない"], ok: false };
   }
 }
 
