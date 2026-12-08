@@ -545,6 +545,7 @@ export async function packageConsumerRuntimeRelease(input: {
   readonly installDependencies?: (sourceRoot: string) => void;
   readonly buildGeneration?: typeof buildNodeGeneration;
   readonly moveStagedAssets?: (source: string, destination: string) => void;
+  readonly writeStagedAsset?: (file: string, data: Buffer | string) => void;
 }): Promise<{
   readonly ok: true;
   readonly tag: string;
@@ -565,9 +566,22 @@ export async function packageConsumerRuntimeRelease(input: {
   );
   const assetsStage = join(scratch, "assets");
   const generationRoot = join(scratch, "generation");
+  const writeStaged = input.writeStagedAsset ?? ((file, data) => writeFileSync(file, data));
   ensureDir(assetsStage, { recursive: true });
   try {
     const sourceRoot = createTaggedSourceSnapshot(input.repoRoot, sourceRevision, scratch);
+    const packageJson = JSON.parse(readFileSync(join(sourceRoot, "package.json"), "utf8")) as {
+      name?: unknown;
+      version?: unknown;
+    };
+    // #2272 (L6 契約 6): fail closed before any asset write, dependency install or build.
+    if (packageJson.version !== input.tag.replace(/^v/, ""))
+      throw new ConsumerRuntimeReleaseProducerError(
+        "consumer_runtime_release_version_mismatch",
+        `tag=${input.tag}`,
+      );
+    if (typeof packageJson.name !== "string")
+      throw new Error("consumer runtime product_id is missing");
     const sourcePaths = collectDistributionCandidatePaths(sourceRoot);
     const exportPlan = buildCleanDistributionPlan({ paths: sourcePaths, sourceTag: input.tag });
     privacy.assertPreDistributionScans({
@@ -611,25 +625,12 @@ export async function packageConsumerRuntimeRelease(input: {
     const names = releaseArtifactFileNames(input.tag);
     const tarballPath = join(assetsStage, names.tarball);
     const tarballBytes = tarAsset.value.tarball.bytes;
-    writeFileSync(tarballPath, tarballBytes);
-    writeFileSync(
+    writeStaged(tarballPath, tarballBytes);
+    writeStaged(
       join(assetsStage, names.checksum),
       `${hexDigest(tarballBytes)}  ${names.tarball}\n`,
-      "utf8",
     );
 
-    const packageJson = JSON.parse(readFileSync(join(sourceRoot, "package.json"), "utf8")) as {
-      name?: unknown;
-      version?: unknown;
-    };
-    // #2272: fail closed before dependency install, build and asset output.
-    if (packageJson.version !== input.tag.replace(/^v/, ""))
-      throw new ConsumerRuntimeReleaseProducerError(
-        "consumer_runtime_release_version_mismatch",
-        `tag=${input.tag}`,
-      );
-    if (typeof packageJson.name !== "string")
-      throw new Error("consumer runtime product_id is missing");
     (input.installDependencies ?? installTaggedDependencies)(sourceRoot);
     const generation = await (input.buildGeneration ?? buildNodeGeneration)({
       repoRoot: sourceRoot,
@@ -671,9 +672,9 @@ export async function packageConsumerRuntimeRelease(input: {
       `${hexDigest(compiledEsm)}  ${names.compiledEsm}\n${hexDigest(runtimeBytes)}  ${names.consumerRuntime}\n`,
       "utf8",
     );
-    writeFileSync(join(assetsStage, names.compiledEsm), compiledEsm);
-    writeFileSync(join(assetsStage, names.consumerRuntime), runtimeBytes);
-    writeFileSync(join(assetsStage, names.consumerChecksum), consumerChecksumBytes);
+    writeStaged(join(assetsStage, names.compiledEsm), compiledEsm);
+    writeStaged(join(assetsStage, names.consumerRuntime), runtimeBytes);
+    writeStaged(join(assetsStage, names.consumerChecksum), consumerChecksumBytes);
     const outputParent = dirname(resolve(input.outDir));
     ensureDir(outputParent, { recursive: true });
     if (existsSync(input.outDir)) rmSync(input.outDir, { recursive: true, force: true });

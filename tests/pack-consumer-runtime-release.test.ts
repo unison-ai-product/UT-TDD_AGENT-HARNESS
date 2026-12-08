@@ -484,7 +484,10 @@ async function createPackrt013Fixture(): Promise<ProducerFixture> {
   return fixture;
 }
 
-async function createPackrt012Fixture(schemaVersion: "v1" | "v2" = "v2"): Promise<{
+async function createPackrt012Fixture(
+  schemaVersion: "v1" | "v2" = "v2",
+  packageVersion = "0.2.0-canary.2",
+): Promise<{
   root: string;
   c0: string;
   c1: string;
@@ -494,7 +497,8 @@ async function createPackrt012Fixture(schemaVersion: "v1" | "v2" = "v2"): Promis
   stableReleaseId: string;
   artifactCount: number;
 }> {
-  const base = await createProducerFixture(true, "v0.2.0-canary.2", false);
+  // #2272: the artifact source package.json version must equal the tag it is packaged for.
+  const base = await createProducerFixture(true, `v${packageVersion}`, false);
   const root = base.root;
   try {
     mkdirSync(join(root, "release"), { recursive: true });
@@ -692,7 +696,7 @@ describe("Pack consumer runtime release producer contract", () => {
     const run = async (packageVersion: unknown) => {
       const producer = await createProducerFixture(true, tag, true, false, { packageVersion });
       const outDir = mkdtempSync(join(tmpdir(), "ut-tdd-relver-020-assets-"));
-      const calls = { install: 0, generation: 0 };
+      const calls = { install: 0, generation: 0, stagedWrites: 0 };
       try {
         const outcome = await packageConsumerRuntimeRelease({
           repoRoot: producer.root,
@@ -705,6 +709,10 @@ describe("Pack consumer runtime release producer contract", () => {
           buildGeneration: async (input) => {
             calls.generation += 1;
             return fakeGenerationBuilder()(input);
+          },
+          writeStagedAsset: (file, data) => {
+            calls.stagedWrites += 1;
+            writeFileSync(file, data);
           },
         }).then(
           () => ({ ok: true as const }),
@@ -737,7 +745,8 @@ describe("Pack consumer runtime release producer contract", () => {
           expect(result.outcome.error).toMatchObject({
             code: "consumer_runtime_release_version_mismatch",
           });
-        expect(result.calls).toEqual({ install: 0, generation: 0 });
+        // Fail-closed before any staged asset write, not only before the final outDir move.
+        expect(result.calls).toEqual({ install: 0, generation: 0, stagedWrites: 0 });
         expect(result.assets).toEqual([]);
       },
       120_000,
@@ -760,8 +769,15 @@ describe("Pack consumer runtime release producer contract", () => {
       { tagIndex: 2, channel: "stable", source: "stable" },
       { tagIndex: 3, channel: "stable", source: "stable" },
     ] as const)("binds tag case $tagIndex to its channel and release", async (testCase) => {
-      const sharedFixture = fixture;
-      if (!sharedFixture) throw new Error("shared v2 fixture was not initialized");
+      const baseFixture = fixture;
+      if (!baseFixture) throw new Error("shared v2 fixture was not initialized");
+      // #2272: the stable tags share one stable source commit, whose package.json version can
+      // match only one tag. Each stable tag therefore gets its own v2 fixture whose version is that
+      // tag's version; the canary case keeps the shared fixture (canary.2 matches its tag).
+      const sharedFixture =
+        testCase.tagIndex === 0
+          ? baseFixture
+          : await createPackrt012Fixture("v2", baseFixture.tags[testCase.tagIndex].slice(1));
       expect(sharedFixture.canaryReleaseId).not.toBe(sharedFixture.stableReleaseId);
       const expected = {
         tag: sharedFixture.tags[testCase.tagIndex],
@@ -779,7 +795,7 @@ describe("Pack consumer runtime release producer contract", () => {
       });
       const outDir = mkdtempSync(join(tmpdir(), "ut-tdd-packrt-012-assets-"));
       try {
-        const packaging = packageConsumerRuntimeRelease({
+        const result = await packageConsumerRuntimeRelease({
           repoRoot: sharedFixture.root,
           tag: expected.tag,
           outDir,
@@ -787,16 +803,6 @@ describe("Pack consumer runtime release producer contract", () => {
           installDependencies: () => undefined,
           buildGeneration: fakeGenerationBuilder(),
         });
-        if (testCase.tagIndex !== 0) {
-          // #2272: the shared artifact source carries the canary tag's package.json version, so
-          // packaging for a different tag is refused (binding above is still asserted).
-          await expect(packaging).rejects.toMatchObject({
-            code: "consumer_runtime_release_version_mismatch",
-          });
-          expect(readdirSync(outDir)).toEqual([]);
-          return;
-        }
-        const result = await packaging;
         expect(result.sourceRevision).toBe(expected.revision);
         const names = releaseArtifactFileNames(expected.tag);
         const runtime = JSON.parse(
@@ -826,6 +832,8 @@ describe("Pack consumer runtime release producer contract", () => {
         ).toBe(true);
       } finally {
         rmSync(outDir, { recursive: true, force: true });
+        if (sharedFixture !== baseFixture)
+          rmSync(sharedFixture.root, { recursive: true, force: true });
       }
     });
 
