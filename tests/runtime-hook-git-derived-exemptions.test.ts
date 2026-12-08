@@ -145,6 +145,35 @@ describe("CANDIDATE-U-HGIT-007: derived off-path Git exemptions", () => {
     ]);
   });
 
+  it("never lets a reasoned row exempt launches in an entry or a measured adapter", () => {
+    const row = { path: entry, reason: "claimed off-path", issue: 2079 };
+    const sources = { [entry]: gitLaunch };
+    const result = derive(sources, [entry], [row]);
+    expect(result.exemptions).toEqual([]);
+    expect(result.baseline).toEqual({});
+    expect(result.findings.map(({ reason }) => reason)).toEqual([
+      "forbidden reasoned exemption on a confirmed hook-path file",
+    ]);
+    const inspected = inspectHookGitInventory(
+      root,
+      [entry],
+      new Map(Object.entries(sources)),
+      [],
+      result.exemptions,
+    );
+    expect(inspected.findings.some(({ category }) => category === "git")).toBe(true);
+    const adapter = derive(
+      {
+        [entry]: 'import "./disposition/adapters/git-authoring-provenance.ts";',
+        [adapterA]: gitLaunch,
+      },
+      [entry],
+      [{ path: adapterA, reason: "claimed off-path", issue: 2079 }],
+    );
+    expect(adapter.exemptions).toEqual([]);
+    expect(adapter.findings).toHaveLength(1);
+  });
+
   it("flags stale reasoned exemptions and empty scans", () => {
     const stale = derive(
       { [entry]: 'import "./off.ts";', "src/off.ts": gitLaunch },

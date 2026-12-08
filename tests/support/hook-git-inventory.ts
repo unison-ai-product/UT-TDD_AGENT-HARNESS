@@ -481,6 +481,16 @@ export function deriveHookGitFileExemptions(
     };
   }
   for (const row of reasoned) {
+    if (measuredAdapterPaths.has(row.path) || entries.includes(row.path)) {
+      // HGIT-007 4(a)/6: entries and the measured adapters are rejected outright.
+      findings.push({
+        path: row.path,
+        line: 1,
+        symbol: "git",
+        reason: "forbidden reasoned exemption on a confirmed hook-path file",
+      });
+      continue;
+    }
     const valid = row.reason.trim() !== "" && Number.isInteger(row.issue) && row.issue > 0;
     if (
       !valid ||
