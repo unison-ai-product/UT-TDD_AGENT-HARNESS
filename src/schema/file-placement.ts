@@ -186,3 +186,118 @@ export function parseMoveTable(text: string): ParseMoveTableResult {
   }
   return { ok: true, table: parsed.data, canonical };
 }
+
+/**
+ * 段階 1 の path ルール (repository-placement.md §4.2)。現状の構造の粗い prefix の表で、実行時に
+ * git ls-tree から作らない (新しい dir が自動で placed になるのを防ぐ)。表は実装 PR の head で作り直す。
+ * 大文字小文字は正規形 (小文字) で照合する。
+ */
+export const PLACEMENT_GOVERNED_ROOTS = [
+  "src",
+  "docs",
+  "tests",
+  "scripts",
+  "product",
+  "dev",
+] as const;
+
+export const PLACEMENT_SUBTREE_ROWS: readonly string[] = [
+  "tests/",
+  "scripts/",
+  "docs/adr/",
+  "docs/archive/",
+  "docs/design/",
+  "docs/governance/",
+  "docs/handover/",
+  "docs/memory/",
+  "docs/migration/",
+  "docs/process/",
+  "docs/reference/",
+  "docs/research/",
+  "docs/templates/",
+  "docs/test-design/",
+  "src/acceptance/",
+  "src/assets/",
+  "src/audit/",
+  "src/cli/",
+  "src/context/",
+  "src/derive/",
+  "src/disposition/",
+  "src/doctor/",
+  "src/document-disposition/",
+  "src/elicitation/",
+  "src/execution/",
+  "src/export/",
+  "src/feedback/",
+  "src/forward/",
+  "src/gate/",
+  "src/git/",
+  "src/github/",
+  "src/graph/",
+  "src/guardrail/",
+  "src/handover/",
+  "src/kernel/",
+  "src/lint/",
+  "src/memory/",
+  "src/ops-controls/",
+  "src/placement/",
+  "src/profile/",
+  "src/projection/",
+  "src/records/",
+  "src/restructure/",
+  "src/roadmap/",
+  "src/runtime/",
+  "src/schema/",
+  "src/search/",
+  "src/setup/",
+  "src/shared/",
+  "src/skill-engine/",
+  "src/skill-scoring/",
+  "src/state-db/",
+  "src/task/",
+  "src/team/",
+  "src/trace/",
+  "src/vmodel-contract/",
+  "src/vmodel/",
+  "src/web/",
+  "src/workflow/",
+];
+
+export const PLACEMENT_FILE_ROWS: readonly string[] = [
+  "docs/feedback-log.md",
+  "docs/improvement-backlog.md",
+  "src/cli.ts",
+  "src/secret.ts",
+  "src/stable-id.ts",
+];
+
+/** `unplaced` のときの候補の置き場 (root ごとに固定。src/・product/・dev/ は候補なし)。 */
+export const PLACEMENT_SUGGEST_DIRS: Readonly<Record<string, readonly string[]>> = {
+  docs: ["docs/reference/", "docs/research/"],
+};
+
+export interface PathRuleClassification {
+  status: "placed" | "unplaced" | "outside-governed";
+  suggestedPaths: readonly string[];
+}
+
+/** path ルールの判定 (§4.2 の判定の順序)。入力は repo 相対・`/` 区切り。 */
+export function classifyPlacementPath(
+  path: string,
+  isIgnored: (path: string) => boolean = () => false,
+): PathRuleClassification {
+  const canonical = canonicalPath(path);
+  const outside = { status: "outside-governed", suggestedPaths: [] } as const;
+  if (isIgnored(path)) return outside;
+  const root = canonical.split("/")[0] ?? "";
+  if (!(PLACEMENT_GOVERNED_ROOTS as readonly string[]).includes(root) || !canonical.includes("/"))
+    return outside;
+  if (PLACEMENT_FILE_ROWS.includes(canonical)) return { status: "placed", suggestedPaths: [] };
+  if (PLACEMENT_SUBTREE_ROWS.some((row) => canonical.startsWith(row)))
+    return { status: "placed", suggestedPaths: [] };
+  const fileName = path.split("/").pop() ?? "";
+  const suggested = (PLACEMENT_SUGGEST_DIRS[root] ?? [])
+    .map((dir) => `${dir}${fileName}`)
+    .filter((candidate) => candidate !== path);
+  return { status: "unplaced", suggestedPaths: [...new Set(suggested)].sort() };
+}
