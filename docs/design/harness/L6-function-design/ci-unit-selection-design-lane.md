@@ -18,7 +18,7 @@ created: 2026-12-07
 
 本書で追加するのは、親 §11.1 の `deriveUnitSelection` が既に定める `input` と `UnitSelection` の設計上の条件であり、新しい関数や実装済み API ではない。`UnitSelection.impacted_tests` は design lane の `design-read` に渡す依存先を表し、親 §11.1 の他の出力と fail-close 規則はそのまま適用する。
 
-| Function(s) | Signature | pre | post | invariant | oracle |
+| Function | Signature | pre | post | invariant | oracle |
 |---|---|---|---|---|---|
 | `deriveUnitSelection` | `deriveUnitSelection(input) => UnitSelection` (input/output は親 §11.1) | `purpose = "pr"`、`changedFiles` は正規化済み、`graph.built_from = head_tree`。design lane の候補は変更 path が `docs/design/`・`docs/test-design/`・`docs/governance/` 配下の文書だけである。 | graph が全変更 path と推移的な read dependency を解釈でき、Windows 回帰 test を 1 件以上導ける場合、`impacted_tests` はその全 test path を含み、これを固定順の `design-read` shard とする。 | path / reference が未解決、coverage 不足、変更 path が対象外、graph/tree mismatch、または Windows test が 0 件なら `design-read` を空にせず既存の `full` lane に倒す。`UnitSelection` の `proposed_units` / `impacted_tests` の既存 fail-close 条件を緩めない。 | `CANDIDATE-U-CISPLIT-025`、`CANDIDATE-U-CISPLIT-026` |
 
