@@ -137,7 +137,7 @@ describe("U-AUTOFIX pure: syntax signature, class A, targets, plan", () => {
     expect(renderAutofixResult(result, "text")).toContain("git add --renormalize notes/a.txt");
   });
 
-  it("CANDIDATE-U-AUTOFIX-029: a format-only change in a file with U+26A0 is planned as format-only", () => {
+  it("CANDIDATE-U-AUTOFIX-032: a format-only change in a file with U+26A0 is planned as format-only", () => {
     const root = mkdtempSync(join(tmpdir(), "utautofix-glyph-"));
     try {
       writeFileSync(join(root, "biome.json"), readFileSync(join(process.cwd(), "biome.json")));
