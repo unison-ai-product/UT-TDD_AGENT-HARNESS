@@ -16,6 +16,12 @@ created: 2026-12-07
 
 正本は `docs/design/harness/L6-function-design/ci-unit-selection.md` である。本書は、その §11.5 の文書変更に対する lane 選択、§12.2 の全回帰との一致、§13 の分母、§14 の shadow / 有効化に追加する design lane 固有の契約を定める。要件は `docs/governance/ut-tdd-agent-harness-requirements_v1.2.md` §6.9.5、対になる oracle は `docs/test-design/harness/L7-ci-unit-selection-design-lane-test-design.md` の `CANDIDATE-U-CISPLIT-025`〜`030` である。
 
+本書で追加するのは、親 §11.1 の `deriveUnitSelection` が既に定める `input` と `UnitSelection` の設計上の条件であり、新しい関数や実装済み API ではない。`UnitSelection.impacted_tests` は design lane の `design-read` に渡す依存先を表し、親 §11.1 の他の出力と fail-close 規則はそのまま適用する。
+
+| Function(s) | Signature | pre | post | invariant | oracle |
+|---|---|---|---|---|---|
+| `deriveUnitSelection` | `deriveUnitSelection(input) => UnitSelection` (input/output は親 §11.1) | `purpose = "pr"`、`changedFiles` は正規化済み、`graph.built_from = head_tree`。design lane の候補は変更 path が `docs/design/`・`docs/test-design/`・`docs/governance/` 配下の文書だけである。 | graph が全変更 path と推移的な read dependency を解釈でき、Windows 回帰 test を 1 件以上導ける場合、`impacted_tests` はその全 test path を含み、これを固定順の `design-read` shard とする。 | path / reference が未解決、coverage 不足、変更 path が対象外、graph/tree mismatch、または Windows test が 0 件なら `design-read` を空にせず既存の `full` lane に倒す。`UnitSelection` の `proposed_units` / `impacted_tests` の既存 fail-close 条件を緩めない。 | `CANDIDATE-U-CISPLIT-025`、`CANDIDATE-U-CISPLIT-026` |
+
 ## 2. design lane の分類と保持する検査
 
 `design` は、PR 専用の追加 lane である。変更 path が `docs/design/`、`docs/test-design/`、または `docs/governance/` 配下の文書だけで、HEAD の dependency graph が全変更 path を解釈でき、少なくとも 1 つの Windows 回帰 test への依存を導けるときに限り選ぶ。graph は test から helper / fixture / imported document へ続く依存を推移的に辿る。動的 path、未解決 reference、読み取り先を一意に定められない helper、または読取依存の coverage 不足があれば `design-read` を空集合にせず `full` に倒す。変更が 0 件、未知・未解釈の path、コードや workflow の変更、graph/tree の不一致、または Windows test を導けない場合も `full` に倒す。既存 `doc` lane の変更はそのまま `doc` とし、`design` の条件との重複時は `design` を優先する。
