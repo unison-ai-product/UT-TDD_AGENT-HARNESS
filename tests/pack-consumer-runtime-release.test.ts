@@ -326,8 +326,12 @@ async function createProducerFixture(
     unknown
   >;
   fixturePackage.version = "packageVersion" in options ? options.packageVersion : tag.slice(1);
-  writeFileSync(fixturePackagePath, `${JSON.stringify(fixturePackage, null, 2)}
-`, "utf8");
+  writeFileSync(
+    fixturePackagePath,
+    `${JSON.stringify(fixturePackage, null, 2)}
+`,
+    "utf8",
+  );
   if (includePackWorkflow) seedPackWorkflow(root);
   rmSync(join(root, ".github", "workflows", "harness-check.yml"), { force: true });
   commitFixtureArtifact(root);
@@ -724,16 +728,20 @@ describe("Pack consumer runtime release producer contract", () => {
       ["(c) a non-string version", 2],
       ["(c) a missing version", undefined],
       ["(d) a version with a leading v", tag],
-    ] as const)("%s fails closed before install, build and asset output", async (_name, version) => {
-      const result = await run(version);
-      expect(result.outcome.ok).toBe(false);
-      if (!result.outcome.ok)
-        expect(result.outcome.error).toMatchObject({
-          code: "consumer_runtime_release_version_mismatch",
-        });
-      expect(result.calls).toEqual({ install: 0, generation: 0 });
-      expect(result.assets).toEqual([]);
-    }, 120_000);
+    ] as const)(
+      "%s fails closed before install, build and asset output",
+      async (_name, version) => {
+        const result = await run(version);
+        expect(result.outcome.ok).toBe(false);
+        if (!result.outcome.ok)
+          expect(result.outcome.error).toMatchObject({
+            code: "consumer_runtime_release_version_mismatch",
+          });
+        expect(result.calls).toEqual({ install: 0, generation: 0 });
+        expect(result.assets).toEqual([]);
+      },
+      120_000,
+    );
   });
 
   describe("CANDIDATE-U-PACKRT-012: binds producer channel selection to the tag and rejects v1", () => {
@@ -771,7 +779,7 @@ describe("Pack consumer runtime release producer contract", () => {
       });
       const outDir = mkdtempSync(join(tmpdir(), "ut-tdd-packrt-012-assets-"));
       try {
-        const result = await packageConsumerRuntimeRelease({
+        const packaging = packageConsumerRuntimeRelease({
           repoRoot: sharedFixture.root,
           tag: expected.tag,
           outDir,
@@ -779,6 +787,16 @@ describe("Pack consumer runtime release producer contract", () => {
           installDependencies: () => undefined,
           buildGeneration: fakeGenerationBuilder(),
         });
+        if (testCase.tagIndex !== 0) {
+          // #2272: the shared artifact source carries the canary tag's package.json version, so
+          // packaging for a different tag is refused (binding above is still asserted).
+          await expect(packaging).rejects.toMatchObject({
+            code: "consumer_runtime_release_version_mismatch",
+          });
+          expect(readdirSync(outDir)).toEqual([]);
+          return;
+        }
+        const result = await packaging;
         expect(result.sourceRevision).toBe(expected.revision);
         const names = releaseArtifactFileNames(expected.tag);
         const runtime = JSON.parse(

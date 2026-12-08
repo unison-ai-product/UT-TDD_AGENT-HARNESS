@@ -213,7 +213,8 @@ export type ConsumerRuntimeReleaseProducerErrorCode =
   | "consumer_runtime_release_diff_outside_release"
   | "pack_build_input_missing"
   | "pack_build_input_untracked"
-  | "pack_build_input_template_set_empty";
+  | "pack_build_input_template_set_empty"
+  | "consumer_runtime_release_version_mismatch";
 
 export class ConsumerRuntimeReleaseProducerError extends Error {
   readonly code: ConsumerRuntimeReleaseProducerErrorCode;
@@ -619,7 +620,14 @@ export async function packageConsumerRuntimeRelease(input: {
 
     const packageJson = JSON.parse(readFileSync(join(sourceRoot, "package.json"), "utf8")) as {
       name?: unknown;
+      version?: unknown;
     };
+    // #2272: fail closed before dependency install, build and asset output.
+    if (packageJson.version !== input.tag.replace(/^v/, ""))
+      throw new ConsumerRuntimeReleaseProducerError(
+        "consumer_runtime_release_version_mismatch",
+        `tag=${input.tag}`,
+      );
     if (typeof packageJson.name !== "string")
       throw new Error("consumer runtime product_id is missing");
     (input.installDependencies ?? installTaggedDependencies)(sourceRoot);
