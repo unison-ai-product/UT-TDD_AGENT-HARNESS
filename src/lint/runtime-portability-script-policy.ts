@@ -18,5 +18,7 @@ export const ALLOWED_NODE_SCRIPTS = new Set([
   "scripts/pack-canary-published-input.mjs",
   ...["005", "005b"].map((id) => `scripts/at-canary-upgrade-${id}.mjs`),
   "scripts/ci-unit-selection.mjs",
+  // release-upgrade の前段 job: 依存の install なしで PR の diff から版上げを省けるかを判定する (#2321)。
+  "scripts/release-upgrade-scope.mjs",
   ...WINDOWS_CI_SHARD_CHECKS.map((check) => `scripts/windows-ci-shard-${check}.mjs`),
 ]);
