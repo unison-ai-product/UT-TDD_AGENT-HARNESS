@@ -45,7 +45,7 @@ describe("issue #2344 main-advance and move-boundary Red candidates", () => {
   it.fails.each([
     ["043(a)", "protected", "docs/design/harness/x.md"],
     ["043(b)", "codemod", "src/a.ts"],
-  ])("CANDIDATE-U-DPROT-%s: main advanced a frozen path", async (_candidate, kind, path) => {
+  ] as const)("CANDIDATE-U-DPROT-%s: main advanced a frozen path", async (_candidate, kind, path) => {
     const scenario = makeAdvancedBaseScenario(kind);
     const { fixture, base, head } = scenario;
     const requests: unknown[] = [];
