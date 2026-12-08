@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { join } from "node:path";
+import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { Finding, Inventory, SchemaRegistry } from "./record-schema-compat-fixture.ts";
 
@@ -123,9 +123,12 @@ export function memoryFs(entries: Record<string, Node>): InventoryFs & SnapshotF
     nodes.set(rel, node);
   };
   for (const [rel, node] of Object.entries(entries)) add(rel, node);
+  const consumerRoot = resolve(CONSUMER);
   const rel = (path: string) => {
-    if (!path.startsWith(`${CONSUMER}/`)) throw new Error(`outside consumer: ${path}`);
-    return path.slice(CONSUMER.length + 1);
+    const relativePath = relative(consumerRoot, resolve(path));
+    if (relativePath === ".." || relativePath.startsWith(`..${sep}`) || isAbsolute(relativePath))
+      throw new Error(`outside consumer: ${path}`);
+    return relativePath.replaceAll("\\", "/");
   };
   return {
     lstat(path) {

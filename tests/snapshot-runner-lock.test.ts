@@ -1,9 +1,13 @@
+import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   linuxStartTimeFromStat,
   observeLinuxIdentity,
   observeProcessIdentity,
+  observeWindowsIdentity,
+  type WindowsSpawn,
+  windowsIdentityScript,
 } from "../src/runtime/process-identity.ts";
 import {
   acquireSnapshotLock,
@@ -307,6 +311,117 @@ describe("snapshot runner lock: block A pure functions", () => {
 });
 
 describe("snapshot runner lock: process identity port (design §14 step 4)", () => {
+  it("uses an absolute PowerShell path and classifies only GetProcessById ArgumentException as absent", () => {
+    let executable = "";
+    let args: string[] = [];
+    let options: Parameters<WindowsSpawn>[2] | undefined;
+    const respond =
+      (stdout: string, status = 0, error: Error | null = null): WindowsSpawn =>
+      (file, argv, opts) => {
+        executable = file;
+        args = argv;
+        options = opts;
+        return { error, status, stdout };
+      };
+    const token = "2026-12-07T01:02:03.1234560Z";
+    expect(observeWindowsIdentity(42, "C:\\Windows", respond(`TOKEN:${token}\n`))).toEqual({
+      pid: 42,
+      startToken: `win32:${token}`,
+    });
+    expect(executable).toBe("C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe");
+    expect(args.slice(0, 3)).toEqual(["-NoProfile", "-NonInteractive", "-Command"]);
+    expect(options).toEqual({ encoding: "utf8", timeout: 15_000, windowsHide: true });
+    expect(args[3]).toContain("GetProcessById(42)");
+    expect(args[3]).toContain("$utc.Ticks % [long]10");
+    expect(args[3]).toContain("$ErrorActionPreference = 'Stop'");
+    expect(args[3]).toContain("catch [ArgumentException]");
+    expect(args[3]).toContain("catch {");
+    const script = windowsIdentityScript(42);
+    expect(script.indexOf("exit 0")).toBeLessThan(script.indexOf("$p.StartTime"));
+    expect(script.slice(script.indexOf("$p.StartTime"))).not.toContain("catch [ArgumentException]");
+    expect(observeWindowsIdentity(42, "C:\\Windows", respond("NONE\n"))).toBeNull();
+    expect(observeWindowsIdentity(42, "C:\\Windows", respond("FAIL\n", 1))).toBe("query_failed");
+    expect(
+      observeWindowsIdentity(42, "C:\\Windows", respond("TOKEN:2026-12-07T01:02:03.1234561Z\n")),
+    ).toBe("query_failed");
+    expect(observeWindowsIdentity(42, "C:\\Windows", respond("access denied\n"))).toBe(
+      "query_failed",
+    );
+    expect(
+      observeWindowsIdentity(
+        42,
+        "C:\\Windows",
+        respond(`TOKEN:${token}\n`, 0, new Error("timeout")),
+      ),
+    ).toBe("query_failed");
+    expect(observeWindowsIdentity(42, "", respond(`TOKEN:${token}\n`))).toBe("query_failed");
+    expect(script).not.toContain("Get-CimInstance");
+  });
+
+  it.skipIf(process.platform !== "win32")(
+    "matches the CIM UTC token for a live PID repeatedly with PATH empty",
+    () => {
+      const previousPath = process.env.PATH;
+      try {
+        process.env.PATH = "";
+        const first = observeProcessIdentity(process.pid, "win32");
+        const second = observeProcessIdentity(process.pid, "win32");
+        expect(first).not.toBeNull();
+        expect(first).not.toBe("query_failed");
+        expect(second).toEqual(first);
+        if (typeof first !== "object" || first === null)
+          throw new Error("missing process identity");
+
+        const systemRoot = process.env.SystemRoot;
+        if (!systemRoot) throw new Error("SystemRoot is not set");
+        const powershell = join(
+          systemRoot,
+          "System32",
+          "WindowsPowerShell",
+          "v1.0",
+          "powershell.exe",
+        );
+        let injectedStartTimeFailure = false;
+        const injectedObserver = observeWindowsIdentity(
+          process.pid,
+          systemRoot,
+          (executable, args, options) => {
+            const injectedArgs = [...args];
+            const script = injectedArgs[3];
+            if (!script?.includes("$utc = $p.StartTime.ToUniversalTime()"))
+              throw new Error("StartTime injection point is missing");
+            injectedArgs[3] = script.replace(
+              "$utc = $p.StartTime.ToUniversalTime()",
+              "throw [ArgumentException]::new('injected StartTime')",
+            );
+            injectedStartTimeFailure = true;
+            const result = spawnSync(executable, injectedArgs, options);
+            return { error: result.error ?? null, status: result.status, stdout: result.stdout };
+          },
+        );
+        expect(injectedStartTimeFailure).toBe(true);
+        expect(injectedObserver).toBe("query_failed");
+        expect(classifySnapshotLockClaim(claim("T1"), true, injectedObserver)).toBe("live");
+
+        const query =
+          `$p = Get-CimInstance Win32_Process -Filter 'ProcessId=${process.pid}' -ErrorAction Stop; ` +
+          "$p.CreationDate.ToUniversalTime().ToString('o', [Globalization.CultureInfo]::InvariantCulture)";
+        const cim = spawnSync(powershell, ["-NoProfile", "-NonInteractive", "-Command", query], {
+          encoding: "utf8",
+          timeout: 15_000,
+          windowsHide: true,
+        });
+        expect(cim.error).toBeUndefined();
+        expect(cim.status).toBe(0);
+        expect(first.startToken).toBe(`win32:${cim.stdout.trim()}`);
+      } finally {
+        if (previousPath === undefined) delete process.env.PATH;
+        else process.env.PATH = previousPath;
+      }
+    },
+    60_000,
+  );
+
   it("parses starttime after the last ')' even when comm contains spaces and parentheses", () => {
     const fields = Array.from({ length: 20 }, (_, i) => String(i + 3));
     fields[19] = "987654";

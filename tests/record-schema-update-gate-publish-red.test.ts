@@ -38,7 +38,7 @@ import {
 } from "./support/record-schema-update-gate-setup-harness.ts";
 
 // L7: docs/test-design/harness/L7-record-schema-update-gate-test-design.md (#481)。
-// snapshot 公開の oracle (017・018、platform 注入)。未実装のため it.fails。
+// snapshot 公開の oracle (017・018、platform 注入)。Green candidate。
 // 配線 (install / runner) は tests/support/record-schema-update-gate-setup-harness.ts。
 // Red が前提にする seam (Green が用意する): `recordSchema: { registry, roots }` の注入 (L7 §2)、
 // barrier `checkRecordSchema` / `publishRecordSchemaSnapshot`、`platform: "linux" | "win32"` (L6 §12、r4)。
@@ -62,7 +62,7 @@ describe("record schema update gate Red candidates (snapshot publication, platfo
   const runner = (initial: Wiring) => createRunner(() => fixture, initial);
 
   const dirFsyncPattern = /\/record-schema\/?$/;
-  it.fails.each([
+  it.each([
     "linux",
     "win32",
   ] as const)("U-RSUPG-017: snapshot publication order (%s)", async (platform) => {
@@ -112,7 +112,11 @@ describe("record schema update gate Red candidates (snapshot publication, platfo
         );
         expect(
           events.filter(
-            (e) => e.op === "rename" && e.from.endsWith(".tmp") && !e.to.endsWith(".tmp"),
+            (e) =>
+              e.op === "rename" &&
+              e.from.endsWith(".tmp") &&
+              e.to.includes("/record-schema/") &&
+              !e.to.endsWith(".tmp"),
           ),
         ).toHaveLength(1);
         expect(events.filter((e) => e.op === "write" && isJson(e.path))).toEqual([]);
@@ -225,8 +229,8 @@ describe("record schema update gate Red candidates (snapshot publication, platfo
       true,
     ),
   ];
-  // 準備の健全性 (非 it.fails): fixture の準備と spy の配線が壊れていれば、ここで落ちる。
-  // 上の it.fails 群が「準備の失敗」で偶然通ることを防ぐ。配線 (gate) が無い現状でも成立する。
+  // 準備の健全性 (非 it): fixture の準備と spy の配線が壊れていれば、ここで落ちる。
+  // 上の it 群が「準備の失敗」で偶然通ることを防ぐ。配線 (gate) が無い現状でも成立する。
   it("018 preflight: the fixture prepares, the spy records, and an update runs", async () => {
     let prepared = false;
     await runner(EMPTY)({
@@ -245,7 +249,7 @@ describe("record schema update gate Red candidates (snapshot publication, platfo
     });
   });
 
-  // 注入の健全性 (非 it.fails): spy 単体で、設定した失敗が実際に発火し、符号と発火列が記録される。
+  // 注入の健全性 (非 it): spy 単体で、設定した失敗が実際に発火し、符号と発火列が記録される。
   it("018 injection soundness: the spy fires the configured faults and logs them in order", () => {
     const dir = mkdtempSync(join(tmpdir(), "rsupg-spy-"));
     try {
@@ -272,7 +276,7 @@ describe("record schema update gate Red candidates (snapshot publication, platfo
     }
   });
 
-  it.fails.each(step018)("U-RSUPG-018: $label", async (spec) => {
+  it.each(step018)("U-RSUPG-018: $label", async (spec) => {
     const { platform, faults, outcome, dirFsyncs, removal } = spec;
     let before: string[] = [];
     let pointerBefore: Buffer | undefined;

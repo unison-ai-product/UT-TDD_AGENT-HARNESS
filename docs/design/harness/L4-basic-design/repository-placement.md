@@ -316,6 +316,86 @@ Green の要件は次のとおりとする。
 - repo の中の置き場ではなく、consumer や Pack に届く path を表す文字列を書き換えない規則。例: `src/setup/authoring-template-inventory.ts` の `artifactPrefix` は、`sourcePrefix` と同じ `docs/templates/...` という値だが、consumer の導入先の path を表す。
 - `join(repoRoot, "docs", "templates", "prompts")` のように、path を区切りごとの文字列に分けて組み立てる参照の扱い (`src/lint/asset-drift.ts` など)。
 
+### §4.2 段階 1 の path ルール (現状の構造) — 草案
+
+> **草案 (2026-12-07、Issue #2339)。凍結は 2026-12-08 の予定。** 本節は review の依頼のための草案であり、凍結までは変わりうる。凍結は、本節と対のテスト設計 (L9 の CANDIDATE-PLACE-001・002・004・006・007・016・018) が非著者 family の review を通って `main` に merge された時点で成立する。registry の実装 (ルールの表と、`resolvePlacementRegistry()` の差し替え) は、凍結の後の別の PR で行う (設計の PR と code の PR を分ける)。
+
+本節は、§8 段階 1 の registry (「ルールは**現状の構造**で書く」) の中身のうち、**path ルールだけ**を定める。L6 `docs/design/harness/L6-function-design/placement-guard.md` §1 は、registry の中身 (ルールの表) を定めず、port `PlacementRegistryPort.classify(path)` だけに依存する。その `classify` が返す値は、本節の governed root・表・照合の規則・`suggestedPaths` の規則だけで決まる。目的は、UTV4-AC-083 の (a)(b) (Issue #2339) を、fake ではなく実 registry で Green にすることである。
+
+**範囲**
+
+- 本節が定めるもの: 段階 1 の governed root、現状のディレクトリの prefix の表、`classify` の判定の順序、`suggestedPaths` の導き方、AC-083 (a)(b) の Green の基準。
+- 本節が定めないもの:
+  - **文書ルールと component ルール** (§4 の 3 種のうちの 2 つ): 未実装とする。該当する path は path ルールで判定する。0.3.0 の後に定める。
+  - **区分** (system / parts / dev / tool-root): 段階 1 のルールには持たせない。現状の構造では、1 つのディレクトリの中に区分が混ざっている (§2 の矛盾 1・2。例: `docs/templates/` は配る部品で、`docs/governance/` は自己開発)。ディレクトリ単位で区分を付けると、誤った値を正本にすることになる。区分は、目標の構造の registry (段階 3) で付ける。
+  - **既存 catalog の import** (§4 の 2 つ目の項目): `docs/governance/vmodel-document-catalog.md` は文書種の置き場所 (path) の列を持たず、`src/schema/route-filing.ts` は path を持たない。import しても path ルールは得られないので、段階 1 では import しない。§4 のこの項目は、文書ルールを定めるときに適用する。
+
+**governed root**
+
+- 段階 1 の governed root は、§4 の「未知の種類」が列挙する `src/`・`docs/`・`tests/`・`scripts/`・`product/`・`dev/` の 6 つとする。新しい列挙を足さない。
+- これ以外 (root 直下の file、`skills/`、`.claude/`・`.codex/`・`.github/`・`.vscode/`・`.ut-tdd/`、scratchpad、repo の外) は `outside-governed` とする。`skills/` は §4 の列挙に無いので含めない。含めるときは §4 を改訂する。
+- **ignore 対象**: L6 §1 は ignore 対象を `outside-governed` とする。ignore の判定は path の表では決まらないので、registry の port を作る adapter が判定の述語 (`isIgnored(path)`、実体は `git check-ignore` 相当) を registry に渡し、registry は表を見る前にこれを評価する。述語が失敗したときは例外を投げる (guard は L6 §2 の規則 2 で通し、doctor は `registry-unavailable` を報告する)。doctor の巡回 (L6 §3) の入力は追跡された file だけなので、ignore 対象は入力に現れない。単体テストでは述語を fake で与える。
+
+**照合の規則**
+
+- 入力の path は repo 相対で、`/` 区切りに正規化済みである (L6 §8 の pre)。
+- 照合は、§4.1 の正規形 (path の各要素を `toLowerCase()` 相当で小文字にした形) で行う。Windows と macOS の checkout では `Docs/x.md` と `docs/x.md` は同じ場所なので、大文字小文字の違いで governed root の外へ逃がさない。
+- 表の行は次の 2 種類とする。
+  - **subtree の行** (`P/`): `P/` で始まる path すべてに当たる。
+  - **file の行** (`P`): その path にだけ当たる。
+- **排他**: subtree の行の prefix 同士は、祖先と子孫の関係に無い。file の行は、どの subtree の行の下にも無い。したがって、どの path にも、当たる行は 0 個か 1 個である (CANDIDATE-PLACE-001)。
+- 判定の順序 (上から評価し、最初に当たったものを返す):
+  1. `isIgnored(path)` が真: `outside-governed`、`suggestedPaths = []`。
+  2. 先頭の要素が governed root のどれでもない: `outside-governed`、`suggestedPaths = []`。
+  3. 表の行のどれかに当たる: `placed`、`suggestedPaths = []`。
+  4. それ以外: `unplaced`。`suggestedPaths` は下の規則で導く。
+
+**表** (base: `origin/main` の `89adbb874`、`git ls-tree -d` の実測)
+
+| governed root | subtree の行 | file の行 |
+|---|---|---|
+| `tests/` | `tests/` (全体の 1 行) | なし |
+| `scripts/` | `scripts/` (全体の 1 行) | なし |
+| `docs/` | 直下の dir の 12 行: `docs/adr/`、`docs/archive/`、`docs/design/`、`docs/governance/`、`docs/handover/`、`docs/memory/`、`docs/migration/`、`docs/process/`、`docs/reference/`、`docs/research/`、`docs/templates/`、`docs/test-design/` | `docs/feedback-log.md`、`docs/improvement-backlog.md` |
+| `src/` | 直下の dir の 44 行: `src/acceptance/`、`src/assets/`、`src/audit/`、`src/cli/`、`src/context/`、`src/derive/`、`src/disposition/`、`src/doctor/`、`src/document-disposition/`、`src/elicitation/`、`src/execution/`、`src/export/`、`src/feedback/`、`src/forward/`、`src/gate/`、`src/git/`、`src/github/`、`src/graph/`、`src/guardrail/`、`src/handover/`、`src/kernel/`、`src/lint/`、`src/memory/`、`src/ops-controls/`、`src/profile/`、`src/projection/`、`src/records/`、`src/restructure/`、`src/roadmap/`、`src/runtime/`、`src/schema/`、`src/search/`、`src/setup/`、`src/shared/`、`src/skill-engine/`、`src/skill-scoring/`、`src/state-db/`、`src/task/`、`src/team/`、`src/trace/`、`src/vmodel-contract/`、`src/vmodel/`、`src/web/`、`src/workflow/`。ほかに、実装の PR の系列が足す `src/placement/` (draft PR #2361) | `src/cli.ts`、`src/secret.ts`、`src/stable-id.ts` |
+| `product/` | なし | なし |
+| `dev/` | なし | なし |
+
+- **粒度は粗くする** (誤った deny を 0 件に近づける)。既存のディレクトリの下は、深さにかかわらず `placed` とする。`unplaced` になるのは、`docs/` と `src/` の直下に新しいディレクトリや新しい file を作る書き込みと、`product/`・`dev/` の下への書き込みだけである。`tests/` と `scripts/` は、直下に file を並べる構成 (`tests/*.test.ts`、`scripts/*.mjs`) なので、全体を 1 行にする。分けても誤った deny が増えるだけである。
+- `product/`・`dev/` は governed root だが、段階 1 では行を持たない。切り替え (段階 3) の前に目標の構造の path へ新しい file を書くと、`unplaced` として止まる。
+- **表は TypeScript の定数として registry (`src/schema/file-placement.ts`) に持つ。** 実行時に `git ls-tree` から作らない。実行時に作ると、新しく作ったディレクトリが自動で `placed` になり、guard が働かない。
+- **実装の PR は、表をその PR の head で作り直す。** 上の表 (base `89adbb874`) との差分 (増えた・消えたディレクトリ) を PR の本文に書く。実装が merge された後に `docs/`・`src/` の直下へディレクトリを足すときは、同じ PR で registry に行を足す (これが §4 の「先に registry へルールを足す」である)。
+- **§2 の矛盾の扱い**: 段階 1 の表は既存のディレクトリをすべて `placed` にするので、§2 の矛盾 (例: 使われていない `src/document-disposition/`・`src/execution/`、重複したテンプレート) は `misplaced` には現れない。これらは `unreferenced`・`duplicate` (§6、L6 §3 の範囲外) と、段階 3 の切り替えで扱う。§8 段階 1 の「§2 の矛盾は既知の移行対象として報告する」は、段階 1 の `misplaced` では満たさない。
+
+**`suggestedPaths` の導き方**
+
+- `unplaced` のときだけ導く。`placed` と `outside-governed` では空である。
+- governed root ごとに、候補の置き場 (表の subtree の行から選んだ dir) を固定で持つ。
+  - `docs/`: `docs/reference/`、`docs/research/` (どちらも正本ではない資料の置き場。置き場の分からない文書を、正本の dir へ誘導しない)
+  - `src/`・`product/`・`dev/`: なし
+- `suggestedPaths` は、候補の置き場のそれぞれに、入力の path の最後の要素 (ファイル名) を連結したものである。重複を除き、バイト列の辞書順に並べる。入力の path と同じものは除く。
+  - 例: `docs/scratch-notes/x.md` → `docs/reference/x.md`、`docs/research/x.md`。
+- `src/`・`product/`・`dev/` で候補が 0 件のとき、deny の文面は「registry にルールを足してから書く」になる (L6 §2 の規則 7)。`src/` の新しい dir は新しい component であり、ファイル名から置き場を推測すると、事実上の component ルールを段階 1 に持ち込むことになるので、推測しない。
+- **不変条件**: `suggestedPaths` のどの path も、同じ registry で `placed` に判定される (registry の単体テストで確かめる)。
+
+**AC-083 (a)(b) の Green の基準**
+
+1. **guard (a)**: 実 registry (`resolvePlacementRegistry()` が本節の registry を返す) で、`.claude/hooks/work-guard.ts` に governed root の中の未登録の新しい path (例: `docs/scratch-notes/x.md`) の Write を渡すと、exit 2 で deny し、deny の文面が `suggestedPaths` を 1 件以上含む (例では `docs/reference/x.md` と `docs/research/x.md`)。同じ実 registry で、既存のディレクトリの下の新しい file (例: `src/placement/new.ts`)、governed root の外の新しい file (例: `skills/new.md`)、既存の file は通る。
+2. **doctor (b)**: 実 repo の `file-placement` の check が、`misplaced=<N>` を出し (`registry-unavailable` を出さない)、`ok: true` のままである。表を実装の PR の head で作るので、その head では N = 0 を見込む。N が 1 以上でも失敗にはしない (報告だけ、L6 §3)。その場合は一覧を PR の本文に書く。
+3. **registry の単体**: 排他 (どの path にも当たる行は 0 個か 1 個)、正規形での照合、`suggestedPaths` の不変条件、同じ入力から同じ結果。
+
+**入口の範囲 (scope の判断)**
+
+- **AC-083 (a) は、Claude の hook の入口 (`PreToolUse(Edit|Write|MultiEdit)`) だけで合格とする。** Codex の hook の入口 (§5。deny とメッセージを返せるかの実測が先、CANDIDATE-PLACE-006) と、人が置いた file の pre-commit (tracked な git hook の有効化、Issue #2327) は、(a) の合否の条件に含めず、後続とする。
+- その間、Codex と人が置いた新しい file は guard を通らない。patrol (b) が、commit された後に `misplaced` として報告する。§5 の「暗黙の非対称は作らない」に従い、この非対称をここに明記する。
+
+**後続 (本節の範囲外)**
+
+- **目標の構造への差し替え**: registry を目標の構造 (§3) のルールへ切り替える。切り替えは、2026-12-10 の構造の切り替え (§8 段階 3) と同じ commit の列で行う。旧 governed root (`src/`・`docs/`・`tests/`・`scripts/`) のルールを外すこと (§4.1 の「表に無い path」の 2 つ目の項目)、区分を付けること、`product/`・`dev/` に行を持たせることを含む。L9 の CANDIDATE-PLACE-016 (すべての `to` がちょうど 1 つの行に当たる) は、段階 1 の registry では `to` (`product/`・`dev/` の下) がどの行にも当たらないので、この差し替えの後に実行する。
+- **本番の移動表の生成**: ④-1 で使う本番の移動表は registry から生成する (§4.1 の「凍結した表の一覧」の後の項目)。段階 1 の registry は現状の構造だけを持つので、生成は差し替えの後である。
+- **文書ルールと component ルール**: 0.3.0 の後。
+- **実装の依存**: 移動表の zod schema は PR #2365 (`src/schema/file-placement.ts`、未 merge) が入れ、guard と doctor の配線は draft PR #2361 (`src/placement/placement-registry.ts` の `resolvePlacementRegistry()`、現在は `undefined` を返す) が入れる。本節の表は、registry を 1 つに保つため (§9 判断 3)、同じ `src/schema/file-placement.ts` に置き、`resolvePlacementRegistry()` の本体だけを本節の registry に差し替える。
+
 ## §5 書き込み時の guard
 
 - `PreToolUse(Edit|Write|MultiEdit)` の既存 hook (`.claude/hooks/work-guard.ts`) を拡張する。
@@ -395,3 +475,8 @@ advisor: `claude-fable-5` (design、2026-10-07)。前提は repo で実測した
    - path だけを動かすと、`executed_at_layer` が file 名の層と食い違い、doctor の `test-design-naming` が新しい違反を出す (`src/lint/test-design-naming.ts:87` の照合。実行はしていない)。そのため、「同じ切り替え」を commit の列 (前処理 → 移動 → 中身の振り直し) と定め、移動の commit でだけ、この検査の新しい違反を表から導ける範囲に限って許す。
    - digest は git blob 基準とし、直列化を 1 通りに決める。registry から生成する表の digest を再現できるようにするためである。
    - Issue #2234 の「凍結は #2235 の後」は、④-1 の本番の表の凍結を指すと読む。形式とリハーサルの表は、#2235 を待たずに凍結する。
+8. **(草案、2026-12-07、Issue #2339) 段階 1 の registry は path ルールだけを、現状のディレクトリの粗い prefix の表で持つ (§4.2)。** (advisor: `claude-fable-5-2`、design、2026-12-07。前提は `origin/main` の `89adbb874` で実測した)
+   - 凍結済みの文書のどれも、`classify(path)` の中身を定めていない。L6 `placement-guard.md` §1 は registry の中身を定めないと明記している。§4 の「既存 catalog の import」は、`vmodel-document-catalog.md` に置き場所の列が無く、`src/schema/route-filing.ts` に path が無いので、import しても path ルールは得られない。
+   - 範囲は §8 段階 1 の「ルールは現状の構造で書く」に限る。文書ルールと component ルールは未実装とし、該当する path は path ルールで判定する。
+   - 粒度を粗くするのは、段階 1 の目的が新しい散らかりを止めること (§8 末尾) であり、既存の誤配置は patrol と段階 3 の切り替えが扱うためである。誤った deny を 0 件に近づける。
+   - AC-083 (a) の合否を Claude の hook の入口に限るのは、Codex の hook の能力の実測 (§5) と pre-commit の有効化 (#2327) が別の Issue で未完であり、それを待つと 2026-12-09 の tripwire (#2196) に間に合わないためである。非対称は §4.2 に明記した。
