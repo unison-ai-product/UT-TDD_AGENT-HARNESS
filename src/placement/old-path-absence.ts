@@ -95,7 +95,9 @@ export function checkOldPathsAbsent(input: {
   const absentFailures: AbsentFailure[] = [];
   const referenceFailures: ReferenceFailure[] = [];
   const keep = new Set(input.keepOccurrences.map((k) => JSON.stringify([k.path, k.text])));
-  const scanned = files.filter((f) => !input.excludedPrefixes.some((prefix) => f.startsWith(prefix)));
+  const scanned = files.filter(
+    (f) => !input.excludedPrefixes.some((prefix) => f.startsWith(prefix)),
+  );
 
   for (const move of input.moveTable.moves) {
     const present =

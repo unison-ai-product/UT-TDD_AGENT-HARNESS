@@ -120,7 +120,9 @@ export function checkPostMoveProtectionReady(input: {
       if (!want.has(p)) failures.push({ code: "structure_table_mismatch", prefix: p });
     }
   }
-  const derived = [...new Set([...input.derived.implementation, ...input.derived.protected])].sort();
+  const derived = [
+    ...new Set([...input.derived.implementation, ...input.derived.protected]),
+  ].sort();
   for (const prefix of derived) {
     if (!input.trackedFiles.some((f) => f.startsWith(prefix))) {
       failures.push({ code: "prefix_empty", prefix });
