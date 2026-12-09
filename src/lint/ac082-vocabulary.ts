@@ -1,3 +1,8 @@
+import type { OldVocabAllowedFile } from "./ac082-allowed-files.ts";
+import { OLD_VOCAB_ALLOWED_FILES, validateOldVocabAllowedFiles } from "./ac082-allowed-files.ts";
+
+export { OLD_VOCAB_ALLOWED_FILES, type OldVocabAllowedFile } from "./ac082-allowed-files.ts";
+
 export interface Ac082LayerRegistry {
   layers: { layer: string; name: string; v31_layers: string[] }[];
   retired_layers: { v31_layer: string; name: string }[];
@@ -15,14 +20,6 @@ export interface Ac082VocabularyHit {
   layer?: string;
   term: string;
   kind: "paired" | "standalone";
-}
-
-export interface OldVocabAllowedFile {
-  path: string;
-  reason: string;
-  ownerIssue: number;
-  retirementCondition: string;
-  requiresHeaderNote: boolean;
 }
 
 export type Ac082VocabularyResult =
@@ -103,74 +100,6 @@ export const V31_LAYER_STANDALONE_TERMS: readonly string[] = [
   "デプロイ + 受入",
   "デプロイ+受入",
 ];
-
-export const OLD_VOCAB_ALLOWED_FILES: readonly OldVocabAllowedFile[] = [
-  {
-    path: "dev/docs/governance/candidates/ut-tdd-concept-v4-requirements.md",
-    reason: "#1791 の層番号の旧→新対応表を持つ",
-    ownerIssue: 1791,
-    retirementCondition: "なし (対応表は旧語を持たないと成り立たない)",
-    requiresHeaderNote: false,
-  },
-  {
-    path: "dev/docs/governance/ut-tdd-agent-harness-concept_v3.1.md",
-    reason: "版の付いた v3.1 の構想書。改訂しない",
-    ownerIssue: 2419,
-    retirementCondition: "なし (版の付いた記録)",
-    requiresHeaderNote: true,
-  },
-  {
-    path: "dev/docs/governance/ut-tdd-agent-harness-requirements_v1.2.md",
-    reason:
-      "版の付いた v3.1 期の要件書。層の表・gate の表・テストの種類の表を v3.1 の番号で持つ。v4 の要件は candidates/ut-tdd-concept-v4-requirements.md が持つ (r4、control の決定 2026-12-09、#2196 のコメント 7538630400)",
-    ownerIssue: 1005,
-    retirementCondition:
-      "工程 ⑥ (要件の再整理と凍結。docs/governance/roadmap.json の S06、親 Issue #1005) で本書が置き換わった時点で登録を消す",
-    requiresHeaderNote: true,
-  },
-  {
-    path: "dev/docs/design/harness/L6-function-design/target-placement-registry.md",
-    reason: "目標構造の registry の設計。旧 path と旧番号を移動の元として持つ",
-    ownerIssue: 2412,
-    retirementCondition: "なし",
-    requiresHeaderNote: false,
-  },
-  {
-    path: "dev/docs/test-design/harness/L7-unit/L7-target-placement-registry-test-design.md",
-    reason: "同上の対の L7",
-    ownerIssue: 2412,
-    retirementCondition: "なし",
-    requiresHeaderNote: false,
-  },
-  {
-    path: "dev/docs/design/harness/L6-function-design/old-vocabulary-boundary.md",
-    reason: "本書。旧語を定義する",
-    ownerIssue: 2419,
-    retirementCondition: "なし",
-    requiresHeaderNote: false,
-  },
-  {
-    path: "dev/docs/test-design/harness/L7-unit/L7-old-vocabulary-boundary-test-design.md",
-    reason: "本書の対の L7",
-    ownerIssue: 2419,
-    retirementCondition: "なし",
-    requiresHeaderNote: false,
-  },
-  {
-    path: "dev/docs/design/harness/L6-function-design/vmodel-layer-registry.md",
-    reason: "層の registry の設計。v3.1 の層と retired_layers を定義する",
-    ownerIssue: 2338,
-    retirementCondition: "なし",
-    requiresHeaderNote: false,
-  },
-  {
-    path: "dev/docs/test-design/harness/L7-unit/L7-vmodel-layer-registry-test-design.md",
-    reason: "同上の対の L7",
-    ownerIssue: 2338,
-    retirementCondition: "なし",
-    requiresHeaderNote: false,
-  },
-] as const;
 
 const byteCompare = (a: string, b: string): number =>
   Buffer.compare(Buffer.from(a), Buffer.from(b));
@@ -268,41 +197,6 @@ function inScope(path: string, transitional: readonly string[]): boolean {
     !path.startsWith("docs/governance/candidates/v4-roadmap/migration/") &&
     !transitional.some((prefix) => inPath(path, prefix))
   );
-}
-
-function validateAllowedFiles(rows: readonly OldVocabAllowedFile[]): string[] {
-  const errors: string[] = [];
-  const paths = new Set<string>();
-  for (const [index, row] of rows.entries()) {
-    if (!row || typeof row !== "object") {
-      errors.push(`allowedFiles[${index}] must be a record`);
-      continue;
-    }
-    const { path, reason, ownerIssue, retirementCondition, requiresHeaderNote } = row;
-    if (
-      typeof path !== "string" ||
-      !path ||
-      path.includes("*") ||
-      path.includes("?") ||
-      path.includes("[") ||
-      path.endsWith("/")
-    ) {
-      errors.push(`allowedFiles[${index}].path must be an exact file path`);
-    } else if (paths.has(path)) {
-      errors.push(`duplicate allowed file path: ${path}`);
-    } else {
-      paths.add(path);
-    }
-    if (typeof reason !== "string" || !reason.trim())
-      errors.push(`allowedFiles[${index}].reason must be non-empty`);
-    if (!Number.isInteger(ownerIssue) || ownerIssue <= 0)
-      errors.push(`allowedFiles[${index}].ownerIssue must be a positive integer`);
-    if (typeof retirementCondition !== "string" || !retirementCondition.trim())
-      errors.push(`allowedFiles[${index}].retirementCondition must be non-empty`);
-    if (typeof requiresHeaderNote !== "boolean")
-      errors.push(`allowedFiles[${index}].requiresHeaderNote must be boolean`);
-  }
-  return errors;
 }
 
 function isMigrationEvidence(path: string): boolean {
@@ -465,7 +359,9 @@ export function findOldLayerVocabulary(input: {
     input.vocabulary?.standaloneTerms,
   );
   const allowedFiles = input.allowedFiles ?? OLD_VOCAB_ALLOWED_FILES;
-  const validationErrors = [...v.errors, ...validateAllowedFiles(allowedFiles)].sort(byteCompare);
+  const validationErrors = [...v.errors, ...validateOldVocabAllowedFiles(allowedFiles)].sort(
+    byteCompare,
+  );
   if (validationErrors.length)
     return { ok: false, code: "vocabulary_invalid", detail: validationErrors };
   const transitional = (input.transitional ?? []).map((row) =>
