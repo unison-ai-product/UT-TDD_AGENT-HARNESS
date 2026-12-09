@@ -619,6 +619,7 @@ describe("issue #1002 agent-guard と委譲の境界", () => {
       return { ...base, reviewRevision: canonicalReviewRevision({ ...base, reviewRevision: "" }) };
     };
 
+    // trace: UTV4-AC-022 (d) 自由文/形式の合わない verdict は verdict_identity_mismatch で拒否し receipt を作らない。
     it("U-AGBOUND-036: (e) agent-guard の返り値を verdict.txt に書いても projectReviewVerdict は verdict_identity_mismatch で拒否し、receipt を作らない", () => {
       const custodyRepo = mkdtempSync(join(tmpdir(), "agbound-036e-"));
       try {

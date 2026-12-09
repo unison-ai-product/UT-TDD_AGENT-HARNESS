@@ -158,6 +158,7 @@ function repoState(root: string): string[] {
 }
 
 describe("design-protection contract Red", () => {
+  // trace: UTV4-AC-066 (c) 実装 PR 内の design 変更を拒否する。
   it("U-DPROT-001: implementation PR の design M を拒否する", async () => {
     const result = await check([
       { kind: "modified", path: "src/a.ts" },
@@ -213,6 +214,7 @@ describe("design-protection contract Red", () => {
     expect(result).toMatchObject({ ok: true, classification: "implementation", violations: [] });
   });
 
+  // trace: UTV4-AC-066 (c) 実装 PR 内の test-design 変更を拒否する。
   it("U-DPROT-005: implementation PR の test-design M を拒否する", async () => {
     const result = await check([
       { kind: "modified", path: "src/a.ts" },
@@ -263,6 +265,7 @@ describe("design-protection contract Red", () => {
     );
   });
 
+  // trace: UTV4-AC-066 (c) 契約 PR だけが design 変更を通す (対照)。
   it("U-DPROT-008: contract+Red PR のdesign/test-design/tests変更は通す", async () => {
     const result = await check([
       { kind: "modified", path: "docs/design/harness/x.md" },
