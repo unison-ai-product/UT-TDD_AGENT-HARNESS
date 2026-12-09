@@ -83,6 +83,17 @@ path は `/` 区切りに正規化する。内容は CRLF を LF に直してか
   - merge-base で上限を超えているのに baseline に行が無い文書は、これまでどおり `new-doc-over-limit` で止まる (記録が必須)。
   - merge-base の commit id を解決できない場合は `mergeBaseMeasures` を作れないので、`doc-split-baseline-base-unreadable` で fail-close する (「照合なし」で通さない)。
 
+### 5.1 baseline の縮小追従 (#2284、#2280 D)
+
+縮小は人の判断を要さない (§5 は縮小しか許さない) ので、`doc-split-stale-baseline` の `shrunk` / `within-limit` / `missing-file` を直すためだけの追従 PR を要らなくする (登録簿の棚卸し #2281 で、doc-split 関連の CI 失敗は 2 週間で 26 run)。増加は今までどおり人の判断で、generator は増加を書かない。code-size gate §9.1 と同じ契約で、違いは 1 行が 2 つの値 (`lines` と `responsibilities`) を持つ点だけである。
+
+- **入口**: `ut-tdd doc-split sync`。実測 (§3) と現在の baseline から `shrinkDocSplitBaseline` で新しい baseline を作り、`docs/governance/doc-split-baseline.json` だけに書く。`--dry-run` は書かず、変更の一覧だけを出す。
+- **縮める規則**: baseline の各行を、同じ path の実測 (`measureDoc`) と比べる。(a) 実測の `lines` と `responsibilities` のどちらも baseline より大きくなく、どちらかが小さい (`shrunk`) なら、実測値 (`lines` と `responsibilities` の両方) に直す。(b) 実測が class の上限 (§4.2) の内側に収まった (`within-limit`) なら行を消す。(c) path が走査対象に無い (`missing-file`) なら行を消す。ただし rename の `from` に当たる path の行は触れず、`untouched` に載せる (行の付け替えは人が行う、§5)。`layer-doc` の `responsibilities` (`null`) は `null` のままで、比べない。
+- **増やさない**: `lines` か `responsibilities` のどちらか 1 つでも baseline を超える行 (`exceeds-baseline`) は、もう一方が縮んでいても行ごと書き換えず、その path を `untouched` に載せる (1 つの値の縮小と別の値の増加を 1 行の中で相殺させない)。baseline に無い path は追加しない。baseline に行が無く class の上限を超える新規文書 (`new-doc-over-limit`) の path も `untouched` に載せる。種別を変える rename (`doc-split-class-changed`) の `from` と `to` も `untouched` に載せる。これらは gate の finding として残る。増加の承認は baseline の行を人が編集する PR の review で行い、generator は代行しない。
+- **出力の形**: 1 文書 1 行、path の昇順で、現行ファイルと同じ書式にする (§5。並行 PR の衝突を減らし、`regenerate` と同様に決定的にする)。同じ入力へ 2 回かけても結果は同じで、`sync` の直後の `analyzeDocSplit` は、`untouched` に載った path を除いて `shrunk` / `within-limit` / `missing-file` を 1 件も出さない。`doc-split-baseline-grown` (比較元との差) は縮小だけを書くので `sync` では起きない。`untouched` の path は gate の finding として残る (rename の `from` の行は `missing-file`、その `to` は行が無ければ `new-doc-over-limit` になりうる)。
+- **終了コード**: `untouched` が空なら 0、空でなければ 1 (gate がなお落ちるため)。縮小分は `untouched` があっても書く。
+- **gate の指示**: stale のメッセージ (§6) の末尾に `run: ut-tdd doc-split sync` を付ける。
+
 ## 6. 判定規則と finding
 
 文書ごとに `measureDoc` で測り、class の上限 (§4.2) と baseline を次の順で比べる。finding は `path` と `reason` を持つ。
@@ -125,6 +136,7 @@ path は `/` 区切りに正規化する。内容は CRLF を LF に直してか
 | `loadMergeBaseMeasures` | `(repoRoot: string, paths: readonly string[]) => { kind: "found"; measures: DocSplitBaseline } \| { kind: "unreadable" }` | adapter。`git merge-base HEAD origin/main` の commit id を解決し、baseline の各 path を `git show <merge-base>:<path>` で読んで §3 の測り方で測る (作業木は読まない)。commit id を解決できなければ `unreadable` |
 | `loadRenamedDocs` | `(repoRoot: string) => { kind: "found"; renames: DocRename[] } \| { kind: "unreadable" }` | adapter。merge-base と作業木の `git diff -M --name-status` の R 行から、走査対象に関係する (`from` か `to` が対象 path の) rename を集める |
 | `checkDocSplit` | `(repoRoot: string) => { messages: string[]; ok: boolean }` | adapter の合成。doctor と CLI が共有する |
+| `shrinkDocSplitBaseline` | `(input: DocSplitInput) => { baseline: DocSplitBaseline; changes: ShrinkChange[]; untouched: string[] }` | §5.1 の規則で縮めた baseline、変えた行の記録 (`path`、`shrunk` か `removed`)、触れなかった行の path を返す。純粋。値を増やさない。行を足さない。入力順に依存しない。`previousBaseline` と `mergeBaseMeasures` は読まない。oracle は `CANDIDATE-U-DOCSPLIT-027`〜`030` |
 
 `DocSplitInput` は `{ sources: readonly DocSplitSource[]; baseline: DocSplitBaseline; previousBaseline: DocSplitBaseline | null; mergeBaseMeasures: DocSplitBaseline | null; renames: readonly DocRename[] }` で、各 field の意味は §5・§6 のとおりとする (`docs/governance/coding-rules.md` の `max-source-params` = 引数 3 個の上限に合わせて 1 つの object にまとめる。#1307 で検出)。`DocSplitSource` は `{ path: string; text: string }`、`DocRename` は `{ from: string; to: string }`、`DocSplitBaseline` は `Readonly<Record<string, { lines: number; responsibilities: number | null }>>`。`checkDocSplit` は例外を握りつぶさず、読めない入力は `doc-split-input-unreadable` か `doc-split-baseline-base-unreadable` の finding にして `ok: false` を返す。
 
@@ -134,6 +146,7 @@ path は `/` 区切りに正規化する。内容は CRLF を LF に直してか
 
 - doctor: check 名 `doc-split`、CI の doctor (governance hard gates) で fail-close する。`process-quality` の `checkL6Completion` と同じ `{ messages, ok }` の形で `checkDocSplit` を呼ぶ。
 - PR 前に流す軽い CLI: `ut-tdd doc-split check`。`checkDocSplit` を直接呼び、メッセージを出し、`ok` なら exit 0、そうでなければ exit 1。読み取りだけを行い、harness.db にも `.ut-tdd/` にも書かない。doctor の singleton には入らない (走査は約 120 本の `.md` と `git` 2 回なので数秒以内に終わる)。CI の往復を待たずに、作業中の worktree で分かる。
+- 縮小追従の CLI: `ut-tdd doc-split sync [--dry-run]` (§5.1)。`checkDocSplit` と同じ adapter で入力を作り、`shrinkDocSplitBaseline` の結果を `docs/governance/doc-split-baseline.json` だけに書く。`untouched` が空なら exit 0、空でなければ exit 1。`.ut-tdd/` と harness.db には書かない。
 
 ### 8.2 PR の順序 (設計書保護 gate と両立させる)
 
@@ -188,7 +201,7 @@ path は `/` 区切りに正規化する。内容は CRLF を LF に直してか
 ## 9. 不変条件 (DbC)
 
 - Pre: 入力は走査対象の文書の path と内容の列、baseline、比較元の baseline (`previousBaseline`、無ければ `null`)、rename の列、初回記録のときの merge-base の実測 (`mergeBaseMeasures`、それ以外は `null`)。読み取りだけを行い、ファイルを書かない。
-- Post: `ok` は `doc-split-required` / `doc-split-stale-baseline` / `doc-split-class-changed` / `doc-split-baseline-grown` / `doc-split-initial-baseline-new-entry` / `doc-split-initial-baseline-grown` / `doc-split-baseline-base-unreadable` / `doc-split-input-unreadable` が 0 件のときだけ true。finding は入力の順序に依存せず、一意に並ぶ。同じ入力から必ず同じ出力を返す (純粋性)。
+- Post: `ok` は `doc-split-required` / `doc-split-stale-baseline` / `doc-split-class-changed` / `doc-split-baseline-grown` / `doc-split-initial-baseline-new-entry` / `doc-split-initial-baseline-grown` / `doc-split-baseline-base-unreadable` / `doc-split-input-unreadable` が 0 件のときだけ true。finding は入力の順序に依存せず、一意に並ぶ。同じ入力から必ず同じ出力を返す (純粋性)。`shrinkDocSplitBaseline` の結果は、`untouched` に載らなかった行について、実測と一致するか、行が無いかのどちらかで、baseline の値を増やさず、baseline に行を足さない (§5.1)。
 - Invariant: 値は §3 の定義だけで測り、frontmatter・更新日・git の履歴を推測に使わない (rename の列は adapter が git から得た入力であり、純粋関数は git を読まない)。書式 (見出しの階層、ID のセルの位置) と path (子ディレクトリ、`L7-` の prefix) の変更だけでは測定値と種別が緩まない (§2 / §3)。閾値の変更は設計の改訂であり、baseline の追記では通らない (`doc-split-baseline-grown`)。分割で文書の中身を変えない (§8.4 の手順 3)。
 
 ## 10. 範囲外
