@@ -182,5 +182,14 @@ export function analyzeAc082Commit(
       };
     }
   }
-  return { ...analyzeAc082({ trackedFiles }), oldVocabulary, commit, binarySkippedPaths };
+  const scan = analyzeAc082({ trackedFiles, legacyTerms: [] });
+  if (!oldVocabulary.ok) {
+    scan.findings.push({ code: "ac082.vocabulary_invalid" });
+  } else if (oldVocabulary.violations.length > 0) {
+    scan.findings.push({
+      code: "ac082.legacy_references",
+      actual: oldVocabulary.violations.length,
+    });
+  }
+  return { ...scan, oldVocabulary, commit, binarySkippedPaths };
 }
