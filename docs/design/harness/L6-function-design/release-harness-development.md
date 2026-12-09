@@ -10,7 +10,7 @@ next_pair_freeze: L7
 issue: 2066
 ---
 
-> **L6 contract marker**: 本書は (1) このリポジトリの開発で、hook・gate・guard の判定を `.ut-tdd/` の下のリリース harness だけで行う契約 (UTV4-FR-071 / UTV4-AC-084) と、(2) CI で版上げの起点の下限 (canary.14。当初は canary.10 で、PO 決定 2026-12-07 で上げた。§5.4) から現行へ in-place に版上げできることを確かめる job の契約を定める (未実装の目標契約)。対応 oracle は対の L7 の `CANDIDATE-U-RELDEV-001`〜`006` と `CANDIDATE-U-CIUPG-001`〜`008`。共有の `function-spec.md` と L7 unit-test index への登録は、本書の凍結後に別 PR で行う。L12 の `AT-CANARY-UPGRADE-*` は別 worker が改訂中のため、本書は参照するだけで改訂しない。
+> **L6 contract marker**: 本書は (1) このリポジトリの開発で、hook・gate・guard の判定を `.ut-tdd/` の下のリリース harness だけで行う契約 (UTV4-FR-071 / UTV4-AC-084) と、(2) CI で版上げの起点の下限 (canary.14。当初は canary.10 で、PO 決定 2026-12-07 で上げた。§5.4) から現行へ in-place に版上げできることを確かめる job の契約を定める (未実装の目標契約)。対応 oracle は対の L7 の `CANDIDATE-U-RELDEV-001`〜`006` と `CANDIDATE-U-CIUPG-001`〜`009` (`009` は §5.3 の PR の文書だけの変更での省略、#2321)。共有の `function-spec.md` と L7 unit-test index への登録は、本書の凍結後に別 PR で行う。L12 の `AT-CANARY-UPGRADE-*` は別 worker が改訂中のため、本書は参照するだけで改訂しない。
 
 # release harness による開発と CI の in-place 版上げ — 関数設計 (issue #2066)
 
@@ -120,6 +120,11 @@ canary.12 の出口は、v4-roadmap README の canary 表 (正本) のとおり�
 
 - 別 workflow、Linux (`ubuntu-latest`) と Windows (`windows-latest`) の両方 (in-place の置き換えは file lock・path・`.mjs` launcher まわりが Windows で壊れやすく、実 consumer が Windows であるため)。
 - trigger は pull_request、main への push、`workflow_dispatch`。入力を全て固定しているので日次は不要。path filter は付けない (required check にしたとき pending のまま固まるため)。
+- **PR の文書だけの変更では版上げを省く (#2321、2026-12-08)**。org の同時実行枠 (20) が飽和し、文書だけの PR も Windows の runner を 1 つ占めて待ちを伸ばしているため、pull_request に限り、変更 path が全て「Pack の組み立てに入らない文書」のとき `release-upgrade` job を起動しない。
+  - 省ける path (allowlist、SSoT は `src/shared/change-lane.ts` の `RELEASE_UPGRADE_SKIP_PREFIXES`): `docs/design/harness/`・`docs/test-design/`・`docs/plans/`・`docs/handover/`・`docs/archive/` の `*.md` だけ。これは `src/setup/distribution.ts` の `CLEAN_DENY_PREFIXES` (Pack へ出荷しない path) のうち文書の tree であり、`buildCleanDistributionPlan` が成果物から除外し、`src/setup/pack-build-inputs.ts` の build input にも入らない。`docs/reference/`・`docs/process/`・`docs/skills/`・`docs/templates/`・`docs/governance/`、root の `README.md`・`CHANGELOG.md` は Pack の成果物または build input なので含めない。allowlist の各 prefix が出荷集合と build input の外にあることを `CANDIDATE-U-CIUPG-009` が検査し、どちらかが変わって重なったら Red になる。
+  - 判定は同じ workflow の前段 job `release-upgrade-scope` (`ubuntu-latest`、依存の install なし) が PR の base と head の git diff から行い、出力 `run` を `true` / `false` にする。変更 0 件、diff を解けない、allowlist 外の path が 1 件でもある、pull_request 以外の event (main push・`workflow_dispatch`) は全て `true` (fail-close)。
+  - `release-upgrade` job は `needs: release-upgrade-scope` と `if: needs.release-upgrade-scope.outputs.run == 'true'` だけを持つ。path filter (`paths` / `paths-ignore`) は引き続き使わない。job の `if` による skip は check を `skipped` (成功扱い) で完了させるため、将来 required にしても pending で固まらない。前段 job が失敗した場合は `release-upgrade` も起動せず、run は失敗として見える。
+  - canary.12 の出口の証跡 (main push の run) と `workflow_dispatch` には影響しない。`harness-check.yml` と集約 gate は変えない (`ci-unit-selection-design-lane.md` §5 の凍結の対象外)。
 - canary.12 の出口の証跡は、release 対象 commit に対する main push の run とする。
 
 **現行の asset の組み立て (CI 検証専用、2026-12-04)**
