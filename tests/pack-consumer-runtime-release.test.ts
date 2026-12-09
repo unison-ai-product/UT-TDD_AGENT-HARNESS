@@ -17,12 +17,11 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, isAbsolute, join, resolve } from "node:path";
+import { dirname, isAbsolute, join } from "node:path";
 import { stringify } from "yaml";
 import {
   assertProducerPathsOutsideHome,
   type ConsumerRuntimeReleaseProducerError,
-  collectDistributionCandidatePaths,
   packageConsumerRuntimeRelease,
   resolveConsumerRuntimeReleaseSourceBinding,
 } from "../src/cli/distribution.ts";
@@ -46,7 +45,6 @@ import {
 } from "../src/setup/consumer-runtime-release.ts";
 import * as setupApi from "../src/setup/index.ts";
 import {
-  AUTHORING_TEMPLATE_ARTIFACT_PATHS,
   buildCleanDistributionPlan,
   cleanDistributionSourcePath,
   digestConsumerRuntimeBytes,
@@ -60,7 +58,6 @@ import {
 } from "../src/setup/release-artifact-resolver.ts";
 import { materializeReleaseArtifacts } from "../src/setup/release-materializer.ts";
 import { describe, expect, heavyAfterAll, heavyBeforeAll, it } from "./support/hook-bounds.ts";
-import { copyPackBuildInputs, copyPackFiles } from "./support/pack-build-input-fixture.ts";
 import {
   assertConsumerWorkflowExcluded,
   assertInstalledConsumerWorkflow,
@@ -68,8 +65,12 @@ import {
   assertSourceWorkflowExcluded,
   expectBytesNotToContain,
   readTarEntries,
-  seedPackWorkflow,
 } from "./support/pack-consumer-workflow-oracles.ts";
+import {
+  commitFixtureArtifact,
+  createProducerFixture,
+  type ProducerFixture,
+} from "./support/pack-producer-fixture.ts";
 import {
   checksumLine,
   consumerActivePointer,
@@ -198,16 +199,6 @@ function releaseManifestForFixture(artifactSourceCommit: string): Record<string,
   };
 }
 
-function commitFixtureArtifact(root: string): void {
-  mkdirSync(join(root, "src"), { recursive: true });
-  writeFileSync(join(root, "src", "artifact.ts"), "export const fixture = true;\n", "utf8");
-  fixtureGit(root, ["init", "--quiet"]);
-  fixtureGit(root, ["config", "user.email", "test@example.invalid"]);
-  fixtureGit(root, ["config", "user.name", "UT test"]);
-  fixtureGit(root, ["add", "--", "."]);
-  fixtureGit(root, ["commit", "--quiet", "-m", "fixture artifact"]);
-}
-
 function createReleaseBindingFixture(
   variant: "normal" | "tag-at-c1" | "side-branch" | "second-parent" | "src-mutation" | "schema",
 ): { root: string; tag: string; c1: string; c2: string | null; side?: string } {
@@ -273,125 +264,6 @@ function createReleaseBindingFixture(
   const c2 = fixtureGit(root, ["rev-parse", "HEAD"]);
   fixtureGit(root, ["tag", tag]);
   return { root, tag, c1, c2 };
-}
-
-interface ProducerFixture {
-  root: string;
-  tag: string;
-  c1: string;
-}
-
-async function createProducerFixture(
-  fullInventory = true,
-  tag = "v0.2.0-canary.2",
-  includeReleaseManifest = true,
-  includePackWorkflow = false,
-): Promise<ProducerFixture> {
-  const root = mkdtempSync(join(tmpdir(), "ut-tdd-packrt-producer-"));
-  const repositoryRoot = resolve(process.cwd());
-  const sourcePaths = collectDistributionCandidatePaths(repositoryRoot);
-  const artifactPaths = [
-    "README.md",
-    "LICENSE",
-    "NOTICE",
-    "package.json",
-    ".node-version",
-    "src/cli.ts",
-    "src/setup/index.ts",
-    ...["oracle-test-trace-baseline", "bun-debt-allowlist"].map((n) => `docs/governance/${n}.json`),
-    "docs/templates/adapter/AGENTS.md",
-    "docs/templates/adapter/CLAUDE.md",
-    "docs/templates/adapter/.codex/config.toml",
-    "docs/templates/adapter/.codex/hooks.json",
-    "docs/templates/adapter/.claude/CLAUDE.md",
-    "docs/templates/adapter/.claude/settings.json",
-    "docs/templates/adapter/.claude/commands/build.md",
-    "docs/templates/adapter/.claude/commands/code-simplify.md",
-    "docs/templates/adapter/.claude/commands/sdd-plan.md",
-    "docs/templates/adapter/.claude/commands/sdd-review.md",
-    "docs/templates/adapter/.claude/commands/ship.md",
-    "docs/templates/adapter/.claude/commands/spec.md",
-    "docs/templates/adapter/.claude/commands/test.md",
-    "docs/templates/adapter/.claude/commands/ut-tdd-status.md",
-    "docs/templates/adapter/.claude/commands/ut-tdd-test.md",
-    ...AUTHORING_TEMPLATE_ARTIFACT_PATHS,
-  ];
-  copyPackFiles(repositoryRoot, root, artifactPaths, sourcePaths);
-  copyPackBuildInputs(repositoryRoot, root, sourcePaths);
-  if (includePackWorkflow) seedPackWorkflow(root);
-  rmSync(join(root, ".github", "workflows", "harness-check.yml"), { force: true });
-  commitFixtureArtifact(root);
-  const fixturePlan = buildCleanDistributionPlan({
-    paths: collectDistributionCandidatePaths(root),
-    sourceTag: "fixture",
-  });
-  if (!fixturePlan.ok)
-    throw new Error(`producer fixture clean plan failed: ${fixturePlan.missingRequired.join(",")}`);
-  const c1 = fixtureGit(root, ["rev-parse", "HEAD"]);
-  if (!includeReleaseManifest) return { root, tag, c1 };
-  const resolved = await resolveReleaseArtifacts(
-    {
-      repository: root,
-      release: {
-        releaseId: "fixture-release",
-        materializerVersion: "1",
-        artifactSourceCommit: c1,
-        artifactSetDigest: `sha256:${"0".repeat(64)}`,
-      },
-    },
-    { git: createLocalGitObjectReader(), materialize: materializeReleaseArtifacts },
-  );
-  if (!resolved.ok)
-    throw new Error(`producer fixture artifact resolution failed: ${resolved.error}`);
-  const artifactEntry = resolved.entries.find((entry) => entry.path === "src/artifact.ts");
-  if (!artifactEntry) throw new Error("producer fixture artifact entry is missing");
-  const publicationArtifacts = fullInventory
-    ? resolved.entries.map((item) => {
-        if (item.mode !== "100644" && item.mode !== "100755")
-          throw new Error("publication fixture mode is not supported");
-        return {
-          sourcePath: cleanDistributionSourcePath(item.path, sourcePaths),
-          destinationPath: item.path,
-          mode: item.mode,
-          size: item.content.length,
-          contentDigest: digestConsumerRuntimeBytes(item.content),
-        };
-      })
-    : [
-        {
-          sourcePath: "src/artifact.ts",
-          destinationPath: artifactEntry.path,
-          mode: "100644" as const,
-          size: artifactEntry.content.length,
-          contentDigest: digestConsumerRuntimeBytes(artifactEntry.content),
-        },
-      ];
-  const publicationBase = {
-    materializerVersion: "1",
-    artifactSourceCommit: c1,
-    artifactSetDigest: resolved.digest,
-    artifactInventoryDigest: deriveArtifactInventoryDigest(publicationArtifacts),
-    releaseAssetInventoryDigest: `sha256:${"c".repeat(64)}`,
-    artifacts: publicationArtifacts,
-  };
-  const releaseId = deriveReleaseId("1", c1, resolved.digest);
-  const manifest = {
-    schema_version: "v2" as const,
-    releases: {
-      [releaseId]: {
-        ...publicationBase,
-        releaseRecordDigest: deriveReleaseRecordDigest(publicationBase),
-      },
-    },
-    channels: { canary: releaseId, stable: releaseId },
-    channelOrder: ["canary", "stable"],
-  };
-  mkdirSync(join(root, "release"), { recursive: true });
-  writeFileSync(join(root, "release", "manifest.yaml"), stringify(manifest), "utf8");
-  fixtureGit(root, ["add", "--", "release/manifest.yaml"]);
-  fixtureGit(root, ["commit", "--quiet", "-m", "release manifest"]);
-  fixtureGit(root, ["tag", tag]);
-  return { root, tag, c1 };
 }
 
 async function createPackrt013Fixture(): Promise<ProducerFixture> {
@@ -470,7 +342,10 @@ async function createPackrt013Fixture(): Promise<ProducerFixture> {
   return fixture;
 }
 
-async function createPackrt012Fixture(schemaVersion: "v1" | "v2" = "v2"): Promise<{
+async function createPackrt012Fixture(
+  schemaVersion: "v1" | "v2" = "v2",
+  packageVersion = "0.2.0-canary.2",
+): Promise<{
   root: string;
   c0: string;
   c1: string;
@@ -480,7 +355,8 @@ async function createPackrt012Fixture(schemaVersion: "v1" | "v2" = "v2"): Promis
   stableReleaseId: string;
   artifactCount: number;
 }> {
-  const base = await createProducerFixture(true, "v0.2.0-canary.2", false);
+  // #2272: the artifact source package.json version must equal the tag it is packaged for.
+  const base = await createProducerFixture(true, `v${packageVersion}`, false);
   const root = base.root;
   try {
     mkdirSync(join(root, "release"), { recursive: true });
@@ -501,14 +377,14 @@ async function createPackrt012Fixture(schemaVersion: "v1" | "v2" = "v2"): Promis
             releaseId: "fixture-release",
             materializerVersion: "1",
             artifactSourceCommit: revision,
-            artifactSetDigest: "sha256:" + "0".repeat(64),
+            artifactSetDigest: `sha256:${"0".repeat(64)}`,
           },
         },
         resolver,
       );
     const [c0Resolved, c1Resolved] = await Promise.all([resolveAt(c0), resolveAt(c1)]);
-    if (!c0Resolved.ok) throw new Error("C0 artifact resolution failed: " + c0Resolved.error);
-    if (!c1Resolved.ok) throw new Error("C1 artifact resolution failed: " + c1Resolved.error);
+    if (!c0Resolved.ok) throw new Error(`C0 artifact resolution failed: ${c0Resolved.error}`);
+    if (!c1Resolved.ok) throw new Error(`C1 artifact resolution failed: ${c1Resolved.error}`);
     if (c0Resolved.digest !== c1Resolved.digest)
       throw new Error("release-only C1 change unexpectedly changed the artifact set");
     if (c1Resolved.entries.some((entry) => entry.path === "release/fixture-notes.txt"))
@@ -536,7 +412,7 @@ async function createPackrt012Fixture(schemaVersion: "v1" | "v2" = "v2"): Promis
       const publicationBase = {
         ...baseRecord,
         artifactInventoryDigest: deriveArtifactInventoryDigest(publicationArtifacts),
-        releaseAssetInventoryDigest: "sha256:" + "c".repeat(64),
+        releaseAssetInventoryDigest: `sha256:${"c".repeat(64)}`,
         artifacts: publicationArtifacts,
       };
       return {
@@ -689,8 +565,15 @@ describe("Pack consumer runtime release producer contract", () => {
       { tagIndex: 2, channel: "stable", source: "stable" },
       { tagIndex: 3, channel: "stable", source: "stable" },
     ] as const)("binds tag case $tagIndex to its channel and release", async (testCase) => {
-      const sharedFixture = fixture;
-      if (!sharedFixture) throw new Error("shared v2 fixture was not initialized");
+      const baseFixture = fixture;
+      if (!baseFixture) throw new Error("shared v2 fixture was not initialized");
+      // #2272: the stable tags share one stable source commit, whose package.json version can
+      // match only one tag. Each stable tag therefore gets its own v2 fixture whose version is that
+      // tag's version; the canary case keeps the shared fixture (canary.2 matches its tag).
+      const sharedFixture =
+        testCase.tagIndex === 0
+          ? baseFixture
+          : await createPackrt012Fixture("v2", baseFixture.tags[testCase.tagIndex].slice(1));
       expect(sharedFixture.canaryReleaseId).not.toBe(sharedFixture.stableReleaseId);
       const expected = {
         tag: sharedFixture.tags[testCase.tagIndex],
@@ -745,6 +628,8 @@ describe("Pack consumer runtime release producer contract", () => {
         ).toBe(true);
       } finally {
         rmSync(outDir, { recursive: true, force: true });
+        if (sharedFixture !== baseFixture)
+          rmSync(sharedFixture.root, { recursive: true, force: true });
       }
     });
 
