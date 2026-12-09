@@ -5,7 +5,7 @@ executed_at_layer: L7
 artifact_type: test_design
 pair_artifact: docs/design/harness/L6-function-design/restructure-tree-hash-verification.md
 status: confirmed
-updated: 2026-12-07
+updated: 2026-12-09
 issue: 2238
 ---
 
@@ -13,7 +13,7 @@ issue: 2238
 
 状態: candidate。実装済み・Green・confirmed oracle とは扱わない。候補番号の昇格は契約の freeze 後の実装で行う。
 
-改訂履歴: 2026-12-07 初版 (草案)。対の L6 の初版と同時に置く。理由は L6 の改訂履歴と同じ (PO 決定 C'、工程 ④ の凍結の入口条件)。
+改訂履歴: 2026-12-07 初版 (草案)。対の L6 の初版と同時に置く。理由は L6 の改訂履歴と同じ (PO 決定 C'、工程 ④ の凍結の入口条件)。2026-12-09 L6 §4.1 (gate の有効 tree への追従、PR #2466 の後続) の oracle として §4.1 に CANDIDATE-U-RTREEHASH-050〜059 を追加。既存の 001〜049 は変更しない。
 
 対になる設計文書は `docs/design/harness/L6-function-design/restructure-tree-hash-verification.md` (§2 入力、§3 tree の定義と算出、§4 再生成の手順、§5 決定性、§6 失敗と不一致の見せ方、§7 一致の主張の範囲、§8 記録)。移動表の検証の規則 (RP §4.1 規則 1〜7) は `L9-repository-placement-test-design.md` の CANDIDATE-PLACE-012 が、codemod の走査・書き換え・独立した参照検査は `L7-restructure-codemod-test-design.md` が持ち、本書では繰り返さない。
 
@@ -65,6 +65,23 @@ issue: 2238
 | CANDIDATE-U-RTREEHASH-026 (値の置き場) | 絶対 path、hostname、時刻、一時 directory の名前、codemod が作った commit の SHA が、`result` 文書と環境の証跡に含まれるかを grep する。`result` に `os`・`git`・`node`・`autocrlf`・`status_porcelain_empty` の key があるかも調べる | どれも含まれない。`os`・`git`・`node`・`autocrlf`・`status_porcelain_empty` は `environments` の entry にだけある。別の一時 directory の 2 回の `result` が bytes で一致する |
 | CANDIDATE-U-RTREEHASH-027 (commit の SHA を比べない) | 同じ tree で、author・日時・commit message の違う 2 つの exact head | どちらも一致 (exit 0) |
 | CANDIDATE-U-RTREEHASH-028 (列挙の順序) | `LC_ALL` を変え、path の並びが locale で変わる名前 (大文字と小文字、非 ASCII) を含む fixture を実行する | 期待 tree の SHA と報告の並びが変わらない (path の bytes の昇順) |
+
+## 4.1 有効 tree への追従 (L6 §4.1)
+
+fixture は、`T0` の後に `B` で記帳の path 3 つ (RP の L4 文書、`design-protection-restructure-move.md`、`design-protection.ts`) の blob だけが変わった小さな repo とする。gate の入口は、テスト側が gate の module から直接呼んだ値を期待値の 1 つに使い、検証器の期待 tree の組み立てには使わない。
+
+| Oracle ID | 刺激 | 期待結果 (観測可能) |
+|---|---|---|
+| CANDIDATE-U-RTREEHASH-050 (gate と同じ `TE`) | `trusted_base` を渡して検証器を実行し、同じ入力で gate の入口を直接呼ぶ。対照として `trusted_base` を渡さない実行も行う | 検証器の `expected_tree` が gate の `TE` と一致する。対照の `expected_tree` は記帳の path の差のぶん違う (重ね合わせが効いている)。`effective_tree` は gate が作った `T0'` の oid と一致する |
+| CANDIDATE-U-RTREEHASH-051 (入口は 1 つ) | (i) 検証器が gate の入口を呼ぶ回数を数える。(ii) 検証器の module に、記帳の path の選定・`T0'` の tree の書き込み・port への `effectiveTree` の受け渡しを自前で書く変異を入れる。(iii) 人が使う入口に `effectiveTree` の oid を渡す | (i) 1 回。(ii) 050 の対の確認 (呼び出し回数 1 と、検証器の module が tree object を書かないこと) が失敗し、変異が検出される。(iii) `input_missing` で exit 2 |
+| CANDIDATE-U-RTREEHASH-052 (記帳でない path の重ね合わせ) | (i) 重ねる要求に記帳の path でない path を 1 つ足す。(ii) 記帳の path の 1 つを `B` で削除する、別 mode にする、rename にする。(iii) 対照: 記帳でない path が `T0` と `B` で違うが要求に含めない | (i)(ii) は `bookkeeping_invalid` で exit 2。codemod を 1 回も起動せず、期待 tree を作らない。(iii) は止めず、その path は `T0` の blob のまま `TE` に入り、`overlaid_paths` に載らない |
+| CANDIDATE-U-RTREEHASH-053 (digest の不一致) | (i) 入力の移動表の sha256 を 1 文字変える。(ii) `B` の tree の表の blob の bytes を変える。(iii) 解決表の sha256 が報告の値と違う入口の stub | すべて `digest_mismatch` で exit 2。期待 tree を作らず、記録に `expected_tree` が入らない |
+| CANDIDATE-U-RTREEHASH-054 (base の不一致) | (i) 表の `base_commit` を入力の `T0` と違う値にする。(ii) `T0` が `B` の祖先でない。(iii) `B` が commit でない、または 40 桁でない。(iv) codemod の commit が `B` と違う | (i) は `table_invalid`、(ii)〜(iv) は `trusted_base_invalid`。どれも exit 2 で、期待 tree を作らない。1 つずつ単独で外した case で、他の 3 つは正しい |
+| CANDIDATE-U-RTREEHASH-055 (checkout が汚れている) | (i) 手順 4 の前に、clean checkout に追跡されない file を 1 つ置く。(ii) 追跡された file の変更を 1 つ足す。(iii) 対照: 汚れの無い checkout | (i)(ii) は `checkout_dirty` で exit 2。期待 tree を作らない。(iii) は進む |
+| CANDIDATE-U-RTREEHASH-056 (`TE` と head の不一致) | exact head を、(i) 重ね合わせ無し (`T0` のまま) の tree から作る。(ii) 記帳の path の blob を `B` と違う bytes にして作る。(iii) 対照: 重ね合わせを入れた期待どおりの head | (i)(ii) は `tree_mismatch` で exit 1。`expected_tree` は gate の `TE` で、不一致の分類は L6 §6 のとおり。(iii) は exit 0 |
+| CANDIDATE-U-RTREEHASH-057 (事後条件) | 入口の stub が、(i) 報告の `effective_tree` を検証器が受け取った有効 tree の oid と違う値で返す。(ii) 報告の `base_commit` を `T0` 以外にする | (i)(ii) は `effective_tree_mismatch` で exit 2。比較に進まず、`match` を記録しない |
+| CANDIDATE-U-RTREEHASH-058 (記録と再現) | `trusted_base` ありの記録を、同じ入力で別の一時 directory に 2 回、可能なら 2 環境で作る。`trusted_base` なしの記録と bytes を比べる | `result.inputs` に `base_commit` (`T0`)、`trusted_base` (`B`)、`effective_tree`、`overlaid_paths`、移動表の sha256 があり、`expected_tree` が `TE` である。`result_sha256` は 2 回・2 環境で一致する。`trusted_base` なしの記録は 3 つの追加 key を持たず、従来と同じ bytes になる |
+| CANDIDATE-U-RTREEHASH-059 (`trusted_base` なしは成功にしない) | `trusted_base` を渡さず、他の条件 (tree の一致、独立した参照検査 1〜7、2 環境、再実行の差分 0) がすべて通る fixture | `verdict` は `partial`。`success` にならない。`trusted_base` を渡した同じ fixture は `success` |
 
 ## 5. 不一致の見せ方 (L6 §6)
 
