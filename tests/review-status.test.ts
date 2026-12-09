@@ -1,4 +1,12 @@
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe } from "vitest";
@@ -154,6 +162,7 @@ function publish(t: RedContext, s: Scenario): Record<string, unknown> {
 // .ut-tdd/review/receipts/ のうち review_status receipt だけを読む (verdict receipt は除く)。
 function readReviewStatusReceipts(root: string): Array<Record<string, unknown>> {
   const dir = join(root, ".ut-tdd", "review", "receipts");
+  if (!existsSync(dir)) return [];
   return readdirSync(dir)
     .sort()
     .map((name) => JSON.parse(readFileSync(join(dir, name), "utf8")) as Record<string, unknown>)
@@ -167,7 +176,7 @@ describe("review status: publishReviewStatus (Red)", () => {
       withScenario({}, (s) => {
         publish(t, s);
         t.expect(s.calls.statuses).toHaveLength(1);
-        const status = s.calls.statuses[0] as Record<string, unknown>;
+        const status = (s.calls.statuses[0] ?? {}) as Record<string, unknown>;
         t.expect(status.sha).toBe(H);
         t.expect(status.context).toBe("ut-tdd/review");
         t.expect(status.state).toBe("success");
