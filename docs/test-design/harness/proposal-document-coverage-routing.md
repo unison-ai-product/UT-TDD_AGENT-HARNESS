@@ -26,14 +26,14 @@ is treated as a finding only and must not remove required documents.
 |---|---|---|
 | G0 | Documentation-only or no product behavior change. | Keep trace/audit evidence. Do not create implementation-only work without a paired design artifact. |
 | G1 | Narrow local behavior with stable contract. | Require L7 unit oracle plus the paired L6 design contract. |
-| G2 | Single artifact family or low-risk UI/data/API change. | Require L7 plus the nearest pair test design, usually L12 acceptance or L8 integration. |
+| G2 | Single artifact family or low-risk UI/data/API change. | Require L7 plus the nearest pair test design, usually L12 acceptance or L9 integration. |
 | G3 | Cross-document feature, UI flow, API/data coupling, or low drive confidence. | Require L7/L8 and acceptance trace. Include cross-artifact trace evidence. |
 | G4 | Security, privacy, NFR, migration, release, operational, or multi-pattern high-risk change. | Require L7/L8/L9 plus L12 or L14 as applicable, with human/risk approval evidence. |
 | G5 | Discovery/research where implementation shape is unknown. | Require research decision evidence before reducing to G1-G4. Unknowns increase coverage rather than decreasing it. |
 
 ## 2. Pattern To Test-Design Mapping
 
-| Coverage pattern | L7 unit | L8 integration | L9 system | L12 acceptance | L14 operational | Notes |
+| Coverage pattern | L7 unit | L9 integration | L10 system | L12 acceptance | L14 operational | Notes |
 |---|---|---|---|---|---|---|
 | `screen-ui` | Component/render contract when behavior exists. | UI state to API/model boundary when present. | Multi-screen workflow and navigation behavior. | Required for user-visible workflow and PO acceptance. | Required only when operational observability or dashboard behavior changes. | Requires L1/L2 screen docs and cross-artifact trace. |
 | `business-flow` | Business rule oracle when local rules exist. | Required when workflow crosses module, state, or adapter boundaries. | Required for end-to-end business process and alternate path behavior. | Required for PO-visible flow acceptance. | Required when the flow changes operator procedure, monitoring, or recovery. | Business flow evidence connects requirements, screen flow, function behavior, and acceptance trace. |

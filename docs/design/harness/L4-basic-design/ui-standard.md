@@ -26,7 +26,7 @@ updated: 2026-06-24
 > 階層の **FE 設計標準**。業界標準 (Nablarch 方式設計/開発標準/設計標準 = `UI標準(画面)` + `UI部品カタログ` +
 > `共通コンポーネント設計標準`、`DB設計標準` と同階層 / IPA 共通フレーム外部設計) を grounding とする
 > ([document-system-map](../../../governance/document-system-map.md) §1b)。再利用 FE 設計標準 (部品/色) は
-> impl **前**に要るため L4 に降ろす。L10 (UX 磨き) は impl **後**に実装済 UI を磨き WCAG 検証する L2 の
+> impl **前**に要るため L4 に降ろす。L11 (UX 検証) は impl **後**に実装済 UI を磨き WCAG 検証する L2 の
 > 右腕ペア (`V_MODEL_PAIRS` L2↔L10) であり、本標準の降下先ではない。
 > (旧 `docs/design/harness/L10-ux/visual-design.md` を本パスへ re-home、d8a5d2c の層誤配置を是正。)
 
@@ -221,7 +221,7 @@ ui-element §2 部品から構成され、table-dumper 描画が無い」を設�
   `DoctorResultTree` severity / `GateResultPanel` gate — × 関連状態を追加対象とする。
 - 環境 = Desktop 固定幅 (`size.layout.minWidth`)・light 固定 (Q30)・日本語固定 (Q31)。
 - **実装は L7 (src/web、PLAN-L7-141)**。本 doc は回帰の **対象と粒度** を定める設計まで。回帰 snapshot の
-  実行・WCAG 実比検証は impl 後 (L10 UX 磨き / a11y script) が担う (本標準は設計目標、実測は L7/L10)。
+  実行・WCAG 実比検証は impl 後 (L11 UX 検証 / a11y script) が担う (本標準は設計目標、実測は L7/L10)。
 
 ## §7 trace + 次工程
 

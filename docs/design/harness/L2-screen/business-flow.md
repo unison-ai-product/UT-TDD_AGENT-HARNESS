@@ -139,6 +139,6 @@ flowchart LR
 
 ## 6. Carry
 
-- L10 UX refinement は、各 business flow が hidden navigation なしで完了できるかを検証する。
+- L11 UX refinement は、各 business flow が hidden navigation なしで完了できるかを検証する。
 - PM-06 は screen-flow docs の隣に business-flow docs を公開し、PO が workflow narrative を review できるようにする。
 - 将来の実装では、daily operation と failure recovery を覆う BF-01、BF-02、BF-03、BF-05 から screenshot evidence を追加する。

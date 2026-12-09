@@ -27,7 +27,7 @@ plan: docs/plans/PLAN-L5-25-resource-kernel-physical-protocol.md
 実装・検証が両検査のcanonical inputとして読むのは本書のD.5/D.6とL8、およびfixture manifestであり、
 `docs/plans/`内の文書を入力またはfallbackとして読んではならない。
 PLAN非依存の対応検査候補oracleは、[L7-resource-kernel-planless-mapping-test-design.md](../../../test-design/harness/L7-resource-kernel-planless-mapping-test-design.md) に置く。
-これは本書D.5/D.6に対する追加のL5↔L7 test-design pairであり、既存のL5↔L8 integration pairを置換しない。
+これは本書D.5/D.6に対する追加のL5↔L7 test-design pairであり、既存のL5↔L9 integration pairを置換しない。
 
 #### 対応検査の凍結受入条件
 

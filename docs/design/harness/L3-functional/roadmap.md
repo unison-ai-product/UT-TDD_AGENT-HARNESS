@@ -73,7 +73,7 @@ L0 企画   ┐                            ┌ L14 運用検証        ┐
 L1 要求   │ Phase 1 (L0-L3)            │ L13 デプロイ後検証   │ Phase 6
 L2 画面   │                            │ L12 デプロイ+受入   │ (L11-L14)
 L3 要件   ┘                            │ L11 総合レビュー+UAT ┘ ← Phase 5/6 共有層
-L4 基本   ┐                            │ L10 UX 磨き         ┐
+L4 基本   ┐                            │ L11 UX 検証         ┐
 L5 詳細   │ Phase 2 (L4-L6)            │ L9 総合テスト       │ Phase 5
 L6 機能   ┘                            └ L8 結合テスト       ┘ (L8-L11)
               L7 実装  ← Phase 3 (workflow 自動化) / Cycle P4 (L7 DB 統合)
@@ -113,7 +113,7 @@ L6 機能   ┘                            └ L8 結合テスト       ┘ (L8-
 ### Phase 2 — L4〜L6 改善サイクル
 
 - **対象**: L4 基本設計 / L5 詳細設計 / L6 機能設計 (左腕下段)。
-- **検証**: 観点 B (L4⇔L9 総合TD / L5⇔L8 結合TD / L6⇔L7 単体TD の同粒度) + 観点 A。
+- **検証**: 観点 B (L4⇔L10 システムテストTD / L5⇔L9 結合テストTD / L6⇔L7 単体TD の同粒度) + 観点 A。
 - **現状接地**: L4-L6 設計 PLAN は多数 draft、L6 は一部 confirmed (session-log / forced-stop / setup / handover)。L4/L5 テスト設計 doc は欠落 (要起票)。
 
 ### 設計検証サイクルゲート (旧 GATE-A) — L0〜L6 総合検証サイクル
