@@ -32,6 +32,7 @@
   "src/lint/tracked-canonical.ts": {"gitLiterals":1,"offPathSymbols":["binding:node:child_process"]},
   "src/lint/verification-profile.ts": {"gitLiterals":0,"offPathSymbols":["binding:node:child_process","nonliteral:spawnSync:unresolved","nonliteral:spawnSync:unresolved"]},
   "src/memory/service.ts": {"gitLiterals":4,"offPathSymbols":["binding:node:child_process"]},
+  "src/restructure/git-tree.ts": {"gitLiterals":1,"offPathSymbols":["binding:node:child_process"]},
   "src/roadmap/next-inputs.ts": {"gitLiterals":0,"offPathSymbols":["binding:node:child_process","nonliteral:spawnSync:unresolved"]},
   "src/runtime/adapter.ts": {"gitLiterals":0,"offPathSymbols":["binding:node:child_process","nonliteral:spawnSync:unresolved"]},
   "src/runtime/node-bootstrap.ts": {"gitLiterals":4,"offPathSymbols":["binding:node:child_process","nonliteral:execFileSync:unresolved","nonliteral:execFileSync:unresolved"]},
