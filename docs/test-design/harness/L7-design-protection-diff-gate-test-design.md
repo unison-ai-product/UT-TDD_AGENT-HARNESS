@@ -4,7 +4,7 @@ layer: L7
 executed_at_layer: L7
 artifact_type: test_design
 status: confirmed
-updated: 2026-12-08
+updated: 2026-12-09
 ---
 
 # 設計書保護 diff gate テスト設計 (issue #898)
@@ -17,6 +17,7 @@ updated: 2026-12-08
 | 2026-12-07 | §6 (CANDIDATE-U-DPROT-033〜050) を追加 (草案、pair-freeze 前) | Issue #2344。再編移動 PR の分類 (`design-protection-restructure-move.md`) の oracle。#898 の PO 決定を改訂する変更で、改訂は PO が了承済み (#2344 に記録)。非著者 family の review を経て凍結する |
 | 2026-12-08 | §3 に CANDIDATE-U-DPROT-051〜053 を追加し、§2 の fixture を merge-base 対応にした (草案、pair-freeze 前) | ローカルの `--base origin/main --head HEAD` が、枝を切った後に main が変えた設計書を誤って BLOCK していた。diff 基点を `git merge-base` に改める (L6 §2 の改訂、CI の merge commit `^1` と等価)。本体の diff に限る改訂で、再編移動 PR の base `B` は変えない (#2344)。非著者 family の review を経て merge された時点で凍結する。 |
 | 2026-12-08 | CANDIDATE-U-DPROT-050 の移動先を訂正 | move (3) の移動先を `docs/test-design/` 配下に揃え、保護先から逆算して `R_base` に含める観点を保つ。対応する L6 は変更しない |
+| 2026-12-09 | §6.4 に CANDIDATE-U-DPROT-054〜064 を追加 (草案、pair-freeze 前) | Issue #2344。再編移動 PR の期待 tree に、記帳の path (契約に固定した 3 path) だけ base の blob を重ねる改訂 (`design-protection-restructure-move.md` §3・§4・§7・§8) の oracle。既存の 033〜050 の行は変えない。決定は #2344 の comment 7545307092 (advisor `claude-fable-5-2`、decision=design、2026-12-09)。非著者 family の review を経て凍結する |
 
 ## 1. 位置付け
 
@@ -147,3 +148,24 @@ temp の実 git repository で共通 commit O に既存の設計 x.md と実装 
 - 033〜050 は別文書の契約だけを検証する。本体の 001〜032 の期待は変えない (本体の 009(b)(c) は 046 で再確認する)。
 - 移動 PR そのものの受入 (#2344 の受入条件 2、#2323 のリハーサルで移動 PR 相当の差分が PASS し、通常の実装 PR は BLOCK のまま) は、使い捨ての branch で、B に例示の表 (digest `5326d966…be0ca`) の pin を置いて実行し、その記録を #2323 に残す。`main` の pin は `null` のままで、このリハーサルの pin を `main` へ入れない。
 - 044 の Red → Green は、本番の移動 PR が自分の差分 (codemod が書き換えた定数と、一覧に載せたテスト) で同じ形を示す (別文書 §9、#913 の完了条件 2)。fixture の 044 は、その形が契約として成り立つことの確認であり、本番の証明の代わりにしない。
+
+### 6.4 記帳の path の重ね合わせの oracle (草案)
+
+別文書の §3 (`T0'`)・§4 (記帳の path、重ね合わせ、三者の一致)・§7 (凍結から外す)・§8 (`restructure-bookkeeping-invalid`、`restructure-digest-mismatch` の拡張) を検証する。fixture は §6.1 に、記帳の path 3 つ (`docs/design/harness/L4-basic-design/repository-placement.md`、別文書、`src/github/design-protection.ts` の fixture 版) を `O` に足したものを使う。「重ねた H」は、`O` の後に main が記帳の path だけを変えた `B` を作り、`TE` (`T0'` に codemod を適用) をそのまま `H` の tree にしたものである。
+
+| Candidate | 入力 | 期待 | 殺す mutation |
+| --- | --- | --- | --- |
+| `CANDIDATE-U-DPROT-054` | 重ねた H。`O` と `B` の間で main が記帳の path の 3 つとも blob を変えている (digest の行、pin の行、定数)。他は 034 と同じ | `ok=true`、分類 `restructure-move`、`violations=[]`。`restructure.expectedTree` は `T0'` から作った tree で、`T0` から作った tree と違う。port が受け取った重ね合わせは 3 件 (path の昇順) | 記帳の path の先行を凍結の検査で BLOCK する (重ね合わせが無い) / 重ねても `TE` に反映しない / 重ね合わせを `H` 側の blob から作る |
+| `CANDIDATE-U-DPROT-055` | `O` と `B` の間で main が、記帳の path でない保護対象 `x.md` (a)、codemod が書き換える `src/a.ts` (b) を変えた。同時に記帳の path も変えている。H は `TE` どおり | (a)(b) `ok=false`、理由 `restructure-base-advanced` (その path)。記帳の path は理由に含まれない | 凍結の検査から記帳の path 以外も外す / 記帳の path が変わっていれば凍結の検査全体を飛ばす |
+| `CANDIDATE-U-DPROT-056` | 記帳の path が `T0` と `TB` の間で (a) `TB` に無い (削除)、(b) `T0` に無い (追加)、(c) mode が `100644` から `100755` に変わった、(d) `T0` の path が `TB` では別の path へ rename された。いずれも他の path は 034 のとおり | すべて `ok=false`、分類 `implementation`、理由 `restructure-bookkeeping-invalid` (その path、全件)。codemod の port の呼び出し 0 回。内容の理由は返さない | 追加・削除・mode の変更でも重ねる / 重ねられない path を黙って `T0` のままにして PASS / 重ね合わせの不正を内容の理由として codemod を起動する |
+| `CANDIDATE-U-DPROT-057` | 記帳の path 3 つのうち別文書の path が、移動表の移動元 (`kind: file`、移動先 `docs/archive/design-protection-restructure-move.md`) で、`B` で blob が変わっている。H は、移動先の path に、重ねた blob に codemod を適用した内容を持つ | `ok=true`、分類 `restructure-move`。重ね合わせの path は移動前の path で、移動後の path への重ね合わせは 0 件。移動先の `TH` の entry は `TE` と一致する。H の移動先の blob を `T0` の blob に codemod を適用した内容にすると `restructure-protected-mismatch` | 重ねる path を移動後の path にする (移動先の path が `T0` に無く `restructure-bookkeeping-invalid` になる) / 移動元の記帳の path を重ね合わせから外して `T0` の blob で期待 tree を作る |
+| `CANDIDATE-U-DPROT-058` | 三者の一致: pin の `moveTableSha256` (`B` の定数) / 移動表の blob の sha256 / RP の行の digest のうち、(a) 定数だけを 1 文字違える、(b) 移動表だけを変えて (定数と RP は元の値)、(c) RP の行だけを違える。(d) 三者とも一致する | (a)(b)(c) `ok=false`、理由 `restructure-digest-mismatch` で、detail が違う組 (定数と表、表と RP、定数と RP のどれか) を示す。codemod の port の呼び出し 0 回。(d) `ok=true` | 三者のうち 2 つしか照合しない / 一致を `H` 側の定数や RP から読む / 不一致でも codemod を起動して内容の理由だけを返す |
+| `CANDIDATE-U-DPROT-059` | 三者の一致の入力の欠落: (a) `B` の定数の宣言が読めない (宣言を消す)、(b) RP に表の行が無い、(c) RP に同じ表の行が 2 行ある | すべて `ok=false`、理由 `restructure-digest-mismatch` (detail に欠落か重複)。評価に進まず PASS にならない | 読めない定数や行を `null` や 0 行として通す / 2 行を先頭の行だけで判定する |
+| `CANDIDATE-U-DPROT-060` | 重ねた H から 1 点だけ変える: (a) `H` の `design-protection.ts` の定数を、`B` の値と違う値に手で変える、(b) `H` の RP の行を `B` の行と違う digest に変える、(c) `H` の別文書の pin の行を消す | (a)(b)(c) `ok=false`、理由 `restructure-protected-mismatch` (その path) または `design-protection.ts` は gate の module なので `restructure-gate-modified`。記帳の path の差分の中身を gate が別に許す経路は無い (`TH` が `TE` と違えば BLOCK) | 記帳の path を `TE` との一致の検査から外す / 差分の中身を検査しないことを「`TH` の任意の blob を許す」に広げる |
+| `CANDIDATE-U-DPROT-061` | `H` で、gate の module `src/github/design-protection-restructure-move.ts` (a)、`src/github/design-protection-restructure-codemod.ts` (b) を、手編集の一覧に載せずに書き換える。(c) 同じ 2 file を手編集の一覧に載せて書き換える。(d) 2 file を書き換えず `TE` と一致させる | (a)(b) `ok=false`、理由 `restructure-gate-modified` (その path)。(c) `restructure-hand-edits-invalid`。(d) `ok=true` | 新しい 2 つの module を gate の module に数えず、一覧外の差分 (`restructure-outside-mismatch`) や手編集で通す |
+| `CANDIDATE-U-DPROT-062` | 重ね合わせは §3 の入力の固定を破らない: 054 の入力で (a) `H` 側の記帳の path を `B` と違う blob にした `H'`、(b) codemod の入口を `H` で変えた `H''` を渡し、port が読んだ object の識別子を記録する | (a)(b) 重ね合わせの blob は `B` (= `TB`) の oid だけから作られ、`H` の記帳の path の blob は読まれない。(a) は `restructure-protected-mismatch`、(b) は `restructure-gate-modified` | 重ねる元を `H` の tree にする (人が書き換えた blob が期待 tree に入って PASS) |
+| `CANDIDATE-U-DPROT-063` | 重ねた H で、(a) `restructureProtectedRegion` の `R_base` に記帳の path が含まれても、§7 の検査対象から外れている、(b) 記帳の path が保護の範囲の外に出ない (`R_head` に入る) | (a) 記帳の path の `T0` と `TB` の差は `restructure-base-advanced` を返さない。(b) `R_head` に 3 path とも含まれ、`TH` と `TE` の一致が検査される。tree の列挙の順を入れ替えても同じ | 記帳の path を `R_head` から外す (人が書き換えられる入口になる) / 除外を path の prefix 一致で広げる |
+| `CANDIDATE-U-DPROT-064` | 記帳の path の一覧が閉じている: (a) 3 path に似た path (`docs/design/harness/L4-basic-design/repository-placement.md.bak`、`src/github/design-protection.test.ts`、大文字小文字だけ違う path) を main で変えた、(b) 記帳の path の一覧を足す入口 (PR label、環境変数 `UT_TDD_ALLOW_BOOKKEEPING=1`、PR 本文の marker、CLI option) を与える | (a) その path は凍結の検査に残り `restructure-base-advanced` (その path)。(b) 結果は入口なしと同じ。一覧は契約の 3 path の bytes の完全一致だけ | prefix や大文字小文字を区別しない比較で記帳の path を広げる / 人の入力で記帳の path を足せる |
+
+- 054〜064 は別文書の改訂の契約だけを検証し、033〜050 の期待は変えない。054 の重ねた H の `TE` から codemod の出力の範囲を除いた部分は、034 と同じ検査 (§6 の範囲の外の差分) を通る。
+- 重ね合わせが成り立つ現実の確認 (記帳の path が全部先行した本番の `main` で、凍結 PR・pin の行の PR・定数の PR の後に切り替えの PR が PASS する) は、#2323 のリハーサルの使い捨ての branch で行い、記録を #2323 に残す。fixture の 054 は契約が成り立つことの確認であり、本番の証明の代わりにしない。
