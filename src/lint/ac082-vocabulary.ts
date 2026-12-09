@@ -108,7 +108,11 @@ function asStringList(value: unknown): string[] | undefined {
   return Array.isArray(value) && value.every((v) => typeof v === "string") ? value : undefined;
 }
 
-function vocabulary(registry: Ac082LayerRegistry): {
+function vocabulary(
+  registry: Ac082LayerRegistry,
+  oldTerms: Readonly<Record<string, readonly string[]>> = V31_LAYER_TERMS,
+  standaloneTerms: readonly string[] = V31_LAYER_STANDALONE_TERMS,
+): {
   old: Map<string, string[]>;
   fresh: Map<string, string[]>;
   standalone: string[];
@@ -147,14 +151,14 @@ function vocabulary(registry: Ac082LayerRegistry): {
       if (oldLayer !== row.layer) edges.set(oldLayer, [...(edges.get(oldLayer) ?? []), row.layer]);
     }
   }
-  const keys = Object.keys(V31_LAYER_TERMS);
+  const keys = Object.keys(oldTerms);
   for (const key of [...edges.keys(), ...retired.map((r) => r?.v31_layer)]) {
     if (typeof key !== "string" || !keys.includes(key))
       errors.push(`missing old vocabulary for ${String(key)}`);
   }
   const old = new Map<string, string[]>();
   for (const key of keys) {
-    const terms = V31_LAYER_TERMS[key];
+    const terms = oldTerms[key];
     if (!terms.length) errors.push(`empty old vocabulary for ${key}`);
     const values = [...terms];
     for (const target of edges.get(key) ?? []) values.push(...(fresh.get(target) ?? []));
@@ -162,7 +166,7 @@ function vocabulary(registry: Ac082LayerRegistry): {
     if (values.some((v) => fresh.get(key)?.some((n) => norm(v) === norm(n))))
       errors.push(`old and new vocabulary overlap for ${key}`);
   }
-  const standalone = [...new Set(V31_LAYER_STANDALONE_TERMS)];
+  const standalone = [...new Set(standaloneTerms)];
   for (const term of standalone) {
     if ([...fresh.values()].flat().some((name) => norm(name).includes(norm(term)))) {
       errors.push(`standalone term overlaps v4 vocabulary: ${term}`);
@@ -309,7 +313,7 @@ function findTextHits(
   for (let lineIndex = 0; lineIndex < lines.length; lineIndex++) {
     const raw = lines[lineIndex];
     const isTableRow = raw.startsWith("|");
-    const units = isTableRow ? raw.split("|").slice(1, -1) : [raw];
+    const units = isTableRow ? raw.split("|").slice(1, raw.endsWith("|") ? -1 : undefined) : [raw];
     let offset = isTableRow ? 1 : 0;
     for (const unit of units) {
       groups.push({
@@ -338,9 +342,18 @@ export function findOldLayerVocabulary(input: {
   allowedFiles?: readonly string[];
   /** Frozen old→new path mappings, when auditing the pre-switch tree. */
   pathAliases?: readonly { from: string; to: string }[];
+  /** Test seam for the frozen vocabulary integrity oracle. */
+  vocabulary?: {
+    oldTerms?: Readonly<Record<string, readonly string[]>>;
+    standaloneTerms?: readonly string[];
+  };
   files: readonly Ac082TextFile[];
 }): Ac082VocabularyResult {
-  const v = vocabulary(input.registry);
+  const v = vocabulary(
+    input.registry,
+    input.vocabulary?.oldTerms,
+    input.vocabulary?.standaloneTerms,
+  );
   if (v.errors.length) return { ok: false, code: "vocabulary_invalid", detail: v.errors };
   const transitional = (input.transitional ?? []).map((row) =>
     typeof row === "string" ? row : row.path,

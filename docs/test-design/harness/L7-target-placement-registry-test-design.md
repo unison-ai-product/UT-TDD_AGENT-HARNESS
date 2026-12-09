@@ -66,18 +66,3 @@ issue: 2412
 ## 6. AC-082 (a) の旧語の検査 (移動)
 
 `findOldLayerVocabulary` の oracle (CANDIDATE-U-TPREG-015〜020) は、対の L6 `old-vocabulary-boundary.md` と組にするため、`docs/test-design/harness/L7-old-vocabulary-boundary-test-design.md` へ移した。
-
-## 7. AC-082 切り替え検査
-
-`tests/ac082-transition-red.test.ts` は、コミットのツリーから得た path と本文を入力する検査器を fixture で確かめる。
-
-| Oracle ID | 刺激 | 期待結果 |
-|---|---|---|
-| U-A082-001 | `docs/templates/vmodel/` の直下と子ディレクトリに追跡 file がある | 配下の file をすべて列挙し、残存の指摘を返す |
-| U-A082-002 | 同ディレクトリ配下に追跡 file がない | path の一覧は空で、残存の指摘はない |
-| U-A082-003 | 既知の L6 テンプレート候補が両方ある | 2 path を列挙し、実測 2 件の指摘を返す |
-| U-A082-004 | 既知の L6 候補の一方だけがある場合を両候補で試す | 各回で選んだ path だけを列挙し、件数の指摘はない |
-| U-A082-005 | 指定語を現在の文書、`src/`、履歴、移動表の置き場に置く | 現在の文書には path・語 ID・行を返し、`src/` の結果は別に返す |
-| U-A082-006 | 現在の文書内で指定語を説明文に使う | 生の一致を path・語 ID・行として返す |
-| U-A082-007 | 現在の文書、履歴、移動表、テスト、`src/` に同じ指定語を置く | `dev/` と `product/` の現在の文書を列挙し、`src/` を別に返す |
-| U-A082-008 | v3.1 の番号と語の組を、v4 の有効な名称と同じ文書に置く | fixture の v3.1 の組 4 件を path・語 ID・行として返す |
