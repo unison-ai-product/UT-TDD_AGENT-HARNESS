@@ -397,7 +397,8 @@ describe("issue #2169 precondition: the checks themselves are sound (independent
       "    strategy:",
       `    needs: [${SCOPE_JOB}]\n    if: ${DOLLAR}{{ ${SCOPE_CONDITION} }}\n    strategy:`,
     );
-    expect(structureFindings(scoped)).toEqual([]);
+    // #2321: scope 判定を job 単位の if に載せる旧形は反例 (job が SKIPPED で終わる) として落とす。
+    expect(structureFindings(scoped)).toContain("release-upgrade job is conditional");
   });
 
   it("harness-check.yml is a separate workflow and has no release-upgrade job", () => {
