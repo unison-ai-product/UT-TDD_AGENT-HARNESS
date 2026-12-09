@@ -22,9 +22,11 @@ export type Ac082VocabularyResult =
       ok: true;
       violations: Ac082VocabularyHit[];
       allowed: { v31: number; allowed_file: number; duplicate_exclusion: string[] };
+      overlaps: string[];
       srcCount: number;
       auditCount: number;
       evidenceCount: number;
+      recordCount: number;
       code?: never;
       detail?: never;
     }
@@ -34,9 +36,11 @@ export type Ac082VocabularyResult =
       detail: string[];
       violations?: never;
       allowed?: never;
+      overlaps?: never;
       srcCount?: never;
       auditCount?: never;
       evidenceCount?: never;
+      recordCount?: never;
     };
 
 // v3.1 terminology absent from the frozen layer registry. Keep this list in sync
@@ -87,6 +91,8 @@ export const OLD_VOCAB_ALLOWED_FILES = [
   "dev/docs/governance/ut-tdd-agent-harness-concept_v3.1.md",
   "dev/docs/design/harness/L6-function-design/target-placement-registry.md",
   "dev/docs/test-design/harness/L7-unit/L7-target-placement-registry-test-design.md",
+  "dev/docs/design/harness/L6-function-design/old-vocabulary-boundary.md",
+  "dev/docs/test-design/harness/L7-unit/L7-old-vocabulary-boundary-test-design.md",
   "dev/docs/design/harness/L6-function-design/vmodel-layer-registry.md",
   "dev/docs/test-design/harness/L7-unit/L7-vmodel-layer-registry-test-design.md",
 ] as const;
@@ -225,7 +231,8 @@ export function findOldLayerVocabulary(input: {
   const duplicateExclusion = [...allowedFiles]
     .filter((path) => transitional.some((p) => inPath(path, p)))
     .sort(byteCompare);
-  const allowed = { v31: 0, allowed_file: 0, duplicate_exclusion: duplicateExclusion };
+  const overlaps = duplicateExclusion;
+  const allowed = { v31: 0, allowed_file: 0, duplicate_exclusion: overlaps };
   const violations: Ac082VocabularyHit[] = [];
   let srcCount = 0;
   let auditCount = 0;
@@ -337,5 +344,14 @@ export function findOldLayerVocabulary(input: {
     }
   }
   violations.sort((a, b) => byteCompare(a.path, b.path) || a.line - b.line || a.column - b.column);
-  return { ok: true, violations, allowed, srcCount, auditCount, evidenceCount };
+  return {
+    ok: true,
+    violations,
+    allowed,
+    overlaps,
+    srcCount,
+    auditCount,
+    evidenceCount,
+    recordCount: auditCount + evidenceCount,
+  };
 }

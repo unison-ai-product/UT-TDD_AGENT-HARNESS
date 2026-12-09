@@ -20,6 +20,15 @@ describe("issue #2419 AC-082 old vocabulary", () => {
       L12: ["デプロイ", "deploy"],
     });
     expect(V4_LAYER_ALIASES.L9).toEqual(["結合", "integration"]);
+    expect(OLD_VOCAB_ALLOWED_FILES).toContain(
+      "dev/docs/design/harness/L6-function-design/old-vocabulary-boundary.md",
+    );
+    expect(OLD_VOCAB_ALLOWED_FILES).toContain(
+      "dev/docs/test-design/harness/L7-unit/L7-old-vocabulary-boundary-test-design.md",
+    );
+    expect(OLD_VOCAB_ALLOWED_FILES).toContain(
+      "dev/docs/test-design/harness/L7-unit/L7-target-placement-registry-test-design.md",
+    );
     const result = findOldLayerVocabulary({
       registry,
       files: [{ path: "dev/docs/a.md", text: "L8 as-built\nL8 結合テスト\nL11 受入\nL12 受入" }],
@@ -139,5 +148,47 @@ describe("issue #2419 AC-082 old vocabulary", () => {
     expect(result.auditCount).toBe(1);
     expect(result.evidenceCount).toBe(1);
     expect(result.srcCount).toBe(1);
+  });
+
+  it("U-TPREG-019: separates audit and evidence record counts while scanning placed state", () => {
+    const result = findOldLayerVocabulary({
+      registry,
+      files: [
+        { path: "dev/docs/d.md", text: "L8 結合" },
+        { path: ".ut-tdd/audit/a.md", text: "L8 結合\nL8 結合" },
+        { path: ".ut-tdd/evidence/e.md", text: "L9 総合テスト" },
+        { path: ".ut-tdd/state/raw.md", text: "L8 結合" },
+        { path: "dev/.ut-tdd/state/placed.md", text: "L8 結合" },
+      ],
+    });
+
+    expect(result.violations?.map(({ path }) => path)).toEqual([
+      "dev/.ut-tdd/state/placed.md",
+      "dev/docs/d.md",
+    ]);
+    expect(result.recordCount).toBe(3);
+    expect(result.auditCount).toBe(2);
+    expect(result.evidenceCount).toBe(1);
+    expect(result.srcCount).toBe(0);
+  });
+
+  it("U-TPREG-020: reports allowlist and transitional overlaps without counting them", () => {
+    const overlap = "dev/docs/x/allowed.md";
+    const clear = "dev/docs/z.md";
+    const result = findOldLayerVocabulary({
+      registry,
+      transitional: [{ path: "dev/docs/x/" }],
+      allowedFiles: [overlap, clear],
+      files: [
+        { path: overlap, text: "L9 総合テスト\nL9 総合テスト" },
+        { path: clear, text: "L9 総合テスト\nL9 総合テスト" },
+      ],
+    });
+
+    expect(result.ok).toBe(true);
+    expect(result.violations).toEqual([]);
+    expect(result.allowed?.allowed_file).toBe(2);
+    expect(result.overlaps).toEqual([overlap]);
+    expect(result.allowed?.duplicate_exclusion).toEqual([overlap]);
   });
 });
