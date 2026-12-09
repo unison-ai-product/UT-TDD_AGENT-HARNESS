@@ -17,11 +17,27 @@ export interface Ac082VocabularyHit {
   kind: "paired" | "standalone";
 }
 
+export interface OldVocabAllowedFile {
+  path: string;
+  reason: string;
+  ownerIssue: number;
+  retirementCondition: string;
+  requiresHeaderNote: boolean;
+}
+
 export type Ac082VocabularyResult =
   | {
       ok: true;
       violations: Ac082VocabularyHit[];
-      allowed: { v31: number; allowed_file: number; duplicate_exclusion: string[] };
+      allowed: {
+        v31: number;
+        allowed_file: number;
+        source_name: number;
+        transitional_path: number;
+        duplicate_exclusion: string[];
+      };
+      allowedByFile: Record<string, number>;
+      headerMissing: string[];
       overlaps: string[];
       srcCount: number;
       auditCount: number;
@@ -36,6 +52,8 @@ export type Ac082VocabularyResult =
       detail: string[];
       violations?: never;
       allowed?: never;
+      allowedByFile?: never;
+      headerMissing?: never;
       overlaps?: never;
       srcCount?: never;
       auditCount?: never;
@@ -86,15 +104,72 @@ export const V31_LAYER_STANDALONE_TERMS: readonly string[] = [
   "デプロイ+受入",
 ];
 
-export const OLD_VOCAB_ALLOWED_FILES = [
-  "dev/docs/governance/candidates/ut-tdd-concept-v4-requirements.md",
-  "dev/docs/governance/ut-tdd-agent-harness-concept_v3.1.md",
-  "dev/docs/design/harness/L6-function-design/target-placement-registry.md",
-  "dev/docs/test-design/harness/L7-unit/L7-target-placement-registry-test-design.md",
-  "dev/docs/design/harness/L6-function-design/old-vocabulary-boundary.md",
-  "dev/docs/test-design/harness/L7-unit/L7-old-vocabulary-boundary-test-design.md",
-  "dev/docs/design/harness/L6-function-design/vmodel-layer-registry.md",
-  "dev/docs/test-design/harness/L7-unit/L7-vmodel-layer-registry-test-design.md",
+export const OLD_VOCAB_ALLOWED_FILES: readonly OldVocabAllowedFile[] = [
+  {
+    path: "dev/docs/governance/candidates/ut-tdd-concept-v4-requirements.md",
+    reason: "#1791 の層番号の旧→新対応表を持つ",
+    ownerIssue: 1791,
+    retirementCondition: "なし (対応表は旧語を持たないと成り立たない)",
+    requiresHeaderNote: false,
+  },
+  {
+    path: "dev/docs/governance/ut-tdd-agent-harness-concept_v3.1.md",
+    reason: "版の付いた v3.1 の構想書。改訂しない",
+    ownerIssue: 2419,
+    retirementCondition: "なし (版の付いた記録)",
+    requiresHeaderNote: true,
+  },
+  {
+    path: "dev/docs/governance/ut-tdd-agent-harness-requirements_v1.2.md",
+    reason:
+      "版の付いた v3.1 期の要件書。層の表・gate の表・テストの種類の表を v3.1 の番号で持つ。v4 の要件は candidates/ut-tdd-concept-v4-requirements.md が持つ (r4、control の決定 2026-12-09、#2196 のコメント 7538630400)",
+    ownerIssue: 1005,
+    retirementCondition:
+      "工程 ⑥ (要件の再整理と凍結。docs/governance/roadmap.json の S06、親 Issue #1005) で本書が置き換わった時点で登録を消す",
+    requiresHeaderNote: true,
+  },
+  {
+    path: "dev/docs/design/harness/L6-function-design/target-placement-registry.md",
+    reason: "目標構造の registry の設計。旧 path と旧番号を移動の元として持つ",
+    ownerIssue: 2412,
+    retirementCondition: "なし",
+    requiresHeaderNote: false,
+  },
+  {
+    path: "dev/docs/test-design/harness/L7-unit/L7-target-placement-registry-test-design.md",
+    reason: "同上の対の L7",
+    ownerIssue: 2412,
+    retirementCondition: "なし",
+    requiresHeaderNote: false,
+  },
+  {
+    path: "dev/docs/design/harness/L6-function-design/old-vocabulary-boundary.md",
+    reason: "本書。旧語を定義する",
+    ownerIssue: 2419,
+    retirementCondition: "なし",
+    requiresHeaderNote: false,
+  },
+  {
+    path: "dev/docs/test-design/harness/L7-unit/L7-old-vocabulary-boundary-test-design.md",
+    reason: "本書の対の L7",
+    ownerIssue: 2419,
+    retirementCondition: "なし",
+    requiresHeaderNote: false,
+  },
+  {
+    path: "dev/docs/design/harness/L6-function-design/vmodel-layer-registry.md",
+    reason: "層の registry の設計。v3.1 の層と retired_layers を定義する",
+    ownerIssue: 2338,
+    retirementCondition: "なし",
+    requiresHeaderNote: false,
+  },
+  {
+    path: "dev/docs/test-design/harness/L7-unit/L7-vmodel-layer-registry-test-design.md",
+    reason: "同上の対の L7",
+    ownerIssue: 2338,
+    retirementCondition: "なし",
+    requiresHeaderNote: false,
+  },
 ] as const;
 
 const byteCompare = (a: string, b: string): number =>
@@ -193,6 +268,41 @@ function inScope(path: string, transitional: readonly string[]): boolean {
     !path.startsWith("docs/governance/candidates/v4-roadmap/migration/") &&
     !transitional.some((prefix) => inPath(path, prefix))
   );
+}
+
+function validateAllowedFiles(rows: readonly OldVocabAllowedFile[]): string[] {
+  const errors: string[] = [];
+  const paths = new Set<string>();
+  for (const [index, row] of rows.entries()) {
+    if (!row || typeof row !== "object") {
+      errors.push(`allowedFiles[${index}] must be a record`);
+      continue;
+    }
+    const { path, reason, ownerIssue, retirementCondition, requiresHeaderNote } = row;
+    if (
+      typeof path !== "string" ||
+      !path ||
+      path.includes("*") ||
+      path.includes("?") ||
+      path.includes("[") ||
+      path.endsWith("/")
+    ) {
+      errors.push(`allowedFiles[${index}].path must be an exact file path`);
+    } else if (paths.has(path)) {
+      errors.push(`duplicate allowed file path: ${path}`);
+    } else {
+      paths.add(path);
+    }
+    if (typeof reason !== "string" || !reason.trim())
+      errors.push(`allowedFiles[${index}].reason must be non-empty`);
+    if (!Number.isInteger(ownerIssue) || ownerIssue <= 0)
+      errors.push(`allowedFiles[${index}].ownerIssue must be a positive integer`);
+    if (typeof retirementCondition !== "string" || !retirementCondition.trim())
+      errors.push(`allowedFiles[${index}].retirementCondition must be non-empty`);
+    if (typeof requiresHeaderNote !== "boolean")
+      errors.push(`allowedFiles[${index}].requiresHeaderNote must be boolean`);
+  }
+  return errors;
 }
 
 function isMigrationEvidence(path: string): boolean {
@@ -339,7 +449,7 @@ function resolveAuditPath(path: string, aliases: readonly { from: string; to: st
 export function findOldLayerVocabulary(input: {
   registry: Ac082LayerRegistry;
   transitional?: readonly (string | { path: string })[];
-  allowedFiles?: readonly string[];
+  allowedFiles?: readonly OldVocabAllowedFile[];
   /** Frozen old→new path mappings, when auditing the pre-switch tree. */
   pathAliases?: readonly { from: string; to: string }[];
   /** Test seam for the frozen vocabulary integrity oracle. */
@@ -354,16 +464,28 @@ export function findOldLayerVocabulary(input: {
     input.vocabulary?.oldTerms,
     input.vocabulary?.standaloneTerms,
   );
-  if (v.errors.length) return { ok: false, code: "vocabulary_invalid", detail: v.errors };
+  const allowedFiles = input.allowedFiles ?? OLD_VOCAB_ALLOWED_FILES;
+  const validationErrors = [...v.errors, ...validateAllowedFiles(allowedFiles)].sort(byteCompare);
+  if (validationErrors.length)
+    return { ok: false, code: "vocabulary_invalid", detail: validationErrors };
   const transitional = (input.transitional ?? []).map((row) =>
     typeof row === "string" ? row : row.path,
   );
-  const allowedFiles = new Set(input.allowedFiles ?? OLD_VOCAB_ALLOWED_FILES);
-  const duplicateExclusion = [...allowedFiles]
+  const allowedByPath = new Map(allowedFiles.map((row) => [row.path, row]));
+  const duplicateExclusion = allowedFiles
+    .map(({ path }) => path)
     .filter((path) => transitional.some((p) => inPath(path, p)))
     .sort(byteCompare);
   const overlaps = duplicateExclusion;
-  const allowed = { v31: 0, allowed_file: 0, duplicate_exclusion: overlaps };
+  const allowed = {
+    v31: 0,
+    allowed_file: 0,
+    source_name: 0,
+    transitional_path: 0,
+    duplicate_exclusion: overlaps,
+  };
+  const allowedByFile = Object.fromEntries(allowedFiles.map(({ path }) => [path, 0]));
+  const headerMissing: string[] = [];
   const violations: Ac082VocabularyHit[] = [];
   let srcCount = 0;
   let auditCount = 0;
@@ -377,16 +499,19 @@ export function findOldLayerVocabulary(input: {
     const src = path.startsWith("src/");
     const audit = inPath(file.path, ".ut-tdd/audit") || inPath(path, "dev/.ut-tdd/audit");
     const evidence = inPath(file.path, ".ut-tdd/evidence") || inPath(path, "dev/.ut-tdd/evidence");
-    if (!src && !audit && !evidence && !inScope(path, transitional)) continue;
-    const allowedFile = allowedFiles.has(path) && !transitional.some((p) => inPath(path, p));
+    const state = inPath(path, ".ut-tdd/state");
+    if (!src && !audit && !evidence && !state && !inScope(path, transitional)) continue;
+    const allowedFile = allowedByPath.has(path) && !transitional.some((p) => inPath(path, p));
     const groups = findTextHits({ path, text: file.text }, v.old, v.standalone);
     for (const group of groups) {
       const { hits } = group;
       if (audit) auditCount += hits.length;
       else if (evidence) evidenceCount += hits.length;
       else if (group.citesV31) allowed.v31 += hits.length;
-      else if (allowedFile) allowed.allowed_file += hits.length;
-      else if (src) srcCount += hits.length;
+      else if (allowedFile) {
+        allowed.allowed_file += hits.length;
+        allowedByFile[path] += hits.length;
+      } else if (src) srcCount += hits.length;
       else violations.push(...hits);
     }
   }
@@ -395,6 +520,8 @@ export function findOldLayerVocabulary(input: {
     ok: true,
     violations,
     allowed,
+    allowedByFile,
+    headerMissing,
     overlaps,
     srcCount,
     auditCount,
