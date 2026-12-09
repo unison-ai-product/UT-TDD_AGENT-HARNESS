@@ -211,7 +211,7 @@ describe("issue #2419 AC-082 old vocabulary", () => {
     const boundary = check([{ path: "dev/docs/y2.md", text: "L8   結合テスト" }]);
     if (boundary.ok)
       expect(boundary.violations).toMatchObject([
-        { layer: "L8", term: "結合テスト", kind: "paired", column: 7 },
+        { layer: "L8", term: "結合テスト", kind: "paired", column: 6 },
       ]);
     const postDeployment = check([{ path: "dev/docs/y.md", text: "L12 デプロイ後検証" }]);
     if (postDeployment.ok)
