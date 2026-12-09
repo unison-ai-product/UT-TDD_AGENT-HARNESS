@@ -16,7 +16,13 @@ import { headSnapshotRoot } from "./support/workspace-roots.ts";
 
 const ROOT = headSnapshotRoot();
 const WORKFLOW_REL = ".github/workflows/release-upgrade.yml";
-type Step = { name?: string; run?: string; uses?: string; env?: Record<string, unknown> };
+type Step = {
+  name?: string;
+  if?: string;
+  run?: string;
+  uses?: string;
+  env?: Record<string, unknown>;
+};
 type Job = {
   name?: string;
   "runs-on"?: unknown;
@@ -71,9 +77,13 @@ function excludedOs(job: Job): string[] {
 
 /** 実行を制限しない条件 (常に真) だけを許す。 */
 const ALWAYS_RUNS = new Set(["true", "always()", "!cancelled()"]);
-/** L6 §5.3 (#2321): 前段 job の判定だけで省く形。これ以外の条件は conditional として落とす。 */
+/**
+ * L6 §5.3 (#2321): 前段 job の判定は job 単位ではなく step 単位で使う (job の skip は SKIPPED で終わり、
+ * merge gate が fail-close で拒否するため)。job の `if` は常に真の条件だけを許す。
+ */
 const SCOPE_JOB = "release-upgrade-scope";
 const SCOPE_CONDITION = `needs.${SCOPE_JOB}.outputs.run == 'true'`;
+const SCOPE_SKIP_CONDITION = `needs.${SCOPE_JOB}.outputs.run != 'true'`;
 
 function needsOf(job: Job): string[] {
   return job.needs === undefined ? [] : Array.isArray(job.needs) ? job.needs : [job.needs];
@@ -107,10 +117,31 @@ function structureFindings(text: string): string[] {
   if (!systems.includes("ubuntu-latest")) findings.push("no ubuntu-latest");
   if (!systems.includes("windows-latest")) findings.push("no windows-latest");
   for (const os of excludedOs(job)) findings.push(`matrix excludes ${os}`);
-  if (job.if !== undefined) {
-    const condition = normalizeCondition(job.if);
-    const scoped = condition === SCOPE_CONDITION && needsOf(job).includes(SCOPE_JOB);
-    if (!ALWAYS_RUNS.has(condition) && !scoped) findings.push("release-upgrade job is conditional");
+  if (job.if !== undefined && !ALWAYS_RUNS.has(normalizeCondition(job.if))) {
+    findings.push("release-upgrade job is conditional");
+  }
+  if (needsOf(job).includes(SCOPE_JOB)) {
+    // step 単位の省略 (許される唯一の形): 先頭は省略の記録 step、残りは全て scope の出力 == 'true'。
+    const steps = job.steps ?? [];
+    steps.forEach((step, index) => {
+      const condition = step.if === undefined ? "" : normalizeCondition(step.if);
+      const expected = index === 0 ? SCOPE_SKIP_CONDITION : SCOPE_CONDITION;
+      if (condition !== expected) {
+        findings.push(`step is not gated by the scope output: ${step.name ?? step.uses ?? index}`);
+      }
+    });
+    if (!steps[0]?.run?.includes("版上げを省く"))
+      findings.push("first step does not record the skip");
+    const scopeRun =
+      workflow.jobs?.[SCOPE_JOB]?.steps?.find((step) =>
+        step.run?.includes("release-upgrade-scope.mjs"),
+      )?.run ?? "";
+    if (
+      !/-f scripts\/release-upgrade-scope\.mjs/.test(scopeRun) ||
+      !/run=true"? >> "?\$GITHUB_OUTPUT/.test(scopeRun)
+    ) {
+      findings.push("scope job lacks the fail-safe for a missing script");
+    }
   }
   const on = triggers(workflow);
   for (const name of ["pull_request", "push", "workflow_dispatch"]) {
@@ -240,8 +271,9 @@ describe("issue #2169 precondition: the checks themselves are sound (independent
       "    if: github.event_name == 'push'\n    strategy:",
     );
     expect(structureFindings(conditional)).toContain("release-upgrade job is conditional");
-    // #2321: 前段 job の判定に別の条件を足す・needs を欠く形も conditional として落とす。
+    // #2321: job 単位の skip (SKIPPED で終わる) は、前段 job の判定でも conditional として落とす。
     for (const [needs, condition] of [
+      [SCOPE_JOB, SCOPE_CONDITION],
       [SCOPE_JOB, `${SCOPE_CONDITION} && github.event_name == 'push'`],
       [SCOPE_JOB, "needs.release-upgrade-scope.outputs.run != 'false'"],
       [null, SCOPE_CONDITION],
@@ -253,6 +285,43 @@ describe("issue #2169 precondition: the checks themselves are sound (independent
       );
       expect(structureFindings(withScope)).toContain("release-upgrade job is conditional");
     }
+    // #2321: scope の出力で step を省く形 (先頭に記録 step、残りは run == 'true') だけが許される。
+    const gated = [
+      "  release-upgrade-scope:",
+      "    runs-on: ubuntu-latest",
+      "    steps:",
+      "      - run: |",
+      "          if [ -f scripts/release-upgrade-scope.mjs ]; then node scripts/release-upgrade-scope.mjs; else echo run=true >> $GITHUB_OUTPUT; fi",
+      "  release-upgrade:",
+      "    needs: release-upgrade-scope",
+      "    strategy:",
+      "      matrix:",
+      "        os: [ubuntu-latest, windows-latest]",
+      `    runs-on: ${DOLLAR}{{ matrix.os }}`,
+      "    steps:",
+      `      - if: ${DOLLAR}{{ ${SCOPE_SKIP_CONDITION} }}`,
+      "        run: echo 版上げを省く",
+      `      - if: ${DOLLAR}{{ ${SCOPE_CONDITION} }}`,
+      `        uses: actions/checkout@${"a".repeat(40)}`,
+      `      - if: ${DOLLAR}{{ ${SCOPE_CONDITION} }}`,
+      "        run: node scripts/fetch-pinned-assets.mjs --pin tests/fixtures/release-upgrade/canary14-pin.json",
+    ].join("\n");
+    const gatedWorkflow = GOOD_WORKFLOW.replace(/ {2}release-upgrade:[\s\S]*$/, gated);
+    expect(structureFindings(gatedWorkflow)).toEqual([]);
+    expect(
+      structureFindings(
+        gatedWorkflow.replace(
+          `      - if: ${DOLLAR}{{ ${SCOPE_CONDITION} }}\n        uses:`,
+          "      - uses:",
+        ),
+      ),
+    ).toContainEqual(expect.stringContaining("step is not gated by the scope output"));
+    expect(
+      structureFindings(gatedWorkflow.replace("-f scripts/release-upgrade-scope.mjs", "-d x")),
+    ).toContain("scope job lacks the fail-safe for a missing script");
+    expect(structureFindings(gatedWorkflow.replace("echo 版上げを省く", "echo x"))).toContain(
+      "first step does not record the skip",
+    );
     const noDispatch = GOOD_WORKFLOW.replace("  workflow_dispatch:\n", "");
     expect(structureFindings(noDispatch)).toContain("no trigger workflow_dispatch");
     for (const publish of [
