@@ -44,7 +44,14 @@ const expectedTargets = [
 type VocabularyResult = {
   ok: boolean;
   code?: string;
-  violations: { path: string; line: number; column: number; layer: string; term: string; kind: string }[];
+  violations: {
+    path: string;
+    line: number;
+    column: number;
+    layer: string;
+    term: string;
+    kind: string;
+  }[];
   allowed: Record<string, number>;
   srcCount: number;
   recordCount: number;
@@ -68,7 +75,9 @@ const checkVocabulary = (
 ) => find({ registry: cloneRegistry(), files, ...extra });
 
 describe("issue #2419 AC-082 old vocabulary", () => {
-  it("U-TPREG-015: matches both frozen tables, standalone terms, slugs, and rejects inconsistent inputs", { fails: true }, async () => {
+  it("U-TPREG-015: matches both frozen tables, standalone terms, slugs, and rejects inconsistent inputs", {
+    fails: true,
+  }, async () => {
     const vocabulary = await loadVocabulary();
     expect(vocabulary.V31_LAYER_TERMS).toEqual(EXPECTED_OLD);
     expect(vocabulary.V4_LAYER_ALIASES).toEqual(EXPECTED_ALIASES);
@@ -121,7 +130,9 @@ describe("issue #2419 AC-082 old vocabulary", () => {
     }
   });
 
-  it("U-TPREG-016 / U-TPREG-017: reports every positive example once and rejects each negative example", { fails: true }, async () => {
+  it("U-TPREG-016 / U-TPREG-017: reports every positive example once and rejects each negative example", {
+    fails: true,
+  }, async () => {
     const vocabulary = await loadVocabulary();
     const positives = [
       "L8 結合テスト",
@@ -147,7 +158,9 @@ describe("issue #2419 AC-082 old vocabulary", () => {
       "L10: UX",
       "l10 UX 磨き",
     ];
-    const pos = checkVocabulary(vocabulary.findOldLayerVocabulary, [{ path: "dev/docs/x.md", text: positives.join("\n") }]);
+    const pos = checkVocabulary(vocabulary.findOldLayerVocabulary, [
+      { path: "dev/docs/x.md", text: positives.join("\n") },
+    ]);
     expect(pos.ok).toBe(true);
     if (pos.ok) {
       expect(pos.violations).toHaveLength(positives.length);
@@ -223,22 +236,30 @@ describe("issue #2419 AC-082 old vocabulary", () => {
       "L10 uxbridge",
       "L8    結合テスト",
     ];
-    const neg = checkVocabulary(vocabulary.findOldLayerVocabulary, [{ path: "dev/docs/y.md", text: negatives.join("\n") }]);
+    const neg = checkVocabulary(vocabulary.findOldLayerVocabulary, [
+      { path: "dev/docs/y.md", text: negatives.join("\n") },
+    ]);
     expect(neg.ok).toBe(true);
     if (neg.ok) expect(neg.violations).toEqual([]);
-    const boundary = checkVocabulary(vocabulary.findOldLayerVocabulary, [{ path: "dev/docs/y2.md", text: "L8   結合テスト" }]);
+    const boundary = checkVocabulary(vocabulary.findOldLayerVocabulary, [
+      { path: "dev/docs/y2.md", text: "L8   結合テスト" },
+    ]);
     if (boundary.ok)
       expect(boundary.violations).toMatchObject([
         { layer: "L8", term: "結合テスト", kind: "paired", column: 6 },
       ]);
-    const postDeployment = checkVocabulary(vocabulary.findOldLayerVocabulary, [{ path: "dev/docs/y.md", text: "L12 デプロイ後検証" }]);
+    const postDeployment = checkVocabulary(vocabulary.findOldLayerVocabulary, [
+      { path: "dev/docs/y.md", text: "L12 デプロイ後検証" },
+    ]);
     if (postDeployment.ok)
       expect(postDeployment.violations).toMatchObject([
         { layer: "L12", term: "デプロイ", kind: "paired", column: 5 },
       ]);
   });
 
-  it("U-TPREG-018: checks citesV31, allowed files, tables, scope, and stable ordering", { fails: true }, async () => {
+  it("U-TPREG-018: checks citesV31, allowed files, tables, scope, and stable ordering", {
+    fails: true,
+  }, async () => {
     const vocabulary = await loadVocabulary();
     expect(vocabulary.OLD_VOCAB_ALLOWED_FILES).toEqual([
       "dev/docs/governance/candidates/ut-tdd-concept-v4-requirements.md",
@@ -304,7 +325,9 @@ describe("issue #2419 AC-082 old vocabulary", () => {
     }
   });
 
-  it("U-TPREG-019: counts audit/evidence records separately and leaves state in scan scope", { fails: true }, async () => {
+  it("U-TPREG-019: counts audit/evidence records separately and leaves state in scan scope", {
+    fails: true,
+  }, async () => {
     const vocabulary = await loadVocabulary();
     const result = checkVocabulary(vocabulary.findOldLayerVocabulary, [
       { path: "dev/docs/d.md", text: "L8 結合" },
@@ -327,7 +350,9 @@ describe("issue #2419 AC-082 old vocabulary", () => {
     if (records.ok) expect([records.violations, records.recordCount]).toEqual([[], 2]);
   });
 
-  it("U-TPREG-020: reports allowlist/transitional overlaps once without counting them", { fails: true }, async () => {
+  it("U-TPREG-020: reports allowlist/transitional overlaps once without counting them", {
+    fails: true,
+  }, async () => {
     const vocabulary = await loadVocabulary();
     const overlap = "dev/docs/x/allowed.md";
     const clear = "dev/docs/z.md";
