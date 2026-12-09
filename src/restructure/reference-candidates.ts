@@ -203,21 +203,21 @@ function segmentCandidates(line: string, moves: readonly MoveEntry[]): Candidate
   const candidates: Candidate[] = [];
   for (const move of moves) {
     const pieces = move.from.split("/");
-    if (pieces.length > 1) {
-      const quoted = pieces
-        .map((piece) => `[\\"'\\x60]${piece.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}[\\"'\\x60]`)
-        .join("\\s*,\\s*");
-      const pattern = new RegExp(quoted, "g");
-      for (const match of line.matchAll(pattern)) {
-        const start = match.index ?? 0;
-        candidates.push({
-          start,
-          end: start + match[0].length,
-          move,
-          kind: "segment_split",
-          text: match[0],
-        });
-      }
+    // L6 §5: 区切りを持たない (1 要素の) 移動元には、分割も escape もする区切りが無い。
+    if (pieces.length < 2) continue;
+    const quoted = pieces
+      .map((piece) => `[\\"'\\x60]${piece.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}[\\"'\\x60]`)
+      .join("\\s*,\\s*");
+    const pattern = new RegExp(quoted, "g");
+    for (const match of line.matchAll(pattern)) {
+      const start = match.index ?? 0;
+      candidates.push({
+        start,
+        end: start + match[0].length,
+        move,
+        kind: "segment_split",
+        text: match[0],
+      });
     }
     const escapedSource = move.from.replaceAll("\\", "\\\\");
     const escapedVariants = [
