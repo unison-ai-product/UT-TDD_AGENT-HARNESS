@@ -25,6 +25,11 @@ import { dirname, join } from "node:path";
 import { beginE4GuardReceipt } from "../../src/runtime/e4-guard-receipt.ts";
 import { runHookReadOnlyGit } from "../../src/git/hook-read-only-git.ts";
 import { fileURLToPath } from "node:url";
+import { runPlacementGuard } from "../../src/placement/placement-hook.ts";
+import {
+  createGitIgnoreCheck,
+  resolvePlacementRegistry,
+} from "../../src/placement/placement-registry.ts";
 import {
   evaluateWorkGuard,
   extractEditTargets,
@@ -173,9 +178,19 @@ try {
     // 使用したら marker を消費 (one-shot)。残置による恒久バイパスを防ぐ。
     consumeOverrideMarker();
   }
-  finishReceipt?.(input, blocked ? 2 : 0, blocked?.message);
-  if (blocked) {
-    process.stderr.write(`${blocked.message}\n`);
+  const placement = runPlacementGuard({
+    repoRoot,
+    targets,
+    sessionId: input.session_id ?? "unknown",
+    registry: resolvePlacementRegistry(createGitIgnoreCheck(repoRoot)),
+  });
+  const message = [blocked?.message, placement.blocked ? placement.message : ""]
+    .filter(Boolean)
+    .join("\n");
+  const deny = Boolean(blocked) || placement.blocked;
+  finishReceipt?.(input, deny ? 2 : 0, message || undefined);
+  if (deny) {
+    process.stderr.write(`${message}\n`);
     process.exit(2);
   }
   process.exit(0);

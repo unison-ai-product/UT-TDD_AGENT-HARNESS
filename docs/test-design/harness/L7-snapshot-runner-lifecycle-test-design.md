@@ -14,7 +14,7 @@ pair_artifact: docs/design/harness/L6-function-design/snapshot-runner-lifecycle.
 
 対になる設計文書は `docs/design/harness/L6-function-design/snapshot-runner-lifecycle.md` である (**未実装の目標契約**)。
 本書はその §2.1 snapshot source と検証対象の出力、および §3 生きている runner の寿命規則、§4 lease と sweeper、§5 OS 別の差、§6 fail-close / fail-open、§8 の DbC と不変条件を検証する oracle を定める。
-共有の `docs/test-design/harness/L7-unit-test-design.md` には索引 (§snapshot runner の寿命) だけを置き、本書が詳細の正本である。
+索引は `docs/test-design/harness/L7-snaplc-test-design.md` に置き、本書が詳細の正本である。
 
 この pair-freeze では候補 ID (`CANDIDATE-U-SNAPLC-*`) だけを宣言する。工程は次のとおり。
 
