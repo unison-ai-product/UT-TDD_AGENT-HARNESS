@@ -185,7 +185,6 @@ import {
   type SessionHookInput,
   safeName,
 } from "./runtime/session-log.ts";
-import { collectStatusAdvisories } from "./runtime/status-advisories.ts";
 import {
   evaluateWorkGuardTargets,
   extractEditTargets,
@@ -210,6 +209,7 @@ import {
   type SetupConsumerRuntimeInput,
 } from "./setup/index.ts";
 import type { ReleaseChannelAttestation } from "./setup/release-channel-adapter.ts";
+import { collectStatusAdvisories } from "./setup/status-advisories.ts";
 import { currentCliVersion } from "./setup/update-check.ts";
 import { ensureDir } from "./shared/fs.ts";
 import {

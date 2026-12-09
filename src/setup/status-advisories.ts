@@ -1,5 +1,10 @@
 // `ut-tdd status` の advisory 部 (update-check + optional adapter 検出) を cli.ts から分離する。
 // いずれも情報提示のみで gate ではない。
+
+import {
+  detectOptionalAdapters,
+  type OptionalAdapterDetection,
+} from "../runtime/optional-adapters.ts";
 import {
   checkForUpdate,
   nodeUpdateCheckDeps,
@@ -7,8 +12,7 @@ import {
   UPDATE_CHECK_DISABLE_ENV,
   type UpdateCheckResult,
   updateCheckDisabled,
-} from "../setup/update-check.ts";
-import { detectOptionalAdapters, type OptionalAdapterDetection } from "./optional-adapters.ts";
+} from "./update-check.ts";
 
 export interface StatusAdvisories {
   update: UpdateCheckResult;
