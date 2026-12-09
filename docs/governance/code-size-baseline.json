@@ -69,7 +69,7 @@
   "tests/db-currency.test.ts": { "lines": 817, "functionExcess": null },
   "tests/db-projection-coverage.test.ts": { "lines": 561, "functionExcess": null },
   "tests/ddd-tdd-rules.test.ts": { "lines": 509, "functionExcess": null },
-  "tests/design-protection.test.ts": { "lines": 830, "functionExcess": null },
+  "tests/design-protection.test.ts": { "lines": 806, "functionExcess": null },
   "tests/distribution-acceptance.test.ts": { "lines": 923, "functionExcess": null },
   "tests/doctor.test.ts": { "lines": 2077, "functionExcess": null },
   "tests/forward-escape-issue-contract.test.ts": { "lines": 816, "functionExcess": null },
