@@ -4,14 +4,14 @@ artifact_type: design_doc
 status: confirmed
 sub_doc: function-spec
 artifact_role: topic_snapshot_runner_lifecycle
-pair_artifact: docs/test-design/harness/L7-unit-test-design.md
+pair_artifact: docs/test-design/harness/L7-snaplc-test-design.md
 related_l0: docs/governance/ut-tdd-agent-harness-concept_v3.1.md
 next_pair_freeze: L7
 created: 2026-10-19
 issue: 1129
 ---
 
-> **L6 contract marker**: 本書は snapshot runner (`scripts/run-vitest-snapshot.ts`) の**プロセス寿命**の契約である。判定は `src/runtime/snapshot-run-lease.ts` の純関数 (`classifyLiveness(recorded, observed) => Liveness` / `decideParentWatch(input) => WatchDecision` / `planSweep(input) => SweepPlan`。型は §4.2、DbC は §8、oracle は `U-SNAPLC-*` として昇格する) が持ち、OS への問い合わせ (プロセス表の取得・kill) は port 越しに注入する。DbC は §8 にまとめる。oracle の索引は共有の `docs/test-design/harness/L7-unit-test-design.md` (§snapshot runner の寿命) に置き、詳細 (`CANDIDATE-U-SNAPLC-001`〜) は専用の `docs/test-design/harness/L7-snapshot-runner-lifecycle-test-design.md` が固定する。
+> **L6 contract marker**: 本書は snapshot runner (`scripts/run-vitest-snapshot.ts`) の**プロセス寿命**の契約である。判定は `src/runtime/snapshot-run-lease.ts` の純関数 (`classifyLiveness(recorded, observed) => Liveness` / `decideParentWatch(input) => WatchDecision` / `planSweep(input) => SweepPlan`。型は §4.2、DbC は §8、oracle は `U-SNAPLC-*` として昇格する) が持ち、OS への問い合わせ (プロセス表の取得・kill) は port 越しに注入する。DbC は §8 にまとめる。oracle の索引は `docs/test-design/harness/L7-snaplc-test-design.md` に置き、詳細 (`CANDIDATE-U-SNAPLC-001`〜) は専用の `docs/test-design/harness/L7-snapshot-runner-lifecycle-test-design.md` が固定する。
 
 > **状態**: 本書は **未実装の目標契約** である (issue #1129、親 #1141)。§1 の「現状」は 2026-10-19 時点の実測で、§2 以降の「目標」はまだ実装されていない。実装は §9 の順に別 PR で入れる。実装 PR は本書の方式を変えない (方式変更が要るなら PR を止めて本書の改訂へ戻る)。
 
