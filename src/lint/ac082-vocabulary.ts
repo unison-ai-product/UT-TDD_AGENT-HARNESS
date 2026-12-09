@@ -185,6 +185,10 @@ function inScope(path: string, transitional: readonly string[]): boolean {
   );
 }
 
+function isMigrationEvidence(path: string): boolean {
+  return inPath(path, "docs/governance/candidates/v4-roadmap/migration");
+}
+
 function termAt(text: string, start: number, term: string): boolean {
   const ascii = isAscii(term);
   const candidate = text.slice(start, start + term.length);
@@ -234,6 +238,9 @@ export function findOldLayerVocabulary(input: {
     const path = alias
       ? `${alias.to.replace(/\/$/, "")}${file.path.slice(alias.from.replace(/\/$/, "").length)}`
       : file.path;
+    // A physical evidence path remains excluded even when a move alias maps it
+    // under the otherwise-scanned dev/docs tree.
+    if (isMigrationEvidence(file.path) || isMigrationEvidence(path)) continue;
     const src = path.startsWith("src/");
     const audit = inPath(file.path, ".ut-tdd/audit") || inPath(path, "dev/.ut-tdd/audit");
     const evidence = inPath(file.path, ".ut-tdd/evidence") || inPath(path, "dev/.ut-tdd/evidence");

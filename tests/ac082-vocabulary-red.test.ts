@@ -112,4 +112,32 @@ describe("issue #2419 AC-082 old vocabulary", () => {
       },
     ]);
   });
+
+  it("keeps migration evidence excluded after path aliasing and reports audit, evidence, and src separately", () => {
+    const result = findOldLayerVocabulary({
+      registry,
+      pathAliases: [
+        {
+          from: "docs/governance/",
+          to: "dev/docs/governance/",
+        },
+      ],
+      files: [
+        {
+          path: "docs/governance/candidates/v4-roadmap/migration/table.json",
+          text: "L8 結合",
+        },
+        { path: ".ut-tdd/audit/run.md", text: "L8 結合" },
+        { path: ".ut-tdd/evidence/run.md", text: "L8 結合" },
+        { path: "src/process.ts", text: "L8 結合" },
+        { path: "dev/docs/current.md", text: "L8 結合" },
+      ],
+    });
+
+    expect(result.ok).toBe(true);
+    expect(result.violations?.map(({ path }) => path)).toEqual(["dev/docs/current.md"]);
+    expect(result.auditCount).toBe(1);
+    expect(result.evidenceCount).toBe(1);
+    expect(result.srcCount).toBe(1);
+  });
 });
