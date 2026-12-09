@@ -1,7 +1,7 @@
 ---
 layer: L6
 artifact_type: design_doc
-status: draft
+status: confirmed
 sub_doc: function-spec
 artifact_role: topic_old_vocabulary_boundary
 pair_artifact: docs/test-design/harness/L7-old-vocabulary-boundary-test-design.md
@@ -12,7 +12,7 @@ issue: 2419
 
 # 旧語の語彙と一致の境界 (UTV4-AC-082 (a)、Issue #2419)
 
-> 状態: 草案 (r4、2026-12-09、Issue #2419・#2196)。r3 は pair-freeze 済み (PR #2438 の review r2 PASS)。r4 は、保留一覧 476 件の全件の分類 (#2196 のコメント 7538476527・7538630400) で規則が当たりすぎると分かった 5 点を改める: L7 の組の語は名前の位置だけ (§2.3)、経過措置の path の文字列は照合から外す (§2.3)、過去の記録の場所は範囲の外 (§2.4、範囲は TPR 書 §7)、移植元の名前の許容 (§2.4)、許容 file への要件書 v1.2 の追加とその条件 (§2.4)。§2.1・§2.2 の語彙の値と r3 のその他の規則は変えない。対の L7 と組で review を受け、PASS の後に凍結する。
+> 状態: pair-freeze 済み (r3 は PR #2438 の review r2 PASS)。本改訂 r4 (2026-12-09、Issue #2419・#2196)。r4 は、保留一覧 476 件の全件の分類 (#2196 のコメント 7538476527・7538630400) で規則が当たりすぎると分かった 5 点を改める: L7 の組の語は名前の位置だけ (§2.3)、経過措置の path の文字列は照合から外す (§2.3)、過去の記録の場所は範囲の外 (§2.4、範囲は TPR 書 §7)、移植元の名前の許容 (§2.4)、許容 file への要件書 v1.2 の追加とその条件 (§2.4)。§2.1・§2.2 の語彙の値と r3 のその他の規則は変えない。対の L7 と組で非著者 family の review を受け、本改訂が `main` に merge された時点で r4 の凍結が成立する (#2363・#2438 と同じく、frontmatter の status は confirmed のまま改訂する)。
 
 ## 1. 位置付けと所有境界
 

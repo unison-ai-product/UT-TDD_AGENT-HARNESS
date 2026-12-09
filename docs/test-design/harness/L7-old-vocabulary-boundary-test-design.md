@@ -4,14 +4,14 @@ layer: L7
 executed_at_layer: L7
 artifact_type: test_design
 pair_artifact: docs/design/harness/L6-function-design/old-vocabulary-boundary.md
-status: draft
+status: confirmed
 updated: 2026-12-09
 issue: 2419
 ---
 
 # 旧語の語彙と一致の境界のテスト設計 (UTV4-AC-082 (a)、Issue #2419)
 
-> 状態: 草案 (r4、2026-12-09、Issue #2419・#2196)。r3 は pair-freeze 済み (PR #2438 の review r2 PASS)。r4 は対の L6 の r4 (L7 の語の位置、経過措置の path の文字列、記録の場所、移植元の名前、許容 file の登録と冒頭の注記、0 件の報告) に合わせて CANDIDATE-U-TPREG-021〜025 を足す。015〜020 の刺激と期待結果は変えない (016・017 は L6 §2.3 の例の一覧を引くので、L6 r4 で足した例も 1 行ずつ置く)。対の L6 と組で review を受け、PASS の後に凍結する。
+> 状態: pair-freeze 済み (r3 は PR #2438 の review r2 PASS)。本改訂 r4 (2026-12-09、Issue #2419・#2196)。r4 は対の L6 の r4 (L7 の語の位置、経過措置の path の文字列、記録の場所、移植元の名前、許容 file の登録と冒頭の注記、0 件の報告) に合わせて CANDIDATE-U-TPREG-021〜025 を足す。015〜020 の刺激と期待結果は変えない (016・017 は L6 §2.3 の例の一覧を引くので、L6 r4 で足した例も 1 行ずつ置く)。対の L6 と組で非著者 family の review を受け、本改訂が `main` に merge された時点で r4 の凍結が成立する (#2363・#2438 と同じく、frontmatter の status は confirmed のまま改訂する)。
 
 対になる設計文書は `docs/design/harness/L6-function-design/old-vocabulary-boundary.md` (§2 語彙と一致の境界、§4 関数契約)。`docs/test-design/harness/L7-target-placement-registry-test-design.md` の §6 にあった oracle (CANDIDATE-U-TPREG-015〜018) を、行数の上限 (400 行) のために本書へ移し、019・020 を足した。oracle の刺激と期待結果は凍結の対象だが、実装済み・Green・confirmed oracle とは扱わない。r4 で 021〜025 を足した。`CANDIDATE-U-TPREG-*` の番号は、Red の PR の最初の commit で `U-TPREG-*` に昇格し、番号は昇格の前後で変えない。
 
