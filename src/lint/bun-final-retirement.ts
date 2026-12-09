@@ -164,8 +164,8 @@ const COMPATIBILITY_PATHS = new Set([
 ]);
 
 const BUN_TOKEN = /\b(?:bun|bunx)\b/iu;
-const BUN_TOKEN_FALLBACK = "bun";
-const BUN_PATH_TOKEN = /(?:^|[./_-])bunx?(?:$|[./_-])|(?:^|[./_-])bun\.lock(?:b)?$/iu;
+const BUN_GREP = "\\b(bun|bunx)\\b(?!-debt-allowlist)"; // bun-debt-allowlist is the ban ledger id
+const BUN_PATH_TOKEN = /(?:^|[./_-])bunx?(?:$|[./_-](?!debt-allowlist))|(?:^|[./_-])bun\.lockb?$/iu;
 const ACTIVE_INSTRUCTION =
   /\b(?:use|run|install|build|execute|exec|command|filesystem|script|setup|launch|invoke|start)\b/iu;
 const RETIRED_POLICY =
@@ -187,7 +187,7 @@ function gitTrackedBunLines(repoRoot: string): GitBunLine[] {
   try {
     const output = execFileSync(
       "git",
-      ["-C", repoRoot, "grep", "-n", "-I", "-i", "-E", "\\b(bun|bunx)\\b", "HEAD", "--", "."],
+      ["-C", repoRoot, "grep", "-n", "-I", "-i", "-P", BUN_GREP, "HEAD", "--", "."],
       {
         encoding: "utf8",
         stdio: ["ignore", "pipe", "ignore"],
@@ -205,10 +205,7 @@ function gitTrackedBunLines(repoRoot: string): GitBunLine[] {
           const path = entry.slice(first + 1, second).replaceAll("\\", "/");
           const line = Number(entry.slice(second + 1, third));
           if (!path || !Number.isInteger(line) || line < 1) return [];
-          const text = entry.slice(third + 1);
-          // The debt registry id `bun-debt-allowlist` names the ban ledger, not a Bun surface.
-          if (!/\b(?:bun|bunx)\b/iu.test(text.replaceAll("bun-debt-allowlist", ""))) return [];
-          return [{ path, line, text }];
+          return [{ path, line, text: entry.slice(third + 1) }];
         }),
     );
   } catch (error) {
@@ -227,8 +224,7 @@ function gitTrackedBunLines(repoRoot: string): GitBunLine[] {
   }
   const textPaths = new Set(lines.map((entry) => entry.path));
   for (const path of paths.split(/\r?\n/u).filter(Boolean)) {
-    if (!BUN_PATH_TOKEN.test(path.replaceAll("bun-debt-allowlist", "")) || textPaths.has(path))
-      continue;
+    if (!BUN_PATH_TOKEN.test(path) || textPaths.has(path)) continue;
     lines.push({ path: path.replaceAll("\\", "/"), line: 0, text: "", pathOnly: true });
   }
   return lines;
@@ -414,7 +410,7 @@ export function collectFinalRetirementSurfaceInventory(repoRoot: string): BunRet
     symbol:
       pathOnly === true
         ? `path:${path}`
-        : `line:${line}:${text.match(BUN_TOKEN)?.[0]?.toLowerCase() ?? BUN_TOKEN_FALLBACK}`,
+        : `line:${line}:${text.match(BUN_TOKEN)?.[0]?.toLowerCase() ?? "bun"}`,
     classification: classifyTrackedSurface(path, text, pathOnly),
   }));
   return surfaces.sort((left, right) =>

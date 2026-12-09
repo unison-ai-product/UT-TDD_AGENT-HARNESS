@@ -58,6 +58,7 @@ function mockDeps(
 
 const codeownersPath = join("/repo", ".github", "CODEOWNERS");
 const statePath = join("/repo", ".ut-tdd", "state", "setup.json");
+const govJson = (name: string) => `docs/governance/${name}.json`;
 
 const AUTHORING_TEMPLATE_SOURCES = [
   "docs/templates/vmodel/L6-function-spec.md",
@@ -660,8 +661,7 @@ describe("setup solo/team (PLAN-L7-03 add-impl / U-SETUP)", () => {
         ".codex/hooks.json",
         ".claude/settings.json",
         "docs/governance/README.md",
-        "docs/governance/oracle-test-trace-baseline.json",
-        "docs/governance/bun-debt-allowlist.json",
+        ...["oracle-test-trace-baseline", "bun-debt-allowlist"].map(govJson),
         "docs/governance/ut-tdd-agent-harness-concept_v3.1.md",
         "docs/governance/ut-tdd-agent-harness-requirements_v1.2.md",
         "skills/SKILL_MAP.md",
@@ -758,8 +758,7 @@ describe("setup solo/team (PLAN-L7-03 add-impl / U-SETUP)", () => {
         (entry) => `docs/templates/${entry.template}`,
       ),
       "docs/governance/README.md",
-      "docs/governance/oracle-test-trace-baseline.json",
-      "docs/governance/bun-debt-allowlist.json",
+      ...["oracle-test-trace-baseline", "bun-debt-allowlist"].map(govJson),
       "docs/governance/ut-tdd-agent-harness-concept_v3.1.md",
       "docs/governance/ut-tdd-agent-harness-requirements_v1.2.md",
       "docs/skills/SKILL_MAP.md",
@@ -767,10 +766,7 @@ describe("setup solo/team (PLAN-L7-03 add-impl / U-SETUP)", () => {
       "docs/plans/PLAN-L7-157-distribution-clean-pull.md",
       ".ut-tdd/harness.db",
     ];
-    const exportPlan = buildCleanDistributionPlan({
-      sourceTag: "v0.1.0",
-      paths: sourcePaths,
-    });
+    const exportPlan = buildCleanDistributionPlan({ sourceTag: "v0.1.0", paths: sourcePaths });
     const sync = buildPackSyncPlan({
       exportPlan,
       sourcePaths,
