@@ -36,6 +36,12 @@ repositoryReadContracts["tests/privacy-scan-integration.test.ts"] = {
     "privacy-scan candidate 015/016 inspect the execution snapshot and its workflows and use temporary repositories for CLI and distribution checks",
 };
 
+repositoryReadContracts["tests/restructure-upgrade-acceptance.test.ts"] = {
+  mode_calls: { head_snapshot: 1 },
+  reason:
+    "restructure upgrade acceptance (#2421) reads the execution snapshot script only; the upgrade and rollback runs use temporary consumer roots",
+};
+
 repositoryReadContracts["tests/privacy-scan-distribution.test.ts"] = {
   mode_calls: { isolated_fixture: 1 },
   reason:

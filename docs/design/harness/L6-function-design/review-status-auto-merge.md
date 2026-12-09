@@ -28,7 +28,7 @@ issue: 2373
 
 PO は 2026-12-07 20:58 にこの方向を承認した。承認は branch protection (ruleset `main-stage1` を含む) と自動 merge の設定変更を含む。
 
-非目標: consumer repo の merge 経路 (`ut-tdd pr merge` と `merge-gate-consumer.md` の規則はそのまま残す)。GitHub App の新設と secret の追加 (§3 で扱いを決める)。merge queue の導入 (§8 で条件付きの将来案とする)。CI の flaky の再実行 (#2321 が持つ)。
+非目標: consumer repo の merge 経路 (`ut-tdd pr merge` と `merge-gate-consumer.md` の規則はそのまま残す)。GitHub App の新設と secret の追加 (§3 で扱いを決める)。merge queue の導入 (§8.1 で次段の方針と前提だけを置く。実装は別の子 Issue)。CI の flaky の再実行 (#2321 が持つ)。
 
 ## 2. 現状 (実測、2026-12-08)
 
@@ -136,6 +136,18 @@ baseline conflict は「PR の head」と「merge する時点の main の先端
 `"$revision"` の形と gate 側の検算は、doc-split gate と code-size gate の設計文書を改める別の子 Issue で定める (本書は要件だけを置く)。§12 の段階 3 (設定変更) の前に入れる。
 
 採らなかった案: required check を「up to date を必須」(strict) にする案は、main が進むたびに全 PR の取り込みと再 review を強いる (`merge-gate-check-run-selection.md` §6.4 と同じ理由)。status を書く時に baseline conflict も判定する案は、merge の時点で古くなっている。GitHub の merge queue は合成した tree で `harness-check` を走らせるので最も確実だが、`harness-check` に `merge_group` の trigger が無く、merge group の commit にも `ut-tdd/review` を出す仕組み (§11 の名前の予約の例外になる) と、queue に入った後の FLAG と停止の経路が要る。段階 2 で残りの頻度が週 1 件を超えたら、merge queue を別 Issue で再検討する。
+
+### 8.1 merge queue への移行 (次段の設計、PO 方針 2026-12-08、#2321)
+
+PO は 2026-12-08 に「直列の作業は自動の merge train に載せ、判定は Actions 側で行う」方向を示した。上の「採らなかった案」のうち merge queue を、段階 2 の頻度の条件を待たずに次段として設計する。本節は方針と前提だけを定め、workflow・code・設定は変えない。実装は 12/9 夜の tripwire と `ci-unit-selection-design-lane.md` §5 の凍結 (`harness-check.yml`・`github-ci-policy.ts`・集約 gate) が解けた後に、別の子 Issue で L6 (`ci-unit-selection.md`) と対の L7 の改訂から始める。
+
+1. **trigger**: required の context `harness-check` を出す workflow は `harness-check.yml` だけである (branch protection と ruleset `main-stage1` の required は `harness-check` 1 つ、2026-12-08 実測)。この workflow に `merge_group` の trigger を足す。他の workflow (`security`・`code-health`・`release-upgrade`) は required ではないので足さなくてよい。queue を有効にする設定は PO の承認事項で、本節は変えない。
+2. **lane の分割**: `merge_group` では lane を `full` に固定する (`ci-unit-selection.md` §10.2 の「`pull_request` 以外は `full`」がそのまま効く)。Linux 全回帰、Windows 3 shard、両 `node-generation-*` は `merge_group` で必ず走る。`pull_request` では軽い lane (classify、`harness-check-pr-discipline`、`harness-check-static`、Linux 全回帰) にし、Windows 3 shard と `node-generation-windows` を merge group に寄せる案を本命とする。PR の段階で Linux 全回帰を残すのは、正本文書を読む test が多く (`tests/` の約 4 割)、文書だけの PR でも落ちうるため、review 前に検出したいからである。
+3. **集約の受け入れ**: `pull_request` の軽い lane でも required の `harness-check` が success で完了するよう、`ci-unit-selection.md` §13 の期待集合に `pr-light` (仮称) の行を足す。`merge_group` の run は全単位を要求する。軽い lane の success は「merge してよい」の意味を持たず、queue に入る条件 (review の PASS と軽い lane) だけを表す。
+4. **PR の性質を見る step**: oracle baseline ratchet、design-protection、privacy の diff、branch-type guard は `pull_request` の event の値を読む。`merge_group` では `github.event.merge_group.base_sha` / `head_sha` を使うか、PR の段階の結果で足りる step は `merge_group` で実行しない (集約は event ごとの期待集合で判定する)。どちらにするかは子 Issue の L6 で決める。
+5. **concurrency**: `merge_group` の run は cancel しない (`cancel-in-progress` を `pull_request` のときだけ true にする)。merge group の ref (`gh-readonly-queue/main/...`) ごとに group を分ける。
+6. **`ut-tdd/review` との関係**: 段階 3 で `ut-tdd/review` を required にすると、merge group の commit にもその status が要る。GitHub は PR の head の status を merge group へ引き継がないため、そのままでは queue が止まる。merge group の commit への書き方 (§11 の名前の予約の例外) と、queue に入った後の FLAG と停止の経路 (§9) を子 Issue で決める。決まるまでは queue を有効にしない。
+7. **期待する効果と危険**: PR の push ごとの Windows 3 shard と `node-generation-windows` が消え、Windows の全回帰は merge 1 回につき 1 回になる。Windows だけの失敗の検出が queue の時点に遅れ、その PR は queue から外れて作り直しになる。この頻度 (#2321 実測で Windows だけで落ちる attempt 8.5%) を、有効化の前に Windows の flaky の修正 (#2321 案3a) で下げておく。
 
 ## 9. PR 単位の停止 (HOLD の代わり)
 
