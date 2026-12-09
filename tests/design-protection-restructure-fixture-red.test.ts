@@ -1,14 +1,44 @@
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import {
   evaluateMoveFixture,
   type MoveFixture,
-  makeMetadataOnlyCommit,
   makeMoveFixture,
   type PoisonedInput,
 } from "./support/design-protection-restructure-fixture.ts";
 import { gitTextRaw as git } from "./support/git.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
+
+function makeMetadataOnlyCommit(fixture: MoveFixture): string {
+  const tree = git(fixture.root, "rev-parse", `${fixture.head}^{tree}`).trim();
+  return execFileSync(
+    "git",
+    [
+      "-C",
+      fixture.root,
+      "-c",
+      "user.name=Alternate fixture author",
+      "-c",
+      "user.email=alternate@example.invalid",
+      "commit-tree",
+      tree,
+      "-p",
+      fixture.base,
+      "-p",
+      fixture.pr,
+    ],
+    {
+      encoding: "utf8",
+      input: "fixture H with alternate metadata\n",
+      env: {
+        ...process.env,
+        GIT_AUTHOR_DATE: "2001-01-01T00:00:00Z",
+        GIT_COMMITTER_DATE: "2001-01-01T00:00:00Z",
+      },
+    },
+  ).trim();
+}
 
 describe("issue #2344 restructure move fixture Red candidates", () => {
   it("034/035 fixture has protected move, reference rewrite, hand edit, and B-pinned inputs", () => {
@@ -51,7 +81,7 @@ describe("issue #2344 restructure move fixture Red candidates", () => {
     } finally {
       removeTestTree(fixture.root);
     }
-  });
+  }, 120_000); // Builds O/B/H/expected-tree commits and inspects their Git trees on Windows.
 
   it.fails("CANDIDATE-U-DPROT-034: merge tree は metadata と許可環境変数に左右されない", async () => {
     const fixture = makeMoveFixture({ protectedMove: true });
@@ -165,7 +195,7 @@ describe("issue #2344 restructure move fixture Red candidates", () => {
     } finally {
       removeTestTree(fixture.root);
     }
-  });
+  }, 120_000); // Builds and evaluates a real multi-commit Git fixture on Windows.
 
   it.fails("CANDIDATE-U-DPROT-047: pin 付き実装 PR でも保護対象の本文変更を保持する", async () => {
     const fixture = makeMoveFixture({ ordinaryProtectedEdit: true });
@@ -188,6 +218,103 @@ describe("issue #2344 restructure move fixture Red candidates", () => {
           ]),
         },
       });
+    } finally {
+      removeTestTree(fixture.root);
+    }
+  });
+
+  it.fails("CANDIDATE-U-DPROT-042(a): codemod の明示的失敗は fail-close", async () => {
+    const fixture = makeMoveFixture({ ordinaryProtectedEdit: true });
+    const requests: unknown[] = [];
+    try {
+      const result = await evaluateMoveFixture(fixture, fixture.head, requests, {
+        codemodResult: { ok: false, exitCode: 3, stopReasons: ["unresolved"] },
+      });
+      expect(result).toMatchObject({
+        ok: false,
+        classification: "implementation",
+        violations: expect.arrayContaining([
+          expect.objectContaining({ code: "protected-modified", path: "docs/design/harness/x.md" }),
+        ]),
+        restructure: {
+          evaluated: true,
+          reasons: [expect.objectContaining({ code: "restructure-codemod-failed" })],
+        },
+      });
+      const failure = result.restructure?.reasons.find(
+        (reason) => reason.code === "restructure-codemod-failed",
+      );
+      expect(failure?.detail).toMatch(/3.*unresolved|unresolved.*3/);
+      expect(requests).toHaveLength(1);
+    } finally {
+      removeTestTree(fixture.root);
+    }
+  });
+
+  it.fails("CANDIDATE-U-DPROT-042(c): 成功 port に tree oid が無ければ fail-close", async () => {
+    const fixture = makeMoveFixture({ ordinaryProtectedEdit: true });
+    const requests: unknown[] = [];
+    try {
+      const result = await evaluateMoveFixture(fixture, fixture.head, requests, {
+        codemodResult: { ok: true, report: fixture.report } as never,
+      });
+      expect(result).toMatchObject({
+        ok: false,
+        classification: "implementation",
+        violations: expect.arrayContaining([
+          expect.objectContaining({ code: "protected-modified", path: "docs/design/harness/x.md" }),
+        ]),
+        restructure: {
+          evaluated: true,
+          reasons: [expect.objectContaining({ code: "restructure-codemod-failed" })],
+        },
+      });
+      expect(requests).toHaveLength(1);
+    } finally {
+      removeTestTree(fixture.root);
+    }
+  });
+
+  it.fails.each([
+    ["042(d)", "moveTablePath", "restructure-table-missing"],
+    ["042(e)", "handEditsPath", "restructure-hand-edits-missing"],
+    ["042(f)", "base_commit", "restructure-input-missing"],
+  ])("CANDIDATE-U-DPROT-%s: missing pinned input blocks before codemod", async (candidate, missing, reason) => {
+    expect(candidate).toMatch(/^042\([def]\)$/);
+    const fixture = makeMoveFixture({
+      ordinaryProtectedEdit: true,
+      missingMoveTable: missing === "moveTablePath",
+      missingHandEdits: missing === "handEditsPath",
+      missingBaseCommit: missing === "base_commit",
+    });
+    const requests: unknown[] = [];
+    try {
+      if (missing === "moveTablePath")
+        expect(() =>
+          git(fixture.root, "cat-file", "-e", `${fixture.base}:${fixture.moveTablePath}`),
+        ).toThrow();
+      if (missing === "handEditsPath")
+        expect(() =>
+          git(fixture.root, "cat-file", "-e", `${fixture.base}:${fixture.handEditsPath}`),
+        ).toThrow();
+      if (missing === "base_commit") {
+        const table = JSON.parse(
+          git(fixture.root, "show", `${fixture.base}:${fixture.moveTablePath}`),
+        ) as { base_commit: string };
+        expect(() =>
+          git(fixture.root, "cat-file", "-e", `${table.base_commit}^{commit}`),
+        ).toThrow();
+      }
+      const result = await evaluateMoveFixture(fixture, fixture.head, requests);
+      expect(result).toMatchObject({
+        ok: false,
+        classification: "implementation",
+        violations: expect.arrayContaining([
+          expect.objectContaining({ code: "protected-modified", path: "docs/design/harness/x.md" }),
+        ]),
+        restructure: { evaluated: true, reasons: [expect.objectContaining({ code: reason })] },
+      });
+      expect(requests).toEqual([]);
     } finally {
       removeTestTree(fixture.root);
     }
