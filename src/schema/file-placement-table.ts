@@ -353,4 +353,7 @@ export const TRANSITIONAL_PLACEMENT_ROWS: readonly TransitionalPlacementRow[] = 
   trn({ id: "TRN-030", path: ".node-version", reason: "O-12: TPR-014 は本番に入れない" }),
   trn({ id: "TRN-031", path: ".jscpd.json", reason: "O-13" }),
   trn({ id: "TRN-032", path: "ut-tdd.project.json", reason: "O-13" }),
+  trn({ id: "TRN-033", path: "docs/design/.gitkeep", reason: "O-14: 前処理で削除" }),
+  trn({ id: "TRN-034", path: "docs/test-design/.gitkeep", reason: "O-14: 前処理で削除" }),
+  trn({ id: "TRN-035", path: ".vscode/", reason: "RP §3.1 root の規則 4: 前処理で追跡をやめる" }),
 ]);
