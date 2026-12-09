@@ -1,4 +1,12 @@
-import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -39,8 +47,14 @@ describe("detachLinksBeforeRemove (Red)", () => {
   it.fails("U-SAFERM-001 直下の node_modules junction だけを外し、リンク先は残す", async () => {
     const detach = await loadDetach();
     const { victim, dir, sentinel } = fixture();
-    symlinkSync(victim, join(dir, "node_modules"), "junction");
+    const link = join(dir, "node_modules");
+    symlinkSync(victim, link, "junction");
     detach(dir);
+    // detach 直後 (再帰削除の前) にリンク自体が外れ、リンク先と中身が残っていること。
+    // ここで検査しないと、直下リンクを外さない変異体でも後続の rmSync がリンクだけを消して通ってしまう。
+    expect(() => lstatSync(link)).toThrow(/ENOENT/);
+    expect(existsSync(sentinel)).toBe(true);
+    expect(existsSync(join(dir, "own.txt"))).toBe(true);
     rmSync(dir, { recursive: true, force: true });
     expect(existsSync(dir)).toBe(false);
     expect(existsSync(sentinel)).toBe(true);
