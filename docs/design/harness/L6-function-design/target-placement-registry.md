@@ -12,7 +12,7 @@ issue: 2412
 
 # 目標構造の registry (段階 3) の行と本番移動表の生成器 (Issue #2412)
 
-状態: pair-freeze 済み (r2 PASS、2026-12-08、Issue #2412)。対の L7 (`docs/test-design/harness/L7-target-placement-registry-test-design.md`) と組で凍結した。本改訂が `main` に merge された時点で凍結が成立する。本書は実装済みの API を記述するものではない。
+状態: pair-freeze 済み (PR #2438 の review r2 PASS、2026-12-09、Issue #2412・#2419)。r3 は旧語の語彙と一致の境界 (旧 §7.1) を、行数の上限 (400 行) のために `old-vocabulary-boundary.md` (OVB 書) へ分け、§7 の対象外に `.ut-tdd/audit/`・`.ut-tdd/evidence/` を足した。§1〜§6・§8 の r2 の中身は変えない。対の L7 と組で凍結した。本書は実装済みの API を記述するものではない。
 
 `docs/design/harness/L4-basic-design/repository-placement.md` (以下 RP) §4.1 は、④-1 の本番の移動表を「registry (段階 3 の目標構造のルール) から生成し、review を経て凍結する」と定める。RP §4.2 の「後続」は、段階 3 への差し替えに次の 3 つを含める。本書はこの 3 つの中身と、行から表を作る生成器を定める。
 
@@ -34,7 +34,7 @@ issue: 2412
 | RP §3 が一意に定めない置き場 | 行にせず、§8 に未決として列挙する |
 | 移動表の形式・直列化・検証の規則 1〜7 | RP §4.1、`src/schema/file-placement.ts` (PR #2365)。変えない |
 | codemod (参照の書き換え)、期待 tree の照合 | Issue #2237、#2238。触れない |
-| AC-082 の検査器 | Issue #2419 (Codex lane)。本書は §7 で検査の対象の範囲だけを定める |
+| AC-082 の検査器 | Issue #2419 (Codex lane)。本書は §7 で検査の対象の範囲を定め、旧語の語彙と一致の境界は OVB 書 (`old-vocabulary-boundary.md`) が定める。検査器の置き場と CLI は #2419 が決める |
 | `src/` の帯への振り分け | Issue #2420。本書は経過措置の行の `ownerIssue` に使う |
 
 - 生成器は、Codex lane が #2196 で一度担当を宣言したが、その後 control への返答で「段階 3 の registry と生成器は Codex lane で着手も計画化もしていない、Claude 側で進める」と取り下げた。本書が生成器まで定め、実装は Issue #2412 の code の PR で行う。
@@ -292,8 +292,10 @@ RP §4.1 の「表に無い path」は、切り替えと同じ commit の列で�
 - **UTV4-AC-083 (d) の「旧 path」** は、凍結した本番の表の move の `from` (dir の move ならその下で `base_commit` に追跡されていた file) を指す。経過措置の行の `path` は「旧 path」に含めない。経過措置の行が残ることは (d) の不合格ではなく、`ownerIssue` を担当として受入の記録に書く (RP §4.1 の「表に無い path」の 3 つ目)。
 - **UTV4-AC-082 (a) の検査の範囲** (検査器は #2419):
   - 対象は、切り替えの後の tree で追跡されている file のうち、`product/` と `dev/` の下にあるもの (本番の表で動かした file と、切り替えの後に新しく置いた file)。
-  - 対象外は、経過措置の行の `path` の下 (`src/` を含む)、`dev/docs/archive/` の下、移動表の置き場 (`docs/governance/candidates/v4-roadmap/migration/`) の証跡である。過去の時点の記録と、まだ動かしていない path は数えない。
-  - **`src/` の扱い**: `src/` は経過措置の行 (`ownerIssue` #2420) なので、(a) の 0 件の対象に入れない。ただし検査器は `src/` の中の残りの件数を別の行として報告し、#2420 の受入でその件数を 0 にする。層番号を値として持つ code (層の registry、#2338) は、grep ではなく層の registry の検査が受け持つ。
+  - 対象外は、経過措置の行の `path` の下 (`src/` を含む)、`dev/docs/archive/` の下、移動表の置き場 (`docs/governance/candidates/v4-roadmap/migration/`) の証跡、`.ut-tdd/audit/` と `.ut-tdd/evidence/` の下である。過去の時点の記録と、まだ動かしていない path は数えない。`.ut-tdd/audit/` と `.ut-tdd/evidence/` は、移動表の証跡と同じ理由 (過去の時点の記録) で対象外とする (control の決定、2026-12-09)。
+  - **`src/` の扱い**: `src/` は経過措置の行 (`ownerIssue` #2420) なので、(a) の 0 件の対象に入れない。ただし検査器は `src/` の中の残りの件数を別の行として報告し、#2420 の受入でその件数を 0 にする。層番号を値として持つ code (層の registry、#2338) は、grep ではなく層の registry の検査が受け持つ。`.ut-tdd/audit/` と `.ut-tdd/evidence/` の中の件数も同じく別の行で報告し、0 件の判定に入れない。
+  - **重なり**: 許容 file が経過措置の行の `path` の下にもあるときは、その file を範囲の外とし (許容の件数に入れず)、重なりを 1 行だけ報告する (non-fatal)。
+  - 何を旧語の残りと数えるか (語彙・一致の境界・許容) は、`docs/design/harness/L6-function-design/old-vocabulary-boundary.md` (以下 OVB 書) で定める。
 - **UTV4-AC-082 (b)**: 本番の表は TPR-060〜078 で `docs/templates/vmodel/` の追跡 file をすべて動かす。§5 の規則 7 の網羅で、`docs/templates/vmodel/` の下に動かない file が残れば生成が失敗する。
 - **UTV4-AC-082 (c)**: 前処理の 1。
 
@@ -307,6 +309,8 @@ RP §4.1 の「表に無い path」は、切り替えと同じ commit の列で�
 6. 実行の記録には、RP §4.1 の 3 つ (表の path と sha256、`base_commit`、codemod の commit) に加えて、生成器の commit の SHA と対象の行の ID の集合を残す。行は `base_commit` に含まれるので、行の版は `base_commit` で決まる。
 
 - 凍結の後に行を変えたときは、表の版上げ (RP §4.1 の「凍結の規則」) になる。用途の名前を変えた新しい file (例: `issue2234-move-table-production-r2.json`) を生成し、一覧に行を足す。
+
+> 旧語の語彙・一致の境界・許容 (旧 §7.1) は OVB 書 `docs/design/harness/L6-function-design/old-vocabulary-boundary.md` に移した。関数契約 `findOldLayerVocabulary` も同書 §4 にある。
 
 ## 8. 未決 (RP §3 が一意に定めない置き場)
 

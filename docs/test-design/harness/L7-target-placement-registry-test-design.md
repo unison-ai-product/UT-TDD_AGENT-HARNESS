@@ -5,15 +5,15 @@ executed_at_layer: L7
 artifact_type: test_design
 pair_artifact: docs/design/harness/L6-function-design/target-placement-registry.md
 status: confirmed
-updated: 2026-12-08
+updated: 2026-12-09
 issue: 2412
 ---
 
 # 目標構造の registry (段階 3) の行と本番移動表の生成器のテスト設計 (Issue #2412)
 
-状態: pair-freeze 済み (r2 PASS、2026-12-08、Issue #2412)。対の L6 と組で凍結した。oracle の刺激と期待結果は凍結の対象だが、実装済み・Green・confirmed oracle とは扱わない。`CANDIDATE-U-TPREG-*` の番号は、Red の PR の最初の commit で `U-TPREG-*` に昇格し、Red を先に記録する。番号は昇格の前後で変えない。
+状態: pair-freeze 済み (PR #2438 の review r2 PASS、2026-12-09、Issue #2412・#2419)。r3 は旧語の検査の oracle (CANDIDATE-U-TPREG-015〜018) を、行数の上限のために `docs/test-design/harness/L7-old-vocabulary-boundary-test-design.md` へ分けた。§1〜§5 の oracle は変えない。対の L6 と組で凍結した。oracle の刺激と期待結果は凍結の対象だが、実装済み・Green・confirmed oracle とは扱わない。`CANDIDATE-U-TPREG-*` の番号は、Red の PR の最初の commit で `U-TPREG-*` に昇格し、Red を先に記録する。番号は昇格の前後で変えない。
 
-対になる設計文書は `docs/design/harness/L6-function-design/target-placement-registry.md` (§2 行の形、§3 目標構造の行、§4 経過措置の行、§5 生成器、§6 段階 3 の `classify`、§10 関数契約)。移動表の形式と検証の規則は RP (`docs/design/harness/L4-basic-design/repository-placement.md`) §4.1 と、その対の L9 (CANDIDATE-PLACE-012〜017) が持つ。本書はそれを複製せず、生成した表がそれに合格することだけを確かめる。
+対になる設計文書は `docs/design/harness/L6-function-design/target-placement-registry.md` (§2 行の形、§3 目標構造の行、§4 経過措置の行、§5 生成器、§6 段階 3 の `classify`、§10 関数契約。AC-082 (a) の旧語は `old-vocabulary-boundary.md` が持つ)。移動表の形式と検証の規則は RP (`docs/design/harness/L4-basic-design/repository-placement.md`) §4.1 と、その対の L9 (CANDIDATE-PLACE-012〜017) が持つ。本書はそれを複製せず、生成した表がそれに合格することだけを確かめる。
 
 ## 1. fixture とテストレベル
 
@@ -62,3 +62,7 @@ issue: 2412
 |---|---|---|
 | CANDIDATE-U-TPREG-013 (入口の出力) | temp の git repository に `old/a/x.md`、`old/y.md`、`keep.json` を commit し、その commit を `base_commit` として、fixture の行 (`old/a/` → `new/a/`、`old/y.md` → `new/y.md`、`keep.json` は tool-root) から表を作る。2 回作る。別に、`source_missing` になる行で作る | 出力のバイト列が `serializeMoveTable` の結果と一致し、`MoveTableSchema` と RP §4.1 の規則 2〜7 (既存の `validateMoveTable`) に合格する。2 回のバイト列が一致し、git blob の sha256 が一致する。`source_missing` のときは出力の file が作られない。(追加) 表を書く path を `old/a/table.json` (move の `from` の下) にすると、規則 7 で失敗し file が作られない。`old/a/` の行に `keep` `old/a/mig/` と経過措置の行 `old/a/mig/` を与え、表を `old/a/mig/table.json` に書くと成功する。repository の HEAD が `base_commit` と違うときは失敗する |
 | CANDIDATE-U-TPREG-014 (実 repo の行) | (i) 実 repo の `TARGET_PLACEMENT_ROWS` と `TRANSITIONAL_PLACEMENT_ROWS` を、`PRODUCTION_ROW_IDS` で `checkTargetPlacementRows` に渡す。(ii) 同じ定数と、それぞれの行の移動元を含む合成の tree (行の `source`・`sourceDir` の下に file を 1 件ずつ置いた一覧) を、`PRODUCTION_ROW_IDS` で `rowsToMoves` に渡す。(iii) 本番の表の置き場 `docs/governance/candidates/v4-roadmap/migration/issue2234-move-table-production.json` | (i) `ok: true`。(iii) (ii) で作った move のどの `from` と `to` の下にも無く、経過措置の行のどれかに当たる。(ii) 作った move の `to` のそれぞれが、同じ行から作った段階 3 の `classify` で `placed` になる (RP の CANDIDATE-PLACE-016 と同じ性質を単体で確かめる)。実 repo の HEAD の tree に対する網羅 (`coverage_gap`) は、HEAD が切り替えの後に変わるので Vitest では確かめず、L6 §7 の凍結の順序の 4 で生成器が `base_commit` に対して確かめる |
+
+## 6. AC-082 (a) の旧語の検査 (移動)
+
+`findOldLayerVocabulary` の oracle (CANDIDATE-U-TPREG-015〜020) は、対の L6 `old-vocabulary-boundary.md` と組にするため、`docs/test-design/harness/L7-old-vocabulary-boundary-test-design.md` へ移した。
