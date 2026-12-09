@@ -213,6 +213,125 @@ function occurrences(text: string, term: string): number[] {
   return result;
 }
 
+interface UnitHitsInput {
+  path: string;
+  line: number;
+  offset: number;
+  text: string;
+  old: ReadonlyMap<string, readonly string[]>;
+  standalone: readonly string[];
+}
+
+function findUnitHits(input: UnitHitsInput): Ac082VocabularyHit[] {
+  const hits: Ac082VocabularyHit[] = [];
+  const tokenPattern = /(^|[^A-Za-z0-9_.-])(L\d+)(?!\d)/g;
+  for (const match of input.text.matchAll(tokenPattern)) {
+    const layer = match[2];
+    const tokenStart = (match.index ?? 0) + match[1].length;
+    if (tokenStart > 0 && /[A-Za-z0-9_.-]/.test(input.text[tokenStart - 1])) continue;
+    const tail = input.text.slice(tokenStart + layer.length);
+    const separator =
+      new RegExp(`^[${DELIMITERS}]{0,3}(?:の[${DELIMITERS}]{0,3})?`).exec(tail)?.[0] ?? "";
+    if (tail.slice(separator.length).match(/^L\d+/)) continue;
+    const startAfter = tokenStart + layer.length + separator.length;
+    const candidate = input.text.slice(startAfter);
+    for (const term of input.old.get(layer) ?? []) {
+      if (termAt(candidate, 0, term)) {
+        hits.push({
+          path: input.path,
+          line: input.line,
+          column: input.offset + startAfter + 1,
+          layer,
+          term,
+          kind: "paired",
+        });
+      }
+      const previousToken = input.text.slice(0, tokenStart).search(/L\d+(?!\d)(?!.*L\d+(?!\d))/);
+      const previousTokenEnd =
+        previousToken < 0
+          ? 0
+          : previousToken + (input.text.slice(previousToken).match(/^L\d+/)?.[0].length ?? 0);
+      const before = input.text.slice(previousTokenEnd, tokenStart);
+      const leftTrim = before.replace(
+        new RegExp(`[${DELIMITERS}]{0,3}(?:の[${DELIMITERS}]{0,3})?$`),
+        "",
+      );
+      const offset = leftTrim.length - term.length;
+      if (offset >= 0 && termAt(leftTrim, offset, term)) {
+        hits.push({
+          path: input.path,
+          line: input.line,
+          column: input.offset + offset + 1,
+          layer,
+          term,
+          kind: "paired",
+        });
+      }
+    }
+  }
+  for (const term of input.standalone) {
+    for (const offset of occurrences(input.text, term)) {
+      if (!hits.some((hit) => hit.kind === "paired" && hit.column - 1 === input.offset + offset)) {
+        hits.push({
+          path: input.path,
+          line: input.line,
+          column: input.offset + offset + 1,
+          term,
+          kind: "standalone",
+        });
+      }
+    }
+  }
+  const compact = new Map<string, Ac082VocabularyHit>();
+  for (const hit of hits) {
+    const key =
+      hit.kind === "paired"
+        ? `${hit.kind}:${hit.layer}:${hit.line}:${hit.column}`
+        : `${hit.kind}:${hit.line}:${hit.column}:${hit.term}`;
+    const prior = compact.get(key);
+    if (!prior || hit.term.length > prior.term.length) compact.set(key, hit);
+  }
+  return [...compact.values()];
+}
+
+interface TextUnitHits {
+  hits: Ac082VocabularyHit[];
+  citesV31: boolean;
+}
+
+function findTextHits(
+  path: string,
+  text: string,
+  old: Map<string, string[]>,
+  standalone: string[],
+): TextUnitHits[] {
+  const groups: TextUnitHits[] = [];
+  const lines = text.split(/\r?\n/);
+  for (let lineIndex = 0; lineIndex < lines.length; lineIndex++) {
+    const raw = lines[lineIndex];
+    const isTableRow = raw.startsWith("|");
+    const units = isTableRow ? raw.split("|").slice(1, -1) : [raw];
+    let offset = isTableRow ? 1 : 0;
+    for (const unit of units) {
+      groups.push({
+        hits: findUnitHits({ path, line: lineIndex + 1, offset, text: unit, old, standalone }),
+        citesV31: /v3\.1/i.test(unit),
+      });
+      offset += unit.length + (isTableRow ? 1 : 0);
+    }
+  }
+  return groups;
+}
+
+function resolveAuditPath(path: string, aliases: readonly { from: string; to: string }[]): string {
+  const alias = aliases
+    .filter(({ from }) => inPath(path, from))
+    .sort((a, b) => b.from.length - a.from.length || byteCompare(a.from, b.from))[0];
+  return alias
+    ? `${alias.to.replace(/\/$/, "")}${path.slice(alias.from.replace(/\/$/, "").length)}`
+    : path;
+}
+
 /** Check old v3.1 layer vocabulary against the frozen vmodel registry. */
 export function findOldLayerVocabulary(input: {
   registry: Ac082LayerRegistry;
@@ -239,12 +358,7 @@ export function findOldLayerVocabulary(input: {
   let evidenceCount = 0;
   const files = [...input.files].sort((a, b) => byteCompare(a.path, b.path));
   for (const file of files) {
-    const alias = [...(input.pathAliases ?? [])]
-      .filter(({ from }) => inPath(file.path, from))
-      .sort((a, b) => b.from.length - a.from.length || byteCompare(a.from, b.from))[0];
-    const path = alias
-      ? `${alias.to.replace(/\/$/, "")}${file.path.slice(alias.from.replace(/\/$/, "").length)}`
-      : file.path;
+    const path = resolveAuditPath(file.path, input.pathAliases ?? []);
     // A physical evidence path remains excluded even when a move alias maps it
     // under the otherwise-scanned dev/docs tree.
     if (isMigrationEvidence(file.path) || isMigrationEvidence(path)) continue;
@@ -253,94 +367,15 @@ export function findOldLayerVocabulary(input: {
     const evidence = inPath(file.path, ".ut-tdd/evidence") || inPath(path, "dev/.ut-tdd/evidence");
     if (!src && !audit && !evidence && !inScope(path, transitional)) continue;
     const allowedFile = allowedFiles.has(path) && !transitional.some((p) => inPath(path, p));
-    const lines = file.text.split(/\r?\n/);
-    for (let lineIndex = 0; lineIndex < lines.length; lineIndex++) {
-      const raw = lines[lineIndex];
-      const units = raw.startsWith("|") ? raw.split("|").slice(1, -1) : [raw];
-      let unitOffset = raw.startsWith("|") ? 1 : 0;
-      for (const unit of units) {
-        const hits: Ac082VocabularyHit[] = [];
-        const tokenPattern = /(^|[^A-Za-z0-9_.-])(L\d+)(?!\d)/g;
-        for (const match of unit.matchAll(tokenPattern)) {
-          const token = match[2];
-          const number = token;
-          const prefixLength = match[1].length;
-          const tokenStart = (match.index ?? 0) + prefixLength;
-          if (tokenStart > 0 && /[A-Za-z0-9_.-]/.test(unit[tokenStart - 1])) continue;
-          const tail = unit.slice(tokenStart + token.length);
-          const sep =
-            new RegExp(`^[${DELIMITERS}]{0,3}(?:の[${DELIMITERS}]{0,3})?`).exec(tail)?.[0] ?? "";
-          if (tail.slice(sep.length).match(/^L\d+/)) continue;
-          const startAfter = tokenStart + token.length + sep.length;
-          const candidate = unit.slice(startAfter);
-          const pairTerms = v.old.get(number) ?? [];
-          for (const term of pairTerms) {
-            if (termAt(candidate, 0, term)) {
-              hits.push({
-                path,
-                line: lineIndex + 1,
-                column: unitOffset + startAfter + 1,
-                layer: number,
-                term,
-                kind: "paired",
-              });
-            }
-            const previousToken = unit.slice(0, tokenStart).search(/L\d+(?!\d)(?!.*L\d+(?!\d))/);
-            const before = unit.slice(
-              previousToken < 0
-                ? 0
-                : previousToken + (unit.slice(previousToken).match(/^L\d+/)?.[0].length ?? 0),
-              tokenStart,
-            );
-            const leftTrim = before.replace(
-              new RegExp(`[${DELIMITERS}]{0,3}(?:の[${DELIMITERS}]{0,3})?$`),
-              "",
-            );
-            const offset = leftTrim.length - term.length;
-            if (offset >= 0 && termAt(leftTrim, offset, term)) {
-              hits.push({
-                path,
-                line: lineIndex + 1,
-                column: unitOffset + offset + 1,
-                layer: number,
-                term,
-                kind: "paired",
-              });
-            }
-          }
-        }
-        for (const term of v.standalone) {
-          for (const offset of occurrences(unit, term)) {
-            if (!hits.some((h) => h.kind === "paired" && h.column - 1 === unitOffset + offset)) {
-              hits.push({
-                path,
-                line: lineIndex + 1,
-                column: unitOffset + offset + 1,
-                term,
-                kind: "standalone",
-              });
-            }
-          }
-        }
-        const compact = new Map<string, Ac082VocabularyHit>();
-        for (const hit of hits) {
-          const key =
-            hit.kind === "paired"
-              ? `${hit.kind}:${hit.layer}:${hit.line}:${hit.column}`
-              : `${hit.kind}:${hit.line}:${hit.column}:${hit.term}`;
-          const prior = compact.get(key);
-          if (!prior || hit.term.length > prior.term.length) compact.set(key, hit);
-        }
-        const counted = [...compact.values()];
-        // A v3.1 citation suppresses matching in this unit only.
-        if (audit) auditCount += counted.length;
-        else if (evidence) evidenceCount += counted.length;
-        else if (/v3\.1/i.test(unit)) allowed.v31 += counted.length;
-        else if (allowedFile) allowed.allowed_file += counted.length;
-        else if (src) srcCount += counted.length;
-        else violations.push(...counted);
-        unitOffset += unit.length + (raw.startsWith("|") ? 1 : 0);
-      }
+    const groups = findTextHits(path, file.text, v.old, v.standalone);
+    for (const group of groups) {
+      const { hits } = group;
+      if (audit) auditCount += hits.length;
+      else if (evidence) evidenceCount += hits.length;
+      else if (group.citesV31) allowed.v31 += hits.length;
+      else if (allowedFile) allowed.allowed_file += hits.length;
+      else if (src) srcCount += hits.length;
+      else violations.push(...hits);
     }
   }
   violations.sort((a, b) => byteCompare(a.path, b.path) || a.line - b.line || a.column - b.column);
