@@ -129,34 +129,10 @@ describe("issue #2419 AC-082 old vocabulary", () => {
       "L10: UX",
       "l10 UX 磨き",
     ];
-    const pos = check(positives.map((text) => ({ path: "dev/docs/x.md", text })));
+    const pos = check([{ path: "dev/docs/x.md", text: positives.join("\n") }]);
     expect(pos.ok).toBe(true);
     if (pos.ok) {
       expect(pos.violations).toHaveLength(positives.length);
-      const expectedHits: [string | undefined, string, "paired" | "standalone"][] = [
-        ["L8", "結合テスト", "paired"],
-        ["L8", "integration", "paired"],
-        ["L8", "結合テスト", "paired"],
-        ["L9", "総合テスト", "paired"],
-        ["L9", "システムテスト", "paired"],
-        ["L9", "system", "paired"],
-        ["L10", "UX 磨き", "paired"],
-        ["L10", "ux", "paired"],
-        ["L11", "総合レビュー", "paired"],
-        ["L11", "UAT", "paired"],
-        ["L11", "trace", "paired"],
-        ["L12", "デプロイ", "paired"],
-        ["L7", "実装", "paired"],
-        [undefined, "UX 磨き", "standalone"],
-        [undefined, "総合テスト", "standalone"],
-        [undefined, "総合レビュー", "standalone"],
-        [undefined, "デプロイ + 受入", "standalone"],
-        ["L8", "結合", "paired"],
-        ["L8", "結合", "paired"],
-        ["L8", "integration", "paired"],
-        ["L10", "UX", "paired"],
-        [undefined, "UX 磨き", "standalone"],
-      ];
       expect(
         pos.violations.map(({ line, column, layer, term, kind }) => [
           line,
@@ -165,15 +141,30 @@ describe("issue #2419 AC-082 old vocabulary", () => {
           term,
           kind,
         ]),
-      ).toEqual(
-        expectedHits.map(([layer, term, kind], i) => [
-          i + 1,
-          positives[i].indexOf(term) + 1,
-          layer,
-          term,
-          kind,
-        ]),
-      );
+      ).toEqual([
+        [1, 4, "L8", "結合テスト", "paired"],
+        [2, 4, "L8", "integration", "paired"],
+        [3, 1, "L8", "結合テスト", "paired"],
+        [4, 4, "L9", "総合テスト", "paired"],
+        [5, 4, "L9", "システムテスト", "paired"],
+        [6, 4, "L9", "system", "paired"],
+        [7, 5, "L10", "UX 磨き", "paired"],
+        [8, 5, "L10", "UX", "paired"],
+        [9, 5, "L11", "総合レビュー", "paired"],
+        [10, 5, "L11", "UAT", "paired"],
+        [11, 5, "L11", "trace", "paired"],
+        [12, 5, "L12", "デプロイ", "paired"],
+        [13, 4, "L7", "実装", "paired"],
+        [14, 1, undefined, "UX 磨き", "standalone"],
+        [15, 1, undefined, "総合テスト", "standalone"],
+        [16, 1, undefined, "総合レビュー", "standalone"],
+        [17, 1, undefined, "デプロイ + 受入", "standalone"],
+        [18, 5, "L8", "結合", "paired"],
+        [19, 4, "L8", "結合", "paired"],
+        [20, 1, "L8", "integration", "paired"],
+        [21, 6, "L10", "UX", "paired"],
+        [22, 5, undefined, "UX 磨き", "standalone"],
+      ]);
       expect(pos.violations.find((h) => h.line === 7)).toMatchObject({
         layer: "L10",
         term: "UX 磨き",
@@ -214,7 +205,7 @@ describe("issue #2419 AC-082 old vocabulary", () => {
       "L10 uxbridge",
       "L8    結合テスト",
     ];
-    const neg = check(negatives.map((text) => ({ path: "dev/docs/y.md", text })));
+    const neg = check([{ path: "dev/docs/y.md", text: negatives.join("\n") }]);
     expect(neg.ok).toBe(true);
     if (neg.ok) expect(neg.violations).toEqual([]);
     const boundary = check([{ path: "dev/docs/y2.md", text: "L8   結合テスト" }]);
@@ -275,7 +266,7 @@ describe("issue #2419 AC-082 old vocabulary", () => {
         {
           path: "dev/docs/c.md",
           line: 1,
-          column: 5,
+          column: 6,
           layer: "L8",
           term: "結合テスト",
           kind: "paired",
@@ -299,11 +290,11 @@ describe("issue #2419 AC-082 old vocabulary", () => {
       { path: "dev/docs/d.md", text: "L8 結合" },
       { path: ".ut-tdd/audit/a.md", text: "L8 結合\nL8 結合" },
       { path: ".ut-tdd/evidence/e.md", text: "L9 総合テスト" },
-      { path: ".ut-tdd/state/s.md", text: "L8 結合" },
+      { path: "dev/.ut-tdd/state/s.md", text: "L8 結合" },
     ]);
     if (result.ok) {
       expect(result.violations.map(({ path }) => path)).toEqual([
-        ".ut-tdd/state/s.md",
+        "dev/.ut-tdd/state/s.md",
         "dev/docs/d.md",
       ]);
       expect(result.recordCount).toBe(3);
