@@ -163,9 +163,9 @@ repositoryReadContracts["tests/windows-hide-default.test.ts"] = {
 };
 
 repositoryReadContracts["tests/bun-debt-registry.test.ts"] = {
-  mode_calls: { head_snapshot: 2 },
+  mode_calls: { head_snapshot: 1 },
   reason:
-    "the bun debt registry oracle reads the real allowlist from the execution snapshot and builds the single bundle from the same snapshot root",
+    "the bun debt registry oracle reads the real allowlist from the execution snapshot and builds the single bundle with UT_TDD_REPO_ROOT set to the same snapshot root",
 };
 
 export const REPOSITORY_READ_CONTRACTS: Readonly<Record<string, RepositoryReadContract>> =
