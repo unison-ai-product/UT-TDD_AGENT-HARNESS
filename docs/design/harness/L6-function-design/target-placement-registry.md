@@ -12,7 +12,7 @@ issue: 2412
 
 # 目標構造の registry (段階 3) の行と本番移動表の生成器 (Issue #2412)
 
-状態: pair-freeze 済み (r3 は PR #2438 の review r2 PASS)。本改訂 r4 (2026-12-09、Issue #2412・#2419・#2196)。r4 は §7 の AC-082 (a) の対象外に過去の時点の記録の場所 (`docs/handover/`・`docs/migration/`・`docs/research/`・`docs/improvement-backlog.md`・`docs/governance/candidates/v4-decision-ledger.json` と、その切り替えの後の path) を足し、検査を測る tree を定めるだけである。§1〜§6・§8 と §7 のその他の中身は変えない。旧語の規則の r4 は `old-vocabulary-boundary.md` (OVB 書) の改訂と組で review を受け、本改訂が `main` に merge された時点で凍結が成立する (frontmatter の status は confirmed のまま改訂する)。本書は実装済みの API を記述するものではない。
+状態: pair-freeze 済み (r3 は PR #2438 の review r2 PASS)。本改訂 r4 (2026-12-09、Issue #2412・#2419・#2196)。r4 は §7 の AC-082 (a) の対象外に過去の時点の記録の場所 (`docs/handover/`・`docs/migration/`・`docs/research/`・`docs/improvement-backlog.md`・`docs/governance/candidates/v4-decision-ledger.json` と、その切り替えの後の path) を足し、検査を測る tree を定めた。本PRはL6/L7 pair revisionとして、AC-082 (b)(c) の4件の oracle contract を対で追加し、old-vocabulary pair の正式 oracle 昇格と期待Redテストを含める。既存の §1〜§6・§8 と §7 のその他の中身は変えない。旧語の規則の r4 は `old-vocabulary-boundary.md` (OVB 書) の改訂と組で review を受け、本改訂が `main` に merge された時点で凍結が成立する (frontmatter の status は confirmed のまま改訂する)。本書は実装済みの API を記述するものではない。
 
 `docs/design/harness/L4-basic-design/repository-placement.md` (以下 RP) §4.1 は、④-1 の本番の移動表を「registry (段階 3 の目標構造のルール) から生成し、review を経て凍結する」と定める。RP §4.2 の「後続」は、段階 3 への差し替えに次の 3 つを含める。本書はこの 3 つの中身と、行から表を作る生成器を定める。
 
@@ -298,8 +298,8 @@ RP §4.1 の「表に無い path」は、切り替えと同じ commit の列で�
   - **`src/` の扱い**: `src/` は経過措置の行 (`ownerIssue` #2420) なので、(a) の 0 件の対象に入れない。ただし検査器は `src/` の中の残りの件数を別の行として報告し、#2420 の受入でその件数を 0 にする。層番号を値として持つ code (層の registry、#2338) は、grep ではなく層の registry の検査が受け持つ。`.ut-tdd/audit/` と `.ut-tdd/evidence/` の中の件数も同じく別の行で報告し、0 件の判定に入れない。
   - **重なり**: 許容 file が経過措置の行の `path` の下にもあるときは、その file を範囲の外とし (許容の件数に入れず)、重なりを 1 行だけ報告する (non-fatal)。
   - 何を旧語の残りと数えるか (語彙・一致の境界・許容) は、`docs/design/harness/L6-function-design/old-vocabulary-boundary.md` (以下 OVB 書) で定める。
-- **UTV4-AC-082 (b)**: 本番の表は TPR-060〜078 で `docs/templates/vmodel/` の追跡 file をすべて動かす。§5 の規則 7 の網羅で、`docs/templates/vmodel/` の下に動かない file が残れば生成が失敗する。
-- **UTV4-AC-082 (c)**: 前処理の 1。
+- **UTV4-AC-082 (b)**: 本番の表は TPR-060〜078 で `docs/templates/vmodel/` の追跡 file をすべて動かす。§5 の規則 7 の網羅で、`docs/templates/vmodel/` の下に動かない file が残れば生成が失敗する。検査器は追跡 tree から該当 path を漏れなく列挙し、該当 file が無いときは空集合を返す (`U-A082-001`, `U-A082-002`)。
+- **UTV4-AC-082 (c)**: 前処理の 1 は、既知の L6 雛形候補 2 つを確認して単一の保持先を選ぶ。前処理前は両候補を列挙する。前処理後はどちらか一方だけを保持先として受け入れ、候補数の finding を出さない。既知候補が 0 件なら空集合と `ac082.l6_template_count` finding (`actual: 0`) を報告する (`U-A082-003`, `U-A082-004`)。
 
 **凍結の順序** (RP §4.1 の「凍結の規則」を変えない)
 
