@@ -2,10 +2,12 @@
 layer: L6
 executed_at_layer: L7
 artifact_type: test_design
-status: draft
+status: confirmed
 pair_artifact: docs/design/harness/L6-function-design/restructure-upgrade-acceptance.md
 issue: 2421
 ---
+
+> pair-freeze 済み (r5 PASS-WEAK、2026-12-09、Issue #2421)。対の L6 と組で凍結した。
 
 # 再編後の版への更新と rollback の受入 テスト設計 (Issue #2421)
 

@@ -1,7 +1,7 @@
 ---
 layer: L6
 artifact_type: design_doc
-status: draft
+status: confirmed
 sub_doc: function-spec
 artifact_role: topic_restructure_upgrade_acceptance
 pair_artifact: docs/test-design/harness/L7-restructure-upgrade-acceptance-test-design.md
@@ -9,6 +9,8 @@ related_l0: docs/governance/ut-tdd-agent-harness-concept_v3.1.md
 next_pair_freeze: L7
 issue: 2421
 ---
+
+> pair-freeze 済み (r5 PASS-WEAK、2026-12-09、Issue #2421)。対の L7 と組で凍結した。
 
 > **L6 contract marker**: 本書は UTV4-AC-083 (UTV4-FR-070) の (c) と (e) の実機受入、すなわち旧構成の consumer を再編後の版へ Pack 経由で更新しても記録と設定が失われないことと、更新した consumer を前の版へ rollback できることを、canary.14 と canary.15 の 2 起点で確かめる受入 script の契約である。対応 oracle は対の L7 の `CANDIDATE-U-RSTUP-001`〜`007`。
 
