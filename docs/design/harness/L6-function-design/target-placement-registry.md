@@ -298,8 +298,8 @@ RP §4.1 の「表に無い path」は、切り替えと同じ commit の列で�
   - **`src/` の扱い**: `src/` は経過措置の行 (`ownerIssue` #2420) なので、(a) の 0 件の対象に入れない。ただし検査器は `src/` の中の残りの件数を別の行として報告し、#2420 の受入でその件数を 0 にする。層番号を値として持つ code (層の registry、#2338) は、grep ではなく層の registry の検査が受け持つ。`.ut-tdd/audit/` と `.ut-tdd/evidence/` の中の件数も同じく別の行で報告し、0 件の判定に入れない。
   - **重なり**: 許容 file が経過措置の行の `path` の下にもあるときは、その file を範囲の外とし (許容の件数に入れず)、重なりを 1 行だけ報告する (non-fatal)。
   - 何を旧語の残りと数えるか (語彙・一致の境界・許容) は、`docs/design/harness/L6-function-design/old-vocabulary-boundary.md` (以下 OVB 書) で定める。
-- **UTV4-AC-082 (b)**: 本番の表は TPR-060〜078 で `docs/templates/vmodel/` の追跡 file をすべて動かす。§5 の規則 7 の網羅で、`docs/templates/vmodel/` の下に動かない file が残れば生成が失敗する。
-- **UTV4-AC-082 (c)**: 前処理の 1。
+- **UTV4-AC-082 (b)**: 本番の表は TPR-060〜078 で `docs/templates/vmodel/` の追跡 file をすべて動かす。§5 の規則 7 の網羅で、`docs/templates/vmodel/` の下に動かない file が残れば生成が失敗する。検査器は追跡 tree から該当 path を漏れなく列挙し、該当 file が無いときは空集合を返す (`U-A082-001`, `U-A082-002`)。
+- **UTV4-AC-082 (c)**: 前処理の 1 は、既知の L6 雛形候補 2 つを確認して単一の保持先を選ぶ。前処理前は両候補を列挙する。前処理後はどちらか一方だけを保持先として受け入れ、候補数の finding を出さない。既知候補が 0 件なら空集合と `ac082.l6_template_count` finding (`actual: 0`) を報告する (`U-A082-003`, `U-A082-004`)。
 
 **凍結の順序** (RP §4.1 の「凍結の規則」を変えない)
 
