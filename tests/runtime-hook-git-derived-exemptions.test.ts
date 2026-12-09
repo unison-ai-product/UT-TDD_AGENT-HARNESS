@@ -1,14 +1,14 @@
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import baseline from "./fixtures/hook-git-derived-baseline.json" with { type: "json" };
-import { readHookGitEntries } from "./support/hook-git-entry-closure.ts";
-import * as exemptionModule from "./support/hook-git-file-exemptions.ts";
-import { hookGitReasonedExemptions } from "./support/hook-git-file-exemptions.ts";
 import {
   compareHookGitBaseline,
   deriveHookGitFileExemptions,
-  inspectHookGitInventory,
-} from "./support/hook-git-inventory.ts";
+} from "./support/hook-git-derived-exemptions.ts";
+import { readHookGitEntries } from "./support/hook-git-entry-closure.ts";
+import * as exemptionModule from "./support/hook-git-file-exemptions.ts";
+import { hookGitReasonedExemptions } from "./support/hook-git-file-exemptions.ts";
+import { inspectHookGitInventory } from "./support/hook-git-inventory.ts";
 
 const root = resolve("hgit-derive-fixture");
 const entry = "src/fixture-hook.ts";

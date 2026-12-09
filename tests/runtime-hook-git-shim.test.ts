@@ -9,12 +9,12 @@ import {
   classifyHookGitCommand,
   summarizeHookGitSources,
 } from "./support/hook-git-command-profile.ts";
+import { deriveHookGitFileExemptions } from "./support/hook-git-derived-exemptions.ts";
 import { readHookGitInvocations } from "./support/hook-git-entry-closure.ts";
 import {
   compareHookGitExemptions,
   hookGitReasonedExemptions,
 } from "./support/hook-git-file-exemptions.ts";
-import { deriveHookGitFileExemptions } from "./support/hook-git-inventory.ts";
 import { gitFixture } from "./support/runtime-hook-git-fixture.ts";
 import { createRuntimeGitShim } from "./support/runtime-hook-git-shim.ts";
 import { removeTestTree } from "./support/temp-tree.ts";

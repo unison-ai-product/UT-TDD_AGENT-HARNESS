@@ -1,6 +1,11 @@
 import { resolve } from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import baseline from "./fixtures/hook-git-derived-baseline.json" with { type: "json" };
+import {
+  compareHookGitBaseline,
+  type DerivedHookGitExemptions,
+  deriveHookGitFileExemptions,
+} from "./support/hook-git-derived-exemptions.ts";
 import { extractHookGitInvocations, readHookGitEntries } from "./support/hook-git-entry-closure.ts";
 import {
   compareHookGitExemptions,
@@ -8,9 +13,6 @@ import {
   hookGitReasonedExemptions,
 } from "./support/hook-git-file-exemptions.ts";
 import {
-  compareHookGitBaseline,
-  type DerivedHookGitExemptions,
-  deriveHookGitFileExemptions,
   type GitSiteExemption,
   hookReadOnlyGitPath,
   inspectHookGitInventory,

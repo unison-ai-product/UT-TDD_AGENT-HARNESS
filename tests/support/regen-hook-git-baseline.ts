@@ -1,7 +1,7 @@
 import { writeFileSync } from "node:fs";
+import { deriveHookGitFileExemptions } from "./hook-git-derived-exemptions.ts";
 import { readHookGitEntries } from "./hook-git-entry-closure.ts";
 import { hookGitReasonedExemptions } from "./hook-git-file-exemptions.ts";
-import { deriveHookGitFileExemptions } from "./hook-git-inventory.ts";
 
 // Regenerates tests/fixtures/hook-git-derived-baseline.json (HGIT-007). Review the diff in the PR.
 const root = process.cwd();
