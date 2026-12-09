@@ -2733,7 +2733,7 @@
         "entries": [
           {
             "declaration": {
-              "artifact_path": "docs/process/evidence/g11-uat-review-design.md",
+              "artifact_path": "docs/test-design/harness/L11-uat-review-test-design.md",
               "artifact_type": "markdown_doc"
             },
             "sourceTreePresence": "tracked-file"
@@ -2887,7 +2887,7 @@
         "entries": [
           {
             "declaration": {
-              "artifact_path": "docs/process/evidence/g13-post-deploy-verification-design.md",
+              "artifact_path": "docs/test-design/harness/L13-post-deploy-verification-test-design.md",
               "artifact_type": "markdown_doc"
             },
             "sourceTreePresence": "tracked-file"
@@ -7140,9 +7140,9 @@
           "docs/test-design/harness/L8-integration-test-design.md",
           "docs/test-design/harness/L9-system-test-design.md",
           "docs/test-design/harness/L10-ux-validation-test-design.md",
-          "docs/process/evidence/g11-uat-review-design.md",
+          "docs/test-design/harness/L11-uat-review-test-design.md",
           "docs/test-design/harness/L12-acceptance-test-design.md",
-          "docs/process/evidence/g13-post-deploy-verification-design.md",
+          "docs/test-design/harness/L13-post-deploy-verification-test-design.md",
           "docs/test-design/harness/L14-operational-test-design.md",
           "docs/plans/PLAN-L8-01-engine-swap-integration-verification.md",
           "docs/plans/PLAN-L9-01-engine-swap-system-verification.md",

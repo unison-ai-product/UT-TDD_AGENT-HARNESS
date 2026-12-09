@@ -4824,7 +4824,7 @@
         "plan_id": "PLAN-L11-01-engine-swap-uat-review",
         "generates_entries": [
           {
-            "artifact_path": "docs/process/evidence/g11-uat-review-design.md",
+            "artifact_path": "docs/test-design/harness/L11-uat-review-test-design.md",
             "artifact_type": "markdown_doc"
           },
           {
@@ -4833,7 +4833,7 @@
           }
         ],
         "artifact_paths": [
-          "docs/process/evidence/g11-uat-review-design.md",
+          "docs/test-design/harness/L11-uat-review-test-design.md",
           ".ut-tdd/evidence/g11-uat/engine-swap.json"
         ],
         "pair_artifact": null,
@@ -4870,7 +4870,7 @@
         "plan_id": "PLAN-L13-01-engine-swap-post-deploy-verification",
         "generates_entries": [
           {
-            "artifact_path": "docs/process/evidence/g13-post-deploy-verification-design.md",
+            "artifact_path": "docs/test-design/harness/L13-post-deploy-verification-test-design.md",
             "artifact_type": "markdown_doc"
           },
           {
@@ -4879,7 +4879,7 @@
           }
         ],
         "artifact_paths": [
-          "docs/process/evidence/g13-post-deploy-verification-design.md",
+          "docs/test-design/harness/L13-post-deploy-verification-test-design.md",
           ".ut-tdd/evidence/g13-post-deploy/engine-swap.json"
         ],
         "pair_artifact": null,

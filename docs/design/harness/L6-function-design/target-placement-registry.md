@@ -326,7 +326,7 @@ RP §4.1 の「表に無い path」は、切り替えと同じ commit の列で�
 | O-06 | `docs/templates/ops-controls/` | RP §3.1 に無い | `product/parts/templates/ops-controls/` (RP §3.1 の図の改訂が要る) |
 | O-07 | `docs/test-design/harness/` の層番号で始まらない 2 件 | 層の dir が決まらない | 各 file の frontmatter の層を確かめ、層の dir へ 1 件ずつ行にする |
 | O-08 | `docs/design/harness/L10-ux/` | RP §3.1 の design は L1〜L6 だけで、#1791 の表は左腕に L10 を持たない | #1791 の表を引いて決める。決まるまで動かさない。dir 名に旧番号が残るが、経過措置の行なので AC-082 (a) の対象外 (§7) |
-| O-09 | `docs/process/` | RP §3.5 は右腕の設計を層の dir へ戻すと定めるが、残りの行き先を定めない | 右腕の設計 2 件 (g11・g13) は前処理で層の dir へ動かし、残りは `dev/docs/process/` |
+| O-09 | `docs/process/` | RP §3.5 は右腕の設計を層の dir へ戻すと定めるが、残りの行き先を定めない | 右腕の設計 2 件は前処理で `docs/test-design/harness/` へ動かす (`g11-uat-review-design.md` → `L11-uat-review-test-design.md`、`g13-post-deploy-verification-design.md` → `L13-post-deploy-verification-test-design.md`。層番号は v3.1 のまま、v4 の番号への写像は移動表で行う)。残りは `dev/docs/process/` |
 | O-10 | `docs/memory/`、`docs/handover/`、`docs/migration/`、`docs/reference/`、`docs/research/`、`docs/feedback-log.md`、`docs/improvement-backlog.md` | RP §3.1 に無い。`docs/memory/` は `dev/records/` と役割が重なりうる | `docs/memory/` は中身を確かめて `dev/records/` との関係を決める。残りは `dev/docs/<同じ名前>` |
 | O-11 | `tsconfig.json`、`tsconfig.node.json` | RP §3.1 は `product/` と `dev/` の 2 つを定め、分割は移動では表せない | 前処理で役割を分けてから行にする |
 | O-12 | root の manifest・lock・`.node-version` と `product/` の manifest | RP §3.1 は root と `product/` の両方に置く。npm workspaces の lock は root に 1 つ。`.node-version` を動かすと CI の参照の書き換えが要る | root の 2 つは TPR-050・051 のまま残す。TPR-010〜014 は本番に入れない |

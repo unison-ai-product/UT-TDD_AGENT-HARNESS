@@ -6,7 +6,7 @@ source_id: [ZIP-DOC-028]
 source_entries:
   - zip_entry: "vmodel-docgen-clean/templates/28_検証設計書.yaml"
     sha256: "sha256:740af962617ec39ef6be584bac2918838526b8416680f60d0c47a596dbbb4835"
-disposition_target: "docs/process/evidence/g11-uat-review-design.md"
+disposition_target: "docs/test-design/harness/L11-uat-review-test-design.md"
 pair_artifact: docs/test-design/harness/L7-release-consumer-dev-start-test-design.md
 issue: <Issue 番号>
 ---

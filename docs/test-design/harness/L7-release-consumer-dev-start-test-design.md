@@ -118,7 +118,7 @@ G8〜G14 の oracle (029〜035) は PLAN §3.6-4 の共通述語 S / I / T / E /
 
 **032 (G11)**:
 
-1. slot 文書 `docs/process/evidence/g11-uat-review-design.md`: `docs/templates/vmodel/L11-trace-uat.md` から作り、frontmatter の `status` を
+1. slot 文書 `docs/test-design/harness/L11-uat-review-test-design.md`: `docs/templates/vmodel/L11-trace-uat.md` から作り、frontmatter の `status` を
    `confirmed`、`plan` を `docs/plans/PLAN-CONSUMER-01.md` にする。第2章 検証マトリクスの placeholder 行を次の 2 行に置き換える。
 
    ```
@@ -171,7 +171,7 @@ G8〜G14 の oracle (029〜035) は PLAN §3.6-4 の共通述語 S / I / T / E /
 
 **034 (G13)**:
 
-1. slot 文書 `docs/process/evidence/g13-post-deploy-verification-design.md`: `docs/templates/vmodel/L13-production-observation.md` から作り、frontmatter の
+1. slot 文書 `docs/test-design/harness/L13-post-deploy-verification-test-design.md`: `docs/templates/vmodel/L13-production-observation.md` から作り、frontmatter の
    `status` を `confirmed`、`plan` を `docs/plans/PLAN-CONSUMER-01.md` にする。`### harness 追補: G13 検証ケース` の表の placeholder 行を次の 2 行に置き換える。
 
    ```

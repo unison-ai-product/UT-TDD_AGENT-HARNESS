@@ -112,7 +112,7 @@ issue: 1019
 |---|---|---|---|
 | L0 | `docs/templates/vmodel/L0-charter.md` | `docs/design/harness/L0-planning/charter.md` | あり (#1019 で新設) |
 | L10 | `docs/templates/vmodel/L10-ux-validation.md` | `docs/test-design/harness/L10-ux-validation-test-design.md` | あり |
-| L11 | `docs/templates/vmodel/L11-trace-uat.md` | `docs/process/evidence/g11-uat-review-design.md` | あり |
-| L13 | `docs/templates/vmodel/L13-production-observation.md` | `docs/process/evidence/g13-post-deploy-verification-design.md` | あり |
+| L11 | `docs/templates/vmodel/L11-trace-uat.md` | `docs/test-design/harness/L11-uat-review-test-design.md` | あり |
+| L13 | `docs/templates/vmodel/L13-production-observation.md` | `docs/test-design/harness/L13-post-deploy-verification-test-design.md` | あり |
 
 注記: `docs/design/harness/L10-ux/visual-design.md` は L2 の子の設計文書であり、置き場の移動は PLAN の退役のときに行う。

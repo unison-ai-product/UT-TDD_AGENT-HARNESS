@@ -2684,7 +2684,7 @@
     },
     {
       "id": "L11-01-G11-OPEN",
-      "path": "docs/governance/vmodel-upgrade-schedule.md; docs/plans/PLAN-L11-01-engine-swap-uat-review.md; docs/process/evidence/g11-uat-review-design.md",
+      "path": "docs/governance/vmodel-upgrade-schedule.md; docs/plans/PLAN-L11-01-engine-swap-uat-review.md; docs/test-design/harness/L11-uat-review-test-design.md",
       "lines": "schedule:120; PLAN-L11-01:exit criteria; G11 review design",
       "facts": "G11 owns PO/stakeholder UAT approval and its revision-bound approval manifest after G10. The scheduled predecessor gate and approval evidence remain explicitly open; this is a current, separately named acceptance duty, not an inference from status alone.",
       "evidenceKind": "interpretation",
@@ -11627,7 +11627,7 @@
       "dispositionCandidate": "生きている",
       "sourceCandidateLabel": "live",
       "reason": "U21d/G11はG10後のPO scenario/UAT・stakeholder approval manifestを個別責務として持つ。scheduleのG10 pass/approval待ちは未達責務の明示であり、下流G12 acceptanceがG11 human approvalを代替/移管したとは扱わない。live候補として保持。",
-      "preservedContractPath": "docs/process/evidence/g11-uat-review-design.md; .ut-tdd/evidence/g11-uat/engine-swap.json",
+      "preservedContractPath": "docs/test-design/harness/L11-uat-review-test-design.md; .ut-tdd/evidence/g11-uat/engine-swap.json",
       "sourceReason": "U21d/G11はG10後のPO scenario/UAT・stakeholder approval manifestを個別責務として持つ。scheduleのG10 pass/approval待ちは未達責務の明示であり、下流G12 acceptanceがG11 human approvalを代替/移管したとは扱わない。live候補として保持。",
       "evidenceRefs": [
         "V4D-078",
@@ -11661,7 +11661,7 @@
       "dispositionCandidate": "生きている",
       "sourceCandidateLabel": "live",
       "reason": "PLAN本文のexit criteriaはproduction smoke pass/SLO内/critical finding 0を明記し、schedule row 122はG12 passとsmoke/SLO evidenceを未充足としている。後継への移管を示す証拠はなく、G13固有の現行検証契約としてcandidate live。draft statusのみを根拠にしていない。",
-      "preservedContractPath": "docs/process/evidence/g13-post-deploy-verification-design.md; .ut-tdd/evidence/g13-post-deploy/engine-swap.json",
+      "preservedContractPath": "docs/test-design/harness/L13-post-deploy-verification-test-design.md; .ut-tdd/evidence/g13-post-deploy/engine-swap.json",
       "sourceReason": "PLAN本文のexit criteriaはproduction smoke pass/SLO内/critical finding 0を明記し、schedule row 122はG12 passとsmoke/SLO evidenceを未充足としている。後継への移管を示す証拠はなく、G13固有の現行検証契約としてcandidate live。draft statusのみを根拠にしていない。",
       "evidenceRefs": [
         "V4D-078",

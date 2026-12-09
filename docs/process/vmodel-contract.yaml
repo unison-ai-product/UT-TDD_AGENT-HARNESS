@@ -152,7 +152,7 @@ layers:
     defect_routing: reverse_to_owning_layer
     approval_role: PO/TL
     verification_issue: https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/1582
-    governance_artifact: docs/process/evidence/g11-uat-review-design.md
+    governance_artifact: docs/test-design/harness/L11-uat-review-test-design.md
     case_id_prefix: UAT-
     evidence_manifest: .ut-tdd/evidence/g11-uat/engine-swap.json
   - layer: L12
@@ -178,7 +178,7 @@ layers:
     defect_routing: incident_recovery_or_rollback
     approval_role: PO/TL
     verification_issue: https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/1584
-    governance_artifact: docs/process/evidence/g13-post-deploy-verification-design.md
+    governance_artifact: docs/test-design/harness/L13-post-deploy-verification-test-design.md
     case_id_prefix: SMOKE-
     evidence_manifest: .ut-tdd/evidence/g13-post-deploy/engine-swap.json
   - layer: L14

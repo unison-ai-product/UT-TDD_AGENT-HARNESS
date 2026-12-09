@@ -67,7 +67,7 @@ function fixture(): string {
     "| SMOKE-PLANRET-01 | deploy smoke | exit 0 | AT-FR-01-01 |",
     "",
   ].join("\n");
-  write(root, "docs/process/evidence/g13-post-deploy-verification-design.md", design);
+  write(root, "docs/test-design/harness/L13-post-deploy-verification-test-design.md", design);
   write(root, "tests/fixtures/planret-g13/smoke.txt", "passed\n");
   write(root, "tests/fixtures/planret-g13/command.txt", "passed\n");
   write(

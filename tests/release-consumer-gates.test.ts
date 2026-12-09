@@ -755,7 +755,7 @@ function writeConsumerG11Fixture(root: string): void {
     .replace(/^status: .*$/m, "status: confirmed")
     .replace(/^plan: .*$/m, "plan: docs/plans/PLAN-CONSUMER-01.md")
     .replace("| <記入> | <記入> | <記入> | <記入> | <記入> |", caseRows);
-  writeFixtureDoc(root, "docs/process/evidence/g11-uat-review-design.md", l11);
+  writeFixtureDoc(root, "docs/test-design/harness/L11-uat-review-test-design.md", l11);
 
   writeFixtureDoc(root, "tests/fixtures/g11-consumer/uat-results.txt", "passed\n");
   writeFixtureDoc(root, "tests/fixtures/g11-consumer/command-output.txt", "passed\n");
@@ -787,7 +787,7 @@ function updateConsumerG11Manifest(
 }
 
 function updateConsumerG11Design(root: string, mutate: (content: string) => string): void {
-  const path = join(root, "docs", "process", "evidence", "g11-uat-review-design.md");
+  const path = join(root, "docs/test-design/harness/L11-uat-review-test-design.md");
   writeFileSync(path, mutate(readFileSync(path, "utf8")), "utf8");
 }
 
@@ -1050,7 +1050,7 @@ function writeConsumerG13Fixture(root: string): void {
   const template = readFileSync(source, "utf8");
   writeFixtureDoc(
     root,
-    "docs/process/evidence/g13-post-deploy-verification-design.md",
+    "docs/test-design/harness/L13-post-deploy-verification-test-design.md",
     template
       .replace("status: draft", "status: confirmed")
       .replace(/^plan: .*$/m, "plan: docs/plans/PLAN-CONSUMER-01.md")
@@ -1098,7 +1098,7 @@ function updateConsumerG13Manifest(
 }
 
 function updateConsumerG13Design(root: string, mutate: (content: string) => string): void {
-  const path = join(root, "docs/process/evidence/g13-post-deploy-verification-design.md");
+  const path = join(root, "docs/test-design/harness/L13-post-deploy-verification-test-design.md");
   writeFileSync(path, mutate(readFileSync(path, "utf8")), "utf8");
 }
 
