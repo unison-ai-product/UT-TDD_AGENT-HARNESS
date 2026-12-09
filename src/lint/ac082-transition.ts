@@ -1,8 +1,8 @@
 import { TextDecoder } from "node:util";
 import YAML from "yaml";
-import { checkLayerRegistry } from "../vmodel-contract/application/layer-registry.ts";
 import { listTreeFiles, readBlobs } from "../restructure/git-tree.ts";
-import { findOldLayerVocabulary, type Ac082VocabularyResult } from "./ac082-vocabulary.ts";
+import { checkLayerRegistry } from "../vmodel-contract/application/layer-registry.ts";
+import { type Ac082VocabularyResult, findOldLayerVocabulary } from "./ac082-vocabulary.ts";
 
 /**
  * AC-082 transition audit for #2419. Vocabulary is derived from the committed
@@ -64,7 +64,11 @@ function isCurrentScope(path: string): boolean {
   );
 }
 
-function referencesInFile(path: string, content: string, terms: readonly Ac082LegacyTerm[]): Ac082Reference[] {
+function referencesInFile(
+  path: string,
+  content: string,
+  terms: readonly Ac082LegacyTerm[],
+): Ac082Reference[] {
   const references: Ac082Reference[] = [];
   const lines = content.split(/\r?\n/);
   for (let lineIndex = 0; lineIndex < lines.length; lineIndex += 1) {
@@ -142,11 +146,19 @@ export function analyzeAc082Commit(
       }
     });
   const paths = new Map(trackedFiles.map((file) => [file.path, file.content]));
-  const registryText = paths.get("dev/docs/process/vmodel-layer-registry.yaml") ?? paths.get("docs/process/vmodel-layer-registry.yaml");
-  const contractText = paths.get("dev/docs/process/vmodel-contract.yaml") ?? paths.get("docs/process/vmodel-contract.yaml");
+  const registryText =
+    paths.get("dev/docs/process/vmodel-layer-registry.yaml") ??
+    paths.get("docs/process/vmodel-layer-registry.yaml");
+  const contractText =
+    paths.get("dev/docs/process/vmodel-contract.yaml") ??
+    paths.get("docs/process/vmodel-contract.yaml");
   let oldVocabulary: Ac082VocabularyResult;
   if (registryText === undefined || contractText === undefined) {
-    oldVocabulary = { ok: false, code: "vocabulary_invalid", detail: ["committed layer registry or contract is missing"] };
+    oldVocabulary = {
+      ok: false,
+      code: "vocabulary_invalid",
+      detail: ["committed layer registry or contract is missing"],
+    };
   } else {
     try {
       const registry: unknown = YAML.parse(registryText);

@@ -61,7 +61,12 @@ const V4_LAYER_NAMES: Readonly<Record<string, string>> = {
 };
 
 export const V31_LAYER_STANDALONE_TERMS: readonly string[] = [
-  "総合テスト", "UX 磨き", "UX磨き", "総合レビュー", "デプロイ + 受入", "デプロイ+受入",
+  "総合テスト",
+  "UX 磨き",
+  "UX磨き",
+  "総合レビュー",
+  "デプロイ + 受入",
+  "デプロイ+受入",
 ];
 
 export const OLD_VOCAB_ALLOWED_FILES = [
@@ -73,20 +78,33 @@ export const OLD_VOCAB_ALLOWED_FILES = [
   "dev/docs/test-design/harness/L7-unit/L7-vmodel-layer-registry-test-design.md",
 ] as const;
 
-const byteCompare = (a: string, b: string): number => Buffer.compare(Buffer.from(a), Buffer.from(b));
-const norm = (s: string): string => (/^[\x00-\x7F]+$/.test(s) ? s.toLowerCase() : s);
+const byteCompare = (a: string, b: string): number =>
+  Buffer.compare(Buffer.from(a), Buffer.from(b));
+const isAscii = (value: string): boolean =>
+  [...value].every((character) => character.charCodeAt(0) <= 127);
+const norm = (value: string): string => (isAscii(value) ? value.toLowerCase() : value);
 const DELIMITERS = "\\s\\u3000\\-_:：()（）「\\[\\/・";
 
 function asStringList(value: unknown): string[] | undefined {
   return Array.isArray(value) && value.every((v) => typeof v === "string") ? value : undefined;
 }
 
-function vocabulary(registry: Ac082LayerRegistry): { old: Map<string, string[]>; fresh: Map<string, string[]>; standalone: string[]; errors: string[] } {
+function vocabulary(registry: Ac082LayerRegistry): {
+  old: Map<string, string[]>;
+  fresh: Map<string, string[]>;
+  standalone: string[];
+  errors: string[];
+} {
   const errors: string[] = [];
   const rows = registry?.layers;
   const retired = registry?.retired_layers;
   if (!Array.isArray(rows) || !Array.isArray(retired)) {
-    return { old: new Map(), fresh: new Map(), standalone: [], errors: ["registry.layers and retired_layers must be arrays"] };
+    return {
+      old: new Map(),
+      fresh: new Map(),
+      standalone: [],
+      errors: ["registry.layers and retired_layers must be arrays"],
+    };
   }
   const fresh = new Map<string, string[]>();
   for (const row of rows) {
@@ -112,7 +130,8 @@ function vocabulary(registry: Ac082LayerRegistry): { old: Map<string, string[]>;
   }
   const keys = Object.keys(V31_LAYER_TERMS);
   for (const key of [...edges.keys(), ...retired.map((r) => r?.v31_layer)]) {
-    if (typeof key !== "string" || !keys.includes(key)) errors.push(`missing old vocabulary for ${String(key)}`);
+    if (typeof key !== "string" || !keys.includes(key))
+      errors.push(`missing old vocabulary for ${String(key)}`);
   }
   const old = new Map<string, string[]>();
   for (const key of keys) {
@@ -121,7 +140,8 @@ function vocabulary(registry: Ac082LayerRegistry): { old: Map<string, string[]>;
     const values = [...terms];
     for (const target of edges.get(key) ?? []) values.push(...(fresh.get(target) ?? []));
     old.set(key, [...new Set(values)]);
-    if (values.some((v) => fresh.get(key)?.some((n) => norm(v) === norm(n)))) errors.push(`old and new vocabulary overlap for ${key}`);
+    if (values.some((v) => fresh.get(key)?.some((n) => norm(v) === norm(n))))
+      errors.push(`old and new vocabulary overlap for ${key}`);
   }
   const standalone = [...new Set(V31_LAYER_STANDALONE_TERMS)];
   for (const term of standalone) {
@@ -144,19 +164,24 @@ function inPath(path: string, prefix: string): boolean {
 }
 
 function inScope(path: string, transitional: readonly string[]): boolean {
-  return (path.startsWith("product/") || path.startsWith("dev/")) &&
+  return (
+    (path.startsWith("product/") || path.startsWith("dev/")) &&
     !path.startsWith("dev/docs/archive/") &&
     !path.startsWith("docs/governance/candidates/v4-roadmap/migration/") &&
-    !transitional.some((prefix) => inPath(path, prefix));
+    !transitional.some((prefix) => inPath(path, prefix))
+  );
 }
 
 function termAt(text: string, start: number, term: string): boolean {
-  const ascii = /^[\x00-\x7F]+$/.test(term);
+  const ascii = isAscii(term);
   const haystack = norm(text);
   const needle = norm(term);
   if (!haystack.startsWith(needle, start)) return false;
   if (!ascii) return true;
-  return !/[A-Za-z0-9]/.test(text[start - 1] ?? "") && !/[A-Za-z0-9]/.test(text[start + term.length] ?? "");
+  return (
+    !/[A-Za-z0-9]/.test(text[start - 1] ?? "") &&
+    !/[A-Za-z0-9]/.test(text[start + term.length] ?? "")
+  );
 }
 
 function occurrences(text: string, term: string): number[] {
@@ -176,9 +201,13 @@ export function findOldLayerVocabulary(input: {
 }): Ac082VocabularyResult {
   const v = vocabulary(input.registry);
   if (v.errors.length) return { ok: false, code: "vocabulary_invalid", detail: v.errors };
-  const transitional = (input.transitional ?? []).map((row) => typeof row === "string" ? row : row.path);
+  const transitional = (input.transitional ?? []).map((row) =>
+    typeof row === "string" ? row : row.path,
+  );
   const allowedFiles = new Set(input.allowedFiles ?? OLD_VOCAB_ALLOWED_FILES);
-  const duplicateExclusion = [...allowedFiles].filter((path) => transitional.some((p) => inPath(path, p))).sort(byteCompare);
+  const duplicateExclusion = [...allowedFiles]
+    .filter((path) => transitional.some((p) => inPath(path, p)))
+    .sort(byteCompare);
   const allowed = { v31: 0, allowed_file: 0, duplicate_exclusion: duplicateExclusion };
   const violations: Ac082VocabularyHit[] = [];
   let srcCount = 0;
@@ -187,7 +216,9 @@ export function findOldLayerVocabulary(input: {
     const alias = [...(input.pathAliases ?? [])]
       .filter(({ from }) => inPath(file.path, from))
       .sort((a, b) => b.from.length - a.from.length || byteCompare(a.from, b.from))[0];
-    const path = alias ? `${alias.to.replace(/\/$/, "")}${file.path.slice(alias.from.replace(/\/$/, "").length)}` : file.path;
+    const path = alias
+      ? `${alias.to.replace(/\/$/, "")}${file.path.slice(alias.from.replace(/\/$/, "").length)}`
+      : file.path;
     const src = path.startsWith("src/");
     if (!src && !inScope(path, transitional)) continue;
     const allowedFile = allowedFiles.has(path) && !transitional.some((p) => inPath(path, p));
@@ -206,34 +237,66 @@ export function findOldLayerVocabulary(input: {
           const tokenStart = (match.index ?? 0) + prefixLength;
           if (tokenStart > 0 && /[A-Za-z0-9_.-]/.test(unit[tokenStart - 1])) continue;
           const tail = unit.slice(tokenStart + token.length);
-          const sep = new RegExp(`^[${DELIMITERS}]{0,3}(?:の[${DELIMITERS}]{0,3})?`).exec(tail)?.[0] ?? "";
+          const sep =
+            new RegExp(`^[${DELIMITERS}]{0,3}(?:の[${DELIMITERS}]{0,3})?`).exec(tail)?.[0] ?? "";
           if (tail.slice(sep.length).match(/^L\d+/)) continue;
           const startAfter = tokenStart + token.length + sep.length;
           const candidate = unit.slice(startAfter);
           const pairTerms = v.old.get(number) ?? [];
           for (const term of pairTerms) {
-          if (termAt(candidate, 0, term)) {
-              hits.push({ path, line: lineIndex + 1, column: unitOffset + startAfter + 1, layer: number, term, kind: "paired" });
+            if (termAt(candidate, 0, term)) {
+              hits.push({
+                path,
+                line: lineIndex + 1,
+                column: unitOffset + startAfter + 1,
+                layer: number,
+                term,
+                kind: "paired",
+              });
             }
             const previousToken = unit.slice(0, tokenStart).search(/L\d+(?!\d)(?!.*L\d+(?!\d))/);
-            const before = unit.slice(previousToken < 0 ? 0 : previousToken + unit.slice(previousToken).match(/^L\d+/)![0].length, tokenStart);
-            const leftTrim = before.replace(new RegExp(`[${DELIMITERS}]{0,3}(?:の[${DELIMITERS}]{0,3})?$`), "");
+            const before = unit.slice(
+              previousToken < 0
+                ? 0
+                : previousToken + (unit.slice(previousToken).match(/^L\d+/)?.[0].length ?? 0),
+              tokenStart,
+            );
+            const leftTrim = before.replace(
+              new RegExp(`[${DELIMITERS}]{0,3}(?:の[${DELIMITERS}]{0,3})?$`),
+              "",
+            );
             const offset = leftTrim.length - term.length;
             if (offset >= 0 && termAt(leftTrim, offset, term)) {
-              hits.push({ path, line: lineIndex + 1, column: unitOffset + offset + 1, layer: number, term, kind: "paired" });
+              hits.push({
+                path,
+                line: lineIndex + 1,
+                column: unitOffset + offset + 1,
+                layer: number,
+                term,
+                kind: "paired",
+              });
             }
           }
         }
         for (const term of v.standalone) {
           for (const offset of occurrences(unit, term)) {
             if (!hits.some((h) => h.kind === "paired" && h.column - 1 === unitOffset + offset)) {
-              hits.push({ path, line: lineIndex + 1, column: unitOffset + offset + 1, term, kind: "standalone" });
+              hits.push({
+                path,
+                line: lineIndex + 1,
+                column: unitOffset + offset + 1,
+                term,
+                kind: "standalone",
+              });
             }
           }
         }
         const compact = new Map<string, Ac082VocabularyHit>();
         for (const hit of hits) {
-          const key = hit.kind === "paired" ? `${hit.kind}:${hit.layer}:${hit.line}:${hit.column}` : `${hit.kind}:${hit.line}:${hit.column}:${hit.term}`;
+          const key =
+            hit.kind === "paired"
+              ? `${hit.kind}:${hit.layer}:${hit.line}:${hit.column}`
+              : `${hit.kind}:${hit.line}:${hit.column}:${hit.term}`;
           const prior = compact.get(key);
           if (!prior || hit.term.length > prior.term.length) compact.set(key, hit);
         }

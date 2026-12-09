@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { lrgOk } from "./support/layer-registry-fixture.ts";
 import {
   findOldLayerVocabulary,
   OLD_VOCAB_ALLOWED_FILES,
-  V31_LAYER_TERMS,
   V4_LAYER_ALIASES,
+  V31_LAYER_TERMS,
 } from "../src/lint/ac082-vocabulary.ts";
+import { lrgOk } from "./support/layer-registry-fixture.ts";
 
 const registry = lrgOk().registry;
 
@@ -33,18 +33,46 @@ describe("issue #2419 AC-082 old vocabulary", () => {
 
   it("U-TPREG-016/017: applies token, pair, word-boundary, and delimiter boundaries", () => {
     const input = [
-      "L8 結合テスト", "L8-integration-test-design.md", "結合テスト (L8)",
-      "L9 総合テスト", "L9 システムテスト", "L10 UX 磨き", "L10-ux-validation.md",
-      "L11 総合レビュー", "L11 UAT", "L11-trace-uat.md", "L12 デプロイ", "L7 実装",
-      "UX 磨き", "総合テスト", "総合レビュー", "デプロイ + 受入",
-      "L8 integrations", "L10 uxbridge", "L8    結合テスト", "L8   結合テスト",
-      "PLAN-L8-001", "L8-L12", "L8〜L12", "L8/L9 結合テスト", "L9 結合テスト",
+      "L8 結合テスト",
+      "L8-integration-test-design.md",
+      "結合テスト (L8)",
+      "L9 総合テスト",
+      "L9 システムテスト",
+      "L10 UX 磨き",
+      "L10-ux-validation.md",
+      "L11 総合レビュー",
+      "L11 UAT",
+      "L11-trace-uat.md",
+      "L12 デプロイ",
+      "L7 実装",
+      "UX 磨き",
+      "総合テスト",
+      "総合レビュー",
+      "デプロイ + 受入",
+      "L8 integrations",
+      "L10 uxbridge",
+      "L8    結合テスト",
+      "L8   結合テスト",
+      "PLAN-L8-001",
+      "L8-L12",
+      "L8〜L12",
+      "L8/L9 結合テスト",
+      "L9 結合テスト",
     ].join("\n");
-    const result = findOldLayerVocabulary({ registry, files: [{ path: "dev/docs/x.md", text: input }] });
-    expect(result.violations?.filter(({ term }) => term === "結合テスト").map(({ line }) => line)).toEqual([1, 3, 20]);
-    expect(result.violations?.filter(({ term }) => term === "デプロイ").map(({ line }) => line)).toEqual([11]);
+    const result = findOldLayerVocabulary({
+      registry,
+      files: [{ path: "dev/docs/x.md", text: input }],
+    });
+    expect(
+      result.violations?.filter(({ term }) => term === "結合テスト").map(({ line }) => line),
+    ).toEqual([1, 3, 20]);
+    expect(
+      result.violations?.filter(({ term }) => term === "デプロイ").map(({ line }) => line),
+    ).toEqual([11]);
     expect(result.violations?.some(({ term }) => term === "integration")).toBe(true);
-    expect(result.violations?.some(({ term }) => term === "integrations" || term === "uxbridge")).toBe(false);
+    expect(
+      result.violations?.some(({ term }) => term === "integrations" || term === "uxbridge"),
+    ).toBe(false);
   });
 
   it("U-TPREG-018: gives scope exclusions precedence over allowed files and reports duplicates non-fatally", () => {
@@ -74,7 +102,14 @@ describe("issue #2419 AC-082 old vocabulary", () => {
       files: [{ path: "docs/design/current.md", text: "L8 結合テスト" }],
     });
     expect(result.violations).toEqual([
-      { path: "dev/docs/design/current.md", line: 1, column: 4, layer: "L8", term: "結合テスト", kind: "paired" },
+      {
+        path: "dev/docs/design/current.md",
+        line: 1,
+        column: 4,
+        layer: "L8",
+        term: "結合テスト",
+        kind: "paired",
+      },
     ]);
   });
 });
