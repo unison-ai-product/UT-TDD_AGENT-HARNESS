@@ -164,7 +164,7 @@ const COMPATIBILITY_PATHS = new Set([
 ]);
 
 const BUN_TOKEN = /\b(?:bun|bunx)\b/iu;
-const BUN_GREP = "\\b(bun|bunx)\\b(?!-debt-allowlist)"; // bun-debt-allowlist is the ban ledger id
+const BUN_TOKEN_FALLBACK = "bun";
 const BUN_PATH_TOKEN = /(?:^|[./_-])bunx?(?:$|[./_-](?!debt-allowlist))|(?:^|[./_-])bun\.lockb?$/iu;
 const ACTIVE_INSTRUCTION =
   /\b(?:use|run|install|build|execute|exec|command|filesystem|script|setup|launch|invoke|start)\b/iu;
@@ -187,7 +187,7 @@ function gitTrackedBunLines(repoRoot: string): GitBunLine[] {
   try {
     const output = execFileSync(
       "git",
-      ["-C", repoRoot, "grep", "-n", "-I", "-i", "-P", BUN_GREP, "HEAD", "--", "."],
+      ["-C", repoRoot, "grep", "-nIiP", "\\b(bun|bunx)\\b(?!-debt-allowlist)", "HEAD", "--", "."],
       {
         encoding: "utf8",
         stdio: ["ignore", "pipe", "ignore"],
@@ -410,7 +410,7 @@ export function collectFinalRetirementSurfaceInventory(repoRoot: string): BunRet
     symbol:
       pathOnly === true
         ? `path:${path}`
-        : `line:${line}:${text.match(BUN_TOKEN)?.[0]?.toLowerCase() ?? String("bun")}`,
+        : `line:${line}:${text.match(BUN_TOKEN)?.[0]?.toLowerCase() ?? BUN_TOKEN_FALLBACK}`,
     classification: classifyTrackedSurface(path, text, pathOnly),
   }));
   return surfaces.sort((left, right) =>
