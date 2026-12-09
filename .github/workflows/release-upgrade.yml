@@ -30,7 +30,9 @@ concurrency:
 
 jobs:
   # PR の変更が Pack に入らない文書 (docs/design/harness・docs/test-design・docs/plans・docs/handover・docs/archive の *.md) だけなら
-  # 版上げを省く (L6 §5.3、#2321)。path filter ではなく job の if で省くので、check は skipped で完了し pending で固まらない。
+  # 版上げを省く (L6 §5.3、#2321)。path filter も job の if も使わない。release-upgrade job は常に起動し、各 step を
+  # 判定 job の出力で省くので、check は SUCCESS で完了する (merge gate は SKIPPED を fail-close で拒否するため、job 単位の skip は使わない)。
+  # scripts/release-upgrade-scope.mjs が無い head (#2435 より古い branch) では run=true を出す。
   # pull_request 以外の event、diff を解けない、変更 0 件、allowlist 外の path があれば run=true (fail-close)。
   release-upgrade-scope:
     runs-on: ubuntu-latest
@@ -55,11 +57,16 @@ jobs:
           SCOPE_EVENT_NAME: ${{ github.event_name }}
           SCOPE_BASE_SHA: ${{ github.event.pull_request.base.sha }}
           SCOPE_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: node scripts/release-upgrade-scope.mjs
+        run: |
+          if [ -f scripts/release-upgrade-scope.mjs ]; then
+            node scripts/release-upgrade-scope.mjs
+          else
+            echo "release-upgrade-scope: run=true (scripts/release-upgrade-scope.mjs が無い head のため版上げを実行)"
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
 
   release-upgrade:
     needs: release-upgrade-scope
-    if: ${{ needs.release-upgrade-scope.outputs.run == 'true' }}
     strategy:
       fail-fast: false
       matrix:
@@ -72,17 +79,28 @@ jobs:
     env:
       CURRENT_TAG: v0.2.0-canary.99
     steps:
+      - name: 版上げを省く旨の記録 (scope が run=true 以外のとき)
+        if: ${{ needs.release-upgrade-scope.outputs.run != 'true' }}
+        run: |
+          line="release-upgrade: 版上げを省く (scope=docs-only, 判定 job=release-upgrade-scope)"
+          echo "$line"
+          echo "## release-upgrade (${{ matrix.os }})" >> "$GITHUB_STEP_SUMMARY"
+          echo "- $line" >> "$GITHUB_STEP_SUMMARY"
+
       - name: checkout (PR head, push では main の HEAD)
+        if: ${{ needs.release-upgrade-scope.outputs.run == 'true' }}
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
       - name: setup node
+        if: ${{ needs.release-upgrade-scope.outputs.run == 'true' }}
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: "24.22.3"
 
       - name: 作業場所の記録 (HOME / workspace / RUNNER_TEMP)
+        if: ${{ needs.release-upgrade-scope.outputs.run == 'true' }}
         run: |
           set -euo pipefail
           work=$(cygpath -m "$RUNNER_TEMP" 2>/dev/null || printf '%s' "$RUNNER_TEMP")
@@ -102,6 +120,7 @@ jobs:
           date +%s > "$RUNNER_TEMP/ciupg-start"
 
       - name: 検査用の補助 script を書く (取得物は実行しない)
+        if: ${{ needs.release-upgrade-scope.outputs.run == 'true' }}
         run: |
           set -euo pipefail
           mkdir -p "$WORK/bin"
@@ -202,9 +221,11 @@ jobs:
           syncBuiltinESMExports();
           DIAG
       - name: install deps (frozen)
+        if: ${{ needs.release-upgrade-scope.outputs.run == 'true' }}
         run: npm ci --ignore-scripts --no-audit --no-fund
 
       - name: 起点の取得 (canary.14、新しい空の directory、pin と照合)
+        if: ${{ needs.release-upgrade-scope.outputs.run == 'true' }}
         env:
           PIN_FILE: tests/fixtures/release-upgrade/canary14-pin.json
         run: |
@@ -236,6 +257,7 @@ jobs:
           echo "ORIGIN_ANCHOR=$(node -e 'console.log(JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).consumer_anchor)' "$PIN_FILE")" >> "$GITHUB_ENV"
 
       - name: 起点の導入 (使い捨て consumer に canary.14)
+        if: ${{ needs.release-upgrade-scope.outputs.run == 'true' }}
         run: |
           set -euo pipefail
           consumer="$WORK/consumer"
@@ -257,6 +279,7 @@ jobs:
           echo "CONSUMER=$consumer" >> "$GITHUB_ENV"
 
       - name: 起点の確認 (canary.14 が動く、CIUPG-003)
+        if: ${{ needs.release-upgrade-scope.outputs.run == 'true' }}
         run: |
           set -euo pipefail
           cd "$CONSUMER"
@@ -279,6 +302,7 @@ jobs:
           echo "- 起点: \`$ORIGIN_TAG\` / \`$(node -e 'console.log(JSON.parse(process.argv[1]).release_id)' "$identity")\`" >> "$GITHUB_STEP_SUMMARY"
 
       - name: 現行の 5 asset を作る (PR head の source、CI 検証専用で公開しない)
+        if: ${{ needs.release-upgrade-scope.outputs.run == 'true' }}
         env:
           HOME: ${{ runner.temp }}/ciupg-privacy-home
           USERPROFILE: ${{ runner.temp }}/ciupg-privacy-home
@@ -331,6 +355,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: in-place の版上げ (同じ consumer root、削除も clone のやり直しもしない)
+        if: ${{ needs.release-upgrade-scope.outputs.run == 'true' }}
         run: |
           set -euo pipefail
           cd "$CONSUMER"
@@ -338,6 +363,7 @@ jobs:
             --consumer-runtime-release "$CURRENT_ASSETS" --expected-consumer-digest "$CURRENT_ANCHOR"
 
       - name: 検査 (CIUPG-004 / 005 / 006)
+        if: ${{ needs.release-upgrade-scope.outputs.run == 'true' }}
         run: |
           set -euo pipefail
           cd "$CONSUMER"
