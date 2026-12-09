@@ -15,14 +15,18 @@ const bytes = (value: string): Uint8Array => Buffer.from(value, "utf8");
 const required = buildCleanDistributionPlan({ paths: [] }).missingRequired;
 
 function fixture(extra: ReleaseSourceEntry[] = []): ReleaseSourceEntry[] {
+  // required は authoring artifact も含むため、extra が同 path を与える場合は重複 entry を作らない。
+  const extraPaths = new Set(extra.map((entry) => entry.path));
   return [
-    ...required.map((path) => ({
-      path,
-      mode: "100644" as const,
-      content: bytes(
-        path === "package.json" ? '{"name":"fixture","scripts":{"test":"vitest run"}}' : path,
-      ),
-    })),
+    ...required
+      .filter((path) => !extraPaths.has(path))
+      .map((path) => ({
+        path,
+        mode: "100644" as const,
+        content: bytes(
+          path === "package.json" ? '{"name":"fixture","scripts":{"test":"vitest run"}}' : path,
+        ),
+      })),
     ...extra,
   ];
 }
