@@ -118,7 +118,7 @@ const REQUIRED_TEMPLATES: readonly RequiredTemplateExpectation[] = [
   {
     docTypeId: "DOC-L11-TRACE-UAT",
     sourcePath: "docs/templates/vmodel/L11-trace-uat.md",
-    consumerPath: "docs/test-design/harness/L11-uat-review-test-design.md",
+    consumerPath: "docs/test-design/L11-uat-review-test-design.md",
   },
   {
     docTypeId: "DOC-L12-ACCEPTANCE",
@@ -128,7 +128,7 @@ const REQUIRED_TEMPLATES: readonly RequiredTemplateExpectation[] = [
   {
     docTypeId: "DOC-L13-PRODUCTION-OBSERVATION",
     sourcePath: "docs/templates/vmodel/L13-production-observation.md",
-    consumerPath: "docs/test-design/harness/L13-post-deploy-verification-test-design.md",
+    consumerPath: "docs/test-design/L13-post-deploy-verification-test-design.md",
   },
   {
     docTypeId: "DOC-L14-OPERATIONAL-TEST",
