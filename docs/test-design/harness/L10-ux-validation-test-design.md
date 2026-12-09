@@ -15,7 +15,7 @@ updated: 2026-07-07
 
 # UT-TDD Agent Harness — L11 UX 検証テスト設計 (UXV-*)
 
-> **layer (作成層 = V-pair key)**: L2 (画面) / **executed_at_layer (実施層)**: L11 (UX 検証) /
+> **layer (作成層 = V-pair key)**: L2 (画面) / **executed_at_layer (実施層)**: L10 (UX) /
 > **artifact**: UX 検証テスト設計 (V-model 右腕、L2 全 sub-doc と対)
 > **pair (V-model L2↔L11)**: `docs/design/harness/L2-screen/` 全 sub-doc
 > (business-flow / screen-detail / screen-flow / screen-list / ui-element / wireframe) ↔ 本書 1 doc

@@ -679,12 +679,12 @@ L1 機能要求 (FR-L1-*、ユーザー視点の「何の機能が必要か」) 
 ### FR-30: フロントデザイン UX ワークフロー (L10、workflow core、A-50)
 
 - **L1 上流**: FR-L1-30
-- **入力**: L10 システムテスト結果、L2 ワイヤーフレーム、デザイントークン候補
+- **入力**: L9 総合テスト結果、L2 ワイヤーフレーム、デザイントークン候補
 - **出力**: L10 成果物、デザイントークン SSOT、a11y チェック結果、ビジュアル回帰結果
-- **振る舞い**: L11 UX 検証で visual design → token SSOT → a11y → visual regression → L11 引き渡し
+- **振る舞い**: L10 UX 磨きで visual design → token SSOT → a11y → visual regression → L11 引き渡し
 
 #### AC-FR-30-01 (正常系)
-- **Given**: L9 G9 通過後、L11 UX 起票
+- **Given**: L9 G9 通過後、L10 UX 起票
 - **When**: `ut-tdd plan draft --layer L10 --sub-doc visual-design`
 - **Then**: デザイントークン SSOT (`docs/design/harness/L10-ux/tokens.yaml`) 生成 / a11y チェック script 配置 / 終了コード 0
 
