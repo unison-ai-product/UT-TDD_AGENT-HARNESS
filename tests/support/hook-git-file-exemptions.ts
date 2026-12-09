@@ -38,9 +38,9 @@ const outsideHookPaths: ReadonlyArray<[string, readonly number[]]> = [
   ["src/lint/bun-final-retirement.ts", []],
   ["src/lint/bun-permanent-ban.ts", []],
   ["src/lint/change-impact.ts", []],
+  ["src/lint/load-runtime-portability-docs.ts", []],
   ["src/lint/memory-sync.ts", []],
   ["src/lint/privacy-scan-inputs.ts", []],
-  ["src/lint/runtime-portability.ts", []],
   ["src/lint/tracked-canonical.ts", []],
   ["src/memory/service.ts", []],
   ["src/runtime/node-bootstrap.ts", []],
@@ -121,7 +121,6 @@ const nonGitFindingsByFile: Record<string, readonly string[]> = {
   "src/lint/load-runtime-portability-docs.ts": ["binding:node:child_process"],
   "src/lint/memory-sync.ts": ["binding:node:child_process"],
   "src/lint/privacy-scan-inputs.ts": ["binding:node:child_process"],
-  "src/lint/runtime-portability.ts": ["binding:node:child_process"],
   "src/lint/tracked-canonical.ts": ["binding:node:child_process"],
   "src/lint/verification-profile.ts": [
     "binding:node:child_process",
