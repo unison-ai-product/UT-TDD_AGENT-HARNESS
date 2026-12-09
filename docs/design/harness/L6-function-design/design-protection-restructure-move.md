@@ -63,13 +63,15 @@ issue: 2344
 | `T0` | 移動表の `base_commit` の tree | `git ls-tree -r -z --full-tree <base_commit>` |
 | `TB` | `B` の tree | 同上 |
 | `TH` | `H` の tree | 同上 |
-| `T0'` | `T0` に、§4 の記帳の path だけ `TB` の blob を重ねた tree。重ねてよいのは §4 の条件を満たす置き換えだけ | `T0` の entry を、記帳の path について `TB` の entry (同じ mode の blob) に差し替えて作る。一時の object dir に書く (§9) |
-| `TE` | 期待 tree。codemod を、移動表の `base_commit` の代わりに `T0'` を対象に、codemod の commit を `B` として実行した結果 (codemod 契約 §2 の 3 つの入力のうち対象だけが `T0'` になる) | codemod の報告の tree の oid を、同上の形で読む |
+| `T0'` (有効 tree) | 凍結された論理 base `T0` の tree に、§4 の記帳の path だけ `TB` の blob を重ねた tree。重ねてよいのは §4 の条件を満たす置き換えだけ。論理 base は `T0` のままで、`T0'` は commit ではない | `T0` の entry を、記帳の path について `TB` の entry (同じ mode の blob) に差し替えて作る。一時の object dir に書く (§9) |
+| `TE` | 期待 tree。codemod を、移動表の `base_commit` (= `T0`) を論理 base として、`T0'` の blob を内部入力として渡して実行した結果。codemod の commit は `B` (codemod 契約 §2 の 3 つの入力は変わらない) | codemod の報告の tree の oid を、同上の形で読む |
 
 - 各 tree は path → (mode, object の oid) の写像として扱う。比較は path の bytes の完全一致で、大文字と小文字を区別する。`git diff` の rename 検出 (`--find-renames`) も変更種別 (R / M / D) も使わない。大量の移動では類似度 50% の検出が打ち切られうるためである (#2344 の条件 3)。
 - **検証器と入力は `B` に固定する**: codemod の実装、移動表、codemod 契約 §6 の解決表、§4 の手編集の一覧は、すべて `B` の tree から読む。`H` 側の同じ file は読まない。`H` 側でそれらを変えた差分は、§6 の検査で BLOCK になる (codemod の入口は gate の module なので `restructure-gate-modified`、それ以外は `restructure-outside-mismatch`)。
 - 移動表の `base_commit` は `B` と一致しえない (表を含む commit の SHA を表の中に書けない)。そのため `TE` は `T0` から作り、`T0` と `TB` の差 (main の先行) は §7 で扱う。ただし §4 の記帳の path は、移動表の凍結・pin の行・定数の設定のために `T0` の後に必ず変わるので、`T0'` で `TB` の blob に重ねる。重ねる元は `B` の tree だけで、`H` 側は読まない。入力 (codemod・移動表・解決表・手編集の一覧) を `B` から読む規則は変わらない。
-- `base_commit` が object database に無い、commit でない、`B` の祖先でない場合の検査 (`restructure-input-missing`) は、重ねる前の実際の `T0` について行う。`T0'` は gate が作る一時の tree で、commit として存在しない。
+- **論理 base は `T0` のまま**: codemod は移動表の `base_commit` の一致、実際の commit であること、`origin/main` の祖先であること、解決表の `move_table_sha256` の一致を、`base_commit` (= `T0`) について従来どおり検査する (codemod 契約 §2・§6)。`T0'` の tree の oid をこれらの検査に渡さない。`restructure-input-missing` の検査も実際の `T0` について行う。
+- **有効 tree は内部入力**: gate は、信頼済みの `B` から作った `T0'` を、codemod の 3 つの入力とは別の内部入力として渡す。codemod は、母集合の列挙・参照の走査・書き換え・解決表の entry の `blob` の照合を、記帳の path については `T0'` の blob に結び付けて行い、それ以外の path は `base_commit` の blob を読む。したがって参照の位置 (`offset`) と解決表の照合は有効 tree の blob の bytes に対して決まり、`T0` のままでは見えない重ね合わせの差を取りこぼさない。この内部入力は gate だけが渡せるもので、codemod の CLI の利用者が開ける入口ではない。
+- **循環の拒否**: 解決表の digest は pin の `resolutionsSha256` と RP の行に記帳され、その記帳の path は有効 tree の blob に含まれる。選んだ解決表に、記帳の path を `file` とする entry がある、または codemod が止めた出現 (手解決の候補) が記帳の path にあるときは、解決表の digest と blob の oid が互いに依存して循環しうるので、`restructure-bookkeeping-invalid` とする (§8)。記帳の path は手解決の対象にしない。
 - 移動表は `B` の tree の pin の path から blob として読み (`git cat-file blob B:<path>`)、その bytes の sha256 (RP §4.1 の digest と同じ定義) が pin と一致することを、codemod を起動する前に確かめる。
 
 ## 4. 固定値 (pin) と手編集の一覧
@@ -107,7 +109,7 @@ interface RestructureMovePin {
 
 - **重ね合わせ (overlay)**: 期待 tree の対象 `T0'` (§3) は、`T0` の記帳の path の blob を `TB` の blob に差し替えて作る。差し替えてよいのは、その path が `T0` と `TB` の両方にあり、mode が同じで、通常の blob である場合だけである。どちらかに無い (追加・削除)、mode が違う、blob でない (rename を含む) ときは `restructure-bookkeeping-invalid` とし、codemod を起動しない。
 - **移動元の記帳の path**: 記帳の path が移動表の移動元 (`move(p) ≠ p`) のときは、移動前の path `p` に重ねてから codemod を適用する。移動後の path には重ねない。
-- **三者の一致**: `B` の tree の `design-protection.ts` にある `RESTRUCTURE_MOVE_PIN` の値、移動表の blob の sha256、`B` の tree の RP §4.1 の「凍結した表の一覧」の行の digest の 3 つが、どの 2 つの組も一致しなければならない。1 組でも違えば `restructure-digest-mismatch` (detail に違う組を含める)。定数が読めない、RP の行が無い・2 行以上あるときも同じ code とする。
+- **三者の一致**: 次の 3 つのどの組も一致しなければならない。(1) `B` の tree の `src/github/design-protection.ts` の blob にある `RESTRUCTURE_MOVE_PIN` の `moveTableSha256`。blob は実行も import もせず、宣言を一意のリテラルとして読む (`RESTRUCTURE_MOVE_PIN` の宣言が 1 つで、値が `null` でなく、`moveTableSha256` の 64 桁 16 進の文字列リテラルが 1 つ)。(2) `B` の tree の移動表の blob の sha256 (RP §4.1 の digest の定義)。(3) `B` の tree の RP §4.1「凍結した表の一覧」の現行の行の digest。現行の行は、「版 (表の file)」が pin の `moveTablePath` と等しく、`base_commit` が移動表の `base_commit` と等しく、superseded と書かれていない行で、ちょうど 1 行に定まらなければならない。残置された旧い行 (別の file、別の `base_commit`、superseded) は選ばれず、あっても止めない。1 組でも違えば `restructure-digest-mismatch` (detail に違う組を含める)。定数の宣言が読めない・複数ある・値が `null`、対応する現行の行が無い (欠落)・2 行以上ある (重複) ときも同じ code とする。実 repo の定数は凍結の前は `null`、行は凍結の後に現れうるので、契約は「実文書は常に 0 行で定数は `null`」を前提にしない (CANDIDATE-U-DPROT-066)。
 - **差分の中身は縛らない**: 3 path の `T0` から `TB` への差分の中身 (digest の行、pin の行、定数の値) は gate で別に縛らない。`main` の設計保護と review を通った内容で、gate の信頼の根は元から `B` にあるためである。縛るのは上の 3 条件と、§5・§6 の `TH` と `TE` の一致である。
 - **§7 の凍結から外す**: 記帳の path だけを `T0` = `TB` の検査から外す。ほかの保護 path と codemod が触る path の先行は、従来どおり `restructure-base-advanced` である。
 
@@ -183,7 +185,7 @@ interface RestructureMovePin {
 | `restructure-digest-mismatch` | 移動表か手編集の一覧の sha256 が pin と違う、codemod の報告の解決表の sha256 が pin の `resolutionsSha256` と違う、または §4 の三者 (`B` の定数・移動表の digest・RP の行) のどれかの組が一致しない (どれかを detail に含める) | 入力 |
 | `restructure-hand-edits-missing` | `B` の tree の `handEditsPath` に blob が無い | 入力 |
 | `restructure-hand-edits-invalid` | §4 の形式の不正 | 入力 |
-| `restructure-bookkeeping-invalid` | §4 の記帳の path の重ね合わせの条件に外れる (`T0` と `TB` のどちらかに無い、mode が違う、blob でない)。path を全件返す | 入力 |
+| `restructure-bookkeeping-invalid` | §4 の記帳の path の重ね合わせの条件に外れる (`T0` と `TB` のどちらかに無い、mode が違う、blob でない)、または解決表の entry か手解決の候補が記帳の path にある (§3 の循環の拒否)。path を全件返す | 入力 |
 | `restructure-codemod-failed` | codemod の port が失敗を返す。終了コードが 0 でない (2 = 入力・前提、3 = 内容で止めた、1 = 予期しない内部エラー、codemod 契約 §8)、報告が読めない、報告の tree の oid が無い。codemod の止める理由を detail に含める | 入力 |
 | `restructure-base-advanced` | §7 (記帳の path を除く) | 内容 |
 | `restructure-protected-mismatch` | §5 の一致の条件に外れる | 内容 |
@@ -205,7 +207,7 @@ interface RestructureMovePin {
 | pin の照合 | `allowedRestructurePins(l6Text: string) => RestructureMovePin[] \| null` | 本書の「許可した pin の一覧」の表 | 表が読めれば行の一覧 (0 行を含む) を、読めなければ `null` を返す。テストは `RESTRUCTURE_MOVE_PIN` が `null` か一覧の 1 行と一致し、一覧が 1 行以下であることを確かめる | 純粋関数 | CANDIDATE-U-DPROT-041 |
 | 本体の入口の拡張 | `checkDesignProtection(input: DesignProtectionInput) => DesignProtectionResult` | 本体 §8 の pre。`input.pin` を省略したときは `RESTRUCTURE_MOVE_PIN`、`input.codemod` を省略したときは system の port を使う | §2 の 3 条件が揃うときだけ評価し、それ以外は本体の結果に `restructure: { evaluated: false, reasons: [] }` を足しただけの結果を返す | 非実装 PR、違反 0 件の実装 PR、pin が `null` のときは codemod の port を 1 回も呼ばない | CANDIDATE-U-DPROT-033、046、047、049 |
 
-- 期待 tree の生成の request (`RestructureCodemodPort.buildExpectedTree`) には、§4 の重ね合わせを渡す入力 `overlay: { path, mode, oid }[]` を足す (記帳の path について `TB` の entry を、path の bytes の昇順で)。port は `moveTable` の `base_commit` の tree に `overlay` を差し替えた `T0'` を一時の object dir に書き、codemod の対象にする。評価 (`evaluateRestructureMove`) の pre・post・invariant は変えない。新しい oracle は CANDIDATE-U-DPROT-054〜064 (専用文書 §6.4) で、上の表の oracle 欄の範囲には含めない。
+- 期待 tree の生成の request (`RestructureCodemodPort.buildExpectedTree`) には、§3 の有効 tree を渡す内部入力 `effectiveTree: { path, mode, oid }[]` (記帳の path について `TB` の entry を、path の bytes の昇順で) を足す。`codemodCommit`・`moveTablePath`・`moveTableSha256` と、移動表の `base_commit` (論理 base) は変えず、port は `base_commit` の検査を `T0` で行ったうえで、`effectiveTree` を一時の object dir に書いて codemod の内部入力にする。評価 (`evaluateRestructureMove`) の pre・post・invariant は変えない。新しい oracle は CANDIDATE-U-DPROT-054〜066 (専用文書 §6.4) で、上の表の oracle 欄の範囲には含めない。
 - 本体 §8 の「invariant (例外なし)」は保つ。本書の分類は pin と tree だけで決まり、人の入力で開かない。
 - 本体 §8 の「invariant (読み取り専用)」は、評価の間も repository について保つ。書くのは一時 dir と一時の object dir だけである。
 - **移動後の Red → Green** (#2344 の条件 9、#913 の完了条件 2、UTV4-AC-083 (f)): 移動 PR は、移動後の判定 path・保護 path (codemod が書き換えた定数) のもとで、新しい保護 path の文書を変える通常の実装 PR が BLOCK になることを、自分の差分のテストで示す。gate はこれを検査しない (gate が自分の効果を証明することはできない) ので、移動 PR の受入の証跡とする。oracle は CANDIDATE-U-DPROT-044。
