@@ -20,6 +20,7 @@ issue: 2238
 |---|---|---|
 | 2026-12-07 | 初版 (草案) | PO 決定 C' (#2196、2026-12-04) で、再編のリハーサルが工程 ④ の凍結の入口条件になった (roadmap 版 2.14、canary.16 の行)。入口条件の 3 つ目「期待 tree の tree hash が exact head と一致」を、目視ではなく手順として確かめられるようにする。移動表の凍結 (#2234) と codemod の実装 (#2235・#2237) が並行して進むため、本書は両者の契約を path で参照し、複製しない |
 | 2026-12-09 | 期待 tree の再生成を、gate の有効 tree (`design-protection-restructure-move.md` §3・§4) に追従させる §4.1 を追加し、§6 に失敗の分類 4 つ、§8 に記録の項目を足す | PR #2466 (#2344) が期待 tree `TE` の対象を「`T0` に記帳の path だけ信頼済みの `B` の blob を重ねた tree `T0'`」に改めた。現行の検証手順は `base_commit` の tree だけから期待 tree を作るので、リハーサルの期待 tree が gate の `TE` と食い違う (#2238 の Codex lane の報告)。重ね合わせの実装を 2 つに増やさず、gate と同じ入口で `TE` を得る契約だけを足す |
+| 2026-12-09 | §4.1 の信頼根、`B`・`T0`・比較用 commit・exact head の区別、`trusted_base` なしの verdict の優先順位、事前検査と事後検査の分離を確定。§5 の固定入力に `B` を足し、§6 の `checkout_dirty` を 1 行にし、§8 の互換の範囲を `result` に絞る | #2469 の正式 review (r1、FLAG) と実装 lane の早期確認 (#2238 のコメント 7549131217・7549177112) への是正。(1) `trusted_base` 未指定を無条件に `partial` とした記述が §7 の「tree 不一致は失敗」と衝突した。(2) 053 の (iii) が、報告を見て初めて分かる digest の不一致に「期待 tree を作らず」を求めていた。(3) 検証する exact head の親を `T0` に固定したが、通常は `B` ≠ `T0` である。(4) 形式の検査だけでは `B` が信頼済みの main の commit である根拠にならない。(5) 旧 `success` の bytes の維持と `partial` の上限は両立しない |
 
 ## 1. 範囲と所有境界
 
@@ -114,30 +115,42 @@ gate (`design-protection-restructure-move.md` §3・§4・§9、codemod 契約 �
 
 | 入力 | 内容 | 検査 |
 |---|---|---|
-| `trusted_base` (`B`) | 信頼済みの PR の base の commit。リハーサルでは、凍結した表と記帳の変更を含む `origin/main` の commit (本番の gate が `B = H^1` として使う値と同じ役割) | 40 桁の SHA だけを受ける。commit である。`base_commit` が `B` の祖先、または `B` に等しい。codemod の commit が `B` と等しい (gate の `codemodCommit` は `B`)。外れたら `trusted_base_invalid` |
+| `trusted_base` (`B`) | 信頼済みの main の commit。リハーサルでは、凍結した表と記帳の変更を含む `origin/main` の commit。本番の gate では `B = H^1` (gate §3。CI が `--base` で渡す) | 40 桁の SHA だけを受ける。commit である。`base_commit` が `B` の祖先、または `B` に等しい。codemod の commit が `B` と等しい (gate の `codemodCommit` は `B`)。`B` が `refs/remotes/origin/main` の祖先、または等しい (`git merge-base --is-ancestor`)。外れたら `trusted_base_invalid` |
 
-- `trusted_base` を渡すと、検証器は §4 の手順 4 を、本節の方法に置き換える。渡さないときは従来どおり `base_commit` の tree だけから期待 tree を作るが、その実行の `verdict` は `success` にならない (`partial` まで。§8)。gate の `TE` との一致を確かめていないためである。
-- `base_commit` (`T0`) は論理 base のままである。入力の検査 (§2)、移動表の `base_commit` との一致 (`table_invalid`)、解決表の `move_table_sha256` の一致、exact head の親が `base_commit` であることは、`B` や `T0'` の oid ではなく `T0` について行う。有効 tree の oid を `base_commit` として渡さない。
+- `trusted_base` を渡すと、検証器は §4 の手順 4 を、本節の方法に置き換える。渡さないときは従来どおり `base_commit` の tree だけから期待 tree を作るが、その実行の `verdict` は `success` にならない。gate の `TE` との一致を確かめていないためである。ただし失敗が優先する: 失敗の条件 (tree 不一致、独立した参照検査の `fail` など) に当たる実行は `failure` のままで、他の条件がすべて揃って `success` になるはずだった実行だけを `partial` に下げる (§8)。
+- **信頼根 (呼出元の前提条件)**: 40 桁・commit 型・`T0` の子孫・codemod の commit が `B` と等しい、という形式の検査は、`B` が信頼済みの main の commit である根拠にならない。`T0` から分かれた別の枝の commit も、同じ形式を満たすためである。検証器が `B` の tree から gate の module と記帳の blob を読むので、`B` の信頼が崩れると、任意の局所の子孫から gate の module を読み込む読み方になる。したがって、信頼根の確定を呼出元の明示的な前提条件とする。呼出元は、検証の直前に権威ある remote (`origin`) から `main` を fetch し、`refs/remotes/origin/main` をその tip にしておく。検証器は、入力の `B` をこの ref に照合し (上の表の最後の検査)、外れたら `trusted_base_invalid` で止める。この照合に合格するまで、`B` の tree から gate の module を読み込まない。ref が呼出元の fetch によるものであること自体は検証器が確かめられず、前提条件のままである。本番の gate (CI) は、`B = H^1` を CI の文脈から得る (gate §3)。
+- `base_commit` (`T0`) は論理 base のままである。入力の検査 (§2)、移動表の `base_commit` との一致 (`table_invalid`)、解決表の `move_table_sha256` の一致は、`B` や `T0'` の oid ではなく `T0` について行う。有効 tree の oid を `base_commit` として渡さない。
+- **各記録が指す commit**: 4 つを区別する。通常は `B` ≠ `T0` であり、`T0` の後に `B` で記帳の path が変わる。
+
+| 記号 | 何か | 記録 |
+|---|---|---|
+| `T0` | 論理 base。移動表の `base_commit`。codemod の比較用 commit の親 | `result.inputs.base_commit` |
+| `B` | 信頼済みの main の commit。有効 tree の blob の取得元。本番では `H^1` | `result.inputs.trusted_base` |
+| `C` | codemod が内部で作る比較用 commit (親は `T0`、tree は `TE`)。author と日時で SHA が変わる | SHA は記録しない (§2・§5)。tree だけを `expected_tree` として記録する |
+| `H` | 検証される実際の exact head (切り替えの PR の head、またはリハーサルの使い捨て branch の head)。親は通常 `B`、リハーサルでは `B` または `T0` でもよい | `result.inputs.exact_head` |
+
+  `C` と `H` は別の object であり、検証器は両者の間に親の関係も SHA の一致も求めない。`H` の親が `T0` である、または `H` が `C` と同じ commit であることを前提にしない (旧記述の「exact head の親が `base_commit`」は取り下げる)。`C` と `H` の対応は tree だけで確かめる。入口が返した `C` の tree が `TE` と一致すること (事後条件、下の 4) と、`H` の tree (`actual_tree`) を `TE` と比べること (§3) の 2 つである。
 
 **期待 tree を得る入口 (実装は 1 つ)**。
 
-1. 検証器は、`T0'` を自分で作らない。記帳の path の選定、`T0` と `B` の blob の置き換え、`T0'` の tree の書き込み、codemod への内部入力の受け渡しをする実装を、検証器の側に持たない。gate が評価の中で「`B` から `T0'` を作り、codemod の port の `buildExpectedTree` へ `effectiveTree` として渡し、報告の `effective_tree` と `base_commit` を事後条件で確かめる」一連の処理を、**そのまま 1 つの関数として export し、検証器はその関数を 1 回だけ呼ぶ**。関数の名前と署名は、gate の実装 Issue が gate §9 に足す (本書は決めない)。この関数は `B` の tree から読んだ gate の module で、head 側や working tree のものを使わない。
+1. 検証器は、`T0'` を自分で作らない。記帳の path の選定、`T0` と `B` の blob の置き換え、`T0'` の tree の書き込み、codemod への内部入力の受け渡しをする実装を、検証器の側に持たない。gate が評価の中で「`B` から `T0'` を作り、codemod の port の `buildExpectedTree` へ `effectiveTree` として渡し、報告の `effective_tree` と `base_commit` を事後条件で確かめる」一連の処理を、**gate が公開する共通の入口 (名前と署名は #2344 の実装で確定する。本書は決めない) として 1 つの関数にし、検証器はその関数を 1 回だけ呼ぶ**。入口は、git の呼び出し手段 (`git`)、信頼済みの `trustedBase`、`pin`、任意の `codemod` だけを受け取り、`TE` と `T0'` の oid、実際に重ねた path の一覧、検証済みの報告を返す。呼出元は overlay (重ねる path や blob) を渡さない。この入口は、上の信頼根の照合に合格した `B` の tree から読んだ gate の module で、head 側や working tree のものを使わない。
 2. 人が使う検証器の入口は、`effectiveTree` や `T0'` の oid を受け取る option を持たない。渡されたら `input_missing` (exit 2) で拒否する (codemod 契約 §2.1 の「誰が渡せるか」と同じ)。
 3. 検証器は、入口が返した期待 tree の oid (`TE`)、有効 tree の oid (`T0'`)、重ねた path の一覧を記録に残す (§8)。
-4. 事後条件: 入口が返した報告の `effective_tree` が、入口が返した有効 tree の oid と一致し、報告の `base_commit` が `T0` であること。外れたら `effective_tree_mismatch` で止め、比較に進まない。
+4. 事後条件: 入口が返した報告の `effective_tree` が、入口が返した有効 tree の oid と一致し、報告の `base_commit` が `T0` であること。さらに、入口が返した比較用 commit `C` の親が `T0` であり、`C` の tree が入口の返した `TE` と一致すること。外れたら `effective_tree_mismatch` で止め、比較に進まない。
 
-**fail-close**。次のいずれも、tree を作らず (または比較に進まず) 止める。分類と exit は §6。
+**fail-close**。次のいずれも止める。事前検査は、入口を呼ぶ前に止め、期待 tree を作らない。事後検査は、入口 (期待 tree の生成を含む) の報告を見て初めて分かるので、期待 tree が作られた後に止め、比較・`match` の記録・`success` に進まない。分類と exit は §6。
 
 - 記帳の path でない path を重ねる要求、または記帳の path でも `T0` と `B` のどちらかに無い・mode が違う・blob でない (rename を含む) 重ね合わせ。gate の `restructure-bookkeeping-invalid` と同じ条件で、検証器は `bookkeeping_invalid` として持ち込む。記帳の path 以外の path が `T0` と `B` で違うことは、ここでは止めない (重ねないので `TE` は `T0` のままで、その先行の扱いは gate §7 が持つ)。
-- 入力の移動表の sha256 が、`B` の tree の表の blob の sha256 (RP §4.1 の digest の定義) と違う、または解決表の sha256 が codemod の報告の値と違う。`digest_mismatch`。
+- **事前検査**: 入力の移動表の sha256 が、`B` の tree の表の blob の sha256 (RP §4.1 の digest の定義) と違う。`digest_mismatch`。入口を呼ぶ前に止め、期待 tree を作らない。
+- **事後検査**: 解決表の sha256 が、codemod の報告の値と違う。`digest_mismatch`。報告を見て初めて分かるので、入口が `TE` を作った後に止める。比較に進まず、`match` と `expected_tree` を記録に入れず、`verdict` を `success` にしない。
 - 移動表の `base_commit` が入力の `T0` と違う。既存の `table_invalid` (規則に外れた番号を含める)。
-- checkout が clean でない。手順 2 の clean checkout は、手順 4 の**前**にも `git status --porcelain` が空であることを確かめる (従来は手順 7 の後だけ)。空でなければ `checkout_dirty` (exit 2)。
+- **事前検査**: checkout が clean でない。手順 2 の clean checkout は、手順 4 の**前**にも `git status --porcelain` が空であることを確かめる (従来は手順 7 の後だけ)。空でなければ `checkout_dirty` (exit 2)。
 - `TE` と exact head の tree の SHA が違う。既存の `tree_mismatch` (exit 1) で、差分の見せ方 (§6) は変えない。
 
 ## 5. 決定性の要件
 
-- **再実行の差分 0**: 同じ 3 つの入力 (`base_commit`、移動表、codemod の commit) で手順 4 をもう 1 回、別の一時 directory で実行し、期待 tree の SHA が 1 回目と一致する。roadmap 版 2.14 の「codemod を再実行して差分 0」は、この意味とする。06 §3.3 が方式にしないと定めた「変更後の tree で codemod を再実行して差分 0 を確かめる」ことは、ここに含まない。変更後の tree では移動元が既に存在せず、移動表の検証の規則 3 で止まる (入力が違う) ので、そもそも比較にならない。
-- **再生成結果の bytes の一致**: 各実行は、§8 の「再生成結果」(`result` 文書) と「環境の証跡」(`environments` の 1 entry) を別々に出す。比べるのは `result` 文書だけで、その正規 JSON (key は辞書順、LF、末尾に改行 1 つ) の bytes の sha256 を `result_sha256` とする。同じ 3 つの入力からは、再実行 (同じ環境の 2 回) でも、環境をまたぐ実行でも、`result_sha256` が一致しなければならない。環境の証跡 (OS、git と Node の version、`core.autocrlf`、`git status --porcelain` が空か) は環境ごとに違うのが正常なので、比べない。`result` 文書にも環境の証跡にも、時刻・絶対 path・hostname・一時 directory の名前・commit の SHA (codemod が作った commit) を入れない。時刻は記録を置く commit と Issue のコメントが持つ。
+- **再実行の差分 0**: 同じ入力 (`base_commit`、移動表、codemod の commit。`trusted_base` を渡す実行は `B` を加えた 4 つ。`B` が違えば期待 tree も違ってよい) で手順 4 をもう 1 回、別の一時 directory で実行し、期待 tree の SHA が 1 回目と一致する。roadmap 版 2.14 の「codemod を再実行して差分 0」は、この意味とする。06 §3.3 が方式にしないと定めた「変更後の tree で codemod を再実行して差分 0 を確かめる」ことは、ここに含まない。変更後の tree では移動元が既に存在せず、移動表の検証の規則 3 で止まる (入力が違う) ので、そもそも比較にならない。
+- **再生成結果の bytes の一致**: 各実行は、§8 の「再生成結果」(`result` 文書) と「環境の証跡」(`environments` の 1 entry) を別々に出す。比べるのは `result` 文書だけで、その正規 JSON (key は辞書順、LF、末尾に改行 1 つ) の bytes の sha256 を `result_sha256` とする。同じ入力 (`B` を渡す実行は `B` も同じ) からは、再実行 (同じ環境の 2 回) でも、環境をまたぐ実行でも、`result_sha256` が一致しなければならない。`B` ありの再実行と別 OS の照合は、固定した入力に `B` を含めて行い、`B` を渡さない実行の `result_sha256` とは比べない。環境の証跡 (OS、git と Node の version、`core.autocrlf`、`git status --porcelain` が空か) は環境ごとに違うのが正常なので、比べない。`result` 文書にも環境の証跡にも、時刻・絶対 path・hostname・一時 directory の名前・commit の SHA (codemod が作った commit) を入れない。時刻は記録を置く commit と Issue のコメントが持つ。
 - **実行環境の差**: 期待 tree の SHA は、Windows と Linux、改行の設定 (`core.autocrlf=true` と `false`)、大文字と小文字を区別する file system と区別しない file system、列挙の順序の違いに依存しない。リハーサルは少なくとも 2 つの環境 (推奨は Windows と Linux、RP §4.1) で実行し、各環境の `result_sha256` と環境の証跡を記録に残す。`result_sha256` が 1 つでも食い違えば、`nondeterministic` で失敗とする。1 つの環境だけの実行は「部分成功」とし、「成功」と書かない。
 - **並びの固定**: path の列挙・報告の並びは、path の bytes の昇順とする (codemod 契約 §8)。locale、`LC_ALL`、file system の列挙順に依存しない。
 - **version の固定**: 環境の証跡に git の version と Node の version を残す。version が違う環境でも、`result_sha256` は一致しなければならない。
@@ -158,9 +171,8 @@ gate (`design-protection-restructure-move.md` §3・§4・§9、codemod 契約 �
 | `trusted_base_invalid` | §4.1 の `trusted_base` の検査に外れた | 2 |
 | `bookkeeping_invalid` | §4.1 の重ね合わせが、gate の記帳の path の条件に外れた | 2 |
 | `digest_mismatch` | §4.1 の移動表または解決表の sha256 の不一致 | 2 |
-| `effective_tree_mismatch` | §4.1 の事後条件に外れた (入口の報告の `effective_tree` または `base_commit`) | 2 |
-| `checkout_dirty` | 手順 2 の clean checkout が、手順 4 の前または手順 7 で clean でない | 2 |
-| `checkout_dirty` | 手順 7 の `git status --porcelain` が空でない | 2 |
+| `effective_tree_mismatch` | §4.1 の事後条件に外れた (入口の報告の `effective_tree` または `base_commit`、比較用 commit `C` の親または tree) | 2 |
+| `checkout_dirty` | clean checkout が、手順 4 の前、手順 7、または集約の入力の環境の証跡 (`status_porcelain_empty: false`) で clean でない | 2 |
 
 **不一致の差分の見せ方** (`tree_mismatch` のとき。目的は、codemod の対象外に混ざった変更の特定である):
 
@@ -195,7 +207,7 @@ gate (`design-protection-restructure-move.md` §3・§4・§9、codemod 契約 �
 tree hash の一致が示すのは、「exact head の tree は、(`base_commit`、移動表、codemod の commit) から機械的に作れる tree と同じ」ことだけである。codemod の走査に漏れがあれば、漏れた参照は期待 tree にも exact head にも同じように残るので、一致しても気づけない (codemod 契約 §9)。したがって:
 
 - 一致だけで「成功」とは書かない。RP §4.1 の 1〜4 と codemod 契約 §9 の独立した参照検査 1〜7 がすべて通ったときだけ、「成功」と記録する。
-- 一致していて他が未完なら「部分成功」、不一致なら「失敗」と記録する。リハーサルの失敗は、記録して原因を切り分ける (Issue #2238 受入 3)。
+- 一致していて他が未完なら「部分成功」、不一致なら「失敗」と記録する。`trusted_base` を渡さない実行 (§4.1) も、失敗が優先する: 不一致や独立した参照検査の `fail` は「失敗」のままで、「成功」になるはずだった実行だけを「部分成功」に下げる。リハーサルの失敗は、記録して原因を切り分ける (Issue #2238 受入 3)。
 - 旧 path の残存と、設計保護 gate が新 path で効くこと (#913) は別の受入である。
 
 ## 8. リハーサルの記録
@@ -236,7 +248,8 @@ tree hash の一致が示すのは、「exact head の tree は、(`base_commit`
 ```
 
 - `verdict` は `success` / `partial` / `failure` のどれかで、§7 の定義に従う。`independent_checks` は codemod 契約 §9 の 1〜7 の結果で、各値は `pass` / `fail` / `not_run` とする。1 つでも `not_run` なら `success` にしない。
-- `trusted_base` を渡した実行は、`result.inputs` に `trusted_base` (`B`、40 桁)、`effective_tree` (`T0'` の tree の oid、40 桁)、`overlaid_paths` (実際に `B` の blob へ差し替えた記帳の path。path の bytes の昇順、差が無く差し替えなかった path は入れない) を足す。`base_commit` (`T0`)、移動表の sha256、`expected_tree` (`TE`) は既存の key で記録する。渡さない実行は、この 3 つの key を出さず、`result` の bytes は従来と同じである。3 つの key は環境の証跡ではなく `result` に入り、環境をまたいで一致しなければならない (§5)。`trusted_base` を渡さない実行の `verdict` は、`independent_checks` がすべて `pass` でも `success` にならず、`partial` とする。
+- `trusted_base` を渡した実行は、`result.inputs` に `trusted_base` (`B`、40 桁)、`effective_tree` (`T0'` の tree の oid、40 桁)、`overlaid_paths` (実際に `B` の blob へ差し替えた記帳の path。path の bytes の昇順、差が無く差し替えなかった path は入れない) を足す。`base_commit` (`T0`)、移動表の sha256、`expected_tree` (`TE`) は既存の key で記録する。渡さない実行は、この 3 つの key を出さず、`result` 文書の key の集合・構造・bytes (したがって `result_sha256`) は従来と同じである。互換の範囲は `result` に限り、`verdict` を含まない。従来なら `success` になった入力は、`trusted_base` が無いので `partial` になる (旧い `success` の記録の bytes は再現しない)。3 つの key は環境の証跡ではなく `result` に入り、環境をまたいで一致しなければならない (§5)。
+- `trusted_base` を渡さない実行の `verdict` は、失敗が優先する。tree の不一致 (§7)、`independent_checks` の `fail`、`nondeterministic`・`checkout_dirty` などの失敗は `failure` のままで、`trusted_base` が無いことを理由に `partial` へ上げも下げもしない。他のすべての条件が `success` を許す実行だけが、`trusted_base` が無いことを理由に `partial` になる。つまり、組合せは次のとおり: `trusted_base` なし × tree の不一致 = `failure`、なし × 独立した参照検査の `fail` = `failure`、なし × 他がすべて `success` の条件 = `partial`、あり × 他がすべて `success` の条件 = `success`。
 - `result.mismatch.entries` は §6 の一覧で、一致のときは空にする。`rerun_diff` は、再実行の期待 tree が 1 回目と違った path の数ではなく、tree の SHA が違えば 1、同じなら 0 とする (SHA どうしの比較なので、path の数は持たない)。
 - 環境をまたいで bytes が一致することを求めるのは `result` (と `result_sha256`) だけである。記録の file 全体は環境の証跡を含むので、環境の違う実行の間で一致を求めない。ただし、同じ集約の入力 (同じ `result` と同じ環境の証跡の集合) からは、同じ bytes の記録を作る。`status_porcelain_empty` が `false` の環境が 1 つでもあれば `checkout_dirty` (exit 2) とし、`success` にしない。
 - 記録の file を `main` に merge する PR と、Issue #2196 へのコメント (一致した hash、または不一致の差分と切り分けの結果) の両方で、結果を公開する。コメントには記録の file の sha256 を添える。
@@ -246,7 +259,7 @@ tree hash の一致が示すのは、「exact head の tree は、(`base_commit`
 codemod 契約 §10 の 4〜6 に対応する。
 
 1. 移動表 (#2234) と解決表を凍結し、codemod (#2237) を merge する。codemod の commit が決まる。
-2. 使い捨ての branch で、`base_commit` から codemod を実行し、exact head を作る (リハーサル)。④-1 の本番では、切り替えの branch の head が exact head になる。
+2. 使い捨ての branch で、`base_commit` から codemod を実行し、exact head を作る (リハーサル)。④-1 の本番では、切り替えの branch の head が exact head になる。`trusted_base` を渡す実行では、exact head の tree が `TE` (記帳の path の重ね合わせを含む) と一致する必要があるので、exact head の親は `B` でもよい (§4.1。親は検査しない)。
 3. 本書の command を、2 つ以上の環境で実行する。
 4. 独立した参照検査 1〜7 を exact head で実行する (codemod 契約 §9)。
 5. §8 の記録を置く。`success` のときだけ、工程 ④ の凍結の入口条件の 1 つ (期待 tree が exact head と一致) を満たしたと書く。
@@ -269,6 +282,6 @@ codemod 契約 §10 の 4〜6 に対応する。
 |---|---|---|---|---|
 | `checkVerificationInputs(input: { baseCommit, codemodCommit, exactHead, moveTable }) => InputCheckResult` | 4 つの入力が渡されている。exact head は 40 桁の小文字 16 進 (branch 名・`HEAD`・相対 ref・短縮 SHA は受けない) | 3 つの object が存在し、`base_commit` が exact head の祖先で、object format が SHA-1 で、移動表が RP §4.1 の規則 1〜7 に合格するときだけ合格を返す。外れたら `input_missing` / `base_not_ancestor_of_head` / `object_format_unsupported` / `table_invalid` (exit 2) を返し、tree を作らない | working tree・index・現在の branch を読まない。同じ入力から同じ結果 | CANDIDATE-U-RTREEHASH-001〜005 |
 | `computeExpectedTree(input: { baseCommit, moveTable, codemodCommit }) => ExpectedTreeResult` | 入力の検査に合格している。clean checkout が別の使い捨て directory にある | 一時 index だけで期待 tree の SHA を `git write-tree` で返す。codemod が止まったときは `codemod_stopped` (exit 4) を返し、比較に進まない | repo の `.git/index` と working tree を読まず、書かない。`git add` を使わず、blob の bytes・mode を変えない。path の列挙は bytes の昇順 | CANDIDATE-U-RTREEHASH-006、010〜020、027、028 |
-| `verifyDeterminism(input: { runs }) => DeterminismResult` | 同じ 3 つの入力 (`base_commit`、移動表、codemod の commit) の実行が 1 つ以上ある。各実行は `result` 文書と環境の証跡を持つ | すべての `result` の正規 JSON の bytes が一致すれば `result` を 1 つ返す。一致しなければ `nondeterministic` (exit 3)。環境が 1 つだけなら `partial`。`status_porcelain_empty` が `false` の環境があれば `checkout_dirty` (exit 2) | `result` に時刻・絶対 path・hostname・一時 directory の名前・codemod が作った commit の SHA・環境の証跡を入れない。環境の証跡の違いは比べない | CANDIDATE-U-RTREEHASH-021〜026 |
+| `verifyDeterminism(input: { runs }) => DeterminismResult` | 同じ入力 (`base_commit`、移動表、codemod の commit。`trusted_base` を渡す実行は `B` も) の実行が 1 つ以上ある。各実行は `result` 文書と環境の証跡を持つ | すべての `result` の正規 JSON の bytes が一致すれば `result` を 1 つ返す。一致しなければ `nondeterministic` (exit 3)。環境が 1 つだけなら `partial`。`status_porcelain_empty` が `false` の環境があれば `checkout_dirty` (exit 2) | `result` に時刻・絶対 path・hostname・一時 directory の名前・codemod が作った commit の SHA・環境の証跡を入れない。環境の証跡の違いは比べない | CANDIDATE-U-RTREEHASH-021〜026 |
 | `classifyTreeMismatch(input: { expectedTree, actualTree, moveTable, rewrittenFiles }) => MismatchReport` | 2 つの tree の SHA が違う | `diff-tree` の全 entry を §6 の規則 1〜4e の順序で、ちょうど 1 つの分類にする。差分は path の bytes の昇順で、分類ごとの件数を集計し、全件を返す | 未分類の entry が無い (全域)。許可リストと「差を許す」entry を持たない。history と rename の検出に依存しない | CANDIDATE-U-RTREEHASH-030〜039、046〜049 |
-| `buildVerificationRecord(input: { result, environments, independentChecks }) => VerificationRecord` | `result` が 1 つに決まっている。`independent_checks` の 1〜7 が `pass` / `fail` / `not_run` のどれかで渡されている | §8 の形 (key は辞書順、LF、末尾に改行 1 つ) の記録を返す。`verdict` は §7 の定義に従い、一致だけでは `success` にしない。入力の識別子が欠ければ記録を作らず失敗する | 同じ集約の入力から同じ bytes の記録を作る。記録の file は期待 tree にも exact head の tree にも入らない | CANDIDATE-U-RTREEHASH-040〜045 |
+| `buildVerificationRecord(input: { result, environments, independentChecks }) => VerificationRecord` | `result` が 1 つに決まっている。`independent_checks` の 1〜7 が `pass` / `fail` / `not_run` のどれかで渡されている | §8 の形 (key は辞書順、LF、末尾に改行 1 つ) の記録を返す。`verdict` は §7 の定義に従い、一致だけでは `success` にしない。`trusted_base` が無いときは、失敗の条件に当たれば `failure` のまま、`success` になるはずだった場合だけ `partial` にする (§8)。入力の識別子が欠ければ記録を作らず失敗する | 同じ集約の入力から同じ bytes の記録を作る。記録の file は期待 tree にも exact head の tree にも入らない | CANDIDATE-U-RTREEHASH-040〜045 |
