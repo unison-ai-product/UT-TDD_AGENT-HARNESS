@@ -14,8 +14,7 @@ import { removeTestTree } from "./support/temp-tree.ts";
 
 /*
  * Contract-first Red (Issue #2339, L6 placement-guard §5, L7 CANDIDATE-U-PLACEGUARD-025..037).
- * The subject module is intentionally absent in this slice. A module-resolution failure inside
- * it.fails keeps the contract PR green but is NOT evidence that any individual guard is Red.
+ * Green (Issue #2339): the subject module now exists and these cases run as plain `it`.
  * 035 here is the fixture version; its real-repo part and the U-DPROT-027..030 rerun of 037 are deferred (L7 section 6).
  */
 
@@ -72,7 +71,7 @@ const POST_FILES = [
 ];
 
 describe("post-move design protection (f): derive", () => {
-  it.fails("U-PLACEGUARD-025: prefixes equal to a dir move are rewritten", async () => {
+  it("CANDIDATE-U-PLACEGUARD-025: prefixes equal to a dir move are rewritten", async () => {
     const api = await load();
     const r = api.derivePostMovePaths({ current: CURRENT, moveTable: TABLE });
     expect(r.ok).toBe(true);
@@ -82,7 +81,7 @@ describe("post-move design protection (f): derive", () => {
     }
   });
 
-  it.fails("U-PLACEGUARD-026: a descendant prefix keeps its tail under the new root", async () => {
+  it("CANDIDATE-U-PLACEGUARD-026: a descendant prefix keeps its tail under the new root", async () => {
     const api = await load();
     const r = api.derivePostMovePaths({
       current: { implementation: ["src/"], protected: ["docs/design/harness/"] },
@@ -91,7 +90,7 @@ describe("post-move design protection (f): derive", () => {
     expect(r).toMatchObject({ ok: true, protected: ["spec/design/harness/"] });
   });
 
-  it.fails("U-PLACEGUARD-027: untouched prefixes and an empty table leave current unchanged", async () => {
+  it("CANDIDATE-U-PLACEGUARD-027: untouched prefixes and an empty table leave current unchanged", async () => {
     const api = await load();
     const frozen = JSON.stringify(CURRENT);
     const untouched = api.derivePostMovePaths({
@@ -109,7 +108,7 @@ describe("post-move design protection (f): derive", () => {
     expect(JSON.stringify(CURRENT)).toBe(frozen);
   });
 
-  it.fails("U-PLACEGUARD-028: a dir moving out of a prefix yields its target; the prefix is not kept", async () => {
+  it("CANDIDATE-U-PLACEGUARD-028: a dir moving out of a prefix yields its target; the prefix is not kept", async () => {
     const api = await load();
     const r = api.derivePostMovePaths({
       current: { implementation: ["src/"], protected: ["docs/design/"] },
@@ -119,7 +118,7 @@ describe("post-move design protection (f): derive", () => {
     if (r.ok) expect(sorted(r.implementation)).toEqual(["product/cli/"]);
   });
 
-  it.fails("U-PLACEGUARD-029: a file moving out of a protected prefix is prefix_split", async () => {
+  it("CANDIDATE-U-PLACEGUARD-029: a file moving out of a protected prefix is prefix_split", async () => {
     const api = await load();
     const r = api.derivePostMovePaths({
       current: CURRENT,
@@ -128,7 +127,7 @@ describe("post-move design protection (f): derive", () => {
     expect(r).toEqual({ ok: false, code: "prefix_split", prefix: "docs/design/" });
   });
 
-  it.fails("U-PLACEGUARD-030: result is independent of move order", async () => {
+  it("CANDIDATE-U-PLACEGUARD-030: result is independent of move order", async () => {
     const api = await load();
     const a = api.derivePostMovePaths({ current: CURRENT, moveTable: TABLE });
     const b = api.derivePostMovePaths({
@@ -142,7 +141,7 @@ describe("post-move design protection (f): derive", () => {
 });
 
 describe("post-move design protection (f): in-prefix and multi-target", () => {
-  it.fails("U-PLACEGUARD-038: renames inside a prefix keep the prefix", async () => {
+  it("CANDIDATE-U-PLACEGUARD-038: renames inside a prefix keep the prefix", async () => {
     const api = await load();
     const r = api.derivePostMovePaths({
       current: { implementation: ["src/"], protected: ["docs/test-design/"] },
@@ -159,7 +158,7 @@ describe("post-move design protection (f): in-prefix and multi-target", () => {
     if (r.ok) expect(sorted(r.protected)).toEqual(["docs/test-design/"]);
   });
 
-  it.fails("U-PLACEGUARD-039: a prefix split across several targets maps to all of them", async () => {
+  it("CANDIDATE-U-PLACEGUARD-039: a prefix split across several targets maps to all of them", async () => {
     const api = await load();
     const moves = [
       { from: "src/k", to: "product/kernel", kind: "dir" as const },
@@ -191,13 +190,13 @@ describe("post-move design protection (f): readiness", () => {
       ...over,
     });
 
-  it.fails("U-PLACEGUARD-031: matching tables and populated new prefixes are ready (row order is free)", async () => {
+  it("CANDIDATE-U-PLACEGUARD-031: matching tables and populated new prefixes are ready (row order is free)", async () => {
     const api = await load();
     expect(ready(api).ok).toBe(true);
     expect(ready(api, { structureDoc: structureDoc(NEW_PATHS, "desc") }).ok).toBe(true);
   });
 
-  it.fails("U-PLACEGUARD-032: stale, unreadable, empty or extended tables fail", async () => {
+  it("CANDIDATE-U-PLACEGUARD-032: stale, unreadable, empty or extended tables fail", async () => {
     const api = await load();
     const stale = ready(api, { structureDoc: structureDoc(CURRENT) });
     expect(stale.failures.map((f) => f.code)).toContain("structure_table_mismatch");
@@ -217,13 +216,13 @@ describe("post-move design protection (f): readiness", () => {
     expect(extra.failures).toContainEqual({ code: "structure_table_mismatch", prefix: "lib/" });
   });
 
-  it.fails("U-PLACEGUARD-033: an emptied new prefix is prefix_empty", async () => {
+  it("CANDIDATE-U-PLACEGUARD-033: an emptied new prefix is prefix_empty", async () => {
     const api = await load();
     const r = ready(api, { trackedFiles: POST_FILES.filter((p) => !p.startsWith("spec/design/")) });
     expect(r.failures).toEqual([{ code: "prefix_empty", prefix: "spec/design/" }]);
   });
 
-  it.fails("U-PLACEGUARD-034: a populated old prefix is old_prefix_populated", async () => {
+  it("CANDIDATE-U-PLACEGUARD-034: a populated old prefix is old_prefix_populated", async () => {
     const api = await load();
     const r = ready(api, { trackedFiles: [...POST_FILES, "docs/design/harness/z.md"] });
     expect(r.failures).toEqual([{ code: "old_prefix_populated", prefix: "docs/design/" }]);
@@ -264,7 +263,7 @@ describe("post-move design protection (f): gate with derived paths", () => {
     writeFileSync(join(root, p), c);
   };
 
-  it.fails("U-PLACEGUARD-035: an untouching table derives the current paths and is ready (fixture)", async () => {
+  it("CANDIDATE-U-PLACEGUARD-035: an untouching table derives the current paths and is ready (fixture)", async () => {
     const api = await load();
     const d = api.derivePostMovePaths({ current: CURRENT, moveTable: moveTable([]) });
     expect(d.ok).toBe(true);
@@ -282,7 +281,7 @@ describe("post-move design protection (f): gate with derived paths", () => {
     expect(r.ok).toBe(true);
   });
 
-  it.fails("U-PLACEGUARD-036: editing design under the new protected path is denied", async () => {
+  it("CANDIDATE-U-PLACEGUARD-036: editing design under the new protected path is denied", async () => {
     const api = await load();
     const d = api.derivePostMovePaths({ current: CURRENT, moveTable: TABLE });
     expect(d.ok).toBe(true);
@@ -330,7 +329,7 @@ describe("post-move design protection (f): gate with derived paths", () => {
     }
   }, 60_000);
 
-  it.fails("U-PLACEGUARD-037: the old design path is no longer protected after the move", async () => {
+  it("CANDIDATE-U-PLACEGUARD-037: the old design path is no longer protected after the move", async () => {
     const api = await load();
     const paths = api.derivePostMovePaths({
       current: CURRENT,

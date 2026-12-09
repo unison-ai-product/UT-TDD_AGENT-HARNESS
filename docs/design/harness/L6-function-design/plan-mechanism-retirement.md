@@ -151,7 +151,7 @@ Pack の PLAN 運用は Issue 参照に置き換える (PO 判断)。**互換性
 
 | 対象 | 変更 |
 | --- | --- |
-| 雛形の `plan:` frontmatter (50 本: `docs/templates/design/` 1、`docs/templates/vmodel/` 22、`docs/templates/vmodel/optional/` 27) | `plan: docs/plans/PLAN-<id>.md` を `issue: <Issue 番号>` に替える。consumer の既存文書の `plan:` は §4 の `l6-completion` の変更後に所有者として数えられなくなるので、release note に「`plan:` を `issue:` に替える」と書く |
+| 雛形の `plan:` frontmatter (#2427 の実装 PR が着地した後は 49 本: `docs/templates/design/` 0、`docs/templates/vmodel/` 22、`docs/templates/vmodel/optional/` 27) | `plan: docs/plans/PLAN-<id>.md` を `issue: <Issue 番号>` に替える。consumer の既存文書の `plan:` は §4 の `l6-completion` の変更後に所有者として数えられなくなるので、release note に「`plan:` を `issue:` に替える」と書く |
 | PLAN の雛形 `docs/templates/plan/design/template.md`、`docs/templates/plan/impl/template.md` | 退役。`src/setup/authoring-template-inventory.ts:13-17` の登録を外す |
 | `docs/templates/state/vmodel.json` の `plan_id` | 外す |
 | canary の PLAN 起票 (`scripts/pack-canary-acceptance.mjs:803-811`、`:972-976`、`:1108-1144`) | `plan draft` / `plan lint` と PLAN の雛形・受付記録の生成を外す。代わりに、`issue:` を持つ設計文書の雛形を consumer へ置き、その frontmatter を確かめる手順にする |

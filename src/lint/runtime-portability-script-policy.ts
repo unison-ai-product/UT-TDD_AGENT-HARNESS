@@ -17,6 +17,8 @@ export const ALLOWED_NODE_SCRIPTS = new Set([
   "scripts/pack-canary-publish-comment.mjs",
   "scripts/pack-canary-published-input.mjs",
   ...["005", "005b"].map((id) => `scripts/at-canary-upgrade-${id}.mjs`),
+  // UTV4-AC-083 restructure upgrade acceptance (#2421): standalone Node script run by tests/restructure-upgrade-acceptance.test.ts.
+  "scripts/at-restructure-upgrade-083.mjs",
   "scripts/ci-unit-selection.mjs",
   // release-upgrade の前段 job: 依存の install なしで PR の diff から版上げを省けるかを判定する (#2321)。
   "scripts/release-upgrade-scope.mjs",
