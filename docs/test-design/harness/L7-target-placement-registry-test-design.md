@@ -4,14 +4,14 @@ layer: L7
 executed_at_layer: L7
 artifact_type: test_design
 pair_artifact: docs/design/harness/L6-function-design/target-placement-registry.md
-status: confirmed
+status: draft
 updated: 2026-12-09
 issue: 2412
 ---
 
 # 目標構造の registry (段階 3) の行と本番移動表の生成器のテスト設計 (Issue #2412)
 
-状態: pair-freeze 済み (PR #2438 の review r2 PASS、2026-12-09、Issue #2412・#2419)。r3 は旧語の検査の oracle (CANDIDATE-U-TPREG-015〜018) を、行数の上限のために `docs/test-design/harness/L7-old-vocabulary-boundary-test-design.md` へ分けた。§1〜§5 の oracle は変えない。対の L6 と組で凍結した。oracle の刺激と期待結果は凍結の対象だが、実装済み・Green・confirmed oracle とは扱わない。`CANDIDATE-U-TPREG-*` の番号は、Red の PR の最初の commit で `U-TPREG-*` に昇格し、Red を先に記録する。番号は昇格の前後で変えない。
+状態: 草案 (r4、2026-12-09、Issue #2412・#2419・#2196)。r3 は pair-freeze 済み (PR #2438 の review r2 PASS、2026-12-09)。r4 は対の L6 §7 の AC-082 (a) の対象外に過去の時点の記録の場所を足しただけで、その oracle は `docs/test-design/harness/L7-old-vocabulary-boundary-test-design.md` の CANDIDATE-U-TPREG-023 に置く。本書の oracle (§1〜§5) の刺激と期待結果は変えない。対の L6 と組で review を受け、PASS の後に凍結する。oracle の刺激と期待結果は凍結の対象だが、実装済み・Green・confirmed oracle とは扱わない。`CANDIDATE-U-TPREG-*` の番号は、Red の PR の最初の commit で `U-TPREG-*` に昇格し、Red を先に記録する。番号は昇格の前後で変えない。
 
 対になる設計文書は `docs/design/harness/L6-function-design/target-placement-registry.md` (§2 行の形、§3 目標構造の行、§4 経過措置の行、§5 生成器、§6 段階 3 の `classify`、§10 関数契約。AC-082 (a) の旧語は `old-vocabulary-boundary.md` が持つ)。移動表の形式と検証の規則は RP (`docs/design/harness/L4-basic-design/repository-placement.md`) §4.1 と、その対の L9 (CANDIDATE-PLACE-012〜017) が持つ。本書はそれを複製せず、生成した表がそれに合格することだけを確かめる。
 

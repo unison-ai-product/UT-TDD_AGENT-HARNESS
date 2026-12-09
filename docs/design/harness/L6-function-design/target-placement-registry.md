@@ -1,7 +1,7 @@
 ---
 layer: L6
 artifact_type: design_doc
-status: confirmed
+status: draft
 sub_doc: function-spec
 artifact_role: topic_target_placement_registry
 pair_artifact: docs/test-design/harness/L7-target-placement-registry-test-design.md
@@ -12,7 +12,7 @@ issue: 2412
 
 # 目標構造の registry (段階 3) の行と本番移動表の生成器 (Issue #2412)
 
-状態: pair-freeze 済み (PR #2438 の review r2 PASS、2026-12-09、Issue #2412・#2419)。r3 は旧語の語彙と一致の境界 (旧 §7.1) を、行数の上限 (400 行) のために `old-vocabulary-boundary.md` (OVB 書) へ分け、§7 の対象外に `.ut-tdd/audit/`・`.ut-tdd/evidence/` を足した。§1〜§6・§8 の r2 の中身は変えない。対の L7 と組で凍結した。本書は実装済みの API を記述するものではない。
+状態: 草案 (r4、2026-12-09、Issue #2412・#2419・#2196)。r3 は pair-freeze 済み (PR #2438 の review r2 PASS、2026-12-09)。r4 は §7 の AC-082 (a) の対象外に過去の時点の記録の場所 (`docs/handover/`・`docs/migration/`・`docs/research/`・`docs/improvement-backlog.md`・`docs/governance/candidates/v4-decision-ledger.json` と、その切り替えの後の path) を足し、検査を測る tree を定めるだけである。§1〜§6・§8 と §7 のその他の中身は変えない。旧語の規則の r4 は `old-vocabulary-boundary.md` (OVB 書) の改訂と組で review を受け、PASS の後に凍結する。本書は実装済みの API を記述するものではない。
 
 `docs/design/harness/L4-basic-design/repository-placement.md` (以下 RP) §4.1 は、④-1 の本番の移動表を「registry (段階 3 の目標構造のルール) から生成し、review を経て凍結する」と定める。RP §4.2 の「後続」は、段階 3 への差し替えに次の 3 つを含める。本書はこの 3 つの中身と、行から表を作る生成器を定める。
 
@@ -293,6 +293,8 @@ RP §4.1 の「表に無い path」は、切り替えと同じ commit の列で�
 - **UTV4-AC-082 (a) の検査の範囲** (検査器は #2419):
   - 対象は、切り替えの後の tree で追跡されている file のうち、`product/` と `dev/` の下にあるもの (本番の表で動かした file と、切り替えの後に新しく置いた file)。
   - 対象外は、経過措置の行の `path` の下 (`src/` を含む)、`dev/docs/archive/` の下、移動表の置き場 (`docs/governance/candidates/v4-roadmap/migration/`) の証跡、`.ut-tdd/audit/` と `.ut-tdd/evidence/` の下である。過去の時点の記録と、まだ動かしていない path は数えない。`.ut-tdd/audit/` と `.ut-tdd/evidence/` は、移動表の証跡と同じ理由 (過去の時点の記録) で対象外とする (control の決定、2026-12-09)。
+  - **過去の時点の記録の場所** (r4、control の決定 2026-12-09、#2196 のコメント 7538476527): `docs/handover/`・`docs/migration/`・`docs/research/` の下、`docs/improvement-backlog.md`、`docs/governance/candidates/v4-decision-ledger.json` と、その切り替えの後の path (`dev/docs/handover/`・`dev/docs/migration/`・`dev/docs/research/` の下、`dev/docs/improvement-backlog.md`、`dev/docs/governance/candidates/v4-decision-ledger.json`) も対象外とする。どれも日付のある記録で、その時点の v3.1 の名前を書いている。過去の記録は書き換えないので数えない。最初の 4 つは今は経過措置の行 O-10 の下にあり、ledger は TPR-020 で動く。動いた前後で扱いを変えない。件数は `.ut-tdd/audit/` と同じく別の行 (`recordCount`) で報告し、0 件の判定に入れない (OVB 書 §2.4)。
+  - **測る tree**: (a) の判定は、凍結した本番の表と codemod (#2237) を通したリハーサルの exact head (切り替えの後の tree) で測る。切り替えの前の tree に仮の path の対応 (`docs` → `dev/docs` など) を当てた測定は、移動表の file 名の変更 (TPR-031〜034・068〜071 など) と許容 file の path が反映されないので、参考の値とし判定に使わない。
   - **`src/` の扱い**: `src/` は経過措置の行 (`ownerIssue` #2420) なので、(a) の 0 件の対象に入れない。ただし検査器は `src/` の中の残りの件数を別の行として報告し、#2420 の受入でその件数を 0 にする。層番号を値として持つ code (層の registry、#2338) は、grep ではなく層の registry の検査が受け持つ。`.ut-tdd/audit/` と `.ut-tdd/evidence/` の中の件数も同じく別の行で報告し、0 件の判定に入れない。
   - **重なり**: 許容 file が経過措置の行の `path` の下にもあるときは、その file を範囲の外とし (許容の件数に入れず)、重なりを 1 行だけ報告する (non-fatal)。
   - 何を旧語の残りと数えるか (語彙・一致の境界・許容) は、`docs/design/harness/L6-function-design/old-vocabulary-boundary.md` (以下 OVB 書) で定める。
