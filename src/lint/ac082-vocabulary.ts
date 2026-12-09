@@ -174,9 +174,9 @@ function inScope(path: string, transitional: readonly string[]): boolean {
 
 function termAt(text: string, start: number, term: string): boolean {
   const ascii = isAscii(term);
-  const haystack = norm(text);
-  const needle = norm(term);
-  if (!haystack.startsWith(needle, start)) return false;
+  const candidate = text.slice(start, start + term.length);
+  const matches = ascii ? candidate.toLowerCase() === term.toLowerCase() : candidate === term;
+  if (!matches) return false;
   if (!ascii) return true;
   return (
     !/[A-Za-z0-9]/.test(text[start - 1] ?? "") &&
