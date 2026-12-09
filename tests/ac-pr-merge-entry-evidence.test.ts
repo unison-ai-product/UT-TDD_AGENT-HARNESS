@@ -147,7 +147,7 @@ describe("pr merge entry acceptance evidence (W1)", () => {
       expect(out.result.ok).toBe(false);
       expect(out.result.reason).toContain("state:verdict");
       expect(out.merged).toBe(false);
-      expect(out.receipt).toMatchObject({ decision: "deny", verdict: null });
+      expect(out.receipt).toMatchObject({ decision: "deny", authorizedEntry: null });
     });
   });
 
