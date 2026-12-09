@@ -326,7 +326,7 @@ RP §4.1 の「表に無い path」は、切り替えと同じ commit の列で�
 | O-06 | `docs/templates/ops-controls/` | RP §3.1 に無い | `product/parts/templates/ops-controls/` (RP §3.1 の図の改訂が要る) |
 | O-07 | `docs/test-design/harness/` の層番号で始まらない 2 件 | 層の dir が決まらない | 各 file の frontmatter の層を確かめ、層の dir へ 1 件ずつ行にする |
 | O-08 | `docs/design/harness/L10-ux/` | RP §3.1 の design は L1〜L6 だけで、#1791 の表は左腕に L10 を持たない | #1791 の表を引いて決める。決まるまで動かさない。dir 名に旧番号が残るが、経過措置の行なので AC-082 (a) の対象外 (§7) |
-| O-09 | `docs/process/` | RP §3.5 は右腕の設計を層の dir へ戻すと定めるが、残りの行き先を定めない | 右腕の設計 2 件 (g11・g13) は前処理で層の dir へ動かし、残りは `dev/docs/process/` |
+| O-09 | `docs/process/` | RP §3.5 は右腕の設計を層の dir へ戻すと定めるが、`docs/process/evidence/` の g11・g13 の 2 件は gate の証跡の設計で、行き先が定まらない | `g11-uat-review-design.md` と `g13-post-deploy-verification-design.md` は `docs/process/evidence/` に残し、`docs/process/` の他の file と一緒に `dev/docs/process/` へ動かす (移動表の行になる)。理由: gate の証跡の設計であり、test-design-naming の規則は右腕層 (L11 / L13 は含まれない) の file しか `docs/test-design/` に置けない。層の dir へ移す案は #2454 の CI (doctor の test-design-naming と U-RCDEV-034 の G13 gate) で退けられた。RP §3.5 の記述も本書と矛盾しないよう同時に改訂した (2026-12-09) |
 | O-10 | `docs/memory/`、`docs/handover/`、`docs/migration/`、`docs/reference/`、`docs/research/`、`docs/feedback-log.md`、`docs/improvement-backlog.md` | RP §3.1 に無い。`docs/memory/` は `dev/records/` と役割が重なりうる | `docs/memory/` は中身を確かめて `dev/records/` との関係を決める。残りは `dev/docs/<同じ名前>` |
 | O-11 | `tsconfig.json`、`tsconfig.node.json` | RP §3.1 は `product/` と `dev/` の 2 つを定め、分割は移動では表せない | 前処理で役割を分けてから行にする |
 | O-12 | root の manifest・lock・`.node-version` と `product/` の manifest | RP §3.1 は root と `product/` の両方に置く。npm workspaces の lock は root に 1 つ。`.node-version` を動かすと CI の参照の書き換えが要る | root の 2 つは TPR-050・051 のまま残す。TPR-010〜014 は本番に入れない |
