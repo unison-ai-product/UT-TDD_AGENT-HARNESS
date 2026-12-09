@@ -484,12 +484,11 @@ describe("generation entry and real rows", () => {
         expect(table === end || table.startsWith(`${end}/`)).toBe(false);
     }
     expect(transitional.some((tr) => table.startsWith(tr.path))).toBe(true);
-    // 前処理で削除・追跡停止した path は経過措置に残さない (再追加を placed にしない)
-    for (const gone of [
-      "docs/design/.gitkeep",
-      "docs/test-design/.gitkeep",
-      ".vscode/settings.json",
-    ])
-      expect(registry.classify(gone).status).not.toBe("placed");
+    // 前処理で削除・追跡停止した path は経過措置に残さない (L6 §3.5)。
+    // .vscode/ は governed root の外で classify だけでは検出できないので行そのものを見る
+    const gone = [".vscode/", "docs/design/.gitkeep", "docs/test-design/.gitkeep"];
+    expect(transitional.filter((tr) => gone.includes(tr.path))).toEqual([]);
+    for (const path of gone.filter((g) => !g.endsWith("/")))
+      expect(registry.classify(path).status).not.toBe("placed");
   });
 });
