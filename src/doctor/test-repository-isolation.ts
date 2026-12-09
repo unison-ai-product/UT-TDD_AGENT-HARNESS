@@ -162,6 +162,12 @@ repositoryReadContracts["tests/windows-hide-default.test.ts"] = {
     "windows-hide doctor and Pack checks inspect the writable execution snapshot and isolated fixture roots",
 };
 
+repositoryReadContracts["tests/bun-debt-registry.test.ts"] = {
+  mode_calls: { head_snapshot: 2 },
+  reason:
+    "the bun debt registry oracle reads the real allowlist from the execution snapshot and builds the single bundle from the same snapshot root",
+};
+
 export const REPOSITORY_READ_CONTRACTS: Readonly<Record<string, RepositoryReadContract>> =
   repositoryReadContracts;
 

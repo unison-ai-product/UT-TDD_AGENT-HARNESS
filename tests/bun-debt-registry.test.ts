@@ -4,11 +4,12 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { loadBunDebtAllowlists } from "../src/lint/runtime-portability.ts";
+import { headSnapshotRoot } from "./support/workspace-roots.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "debt-registry-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
-const REAL = join(process.cwd(), "docs", "governance", "bun-debt-allowlist.json");
+const REAL = join(headSnapshotRoot(), "docs", "governance", "bun-debt-allowlist.json");
 const write = (name: string, body: unknown): string => {
   const p = join(dir, name);
   writeFileSync(p, typeof body === "string" ? body : JSON.stringify(body), "utf8");
@@ -76,7 +77,7 @@ describe("bun debt allowlist registry (Issue #2284)", () => {
   });
 
   it("CANDIDATE-U-RPORT-025: the single bundle starts without the docs tree beside it", () => {
-    const root = resolve(import.meta.dirname, "..");
+    const root = headSnapshotRoot();
     const outfile = join(dir, "bundle", "ut-tdd.mjs");
     execFileSync(
       process.execPath,
