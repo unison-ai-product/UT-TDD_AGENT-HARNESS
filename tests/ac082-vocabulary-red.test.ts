@@ -41,9 +41,8 @@ const expectedTargets = [
   "L14-operational",
   "L8-as-built",
 ];
-type VocabularyResult = {
-  ok: boolean;
-  code?: string;
+type VocabularySuccess = {
+  ok: true;
   violations: {
     path: string;
     line: number;
@@ -57,6 +56,7 @@ type VocabularyResult = {
   recordCount: number;
   overlaps: string[];
 };
+type VocabularyResult = VocabularySuccess | { ok: false; code: string; detail: string };
 type VocabularyModule = {
   findOldLayerVocabulary: (input: Record<string, unknown>) => VocabularyResult;
   OLD_VOCAB_ALLOWED_FILES: unknown[];
@@ -73,6 +73,10 @@ const checkVocabulary = (
   files: { path: string; text: string }[],
   extra: Record<string, unknown> = {},
 ) => find({ registry: cloneRegistry(), files, ...extra });
+function assertVocabularySuccess(result: VocabularyResult): asserts result is VocabularySuccess {
+  expect(result.ok).toBe(true);
+  if (!result.ok) throw new Error(`Expected vocabulary analysis to succeed: ${result.code}`);
+}
 
 describe("issue #2419 AC-082 old vocabulary", () => {
   it("U-TPREG-015: matches both frozen tables, standalone terms, slugs, and rejects inconsistent inputs", {
@@ -86,14 +90,13 @@ describe("issue #2419 AC-082 old vocabulary", () => {
       { path: "dev/docs/x.md", text: "L8 結合テスト\nL11 受入\nL11 UAT\nL12 受入\nL7 実装" },
     ]);
     expect(result.ok).toBe(true);
-    if (result.ok) {
-      expect(result.violations.map(({ layer, term }) => [layer, term])).toEqual([
-        ["L8", "結合テスト"],
-        ["L11", "受入"],
-        ["L11", "UAT"],
-        ["L7", "実装"],
-      ]);
-    }
+    assertVocabularySuccess(result);
+    expect(result.violations.map(({ layer, term }) => [layer, term])).toEqual([
+      ["L8", "結合テスト"],
+      ["L11", "受入"],
+      ["L11", "UAT"],
+      ["L7", "実装"],
+    ]);
     const targets = TARGET_PLACEMENT_ROWS.filter((row) => /^TPR-03[0-8]$/.test(row.id)).map((row) =>
       row.target.split("/").filter(Boolean).at(-1),
     );
@@ -162,45 +165,44 @@ describe("issue #2419 AC-082 old vocabulary", () => {
       { path: "dev/docs/x.md", text: positives.join("\n") },
     ]);
     expect(pos.ok).toBe(true);
-    if (pos.ok) {
-      expect(pos.violations).toHaveLength(positives.length);
-      expect(
-        pos.violations.map(({ line, column, layer, term, kind }) => [
-          line,
-          column,
-          layer,
-          term,
-          kind,
-        ]),
-      ).toEqual([
-        [1, 4, "L8", "結合テスト", "paired"],
-        [2, 4, "L8", "integration", "paired"],
-        [3, 1, "L8", "結合テスト", "paired"],
-        [4, 4, "L9", "総合テスト", "paired"],
-        [5, 4, "L9", "システムテスト", "paired"],
-        [6, 4, "L9", "system", "paired"],
-        [7, 5, "L10", "UX 磨き", "paired"],
-        [8, 5, "L10", "UX", "paired"],
-        [9, 5, "L11", "総合レビュー", "paired"],
-        [10, 5, "L11", "UAT", "paired"],
-        [11, 5, "L11", "trace", "paired"],
-        [12, 5, "L12", "デプロイ", "paired"],
-        [13, 4, "L7", "実装", "paired"],
-        [14, 1, undefined, "UX 磨き", "standalone"],
-        [15, 1, undefined, "総合テスト", "standalone"],
-        [16, 1, undefined, "総合レビュー", "standalone"],
-        [17, 1, undefined, "デプロイ + 受入", "standalone"],
-        [18, 5, "L8", "結合", "paired"],
-        [19, 4, "L8", "結合", "paired"],
-        [20, 1, "L8", "integration", "paired"],
-        [21, 6, "L10", "UX", "paired"],
-        [22, 5, undefined, "UX 磨き", "standalone"],
-      ]);
-      expect(pos.violations.find((h) => h.line === 7)).toMatchObject({
-        layer: "L10",
-        term: "UX 磨き",
-      });
-    }
+    assertVocabularySuccess(pos);
+    expect(pos.violations).toHaveLength(positives.length);
+    expect(
+      pos.violations.map(({ line, column, layer, term, kind }) => [
+        line,
+        column,
+        layer,
+        term,
+        kind,
+      ]),
+    ).toEqual([
+      [1, 4, "L8", "結合テスト", "paired"],
+      [2, 4, "L8", "integration", "paired"],
+      [3, 1, "L8", "結合テスト", "paired"],
+      [4, 4, "L9", "総合テスト", "paired"],
+      [5, 4, "L9", "システムテスト", "paired"],
+      [6, 4, "L9", "system", "paired"],
+      [7, 5, "L10", "UX 磨き", "paired"],
+      [8, 5, "L10", "UX", "paired"],
+      [9, 5, "L11", "総合レビュー", "paired"],
+      [10, 5, "L11", "UAT", "paired"],
+      [11, 5, "L11", "trace", "paired"],
+      [12, 5, "L12", "デプロイ", "paired"],
+      [13, 4, "L7", "実装", "paired"],
+      [14, 1, undefined, "UX 磨き", "standalone"],
+      [15, 1, undefined, "総合テスト", "standalone"],
+      [16, 1, undefined, "総合レビュー", "standalone"],
+      [17, 1, undefined, "デプロイ + 受入", "standalone"],
+      [18, 5, "L8", "結合", "paired"],
+      [19, 4, "L8", "結合", "paired"],
+      [20, 1, "L8", "integration", "paired"],
+      [21, 6, "L10", "UX", "paired"],
+      [22, 5, undefined, "UX 磨き", "standalone"],
+    ]);
+    expect(pos.violations.find((h) => h.line === 7)).toMatchObject({
+      layer: "L10",
+      term: "UX 磨き",
+    });
     const negatives = [
       "L7 単体テスト",
       "L8 仕様書作成 (as-built)",
@@ -240,21 +242,24 @@ describe("issue #2419 AC-082 old vocabulary", () => {
       { path: "dev/docs/y.md", text: negatives.join("\n") },
     ]);
     expect(neg.ok).toBe(true);
-    if (neg.ok) expect(neg.violations).toEqual([]);
+    assertVocabularySuccess(neg);
+    expect(neg.violations).toEqual([]);
     const boundary = checkVocabulary(vocabulary.findOldLayerVocabulary, [
       { path: "dev/docs/y2.md", text: "L8   結合テスト" },
     ]);
-    if (boundary.ok)
-      expect(boundary.violations).toMatchObject([
-        { layer: "L8", term: "結合テスト", kind: "paired", column: 6 },
-      ]);
+    expect(boundary.ok).toBe(true);
+    assertVocabularySuccess(boundary);
+    expect(boundary.violations).toMatchObject([
+      { layer: "L8", term: "結合テスト", kind: "paired", column: 6 },
+    ]);
     const postDeployment = checkVocabulary(vocabulary.findOldLayerVocabulary, [
       { path: "dev/docs/y.md", text: "L12 デプロイ後検証" },
     ]);
-    if (postDeployment.ok)
-      expect(postDeployment.violations).toMatchObject([
-        { layer: "L12", term: "デプロイ", kind: "paired", column: 5 },
-      ]);
+    expect(postDeployment.ok).toBe(true);
+    assertVocabularySuccess(postDeployment);
+    expect(postDeployment.violations).toMatchObject([
+      { layer: "L12", term: "デプロイ", kind: "paired", column: 5 },
+    ]);
   });
 
   it("U-TPREG-018: checks citesV31, allowed files, tables, scope, and stable ordering", {
@@ -262,14 +267,71 @@ describe("issue #2419 AC-082 old vocabulary", () => {
   }, async () => {
     const vocabulary = await loadVocabulary();
     expect(vocabulary.OLD_VOCAB_ALLOWED_FILES).toEqual([
-      "dev/docs/governance/candidates/ut-tdd-concept-v4-requirements.md",
-      "dev/docs/governance/ut-tdd-agent-harness-concept_v3.1.md",
-      "dev/docs/design/harness/L6-function-design/target-placement-registry.md",
-      "dev/docs/test-design/harness/L7-unit/L7-target-placement-registry-test-design.md",
-      "dev/docs/design/harness/L6-function-design/old-vocabulary-boundary.md",
-      "dev/docs/test-design/harness/L7-unit/L7-old-vocabulary-boundary-test-design.md",
-      "dev/docs/design/harness/L6-function-design/vmodel-layer-registry.md",
-      "dev/docs/test-design/harness/L7-unit/L7-vmodel-layer-registry-test-design.md",
+      {
+        path: "dev/docs/governance/candidates/ut-tdd-concept-v4-requirements.md",
+        reason: "#1791 の層番号の旧→新対応表を持つ",
+        ownerIssue: 1791,
+        retirementCondition: "なし (対応表は旧語を持たないと成り立たない)",
+        requiresHeaderNote: false,
+      },
+      {
+        path: "dev/docs/governance/ut-tdd-agent-harness-concept_v3.1.md",
+        reason: "版の付いた v3.1 の構想書。改訂しない",
+        ownerIssue: 2419,
+        retirementCondition: "なし (版の付いた記録)",
+        requiresHeaderNote: true,
+      },
+      {
+        path: "dev/docs/governance/ut-tdd-agent-harness-requirements_v1.2.md",
+        reason:
+          "版の付いた v3.1 期の要件書。層の表・gate の表・テストの種類の表を v3.1 の番号で持つ。v4 の要件は candidates/ut-tdd-concept-v4-requirements.md が持つ (r4、control の決定 2026-12-09、#2196 のコメント 7538630400)",
+        ownerIssue: 1005,
+        retirementCondition:
+          "工程 ⑥ (要件の再整理と凍結。docs/governance/roadmap.json の S06、親 Issue #1005) で本書が置き換わった時点で登録を消す",
+        requiresHeaderNote: true,
+      },
+      {
+        path: "dev/docs/design/harness/L6-function-design/target-placement-registry.md",
+        reason: "目標構造の registry の設計。旧 path と旧番号を移動の元として持つ",
+        ownerIssue: 2412,
+        retirementCondition: "なし",
+        requiresHeaderNote: false,
+      },
+      {
+        path: "dev/docs/test-design/harness/L7-unit/L7-target-placement-registry-test-design.md",
+        reason: "同上の対の L7",
+        ownerIssue: 2412,
+        retirementCondition: "なし",
+        requiresHeaderNote: false,
+      },
+      {
+        path: "dev/docs/design/harness/L6-function-design/old-vocabulary-boundary.md",
+        reason: "本書。旧語を定義する",
+        ownerIssue: 2419,
+        retirementCondition: "なし",
+        requiresHeaderNote: false,
+      },
+      {
+        path: "dev/docs/test-design/harness/L7-unit/L7-old-vocabulary-boundary-test-design.md",
+        reason: "本書の対の L7",
+        ownerIssue: 2419,
+        retirementCondition: "なし",
+        requiresHeaderNote: false,
+      },
+      {
+        path: "dev/docs/design/harness/L6-function-design/vmodel-layer-registry.md",
+        reason: "層の registry の設計。v3.1 の層と retired_layers を定義する",
+        ownerIssue: 2338,
+        retirementCondition: "なし",
+        requiresHeaderNote: false,
+      },
+      {
+        path: "dev/docs/test-design/harness/L7-unit/L7-vmodel-layer-registry-test-design.md",
+        reason: "同上の対の L7",
+        ownerIssue: 2338,
+        retirementCondition: "なし",
+        requiresHeaderNote: false,
+      },
     ]);
     const files = [
       { path: "dev/docs/a.md", text: "v3.1 の L8 結合テスト\nV3.1: L10 UX 磨き\n旧 L8 結合テスト" },
@@ -283,7 +345,15 @@ describe("issue #2419 AC-082 old vocabulary", () => {
       { path: "docs/governance/candidates/v4-roadmap/migration/t.json", text: "L8 結合" },
       { path: "dev/docs/design/harness/L10-ux/x.md", text: "L8 結合" },
     ];
-    const allowed = ["dev/docs/b.md"];
+    const allowed = [
+      {
+        path: "dev/docs/b.md",
+        reason: "test fixture allowlist row",
+        ownerIssue: 2419,
+        retirementCondition: "fixture の検査後に取り除く",
+        requiresHeaderNote: false,
+      },
+    ];
     const a = checkVocabulary(vocabulary.findOldLayerVocabulary, files, {
       allowedFiles: allowed,
       transitional: ["src/", "dev/docs/design/harness/L10-ux/"],
@@ -292,37 +362,39 @@ describe("issue #2419 AC-082 old vocabulary", () => {
       allowedFiles: allowed,
       transitional: ["src/", "dev/docs/design/harness/L10-ux/"],
     });
+    expect(a.ok).toBe(true);
+    assertVocabularySuccess(a);
+    expect(b.ok).toBe(true);
+    assertVocabularySuccess(b);
     expect(a).toEqual(b);
-    if (a.ok) {
-      expect(a.violations).toEqual([
-        {
-          path: "dev/docs/a.md",
-          line: 3,
-          column: 6,
-          layer: "L8",
-          term: "結合テスト",
-          kind: "paired",
-        },
-        {
-          path: "dev/docs/c.md",
-          line: 1,
-          column: 6,
-          layer: "L8",
-          term: "結合テスト",
-          kind: "paired",
-        },
-        {
-          path: "dev/docs/c.md",
-          line: 3,
-          column: 6,
-          layer: "L8",
-          term: "結合テスト",
-          kind: "paired",
-        },
-      ]);
-      expect(a.allowed).toMatchObject({ v31: 2, allowed_file: 2 });
-      expect(a.srcCount).toBe(2);
-    }
+    expect(a.violations).toEqual([
+      {
+        path: "dev/docs/a.md",
+        line: 3,
+        column: 6,
+        layer: "L8",
+        term: "結合テスト",
+        kind: "paired",
+      },
+      {
+        path: "dev/docs/c.md",
+        line: 1,
+        column: 6,
+        layer: "L8",
+        term: "結合テスト",
+        kind: "paired",
+      },
+      {
+        path: "dev/docs/c.md",
+        line: 3,
+        column: 6,
+        layer: "L8",
+        term: "結合テスト",
+        kind: "paired",
+      },
+    ]);
+    expect(a.allowed).toMatchObject({ v31: 2, allowed_file: 2 });
+    expect(a.srcCount).toBe(2);
   });
 
   it("U-TPREG-019: counts audit/evidence records separately and leaves state in scan scope", {
@@ -333,21 +405,23 @@ describe("issue #2419 AC-082 old vocabulary", () => {
       { path: "dev/docs/d.md", text: "L8 結合" },
       { path: ".ut-tdd/audit/a.md", text: "L8 結合\nL8 結合" },
       { path: ".ut-tdd/evidence/e.md", text: "L9 総合テスト" },
-      { path: "dev/.ut-tdd/state/s.md", text: "L8 結合" },
+      { path: ".ut-tdd/state/s.md", text: "L8 結合" },
     ]);
-    if (result.ok) {
-      expect(result.violations.map(({ path }) => path)).toEqual([
-        "dev/.ut-tdd/state/s.md",
-        "dev/docs/d.md",
-      ]);
-      expect(result.recordCount).toBe(3);
-      expect(result.srcCount).toBe(0);
-    }
+    expect(result.ok).toBe(true);
+    assertVocabularySuccess(result);
+    expect(result.violations.map(({ path }) => path)).toEqual([
+      ".ut-tdd/state/s.md",
+      "dev/docs/d.md",
+    ]);
+    expect(result.recordCount).toBe(3);
+    expect(result.srcCount).toBe(0);
     const records = checkVocabulary(vocabulary.findOldLayerVocabulary, [
       { path: ".ut-tdd/audit/a.md", text: "L8 結合" },
       { path: ".ut-tdd/evidence/e.md", text: "L8 結合" },
     ]);
-    if (records.ok) expect([records.violations, records.recordCount]).toEqual([[], 2]);
+    expect(records.ok).toBe(true);
+    assertVocabularySuccess(records);
+    expect([records.violations, records.recordCount]).toEqual([[], 2]);
   });
 
   it("U-TPREG-020: reports allowlist/transitional overlaps once without counting them", {
@@ -359,7 +433,13 @@ describe("issue #2419 AC-082 old vocabulary", () => {
     const input = {
       registry: cloneRegistry(),
       transitional: [{ path: "dev/docs/x/" }],
-      allowedFiles: [overlap, clear],
+      allowedFiles: [overlap, clear].map((path) => ({
+        path,
+        reason: "test fixture allowlist row",
+        ownerIssue: 2419,
+        retirementCondition: "fixture の検査後に取り除く",
+        requiresHeaderNote: false,
+      })),
       files: [
         { path: overlap, text: "L9 総合テスト\nL9 総合テスト" },
         { path: clear, text: "L9 総合テスト\nL9 総合テスト" },
@@ -367,11 +447,13 @@ describe("issue #2419 AC-082 old vocabulary", () => {
     };
     const a = vocabulary.findOldLayerVocabulary(input);
     const b = vocabulary.findOldLayerVocabulary({ ...input, files: [...input.files].reverse() });
+    expect(a.ok).toBe(true);
+    assertVocabularySuccess(a);
+    expect(b.ok).toBe(true);
+    assertVocabularySuccess(b);
     expect(a).toEqual(b);
-    if (a.ok) {
-      expect(a.violations).toEqual([]);
-      expect(a.allowed.allowed_file).toBe(2);
-      expect(a.overlaps).toEqual([overlap]);
-    }
+    expect(a.violations).toEqual([]);
+    expect(a.allowed.allowed_file).toBe(2);
+    expect(a.overlaps).toEqual([overlap]);
   });
 });
