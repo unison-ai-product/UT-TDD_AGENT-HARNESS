@@ -79,9 +79,7 @@ function assertVocabularySuccess(result: VocabularyResult): asserts result is Vo
 }
 
 describe("issue #2419 AC-082 old vocabulary", () => {
-  it("U-TPREG-015: matches both frozen tables, standalone terms, slugs, and rejects inconsistent inputs", {
-    fails: true,
-  }, async () => {
+  it("U-TPREG-015: matches both frozen tables, standalone terms, slugs, and rejects inconsistent inputs", async () => {
     const vocabulary = await loadVocabulary();
     expect(vocabulary.V31_LAYER_TERMS).toEqual(EXPECTED_OLD);
     expect(vocabulary.V4_LAYER_ALIASES).toEqual(EXPECTED_ALIASES);
@@ -133,9 +131,7 @@ describe("issue #2419 AC-082 old vocabulary", () => {
     }
   });
 
-  it("U-TPREG-016 / U-TPREG-017: reports every positive example once and rejects each negative example", {
-    fails: true,
-  }, async () => {
+  it("U-TPREG-016 / U-TPREG-017: reports every positive example once and rejects each negative example", async () => {
     const vocabulary = await loadVocabulary();
     const positives = [
       "L8 結合テスト",
@@ -262,9 +258,7 @@ describe("issue #2419 AC-082 old vocabulary", () => {
     ]);
   });
 
-  it("U-TPREG-018: checks citesV31, allowed files, tables, scope, and stable ordering", {
-    fails: true,
-  }, async () => {
+  it("U-TPREG-018: checks citesV31, allowed files, tables, scope, and stable ordering", async () => {
     const vocabulary = await loadVocabulary();
     expect(vocabulary.OLD_VOCAB_ALLOWED_FILES).toEqual([
       {
@@ -397,9 +391,7 @@ describe("issue #2419 AC-082 old vocabulary", () => {
     expect(a.srcCount).toBe(2);
   });
 
-  it("U-TPREG-019: counts audit/evidence records separately and leaves state in scan scope", {
-    fails: true,
-  }, async () => {
+  it("U-TPREG-019: counts audit/evidence records separately and leaves state in scan scope", async () => {
     const vocabulary = await loadVocabulary();
     const result = checkVocabulary(vocabulary.findOldLayerVocabulary, [
       { path: "dev/docs/d.md", text: "L8 結合" },
@@ -424,9 +416,7 @@ describe("issue #2419 AC-082 old vocabulary", () => {
     expect([records.violations, records.recordCount]).toEqual([[], 2]);
   });
 
-  it("U-TPREG-020: reports allowlist/transitional overlaps once without counting them", {
-    fails: true,
-  }, async () => {
+  it("U-TPREG-020: reports allowlist/transitional overlaps once without counting them", async () => {
     const vocabulary = await loadVocabulary();
     const overlap = "dev/docs/x/allowed.md";
     const clear = "dev/docs/z.md";
