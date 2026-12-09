@@ -205,7 +205,10 @@ function gitTrackedBunLines(repoRoot: string): GitBunLine[] {
           const path = entry.slice(first + 1, second).replaceAll("\\", "/");
           const line = Number(entry.slice(second + 1, third));
           if (!path || !Number.isInteger(line) || line < 1) return [];
-          return [{ path, line, text: entry.slice(third + 1) }];
+          const text = entry.slice(third + 1);
+          // The debt registry id `bun-debt-allowlist` names the ban ledger, not a Bun surface.
+          if (!/\b(?:bun|bunx)\b/iu.test(text.replaceAll("bun-debt-allowlist", ""))) return [];
+          return [{ path, line, text }];
         }),
     );
   } catch (error) {
@@ -224,7 +227,8 @@ function gitTrackedBunLines(repoRoot: string): GitBunLine[] {
   }
   const textPaths = new Set(lines.map((entry) => entry.path));
   for (const path of paths.split(/\r?\n/u).filter(Boolean)) {
-    if (!BUN_PATH_TOKEN.test(path) || textPaths.has(path)) continue;
+    if (!BUN_PATH_TOKEN.test(path.replaceAll("bun-debt-allowlist", "")) || textPaths.has(path))
+      continue;
     lines.push({ path: path.replaceAll("\\", "/"), line: 0, text: "", pathOnly: true });
   }
   return lines;

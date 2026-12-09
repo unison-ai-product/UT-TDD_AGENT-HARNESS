@@ -81,8 +81,9 @@ describe("bun debt allowlist registry (Issue #2284)", () => {
     const outfile = join(dir, "bundle", "ut-tdd.mjs");
     execFileSync(
       process.execPath,
-      [resolve(root, "scripts/build-node.mjs"), outfile, join(dir, "bundle-meta.json")],
-      { cwd: root, stdio: "pipe" },
+      // esbuild resolves from the checkout that has node_modules; the HEAD snapshot only supplies the tracked inputs.
+      [resolve("scripts/build-node.mjs"), outfile, join(dir, "bundle-meta.json")],
+      { cwd: root, stdio: "pipe", env: { ...process.env, UT_TDD_REPO_ROOT: root } },
     );
     const out = execFileSync(process.execPath, [outfile, "--help"], { cwd: dir, encoding: "utf8" });
     expect(out).toContain("ut-tdd");
