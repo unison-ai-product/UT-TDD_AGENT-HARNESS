@@ -2816,7 +2816,7 @@ mutation M1–M7は正本§5と同一: exactly-oneへの退行、集合一致へ
 
 ## 設計書保護 diff gate (Issue #898) — 索引
 
-L6 契約は `docs/design/harness/L6-function-design/design-protection-diff-gate.md`。再編移動 PR の分類 (Issue #2344、草案) の L6 契約は `docs/design/harness/L6-function-design/design-protection-restructure-move.md` で、候補 oracle (CANDIDATE-U-DPROT-033〜050) は専用文書 §6 に置く。oracle の詳細 (入力・期待・殺す mutation・fixture・required evidence) は専用の `docs/test-design/harness/L7-design-protection-diff-gate-test-design.md` に置き、本節は索引だけを持つ。
+L6 契約は `docs/design/harness/L6-function-design/design-protection-diff-gate.md`。再編移動 PR の分類 (Issue #2344、草案) の L6 契約は `docs/design/harness/L6-function-design/design-protection-restructure-move.md` で、候補 oracle (CANDIDATE-U-DPROT-033〜050) は専用文書 §6 に置く。diff 基点を merge-base にする改訂 (2026-12-08、草案) の候補 oracle (CANDIDATE-U-DPROT-051〜053: main 先行は PASS・CI 形 `H^1`/`H` と一致、枝自身の設計書変更は BLOCK のまま、merge-base が無ければ fail-close) は専用文書 §3 に置く。oracle の詳細 (入力・期待・殺す mutation・fixture・required evidence) は専用の `docs/test-design/harness/L7-design-protection-diff-gate-test-design.md` に置き、本節は索引だけを持つ。
 
 | 範囲 | 検証面 | 詳細 |
 | --- | --- | --- |
@@ -2919,19 +2919,3 @@ oracle の詳細 (入力・期待・殺す mutation) と既存 oracle の改訂�
 
 上表の ID は backtick 無し表記である。候補台帳への再掲ではなく専用文書への参照であり、U-VMSRC-009 の一意性検査の対象外とする。
 正規 `U-AGBOUND-*` へ全36件を昇格した。`design-protection-diff-gate.md` §10.3 の三段階 (登録 + Red、src/ を含まない昇格、実装 PR) に従い、Red PR #1066 の後に正式宣言とテスト引用を同期した。実装と `it.fails` の解除は後続の別 PR で行う。
-
-## snapshot runner の寿命 (Issue #1129) — 索引
-
-L6 契約は `docs/design/harness/L6-function-design/snapshot-runner-lifecycle.md` (未実装の目標契約)。
-oracle の詳細 (入力・期待・殺す mutant) は専用の
-`docs/test-design/harness/L7-snapshot-runner-lifecycle-test-design.md` に置き、本節は索引だけを持つ。
-
-| 範囲 | 検証面 | 詳細 |
-| --- | --- | --- |
-| CANDIDATE-U-SNAPLC-001〜002、021 | identity による liveness 判定 (pid 再利用・unknown) と親監視の判定 (観測不能の上限) | 専用文書 §3 |
-| CANDIDATE-U-SNAPLC-003〜012 | sweeper の純粋な計画 (取得失敗・runner 生存・identity 証明・pid 再利用・root 削除の範囲・決定性・名前で選ばない) | 専用文書 §3 |
-| CANDIDATE-U-SNAPLC-013〜017、020 | 実プロセス (親喪失での停止・強制終了後の回収と他 lane の保護・stage 切替・unknown・起動時 fail-close・hook 入口) | 専用文書 §3 |
-| CANDIDATE-U-SNAPLC-018〜019 | 自分自身に tree kill を掛けない・出力文面を解析しない | 専用文書 §3 |
-
-上表の ID は backtick 無し表記である。候補台帳への再掲ではなく専用文書への参照であり、U-VMSRC-009 の一意性検査の対象外とする。
-正規 `U-SNAPLC-*` への昇格は、実プロセスの oracle (013〜017・020) の Red を追加する PR の後に、src/ を含まない別 PR で行う (正式宣言を citation より先に作らない)。
