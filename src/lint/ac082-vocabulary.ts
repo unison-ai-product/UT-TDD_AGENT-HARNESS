@@ -300,8 +300,7 @@ interface TextUnitHits {
 }
 
 function findTextHits(
-  path: string,
-  text: string,
+  { path, text }: Ac082TextFile,
   old: Map<string, string[]>,
   standalone: string[],
 ): TextUnitHits[] {
@@ -367,7 +366,7 @@ export function findOldLayerVocabulary(input: {
     const evidence = inPath(file.path, ".ut-tdd/evidence") || inPath(path, "dev/.ut-tdd/evidence");
     if (!src && !audit && !evidence && !inScope(path, transitional)) continue;
     const allowedFile = allowedFiles.has(path) && !transitional.some((p) => inPath(path, p));
-    const groups = findTextHits(path, file.text, v.old, v.standalone);
+    const groups = findTextHits({ path, text: file.text }, v.old, v.standalone);
     for (const group of groups) {
       const { hits } = group;
       if (audit) auditCount += hits.length;
