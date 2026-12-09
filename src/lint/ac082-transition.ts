@@ -1,13 +1,12 @@
 import { TextDecoder } from "node:util";
+import YAML from "yaml";
+import { checkLayerRegistry } from "../vmodel-contract/application/layer-registry.ts";
 import { listTreeFiles, readBlobs } from "../restructure/git-tree.ts";
+import { findOldLayerVocabulary, type Ac082VocabularyResult } from "./ac082-vocabulary.ts";
 
 /**
- * Provisional AC-082 transition audit for #2419.
- *
- * The default vocabulary is deliberately limited to the old number/name pairs
- * recorded in TPR-031–034. Replace this table when #2412 freezes the formal
- * vocabulary and matching boundaries. In particular, bare layer numbers and
- * names that remain valid in v4 are not treated as legacy.
+ * AC-082 transition audit for #2419. Vocabulary is derived from the committed
+ * vmodel registry so the audit is pinned to the same exact tree as its content.
  */
 export interface Ac082TrackedFile {
   path: string;
@@ -36,6 +35,7 @@ export interface Ac082Scan {
   findings: Ac082Finding[];
   currentReferences: Ac082Reference[];
   srcReferences: Ac082Reference[];
+  oldVocabulary?: Ac082VocabularyResult;
 }
 
 // Provisional old source pairs from TPR-031–034. This table is intentionally
@@ -110,7 +110,14 @@ export function analyzeAc082(input: {
   return { vmodelTemplatePaths, l6TemplatePaths, findings, currentReferences, srcReferences };
 }
 /** Read exactly one committed Git tree. Working-tree and index contents are ignored. */
-export function analyzeAc082Commit(repoRoot: string, commit: string): Ac082Scan & {
+export function analyzeAc082Commit(
+  repoRoot: string,
+  commit: string,
+  options: {
+    pathAliases?: readonly { from: string; to: string }[];
+    transitional?: readonly (string | { path: string })[];
+  } = {},
+): Ac082Scan & {
   commit: string;
   binarySkippedPaths: string[];
 } {
@@ -134,5 +141,34 @@ export function analyzeAc082Commit(repoRoot: string, commit: string): Ac082Scan 
         return { path: entry.path, content: "" };
       }
     });
-  return { ...analyzeAc082({ trackedFiles }), commit, binarySkippedPaths };
+  const paths = new Map(trackedFiles.map((file) => [file.path, file.content]));
+  const registryText = paths.get("dev/docs/process/vmodel-layer-registry.yaml") ?? paths.get("docs/process/vmodel-layer-registry.yaml");
+  const contractText = paths.get("dev/docs/process/vmodel-contract.yaml") ?? paths.get("docs/process/vmodel-contract.yaml");
+  let oldVocabulary: Ac082VocabularyResult;
+  if (registryText === undefined || contractText === undefined) {
+    oldVocabulary = { ok: false, code: "vocabulary_invalid", detail: ["committed layer registry or contract is missing"] };
+  } else {
+    try {
+      const registry: unknown = YAML.parse(registryText);
+      const contract: unknown = YAML.parse(contractText);
+      const checked = checkLayerRegistry({ registry, contract });
+      if (!checked.ok) {
+        oldVocabulary = { ok: false, code: "vocabulary_invalid", detail: checked.findings };
+      } else {
+        oldVocabulary = findOldLayerVocabulary({
+          registry: registry as Parameters<typeof findOldLayerVocabulary>[0]["registry"],
+          pathAliases: options.pathAliases,
+          transitional: options.transitional,
+          files: trackedFiles.map(({ path, content }) => ({ path, text: content })),
+        });
+      }
+    } catch (error) {
+      oldVocabulary = {
+        ok: false,
+        code: "vocabulary_invalid",
+        detail: [error instanceof Error ? error.message : String(error)],
+      };
+    }
+  }
+  return { ...analyzeAc082({ trackedFiles }), oldVocabulary, commit, binarySkippedPaths };
 }
