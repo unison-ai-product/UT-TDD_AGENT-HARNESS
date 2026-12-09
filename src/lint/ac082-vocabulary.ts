@@ -17,14 +17,27 @@ export interface Ac082VocabularyHit {
   kind: "paired" | "standalone";
 }
 
-export interface Ac082VocabularyResult {
-  ok: boolean;
-  code?: "vocabulary_invalid";
-  detail?: string[];
-  violations?: Ac082VocabularyHit[];
-  allowed?: { v31: number; allowed_file: number; duplicate_exclusion: string[] };
-  srcCount?: number;
-}
+export type Ac082VocabularyResult =
+  | {
+      ok: true;
+      violations: Ac082VocabularyHit[];
+      allowed: { v31: number; allowed_file: number; duplicate_exclusion: string[] };
+      srcCount: number;
+      auditCount: number;
+      evidenceCount: number;
+      code?: never;
+      detail?: never;
+    }
+  | {
+      ok: false;
+      code: "vocabulary_invalid";
+      detail: string[];
+      violations?: never;
+      allowed?: never;
+      srcCount?: never;
+      auditCount?: never;
+      evidenceCount?: never;
+    };
 
 // v3.1 terminology absent from the frozen layer registry. Keep this list in sync
 // with L6 target-placement-registry.md §7.1 (table A).
@@ -211,6 +224,8 @@ export function findOldLayerVocabulary(input: {
   const allowed = { v31: 0, allowed_file: 0, duplicate_exclusion: duplicateExclusion };
   const violations: Ac082VocabularyHit[] = [];
   let srcCount = 0;
+  let auditCount = 0;
+  let evidenceCount = 0;
   const files = [...input.files].sort((a, b) => byteCompare(a.path, b.path));
   for (const file of files) {
     const alias = [...(input.pathAliases ?? [])]
@@ -220,7 +235,9 @@ export function findOldLayerVocabulary(input: {
       ? `${alias.to.replace(/\/$/, "")}${file.path.slice(alias.from.replace(/\/$/, "").length)}`
       : file.path;
     const src = path.startsWith("src/");
-    if (!src && !inScope(path, transitional)) continue;
+    const audit = inPath(file.path, ".ut-tdd/audit") || inPath(path, "dev/.ut-tdd/audit");
+    const evidence = inPath(file.path, ".ut-tdd/evidence") || inPath(path, "dev/.ut-tdd/evidence");
+    if (!src && !audit && !evidence && !inScope(path, transitional)) continue;
     const allowedFile = allowedFiles.has(path) && !transitional.some((p) => inPath(path, p));
     const lines = file.text.split(/\r?\n/);
     for (let lineIndex = 0; lineIndex < lines.length; lineIndex++) {
@@ -302,7 +319,9 @@ export function findOldLayerVocabulary(input: {
         }
         const counted = [...compact.values()];
         // A v3.1 citation suppresses matching in this unit only.
-        if (/v3\.1/i.test(unit)) allowed.v31 += counted.length;
+        if (audit) auditCount += counted.length;
+        else if (evidence) evidenceCount += counted.length;
+        else if (/v3\.1/i.test(unit)) allowed.v31 += counted.length;
         else if (allowedFile) allowed.allowed_file += counted.length;
         else if (src) srcCount += counted.length;
         else violations.push(...counted);
@@ -311,5 +330,5 @@ export function findOldLayerVocabulary(input: {
     }
   }
   violations.sort((a, b) => byteCompare(a.path, b.path) || a.line - b.line || a.column - b.column);
-  return { ok: true, violations, allowed, srcCount };
+  return { ok: true, violations, allowed, srcCount, auditCount, evidenceCount };
 }
