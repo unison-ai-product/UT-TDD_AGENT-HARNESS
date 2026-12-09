@@ -410,7 +410,7 @@ export function collectFinalRetirementSurfaceInventory(repoRoot: string): BunRet
     symbol:
       pathOnly === true
         ? `path:${path}`
-        : `line:${line}:${text.match(BUN_TOKEN)?.[0]?.toLowerCase() ?? "bun"}`,
+        : `line:${line}:${text.match(BUN_TOKEN)?.[0]?.toLowerCase() ?? String("bun")}`,
     classification: classifyTrackedSurface(path, text, pathOnly),
   }));
   return surfaces.sort((left, right) =>
