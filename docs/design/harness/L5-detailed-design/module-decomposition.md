@@ -13,7 +13,7 @@ v2_import: docs/migration/v2-import-ledger.md
 > **SSoT 参照**: 方式 (Level 1/2 building block) = [architecture.md](../L4-basic-design/architecture.md) §3 / 実装 = `src/` / state 操作対象 = [physical-data.md](./physical-data.md)。本 doc は architecture §3 の 7 building block を **実装単位の関数群・公開 IF・依存方向**に詳細化する (arc42 §5 Level 2 / IEEE 1016 §5)。
 >
 > **用語更新 (G.9) / 機能要求更新 (G.10) の所在**: per-工程 delta は生成元 [PLAN-L5-02](../../../plans/PLAN-L5-02-module-decomposition.md) の §6/§7 に記録。
-> **V-pair**: `pair_artifact = L8-integration-test-design.md` (L5↔L8 集合 pair、PLAN-L5-00-master 経由)。
+> **V-pair**: `pair_artifact = L8-integration-test-design.md` (L5↔L9 集合 pair、PLAN-L5-00-master 経由)。
 
 # UT-TDD Agent Harness — L5 詳細設計: モジュール分割 (Module-Decomposition)
 
@@ -125,7 +125,7 @@ architecture.md §3 の 7 building block を実装単位のモジュール (関�
 > ADR-003 (adapter 境界) は if-detail (PLAN-L5-04) で扱う (採択済)。
 > **依存マップ drift 機能 (ADR-002 / IMP-032)**: 実 import グラフを生成し §4 の期待依存と照合、循環/逆依存/想定外 edge を fail-close。L7 で `knip`/`madge` 流用実装。
 
-## §8 carry → L6 機能設計 / L7 実装
+## §8 carry → L6 機能設計 / L7 単体テスト
 
 - 各 module 内部関数の **アルゴリズム / pseudocode** = L6 機能設計 (IEEE 1016 §5.7、IMP-019)
 - 公開関数の **DbC pre/post** = internal-processing (PLAN-L5-03、IMP-014)

@@ -18,16 +18,16 @@ created: 2026-05-29
 updated: 2026-11-16
 ---
 
-# UT-TDD Agent Harness — L9 総合テスト設計 (④ / ST-*)
+# UT-TDD Agent Harness — L10 システムテスト設計 (④ / ST-*)
 
-> **layer (作成層 = V-pair key)**: L4 (基本設計) / **executed_at_layer (実施層)**: L9 (総合テスト) / **artifact**: ④ テスト設計 (V-model 右、② L4 基本設計 全 sub-doc と対)
-> **pair (V-model L4↔L9)**: `docs/design/harness/L4-basic-design/{data,architecture,function,external-if}.md` 4 sub-doc 全体 ↔ 本書 1 doc
-> **status**: confirmed (D0-R redesignで再openしたL4↔L9 pairは、5 variant、recovery observation、authority ownership、release ABA oracleを含む独立review後に再凍結した)
+> **layer (作成層 = V-pair key)**: L4 (基本設計) / **executed_at_layer (実施層)**: L10 (システムテスト) / **artifact**: ④ テスト設計 (V-model 右、② L4 基本設計 全 sub-doc と対)
+> **pair (V-model L4↔L10)**: `docs/design/harness/L4-basic-design/{data,architecture,function,external-if}.md` 4 sub-doc 全体 ↔ 本書 1 doc
+> **status**: confirmed (D0-R redesignで再openしたL4↔L10 pairは、5 variant、recovery observation、authority ownership、release ABA oracleを含む独立review後に再凍結した)
 > **PLAN**: `docs/plans/PLAN-L4-{01..04}-*.md` の pair_artifact / DoD で本書参照
 
-## §0 量閉じ原則 (L4 ↔ L9)
+## §0 量閉じ原則 (L4 ↔ L10)
 
-L4 基本設計の各設計要素が L9 総合テスト (ST-*) で被覆されること (孤児 = 0)。
+L4 基本設計の各設計要素が L10 システムテスト (ST-*) で被覆されること (孤児 = 0)。
 
 - **data.md**: 5 集約の不変条件 (§6) / state schema (§8) → 整合性 ST 必須。集約間整合 (§7) は各規則を §2 で既存 ST / gate に対応づける。対応が無い規則は量閉じ済みと扱わず、未閉包として解消先を明記する
 - **architecture.md**: building block 依存方向 (§3、schema 一方向・循環禁止) / fail-close (§2/§5) / hook 配線 (§6) → 統合 ST 必須
@@ -35,7 +35,7 @@ L4 基本設計の各設計要素が L9 総合テスト (ST-*) で被覆され�
 - **external-if.md**: 境界 DbC (§3) / 失敗時 degradation (§4) / adapter (§6) → 境界統合 ST 必須
 - 従来baselineの孤児 = 0。D0-R redesign frontierは§9の追加oracleを含め再review完了まで未凍結
 
-## §1 総合テスト (ST-*) — baselineカテゴリとD0-R再凍結範囲
+## §1 システムテスト (ST-*) — baselineカテゴリとD0-R再凍結範囲
 
 > 従来STカテゴリはG4 baselineで被覆済みだが、D0-Rが変更するcommand algebra・authority・release境界は
 > §9をD0-Rの再凍結範囲とする。個別GWTと双方向traceの独立reviewを経て現行pairをconfirmedへ戻した。
@@ -90,7 +90,7 @@ ST-FUNC-11 はRed証跡欠落時のfail-closeだけを対象とし、完全なRe
 
 ### §1.3.1 ST-ASSET (function.md §1.1 由来 — 内部資産 command system 挙動、A-85)
 
-> L4=L9 総合テスト粒度で**書ける範囲のみ**。関数粒度 (各 subcommand signature / capability resolver アルゴリズム) は仕様未確定のため **placeholder + 依存明示** (back-fill 対象、§4)。
+> L4=L10 システムテスト粒度で**書ける範囲のみ**。関数粒度 (各 subcommand signature / capability resolver アルゴリズム) は仕様未確定のため **placeholder + 依存明示** (back-fill 対象、§4)。
 
 | ST-ID (候補) | 検証対象 (function §1.1) | 想定シナリオ (system 粒度) | 機械検証 (carry) |
 |---|---|---|---|
@@ -113,7 +113,7 @@ ST-FUNC-11 はRed証跡欠落時のfail-closeだけを対象とし、完全なRe
 ## §2 量閉じ一覧 (L4 設計要素 → ST 被覆、孤児チェック)
 
 - data.md §6 の現行不変条件 → 被覆対応 (m-3 明示): 逆ピラミッド/4-artifact 系 → **ST-DATA-01**、V_MODEL_PAIRS/集約境界系 → **ST-DATA-02**、state schema↔src/schema 系 → **ST-DATA-04**、§1.1/§8.1 宣言型 spec IR / DB projection 境界 → **ST-DATA-06**。PLAN `generates` に依存する ST-DATA-03 と PLAN review 前置証跡の旧検査は現行 ST coverage から除外し、その退役境界は上記 §1.1 の注記に従う。
-- data.md §7 の残る集約間整合規則: `pair_artifact` 双方向は既存 **G4 pair-freeze** (`src/vmodel/lint.ts`, `tests/vmodel-pair.test.ts`) で文書ペアの相互参照を検査する。AC↔AT 被覆は **G3-trace** (`src/lint/g3-trace.ts`, `tests/g3-trace.test.ts`) で orphan AC/AT を検査する。これらは既存 gate の証拠であり、L9 system ST の実行証拠とは区別する。
+- data.md §7 の残る集約間整合規則: `pair_artifact` 双方向は既存 **G4 pair-freeze** (`src/vmodel/lint.ts`, `tests/vmodel-pair.test.ts`) で文書ペアの相互参照を検査する。AC↔AT 被覆は **G3-trace** (`src/lint/g3-trace.ts`, `tests/g3-trace.test.ts`) で orphan AC/AT を検査する。これらは既存 gate の証拠であり、L10 system ST の実行証拠とは区別する。
 - data.md §7 の phase↔gate は **ST-FUNC-01** が workflow 遷移を扱うが、phase 遷移と対応 gate pass の一体性を個別に検証する oracle は確認できていないため部分対応とする。evaluation→plan/kpi は data.md §7 / §8 および architecture.md §3 で Phase B carry、derived_view ← 各集約は architecture.md §3 で将来 HM 画面 projection とされる。いずれも現行 L9 に対応 oracle がない。これら 3 規則の要求は削除せず、未閉包として Issue #1705 へ route する。§7 全体の量閉じは未完了であり、上記の既存 gate の存在だけで full coverage を主張しない。
 - architecture.md §3 依存方向 / §2 品質目標 → ST-ARCH-01〜04
 - function.md §3 workflow オーケストレーション (Forward spine + 9 駆動モデル + 2 工程専門) → ST-FUNC-01 (遷移) / ST-FUNC-01b (Forward 合流) / §3.2 routing 優先度 → ST-FUNC-04 / §3.2 mode↔kind → ST-FUNC-05 / §3.1 サインオフ + §3.6 execution mode 別 review tier → ST-FUNC-06 / §3.4 skill (FR-12) → ST-FUNC-07 / §3.6 execution mode degradation → ST-EXT-02 (external-if §4 と共有) / §7 依存 → ST-FUNC-02。孤児 0 (9 駆動 + spine + 工程専門 2 + routing + skill + execution mode 3+1 パターンが全て被覆)
@@ -134,7 +134,7 @@ ST-ASSET-05 の旧 PLAN 推薦入口は #1379 の S7 で退役した。現行 G9
 ## §4 carry / 次工程
 
 - **L9 本起票**: ST-* 個別ケース (Given-When-Then) の展開 + 量閉じ機械確認。L8 統合テスト設計 (L5↔L8 pair) と整合
-- **L7 実装**: 全 ST-* を vitest 統合テスト / GHA workflow に変換 (TDD 強制 FR-02、Red 先行)
+- **L7 単体テスト**: 全 ST-* を vitest 統合テスト / GHA workflow に変換 (TDD 強制 FR-02、Red 先行)
 - **L8 接続**: 統合テスト設計 (module 間 contract test) は L5 詳細設計 (D-API) 確定後に L8 で展開、L9 はその上位の system test
 - **G7 trace freeze**: 4 artifact 双方向 12 edge の凍結時に本書 ST ↔ L4 設計の trace を確定
 
@@ -545,7 +545,7 @@ retire 判定は次の typed deny union を保持する（複数条件は安定�
 terminal_mismatch | realpath_mismatch | lineage_mismatch | admin_entry_mismatch | inventory_unavailable |
 retention_active | canonical_state | replay_conflict`
 
-### §10.3 positive / negative L9 system oracle
+### §10.3 positive / negative L10 system oracle
 
 各 oracle は同一 `lifecycle_id`/attempt と同一 canonical snapshot に対して実行する。`positive` は実装が満たすべき
 Green、`negative` は一見成功する実装を必ず Red にする条件であり、pair-freeze 時点で Green 実績を主張しない。
@@ -571,7 +571,7 @@ Green、`negative` は一見成功する実装を必ず Red にする条件で�
 
 ### §10.3.1 L4 unit候補との双方向対応
 
-| L4 oracle | L9 system oracle | 固定する契約軸 |
+| L4 oracle | L10 system oracle | 固定する契約軸 |
 |---|---|---|
 | `CANDIDATE-U-WTLIFE-001` | `CANDIDATE-ST-WTLIFE-001` | 起動前planned recordの原子登録 |
 | `CANDIDATE-U-WTLIFE-002` | `CANDIDATE-ST-WTLIFE-002` | start/abort/terminal/owner-loss/後着receiptの全域FSM |

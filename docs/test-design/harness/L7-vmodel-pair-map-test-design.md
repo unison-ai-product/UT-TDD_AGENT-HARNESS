@@ -9,7 +9,7 @@ issue: 1019
 # V 字の対の対応表
 
 この表は、設計還流 (#958) の移し先の正本である。設計文書の内容をどの検証文書へ移すかは、本表の行が一意に決める。
-対の工程は `src/schema/index.ts` の `V_MODEL_PAIRS` (L1→L14、L2→L10、L3→L12、L4→L9、L5→L8、L6→L7) による。
+対の工程は `src/schema/index.ts` の `V_MODEL_PAIRS` (L1→L14、L2→L11、L3→L12、L4→L10、L5→L9、L6→L7) による。
 
 ## 状態の集計 (表 1、設計文書 67 本)
 
@@ -44,32 +44,32 @@ issue: 1019
 | `docs/design/harness/L1-requirements/vmodel-engine-swap-requirements-delta.md` | L1 | L14 | `docs/test-design/harness/L14-vmodel-engine-swap-operational-test-design.md` (節・検証項目を特定できる言及なし) | 言及のみ |
 | `docs/design/harness/L1-requirements/vmodel-upgrade-requirements.md` | L1 | L14 | `docs/test-design/harness/L14-operational-test-design.md` (設計文書名の言及 0 行) | 節が無い |
 | `docs/design/harness/L2-screen/README.md` | L2 | L10 | (pair_artifact 未宣言) | 文書が無い |
-| `docs/design/harness/L2-screen/business-flow.md` | L2 | L10 | `docs/test-design/harness/L10-ux-validation-test-design.md` : UXV-VRT-01 (58 行) | 対あり |
-| `docs/design/harness/L2-screen/screen-detail.md` | L2 | L10 | `docs/test-design/harness/L10-ux-validation-test-design.md` : UXV-VISUAL-01 (55 行) | 対あり |
-| `docs/design/harness/L2-screen/screen-flow.md` | L2 | L10 | `docs/test-design/harness/L10-ux-validation-test-design.md` : UXV-VRT-01 (58 行) | 対あり |
-| `docs/design/harness/L2-screen/screen-list.md` | L2 | L10 | `docs/test-design/harness/L10-ux-validation-test-design.md` : UXV-A11Y-01 (57 行) | 対あり |
-| `docs/design/harness/L2-screen/ui-element.md` | L2 | L10 | `docs/test-design/harness/L10-ux-validation-test-design.md` : UXV-TOKEN-01 (56 行) | 対あり |
-| `docs/design/harness/L2-screen/wireframe.md` | L2 | L10 | `docs/test-design/harness/L10-ux-validation-test-design.md` : UXV-VISUAL-01 (55 行) | 対あり |
+| `docs/design/harness/L2-screen/business-flow.md` | L2 | L11 | `docs/test-design/harness/L10-ux-validation-test-design.md` : UXV-VRT-01 (58 行) | 対あり |
+| `docs/design/harness/L2-screen/screen-detail.md` | L2 | L11 | `docs/test-design/harness/L10-ux-validation-test-design.md` : UXV-VISUAL-01 (55 行) | 対あり |
+| `docs/design/harness/L2-screen/screen-flow.md` | L2 | L11 | `docs/test-design/harness/L10-ux-validation-test-design.md` : UXV-VRT-01 (58 行) | 対あり |
+| `docs/design/harness/L2-screen/screen-list.md` | L2 | L11 | `docs/test-design/harness/L10-ux-validation-test-design.md` : UXV-A11Y-01 (57 行) | 対あり |
+| `docs/design/harness/L2-screen/ui-element.md` | L2 | L11 | `docs/test-design/harness/L10-ux-validation-test-design.md` : UXV-TOKEN-01 (56 行) | 対あり |
+| `docs/design/harness/L2-screen/wireframe.md` | L2 | L11 | `docs/test-design/harness/L10-ux-validation-test-design.md` : UXV-VISUAL-01 (55 行) | 対あり |
 | `docs/design/harness/L3-functional/README.md` | L3 | L12 | (pair_artifact 未宣言) | 文書が無い |
 | `docs/design/harness/L3-functional/business-detail.md` | L3 | L12 | `docs/test-design/harness/L12-acceptance-test-design.md` : 見出し「§1.2 business-detail sub-doc 由来 AT (BR-21 + HM-0」(128 行); 見出し「business-detail sub-doc」(199 行) | 対あり |
 | `docs/design/harness/L3-functional/functional-requirements.md` | L3 | L12 | `docs/test-design/harness/L12-acceptance-test-design.md` : 節「§3 trace (④ → ②)」内の言及 (214 行) | 対あり |
 | `docs/design/harness/L3-functional/nfr-grade.md` | L3 | L12 | `docs/test-design/harness/L12-acceptance-test-design.md` : 見出し「§1.3 nfr-grade sub-doc 由来 AT (NFR-* 15 件)」(151 行); 見出し「nfr-grade sub-doc」(206 行) | 対あり |
 | `docs/design/harness/L3-functional/roadmap.md` | L3 | L12 | (pair_artifact 未宣言) | 文書が無い |
 | `docs/design/harness/L3-functional/screen-functional.md` | L3 | L12 | `docs/test-design/harness/L12-acceptance-test-design.md` (設計文書名の言及 0 行) | 節が無い |
-| `docs/design/harness/L4-basic-design/architecture.md` | L4 | L9 | `docs/test-design/harness/L9-system-test-design.md` : 見出し「§1.2 ST-ARCH (architecture.md 由来 — 統合 / 依存方向 / f」(54 行); ST-ASSET-05 (90 行); ST-ASSET-06 (91 行) | 対あり |
-| `docs/design/harness/L4-basic-design/data.md` | L4 | L9 | `docs/test-design/harness/L9-system-test-design.md` : 見出し「§1.1 ST-DATA (data.md 由来 — 集約整合 / state schema)」(43 行); ST-ASSET-01 (87 行); CAND-NODEBOOT-211 (220 行) | 対あり |
-| `docs/design/harness/L4-basic-design/external-if.md` | L4 | L9 | `docs/test-design/harness/L9-system-test-design.md` : 見出し「§1.4 ST-EXT (external-if.md 由来 — 境界統合 / degradat」(95 行); 「§0 量閉じ原則 (L4 ↔ L9)」の項 (35 行); 「§2 量閉じ一覧 (L4 設計要素 → ST 被覆、孤児チェ」の項 (110 行) | 対あり |
-| `docs/design/harness/L4-basic-design/function.md` | L4 | L9 | `docs/test-design/harness/L9-system-test-design.md` : 見出し「§1.3 ST-FUNC (function.md 由来 — コマンド / workflow e」(63 行); 見出し「§1.3.1 ST-ASSET (function.md §1.1 由来 — 内部資産 rost」(81 行); ST-ASSET-07 (92 行) | 対あり |
-| `docs/design/harness/L4-basic-design/repository-placement.md` | L4 | L9 | `docs/test-design/harness/L9-repository-placement-test-design.md` (節・検証項目を特定できる言及なし) | 言及のみ |
-| `docs/design/harness/L4-basic-design/security.md` | L4 | L9 | `docs/test-design/harness/L9-system-test-design.md` : ST-EXT-06 (104 行); ST-DOCSEM-08 (170 行); 「§2 量閉じ一覧 (L4 設計要素 → ST 被覆、孤児チェ」の項 (114 行) | 対あり |
-| `docs/design/harness/L4-basic-design/tokens.yaml` | L4 | L9 | (pair_artifact 未宣言) | 文書が無い |
-| `docs/design/harness/L4-basic-design/ui-standard.md` | L4 | L9 | `docs/test-design/harness/L9-system-test-design.md` (設計文書名の言及 0 行) | 節が無い |
-| `docs/design/harness/L5-detailed-design/if-detail.md` | L5 | L8 | `docs/test-design/harness/L8-integration-test-design.md` : 見出し「§1.2 IT-ADAPTER (if-detail D-CONTRACT 由来)」(50 行); 「§0 量閉じ原則 (L5 ↔ L8)」の項 (34 行); 「§2 量閉じ一覧 (L5 契約 → IT 被覆、孤児チェック」の項 (79 行) | 対あり |
-| `docs/design/harness/L5-detailed-design/internal-processing.md` | L5 | L8 | `docs/test-design/harness/L8-integration-test-design.md` : 見出し「§1.1 IT-CONTRACT (internal-processing DbC 由来)」(43 行); IT-ASSET-04 (100 行); IT-ASSET-06 (102 行) | 対あり |
-| `docs/design/harness/L5-detailed-design/module-decomposition.md` | L5 | L8 | `docs/test-design/harness/L8-integration-test-design.md` : 見出し「§1.3 IT-MODULE (module-decomposition 由来)」(57 行); IT-ASSET-04 (100 行); IT-ASSET-06 (102 行) | 対あり |
-| `docs/design/harness/L5-detailed-design/node-toolchain-provenance-registry-v1.json` | L5 | L8 | (pair_artifact 未宣言) | 文書が無い |
-| `docs/design/harness/L5-detailed-design/physical-data.md` | L5 | L8 | `docs/test-design/harness/L8-integration-test-design.md` : 見出し「§1.4 IT-STATE (physical-data 由来)」(63 行); IT-ASSET-07 (103 行); IT-ASSET-07 (138 行) | 対あり |
-| `docs/design/harness/L5-detailed-design/ui-detail.md` | L5 | L8 | `docs/test-design/harness/L8-integration-test-design.md` : IT-UI-01 (129 行); IT-UI-02 (130 行); IT-UI-03 (131 行) | 対あり |
+| `docs/design/harness/L4-basic-design/architecture.md` | L4 | L10 | `docs/test-design/harness/L9-system-test-design.md` : 見出し「§1.2 ST-ARCH (architecture.md 由来 — 統合 / 依存方向 / f」(54 行); ST-ASSET-05 (90 行); ST-ASSET-06 (91 行) | 対あり |
+| `docs/design/harness/L4-basic-design/data.md` | L4 | L10 | `docs/test-design/harness/L9-system-test-design.md` : 見出し「§1.1 ST-DATA (data.md 由来 — 集約整合 / state schema)」(43 行); ST-ASSET-01 (87 行); CAND-NODEBOOT-211 (220 行) | 対あり |
+| `docs/design/harness/L4-basic-design/external-if.md` | L4 | L10 | `docs/test-design/harness/L9-system-test-design.md` : 見出し「§1.4 ST-EXT (external-if.md 由来 — 境界統合 / degradat」(95 行); 「§0 量閉じ原則 (L4 ↔ L10)」の項 (35 行); 「§2 量閉じ一覧 (L4 設計要素 → ST 被覆、孤児チェ」の項 (110 行) | 対あり |
+| `docs/design/harness/L4-basic-design/function.md` | L4 | L10 | `docs/test-design/harness/L9-system-test-design.md` : 見出し「§1.3 ST-FUNC (function.md 由来 — コマンド / workflow e」(63 行); 見出し「§1.3.1 ST-ASSET (function.md §1.1 由来 — 内部資産 rost」(81 行); ST-ASSET-07 (92 行) | 対あり |
+| `docs/design/harness/L4-basic-design/repository-placement.md` | L4 | L10 | `docs/test-design/harness/L9-repository-placement-test-design.md` (節・検証項目を特定できる言及なし) | 言及のみ |
+| `docs/design/harness/L4-basic-design/security.md` | L4 | L10 | `docs/test-design/harness/L9-system-test-design.md` : ST-EXT-06 (104 行); ST-DOCSEM-08 (170 行); 「§2 量閉じ一覧 (L4 設計要素 → ST 被覆、孤児チェ」の項 (114 行) | 対あり |
+| `docs/design/harness/L4-basic-design/tokens.yaml` | L4 | L10 | (pair_artifact 未宣言) | 文書が無い |
+| `docs/design/harness/L4-basic-design/ui-standard.md` | L4 | L10 | `docs/test-design/harness/L9-system-test-design.md` (設計文書名の言及 0 行) | 節が無い |
+| `docs/design/harness/L5-detailed-design/if-detail.md` | L5 | L9 | `docs/test-design/harness/L8-integration-test-design.md` : 見出し「§1.2 IT-ADAPTER (if-detail D-CONTRACT 由来)」(50 行); 「§0 量閉じ原則 (L5 ↔ L9)」の項 (34 行); 「§2 量閉じ一覧 (L5 契約 → IT 被覆、孤児チェック」の項 (79 行) | 対あり |
+| `docs/design/harness/L5-detailed-design/internal-processing.md` | L5 | L9 | `docs/test-design/harness/L8-integration-test-design.md` : 見出し「§1.1 IT-CONTRACT (internal-processing DbC 由来)」(43 行); IT-ASSET-04 (100 行); IT-ASSET-06 (102 行) | 対あり |
+| `docs/design/harness/L5-detailed-design/module-decomposition.md` | L5 | L9 | `docs/test-design/harness/L8-integration-test-design.md` : 見出し「§1.3 IT-MODULE (module-decomposition 由来)」(57 行); IT-ASSET-04 (100 行); IT-ASSET-06 (102 行) | 対あり |
+| `docs/design/harness/L5-detailed-design/node-toolchain-provenance-registry-v1.json` | L5 | L9 | (pair_artifact 未宣言) | 文書が無い |
+| `docs/design/harness/L5-detailed-design/physical-data.md` | L5 | L9 | `docs/test-design/harness/L8-integration-test-design.md` : 見出し「§1.4 IT-STATE (physical-data 由来)」(63 行); IT-ASSET-07 (103 行); IT-ASSET-07 (138 行) | 対あり |
+| `docs/design/harness/L5-detailed-design/ui-detail.md` | L5 | L9 | `docs/test-design/harness/L8-integration-test-design.md` : IT-UI-01 (129 行); IT-UI-02 (130 行); IT-UI-03 (131 行) | 対あり |
 | `docs/design/harness/L6-function-design/agent-slots.md` | L6 | L7 | `docs/test-design/harness/L7-agent-slots-test-design.md` : §1.9 U-SLOT / §1.10 U-TEAM。関連する U-FRCOV-004 と §5 の対応表は `docs/test-design/harness/L7-unit-test-design.md` を参照 | 対あり |
 | `docs/design/harness/L6-function-design/backfill-pairing.md` | L6 | L7 | `docs/test-design/harness/L7-unit-test-design.md` : 見出し「§1.11 U-BACKFILL (backfill-pairing lint 由来、IMP-0」(190 行); §5 対応表の行 (1023 行); 「§2 量閉じ一覧 (L6 設計 → U 被覆、孤児チェック)」の項 (794 行) | 対あり |
 | `docs/design/harness/L6-function-design/claude-inbox-explicit-ack.md` | L6 | L7 | `docs/test-design/harness/L7-unit-test-design.md` : 節「Claude inbox 明示 ACK candidate oracle (PL」内の言及 (1725 行) | 対あり |
@@ -111,8 +111,8 @@ issue: 1019
 | 工程 | テンプレート | 置き場 | 実在 |
 |---|---|---|---|
 | L0 | `docs/templates/vmodel/L0-charter.md` | `docs/design/harness/L0-planning/charter.md` | あり (#1019 で新設) |
-| L10 | `docs/templates/vmodel/L10-ux-validation.md` | `docs/test-design/harness/L10-ux-validation-test-design.md` | あり |
-| L11 | `docs/templates/vmodel/L11-trace-uat.md` | `docs/process/evidence/g11-uat-review-design.md` | あり |
+| L11 | `docs/templates/vmodel/L10-ux-validation.md` | `docs/test-design/harness/L10-ux-validation-test-design.md` | あり |
+| L12 | `docs/templates/vmodel/L11-trace-uat.md` | `docs/process/evidence/g11-uat-review-design.md` | あり |
 | L13 | `docs/templates/vmodel/L13-production-observation.md` | `docs/process/evidence/g13-post-deploy-verification-design.md` | あり |
 
 注記: `docs/design/harness/L10-ux/visual-design.md` は L2 の子の設計文書であり、置き場の移動は PLAN の退役のときに行う。

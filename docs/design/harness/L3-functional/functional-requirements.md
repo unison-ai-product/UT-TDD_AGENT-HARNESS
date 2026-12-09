@@ -23,7 +23,7 @@ updated: 2026-05-28
 
 ## §1 目的・背景
 
-L1 機能要求 (FR-L1-*、ユーザー視点の「何の機能が必要か」) を L3 機能要件 (FR-*、システム視点の「何を満たすべきか」) に詳細化する sub-doc。各 FR に **入出力 / 振る舞い / 受入条件 (AC)** を確定し、L7 実装スプリント (TDD Red) の入力として機械検証可能な粒度に整える。
+L1 機能要求 (FR-L1-*、ユーザー視点の「何の機能が必要か」) を L3 機能要件 (FR-*、システム視点の「何を満たすべきか」) に詳細化する sub-doc。各 FR に **入出力 / 振る舞い / 受入条件 (AC)** を確定し、L7 スプリント (TDD Red) の入力として機械検証可能な粒度に整える。
 
 スコープ: **L3 FR 26 件** = P0 18 件 (FR-01〜18) + FR-45 (P0、back-propagation) + workflow core 7 件 (FR-23〜30、A-50 で「ワークフロー = harness ガードレール」として L3 直接詳細化)。残 P1 10 件は L4 基本設計で carry (§3.1)、P2 5 件 + BR-21 経路は PLAN-L3-02 (business-detail) に委譲。
 
@@ -672,7 +672,7 @@ L1 機能要求 (FR-L1-*、ユーザー視点の「何の機能が必要か」) 
 #### AC-FR-29-03 (境界系: wireframe 外部依頼)
 - **Given**: PLAN-L2-03 wireframe で外部依頼選択 (Figma / Excalidraw 等)
 - **When**: 外部成果物が戻る → harness レビュー
-- **Then**: L1 screen / business / functional と照合 / 不整合あれば **要件 back-propagation** (G1-trace 再検証必須、A-40 整合) / L10 UX refinement へ
+- **Then**: L1 screen / business / functional と照合 / 不整合あれば **要件 back-propagation** (G1-trace 再検証必須、A-40 整合) / L11 UX refinement へ
 
 ---
 
@@ -681,10 +681,10 @@ L1 機能要求 (FR-L1-*、ユーザー視点の「何の機能が必要か」) 
 - **L1 上流**: FR-L1-30
 - **入力**: L10 システムテスト結果、L2 ワイヤーフレーム、デザイントークン候補
 - **出力**: L10 成果物、デザイントークン SSOT、a11y チェック結果、ビジュアル回帰結果
-- **振る舞い**: L10 UX 磨きで visual design → token SSOT → a11y → visual regression → L11 引き渡し
+- **振る舞い**: L11 UX 検証で visual design → token SSOT → a11y → visual regression → L11 引き渡し
 
 #### AC-FR-30-01 (正常系)
-- **Given**: L9 G9 通過後、L10 UX 起票
+- **Given**: L9 G9 通過後、L11 UX 起票
 - **When**: `ut-tdd plan draft --layer L10 --sub-doc visual-design`
 - **Then**: デザイントークン SSOT (`docs/design/harness/L10-ux/tokens.yaml`) 生成 / a11y チェック script 配置 / 終了コード 0
 
@@ -695,7 +695,7 @@ L1 機能要求 (FR-L1-*、ユーザー視点の「何の機能が必要か」) 
 
 #### AC-FR-30-03 (境界系: a11y warn 多発)
 - **Given**: WCAG 2.1 AA チェックで warn 10 件以上
-- **When**: G10 ゲート (UX 磨き完了確認)
+- **When**: G10 ゲート (UX 検証完了確認)
 - **Then**: warn 集約レポート出力 / 通過は許可 (warn は block しない) / next_action `critical 操作の keyboard 操作対応優先`
 
 ---
@@ -858,7 +858,7 @@ screen §5 G1-trace マトリクスを継承し、L3 FR-* × 15 画面 (PM/HM/GD
   - 残 P1 件 + P2 5 件は L4 / Phase B / PLAN-L3-02 で AC + 詳細化
 - **L4 データ設計 (PLAN-L4-04)**: business §10.2 L4 carry 表 7 項目 (集約境界 / 値オブジェクト等) + 各 FR の入出力データ構造を L4 で確定
 - **A-122 requirements back-propagation**: UT evidence history、GreenDefinition、DB collector/rebuild/migration、CI/hook/OS evidence matrix は、L1 functional §7 と requirements §6.8.7 に戻した。L4/L5/L6 では `FR-L1-02/06/07/17/18/20/45/50` の既存 FR 拡張として AC/DbC/IT を追加し、新 FR 採番は行わない。
-- **L7 実装スプリント**: 各 AC-* を TDD Red の入力として使用。Given-When-Then 形式を vitest describe-it に直接変換可能
+- **L7 スプリント**: 各 AC-* を TDD Red の入力として使用。Given-When-Then 形式を vitest describe-it に直接変換可能
 - **L12 受入テスト設計**: 全 54+ AC-* を AT-* で被覆 (孤児 0)。本 sub-doc 完成後に L12 担当 sub-doc 本起草
 - **G3 lint 実装** (`ut-tdd plan lint --gate G3-trace`): R1 (BR/UX/FR-L1 → L3) / R2 (FR-* → AC → AT) / R3 (AT → 要求) / R4 (NFR → 閾値 → AT) は L7 実装済みで、`ut-tdd doctor` hard gate に集約される
 - **CC2 carry 強化**: L4 / L5 / L6 設計で「人間判断点」明示を継承 (各設計 layer に対応列追加)

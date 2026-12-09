@@ -15,7 +15,7 @@ v2_import: docs/migration/v2-import-ledger.md
 > **SSoT 参照**: 機能 = [function.md](../L4-basic-design/function.md) / module 公開 IF = [module-decomposition.md](./module-decomposition.md) / DbC = Meyer ([document-system-map](../../../governance/document-system-map.md) §3) / 物理 state = [physical-data.md](./physical-data.md)。本 doc は公開 IF に **処理ロジック + DbC (pre/post/invariant)** を付与する (D-API、IEEE 1016 §5)。
 >
 > **用語更新 (G.9) / 機能要求更新 (G.10) の所在**: per-工程 delta は生成元 [PLAN-L5-03](../../../plans/PLAN-L5-03-internal-processing.md) の §6/§7 に記録。
-> **V-pair**: `pair_artifact = L8-integration-test-design.md` (L5↔L8 集合 pair)。
+> **V-pair**: `pair_artifact = L8-integration-test-design.md` (L5↔L9 集合 pair)。
 > **粒度境界 (IMP-018)**: 本 doc = 内部操作の how (DbC pre/post)。外部境界の契約は [if-detail.md](./if-detail.md) が担当。
 
 # UT-TDD Agent Harness — L5 詳細設計: 内部処理 / D-API (Internal-Processing)
@@ -129,7 +129,7 @@ requirements §2.3 の ②実装↔④テスト 双方向 trace edge のうち *
 
 > docstring の `@edge-*` は L12/L8 の AT-* と双方向 trace (孤児 0)。L7 実装時に関数 docstring へ転記し、`ut-tdd vmodel lint` が edge↔AT 照合 (carry)。
 
-## §8 carry → L6 機能設計 / L7 実装
+## §8 carry → L6 機能設計 / L7 単体テスト
 
 - 各操作の **アルゴリズム pseudocode** = L6 機能設計 (IEEE 1016 §5.7、IMP-019)
 - DbC docstring (§7 形式) の **関数への転記** = L7 実装 (各 export 関数 + vitest describe-it = AT)
@@ -344,7 +344,7 @@ escape の根本原因 = draft `add-impl` の `requires_not_ready` × `KIND_BACK
 - `routeFiling` / `routeModeKindLayer` / `assertL7HasDesignAncestor` / `FilingTarget` の **関数 signature + pre/post/invariant + エッジケース** = L6 function-spec 追補 (PLAN-L6-38)。
 - route-map / lint-policy / lint / doctor (`l7-cold-intake`) の**実装** = 後続 add-impl (L7)。
 - `design-bottomup` / `version-up` の L4 §3.1 外部設計 back-fill = L4 add-design carry。
-- 結合テスト設計ペア = L8-integration-test-design (pair_artifact、PLAN-L5-10 Step 4)。
+- 結合テスト設計ペア = L9-integration-test-design (pair_artifact、PLAN-L5-10 Step 4)。
 
 ### C.7 変動点外部化設計 (externalization by design、C.2c の一般化、PO 2026-07-07)
 

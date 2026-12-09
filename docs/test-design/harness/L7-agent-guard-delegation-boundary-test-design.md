@@ -110,7 +110,7 @@ PO 決定 (2026-10-08 撤廃、2026-10-13 即時対応) と L6 の方式を根�
 | 既存 U-CXHOOK-006 | 据え置き | 「共有 guard は runtime 非依存で、model 無しの subagent 呼び出しは block する」は新契約でも真 (G4)。Codex の agent-guard が deferred surface であるという整理も変えない |
 | 既存 U-RCDEV-003 | 据え置き | `hook agent-guard` が `requireRuntimeRepoRoot` を通る経路の検査で、guard の判定内容に触れない |
 
-### 4.3 L8 結合テスト設計 (`L8-integration-test-design.md`、各 ID は 2 つの表に載る)
+### 4.3 L9 結合テスト設計 (`L8-integration-test-design.md`、各 ID は 2 つの表に載る)
 
 | ID | 扱い | 新しい文面 / 理由 |
 | --- | --- | --- |
@@ -119,7 +119,7 @@ PO 決定 (2026-10-08 撤廃、2026-10-13 即時対応) と L6 の方式を根�
 | 既存 IT-ASSET-03 | 削除 | `runtime(guard) → roster` の依存方向が無くなる。guard が定義にも roster にも依存しないことは U-AGBOUND-013 / 024 が持つ |
 | 既存 IT-ASSET-DB-01 | 言い換え | 「Skill / command markdown fixtures (valid / empty / legacy-runtime drift) を catalog・index する」。fixture から roster を外す |
 
-### 4.4 L9 システムテスト設計 (`L9-system-test-design.md`)
+### 4.4 L10 システムテスト設計 (`L9-system-test-design.md`)
 
 | ID | 扱い | 新しい文面 / 理由 |
 | --- | --- | --- |

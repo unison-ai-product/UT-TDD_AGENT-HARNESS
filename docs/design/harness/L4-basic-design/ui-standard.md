@@ -30,7 +30,7 @@ updated: 2026-06-24
 > 右腕ペア (`V_MODEL_PAIRS` L2↔L10) であり、本標準の降下先ではない。
 > (旧 `docs/design/harness/L10-ux/visual-design.md` を本パスへ re-home、d8a5d2c の層誤配置を是正。)
 
-> **V-pair**: L4↔L9 (総合テスト設計)。本 doc の検証ペアは L9 system-test-design (画面横断の visual/a11y
+> **V-pair**: L4↔L10 (システムテスト設計)。本 doc の検証ペアは L10 system-test-design (画面横断の visual/a11y
 > 一貫性をシステム挙動として検証)。
 
 > **status = confirmed の意味**: 本 doc は G4 (基本設計凍結) 相当を満たす — PLAN-L4-14 confirmed +
@@ -57,7 +57,7 @@ L4 FE 設計標準 = L2 の Low-Fi mock + 部品契約を、**実装 (L7 src/web
 | ビジュアル回帰 (対象/粒度) | — | §6 (component-level snapshot 方針) |
 
 > **descent 順 (V-model、PLAN-L4-14 §3.3)**:
-> `L2 画面設計(G2) → 本 L4 FE 設計標準 → L6 機能設計(per-screen) → L7 src/web 実装 → L10 UX 磨き/WCAG(impl 後)`。
+> `L2 画面設計(G2) → 本 L4 FE 設計標準 → L6 機能設計(per-screen) → L7 src/web 実装 → L11 UX 検証/WCAG(impl 後)`。
 > 実装は本 doc + tokens.yaml を出典に component-derived で行う。
 
 ## §2 設計原則 (再利用標準の不変条件)
@@ -227,10 +227,10 @@ ui-element §2 部品から構成され、table-dumper 描画が無い」を設�
 
 - **上流**: L1 [screen-requirements.md](../L1-requirements/screen-requirements.md) (15 画面) +
   L2 [screen-list](../L2-screen/screen-list.md)/[screen-flow](../L2-screen/screen-flow.md)/[ui-element](../L2-screen/ui-element.md)/[wireframe](../L2-screen/wireframe.md) (G2 freeze 済) + FR-30 (FR-L1-30)。
-- **pair**: L9 総合テスト設計 (L4↔L9、画面横断の visual/a11y 一貫性をシステム挙動として検証)。
+- **pair**: L10 システムテスト設計 (L4↔L10、画面横断の visual/a11y 一貫性をシステム挙動として検証)。
 - **下流**: src/web 実装 (PLAN-L7-141) が本 doc + [tokens.yaml](./tokens.yaml) を唯一出典に
   component-derived で実装。`screen-impl-pair-freeze` gate が premature な implemented flip を fail-close。
-  実装後の UX 磨き / WCAG 実比検証は L10 (impl 後、L2 の右腕ペア)。
+  実装後の UX 検証 / WCAG 実比検証は L10 (impl 後、L2 の右腕ペア)。
 - **次 gate**: G4 (基本設計凍結) = 達成済 (PLAN-L4-14 confirmed + intra_runtime review APPROVE、`confirmed`)。
   PO が defer 方針を採る場合のみ draft へ可逆差し戻し。
 - **governance carry (PO 可視化)**:

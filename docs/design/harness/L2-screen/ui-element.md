@@ -103,4 +103,4 @@ L1 §3.1 横断原則 (CC2/CC3) を満たす再利用部品。全画面がこの
 - 上流: L1 [screen-requirements.md §1](../L1-requirements/screen-requirements.md) (各画面 情報要素/操作要素) + §3.1 横断原則 (CC2/CC3) + §3.2 採用済み要望。
 - L2 内: [screen-list.md](./screen-list.md) (ID/URL) → [screen-flow.md](./screen-flow.md) (遷移) → 本 ui-element (部品) → [wireframe.md](./wireframe.md) (レイアウト。③ pair の正本は L10-ux-validation-test-design.md)。
 - 下流: L11 UX refinement (デザイントークン High-Fi 確定 / a11y AA 実値 / High-Fi モック) → src/web 実装 (Phase B)。
-- pair: `docs/test-design/harness/L10-ux-validation-test-design.md` (独立③ test design、L2↔L10 右腕)。
+- pair: `docs/test-design/harness/L10-ux-validation-test-design.md` (独立③ test design、L2↔L11 右腕)。
