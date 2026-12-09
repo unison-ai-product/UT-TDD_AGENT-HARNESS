@@ -22,7 +22,9 @@ interface LinkOps {
 type Detach = (target: string, ops?: LinkOps) => void;
 
 async function loadDetach(): Promise<Detach> {
-  const path = join(import.meta.dirname, "..", "src", "runtime", "safe-remove.ts");
+  const executionRoot = process.env.UT_TDD_TEST_EXECUTION_ROOT;
+  if (!executionRoot) throw new Error("The test execution snapshot is required");
+  const path = join(executionRoot, "src", "runtime", "safe-remove.ts");
   if (!existsSync(path)) throw new Error("safe-remove module is absent");
   const mod = (await import(pathToFileURL(path).href)) as { detachLinksBeforeRemove: Detach };
   return mod.detachLinksBeforeRemove;
