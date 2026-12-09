@@ -35,9 +35,9 @@ describe("issue #2419 AC-082 transition scan Red candidates", () => {
       "docs/templates/vmodel/L6-function-spec.md",
       "docs/templates/vmodel/optional/guide.md",
     ]);
-    expect(result.findings.some((finding) => finding.code === "ac082.vmodel_templates_remaining")).toBe(
-      true,
-    );
+    expect(
+      result.findings.some((finding) => finding.code === "ac082.vmodel_templates_remaining"),
+    ).toBe(true);
   });
 
   it("U-A082-002: has no vmodel paths when the tracked tree has none", async () => {
@@ -47,9 +47,9 @@ describe("issue #2419 AC-082 transition scan Red candidates", () => {
     ]);
 
     expect(result.vmodelTemplatePaths).toEqual([]);
-    expect(result.findings.some((finding) => finding.code === "ac082.vmodel_templates_remaining")).toBe(
-      false,
-    );
+    expect(
+      result.findings.some((finding) => finding.code === "ac082.vmodel_templates_remaining"),
+    ).toBe(false);
   });
 
   it("U-A082-003: counts both known L6 source candidates before preprocessing", async () => {
@@ -79,7 +79,9 @@ describe("issue #2419 AC-082 transition scan Red candidates", () => {
   });
 
   it("U-A082-004b: reports zero L6 templates as a violation", async () => {
-    const result = await analyze([{ path: "product/parts/templates/design/L5-example.md", content: "" }]);
+    const result = await analyze([
+      { path: "product/parts/templates/design/L5-example.md", content: "" },
+    ]);
 
     expect(result.l6TemplatePaths).toEqual([]);
     expect(result.l6TemplatePaths).toHaveLength(0);
@@ -141,9 +143,7 @@ describe("issue #2419 AC-082 transition scan Red candidates", () => {
       { path: "dev/docs/current.md", termId: term.id, line: 1 },
       { path: "product/engine/current.md", termId: term.id, line: 1 },
     ]);
-    expect(result.srcReferences).toEqual([
-      { path: "src/workflow.ts", termId: term.id, line: 1 },
-    ]);
+    expect(result.srcReferences).toEqual([{ path: "src/workflow.ts", termId: term.id, line: 1 }]);
   });
 
   it("U-A082-008: uses provisional old layer/name pairs without flagging valid v4 names", async () => {
