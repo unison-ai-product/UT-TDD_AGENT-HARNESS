@@ -8,6 +8,7 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { parse as parseYaml } from "yaml";
 import { buildCleanDistributionPlan } from "../src/setup/distribution.ts";
 import { selectPackBuildInputs } from "../src/setup/pack-build-inputs.ts";
 import { RELEASE_UPGRADE_SKIP_PREFIXES, releaseUpgradeScope } from "../src/shared/change-lane.ts";
@@ -218,6 +219,45 @@ describe("CANDIDATE-U-CIUPG-009: release-upgrade scope (fail-close)", () => {
       expect(readFileSync(output, "utf8")).toBe("run=true\n");
     } finally {
       rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+const DOLLAR = "$";
+describe("CANDIDATE-U-CIUPG-009: workflow wiring (#2321, step-level gating)", () => {
+  type WfStep = { id?: string; if?: string; run?: string; env?: Record<string, string> };
+  type Wf = {
+    jobs: Record<
+      string,
+      { needs?: string; if?: string; outputs?: Record<string, string>; steps: WfStep[] }
+    >;
+  };
+  const wf = parseYaml(
+    readFileSync(join(ROOT, ".github/workflows/release-upgrade.yml"), "utf8"),
+  ) as Wf;
+  const scopeJob = wf.jobs["release-upgrade-scope"];
+  const upgradeJob = wf.jobs["release-upgrade"];
+
+  it("the scope job exports the script output and fails safe to run=true when the script is absent", () => {
+    expect(scopeJob?.outputs?.run).toBe(`${DOLLAR}{{ steps.scope.outputs.run }}`);
+    const step = scopeJob?.steps.find((s) => s.id === "scope");
+    expect(step?.env?.SCOPE_EVENT_NAME).toBe(`${DOLLAR}{{ github.event_name }}`);
+    expect(step?.run).toContain("-f scripts/release-upgrade-scope.mjs");
+    expect(step?.run).toContain("node scripts/release-upgrade-scope.mjs");
+    expect(step?.run).toContain('echo "run=true" >> "$GITHUB_OUTPUT"');
+  });
+
+  it("release-upgrade always runs as a job (SUCCESS, never SKIPPED) and gates only its steps", () => {
+    expect(upgradeJob?.needs).toBe("release-upgrade-scope");
+    expect(upgradeJob?.if).toBeUndefined();
+    const [first, ...rest] = upgradeJob?.steps ?? [];
+    expect(first?.if).toBe(`${DOLLAR}{{ needs.release-upgrade-scope.outputs.run != 'true' }}`);
+    expect(first?.run).toContain(
+      "release-upgrade: 版上げを省く (scope=docs-only, 判定 job=release-upgrade-scope)",
+    );
+    expect(rest.length).toBeGreaterThan(0);
+    for (const step of rest) {
+      expect(step.if).toBe(`${DOLLAR}{{ needs.release-upgrade-scope.outputs.run == 'true' }}`);
     }
   });
 });
