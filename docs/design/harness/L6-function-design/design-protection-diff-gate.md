@@ -124,7 +124,7 @@ src も docs も含まない PR も非実装 PR で、この gate の対象外�
 
 1 件の rename に当たる規則は高々 1 つである。`from` が保護対象なら `protected-renamed`、`from` が判定 path の配下で `path` が判定 path の外なら `implementation-moved-out`、それ以外で `path` だけが保護対象なら許可になる。判定 path と保護 path は重ならないので、最初の 2 つが同時に当たることはない。
 
-人が開けられる例外経路は作らない。override の marker、PR label、環境変数、CLI option も作らない。2026-12-07 の改訂 (#2344) で足した再編移動 PR (§3) は、base 側に固定した移動表の digest・codemod・手編集の一覧と tree の一致だけで決まる分類で、人の入力では開かない。#898 の PO 決定「例外は作らない」はこの範囲で改訂する。
+人が開けられる例外経路は作らない。override の marker、PR label、環境変数、CLI option も作らない。2026-12-07 の改訂 (#2344) で足した再編移動 PR (§3) は、base 側に固定した移動表の digest・codemod・手編集の一覧と tree の一致だけで決まる分類で、人の入力では開かない。2026-12-09 の改訂 (#2344) は、期待 tree の対象に、契約に固定した 3 path の閉じた一覧 (記帳の path) だけ base の blob を重ねるが、入力は base 側のままで、人が開けられる入口は増えない (`design-protection-restructure-move.md` §4)。#898 の PO 決定「例外は作らない」はこの範囲で改訂する。
 format の一括修正や文字化け修正のように src と docs を同時に直す変更も、PR を分けて出す。
 
 ## 5. 出力
