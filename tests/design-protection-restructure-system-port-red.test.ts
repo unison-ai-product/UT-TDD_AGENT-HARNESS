@@ -155,7 +155,9 @@ function readCommandJson(lines: readonly string[]) {
 
 describe("system restructure codemod", () => {
   // 042(b): exit 1 must fail close, preserve protected-renamed, and include exit detail.
-  it.fails("CANDIDATE-U-DPROT-042(b): system script exit 1 fails closed with protected finding", async () => {
+  it("U-DPROT-042(b): system script exit 1 fails closed with protected finding", {
+    fails: true,
+  }, async () => {
     const observerBase = mkdtempSync(join(tmpdir(), "ut-tdd-dprot-observer-"));
     const observer = join(observerBase, "seen.json");
     let fixture: ReturnType<typeof makeMoveFixture> | undefined;
@@ -222,7 +224,9 @@ describe("system restructure codemod", () => {
   });
 
   // 048: run the production default system port, with the fixture pin supplied and no codemod override.
-  it.fails("CANDIDATE-U-DPROT-048: system port reconstructs private TE and preserves repository state", async () => {
+  it("U-DPROT-048: system port reconstructs private TE and preserves repository state", {
+    fails: true,
+  }, async () => {
     const observerBase = mkdtempSync(join(tmpdir(), "ut-tdd-dprot-observer-"));
     const observer = join(observerBase, "seen.json");
     let fixture: ReturnType<typeof makeMoveFixture> | undefined;
@@ -301,7 +305,9 @@ describe("system restructure codemod", () => {
   });
 
   // 049 checks the production null-pin default and explicit fixture-pin system-port default.
-  it.fails("CANDIDATE-U-DPROT-049(default): null pin suppresses system codemod; explicit pin runs it", async () => {
+  it("U-DPROT-049(default): null pin suppresses system codemod; explicit pin runs it", {
+    fails: true,
+  }, async () => {
     const observerBase = mkdtempSync(join(tmpdir(), "ut-tdd-dprot-049-observer-"));
     const observer = join(observerBase, "seen.json");
     let fixture: ReturnType<typeof makeMoveFixture> | undefined;
