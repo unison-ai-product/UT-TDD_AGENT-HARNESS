@@ -10,7 +10,7 @@ next_pair_freeze: L7
 issue: 2344
 ---
 
-> **L6 contract marker**: `evaluateRestructureMove(input: RestructureMoveInput) => RestructureMoveVerdict` は unit-test-granularity contract である。DbC pre/post/invariant は §9 にまとめる。oracle の索引は共有の `docs/test-design/harness/L7-unit-test-design.md` (§設計書保護 diff gate) に置き、詳細 (CANDIDATE-U-DPROT-033〜050) は本体と同じ専用の `docs/test-design/harness/L7-design-protection-diff-gate-test-design.md` §6 が固定する。
+> **L6 contract marker**: `evaluateRestructureMove(input: RestructureMoveInput) => RestructureMoveVerdict` は unit-test-granularity contract である。DbC pre/post/invariant は §9 にまとめる。oracle の索引は共有の `docs/test-design/harness/L7-unit-test-design.md` (§設計書保護 diff gate) に置き、詳細 (U-DPROT-033〜050) は本体と同じ専用の `docs/test-design/harness/L7-design-protection-diff-gate-test-design.md` §6 が固定する。
 
 # 設計書保護 gate の再編移動 PR の分類 — 関数設計 (Issue #2344)
 
@@ -85,7 +85,7 @@ interface RestructureMovePin {
 ```
 
 - 解決表は codemod の commit (= `B`) の tree から codemod 自身が選ぶ (codemod 契約 §6)。解決表の `replace` は保護対象の文書に任意の bytes を入れられるので、gate は codemod の報告が記録する解決表の sha256 (codemod 契約 §8) が `resolutionsSha256` と一致することを確かめる。違えば `restructure-digest-mismatch` とする。
-- 本書の下の「許可した pin の一覧」が pin の正本である。定数は `null` か、一覧のどれか 1 行と全 field が一致する値だけをとる。テスト (CANDIDATE-U-DPROT-041) が本書の一覧を読み、定数と照合する。一覧が読めない、または行が 2 行以上あれば、一致とみなさずに失敗する (一回限り、#2344 の条件 6)。
+- 本書の下の「許可した pin の一覧」が pin の正本である。定数は `null` か、一覧のどれか 1 行と全 field が一致する値だけをとる。テスト (U-DPROT-041) が本書の一覧を読み、定数と照合する。一覧が読めない、または行が 2 行以上あれば、一致とみなさずに失敗する (一回限り、#2344 の条件 6)。
 - 現時点の一覧は 0 行で、定数は `null` である。したがって `main` では本書の分類は発火しない。④-1 の本番の表が RP §4.1 の「凍結した表の一覧」に載った後に、(1) 本書の一覧に 1 行を足す契約 PR (src を含まない)、(2) 定数をその値にする実装 PR、の順で有効にする。#2323 のリハーサルでは、使い捨ての branch の `B` にだけ、例示の表 (digest `5326d96660f1bd51c36f330e5ea7e2d68ee38525c2932c4033fa17b6261be0ca`) の行と定数を置く。`main` には置かない。
 - 切り替えの PR の merge 後は、(1) 定数を `null` に戻し、本書の評価の実装を削除する実装 PR、(2) 本書の一覧の行を消し、本書と本体の再編移動 PR の節を廃止する契約 PR、で分類そのものを削除する (#2344 の条件 6)。削除までの間も、§7 の main の先行の検査で、同じ pin は 2 度目の PR に当たらない。
 
@@ -179,15 +179,15 @@ interface RestructureMovePin {
 
 | Function | Signature | pre | post | invariant | oracle |
 |---|---|---|---|---|---|
-| 再編移動 PR の評価 | `evaluateRestructureMove(input: RestructureMoveInput) => RestructureMoveVerdict` | `input.baseRef` と `input.headRef` は本体 §8 の pre を満たし解決済みの 40 桁の SHA で、`B = H^1`。`input.pin` は `null` でない。`input.violations` (本体の違反) が 1 件以上 | 全条件を満たすときだけ `{ ok: true, reasons: [] }` と使った入力の識別子を返す。それ以外は `ok: false` と §8 の理由を 1 件以上返す。入力の理由があるときは内容の理由を返さない | 読むのは `T0`・`TB`・`TH`・`TE` と `B` の tree の blob だけで、`H` 側の codemod・移動表・解決表・一覧を読まない。同じ (base tree, head tree, pin) からは同じ結果。label・環境変数・marker・CLI option を読まない | CANDIDATE-U-DPROT-034〜048、050 |
-| 期待 tree の生成 | `RestructureCodemodPort.buildExpectedTree(request: { codemodCommit, codemodEntryPath, moveTablePath, moveTableSha256 }) => ExpectedTreeResult` | `codemodCommit` は `B`。移動表の digest は §3 で確認済み | 成功なら `{ ok: true, treeOid, report }`、失敗なら `{ ok: false, exitCode, stopReasons }`。commit の oid は使わない (codemod 契約 §2) | codemod の実装は `B` の tree を repository の外の一時 dir に展開したものから実行し、head 側の checkout の `scripts/` を実行しない。git の object は一時の object dir (`GIT_OBJECT_DIRECTORY`、repository の object は `GIT_ALTERNATE_OBJECT_DIRECTORIES` で読むだけ) に書き、repository の ref・index・working tree・object database を変えない。一時 dir は終了時に消す | CANDIDATE-U-DPROT-035、042、048 |
-| 保護の範囲 | `restructureProtectedRegion(input: { protectedPrefixes: readonly string[]; moves: readonly RestructureMove[]; t0: TreeMap; tb: TreeMap; th: TreeMap; te: TreeMap }) => { base: ReadonlySet<string>; head: ReadonlySet<string> }` | 移動表は RP §4.1 規則 1〜7 に合格済み | §5 の `R_base` と `R_head` を返す | 純粋関数。tree の列挙の順に依存しない | CANDIDATE-U-DPROT-036、050 |
-| pin の照合 | `allowedRestructurePins(l6Text: string) => RestructureMovePin[] \| null` | 本書の「許可した pin の一覧」の表 | 表が読めれば行の一覧 (0 行を含む) を、読めなければ `null` を返す。テストは `RESTRUCTURE_MOVE_PIN` が `null` か一覧の 1 行と一致し、一覧が 1 行以下であることを確かめる | 純粋関数 | CANDIDATE-U-DPROT-041 |
-| 本体の入口の拡張 | `checkDesignProtection(input: DesignProtectionInput) => DesignProtectionResult` | 本体 §8 の pre。`input.pin` を省略したときは `RESTRUCTURE_MOVE_PIN`、`input.codemod` を省略したときは system の port を使う | §2 の 3 条件が揃うときだけ評価し、それ以外は本体の結果に `restructure: { evaluated: false, reasons: [] }` を足しただけの結果を返す | 非実装 PR、違反 0 件の実装 PR、pin が `null` のときは codemod の port を 1 回も呼ばない | CANDIDATE-U-DPROT-033、046、047、049 |
+| 再編移動 PR の評価 | `evaluateRestructureMove(input: RestructureMoveInput) => RestructureMoveVerdict` | `input.baseRef` と `input.headRef` は本体 §8 の pre を満たし解決済みの 40 桁の SHA で、`B = H^1`。`input.pin` は `null` でない。`input.violations` (本体の違反) が 1 件以上 | 全条件を満たすときだけ `{ ok: true, reasons: [] }` と使った入力の識別子を返す。それ以外は `ok: false` と §8 の理由を 1 件以上返す。入力の理由があるときは内容の理由を返さない | 読むのは `T0`・`TB`・`TH`・`TE` と `B` の tree の blob だけで、`H` 側の codemod・移動表・解決表・一覧を読まない。同じ (base tree, head tree, pin) からは同じ結果。label・環境変数・marker・CLI option を読まない | U-DPROT-034〜048、050 |
+| 期待 tree の生成 | `RestructureCodemodPort.buildExpectedTree(request: { codemodCommit, codemodEntryPath, moveTablePath, moveTableSha256 }) => ExpectedTreeResult` | `codemodCommit` は `B`。移動表の digest は §3 で確認済み | 成功なら `{ ok: true, treeOid, report }`、失敗なら `{ ok: false, exitCode, stopReasons }`。commit の oid は使わない (codemod 契約 §2) | codemod の実装は `B` の tree を repository の外の一時 dir に展開したものから実行し、head 側の checkout の `scripts/` を実行しない。git の object は一時の object dir (`GIT_OBJECT_DIRECTORY`、repository の object は `GIT_ALTERNATE_OBJECT_DIRECTORIES` で読むだけ) に書き、repository の ref・index・working tree・object database を変えない。一時 dir は終了時に消す | U-DPROT-035、042、048 |
+| 保護の範囲 | `restructureProtectedRegion(input: { protectedPrefixes: readonly string[]; moves: readonly RestructureMove[]; t0: TreeMap; tb: TreeMap; th: TreeMap; te: TreeMap }) => { base: ReadonlySet<string>; head: ReadonlySet<string> }` | 移動表は RP §4.1 規則 1〜7 に合格済み | §5 の `R_base` と `R_head` を返す | 純粋関数。tree の列挙の順に依存しない | U-DPROT-036、050 |
+| pin の照合 | `allowedRestructurePins(l6Text: string) => RestructureMovePin[] \| null` | 本書の「許可した pin の一覧」の表 | 表が読めれば行の一覧 (0 行を含む) を、読めなければ `null` を返す。テストは `RESTRUCTURE_MOVE_PIN` が `null` か一覧の 1 行と一致し、一覧が 1 行以下であることを確かめる | 純粋関数 | U-DPROT-041 |
+| 本体の入口の拡張 | `checkDesignProtection(input: DesignProtectionInput) => DesignProtectionResult` | 本体 §8 の pre。`input.pin` を省略したときは `RESTRUCTURE_MOVE_PIN`、`input.codemod` を省略したときは system の port を使う | §2 の 3 条件が揃うときだけ評価し、それ以外は本体の結果に `restructure: { evaluated: false, reasons: [] }` を足しただけの結果を返す | 非実装 PR、違反 0 件の実装 PR、pin が `null` のときは codemod の port を 1 回も呼ばない | U-DPROT-033、046、047、049 |
 
 - 本体 §8 の「invariant (例外なし)」は保つ。本書の分類は pin と tree だけで決まり、人の入力で開かない。
 - 本体 §8 の「invariant (読み取り専用)」は、評価の間も repository について保つ。書くのは一時 dir と一時の object dir だけである。
-- **移動後の Red → Green** (#2344 の条件 9、#913 の完了条件 2、UTV4-AC-083 (f)): 移動 PR は、移動後の判定 path・保護 path (codemod が書き換えた定数) のもとで、新しい保護 path の文書を変える通常の実装 PR が BLOCK になることを、自分の差分のテストで示す。gate はこれを検査しない (gate が自分の効果を証明することはできない) ので、移動 PR の受入の証跡とする。oracle は CANDIDATE-U-DPROT-044。
+- **移動後の Red → Green** (#2344 の条件 9、#913 の完了条件 2、UTV4-AC-083 (f)): 移動 PR は、移動後の判定 path・保護 path (codemod が書き換えた定数) のもとで、新しい保護 path の文書を変える通常の実装 PR が BLOCK になることを、自分の差分のテストで示す。gate はこれを検査しない (gate が自分の効果を証明することはできない) ので、移動 PR の受入の証跡とする。oracle は U-DPROT-044。
 
 ## 10. 範囲外と既知の制約
 
