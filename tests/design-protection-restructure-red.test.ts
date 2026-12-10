@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { SystemGitCommandPort } from "../src/github/git-diff.ts";
+import { createSystemCodemodPort } from "../src/github/design-protection-restructure-codemod.ts";
 import {
   checkRestructureGate,
   countingCodemod,
@@ -244,25 +245,17 @@ describe("issue #2344 bookkeeping overlay Red oracles", () => {
   }, 120_000);
 
   it.fails("CANDIDATE-U-DPROT-054: system port overlays all three B blobs onto trusted T0", async () => {
-    const fixture = makeMoveFixture({ protectedMove: true, overlayMovedPathReference: true });
+    const fixture = makeMoveFixture({
+      protectedMove: true,
+      overlayMovedPathReference: true,
+      includeProductionCodemod: true,
+    });
     const requests: unknown[] = [];
     try {
       assertOverlayFixture(fixture);
 
       const gitPort = new SystemGitCommandPort(fixture.root);
-      const moduleName = "../src/github/design-protection-restructure-codemod.ts";
-      const system = (await import(moduleName)) as {
-        createSystemCodemodPort(port: SystemGitCommandPort): {
-          buildExpectedTree(request: unknown): {
-            ok: true;
-            treeOid: string;
-            report: unknown;
-            effectiveTreeOid: string;
-            effectiveTreeEntries: { path: string; mode: string; oid: string }[];
-          };
-        };
-      };
-      const systemPort = system.createSystemCodemodPort(gitPort);
+      const systemPort = createSystemCodemodPort(gitPort);
       let portResult: ReturnType<typeof systemPort.buildExpectedTree> | undefined;
       const gate = await loadGate();
       const result = await gate.checkDesignProtection({
@@ -306,6 +299,8 @@ describe("issue #2344 bookkeeping overlay Red oracles", () => {
         effective_tree: string;
         comparison_commit: { parent: string; tree: string; verified: boolean };
       };
+      if (!portResult.effectiveTreeEntries)
+        throw new Error("system port omitted effective tree entries");
       expect(report).toMatchObject({
         base_commit: fixture.original,
         effective_tree: portResult.effectiveTreeOid,
@@ -315,13 +310,15 @@ describe("issue #2344 bookkeeping overlay Red oracles", () => {
           verified: true,
         },
       });
-      expect(portResult.effectiveTreeEntries.map((entry) => entry.path)).toEqual(BOOKKEEPING_PATHS);
+      expect([...portResult.effectiveTreeEntries.values()].map((entry) => entry.path)).toEqual(
+        BOOKKEEPING_PATHS,
+      );
     } finally {
       removeTestTree(fixture.root);
     }
   }, 120_000);
 
-  it.fails.each([
+  it.each([
     ["protected", "docs/design/harness/x.md"],
     ["codemod", "src/a.ts"],
   ] as const)("CANDIDATE-U-DPROT-055: non-bookkeeping advance %s remains frozen", async (kind, path) => {

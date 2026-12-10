@@ -199,7 +199,7 @@ describe("issue #2344 effective-tree codemod Red oracles", () => {
     }
   }, 120_000);
 
-  it.fails("CANDIDATE-U-RCODEMOD-049: the internal effective tree is scanned and committed against logical T0", () => {
+  it("CANDIDATE-U-RCODEMOD-049: the internal effective tree is scanned and committed against logical T0", () => {
     const fixture = makeMoveFixture({
       protectedMove: true,
       includeResolutionTable: true,
@@ -240,7 +240,7 @@ describe("issue #2344 effective-tree codemod Red oracles", () => {
     }
   }, 120_000);
 
-  it.fails("CANDIDATE-U-RCODEMOD-049: the T0 blob counterpart is stale against effective tree E", () => {
+  it("CANDIDATE-U-RCODEMOD-049: the T0 blob counterpart is stale against effective tree E", () => {
     const fixture = makeMoveFixture({
       protectedMove: true,
       includeResolutionTable: true,

@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ReferenceCodemodReport } from "../../src/restructure/reference-codemod.ts";
@@ -57,6 +57,7 @@ export function makeMoveFixture(
       binaryPatch: Buffer;
     }) => string;
     overlayMovedPathReference?: boolean;
+    includeProductionCodemod?: boolean;
   } = {},
 ): MoveFixture {
   const root = mkdtempSync(join(tmpdir(), "ut-tdd-dprot-move-"));
@@ -64,7 +65,9 @@ export function makeMoveFixture(
     "docs/governance/candidates/v4-roadmap/migration/issue9999-move-table-fixture.json";
   const handEditsPath =
     "docs/governance/candidates/v4-roadmap/migration/issue9999-move-hand-edits-fixture.json";
-  const codemodEntryPath = "scripts/fixture-codemod.mjs";
+  const codemodEntryPath = options.includeProductionCodemod
+    ? "scripts/codemod-restructure-internal.mjs"
+    : "scripts/fixture-codemod.mjs";
   const helperPath = "scripts/fixture-codemod-lib.mjs";
   const bookkeeping = [
     "docs/design/harness/L4-basic-design/repository-placement.md",
@@ -80,6 +83,27 @@ export function makeMoveFixture(
     git(root, "init", "--quiet");
     git(root, "config", "user.email", "test@example.invalid");
     git(root, "config", "user.name", "UT-TDD test");
+    if (options.includeProductionCodemod) {
+      const productionFiles = [
+        "scripts/codemod-restructure-internal.mjs",
+        "scripts/codemod-restructure.mjs",
+        "src/runtime/windows-hide.ts",
+        "src/restructure/git-tree.ts",
+        "src/restructure/move-table-input.ts",
+        "src/restructure/move-table-validation.ts",
+        "src/restructure/resolution-selection.ts",
+        "src/restructure/reference-scan.ts",
+        "src/restructure/reference-candidates.ts",
+        "src/restructure/reference-codemod.ts",
+        "src/restructure/reference-attributes.ts",
+        "src/restructure/reference-commit.ts",
+        "src/restructure/reference-resolution.ts",
+        "src/restructure/reference-rewrite.ts",
+        "src/restructure/reference-tree-plan.ts",
+      ];
+      for (const path of productionFiles)
+        writeRepoFile(root, path, readFileSync(join(process.cwd(), path), "utf8"));
+    }
     if (options.protectedMutation === "mode") git(root, "config", "core.filemode", "false");
     writeRepoFile(root, "docs/design/harness/x.md", "original\n");
     writeRepoFile(
@@ -98,6 +122,14 @@ export function makeMoveFixture(
     writeRepoFile(root, "docs/templates/p/template.txt", "template\n");
     writeRepoFile(root, "docs/templates/v.json", '{"version":1}\n');
     writeRepoFile(root, "tests/t.test.ts", 'test("original", () => {});\n');
+    if (!options.includeProductionCodemod) {
+      writeRepoFile(
+        root,
+        codemodEntryPath,
+        'export { runCodemodWithEffectiveTree } from "./fixture-codemod-lib.mjs";\n',
+      );
+      writeRepoFile(root, helperPath, "export const fixture = true;\n");
+    }
     writeRepoFile(
       root,
       "src/github/design-protection-restructure-move.ts",
@@ -224,12 +256,6 @@ export function makeMoveFixture(
     const handEditsSha256 = sha256(handEdits);
 
     git(root, "checkout", "-b", "base", original);
-    writeRepoFile(
-      root,
-      codemodEntryPath,
-      'export { runCodemodWithEffectiveTree } from "./fixture-codemod-lib.mjs";\n',
-    );
-    writeRepoFile(root, helperPath, "export const fixture = true;\n");
     if (!options.missingMoveTable)
       writeRepoFile(
         root,

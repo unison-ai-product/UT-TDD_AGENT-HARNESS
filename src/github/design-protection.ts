@@ -1,4 +1,17 @@
 import {
+  evaluateRestructureMove,
+  type RestructureCodemodPort,
+  type RestructureMovePin,
+  type RestructureResult,
+} from "./design-protection-restructure-move.ts";
+
+export {
+  allowedRestructurePins,
+  parseLiteralRestructurePin,
+} from "./design-protection-restructure-inputs.ts";
+export { restructureProtectedRegion } from "./design-protection-restructure-move.ts";
+
+import {
   type GitChange,
   type GitCommandPort,
   GitDiffAdapterError,
@@ -8,6 +21,12 @@ import {
   validateCommitRef,
 } from "./git-diff.ts";
 
+export type {
+  RestructureCodemodPort,
+  RestructureMovePin,
+  RestructureResult,
+} from "./design-protection-restructure-move.ts";
+export const RESTRUCTURE_MOVE_PIN: RestructureMovePin | null = null;
 export const IMPLEMENTATION_PATH_PREFIXES = ["src/", "scripts/"] as const;
 export const PROTECTED_PATH_PREFIXES = ["docs/design/", "docs/test-design/"] as const;
 
@@ -25,10 +44,11 @@ interface DesignProtectionViolation {
 
 export interface DesignProtectionResult {
   ok: boolean;
-  classification: Classification | "unknown";
+  classification: Classification | "restructure-move" | "unknown";
   implementationPaths: string[];
   violations: DesignProtectionViolation[];
   error?: { code: string; detail: string };
+  restructure?: RestructureResult;
 }
 
 interface DesignProtectionPaths {
@@ -82,6 +102,8 @@ export function checkDesignProtection(input: {
   headRef: string;
   git: GitCommandPort;
   paths?: DesignProtectionPaths;
+  pin?: RestructureMovePin | null;
+  codemod?: RestructureCodemodPort;
 }): DesignProtectionResult {
   const paths = input.paths ?? {
     implementation: IMPLEMENTATION_PATH_PREFIXES,
@@ -135,17 +157,42 @@ export function checkDesignProtection(input: {
   }
 
   violations.sort((left, right) => left.path.localeCompare(right.path));
-  return {
+  const result: DesignProtectionResult = {
     ok: violations.length === 0,
     classification,
     implementationPaths,
     violations,
+    restructure: { evaluated: false, reasons: [] },
   };
+  if (classification !== "implementation" || violations.length === 0) return result;
+  const pin = input.pin === undefined ? RESTRUCTURE_MOVE_PIN : input.pin;
+  if (pin === null) return result;
+  const restructure = evaluateRestructureMove({
+    git: input.git,
+    baseRef: input.baseRef,
+    headRef: input.headRef,
+    paths,
+    pin,
+    violations,
+    codemod: input.codemod,
+  });
+  result.restructure = restructure.result;
+  if (restructure.ok) {
+    result.ok = true;
+    result.classification = "restructure-move";
+    result.violations = [];
+  }
+  return result;
 }
 
 export function runDesignProtectionCommand(
   argv: readonly string[],
-  deps: { git: GitCommandPort; write: (line: string) => void },
+  deps: {
+    git: GitCommandPort;
+    write: (line: string) => void;
+    pin?: RestructureMovePin | null;
+    codemod?: RestructureCodemodPort;
+  },
 ): number {
   let baseRef: string | undefined;
   let headRef: string | undefined;
@@ -160,16 +207,36 @@ export function runDesignProtectionCommand(
   if (baseRef === undefined || headRef === undefined)
     throw new Error("design-protection requires --base and --head");
 
-  const result = checkDesignProtection({ baseRef, headRef, git: deps.git });
+  const result = checkDesignProtection({
+    baseRef,
+    headRef,
+    git: deps.git,
+    pin: deps.pin,
+    codemod: deps.codemod,
+  });
   if (json) {
     deps.write(JSON.stringify(result, null, 2));
   } else if (result.ok) {
-    deps.write("design-protection: PASS");
+    deps.write(
+      result.classification === "restructure-move"
+        ? "design-protection: PASS (restructure-move)"
+        : "design-protection: PASS",
+    );
+    if (result.restructure?.evaluated) {
+      deps.write(
+        `  move table sha256 ${result.restructure.moveTableSha256}; expected tree ${result.restructure.expectedTree}`,
+      );
+    }
   } else {
     deps.write("design-protection: BLOCK");
     if (result.error) deps.write(`  [${result.error.code}] ${result.error.detail}`);
     for (const violation of result.violations) {
       deps.write(`  [${violation.code}] ${violation.path}`);
+    }
+    for (const reason of result.restructure?.reasons ?? []) {
+      deps.write(
+        `  [${reason.code}]${reason.path ? ` ${reason.path}` : ""}${reason.detail ? `: ${reason.detail}` : ""}`,
+      );
     }
     if (result.violations.length > 0) deps.write("  設計書の変更は別 PR に分割してください。");
   }

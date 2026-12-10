@@ -92,7 +92,7 @@ describe("issue #2344 bookkeeping overlay Red oracles", () => {
     }
   });
 
-  it.fails("CANDIDATE-U-DPROT-057: a moved bookkeeping document is overlaid at its source path", async () => {
+  it("CANDIDATE-U-DPROT-057: a moved bookkeeping document is overlaid at its source path", async () => {
     const fixture = makeMoveFixture({ protectedMove: true, moveBookkeepingDesign: true });
     const requests: unknown[] = [];
     try {
@@ -306,7 +306,7 @@ describe("issue #2344 bookkeeping overlay Red oracles", () => {
     }
   });
 
-  it.fails("CANDIDATE-U-DPROT-063: protected and gate-module reasons stay distinct", async () => {
+  it("CANDIDATE-U-DPROT-063: protected and gate-module reasons stay distinct", async () => {
     const protectedFixture = makeMoveFixture({ protectedMove: true });
     const gateFixture = makeMoveFixture({ protectedMove: true });
     try {

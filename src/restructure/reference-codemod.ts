@@ -36,6 +36,7 @@ export interface ReferenceCodemodReport {
   moved_file_count: number;
   rewritten_file_count: number;
   tree_oid?: string;
+  effective_tree?: string;
 }
 
 export interface CodemodStop {
@@ -73,6 +74,7 @@ export interface BuildRestructureCommitInput {
   selection?: ResolutionSelection;
   normalizePath: (path: string) => string;
   commitMessage: string;
+  effectiveTree?: string;
 }
 
 const REASON_ORDER: readonly CodemodStop["reason"][] = [
@@ -174,6 +176,7 @@ function makeReport({
     moved_file_count: movedFileCount,
     rewritten_file_count: rewrittenFileCount,
     ...(treeOid ? { tree_oid: treeOid } : {}),
+    ...(input.effectiveTree ? { effective_tree: input.effectiveTree } : {}),
   };
 }
 

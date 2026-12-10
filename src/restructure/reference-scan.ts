@@ -198,8 +198,9 @@ export function scanReferences(
   repo: string,
   baseCommit: string,
   moves: readonly MoveEntry[],
+  effectiveTree?: string,
 ): ReferenceScan {
-  const entries = listTreeFiles(repo, baseCommit);
+  const entries = listTreeFiles(repo, effectiveTree ?? baseCommit);
   const blobs = readBlobs(repo, entries);
   const paths = new Set(
     entries
