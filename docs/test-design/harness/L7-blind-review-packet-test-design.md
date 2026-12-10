@@ -7,6 +7,7 @@ pair_artifact: docs/design/harness/L6-function-design/blind-review-packet.md
 status: confirmed
 updated: 2026-12-10
 issue: 2480
+owner: PM
 ---
 
 # blind review の packet 生成と反証の検査 テスト設計 (issue #2480)
