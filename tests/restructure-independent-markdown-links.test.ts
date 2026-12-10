@@ -57,6 +57,32 @@ describe("independent Markdown relative link check", () => {
     expect(result.introduced).toEqual([]);
   });
 
+  it("reports introduced HTML href, HTML src, and Markdown image destinations independently", () => {
+    const root = makeRepo();
+    put(root, "README.md", "baseline\n");
+    const baseCommit = commit(root, "base without links");
+    put(
+      root,
+      "README.md",
+      [
+        '<a href="href-missing.html">link</a>',
+        '<img src="src-missing.png">',
+        "",
+        "![image](markdown-image-missing.png)",
+      ].join("\n"),
+    );
+    const head = commit(root, "head with introduced links");
+
+    const result = checkMarkdownLinkDiff({ repoRoot: root, baseCommit, head, moves: [] });
+    expect(result.baselineBroken).toEqual([]);
+    expect(result.headBroken).toEqual([
+      { sourcePath: "README.md", targetPath: "href-missing.html" },
+      { sourcePath: "README.md", targetPath: "markdown-image-missing.png" },
+      { sourcePath: "README.md", targetPath: "src-missing.png" },
+    ]);
+    expect(result.introduced).toEqual(result.headBroken);
+  });
+
   it("distinguishes old broken links from new ones using raw commit trees and Table A identities", () => {
     const root = makeRepo();
     put(
