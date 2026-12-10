@@ -44,7 +44,7 @@ blind review は「成果物を仕様と自分で走らせたテストだけで�
 
 ## 4. 方式
 
-### 4.1 packet builder
+### 4.1 packet の組み立て (builder)
 
 `buildBlindReviewPacket` は `BlindPacketInput` を受け、reviewer へ渡す本文を返す。
 
