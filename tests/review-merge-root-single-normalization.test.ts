@@ -74,6 +74,7 @@ describe("review merge custody root normalization", () => {
         now: () => "2026-08-25T03:10:00.000Z",
         ports: {
           readAdmission: () => ({ author: "alice", admitter: "bob" }),
+          readHoldFacts: () => ({ prLabels: [], issues: [], unreadable: [], labelsReadable: true }),
           getPullRequest: () => facts(),
           mergePullRequest: () => undefined,
           checkBaselineConflict: () => null,

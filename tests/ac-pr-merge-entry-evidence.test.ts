@@ -96,6 +96,7 @@ function run(root: string, getFacts: () => MergeGateFacts = () => facts()) {
   let merged = false;
   const ports: GhPrMergePorts = {
     readAdmission: () => ({ author: "alice", admitter: "bob" }),
+    readHoldFacts: () => ({ prLabels: [], issues: [], unreadable: [], labelsReadable: true }),
     getPullRequest: getFacts,
     mergePullRequest: () => {
       merged = true;
