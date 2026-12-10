@@ -51,10 +51,11 @@ describe("Issue #1981 Red: harness-check Linux job split", () => {
     // #2179 (G2): 単位ごとの JSON 報告の upload (static と linux の 2 step) を全 lane/event に足した。
     // #2159 (FR-080): static job の derived regenerate check も同様に 1 件ずつ足した。
     // #2074 (FR-084): static job の autofix check も同様に 1 件ずつ足した。
-    expect(manifest.full.pull_request).toHaveLength(19);
-    expect(manifest.full.push).toHaveLength(17);
-    expect(manifest.doc.pull_request).toHaveLength(16);
-    expect(manifest.doc.push).toHaveLength(14);
+    // #2524: 完了印の write と upload (pr-discipline・static・linux の 3 job × 2 step) を全 lane/event に足した。
+    expect(manifest.full.pull_request).toHaveLength(25);
+    expect(manifest.full.push).toHaveLength(23);
+    expect(manifest.doc.pull_request).toHaveLength(22);
+    expect(manifest.doc.push).toHaveLength(20);
 
     for (const mutated of mutations.removed)
       expect(planDiffers(mutated, "full", "pull_request")).toBe(true);

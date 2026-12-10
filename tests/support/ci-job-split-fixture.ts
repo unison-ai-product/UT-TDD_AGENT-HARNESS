@@ -86,6 +86,12 @@ export const expectedJobByStep: Record<string, string> = {
   "autofix check (FR-084、読み取り専用・fail-close)": "harness-check-static",
   "derived regenerate check (FR-080)": "harness-check-static",
   "job summary (UT-TDD projection)": "harness-check-linux",
+  "write unit done marker (pr-discipline)": "harness-check-pr-discipline",
+  "upload unit done marker (pr-discipline)": "harness-check-pr-discipline",
+  "write unit done marker (static)": "harness-check-static",
+  "upload unit done marker (static)": "harness-check-static",
+  "write unit done marker (linux)": "harness-check-linux",
+  "upload unit done marker (linux)": "harness-check-linux",
 };
 
 const checkIds: Record<string, string> = {
@@ -110,6 +116,12 @@ const checkIds: Record<string, string> = {
   "autofix check (FR-084、読み取り専用・fail-close)": "autofix-check",
   "derived regenerate check (FR-080)": "derived-regenerate-check",
   "job summary (UT-TDD projection)": "job-summary",
+  "write unit done marker (pr-discipline)": "write-unit-done-pr-discipline",
+  "upload unit done marker (pr-discipline)": "upload-unit-done-pr-discipline",
+  "write unit done marker (static)": "write-unit-done-static",
+  "upload unit done marker (static)": "upload-unit-done-static",
+  "write unit done marker (linux)": "write-unit-done-linux",
+  "upload unit done marker (linux)": "upload-unit-done-linux",
 };
 const preparationSteps = new Set([
   "checkout",
