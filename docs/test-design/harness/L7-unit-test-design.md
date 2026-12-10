@@ -434,11 +434,11 @@ U-DEPD / U-REGEXP の oracle は `docs/test-design/harness/L7-dependency-drift-t
 | U-RVCON-017 | `extractVerdict` | 契約が prompt echo されたログでも実判定 `PASS` を採用する (echo された模範 verdict を候補にしないので `verdict_ambiguous` にならない) |
 | U-RVCON-018 | `extractVerdict` | 契約 echo 下の `FLAG` は模範 finding を拾わず、実 finding だけを返す |
 | U-RVCON-019 | `REVIEW_OUTPUT_CONTRACT` / `reviewOutputContractExample` | 契約本文は行頭 `VERDICT:` / `FINDING:` を含まない (echo 汚染を作らない) が、dedent 後の模範は parser が受理する (round-trip 維持) |
-| U-RVCON-020 | `extractVerdict` | `FINDING[preference]:` を受理し、blocking finding に数えない。FLAG 上でも `blockingFindings` へ入れない |
-| U-RVCON-021 | `extractVerdict` | preference finding だけを付けた PASS / PASS-WEAK を受理し、`blockingFindings` は空になる (従来は `findings_on_pass`) |
-| U-RVCON-022 | `extractVerdict` | 型の無い `FINDING:` と未知の型 (`FINDING[foo]:`) を `finding_type_invalid` で fail-close する。本文が空白だけの行は従来どおり数えない |
-| U-RVCON-023 | `extractVerdict` | preference finding だけの FLAG は blocking が 0 件なので `flag_without_findings` で fail-close する |
-| U-RVCON-024 | `REVIEW_OUTPUT_CONTRACT` | 契約本文が `FINDING[correctness]:` / `FINDING[preference]:` の別を reviewer に指示し、型の無い `FINDING:` を指示しない。模範出力は型付きで parser が受理する (producer と consumer の乖離を防ぐ) |
+| CANDIDATE-U-RVCON-020 | `extractVerdict` | `FINDING[preference]:` を受理し、blocking finding に数えない。FLAG 上でも `blockingFindings` へ入れない |
+| CANDIDATE-U-RVCON-021 | `extractVerdict` | preference finding だけを付けた PASS / PASS-WEAK を受理し、`blockingFindings` は空になる (従来は `findings_on_pass`) |
+| CANDIDATE-U-RVCON-022 | `extractVerdict` | 型の無い `FINDING:` と未知の型 (`FINDING[foo]:`) を `finding_type_invalid` で fail-close する。本文が空白だけの行は従来どおり数えない |
+| CANDIDATE-U-RVCON-023 | `extractVerdict` | preference finding だけの FLAG は blocking が 0 件なので `flag_without_findings` で fail-close する |
+| CANDIDATE-U-RVCON-024 | `REVIEW_OUTPUT_CONTRACT` | 契約本文が `FINDING[correctness]:` / `FINDING[preference]:` の別を reviewer に指示し、型の無い `FINDING:` を指示しない。模範出力は型付きで parser が受理する (producer と consumer の乖離を防ぐ) |
 
 > 移行 (U-RVCON-020..024、#2478): 型の検査は verdict file の取り込み時 (`extractVerdict`) だけで行う。取り込み済みの receipt は `blockingFindings` を文字列配列で保持し、再パースしないので、型の無い `FINDING:` を含む過去の verdict から作った receipt はそのまま有効である。receipt には blocking (correctness) の finding だけを残し、preference は verdict file (digest 保全) にだけ残る。
 
