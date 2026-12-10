@@ -2,7 +2,8 @@ import { spawnSync } from "node:child_process";
 import { readFileSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { makeMoveFixture, writeRepoFile } from "./support/design-protection-restructure-fixture.ts";
+import { writeRepoFile } from "./support/design-protection-restructure-fixture.ts";
+import { makeMoveFixture } from "./support/design-protection-restructure-move-fixture.ts";
 import { gitTextRaw as git } from "./support/git.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
