@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import YAML from "yaml";
 import { checkL8DiscrepancyGateDoctor } from "../src/doctor/process-quality.ts";
+import { FULL_DOCTOR_OUTPUT_IDS } from "../src/doctor/profiles.ts";
 import {
   DiscrepancyRegisterUnreadable,
   loadDiscrepancyRegister,
@@ -106,6 +107,12 @@ describe("L8 discrepancy register (pure)", () => {
       (reg) => ((reg.discrepancies[0] as unknown as Record<string, unknown>).extra = 1),
       (reg) => (reg.discrepancies[0].disposition = "ignore"),
       (reg) => (reg.discrepancies[0].author_family = "gemini"),
+      (reg) =>
+        ((reg.discrepancies[0] as unknown as { disposition: string }).disposition =
+          "ignore,backfill_design"),
+      (reg) =>
+        ((reg.discrepancies[0] as unknown as { disposition: string }).disposition =
+          "ignore|backfill_design"),
     ];
     for (const mutate of cases) {
       const r = run(mutate);
@@ -163,6 +170,10 @@ describe("L8 discrepancy register (loader and doctor)", () => {
   it("CANDIDATE-U-DSR-014: loader reads the register or throws", () => {
     const good = YAML.stringify(dsrOk());
     expect(loadDiscrepancyRegister(repoWith(good))).toEqual(dsrOk());
+    // 他の file (docs/process 配下の別名) だけがある repo では読めない扱いになる (path 固定)。
+    const other = repoWith();
+    writeFileSync(join(other, "docs", "process", "other.yaml"), good);
+    expect(() => loadDiscrepancyRegister(other)).toThrow(DiscrepancyRegisterUnreadable);
     expect(() => loadDiscrepancyRegister(repoWith())).toThrow(DiscrepancyRegisterUnreadable);
     expect(() => loadDiscrepancyRegister(repoWith(": : [unclosed"))).toThrow(
       DiscrepancyRegisterUnreadable,
@@ -188,6 +199,7 @@ describe("L8 discrepancy register (loader and doctor)", () => {
       ok: false,
     });
 
+    expect(FULL_DOCTOR_OUTPUT_IDS).toContain("l8-discrepancy-gate");
     const real = checkL8DiscrepancyGateDoctor(process.cwd());
     expect(real.ok).toBe(true);
   });

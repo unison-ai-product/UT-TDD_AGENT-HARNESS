@@ -367,7 +367,7 @@ if (executable === "gh" || executable === "gh.exe") {
   };
   const exact = (...expected) => argv.length === expected.length && expected.every((value, index) => argv[index] === value);
   if (exact("pr", "view", "418", "--json", "headRefOid", "--jq", ".headRefOid")) record(expectedHead + "\\n");
-  if (exact("pr", "view", "418", "--json", "headRefOid,state,statusCheckRollup")) record(JSON.stringify({ headRefOid: expectedHead, state: "OPEN", statusCheckRollup: [{ conclusion: "SUCCESS" }] }) + "\\n");
+  if (exact("pr", "view", "418", "--json", "headRefOid,state,statusCheckRollup") || exact("pr", "view", "418", "--json", "labels,body,closingIssuesReferences")) record(JSON.stringify(argv[4].startsWith("labels") ? { labels: [], body: "", closingIssuesReferences: [] } : { headRefOid: expectedHead, state: "OPEN", statusCheckRollup: [{ conclusion: "SUCCESS" }] }) + "\\n");
   if (argv.length === 5 && argv[0] === "pr" && argv[1] === "comment" && argv[2] === "418" && argv[3] === "--body" && new RegExp("^PR #418 exact HEAD " + expectedHead + " のcanonical review receipt。\\\\nverdict=PASS blocking=0\\\\nreviewRevision=rv1-[a-f0-9]{64}\\\\nreviewerFamily=claude\\\\nreceiptDigest=[a-f0-9]{64}$").test(argv[4])) record();
   if (exact("pr", "merge", "418", "--merge", "--match-head-commit", expectedHead)) record();
   record(JSON.stringify({ denied: true, argv }) + "\\n", 2);
