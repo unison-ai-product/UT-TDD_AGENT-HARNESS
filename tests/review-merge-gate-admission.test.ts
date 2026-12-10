@@ -30,7 +30,7 @@ describe("W3a: merge receipt の admitter と自己 admission の印 (Issue #247
   }
 
   // trace: UTV4-AC-066 (e) 1 人運用の self-admission は印付きで記録される。単一アカウントでも merge は成功する (正常系)。
-  it("U-RVMG-ADM-001: author = admitter でも merge は成功し selfAdmission:true を記録する", () => {
+  it("CANDIDATE-U-RVMG-ADM-001: author = admitter でも merge は成功し selfAdmission:true を記録する", () => {
     const { result, written } = mergeWith({
       author: "unison-ai-product",
       admitter: "unison-ai-product",
@@ -45,13 +45,13 @@ describe("W3a: merge receipt の admitter と自己 admission の印 (Issue #247
   });
 
   // trace: UTV4-AC-066 (a) admit を author 以外が行ったことを記録で区別できる。
-  it("U-RVMG-ADM-002: author ≠ admitter なら selfAdmission:false で記録する", () => {
+  it("CANDIDATE-U-RVMG-ADM-002: author ≠ admitter なら selfAdmission:false で記録する", () => {
     const { result, written } = mergeWith({ author: "alice", admitter: "bob" });
     expect(result.ok).toBe(true);
     expect(written).toMatchObject({ admitter: "bob", selfAdmission: false });
   });
 
-  it('U-RVMG-ADM-003: author / admitter を取得できなければ "unknown" で記録し merge は止めない', () => {
+  it('CANDIDATE-U-RVMG-ADM-003: author / admitter を取得できなければ "unknown" で記録し merge は止めない', () => {
     for (const admission of [undefined, { author: null, admitter: "bob" }]) {
       const { result, written } = mergeWith(admission);
       expect(result.ok).toBe(true);
@@ -61,7 +61,7 @@ describe("W3a: merge receipt の admitter と自己 admission の印 (Issue #247
   });
 
   // trace: UTV4-AC-066 (e) 自己 admission を印なしで記録しない。
-  it("U-RVMG-ADM-004: author = admitter で印が無ければ deny する (negative)", () => {
+  it("CANDIDATE-U-RVMG-ADM-004: author = admitter で印が無ければ deny する (negative)", () => {
     const identity = { author: "Unison-AI-Product", admitter: "unison-ai-product" };
     expect(
       checkSelfAdmissionMark(identity, { admitter: identity.admitter, selfAdmission: false }),
@@ -78,7 +78,7 @@ describe("W3a: merge receipt の admitter と自己 admission の印 (Issue #247
     ).toBeNull();
   });
 
-  it("U-RVMG-ADM-005: gh port は author と admitter を gh から読む (取得失敗は null)", () => {
+  it("CANDIDATE-U-RVMG-ADM-005: gh port は author と admitter を gh から読む (取得失敗は null)", () => {
     const calls: string[][] = [];
     const exec = ((_cmd: string, args: string[]) => {
       calls.push(args);
@@ -101,7 +101,7 @@ describe("W3a: merge receipt の admitter と自己 admission の印 (Issue #247
   });
 
   // UTV4-AC-067(b) (evidence tier の記録) はこのテストの対象外。merge 証跡に ReviewKind が束縛されていないため未カバー。
-  it("U-RVMG-ADM-006: 1 人運用では自己 admission の印が receipt に true で記録される", () => {
+  it("CANDIDATE-U-RVMG-ADM-006: 1 人運用では自己 admission の印が receipt に true で記録される", () => {
     const { written } = mergeWith({ author: "unison-ai-product", admitter: "unison-ai-product" });
     expect(written.selfAdmission).toBe(true);
   });
