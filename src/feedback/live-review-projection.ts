@@ -7,6 +7,7 @@ import type {
 
 type ClaudeReviewEnvelopeEntry = ClaudeReviewInboxEntry | ClaudeProviderReviewInboxEntry;
 
+import { MODEL_IDS } from "../team/model-policy.ts";
 import type {
   ReviewAttestation,
   ReviewAttestationRequest,
@@ -200,14 +201,16 @@ export function consumeLiveReview(input: {
       "blind-reviewer",
       "--task-file",
       memoryPath,
-      "--review-pr",
-      String(request.pr),
+      `--review-pr=${request.pr}`,
       "--review-head",
       request.exactHead,
       "--review-revision",
       request.reviewRevision,
       "--review-author-family",
       request.authorFamily,
+      // live の envelope は author model を持たない。blind-review の入口は author model を必須とするため、
+      // 最下位の floor 帯 model を仮定として渡す (tier の比較は実質無効。envelope への追加は別 Issue)。
+      `--review-author-model=${MODEL_IDS.codex.worker}`,
       "--review-memory-id",
       request.memoryId,
       "--execute",

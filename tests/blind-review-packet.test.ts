@@ -182,7 +182,7 @@ describe("blind review packet (CANDIDATE-U-BLPKT)", () => {
       ok: false,
       reasons: ["flag_without_findings"],
     });
-    expect(extractVerdict("VERDICT: PASS\nFINDING: f\nATTACK: x\n")).toEqual({
+    expect(extractVerdict("VERDICT: PASS\nFINDING[correctness]: f\nATTACK: x\n")).toEqual({
       ok: false,
       reasons: ["findings_on_pass"],
     });
