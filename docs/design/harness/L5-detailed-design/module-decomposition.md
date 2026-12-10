@@ -125,7 +125,7 @@ architecture.md §3 の 7 building block を実装単位のモジュール (関�
 > ADR-003 (adapter 境界) は if-detail (PLAN-L5-04) で扱う (採択済)。
 > **依存マップ drift 機能 (ADR-002 / IMP-032)**: 実 import グラフを生成し §4 の期待依存と照合、循環/逆依存/想定外 edge を fail-close。L7 で `knip`/`madge` 流用実装。
 
-## §8 carry → L6 機能設計 / L7 実装
+## §8 carry → L6 機能設計 / L7 単体テスト
 
 - 各 module 内部関数の **アルゴリズム / pseudocode** = L6 機能設計 (IEEE 1016 §5.7、IMP-019)
 - 公開関数の **DbC pre/post** = internal-processing (PLAN-L5-03、IMP-014)

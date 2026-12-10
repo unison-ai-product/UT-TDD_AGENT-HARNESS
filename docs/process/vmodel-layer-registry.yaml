@@ -17,7 +17,7 @@ left_arm_pairs:
   - { layer: L6, pairs: [L8] }
 retired_layers:
   - v31_layer: L11
-    name: 総合レビュー
+    name: 総合レビュー # v3.1 の層名
     split_into:
       - { layer: L1, review_gate: G1 }
       - { layer: L3, review_gate: G3 }
