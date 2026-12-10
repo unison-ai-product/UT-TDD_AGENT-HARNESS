@@ -241,6 +241,7 @@ function expectRejectedWithoutWrite(result: CliResult, reason: string): void {
 }
 
 describe("review request admission (issue #1600)", () => {
+  // trace: UTV4-AC-066 (d) 同 family の reviewer を deny する。
   it("U-RVADM-001: 族分離の拒否は request を残さない", () => {
     const result = runCli("claude", "claude", [
       ...base(true),
@@ -445,6 +446,7 @@ describe("review request admission (issue #1600)", () => {
     expect(decision.reason).toContain("pending_request_for_head");
   });
 
+  // trace: UTV4-AC-066 (d) 同 family の provider を deny する (二重防御)。
   it("U-RVADM-010: beginReviewAttempt は同族の provider を従来どおり拒否する (二重防御)", () => {
     const request = canonicalizeReviewRequest({
       memoryId: `review:${PR}:${HEAD}:r1`,

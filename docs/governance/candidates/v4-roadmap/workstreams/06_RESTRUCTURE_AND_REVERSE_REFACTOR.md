@@ -115,7 +115,7 @@
 | 5 | git 履歴・blame の連続性 (rename と内容変更の分離、exact-head review と 1 PR = 1 論点の整合) | §3.3 のとおり pure rename は成立しない。「rename + codemod の機械的書き換え」を 1 PR として review できるかが未定 | 新規 Issue が要る (契約は設計文書へ) | B → C |
 | 6 | consumer の旧構成 → 新構成の移行方式 (in-place か世代切り替えか)。updater (#481) が構成変更を扱うか未確認 | 2 本立てにする (§3.3)。#481 の対応範囲は**未確認** | #481 (既存) に範囲の確認を足す + 方式の契約は新規 Issue | B → C |
 | 7 | `.claude/settings.json`・`.codex/hooks.json`・`.github/workflows/` の path は設計保護 gate の外で、移動で黙って壊れる。hook を `ut-tdd.mjs` 経由へ切り替える担当が無い | RP `:228` は hook 切り替えを内部デプロイに置くが担当 Issue なし。`ut-tdd.mjs` は repo root に無く、あるのは `scripts/ut-tdd` と `scripts/ut-tdd.ps1` | 新規 Issue が要る (hook 切り替え = ③ 本体)。#961 の子にするか判断が要る | A |
-| 8 | 層番号の振り直しの影響範囲 (file 名、oracle ID、pair_artifact、test ID) と、旧番号の残存の測り方が未定 | `L7-unit-test-design` 94 回、`L8-integration` 49、`L12-acceptance` 36、`L14` 35、`L9-system` 32、`L10-ux` 24 (起草時の計測)。L8/L9 は意味が入れ替わる | 新規 Issue が要る (対応表の凍結、B5) | B |
+| 8 | 層番号の振り直しの影響範囲 (file 名、oracle ID、pair_artifact、test ID) と、旧番号の残存の測り方が未定 | `L7-unit-test-design` 94 回、`v3.1 の L8-integration` 49、`L12-acceptance` 36、`L14` 35、`v3.1 の L9-system` 32、`v3.1 の L10-ux` 24 (起草時の計測)。L8/L9 は意味が入れ替わる | 新規 Issue が要る (対応表の凍結、B5) | B |
 | 9 | ④ の rollback で、新構成で書いた記録 (receipt、設計文書の版) を旧構成へ戻す互換が未定義 | receipt の正本は `refs/ut-tdd/receipts/` (RP `:128`)。設計文書は層ディレクトリ名の違いで path が変わる | 新規 Issue が要る | C |
 | 10 | canary の連番と ②〜⑤ の版の対応表が無い | README の版のはしごは 0.3.0 以降の割当で、橋渡し版 (A) と ④-1 (C) の canary 番号が決まっていない | 新規 Issue が要る (README の改訂) | A |
 | 11 | ⑤ の入力 (どの module をどの順で)、出口、検証が無い | 親 Issue は半分ある (§3.4)。足りないのは束ねる順序と出口条件 | #1084 (既存) に順序と出口を足す。新規の親は立てない | D |
