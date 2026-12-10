@@ -15,9 +15,7 @@ issue: 2237
 
 状態: pair-freeze (2026-12-07、Issue #2237)。本改訂が非著者 family の review を通って `main` に merge された時点で、対の L7 と組で凍結する。凍結の対象は、本書の入力と出力、走査の母集合、file と出現の分類、解決表の形式と探し方、consumer の path を残す規則、書き換えの規則と報告、止める理由の閉じた一覧、exact head の作り方、独立した参照検査、実行の順序、関数契約 (§13) である。Issue #2235 (計測) と #2237 (codemod) の実装は本書に従い、契約に無い方式が要るときは実装を止めて本書の改訂へ戻る。本書を変えるときは、対の L7 と組で改訂し、非著者 family の review を通す。本書は実装済みの API を記述するものではない。§11 の事項のうち設計書保護 gate は本書で決めず (#913・#2344)、残りの 3 つ (Issue #2323) は 2026-12-08 の改訂で決めた。draft PR #2246 (`[spike]`) は本書の設計入力であり、本書の実装ではない。
 
-2026-12-10 の改訂 (Issue #2344・#2196、§5.1・§6・§8・§9・§10・§12 の判断 12・§13) は draft である。対の L7 の同日の改訂 (053〜067) と組で、非著者 family の review が PASS した後にだけ、凍結 (confirmed) に戻す。それまで、本改訂の §5.1 を実装 (#2344 の分類器) の入力にしない。§5.1 の `join_anchored` の起点の証明の追跡の規則の細部は 未確定 である (名前だけの証明は採らない)。
-
-2026-12-10 の改訂 (Issue #2238、§9・§13) も draft である。対の L7 071〜079 と組で、非著者 family の review が PASS した後にだけ confirmed に戻す。
+2026-12-10 の改訂 (Issue #2344・#2196、§5.1・§6・§8・§9・§10・§12 の判断 12・§13) は draft である。対の L7 の同日の改訂 (053〜067) と組で、非著者 family の review が PASS した後にだけ、凍結 (confirmed) に戻す。それまで、本改訂の §5.1 を実装 (#2344 の分類器) の入力にしない。§5.1 の `join_anchored` の起点の証明の追跡の規則の細部は 未確定 である (名前だけの証明は採らない)。 2026-12-10 の改訂 (Issue #2238、§9・§13) も draft である。対の L7 071〜079 と組で、非著者 family の review が PASS した後にだけ confirmed に戻す。
 
 ## 改訂履歴
 
@@ -212,13 +210,20 @@ issue: 2237
 - keep の列挙が完全かどうかは、列挙そのものでは証明できない (`artifactPrefix` は見つかった 1 例にすぎない)。完全性は §9 の独立検査 (consumer に届く path の一覧の比較) で確かめる。
 
 ## 8. 書き換えの規則と報告
-
 - 置き換えは `base_commit` の blob の bytes (§2.1 の有効 tree があるときは有効 tree の blob の bytes) に対して、1 回の走査で行う。置き換えた結果を再び走査しない。移動先の path が別の移動元の path を部分文字列に含んでも、二重に置き換わらない。
 - 1 つの位置に複数の移動元が当たるときは、最も長い移動元 (bytes の長さ) を使う。RP §4.1 規則 5 で移動の path は重ならないので、同じ長さで競合することはない。
 - 置き換えは一致した byte 範囲だけを変える。改行 (CRLF の `*.ps1` を含む)、BOM、末尾の改行の有無、それ以外の bytes を変えない。
 - 出力の並びは、file の path の bytes の昇順、その中で offset の昇順とする。報告に時刻・絶対 path・hostname を入れない。同じ 3 つの入力 (§2) からは、同じ bytes の報告と同じ tree が出る。
-- 報告 (JSON) は、入力 3 つの識別子 (`base_commit`、移動表の path と sha256、codemod の commit) と、§2.1 の有効 tree が与えられたときだけ `effective_tree` (有効 tree の oid。論理 base の `base_commit` と並べて記録し、gate の事後条件が束縛する。与えられないときは key を出さず、報告の bytes は従来と同じ) と、そこから導いた解決表の path と sha256 (§6。解決表が空なら空と記録する)、分類ごとの件数、§5.1 の契約分類ごとの件数と digest (`join_anchored` と `literal_anchored` は書き換えた件数、`join_anchored` の保留の件数、`suffix_stable` の `upper_bound` と `kept` と除外の内訳、`prose_bare` の件数、機械読みの md の集合 M の path の一覧と digest。各分類の出現の一覧 (`file`・`blob`・`offset`・`end`・`text`) を持つ。no-op の 2 分類 (`prose_bare`・`suffix_stable`) の一覧の entry は、成功のときだけ、exact head での座標 `head_file`・`head_blob`・`head_offset` と `class` も持つ (検査 6 が読む。書き換えの結果の座標で、分類の判定ではない。digest には含めない)。`path` から止めに移った件数 `path_demoted` を理由別に持つ (§5.1 の評価の順序))、未分類の件数と出現ごとの `pending_reason`、止めた理由と止めた出現の一覧、`tail_generic` と `excluded_*` の一覧、移動した file の数、書き換えた file の数、成功のときは exact head の tree の oid を持つ。commit の oid は持たない (§2)。#2235 の計測 script は同じ走査の結果を、書き換えずにこの形で出す (tree の oid は持たない)。
-
+- 報告は `ReferenceCodemodReport` の JSON object とし、以下のキーだけを許す。全件の list は UTF-8 path bytes・offset 順、count は非負 safe integer、digest は小文字 hex 64 桁の SHA-256 とする。`effective_tree` は有効 tree があるときだけ出し、`tree_oid` は exact head を作った成功 report にだけ出す。#2235 の計測 report は同じ schema で `tree_oid` を出さない。
+| key | JSON schema (表に無い key は不許可) |
+|---|---|
+| top level | 必須 string: `report_kind` (= `restructure-codemod`), `base_commit`, `move_table_path`, `move_table_sha256`, `codemod_commit`; optional oid string: `effective_tree` (有効 tree 時), `tree_oid` (成功時)。必須 `resolution_table:{status:"selected"\|"empty"\|"blocked",path:string,sha256:string,reason?:string}` (reason は blocked のみ)。 |
+| counts / occurrences | 必須 `counts` は §5 の全分類名を key とする非負 safe integer map (0 も省略不可)。`hits`,`tail_generic`,`excluded` は occurrence[]=`{file:string,blob:string,offset:int,end:int,replacement:string,kind:string,from:string,text:string,resolvedPath?:string}`; `excluded` は `excluded_*` のみ。`unclassified_count:int` と `unclassified: occurrence[]` (同じ source fields + `pending_reason:string`) も必須。 |
+| stops | 必須 `stop_reasons` は `{reason:stop_reason,occurrences:occurrence[],paths?:string[]}`[]、`stopped` は `{reason:stop_reason,hits?:occurrence[],paths?:string[]}`[]。`stop_reason` は直下の閉じた理由表の key。`paths` は repo-relative path[]、optional; `hits` も optional。 |
+| contract classes | 必須 `contract_classes` は 4 class key のみ。各 class は `{count:int,digest:sha256,occurrences:contract_occurrence[]}`。join 追加必須 `rewritten_count,pending_count`; literal `rewritten_count`; suffix `upper_bound,kept,excluded_counts` (keys=`out_of_scope_context`,`e1`,`e3`,`e5`,`basename_changed`; int 値); prose は追加 field なし。 |
+| contract occurrence | 必須 source fields `{file:string,blob:string,offset:int,end:int,text:string}`。`prose_bare`・`suffix_stable` の成功 report のみ追加必須 `{head_file:string,head_blob:string,head_offset:int,head_end:int,class:string}`; 他 class は HEAD fields 不許可。`class` は `prose_bare` または `suffix_stable` だけが有効で、違反は `no_op_class_invalid`。 |
+| other fields | 必須 `machine_read_md:{paths:string[],sha256:string}` (M は分類書 §1 の M1/M2、path bytes 順、各 UTF-8 path + LF を連結した bytes の SHA-256); `path_demoted` は §5.1 の理由名だけの int map; `moved_file_count:int`,`rewritten_file_count:int`。 |
+`join_anchored`・`literal_anchored` の digest は分類書 §1 の source tuple (`file`, `blob`, `offset`, `end`, `text`) を path bytes・offset 順に tab 区切り・末尾 LF で連結した bytes の SHA-256。no-op 2 分類は同節に従い各 tuple に `head_file`, `head_blob`, `head_offset`, `head_end` を加え、source path bytes・offset、次に HEAD path bytes・offset の順で連結する。HEAD 座標は digest に含める。`head_file` は移動表から導出し、`head_end = head_offset + UTF-8 byte length(text)`。no-op occurrence は T0 と exact head の一対一写像でなければならない。JSON object は必須 key 欠落・未知 key・誤型を許さず、検査 8 は `report_unreadable` で fail-close する。分類ごとの count と digest は、一覧から再計算した値と一致させる。
 **止める理由** (閉じた一覧。足すときは本書を改訂する)
 
 止める理由と、§5 の出現の分類は別の名前空間である。`ambiguous`・`tail_distinctive` は出現の分類であり、止める理由は `unresolved` 1 つで、その内訳を出現の分類で持つ。
@@ -254,7 +259,6 @@ issue: 2237
 - #2238 の手順 (PR #2322) の `codemod_stopped` は終了コード 3 に、`input_missing`・`table_invalid` は終了コード 2 に当たる。どちらも報告の止める理由をそのまま持ち込めばよく、本書の名前を読み替える表は要らない。
 
 ## 9. exact head の作り方と、独立した参照検査
-
 **exact head の作り方** (Windows と git filter の論点への答え)
 
 - codemod は working tree を使わずに、git の object だけで exact head を作る。一時的な index (`GIT_INDEX_FILE`) に `base_commit` の tree (§2.1 の有効 tree があるときはその tree) を読み込み、移動 (index の entry の path の付け替え) と書き換え (`git hash-object -w --no-filters` で作った blob への差し替え) を適用し、`write-tree` と `commit-tree` で commit を作る。
@@ -302,7 +306,6 @@ tree hash の一致 (#2238) は、codemod と同じ走査の規則で期待 tree
 **tree-hash 記録との境界**: 現行の L6 `restructure-tree-hash-verification.md` §8 とその対の L7 は、永続化する `independent_checks` を 1〜7 と定義している。本契約改訂はその record schema を変更しない。検査 8 の `fail` は必ず検査 6 の `fail` (`report_not_admitted`) にも伝播するため、現行記録でも失敗は表せる。検査 8 の独立 status を永続記録にも追加する変更は、別の対の改訂で決める。検査 8 が pass したことは、この API の戻り値で確認する。
 
 ## 10. 実行の順序
-
 1. 準備の commit: `segment_split` を 1 つの文字列にまとめるなど、挙動を変えない手作業の変更を、通常の PR で `main` に入れる (§6)。
 2. `base_commit` を決め、計測 (#2235) を実行し、止める出現の一覧を出す。
 3. 移動表と解決表を review して merge し、凍結する。計測 (#2235) の報告に契約分類 (§5.1) の件数と digest があるときは、review する非著者が no-op の 2 分類 (`prose_bare`・`suffix_stable`) の digest を再計算して照合し、層別に抜き取った出現を目視し、結果を review 証跡に残す。記録の無い review は PASS にならない。未分類の出現が 0 であることも、この review で確かめる。codemod の commit は、その解決表を tree に含む commit とする (§6)。
@@ -315,7 +318,6 @@ tree hash の一致 (#2238) は、codemod と同じ走査の規則で期待 tree
    - **`refactor_candidates` の旧 key の扱い**: 移動した file は新しい `candidate_key` で再検出され、新しい行は未決定の状態で始まる。旧 key の行は旧 path のまま残り、削除・prune は行わない (削除する実装は無く、本書も足さない)。旧 key の行は「失効した記録」として残す。決定の履歴 (`state`・`linked_plan_id`・`decided_at`) の新 key への引き継ぎは、codemod の範囲外とし、引き継ぎを行う場合は別の Issue で実装と pair-freeze を経る。切り替えの記録には、旧 path の `subject` を持つ行のうち未決定でない行の件数を、harness の読み取り経路で得られる範囲で残す (得られないときは「未計測」と書き、成功の定義には含めない)。
 
 ## 11. ④-1 の入口条件の扱い
-
 次の 4 つは、本書の凍結 (2026-12-07) の時点で決めず、工程 ④-1 の入口条件として残した事項である。このうち Issue #2323 の 3 つは、リハーサルの観測 (Issue #2323 のコメント、2026-12-07) を踏まえて本改訂で決めた。
 
 | 事項 | 決定 | 決めた場所 |
@@ -328,7 +330,6 @@ tree hash の一致 (#2238) は、codemod と同じ走査の規則で期待 tree
 ④-1 の切り替えの PR は、Issue #2323 と #913 が閉じるまで作らない (#913 の完了条件 2 を ④-1 の PR の受け入れ条件として持つ)。
 
 ## 12. 設計判断の記録
-
 advisor: `claude-fable-5-2` (design、2026-12-04、Issue #2237)。提示した案のうち 2 点が反証され (下の判断 3 と 6 に反映)、見落としの指摘 12 件を本書に取り込んだ。前提は HEAD `17c1be22b` で実測した。
 
 1. **書き換えの対象を root の allowlist で列挙せず、「除外の閉じたリスト」の補集合にする。** allowlist の案は、root の `CLAUDE.md`・`AGENTS.md`、`.claude/hooks/`、`.codex/`、`skills/`、`tsconfig.node.json` などの漏れを advisor に指摘された。allowlist と除外の両方を持つと、どちらにも入らない blob の扱いが別に要る。補集合にすると、分類は作りから全域になる。書き換えすぎの危険は、§7 の keep と §9 の検査 7 で抑える。
@@ -367,7 +368,6 @@ advisor: `claude-fable-5-2` (design、2026-12-04、Issue #2237)。提示した�
     - r1 の review (cross-family) の FLAG 2 件への対応 (control の決定): (1) no-op の残存は検査 6 の許可の分類に加え、報告の no-op の一覧の座標 (file・blob・offset・class) に一致するものだけを許可し、それ以外の旧 path は従来どおり拒否する。検査 6 は一覧を読むだけで分類器を再実行しない (別の独立した検査として blob を直接読む実装と、境界を最小にする)。(2) 安全条件 (停止条件) は `ambiguous` 等だけでなく全候補に、既存の `path` の前に適用する。停止条件 → 自動 → no-op → 解決表の順の 1 つの評価の順序にし、従来 `path` で自動に書き換えていた候補が停止条件に当たれば止まる。
 
 ## 13. 関数契約 (DbC)
-
 pre・post・invariant・oracle と、§8 の止める理由・終了コードは凍結した契約である。関数名と型名は、実装の PR が変えてよい (変えたときは、対応を PR の本文に書く)。本書は実装済みの API を記述しない。oracle は対の L7 の番号を示す。
 
 **独立検査の公開結果型** (contract candidate)
@@ -377,12 +377,12 @@ pre・post・invariant・oracle と、§8 の止める理由・終了コード�
 ```ts
 type IndependentCheckStatus = "pass" | "fail";
 type Check6FailureReason = "trusted_root_identity_mismatch" | "absolute_path_unresolved" | "unpermitted_old_path_occurrence" | "no_op_span_not_raw_path_occurrence" | "keep_source_head_lineage_mismatch" | "excluded_blob_lineage_mismatch" | "report_not_admitted";
-type Check8FailureReason = "report_data_invalid" | "report_input_identity_mismatch" | "contract_occurrence_count_mismatch" | "contract_occurrence_digest_mismatch" | "contract_source_span_mismatch" | "prose_bare_member_in_M" | "resolved_occurrence_in_contract_list" | "no_op_head_span_bytes_mismatch" | "no_op_head_file_mismatch" | "no_op_head_digest_mismatch" | "no_op_head_mapping_not_one_to_one" | "no_op_class_invalid";
+type Check8FailureReason = "report_unreadable" | "report_data_invalid" | "report_input_identity_mismatch" | "contract_occurrence_count_mismatch" | "contract_occurrence_digest_mismatch" | "contract_source_span_mismatch" | "prose_bare_member_in_M" | "resolved_occurrence_in_contract_list" | "no_op_head_span_bytes_mismatch" | "no_op_head_file_mismatch" | "no_op_head_digest_mismatch" | "no_op_head_mapping_not_one_to_one" | "no_op_class_invalid";
 interface Check6Result { status: IndependentCheckStatus; reasons: readonly Check6FailureReason[]; evidence: { head_commit: string; head_tree: string; trusted_root_sha256?: string }; }
 interface Check8Result { status: IndependentCheckStatus; reasons: readonly Check8FailureReason[]; } interface IndependentCheckResult { checks: Record<"1" | "2" | "3" | "4" | "5" | "7", IndependentCheckStatus> & { "6": Check6Result; "8": Check8Result }; }
 ```
 
-`reportData` の型は `unknown` とする。実行時の欠落、不正型、不正な JSON 値を検査 8 が `report_data_invalid` として返せるよう、これらを関数の事前条件から除外しない。値が有効なら §8 の report JSON object をそのまま渡し、別の report schema を導入しない。明示入力と §8 に存在する report 識別子が異なる場合は `report_input_identity_mismatch` とする。各検査は複数の failure reason を返してよく、重複は除く。理由の列挙順は本書 §9 の検査条件順、その中で blob path bytes・offset の昇順とする。
+`reportData` の型は `unknown` とする。§8 schema の必須 key 欠落・未知 key・型違反は `report_unreadable` (fail-close)。読み取り後の値の意味・内部整合性違反は `report_data_invalid`、識別子不一致は `report_input_identity_mismatch`。schema decode を先行し、decode 不能なら下流 reason を返さない。no-op `class` は文字列型で decode し、許可外の値なら `no_op_class_invalid` (schema error より後)。複数 reason は重複を除き、本節の検査条件順、その中で blob path bytes・offset 順に並べる。
 
 **入口と置き場** (凍結するのは境界だけで、file 名は実装の PR が決める)
 
