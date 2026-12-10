@@ -8,6 +8,7 @@ pair_artifact: docs/test-design/harness/L7-change-unit-impact-test-design.md
 related_l0: docs/governance/ut-tdd-agent-harness-concept_v3.1.md
 next_pair_freeze: L7
 issue: 2483
+owner: PM
 ---
 
 > 状態: confirmed (2026-12-10、Issue #2483)。PR の review PASS を凍結とし、PASS 無しでは merge しない。
