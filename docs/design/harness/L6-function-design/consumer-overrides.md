@@ -7,6 +7,7 @@ artifact_role: topic_consumer_overrides
 pair_artifact: docs/test-design/harness/L7-consumer-overrides-test-design.md
 related_l0: docs/governance/ut-tdd-agent-harness-concept_v3.1.md
 issue: 2484
+owner: PM
 ---
 
 > **L6 contract marker**: `loadConsumerOverrides(root: string, deps: OverrideDeps, baseline?: ControlBaseline) => OverrideLoadResult` (導入先の `.ut-tdd/overrides/` の file を読み、強める方向だけを許して有効値を導く。1 件でも弱める差し替えがあれば全体を拒否する)、`applyDistributedFiles(root, files, deps) => ApplyResult` (版上げで配布 file を書く。`.ut-tdd/overrides/` へは書かない)、`verifyDistributedFiles(root, expected, deps) => VerifyResult` (配った file の digest を照合する)、`ut-tdd overrides check [--root <dir>] [--json]` は unit-test-granularity contract である (未実装の目標契約。関数名は実装で変えてよいが契約の意味は変えない)。pre / post / invariant は §5 の DbC に置く。oracle は `docs/test-design/harness/L7-consumer-overrides-test-design.md` の `CANDIDATE-U-CONOVR-001`〜`018` が固定する (正式 ID への昇格は、src を含まない昇格 PR で行う)。

@@ -8,6 +8,7 @@ parent_doc: docs/design/harness/L6-function-design/label-control-hold-backflow.m
 status: confirmed
 updated: 2026-12-10
 issue: 2477
+owner: PM
 ---
 
 # label による merge の制御 (hold) と backflow の重複検査 テスト設計 (issue #2477、UTV4-AC-049 (b) / AC-060 / AC-046 (c))
