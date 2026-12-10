@@ -109,7 +109,10 @@ describe("live review reviewer selection (CANDIDATE-U-BLPKT-010..015)", () => {
 
   it("CANDIDATE-U-BLPKT-014: 複数 model の最上位の rank を返し、未知を含めば undefined", () => {
     expect(highestRankModel([luna, sol])).toBe(sol);
+    expect(highestRankModel([sol, luna])).toBe(sol);
     expect(highestRankModel([opus, fable])).toBe(fable);
+    expect(highestRankModel([fable, opus])).toBe(fable);
+    expect(highestRankModel(["unknown-model", sol])).toBeUndefined();
     expect(highestRankModel([luna, "unknown-model"])).toBeUndefined();
     expect(highestRankModel([])).toBeUndefined();
   });

@@ -404,6 +404,7 @@ function runtimeCommand(
                 exactHead: reviewHead,
                 reviewRevision,
                 authorFamily,
+                authorModel: opts.reviewAuthorModel,
                 requestedAt: startedAt,
               })
             : undefined;

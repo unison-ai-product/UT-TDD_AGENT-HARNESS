@@ -114,9 +114,9 @@ export function reviewRequestDigest(request: ReviewAttestationRequest): string {
   return reviewIdentityDigest(request);
 }
 
-export function canonicalizeReviewRequest(
-  request: ReviewAttestationRequest,
-): ReviewAttestationRequest {
+export function canonicalizeReviewRequest<T extends ReviewAttestationRequest>(
+  request: T,
+): T & ReviewAttestationRequest {
   const revision = request.reviewRevision.startsWith("rv1-")
     ? request.reviewRevision
     : canonicalReviewRevision(request);

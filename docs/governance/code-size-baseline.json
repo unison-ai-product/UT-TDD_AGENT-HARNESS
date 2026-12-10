@@ -1,6 +1,6 @@
 {
   "src/cli.ts": { "lines": 3818, "functionExcess": 92 },
-  "src/cli/delegation.ts": { "lines": 542, "functionExcess": 205 },
+  "src/cli/delegation.ts": { "lines": 553, "functionExcess": 201 },
   "src/cli/distribution.ts": { "lines": 1129, "functionExcess": 332 },
   "src/cli/review-live.ts": { "lines": null, "functionExcess": 16 },
   "src/disposition/adapters/tracked-vmodel-loader.ts": { "lines": null, "functionExcess": 9 },

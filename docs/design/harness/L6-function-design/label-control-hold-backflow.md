@@ -9,6 +9,7 @@ related_l0: docs/governance/ut-tdd-agent-harness-concept_v3.1.md
 next_pair_freeze: L7
 created: 2026-12-10
 issue: 2477
+owner: PM
 ---
 
 > **L6 contract marker**: `extractIssueRefs(body: string) => number[]`、`evaluateHold(facts: HoldFacts) => HoldDecision`、`lintIssueForm(form: unknown, rule: FormRule) => FormFinding[]`、`normalizeDesignPath(raw: string) => string | null`、`findBackflowDuplicates(issues: IssueSnapshot[]) => BackflowDuplicate[]` は unit-test-granularity contract である (未実装の目標契約。実装は本書の凍結後)。置き場は `src/feedback/merge-hold.ts` (純粋関数)、`src/feedback/merge-hold-github.ts` (`gh` の取得)、`src/github/issue-form-lint.ts` (純粋関数)、`src/github/backflow-duplicates.ts` (純粋関数) である。oracle は `docs/test-design/harness/L7-label-control-hold-backflow-test-design.md` の候補 ID `CANDIDATE-U-LBLCTL-001`〜 が固定する。
