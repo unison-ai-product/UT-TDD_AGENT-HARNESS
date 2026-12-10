@@ -5,11 +5,11 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { runDesignProtectionCommand } from "../src/github/design-protection.ts";
 import { SystemGitCommandPort } from "../src/github/git-diff.ts";
+import { loadGate } from "./support/design-protection-restructure-gate.ts";
 import {
   fixturePinFrom,
   makeMoveFixture,
-} from "./support/design-protection-restructure-fixture.ts";
-import { loadGate } from "./support/design-protection-restructure-gate.ts";
+} from "./support/design-protection-restructure-move-fixture.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
 const git = (cwd: string, ...args: string[]) =>

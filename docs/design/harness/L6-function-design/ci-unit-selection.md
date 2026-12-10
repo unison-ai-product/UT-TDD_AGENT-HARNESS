@@ -8,10 +8,10 @@ pair_artifact: docs/test-design/harness/L7-ci-unit-selection-test-design.md
 parent_doc: docs/design/harness/L5-detailed-design/internal-processing.md
 issue: 2072
 created: 2026-11-30
-updated: 2026-12-07
+updated: 2026-12-10
 ---
 
-> **L6 contract marker**: 本書は、`docs/design/harness/L6-function-design/ci-job-split.md` (#1981、6 単位への job 分割と集約) の続きとして、UTV4-FR-064 / 受入 UTV4-AC-077 の残りの条件 (影響導出、全回帰との一致、単位の全実行、結果の受け入れ) と、軽量単位の失敗で重い単位を止める規則を定める。足す関数は 2 つで、`deriveUnitSelection` (影響導出、§11) と `admitUnitRun` (単位の結果の受け入れ、§13) である。どちらも純関数であり、入出力は §11・§13 が定める。選択は shadow mode (選択案を計算して記録するだけで、実行する単位は常に全単位) であり、実際に単位を省く有効化は後の版である (§14)。Issue #2321 の design lane の詳細契約と oracle `CANDIDATE-U-CISPLIT-025`〜`030` は、対になる `docs/design/harness/L6-function-design/ci-unit-selection-design-lane.md` と `docs/test-design/harness/L7-ci-unit-selection-design-lane-test-design.md` に分ける。既存の oracle `CANDIDATE-U-CISPLIT-013`〜`024` は `docs/test-design/harness/L7-ci-unit-selection-test-design.md` が持つ。新しい管理機構は足さない (ADR-001 決定 4)。
+> **L6 contract marker**: 本書は、`docs/design/harness/L6-function-design/ci-job-split.md` (#1981、6 単位への job 分割と集約) の続きとして、UTV4-FR-064 / 受入 UTV4-AC-077 の残りの条件 (影響導出、全回帰との一致、単位の全実行、結果の受け入れ) と、軽量単位の失敗で重い単位を止める規則を定める。足す関数は 2 つで、`deriveUnitSelection` (影響導出、§11) と `admitUnitRun` (単位の結果の受け入れ、§13) である。どちらも純関数であり、入出力は §11・§13 が定める。失敗したジョブだけを再実行した attempt で、再実行しなかった単位の証跡をどの attempt から読むかは、§13 の純関数 `resolveUnitAttempts` が定める (#2524、oracle `CANDIDATE-U-CISPLIT-032`・`033`)。選択は shadow mode (選択案を計算して記録するだけで、実行する単位は常に全単位) であり、実際に単位を省く有効化は後の版である (§14)。Issue #2321 の design lane の詳細契約と oracle `CANDIDATE-U-CISPLIT-025`〜`030` は、対になる `docs/design/harness/L6-function-design/ci-unit-selection-design-lane.md` と `docs/test-design/harness/L7-ci-unit-selection-design-lane-test-design.md` に分ける。既存の oracle `CANDIDATE-U-CISPLIT-013`〜`024` は `docs/test-design/harness/L7-ci-unit-selection-test-design.md` が持つ。新しい管理機構は足さない (ADR-001 決定 4)。
 
 # harness-check の単位の選択実行と全単位の受け入れ - 機能設計 (Issue #2072)
 
@@ -30,7 +30,7 @@ updated: 2026-12-07
 | (e) | 一致が示された後、文書だけの変更で、関係しない単位が回る | 回らない | §11.5 | `CANDIDATE-U-CISPLIT-018` |
 | (f) | 単位を選べない変更が、一部の単位だけで merge できる | 全単位を要求する | §5 (既存) | `U-CISPLIT-006` |
 | (g) | main への merge 後、またはリリースの前に、一部の単位だけを回す | 全単位が回る。一部だけなら deny する | §10、§13 | `CANDIDATE-U-CISPLIT-019` |
-| (h) | 別 HEAD の単位結果で merge 判定をする | deny する | §13 | `CANDIDATE-U-CISPLIT-020` |
+| (h) | 別 HEAD の単位結果で merge 判定をする | deny する。失敗したジョブだけの再実行では、同じ run・同じ HEAD の、証明できた最新の成功 attempt だけを受け入れる (#2524) | §13 | `CANDIDATE-U-CISPLIT-020`、`032`、`033` |
 | (i) | 単位に分けた後のテストの件数が、分ける前より少ない | fail-close する | §13 | `CANDIDATE-U-CISPLIT-021` |
 | (j) | 一致が示され、単位を選べる PR で、影響ありと導いた単位を回さずに merge しようとする | merge gate が deny する | §13 | `CANDIDATE-U-CISPLIT-022` |
 
@@ -176,7 +176,7 @@ AtRunRecord = { head_sha, run_id, run_attempt,
 
 - CI 内の AT は、その AT の対応の各参照について、対応する case が 1 件以上、状態 `passed` か `failed` で報告に現れたとき実行したとする。`skipped`・`pending`・`todo` は実行していない (`it.skip`・`skipIf`・`todo` の case を持つファイルが報告に現れるだけでは足りない)。`failed` は実行したとして数え、失敗は §5 の単位の結果が受ける。
 - 報告は、Linux の全回帰と Windows の 3 shard の和で読む。Windows だけが担当する case (Linux で skip されるもの) も、Windows の報告で実行と数える。どちらの報告でも実行されていなければ未実行である。
-- 報告の `head_sha`・`run_id`・`run_attempt` は `expect` に一致しなければならない。一致しない報告は読まない (§13 の `unit_head_mismatch` と同じ束縛)。報告が無い・読めない場合は、`executed_ats` を空として扱い、`expected_ats` の全件が `acceptance_not_run` の affected になる (fail-close)。
+- 報告の `head_sha`・`run_id` は `expect` に一致し、`run_attempt` は §13 の `resolveUnitAttempts` がその単位について証明した attempt に一致しなければならない。一致しない報告は読まない (§13 の `unit_head_mismatch` と同じ束縛)。報告が無い・読めない場合は、`executed_ats` を空として扱い、`expected_ats` の全件が `acceptance_not_run` の affected になる (fail-close)。
 
 **実 workflow の目的 (実測、2026-12-04)**: `harness-check.yml` の trigger は `push` (`main`) と `pull_request` だけで、`purposeOf(eventName)` は `pull_request` を `pr`、それ以外を `main-push` にする。`release` と `stable-promotion` は harness-check では生じない。この 2 つの照合は、公開・昇格の手順が、exact HEAD の harness-check の run の `AtRunRecord` と CI 外の AT の証跡を入力にして呼ぶ。手順への組み込みは本書の範囲外とし、#2259 (#2072 の子、後の版) が行う。それまで、AC-077 (d) の実 CI での成立は `main-push` の CI 内の AT までであり、昇格時の全 AT は純関数の fixture (`CANDIDATE-U-CISPLIT-017`) までである。
 
@@ -186,7 +186,7 @@ AtRunRecord = { head_sha, run_id, run_attempt,
 - 定数が真の後 (供給後) は、`main-push` で `expected_ats` を常に HEAD から作り、空の配列で照合を飛ばす経路を残さない。`at_check: "not_supplied"` を出す経路が残っていれば赤になる (`CANDIDATE-U-CISPLIT-024`)。
 - 順序: (1) 本改訂 (#2249)。(2) L12 の是正 (#2150、#2149。対応の無い AT を 0 件にするか、宣言した CI 外へ書き直す)。(3) Red。(4) Green で定数を真にする。定数を真にする Green は、実 main で対応の無い AT が 0 件であることを条件にし、満たさなければ切り替えずに是正を先にする。暫定の期限は #2179 に束縛する。
 
-**未決事項 (後の Issue で決める)**: `release` と `stable-promotion` が読む `main-push` の `AtRunRecord` の保存先 (artifact は保持期限で消える) と、CI 外の AT の証跡を何に束縛するか (exact HEAD か、公開した版か) は #2259 が決める。失敗した job だけを再実行した attempt (`run_attempt` が 2 以上で、全回帰の単位が再実行されない) で、どの attempt の報告を読むかは、#2240 の報告の受け渡しの規則と合わせて Green の前に決める。決まるまでは、同じ attempt の報告が無い場合を上の fail-close に従って deny とする。
+**未決事項 (後の Issue で決める)**: `release` と `stable-promotion` が読む `main-push` の `AtRunRecord` の保存先 (artifact は保持期限で消える) と、CI 外の AT の証跡を何に束縛するか (exact HEAD か、公開した版か) は #2259 が決める。失敗した job だけを再実行した attempt (`run_attempt` が 2 以上で、全回帰の単位が再実行されない) で、どの attempt の報告を読むかは、§13 の「失敗したジョブだけの再実行」(#2524) が定める。
 
 ### 11.5 文書だけの変更 (一致が示された後)
 
@@ -246,7 +246,8 @@ run = { head_sha, run_id, run_attempt, plan_commit, plan_tree, expected_digest, 
 expect = { head_sha, run_id, run_attempt, plan_commit, plan_tree, expected_digest,
                                            // 現在の run / attempt / immutable plan と結果を照合する
            expected: { unit, env, lane, files: { path, cases }[] }[],  // 単位・環境・lane ごとの、分割前から決まっている期待
-           expected_ats: string[] }                                    // 目的ごとの期待 AT (§11.4)
+           expected_ats: string[],                                     // 目的ごとの期待 AT (§11.4)
+           source_attempts: { unit, attempt }[] | null }               // resolveUnitAttempts が証明した単位ごとの attempt (#2524)。null は全単位が現 attempt
 ```
 
 集約 job (§5) の step が呼ぶ。`ok: false` のときは、集約 job を失敗させる。集約 `harness-check` は必須 check なので、merge gate (`ut-tdd pr merge`、`docs/design/harness/L6-function-design/merge-gate-check-run-selection.md`) は、この結果を既存の経路で受けて deny する。merge gate に新しい判定を足さない。
@@ -255,7 +256,8 @@ expect = { head_sha, run_id, run_attempt, plan_commit, plan_tree, expected_diges
 
 | reason | 条件 | AC-077 |
 |---|---|---|
-| `unit_head_mismatch` | 次のどれかを満たす。`run.head_sha`・`run.run_id`・`run.run_attempt`・`plan_commit`・`plan_tree`・`expected_digest` が `expect` と違う。いずれかの単位の結果の `head_sha`・`run_id`・`run_attempt` が `expect` と違う (別 HEAD・別 run・別 attempt の結果を混ぜた。全 6 単位がそろって旧 attempt のものである場合を含む)。単位の結果どうしが違う | (h) |
+| `unit_head_mismatch` | 次のどれかを満たす。`run.head_sha`・`run.run_id`・`run.run_attempt`・`plan_commit`・`plan_tree`・`expected_digest` が `expect` と違う。いずれかの単位の結果の `head_sha`・`run_id` が `expect` と違う。いずれかの単位の結果の `run_attempt` が、`expect.source_attempts` のその単位の attempt (`source_attempts` が `null` なら `expect.run_attempt`) と違う (別 HEAD・別 run・証明されていない attempt の結果を混ぜた。`source_attempts` が `null` で、全 6 単位がそろって旧 attempt のものである場合を含む)。単位の結果どうしの `head_sha`・`run_id` が違う | (h) |
+| `attempt_source_unproven` | `resolveUnitAttempts` (下記) が、ある単位について、受け入れてよい attempt を証明できなかった。または `expect.source_attempts` が、全 6 単位を 1 件ずつ持たない・`1` 以上 `expect.run_attempt` 以下の整数でない attempt を持つ | (h) |
 | `partial_units_on_full_required` | `event` が `pull_request` 以外、または `purpose` が `main-push` / `release` / `stable-promotion` で、`applied_units` が全 6 単位でない | (g) |
 | `omitted_without_equivalence` | `applied_units` が全 6 単位でないのに、`equivalence` が無効 (§12.2) | (c) |
 | `affected_unit_not_run` | `proposed_units` に入っている単位の `result` が `skipped` か欠落している (影響ありと導いたのに回していない)。`failure` と `cancelled` は §5 が受ける | (j) |
@@ -277,6 +279,21 @@ expect = { head_sha, run_id, run_attempt, plan_commit, plan_tree, expected_diges
 `lane = design` の期待集合は、対文書 `ci-unit-selection-design-lane.md` の denominator 契約に従う。
 
   doc lane の正常な run は、`harness-check-static` に `test:doc-lane` の記録があり、回帰の組が空であるので、通る。回帰の組に `test:doc-lane` の実行を要求しない (検査の重複と配置違反になる)。full lane で期待が空でない組の記録が欠けたら `denominator_shrunk` になり、期待が空の組で何かが実行されていても、このゲートの拒否の対象にしない (件数の不足だけを見る)。
+
+**失敗したジョブだけの再実行 (partial rerun) と attempt の解決** (2026-12-10 改訂、#2524)。改訂前は、集約が現 attempt (`GITHUB_RUN_ATTEMPT`) の名前の報告だけを読んだ。このため、失敗したジョブだけを再実行した attempt では、再実行しなかった単位の報告が欠けたとして `denominator_shrunk` になり、全ジョブの再実行 (約 69 分) が要った。
+
+実測 (設計の入力、2026-12-10、run `48491821507` = #2496 の `fd625baa`): attempt 1 で `harness-check-windows (2/3)` だけが失敗し、attempt 2 で失敗したジョブだけを再実行した。(1) 集約 job の `actions/download-artifact@v4` (`run-id` は現 run) は、attempt 2 の中で 15 件の artifact を見つけ、`unit-report-harness-check-linux-attempt-1`、`unit-report-harness-check-windows-{0,1,2}-attempt-1`、`unit-report-harness-check-windows-1-attempt-2` を download した。同じ run の前の attempt の artifact は、API も新しい token 権限も使わずに読める。(2) `--admit` は名前の attempt が現 attempt でない報告を捨てた (`src/github/ci-unit-selection-run.ts` の `readUnitReports`) ため、Linux と Windows の報告が欠けて `denominator_shrunk` になった。(3) jobs API (`/runs/{id}/attempts/2/jobs`) では、再実行しなかったジョブも attempt 2 の行として `success` で現れ、開始時刻は attempt 1 のままである。`needs.<job>.result` は、そのジョブが最後に実行された attempt の結論を引き継ぐが、どの attempt かは示さない。(4) 報告の upload は `if: always()` なので、報告があることは成功を示さない (attempt 1 の失敗した shard の報告も残っていた)。jobs API で attempt ごとの結論を読む方式は、workflow が `permissions: contents: read` だけなので `actions: read` の追加 (権限変更) を要する。本改訂は権限を足さず、次の完了印と `needs` で証明する。
+
+- **完了印**: 6 単位の各ジョブ (Windows は shard ごと) は、ジョブの最後の step で、完了印の artifact `unit-done-<unit>[-<job-index>]-attempt-<N>` を upload する。この step は `if` を持たず (前の step がすべて成功したときだけ走る)、`if-no-files-found: error` とする。中身は `{ head_sha, run_id, run_attempt, unit, job_index, lane, report_digest }` で、`report_digest` は同じジョブが upload した報告のバイト列の sha256 (報告を作らない単位・lane では `null`) である。完了印は、その attempt でそのジョブが全 step を成功で終えたことの証跡になる。
+- **`resolveUnitAttempts(artifacts, current)`** (純関数): `current = { head_sha, run_id, run_attempt, lane }`、`artifacts` は download した `unit-report-*`・`unit-done-*`・`unit-expected-*` の名前と中身の一覧である。出力は、枠 (単位と job index の組。6 単位と Windows の 3 shard から成る固定の集合で、artifact の有無からは作らない) ごとの `{ attempt, report }` か、deny (`attempt_source_unproven`、または別 run・別 HEAD の `unit_head_mismatch`) である。規則は次のとおり。
+  1. 名前の attempt は、先頭が 0 でない 10 進の整数で、`1` 以上 `current.run_attempt` 以下でなければならない。これらの接頭辞を持つのに解釈できない名前、範囲外の attempt、固定の集合に無い枠の名前は、読み飛ばさず deny する。attempt は数で比べる (`attempt-10` は `attempt-9` より新しい。辞書順・列挙順・最初に見つかった 1 件では選ばない)。
+  2. 完了印の中身の `run_id`・`head_sha` が `current` と違えば `unit_head_mismatch`、`run_attempt`・`unit`・`job_index` が名前と違うか、`lane` が `current.lane` と違えば `attempt_source_unproven` で deny する。
+  3. 枠ごとに、完了印のある最大の attempt を `s` とする。完了印が 1 件も無い枠は deny する。
+  4. 新しい失敗を古い成功で隠さない: その枠の報告か期待の artifact が `s` より新しい attempt に 1 件でもあれば (より新しい attempt でジョブが走り、成功で終わらなかった)、deny する。加えて、§5 の判定 (`needs` の結果が `success`) を外さない。`needs` は各ジョブの最新の結論を持つので、最後の実行が失敗したジョブは、古い attempt の完了印があっても §5 で落ちる。
+  5. 読む報告は attempt `s` のものだけである。その sha256 が完了印の `report_digest` と一致しなければ deny する (`report_digest` が `null` の枠に報告があっても deny)。attempt をまたいで報告を足し合わせない。list mode の期待 (`unit-expected-<unit>-attempt-<N>`) も、同じ枠の attempt `s` のものだけを読む。
+  6. `expect.source_attempts` の単位の attempt は、その単位の枠の `s` の最大値とする (Windows は 3 shard の最大)。`run.results` の `run_attempt` も同じ値にする。現 attempt が 1 のときは、全単位の `s` が 1 であり、改訂前と同じ判定になる。
+- 全ジョブの再実行 (`gh run rerun <id>`) と新しい HEAD の push は、従来どおり使える。別 run の証跡は、同じ HEAD でも受け入れない (download は現 run だけを対象にし、完了印の `run_id` も照合する)。
+- 範囲: 集約の他の 2 つの照合 (`scripts/node-generation-ci-aggregate.mjs` と `scripts/windows-ci-shard-aggregate.mjs`) も現 attempt に束縛しており、上の run の attempt 2 は、まず Node generation の照合が `attempt_binding_mismatch` で落ちた。この 2 つは本書の契約ではない (Node generation と Windows shard の L6 が持つ)。失敗したジョブだけの再実行が通るには、同じ規則をこの 2 つにも入れる必要がある。それまで、control の運用 (`--failed` を使わない) は外さない。
 
 **期待の件数の取得と、実行した件数の数え方** (2026-12-04 改訂、#2250)。改訂前は、期待を「HEAD の全テスト (`vitest list`)」とだけ書き、取得の方式を定めていなかった。集約 job は `npm ci` を持たず、`tests/global-setup.ts` は snapshot runner (`scripts/run-vitest-snapshot.ts`) を通さない vitest を拒否し、runner は `vitest run` しか起動しない。そのため、暫定の実装 (#2240) は各ファイルの下限を 1 件にしており、ファイルの中の件数の減少 (`-t` による絞り込みなど) を検出できず、環境に依って全件が skip になるファイルを誤って deny していた。
 
