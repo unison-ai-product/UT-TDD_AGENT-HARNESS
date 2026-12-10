@@ -341,6 +341,13 @@ describe("review verdict contract (U-RVCON)", () => {
     );
   });
 
+  it("U-RVCON-025: 空本文でも型の無い・未知型の FINDING は finding_type_invalid で fail-close する", () => {
+    expect(extractVerdict("VERDICT: PASS\nFINDING:   ")).toEqual(failure("finding_type_invalid"));
+    expect(extractVerdict("VERDICT: PASS\nFINDING[unknown]:   ")).toEqual(
+      failure("finding_type_invalid"),
+    );
+  });
+
   it("U-RVCON-024: 契約が型付き書式を指示し、型無し FINDING を指示しない", () => {
     expect(REVIEW_OUTPUT_CONTRACT).toContain("FINDING[correctness]:");
     expect(REVIEW_OUTPUT_CONTRACT).toContain("FINDING[preference]:");
