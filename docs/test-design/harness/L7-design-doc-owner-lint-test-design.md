@@ -26,7 +26,7 @@ owner: PM
 
 ## 3. fixtures
 
-メモリ上の `{ path, text }` の配列で作る使い捨ての入力 (015、016 だけが実 file を読む)。`down-ok` は `docs/design/harness/L6-function-design/a.md` (`owner: PO` を持つ) 1 件、`config` は `grandfathered = []`、`previous_grandfathered = null` である。各 oracle は `down-ok` に 1 つだけ変更を加える。
+メモリ上の `{ path, text }` の配列で作る使い捨ての入力 (015、016 だけが実 file を読む)。`down-ok` は `docs/design/harness/L6-function-design/a.md` (`owner: PO` を持つ) 1 件、`config` は `grandfathered = []`、`previous_grandfathered = null`、`base_tree_docs = [a.md の path]` である。各 oracle は `down-ok` に 1 つだけ変更を加える。
 
 ## 4. 候補の oracle
 
@@ -50,7 +50,7 @@ owner: PM
 | `CANDIDATE-U-DOWN-016` | 実 repo の対象 file 全部に `checkDesignDocOwners` を実行し、doctor の full group の定義を調べる | finding なし。`design-doc-owner` が full group に 1 件登録されている。同じ入力の再実行で出力は同一 | check を登録しない / 実 repo の既存文書で main を赤にする |
 | `CANDIDATE-U-DOWN-017` | `owner: PO + TL`、`owner: PO & TL`、`owner: PO and TL`、`owner: Brand` | 前の 3 つは count 2、最後は count 1 (`and` は語の一部では区切りにならない) | `+`・`&`・` and ` を区切りに見ない / 語中の and で割る |
 | `CANDIDATE-U-DOWN-018` | `owner: PM (Opus / Sonnet)`、`owner: PM（Opus、Sonnet）`、`owner: PM (Opus) / TL` | 1、1、2 | 丸括弧の中の区切りで割る / 全角の括弧を見ない / 括弧の外の区切りを落とす |
-| `CANDIDATE-U-DOWN-019` | owner が無い新規文書 `n.md` を `grandfathered` に足し、`previous_grandfathered` に `n.md` が無い。別に、(a) 比較元が null (導入)、(b) 一覧から path を除く、(c) 比較元と同じ一覧 | `n.md` は `down.baseline_grew` で `ok: false`。(a) は `grew` を出さない。(b)(c) も出さない | 一覧への追加で owner 必須を迂回できる / 縮小まで拒否する / 比較元が null でも常に拒否して導入できない |
+| `CANDIDATE-U-DOWN-019` | owner が無い新規文書 `n.md` を `grandfathered` に足す。(a) `previous_grandfathered` に `n.md` が無い (比較元あり)。(b) 導入 PR: `previous_grandfathered = null` で `base_tree_docs` に `n.md` が無い。(c) 導入 PR で `base_tree_docs = null` (tree を読めない)。別に、(d) 導入 PR で `base_tree_docs` に `n.md` がある、(e) 一覧から path を除く、(f) 比較元と同じ一覧 | (a)(b)(c) は `n.md` が `down.baseline_grew` で `ok: false`。(d)(e)(f) は `grew` を出さない。doctor は (b) を `violation: down.baseline_grew`、tree を読めなければ `previous baseline could not be read` にする | 一覧への追加で owner 必須を迂回できる (導入 PR を含む) / 縮小まで拒否する / 導入 PR で既存文書の猶予ができない / tree を読めないのに通す |
 
 ## 5. 範囲と実行
 

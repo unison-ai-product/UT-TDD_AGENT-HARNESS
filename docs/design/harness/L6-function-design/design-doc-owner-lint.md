@@ -37,10 +37,10 @@ AC-040 (a) は L0〜L4 を含む設計文書で owner が 0 名・2 名のもの
 | --- | --- |
 | 対象 | `docs/design/**/*.md` と `docs/test-design/**/*.md` の全文書 (L0〜L14 のどの層も除外しない) |
 | 猶予 (`grandfathered`) | `owner:` が無い導入時点の既存文書の path 一覧 (`docs/governance/design-doc-owner-baseline.json`)。猶予の文書は `down.owner_missing` だけを出さない。L0〜L4 の既存文書もここで受け、切り替えの後に付与が済んだら一覧から外す |
-| 比較元 (`previous_grandfathered`) | 一覧の merge-base (`git merge-base HEAD origin/main`) 時点の内容。一覧の file が merge-base に無い (導入 PR) ときだけ null で、その場合は現在の一覧を導入時点の固定集合として受ける |
+| 比較元 (`previous_grandfathered`) | 一覧の merge-base (`git merge-base HEAD origin/main`) 時点の内容。一覧の file が merge-base に無い (導入 PR) ときは null で、代わりに merge-base の tree にある設計文書の path の集合 (`base_tree_docs`) を比較元にする |
 
-- 猶予は縮小のみ許す。比較元が null でないとき、現在の一覧に有って比較元に無い path は `down.baseline_grew` を出して fail する (新規の owner 無し文書を、その path を一覧へ足して通すことを拒否する)。一覧から path を除くことは常に許す。
-- 比較元を読めない (git が失敗する、`origin/main` が解決できない、比較元の JSON が壊れている) ときは fail-close し、doctor は `violation: previous baseline could not be read` を返す。
+- 猶予は縮小のみ許す。現在の一覧に有って比較元 (`previous_grandfathered`。null のときは `base_tree_docs`) に無い path は `down.baseline_grew` を出して fail する (新規の owner 無し文書を、その path を一覧へ足して通すことを拒否する。導入 PR でも、merge-base の tree に既に有る文書だけが猶予の対象で、その PR が新規に足した文書は owner 必須)。一覧から path を除くことは常に許す。
+- 比較元を読めない (git が失敗する、`origin/main` が解決できない、比較元の JSON が壊れている、merge-base の tree を列挙できない) ときは fail-close し、doctor は `violation: previous baseline could not be read` を返す。
 - 一覧の文書が `owner:` を持つようになったら、一覧から外す必要があり、残っていれば `down.baseline_stale` を出す (advisory ではなく fail)。
 - `owner_multiple` と `frontmatter_unreadable` は猶予の文書でも常に fail する (猶予は「無い」だけを許す)。L0〜L4 の文書も同じである。
 - 一覧に無い owner 無しの文書は、層によらず `down.owner_missing` で fail する。導入 PR は一覧を同時に作る。
@@ -50,7 +50,7 @@ AC-040 (a) は L0〜L4 を含む設計文書で owner が 0 名・2 名のもの
 | 関数 | シグネチャ | 事前条件 | 事後条件 | 不変条件 | oracle |
 | --- | --- | --- | --- | --- | --- |
 | `countOwners` | `countOwners(text) => { count, unreadable }` | `text` は 1 文書の全文 | §2 の規則で名の数を返す。frontmatter が無ければ count 0、YAML が壊れていれば `unreadable: true` | 本文の `owner` を数えない | 001〜008 |
-| `checkDesignDocOwners` | `checkDesignDocOwners({ docs, config }) => { ok, findings }` | `docs` は対象 path の全文、`config` は §3 の設定 (`grandfathered` と `previous_grandfathered`) | §3 の規則で finding を返す。`findings` は path と code の辞書順。`ok` は finding が空のときだけ true | 入力を書き換えない。全層の文書を数え、比較元との差を検査する | 009〜014、017〜019 |
+| `checkDesignDocOwners` | `checkDesignDocOwners({ docs, config }) => { ok, findings }` | `docs` は対象 path の全文、`config` は §3 の設定 (`grandfathered`、`previous_grandfathered`、`base_tree_docs`) | §3 の規則で finding を返す。`findings` は path と code の辞書順。`ok` は finding が空のときだけ true | 入力を書き換えない。全層の文書を数え、比較元との差を検査する | 009〜014、017〜019 |
 | doctor `design-doc-owner` | `checkDesignDocOwnerRepo(repoRoot) => { messages, ok }` | repo root | 実 repo の対象 file と猶予の一覧を読み、finding ごとに `design-doc-owner - violation:` を返す。一覧と比較元が読めなければ `violation: baseline could not be read` / `violation: previous baseline could not be read` で fail | 読めないのに pass しない (silent green)。doctor の full group に登録する | 015、016、019 |
 
 finding の code は `down.owner_missing`、`down.owner_multiple`、`down.frontmatter_unreadable`、`down.baseline_stale`、`down.baseline_grew`。メッセージに path を含める。
