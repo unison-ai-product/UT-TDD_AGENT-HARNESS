@@ -92,7 +92,7 @@ function-spec §1/§2 の各関数に **正常/異常/境界/throws の 4 観点
 - `@throws` は exit code 規約 (1=検証 fail / 2=guard block) と整合
 - L7 実装時に各 export 関数の docstring へ `@edge-*` を転記し、`ut-tdd vmodel lint` が edge 5-8 ↔ U-*/AT-* を照合 (孤児 0、carry)
 
-## §5 carry → L7 実装
+## §5 carry → L7 単体テスト
 
 - `@edge-*` docstring の実関数転記 = L7 (function-spec WBS の各 Sprint)
 - edge → U-* テストコード変換 = L7 entry (TDD Red 先行)
