@@ -102,4 +102,4 @@ issue: 1300
 
 ## 4. 既存 oracle との関係
 
-既存の `U-RVMG-*` と `U-RVCON-*` (`docs/test-design/harness/L7-unit-test-design.md`)、`U-RVDISP-*` は変えない。`runPrMerge` の fake port に `getPullRequestChanges` を足す必要があるため、既存テストの fixture は「対象でない `changes`」を返す既定の fake を持つ。これは fixture の追加であって oracle の改訂ではない (既存行の期待は変わらない)。
+既存の `U-RVMG-*` と `U-RVCON-*` (`docs/test-design/harness/L7-review-verdict-contract-test-design.md`)、`U-RVDISP-*` は変えない。`runPrMerge` の fake port に `getPullRequestChanges` を足す必要があるため、既存テストの fixture は「対象でない `changes`」を返す既定の fake を持つ。これは fixture の追加であって oracle の改訂ではない (既存行の期待は変わらない)。
