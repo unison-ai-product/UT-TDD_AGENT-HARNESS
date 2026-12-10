@@ -5,7 +5,7 @@ executed_at_layer: L7
 artifact_type: test_design
 pair_artifact: docs/design/harness/L6-function-design/redteam-mechanism.md
 parent_doc: docs/design/harness/L6-function-design/redteam-mechanism.md
-status: draft
+status: confirmed
 updated: 2026-12-10
 issue: 2482
 ---
