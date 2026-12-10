@@ -114,6 +114,25 @@ dispatch (same-family verdict は `same_family_reviewer` で拒否) が機械強
    exact-head review は PR head の内容に束縛され、merge は現 main と結合されるので、rebase しても
    CI と両 family review の往復が 1 回増えるだけになる。rebase した場合は新 head で request を 1 本だけ出す。
 
+## 設計 doc の status を confirmed にする条件 (PO ルール 2026-12-10、両ランタイム共通)
+
+PR ブランチ上の設計 doc の `status: confirmed` は **freeze 要求** である。freeze が成立するのは、
+次の 2 つが揃ったときだけである。
+
+- 非著者 family の closing review が、その exact head に対して PASS を返した。
+- PR が `ut-tdd pr merge` で merge された。
+
+main では V-model の起動テスト (U-VTRIG-005 / U-VTRIG-005-L7) が L0-L7 の全 doc の confirmed を要求する。
+そのため confirmed への flip は merge 後ではなく PR ブランチ上で行う。
+
+1. **著者の手順**: 執筆中は draft のままにする。review を依頼する前の最後の commit で confirmed に flip する。
+   これにより、review 対象の head が freeze 候補そのものになる。
+2. **review packet**: status の flip を判定対象に含めると明記し、PASS は freeze の承認を意味すると書く。
+3. **FLAG 是正**: 是正 commit は同 PR 内で confirmed のまま積んでよい (§FLAG 後の限定是正と merge)。
+   その後の push は、新しい exact head に対する新規 review を要する (既存の契約どおり)。
+4. **積み重ね禁止**: 未 merge の docs ブランチの上に code PR を積まない。積むと、review を経ない
+   confirmed が main へ届き得る。docs PR を merge してから code PR を出す。
+
 ## Hybrid 多ランタイム commit 協調 (Claude ↔ Codex、必須)
 
 実運用では **Codex (もう一方のランタイム) が並行に作業を進め、コミットまで完了させる**。Claude は
