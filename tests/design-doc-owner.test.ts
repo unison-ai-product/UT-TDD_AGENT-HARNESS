@@ -20,12 +20,14 @@ const OK_PATH = "docs/design/harness/L6-function-design/a.md";
 const config = (
   grandfathered: string[] = [],
   previousGrandfathered: string[] | null = null,
-): DesignDocOwnerConfig => ({ grandfathered, previousGrandfathered });
+  baseTreeDocs: string[] | null = grandfathered,
+): DesignDocOwnerConfig => ({ grandfathered, previousGrandfathered, baseTreeDocs });
 const run = (
   docs: { path: string; text: string }[],
   grandfathered: string[] = [],
   previous: string[] | null = null,
-) => checkDesignDocOwners({ docs, config: config(grandfathered, previous) });
+  baseTreeDocs: string[] | null = grandfathered,
+) => checkDesignDocOwners({ docs, config: config(grandfathered, previous, baseTreeDocs) });
 const okDoc = { path: OK_PATH, text: fm("owner: PO\n") };
 
 describe("design doc owner lint: countOwners", () => {
@@ -119,13 +121,18 @@ describe("design doc owner lint: separators and baseline growth", () => {
     expect(countOwners(fm("owner: PM（Opus、Sonnet）\n")).count).toBe(1);
     expect(countOwners(fm("owner: PM (Opus) / TL\n")).count).toBe(2);
   });
-  it("CANDIDATE-U-DOWN-019: 一覧への path の追加は baseline_grew、導入・縮小・同一は許す", () => {
+  it("CANDIDATE-U-DOWN-019: 一覧への path の追加は baseline_grew、導入 PR は merge-base の tree に無い path を拒否し、縮小・同一は許す", () => {
     const n = "docs/design/harness/L6-function-design/n.md";
     const docs = [{ path: n, text: fm("") }];
     const grew = run(docs, [n], [OK_PATH]);
     expect(grew.ok).toBe(false);
     expect(grew.findings).toEqual([{ path: n, code: "down.baseline_grew" }]);
-    expect(run(docs, [n], null).ok).toBe(true);
+    // 導入 PR (比較元なし): merge-base の tree に既にある文書だけ猶予できる
+    expect(run(docs, [n], null, [n]).ok).toBe(true);
+    const intro = run(docs, [n], null, [OK_PATH]);
+    expect(intro.ok).toBe(false);
+    expect(intro.findings).toEqual([{ path: n, code: "down.baseline_grew" }]);
+    expect(run(docs, [n], null, null).findings).toEqual([{ path: n, code: "down.baseline_grew" }]);
     expect(run(docs, [n], [n]).ok).toBe(true);
     expect(run(docs, [n], [n, OK_PATH]).ok).toBe(true);
     expect(run([okDoc], [], [OK_PATH]).ok).toBe(true);
@@ -145,12 +152,17 @@ describe("design doc owner lint: doctor check", () => {
 
   it("CANDIDATE-U-DOWN-015: 実 repo は ok、違反は violation、一覧と比較元が読めなければ fail", () => {
     const real = loadDesignDocOwnerBaseline(process.cwd());
-    expect(checkDesignDocOwnerRepo(process.cwd(), () => real).ok).toBe(true);
+    expect(
+      checkDesignDocOwnerRepo(process.cwd(), () => ({ previous: real, baseTreeDocs: real })).ok,
+    ).toBe(true);
     const bad = repo({ [OK_PATH]: fm(""), [DESIGN_DOC_OWNER_BASELINE_PATH]: baseline([]) });
-    const r = checkDesignDocOwnerRepo(bad, () => []);
+    const r = checkDesignDocOwnerRepo(bad, () => ({ previous: [], baseTreeDocs: [] }));
     expect(r.ok).toBe(false);
     expect(r.messages[0]).toContain("design-doc-owner - violation: down.owner_missing");
-    const noBase = checkDesignDocOwnerRepo(repo({ [OK_PATH]: fm("owner: PO\n") }), () => []);
+    const noBase = checkDesignDocOwnerRepo(repo({ [OK_PATH]: fm("owner: PO\n") }), () => ({
+      previous: [],
+      baseTreeDocs: [],
+    }));
     expect(noBase).toEqual({
       messages: ["design-doc-owner - violation: baseline could not be read"],
       ok: false,
@@ -170,7 +182,11 @@ describe("design doc owner lint: doctor check", () => {
     expect(checkDesignDocOwnerRepo(ok).ok).toBe(false);
     const n = "docs/design/harness/L6-function-design/n.md";
     const grew = repo({ [n]: fm(""), [DESIGN_DOC_OWNER_BASELINE_PATH]: baseline([n]) });
-    expect(checkDesignDocOwnerRepo(grew, () => [])).toEqual({
+    // 導入 PR (比較元なし) で、merge-base に無い新規文書を一覧に足しても通らない
+    const intro = checkDesignDocOwnerRepo(grew, () => ({ previous: null, baseTreeDocs: [] }));
+    expect(intro.ok).toBe(false);
+    expect(intro.messages).toEqual([`design-doc-owner - violation: down.baseline_grew ${n}`]);
+    expect(checkDesignDocOwnerRepo(grew, () => ({ previous: [], baseTreeDocs: [] }))).toEqual({
       messages: [`design-doc-owner - violation: down.baseline_grew ${n}`],
       ok: false,
     });
@@ -179,8 +195,14 @@ describe("design doc owner lint: doctor check", () => {
   it("CANDIDATE-U-DOWN-016: 実 repo の全対象 file に finding が無く、full group に 1 件登録される", () => {
     const docs = loadDesignDocOwnerDocs(process.cwd());
     const grandfathered = loadDesignDocOwnerBaseline(process.cwd());
-    const a = checkDesignDocOwners({ docs, config: config(grandfathered, grandfathered) });
-    const b = checkDesignDocOwners({ docs, config: config(grandfathered, grandfathered) });
+    const a = checkDesignDocOwners({
+      docs,
+      config: config(grandfathered, grandfathered, grandfathered),
+    });
+    const b = checkDesignDocOwners({
+      docs,
+      config: config(grandfathered, grandfathered, grandfathered),
+    });
     expect(a).toEqual({ ok: true, findings: [] });
     expect(b).toEqual(a);
     expect(FULL_DOCTOR_OUTPUT_IDS.filter((id) => id === "design-doc-owner")).toHaveLength(1);

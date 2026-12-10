@@ -1,5 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { boundedGit } from "./bounded-git.ts";
 import { checkDesignDocOwners, type DesignDocOwnerDoc } from "./design-doc-owner.ts";
 import { mergeBaseCommit, showAtCommit } from "./doc-split-inputs.ts";
 
@@ -30,18 +31,30 @@ function parseBaseline(text: string): string[] {
   return raw.grandfathered.map(String);
 }
 
-/** 比較元の一覧。導入 PR (file が無い) は null、読めなければ throw (fail-close)。 */
-export function loadPreviousDesignDocOwnerBaseline(repoRoot: string): string[] | null {
+export interface DesignDocOwnerBase {
+  previous: string[] | null;
+  baseTreeDocs: string[];
+}
+
+/** 比較元の一覧 (導入 PR は null) と merge-base の tree の設計文書。読めなければ throw (fail-close)。 */
+export function loadDesignDocOwnerBase(repoRoot: string): DesignDocOwnerBase {
   const commit = mergeBaseCommit(repoRoot);
   if (commit === null) throw new Error("merge-base unresolved");
   const text = showAtCommit(repoRoot, commit, DESIGN_DOC_OWNER_BASELINE_PATH);
   if (text === null) throw new Error("previous baseline unreadable");
-  return text === "absent" ? null : parseBaseline(text);
+  const tree = boundedGit(
+    repoRoot,
+    ["ls-tree", "-r", "--name-only", commit, "--", ...ROOTS],
+    "ls_tree_owner",
+  );
+  if (tree === null) throw new Error("merge-base tree unreadable");
+  const baseTreeDocs = tree.split("\n").filter((p) => p.endsWith(".md"));
+  return { previous: text === "absent" ? null : parseBaseline(text), baseTreeDocs };
 }
 
 export function checkDesignDocOwnerRepo(
   repoRoot: string,
-  loadPrevious: (root: string) => string[] | null = loadPreviousDesignDocOwnerBaseline,
+  loadBase: (root: string) => DesignDocOwnerBase = loadDesignDocOwnerBase,
 ): { messages: string[]; ok: boolean } {
   let grandfathered: string[];
   try {
@@ -49,9 +62,9 @@ export function checkDesignDocOwnerRepo(
   } catch {
     return { messages: ["design-doc-owner - violation: baseline could not be read"], ok: false };
   }
-  let previousGrandfathered: string[] | null;
+  let base: DesignDocOwnerBase;
   try {
-    previousGrandfathered = loadPrevious(repoRoot);
+    base = loadBase(repoRoot);
   } catch {
     return {
       messages: ["design-doc-owner - violation: previous baseline could not be read"],
@@ -61,7 +74,11 @@ export function checkDesignDocOwnerRepo(
   try {
     const r = checkDesignDocOwners({
       docs: loadDesignDocOwnerDocs(repoRoot),
-      config: { grandfathered, previousGrandfathered },
+      config: {
+        grandfathered,
+        previousGrandfathered: base.previous,
+        baseTreeDocs: base.baseTreeDocs,
+      },
     });
     if (r.ok) return { messages: ["design-doc-owner - ok: owner は 1 名 (猶予を除く)"], ok: true };
     return {

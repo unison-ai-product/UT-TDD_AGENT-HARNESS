@@ -23,6 +23,8 @@ export interface DesignDocOwnerConfig {
   grandfathered: readonly string[];
   /** 一覧の比較元 (merge-base 時点)。null は導入 PR (比較元の file が無い)。 */
   previousGrandfathered: readonly string[] | null;
+  /** merge-base の tree にある設計文書の path。比較元が null (導入 PR) のとき、一覧の path はこの集合に含まれる必要がある。null は読めない扱いで fail-close。 */
+  baseTreeDocs: readonly string[] | null;
 }
 
 export interface DesignDocOwnerResult {
@@ -76,11 +78,10 @@ export function checkDesignDocOwners(input: {
       findings.push({ path: doc.path, code: "down.baseline_stale" });
   }
   const previous = input.config.previousGrandfathered;
-  if (previous !== null) {
-    const before = new Set(previous);
-    for (const path of grandfathered) {
-      if (!before.has(path)) findings.push({ path, code: "down.baseline_grew" });
-    }
+  // 比較元が無い (導入 PR) ときは、merge-base の tree に既に有る文書だけを猶予の対象にする。
+  const before = new Set(previous ?? input.config.baseTreeDocs ?? []);
+  for (const path of grandfathered) {
+    if (!before.has(path)) findings.push({ path, code: "down.baseline_grew" });
   }
   findings.sort((a, b) => a.path.localeCompare(b.path) || a.code.localeCompare(b.code));
   return { ok: findings.length === 0, findings };
