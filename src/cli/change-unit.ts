@@ -1,12 +1,14 @@
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { closeSync, openSync, readFileSync, readSync } from "node:fs";
 import type { Command } from "commander";
 import {
   attachImpactBlock,
   evaluateChangeClosure,
+  expectedImpactIds,
   parseImpactBlock,
   renderImpactBlock,
 } from "../change/change-unit.ts";
+import { findResidualChangeDocs } from "../change/residual-docs.ts";
 import { defaultHarnessDbPath, openHarnessDb } from "../state-db/index.ts";
 import { migrate } from "../state-db/migration.ts";
 import { analyzeTraceImpact } from "../trace/impact.ts";
@@ -55,14 +57,43 @@ export function registerChangeUnitCommands(program: Command): void {
     });
   change
     .command("check")
-    .description("fail unless the Issue's impact list exists and every item is handled")
-    .option("--issue <n>", "GitHub Issue number")
+    .description("fail unless the impact list matches trace and every item is handled")
+    .requiredOption("--issue <n>", "GitHub Issue number")
     .option("--body-file <path>", "read body from a file")
-    .action((opts: { issue?: string; bodyFile?: string }) => {
-      const verdict = evaluateChangeClosure(readBody(opts));
+    .action((opts: { issue: string; bodyFile?: string }) => {
+      const body = readBody(opts);
+      const parsed = parseImpactBlock(body);
+      const root = typeof parsed === "object" ? parsed.root : "";
+      const db = openHarnessDb(defaultHarnessDbPath(process.cwd()), { repoRoot: process.cwd() });
+      let expectedIds: string[] | undefined;
+      try {
+        migrate(db);
+        expectedIds = root ? expectedImpactIds(analyzeTraceImpact(db, root)) : undefined;
+      } finally {
+        db.close();
+      }
+      const tracked = execFileSync("git", ["ls-files", "-z"], {
+        encoding: "utf8",
+        maxBuffer: 1 << 28,
+      })
+        .split("\0")
+        .filter((p) => p !== "");
+      const residualDocs = findResidualChangeDocs(opts.issue, tracked, readHead);
+      const verdict = evaluateChangeClosure(body, { expectedIds, residualDocs });
       for (const f of verdict.findings) {
         process.stderr.write(`${f.code}${f.specId ? `: ${f.specId}` : ""}\n`);
       }
       process.exitCode = verdict.ok ? 0 : 1;
     });
+}
+
+function readHead(path: string): string {
+  const fd = openSync(path, "r");
+  try {
+    const buf = Buffer.alloc(2048);
+    const n = readSync(fd, buf, 0, buf.length, 0);
+    return buf.subarray(0, n).toString("utf8");
+  } finally {
+    closeSync(fd);
+  }
 }

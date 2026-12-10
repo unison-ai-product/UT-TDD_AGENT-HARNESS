@@ -29,7 +29,10 @@ export type ClosureFindingCode =
   | "empty-impact-list"
   | "pending-impact"
   | "waiver-without-reason"
-  | "malformed-block";
+  | "malformed-block"
+  | "missing-impact"
+  | "impact-unverifiable"
+  | "residual-change-document";
 
 export interface ClosureFinding {
   code: ClosureFindingCode;
@@ -118,12 +121,40 @@ export function parseImpactBlock(body: string): ParsedBlock | "malformed" | unde
   return { root, items, start, end: closeAt + CLOSE.length };
 }
 
-export function evaluateChangeClosure(body: string): { ok: boolean; findings: ClosureFinding[] } {
+export interface ClosureContext {
+  /** trace から再計算した期待の影響 ID (root を含む)。undefined は検証不能として fail-closed。 */
+  expectedIds: readonly string[] | undefined;
+  /** 正本の外に残る、この変更の単位の文書 (path)。 */
+  residualDocs: readonly string[];
+}
+
+/** 期待集合の ID を ParsedBlock の root と照合するための展開 (trace の結果から)。 */
+export function expectedImpactIds(result: TraceImpactResult): string[] | undefined {
+  if (!result.ok || !result.root) return undefined;
+  const ids = new Set<string>([result.root.spec_id]);
+  for (const n of [...result.upstream, ...result.downstream, ...result.tests]) ids.add(n.spec_id);
+  return [...ids];
+}
+
+export function evaluateChangeClosure(
+  body: string,
+  ctx: ClosureContext,
+): { ok: boolean; findings: ClosureFinding[] } {
   const parsed = parseImpactBlock(body);
   if (parsed === undefined) return fail([{ code: "no-impact-block" }]);
   if (parsed === "malformed") return fail([{ code: "malformed-block" }]);
   if (parsed.items.length === 0) return fail([{ code: "empty-impact-list" }]);
   const findings: ClosureFinding[] = [];
+  if (ctx.expectedIds === undefined) findings.push({ code: "impact-unverifiable" });
+  else {
+    const present = new Set(parsed.items.map((i) => i.specId));
+    for (const id of ctx.expectedIds) {
+      if (!present.has(id)) findings.push({ code: "missing-impact", specId: id });
+    }
+  }
+  for (const path of ctx.residualDocs) {
+    findings.push({ code: "residual-change-document", specId: path });
+  }
   for (const item of parsed.items) {
     if (item.state === "pending") findings.push({ code: "pending-impact", specId: item.specId });
     else if (item.state === "waived" && item.reason === "") {

@@ -2,9 +2,11 @@ import { describe, expect, it } from "vitest";
 import {
   attachImpactBlock,
   evaluateChangeClosure,
+  expectedImpactIds,
   parseImpactBlock,
   renderImpactBlock,
 } from "../src/change/change-unit.ts";
+import { findResidualChangeDocs } from "../src/change/residual-docs.ts";
 import type { TraceImpactNode, TraceImpactResult } from "../src/trace/impact.ts";
 
 function node(id: string, kind = "design", layer = "L6"): TraceImpactNode {
@@ -17,6 +19,8 @@ function node(id: string, kind = "design", layer = "L6"): TraceImpactNode {
     title: id,
   };
 }
+
+const ctx = { expectedIds: ["REQ-1", "BR-1", "DES-1", "TST-1"], residualDocs: [] as string[] };
 
 const result: TraceImpactResult = {
   ok: true,
@@ -64,25 +68,25 @@ describe("change unit impact (CANDIDATE-U-CHGUNIT)", () => {
   });
 
   it("CANDIDATE-U-CHGUNIT-004 rejects a missing, empty or malformed block", () => {
-    expect(evaluateChangeClosure("no block").findings[0]?.code).toBe("no-impact-block");
+    expect(evaluateChangeClosure("no block", ctx).findings[0]?.code).toBe("no-impact-block");
     const empty = "<!-- ut-tdd:change-impact root=A -->\n<!-- /ut-tdd:change-impact -->";
-    expect(evaluateChangeClosure(empty)).toMatchObject({ ok: false });
-    expect(evaluateChangeClosure(empty).findings[0]?.code).toBe("empty-impact-list");
+    expect(evaluateChangeClosure(empty, ctx)).toMatchObject({ ok: false });
+    expect(evaluateChangeClosure(empty, ctx).findings[0]?.code).toBe("empty-impact-list");
     const open = "<!-- ut-tdd:change-impact root=A -->\n- [x] A | k | L6 | root | p";
-    expect(evaluateChangeClosure(open).findings[0]?.code).toBe("malformed-block");
+    expect(evaluateChangeClosure(open, ctx).findings[0]?.code).toBe("malformed-block");
     const two = `${renderImpactBlock(result)}\n${renderImpactBlock(result)}`;
-    expect(evaluateChangeClosure(two).findings[0]?.code).toBe("malformed-block");
+    expect(evaluateChangeClosure(two, ctx).findings[0]?.code).toBe("malformed-block");
   });
 
   it("CANDIDATE-U-CHGUNIT-005 rejects pending items and waivers without a reason", () => {
     const body = attachImpactBlock("", renderImpactBlock(result)).replace(/- \[ \]/g, "- [x]");
-    expect(evaluateChangeClosure(body).ok).toBe(true);
+    expect(evaluateChangeClosure(body, ctx).ok).toBe(true);
     const oneLeft = body.replace("- [x] DES-1", "- [ ] DES-1");
-    const v = evaluateChangeClosure(oneLeft);
+    const v = evaluateChangeClosure(oneLeft, ctx);
     expect(v.ok).toBe(false);
     expect(v.findings).toEqual([{ code: "pending-impact", specId: "DES-1" }]);
     const noReason = body.replace("- [x] DES-1", "- [-] DES-1");
-    expect(evaluateChangeClosure(noReason).findings).toEqual([
+    expect(evaluateChangeClosure(noReason, ctx).findings).toEqual([
       { code: "waiver-without-reason", specId: "DES-1" },
     ]);
   });
@@ -93,7 +97,7 @@ describe("change unit impact (CANDIDATE-U-CHGUNIT)", () => {
       "- [x] DES-1 | design | L6 | downstream | docs/DES-1.md",
       "- [-] DES-1 | design | L6 | downstream | docs/DES-1.md | 対象外: 文言のみ",
     );
-    expect(evaluateChangeClosure(waived)).toEqual({ ok: true, findings: [] });
+    expect(evaluateChangeClosure(waived, ctx)).toEqual({ ok: true, findings: [] });
   });
 });
 
@@ -109,5 +113,48 @@ describe("change unit attach precondition (CANDIDATE-U-CHGUNIT-003)", () => {
     } finally {
       db.close();
     }
+  });
+});
+
+describe("change unit closure against trace (CANDIDATE-U-CHGUNIT-007, 008)", () => {
+  const allDone = attachImpactBlock("", renderImpactBlock(result)).replace(/- \[ \]/g, "- [x]");
+
+  it("CANDIDATE-U-CHGUNIT-007 rejects a deleted impact row and an unverifiable expected set", () => {
+    const deleted = allDone
+      .split("\n")
+      .filter((l) => !l.includes("DES-1"))
+      .join("\n");
+    const v = evaluateChangeClosure(deleted, ctx);
+    expect(v.ok).toBe(false);
+    expect(v.findings).toEqual([{ code: "missing-impact", specId: "DES-1" }]);
+    const unverifiable = evaluateChangeClosure(allDone, { ...ctx, expectedIds: undefined });
+    expect(unverifiable.findings).toEqual([{ code: "impact-unverifiable" }]);
+    expect(expectedImpactIds({ ...result, ok: false })).toBeUndefined();
+    expect(expectedImpactIds(result)?.sort()).toEqual(["BR-1", "DES-1", "REQ-1", "TST-1"]);
+  });
+
+  it("CANDIDATE-U-CHGUNIT-008 rejects a per-change document left outside the canon", () => {
+    const v = evaluateChangeClosure(allDone, {
+      ...ctx,
+      residualDocs: ["docs/x/change-unit-2483.md"],
+    });
+    expect(v.ok).toBe(false);
+    expect(v.findings).toEqual([
+      { code: "residual-change-document", specId: "docs/x/change-unit-2483.md" },
+    ]);
+    const files = [
+      "docs/a.md",
+      "docs/change-unit-24831.md",
+      "docs/b.md",
+      "docs/c/change-unit-2483-notes.md",
+    ];
+    const heads: Record<string, string> = {
+      "docs/a.md": "---\nchange_unit: 2483\n---\nbody",
+      "docs/b.md": "---\nchange_unit: 99\n---\n",
+    };
+    expect(findResidualChangeDocs("2483", files, (p) => heads[p] ?? "")).toEqual([
+      "docs/a.md",
+      "docs/c/change-unit-2483-notes.md",
+    ]);
   });
 });
