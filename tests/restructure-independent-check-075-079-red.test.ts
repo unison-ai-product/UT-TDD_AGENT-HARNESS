@@ -167,7 +167,8 @@ describe("Issue #2238 independent Check 6 public contract (Candidate Red)", () =
         staleEntry.head_end = Buffer.byteLength("tests/a.test.ts");
         const stale = check6(t, fixture, head, staleDigest);
         t.expect(stale.checks?.["8"]?.status).toBe("fail");
-        checkReason(t, stale, "8", "no_op_head_span_bytes_mismatch");
+        checkReason(t, stale, "8", "no_op_head_digest_mismatch");
+        t.expect(stale.checks?.["8"]?.reasons).not.toContain("no_op_head_span_bytes_mismatch");
         checkReason(t, stale, "6", "report_not_admitted");
       }, original);
     },
