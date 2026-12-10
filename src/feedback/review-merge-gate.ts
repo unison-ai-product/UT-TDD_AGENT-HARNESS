@@ -13,6 +13,7 @@ import {
   type ReviewVerdict,
 } from "./review-dispatch.ts";
 import {
+  type AdmissionIdentity,
   createGhPrMergePorts,
   type GhPrMergePorts,
   type MergeGateFacts,
@@ -47,7 +48,38 @@ export interface MergeExecutionReceipt {
   reason: string;
   timestamp: string;
   authorizedEntry: AuthorizedReviewEntry | null;
+  /** merge を実行した (admit した) GitHub login。取得できなければ null。 */
+  admitter: string | null;
+  /** author = admitter なら true (印)。author / admitter のどちらかが不明なら "unknown"。 */
+  selfAdmission: boolean | "unknown";
   preview?: MergeResultPreview;
+}
+
+export interface AdmissionMark {
+  admitter: string | null;
+  selfAdmission: boolean | "unknown";
+}
+
+const UNKNOWN_ADMISSION: AdmissionMark = { admitter: null, selfAdmission: "unknown" };
+
+/** author と admitter から自己 admission の印を導く。1 人運用では常に true になる。 */
+export function deriveAdmissionMark(identity: AdmissionIdentity): AdmissionMark {
+  const { author, admitter } = identity;
+  if (author === null || admitter === null) return { admitter, selfAdmission: "unknown" };
+  return { admitter, selfAdmission: author.toLowerCase() === admitter.toLowerCase() };
+}
+
+/** author = admitter なのに印が無ければ deny の理由を返す。それ以外は null。 */
+export function checkSelfAdmissionMark(
+  identity: AdmissionIdentity,
+  mark: AdmissionMark,
+): string | null {
+  const { author, admitter } = identity;
+  if (author === null || admitter === null) return null;
+  if (author.toLowerCase() === admitter.toLowerCase() && mark.selfAdmission !== true) {
+    return "self_admission_mark_missing";
+  }
+  return null;
 }
 
 export interface MergeResultPreview extends BaselinePreview {
@@ -294,9 +326,17 @@ function makeResult(input: {
   repoRoot: string;
   timestamp: string;
   authorizedEntry?: AuthorizedReviewEntry | null;
+  admission?: AdmissionMark;
   preview?: MergeResultPreview;
 }): PrMergeResult {
-  const { result, repoRoot, timestamp, authorizedEntry = null, preview } = input;
+  const {
+    result,
+    repoRoot,
+    timestamp,
+    authorizedEntry = null,
+    admission = UNKNOWN_ADMISSION,
+    preview,
+  } = input;
   const receipt: MergeExecutionReceipt = {
     receiptKind: "merge_result",
     pr: result.pr,
@@ -306,6 +346,8 @@ function makeResult(input: {
     reason: result.reason,
     timestamp,
     authorizedEntry,
+    admitter: admission.admitter,
+    selfAdmission: admission.selfAdmission,
     ...(preview === undefined ? {} : { preview }),
   };
   try {
@@ -440,6 +482,16 @@ export function runPrMerge(input: {
     });
   }
 
+  let identity: AdmissionIdentity = { author: null, admitter: null };
+  try {
+    identity = input.ports.readAdmission?.(input.pr) ?? identity;
+  } catch {
+    // 取得できない場合は "unknown" で記録する。merge は止めない (1 人運用を壊さない)。
+  }
+  const admission = deriveAdmissionMark(identity);
+  const markDenied = checkSelfAdmissionMark(identity, admission);
+  if (markDenied !== null) return deny(markDenied, decision);
+
   try {
     writeReceipt(repoRoot, {
       receiptKind: "merge_intent",
@@ -473,6 +525,7 @@ export function runPrMerge(input: {
       repoRoot,
       timestamp,
       authorizedEntry: decision.authorizedEntry,
+      admission,
     });
   }
   emitMergeProgress("post-merge");
@@ -489,6 +542,7 @@ export function runPrMerge(input: {
     repoRoot,
     timestamp,
     authorizedEntry: decision.authorizedEntry,
+    admission,
     ...(resultPreview === undefined ? {} : { preview: resultPreview }),
   });
 }
