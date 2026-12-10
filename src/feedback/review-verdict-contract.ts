@@ -161,3 +161,21 @@ export function extractVerdict(logText: string): Outcome<VerdictExtraction> {
     value: { verdict: verdict as ReviewVerdictName, blockingFindings },
   };
 }
+
+/**
+ * 行頭 `ATTACK:` で内容が空でない行の数 (blind review の反証試行、AC-063 d)。
+ * 字下げ行は数えない (契約の echo で増えないようにする。`extractVerdict` と同じ規則)。
+ * `VerdictExtraction` の形は変えない (既存の呼び出し側が値の形を固定しているため別関数にした)。
+ */
+export function extractAttackTrials(logText: string): number {
+  return logText.split(/\r?\n/).filter((line) => /^ATTACK:[ \t]*\S/.test(line)).length;
+}
+
+/** 反証 0 件の PASS を PASS-WEAK に降格する。PASS-WEAK・FLAG・反証 1 件以上の PASS は不変。 */
+export function applyAttackDemotion(
+  extraction: VerdictExtraction,
+  attackTrials: number,
+): VerdictExtraction {
+  if (extraction.verdict !== "PASS" || attackTrials >= 1) return extraction;
+  return { ...extraction, verdict: "PASS-WEAK" };
+}
