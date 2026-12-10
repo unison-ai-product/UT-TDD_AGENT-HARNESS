@@ -152,6 +152,8 @@ function excludeReason(
   if (Number.isNaN(Date.parse(issue.createdAt))) return "created-invalid";
   const lane = laneOf(issue.labels);
   if ("lane" in lane && lane.lane !== input.lane) return "other-lane";
+  // AC-046 (b) / UTV4-FR-035: AI が起草した draft は、人間が draft ラベルを外すまで着手できない。
+  if (issue.labels.includes("draft")) return "draft";
   if (!issue.blockedByComplete || issue.blockedBy.some((b) => b.state === "OPEN"))
     return "dependency-unresolved";
   const entry = input.entryStatus[stage as string] ?? "unknown";
