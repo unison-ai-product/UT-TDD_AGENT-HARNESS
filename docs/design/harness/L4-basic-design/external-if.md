@@ -120,7 +120,7 @@ AI runtime / 外部ツール (Claude Code / Codex CLI / gh ...)  ← いずれ�
 | 例 (CI) | 「ローカル gate 証跡を CI が再検証」 | `.github/workflows/ut-tdd-gate.yml` の job 定義 + 終了コード契約 |
 | DbC 記述 | invariant 中心 (境界で常に真) | precondition/postcondition の docstring (edge 5-8、IMP-014) |
 
-## §8 carry → L5 詳細設計 / L7 実装
+## §8 carry → L5 詳細設計 / L7 単体テスト
 
 - 各境界の**詳細契約** (引数/戻り値/エラー型) = L5 D-API (IMP-018 の how 側)
 - adapter 層の**実装** (Claude subagent 起動 / Codex CLI / gh wrapper) = L7 runtime adapter 実装
