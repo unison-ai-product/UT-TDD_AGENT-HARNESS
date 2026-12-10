@@ -63,6 +63,7 @@ function fixture(): {
     exactHead: head,
     reviewRevision: "review-d3a-cli",
     authorFamily: "codex" as const,
+    authorModel: "gpt-6-luna", // live consume は authorModel 必須 (#2480)。live-dispatch と同じ model
     requestedAt: "2026-08-14T00:00:00.000Z",
   };
   const issued = issueReviewRequest({ repoRoot: root, request });
@@ -528,8 +529,7 @@ process.stdin.on("end", () => {
     // 2026-08-14 実測: delegated Claude が `VERDICT: PASS` を stdout へ返しながら
     // UT_TDD_REVIEW_VERDICT_FILE の値を解決できず (permission が env / printenv / echo $VAR を
     // 拒否)、verdict file 0 → receipt 0 → wrapper deny という恒久 fail が起きた。
-    // この stub は env を一切参照せず、契約本文へ埋め込まれた literal path だけで書く。
-    // 契約が env 名しか渡さない実装へ戻ると path を抽出できず receipt が立たない (RED)。
+    // stub は env を参照せず literal path だけで書く。env 名だけ渡す実装へ戻ると receipt が立たない (RED)。
     const { root, memoryPath } = fixture();
     const binRoot = mkdtempSync(join(tmpdir(), "ut-review-provider-noenv-"));
     roots.push(binRoot);
