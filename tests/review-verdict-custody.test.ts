@@ -34,6 +34,7 @@ import {
   reviewIdentityDigest,
   reviewVerdictPath,
 } from "../src/feedback/review-verdict-custody.ts";
+import { noHoldFacts, openPrFacts } from "./fixtures/merge-ports.ts";
 
 const head = "a".repeat(40);
 
@@ -751,14 +752,8 @@ function measureMerge(root: string, head: string) {
     pr: 914,
     now: () => "2026-10-09T01:02:00.000Z",
     ports: {
-      readHoldFacts: () => ({ prLabels: [], issues: [], unreadable: [], labelsReadable: true }),
-      getPullRequest: () => ({
-        pr: 914,
-        headSha: head,
-        evaluatedHeadSha: head,
-        state: "OPEN",
-        checksGreen: true,
-      }),
+      readHoldFacts: noHoldFacts,
+      getPullRequest: () => openPrFacts(914, head),
       mergePullRequest: () => void mutations++,
       checkBaselineConflict: () => null,
     },

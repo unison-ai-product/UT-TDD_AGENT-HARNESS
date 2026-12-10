@@ -21,20 +21,14 @@ import {
   type MergeGateFacts,
   runPrMerge,
 } from "../src/feedback/review-merge-gate.ts";
+import { noHoldFacts, openPrFacts } from "./fixtures/merge-ports.ts";
 
 const head = "a".repeat(40);
 const otherHead = "b".repeat(40);
 const now = "2026-08-07T01:00:00.000Z";
 
 function facts(overrides: Partial<MergeGateFacts> = {}): MergeGateFacts {
-  return {
-    pr: 465,
-    headSha: head,
-    evaluatedHeadSha: head,
-    state: "OPEN",
-    checksGreen: true,
-    ...overrides,
-  };
+  return { ...openPrFacts(465, head), ...overrides };
 }
 
 function seedReview(root: string, verdict?: "PASS" | "FLAG", reviewHead = head): void {
@@ -161,7 +155,7 @@ function ports(
   input: { getFacts?: () => MergeGateFacts; merge?: () => void } = {},
 ): GhPrMergePorts {
   return {
-    readHoldFacts: () => ({ prLabels: [], issues: [], unreadable: [], labelsReadable: true }),
+    readHoldFacts: noHoldFacts,
     getPullRequest: input.getFacts ?? (() => facts()),
     mergePullRequest: input.merge ?? (() => undefined),
     checkBaselineConflict: () => null,

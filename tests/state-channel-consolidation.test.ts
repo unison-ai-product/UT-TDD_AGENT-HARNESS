@@ -41,6 +41,7 @@ import { readMemory, writeMemory } from "../src/memory/service.ts";
 import { buildClaudeProviderReviewInboxEntry } from "../src/runtime/claude-provider-envelope.ts";
 import { resolveProjectMemoryRoot } from "../src/runtime/project-memory-root.ts";
 import { defaultHarnessDbPath, openReadOnlyHarnessDb } from "../src/state-db/index.ts";
+import { noHoldFacts, openPrFacts } from "./fixtures/merge-ports.ts";
 import { heavyAfterAll, heavyBeforeAll } from "./support/hook-bounds.ts";
 import { denyDirectoryRead, restoreDirectoryRead } from "./support/permission-denied-fixture.ts";
 import { ensureTrackedProjectIdentity } from "./support/project-identity-fixture.ts";
@@ -587,14 +588,8 @@ describe("Issue #1062: review custody no longer depends on memory", () => {
       pr: 283,
       now: () => "2026-10-16T00:02:00.000Z",
       ports: {
-        readHoldFacts: () => ({ prLabels: [], issues: [], unreadable: [], labelsReadable: true }),
-        getPullRequest: () => ({
-          pr: 283,
-          headSha: head,
-          evaluatedHeadSha: head,
-          state: "OPEN",
-          checksGreen: true,
-        }),
+        readHoldFacts: noHoldFacts,
+        getPullRequest: () => openPrFacts(283, head),
         mergePullRequest: () => undefined,
         checkBaselineConflict: () => null,
       },
