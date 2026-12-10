@@ -116,22 +116,20 @@ dispatch (same-family verdict は `same_family_reviewer` で拒否) が機械強
 
 ## 設計 doc の status を confirmed にする条件 (2026-12-10 control 決定・advisor 相談済み、両ランタイム共通)
 
-PR ブランチ上の設計 doc の `status: confirmed` は **freeze 要求** である。freeze が成立するのは、
-次の 2 つが揃ったときだけである。
+設計 doc の `status: confirmed` は、非著者 family の closing review が PASS または PASS-WEAK を返した後にだけ付ける。
+auto mode の freeze 規則と揃えることを PO が承認した (2026-12-10)。freeze が成立するのは、freeze commit の head を
+再 review で確認し、`ut-tdd pr merge` で merge したときである。
 
-- 非著者 family の closing review が、その exact head に対して PASS を返した。
-- PR が `ut-tdd pr merge` で merge された。
-
-main では V-model の起動テスト (U-VTRIG-005 / U-VTRIG-005-L7) が L0-L7 の全 doc の confirmed を要求する。
-そのため confirmed への flip は merge 後ではなく PR ブランチ上で行う。
-
-1. **著者の手順**: 執筆中は draft のままにする。review を依頼する前の最後の commit で confirmed に flip する。
-   これにより、review 対象の head が freeze 候補そのものになる。
-2. **review packet**: status の flip を判定対象に含めると明記し、PASS は freeze の承認を意味すると書く。
-3. **FLAG 是正**: 是正 commit は同 PR 内で confirmed のまま積んでよい (§FLAG 後の限定是正と merge)。
-   その後の push は、新しい exact head に対する新規 review を要する (既存の契約どおり)。
-4. **積み重ね禁止**: 未 merge の docs ブランチの上に code PR を積まない。積むと、review を経ない
-   confirmed が main へ届き得る。docs PR を merge してから code PR を出す。
+1. **執筆中と review 中は draft**: 著者は、執筆中も closing review の間も `status: draft` のままにする。
+2. **freeze commit**: 非著者 family の closing review が PASS または PASS-WEAK を返したら、著者が freeze commit を積む。
+   この commit が変えてよいのは `status: draft` から `status: confirmed` への 1 行だけである。他の変更は一切含めない。
+3. **freeze head の再 review**: freeze head に対し、PASS だった head からの差分が status 行だけであることのみを確認する
+   短い再 review を行う。その後 `ut-tdd pr merge` で merge する。
+4. **CI の判定**: main の V-model 起動テスト (U-VTRIG-005 / U-VTRIG-005-L7) は main 上の L0-L7 の全 doc が confirmed であることを要求する。
+   そのため draft の docs PR は freeze commit までこのテストで fail する想定であり、CI は freeze head で判定する。
+5. **FLAG 是正**: FLAG の是正は draft のまま同 PR に積み、再検の PASS 後に freeze commit を積む (§FLAG 後の限定是正と merge)。
+   freeze commit の後に status 以外を変える push は、新しい exact head に対する新規 review を要する。
+6. **積み重ね禁止**: 未 merge の docs ブランチの上に code PR を積まない。docs PR を merge してから code PR を出す。
 
 ## Hybrid 多ランタイム commit 協調 (Claude ↔ Codex、必須)
 
