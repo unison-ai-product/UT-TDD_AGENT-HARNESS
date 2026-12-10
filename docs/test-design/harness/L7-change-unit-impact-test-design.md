@@ -1,0 +1,30 @@
+---
+layer: L6
+executed_at_layer: L7
+artifact_type: test_design
+status: draft
+pair_artifact: docs/design/harness/L6-function-design/change-unit-impact.md
+issue: 2483
+---
+
+> 状態: 草案 (2026-12-10、Issue #2483)。対の L6 と組で review を受ける。
+
+# 要件変更の単位と閉じる前の検査 テスト設計 (Issue #2483)
+
+対の L6 は `docs/design/harness/L6-function-design/change-unit-impact.md`。oracle ID は未実装の規約どおり `CANDIDATE-` 接頭辞で宣言する。
+
+## 1. oracle
+
+| Test ID | 対象 | 期待 |
+|---|---|---|
+| CANDIDATE-U-CHGUNIT-001 | 添付の描画 | root・上流・下流・test が重複なく 1 項目 1 行で並び、全て `[ ]`。ブロックの外の本文は 1 byte も変わらない。反例: 項目の重複、ブロックの外の変更 |
+| CANDIDATE-U-CHGUNIT-002 | 再添付の引き継ぎ | `[x]` と理由つき `[-]` の項目を持つ本文へ再添付しても、同じ specId の状態と理由が残り、新しい項目だけが `[ ]` で増える。ブロックは常に 1 つ。反例: 対応済みが `[ ]` に戻る、ブロックが 2 つになる |
+| CANDIDATE-U-CHGUNIT-003 | 添付の失敗 | root の specId が無い、または projection が空のとき、`attach` は exit 1 で本文を書かない。反例: 空のブロックを書く |
+| CANDIDATE-U-CHGUNIT-004 | 閉じる検査 (b) | ブロックが無い本文は `no-impact-block`、項目が 0 件は `empty-impact-list`、目印が不揃いまたは 2 つは `malformed-block` で、いずれも ok=false (exit 1)。反例: ブロック無しで通る |
+| CANDIDATE-U-CHGUNIT-005 | 閉じる検査 (c) | `[ ]` が 1 件でもあれば `pending-impact` (該当項目を列挙)。`[-]` で理由が空なら `waiver-without-reason`。いずれも ok=false。反例: 1 件だけ残して通る、理由の無い対象外で通る |
+| CANDIDATE-U-CHGUNIT-006 | 閉じる検査の陽性 | 全項目が `[x]` または理由つき `[-]` の本文は ok=true (exit 0)。受入として、実際の要件変更 1 件を `attach` → 全項目を対応 → `check` の順に流した記録を #2483 に残す |
+
+## 2. 検査の置き場
+
+- 純関数 (`renderImpactBlock` `attachImpactBlock` `parseImpactBlock` `evaluateChangeClosure`) は `tests/change-unit-impact.test.ts` で、本文の文字列を直接与えて検査する。DB を使う 003 は、空の in-memory DB と root の無い DB を与える。
+- Red の順序: 本書と対の L6 の PR (docs のみ) → test を先に Red にした code PR → 実装で Green。実行の受入 (006) の記録は code PR の merge 後に #2483 へ残す。
