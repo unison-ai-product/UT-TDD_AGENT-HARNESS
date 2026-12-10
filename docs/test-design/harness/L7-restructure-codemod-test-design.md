@@ -21,6 +21,8 @@ issue: 2237
 
 改訂履歴 (2026-12-10、Issue #2344・#2196): §3 に CANDIDATE-U-RCODEMOD-053〜061・063〜067、§6 に 062 を追加した。2026-12-10 の Codex lane の offline の測定を受け、065〜067 (名前だけの起点、同じ basename の code 文字列、重なる分類) を足し、059 を改めた。L6 §5.1 の契約分類 (`prose_bare`・`join_anchored`・`literal_anchored`・`suffix_stable`)、commit の条件の置き換え、検査 8 の oracle で、対の L6 の同日の改訂と組で扱う。本改訂は draft で、非著者 family の review が PASS した後にだけ凍結する (confirmed に戻す)。既存の 001〜052 は変えない。同日の r1 の review (cross-family) の FLAG に合わせ、068 (全候補の評価の順序と、旧分類と新分類の対照)、069・070 (検査 6 が no-op の残存を許可する対照と、未記録の残存を拒否する対照) を足し、058・060・067 の期待結果を評価の順序に合わせた。`join_anchored` の起点の証明は束縛の追跡で行い (名前だけの証明は採らない)、追跡の規則の細部は 未確定 (L6 §5.1) で、055・056・065 は細部によらない結果だけを期待する。
 
+注記 (2026-12-10): 本書の「L6 §5.1」「契約分類」は、doc-split gate に収めるため `restructure-codemod.md` §5.1 から移した `restructure-codemod-classification.md` の §1 を指す (規範の文は不変、case ID も不変)。
+
 ## 1. fixture とテストレベル
 
 - fixture は一時 directory に作る小さな git repo とし、`base_commit` をその中で作る。実 repo の `main` と `.ut-tdd/harness.db` を対象にしない。
@@ -121,6 +123,9 @@ issue: 2237
 | CANDIDATE-U-RCODEMOD-062 (契約分類の報告の検証と digest の不一致、L6 §9 の検査 8) | 契約分類を含む fixture の報告を作り、(i) 何も変えない、(ii) `prose_bare` の一覧から 1 件を消して件数と digest は変えない、(iii) `suffix_stable` の digest を 1 文字変える、(iv) 一覧の出現の `offset` を 1 つずらす (blob の bytes と合わない)、(v) `prose_bare` の一覧に M の file の出現を足す、(vi) 解決表の行のある出現を契約分類の一覧に足す | (i) 検査 8 が通る。(ii)〜(vi) はそれぞれ検査 8 が失敗し、報告は無効で、リハーサルの記録は「成功」にならない (ほかの検査 1〜7 がすべて通っていても)。検査 8 の実装は走査と書き換えの module を import しない |
 | CANDIDATE-U-RCODEMOD-069 (no-op の残存を検査 6 が許可し、全検査が通る対照、L6 §9 の検査 6) | `tests` → `dev/tests` の fixture で、M に入らない md の地の文と inline の code span に `tests` を残す入力 (`prose_bare`・`suffix_stable` に分類され、書き換えない)。ほかの出現はすべて書き換わるか、解決表の `keep` か `excluded_*` である。報告の no-op の一覧の entry は `head_file`・`head_blob`・`head_offset`・`class` を持つ。検査 1〜8 をすべて走らせる | 検査 6 は、no-op の残存を (exact head の file、blob、offset、text) の完全一致で許可し、`class` を残存の分類として記録する。検査 8 の (vi) も通り、検査 1〜8 がすべて通り、リハーサルの記録が「成功」になる。検査 6 の実装は走査と書き換えの module を import しない (040 の import graph に含める) |
 | CANDIDATE-U-RCODEMOD-070 (未記録の残存を検査 6 が拒否する対照、L6 §9 の検査 6) | 069 の fixture で、(i) no-op の一覧から 1 件を消し、件数と digest を一覧に合わせて作り直す (検査 8 は通るが、その出現が残存として残る)、(ii) M の md の地の文に移動元の裸の一致を残す (一覧に無い)、(iii) 一覧の entry の `head_offset` を 1 つずらす、(iv) 一覧の entry の `class` を no-op でない値にする、(v) 検査 8 が失敗する報告 (062 の (iii))、(vi) 解決表の `keep` でも `excluded_*` でも一覧でもない残存を 1 件足す | (i)〜(vi) のすべてで検査 6 が失敗し (未分類の残存。(v) は検査 8 も失敗)、リハーサルの記録は「成功」にならない。検査 6 は残存を許可するときに分類器を再実行しない。no-op の一覧を無視して全残存を許可する変異と、座標を見ずに text だけで許可する変異で赤になる |
+| CANDIDATE-U-RCODEMOD-077 (no-op の HEAD 側の座標を別の file へ付け替えた報告は無効、L6 §9 の検査 8 (vi-a・vi-b)) | 069 の fixture で、T0' の file A に `tests` の no-op (`prose_bare`) の出現があり、H では A の同じ出現が書き換えられて消え、承認されていない file B にだけ同じ `tests` の bytes がある。報告の entry の `head_file`・`head_blob`・`head_offset` を B の座標に付け替え、digest の再計算が通るように作り直す、または元の digest のままにする | どちらの作り方でも検査 8 が失敗し (`head_file` が移動先の導出と一致しない、または digest が不一致)、検査 6 は B を許可しない。HEAD 側の座標を digest に含めない変異と、`head_file` を導出せず報告の値を信じる変異で赤になる |
+| CANDIDATE-U-RCODEMOD-078 (同じ file の同じ文字列の別の出現への付け替えは無効、L6 §9 の検査 8 (vi-c)) | 069 の fixture で、1 つの file に `tests` の no-op の出現が 3 つ (うち 2 つが一覧に載り、1 つは書き換わって HEAD に無い)。(i) 一覧の entry の `head_offset` を、同じ file の同じ文字列の別の出現の位置に付け替える、(ii) 2 つの entry を同じ HEAD の範囲に対応させる | (i)(ii) のどちらも、検査 8 が失敗し (一対一の対応が崩れる)、検査 6 は付け替え先の出現を許可しない。座標が同じ bytes を指すことだけを確かめる変異で赤になる |
+| CANDIDATE-U-RCODEMOD-079 (正しい対応の報告は通る対照、L6 §9 の検査 8 (vi)) | 077・078 と同じ fixture で、`head_file` が移動先の導出と一致し、各 entry が写像で決まる HEAD の範囲に一対一で対応する報告 (同じ file の同じ文字列の複数の出現を含む) | 検査 8 と検査 6 が通り、記録は「成功」になる。検査 6 は分類器を再実行しない |
 
 ## 7. 検証実行の境界
 
