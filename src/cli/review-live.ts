@@ -274,6 +274,33 @@ function publishLiveReviewReceipt(
 // Kept as a public compatibility export for CLI consumers and the path-boundary tests.
 export { canonicalAuthoredMemoryPath } from "../memory/service.ts";
 
+function publishClaudeReviewWake(input: {
+  readonly deps: LiveReviewCommandDeps;
+  readonly repoRoot: string;
+  readonly memory: NonNullable<ReturnType<typeof readCanonicalMemoryByIdentity>>;
+  readonly operationId: string;
+  readonly wake: CanonicalReviewWake;
+}): void {
+  const target = input.deps.resolveWakeTarget(input.repoRoot, "claude");
+  if (!target.ok) throw new LiveReviewWakeError(target.reason);
+  const project = requireProjectMemoryRoot(input.repoRoot);
+  const notification = buildClaudeProviderReviewInboxEntry({
+    memory: input.memory,
+    projectId: project.projectId,
+    operationId: input.operationId,
+    workspaceId: target.workspaceId,
+    producer: { provider: "codex", sessionId: resolveRuntimeSessionId() },
+    target: { scope: "session", provider: "claude", sessionId: target.sessionId },
+    requestDigest: input.wake.requestDigest,
+    requestPath: input.wake.requestPath,
+    pr: input.wake.request.pr,
+    exactHead: input.wake.request.exactHead,
+    reviewRevision: input.wake.request.reviewRevision,
+    authorFamily: input.wake.request.authorFamily,
+  });
+  publishClaudeInboxEntry(input.repoRoot, notification);
+}
+
 export function registerLiveReviewCommands(
   review: Command,
   overrides: Partial<LiveReviewCommandDeps> = {},
@@ -298,6 +325,7 @@ export function registerLiveReviewCommands(
     .requiredOption("--head <sha>", "exact pull request HEAD")
     .requiredOption("--revision <id>", "review revision identity")
     .requiredOption("--author-family <family>", "author family (codex|claude)")
+    .option("--author-model <model>", "author model, self-declared (required; no default)")
     .option("--operation-id <id>", "stable wake operation identity")
     .option("--json", "JSON output")
     .action(
@@ -309,6 +337,7 @@ export function registerLiveReviewCommands(
           head: string;
           revision: string;
           authorFamily: string;
+          authorModel?: string;
           operationId?: string;
           json?: boolean;
         },
@@ -338,11 +367,11 @@ export function registerLiveReviewCommands(
               exactHead: opts.head,
               reviewRevision: opts.revision,
               authorFamily: opts.authorFamily as "codex" | "claude",
+              authorModel: opts.authorModel,
               requestedAt,
             },
             ports: {
-              validateSubject: ({ repoRoot, pr, exactHead }) =>
-                deps.validateReviewSubject(repoRoot, pr, exactHead),
+              validateSubject: (v) => deps.validateReviewSubject(v.repoRoot, v.pr, v.exactHead),
               issueRequest: issueReviewRequest,
               providerAvailable: deps.providerAvailable,
               publishReviewWake: (wake) => {
@@ -353,24 +382,13 @@ export function registerLiveReviewCommands(
                   deps.publishCodexReviewWake(repoRoot, wake);
                   return;
                 }
-                const target = deps.resolveWakeTarget(repoRoot, "claude");
-                if (!target.ok) throw new LiveReviewWakeError(target.reason);
-                const project = requireProjectMemoryRoot(repoRoot);
-                const notification = buildClaudeProviderReviewInboxEntry({
+                publishClaudeReviewWake({
+                  deps,
+                  repoRoot,
                   memory,
-                  projectId: project.projectId,
                   operationId: opts.operationId?.trim() || `review-${wake.requestDigest}`,
-                  workspaceId: target.workspaceId,
-                  producer: { provider: "codex", sessionId: resolveRuntimeSessionId() },
-                  target: { scope: "session", provider: "claude", sessionId: target.sessionId },
-                  requestDigest: wake.requestDigest,
-                  requestPath: wake.requestPath,
-                  pr: wake.request.pr,
-                  exactHead: wake.request.exactHead,
-                  reviewRevision: wake.request.reviewRevision,
-                  authorFamily: wake.request.authorFamily,
+                  wake,
                 });
-                publishClaudeInboxEntry(repoRoot, notification);
               },
             },
           });

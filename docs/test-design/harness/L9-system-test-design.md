@@ -18,7 +18,7 @@ created: 2026-05-29
 updated: 2026-11-16
 ---
 
-# UT-TDD Agent Harness — L9 総合テスト設計 (④ / ST-*)
+# UT-TDD Agent Harness — L9 システムテスト設計 (④ / ST-*)
 
 > **layer (作成層 = V-pair key)**: L4 (基本設計) / **executed_at_layer (実施層)**: L9 (総合テスト) / **artifact**: ④ テスト設計 (V-model 右、② L4 基本設計 全 sub-doc と対)
 > **pair (V-model L4↔L9)**: `docs/design/harness/L4-basic-design/{data,architecture,function,external-if}.md` 4 sub-doc 全体 ↔ 本書 1 doc
@@ -27,7 +27,7 @@ updated: 2026-11-16
 
 ## §0 量閉じ原則 (L4 ↔ L9)
 
-L4 基本設計の各設計要素が L9 総合テスト (ST-*) で被覆されること (孤児 = 0)。
+L4 基本設計の各設計要素が L9 システムテスト (ST-*) で被覆されること (孤児 = 0)。
 
 - **data.md**: 5 集約の不変条件 (§6) / state schema (§8) → 整合性 ST 必須。集約間整合 (§7) は各規則を §2 で既存 ST / gate に対応づける。対応が無い規則は量閉じ済みと扱わず、未閉包として解消先を明記する
 - **architecture.md**: building block 依存方向 (§3、schema 一方向・循環禁止) / fail-close (§2/§5) / hook 配線 (§6) → 統合 ST 必須
@@ -35,7 +35,7 @@ L4 基本設計の各設計要素が L9 総合テスト (ST-*) で被覆され�
 - **external-if.md**: 境界 DbC (§3) / 失敗時 degradation (§4) / adapter (§6) → 境界統合 ST 必須
 - 従来baselineの孤児 = 0。D0-R redesign frontierは§9の追加oracleを含め再review完了まで未凍結
 
-## §1 総合テスト (ST-*) — baselineカテゴリとD0-R再凍結範囲
+## §1 システムテスト (ST-*) — baselineカテゴリとD0-R再凍結範囲
 
 > 従来STカテゴリはG4 baselineで被覆済みだが、D0-Rが変更するcommand algebra・authority・release境界は
 > §9をD0-Rの再凍結範囲とする。個別GWTと双方向traceの独立reviewを経て現行pairをconfirmedへ戻した。
@@ -86,11 +86,11 @@ ST-FUNC-03 の要求範囲 (完全な Red→Green→refactor 順序と、本体�
 
 ST-FUNC-11 はRed証跡欠落時のfail-closeだけを対象とし、完全なRed→Green→refactorの証明やST-FUNC-03の完了を意味しない。U-FSM-003が直接assertするのはexit 2 / ruleIdとseed後のevent ledger・projection件数が増えないことまでで、Forward state不変はassertしていない。U-FSM-001/002は異なるevent/state条件の補助証拠であり、欠落Redの同一条件やstate不変を証明しない。ST-FUNC-03のdefer routeはOPEN #1335/#1336/#1337のまま維持する。
 
-> 個別 FR の AC レベル受入は L12 受入テスト (AT-*) が担う。L9 は **複数 FR/module をまたぐ統合挙動**を対象 (L12 との責務分界)。駆動モデルの状態遷移 pseudocode / CLI signature は L4 §3.6 で L5/L6 へ defer のため、ST-FUNC は **system 粒度の遷移成立・合流先・優先度・サインオフ**を対象 (関数粒度の単体は L7 U-* が担う)。
+> 個別 FR の AC レベル受入は L12 受入テスト (AT-*) が担う。L9 は **複数 FR/module をまたぐシステム挙動**を対象 (L12 との責務分界)。駆動モデルの状態遷移 pseudocode / CLI signature は L4 §3.6 で L5/L6 へ defer のため、ST-FUNC は **system 粒度の遷移成立・合流先・優先度・サインオフ**を対象 (関数粒度の単体は L7 U-* が担う)。
 
 ### §1.3.1 ST-ASSET (function.md §1.1 由来 — 内部資産 command system 挙動、A-85)
 
-> L4=L9 総合テスト粒度で**書ける範囲のみ**。関数粒度 (各 subcommand signature / capability resolver アルゴリズム) は仕様未確定のため **placeholder + 依存明示** (back-fill 対象、§4)。
+> L4=L9 システムテスト粒度で**書ける範囲のみ**。関数粒度 (各 subcommand signature / capability resolver アルゴリズム) は仕様未確定のため **placeholder + 依存明示** (back-fill 対象、§4)。
 
 | ST-ID (候補) | 検証対象 (function §1.1) | 想定シナリオ (system 粒度) | 機械検証 (carry) |
 |---|---|---|---|
@@ -134,7 +134,7 @@ ST-ASSET-05 の旧 PLAN 推薦入口は #1379 の S7 で退役した。現行 G9
 ## §4 carry / 次工程
 
 - **L9 本起票**: ST-* 個別ケース (Given-When-Then) の展開 + 量閉じ機械確認。L8 統合テスト設計 (L5↔L8 pair) と整合
-- **L7 実装**: 全 ST-* を vitest 統合テスト / GHA workflow に変換 (TDD 強制 FR-02、Red 先行)
+- **L7 単体テスト**: 全 ST-* を vitest 統合テスト / GHA workflow に変換 (TDD 強制 FR-02、Red 先行)
 - **L8 接続**: 統合テスト設計 (module 間 contract test) は L5 詳細設計 (D-API) 確定後に L8 で展開、L9 はその上位の system test
 - **G7 trace freeze**: 4 artifact 双方向 12 edge の凍結時に本書 ST ↔ L4 設計の trace を確定
 

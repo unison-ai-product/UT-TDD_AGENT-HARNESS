@@ -7,7 +7,8 @@ import type {
 
 type ClaudeReviewEnvelopeEntry = ClaudeReviewInboxEntry | ClaudeProviderReviewInboxEntry;
 
-import { MODEL_IDS } from "../team/model-policy.ts";
+import { authorModelDenial } from "../team/author-model.ts";
+import { selectReviewerModel } from "../team/reviewer-tier.ts";
 import type {
   ReviewAttestation,
   ReviewAttestationRequest,
@@ -35,7 +36,12 @@ export class LiveReviewWakeError extends Error {
   }
 }
 
-export interface LiveReviewRequestInput extends ReviewAttestationRequest {
+/** author の model (自己申告、#2480) を持つ canonical request。 */
+export type LiveReviewCanonicalRequest = ReviewAttestationRequest & {
+  readonly authorModel?: string;
+};
+
+export interface LiveReviewRequestInput extends LiveReviewCanonicalRequest {
   readonly memoryPath: string;
 }
 
@@ -130,7 +136,7 @@ function exactKeys(value: object, keys: readonly string[]): boolean {
 export function loadCanonicalLiveReviewRequest(input: {
   repoRoot: string;
   envelope: ClaudeReviewEnvelopeEntry;
-}): ReviewAttestationRequest | null {
+}): LiveReviewCanonicalRequest | null {
   const canonical = resolve(
     input.repoRoot,
     ".ut-tdd",
@@ -157,10 +163,11 @@ export function loadCanonicalLiveReviewRequest(input: {
         "authorFamily",
         "requestedAt",
         "invocationNonce",
+        ...("authorModel" in parsed ? ["authorModel"] : []),
       ])
     )
       return null;
-    const request = parsed as unknown as ReviewAttestationRequest;
+    const request = parsed as unknown as LiveReviewCanonicalRequest;
     if (!isValidReviewRequest(request) || !request.invocationNonce) return null;
     if (reviewRequestDigest(request) !== input.envelope.requestDigest) return null;
     if (
@@ -186,6 +193,12 @@ export function consumeLiveReview(input: {
   if (!request) return { ok: false, reason: "invalid_review_envelope" };
   const reviewer = oppositeReviewProvider(request.authorFamily);
   if (!reviewer) return { ok: false, reason: "unknown_author_family" };
+  // 旧 request (authorModel なし) と family 不一致は provider を起動せず止める (再投入させる)。
+  const modelDenial = authorModelDenial(request.authorFamily, request.authorModel);
+  if (modelDenial) return { ok: false, reason: modelDenial };
+  // author 以上で最小の reviewer model を選び、--model で渡す。利用上限で止まっても降格しない。
+  const reviewerModel = selectReviewerModel(request.authorFamily, request.authorModel ?? "");
+  if (!reviewerModel) return { ok: false, reason: "reviewer_model_unselectable" };
   if (!input.ports.providerAvailable(reviewer)) {
     return { ok: false, reason: "opposite_provider_unavailable" };
   }
@@ -204,13 +217,11 @@ export function consumeLiveReview(input: {
       `--review-pr=${request.pr}`,
       "--review-head",
       request.exactHead,
-      "--review-revision",
-      request.reviewRevision,
+      `--review-revision=${request.reviewRevision}`,
       "--review-author-family",
       request.authorFamily,
-      // live の envelope は author model を持たない。blind-review の入口は author model を必須とするため、
-      // 最下位の floor 帯 model を仮定として渡す (tier の比較は実質無効。envelope への追加は別 Issue)。
-      `--review-author-model=${MODEL_IDS.codex.worker}`,
+      `--review-author-model=${request.authorModel}`,
+      `--model=${reviewerModel}`,
       "--review-memory-id",
       request.memoryId,
       "--execute",
@@ -242,6 +253,8 @@ export function dispatchLiveReview(input: {
 }): LiveReviewDispatchResult {
   const reviewer = oppositeReviewProvider(input.request.authorFamily);
   if (!reviewer) return { ok: false, reason: "unknown_author_family" };
+  const modelDenial = authorModelDenial(input.request.authorFamily, input.request.authorModel);
+  if (modelDenial) return { ok: false, reason: modelDenial };
   if (!input.ports.providerAvailable(reviewer)) {
     return { ok: false, reason: "opposite_provider_unavailable" };
   }

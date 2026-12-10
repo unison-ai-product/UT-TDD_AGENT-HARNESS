@@ -1,3 +1,4 @@
+import { authorModelDenial } from "../team/author-model.ts";
 import { isReviewFloorModel } from "../team/model-policy.ts";
 import { reviewerTierAtLeastAuthor } from "../team/reviewer-tier.ts";
 
@@ -14,11 +15,10 @@ export function reviewerAdmissionDenial(input: {
   if (input.provider !== expectedProvider) return "same_family_reviewer_denied";
   if (typeof input.model !== "string" || !input.model.trim()) return "invalid_attempt_outcome";
   if (!isReviewFloorModel(input.provider, input.model)) return "reviewer_model_below_floor";
-  if (
-    input.authorModel !== undefined &&
-    !reviewerTierAtLeastAuthor(input.authorModel, input.model)
-  ) {
+  if (input.authorModel === undefined) return undefined;
+  const modelDenial = authorModelDenial(input.authorFamily, input.authorModel);
+  if (modelDenial) return modelDenial;
+  if (!reviewerTierAtLeastAuthor(input.authorModel, input.model))
     return "reviewer_tier_below_author";
-  }
   return undefined;
 }

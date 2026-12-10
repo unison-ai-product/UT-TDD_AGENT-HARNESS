@@ -176,8 +176,8 @@ describe("review live CLI composition", () => {
         head,
         "--revision",
         "review-d3a-routing",
-        "--author-family",
-        "codex",
+        "--author-family=codex",
+        "--author-model=gpt-6-luna",
         "--json",
       ]);
     } finally {
@@ -238,8 +238,8 @@ describe("review live CLI composition", () => {
         head,
         "--revision",
         "review-d3a-no-target",
-        "--author-family",
-        "codex",
+        "--author-family=codex",
+        "--author-model=gpt-6-luna",
         "--json",
       ]);
     } finally {
@@ -285,8 +285,8 @@ describe("review live CLI composition", () => {
         head,
         "--revision",
         "review-d3a-codex-target",
-        "--author-family",
-        "claude",
+        "--author-family=claude",
+        "--author-model=claude-opus-5-5",
         "--json",
       ]);
     } finally {
@@ -343,8 +343,8 @@ describe("review live CLI composition", () => {
         head,
         "--revision",
         "review-d3a-codex-surface",
-        "--author-family",
-        "claude",
+        "--author-family=claude",
+        "--author-model=claude-opus-5-5",
         "--json",
       ]);
     } finally {
@@ -817,8 +817,8 @@ process.stdin.on("end", () => {
         head,
         "--revision",
         "review-d3a-json-deny",
-        "--author-family",
-        "codex",
+        "--author-family=codex",
+        "--author-model=gpt-6-luna",
       ],
       {
         cwd: root,
