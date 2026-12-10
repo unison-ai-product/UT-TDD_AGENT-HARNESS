@@ -209,14 +209,8 @@ import {
   type SetupConsumerRuntimeInput,
 } from "./setup/index.ts";
 import type { ReleaseChannelAttestation } from "./setup/release-channel-adapter.ts";
-import {
-  checkForUpdate,
-  currentCliVersion,
-  nodeUpdateCheckDeps,
-  renderUpdateLine,
-  UPDATE_CHECK_DISABLE_ENV,
-  updateCheckDisabled,
-} from "./setup/update-check.ts";
+import { collectStatusAdvisories } from "./setup/status-advisories.ts";
+import { currentCliVersion } from "./setup/update-check.ts";
 import { ensureDir } from "./shared/fs.ts";
 import {
   bucketRecommendations,
@@ -601,18 +595,12 @@ program
     // IMP-139: 未了の正の集計 (非終端 PLAN 層別 + open defer) を additive に surface し
     // 「doctor green = 完了」誤読を機械照合可能にする (gate ではない informational surface)。
     const outstanding = computeOutstandingWork(process.cwd());
-    // PLAN-L7-362: update-check advisory (fail-open、gate ではない)。基準は harness checkout。
-    const update =
-      process.env[UPDATE_CHECK_DISABLE_ENV] === "1"
-        ? updateCheckDisabled(UPDATE_CHECK_DISABLE_ENV)
-        : process.env.CI === "true"
-          ? updateCheckDisabled("CI")
-          : checkForUpdate(nodeUpdateCheckDeps());
+    const { update, optionalAdapters, textLines } = collectStatusAdvisories();
     if (opts.json) {
       // 既存 6 フィールド (camelCase 公開契約) に nextAction + outstanding を additive に付加する
       // (A-138 ITEM-1、PLAN-L7-84、IMP-139、taxonomy=current)。判断ゲートの進め方 + 未了量を提示。
       process.stdout.write(
-        `${JSON.stringify({ ...d, nextAction, outstanding, update }, null, 2)}\n`,
+        `${JSON.stringify({ ...d, nextAction, outstanding, update, optional_adapters: optionalAdapters }, null, 2)}\n`,
       );
     } else {
       process.stdout.write(
@@ -620,7 +608,7 @@ program
       );
       process.stdout.write(`next: ${nextAction}\n`);
       process.stdout.write(`${outstandingSummaryLine(outstanding)}\n`);
-      process.stdout.write(`${renderUpdateLine(update)}\n`);
+      process.stdout.write(`${textLines.join("\n")}\n`);
     }
   });
 
