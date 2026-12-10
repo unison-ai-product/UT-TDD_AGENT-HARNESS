@@ -35,27 +35,29 @@ issue: 2473
 - author: `gh pr view <pr> --json author` の `author.login`。取得・解析に失敗したら `null`。
 - admitter: `gh api user --jq .login` の出力。失敗したら `null`。
 - 2 つは独立に取得し、片方の失敗がもう片方を消すことはない。
-- 取得の失敗で merge を止めない。`readAdmission` が無い port の場合も `{ author: null, admitter: null }` として扱う。
+- 取得の失敗 (author または admitter が `null`)、`readAdmission` が例外を投げる場合、`readAdmission` が無い port の場合は、いずれも identity を確認できない状態として §4 の deny 規則で扱う。merge は続行しない (fail-closed)。
 
 ## §3 印の導出
 
-- `deriveAdmissionMark(identity)`: author または admitter が `null` なら `selfAdmission: "unknown"`。両方あるなら、大文字小文字を無視して一致したとき `true`、それ以外は `false`。
+- `deriveAdmissionMark(identity)`: author または admitter が `null` なら `selfAdmission: "unknown"` (merge 経路では §4 で先に deny されるため、この値が merge 成功の receipt に残ることは無い)。両方あるなら、大文字小文字を無視して一致したとき `true`、それ以外は `false`。
 - 1 人運用 (全 lane が同じ GitHub アカウント) では両者が一致するため `true` が記録される。
 
 ## §4 deny 規則
 
-- `checkSelfAdmissionMark(identity, mark)`: author と admitter が両方あり、大文字小文字を無視して一致し、かつ `mark.selfAdmission !== true` のとき `self_admission_mark_missing` を返して deny する。それ以外は `null` (通過)。
+- `checkSelfAdmissionMark(identity, mark)`: author または admitter が `null` (identity を確認できない) なら `admission_identity_unresolved` を返して deny する。両方あるとき、大文字小文字を無視して一致し、かつ `mark.selfAdmission !== true` のとき `self_admission_mark_missing` を返して deny する。それ以外は `null` (通過)。
+- `runPrMerge` は取得失敗・例外・port 欠落のいずれでも `admission_identity_unresolved` で deny する。
 - `runPrMerge` は印を同じ identity から導出して渡すため、本番経路でこの deny が起きるのは印の導出が変わった場合だけである。規則自体は独立した guard として試験する (U-RVMG-ADM-004 は関数を直接呼ぶ)。
 - deny されたとき intent receipt は書かれず、merge も行わない。
 
 ## §5 失敗時の振る舞い
 
-- 取得に失敗すると印は `"unknown"` で記録し、merge は続行する (一人運用を止めないため。実装のコメントに同じ理由がある)。
-- `"unknown"` は自己 admission とみなさない。よって author の取得失敗時は、自己 admission であっても deny されず、receipt に印 `true` は残らない。AC-066 (e) の「author = admitter のとき印が必須」は両者が取得できたときに適用される、と本書は読む。この読みは AC の文言と一致するが、取得失敗を理由に自己 admission を通す点は運用上の判断であり、PO が異なる規則を望むなら本節を改訂する。
-- 判定の deny 理由 (`gh_fetch_failed` 等) と admission の取得失敗は別経路で、後者は receipt の `selfAdmission` を `"unknown"` にするだけである。
+- identity (author / admitter) を確認できないとき、merge の前に `admission_identity_unresolved` で deny する (fail-closed)。取得失敗 (`null`)、`readAdmission` の例外、`readAdmission` を持たない port のどれでも同じである。
+- 根拠は上位 AC (`docs/governance/candidates/ut-tdd-concept-v4-acceptance.md` の UTV4-AC-066 (e)) である。AC は 1 人運用の self-admission を印なしで記録することを deny とし、取得成功という条件を置いていない。author を確認できなければ自己 admission か判別できず、必須の印 (`selfAdmission: true`) を残せないので、通過させない。
+- 一人運用でも、author と admitter の両方を取得できれば一致して印 `true` が付き、merge は成功する (U-RVMG-ADM-001)。取得できないときの回復は再試行であり、印なしの通過ではない。
+- deny の理由 (`gh_fetch_failed` 等) と identity の取得失敗は同じ deny 経路で、receipt の `selfAdmission` は `"unknown"` になる。
 
 ## §6 evidence
 
-- merge 結果 receipt: `admitter`、`selfAdmission` (`true` / `false` / `"unknown"`)。admission を渡さない deny (判定、baseline、自己 admission の deny を含む) の receipt は `admitter: null`、`selfAdmission: "unknown"` を記録する。
+- merge 結果 receipt: `admitter`、`selfAdmission` (`true` / `false` / `"unknown"`)。admission を渡さない deny (判定、baseline、自己 admission の deny を含む) の receipt は `admitter: null`、`selfAdmission: "unknown"` を記録する。identity を確認できない deny も同じである。merge 成功の receipt の `selfAdmission` は `true` / `false` のどちらかで、`"unknown"` にならない。
 - intent receipt (`merge_intent`) には admitter を記録しない。
 - 試験: `tests/review-merge-gate-admission.test.ts` (oracle は L7 の `CANDIDATE-U-RVMG-ADM-001`〜`006`)。
