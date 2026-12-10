@@ -7,6 +7,7 @@ pair_artifact: docs/design/harness/L6-function-design/design-doc-owner-lint.md
 status: confirmed
 updated: 2026-12-10
 issue: 2479
+owner: PM
 ---
 
 # 設計文書の owner frontmatter lint テスト設計 (issue #2479)

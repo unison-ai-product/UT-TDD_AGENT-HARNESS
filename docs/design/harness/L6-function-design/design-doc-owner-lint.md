@@ -9,6 +9,7 @@ related_l0: docs/governance/ut-tdd-agent-harness-concept_v3.1.md
 next_pair_freeze: L7
 created: 2026-12-10
 issue: 2479
+owner: PM
 ---
 
 > **L6 contract marker**: `checkDesignDocOwners(input) => DesignDocOwnerResult` (設計文書の frontmatter `owner:` を数える純関数。`src/lint/design-doc-owner.ts` に置く) と、doctor check `design-doc-owner` は unit-test-granularity contract である (未実装の目標契約。関数名は実装で変えてよいが、契約の意味は変えない)。pre: `input.docs` は `{ path, text }` の配列、`input.config` は対象外と猶予の設定で、入力を書き換えない。post: 違反は finding の配列で返し、例外を投げない。invariant: file を読まず、owner の値の意味 (人が実在するか) を判定しない。oracle は `docs/test-design/harness/L7-design-doc-owner-lint-test-design.md` の `CANDIDATE-U-DOWN-001`〜`016` が固定する (正式 ID への昇格は、src を含まない昇格 PR で行う)。
