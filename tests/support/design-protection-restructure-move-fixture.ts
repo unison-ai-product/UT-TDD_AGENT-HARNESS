@@ -110,16 +110,15 @@ export function makeMoveFixture(
       "src/github/design-protection-restructure-inputs.ts",
       "// fixture gate module\n",
     );
+    writeRepoFile(
+      root,
+      "src/github/design-protection-restructure-expected-tree.ts",
+      "// fixture gate module\n",
+    );
     writeRepoFile(root, bookkeeping[0], fixtureRepositoryPlacement(null));
     if (options.omitBookkeepingFromT0 !== bookkeeping[1])
       writeRepoFile(root, bookkeeping[1], fixtureMoveDesign(null));
     writeRepoFile(root, bookkeeping[2], fixturePinSource(null));
-    writeRepoFile(
-      root,
-      codemodEntryPath,
-      'export { runCodemodWithEffectiveTree } from "./fixture-codemod-lib.mjs";\n',
-    );
-    writeRepoFile(root, helperPath, "export const fixture = true;\n");
     if (options.secondManualEdit)
       writeRepoFile(root, "tests/u.test.ts", 'test("original-u", () => {});\n');
     if (options.gateModuleHandEdit || options.modifyGateModule)
@@ -135,6 +134,7 @@ export function makeMoveFixture(
       }
     }
     const original = commit(root, "fixture O");
+    git(root, "update-ref", "refs/remotes/origin/main", original);
 
     const moves = [
       ...(protectedMove
@@ -221,6 +221,12 @@ export function makeMoveFixture(
     const handEditsSha256 = sha256(handEdits);
 
     git(root, "checkout", "-b", "base", original);
+    writeRepoFile(
+      root,
+      codemodEntryPath,
+      'export { runCodemodWithEffectiveTree } from "./fixture-codemod-lib.mjs";\n',
+    );
+    writeRepoFile(root, helperPath, "export const fixture = true;\n");
     if (!options.missingMoveTable)
       writeRepoFile(
         root,

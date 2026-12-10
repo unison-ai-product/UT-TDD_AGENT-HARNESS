@@ -70,7 +70,7 @@ function runInternal(
 
 describe("issue #2344 effective-tree codemod Red oracles", () => {
   it("CANDIDATE-U-RCODEMOD-051(a): public CLI rejects --effective-tree with valid baseline inputs", () => {
-    const fixture = makeMoveFixture();
+    const fixture = makeMoveFixture({ protectedMove: true });
     const baselineReport = `${fixture.root}/baseline-report.json`;
     const attemptedReport = `${fixture.root}/attempted-report.json`;
     try {
@@ -91,7 +91,7 @@ describe("issue #2344 effective-tree codemod Red oracles", () => {
   }, 120_000);
 
   it("CANDIDATE-U-RCODEMOD-051(b): aliases are rejected and an environment value is ignored", () => {
-    const fixture = makeMoveFixture();
+    const fixture = makeMoveFixture({ protectedMove: true });
     const baselineReport = `${fixture.root}/baseline-report.json`;
     const envReport = `${fixture.root}/env-report.json`;
     const aliasReport = `${fixture.root}/alias-report.json`;
@@ -157,13 +157,41 @@ describe("issue #2344 effective-tree codemod Red oracles", () => {
       const result = runInternal(fixture, null, reportPath);
       expect(result.status).toBe(0);
       const invocation = JSON.parse(result.stdout) as {
+        commitOid: string;
+        exit_code: number;
         report: Record<string, unknown>;
       };
+      expect(invocation.exit_code).toBe(0);
       expect(invocation.report).not.toHaveProperty("effective_tree");
-      expect(invocation.report.tree_oid).toBe(fixture.expectedTree);
+      const legacyTree = invocation.report.tree_oid;
+      expect(legacyTree).toMatch(/^[0-9a-f]{40}$/);
+      expect(git(fixture.root, "rev-parse", `${invocation.commitOid}^{tree}`).trim()).toBe(
+        legacyTree,
+      );
+      const legacyEntries = new Set(
+        git(fixture.root, "ls-tree", "-r", "--name-only", String(legacyTree)).trim().split("\n"),
+      );
+      expect(legacyEntries).toContain("design/harness/x.md");
+      expect(legacyEntries).not.toContain("docs/design/harness/x.md");
+      expect(legacyEntries).toContain("product/parts/templates/prompts/template.txt");
+      expect(legacyEntries).not.toContain("docs/templates/p/template.txt");
+      expect(legacyEntries).toContain("product/parts/templates/state/vmodel.json");
+      expect(legacyEntries).not.toContain("docs/templates/v.json");
+      for (const path of [
+        "docs/design/harness/L4-basic-design/repository-placement.md",
+        "docs/design/harness/L6-function-design/design-protection-restructure-move.md",
+        "src/github/design-protection.ts",
+      ]) {
+        expect(git(fixture.root, "rev-parse", `${String(legacyTree)}:${path}`).trim()).toBe(
+          git(fixture.root, "rev-parse", `${fixture.original}:${path}`).trim(),
+        );
+      }
       const repeated = runInternal(fixture, null, `${fixture.root}/legacy-report-repeat.json`);
       expect(repeated.status).toBe(0);
-      expect(JSON.parse(repeated.stdout).report).toEqual(invocation.report);
+      expect(JSON.parse(repeated.stdout)).toMatchObject({
+        exit_code: 0,
+        report: invocation.report,
+      });
     } finally {
       removeTestTree(fixture.root);
     }

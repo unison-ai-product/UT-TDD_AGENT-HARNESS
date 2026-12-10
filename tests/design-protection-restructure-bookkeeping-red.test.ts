@@ -13,6 +13,12 @@ const BOOKKEEPING_PATHS = [
   "docs/design/harness/L6-function-design/design-protection-restructure-move.md",
   "src/github/design-protection.ts",
 ];
+const RESTRUCTURE_GATE_MODULE_PATHS = [
+  "src/github/design-protection-restructure-move.ts",
+  "src/github/design-protection-restructure-codemod.ts",
+  "src/github/design-protection-restructure-inputs.ts",
+  "src/github/design-protection-restructure-expected-tree.ts",
+];
 
 function commitBaseMutation(
   fixture: ReturnType<typeof makeMoveFixture>,
@@ -241,16 +247,19 @@ describe("issue #2344 bookkeeping overlay Red oracles", () => {
         classification: "restructure-move",
         restructure: { expectedTree: fixture.expectedTree, reasons: [] },
       });
+      for (const path of RESTRUCTURE_GATE_MODULE_PATHS) {
+        expect(git(fixture.root, "rev-parse", `${fixture.head}:${path}`).trim()).toBe(
+          git(fixture.root, "rev-parse", `${fixture.expectedTree}:${path}`).trim(),
+        );
+      }
     } finally {
       removeTestTree(fixture.root);
     }
   }, 120_000);
 
-  it.fails.each([
-    "src/github/design-protection-restructure-move.ts",
-    "src/github/design-protection-restructure-codemod.ts",
-    "src/github/design-protection-restructure-inputs.ts",
-  ] as const)("CANDIDATE-U-DPROT-061: changed gate module %s is blocked", async (path) => {
+  it.fails.each(
+    RESTRUCTURE_GATE_MODULE_PATHS,
+  )("CANDIDATE-U-DPROT-061: changed gate module %s is blocked", async (path) => {
     const fixture = makeMoveFixture({ protectedMove: true });
     try {
       const source = git(fixture.root, "show", `${fixture.head}:${path}`);
