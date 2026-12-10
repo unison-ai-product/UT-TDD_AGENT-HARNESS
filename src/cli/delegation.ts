@@ -35,6 +35,7 @@ import { dispatch, nodeDeps, type SessionHookInput } from "../runtime/session-lo
 import { resolveDelegationRouting } from "../team/delegation-routing.ts";
 import {
   reviewAdmissionDenial,
+  reviewAuthorFamilyDenial,
   reviewIdentityDeclared,
   reviewIdentityDenial,
 } from "./review-admission.ts";
@@ -344,7 +345,6 @@ function runtimeCommand(
           return;
         }
         const detection = detectMode();
-        const mode = detection.mode;
         // role 検証 + role/intent ベースの model/effort routing (PLAN-L7-255)。
         // 明示 --model/--effort は routing より常に優先される。
         const routing = resolveDelegationRouting({
@@ -386,11 +386,9 @@ function runtimeCommand(
               currentRuntime: detection.currentRuntime,
             })
           : null;
-        if (reviewIdentityRequested && !authorFamily) {
-          process.stderr.write(
-            "review_author_family_required: cannot determine the author family; " +
-              "pass --review-author-family <codex|claude>\n",
-          );
+        const familyDenial = reviewAuthorFamilyDenial(reviewIdentityRequested, authorFamily);
+        if (familyDenial) {
+          process.stderr.write(familyDenial);
           process.exitCode = 1;
           return;
         }
@@ -462,7 +460,7 @@ function runtimeCommand(
               effort: routing.effort,
               execute: Boolean(opts.execute),
             },
-            mode,
+            detection.mode,
           );
           if (provider === "claude" && verdictFile) {
             const editRule = claudeReviewVerdictEditRule(repoRoot, verdictFile);

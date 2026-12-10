@@ -212,7 +212,8 @@ describe("live review author model (CANDIDATE-U-RVAUM)", () => {
         const memoryPath = join(root, ".ut-tdd", "memory", "feedback-rvaum.md");
         mkdirSync(join(root, ".ut-tdd", "memory"), { recursive: true });
         writeFileSync(memoryPath, "task", "utf8");
-        const issued = issueReviewRequest({ repoRoot: root, request: { ...base, authorModel } });
+        const withModel: LiveReviewCanonicalRequest = { ...base, authorModel };
+        const issued = issueReviewRequest({ repoRoot: root, request: withModel });
         expect(issued.ok).toBe(true);
         if (!issued.ok) return;
         const runReview = vi.fn() as unknown as () => never;

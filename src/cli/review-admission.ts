@@ -11,6 +11,12 @@ interface ReviewIdentityOptions {
   reviewMemoryId?: string;
 }
 
+// 著者族を判別できないときの拒否 (推測しない)。
+export function reviewAuthorFamilyDenial(requested: boolean, family: unknown): string | undefined {
+  if (!requested || family) return undefined;
+  return "review_author_family_required: cannot determine the author family; pass --review-author-family <codex|claude>\n";
+}
+
 export function reviewIdentityDeclared(opts: ReviewIdentityOptions): boolean {
   return Boolean(
     opts.reviewPr ||
