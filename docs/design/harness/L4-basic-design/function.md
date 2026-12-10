@@ -56,7 +56,7 @@ ADR-004 の **層1 markdown 正本 / 層2 TS 統制**境界に従う。TS は ma
 
 > **guard ↔ 委譲の関係 (依存方向)**: agent-guard (runtime) は定義ファイルにも roster にも依存しない (依存先は model family catalog だけ)。floor を持つ層は `src/team/delegation-routing.ts` の 1 か所で、guard は floor を持たない。旧設計の `runtime → roster` の依存と、`delegation-routing.ts` が `SUBAGENT_ALLOWLIST` を合流させる依存は、どちらも消える。runtime から team への import 禁止 (module-boundary) は変わらない。
 > **二層の区別**: 判断する層 (closing review・advisor) は委譲経路と review custody が守り、手を動かす層 (レーン内の並列、Agent tool の subagent) は agent-guard が守る。Agent tool の subagent は closing の権限を持たず、review の結果を custody に書き込めない。この区別と規律の書き直し範囲は L6 `agent-guard-delegation-boundary.md` §9〜§10 が持つ。
-> **粒度 (L4=L9 総合テスト)**: 本 §1.1 は「Agent tool の許可と委譲 role の境界が system として動く」を L9 総合テスト粒度で束ねる。各 subcommand signature / capability resolver アルゴリズム / model family 解決の関数粒度は **L5 (module 結合) → L6 (関数仕様=単体テスト設計) で段階分解** (PLAN-L4-11 §3、L5 を挟む)。L4 で書けない関数仕様は placeholder + 依存 (`waiting_layer: L6`) として残し back-fill (PLAN-L4-10 §0.1)。
+> **粒度 (L4=L9 システムテスト)**: 本 §1.1 は「Agent tool の許可と委譲 role の境界が system として動く」を L9 システムテスト粒度で束ねる。各 subcommand signature / capability resolver アルゴリズム / model family 解決の関数粒度は **L5 (module 結合) → L6 (関数仕様=単体テスト設計) で段階分解** (PLAN-L4-11 §3、L5 を挟む)。L4 で書けない関数仕様は placeholder + 依存 (`waiting_layer: L6`) として残し back-fill (PLAN-L4-10 §0.1)。
 
 ### §1.2 C2 trace の descent-obligation building block (FR-03 / FR-L1-03、PLAN-L6-35 add-design)
 
@@ -70,7 +70,7 @@ C2 (TDD・gate・trace) の FR-03 (V字双方向 trace) は当初「宣言され
 | **上流駆動 obligation 生成** | 層2 (TS) | lint + relation-graph 再利用 | 上流 (要件 FR) + matrix から「在るべき下流/pair 成果物」を生成し、不在を fail-close。下流の自己宣言に依存しない (pair-freeze の一般化) |
 | **defer ledger + impl-ahead ガード** | 層2 (TS) | lint + placeholder_deps (physical-data §7) | open defer を `(traceKey, waitingLayer, dischargeCondition, owner)` で台帳化。src 着地済 + 未 discharge defer = impl-ahead 違反 (impl→設計 back-fill 未完の機械検出) |
 
-> **粒度 (L4=L9 総合テスト)**: 本 §1.2 は「降下鎖が層を取りこぼさず system として閉じる」を L9 総合テスト粒度で束ねる。各関数 signature / obligation 生成アルゴリズム / defer 有効性判定は **L5 (module 結合) → L6 (関数仕様=単体テスト設計) で段階分解** (機能設計 = `descent-obligation.md`、③ ペア = L7-unit §1.22 U-DESC)。lint 実装 + harness.db `descent_obligations` projection + doctor 配線は L7 (別 add-impl PLAN、Codex 委譲)。
+> **粒度 (L4=L9 システムテスト)**: 本 §1.2 は「降下鎖が層を取りこぼさず system として閉じる」を L9 システムテスト粒度で束ねる。各関数 signature / obligation 生成アルゴリズム / defer 有効性判定は **L5 (module 結合) → L6 (関数仕様=単体テスト設計) で段階分解** (機能設計 = `descent-obligation.md`、③ ペア = L7-unit §1.22 U-DESC)。lint 実装 + harness.db `descent_obligations` projection + doctor 配線は L7 (別 add-impl PLAN、Codex 委譲)。
 
 ## §2 CLI コマンド面の機能 building block
 
