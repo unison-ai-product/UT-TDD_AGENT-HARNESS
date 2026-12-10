@@ -30,7 +30,11 @@ import {
 } from "./cli/delegation.ts";
 import { registerDistributionCommands } from "./cli/distribution.ts";
 import { registerFeedbackCommands } from "./cli/feedback.ts";
-import { hookTargetPaths, parseHookInput } from "./cli/guard-hook-input.ts";
+import {
+  hookTargetPaths,
+  parseHookInput,
+  sessionTouchedFilesForGuard,
+} from "./cli/guard-hook-input.ts";
 import { registerGuardrailCommands } from "./cli/guardrail.ts";
 import { registerIssueCommands } from "./cli/issue.ts";
 import { registerLintGateCommands } from "./cli/lint-gates.ts";
@@ -186,6 +190,7 @@ import {
   safeName,
 } from "./runtime/session-log.ts";
 import {
+  evaluateProviderMemoryTargets,
   evaluateWorkGuardTargets,
   extractEditTargets,
   normalizeRepoRelative,
@@ -344,41 +349,6 @@ function readHookInput(defaultEvent: string, sessionId?: string): SessionHookInp
     hook_event_name: parsed.hook_event_name ?? defaultEvent,
     session_id: sessionId ?? parsed.session_id ?? "ut-tdd-cli",
   };
-}
-
-function sessionTouchedFilesForGuard(repoRoot: string, sessionId: string | undefined): string[] {
-  if (!sessionId) return [];
-  const safe = sessionId.replace(/[\\/]+/g, "_");
-  const file = join(repoRoot, ".ut-tdd", "logs", "session", `${safe}.jsonl`);
-  if (!existsSync(file)) return [];
-  const touched: string[] = [];
-  for (const line of readFileSync(file, "utf8").split("\n")) {
-    if (!line.trim()) continue;
-    try {
-      const ev = JSON.parse(line) as { target?: string };
-      if (ev.target) touched.push(...sessionLogTargetCandidates(ev.target, repoRoot));
-    } catch {
-      // Ignore malformed session-log rows; preflight should keep checking other rows.
-    }
-  }
-  return touched;
-}
-
-/**
- * session-log の `target` は `summarize()` (src/runtime/session-log.ts) が書く
- * `${tool_name} ${path}` 形 (path 系ツールのみ、frozen: U-SLOG-007 系)。work-guard が突合する
- * `targetPath` は path 単体なので、生の target をそのまま touched set に入れるだけでは
- * 常に不一致になる (2026-09-24 是正: own-session の apply_patch/write_file が誤って
- * foreign-uncommitted 扱いされていた)。raw 値に加え、先頭の空白区切りトークン (tool_name) を
- * 剥がした残り (= path 候補) も候補に含める。
- */
-function sessionLogTargetCandidates(target: string, repoRoot: string): string[] {
-  const candidates = [normalizeRepoRelative(target, repoRoot)];
-  const spaceIdx = target.indexOf(" ");
-  if (spaceIdx > 0) {
-    candidates.push(normalizeRepoRelative(target.slice(spaceIdx + 1), repoRoot));
-  }
-  return candidates;
 }
 
 function guardTargetsFromPatchText(patchText: string, repoRoot: string): string[] {
@@ -1251,10 +1221,24 @@ hook
   .action(() => {
     const repoRoot = requireRuntimeRepoRoot();
     const finishReceipt = beginE4GuardReceipt("work-guard");
-    const input = parseHookInput<{ tool_input?: unknown; session_id?: string }>(readStdin());
+    const input = parseHookInput<{ tool_input?: unknown; session_id?: string; cwd?: string }>(
+      readStdin(),
+    );
     if (!input) {
       // Work guard remains fail-open on malformed hook I/O, matching the repo-local shim.
       process.exitCode = 0;
+      return;
+    }
+    // AC-091 (a): provider 標準メモリ書き込みは foreign 判定・override に関係なく拒否 (repo-local shim と共有判定)。
+    const providerMemory = evaluateProviderMemoryTargets({
+      toolInput: input.tool_input,
+      homeDir: homedir(),
+      cwd: typeof input.cwd === "string" ? input.cwd : undefined,
+    });
+    if (providerMemory) {
+      finishReceipt?.(input, 2, providerMemory.message);
+      process.stderr.write(`${providerMemory.message}\n`);
+      process.exitCode = 2;
       return;
     }
     const override = resolveForeignEditOverride({
