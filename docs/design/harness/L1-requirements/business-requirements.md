@@ -93,8 +93,8 @@ UX 要求 (UX-01〜03):
 ```
 L0 企画 → G0.5 → L1 業務要求 → G1 → L2 画面設計 → G2
 → L3 機能要件 → G3 → L4 基本設計 → G4 → L5 詳細設計 → G5
-→ L6 機能設計 → G6 → L7 実装スプリント → G7
-→ L8 結合テスト → G8 → L9 総合テスト → G9
+→ L6 機能設計 → G6 → L7 スプリント → G7
+→ L8 結合テスト → G8 → L9 システムテスト → G9
 → L10 UX → G10 → L11 総合レビュー+UAT → G11
 → L12 テスト設計 → G12 → L13 リリース → G13 → L14 運用 → G14
 ```
@@ -271,7 +271,7 @@ UT-TDD Agent Harness の運用原則として、**画面・hook・gate のすべ
 | **drive** | 駆動タイプ | 実装の主軸 (be/fe/fullstack/db/agent 等) | PLAN frontmatter `drive:` |
 | **agent_slot** | agent_slot | AI エージェント役割枠 (pmo / tl / se / pe 等) | `.claude/agents/*.md` / subagent guard 許可リスト |
 | **handover** | Handover | セッション間の作業引き継ぎ状態 | `.ut-tdd/handover/CURRENT.json` / `ut-tdd handover` |
-| **sprint** | Sprint | L7 実装スプリント単位 (TDD Red→Green→3 点 R) | PLAN §Sprint / `ut-tdd sprint` |
+| **sprint** | Sprint | L7 スプリント単位 (TDD Red→Green→3 点 R) | PLAN §Sprint / `ut-tdd sprint` |
 | **phase** | Phase | 現在の V-model 工程位置 | `.ut-tdd/phase.yaml` / `ut-tdd status` |
 | **carry** | carry | 後段工程へ送る未確定事項・前提条件 | PLAN §carry / `ut-tdd plan lint` |
 | **trace** | trace | 上流 ID → 下流 ID の双方向追跡記録 | `.ut-tdd/artifact/trace/` / `ut-tdd trace` |

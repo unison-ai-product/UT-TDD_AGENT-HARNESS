@@ -1,9 +1,9 @@
 import {
   commit,
   type MoveFixture,
-  makeMoveFixture,
   writeRepoFile,
 } from "./design-protection-restructure-fixture.ts";
+import { makeMoveFixture } from "./design-protection-restructure-move-fixture.ts";
 import { gitTextRaw as git } from "./git.ts";
 import { removeTestTree } from "./temp-tree.ts";
 

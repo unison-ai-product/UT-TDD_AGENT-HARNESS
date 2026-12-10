@@ -1148,6 +1148,7 @@ if(executable==="gh" || executable==="gh.exe"){
   const exact=(...expected)=>argv.length===expected.length && expected.every((v,i)=>argv[i]===v);
   if(exact("pr","view","418","--json","headRefOid","--jq",".headRefOid"))record(head+"\\n");
   if(exact("pr","view","418","--json","headRefOid,state,statusCheckRollup"))record(JSON.stringify({headRefOid:head,state:"OPEN",statusCheckRollup:[{conclusion:"SUCCESS"}]})+"\\n");
+  if(exact("pr","view","418","--json","labels,body,closingIssuesReferences"))record(JSON.stringify({labels:[],body:"",closingIssuesReferences:[]})+"\\n");
   if(argv.length===5 && argv[0]==="pr" && argv[1]==="comment" && argv[2]==="418" && argv[3]==="--body" && new RegExp("^PR #418 exact HEAD "+head+" のcanonical review receipt。\\\\nverdict=PASS blocking=0\\\\nreviewRevision=rv1-[a-f0-9]{64}\\\\nreviewerFamily=claude\\\\nreceiptDigest=[a-f0-9]{64}$").test(argv[4]))record();
   if(exact("pr","merge","418","--merge","--match-head-commit",head))record();
   record(JSON.stringify({denied:true,argv})+"\\n",2);

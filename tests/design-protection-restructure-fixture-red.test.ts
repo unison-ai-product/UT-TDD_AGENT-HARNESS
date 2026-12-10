@@ -4,9 +4,9 @@ import { describe, expect, it } from "vitest";
 import {
   evaluateMoveFixture,
   type MoveFixture,
-  makeMoveFixture,
   type PoisonedInput,
 } from "./support/design-protection-restructure-fixture.ts";
+import { makeMoveFixture } from "./support/design-protection-restructure-move-fixture.ts";
 import { gitTextRaw as git } from "./support/git.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 

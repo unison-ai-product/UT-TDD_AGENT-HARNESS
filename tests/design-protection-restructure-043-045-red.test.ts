@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
+import { evaluateMoveFixture } from "./support/design-protection-restructure-fixture.ts";
 import {
-  evaluateMoveFixture,
   fixturePinFrom,
   makeMoveFixture,
-} from "./support/design-protection-restructure-fixture.ts";
+} from "./support/design-protection-restructure-move-fixture.ts";
 import {
   makeAdvancedBaseScenario,
   makePostMoveOrdinaryScenario,

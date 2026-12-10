@@ -230,7 +230,7 @@ updated: 2026-07-09
 
 - **L4 carry AT**: AT-FR-10-03 (UI 直接実行不可) / AT-FR-17-01〜03 (GHA workflow) / AT-NFR-02 / AT-NFR-09 → L4 設計 + 実装後に L12 AT として lift
 - **Phase B carry AT**: AT-FR-BR21-36-01〜43-02 (6 件) + AT-BR21-06/08 (UI、2 件) / AT-NFR-18 (PII redaction) → Phase B 着手時に lift
-- **L7 実装**: 全 AT-* を vitest / GHA workflow に変換、Red 状態で先行作成 (TDD 強制 FR-02)
+- **L7 単体テスト**: 全 AT-* を vitest / GHA workflow に変換、Red 状態で先行作成 (TDD 強制 FR-02)
 
 ## §6 G12-WORKFLOW
 
@@ -249,7 +249,7 @@ verification_design: 検証環境、受入データ実在性、計測方法、�
 engine-swap の受入行 `AT-ENGINE-01`〜`04` は、無人で完遂する機械検証 (test・CI job) が repo に無いため、末尾の `## 未検証の確認` に置く (#2149)。前提・手順・合格条件はそこに記す。
 
 engine-swap mandatory ATは4/4 passを要求し、deferはprogram acceptへ使用できない。失敗はL12 correction、
-deployment design Reverse、L7 implementation、Recovery/Incidentへscope別にrouteする。
+deployment design Reverse、L7 unit test、Recovery/Incidentへscope別にrouteする。
 
 ## 未検証の確認
 
