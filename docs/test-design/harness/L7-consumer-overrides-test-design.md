@@ -7,6 +7,7 @@ pair_artifact: docs/design/harness/L6-function-design/consumer-overrides.md
 status: confirmed
 updated: 2026-12-10
 issue: 2484
+owner: PM
 ---
 
 # 導入先の差し替え口 (強める方向のみ許可) テスト設計 (issue #2484)
