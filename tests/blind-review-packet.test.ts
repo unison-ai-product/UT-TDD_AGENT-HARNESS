@@ -141,6 +141,20 @@ describe("blind review packet (CANDIDATE-U-BLPKT)", () => {
       model: MODEL_IDS.claude.opus,
       lane: "blind-review",
     };
+    expect(
+      reviewAdmissionDenial({
+        ...entry,
+        model: MODEL_IDS.claude.sonnet,
+        authorModel: MODEL_IDS.codex.frontier,
+      }),
+    ).toBe("reviewer_model_below_floor");
+    expect(
+      reviewAdmissionDenial({
+        ...entry,
+        model: MODEL_IDS.claude.fable,
+        authorModel: MODEL_IDS.codex.frontier,
+      }),
+    ).toBeUndefined();
     expect(reviewAdmissionDenial(entry)).toContain("review_author_model_required");
     expect(reviewAdmissionDenial({ ...entry, authorModel: "toString" })).toBe(
       "reviewer_tier_below_author",
