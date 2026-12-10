@@ -411,29 +411,7 @@ U-DEPD / U-REGEXP の oracle は `docs/test-design/harness/L7-dependency-drift-t
 
 ### §1.16.2b3 U-RVCON (reviewer 出力契約と verdict 抽出)
 
-> ペア = `src/feedback/review-verdict-contract.ts` と `src/cli/delegation.ts` の判断ゲート委譲。reviewer に同一の行頭出力契約を注入し、その出力だけを fail-close で抽出する。D1 の receipt analyzer へ不正な verdict を流さず、producer 不在の consumer-only 検査を防ぐ。
-
-| ID | 対象 | Oracle |
-|---|---|---|
-| U-RVCON-001 | `extractVerdict` | 行頭 `VERDICT: PASS` 1件を空 findings として採用する |
-| U-RVCON-002 | `extractVerdict` | `PASS-WEAK` を値のハイフンを保持して採用する |
-| U-RVCON-003 | `extractVerdict` | インデント・箇条書き・引用内の verdict を候補にせず、行頭の実判定だけを採用する |
-| U-RVCON-004 | `extractVerdict` | 行頭候補なしを `verdict_absent` で fail-close する |
-| U-RVCON-005 | `extractVerdict` | 不一致の行頭候補を `verdict_ambiguous` で fail-close する |
-| U-RVCON-006 | `extractVerdict` | 同値の行頭候補再掲を冪等に受理する |
-| U-RVCON-007 | `extractVerdict` | 未知 verdict を `verdict_unknown` で fail-close する |
-| U-RVCON-008 | `extractVerdict` | FLAG 後の行頭 findings を順序を保って全件抽出する |
-| U-RVCON-009 | `extractVerdict` | finding 無し FLAG を `flag_without_findings` で fail-close する |
-| U-RVCON-010 | `extractVerdict` | 空白だけの finding を数えず `flag_without_findings` にする |
-| U-RVCON-011 | `extractVerdict` | 最後の行頭 verdict より前の finding を抽出範囲外として無視する |
-| U-RVCON-012 | `extractVerdict` | PASS/PASS-WEAK 上の finding を `findings_on_pass` で fail-close する |
-| U-RVCON-013 | `extractVerdict` | finding 本文の前後空白を trim する |
-| U-RVCON-014 | `extractVerdict` + `analyzeReviewDispatch` | 抽出した FLAG は merge_ready を阻止し、PASS は merge_ready になる |
-| U-RVCON-015 | `REVIEW_OUTPUT_CONTRACT` + `reviewOutputContractExample` + `extractVerdict` | contract の sentinel 内にある模範 FLAG 出力そのものを取り出して parser が受理し、producer/consumer の乖離を防ぐ。模範の `VERDICT:` を壊す mutation も検出する |
-| U-RVCON-016 | CLI delegation | review_lane を持つ role にだけ `REVIEW_OUTPUT_CONTRACT` を task stdin へ注入する |
-| U-RVCON-017 | `extractVerdict` | 契約が prompt echo されたログでも実判定 `PASS` を採用する (echo された模範 verdict を候補にしないので `verdict_ambiguous` にならない) |
-| U-RVCON-018 | `extractVerdict` | 契約 echo 下の `FLAG` は模範 finding を拾わず、実 finding だけを返す |
-| U-RVCON-019 | `REVIEW_OUTPUT_CONTRACT` / `reviewOutputContractExample` | 契約本文は行頭 `VERDICT:` / `FINDING:` を含まない (echo 汚染を作らない) が、dedent 後の模範は parser が受理する (round-trip 維持) |
+[reviewer 出力契約と verdict 抽出のテスト設計](L7-review-verdict-contract-test-design.md) §2 が、この節の検証内容を持つ。
 
 ### §1.16.2c U-DOCLOCK (doctor 多重起動 fail-fast、PLAN-L7-442)
 
@@ -2816,7 +2794,7 @@ mutation M1–M7は正本§5と同一: exactly-oneへの退行、集合一致へ
 
 ## 設計書保護 diff gate (Issue #898) — 索引
 
-L6 契約は `docs/design/harness/L6-function-design/design-protection-diff-gate.md`。再編移動 PR の分類 (Issue #2344、草案) の L6 契約は `docs/design/harness/L6-function-design/design-protection-restructure-move.md` で、候補 oracle (CANDIDATE-U-DPROT-033〜050) は専用文書 §6 に置く。diff 基点を merge-base にする改訂 (2026-12-08、草案) の候補 oracle (CANDIDATE-U-DPROT-051〜053: main 先行は PASS・CI 形 `H^1`/`H` と一致、枝自身の設計書変更は BLOCK のまま、merge-base が無ければ fail-close) は専用文書 §3 に置く。oracle の詳細 (入力・期待・殺す mutation・fixture・required evidence) は専用の `docs/test-design/harness/L7-design-protection-diff-gate-test-design.md` に置き、本節は索引だけを持つ。
+L6 契約は `docs/design/harness/L6-function-design/design-protection-diff-gate.md`。再編移動 PR の分類 (Issue #2344) の L6 契約は `docs/design/harness/L6-function-design/design-protection-restructure-move.md` で、正式 oracle U-DPROT-033〜040・CANDIDATE-U-DPROT-041・U-DPROT-042〜050・CANDIDATE-U-DPROT-054・CANDIDATE-U-DPROT-055〜060・CANDIDATE-U-DPROT-062〜066 は専用文書 §6 に置く。U-DPROT-061 は #2494 の gate-module scope 追加後に昇格する。diff 基点を merge-base にする改訂 (2026-12-08、草案) の候補 oracle (CANDIDATE-U-DPROT-051〜053: main 先行は PASS・CI 形 `H^1`/`H` と一致、枝自身の設計書変更は BLOCK のまま、merge-base が無ければ fail-close) は専用文書 §3 に置く。oracle の詳細 (入力・期待・殺す mutation・fixture・required evidence) は各専用 L7 文書に置き、本節は索引だけを持つ。
 
 | 範囲 | 検証面 | 詳細 |
 | --- | --- | --- |

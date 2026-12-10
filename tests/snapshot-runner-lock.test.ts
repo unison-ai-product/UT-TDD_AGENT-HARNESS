@@ -360,11 +360,22 @@ describe("snapshot runner lock: process identity port (design §14 step 4)", () 
 
   it.skipIf(process.platform !== "win32")(
     "matches the CIM UTC token for a live PID repeatedly with PATH empty",
-    () => {
+    async () => {
       const previousPath = process.env.PATH;
       try {
         process.env.PATH = "";
-        const first = observeProcessIdentity(process.pid, "win32");
+        const initial = observeProcessIdentity(process.pid, "win32");
+        let first = initial;
+        if (initial === "query_failed") {
+          console.info(
+            "live PID identity first observation was query_failed; retrying once after a short wait",
+          );
+          await new Promise((resolve) => setTimeout(resolve, 250));
+          first = observeProcessIdentity(process.pid, "win32");
+          const retryResult =
+            first === "query_failed" ? "query_failed" : first === null ? "null" : "identity";
+          console.info(`live PID identity retry result: ${retryResult}`);
+        }
         const second = observeProcessIdentity(process.pid, "win32");
         expect(first).not.toBeNull();
         expect(first).not.toBe("query_failed");

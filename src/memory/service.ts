@@ -30,7 +30,7 @@ import { parse as parseYaml } from "yaml";
 import { resolveDefaultBranchRef } from "../git/default-branch.ts";
 import { loadProjectIdentityFromHead } from "../kernel/project-identity.ts";
 import { isSecretLike } from "../secret.ts";
-import { ensureDir } from "../shared/fs.ts";
+import { ensureDir, pathExistsNoFollow } from "../shared/fs.ts";
 import {
   type MemoryEntry,
   type MemoryKind,
@@ -40,6 +40,7 @@ import {
   memorySlugFor,
   parseMemoryFile,
 } from "./index.ts";
+import { matchRawLogShape } from "./raw-log-shape.ts";
 
 /** index とファイル正本の関係。degraded を無音にしないための型。 */
 export type MemoryFreshness =
@@ -287,6 +288,14 @@ function writeMemoryEntry(repoRoot: string, input: MemoryWriteInput): MemoryEntr
       throw new Error(`refusing to overwrite existing memory ${sourcePath}`);
     }
     return existing;
+  }
+
+  // 正規化前の入力 (先頭行の字下げを保持) を先に検査し、trim 後の形でも検査する。
+  const rawLogRule = matchRawLogShape(input.body) ?? matchRawLogShape(body);
+  if (rawLogRule) {
+    throw new Error(
+      `memory must not contain raw log (rule: ${rawLogRule}); record stack traces, ANSI output and timestamped logs in a GitHub Issue comment or a handover instead`,
+    );
   }
 
   ensureDir(join(repoRoot, ".ut-tdd", "memory"), { recursive: true });
@@ -1186,16 +1195,6 @@ function parseBoundGitHubUrl(
   const number = Number(match[2]);
   if (!Number.isSafeInteger(number)) return null;
   return { kind: match[1] === "pull" ? "pull" : "issue", number };
-}
-
-function pathExistsNoFollow(path: string): boolean {
-  try {
-    lstatSync(path);
-    return true;
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return false;
-    throw error;
-  }
 }
 
 function assertSafeArchiveParents(repoRoot: string, month: string): void {

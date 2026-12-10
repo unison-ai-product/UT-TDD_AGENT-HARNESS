@@ -5,8 +5,10 @@ import {
   fixturePin,
 } from "./support/design-protection-restructure-fixture.ts";
 
-describe("issue #2344 restructure move Red candidates", () => {
-  it.fails("CANDIDATE-U-DPROT-033(a): pin=null は通常の拒否を保って移動評価へ進まない", async () => {
+describe("issue #2344 U-DPROT-033 U-DPROT-046 restructure move Red oracles", () => {
+  it("U-DPROT-033(a): pin=null は通常の拒否を保って移動評価へ進まない", {
+    fails: true,
+  }, async () => {
     const calls = { count: 0 };
     const result = await checkRestructureGate(
       [
@@ -38,7 +40,9 @@ describe("issue #2344 restructure move Red candidates", () => {
     });
   });
 
-  it.fails("CANDIDATE-U-DPROT-033(b): 非実装 PR は pin があっても移動評価へ進まない", async () => {
+  it("U-DPROT-033(b): 非実装 PR は pin があっても移動評価へ進まない", {
+    fails: true,
+  }, async () => {
     const calls = { count: 0 };
     const result = await checkRestructureGate(
       [{ kind: "modified", path: "docs/design/harness/readme.md" }],
@@ -54,7 +58,9 @@ describe("issue #2344 restructure move Red candidates", () => {
     });
   });
 
-  it.fails("CANDIDATE-U-DPROT-033(c): 違反の無い実装 PR は移動評価へ進まない", async () => {
+  it("U-DPROT-033(c): 違反の無い実装 PR は移動評価へ進まない", {
+    fails: true,
+  }, async () => {
     const calls = { count: 0 };
     const result = await checkRestructureGate(
       [{ kind: "modified", path: "src/a.ts" }],
@@ -71,7 +77,9 @@ describe("issue #2344 restructure move Red candidates", () => {
     });
   });
 
-  it.fails("CANDIDATE-U-DPROT-046(a): hook と保護文書だけの変更は非実装 PR のまま", async () => {
+  it("U-DPROT-046(a): hook と保護文書だけの変更は非実装 PR のまま", {
+    fails: true,
+  }, async () => {
     const calls = { count: 0 };
     const result = await checkRestructureGate(
       [
@@ -90,7 +98,9 @@ describe("issue #2344 restructure move Red candidates", () => {
     });
   });
 
-  it.fails("CANDIDATE-U-DPROT-046(b): workflow と保護文書だけの変更は非実装 PR のまま", async () => {
+  it("U-DPROT-046(b): workflow と保護文書だけの変更は非実装 PR のまま", {
+    fails: true,
+  }, async () => {
     const calls = { count: 0 };
     const result = await checkRestructureGate(
       [
