@@ -25,6 +25,7 @@ issue: 2237
 | 2026-12-07 | r1 の review (PR #2328) の FLAG への対応 | `--source` だけでは `info/attributes`・`core.attributesFile`・system の `gitattributes` が属性に入り、3 つの入力から結果が決まらない。属性を `base_commit` の tree の `.gitattributes` だけで評価する実行の形 (一時の git dir、`GIT_ATTR_NOSYSTEM=1`、空の `core.attributesFile`) と、対象外の読み先を定めた (§9)。§9 の検査 4 と RP §4.1 (PR #2324) の層番号の例外の関係を明記した |
 | 2026-12-08 | Issue #2336 の pair 改訂 | system 属性の除外を失う変異が見つかるよう、L7 §5 の対照を `x.docx` → `y/x.txt` に改め、Windows の属性差を明記した。Linux WSL Ubuntu / Git 2.53.0 での `GIT_ATTR_NOSYSTEM` の実測を §9 に追加した |
 | 2026-12-08 | 工程 ④-1 の入口条件の決定 (Issue #2323) | 使い捨ての branch のリハーサル (2026-12-07) の観測に基づき、(1) 層番号が変わる移動の検査 4 を、exact head と振り直しの head の 2 点で評価し、例外を導出集合 D との完全一致で定めた。`pair-freeze` は例外にせず、`checked` 件数と pair 数の不変を検査 3 に加えた (§9)。(2) 凍結済みの文書の digest は現状反応しないことを契約にし、digest の検査の導入時の規則と review の取り直しを定めた (§9)。(3) `harness.db` の再投影は main の merge 後に main で行い、`refactor_candidates` の旧 key を失効として残す (§10 の 7)。§11 を決定の表へ改めた。§12 の判断 11 |
+| 2026-12-09 | 有効 tree (内部入力) の追加 (Issue #2344、§2.1・§3・§6・§8・§9・§13)。confirmed の本書への in-place の改訂で、`status` は confirmed のまま | 設計書保護 gate (`design-protection-restructure-move.md` §3) は、移動表が `T0` (`base_commit`) の SHA を持つため `T0` より後になる記帳の path (3 path の閉じた一覧) の blob を、信頼済みの `B` から重ねた tree を期待 tree の対象にする。論理 base は `T0` のままで、凍結済みの移動表の検査 (一致・実 commit・`origin/main` の祖先) は変えない。レビュー時の合意だけでは受入条件にならない (PR #2466 の r2) ので、codemod の実行契約に、有効 tree を任意の内部入力として足す。入力 3 つの契約と、有効 tree が無いときの挙動は変えない。人が開ける CLI の入口は増やさない |
 
 ## 1. 範囲と所有境界
 
@@ -49,7 +50,7 @@ issue: 2237
 
 | 入力 | 内容 |
 |---|---|
-| `base_commit` | 移動表の `base_commit`。走査も書き換えもこの commit の object だけを読む |
+| `base_commit` | 移動表の `base_commit` (論理 base)。走査も書き換えもこの commit の object だけを読む。ただし §2.1 の有効 tree が与えられたときは、blob の読み取り元だけが有効 tree に替わる |
 | 移動表 | RP §4.1 の JSON。引数は表の path と期待する sha256 の組とする。表の bytes は codemod の commit の tree から読み、sha256 が期待値と一致することを確かめる。同一性は sha256 で決まり、path は報告に記録するだけである |
 | codemod の commit | codemod を実行した commit の SHA。codemod の実装と、移動表と、§6 の解決表 (sidecar) をこの commit の tree から読む |
 
@@ -61,6 +62,17 @@ issue: 2237
 - そのため、RP §4.1 の手順 (別の clean checkout で同じ 3 つの入力から作り直す、CANDIDATE-PLACE-013) は、解決表を含めてそのまま再現できる。解決表の path と sha256 は、3 つの入力から導いた値として §8 の報告に記録する (入力としては数えない)。
 - 解決表の探し方は §6 で決める。
 
+### 2.1 有効 tree (任意の内部入力、2026-12-09)
+
+3 つの入力に加えて、任意の内部入力 `effectiveTree` (tree の oid) を受け取れる。設計書保護 gate が、期待 tree の対象を「`base_commit` の tree に、記帳の path だけ信頼済みの `B` の blob を重ねた tree」にするために使う (`design-protection-restructure-move.md` §3・§4・§9)。入力 3 つの数え方 (RP §4.1) は変えない。有効 tree は期待 tree を決める追加の入力であり、報告に記録する (§8)。
+
+- **論理 base は `base_commit` のまま**: 移動表の `base_commit` との一致 (`table_invalid`)、`base_commit` が実際の commit であること、`origin/main` の祖先であること (`input_missing`)、解決表の `move_table_sha256` の一致 (§6) は、有効 tree の有無にかかわらず `base_commit` について行う。有効 tree の oid を `base_commit` として渡さない。exact head の親も `base_commit` である。
+- **有効 tree があるとき**: 母集合の列挙 (§3)、参照の走査と位置 (`offset`)、解決表の entry の `blob` の照合 (§6)、書き換えの対象の bytes (§8)、exact head の tree の作成 (§9) は、`base_commit` の tree の代わりに有効 tree の entry と blob を読む。移動は移動表のとおりで、移動表・codemod の commit・解決表の探し方 (§6) は変えない。有効 tree が無いときの挙動は、本節の追加の前と同じである (報告の bytes も同じ)。
+- **codemod が検査すること**: 有効 tree の oid が tree の object でない、または `base_commit` の tree と path の集合・mode が一致しない (blob の置き換え以外の差がある) ときは、`input_missing` で止める (commit を作らない)。blob の oid の違いは検査しない。
+- **codemod が検査しないこと**: どの path の blob が違ってよいか (記帳の path の閉じた一覧) は codemod は知らない。**この検査は gate が、codemod を起動する前に行う** (`design-protection-restructure-move.md` §4 と §3。違う path が `restructure-bookkeeping-invalid`)。両文書は、codemod が path の集合と mode を、gate が違ってよい path を、それぞれ検査すると分担する。
+- **誰が渡せるか**: 有効 tree を渡せるのは、設計書保護 gate の port (隔離した codemod の実行 module) だけである。人が使う入口 (§13 の `scripts/` の入口) は、`--base-commit`・`--move-table`・`--move-table-sha256`・`--codemod-commit`・`--report-file` の 5 つの option だけを受け付け、有効 tree を渡す option を持たない。それ以外の option (有効 tree を意図したものを含む) は `input_missing` (終了コード 2) で拒否する。有効 tree は、gate の port が使う別の内部の入口 (人が使う入口の file とは別で、§13) か、module の関数の引数 `effectiveTree` だけで渡す。
+- **由来の保証**: codemod は有効 tree の由来を確かめられない。保証は gate が持つ。gate は有効 tree を自分で `B` から作り、報告が記録した有効 tree の oid が自分の作った oid と一致することを事後条件にする (§8 の報告)。手で作った有効 tree で codemod を実行しても、gate の評価の入力にならない。
+
 出力は次の 2 つとする。
 
 - 成功のとき: `base_commit` を親にした 1 つの commit (exact head) と、§8 の報告。報告は exact head の tree の oid を持ち、commit の oid を持たない。commit の oid は author と時刻で変わり、報告の bytes の決定性 (§8) と両立しないためである。commit の oid は、報告の外 (§13 の関数の戻り値) で渡す。script の入口 (§13) は、報告の file とは別に commit の oid を出力する。
@@ -68,7 +80,7 @@ issue: 2237
 
 ## 3. 走査の母集合
 
-- 母集合は `git ls-tree -r -z <base_commit>` が列挙する blob に固定する。file system を辿らない。
+- 母集合は `git ls-tree -r -z <base_commit>` が列挙する blob に固定する (§2.1 の有効 tree があるときは、その tree を同じ形で列挙する。path の集合と mode は `base_commit` と同じなので、母集合の path は変わらない)。file system を辿らない。
   - 理由: `.claude/worktrees/` などの入れ子の worktree や、追跡されない file を数えないためである。fs を辿ると同じ内容を二重に数える (advisor の実測では、fs の grep で 1,010 file・4,223 件になった)。
 - symlink (mode `120000`) と gitlink (mode `160000`) は書き換えない。内容に移動元の path を含む symlink は `blocked_link` として止める。
 - 内容は blob の bytes をそのまま読む。working tree・`.gitattributes` の変換・`core.autocrlf` を通さない。
@@ -171,7 +183,7 @@ issue: 2237
 }
 ```
 
-- 出現は (`file`、`blob`、`offset`) で 1 つに決まる。`base_commit` が凍結しているので、byte offset は変わらない。
+- 出現は (`file`、`blob`、`offset`) で 1 つに決まる。`base_commit` が凍結しているので、byte offset は変わらない。§2.1 の有効 tree があるときの `blob` と `offset` は、有効 tree の blob の oid と bytes に対する値である (下の `resolution_stale` の `base_commit` の blob の oid も、有効 tree の blob の oid に読み替える)。
 - **形式の不正** (`resolution_malformed`): 置き場で名前が上の形に合う file のうち、JSON として読めない、`schema_version` が 1 でない、必須の field (`move_table_sha256`、`supersedes`、`resolutions`、各 entry の `file`・`blob`・`offset`・`text`・`action`) が無いか型が違う、`action` が `keep`・`replace` 以外、`replace` なのに `replacement` が無い、`keep` なのに `replacement` がある、`resolutions` が (`file` の bytes、`offset`) の昇順でない、重複する、範囲が重なる、のどれかに当たるもの。形式の不正は、`move_table_sha256` が入力の移動表と一致するかどうかを見る前に判定し、1 つでもあれば無条件に止める。読めない file は `move_table_sha256` を読めず、「別の移動表のための file だから無視する」と判定できないためである。
 - **entry の食い違い** (`resolution_stale`): 選んだ解決表の entry の `file` が `base_commit` に無い、`blob` が `base_commit` のその path の blob の oid と違う、または `offset` から始まる bytes が `text` と一致しない。1 つでもあれば表全体を不正として止める。
 - **不要な entry** (`resolution_not_needed`): bytes は一致するが、(`file`、`offset`、`text` の長さ) が §5 で分類した出現の byte 範囲のどれとも完全には一致しない entry と、一致した出現の分類が `excluded_*` または `tail_generic` である entry。解決表を、除外の規則の抜け道にしない。
@@ -189,11 +201,11 @@ issue: 2237
 
 ## 8. 書き換えの規則と報告
 
-- 置き換えは `base_commit` の blob の bytes に対して、1 回の走査で行う。置き換えた結果を再び走査しない。移動先の path が別の移動元の path を部分文字列に含んでも、二重に置き換わらない。
+- 置き換えは `base_commit` の blob の bytes (§2.1 の有効 tree があるときは有効 tree の blob の bytes) に対して、1 回の走査で行う。置き換えた結果を再び走査しない。移動先の path が別の移動元の path を部分文字列に含んでも、二重に置き換わらない。
 - 1 つの位置に複数の移動元が当たるときは、最も長い移動元 (bytes の長さ) を使う。RP §4.1 規則 5 で移動の path は重ならないので、同じ長さで競合することはない。
 - 置き換えは一致した byte 範囲だけを変える。改行 (CRLF の `*.ps1` を含む)、BOM、末尾の改行の有無、それ以外の bytes を変えない。
 - 出力の並びは、file の path の bytes の昇順、その中で offset の昇順とする。報告に時刻・絶対 path・hostname を入れない。同じ 3 つの入力 (§2) からは、同じ bytes の報告と同じ tree が出る。
-- 報告 (JSON) は、入力 3 つの識別子 (`base_commit`、移動表の path と sha256、codemod の commit) と、そこから導いた解決表の path と sha256 (§6。解決表が空なら空と記録する)、分類ごとの件数、止めた理由と止めた出現の一覧、`tail_generic` と `excluded_*` の一覧、移動した file の数、書き換えた file の数、成功のときは exact head の tree の oid を持つ。commit の oid は持たない (§2)。#2235 の計測 script は同じ走査の結果を、書き換えずにこの形で出す (tree の oid は持たない)。
+- 報告 (JSON) は、入力 3 つの識別子 (`base_commit`、移動表の path と sha256、codemod の commit) と、§2.1 の有効 tree が与えられたときだけ `effective_tree` (有効 tree の oid。論理 base の `base_commit` と並べて記録し、gate の事後条件が束縛する。与えられないときは key を出さず、報告の bytes は従来と同じ) と、そこから導いた解決表の path と sha256 (§6。解決表が空なら空と記録する)、分類ごとの件数、止めた理由と止めた出現の一覧、`tail_generic` と `excluded_*` の一覧、移動した file の数、書き換えた file の数、成功のときは exact head の tree の oid を持つ。commit の oid は持たない (§2)。#2235 の計測 script は同じ走査の結果を、書き換えずにこの形で出す (tree の oid は持たない)。
 
 **止める理由** (閉じた一覧。足すときは本書を改訂する)
 
@@ -233,7 +245,7 @@ issue: 2237
 
 **exact head の作り方** (Windows と git filter の論点への答え)
 
-- codemod は working tree を使わずに、git の object だけで exact head を作る。一時的な index (`GIT_INDEX_FILE`) に `base_commit` の tree を読み込み、移動 (index の entry の path の付け替え) と書き換え (`git hash-object -w --no-filters` で作った blob への差し替え) を適用し、`write-tree` と `commit-tree` で commit を作る。
+- codemod は working tree を使わずに、git の object だけで exact head を作る。一時的な index (`GIT_INDEX_FILE`) に `base_commit` の tree (§2.1 の有効 tree があるときはその tree) を読み込み、移動 (index の entry の path の付け替え) と書き換え (`git hash-object -w --no-filters` で作った blob への差し替え) を適用し、`write-tree` と `commit-tree` で commit を作る。
   - 理由: 大文字と小文字を区別しない file system、`core.autocrlf`、`.gitattributes` の変換が、期待 tree に入り込まない。同じ 3 つの入力から、Windows でも Linux でも同じ tree になる。
 - 移動元と移動先で属性の結果が一致しない移動は止める (`attribute_change`)。`.gitattributes` 自身が書き換えか移動の対象になる場合も `attribute_change` で止める。
 - **属性は `base_commit` の tree の `.gitattributes` だけで決める。** git は tree の `.gitattributes` のほかに、`$GIT_DIR/info/attributes` (最優先)、`core.attributesFile` (既定は `$XDG_CONFIG_HOME/git/attributes` または `~/.config/git/attributes`)、system の `$(prefix)/etc/gitattributes` を読む (gitattributes(5))。`--source` は tree の `.gitattributes` の読み先を変えるだけで、これらを止めない。実測 (2026-12-07、Git for Windows 2.52.0): `--source` を付けても、`core.attributesFile` と `info/attributes` の内容で同じ path の属性が変わった。Git for Windows の system の file は `*.docx diff=astextplain` などを持つ。system の `gitattributes` の内容は環境で異なるため、OS ごとに属性結果が変わり得る。そのため、属性は次の形だけで評価する。
@@ -327,7 +339,7 @@ pre・post・invariant・oracle と、§8 の止める理由・終了コード�
 
 **入口と置き場** (凍結するのは境界だけで、file 名は実装の PR が決める)
 
-- 入口は `scripts/` の下の script とし、`ut-tdd` のサブコマンドにしない。計測 (#2235) と codemod (#2237) の 2 つの入口を持つ。独立した参照検査 (§9) の入口は codemod の入口と別にしてよい。
+- 入口は `scripts/` の下の script とし、`ut-tdd` のサブコマンドにしない。人が使う入口は 5 つの option (§2.1) だけを受け付け、有効 tree の option を持たない。gate の port が使う内部の入口は、別の file とし、有効 tree を追加の入力として受け取る (file 名と渡し方は実装の PR が決め、人が使う入口の option にしない)。計測 (#2235) と codemod (#2237) の 2 つの入口を持つ。独立した参照検査 (§9) の入口は codemod の入口と別にしてよい。
 - 走査の実装は 1 つで、計測と codemod が共有する (L7 の 038)。
 - 独立した参照検査の実装は、走査と書き換えの module を import しない (L7 の 040)。
 - module を `src/` の下に置くときは、Pack の配布物と code-size の baseline に入るかを実装の PR で確かめ、本文に書く。
@@ -337,5 +349,5 @@ pre・post・invariant・oracle と、§8 の止める理由・終了コード�
 |---|---|---|---|---|
 | `scanRestructureReferences(input: { baseCommit, moveTable, codemodCommit }) => ReferenceScanReport` | 移動表 (path と期待する sha256) が codemod の commit の tree にあり、sha256 が一致し (§2)、`schema_version` が 1 で、RP §4.1 規則 1〜7 に合格している。`baseCommit` が 40 桁の SHA。満たさなければ `input_missing` か `table_invalid` を返す | §5 の分類ごとの件数と出現の一覧を返す。blob を書かない | 母集合は `git ls-tree -r <baseCommit>` の blob だけ。同じ入力から同じ bytes の報告 | CANDIDATE-U-RCODEMOD-001〜008、010〜018、037〜039 |
 | `validateResolutions(input: { baseCommit, moveTableSha256, codemodCommit }) => ResolutionCheck` | `moveTableSha256` が §2 で検証済みの移動表の sha256 | §6 の探し方で解決表を 1 つ (または空) に決め、その path と sha256 を返す。形式の不正は `resolution_malformed`、連鎖の先頭が 2 つ以上なら `resolution_ambiguous`、`supersedes` の不正は `resolution_supersedes_invalid`、entry の食い違いは `resolution_stale`、不要な entry は `resolution_not_needed` を返し、適用しない | 解決表は止める分類と keep の出現だけを解く (除外の抜け道にしない) | CANDIDATE-U-RCODEMOD-020〜025、027〜029 |
-| `buildRestructureCommit(input: { baseCommit, moveTable, codemodCommit }) => RestructureCommitResult` | scan に止める出現が無い (または解決表で全件解かれている) | 成功なら `baseCommit` を親とする 1 つの commit の oid と、tree の oid を返す (報告には tree の oid だけを入れる、§2)。失敗なら commit を作らず、§8 の止める理由を返す | working tree と index を変えない。置き換えは 1 回の走査で、一致した範囲以外の bytes を変えない。属性の変わる移動 (`attribute_change`) と、tree 全体の大小文字の衝突 (`case_collision`) で止める | CANDIDATE-U-RCODEMOD-029〜036、039 |
+| `buildRestructureCommit(input: { baseCommit, moveTable, codemodCommit, effectiveTree?: string }) => RestructureCommitResult` | scan に止める出現が無い (または解決表で全件解かれている) | 成功なら `baseCommit` を親とする 1 つの commit の oid と、tree の oid を返す (報告には tree の oid だけを入れる、§2)。失敗なら commit を作らず、§8 の止める理由を返す | working tree と index を変えない。置き換えは 1 回の走査で、一致した範囲以外の bytes を変えない。属性の変わる移動 (`attribute_change`) と、tree 全体の大小文字の衝突 (`case_collision`) で止める | CANDIDATE-U-RCODEMOD-029〜036、039、049〜052 |
 | `checkPostMoveReferences(input: { baseCommit, head, codemodCommit }) => IndependentCheckResult` | `head` が `buildRestructureCommit` の結果である | §9 の検査 1〜7 の合否を個別に返す | 走査と書き換えの module を import しない | CANDIDATE-U-RCODEMOD-026、040〜045 |
