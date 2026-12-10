@@ -152,7 +152,8 @@ function resolveBroken(
   const target = relativeTarget(sourcePath, destination);
   if (target === null || target === ".") return null;
   if (target.startsWith("../") || target === "..") return target;
-  if (files.has(target) || directories.has(target)) return null;
+  if (files.has(target) || directories.has(target) || directories.has(target.replace(/\/$/, "")))
+    return null;
   return target;
 }
 
