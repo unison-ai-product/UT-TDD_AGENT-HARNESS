@@ -41,6 +41,19 @@ describe("Resource Kernel pair mapping: isBlankMarkdownCell の多段除去 (#25
     }
   });
 
+  it("U-RGKPAIR-012: 入れ子・重なり・`<` のみの入力は保守側 (空欄) に倒れる", () => {
+    for (const odd of ["<!<!---->--", "<<br>br>", "<", ">", "<<>>"]) {
+      expect(emptyAttributeRows(odd)).toEqual(["IT-RGK-PHYS-001"]);
+    }
+  });
+
+  it("U-RGKPAIR-012: 通常の可視テキストは空欄にしない", () => {
+    expect(emptyAttributeRows("fixture text")).toEqual([]);
+    expect(emptyAttributeRows("a < b")).toEqual([]);
+    // `<scr<script>` は 1 つの tag として除去され、後ろの `ipt>` は可視文字として残る (従来挙動のまま)。
+    expect(emptyAttributeRows("<scr<script>ipt>")).toEqual([]);
+  });
+
   it("U-RGKPAIR-012: comment/tag の外に可視文字があれば入れ子の除去後も空欄にしない", () => {
     expect(emptyAttributeRows("<!<!---->--x-->visible")).toEqual([]);
   });

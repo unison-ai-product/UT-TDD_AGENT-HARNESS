@@ -136,6 +136,9 @@ function isBlankMarkdownCell(value: string): boolean {
       .replace(/<br\s*\/?>/gi, "")
       .replace(/<(?:[^>"']|"[^"]*"|'[^']*')+>/g, "");
   } while (stripped !== beforeStrip);
+  // 固定点後に残る `<` / `>` は単独文字として除去する。いずれも英数字ではないため blank 判定
+  // (= 空欄として lint が指摘する fail-closed 側) は変わらず、未除去の tag 断片を後段へ流さない。
+  stripped = stripped.replace(/[<>]/g, "");
   let normalized = decodeHTML(stripped)
     .replace(/!?\[([^\]]*)\](?:\([^)]*\)|\[[^\]]*\])/g, "$1")
     .replace(/[*_~`]+/g, "");
