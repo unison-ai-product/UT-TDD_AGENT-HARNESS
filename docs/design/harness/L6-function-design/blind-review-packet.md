@@ -66,7 +66,7 @@ blind review は「成果物を仕様と自分で走らせたテストだけで�
 
 `reviewerAdmissionDenial` は任意の入力 `authorModel` を受ける。指定があり、tier の比較が false なら `reviewer_tier_below_author` を返す。指定が無い呼び出しの挙動は変えない。検査の順序は、族の分離、model の下限、tier の比較である。
 
-本番の入口は `ut-tdd claude|codex --role <role> --review-*` で、`--review-author-model <model>` を追加する。lane が `blind-review` の委譲では author model を必須とし、不在は `review_author_model_required` で fail-close する (任意のままだと本番の呼び出し元が渡さず tier の検査が働かないため)。他の lane では任意で、指定があれば tier を比較する。`reviewAdmissionDenial` (CLI の入口) と `beginReviewAttempt` (custody の入口) は同じ `authorModel` を `reviewerAdmissionDenial` へ渡す。authorModel は request の identity digest に含めない。
+本番の入口は `ut-tdd claude|codex --role <role> --review-*` で、`--review-author-model <model>` を追加する。lane が `blind-review` の委譲では author model を必須とし、不在は `review_author_model_required` で fail-close する (任意のままだと本番の呼び出し元が渡さず tier の検査が働かないため)。他の lane では任意で、指定があれば tier を比較する。`reviewAdmissionDenial` (CLI の入口) と `beginReviewAttempt` (custody の入口) は同じ `authorModel` を `reviewerAdmissionDenial` へ渡す。authorModel は request の identity digest に含める (`live-review-author-model.md` §3.2、v2 の identity)。委譲の入口は `--review-author-model` を request の組み立てに含め、dispatch と同じ identity を保つ (落とすと v1 の digest になり `invalid_review_revision` で止まる)。
 
 ### 4.3.1 live 経路の author model と reviewer の選定 (Issue #2480)
 

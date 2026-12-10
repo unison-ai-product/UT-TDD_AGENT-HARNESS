@@ -39,7 +39,7 @@ owner: PM
 | `CANDIDATE-U-BLPKT-011` | reviewer の選定 | 入力: `selectReviewerModel` に (codex, sol)、(codex, luna)、(claude, fable)、(claude, opus)、(claude, 未知) を渡し、consume の args を観測する。期待: 順に fable、opus、sol、sol、undefined。consume は選定結果を `--model` で渡す。反例: lane の既定 (opus) をそのまま使う実装。レベル: unit。 |
 | `CANDIDATE-U-BLPKT-012` | Sol 著への opus | 入力: authorModel が sol で reviewer の model を opus に明示した `reviewerAdmissionDenial`。期待: `reviewer_tier_below_author`。反例: authorModel を見ない実装。レベル: unit。 |
 | `CANDIDATE-U-BLPKT-013` | family の不一致 | 入力: authorFamily が codex で authorModel が claude の model。期待: `review_author_model_family_mismatch` で拒否する。反例: family を検査しない実装。レベル: unit。 |
-| `CANDIDATE-U-BLPKT-014` | 複数 model の最上位 | 入力: `highestRankModel` に (luna, sol)、(opus, fable)、(luna, 未知)。期待: sol、fable、undefined。反例: 先頭や最後を返す実装、未知を無視する実装。レベル: unit。 |
+| `CANDIDATE-U-BLPKT-014` | 複数 model の最上位 | 入力: `highestRankModel` に (luna, sol)、(sol, luna)、(opus, fable)、(fable, opus)、(luna, 未知)、(未知, sol)。期待: sol、sol、fable、fable、undefined、undefined。最大の rank が先頭にあるケース ((sol, luna)、(fable, opus)) と末尾にあるケースの両方を持つ。反例: 先頭や最後を返す実装、未知を無視する実装、未知を拒否して末尾を返す実装。レベル: unit。 |
 | `CANDIDATE-U-BLPKT-015` | 利用上限で降格しない | 入力: `runReview` が最初の呼び出しで失敗を返す consume。期待: `runReview` は 1 回だけ呼ばれ、model は選定結果 (fable) のまま、失敗がそのまま返る。opus での再実行は無い。反例: 失敗時に別の model で再試行する実装。レベル: unit。 |
 
 ## 4. 既存テストとの関係
