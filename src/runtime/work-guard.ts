@@ -12,6 +12,8 @@
  * 導入先 (Pack consumer) は setup が生成する settings.json の command から `.ut-tdd/bin/ut-tdd.mjs hook work-guard`)。
  */
 
+import { posix } from "node:path";
+
 export { extractEditTargets, normalizeRepoRelative } from "../shared/edit-targets.ts";
 
 export interface WorkGuardInput {
@@ -147,4 +149,56 @@ export function resolveForeignEditOverride(opts: {
     return { bypass: true, source: "marker", reason };
   }
   return { bypass: false, source: "none", reason: "" };
+}
+
+export interface ProviderMemoryWriteInput {
+  /** 編集対象の絶対パス (Windows 表記 / バックスラッシュを許容)。 */
+  targetPath: string;
+  /** 利用者の home directory (テストでは temp home を注入する)。 */
+  homeDir: string;
+}
+
+export interface ProviderMemoryWriteResult {
+  decision: "pass" | "block";
+  reason: "provider-standard-memory" | "not-provider-memory";
+  message: string;
+}
+
+const PROVIDER_MEMORY_GUIDANCE =
+  "[ut-tdd-work-guard] BLOCK: provider 標準メモリ (~/.claude/projects/*/memory/ / ~/.codex/memories) へは書けません。" +
+  " 教訓は `ut-tdd memory add` で登録してください (正本は .ut-tdd/memory/ で管理されます)。";
+
+function toPosixLower(p: string): string {
+  return posix.normalize(p.replace(/\\/g, "/")).replace(/\/+$/, "").toLowerCase();
+}
+
+/**
+ * provider 標準メモリへの書き込みを判定する純関数 (AC-091 (a))。
+ * `<home>/.claude/projects/<project>/memory/**` と `<home>/.codex/memories` (配下を含む) を対象にする。
+ * 同名接頭辞の別ディレクトリ (memories-archive 等) は対象外。
+ */
+export function evaluateProviderMemoryWrite(
+  input: ProviderMemoryWriteInput,
+): ProviderMemoryWriteResult {
+  const target = toPosixLower(input.targetPath);
+  const home = toPosixLower(input.homeDir);
+  if (!target || !home) {
+    return { decision: "pass", reason: "not-provider-memory", message: "" };
+  }
+  const claudeProjects = `${home}/.claude/projects/`;
+  let hit = false;
+  if (target.startsWith(claudeProjects)) {
+    const segments = target.slice(claudeProjects.length).split("/");
+    hit = segments.length >= 3 && segments[0] !== "" && segments[1] === "memory";
+  }
+  const codexMemories = `${home}/.codex/memories`;
+  if (target === codexMemories || target.startsWith(`${codexMemories}/`)) hit = true;
+  if (hit) {
+    return {
+      decision: "block",
+      reason: "provider-standard-memory",
+      message: PROVIDER_MEMORY_GUIDANCE,
+    };
+  }
+  return { decision: "pass", reason: "not-provider-memory", message: "" };
 }

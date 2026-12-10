@@ -21,6 +21,7 @@
  */
 import "../../src/runtime/windows-hide.ts";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
+import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { beginE4GuardReceipt } from "../../src/runtime/e4-guard-receipt.ts";
 import { runHookReadOnlyGit } from "../../src/git/hook-read-only-git.ts";
@@ -31,6 +32,7 @@ import {
   resolvePlacementRegistry,
 } from "../../src/placement/placement-registry.ts";
 import {
+  evaluateProviderMemoryWrite,
   evaluateWorkGuard,
   extractEditTargets,
   normalizeRepoRelative,
@@ -145,6 +147,16 @@ try {
 }
 
 try {
+  // AC-091 (a): provider 標準メモリ (~/.claude/projects/*/memory, ~/.codex/memories) への書き込みは
+  // foreign 判定や override に関係なく拒否し、`ut-tdd memory add` へ案内する。
+  const providerMemory = extractEditTargets(input.tool_input)
+    .map((raw) => evaluateProviderMemoryWrite({ targetPath: raw, homeDir: homedir() }))
+    .find((result) => result.decision === "block");
+  if (providerMemory) {
+    finishReceipt?.(input, 2, providerMemory.message);
+    process.stderr.write(`${providerMemory.message}\n`);
+    process.exit(2);
+  }
   // apply_patch は複数ファイルを 1 patch で編集しうる。全対象を評価し、1 つでも foreign なら block。
   const targets = extractEditTargets(input.tool_input)
     .map((t) => normalizeRepoRelative(t, repoRoot))
