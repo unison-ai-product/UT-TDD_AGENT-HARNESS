@@ -114,7 +114,7 @@ dispatch (same-family verdict は `same_family_reviewer` で拒否) が機械強
    exact-head review は PR head の内容に束縛され、merge は現 main と結合されるので、rebase しても
    CI と両 family review の往復が 1 回増えるだけになる。rebase した場合は新 head で request を 1 本だけ出す。
 
-## 設計 doc の status を confirmed にする条件 (PO ルール 2026-12-10、両ランタイム共通)
+## 設計 doc の status を confirmed にする条件 (2026-12-10 control 決定・advisor 相談済み、両ランタイム共通)
 
 PR ブランチ上の設計 doc の `status: confirmed` は **freeze 要求** である。freeze が成立するのは、
 次の 2 つが揃ったときだけである。
