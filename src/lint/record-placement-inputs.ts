@@ -5,7 +5,15 @@
  */
 import { type Dirent, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { PlacementFile } from "./record-placement.ts";
+import {
+  checkRecordPlacement,
+  comparePlacementFinding,
+  type PlacementFile,
+  type PlacementFinding,
+} from "./record-placement.ts";
+
+export type ReadText = (absolutePath: string) => string;
+const readUtf8: ReadText = (absolutePath) => readFileSync(absolutePath, "utf8");
 
 const SCAN_ROOTS = [
   ".ut-tdd/review/requests",
@@ -29,7 +37,10 @@ function listFiles(repoRoot: string, relative: string, unreadable: string[]): st
   });
 }
 
-export function loadPlacementFiles(repoRoot: string): {
+export function loadPlacementFiles(
+  repoRoot: string,
+  readText: ReadText = readUtf8,
+): {
   files: PlacementFile[];
   unreadable: string[];
 } {
@@ -38,11 +49,23 @@ export function loadPlacementFiles(repoRoot: string): {
   for (const root of SCAN_ROOTS) {
     for (const path of listFiles(repoRoot, root, unreadable)) {
       try {
-        files.push({ path, text: readFileSync(join(repoRoot, path), "utf8") });
+        files.push({ path, text: readText(join(repoRoot, path)) });
       } catch {
         unreadable.push(path);
       }
     }
   }
   return { files, unreadable: unreadable.sort() };
+}
+
+/** 読み込み + 検査。読めなかった対象は placement-unreadable の finding にする (fail-closed)。 */
+export function checkPlacementAt(
+  repoRoot: string,
+  readText: ReadText = readUtf8,
+): PlacementFinding[] {
+  const { files, unreadable } = loadPlacementFiles(repoRoot, readText);
+  const failed = unreadable.map(
+    (path): PlacementFinding => ({ path, rule: "placement-unreadable", line: 1 }),
+  );
+  return [...checkRecordPlacement(files), ...failed].sort(comparePlacementFinding);
 }

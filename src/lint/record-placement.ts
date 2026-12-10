@@ -15,6 +15,7 @@ export type PlacementRule =
   | "record-not-json"
   | "record-multiple-per-file"
   | "record-unreadable"
+  | "placement-unreadable"
   | "design-doc-evidence-body";
 
 export interface PlacementFinding {
@@ -85,10 +86,14 @@ function checkDesignDoc(file: PlacementFile): PlacementFinding[] {
     }
     block.push(text);
   });
+  // 閉じフェンスが無いまま EOF に達した場合も、開いたままのブロックを同じ基準で検査する (fail-closed)。
+  if (fenceStart >= 0 && isEvidenceBody(block.join("\n"))) {
+    findings.push({ path, rule: "design-doc-evidence-body", line: fenceStart + 1 });
+  }
   return findings;
 }
 
-function compare(a: PlacementFinding, b: PlacementFinding): number {
+export function comparePlacementFinding(a: PlacementFinding, b: PlacementFinding): number {
   if (a.path !== b.path) return a.path < b.path ? -1 : 1;
   if (a.rule !== b.rule) return a.rule < b.rule ? -1 : 1;
   return a.line - b.line;
@@ -100,5 +105,5 @@ export function checkRecordPlacement(files: readonly PlacementFile[]): Placement
     if (kind === "record") return checkRecordFile(file);
     return kind === "design_doc" ? checkDesignDoc(file) : [];
   });
-  return findings.sort(compare);
+  return findings.sort(comparePlacementFinding);
 }

@@ -8,7 +8,7 @@ import {
   type ReviewAttestationRequest,
 } from "../src/feedback/review-attestation.ts";
 import { checkRecordPlacement, classifyPlacementTarget } from "../src/lint/record-placement.ts";
-import { loadPlacementFiles } from "../src/lint/record-placement-inputs.ts";
+import { checkPlacementAt, loadPlacementFiles } from "../src/lint/record-placement-inputs.ts";
 
 const head = "a".repeat(40);
 const receipt = ".ut-tdd/review/receipts";
@@ -107,6 +107,12 @@ describe("machine record placement lint", () => {
     ]);
     expect(rules(design, fence('{"verdict":"PASS"}'))).toEqual([]);
     expect(rules(design, 'prose "verdict" and "digest" outside a fence\n')).toEqual([]);
+    // 閉じフェンスが無く EOF で終わっても証跡本体を見逃さない
+    const unclosed = '```json\n{"verdict":"PASS","digest":"sha256:a"}\n';
+    expect(rules(design, unclosed)).toEqual(["design-doc-evidence-body"]);
+    expect(rules(design, unclosed.replaceAll("\n", "\r\n"))).toEqual(["design-doc-evidence-body"]);
+    expect(checkRecordPlacement([{ path: design, text: `intro\n${unclosed}` }])[0]?.line).toBe(2);
+    expect(rules(design, '```json\n{"verdict":"PASS"}\n')).toEqual([]);
   });
 
   it("CANDIDATE-U-RECPL-007: findings are ordered and independent of input order", () => {
@@ -124,11 +130,33 @@ describe("machine record placement lint", () => {
     ]);
   });
 
-  it("CANDIDATE-U-RECPL-007: an absent placement root is normal, not unreadable", () => {
-    const root = mkdtempSync(join(tmpdir(), "ut-tdd-recpl-empty-"));
+  it("CANDIDATE-U-RECPL-012: unreadable targets are findings, an absent root is normal", () => {
+    const root = mkdtempSync(join(tmpdir(), "ut-tdd-recpl-io-"));
     try {
       mkdirSync(join(root, "docs"), { recursive: true });
       expect(loadPlacementFiles(root)).toEqual({ files: [], unreadable: [] });
+      expect(checkPlacementAt(root)).toEqual([]);
+
+      // (a) 列挙の失敗: 置き場の位置に file がある
+      mkdirSync(join(root, ".ut-tdd/review"), { recursive: true });
+      writeFileSync(join(root, receipt), "not a directory", "utf8");
+      expect(checkPlacementAt(root)).toEqual([
+        { path: receipt, rule: "placement-unreadable", line: 1 },
+      ]);
+      rmSync(join(root, receipt));
+
+      // (d) 正常な receipt は読める
+      mkdirSync(join(root, receipt), { recursive: true });
+      writeFileSync(join(root, receipt, "r.json"), "{}", "utf8");
+      expect(checkPlacementAt(root)).toEqual([]);
+
+      // (b) 読み込みの失敗: 例外を注入しても空の成功にならない
+      const failing = () => {
+        throw new Error("EIO");
+      };
+      expect(checkPlacementAt(root, failing)).toEqual([
+        { path: `${receipt}/r.json`, rule: "placement-unreadable", line: 1 },
+      ]);
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
