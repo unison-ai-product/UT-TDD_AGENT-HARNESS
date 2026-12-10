@@ -2229,12 +2229,11 @@ describe("rebuildHarnessDb: repo-scoped runtime token telemetry ingest (issue #8
         expect(codexRow).toMatchObject({ input_tokens: 300, output_tokens: 44 });
 
         // (b) 他 repo の usage (90909 / 80808) は一切混入していない。
-        expect(
-          measuredRows.some((r) => r.input_tokens === 90909 || r.output_tokens === 90909),
-        ).toBe(false);
-        expect(
-          measuredRows.some((r) => r.input_tokens === 80808 || r.output_tokens === 80808),
-        ).toBe(false);
+        const foreign = [90909, 80808];
+        const leaked = measuredRows.filter(
+          (r) => foreign.includes(r.input_tokens) || foreign.includes(r.output_tokens),
+        );
+        expect(leaked).toEqual([]);
 
         // 可視化: rebuild 結果に repo スコープ ingest の走査統計が載る。
         expect(result.tokenIngest).toMatchObject({
@@ -2265,10 +2264,8 @@ describe("rebuildHarnessDb: repo-scoped runtime token telemetry ingest (issue #8
           rebuildHarnessDb({ repoRoot: root, db }),
         );
         expect(result.ok).toBe(true);
-        const measured = db
-          .prepare("SELECT COUNT(*) AS n FROM model_runs WHERE input_tokens IS NOT NULL")
-          .get() as { n: number };
-        expect(measured.n).toBe(0);
+        const sql = "SELECT COUNT(*) AS n FROM model_runs WHERE input_tokens IS NOT NULL";
+        expect((db.prepare(sql).get() as { n: number }).n).toBe(0);
         expect(result.tokenIngest).toMatchObject({ claudeProjectDirResolved: false });
       } finally {
         db.close();

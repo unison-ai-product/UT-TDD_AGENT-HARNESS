@@ -805,9 +805,7 @@ describe("db-currency lint", () => {
 
       expect(refresh.ok).toBe(true);
       expect(refresh.rebuilt).toBe(true);
-      expect(calls).toHaveLength(1);
-      expect(calls[0]?.dbPath).toBe(defaultHarnessDbPath(root));
-      expect(calls[0]?.repoRoot).toBe(root);
+      expect(calls).toEqual([{ dbPath: defaultHarnessDbPath(root), repoRoot: root }]);
       expect(refresh.vacuum).toEqual({ ran: false });
     } finally {
       removeTestTree(root);
