@@ -23,6 +23,8 @@ issue: 2483
 | CANDIDATE-U-CHGUNIT-004 | 閉じる検査 (b) | ブロックが無い本文は `no-impact-block`、項目が 0 件は `empty-impact-list`、目印が不揃いまたは 2 つは `malformed-block` で、いずれも ok=false (exit 1)。反例: ブロック無しで通る |
 | CANDIDATE-U-CHGUNIT-005 | 閉じる検査 (c) | `[ ]` が 1 件でもあれば `pending-impact` (該当項目を列挙)。`[-]` で理由が空なら `waiver-without-reason`。いずれも ok=false。反例: 1 件だけ残して通る、理由の無い対象外で通る |
 | CANDIDATE-U-CHGUNIT-006 | 閉じる検査の陽性 | 全項目が `[x]` または理由つき `[-]` の本文は ok=true (exit 0)。受入として、実際の要件変更 1 件を `attach` → 全項目を対応 → `check` の順に流した記録を #2483 に残す |
+| CANDIDATE-U-CHGUNIT-007 | 閉じる検査 (d): 期待集合との照合 | 全項目 `[x]` のブロックから未対応だった DES-1 の行を削除すると `missing-impact` (DES-1) で ok=false。期待集合が undefined (root を引けない) なら `impact-unverifiable`。trace の結果が ok でなければ期待集合は undefined。反例: 行を消して通る |
+| CANDIDATE-U-CHGUNIT-008 | 閉じる検査 (e): 正本外の変更文書 | 残存文書の path が 1 件でもあれば `residual-change-document` で ok=false。`findResidualChangeDocs` は `change-unit-<N>` を含む path と frontmatter `change_unit: <N>` の markdown を返し、別の番号 (24831 や 99) は返さない。反例: 全行 `[x]` でも文書が残れば通る |
 
 ## 2. 検査の置き場
 

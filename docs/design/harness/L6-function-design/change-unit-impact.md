@@ -12,7 +12,7 @@ issue: 2483
 
 > 状態: confirmed (2026-12-10、Issue #2483)。PR の review PASS を凍結とし、PASS 無しでは merge しない。
 
-> **L6 contract marker**: 本書は UTV4-AC-102 (UTV4-FR-086) の「要件変更を 1 つの単位 (Issue) として扱い、影響一覧を添付し、一覧に未対応が残る間は閉じさせない」仕組みの契約である。対応 oracle は対の L7 の `CANDIDATE-U-CHGUNIT-001`〜`006`。
+> **L6 contract marker**: 本書は UTV4-AC-102 (UTV4-FR-086) の「要件変更を 1 つの単位 (Issue) として扱い、影響一覧を添付し、一覧に未対応が残る間は閉じさせない」仕組みの契約である。対応 oracle は対の L7 の `CANDIDATE-U-CHGUNIT-001`〜`008`。
 
 # 要件変更の単位と閉じる前の検査 — 関数設計 (Issue #2483)
 
@@ -40,20 +40,22 @@ Issue 本文に、次の目印で囲んだ 1 ブロックを置く。ブロッ�
 ## 3. 振る舞い
 
 1. **添付 (`ut-tdd change attach --issue <N> --id <specId>`)**: DB を `analyzeTraceImpact` で引き、root が無い・projection が空なら exit 1 で添付しない。一覧は、上流・下流・test を重複なく並べる。本文に既にブロックがあれば置換し、同じ specId の既存の状態 (`[x]`・`[-]` と理由) は引き継ぐ (再添付で対応済みを失わない)。ブロックの外の本文は 1 byte も変えない。`--body-file` を渡すと GitHub へ書かず、結果の本文を標準出力へ出す (検査と test 用)。
-2. **検査 (`ut-tdd change check --issue <N>`)**: 本文を取り出し、判定関数に渡す。閉じてよいのは次を全て満たすときだけ (exit 0)。(a) ブロックがある。(b) 項目が 1 件以上ある (一覧が空のブロックは「影響ゼロ」の主張になるため、root だけの要件変更でも root 自身を 1 項目として含める)。(c) 全項目が `[x]` か、理由つきの `[-]`。それ以外は exit 1 で、理由 (`no-impact-block` / `empty-impact-list` / `pending-impact` / `waiver-without-reason` / `malformed-block`) と該当項目を出す。
-3. 判定関数は本文の文字列だけを入力にする純関数で、GitHub と DB に触れない。I/O は CLI 層だけが持つ。
+2. **検査 (`ut-tdd change check --issue <N>`)**: 本文を取り出し、判定関数に渡す。判定は本文の行だけでなく、**trace から再計算した期待集合**と照合する。ブロックの root を `analyzeTraceImpact` で引き直し、root・上流・下流・test の全 specId がブロックに 1 件ずつ在ることを求める。閉じてよいのは次を全て満たすときだけ (exit 0)。(a) ブロックがある。(b) 項目が 1 件以上ある (一覧が空のブロックは「影響ゼロ」の主張になるため、root だけの要件変更でも root 自身を 1 項目として含める)。(c) 全項目が `[x]` か、理由つきの `[-]`。(d) 期待集合の specId が 1 つも欠けない。行を消して未対応を隠せない。root を引き直せない (DB が空・root 無し) ときは検証不能として閉じさせない (fail-closed)。(e) 正本の外に、この変更の単位の文書が残っていない。残存文書とは、追跡 file のうち path が `change-unit-<N>` を含むもの、または markdown の先頭 frontmatter に `change_unit: <N>` を持つもの。閉じた変更は既存の正本へ合流させ、変更ごとの文書を残さない (FR-086)。それ以外は exit 1 で、理由 (`no-impact-block` / `empty-impact-list` / `pending-impact` / `waiver-without-reason` / `malformed-block` / `missing-impact` / `impact-unverifiable` / `residual-change-document`) と該当項目を出す。`--issue` は必須。
+3. 判定関数は本文の文字列と、CLI 層が集めた入力 (期待の specId 集合・残存文書の path 一覧) だけを受ける純関数で、GitHub と DB に触れない。I/O は CLI 層だけが持つ。
 
 ## 4. 関数の契約 (DbC)
 
 - `renderImpactBlock(result, prior?) => string`: 影響一覧のブロックを作る。`prior` は既存ブロックの解析結果で、同じ specId の状態を引き継ぐ。
 - `attachImpactBlock(body, block) => string`: ブロックを置換または末尾に追加する。ブロックの外は不変。
 - `parseImpactBlock(body) => ParsedBlock | undefined`: ブロックを解析する。目印が不揃い・複数なら `malformed`。
-- `evaluateChangeClosure(body) => { ok, findings[] }`: §3.2 の判定。
+- `evaluateChangeClosure(body, { expectedIds, residualDocs }) => { ok, findings[] }`: §3.2 の判定。`expectedIds` が undefined なら検証不能。
+- `expectedImpactIds(result) => string[] | undefined`: trace の結果から期待集合を作る (結果が ok でなければ undefined)。
+- `findResidualChangeDocs(issue, trackedFiles, readHead) => string[]`: §3.2 (e) の残存文書。
 
 | contract point | 条件 |
 |---|---|
 | pre | `attach` は `analyzeTraceImpact(...).ok === true` |
-| post | `check` が exit 0 のとき、本文のブロックの全項目が `[x]` か理由つき `[-]` |
+| post | `check` が exit 0 のとき、trace の期待集合の全項目が本文にあり `[x]` か理由つき `[-]`、かつ残存文書が 0 件 |
 | invariant | ブロックの外の本文を変えない。`check` は何も書かない |
 
 ## 5. 未決
@@ -69,3 +71,5 @@ Issue 本文に、次の目印で囲んだ 1 ブロックを置く。ブロッ�
 | 検査: ブロック無し・空 | `CANDIDATE-U-CHGUNIT-004` |
 | 検査: 未対応・理由なしの対象外 | `CANDIDATE-U-CHGUNIT-005` |
 | 検査: 全て対応済みで通る | `CANDIDATE-U-CHGUNIT-006` |
+| 検査: 行の削除・検証不能 | `CANDIDATE-U-CHGUNIT-007` |
+| 検査: 正本外の変更文書の残存 | `CANDIDATE-U-CHGUNIT-008` |
