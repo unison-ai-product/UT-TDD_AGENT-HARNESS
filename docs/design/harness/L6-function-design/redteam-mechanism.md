@@ -9,6 +9,7 @@ related_l0: docs/governance/ut-tdd-agent-harness-concept_v3.1.md
 next_pair_freeze: L7
 created: 2026-12-10
 issue: 2482
+owner: PM
 ---
 
 > **L6 contract marker**: `lintThreatScenarioMap(input)`、`attackRecordAdmissionDenial(input)`、`lintAttackRecord(record, ctx)`、`evaluateRedTeamReleaseGate(input)`、`prRerunDenial(input)`、`lintAttackVerificationSection(text)`、`evaluateRedTeamRepoGate(input)` は unit-test-granularity contract である。置き場は `src/redteam/` (判定は純粋関数。file・`process`・時刻に触れない。repo の実体を読む接続は §11 の port 越しに限る)。脅威と攻撃シナリオの登録簿は `src/redteam/threat-scenario-registry.ts`、シナリオの回帰 test は `tests/redteam-scenarios.test.ts`。oracle は `docs/test-design/harness/L7-redteam-mechanism-test-design.md` の `CANDIDATE-U-REDTEAM-001`〜`023` が固定する。

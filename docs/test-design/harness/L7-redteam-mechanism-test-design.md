@@ -8,6 +8,7 @@ parent_doc: docs/design/harness/L6-function-design/redteam-mechanism.md
 status: confirmed
 updated: 2026-12-10
 issue: 2482
+owner: PM
 ---
 
 # レッドチームの仕組みのテスト設計 (issue #2482、UTV4-AC-092 / 093 / 094)
