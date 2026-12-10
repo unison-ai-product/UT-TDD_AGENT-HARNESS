@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { closeSync, openSync, readFileSync, readSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import type { Command } from "commander";
 import {
   attachImpactBlock,
@@ -9,6 +9,7 @@ import {
   renderImpactBlock,
 } from "../change/change-unit.ts";
 import { findResidualChangeDocs } from "../change/residual-docs.ts";
+import { classifyPlacementPath } from "../schema/file-placement.ts";
 import { defaultHarnessDbPath, openHarnessDb } from "../state-db/index.ts";
 import { migrate } from "../state-db/migration.ts";
 import { analyzeTraceImpact } from "../trace/impact.ts";
@@ -60,7 +61,8 @@ export function registerChangeUnitCommands(program: Command): void {
     .description("fail unless the impact list matches trace and every item is handled")
     .requiredOption("--issue <n>", "GitHub Issue number")
     .option("--body-file <path>", "read body from a file")
-    .action((opts: { issue: string; bodyFile?: string }) => {
+    .option("--base <ref>", "base ref of the change unit's diff", "origin/main")
+    .action((opts: { issue: string; bodyFile?: string; base: string }) => {
       const body = readBody(opts);
       const parsed = parseImpactBlock(body);
       const root = typeof parsed === "object" ? parsed.root : "";
@@ -72,13 +74,9 @@ export function registerChangeUnitCommands(program: Command): void {
       } finally {
         db.close();
       }
-      const tracked = execFileSync("git", ["ls-files", "-z"], {
-        encoding: "utf8",
-        maxBuffer: 1 << 28,
-      })
-        .split("\0")
-        .filter((p) => p !== "");
-      const residualDocs = findResidualChangeDocs(opts.issue, tracked, readHead);
+      const residualDocs = findResidualChangeDocs(changedFiles(opts.base), (p) =>
+        classifyPlacementPath(p, () => false),
+      );
       const verdict = evaluateChangeClosure(body, { expectedIds, residualDocs });
       for (const f of verdict.findings) {
         process.stderr.write(`${f.code}${f.specId ? `: ${f.specId}` : ""}\n`);
@@ -87,13 +85,19 @@ export function registerChangeUnitCommands(program: Command): void {
     });
 }
 
-function readHead(path: string): string {
-  const fd = openSync(path, "r");
+/** 変更の単位の diff (merge-base..HEAD の追加・変更 file)。解決できなければ undefined。 */
+function changedFiles(base: string): string[] | undefined {
   try {
-    const buf = Buffer.alloc(2048);
-    const n = readSync(fd, buf, 0, buf.length, 0);
-    return buf.subarray(0, n).toString("utf8");
-  } finally {
-    closeSync(fd);
+    const mergeBase = execFileSync("git", ["merge-base", base, "HEAD"], {
+      encoding: "utf8",
+    }).trim();
+    const out = execFileSync(
+      "git",
+      ["diff", "--name-only", "-z", "--diff-filter=AMR", `${mergeBase}..HEAD`],
+      { encoding: "utf8", maxBuffer: 1 << 28 },
+    );
+    return out.split("\0").filter((p) => p !== "");
+  } catch {
+    return undefined;
   }
 }

@@ -7,6 +7,7 @@ import {
   renderImpactBlock,
 } from "../src/change/change-unit.ts";
 import { findResidualChangeDocs } from "../src/change/residual-docs.ts";
+import { classifyPlacementPath } from "../src/schema/file-placement.ts";
 import type { TraceImpactNode, TraceImpactResult } from "../src/trace/impact.ts";
 
 function node(id: string, kind = "design", layer = "L6"): TraceImpactNode {
@@ -142,19 +143,29 @@ describe("change unit closure against trace (CANDIDATE-U-CHGUNIT-007, 008)", () 
     expect(v.findings).toEqual([
       { code: "residual-change-document", specId: "docs/x/change-unit-2483.md" },
     ]);
-    const files = [
-      "docs/a.md",
-      "docs/change-unit-24831.md",
-      "docs/b.md",
-      "docs/c/change-unit-2483-notes.md",
-    ];
-    const heads: Record<string, string> = {
-      "docs/a.md": "---\nchange_unit: 2483\n---\nbody",
-      "docs/b.md": "---\nchange_unit: 99\n---\n",
-    };
-    expect(findResidualChangeDocs("2483", files, (p) => heads[p] ?? "")).toEqual([
-      "docs/a.md",
-      "docs/c/change-unit-2483-notes.md",
+    expect(evaluateChangeClosure(allDone, { ...ctx, residualDocs: undefined }).findings).toEqual([
+      { code: "impact-unverifiable" },
     ]);
+    const classify = (p: string) => classifyPlacementPath(p, () => false);
+    expect(findResidualChangeDocs(undefined, classify)).toBeUndefined();
+    expect(
+      findResidualChangeDocs(
+        ["docs/notes/2483-change.md", "docs/changes/2483.md", "docs/sub/x/y.md"],
+        classify,
+      ),
+    ).toEqual(["docs/notes/2483-change.md", "docs/changes/2483.md", "docs/sub/x/y.md"]);
+    expect(
+      findResidualChangeDocs(
+        [
+          "docs/design/harness/L6-function-design/a.md",
+          "docs/test-design/harness/b.md",
+          "docs/governance/c.md",
+          "src/change/d.ts",
+          "tests/e.test.ts",
+          "package.json",
+        ],
+        classify,
+      ),
+    ).toEqual([]);
   });
 });

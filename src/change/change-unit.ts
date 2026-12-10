@@ -124,8 +124,8 @@ export function parseImpactBlock(body: string): ParsedBlock | "malformed" | unde
 export interface ClosureContext {
   /** trace から再計算した期待の影響 ID (root を含む)。undefined は検証不能として fail-closed。 */
   expectedIds: readonly string[] | undefined;
-  /** 正本の外に残る、この変更の単位の文書 (path)。 */
-  residualDocs: readonly string[];
+  /** 正本の外に残る、この変更の単位の diff の file (path)。undefined は diff が解決できず検証不能。 */
+  residualDocs: readonly string[] | undefined;
 }
 
 /** 期待集合の ID を ParsedBlock の root と照合するための展開 (trace の結果から)。 */
@@ -152,8 +152,14 @@ export function evaluateChangeClosure(
       if (!present.has(id)) findings.push({ code: "missing-impact", specId: id });
     }
   }
-  for (const path of ctx.residualDocs) {
-    findings.push({ code: "residual-change-document", specId: path });
+  if (ctx.residualDocs === undefined) {
+    if (!findings.some((f) => f.code === "impact-unverifiable")) {
+      findings.push({ code: "impact-unverifiable" });
+    }
+  } else {
+    for (const path of ctx.residualDocs) {
+      findings.push({ code: "residual-change-document", specId: path });
+    }
   }
   for (const item of parsed.items) {
     if (item.state === "pending") findings.push({ code: "pending-impact", specId: item.specId });
