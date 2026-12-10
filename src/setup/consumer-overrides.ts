@@ -96,13 +96,17 @@ function checkTopLevel(file: string, doc: Record<string, unknown>, out: Override
   }
 }
 
-function collectThresholds(
-  file: string,
-  value: unknown,
-  baseline: ControlBaseline,
-  into: Record<string, number>,
-  out: OverrideRejection[],
-): void {
+/** 1 file 分の走査文脈 (coding-rule max-source-params のため object にまとめる)。 */
+interface FileScan {
+  file: string;
+  doc: Record<string, unknown>;
+  baseline: ControlBaseline;
+  out: OverrideRejection[];
+}
+
+function collectThresholds(scan: FileScan, into: Record<string, number>): void {
+  const { file, baseline, out } = scan;
+  const value = scan.doc.thresholds;
   if (!isRecord(value)) {
     out.push({ file, key: "thresholds", reason: "override_value_invalid" });
     return;
@@ -123,12 +127,12 @@ function collectThresholds(
 }
 
 function collectTexts(
-  file: string,
+  scan: FileScan,
   field: "templates" | "glossary",
-  value: unknown,
   into: Record<string, string>,
-  out: OverrideRejection[],
 ): void {
+  const { file, out } = scan;
+  const value = scan.doc[field];
   if (!isRecord(value)) {
     out.push({ file, key: field, reason: "override_value_invalid" });
     return;
@@ -141,12 +145,9 @@ function collectTexts(
   }
 }
 
-function collectChecks(
-  file: string,
-  value: unknown,
-  into: Set<string>,
-  out: OverrideRejection[],
-): void {
+function collectChecks(scan: FileScan, into: Set<string>): void {
+  const { file, out } = scan;
+  const value = scan.doc.additionalChecks;
   if (!Array.isArray(value)) {
     out.push({ file, key: "additionalChecks", reason: "override_value_invalid" });
     return;
@@ -203,14 +204,11 @@ export function loadConsumerOverrides(
       continue;
     }
     checkTopLevel(entry.name, doc, rejections);
-    if ("thresholds" in doc)
-      collectThresholds(entry.name, doc.thresholds, baseline, effective.thresholds, rejections);
-    if ("additionalChecks" in doc)
-      collectChecks(entry.name, doc.additionalChecks, checks, rejections);
-    if ("templates" in doc)
-      collectTexts(entry.name, "templates", doc.templates, effective.templates, rejections);
-    if ("glossary" in doc)
-      collectTexts(entry.name, "glossary", doc.glossary, effective.glossary, rejections);
+    const scan: FileScan = { file: entry.name, doc, baseline, out: rejections };
+    if ("thresholds" in doc) collectThresholds(scan, effective.thresholds);
+    if ("additionalChecks" in doc) collectChecks(scan, checks);
+    if ("templates" in doc) collectTexts(scan, "templates", effective.templates);
+    if ("glossary" in doc) collectTexts(scan, "glossary", effective.glossary);
   }
   if (rejections.length > 0) return { ok: false, rejections };
   effective.additionalChecks = [...checks].sort();
