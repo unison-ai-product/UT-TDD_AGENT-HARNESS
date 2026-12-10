@@ -1,7 +1,7 @@
 ---
 layer: L6
 artifact_type: design_doc
-status: draft
+status: confirmed
 sub_doc: function-spec
 artifact_role: topic_machine_record_placement
 pair_artifact: docs/test-design/harness/L7-machine-record-placement-test-design.md
