@@ -1,0 +1,47 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import {
+  analyzeResourceKernelPairMapping,
+  parseContractMappingRows,
+  parseFreezeAttributeRows,
+  parseLaneDeclarations,
+  parseRealRunnerTotal,
+} from "../src/lint/resource-kernel-pair-mapping.ts";
+import { headSnapshotRoot } from "./support/workspace-roots.ts";
+
+// CodeQL js/incomplete-multi-character-sanitization (#2527) の回帰 fence。
+// isBlankMarkdownCell の除去が 1 回の replace で終わらず、固定点まで繰り返されることを固定する。
+const L8_DOC = "docs/test-design/harness/L8-integration-test-design.md";
+const L5_DOC = "docs/design/harness/L5-detailed-design/resource-kernel-wire-custody.md";
+
+function loadRepoRows() {
+  const root = headSnapshotRoot();
+  const l8 = readFileSync(join(root, L8_DOC), "utf8");
+  return {
+    freezeRows: parseFreezeAttributeRows(l8),
+    mappingRows: parseContractMappingRows(readFileSync(join(root, L5_DOC), "utf8")),
+    laneDeclarations: parseLaneDeclarations(l8),
+    declaredRealRunnerTotal: parseRealRunnerTotal(l8),
+  };
+}
+
+function emptyAttributeRows(fixture: string): string[] {
+  const repo = loadRepoRows();
+  return analyzeResourceKernelPairMapping({
+    ...repo,
+    freezeRows: repo.freezeRows.map((row, i) => (i === 0 ? { ...row, fixture } : row)),
+  }).rowsWithEmptyAttribute;
+}
+
+describe("Resource Kernel pair mapping: isBlankMarkdownCell の多段除去 (#2527)", () => {
+  it("U-RGKPAIR-012: 除去結果が新たな comment/tag を作る入力も空欄として扱う", () => {
+    for (const nested of ["<!<!---->--x-->", "<scr<!---->ipt>", "<<br>b>", "<!--<!---->-->"]) {
+      expect(emptyAttributeRows(nested)).toEqual(["IT-RGK-PHYS-001"]);
+    }
+  });
+
+  it("U-RGKPAIR-012: comment/tag の外に可視文字があれば入れ子の除去後も空欄にしない", () => {
+    expect(emptyAttributeRows("<!<!---->--x-->visible")).toEqual([]);
+  });
+});

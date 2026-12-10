@@ -125,12 +125,18 @@ const CONTRACT_SOURCE_PATTERN = /^§[1-6](\.\d+)?$/;
 const PIPE_PLACEHOLDER = "\u0000PIPE\u0000";
 const EMPTY_HTML_ELEMENT_PATTERN = /<([a-z][a-z0-9-]*)\b[^>]*>\s*<\/\1>/gi;
 function isBlankMarkdownCell(value: string): boolean {
-  let normalized = decodeHTML(
-    value
+  // 1 回の replace では `<!<!---->--` のように除去結果が新しい comment/tag を作る入力が残る
+  // (CodeQL js/incomplete-multi-character-sanitization)。固定点まで繰り返す。
+  let stripped = value;
+  let beforeStrip: string;
+  do {
+    beforeStrip = stripped;
+    stripped = stripped
       .replace(/<!--[\s\S]*?-->/g, "")
       .replace(/<br\s*\/?>/gi, "")
-      .replace(/<(?:[^>"']|"[^"]*"|'[^']*')+>/g, ""),
-  )
+      .replace(/<(?:[^>"']|"[^"]*"|'[^']*')+>/g, "");
+  } while (stripped !== beforeStrip);
+  let normalized = decodeHTML(stripped)
     .replace(/!?\[([^\]]*)\](?:\([^)]*\)|\[[^\]]*\])/g, "$1")
     .replace(/[*_~`]+/g, "");
   let previous: string;
