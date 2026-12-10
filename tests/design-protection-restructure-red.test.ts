@@ -1,3 +1,6 @@
+import { spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { SystemGitCommandPort } from "../src/github/git-diff.ts";
 import {
@@ -150,6 +153,30 @@ function treeEntries(
   );
 }
 
+function legacyTreeWithoutOverlay(fixture: ReturnType<typeof makeMoveFixture>): string {
+  const reportPath = `${fixture.root}/without-overlay-report.json`;
+  const result = spawnSync(
+    process.execPath,
+    [
+      resolve("scripts/codemod-restructure.mjs"),
+      "--base-commit",
+      fixture.original,
+      "--move-table",
+      fixture.moveTablePath,
+      "--move-table-sha256",
+      fixture.moveTableSha256,
+      "--codemod-commit",
+      fixture.base,
+      "--report-file",
+      reportPath,
+    ],
+    { cwd: fixture.root, encoding: "utf8", windowsHide: true },
+  );
+  expect(result.status).toBe(0);
+  expect(result.stdout.trim()).toMatch(/^[0-9a-f]{40}$/);
+  return JSON.parse(readFileSync(reportPath, "utf8")).tree_oid as string;
+}
+
 function assertOverlayFixture(fixture: ReturnType<typeof makeMoveFixture>): void {
   const t0 = treeEntries(fixture, fixture.original);
   const base = treeEntries(fixture, fixture.base);
@@ -190,11 +217,25 @@ function assertOverlayFixture(fixture: ReturnType<typeof makeMoveFixture>): void
       t0.get(path),
     );
   }
+  const overlayPath = BOOKKEEPING_PATHS[0];
+  const movedPath = "docs/design/harness/x.md";
+  const targetPath = "design/harness/x.md";
+  expect(git(fixture.root, "show", `${fixture.original}:${overlayPath}`)).not.toContain(movedPath);
+  expect(git(fixture.root, "show", `${fixture.base}:${overlayPath}`)).toContain(movedPath);
+  expect(git(fixture.root, "show", `${fixture.effectiveCommit}:${overlayPath}`)).toContain(
+    movedPath,
+  );
+  const expectedOverlay = git(fixture.root, "show", `${fixture.expectedTree}:${overlayPath}`);
+  expect(expectedOverlay).toContain(targetPath);
+  expect(expectedOverlay).not.toContain(movedPath);
+  const noOverlayTree = legacyTreeWithoutOverlay(fixture);
+  expect(noOverlayTree).not.toBe(fixture.expectedTree);
+  expect(git(fixture.root, "show", `${noOverlayTree}:${overlayPath}`)).not.toContain(movedPath);
 }
 
 describe("issue #2344 bookkeeping overlay Red oracles", () => {
   it("CANDIDATE-U-DPROT-054 fixture control: B, T0, and T0′ contain exactly the three-path overlay", () => {
-    const fixture = makeMoveFixture({ protectedMove: true });
+    const fixture = makeMoveFixture({ protectedMove: true, overlayMovedPathReference: true });
     try {
       assertOverlayFixture(fixture);
     } finally {
@@ -203,7 +244,7 @@ describe("issue #2344 bookkeeping overlay Red oracles", () => {
   }, 120_000);
 
   it.fails("CANDIDATE-U-DPROT-054: system port overlays all three B blobs onto trusted T0", async () => {
-    const fixture = makeMoveFixture({ protectedMove: true });
+    const fixture = makeMoveFixture({ protectedMove: true, overlayMovedPathReference: true });
     const requests: unknown[] = [];
     try {
       assertOverlayFixture(fixture);

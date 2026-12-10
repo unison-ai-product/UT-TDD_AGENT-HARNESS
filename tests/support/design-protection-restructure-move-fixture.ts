@@ -33,6 +33,8 @@ export function makeMoveFixture(
     appendNewlineToBaseMoveTable?: boolean;
     includeResolutionTable?: boolean;
     resolutionFile?: string;
+    resolutionAction?: "keep" | "replace";
+    resolutionBlobVersion?: "T0" | "B";
     outsideImplementationEdit?: boolean;
     omitReferenceRewrite?: boolean;
     omitManualEdit?: boolean;
@@ -54,6 +56,7 @@ export function makeMoveFixture(
       moveTableSha256: string;
       binaryPatch: Buffer;
     }) => string;
+    overlayMovedPathReference?: boolean;
   } = {},
 ): MoveFixture {
   const root = mkdtempSync(join(tmpdir(), "ut-tdd-dprot-move-"));
@@ -234,9 +237,32 @@ export function makeMoveFixture(
         options.appendNewlineToBaseMoveTable ? `${moveTable}\n` : moveTable,
       );
     if (!options.missingHandEdits) writeRepoFile(root, handEditsPath, handEdits);
+    const repoPlacementContent =
+      fixtureRepositoryPlacement({
+        path: moveTablePath,
+        digest: moveTableSha256,
+        baseCommit: original,
+      }) +
+      (options.overlayMovedPathReference
+        ? "Fixture reference: docs/design/harness/x.md\nSecond fixture reference: docs/design/harness/x.md\n"
+        : "");
+    writeRepoFile(root, bookkeeping[0], repoPlacementContent);
     const resolutionFile = options.resolutionFile ?? "docs/design/harness/x.md";
-    const resolutionBlob = git(root, "rev-parse", `${original}:${resolutionFile}`).trim();
-    const resolutionText = git(root, "show", `${original}:${resolutionFile}`).slice(0, 8);
+    const resolutionUsesOverlayBlob =
+      options.overlayMovedPathReference && resolutionFile === bookkeeping[0];
+    const resolutionBlob =
+      (options.resolutionBlobVersion ?? (resolutionUsesOverlayBlob ? "B" : "T0")) === "B"
+        ? git(root, "hash-object", resolutionFile).trim()
+        : git(root, "rev-parse", `${original}:${resolutionFile}`).trim();
+    const resolutionSource = resolutionUsesOverlayBlob
+      ? repoPlacementContent
+      : git(root, "show", `${original}:${resolutionFile}`);
+    const resolvedMove = moves.find((move) => resolutionSource.includes(move.from));
+    const resolutionText = resolvedMove?.from ?? resolutionSource.slice(0, 8);
+    const resolutionOffset = resolvedMove
+      ? Buffer.byteLength(resolutionSource.slice(0, resolutionSource.indexOf(resolutionText)))
+      : 0;
+    const resolutionAction = options.resolutionAction ?? "replace";
     const resolutionsContent = options.includeResolutionTable
       ? `${JSON.stringify(
           {
@@ -247,10 +273,12 @@ export function makeMoveFixture(
               {
                 file: resolutionFile,
                 blob: resolutionBlob,
-                offset: 0,
+                offset: resolutionOffset,
                 text: resolutionText,
-                action: "replace",
-                replacement: resolutionText,
+                action: resolutionAction,
+                ...(resolutionAction === "replace"
+                  ? { replacement: resolvedMove?.to ?? resolutionText }
+                  : {}),
               },
             ],
           },
@@ -268,15 +296,6 @@ export function makeMoveFixture(
       codemodEntryPath,
       resolutionsSha256,
     };
-    writeRepoFile(
-      root,
-      bookkeeping[0],
-      fixtureRepositoryPlacement({
-        path: moveTablePath,
-        digest: moveTableSha256,
-        baseCommit: original,
-      }),
-    );
     writeRepoFile(root, bookkeeping[1], fixtureMoveDesign(pin));
     writeRepoFile(root, bookkeeping[2], fixturePinSource(pin));
     const firstBase = commit(root, "fixture B with pinned inputs");
@@ -324,6 +343,19 @@ export function makeMoveFixture(
         "src/a.ts",
         `export const design = "${options.protectedMoveToArchive ? "docs/archive/x.md" : "design/harness/x.md"}";\n`,
       );
+    if (options.overlayMovedPathReference) {
+      const pinnedSource = git(root, "show", `${firstBase}:${bookkeeping[0]}`);
+      const expectedPinnedSource =
+        options.includeResolutionTable &&
+        options.resolutionFile === bookkeeping[0] &&
+        options.resolutionAction === "keep"
+          ? pinnedSource.replace(
+              "Second fixture reference: docs/design/harness/x.md",
+              "Second fixture reference: design/harness/x.md",
+            )
+          : pinnedSource.replaceAll("docs/design/harness/x.md", "design/harness/x.md");
+      writeRepoFile(root, bookkeeping[0], expectedPinnedSource);
+    }
     if (options.largeProtectedMove) {
       for (let index = 1; index <= 60; index += 1) {
         writeRepoFile(

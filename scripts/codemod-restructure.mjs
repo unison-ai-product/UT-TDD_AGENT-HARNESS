@@ -123,9 +123,10 @@ export function runCodemod(args = process.argv.slice(2)) {
       };
     }
     if (error instanceof ContractStop) {
+      const failedOptions = error.options ?? options;
       return {
-        report: stopReport(error.options ?? options, error.reason, error.message),
-        reportFile: options["--report-file"],
+        report: stopReport(failedOptions, error.reason, error.message),
+        reportFile: failedOptions["--report-file"],
         exit_code: 2,
       };
     }

@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, rmSync } from "node:fs";
+import { readFileSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { writeRepoFile } from "./support/design-protection-restructure-fixture.ts";
@@ -83,8 +83,10 @@ describe("issue #2344 effective-tree codemod Red oracles", () => {
       const attempted = runCodemod(fixture, attemptedReport, ["--effective-tree", "b".repeat(40)]);
       expect(attempted.status).toBe(2);
       expect(attempted.stdout.trim()).toBe("");
-      expect(attempted.stderr.trim()).toBe("restructure-codemod: --report-file is required");
-      expect(existsSync(attemptedReport)).toBe(false);
+      expect(attempted.stderr.trim()).toBe("");
+      expect(JSON.parse(readFileSync(attemptedReport, "utf8"))).toMatchObject({
+        stop_reasons: [{ reason: "input_missing", detail: "unknown argument: --effective-tree" }],
+      });
       expect(git(fixture.root, "rev-parse", "HEAD")).toBe(headBefore);
     } finally {
       removeTestTree(fixture.root);
@@ -112,8 +114,10 @@ describe("issue #2344 effective-tree codemod Red oracles", () => {
       const alias = runCodemod(fixture, aliasReport, ["--tree", "b".repeat(40)]);
       expect(alias.status).toBe(2);
       expect(alias.stdout.trim()).toBe("");
-      expect(alias.stderr.trim()).toBe("restructure-codemod: --report-file is required");
-      expect(existsSync(aliasReport)).toBe(false);
+      expect(alias.stderr.trim()).toBe("");
+      expect(JSON.parse(readFileSync(aliasReport, "utf8"))).toMatchObject({
+        stop_reasons: [{ reason: "input_missing", detail: "unknown argument: --tree" }],
+      });
       expect(git(fixture.root, "rev-parse", "HEAD")).toBe(headBefore);
     } finally {
       rmSync(baselineReport, { force: true });
@@ -123,8 +127,86 @@ describe("issue #2344 effective-tree codemod Red oracles", () => {
     }
   }, 120_000);
 
+  it("CANDIDATE-U-RCODEMOD-049 keep fixture control binds the B overlay blob and offset", () => {
+    const fixture = makeMoveFixture({
+      protectedMove: true,
+      includeResolutionTable: true,
+      resolutionFile: "docs/design/harness/L4-basic-design/repository-placement.md",
+      resolutionAction: "keep",
+      overlayMovedPathReference: true,
+    });
+    try {
+      const overlayPath = "docs/design/harness/L4-basic-design/repository-placement.md";
+      const resolution = JSON.parse(
+        git(fixture.root, "show", `${fixture.base}:${fixture.resolutionPath}`),
+      ) as {
+        resolutions: { file: string; blob: string; offset: number; text: string; action: string }[];
+      };
+      const entry = resolution.resolutions[0];
+      const baseBlob = git(fixture.root, "rev-parse", `${fixture.base}:${overlayPath}`).trim();
+      const t0Blob = git(fixture.root, "rev-parse", `${fixture.original}:${overlayPath}`).trim();
+      const baseBytes = git(fixture.root, "show", `${fixture.base}:${overlayPath}`);
+      expect(entry).toMatchObject({
+        file: overlayPath,
+        blob: baseBlob,
+        offset: Buffer.byteLength(
+          baseBytes.slice(0, baseBytes.indexOf("docs/design/harness/x.md")),
+        ),
+        text: "docs/design/harness/x.md",
+        action: "keep",
+      });
+      expect(entry.blob).not.toBe(t0Blob);
+      const expectedOverlay = git(fixture.root, "show", `${fixture.expectedTree}:${overlayPath}`);
+      expect(expectedOverlay.match(/docs\/design\/harness\/x\.md/g)).toHaveLength(1);
+      expect(expectedOverlay).toContain("Second fixture reference: design/harness/x.md");
+    } finally {
+      removeTestTree(fixture.root);
+    }
+  }, 120_000);
+
+  it("CANDIDATE-U-RCODEMOD-049 no-overlay control uses valid legacy inputs and misses the B-only occurrence", () => {
+    const fixture = makeMoveFixture({ protectedMove: true, overlayMovedPathReference: true });
+    const reportPath = `${fixture.root}/without-overlay-report.json`;
+    const overlayPath = "docs/design/harness/L4-basic-design/repository-placement.md";
+    try {
+      const result = runInternal(fixture, null, reportPath);
+      expect(result.status).toBe(0);
+      const invocation = JSON.parse(result.stdout) as {
+        exit_code: number;
+        report: Record<string, unknown>;
+      };
+      expect(invocation.exit_code).toBe(0);
+      expect(invocation.report).not.toHaveProperty("effective_tree");
+      expect(invocation.report.stop_reasons).toEqual([]);
+      expect(invocation.report.tree_oid).not.toBe(fixture.expectedTree);
+      expect(git(fixture.root, "show", `${fixture.original}:${overlayPath}`)).not.toContain(
+        "docs/design/harness/x.md",
+      );
+      expect(git(fixture.root, "show", `${fixture.base}:${overlayPath}`)).toContain(
+        "docs/design/harness/x.md",
+      );
+      expect(git(fixture.root, "show", `${fixture.effectiveCommit}:${overlayPath}`)).toContain(
+        "docs/design/harness/x.md",
+      );
+      expect(git(fixture.root, "show", `${fixture.expectedTree}:${overlayPath}`)).toContain(
+        "design/harness/x.md",
+      );
+      expect(
+        git(fixture.root, "show", `${String(invocation.report.tree_oid)}:${overlayPath}`),
+      ).not.toContain("docs/design/harness/x.md");
+    } finally {
+      removeTestTree(fixture.root);
+    }
+  }, 120_000);
+
   it.fails("CANDIDATE-U-RCODEMOD-049: the internal effective tree is scanned and committed against logical T0", () => {
-    const fixture = makeMoveFixture({ protectedMove: true, includeResolutionTable: true });
+    const fixture = makeMoveFixture({
+      protectedMove: true,
+      includeResolutionTable: true,
+      resolutionFile: "docs/design/harness/L4-basic-design/repository-placement.md",
+      resolutionAction: "keep",
+      overlayMovedPathReference: true,
+    });
     const reportPath = `${fixture.root}/effective-report.json`;
     try {
       const effectiveTree = git(
@@ -149,6 +231,41 @@ describe("issue #2344 effective-tree codemod Red oracles", () => {
       expect(git(fixture.root, "rev-parse", `${invocation.commitOid}^{tree}`)).toBe(
         fixture.expectedTree,
       );
+      const overlayPath = "docs/design/harness/L4-basic-design/repository-placement.md";
+      const expectedOverlay = git(fixture.root, "show", `${fixture.expectedTree}:${overlayPath}`);
+      expect(expectedOverlay.match(/docs\/design\/harness\/x\.md/g)).toHaveLength(1);
+      expect(expectedOverlay).toContain("Second fixture reference: design/harness/x.md");
+    } finally {
+      removeTestTree(fixture.root);
+    }
+  }, 120_000);
+
+  it.fails("CANDIDATE-U-RCODEMOD-049: the T0 blob counterpart is stale against effective tree E", () => {
+    const fixture = makeMoveFixture({
+      protectedMove: true,
+      includeResolutionTable: true,
+      resolutionFile: "docs/design/harness/L4-basic-design/repository-placement.md",
+      resolutionAction: "keep",
+      resolutionBlobVersion: "T0",
+      overlayMovedPathReference: true,
+    });
+    try {
+      const effectiveTree = git(
+        fixture.root,
+        "rev-parse",
+        `${fixture.effectiveCommit}^{tree}`,
+      ).trim();
+      const result = runInternal(fixture, effectiveTree, `${fixture.root}/stale-keep-report.json`);
+      expect(result.status).toBe(0);
+      const invocation = JSON.parse(result.stdout) as {
+        exit_code: number;
+        report: Record<string, unknown>;
+      };
+      expect(invocation.exit_code).toBe(3);
+      expect(invocation.report).toMatchObject({
+        resolution_table: { status: "blocked", reason: "resolution_stale" },
+        stop_reasons: [{ reason: "resolution_stale" }],
+      });
     } finally {
       removeTestTree(fixture.root);
     }
