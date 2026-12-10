@@ -388,42 +388,34 @@ describe("AC-091 (a) r1: provider memory guard resolves against cwd and covers t
     });
   }
 
+  // CLI は repo root を解決できる cwd (= この worktree) で起動する必要がある。hook 入力 `cwd` で解決基準を渡す。
   it("CLI `hook work-guard` denies an absolute provider memory write (temp home)", () => {
-    const cwd = mkdtempSync(join(tmpdir(), "ut-tdd-wgcli-"));
     const fakeHome = mkdtempSync(join(tmpdir(), "ut-tdd-wgcli-home-"));
     try {
       const target = join(fakeHome, ".claude", "projects", "p1", "memory", "x.md");
-      const result = runCliHook(cwd, fakeHome, { tool_input: { file_path: target } });
+      const result = runCliHook(hookRepoRoot, fakeHome, { tool_input: { file_path: target } });
       expect(result.status, result.stderr).toBe(2);
       expect(result.stderr).toContain("ut-tdd memory add");
     } finally {
-      removeTestTree(cwd);
       removeTestTree(fakeHome);
     }
   }, 30_000);
 
-  it("CLI `hook work-guard` denies a relative `..` path and a relative apply_patch header", () => {
+  it("CLI `hook work-guard` denies a relative `..` path and a relative apply_patch header (input cwd)", () => {
     const cwd = mkdtempSync(join(tmpdir(), "ut-tdd-wgcli-"));
     const fakeHome = mkdtempSync(join(tmpdir(), "ut-tdd-wgcli-home-"));
     try {
       const rel = relative(cwd, join(fakeHome, ".codex", "memories", "a.md"));
-      const viaPath = runCliHook(cwd, fakeHome, { tool_input: { file_path: rel } });
+      const viaPath = runCliHook(hookRepoRoot, fakeHome, {
+        cwd,
+        tool_input: { file_path: rel },
+      });
       expect(viaPath.status, viaPath.stderr).toBe(2);
-      const viaPatch = runCliHook(cwd, fakeHome, {
+      const viaPatch = runCliHook(hookRepoRoot, fakeHome, {
+        cwd,
         tool_input: { input: `*** Begin Patch\n*** Add File: ${rel}\n+x\n*** End Patch\n` },
       });
       expect(viaPatch.status, viaPatch.stderr).toBe(2);
-      // hook input の cwd が process cwd と違う場合は input.cwd を基準に解決する。
-      const other = mkdtempSync(join(tmpdir(), "ut-tdd-wgcli-other-"));
-      try {
-        const viaInputCwd = runCliHook(other, fakeHome, {
-          cwd,
-          tool_input: { file_path: rel },
-        });
-        expect(viaInputCwd.status, viaInputCwd.stderr).toBe(2);
-      } finally {
-        removeTestTree(other);
-      }
     } finally {
       removeTestTree(cwd);
       removeTestTree(fakeHome);
