@@ -7,6 +7,7 @@ pair_artifact: docs/design/harness/L6-function-design/l8-discrepancy-register.md
 status: confirmed
 created: 2026-12-10
 issue: 2481
+owner: PM
 ---
 
 # L8 食い違いの振り分け register とリリース前 gate テスト設計 (issue #2481)
