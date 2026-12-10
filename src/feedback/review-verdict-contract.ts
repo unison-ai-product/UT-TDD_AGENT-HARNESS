@@ -139,12 +139,13 @@ export function extractVerdict(logText: string): Outcome<VerdictExtraction> {
   for (const line of lines.slice(lastVerdictLine + 1)) {
     const match = /^FINDING(?:\[([^\]]*)\])?:(.*)$/.exec(line);
     if (!match) continue;
-    const body = match[2].trim();
-    if (!body) continue;
-    // 型の無い・未知の型の finding は、blocking かどうかを決められないので受理しない。
+    // 型の無い・未知の型の finding は、本文の空非空によらず受理しない (空本文でも型検査を先に行う)。
     if (match[1] !== "correctness" && match[1] !== "preference") {
       return failure("finding_type_invalid");
     }
+    const body = match[2].trim();
+    // 正規型の空本文は数えない (U-RVCON-010)。
+    if (!body) continue;
     if (match[1] === "correctness") blockingFindings.push(body);
   }
 
