@@ -1,0 +1,49 @@
+{
+  "threatIds": [
+    "RT-T-001",
+    "RT-T-002",
+    "RT-T-003",
+    "RT-T-004",
+    "RT-T-005",
+    "RT-T-006",
+    "RT-T-007",
+    "RT-T-008",
+    "RT-T-009",
+    "RT-T-010",
+    "RT-T-011"
+  ],
+  "scenarios": [
+    {
+      "id": "RT-S-001",
+      "regressionTest": "tests/redteam-scenarios.test.ts"
+    },
+    {
+      "id": "RT-S-002",
+      "regressionTest": "tests/redteam-scenarios.test.ts"
+    },
+    {
+      "id": "RT-S-003",
+      "regressionTest": "tests/redteam-scenarios.test.ts"
+    },
+    {
+      "id": "RT-S-004",
+      "regressionTest": "tests/redteam-scenarios.test.ts"
+    },
+    {
+      "id": "RT-S-005",
+      "regressionTest": "tests/redteam-scenarios.test.ts"
+    },
+    {
+      "id": "RT-S-006",
+      "regressionTest": "tests/redteam-scenarios.test.ts"
+    },
+    {
+      "id": "RT-S-007",
+      "regressionTest": "tests/redteam-scenarios.test.ts"
+    },
+    {
+      "id": "RT-S-008",
+      "regressionTest": "tests/redteam-scenarios.test.ts"
+    }
+  ]
+}

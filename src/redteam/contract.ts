@@ -49,12 +49,45 @@ function toResult(findings: Finding[]): FindingsResult {
   return { ok: sorted.length === 0, findings: sorted };
 }
 
-/** AC-092 (a)(b)(f): 脅威とシナリオの対応表の検査。 */
+export interface TrustedBaseline {
+  readonly threatIds: readonly string[];
+  readonly scenarios: readonly { readonly id: string; readonly regressionTest: string }[];
+}
+
+function baselineFindings(
+  baseline: unknown,
+  threatIds: ReadonlySet<string>,
+  scenarios: readonly Scenario[],
+): Finding[] {
+  const b = baseline as Partial<TrustedBaseline> | null | undefined;
+  if (!b || !Array.isArray(b.threatIds) || !Array.isArray(b.scenarios)) {
+    return [{ rule: "baseline_missing", subject: "trustedBaseline" }];
+  }
+  const findings: Finding[] = [];
+  for (const id of b.threatIds) {
+    if (!threatIds.has(id)) findings.push({ rule: "threat_removed", subject: String(id) });
+  }
+  const current = new Map(scenarios.map((s) => [s.id, s]));
+  for (const base of b.scenarios) {
+    const now = current.get(base?.id);
+    if (!now) findings.push({ rule: "scenario_removed", subject: String(base?.id) });
+    else if (now.regressionTest !== base.regressionTest) {
+      findings.push({
+        rule: "regression_test_removed",
+        subject: now.id,
+        detail: String(base.regressionTest),
+      });
+    }
+  }
+  return findings;
+}
+
+/** AC-092 (a)(b)(f): 脅威とシナリオの対応表の検査。trustedBaseline は必須 (無ければ baseline_missing)。 */
 export function lintThreatScenarioMap(input: {
   threats: readonly Threat[];
   scenarios: readonly Scenario[];
   testPaths: ReadonlySet<string>;
-  baselineRegressionTests?: ReadonlySet<string>;
+  trustedBaseline?: TrustedBaseline;
 }): FindingsResult {
   const findings: Finding[] = [];
   const threatIds = new Set(input.threats.map((t) => t.id));
@@ -75,10 +108,7 @@ export function lintThreatScenarioMap(input: {
   for (const surface of ATTACK_SURFACES) {
     if (!surfaces.has(surface)) findings.push({ rule: "surface_uncovered", subject: surface });
   }
-  const used = new Set(input.scenarios.map((s) => s.regressionTest));
-  for (const path of input.baselineRegressionTests ?? []) {
-    if (!used.has(path)) findings.push({ rule: "regression_test_removed", subject: path });
-  }
+  findings.push(...baselineFindings(input.trustedBaseline, threatIds, input.scenarios));
   return toResult(findings);
 }
 

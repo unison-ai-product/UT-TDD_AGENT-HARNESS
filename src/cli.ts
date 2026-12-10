@@ -58,7 +58,6 @@ import { runDesignProtectionCommand } from "./github/design-protection.ts";
 import { GH_COMMAND_TIMEOUT_MS, ghCommandEnv } from "./github/gh-command.ts";
 import { evaluateGithubOpsGuardWithCommitInput } from "./github/guard-commit-range.ts";
 import { collectJobSummary, renderJobSummary } from "./github/job-summary.ts";
-import { renderGithubOpsGuard } from "./github/ops-guard.ts";
 import { renderPrTraceBlock, validatePrTraceBody } from "./github/pr-trace.ts";
 import {
   diffRepositoryPolicy,
@@ -91,6 +90,7 @@ import {
 } from "./lint/bun-permanent-ban.ts";
 import { loadChangedFiles, loadStagedFiles } from "./lint/change-impact.ts";
 import { parseNodeGenerationCiEvidence } from "./lint/node-generation-ci-policy.ts";
+import { emitGuardWithRedTeam } from "./redteam/guard-output.ts";
 import { writeVModelTemplates } from "./setup/vmodel-template-writer.ts";
 import { materializeSkillAssets } from "./shared/embedded-skills.ts";
 
@@ -3309,9 +3309,7 @@ github
         commitFile: opts.commitFile,
         cwd: process.cwd(),
       });
-      if (opts.json) process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
-      else process.stdout.write(renderGithubOpsGuard(result));
-      process.exitCode = result.ok ? 0 : 1;
+      process.exitCode = emitGuardWithRedTeam(result, opts.baseRef, opts.json === true);
     },
   );
 

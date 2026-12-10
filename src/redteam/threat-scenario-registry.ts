@@ -76,3 +76,38 @@ export const SCENARIOS: readonly Scenario[] = [
     regressionTest: T,
   },
 ];
+
+/**
+ * 面ごとの防御の file (`/` 終わりは dir)。PR がここを変えたら、その面の全シナリオの再実行が要る。
+ * シナリオの defenseRef は代表の 1 file だけなので、面の防御を覆うにはこの一覧を使う。
+ */
+export const SURFACE_PATHS: Readonly<Record<string, readonly string[]>> = {
+  guard: [
+    "src/runtime/agent-guard.ts",
+    "src/runtime/agent-guard-policy.ts",
+    "src/runtime/work-guard.ts",
+    "src/runtime/review-guard.ts",
+    "src/runtime/e4-guard-receipt.ts",
+    "src/cli/guard-hook-input.ts",
+    "src/cli/guardrail.ts",
+  ],
+  hook: [".claude/hooks/", ".claude/settings.json"],
+  review_custody: [
+    "src/feedback/review-admission-check.ts",
+    "src/feedback/review-attestation.ts",
+    "src/feedback/review-custody-canonical.ts",
+    "src/feedback/review-custody-runner.ts",
+    "src/feedback/review-custody.ts",
+    "src/feedback/review-dispatch.ts",
+    "src/feedback/review-receipt-match.ts",
+    "src/feedback/review-verdict-contract.ts",
+    "src/feedback/review-verdict-custody.ts",
+  ],
+  merge_gate: [
+    "src/feedback/review-merge-gate.ts",
+    "src/feedback/review-merge-github.ts",
+    "src/feedback/pr-merge-progress.ts",
+    "src/feedback/post-merge-backstop.ts",
+    "src/cli/pr-merge.ts",
+  ],
+};
