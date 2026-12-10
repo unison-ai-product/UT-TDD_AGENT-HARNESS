@@ -39,11 +39,17 @@ const DOC_SEGMENT = /\.(md|mdx|markdown|txt|rst|adoc|asciidoc|org|html?|pdf|docx
 /** 変更文書らしい名前 (置き場・拡張子に関わらず残存)。例: change-unit-2483、2483-change。 */
 const CHANGE_DOC_NAME =
   /(change|chg)[-_. ]?(unit|doc|memo|note|request|req)?[-_. ]*\d|\d[-_. ]*(change|chg)/i;
-/* biome-ignore lint/suspicious/noControlCharactersInRegex: 制御文字を含む path を弾くため */
-const UNSAFE_PATH = /[\u0000-\u001f:*?"<>|]/;
+const UNSAFE_CHARS = /[:*?"<>|]/;
+
+/** 制御文字 (U+0000-U+001F) か、Windows で意味を持つ記号を含む path。 */
+function hasUnsafeChar(path: string): boolean {
+  if (UNSAFE_CHARS.test(path)) return true;
+  for (let i = 0; i < path.length; i++) if (path.charCodeAt(i) < 0x20) return true;
+  return false;
+}
 
 function isNormalized(path: string): boolean {
-  if (path.startsWith("/") || UNSAFE_PATH.test(path)) return false;
+  if (path.startsWith("/") || hasUnsafeChar(path)) return false;
   return path
     .split("/")
     .every((seg) => seg !== "" && seg !== "." && seg !== ".." && !/[ .]$/.test(seg));
