@@ -20,6 +20,7 @@ export const DEFAULT_CONTROL_BASELINE: ControlBaseline = {
 };
 
 export interface OverrideDeps {
+  /** ENOENT (未作成) のときだけ undefined を返す。それ以外の失敗は throw する (fail-closed)。 */
   listDir(path: string): { name: string; isFile: boolean }[] | undefined;
   readText(path: string): string;
 }
@@ -31,8 +32,9 @@ export const nodeOverrideDeps: OverrideDeps = {
         name: e.name,
         isFile: e.isFile(),
       }));
-    } catch {
-      return undefined;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+      throw error;
     }
   },
   readText: (path) => readFileSync(path, "utf8"),
@@ -162,8 +164,16 @@ export function loadConsumerOverrides(
   baseline: ControlBaseline = DEFAULT_CONTROL_BASELINE,
 ): OverrideLoadResult {
   const dir = join(root, OVERRIDES_DIR);
-  const entries = deps.listDir(dir);
   const rejections: OverrideRejection[] = [];
+  let entries: { name: string; isFile: boolean }[] | undefined;
+  try {
+    entries = deps.listDir(dir);
+  } catch {
+    return {
+      ok: false,
+      rejections: [{ file: OVERRIDES_DIR, key: "", reason: "override_file_invalid" }],
+    };
+  }
   const effective: EffectiveOverrides = {
     thresholds: {},
     additionalChecks: [],

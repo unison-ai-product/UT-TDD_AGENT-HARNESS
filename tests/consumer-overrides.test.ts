@@ -188,6 +188,25 @@ describe("consumer overrides load", () => {
     }
   });
 
+  it("CANDIDATE-U-CONOVR-008 fails closed when the overrides directory cannot be listed (negative)", () => {
+    for (const code of ["EACCES", "EPERM", "ENOTDIR"]) {
+      const r = loadConsumerOverrides("/x", {
+        listDir: () => {
+          throw Object.assign(new Error(code), { code });
+        },
+        readText: () => "",
+      });
+      expect(r).toEqual({
+        ok: false,
+        rejections: [{ file: OVERRIDES_DIR, key: "", reason: "override_file_invalid" }],
+      });
+    }
+    const real = fixture();
+    mkdirSync(join(real, ".ut-tdd"), { recursive: true });
+    writeFileSync(join(real, OVERRIDES_DIR), "i am a file, not a directory");
+    expect(reasons(real)).toEqual(["override_file_invalid"]);
+  });
+
   it("baseline matches the live gate constants", () => {
     expect(DEFAULT_CONTROL_BASELINE.thresholds["code-size.maxFileLines"]).toEqual({
       value: 500,
