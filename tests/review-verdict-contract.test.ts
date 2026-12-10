@@ -301,7 +301,7 @@ describe("review verdict contract (U-RVCON)", () => {
     expect(extractVerdict(reviewOutputContractExample()).ok).toBe(true);
   });
 
-  it("U-RVCON-020: FINDING[preference] を受理し、FLAG 上でも blocking に数えない", () => {
+  it("CANDIDATE-U-RVCON-020: FINDING[preference] を受理し、FLAG 上でも blocking に数えない", () => {
     expect(
       extractVerdict(
         "VERDICT: FLAG\nFINDING[correctness]: real bug\nFINDING[preference]: rename x",
@@ -312,7 +312,7 @@ describe("review verdict contract (U-RVCON)", () => {
     });
   });
 
-  it("U-RVCON-021: preference だけの PASS / PASS-WEAK を受理し blocking は空", () => {
+  it("CANDIDATE-U-RVCON-021: preference だけの PASS / PASS-WEAK を受理し blocking は空", () => {
     expect(extractVerdict("VERDICT: PASS\nFINDING[preference]: nit")).toEqual({
       ok: true,
       value: { verdict: "PASS", blockingFindings: [] },
@@ -323,7 +323,7 @@ describe("review verdict contract (U-RVCON)", () => {
     });
   });
 
-  it("U-RVCON-022: 型の無い・未知型の FINDING は finding_type_invalid で fail-close する", () => {
+  it("CANDIDATE-U-RVCON-022: 型の無い・未知型の FINDING は finding_type_invalid で fail-close する", () => {
     expect(extractVerdict("VERDICT: FLAG\nFINDING: untyped")).toEqual(
       failure("finding_type_invalid"),
     );
@@ -335,20 +335,20 @@ describe("review verdict contract (U-RVCON)", () => {
     );
   });
 
-  it("U-RVCON-023: preference だけの FLAG は flag_without_findings で fail-close する", () => {
+  it("CANDIDATE-U-RVCON-023: preference だけの FLAG は flag_without_findings で fail-close する", () => {
     expect(extractVerdict("VERDICT: FLAG\nFINDING[preference]: nit")).toEqual(
       failure("flag_without_findings"),
     );
   });
 
-  it("U-RVCON-025: 空本文でも型の無い・未知型の FINDING は finding_type_invalid で fail-close する", () => {
+  it("CANDIDATE-U-RVCON-025: 空本文でも型の無い・未知型の FINDING は finding_type_invalid で fail-close する", () => {
     expect(extractVerdict("VERDICT: PASS\nFINDING:   ")).toEqual(failure("finding_type_invalid"));
     expect(extractVerdict("VERDICT: PASS\nFINDING[unknown]:   ")).toEqual(
       failure("finding_type_invalid"),
     );
   });
 
-  it("U-RVCON-024: 契約が型付き書式を指示し、型無し FINDING を指示しない", () => {
+  it("CANDIDATE-U-RVCON-024: 契約が型付き書式を指示し、型無し FINDING を指示しない", () => {
     expect(REVIEW_OUTPUT_CONTRACT).toContain("FINDING[correctness]:");
     expect(REVIEW_OUTPUT_CONTRACT).toContain("FINDING[preference]:");
     expect(REVIEW_OUTPUT_CONTRACT).not.toMatch(/`FINDING:`/);
