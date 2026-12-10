@@ -7,15 +7,34 @@
  *   型付き理由で deny する。(b): CI が green でない HEAD への PASS では merge しない。
  * - UTV4-AC-062 (a): verdict の無い merge は deny する (既存 U-RVMG-003 を引用、ここでは merge 未実行も確かめる)。
  */
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { buildDoctorResult } from "../src/doctor/result.ts";
+import {
+  canonicalizeReviewRequest,
+  issueReviewRequest,
+  projectReviewVerdict,
+} from "../src/feedback/review-attestation.ts";
 import {
   type GhPrMergePorts,
   type MergeGateFacts,
   runPrMerge,
 } from "../src/feedback/review-merge-gate.ts";
+import {
+  beginReviewAttempt,
+  hasTerminalReviewReceipt,
+} from "../src/feedback/review-verdict-custody.ts";
 
 const head = "a".repeat(40);
 const now = "2026-08-07T01:00:00.000Z";
@@ -160,5 +179,75 @@ describe("pr merge entry acceptance evidence (W1)", () => {
       expect(out.merged).toBe(false);
       expect(out.receipt).toMatchObject({ decision: "deny", verdict: null });
     });
+  });
+});
+
+describe("UTV4 AC trace on moved tests (code-size split)", () => {
+  // trace: UTV4-AC-022 (d) 自由文に含まれる PASS を verdict として採用せず、receipt も merge 許可も作らない。
+  it("U-AGBOUND-036: (f) verdict file の自由文 PASS は採用されず receipt を作らない", () => {
+    const custodyRepo = mkdtempSync(join(tmpdir(), "agbound-036f-"));
+    try {
+      execFileSync("git", ["init", "--quiet"], { cwd: custodyRepo, stdio: "ignore" });
+      const issued = issueReviewRequest({
+        repoRoot: custodyRepo,
+        request: canonicalizeReviewRequest({
+          memoryId: "memory:agbound-036f",
+          pr: 1003,
+          exactHead: "a".repeat(40),
+          reviewRevision: "legacy-revision",
+          authorFamily: "codex",
+          requestedAt: "2026-10-15T00:00:00.000Z",
+        }),
+        strict: true,
+      });
+      if (!issued.ok) throw new Error(issued.reason);
+      const attempt = beginReviewAttempt({
+        repoRoot: custodyRepo,
+        request: issued.request,
+        provider: "claude",
+        model: "claude-opus-5-5",
+      });
+      if (!attempt.ok) throw new Error(attempt.reason);
+      // verdict envelope を持たない自由文。PASS を含むが、構造化 verdict ではない。
+      writeFileSync(attempt.path, "Looks good to me. PASS\nVERDICT: PASS\n", "utf8");
+      const result = projectReviewVerdict({
+        repoRoot: custodyRepo,
+        request: issued.request,
+        attestation: {
+          provider: "claude",
+          role: "blind-reviewer",
+          model: "claude-opus-5-5",
+          pr: issued.request.pr,
+          head: issued.request.exactHead,
+          reviewRevision: issued.request.reviewRevision,
+          startedAt: "2026-10-15T00:00:00.000Z",
+          completedAt: "2026-10-15T00:01:00.000Z",
+          exitCode: 0,
+          attempt: attempt.attempt,
+          invocationNonce: issued.request.invocationNonce,
+        },
+        verdictFile: attempt.path,
+      });
+      expect(result.ok).toBe(false);
+      expect(hasTerminalReviewReceipt(custodyRepo, issued.request)).toBe(false);
+      expect(existsSync(join(custodyRepo, ".ut-tdd", "review", "receipts"))).toBe(false);
+    } finally {
+      rmSync(custodyRepo, { recursive: true, force: true });
+    }
+  });
+
+  // UTV4-AC-023: legacy (Bun / personal path) の green で current の failure を相殺しない。
+  it("UTV4-AC-023: legacy checks green does not offset a current identity failure", () => {
+    const result = buildDoctorResult({
+      leadingMessages: ["doctor: mode=standalone"],
+      checks: [
+        { ok: true, messages: ["legacy-bun-toolchain - OK"] },
+        { ok: true, messages: ["legacy-personal-path - OK"] },
+        { ok: false, messages: ["current-identity - violation"] },
+      ],
+    });
+
+    expect(result.ok).toBe(false);
+    expect(result.messages).toContain("doctor: current-identity - violation");
   });
 });

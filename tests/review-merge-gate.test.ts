@@ -312,7 +312,6 @@ describe("D2-B PR merge gate", () => {
     }
   });
 
-  // trace: UTV4-AC-022 (c) 旧 HEAD の evidence だけでは merge しない (no_request_for_current_head)。
   it("U-RVHEAD-003: HEAD変更後にcurrent receiptが無ければold evidenceだけでは許可しない", () => {
     const root = mkdtempSync(join(tmpdir(), "ut-tdd-rvmg-"));
     try {
@@ -529,7 +528,6 @@ describe("D2-B PR merge gate", () => {
     }
   });
 
-  // trace: UTV4-AC-033 (a) 実在しない request への receipt は orphan_receipt で deny。UTV4-AC-033 (b) CI 非 green は state:verdict で deny。
   it("U-RVMG-014: deny receipt は候補の順序・入力形に依存せず未確定なら束縛しない", () => {
     const cases = ["review:465:head:a", "review:465:head:b"] as const;
     const receipts = cases.map((flagMemoryId) => {
@@ -660,7 +658,6 @@ describe("D2-B PR merge gate", () => {
     }
   });
 
-  // trace: UTV4-AC-062 (a) verdict の無い merge は deny し receipt を残す。
   it("U-RVMG-003: verdict 無しは fail-close で receipt を残す", () => {
     const root = mkdtempSync(join(tmpdir(), "ut-tdd-rvmg-"));
     try {

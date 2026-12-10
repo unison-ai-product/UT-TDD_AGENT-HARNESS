@@ -112,21 +112,6 @@ describe("buildDoctorResult", () => {
     ]);
   });
 
-  // UTV4-AC-023: legacy (Bun / personal path) の green で current の failure を相殺しない。
-  it("UTV4-AC-023: legacy checks green does not offset a current identity failure", () => {
-    const result = buildDoctorResult({
-      leadingMessages: ["doctor: mode=standalone"],
-      checks: [
-        { ok: true, messages: ["legacy-bun-toolchain - OK"] },
-        { ok: true, messages: ["legacy-personal-path - OK"] },
-        { ok: false, messages: ["current-identity - violation"] },
-      ],
-    });
-
-    expect(result.ok).toBe(false);
-    expect(result.messages).toContain("doctor: current-identity - violation");
-  });
-
   it("preserves optional timing diagnostics without changing ok/messages", () => {
     const result = buildDoctorResult({
       leadingMessages: ["doctor: mode=standalone"],

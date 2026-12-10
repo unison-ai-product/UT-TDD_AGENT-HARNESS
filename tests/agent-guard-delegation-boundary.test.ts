@@ -619,59 +619,6 @@ describe("issue #1002 agent-guard と委譲の境界", () => {
       return { ...base, reviewRevision: canonicalReviewRevision({ ...base, reviewRevision: "" }) };
     };
 
-    // trace: UTV4-AC-022 (d) 自由文に含まれる PASS を verdict として採用せず、receipt も merge 許可も作らない。
-    it("U-AGBOUND-036: (f) verdict file の自由文 PASS は採用されず receipt を作らない", () => {
-      const custodyRepo = mkdtempSync(join(tmpdir(), "agbound-036f-"));
-      try {
-        execFileSync("git", ["init", "--quiet"], { cwd: custodyRepo, stdio: "ignore" });
-        const issued = issueReviewRequest({
-          repoRoot: custodyRepo,
-          request: canonicalizeReviewRequest({
-            memoryId: "memory:agbound-036f",
-            pr: 1003,
-            exactHead: "a".repeat(40),
-            reviewRevision: "legacy-revision",
-            authorFamily: "codex",
-            requestedAt: "2026-10-15T00:00:00.000Z",
-          }),
-          strict: true,
-        });
-        if (!issued.ok) throw new Error(issued.reason);
-        const attempt = beginReviewAttempt({
-          repoRoot: custodyRepo,
-          request: issued.request,
-          provider: "claude",
-          model: "claude-opus-5-5",
-        });
-        if (!attempt.ok) throw new Error(attempt.reason);
-        // verdict envelope を持たない自由文。PASS を含むが、構造化 verdict ではない。
-        writeFileSync(attempt.path, "Looks good to me. PASS\nVERDICT: PASS\n", "utf8");
-        const result = projectReviewVerdict({
-          repoRoot: custodyRepo,
-          request: issued.request,
-          attestation: {
-            provider: "claude",
-            role: "blind-reviewer",
-            model: "claude-opus-5-5",
-            pr: issued.request.pr,
-            head: issued.request.exactHead,
-            reviewRevision: issued.request.reviewRevision,
-            startedAt: "2026-10-15T00:00:00.000Z",
-            completedAt: "2026-10-15T00:01:00.000Z",
-            exitCode: 0,
-            attempt: attempt.attempt,
-            invocationNonce: issued.request.invocationNonce,
-          },
-          verdictFile: attempt.path,
-        });
-        expect(result.ok).toBe(false);
-        expect(hasTerminalReviewReceipt(custodyRepo, issued.request)).toBe(false);
-        expect(existsSync(join(custodyRepo, ".ut-tdd", "review", "receipts"))).toBe(false);
-      } finally {
-        rmSync(custodyRepo, { recursive: true, force: true });
-      }
-    });
-
     it("U-AGBOUND-036: (e) agent-guard の返り値を verdict.txt に書いても projectReviewVerdict は verdict_identity_mismatch で拒否し、receipt を作らない", () => {
       const custodyRepo = mkdtempSync(join(tmpdir(), "agbound-036e-"));
       try {

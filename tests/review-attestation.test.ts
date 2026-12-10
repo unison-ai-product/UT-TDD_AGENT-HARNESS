@@ -493,7 +493,6 @@ describe("review attestation (U-RVATT)", () => {
     expect(resolveReviewAuthorFamily({ explicit: "bogus", currentRuntime: "claude" })).toBe(null);
   });
 
-  // trace: UTV4-AC-022 (a) 同族 reviewer は merge_ready にならない。
   it("U-RVATT-014: 同族 (claude 著者 / claude レビュアー) は merge_ready にならない", () => {
     const root = mkdtempSync(join(tmpdir(), "ut-tdd-rvatt-samefamily-"));
     const verdictFile = join(root, "reviewer.verdict");

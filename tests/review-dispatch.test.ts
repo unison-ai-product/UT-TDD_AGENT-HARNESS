@@ -199,7 +199,6 @@ describe("review dispatch analyzer (U-RVDISP)", () => {
     expect(entry(verdict).state).toBe("verdict");
   });
 
-  // trace: UTV4-AC-033 (b) CI が green でない HEAD は merge_ready にならない。
   it("U-RVDISP-005: merge_ready は PASS・HEAD 一致・green・OPEN の全条件を要する", () => {
     const base = {
       requests: [request()],
@@ -252,7 +251,6 @@ describe("review dispatch analyzer (U-RVDISP)", () => {
     expect(flagged.ok).toBe(false);
   });
 
-  // trace: UTV4-AC-022 (a) 同 family の verdict は採用しない (dispatch 側。merge 入口は tests/ac-pr-merge-entry-evidence.test.ts)。
   it("U-RVDISP-007: 同一 family の自己承認 verdict は採用しない", () => {
     const result = analyzeReviewDispatch({
       requests: [request({ authorFamily: "claude" })],
@@ -623,7 +621,6 @@ describe("review dispatch analyzer (U-RVDISP)", () => {
     expect(futureTimestampReplay.ok).toBe(false);
   });
 
-  // trace: UTV4-AC-022 (c) 旧 HEAD の receipt は現 HEAD の request の状態を汚染しない。
   it("U-RVDISP-022: old HEAD receipt は reviewRevision が同じでも new request を汚染しない", () => {
     const result = analyzeReviewDispatch({
       requests: [request({ exactHead: "b".repeat(40) })],
@@ -828,7 +825,6 @@ describe("review dispatch analyzer (U-RVDISP)", () => {
     expect(result.ok).toBe(false);
   });
 
-  // trace: UTV4-AC-022 (a)(c) 同 family / 旧 HEAD の PASS は merge_ready にならない。
   it("U-RVDISP-036: same-familyまたはold HEADのPASSは終端証拠にならない", () => {
     const sameFamily = analyzeReviewDispatch({
       requests: [request()],
