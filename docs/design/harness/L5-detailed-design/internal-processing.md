@@ -15,7 +15,7 @@ v2_import: docs/migration/v2-import-ledger.md
 > **SSoT 参照**: 機能 = [function.md](../L4-basic-design/function.md) / module 公開 IF = [module-decomposition.md](./module-decomposition.md) / DbC = Meyer ([document-system-map](../../../governance/document-system-map.md) §3) / 物理 state = [physical-data.md](./physical-data.md)。本 doc は公開 IF に **処理ロジック + DbC (pre/post/invariant)** を付与する (D-API、IEEE 1016 §5)。
 >
 > **用語更新 (G.9) / 機能要求更新 (G.10) の所在**: per-工程 delta は生成元 [PLAN-L5-03](../../../plans/PLAN-L5-03-internal-processing.md) の §6/§7 に記録。
-> **V-pair**: `pair_artifact = L8-integration-test-design.md` (L5↔L9 集合 pair)。
+> **V-pair**: `pair_artifact = L8-integration-test-design.md` (L5↔L8 集合 pair)。
 > **粒度境界 (IMP-018)**: 本 doc = 内部操作の how (DbC pre/post)。外部境界の契約は [if-detail.md](./if-detail.md) が担当。
 
 # UT-TDD Agent Harness — L5 詳細設計: 内部処理 / D-API (Internal-Processing)
@@ -245,8 +245,8 @@ routing は signal だけでなく **Forward spine の進行段階** を入力�
   として起票するか、**検証設計 = その検証を成立させる方法の設計** (検証環境・データ実在性・計測方法・
   評価基準・実行手順 — concept §2.3「検証本質 = その設計が効いているかを、対応する環境・データ実在性で
   検証する」の設計面)。**右肺 3 点の記述粒度は左肺ペア層の設計粒度に一致させる** (設計粒度=テスト設計
-  粒度の原則を検証戦略・検証設計へ拡張: L9 結合テスト = L5 のモジュール間契約粒度 / L10 システムテスト = L4 の方式粒度 /
-  L11 UX = L2 の画面粒度 / L12 受入 = L3 の FR/AC 粒度 / L14 運用 = L1 の業務要求粒度。左肺より粗い
+  粒度の原則を検証戦略・検証設計へ拡張: L8 結合テスト = L5 のモジュール間契約粒度 / L9 システムテスト = L4 の方式粒度 /
+  L10 UX = L2 の画面粒度 / L12 受入 = L3 の FR/AC 粒度 / L14 運用 = L1 の業務要求粒度。左肺より粗い
   検証設計は評価不能、細かすぎる検証設計は保守不能な過剰指定として design gate で弾く)。
 - **BDD の組み込み (PO 2026-07-07)**: 右肺 3 点は **振る舞い駆動 (BDD)** で書く。
   (1) **記述形式 = Given/When/Then シナリオ**: ③テストケースと検証設計の実行手順は GWT の振る舞い
@@ -344,7 +344,7 @@ escape の根本原因 = draft `add-impl` の `requires_not_ready` × `KIND_BACK
 - `routeFiling` / `routeModeKindLayer` / `assertL7HasDesignAncestor` / `FilingTarget` の **関数 signature + pre/post/invariant + エッジケース** = L6 function-spec 追補 (PLAN-L6-38)。
 - route-map / lint-policy / lint / doctor (`l7-cold-intake`) の**実装** = 後続 add-impl (L7)。
 - `design-bottomup` / `version-up` の L4 §3.1 外部設計 back-fill = L4 add-design carry。
-- 結合テスト設計ペア = L9-integration-test-design (pair_artifact、PLAN-L5-10 Step 4)。
+- 結合テスト設計ペア = L8-integration-test-design (pair_artifact、PLAN-L5-10 Step 4)。
 
 ### C.7 変動点外部化設計 (externalization by design、C.2c の一般化、PO 2026-07-07)
 

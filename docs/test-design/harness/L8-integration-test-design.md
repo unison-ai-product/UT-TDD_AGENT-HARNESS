@@ -17,7 +17,7 @@ created: 2026-05-29
 updated: 2026-07-30
 ---
 
-# UT-TDD Agent Harness — L9 結合テスト設計 (④ / IT-*)
+# UT-TDD Agent Harness — L8 結合テスト設計 (④ / IT-*)
 
 > **layer (作成層 = V-pair key)**: L5 (詳細設計) / **executed_at_layer (実施層)**: L8 (結合テスト) / **artifact**: ④ テスト設計 (V-model 右、② L5 詳細設計 全 sub-doc と対)
 > **pair (V-model L5↔L8)**: `docs/design/harness/L5-detailed-design/{physical-data,module-decomposition,internal-processing,if-detail}.md` 4 sub-doc 全体 ↔ 本書 1 doc
@@ -28,7 +28,7 @@ updated: 2026-07-30
 
 ## §0 量閉じ原則 (L5 ↔ L8)
 
-L5 詳細設計の各契約 (DbC) が L9 結合テスト (IT-*) で被覆されること (孤児 = 0)。
+L5 詳細設計の各契約 (DbC) が L8 結合テスト (IT-*) で被覆されること (孤児 = 0)。
 
 - **internal-processing**: 各操作の DbC pre/post/invariant (§3/§4/§5) + edge docstring (§7) → 契約遵守 IT 必須
 - **if-detail**: adapter 詳細契約 (§1-§5) + エラー分類→fail-close (§4) → 境界統合 IT 必須
@@ -38,7 +38,7 @@ L5 詳細設計の各契約 (DbC) が L9 結合テスト (IT-*) で被覆され�
 
 ## §1 結合テスト (IT-*) — candidate skeleton
 
-> L9 = module 間 / 内外境界の **結合**を対象 (L10 system test より下位、L12 受入 AT より実装寄り)。個別 IT ケースは §5 (Confirmed IT Case Design) で GWT 粒度に展開済み。本節は §5 が upgrade する前段の candidate mapping として残す。
+> L8 = module 間 / 内外境界の **結合**を対象 (L9 system test より下位、L12 受入 AT より実装寄り)。個別 IT ケースは §5 (Confirmed IT Case Design) で GWT 粒度に展開済み。本節は §5 が upgrade する前段の candidate mapping として残す。
 
 ### §1.1 IT-CONTRACT (internal-processing DbC 由来)
 | IT-ID (候補) | 検証対象 | シナリオ |
@@ -223,7 +223,7 @@ requirements produced here.
 
 ## §6 G8-WORKFLOW: integration verification workflow
 
-This section defines the executable workflow granularity for closing L9/G8. It
+This section defines the executable workflow granularity for closing L8/G8. It
 keeps the confirmed IT-* case design above, but adds the missing layer that turns
 case rows into a repeatable verification process. The model follows the common
 test strategy -> test plan -> test condition / coverage item -> test procedure
@@ -232,16 +232,16 @@ test strategy -> test plan -> test condition / coverage item -> test procedure
 | Workflow key | G8 contract |
 |---|---|
 | `test_strategy` | Risk-based integration verification for L5 contracts. Prioritize changed module, state, adapter, asset, DB, search, feedback, automation, guardrail, relation graph, document export, and proposal coverage boundaries. |
-| `test_plan` | For each L9 slice, select the impacted IT-* rows, declare mandatory / optional / deferred status, and bind each selected row to test files, doctor checks, or verification profiles before execution. |
+| `test_plan` | For each L8 slice, select the impacted IT-* rows, declare mandatory / optional / deferred status, and bind each selected row to test files, doctor checks, or verification profiles before execution. |
 | `test_conditions` | Every selected IT-* row must retain Given / When / Then, fixture or boundary setup, assertions, and negative / edge coverage. Missing GWT granularity is a design failure, not an execution skip. |
 | `coverage_items` | Coverage is measured by selected IT-* IDs, source boundary, paired L5 contract, executable evidence path, and explicit defer reason where applicable. |
 | `test_procedures` | Procedures are concrete commands such as targeted `vitest`, `bun run src\cli.ts doctor`, DB rebuild/projection checks, or verification-profile commands. Procedures must be runnable without external production mutation unless the slice is explicitly gated. |
 | `execution_evidence` | The integration evidence manifest records command, exit code, IT-* IDs, evidence path, selected/deferred counts, and failure routing. Green unit tests alone do not close G8 unless the manifest maps them to IT-* coverage. |
 | `exit_criteria` | G8 passes only when all mandatory selected IT-* rows have passing evidence, all defers are explicit and not past their waiting layer, no blocking doctor lint remains, and review evidence is recorded for gate-significant changes. |
-| `defect_routing` | Failure routes to L9 correction when the test/evidence is wrong, Reverse when L5/L6 contract is wrong, Refactor when integration structure is weak, Recovery when a regression is found, and Incident for production-impacting failures. |
+| `defect_routing` | Failure routes to L8 correction when the test/evidence is wrong, Reverse when L5/L6 contract is wrong, Refactor when integration structure is weak, Recovery when a regression is found, and Incident for production-impacting failures. |
 | `verification_design` | Verification environment, data reality, measurement method, evaluation threshold, and execution procedure are explicit in the selected IT-* evidence plan. |
 
-Minimum G8 close profile for the first L9 ascent:
+Minimum G8 close profile for the first L8 ascent:
 
 | Profile item | Mandatory evidence |
 |---|---|
@@ -298,7 +298,7 @@ typed reference closure、route freshness、surface parityのGreen代用にし�
 
 SQLite FK/UNIQUE/CHECK/複合PKは各1違反fixtureでDDL自身が拒否する。adapterのmock成功だけ、row countだけ、
 GitHub remote stateだけをGreen証拠にしない。`IT-CIAGG-01..05` は
-L6 `harness-check` aggregate gate / E13 receipt契約を結合境界で検証するL9 ascentであり、構造検査、結果値の
+L6 `harness-check` aggregate gate / E13 receipt契約を結合境界で検証するL8 ascentであり、構造検査、結果値の
 全負例、receipt鮮度、runtime/template profile分離、branch protection/E14消費境界の全てがGreenに
 なるまで「両OS CI済み」またはmerge可能を主張しない。
 
@@ -412,7 +412,7 @@ deferのままconfirmedへ昇格しない。
 
 上表の 42 case それぞれについて、`lane` / `対象OS + required capability` / `fixture` / `観測点 (保存する fact)` /
 `negative expected` / `created count (control/workload)` を本節で固定する。これが PLAN-L5-25 §7 の
-「L9で正負oracle、fixture、観測点、control/workload別created countをfreezeする」条件の実体である。
+「L8で正負oracle、fixture、観測点、control/workload別created countをfreezeする」条件の実体である。
 
 `fixture` 列は識別子と一行説明だけを持つ。識別子の宣言だけでは第三者が freeze を検証できないため、
 **fixture の正本は `docs/test-design/harness/resource-kernel-fixture-manifest.yaml`** とし、各 fixture の

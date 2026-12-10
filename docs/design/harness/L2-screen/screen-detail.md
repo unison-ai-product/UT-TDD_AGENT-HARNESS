@@ -89,6 +89,6 @@ screen 実装済みを主張する前に、review evidence は以下を必ず含
 
 ## 5. Carry
 
-- L11 UX refinement では、この detail sheet を actual label、spacing、color contrast、screenshot evidence の high-fi review check に変換する。
+- L10 UX refinement では、この detail sheet を actual label、spacing、color contrast、screenshot evidence の high-fi review check に変換する。
 - screen 実装開始時、L7/L8/L9 test design は `Test / Review Hook` column を参照する。
 - doc catalog が L2 追加分を読むようになったら、PM-06 は本書を design doc tree に含める。

@@ -13,7 +13,7 @@ created: 2026-07-07
 updated: 2026-07-07
 ---
 
-# UT-TDD Agent Harness — L11 UX 検証テスト設計 (UXV-*)
+# UT-TDD Agent Harness — L10 UX 検証テスト設計 (UXV-*)
 
 > **layer (作成層 = V-pair key)**: L2 (画面) / **executed_at_layer (実施層)**: L10 (UX) /
 > **artifact**: UX 検証テスト設計 (V-model 右腕、L2 全 sub-doc と対)
@@ -42,7 +42,7 @@ coverage_items: UXV-* coverage は visual、token、a11y、VRT、UX review famil
 test_procedures: 対応する vitest/doctor/render/review command を実行し、exit code を記録する。
 execution_evidence: UX evidence manifest は command、UXV ID、path、result を記録する。
 exit_criteria: 必須の選択済み UXV case はすべて pass、または明示的な defer を持つ。
-defect_routing: 失敗した UXV case は scope に応じて L11 correction、L2/L4 back-prop、Reverse、Incident へ route する。
+defect_routing: 失敗した UXV case は scope に応じて L10 correction、L2/L4 back-prop、Reverse、Incident へ route する。
 verification_design: 検証環境、実データ/レンダリング条件、計測方法、評価基準、実行手順を選択 UXV-* ごとに明示する。
 
 ## §2 UX 検証テストケース (UXV-*、GWT)

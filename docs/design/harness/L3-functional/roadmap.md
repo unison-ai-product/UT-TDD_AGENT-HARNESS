@@ -73,7 +73,7 @@ L0 企画   ┐                            ┌ L14 運用検証        ┐
 L1 要求   │ Phase 1 (L0-L3)            │ L13 デプロイ後検証   │ Phase 6
 L2 画面   │                            │ L12 デプロイ+受入   │ (L11-L14)
 L3 要件   ┘                            │ L11 総合レビュー+UAT ┘ ← Phase 5/6 共有層
-L4 基本   ┐                            │ L11 UX 検証         ┐
+L4 基本   ┐                            │ L10 UX 検証         ┐
 L5 詳細   │ Phase 2 (L4-L6)            │ L9 総合テスト       │ Phase 5
 L6 機能   ┘                            └ L8 結合テスト       ┘ (L8-L11)
               L7 実装  ← Phase 3 (workflow 自動化) / Cycle P4 (L7 DB 統合)
@@ -108,12 +108,12 @@ L6 機能   ┘                            └ L8 結合テスト       ┘ (L8-
 - **検証**: 観点 A (L0-L3 に関わる mode の workflow が動くか) + 観点 B (L1⇔L14 運用TD / L3⇔L12 受入TD / L2⇔L10 mock が同粒度か)。
 - **このフェーズの追加任務**: §1 の観点 A/B を全フェーズ共通テンプレートとして**確定・明文化**する (PO が Phase 1 を「検証対象 + 観点定義の場」と指定)。
 - **出力**: 課題/アイディア → improvement-backlog。
-- **現状接地**: L0=concept_v3.1 既済 / L1=draft (5 sub-doc) / **L2 sub-doc 実在** (一覧と数は `src/schema/index.ts` の `VALID_SUB_DOCS` が正本。screen-flow/screen-list/ui-element/wireframe + README、全件 `status:placeholder`。③ペア=mock 自体・L10 独立 doc 不要を README で明文化済 = IMP-039) / L3=draft (sub-doc は `VALID_SUB_DOCS` が正本 + roadmap)。
+- **現状接地**: L0=concept_v3.1 既済 / L1=draft (5 sub-doc) / **L2 sub-doc 実在** (一覧と数は `src/schema/index.ts` の `VALID_SUB_DOCS` が正本。screen-flow/screen-list/ui-element/wireframe + README、全件 `status:placeholder`。旧 self-pair (IMP-039/058) は PLAN-RECOVERY-09 で撤去済み。独立③正本は L10-ux-validation-test-design.md) / L3=draft (sub-doc は `VALID_SUB_DOCS` が正本 + roadmap)。
 
 ### Phase 2 — L4〜L6 改善サイクル
 
 - **対象**: L4 基本設計 / L5 詳細設計 / L6 機能設計 (左腕下段)。
-- **検証**: 観点 B (L4⇔L10 システムテストTD / L5⇔L9 結合テストTD / L6⇔L7 単体TD の同粒度) + 観点 A。
+- **検証**: 観点 B (L4⇔L9 システムテストTD / L5⇔L8 結合テストTD / L6⇔L7 単体TD の同粒度) + 観点 A。
 - **現状接地**: L4-L6 設計 PLAN は多数 draft、L6 は一部 confirmed (session-log / forced-stop / setup / handover)。L4/L5 テスト設計 doc は欠落 (要起票)。
 
 ### 設計検証サイクルゲート (旧 GATE-A) — L0〜L6 総合検証サイクル

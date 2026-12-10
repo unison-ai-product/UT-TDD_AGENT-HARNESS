@@ -18,7 +18,7 @@ created: 2026-05-29
 updated: 2026-11-16
 ---
 
-# UT-TDD Agent Harness — L10 システムテスト設計 (④ / ST-*)
+# UT-TDD Agent Harness — L9 システムテスト設計 (④ / ST-*)
 
 > **layer (作成層 = V-pair key)**: L4 (基本設計) / **executed_at_layer (実施層)**: L9 (総合テスト) / **artifact**: ④ テスト設計 (V-model 右、② L4 基本設計 全 sub-doc と対)
 > **pair (V-model L4↔L9)**: `docs/design/harness/L4-basic-design/{data,architecture,function,external-if}.md` 4 sub-doc 全体 ↔ 本書 1 doc
@@ -27,7 +27,7 @@ updated: 2026-11-16
 
 ## §0 量閉じ原則 (L4 ↔ L9)
 
-L4 基本設計の各設計要素が L10 システムテスト (ST-*) で被覆されること (孤児 = 0)。
+L4 基本設計の各設計要素が L9 システムテスト (ST-*) で被覆されること (孤児 = 0)。
 
 - **data.md**: 5 集約の不変条件 (§6) / state schema (§8) → 整合性 ST 必須。集約間整合 (§7) は各規則を §2 で既存 ST / gate に対応づける。対応が無い規則は量閉じ済みと扱わず、未閉包として解消先を明記する
 - **architecture.md**: building block 依存方向 (§3、schema 一方向・循環禁止) / fail-close (§2/§5) / hook 配線 (§6) → 統合 ST 必須
@@ -86,11 +86,11 @@ ST-FUNC-03 の要求範囲 (完全な Red→Green→refactor 順序と、本体�
 
 ST-FUNC-11 はRed証跡欠落時のfail-closeだけを対象とし、完全なRed→Green→refactorの証明やST-FUNC-03の完了を意味しない。U-FSM-003が直接assertするのはexit 2 / ruleIdとseed後のevent ledger・projection件数が増えないことまでで、Forward state不変はassertしていない。U-FSM-001/002は異なるevent/state条件の補助証拠であり、欠落Redの同一条件やstate不変を証明しない。ST-FUNC-03のdefer routeはOPEN #1335/#1336/#1337のまま維持する。
 
-> 個別 FR の AC レベル受入は L12 受入テスト (AT-*) が担う。L9 は **複数 FR/module をまたぐ統合挙動**を対象 (L12 との責務分界)。駆動モデルの状態遷移 pseudocode / CLI signature は L4 §3.6 で L5/L6 へ defer のため、ST-FUNC は **system 粒度の遷移成立・合流先・優先度・サインオフ**を対象 (関数粒度の単体は L7 U-* が担う)。
+> 個別 FR の AC レベル受入は L12 受入テスト (AT-*) が担う。L9 は **複数 FR/module をまたぐシステム挙動**を対象 (L12 との責務分界)。駆動モデルの状態遷移 pseudocode / CLI signature は L4 §3.6 で L5/L6 へ defer のため、ST-FUNC は **system 粒度の遷移成立・合流先・優先度・サインオフ**を対象 (関数粒度の単体は L7 U-* が担う)。
 
 ### §1.3.1 ST-ASSET (function.md §1.1 由来 — 内部資産 command system 挙動、A-85)
 
-> L4=L10 システムテスト粒度で**書ける範囲のみ**。関数粒度 (各 subcommand signature / capability resolver アルゴリズム) は仕様未確定のため **placeholder + 依存明示** (back-fill 対象、§4)。
+> L4=L9 システムテスト粒度で**書ける範囲のみ**。関数粒度 (各 subcommand signature / capability resolver アルゴリズム) は仕様未確定のため **placeholder + 依存明示** (back-fill 対象、§4)。
 
 | ST-ID (候補) | 検証対象 (function §1.1) | 想定シナリオ (system 粒度) | 機械検証 (carry) |
 |---|---|---|---|
@@ -113,7 +113,7 @@ ST-FUNC-11 はRed証跡欠落時のfail-closeだけを対象とし、完全なRe
 ## §2 量閉じ一覧 (L4 設計要素 → ST 被覆、孤児チェック)
 
 - data.md §6 の現行不変条件 → 被覆対応 (m-3 明示): 逆ピラミッド/4-artifact 系 → **ST-DATA-01**、V_MODEL_PAIRS/集約境界系 → **ST-DATA-02**、state schema↔src/schema 系 → **ST-DATA-04**、§1.1/§8.1 宣言型 spec IR / DB projection 境界 → **ST-DATA-06**。PLAN `generates` に依存する ST-DATA-03 と PLAN review 前置証跡の旧検査は現行 ST coverage から除外し、その退役境界は上記 §1.1 の注記に従う。
-- data.md §7 の残る集約間整合規則: `pair_artifact` 双方向は既存 **G4 pair-freeze** (`src/vmodel/lint.ts`, `tests/vmodel-pair.test.ts`) で文書ペアの相互参照を検査する。AC↔AT 被覆は **G3-trace** (`src/lint/g3-trace.ts`, `tests/g3-trace.test.ts`) で orphan AC/AT を検査する。これらは既存 gate の証拠であり、L10 system ST の実行証拠とは区別する。
+- data.md §7 の残る集約間整合規則: `pair_artifact` 双方向は既存 **G4 pair-freeze** (`src/vmodel/lint.ts`, `tests/vmodel-pair.test.ts`) で文書ペアの相互参照を検査する。AC↔AT 被覆は **G3-trace** (`src/lint/g3-trace.ts`, `tests/g3-trace.test.ts`) で orphan AC/AT を検査する。これらは既存 gate の証拠であり、L9 system ST の実行証拠とは区別する。
 - data.md §7 の phase↔gate は **ST-FUNC-01** が workflow 遷移を扱うが、phase 遷移と対応 gate pass の一体性を個別に検証する oracle は確認できていないため部分対応とする。evaluation→plan/kpi は data.md §7 / §8 および architecture.md §3 で Phase B carry、derived_view ← 各集約は architecture.md §3 で将来 HM 画面 projection とされる。いずれも現行 L9 に対応 oracle がない。これら 3 規則の要求は削除せず、未閉包として Issue #1705 へ route する。§7 全体の量閉じは未完了であり、上記の既存 gate の存在だけで full coverage を主張しない。
 - architecture.md §3 依存方向 / §2 品質目標 → ST-ARCH-01〜04
 - function.md §3 workflow オーケストレーション (Forward spine + 9 駆動モデル + 2 工程専門) → ST-FUNC-01 (遷移) / ST-FUNC-01b (Forward 合流) / §3.2 routing 優先度 → ST-FUNC-04 / §3.2 mode↔kind → ST-FUNC-05 / §3.1 サインオフ + §3.6 execution mode 別 review tier → ST-FUNC-06 / §3.4 skill (FR-12) → ST-FUNC-07 / §3.6 execution mode degradation → ST-EXT-02 (external-if §4 と共有) / §7 依存 → ST-FUNC-02。孤児 0 (9 駆動 + spine + 工程専門 2 + routing + skill + execution mode 3+1 パターンが全て被覆)
@@ -545,7 +545,7 @@ retire 判定は次の typed deny union を保持する（複数条件は安定�
 terminal_mismatch | realpath_mismatch | lineage_mismatch | admin_entry_mismatch | inventory_unavailable |
 retention_active | canonical_state | replay_conflict`
 
-### §10.3 positive / negative L10 system oracle
+### §10.3 positive / negative L9 system oracle
 
 各 oracle は同一 `lifecycle_id`/attempt と同一 canonical snapshot に対して実行する。`positive` は実装が満たすべき
 Green、`negative` は一見成功する実装を必ず Red にする条件であり、pair-freeze 時点で Green 実績を主張しない。
@@ -571,7 +571,7 @@ Green、`negative` は一見成功する実装を必ず Red にする条件で�
 
 ### §10.3.1 L4 unit候補との双方向対応
 
-| L4 oracle | L10 system oracle | 固定する契約軸 |
+| L4 oracle | L9 system oracle | 固定する契約軸 |
 |---|---|---|
 | `CANDIDATE-U-WTLIFE-001` | `CANDIDATE-ST-WTLIFE-001` | 起動前planned recordの原子登録 |
 | `CANDIDATE-U-WTLIFE-002` | `CANDIDATE-ST-WTLIFE-002` | start/abort/terminal/owner-loss/後着receiptの全域FSM |

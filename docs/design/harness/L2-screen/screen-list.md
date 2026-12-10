@@ -76,5 +76,5 @@ updated: 2026-06-24
 
 - 上流: L1 [screen-requirements.md](../L1-requirements/screen-requirements.md) §1 (15 画面) + §2 (遷移) + 4 横断原則 (CC1-CC4) + G1-trace R1-R4 通過済。
 - L2 内連携: 本 screen-list (ID/URL/認可/state) → [screen-flow.md](./screen-flow.md) (遷移) → [ui-element.md](./ui-element.md) (UI 部品) → [wireframe.md](./wireframe.md) (レイアウト。③ pair の正本は L10-ux-validation-test-design.md)。
-- 下流: L11 UX refinement (High-Fi 判断) → src/web 実装 (Phase B)。
-- pair: `docs/test-design/harness/L10-ux-validation-test-design.md` (独立③ test design、L2↔L11 右腕)。
+- 下流: L10 UX refinement (High-Fi 判断) → src/web 実装 (Phase B)。
+- pair: `docs/test-design/harness/L10-ux-validation-test-design.md` (独立③ test design、L2↔L10 右腕)。

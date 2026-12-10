@@ -11,7 +11,7 @@ plan: docs/plans/PLAN-L5-25-resource-kernel-physical-protocol.md
 ---
 # Resource Kernel ワイヤ・カストディ設計と対応契約
 
-> **V-pair**: 本書のL5物理契約・58行の写像表は[L9 integration test design](../../../test-design/harness/L8-integration-test-design.md)のfreeze表と対を成す。PLAN非依存の対応検査候補は[L7 test design](../../../test-design/harness/L7-resource-kernel-planless-mapping-test-design.md)で定義する。旧PLANは履歴・locatorの由来であり、検査入力やfallbackではない。
+> **V-pair**: 本書のL5物理契約・58行の写像表は[L8 integration test design](../../../test-design/harness/L8-integration-test-design.md)のfreeze表と対を成す。PLAN非依存の対応検査候補は[L7 test design](../../../test-design/harness/L7-resource-kernel-planless-mapping-test-design.md)で定義する。旧PLANは履歴・locatorの由来であり、検査入力やfallbackではない。
 
 ### D.5 L5物理契約からL8 oracleへの全数写像
 
@@ -27,7 +27,7 @@ plan: docs/plans/PLAN-L5-25-resource-kernel-physical-protocol.md
 実装・検証が両検査のcanonical inputとして読むのは本書のD.5/D.6とL8、およびfixture manifestであり、
 `docs/plans/`内の文書を入力またはfallbackとして読んではならない。
 PLAN非依存の対応検査候補oracleは、[L7-resource-kernel-planless-mapping-test-design.md](../../../test-design/harness/L7-resource-kernel-planless-mapping-test-design.md) に置く。
-これは本書D.5/D.6に対する追加のL5↔L7 test-design pairであり、既存のL5↔L9 integration pairを置換しない。
+これは本書D.5/D.6に対する追加のL5→L7対応検査用 test-design であり、`V_MODEL_PAIRS` の L5↔L8 integration pair を置換しない。
 
 #### 対応検査の凍結受入条件
 

@@ -672,7 +672,7 @@ L1 機能要求 (FR-L1-*、ユーザー視点の「何の機能が必要か」) 
 #### AC-FR-29-03 (境界系: wireframe 外部依頼)
 - **Given**: PLAN-L2-03 wireframe で外部依頼選択 (Figma / Excalidraw 等)
 - **When**: 外部成果物が戻る → harness レビュー
-- **Then**: L1 screen / business / functional と照合 / 不整合あれば **要件 back-propagation** (G1-trace 再検証必須、A-40 整合) / L11 UX refinement へ
+- **Then**: L1 screen / business / functional と照合 / 不整合あれば **要件 back-propagation** (G1-trace 再検証必須、A-40 整合) / L10 UX refinement へ
 
 ---
 
