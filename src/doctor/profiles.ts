@@ -76,6 +76,7 @@ export const FULL_DOCTOR_OUTPUT_IDS = [
   "branch-kind-check",
   "coding-rules",
   "design-language",
+  "design-doc-owner",
   "ddd-tdd-rules",
   "runtime-portability",
   "import-specifier",

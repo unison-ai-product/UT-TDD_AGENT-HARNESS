@@ -145,13 +145,13 @@ L1 5 sub-doc 構造に再編 (v1.2、v2 旧フレームワークの workflow 設
 - 3 カテゴリ間 deep-link 含む遷移 → **OT-26** (遷移整合確認、旧 6 遷移シナリオを 3 カテゴリ間に拡張)。
 - G1-trace 業務 ⇔ 画面 双方向 trace 整合 → **OT-45** (FR-L1 P0 19 件全件画面紐付き / BR/UX 13 件全件最低 1 画面 / 15 画面全件最低 1 要求紐付き 機械検証)。
 - BR-22 内部資産 UT-TDD 化 → **OT-46** (FR-L1-46〜49 / W6/W7/W10/W11/W12/W16 / IMP-033 trace、runtime 無修正転用 0)。
-- 画面個別の受入観点は L10 UX 磨き + L11 UAT で詳細化。**孤児 SR = 0** (15 画面全被覆)。
+- 画面個別の受入観点は L10 UX 検証 + L12 受入 で詳細化。**孤児 SR = 0** (15 画面全被覆)。
 
 ### technical sub-doc (TR-*) — `docs/design/harness/L1-requirements/technical-requirements.md`
 - TR-* (state schema 二層 / 工程別 skill 注入 / 9 mode 共通基盤 / drift 解消) → **OT-16** ("新規 drift 0 件 / week" 観測)。
 - drive 別 state 区画 (FR-L1-40、technical §4 追記) → **OT-27** (区画 integrity + skip_sub_doc 機械強制確認)。
 - AI provider 引継ぎ (FR-L1-42、technical §5 追記) → **OT-28** (Claude ↔ Codex handover 整合確認)。
-- 具体的なアーキ整合は L4 基本設計 / L9 総合テストで確認。**孤児 TR = 0**。
+- 具体的なアーキ整合は L4 基本設計 / L9 システムテストで確認。**孤児 TR = 0**。
 
 ### nfr sub-doc (NFR-*) — `docs/design/harness/L1-requirements/nfr.md`
 - NFR-01→OT-09 / NFR-03→OT-10 / NFR-04→OT-10 / NFR-05→OT-11 / NFR-06→OT-03 / NFR-08→OT-12 / **NFR-02→L4 carry (下記、意図的 OT 不立て)**。NFR-07→§2 総合。

@@ -59,7 +59,7 @@ describe("shared harness memory", () => {
     }
   });
 
-  // U-MEMORY-002
+  // AC-028 (b) 機密: U-MEMORY-002 を引く
   it("rejects secret-like memory before writing authored files", () => {
     const repo = tempRepo();
     try {
