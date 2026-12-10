@@ -9,6 +9,7 @@ related_l0: docs/governance/ut-tdd-agent-harness-concept_v3.1.md
 next_pair_freeze: L7
 created: 2026-12-10
 issue: 2476
+owner: PM
 ---
 
 > **L6 contract marker**: `checkRecordPlacement(files: readonly PlacementFile[]) => PlacementFinding[]` は unit-test-granularity contract である (未実装の目標契約。実装は本書の凍結後)。oracle の詳細は `docs/test-design/harness/L7-machine-record-placement-test-design.md` の候補 ID `CANDIDATE-U-RECPL-001`〜 が固定する。置き場は `src/lint/record-placement.ts` (純粋関数) と `src/lint/record-placement-inputs.ts` (I/O) を想定し、実装の前に本書を凍結する。

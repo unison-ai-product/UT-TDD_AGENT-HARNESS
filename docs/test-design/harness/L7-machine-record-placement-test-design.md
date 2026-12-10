@@ -8,6 +8,7 @@ parent_doc: docs/design/harness/L6-function-design/machine-record-placement.md
 status: draft
 updated: 2026-12-10
 issue: 2476
+owner: PM
 ---
 
 # 機械記録の置き場 lint と worktree・projection の失敗のテスト設計 (issue #2476)
