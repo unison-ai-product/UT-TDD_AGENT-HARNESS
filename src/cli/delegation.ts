@@ -438,8 +438,7 @@ function runtimeCommand(
               })
             : undefined;
         if (admissionDenial) {
-          process.stderr.write(`${admissionDenial}
-`);
+          process.stderr.write(`${admissionDenial}\n`);
           process.exitCode = 1;
           return;
         }
@@ -505,19 +504,11 @@ function runtimeCommand(
           return;
         }
         if (reviewRequest) {
-          // UTV4-AC-010 (#421): 同じ PR/HEAD に非終端の別 memoryId の request があれば、
-          // この request を mint する前 (= provider 起動の前) に拒否する。
+          // UTV4-AC-010 (#421): 非終端の別 memoryId の request があれば mint / provider 起動の前に拒否する。
           const split = findSplitReviewRequest({ repoRoot, request: reviewRequest });
-          if (!split.ok) {
-            process.stderr.write(`${split.reason}\n`);
-            process.exitCode = 1;
-            return;
-          }
-          const issued = issueReviewRequest({
-            repoRoot,
-            request: reviewRequest,
-            strict: true,
-          });
+          const issued = split.ok
+            ? issueReviewRequest({ repoRoot, request: reviewRequest, strict: true })
+            : split;
           if (!issued.ok) {
             process.stderr.write(`${issued.reason}\n`);
             process.exitCode = 1;
