@@ -1,7 +1,7 @@
 ---
 layer: L6
 artifact_type: design_doc
-status: draft
+status: confirmed
 sub_doc: function-spec
 artifact_role: topic_l8_discrepancy_register
 pair_artifact: docs/test-design/harness/L7-l8-discrepancy-register-test-design.md

@@ -4,7 +4,7 @@ layer: L7
 executed_at_layer: L7
 artifact_type: test_design
 pair_artifact: docs/design/harness/L6-function-design/l8-discrepancy-register.md
-status: draft
+status: confirmed
 created: 2026-12-10
 issue: 2481
 ---
