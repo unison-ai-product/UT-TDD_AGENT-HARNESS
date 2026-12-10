@@ -4,12 +4,14 @@ layer: L7
 executed_at_layer: L7
 artifact_type: test_design
 status: confirmed
-pair_artifact: docs/design/harness/L6-function-design/merge-gate-consumer.md
+pair_artifact: docs/design/harness/L6-function-design/merge-receipt-admission.md
 created: 2026-12-10
 issue: 2473
 ---
 
 # merge receipt の admitter と自己 admission 印 テスト設計 (Issue #2473)
+
+対になる設計は `docs/design/harness/L6-function-design/merge-receipt-admission.md` である。
 
 対象 = `src/feedback/review-merge-gate.ts` の `runPrMerge` (`src/feedback/run-pr-merge.ts` へ分離)、`readAdmission` port、`deriveAdmissionMark` / `checkSelfAdmissionMark`。
 実テスト = `tests/review-merge-gate-admission.test.ts`。
