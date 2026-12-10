@@ -153,11 +153,14 @@ const notPullRequestOrLightSuccess = `github.event_name != 'pull_request' || (${
 export const FAIL_FAST_IF = githubExpression(`!cancelled() && (${notPullRequestOrLightSuccess})`);
 // #2321 / #2363 (L6 ci-unit-selection-design-lane §2): Windows の 2 job は、軽量 2 単位に加えて
 // harness-check-linux の全回帰 success の後にだけ起動する。!cancelled() は保つ (always() は置かない)。
-// 軽量 2 単位は全 event で定義される job なので、event に依らず 3 job 全ての success を要求する。
+// Windows の if は YAML と文字列まで一致させる。pull_request 限定で 3 job の success を要求し、
+// 非 PR event (push 等) は止めない (AC-077 (g))。
 export const WINDOWS_STAGED_JOBS = ["harness-check-windows", "node-generation-windows"] as const;
 export const WINDOWS_STAGED_NEEDS = [...FAIL_FAST_NEEDS, "harness-check-linux"] as const;
+const windowsStagedSuccess =
+  "needs.harness-check-linux.result == 'success' && needs.harness-check-pr-discipline.result == 'success' && needs.harness-check-static.result == 'success'";
 export const WINDOWS_STAGED_IF = githubExpression(
-  `!cancelled() && needs.harness-check-linux.result == 'success' && ${lightSuccess}`,
+  `!cancelled() && (github.event_name != 'pull_request' || (${windowsStagedSuccess}))`,
 );
 
 /** runtime leg が任意で持てる fail-fast の needs と if (Windows の 2 job は Linux 後段化の版)。 */

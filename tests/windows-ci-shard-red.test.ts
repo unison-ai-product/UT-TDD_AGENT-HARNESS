@@ -343,7 +343,7 @@ describe("CANDIDATE-U-CISPLIT-029: Windows jobs start only after the Linux regre
   function starts(
     name: string,
     results: Record<string, string>,
-    event: "pull_request" | "push",
+    event: "pull_request" | "push" | "workflow_dispatch" | "schedule",
     workflow: Workflow = compliantWorkflow(),
   ): boolean {
     const expression = String(job(workflow, name).if)
@@ -373,18 +373,43 @@ describe("CANDIDATE-U-CISPLIT-029: Windows jobs start only after the Linux regre
     expect(expression).toContain("needs.harness-check-linux.result == 'success'");
   });
 
-  it.each(STAGED)("%s starts only when all three prerequisites succeed", (name) => {
-    for (const event of ["pull_request", "push"] as const) {
+  it.each(STAGED)("%s on pull_request starts only when all three prerequisites succeed", (name) => {
+    expect(starts(name, allSuccess, "pull_request"), `${name} all success`).toBe(true);
+    for (const id of PREREQUISITES) {
+      for (const result of ["failure", "cancelled", "skipped"]) {
+        expect(
+          starts(name, { ...allSuccess, [id]: result }, "pull_request"),
+          `${name} pull_request ${id}=${result}`,
+        ).toBe(false);
+      }
+    }
+  });
+
+  it.each(
+    STAGED,
+  )("%s on push / workflow_dispatch / schedule starts regardless (AC-077 (g))", (name) => {
+    for (const event of ["push", "workflow_dispatch", "schedule"] as const) {
       expect(starts(name, allSuccess, event), `${name} ${event} all success`).toBe(true);
       for (const id of PREREQUISITES) {
         for (const result of ["failure", "cancelled", "skipped"]) {
           expect(
             starts(name, { ...allSuccess, [id]: result }, event),
             `${name} ${event} ${id}=${result}`,
-          ).toBe(false);
+          ).toBe(true);
         }
       }
     }
+  });
+
+  it.each(STAGED)("%s: rejects removing the non-PR exemption from the if", (name) => {
+    expect(
+      addedBy(
+        mutated((w) => {
+          const target = job(w, name);
+          target.if = String(target.if).replace("github.event_name != 'pull_request' || (", "(");
+        }),
+      ).length,
+    ).toBeGreaterThan(0);
   });
 
   it.each(STAGED)("%s: rejects removing harness-check-linux from needs", (name) => {
@@ -403,7 +428,7 @@ describe("CANDIDATE-U-CISPLIT-029: Windows jobs start only after the Linux regre
         mutated((w) => {
           const target = job(w, name);
           target.if = String(target.if).replace(
-            " && needs.harness-check-linux.result == 'success'",
+            "needs.harness-check-linux.result == 'success' && ",
             "",
           );
         }),
