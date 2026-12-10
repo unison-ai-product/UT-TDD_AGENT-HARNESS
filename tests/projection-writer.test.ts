@@ -595,6 +595,7 @@ export function evaluateAgentGuard(input: { stage: string; route: string; model:
   it("routes verification defect findings into refactor candidate lifecycle rows", () => {
     const repoRoot = join(tmpdir(), `ut-tdd-defect-routing-refactor-${randomUUID()}`);
     try {
+      mkdirSync(join(repoRoot, "docs"), { recursive: true });
       const db = openHarnessDb(":memory:", { repoRoot });
       try {
         const input = {
@@ -2138,6 +2139,7 @@ describe("rebuildHarnessDb: repo-scoped runtime token telemetry ingest (issue #8
     const claudeRoot = mkdtempSync(join(tmpdir(), "ut-tdd-token-ingest-claude-"));
     const codexRoot = mkdtempSync(join(tmpdir(), "ut-tdd-token-ingest-codex-"));
     try {
+      mkdirSync(join(root, "docs"));
       // repo に対応する Claude project-slug ディレクトリ + 別 repo (混入させてはいけない) のディレクトリ。
       const ownSlug = claudeProjectSlug(root);
       mkdirSync(join(claudeRoot, ownSlug), { recursive: true });
@@ -2256,6 +2258,7 @@ describe("rebuildHarnessDb: repo-scoped runtime token telemetry ingest (issue #8
     const claudeRoot = mkdtempSync(join(tmpdir(), "ut-tdd-token-ingest-cold-claude-"));
     const codexRoot = mkdtempSync(join(tmpdir(), "ut-tdd-token-ingest-cold-codex-"));
     try {
+      mkdirSync(join(root, "docs"));
       const db = openHarnessDb(":memory:", { repoRoot: root });
       try {
         const result = withSessionDirEnv(claudeRoot, codexRoot, () =>

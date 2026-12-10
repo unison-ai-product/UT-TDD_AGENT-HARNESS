@@ -793,6 +793,7 @@ describe("db-currency lint", () => {
   it("U-DBCURRENCY-026: Stop-hook refresh calls maybeVacuumHarnessDb once, after a successful rebuild (PLAN-L7-457, issue #118)", () => {
     const root = mkdtempSync(join(tmpdir(), "ut-tdd-stop-vacuum-"));
     try {
+      mkdirSync(join(root, "docs"));
       const calls: Array<{ dbPath: string; repoRoot?: string }> = [];
       const refresh = refreshHarnessDbOnStop({
         repoRoot: root,
@@ -839,6 +840,7 @@ describe("db-currency lint", () => {
     tokenScans.all.mockClear();
     tokenScans.repoScoped.mockClear();
     try {
+      mkdirSync(join(root, "docs"));
       const result = refreshHarnessDbOnStop({ repoRoot: root, vacuum: () => ({ ran: false }) });
       expect(result.rebuilt).toBe(true);
       expect(tokenScans.all).not.toHaveBeenCalled();
