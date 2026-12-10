@@ -10,6 +10,7 @@ related_l6_function_spec: docs/design/harness/L6-function-design/function-spec.m
 next_pair_freeze: L7
 created: 2026-12-10
 issue: 2473
+owner: PM
 ---
 
 # merge receipt の admitter と自己 admission の印 - 機能設計 (Issue #2473)
