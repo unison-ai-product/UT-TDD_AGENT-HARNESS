@@ -63,7 +63,7 @@ reviewer の tier は author 以上でなければならない (UTV4-AC-063 e)�
 
 ### 3.5 委譲の入口までの identity の保持
 
-`consumeLiveReview` は `--review-author-model=<request の authorModel>` を委譲 CLI へ渡す。委譲 CLI (`ut-tdd claude|codex --role blind-reviewer --review-*`) は `--review-author-model` を request の組み立て (`canonicalizeReviewRequest`) に含める。これにより、dispatch が `authorModel` を含む v2 の digest から導いた `rv1-` の revision を、委譲の入口が同じ identity で検証できる。**authorModel を落として組み立てると v1 の digest になり、`invalid_review_revision` で全ての live review が止まる。** 公開済みの `blind-review-packet.md` が「authorModel は request の identity digest に含めない」と書いていた箇所は、本書の規則 (identity に含める) に合わせて改訂する (Issue #2480、同文書 §4.3 の改訂を担う PR)。
+`consumeLiveReview` は `--review-author-model=<request の authorModel>` を委譲 CLI へ渡す。委譲 CLI (`ut-tdd claude|codex --role blind-reviewer --review-*`) は `--review-author-model` を request の組み立て (`canonicalizeReviewRequest`) に含める。これにより、dispatch が `authorModel` を含む v2 の digest から導いた `rv1-` の revision を、委譲の入口が同じ identity で検証できる。**authorModel を落として組み立てると v1 の digest になり、`invalid_review_revision` で全ての live review が止まる。** `blind-review-packet.md` §4.3 は、この規則に合わせて「authorModel を identity に含め、委譲の入口まで同じ identity を保つ」と改訂済みである (本 PR で同時に改訂する。かつての「identity digest に含めない」は廃止)。
 
 ## 4. 不変条件
 
