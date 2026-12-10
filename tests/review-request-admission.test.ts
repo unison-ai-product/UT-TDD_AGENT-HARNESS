@@ -178,6 +178,8 @@ function base(execute: boolean, head = HEAD): string[] {
     ...(execute ? ["--execute"] : []),
     "--review-pr",
     String(PR),
+    "--review-author-model",
+    "gpt-6-luna",
     "--review-head",
     head,
   ];

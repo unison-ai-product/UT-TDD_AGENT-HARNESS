@@ -142,6 +142,8 @@ describe("CLI delegation command registration", () => {
         "--model",
         "--effort",
         "--review-pr",
+        "--review-author-model",
+        "gpt-6-luna",
         "--review-head",
         "--review-revision",
         "--review-author-family",

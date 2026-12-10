@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { reviewAdmissionDenial } from "../src/cli/review-admission.ts";
 import { buildBlindReviewPacket } from "../src/feedback/blind-review-packet.ts";
 import { reviewerAdmissionDenial } from "../src/feedback/review-admission-check.ts";
 import {
@@ -111,6 +112,11 @@ describe("blind review packet (CANDIDATE-U-BLPKT)", () => {
     expect(reviewerTierAtLeastAuthor(luna, frontier)).toBe(true);
     expect(reviewerTierAtLeastAuthor(frontier, luna)).toBe(false);
     expect(reviewerTierAtLeastAuthor(opus, "unknown-model")).toBe(false);
+    // 継承キーは rank ではない (author 側・reviewer 側の両方)
+    expect(reviewerTierAtLeastAuthor("toString", "toString")).toBe(false);
+    expect(reviewerTierAtLeastAuthor("__proto__", "__proto__")).toBe(false);
+    expect(reviewerTierAtLeastAuthor("toString", opus)).toBe(false);
+    expect(reviewerTierAtLeastAuthor(opus, "constructor")).toBe(false);
   });
 
   it("CANDIDATE-U-BLPKT-007: authorModel 指定で下位 reviewer を拒否し、未指定は従来どおり", () => {
@@ -124,6 +130,25 @@ describe("blind review packet (CANDIDATE-U-BLPKT)", () => {
     );
     expect(reviewerAdmissionDenial({ ...base, authorModel: MODEL_IDS.codex.luna })).toBeUndefined();
     expect(reviewerAdmissionDenial(base)).toBeUndefined();
+  });
+
+  it("CANDIDATE-U-BLPKT-007: blind-review の入口は authorModel の不在と未知の authorModel を拒否する", () => {
+    const entry = {
+      revision: "rv1-x",
+      extraArgs: [],
+      authorFamily: "codex" as const,
+      provider: "claude" as const,
+      model: MODEL_IDS.claude.opus,
+      lane: "blind-review",
+    };
+    expect(reviewAdmissionDenial(entry)).toContain("review_author_model_required");
+    expect(reviewAdmissionDenial({ ...entry, authorModel: "toString" })).toBe(
+      "reviewer_tier_below_author",
+    );
+    expect(reviewAdmissionDenial({ ...entry, authorModel: MODEL_IDS.codex.frontier })).toBe(
+      "reviewer_tier_below_author",
+    );
+    expect(reviewAdmissionDenial({ ...entry, authorModel: MODEL_IDS.codex.luna })).toBeUndefined();
   });
 
   it("CANDIDATE-U-BLPKT-008: 降格した PASS-WEAK の attackTrials は closure の検査を通らず、反証ありの PASS は通る", () => {

@@ -314,6 +314,7 @@ function runtimeCommand(
     .option("--review-head <sha>", "exact reviewed HEAD SHA")
     .option("--review-revision <id>", "review revision identity")
     .option("--review-author-family <family>", "author family under review (codex|claude)")
+    .option("--review-author-model <model>", "author model under review (blind-review requires it)")
     .option("--review-memory-id <id>", "canonical review request memory identity")
     .option("--execute", "execute provider CLI instead of dry-run")
     .option("--json", "JSON output")
@@ -330,6 +331,7 @@ function runtimeCommand(
           reviewRevision?: string;
           reviewAuthorFamily?: string;
           reviewMemoryId?: string;
+          reviewAuthorModel?: string;
           execute?: boolean;
           json?: boolean;
         },
@@ -357,32 +359,18 @@ function runtimeCommand(
           process.exitCode = 1;
           return;
         }
-        // レビュー識別子は **opt-in**。`review_lane` には qa / tl / uiux のように
-        // 「まだ成果物が存在しない」委譲 (テスト作成依頼など) も含まれるため、
-        // 全 review lane に PR/HEAD を強制すると正当な用法を壊す。
-        // 識別子を 1 つでも渡した時点で「verdict を出す宣言」とみなし、**部分指定は fail-close**
-        // する (どの成果物に対する verdict か不明な receipt を作らせない)。
-        // **注意 (誤った論拠の訂正、2026-08-03)**: 「識別子なしでも D1 が SLA breach として拾う」
-        // というのは**誤り**。breach 判定は `input.requests` を起点にするため
-        // (`review-dispatch.ts` の `uniqueRequests(input.requests)`)、request が発行されない
-        // 未宣言レビューは **breach 判定の対象にすらならない** (窓は 60 分ではなく無限)。
-        // よって現時点で保証できるのは「未宣言レビューは receipt を生まないので `merge_ready` に
-        // 到達しない」ことだけであり、未宣言レビュー自体の検出は D2 の merge gate の責務。
-        // 顧問 2 名 (Fable / Sol) が独立に同じ refutation を出し、実測で確認済み。
-        // --review-author-family も宣言入力に含める。三識別子だけを宣言と数えると、
-        // author-family 単独指定が「識別子なし委譲」として素通りし、値が黙って捨てられる
-        // (silent discard、PR #214 precheck FLAG)。宣言 = 4 flag のいずれかを渡したこと。
+        // レビュー識別子は opt-in。識別子を 1 つでも渡した時点で「verdict を出す宣言」とみなし、
+        // 部分指定は fail-close する (どの成果物への verdict か不明な receipt を作らせない)。
+        // 未宣言レビューは breach 判定の対象にならず、merge_ready に届かないだけである (D2 の責務)。
+        // --review-author-family も宣言入力に含める (単独指定の silent discard を防ぐ、PR #214)。
         const reviewIdentityRequested = reviewIdentityDeclared(opts);
         const identityDenial = reviewIdentityDenial(opts, routing.review_lane);
         if (identityDenial) {
-          process.stderr.write(`${identityDenial}
-`);
+          process.stderr.write(`${identityDenial}\n`);
           process.exitCode = 1;
           return;
         }
-        const reviewPr = opts.reviewPr;
-        const reviewHead = opts.reviewHead;
-        const reviewRevision = opts.reviewRevision;
+        const { reviewPr, reviewHead, reviewRevision } = opts;
         const startedAt = deps.now?.() ?? nowIso();
         const repoRoot = resolveRepositoryRoot(process.cwd());
         const jsonOut = Boolean(opts.json);
@@ -391,9 +379,7 @@ function runtimeCommand(
           `effort=${routing.effort} (${routing.effort_source})` +
           (routing.review_lane ? ` lane=${routing.review_lane}` : "") +
           (routing.task_intent ? ` intent=${routing.task_intent}` : "");
-        // 著者族は provider から独立した事実 (委譲を実行している runtime) から取る。
-        // provider の反対と定義すると D1 の同族レビュー検出が恒偽になり fail-open する
-        // (`resolveReviewAuthorFamily` の doc を参照)。判別できなければ推測せず落とす。
+        // 著者族は provider から独立した事実 (委譲を実行している runtime) から取る。判別できなければ落とす。
         const authorFamily = reviewIdentityRequested
           ? resolveReviewAuthorFamily({
               explicit: opts.reviewAuthorFamily,
@@ -434,11 +420,12 @@ function runtimeCommand(
                 authorFamily: reviewRequest.authorFamily,
                 provider,
                 model: routing.model,
+                authorModel: opts.reviewAuthorModel,
+                lane: routing.review_lane,
               })
             : undefined;
         if (admissionDenial) {
-          process.stderr.write(`${admissionDenial}
-`);
+          process.stderr.write(`${admissionDenial}\n`);
           process.exitCode = 1;
           return;
         }
@@ -520,6 +507,7 @@ function runtimeCommand(
             request: reviewRequest,
             provider,
             model: routing.model,
+            authorModel: opts.reviewAuthorModel,
             now: startedAt,
           });
           if (!attempt.ok) {
