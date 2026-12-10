@@ -121,9 +121,10 @@ function relativeTarget(sourcePath: string, destination: string): string | null 
 
 function htmlDestinations(raw: string): string[] {
   const destinations: string[] = [];
-  const tags = raw.replace(/<!--[\s\S]*?-->/g, "").match(/<[A-Za-z][^>]*>/g) ?? [];
+  const tags = raw.match(/<!--[\s\S]*?-->|<[A-Za-z][^>]*>/g) ?? [];
   const attr = /(?:^|\s)(?:href|src)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi;
   for (const tag of tags) {
+    if (tag.startsWith("<!--")) continue;
     for (let match = attr.exec(tag); match; match = attr.exec(tag))
       destinations.push(decodeHTML(match[1] ?? match[2] ?? match[3] ?? ""));
     attr.lastIndex = 0;

@@ -52,9 +52,7 @@ describe("independent Markdown relative link check", () => {
     const head = commit(root, "root directory link");
 
     const result = checkMarkdownLinkDiff({ repoRoot: root, baseCommit: head, head, moves: [] });
-    expect(result.baselineBroken).toEqual([
-      { sourcePath: "README.md", targetPath: "README.md/" },
-    ]);
+    expect(result.baselineBroken).toEqual([{ sourcePath: "README.md", targetPath: "README.md/" }]);
     expect(result.headBroken).toEqual(result.baselineBroken);
     expect(result.introduced).toEqual([]);
   });
@@ -92,6 +90,8 @@ describe("independent Markdown relative link check", () => {
         "```",
         "<a href=\"target.md#html\" src='target.md?asset=1' data-href='ignored.md'>ok</a>",
         "<!-- <a href='comment-ignored.md'> -->",
+        "<!-- adjacent comment --><a href='target.md'>ok</a>",
+        "<a<!-- fake comment --> href='comment-concatenated.md'>not a link</a>",
         "[anchor only](#here)",
       ].join("\n"),
     );
@@ -132,6 +132,8 @@ describe("independent Markdown relative link check", () => {
         "```",
         "<a href=\"../docs/target.md#html\" src='../docs/target.md?asset=1' data-href='ignored.md'>ok</a>",
         "<!-- <a href='comment-ignored.md'> -->",
+        "<!-- adjacent comment --><a href='../docs/target.md'>ok</a>",
+        "<a<!-- fake comment --> href='comment-concatenated.md'>not a link</a>",
         "[anchor only](#here)",
         "[new missing](../docs/new-missing.md)",
       ].join("\n"),
