@@ -7,6 +7,7 @@ import type {
 
 type ClaudeReviewEnvelopeEntry = ClaudeReviewInboxEntry | ClaudeProviderReviewInboxEntry;
 
+import { authorModelDenial } from "../team/author-model.ts";
 import type {
   ReviewAttestation,
   ReviewAttestationRequest,
@@ -34,7 +35,12 @@ export class LiveReviewWakeError extends Error {
   }
 }
 
-export interface LiveReviewRequestInput extends ReviewAttestationRequest {
+/** author の model (自己申告、#2480) を持つ canonical request。 */
+export type LiveReviewCanonicalRequest = ReviewAttestationRequest & {
+  readonly authorModel?: string;
+};
+
+export interface LiveReviewRequestInput extends LiveReviewCanonicalRequest {
   readonly memoryPath: string;
 }
 
@@ -129,7 +135,7 @@ function exactKeys(value: object, keys: readonly string[]): boolean {
 export function loadCanonicalLiveReviewRequest(input: {
   repoRoot: string;
   envelope: ClaudeReviewEnvelopeEntry;
-}): ReviewAttestationRequest | null {
+}): LiveReviewCanonicalRequest | null {
   const canonical = resolve(
     input.repoRoot,
     ".ut-tdd",
@@ -156,10 +162,11 @@ export function loadCanonicalLiveReviewRequest(input: {
         "authorFamily",
         "requestedAt",
         "invocationNonce",
+        ...("authorModel" in parsed ? ["authorModel"] : []),
       ])
     )
       return null;
-    const request = parsed as unknown as ReviewAttestationRequest;
+    const request = parsed as unknown as LiveReviewCanonicalRequest;
     if (!isValidReviewRequest(request) || !request.invocationNonce) return null;
     if (reviewRequestDigest(request) !== input.envelope.requestDigest) return null;
     if (
@@ -185,6 +192,9 @@ export function consumeLiveReview(input: {
   if (!request) return { ok: false, reason: "invalid_review_envelope" };
   const reviewer = oppositeReviewProvider(request.authorFamily);
   if (!reviewer) return { ok: false, reason: "unknown_author_family" };
+  // 旧 request (authorModel なし) と family 不一致は provider を起動せず止める (再投入させる)。
+  const modelDenial = authorModelDenial(request.authorFamily, request.authorModel);
+  if (modelDenial) return { ok: false, reason: modelDenial };
   if (!input.ports.providerAvailable(reviewer)) {
     return { ok: false, reason: "opposite_provider_unavailable" };
   }
@@ -239,6 +249,8 @@ export function dispatchLiveReview(input: {
 }): LiveReviewDispatchResult {
   const reviewer = oppositeReviewProvider(input.request.authorFamily);
   if (!reviewer) return { ok: false, reason: "unknown_author_family" };
+  const modelDenial = authorModelDenial(input.request.authorFamily, input.request.authorModel);
+  if (modelDenial) return { ok: false, reason: modelDenial };
   if (!input.ports.providerAvailable(reviewer)) {
     return { ok: false, reason: "opposite_provider_unavailable" };
   }
