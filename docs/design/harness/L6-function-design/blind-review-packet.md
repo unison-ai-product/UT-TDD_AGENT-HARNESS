@@ -61,9 +61,11 @@ blind review は「成果物を仕様と自分で走らせたテストだけで�
 
 ### 4.3 reviewer の tier
 
-`reviewerTierAtLeastAuthor` は `MODEL_CAPABILITY_RANK` を使い、reviewer の rank が author の rank 以上のとき true を返す。どちらかの model が rank 表に無ければ false (未知を通さない)。族をまたぐ比較も同じ表で行う。
+`reviewerTierAtLeastAuthor` は `MODEL_CAPABILITY_RANK` を使い、reviewer の rank が author の rank 以上のとき true を返す。どちらかの model が rank 表に無ければ false (未知を通さない)。rank は own property の数値だけを認め、継承キー (`toString`、`__proto__` 等) は未知として扱う。引数の順は (authorModel, reviewerModel) である。族をまたぐ比較も同じ表で行う。
 
 `reviewerAdmissionDenial` は任意の入力 `authorModel` を受ける。指定があり、tier の比較が false なら `reviewer_tier_below_author` を返す。指定が無い呼び出しの挙動は変えない。検査の順序は、族の分離、model の下限、tier の比較である。
+
+本番の入口は `ut-tdd claude|codex --role <role> --review-*` で、`--review-author-model <model>` を追加する。lane が `blind-review` の委譲では author model を必須とし、不在は `review_author_model_required` で fail-close する (任意のままだと本番の呼び出し元が渡さず tier の検査が働かないため)。他の lane では任意で、指定があれば tier を比較する。`reviewAdmissionDenial` (CLI の入口) と `beginReviewAttempt` (custody の入口) は同じ `authorModel` を `reviewerAdmissionDenial` へ渡す。authorModel は request の identity digest に含めない。
 
 ### 4.4 `attackTrials` の配線の判断
 
@@ -98,7 +100,7 @@ blind review は「成果物を仕様と自分で走らせたテストだけで�
 | CANDIDATE-U-BLPKT-004 | 反証 0 件の PASS は PASS-WEAK に降格する |
 | CANDIDATE-U-BLPKT-005 | 反証 1 件以上の PASS、PASS-WEAK、FLAG は降格で変わらない |
 | CANDIDATE-U-BLPKT-006 | `reviewerTierAtLeastAuthor`: 同順位・上位は true、下位と未知 model は false |
-| CANDIDATE-U-BLPKT-007 | `reviewerAdmissionDenial` が `authorModel` 指定で下位 reviewer を `reviewer_tier_below_author` で拒否し、未指定では従来どおり |
+| CANDIDATE-U-BLPKT-007 | `reviewerAdmissionDenial` が下限未満を `reviewer_model_below_floor`、下位 reviewer を `reviewer_tier_below_author` で拒否し、同位以上は通す。blind-review の入口は authorModel の不在を `review_author_model_required` で拒否する |
 | CANDIDATE-U-BLPKT-008 | 降格した PASS-WEAK の `attackTrials` は `validCrossReviewSource` を通らず、反証 1 件の PASS は通る (配線の判断 §4.4) |
 | CANDIDATE-U-BLPKT-009 | 既存の `extractVerdict` の拒否 reason (`flag_without_findings` 等) は `ATTACK:` 行があっても変わらない |
 
