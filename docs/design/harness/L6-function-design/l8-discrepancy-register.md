@@ -9,6 +9,7 @@ related_l0: docs/governance/ut-tdd-agent-harness-concept_v3.1.md
 next_pair_freeze: L7
 created: 2026-12-10
 issue: 2481
+owner: PM
 ---
 
 > **L6 contract marker**: `checkDiscrepancyRegister(register) => DiscrepancyRegisterResult` (L8 の as-built 照合で見つけた食い違いの振り分け register を検査し、リリース前 gate の判定を返す純関数。`src/vmodel-contract/application/discrepancy-register.ts` に置く) と、doctor check `l8-discrepancy-gate` は unit-test-granularity contract である (未実装の目標契約。関数名は実装で変えてよいが、契約の意味は変えない)。pre: `register` は YAML を parse した未検証の値で、入力を書き換えない。post: 違反は finding の配列で返し、例外を投げない。invariant: 検査は file を読まず、振り分けの判断も family の判定もしない (記録された値を突き合わせるだけ)。oracle は `docs/test-design/harness/L7-l8-discrepancy-register-test-design.md` の `CANDIDATE-U-DSR-001`〜`015` が固定する。
