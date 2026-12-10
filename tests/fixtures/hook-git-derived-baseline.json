@@ -11,7 +11,7 @@
   "src/feedback/baseline-preview.ts": {"gitLiterals":1,"offPathSymbols":["binding:node:child_process"]},
   "src/feedback/post-merge-backstop.ts": {"gitLiterals":0,"offPathSymbols":["binding:execFileSync","binding:execFileSync","binding:execFileSync","binding:execFileSync","binding:execFileSync","binding:execFileSync","binding:node:child_process"]},
   "src/feedback/repository-root.ts": {"gitLiterals":1,"offPathSymbols":["binding:node:child_process"]},
-  "src/feedback/review-merge-gate.ts": {"gitLiterals":1,"offPathSymbols":["binding:node:child_process"]},
+  "src/feedback/review-input-roots.ts": {"gitLiterals":1,"offPathSymbols":["binding:node:child_process"]},
   "src/feedback/review-merge-github.ts": {"gitLiterals":0,"offPathSymbols":["binding:execFileSync","binding:execFileSync","binding:execFileSync","binding:execFileSync","binding:node:child_process"]},
   "src/feedback/review-verdict-custody.ts": {"gitLiterals":1,"offPathSymbols":["binding:node:child_process"]},
   "src/gate/pair-retirement.ts": {"gitLiterals":1,"offPathSymbols":["binding:node:child_process"]},
