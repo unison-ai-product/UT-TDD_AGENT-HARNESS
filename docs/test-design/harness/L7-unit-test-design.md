@@ -2816,7 +2816,7 @@ mutation M1–M7は正本§5と同一: exactly-oneへの退行、集合一致へ
 
 ## 設計書保護 diff gate (Issue #898) — 索引
 
-L6 契約は `docs/design/harness/L6-function-design/design-protection-diff-gate.md`。再編移動 PR の分類 (Issue #2344) の L6 契約は `docs/design/harness/L6-function-design/design-protection-restructure-move.md` で、正式 oracle U-DPROT-033〜050・U-DPROT-054〜060・U-DPROT-062〜066 は専用文書 §6 に置く。U-DPROT-061 は #2494 の gate-module scope 追加後に昇格する。diff 基点を merge-base にする改訂 (2026-12-08、草案) の候補 oracle (CANDIDATE-U-DPROT-051〜053: main 先行は PASS・CI 形 `H^1`/`H` と一致、枝自身の設計書変更は BLOCK のまま、merge-base が無ければ fail-close) は専用文書 §3 に置く。oracle の詳細 (入力・期待・殺す mutation・fixture・required evidence) は各専用 L7 文書に置き、本節は索引だけを持つ。
+L6 契約は `docs/design/harness/L6-function-design/design-protection-diff-gate.md`。再編移動 PR の分類 (Issue #2344) の L6 契約は `docs/design/harness/L6-function-design/design-protection-restructure-move.md` で、正式 oracle U-DPROT-033〜040・CANDIDATE-U-DPROT-041・U-DPROT-042〜050・U-DPROT-054・CANDIDATE-U-DPROT-055〜060・CANDIDATE-U-DPROT-062〜066 は専用文書 §6 に置く。U-DPROT-061 は #2494 の gate-module scope 追加後に昇格する。diff 基点を merge-base にする改訂 (2026-12-08、草案) の候補 oracle (CANDIDATE-U-DPROT-051〜053: main 先行は PASS・CI 形 `H^1`/`H` と一致、枝自身の設計書変更は BLOCK のまま、merge-base が無ければ fail-close) は専用文書 §3 に置く。oracle の詳細 (入力・期待・殺す mutation・fixture・required evidence) は各専用 L7 文書に置き、本節は索引だけを持つ。
 
 | 範囲 | 検証面 | 詳細 |
 | --- | --- | --- |
