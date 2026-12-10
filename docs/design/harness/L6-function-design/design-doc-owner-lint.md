@@ -44,7 +44,7 @@ L0〜L4 の設計文書は凍結中で、frontmatter に `owner:` を付与で�
 
 ## 4. 関数契約
 
-| Function(s) | Signature | pre | post | invariant | oracle |
+| 関数 | シグネチャ | 事前条件 | 事後条件 | 不変条件 | oracle |
 | --- | --- | --- | --- | --- | --- |
 | `countOwners` | `countOwners(text) => { count, unreadable }` | `text` は 1 文書の全文 | §2 の規則で名の数を返す。frontmatter が無ければ count 0、YAML が壊れていれば `unreadable: true` | 本文の `owner` を数えない | 001〜008 |
 | `checkDesignDocOwners` | `checkDesignDocOwners({ docs, config }) => { ok, findings }` | `docs` は対象 path の全文、`config` は §3 の設定 | §3 の規則で finding を返す。`findings` は path と code の辞書順。`ok` は finding が空のときだけ true | 入力を書き換えない。対象外の文書を数えない | 009〜014 |
