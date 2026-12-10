@@ -145,6 +145,10 @@ repositoryReadContracts["tests/design-protection-repository-contract.test.ts"] =
   reason:
     "design-protection repository-contract oracles resolve subject and repository paths from the writable execution snapshot",
 };
+repositoryReadContracts["tests/design-protection-restructure-041-red.test.ts"] = {
+  mode_calls: { head_snapshot: 1 },
+  reason: "restructure pin oracle compares the detached HEAD L6 pin table and production literal",
+};
 repositoryReadContracts["tests/upstream-schedule-reader.test.ts"] = {
   mode: "head_snapshot",
   calls: 1,

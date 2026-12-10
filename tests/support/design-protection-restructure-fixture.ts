@@ -95,6 +95,7 @@ export async function checkRestructureGate(
   changes: readonly Change[],
   pin: RestructureMovePin | null,
   codemod: RestructureCodemodPort,
+  commands: string[][] = [],
 ): Promise<CheckResult> {
   const api = await loadGate();
   return api.checkDesignProtection({
@@ -102,10 +103,14 @@ export async function checkRestructureGate(
     headRef: "head",
     git: {
       run: (args) => {
+        commands.push([...args]);
         if (args[0] === "rev-parse")
           return encoder.encode(
             `${args.at(-1)?.includes("base") ? "a".repeat(40) : "b".repeat(40)}\n`,
           );
+        if (args[0] === "merge-base" && args[1] === "--end-of-options")
+          return encoder.encode(`${"c".repeat(40)}\n`);
+        if (args[0] === "merge-base" && args[1] === "--is-ancestor") return encoder.encode("");
         if (args[0] === "diff") return diffFor(changes);
         throw new Error(`unexpected git command: ${args.join(" ")}`);
       },
@@ -130,6 +135,7 @@ export type PoisonedInput = "entry" | "move-table" | "resolution-table" | "helpe
 export interface MoveFixture {
   root: string;
   original: string;
+  effectiveCommit: string;
   base: string;
   head: string;
   pr: string;
@@ -144,6 +150,52 @@ export interface MoveFixture {
   report: ReferenceCodemodReport;
 }
 
+function fixtureRepositoryPlacement(
+  row: {
+    path: string;
+    digest: string;
+    baseCommit: string;
+  } | null,
+): string {
+  const rows = row
+    ? `| \`${row.path}\` | \`${row.digest}\` | \`${row.baseCommit}\` | fixture | fixture |\n`
+    : "";
+  return [
+    "**凍結した表の一覧**",
+    "",
+    "| 版 (表の file) | digest (git blob の sha256) | `base_commit` | 用途 | 凍結 |",
+    "|---|---|---|---|---|",
+    rows.trimEnd(),
+    "",
+  ]
+    .filter((line) => line !== "")
+    .join("\n");
+}
+
+function fixtureMoveDesign(pin: RestructureMovePin | null): string {
+  const rows = pin
+    ? `| ${pin.moveTablePath} | ${pin.moveTableSha256} | ${pin.handEditsPath} | ${pin.handEditsSha256} | ${pin.codemodEntryPath} | ${pin.resolutionsSha256 ?? "null"} | fixture |\n`
+    : "";
+  return [
+    `許可した pin の一覧 (${pin ? 1 : 0} 行):`,
+    "",
+    "| moveTablePath | moveTableSha256 | handEditsPath | handEditsSha256 | codemodEntryPath | resolutionsSha256 | 用途 |",
+    "|---|---|---|---|---|---|---|",
+    rows.trimEnd(),
+    "",
+  ]
+    .filter((line) => line !== "")
+    .join("\n");
+}
+
+function fixturePinSource(pin: RestructureMovePin | null): string {
+  return [
+    "export interface RestructureMovePin { moveTablePath: string; moveTableSha256: string; handEditsPath: string; handEditsSha256: string; codemodEntryPath: string; resolutionsSha256: string | null; }",
+    `export const RESTRUCTURE_MOVE_PIN: RestructureMovePin | null = ${JSON.stringify(pin)};`,
+    "",
+  ].join("\n");
+}
+
 export function makeMoveFixture(
   options: {
     protectedMove?: boolean;
@@ -151,10 +203,14 @@ export function makeMoveFixture(
     poison?: PoisonedInput;
     protectedMutation?: "byte" | "mode" | "added";
     protectedMoveToArchive?: boolean;
+    moveBookkeepingDesign?: boolean;
+    omitBookkeepingFromT0?: string;
+    moveExtraCodemodSource?: boolean;
     archiveTargetHandEdit?: boolean;
     largeProtectedMove?: boolean;
     appendNewlineToBaseMoveTable?: boolean;
     includeResolutionTable?: boolean;
+    resolutionFile?: string;
     outsideImplementationEdit?: boolean;
     omitReferenceRewrite?: boolean;
     omitManualEdit?: boolean;
@@ -171,6 +227,7 @@ export function makeMoveFixture(
     codemodEntrySource?: (context: {
       expectedTree: string;
       original: string;
+      effectiveCommit: string;
       moveTablePath: string;
       moveTableSha256: string;
       binaryPatch: Buffer;
@@ -184,6 +241,11 @@ export function makeMoveFixture(
     "docs/governance/candidates/v4-roadmap/migration/issue9999-move-hand-edits-fixture.json";
   const codemodEntryPath = "scripts/fixture-codemod.mjs";
   const helperPath = "scripts/fixture-codemod-lib.mjs";
+  const bookkeeping = [
+    "docs/design/harness/L4-basic-design/repository-placement.md",
+    "docs/design/harness/L6-function-design/design-protection-restructure-move.md",
+    "src/github/design-protection.ts",
+  ] as const;
   const resolutionPath =
     "docs/governance/candidates/v4-roadmap/migration/issue9999-move-resolutions-fixture.json";
   const sha256 = (value: string): string =>
@@ -195,11 +257,47 @@ export function makeMoveFixture(
     git(root, "config", "user.name", "UT-TDD test");
     if (options.protectedMutation === "mode") git(root, "config", "core.filemode", "false");
     writeRepoFile(root, "docs/design/harness/x.md", "original\n");
+    writeRepoFile(
+      root,
+      "docs/design/harness/L6-function-design/design-protection-diff-gate.md",
+      "frozen fixture design\n",
+    );
     writeRepoFile(root, "docs/test-design/harness/y.md", "test design\n");
     writeRepoFile(root, "src/a.ts", 'export const design = "docs/design/harness/x.md";\n');
+    if (options.moveExtraCodemodSource)
+      writeRepoFile(
+        root,
+        "src/github/design-protection.test.ts",
+        'export const move = "docs/templates/p";\n',
+      );
     writeRepoFile(root, "docs/templates/p/template.txt", "template\n");
     writeRepoFile(root, "docs/templates/v.json", '{"version":1}\n');
     writeRepoFile(root, "tests/t.test.ts", 'test("original", () => {});\n');
+    writeRepoFile(
+      root,
+      "src/github/design-protection-restructure-move.ts",
+      "// fixture gate module\n",
+    );
+    writeRepoFile(
+      root,
+      "src/github/design-protection-restructure-codemod.ts",
+      "// fixture gate module\n",
+    );
+    writeRepoFile(
+      root,
+      "src/github/design-protection-restructure-inputs.ts",
+      "// fixture gate module\n",
+    );
+    writeRepoFile(root, bookkeeping[0], fixtureRepositoryPlacement(null));
+    if (options.omitBookkeepingFromT0 !== bookkeeping[1])
+      writeRepoFile(root, bookkeeping[1], fixtureMoveDesign(null));
+    writeRepoFile(root, bookkeeping[2], fixturePinSource(null));
+    writeRepoFile(
+      root,
+      codemodEntryPath,
+      'export { runCodemodWithEffectiveTree } from "./fixture-codemod-lib.mjs";\n',
+    );
+    writeRepoFile(root, helperPath, "export const fixture = true;\n");
     if (options.secondManualEdit)
       writeRepoFile(root, "tests/u.test.ts", 'test("original-u", () => {});\n');
     if (options.gateModuleHandEdit || options.modifyGateModule)
@@ -226,6 +324,15 @@ export function makeMoveFixture(
             },
           ]
         : []),
+      ...(options.moveBookkeepingDesign
+        ? [
+            {
+              from: bookkeeping[1],
+              to: "docs/archive/design-protection-restructure-move.md",
+              kind: "file",
+            },
+          ]
+        : []),
       ...(options.largeProtectedMove
         ? [{ from: "docs/design/harness/bulk", to: "design/harness/bulk", kind: "dir" }]
         : []),
@@ -238,6 +345,15 @@ export function makeMoveFixture(
             {
               from: "docs/templates/v.json",
               to: "product/parts/templates/state/vmodel.json",
+              kind: "file",
+            },
+          ]
+        : []),
+      ...(options.moveExtraCodemodSource
+        ? [
+            {
+              from: "src/github/design-protection.test.ts",
+              to: "src/github/design-protection-smoke.test.ts",
               kind: "file",
             },
           ]
@@ -282,11 +398,72 @@ export function makeMoveFixture(
     )}\n`;
     const handEditsSha256 = sha256(handEdits);
 
-    git(root, "checkout", "-b", "expected");
+    git(root, "checkout", "-b", "base", original);
+    if (!options.missingMoveTable)
+      writeRepoFile(
+        root,
+        moveTablePath,
+        options.appendNewlineToBaseMoveTable ? `${moveTable}\n` : moveTable,
+      );
+    if (!options.missingHandEdits) writeRepoFile(root, handEditsPath, handEdits);
+    const resolutionFile = options.resolutionFile ?? "docs/design/harness/x.md";
+    const resolutionBlob = git(root, "rev-parse", `${original}:${resolutionFile}`).trim();
+    const resolutionText = git(root, "show", `${original}:${resolutionFile}`).slice(0, 8);
+    const resolutionsContent = options.includeResolutionTable
+      ? `${JSON.stringify(
+          {
+            schema_version: 1,
+            move_table_sha256: moveTableSha256,
+            supersedes: null,
+            resolutions: [
+              {
+                file: resolutionFile,
+                blob: resolutionBlob,
+                offset: 0,
+                text: resolutionText,
+                action: "replace",
+                replacement: resolutionText,
+              },
+            ],
+          },
+          null,
+          2,
+        )}\n`
+      : null;
+    const resolutionsSha256 = resolutionsContent ? sha256(resolutionsContent) : null;
+    if (resolutionsContent) writeRepoFile(root, resolutionPath, resolutionsContent);
+    const pin: RestructureMovePin = {
+      moveTablePath,
+      moveTableSha256,
+      handEditsPath,
+      handEditsSha256,
+      codemodEntryPath,
+      resolutionsSha256,
+    };
+    writeRepoFile(
+      root,
+      bookkeeping[0],
+      fixtureRepositoryPlacement({
+        path: moveTablePath,
+        digest: moveTableSha256,
+        baseCommit: original,
+      }),
+    );
+    writeRepoFile(root, bookkeeping[1], fixtureMoveDesign(pin));
+    writeRepoFile(root, bookkeeping[2], fixturePinSource(pin));
+    const firstBase = commit(root, "fixture B with pinned inputs");
+
+    git(root, "checkout", "-b", "expected", original);
+    git(root, "checkout", firstBase, "--", ...bookkeeping);
+    const effectiveCommit = commit(root, "fixture T0 prime overlay");
     if (protectedMove || options.largeProtectedMove)
       mkdirSync(join(root, "design", "harness"), { recursive: true });
     if (protectedMove && options.protectedMoveToArchive)
       mkdirSync(join(root, "docs", "archive"), { recursive: true });
+    if (options.moveBookkeepingDesign)
+      mkdirSync(join(root, "docs", "archive"), { recursive: true });
+    if (options.moveBookkeepingDesign)
+      git(root, "mv", bookkeeping[1], "docs/archive/design-protection-restructure-move.md");
     if (protectedMove)
       git(
         root,
@@ -300,6 +477,13 @@ export function makeMoveFixture(
       mkdirSync(join(root, "product"), { recursive: true });
       git(root, "mv", "src/a.ts", "product/a.ts");
     }
+    if (options.moveExtraCodemodSource)
+      git(
+        root,
+        "mv",
+        "src/github/design-protection.test.ts",
+        "src/github/design-protection-smoke.test.ts",
+      );
     if (!options.implementationMoveOut) {
       mkdirSync(join(root, "product", "parts", "templates"), { recursive: true });
       git(root, "mv", "docs/templates/p", "product/parts/templates/prompts");
@@ -324,61 +508,32 @@ export function makeMoveFixture(
     const expectedCommit = commit(root, "fixture expected tree");
     const expectedTree = git(root, "rev-parse", `${expectedCommit}^{tree}`).trim();
 
-    git(root, "checkout", "-b", "base", original);
-    if (!options.missingMoveTable)
-      writeRepoFile(
-        root,
-        moveTablePath,
-        options.appendNewlineToBaseMoveTable ? `${moveTable}\n` : moveTable,
-      );
-    if (!options.missingHandEdits) writeRepoFile(root, handEditsPath, handEdits);
-    writeRepoFile(
-      root,
-      codemodEntryPath,
-      options.codemodEntrySource?.({
+    git(root, "checkout", "base");
+    let base = firstBase;
+    if (options.codemodEntrySource) {
+      const codemodSource = options.codemodEntrySource({
         expectedTree,
         original,
+        effectiveCommit,
         moveTablePath,
         moveTableSha256,
         binaryPatch: execFileSync(
           "git",
-          ["-C", root, "diff", "--binary", original, expectedCommit],
-          { encoding: "buffer" },
-        ),
-      }) ?? 'import "./fixture-codemod-lib.mjs";\n',
-    );
-    writeRepoFile(root, helperPath, "export const fixture = true;\n");
-    const protectedBlob = git(root, "rev-parse", `${original}:docs/design/harness/x.md`).trim();
-    const resolutionsContent = options.includeResolutionTable
-      ? `${JSON.stringify(
+          ["-C", root, "diff", "--binary", effectiveCommit, expectedCommit],
           {
-            schema_version: 1,
-            move_table_sha256: moveTableSha256,
-            supersedes: null,
-            resolutions: [
-              {
-                file: "docs/design/harness/x.md",
-                blob: protectedBlob,
-                offset: 0,
-                text: "original",
-                action: "replace",
-                replacement: "replacement from fixture resolution",
-              },
-            ],
+            encoding: "buffer",
           },
-          null,
-          2,
-        )}\n`
-      : null;
-    const resolutionsSha256 = resolutionsContent ? sha256(resolutionsContent) : null;
-    if (resolutionsContent) writeRepoFile(root, resolutionPath, resolutionsContent);
-    const base = commit(root, "fixture B with pinned inputs");
+        ),
+      });
+      writeRepoFile(root, helperPath, codemodSource);
+      base = commit(root, "fixture private codemod implementation");
+    }
 
     git(root, "checkout", "-b", "pr");
     if (protectedMove || options.largeProtectedMove || options.implementationMoveOut) {
       const codemodDiff = execFileSync(
         "git",
-        ["-C", root, "diff", "--binary", original, expectedCommit],
+        ["-C", root, "diff", "--binary", effectiveCommit, expectedCommit],
         { encoding: "buffer" },
       );
       execFileSync("git", ["-C", root, "apply", "--index"], { input: codemodDiff });
@@ -461,6 +616,7 @@ export function makeMoveFixture(
     return {
       root,
       original,
+      effectiveCommit,
       base,
       head,
       pr,
