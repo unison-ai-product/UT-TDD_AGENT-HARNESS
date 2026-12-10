@@ -186,6 +186,29 @@ export function registrationReceiptFor(input: {
 
 const WRITABLE_MEMORY_KINDS = new Set<MemoryKind>(["project", "feedback", "reference", "user"]);
 
+/**
+ * AC-028 (b): memory body に raw log の形が混入していないかを形で判定する。
+ *
+ * PR 番号・Issue 番号・commit hash は判定対象にしない (参照は memory に残してよい)。
+ * EPISODIC_MARKERS (curation の adopt 審査用) は流用しない。
+ */
+const RAW_LOG_SHAPE_RULES: ReadonlyArray<readonly [string, RegExp]> = [
+  // stack trace 行: 行頭の空白 + "at " + 関数名や file の位置 (path:line[:col])
+  ["stack-trace", /^[ \t]+at[ \t]+(?:\S.*[ \t]\()?[^\s()]+:\d+(?::\d+)?\)?[ \t]*$/m],
+  ["python-traceback", /^Traceback \(most recent call last\):/m],
+  ["ansi-escape", new RegExp(`${String.fromCharCode(0x1b)}\\[[0-9;?]*[A-Za-z]`)],
+  ["iso-timestamp", /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}/m],
+  ["hms-timestamp", /^\d{2}:\d{2}:\d{2}(?![\d:])/m],
+];
+
+/** raw log の形に一致した規則名を返す (一致しなければ null)。 */
+export function matchRawLogShape(text: string): string | null {
+  for (const [rule, pattern] of RAW_LOG_SHAPE_RULES) {
+    if (pattern.test(text)) return rule;
+  }
+  return null;
+}
+
 /** MemoryService 内部だけが所有する正本 storage primitive。 */
 function writeMemoryEntry(repoRoot: string, input: MemoryWriteInput): MemoryEntry {
   if (!WRITABLE_MEMORY_KINDS.has(input.kind)) throw new Error(`unknown memory kind: ${input.kind}`);
@@ -287,6 +310,14 @@ function writeMemoryEntry(repoRoot: string, input: MemoryWriteInput): MemoryEntr
       throw new Error(`refusing to overwrite existing memory ${sourcePath}`);
     }
     return existing;
+  }
+
+  // AC-028 (b): 新規 entry の raw log 拒否。identical re-add は上の isSameEntry で既に返っている。
+  const rawLogRule = matchRawLogShape(body);
+  if (rawLogRule) {
+    throw new Error(
+      `memory must not contain raw log (rule: ${rawLogRule}); record stack traces, ANSI output and timestamped logs in a GitHub Issue comment or a handover instead`,
+    );
   }
 
   ensureDir(join(repoRoot, ".ut-tdd", "memory"), { recursive: true });
