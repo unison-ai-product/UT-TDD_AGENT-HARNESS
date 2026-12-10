@@ -12,7 +12,7 @@ issue: 2480
 owner: PM
 ---
 
-> **L6 contract marker**: `authorModelDenial(authorFamily, authorModel) => string | undefined`、`reviewIdentityObject(request)` の拡張、`dispatchLiveReview` と `consumeLiveReview` の author model の検査は unit-test-granularity contract である (未実装の目標契約。関数名は実装で変えてよい)。本書は live review の request が author の model を持ち、`requestDigest` に束縛される規則を凍結する。reviewer の選定と tier の比較は `blind-review-packet.md` §4.3 が持つ。oracle は `docs/test-design/harness/L7-live-review-author-model-test-design.md` の `CANDIDATE-U-RVAUM-001`〜`006` が固定する。
+> **L6 contract marker**: `authorModelDenial(authorFamily, authorModel) => string | undefined`、`reviewIdentityObject(request)` の拡張、`dispatchLiveReview` と `consumeLiveReview` の author model の検査は unit-test-granularity contract である (未実装の目標契約。関数名は実装で変えてよい)。本書は live review の request が author の model を持ち、`requestDigest` に束縛される規則を凍結する。reviewer の選定と tier の比較は `blind-review-packet.md` §4.3 が持つ。oracle は `docs/test-design/harness/L7-live-review-author-model-test-design.md` の `CANDIDATE-U-RVAUM-001`〜`009` が固定する。
 
 # live review の author model の記録と束縛 - 機能設計 (Issue #2480)
 
@@ -61,6 +61,10 @@ reviewer の tier は author 以上でなければならない (UTV4-AC-063 e)�
 - `authorModelDenial` が拒否する request は同じ reason で止める。
 - persisted request の鍵は、`authorModel` を含む 8 個、または含まない 7 個の完全一致とする。余分な鍵は拒否する。
 
+### 3.5 委譲の入口までの identity の保持
+
+`consumeLiveReview` は `--review-author-model=<request の authorModel>` を委譲 CLI へ渡す。委譲 CLI (`ut-tdd claude|codex --role blind-reviewer --review-*`) は `--review-author-model` を request の組み立て (`canonicalizeReviewRequest`) に含める。これにより、dispatch が `authorModel` を含む v2 の digest から導いた `rv1-` の revision を、委譲の入口が同じ identity で検証できる。**authorModel を落として組み立てると v1 の digest になり、`invalid_review_revision` で全ての live review が止まる。** 公開済みの `blind-review-packet.md` が「authorModel は request の identity digest に含めない」と書いていた箇所は、本書の規則 (identity に含める) に合わせて改訂する (Issue #2480、同文書 §4.3 の改訂を担う PR)。
+
 ## 4. 不変条件
 
 1. 固定値・仮定値の author model を渡さない。値は dispatch の申告だけである。
@@ -77,7 +81,8 @@ reviewer の tier は author 以上でなければならない (UTV4-AC-063 e)�
 | `authorModelDenial` | family と model の文字列 | 空白のみ・未知・他 family の model に reason を返す。正しい組は undefined | 純粋関数。継承キーを通さない |
 | `reviewIdentityObject` | request | `authorModel` ありは v2 で author model を含む。無しは v1 で従来と同一 | v1 の digest を変えない |
 | `dispatchLiveReview` (CLI 経由) | `--author-model` | 不在・不一致・未知は request を書かずに拒否する | default を持たない |
-| `consumeLiveReview` | persisted request と envelope | authorModel が無い・不一致の request は provider を起動せず止める | digest の不一致は従来の `invalid_review_envelope` |
+| `consumeLiveReview` | persisted request と envelope | authorModel が無い・不一致の request は provider を起動せず止める。委譲 CLI へ `--review-author-model` を渡す | digest の不一致は従来の `invalid_review_envelope` |
+| 委譲 CLI (`--review-author-model`) | strict の `rv1-` revision | authorModel を含めて request を組み立て、revision を v2 の identity で検証する | 落とすと `invalid_review_revision` |
 
 ### oracle (L7 pair で固定する)
 
@@ -89,6 +94,9 @@ reviewer の tier は author 以上でなければならない (UTV4-AC-063 e)�
 | CANDIDATE-U-RVAUM-004 | authorModel が無い旧 request を `consumeLiveReview` が `review_author_model_required` で止め、provider を起動しない |
 | CANDIDATE-U-RVAUM-005 | persisted request の authorModel を書き換えると digest が一致せず `invalid_review_envelope` で止まる |
 | CANDIDATE-U-RVAUM-006 | persisted request の鍵は authorModel を含む 8 個か含まない 7 個の完全一致で、余分な鍵は拒否する |
+| CANDIDATE-U-RVAUM-007 | dispatch と同じ strict 発行の v2 request を、実際の委譲 CLI まで同じ identity で通すと receipt が立つ (`invalid_review_revision` にならない) |
+| CANDIDATE-U-RVAUM-008 | 委譲の入口へ authorModel を渡さない組み立ては v1 の digest となり、`invalid_review_revision` で止まる |
+| CANDIDATE-U-RVAUM-009 | consume は未知・別 family・空白の authorModel を、一致する v2 digest と envelope でも `review_author_model_unknown` / `review_author_model_family_mismatch` / `review_author_model_required` で拒否し、provider を起動しない |
 
 ## 6. 実装順序 (別 PR)
 

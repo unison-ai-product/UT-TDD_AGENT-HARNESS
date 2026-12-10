@@ -14,7 +14,7 @@ owner: PM
 
 ## 1. 位置付け
 
-対になる設計文書は `docs/design/harness/L6-function-design/live-review-author-model.md` の §3 方式、§4 不変条件、§5 単体契約である。共有の `docs/test-design/harness/L7-unit-test-design.md` には索引行を足さない。本書は候補の oracle `CANDIDATE-U-RVAUM-001`〜`006` を記録する。正式 ID への昇格は、citing test が main に入った後の docs PR で行う。author model は自己申告であり、機械的な取得は Issue #2522 が持つ。
+対になる設計文書は `docs/design/harness/L6-function-design/live-review-author-model.md` の §3 方式、§4 不変条件、§5 単体契約である。共有の `docs/test-design/harness/L7-unit-test-design.md` には索引行を足さない。本書は候補の oracle `CANDIDATE-U-RVAUM-001`〜`009` を記録する。正式 ID への昇格は、citing test が main に入った後の docs PR で行う。author model は自己申告であり、機械的な取得は Issue #2522 が持つ。
 
 ## 2. fixture
 
@@ -31,6 +31,9 @@ owner: PM
 | `CANDIDATE-U-RVAUM-004` | 旧 request の拒否 | 入力: authorModel の無い request (v1) を persisted し、対応する envelope で `consumeLiveReview` を実行する。期待: `review_author_model_required` で止まり、`runReview` は呼ばれない。反例: 欠落時に仮定値で進める実装。レベル: unit。 |
 | `CANDIDATE-U-RVAUM-005` | 改ざんの検出 | 入力: authorModel ありの request を persisted した後、request の `authorModel` を別の値に書き換える。期待: digest が envelope の `requestDigest` と一致せず `invalid_review_envelope` で止まり、`runReview` は呼ばれない。反例: digest を検証しない実装。レベル: unit。 |
 | `CANDIDATE-U-RVAUM-006` | 鍵の完全一致 | 入力: persisted request の鍵が (a) authorModel を含む 8 個、(b) 含まない 7 個、(c) 8 個に余分な鍵 1 個。期待: (a) は読める、(b) は読めて 004 の拒否に進む、(c) は `invalid_review_envelope`。反例: 余分な鍵を黙って通す実装。レベル: unit。 |
+| `CANDIDATE-U-RVAUM-007` | dispatch から委譲 CLI までの identity | 入力: `issueReviewRequest` の strict 発行 (dispatch と同じ) で authorModel ありの v2 request を作り、envelope を用意して `consumeLiveReview` の `runReview` に実際の `executeLiveReviewDelegation` (stub の provider) を渡す。期待: receipt が立ち (`ok: true`)、`invalid_review_revision` にならない。反例: 委譲 CLI が authorModel を落として組み立てる実装 (v1 の digest になり全 live review が止まる)。レベル: integration。 |
+| `CANDIDATE-U-RVAUM-008` | authorModel を落とした組み立て | 入力: 007 と同じ構成で、consume が渡す args から `--review-author-model=` を除いて委譲 CLI へ渡す。期待: consume は `--review-author-model=<authorModel>` を渡しており (args に含まれる)、除いた呼び出しは `ok: false` になる。反例: 落としても通る実装 (identity を検証しない実装)。レベル: integration。 |
+| `CANDIDATE-U-RVAUM-009` | consume の検査 | 入力: authorModel が `toString`、他 family の model、空白の request を、一致する v2 digest と envelope で `consumeLiveReview` へ渡す。期待: 順に `review_author_model_unknown`、`review_author_model_family_mismatch`、`review_author_model_required` で止まり、`runReview` は呼ばれない。consume の `authorModelDenial` 呼び出しを消すと失敗する。反例: consume が検査しない実装 (dispatch だけで検査する実装)。レベル: unit。 |
 
 ## 4. 既存テストとの関係
 
