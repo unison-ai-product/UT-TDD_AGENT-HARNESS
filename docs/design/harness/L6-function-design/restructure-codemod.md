@@ -29,6 +29,7 @@ issue: 2237
 | 2026-12-08 | 工程 ④-1 の入口条件の決定 (Issue #2323) | 使い捨ての branch のリハーサル (2026-12-07) の観測に基づき、(1) 層番号が変わる移動の検査 4 を、exact head と振り直しの head の 2 点で評価し、例外を導出集合 D との完全一致で定めた。`pair-freeze` は例外にせず、`checked` 件数と pair 数の不変を検査 3 に加えた (§9)。(2) 凍結済みの文書の digest は現状反応しないことを契約にし、digest の検査の導入時の規則と review の取り直しを定めた (§9)。(3) `harness.db` の再投影は main の merge 後に main で行い、`refactor_candidates` の旧 key を失効として残す (§10 の 7)。§11 を決定の表へ改めた。§12 の判断 11 |
 | 2026-12-09 | 有効 tree (内部入力) の追加 (Issue #2344、§2.1・§3・§6・§8・§9・§13)。confirmed の本書への in-place の改訂で、`status` は confirmed のまま | 設計書保護 gate (`design-protection-restructure-move.md` §3) は、移動表が `T0` (`base_commit`) の SHA を持つため `T0` より後になる記帳の path (3 path の閉じた一覧) の blob を、信頼済みの `B` から重ねた tree を期待 tree の対象にする。論理 base は `T0` のままで、凍結済みの移動表の検査 (一致・実 commit・`origin/main` の祖先) は変えない。レビュー時の合意だけでは受入条件にならない (PR #2466 の r2) ので、codemod の実行契約に、有効 tree を任意の内部入力として足す。入力 3 つの契約と、有効 tree が無いときの挙動は変えない。人が開ける CLI の入口は増やさない |
 | 2026-12-10 | 解決表の行を要しない分類 (契約分類) の追加 (Issue #2344・#2196、§5.1・§6・§8・§9・§10・§12 の判断 12・§13)。`status` を confirmed から draft に戻す | 工程 ④ の codemod の scan で、解決表の行が要る出現が約 3,000 件 (`ambiguous` 1,533、`tail_distinctive` 1,349、`segment_split` 116) あり、`ambiguous` のうち 1,436 件が 1 要素の移動元 4 つの裸の一致だった。12/14 の切り替えまでに 1 件ずつ解決表に書くことはできない。commit の条件を「すべての出現に解決表の行がある」から「行があるか、契約で定めた分類に属し、件数と digest が報告に記録されている」に改め、4 つの契約分類 (`prose_bare`・`join_anchored`・`literal_anchored`・`suffix_stable`) と、機械読みの md の除外 (M)、no-op 分類の digest の検証 (検査 8)、review の義務を定めた。未分類は従来どおり止める (fail-close を保つ)。glob・設定 key の値・template literal・`+` 連結・backslash・`path.sep` は自動にしない。`join_anchored` の起点の証明は束縛の追跡で行い (名前だけの証明は採らない)、追跡の規則の細部は 未確定 で、offline の測定で決める。`suffix_stable` は basename の一致だけでは no-op にせず、機械が解決しない md の地の文と inline の code span に限る。重なる分類は、止めると判定する分類が 1 つでもあれば止める |
+| 2026-12-10 | r1 の review (cross-family) の FLAG への対応 (Issue #2344、§5・§5.1・§8・§9 の検査 6・8・§12 の判断 12・§13)。`status` は draft のまま | (1) tests→dev/tests で M 外の md の地の文に `tests` を残す no-op と、検査 6 の旧 path の残存の拒否が矛盾していた。検査 6 の許可に、検査 8 を通った報告の no-op の一覧の座標に一致する残存を足し、未記録の残存は拒否のままにした。(2) 安全条件が `ambiguous` 等にだけ及び、先に `path` と決まる出現 (`"tests/**/*.ts"`、起点が証明できない `join(fixtureRoot, "docs/templates/prompts", "a.md")`) が迂回していた。停止条件 → 自動 → no-op → 解決表の 1 つの評価の順序を全候補に定め、停止条件に当たる `path` は止める形に改めた |
 
 ## 1. 範囲と所有境界
 
@@ -120,14 +121,14 @@ issue: 2237
 
 ## 5. 出現の分類
 
-書き換えの対象の blob を行ごとに走査し、移動元に関わる出現を次の分類に分ける。1 つの byte 範囲は 1 つの分類にだけ入る (先に決まった範囲と重なる一致は捨てる)。判定の順序は表の上から下である。
+書き換えの対象の blob を行ごとに走査し、移動元に関わる出現を次の分類に分ける。1 つの byte 範囲は 1 つの分類にだけ入る (先に決まった範囲と重なる一致は捨てる)。判定の順序は表の上から下である。ただし、分類の表より先に働く安全条件があり、全候補に通す評価の順序は §5.1 の「評価の順序」が定める (表の `path` も、その順序の (a) に当たれば止まる)。
 
 | 分類 | 条件 | 扱い |
 |---|---|---|
 | `excluded_pinned` | URL や command の中で、内容が変わらない参照 (下記) | 書き換えない。件数を報告する。止めない |
 | `excluded_foreign_repo` | この repo 以外の `github.com/<owner>/<repo>/...` と `raw.githubusercontent.com/<owner>/<repo>/...` の URL (Pack repo など)。ref が `main` かどうかを問わない。「この repo」かどうかは `<owner>/<repo>` を大文字と小文字を区別せずに比べる (GitHub の名前は大文字と小文字を区別しないため) | 書き換えない。件数を報告する。止めない |
 | `relative` | 下の「相対の参照」に当たる参照で、参照元か参照先の少なくとも一方が移動する。**移動する file から移動しない file への外向きの参照を含む**。byte 範囲は参照の path の部分全体 (`#` 以降の fragment と `?` 以降の query を除く) | 移動の前後で相対 path を計算し直して置き換える。fragment と query は変えない。参照元が移動し、解決先が `base_commit` に無い参照は `ambiguous` |
-| `path` | 移動元の path 全体が、前後を path の境界で区切って現れる (dir は `from/` に続く子孫を含む)。この repo の `main` を指す URL の path 部分を含む | 移動先へ置き換える |
+| `path` | 移動元の path 全体が、前後を path の境界で区切って現れる (dir は `from/` に続く子孫を含む)。この repo の `main` を指す URL の path 部分を含む | 移動先へ置き換える。ただし §5.1 の評価の順序 (a) の停止条件に当たるものは、`path` として書き換えず、`ambiguous` に移して止める |
 | `segment_split` | 移動元の path の要素を、区切りごとの文字列に分けた参照。(a) 連続する文字列リテラルの並び (`join(repoRoot, "docs", "templates", "prompts")`、`["docs", "templates"]` の配列)、(b) 区切りを escape した形 (`docs\/templates`、`docs\\templates`) | 書き換えない。`ambiguous` として止める。ただし §5.1 の `join_anchored` (起点が repo の root と証明できる `join`・`resolve` の呼び出し) に当たるものは、自動で書き換える |
 | `ambiguous` | 上のどれにも決まらない一致 (前が `/` の一致、1 要素の `from` の裸の一致、解決できない相対参照、`segment_split`) | 止める (fail-close)。ただし §5.1 の契約分類 (`join_anchored`・`literal_anchored`・`suffix_stable`・`prose_bare`) に属するものは、その分類の扱いに従う。どれにも属さないものは止める |
 | `tail_distinctive` | 移動元の末尾の名前 (basename) だけが単独で現れ、その名前が「特徴的」(下記) | 止める (fail-close)。解決表 (§6) で解く。ただし §5.1 の契約分類 (主に `suffix_stable`・`prose_bare`) に属するものは、その分類の扱いに従う。`tail_distinctive` は字句の分類であり、参照を解決した結果ではない (§5.1) |
@@ -160,7 +161,7 @@ issue: 2237
 2026-12-10 の scan では、止める分類の出現が約 3,000 件 (`ambiguous` 1,533、`tail_distinctive` 1,349、`segment_split` 116) あり、`ambiguous` のうち 1,436 件が 1 要素の移動元 4 つ (`tests`→`dev/tests`、`skills`→`product/parts/skills`、`scripts`→`dev/scripts`、`vitest.config.ts`→`dev/vitest.config.ts`) の裸の一致だった。これを 1 件ずつ解決表に書くことは、切り替えの日程 (12/14) に対して現実的でない。そのため、止める分類の出現のうち、文脈から書き換えの要否が決まるものに、次の 4 つの分類 (以下「契約分類」) を定める。
 
 - 契約分類は、§5 の分類を置き換えない。§5 の分類が `ambiguous`・`segment_split`・`tail_distinctive` の出現にだけ付ける、第 2 の属性である。1 つの byte 範囲は 1 つの契約分類にだけ入る。報告は §5 の分類と契約分類の両方を持つ (§8)。
-- **重なりの規則** (1 つの出現が複数の分類に当たりうる。実測で `join_anchored` と `literal_anchored` の候補は 267 件重なる): (1) 解決表の行がある出現は、契約分類に入れず、行の `action` に従う (契約分類の件数と digest に数えない)。(2) 行が無い出現は、当たりうるすべての契約分類を評価する。**どれか 1 つでも「止める」と判定する分類があれば、止める** (未分類。例: `join` の引数に当たる文字列は、`join_anchored` が起点を証明できず止めるなら、`literal_anchored` が書き換えると判定しても止める)。(3) 自動で書き換えるには、書き換えを決める分類が 1 つあり、止めると判定する分類が 1 つも無いことが要る。書き換えを決める分類が 2 つあり、置き換える bytes が違うときは止める (同じ bytes なら 1 つの分類に数える)。(4) 報告は、出現を**決めた分類の下に 1 度だけ**数える。決めた分類の優先は `join_anchored`、`literal_anchored`、`suffix_stable`、`prose_bare` の順とする (no-op の分類どうしの重なりを数え分けるため)。(5) どの分類も決めない出現は「未分類」で、止める (`unresolved`)。
+- **重なりの規則** (1 つの出現が複数の分類に当たりうる。実測で `join_anchored` と `literal_anchored` の候補は 267 件重なる): (1) 解決表の行がある出現は、契約分類に入れず、行の `action` に従う (契約分類の件数と digest に数えない)。(2) 行が無い出現は、まず下の「評価の順序」の (a) の停止条件を評価し、当たれば止める (例: `join` の引数に当たる文字列は、起点を証明できなければ、`literal_anchored` が書き換えると判定しても (a5) で止まる)。(a) に当たらないものは、当たりうるすべての契約分類を評価し、**どれか 1 つでも「止める」と判定する分類があれば、止める** (未分類、`overlap_stop`)。(3) 自動で書き換えるには、書き換えを決める分類が 1 つあり、止めると判定する分類が 1 つも無いことが要る。書き換えを決める分類が 2 つあり、置き換える bytes が違うときは止める (同じ bytes なら 1 つの分類に数える)。(4) 報告は、出現を**決めた分類の下に 1 度だけ**数える。決めた分類の優先は `join_anchored`、`literal_anchored`、`suffix_stable`、`prose_bare` の順とする (no-op の分類どうしの重なりを数え分けるため)。(5) どの分類も決めない出現は「未分類」で、止める (`unresolved`)。
 - **fail-close の条件の置き換え**: 「止める分類の出現のすべてに、解決表の行がある」を、「止める分類の出現のすべてに、解決表の行があるか、本節の契約分類のどれかに属し、その分類の件数と digest が §8 の報告に記録されている」に改める。未分類の出現が 1 つでもあれば、codemod は commit を作らない。契約分類に入らなかった理由は、出現ごとに `pending_reason` として報告に残す (§8)。
 
 | 契約分類 | 動作 | 書き換え |
@@ -169,6 +170,22 @@ issue: 2237
 | `literal_anchored` | 条件を満たすものを自動で書き換える | する |
 | `suffix_stable` | no-op。件数と digest を報告する | しない |
 | `prose_bare` | no-op。件数と digest を報告する | しない |
+
+#### 評価の順序 (全候補に共通、2026-12-10 r1 の review への対応)
+
+§5 が扱う移動元に関わる**すべての候補** (`path`・`relative`・`ambiguous`・`segment_split`・`tail_distinctive` の byte 範囲) に、次の 1 つの順序で評価する。先に決まった段階が勝ち、後の段階は評価しない。`excluded_*`・`relative` は URL と import の specifier の文法で決まり、path の文字列の形に依らないので、この順序の前に §5 のとおり決まる。
+
+0. **解決表の行**: 行がある候補は、行の `action` に従う (契約分類の件数と digest に数えない。§6)。(a) で `ambiguous` に移った `path` の候補には、`keep`・`replace` のどちらの行も書ける (`path` のままの候補は従来どおり `keep` だけ)。
+1. **(a) 停止条件**: コードの文脈 (コメントと Markdown 以外。TS / JS の文字列、設定、script の文字列とその値) にある候補が、次のどれかに当たれば止める。**元の分類が `path` でも適用する。**
+   - (a1) glob のパターン (`*`・`?`・`[`・`{` を含む)、(a2) template literal の中、(a3) `+` による連結の一部、(a4) backslash の区切りか `path.sep` を使う組み立て (以上 `pending_reason: form_not_automatic`)。
+   - (a5) `join`・`resolve` の引数で、起点を束縛の追跡で証明できない (`join_anchor_unproven`)。起点を証明できても、`join_anchored` の条件 2〜4 を満たさないもの (`join_segment_unaligned`・`join_target_absent`・`context_undetermined`) も止める。
+   - (a6) 値の全体が repo 相対 path の文字列で、他の基準 (含む file の dir と祖先の dir) からの相対としても T0 の tree に実在する (`literal_other_base_exists`)。
+   - 設定の key の値と script の shell の文字列は、上の形を含むときだけ (a) に当たる。含まないときは従来の分類に従う。コメントと Markdown (地の文・inline の code span・fenced code block) の中の候補は (a) の対象外で、従来の分類に従う (人が読む記述で、文字列の置き換えで意味が保たれる)。
+2. **(b) 自動の分類**: (a) に当たらなかった候補のうち、`relative`・`path`・`join_anchored`・`literal_anchored`。1 つの候補が `path` と `join_anchored` または `literal_anchored` の条件の両方を満たすときは、置き換える bytes が同じなので、件数と digest を持つ契約分類に数える (優先は `join_anchored`、`literal_anchored`、`path` の順)。
+3. **(c) no-op の分類**: (a) に当たらなかった `ambiguous`・`tail_distinctive` の候補のうち、`suffix_stable`・`prose_bare` (この順の優先)。`tail_generic` は従来どおり書き換えず報告する。
+4. **(d) 残り**: 上のどれにも決まらず、行も無い候補は未分類で、止める (`unresolved`)。
+
+**既存の `path` 分類への影響**: 従来、移動元の path が境界つきで現れれば、文脈を見ずに `path` として自動で書き換えていた。本改訂以後は、(a) の停止条件に当たる `path` の候補は書き換えず、`ambiguous` として止める。例: `tests` → `dev/tests` の移動での設定の `"tests/**/*.ts"` (a1)、移動元が `docs/templates/prompts` のときの `join(fixtureRoot, "docs/templates/prompts", "a.md")` で `fixtureRoot` の起点が証明できない場合 (a5)。起点が証明できる `join` の 1 つの文字列リテラルは、`join_anchored` として同じ bytes に書き換わる (数える分類だけが `path` から `join_anchored` に移る)。同じ入力を従来の分類と本改訂の分類に通した期待結果は、L7 の 068 が固定する。止まった `path` の候補の件数は、報告に `path_demoted` (理由別) として持つ。
 
 #### `join_anchored`
 
@@ -187,7 +204,7 @@ TS / JS の `join(...)`・`resolve(...)` の呼び出し (`node:path` の `join`
 
 1. 値の**全体**が repo 相対の path である (`/`・`./`・`../`・`~` で始まらない、drive 名を持たない、backslash・glob の文字 (`*`・`?`・`[`・`{`)・変数の展開 (`$`・`%`) を含まない)。値は `/` を 1 つ以上含む。`/` を含まない 1 要素の値 (`"tests"`、`"skills"`、`"scripts"`、`"vitest.config.ts"`) は、文脈が無いと repo の path か判定できないので、この分類に入れない (`join` の引数なら `join_anchored` で扱い、それ以外は止める)。
 2. 値の全体が、T0 の Git の tree に file または dir として実在し、移動元に等しい、または `kind: dir` の移動元の下の子孫になる。
-3. 値が、他の基準 (その文字列を含む file の dir と、その祖先の dir。repo の root を除く) からの相対 path としては、T0 の tree に実在しない。
+3. 値が、他の基準 (その文字列を含む file の dir と、その祖先の dir。repo の root を除く) からの相対 path としては、T0 の tree に実在しない (実在すれば評価の順序の (a6) で止まる)。
 4. URL の中の文字列でなく (§5 の `excluded_*`・`path` の URL の部分)、import / require の specifier でない (`relative` が先に決める)。
 
 書き換え: 値の全体を移動先の path に置き換える (子孫の部分と末尾の `/` は保つ)。
@@ -298,7 +315,7 @@ M の範囲の外にある md を doctor の検査が読んでいた場合は、
 - 1 つの位置に複数の移動元が当たるときは、最も長い移動元 (bytes の長さ) を使う。RP §4.1 規則 5 で移動の path は重ならないので、同じ長さで競合することはない。
 - 置き換えは一致した byte 範囲だけを変える。改行 (CRLF の `*.ps1` を含む)、BOM、末尾の改行の有無、それ以外の bytes を変えない。
 - 出力の並びは、file の path の bytes の昇順、その中で offset の昇順とする。報告に時刻・絶対 path・hostname を入れない。同じ 3 つの入力 (§2) からは、同じ bytes の報告と同じ tree が出る。
-- 報告 (JSON) は、入力 3 つの識別子 (`base_commit`、移動表の path と sha256、codemod の commit) と、§2.1 の有効 tree が与えられたときだけ `effective_tree` (有効 tree の oid。論理 base の `base_commit` と並べて記録し、gate の事後条件が束縛する。与えられないときは key を出さず、報告の bytes は従来と同じ) と、そこから導いた解決表の path と sha256 (§6。解決表が空なら空と記録する)、分類ごとの件数、§5.1 の契約分類ごとの件数と digest (`join_anchored` と `literal_anchored` は書き換えた件数、`join_anchored` の保留の件数、`suffix_stable` の `upper_bound` と `kept` と除外の内訳、`prose_bare` の件数、機械読みの md の集合 M の path の一覧と digest。各分類の出現の一覧 (`file`・`blob`・`offset`・`end`・`text`) を持つ)、未分類の件数と出現ごとの `pending_reason`、止めた理由と止めた出現の一覧、`tail_generic` と `excluded_*` の一覧、移動した file の数、書き換えた file の数、成功のときは exact head の tree の oid を持つ。commit の oid は持たない (§2)。#2235 の計測 script は同じ走査の結果を、書き換えずにこの形で出す (tree の oid は持たない)。
+- 報告 (JSON) は、入力 3 つの識別子 (`base_commit`、移動表の path と sha256、codemod の commit) と、§2.1 の有効 tree が与えられたときだけ `effective_tree` (有効 tree の oid。論理 base の `base_commit` と並べて記録し、gate の事後条件が束縛する。与えられないときは key を出さず、報告の bytes は従来と同じ) と、そこから導いた解決表の path と sha256 (§6。解決表が空なら空と記録する)、分類ごとの件数、§5.1 の契約分類ごとの件数と digest (`join_anchored` と `literal_anchored` は書き換えた件数、`join_anchored` の保留の件数、`suffix_stable` の `upper_bound` と `kept` と除外の内訳、`prose_bare` の件数、機械読みの md の集合 M の path の一覧と digest。各分類の出現の一覧 (`file`・`blob`・`offset`・`end`・`text`) を持つ。no-op の 2 分類 (`prose_bare`・`suffix_stable`) の一覧の entry は、成功のときだけ、exact head での座標 `head_file`・`head_blob`・`head_offset` と `class` も持つ (検査 6 が読む。書き換えの結果の座標で、分類の判定ではない。digest には含めない)。`path` から止めに移った件数 `path_demoted` を理由別に持つ (§5.1 の評価の順序))、未分類の件数と出現ごとの `pending_reason`、止めた理由と止めた出現の一覧、`tail_generic` と `excluded_*` の一覧、移動した file の数、書き換えた file の数、成功のときは exact head の tree の oid を持つ。commit の oid は持たない (§2)。#2235 の計測 script は同じ走査の結果を、書き換えずにこの形で出す (tree の oid は持たない)。
 
 **止める理由** (閉じた一覧。足すときは本書を改訂する)
 
@@ -367,9 +384,12 @@ tree hash の一致 (#2238) は、codemod と同じ走査の規則で期待 tree
      - 実測 (Issue #2323 のリハーサル、2026-12-07): 層番号が変わる `git mv` の直後は `test-design-naming` が 1 件 (frontmatter 未更新) と `pair-freeze` の参照不実在が 1 件出る。frontmatter を振り直しても、`pair_artifact` が旧 path のままなら `pair-freeze` は残る。
    - **凍結済みの文書の digest と review 証跡の stale 判定 (Issue #2323 で決める)。** 実測 (同上): 設計文書の本文を path の書き換えの形で変えても、`pair-freeze`・`design-doc-cross-integrity`・`typed-spec-ledger-body-sync`・`sub-doc-catalog-drift`・`tracked-canonical`・`gate-confirm`・`forward-freeze-contracts`・`descent-obligation` の 8 検査はすべて OK のままで、doctor の error にならない。`pair-freeze` は frontmatter の参照と path の解決だけを見て、本文の digest を持つ frontmatter キーは設計文書に無い。`review-evidence-stale.md` の stale 判定 (U-REVIEW-007/008) は実装が無く、対象も PLAN の status と `review_evidence` で、設計文書の本文ではない。契約は次のとおりとする。(1) 現状、検査 4 は本文の書き換えに反応しない。実装の無い lint の記述を根拠に Green とも赤ともしない。(2) 本文の digest を検査する doctor の検査が将来導入されたら、その検査の所有者の文書が、codemod の報告 (書き換えた file と出現) と照合して「機械的な書き換え」を区別する規則を持つ。その規則が無い間、検査 4 は digest 起因の error を例外にしない (fail-close)。(3) review の custody は exact head の SHA に束縛され、`document-disposition` の snapshot の `content_sha256` は書き換えで必ず新しい値になる。したがって ④-1 の PR の closing review はその head で取り直す。snapshot を baseline にする consumer が移動後に stale を出すかは、リハーサルの観測の対象に残す (本書は検査 4 の doctor の結果に含める)。
 5. **link の解決**: 除外 (§4) の外の Markdown について、相対 link の解決先が exact head に無いものの集合が、`base_commit` で同じ検査をした集合の部分集合である (新しい link 切れが 0)。
-6. **旧 path の残存**: exact head の除外の外で、移動元の path がそのまま残る出現は、解決表の `keep` の出現 (本書と RP §4.1 の例示を含む) と `excluded_pinned`・`excluded_foreign_repo` だけである。自分の例示を暗黙に除く規則は作らない。本書の例示も解決表の `keep` で列挙する。
+6. **旧 path の残存**: exact head の除外の外で、移動元の path がそのまま残る出現は、(1) 解決表の `keep` の出現 (本書と RP §4.1 の例示を含む)、(2) `excluded_pinned`・`excluded_foreign_repo`、(3) 検査 8 を通った報告の no-op 分類 (`prose_bare`・`suffix_stable`) の一覧に載っている出現、のどれかだけである。自分の例示を暗黙に除く規則は作らない。本書の例示も解決表の `keep` で列挙する。
+   - (3) の照合: 残存の出現の (exact head の file、blob の oid、offset、text) が、一覧の 1 つの entry の (`head_file`、`head_blob`、`head_offset`、`text`) と完全に一致するときだけ許可する。許可した出現は entry の `class` で記録する。一覧に無い残存、または一致しない残存は、未分類の残存として検査 6 が失敗する (座標が 1 つでも違う、`class` が no-op でない、M の file の残存を含む)。
+   - 検査 6 は報告の no-op の一覧を読むだけで、分類器を再実行しない (走査と書き換えの module を import しない)。検査 8 が失敗した報告の一覧は許可の根拠にしない (検査 6 も失敗する)。一覧に載っていて残存に当たらない entry は、検査 6 では無視する (件数と digest の整合は検査 8 が持つ)。
+   - 残存を数える字句の規則 (移動先の path が移動元を末尾に含む `dev/tests` の `tests` を残存に数えない、など) は、検査 6 の実装の契約が持つ。本節は許可する残存の分類を足すだけである。
 7. **consumer に届く path**: Pack の配布の一覧 (consumer の導入先の path の集合) が `base_commit` と exact head で一致する。ただし、移動表が consumer の導入先を変えることを意図する移動 (RP §3.4) は、その差分を移動表から機械的に求めた期待値と比べる。
-8. **契約分類の報告の検証** (§5.1): 検査の実装 (走査と書き換えの module を import しない) が、報告の各契約分類について、(i) 一覧の件数が報告の件数と一致する、(ii) 一覧から §5.1 の規則で再計算した digest が報告の digest と一致する、(iii) 一覧の各出現の (`file`・`blob`・`offset`・`text`) が `base_commit` (§2.1 の有効 tree があるときはその tree) の blob の bytes と一致する、(iv) `prose_bare` の一覧に、報告の M の file の出現が無い、(v) 解決表の行のある出現が契約分類の一覧に無い、を確かめる。1 つでも外れたら、その報告は無効で、検査 8 は失敗し、記録は「成功」にならない。
+8. **契約分類の報告の検証** (§5.1): 検査の実装 (走査と書き換えの module を import しない) が、報告の各契約分類について、(i) 一覧の件数が報告の件数と一致する、(ii) 一覧から §5.1 の規則で再計算した digest が報告の digest と一致する、(iii) 一覧の各出現の (`file`・`blob`・`offset`・`text`) が `base_commit` (§2.1 の有効 tree があるときはその tree) の blob の bytes と一致する、(iv) `prose_bare` の一覧に、報告の M の file の出現が無い、(v) 解決表の行のある出現が契約分類の一覧に無い、(vi) no-op の 2 分類の一覧の各 entry の (`head_file`、`head_blob`、`head_offset`、`text`) が exact head の blob の bytes と一致する (検査 6 が読む座標の検証)、を確かめる。1 つでも外れたら、その報告は無効で、検査 8 は失敗し、記録は「成功」にならない。
 
 リハーサルの記録は、RP §4.1 の「成功」(1〜4) に加えて、上の 1〜8 がすべて通ったときだけ「成功」とする。RP §4.1 の 4 (typecheck と、移動元を参照していた test の Vitest) は、上の 1・2 に含まれる。
 
@@ -436,6 +456,7 @@ advisor: `claude-fable-5-2` (design、2026-12-04、Issue #2237)。提示した�
     - 1 つの出現が複数の分類に当たるときは、止めると判定する分類が 1 つでもあれば止める (`join_anchored` と `literal_anchored` の候補は 267 件重なる)。1 要素の値の `literal_anchored` を認めないのは、`"tests"` のような文字列が repo の path かどうかを文脈無しに決められないためである。
     - glob、設定 key の値、template literal、`+` 連結、backslash、`path.sep` は、本改訂では自動にしない。advisor は glob と設定 key の allowlist を自動の候補に挙げたが、述語の測定の前に契約にしない。
     - no-op の 2 分類は digest の再計算 (検査 8) と review の義務で、抜け道にしない。
+    - r1 の review (cross-family) の FLAG 2 件への対応 (control の決定): (1) no-op の残存は検査 6 の許可の分類に加え、報告の no-op の一覧の座標 (file・blob・offset・class) に一致するものだけを許可し、それ以外の旧 path は従来どおり拒否する。検査 6 は一覧を読むだけで分類器を再実行しない (別の独立した検査として blob を直接読む実装と、境界を最小にする)。(2) 安全条件 (停止条件) は `ambiguous` 等だけでなく全候補に、既存の `path` の前に適用する。停止条件 → 自動 → no-op → 解決表の順の 1 つの評価の順序にし、従来 `path` で自動に書き換えていた候補が停止条件に当たれば止まる。
 
 ## 13. 関数契約 (DbC)
 
@@ -451,7 +472,7 @@ pre・post・invariant・oracle と、§8 の止める理由・終了コード�
 
 | 関数 | pre | post | invariant | oracle |
 |---|---|---|---|---|
-| `scanRestructureReferences(input: { baseCommit, moveTable, codemodCommit }) => ReferenceScanReport` | 移動表 (path と期待する sha256) が codemod の commit の tree にあり、sha256 が一致し (§2)、`schema_version` が 1 で、RP §4.1 規則 1〜7 に合格している。`baseCommit` が 40 桁の SHA。満たさなければ `input_missing` か `table_invalid` を返す | §5 の分類ごとの件数と出現の一覧と、§5.1 の契約分類ごとの件数・digest・一覧を返す。blob を書かない | 母集合は `git ls-tree -r <baseCommit>` の blob だけ。同じ入力から同じ bytes の報告 | CANDIDATE-U-RCODEMOD-001〜008、010〜018、037〜039、053〜061、063〜067 |
+| `scanRestructureReferences(input: { baseCommit, moveTable, codemodCommit }) => ReferenceScanReport` | 移動表 (path と期待する sha256) が codemod の commit の tree にあり、sha256 が一致し (§2)、`schema_version` が 1 で、RP §4.1 規則 1〜7 に合格している。`baseCommit` が 40 桁の SHA。満たさなければ `input_missing` か `table_invalid` を返す | §5 の分類ごとの件数と出現の一覧と、§5.1 の契約分類ごとの件数・digest・一覧を返す。blob を書かない | 母集合は `git ls-tree -r <baseCommit>` の blob だけ。同じ入力から同じ bytes の報告 | CANDIDATE-U-RCODEMOD-001〜008、010〜018、037〜039、053〜061、063〜068 |
 | `validateResolutions(input: { baseCommit, moveTableSha256, codemodCommit }) => ResolutionCheck` | `moveTableSha256` が §2 で検証済みの移動表の sha256 | §6 の探し方で解決表を 1 つ (または空) に決め、その path と sha256 を返す。形式の不正は `resolution_malformed`、連鎖の先頭が 2 つ以上なら `resolution_ambiguous`、`supersedes` の不正は `resolution_supersedes_invalid`、entry の食い違いは `resolution_stale`、不要な entry は `resolution_not_needed` を返し、適用しない | 解決表は止める分類と keep の出現だけを解く (除外の抜け道にしない) | CANDIDATE-U-RCODEMOD-020〜025、027〜029 |
-| `buildRestructureCommit(input: { baseCommit, moveTable, codemodCommit, effectiveTree?: string }) => RestructureCommitResult` | scan に止める出現が無い (または解決表の行か §5.1 の契約分類で全件が扱われている。未分類が 1 つでもあれば止める) | 成功なら `baseCommit` を親とする 1 つの commit の oid と、tree の oid を返す (報告には tree の oid だけを入れる、§2)。失敗なら commit を作らず、§8 の止める理由を返す | working tree と index を変えない。置き換えは 1 回の走査で、一致した範囲以外の bytes を変えない。属性の変わる移動 (`attribute_change`) と、tree 全体の大小文字の衝突 (`case_collision`) で止める | CANDIDATE-U-RCODEMOD-029〜036、039、049〜052、055、057、058、065〜067 |
-| `checkPostMoveReferences(input: { baseCommit, head, codemodCommit }) => IndependentCheckResult` | `head` が `buildRestructureCommit` の結果である | §9 の検査 1〜8 の合否を個別に返す | 走査と書き換えの module を import しない | CANDIDATE-U-RCODEMOD-026、040〜045、062 |
+| `buildRestructureCommit(input: { baseCommit, moveTable, codemodCommit, effectiveTree?: string }) => RestructureCommitResult` | scan に止める出現が無い (または解決表の行か §5.1 の契約分類で全件が扱われている。未分類が 1 つでもあれば止める) | 成功なら `baseCommit` を親とする 1 つの commit の oid と、tree の oid を返す (報告には tree の oid だけを入れる、§2)。失敗なら commit を作らず、§8 の止める理由を返す | working tree と index を変えない。置き換えは 1 回の走査で、一致した範囲以外の bytes を変えない。属性の変わる移動 (`attribute_change`) と、tree 全体の大小文字の衝突 (`case_collision`) で止める | CANDIDATE-U-RCODEMOD-029〜036、039、049〜052、055、057、058、065〜068 |
+| `checkPostMoveReferences(input: { baseCommit, head, codemodCommit }) => IndependentCheckResult` | `head` が `buildRestructureCommit` の結果である | §9 の検査 1〜8 の合否を個別に返す | 走査と書き換えの module を import しない | CANDIDATE-U-RCODEMOD-026、040〜045、062、069、070 |
