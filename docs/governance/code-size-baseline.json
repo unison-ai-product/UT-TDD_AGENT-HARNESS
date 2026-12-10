@@ -1,5 +1,5 @@
 {
-  "src/cli.ts": { "lines": 3832, "functionExcess": 92 },
+  "src/cli.ts": { "lines": 3818, "functionExcess": 92 },
   "src/cli/delegation.ts": { "lines": 554, "functionExcess": 205 },
   "src/cli/distribution.ts": { "lines": 1129, "functionExcess": 332 },
   "src/cli/review-live.ts": { "lines": null, "functionExcess": 25 },
@@ -102,7 +102,7 @@
   "tests/review-custody.test.ts": { "lines": 943, "functionExcess": null },
   "tests/review-dispatch.test.ts": { "lines": 1073, "functionExcess": null },
   "tests/review-live-cli.test.ts": { "lines": 817, "functionExcess": null },
-  "tests/review-merge-gate.test.ts": { "lines": 1239, "functionExcess": null },
+  "tests/review-merge-gate.test.ts": { "lines": 1057, "functionExcess": null },
   "tests/review-receipt-supersession.test.ts": { "lines": 652, "functionExcess": null },
   "tests/review-verdict-custody.test.ts": { "lines": 820, "functionExcess": null },
   "tests/runtime-adapter.test.ts": { "lines": 869, "functionExcess": null },

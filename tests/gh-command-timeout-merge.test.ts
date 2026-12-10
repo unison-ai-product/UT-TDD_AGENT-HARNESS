@@ -323,7 +323,9 @@ function runReconciliationCase({
       observations: calls.filter(
         ({ args }) => args[0] === "pr" && args[1] === "view" && args.includes("state,mergeCommit"),
       ),
-      parentReads: calls.filter(({ args }) => args[0] === "api"),
+      parentReads: calls.filter(
+        ({ args }) => args[0] === "api" && args.some((arg) => arg.includes("/git/commits/")),
+      ),
     };
   } finally {
     removeTestTree(root);
