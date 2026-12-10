@@ -26,6 +26,8 @@ issue: 2237
 
 改訂履歴 (2026-12-10、Issue #2238): §6 に CANDIDATE-U-RCODEMOD-071〜079 を追加した。071〜076 は full relative path 境界、明示 trusted root、検査 8 で検証された exact HEAD no-op 座標、固定 ref と同じ行の裸の span、effective-tree keep lineage、除外 lineage、重複 keep の一件限定を定める。077〜079 は no-op source-to-head の一対一写像を検証する。検査 6 は分類器を再実行しない。本改訂は draft で、L6 の対と組で review が PASS した後にだけ confirmed に戻す。
 
+改訂履歴 (2026-12-10、Issue #2238 r2): §6 に CANDIDATE-U-RCODEMOD-080〜082 を追加した。080 は report identity 一致の admitted control、081 は単一識別子不一致、082 は schema decode の失敗を検査 8 で fail-close する oracle である。
+
 ## 1. fixture とテストレベル
 
 - fixture は一時 directory に作る小さな git repo とし、`base_commit` をその中で作る。実 repo の `main` と `.ut-tdd/harness.db` を対象にしない。
@@ -112,6 +114,8 @@ issue: 2237
 
 ## 6. 独立した参照検査
 
+failure oracle は、個別指定が無い限り `reasons` の完全一致でなく所定 reason の包含を確認する。検査 8 が fail なら検査 6 の `report_not_admitted` も包含で確認し、reason の配列順は L6 §9 に従う。
+
 | Oracle ID | 刺激 | 期待結果 (観測可能) |
 |---|---|---|
 | CANDIDATE-U-RCODEMOD-040 (独立性) | 独立検査の実装の import graph を調べる | 走査と書き換えの module を import しない |
@@ -135,6 +139,9 @@ issue: 2237
 | CANDIDATE-U-RCODEMOD-077 (no-op の HEAD 側の座標を別の file へ付け替えた報告は無効、L6 §9 の検査 8 (vi-a・vi-b)) | 069 の fixture で、T0' の file A に `tests` の no-op (`prose_bare`) の出現があり、H では A の同じ出現が書き換えられて消え、承認されていない file B にだけ同じ `tests` の bytes がある。§8 occurrence の `head_file`・`head_blob`・`head_offset`・`head_end` を B に合わせ、digest も §1 の全 tuple から再計算する対照と、座標だけ変え digest を旧値のままにする対照を作る | source/HEAD 座標を含む digest を再計算しても検査 8 は導出 head_file と異なるため `no_op_head_file_mismatch`、旧 digest のままなら `no_op_head_digest_mismatch` で fail。検査 6 も `report_not_admitted` で fail し、B の bytes を許可しない。HEAD 側座標を digest から除く変異で赤になる |
 | CANDIDATE-U-RCODEMOD-078 (同じ file の同じ文字列の別の出現への付け替えは無効、L6 §9 の検査 8 (vi-c)) | 1 file の blob bytes を `tests tests tests` とし、source offset 0,6,12 の各 text は `tests`。先頭 2 件は `prose_bare`、3 件目は解決済みで書き換え、正常 HEAD は `tests tests dev/tests`。§8 の各 contract occurrence は `{file,blob,offset,end,text,head_file,head_blob,head_offset,head_end,class}` を持ち、正常 HEAD offset は 0,6。変異 (i) は 2 entries の HEAD offset を 6,0 に入れ替える。(ii) は両 entry を HEAD offset 6 にする。両方とも変更後の `head_end=head_offset+5` を設定し、source/HEAD fields 全てを含む分類書 §1 の digest と count を再計算する | 正常 report は pass。(i)(ii) は再計算 digest/count が一致しても検査 8 が `no_op_head_mapping_not_one_to_one`、検査 6 が `report_not_admitted` で fail。byte 内容だけで source-to-HEAD 対応を許可する変異で赤になる |
 | CANDIDATE-U-RCODEMOD-079 (正しい対応の報告は通る対照、L6 §9 の検査 8 (vi)) | 077・078 と同じ fixture で、`head_file` が移動先の導出と一致し、各 entry が写像で決まる HEAD の範囲に一対一で対応する報告 (同じ file の同じ文字列の複数の出現を含む) | 検査 8 と検査 6 がともに `pass` で、記録の check 6・8 は `pass`。検査 6 は分類器を再実行しない |
+| CANDIDATE-U-RCODEMOD-080 (report identity が一致する admitted control、L6 §9) | codemod 成功 report と明示入力を同一 fixture から作る。`base_commit`、caller の `moveTable.path/sha256`、`codemod_commit`、§6 で選択した resolution table path/sha256、`tree_oid=head^{tree}` を一致させる。有効 tree E を caller が渡す場合は report に `effective_tree=E` を必須で置く。no-op entry を含む report は §8 の他の条件も満たす | 検査 8 は `pass`。検査 6 は no-op entry を受理し、`report_not_admitted` を返さない |
+| CANDIDATE-U-RCODEMOD-081 (report の各 identity field を独立に検証、L6 §9) | 080 の valid report を基準にし、checker の caller inputs (`baseCommit`, `moveTable:{path,sha256}`, `head`, `codemodCommit`, optional `effectiveTree`) を固定して、以下を**別々の実行**で 1 report field ずつ変える: (i) `base_commit` を別の有効 commit oid、(ii) `move_table_path` を同じ bytes の別 path、(iii) `move_table_sha256` を別の有効形式 sha256、(iv) `codemod_commit` を別の有効 commit oid、(v) `resolution_table.path` を同じ bytes の別 path、(vi) `resolution_table.sha256` を別の有効形式 sha256、(vii) `tree_oid` を別の有効 tree oid、(viii) `effectiveTree=E` を渡すとき `effective_tree` を別の有効 tree oid、(ix) `effectiveTree` を省略した入力に report `effective_tree` を残す、(x) `effectiveTree=E` 入力に report `effective_tree` を省略する。各 report は他の field・分類一覧・digest を 080 と同一に保つ | (i)〜(x) はそれぞれ検査 8 の `reasons` が `report_input_identity_mismatch` を**含み**、検査 8 は `fail`、検査 6 は `report_not_admitted` を含んで `fail` となる。no-op entry は許可されない。identity 比較を省く変異で赤になる |
+| CANDIDATE-U-RCODEMOD-082 (欠落・不正 schema は unreadable として fail-close、L6 §9) | 080 の入力に対し (i) `reportData` を欠落/`null`/array にする、(ii) report object から必須 `base_commit` を削る、(iii) nested `resolution_table.sha256` の型を number にする、(iv) 未知 top-level key を足す | (i)〜(iv) は検査 8 の `reasons` が `report_unreadable` を含んで `fail`。検査 6 も `report_not_admitted` を含んで `fail`。decode 不能時は `report_input_identity_mismatch` や他の下流 reason が出ないことも確認し、L6 の precedence を検証する |
 
 ## 7. 検証実行の境界
 
