@@ -1,0 +1,46 @@
+# Backflow (還流) チケット。同じ契約 path の open な backflow は 1 件にする (UTV4-AC-060 (a))。
+# 契約: docs/design/harness/L6-function-design/label-control-hold-backflow.md §3 / §4。
+# `hold` は影響を受けるチケットか PR に付ける。この Issue 自身には付けない。
+name: Backflow
+description: 下流の発見を上流の契約へ還流する episode を起票する
+title: "Backflow: "
+labels: ["ut-tdd", "backflow"]
+body:
+  - type: dropdown
+    id: hierarchy_role
+    attributes:
+      label: Hierarchy role
+      description: 既存の成果目標がある bounded slice は child を選び、起票後に正式な parent を設定する
+      options:
+        - child
+        - top-level outcome
+    validations:
+      required: true
+  - type: input
+    id: parent_issue
+    attributes:
+      label: Parent Issue
+      description: child の場合は #N。top-level の場合は N/A と理由を記載する
+    validations:
+      required: true
+  - type: textarea
+    id: closure_condition
+    attributes:
+      label: Closure condition
+      description: この Issue 固有の受入証跡と、親へ返す完了条件
+    validations:
+      required: true
+  - type: input
+    id: design_path
+    attributes:
+      label: Design path
+      description: 還流先の契約文書の path (repo root からの相対)。同じ path の open な backflow は 1 件にする。2 件目は既存の Issue へコメントで集める
+      placeholder: docs/design/harness/<layer-dir>/<topic>.md
+    validations:
+      required: true
+  - type: textarea
+    id: observed_state
+    attributes:
+      label: Observed state (還流の原因となった下流の観測事実)
+    validations:
+      required: true
