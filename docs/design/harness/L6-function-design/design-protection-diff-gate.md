@@ -10,7 +10,7 @@ next_pair_freeze: L7
 issue: 898
 ---
 
-> **L6 contract marker**: `checkDesignProtection(input: DesignProtectionInput) => DesignProtectionResult` は unit-test-granularity contract である。DbC pre/post/invariant は §8 にまとめる。oracle の索引は共有の `docs/test-design/harness/L7-unit-test-design.md` (§設計書保護 diff gate) に置き、詳細 (CANDIDATE-U-DPROT-001〜032。2026-12-08 の diff 基点の改訂で 051〜053 を足す) は専用の `docs/test-design/harness/L7-design-protection-diff-gate-test-design.md` が固定する。**2026-12-07 改訂 (Issue #2344、草案・pair-freeze 前)**: 第 3 の分類「再編移動 PR」を足す。契約は `design-protection-restructure-move.md` (oracle は同じ L7 の CANDIDATE-U-DPROT-033〜050)。**2026-12-08 改訂 (草案・pair-freeze 前)**: diff の基点を `git merge-base` に改めた (§2・§4。oracle は同じ L7 §3 の CANDIDATE-U-DPROT-051〜053) に分け、本書は §1・§3・§4・§5・§8・§9 の該当行だけを書き換えた (本書は doc-split の baseline で行と見出しを増やせない)。gate を緩める改訂で issue #898 の PO 決定を改訂する (PO 了承済み、#2344 に記録)。非著者 family の review を経て merge された時点で凍結する。
+> **L6 contract marker**: `checkDesignProtection(input: DesignProtectionInput) => DesignProtectionResult` は unit-test-granularity contract である。DbC pre/post/invariant は §8 にまとめる。oracle の索引は共有の `docs/test-design/harness/L7-unit-test-design.md` (§設計書保護 diff gate) に置き、詳細 (CANDIDATE-U-DPROT-001〜032。2026-12-08 の diff 基点の改訂で 051〜053 を足す) は専用の `docs/test-design/harness/L7-design-protection-diff-gate-test-design.md` が固定する。**2026-12-07 改訂 (Issue #2344、草案・pair-freeze 前)**: 第 3 の分類「再編移動 PR」を足す。契約は `design-protection-restructure-move.md` (oracle は同じ L7 の U-DPROT-033〜040、CANDIDATE-U-DPROT-041、U-DPROT-042〜050)。**2026-12-08 改訂 (草案・pair-freeze 前)**: diff の基点を `git merge-base` に改めた (§2・§4。oracle は同じ L7 §3 の CANDIDATE-U-DPROT-051〜053) に分け、本書は §1・§3・§4・§5・§8・§9 の該当行だけを書き換えた (本書は doc-split の baseline で行と見出しを増やせない)。gate を緩める改訂で issue #898 の PO 決定を改訂する (PO 了承済み、#2344 に記録)。非著者 family の review を経て merge された時点で凍結する。
 
 # 設計書保護 diff gate — 関数設計 (issue #898)
 
@@ -124,7 +124,7 @@ src も docs も含まない PR も非実装 PR で、この gate の対象外�
 
 1 件の rename に当たる規則は高々 1 つである。`from` が保護対象なら `protected-renamed`、`from` が判定 path の配下で `path` が判定 path の外なら `implementation-moved-out`、それ以外で `path` だけが保護対象なら許可になる。判定 path と保護 path は重ならないので、最初の 2 つが同時に当たることはない。
 
-人が開けられる例外経路は作らない。override の marker、PR label、環境変数、CLI option も作らない。2026-12-07 の改訂 (#2344) で足した再編移動 PR (§3) は、base 側に固定した移動表の digest・codemod・手編集の一覧と tree の一致だけで決まる分類で、人の入力では開かない。#898 の PO 決定「例外は作らない」はこの範囲で改訂する。
+人が開けられる例外経路は作らない。override の marker、PR label、環境変数、CLI option も作らない。2026-12-07 の改訂 (#2344) で足した再編移動 PR (§3) は、base 側に固定した移動表の digest・codemod・手編集の一覧と tree の一致だけで決まる分類で、人の入力では開かない。2026-12-09 の改訂 (#2344) は、期待 tree の対象に、契約に固定した 3 path の閉じた一覧 (記帳の path) だけ base の blob を重ねるが、入力は base 側のままで、人が開けられる入口は増えない (`design-protection-restructure-move.md` §4)。#898 の PO 決定「例外は作らない」はこの範囲で改訂する。
 format の一括修正や文字化け修正のように src と docs を同時に直す変更も、PR を分けて出す。
 
 ## 5. 出力

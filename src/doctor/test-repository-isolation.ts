@@ -123,7 +123,7 @@ repositoryReadContracts["tests/support/pack-consumer-runtime.ts"] = {
 };
 repositoryReadContracts["tests/pack-consumer-runtime-release.test.ts"] = {
   mode: "isolated_fixture",
-  calls: 2,
+  calls: 1,
   reason:
     "clean Pack producer fixture copies tracked assets into a temporary Git repository and installer CLI runs only from the detached execution snapshot",
 };
@@ -160,6 +160,12 @@ repositoryReadContracts["tests/windows-hide-default.test.ts"] = {
   mode_calls: { isolated_fixture: 1 },
   reason:
     "windows-hide doctor and Pack checks inspect the writable execution snapshot and isolated fixture roots",
+};
+
+repositoryReadContracts["tests/bun-debt-registry.test.ts"] = {
+  mode_calls: { head_snapshot: 1 },
+  reason:
+    "the bun debt registry oracle reads the real allowlist from the HEAD snapshot and builds the single bundle in the inherited execution root that carries node_modules",
 };
 
 export const REPOSITORY_READ_CONTRACTS: Readonly<Record<string, RepositoryReadContract>> =

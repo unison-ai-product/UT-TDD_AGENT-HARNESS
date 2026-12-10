@@ -55,6 +55,7 @@ import { materializeReleaseArtifacts } from "../setup/release-materializer.ts";
 import { ensureDir } from "../shared/fs.ts";
 import { applyPackSync, copyCleanDistributionArtifact } from "./distribution-pack-sync.ts";
 import * as privacy from "./distribution-privacy.ts";
+import { readTaggedSourceProductId } from "./distribution-source-package.ts";
 import { emitSyncPlan, type SyncPlanOptions } from "./distribution-sync-plan.ts";
 
 function gitHead(): string | null {
@@ -213,7 +214,8 @@ export type ConsumerRuntimeReleaseProducerErrorCode =
   | "consumer_runtime_release_diff_outside_release"
   | "pack_build_input_missing"
   | "pack_build_input_untracked"
-  | "pack_build_input_template_set_empty";
+  | "pack_build_input_template_set_empty"
+  | "consumer_runtime_release_version_mismatch";
 
 export class ConsumerRuntimeReleaseProducerError extends Error {
   readonly code: ConsumerRuntimeReleaseProducerErrorCode;
@@ -607,21 +609,20 @@ export async function packageConsumerRuntimeRelease(input: {
     });
     if (!tarAsset.ok)
       throw new Error(`distribution package tar materialization failed: ${tarAsset.error}`);
+    const productId = readTaggedSourceProductId(sourceRoot, input.tag);
+    if (productId === null)
+      throw new ConsumerRuntimeReleaseProducerError(
+        "consumer_runtime_release_version_mismatch",
+        `tag=${input.tag}`,
+      );
     const names = releaseArtifactFileNames(input.tag);
-    const tarballPath = join(assetsStage, names.tarball);
     const tarballBytes = tarAsset.value.tarball.bytes;
-    writeFileSync(tarballPath, tarballBytes);
+    writeFileSync(join(assetsStage, names.tarball), tarballBytes);
     writeFileSync(
       join(assetsStage, names.checksum),
       `${hexDigest(tarballBytes)}  ${names.tarball}\n`,
-      "utf8",
     );
 
-    const packageJson = JSON.parse(readFileSync(join(sourceRoot, "package.json"), "utf8")) as {
-      name?: unknown;
-    };
-    if (typeof packageJson.name !== "string")
-      throw new Error("consumer runtime product_id is missing");
     (input.installDependencies ?? installTaggedDependencies)(sourceRoot);
     const generation = await (input.buildGeneration ?? buildNodeGeneration)({
       repoRoot: sourceRoot,
@@ -649,7 +650,7 @@ export async function packageConsumerRuntimeRelease(input: {
     const runtime = buildConsumerRuntimeRelease({
       tag: input.tag,
       sourceRevision,
-      productId: packageJson.name,
+      productId,
       generation: generation.receipt,
       receiptBytes,
       artifactDigest: admission.artifactDigest,
@@ -661,7 +662,6 @@ export async function packageConsumerRuntimeRelease(input: {
     const runtimeBytes = Buffer.from(`${canonicalJson(runtime)}\n`, "utf8");
     const consumerChecksumBytes = Buffer.from(
       `${hexDigest(compiledEsm)}  ${names.compiledEsm}\n${hexDigest(runtimeBytes)}  ${names.consumerRuntime}\n`,
-      "utf8",
     );
     writeFileSync(join(assetsStage, names.compiledEsm), compiledEsm);
     writeFileSync(join(assetsStage, names.consumerRuntime), runtimeBytes);
