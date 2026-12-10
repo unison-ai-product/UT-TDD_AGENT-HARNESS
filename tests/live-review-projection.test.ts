@@ -240,10 +240,8 @@ describe("live review projection (U-RVATT-023..026)", () => {
     const publishReviewWake = vi.fn();
     const ports = requestPorts({ publishReviewWake });
 
-    expect(dispatchLiveReview({ repoRoot: "repo", request: req, ports })).toMatchObject({
-      ok: true,
-      reviewer: "codex",
-    });
+    const result = dispatchLiveReview({ repoRoot: "repo", request: req, ports });
+    expect(result).toMatchObject({ ok: true, reviewer: "codex" });
     expect(publishReviewWake).toHaveBeenCalledWith(
       expect.objectContaining({ purpose: "review", reviewer: "codex" }),
     );
