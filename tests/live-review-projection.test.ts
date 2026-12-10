@@ -35,6 +35,7 @@ const canonicalRequest: ReviewAttestationRequest = {
 };
 // baseline 競合と無関係なテストなので、競合なしを返す stub を注入する (実 origin を使う判定は tests/review-merge-gate-baseline-conflict.test.ts)。
 const mergePorts = (headSha: string, mergePullRequest: () => void): GhPrMergePorts => ({
+  readHoldFacts: () => ({ prLabels: [], issues: [], unreadable: [], labelsReadable: true }),
   getPullRequest: () => ({
     pr: canonicalRequest.pr,
     headSha,

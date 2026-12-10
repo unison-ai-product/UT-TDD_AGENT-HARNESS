@@ -61,12 +61,12 @@ export function evaluateHold(facts: HoldFacts): HoldDecision {
   return { deny: reasons.length > 0, reasons };
 }
 
-/** deny の reason を返す。通すなら null。ポートが無い注入 (既存 fixture) は評価しない。 */
+/** deny の reason を返す。通すなら null。ポートが無い (型を迂回した注入) ときも deny (fail-close)。 */
 export function holdDenyReason(
   readHoldFacts: ((pr: number) => HoldFacts) | undefined,
   pr: number,
 ): string | null {
-  if (readHoldFacts === undefined) return null;
+  if (readHoldFacts === undefined) return "hold_labels_unreadable";
   let facts: HoldFacts;
   try {
     facts = readHoldFacts(pr);

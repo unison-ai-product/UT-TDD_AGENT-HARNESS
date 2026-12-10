@@ -587,6 +587,7 @@ describe("Issue #1062: review custody no longer depends on memory", () => {
       pr: 283,
       now: () => "2026-10-16T00:02:00.000Z",
       ports: {
+        readHoldFacts: () => ({ prLabels: [], issues: [], unreadable: [], labelsReadable: true }),
         getPullRequest: () => ({
           pr: 283,
           headSha: head,

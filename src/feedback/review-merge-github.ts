@@ -16,8 +16,8 @@ export interface GhPrMergePorts {
   reconcileMerge?: (pr: number, approvedHead: string) => MergeReconciliation;
   checkBaselineConflict?: (repoRoot: string, headSha: string) => string | null;
   readMergeCommitTree?: (pr: number) => string | null;
-  /** hold ラベルの事実 (#2477)。createGhPrMergePorts は常に与える。 */
-  readHoldFacts?: (pr: number) => HoldFacts;
+  /** hold ラベルの事実 (#2477)。必須。省略は型で許さない。 */
+  readHoldFacts: (pr: number) => HoldFacts;
 }
 
 type MergeReconciliation = { ok: true } | { ok: false; reason: string };

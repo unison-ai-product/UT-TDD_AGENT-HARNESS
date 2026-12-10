@@ -53,7 +53,7 @@ function seedMergeReady(root: string): void {
 
 const clean: HoldFacts = { prLabels: [], issues: [], unreadable: [], labelsReadable: true };
 
-function runMerge(readHoldFacts: GhPrMergePorts["readHoldFacts"]): {
+function runMerge(readHoldFacts: GhPrMergePorts["readHoldFacts"] | undefined): {
   reason: string;
   ok: boolean;
   merges: number;
@@ -74,7 +74,7 @@ function runMerge(readHoldFacts: GhPrMergePorts["readHoldFacts"]): {
         merges += 1;
       },
       checkBaselineConflict: () => null,
-      ...(readHoldFacts === undefined ? {} : { readHoldFacts }),
+      readHoldFacts: readHoldFacts as GhPrMergePorts["readHoldFacts"],
     };
     const result = runPrMerge({ repoRoot: root, pr: 465, now: () => now, ports });
     return { reason: result.reason, ok: result.ok, merges };
@@ -130,6 +130,26 @@ describe("hold による pr merge の deny (#2477 AC-049 b)", () => {
       throw new Error("gh down");
     });
     expect(thrown).toEqual({ ok: false, reason: "hold_labels_unreadable", merges: 0 });
+  });
+
+  it("CANDIDATE-U-LBLCTL-016: readHoldFacts が無い注入は deny する (fail-open にしない)", () => {
+    expect(runMerge(undefined)).toEqual({ ok: false, reason: "hold_labels_unreadable", merges: 0 });
+  });
+
+  it("CANDIDATE-U-LBLCTL-015: closingIssuesReferences だけが参照する hold の Issue で deny する", () => {
+    const exec = ((_cmd: string, args: readonly string[]) =>
+      args[0] === "pr"
+        ? JSON.stringify({ labels: [], body: "", closingIssuesReferences: [{ number: 10 }] })
+        : JSON.stringify({
+            state: "OPEN",
+            labels: [{ name: "hold" }],
+          })) as unknown as typeof execFileSync;
+    const ports = createGhPrMergePorts({ execFileSync: exec });
+    expect(runMerge(ports.readHoldFacts)).toEqual({
+      ok: false,
+      reason: "hold_issue:#10",
+      merges: 0,
+    });
   });
 
   it("CANDIDATE-U-LBLCTL-010: backflow を参照する PR は hold が無ければ通り、下流 PR は同じ判定で止まる", () => {

@@ -161,6 +161,7 @@ function ports(
   input: { getFacts?: () => MergeGateFacts; merge?: () => void } = {},
 ): GhPrMergePorts {
   return {
+    readHoldFacts: () => ({ prLabels: [], issues: [], unreadable: [], labelsReadable: true }),
     getPullRequest: input.getFacts ?? (() => facts()),
     mergePullRequest: input.merge ?? (() => undefined),
     checkBaselineConflict: () => null,
