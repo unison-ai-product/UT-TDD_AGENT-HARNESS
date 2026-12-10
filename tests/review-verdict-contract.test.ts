@@ -192,7 +192,9 @@ describe("review verdict contract (U-RVCON)", () => {
 
   it("U-RVCON-008: FLAG 後の行頭 FINDING を順序を保って全件抽出する", () => {
     expect(
-      extractVerdict("VERDICT: FLAG\nFINDING[correctness]: first\nFINDING[correctness]: second\nFINDING[correctness]: third"),
+      extractVerdict(
+        "VERDICT: FLAG\nFINDING[correctness]: first\nFINDING[correctness]: second\nFINDING[correctness]: third",
+      ),
     ).toEqual({
       ok: true,
       value: { verdict: "FLAG", blockingFindings: ["first", "second", "third"] },
@@ -204,7 +206,9 @@ describe("review verdict contract (U-RVCON)", () => {
   });
 
   it("U-RVCON-010: 空白だけの FINDING は数えず FLAG を fail-close する", () => {
-    expect(extractVerdict("VERDICT: FLAG\nFINDING[correctness]:   ")).toEqual(failure("flag_without_findings"));
+    expect(extractVerdict("VERDICT: FLAG\nFINDING[correctness]:   ")).toEqual(
+      failure("flag_without_findings"),
+    );
   });
 
   it("U-RVCON-011: 最後の VERDICT より前の FINDING は抽出せず fail-close する", () => {
