@@ -315,4 +315,43 @@ describe("consumer distributed files", () => {
       [".ut-tdd/overrides/a.json", "distributed_path_in_overrides"],
     ]);
   });
+
+  it("CANDIDATE-U-CONOVR-017 checks the managed block only (negative)", () => {
+    const block = "<!-- UT-TDD:managed:start -->\nrules\n<!-- UT-TDD:managed:end -->";
+    const root = fixture();
+    const expected = [
+      { path: "AGENTS.md", digest: digestConsumerRuntimeBytes(bytes(block)), block: true as const },
+    ];
+    const write = (text: string) => writeFileSync(join(root, "AGENTS.md"), text);
+    write(`mine\n${block}\n`);
+    expect(verifyDistributedFiles(root, expected).ok).toBe(true);
+    write(`changed outside\n${block}\nmore\n`);
+    expect(verifyDistributedFiles(root, expected).ok).toBe(true);
+    write(`mine\n${block.replace("rules", "weaker")}\n`);
+    expect(verifyDistributedFiles(root, expected).findings.map((f) => f.reason)).toEqual([
+      "digest_mismatch",
+    ]);
+    for (const text of ["no block", "<!-- UT-TDD:managed:start -->\nrules", `${block}\n${block}`]) {
+      write(text);
+      expect(verifyDistributedFiles(root, expected).findings.map((f) => f.reason)).toEqual([
+        "managed_block_missing",
+      ]);
+    }
+  });
+
+  it("CANDIDATE-U-CONOVR-018 scans every path, not only the first mismatch (negative)", () => {
+    const root = fixture();
+    const files = { "a.txt": "A", "b.txt": "B", "c.txt": "C" };
+    applyDistributedFiles(
+      root,
+      Object.entries(files).map(([path, t]) => ({ path, content: bytes(t) })),
+    );
+    writeFileSync(join(root, "a.txt"), "A!");
+    writeFileSync(join(root, "c.txt"), "C!");
+    const r = verifyDistributedFiles(root, expectedFor(files));
+    expect(r.findings.map((f) => [f.path, f.reason])).toEqual([
+      ["a.txt", "digest_mismatch"],
+      ["c.txt", "digest_mismatch"],
+    ]);
+  });
 });

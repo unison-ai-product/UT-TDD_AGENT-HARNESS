@@ -64,10 +64,27 @@ export function applyDistributedFiles(
 export interface ExpectedDigest {
   path: string;
   digest: string;
+  /** true のとき、managed block (marker を含む) の digest を照合する。block の外は consumer 所有。 */
+  block?: true;
+}
+
+const BLOCK_START = "<!-- UT-TDD:managed:start -->";
+const BLOCK_END = "<!-- UT-TDD:managed:end -->";
+
+/** managed block の bytes。block が 1 つで marker が対になっていなければ undefined。 */
+function extractManagedBlock(bytes: Uint8Array): Uint8Array | undefined {
+  const text = Buffer.from(bytes).toString("utf8");
+  const start = text.indexOf(BLOCK_START);
+  const end = text.indexOf(BLOCK_END);
+  if (start < 0 || end < start) return undefined;
+  if (text.indexOf(BLOCK_START, start + 1) >= 0 || text.indexOf(BLOCK_END, end + 1) >= 0) {
+    return undefined;
+  }
+  return Buffer.from(text.slice(start, end + BLOCK_END.length), "utf8");
 }
 export interface VerifyFinding {
   path: string;
-  reason: "digest_mismatch" | "missing" | PathProblem;
+  reason: "digest_mismatch" | "missing" | "managed_block_missing" | PathProblem;
   expected: string;
   actual?: string;
 }
@@ -94,7 +111,16 @@ export function verifyDistributedFiles(
       findings.push({ path: item.path, reason: "missing", expected: item.digest });
       continue;
     }
-    const actual = digestConsumerRuntimeBytes(bytes);
+    let target = bytes;
+    if (item.block) {
+      const block = extractManagedBlock(bytes);
+      if (block === undefined) {
+        findings.push({ path: item.path, reason: "managed_block_missing", expected: item.digest });
+        continue;
+      }
+      target = block;
+    }
+    const actual = digestConsumerRuntimeBytes(target);
     if (actual !== item.digest) {
       findings.push({ path: item.path, reason: "digest_mismatch", expected: item.digest, actual });
     }
