@@ -32,7 +32,7 @@ import {
   resolvePlacementRegistry,
 } from "../../src/placement/placement-registry.ts";
 import {
-  evaluateProviderMemoryWrite,
+  evaluateProviderMemoryTargets,
   evaluateWorkGuard,
   extractEditTargets,
   normalizeRepoRelative,
@@ -138,7 +138,7 @@ function consumeOverrideMarker(): void {
 // tool_input は Claude (file_path) と Codex apply_patch (freeform patch 本文) で形が違うため unknown で受け、
 // extractEditTargets で両形を吸収する (PLAN-L7-139)。
 const finishReceipt = beginE4GuardReceipt("work-guard");
-let input: { tool_input?: unknown; session_id?: string };
+let input: { tool_input?: unknown; session_id?: string; cwd?: string };
 try {
   const raw = await readStdin();
   input = JSON.parse(raw || "{}");
@@ -149,9 +149,11 @@ try {
 try {
   // AC-091 (a): provider 標準メモリ (~/.claude/projects/*/memory, ~/.codex/memories) への書き込みは
   // foreign 判定や override に関係なく拒否し、`ut-tdd memory add` へ案内する。
-  const providerMemory = extractEditTargets(input.tool_input)
-    .map((raw) => evaluateProviderMemoryWrite({ targetPath: raw, homeDir: homedir() }))
-    .find((result) => result.decision === "block");
+  const providerMemory = evaluateProviderMemoryTargets({
+    toolInput: input.tool_input,
+    homeDir: homedir(),
+    cwd: typeof input.cwd === "string" ? input.cwd : undefined,
+  });
   if (providerMemory) {
     finishReceipt?.(input, 2, providerMemory.message);
     process.stderr.write(`${providerMemory.message}\n`);

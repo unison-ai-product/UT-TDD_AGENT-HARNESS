@@ -186,6 +186,7 @@ import {
   safeName,
 } from "./runtime/session-log.ts";
 import {
+  evaluateProviderMemoryTargets,
   evaluateWorkGuardTargets,
   extractEditTargets,
   normalizeRepoRelative,
@@ -1251,10 +1252,24 @@ hook
   .action(() => {
     const repoRoot = requireRuntimeRepoRoot();
     const finishReceipt = beginE4GuardReceipt("work-guard");
-    const input = parseHookInput<{ tool_input?: unknown; session_id?: string }>(readStdin());
+    const input = parseHookInput<{ tool_input?: unknown; session_id?: string; cwd?: string }>(
+      readStdin(),
+    );
     if (!input) {
       // Work guard remains fail-open on malformed hook I/O, matching the repo-local shim.
       process.exitCode = 0;
+      return;
+    }
+    // AC-091 (a): provider 標準メモリ書き込みは foreign 判定・override に関係なく拒否 (repo-local shim と共有判定)。
+    const providerMemory = evaluateProviderMemoryTargets({
+      toolInput: input.tool_input,
+      homeDir: homedir(),
+      cwd: typeof input.cwd === "string" ? input.cwd : undefined,
+    });
+    if (providerMemory) {
+      finishReceipt?.(input, 2, providerMemory.message);
+      process.stderr.write(`${providerMemory.message}\n`);
+      process.exitCode = 2;
       return;
     }
     const override = resolveForeignEditOverride({
