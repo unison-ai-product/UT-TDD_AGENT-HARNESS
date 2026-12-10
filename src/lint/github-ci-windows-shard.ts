@@ -151,6 +151,24 @@ const lightSuccess =
   "needs.harness-check-pr-discipline.result == 'success' && needs.harness-check-static.result == 'success'";
 const notPullRequestOrLightSuccess = `github.event_name != 'pull_request' || (${lightSuccess})`;
 export const FAIL_FAST_IF = githubExpression(`!cancelled() && (${notPullRequestOrLightSuccess})`);
+// #2321 / #2363 (L6 ci-unit-selection-design-lane §2): Windows の 2 job は、軽量 2 単位に加えて
+// harness-check-linux の全回帰 success の後にだけ起動する。!cancelled() は保つ (always() は置かない)。
+// Windows の if は YAML と文字列まで一致させる。pull_request 限定で 3 job の success を要求し、
+// 非 PR event (push 等) は止めない (AC-077 (g))。
+export const WINDOWS_STAGED_JOBS = ["harness-check-windows", "node-generation-windows"] as const;
+export const WINDOWS_STAGED_NEEDS = [...FAIL_FAST_NEEDS, "harness-check-linux"] as const;
+const windowsStagedSuccess =
+  "needs.harness-check-linux.result == 'success' && needs.harness-check-pr-discipline.result == 'success' && needs.harness-check-static.result == 'success'";
+export const WINDOWS_STAGED_IF = githubExpression(
+  `!cancelled() && (github.event_name != 'pull_request' || (${windowsStagedSuccess}))`,
+);
+
+/** runtime leg が任意で持てる fail-fast の needs と if (Windows の 2 job は Linux 後段化の版)。 */
+export function failFastContract(name: string): { needs: readonly string[]; if: string } {
+  return (WINDOWS_STAGED_JOBS as readonly string[]).includes(name)
+    ? { needs: WINDOWS_STAGED_NEEDS, if: WINDOWS_STAGED_IF }
+    : { needs: FAIL_FAST_NEEDS, if: FAIL_FAST_IF };
+}
 export const FAIL_FAST_IF_CLASSIFY = githubExpression(
   `!cancelled() && needs.classify.result == 'success' && (${notPullRequestOrLightSuccess})`,
 );
@@ -217,7 +235,8 @@ const WINDOWS_SHARD_STRATEGY = JSON.stringify({
  */
 export function runtimeLegShapeProblems(name: string, leg: object): string[] {
   const sharded = name === "harness-check-windows";
-  const failFast = "needs" in leg || "if" in leg;
+  // Windows の 2 job は needs と if が必須 (外すと stage 検査が素通りする、#2321)。
+  const failFast = WINDOWS_STAGED_JOBS.includes(name as never) || "needs" in leg || "if" in leg;
   const expected = [
     "runs-on",
     "steps",
@@ -230,13 +249,14 @@ export function runtimeLegShapeProblems(name: string, leg: object): string[] {
     problems.push(
       `jobs.${name} must contain only ${sharded ? "runs-on, strategy and steps" : "runs-on and steps"}`,
     );
+  const contract = failFastContract(name);
   if (
     failFast &&
-    ((leg as { if?: unknown }).if !== FAIL_FAST_IF ||
-      JSON.stringify((leg as { needs?: unknown }).needs) !== JSON.stringify(FAIL_FAST_NEEDS))
+    ((leg as { if?: unknown }).if !== contract.if ||
+      JSON.stringify((leg as { needs?: unknown }).needs) !== JSON.stringify(contract.needs))
   )
     problems.push(
-      `jobs.${name} fail-fast needs must be ${FAIL_FAST_NEEDS.join(",")} with the canonical if`,
+      `jobs.${name} fail-fast needs must be ${contract.needs.join(",")} with the canonical if`,
     );
   if (
     sharded &&

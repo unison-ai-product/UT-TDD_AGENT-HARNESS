@@ -88,12 +88,13 @@ open の Issue ごとに、次の順で最初に当てはまる除外の理由�
 | 5 | `orphan:no-lane` / `orphan:lane-ambiguous` | 有効な `lane:<l>` ラベル (`l` は `control` / `claude` / `codex`) が 0 個 / 2 個以上 (異なる値)。工程に属する Issue にも適用する |
 | 6 | `created-invalid` | `Date.parse(createdAt)` が NaN |
 | 7 | `other-lane` | Issue の lane (ラベル) が `input.lane` と違う |
-| 8 | `dependency-unresolved` | `blockedBy` に `state = OPEN` が 1 件でもある、または `blockedByComplete = false` |
-| 9 | `entry-unmet` / `entry-unknown` | 属する工程の `entryStatus` が `unmet` / `unknown` (工程に属さない Issue はここに来ない。順 3〜4 で除外済み) |
-| 10 | `claimed` / `in-progress` / `start-unknown` | `startStatus` が `claimed` / `in-progress` / `unknown` |
+| 8 | `draft` | Issue のラベルに `draft` が完全一致で含まれる (`draft` を含むだけのラベルは対象外)。AI が起草した下書きは、人間が `draft` ラベルを外すまで着手させない (AC-046 (b)、UTV4-FR-035) |
+| 9 | `dependency-unresolved` | `blockedBy` に `state = OPEN` が 1 件でもある、または `blockedByComplete = false` |
+| 10 | `entry-unmet` / `entry-unknown` | 属する工程の `entryStatus` が `unmet` / `unknown` (工程に属さない Issue はここに来ない。順 3〜4 で除外済み) |
+| 11 | `claimed` / `in-progress` / `start-unknown` | `startStatus` が `claimed` / `in-progress` / `unknown` |
 
 - 工程の決め方: `members` に載る (または `parent_issue` に一致する) 工程。複数の工程に載る Issue (工程の `parent_issue` が別の工程の子孫にある入れ子) は、`id` の辞書順で最初の工程に属するとする。`parent_issue` の重複は FR-081 の静的な検査が落とす前提。
-- **`orphans` は除外の判定とは別に、open の Issue すべて (容器を含む) について、順 3〜5 の条件だけで決める** (FR-082 の「親・出口の条件・担当の無い Issue を一覧で出す」は葉に限らない。出口の条件は FR-081 の検査が全工程に保証するので、Issue 側の欠落は親 (工程) と担当 (lane) の 2 つ)。したがって、子を持つのに親も工程も無い Issue は、`excluded` には `container` として、`orphans` には `orphan:no-parent` などとして両方に載る。`orphans` は lane に依らず、どの lane の実行でも同じ。`excluded` には `closed` 以外の全除外 (`other-lane` を含む) が、順 1〜10 で最初に当たった理由 1 つで載る。`candidates` と `excluded` は互いに素。
+- **`orphans` は除外の判定とは別に、open の Issue すべて (容器を含む) について、順 3〜5 の条件だけで決める** (FR-082 の「親・出口の条件・担当の無い Issue を一覧で出す」は葉に限らない。出口の条件は FR-081 の検査が全工程に保証するので、Issue 側の欠落は親 (工程) と担当 (lane) の 2 つ)。したがって、子を持つのに親も工程も無い Issue は、`excluded` には `container` として、`orphans` には `orphan:no-parent` などとして両方に載る。`orphans` は lane に依らず、どの lane の実行でも同じ。`excluded` には `closed` 以外の全除外 (`other-lane` を含む) が、順 1〜11 で最初に当たった理由 1 つで載る。`candidates` と `excluded` は互いに素。
 - 優先度: `priority:P<k>` (k = 0..3) のうち最小の k を `rank = k`、無ければ `rank = 4` (`none`)。`priority:P9` のような規則外のラベルは無視する。
 - 並べ替え: `(rank, Date.parse(createdAt), number)` の昇順。`createdAt` は時刻 (ms) で比べ、文字列では比べない。
 - 選ぶのは先頭の 1 件。**理由 (`decidedBy`)** は、先頭と 2 番目を比べて最初に違ったキー (`priority` / `createdAt` / `number`)。候補が 1 件なら `only-candidate`、`runnerUp` は 2 番目の番号 (無ければ null)。候補が 0 件なら選ばない (`ready なし`)。
