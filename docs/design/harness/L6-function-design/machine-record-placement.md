@@ -59,6 +59,8 @@ path は `/` 区切りに正規化する。判定は path だけで決める。
 - 行頭の `receipt_id:` / `record_id:` のキー (markdown だけに書かれた記録)。
 - フェンスコード (` ```json `) の内側に `"verdict"` と、`"digest"` または `"headSha"` の両方が有る (証跡本体の貼り付け)。
 
+json フェンスが閉じないまま EOF に達した場合も、開いたままのブロックを同じ基準で検査する (閉じフェンスの有無で結果を変えない)。
+
 ID と digest の参照 (例: `receipt: rv-123 sha256:abc...`) は許容する。
 
 ## 4. 関数
@@ -68,7 +70,7 @@ ID と digest の参照 (例: `receipt: rv-123 sha256:abc...`) は許容する�
 | `classifyPlacementTarget(path)` | §2 の種別または `null`。 |
 | `checkRecordPlacement(files)` | §3 の 3 規則を全 file に適用し、`{ path, rule, line }` の列を `path`、`rule` の昇順で返す。同じ入力は同じ出力。 |
 
-`PlacementFile` は `{ path, text }`。I/O は `record-placement-inputs.ts` の `loadPlacementFiles(repoRoot)` が担い、読めない対象は finding にする (空の成功にしない)。doctor への配線は本 slice の範囲外であり、後続 issue で advisory から入れる。
+`PlacementFile` は `{ path, text }`。I/O は `record-placement-inputs.ts` が担う。`loadPlacementFiles(repoRoot, readText?)` は読めた file と、読めなかった path の列 (`unreadable`) を返す。`checkPlacementAt(repoRoot, readText?)` は `loadPlacementFiles` の結果へ `checkRecordPlacement` を適用し、`unreadable` の各 path を規則 `placement-unreadable` の finding (`line` は 1) として加えて、同じ順序規則で返す。`readText` は読み込みの注入点で、既定は UTF-8 の `readFileSync`。置き場の欠落 (`ENOENT`) だけは正常として 0 件にし、それ以外の列挙・読み込み失敗は必ず finding になる。例外を握りつぶして空の成功にしてはならない。doctor への配線は本 slice の範囲外であり、後続 issue で advisory から入れる。
 
 ## 5. projection writer の入力欠落 (AC-037 c)
 
@@ -83,5 +85,5 @@ ID と digest の参照 (例: `receipt: rv-123 sha256:abc...`) は許容する�
 
 ## 7. 不変条件
 
-- lint は file も git も読まない純粋関数であり、I/O 失敗は finding として返す。
+- `checkRecordPlacement` は file も git も読まない純粋関数である。I/O は `checkPlacementAt` に限り、その失敗は `placement-unreadable` の finding として返す。
 - 既存の gate・baseline は弱めない。lint は追加だけである。
