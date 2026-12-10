@@ -10,6 +10,7 @@ import {
   type ReviewAttestationRequest,
   resolveReviewAuthorFamily,
 } from "../feedback/review-attestation.ts";
+import { findSplitReviewRequest } from "../feedback/review-request-split.ts";
 import { reviewOutputContract } from "../feedback/review-verdict-contract.ts";
 import {
   beginReviewAttempt,
@@ -504,6 +505,14 @@ function runtimeCommand(
           return;
         }
         if (reviewRequest) {
+          // UTV4-AC-010 (#421): 同じ PR/HEAD に非終端の別 memoryId の request があれば、
+          // この request を mint する前 (= provider 起動の前) に拒否する。
+          const split = findSplitReviewRequest({ repoRoot, request: reviewRequest });
+          if (!split.ok) {
+            process.stderr.write(`${split.reason}\n`);
+            process.exitCode = 1;
+            return;
+          }
           const issued = issueReviewRequest({
             repoRoot,
             request: reviewRequest,

@@ -80,7 +80,7 @@ function newGitRepo(): string {
 }
 
 describe("W2 review request split guard (issue #421, UTV4-AC-010)", () => {
-  it("UTV4-AC-010 (a): 非終端の canonical request が有る PR/HEAD へ別 memoryId の 2 件目を出すと、実行前に review_request_split で拒否し request を増やさない", () => {
+  it("CANDIDATE-U-RVSPLIT-001 UTV4-AC-010 (a): 非終端の canonical request が有る PR/HEAD へ別 memoryId の 2 件目を出すと、実行前に review_request_split で拒否し request を増やさない", () => {
     const repo = newGitRepo();
     try {
       const canonical = issueReviewRequest({
@@ -105,7 +105,7 @@ describe("W2 review request split guard (issue #421, UTV4-AC-010)", () => {
     }
   });
 
-  it("UTV4-AC-010 (a): 別 worktree の wrapper からでも、同じ git common dir の canonical request を解決して拒否する", () => {
+  it("CANDIDATE-U-RVSPLIT-002 UTV4-AC-010 (a): 別 worktree の wrapper からでも、同じ git common dir の canonical request を解決して拒否する", () => {
     const main = newGitRepo();
     const wt = `${main}-wt`;
     try {
@@ -156,7 +156,7 @@ describe("W2 review request split guard (issue #421, UTV4-AC-010)", () => {
     }
   });
 
-  it("UTV4-AC-010 (a): live 入口 dispatchLiveReview も、別 memoryId の 2 件目を issueRequest と wake の前に拒否する", () => {
+  it("CANDIDATE-U-RVSPLIT-003 UTV4-AC-010 (a): live 入口 dispatchLiveReview も、別 memoryId の 2 件目を issueRequest と wake の前に拒否する", () => {
     const repo = newGitRepo();
     try {
       const canonical = issueReviewRequest({
@@ -194,7 +194,7 @@ describe("W2 review request split guard (issue #421, UTV4-AC-010)", () => {
     }
   });
 
-  it("UTV4-AC-010 (b): canonical と同じ memoryId の再入力は拒否せず、既存 request を再利用して request 数を変えない", () => {
+  it("CANDIDATE-U-RVSPLIT-004 UTV4-AC-010 (b): canonical と同じ memoryId の再入力は拒否せず、既存 request を再利用して request 数を変えない", () => {
     const repo = newGitRepo();
     try {
       const first = issueReviewRequest({
@@ -221,7 +221,7 @@ describe("W2 review request split guard (issue #421, UTV4-AC-010)", () => {
     }
   });
 
-  it("UTV4-AC-010 (b) 対照: request が 1 件だけの通常経路は拒否されない (single-request path unchanged)", () => {
+  it("CANDIDATE-U-RVSPLIT-005 UTV4-AC-010 (b) 対照: request が 1 件だけの通常経路は拒否されない (single-request path unchanged)", () => {
     const repo = newGitRepo();
     try {
       expect(
@@ -235,7 +235,7 @@ describe("W2 review request split guard (issue #421, UTV4-AC-010)", () => {
     }
   });
 
-  it("UTV4-AC-010 (a) 境界: 別 PR / 別 HEAD の request は同じ PR/HEAD の split と見なさない", () => {
+  it("CANDIDATE-U-RVSPLIT-006 UTV4-AC-010 (a) 境界: 別 PR / 別 HEAD の request は同じ PR/HEAD の split と見なさない", () => {
     const repo = newGitRepo();
     try {
       const other = issueReviewRequest({
@@ -255,7 +255,7 @@ describe("W2 review request split guard (issue #421, UTV4-AC-010)", () => {
     }
   });
 
-  it("UTV4-AC-010 (a) 境界: 受理済み (receipt 有り) の別 memoryId request は非終端ではないので拒否しない", () => {
+  it("CANDIDATE-U-RVSPLIT-007 UTV4-AC-010 (a) 境界: 受理済み (receipt 有り) の別 memoryId request は非終端ではないので拒否しない", () => {
     const repo = newGitRepo();
     try {
       const done = issueReviewRequest({
