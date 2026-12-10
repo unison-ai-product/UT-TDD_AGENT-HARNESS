@@ -25,9 +25,16 @@ import { dispatchLiveReview } from "../src/feedback/live-review-projection.ts";
 import {
   canonicalizeReviewRequest,
   issueReviewRequest,
+  projectReviewVerdict,
+  type ReviewAttestation,
 } from "../src/feedback/review-attestation.ts";
 import { findSplitReviewRequest } from "../src/feedback/review-request-split.ts";
-import { canonicalReviewRevision } from "../src/feedback/review-verdict-custody.ts";
+import {
+  beginReviewAttempt,
+  canonicalReviewRevision,
+  hasTerminalReviewReceipt,
+  reviewIdentityDigest,
+} from "../src/feedback/review-verdict-custody.ts";
 
 const root = process.cwd();
 const HEAD = "a".repeat(40);
@@ -77,6 +84,91 @@ function newGitRepo(): string {
     { cwd: dir, stdio: "ignore" },
   );
   return dir;
+}
+
+/** custody (attempt 完了・verdict・receipt) を揃えて、request を本物の終端にする。 */
+function makeTerminal(repo: string, request: ReturnType<typeof requestInput>): void {
+  const attempt = beginReviewAttempt({
+    repoRoot: repo,
+    request,
+    provider: "claude",
+    model: "claude-opus-5-5",
+  });
+  if (!attempt.ok) throw new Error(attempt.reason);
+  writeFileSync(
+    attempt.path,
+    [
+      "schema_version: ut-tdd.review-verdict/v1",
+      `request_digest: ${reviewIdentityDigest(request)}`,
+      `attempt: ${attempt.attempt}`,
+      `pr: ${request.pr}`,
+      `exact_head: ${request.exactHead}`,
+      `review_revision: ${request.reviewRevision}`,
+      "reviewer_provider: claude",
+      "reviewer_model: claude-opus-5-5",
+      `invocation_nonce: ${request.invocationNonce}`,
+      "VERDICT: PASS",
+    ].join("\n"),
+    "utf8",
+  );
+  const attestation: ReviewAttestation = {
+    provider: "claude",
+    role: "blind-reviewer",
+    model: "claude-opus-5-5",
+    pr: request.pr,
+    head: request.exactHead,
+    reviewRevision: request.reviewRevision,
+    startedAt: request.requestedAt,
+    completedAt: "2026-12-10T00:01:00.000Z",
+    exitCode: 0,
+    attempt: attempt.attempt,
+    invocationNonce: request.invocationNonce,
+  };
+  const projected = projectReviewVerdict({
+    repoRoot: repo,
+    request,
+    attestation,
+    verdictFile: attempt.path,
+  });
+  if (!projected.ok) throw new Error(projected.reason);
+}
+
+/** live 入口で別 memoryId を出し、拒否の reason と副作用 (issueRequest / wake) が 0 であることを返す。 */
+function liveAttempt(repo: string) {
+  const issueRequest = vi.fn();
+  const publishReviewWake = vi.fn();
+  const result = dispatchLiveReview({
+    repoRoot: repo,
+    request: {
+      memoryId: WRAPPER_MEMORY_ID,
+      memoryPath: "memory/review.md",
+      pr: 410,
+      exactHead: HEAD,
+      reviewRevision: revisionFor(WRAPPER_MEMORY_ID),
+      authorFamily: "codex",
+      requestedAt: "2026-12-10T00:00:00.000Z",
+    },
+    ports: {
+      providerAvailable: () => true,
+      validateSubject: () => ({ ok: true }),
+      issueRequest,
+      publishReviewWake,
+    } as never,
+  });
+  return { result, issueRequest, publishReviewWake };
+}
+
+function splitVerdict(repo: string) {
+  return findSplitReviewRequest({
+    repoRoot: repo,
+    request: { memoryId: WRAPPER_MEMORY_ID, pr: 410, exactHead: HEAD },
+  });
+}
+
+function writeRequestFile(repo: string, name: string, text: string): void {
+  const dir = join(repo, ".ut-tdd", "review", "requests");
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, name), text, "utf8");
 }
 
 describe("W2 review request split guard (issue #421, UTV4-AC-010)", () => {
@@ -255,7 +347,7 @@ describe("W2 review request split guard (issue #421, UTV4-AC-010)", () => {
     }
   });
 
-  it("CANDIDATE-U-RVSPLIT-007 UTV4-AC-010 (a) 境界: 受理済み (receipt 有り) の別 memoryId request は非終端ではないので拒否しない", () => {
+  it("CANDIDATE-U-RVSPLIT-007 UTV4-AC-010 (a) 境界: custody が揃った終端の別 memoryId request は拒否しない", () => {
     const repo = newGitRepo();
     try {
       const done = issueReviewRequest({
@@ -264,17 +356,134 @@ describe("W2 review request split guard (issue #421, UTV4-AC-010)", () => {
         strict: true,
       });
       if (!done.ok) throw new Error(done.reason);
-      const receipts = join(repo, ".ut-tdd", "review", "receipts");
-      mkdirSync(receipts, { recursive: true });
-      writeFileSync(join(receipts, `${done.digest}.json`), "{}\n", "utf8");
-      expect(
-        findSplitReviewRequest({
-          repoRoot: repo,
-          request: { memoryId: WRAPPER_MEMORY_ID, pr: 410, exactHead: HEAD },
-        }),
-      ).toEqual({ ok: true });
+      makeTerminal(repo, done.request);
+      expect(hasTerminalReviewReceipt(repo, done.request)).toBe(true);
+      expect(splitVerdict(repo)).toEqual({ ok: true });
     } finally {
       rmSync(repo, { recursive: true, force: true });
+    }
+  });
+
+  it("CANDIDATE-U-RVSPLIT-008 UTV4-AC-010 (a) fail-close: 壊れた JSON の request は読み飛ばさず review_request_split_unreadable で拒否し、副作用が 0", () => {
+    const repo = newGitRepo();
+    try {
+      writeRequestFile(repo, "broken.json", "{not json");
+      expect(splitVerdict(repo)).toEqual({
+        ok: false,
+        reason: "review_request_split_unreadable:broken.json",
+      });
+      const live = liveAttempt(repo);
+      expect(live.result).toMatchObject({
+        ok: false,
+        reason: "review_request_split_unreadable:broken.json",
+      });
+      expect(live.issueRequest).not.toHaveBeenCalled();
+      expect(live.publishReviewWake).not.toHaveBeenCalled();
+      const cli = spawnSync(
+        process.execPath,
+        [
+          join(root, "src", "cli.ts"),
+          "claude",
+          "--role",
+          "blind-reviewer",
+          "--task",
+          "closing review",
+          "--review-pr",
+          "410",
+          "--review-head",
+          HEAD,
+          "--review-revision",
+          revisionFor(WRAPPER_MEMORY_ID),
+          "--review-author-family",
+          "codex",
+          "--review-memory-id",
+          WRAPPER_MEMORY_ID,
+          "--execute",
+        ],
+        { cwd: repo, encoding: "utf8", timeout: 120_000 },
+      );
+      expect(cli.status).not.toBe(0);
+      expect(`${cli.stderr}`).toMatch(/review_request_split_unreadable:broken\.json/);
+      expect(requestFiles(repo)).toEqual(["broken.json"]);
+    } finally {
+      rmSync(repo, { recursive: true, force: true });
+    }
+  });
+
+  it("CANDIDATE-U-RVSPLIT-009 UTV4-AC-010 (a) fail-close: 同じ PR/HEAD で memoryId が文字列でない request も読み飛ばさず拒否する", () => {
+    const repo = newGitRepo();
+    try {
+      writeRequestFile(
+        repo,
+        "numeric.json",
+        JSON.stringify({
+          memoryId: 7,
+          pr: 410,
+          exactHead: HEAD,
+          reviewRevision: "r",
+          authorFamily: "codex",
+        }),
+      );
+      expect(splitVerdict(repo)).toEqual({
+        ok: false,
+        reason: "review_request_split_unreadable:numeric.json",
+      });
+      const live = liveAttempt(repo);
+      expect(live.result).toMatchObject({ ok: false });
+      expect(live.issueRequest).not.toHaveBeenCalled();
+      expect(live.publishReviewWake).not.toHaveBeenCalled();
+    } finally {
+      rmSync(repo, { recursive: true, force: true });
+    }
+  });
+
+  it("CANDIDATE-U-RVSPLIT-010 UTV4-AC-010 (a) fail-close: worktree 列挙が失敗したら例外にせず review_request_split_roots_failed で拒否し、呼び出し元 root へ退避しない", () => {
+    const repo = mkdtempSync(join(tmpdir(), "review-split-badgit-"));
+    try {
+      // `.git` はあるが git が列挙できない root。別 root の非終端 request を見落として通してはならない。
+      writeFileSync(join(repo, ".git"), "gitdir: ./does-not-exist\n", "utf8");
+      expect(splitVerdict(repo)).toEqual({
+        ok: false,
+        reason: "review_request_split_roots_failed:review_input_worktree_enumeration_failed",
+      });
+      const live = liveAttempt(repo);
+      expect(live.result).toMatchObject({
+        ok: false,
+        reason: "review_request_split_roots_failed:review_input_worktree_enumeration_failed",
+      });
+      expect(live.issueRequest).not.toHaveBeenCalled();
+      expect(live.publishReviewWake).not.toHaveBeenCalled();
+    } finally {
+      rmSync(repo, { recursive: true, force: true });
+    }
+  });
+
+  it("CANDIDATE-U-RVSPLIT-011 UTV4-AC-010 (a) 非終端: {} だけの receipt・audit の無い孤立 receipt は終端ではなく、別 memoryId を拒否する", () => {
+    for (const body of ["{}\n", '{"memoryId":"x","verdict":"PASS"}\n']) {
+      const repo = newGitRepo();
+      try {
+        const pending = issueReviewRequest({
+          repoRoot: repo,
+          request: requestInput(CANONICAL_MEMORY_ID),
+          strict: true,
+        });
+        if (!pending.ok) throw new Error(pending.reason);
+        const receipts = join(repo, ".ut-tdd", "review", "receipts");
+        mkdirSync(receipts, { recursive: true });
+        writeFileSync(join(receipts, `${pending.digest}.json`), body, "utf8");
+        expect(hasTerminalReviewReceipt(repo, pending.request)).toBe(false);
+        const verdict = splitVerdict(repo);
+        expect(verdict.ok).toBe(false);
+        if (verdict.ok) return;
+        expect(verdict.reason).toMatch(/^review_request_split:non_terminal_other_memory_for_head/);
+        const live = liveAttempt(repo);
+        expect(live.result).toMatchObject({ ok: false });
+        expect(live.issueRequest).not.toHaveBeenCalled();
+        expect(live.publishReviewWake).not.toHaveBeenCalled();
+        expect(requestFiles(repo)).toHaveLength(1);
+      } finally {
+        rmSync(repo, { recursive: true, force: true });
+      }
     }
   });
 });

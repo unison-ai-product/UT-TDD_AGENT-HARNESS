@@ -1,59 +1,109 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { reviewInputRoots } from "./review-input-roots.ts";
+import { hasTerminalReviewReceipt, type ReviewCustodyRequest } from "./review-verdict-custody.ts";
 
 export type ReviewRequestSplitVerdict = { ok: true } | { ok: false; reason: string };
 
-interface RequestHeadEntry {
-  readonly digest: string;
-  readonly memoryId: string;
+/** 判定不能 (読めない・復元できない request) を示す内部の目印。 */
+const UNREADABLE = Symbol("unreadable");
+
+function unreadable(name: string): ReviewRequestSplitVerdict {
+  return { ok: false, reason: `review_request_split_unreadable:${name}` };
 }
 
-/**
- * UTV4-AC-010 (#421): 同じ PR / exactHead に、非終端 (receipt 未作成) の別 memoryId の
- * review request が既にあれば、新しい request の mint と provider 起動の前に拒否する。
- *
- * - request identity (`memoryId` を含む digest) は弱めない。別 memoryId は別 request のまま。
- * - 同じ memoryId の再入力は拒否しない (既存 request を再利用する経路)。
- * - 探索は同じ Git common dir の全 worktree (`reviewInputRoots`) を対象にする。
- * - 判定不能 (読めない request ファイル) は fail-close する。
- */
-export function findSplitReviewRequest(input: {
-  repoRoot: string;
-  request: { memoryId: string; pr: number; exactHead: string };
-}): ReviewRequestSplitVerdict {
-  const roots = reviewInputRoots(resolve(input.repoRoot));
-  const entries: RequestHeadEntry[] = [];
+function restoreCustodyRequest(value: Record<string, unknown>): ReviewCustodyRequest | undefined {
+  const { memoryId, pr, exactHead, reviewRevision, authorFamily, invocationNonce } = value;
+  if (
+    typeof memoryId !== "string" ||
+    typeof pr !== "number" ||
+    typeof exactHead !== "string" ||
+    typeof reviewRevision !== "string" ||
+    (authorFamily !== "codex" && authorFamily !== "claude") ||
+    (invocationNonce !== undefined && typeof invocationNonce !== "string")
+  ) {
+    return undefined;
+  }
+  return {
+    memoryId,
+    pr,
+    exactHead,
+    reviewRevision,
+    authorFamily,
+    ...(invocationNonce === undefined ? {} : { invocationNonce }),
+  };
+}
+
+/** request ファイルを読む。JSON として読めない・オブジェクトでないなら UNREADABLE。 */
+function readRequestFile(path: string): Record<string, unknown> | typeof UNREADABLE {
+  try {
+    const parsed: unknown = JSON.parse(readFileSync(path, "utf8"));
+    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return UNREADABLE;
+    return parsed as Record<string, unknown>;
+  } catch {
+    return UNREADABLE;
+  }
+}
+
+/** custody (attempt 完了・receipt digest・supersede/conflict) が揃うときだけ終端とみなす。 */
+function isTerminalInAnyRoot(roots: readonly string[], request: ReviewCustodyRequest): boolean {
+  return roots.some((root) => {
+    try {
+      return hasTerminalReviewReceipt(root, request);
+    } catch {
+      return false;
+    }
+  });
+}
+
+function collectOtherMemoryRequests(
+  roots: readonly string[],
+  input: { memoryId: string; pr: number; exactHead: string },
+): ReviewCustodyRequest[] | ReviewRequestSplitVerdict {
+  const others: ReviewCustodyRequest[] = [];
   for (const root of roots) {
     const directory = join(root, ".ut-tdd", "review", "requests");
     if (!existsSync(directory)) continue;
     for (const name of readdirSync(directory)
       .filter((entry) => entry.endsWith(".json"))
       .sort()) {
-      let parsed: unknown;
-      try {
-        parsed = JSON.parse(readFileSync(join(directory, name), "utf8"));
-      } catch {
-        return { ok: false, reason: `review_request_split_unreadable:${name}` };
-      }
-      if (typeof parsed !== "object" || parsed === null) {
-        return { ok: false, reason: `review_request_split_unreadable:${name}` };
-      }
-      const value = parsed as { memoryId?: unknown; pr?: unknown; exactHead?: unknown };
-      if (value.pr !== input.request.pr || value.exactHead !== input.request.exactHead) continue;
-      if (typeof value.memoryId !== "string") {
-        return { ok: false, reason: `review_request_split_unreadable:${name}` };
-      }
-      if (value.memoryId === input.request.memoryId) continue;
-      entries.push({ digest: name.slice(0, -".json".length), memoryId: value.memoryId });
+      const value = readRequestFile(join(directory, name));
+      if (value === UNREADABLE) return unreadable(name);
+      if (value.pr !== input.pr || value.exactHead !== input.exactHead) continue;
+      if (typeof value.memoryId !== "string") return unreadable(name);
+      if (value.memoryId === input.memoryId) continue;
+      const restored = restoreCustodyRequest(value);
+      if (restored === undefined) return unreadable(name);
+      others.push(restored);
     }
   }
-  const pending = entries.find(
-    (entry) =>
-      !roots.some((root) =>
-        existsSync(join(root, ".ut-tdd", "review", "receipts", `${entry.digest}.json`)),
-      ),
-  );
+  return others;
+}
+
+/**
+ * UTV4-AC-010 (#421): 同じ PR / exactHead に、非終端の別 memoryId の
+ * review request が既にあれば、新しい request の mint と provider 起動の前に拒否する。
+ *
+ * - request identity (`memoryId` を含む digest) は弱めない。別 memoryId は別 request のまま。
+ * - 同じ memoryId の再入力は拒否しない (既存 request を再利用する経路)。
+ * - 探索は同じ Git common dir の全 worktree (`reviewInputRoots`) を対象にする。
+ * - 終端は receipt ファイルの存在ではなく custody (`hasTerminalReviewReceipt`) で判定する。
+ * - 判定不能 (読めない request・worktree 列挙の失敗) は例外にせず fail-close する。
+ */
+export function findSplitReviewRequest(input: {
+  repoRoot: string;
+  request: { memoryId: string; pr: number; exactHead: string };
+}): ReviewRequestSplitVerdict {
+  let roots: string[];
+  try {
+    roots = reviewInputRoots(resolve(input.repoRoot));
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return { ok: false, reason: `review_request_split_roots_failed:${message}` };
+  }
+  const others = collectOtherMemoryRequests(roots, input.request);
+  if (!Array.isArray(others)) return others;
+  const pending = others.find((request) => !isTerminalInAnyRoot(roots, request));
   if (!pending) return { ok: true };
   return {
     ok: false,
