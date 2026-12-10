@@ -32,7 +32,7 @@ function repoWith(registryText?: string): string {
 }
 
 describe("vmodel layer registry doctor Red candidates", () => {
-  it("CANDIDATE-U-LRG-020: doctor reports ok / violation / unreadable fail-close", async () => {
+  it("U-LRG-020: doctor reports ok / violation / unreadable fail-close", async () => {
     const { checkLayerRegistryDoctor } = await requireLayerRegistryDoctor();
     const good = checkLayerRegistryDoctor(repoWith(YAML.stringify(lrgOk().registry)));
     expect(good.ok).toBe(true);
@@ -53,16 +53,16 @@ describe("vmodel layer registry doctor Red candidates", () => {
     }
   });
 
-  it("CANDIDATE-U-LRG-020: layer-registry is registered in the full doctor group", () => {
+  it("U-LRG-020: layer-registry is registered in the full doctor group", () => {
     const text = gitShow("src/doctor/check-definition-groups.ts");
     expect(text).toMatch(/full\(\s*"layer-registry"/);
   });
 
-  it("CANDIDATE-U-LRG-022b: v3.1 compiler numbering stays untouched (regression fence)", () => {
+  it("U-LRG-022b: v3.1 compiler numbering stays untouched (regression fence)", () => {
     expect(RIGHT_ARM_LAYERS).toEqual(["L8", "L9", "L10", "L11", "L12", "L13", "L14"]);
   });
 
-  it("CANDIDATE-U-LRG-023: the real registry and contract pass", async () => {
+  it("U-LRG-023: the real registry and contract pass", async () => {
     const { loadLayerRegistryInputs } = await requireLayerRegistryLoader();
     const { checkLayerRegistry } = await requireLayerRegistryModule();
     const root = repoWith(gitShow("docs/process/vmodel-layer-registry.yaml"));

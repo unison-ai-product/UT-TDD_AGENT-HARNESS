@@ -1,13 +1,16 @@
 import { existsSync } from "node:fs";
 import { hostname, tmpdir } from "node:os";
 import { describe } from "vitest";
-import { redWithPreparationPair } from "./support/red-pair.ts";
+import type { TestCodemodPort } from "../src/restructure/tree-hash-types.ts";
+import { greenOracle, redWithPreparationPair } from "./support/red-pair.ts";
 import {
   api,
+  applyMoves,
   baseFiles,
   canonicalJson,
   type Files,
   fakeRun,
+  GitRepo,
   type Scenario,
   scenario,
   sha256,
@@ -45,7 +48,7 @@ describe("restructure tree hash: determinism (Red)", () => {
     },
   );
 
-  redWithPreparationPair(
+  greenOracle(
     "CANDIDATE-U-RTREEHASH-021: a dirty checkout is checkout_dirty (exit 2), never success",
     (t) => {
       withScenario((s) => {
@@ -89,9 +92,17 @@ describe("restructure tree hash: determinism (Red)", () => {
       withScenario((s) => {
         const run = api(t).runVerification(
           verifyInput(s, s.head(), {
-            codemod: {
-              rewrites: s.rewrites,
-              secondRunRewrites: { "lib/a.ts": "different blob\n" },
+            testCodemodPort: {
+              run: ({ repoDir, runNumber }: Parameters<TestCodemodPort["run"]>[0]) => {
+                const rewrites =
+                  runNumber === 2 ? { ...s.rewrites, "lib/a.ts": "different blob\n" } : s.rewrites;
+                const files = Object.fromEntries(
+                  Object.entries(s.files).map(([path, spec]) => [path, { ...spec }]),
+                );
+                const expected = applyMoves(files, s.moves, rewrites);
+                const tree = new GitRepo(repoDir).tree(expected);
+                return { expectedTree: tree, rewrittenFiles: Object.keys(rewrites) };
+              },
             },
           }),
         );
@@ -130,16 +141,13 @@ describe("restructure tree hash: determinism (Red)", () => {
     },
   );
 
-  redWithPreparationPair(
-    "CANDIDATE-U-RTREEHASH-025: a single environment is partial, never success",
-    (t) => {
-      withScenario((s) => {
-        const out = api(t).verifyDeterminism({ runs: [fakeRun(s)] });
-        t.expect(out.verdict).toBe("partial");
-        t.expect(out.verdict).not.toBe("success");
-      });
-    },
-  );
+  greenOracle("CANDIDATE-U-RTREEHASH-025: a single environment is partial, never success", (t) => {
+    withScenario((s) => {
+      const out = api(t).verifyDeterminism({ runs: [fakeRun(s)] });
+      t.expect(out.verdict).toBe("partial");
+      t.expect(out.verdict).not.toBe("success");
+    });
+  });
 
   redWithPreparationPair(
     "CANDIDATE-U-RTREEHASH-026: environment values live only in environments, never in result",

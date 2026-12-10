@@ -11,7 +11,7 @@ created: 2026-12-07
 issue: 2338
 ---
 
-> **L6 contract marker**: `checkLayerRegistry(input) => LayerRegistryResult` (v4 の層の registry と v3.1 の `vmodel-contract.yaml` を読み、L7〜L14 の並びと名称、左右の対、L11 総合レビューの各層 gate への分割を機械で検査する純関数。`src/vmodel-contract/application/layer-registry.ts` に置く) と、doctor check `layer-registry` は unit-test-granularity contract である (未実装の目標契約。関数名は実装で変えてよいが、契約の意味は変えない)。pre: `input.registry` と `input.contract` は YAML を parse した未検証の値で、入力を書き換えない。post: 違反は finding の配列で返し、例外を投げない。invariant: 検査は file を読まず、gate・証跡・pair_layers の正本を複製しない。oracle は `docs/test-design/harness/L7-vmodel-layer-registry-test-design.md` の `CANDIDATE-U-LRG-001`〜`023` が固定する (正式 ID への昇格は、src を含まない昇格 PR で行う)。
+> **L6 contract marker**: `checkLayerRegistry(input) => LayerRegistryResult` (v4 の層の registry と v3.1 の `vmodel-contract.yaml` を読み、L7〜L14 の並びと名称、左右の対、L11 総合レビューの各層 gate への分割を機械で検査する純関数。`src/vmodel-contract/application/layer-registry.ts` に置く) と、doctor check `layer-registry` は unit-test-granularity contract である (未実装の目標契約。関数名は実装で変えてよいが、契約の意味は変えない)。pre: `input.registry` と `input.contract` は YAML を parse した未検証の値で、入力を書き換えない。post: 違反は finding の配列で返し、例外を投げない。invariant: 検査は file を読まず、gate・証跡・pair_layers の正本を複製しない。oracle は `docs/test-design/harness/L7-vmodel-layer-registry-test-design.md` の `U-LRG-001`〜`023` が固定する (正式 ID へ昇格済み)。
 
 # v4 の層の registry と対の検査 — 関数設計 (Issue #2338、親 #2196)
 
@@ -104,4 +104,4 @@ finding は `code:` の文字列で辞書順に返す。メッセージは「何
 
 ## 9. oracle
 
-oracle は `docs/test-design/harness/L7-vmodel-layer-registry-test-design.md` の `CANDIDATE-U-LRG-001`〜`023` が正本である。
+oracle は `docs/test-design/harness/L7-vmodel-layer-registry-test-design.md` の `U-LRG-001`〜`023` が正本である。

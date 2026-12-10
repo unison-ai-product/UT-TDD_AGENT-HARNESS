@@ -14,7 +14,7 @@ issue: 1310
 ## 1. 位置付け
 
 対になる設計文書は `docs/design/harness/L6-function-design/code-size-gate.md` である (未実装の目標契約)。
-本書はその §2 対象と種別、§3 測る量、§4.2 閾値、§5 baseline、§6 判定規則と finding、§7 分割先の指示、§8 関数、§9 配線、§10 既存の値との整合、§11 不変条件を検証する oracle を定義する。
+本書はその §2 対象と種別、§3 測る量、§4.2 閾値、§5 baseline、§6 判定規則と finding、§7 分割先の指示、§8 関数、§9 配線、§9.1 baseline の縮小追従、§10 既存の値との整合、§11 不変条件を検証する oracle を定義する。
 共有の `docs/test-design/harness/L7-unit-test-design.md` には索引行を足さない。本書が詳細の正本である。
 
 この pair-freeze では候補 ID (`CANDIDATE-U-CODESIZE-*`) を宣言した。`U-CODESIZE-001`〜`019` は設計書保護 gate §10.3 の三段階の (2) の昇格 PR で 1:1 に正式昇格した (L6 §9)。
@@ -51,11 +51,16 @@ issue: 1310
 | `U-CODESIZE-017` | (a) doctor に `code-size` の check が登録されている。(b) `ut-tdd code-size check` を、緑の worktree と違反を足した worktree で実行する。(c) 実行前後で `.ut-tdd/` と harness.db のファイルの更新時刻を比べる | (a) 登録されており、違反のとき doctor が fail する。(b) 緑は exit 0、違反は exit 1 でメッセージを標準出力に出す。(c) 書き込みなし | doctor に配線しない / CLI が常に exit 0 / CLI が state を書く |
 | `U-CODESIZE-018` | (c) の `analyzeCodeSize` 呼び出しは merge-base は解決でき、比較元の行は無い (`mergeBaseMeasures: {}`) を渡す。`CODE_SIZE_LIMITS` と `REFACTOR_CANDIDATE_THRESHOLDS` (`src/state-db/refactor-candidate-policy.ts`) を import して比べる | (a) `CODE_SIZE_LIMITS` の `src` のファイルの行数 ≥ `splitModuleLines`、関数の行数 ≥ `extractHelperLines` (候補 ≤ 上限、L6 §10)。(b) 等値: `splitModuleLines` === 400、`extractHelperLines` === 120、`src` の上限 === 500。(c) 境界: 空白以外を含む行が 399 / 400 / 401 行の `src` ファイル (export は 1 個) を `analyzeRefactorCandidates` と `analyzeCodeSize` (baseline は空) の両方に渡す。399 行は `split-module` の候補なし、400 行と 401 行は候補あり (候補は値以上で出す)。3 つとも gate の finding は 0 件 (gate は 501 行から) | 上限を候補より小さくして、候補が上限より遅く出る / `splitModuleLines` を 500 など 400 以外にする (大小比較だけなら通る) / 候補を値を超えたときだけ出す (400 行で出ない) |
 | `U-CODESIZE-019` | 同じ `src` ファイルを `analyzeRefactorCandidates` (候補側) と `measureCodeFile` (gate) の両方に渡す。(a) 関数本体に `x++; /* c` と `*/ x++;` の 2 行の組を 60 組置く、(b) 61 組、(c) 本体 125 行の method、constructor、getter、(d) 本体が 125 行の式の arrow function、(e) 本体 100 行と本体 30 行の callback を持つ関数 (003 の (e) と同じ形) | 両側で関数の行数と拾った関数が一致する (gate 側は `functions` の `lines` で比べる)。(a) は両側 120 行で、`extract-helper` の候補が出て (候補は 120 以上)、gate の `functions` は [120] で `overFunctions` は空。(b) は両側 122 行で、`extract-helper` の候補が出て、gate の `functions` は [122]、`functionExcess` は 2。(c)(d) は両側が同じ関数を拾い、候補が出て、gate の `functions` と `overFunctions` に入る。(e) は外側 132 行で両側が一致し、gate の `functions` は [132, 30] | 候補側がコメントを改行ごと除いて行数を少なく数える (b で候補側が 61 行になり、gate だけが止める) / 候補側が method・constructor・getter・式本体の arrow を拾わない / 入れ子の扱いが両側で違う |
+| `CANDIDATE-U-CODESIZE-020` | `shrinkCodeSizeBaseline` に、baseline `src/a.ts { 900, null }`、`src/b.ts { null, 30 }`、`src/c.ts { 700, null }`、`src/d.ts { 900, null }`、`src/gone.ts { 900, null }` を与える。実測は a が 850 行、b が `functionExcess` 12、c が 300 行 (上限の内側)、d が 900 行 (変化なし)、gone は `sources` に無い | a は `{ 850, null }`、b は `{ null, 12 }`、c の行と gone の行は消え、d は変わらない。`changes` に a・b・c・gone が `shrunk` / `removed` で載る。入力を渡し直した `analyzeCodeSize` は stale を 0 件にする | 縮小を書かない / 上限の内側の行を残す / 消えたファイルの行を残す / 変化の無い行を書き換える |
+| `CANDIDATE-U-CODESIZE-021` | 同じ入力形で、(a) 実測が baseline を超える (900 に対し 901 行)、(b) `lines: null` の行が上限 + 1 行、(c) `functionExcess: null` の行に関数超過が出た、(d) baseline に無い新規ファイルが上限超過、(e) rename の `from` に当たる行 (`src/big.ts` を `src/sub/big.ts` へ rename、旧 path は `sources` に無い) | どれも baseline の値を変えず、行も足さない。(a)〜(c) と (e) の path は `untouched` に載り、(d) は baseline に現れず、その path が `untouched` に載る (baseline が空で新規 `src/new.ts` が 501 行だけの入力でも `untouched` は空にならない)。(e) は旧 path の行を残し、旧 path と `src/sub/big.ts` の両方が `untouched` に載る。sync 後の `analyzeCodeSize` は (e) で旧 path の `code-size-stale-baseline` (`missing-file`) を出し、`src/sub/big.ts` が上限超過なら `new-file-over-limit` も出す (どちらも `untouched` 内)。それ以外の stale は 0 件。縮小できる別の行が同居していれば、そちらだけが縮む | 増加を黙って書く (generator が歯止めを消す) / 新規ファイルを baseline に載せる / rename の行を消して新 path を違反にする / 1 行の増加で他の縮小を止める |
+| `CANDIDATE-U-CODESIZE-022` | (a) 020 の結果へもう一度かける、(b) 入力の `sources` と baseline のキーの順序を入れ替えて 2 回かける、(c) 結果を JSON 文字列にして `parseCodeSizeBaseline` へ戻す、(d) 結果のキー順 | (a) `changes` が空で baseline が同じ、(b) 結果が同じ、(c) 元の baseline と等しく復元できる、(d) path の昇順 | 冪等でない / 入力順に依存する / 書式が `parseCodeSizeBaseline` と食い違う / 並びが決定的でない |
+| `CANDIDATE-U-CODESIZE-023` | temp の実 git repository で `ut-tdd code-size sync` を、(a) 縮小だけがある状態、(b) `--dry-run`、(c) 増加の行が混ざる状態、(d) 何も変わらない状態、(e) baseline に行が無い新規ファイルが上限を超えるだけの状態で実行し、実行前後の変更ファイルを比べる。続けて stale の finding のメッセージを読む | (a) baseline だけが書き換わり exit 0、(b) 何も書かず変更の一覧を出す、(c) 縮小分は書き、増加の行は触れず exit 1、(d) 書かず exit 0、(e) 書かず `untouched` にその path を出して exit 1。stale のメッセージの末尾は `run: ut-tdd code-size sync` | baseline 以外を書く / dry-run で書く / 増加や新規超過があっても exit 0 / 新規超過を `untouched` に載せない / 指示を出さない |
 
 ## 4. 昇格と引用の方針
 
 - `U-CODESIZE-001`〜`019` は、src/ を含まない昇格 PR で候補 ID から正式 ID へ 1:1 に昇格し、先頭セルの書き直しと Red のテスト名の引用の書き換えを同時に入れた (§1、L6 §9 の (2))。
 - 015 の `found` / `absent` / `unreadable` は `loadPreviousCodeSizeBaseline` の戻り値の型 (L6 §8) と 1:1 に対応する。
+- `CANDIDATE-U-CODESIZE-020`〜`023` は #2284 (#2280 D) で足した候補で、Red PR で実装と同時に使い、昇格 PR で `U-CODESIZE-020`〜`023` へ 1:1 に昇格する (L6 §9.1)。
 - 016 は baseline の行数や特定の値を期待値に持たない (L6 §5: 初期値は Green の base commit で実測して記録する)。分割 PR で baseline の行が減っても 016 は改訂不要である。
 
 ## 5. 範囲外

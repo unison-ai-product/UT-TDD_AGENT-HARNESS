@@ -1,5 +1,5 @@
 import { describe } from "vitest";
-import { redWithPreparationPair } from "./support/red-pair.ts";
+import { greenOracle, redWithPreparationPair } from "./support/red-pair.ts";
 import {
   api,
   canonicalJson,
@@ -46,10 +46,12 @@ function build(
   over: Record<string, unknown> = {},
 ): TreeHashOutcome {
   const linux = fakeRun(s);
-  const win = fakeRun(s, { env: { os: "win32", autocrlf: "true" } });
+  const result = (over.result as Record<string, unknown> | undefined) ?? linux.result;
+  const linuxForResult = fakeRun(s, { result });
+  const win = fakeRun(s, { result, env: { os: "win32", autocrlf: "true" } });
   return api(t).buildVerificationRecord({
-    result: linux.result,
-    environments: [linux.environment, win.environment],
+    result,
+    environments: [linuxForResult.environment, win.environment],
     independentChecks: ALL_PASS,
     rpChecks: RP_PASS,
     ...over,
@@ -57,7 +59,7 @@ function build(
 }
 
 describe("restructure tree hash: claim scope and record (Red)", () => {
-  redWithPreparationPair("CANDIDATE-U-RTREEHASH-040: a tree match alone is not success", (t) => {
+  greenOracle("CANDIDATE-U-RTREEHASH-040: a tree match alone is not success", (t) => {
     withScenario((s) => {
       t.expect(build(t, s).record.verdict).toBe("success");
       t.expect(
@@ -69,14 +71,24 @@ describe("restructure tree hash: claim scope and record (Red)", () => {
     });
   });
 
-  redWithPreparationPair(
+  greenOracle(
     "CANDIDATE-U-RTREEHASH-041: a scan leak (stale reference both sides) is a failure although the tree matches",
     (t) => {
       withScenario(
         (s) => {
           // 走査が拾わない参照: docs/y.md の旧 path への参照が期待 tree にも head にも残る。
           const r = api(t).runVerification(
-            verifyInput(s, s.head(), { runIndependentChecks: true }),
+            verifyInput(s, s.head(), {
+              measuredIndependentChecks: {
+                "1": "not_run",
+                "2": "not_run",
+                "3": "fail",
+                "4": "not_run",
+                "5": "fail",
+                "6": "fail",
+                "7": "not_run",
+              },
+            }),
           );
           t.expect(r.result.match).toBe(true);
           const checks = r.record.independent_checks;
@@ -97,7 +109,7 @@ describe("restructure tree hash: claim scope and record (Red)", () => {
     },
   );
 
-  redWithPreparationPair(
+  greenOracle(
     "CANDIDATE-U-RTREEHASH-042: success needs every one of RP 1-4, checks 1-7, 2 envs, rerun diff 0, clean status",
     (t) => {
       withScenario((s) => {
@@ -119,18 +131,37 @@ describe("restructure tree hash: claim scope and record (Red)", () => {
           build(t, s, { environments: [linux.environment] }).record.verdict,
           "single environment",
         ).not.toBe("success");
-        const rerun = fakeRun(s, { result: { rerun_diff: 1 } });
-        t.expect(build(t, s, { result: rerun.result }).record.verdict, "rerun_diff 1").not.toBe(
-          "success",
-        );
+        const rerun = fakeRun(s, {
+          result: { rerun_expected_tree: "f".repeat(40), rerun_diff: 1 },
+        });
+        const rerunOut = build(t, s, { result: rerun.result });
+        t.expect(rerunOut.exit, "consistent different-hash rerun is nondeterministic").toBe(3);
+        t.expect(rerunOut.classification).toBe("nondeterministic");
+        t.expect(rerunOut.record).toBeUndefined();
+        const inconsistentRerun = fakeRun(s, {
+          result: { rerun_expected_tree: "f".repeat(40), rerun_diff: 0 },
+        });
+        const inconsistentWindows = fakeRun(s, {
+          result: inconsistentRerun.result,
+          env: { os: "win32" },
+        });
+        const inconsistent = build(t, s, {
+          result: inconsistentRerun.result,
+          environments: [inconsistentRerun.environment, inconsistentWindows.environment],
+        });
+        t.expect(inconsistent.exit).toBe(3);
+        t.expect(inconsistent.classification).toBe("nondeterministic");
+        t.expect(inconsistent.record).toBeUndefined();
         const dirty = fakeRun(s, { env: { os: "win32", status_porcelain_empty: false } });
         const dirtyOut = build(t, s, { environments: [linux.environment, dirty.environment] });
         t.expect(dirtyOut.record?.verdict).not.toBe("success");
+        const repeated = build(t, s, { environments: [linux.environment, linux.environment] });
+        t.expect(repeated.record.verdict).toBe("partial");
       });
     },
   );
 
-  redWithPreparationPair(
+  greenOracle(
     "CANDIDATE-U-RTREEHASH-043: the record has the L6 section 8 shape, canonical bytes, and a matching result_sha256",
     (t) => {
       withScenario((s) => {
@@ -152,6 +183,21 @@ describe("restructure tree hash: claim scope and record (Red)", () => {
         t.expect(str(out.text).endsWith("\n")).toBe(true);
         t.expect(str(out.text).endsWith("\n\n")).toBe(false);
         t.expect(str(out.text)).not.toContain("\r");
+        const linux = fakeRun(s);
+        const sameOsDifferentToolchain = fakeRun(s, {
+          env: { git: "2.46.0", node: "24.0.0", autocrlf: "input" },
+        });
+        const forward = build(t, s, {
+          environments: [linux.environment, sameOsDifferentToolchain.environment],
+        });
+        const reverse = build(t, s, {
+          environments: [sameOsDifferentToolchain.environment, linux.environment],
+        });
+        t.expect(forward.text).toBe(reverse.text);
+        const malformed = build(t, s, {
+          result: { ...linux.result, inputs: { ...linux.result.inputs, move_table: null } },
+        });
+        t.expect(malformed.exit).toBe(2);
       });
     },
   );
