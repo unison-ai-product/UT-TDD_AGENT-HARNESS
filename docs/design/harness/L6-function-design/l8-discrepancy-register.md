@@ -44,7 +44,7 @@ discrepancies:               # 0 件でもよい (その場合 gate は通る)
     triager_family: codex    # 振り分けを判定した family。pending のときは省略可
 ```
 
-- `disposition` の正規の値は `pending` / `fix_implementation` / `backfill_design` / `escalate_design_decision` の 4 値の閉じた enum の**単一の文字列**で、`pending` は「未振り分け」を表す。ただし「複数の行き先を示す値」(enum の値を 2 つ以上、配列で並べたもの、またはカンマ区切りで並べた文字列。各要素は enum の値で、前後の空白は無視する) は schema の不正ではなく、`dr.multiple_destinations` で検出する検査の対象である。要素に enum 外の値が混ざる (`ignore,backfill_design` など)、空要素がある、配列・文字列以外の型である値は `dr.schema_invalid` とする。
+- `disposition` の正規の値は `pending` / `fix_implementation` / `backfill_design` / `escalate_design_decision` の 4 値の閉じた enum の**単一の文字列**で、`pending` は「未振り分け」を表す。ただし「複数の行き先を示す値」(enum の値を 2 つ以上、配列で並べたもの、または区切り (カンマ・空白・縦棒 `|`、実装は `[\s,|]+`) で並べた文字列。各要素は enum の値で、`pending` は要素に使えない) は schema の不正ではなく、`dr.multiple_destinations` で検出する検査の対象である。要素に enum 外の値が混ざる (`ignore,backfill_design` など)、空要素がある、配列・文字列以外の型である値は `dr.schema_invalid` とする。
 - `author_family` / `triager_family` は `claude` / `codex` の閉じた enum。
 - 未知の key は `dr.schema_invalid` で拒否する (他の正本の複製を防ぐ)。
 
