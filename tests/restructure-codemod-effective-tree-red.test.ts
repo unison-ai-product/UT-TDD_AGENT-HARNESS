@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { readFileSync, rmSync } from "node:fs";
+import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { writeRepoFile } from "./support/design-protection-restructure-fixture.ts";
@@ -82,8 +82,9 @@ describe("issue #2344 effective-tree codemod Red oracles", () => {
 
       const attempted = runCodemod(fixture, attemptedReport, ["--effective-tree", "b".repeat(40)]);
       expect(attempted.status).toBe(2);
-      expect(readFileSync(attemptedReport, "utf8")).toMatch(/unknown argument: --effective-tree/);
       expect(attempted.stdout.trim()).toBe("");
+      expect(attempted.stderr.trim()).toBe("restructure-codemod: --report-file is required");
+      expect(existsSync(attemptedReport)).toBe(false);
       expect(git(fixture.root, "rev-parse", "HEAD")).toBe(headBefore);
     } finally {
       removeTestTree(fixture.root);
@@ -96,6 +97,7 @@ describe("issue #2344 effective-tree codemod Red oracles", () => {
     const envReport = `${fixture.root}/env-report.json`;
     const aliasReport = `${fixture.root}/alias-report.json`;
     try {
+      const headBefore = git(fixture.root, "rev-parse", "HEAD");
       const baseline = runCodemod(fixture, baselineReport);
       expect(baseline.status).toBe(0);
       const envRun = runCodemod(fixture, envReport, [], {
@@ -109,8 +111,10 @@ describe("issue #2344 effective-tree codemod Red oracles", () => {
 
       const alias = runCodemod(fixture, aliasReport, ["--tree", "b".repeat(40)]);
       expect(alias.status).toBe(2);
-      expect(readFileSync(aliasReport, "utf8")).toMatch(/unknown argument: --tree/);
       expect(alias.stdout.trim()).toBe("");
+      expect(alias.stderr.trim()).toBe("restructure-codemod: --report-file is required");
+      expect(existsSync(aliasReport)).toBe(false);
+      expect(git(fixture.root, "rev-parse", "HEAD")).toBe(headBefore);
     } finally {
       rmSync(baselineReport, { force: true });
       rmSync(envReport, { force: true });
