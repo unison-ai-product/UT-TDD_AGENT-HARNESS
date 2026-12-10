@@ -218,6 +218,7 @@ function gate(head = HEAD) {
     pr: PR,
     now: () => "2026-11-11T02:00:00.000Z",
     ports: {
+      readAdmission: () => ({ author: "alice", admitter: "bob" }),
       getPullRequest: () => ({
         pr: PR,
         headSha: head,

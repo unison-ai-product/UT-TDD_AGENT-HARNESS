@@ -34,6 +34,7 @@ import {
   reviewIdentityDigest,
   reviewVerdictPath,
 } from "../src/feedback/review-verdict-custody.ts";
+import { ports } from "./support/review-merge-gate-fixture.ts";
 
 const head = "a".repeat(40);
 
@@ -750,17 +751,16 @@ function measureMerge(root: string, head: string) {
     repoRoot: root,
     pr: 914,
     now: () => "2026-10-09T01:02:00.000Z",
-    ports: {
-      getPullRequest: () => ({
+    ports: ports({
+      getFacts: () => ({
         pr: 914,
         headSha: head,
         evaluatedHeadSha: head,
         state: "OPEN",
         checksGreen: true,
       }),
-      mergePullRequest: () => void mutations++,
-      checkBaselineConflict: () => null,
-    },
+      merge: () => void mutations++,
+    }),
   });
   return { result, mutations };
 }

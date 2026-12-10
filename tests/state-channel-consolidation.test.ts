@@ -44,6 +44,7 @@ import { defaultHarnessDbPath, openReadOnlyHarnessDb } from "../src/state-db/ind
 import { heavyAfterAll, heavyBeforeAll } from "./support/hook-bounds.ts";
 import { denyDirectoryRead, restoreDirectoryRead } from "./support/permission-denied-fixture.ts";
 import { ensureTrackedProjectIdentity } from "./support/project-identity-fixture.ts";
+import { ports } from "./support/review-merge-gate-fixture.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
 const repoRoot = process.cwd();
@@ -586,17 +587,16 @@ describe("Issue #1062: review custody no longer depends on memory", () => {
       repoRoot: root,
       pr: 283,
       now: () => "2026-10-16T00:02:00.000Z",
-      ports: {
-        getPullRequest: () => ({
+      ports: ports({
+        getFacts: () => ({
           pr: 283,
           headSha: head,
           evaluatedHeadSha: head,
           state: "OPEN",
           checksGreen: true,
         }),
-        mergePullRequest: () => undefined,
-        checkBaselineConflict: () => null,
-      },
+        merge: () => undefined,
+      }),
     });
     expect(mergeResult.ok).toBe(true);
     expect(mergeResult.decision).toBe("merge");

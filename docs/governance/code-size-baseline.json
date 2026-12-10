@@ -76,7 +76,7 @@
   "tests/github-ci-policy.test.ts": { "lines": 1562, "functionExcess": null },
   "tests/l6-completion.test.ts": { "lines": 518, "functionExcess": null },
   "tests/l6-fr-coverage.test.ts": { "lines": 611, "functionExcess": null },
-  "tests/live-review-projection.test.ts": { "lines": 601, "functionExcess": null },
+  "tests/live-review-projection.test.ts": { "lines": 596, "functionExcess": null },
   "tests/memory-clean-cut-non-read.test.ts": { "lines": 503, "functionExcess": null },
   "tests/memory-episode-retirement-archive.test.ts": { "lines": 650, "functionExcess": null },
   "tests/memory-service.test.ts": { "lines": 738, "functionExcess": null },

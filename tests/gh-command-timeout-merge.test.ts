@@ -219,6 +219,7 @@ describe("gh command timeout and prompt controls for PR merge ports", () => {
         now: () => now,
         ports: {
           ...createGhPrMergePorts({ execFileSync: exec }),
+          readAdmission: () => ({ author: "alice", admitter: "bob" }),
           checkBaselineConflict: () => null,
         },
       });
@@ -301,7 +302,11 @@ function runReconciliationCase({
       repoRoot: root,
       pr: 465,
       now: () => now,
-      ports: { ...createGhPrMergePorts({ execFileSync: exec }), checkBaselineConflict: () => null },
+      ports: {
+        ...createGhPrMergePorts({ execFileSync: exec }),
+        readAdmission: () => ({ author: "alice", admitter: "bob" }),
+        checkBaselineConflict: () => null,
+      },
     });
     const receipts = result.receiptPath
       ? readFileSync(result.receiptPath, "utf8")

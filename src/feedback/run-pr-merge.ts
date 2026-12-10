@@ -92,7 +92,7 @@ export function runPrMerge(input: {
   try {
     identity = input.ports.readAdmission?.(input.pr) ?? identity;
   } catch {
-    // 取得できない場合は "unknown" で記録する。merge は止めない (1 人運用を壊さない)。
+    // 取得できない場合は identity が null のまま残り、checkSelfAdmissionMark が merge 前に deny する (fail-closed)。
   }
   const admission = deriveAdmissionMark(identity);
   const markDenied = checkSelfAdmissionMark(identity, admission);

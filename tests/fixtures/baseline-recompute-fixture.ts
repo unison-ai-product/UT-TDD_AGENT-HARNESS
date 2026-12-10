@@ -677,6 +677,7 @@ export function runMerge(
   seedPassReview(fixture.work, fixture.headSha);
   let mergeCount = 0;
   const ports: GhPrMergePorts = {
+    readAdmission: () => ({ author: "alice", admitter: "bob" }),
     getPullRequest: () => ({
       pr: 1559,
       headSha: fixture.headSha,
