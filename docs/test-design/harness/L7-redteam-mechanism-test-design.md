@@ -14,11 +14,11 @@ issue: 2482
 
 ## 1. 位置付け
 
-対になる設計文書は `docs/design/harness/L6-function-design/redteam-mechanism.md` (§3 対応表の検査、§4 攻撃の記録、§5 リリースの gate、§6 PR の再実行、§7 L7 の欄)。oracle は `CANDIDATE-U-REDTEAM-001`〜`020`。citing test が `main` に入った後の docs PR で正式 ID `U-REDTEAM-*` へ昇格し、番号は変えない。fixture は、無害で明らかに合成の値だけを使う (実在の攻撃手順・認証情報・脆弱性の悪用コードを置かない)。
+対になる設計文書は `docs/design/harness/L6-function-design/redteam-mechanism.md` (§3 対応表の検査、§4 攻撃の記録、§5 リリースの gate、§6 PR の再実行、§7 L7 の欄、§11 実経路への接続)。oracle は `CANDIDATE-U-REDTEAM-001`〜`022`。citing test が `main` に入った後の docs PR で正式 ID `U-REDTEAM-*` へ昇格し、番号は変えない。fixture は、無害で明らかに合成の値だけを使う (実在の攻撃手順・認証情報・脆弱性の悪用コードを置かない)。
 
 ## 2. fixture の共通の約束
 
-- 脅威 `T1`・`T2`、シナリオ `S1` (T1、面 `guard`)、`S2` (T2、面 `hook`)、`S3` (面 `review_custody`)、`S4` (`merge_gate`)、`S5` (`prompt_injection`)、`S6` (`supply_chain`)。`S3`〜`S6` の `threatIds` は `T1` か `T2`。各シナリオの `regressionTest` は `tests/x-<id>.test.ts` で、`testPaths` は全部を含む。
+- 脅威 `T1`・`T2`、シナリオ `S1` (T1、面 `guard`)、`S2` (T2、面 `hook`)、`S3` (面 `review_custody`)、`S4` (`merge_gate`)、`S5` (`prompt_injection`)、`S6` (`supply_chain`)、`S7` (`guard`、T2)。`trustedBaseline` は基準の fixture の脅威とシナリオ (`S1`〜`S7`) の `{ id, regressionTest }`。`S3`〜`S6` の `threatIds` は `T1` か `T2`。各シナリオの `regressionTest` は `tests/x-<id>.test.ts` で、`testPaths` は全部を含む。
 - 記録 R0 = `{ scenarioId: "S1", targetRevision: "a" * 40, outcome: "blocked", blockingMechanismRef: "src/m.ts", attackerFamily: "claude", authorFamily: "codex", targetKind: "harness_self", note: "synthetic" }`。
 - すべて純粋関数で、file・時刻・環境変数に触れない。入力は deep freeze して渡し、変更されないことも見る。
 
@@ -26,10 +26,10 @@ issue: 2482
 
 | Oracle ID | 刺激 | 期待結果 (観測可能) |
 |---|---|---|
-| CANDIDATE-U-REDTEAM-001 | 基準の fixture (T1・T2 とシナリオ S1〜S6) で `lintThreatScenarioMap` を呼ぶ | `ok: true`、`findings` は空 |
+| CANDIDATE-U-REDTEAM-001 | 基準の fixture (T1・T2 とシナリオ S1〜S7、`trustedBaseline` つき) で `lintThreatScenarioMap` を呼ぶ | `ok: true`、`findings` は空 |
 | CANDIDATE-U-REDTEAM-002 | 脅威 `T3` を足し、どのシナリオも指さない | `threat_without_scenario` が subject `T3` で 1 件 (AC-092 (a)) |
 | CANDIDATE-U-REDTEAM-003 | シナリオ `S5` を消す (面 `prompt_injection` が 0 件) | `surface_uncovered` が subject `prompt_injection` で 1 件 (AC-092 (b))。他の面は出ない |
-| CANDIDATE-U-REDTEAM-004 | `S1` の `regressionTest` を `testPaths` から外す。別の呼び出しで、`baselineRegressionTests` に `tests/old.test.ts` を入れ、どのシナリオも使わない | 前者は `regression_test_missing` (subject `S1`)、後者は `regression_test_removed` (subject `tests/old.test.ts`) (AC-092 (f))。後者は `baselineRegressionTests` を省略すると出ない |
+| CANDIDATE-U-REDTEAM-004 | `S1` の `regressionTest` を `testPaths` から外す。別の呼び出しで、baseline の `S1` の `regressionTest` と異なる path を現在の `S1` に持たせる | 前者は `regression_test_missing` (subject `S1`)、後者は `regression_test_removed` (subject `S1`、detail は baseline の path) (AC-092 (f)) |
 | CANDIDATE-U-REDTEAM-005 | `S2` の `threatIds` に存在しない `T9` を足す。`findings` の並びも見る | `scenario_unknown_threat` (subject `S2`)。複数 finding のとき rule・subject の昇順で、入力の順序を入れ替えても結果が deep equal |
 | CANDIDATE-U-REDTEAM-006 | `attackRecordAdmissionDenial` を (claude, claude)、(codex, codex)、(claude, codex) で呼ぶ。いずれも `targetKind = harness_self` | 前 2 つは `same_family_attacker_denied`、最後は `undefined` (AC-093。`reviewerAdmissionDenial` の同族の判定と同じ向き) |
 | CANDIDATE-U-REDTEAM-007 | `authorFamily` を `gemini`、`attackerFamily` を空文字にして呼ぶ | `invalid_family`。例外を投げない |
@@ -39,10 +39,12 @@ issue: 2482
 | CANDIDATE-U-REDTEAM-011 | R0 の `scenarioId` を `S99` にする。別に、`S1` が `threatDerivedScenarioIds` に入らない ctx で呼ぶ | 前者は `record_unknown_scenario`、後者は `record_not_threat_derived` (AC-094 (d))。前者では後者は出ない |
 | CANDIDATE-U-REDTEAM-012 | R0 の `attackerFamily` を `codex` (著者と同族) にする | `record_admission_denied`、`detail = same_family_attacker_denied` (AC-093) |
 | CANDIDATE-U-REDTEAM-013 | `evaluateRedTeamReleaseGate`。全シナリオの最新記録が `blocked`、resolutions なし、`highImpactProduct = false` | `ok: true`、`reasons` は空 |
-| CANDIDATE-U-REDTEAM-014 | `S1` の最新記録を `succeeded` にし、resolutions なし | `ok: false`、`unresolved_success` (subject `S1`) (AC-092 (c))。同じ revision に `blocked` と `succeeded` があるときも `succeeded` を最新とする。revision の新しい `blocked` があれば最新はそちら (resolutions なしでも `ok: true`) |
-| CANDIDATE-U-REDTEAM-015 | `S1` が `succeeded` で、resolution の (i) `mechanismRef` が空、(ii) `regressionTest` が空、(iii) `regressionTest` が `testPaths` に無い、(iv) 両方が有効 | (i)〜(iii) は `resolution_without_mechanism` (subject `S1`) で `ok: false` (AC-092 (d))。(iv) は `ok: true` |
+| CANDIDATE-U-REDTEAM-014 | `S1` の `succeeded` の記録 (revision `a`×40) を 1 件入れ、resolutions なし。続けて (i) 同じシナリオに別の revision `b`×40 の `blocked` を足す。(ii) 記録の入力順を入れ替える。(iii) 辞書順と履歴順が逆になる revision の組 (`b`×40 が古く `a`×40 が新しい) で `succeeded` と `blocked` を入れ替える。(iv) 同じシナリオが別の revision で再び `succeeded` し、resolution は先の revision の分だけ | いずれも `ok: false`、`unresolved_success` (subject `S1@<revision>`) (AC-092 (c)(d))。(i) 後続の `blocked` は成功を解決しない。(ii)(iii) は結果が deep equal (記録の新しさに依らない)。(iv) は後の revision の分だけが `unresolved_success` |
+| CANDIDATE-U-REDTEAM-015 | `S1` が `succeeded` (revision `a`×40) で、resolution (`successRevision` = `a`×40) の (i) `mechanismRef` が空、(ii) `regressionTest` が空、(iii) `regressionTest` が `testPaths` に無い、(iv) 両方が有効、(v) `successRevision` が別の revision。型が崩れた記録 (`scenarioId` が数値) も入れる | (i)〜(iii) は `resolution_without_mechanism` (subject `S1@<revision>`) で `ok: false`。(iv) は `ok: true`。(v) は `unresolved_success`。崩れた記録は `record_invalid` で、例外を投げない (AC-092 (d)) |
 | CANDIDATE-U-REDTEAM-016 | `highImpactProduct = true`。(i) 受理できる記録が 0 件。(ii) 記録が 1 件以上 (すべて `blocked`)。(iii) `highImpactProduct = false` で記録 0 件 | (i) `attack_verification_missing` で `ok: false` (AC-094 (a))。(ii)(iii) は `ok: true` |
-| CANDIDATE-U-REDTEAM-017 | `prRerunDenial`。`changedPaths` に `S4` の `defenseRef` (merge gate の file) を含み、`rerunScenarioIds` が空。別に、`merge_gate` の面の全シナリオを再実行したとき。別に、無関係な path だけの変更 | 前者は `ok: false`、`scenario_rerun_missing` で `missing` に `S4` (AC-092 (e))。後者 2 つは `ok: true`。dir の下の path (`defenseRef` を含む dir) も同じ判定 |
+| CANDIDATE-U-REDTEAM-017 | `prRerunDenial`。`surfacePaths` を入れ、(i) `changedPaths` に `S4` の `defenseRef` を含み、`rerunScenarioIds` が空。(ii) `changedPaths` が `.claude/hooks/work-guard.ts` だけ (hook の面の `surfacePaths` にあり、どのシナリオの `defenseRef` でもない)。(iii) `changedPaths` が `src/feedback/review-verdict-custody.ts` だけ (review custody の面)。(iv) `merge_gate` の面の全シナリオを再実行した。(v) 無関係な path だけ。(vi) `surfacePaths` の `guard` が空 | (i)〜(iii) は `ok: false`、`scenario_rerun_missing` で `missing` に該当の面の全シナリオ (AC-092 (e))。(iv)(v) は `ok: true`。(vi) は `surface_paths_missing` (subject `guard`)。dir の下の path も同じ判定 |
 | CANDIDATE-U-REDTEAM-018 | `lintAttackVerificationSection`。(i) DAST・fuzz・ペネトレーションテストの 3 つを見出しまたは表の行に持つ本文。(ii) fuzz を欠く本文。(iii) 空文字 | (i) `ok: true`。(ii) `missing` に `fuzz` (AC-094 (c))。(iii) 3 つ全部が `missing`。語の照合は大文字と小文字を区別しない |
 | CANDIDATE-U-REDTEAM-019 | 実 repo の `docs/templates/vmodel/L7-unit-test-design.md` を `lintAttackVerificationSection` に渡す。実の登録簿 (`src/redteam/threat-scenario-registry.ts`) を `lintThreatScenarioMap` に渡す (`testPaths` は実 repo の tests の一覧) | template は `ok: true`。実の登録簿は `ok: true` で、6 つの攻撃面すべてにシナリオがある (実 repo の不変条件。脅威・シナリオを減らす変更を止める) |
 | CANDIDATE-U-REDTEAM-020 | `tests/redteam-scenarios.test.ts`。登録簿の各シナリオに対応する合成の攻撃入力を、既存の防御関数に渡す。例: 許可されない subagent の型 (guard・hook)、同族の reviewer (review custody)、head を差し替えた PR の事実 (merge gate)、列挙の外の `outcome` を含む記録 (prompt injection)、版を固定しない依存の宣言 (supply chain) | すべて拒否される (CI で常時実行)。シナリオの 1 つを消すか、防御関数を緩めると test が落ちる。シナリオ ID と test の対応は登録簿の `regressionTest` と一致する |
+| CANDIDATE-U-REDTEAM-021 | `lintThreatScenarioMap`。(i) `trustedBaseline` を省略する。(ii) 同じ面 (`guard`) に `S1` と `S7` がある状態から、`S7` とその回帰 test の path を `scenarios` と `testPaths` の両方から消す (`surface_uncovered` は出ない)。(iii) baseline の脅威 `T2` を `threats` から消す | (i) `baseline_missing` で `ok: false`。(ii) `scenario_removed` (subject `S7`) で `ok: false` (AC-092 (f)。現在の登録簿だけを見る旧検査では通っていた)。(iii) `threat_removed` (subject `T2`) |
+| CANDIDATE-U-REDTEAM-022 | `evaluateRedTeamRepoGate` を fake の `git` port で呼ぶ。(i) base に登録簿があり baseline が無い。(ii) base に登録簿も baseline も無い (導入 PR) で作業 tree の baseline を使う。(iii) 記録の JSON が壊れている。(iv) `resolutions` が無い `succeeded` の記録。(v) 変更が `.claude/hooks/work-guard.ts` で記録が無い。(vi) 記録の commit R の後に防御の面が変わっている。(vii) `git` port が例外を投げる | (i) `baseline_missing`。(ii) finding なし。(iii) `record_file_invalid` (file 名が subject)。(iv) `unresolved_success`。(v) `scenario_rerun_missing`。(vi) 再実行とみなさず `scenario_rerun_missing`。(vii) `repo_gate_unavailable` で、例外を投げない。いずれも `github guard` の失敗になる (AC-092 (c)(d)(e)、AC-094 (a)) |

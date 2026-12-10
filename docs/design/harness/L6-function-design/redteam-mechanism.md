@@ -11,7 +11,7 @@ created: 2026-12-10
 issue: 2482
 ---
 
-> **L6 contract marker**: `lintThreatScenarioMap(input)`、`attackRecordAdmissionDenial(input)`、`lintAttackRecord(record, ctx)`、`evaluateRedTeamReleaseGate(input)`、`prRerunDenial(input)`、`lintAttackVerificationSection(text)` は unit-test-granularity contract である。置き場は `src/redteam/` (純粋関数。file・`process`・時刻に触れない)。脅威と攻撃シナリオの登録簿は `src/redteam/threat-scenario-registry.ts`、シナリオの回帰 test は `tests/redteam-scenarios.test.ts`。oracle は `docs/test-design/harness/L7-redteam-mechanism-test-design.md` の `CANDIDATE-U-REDTEAM-001`〜`020` が固定する。
+> **L6 contract marker**: `lintThreatScenarioMap(input)`、`attackRecordAdmissionDenial(input)`、`lintAttackRecord(record, ctx)`、`evaluateRedTeamReleaseGate(input)`、`prRerunDenial(input)`、`lintAttackVerificationSection(text)`、`evaluateRedTeamRepoGate(input)` は unit-test-granularity contract である。置き場は `src/redteam/` (判定は純粋関数。file・`process`・時刻に触れない。repo の実体を読む接続は §11 の port 越しに限る)。脅威と攻撃シナリオの登録簿は `src/redteam/threat-scenario-registry.ts`、シナリオの回帰 test は `tests/redteam-scenarios.test.ts`。oracle は `docs/test-design/harness/L7-redteam-mechanism-test-design.md` の `CANDIDATE-U-REDTEAM-001`〜`022` が固定する。
 
 # レッドチームの仕組み — 関数設計 (issue #2482、親 tracker #2470、UTV4-AC-092 / 093 / 094)
 
@@ -45,7 +45,7 @@ UTV4-FR-077 (ハーネス自身のレッドチーム) と UTV4-FR-078 (製品の
 
 ## 3. 脅威とシナリオの対応表の検査 (`lintThreatScenarioMap`、AC-092 (a)(b)(f))
 
-入力: `threats` (`{ id }` の列)、`scenarios` (§2 の形の列)、`testPaths` (実在する回帰 test の path の集合)、`baselineRegressionTests` (前の revision が持っていた回帰 test の path の集合。省略可)。出力: `{ ok, findings }`。`findings` は `{ rule, subject }` の列で、rule・subject の昇順に並べる。
+入力: `threats` (`{ id }` の列)、`scenarios` (§2 の形の列)、`testPaths` (実在する回帰 test の path の集合)、`trustedBaseline` (**必須**。信頼できる revision が持っていた `{ threatIds, scenarios: [{ id, regressionTest }] }`。呼び出し側は検査対象の変更の外にある revision (PR の base) から取る)。省略・型の不一致は fail-close で `baseline_missing` を返し、他の検査は続ける。出力: `{ ok, findings }`。`findings` は `{ rule, subject }` の列で、rule・subject の昇順に並べる。
 
 | rule | 条件 |
 | --- | --- |
@@ -53,7 +53,10 @@ UTV4-FR-077 (ハーネス自身のレッドチーム) と UTV4-FR-078 (製品の
 | `scenario_unknown_threat` | シナリオが存在しない脅威 ID を指す |
 | `surface_uncovered` | 6 つの攻撃面のうち、シナリオが 1 件も無い面がある (b) |
 | `regression_test_missing` | シナリオの `regressionTest` が `testPaths` に無い (f) |
-| `regression_test_removed` | `baselineRegressionTests` にあった path が、現在のどのシナリオにも使われていない (f) |
+| `baseline_missing` | `trustedBaseline` が無い、または形が不正 (fail-close) |
+| `threat_removed` | baseline の脅威 ID が、現在の脅威に無い (a) |
+| `scenario_removed` | baseline のシナリオ ID が、現在のシナリオに無い。同じ面に別のシナリオが残っていても止める (f) |
+| `regression_test_removed` | baseline のシナリオと同じ ID のシナリオの `regressionTest` が、baseline と異なる (f)。detail に baseline の path |
 
 ## 4. 攻撃の記録の受理 (`attackRecordAdmissionDenial`、`lintAttackRecord`、AC-093 / AC-094 (b)(d)(e))
 
@@ -70,17 +73,22 @@ UTV4-FR-077 (ハーネス自身のレッドチーム) と UTV4-FR-078 (製品の
 
 ## 5. リリースの gate (`evaluateRedTeamReleaseGate`、AC-092 (c)(d) / AC-094 (a))
 
-入力: `scenarios`、`records` (lint を通った記録)、`resolutions` (`{ scenarioId, mechanismRef, regressionTest }` の列)、`highImpactProduct` (boolean)、`testPaths`。出力: `{ ok, reasons }`。
+入力: `scenarios`、`records` (lint を通った記録。`scenarioId`・`targetRevision`・`outcome` を持つ)、`resolutions` (`{ scenarioId, successRevision, mechanismRef, regressionTest }` の列)、`highImpactProduct` (boolean)、`testPaths`。出力: `{ ok, reasons }`。
 
-- `unresolved_success`: シナリオごとに revision の新しい記録を最新とし (同じ revision の記録は成功を優先する)、最新が `succeeded` で、有効な resolution が無い (c)。
-- `resolution_without_mechanism`: resolution の `mechanismRef` または `regressionTest` が空、または `regressionTest` が `testPaths` に無い (d)。
+記録の「新しさ」は使わない。40 桁の revision の辞書順は履歴の順と無関係で、判定に必要な祖先関係を純粋関数は持たないからである。代わりに、**`succeeded` の記録 1 件ごと**に、同じ `scenarioId` と `successRevision = targetRevision` を持つ有効な resolution を要求する。後から `blocked` の記録を足しても成功は解決済みにならず、記録の入力順にも結果が依らない。同じシナリオが別の revision で再び成功したときは、その revision の resolution が新たに要る。
+
+- `unresolved_success`: `succeeded` の記録に、(`scenarioId`, `successRevision`) が一致する resolution が無い (c)。subject は `<scenarioId>@<targetRevision>`。
+- `resolution_without_mechanism`: 一致する resolution の `mechanismRef` または `regressionTest` が空、または `regressionTest` が `testPaths` に無い (d)。subject は同じ。
 - `attack_verification_missing`: `highImpactProduct` が真で、受理できる記録が 1 件も無い (AC-094 (a))。
+- `record_invalid`: `scenarioId` が `scenarios` に無い、または `scenarioId`・`targetRevision`・`outcome` の型が不正な記録 (fail-close。例外を投げない)。
 
 `ok` は `reasons` が空のときだけ真。
 
 ## 6. PR でのシナリオの再実行 (`prRerunDenial`、AC-092 (e))
 
-入力: `changedPaths`、`rerunScenarioIds`、`scenarios`。変更 path が、guard・hook・review custody・merge gate の面を持つシナリオの `defenseRef` と同じ file、またはその file を含む dir の下にあれば、その面の全シナリオを再実行したことを要求する。再実行の ID に欠けがあれば `scenario_rerun_missing` を、欠けたシナリオ ID とともに返す。面を触らない変更では何も要求しない。
+入力: `changedPaths`、`rerunScenarioIds`、`scenarios`、`surfacePaths` (面ごとの path の一覧。**必須**)。`surfacePaths` の各要素は、`/` で終われば dir (その下のすべて)、それ以外は file の完全一致とする。面の防御は 1 つの file に収まらないので、シナリオの `defenseRef` だけでは変更範囲を覆えない。guard・hook・review custody・merge gate の面の `surfacePaths` が空・欠落なら `surface_paths_missing` (面名が subject) を返す (fail-close)。
+
+変更 path が、ある面の `surfacePaths` の要素、またはその面のシナリオの `defenseRef` に当たれば、その面の全シナリオを再実行したことを要求する。再実行の ID に欠けがあれば `scenario_rerun_missing` を、欠けたシナリオ ID とともに返す。面を触らない変更では何も要求しない。登録簿は面ごとの `surfacePaths` を `src/redteam/threat-scenario-registry.ts` に持つ。`.claude/hooks/work-guard.ts` や `src/feedback/review-verdict-custody.ts` のように defenseRef に挙がらない file も、面の `surfacePaths` に入れて覆う。
 
 ## 7. L7 の検証工程の欄 (`lintAttackVerificationSection`、AC-094 (c))
 
@@ -88,12 +96,13 @@ UTV4-FR-077 (ハーネス自身のレッドチーム) と UTV4-FR-078 (製品の
 
 ## 8. 公開関数・入力・結果
 
-- `lintThreatScenarioMap(input) => { ok, findings }` (§3。oracle `CANDIDATE-U-REDTEAM-001`〜`005`)
+- `lintThreatScenarioMap(input) => { ok, findings }` (§3。oracle `CANDIDATE-U-REDTEAM-001`〜`005`、`021`)
 - `attackRecordAdmissionDenial(input) => string | undefined` (§4。oracle `CANDIDATE-U-REDTEAM-006`〜`008`)
 - `lintAttackRecord(record, ctx) => { ok, findings }` (§4。oracle `CANDIDATE-U-REDTEAM-009`〜`012`)
 - `evaluateRedTeamReleaseGate(input) => { ok, reasons }` (§5。oracle `CANDIDATE-U-REDTEAM-013`〜`016`)
-- `prRerunDenial(input) => { ok, missing }` (§6。oracle `CANDIDATE-U-REDTEAM-017`)
+- `prRerunDenial(input) => { ok, missing, findings }` (§6。oracle `CANDIDATE-U-REDTEAM-017`)
 - `lintAttackVerificationSection(text) => { ok, missing }` (§7。oracle `CANDIDATE-U-REDTEAM-018`〜`019`)
+- `evaluateRedTeamRepoGate(input) => { ok, findings }` (§11。oracle `CANDIDATE-U-REDTEAM-021`〜`022`)
 
 契約 (pre / post / invariant): pre = 入力は型どおり (型が崩れた入力は fail-close の理由つき拒否で受ける)。post = 同じ入力から同じ結果で、入力を変更しない。invariant = file・環境変数・時刻に触れない。CI での常時実行は `CANDIDATE-U-REDTEAM-020`。
 
@@ -103,4 +112,14 @@ UTV4-FR-077 (ハーネス自身のレッドチーム) と UTV4-FR-078 (製品の
 
 ## 10. 段階と未決
 
-段階 1 (本書): 契約の凍結。段階 2: `src/redteam/` と回帰 test。段階 3: 製品側への配布 (consumer の Issue)。未決: 記録の保管の場所 (本書は検査までを定め、保管は既存の `.ut-tdd/audit/` の運用に従う)。
+段階 1 (本書): 契約の凍結。段階 2: `src/redteam/` と回帰 test。段階 3: 製品側への配布 (consumer の Issue)。記録の保管の場所は §11 のとおり `.ut-tdd/audit/redteam/` に置く。未決は無い。
+
+## 11. 実際の merge 経路への接続 (`evaluateRedTeamRepoGate`、AC-092 (c)(d)(e) / AC-094 (a))
+
+§3〜§6 の判定は、実際の PR の経路から呼ばれなければ gate にならない。`evaluateRedTeamRepoGate({ git, baseRef, records, resolutions, baseline })` は、repo の実体の読み取りを `git` port (`diffNames(from, to)`・`resolveCommit(ref)`・`pathExists(path)`) に閉じ込め、§3〜§6 の純粋関数を順に呼んで `findings` を合算する。`ut-tdd github guard` (CI の harness-check が全 PR で実行する) の結果へ合算し、1 件でも finding があれば guard を失敗させる。
+
+- 登録簿と baseline の検査 (§3): `trustedBaseline` は PR の **base 側** の `docs/governance/redteam-baseline.json` を `git show` で読む。base にこの file も登録簿も無い (本機構の導入 PR) ときだけ、作業 tree の file を使う。base に登録簿があって baseline が無い、または読めないときは `baseline_missing`。
+- 記録の検査 (§4・§5): 記録は `.ut-tdd/audit/redteam/records/*.json`、resolution は `.ut-tdd/audit/redteam/resolutions.json`。読めない・JSON として不正・型が崩れた file は `record_file_invalid` (file 名が subject) とし、握りつぶさない。`highImpactProduct` は本 repo では偽。
+- PR の再実行の検査 (§6): `changedPaths` は `diffNames(base, HEAD)`。あるシナリオを「再実行済み」とするのは、そのシナリオの受理できる記録が、解決できる commit R を `targetRevision` に持ち、かつ `diffNames(R, HEAD)` が `.ut-tdd/audit/redteam/` の外でそのシナリオの面の `surfacePaths` に当たらないときだけである (攻撃の後に防御を変えたら再実行にならない)。
+- git の呼び出しが失敗したときは、例外を投げず `repo_gate_unavailable` を返して失敗にする (fail-close)。
+
