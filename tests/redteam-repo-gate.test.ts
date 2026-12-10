@@ -24,6 +24,8 @@ const record = (scenarioId: string, outcome = "blocked", targetRevision = R) =>
 
 interface Fake {
   base?: Record<string, string>;
+  baseDir?: Record<string, string>;
+  baseDirThrows?: boolean;
   working?: Record<string, string>;
   changed?: string[];
   sinceRecord?: string[];
@@ -41,7 +43,17 @@ function port(f: Fake = {}): RepoGatePort {
       return from === R ? (f.sinceRecord ?? []) : (f.changed ?? []);
     },
     commitExists: (ref) => ref === R,
-    showAtRef: (_ref, path) => (f.base ?? { [BASELINE_PATH]: baselineText })[path],
+    showAtRef(_ref, path) {
+      if (path.startsWith(`${RECORDS_DIR}/`)) {
+        return f.baseDir?.[path.slice(RECORDS_DIR.length + 1)];
+      }
+      return (f.base ?? { [BASELINE_PATH]: baselineText })[path];
+    },
+    listAtRef(_ref, path) {
+      if (f.baseDirThrows) throw new Error("git failed");
+      if (path !== RECORDS_DIR || !f.baseDir) return undefined;
+      return Object.keys(f.baseDir);
+    },
     readWorking: (path) => working[path],
     listDir: (path) =>
       path === RECORDS_DIR
@@ -94,5 +106,29 @@ describe("CANDIDATE-U-REDTEAM-022 実経路への接続 (fail-close)", () => {
   });
   it("git の失敗は repo_gate_unavailable で、例外を投げない", () => {
     expect(rules({ throws: true })).toEqual(["repo_gate_unavailable:origin/main"]);
+  });
+  describe("CANDIDATE-U-REDTEAM-023 未解決の成功の削除・改変", () => {
+    const succ = record("RT-S-001", "succeeded");
+    const key = `record_removed:RT-S-001@${R}`;
+    const base = { "a.json": succ };
+    it("記録の file を消すだけでは通れない (旧実装は通った)", () => {
+      expect(rules({ baseDir: base })).toEqual([key]);
+    });
+    it("別の file 名で内容が同じなら通る (成功の解決は別に要る)", () => {
+      const f = { baseDir: base, working: { [`${RECORDS_DIR}/z.json`]: succ } };
+      expect(rules(f)).toEqual([`unresolved_success:RT-S-001@${R}`]);
+    });
+    it("blocked への書き換え・revision の書き換え・解決済みの成功の削除も拒否", () => {
+      const blocked = { [`${RECORDS_DIR}/a.json`]: record("RT-S-001", "blocked") };
+      expect(rules({ baseDir: base, working: blocked })).toEqual([key]);
+      const moved = { [`${RECORDS_DIR}/a.json`]: record("RT-S-001", "succeeded", "b".repeat(40)) };
+      expect(rules({ baseDir: base, working: moved })).toContain(key);
+      expect(rules({ baseDir: base, working: { [RESOLUTIONS_PATH]: "[]" } })).toEqual([key]);
+    });
+    it("base の記録を読めなければ fail-close、base に dir が無ければ finding なし", () => {
+      expect(rules({ baseDirThrows: true })).toEqual(["repo_gate_unavailable:origin/main"]);
+      expect(rules({ baseDir: { "a.json": "{bad" } })).toEqual(["base_record_unreadable:a.json"]);
+      expect(run().ok).toBe(true);
+    });
   });
 });

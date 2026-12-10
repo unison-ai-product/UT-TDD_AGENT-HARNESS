@@ -1,5 +1,5 @@
 // レッドチームの release gate・PR 再実行・L7 の欄の検査 (UTV4-AC-092 / 094、Issue #2482)。
-import type { AttackRecord, Finding, Scenario } from "./contract.ts";
+import type { AttackRecord, Finding, Scenario, SurfacePaths } from "./contract.ts";
 
 export interface Resolution {
   readonly scenarioId: string;
@@ -81,7 +81,6 @@ export function evaluateRedTeamReleaseGate(input: {
 }
 
 export const GATED_SURFACES = ["guard", "hook", "review_custody", "merge_gate"] as const;
-export type SurfacePaths = Readonly<Record<string, readonly string[]>>;
 
 const pathHits = (p: string, entries: readonly string[]): boolean =>
   entries.some((e) => (e.endsWith("/") ? p.startsWith(e) : p === e));

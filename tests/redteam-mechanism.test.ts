@@ -12,7 +12,7 @@ import {
   lintAttackVerificationSection,
   prRerunDenial,
 } from "../src/redteam/release-gate.ts";
-import { SCENARIOS, THREATS } from "../src/redteam/threat-scenario-registry.ts";
+import { SCENARIOS, SURFACE_PATHS, THREATS } from "../src/redteam/threat-scenario-registry.ts";
 
 const sc = (
   id: string,
@@ -38,6 +38,7 @@ const S: Scenario[] = [
 const T = [{ id: "T1" }, { id: "T2" }];
 const paths = (list: Scenario[] = S) => new Set(list.map((s) => s.regressionTest));
 const baseline = {
+  surfacePaths: {} as Record<string, string[]>,
   threatIds: ["T1", "T2"],
   scenarios: S.map((s) => ({ id: s.id, regressionTest: s.regressionTest })),
 };
@@ -137,6 +138,15 @@ describe("CANDIDATE-U-REDTEAM-021 baseline 必須と同時削除", () => {
     const list = S.filter((s) => s.id !== "S7");
     const r = lint({ scenarios: list, testPaths: paths(list) });
     expect(rules(r)).toEqual(["scenario_removed:S7"]);
+  });
+  it("baseline の面の path を消すと surface_path_removed", () => {
+    const withPaths = { ...baseline, surfacePaths: { hook: [".claude/hooks/"] } };
+    const kept = lint({ trustedBaseline: withPaths, surfacePaths: { hook: [".claude/hooks/"] } });
+    expect(kept.ok).toBe(true);
+    const r = lint({ trustedBaseline: withPaths, surfacePaths: { hook: [] } });
+    expect(rules(r)).toEqual(["surface_path_removed:hook:.claude/hooks/"]);
+    const noPaths = { threatIds: ["T1", "T2"], scenarios: baseline.scenarios } as never;
+    expect(lint({ trustedBaseline: noPaths }).ok).toBe(false);
   });
   it("baseline の脅威を消すと threat_removed", () => {
     const r = lint({
@@ -348,7 +358,13 @@ describe("CANDIDATE-U-REDTEAM-019 実 repo の template と登録簿", () => {
       readFileSync("docs/governance/redteam-baseline.json", "utf8"),
     );
     expect(
-      lintThreatScenarioMap({ threats: THREATS, scenarios: SCENARIOS, testPaths, trustedBaseline }),
+      lintThreatScenarioMap({
+        threats: THREATS,
+        scenarios: SCENARIOS,
+        testPaths,
+        trustedBaseline,
+        surfacePaths: SURFACE_PATHS,
+      }),
     ).toEqual({ ok: true, findings: [] });
   });
 });

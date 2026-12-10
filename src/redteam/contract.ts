@@ -49,7 +49,10 @@ function toResult(findings: Finding[]): FindingsResult {
   return { ok: sorted.length === 0, findings: sorted };
 }
 
+export type SurfacePaths = Readonly<Record<string, readonly string[]>>;
+
 export interface TrustedBaseline {
+  readonly surfacePaths: SurfacePaths;
   readonly threatIds: readonly string[];
   readonly scenarios: readonly { readonly id: string; readonly regressionTest: string }[];
 }
@@ -58,12 +61,26 @@ function baselineFindings(
   baseline: unknown,
   threatIds: ReadonlySet<string>,
   scenarios: readonly Scenario[],
+  surfacePaths: SurfacePaths,
 ): Finding[] {
   const b = baseline as Partial<TrustedBaseline> | null | undefined;
-  if (!b || !Array.isArray(b.threatIds) || !Array.isArray(b.scenarios)) {
+  if (
+    !b ||
+    !Array.isArray(b.threatIds) ||
+    !Array.isArray(b.scenarios) ||
+    typeof b.surfacePaths !== "object" ||
+    b.surfacePaths === null
+  ) {
     return [{ rule: "baseline_missing", subject: "trustedBaseline" }];
   }
   const findings: Finding[] = [];
+  for (const [surface, paths] of Object.entries(b.surfacePaths)) {
+    for (const path of Array.isArray(paths) ? paths : []) {
+      if (!surfacePaths[surface]?.includes(path)) {
+        findings.push({ rule: "surface_path_removed", subject: `${surface}:${path}` });
+      }
+    }
+  }
   for (const id of b.threatIds) {
     if (!threatIds.has(id)) findings.push({ rule: "threat_removed", subject: String(id) });
   }
@@ -88,6 +105,7 @@ export function lintThreatScenarioMap(input: {
   scenarios: readonly Scenario[];
   testPaths: ReadonlySet<string>;
   trustedBaseline?: TrustedBaseline;
+  surfacePaths?: SurfacePaths;
 }): FindingsResult {
   const findings: Finding[] = [];
   const threatIds = new Set(input.threats.map((t) => t.id));
@@ -108,7 +126,14 @@ export function lintThreatScenarioMap(input: {
   for (const surface of ATTACK_SURFACES) {
     if (!surfaces.has(surface)) findings.push({ rule: "surface_uncovered", subject: surface });
   }
-  findings.push(...baselineFindings(input.trustedBaseline, threatIds, input.scenarios));
+  findings.push(
+    ...baselineFindings(
+      input.trustedBaseline,
+      threatIds,
+      input.scenarios,
+      input.surfacePaths ?? {},
+    ),
+  );
   return toResult(findings);
 }
 

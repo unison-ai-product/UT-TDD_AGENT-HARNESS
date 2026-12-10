@@ -33,6 +33,13 @@ export function createGitRepoGatePort(cwd: string): RepoGatePort {
       if (!ok(["cat-file", "-e", `${ref}:${path}`])) return undefined;
       return git(["show", `${ref}:${path}`]);
     },
+    listAtRef(ref, path) {
+      git(["rev-parse", "--verify", `${ref}^{commit}`]);
+      if (!ok(["cat-file", "-e", `${ref}:${path}`])) return undefined;
+      return git(["ls-tree", "--name-only", `${ref}:${path}`])
+        .split(/\r?\n/)
+        .filter((l) => l.length > 0);
+    },
     readWorking: (path) =>
       existsSync(join(cwd, path)) ? readFileSync(join(cwd, path), "utf8") : undefined,
     listDir: (path) => (existsSync(join(cwd, path)) ? readdirSync(join(cwd, path)) : []),

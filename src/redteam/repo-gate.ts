@@ -24,6 +24,8 @@ export interface RepoGatePort {
   commitExists(ref: string): boolean;
   /** ref 時点の file の本文。file が無ければ undefined。git の失敗は throw。 */
   showAtRef(ref: string, path: string): string | undefined;
+  /** ref 時点の dir の file 名。dir が無ければ undefined。git の失敗は throw。 */
+  listAtRef(ref: string, path: string): readonly string[] | undefined;
   /** 作業 tree の file の本文。無ければ undefined。 */
   readWorking(path: string): string | undefined;
   /** 作業 tree の dir の file 名。dir が無ければ []。 */
@@ -71,6 +73,33 @@ function loadRecords(
   return { records, resolutions: rawRes as Resolution[] };
 }
 
+const successKey = (r: AttackRecord): string | undefined =>
+  r?.outcome === "succeeded" &&
+  typeof r.scenarioId === "string" &&
+  typeof r.targetRevision === "string"
+    ? `${r.scenarioId}@${r.targetRevision}`
+    : undefined;
+
+/** base にある succeeded の記録が head に残っているかを、内容の組 (scenarioId@targetRevision) で照合する。 */
+function removedSuccesses(
+  git: RepoGatePort,
+  baseRef: string,
+  records: readonly AttackRecord[],
+  findings: Finding[],
+): void {
+  const head = new Set(records.map(successKey));
+  for (const name of [...(git.listAtRef(baseRef, RECORDS_DIR) ?? [])].sort()) {
+    if (!name.endsWith(".json")) continue;
+    const parsed = parseJson(git.showAtRef(baseRef, `${RECORDS_DIR}/${name}`));
+    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+      findings.push({ rule: "base_record_unreadable", subject: name });
+      continue;
+    }
+    const key = successKey(parsed as AttackRecord);
+    if (key && !head.has(key)) findings.push({ rule: "record_removed", subject: key });
+  }
+}
+
 function rerunIds(git: RepoGatePort, records: readonly AttackRecord[], headRef: string): string[] {
   const cache = new Map<string, readonly string[]>();
   const ids = new Set<string>();
@@ -109,9 +138,11 @@ function evaluate(git: RepoGatePort, baseRef: string, headRef: string): Finding[
       scenarios: SCENARIOS,
       testPaths,
       trustedBaseline: loadBaseline(git, baseRef),
+      surfacePaths: SURFACE_PATHS,
     }).findings,
   );
   const { records, resolutions } = loadRecords(git, findings);
+  removedSuccesses(git, baseRef, records, findings);
   const ctx = {
     scenarioIds: new Set(SCENARIOS.map((s) => s.id)),
     threatDerivedScenarioIds: new Set(
