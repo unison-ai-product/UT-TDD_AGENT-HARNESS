@@ -1,7 +1,7 @@
 ---
 layer: L6
 artifact_type: design_doc
-status: draft
+status: confirmed
 sub_doc: function-spec
 artifact_role: topic_change_unit_impact
 pair_artifact: docs/test-design/harness/L7-change-unit-impact-test-design.md
@@ -10,7 +10,7 @@ next_pair_freeze: L7
 issue: 2483
 ---
 
-> 状態: 草案 (2026-12-10、Issue #2483)。対の L7 と組で非著者 family の review を受け、PASS の後に confirmed へ上げる。
+> 状態: confirmed (2026-12-10、Issue #2483)。PR の review PASS を凍結とし、PASS 無しでは merge しない。
 
 > **L6 contract marker**: 本書は UTV4-AC-102 (UTV4-FR-086) の「要件変更を 1 つの単位 (Issue) として扱い、影響一覧を添付し、一覧に未対応が残る間は閉じさせない」仕組みの契約である。対応 oracle は対の L7 の `CANDIDATE-U-CHGUNIT-001`〜`006`。
 

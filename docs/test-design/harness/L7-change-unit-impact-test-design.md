@@ -2,12 +2,12 @@
 layer: L6
 executed_at_layer: L7
 artifact_type: test_design
-status: draft
+status: confirmed
 pair_artifact: docs/design/harness/L6-function-design/change-unit-impact.md
 issue: 2483
 ---
 
-> 状態: 草案 (2026-12-10、Issue #2483)。対の L6 と組で review を受ける。
+> 状態: confirmed (2026-12-10、Issue #2483)。PR の review PASS を凍結とし、PASS 無しでは merge しない。
 
 # 要件変更の単位と閉じる前の検査 テスト設計 (Issue #2483)
 
