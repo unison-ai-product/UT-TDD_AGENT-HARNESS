@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   evaluateWorkGuard,
+  evaluateProviderMemoryWrite,
   evaluateWorkGuardTargets,
   extractEditTargets,
   normalizeRepoRelative,
@@ -250,6 +251,83 @@ describe("work-guard hook marker is one-shot (stale marker は恒久バイパス
       expect(second.status).toBe(2);
     } finally {
       removeTestTree(cwd);
+    }
+  }, 20_000);
+});
+
+// AC-091 (a): provider 標準メモリ (~/.claude/projects/*/memory/, ~/.codex/memories) への書き込みを拒否し、
+// `ut-tdd memory add` へ案内する。テストは temp home を注入し、実 home には一切触れない。
+describe("AC-091 (a): provider standard memory write is denied (UT-TDD memory is the only route)", () => {
+  const home = "/tmp-home/user";
+  const claudeMemory = `${home}/.claude/projects/c--dev-UT-TDD-agent-harness/memory/feedback-x.md`;
+  const codexMemory = `${home}/.codex/memories/lesson.md`;
+
+  it("blocks a Claude auto-memory file and points to ut-tdd memory add", () => {
+    const result = evaluateProviderMemoryWrite({ targetPath: claudeMemory, homeDir: home });
+    expect(result.decision).toBe("block");
+    expect(result.reason).toBe("provider-standard-memory");
+    expect(result.message).toContain("ut-tdd memory add");
+  });
+
+  it("blocks a Codex memories file", () => {
+    const result = evaluateProviderMemoryWrite({ targetPath: codexMemory, homeDir: home });
+    expect(result.decision).toBe("block");
+    expect(result.reason).toBe("provider-standard-memory");
+    expect(result.message).toContain("ut-tdd memory add");
+  });
+
+  it("accepts Windows-style backslash paths for the same provider memory location", () => {
+    const winHome = "C:\\Users\\micro";
+    const result = evaluateProviderMemoryWrite({
+      targetPath: "C:\\Users\\micro\\.claude\\projects\\p1\\memory\\x.md",
+      homeDir: winHome,
+    });
+    expect(result.decision).toBe("block");
+  });
+
+  it("passes a project file under .claude/projects that is not a memory directory", () => {
+    const result = evaluateProviderMemoryWrite({
+      targetPath: `${home}/.claude/projects/p1/settings.json`,
+      homeDir: home,
+    });
+    expect(result.decision).toBe("pass");
+    expect(result.reason).toBe("not-provider-memory");
+  });
+
+  it("passes a repo-authored .ut-tdd/memory file (the sanctioned destination)", () => {
+    const result = evaluateProviderMemoryWrite({
+      targetPath: "C:/dev/UT-TDD-agent-harness/.ut-tdd/memory/project-x.md",
+      homeDir: home,
+    });
+    expect(result.decision).toBe("pass");
+  });
+
+  it("passes a path that only shares a prefix with the provider memory directory", () => {
+    const result = evaluateProviderMemoryWrite({
+      targetPath: `${home}/.codex/memories-archive/x.md`,
+      homeDir: home,
+    });
+    expect(result.decision).toBe("pass");
+  });
+
+  it("hook denies a provider memory write (exit 2) with the ut-tdd memory add guidance, using a temp home", () => {
+    const cwd = mkdtempSync(join(tmpdir(), "ut-tdd-workguard-provmem-"));
+    const fakeHome = mkdtempSync(join(tmpdir(), "ut-tdd-fakehome-"));
+    try {
+      const target = join(fakeHome, ".claude", "projects", "p1", "memory", "feedback-x.md");
+      const result = spawnSync("node", [workGuardHook], {
+        cwd,
+        encoding: "utf8",
+        env: { ...process.env, CLAUDE_PROJECT_DIR: cwd, HOME: fakeHome, USERPROFILE: fakeHome },
+        input: JSON.stringify({ session_id: "s-provmem", tool_input: { file_path: target } }),
+        windowsHide: true,
+      });
+      expect(result.status).toBe(2);
+      expect(result.stderr).toContain("ut-tdd memory add");
+      expect(existsSync(target)).toBe(false);
+    } finally {
+      removeTestTree(cwd);
+      removeTestTree(fakeHome);
     }
   }, 20_000);
 });
