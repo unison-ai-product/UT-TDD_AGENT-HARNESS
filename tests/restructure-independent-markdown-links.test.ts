@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -256,10 +256,20 @@ describe("independent Markdown relative link check", () => {
     const head = commit(root, "H: moved Markdown with same broken edge");
     expect(git(root, ["rev-parse", "HEAD^"])).toBe(codemodCommit);
 
+    const command = resolve(process.cwd(), "src/restructure/markdown-link-check-command.ts");
+    const malformed = spawnSync(process.execPath, [command, "--base-commit", baseCommit], {
+      cwd: root,
+      encoding: "utf8",
+      windowsHide: true,
+    });
+    expect(malformed.status).toBe(2);
+    expect(malformed.stdout).toBe("");
+    expect(malformed.stderr).toContain("required arguments:");
+
     const output = execFileSync(
       process.execPath,
       [
-        resolve(process.cwd(), "scripts/check-restructure-markdown-links.mjs"),
+        command,
         "--base-commit",
         baseCommit,
         "--exact-head",

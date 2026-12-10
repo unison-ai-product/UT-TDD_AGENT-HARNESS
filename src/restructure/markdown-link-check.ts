@@ -144,12 +144,19 @@ function destinations(markdown: string): string[] {
   return values;
 }
 
-function resolveBroken(
-  sourcePath: string,
-  destination: string,
-  files: ReadonlySet<string>,
-  directories: ReadonlySet<string>,
-): string | null {
+interface ResolveBrokenInput {
+  readonly sourcePath: string;
+  readonly destination: string;
+  readonly files: ReadonlySet<string>;
+  readonly directories: ReadonlySet<string>;
+}
+
+function resolveBroken({
+  sourcePath,
+  destination,
+  files,
+  directories,
+}: ResolveBrokenInput): string | null {
   const target = relativeTarget(sourcePath, destination);
   if (target === null) return null;
   if (target.startsWith("../") || target === "..") return target;
@@ -168,14 +175,23 @@ function logicalKey(sourcePath: string, targetPath: string): string {
   return JSON.stringify([sourcePath, targetPath]);
 }
 
-function collectBroken(
-  repoRoot: string,
-  entries: readonly TreeEntry[],
-  basePaths: ReadonlySet<string>,
-  excluded: ReadonlySet<string>,
-  moves: readonly MarkdownLinkMove[],
-  normalizeSource: boolean,
-): Map<string, MarkdownLinkProblem> {
+interface CollectBrokenInput {
+  readonly repoRoot: string;
+  readonly entries: readonly TreeEntry[];
+  readonly basePaths: ReadonlySet<string>;
+  readonly excluded: ReadonlySet<string>;
+  readonly moves: readonly MarkdownLinkMove[];
+  readonly normalizeSource: boolean;
+}
+
+function collectBroken({
+  repoRoot,
+  entries,
+  basePaths,
+  excluded,
+  moves,
+  normalizeSource,
+}: CollectBrokenInput): Map<string, MarkdownLinkProblem> {
   const files = new Set(
     entries
       .filter((entry) => entry.type === "blob" || entry.type === "commit")
@@ -210,7 +226,12 @@ function collectBroken(
     if (!bytes) throw new Error(`Git tree blob ${entry.oid} is unavailable`);
     const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
     for (const destination of destinations(text)) {
-      const target = resolveBroken(entry.path, destination, files, directories);
+      const target = resolveBroken({
+        sourcePath: entry.path,
+        destination,
+        files,
+        directories,
+      });
       if (target === null) continue;
       const sourceCandidate = normalizeSource
         ? movedPath(entry.path, moves, "reverse")
@@ -240,22 +261,22 @@ export function checkMarkdownLinkDiff(input: {
   const basePaths = new Set(
     baseEntries.filter((entry) => entry.type === "blob").map((entry) => entry.path),
   );
-  const baseline = collectBroken(
-    input.repoRoot,
-    baseEntries,
+  const baseline = collectBroken({
+    repoRoot: input.repoRoot,
+    entries: baseEntries,
     basePaths,
-    excludedBase,
-    input.moves,
-    false,
-  );
-  const head = collectBroken(
-    input.repoRoot,
-    headEntries,
+    excluded: excludedBase,
+    moves: input.moves,
+    normalizeSource: false,
+  });
+  const head = collectBroken({
+    repoRoot: input.repoRoot,
+    entries: headEntries,
     basePaths,
-    excludedHead,
-    input.moves,
-    true,
-  );
+    excluded: excludedHead,
+    moves: input.moves,
+    normalizeSource: true,
+  });
   const introduced = [...head].filter(([key]) => !baseline.has(key)).map(([, value]) => value);
   const sortProblems = (problems: readonly MarkdownLinkProblem[]) =>
     [...problems].sort(
