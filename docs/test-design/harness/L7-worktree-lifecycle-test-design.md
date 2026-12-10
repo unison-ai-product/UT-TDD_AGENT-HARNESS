@@ -118,7 +118,7 @@ updated: 2026-10-15
 
 ## 5. 安全な削除の primitive (issue #661)
 
-対になる設計は `docs/design/harness/L6-function-design/worktree-lifecycle.md` §6.2 (回収前に `node_modules` の junction を外す) である。実装は `src/runtime/safe-remove.ts` の `detachLinksBeforeRemove` で、Red test は `tests/safe-remove-red.test.ts` (`it.fails`) に置く。実装 PR で `it.fails` を外して `tests/safe-remove.test.ts` へ移す。以下の ID は正式宣言であり、`CANDIDATE-` 接頭辞を付けない。
+対になる設計は `docs/design/harness/L6-function-design/worktree-lifecycle.md` §6.2 (回収前に `node_modules` の junction を外す) である。実装は `src/runtime/safe-remove.ts` の `detachLinksBeforeRemove` で、Red test は実装 PR で `it.fails` を外し `tests/safe-remove.test.ts` へ移した (旧 `tests/safe-remove-red.test.ts` は削除)。以下の ID は正式宣言であり、`CANDIDATE-` 接頭辞を付けない。
 
 | ID | 対象 | 入力・期待・反例 |
 |---|---|---|
