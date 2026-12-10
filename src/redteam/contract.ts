@@ -57,12 +57,13 @@ export interface TrustedBaseline {
   readonly scenarios: readonly { readonly id: string; readonly regressionTest: string }[];
 }
 
-function baselineFindings(
-  baseline: unknown,
-  threatIds: ReadonlySet<string>,
-  scenarios: readonly Scenario[],
-  surfacePaths: SurfacePaths,
-): Finding[] {
+function baselineFindings(input: {
+  baseline: unknown;
+  threatIds: ReadonlySet<string>;
+  scenarios: readonly Scenario[];
+  surfacePaths: SurfacePaths;
+}): Finding[] {
+  const { baseline, threatIds, scenarios, surfacePaths } = input;
   const b = baseline as Partial<TrustedBaseline> | null | undefined;
   if (
     !b ||
@@ -127,12 +128,12 @@ export function lintThreatScenarioMap(input: {
     if (!surfaces.has(surface)) findings.push({ rule: "surface_uncovered", subject: surface });
   }
   findings.push(
-    ...baselineFindings(
-      input.trustedBaseline,
+    ...baselineFindings({
+      baseline: input.trustedBaseline,
       threatIds,
-      input.scenarios,
-      input.surfacePaths ?? {},
-    ),
+      scenarios: input.scenarios,
+      surfacePaths: input.surfacePaths ?? {},
+    }),
   );
   return toResult(findings);
 }

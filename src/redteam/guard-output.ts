@@ -4,12 +4,14 @@ import { createGitRepoGatePort, resolveBaseRef } from "./git-port.ts";
 import { evaluateRedTeamRepoGate, renderRedTeamFindings } from "./repo-gate.ts";
 
 /** guard の結果とレッドチームの gate を出力し、終了コード (どちらかが失敗なら 1) を返す。 */
-export function emitGuardWithRedTeam(
-  result: Parameters<typeof renderGithubOpsGuard>[0],
-  baseRef: string,
-  json: boolean,
-  cwd: string = process.cwd(),
-): number {
+export function emitGuardWithRedTeam(input: {
+  result: Parameters<typeof renderGithubOpsGuard>[0];
+  baseRef: string;
+  json?: boolean;
+  cwd?: string;
+}): number {
+  const { result, baseRef, json } = input;
+  const cwd = input.cwd ?? process.cwd();
   const redteam = evaluateRedTeamRepoGate({
     git: createGitRepoGatePort(cwd),
     baseRef: resolveBaseRef(baseRef, cwd),

@@ -81,12 +81,13 @@ const successKey = (r: AttackRecord): string | undefined =>
     : undefined;
 
 /** base にある succeeded の記録が head に残っているかを、内容の組 (scenarioId@targetRevision) で照合する。 */
-function removedSuccesses(
-  git: RepoGatePort,
-  baseRef: string,
-  records: readonly AttackRecord[],
-  findings: Finding[],
-): void {
+function removedSuccesses(input: {
+  git: RepoGatePort;
+  baseRef: string;
+  records: readonly AttackRecord[];
+  findings: Finding[];
+}): void {
+  const { git, baseRef, records, findings } = input;
   const head = new Set(records.map(successKey));
   for (const name of [...(git.listAtRef(baseRef, RECORDS_DIR) ?? [])].sort()) {
     if (!name.endsWith(".json")) continue;
@@ -142,7 +143,7 @@ function evaluate(git: RepoGatePort, baseRef: string, headRef: string): Finding[
     }).findings,
   );
   const { records, resolutions } = loadRecords(git, findings);
-  removedSuccesses(git, baseRef, records, findings);
+  removedSuccesses({ git, baseRef, records, findings });
   const ctx = {
     scenarioIds: new Set(SCENARIOS.map((s) => s.id)),
     threatDerivedScenarioIds: new Set(

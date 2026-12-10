@@ -3293,7 +3293,7 @@ github
         commitFile: opts.commitFile,
         cwd: process.cwd(),
       });
-      process.exitCode = emitGuardWithRedTeam(result, opts.baseRef, opts.json === true);
+      process.exitCode = emitGuardWithRedTeam({ result, baseRef: opts.baseRef, json: opts.json });
     },
   );
 
