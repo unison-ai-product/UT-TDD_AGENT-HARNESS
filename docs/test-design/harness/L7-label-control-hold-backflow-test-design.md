@@ -16,7 +16,7 @@ issue: 2477
 
 対になる設計文書は `docs/design/harness/L6-function-design/label-control-hold-backflow.md` (未実装の目標契約)。本書はその §2 hold、§3 Issue Form の lint、§4 backflow の重複検査を検証する oracle を定義する。共有の `L7-unit-test-design.md` には索引行を足さない。
 
-候補 ID `CANDIDATE-U-LBLCTL-001`〜`014` を宣言する。oracle ファミリ ID `U-LBLCTL` は `git grep U-LBLCTL` で未使用を確認済み (2026-12-10、`c5f578c89`)。正式 ID への昇格は、昇格 PR で 1:1 に行う。`hold` の解釈 (影響下のチケットか PR に付ける) の文言改訂は #2471 で追う。
+候補 ID `CANDIDATE-U-LBLCTL-001`〜`016` を宣言する。oracle ファミリ ID `U-LBLCTL` は `git grep U-LBLCTL` で未使用を確認済み (2026-12-10、`c5f578c89`)。正式 ID への昇格は、昇格 PR で 1:1 に行う。`hold` の解釈 (影響下のチケットか PR に付ける) の文言改訂は #2471 で追う。
 
 ## 2. fixture
 
@@ -43,3 +43,5 @@ issue: 2477
 | `CANDIDATE-U-LBLCTL-012` | `evaluateHold`: ラベルが `Hold` / `on-hold` / `hold ` の PR と Issue | deny しない (完全一致 `hold` だけ) | 部分一致・大文字小文字を無視する |
 | `CANDIDATE-U-LBLCTL-013` | `evaluateHold`: PR `hold` と Issue #10 / #3 の `hold` を併せ持つ | reasons は `["hold_issue:#3", "hold_issue:#10", "hold_pr_label"]` (固定の並び)。deny は 1 回の `receipt` に全理由を残す | 最初の 1 件で打ち切る |
 | `CANDIDATE-U-LBLCTL-014` | `createGhPrMergePorts` に注入した `execFileSync` で、`gh pr view --json labels,body,closingIssuesReferences` と `gh issue view N --json state,labels` を返す | `HoldFacts` に変換する。JSON が不正、`labels` が配列でない、Issue の取得が非 0 のときは `unreadable` に入る (例外にせず、deny へ) | 不正な応答を空のラベルとして扱う |
+| `CANDIDATE-U-LBLCTL-015` (AC-049 b) | review は merge_ready。PR の本文は空、`closingIssuesReferences` = [#10]、#10 は OPEN で `hold`、PR 自身は `hold` なし。`createGhPrMergePorts` に注入した `gh` の応答から `readHoldFacts` を得る | `hold_issue:#10` で deny、`mergePullRequest` 0 回 | `closingIssuesReferences` を捨てて本文だけ解析する |
+| `CANDIDATE-U-LBLCTL-016` (AC-049 b) | review は merge_ready。`readHoldFacts` を持たない ports を注入する (型を迂回) | `hold_labels_unreadable` で deny、`mergePullRequest` 0 回 | ポートの省略を「hold なし」として通す (fail-open) |

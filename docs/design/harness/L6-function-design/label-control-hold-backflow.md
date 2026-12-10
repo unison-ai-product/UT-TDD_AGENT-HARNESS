@@ -51,7 +51,7 @@ interface HoldFacts {
 interface HoldDecision { deny: boolean; reasons: string[] }
 ```
 
-取得は `GhPrMergePorts.readHoldFacts(pr)` (任意のポート) が行い、`createGhPrMergePorts` は常に実装を与える。ポートが例外を投げたときは `hold_labels_unreadable` で deny する。ポートを持たない注入の fake (既存の fixture) だけが hold を評価しない。実運用の経路は常に評価する。
+取得は `GhPrMergePorts.readHoldFacts(pr)` (必須のポート。型で省略を許さない) が行い、`createGhPrMergePorts` が実装を与える。ポートが例外を投げたとき、またはポートが無い (型を迂回した注入) ときは `hold_labels_unreadable` で deny する (fail-close)。評価しない経路は無い。
 
 ## 3. Issue Form の lint (AC-046 (c)、AC-060 (a))
 
