@@ -150,9 +150,15 @@ function resolveBroken(
   directories: ReadonlySet<string>,
 ): string | null {
   const target = relativeTarget(sourcePath, destination);
-  if (target === null || target === ".") return null;
+  if (target === null) return null;
   if (target.startsWith("../") || target === "..") return target;
-  if (files.has(target) || directories.has(target) || directories.has(target.replace(/\/$/, "")))
+  const directoryTarget = target.replace(/\/$/, "");
+  if (
+    target === "." ||
+    directoryTarget === "." ||
+    files.has(target) ||
+    directories.has(directoryTarget)
+  )
     return null;
   return target;
 }

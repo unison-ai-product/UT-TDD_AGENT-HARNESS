@@ -46,6 +46,19 @@ afterEach(() => {
 });
 
 describe("independent Markdown relative link check", () => {
+  it("accepts repository-root directory links but does not accept a file with a trailing slash", () => {
+    const root = makeRepo();
+    put(root, "README.md", "[root](./)\n[file](README.md/)\n");
+    const head = commit(root, "root directory link");
+
+    const result = checkMarkdownLinkDiff({ repoRoot: root, baseCommit: head, head, moves: [] });
+    expect(result.baselineBroken).toEqual([
+      { sourcePath: "README.md", targetPath: "README.md/" },
+    ]);
+    expect(result.headBroken).toEqual(result.baselineBroken);
+    expect(result.introduced).toEqual([]);
+  });
+
   it("distinguishes old broken links from new ones using raw commit trees and Table A identities", () => {
     const root = makeRepo();
     put(
