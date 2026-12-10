@@ -3,6 +3,7 @@ import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync } from
 import { join, resolve } from "node:path";
 import { checkBaselineConflictWithPreview } from "./baseline-conflict.ts";
 import type { BaselinePreview } from "./baseline-preview.ts";
+import { holdDenyReason } from "./merge-hold.ts";
 import { emitMergeProgress, GIT_TIMEOUT_MS, isGitTimeout } from "./pr-merge-progress.ts";
 import { resolveRepositoryRoot } from "./repository-root.ts";
 import {
@@ -409,6 +410,9 @@ export function runPrMerge(input: {
   } catch (error) {
     return deny(`gh_fetch_failed:${errorMessage(error)}`);
   }
+
+  const holdReason = holdDenyReason(input.ports.readHoldFacts, input.pr);
+  if (holdReason !== null) return deny(holdReason, { headSha: facts.headSha });
 
   emitMergeProgress("review-inputs");
   let decision: MergeGateDecision;

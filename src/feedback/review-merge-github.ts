@@ -1,5 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { GH_COMMAND_TIMEOUT_MS, ghCommandEnv } from "../github/gh-command.ts";
+import type { HoldFacts } from "./merge-hold.ts";
+import { readGhHoldFacts } from "./merge-hold-github.ts";
 import { GIT_TIMEOUT_MS, rethrowGitTimeout } from "./pr-merge-progress.ts";
 import type { PrObservation } from "./review-dispatch.ts";
 
@@ -14,6 +16,8 @@ export interface GhPrMergePorts {
   reconcileMerge?: (pr: number, approvedHead: string) => MergeReconciliation;
   checkBaselineConflict?: (repoRoot: string, headSha: string) => string | null;
   readMergeCommitTree?: (pr: number) => string | null;
+  /** hold ラベルの事実 (#2477)。createGhPrMergePorts は常に与える。 */
+  readHoldFacts?: (pr: number) => HoldFacts;
 }
 
 type MergeReconciliation = { ok: true } | { ok: false; reason: string };
@@ -242,5 +246,6 @@ export function createGhPrMergePorts(
     },
     reconcileMerge: (pr, approvedHead) => reconcileGhMerge(pr, approvedHead, runGh),
     readMergeCommitTree: (pr) => readGhMergeCommitTree(pr, runGh),
+    readHoldFacts: (pr) => readGhHoldFacts(pr, runGh),
   };
 }
