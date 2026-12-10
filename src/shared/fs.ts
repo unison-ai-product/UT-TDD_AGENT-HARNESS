@@ -1,5 +1,13 @@
 import type { MakeDirectoryOptions } from "node:fs";
-import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, statSync } from "node:fs";
+import {
+  closeSync,
+  existsSync,
+  fsyncSync,
+  lstatSync,
+  mkdirSync,
+  openSync,
+  statSync,
+} from "node:fs";
 
 export const WIN32_TOLERATED_DIRECTORY_FSYNC_CODES = ["EPERM"] as const;
 
@@ -58,5 +66,15 @@ export function ensureDir(path: string, options?: MakeDirectoryOptions): void {
     if (err.code !== "EEXIST") throw err;
     if (!existsSync(path)) throw err;
     if (!statSync(path).isDirectory()) throw err;
+  }
+}
+
+export function pathExistsNoFollow(path: string): boolean {
+  try {
+    lstatSync(path);
+    return true;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return false;
+    throw error;
   }
 }
