@@ -23,7 +23,6 @@ import {
   type MergeGateFacts,
   runPrMerge,
 } from "../src/feedback/review-merge-gate.ts";
-import { evaluateGateReview } from "../src/gate/review-tier.ts";
 
 const head = "a".repeat(40);
 const otherHead = "b".repeat(40);
@@ -1395,16 +1394,8 @@ describe("W3a: merge receipt の admitter と自己 admission の印 (Issue #247
     });
   });
 
-  // trace: UTV4-AC-067 (b) evidence tier (ReviewKind) を記録し、1 人運用では receipt の印が常に付く。
-  it("U-RVMG-ADM-006: evidence tier は ReviewKind で、自己 admission は receipt の印で記録される", () => {
-    const tier = evaluateGateReview({
-      gate: "G4",
-      mode: "claude-only",
-      reviewKind: "intra_runtime_subagent",
-      checklist: null,
-    });
-    expect(["cross_agent", "intra_runtime_subagent", "human"]).toContain(tier.review_kind);
-    expect(tier.review_kind).toBe("intra_runtime_subagent");
+  // UTV4-AC-067(b) (evidence tier の記録) はこのテストの対象外。merge 証跡に ReviewKind が束縛されていないため未カバー。
+  it("U-RVMG-ADM-006: 1 人運用では自己 admission の印が receipt に true で記録される", () => {
     const { written } = mergeWith({ author: "unison-ai-product", admitter: "unison-ai-product" });
     expect(written.selfAdmission).toBe(true);
   });
