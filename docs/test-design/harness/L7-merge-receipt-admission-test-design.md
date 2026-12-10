@@ -7,6 +7,7 @@ status: confirmed
 pair_artifact: docs/design/harness/L6-function-design/merge-receipt-admission.md
 created: 2026-12-10
 issue: 2473
+owner: PM
 ---
 
 # merge receipt の admitter と自己 admission 印 テスト設計 (Issue #2473)
