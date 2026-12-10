@@ -44,20 +44,20 @@ discrepancies:               # 0 件でもよい (その場合 gate は通る)
     triager_family: codex    # 振り分けを判定した family。pending のときは省略可
 ```
 
-- `disposition` は `pending` / `fix_implementation` / `backfill_design` / `escalate_design_decision` の 4 値の閉じた enum で、**単一の文字列**である (配列・複数値は受けない)。`pending` は「未振り分け」を表す。
+- `disposition` の正規の値は `pending` / `fix_implementation` / `backfill_design` / `escalate_design_decision` の 4 値の閉じた enum の**単一の文字列**で、`pending` は「未振り分け」を表す。ただし「複数の行き先を示す値」(enum の値を 2 つ以上、配列で並べたもの、またはカンマ区切りで並べた文字列。各要素は enum の値で、前後の空白は無視する) は schema の不正ではなく、`dr.multiple_destinations` で検出する検査の対象である。要素に enum 外の値が混ざる (`ignore,backfill_design` など)、空要素がある、配列・文字列以外の型である値は `dr.schema_invalid` とする。
 - `author_family` / `triager_family` は `claude` / `codex` の閉じた enum。
 - 未知の key は `dr.schema_invalid` で拒否する (他の正本の複製を防ぐ)。
 
 ## 4. lint と finding
 
-`checkDiscrepancyRegister` は次の検査の finding を全て集める (最初の 1 件で止めない)。schema が不正なら他の検査を飛ばし `dr.schema_invalid` だけを返す。
+`checkDiscrepancyRegister` は次の検査の finding を全て集める (最初の 1 件で止めない)。schema が不正 (上の「複数の行き先を示す値」は不正に数えない) なら他の検査を飛ばし `dr.schema_invalid` だけを返す。複数の行き先を示す値の行は schema を通り、`dr.multiple_destinations` を含む他の検査を全て受ける。判定の順は (1) schema 検査 (複数の行き先を示す値を許容した上で)、(2) 他の検査の全集めで、この順を L7 の oracle も使う。
 
 | finding | AC-080 | 条件 |
 | --- | --- | --- |
 | `dr.schema_invalid:<path>` | ― | 必須 key の欠落、型違い、未知の key、`schema_version` 不一致、enum 外の値 |
 | `dr.duplicate_id:<id>` | ― | 同じ `id` が 2 件以上 |
 | `dr.unresolved:<id>` | (a) | `disposition` が `pending` (振り分け未済) |
-| `dr.multiple_destinations:<id>` | (b) | `disposition` が 2 つ以上の行き先を示す (配列、または `a,b` のような複合値) |
+| `dr.multiple_destinations:<id>` | (b) | `disposition` が 2 つ以上の行き先を示す (enum の値を 2 つ以上並べた配列、または `a,b` のような複合文字列。§3 の複数の行き先を示す値) |
 | `dr.same_family_triage:<id>` | (c) | `triager_family` が `author_family` と同じ (振り分け済みの行のみ) |
 | `dr.triager_missing:<id>` | (c) | 振り分け済みなのに `triager_family` が無い |
 
