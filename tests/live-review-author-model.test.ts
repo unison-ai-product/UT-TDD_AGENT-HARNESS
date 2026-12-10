@@ -199,4 +199,34 @@ describe("live review author model (CANDIDATE-U-RVAUM)", () => {
       rmSync(root, { recursive: true, force: true });
     }
   });
+
+  it("CANDIDATE-U-RVAUM-009: consume は未知・別 family・空白の authorModel を、一致する digest と envelope でも拒否する", () => {
+    const cases: Array<[string, string]> = [
+      ["toString", "review_author_model_unknown"],
+      ["claude-opus-5-5", "review_author_model_family_mismatch"],
+      ["   ", "review_author_model_required"],
+    ];
+    for (const [authorModel, reason] of cases) {
+      const root = mkdtempSync(join(tmpdir(), "rvaum-009-"));
+      try {
+        const memoryPath = join(root, ".ut-tdd", "memory", "feedback-rvaum.md");
+        mkdirSync(join(root, ".ut-tdd", "memory"), { recursive: true });
+        writeFileSync(memoryPath, "task", "utf8");
+        const issued = issueReviewRequest({ repoRoot: root, request: { ...base, authorModel } });
+        expect(issued.ok).toBe(true);
+        if (!issued.ok) return;
+        const runReview = vi.fn() as unknown as () => never;
+        expect(
+          consumeLiveReview({
+            repoRoot: root,
+            envelope: envelopeFor(root, memoryPath, issued.digest, issued.path),
+            ports: consumePorts(runReview),
+          }),
+        ).toEqual({ ok: false, reason });
+        expect(runReview).not.toHaveBeenCalled();
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
+    }
+  });
 });

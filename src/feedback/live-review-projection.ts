@@ -218,6 +218,7 @@ export function consumeLiveReview(input: {
       request.reviewRevision,
       "--review-author-family",
       request.authorFamily,
+      `--review-author-model=${request.authorModel}`,
       "--review-memory-id",
       request.memoryId,
       "--execute",
