@@ -1,7 +1,7 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   evaluateProviderMemoryWrite,
@@ -330,4 +330,103 @@ describe("AC-091 (a): provider standard memory write is denied (UT-TDD memory is
       removeTestTree(fakeHome);
     }
   }, 20_000);
+});
+
+// PR #2492 review r1: 相対パス / `..` / 区切り混在 / 大文字小文字差で provider 標準メモリ拒否を迂回できず、
+// 導入先の正規経路 (`ut-tdd hook work-guard` = src/cli.ts) でも同じ共有判定が効くこと。
+describe("AC-091 (a) r1: provider memory guard resolves against cwd and covers the CLI hook path", () => {
+  it("blocks a relative path that climbs to the provider memory dir (win32 semantics)", () => {
+    const result = evaluateProviderMemoryWrite({
+      targetPath: "../../Users/test/.codex/memories/a.md",
+      homeDir: "C:/Users/test",
+      cwd: "C:/dev/ut-rv2492r1",
+    });
+    expect(result.decision).toBe("block");
+  });
+
+  it("blocks a `..`-laden absolute path and mixed separators", () => {
+    const base = { homeDir: "C:\\Users\\test", cwd: "C:\\dev\\x" };
+    expect(
+      evaluateProviderMemoryWrite({
+        ...base,
+        targetPath: "C:/Users/test/work/../.claude/projects/p1/memory/x.md",
+      }).decision,
+    ).toBe("block");
+    expect(
+      evaluateProviderMemoryWrite({
+        ...base,
+        targetPath: "C:\\Users/test\\.claude/projects\\p1/memory\\x.md",
+      }).decision,
+    ).toBe("block");
+  });
+
+  it("blocks a different-case drive/home on win32 semantics", () => {
+    const result = evaluateProviderMemoryWrite({
+      targetPath: "c:\\users\\TEST\\.CODEX\\Memories\\a.md",
+      homeDir: "C:\\Users\\test",
+      cwd: "C:\\dev\\x",
+    });
+    expect(result.decision).toBe("block");
+  });
+
+  it("passes a relative path that resolves outside the provider memory dir", () => {
+    const result = evaluateProviderMemoryWrite({
+      targetPath: "../../Users/test/.codex/memories-archive/a.md",
+      homeDir: "C:/Users/test",
+      cwd: "C:/dev/ut-rv2492r1",
+    });
+    expect(result.decision).toBe("pass");
+  });
+
+  function runCliHook(cwd: string, fakeHome: string, input: unknown) {
+    return spawnSync("node", [join(hookRepoRoot, "src", "cli.ts"), "hook", "work-guard"], {
+      cwd,
+      encoding: "utf8",
+      env: { ...process.env, CLAUDE_PROJECT_DIR: cwd, HOME: fakeHome, USERPROFILE: fakeHome },
+      input: JSON.stringify(input),
+      windowsHide: true,
+    });
+  }
+
+  it("CLI `hook work-guard` denies an absolute provider memory write (temp home)", () => {
+    const cwd = mkdtempSync(join(tmpdir(), "ut-tdd-wgcli-"));
+    const fakeHome = mkdtempSync(join(tmpdir(), "ut-tdd-wgcli-home-"));
+    try {
+      const target = join(fakeHome, ".claude", "projects", "p1", "memory", "x.md");
+      const result = runCliHook(cwd, fakeHome, { tool_input: { file_path: target } });
+      expect(result.status, result.stderr).toBe(2);
+      expect(result.stderr).toContain("ut-tdd memory add");
+    } finally {
+      removeTestTree(cwd);
+      removeTestTree(fakeHome);
+    }
+  }, 30_000);
+
+  it("CLI `hook work-guard` denies a relative `..` path and a relative apply_patch header", () => {
+    const cwd = mkdtempSync(join(tmpdir(), "ut-tdd-wgcli-"));
+    const fakeHome = mkdtempSync(join(tmpdir(), "ut-tdd-wgcli-home-"));
+    try {
+      const rel = relative(cwd, join(fakeHome, ".codex", "memories", "a.md"));
+      const viaPath = runCliHook(cwd, fakeHome, { tool_input: { file_path: rel } });
+      expect(viaPath.status, viaPath.stderr).toBe(2);
+      const viaPatch = runCliHook(cwd, fakeHome, {
+        tool_input: { input: `*** Begin Patch\n*** Add File: ${rel}\n+x\n*** End Patch\n` },
+      });
+      expect(viaPatch.status, viaPatch.stderr).toBe(2);
+      // hook input の cwd が process cwd と違う場合は input.cwd を基準に解決する。
+      const other = mkdtempSync(join(tmpdir(), "ut-tdd-wgcli-other-"));
+      try {
+        const viaInputCwd = runCliHook(other, fakeHome, {
+          cwd,
+          tool_input: { file_path: rel },
+        });
+        expect(viaInputCwd.status, viaInputCwd.stderr).toBe(2);
+      } finally {
+        removeTestTree(other);
+      }
+    } finally {
+      removeTestTree(cwd);
+      removeTestTree(fakeHome);
+    }
+  }, 60_000);
 });
