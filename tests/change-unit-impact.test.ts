@@ -7,7 +7,6 @@ import {
   renderImpactBlock,
 } from "../src/change/change-unit.ts";
 import { findResidualChangeDocs } from "../src/change/residual-docs.ts";
-import { classifyPlacementPath } from "../src/schema/file-placement.ts";
 import type { TraceImpactNode, TraceImpactResult } from "../src/trace/impact.ts";
 
 function node(id: string, kind = "design", layer = "L6"): TraceImpactNode {
@@ -146,26 +145,31 @@ describe("change unit closure against trace (CANDIDATE-U-CHGUNIT-007, 008)", () 
     expect(evaluateChangeClosure(allDone, { ...ctx, residualDocs: undefined }).findings).toEqual([
       { code: "impact-unverifiable" },
     ]);
-    const classify = (p: string) => classifyPlacementPath(p, () => false);
-    expect(findResidualChangeDocs(undefined, classify)).toBeUndefined();
+    expect(findResidualChangeDocs(undefined)).toBeUndefined();
+    const reviewerExamples = [
+      "notes/2483-change.md",
+      "2483-change.md",
+      "skills/change-unit-2483.md",
+      "change-unit-2483.md",
+    ];
+    const subdir = ["docs/notes/2483-change.md", "docs/changes/2483.md", "docs/sub/x/y.md"];
+    const outside = ["src/notes.md", ".claude/x.json", "unknown.bin", "README.md"];
+    for (const f of [...reviewerExamples, ...subdir, ...outside]) {
+      expect(findResidualChangeDocs([f])).toEqual([f]);
+    }
     expect(
-      findResidualChangeDocs(
-        ["docs/notes/2483-change.md", "docs/changes/2483.md", "docs/sub/x/y.md"],
-        classify,
-      ),
-    ).toEqual(["docs/notes/2483-change.md", "docs/changes/2483.md", "docs/sub/x/y.md"]);
-    expect(
-      findResidualChangeDocs(
-        [
-          "docs/design/harness/L6-function-design/a.md",
-          "docs/test-design/harness/b.md",
-          "docs/governance/c.md",
-          "src/change/d.ts",
-          "tests/e.test.ts",
-          "package.json",
-        ],
-        classify,
-      ),
+      findResidualChangeDocs([
+        "docs/design/harness/L6-function-design/a.md",
+        "docs/test-design/harness/b.md",
+        "docs/governance/c.md",
+        "src/change/d.ts",
+        "tests/e.test.ts",
+        "scripts/f.ts",
+        ".github/workflows/g.yml",
+        "package.json",
+        "package-lock.json",
+        ".gitignore",
+      ]),
     ).toEqual([]);
   });
 });

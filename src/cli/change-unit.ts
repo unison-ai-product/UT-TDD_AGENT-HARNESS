@@ -9,7 +9,6 @@ import {
   renderImpactBlock,
 } from "../change/change-unit.ts";
 import { findResidualChangeDocs } from "../change/residual-docs.ts";
-import { classifyPlacementPath } from "../schema/file-placement.ts";
 import { defaultHarnessDbPath, openHarnessDb } from "../state-db/index.ts";
 import { migrate } from "../state-db/migration.ts";
 import { analyzeTraceImpact } from "../trace/impact.ts";
@@ -74,9 +73,7 @@ export function registerChangeUnitCommands(program: Command): void {
       } finally {
         db.close();
       }
-      const residualDocs = findResidualChangeDocs(changedFiles(opts.base), (p) =>
-        classifyPlacementPath(p, () => false),
-      );
+      const residualDocs = findResidualChangeDocs(changedFiles(opts.base));
       const verdict = evaluateChangeClosure(body, { expectedIds, residualDocs });
       for (const f of verdict.findings) {
         process.stderr.write(`${f.code}${f.specId ? `: ${f.specId}` : ""}\n`);
