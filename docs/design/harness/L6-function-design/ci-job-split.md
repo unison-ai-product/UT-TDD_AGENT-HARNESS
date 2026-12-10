@@ -35,9 +35,9 @@ created: 2026-11-25
 | `harness-check-pr-discipline` | PR の作法 (oracle baseline ratchet、branch-type guard、design-protection、privacy scan) | 常に実行 |
 | `harness-check-static` | 静的検査 (typecheck、lint、doc lane checks、doc lane source doctor、audit quality。後から足した roadmap check (FR-081、#2084)、derived regenerate check (FR-080、#2159)) | 常に実行 (step 単位で lane を見る) |
 | `harness-check-linux` | Linux の回帰 (db rebuild、doctor、vitest 全回帰、job summary) | 常に実行 (step 単位で lane を見る。doc lane でも skip しない) |
-| `harness-check-windows` | Windows の回帰。job の step と matrix は変更しない。起動の条件だけ、`harness-check-linux` の success を加える (`ci-unit-selection-design-lane.md` §2、#2321)。分割時点 (#1981) の「`needs` を持たない」は、この追加で置き換わる | 常に実行 (step 単位で lane を見る)。ただし `needs: [harness-check-pr-discipline, harness-check-static, harness-check-linux]` の 3 job が全て `success` のときだけ起動する (PR・main push とも。`!cancelled()` を保ち `always()` は置かない) |
+| `harness-check-windows` | Windows の回帰。job の step と matrix は変更しない。起動の条件だけ、`harness-check-linux` の success を加える (`ci-unit-selection-design-lane.md` §2、#2321)。分割時点 (#1981) の「`needs` を持たない」は、この追加で置き換わる | 常に実行 (step 単位で lane を見る)。ただし `pull_request` の event では `needs: [harness-check-pr-discipline, harness-check-static, harness-check-linux]` の 3 job が全て `success` のときだけ起動する (`!cancelled()` を保ち `always()` は置かない)。他の event (`push` to `main`、`workflow_dispatch`、`schedule`) は、この 3 job の結果に依らず従来どおり起動する (`ci-unit-selection.md` §10.2、AC-077 (g)) |
 | `node-generation-linux` | Node generation。**変更しない** | 常に実行 |
-| `node-generation-windows` | Node generation。step は変更しない。起動の条件は `harness-check-windows` と同じ (3 job の `success` が前提、#2321) | 常に実行。ただし上記 3 job が全て `success` のときだけ起動する |
+| `node-generation-windows` | Node generation。step は変更しない。起動の条件は `harness-check-windows` と同じ (3 job の `success` が前提、#2321) | 常に実行。ただし `pull_request` の event では上記 3 job が全て `success` のときだけ起動する。他の event では 3 job の結果に依らず起動する (§10.2、AC-077 (g)) |
 | `harness-check` | 集約。必須 check 名は変えない (§5) | 常に実行 (`if: always()`) |
 
 `harness-check-linux` の名前は回帰 job が引き継ぐ。名前を残す理由は、`src/lint/github-ci-policy.ts` の `HARNESS_LEGS` と aggregate の期待が、この名前を既に参照しているためである。
