@@ -11,7 +11,7 @@
   "src/execution/forward-escape.ts": { "lines": 609, "functionExcess": 26 },
   "src/feedback/engine.ts": { "lines": null, "functionExcess": 62 },
   "src/feedback/provider-judgment-composition.ts": { "lines": null, "functionExcess": 25 },
-  "src/feedback/review-attestation.ts": { "lines": 604, "functionExcess": 1 },
+  "src/feedback/review-attestation.ts": { "lines": 588, "functionExcess": 1 },
   "src/feedback/review-custody.ts": { "lines": 630, "functionExcess": null },
   "src/feedback/review-dispatch.ts": { "lines": 568, "functionExcess": 21 },
   "src/feedback/review-verdict-custody.ts": { "lines": 635, "functionExcess": 6 },
