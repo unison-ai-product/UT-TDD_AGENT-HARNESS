@@ -20,13 +20,13 @@ updated: 2026-07-30
 # UT-TDD Agent Harness — L9 結合テスト設計 (④ / IT-*)
 
 > **layer (作成層 = V-pair key)**: L5 (詳細設計) / **executed_at_layer (実施層)**: L8 (結合テスト) / **artifact**: ④ テスト設計 (V-model 右、② L5 詳細設計 全 sub-doc と対)
-> **pair (V-model L5↔L9)**: `docs/design/harness/L5-detailed-design/{physical-data,module-decomposition,internal-processing,if-detail}.md` 4 sub-doc 全体 ↔ 本書 1 doc
-> **status**: confirmed (D0-R redesignで再openしたL5↔L9 pairは、§5のIT-RGK-PHYS-001..042を含む独立review後に再凍結した)
+> **pair (V-model L5↔L8)**: `docs/design/harness/L5-detailed-design/{physical-data,module-decomposition,internal-processing,if-detail}.md` 4 sub-doc 全体 ↔ 本書 1 doc
+> **status**: confirmed (D0-R redesignで再openしたL5↔L8 pairは、§5のIT-RGK-PHYS-001..042を含む独立review後に再凍結した)
 > **granularity correction (2026-06-08)**: resolved。各 IT-* は §5 で Given/When/Then、fixture、module boundary setup、mock/adapter 条件、期待 assertion、negative/edge coverage を備える。§1/§2 は §5 が upgrade する candidate skeleton として残す。
 > **encoding fix (2026-06-09)**: G5 freeze commit (14792e3) で本書本文 (§0-§4 / Appendix A) が UTF-8→CP932 誤読により文字化けしていたため、直前の clean 版 (7d6449c) から日本語本文を復元。§5 / Appendix B は英語で無傷のため現行を保持。
 > **PLAN**: `docs/plans/PLAN-L5-{01..04}-*.md` の pair_artifact / DoD で本書参照
 
-## §0 量閉じ原則 (L5 ↔ L9)
+## §0 量閉じ原則 (L5 ↔ L8)
 
 L5 詳細設計の各契約 (DbC) が L9 結合テスト (IT-*) で被覆されること (孤児 = 0)。
 
@@ -76,7 +76,7 @@ L5 詳細設計の各契約 (DbC) が L9 結合テスト (IT-*) で被覆され�
 
 ## §3 trace (④ → ②)
 
-本書の各 IT-* は `docs/design/harness/L5-detailed-design/` の 4 sub-doc の契約と相互 reference。**G5 (詳細設計ゲート = DbC freeze 点)** で 4 sub-doc 全体 ⇔ 本書 1 doc の pair 宣言を確定し、双方向 trace freeze は G7 で実施 (L3↔L12 / L4↔L10 と同型)。
+本書の各 IT-* は `docs/design/harness/L5-detailed-design/` の 4 sub-doc の契約と相互 reference。**G5 (詳細設計ゲート = DbC freeze 点)** で 4 sub-doc 全体 ⇔ 本書 1 doc の pair 宣言を確定し、双方向 trace freeze は G7 で実施 (L3↔L12 / L4↔L9 と同型)。
 
 ## §4 carry / 次工程
 

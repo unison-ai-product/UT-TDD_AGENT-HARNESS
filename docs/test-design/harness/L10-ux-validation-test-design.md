@@ -17,7 +17,7 @@ updated: 2026-07-07
 
 > **layer (作成層 = V-pair key)**: L2 (画面) / **executed_at_layer (実施層)**: L10 (UX) /
 > **artifact**: UX 検証テスト設計 (V-model 右腕、L2 全 sub-doc と対)
-> **pair (V-model L2↔L11)**: `docs/design/harness/L2-screen/` 全 sub-doc
+> **pair (V-model L2↔L10)**: `docs/design/harness/L2-screen/` 全 sub-doc
 > (business-flow / screen-detail / screen-flow / screen-list / ui-element / wireframe) ↔ 本書 1 doc
 > **出自 (PLAN-RECOVERY-09)**: 旧 self-pair 規約 (IMP-039/058「wireframe mock 自体が③ペア・L10 独立
 > doc 不要」) は PO 裁定なき作り込みであり撤去。UXV case 定義を
@@ -26,7 +26,7 @@ updated: 2026-07-07
 > **実行時期**: UXV の実行は src/web 実装 (L7、PLAN-L7-141) 成立後 (実レンダリング検証)。設計は
 > Forward で本書に凍結する (右肺設計義務)。
 
-## §0 量閉じ原則 (L2 ↔ L11)
+## §0 量閉じ原則 (L2 ↔ L10)
 
 - 全 L2 sub-doc (一覧と数は `src/schema/index.ts` の `VALID_SUB_DOCS` が正本) / UXV family 対応必須 (本書 §2 の対応表で機械可読)
 - UXV 必須 family 5 種 (VISUAL / TOKEN / A11Y / VRT / REVIEW、`g10-ux-workflow` lint が

@@ -21,11 +21,11 @@ updated: 2026-11-16
 # UT-TDD Agent Harness — L10 システムテスト設計 (④ / ST-*)
 
 > **layer (作成層 = V-pair key)**: L4 (基本設計) / **executed_at_layer (実施層)**: L9 (総合テスト) / **artifact**: ④ テスト設計 (V-model 右、② L4 基本設計 全 sub-doc と対)
-> **pair (V-model L4↔L10)**: `docs/design/harness/L4-basic-design/{data,architecture,function,external-if}.md` 4 sub-doc 全体 ↔ 本書 1 doc
-> **status**: confirmed (D0-R redesignで再openしたL4↔L10 pairは、5 variant、recovery observation、authority ownership、release ABA oracleを含む独立review後に再凍結した)
+> **pair (V-model L4↔L9)**: `docs/design/harness/L4-basic-design/{data,architecture,function,external-if}.md` 4 sub-doc 全体 ↔ 本書 1 doc
+> **status**: confirmed (D0-R redesignで再openしたL4↔L9 pairは、5 variant、recovery observation、authority ownership、release ABA oracleを含む独立review後に再凍結した)
 > **PLAN**: `docs/plans/PLAN-L4-{01..04}-*.md` の pair_artifact / DoD で本書参照
 
-## §0 量閉じ原則 (L4 ↔ L10)
+## §0 量閉じ原則 (L4 ↔ L9)
 
 L4 基本設計の各設計要素が L10 システムテスト (ST-*) で被覆されること (孤児 = 0)。
 
