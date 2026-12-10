@@ -541,7 +541,7 @@ function buildCoverageMap():
 
 > 各 Sprint = TDD Red-first (L7 entry、§1.10 line 671)。先行 ④ 単体テストコードは L7 単体テスト設計 (pair) の U-* に対応。
 
-## §6 carry → edge-case (L6) / L7 実装
+## §6 carry → edge-case (L6) / L7 単体テスト
 
 - 各関数の `@edge-*` docstring per-function 確定 = [edge-case.md](./edge-case.md) (IMP-014、internal-processing §7 枠を展開)
 - signature の TS 実体化 + DbC docstring 転記 = L7 (parent_design = 本 doc)
