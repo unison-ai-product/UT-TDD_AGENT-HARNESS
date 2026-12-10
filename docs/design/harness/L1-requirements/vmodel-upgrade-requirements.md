@@ -119,7 +119,7 @@ Harness は、PLAN を一時的な作業メモではなく、将来の検索、�
 
 - PLAN は目的、現在地、工程表、activation/profile、trace、review evidence、defect routing を構造化して持てる。
 - workflow docs は Forward / Reverse / version-up / verify の接続点を明示する。
-- PLAN の粒度は L1 要件、L3 機能、L4-L6 設計、L7 実装、L8-L14 検証の責務境界に合わせる。
+- PLAN の粒度は L1 要件、L3 機能、L4-L6 設計、L7 単体テスト、L8-L14 検証の責務境界に合わせる。
 - 既存 PLAN の履歴改ざんはしない。新形式への移行は version-up wave として行う。
 
 ### VUP-REQ-08: activation / profile による段階導入
