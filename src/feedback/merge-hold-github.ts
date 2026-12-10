@@ -1,8 +1,11 @@
-import type { execFileSync } from "node:child_process";
 import { GH_COMMAND_TIMEOUT_MS, ghCommandEnv } from "../github/gh-command.ts";
 import { extractIssueRefs, type HoldFacts, type HoldIssueFact } from "./merge-hold.ts";
 
-type ExecFileSync = typeof execFileSync;
+type ExecFileSync = (
+  command: string,
+  args: string[],
+  options: { encoding: "utf8"; timeout: number; env: NodeJS.ProcessEnv },
+) => string;
 
 function labelNames(value: unknown): string[] | null {
   if (!Array.isArray(value)) return null;
