@@ -11,7 +11,7 @@ import {
 import { gitTextRaw as git } from "./support/git.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
-describe("issue #2344 main-advance and move-boundary Red candidates", () => {
+describe("issue #2344 U-DPROT-043 U-DPROT-044 U-DPROT-045 main-advance and move-boundary Red oracles", () => {
   it("043 fixtures prove exact O/B/H relationships and main changes", () => {
     for (const kind of ["protected", "codemod", "untouched"] as const) {
       const scenario = makeAdvancedBaseScenario(kind);
@@ -45,7 +45,7 @@ describe("issue #2344 main-advance and move-boundary Red candidates", () => {
   it.fails.each([
     ["043(a)", "protected", "docs/design/harness/x.md"],
     ["043(b)", "codemod", "src/a.ts"],
-  ] as const)("CANDIDATE-U-DPROT-%s: main advanced a frozen path", async (_candidate, kind, path) => {
+  ] as const)("U-DPROT-%s: main advanced a frozen path", async (_candidate, kind, path) => {
     const scenario = makeAdvancedBaseScenario(kind);
     const { fixture, base, head } = scenario;
     const requests: unknown[] = [];
@@ -68,7 +68,9 @@ describe("issue #2344 main-advance and move-boundary Red candidates", () => {
     }
   });
 
-  it.fails("CANDIDATE-U-DPROT-043(c): main の codemod 非対象 path 先行は許可", async () => {
+  it("U-DPROT-043(c): main の codemod 非対象 path 先行は許可", {
+    fails: true,
+  }, async () => {
     const scenario = makeAdvancedBaseScenario("untouched");
     const { fixture, base, head } = scenario;
     const requests: unknown[] = [];
@@ -110,7 +112,7 @@ describe("issue #2344 main-advance and move-boundary Red candidates", () => {
     }
   }, 120_000); // Builds and inspects a real multi-commit Git fixture on Windows.
 
-  it("CANDIDATE-U-DPROT-044(a): 移動後の protected constant が通常 PR を止める", async () => {
+  it("U-DPROT-044(a): 移動後の protected constant が通常 PR を止める", async () => {
     const scenario = makePostMoveOrdinaryScenario();
     const { fixture, base, head } = scenario;
     try {
@@ -137,7 +139,9 @@ describe("issue #2344 main-advance and move-boundary Red candidates", () => {
     }
   }, 120_000); // Builds and evaluates a real multi-commit Git fixture on Windows.
 
-  it.fails("CANDIDATE-U-DPROT-044(b): merge 後に残る pin は二度目を止める", async () => {
+  it("U-DPROT-044(b): merge 後に残る pin は二度目を止める", {
+    fails: true,
+  }, async () => {
     const scenario = makePostMoveOrdinaryScenario();
     const { fixture, base, head } = scenario;
     const requests: unknown[] = [];
@@ -169,7 +173,7 @@ describe("issue #2344 main-advance and move-boundary Red candidates", () => {
     }
   });
 
-  it("CANDIDATE-U-DPROT-044(c): pre-move paths are an explicit reference", async () => {
+  it("U-DPROT-044(c): pre-move paths are an explicit reference", async () => {
     const scenario = makePostMoveOrdinaryScenario();
     const { fixture, base, head } = scenario;
     try {
@@ -213,7 +217,9 @@ describe("issue #2344 main-advance and move-boundary Red candidates", () => {
     }
   });
 
-  it.fails("CANDIDATE-U-DPROT-045: protected 以外への実装移動も再編移動で説明する", async () => {
+  it("U-DPROT-045: protected 以外への実装移動も再編移動で説明する", {
+    fails: true,
+  }, async () => {
     const fixture = makeMoveFixture({ implementationMoveOut: true });
     try {
       const result = await evaluateMoveFixture(fixture);

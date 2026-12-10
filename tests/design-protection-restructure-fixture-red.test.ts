@@ -83,7 +83,9 @@ describe("issue #2344 restructure move fixture Red candidates", () => {
     }
   }, 120_000); // Builds O/B/H/expected-tree commits and inspects their Git trees on Windows.
 
-  it.fails("CANDIDATE-U-DPROT-034: merge tree は metadata と許可環境変数に左右されない", async () => {
+  it("U-DPROT-034: merge tree は metadata と許可環境変数に左右されない", {
+    fails: true,
+  }, async () => {
     const fixture = makeMoveFixture({ protectedMove: true });
     const previousAllowEdit = process.env.UT_TDD_ALLOW_DESIGN_EDIT;
     try {
@@ -115,16 +117,22 @@ describe("issue #2344 restructure move fixture Red candidates", () => {
     }
   });
 
-  it.fails("CANDIDATE-U-DPROT-035(a): head の codemod entry は gate-modified", async () => {
+  it("U-DPROT-035(a): head の codemod entry は gate-modified", {
+    fails: true,
+  }, async () => {
     await expectPoisonedInput("entry", "restructure-gate-modified", "scripts/fixture-codemod.mjs");
   });
 
-  it.fails("CANDIDATE-U-DPROT-035(b): head の move table は outside-mismatch", async () => {
+  it("U-DPROT-035(b): head の move table は outside-mismatch", {
+    fails: true,
+  }, async () => {
     const fixture = makeMoveFixture({ protectedMove: true, poison: "move-table" });
     await expectPoisonedFixture(fixture, "restructure-outside-mismatch", fixture.moveTablePath);
   });
 
-  it.fails("CANDIDATE-U-DPROT-035(c): head の resolution table は outside-mismatch", async () => {
+  it("U-DPROT-035(c): head の resolution table は outside-mismatch", {
+    fails: true,
+  }, async () => {
     await expectPoisonedInput(
       "resolution-table",
       "restructure-outside-mismatch",
@@ -132,7 +140,9 @@ describe("issue #2344 restructure move fixture Red candidates", () => {
     );
   });
 
-  it.fails("CANDIDATE-U-DPROT-035(d): head の helper は outside-mismatch", async () => {
+  it("U-DPROT-035(d): head の helper は outside-mismatch", {
+    fails: true,
+  }, async () => {
     await expectPoisonedInput(
       "helper",
       "restructure-outside-mismatch",
@@ -197,7 +207,9 @@ describe("issue #2344 restructure move fixture Red candidates", () => {
     }
   }, 120_000); // Builds and evaluates a real multi-commit Git fixture on Windows.
 
-  it.fails("CANDIDATE-U-DPROT-047: pin 付き実装 PR でも保護対象の本文変更を保持する", async () => {
+  it("U-DPROT-047: pin 付き実装 PR でも保護対象の本文変更を保持する", {
+    fails: true,
+  }, async () => {
     const fixture = makeMoveFixture({ ordinaryProtectedEdit: true });
     try {
       const result = await evaluateMoveFixture(fixture);
@@ -223,7 +235,9 @@ describe("issue #2344 restructure move fixture Red candidates", () => {
     }
   });
 
-  it.fails("CANDIDATE-U-DPROT-042(a): codemod の明示的失敗は fail-close", async () => {
+  it("U-DPROT-042(a): codemod の明示的失敗は fail-close", {
+    fails: true,
+  }, async () => {
     const fixture = makeMoveFixture({ ordinaryProtectedEdit: true });
     const requests: unknown[] = [];
     try {
@@ -251,7 +265,9 @@ describe("issue #2344 restructure move fixture Red candidates", () => {
     }
   });
 
-  it.fails("CANDIDATE-U-DPROT-042(c): 成功 port に tree oid が無ければ fail-close", async () => {
+  it("U-DPROT-042(c): 成功 port に tree oid が無ければ fail-close", {
+    fails: true,
+  }, async () => {
     const fixture = makeMoveFixture({ ordinaryProtectedEdit: true });
     const requests: unknown[] = [];
     try {
@@ -279,7 +295,7 @@ describe("issue #2344 restructure move fixture Red candidates", () => {
     ["042(d)", "moveTablePath", "restructure-table-missing"],
     ["042(e)", "handEditsPath", "restructure-hand-edits-missing"],
     ["042(f)", "base_commit", "restructure-input-missing"],
-  ])("CANDIDATE-U-DPROT-%s: missing pinned input blocks before codemod", async (candidate, missing, reason) => {
+  ])("U-DPROT-%s: missing pinned input blocks before codemod", async (candidate, missing, reason) => {
     expect(candidate).toMatch(/^042\([def]\)$/);
     const fixture = makeMoveFixture({
       ordinaryProtectedEdit: true,

@@ -188,6 +188,46 @@ export function parseMoveTable(text: string): ParseMoveTableResult {
 }
 
 /**
+ * 段階 3 の目標構造の行と経過措置の行 (Issue #2412)。
+ * 正本の仕様: docs/design/harness/L6-function-design/target-placement-registry.md §2〜§4。
+ * JSON の移動表はこの行から生成する交換形式で、行が JSON を読む向きにはしない (RP §9 判断 6)。
+ */
+export type PlacementClass = "system" | "parts" | "dev" | "tool-root";
+
+export type TargetPlacementRow =
+  | {
+      readonly id: string;
+      readonly placementClass: PlacementClass;
+      readonly form: "path";
+      readonly target: string;
+      readonly source: string | null;
+      readonly keep?: readonly string[];
+    }
+  | {
+      readonly id: string;
+      readonly placementClass: PlacementClass;
+      readonly form: "layer-files";
+      readonly target: string;
+      readonly sourceDir: string;
+      readonly fromLayer: number;
+      readonly toLayer: number;
+    };
+
+export interface TransitionalPlacementRow {
+  readonly id: string;
+  readonly path: string;
+  readonly ownerIssue: number;
+  readonly reason: string;
+}
+
+export {
+  PRODUCTION_MOVE_TABLE_PATH,
+  PRODUCTION_ROW_IDS,
+  TARGET_PLACEMENT_ROWS,
+  TRANSITIONAL_PLACEMENT_ROWS,
+} from "./file-placement-table.ts";
+
+/**
  * 段階 1 の path ルール (repository-placement.md §4.2)。現状の構造の粗い prefix の表で、実行時に
  * git ls-tree から作らない (新しい dir が自動で placed になるのを防ぐ)。表は実装 PR の head で作り直す。
  * 大文字小文字は正規形 (小文字) で照合する。

@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { listTreeFiles, readBlobs } from "../src/restructure/git-tree.ts";
+import { candidatesForLine } from "../src/restructure/reference-candidates.ts";
 import { scanReferences } from "../src/restructure/reference-scan.ts";
 
 import { headSnapshotRoot } from "./support/workspace-roots.ts";
@@ -240,5 +241,39 @@ describe("read-only Git tree path scanner", () => {
     expect(report.expected_move_table_sha256).toBe("0".repeat(64));
     expect(report.move_table_sha256).toMatch(/^[0-9a-f]{64}$/);
     expect(report.move_table_sha256).not.toBe(report.expected_move_table_sha256);
+  });
+});
+
+describe("segment_split は区切りを持つ移動元だけに適用する (L6 §5)", () => {
+  const dirMove = { from: "tests", to: "verification/tests", kind: "dir" as const };
+  const deepMove = {
+    from: "docs/templates/prompts",
+    to: "product/templates/prompts",
+    kind: "dir" as const,
+  };
+  const index = {
+    moves: [dirMove, deepMove],
+    files: new Set<string>(),
+    dirs: new Set<string>(),
+  };
+  const kinds = (line: string) =>
+    candidatesForLine(line, "README.md", index).map((candidate) => candidate.kind);
+
+  it("区切りの無い移動元の部分文字列 (contests) は候補にしない", () => {
+    expect(kinds("The contests are documented.")).toEqual([]);
+  });
+
+  it("区切りの無い移動元でも、本当の path は path のまま", () => {
+    expect(kinds("see tests/example.test.ts")).toEqual(["path"]);
+  });
+
+  it("区切りを escape した複数要素の参照は segment_split のまま", () => {
+    for (const line of [
+      String.raw`"docs\/templates\/prompts"`,
+      String.raw`"docs\\templates\\prompts"`,
+      `join(repoRoot, "docs", "templates", "prompts")`,
+    ]) {
+      expect(kinds(line)).toEqual(["segment_split"]);
+    }
   });
 });

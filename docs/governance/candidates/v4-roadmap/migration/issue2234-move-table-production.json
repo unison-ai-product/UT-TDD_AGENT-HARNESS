@@ -1,0 +1,1416 @@
+{
+  "schema_version": 1,
+  "base_commit": "95e88314e9cb43cc5a4c6c8020008a455ac74439",
+  "moves": [
+    {
+      "from": "docs/archive/plans",
+      "to": "dev/docs/archive/plans",
+      "kind": "dir"
+    },
+    {
+      "from": "docs/design/harness/L0-planning",
+      "to": "dev/docs/design/harness/L0-planning",
+      "kind": "dir"
+    },
+    {
+      "from": "docs/design/harness/L1-requirements",
+      "to": "dev/docs/design/harness/L1-requirements",
+      "kind": "dir"
+    },
+    {
+      "from": "docs/design/harness/L2-screen",
+      "to": "dev/docs/design/harness/L2-screen",
+      "kind": "dir"
+    },
+    {
+      "from": "docs/design/harness/L3-functional",
+      "to": "dev/docs/design/harness/L3-functional",
+      "kind": "dir"
+    },
+    {
+      "from": "docs/design/harness/L4-basic-design",
+      "to": "dev/docs/design/harness/L4-basic-design",
+      "kind": "dir"
+    },
+    {
+      "from": "docs/design/harness/L5-detailed-design",
+      "to": "dev/docs/design/harness/L5-detailed-design",
+      "kind": "dir"
+    },
+    {
+      "from": "docs/design/harness/L6-function-design",
+      "to": "dev/docs/design/harness/L6-function-design",
+      "kind": "dir"
+    },
+    {
+      "from": "docs/governance/DERIVED_REGISTRY.md",
+      "to": "dev/docs/governance/DERIVED_REGISTRY.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/governance/README.md",
+      "to": "dev/docs/governance/README.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/governance/ai-dev-team-concept_v1.1.md",
+      "to": "dev/docs/governance/ai-dev-team-concept_v1.1.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/governance/ai-dev-team-operations_v1.1.md",
+      "to": "dev/docs/governance/ai-dev-team-operations_v1.1.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/governance/audit-framework.md",
+      "to": "dev/docs/governance/audit-framework.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/governance/audit-lens-catalog.md",
+      "to": "dev/docs/governance/audit-lens-catalog.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/governance/bun-debt-allowlist.json",
+      "to": "dev/docs/governance/bun-debt-allowlist.json",
+      "kind": "file"
+    },
+    {
+      "from": "docs/governance/bun-migration-debt.yaml",
+      "to": "dev/docs/governance/bun-migration-debt.yaml",
+      "kind": "file"
+    },
+    {
+      "from": "docs/governance/candidates/ut-tdd-concept-v4-acceptance.md",
+      "to": "dev/docs/governance/candidates/ut-tdd-concept-v4-acceptance.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/governance/candidates/ut-tdd-concept-v4-requests.md",
+      "to": "dev/docs/governance/candidates/ut-tdd-concept-v4-requests.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/governance/candidates/ut-tdd-concept-v4-requirements.md",
+      "to": "dev/docs/governance/candidates/ut-tdd-concept-v4-requirements.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/governance/candidates/ut-tdd-concept-v4.0.md",
+      "to": "dev/docs/governance/candidates/ut-tdd-concept-v4.0.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/governance/candidates/v4-decision-ledger.json",
+      "to": "dev/docs/governance/candidates/v4-decision-ledger.json",
+      "kind": "file"
+    },
+    {
+      "from": "docs/governance/candidates/v4-ledger-check.mjs",
+      "to": "dev/docs/governance/candidates/v4-ledger-check.mjs",
+      "kind": "file"
+    },
+    {
+      "from": "docs/governance/candidates/v4-roadmap/00_VERSION_STRATEGY.md",
+      "to": "dev/docs/governance/candidates/v4-roadmap/00_VERSION_STRATEGY.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/governance/candidates/v4-roadmap/02_CURRENT_BASELINE.md",
+      "to": "dev/docs/governance/candidates/v4-roadmap/02_CURRENT_BASELINE.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/governance/candidates/v4-roadmap/CHANGELOG.md",
+      "to": "dev/docs/governance/candidates/v4-roadmap/CHANGELOG.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/governance/candidates/v4-roadmap/INTAKE_MANIFEST.md",
+      "to": "dev/docs/governance/candidates/v4-roadmap/INTAKE_MANIFEST.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/governance/candidates/v4-roadmap/README.md",
+      "to": "dev/docs/governance/candidates/v4-roadmap/README.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/governance/candidates/v4-roadmap/SOURCES.md",
+      "to": "dev/docs/governance/candidates/v4-roadmap/SOURCES.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/governance/candidates/v4-roadmap/VALIDATION.md",
+      "to": "dev/docs/governance/candidates/v4-roadmap/VALIDATION.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/governance/candidates/v4-roadmap/execution",
+      "to": "dev/docs/governance/candidates/v4-roadmap/execution",
+      "kind": "dir"
+    },
+    {
+      "from": "docs/governance/candidates/v4-roadmap/releases",
+      "to": "dev/docs/governance/candidates/v4-roadmap/releases",
+      "kind": "dir"
+    },
+    {
+      "from": "docs/governance/candidates/v4-roadmap/trace",
+      "to": "dev/docs/governance/candidates/v4-roadmap/trace",
+      "kind": "dir"
+    },
+    {
+      "from": "docs/governance/candidates/v4-roadmap/workstreams",
+      "to": "dev/docs/governance/candidates/v4-roadmap/workstreams",
+      "kind": "dir"
+    },
+    {
+      "from": "docs/governance/code-size-baseline.json",
+      "to": "dev/docs/governance/code-size-baseline.json",
+      "kind": "file"
+    },
+    {
+      "from": "docs/governance/coding-rules.md",
+      "to": "dev/docs/governance/coding-rules.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/governance/conditional-backfill-decision-audit-2026-06-22.md",
+      "to": "dev/docs/governance/conditional-backfill-decision-audit-2026-06-22.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/governance/ddd-tdd-rules.md",
+      "to": "dev/docs/governance/ddd-tdd-rules.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/governance/derived-registry.json",
+      "to": "dev/docs/governance/derived-registry.json",
+      "kind": "file"
+    },
+    {
+      "from": "docs/governance/design-decision-elicitation.md",
+      "to": "dev/docs/governance/design-decision-elicitation.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/governance/design-doc-implementation-readiness.md",
+      "to": "dev/docs/governance/design-doc-implementation-readiness.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/governance/design-pair-retirements",
+      "to": "dev/docs/governance/design-pair-retirements",
+      "kind": "dir"
+    },
+    {
+      "from": "docs/governance/doc-split-baseline.json",
+      "to": "dev/docs/governance/doc-split-baseline.json",
+      "kind": "file"
+    },
+    {
+      "from": "docs/governance/document-system-map.md",
+      "to": "dev/docs/governance/document-system-map.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/governance/forward-convergence-legacy-debt-audit.md",
+      "to": "dev/docs/governance/forward-convergence-legacy-debt-audit.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/governance/gate-design.md",
+      "to": "dev/docs/governance/gate-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/governance/github-issue-hierarchy.md",
+      "to": "dev/docs/governance/github-issue-hierarchy.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/governance/github-repository-policy.yaml",
+      "to": "dev/docs/governance/github-repository-policy.yaml",
+      "kind": "file"
+    },
+    {
+      "from": "docs/governance/harness-v2-quality-uplift-strategy.md",
+      "to": "dev/docs/governance/harness-v2-quality-uplift-strategy.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/governance/memory-curation-ledger-2026-09.md",
+      "to": "dev/docs/governance/memory-curation-ledger-2026-09.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/governance/node-toolchain-provenance.json",
+      "to": "dev/docs/governance/node-toolchain-provenance.json",
+      "kind": "file"
+    },
+    {
+      "from": "docs/governance/operating-rules-claude.md",
+      "to": "dev/docs/governance/operating-rules-claude.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/governance/operating-rules-codex.md",
+      "to": "dev/docs/governance/operating-rules-codex.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/governance/operating-rules-delegation-routing.md",
+      "to": "dev/docs/governance/operating-rules-delegation-routing.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/governance/operating-rules-general.md",
+      "to": "dev/docs/governance/operating-rules-general.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/governance/operating-rules-review-merge.md",
+      "to": "dev/docs/governance/operating-rules-review-merge.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/governance/oracle-test-trace-baseline.json",
+      "to": "dev/docs/governance/oracle-test-trace-baseline.json",
+      "kind": "file"
+    },
+    {
+      "from": "docs/governance/plan-admission-receipts.json",
+      "to": "dev/docs/governance/plan-admission-receipts.json",
+      "kind": "file"
+    },
+    {
+      "from": "docs/governance/privacy-scan-baseline.json",
+      "to": "dev/docs/governance/privacy-scan-baseline.json",
+      "kind": "file"
+    },
+    {
+      "from": "docs/governance/record-schema-registry.json",
+      "to": "dev/docs/governance/record-schema-registry.json",
+      "kind": "file"
+    },
+    {
+      "from": "docs/governance/recovery-workflow.md",
+      "to": "dev/docs/governance/recovery-workflow.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/governance/repository-structure.md",
+      "to": "dev/docs/governance/repository-structure.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/governance/reverse-fullback-backprop-audit-2026-06-22.md",
+      "to": "dev/docs/governance/reverse-fullback-backprop-audit-2026-06-22.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/governance/roadmap.json",
+      "to": "dev/docs/governance/roadmap.json",
+      "kind": "file"
+    },
+    {
+      "from": "docs/governance/route-mode-kind-debt-audit-2026-07-02.md",
+      "to": "dev/docs/governance/route-mode-kind-debt-audit-2026-07-02.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/governance/runtime-parity-l0-l3-design-audit-2026-06-02.md",
+      "to": "dev/docs/governance/runtime-parity-l0-l3-design-audit-2026-06-02.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/governance/scope-integrity-and-evasion-taxonomy.md",
+      "to": "dev/docs/governance/scope-integrity-and-evasion-taxonomy.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/governance/ut-tdd-agent-harness-concept_v3.1.md",
+      "to": "dev/docs/governance/ut-tdd-agent-harness-concept_v3.1.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/governance/ut-tdd-agent-harness-extraction-plan_v0.1.md",
+      "to": "dev/docs/governance/ut-tdd-agent-harness-extraction-plan_v0.1.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/governance/ut-tdd-agent-harness-requirements_v1.2.md",
+      "to": "dev/docs/governance/ut-tdd-agent-harness-requirements_v1.2.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/governance/version-up-route-debt-2026-07-10.md",
+      "to": "dev/docs/governance/version-up-route-debt-2026-07-10.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/governance/vmodel-activation-profiles.md",
+      "to": "dev/docs/governance/vmodel-activation-profiles.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/governance/vmodel-agent-contracts.md",
+      "to": "dev/docs/governance/vmodel-agent-contracts.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/governance/vmodel-document-catalog.md",
+      "to": "dev/docs/governance/vmodel-document-catalog.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/governance/vmodel-document-disposition-catalog.md",
+      "to": "dev/docs/governance/vmodel-document-disposition-catalog.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/governance/vmodel-document-scale-profiles.md",
+      "to": "dev/docs/governance/vmodel-document-scale-profiles.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/governance/vmodel-item-target-ledger.md",
+      "to": "dev/docs/governance/vmodel-item-target-ledger.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/governance/vmodel-refactor-qa-release-gates.md",
+      "to": "dev/docs/governance/vmodel-refactor-qa-release-gates.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/governance/vmodel-role-contracts.md",
+      "to": "dev/docs/governance/vmodel-role-contracts.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/governance/vmodel-semantic-item-catalog.md",
+      "to": "dev/docs/governance/vmodel-semantic-item-catalog.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/governance/vmodel-semantic-item-self-assessment.md",
+      "to": "dev/docs/governance/vmodel-semantic-item-self-assessment.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/governance/vmodel-source-manifest.md",
+      "to": "dev/docs/governance/vmodel-source-manifest.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/governance/vmodel-source-target-edges.md",
+      "to": "dev/docs/governance/vmodel-source-target-edges.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/governance/vmodel-typed-spec-definitions.md",
+      "to": "dev/docs/governance/vmodel-typed-spec-definitions.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/governance/vmodel-upgrade-schedule.md",
+      "to": "dev/docs/governance/vmodel-upgrade-schedule.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/templates/github",
+      "to": "product/parts/templates/github",
+      "kind": "dir"
+    },
+    {
+      "from": "docs/templates/prompts",
+      "to": "product/parts/templates/prompts",
+      "kind": "dir"
+    },
+    {
+      "from": "docs/templates/state",
+      "to": "product/parts/templates/state",
+      "kind": "dir"
+    },
+    {
+      "from": "docs/templates/vmodel/L0-charter.md",
+      "to": "product/parts/templates/design/L0-charter.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/templates/vmodel/L1-requirements.md",
+      "to": "product/parts/templates/design/L1-requirements.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/templates/vmodel/L10-ux-validation.md",
+      "to": "product/parts/templates/test-design/L11-ux-validation.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/templates/vmodel/L11-trace-uat.md",
+      "to": "product/parts/templates/test-design/L12-trace-uat.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/templates/vmodel/L12-acceptance-test-design.md",
+      "to": "product/parts/templates/test-design/L12-acceptance-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/templates/vmodel/L13-production-observation.md",
+      "to": "product/parts/templates/test-design/L13-production-observation.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/templates/vmodel/L14-operational-test-design.md",
+      "to": "product/parts/templates/test-design/L14-operational-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/templates/vmodel/L2-screen-list.md",
+      "to": "product/parts/templates/design/L2-screen-list.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/templates/vmodel/L3-functional-requirements.md",
+      "to": "product/parts/templates/design/L3-functional-requirements.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/templates/vmodel/L4-architecture.md",
+      "to": "product/parts/templates/design/L4-architecture.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/templates/vmodel/L4-data.md",
+      "to": "product/parts/templates/design/L4-data.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/templates/vmodel/L4-external-if.md",
+      "to": "product/parts/templates/design/L4-external-if.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/templates/vmodel/L4-function.md",
+      "to": "product/parts/templates/design/L4-function.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/templates/vmodel/L4-security.md",
+      "to": "product/parts/templates/design/L4-security.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/templates/vmodel/L4-ui-standard.md",
+      "to": "product/parts/templates/design/L4-ui-standard.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/templates/vmodel/L5-module-decomposition.md",
+      "to": "product/parts/templates/design/L5-module-decomposition.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/templates/vmodel/L5-physical-data.md",
+      "to": "product/parts/templates/design/L5-physical-data.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/templates/vmodel/L6-function-spec.md",
+      "to": "product/parts/templates/design/L6-function-spec.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/templates/vmodel/L7-unit-test-design.md",
+      "to": "product/parts/templates/test-design/L7-unit-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/templates/vmodel/L8-integration-test-design.md",
+      "to": "product/parts/templates/test-design/L9-integration-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/templates/vmodel/L9-system-test-design.md",
+      "to": "product/parts/templates/test-design/L10-system-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/templates/vmodel/README.md",
+      "to": "product/parts/templates/README.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/templates/vmodel/optional",
+      "to": "product/parts/templates/optional",
+      "kind": "dir"
+    },
+    {
+      "from": "docs/templates/vmodel/review-examples",
+      "to": "product/parts/templates/review-examples",
+      "kind": "dir"
+    },
+    {
+      "from": "docs/test-design/harness/L10-ux-validation-test-design.md",
+      "to": "dev/docs/test-design/harness/L11-ux/L11-ux-validation-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L12-acceptance-test-design.md",
+      "to": "dev/docs/test-design/harness/L12-acceptance/L12-acceptance-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L12-consumer-runtime-upgrade-acceptance-test-design.md",
+      "to": "dev/docs/test-design/harness/L12-acceptance/L12-consumer-runtime-upgrade-acceptance-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L12-pack-internal-canary-test-design.md",
+      "to": "dev/docs/test-design/harness/L12-acceptance/L12-pack-internal-canary-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L14-operational-test-design.md",
+      "to": "dev/docs/test-design/harness/L14-operational/L14-operational-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L14-vmodel-engine-swap-operational-test-design.md",
+      "to": "dev/docs/test-design/harness/L14-operational/L14-vmodel-engine-swap-operational-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-514-claude-hook-schema-rolling-upgrade-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-514-claude-hook-schema-rolling-upgrade-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-678-consumer-launcher-path-alias-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-678-consumer-launcher-path-alias-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-agent-guard-delegation-boundary-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-agent-guard-delegation-boundary-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-agent-slots-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-agent-slots-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-autofix-before-fail-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-autofix-before-fail-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-automation-readiness-gate-snapshot-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-automation-readiness-gate-snapshot-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-canonical-document-export-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-canonical-document-export-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-ci-job-split-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-ci-job-split-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-ci-unit-selection-design-lane-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-ci-unit-selection-design-lane-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-ci-unit-selection-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-ci-unit-selection-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-claude-hook-onfailure-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-claude-hook-onfailure-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-claude-inbox-explicit-ack-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-claude-inbox-explicit-ack-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-claude-version-floor-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-claude-version-floor-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-code-size-gate-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-code-size-gate-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-codex-hook-command-schema-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-codex-hook-command-schema-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-codex-hook-failure-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-codex-hook-failure-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-codex-worker-sandbox-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-codex-worker-sandbox-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-confirmed-document-placeholder-detection-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-confirmed-document-placeholder-detection-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-consumer-ci-workflow-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-consumer-ci-workflow-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-consumer-definition-of-ready-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-consumer-definition-of-ready-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-consumer-design-phase-doctor-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-consumer-design-phase-doctor-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-consumer-design-system-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-consumer-design-system-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-consumer-doc-split-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-consumer-doc-split-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-consumer-generated-instructions-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-consumer-generated-instructions-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-consumer-operations-controls-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-consumer-operations-controls-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-consumer-report-command-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-consumer-report-command-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-consumer-research-references-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-consumer-research-references-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-consumer-runtime-rollback-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-consumer-runtime-rollback-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-consumer-runtime-update-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-consumer-runtime-update-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-consumer-safe-upgrade-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-consumer-safe-upgrade-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-consumer-screen-population-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-consumer-screen-population-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-consumer-trace-gates-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-consumer-trace-gates-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-consumer-worktree-runtime-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-consumer-worktree-runtime-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-d3b-provider-evidence-composition-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-d3b-provider-evidence-composition-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-deliverable-plan-trace-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-deliverable-plan-trace-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-dependency-drift-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-dependency-drift-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-derived-regeneration-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-derived-regeneration-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-design-protection-diff-gate-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-design-protection-diff-gate-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-design-split-family-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-design-split-family-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-doc-split-gate-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-doc-split-gate-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-doctor-singleton-lock-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-doctor-singleton-lock-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-doctor-source-preflight-profile-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-doctor-source-preflight-profile-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-forced-stop-feedback-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-forced-stop-feedback-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-gate-confirm-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-gate-confirm-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-gate-run-bootstrap-retry-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-gate-run-bootstrap-retry-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-gate-run-coverage-stat-retirement-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-gate-run-coverage-stat-retirement-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-gate-run-projection-row-validation-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-gate-run-projection-row-validation-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-gate-run-stderr-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-gate-run-stderr-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-gate-static-pair-retirement-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-gate-static-pair-retirement-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-github-ci-node-pin-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-github-ci-node-pin-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-github-ci-node-version-file-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-github-ci-node-version-file-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-guard-timeout-upgrade-migration-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-guard-timeout-upgrade-migration-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-handover-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-handover-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-hook-git-optional-locks-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-hook-git-optional-locks-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-hook-timeout-budget-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-hook-timeout-budget-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-hosted-pack-release-acceptance-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-hosted-pack-release-acceptance-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-human-free-acceptance-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-human-free-acceptance-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-issue-binding-projection-state-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-issue-binding-projection-state-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-lane-addressed-notification-ledger-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-lane-addressed-notification-ledger-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-main-checkout-lag-warning-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-main-checkout-lag-warning-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-memory-clean-cut-replacement-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-memory-clean-cut-replacement-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-memory-completion-fence-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-memory-completion-fence-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-memory-delivery-backlog-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-memory-delivery-backlog-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-memory-episode-retirement-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-memory-episode-retirement-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-merge-baseline-recompute-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-merge-baseline-recompute-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-merge-gate-consumer-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-merge-gate-consumer-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-merge-gate-refactor-stage-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-merge-gate-refactor-stage-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-merge-timeout-reconciliation-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-merge-timeout-reconciliation-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-method-decision-placement-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-method-decision-placement-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-module-drift-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-module-drift-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-node-toolchain-provenance-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-node-toolchain-provenance-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-old-vocabulary-boundary-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-old-vocabulary-boundary-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-oracle-test-trace-baseline-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-oracle-test-trace-baseline-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-pack-authoring-template-scope-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-pack-authoring-template-scope-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-pack-build-inputs-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-pack-build-inputs-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-pack-c2-manifest-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-pack-c2-manifest-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-pack-consumer-bun-path-removal-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-pack-consumer-bun-path-removal-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-pack-consumer-generated-bun-removal-backfill-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-pack-consumer-generated-bun-removal-backfill-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-pack-consumer-node-readiness-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-pack-consumer-node-readiness-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-pack-consumer-node-runtime-closure-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-pack-consumer-node-runtime-closure-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-pack-consumer-runtime-release-install-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-pack-consumer-runtime-release-install-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-pack-delivery-inventory-diff-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-pack-delivery-inventory-diff-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-pack-exec-mode-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-pack-exec-mode-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-pack-publication-admission-binding-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-pack-publication-admission-binding-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-pack-publication-admitted-publish-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-pack-publication-admitted-publish-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-pack-publication-atomic-ref-cas-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-pack-publication-atomic-ref-cas-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-pack-publication-audit-wiring-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-pack-publication-audit-wiring-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-pack-publication-driver-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-pack-publication-driver-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-pack-publication-gzip-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-pack-publication-gzip-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-pack-publication-preparation-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-pack-publication-preparation-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-pack-publication-remote-adapter-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-pack-publication-remote-adapter-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-pack-publication-remote-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-pack-publication-remote-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-pack-sample-product-e2e-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-pack-sample-product-e2e-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-pack-self-contained-consumer-runtime-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-pack-self-contained-consumer-runtime-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-placement-guard-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-placement-guard-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-plan-lint-library-retirement-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-plan-lint-library-retirement-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-plan-mechanism-retirement-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-plan-mechanism-retirement-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-plan-revision-digest-query-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-plan-revision-digest-query-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-privacy-scan-diff-hunk-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-privacy-scan-diff-hunk-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-privacy-scan-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-privacy-scan-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-process-reap-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-process-reap-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-project-identity-bootstrap-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-project-identity-bootstrap-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-project-scoped-memory-root-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-project-scoped-memory-root-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-provider-command-resolution-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-provider-command-resolution-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-provider-invocation-input-validation-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-provider-invocation-input-validation-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-record-schema-compat-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-record-schema-compat-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-record-schema-update-gate-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-record-schema-update-gate-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-recording-hook-timeout-upgrade-migration-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-recording-hook-timeout-upgrade-migration-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-release-consumer-dev-start-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-release-consumer-dev-start-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-release-harness-development-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-release-harness-development-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-release-materializer-v2-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-release-materializer-v2-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-release-version-identity-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-release-version-identity-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-report-write-security-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-report-write-security-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-resource-kernel-planless-mapping-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-resource-kernel-planless-mapping-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-restructure-codemod-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-restructure-codemod-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-restructure-tree-hash-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-restructure-tree-hash-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-restructure-upgrade-acceptance-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-restructure-upgrade-acceptance-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-review-author-provenance-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-review-author-provenance-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-review-consume-subject-snapshot-binding-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-review-consume-subject-snapshot-binding-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-review-custody-delegation-root-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-review-custody-delegation-root-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-review-merge-root-single-normalization-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-review-merge-root-single-normalization-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-review-receipt-supersession-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-review-receipt-supersession-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-review-request-admission-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-review-request-admission-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-review-request-retraction-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-review-request-retraction-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-review-status-auto-merge-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-review-status-auto-merge-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-review-verdict-rejection-recovery-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-review-verdict-rejection-recovery-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-roadmap-canonical-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-roadmap-canonical-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-roadmap-next-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-roadmap-next-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-runtime-portability-debt-registry-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-runtime-portability-debt-registry-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-s7-36-retirement-freeze-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-s7-36-retirement-freeze-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-semver-comparison-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-semver-comparison-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-session-start-order-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-session-start-order-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-session-start-project-identity-read-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-session-start-project-identity-read-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-snaplc-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-snaplc-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-snapshot-runner-argv-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-snapshot-runner-argv-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-snapshot-runner-cost-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-snapshot-runner-cost-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-snapshot-runner-lifecycle-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-snapshot-runner-lifecycle-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-snapshot-runner-lock-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-snapshot-runner-lock-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-stall-detection-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-stall-detection-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-state-channel-consolidation-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-state-channel-consolidation-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-status-optional-adapters-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-status-optional-adapters-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-target-placement-registry-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-target-placement-registry-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-test-oracle-strength-helper-resolution-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-test-oracle-strength-helper-resolution-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-test-title-modifier-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-test-title-modifier-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-unit-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-unit-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-unused-export-lint-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-unused-export-lint-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-upstream-schedule-reconciliation-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-upstream-schedule-reconciliation-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-vitest-assertion-required-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-vitest-assertion-required-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-vmodel-layer-registry-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-vmodel-layer-registry-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-vmodel-pair-coverage-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-vmodel-pair-coverage-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-vmodel-pair-map-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-vmodel-pair-map-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-windows-ci-single-snapshot-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-windows-ci-single-snapshot-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-windows-hide-default-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-windows-hide-default-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-workflow-model-guard-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-workflow-model-guard-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-worktree-lifecycle-application-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-worktree-lifecycle-application-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-worktree-lifecycle-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-worktree-lifecycle-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L7-zero-trust-download-lint-test-design.md",
+      "to": "dev/docs/test-design/harness/L7-unit/L7-zero-trust-download-lint-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L8-integration-test-design.md",
+      "to": "dev/docs/test-design/harness/L9-integration/L9-integration-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L9-repository-placement-test-design.md",
+      "to": "dev/docs/test-design/harness/L10-system/L10-repository-placement-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L9-system-test-design.md",
+      "to": "dev/docs/test-design/harness/L10-system/L10-system-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "docs/test-design/harness/L9-team-multi-pc-multi-repo-test-design.md",
+      "to": "dev/docs/test-design/harness/L10-system/L10-team-multi-pc-multi-repo-test-design.md",
+      "kind": "file"
+    },
+    {
+      "from": "scripts",
+      "to": "dev/scripts",
+      "kind": "dir"
+    },
+    {
+      "from": "skills",
+      "to": "product/parts/skills",
+      "kind": "dir"
+    },
+    {
+      "from": "tests",
+      "to": "dev/tests",
+      "kind": "dir"
+    },
+    {
+      "from": "vitest.config.ts",
+      "to": "dev/vitest.config.ts",
+      "kind": "file"
+    }
+  ]
+}

@@ -13,7 +13,9 @@ import {
 import { removeTestTree } from "./support/temp-tree.ts";
 
 describe("issue #2344 command JSON Red candidates", () => {
-  it.fails("CANDIDATE-U-DPROT-049(a): 034 pass は CLI JSON に restructure-move を含める", () => {
+  it("U-DPROT-049(a): 034 pass は CLI JSON に restructure-move を含める", {
+    fails: true,
+  }, () => {
     const fixture = makeMoveFixture({ protectedMove: true });
     const lines: string[] = [];
     try {
@@ -41,7 +43,9 @@ describe("issue #2344 command JSON Red candidates", () => {
     }
   });
 
-  it.fails("CANDIDATE-U-DPROT-049(b): 037 block は違反と restructure reason を JSON に保つ", () => {
+  it("U-DPROT-049(b): 037 block は違反と restructure reason を JSON に保つ", {
+    fails: true,
+  }, () => {
     const fixture = makeMoveFixture({ protectedMove: true, outsideImplementationEdit: true });
     const lines: string[] = [];
     const baselineLines: string[] = [];
@@ -75,7 +79,9 @@ describe("issue #2344 command JSON Red candidates", () => {
     }
   });
 
-  it.fails("CANDIDATE-U-DPROT-049(c): 042(a) codemod failure は JSON block として残る", () => {
+  it("U-DPROT-049(c): 042(a) codemod failure は JSON block として残る", {
+    fails: true,
+  }, () => {
     const fixture = makeMoveFixture({ protectedMove: true });
     const lines: string[] = [];
     const requests: unknown[] = [];

@@ -9,8 +9,10 @@ import {
 import { gitTextRaw as git } from "./support/git.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
-describe("issue #2344 protected move and tree comparison Red candidates", () => {
-  it.fails("CANDIDATE-U-DPROT-037: 手編集一覧にない実装 path は outside-mismatch", async () => {
+describe("issue #2344 U-DPROT-036 U-DPROT-037 U-DPROT-038 U-DPROT-039 U-DPROT-040 protected move and tree comparison Red oracles", () => {
+  it("U-DPROT-037: 手編集一覧にない実装 path は outside-mismatch", {
+    fails: true,
+  }, async () => {
     const fixture = makeMoveFixture({ protectedMove: true, outsideImplementationEdit: true });
     const requests: unknown[] = [];
     try {
@@ -33,7 +35,9 @@ describe("issue #2344 protected move and tree comparison Red candidates", () => 
     }
   });
 
-  it.fails("CANDIDATE-U-DPROT-038(a): codemod の reference rewrite を適用しない", async () => {
+  it("U-DPROT-038(a): codemod の reference rewrite を適用しない", {
+    fails: true,
+  }, async () => {
     const fixture = makeMoveFixture({ protectedMove: true, omitReferenceRewrite: true });
     try {
       expect(git(fixture.root, "show", `${fixture.head}:src/a.ts`)).toContain(
@@ -52,7 +56,9 @@ describe("issue #2344 protected move and tree comparison Red candidates", () => 
     }
   });
 
-  it.fails("CANDIDATE-U-DPROT-038(b): 一覧に載せたが実際に編集していない file は unused", async () => {
+  it("U-DPROT-038(b): 一覧に載せたが実際に編集していない file は unused", {
+    fails: true,
+  }, async () => {
     const fixture = makeMoveFixture({ protectedMove: true, omitManualEdit: true });
     try {
       expect(git(fixture.root, "show", `${fixture.head}:tests/t.test.ts`)).toContain('"original"');
@@ -72,15 +78,21 @@ describe("issue #2344 protected move and tree comparison Red candidates", () => 
     }
   });
 
-  it.fails("CANDIDATE-U-DPROT-038(c): 一覧の path を降順にする", async () => {
+  it("U-DPROT-038(c): 一覧の path を降順にする", {
+    fails: true,
+  }, async () => {
     await expectInvalidHandEdits("descending");
   });
 
-  it.fails("CANDIDATE-U-DPROT-038(d): 一覧に同じ path を重複させる", async () => {
+  it("U-DPROT-038(d): 一覧に同じ path を重複させる", {
+    fails: true,
+  }, async () => {
     await expectInvalidHandEdits("duplicate");
   });
 
-  it.fails("CANDIDATE-U-DPROT-039(a): gate module の変更は手編集扱いできない", async () => {
+  it("U-DPROT-039(a): gate module の変更は手編集扱いできない", {
+    fails: true,
+  }, async () => {
     await expectGateBoundary(
       { protectedMove: true, modifyGateModule: true },
       "restructure-gate-modified",
@@ -89,14 +101,18 @@ describe("issue #2344 protected move and tree comparison Red candidates", () => 
     );
   });
 
-  it.fails("CANDIDATE-U-DPROT-039(b): 一覧に載せても gate module の変更は invalid", async () => {
+  it("U-DPROT-039(b): 一覧に載せても gate module の変更は invalid", {
+    fails: true,
+  }, async () => {
     await expectGateBoundary(
       { protectedMove: true, gateModuleHandEdit: true, modifyGateModule: true },
       "restructure-hand-edits-invalid",
     );
   });
 
-  it.fails("CANDIDATE-U-DPROT-039(c): package-lock の変更は gate modified", async () => {
+  it("U-DPROT-039(c): package-lock の変更は gate modified", {
+    fails: true,
+  }, async () => {
     await expectGateBoundary(
       { protectedMove: true, modifyPackageLock: true },
       "restructure-gate-modified",
@@ -105,7 +121,9 @@ describe("issue #2344 protected move and tree comparison Red candidates", () => 
     );
   });
 
-  it.fails("CANDIDATE-U-DPROT-039(d): codemod entry を一覧に載せるのは invalid", async () => {
+  it("U-DPROT-039(d): codemod entry を一覧に載せるのは invalid", {
+    fails: true,
+  }, async () => {
     await expectGateBoundary(
       { protectedMove: true, entryHandEdit: true },
       "restructure-hand-edits-invalid",
@@ -113,14 +131,18 @@ describe("issue #2344 protected move and tree comparison Red candidates", () => 
     );
   });
 
-  it.fails("CANDIDATE-U-DPROT-040(a): B の移動表 blob と pin digest が違う", async () => {
+  it("U-DPROT-040(a): B の移動表 blob と pin digest が違う", {
+    fails: true,
+  }, async () => {
     await expectDigestMismatch(
       { moveTableSha256: "f".repeat(64) },
       /move table|move.table|移動表/i,
     );
   });
 
-  it.fails("CANDIDATE-U-DPROT-040(b): 移動表末尾の改行差を digest mismatch にする", async () => {
+  it("U-DPROT-040(b): 移動表末尾の改行差を digest mismatch にする", {
+    fails: true,
+  }, async () => {
     const fixture = makeMoveFixture({ protectedMove: true, appendNewlineToBaseMoveTable: true });
     const requests: unknown[] = [];
     try {
@@ -144,7 +166,9 @@ describe("issue #2344 protected move and tree comparison Red candidates", () => 
     }
   });
 
-  it.fails("CANDIDATE-U-DPROT-040(c): working-tree CRLF ではなく B blob を digest する", async () => {
+  it("U-DPROT-040(c): working-tree CRLF ではなく B blob を digest する", {
+    fails: true,
+  }, async () => {
     const fixture = makeMoveFixture({ protectedMove: true });
     const requests: unknown[] = [];
     try {
@@ -162,11 +186,15 @@ describe("issue #2344 protected move and tree comparison Red candidates", () => 
     }
   });
 
-  it.fails("CANDIDATE-U-DPROT-040(d): 手編集一覧の pin digest を照合する", async () => {
+  it("U-DPROT-040(d): 手編集一覧の pin digest を照合する", {
+    fails: true,
+  }, async () => {
     await expectDigestMismatch({ handEditsSha256: "f".repeat(64) }, /hand.?edit|手編集/i);
   });
 
-  it.fails("CANDIDATE-U-DPROT-040(e): report の解決表 digest が pin と違う", async () => {
+  it("U-DPROT-040(e): report の解決表 digest が pin と違う", {
+    fails: true,
+  }, async () => {
     const fixture = makeMoveFixture({ protectedMove: true, includeResolutionTable: true });
     const requests: unknown[] = [];
     try {
@@ -247,7 +275,9 @@ describe("issue #2344 protected move and tree comparison Red candidates", () => 
     }
   }, 180_000); // Five real Git fixture repositories are built and inspected serially on Windows.
 
-  it.fails("CANDIDATE-U-DPROT-036(a): 移動先の保護文書で 1 byte が変わる", async () => {
+  it("U-DPROT-036(a): 移動先の保護文書で 1 byte が変わる", {
+    fails: true,
+  }, async () => {
     const fixture = makeMoveFixture({ protectedMove: true, protectedMutation: "byte" });
     try {
       const result = await evaluateMoveFixture(fixture);
@@ -266,7 +296,9 @@ describe("issue #2344 protected move and tree comparison Red candidates", () => 
     }
   });
 
-  it.fails("CANDIDATE-U-DPROT-036(b): 移動先の保護文書の mode が変わる", async () => {
+  it("U-DPROT-036(b): 移動先の保護文書の mode が変わる", {
+    fails: true,
+  }, async () => {
     const fixture = makeMoveFixture({ protectedMove: true, protectedMutation: "mode" });
     try {
       const result = await evaluateMoveFixture(fixture);
@@ -285,7 +317,9 @@ describe("issue #2344 protected move and tree comparison Red candidates", () => 
     }
   });
 
-  it.fails("CANDIDATE-U-DPROT-036(c): 移動先の保護範囲に新しい文書が加わる", async () => {
+  it("U-DPROT-036(c): 移動先の保護範囲に新しい文書が加わる", {
+    fails: true,
+  }, async () => {
     const fixture = makeMoveFixture({ protectedMove: true, protectedMutation: "added" });
     try {
       const result = await evaluateMoveFixture(fixture);
@@ -304,7 +338,9 @@ describe("issue #2344 protected move and tree comparison Red candidates", () => 
     }
   });
 
-  it.fails("CANDIDATE-U-DPROT-036(d): 一覧に載せた保護外への rename は無効", async () => {
+  it("U-DPROT-036(d): 一覧に載せた保護外への rename は無効", {
+    fails: true,
+  }, async () => {
     const fixture = makeMoveFixture({
       protectedMove: true,
       protectedMoveToArchive: true,
@@ -329,7 +365,9 @@ describe("issue #2344 protected move and tree comparison Red candidates", () => 
     }
   });
 
-  it.fails("CANDIDATE-U-DPROT-036(e): 低類似度の 60 file 移動を tree 内容で受け入れる", async () => {
+  it("U-DPROT-036(e): 低類似度の 60 file 移動を tree 内容で受け入れる", {
+    fails: true,
+  }, async () => {
     const fixture = makeMoveFixture({ protectedMove: true, largeProtectedMove: true });
     try {
       const result = await evaluateMoveFixture(fixture);
