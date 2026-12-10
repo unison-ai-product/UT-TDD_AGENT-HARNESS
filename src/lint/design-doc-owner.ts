@@ -5,7 +5,8 @@ export type DesignDocOwnerCode =
   | "down.owner_missing"
   | "down.owner_multiple"
   | "down.frontmatter_unreadable"
-  | "down.baseline_stale";
+  | "down.baseline_stale"
+  | "down.baseline_grew";
 
 export interface DesignDocOwnerFinding {
   path: string;
@@ -18,18 +19,16 @@ export interface DesignDocOwnerDoc {
 }
 
 export interface DesignDocOwnerConfig {
-  /** 対象外の層 (凍結中の L0〜L4)。 */
-  exemptLayers: readonly string[];
   /** owner が無いことを許す導入時点の既存文書 (縮小のみ)。 */
   grandfathered: readonly string[];
+  /** 一覧の比較元 (merge-base 時点)。null は導入 PR (比較元の file が無い)。 */
+  previousGrandfathered: readonly string[] | null;
 }
 
 export interface DesignDocOwnerResult {
   ok: boolean;
   findings: DesignDocOwnerFinding[];
 }
-
-export const DEFAULT_EXEMPT_LAYERS = ["L0", "L1", "L2", "L3", "L4"] as const;
 
 export interface OwnerCount {
   count: number;
@@ -61,28 +60,6 @@ export function countOwners(text: string): OwnerCount {
   }
 }
 
-function layerOf(doc: DesignDocOwnerDoc): string | null {
-  const dir = /\/(L\d+)-[^/]*\//.exec(doc.path);
-  if (dir) return dir[1] ?? null;
-  const fm = frontmatterOf(doc.text);
-  const m = fm ? /^layer:\s*(L\d+)\s*$/m.exec(fm) : null;
-  return m ? (m[1] ?? null) : null;
-}
-
-function fmLayer(doc: DesignDocOwnerDoc): string | null {
-  const fm = frontmatterOf(doc.text);
-  const m = fm ? /^layer:\s*(L\d+)\s*$/m.exec(fm) : null;
-  return m ? (m[1] ?? null) : null;
-}
-
-function isExempt(doc: DesignDocOwnerDoc, exempt: readonly string[]): boolean {
-  const dirLayer = layerOf(doc);
-  const layer = fmLayer(doc);
-  return (
-    (dirLayer !== null && exempt.includes(dirLayer)) || (layer !== null && exempt.includes(layer))
-  );
-}
-
 export function checkDesignDocOwners(input: {
   docs: readonly DesignDocOwnerDoc[];
   config: DesignDocOwnerConfig;
@@ -90,7 +67,6 @@ export function checkDesignDocOwners(input: {
   const findings: DesignDocOwnerFinding[] = [];
   const grandfathered = new Set(input.config.grandfathered);
   for (const doc of input.docs) {
-    if (isExempt(doc, input.config.exemptLayers)) continue;
     const { count, unreadable } = countOwners(doc.text);
     if (unreadable) findings.push({ path: doc.path, code: "down.frontmatter_unreadable" });
     else if (count >= 2) findings.push({ path: doc.path, code: "down.owner_multiple" });
@@ -98,6 +74,13 @@ export function checkDesignDocOwners(input: {
       findings.push({ path: doc.path, code: "down.owner_missing" });
     else if (count === 1 && grandfathered.has(doc.path))
       findings.push({ path: doc.path, code: "down.baseline_stale" });
+  }
+  const previous = input.config.previousGrandfathered;
+  if (previous !== null) {
+    const before = new Set(previous);
+    for (const path of grandfathered) {
+      if (!before.has(path)) findings.push({ path, code: "down.baseline_grew" });
+    }
   }
   findings.sort((a, b) => a.path.localeCompare(b.path) || a.code.localeCompare(b.code));
   return { ok: findings.length === 0, findings };
