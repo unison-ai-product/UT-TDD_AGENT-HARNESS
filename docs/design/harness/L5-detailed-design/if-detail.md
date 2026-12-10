@@ -94,7 +94,7 @@ external-if.md (what/形状) の **how = adapter 詳細契約**を確定する (
 > ADR-002 (依存方向) は module-decomposition §7 で扱う (採択済)。
 > **将来境界 (IMP-031)**: 画面+DB を Web サーバ側に置く場合の **local↔Web 通信境界**は ADR-003 adapter 方針の延長で Phase B に設計。
 
-## §8 carry → L7 実装 / security
+## §8 carry → L7 単体テスト / security
 
 - **adapter 実装** (Claude Code Agent/hook 連携 / `codex exec` subprocess / `gh` CLI wrapper、**API key を扱わない**) = L7 (module-decomposition §5 adapter)
 - **intent/結果/エラー型の詳細 zod** = L7 (`src/schema` or adapter module)
