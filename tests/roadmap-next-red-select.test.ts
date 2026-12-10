@@ -324,4 +324,33 @@ describe("issue #2111 Red: roadmap next 純粋関数 (FR-082 / AC-098 a〜j)", (
     );
     expect(met.result.selected?.number).toBe(140);
   });
+
+  it("CANDIDATE-U-RMNEXT-009b (AC-046 b): an issue with the draft label is excluded until a person removes it", async () => {
+    const drafted = await run(
+      makeInput([
+        spec(150, {
+          priority: "priority:P0",
+          createdAt: "2026-11-01T00:00:00Z",
+          labels: ["lane:claude", "priority:P0", "draft"],
+        }),
+        spec(151, { priority: "priority:P2", createdAt: "2026-11-10T00:00:00Z" }),
+      ]),
+    );
+    expect(drafted.result.outcome).toBe("selected");
+    expect(drafted.result.selected?.number).toBe(151);
+    expect(drafted.result.candidates).toEqual([151]);
+    expect(drafted.result.excluded).toContainEqual({ number: 150, reason: "draft" });
+    const approved = await run(
+      makeInput([
+        spec(150, {
+          priority: "priority:P0",
+          createdAt: "2026-11-01T00:00:00Z",
+          labels: ["lane:claude", "priority:P0"],
+        }),
+        spec(151, { priority: "priority:P2", createdAt: "2026-11-10T00:00:00Z" }),
+      ]),
+    );
+    expect(approved.result.selected?.number).toBe(150);
+    expect(approved.result.candidates).toEqual([150, 151]);
+  });
 });
