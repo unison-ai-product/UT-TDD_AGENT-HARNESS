@@ -11,7 +11,7 @@ created: 2026-12-10
 issue: 2480
 ---
 
-> **L6 contract marker**: `buildBlindReviewPacket(input) => Outcome<string>`、`applyAttackDemotion(extraction) => VerdictExtraction`、`reviewerTierAtLeastAuthor(authorModel, reviewerModel) => boolean` は unit-test-granularity contract である (未実装の目標契約。関数名は実装で変えてよい)。本書は UTV4-AC-063 のうち (b) author の claim が packet に入る、(d) 反証試行の記録が無い PASS、(e) reviewer の tier が author より下、の 3 点を凍結する。oracle は `docs/test-design/harness/L7-blind-review-packet-test-design.md` の `CANDIDATE-U-BLPKT-001`〜`009` が固定する (L7 pair は本書と同時に起票する)。
+> **L6 contract marker**: `buildBlindReviewPacket(input) => Outcome<string>`、`applyAttackDemotion(extraction, attackTrials) => VerdictExtraction`、`reviewerTierAtLeastAuthor(authorModel, reviewerModel) => boolean` は unit-test-granularity contract である (未実装の目標契約。関数名は実装で変えてよい)。本書は UTV4-AC-063 のうち (b) author の claim が packet に入る、(d) 反証試行の記録が無い PASS、(e) reviewer の tier が author より下、の 3 点を凍結する。oracle は `docs/test-design/harness/L7-blind-review-packet-test-design.md` の `CANDIDATE-U-BLPKT-001`〜`009` が固定する (L7 pair は本書と同時に起票する)。
 
 # blind review の packet 生成と反証の検査 - 機能設計 (Issue #2480)
 
@@ -55,9 +55,9 @@ blind review は「成果物を仕様と自分で走らせたテストだけで�
 
 ### 4.2 反証の検査と降格
 
-`extractVerdict` は行頭の `ATTACK:` 行 (内容が空でないもの) を数え、`attackTrials` として返す。`FINDING:` の既存規則は変えない。`ATTACK:` 行は PASS・PASS-WEAK・FLAG のどれでも許す。
+`extractAttackTrials` (`extractVerdict` と別関数。`VerdictExtraction` の形を変えないため) が行頭の `ATTACK:` 行 (内容が空でないもの) を数えて返す。`FINDING:` の既存規則は変えない。`ATTACK:` 行は PASS・PASS-WEAK・FLAG のどれでも許す。
 
-`applyAttackDemotion` は、verdict が PASS で `attackTrials` が 0 のとき PASS-WEAK を返す。PASS-WEAK と FLAG は変えない。降格は blind review の lane (`blind-review`) の verdict にだけ適用する。他の lane の既存の挙動は変えない。
+`applyAttackDemotion` は、verdict が PASS で引数の `attackTrials` が 0 のとき PASS-WEAK を返す。PASS-WEAK と FLAG は変えない。降格は blind review の lane (`blind-review`) の verdict にだけ適用する。他の lane の既存の挙動は変えない。
 
 ### 4.3 reviewer の tier
 
@@ -67,7 +67,7 @@ blind review は「成果物を仕様と自分で走らせたテストだけで�
 
 ### 4.4 `attackTrials` の配線の判断
 
-判断: review の経路は `extractVerdict` が返す `attackTrials` を唯一の供給源とし、`ReviewReceiptSource.attackTrials` へはこの値をそのまま渡す。`validCrossReviewSource` の閾値 (PASS は 1 以上、PASS-WEAK は 3 以上) は変えない。降格した PASS-WEAK は `attackTrials` が 0 なので、この検査を通らず、closure receipt の根拠にならない。これが降格の効果である。receipt の書き出し側への配線 (verdict file の封筒に `attackTrials` を足す) は custody の封筒の改訂を要するため、本書では行わず、供給源の一本化と検査の結合を oracle で固定する。
+判断: review の経路は `extractAttackTrials` が返す値を唯一の供給源とし、`ReviewReceiptSource.attackTrials` へはこの値をそのまま渡す。`validCrossReviewSource` の閾値 (PASS は 1 以上、PASS-WEAK は 3 以上) は変えない。降格した PASS-WEAK は `attackTrials` が 0 なので、この検査を通らず、closure receipt の根拠にならない。これが降格の効果である。receipt の書き出し側への配線 (verdict file の封筒に `attackTrials` を足す) は custody の封筒の改訂を要するため、本書では行わず、供給源の一本化と検査の結合を oracle で固定する。
 
 ## 5. 不変条件
 
@@ -83,8 +83,8 @@ blind review は「成果物を仕様と自分で走らせたテストだけで�
 | 対象 | 事前条件 (pre) | 事後条件 (post) | 不変条件 (invariant) |
 |---|---|---|---|
 | `buildBlindReviewPacket` | 入力は object | ok のとき本文は 3 項目の値を含み、それ以外の入力値を含まない。拒否のとき reason は鍵の名前だけ | 値を reason に含めない。固定部分に行頭 `ATTACK:` / `VERDICT:` を書かない |
-| `extractVerdict` (`attackTrials`) | ログ本文 | 行頭 `ATTACK:` で内容が空でない行の数を返す | `verdict` と `blockingFindings` の既存規則は不変 |
-| `applyAttackDemotion` | 抽出済みの verdict | PASS かつ `attackTrials` 0 のとき PASS-WEAK を返す | PASS-WEAK と FLAG と `attackTrials` が 1 以上の PASS は不変。入力を破壊しない |
+| `extractAttackTrials` | ログ本文 | 行頭 `ATTACK:` で内容が空でない行の数を返す | `verdict` と `blockingFindings` の既存規則は不変 |
+| `applyAttackDemotion` | 抽出済みの verdict と `attackTrials` | PASS かつ `attackTrials` 0 のとき PASS-WEAK を返す | PASS-WEAK と FLAG と `attackTrials` が 1 以上の PASS は不変。入力を破壊しない |
 | `reviewerTierAtLeastAuthor` | model の文字列 2 つ | rank が author 以上のとき true。未知は false | 純粋関数 |
 | `reviewerAdmissionDenial` (`authorModel`) | 既存の入力に任意の `authorModel` | tier が下なら `reviewer_tier_below_author` | `authorModel` 無しの挙動は不変 |
 
@@ -94,7 +94,7 @@ blind review は「成果物を仕様と自分で走らせたテストだけで�
 |---|---|
 | CANDIDATE-U-BLPKT-001 | 余分な鍵 (claim 等) を持つ入力は `blind_packet_free_field` で拒否され、reason は鍵の名前だけを含む |
 | CANDIDATE-U-BLPKT-002 | 正しい入力から作った本文は diff・oracle・exact head を含み、不正な空入力・head は拒否される。固定部分に行頭 `ATTACK:` / `VERDICT:` が無い |
-| CANDIDATE-U-BLPKT-003 | `extractVerdict` が行頭 `ATTACK:` の非空行を数え、字下げ・空の行は数えない |
+| CANDIDATE-U-BLPKT-003 | `extractAttackTrials` が行頭 `ATTACK:` の非空行を数え、字下げ・空の行は数えない |
 | CANDIDATE-U-BLPKT-004 | 反証 0 件の PASS は PASS-WEAK に降格する |
 | CANDIDATE-U-BLPKT-005 | 反証 1 件以上の PASS、PASS-WEAK、FLAG は降格で変わらない |
 | CANDIDATE-U-BLPKT-006 | `reviewerTierAtLeastAuthor`: 同順位・上位は true、下位と未知 model は false |
