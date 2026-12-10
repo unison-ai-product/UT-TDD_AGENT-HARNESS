@@ -3,8 +3,8 @@ title: "L7 再編の codemod と影響範囲の計測のテスト設計"
 layer: L7
 executed_at_layer: L7
 artifact_type: test_design
-pair_artifact: docs/design/harness/L6-function-design/restructure-codemod.md
-status: draft
+pair_artifact: docs/design/harness/L6-function-design/
+status: confirmed
 updated: 2026-12-10
 issue: 2237
 ---

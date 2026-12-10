@@ -1,7 +1,7 @@
 ---
 layer: L6
 artifact_type: design_doc
-status: draft
+status: confirmed
 sub_doc: function-spec
 artifact_role: topic_restructure_codemod
 pair_artifact: docs/test-design/harness/L7-restructure-codemod-test-design.md
@@ -287,7 +287,7 @@ tree hash の一致 (#2238) は、codemod と同じ走査の規則で期待 tree
    - (3) の照合: 残存の出現の (exact head の file、blob の oid、offset、text) が、一覧の 1 つの entry の (`head_file`、`head_blob`、`head_offset`、`text`) と完全に一致するときだけ許可する。許可した出現は entry の `class` で記録する。一覧に無い残存、または一致しない残存は、未分類の残存として検査 6 が失敗する (座標が 1 つでも違う、`class` が no-op でない、M の file の残存を含む)。
    - 検査 6 は報告の no-op の一覧を読むだけで、分類器を再実行しない (走査と書き換えの module を import しない)。検査 8 が失敗した報告の一覧は許可の根拠にしない (検査 6 も失敗する)。一覧に載っていて残存に当たらない entry は、検査 6 では無視する (件数と digest の整合は検査 8 が持つ)。
    - 残存を数える字句の規則 (移動先の path が移動元を末尾に含む `dev/tests` の `tests` を残存に数えない、など) は、検査 6 の実装の契約が持つ。本節は許可する残存の分類を足すだけである。
-   - 独立 raw scan は exact head の Git blob bytes を読み、移動元の full relative path occurrence を path-component boundary で数える。別の path の suffix (`dev/tests/a.ts` 内の `tests/a.ts`、`x/tests/a.ts`) は旧 path hit ではない。absolute spelling は明示的に trusted input として与えられ、evidence に束縛した repo root の exact prefix と separator boundary が確かめられるときだけ root-relative に正規化する。それ以外の absolute spelling は曖昧として fail-close する。ambient cwd や report 自身の root 値を根拠にしない。
+   - 独立 raw scan は exact head の Git blob bytes を読み、移動元の full relative path occurrence を path-component boundary で数える。別の path の suffix (`dev/tests/a.ts` 内の `tests/a.ts`、`x/tests/a.ts`) は旧 path hit ではない。absolute spelling は §13 の `trustedRepoRoot` input に渡された Git checkout root の exact prefix と separator boundary が確かめられるときだけ root-relative に正規化する。検査はその root の `--show-toplevel` と `head` の tree oid を照合し、evidence に `head_tree_oid` を root binding として記録する。それ以外の absolute spelling は曖昧として fail-close する。ambient cwd や report 自身の root 値を根拠にしない。
    - 解決表 `keep` の source tuple (`file`、`blob`、`offset`、`text`) は有効 tree (§2.1 による T0'、無いとき T0) 上で検証する。head file は移動表が定める source file の destination とする。head offset は同じ file の source offset より前に適用された置換の累積 byte delta (`replacement byte length - replaced byte length`) を足して求める。delta の各置換は、信頼できる入力から導く path replacement または codemod commit tree の解決表 `replace` entry であることを確かめる。source blob の厳密な範囲・text・replacement と exact head の期待範囲を検証する。delta の出所が証明できないときは fail-close する。keep source span と head span は一対一で対応し、同一文字列の別 occurrence への割当て、範囲の再利用、text/line 単位の免除を許さない。証跡には T0、effective tree (あれば)、codemod commit、exact head の oid、移動前後 path、source/target blob oid と offset/end/text、先行置換による delta を記録する。
    - §4 の除外下にある T0 source blob が Table A で移動され、source-to-destination path mapping で同じ lineage を確認でき、T0・有効 tree (あれば)・exact head の各段で mode と blob oid が不変なら、その移動先にも除外を継承する。継承はその Table A source lineage だけに適用し、移動先の subtree 全体や T0 に無い新規 file へ拡張しない。検査 6 は T0 の path/blob/mode と Table A から導出し、未変更 source blob の内容を走査対象から外す。その他の exact head の除外判定は §4 に従う。
 7. **consumer に届く path**: Pack の配布の一覧 (consumer の導入先の path の集合) が `base_commit` と exact head で一致する。ただし、移動表が consumer の導入先を変えることを意図する移動 (RP §3.4) は、その差分を移動表から機械的に求めた期待値と比べる。
@@ -368,7 +368,7 @@ pre・post・invariant・oracle と、§8 の止める理由・終了コード�
 
 - 入口は `scripts/` の下の script とし、`ut-tdd` のサブコマンドにしない。人が使う入口は 5 つの option (§2.1) だけを受け付け、有効 tree の option を持たない。gate の port が使う内部の入口は、別の file とし、有効 tree を追加の入力として受け取る (file 名と渡し方は実装の PR が決め、人が使う入口の option にしない)。計測 (#2235) と codemod (#2237) の 2 つの入口を持つ。独立した参照検査 (§9) の入口は codemod の入口と別にしてよい。
 - 走査の実装は 1 つで、計測と codemod が共有する (L7 の 038)。
-- 独立した参照検査の実装は、走査と書き換えの module を import しない (L7 の 040)。
+- 独立した参照検査の実装は、走査と書き換えの module を import しない (L7 の 040)。 `checkPostMoveReferences` は `trustedRepoRoot` を明示入力として受ける。検査は `path` の Git `--show-toplevel` がその checkout root と一致し、`expectedHead` が `head` と同じ exact commit oid であることを確認する。これに失敗したら absolute path を正規化せず曖昧として fail-close する。root binding の evidence には `head_tree_oid` を記録し、絶対 path は含めない (L7 の 071〜076)。
 - module を `src/` の下に置くときは、Pack の配布物と code-size の baseline に入るかを実装の PR で確かめ、本文に書く。
 - PR の分け方: #2235 の PR が走査の module と計測の入口、#2237 の PR が解決表・exact head の作成・独立した参照検査を持つ。
 
@@ -377,4 +377,4 @@ pre・post・invariant・oracle と、§8 の止める理由・終了コード�
 | `scanRestructureReferences(input: { baseCommit, moveTable, codemodCommit }) => ReferenceScanReport` | 移動表 (path と期待する sha256) が codemod の commit の tree にあり、sha256 が一致し (§2)、`schema_version` が 1 で、RP §4.1 規則 1〜7 に合格している。`baseCommit` が 40 桁の SHA。満たさなければ `input_missing` か `table_invalid` を返す | §5 の分類ごとの件数と出現の一覧と、§5.1 の契約分類ごとの件数・digest・一覧を返す。blob を書かない | 母集合は `git ls-tree -r <baseCommit>` の blob だけ。同じ入力から同じ bytes の報告 | CANDIDATE-U-RCODEMOD-001〜008、010〜018、037〜039、053〜061、063〜068 |
 | `validateResolutions(input: { baseCommit, moveTableSha256, codemodCommit }) => ResolutionCheck` | `moveTableSha256` が §2 で検証済みの移動表の sha256 | §6 の探し方で解決表を 1 つ (または空) に決め、その path と sha256 を返す。形式の不正は `resolution_malformed`、連鎖の先頭が 2 つ以上なら `resolution_ambiguous`、`supersedes` の不正は `resolution_supersedes_invalid`、entry の食い違いは `resolution_stale`、不要な entry は `resolution_not_needed` を返し、適用しない | 解決表は止める分類と keep の出現だけを解く (除外の抜け道にしない) | CANDIDATE-U-RCODEMOD-020〜025、027〜029 |
 | `buildRestructureCommit(input: { baseCommit, moveTable, codemodCommit, effectiveTree?: string }) => RestructureCommitResult` | scan に止める出現が無い (または解決表の行か §5.1 の契約分類で全件が扱われている。未分類が 1 つでもあれば止める) | 成功なら `baseCommit` を親とする 1 つの commit の oid と、tree の oid を返す (報告には tree の oid だけを入れる、§2)。失敗なら commit を作らず、§8 の止める理由を返す | working tree と index を変えない。置き換えは 1 回の走査で、一致した範囲以外の bytes を変えない。属性の変わる移動 (`attribute_change`) と、tree 全体の大小文字の衝突 (`case_collision`) で止める | CANDIDATE-U-RCODEMOD-029〜036、039、049〜052、055、057、058、065〜068 |
-| `checkPostMoveReferences(input: { baseCommit, head, codemodCommit }) => IndependentCheckResult` | `head` が `buildRestructureCommit` の結果である | §9 の検査 1〜8 の合否を個別に返す | 走査と書き換えの module を import しない | CANDIDATE-U-RCODEMOD-026、040〜045、062、069、070、077〜079 |
+| `checkPostMoveReferences(input: { baseCommit, head, codemodCommit, trustedRepoRoot: { path, expectedHead } }) => IndependentCheckResult` | `head` が `buildRestructureCommit` の結果で、trusted root が検証対象 checkout を指す | §9 の検査 1〜8 の合否を個別に返す | root の Git top-level と `head` tree oid を検証する。相対 path 入力では trusted root を使わず、absolute path の正規化時だけ使う。evidence は `head_tree_oid` に束縛し、環境依存の絶対 path は報告しない | CANDIDATE-U-RCODEMOD-026、040〜045、062、069〜076、077〜079 |
