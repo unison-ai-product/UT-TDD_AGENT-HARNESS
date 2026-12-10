@@ -1,4 +1,5 @@
 import { checkBaselineConflictWithPreview } from "./baseline-conflict.ts";
+import { holdDenyReason } from "./merge-hold.ts";
 import { emitMergeProgress } from "./pr-merge-progress.ts";
 import { resolveRepositoryRoot } from "./repository-root.ts";
 import {
@@ -16,6 +17,16 @@ import {
   writeReceipt,
 } from "./review-merge-gate.ts";
 import type { AdmissionIdentity, GhPrMergePorts, MergeGateFacts } from "./review-merge-github.ts";
+
+function readAdmissionIdentity(ports: GhPrMergePorts, pr: number): AdmissionIdentity {
+  const unknown: AdmissionIdentity = { author: null, admitter: null };
+  try {
+    return ports.readAdmission?.(pr) ?? unknown;
+  } catch {
+    // 取得できない場合は "unknown" で記録する。merge は止めない (1 人運用を壊さない)。
+    return unknown;
+  }
+}
 
 export function runPrMerge(input: {
   repoRoot: string;
@@ -58,6 +69,9 @@ export function runPrMerge(input: {
     return deny(`gh_fetch_failed:${errorMessage(error)}`);
   }
 
+  const holdReason = holdDenyReason(input.ports.readHoldFacts, input.pr);
+  if (holdReason !== null) return deny(holdReason, { headSha: facts.headSha });
+
   emitMergeProgress("review-inputs");
   let decision: MergeGateDecision;
   try {
@@ -88,12 +102,7 @@ export function runPrMerge(input: {
     });
   }
 
-  let identity: AdmissionIdentity = { author: null, admitter: null };
-  try {
-    identity = input.ports.readAdmission?.(input.pr) ?? identity;
-  } catch {
-    // 取得できない場合は "unknown" で記録する。merge は止めない (1 人運用を壊さない)。
-  }
+  const identity = readAdmissionIdentity(input.ports, input.pr);
   const admission = deriveAdmissionMark(identity);
   const markDenied = checkSelfAdmissionMark(identity, admission);
   if (markDenied !== null) return deny(markDenied, decision);
