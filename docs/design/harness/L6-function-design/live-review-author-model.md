@@ -9,6 +9,7 @@ related_l0: docs/governance/ut-tdd-agent-harness-concept_v3.1.md
 next_pair_freeze: L7
 created: 2026-12-10
 issue: 2480
+owner: PM
 ---
 
 > **L6 contract marker**: `authorModelDenial(authorFamily, authorModel) => string | undefined`、`reviewIdentityObject(request)` の拡張、`dispatchLiveReview` と `consumeLiveReview` の author model の検査は unit-test-granularity contract である (未実装の目標契約。関数名は実装で変えてよい)。本書は live review の request が author の model を持ち、`requestDigest` に束縛される規則を凍結する。reviewer の選定と tier の比較は `blind-review-packet.md` §4.3 が持つ。oracle は `docs/test-design/harness/L7-live-review-author-model-test-design.md` の `CANDIDATE-U-RVAUM-001`〜`006` が固定する。

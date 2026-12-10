@@ -7,6 +7,7 @@ pair_artifact: docs/design/harness/L6-function-design/live-review-author-model.m
 status: confirmed
 updated: 2026-12-10
 issue: 2480
+owner: PM
 ---
 
 # live review の author model の記録と束縛 テスト設計 (issue #2480)
