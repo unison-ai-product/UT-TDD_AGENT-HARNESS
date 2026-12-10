@@ -9,6 +9,7 @@ import {
   type LiveReviewCanonicalRequest,
   type LiveReviewProjectionPorts,
   type LiveReviewRequestInput,
+  loadCanonicalLiveReviewRequest,
 } from "../src/feedback/live-review-projection.ts";
 import { issueReviewRequest } from "../src/feedback/review-attestation.ts";
 import { canonicalJson, reviewIdentityDigest } from "../src/feedback/review-verdict-custody.ts";
@@ -123,6 +124,39 @@ describe("live review author model (CANDIDATE-U-RVAUM)", () => {
       schemaVersion: "review-request/v1",
     };
     expect(c).toBe(createHash("sha256").update(canonicalJson(v1), "utf8").digest("hex"));
+  });
+
+  it("CANDIDATE-U-RVAUM-003: 発行 digest/path も authorModel に束縛され、authorModel だけ違う request が上書きし合わない", () => {
+    const root = mkdtempSync(join(tmpdir(), "rvaum-003-"));
+    try {
+      const sol = issueReviewRequest({ repoRoot: root, request: base, strict: true });
+      const luna = issueReviewRequest({
+        repoRoot: root,
+        request: { ...base, authorModel: "gpt-6-luna" },
+        strict: true,
+      });
+      expect(sol.ok && luna.ok).toBe(true);
+      if (!sol.ok || !luna.ok) return;
+      expect(sol.digest).not.toBe(luna.digest);
+      expect(sol.path).not.toBe(luna.path);
+      expect(sol.request.reviewRevision).not.toBe(luna.request.reviewRevision);
+      for (const issued of [sol, luna]) {
+        const stored = JSON.parse(readFileSync(issued.path, "utf8")) as LiveReviewCanonicalRequest;
+        // 2 本目の発行が 1 本目の path を上書きしていない
+        expect(stored.authorModel).toBe(issued.request.authorModel);
+        // 発行 digest = 保存本文から再計算した identity digest (v2) = path 名
+        expect(reviewIdentityDigest(stored)).toBe(issued.digest);
+        expect(issued.path.endsWith(`${issued.digest}.json`)).toBe(true);
+        // 手を加えていない request は consume 側の canonical loader で読める
+        const envelope = {
+          ...envelopeFor(root, issued.path, issued.digest, issued.path),
+          reviewRevision: issued.request.reviewRevision,
+        };
+        expect(loadCanonicalLiveReviewRequest({ repoRoot: root, envelope })).not.toBeNull();
+      }
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 
   it("CANDIDATE-U-RVAUM-004: authorModel の無い旧 request は provider を起動せず止まる", () => {

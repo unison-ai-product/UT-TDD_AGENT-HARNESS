@@ -1,4 +1,12 @@
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { afterAll, describe, expect, it, vi } from "vitest";
@@ -8,6 +16,7 @@ import {
   type LiveReviewCanonicalRequest,
 } from "../src/feedback/live-review-projection.ts";
 import { issueReviewRequest } from "../src/feedback/review-attestation.ts";
+import { reviewIdentityDigest } from "../src/feedback/review-identity.ts";
 import type { ClaudeReviewInboxEntry } from "../src/runtime/claude-memory-wake.ts";
 import { ensureTrackedProjectIdentity } from "./support/project-identity-fixture.ts";
 
@@ -135,9 +144,24 @@ describe("live review author model end to end (CANDIDATE-U-RVAUM-007/008)", () =
       expect(result, JSON.stringify(result)).toMatchObject({
         ok: true,
         projection: {
-          receipt: { pr: 303, head, reviewerFamily: "claude", verdict: "PASS" },
+          receipt: {
+            pr: 303,
+            head,
+            reviewerFamily: "claude",
+            verdict: "PASS",
+            reviewRevision: envelope.reviewRevision,
+          },
         },
       });
+      // 委譲 CLI が組み立て直した request も dispatch と同じ v2 identity = 同じ path に収まり、
+      // 別 digest (v1) の request file を生まない。本文から再計算した digest は発行 digest と一致する。
+      const requests = readdirSync(join(root, ".ut-tdd", "review", "requests"));
+      expect(requests).toEqual([`${envelope.requestDigest}.json`]);
+      const stored = JSON.parse(
+        readFileSync(join(root, envelope.requestPath), "utf8"),
+      ) as LiveReviewCanonicalRequest;
+      expect(stored.authorModel).toBe("gpt-6-luna");
+      expect(reviewIdentityDigest(stored)).toBe(envelope.requestDigest);
     } finally {
       if (previous === undefined) delete process.env.UT_TDD_CLAUDE_BIN;
       else process.env.UT_TDD_CLAUDE_BIN = previous;

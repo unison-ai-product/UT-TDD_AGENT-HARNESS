@@ -54,6 +54,8 @@ export interface ReviewAttestationRequest {
   exactHead: string;
   reviewRevision: string;
   authorFamily: "codex" | "claude";
+  /** author の model (自己申告、#2480)。identity (v2) と request digest に含まれる。 */
+  authorModel?: string;
   requestedAt: string;
   invocationNonce?: string;
 }
@@ -441,6 +443,10 @@ export function issueReviewRequest(input: {
       exactHead: request.exactHead,
       reviewRevision: request.reviewRevision,
       authorFamily: request.authorFamily,
+      // authorModel は identity (v2) の一部 (review-identity.ts)。digest 元から落とすと発行 digest/path
+      // が v1 になり、本文から再計算する v2 と食い違う (invalid_review_envelope) うえ、authorModel だけ
+      // 違う request が同じ path に上書きされる (#2480)。
+      authorModel: request.authorModel,
     } as ReviewAttestationRequest,
   });
   return { ok: true, request, ...persisted };
