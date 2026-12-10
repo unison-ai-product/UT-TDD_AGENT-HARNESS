@@ -7,13 +7,14 @@ pair_artifact: docs/design/harness/L6-function-design/blind-review-packet.md
 status: confirmed
 updated: 2026-12-10
 issue: 2480
+owner: PM
 ---
 
 # blind review の packet 生成と反証の検査 テスト設計 (issue #2480)
 
 ## 1. 位置付け
 
-対になる設計文書は `docs/design/harness/L6-function-design/blind-review-packet.md` の §4 方式、§5 不変条件、§6 単体契約である。共有の `docs/test-design/harness/L7-unit-test-design.md` には索引行を足さない。本書は候補の oracle `CANDIDATE-U-BLPKT-001`〜`009` を記録する。正式 ID `U-BLPKT-*` への昇格は、citing test が main に入った後の docs PR で行う。
+対になる設計文書は `docs/design/harness/L6-function-design/blind-review-packet.md` の §4 方式、§5 不変条件、§6 単体契約である。共有の `docs/test-design/harness/L7-unit-test-design.md` には索引行を足さない。本書は候補の oracle `CANDIDATE-U-BLPKT-001`〜`015` を記録する。正式 ID `U-BLPKT-*` への昇格は、citing test が main に入った後の docs PR で行う。
 
 ## 2. fixture
 
@@ -34,6 +35,12 @@ issue: 2480
 | `CANDIDATE-U-BLPKT-007` | 入口の検査 | 入力 (author は codex、検査順は族分離、model の下限、tier): (a) `reviewerAdmissionDenial` で reviewer が claude sonnet、authorModel が sol。(b) reviewer が opus、authorModel が sol。(c) reviewer が fable、authorModel が sol。(d) reviewer が opus、authorModel が luna。(e) authorModel なし。(f) `reviewAdmissionDenial` の lane が `blind-review` で authorModel なし、または未知 (`toString`)。期待: (a) `reviewer_model_below_floor` (tier の比較より先)、(b) `reviewer_tier_below_author`、(c) と (d) は undefined (成功例)、(e) は従来の結果、(f) は `review_author_model_required` と `reviewer_tier_below_author`。反例: blind-review で authorModel の不在を通す実装 (本番の呼び出し元が渡さず検査が働かない)、未指定でも拒否する実装 (blind-review 以外)。レベル: unit。 |
 | `CANDIDATE-U-BLPKT-008` | attackTrials の配線 | 入力: 有効な `ReviewReceiptSource` の `attackTrials` に、(a) 降格した PASS-WEAK の抽出結果 (0)、(b) 反証 1 件の PASS の抽出結果 (1) をそれぞれ渡す。期待: (a) は `validCrossReviewSource` が false、(b) は true。反例: 降格しても true になる実装、閾値を変える実装。レベル: unit。 |
 | `CANDIDATE-U-BLPKT-009` | 既存規則の不変 | 入力: `VERDICT: FLAG` の後に `ATTACK:` 行があり `FINDING:` が無いログ、`VERDICT: PASS` の後に `FINDING:` があるログ。期待: `flag_without_findings` と `findings_on_pass` のまま。反例: `ATTACK:` 行で FLAG が成立する実装。レベル: unit。 |
+| `CANDIDATE-U-BLPKT-010` | live の author model の出どころ | 入力: authorModel を持つ persisted request と envelope で `consumeLiveReview` を実行する。期待: `runReview` の args に `--review-author-model=<request の authorModel>` が入り、固定値 (luna) は入らない。authorModel の無い request では `review_author_model_required` で止まり `runReview` は呼ばれない。反例: 固定値・仮定値を渡す実装。レベル: unit。 |
+| `CANDIDATE-U-BLPKT-011` | reviewer の選定 | 入力: `selectReviewerModel` に (codex, sol)、(codex, luna)、(claude, fable)、(claude, opus)、(claude, 未知) を渡し、consume の args を観測する。期待: 順に fable、opus、sol、sol、undefined。consume は選定結果を `--model` で渡す。反例: lane の既定 (opus) をそのまま使う実装。レベル: unit。 |
+| `CANDIDATE-U-BLPKT-012` | Sol 著への opus | 入力: authorModel が sol で reviewer の model を opus に明示した `reviewerAdmissionDenial`。期待: `reviewer_tier_below_author`。反例: authorModel を見ない実装。レベル: unit。 |
+| `CANDIDATE-U-BLPKT-013` | family の不一致 | 入力: authorFamily が codex で authorModel が claude の model。期待: `review_author_model_family_mismatch` で拒否する。反例: family を検査しない実装。レベル: unit。 |
+| `CANDIDATE-U-BLPKT-014` | 複数 model の最上位 | 入力: `highestRankModel` に (luna, sol)、(opus, fable)、(luna, 未知)。期待: sol、fable、undefined。反例: 先頭や最後を返す実装、未知を無視する実装。レベル: unit。 |
+| `CANDIDATE-U-BLPKT-015` | 利用上限で降格しない | 入力: `runReview` が最初の呼び出しで失敗を返す consume。期待: `runReview` は 1 回だけ呼ばれ、model は選定結果 (fable) のまま、失敗がそのまま返る。opus での再実行は無い。反例: 失敗時に別の model で再試行する実装。レベル: unit。 |
 
 ## 4. 既存テストとの関係
 
