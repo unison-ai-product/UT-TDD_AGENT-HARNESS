@@ -9,6 +9,7 @@ related_l0: docs/governance/ut-tdd-agent-harness-concept_v3.1.md
 next_pair_freeze: L7
 created: 2026-12-10
 issue: 2480
+owner: PM
 ---
 
 > **L6 contract marker**: `buildBlindReviewPacket(input) => Outcome<string>`、`applyAttackDemotion(extraction, attackTrials) => VerdictExtraction`、`reviewerTierAtLeastAuthor(authorModel, reviewerModel) => boolean` は unit-test-granularity contract である (未実装の目標契約。関数名は実装で変えてよい)。本書は UTV4-AC-063 のうち (b) author の claim が packet に入る、(d) 反証試行の記録が無い PASS、(e) reviewer の tier が author より下、の 3 点を凍結する。oracle は `docs/test-design/harness/L7-blind-review-packet-test-design.md` の `CANDIDATE-U-BLPKT-001`〜`009` が固定する (L7 pair は本書と同時に起票する)。
