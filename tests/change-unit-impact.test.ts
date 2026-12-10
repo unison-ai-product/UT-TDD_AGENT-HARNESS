@@ -173,3 +173,96 @@ describe("change unit closure against trace (CANDIDATE-U-CHGUNIT-007, 008)", () 
     ).toEqual([]);
   });
 });
+
+describe("residual document bypass matrix (CANDIDATE-U-CHGUNIT-008)", () => {
+  const allDone = attachImpactBlock("", renderImpactBlock(result)).replace(/- \[ \]/g, "- [x]");
+  const bypasses = [
+    // 未知の文書形式 (拡張子 allowlist 外)
+    "src/change-unit-2483.adoc",
+    "src/change-unit-2483.html",
+    "src/notes.org",
+    "tests/notes.docx",
+    "scripts/readme.pdf",
+    ".github/notes.md",
+    // 大文字小文字
+    "src/notes.MD",
+    "src/Notes.Md",
+    "src/index.TS",
+    "docs/design/x.MD",
+    // 二重拡張子・バックアップ
+    "src/notes.md.bak",
+    "src/notes.md.ts",
+    "src/notes.adoc.json",
+    "docs/design/x.md.bak",
+    "docs/governance/x.md.orig",
+    // 拡張子なし・隠し file
+    "src/NOTES",
+    "scripts/git-hooks/notes",
+    "scripts/ut-tdd.md",
+    "src/change-unit-2483",
+    "docs/design/NOTES",
+    "tests/.notes",
+    // 置き場の差異・root・別 directory
+    "docs/change-unit-2483.md",
+    "Docs/design/x.md",
+    "DOCS/design/x.md",
+    "docs/designs/x.md",
+    "docs/design",
+    "src.md",
+    // 名前だけで識別する (置き場・拡張子に関わらず)
+    "docs/design/harness/change-unit-2483.md",
+    "docs/governance/2483-change.md",
+    "src/change/change-unit-2483.ts",
+    "tests/chg2483.test.ts",
+    // path の正規化崩れ・迂回
+    "src/../notes.adoc",
+    "docs/design/../../notes.md",
+    "docs/design/./x.md",
+    "docs//design/x.md",
+    "src//x.ts",
+    "/src/x.ts",
+    "src/x.md.",
+    "src/x.ts ",
+    "src/x.ts:notes.md",
+    "src/x.md:y.ts",
+    "src/x.ts::$DATA",
+    "src/x\u0000.ts",
+  ];
+
+  it.each(bypasses)("CANDIDATE-U-CHGUNIT-008 flags %s and closure fails", (f) => {
+    expect(findResidualChangeDocs([f])).toEqual([f]);
+    const v = evaluateChangeClosure(allDone, { ...ctx, residualDocs: findResidualChangeDocs([f]) });
+    expect(v.ok).toBe(false);
+    expect(v.findings).toEqual([{ code: "residual-change-document", specId: f }]);
+  });
+
+  it("CANDIDATE-U-CHGUNIT-008 flags every bypass even mixed with legitimate files and keeps order", () => {
+    const mixed = ["src/a.ts", ...bypasses, "package.json"];
+    expect(findResidualChangeDocs(mixed)).toEqual(bypasses);
+  });
+
+  it("CANDIDATE-U-CHGUNIT-008 backslash separators are normalised before judging", () => {
+    expect(findResidualChangeDocs(["src\\change-unit-2483.adoc"])).toEqual([
+      "src/change-unit-2483.adoc",
+    ]);
+    expect(findResidualChangeDocs(["src\\change\\a.ts", "docs\\design\\x.md"])).toEqual([]);
+  });
+
+  it("CANDIDATE-U-CHGUNIT-008 explicit allowlist still passes real canon, code and config files", () => {
+    expect(
+      findResidualChangeDocs([
+        "docs/design/harness/L6-function-design/change-unit-impact.md",
+        "docs/governance/doc-split-baseline.json",
+        "docs/governance/x.mjs",
+        "src/change/residual-docs.ts",
+        "src/.gitkeep",
+        "tests/fixtures/a.json",
+        "scripts/run.mjs",
+        "scripts/x.ps1",
+        ".github/workflows/ci.yml",
+        ".editorconfig",
+        "scripts/git-hooks/pre-push",
+      ]),
+    ).toEqual([]);
+  });
+});
