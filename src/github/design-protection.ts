@@ -36,6 +36,16 @@ interface DesignProtectionPaths {
   protected: readonly string[];
 }
 
+function resolveMergeBase(git: GitCommandPort, baseCommit: string, headCommit: string): string {
+  const output = new TextDecoder().decode(
+    git.run(["merge-base", "--end-of-options", baseCommit, headCommit]),
+  );
+  const mergeBase = output.trim();
+  if (!/^[0-9a-f]{40}([0-9a-f]{24})?$/.test(mergeBase))
+    throw new GitDiffAdapterError("git-command-failed", "git merge-base returned no commit");
+  return mergeBase;
+}
+
 export function readDesignProtectionChanges(
   git: GitCommandPort,
   baseRef: string,
@@ -45,8 +55,11 @@ export function readDesignProtectionChanges(
   validateCommitRef(headRef);
   const baseCommit = resolveCommit(git, baseRef);
   const headCommit = resolveCommit(git, headRef);
+  // 二点差分 (base..head) は枝を切った後に base 側が変えた保護対象を枝の変更と誤認する。
+  // CI の `<merge commit>^1` と等価な merge-base を基点にする。無ければ git が失敗し fail-close。
+  const mergeBase = resolveMergeBase(git, baseCommit, headCommit);
   return parseNameStatusEntries(
-    splitNul(git.run(["diff", "--name-status", "-z", "--find-renames", baseCommit, headCommit])),
+    splitNul(git.run(["diff", "--name-status", "-z", "--find-renames", mergeBase, headCommit])),
   );
 }
 

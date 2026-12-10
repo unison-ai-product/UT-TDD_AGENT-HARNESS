@@ -148,7 +148,7 @@ PO 決定 (2026-10-08 撤廃、2026-10-13 即時対応) と L6 の方式を根�
 
 | ID | 扱い | 新しい文面 / 理由 |
 | --- | --- | --- |
-| OT-46 | 言い換え | 「skill pack / command docs / CLI command asset を UT-TDD 正本へ再構築し、subagent 定義ファイルを資産として持たないこと (`.claude/agents/` が repo にも Pack にも無い) と、HELIX 絶対パス・`helix` 正本 command・vendor runtime 直参照が残らないことを確認する」。観測の期待に「Agent tool の許可が汎用の型だけである」ことを足す |
+| OT-46 | 言い換え | 「skill pack / command docs / CLI command asset を UT-TDD 正本へ再構築し、subagent 定義ファイルを資産として持たないこと (`.claude/agents/` が repo にも Pack にも無い) と、旧個人環境の絶対パス・旧正本 command・vendor runtime 直参照が残らないことを確認する」。観測の期待に「Agent tool の許可が汎用の型だけである」ことを足す |
 
 ### 4.7 表の件数と、一覧に無く読んで見つかった影響
 

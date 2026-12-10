@@ -5,6 +5,7 @@ import { checkDocSplit } from "../lint/doc-split-inputs.ts";
 import { checkErasableSyntax } from "../lint/erasable-syntax.ts";
 import { checkImportSpecifiers } from "../lint/import-specifier.ts";
 import type { LintResult } from "../lint/lint-result.ts";
+import { checkTestRepositoryIsolation } from "./analyze-test-repository-isolation.ts";
 import { checkClaudeVersionFloor } from "./claude-version-floor-check.ts";
 import {
   checkAgentContractDetection,
@@ -25,6 +26,7 @@ import {
   checkResourceKernelFixtureManifest,
   checkResourceKernelPairMapping,
 } from "./doc-registry.ts";
+import { checkFilePlacementForRepo } from "./file-placement.ts";
 import {
   checkAssetDrift,
   checkBranchKind,
@@ -82,6 +84,7 @@ import { checkRuntimeStateLocation } from "./runtime-state-location.ts";
 import {
   checkCodexHookAdapter,
   checkCodexWrapperParity,
+  checkGitHooksPath,
   checkGithubCiPolicy,
   checkProjectHooks,
 } from "./runtime-surface.ts";
@@ -91,7 +94,6 @@ import {
   checkOracleTestTrace,
   checkTrackedCanonical,
 } from "./source-trace.ts";
-import { checkTestRepositoryIsolation } from "./test-repository-isolation.ts";
 import { checkToolchainPin } from "./toolchain.ts";
 import { checkWindowsHide } from "./windows-hide.ts";
 import {
@@ -226,8 +228,10 @@ export function buildDoctorCheckDefinitionGroups(
       id: "runtime-surface",
       definitions: [
         full("runtime-state-location", () => checkRuntimeStateLocation(deps.repoRoot)),
+        full("file-placement", () => checkFilePlacementForRepo(deps.repoRoot)),
         full("test-repository-isolation", () => checkTestRepositoryIsolation(deps.repoRoot)),
         full("project-hook", () => checkProjectHooks(deps.repoRoot)),
+        full("git-hooks-path", () => checkGitHooksPath(deps.repoRoot)),
         full("github-ci-policy", () => checkGithubCiPolicy(deps.repoRoot)),
         full("codex-hook-adapter", () => checkCodexHookAdapter(deps.repoRoot)),
         full("codex-wrapper-parity", () => checkCodexWrapperParity(deps)),

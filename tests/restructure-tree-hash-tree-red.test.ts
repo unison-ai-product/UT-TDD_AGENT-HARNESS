@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, expect } from "vitest";
-import { redWithPreparationPair } from "./support/red-pair.ts";
+import { greenOracle, redWithPreparationPair } from "./support/red-pair.ts";
 import {
   api,
   baseFiles,
@@ -259,7 +259,7 @@ describe("restructure tree hash: tree computation (Red)", () => {
     },
   );
 
-  redWithPreparationPair(
+  greenOracle(
     "CANDIDATE-U-RTREEHASH-019: case-colliding paths stop the whole-tree check before comparison",
     (t) => {
       const files: Files = { ...baseFiles(), "lib/Foo.ts": { content: "export {};\n" } };

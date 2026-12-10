@@ -96,11 +96,9 @@ import { materializeSkillAssets } from "./shared/embedded-skills.ts";
 
 export { collectFinalRetirementFindings };
 
+import { reportSetupProjectIdentity } from "./cli/setup-identity-report.ts";
 import { SystemGitCommandPort } from "./github/git-diff.ts";
-import {
-  PROJECT_IDENTITY_COMMIT_RECOVERY_COMMANDS,
-  PROJECT_IDENTITY_ORIGIN_RECOVERY_COMMANDS,
-} from "./kernel/project-identity.ts";
+import { PROJECT_IDENTITY_ORIGIN_RECOVERY_COMMANDS } from "./kernel/project-identity.ts";
 import { computeOutstandingWork, outstandingSummaryLine } from "./lint/outstanding.ts";
 import {
   analyzeRelationImpact,
@@ -211,14 +209,8 @@ import {
   type SetupConsumerRuntimeInput,
 } from "./setup/index.ts";
 import type { ReleaseChannelAttestation } from "./setup/release-channel-adapter.ts";
-import {
-  checkForUpdate,
-  currentCliVersion,
-  nodeUpdateCheckDeps,
-  renderUpdateLine,
-  UPDATE_CHECK_DISABLE_ENV,
-  updateCheckDisabled,
-} from "./setup/update-check.ts";
+import { collectStatusAdvisories } from "./setup/status-advisories.ts";
+import { currentCliVersion } from "./setup/update-check.ts";
 import { ensureDir } from "./shared/fs.ts";
 import {
   bucketRecommendations,
@@ -603,18 +595,12 @@ program
     // IMP-139: 未了の正の集計 (非終端 PLAN 層別 + open defer) を additive に surface し
     // 「doctor green = 完了」誤読を機械照合可能にする (gate ではない informational surface)。
     const outstanding = computeOutstandingWork(process.cwd());
-    // PLAN-L7-362: update-check advisory (fail-open、gate ではない)。基準は harness checkout。
-    const update =
-      process.env[UPDATE_CHECK_DISABLE_ENV] === "1"
-        ? updateCheckDisabled(UPDATE_CHECK_DISABLE_ENV)
-        : process.env.CI === "true"
-          ? updateCheckDisabled("CI")
-          : checkForUpdate(nodeUpdateCheckDeps());
+    const { update, optionalAdapters, textLines } = collectStatusAdvisories();
     if (opts.json) {
       // 既存 6 フィールド (camelCase 公開契約) に nextAction + outstanding を additive に付加する
       // (A-138 ITEM-1、PLAN-L7-84、IMP-139、taxonomy=current)。判断ゲートの進め方 + 未了量を提示。
       process.stdout.write(
-        `${JSON.stringify({ ...d, nextAction, outstanding, update }, null, 2)}\n`,
+        `${JSON.stringify({ ...d, nextAction, outstanding, update, optional_adapters: optionalAdapters }, null, 2)}\n`,
       );
     } else {
       process.stdout.write(
@@ -622,7 +608,7 @@ program
       );
       process.stdout.write(`next: ${nextAction}\n`);
       process.stdout.write(`${outstandingSummaryLine(outstanding)}\n`);
-      process.stdout.write(`${renderUpdateLine(update)}\n`);
+      process.stdout.write(`${textLines.join("\n")}\n`);
     }
   });
 
@@ -3535,6 +3521,10 @@ program
   .option("--team", "Phase 0-B (team) を強制 (自動提案の上書き)")
   .option("--dry-run", "生成物一覧のみ表示 (書き込まない)")
   .option("--apply-branch-protection", "branch protection を対話下で適用 (既定は emit-only)")
+  .option(
+    "--enable-git-hooks",
+    "core.hooksPath=scripts/git-hooks を明示的に設定 (tracked hook を持つ repo のみ)",
+  )
   .option("--tl-team <slug>", "CODEOWNERS の TL team slug")
   .option("--qa-team <slug>", "CODEOWNERS の QA team slug")
   .option("--po-team <slug>", "CODEOWNERS の PO team slug")
@@ -3554,6 +3544,7 @@ program
       team?: boolean;
       dryRun?: boolean;
       applyBranchProtection?: boolean;
+      enableGitHooks?: boolean;
       tlTeam?: string;
       qaTeam?: string;
       poTeam?: string;
@@ -3732,6 +3723,7 @@ program
         ...(phase ? { phase } : {}),
         dryRun: Boolean(opts.dryRun),
         applyBranchProtection: Boolean(opts.applyBranchProtection),
+        enableGitHooks: Boolean(opts.enableGitHooks),
         ...(teams ? { teams } : {}),
         ...(consumerRuntime ? { consumerRuntime } : {}),
       };
@@ -3749,22 +3741,7 @@ program
           "  → scripts/setup-branch-protection.sh を生成。admin 権限の人間が実行してください (本番 merge ゲート変更)\n",
         );
       }
-      if (r.projectIdentity) {
-        if (!r.projectIdentity.ok) {
-          process.stderr.write(
-            `identity: denied (${r.projectIdentity.error.ruleId}): ${r.projectIdentity.error.message}\n`,
-          );
-          for (const command of PROJECT_IDENTITY_ORIGIN_RECOVERY_COMMANDS) {
-            process.stderr.write(`recovery: ${command}\n`);
-          }
-          process.exitCode = 2;
-        } else if (r.projectIdentity.commitRequired) {
-          process.stdout.write(`identity: commit required (${r.projectIdentity.path})\n`);
-          for (const command of PROJECT_IDENTITY_COMMIT_RECOVERY_COMMANDS) {
-            process.stdout.write(`  ${command}\n`);
-          }
-        }
-      }
+      reportSetupProjectIdentity(r.projectIdentity);
     },
   );
 

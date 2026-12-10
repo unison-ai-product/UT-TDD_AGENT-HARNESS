@@ -71,8 +71,16 @@ DbC pre は無し (**never throws**)、post は表示が「識別済みの versi
 5. **既存 bundle (canary.6 〜 canary.14 など `release_tag` を持たない generation)** は launch を妨げない。`--version` は
    `unknown (release_id=<id>)`、active pointer と bundle は変更しない。tag を後から補う修理 (導入元の release 文書を読み直す等) はしない
    (契約 3 の自己完結性を破るため)。update と rollback は本契約の範囲外 (`U-PACKRT-010`、#364)。
-6. **source の `package.json` の version と release tag のずれは本契約の範囲外**。producer 側で両者を揃える手順と検査は #2272 が所有する。
-   本契約の source checkout の表示 (1b) は、そのとき checkout にある `package.json` の version をそのまま出し、tag との一致を要求しない。
+6. **producer は release asset を作る前に、artifact source の `package.json` の version と tag を照合する (#2272、条件 (2))**。
+   `distribution package --tag <tag>` は、`resolveConsumerRuntimeReleaseSourceBinding` が確定した artifact source revision の
+   `package.json` を読む (`src/cli/distribution.ts` の source root。asset 生成の入力そのもの)。その `version` が tag から先頭の `v` を除いた値と
+   一致しなければ、依存の install・build・asset の書き出しより前に `ConsumerRuntimeReleaseProducerError("consumer_runtime_release_version_mismatch")`
+   で止め、asset を 0 件にする (fail-close、oracle `CANDIDATE-U-RELVER-020`)。`version` が string でない場合も同じ reason とする。新しい検査は 1 箇所に限り、
+   既存の公開側 (`sealPackPublicationIntent` の `release_version_mismatch` / `tag_version_mismatch`、Pack の commit entries の
+   `package.json` と lockfile) は変えない。lockfile の照合は本契約では足さない (公開側が既に持つ)。
+   release の手順 (`docs/reference/pack-release-runbook.md`) は、artifact source commit を決める前に `package.json` の version を
+   tag の version へ揃える step を持つ。揃えた `package.json` を含む commit が artifact source になることで、source checkout の表示 (1b) が
+   release の tag と一致する。表示側 (1b) は今までどおり checkout の `package.json` をそのまま出し、表示側で tag との一致は検査しない。
 
 ## 決定
 
@@ -95,7 +103,17 @@ DbC pre は無し (**never throws**)、post は表示が「識別済みの versi
 | tag の伝搬 | `release.tag` を installed identity (`bundle-manifest.json` の `identity.release_tag`) へ保存する (契約 2) | 実行時に bundle 内だけで tag を得る唯一の経路 |
 | 表示の優先順位 | installed identity の tag を優先し、`package.json` へ降りるのは source checkout のときだけ (契約 1) | sealed で bundle 外の `package.json` を拾うと別物の version を出す |
 | tag の無い旧 bundle | `0.0.0` をやめ、`unknown (release_id=<id>)` を明示する (契約 1c、5)。検証を通らないときは `unknown` (1d) | 旧案の `unidentified` より、どの世代かを `release_id` で特定でき、semver として比較に混ざらない |
-| producer の version 整合 | 本書から外し #2272 へ移す (契約 6) | 表示の識別元とは別の論点。旧 P1 決定 (2026-11-16) は #2272 の出発点とする |
+| producer の version 整合 | 本書から外し #2272 へ移す (契約 6)。2026-12-08 に契約 6 として本書へ戻した (下の決定) | 表示の識別元とは別の論点。旧 P1 決定 (2026-11-16) は #2272 の出発点とする |
+
+### control、2026-12-08 (#2272、#867 条件 (2))
+
+高影響境界に当たらず (release の生成物を増やさず、不一致を止める検査の追加だけ)、既存の契約から一意に決まるため技術判断として確定した。
+
+| 点 | 採った案 | 理由 (1 行) |
+| --- | --- | --- |
+| 検査の置き場所 | `distribution package` の artifact source の `package.json` を asset 生成前に tag と照合 (契約 6) | asset の入力そのものを見るので、別の script や CI step を足さずに済み、公開 CLI の唯一の生成経路で漏れない |
+| 揃える手順 | runbook に手順を足す。自動で `package.json` を書き換える bump は作らない | 書き換えは release commit の内容を変えるため、PO が見る commit に人手で含める |
+| lockfile | 本契約では見ない | 公開側 (`sealPackPublicationIntent`) が package / lockfile / tag を既に照合している |
 
 ## 実装 PR の変更範囲
 
@@ -104,6 +122,8 @@ DbC pre は無し (**never throws**)、post は表示が「識別済みの versi
   local version の解決を共有するなら触れる。旧版で待っていた S7 (#1379) は close 済みで、直列の制約は無い。
 - 同じ PR に入れてよい src: `ConsumerNodeRuntimeIdentity` への optional field `release_tag` の追加、`validIdentity` の書式検査、
   `admitConsumerRuntimeIdentity` での tag の受け渡し、version 解決関数 (`update-check.ts` 周辺)。producer の source binding は触れない (#2272)。
+- producer の照合 (契約 6) は別 PR とする: `src/cli/distribution.ts` の `distribution package` 内、`name` を読む箇所の前後に
+  version 照合を足し、reason 追加は `ConsumerRuntimeReleaseProducerError` の union 1 件だけに留める。
 - 本契約の凍結 (設計と test design の pair-freeze) と review の後に実装へ進む。
 
 ## 単位契約 (unit contract)
@@ -128,3 +148,4 @@ L6 contract marker: `resolveCliVersion(source: VersionSource) => CliVersionResol
 | 2026-11-16 | #867 (#1704) | 新設。識別元の優先順位、`release_tag` の保存、`unidentified` 表示、producer の P1 を決定 |
 | 2026-12-07 | #867 | 公開 canary.14 の Windows fresh consumer で `0.0.0` が再現したことを受け、advisor (Fable) の範囲 3 点で改訂。tag の無い旧 bundle の表示を `unidentified` から `unknown (release_id=<id>)` に、検証を通らないときを `unknown` に改めた (契約 1c/1d、4、5)。producer の version 整合 (旧契約 6、旧 `CANDIDATE-U-RELVER-017`) を #2272 へ移した。現状の行番号を e8de1c457 で取り直し、S7 (#1379) 待ちの制約を外した |
 | 2026-12-07 | #867 oracle IDs | `010..016`, `018`, `019` を対応する Red oracle の固定 ID として昇格。これは実装の Green 確認を記録するものではない |
+| 2026-12-08 | #2272 (#867 条件 2) | 契約 6 を「範囲外」から「producer の `distribution package` が artifact source の `package.json` と tag を照合して fail-close、runbook に揃える step」へ改訂。oracle は L7 の `CANDIDATE-U-RELVER-020` |
