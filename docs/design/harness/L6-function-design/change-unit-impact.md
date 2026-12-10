@@ -40,7 +40,7 @@ Issue 本文に、次の目印で囲んだ 1 ブロックを置く。ブロッ�
 ## 3. 振る舞い
 
 1. **添付 (`ut-tdd change attach --issue <N> --id <specId>`)**: DB を `analyzeTraceImpact` で引き、root が無い・projection が空なら exit 1 で添付しない。一覧は、上流・下流・test を重複なく並べる。本文に既にブロックがあれば置換し、同じ specId の既存の状態 (`[x]`・`[-]` と理由) は引き継ぐ (再添付で対応済みを失わない)。ブロックの外の本文は 1 byte も変えない。`--body-file` を渡すと GitHub へ書かず、結果の本文を標準出力へ出す (検査と test 用)。
-2. **検査 (`ut-tdd change check --issue <N>`)**: 本文を取り出し、判定関数に渡す。判定は本文の行だけでなく、**trace から再計算した期待集合**と照合する。ブロックの root を `analyzeTraceImpact` で引き直し、root・上流・下流・test の全 specId がブロックに 1 件ずつ在ることを求める。閉じてよいのは次を全て満たすときだけ (exit 0)。(a) ブロックがある。(b) 項目が 1 件以上ある (一覧が空のブロックは「影響ゼロ」の主張になるため、root だけの要件変更でも root 自身を 1 項目として含める)。(c) 全項目が `[x]` か、理由つきの `[-]`。(d) 期待集合の specId が 1 つも欠けない。行を消して未対応を隠せない。root を引き直せない (DB が空・root 無し) ときは検証不能として閉じさせない (fail-closed)。(e) 正本の外に、この変更の単位の文書が残っていない。残存文書とは、追跡 file のうち path が `change-unit-<N>` を含むもの、または markdown の先頭 frontmatter に `change_unit: <N>` を持つもの。閉じた変更は既存の正本へ合流させ、変更ごとの文書を残さない (FR-086)。それ以外は exit 1 で、理由 (`no-impact-block` / `empty-impact-list` / `pending-impact` / `waiver-without-reason` / `malformed-block` / `missing-impact` / `impact-unverifiable` / `residual-change-document`) と該当項目を出す。`--issue` は必須。
+2. **検査 (`ut-tdd change check --issue <N>`)**: 本文を取り出し、判定関数に渡す。判定は本文の行だけでなく、**trace から再計算した期待集合**と照合する。ブロックの root を `analyzeTraceImpact` で引き直し、root・上流・下流・test の全 specId がブロックに 1 件ずつ在ることを求める。閉じてよいのは次を全て満たすときだけ (exit 0)。(a) ブロックがある。(b) 項目が 1 件以上ある (一覧が空のブロックは「影響ゼロ」の主張になるため、root だけの要件変更でも root 自身を 1 項目として含める)。(c) 全項目が `[x]` か、理由つきの `[-]`。(d) 期待集合の specId が 1 つも欠けない。行を消して未対応を隠せない。root を引き直せない (DB が空・root 無し) ときは検証不能として閉じさせない (fail-closed)。(e) 正本の外に、この変更の単位が置いた file が残っていない。変更文書は**名前や tag では識別しない** (tag の無い file を見逃すため)。変更の単位の diff (`--base` (既定 origin/main) と HEAD の merge-base から HEAD までに追加・変更・改名した追跡 file) の全 file を、既存の置き場 registry (`classifyPlacementPath`、`target-placement-registry.md`) で分類し、`unplaced` (正本の置き場の外) のものを残存文書とする。許可 (allowlist) は、code・test・script の subtree (`src/` `tests/` `scripts/`) と、root 直下の設定 file。`placed` と `outside-governed` は残存ではない。閉じた変更は既存の正本へ合流させ、変更ごとの文書を残さない (FR-086)。diff または merge-base を解決できないときは検証不能として閉じさせない (fail-closed)。それ以外は exit 1 で、理由 (`no-impact-block` / `empty-impact-list` / `pending-impact` / `waiver-without-reason` / `malformed-block` / `missing-impact` / `impact-unverifiable` / `residual-change-document`) と該当項目を出す。`--issue` は必須。
 3. 判定関数は本文の文字列と、CLI 層が集めた入力 (期待の specId 集合・残存文書の path 一覧) だけを受ける純関数で、GitHub と DB に触れない。I/O は CLI 層だけが持つ。
 
 ## 4. 関数の契約 (DbC)
@@ -48,9 +48,9 @@ Issue 本文に、次の目印で囲んだ 1 ブロックを置く。ブロッ�
 - `renderImpactBlock(result, prior?) => string`: 影響一覧のブロックを作る。`prior` は既存ブロックの解析結果で、同じ specId の状態を引き継ぐ。
 - `attachImpactBlock(body, block) => string`: ブロックを置換または末尾に追加する。ブロックの外は不変。
 - `parseImpactBlock(body) => ParsedBlock | undefined`: ブロックを解析する。目印が不揃い・複数なら `malformed`。
-- `evaluateChangeClosure(body, { expectedIds, residualDocs }) => { ok, findings[] }`: §3.2 の判定。`expectedIds` が undefined なら検証不能。
+- `evaluateChangeClosure(body, { expectedIds, residualDocs }) => { ok, findings[] }`: §3.2 の判定。`expectedIds` または `residualDocs` が undefined なら検証不能。
 - `expectedImpactIds(result) => string[] | undefined`: trace の結果から期待集合を作る (結果が ok でなければ undefined)。
-- `findResidualChangeDocs(issue, trackedFiles, readHead) => string[]`: §3.2 (e) の残存文書。
+- `findResidualChangeDocs(changedFiles, classify) => string[] | undefined`: §3.2 (e)。diff の file のうち registry で `unplaced` かつ allowlist 外のもの。`changedFiles` が undefined (diff を解決できない) なら undefined。
 
 | contract point | 条件 |
 |---|---|
