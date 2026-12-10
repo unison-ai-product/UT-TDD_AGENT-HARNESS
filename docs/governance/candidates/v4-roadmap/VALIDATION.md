@@ -4,7 +4,7 @@
 
 ## 版2.2 (2026-10-13)
 
-`data/*.json` と生成 Markdown は変えていない。README の「現在地」「移行の進み具合の指標」と工程 ③ の行、04_ISSUE_INTAKE の追補だけを足した。検査は次の 2 つ (repo 外の一時コマンド)。
+`data/*.json` と生成 Markdown は変えていない。README の「現在地」(ut-tdd roadmap status へ参照) と「移行の進み具合の指標」と工程 ③ の行、04_ISSUE_INTAKE の追補だけを足した。検査は次の 2 つ (repo 外の一時コマンド)。
 
 | 検査 | 結果 | 詳細 |
 |---|---|---|
