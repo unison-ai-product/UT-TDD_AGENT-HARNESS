@@ -40,7 +40,17 @@ Issue 本文に、次の目印で囲んだ 1 ブロックを置く。ブロッ�
 ## 3. 振る舞い
 
 1. **添付 (`ut-tdd change attach --issue <N> --id <specId>`)**: DB を `analyzeTraceImpact` で引き、root が無い・projection が空なら exit 1 で添付しない。一覧は、上流・下流・test を重複なく並べる。本文に既にブロックがあれば置換し、同じ specId の既存の状態 (`[x]`・`[-]` と理由) は引き継ぐ (再添付で対応済みを失わない)。ブロックの外の本文は 1 byte も変えない。`--body-file` を渡すと GitHub へ書かず、結果の本文を標準出力へ出す (検査と test 用)。
-2. **検査 (`ut-tdd change check --issue <N>`)**: 本文を取り出し、判定関数に渡す。判定は本文の行だけでなく、**trace から再計算した期待集合**と照合する。ブロックの root を `analyzeTraceImpact` で引き直し、root・上流・下流・test の全 specId がブロックに 1 件ずつ在ることを求める。閉じてよいのは次を全て満たすときだけ (exit 0)。(a) ブロックがある。(b) 項目が 1 件以上ある (一覧が空のブロックは「影響ゼロ」の主張になるため、root だけの要件変更でも root 自身を 1 項目として含める)。(c) 全項目が `[x]` か、理由つきの `[-]`。(d) 期待集合の specId が 1 つも欠けない。行を消して未対応を隠せない。root を引き直せない (DB が空・root 無し) ときは検証不能として閉じさせない (fail-closed)。(e) 正本の外に、この変更の単位が置いた file が残っていない。変更文書は**名前や tag では識別しない** (tag の無い file を見逃すため)。変更の単位の diff (`--base` (既定 origin/main) と HEAD の merge-base から HEAD までに追加・変更・改名した追跡 file) の**全 file**を対象にし、明示的に許可した path 以外は全て残存文書とする (fail-closed)。許可は 2 種類だけ。(1) 正本の doc root (`docs/design/` `docs/test-design/` `docs/governance/`) の下。(2) 明示の allowlist: code・test・script・CI の subtree (`src/` `tests/` `scripts/` `.github/`、ただし markdown・txt 等の文書拡張子を除く) と、root 直下の設定 file の固定一覧 (`package.json` `package-lock.json` `tsconfig.json` `biome.json` `biome.jsonc` `.gitignore` `.gitattributes` `.editorconfig` `.nvmrc` `vitest.config.ts`)。置き場 registry の `outside-governed` と root 直下の markdown、分類できない path は許可に含めない (許可されない path は全て残存)。閉じた変更は既存の正本へ合流させ、変更ごとの文書を残さない (FR-086)。diff または merge-base を解決できないときは検証不能として閉じさせない (fail-closed)。それ以外は exit 1 で、理由 (`no-impact-block` / `empty-impact-list` / `pending-impact` / `waiver-without-reason` / `malformed-block` / `missing-impact` / `impact-unverifiable` / `residual-change-document`) と該当項目を出す。`--issue` は必須。
+2. **検査 (`ut-tdd change check --issue <N>`)**: 本文を取り出し、判定関数に渡す。判定は本文の行だけでなく、**trace から再計算した期待集合**と照合する。ブロックの root を `analyzeTraceImpact` で引き直し、root・上流・下流・test の全 specId がブロックに 1 件ずつ在ることを求める。閉じてよいのは次を全て満たすときだけ (exit 0)。(a) ブロックがある。(b) 項目が 1 件以上ある (一覧が空のブロックは「影響ゼロ」の主張になるため、root だけの要件変更でも root 自身を 1 項目として含める)。(c) 全項目が `[x]` か、理由つきの `[-]`。(d) 期待集合の specId が 1 つも欠けない。行を消して未対応を隠せない。root を引き直せない (DB が空・root 無し) ときは検証不能として閉じさせない (fail-closed)。(e) 正本の外に、この変更の単位が置いた file が残っていない。変更文書は**名前だけに頼らない** (許可外は名前に関係なく全て残存)。変更の単位の diff (`--base` (既定 origin/main) と HEAD の merge-base から HEAD までに追加・変更・改名した追跡 file) の**全 file**を対象にし、次の表の許可に当たらない path は全て残存文書とする (fail-closed)。許可は置き場ごとの**拡張子の allowlist** (小文字のみ) と完全一致の列挙だけで、「文書拡張子を除く」といった denylist は使わない。未知の形式を安全とみなさない。置き場 registry の `outside-governed`、root 直下の markdown、分類できない path は許可に含めない。名前パターンは allowlist に**重ねる補助の検出**であり、許可の根拠にはならない。
+
+| 区分 | 許可 (これだけ) |
+|---|---|
+| 正本 doc root (`docs/design/` `docs/test-design/` `docs/governance/`) | 拡張子 `md` `json` `yaml` `yml` `mjs` (小文字) |
+| code・test・script・CI (`src/` `tests/` `scripts/` `.github/`) | 拡張子 `ts` `mjs` `cjs` `json` `yaml` `yml` `ps1` `sh` (小文字)、file 名 `.gitkeep`。拡張子の途中に文書形式 (`x.md.ts` 等) を含む file は除く |
+| 拡張子なしの実行 file | 完全一致の 3 本のみ: `scripts/git-hooks/commit-msg` `scripts/git-hooks/pre-push` `scripts/ut-tdd` |
+| root 直下の設定 file | 固定一覧のみ: `package.json` `package-lock.json` `tsconfig.json` `biome.json` `biome.jsonc` `.gitignore` `.gitattributes` `.editorconfig` `.nvmrc` `vitest.config.ts` |
+| 常に残存 (上記の許可より優先) | path の正規化崩れ (`..` や `.` の segment、空 segment、先頭 `/`、`:` や制御文字や `*?"<>|`、segment 末尾の空白や dot)、置き場の大文字小文字違い (`Docs/design/` 等)、変更文書らしい名前 (change/chg と番号の組、例 `change-unit-2483` `2483-change`。置き場・拡張子に関わらず) |
+
+閉じた変更は既存の正本へ合流させ、変更ごとの文書を残さない (FR-086)。diff または merge-base を解決できないときは検証不能として閉じさせない (fail-closed)。それ以外は exit 1 で、理由 (`no-impact-block` / `empty-impact-list` / `pending-impact` / `waiver-without-reason` / `malformed-block` / `missing-impact` / `impact-unverifiable` / `residual-change-document`) と該当項目を出す。`--issue` は必須。
 3. 判定関数は本文の文字列と、CLI 層が集めた入力 (期待の specId 集合・残存文書の path 一覧) だけを受ける純関数で、GitHub と DB に触れない。I/O は CLI 層だけが持つ。
 
 ## 4. 関数の契約 (DbC)
@@ -50,7 +60,7 @@ Issue 本文に、次の目印で囲んだ 1 ブロックを置く。ブロッ�
 - `parseImpactBlock(body) => ParsedBlock | undefined`: ブロックを解析する。目印が不揃い・複数なら `malformed`。
 - `evaluateChangeClosure(body, { expectedIds, residualDocs }) => { ok, findings[] }`: §3.2 の判定。`expectedIds` または `residualDocs` が undefined なら検証不能。
 - `expectedImpactIds(result) => string[] | undefined`: trace の結果から期待集合を作る (結果が ok でなければ undefined)。
-- `findResidualChangeDocs(changedFiles) => string[] | undefined`: §3.2 (e)。diff の file のうち許可 (正本の doc root または allowlist) に無いもの。`changedFiles` が undefined (diff を解決できない) なら undefined。
+- `findResidualChangeDocs(changedFiles) => string[] | undefined`: §3.2 (e)。diff の file のうち§3.2 (e) の表の許可 (置き場ごとの拡張子 allowlist・完全一致の列挙) に当たらないもの、または常に残存の path。`changedFiles` が undefined (diff を解決できない) なら undefined。
 
 | contract point | 条件 |
 |---|---|
