@@ -9,6 +9,7 @@ related_l0: docs/governance/ut-tdd-agent-harness-concept_v3.1.md
 next_pair_freeze: L7
 created: 2026-12-10
 issue: 421
+owner: PM
 ---
 
 > **L6 contract marker**: `findSplitReviewRequest(input) => ReviewRequestSplitVerdict` と `reviewInputRoots(repoRoot) => string[]` は unit-test-granularity contract である。本書は、同じ PR / exact HEAD に非終端の別 memoryId の review request があるとき、新しい request の mint と provider 起動の前に typed に拒否する規則を凍結する (UTV4-AC-010、Issue #421)。oracle は `docs/test-design/harness/L7-review-request-split-test-design.md` の `CANDIDATE-U-RVSPLIT-001`〜`011` が固定する。

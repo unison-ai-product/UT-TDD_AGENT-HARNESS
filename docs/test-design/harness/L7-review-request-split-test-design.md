@@ -7,6 +7,7 @@ pair_artifact: docs/design/harness/L6-function-design/review-request-split.md
 status: confirmed
 updated: 2026-12-10
 issue: 421
+owner: PM
 ---
 
 # review request の分裂の実行前拒否 テスト設計 (issue #421)
