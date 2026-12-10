@@ -235,11 +235,6 @@ function readGhMergeCommitTree(pr: number, runGh: ExecFileSync): string {
 }
 
 function readGhAdmission(pr: number, runGh: ExecFileSync): AdmissionIdentity {
-  const options = {
-    encoding: "utf8" as const,
-    timeout: GH_COMMAND_TIMEOUT_MS,
-    env: ghCommandEnv(process.env),
-  };
   const login = (raw: unknown): string | null => {
     const value = String(raw).trim();
     return value === "" ? null : value;
@@ -248,14 +243,26 @@ function readGhAdmission(pr: number, runGh: ExecFileSync): AdmissionIdentity {
   let admitter: string | null = null;
   try {
     const view = JSON.parse(
-      String(runGh("gh", ["pr", "view", String(pr), "--json", "author"], options)),
+      String(
+        runGh("gh", ["pr", "view", String(pr), "--json", "author"], {
+          encoding: "utf8",
+          timeout: GH_COMMAND_TIMEOUT_MS,
+          env: ghCommandEnv(process.env),
+        }),
+      ),
     ) as { author?: { login?: unknown } | null };
     author = typeof view.author?.login === "string" ? login(view.author.login) : null;
   } catch {
     author = null;
   }
   try {
-    admitter = login(runGh("gh", ["api", "user", "--jq", ".login"], options));
+    admitter = login(
+      runGh("gh", ["api", "user", "--jq", ".login"], {
+        encoding: "utf8",
+        timeout: GH_COMMAND_TIMEOUT_MS,
+        env: ghCommandEnv(process.env),
+      }),
+    );
   } catch {
     admitter = null;
   }
