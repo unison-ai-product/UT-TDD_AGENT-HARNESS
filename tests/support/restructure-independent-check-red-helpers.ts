@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 import type { RedContext } from "./red-pair.ts";
 import {
   buildSuccessfulReport,
@@ -13,13 +13,13 @@ import {
   selectedResolution,
 } from "./restructure-check-report-fixture.ts";
 import { type Files, type Scenario, scenario } from "./restructure-tree-hash-fixture.ts";
+import { headSnapshotRoot, workspaceRead } from "./workspace-roots.ts";
 
 // Check for the expected missing API before starting the fixture worker. If the file
 // exists, execute it with the fixture repository as process cwd so Node workers do not
 // share or mutate Vitest's live cwd; real loader failures propagate from the child.
-const checkerModule = "../../src/restructure/independent-reference-check.ts";
-const checkerUrl = new URL(checkerModule, import.meta.url);
-const checkerPath = fileURLToPath(checkerUrl);
+const getCheckerPath = () =>
+  join(headSnapshotRoot(), "src", "restructure", "independent-reference-check.ts");
 const checkerRunner = `
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
@@ -47,6 +47,13 @@ export function check6(
   reportData: unknown,
   options: CheckOptions = {},
 ): CheckResult {
+  const checkerPath = getCheckerPath();
+  const fixtureRoot = workspaceRead({
+    id: "CANDIDATE-U-RCODEMOD-071-082",
+    mode: "isolated_fixture",
+    reason: "checker subprocess resolves Git object evidence only from its temporary repository",
+    root: fixture.repo.dir,
+  });
   if (t.mode === "pair") return {};
   if (!existsSync(checkerPath)) {
     throw new Error(
@@ -63,7 +70,7 @@ export function check6(
     ...(!options.omitReportData ? { reportData } : {}),
   };
   const output = execFileSync(process.execPath, ["--input-type=module", "-e", checkerRunner], {
-    cwd: fixture.repo.dir,
+    cwd: fixtureRoot,
     input: JSON.stringify({ modulePath: checkerPath, input }),
     encoding: "utf8",
     windowsHide: true,
