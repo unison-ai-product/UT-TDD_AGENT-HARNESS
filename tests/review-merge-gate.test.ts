@@ -963,7 +963,6 @@ describe("D2-B PR merge gate", () => {
     expect(result.checksGreen).toBe(false);
   });
 
-  // trace: UTV4-AC-066 (b) gh pr merge は --match-head-commit のみで成果物を書き換えない。
   it("U-RVMG-011: adapter の第二観測と gh merge は exact HEAD に束縛される", () => {
     const snapshots = [
       JSON.stringify({ headRefOid: head, state: "OPEN", statusCheckRollup: [] }),
