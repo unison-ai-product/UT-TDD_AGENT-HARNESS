@@ -1,10 +1,8 @@
 import { execFileSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { checkBaselineConflictWithPreview } from "./baseline-conflict.ts";
 import type { BaselinePreview } from "./baseline-preview.ts";
-import { emitMergeProgress, GIT_TIMEOUT_MS, isGitTimeout } from "./pr-merge-progress.ts";
-import { resolveRepositoryRoot } from "./repository-root.ts";
+import { GIT_TIMEOUT_MS, isGitTimeout } from "./pr-merge-progress.ts";
 import {
   analyzeReviewDispatch,
   type ReviewDispatchEntry,
@@ -115,7 +113,7 @@ export interface PrMergeResult {
 const REVIEW_LOG_PATH = join(".ut-tdd", "logs", "review-merge-gate.jsonl");
 const REVIEW_INPUT_CATEGORIES = ["requests", "receipts"] as const;
 
-function errorMessage(error: unknown): string {
+export function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
@@ -185,7 +183,7 @@ function readReviewFiles<T>(
     .map(([, value]) => value);
 }
 
-function loadReviewInputs(repoRoot: string): {
+export function loadReviewInputs(repoRoot: string): {
   requests: ReviewRequest[];
   receipts: ReviewReceipt[];
 } {
@@ -313,7 +311,7 @@ export function evaluateMergeGate(input: {
   };
 }
 
-function writeReceipt(repoRoot: string, receipt: MergeReceipt): string {
+export function writeReceipt(repoRoot: string, receipt: MergeReceipt): string {
   const directory = join(repoRoot, ".ut-tdd", "logs");
   mkdirSync(directory, { recursive: true });
   const path = join(repoRoot, REVIEW_LOG_PATH);
@@ -321,7 +319,7 @@ function writeReceipt(repoRoot: string, receipt: MergeReceipt): string {
   return path;
 }
 
-function makeResult(input: {
+export function makeResult(input: {
   result: Omit<PrMergeResult, "receiptPath">;
   repoRoot: string;
   timestamp: string;
@@ -360,7 +358,7 @@ function makeResult(input: {
   }
 }
 
-function buildMergedPreview(
+export function buildMergedPreview(
   preview: BaselinePreview | null,
   ports: GhPrMergePorts,
   pr: number,
@@ -384,7 +382,7 @@ function buildMergedPreview(
   }
 }
 
-function attemptMerge(
+export function attemptMerge(
   ports: GhPrMergePorts,
   pr: number,
   headSha: string,
@@ -411,138 +409,4 @@ function attemptMerge(
   }
 }
 
-export function runPrMerge(input: {
-  repoRoot: string;
-  pr: number;
-  ports: GhPrMergePorts;
-  now?: () => string;
-}): PrMergeResult {
-  const timestamp = input.now?.() ?? new Date().toISOString();
-  let repoRoot = input.repoRoot;
-  const deny = (
-    reason: string,
-    from: Partial<Pick<MergeGateDecision, "headSha" | "verdict" | "authorizedEntry">> & {
-      preview?: MergeResultPreview;
-    } = {},
-  ): PrMergeResult => {
-    const { headSha = null, verdict = null, authorizedEntry = null, preview } = from;
-    const result = { ok: false, pr: input.pr, headSha, verdict, decision: "deny", reason } as const;
-    return makeResult({
-      result,
-      repoRoot,
-      timestamp,
-      authorizedEntry,
-      ...(preview === undefined ? {} : { preview }),
-    });
-  };
-  try {
-    repoRoot = resolveRepositoryRoot(input.repoRoot);
-  } catch (error) {
-    return deny(`review_input_failed:${errorMessage(error)}`);
-  }
-  if (!Number.isInteger(input.pr) || input.pr <= 0) {
-    return deny("invalid_pr");
-  }
-
-  emitMergeProgress("facts", `pr=#${input.pr}`);
-  let facts: MergeGateFacts;
-  try {
-    facts = input.ports.getPullRequest(input.pr);
-  } catch (error) {
-    return deny(`gh_fetch_failed:${errorMessage(error)}`);
-  }
-
-  emitMergeProgress("review-inputs");
-  let decision: MergeGateDecision;
-  try {
-    const reviewInputs = loadReviewInputs(repoRoot);
-    decision = evaluateMergeGate({ ...reviewInputs, pr: input.pr, facts, now: timestamp });
-  } catch (error) {
-    return deny(`review_input_failed:${errorMessage(error)}`, { headSha: facts.headSha });
-  }
-  if (!decision.ok) {
-    return deny(decision.reasons.join(",") || "merge_not_ready", decision);
-  }
-
-  if (decision.headSha === null || decision.verdict === null || decision.authorizedEntry === null) {
-    return deny("merge_authorization_incomplete", {
-      headSha: decision.headSha,
-      verdict: decision.verdict,
-    });
-  }
-
-  emitMergeProgress("baseline", `head=${decision.headSha}`);
-  const baselineCheck = input.ports.checkBaselineConflict
-    ? { reason: input.ports.checkBaselineConflict(repoRoot, decision.headSha), preview: null }
-    : checkBaselineConflictWithPreview(repoRoot, decision.headSha, { pr: input.pr });
-  if (baselineCheck.reason !== null) {
-    return deny(baselineCheck.reason, {
-      ...decision,
-      ...(baselineCheck.preview?.cleanup === "failed" ? { preview: baselineCheck.preview } : {}),
-    });
-  }
-
-  let identity: AdmissionIdentity = { author: null, admitter: null };
-  try {
-    identity = input.ports.readAdmission?.(input.pr) ?? identity;
-  } catch {
-    // 取得できない場合は "unknown" で記録する。merge は止めない (1 人運用を壊さない)。
-  }
-  const admission = deriveAdmissionMark(identity);
-  const markDenied = checkSelfAdmissionMark(identity, admission);
-  if (markDenied !== null) return deny(markDenied, decision);
-
-  try {
-    writeReceipt(repoRoot, {
-      receiptKind: "merge_intent",
-      pr: input.pr,
-      headSha: decision.headSha,
-      verdict: decision.verdict,
-      decision: "merge",
-      reason: "merge_ready",
-      timestamp,
-      authorizedEntry: decision.authorizedEntry,
-      ...(baselineCheck.preview === null ? {} : { preview: baselineCheck.preview }),
-    });
-  } catch (error) {
-    const reason = `intent_receipt_write_failed:${errorMessage(error)}`;
-    process.stderr.write(`review merge: ${reason}\n`);
-    return deny(reason, { headSha: decision.headSha, verdict: decision.verdict });
-  }
-
-  emitMergeProgress("merge", `pr=#${input.pr}`);
-  const attempt = attemptMerge(input.ports, input.pr, decision.headSha);
-  if (!attempt.ok) {
-    return makeResult({
-      result: {
-        ok: false,
-        pr: input.pr,
-        headSha: decision.headSha,
-        verdict: decision.verdict,
-        decision: "merge_failed",
-        reason: attempt.reason,
-      },
-      repoRoot,
-      timestamp,
-      authorizedEntry: decision.authorizedEntry,
-      admission,
-    });
-  }
-  emitMergeProgress("post-merge");
-  const resultPreview = buildMergedPreview(baselineCheck.preview, input.ports, input.pr);
-  return makeResult({
-    result: {
-      ok: true,
-      pr: input.pr,
-      headSha: decision.headSha,
-      verdict: decision.verdict,
-      decision: "merge",
-      reason: attempt.reason,
-    },
-    repoRoot,
-    timestamp,
-    authorizedEntry: decision.authorizedEntry,
-    admission,
-    ...(resultPreview === undefined ? {} : { preview: resultPreview }),
-  });
-}
+export { runPrMerge } from "./run-pr-merge.ts";
