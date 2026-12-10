@@ -1,10 +1,10 @@
+import { CHECK_REPORT_RESOLUTION_PATH } from "./restructure-check-report-fixture.ts";
 import {
   applyMoves,
   type Files,
   type GitRepo,
   type Mode,
   type Move,
-  RESOLUTION_PATH,
   type Scenario,
   scenario,
 } from "./restructure-tree-hash-fixture.ts";
@@ -41,6 +41,10 @@ export function makeKeepLineageFixture(duplicateKeep = false): KeepLineageFixtur
   ];
   const s = scenario({
     files: {
+      "AGENTS.md": { content: "fixture project rules\n" },
+      "CLAUDE.md": { content: "shared fixture rules\n" },
+      ".claude/CLAUDE.md": { content: "fixture runtime rules\n" },
+      "docs/governance/README.md": { content: "fixture governance\n" },
       "docs/readers/ref.md": { content: sourceText },
       "docs/archive/plans/old.md": { content: "immutable archive record\n" },
     },
@@ -72,7 +76,9 @@ export function makeKeepLineageFixture(duplicateKeep = false): KeepLineageFixtur
     ],
   };
   const cFiles = filesAt(s.repo, s.codemodCommit);
-  cFiles[RESOLUTION_PATH] = { content: `${JSON.stringify(keepResolution, null, 2)}\n` };
+  cFiles[CHECK_REPORT_RESOLUTION_PATH] = {
+    content: `${JSON.stringify(keepResolution, null, 2)}\n`,
+  };
   const codemodCommit = s.repo.commit(s.repo.tree(cFiles), [bCommit], "codemod after trusted B");
   const movedKeep = duplicateKeep
     ? `B changed the prefix\nkeep ${keepText}; dev/${keepText}\n`
