@@ -315,6 +315,7 @@ function runtimeCommand(
     .option("--review-head <sha>", "exact reviewed HEAD SHA")
     .option("--review-revision <id>", "review revision identity")
     .option("--review-author-family <family>", "author family under review (codex|claude)")
+    .option("--review-author-model <model>", "author model under review (self-declared)")
     .option("--review-memory-id <id>", "canonical review request memory identity")
     .option("--execute", "execute provider CLI instead of dry-run")
     .option("--json", "JSON output")
@@ -331,6 +332,7 @@ function runtimeCommand(
           reviewRevision?: string;
           reviewAuthorFamily?: string;
           reviewMemoryId?: string;
+          reviewAuthorModel?: string;
           execute?: boolean;
           json?: boolean;
         },
@@ -376,14 +378,11 @@ function runtimeCommand(
         const reviewIdentityRequested = reviewIdentityDeclared(opts);
         const identityDenial = reviewIdentityDenial(opts, routing.review_lane);
         if (identityDenial) {
-          process.stderr.write(`${identityDenial}
-`);
+          process.stderr.write(`${identityDenial}\n`);
           process.exitCode = 1;
           return;
         }
-        const reviewPr = opts.reviewPr;
-        const reviewHead = opts.reviewHead;
-        const reviewRevision = opts.reviewRevision;
+        const { reviewPr, reviewHead, reviewRevision } = opts;
         const startedAt = deps.now?.() ?? nowIso();
         const repoRoot = resolveRepositoryRoot(process.cwd());
         const jsonOut = Boolean(opts.json);
@@ -419,6 +418,7 @@ function runtimeCommand(
                 exactHead: reviewHead,
                 reviewRevision,
                 authorFamily,
+                authorModel: opts.reviewAuthorModel,
                 requestedAt: startedAt,
               })
             : undefined;

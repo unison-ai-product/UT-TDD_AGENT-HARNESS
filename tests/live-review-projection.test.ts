@@ -26,12 +26,13 @@ import { ensureTrackedProjectIdentity } from "./support/project-identity-fixture
 import { facts, ports } from "./support/review-merge-gate-fixture.ts";
 
 const head = "a".repeat(40);
-const canonicalRequest: ReviewAttestationRequest = {
+const canonicalRequest: ReviewAttestationRequest & { authorModel?: string } = {
   memoryId: "memory:d3a",
   pr: 218,
   exactHead: head,
   reviewRevision: "review-d3a-1",
   authorFamily: "codex",
+  authorModel: "gpt-6-luna",
   requestedAt: "2026-08-14T00:00:00.000Z",
 };
 // baseline 競合と無関係なテストなので、競合なしを返す stub を注入する (実 origin を使う判定は tests/review-merge-gate-baseline-conflict.test.ts)。
@@ -231,14 +232,12 @@ describe("live review projection (U-RVATT-023..026)", () => {
   });
 
   it("U-RVATT-024 carries the opposite reviewer into wake routing", () => {
-    const request = { ...liveRequest, authorFamily: "claude" as const };
+    const req = { ...liveRequest, authorFamily: "claude" as const, authorModel: "claude-opus-5-5" };
     const publishReviewWake = vi.fn();
     const ports = requestPorts({ publishReviewWake });
 
-    expect(dispatchLiveReview({ repoRoot: "repo", request, ports })).toMatchObject({
-      ok: true,
-      reviewer: "codex",
-    });
+    const result = dispatchLiveReview({ repoRoot: "repo", request: req, ports });
+    expect(result).toMatchObject({ ok: true, reviewer: "codex" });
     expect(publishReviewWake).toHaveBeenCalledWith(
       expect.objectContaining({ purpose: "review", reviewer: "codex" }),
     );
@@ -303,6 +302,7 @@ describe("live review projection (U-RVATT-023..026)", () => {
           "review-d3a-1",
           "--review-author-family",
           "codex",
+          "--review-author-model=gpt-6-luna",
           "--review-memory-id",
           "memory:d3a",
           "--execute",

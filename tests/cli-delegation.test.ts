@@ -145,6 +145,7 @@ describe("CLI delegation command registration", () => {
         "--review-head",
         "--review-revision",
         "--review-author-family",
+        "--review-author-model",
         "--review-memory-id",
         "--execute",
         "--json",

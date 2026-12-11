@@ -27,6 +27,7 @@ import {
   issueReviewRequest,
   projectReviewVerdict,
   type ReviewAttestation,
+  type ReviewAttestationRequest,
 } from "../src/feedback/review-attestation.ts";
 import { findSplitReviewRequest } from "../src/feedback/review-request-split.ts";
 import {
@@ -35,14 +36,22 @@ import {
   hasTerminalReviewReceipt,
   reviewIdentityDigest,
 } from "../src/feedback/review-verdict-custody.ts";
+import { MODEL_IDS } from "../src/team/model-policy.ts";
 
 const root = process.cwd();
 const HEAD = "a".repeat(40);
 const CANONICAL_MEMORY_ID = "memory:project:pr-410-closing-review-request";
 const WRAPPER_MEMORY_ID = `review:410:${HEAD}:wrapper`;
+const CODEX_AUTHOR_MODEL = MODEL_IDS.codex.frontier;
 
 function revisionFor(memoryId: string, pr = 410, exactHead = HEAD): string {
-  const base = { memoryId, pr, exactHead, authorFamily: "codex" as const };
+  const base = {
+    memoryId,
+    pr,
+    exactHead,
+    authorFamily: "codex" as const,
+    authorModel: CODEX_AUTHOR_MODEL,
+  };
   return canonicalReviewRevision({ ...base, reviewRevision: "" });
 }
 
@@ -53,6 +62,7 @@ function requestInput(memoryId: string, pr = 410, exactHead = HEAD) {
     exactHead,
     reviewRevision: revisionFor(memoryId, pr, exactHead),
     authorFamily: "codex",
+    authorModel: CODEX_AUTHOR_MODEL,
     requestedAt: "2026-12-10T00:00:00.000Z",
   });
 }
@@ -87,7 +97,7 @@ function newGitRepo(): string {
 }
 
 /** custody (attempt 完了・verdict・receipt) を揃えて、request を本物の終端にする。 */
-function makeTerminal(repo: string, request: ReturnType<typeof requestInput>): void {
+function makeTerminal(repo: string, request: ReviewAttestationRequest): void {
   const attempt = beginReviewAttempt({
     repoRoot: repo,
     request,
@@ -146,6 +156,7 @@ function liveAttempt(repo: string) {
       exactHead: HEAD,
       reviewRevision: revisionFor(WRAPPER_MEMORY_ID),
       authorFamily: "codex",
+      authorModel: CODEX_AUTHOR_MODEL,
       requestedAt: "2026-12-10T00:00:00.000Z",
     },
     ports: {
@@ -229,6 +240,8 @@ describe("W2 review request split guard (issue #421, UTV4-AC-010)", () => {
           wrapperRevision,
           "--review-author-family",
           "codex",
+          "--review-author-model",
+          CODEX_AUTHOR_MODEL,
           "--review-memory-id",
           WRAPPER_MEMORY_ID,
           "--execute",
@@ -268,6 +281,7 @@ describe("W2 review request split guard (issue #421, UTV4-AC-010)", () => {
           exactHead: HEAD,
           reviewRevision: revisionFor(WRAPPER_MEMORY_ID),
           authorFamily: "codex",
+          authorModel: CODEX_AUTHOR_MODEL,
           requestedAt: "2026-12-10T00:00:00.000Z",
         },
         ports: {
@@ -396,6 +410,8 @@ describe("W2 review request split guard (issue #421, UTV4-AC-010)", () => {
           revisionFor(WRAPPER_MEMORY_ID),
           "--review-author-family",
           "codex",
+          "--review-author-model",
+          CODEX_AUTHOR_MODEL,
           "--review-memory-id",
           WRAPPER_MEMORY_ID,
           "--execute",
@@ -422,6 +438,7 @@ describe("W2 review request split guard (issue #421, UTV4-AC-010)", () => {
           exactHead: HEAD,
           reviewRevision: "r",
           authorFamily: "codex",
+          authorModel: CODEX_AUTHOR_MODEL,
         }),
       );
       expect(splitVerdict(repo)).toEqual({
