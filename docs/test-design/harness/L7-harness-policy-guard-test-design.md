@@ -4,6 +4,7 @@ layer: L7
 executed_at_layer: L7
 artifact_type: test_design
 status: confirmed
+owner: PM
 pair_artifact: docs/design/harness/L6-function-design/harness-policy-guard.md
 issue: 2556
 ---
