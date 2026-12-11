@@ -92,6 +92,9 @@ export async function runMigrationMetrics(
   try {
     const since = await resolveBoundary(port, options.since, false);
     const until = await resolveBoundary(port, options.until, true);
+    if (since && until && Date.parse(since) > Date.parse(until)) {
+      throw new MetricsError("invalid_window", `invalid window: ${since} .. ${until}`);
+    }
     const snapshot = await collectSnapshot(port, {
       ...(since ? { since } : {}),
       ...(until ? { until } : {}),

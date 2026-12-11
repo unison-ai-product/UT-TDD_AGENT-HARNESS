@@ -20,6 +20,7 @@
   "src/github/change-lane.ts": {"gitLiterals":1,"offPathSymbols":["binding:node:child_process"]},
   "src/github/git-diff.ts": {"gitLiterals":1,"offPathSymbols":["binding:node:child_process"]},
   "src/github/guard-commit-range.ts": {"gitLiterals":2,"offPathSymbols":["binding:node:child_process"]},
+  "src/github/migration-metrics-port.ts": {"gitLiterals":1,"offPathSymbols":["binding:node:child_process"]},
   "src/github/pack-merge-gate.ts": {"gitLiterals":0,"offPathSymbols":["binding:execFileSync","binding:execFileSync","binding:node:child_process"]},
   "src/lint/autofix-io.ts": {"gitLiterals":1,"offPathSymbols":["binding:node:child_process","nonliteral:spawnSync:unresolved"]},
   "src/lint/bounded-git.ts": {"gitLiterals":1,"offPathSymbols":["binding:node:child_process"]},
