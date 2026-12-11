@@ -55,10 +55,10 @@ function receiptsIn(dir: string): ReceiptRef[] {
   return out;
 }
 
-/** gh / git を読み取りだけで呼ぶ実 port。 */
-export function createGhMetricsPort(repoRoot: string): MetricsPort {
+/** owner/name を 1 回だけ引いて使い回す。 */
+function makeRepoId(): () => Promise<{ owner: string; name: string }> {
   let repo: { owner: string; name: string } | null = null;
-  const repoId = async (): Promise<{ owner: string; name: string }> => {
+  return async () => {
     if (!repo) {
       const raw = JSON.parse(await runGh(["repo", "view", "--json", "owner,name"])) as {
         owner: { login: string };
@@ -68,6 +68,11 @@ export function createGhMetricsPort(repoRoot: string): MetricsPort {
     }
     return repo;
   };
+}
+
+/** gh / git を読み取りだけで呼ぶ実 port。 */
+export function createGhMetricsPort(repoRoot: string): MetricsPort {
+  const repoId = makeRepoId();
   return {
     async listMergedPrs(limit, range): Promise<RawPr[]> {
       const out = await runGh([

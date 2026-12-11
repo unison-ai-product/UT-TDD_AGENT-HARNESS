@@ -52,9 +52,9 @@ interface Change {
 function diffNames(
   unit: CodeUnit,
   path: string,
-  before: string,
-  after: string,
+  texts: { before: string; after: string },
 ): [Change[], Change[]] {
+  const { before, after } = texts;
   const b = counts(extractNames(unit, before));
   const a = counts(extractNames(unit, after));
   const added: Change[] = [];
@@ -90,7 +90,7 @@ function collectPr(pr: PrSnapshot): PrChanges {
     const beforePath = entry.status === "R" ? (entry.oldPath ?? entry.path) : entry.path;
     const before = pr.removal.before[beforePath] ?? "";
     const after = pr.removal.after[entry.path] ?? "";
-    const [added, removed] = diffNames(unit, entry.path, before, after);
+    const [added, removed] = diffNames(unit, entry.path, { before, after });
     out.added.push(...added);
     out.removed.push(...removed);
     const noNames =

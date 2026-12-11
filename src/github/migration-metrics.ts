@@ -26,12 +26,17 @@ const MAIN_MERGE = /^Merge (?:branch 'main'|remote-tracking branch)/;
 
 type Row = PerPrRow;
 type Misses = Partial<Record<MetricKey, MissingReason>>;
+interface Acc {
+  row: Row;
+  miss: Misses;
+}
 
 function isDocsOnly(pr: PrSnapshot): boolean {
   return pr.files.length > 0 && pr.files.every((f) => f.startsWith("docs/"));
 }
 
-function reworkOf(pr: PrSnapshot, receipts: ReceiptRef[] | null, row: Row, miss: Misses): void {
+function reworkOf(pr: PrSnapshot, receipts: ReceiptRef[] | null, acc: Acc): void {
+  const { row, miss } = acc;
   if (pr.runs === null) {
     for (const k of ["ci_runs", "failed_runs", "distinct_heads"] as const) miss[k] = "fetch_failed";
   } else {
@@ -62,7 +67,8 @@ function reworkOf(pr: PrSnapshot, receipts: ReceiptRef[] | null, row: Row, miss:
   }
 }
 
-function leadOf(pr: PrSnapshot, snapshot: MetricsSnapshot, row: Row, miss: Misses): void {
+function leadOf(pr: PrSnapshot, snapshot: MetricsSnapshot, acc: Acc): void {
+  const { row, miss } = acc;
   const created = Date.parse(pr.createdAt);
   const merged = Date.parse(pr.mergedAt);
   if (!(merged >= created)) {
@@ -149,8 +155,8 @@ export function computeMigrationMetrics(
   for (const pr of prs) {
     const row = emptyRow(pr);
     const miss: Misses = {};
-    reworkOf(pr, snapshot.receipts, row, miss);
-    leadOf(pr, snapshot, row, miss);
+    reworkOf(pr, snapshot.receipts, { row, miss });
+    leadOf(pr, snapshot, { row, miss });
     for (const key of METRIC_KEYS) {
       const reason = miss[key];
       if (!reason) continue;
