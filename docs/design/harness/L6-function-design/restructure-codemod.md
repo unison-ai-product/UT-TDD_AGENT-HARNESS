@@ -125,10 +125,10 @@ issue: 2237
 
 | 分類 | 条件 | 扱い |
 |---|---|---|
-| `excluded_pinned` | URL や command の中で、内容が変わらない参照 (下記) | 書き換えない。件数を報告する。止めない |
+| `excluded_pinned` | URL の ref が完全な 40 桁 hexadecimal commit SHA である参照、または下記の immutable command ref | 書き換えない。件数を報告する。止めない |
 | `excluded_foreign_repo` | この repo 以外の `github.com/<owner>/<repo>/...` と `raw.githubusercontent.com/<owner>/<repo>/...` の URL (Pack repo など)。ref が `main` かどうかを問わない。「この repo」かどうかは `<owner>/<repo>` を大文字と小文字を区別せずに比べる (GitHub の名前は大文字と小文字を区別しないため) | 書き換えない。件数を報告する。止めない |
 | `relative` | 下の「相対の参照」に当たる参照で、参照元か参照先の少なくとも一方が移動する。**移動する file から移動しない file への外向きの参照を含む**。byte 範囲は参照の path の部分全体 (`#` 以降の fragment と `?` 以降の query を除く) | 移動の前後で相対 path を計算し直して置き換える。fragment と query は変えない。参照元が移動し、解決先が `base_commit` に無い参照は `ambiguous` |
-| `path` | 移動元の path 全体が、前後を path の境界で区切って現れる (dir は `from/` に続く子孫を含む)。この repo の `main` を指す URL の path 部分を含む | 移動先へ置き換える。ただし §5.1 の評価の順序 (a) の停止条件に当たるものは、`path` として書き換えず、`ambiguous` に移して止める |
+| `path` | 移動元の path 全体が、前後を path の境界で区切って現れる (dir は `from/` に続く子孫を含む)。この repo の URL では、完全な 40 桁 SHA 以外の mutable ref の path 部分を含む | 移動先へ置き換える。ただし §5.1 の評価の順序 (a) の停止条件に当たるものは、`path` として書き換えず、`ambiguous` に移して止める |
 | `segment_split` | 移動元の path の要素を、区切りごとの文字列に分けた参照。(a) 連続する文字列リテラルの並び (`join(repoRoot, "docs", "templates", "prompts")`、`["docs", "templates"]` の配列)、(b) 区切りを escape した形 (`docs\/templates`、`docs\\templates`) | 書き換えない。`ambiguous` として止める。ただし §5.1 の `join_anchored` (起点が repo の root と証明できる `join`・`resolve` の呼び出し) に当たるものは、自動で書き換える |
 | `ambiguous` | 上のどれにも決まらない一致 (前が `/` の一致、1 要素の `from` の裸の一致、解決できない相対参照、`segment_split`) | 止める (fail-close)。ただし §5.1 の契約分類 (`join_anchored`・`literal_anchored`・`suffix_stable`・`prose_bare`) に属するものは、その分類の扱いに従う。どれにも属さないものは止める |
 | `tail_distinctive` | 移動元の末尾の名前 (basename) だけが単独で現れ、その名前が「特徴的」(下記) | 止める (fail-close)。解決表 (§6) で解く。ただし §5.1 の契約分類 (主に `suffix_stable`・`prose_bare`) に属するものは、その分類の扱いに従う。`tail_distinctive` は字句の分類であり、参照を解決した結果ではない (§5.1) |
@@ -145,7 +145,7 @@ issue: 2237
 
 `excluded_pinned` の条件:
 
-- `github.com/<この repo>/(blob|tree|raw|blame|commits)/<ref>/...` と `raw.githubusercontent.com/<この repo>/<ref>/...` で、`<ref>` が `main` 以外のもの。7〜40 桁の 16 進 (短縮 SHA を含む) と tag は、どちらも内容が変わらない参照として扱う。branch 名と tag を文字列から区別できないので、書き換えるのは `main` だけとする。
+- `github.com/<この repo>/(blob|tree|raw|blame|commits)/<ref>/...` と `raw.githubusercontent.com/<この repo>/<ref>/...` で、`<ref>` がちょうど 40 桁の ASCII hexadecimal SHA (`[0-9A-Fa-f]{40}`) のものだけ。短縮 SHA、branch、tag、`main` を含むそれ以外の ref は mutable とし、通常の `path` occurrence として書き換え、残っていれば fail する。known host の candidate URL が一意に分類できない場合は `url_occurrence_unresolved` で fail-close する (`restructure-independent-check.md` §5)。
 - `git show <ref>:<path>`、`git cat-file -p <ref>:<path>` の `<ref>:` に続く path。
 - 実測 (HEAD `17c1be22b`): 16 進の ref の URL を含む file は 3 件 (`docs/archive/` の 1、`docs/governance/candidates/v4-roadmap/SOURCES.md`、`tests/fixtures/pack-canary-11-publication.json`)。
 
@@ -338,7 +338,7 @@ advisor: `claude-fable-5-2` (design、2026-12-04、Issue #2237)。提示した�
 5. **consumer の path の文字列は、出現ごとの keep で残し、完全性は検査で確かめる。** file 名と識別子の組で残す規則は、列挙が完全だと証明できない。
 6. **独立した参照検査は、tsc だけでなく、全件の Vitest、発見件数の不変、doctor、link、旧 path の残存、consumer に届く path を含める。** 初めの案 (tsc、対象の Vitest、link、残存の grep) は、tsc が文字列の path を見ない、glob が 0 件で通る、選び方が path に依存する、残存の grep が自分の例示に当たる、と反証された。
 7. **exact head は git の object だけで作る。** Windows の大小文字と git filter の論点は、working tree を通さないことで期待 tree から外す。checkout の側の差は、§10 の 5 の `git status --porcelain` で別に確かめる。filter driver は実測で無い。
-8. **固定の参照の URL は、`main` 以外の ref をすべて不変として扱い、他の repo の URL は書き換えない。** 文字列からは branch 名と tag を区別できないので、書き換えてよいと決まるのは `main` だけである。他の repo の URL は、`github.com` と `raw.githubusercontent.com` のどちらの形でも、ref を問わず書き換えない (r3 の review で、raw の形の他 repo が `excluded_*` のどちらにも入らないと指摘された)。
+8. **same-repo URL は厳密な 40 桁 SHA のときだけ pinned とする。他の repo の URL は書き換えない。** same-repo の `github.com` と `raw.githubusercontent.com` URL で immutable と確定できるのは完全な 40 桁 hexadecimal commit SHA だけである。それ以外の ref (branch、tag、短縮 SHA、`main` を含む) は mutable な `path` occurrence として書き換える。known host の candidate URL が一意に分類できなければ `url_occurrence_unresolved` で fail-close する。他の repo の URL は両 host とも ref を問わず `excluded_foreign_repo` とする。
 9. **置き場は `docs/design/harness/L6-function-design/restructure-codemod.md` と L7 の対にする。** 一度きりの移行の道具だが、#2237 の受入条件 1 が設計文書と pair-freeze を求める。本書自身が移動の対象の dir に置かれ、旧 path を例示する問題は、§9 の検査 6 で解決表の `keep` に一本化して扱う。
 
 10. **凍結 (2026-12-07) で、草案に残っていた未定義を閉じた。** advisor: `claude-fable-5-2` (design、2026-12-07、Issue #2237)。判定は「条件つきで採る」で、次のとおり反映した。前提は HEAD `6ea8a973c` で確かめた。

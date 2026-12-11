@@ -76,12 +76,12 @@ head_end    = head_offset + UTF-8 byte length(source.text)
 
 ## 5. URL 内の old path
 
-URL を filesystem absolute spelling の判定より先に構文分類する。認識 host は `github.com` と `raw.githubusercontent.com`。まず URL から owner/repo を取り出し、判別できる異なる owner/repo は route/ref を問わず foreign とする。同じ repo は、以下の既知形を認識する: `github.com/<owner>/<repo>/(blob|tree)/<ref>/<path>` と `raw.githubusercontent.com/<owner>/<repo>/<ref>/<path>`。path component だけを分類し、query/fragment は対象にしない。ref の文字列だけで分類し、ネットワークへ問い合わせて branch/tag/ref の存在や内容を推測しない。
+URL を filesystem absolute spelling の判定より先に構文分類する。認識 host は `github.com` と `raw.githubusercontent.com`。まず URL から owner/repo を取り出し、判別できる異なる owner/repo は route/ref を問わず foreign とする。同じ repo は、以下の既知形を認識する: `github.com/<owner>/<repo>/(blob|tree|raw|blame|commits)/<ref>/<path>` と `raw.githubusercontent.com/<owner>/<repo>/<ref>/<path>`。path component だけを分類し、query/fragment は対象にしない。ref の文字列だけで分類し、ネットワークへ問い合わせて branch/tag/ref の存在や内容を推測しない。
 
-- 同じ repository の URL で ref が文字どおり `main` のとき、path 部分の old full path は通常の `path` occurrence とする。codemod は移動先へ書き換え、検査 6 は残っていれば fail する。
-- 同じ repository でも `main` 以外の ref (SHA、tag、branch 名を含む) は `excluded_pinned`。ref が実際に固定値かどうかを外部照会せず、bytes を保ち、残存扱いにしない。これは L6 §5 / §12 判断 8 の「main だけが書換え可能」という規則である。
+- 同じ repository の URL で ref がちょうど 40 桁の ASCII hexadecimal SHA (`[0-9A-Fa-f]{40}`) のときだけ `excluded_pinned` とし、bytes を保ち、残存扱いにしない。
+- 上記以外の同じ repository の ref はすべて mutable として扱う。`main`、他の branch 名、tag、短縮 SHA、その他の文字列を含み、path 部分の old full path は通常の `path` occurrence とする。codemod は移動先へ書き換え、検査 6 は残っていれば fail する。ref の実在確認や lookup はしない。
 - owner/repo が異なる URL は ref を問わず `excluded_foreign_repo`。bytes を保ち、残存扱いにしない。owner/repo の比較は case-insensitive とする。
-- 上記 host で candidate old full path を含み、owner/repo を foreign と判別できず、same-repo route/ref/path を既知形として一意に parse できない URL occurrence は skip せず `url_occurrence_unresolved` で fail-close する。same-repo の既知形でない URL route を pinned 扱いに広げない。
+- 上記 host で candidate old full path を含み、owner/repo を foreign と判別できず、same-repo route/ref/path を既知形として一意に parse できない URL occurrence は skip せず `url_occurrence_unresolved` で fail-close する。same-repo の既知形でない URL route や曖昧な URL 構造を pinned 扱いに広げない。
 - URL の外に同じ行・同じ blob で独立した old path があれば、URL の分類で覆わず個別に走査する。
 
 ## 6. 絶対 filesystem path
