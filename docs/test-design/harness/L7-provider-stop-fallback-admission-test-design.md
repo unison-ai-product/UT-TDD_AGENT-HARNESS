@@ -7,6 +7,7 @@ pair_artifact: docs/design/harness/L6-function-design/provider-stop-fallback-adm
 status: draft
 updated: 2026-12-11
 issue: 902
+owner: PM
 ---
 
 # 利用上限停止記録に基づく fallback admission テスト設計 (Issue #902)

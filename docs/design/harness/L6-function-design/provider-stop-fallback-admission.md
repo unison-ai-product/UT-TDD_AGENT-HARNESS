@@ -8,6 +8,7 @@ pair_artifact: docs/test-design/harness/L7-provider-stop-fallback-admission-test
 related_l0: docs/governance/candidates/ut-tdd-concept-v4-requirements.md
 created: 2026-12-11
 issue: 902
+owner: PM
 ---
 
 # 利用上限停止記録による fallback admission - 機能設計 (Issue #902)
@@ -61,7 +62,7 @@ Stop は該当する hybrid request に対し routing authority が割り当て�
 
 拒否の順序は、request identity の検査、stop event の schema/provenance 検査、全 identity と cap 検査、既存消費/conflict の検査、消費 event の追記、fallback invocation の開始である。consume 追記が確定する前に fallback provider を起動しない。判定不能・audit unavailable・unknown field に依存する判定はすべて deny とし、merge gate は pending review を残す。
 
-## 5. failure、recovery、replay
+## 5. 失敗・回復・再実行
 
 - 通常の非 0 終了、timeout、認証/権限エラー、rate-limit と判定できない provider error は stop event を作らず、fallback を admit しない。
 - stop record が無い、破損、改変、重複、競合、wrong request/HEAD/provider/model/cap のいずれかなら fail-close。既存 request を消したり新しい identity に付け替えたりしない。
