@@ -1,5 +1,4 @@
 import { execFileSync } from "node:child_process";
-import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -408,7 +407,7 @@ export function evaluateAgentGuard(input: { stage: string; route: string; model:
   });
 
   it("projects refactor candidates into quality signals and feedback events", () => {
-    const repoRoot = join(tmpdir(), `ut-tdd-refactor-candidate-${randomUUID()}`);
+    const repoRoot = mkdtempSync(join(tmpdir(), "ut-tdd-refactor-candidate-"));
     try {
       mkdirSync(join(repoRoot, "src"), { recursive: true });
       mkdirSync(join(repoRoot, "docs", "plans"), { recursive: true });
@@ -476,7 +475,7 @@ export function evaluateAgentGuard(input: { stage: string; route: string; model:
   });
 
   it("projects refactor candidate signals through the externalized feedback projection module", () => {
-    const repoRoot = join(tmpdir(), `ut-tdd-refactor-signal-${randomUUID()}`);
+    const repoRoot = mkdtempSync(join(tmpdir(), "ut-tdd-refactor-signal-"));
     try {
       mkdirSync(join(repoRoot, "src"), { recursive: true });
       writeFileSync(
@@ -511,7 +510,7 @@ export function evaluateAgentGuard(input: { stage: string; route: string; model:
   });
 
   it("keeps refactor candidate lifecycle decisions across rebuilds", () => {
-    const repoRoot = join(tmpdir(), `ut-tdd-refactor-lifecycle-${randomUUID()}`);
+    const repoRoot = mkdtempSync(join(tmpdir(), "ut-tdd-refactor-lifecycle-"));
     try {
       mkdirSync(join(repoRoot, "src"), { recursive: true });
       writeFileSync(
@@ -593,7 +592,7 @@ export function evaluateAgentGuard(input: { stage: string; route: string; model:
   });
 
   it("routes verification defect findings into refactor candidate lifecycle rows", () => {
-    const repoRoot = join(tmpdir(), `ut-tdd-defect-routing-refactor-${randomUUID()}`);
+    const repoRoot = mkdtempSync(join(tmpdir(), "ut-tdd-defect-routing-refactor-"));
     try {
       mkdirSync(join(repoRoot, "docs"), { recursive: true });
       const db = openHarnessDb(":memory:", { repoRoot });
@@ -1856,7 +1855,7 @@ export function evaluateAgentGuard(input: { stage: string; route: string; model:
   });
 
   it("projects open working-tree impacts and pair-freeze evidence without PLAN input", () => {
-    const repoRoot = join(tmpdir(), `ut-tdd-impact-closure-${randomUUID()}`);
+    const repoRoot = mkdtempSync(join(tmpdir(), "ut-tdd-impact-closure-"));
     const designPath = "docs/design/contract.md";
     const testDesignPath = "docs/test-design/L7-contract.md";
     const designId = `design:${designPath}`;

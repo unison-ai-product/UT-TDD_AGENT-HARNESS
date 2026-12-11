@@ -371,7 +371,7 @@ export function installGateMethod(parsed: Workflow): Workflow {
 }
 // ---- 022・023: 集約の受け入れ step と shadow の step の構造 ----
 const NODE_CALL = /(^|[ ;&|(])node[ ]+[^ ]+/;
-const SWALLOW = /[|][|][ ]*(true|echo|:)|set[ ]+[+]e|;[ ]*(true|exit[ ]+0)[ ]*$/m;
+const SWALLOW = /[|][|][ ]*(?:\btrue\b|\becho\b|:)|\bset[ ]+[+]e\b|;[ ]*(?:true|exit[ ]+0)[ ]*$/m;
 const EXPECT_FROM_WORKFLOW =
   /--expect[a-z-]*[ =][^ \n]*([.]github[/]workflows|harness-check[.]yml)/;
 const stripComments = (text: string) => text.replace(/(^|[ ])#.*$/gm, "");
