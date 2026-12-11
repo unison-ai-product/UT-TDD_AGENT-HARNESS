@@ -30,6 +30,7 @@ import {
   digestMaterializedReleaseEntries,
   releaseArtifactFileNames,
 } from "../../src/setup/index.ts";
+import { readFileWithBigStat, sortedDirents } from "./fs-handle.ts";
 import { expect } from "./hook-bounds.ts";
 
 const installerExecutionRoot = resolve(process.cwd());
@@ -301,15 +302,15 @@ export function expectUnboundRepositorySetup(run: {
 export function fileTreeSnapshot(root: string): string[] {
   const entries: string[] = [];
   const visit = (directory: string) => {
-    for (const name of readdirSync(directory).sort()) {
-      const path = join(directory, name);
+    for (const entry of sortedDirents(directory)) {
+      const path = join(directory, entry.name);
       const rel = path.slice(root.length + 1).replaceAll("\\", "/");
-      const info = statSync(path, { bigint: true });
-      if (info.isDirectory()) {
+      if (entry.isDirectory()) {
+        const info = statSync(path, { bigint: true });
         entries.push(`dir:${rel}:${info.mode}:${info.mtimeNs}:${info.ctimeNs}`);
         visit(path);
       } else {
-        const bytes = readFileSync(path);
+        const { bytes, stat: info } = readFileWithBigStat(path);
         entries.push(
           `file:${rel}:${info.mode}:${info.size}:${info.mtimeNs}:${info.ctimeNs}:${hashHex(bytes)}`,
         );
