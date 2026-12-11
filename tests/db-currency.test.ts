@@ -33,7 +33,7 @@ import {
   stopRefreshDirtyPath,
   transferStopRefreshLease,
 } from "../src/state-db/stop-refresh-coordinator.ts";
-import { removeTestTree } from "./support/temp-tree.ts";
+import { removeTestTree, writeFileIfAbsent } from "./support/temp-tree.ts";
 
 const tokenScans = vi.hoisted(() => ({
   all: vi.fn(() => []),
@@ -745,7 +745,7 @@ describe("db-currency lint", () => {
       });
       expect(replacement.acquired).toBe(true);
     } finally {
-      if (!existsSync(release)) writeFileSync(release, "release\n", "utf8");
+      writeFileIfAbsent(release, "release\n");
       if (child.exitCode === null && child.signalCode === null) child.kill();
       let cleanupTimeout: ReturnType<typeof setTimeout> | undefined;
       const childClosed = await Promise.race([
