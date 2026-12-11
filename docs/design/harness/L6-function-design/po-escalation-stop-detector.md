@@ -12,7 +12,7 @@ next_pair_freeze: L7
 issue: 1554
 ---
 
-> **L6 contract marker**: 本書は 3 つの関数境界の unit-test-granularity contract である。(1) `classifyPoEscalation(input: EscalationInput) => EscalationClassification` (純関数)、(2) `hasAdvisorAttempt(turnEntries: TranscriptEntry[]) => boolean` (純関数、同 session の transcript の当該ターンだけを入力とする)、(3) `decidePoEscalation(c: EscalationClassification, advisor: boolean, ctx: StopContext, mode: PoEscalationMode) => EscalationDecision` (純関数)。副作用は `runPoEscalationStopCheck` (Stop 境界の薄い配線) だけが持つ。DbC は §7 に置く。
+> **L6 contract marker**: 本書は 3 つの関数境界の unit-test-granularity contract である。(1) `classifyPoEscalation(input: EscalationInput) => EscalationClassification` (純関数)、(2) `hasAdvisorAttempt(turnEntries: TranscriptEntry[]) => boolean` (純関数、同 session の transcript の当該ターンだけを入力とする)、(3) `decidePoEscalation(c: EscalationClassification, ctx: StopContext, mode: PoEscalationMode) => EscalationDecision` (純関数)。副作用は `runPoEscalationStopCheck` (Stop 境界の薄い配線) だけが持つ。DbC は §7 に置く。
 
 > **状態**: 設計のみの PR である。実装 (Red → Green) は別 PR で行い、実装 PR は本書の方式を変えない。
 
@@ -71,7 +71,7 @@ interface EscalationClassification {
 
 interface TranscriptEntry { role: "user" | "assistant"; toolName?: string; toolInput?: unknown }
 
-interface StopContext { stopHookActive: boolean; turnResolved: boolean; runtime: "claude" | "other" }
+interface StopContext { stopHookActive: boolean; turnResolved: boolean; advisorConsulted: boolean; runtime: "claude" | "other" }
 
 interface EscalationDecision {
   verdict: "pass" | "report" | "block";
