@@ -189,7 +189,13 @@ function invokeInternalEntry(
   if (!/^[0-9a-f]{40}$/.test(treeOid)) return fail(1, "codemod report has no tree oid");
   if (report?.effective_tree !== effectiveTreeOid)
     return fail(1, "codemod report has wrong effective tree");
-  const comparisonCommitError = verifyComparisonCommit(repo, commit, baseCommit, treeOid, codemodEnv);
+  const comparisonCommitError = verifyComparisonCommit(
+    repo,
+    commit,
+    baseCommit,
+    treeOid,
+    codemodEnv,
+  );
   if (comparisonCommitError) return fail(1, comparisonCommitError);
   const port = tempGitPort(repo, codemodEnv);
   return {
@@ -212,9 +218,7 @@ function verifyComparisonCommit(
 ): string | null {
   if (!/^[0-9a-f]{40}$/.test(commit)) return "comparison commit oid is not a raw full SHA";
   try {
-    const type = runTempGit(repo, ["cat-file", "-t", commit], env, 30_000)
-      .toString("ascii")
-      .trim();
+    const type = runTempGit(repo, ["cat-file", "-t", commit], env, 30_000).toString("ascii").trim();
     if (type !== "commit") return "comparison object is not a raw commit";
     const object = runTempGit(repo, ["cat-file", "-p", commit], env, 30_000).toString("utf8");
     const headerBlock = object.split(/\r?\n\r?\n/, 1)[0] ?? "";

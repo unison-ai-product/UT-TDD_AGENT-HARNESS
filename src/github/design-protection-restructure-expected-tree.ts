@@ -1,31 +1,30 @@
-import type { ReferenceCodemodReport } from "../restructure/reference-codemod.ts";
 import type { MoveTableMove } from "../restructure/move-table-validation.ts";
+import type { ReferenceCodemodReport } from "../restructure/reference-codemod.ts";
 import { createSystemCodemodPort } from "./design-protection-restructure-codemod.ts";
 import {
   BOOKKEEPING_PATHS,
-  HandEditsInvalid,
   errorMessage,
+  HandEditsInvalid,
   movesBaseCommit,
+  parseCodemodReport,
   parseHandEdits,
   parseMoves,
-  parseCodemodReport,
   readBlob,
   readTree,
-  sha256,
   sameEntry,
+  sha256,
   validatePinnedSources,
   validPin,
 } from "./design-protection-restructure-inputs.ts";
-import { decodeUtf8, type GitCommandPort, resolveCommit } from "./git-diff.ts";
 import type {
   RestructureCodemodPort,
   RestructureMovePin,
   RestructureResult,
   TreeEntry,
-  TreeMap,
   TrustedExpectedTreeBuild,
   TrustedExpectedTreeReport,
 } from "./design-protection-restructure-move.ts";
+import { decodeUtf8, type GitCommandPort, resolveCommit } from "./git-diff.ts";
 
 interface PreparedExpectedTreeInput {
   baseCommit: string;
@@ -76,7 +75,11 @@ export function prepareTrustedRestructureBase(
     result.moveTableSha256 = moveSha;
     result.handEditsSha256 = handSha;
     if (moveSha !== input.pin.moveTableSha256 || handSha !== input.pin.handEditsSha256) {
-      add("restructure-digest-mismatch", undefined, moveSha !== input.pin.moveTableSha256 ? "move table sha256" : "hand edits sha256");
+      add(
+        "restructure-digest-mismatch",
+        undefined,
+        moveSha !== input.pin.moveTableSha256 ? "move table sha256" : "hand edits sha256",
+      );
       return null;
     }
     const t0Commit = movesBaseCommit(moveBytes);
@@ -117,8 +120,15 @@ export function prepareTrustedRestructureBase(
     const bookkeepingInvalid = BOOKKEEPING_PATHS.filter((path) => {
       const base = t0.get(path);
       const current = tb.get(path);
-      return !base || !current || base.type !== "blob" || current.type !== "blob" ||
-        !["100644", "100755"].includes(base.mode) || !["100644", "100755"].includes(current.mode) || base.mode !== current.mode;
+      return (
+        !base ||
+        !current ||
+        base.type !== "blob" ||
+        current.type !== "blob" ||
+        !["100644", "100755"].includes(base.mode) ||
+        !["100644", "100755"].includes(current.mode) ||
+        base.mode !== current.mode
+      );
     });
     if (bookkeepingInvalid.length) {
       for (const path of bookkeepingInvalid) add("restructure-bookkeeping-invalid", path);
@@ -127,7 +137,9 @@ export function prepareTrustedRestructureBase(
     return { baseCommit, t0Commit, t0, tb, moves, handEdits, moveSha, handSha };
   } catch (error) {
     add(
-      error instanceof HandEditsInvalid ? "restructure-hand-edits-invalid" : "restructure-input-missing",
+      error instanceof HandEditsInvalid
+        ? "restructure-hand-edits-invalid"
+        : "restructure-input-missing",
       error instanceof HandEditsInvalid ? error.path : undefined,
       errorMessage(error),
     );
@@ -142,7 +154,10 @@ export function buildTrustedRestructureExpectedTree(input: {
   codemod?: RestructureCodemodPort;
 }): TrustedExpectedTreeBuild {
   if (!/^[0-9a-f]{40}$/.test(input.trustedBase))
-    return { ok: false, reasons: [{ code: "restructure-input-missing", detail: "trustedBase is not a raw SHA" }] };
+    return {
+      ok: false,
+      reasons: [{ code: "restructure-input-missing", detail: "trustedBase is not a raw SHA" }],
+    };
   const result: RestructureResult = { evaluated: true, reasons: [] };
   const add: AddReason = (code, path, detail) => {
     result.reasons.push({ code, ...(path ? { path } : {}), ...(detail ? { detail } : {}) });
@@ -198,7 +213,11 @@ export function buildTrustedExpectedTreeFromPrepared(
     add("restructure-bookkeeping-invalid", path);
   if (result.reasons.length) return { ok: false, reasons: result.reasons };
   if (!generated.ok) {
-    add("restructure-codemod-failed", undefined, `exit ${generated.exitCode}; ${generated.stopReasons.join(", ")}`);
+    add(
+      "restructure-codemod-failed",
+      undefined,
+      `exit ${generated.exitCode}; ${generated.stopReasons.join(", ")}`,
+    );
     return { ok: false, reasons: result.reasons };
   }
   if (!/^[0-9a-f]{40}$/.test(generated.treeOid)) {
@@ -229,7 +248,9 @@ export function buildTrustedExpectedTreeFromPrepared(
   }
   if (
     expectedEffective.size !== generated.effectiveTreeEntries.size ||
-    [...expectedEffective].some(([path, entry]) => !sameEntry(entry, generated.effectiveTreeEntries?.get(path)))
+    [...expectedEffective].some(
+      ([path, entry]) => !sameEntry(entry, generated.effectiveTreeEntries?.get(path)),
+    )
   ) {
     add("restructure-codemod-failed", undefined, "effective tree entries do not match T0 overlay");
     return { ok: false, reasons: result.reasons };
@@ -242,17 +263,25 @@ export function buildTrustedExpectedTreeFromPrepared(
   result.codemodCommit = prepared.baseCommit;
   result.expectedTree = generated.treeOid;
   try {
-    const treeEntries = generated.treeEntries ? new Map(generated.treeEntries) : readTree(input.git, generated.treeOid);
+    const treeEntries = generated.treeEntries
+      ? new Map(generated.treeEntries)
+      : readTree(input.git, generated.treeOid);
     const trustedReport = {
       ...(generated.report as ReferenceCodemodReport),
-      comparison_commit: { parent: prepared.t0Commit, tree: generated.treeOid, verified: true as const },
+      comparison_commit: {
+        parent: prepared.t0Commit,
+        tree: generated.treeOid,
+        verified: true as const,
+      },
     } as TrustedExpectedTreeReport;
     return {
       ok: true,
       trustedBase: input.trustedBase,
       t0Commit: prepared.t0Commit,
       effectiveTreeOid: generated.effectiveTreeOid,
-      overlaidPaths: BOOKKEEPING_PATHS.filter((path) => !sameEntry(prepared.t0.get(path), prepared.tb.get(path))),
+      overlaidPaths: BOOKKEEPING_PATHS.filter(
+        (path) => !sameEntry(prepared.t0.get(path), prepared.tb.get(path)),
+      ),
       treeOid: generated.treeOid,
       report: trustedReport,
       treeEntries,
@@ -277,12 +306,15 @@ function bookkeepingCyclePaths(
     for (const item of value) {
       if (!item || typeof item !== "object") continue;
       const entry = item as Record<string, unknown>;
-      const unresolved = ["ambiguous", "segment_split", "tail_distinctive"].includes(String(entry.kind));
+      const unresolved = ["ambiguous", "segment_split", "tail_distinctive"].includes(
+        String(entry.kind),
+      );
       if (
         typeof entry.file === "string" &&
         BOOKKEEPING_PATHS.includes(entry.file as (typeof BOOKKEEPING_PATHS)[number]) &&
         (!unresolvedOnly || unresolved)
-      ) paths.add(entry.file);
+      )
+        paths.add(entry.file);
       collect(entry.hits, unresolvedOnly);
       collect(entry.occurrences, true);
     }
@@ -294,12 +326,16 @@ function bookkeepingCyclePaths(
     const path = (resolution as Record<string, unknown>).path;
     if (
       typeof path === "string" &&
-      /^docs\/governance\/candidates\/v4-roadmap\/migration\/issue[0-9]+-move-resolutions-[^/]+\.json$/.test(path)
+      /^docs\/governance\/candidates\/v4-roadmap\/migration\/issue[0-9]+-move-resolutions-[^/]+\.json$/.test(
+        path,
+      )
     ) {
       const blob = tb.get(path);
       if (blob?.type === "blob") {
         try {
-          const table = JSON.parse(decodeUtf8(readBlob(git, blob.oid))) as { resolutions?: unknown };
+          const table = JSON.parse(decodeUtf8(readBlob(git, blob.oid))) as {
+            resolutions?: unknown;
+          };
           if (Array.isArray(table.resolutions)) collect(table.resolutions);
         } catch {
           /* The codemod report parser classifies malformed tables as codemod failure. */

@@ -4,7 +4,9 @@ import {
   buildTrustedExpectedTreeFromPrepared,
   prepareTrustedRestructureBase,
 } from "./design-protection-restructure-expected-tree.ts";
+
 export { buildTrustedRestructureExpectedTree } from "./design-protection-restructure-expected-tree.ts";
+
 import {
   BOOKKEEPING_PATHS,
   changedPaths,
@@ -223,7 +225,9 @@ function prepareRestructureInputs(
     te: new Map(),
   });
   const gatePaths = deriveGatePaths(input.pin.codemodEntryPath, trusted.moves, trusted.t0);
-  const invalidHandPath = trusted.handEdits.find((path) => gatePaths.has(path) || before.head.has(path));
+  const invalidHandPath = trusted.handEdits.find(
+    (path) => gatePaths.has(path) || before.head.has(path),
+  );
   if (invalidHandPath) {
     add(
       "restructure-hand-edits-invalid",

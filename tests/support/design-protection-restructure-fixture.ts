@@ -1,7 +1,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import type { ReferenceCodemodReport } from "../../src/restructure/reference-codemod.ts";
 import type { RestructureCodemodPort as GateRestructureCodemodPort } from "../../src/github/design-protection-restructure-move.ts";
+import type { ReferenceCodemodReport } from "../../src/restructure/reference-codemod.ts";
 import { loadGate } from "./design-protection-restructure-gate.ts";
 import { gitTextRaw as git } from "./git.ts";
 
