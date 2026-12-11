@@ -101,7 +101,8 @@ export function readRegularFileSync(
   let fd: number;
   try {
     // O_NONBLOCK keeps a FIFO with no writer from blocking open(); absent on win32.
-    fd = openSync(path, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0));
+    // mode 0o600 is ignored without O_CREAT; it only guarantees owner-only permissions if a create were ever possible.
+    fd = openSync(path, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0), 0o600);
   } catch (error) {
     const code = (error as NodeJS.ErrnoException).code;
     if (code === "EISDIR") return { kind: "not-regular" };
