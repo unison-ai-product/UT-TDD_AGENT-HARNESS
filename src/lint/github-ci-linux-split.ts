@@ -41,6 +41,23 @@ function canonicalPermissions(value: unknown): Record<string, unknown> | null {
   );
 }
 
+/**
+ * harness-check-static は `issues: read` (FR-081)、harness-check-pr-discipline は `statuses: write`
+ * (`harness-policy` status の投稿、#2556 段 A) だけを足す。他の job は job 単位の permissions を持たない。
+ */
+function jobPermissionsValid(name: string, permissions: unknown): boolean {
+  const expected =
+    name === "harness-check-static"
+      ? { contents: "read", issues: "read" }
+      : name === "harness-check-pr-discipline"
+        ? { contents: "read", statuses: "write" }
+        : null;
+  return (
+    expected === null ||
+    JSON.stringify(canonicalPermissions(permissions)) === JSON.stringify(expected)
+  );
+}
+
 const step = (name: string, fields: Record<string, unknown>) => ({ name, ...fields });
 const run = (name: string, command: string, condition?: string) =>
   step(name, { ...(condition ? { if: condition } : {}), run: command });
@@ -362,17 +379,7 @@ export function sourceLinuxPolicyProblems(
           : failFast
             ? ["runs-on", "needs", "steps", "if"]
             : ["runs-on", "needs", "steps"];
-    // harness-check-pr-discipline は `harness-policy` status の投稿 (#2556 段 A) のために `statuses: write` だけを足す。
-    const expectedPermissions =
-      name === "harness-check-static"
-        ? { contents: "read", issues: "read" }
-        : name === "harness-check-pr-discipline"
-          ? { contents: "read", statuses: "write" }
-          : null;
-    const permissionsValid =
-      expectedPermissions === null ||
-      JSON.stringify(canonicalPermissions(job?.permissions)) ===
-        JSON.stringify(expectedPermissions);
+    const permissionsValid = jobPermissionsValid(name, job?.permissions);
     const steps = input.stepsOf(job);
     if (!job) {
       problems.push({ job: name, reason: "missing_runtime_leg", detail: `jobs.${name}` });
