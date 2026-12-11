@@ -27,6 +27,7 @@ import {
   issueReviewRequest,
   projectReviewVerdict,
   type ReviewAttestation,
+  type ReviewAttestationRequest,
 } from "../src/feedback/review-attestation.ts";
 import { findSplitReviewRequest } from "../src/feedback/review-request-split.ts";
 import {
@@ -87,7 +88,7 @@ function newGitRepo(): string {
 }
 
 /** custody (attempt 完了・verdict・receipt) を揃えて、request を本物の終端にする。 */
-function makeTerminal(repo: string, request: ReturnType<typeof requestInput>): void {
+function makeTerminal(repo: string, request: ReviewAttestationRequest): void {
   const attempt = beginReviewAttempt({
     repoRoot: repo,
     request,
