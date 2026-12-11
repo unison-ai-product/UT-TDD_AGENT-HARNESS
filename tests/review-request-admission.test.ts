@@ -177,8 +177,7 @@ function base(execute: boolean, head = HEAD, authorModel = "gpt-6-luna"): string
     "probe admission",
     ...(execute ? ["--execute"] : []),
     "--review-pr",
-    String(PR),
-    ...["--review-author-model", authorModel],
+    ...[String(PR), "--review-author-model", authorModel],
     "--review-head",
     head,
   ];
@@ -219,6 +218,7 @@ function gate(head = HEAD) {
     pr: PR,
     now: () => "2026-11-11T02:00:00.000Z",
     ports: {
+      readAdmission: () => ({ author: "alice", admitter: "bob" }),
       readHoldFacts: () => ({ prLabels: [], issues: [], unreadable: [], labelsReadable: true }),
       getPullRequest: () => ({
         pr: PR,

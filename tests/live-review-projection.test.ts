@@ -22,8 +22,8 @@ import type {
 import { issueReviewRequest, projectReviewVerdict } from "../src/feedback/review-attestation.ts";
 import { type GhPrMergePorts, runPrMerge } from "../src/feedback/review-merge-gate.ts";
 import type { ClaudeReviewInboxEntry } from "../src/runtime/claude-memory-wake.ts";
-import { noHoldFacts, openPrFacts } from "./fixtures/merge-ports.ts";
 import { ensureTrackedProjectIdentity } from "./support/project-identity-fixture.ts";
+import { facts, ports } from "./support/review-merge-gate-fixture.ts";
 
 const head = "a".repeat(40);
 const canonicalRequest: ReviewAttestationRequest & { authorModel?: string } = {
@@ -35,12 +35,12 @@ const canonicalRequest: ReviewAttestationRequest & { authorModel?: string } = {
   authorModel: "gpt-6-luna",
   requestedAt: "2026-08-14T00:00:00.000Z",
 };
-const mergePorts = (headSha: string, mergePullRequest: () => void): GhPrMergePorts => ({
-  readHoldFacts: noHoldFacts,
-  getPullRequest: () => openPrFacts(canonicalRequest.pr, headSha),
-  mergePullRequest,
-  checkBaselineConflict: () => null,
-});
+// baseline 競合と無関係なテストなので、競合なしを返す stub を注入する (実 origin を使う判定は tests/review-merge-gate-baseline-conflict.test.ts)。
+const mergePorts = (headSha: string, mergePullRequest: () => void): GhPrMergePorts =>
+  ports({
+    getFacts: () => facts({ pr: canonicalRequest.pr, headSha, evaluatedHeadSha: headSha }),
+    merge: mergePullRequest,
+  });
 const liveRequest: LiveReviewRequestInput = {
   ...canonicalRequest,
   memoryPath: ".ut-tdd/memory/feedback-d3a.md",
