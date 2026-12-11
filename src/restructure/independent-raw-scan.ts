@@ -122,7 +122,7 @@ function tokenStart(bytes: Buffer, at: number): number {
   let start = at;
   while (start > 0) {
     const c = bytes[start - 1];
-    if (!(isPathByte(c) || c === 0x3a || c === 0x5c)) break;
+    if (!(isPathByte(c) || c === 0x3a || c === 0x40 || c === 0x5c)) break;
     start -= 1;
   }
   return start;
