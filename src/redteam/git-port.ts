@@ -1,17 +1,18 @@
 // RepoGatePort の実体 (git と作業 tree)。純粋な判定は repo-gate.ts にある。
-import { execFileSync } from "node:child_process";
+// git の起動は承認済みの SystemGitCommandPort 経由に限る (直接 spawn しない)。
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { type GitCommandPort, SystemGitCommandPort } from "../github/git-diff.ts";
 import type { RepoGatePort } from "./repo-gate.ts";
 
-export function createGitRepoGatePort(cwd: string): RepoGatePort {
-  const git = (args: string[]): string =>
-    execFileSync("git", args, {
-      cwd,
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "pipe"],
-      windowsHide: true,
-    });
+const decode = (bytes: Uint8Array): string => new TextDecoder().decode(bytes);
+const lines = (text: string): string[] => text.split(/\r?\n/).filter((l) => l.length > 0);
+
+export function createGitRepoGatePort(
+  cwd: string,
+  port: GitCommandPort = new SystemGitCommandPort(cwd),
+): RepoGatePort {
+  const git = (args: string[]): string => decode(port.run(args));
   const ok = (args: string[]): boolean => {
     try {
       git(args);
@@ -23,9 +24,7 @@ export function createGitRepoGatePort(cwd: string): RepoGatePort {
   return {
     diffNames(from, to) {
       const base = git(["merge-base", from, to]).trim();
-      return git(["diff", "--name-only", `${base}..${to}`])
-        .split(/\r?\n/)
-        .filter((l) => l.length > 0);
+      return lines(git(["diff", "--name-only", `${base}..${to}`]));
     },
     commitExists: (ref) => ok(["cat-file", "-e", `${ref}^{commit}`]),
     showAtRef(ref, path) {
@@ -36,9 +35,7 @@ export function createGitRepoGatePort(cwd: string): RepoGatePort {
     listAtRef(ref, path) {
       git(["rev-parse", "--verify", `${ref}^{commit}`]);
       if (!ok(["cat-file", "-e", `${ref}:${path}`])) return undefined;
-      return git(["ls-tree", "--name-only", `${ref}:${path}`])
-        .split(/\r?\n/)
-        .filter((l) => l.length > 0);
+      return lines(git(["ls-tree", "--name-only", `${ref}:${path}`]));
     },
     readWorking: (path) =>
       existsSync(join(cwd, path)) ? readFileSync(join(cwd, path), "utf8") : undefined,
@@ -47,15 +44,15 @@ export function createGitRepoGatePort(cwd: string): RepoGatePort {
 }
 
 /** `origin/<base>` を優先して base の ref を解決する。解決できなければ元の名前を返す (後段が fail-close)。 */
-export function resolveBaseRef(baseRef: string, cwd: string): string {
+export function resolveBaseRef(
+  baseRef: string,
+  cwd: string,
+  port: GitCommandPort = new SystemGitCommandPort(cwd),
+): string {
   const candidates = baseRef.startsWith("origin/") ? [baseRef] : [`origin/${baseRef}`, baseRef];
   for (const ref of candidates) {
     try {
-      execFileSync("git", ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`], {
-        cwd,
-        stdio: "ignore",
-        windowsHide: true,
-      });
+      port.run(["rev-parse", "--verify", "--quiet", `${ref}^{commit}`]);
       return ref;
     } catch {
       // 次の候補を試す。
