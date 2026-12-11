@@ -101,14 +101,13 @@ function readBlob(git: GitCommandPort, commit: string, path: string): string | n
 
 function snapshotsFor(
   git: GitCommandPort,
-  mergeBase: string,
-  head: string,
+  commits: { mergeBase: string; head: string },
   paths: readonly string[],
 ): BaselineSnapshot[] {
   return paths.map((path) => ({
     path,
-    base: readBlob(git, mergeBase, path),
-    head: readBlob(git, head, path),
+    base: readBlob(git, commits.mergeBase, path),
+    head: readBlob(git, commits.head, path),
   }));
 }
 
@@ -129,7 +128,7 @@ function evaluate(args: Args, git: GitCommandPort): PolicyStageAResult {
     headSha: args.prHeadSha,
     poRecord: null,
     provenance: null,
-    baselines: snapshotsFor(git, mergeBase, headCommit, baselinePaths),
+    baselines: snapshotsFor(git, { mergeBase, head: headCommit }, baselinePaths),
   });
 }
 

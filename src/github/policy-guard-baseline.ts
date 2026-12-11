@@ -43,7 +43,8 @@ function kindOf(value: unknown): string {
   return typeof value;
 }
 
-function collectRaises(base: unknown, head: unknown, at: string, out: string[]): void {
+function collectRaises(base: unknown, head: unknown, where: { at: string; out: string[] }): void {
+  const { at, out } = where;
   if (typeof head === "number") {
     if (typeof base === "number") {
       if (head > base) out.push(`${at}: ${base} -> ${head}`);
@@ -83,7 +84,7 @@ function collectRaises(base: unknown, head: unknown, at: string, out: string[]):
       if (isMetaKey(key)) continue;
       const next = `${at}/${key}`;
       if (baseRecord && Object.hasOwn(baseRecord, key))
-        collectRaises(baseRecord[key], value, next, out);
+        collectRaises(baseRecord[key], value, { at: next, out });
       else if (!isEmptyAllowance(value)) out.push(`${next}: 許容 entry が増えた`);
     }
   }
@@ -118,6 +119,6 @@ export function detectBaselineRaise(
   if (base === null) {
     // 新しい baseline file は、空でなければ許容を新設する変更である。
     if (!isEmptyAllowance(head.value)) raises.push("(new file): 許容を新設した");
-  } else collectRaises(base, head.value, "", raises);
+  } else collectRaises(base, head.value, { at: "", out: raises });
   return { ok: true, raises };
 }
