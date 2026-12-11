@@ -137,9 +137,9 @@ hardcode/security/debt detection と large branch cleanup は、まず read-only
 | FR-L1-08 / FR-L1-25 / FR-L1-29 / FR-L1-30 | `classifyDriveTddFits` | classifyDriveTddFits(input?: { modes?: string[] }, deps: ClassifyDriveTddFitsDeps) => ClassifyDriveTddFitsResult | drive/mode names は与えられる、または全件対象として省略される。 | 各 drive model / design specialty について TDD compatibility、Red trigger sources、Yellow state、Green requirements を返す。 | classification は advisory/read-only であり、PLAN complete はできない。 | U-FR-L1-08 / U-FR-L1-25 / U-FR-L1-29 / U-FR-L1-30 |
 | FR-L1-39 / FR-L1-41 | `classifyProposalDocumentCoverage` | classifyProposalDocumentCoverage(input: ClassifyTaskInput, deps: ClassifyProposalDocumentCoverageDeps) => ProposalDocumentCoverage | proposal/task text、任意の affected files、任意の dependencies を与える。 | use-case pack ごとに minimum required design docs、test-design docs、evidence、gates、research adoption decisions、rejected research inputs、recommended subagent lanes を返す。 | required docs は additive。LLM/minor wording は削除できない。unknown または low-confidence classification は coverage を縮小せず escalate する。cheap mini/spark lanes は research や bounded work を早めても、risk close や coverage 削減はできない。 | U-FR-L1-39 |
 
-proposal-stage subagent lane names は advisory であり、`tierFor` / `routeTeamMembers` の execution router SSoT を置換しない。`T2-mini` は低コスト research/document inventory lane、`T2-spark` は低コスト bounded implementation lane、`T1-worker` は通常 implementation lane、`T0-frontier` は gated judgement である。`PROPOSAL_SUBAGENT_LANES` はこれら lane の model、`parallel_slots`、`closing_authority`、guard text を定義する。mini/spark lanes は複数の disjoint workers を並列実行できるが、risk close や required coverage 削減はできない。frontier judgement は single-slot かつ明示 gate 対象である。ここで別の `strong` model-band label を導入してはいけない。`strong` は他所で compatibility adjective として使われており、この contract では `T1-worker` が曖昧さのない cost-tier name である。
+proposal-stage subagent lane names は advisory であり、`tierFor` / `routeTask` の execution router SSoT を置換しない。`T2-mini` は低コスト research/document inventory lane、`T2-spark` は低コスト bounded implementation lane、`T1-worker` は通常 implementation lane、`T0-frontier` は gated judgement である。`PROPOSAL_SUBAGENT_LANES` はこれら lane の model、`parallel_slots`、`closing_authority`、guard text を定義する。mini/spark lanes は複数の disjoint workers を並列実行できるが、risk close や required coverage 削減はできない。frontier judgement は single-slot かつ明示 gate 対象である。ここで別の `strong` model-band label を導入してはいけない。`strong` は他所で compatibility adjective として使われており、この contract では `T1-worker` が曖昧さのない cost-tier name である。
 
-`team suggest --design-docs` はこれら advisory lanes を proposal coverage team definition へ橋渡しする。Non-closing lanes (`T2-mini`, `T2-spark`, `T1-worker`) は model override、ownership shard、low/medium effort を持つ具体的な `TeamMember` rows になる。`T0-frontier` は judgement guidance のままで executable member として emit しないため、frontier approval は `team run` 経由で bypass できない。cross-provider review を保持するため、最初の parallel shard 後に Claude-side TL review member を追加する。
+`team suggest --design-docs` はこれら advisory lanes を proposal coverage team definition へ橋渡しする。Non-closing lanes (`T2-mini`, `T2-spark`, `T1-worker`) は model override、ownership shard、low/medium effort を持つ具体的な `TeamMember` rows になる。`T0-frontier` は judgement guidance のままで executable member として emit しないため、frontier approval は迂回できない。cross-provider review を保持するため、最初の parallel shard 後に Claude-side TL review member を追加する。
 | FR-L1-32 | `validateFolderRules` | validateFolderRules(input: ValidateFolderRulesInput, deps: ValidateFolderRulesDeps) => ValidateFolderRulesResult | path registry と artifact kind を与える。 | misplaced process docs/tests/state に対する violations を返す。 | folder policy は file rewrite なしで検査する。 | U-FR-L1-32 |
 | FR-L1-33 | `catalogAutomationAssets` | catalogAutomationAssets(input: CatalogAutomationAssetsInput) => AssetCatalogResult | 承認 root（roster / command は `assetSources()`、skill は `resolveSkillFiles()`。行 `catalogAutomationAssets` を参照）を走査する。 | skill/roster/command doc を catalog 化し drift を findings にする。 | catalog は metadata だけを保存し、prompt bodies と secrets は source docs に残す。 | U-FR-L1-33 |
 | FR-L1-34 | `prioritizeCapabilityGaps` | prioritizeCapabilityGaps(input: PrioritizeCapabilityGapsInput, deps: PrioritizeCapabilityGapsDeps) => PrioritizeCapabilityGapsResult | asset catalog、workflow impact、missing route/recover signals を与える。 | reason 付き deterministic priority order を返す。 | priority は PLAN 化されるまで advisory とする。**退役 (#1084)**: 実装は live な呼び出し元が無く削除予定。契約は未配線の設計済み範囲。 | U-FR-L1-34 |
@@ -831,18 +831,10 @@ codex: MODEL_IDS.codex.spark}` (ワーカー軽量)。
 | `route` | `(input: RouteInput, detection: RuntimeDetection, options?: RouteOptions) => RoutingDecision` | task は classifyTask 可能 | 役割を実 provider へ配置 (ワーカー=創出側/主、相談・検証=判断側/相手) し tier モデルを解決。主 provider = `options.primary ?? detection.currentRuntime ?? "claude"` | T0 は指名フロンティア role (tl/qa/uiux) かつ `auth.explicit` でのみ ready、それ以外は `model=null` で `blocked-needs-approval` (明示許可ゲート) | U-TIER-005/006/007/009/010/012 |
 | `assignCross` | `(detection: RuntimeDetection, primary?: Provider) => CrossAssign` | detection.mode 既知 | hybrid → `{execution: primary, judgement: other(primary), review_kind: cross_agent}`、単一 runtime → 同 provider + `intra_runtime_subagent` | hybrid は execution≠judgement (連携状態は実装と検証を別 provider にする、一致なら throw) | U-TIER-008 |
 | `routeToAdapterPlan` | `(decision: RoutingDecision, task: string, mode: ExecutionMode) => AdapterPlan \| null` | decision 生成済 | ready → 配置済 provider の adapter 実行プラン (command/args)、blocked → null | blocked (T0 未承認) は実行不可 = null (fail-close) | U-TIER-011 |
-| `routeTeamMembers` | `(members: {role; task}[], detection: RuntimeDetection, options?: RouteOptions) => TeamMemberRouting[]` | member は role+task を持つ | RouterRole member を route し決定を返す。非 RouterRole (po/aim) は `routed=false` で engine fallback | team run の placement へ流すと worker=主 / 相談・検証=相手 のクロス配置が実 spawn を駆動する | U-TIER-013/014/015 |
 | `roster` | `() => RosterBinding[]` | なし | 5 役 × 2 provider の対称ビュー (ワーカー既定 T2、相談/検証 T0) | claude/codex は同一 role・同一 archetype で対称 (GPT も Claude と同設定) | U-TIER-004 |
 
-team 統合 (PLAN-L7-75 §2): `ut-tdd team run --route` は `routeTeamMembers` の決定を per-member
-`MemberPlacement` (配置 provider / tier モデル / フロンティアゲート `blockedReason`) に写像し
-`buildTeamRunPlan` に注入する。placement は YAML engine 既定を上書きし、`validateTeamRun` は配置済み
-provider で hybrid の worker≠reviewer 分離を検証する。T0 の相談・検証 member は `--allow-frontier`
-なしで fail-close (exit 1)。router は `src/task/` に置き CLI 合成点で配線する (team→task import を作らない =
-`task→team` 一方向を維持、dependency-drift cycles 0)。
-
 invariant 要約: archetype が帯を決める / ワーカーは T0 に絶対到達しない (fail-close) / T0 は明示許可ゲート /
-hybrid は実装と検証を別 provider / Codex は Claude と対称。U-* family = U-TIER-001..015。
+hybrid は実装と検証を別 provider / Codex は Claude と対称。U-* family = U-TIER-001..013 (`routeTeamMembers` の U-TIER-014/015 は #1119 群4 で退役)。
 
 ### 2026-07-01 model / effort routing 追補
 
@@ -908,7 +900,6 @@ CLI wiring:
 
 - `ut-tdd skill suggest --plan <id> --inject --json` は、`--record` も存在する場合を除き DB row を書かず manifest を出力する。
 - `ut-tdd codex|claude --plan <id> ...` は `harness.db` projection から skill injection を解決し、adapter plan へ渡す。
-- `ut-tdd team run --plan <id> ...` は同じ injection をすべての runtime member adapter へ渡し、worker/reviewer provider separation を維持する。
 - `ut-tdd task route --plan <path> --execute` は PLAN file から `plan_id` を抽出し、同じ injection manifest を解決し、cost-tier routing 後に `routeToAdapterPlan(..., { contextInjection })` 経由で渡す。
 
 ## 2026-06-23 Linux/POSIX wrapper readiness 追補
