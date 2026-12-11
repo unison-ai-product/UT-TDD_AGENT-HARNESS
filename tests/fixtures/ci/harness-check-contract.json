@@ -19,7 +19,13 @@
       {"check_id":"derived-regenerate-check","command":"node src/cli.ts regenerate --check","condition":true,"env":{},"shell":"","continue_on_error":false},
       {"check_id":"audit-quality-full","command":"node src/cli.ts audit quality --include-tests --limit 20","condition":true,"env":{},"shell":"","continue_on_error":false},
       {"check_id":"upload-unit-report-linux","command":{"uses":"actions/upload-artifact@v4","with":{"name":"unit-report-harness-check-linux-attempt-${{ github.run_attempt }}","path":"${{ runner.temp }}/unit-vitest-report.json","if-no-files-found":"ignore"}},"condition":true,"env":{},"shell":"","continue_on_error":false},
-      {"check_id":"job-summary","command":"node src/cli.ts github summary >> \"$GITHUB_STEP_SUMMARY\"","condition":true,"env":{},"shell":"","continue_on_error":false}
+      {"check_id":"job-summary","command":"node src/cli.ts github summary >> \"$GITHUB_STEP_SUMMARY\"","condition":true,"env":{},"shell":"","continue_on_error":false},
+      {"check_id":"write-unit-done-pr-discipline","command":"node scripts/ci-unit-done.mjs","condition":true,"env":{"UNIT_DONE_UNIT":"harness-check-pr-discipline"},"shell":"","continue_on_error":false},
+      {"check_id":"upload-unit-done-pr-discipline","command":{"uses":"actions/upload-artifact@v4","with":{"name":"unit-done-harness-check-pr-discipline-attempt-${{ github.run_attempt }}","path":"${{ runner.temp }}/unit-done.json","if-no-files-found":"error"}},"condition":true,"env":{},"shell":"","continue_on_error":false},
+      {"check_id":"write-unit-done-static","command":"node scripts/ci-unit-done.mjs","condition":true,"env":{"UNIT_DONE_UNIT":"harness-check-static","UNIT_DONE_REPORT":"${{ runner.temp }}/unit-vitest-report.json"},"shell":"","continue_on_error":false},
+      {"check_id":"upload-unit-done-static","command":{"uses":"actions/upload-artifact@v4","with":{"name":"unit-done-harness-check-static-attempt-${{ github.run_attempt }}","path":"${{ runner.temp }}/unit-done.json","if-no-files-found":"error"}},"condition":true,"env":{},"shell":"","continue_on_error":false},
+      {"check_id":"write-unit-done-linux","command":"node scripts/ci-unit-done.mjs","condition":true,"env":{"UNIT_DONE_UNIT":"harness-check-linux","UNIT_DONE_REPORT":"${{ runner.temp }}/unit-vitest-report.json"},"shell":"","continue_on_error":false},
+      {"check_id":"upload-unit-done-linux","command":{"uses":"actions/upload-artifact@v4","with":{"name":"unit-done-harness-check-linux-attempt-${{ github.run_attempt }}","path":"${{ runner.temp }}/unit-done.json","if-no-files-found":"error"}},"condition":true,"env":{},"shell":"","continue_on_error":false}
     ],
     "push": [
       {"check_id":"classify-changed-files","command":"node src/cli.ts github classify-changes \\\n  --event-name \"${{ github.event_name }}\" \\\n  --head-sha \"${{ github.sha }}\" \\\n  --base-sha \"${{ github.event.pull_request.base.sha }}\" \\\n  --before-sha \"${{ github.event.before }}\" \\\n  --github-output \"$GITHUB_OUTPUT\"\n","condition":true,"env":{},"shell":"","continue_on_error":false},
@@ -38,7 +44,13 @@
       {"check_id":"derived-regenerate-check","command":"node src/cli.ts regenerate --check","condition":true,"env":{},"shell":"","continue_on_error":false},
       {"check_id":"audit-quality-full","command":"node src/cli.ts audit quality --include-tests --limit 20","condition":true,"env":{},"shell":"","continue_on_error":false},
       {"check_id":"upload-unit-report-linux","command":{"uses":"actions/upload-artifact@v4","with":{"name":"unit-report-harness-check-linux-attempt-${{ github.run_attempt }}","path":"${{ runner.temp }}/unit-vitest-report.json","if-no-files-found":"ignore"}},"condition":true,"env":{},"shell":"","continue_on_error":false},
-      {"check_id":"job-summary","command":"node src/cli.ts github summary >> \"$GITHUB_STEP_SUMMARY\"","condition":true,"env":{},"shell":"","continue_on_error":false}
+      {"check_id":"job-summary","command":"node src/cli.ts github summary >> \"$GITHUB_STEP_SUMMARY\"","condition":true,"env":{},"shell":"","continue_on_error":false},
+      {"check_id":"write-unit-done-pr-discipline","command":"node scripts/ci-unit-done.mjs","condition":true,"env":{"UNIT_DONE_UNIT":"harness-check-pr-discipline"},"shell":"","continue_on_error":false},
+      {"check_id":"upload-unit-done-pr-discipline","command":{"uses":"actions/upload-artifact@v4","with":{"name":"unit-done-harness-check-pr-discipline-attempt-${{ github.run_attempt }}","path":"${{ runner.temp }}/unit-done.json","if-no-files-found":"error"}},"condition":true,"env":{},"shell":"","continue_on_error":false},
+      {"check_id":"write-unit-done-static","command":"node scripts/ci-unit-done.mjs","condition":true,"env":{"UNIT_DONE_UNIT":"harness-check-static","UNIT_DONE_REPORT":"${{ runner.temp }}/unit-vitest-report.json"},"shell":"","continue_on_error":false},
+      {"check_id":"upload-unit-done-static","command":{"uses":"actions/upload-artifact@v4","with":{"name":"unit-done-harness-check-static-attempt-${{ github.run_attempt }}","path":"${{ runner.temp }}/unit-done.json","if-no-files-found":"error"}},"condition":true,"env":{},"shell":"","continue_on_error":false},
+      {"check_id":"write-unit-done-linux","command":"node scripts/ci-unit-done.mjs","condition":true,"env":{"UNIT_DONE_UNIT":"harness-check-linux","UNIT_DONE_REPORT":"${{ runner.temp }}/unit-vitest-report.json"},"shell":"","continue_on_error":false},
+      {"check_id":"upload-unit-done-linux","command":{"uses":"actions/upload-artifact@v4","with":{"name":"unit-done-harness-check-linux-attempt-${{ github.run_attempt }}","path":"${{ runner.temp }}/unit-done.json","if-no-files-found":"error"}},"condition":true,"env":{},"shell":"","continue_on_error":false}
     ]
   },
   "doc": {
@@ -58,7 +70,13 @@
       {"check_id":"roadmap-check","command":"node src/cli.ts roadmap check","condition":true,"env":{"GH_TOKEN":"${{ github.token }}"},"shell":"","continue_on_error":false},
       {"check_id":"derived-regenerate-check","command":"node src/cli.ts regenerate --check","condition":true,"env":{},"shell":"","continue_on_error":false},
       {"check_id":"upload-unit-report-linux","command":{"uses":"actions/upload-artifact@v4","with":{"name":"unit-report-harness-check-linux-attempt-${{ github.run_attempt }}","path":"${{ runner.temp }}/unit-vitest-report.json","if-no-files-found":"ignore"}},"condition":true,"env":{},"shell":"","continue_on_error":false},
-      {"check_id":"job-summary","command":"node src/cli.ts github summary >> \"$GITHUB_STEP_SUMMARY\"","condition":true,"env":{},"shell":"","continue_on_error":false}
+      {"check_id":"job-summary","command":"node src/cli.ts github summary >> \"$GITHUB_STEP_SUMMARY\"","condition":true,"env":{},"shell":"","continue_on_error":false},
+      {"check_id":"write-unit-done-pr-discipline","command":"node scripts/ci-unit-done.mjs","condition":true,"env":{"UNIT_DONE_UNIT":"harness-check-pr-discipline"},"shell":"","continue_on_error":false},
+      {"check_id":"upload-unit-done-pr-discipline","command":{"uses":"actions/upload-artifact@v4","with":{"name":"unit-done-harness-check-pr-discipline-attempt-${{ github.run_attempt }}","path":"${{ runner.temp }}/unit-done.json","if-no-files-found":"error"}},"condition":true,"env":{},"shell":"","continue_on_error":false},
+      {"check_id":"write-unit-done-static","command":"node scripts/ci-unit-done.mjs","condition":true,"env":{"UNIT_DONE_UNIT":"harness-check-static","UNIT_DONE_REPORT":"${{ runner.temp }}/unit-vitest-report.json"},"shell":"","continue_on_error":false},
+      {"check_id":"upload-unit-done-static","command":{"uses":"actions/upload-artifact@v4","with":{"name":"unit-done-harness-check-static-attempt-${{ github.run_attempt }}","path":"${{ runner.temp }}/unit-done.json","if-no-files-found":"error"}},"condition":true,"env":{},"shell":"","continue_on_error":false},
+      {"check_id":"write-unit-done-linux","command":"node scripts/ci-unit-done.mjs","condition":true,"env":{"UNIT_DONE_UNIT":"harness-check-linux","UNIT_DONE_REPORT":"${{ runner.temp }}/unit-vitest-report.json"},"shell":"","continue_on_error":false},
+      {"check_id":"upload-unit-done-linux","command":{"uses":"actions/upload-artifact@v4","with":{"name":"unit-done-harness-check-linux-attempt-${{ github.run_attempt }}","path":"${{ runner.temp }}/unit-done.json","if-no-files-found":"error"}},"condition":true,"env":{},"shell":"","continue_on_error":false}
     ],
     "push": [
       {"check_id":"classify-changed-files","command":"node src/cli.ts github classify-changes \\\n  --event-name \"${{ github.event_name }}\" \\\n  --head-sha \"${{ github.sha }}\" \\\n  --base-sha \"${{ github.event.pull_request.base.sha }}\" \\\n  --before-sha \"${{ github.event.before }}\" \\\n  --github-output \"$GITHUB_OUTPUT\"\n","condition":true,"env":{},"shell":"","continue_on_error":false},
@@ -74,7 +92,13 @@
       {"check_id":"roadmap-check","command":"node src/cli.ts roadmap check","condition":true,"env":{"GH_TOKEN":"${{ github.token }}"},"shell":"","continue_on_error":false},
       {"check_id":"derived-regenerate-check","command":"node src/cli.ts regenerate --check","condition":true,"env":{},"shell":"","continue_on_error":false},
       {"check_id":"upload-unit-report-linux","command":{"uses":"actions/upload-artifact@v4","with":{"name":"unit-report-harness-check-linux-attempt-${{ github.run_attempt }}","path":"${{ runner.temp }}/unit-vitest-report.json","if-no-files-found":"ignore"}},"condition":true,"env":{},"shell":"","continue_on_error":false},
-      {"check_id":"job-summary","command":"node src/cli.ts github summary >> \"$GITHUB_STEP_SUMMARY\"","condition":true,"env":{},"shell":"","continue_on_error":false}
+      {"check_id":"job-summary","command":"node src/cli.ts github summary >> \"$GITHUB_STEP_SUMMARY\"","condition":true,"env":{},"shell":"","continue_on_error":false},
+      {"check_id":"write-unit-done-pr-discipline","command":"node scripts/ci-unit-done.mjs","condition":true,"env":{"UNIT_DONE_UNIT":"harness-check-pr-discipline"},"shell":"","continue_on_error":false},
+      {"check_id":"upload-unit-done-pr-discipline","command":{"uses":"actions/upload-artifact@v4","with":{"name":"unit-done-harness-check-pr-discipline-attempt-${{ github.run_attempt }}","path":"${{ runner.temp }}/unit-done.json","if-no-files-found":"error"}},"condition":true,"env":{},"shell":"","continue_on_error":false},
+      {"check_id":"write-unit-done-static","command":"node scripts/ci-unit-done.mjs","condition":true,"env":{"UNIT_DONE_UNIT":"harness-check-static","UNIT_DONE_REPORT":"${{ runner.temp }}/unit-vitest-report.json"},"shell":"","continue_on_error":false},
+      {"check_id":"upload-unit-done-static","command":{"uses":"actions/upload-artifact@v4","with":{"name":"unit-done-harness-check-static-attempt-${{ github.run_attempt }}","path":"${{ runner.temp }}/unit-done.json","if-no-files-found":"error"}},"condition":true,"env":{},"shell":"","continue_on_error":false},
+      {"check_id":"write-unit-done-linux","command":"node scripts/ci-unit-done.mjs","condition":true,"env":{"UNIT_DONE_UNIT":"harness-check-linux","UNIT_DONE_REPORT":"${{ runner.temp }}/unit-vitest-report.json"},"shell":"","continue_on_error":false},
+      {"check_id":"upload-unit-done-linux","command":{"uses":"actions/upload-artifact@v4","with":{"name":"unit-done-harness-check-linux-attempt-${{ github.run_attempt }}","path":"${{ runner.temp }}/unit-done.json","if-no-files-found":"error"}},"condition":true,"env":{},"shell":"","continue_on_error":false}
     ]
   }
 }
