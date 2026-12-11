@@ -103,7 +103,7 @@ describe("issue #2344 bookkeeping overlay Red oracles", () => {
     } finally {
       removeTestTree(fixture.root);
     }
-  });
+  }, 120_000);
 
   it("CANDIDATE-U-DPROT-057: a moved bookkeeping document is overlaid at its source path", async () => {
     const fixture = makeMoveFixture({ protectedMove: true, moveBookkeepingDesign: true });

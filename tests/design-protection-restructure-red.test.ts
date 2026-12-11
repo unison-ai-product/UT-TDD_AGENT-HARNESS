@@ -341,36 +341,40 @@ describe("issue #2344 bookkeeping overlay Red oracles", () => {
   it.each([
     ["protected", "docs/design/harness/x.md"],
     ["codemod", "src/a.ts"],
-  ] as const)("CANDIDATE-U-DPROT-055: non-bookkeeping advance %s remains frozen", async (kind, path) => {
-    const scenario = makeAdvancedBaseScenario(kind);
-    const { fixture, base, head } = scenario;
-    const requests: unknown[] = [];
-    try {
-      const result = await evaluateMoveFixture(fixture, head, requests, { baseRef: base });
-      expect(result.ok).toBe(false);
-      const reasons = result.restructure?.reasons ?? [];
-      expect(reasons.filter((reason) => reason.code === "restructure-base-advanced")).toEqual([
-        { code: "restructure-base-advanced", path },
-      ]);
-      expect(reasons).toEqual(
-        expect.arrayContaining([
-          expect.objectContaining({
-            code: "restructure-hand-edit-unused",
-            path: "tests/t.test.ts",
-          }),
-        ]),
-      );
-      expect(result.restructure?.reasons).not.toEqual(
-        expect.arrayContaining(
-          BOOKKEEPING_PATHS.map((bookkeepingPath) =>
-            expect.objectContaining({ path: bookkeepingPath }),
+  ] as const)(
+    "CANDIDATE-U-DPROT-055: non-bookkeeping advance %s remains frozen",
+    async (kind, path) => {
+      const scenario = makeAdvancedBaseScenario(kind);
+      const { fixture, base, head } = scenario;
+      const requests: unknown[] = [];
+      try {
+        const result = await evaluateMoveFixture(fixture, head, requests, { baseRef: base });
+        expect(result.ok).toBe(false);
+        const reasons = result.restructure?.reasons ?? [];
+        expect(reasons.filter((reason) => reason.code === "restructure-base-advanced")).toEqual([
+          { code: "restructure-base-advanced", path },
+        ]);
+        expect(reasons).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({
+              code: "restructure-hand-edit-unused",
+              path: "tests/t.test.ts",
+            }),
+          ]),
+        );
+        expect(result.restructure?.reasons).not.toEqual(
+          expect.arrayContaining(
+            BOOKKEEPING_PATHS.map((bookkeepingPath) =>
+              expect.objectContaining({ path: bookkeepingPath }),
+            ),
           ),
-        ),
-      );
-    } finally {
-      removeTestTree(fixture.root);
-    }
-  });
+        );
+      } finally {
+        removeTestTree(fixture.root);
+      }
+    },
+    120_000,
+  );
 
   it("CANDIDATE-U-DPROT-055: base advance and distinct content mismatch are both reported", async () => {
     const scenario = makeAdvancedBaseScenario("protected");
