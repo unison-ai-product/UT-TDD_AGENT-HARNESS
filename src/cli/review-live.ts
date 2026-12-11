@@ -261,6 +261,7 @@ function publishLiveReviewReceipt(
       title: `PR #${receipt.pr} canonical review receipt ${projection.digest}`,
       body,
       tags: ["pr", "claude-review", "canonical-receipt"],
+      writer: "review-receipt",
     },
   });
   execFileSync("gh", ["pr", "comment", String(receipt.pr), "--body", body], {

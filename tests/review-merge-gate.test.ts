@@ -116,7 +116,7 @@ describe("D2-B PR merge gate", () => {
     }
   });
 
-  it("U-RVHEAD-003: HEAD変更後にcurrent receiptが無ければold evidenceだけでは許可しない", () => {
+  it("U-RVHEAD-003 (UTV4-AC-022): HEAD変更後にcurrent receiptが無ければold evidenceだけでは許可しない", () => {
     const root = mkdtempSync(join(tmpdir(), "ut-tdd-rvmg-"));
     try {
       writeRequest(root, {
@@ -332,7 +332,7 @@ describe("D2-B PR merge gate", () => {
     }
   });
 
-  it("U-RVMG-014: deny receipt は候補の順序・入力形に依存せず未確定なら束縛しない", () => {
+  it("U-RVMG-014 (UTV4-AC-033): deny receipt は候補の順序・入力形に依存せず未確定なら束縛しない", () => {
     const cases = ["review:465:head:a", "review:465:head:b"] as const;
     const receipts = cases.map((flagMemoryId) => {
       const root = mkdtempSync(join(tmpdir(), "ut-tdd-rvmg-"));
