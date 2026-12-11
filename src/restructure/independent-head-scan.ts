@@ -39,21 +39,22 @@ const same = (a: TreeEntry | undefined, b: TreeEntry): boolean =>
 type Classification = "excluded" | "scan" | "lineage_mismatch";
 
 /** exact head の file が §4 の除外か。移動された除外は source lineage の不変な blob だけが引き継ぐ。 */
-function classify(
-  path: string,
-  entry: TreeEntry,
-  input: HeadScanInput,
-  lineage: Record<string, unknown>[],
-): Classification {
-  const origin = sourceOf(path, input.admitted.moves);
+function classify(input: {
+  path: string;
+  entry: TreeEntry;
+  scan: HeadScanInput;
+  lineage: Record<string, unknown>[];
+}): Classification {
+  const { path, entry, scan, lineage } = input;
+  const origin = sourceOf(path, scan.admitted.moves);
   if (origin === null || !under(origin)) return "scan";
-  const reference = input.source.get(origin);
+  const reference = scan.source.get(origin);
   if (origin === path) {
     if (!reference) return "scan";
     return same(reference, entry) ? "excluded" : "lineage_mismatch";
   }
-  if (!input.t0.has(origin) && !reference) return "scan";
-  if (!same(input.t0.get(origin), entry) || !same(reference, entry)) return "lineage_mismatch";
+  if (!scan.t0.has(origin) && !reference) return "scan";
+  if (!same(scan.t0.get(origin), entry) || !same(reference, entry)) return "lineage_mismatch";
   lineage.push({ source_file: origin, head_file: path, blob: entry.oid, mode: entry.mode });
   return "excluded";
 }
@@ -68,13 +69,14 @@ function normalize(hit: RawHit, root: string | undefined): Normalized {
   return prefix.startsWith(root) ? "skip" : "unresolved";
 }
 
-function consumeNoOps(
-  hits: RawHit[],
-  entries: readonly ReportOccurrence[],
-  used: Set<RawHit>,
-  reasons: Set<Check6FailureReason>,
-  members: ReadonlySet<string>,
-): void {
+function consumeNoOps(input: {
+  hits: RawHit[];
+  entries: readonly ReportOccurrence[];
+  used: Set<RawHit>;
+  reasons: Set<Check6FailureReason>;
+  members: ReadonlySet<string>;
+}): void {
+  const { hits, entries, used, reasons, members } = input;
   for (const o of entries) {
     const head = o.head;
     if (!head || members.has(o.file)) continue;
@@ -87,27 +89,28 @@ function consumeNoOps(
   }
 }
 
-function scanFile(
-  path: string,
-  bytes: Buffer,
-  input: HeadScanInput,
-  keeps: readonly KeepLineage[],
-  reasons: Set<Check6FailureReason>,
-  members: ReadonlySet<string>,
-): number {
+function scanFile(input: {
+  path: string;
+  bytes: Buffer;
+  scan: HeadScanInput;
+  keeps: readonly KeepLineage[];
+  reasons: Set<Check6FailureReason>;
+  members: ReadonlySet<string>;
+}): number {
+  const { path, bytes, scan, keeps, reasons, members } = input;
   const hits: RawHit[] = [];
-  for (const hit of scanOldPaths(bytes, input.admitted.moves, input.admitted.urls)) {
+  for (const hit of scanOldPaths(bytes, scan.admitted.moves, scan.admitted.urls)) {
     if (hit.urlUnresolved) {
       reasons.add("url_occurrence_unresolved");
       continue;
     }
-    const verdict = normalize(hit, input.rootCanonical);
+    const verdict = normalize(hit, scan.rootCanonical);
     if (verdict === "unresolved") reasons.add("absolute_path_unresolved");
     if (verdict === "hit") hits.push(hit);
   }
   const used = new Set<RawHit>();
-  const noOps = input.admitted.noOps.filter((o) => o.head?.file === path);
-  consumeNoOps(hits, noOps, used, reasons, members);
+  const noOps = scan.admitted.noOps.filter((o) => o.head?.file === path);
+  consumeNoOps({ hits, entries: noOps, used, reasons, members });
   for (const keep of keeps.filter((k) => k.head_file === path)) {
     for (const hit of hits) {
       if (hit.offset >= keep.head_offset && hit.offset < keep.head_end) used.add(hit);
@@ -146,7 +149,7 @@ export function scanHead(input: HeadScanInput): HeadScanResult {
   const targets: [string, TreeEntry][] = [];
   for (const [path, entry] of input.head) {
     if (entry.type !== "blob") continue;
-    const verdict = classify(path, entry, input, lineage);
+    const verdict = classify({ path, entry, scan: input, lineage });
     if (verdict === "lineage_mismatch") reasons.add("excluded_blob_lineage_mismatch");
     if (verdict !== "excluded") targets.push([path, entry]);
   }
@@ -161,7 +164,7 @@ export function scanHead(input: HeadScanInput): HeadScanResult {
   let leftover = 0;
   for (const [path, entry] of targets) {
     const bytes = blobs.get(entry.oid);
-    if (bytes) leftover += scanFile(path, bytes, input, keeps, reasons, members);
+    if (bytes) leftover += scanFile({ path, bytes, scan: input, keeps, reasons, members });
   }
   return {
     reasons,

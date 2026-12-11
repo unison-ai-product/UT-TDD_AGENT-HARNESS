@@ -42,12 +42,13 @@ function fail(
   return { status: "fail", reasons, evidence };
 }
 
-function runCheck6(
-  input: CheckPostMoveInput,
-  dir: string,
-  admitted: AdmittedReport,
-  evidence: Check6Result["evidence"],
-): Check6Result {
+function runCheck6(args: {
+  input: CheckPostMoveInput;
+  dir: string;
+  admitted: AdmittedReport;
+  evidence: Check6Result["evidence"];
+}): Check6Result {
+  const { input, dir, admitted, evidence } = args;
   const base = treeMap(dir, input.baseCommit);
   const source = input.effectiveTree ? treeMap(dir, input.effectiveTree) : base;
   const head = treeMap(dir, input.head);
@@ -86,7 +87,7 @@ export function checkPostMoveReferences(input: CheckPostMoveInput): IndependentC
     head_tree: treeOf(dir, input.head) ?? "",
   };
   const six = outcome.admitted
-    ? runCheck6(input, dir, outcome.admitted, evidence)
+    ? runCheck6({ input, dir, admitted: outcome.admitted, evidence })
     : fail(["report_not_admitted"], evidence);
   return { checks: { "6": six, "8": outcome.result } };
 }

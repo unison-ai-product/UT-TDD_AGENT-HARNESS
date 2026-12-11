@@ -13,13 +13,14 @@ interface Edit {
 
 const len = (text: string): number => Buffer.byteLength(text);
 
-function collectEdits(
-  source: Buffer,
-  moves: readonly MoveEntry[],
-  rows: readonly ResolutionRow[],
-  noOps: readonly ReportOccurrence[],
-  urls: UrlPolicy,
-): Edit[] {
+function collectEdits(input: {
+  source: Buffer;
+  moves: readonly MoveEntry[];
+  rows: readonly ResolutionRow[];
+  noOps: readonly ReportOccurrence[];
+  urls: UrlPolicy;
+}): Edit[] {
+  const { source, moves, rows, noOps, urls } = input;
   const edits: Edit[] = noOps.map((o) => ({
     offset: o.offset,
     length: len(o.text),
@@ -61,7 +62,7 @@ export function expectedHeadOffsets(input: {
   const noOpOffsets = new Set(input.noOps.map((o) => o.offset));
   let i = 0;
   let j = 0;
-  for (const edit of collectEdits(source, input.moves, input.rows, input.noOps, input.urls)) {
+  for (const edit of collectEdits(input)) {
     if (edit.offset < i) continue;
     const gap = edit.offset - i;
     if (!source.subarray(i, i + gap).equals(head.subarray(j, j + gap))) return null;

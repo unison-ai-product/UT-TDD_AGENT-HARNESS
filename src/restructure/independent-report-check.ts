@@ -130,12 +130,13 @@ function listConsistency(
   }
 }
 
-function headSpan(
-  o: ReportOccurrence,
-  moves: readonly MoveEntry[],
-  trees: Trees,
-  add: (r: Check8FailureReason) => void,
-): void {
+function headSpan(input: {
+  occurrence: ReportOccurrence;
+  moves: readonly MoveEntry[];
+  trees: Trees;
+  add: (r: Check8FailureReason) => void;
+}): void {
+  const { occurrence: o, moves, trees, add } = input;
   const head = o.head;
   if (!head) return;
   if (head.file !== destinationOf(o.file, moves)) add("no_op_head_file_mismatch");
@@ -165,13 +166,14 @@ function oneToOne(noOps: readonly ReportOccurrence[]): boolean {
 }
 
 /** 各 no-op の HEAD offset が、source と HEAD の並行走査で導いた値と一致すること (§9 検査 8 (vi-c))。 */
-function mappingProven(
-  noOps: readonly ReportOccurrence[],
-  moves: readonly MoveEntry[],
-  trees: Trees,
-  resolution: SelectedResolution,
-  urls: UrlPolicy,
-): boolean {
+function mappingProven(input: {
+  noOps: readonly ReportOccurrence[];
+  moves: readonly MoveEntry[];
+  trees: Trees;
+  resolution: SelectedResolution;
+  urls: UrlPolicy;
+}): boolean {
+  const { noOps, moves, trees, resolution, urls } = input;
   const files = [...new Set(noOps.map((o) => o.file))];
   for (const file of files) {
     const source = trees.blobs.get(trees.source.get(file)?.oid ?? "");
@@ -185,14 +187,15 @@ function mappingProven(
   return true;
 }
 
-function noOpChecks(
-  d: DecodedReport,
-  moves: readonly MoveEntry[],
-  trees: Trees,
-  resolution: SelectedResolution,
-  urls: UrlPolicy,
-  add: (r: Check8FailureReason) => void,
-): ReportOccurrence[] {
+function noOpChecks(input: {
+  report: DecodedReport;
+  moves: readonly MoveEntry[];
+  trees: Trees;
+  resolution: SelectedResolution;
+  urls: UrlPolicy;
+  add: (r: Check8FailureReason) => void;
+}): ReportOccurrence[] {
+  const { report: d, moves, trees, resolution, urls, add } = input;
   const noOps: ReportOccurrence[] = [];
   for (const group of d.classes.filter((g) => NO_OP.includes(g.name))) {
     for (const o of group.occurrences) {
@@ -200,21 +203,22 @@ function noOpChecks(
       if (!NO_OP.includes(o.head?.klass ?? "") || o.head?.klass !== group.name) {
         add("no_op_class_invalid");
       }
-      headSpan(o, moves, trees, add);
+      headSpan({ occurrence: o, moves, trees, add });
     }
   }
-  if (!oneToOne(noOps) || !mappingProven(noOps, moves, trees, resolution, urls)) {
+  if (!oneToOne(noOps) || !mappingProven({ noOps, moves, trees, resolution, urls })) {
     add("no_op_head_mapping_not_one_to_one");
   }
   return noOps;
 }
 
-function loadTrees(
-  d: DecodedReport,
-  input: CheckPostMoveInput,
-  dir: string,
-  moves: readonly MoveEntry[],
-): Trees | null {
+function loadTrees(args: {
+  report: DecodedReport;
+  input: CheckPostMoveInput;
+  dir: string;
+  moves: readonly MoveEntry[];
+}): Trees | null {
+  const { report: d, input, dir, moves } = args;
   const source = treeMap(dir, input.effectiveTree ?? input.baseCommit);
   const head = treeMap(dir, input.head);
   if (!source || !head) return null;
@@ -232,12 +236,13 @@ function loadTrees(
   return { source, head, blobs: blobsByOid(dir, oids) };
 }
 
-function identityOk(
-  d: DecodedReport,
-  input: CheckPostMoveInput,
-  dir: string,
-  resolution: SelectedResolution | null,
-): boolean {
+function identityOk(args: {
+  report: DecodedReport;
+  input: CheckPostMoveInput;
+  dir: string;
+  resolution: SelectedResolution | null;
+}): boolean {
+  const { report: d, input, dir, resolution } = args;
   const headTree = treeOf(dir, input.head);
   const effectiveOk =
     d.effectiveTree === input.effectiveTree &&
@@ -279,13 +284,13 @@ export function verifyReport(input: CheckPostMoveInput, dir: string): Check8Outc
   const resolution = moves
     ? selectResolution(dir, input.codemodCommit, input.moveTable.sha256)
     : null;
-  if (!identityOk(d, input, dir, resolution)) add("report_input_identity_mismatch");
-  const trees = moves && resolution ? loadTrees(d, input, dir, moves) : null;
+  if (!identityOk({ report: d, input, dir, resolution })) add("report_input_identity_mismatch");
+  const trees = moves && resolution ? loadTrees({ report: d, input, dir, moves }) : null;
   if (!moves || !resolution || !trees) return finish(found.add("report_input_identity_mismatch"));
   countAndDigest(d, add);
   sourceSpans(d, trees, add);
   listConsistency(d, resolution, add);
   const urls = loadUrlPolicy(dir);
-  const noOps = noOpChecks(d, moves, trees, resolution, urls, add);
+  const noOps = noOpChecks({ report: d, moves, trees, resolution, urls, add });
   return finish(found, { moves, noOps, mPaths: d.mPaths, resolution, urls });
 }
