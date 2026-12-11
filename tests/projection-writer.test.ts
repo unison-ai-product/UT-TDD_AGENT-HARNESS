@@ -595,6 +595,7 @@ export function evaluateAgentGuard(input: { stage: string; route: string; model:
   it("routes verification defect findings into refactor candidate lifecycle rows", () => {
     const repoRoot = join(tmpdir(), `ut-tdd-defect-routing-refactor-${randomUUID()}`);
     try {
+      mkdirSync(join(repoRoot, "docs"), { recursive: true });
       const db = openHarnessDb(":memory:", { repoRoot });
       try {
         const input = {
@@ -2138,6 +2139,7 @@ describe("rebuildHarnessDb: repo-scoped runtime token telemetry ingest (issue #8
     const claudeRoot = mkdtempSync(join(tmpdir(), "ut-tdd-token-ingest-claude-"));
     const codexRoot = mkdtempSync(join(tmpdir(), "ut-tdd-token-ingest-codex-"));
     try {
+      mkdirSync(join(root, "docs"));
       // repo に対応する Claude project-slug ディレクトリ + 別 repo (混入させてはいけない) のディレクトリ。
       const ownSlug = claudeProjectSlug(root);
       mkdirSync(join(claudeRoot, ownSlug), { recursive: true });
@@ -2227,12 +2229,11 @@ describe("rebuildHarnessDb: repo-scoped runtime token telemetry ingest (issue #8
         expect(codexRow).toMatchObject({ input_tokens: 300, output_tokens: 44 });
 
         // (b) 他 repo の usage (90909 / 80808) は一切混入していない。
-        expect(
-          measuredRows.some((r) => r.input_tokens === 90909 || r.output_tokens === 90909),
-        ).toBe(false);
-        expect(
-          measuredRows.some((r) => r.input_tokens === 80808 || r.output_tokens === 80808),
-        ).toBe(false);
+        const foreign = [90909, 80808];
+        const leaked = measuredRows.filter(
+          (r) => foreign.includes(r.input_tokens) || foreign.includes(r.output_tokens),
+        );
+        expect(leaked).toEqual([]);
 
         // 可視化: rebuild 結果に repo スコープ ingest の走査統計が載る。
         expect(result.tokenIngest).toMatchObject({
@@ -2256,16 +2257,15 @@ describe("rebuildHarnessDb: repo-scoped runtime token telemetry ingest (issue #8
     const claudeRoot = mkdtempSync(join(tmpdir(), "ut-tdd-token-ingest-cold-claude-"));
     const codexRoot = mkdtempSync(join(tmpdir(), "ut-tdd-token-ingest-cold-codex-"));
     try {
+      mkdirSync(join(root, "docs"));
       const db = openHarnessDb(":memory:", { repoRoot: root });
       try {
         const result = withSessionDirEnv(claudeRoot, codexRoot, () =>
           rebuildHarnessDb({ repoRoot: root, db }),
         );
         expect(result.ok).toBe(true);
-        const measured = db
-          .prepare("SELECT COUNT(*) AS n FROM model_runs WHERE input_tokens IS NOT NULL")
-          .get() as { n: number };
-        expect(measured.n).toBe(0);
+        const sql = "SELECT COUNT(*) AS n FROM model_runs WHERE input_tokens IS NOT NULL";
+        expect((db.prepare(sql).get() as { n: number }).n).toBe(0);
         expect(result.tokenIngest).toMatchObject({ claudeProjectDirResolved: false });
       } finally {
         db.close();

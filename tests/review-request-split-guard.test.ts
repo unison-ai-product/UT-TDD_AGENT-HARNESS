@@ -21,7 +21,6 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { MODEL_IDS } from "../src/team/model-policy.ts";
 import { dispatchLiveReview } from "../src/feedback/live-review-projection.ts";
 import {
   canonicalizeReviewRequest,
@@ -37,6 +36,7 @@ import {
   hasTerminalReviewReceipt,
   reviewIdentityDigest,
 } from "../src/feedback/review-verdict-custody.ts";
+import { MODEL_IDS } from "../src/team/model-policy.ts";
 
 const root = process.cwd();
 const HEAD = "a".repeat(40);

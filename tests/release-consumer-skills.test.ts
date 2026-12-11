@@ -329,6 +329,7 @@ describe("PR-2a release consumer skills", () => {
     if (!targetAsset) throw new Error("tracked bundle is missing SKILL_MAP.md");
     const target = join(root, ".ut-tdd", "assets", "skills", targetAsset.path);
     try {
+      mkdirSync(join(root, "docs"));
       runBundledCli(generation, root, ["db", "rebuild"]);
       writeFileSync(target, "tampered\n");
       runBundledCli(generation, root, ["db", "rebuild"]);
