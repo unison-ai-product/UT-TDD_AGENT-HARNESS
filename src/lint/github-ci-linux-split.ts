@@ -8,6 +8,7 @@ import {
   LINUX_FULL_REGRESSION_ENV,
   LINUX_UNIT_REPORT,
   UNIT_REPORT_ARGS,
+  unitDoneSteps,
   unitReportUploadStep,
 } from "./github-ci-windows-shard.ts";
 
@@ -92,6 +93,7 @@ if [ "$EVENT_NAME" = "pull_request" ]; then
   node src/cli.ts privacy-scan check --mode diff --base "$BASE_SHA" --head "$HEAD_SHA" --fail-close
 fi`,
       }),
+      ...unitDoneSteps("harness-check-pr-discipline"),
     ],
     "harness-check-static": [
       ...common,
@@ -128,6 +130,7 @@ node src/cli.ts autofix --check --base "$AUTOFIX_BASE"
         run: "node src/cli.ts roadmap check",
       }),
       run("derived regenerate check (FR-080)", REGENERATE_CHECK),
+      ...unitDoneSteps("harness-check-static", LINUX_UNIT_REPORT),
     ],
     "harness-check-linux": [
       ...common,
@@ -150,6 +153,7 @@ node src/cli.ts autofix --check --base "$AUTOFIX_BASE"
         'node src/cli.ts github summary >> "$GITHUB_STEP_SUMMARY"',
         ALWAYS,
       ),
+      ...unitDoneSteps("harness-check-linux", LINUX_UNIT_REPORT),
     ],
   };
 }

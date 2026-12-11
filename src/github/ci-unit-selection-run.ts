@@ -8,10 +8,14 @@ import { join } from "node:path";
 import { resolveChangeDiffRange } from "./change-lane.ts";
 import { buildImpactGraph } from "./ci-impact-graph.ts";
 import {
+  type AttemptResolution,
+  resolveUnitAttempts,
+  type UnitArtifact,
+} from "./ci-unit-attempts.ts";
+import {
   type CiLane,
   executedEntries,
   expectedEntries,
-  parseReportArtifactName,
   type ReportUnit,
 } from "./ci-unit-reports.ts";
 import {
@@ -186,31 +190,30 @@ export function shadowRecord(
   return { record, markdown: `${lines.join("\n")}\n` };
 }
 
-/** 報告の置き場 (download-artifact の path。配下は artifact 名ごとの directory) から、現 attempt の単位の報告を読む。 */
-export function readUnitReports(
-  dir: string,
-  runAttempt: number,
-): { unit: ReportUnit; report: unknown }[] {
+/**
+ * 報告と完了印の置き場 (download-artifact の path。配下は artifact 名ごとの directory) を読む。
+ * artifact の中身は、directory の中のただ 1 つのファイルのバイト列で、0 件・2 件以上・読めないなら null (#2524)。
+ */
+export function readUnitArtifacts(dir: string): UnitArtifact[] {
   if (!existsSync(dir)) return [];
-  const reports: { unit: ReportUnit; report: unknown }[] = [];
-  for (const name of readdirSync(dir).sort()) {
-    const parsed = parseReportArtifactName(name);
-    // 別 attempt の報告は読まない (別 attempt の結果を混ぜない、§13 の `unit_head_mismatch` と同じ規律)
-    if (!parsed || parsed.attempt !== runAttempt) continue;
-    for (const file of readdirSync(join(dir, name))
-      .filter((f) => f.endsWith(".json"))
-      .sort()) {
+  return readdirSync(dir)
+    .sort()
+    .map((name) => {
       try {
-        reports.push({
-          unit: parsed.unit,
-          report: JSON.parse(readFileSync(join(dir, name, file), "utf8")),
-        });
+        const files = readdirSync(join(dir, name));
+        const only = files.length === 1 ? files[0] : undefined;
+        return { name, content: only ? readFileSync(join(dir, name, only)) : null };
       } catch {
-        // 読めない報告は、実行記録が無いのと同じ (件数不足として deny される)
+        return { name, content: null };
       }
-    }
-  }
-  return reports;
+    });
+}
+
+/** 実 CI の run から供給する、受け入れの入力。`attempts` は resolveUnitAttempts の結果 (#2524)。 */
+export interface CiUnitInputs {
+  executed: RunInput["executed"];
+  expected: ExpectInput["expected"];
+  attempts: AttemptResolution;
 }
 
 /** 実 CI の run から、受け入れの入力 `executed` と `expected` を供給する。lane が不明なら null (fail-close は呼び出し側)。 */
@@ -218,7 +221,7 @@ export function ciUnitInputs(
   env: SelectionRunEnv,
   lane: string,
   reportDir: string,
-): { executed: RunInput["executed"]; expected: ExpectInput["expected"] } | null {
+): CiUnitInputs | null {
   if (lane !== "full" && lane !== "doc") return null;
   const root = env.repoRoot;
   const tracked = git(root, ["ls-tree", "-r", "--name-only", "HEAD"])
@@ -230,30 +233,62 @@ export function ciUnitInputs(
     }
   ).scripts;
   const laneId: CiLane = lane;
+  // 単位ごとに、完了印が証明した attempt の報告だけを読む (attempt をまたいで足さない、L6 §13)
+  const attempts = resolveUnitAttempts(readUnitArtifacts(reportDir), {
+    head_sha: env.headSha,
+    run_id: env.runId,
+    run_attempt: env.runAttempt,
+    lane,
+  });
   let executed: RunInput["executed"] = [];
   try {
-    executed = executedEntries(laneId, readUnitReports(reportDir, env.runAttempt));
+    if (attempts.ok)
+      executed = executedEntries(
+        laneId,
+        attempts.reports.map((r) => ({ unit: r.unit as ReportUnit, report: r.report })),
+      );
   } catch {
     // 読めない報告は、実行記録が無いのと同じ
   }
-  return { executed, expected: expectedEntries({ lane: laneId, tracked, scripts: scripts ?? {} }) };
+  const expected = expectedEntries({ lane: laneId, tracked, scripts: scripts ?? {} });
+  return { executed, expected, attempts };
 }
 
-/** 集約での受け入れ。executed / expected は ciUnitInputs が供給する (G2、#2179)。 */
+/**
+ * 集約での受け入れ。executed / expected は ciUnitInputs が供給する (G2、#2179)。
+ * `attempts` (#2524) があれば、解決の拒否はそのまま deny し、証明した attempt を source_attempts と結果に渡す。
+ */
 export function admitRun(
   env: SelectionRunEnv,
-  extra: { executed?: RunInput["executed"]; expected?: ExpectInput["expected"] } = {},
+  extra: {
+    executed?: RunInput["executed"];
+    expected?: ExpectInput["expected"];
+    attempts?: AttemptResolution;
+  } = {},
 ) {
   const { selection } = selectionFor(env);
   const purpose = purposeOf(env.eventName);
   const bind = { head_sha: env.headSha, run_id: env.runId, run_attempt: env.runAttempt };
+  const attempts = extra.attempts;
+  if (attempts && !attempts.ok)
+    return {
+      selection,
+      outcome: { ok: false as const, reason: attempts.reason, affected: attempts.affected },
+    };
+  const source = attempts?.ok ? attempts.source_attempts : null;
+  const attemptOf = (unit: string) =>
+    source?.find((s) => s.unit === unit)?.attempt ?? env.runAttempt;
   const run: RunInput = {
     ...bind,
     event: env.eventName,
     purpose,
     selection,
     equivalence: null,
-    results: unitResults(env.needsJson).map((r) => ({ ...r, ...bind })),
+    results: unitResults(env.needsJson).map((r) => ({
+      ...r,
+      ...bind,
+      run_attempt: attemptOf(r.unit),
+    })),
     executed: extra.executed ?? [],
     executed_ats: [],
   };
@@ -261,6 +296,7 @@ export function admitRun(
     ...bind,
     expected: extra.expected ?? [],
     expected_ats: [],
+    source_attempts: source,
   };
   return { selection, outcome: admitUnitRun(run, expect) };
 }
