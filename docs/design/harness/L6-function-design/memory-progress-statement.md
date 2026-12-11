@@ -1,7 +1,7 @@
 ---
 layer: L6
 artifact_type: design_doc
-status: draft
+status: confirmed
 sub_doc: function-spec
 artifact_role: topic_memory_progress_statement
 pair_artifact: docs/test-design/harness/L7-memory-progress-statement-test-design.md
@@ -12,7 +12,7 @@ issue: 2475
 owner: PM
 ---
 
-> 状態: draft (2026-12-11、Issue #2475)。review PASS の後、別 commit で status 行だけを confirmed にして凍結する。
+> 状態: confirmed (2026-12-11、Issue #2475)。PR の review PASS を凍結とし、PASS 無しでは merge しない。
 
 > **L6 contract marker**: `matchProgressStatement(input: { title: string; body: string }) => ProgressStatementMatch | null` は unit-test 粒度の純関数契約である (未実装の目標契約。実装は本書の凍結後の別 PR)。`writeMemory` (`docs/design/harness/L6-function-design/memory.md` §2) への組み込みは §5 が定める。DbC は §6。oracle は `CANDIDATE-U-MEMPROG-001`〜`008` で、`docs/test-design/harness/L7-memory-progress-statement-test-design.md` が固定する。新しい管理機構は足さない (ADR-001 決定 4)。
 

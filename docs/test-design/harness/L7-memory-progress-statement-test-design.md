@@ -4,7 +4,7 @@ layer: L7
 executed_at_layer: L7
 artifact_type: test_design
 pair_artifact: docs/design/harness/L6-function-design/memory-progress-statement.md
-status: draft
+status: confirmed
 updated: 2026-12-11
 issue: 2475
 owner: PM
