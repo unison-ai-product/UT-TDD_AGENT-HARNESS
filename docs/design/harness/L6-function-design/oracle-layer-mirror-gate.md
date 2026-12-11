@@ -1,7 +1,7 @@
 ---
 layer: L6
 artifact_type: design_doc
-status: confirmed
+status: draft
 owner: PM
 sub_doc: function-spec
 artifact_role: topic_oracle_layer_mirror_gate
@@ -12,7 +12,7 @@ created: 2026-12-11
 issue: 1038
 ---
 
-> **L6 contract marker**: `analyzeOracleLayerMirror(input: OracleLayerMirrorInput) => OracleLayerMirrorResult` は unit-test-granularity contract である (未実装の目標契約。関数名は実装で変えてよい)。本書は、同じ oracle ID の期待結果を設計文書 (L6) と test-design (L7) の 2 か所に書く二重定義を、既存の `oracle-test-trace` の中で fail-close にする規則を凍結する。oracle は `docs/test-design/harness/L7-oracle-layer-mirror-gate-test-design.md` の `CANDIDATE-U-ODUP-001`〜`006` が固定する。
+> **L6 contract marker**: `analyzeOracleLayerMirror(input: OracleLayerMirrorInput) => OracleLayerMirrorResult` は unit-test-granularity contract である (未実装の目標契約。関数名は実装で変えてよい)。本書は、同じ oracle ID の期待結果を設計文書 (L6) と test-design (L7) の 2 か所に書く二重定義を、既存の `oracle-test-trace` の中で fail-close にする規則を凍結する。oracle は `docs/test-design/harness/L7-oracle-layer-mirror-gate-test-design.md` の `CANDIDATE-U-ODUP-001`〜`008` が固定する。
 
 # 設計文書の二重定義の検査 (oracle layer mirror) - 機能設計 (Issue #1038)
 
@@ -44,12 +44,12 @@ oracle ID の期待結果の正本は `docs/test-design` の宣言 site とす�
 
 `docs/design` 配下の `.md` の表で、先頭セルが oracle ID (`CANDIDATE-` の接頭辞付きを含む) である行を **mirror 行**とする。`collectOracleDeclarationSites` と同じ列の読み方を使い、`docs/design` の表も同じ collector に通す (収集を二重に実装しない)。
 
-mirror 行は次のどちらかのときだけ許可する。
+mirror 行は、**セルが 2 つだけ** (先頭セル = ID と、その次のセル) で、かつ次のどちらかのときだけ許可する。3 つ目以降のセルは、空文字 (空白だけを含む) でない限り、期待結果などの追加内容として拒否する (末尾の空セルだけは無視する)。次のセルが `正本: L7` の行でも同じである。
 
 1. 先頭セルの次のセル (L6 の「検査」欄) の正規化後の文字列 (空白を 1 つにして trim) が、同じ ID の L7 宣言 site の「先頭の説明セル」(対象の欄) と一致する。
 2. 次のセルが `正本: L7` に一致する (文字列そのもの。大文字小文字を区別する)。
 
-どちらでもない mirror 行は、期待結果の二重定義として拒否する。一致は文字列の等価だけで判定し、類似度や意味の判定は使わない。
+どちらでもない mirror 行、および 3 つ目以降に空でないセルを持つ mirror 行は、期待結果の二重定義として拒否する (`mirror_text_diverges`)。一致は文字列の等価と、セル数・空セルの判定だけで行い、類似度や意味の判定は使わない。
 
 ### 3.3 対応する L7 が無い mirror 行
 
@@ -94,6 +94,8 @@ mirror 行の ID が `docs/test-design` に宣言されていなければ、本�
 | CANDIDATE-U-ODUP-004 | baseline の縮小 |
 | CANDIDATE-U-ODUP-005 | L7 に宣言が無い mirror 行 |
 | CANDIDATE-U-ODUP-006 | 数えない行 |
+| CANDIDATE-U-ODUP-007 | 対象が同じで追加セルに期待結果を持つ行の拒否 |
+| CANDIDATE-U-ODUP-008 | 参照形で追加セルに期待結果を持つ行の拒否 |
 
 ## 6. 後続の slice (契約の骨子)
 
