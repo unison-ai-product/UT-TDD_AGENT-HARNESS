@@ -2,7 +2,7 @@
 layer: L5
 executed_at_layer: L8
 artifact_type: test_design
-status: confirmed
+status: draft
 pair_artifact: docs/design/harness/L5-detailed-design/
 parent_doc: docs/plans/PLAN-L5-00-master.md
 related_l0: docs/governance/ut-tdd-agent-harness-concept_v3.1.md
@@ -14,10 +14,22 @@ related_l5_ui_detail: docs/design/harness/L5-detailed-design/ui-detail.md
 next_pair_freeze: L5
 v2_import: docs/migration/v2-import-ledger.md
 created: 2026-05-29
-updated: 2026-07-30
+updated: 2026-12-11
 ---
 
 # UT-TDD Agent Harness — L8 結合テスト設計 (④ / IT-*)
+
+## Issue #1128: read-only schema inventory and retirement reconciliation (UTV4-AC-036、draft)
+
+| ID | Synthetic DB / migration setup | Expected integration result |
+|---|---|---|
+| IT-SCHEMA-INVENTORY-001 | `SCHEMA_VERSION` の全 object と一致する一時 DB | Doctor pass、repeat run の findings/digest 一致、DB bytes unchanged |
+| IT-SCHEMA-INVENTORY-002 | user table/column/index/constraint を欠落・追加・変更 | Doctor fail-close。migration や Doctor repair より前に差異を列挙 |
+| IT-SCHEMA-INVENTORY-003 | version N から N+1 の承認済み retirement と無関係な seeded row | migration後の期待 schema、対象外 row の保持、transition evidence の一致 |
+| IT-SCHEMA-INVENTORY-004 | drop 実施済みだが対応 migration record のない object | migrationで作り直される前の read-only Doctor が fail-close |
+| IT-SCHEMA-INVENTORY-005 | missing/ambiguous history または future/unknown `user_version` | fail-close、schema/data/version unchanged |
+
+すべて synthetic temporary DB で実施し、既存 local harness DB は対象にしない。current code の migration retirement を全旧 version schema manifest・data-preservation証跡へ結び付ける作業は後続実装の acceptance gap とする。
 
 > **layer (作成層 = V-pair key)**: L5 (詳細設計) / **executed_at_layer (実施層)**: L8 (結合テスト) / **artifact**: ④ テスト設計 (V-model 右、② L5 詳細設計 全 sub-doc と対)
 > **pair (V-model L5↔L8)**: `docs/design/harness/L5-detailed-design/{physical-data,module-decomposition,internal-processing,if-detail}.md` 4 sub-doc 全体 ↔ 本書 1 doc

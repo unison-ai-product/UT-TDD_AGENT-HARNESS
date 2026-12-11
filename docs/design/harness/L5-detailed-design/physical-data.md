@@ -1,7 +1,7 @@
 ---
 layer: L5
 sub_doc: physical-data
-status: confirmed
+status: draft
 pair_artifact: docs/test-design/harness/L8-integration-test-design.md
 related_l0: docs/governance/ut-tdd-agent-harness-concept_v3.1.md
 related_br: docs/design/harness/L1-requirements/business-requirements.md
@@ -953,3 +953,15 @@ adapterは直前accepted factとのcompare-and-advanceをdurableに行い、sequ
 partial/corrupt factをfail-closeする。rollbackでも旧factへ戻さず、review・再署名済みの新sequence factをdurable化する。
 D0はtable名、SQLite利用、registry schema、clock anchor、rotation/revocation storeを固定しない。
 具体PKI/time/storageとcrash recovery方式はinstaller/release後続PLANで選定し、その実装が上記単調性を満たすことを検証する。
+
+## Issue #1128: Harness DB schema inventory と migration retirement reconciliation (UTV4-AC-036、draft)
+
+この追補は read-only Doctor が SQLite schema drift と未承認の schema object retirement を検出するための設計契約である。既存実装の完了を意味しない。正本 inventory は `src/schema/harness-db.ts` の `SCHEMA_VERSION`、`HARNESS_DB_TABLES`、`src/schema/harness-db-indexes.ts` の `HARNESS_DB_INDEXES` を単一の catalog として拡張し、各 version で table/column 型・NULL/default・PK・UNIQUE・CHECK・FK および index の column 順・unique 性・partial predicate を保持する。未登録の user-defined table/column/index/constraint はすべて drift とする。
+
+現 catalog に trigger/view の登録面がないため、現時点の期待 user-defined trigger/view 集合は空と明示する。将来必要なら同じ versioned catalog に登録する。SQLite catalog 自身 (`sqlite_schema` 等) は比較対象外とし、PK/UNIQUE から SQLite が生成する `sqlite_autoindex_*` は名前ではなく宣言元 constraint で照合する。その他の `sqlite_%` 名を一括許可する規則は設けない。
+
+各 schema version の manifest は deterministic な canonical serialization で識別する。retirement は current catalog からの消去だけでは認めず、source version、target version、migration identity、対象 object 名、drop/rebuild disposition、data preservation 手順を持つ明示的な transition record を必要とする。Doctor は version に対応する期待 schema と実 schema、さらに到達可能な transition chain を読み取り専用で照合する。migration が宣言していない object 欠落、transition にない object drop、欠落した transition、未知または未来の `user_version` は fail-close finding とし、Doctor 自身は migration・修復・user_version 更新を行わない。
+
+現行 `SCHEMA_VERSION=31` migration source の retirement inventory は少なくとも次を明示する: `<26` transition retires `document_scale_profile_reviews`, `document_scale_profile_entries`, `document_catalog_entries`; `<30` retires `vmodel_item_target_edges`; `<31` retires `document_scale_profile_entries` (重複宣言を記録し、最初に適用された transition を正本化する)。この既存コード列挙は完全な旧版 schema manifest や lossless 証明ではない。version ごとの完全な inventory と transition data-preservation 証拠は実装時に埋める必要がある。
+
+この AC-036 inventory は row の authoring source、rebuildability、table ownership を決めない。AC-012 の table source/retention 判定とは独立し、ここでは schema object の存在・形状と migration による退役承認のみ扱う。
