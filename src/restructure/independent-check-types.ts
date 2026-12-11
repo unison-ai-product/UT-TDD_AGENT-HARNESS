@@ -8,6 +8,7 @@ export type IndependentCheckStatus = "pass" | "fail";
 export const CHECK6_REASONS = [
   "trusted_root_identity_mismatch",
   "absolute_path_unresolved",
+  "url_occurrence_unresolved",
   "unpermitted_old_path_occurrence",
   "no_op_span_not_raw_path_occurrence",
   "keep_source_head_lineage_mismatch",

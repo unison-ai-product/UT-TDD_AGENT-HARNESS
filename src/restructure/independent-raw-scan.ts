@@ -9,6 +9,8 @@ export interface RawHit {
   move: number;
   /** 絶対 path の綴りのとき、old path の直前までの token。 */
   absolutePrefix?: string;
+  /** Known-host URL has a candidate old path but cannot be classified from its structure. */
+  urlUnresolved?: boolean;
 }
 
 const isWord = (c: number | undefined): boolean =>
@@ -29,35 +31,91 @@ function afterBoundary(bytes: Buffer, at: number, kind: MoveEntry["kind"]): bool
   return !isWord(c);
 }
 
-/** URL の例外判定に使う、この repo の識別子 (小文字の owner/repo) と tag 名。 */
+/** URL の例外判定に使う、この repo の固定 identity。 */
 export interface UrlPolicy {
   slugs: ReadonlySet<string>;
-  tags: ReadonlySet<string>;
 }
 
-/** 識別子が分からない (slugs が空) ときは、どの GitHub URL もこの repo として扱う (fail-closed)。 */
-export const FAIL_CLOSED_URLS: UrlPolicy = { slugs: new Set(), tags: new Set() };
+/** policy が空の直接呼出しも、契約で定めた source repo identity に fail-close する。 */
+export const FAIL_CLOSED_URLS: UrlPolicy = { slugs: new Set() };
 
-const GITHUB_URL =
-  /^https?:\/\/(?:www\.)?github\.com\/([^/]+)\/([^/]+)\/(?:blob|tree|raw|blame|edit)\/(.+)\/$/i;
-const RAW_URL = /^https?:\/\/raw\.githubusercontent\.com\/([^/]+)\/([^/]+)\/(.+)\/$/i;
-const ANY_GITHUB = /^https?:\/\/(?:www\.)?(?:github\.com|raw\.githubusercontent\.com)\//i;
+const REPOSITORY_SLUG = "unison-ai-product/ut-tdd_agent-harness";
+const DEFAULT_REPOSITORY_SLUGS = new Set([REPOSITORY_SLUG]);
+const URL_ROUTE = /^(?:blob|tree|raw|blame|commits)$/i;
+const GITHUB_HOSTS = new Set(["github.com", "www.github.com", "raw.githubusercontent.com"]);
 
-/**
- * 旧 path の直前が URL のとき、残存に数えない例外か。他の repo の URL と、この repo の
- * commit SHA か tag に固定した URL だけを除く。この repo の branch ref (main を含む) は残存に数える。
- */
-function urlExempt(token: string, policy: UrlPolicy): boolean {
-  const m = GITHUB_URL.exec(token) ?? RAW_URL.exec(token);
-  if (!m) return !ANY_GITHUB.test(token);
-  const slug = `${m[1]}/${(m[2] ?? "").replace(/\.git$/i, "")}`.toLowerCase();
-  if (policy.slugs.size > 0 && !policy.slugs.has(slug)) return true;
-  const ref = m[3] ?? "";
-  return (
-    /^[0-9a-f]{40}$/.test(ref) ||
-    policy.tags.has(ref) ||
-    policy.tags.has(ref.replace(/^refs\/tags\//, ""))
-  );
+type UrlClassification = "path" | "pinned" | "foreign" | "unresolved" | "non_path" | "other";
+
+function urlPrefix(bytes: Buffer, at: number): string | undefined {
+  let start = at;
+  while (start > 0) {
+    const c = bytes[start - 1];
+    if (
+      c === 0x20 ||
+      c === 0x09 ||
+      c === 0x0a ||
+      c === 0x0d ||
+      c === 0x22 ||
+      c === 0x27 ||
+      c === 0x28 ||
+      c === 0x29 ||
+      c === 0x3c ||
+      c === 0x3e ||
+      c === 0x2c
+    )
+      break;
+    start -= 1;
+  }
+  const token = bytes.subarray(start, at).toString("utf8");
+  const starts = [...token.matchAll(/https?:\/\//gi)];
+  const last = starts.at(-1)?.index;
+  return last === undefined ? undefined : token.slice(last);
+}
+
+/** URL を分類し、foreign / exact full-SHA pinned / mutable / unresolved を返す。 */
+function classifyUrl(prefix: string | undefined, policy: UrlPolicy): UrlClassification {
+  if (prefix === undefined) return "other";
+  if (/[?#]/.test(prefix)) return "non_path";
+  const m = /^https?:\/\/([^/?#]+)(\/[^?#]*)?$/i.exec(prefix);
+  if (!m)
+    return /^(?:https?:\/\/)?(?:www\.)?(?:github\.com|raw\.githubusercontent\.com)(?:\/|$)/i.test(
+      prefix,
+    )
+      ? "unresolved"
+      : "other";
+  const authority = m[1];
+  const hostPort = authority.slice(authority.lastIndexOf("@") + 1);
+  const hostMatch = /^([^:]+)/.exec(hostPort);
+  if (!hostMatch) return "other";
+  const rawHost = hostMatch[1].toLowerCase();
+  const host = rawHost.replace(/\.$/, "");
+  if (!GITHUB_HOSTS.has(host)) return "other";
+  const segments = m[2]?.slice(1).split("/") ?? [];
+  const owner = segments[0];
+  const repository = segments[1]?.replace(/\.git$/i, "");
+  if (
+    !owner ||
+    !repository ||
+    !/^[A-Za-z0-9_.-]+$/.test(owner) ||
+    !/^[A-Za-z0-9_.-]+$/.test(repository)
+  )
+    return "unresolved";
+  const slug = `${owner}/${repository}`.toLowerCase();
+  const knownSlugs = policy.slugs.size > 0 ? policy.slugs : DEFAULT_REPOSITORY_SLUGS;
+  if (![...knownSlugs].some((candidate) => candidate.toLowerCase() === slug)) return "foreign";
+
+  if (authority.includes("@") || hostPort.length !== hostMatch[1].length || rawHost !== host)
+    return "unresolved";
+  let ref: string | undefined;
+  if (host === "raw.githubusercontent.com") {
+    ref = segments[2];
+  } else {
+    const route = segments[2];
+    if (!route || !URL_ROUTE.test(route)) return "unresolved";
+    ref = segments[3];
+  }
+  if (ref === undefined || ref.length === 0) return "unresolved";
+  return /^[0-9a-f]{40}$/i.test(ref) ? "pinned" : "path";
 }
 
 function tokenStart(bytes: Buffer, at: number): number {
@@ -78,14 +136,14 @@ function isAbsoluteToken(token: string): boolean {
  * 直前の判定。`undefined` は hit でない。`""` は相対の hit、非空は絶対 path の綴りの
  * (old path の直前までの) token。`/` が直前にある出現は、より長い path の suffix として数えない。
  */
-function beforeKind(bytes: Buffer, at: number, policy: UrlPolicy): string | undefined {
+function beforeKind(bytes: Buffer, at: number): string | undefined {
   const c = bytes[at - 1];
   if (at === 0 || (!isPathByte(c) && c !== 0x5c)) return "";
   if (c !== 0x2f) return undefined;
   if (bytes[at - 2] === 0x2e && !isPathByte(bytes[at - 3]) && bytes[at - 3] !== 0x5c) return "";
   const token = bytes.subarray(tokenStart(bytes, at), at).toString("utf8");
   if (isAbsoluteToken(token)) return token;
-  return /^https?:\/\//i.test(token) && !urlExempt(token, policy) ? "" : undefined;
+  return /^https?:\/\//i.test(token) ? "" : undefined;
 }
 
 function spanEnd(bytes: Buffer, from: number, minimum: number): number {
@@ -110,8 +168,10 @@ export function scanOldPaths(
       const found = cursor;
       cursor = bytes.indexOf(needle, found + 1);
       if (!afterBoundary(bytes, found + needle.length, move.kind)) continue;
-      const before = beforeKind(bytes, found, policy);
+      const before = beforeKind(bytes, found);
       if (before === undefined) continue;
+      const url = classifyUrl(urlPrefix(bytes, found), policy);
+      if (url === "pinned" || url === "foreign" || url === "non_path") continue;
       const end = spanEnd(bytes, found + needle.length, found + needle.length);
       const known = hits.get(found);
       if (known && known.end - known.offset >= end - found) continue;
@@ -120,6 +180,7 @@ export function scanOldPaths(
         end,
         text: bytes.subarray(found, end).toString("utf8"),
         move: index,
+        ...(url === "unresolved" ? { urlUnresolved: true } : {}),
       };
       if (before !== "") hit.absolutePrefix = before;
       hits.set(found, hit);

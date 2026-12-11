@@ -97,6 +97,10 @@ function scanFile(
 ): number {
   const hits: RawHit[] = [];
   for (const hit of scanOldPaths(bytes, input.admitted.moves, input.admitted.urls)) {
+    if (hit.urlUnresolved) {
+      reasons.add("url_occurrence_unresolved");
+      continue;
+    }
     const verdict = normalize(hit, input.rootCanonical);
     if (verdict === "unresolved") reasons.add("absolute_path_unresolved");
     if (verdict === "hit") hits.push(hit);

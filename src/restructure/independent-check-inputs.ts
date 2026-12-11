@@ -45,16 +45,9 @@ function gitBlob(dir: string, spec: string): Buffer | null {
   }
 }
 
-/** この repo の remote URL (owner/repo) と tag 名。slug を読めなければ空集合 (fail-closed)。 */
-export function loadUrlPolicy(dir: string): UrlPolicy {
-  const slugs = new Set<string>();
-  const remotes = gitText(dir, ["config", "--get-regexp", "^remote\\..*\\.url$"]) ?? "";
-  for (const line of remotes.split("\n")) {
-    const m = /github\.com[:/]([^/\s]+)\/([^/\s]+?)(?:\.git)?\s*$/i.exec(line.trim());
-    if (m) slugs.add(`${m[1]}/${m[2]}`.toLowerCase());
-  }
-  const tags = new Set((gitText(dir, ["tag", "--list"]) ?? "").split("\n").filter(Boolean));
-  return { slugs, tags };
+/** URL 分類の repository identity は L6 §5 で固定された source repo で、remote/tag lookup をしない。 */
+export function loadUrlPolicy(_dir: string): UrlPolicy {
+  return { slugs: new Set(["unison-ai-product/ut-tdd_agent-harness"]) };
 }
 
 export function treeOf(dir: string, commit: string): string | null {
