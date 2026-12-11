@@ -4,7 +4,7 @@ layer: L7
 executed_at_layer: L7
 artifact_type: test_design
 pair_artifact: docs/design/harness/L6-function-design/memory-progress-statement.md
-status: confirmed
+status: draft
 updated: 2026-12-11
 issue: 2475
 owner: PM
@@ -27,7 +27,7 @@ oracle は `CANDIDATE-U-MEMPROG-*` で宣言する。対応するテストを持
 | `CANDIDATE-U-MEMPROG-004` (境界: 行頭固定) | (a) 「#478/#492 closed、計 72 comment」を行頭に持つ feedback、(b) 「- **#1918 merged**」(箇条書きと太字)、(c) 「> PR 1863 and 1861 merged」(引用)、(d) 「Issue #99 は closed になった」(助詞つき)、(e) 「PR #609 closed: …」を title に持つ feedback、(f) 「prmerged」「#12 mergedx」(英字が続く) | (a) 通る (`/` は連結子に含めない)。(b)(c)(d) は前処理 (記号と太字の除去) 後に行頭へ当たり `ref-status-head` で拒否する。(e) title も判定し `ref-status-head`、`line` は 0。(f) 通る。行頭固定を外した、前処理を省いた、title を見ない、`/` を連結子に含めた実装はいずれか 1 件で Red |
 | `CANDIDATE-U-MEMPROG-005` (kind) | 同じ進捗語入り本文 (「Green に着手しました」) を kind `feedback` / `user` / `reference` / `project` で add する | feedback / user / reference は拒否する。`project` は通る (本書の対象外。適用を広げたら Red)。kind 不明は従来どおり `unknown memory kind` で拒否し、進捗語の reason に丸めない |
 | `CANDIDATE-U-MEMPROG-006` (順序と冪等) | (a) 規則導入前に disk 上へ置いた progress 入り entry と同一内容 (kind / title / body / tags) の再 add、(b) 同じ title で body が異なる progress 入り再 add、(c) secret-like な値と進捗語を両方含む本文、(d) raw log (行頭 timestamp) と進捗語を両方含む本文 | (a) 冪等に既存 entry を返す (判定は `isSameEntry` の後)。(b) `refusing to overwrite existing memory` で拒否 (進捗語の reason に先んじない)。(c) secret の reason で拒否する。(d) raw log の reason で拒否する。判定を `isSameEntry` の前に置く、または secret / raw log より先に進捗語を判定する実装は Red |
-| `CANDIDATE-U-MEMPROG-007` (reason と CLI) | `ut-tdd memory add --kind reference --title ... --body "Green に着手しました"` を実行する。title / 本文に secret に近い値 (`sk-` 風の 20 文字以上の列) を含む行と、進捗語の行を別に持つ入力でも実行する | stderr に `memory_progress_statement`、`rule`、`line`、GitHub の Issue / PR コメントへ書くべきことを示す文が出る。exit code は非 0。stdout の `memory: wrote` は出ない。メッセージに本文または該当行の全文を含めたら Red |
+| `CANDIDATE-U-MEMPROG-007` (reason と CLI) | (a) `ut-tdd memory add --kind reference --title ... --body "Green に着手しました"` を実行する。(b) 進捗語の行と、secret に似た形だが `isSecretLike` が検出しない値 (例: 16 進 8 桁の commit 風の列 `deadbeef`) を含む行を別に持つ入力、(c) `sk-` 風の 20 文字以上の列 (`isSecretLike` が検出する値) と進捗語の行を持つ入力でも実行する | (a)(b) は stderr に `memory_progress_statement`、`rule`、`line`、GitHub の Issue / PR コメントへ書くべきことを示す文が出る。exit code は非 0。stdout の `memory: wrote` は出ない。メッセージに本文または該当行の全文を含めたら Red。(c) は secret の reason (`memory must not contain secret-like values`) で拒否し、`memory_progress_statement` に丸めない (secret が先。設計書 §5.3、006(c) と同じ順序) |
 | `CANDIDATE-U-MEMPROG-008` (非遡及と非 I/O) | (a) 進捗語入りの既存 entry 1 件が disk にある状態で `loadMemoryEntries` / `parseMemoryFile` / `ut-tdd memory query` を実行する、(b) `matchProgressStatement` を同じ入力で 2 回呼び、さらに title の行番号と body の行番号を取る、(c) 判定関数が例外を出す入力を注入して add する | (a) 読み取りは従来どおり成功し、entry は返る (遡及しない)。(b) 結果は同一 (決定的)、title は line 0、body は 1 始まり。ファイルシステムへ触れない。(c) 書き込みを拒否する (fail-close)。判定不能を通す実装は Red |
 
 ## 3. 前提と fixture
