@@ -116,6 +116,11 @@ repositoryReadContracts["tests/support/workspace-roots.ts"] = {
   mode_calls: { head_snapshot: 1, isolated_fixture: 1 },
   reason: "root capability implementation validates both provenance modes",
 };
+repositoryReadContracts["tests/support/restructure-independent-check-red-helpers.ts"] = {
+  mode_calls: { head_snapshot: 1 },
+  reason:
+    "Candidate Red loads checker source from immutable HEAD while the child reads Git objects from its isolated fixture cwd",
+};
 repositoryReadContracts["tests/support/pack-consumer-runtime.ts"] = {
   mode_calls: { head_snapshot: 1, isolated_fixture: 1 },
   reason:

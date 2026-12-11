@@ -17,6 +17,7 @@ import {
 } from "./consumer-runtime-update-fixture.ts";
 import { runtimePointerIo } from "./consumer-runtime-update-fs-spy.ts";
 import type { runConsumerRuntimeUpdateRetentionOracle } from "./consumer-runtime-update-red-helper.ts";
+import { readFileWithBigStat } from "./fs-handle.ts";
 
 type InstallRuntime = Parameters<
   typeof runConsumerRuntimeUpdateRetentionOracle
@@ -135,10 +136,11 @@ export function registerConsumerRuntimeClaudeSettingsFailureOracle(input: {
         (call) => call.destination === settingsPath.replaceAll("\\", "/"),
       );
       const replayTempPath = replayRename?.source ?? "";
+      const settingsFile = readFileWithBigStat(settingsPath);
       replayFailureState = {
         error: replayError,
-        settings: readFileSync(settingsPath),
-        mode: statSync(settingsPath, { bigint: true }).mode,
+        settings: settingsFile.bytes,
+        mode: settingsFile.stat.mode,
         pointer: runtimeUpdateActivePointer(options.consumerRoot).bytes,
         tempPath: replayTempPath,
         tempPresentOnRename: replayRename?.sourceExists ?? false,

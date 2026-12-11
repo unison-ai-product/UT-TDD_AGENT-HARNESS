@@ -18,6 +18,7 @@ issue: 530
 > 5. 層番号の振り直しとディレクトリ再編 (product/ と dev/ の分離) は 1.0.0 の範囲で行う (2026-11-16 の PO の訂正、#1005 のコメント 6905452968。2026-11-12 の見直しでは先送りにしていた)。工程 ③ (Pack の自己導入) の直後に工程 ④ で再編し、層番号も同じ切り替えで振り直す。構成変更の canary で旧構成からの更新と rollback を受入で確かめる。再編後の構成には、管理知能の置き場 (`product/intelligence/`、Python) とチケット正本の置き場 (`dev/records/tickets/`) を含めない (上の 2 と 3)。上流の製品工程 (要求の整理・PoC・画面プロト・製本) は、テンプレートとチェックリストだけを配る。
 > 6. 派生する一覧は手で編集せず、再生成のコマンドを 1 本にして CI で「再生成しても差分が出ない」ことを確かめる (UTV4-FR-080)。
 > 7. 本文のうち、lease / fence / budget、ticket compiler、大・中・小・原子の 4 階層、管理知能、単一 provider の保証を前提にする記述と、ディレクトリ再編の記述のうち管理知能とチケットの置き場に関わる部分は、上の 1〜6 と各節の冒頭の注記に従って適用しない (本文は構想の記録として残す)。ADR-001 の決定 4 (管理知能は別プロセスの Python) との食い違いは、この PR では ADR を変えず、別に扱う。
+> 8. 人間に承認・ack・freeze 判断の操作を要求する記述は、2026-12-11 の見直し (#2556、PO の方針: 人間の操作を足さない) で、機械の検査 (PO の指示の出どころの検証、非著者 family の review、fail-close) に置き換えた。PO の権限として残すのは製品の範囲と高影響境界だけである。以下に残る「人間が承認 / freeze する」の記述は、この 8 と各要件候補の【2026-12-11 見直し】を優先して読む (UTV4-FR-001 / 034 / 035 / 055 / 058 / 074)。
 > 版のはしごは 7 段から 3 段 + rc に減らした (v4-roadmap/README.md の「版のはしご (2026-11-12 の見直し)」)。
 
 ## Authority 境界
@@ -181,7 +182,7 @@ PO は 2 大要求 (A / B) に加えて、参照元の個人開発ハーネス�
 
 | 領域 | 写像先 Plane | 採る骨格 | 採らない |
 |---|---|---|---|
-| C. 上流要求エンジン | Sovereignty → Change Contract Compiler | L1 intake (人間 markdown) → L2 discovery (append-only event) → L3 typed IR compile → 人間承認 freeze。AI は未確定値を補完しない | 別 requirement engine、Issue / DB の意味正本化 |
+| C. 上流要求エンジン | Sovereignty → Change Contract Compiler | L1 intake (人間 markdown) → L2 discovery (append-only event) → L3 typed IR compile → 機械検査と非著者 review の後に freeze (2026-12-11 の見直し、#2556。人間承認は要らない)。AI は未確定値を補完しない | 別 requirement engine、Issue / DB の意味正本化 |
 | D. PoC / プロトタイプ作成 | Assurance Kernel (case-driven model) | Discovery PoC を production 工程と別 axis で識別、S3 verified ≠ terminal、S4 decision record 必須、prototype 反応の構造化還元。初期画面ルール (画面規約 / token / 状態表現) を freeze した後、画面プロトをチケット単位で分担する | PoC 成果の production への無審査昇格、画面ルール freeze 前の分担 |
 | E. ハーネスメモリの見直し | Evidence and State Ledger → Adaptation | captured → canonicalized → retired の lifecycle、責務 owner の学習資産、失効 / 矛盾 / 再検証状態 | memory を進捗・正本・承認の代替にすること |
 | G. 縮退・是正案件 (参照元 issue / PR 追突、2026-09-04) | Adaptation → 全 Plane | surface rationalization (7 class 分類 + 利用計測で退役)、legacy consumer inventory、schema / archive の原子的退役、receipt の workspace 束縛と訂正世代、reviewer attestation、gc / 未 commit 残置 / stale base の doctor 化、projection silent skip の finding 化、Document Authority Census | CI 規模前提の scheduler、release slice、外部実行 lane 前提の統制 |
@@ -394,13 +395,13 @@ subagent ファイル名で allowlist と floor を判定する。同じ「revie
 ## 要求の暫定性: AI が要求を勝手に freeze しない (PO 指示 2026-09-04)
 
 実録: AI 間の齟齬から一方の AI が要求を「確定」扱いにし、下流が着工した後に要求修正 → 修正しなおしが発生している。
-要求段階で確定してよいのは **(a) PoC / 画面プロトを通し、要件に固定しても違和感が無いと人間が認めたとき**、または
-**(b) 人間が明示的に「固定で」と言ったとき** の 2 つだけである。それ以外の要求は **provisional (暫定)** が既定であり、
+要求段階で確定してよいのは **(a) PoC / 画面プロトを通し、要件に固定しても違和感が無いと判定記録で確かめられたとき**、または
+**(b) PO が明示的に「固定で」と言い、その言葉が出どころの検証つきの record になっているとき** の 2 つだけである (2026-12-11 の見直し、#2556)。それ以外の要求は **provisional (暫定)** が既定であり、
 修正が出る前提で下流を組む。
 
 | 論点 | 方式 |
 |---|---|
-| 状態 | 要求 / 要件 record は `provisional` と `frozen` の 2 状態を持ち、既定は provisional。frozen への遷移は人間の decision record (freeze 宣言) か、S4 confirmed の PoC evidence + 人間 ack のみ。**AI lane・compiler・review verdict は freeze 遷移を起こせない** (deny)。 |
+| 状態 | 要求 / 要件 record は `provisional` と `frozen` の 2 状態を持ち、既定は provisional。frozen への遷移は、出どころが発注者の言葉の PO の指示の record (対象と revision への束縛を機械で照合する) か、PoC の判定記録 + 非著者 family の review PASS のみ (2026-12-11 の見直し、#2556。freeze ごとの人間の decision record と ack は要求しない)。**AI lane・compiler・review verdict だけでは freeze 遷移を起こせない** (deny)。 |
 | 下流の組み方 | provisional な要求から compile したチケットは `provisional_dependency` を持ち、要求改訂時に再 compile される前提で切る (変更が局所化する path 分割、契約の機械可読化)。frozen 依存だけのチケットは再 compile 対象外。 |
 | 表示 | スプシ view と製本物は provisional / frozen を列・印で区別し、provisional を確定値のように見せない (予測の表示規約と同型)。 |
 | freeze の粒度 | 要求単位・要件 IR 単位で個別に freeze する。文書一括 freeze は L3 / L4 owner の明示宣言に限る。 |

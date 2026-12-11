@@ -62,6 +62,48 @@ export const unitReportUploadStep = (unit: string, report: string, suffix = ""):
     "if-no-files-found": "ignore",
   },
 });
+/**
+ * #2524 (L6 ci-unit-selection §13): 完了印。6 単位の各ジョブの最後の 2 step で、if を持たない (前の step が
+ * すべて成功したときだけ走る)。upload は `if-no-files-found: error`。名前は
+ * `unit-done-<unit>[-<job-index>]-attempt-<N>` で、集約が同じ run の前の attempt の証跡を証明する入力になる。
+ */
+export function unitDoneSteps(unit: string, report?: string, sharded = false): readonly object[] {
+  const label = unit.replace("harness-check-", "");
+  const suffix = sharded ? `-${githubExpression("strategy.job-index")}` : "";
+  return [
+    {
+      name: `write unit done marker (${label})`,
+      env: {
+        UNIT_DONE_UNIT: unit,
+        ...(sharded ? { UNIT_DONE_JOB_INDEX: githubExpression("strategy.job-index") } : {}),
+        ...(report ? { UNIT_DONE_REPORT: `${temp}/${report}` } : {}),
+      },
+      run: "node scripts/ci-unit-done.mjs",
+    },
+    {
+      name: `upload unit done marker (${label})`,
+      uses: "actions/upload-artifact@v4",
+      with: {
+        name: `unit-done-${unit}${suffix}-attempt-${attempt}`,
+        path: `${temp}/unit-done.json`,
+        "if-no-files-found": "error",
+      },
+    },
+  ];
+}
+/** node generation の証跡の upload と、その後の完了印 (#2524)。 */
+export const nodeGenerationTailSteps = (lane: string): readonly object[] => [
+  {
+    name: `upload sealed Node generation evidence (${lane})`,
+    uses: "actions/upload-artifact@v4",
+    with: {
+      name: lane,
+      path: `${temp}/node-generation-evidence.json\ndist/node-generations`,
+      "if-no-files-found": "error",
+    },
+  },
+  ...unitDoneSteps(lane),
+];
 export const LINUX_UNIT_REPORT = "unit-vitest-report.json";
 export const UNIT_REPORT_ARGS = `--reporter=json "--outputFile=$RUNNER_TEMP/${LINUX_UNIT_REPORT}"`;
 
@@ -180,7 +222,7 @@ const SUMMARY_RUN = [
   "",
 ].join("\n");
 
-/** 集約 job の末尾に任意で置ける、fail-fast の summary・選択案の記録 (shadow)・結果の受け入れの 3 step。 */
+/** 集約 job の末尾に任意で置ける、fail-fast の summary・報告と完了印の download・選択案の記録 (shadow)・結果の受け入れ。 */
 export function harnessSelectionSteps(): readonly object[] {
   const always = githubExpression("always()");
   const needsJson = { NEEDS_JSON: githubExpression("toJSON(needs)") };
@@ -205,6 +247,16 @@ export function harnessSelectionSteps(): readonly object[] {
       uses: "actions/download-artifact@v4",
       with: {
         pattern: "unit-report-*-attempt-*",
+        path: UNIT_REPORT_DIRECTORY,
+        "merge-multiple": false,
+      },
+    },
+    {
+      name: "download unit done markers",
+      if: always,
+      uses: "actions/download-artifact@v4",
+      with: {
+        pattern: "unit-done-*-attempt-*",
         path: UNIT_REPORT_DIRECTORY,
         "merge-multiple": false,
       },

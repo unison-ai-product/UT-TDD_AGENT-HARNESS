@@ -154,6 +154,20 @@ jobs:
             node src/cli.ts privacy-scan check --mode diff --base "$BASE_SHA" --head "$HEAD_SHA" --fail-close
           fi
 
+      # #2524 (L6 ci-unit-selection §13): 完了印。if を持たない最後の 2 step で、前の step がすべて成功した attempt だけが
+      # 書く。集約は、失敗したジョブだけの再実行でも、同じ run・同じ HEAD の証明できた attempt の報告だけを受け入れる。
+      - name: write unit done marker (pr-discipline)
+        env:
+          UNIT_DONE_UNIT: harness-check-pr-discipline
+        run: node scripts/ci-unit-done.mjs
+
+      - name: upload unit done marker (pr-discipline)
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-done-harness-check-pr-discipline-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/unit-done.json
+          if-no-files-found: error
+
   harness-check-static:
     needs: [classify]
     runs-on: ubuntu-latest
@@ -233,6 +247,21 @@ jobs:
       - name: derived regenerate check (FR-080)
         run: node src/cli.ts regenerate --check
 
+      # #2524 (L6 ci-unit-selection §13): 完了印。if を持たない最後の 2 step で、前の step がすべて成功した attempt だけが
+      # 書く。集約は、失敗したジョブだけの再実行でも、同じ run・同じ HEAD の証明できた attempt の報告だけを受け入れる。
+      - name: write unit done marker (static)
+        env:
+          UNIT_DONE_UNIT: harness-check-static
+          UNIT_DONE_REPORT: ${{ runner.temp }}/unit-vitest-report.json
+        run: node scripts/ci-unit-done.mjs
+
+      - name: upload unit done marker (static)
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-done-harness-check-static-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/unit-done.json
+          if-no-files-found: error
+
   harness-check-linux:
     needs: [classify, harness-check-pr-discipline, harness-check-static]
     if: ${{ !cancelled() && needs.classify.result == 'success' && (github.event_name != 'pull_request' || (needs.harness-check-pr-discipline.result == 'success' && needs.harness-check-static.result == 'success')) }}
@@ -295,6 +324,21 @@ jobs:
       - name: job summary (UT-TDD projection)
         if: ${{ always() }}
         run: node src/cli.ts github summary >> "$GITHUB_STEP_SUMMARY"
+
+      # #2524 (L6 ci-unit-selection §13): 完了印。if を持たない最後の 2 step で、前の step がすべて成功した attempt だけが
+      # 書く。集約は、失敗したジョブだけの再実行でも、同じ run・同じ HEAD の証明できた attempt の報告だけを受け入れる。
+      - name: write unit done marker (linux)
+        env:
+          UNIT_DONE_UNIT: harness-check-linux
+          UNIT_DONE_REPORT: ${{ runner.temp }}/unit-vitest-report.json
+        run: node scripts/ci-unit-done.mjs
+
+      - name: upload unit done marker (linux)
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-done-harness-check-linux-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/unit-done.json
+          if-no-files-found: error
 
   # PLAN-L7-448 (issue #81): Windows first-class 方針 (.claude/CLAUDE.md Guard Rules) に対する
   # CI 被覆。ubuntu leg では構造的に検証不能な Windows 固有経路 (path separator / SQLite handle
@@ -403,6 +447,22 @@ jobs:
         if: ${{ steps.classify.outputs.lane == 'full' }}
         run: node src/cli.ts doctor --scope toolchain
 
+      # #2524 (L6 ci-unit-selection §13): 完了印。if を持たない最後の 2 step で、前の step がすべて成功した attempt だけが
+      # 書く。集約は、失敗したジョブだけの再実行でも、同じ run・同じ HEAD の証明できた attempt の報告だけを受け入れる。
+      - name: write unit done marker (windows)
+        env:
+          UNIT_DONE_UNIT: harness-check-windows
+          UNIT_DONE_JOB_INDEX: ${{ strategy.job-index }}
+          UNIT_DONE_REPORT: ${{ runner.temp }}/windows-vitest-report.json
+        run: node scripts/ci-unit-done.mjs
+
+      - name: upload unit done marker (windows)
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-done-harness-check-windows-${{ strategy.job-index }}-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/unit-done.json
+          if-no-files-found: error
+
   # Issue #485 F0c: F0b's existing sealed Node generation producer is executed
   # on both supported OSes. These jobs are separate from the harness legs so a
   # harness-only success cannot masquerade as Node generation evidence.
@@ -440,6 +500,20 @@ jobs:
             dist/node-generations
           if-no-files-found: error
 
+      # #2524 (L6 ci-unit-selection §13): 完了印。if を持たない最後の 2 step で、前の step がすべて成功した attempt だけが
+      # 書く。集約は、失敗したジョブだけの再実行でも、同じ run・同じ HEAD の証明できた attempt の報告だけを受け入れる。
+      - name: write unit done marker (node-generation-linux)
+        env:
+          UNIT_DONE_UNIT: node-generation-linux
+        run: node scripts/ci-unit-done.mjs
+
+      - name: upload unit done marker (node-generation-linux)
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-done-node-generation-linux-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/unit-done.json
+          if-no-files-found: error
+
   node-generation-windows:
     needs: [harness-check-pr-discipline, harness-check-static, harness-check-linux]
     if: ${{ !cancelled() && (github.event_name != 'pull_request' || (needs.harness-check-linux.result == 'success' && needs.harness-check-pr-discipline.result == 'success' && needs.harness-check-static.result == 'success')) }}
@@ -472,6 +546,20 @@ jobs:
           path: |-
             ${{ runner.temp }}/node-generation-evidence.json
             dist/node-generations
+          if-no-files-found: error
+
+      # #2524 (L6 ci-unit-selection §13): 完了印。if を持たない最後の 2 step で、前の step がすべて成功した attempt だけが
+      # 書く。集約は、失敗したジョブだけの再実行でも、同じ run・同じ HEAD の証明できた attempt の報告だけを受け入れる。
+      - name: write unit done marker (node-generation-windows)
+        env:
+          UNIT_DONE_UNIT: node-generation-windows
+        run: node scripts/ci-unit-done.mjs
+
+      - name: upload unit done marker (node-generation-windows)
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-done-node-generation-windows-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/unit-done.json
           if-no-files-found: error
 
   # PLAN-RECOVERY-15 / issue #97: Branch Protection が参照する唯一の Required
@@ -567,6 +655,15 @@ jobs:
           path: ${{ runner.temp }}/unit-reports
           merge-multiple: false
 
+      # #2524: 完了印も同じ置き場へ download する (現 run の全 attempt。別 run は読まない)。
+      - name: download unit done markers
+        if: ${{ always() }}
+        uses: actions/download-artifact@v4
+        with:
+          pattern: unit-done-*-attempt-*
+          path: ${{ runner.temp }}/unit-reports
+          merge-multiple: false
+
       # 選択案の記録 (shadow mode、L6 ci-unit-selection §12.1・§14)。実行する単位は常に全単位で、記録を書くだけである。
       - name: record unit selection (shadow, never enabled)
         if: ${{ always() }}
@@ -577,6 +674,8 @@ jobs:
         run: node scripts/ci-unit-selection.mjs --shadow --out "$RUNNER_TEMP/unit-selection-record.json"
 
       # 単位の結果の受け入れ (L6 ci-unit-selection §13)。deny は集約 job を失敗させる。
+      # 単位ごとの attempt は完了印で証明する (#2524、resolveUnitAttempts)。失敗したジョブだけの再実行でも、
+      # 再実行しなかった単位は、同じ run・同じ HEAD の成功した attempt の報告を読む。
       # 実行記録 (各単位の JSON 報告) と期待 (HEAD の tracked file と package.json の test script から求める) は
       # 件数の判定 (§13) の入力で、script が環境変数 UNIT_REPORT_DIR / CI_LANE から供給する (G2、#2179)。
       - name: admit unit results (exact head, run, attempt)

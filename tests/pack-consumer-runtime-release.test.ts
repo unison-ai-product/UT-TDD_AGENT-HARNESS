@@ -57,6 +57,7 @@ import {
   resolveReleaseArtifacts,
 } from "../src/setup/release-artifact-resolver.ts";
 import { materializeReleaseArtifacts } from "../src/setup/release-materializer.ts";
+import { readFileWithBigStat } from "./support/fs-handle.ts";
 import { describe, expect, heavyAfterAll, heavyBeforeAll, it } from "./support/hook-bounds.ts";
 import {
   assertConsumerWorkflowExcluded,
@@ -1631,11 +1632,10 @@ describe("Pack consumer runtime release installer", () => {
       );
       expectUnboundRepositorySetup(installed);
       const pointer = consumerActivePointer(pointerCase.consumerRoot);
-      const pointerMode = Number(statSync(pointer.path, { bigint: true }).mode & 0o777n);
+      const pointerMode = Number(readFileWithBigStat(pointer.path).stat.mode & 0o777n);
       const value = JSON.parse(pointer.bytes.toString("utf8")) as { bundle_digest: string };
-      const digestStart = "sha256:".length;
-      const digestChar = value.bundle_digest[digestStart];
-      value.bundle_digest = `${value.bundle_digest.slice(0, digestStart)}${digestChar === "0" ? "1" : "0"}${value.bundle_digest.slice(digestStart + 1)}`;
+      const digestChar = value.bundle_digest["sha256:".length];
+      value.bundle_digest = `${value.bundle_digest.slice(0, 7)}${digestChar === "0" ? "1" : "0"}${value.bundle_digest.slice(8)}`;
       chmodSync(pointer.path, pointerMode | 0o200);
       writeFileSync(pointer.path, `${JSON.stringify(value)}\n`);
       chmodSync(pointer.path, pointerMode);
