@@ -309,7 +309,7 @@ function facts(overrides: Partial<ReapFacts> = {}): ReapFacts {
 }
 
 describe("issue #384 first Red: worktree reap safety preconditions", () => {
-  it.fails("CANDIDATE-U-WTLIFE-004: exactly 360 minutes remains blocked; 360m+1s is eligible", async () => {
+  it.fails("U-WTLIFE-004: exactly 360 minutes remains blocked; 360m+1s is eligible", async () => {
     const evaluateReap = await evaluator();
     expect(typeof evaluateReap).toBe("function");
     if (evaluateReap === undefined) return;
@@ -334,7 +334,7 @@ describe("issue #384 first Red: worktree reap safety preconditions", () => {
     expect(older).toMatchObject({ allow: true });
   });
 
-  it.fails("CANDIDATE-U-WTLIFE-013: a live matching lease denies reap regardless of old mtime", async () => {
+  it.fails("U-WTLIFE-013: a live matching lease denies reap regardless of old mtime", async () => {
     const evaluateReap = await evaluator();
     expect(typeof evaluateReap).toBe("function");
     if (evaluateReap === undefined) return;
@@ -355,7 +355,7 @@ describe("issue #384 first Red: worktree reap safety preconditions", () => {
     expect(result).toEqual({ allow: false, reason: "lease_alive" });
   });
 
-  it.fails("CANDIDATE-U-WTLIFE-013: absent lease is not proof of inactivity when mtime is recent", async () => {
+  it.fails("U-WTLIFE-013: absent lease is not proof of inactivity when mtime is recent", async () => {
     const evaluateReap = await evaluator();
     expect(typeof evaluateReap).toBe("function");
     if (evaluateReap === undefined) return;
@@ -370,7 +370,7 @@ describe("issue #384 first Red: worktree reap safety preconditions", () => {
     expect(result).toEqual({ allow: false, reason: "active_recently" });
   });
 
-  it.fails("CANDIDATE-U-WTLIFE-013: malformed or unreadable lease fails closed as activity_unknown", async () => {
+  it.fails("U-WTLIFE-013: malformed or unreadable lease fails closed as activity_unknown", async () => {
     const evaluateReap = await evaluator();
     expect(typeof evaluateReap).toBe("function");
     if (evaluateReap === undefined) return;
@@ -380,7 +380,7 @@ describe("issue #384 first Red: worktree reap safety preconditions", () => {
     expect(result).toEqual({ allow: false, reason: "activity_unknown" });
   });
 
-  it.fails("CANDIDATE-U-WTLIFE-014: primary, unregistered, and external roots are typed denials", async () => {
+  it.fails("U-WTLIFE-014: primary, unregistered, and external roots are typed denials", async () => {
     const evaluateReap = await evaluator();
     expect(typeof evaluateReap).toBe("function");
     if (evaluateReap === undefined) return;
@@ -394,7 +394,7 @@ describe("issue #384 first Red: worktree reap safety preconditions", () => {
     }
   });
 
-  it.fails("CANDIDATE-U-WTLIFE-045: unreadable file mtime denies as activity_unknown", async () => {
+  it.fails("U-WTLIFE-045: unreadable file mtime denies as activity_unknown", async () => {
     const evaluateReap = await evaluator();
     expect(typeof evaluateReap).toBe("function");
     if (evaluateReap === undefined) return;
