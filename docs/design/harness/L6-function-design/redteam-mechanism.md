@@ -12,7 +12,7 @@ issue: 2482
 owner: PM
 ---
 
-> **L6 contract marker**: `lintThreatScenarioMap(input)`、`attackRecordAdmissionDenial(input)`、`lintAttackRecord(record, ctx)`、`evaluateRedTeamReleaseGate(input)`、`prRerunDenial(input)`、`lintAttackVerificationSection(text)`、`evaluateRedTeamRepoGate(input)` は unit-test-granularity contract である。置き場は `src/redteam/` (判定は純粋関数。file・`process`・時刻に触れない。repo の実体を読む接続は §11 の port 越しに限る)。脅威と攻撃シナリオの登録簿は `src/redteam/threat-scenario-registry.ts`、シナリオの回帰 test は `tests/redteam-scenarios.test.ts`。oracle は `docs/test-design/harness/L7-redteam-mechanism-test-design.md` の `CANDIDATE-U-REDTEAM-001`〜`023` が固定する。
+> **L6 contract marker**: `lintThreatScenarioMap(input)`、`attackRecordAdmissionDenial(input)`、`lintAttackRecord(record, ctx)`、`evaluateRedTeamReleaseGate(input)`、`prRerunDenial(input)`、`lintAttackVerificationSection(text)`、`evaluateRedTeamRepoGate(input)` は unit-test-granularity contract である。置き場は `src/redteam/` (判定は純粋関数。file・`process`・時刻に触れない。repo の実体を読む接続は §11 の port 越しに限る)。脅威と攻撃シナリオの登録簿は `src/redteam/threat-scenario-registry.ts`、シナリオの回帰 test は `tests/redteam-scenarios.test.ts`。oracle は `docs/test-design/harness/L7-redteam-mechanism-test-design.md` の `CANDIDATE-U-REDTEAM-001`〜`025` が固定する。
 
 # レッドチームの仕組み — 関数設計 (issue #2482、親 tracker #2470、UTV4-AC-092 / 093 / 094)
 
@@ -126,3 +126,4 @@ UTV4-FR-077 (ハーネス自身のレッドチーム) と UTV4-FR-078 (製品の
 - PR の再実行の検査 (§6): `changedPaths` は `diffNames(base, HEAD)`。あるシナリオを「再実行済み」とするのは、そのシナリオの受理できる記録が、解決できる commit R を `targetRevision` に持ち、かつ `diffNames(R, HEAD)` が `.ut-tdd/audit/redteam/` の外でそのシナリオの面の `surfacePaths` に当たらないときだけである (攻撃の後に防御を変えたら再実行にならない)。
 - git の呼び出しが失敗したときは、例外を投げず `repo_gate_unavailable` を返して失敗にする (fail-close)。
 
+**適用範囲 (§11 の改訂)**: 117 行目のとおり製品側 (consumer) への配布は別 Issue であり、consumer の project はまだ本機構を導入していない。したがって `ut-tdd github guard` への合算は、harness の source repository (`package.json` の `utTdd.artifactProfile` が `source`。`isHarnessSourceCheckout`) でだけ行う。それ以外の repo では gate を評価せず、guard の出力に `redteam: { ok: true, status: "not_applicable", reason }` を加えて exit 0 とする。判定は「登録簿の file があるか」では行わない (source repo で登録簿を消しても gate は止まらず、従来どおり `baseline_missing` 等で失敗する)。oracle は `CANDIDATE-U-REDTEAM-024` (consumer は not_applicable)・`CANDIDATE-U-REDTEAM-025` (source repo で登録簿を消しても失敗)。
