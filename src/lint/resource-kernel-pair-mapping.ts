@@ -124,15 +124,32 @@ const CONTRACT_SOURCE_PATTERN = /^§[1-6](\.\d+)?$/;
 
 const PIPE_PLACEHOLDER = "\u0000PIPE\u0000";
 const EMPTY_HTML_ELEMENT_PATTERN = /<([a-z][a-z0-9-]*)\b[^>]*>\s*<\/\1>/gi;
+/**
+ * `<!--...-->` を左から順に除去する (閉じ無しの `<!--` は残す)。
+ * 正規表現の replace ではなく indexOf で走査するのは、CodeQL の
+ * js/incomplete-multi-character-sanitization が固定点ループを認識しないため。
+ */
+function stripHtmlComments(input: string): string {
+  let out = "";
+  let rest = input;
+  for (;;) {
+    const start = rest.indexOf("<!--");
+    if (start < 0) return out + rest;
+    const end = rest.indexOf("-->", start + 4);
+    if (end < 0) return out + rest;
+    out += rest.slice(0, start);
+    rest = rest.slice(end + 3);
+  }
+}
+
 function isBlankMarkdownCell(value: string): boolean {
-  // 1 回の replace では `<!<!---->--` のように除去結果が新しい comment/tag を作る入力が残る
-  // (CodeQL js/incomplete-multi-character-sanitization)。固定点まで繰り返す。
+  // 1 回の除去では `<!<!---->--` のように除去結果が新しい comment/tag を作る入力が残る。
+  // 固定点まで繰り返す。
   let stripped = value;
   let beforeStrip: string;
   do {
     beforeStrip = stripped;
-    stripped = stripped
-      .replace(/<!--[\s\S]*?-->/g, "")
+    stripped = stripHtmlComments(stripped)
       .replace(/<br\s*\/?>/gi, "")
       .replace(/<(?:[^>"']|"[^"]*"|'[^']*')+>/g, "");
   } while (stripped !== beforeStrip);
