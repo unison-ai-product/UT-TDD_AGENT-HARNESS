@@ -764,6 +764,25 @@ describe("D2-B PR merge gate", () => {
     expect(result.checksGreen).toBe(false);
   });
 
+  it("CANDIDATE-U-RVMGSC-001: commit status (StatusContext) は state で green を判定する (#2598)", () => {
+    const status = (state: string) => ({
+      __typename: "StatusContext",
+      context: "harness-policy",
+      state,
+      startedAt: "2026-12-11T08:30:22Z",
+    });
+    const checkRun = run("SUCCESS", "2026-12-11T08:00:00Z", 1);
+    expect(rollupFacts([status("SUCCESS")]).checksGreen).toBe(true);
+    expect(rollupFacts([checkRun, status("SUCCESS")]).checksGreen).toBe(true);
+    for (const state of ["PENDING", "FAILURE", "ERROR", "EXPECTED"]) {
+      expect(rollupFacts([checkRun, status(state)]).checksGreen).toBe(false);
+    }
+    expect(rollupFacts([{ __typename: "StatusContext", context: "x" }]).checksGreen).toBe(false);
+    expect(
+      rollupFacts([{ __typename: "StatusContext", context: "x", conclusion: "SUCCESS" }]).checksGreen,
+    ).toBe(false);
+  });
+
   it("U-RVMG-011: adapter の第二観測と gh merge は exact HEAD に束縛される", () => {
     const snapshots = [
       JSON.stringify({ headRefOid: head, state: "OPEN", statusCheckRollup: [] }),
