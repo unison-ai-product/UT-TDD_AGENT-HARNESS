@@ -109,10 +109,10 @@ free-form メタデータ) が担う。
 | L 層 | FE/UI 設計ドキュメント (定義) | 役割 | 業界標準対応 | consumer 向けの扱い |
 |---|---|---|---|---|
 | **L0** 企画 | (FE 固有 doc 無し) | UI を持つ製品か否かの方針は L0 概念で言及 | — | N/A |
-| **L1** 要求定義 | 画面要求 (`screen-requirements`) | 画面一覧 (初期) + 各画面の役割 + UX 横断原則 | ISO 29148 StRS / 画面一覧(初期) | consumer が起票する (`VALID_SUB_DOCS[L1]` 登録済 slug、vmodel テンプレート `L1-requirements.md` の画面要求節) |
+| **L1** 要求定義 | 画面要求 (`screen`) | 画面一覧 (初期) + 各画面の役割 + UX 横断原則 | ISO 29148 StRS / 画面一覧(初期) | consumer が起票する (`VALID_SUB_DOCS[L1]` 登録済 slug は `screen`。専用テンプレートは無く、`L1-requirements.md` の front matter を流用して L1 層の別文書を作り `sub_doc: screen` を付ける。harness 自身の例は `docs/design/harness/L1-requirements/screen-requirements.md`) |
 | **L2** 画面設計 | 画面一覧 (`screen-list`) / 画面遷移 (`screen-flow`) / UI 要素 (`ui-element`) / ワイヤーモック (`wireframe`) | 画面の棚卸し + 遷移 + 部品契約 + Low-Fi mock | arc42 §8 / ISO 9241 / 画面設計 + 画面モックアップ作成ガイド | consumer が起票する (`VALID_SUB_DOCS[L2]` 登録済 slug、vmodel テンプレート `L2-screen-list.md`) |
 | **L3** 要件定義 | **画面/UI の機能要件 + 画面 AC** (`screen-functional`) | 画面の振る舞い・入出力・状態遷移を SyRS/AC として確定 | ISO 29148 SyRS + BDD GWT | consumer が起票する (`VALID_SUB_DOCS[L3]` 登録済 slug、vmodel テンプレート `L3-functional-requirements.md`) |
-| **L4** 基本設計 | **UI 設計標準 + UI 部品カタログ + design tokens** (`ui-standard`) | 再利用 FE 設計標準 = `data` (DB 設計標準) の FE 対応物 (§1b) | Nablarch UI標準(画面)/UI部品カタログ/共通コンポーネント設計標準 | **consumer 向け標準として維持**: vmodel テンプレート `docs/templates/vmodel/L4-ui-standard.md` を正本とし、`ut-tdd setup` が consumer の `docs/design/L4-basic-design/ui-standard.md` へ配る (#1226) |
+| **L4** 基本設計 | **UI 設計標準 + UI 部品カタログ + design tokens** (`ui-standard`) | 再利用 FE 設計標準 = `data` (DB 設計標準) の FE 対応物 (§1b) | Nablarch UI標準(画面)/UI部品カタログ/共通コンポーネント設計標準 | **consumer 向け標準として維持**: vmodel テンプレート `docs/templates/vmodel/L4-ui-standard.md` を正本とし、`ut-tdd vmodel template --slot DOC-L4-UI-STANDARD` (または `--required`) が consumer の `docs/design/L4-basic-design/ui-standard.md` へ配る (#1226) |
 | **L5** 詳細設計 | **FE 内部設計** (`ui-detail`): コンポーネント分割 / 状態管理 / ルーティング / 画面内部処理 | 画面の内部構造を IEEE 1016 SDD 相当で詳細化 | IEEE 1016 SDD / UML | consumer が起票する (`VALID_SUB_DOCS[L5]` 登録済 slug、vmodel テンプレート `L5-module-decomposition.md`) |
 | **L6** 機能設計 | **per-screen 機能設計** (`screen-spec`): 画面ごとの項目定義 / イベント / バリデーション / 画面内遷移 | 画面 1 枚を関数仕様粒度で確定 (= L7 単体テスト設計の対) | Nablarch システム機能設計書(画面) | consumer が起票する (`VALID_SUB_DOCS[L6]` 登録済 slug、vmodel テンプレート `L6-function-spec.md`) |
 | **L7** 実装 | consumer の FE 実装コード (例: `src/web`) + FE テストコード | component-derived 実装 (TDD) | ISO 12207 製造 | consumer の実装 (harness は規定しない) |
