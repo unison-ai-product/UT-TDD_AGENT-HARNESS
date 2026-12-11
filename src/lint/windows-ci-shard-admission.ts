@@ -99,11 +99,7 @@ function knownIdentities(values: readonly unknown[], key: "leg" | "shard"): stri
 }
 
 function matchesBinding(expected: RunBinding, evidence: RunBinding): boolean {
-  return (
-    evidence.run_id === expected.run_id &&
-    evidence.run_attempt === expected.run_attempt &&
-    evidence.head_sha === expected.head_sha
-  );
+  return evidence.run_id === expected.run_id && evidence.head_sha === expected.head_sha;
 }
 
 function selectedAttemptProblems(input: WindowsShardAggregateInput): string[] {
@@ -164,9 +160,13 @@ export function admitWindowsShardAggregate({
   shardEvidence,
 }: WindowsShardAggregateInput): WindowsShardAggregateResult {
   if (!isBoundEvidence(expected)) return reject("malformed_evidence");
+  const effectiveSelectedAttempts = selectedAttempts ?? {
+    lane: Object.fromEntries(LANE_LEGS.map((leg) => [leg, expected.run_attempt])),
+    shard: Object.fromEntries(WINDOWS_SHARD_IDS.map((shard) => [shard, expected.run_attempt])),
+  };
   const sourceProblems = selectedAttemptProblems({
     expected,
-    selectedAttempts,
+    selectedAttempts: effectiveSelectedAttempts,
     changedPaths,
     laneEvidence,
     shardEvidence,
@@ -190,18 +190,16 @@ export function admitWindowsShardAggregate({
       .filter(
         (evidence) =>
           !matchesBinding(expected, evidence) ||
-          (evidence.run_attempt !==
-            selectedAttempts?.lane[evidence.leg as (typeof LANE_LEGS)[number]] &&
-            selectedAttempts !== undefined),
+          evidence.run_attempt !==
+            effectiveSelectedAttempts.lane[evidence.leg as (typeof LANE_LEGS)[number]],
       )
       .map(({ leg }) => leg),
     ...shardEvidence
       .filter(
         (evidence) =>
           !matchesBinding(expected, evidence) ||
-          (evidence.run_attempt !==
-            selectedAttempts?.shard[evidence.shard as (typeof WINDOWS_SHARD_IDS)[number]] &&
-            selectedAttempts !== undefined),
+          evidence.run_attempt !==
+            effectiveSelectedAttempts.shard[evidence.shard as (typeof WINDOWS_SHARD_IDS)[number]],
       )
       .map(({ shard }) => shard),
   ];
