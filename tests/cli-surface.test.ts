@@ -1199,7 +1199,7 @@ describe("L7 CLI surface closure", () => {
         expect.arrayContaining([expect.objectContaining({ code: "hotfix-postmortem-missing" })]),
       );
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTestTree(dir);
     }
   });
 
