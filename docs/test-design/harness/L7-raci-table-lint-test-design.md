@@ -27,13 +27,13 @@ issue: 770
 
 ## 3. fixtures
 
-メモリ上の markdown 文字列。`raci-ok` は §2 の列集合 10 列と、必須 gate (G0.5、G1〜G14) を過不足なく覆う行 (`G0.5`、`G1`〜`G4`、`G5-G6`、`G7`、`G8-G9`、`G10`、`G11`、`G12-G14` の 12 行) を持ち、各行の A がちょうど 1 つの表である。各 oracle は `raci-ok` に 1 つだけ変更を加える。010 だけが実 file と一時 repo を使う。
+メモリ上の markdown 文字列。`raci-ok` は §2 の列集合 10 列と、必須 gate (G0.5、G1〜G14) を過不足なく覆う行 (`G0.5`、`G1`〜`G4`、`G5-G6`、`G7`、`G8-G9`、`G10`、`G11`、`G12-G14` の 11 行) を持ち、各行の A がちょうど 1 つの表である。各 oracle は `raci-ok` に 1 つだけ変更を加える。010 だけが実 file と一時 repo を使う。
 
 ## 4. 候補の oracle
 
 | ID | 入力 | 期待 | 反例 (検出したい誤実装) |
 | --- | --- | --- | --- |
-| `CANDIDATE-U-RACI-001` | `raci-ok` を `parseRaciTable` に渡す | columns が 11 (工程名 + 10 役割)、rows が 12 | 見出し行・区切り行を行に数える |
+| `CANDIDATE-U-RACI-001` | `raci-ok` を `parseRaciTable` に渡す | columns が 11 (工程名 + 10 役割)、rows が 11 | 見出し行・区切り行を行に数える |
 | `CANDIDATE-U-RACI-002` | 表の前後の凡例に `A` を含む文と別の表を置く | 最初の表だけを読む。凡例を行に数えない | 本文の A を数える |
 | `CANDIDATE-U-RACI-003` | 1 行の A を全部外す | その行が `raci.row_a_zero`。`ok` は false | A が無い行を通す |
 | `CANDIDATE-U-RACI-004` | 1 行で 2 つの cell に A を置く (`A` と `A/R`) | `raci.row_a_multiple`。`ok` は false | 2 つ目以降を見ない |
