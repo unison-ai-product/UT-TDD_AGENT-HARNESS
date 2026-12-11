@@ -24,5 +24,7 @@ export const ALLOWED_NODE_SCRIPTS = new Set([
   "scripts/ci-unit-done.mjs",
   // release-upgrade の前段 job: 依存の install なしで PR の diff から版上げを省けるかを判定する (#2321)。
   "scripts/release-upgrade-scope.mjs",
+  // harness-check-pr-discipline の step 入口: Policy Guard 段 A を実行する (#2556)。
+  "scripts/harness-policy-stage-a.mjs",
   ...WINDOWS_CI_SHARD_CHECKS.map((check) => `scripts/windows-ci-shard-${check}.mjs`),
 ]);
