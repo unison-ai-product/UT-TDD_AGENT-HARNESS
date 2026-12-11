@@ -227,8 +227,8 @@ describe("issue #2344 effective-tree codemod Red oracles", () => {
         effective_tree: effectiveTree,
         tree_oid: fixture.expectedTree,
       });
-      expect(git(fixture.root, "rev-parse", `${invocation.commitOid}^`)).toBe(fixture.original);
-      expect(git(fixture.root, "rev-parse", `${invocation.commitOid}^{tree}`)).toBe(
+      expect(git(fixture.root, "rev-parse", `${invocation.commitOid}^`).trim()).toBe(fixture.original);
+      expect(git(fixture.root, "rev-parse", `${invocation.commitOid}^{tree}`).trim()).toBe(
         fixture.expectedTree,
       );
       const overlayPath = "docs/design/harness/L4-basic-design/repository-placement.md";

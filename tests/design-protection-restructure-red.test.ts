@@ -298,7 +298,7 @@ describe("issue #2344 bookkeeping overlay Red oracles", () => {
       expect(portResult.comparisonCommitVerified).toBe(true);
       for (const path of BOOKKEEPING_PATHS) {
         expect(portResult.effectiveTreeEntries.get(path)?.oid).toBe(
-          git(fixture.root, "rev-parse", `${fixture.base}:${path}`),
+          git(fixture.root, "rev-parse", `${fixture.base}:${path}`).trim(),
         );
       }
     } finally {
