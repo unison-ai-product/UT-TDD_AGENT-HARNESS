@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
-import { SystemGitCommandPort } from "../github/git-diff.ts";
+import { SystemGitCommandPort } from "../git/system-command.ts";
 import type { GitTreeEntry } from "./reference-commit.ts";
 import { mapMovedPath, type RewriteMove } from "./reference-rewrite.ts";
 

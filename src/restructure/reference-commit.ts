@@ -1,7 +1,7 @@
 import { mkdtempSync, rmdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { SystemGitCommandPort } from "../github/git-diff.ts";
+import { SystemGitCommandPort } from "../git/system-command.ts";
 
 export interface GitTreeEntry {
   mode: string;
