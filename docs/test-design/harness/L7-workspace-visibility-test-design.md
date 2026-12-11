@@ -18,14 +18,14 @@ issue: 236
 
 | L6 契約 / DbC | L7 candidate oracle | 失敗時に検出する誤り |
 |---|---|---|
-| L6 §2 `git_visible` finding count / mtime age / bounded count | CANDIDATE-U-WSVIS-001, 002, 010 | 非 ignored untracked の欠落、age の誤算、sample truncation による count の減少 |
+| L6 §2 `git_visible` finding count / mtime age / bounded count | CANDIDATE-U-WSVIS-001, 002, 010, 018 | tracked-modified / 非 ignored untracked の欠落、age の誤算、sample truncation による count の減少 |
 | L6 §2 `memory_sync` を memory-sync へ委譲 | CANDIDATE-U-WSVIS-003, 004, 005 | ignored memory を backlog に混入、path 存在を shared と誤認、既存 state を書き換える |
 | L6 §2 `local_only` の path/content 非表示 | CANDIDATE-U-WSVIS-006 | ignored runtime file の列挙・内容漏えい、publishable 件数への混入 |
 | L6 §2 `root_stray` と既知 `scratch_residue` は排他的 | CANDIDATE-U-WSVIS-007, 008 | root 直下以外を誤計数、ignored root entry を可視候補扱い、未知 pattern の分類または二重計上 |
 | L6 §2 `nonascii_path` は ignore 非依存 / ignored path は count-only | CANDIDATE-U-WSVIS-009, 014 | root ZIP ignore 等で検査から抜ける、ignored basename を表示して privacy boundary を破る |
-| L6 §2 `generated_state` metadata only | CANDIDATE-U-WSVIS-011 | harness.db を開く、内容や record 数を読む |
+| L6 §2 `generated_state` metadata only | CANDIDATE-U-WSVIS-011, 014 | DB を開く、内容や record 数を読む、ignored generated-state path を漏らす |
 | L6 §3/§4 read-only・unknown・非 block advisory | CANDIDATE-U-WSVIS-012, 013 | filesystem / Git error を clean に変換、advisory が gate を block |
-| L6 §4 bounded / privacy-safe rendering | CANDIDATE-U-WSVIS-010, 014 | content / absolute path / local-only path を出力、omitted count を失う |
+| L6 §4 bounded / privacy-safe rendering and category separation | CANDIDATE-U-WSVIS-010, 014, 016 | content / absolute path / local-only path を出力、ignored scratch/generated entry を再分類・重複計上、omitted count を失う |
 | L6 §2/§4 root-contained traversal と `root_stray` / `scratch_residue` 排他性 | CANDIDATE-U-WSVIS-015, 016 | symlink / junction 経由の外部走査、entry の二重計上 |
 | L6 §2 age / generated-state size は policy 未設定時 metadata に留める | CANDIDATE-U-WSVIS-017 | 勝手な stale / oversized threshold の導入 |
 
@@ -52,13 +52,14 @@ issue: 236
 | `CANDIDATE-U-WSVIS-008` | known scratch pattern の root / nested fixture、および未知の一時名 | known scratch の一致 entry は scratch_residue だけに計上。root stray と重複せず、未知名を scratch と分類しない | 全一時らしい名前を residue と断定、root stray と二重計上 |
 | `CANDIDATE-U-WSVIS-009` | ignore された非 ASCII ZIP、tracked と non-ignored untracked の非 ASCII path | nonascii_path が ignore と独立して件数を返す。eligible bounded sample は相対 path、ignored は `hidden_count`、eligible sample 省略は `omitted_count` で別々に保持する | Git ignore により非 ASCII 検査を skip、ignored basename を漏らす、quotePath を復号せず eligible 名を壊す |
 | `CANDIDATE-U-WSVIS-010` | path sample 上限 N に対し N+1 distinct findings | full count は N+1、表示 sample は N、omitted は 1。text/json ともこの関係を保つ | truncate 後に総件数を N にする、omitted を隠す |
-| `CANDIDATE-U-WSVIS-011` | `.ut-tdd/harness.db` sentinel file と monkeypatched fs calls | size/mtime のみ取得し DB open/read は 0 回、前後の bytes/hash は一致 | SQLite connection / content scan、stat 情報から DB 健全性を断定 |
+| `CANDIDATE-U-WSVIS-011` | known generated-state の sentinel file と monkeypatched fs calls | size/mtime のみ取得し DB open/read は 0 回、前後の bytes/hash は一致。path は出力しない | SQLite connection / content scan、stat 情報から DB 健全性を断定、path を出力 |
 | `CANDIDATE-U-WSVIS-012` | traversal error、mtime unavailable、ignore query failure、path decode failure を個別に注入 | 影響区分を reason code 付き unknown にし clean/0/shared と断定しない。他区分は可能な範囲で返す | catch を empty list に置換、全体 failure を success/clean に変換 |
 | `CANDIDATE-U-WSVIS-013` | 非空 local fixture に collect 前後の filesystem snapshot / index / refs / DB hash を比較 | 全 bytes、index、refs、DB hash が同一。Git write command / fs write / DB open は 0 回 | stage、touch、write、fetch、DB connection 等の副作用 |
-| `CANDIDATE-U-WSVIS-014` | path sample に絶対 path candidate、ignored non-ASCII/local-only path と content sentinel、secret-like bytes、known state metadata | output に file contents、absolute path、local-only individual path が無い。ignored findings は count-only / hidden と表示され、eligible sample の省略数と混ざらない。human ack / approval / manual next action field も無い | raw content / private local-only path の出力、hidden count を omitted と混同、ack/manual action gate の追加 |
+| `CANDIDATE-U-WSVIS-014` | path sample に絶対 path candidate、ignored non-ASCII / scratch-pattern / generated-state / local-only entry と content sentinel、secret-like bytes、known state metadata | output に file contents、absolute path、local-only individual path が無い。ignored findings は `local_only` aggregate にのみ一度計上して count-only / hidden と表示し、eligible sample の省略数と混ざらない。human ack / approval / manual next action field も無い | raw content / private local-only path の出力、ignored scratch/generated entry の再分類や二重計上、hidden count を omitted と混同、ack/manual action gate の追加 |
 | `CANDIDATE-U-WSVIS-015` | repository root 内外に向く symlink / Windows junction。target に多数の non-ASCII / scratch files | link entry metadata だけを観測し、target path / 内容 / count を走査しない。repository lexical root 外を訪問しない | recursive traversal が symlink/junction を辿る、外部 root を走査 |
 | `CANDIDATE-U-WSVIS-016` | known scratch pattern の root entry が `root_stray` allowlist 外にも一致する | 対象 entry は scratch_residue にだけ計上し、root_stray count には入らない | 同一 entry の二重計上 |
 | `CANDIDATE-U-WSVIS-017` | age/size threshold が `policy` に未設定で古い/大きい stat metadata を持つ entry | age / size metadata は報告してよいが stale / oversized finding を作らない | 未設定 threshold を推測し、新しい age/size policy を導入 |
+| `CANDIDATE-U-WSVIS-018` | allowlisted tracked file の unstaged / staged modification をそれぞれ用意し、`git_visible` result を観測 | 各 tracked-modified path が finding count と bounded relative path に含まれ、mtime age と tracked change state を返す | tracked-modified entry を走査対象から落とす、untracked のみを `git_visible` に含める |
 
 ## 4. Pair-freeze 境界
 

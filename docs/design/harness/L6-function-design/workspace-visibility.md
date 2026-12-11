@@ -11,7 +11,7 @@ issue: 236
 
 # 作業面の可視性 — 機能設計 (issue #236)
 
-> **L6 contract marker (draft)**: 公開契約 `collectWorkspaceVisibility(input) => WorkspaceVisibilityResult` と `renderWorkspaceVisibility(result, format) => string` は unit-test 粒度とする。pre / post / invariant は §3、DbC 不変条件は §4、L7 oracle family は `CANDIDATE-U-WSVIS-001..017`。逆トレースは対文書 `docs/test-design/harness/L7-workspace-visibility-test-design.md` に置く。実装・閾値の決定・新しい操作の追加は本書の対象外である。
+> **L6 contract marker (draft)**: 公開契約 `collectWorkspaceVisibility(input) => WorkspaceVisibilityResult` と `renderWorkspaceVisibility(result, format) => string` は unit-test 粒度とする。pre / post / invariant は §3、DbC 不変条件は §4、L7 oracle family は `CANDIDATE-U-WSVIS-001..018`。逆トレースは対文書 `docs/test-design/harness/L7-workspace-visibility-test-design.md` に置く。実装・閾値の決定・新しい操作の追加は本書の対象外である。
 
 ## 1. 目的と境界
 
@@ -33,7 +33,7 @@ ignore 対象のファイル内容や Memory entry 本文は読み取らず出�
 | `root_stray` | repository root 直下で定義済み allowlist 外かつ非 ignored で、known scratch pattern に一致しない entry を列挙し、path / entry 数 / mtime age を示す | nested entry や ignored entry まで含むと主張しない。scratch pattern に一致する entry はこの区分に重複計上しない |
 | `nonascii_path` | Git ignore 状態に依存せず実在 path name を検査する。非 ignored / tracked finding は bounded な相対 path sample、ignored / local-only finding は件数だけを示し、`hidden_count` と sample の `omitted_count` を別々に表示する | ignored path は sample に含めない。件数 0 は走査が完全に成功した場合に限る |
 | `scratch_residue` | リポジトリが明示的に管理する既知の scratch pattern に一致した entry の path / count / age を示す | 未知 pattern の entry を scratch と断定しない |
-| `generated_state` | 既知の生成 state (例: `.ut-tdd/harness.db`) は filesystem stat による byte size / mtime 等の metadata のみを示す | DB を open せず、内容・record 数・健全性・閾値超過の意味を推定しない |
+| `generated_state` | 既知の生成 state は filesystem stat による byte size / mtime 等の metadata のみを示す | DB を open せず、内容・record 数・健全性・閾値超過の意味を推定しない |
 
 `count` は各区分で定義した hygiene finding の件数で、走査できた全 path 数と混同しない。必要な分母 (たとえば traversal 成功数) は別 field の `observed_count` として出す。`age` は `observedAt - mtime` を非負に丸めた経過時間とする。これは作成日時・作者・放置意図ではない。閾値は本 draft で設定しないため、age や size だけで stale / oversized の判定を作らない。mtime が取得できない、走査対象を確定できない、または ignore / Git の観測に失敗した区分は `unknown` とし、0 件や clean と表示しない。結果全体は advisory であり、観測失敗も acceptance / CI / 開発作業を block しない。
 
@@ -43,7 +43,7 @@ ignore 対象のファイル内容や Memory entry 本文は読み取らず出�
 
 | 関数 | Signature | precondition | postcondition | invariant | oracle |
 |---|---|---|---|---|---|
-| `collectWorkspaceVisibility` | `(input: { repoRoot: string; now: Date; policy: WorkspaceVisibilityPolicy }) => WorkspaceVisibilityResult` | `repoRoot` が読み取り可能な repository root。`policy` は root allowlist、known scratch pattern、既知 generated-state path、表示上限を明示する | 作業面区分ごとの finding count、必要な denominator、観測可否、必要な bounded path / age / stat metadata と `observedAt` を返す | filesystem / Git / DB に write しない。`local_only` を publishable や memory backlog に加算しない。memory の同期意味は `memory-sync` に委譲する | CANDIDATE-U-WSVIS-001..017 |
+| `collectWorkspaceVisibility` | `(input: { repoRoot: string; now: Date; policy: WorkspaceVisibilityPolicy }) => WorkspaceVisibilityResult` | `repoRoot` が読み取り可能な repository root。`policy` は root allowlist、known scratch pattern、既知 generated-state path、表示上限を明示する | 作業面区分ごとの finding count、必要な denominator、観測可否、必要な bounded path / age / stat metadata と `observedAt` を返す | filesystem / Git / DB に write しない。`local_only` を publishable や memory backlog に加算しない。memory の同期意味は `memory-sync` に委譲する | CANDIDATE-U-WSVIS-001..018 |
 | `renderWorkspaceVisibility` | `(result: WorkspaceVisibilityResult, format: "text" | "json") => string` | `WorkspaceVisibilityResult` | 区分別に finding count / denominator / unknown / hidden / omitted counts を区別して出力する | file content・local-only path・未計測の 0 件・共有成功の主張を出さない | CANDIDATE-U-WSVIS-010..014 |
 
 `WorkspaceVisibilityResult` は判定結果を保持する projection であり、canonical file record、Memory entry、Git publish receipt、database state ではない。`policy` が欠落または不正なら該当区分を unknown とし、デフォルト allowlist や age / size threshold をその場で推測しない。
@@ -52,11 +52,11 @@ ignore 対象のファイル内容や Memory entry 本文は読み取らず出�
 
 - **観測の非干渉**: 実行前後で index、working tree bytes、refs、DB bytes が一致し、Git write command と DB open/write を呼ばない。
 - **共有境界の維持**: `git_visible` は publishability の観測であり、`memory_sync.shared` は既存 memory-sync の origin blob 一致だけを引き継ぐ。
-- **母集団の分離**: ignored/local-only entry は非 ignored untracked 集合、root stray 集合、memory-sync backlog に混ぜない。local-only のファイル本文と path は出力しない。
+- **母集団の分離**: ignored/local-only entry は非 ignored untracked 集合、root-stray 集合、scratch-residue 集合、generated-state 集合、memory-sync backlog に混ぜない。ignored entry が scratch pattern または generated-state pattern に一致しても `local_only` aggregate にだけ一度計上し、個別 path と区分別 count は出力しない。local-only のファイル本文と path は出力しない。
 - **不確かさの保存**: ignore 判定不能、stat / traversal error、ref 解決失敗、path encoding failure を成功・0 件・shared に変換しない。影響を受けた区分を unknown として理由コードを表示する。
 - **限定表示**: path sample は相対 path に限定し上限を守る。集計 count と omitted count は標本切り詰め後も完全値を保持する。
 - **ignore の秘匿**: ignore 対象 non-ASCII path は aggregate `hidden_count` だけを出し、個別 path は `omitted_count` にも混ぜない。local-only 区分に path sample が無いことを別 field で示す。
-- **境界内 traversal**: symlink / junction を辿らない。lexical root の外にある内容を列挙しない。`root_stray` と `scratch_residue` は一致する entry を二重計上せず、後者を優先する。
+- **境界内 traversal**: symlink / junction を辿らない。lexical root の外にある内容を列挙しない。`root_stray` と `scratch_residue` は一致する非 ignored entry を二重計上せず、後者を優先する。ignored entry がいずれかの pattern に一致するときは `local_only` にのみ一度計上する。
 - **人の操作を増やさない**: 出力は通知専用。ack、承認、手動選別を次状態遷移の条件にしない。
 
 ## 5. 明示的な非対象
