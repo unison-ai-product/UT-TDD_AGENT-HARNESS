@@ -5,7 +5,7 @@ executed_at_layer: L7
 artifact_type: test_design
 pair_artifact: docs/design/harness/L6-function-design/redteam-rerun-tool.md
 parent_doc: docs/design/harness/L6-function-design/redteam-rerun-tool.md
-status: draft
+status: confirmed
 owner: PM
 updated: 2026-12-11
 issue: 2564
