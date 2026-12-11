@@ -3,7 +3,7 @@ title: "L7 Windows CI single sealed snapshot test design"
 layer: L7
 executed_at_layer: L7
 artifact_type: test_design
-status: draft
+status: confirmed
 pair_artifact: docs/design/harness/L6-function-design/ci-aggregate-attempt-resolution.md
 plan_id: PLAN-L7-526-windows-ci-single-snapshot
 updated: 2026-12-11
