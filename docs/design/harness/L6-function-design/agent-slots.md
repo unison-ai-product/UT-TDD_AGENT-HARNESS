@@ -92,7 +92,7 @@ export const DEFAULT_STALE_MINUTES = 5;  // source reference の list_stale_slot
 
 **model/effort policy (FR-L1-37 landing)**: `difficulty` 未指定時は `selectTeamModel` が task keyword から `trivial|simple|standard|complex|critical` を決定論推定し、`recommendModelEffort` の `model_family` / `reasoning_effort` へ接続する。`model` / `effort` が明示された member は override として `model_selection.*_source="explicit"` に記録する。推挙は hidden prompt state ではなく `team suggest` の出力 (`definition.members[].model_selection`) に出す。`model` override は `gpt-*|claude-*|codex-*` の safe token (`[A-Za-z0-9._-]` only after provider prefix) または `haiku|sonnet|opus|local` のみ zod で受理し、タイポ・path-like 値・shell metachar を fail-close する。Claude は `--model` / `--effort` / `CLAUDE_CODE_EFFORT_LEVEL` に渡す。Codex は `-m` に model を渡し、effort は公式 surface を pin するまで evidence/prompt metadata に留める。
 
-**launch policy (`ut-tdd team suggest`)**: free-form task text から subagent/team 起動可否を決定論判定する。`trivial|simple` は単独実行を既定とし、`standard|complex|critical` は `hybrid` mode で cross-provider team を推奨する。`auth|database|doctor|migration|production|runtime|schema|security|subagent|windows` 等の risk term は `hybrid` mode で team 推奨を強制する。`claude-only` / `codex-only` / `standalone` では `should_launch=false` / `trigger="unavailable"` を返し、cross-provider review を暗黙代替しない。推奨結果は `TeamLaunchRecommendation` として `difficulty` / `trigger` / `reason` / `definition` を JSON に出し、`definition` は `teamDefinitionSchema` と同一 flow で `team run` に渡せる。`complex|critical` は reviewer を `serialize_after: se` にし、`critical` は `qa` verifier を追加する。
+**launch policy (`ut-tdd team suggest`)**: free-form task text から subagent/team 起動可否を決定論判定する。`trivial|simple` は単独実行を既定とし、`standard|complex|critical` は `hybrid` mode で cross-provider team を推奨する。`auth|database|doctor|migration|production|runtime|schema|security|subagent|windows` 等の risk term は `hybrid` mode で team 推奨を強制する。`claude-only` / `codex-only` / `standalone` では `should_launch=false` / `trigger="unavailable"` を返し、cross-provider review を暗黙代替しない。推奨結果は `TeamLaunchRecommendation` として `difficulty` / `trigger` / `reason` / `definition` を JSON に出し、`definition` は推奨する member 構成の JSON で、YAML parser にも `team run` にも依存しない (どちらも #1119 群4 で退役済み)。`complex|critical` は reviewer を `serialize_after: se` にし、`critical` は `qa` verifier を追加する。
 
 ## §2.3 関数 signature / DbC
 
@@ -109,7 +109,6 @@ export const DEFAULT_STALE_MINUTES = 5;  // source reference の list_stale_slot
 | `exceedsParallelLimit` | `(deps, max=8) => boolean` | `listActiveSlots(deps).length >= max` (上限到達で即 `true`、`>` でなく `>=`)。**never throws** |
 | `recordGuardFire` | `(input: { agentKind; max?: number; staleMinutes?: number }, deps) => {activeCount: number; exceeded: boolean}` | source coding rule の max 3 params に従い object input を受ける。I/O を 1 回の load→save に集約 (lost-update 窓を閉じる)。① `slot_source==="agent_guard"` かつ stale な slot を `status="cancelled"` に失効 → ② 新規 slot を push → ③ save → `activeCount` (agent_guard running 数) / `exceeded = activeCount >= max` を返す。catch → `{0, false}` (fail-open) |
 | `nodeAgentSlotsDeps` | `(repoRoot: string) => AgentSlotsDeps` | 実 I/O deps。`idSeq` は closure に閉じ込め module 状態を持たない (テスト間リセット不能回避) |
-| `mustSerialize` (team.ts) | `(reason: SerializationReason\|undefined) => boolean` | **純関数**。`file_conflict \|\| downstream_dependency \|\| shared_state` の OR。`undefined → false` |
 
 ### §2.3.1 FR roster capability alias 設計
 
@@ -142,5 +141,4 @@ generates pair: [L7 エージェント枠とチーム定義のテスト設計](.
 - **doctor surface** ✅ 実装済: `listStaleSlots`/`peakParallel` を `ut-tdd doctor` の `agent-slots —` 行に接続済 (stale 件数 + peak_parallel を運用可視化)。
 - **release 経路** ✅ 実装済 (IMP-106): `SubagentStop` hook → `releaseOldestGuardSlot` で通常 release、`SessionStart` → `sweepStaleGuardSlots` で取りこぼし回収。`.claude/settings.json` 3 hook 化。
 - **`ut-tdd team run` 配線 (退役)**: `team run` サブコマンドと `buildTeamRunPlan` / `executeTeamRunPlan` は #1119 群4 で退役する。`SlotSource` の `team_runner` は既存 state の読み取り互換のため本退役では変更しない (退役契約の範囲外)。
-- **IMP-049 強制記録**: `mustSerialize` の結果を PLAN `§工程表` trace に機械記録する経路は stub 待ち。現状は `serialization` フィールドへの人手記述 + `mustSerialize` 純関数で判定。
 - **PLAN-REVERSE back-fill**: IMP-050 要件の L3 back-fill は PLAN-REVERSE-* で後続 (本機能設計は add-feature として bottom-up で先行実装済)。
