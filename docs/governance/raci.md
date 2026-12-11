@@ -21,11 +21,13 @@ UTV4-FR-002 / UTV4-AC-003 (Issue #770) の表である。表の読み方と検�
 
 | 工程 | po | pm | tl | se | aim | qa | uiux | control | worker | reviewer |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| G0.5 企画 (価値検証の trace) | A | R | C | I | I | C | I | R | I | C |
 | G1 要件確定 | A | R | C | C | I | C | C | R | I | C |
+| G2 画面 (モック凍結) | A | R | C | C | I | C | R | R | R | C |
 | G3 要件定義の確定 | A | R | C | C | I | C | C | R | I | C |
 | G4 基本設計の確定 | I | C | A | R | I | C | C | R | I | C |
-| L5-L6 詳細・関数設計 | I | I | A | R | I | C | C | R | R | C |
-| L7 実装 (TDD) | I | I | C | A | I | C | I | R | R | C |
+| G5-G6 詳細・関数設計 | I | I | A | R | I | C | C | R | R | C |
+| G7 実装 (TDD) | I | I | C | A | I | C | I | R | R | C |
 | G8-G9 結合・総合テスト | I | I | A | R | I | R | I | R | R | C |
 | G10 UX 磨き | I | I | C | R | I | C | A | R | R | C |
 | G11 総合レビューと受入 | A | R | C | I | I | R | C | R | I | C |
