@@ -6,9 +6,10 @@ import {
   assertGitWorkspaceUnchanged,
   captureGitWorkspaceFingerprint,
 } from "./support/git-workspace-fingerprint.ts";
+import { prebuildSharedFixtures } from "./support/pack-consumer-runtime.ts";
 import { SHARED_FIXTURE_ROOT_ENV } from "./support/shared-clean-pack.ts";
 
-export default function setup(): () => void {
+export default async function setup(): Promise<() => void> {
   const repoRoot = process.cwd();
   if (
     !process.env.UT_TDD_TEST_EXECUTION_ROOT ||
@@ -26,6 +27,7 @@ export default function setup(): () => void {
   // 中身は最初に必要とした worker が作る (lazy)。worker は spawn 時にこの env を継承する。
   const sharedFixtureRoot = mkdtempSync(join(tmpdir(), "ut-tdd-shared-fixture-"));
   process.env[SHARED_FIXTURE_ROOT_ENV] = sharedFixtureRoot;
+  if (process.env.UT_TDD_SHARED_FIXTURE_PREBUILD !== "0") await prebuildSharedFixtures();
   return () => {
     rmSync(sharedFixtureRoot, { recursive: true, force: true, maxRetries: 5 });
     assertGitWorkspaceUnchanged(

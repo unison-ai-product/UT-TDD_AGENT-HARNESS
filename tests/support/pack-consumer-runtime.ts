@@ -142,6 +142,19 @@ export function sharedCleanPackRoot(): string {
   });
 }
 
+/**
+ * global setup から呼ぶ先行 build。test file の hook 上限 (fixture 準備の許容時間) を共有 fixture の
+ * 初回作成に使わないため、worker 起動前に 1 回だけ作る。
+ */
+export async function prebuildSharedFixtures(): Promise<void> {
+  let start = Date.now();
+  sharedCleanPackRoot();
+  console.log(`[shared-fixture] clean-pack ${Date.now() - start}ms`);
+  start = Date.now();
+  await sealedGenerationRoot();
+  console.log(`[shared-fixture] sealed-generation ${Date.now() - start}ms`);
+}
+
 export function createConsumerProject(repository: string): string {
   // PLAN-L7-628 §6.2: consumer_root は 8.3 alias を解決した canonical path で記録する。
   const root = realpathSync.native(mkdtempSync(join(tmpdir(), "ut-tdd-pack-parity-consumer-")));
