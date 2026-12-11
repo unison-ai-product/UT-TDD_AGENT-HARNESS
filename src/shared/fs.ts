@@ -2,11 +2,14 @@ import type { MakeDirectoryOptions } from "node:fs";
 import {
   closeSync,
   existsSync,
+  fstatSync,
   fsyncSync,
   lstatSync,
   mkdirSync,
   openSync,
+  readFileSync,
   statSync,
+  writeFileSync,
 } from "node:fs";
 
 export const WIN32_TOLERATED_DIRECTORY_FSYNC_CODES = ["EPERM"] as const;
@@ -75,6 +78,71 @@ export function pathExistsNoFollow(path: string): boolean {
     return true;
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return false;
+    throw error;
+  }
+}
+
+export type RegularFileRead =
+  | { readonly kind: "absent" }
+  | { readonly kind: "not-regular" }
+  | { readonly kind: "file"; readonly bytes: Buffer; readonly mode: number };
+
+/**
+ * Reads a regular file with a single open: the type check and the read both use the
+ * descriptor, so the path cannot be swapped between check and use. Absent paths and
+ * non-regular files are reported as values; every other error is thrown unchanged.
+ * `rejectSymlink` treats a symlink (including a dangling one) as not-regular.
+ */
+export function readRegularFileSync(
+  path: string,
+  options: { readonly rejectSymlink?: boolean } = {},
+): RegularFileRead {
+  let fd: number;
+  try {
+    fd = openSync(path, "r");
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code === "EISDIR") return { kind: "not-regular" };
+    if (code !== "ENOENT") throw error;
+    return options.rejectSymlink && pathExistsNoFollow(path)
+      ? { kind: "not-regular" }
+      : { kind: "absent" };
+  }
+  try {
+    const stat = fstatSync(fd);
+    if (!stat.isFile()) return { kind: "not-regular" };
+    if (options.rejectSymlink) {
+      const link = lstatSync(path);
+      if (link.isSymbolicLink() || !link.isFile()) return { kind: "not-regular" };
+      if (link.ino !== 0 && stat.ino !== 0 && (link.ino !== stat.ino || link.dev !== stat.dev))
+        return { kind: "not-regular" };
+    }
+    return { kind: "file", bytes: readFileSync(fd), mode: stat.mode & 0o777 };
+  } finally {
+    closeSync(fd);
+  }
+}
+
+/** Text of a regular, non-symlink file; undefined when absent or not a regular file. */
+export function readRegularTextSync(path: string): string | undefined {
+  const file = readRegularFileSync(path, { rejectSymlink: true });
+  return file.kind === "file" ? file.bytes.toString("utf8") : undefined;
+}
+
+/**
+ * Creates the file only when absent (`wx`), so no existence pre-check is needed.
+ * Returns false when the file already exists; any other error is thrown.
+ */
+export function writeFileIfAbsentSync(
+  path: string,
+  data: string | Uint8Array,
+  options: { readonly mode?: number } = {},
+): boolean {
+  try {
+    writeFileSync(path, data, { encoding: "utf8", flag: "wx", mode: options.mode });
+    return true;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "EEXIST") return false;
     throw error;
   }
 }
