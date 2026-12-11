@@ -49,7 +49,7 @@ function baseFile(fixture: ReturnType<typeof makeMoveFixture>, path: string): st
 }
 
 describe("issue #2344 bookkeeping overlay Red oracles", () => {
-  it.fails.each([
+  it.each([
     "deleted",
     "added",
     "mode",
@@ -108,7 +108,7 @@ describe("issue #2344 bookkeeping overlay Red oracles", () => {
     }
   }, 120_000);
 
-  it.fails.each([
+  it.each([
     ["pin literal", "src/github/design-protection.ts"],
     ["move table digest", "table"],
     ["RP row digest", BOOKKEEPING_PATHS[0]],
@@ -150,17 +150,21 @@ describe("issue #2344 bookkeeping overlay Red oracles", () => {
     }
   });
 
-  it.fails("CANDIDATE-U-DPROT-058(d): superseded RP rows do not shadow the single current row", async () => {
+  it("CANDIDATE-U-DPROT-058(d): superseded RP rows do not shadow the single current row", async () => {
     const fixture = makeMoveFixture({ protectedMove: true });
     try {
       const { base, head } = commitBaseMutation(fixture, () => {
         const current = baseFile(fixture, BOOKKEEPING_PATHS[0]);
-        writeRepoFile(
-          fixture.root,
-          BOOKKEEPING_PATHS[0],
-          `${current}\n| old/issue9999-moves.json | ${"d".repeat(64)} | ${"e".repeat(40)} | superseded | old |\n`,
-        );
+        const withSupersededRow = `${current}\n| old/issue9999-moves.json | ${"d".repeat(64)} | ${"e".repeat(40)} | superseded | old |\n`;
+        writeRepoFile(fixture.root, BOOKKEEPING_PATHS[0], withSupersededRow);
       });
+      git(fixture.root, "checkout", "expected");
+      const currentRp = git(fixture.root, "show", `${base}:${BOOKKEEPING_PATHS[0]}`);
+      writeRepoFile(fixture.root, BOOKKEEPING_PATHS[0], currentRp);
+      commit(fixture.root, "model superseded RP row in expected artifact");
+      fixture.expectedTree = git(fixture.root, "rev-parse", "HEAD^{tree}").trim();
+      fixture.report = { ...fixture.report, tree_oid: fixture.expectedTree };
+      git(fixture.root, "checkout", "mutated-head");
       const result = await evaluateMoveFixture(fixture, head, [], { baseRef: base });
       expect(result.ok).toBe(true);
       expect(result.restructure?.reasons).toEqual([]);

@@ -276,11 +276,10 @@ describe("issue #2344 bookkeeping overlay Red oracles", () => {
         restructure: { expectedTree: fixture.expectedTree, reasons: [] },
       });
       expect(requests).toHaveLength(1);
+      const request = requests[0] as { effectiveTree?: { path: string }[] };
+      expect(request.effectiveTree?.map((entry) => entry.path)).toEqual(BOOKKEEPING_PATHS);
       expect(requests[0]).toMatchObject({
         codemodCommit: fixture.base,
-        effectiveTree: expect.arrayContaining(
-          BOOKKEEPING_PATHS.map((path) => expect.objectContaining({ path })),
-        ),
       });
       expect(portResult).toMatchObject({ ok: true, effectiveTreeOid: expect.any(String) });
       if (!portResult?.ok) throw new Error("system codemod port did not return a tree");

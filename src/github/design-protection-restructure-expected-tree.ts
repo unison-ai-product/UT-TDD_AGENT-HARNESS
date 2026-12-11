@@ -87,6 +87,26 @@ export function prepareTrustedRestructureBase(
       add("restructure-input-missing", undefined, "move table base_commit is invalid");
       return null;
     }
+    input.git.run(["cat-file", "-e", `${t0Commit}^{commit}`]);
+    input.git.run(["merge-base", "--is-ancestor", t0Commit, baseCommit]);
+    const t0 = readTree(input.git, t0Commit);
+    const bookkeepingInvalid = BOOKKEEPING_PATHS.filter((path) => {
+      const base = t0.get(path);
+      const current = tb.get(path);
+      return (
+        !base ||
+        !current ||
+        base.type !== "blob" ||
+        current.type !== "blob" ||
+        !["100644", "100755"].includes(base.mode) ||
+        !["100644", "100755"].includes(current.mode) ||
+        base.mode !== current.mode
+      );
+    });
+    if (bookkeepingInvalid.length) {
+      for (const path of bookkeepingInvalid) add("restructure-bookkeeping-invalid", path);
+      return null;
+    }
     const sources: Record<string, string> = {};
     for (const [name, path] of [
       ["pin", "src/github/design-protection.ts"],
@@ -112,28 +132,8 @@ export function prepareTrustedRestructureBase(
       add("restructure-digest-mismatch", undefined, invalidDetail);
       return null;
     }
-    input.git.run(["cat-file", "-e", `${t0Commit}^{commit}`]);
-    input.git.run(["merge-base", "--is-ancestor", t0Commit, baseCommit]);
-    const t0 = readTree(input.git, t0Commit);
     const moves = parseMoves(moveBytes, input.pin.moveTablePath, [...t0.values()]);
     const handEdits = parseHandEdits(handBytes, moveSha);
-    const bookkeepingInvalid = BOOKKEEPING_PATHS.filter((path) => {
-      const base = t0.get(path);
-      const current = tb.get(path);
-      return (
-        !base ||
-        !current ||
-        base.type !== "blob" ||
-        current.type !== "blob" ||
-        !["100644", "100755"].includes(base.mode) ||
-        !["100644", "100755"].includes(current.mode) ||
-        base.mode !== current.mode
-      );
-    });
-    if (bookkeepingInvalid.length) {
-      for (const path of bookkeepingInvalid) add("restructure-bookkeeping-invalid", path);
-      return null;
-    }
     return { baseCommit, t0Commit, t0, tb, moves, handEdits, moveSha, handSha };
   } catch (error) {
     add(
