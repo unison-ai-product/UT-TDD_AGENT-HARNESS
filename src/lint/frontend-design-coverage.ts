@@ -33,7 +33,7 @@ export interface FeCoverageLayer {
 }
 
 /**
- * consumer 向け UI 標準の正本 (vmodel テンプレート、#1226)。`ut-tdd setup` が consumer の
+ * consumer 向け UI 標準の正本 (vmodel テンプレート、#1226)。`ut-tdd vmodel template` が consumer の
  * `docs/design/L4-basic-design/ui-standard.md` へ配る。harness 自身の design doc は検査対象にしない。
  */
 export const CONSUMER_UI_STANDARD_TEMPLATE = "docs/templates/vmodel/L4-ui-standard.md";

@@ -123,7 +123,7 @@ describe("loadFrontendDesignCoverageInput real repo (U-FEDC-007)", () => {
     }
   });
 
-  it("U-FEDC-009: harness 固有の presentFile を持たず、L4 のみ consumer テンプレートを実在要求する (#1226)", () => {
+  it("CANDIDATE-U-FEDC-009: harness 固有の presentFile を持たず、L4 のみ consumer テンプレートを実在要求する (#1226)", () => {
     const withFile = FE_COVERAGE_MAP.filter((e) => e.presentFile);
     expect(withFile.map((e) => e.layer)).toEqual(["L4"]);
     expect(withFile[0]?.presentFile).toBe(CONSUMER_UI_STANDARD_TEMPLATE);
@@ -131,7 +131,7 @@ describe("loadFrontendDesignCoverageInput real repo (U-FEDC-007)", () => {
     expect(DESCENT_MARKER).toBe(CONSUMER_UI_STANDARD_TEMPLATE);
   });
 
-  it("U-FEDC-010: consumer 標準テンプレートが無ければ fail-close (missing-present-doc)", () => {
+  it("CANDIDATE-U-FEDC-010: consumer 標準テンプレートが無ければ fail-close (missing-present-doc)", () => {
     const r = analyzeFrontendDesignCoverage({
       schema: VALID_SUB_DOCS as Record<string, readonly string[]>,
       mapDocText: okMapText(),
@@ -141,7 +141,7 @@ describe("loadFrontendDesignCoverageInput real repo (U-FEDC-007)", () => {
     expect(r.violations.map((v) => v.kind)).toContain("missing-present-doc");
   });
 
-  it("U-FEDC-011: §1c が consumer 標準テンプレートへの参照を失えば missing-descent-chain", () => {
+  it("CANDIDATE-U-FEDC-011: §1c が consumer 標準テンプレートへの参照を失えば missing-descent-chain", () => {
     const r = analyzeFrontendDesignCoverage({
       schema: VALID_SUB_DOCS as Record<string, readonly string[]>,
       mapDocText: okMapText().replace(DESCENT_MARKER, "src/web"),
