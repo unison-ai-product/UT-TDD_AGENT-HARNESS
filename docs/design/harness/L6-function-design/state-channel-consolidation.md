@@ -10,7 +10,7 @@ next_pair_freeze: L7
 issue: 1062
 ---
 
-> **L6 contract marker**: 本書は「状態を相手へ伝える経路」の正本割当と、それを機械で守る 4 つの契約を凍結する。(1) `memory add` の拒否規則 `classifyMemoryAdd(input) => accept | reject(reason)`、(2) review request の identity v2 `reviewIdentityObjectV2(request)`、(3) 通知レコード `ut-tdd.notification/v1`、(4) handover prose の退役。これらに加え、§11 は issue #1168 の A4 bounded retirement slice を定める。oracle の索引は共有の `docs/test-design/harness/L7-unit-test-design.md` (§状態を伝える経路の一本化) に置き、詳細 (CANDIDATE-U-STCHAN-001〜028) は専用の `docs/test-design/harness/L7-state-channel-consolidation-test-design.md` が固定する。
+> **L6 contract marker**: 本書は「状態を相手へ伝える経路」の正本割当と、それを機械で守る 4 つの契約を凍結する。(1) `memory add` の拒否規則 `classifyMemoryAdd(input) => accept | reject(reason)`、(2) review request の identity v2 `reviewIdentityObjectV2(request)`、(3) 通知レコード `ut-tdd.notification/v1`、(4) handover prose の退役。これらに加え、§11 は issue #1168 の A4 bounded retirement slice を、通知の種類 `noticeKind` (Pack#46) は専用の `docs/design/harness/L6-function-design/notification-kind.md` が定める。oracle の索引は共有の `docs/test-design/harness/L7-unit-test-design.md` (§状態を伝える経路の一本化) に置き、詳細 (CANDIDATE-U-STCHAN-001〜028) は専用の `docs/test-design/harness/L7-state-channel-consolidation-test-design.md` が固定する。
 
 # 状態を伝える経路の一本化 — 関数設計 (issue #1062)
 
