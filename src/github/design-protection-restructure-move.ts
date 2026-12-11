@@ -262,19 +262,24 @@ function compareRestructureTrees(
   const add = (code: string, path?: string): void => {
     reasons.push({ code, ...(path ? { path } : {}) });
   };
+  const baseAdvanced = new Set<string>();
   for (const path of region.base)
     if (
       !BOOKKEEPING_PATHS.includes(path as (typeof BOOKKEEPING_PATHS)[number]) &&
       !sameEntry(prepared.t0.get(path), prepared.tb.get(path))
     )
-      add("restructure-base-advanced", path);
+      baseAdvanced.add(path);
   const codemodTouched = changedPaths(prepared.t0, generated.te);
   for (const path of codemodTouched.filter((candidate) => prepared.t0.has(candidate)))
     if (
       !BOOKKEEPING_PATHS.includes(path as (typeof BOOKKEEPING_PATHS)[number]) &&
       !sameEntry(prepared.t0.get(path), prepared.tb.get(path))
     )
-      add("restructure-base-advanced", path);
+      baseAdvanced.add(path);
+  if (baseAdvanced.size > 0)
+    return [...baseAdvanced]
+      .map((path) => ({ code: "restructure-base-advanced", path }))
+      .sort(reasonCompare);
   for (const path of region.head)
     if (!sameEntry(prepared.th.get(path), generated.te.get(path)))
       add("restructure-protected-mismatch", path);

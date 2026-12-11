@@ -320,14 +320,9 @@ describe("issue #2344 effective-tree codemod Red oracles", () => {
     }
   }, 120_000);
 
-  it.fails.each([
-    "bad-oid",
-    "blob",
-    "commit",
-    "added-path",
-    "missing-path",
-    "mode",
-  ] as const)("CANDIDATE-U-RCODEMOD-052: rejects invalid effective tree variant %s without writing a commit", (variant) => {
+  const assertInvalidEffectiveTree = (
+    variant: "bad-oid" | "blob" | "commit" | "added-path" | "missing-path" | "mode",
+  ) => {
     const fixture = makeMoveFixture({ protectedMove: true });
     const reportPath = `${fixture.root}/invalid-report.json`;
     try {
@@ -375,5 +370,13 @@ describe("issue #2344 effective-tree codemod Red oracles", () => {
     } finally {
       removeTestTree(fixture.root);
     }
-  });
+  };
+  it.each(["blob", "commit", "added-path", "missing-path", "mode"] as const)(
+    "CANDIDATE-U-RCODEMOD-052: rejects invalid effective tree variant %s without writing a commit",
+    assertInvalidEffectiveTree,
+  );
+  it.fails.each(["bad-oid"] as const)(
+    "CANDIDATE-U-RCODEMOD-052: rejects invalid effective tree variant %s without writing a commit",
+    assertInvalidEffectiveTree,
+  );
 });

@@ -128,7 +128,7 @@ function parsedLiteral(source: string): { valid: true; pin: RestructureMovePin |
 }
 
 describe("issue #2344 L6 static pin table and pure parser", () => {
-  it("CANDIDATE-U-DPROT-041: actual pin source and L6 table agree", { fails: true }, () => {
+  it("CANDIDATE-U-DPROT-041: actual pin source and L6 table agree", () => {
     const actualL6 = l6Snapshot();
     const actualSource = headSnapshotFile(PIN_SOURCE_PATH);
     const literal = parsedLiteral(actualSource);
@@ -141,7 +141,7 @@ describe("issue #2344 L6 static pin table and pure parser", () => {
     if (literal?.pin) expect(allowedPins).toEqual([literal.pin]);
   });
 
-  it("CANDIDATE-U-DPROT-041(a): two allowed rows fail closed", { fails: true }, () => {
+  it("CANDIDATE-U-DPROT-041(a): two allowed rows fail closed", () => {
     const twoRows = replaceAllowedTable(l6Snapshot(), [
       pinRow(PIN_ONE, "fixture one"),
       pinRow(PIN_TWO, "fixture two"),
@@ -152,7 +152,7 @@ describe("issue #2344 L6 static pin table and pure parser", () => {
     ).toBeNull();
   });
 
-  it("CANDIDATE-U-DPROT-041(b): changed table heading fails closed", { fails: true }, () => {
+  it("CANDIDATE-U-DPROT-041(b): changed table heading fails closed", () => {
     const changedHeading = l6Snapshot().replace(
       TABLE_HEADER,
       TABLE_HEADER.replace("moveTableSha256", "moveTableHash"),
@@ -164,9 +164,7 @@ describe("issue #2344 L6 static pin table and pure parser", () => {
     ).toBeNull();
   });
 
-  it("CANDIDATE-U-DPROT-041(c): one-field pin mismatch reports the differing field", {
-    fails: true,
-  }, () => {
+  it("CANDIDATE-U-DPROT-041(c): one-field pin mismatch reports the differing field", () => {
     const oneRowL6 = replaceAllowedTable(l6Snapshot(), [pinRow(PIN_ONE, "fixture one")]);
     const mismatchedPin = { ...PIN_ONE, handEditsSha256: "9".repeat(64) };
     const differingFields = (Object.keys(PIN_ONE) as (keyof RestructureMovePin)[]).filter(

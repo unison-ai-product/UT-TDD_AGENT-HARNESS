@@ -173,7 +173,7 @@ describe("issue #2344 bookkeeping overlay Red oracles", () => {
     }
   }, 120_000);
 
-  it.fails.each([
+  it.each([
     "missing",
     "duplicate",
     "missing-pin",
@@ -223,7 +223,7 @@ describe("issue #2344 bookkeeping overlay Red oracles", () => {
     }
   });
 
-  it.fails.each([
+  it.each([
     ["RP document", BOOKKEEPING_PATHS[0], "restructure-protected-mismatch"],
     ["pin document", BOOKKEEPING_PATHS[1], "restructure-protected-mismatch"],
     ["pin source", BOOKKEEPING_PATHS[2], "restructure-gate-modified"],
@@ -242,7 +242,7 @@ describe("issue #2344 bookkeeping overlay Red oracles", () => {
     }
   });
 
-  it.fails("CANDIDATE-U-DPROT-061(d): gate modules unchanged from TE pass", async () => {
+  it("CANDIDATE-U-DPROT-061(d): gate modules unchanged from TE pass", async () => {
     const fixture = makeMoveFixture({ protectedMove: true });
     try {
       const result = await evaluateMoveFixture(fixture);
@@ -261,7 +261,7 @@ describe("issue #2344 bookkeeping overlay Red oracles", () => {
     }
   }, 120_000);
 
-  it.fails.each(
+  it.each(
     RESTRUCTURE_GATE_MODULE_PATHS,
   )("CANDIDATE-U-DPROT-061: changed gate module %s is blocked", async (path) => {
     const fixture = makeMoveFixture({ protectedMove: true });
@@ -280,7 +280,7 @@ describe("issue #2344 bookkeeping overlay Red oracles", () => {
     }
   });
 
-  it.fails.each([
+  it.each([
     ["protected bookkeeping blob", BOOKKEEPING_PATHS[0], "restructure-protected-mismatch"],
     ["gate module", BOOKKEEPING_PATHS[2], "restructure-gate-modified"],
     ["codemod entry", "scripts/fixture-codemod.mjs", "restructure-gate-modified"],
@@ -346,12 +346,9 @@ describe("issue #2344 bookkeeping overlay Red oracles", () => {
     }
   });
 
-  it.fails.each([
-    "suffix",
-    "case-only",
-    "codemod-path",
-    "actual-protected",
-  ] as const)("CANDIDATE-U-DPROT-064: %s near-match remains in the closed frozen set", async (variant) => {
+  const assertClosedSetNearMatch = async (
+    variant: "suffix" | "case-only" | "codemod-path" | "actual-protected",
+  ) => {
     const fixture = makeMoveFixture({
       protectedMove: true,
       ...(variant === "codemod-path" ? { moveExtraCodemodSource: true } : {}),
@@ -394,9 +391,20 @@ describe("issue #2344 bookkeeping overlay Red oracles", () => {
     } finally {
       removeTestTree(fixture.root);
     }
-  }, 120_000);
+  };
 
-  it.fails("CANDIDATE-U-DPROT-064(b): environment bypass marker does not expand bookkeeping paths", async () => {
+  it.each(["suffix", "codemod-path", "actual-protected"] as const)(
+    "CANDIDATE-U-DPROT-064: %s near-match remains in the closed frozen set",
+    assertClosedSetNearMatch,
+    120_000,
+  );
+  it.fails.each(["case-only"] as const)(
+    "CANDIDATE-U-DPROT-064: %s near-match remains in the closed frozen set",
+    assertClosedSetNearMatch,
+    120_000,
+  );
+
+  it("CANDIDATE-U-DPROT-064(b): environment bypass marker does not expand bookkeeping paths", async () => {
     const fixture = makeMoveFixture({ protectedMove: true });
     const previous = process.env.UT_TDD_ALLOW_BOOKKEEPING;
     try {
