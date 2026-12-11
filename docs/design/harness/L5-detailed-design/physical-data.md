@@ -954,7 +954,7 @@ partial/corrupt factをfail-closeする。rollbackでも旧factへ戻さず、re
 D0はtable名、SQLite利用、registry schema、clock anchor、rotation/revocation storeを固定しない。
 具体PKI/time/storageとcrash recovery方式はinstaller/release後続PLANで選定し、その実装が上記単調性を満たすことを検証する。
 
-## Issue #1128: Harness DB schema inventory と migration retirement reconciliation (UTV4-AC-036、draft)
+## Issue #1128: Harness DB スキーマ一覧と migration による退役照合 (UTV4-AC-036、草案)
 
 この追補は read-only Doctor が SQLite schema drift と未承認の schema object retirement を検出するための設計契約である。既存実装の完了を意味しない。正本 inventory は `src/schema/harness-db.ts` の `SCHEMA_VERSION`、`HARNESS_DB_TABLES`、`src/schema/harness-db-indexes.ts` の `HARNESS_DB_INDEXES` を単一の catalog として拡張し、各 version で table/column 型・NULL/default・PK・UNIQUE・CHECK・FK および index の column 順・unique 性・partial predicate を保持する。未登録の user-defined table/column/index/constraint はすべて drift とする。
 

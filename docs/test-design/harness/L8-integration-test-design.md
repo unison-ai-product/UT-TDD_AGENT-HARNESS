@@ -19,9 +19,9 @@ updated: 2026-12-11
 
 # UT-TDD Agent Harness — L8 結合テスト設計 (④ / IT-*)
 
-## Issue #1128: read-only schema inventory and retirement reconciliation (UTV4-AC-036、draft)
+## Issue #1128: 読み取り専用スキーマ一覧と退役照合 (UTV4-AC-036、草案)
 
-| ID | Synthetic DB / migration setup | Expected integration result |
+| ID | 一時 DB／migration の設定 | 期待する結合テスト結果 |
 |---|---|---|
 | IT-SCHEMA-INVENTORY-001 | `SCHEMA_VERSION` の全 object と一致する一時 DB | Doctor pass、repeat run の findings/digest 一致、DB bytes unchanged |
 | IT-SCHEMA-INVENTORY-002 | user table/column/index/constraint を欠落・追加・変更 | Doctor fail-close。migration や Doctor repair より前に差異を列挙 |

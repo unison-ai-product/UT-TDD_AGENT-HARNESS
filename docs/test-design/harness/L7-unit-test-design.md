@@ -16,9 +16,9 @@ updated: 2026-12-11
 
 ## 2026-06-09 L6 pair-scope addendum
 
-## Issue #1128: schema inventory unit oracles (UTV4-AC-036、draft)
+## Issue #1128: スキーマ一覧の単体テスト観点 (UTV4-AC-036、草案)
 
-| ID | Input / mutation | Expected |
+| ID | 入力／変更 | 期待結果 |
 |---|---|---|
 | U-SCHEMA-INVENTORY-001 | 完全な versioned manifest と一致する synthetic DB | pass。schema version/digest と canonical object 集合が決定的 |
 | U-SCHEMA-INVENTORY-002 | table/column/index/PK/UNIQUE/CHECK/FK を各々欠落・追加・形状変更 | drift finding を返し fail-close |
