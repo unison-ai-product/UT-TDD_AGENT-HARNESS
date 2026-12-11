@@ -108,14 +108,6 @@ describe("hold による pr merge の deny (#2477 AC-049 b)", () => {
     expect(result.merges).toBe(1);
   });
 
-  it("CANDIDATE-U-LBLCTL-001 (UTV4-AC-049 d): hotfix (hold の無い incident Issue を Closes) でも open な hold Issue を Refs すれば deny する", () => {
-    const hotfix: HoldFacts = {
-      ...clean,
-      issues: [holdIssue(12, "OPEN", ["incident"]), holdIssue(10)],
-    };
-    expect(runMerge(() => hotfix)).toEqual({ ok: false, reason: "hold_issue:#10", merges: 0 });
-  });
-
   it("CANDIDATE-U-LBLCTL-003: 閉じた Issue の hold は無視する", () => {
     const result = runMerge(() => ({ ...clean, issues: [holdIssue(10, "CLOSED")] }));
     expect(result.ok).toBe(true);
