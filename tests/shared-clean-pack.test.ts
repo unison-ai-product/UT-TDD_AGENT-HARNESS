@@ -1,0 +1,71 @@
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, describe, expect, it } from "vitest";
+import { gitTextTrimmed as git } from "./support/git.ts";
+import { heavyBeforeAll } from "./support/hook-bounds.ts";
+import {
+  createCleanPack,
+  createReadOnlyCleanPack,
+  fixtureRoots,
+  materializeCleanPack,
+  removeFixtureTree,
+} from "./support/pack-consumer-runtime.ts";
+
+// #2583 A: 共有 clean Pack は旧 per-file 作成と等価で、private clone は互いに隔離される。
+describe("shared clean Pack fixture (#2583 A)", () => {
+  let fresh: string;
+  let cloneA: string;
+  let cloneB: string;
+  let shared: string;
+
+  heavyBeforeAll(["pack", 420_000], () => {
+    fresh = materializeCleanPack(mkdtempSync(join(tmpdir(), "ut-tdd-fresh-pack-")));
+    fixtureRoots.push(fresh);
+    shared = createReadOnlyCleanPack();
+    cloneA = createCleanPack();
+    cloneB = createCleanPack();
+  });
+
+  afterAll(() => {
+    for (const root of fixtureRoots.splice(0)) removeFixtureTree(root);
+  });
+
+  it("CANDIDATE-SHARED-CLEAN-PACK-001: shared and private packs have the same file set and HEAD tree as a freshly materialized pack", () => {
+    const files = (root: string) => git(root, ["ls-files"]).split("\n").sort();
+    const tree = (root: string) => git(root, ["rev-parse", "HEAD^{tree}"]);
+    expect(files(fresh).length).toBeGreaterThan(100);
+    for (const root of [shared, cloneA, cloneB]) {
+      expect(files(root)).toEqual(files(fresh));
+      expect(tree(root)).toBe(tree(fresh));
+      expect(git(root, ["status", "--porcelain"])).toBe("");
+      expect(git(root, ["remote", "get-url", "origin"])).toBe(
+        "git@github.com:unison-ai-product/UT-TDD_AGENT-HARNESS-Pack.git",
+      );
+    }
+    expect(existsSync(join(shared, "node_modules"))).toBe(true);
+    expect(existsSync(join(cloneA, "node_modules"))).toBe(true);
+  });
+
+  it("CANDIDATE-SHARED-CLEAN-PACK-002: a mutating test cannot affect the shared template or another clone", () => {
+    const before = git(shared, ["rev-parse", "HEAD"]);
+    const readmeBefore = readFileSync(join(cloneB, "package.json"), "utf8");
+    writeFileSync(join(cloneA, "package.json"), '{"mutated":true}\n');
+    writeFileSync(join(cloneA, "intruder.txt"), "x\n");
+    git(cloneA, ["add", "."]);
+    git(cloneA, ["commit", "-qm", "test: mutate private pack"]);
+    expect(git(cloneA, ["rev-parse", "HEAD"])).not.toBe(before);
+    expect(git(shared, ["rev-parse", "HEAD"])).toBe(before);
+    expect(git(cloneB, ["rev-parse", "HEAD"])).toBe(before);
+    expect(readFileSync(join(cloneB, "package.json"), "utf8")).toBe(readmeBefore);
+    expect(existsSync(join(cloneB, "intruder.txt"))).toBe(false);
+    expect(existsSync(join(shared, "intruder.txt"))).toBe(false);
+    expect(git(shared, ["status", "--porcelain"])).toBe("");
+  });
+
+  it("CANDIDATE-SHARED-CLEAN-PACK-003: createReadOnlyCleanPack returns the same template on every call", () => {
+    expect(createReadOnlyCleanPack()).toBe(shared);
+    expect(cloneA).not.toBe(cloneB);
+    expect(cloneA).not.toBe(shared);
+  });
+});
