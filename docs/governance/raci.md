@@ -1,6 +1,6 @@
 ---
 title: "工程 × 役割の責任分担表 (RACI)"
-status: draft
+status: confirmed
 owner: PM
 issue: 770
 updated: 2026-12-11
