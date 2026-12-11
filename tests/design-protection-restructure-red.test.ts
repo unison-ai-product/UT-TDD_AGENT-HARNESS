@@ -17,9 +17,7 @@ import { gitTextRaw as git } from "./support/git.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
 describe("issue #2344 U-DPROT-033 U-DPROT-046 restructure move Red oracles", () => {
-  it("U-DPROT-033(a): pin=null は通常の拒否を保って移動評価へ進まない", {
-    fails: true,
-  }, async () => {
+  it("U-DPROT-033(a): pin=null は通常の拒否を保って移動評価へ進まない", async () => {
     const calls = { count: 0 };
     const result = await checkRestructureGate(
       [
@@ -51,9 +49,7 @@ describe("issue #2344 U-DPROT-033 U-DPROT-046 restructure move Red oracles", () 
     });
   });
 
-  it("U-DPROT-033(b): 非実装 PR は pin があっても移動評価へ進まない", {
-    fails: true,
-  }, async () => {
+  it("U-DPROT-033(b): 非実装 PR は pin があっても移動評価へ進まない", async () => {
     const calls = { count: 0 };
     const result = await checkRestructureGate(
       [{ kind: "modified", path: "docs/design/harness/readme.md" }],
@@ -69,9 +65,7 @@ describe("issue #2344 U-DPROT-033 U-DPROT-046 restructure move Red oracles", () 
     });
   });
 
-  it("U-DPROT-033(c): 違反の無い実装 PR は移動評価へ進まない", {
-    fails: true,
-  }, async () => {
+  it("U-DPROT-033(c): 違反の無い実装 PR は移動評価へ進まない", async () => {
     const calls = { count: 0 };
     const result = await checkRestructureGate(
       [{ kind: "modified", path: "src/a.ts" }],
@@ -88,9 +82,7 @@ describe("issue #2344 U-DPROT-033 U-DPROT-046 restructure move Red oracles", () 
     });
   });
 
-  it("U-DPROT-046(a): hook と保護文書だけの変更は非実装 PR のまま", {
-    fails: true,
-  }, async () => {
+  it("U-DPROT-046(a): hook と保護文書だけの変更は非実装 PR のまま", async () => {
     const calls = { count: 0 };
     const result = await checkRestructureGate(
       [
@@ -109,9 +101,7 @@ describe("issue #2344 U-DPROT-033 U-DPROT-046 restructure move Red oracles", () 
     });
   });
 
-  it("U-DPROT-046(b): workflow と保護文書だけの変更は非実装 PR のまま", {
-    fails: true,
-  }, async () => {
+  it("U-DPROT-046(b): workflow と保護文書だけの変更は非実装 PR のまま", async () => {
     const calls = { count: 0 };
     const result = await checkRestructureGate(
       [
@@ -244,7 +234,7 @@ describe("issue #2344 bookkeeping overlay Red oracles", () => {
     }
   }, 120_000);
 
-  it.fails("CANDIDATE-U-DPROT-054: system port overlays all three B blobs onto trusted T0", async () => {
+  it("CANDIDATE-U-DPROT-054: system port overlays all three B blobs onto trusted T0", async () => {
     const fixture = makeMoveFixture({
       protectedMove: true,
       overlayMovedPathReference: true,
@@ -297,22 +287,21 @@ describe("issue #2344 bookkeeping overlay Red oracles", () => {
       const report = portResult.report as {
         base_commit: string;
         effective_tree: string;
-        comparison_commit: { parent: string; tree: string; verified: boolean };
+        tree_oid: string;
       };
       if (!portResult.effectiveTreeEntries)
         throw new Error("system port omitted effective tree entries");
       expect(report).toMatchObject({
         base_commit: fixture.original,
         effective_tree: portResult.effectiveTreeOid,
-        comparison_commit: {
-          parent: fixture.original,
-          tree: fixture.expectedTree,
-          verified: true,
-        },
+        tree_oid: fixture.expectedTree,
       });
-      expect([...portResult.effectiveTreeEntries.values()].map((entry) => entry.path)).toEqual(
-        BOOKKEEPING_PATHS,
-      );
+      expect(portResult.comparisonCommitVerified).toBe(true);
+      for (const path of BOOKKEEPING_PATHS) {
+        expect(portResult.effectiveTreeEntries.get(path)?.oid).toBe(
+          git(fixture.root, "rev-parse", `${fixture.base}:${path}`),
+        );
+      }
     } finally {
       removeTestTree(fixture.root);
     }
