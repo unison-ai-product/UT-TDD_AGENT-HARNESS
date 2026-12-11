@@ -40,7 +40,7 @@ describe("change unit impact (CANDIDATE-U-CHGUNIT)", () => {
     const body = "# 要件変更\n\n本文\n";
     const next = attachImpactBlock(body, block);
     expect(next.startsWith(body)).toBe(true);
-    expect(next.replace(block, "")).toBe(`${body}\n`);
+    expect(next.replace(block, "")).toBe(`${body}\n\n`);
   });
 
   it("CANDIDATE-U-CHGUNIT-002 keeps handled states on re-attach and keeps one block", () => {

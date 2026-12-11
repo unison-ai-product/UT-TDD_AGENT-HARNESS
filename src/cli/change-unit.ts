@@ -1,4 +1,3 @@
-import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import type { Command } from "commander";
 import {
@@ -9,16 +8,16 @@ import {
   renderImpactBlock,
 } from "../change/change-unit.ts";
 import { findResidualChangeDocs } from "../change/residual-docs.ts";
+import { runGh } from "../github/gh-command.ts";
+import { SystemGitCommandPort } from "../github/git-diff.ts";
 import { defaultHarnessDbPath, openHarnessDb } from "../state-db/index.ts";
 import { migrate } from "../state-db/migration.ts";
 import { analyzeTraceImpact } from "../trace/impact.ts";
 
-function readBody(opts: { issue?: string; bodyFile?: string }): string {
+async function readBody(opts: { issue?: string; bodyFile?: string }): Promise<string> {
   if (opts.bodyFile) return readFileSync(opts.bodyFile, "utf8");
   if (!opts.issue) throw new Error("--issue or --body-file is required");
-  const out = execFileSync("gh", ["issue", "view", opts.issue, "--json", "body", "-q", ".body"], {
-    encoding: "utf8",
-  });
+  const out = await runGh(["issue", "view", opts.issue, "--json", "body", "-q", ".body"]);
   return out.replace(/\r?\n$/, "");
 }
 
@@ -31,7 +30,7 @@ export function registerChangeUnitCommands(program: Command): void {
     .requiredOption("--id <id>", "changed spec id")
     .option("--issue <n>", "GitHub Issue number")
     .option("--body-file <path>", "read body from a file and print the result instead of writing")
-    .action((opts: { id: string; issue?: string; bodyFile?: string }) => {
+    .action(async (opts: { id: string; issue?: string; bodyFile?: string }) => {
       const db = openHarnessDb(defaultHarnessDbPath(process.cwd()), { repoRoot: process.cwd() });
       try {
         migrate(db);
@@ -41,7 +40,7 @@ export function registerChangeUnitCommands(program: Command): void {
           process.exitCode = 1;
           return;
         }
-        const body = readBody(opts);
+        const body = await readBody(opts);
         const prior = parseImpactBlock(body);
         if (prior === "malformed") {
           process.stderr.write("malformed-block\n");
@@ -50,7 +49,7 @@ export function registerChangeUnitCommands(program: Command): void {
         }
         const next = attachImpactBlock(body, renderImpactBlock(result, prior));
         if (opts.bodyFile || !opts.issue) process.stdout.write(next);
-        else execFileSync("gh", ["issue", "edit", opts.issue, "--body-file", "-"], { input: next });
+        else await runGh(["issue", "edit", opts.issue, "--body-file", "-"], next);
       } finally {
         db.close();
       }
@@ -61,8 +60,8 @@ export function registerChangeUnitCommands(program: Command): void {
     .requiredOption("--issue <n>", "GitHub Issue number")
     .option("--body-file <path>", "read body from a file")
     .option("--base <ref>", "base ref of the change unit's diff", "origin/main")
-    .action((opts: { issue: string; bodyFile?: string; base: string }) => {
-      const body = readBody(opts);
+    .action(async (opts: { issue: string; bodyFile?: string; base: string }) => {
+      const body = await readBody(opts);
       const parsed = parseImpactBlock(body);
       const root = typeof parsed === "object" ? parsed.root : "";
       const db = openHarnessDb(defaultHarnessDbPath(process.cwd()), { repoRoot: process.cwd() });
@@ -85,14 +84,10 @@ export function registerChangeUnitCommands(program: Command): void {
 /** 変更の単位の diff (merge-base..HEAD の追加・変更 file)。解決できなければ undefined。 */
 function changedFiles(base: string): string[] | undefined {
   try {
-    const mergeBase = execFileSync("git", ["merge-base", base, "HEAD"], {
-      encoding: "utf8",
-    }).trim();
-    const out = execFileSync(
-      "git",
-      ["diff", "--name-only", "-z", "--diff-filter=AMR", `${mergeBase}..HEAD`],
-      { encoding: "utf8", maxBuffer: 1 << 28 },
-    );
+    const git = new SystemGitCommandPort(process.cwd());
+    const text = (a: readonly string[]) => Buffer.from(git.run(a)).toString("utf8");
+    const mergeBase = text(["merge-base", base, "HEAD"]).trim();
+    const out = text(["diff", "--name-only", "-z", "--diff-filter=AMR", `${mergeBase}..HEAD`]);
     return out.split("\0").filter((p) => p !== "");
   } catch {
     return undefined;
