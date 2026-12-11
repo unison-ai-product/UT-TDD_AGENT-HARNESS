@@ -1,7 +1,7 @@
 ---
 layer: L6
 artifact_type: design_doc
-status: draft
+status: confirmed
 updated: 2026-12-11
 owner: PM
 sub_doc: function-spec
