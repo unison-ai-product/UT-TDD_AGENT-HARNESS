@@ -32,6 +32,20 @@ function fixtureSource(tableMoves: Array<{ from: string }> | null, existing: str
   return root;
 }
 
+function runUpgradeScript(source: string, work: string) {
+  return spawnSync(
+    "node",
+    [
+      join(headSnapshotRoot(), "scripts/at-restructure-upgrade-083.mjs"),
+      "--source-dir",
+      source,
+      "--work",
+      work,
+    ],
+    { encoding: "utf8", windowsHide: true },
+  );
+}
+
 describe("restructure upgrade acceptance (#2421)", () => {
   it("CANDIDATE-U-RSTUP-001: P0 は表が無い、または移動元が残る source を通さない", () => {
     const none = fixtureSource(null, []);
@@ -54,17 +68,7 @@ describe("restructure upgrade acceptance (#2421)", () => {
     const source = fixtureSource(null, []);
     const work = join(tmpdir(), `rstup-work-${process.pid}-${Date.now()}`);
     try {
-      const run = spawnSync(
-        "node",
-        [
-          join(headSnapshotRoot(), "scripts/at-restructure-upgrade-083.mjs"),
-          "--source-dir",
-          source,
-          "--work",
-          work,
-        ],
-        { encoding: "utf8", windowsHide: true },
-      );
+      const run = runUpgradeScript(source, work);
       expect(run.status).toBe(4);
       const out = JSON.parse(run.stdout.trim().split("\n").pop() ?? "{}");
       expect(out.acceptance).toBe(false);
@@ -87,17 +91,7 @@ describe("restructure upgrade acceptance (#2421)", () => {
     const source = fixtureSource(null, []);
     const work = mkdtempSync(join(tmpdir(), "rstup-existing-work-"));
     try {
-      const run = spawnSync(
-        "node",
-        [
-          join(headSnapshotRoot(), "scripts/at-restructure-upgrade-083.mjs"),
-          "--source-dir",
-          source,
-          "--work",
-          work,
-        ],
-        { encoding: "utf8", windowsHide: true },
-      );
+      const run = runUpgradeScript(source, work);
       expect(run.status).toBe(2);
     } finally {
       removeTestTree(source);
