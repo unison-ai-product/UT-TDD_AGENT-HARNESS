@@ -11,7 +11,7 @@ next_pair_freeze: L7
 issue: 1554
 ---
 
-> **L6 contract marker**: 本書は 3 つの関数境界の unit-test-granularity contract である。(1) `classifyPoEscalation(input: EscalationInput) => EscalationClassification` (純関数)、(2) `hasAdvisorAttempt(turnStartTs: string, advisorEvents: AdvisorEvent[]) => boolean` (純関数)、(3) `decidePoEscalation(c: EscalationClassification, advisor: boolean, ctx: StopContext, mode: PoEscalationMode) => EscalationDecision` (純関数)。副作用は `runPoEscalationStopCheck` (Stop 境界の薄い配線) だけが持つ。DbC は §7 に置く。
+> **L6 contract marker**: 本書は 3 つの関数境界の unit-test-granularity contract である。(1) `classifyPoEscalation(input: EscalationInput) => EscalationClassification` (純関数)、(2) `hasAdvisorAttempt(turnEntries: TranscriptEntry[]) => boolean` (純関数、同 session の transcript の当該ターンだけを入力とする)、(3) `decidePoEscalation(c: EscalationClassification, advisor: boolean, ctx: StopContext, mode: PoEscalationMode) => EscalationDecision` (純関数)。副作用は `runPoEscalationStopCheck` (Stop 境界の薄い配線) だけが持つ。DbC は §7 に置く。
 
 > **状態**: 設計のみの PR である。実装 (Red → Green) は別 PR で行い、実装 PR は本書の方式を変えない。
 
@@ -37,8 +37,9 @@ issue: 1554
 
 ## 3. 前提 (実測)
 
-- advisor の実行は `src/cli.ts` の `advisor` コマンドが `sessionPrefix: advisor-<provider>` で専用の session log (`.ut-tdd/logs/session/advisor-<provider>-<ms>.jsonl`) に残す。内容は `session_start` / `tool_use` (`tool: "advisor"`、`outcome`) / `session_end` で、各行に `ts` がある。呼び出し元の session ID は持たない。したがって「同じターン」は時刻で判定する (§4.2)。
-- 一次相談先が失敗しても fallback が走り、いずれも `tool_use` が残る。相談の試行と失敗を記録するという `CLAUDE.md` の要件は、この `tool_use` の存在で満たす。dry-run は `tool_use` を残さないので、相談とは数えない。
+- advisor の実行は `src/cli.ts` の `advisor` コマンドが `sessionPrefix: advisor-<provider>` で専用の session log (`.ut-tdd/logs/session/advisor-<provider>-<ms>.jsonl`) に残すが、その行は呼び出し元の session ID を持たない。時刻だけで照合すると、別 session の相談を自分の相談と取り違える (session A の発話 10:00、無関係な session B の相談 10:01、A の依頼 10:02 が通る)。そのため、相談の証拠にこの全体 log は使わない。
+- 相談は、呼び出した session の transcript に、Bash の tool_use (`command` に `ut-tdd advisor` と `--execute` を含む) として残る。transcript は session ごとなので、これが session とターンの両方への最も強い結び付きである。実装 PR の Red で、この tool_use が transcript に出ることを実測する (§8)。
+- 一次相談先が失敗しても fallback が走るが、相談の試行は同じ 1 回の Bash 呼び出しである。成功・失敗は問わない。`--dry-run` は相談と数えない。
 - Stop hook の入力は `session_id`、`transcript_path`、`stop_hook_active` を持つ。最終 assistant 出力は入力の `last_assistant_message` か、無ければ `transcript_path` の末尾から取る。
 - Stop は既に `.claude/settings.json` に `node ${CLAUDE_PROJECT_DIR}/src/cli.ts session summary` として登録済みである (`.claude/CLAUDE.md` §Hooks)。
 
@@ -51,7 +52,7 @@ type PoEscalationMode = "observe" | "block";
 
 interface EscalationInput {
   finalMessage: string;          // 最終 assistant 出力 (無ければ "")
-  usedAskUserQuestion: boolean;  // 同ターンの最終 tool 呼び出しが AskUserQuestion
+  askUserQuestionText: string | null; // 同ターンの AskUserQuestion の question・header・option の label/description を連結した本文 (呼んでいなければ null)
 }
 
 type HighImpactCategory =
@@ -67,14 +68,14 @@ interface EscalationClassification {
   requestHash: string | null;            // 依頼文を正規化した hash (繰り返しの計数用)
 }
 
-interface AdvisorEvent { ts: string; tool: string; outcome: string }
+interface TranscriptEntry { role: "user" | "assistant"; toolName?: string; toolInput?: unknown }
 
-interface StopContext { stopHookActive: boolean; turnStartTs: string | null }
+interface StopContext { stopHookActive: boolean; turnResolved: boolean; runtime: "claude" | "other" }
 
 interface EscalationDecision {
   verdict: "pass" | "report" | "block";
   reason: "no_request" | "advisor_consulted" | "high_impact_boundary"
-        | "loop_guard" | "indeterminate" | "unconsulted_request";
+        | "loop_guard" | "indeterminate" | "not_applicable" | "unconsulted_request";
 }
 ```
 
@@ -85,7 +86,7 @@ interface EscalationDecision {
    - 日本語: `決めて` / `決めてください` / `どれにしますか` / `どれにする` / `どちらにしますか` / `ご判断(ください|をお願い)` / `判断を(お願い|仰)` / `(承認|許可|確認)して(ください|ほしい|もらえ)` / `(作成|設定|登録|実行|クリック|押)して(ください|ほしい|もらえ)` (PO への作業依頼) / `PO 判断必須` / `PO 承認待ち` / `PO が決める` / `意見(を)?ちょうだい` / 文末が `でよいですか` `でしょうか` `いかがですか` の選択の質問。
    - 英語: `please (approve|confirm|decide|choose|create|set up|configure|run|click)` / `which (option|one|approach) (do you|would you|should)` / `do you want me to` / `let me know (which|if)` / `awaiting (PO|your) (decision|approval)` / `need(s)? (your|PO) (decision|approval)`。
 3. 報告文は検出しない。完了・過去の形 (`決まった` `承認済み` `指示どおり` `approved by` `decided`) と、依頼の形を持たない文は対象外である。「PO の指示で X を行った」「PO 判断は不要と判断した」は検出しない。
-4. `usedAskUserQuestion` が真なら、本文に依頼の形がなくても `asksPo = true`、`patternIds` に `ask-user-question` を足す。
+4. `askUserQuestionText` が非 null なら、本文に依頼の形がなくても `asksPo = true`、`patternIds` に `ask-user-question` を足す。手順 5 の高影響境界の語の判定は、`finalMessage` と `askUserQuestionText` の両方に対して行う (tool で聞いた質問が高影響境界を名指していれば、同じく `highImpact` に入る)。本文は transcript の当該ターンの AskUserQuestion の tool_use の入力から取る。
 5. 高影響境界: 依頼文を含む段落が、8 カテゴリの語 (`本番` `production` `認証` `認可` `authentication` `authorization` `決済` `payment` `PII` `個人情報` `secret` `シークレット` `API key` `ライセンス` `license` `破壊的` `destructive` `外部 API` `external API` 等、実装の表で持つ) を名指すとき `highImpact` に入れる。
 6. `requestHash` は、最初の依頼文を空白・記号・番号を除いて正規化した hash である。本文は記録しない。
 
@@ -93,15 +94,16 @@ interface EscalationDecision {
 
 ### 4.3 advisor 記録の照合 (`hasAdvisorAttempt`)
 
-`turnStartTs` は、transcript の最後の人間の user 発話 (tool 結果ではないもの) の時刻である。`advisorEvents` は、session log の dir の `advisor-*.jsonl` のうち `tool === "advisor"` の `tool_use` 行である。`ts >= turnStartTs` の行が 1 件でもあれば真。outcome (成功・失敗) は問わない。失敗した試行も相談の試行である。`turnStartTs` より前の記録は数えない (前のターンの相談を流用させない)。
+入力 `turnEntries` は、当該 session の transcript のうち、最後の人間の user 発話 (tool 結果ではないもの) より後の assistant の entry である。そのうち、Bash の tool_use で `command` が `ut-tdd advisor` と `--execute` を含み、`--dry-run` を含まないものが 1 件でもあれば真。結果 (成功・失敗) は問わない。前のターンの tool_use は `turnEntries` に入らないので数えない。別 session の相談は、その session の transcript にしか無いので、数えようがない。全体の advisor log は読まない (§3)。subagent が相談した場合は、親の transcript に Task の結果として現れる相談だけを数え、親の transcript に無いものは数えない (取りこぼしは block の誤検知の方向であり、lane が相談し直せば足りる)。
 
 ### 4.4 判定 (`decidePoEscalation`)
 
 順に評価する。
 
+0. `ctx.runtime !== "claude"` → `pass / not_applicable` (記録しない。§4.8)。
 1. `!asksPo` → `pass / no_request`。
 2. `highImpact` が非空 → `pass / high_impact_boundary`。**高影響境界を名指した依頼は、mode にかかわらず検出も阻止もしない** (§5)。
-3. `ctx.turnStartTs === null` → `pass / indeterminate`。
+3. `!ctx.turnResolved` (transcript が読めない・ターンの境界が定まらない) → `pass / indeterminate`。
 4. advisor の記録がある → `pass / advisor_consulted`。
 5. `ctx.stopHookActive` → `pass / loop_guard` (記録は残す。無限の再停止を作らない)。
 6. 上記のいずれでもない → mode が `observe` なら `report / unconsulted_request`、`block` なら `block / unconsulted_request`。
@@ -110,7 +112,7 @@ interface EscalationDecision {
 
 `session summary` の action に、既存の処理の後ろへ 1 呼び出しを足す。
 
-1. 入力から最終 assistant 出力・`turnStartTs` を取り、advisor の session log を読む。
+1. 入力から最終 assistant 出力を取り、`transcript_path` の当該ターンの entry (§4.3) と AskUserQuestion の本文 (§4.2) を作る。
 2. 分類・照合・判定を行い、判定が `pass / no_request` 以外なら `.ut-tdd/logs/session/po-escalation.jsonl` に 1 行追記する (§4.6)。
 3. `block` のときだけ exit code 2 で終了し、stderr に理由を出す (§4.7)。それ以外は exit 0。
 4. 例外・読み取り失敗はすべて握りつぶし、exit 0 とする (fail-open)。この検出の失敗が、既存の `session summary` の処理や session の終了を妨げてはならない。
@@ -118,6 +120,10 @@ interface EscalationDecision {
 ### 4.6 記録
 
 1 行 = `{ ts, session_id, mode, verdict, reason, patternIds, requestKinds, highImpact, requestHash, repeatCount }`。本文・依頼文は記録しない (credential・PII を残さない)。`repeatCount` は、直近 24 時間の同 `session_id` の記録に同じ `requestHash` が何件あるかである (#1554 の「同じ質問の繰り返し」の計数)。
+
+**4.8 適用条件 (runtime の識別)**
+
+`.codex/hooks.json` の Stop も同じ `session summary` を呼ぶので、配線は Claude と Codex の両方で動く。本検出は **Claude runtime だけに適用する**。runtime は、Claude Code が hook に与える環境変数 `CLAUDE_PROJECT_DIR` の存在で識別する (`.claude/settings.json` の command が使う変数で、Codex の hook command は使わない)。`CLAUDE_PROJECT_DIR` が無い、または Codex を示す環境変数 (`CODEX_*`) がある場合は `runtime="other"` とし、検出・記録・block のいずれも行わない。識別できないときも `other` とする (Codex の Stop を block しないことを優先する。Codex lane は別の経路で判断を扱う)。
 
 ### 4.7 stderr の理由 (block のとき)
 
@@ -147,21 +153,24 @@ block への切り替えの条件は機械で判定でき、人の操作を足�
 
 ## 6. hook 一覧への影響
 
-新しい hook は足さない。既存の Stop の `session summary` (`.claude/CLAUDE.md` §Hooks の `Stop: node ${CLAUDE_PROJECT_DIR}/src/cli.ts session summary`) の action に呼び出しを足す。したがって `.claude/settings.json` と `.claude/CLAUDE.md` §Hooks の一覧は変わらず、`U-RDRIFT-007` の機械照合は影響を受けない。block へ切り替える PR では、`settings.json` の `statusMessage` (現状 `fail-open` を含む) を、実装 PR が `U-RDRIFT-007` の照合対象かどうかを確かめたうえで更新する。timeout は現状の 60 秒に収まる (分類は純関数、記録は小さな jsonl の走査である)。Codex lane は Stop hook を持たないため、本検出は Claude lane だけを対象とする。
+新しい hook は足さない。既存の Stop の `session summary` (`.claude/CLAUDE.md` §Hooks の `Stop: node ${CLAUDE_PROJECT_DIR}/src/cli.ts session summary`) の action に呼び出しを足す。したがって `.claude/settings.json` と `.claude/CLAUDE.md` §Hooks の一覧は変わらず、`U-RDRIFT-007` の機械照合は影響を受けない。block へ切り替える PR では、`settings.json` の `statusMessage` (現状 `fail-open` を含む) を、実装 PR が `U-RDRIFT-007` の照合対象かどうかを確かめたうえで更新する。timeout は現状の 60 秒に収まる (分類は純関数、記録は小さな jsonl の走査である)。Codex の Stop (`.codex/hooks.json`) も `session summary` を呼ぶが、§4.8 の適用条件により本検出は Claude runtime だけを対象とする。
 
 ## 7. 不変条件 (DbC)
 
-- **I1 (決定性)**: 同じ入力は常に同じ判定を返す。LLM・ネットワーク・時刻への依存は、`ctx.turnStartTs` と `advisorEvents` の入力だけである。
-- **I2 (高影響の保護)**: `highImpact` が非空の入力は、どの mode・どの `stopHookActive` でも `block` にならない。
+- **I1 (決定性)**: 同じ入力は常に同じ判定を返す。LLM・ネットワーク・時刻への依存はない。入力は `EscalationInput`、`turnEntries`、`StopContext` だけである。
+- **I2 (高影響の保護)**: `highImpact` が非空の入力 (最終出力・AskUserQuestion の本文のどちらで名指しても) は、どの mode・どの `stopHookActive` でも `block` にならない。
 - **I3 (有界)**: `stopHookActive` が真の入力は `block` にならない。1 ターンに block は最大 1 回である。
 - **I4 (fail-open)**: 例外・入力の欠落・読み取り失敗は exit 0 で、`session summary` の既存の出力と副作用を変えない。
 - **I5 (observe)**: mode が `observe` のとき exit 2 を返さない。
 - **I6 (記録の秘匿)**: 記録に最終出力・依頼文の本文を含めない。
+- **I8 (session 束縛)**: 相談の証拠は、同 session の transcript の当該ターンの tool_use だけである。別 session・前のターンの相談は `pass` の根拠にならない。
+- **I9 (runtime)**: Claude 以外の runtime では、検出・記録・block を行わない。
 - **I7 (人の操作なし)**: 本検出は PO に新しい操作 (承認・ack・label・アカウント) を求めない。
 
 ## 8. 実測が要る点
 
 - 規則の検出率と誤検知率は、observe の 1 週間の記録で測る (§5)。初版の規則は #1554 の実例 (4 ターンの (a)/(b)/(c) 質問、削除可否の聞き直し、承認用アカウントの作成依頼) を正例とする。
+- advisor の呼び出しが transcript に Bash の tool_use として出ること、AskUserQuestion の入力の形 (question・options) を実測する。出ない場合は、advisor の log に呼び出し元 session ID を足す案 (`src/cli.ts` の advisor コマンドの記録に `caller_session_id` を足す) へ切り替える。その場合も、照合は同じ session ID の行に限る。
 - `last_assistant_message` が Stop の入力に常にあるかは、実装 PR の Red で実測する。無い場合は `transcript_path` の末尾を読む。
 
 ## 9. 実装の要点 (Green の PR)
