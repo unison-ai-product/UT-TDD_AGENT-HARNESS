@@ -8,7 +8,8 @@ export const sha = "a".repeat(40);
 export const otherSha = "b".repeat(40);
 export const runId = "42";
 export const bytes = (value: unknown): Buffer => Buffer.from(JSON.stringify(value), "utf8");
-const digest = (value: Uint8Array): string => createHash("sha256").update(value).digest("hex");
+export const digest = (value: Uint8Array): string =>
+  createHash("sha256").update(value).digest("hex");
 export const artifactPrefix = (
   aggregate: AggregateName,
   slot: string,

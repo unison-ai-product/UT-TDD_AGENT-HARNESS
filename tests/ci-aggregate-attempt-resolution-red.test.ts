@@ -17,6 +17,7 @@ import {
   artifactPrefix,
   bytes,
   current,
+  digest,
   evidence,
   laneSlots,
   otherSha,
@@ -70,11 +71,23 @@ describe("#2531 CANDIDATE-U-CISHARD-015 aggregate attempt resolver (Red)", () =>
       ...allPairs("windows-lane", laneSlots, {}),
       ...allPairs("windows-shard", shardSlots, {}),
     ];
-    const needs = current().needs.map((entry) =>
-      entry.job === "windows-shard-2/3" ? { ...entry, result: "failure" } : entry,
-    );
-    const out = await resolveAggregateSlots(artifacts, current({ needs }));
-    expect(out).toMatchObject({ ok: false, reason: "attempt_source_unproven" });
+    const targetJob = "windows-shard-2/3";
+    for (const result of ["failure", "cancelled", "skipped"] as const) {
+      const needs = current().needs.map((entry) =>
+        entry.job === targetJob ? { ...entry, result } : entry,
+      );
+      const out = await resolveAggregateSlots(artifacts, current({ needs }));
+      expect(out, `needs ${result}`).toMatchObject({
+        ok: false,
+        reason: "attempt_source_unproven",
+      });
+    }
+    const missingNeeds = current().needs.filter((entry) => entry.job !== targetJob);
+    const missing = await resolveAggregateSlots(artifacts, current({ needs: missingNeeds }));
+    expect(missing, "missing needs result").toMatchObject({
+      ok: false,
+      reason: "attempt_source_unproven",
+    });
   });
 
   it.fails("does not hide newer evidence that has no matching success marker", async () => {
@@ -214,14 +227,52 @@ describe("#2531 CANDIDATE-U-CISHARD-015 aggregate attempt resolver (Red)", () =>
       ]),
     );
 
-    const wrongSlot = ordered.map((artifact) =>
-      artifact.name === `${artifactPrefix("windows-shard", "1/3", 1)}.evidence.json`
-        ? { ...artifact, bytes: bytes(evidence("windows-shard", "2/3", 1)) }
-        : artifact,
-    );
+    const wrongSlotEvidence = bytes(evidence("windows-shard", "2/3", 1));
+    const wrongSlot = ordered.map((artifact) => {
+      if (artifact.name === `${artifactPrefix("windows-shard", "1/3", 1)}.evidence.json`)
+        return { ...artifact, bytes: wrongSlotEvidence };
+      if (artifact.name === `${artifactPrefix("windows-shard", "1/3", 1)}.success.json`) {
+        const marker = JSON.parse(Buffer.from(artifact.bytes).toString("utf8"));
+        return {
+          ...artifact,
+          bytes: bytes({ ...marker, evidence_sha256: digest(wrongSlotEvidence) }),
+        };
+      }
+      return artifact;
+    });
     expect(await resolveAggregateSlots(wrongSlot, current({ run_attempt: 10 }))).toMatchObject({
       ok: false,
       reason: "malformed_evidence",
+    });
+  });
+
+  it.fails("rejects an attempt 2 marker that points to attempt 1 evidence with a matching digest", async () => {
+    const attemptOne = pair("windows-shard", "1/3", 1);
+    const attemptOneEvidence = attemptOne.find((artifact) =>
+      artifact.name.endsWith(".evidence.json"),
+    );
+    const attemptTwo = pair("windows-shard", "1/3", 2);
+    const attemptTwoMarker = attemptTwo.find((artifact) => artifact.name.endsWith(".success.json"));
+    if (!attemptOneEvidence || !attemptTwoMarker) throw new Error("fixture pair is incomplete");
+    const crossedMarker = JSON.parse(Buffer.from(attemptTwoMarker.bytes).toString("utf8"));
+    const crossAttemptArtifacts = [
+      ...allPairs("windows-lane", laneSlots, {}),
+      ...allPairs("windows-shard", shardSlots, {}),
+      ...attemptTwo.map((artifact) =>
+        artifact.name.endsWith(".success.json")
+          ? {
+              ...artifact,
+              bytes: bytes({
+                ...crossedMarker,
+                evidence_name: attemptOneEvidence.name,
+                evidence_sha256: digest(attemptOneEvidence.bytes),
+              }),
+            }
+          : artifact,
+      ),
+    ];
+    expect(await resolveAggregateSlots(crossAttemptArtifacts, current())).toMatchObject({
+      ok: false,
     });
   });
 
