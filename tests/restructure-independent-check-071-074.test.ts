@@ -145,6 +145,8 @@ describe("Issue #2238 independent Check 6 public contract", () => {
       try {
         addSidecar(fixture);
         const head = makeHead(fixture);
+        repo.git(["checkout", "--detach", head]);
+        if (repo.git(["rev-parse", "HEAD"]) !== head) throw new Error("checkout is not exact H");
         const report = makeReport(fixture, head);
         const result = check6(t, fixture, head, report, {
           trustedRepoRoot: { path: repo.dir },
@@ -153,6 +155,18 @@ describe("Issue #2238 independent Check 6 public contract", () => {
         t.expect(result.checks?.["8"]?.status).toBe("pass");
         t.expect(result.checks?.["6"]?.status).toBe("fail");
         checkReason(t, result, "6", "absolute_path_unresolved");
+
+        const wrongRootHead = repo.commit(
+          repo.git(["rev-parse", `${head}^{tree}`]),
+          [fixture.base],
+          "different commit same tree",
+        );
+        repo.git(["checkout", "--detach", wrongRootHead]);
+        const wrongRootResult = check6(t, fixture, head, report, {
+          trustedRepoRoot: { path: repo.dir },
+        });
+        t.expect(wrongRootResult.checks?.["6"]?.status).toBe("fail");
+        checkReason(t, wrongRootResult, "6", "trusted_root_identity_mismatch");
       } finally {
         repo.cleanup();
       }
