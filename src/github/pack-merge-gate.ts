@@ -10,18 +10,21 @@ export interface PackMergeGateFacts {
   headSha?: string;
   mergeSha?: string;
   tagTargetSha?: string;
-  mergeOnMain?: boolean;
+  /** PR head (承認済み C2) の親の数。承認済み C2 は単独の親 C1 を持つ。 */
+  headParentCount?: number;
+  /** PR head (C2) が Pack main の祖先 (または一致) か。 */
+  headOnMain?: boolean;
 }
 
 export type PackMergeGateReason =
   | "facts_unavailable"
   | "pr_not_merged"
   | "base_not_main"
-  | "merge_sha_invalid"
+  | "head_sha_invalid"
   | "tag_unresolved"
-  | "tag_points_at_pr_head"
-  | "tag_not_merge_commit"
-  | "merge_not_on_main";
+  | "tag_not_pr_head"
+  | "pr_head_not_single_parent"
+  | "pr_head_not_on_main";
 
 /** 公開記録に残す証跡。成功と失敗の両方で返す。 */
 export interface PackMergeGateEvidence {
@@ -40,7 +43,7 @@ const OID_RE = /^[0-9a-f]{40}$/i;
 const oid = (value: string | undefined): string | null =>
   value !== undefined && OID_RE.test(value) ? value.toLowerCase() : null;
 
-/** L6 hosted-pack-release-acceptance「Pack PR の merge 照合」。I/O を持たない純関数。 */
+/** L6 hosted-pack-release-acceptance「Pack PR の merge 照合」。tag は承認済み C2 (PR head) を指す。I/O を持たない純関数。 */
 export function evaluatePackMergeGate(facts: PackMergeGateFacts): PackMergeGateDecision {
   const mergeSha = oid(facts.mergeSha);
   const headSha = oid(facts.headSha);
@@ -56,12 +59,12 @@ export function evaluatePackMergeGate(facts: PackMergeGateFacts): PackMergeGateD
   }
   if (facts.prState !== "MERGED") return deny("pr_not_merged");
   if (facts.baseRef !== "main") return deny("base_not_main");
-  if (mergeSha === null) return deny("merge_sha_invalid");
+  if (headSha === null) return deny("head_sha_invalid");
   if (tagTargetSha === null) return deny("tag_unresolved");
-  if (tagTargetSha !== mergeSha) {
-    return deny(tagTargetSha === headSha ? "tag_points_at_pr_head" : "tag_not_merge_commit");
-  }
-  if (facts.mergeOnMain !== true) return deny("merge_not_on_main");
+  if (tagTargetSha !== headSha) return deny("tag_not_pr_head");
+  if (facts.headParentCount !== 1) return deny("pr_head_not_single_parent");
+  // squash / rebase は head を書き換えるので C2 が main から到達できず、ここで拒否される。
+  if (facts.headOnMain !== true) return deny("pr_head_not_on_main");
   return { ok: true, evidence };
 }
 
@@ -117,20 +120,25 @@ export function checkPackMergeGate(
     ]);
     const mergeSha = str((view.mergeCommit as { oid?: unknown } | null | undefined)?.oid);
     const tagTargetSha = resolveTagTarget(runGh, repo, tag);
-    let mergeOnMain = false;
-    if (oid(mergeSha) !== null) {
-      const cmp = ghJson(runGh, ["api", `repos/${repo}/compare/main...${mergeSha}`]);
-      mergeOnMain = cmp.status === "identical" || cmp.status === "behind";
+    const headSha = str(view.headRefOid);
+    let headOnMain = false;
+    let headParentCount: number | undefined;
+    if (oid(headSha) !== null) {
+      const cmp = ghJson(runGh, ["api", `repos/${repo}/compare/main...${headSha}`]);
+      headOnMain = cmp.status === "identical" || cmp.status === "behind";
+      const commit = ghJson(runGh, ["api", `repos/${repo}/git/commits/${headSha}`]);
+      if (Array.isArray(commit.parents)) headParentCount = commit.parents.length;
     }
     return evaluatePackMergeGate({
       pr,
       tag,
       prState: str(view.state),
       baseRef: str(view.baseRefName),
-      headSha: str(view.headRefOid),
+      headSha,
       mergeSha,
       tagTargetSha,
-      mergeOnMain,
+      headParentCount,
+      headOnMain,
     });
   } catch {
     return {

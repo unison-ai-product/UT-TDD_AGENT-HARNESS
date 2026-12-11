@@ -17,8 +17,9 @@ const goodFacts = {
   baseRef: "main",
   headSha: HEAD,
   mergeSha: MERGE,
-  tagTargetSha: MERGE,
-  mergeOnMain: true,
+  tagTargetSha: HEAD,
+  headParentCount: 1,
+  headOnMain: true,
 };
 
 interface World {
@@ -28,6 +29,7 @@ interface World {
   tagObject?: { type: string; sha: string };
   annotatedTarget?: string;
   compare?: string;
+  parents?: number;
   failOn?: string;
 }
 
@@ -46,10 +48,15 @@ function fakeGh(w: World): typeof execFileSync {
       });
     }
     if (joined.includes("/git/ref/tags/")) {
-      return JSON.stringify({ object: w.tagObject ?? { type: "commit", sha: MERGE } });
+      return JSON.stringify({ object: w.tagObject ?? { type: "commit", sha: HEAD } });
     }
     if (joined.includes("/git/tags/")) {
-      return JSON.stringify({ object: { type: "commit", sha: w.annotatedTarget ?? MERGE } });
+      return JSON.stringify({ object: { type: "commit", sha: w.annotatedTarget ?? HEAD } });
+    }
+    if (joined.includes("/git/commits/")) {
+      return JSON.stringify({
+        parents: Array.from({ length: w.parents ?? 1 }, () => ({ sha: OTHER })),
+      });
     }
     if (joined.includes("/compare/")) return JSON.stringify({ status: w.compare ?? "behind" });
     throw new Error(`unexpected gh call ${joined}`);
@@ -61,7 +68,7 @@ describe("CANDIDATE-U-HPR-038 pack merge gate (pure)", () => {
   it("passes a merged PR whose tag points at the merge commit and records evidence", () => {
     expect(evaluatePackMergeGate(goodFacts)).toEqual({
       ok: true,
-      evidence: { pr: 45, tag: TAG, mergeSha: MERGE, headSha: HEAD, tagTargetSha: MERGE },
+      evidence: { pr: 45, tag: TAG, mergeSha: MERGE, headSha: HEAD, tagTargetSha: HEAD },
     });
   });
 
@@ -72,21 +79,34 @@ describe("CANDIDATE-U-HPR-038 pack merge gate (pure)", () => {
     }
   });
 
-  it("rejects a tag that points at the PR head instead of the merge result", () => {
-    const d = evaluatePackMergeGate({ ...goodFacts, tagTargetSha: HEAD });
-    expect(d).toMatchObject({ ok: false, reason: "tag_points_at_pr_head" });
-    expect(d.evidence.tagTargetSha).toBe(HEAD);
+  it("passes a tag at the PR head (C2) that differs from the merge commit", () => {
+    expect(evaluatePackMergeGate({ ...goodFacts, mergeSha: MERGE })).toMatchObject({ ok: true });
+  });
+
+  it("rejects a tag on another commit, including the merge commit", () => {
+    for (const tagTargetSha of [OTHER, MERGE]) {
+      const d = evaluatePackMergeGate({ ...goodFacts, tagTargetSha });
+      expect(d).toMatchObject({ ok: false, reason: "tag_not_pr_head" });
+    }
+  });
+
+  it("rejects a squash/rebase merge whose C2 is not on main", () => {
+    expect(evaluatePackMergeGate({ ...goodFacts, headOnMain: false })).toMatchObject({
+      ok: false,
+      reason: "pr_head_not_on_main",
+    });
   });
 
   it("rejects each missing or mismatching axis, one at a time", () => {
     const cases: Array<[Partial<typeof goodFacts>, string]> = [
       [{ baseRef: "develop" }, "base_not_main"],
-      [{ mergeSha: undefined }, "merge_sha_invalid"],
-      [{ mergeSha: "xyz" }, "merge_sha_invalid"],
+      [{ headSha: undefined }, "head_sha_invalid"],
+      [{ headSha: "xyz" }, "head_sha_invalid"],
       [{ tagTargetSha: undefined }, "tag_unresolved"],
-      [{ tagTargetSha: OTHER }, "tag_not_merge_commit"],
-      [{ mergeOnMain: false }, "merge_not_on_main"],
-      [{ mergeOnMain: undefined }, "merge_not_on_main"],
+      [{ headParentCount: 2 }, "pr_head_not_single_parent"],
+      [{ headParentCount: 0 }, "pr_head_not_single_parent"],
+      [{ headParentCount: undefined }, "pr_head_not_single_parent"],
+      [{ headOnMain: undefined }, "pr_head_not_on_main"],
       [{ prState: undefined }, "facts_unavailable"],
       [{ pr: 0 }, "facts_unavailable"],
     ];
@@ -99,7 +119,7 @@ describe("CANDIDATE-U-HPR-038 pack merge gate (pure)", () => {
   });
 
   it("reports the first failing reason in a fixed order when several fail", () => {
-    const d = evaluatePackMergeGate({ ...goodFacts, prState: "OPEN", tagTargetSha: HEAD });
+    const d = evaluatePackMergeGate({ ...goodFacts, prState: "OPEN", tagTargetSha: OTHER });
     expect(d).toMatchObject({ ok: false, reason: "pr_not_merged" });
   });
 });
@@ -113,31 +133,39 @@ describe("CANDIDATE-U-HPR-038 pack merge gate (gh adapter)", () => {
     expect(checkPackMergeGate(input, annotated)).toMatchObject({ ok: true });
   });
 
-  it("fails for an unmerged PR and for a tag at the PR head", () => {
+  it("fails for an unmerged PR and for a tag on another commit", () => {
     expect(checkPackMergeGate(input, fakeGh({ state: "OPEN", merge: null }))).toMatchObject({
       ok: false,
       reason: "pr_not_merged",
     });
     expect(
-      checkPackMergeGate(input, fakeGh({ tagObject: { type: "commit", sha: HEAD } })),
-    ).toMatchObject({ ok: false, reason: "tag_points_at_pr_head" });
+      checkPackMergeGate(input, fakeGh({ tagObject: { type: "commit", sha: MERGE } })),
+    ).toMatchObject({ ok: false, reason: "tag_not_pr_head" });
     expect(
       checkPackMergeGate(
         input,
-        fakeGh({ tagObject: { type: "tag", sha: TAG_OBJ }, annotatedTarget: HEAD }),
+        fakeGh({ tagObject: { type: "tag", sha: TAG_OBJ }, annotatedTarget: OTHER }),
       ),
-    ).toMatchObject({ ok: false, reason: "tag_points_at_pr_head" });
+    ).toMatchObject({ ok: false, reason: "tag_not_pr_head" });
   });
 
-  it("fails when the merge commit is not reachable from main", () => {
+  it("fails a squash-merged PR (C2 not on main) and a multi-parent head", () => {
     expect(checkPackMergeGate(input, fakeGh({ compare: "diverged" }))).toMatchObject({
       ok: false,
-      reason: "merge_not_on_main",
+      reason: "pr_head_not_on_main",
+    });
+    expect(checkPackMergeGate(input, fakeGh({ compare: "ahead" }))).toMatchObject({
+      ok: false,
+      reason: "pr_head_not_on_main",
+    });
+    expect(checkPackMergeGate(input, fakeGh({ parents: 2 }))).toMatchObject({
+      ok: false,
+      reason: "pr_head_not_single_parent",
     });
   });
 
   it("fails closed on every gh lookup failure and on invalid JSON", () => {
-    for (const failOn of ["pr view", "/git/ref/tags/", "/compare/"]) {
+    for (const failOn of ["pr view", "/git/ref/tags/", "/compare/", "/git/commits/"]) {
       expect(checkPackMergeGate(input, fakeGh({ failOn }))).toMatchObject({
         ok: false,
         reason: "facts_unavailable",
