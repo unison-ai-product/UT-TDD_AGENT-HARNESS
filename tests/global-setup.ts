@@ -1,8 +1,12 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { canonicalPath } from "../scripts/run-vitest-snapshot.ts";
 import {
   assertGitWorkspaceUnchanged,
   captureGitWorkspaceFingerprint,
 } from "./support/git-workspace-fingerprint.ts";
+import { SHARED_FIXTURE_ROOT_ENV } from "./support/shared-clean-pack.ts";
 
 export default function setup(): () => void {
   const repoRoot = process.cwd();
@@ -18,7 +22,12 @@ export default function setup(): () => void {
   if (!headRoot) throw new Error("Vitest detached HEAD read root is required");
   const before = captureGitWorkspaceFingerprint(fenceRoot, { volatileRuntimeIndex: true });
   const headBefore = captureGitWorkspaceFingerprint(headRoot);
+  // #2583 A: clean Pack / sealed generation を shard で 1 回だけ作るための共有 root。
+  // 中身は最初に必要とした worker が作る (lazy)。worker は spawn 時にこの env を継承する。
+  const sharedFixtureRoot = mkdtempSync(join(tmpdir(), "ut-tdd-shared-fixture-"));
+  process.env[SHARED_FIXTURE_ROOT_ENV] = sharedFixtureRoot;
   return () => {
+    rmSync(sharedFixtureRoot, { recursive: true, force: true, maxRetries: 5 });
     assertGitWorkspaceUnchanged(
       before,
       captureGitWorkspaceFingerprint(fenceRoot, { volatileRuntimeIndex: true }),
