@@ -16,12 +16,17 @@ interface RestructureMovePin {
 const PIN_API = designProtection as unknown as {
   RESTRUCTURE_MOVE_PIN: RestructureMovePin | null;
   allowedRestructurePins?: (l6Text: string) => RestructureMovePin[] | null;
+  parseLiteralRestructurePin?: (
+    source: string,
+  ) => { valid: true; pin: RestructureMovePin | null } | null;
 };
 const L6_PATH = "docs/design/harness/L6-function-design/design-protection-restructure-move.md";
+const RP_PATH = "docs/design/harness/L4-basic-design/repository-placement.md";
+const PIN_SOURCE_PATH = "src/github/design-protection.ts";
 const TABLE_HEADER =
   "| moveTablePath | moveTableSha256 | handEditsPath | handEditsSha256 | codemodEntryPath | resolutionsSha256 | 用途 |";
 const TABLE_SEPARATOR = "|---|---|---|---|---|---|---|";
-const EMPTY_TABLE_MARKER = "許可した pin の一覧 (0 行):";
+const PIN_TABLE_MARKER = /^許可した pin の一覧 \(\d+ 行\):$/;
 
 const PIN_ONE: RestructureMovePin = {
   moveTablePath: "docs/governance/candidates/v4-roadmap/migration/issue2344-red-moves.json",
@@ -45,12 +50,49 @@ function pinRow(pin: RestructureMovePin, purpose: string): string {
 }
 
 function l6Snapshot(): string {
-  return readFileSync(join(headSnapshotRoot(), L6_PATH), "utf8");
+  return headSnapshotFile(L6_PATH);
 }
 
-function replaceEmptyTable(text: string, rows: string[]): string {
+function headSnapshotFile(path: string): string {
+  return readFileSync(join(headSnapshotRoot(), path), "utf8");
+}
+
+function literalSource(pin: RestructureMovePin | null): string {
+  return `export const RESTRUCTURE_MOVE_PIN = ${JSON.stringify(pin)};\n`;
+}
+
+function rpRows(text: string): string[] {
   const lines = text.split(/\r?\n/);
-  const markerIndex = lines.findIndex((line) => line.includes(EMPTY_TABLE_MARKER));
+  const marker = lines.findIndex((line) => line.trim() === "**凍結した表の一覧**");
+  if (marker < 0) return [];
+  const header = lines.findIndex(
+    (line, index) => index > marker && line.includes("版 (表の file)"),
+  );
+  if (header < 0) return [];
+  const rows: string[] = [];
+  for (let index = header + 2; lines[index]?.trim().startsWith("|"); index += 1) {
+    rows.push(lines[index]?.trim() ?? "");
+  }
+  return rows;
+}
+
+function rpFixture(rows: string[]): string {
+  return [
+    "**凍結した表の一覧**",
+    "",
+    "| 版 (表の file) | digest (git blob の sha256) | `base_commit` | 用途 | 凍結 |",
+    "|---|---|---|---|---|",
+    ...rows,
+  ].join("\n");
+}
+
+function rpRow(pin: RestructureMovePin, baseCommit = "1".repeat(40)): string {
+  return `| \`${pin.moveTablePath}\` | \`${pin.moveTableSha256}\` | \`${baseCommit}\` | fixture | fixture |`;
+}
+
+function replaceAllowedTable(text: string, rows: string[]): string {
+  const lines = text.split(/\r?\n/);
+  const markerIndex = lines.findIndex((line) => PIN_TABLE_MARKER.test(line.trim()));
   expect(
     markerIndex,
     "actual L6 empty-list marker exists in detached HEAD snapshot",
@@ -64,8 +106,10 @@ function replaceEmptyTable(text: string, rows: string[]): string {
   expect(lines[headerIndex + 1]?.trim(), "actual L6 table separator follows the header").toBe(
     TABLE_SEPARATOR,
   );
-  lines.splice(headerIndex + 2, 0, ...rows);
-  lines[markerIndex] = lines[markerIndex].replace("(0 行)", `(${rows.length} 行)`);
+  let endIndex = headerIndex + 2;
+  while (lines[endIndex]?.trim().startsWith("|")) endIndex += 1;
+  lines.splice(headerIndex + 2, endIndex - headerIndex - 2, ...rows);
+  lines[markerIndex] = lines[markerIndex]?.replace(/\(\d+ 行\)/, `(${rows.length} 行)`) ?? "";
   return lines.join("\n");
 }
 
@@ -76,15 +120,29 @@ function parsedPins(text: string): RestructureMovePin[] | null {
   return PIN_API.allowedRestructurePins(text);
 }
 
+function parsedLiteral(source: string): { valid: true; pin: RestructureMovePin | null } | null {
+  if (typeof PIN_API.parseLiteralRestructurePin !== "function") {
+    throw new Error("Green contract missing: parseLiteralRestructurePin(source)");
+  }
+  return PIN_API.parseLiteralRestructurePin(source);
+}
+
 describe("issue #2344 L6 static pin table and pure parser", () => {
-  it.fails("CANDIDATE-U-DPROT-041: actual L6 snapshot has zero rows and null production pin", () => {
+  it("CANDIDATE-U-DPROT-041: actual pin source and L6 table agree", { fails: true }, () => {
     const actualL6 = l6Snapshot();
-    expect(PIN_API.RESTRUCTURE_MOVE_PIN).toBeNull();
-    expect(parsedPins(actualL6)).toEqual([]);
+    const actualSource = headSnapshotFile(PIN_SOURCE_PATH);
+    const literal = parsedLiteral(actualSource);
+    const allowedPins = parsedPins(actualL6);
+    expect(literal).not.toBeNull();
+    expect(literal?.valid).toBe(true);
+    expect(allowedPins).not.toBeNull();
+    expect(allowedPins?.length).toBeLessThanOrEqual(1);
+    expect(literal?.pin).toEqual(PIN_API.RESTRUCTURE_MOVE_PIN);
+    if (literal?.pin) expect(allowedPins).toEqual([literal.pin]);
   });
 
-  it.fails("CANDIDATE-U-DPROT-041(a): two allowed rows fail closed", () => {
-    const twoRows = replaceEmptyTable(l6Snapshot(), [
+  it("CANDIDATE-U-DPROT-041(a): two allowed rows fail closed", { fails: true }, () => {
+    const twoRows = replaceAllowedTable(l6Snapshot(), [
       pinRow(PIN_ONE, "fixture one"),
       pinRow(PIN_TWO, "fixture two"),
     ]);
@@ -94,7 +152,7 @@ describe("issue #2344 L6 static pin table and pure parser", () => {
     ).toBeNull();
   });
 
-  it.fails("CANDIDATE-U-DPROT-041(b): changed table heading fails closed", () => {
+  it("CANDIDATE-U-DPROT-041(b): changed table heading fails closed", { fails: true }, () => {
     const changedHeading = l6Snapshot().replace(
       TABLE_HEADER,
       TABLE_HEADER.replace("moveTableSha256", "moveTableHash"),
@@ -106,8 +164,10 @@ describe("issue #2344 L6 static pin table and pure parser", () => {
     ).toBeNull();
   });
 
-  it.fails("CANDIDATE-U-DPROT-041(c): one-field pin mismatch reports the differing field", () => {
-    const oneRowL6 = replaceEmptyTable(l6Snapshot(), [pinRow(PIN_ONE, "fixture one")]);
+  it("CANDIDATE-U-DPROT-041(c): one-field pin mismatch reports the differing field", {
+    fails: true,
+  }, () => {
+    const oneRowL6 = replaceAllowedTable(l6Snapshot(), [pinRow(PIN_ONE, "fixture one")]);
     const mismatchedPin = { ...PIN_ONE, handEditsSha256: "9".repeat(64) };
     const differingFields = (Object.keys(PIN_ONE) as (keyof RestructureMovePin)[]).filter(
       (field) => PIN_ONE[field] !== mismatchedPin[field],
@@ -123,5 +183,54 @@ describe("issue #2344 L6 static pin table and pure parser", () => {
     expect(fieldsAgainstDocument, "diagnosis must identify the constant/document mismatch").toEqual(
       ["handEditsSha256"],
     );
+  });
+
+  it.fails("CANDIDATE-U-DPROT-058(e): pin parser ignores comments and strings without executing source", () => {
+    const source = [
+      '// RESTRUCTURE_MOVE_PIN = { "moveTableSha256": "decoy" };',
+      'const decoy = "RESTRUCTURE_MOVE_PIN";',
+      'throw new Error("pin source must be parsed as data, not executed");',
+      `export const RESTRUCTURE_MOVE_PIN = ${JSON.stringify(PIN_ONE)};`,
+    ].join("\n");
+    expect(parsedLiteral(source)).toEqual({ valid: true, pin: PIN_ONE });
+  });
+
+  it.fails("CANDIDATE-U-DPROT-066: actual parser follows the allowed pin lifecycle", () => {
+    const rp = headSnapshotFile(RP_PATH);
+    expect(rpRows(rp).length).toBeGreaterThan(0);
+    const pin = PIN_ONE;
+    const cases = [
+      { state: "a", rows: [] as string[], literal: null, current: [] as string[] },
+      { state: "b", rows: [], literal: null, current: [rpRow(pin)] },
+      { state: "c", rows: [pinRow(pin, "fixture")], literal: null, current: [rpRow(pin)] },
+      {
+        state: "d",
+        rows: [pinRow(pin, "fixture")],
+        literal: pin,
+        current: [rpRow(pin), rpRow({ ...pin, moveTablePath: "old/moves.json" }, "2".repeat(40))],
+      },
+    ];
+    for (const state of cases) {
+      const l6 = replaceAllowedTable(l6Snapshot(), state.rows);
+      expect(parsedPins(l6), `${state.state}: pin row count`).toEqual(
+        state.rows.length === 0 ? [] : [pin],
+      );
+      expect(
+        parsedLiteral(literalSource(state.literal))?.pin,
+        `${state.state}: literal pin`,
+      ).toEqual(state.literal);
+      const rpMatches = rpRows(rpFixture(state.current));
+      expect(rpMatches).toEqual(state.current);
+      expect(state.current.filter((row) => row.includes(pin.moveTablePath))).toHaveLength(
+        state.state === "a" ? 0 : 1,
+      );
+    }
+
+    const pinRowAfter = replaceAllowedTable(l6Snapshot(), [pinRow(pin, "fixture")]);
+    const mismatch = { ...pin, handEditsSha256: "9".repeat(64) };
+    expect(parsedPins(pinRowAfter)).toEqual([pin]);
+    expect(parsedLiteral(literalSource(mismatch))?.pin).not.toEqual(parsedPins(pinRowAfter)?.[0]);
+    expect(parsedPins(replaceAllowedTable(l6Snapshot(), []))).toEqual([]);
+    expect(parsedLiteral(literalSource(pin))?.pin).toEqual(pin);
   });
 });

@@ -10,6 +10,7 @@ import {
   type ReviewAttestationRequest,
   resolveReviewAuthorFamily,
 } from "../feedback/review-attestation.ts";
+import { findSplitReviewRequest } from "../feedback/review-request-split.ts";
 import { reviewOutputContract } from "../feedback/review-verdict-contract.ts";
 import {
   beginReviewAttempt,
@@ -503,11 +504,11 @@ function runtimeCommand(
           return;
         }
         if (reviewRequest) {
-          const issued = issueReviewRequest({
-            repoRoot,
-            request: reviewRequest,
-            strict: true,
-          });
+          // UTV4-AC-010 (#421): 非終端の別 memoryId の request があれば mint / provider 起動の前に拒否する。
+          const split = findSplitReviewRequest({ repoRoot, request: reviewRequest });
+          const issued = split.ok
+            ? issueReviewRequest({ repoRoot, request: reviewRequest, strict: true })
+            : split;
           if (!issued.ok) {
             process.stderr.write(`${issued.reason}\n`);
             process.exitCode = 1;
