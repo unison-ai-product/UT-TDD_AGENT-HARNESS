@@ -32,12 +32,12 @@ function sleepSync(ms: number): void {
 }
 
 function claim(dir: string): "owner" | "ready" | "wait" {
-  if (existsSync(join(dir, ".ready"))) return "ready";
+  if (existsSync(`${dir}.ready`)) return "ready";
   try {
     mkdirSync(`${dir}.lock`);
     return "owner";
   } catch {
-    return existsSync(join(dir, ".ready")) ? "ready" : "wait";
+    return existsSync(`${dir}.ready`) ? "ready" : "wait";
   }
 }
 
@@ -56,7 +56,7 @@ export function ensureSharedFixture(name: string, build: (dir: string) => void):
       try {
         mkdirSync(dir, { recursive: true });
         build(dir);
-        writeFileSync(join(dir, ".ready"), "ok\n");
+        writeFileSync(`${dir}.ready`, "ok\n");
       } catch (error) {
         writeFileSync(`${dir}.failed`, String(error));
         throw error;
@@ -82,7 +82,7 @@ export async function ensureSharedFixtureAsync(
       try {
         mkdirSync(dir, { recursive: true });
         await build(dir);
-        writeFileSync(join(dir, ".ready"), "ok\n");
+        writeFileSync(`${dir}.ready`, "ok\n");
       } catch (error) {
         writeFileSync(`${dir}.failed`, String(error));
         throw error;
