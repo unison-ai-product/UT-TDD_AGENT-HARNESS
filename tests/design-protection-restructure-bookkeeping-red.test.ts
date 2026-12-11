@@ -23,10 +23,13 @@ const RESTRUCTURE_GATE_MODULE_PATHS = [
 function commitBaseMutation(
   fixture: ReturnType<typeof makeMoveFixture>,
   mutation: () => void,
+  mutationAlreadyStaged = false,
 ): { base: string; head: string } {
   git(fixture.root, "checkout", "-B", "mutated-base", fixture.base);
   mutation();
-  const base = commit(fixture.root, "mutate trusted base input");
+  const base = mutationAlreadyStaged
+    ? git(fixture.root, "commit", "--quiet", "-m", "mutate trusted base input").trim()
+    : commit(fixture.root, "mutate trusted base input");
   fixture.report = { ...fixture.report, codemod_commit: base };
   git(fixture.root, "checkout", "-B", "mutated-head", base);
   git(fixture.root, "merge", "--quiet", "--no-ff", fixture.pr, "-m", "mutated H");
@@ -63,20 +66,24 @@ describe("issue #2344 bookkeeping overlay Red oracles", () => {
     const requests: unknown[] = [];
     try {
       const target = variant === "added" ? BOOKKEEPING_PATHS[1] : BOOKKEEPING_PATHS[2];
-      const { base, head } = commitBaseMutation(fixture, () => {
-        if (variant === "deleted") git(fixture.root, "rm", "--", target);
-        else if (variant === "renamed") git(fixture.root, "mv", target, `${target}.moved`);
-        else if (variant === "mode") {
-          git(fixture.root, "config", "core.filemode", "true");
-          git(fixture.root, "update-index", "--chmod=+x", "--", target);
-        } else if (variant === "added") {
-          writeRepoFile(
-            fixture.root,
-            target,
-            `${git(fixture.root, "show", `${fixture.base}:${target}`)}\nnew base version\n`,
-          );
-        }
-      });
+      const { base, head } = commitBaseMutation(
+        fixture,
+        () => {
+          if (variant === "deleted") git(fixture.root, "rm", "--", target);
+          else if (variant === "renamed") git(fixture.root, "mv", target, `${target}.moved`);
+          else if (variant === "mode") {
+            git(fixture.root, "config", "core.filemode", "true");
+            git(fixture.root, "update-index", "--chmod=+x", "--", target);
+          } else if (variant === "added") {
+            writeRepoFile(
+              fixture.root,
+              target,
+              `${git(fixture.root, "show", `${fixture.base}:${target}`)}\nnew base version\n`,
+            );
+          }
+        },
+        variant === "mode",
+      );
 
       const result = await evaluateMoveFixture(fixture, head, requests, { baseRef: base });
       expect(result.ok).toBe(false);

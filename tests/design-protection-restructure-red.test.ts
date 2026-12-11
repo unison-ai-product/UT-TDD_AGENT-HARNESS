@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { createSystemCodemodPort } from "../src/github/design-protection-restructure-codemod.ts";
 import { SystemGitCommandPort } from "../src/github/git-diff.ts";
@@ -15,6 +16,37 @@ import { makeMoveFixture } from "./support/design-protection-restructure-move-fi
 import { makeAdvancedBaseScenario } from "./support/design-protection-restructure-scenarios.ts";
 import { gitTextRaw as git } from "./support/git.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
+
+function commitWithPathBlob(
+  git: SystemGitCommandPort,
+  parent: string,
+  path: string,
+  content: string,
+): string {
+  const indexRoot = mkdtempSync(join(tmpdir(), "ut-tdd-dprot-head-index-"));
+  const env = { ...process.env, GIT_INDEX_FILE: join(indexRoot, "index") };
+  try {
+    git.run(["read-tree", parent], { env });
+    const blob = Buffer.from(
+      git.run(["hash-object", "-w", "--stdin"], { env, input: Buffer.from(content, "utf8") }),
+    )
+      .toString("ascii")
+      .trim();
+    git.run(["update-index", "--add", "--cacheinfo", "100644", blob, path], { env });
+    const tree = Buffer.from(git.run(["write-tree"], { env }))
+      .toString("ascii")
+      .trim();
+    return Buffer.from(
+      git.run(["commit-tree", tree, "-p", parent, "-m", "independent head content mismatch"], {
+        env,
+      }),
+    )
+      .toString("ascii")
+      .trim();
+  } finally {
+    rmSync(indexRoot, { recursive: true, force: true });
+  }
+}
 
 describe("issue #2344 U-DPROT-033 U-DPROT-046 restructure move Red oracles", () => {
   it("U-DPROT-033(a): pin=null は通常の拒否を保って移動評価へ進まない", async () => {
@@ -316,9 +348,18 @@ describe("issue #2344 bookkeeping overlay Red oracles", () => {
     try {
       const result = await evaluateMoveFixture(fixture, head, requests, { baseRef: base });
       expect(result.ok).toBe(false);
-      expect(result.restructure?.reasons).toEqual([
-        expect.objectContaining({ code: "restructure-base-advanced", path }),
+      const reasons = result.restructure?.reasons ?? [];
+      expect(reasons.filter((reason) => reason.code === "restructure-base-advanced")).toEqual([
+        { code: "restructure-base-advanced", path },
       ]);
+      expect(reasons).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            code: "restructure-hand-edit-unused",
+            path: "tests/t.test.ts",
+          }),
+        ]),
+      );
       expect(result.restructure?.reasons).not.toEqual(
         expect.arrayContaining(
           BOOKKEEPING_PATHS.map((bookkeepingPath) =>
@@ -330,4 +371,40 @@ describe("issue #2344 bookkeeping overlay Red oracles", () => {
       removeTestTree(fixture.root);
     }
   });
+
+  it("CANDIDATE-U-DPROT-055: base advance and distinct content mismatch are both reported", async () => {
+    const scenario = makeAdvancedBaseScenario("protected");
+    const { fixture, base, head } = scenario;
+    try {
+      const changedHead = commitWithPathBlob(
+        new SystemGitCommandPort(fixture.root),
+        head,
+        "src/b.ts",
+        "unexpected head-only content\n",
+      );
+      const requests: unknown[] = [];
+      const result = await evaluateMoveFixture(fixture, changedHead, requests, { baseRef: base });
+      const reasons = result.restructure?.reasons ?? [];
+      expect(result.ok).toBe(false);
+      expect(reasons.filter((reason) => reason.code === "restructure-base-advanced")).toEqual([
+        { code: "restructure-base-advanced", path: "docs/design/harness/x.md" },
+      ]);
+      expect(reasons).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ code: "restructure-outside-mismatch", path: "src/b.ts" }),
+        ]),
+      );
+      expect(reasons).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            code: "restructure-hand-edit-unused",
+            path: "tests/t.test.ts",
+          }),
+        ]),
+      );
+      expect(requests).toHaveLength(1);
+    } finally {
+      removeTestTree(fixture.root);
+    }
+  }, 120_000);
 });

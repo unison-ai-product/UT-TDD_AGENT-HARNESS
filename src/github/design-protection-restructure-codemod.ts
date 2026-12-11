@@ -1,11 +1,10 @@
 import { Buffer } from "node:buffer";
-import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { movesBaseCommit, readBlob, readTree } from "./design-protection-restructure-inputs.ts";
 import type { RestructureCodemodPort } from "./design-protection-restructure-move.ts";
-import { decodeUtf8, type GitCommandPort } from "./git-diff.ts";
+import { decodeUtf8, type GitCommandPort, SystemGitCommandPort } from "./git-diff.ts";
 
 export function createSystemCodemodPort(git: GitCommandPort): RestructureCodemodPort {
   const repoRoot = decodeUtf8(git.run(["rev-parse", "--show-toplevel"])).trim();
@@ -99,12 +98,7 @@ function initializeTempRepo({
   commit: string;
   env: NodeJS.ProcessEnv;
 }): void {
-  execFileSync("git", ["init", "--quiet", repo], {
-    stdio: "ignore",
-    windowsHide: true,
-    timeout: 30_000,
-    env,
-  });
+  new SystemGitCommandPort(repoRoot).run(["init", "--quiet", repo], { env, timeout: 30_000 });
   runTempGit({
     repo,
     args: ["fetch", "--quiet", "--no-tags", repoRoot, commit],
@@ -230,13 +224,9 @@ function invokeInternalEntry({
   });
   let stdout: Buffer;
   try {
-    stdout = execFileSync(process.execPath, runner, {
+    stdout = new SystemGitCommandPort(repo).runNode(runner, {
       cwd: repo,
       env: codemodEnv,
-      encoding: "buffer",
-      stdio: ["ignore", "pipe", "pipe"],
-      windowsHide: true,
-      maxBuffer: 64 * 1024 * 1024,
       timeout: 180_000,
     });
   } catch (error) {
@@ -374,19 +364,12 @@ function cleanGitEnvironment(overrides: Record<string, string>): NodeJS.ProcessE
 }
 
 function runTempGit({ repo, args, env, timeout, input }: TempGitCommand): Buffer {
-  return execFileSync("git", ["-C", repo, ...args], {
-    encoding: "buffer",
-    ...(input === undefined
-      ? { stdio: ["ignore", "pipe", "pipe"] as const }
-      : { input, stdio: ["pipe", "pipe", "pipe"] as const }),
-    windowsHide: true,
-    timeout,
-    env,
-  });
+  return Buffer.from(new SystemGitCommandPort(repo).run(args, { env, timeout, input }));
 }
 
 function tempGitPort(repo: string, env: NodeJS.ProcessEnv): GitCommandPort {
-  return { run: (args) => runTempGit({ repo, args, env, timeout: 30_000 }) };
+  const port = new SystemGitCommandPort(repo);
+  return { run: (args) => port.run(args, { env, timeout: 30_000 }) };
 }
 
 function failureReasons(reportFile: string, error: unknown): string[] {

@@ -1,7 +1,7 @@
-import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
+import { SystemGitCommandPort } from "../github/git-diff.ts";
 import type { GitTreeEntry } from "./reference-commit.ts";
 import { mapMovedPath, type RewriteMove } from "./reference-rewrite.ts";
 
@@ -24,13 +24,7 @@ function runGit(
   args: readonly string[],
   options: { cwd: string; env?: NodeJS.ProcessEnv },
 ): Buffer {
-  return execFileSync("git", [...args], {
-    cwd: options.cwd,
-    env: options.env,
-    encoding: "buffer",
-    stdio: ["ignore", "pipe", "pipe"],
-    windowsHide: true,
-  });
+  return Buffer.from(new SystemGitCommandPort(options.cwd).run(args, { env: options.env }));
 }
 
 function attributeValues(input: {

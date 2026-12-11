@@ -327,7 +327,7 @@ describe("issue #2344 restructure move fixture Red candidates", () => {
     ["042(d)", "moveTablePath", "restructure-table-missing"],
     ["042(e)", "handEditsPath", "restructure-hand-edits-missing"],
   ])("U-DPROT-%s: missing pinned input blocks before codemod", assertMissingPinnedInput);
-  it.fails.each([["042(f)", "base_commit", "restructure-input-missing"]])(
+  it.each([["042(f)", "base_commit", "restructure-input-missing"]])(
     "U-DPROT-%s: missing pinned input blocks before codemod",
     assertMissingPinnedInput,
   );

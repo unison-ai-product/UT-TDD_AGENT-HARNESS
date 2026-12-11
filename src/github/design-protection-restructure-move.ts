@@ -276,10 +276,7 @@ function compareRestructureTrees(
       !sameEntry(prepared.t0.get(path), prepared.tb.get(path))
     )
       baseAdvanced.add(path);
-  if (baseAdvanced.size > 0)
-    return [...baseAdvanced]
-      .map((path) => ({ code: "restructure-base-advanced", path }))
-      .sort(reasonCompare);
+  for (const path of baseAdvanced) add("restructure-base-advanced", path);
   for (const path of region.head)
     if (!sameEntry(prepared.th.get(path), generated.te.get(path)))
       add("restructure-protected-mismatch", path);
