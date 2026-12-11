@@ -40,9 +40,10 @@ issue: 947
 |---|---|---|
 | `design_topic` | `docs/design/**` の L6 / L7 topic 文書 (`L6-function-design/*.md`、`docs/test-design/**` の L7 文書) が status A で現れる | 同じ集合が status D で消える |
 | `doctor_check` | `src/doctor/` の check 登録に現れる check 名が、差分後にあって前に無い | 前にあって後に無い |
-| `cli_command` | `src/cli/` の command 登録 (`.command("<name>")`) が、差分後にあって前に無い | 前にあって後に無い |
+| `cli_command` | `src/cli/` 配下と `src/cli.ts` の command 登録 (`.command("<name>")`) が、差分後にあって前に無い | 前にあって後に無い |
 
 - **移設は撤去に数えない。** (a) status R (rename) は追加にも撤去にも数えない。(b) 同じ窓の中で、同じ名前の check / command が別の path に現れた場合は、撤去と追加の双方から外し `moved` として別に数える。S7 の共用 evidence の移設のように、純減に含めない扱いを機械で再現するための規則である。
+- `cli_command` の抽出対象は `src/cli/**` と `src/cli.ts` の両方である (command は `src/cli.ts` にも直接登録される)。どちらか一方だけを見ると撤去を取りこぼす。
 - 抽出は文字列の規則 (正規表現) で行い、AST は使わない。抽出が 0 件を返したファイルは `extract_empty` として report に挙げ、撤去数へ入れない。
 - 凍結条件 (#947 指標 1) の判定は `meets_freeze_condition = removed_total >= added_total` である。**単位を足し合わせた総数での比較**であり、種別ごとの一致は求めない。窓の追加が 0 件のときは常に真である。
 - 責務単位での照合 (PLAN 退役 S1〜S8 の対照表のように、同じ用途を置き換えたかどうか) は意味の判定を含むので、機械では出さない。本指標は代理値であり、凍結の判定資料の 1 つとして使う (§9)。
@@ -59,7 +60,7 @@ merged PR ごとに次を数える。
 | `flag_receipts` | `.ut-tdd/review/receipts/*.json` のうち `pr` が一致し `verdict == "FLAG"` のもの。`reviewRevision` の重複は 1 件に数える |
 | `rechain` | PR の timeline (GraphQL `timelineItems`) の `HeadRefForcePushedEvent` と `BaseRefChangedEvent` の合計と、PR の commit のうち親が 2 つで message が `Merge branch 'main'` / `Merge remote-tracking branch` に当たる commit の数 |
 
-- **欠測は 0 ではない。** run の取得、timeline の取得、receipt の読み取りが失敗した項目は `null` にして `missing[]` に理由 (`fetch_failed` / `receipt_absent`) を足す。集計は欠測の PR を除いて出し、除いた件数を必ず併記する。基準値が取得失敗を 0 件に丸めた不具合の是正である。
+- **欠測は 0 ではない。** run の取得、timeline の取得、receipt の読み取りが失敗した項目は `null` にして、その **指標** の `missing[<指標>]` に理由 (`fetch_failed` / `receipt_absent`) を足す。`missing` は指標ごとに持つ (指標 = `ci_runs` / `failed_runs` / `distinct_heads` / `flag_receipts` / `rechain` / `pr_open_to_merge_h` / `issue_to_merge_h`)。run の取得が失敗した PR は `ci_runs` / `failed_runs` / `distinct_heads` の 3 指標で欠測になる。集計は欠測の PR を除いて出し、除いた件数を指標ごとに必ず併記する。基準値が取得失敗を 0 件に丸めた不具合の是正である。
 - `flag_receipts` は **下限値**である。GUI レーンのレビューはローカルに receipt を残さない。receipt が 0 件の PR は `receipt_absent` として、FLAG 0 とは区別して数える。
 - 集計は項目ごとに中央値・p75・p90・最大・総和を出す (§2.4)。
 
@@ -71,6 +72,7 @@ merged PR ごとに次を数える。
 | `issue_to_merge_h` | 紐付いた Issue の `createdAt` から PR の `mergedAt` まで (時間) |
 
 - **Issue の紐付けは、先頭の `#N` ではなく GitHub の `closingIssuesReferences` を優先する。** 空のときだけ、PR 本文の `Closes|Fixes|Resolves|Refs #N` の最初の 1 件を使う。どちらも無ければ `issue_unresolved` として `issue_to_merge_h` を `null` にし、件数を併記する。自 PR 番号と、PR である番号 (`/issues/N` が `pull_request` を持つもの) は紐付け先にしない。
+- **`closingIssuesReferences` が複数あるときの選択規則 (決定的)。** 自 PR 番号と PR である番号を除いた候補から、`createdAt` が最も早い Issue を採る。`createdAt` が同じなら番号が小さい方を採る。入力の並び順に依存しない。除外後に候補が空なら本文の規則へ進む。
 - 各指標は **docs のみの PR (差分の全 path が `docs/` 配下)** とそれ以外に分けて出す (`kind: docs | non_docs`)。全体も併記する。
 - 負値や `mergedAt < createdAt` は `invalid_time` として除外し、件数を併記する。
 
@@ -107,7 +109,7 @@ type MetricsReport = {
              meets_freeze_condition: boolean; extract_empty: string[] };
   rework: Aggregate<ReworkItems>;       // 項目ごとの n / median / p75 / p90 / max / sum
   lead_time: Aggregate<LeadItems>;       // kind: all | docs | non_docs ごと
-  missing: { reason: string; count: number }[];
+  missing: Record<MetricKey, { reason: string; count: number }[]>;  // 指標ごと (MetricKey = §2.2 / §2.3 の指標名)
   perPr: PerPrRow[];
 };
 ```
@@ -116,7 +118,7 @@ DbC:
 
 - **前提**: `since <= until`。snapshot の PR は窓内。違反は `invalid_window` で拒否し、部分的な値を返さない。
 - **決定性**: 同じ snapshot と options からは、bit 単位で同じ JSON を返す (キー順固定、現在時刻を読まない)。
-- **欠測の保存**: 欠測を 0 に変換しない。`missing` の件数 + 集計の `n` = 窓内の PR 数、が常に成り立つ。
+- **欠測の保存**: 欠測を 0 に変換しない。**指標ごとに** `n(指標) + Σ missing[指標].count = 窓内の PR 数 (prCount)` が成り立つ。1 つの PR は 1 つの指標につき、集計に入るか、ちょうど 1 つの理由で欠測になるかのどちらかである (`invalid_time` と `issue_unresolved` も `lead_time` 系指標の欠測理由として数える)。指標をまたいだ合算ではこの式は成り立たない。
 - **純粋性**: `computeMigrationMetrics` はファイルシステム・ネットワーク・環境変数に触れない。
 
 ## §5 CLI と出力
