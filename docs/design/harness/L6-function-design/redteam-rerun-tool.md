@@ -12,7 +12,7 @@ created: 2026-12-11
 issue: 2564
 ---
 
-> **L6 contract marker**: `planRedTeamRerun(input)`、`rerunAttackerFamily(input)`、`buildRerunRecord(input)`、`rerunProvenanceFindings(input)`、`runRedTeamRerunForReview(input)` は unit-test-granularity contract である (未実装の目標契約。関数名は実装で変えてよいが、責務の分割は保つ)。判定と record の組み立ては純粋関数として `src/redteam/rerun.ts` に置き、git・Vitest の起動・file の書き込みは `src/redteam/rerun-runner.ts` に閉じ込める。CLI は `src/cli/redteam.ts`。oracle は `docs/test-design/harness/L7-redteam-rerun-tool-test-design.md` の `CANDIDATE-U-REDTERUN-001`〜`014` が固定する。
+> **L6 contract marker**: `planRedTeamRerun(input)`、`rerunAttackerFamily(input)`、`buildRerunRecord(input)`、`rerunProvenanceFindings(input)`、`runRedTeamRerunForReview(input)` は unit-test-granularity contract である (未実装の目標契約。関数名は実装で変えてよいが、責務の分割は保つ)。判定と record の組み立ては純粋関数として `src/redteam/rerun.ts` に置き、git・Vitest の起動・file の書き込みは `src/redteam/rerun-runner.ts` に閉じ込める。CLI は `src/cli/redteam.ts`。oracle は `docs/test-design/harness/L7-redteam-rerun-tool-test-design.md` の `CANDIDATE-U-REDTERUN-001`〜`017` が固定する。
 
 # redteam の再実行と記録の道具 — 関数設計 (issue #2564、親 #2482)
 
@@ -41,7 +41,7 @@ issue: 2564
 | 著者の書き込み禁止 | 実行前に `attackRecordAdmissionDenial` を呼び、著者 family と同じなら何も実行せず何も書かない (`same_family_attacker_denied`) | AC-093。review の族分離と同じ向き |
 | 実行の対象 | 記録の `targetRevision` R は、実行時の PR の head (40 桁)。実行時に作業 tree が R と一致し、未コミットの変更が無いことを確かめる | 機構書 §11 の「解決できる commit R」 |
 | 記録の commit | 記録 (と receipt) だけを足す commit H1 を作る。H1 と R の差は `.ut-tdd/audit/redteam/` の下だけでなければならない。review の request の `exactHead` は H1 | 機構書 §11 (面を変えたら再実行にならない)。exact HEAD の review と両立させる (§7) |
-| 実行の裏付け | 記録に `provenance` を足し、receipt (実行の観測) の digest を結ぶ。gate は receipt と記録・git の実体を照合する (§5、§8) | 手で改変した記録の拒否 |
+| 実行の裏付け | 記録に `provenance` を足し、receipt (実行の観測) の digest を結ぶ。ただし digest と receipt の自己記述は信頼の根拠にしない。信頼の根拠は、(a) 非著者 provider の review attempt が custody に残す事象、(b) CI が exact head で独立に実行した結果、の 2 つで、gate は両者と記録・git の実体を照合する (§5、§8) | 手作成・再計算した記録の拒否 (偽造例は §8 の末尾) |
 | 既存の記録 | base にすでにある記録は、`provenance` が無くても受理する (遡って拒否しない)。新規に足す記録は `provenance` を必須にする | 既存の PR を巻き戻さない。gate を弱めない |
 | 時間切れ | 共有 lock の待機が時間切れになったときは「未実行」とし、記録も receipt も書かない (§9) | 実行していない結果を残さない |
 | fail-close | 判定は不正な入力でも例外を投げず、理由つきの拒否を返す。git・Vitest の失敗は記録を書かない失敗として返す | 機構書 §2 と同じ |
@@ -85,7 +85,7 @@ issue: 2564
 - `attackerFamily`、`authorFamily`、`runnerProvider` と `runnerModel` (実行した reviewer の provider・model)。
 - `testBlobDigest`: R 時点の `tests/redteam-scenarios.test.ts` の git blob の SHA。`defenseBlobDigest`: R 時点のシナリオの `defenseRef` の blob の SHA。
 - `testCounts`: `{ total, passed, failed }`、`exitCode`、`reporterDigest` (JSON reporter の出力の sha256)。
-- `reviewRequestMemoryId` と `reviewPr`: 続く review の request の識別 (§7)。
+- `reviewPr`: PR 番号。receipt は自己の実行者を証明しない。実行者の裏付けは §8 の custody 事象と CI 結果が担う (receipt に書いた `runnerProvider` などは、それらと食い違わないことを見る対象であり、証明ではない)。
 
 `receiptDigest` は、receipt を `canonicalJson` (`review-verdict-custody.ts`) で直列化した bytes の sha256 である。receipt の file 名と digest は記録の `provenance` と一致しなければならない。
 
@@ -105,7 +105,7 @@ issue: 2564
 2. `planRedTeamRerun` で `toRun` を求める。空なら以降の追加手順を行わず、従来の review にそのまま進む。
 3. `toRun` を実行し、記録・receipt を書き、記録だけの commit H1 を作る。commit は監査 dir の file だけを path 明示で stage する (`git add -A` を使わない)。`diffNames(R, H1)` が監査 dir の中だけであることを commit の前に確かめ、違えば commit しない。
 4. H1 を PR の branch へ plain push する。non-fast-forward で拒否されたら、head が動いたので何も強制せず `rerun_head_moved` で止め、次の呼び出しが新しい head から全体をやり直す。
-5. review の request の `exactHead` は H1 とし、従来の review (custody の request・attempt・verdict) が H1 に対して行われる。merge gate の「exact HEAD の PASS」は H1 に対して成立し、記録を足した commit だけが review の外に残る形にならない。
+5. review の request の `exactHead` は H1 とし、従来の review (custody の request・attempt・verdict) が H1 に対して行われる。`beginReviewAttempt` が custody の audit に残す attempt 開始の事象には、H1 の tree にある新規 receipt の `receiptDigest` の一覧 (`redteamReceiptDigests`) を、harness が H1 から機械的に読んで加える (reviewer や著者の入力ではない)。この事象の provider は `beginReviewAttempt` が決める値で、§8 の照合の根拠になる。merge gate の「exact HEAD の PASS」は H1 に対して成立し、記録を足した commit だけが review の外に残る形にならない。
 
 これは review の呼び出し 1 回の中で完結する。reviewer は記録を足した H1 を見るので、R から H1 への差が監査 dir だけであることを、手順 3 の機械検査が保証する。記録を足すための別の review 周回は要らない。`--dry-run` では 1〜2 だけを行い、`toRun` を表示して何も書かない。
 
@@ -119,7 +119,15 @@ issue: 2564
 | `record_provenance_mismatch` | receipt の sha256 が `receiptDigest` と違う。または receipt の `scenarioId`・`targetRevision`・`outcome`・`attackerFamily`・`authorFamily` が記録と 1 つでも違う。または `runnerProvider` が `attackerFamily` と違う。または `testBlobDigest` が R の `tests/redteam-scenarios.test.ts`、`defenseBlobDigest` が R の `defenseRef` の git blob と違う (`git` port の `showAtRef` の読みを使う) |
 | `record_family_unattested` | `ut-tdd pr merge` の入力に、exact HEAD の PASS を出した reviewer の family を加え (`evaluateReviewStatus` の `reviewerFamily`)、新規の記録の `attackerFamily` がそれと違う (PASS を出した non-author family 以外が書いた記録を拒否する) |
 
-`record_provenance_*` は `ut-tdd github guard` の合算に加え、`record_family_unattested` は review の receipt が後から届くので merge 時 (`ut-tdd pr merge`) に評価する。receipt の digest は手で書き換えた後に再計算されると整合してしまうため、digest だけでは改変は止まらない。改変を止めるのは、(a) `runnerProvider` と review custody の attempt の provider の一致 (merge 時、`record_family_unattested`)、(b) R の実体 (test と防御の blob) との照合、(c) CI の harness-check が H1 で `tests/redteam-scenarios.test.ts` を常時実行していること (§9 of 機構書)、の 3 つを合わせた結果である。本書は、digest 単体を改変の防止と呼ばない。
+`record_provenance_*` は `ut-tdd github guard` の合算に加え、次の 3 つは review の receipt と CI の結果が後から届くので merge 時 (`ut-tdd pr merge`) に評価する。
+
+| rule | 条件 |
+| --- | --- |
+| `record_execution_unbound` | 新規の記録の `receiptDigest` が、exact HEAD (H1) を対象にした review attempt の開始事象 (custody の audit) の `redteamReceiptDigests` に無い。または、その事象の provider (`beginReviewAttempt` が決めた値) が記録の `attackerFamily` と違う、または事象の `authorFamily` が記録と違う。attempt の無い手作成の記録・receipt、および attempt の後に差し替えた記録・receipt を拒否する |
+| `record_outcome_unreproduced` | CI の harness-check が H1 で `tests/redteam-scenarios.test.ts` を実行した結果 (CI の job の機械可読な結果。著者が書く file ではない) のうち、そのシナリオの test が全 pass でないのに記録が `blocked`。または CI の結果が無い。receipt の `testCounts`・`reporterDigest` は判定に使わず、`outcome` は CI の結果から求め直した値と一致しなければならない。架空の成功 counts を書いても通らない |
+| `record_family_unattested` | exact HEAD の PASS を出した reviewer の family (`evaluateReviewStatus` の `reviewerFamily`) と、新規の記録の `attackerFamily` が違う (PASS を出した non-author family 以外が書いた記録を拒否する) |
+
+偽造例の扱い: Claude 著者が新規の記録と receipt を手作成し、`attackerFamily`・`runnerProvider` を `codex`、R の blob SHA を正しく設定し、架空の成功 counts を入れて `receiptDigest` を再計算する。`record_provenance_*` はこれを通すが、`record_execution_unbound` は、非著者 provider の review attempt の事象がその digest を持たないので拒否する。attempt を経ずに通す経路は無い。attempt を経た場合でも、`record_outcome_unreproduced` が CI の独立した結果で `outcome` を求め直すので、架空の counts は意味を持たない。receipt の digest だけでは改変は止まらないので、本書は digest 単体を改変の防止と呼ばない。止める根拠は (a) custody の attempt 事象との照合、(b) CI の独立した実行結果との照合、(c) R の実体 (test と防御の blob) との照合の 3 つを合わせた結果である。
 
 ## 9. 共有 lock の待機と時間切れ
 
@@ -135,7 +143,7 @@ snapshot runner の lock は計算機全体で 1 つで、他の作業が長く�
 - `planRedTeamRerun(input) => { required, alreadyCovered, toRun, findings }` (§3。oracle `CANDIDATE-U-REDTERUN-001`〜`003`)
 - `rerunAttackerFamily(input) => "codex" | "claude" | undefined` (§6。oracle `CANDIDATE-U-REDTERUN-004`〜`005`)
 - `buildRerunRecord(input) => { record, receipt }` (§5。oracle `CANDIDATE-U-REDTERUN-006`〜`007`)
-- `rerunProvenanceFindings(input) => Finding[]` (§8。oracle `CANDIDATE-U-REDTERUN-008`〜`011`)
+- `rerunProvenanceFindings(input) => Finding[]` (§8。oracle `CANDIDATE-U-REDTERUN-008`〜`011`、`015`〜`017`)
 - `runRedTeamRerunForReview(input) => { ok, wrote, findings }` (§4・§7・§9。oracle `CANDIDATE-U-REDTERUN-012`〜`014`)
 
 契約: pre = 入力は型どおり (崩れた入力は理由つきの拒否で受ける)。post = `planRedTeamRerun`・`rerunAttackerFamily`・`buildRerunRecord`・`rerunProvenanceFindings` は同じ入力から同じ結果を返し、入力を変更しない。invariant = 純粋関数は file・環境変数・時刻・プロセスに触れない (時刻は receipt に入れず、runner が必要なら注入する)。

@@ -15,7 +15,7 @@ issue: 2564
 
 ## 1. 位置付け
 
-対になる設計文書は `docs/design/harness/L6-function-design/redteam-rerun-tool.md` (§3 要求シナリオの導出、§4 実行、§5 記録と receipt、§6 family の機械決定、§7 review の流れへの組込み、§8 gate の追加検査、§9 時間切れ)。oracle は `CANDIDATE-U-REDTERUN-001`〜`014`。citing test が `main` に入った後の docs PR で正式 ID `U-REDTERUN-*` へ昇格し、番号は変えない。fixture は無害で明らかに合成の値だけを使う。
+対になる設計文書は `docs/design/harness/L6-function-design/redteam-rerun-tool.md` (§3 要求シナリオの導出、§4 実行、§5 記録と receipt、§6 family の機械決定、§7 review の流れへの組込み、§8 gate の追加検査、§9 時間切れ)。oracle は `CANDIDATE-U-REDTERUN-001`〜`017`。citing test が `main` に入った後の docs PR で正式 ID `U-REDTERUN-*` へ昇格し、番号は変えない。fixture は無害で明らかに合成の値だけを使う。
 
 ## 2. fixture の共通の約束
 
@@ -41,11 +41,14 @@ issue: 2564
 | CANDIDATE-U-REDTERUN-012 | `runRedTeamRerunForReview`。面に触れる PR で、全シナリオを fake の runner が pass させる。続けて commit の差分を見る | 記録と receipt が書かれ、commit H1 の変更 path は `.ut-tdd/audit/redteam/` の下だけ (`git add -A` を使わない)。`diffNames(R, H1)` が監査 dir の外を含むなら commit せず失敗する。review の request の `exactHead` は H1。その後 `evaluateRedTeamRepoGate` (fake の port) に渡すと `scenario_rerun_missing` が出ない。面に触れない PR では何も書かず、従来の review にそのまま進む |
 | CANDIDATE-U-REDTERUN-013 | `runRedTeamRerunForReview`。(i) 実行中に head が R から動いた (作業 tree の `HEAD` が一致しない、または未コミットの変更がある)。(ii) push が non-fast-forward で拒否される。(iii) 記録を書いた後に面の file を変更した head を `evaluateRedTeamRepoGate` に渡す | (i) `rerun_head_mismatch` で何も書かない。(ii) `rerun_head_moved` で止まり、force しない (fake の push の引数に force が無い)。(iii) 再実行とみなさず `scenario_rerun_missing` (gate を弱めない) |
 | CANDIDATE-U-REDTERUN-014 | `runRedTeamRerunForReview`。(i) 共有 lock の待機が時間切れになる。(ii) 3 シナリオのうち 2 件を実行した後に時間切れになる。(iii) 再開時に同じ R、(iv) 再開時に head が動いている | (i) 記録も receipt も書かず `rerun_not_executed`、終了コードは非 0。待機中の表示に PR 番号・R・対象シナリオ・順位がある。(ii) 一部だけ書いた状態を残さない (書かれた file は 0 件)。(iii) receipt のあるシナリオだけが `alreadyCovered` で、残りだけ再投入される。(iv) 新しい R で全体をやり直す |
+| CANDIDATE-U-REDTERUN-015 | `rerunProvenanceFindings` の merge 時の照合。著者 family `claude` が、`attackerFamily`・`runnerProvider` = `codex`、正しい R の blob SHA、架空の成功 counts と `reporterDigest` を持つ新規の記録と receipt を手作成し、`receiptDigest` を再計算して整合させる (L6 §8 の偽造例)。H1 を対象にした custody の attempt 開始事象は (i) 存在しない、(ii) 存在するが `redteamReceiptDigests` にその digest が無い、(iii) 存在し digest を含むが provider が `claude` | (i)(ii)(iii) いずれも `record_execution_unbound` (subject は記録の file 名)。`record_provenance_*` は出ないが、merge は拒否される (digest 再計算だけでは通らない) |
+| CANDIDATE-U-REDTERUN-016 | `rerunProvenanceFindings`。015 の偽造のうち attempt の事象が正規 (provider `codex`、digest 一覧に含まれる) で、(i) CI の結果ではそのシナリオの test が 1 件 fail、(ii) CI の結果が無い、(iii) CI の結果は全 pass で記録が `blocked`、(iv) receipt の `testCounts`・`reporterDigest` を別の値に変えて digest を再計算 | (i)(ii) `record_outcome_unreproduced` (記録が `blocked` なのに CI で fail、または CI の結果なし)。(iii) finding なし。(iv) 判定は変わらない (counts と reporterDigest は判定に使われない) |
+| CANDIDATE-U-REDTERUN-017 | `rerunProvenanceFindings`。正規に再実行した後、(i) 記録を書き換えて digest を再計算する、(ii) receipt を書き換えて記録の `receiptDigest` も更新する (attempt の事象は書き換え前の digest のまま) | (i)(ii) いずれも、attempt の事象の `redteamReceiptDigests` と一致せず `record_execution_unbound` (attempt の後の差し替えを拒否する) |
 
 ## 4. 受入条件との対応 (issue #2564)
 
 | 受入条件 | 検証 |
 |---|---|
 | #2547・#2526・#2517 が、この道具で書いた記録で guard を通る | 実装 PR の完了後に、各 PR の head に対して道具を実行し、`ut-tdd github guard` の redteam の finding が 0 件であることを実測する (oracle 012 の実 repo 版。実装順序 4) |
-| 同じ family の実行、面を変えた後の記録、手で改変した記録は拒否される | 同じ family: `005`。面を変えた後: `002` (ii)、`013` (iii)。手で改変した記録: `008`〜`011` |
+| 同じ family の実行、面を変えた後の記録、手で改変した記録は拒否される | 同じ family: `005`。面を変えた後: `002` (ii)、`013` (iii)。手で改変した記録: `008`〜`011`、手作成・再計算した記録 (偽造例): `015`〜`017` |
 | 人の操作を足していない | `012` (review の 1 回の呼び出しの中で再実行・記録・commit・push が完結し、追加の引数・承認・手順が無い。review の CLI の引数の一覧が変わらないことも見る) |
