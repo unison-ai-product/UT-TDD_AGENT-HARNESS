@@ -80,11 +80,15 @@ export function parseTurn(text: string | null): TurnView {
   const view: TurnView = { resolved: false, entries: [], askText: null, lastAssistantText: "" };
   if (text === null) return view;
   const asks: string[] = [];
+  let corrupt = false;
+  let lastMessageId: string | null = null;
   for (const raw of text.split("\n")) {
+    if (raw.trim() === "") continue;
     let line: Record<string, unknown>;
     try {
       line = JSON.parse(raw) as Record<string, unknown>;
     } catch {
+      corrupt = true;
       continue;
     }
     if (!line || typeof line !== "object") continue;
@@ -94,8 +98,19 @@ export function parseTurn(text: string | null): TurnView {
       asks.length = 0;
       view.lastAssistantText = "";
     } else if (line.type === "assistant" && line.isSidechain !== true) {
-      for (const b of contentBlocks(line) as Record<string, unknown>[]) {
-        if (b?.type === "text" && typeof b.text === "string") view.lastAssistantText = b.text;
+      const messageId = (line.message as { id?: unknown } | undefined)?.id;
+      const id = typeof messageId === "string" ? messageId : null;
+      const blocks = contentBlocks(line) as Record<string, unknown>[];
+      const texts = blocks.flatMap((b) =>
+        b?.type === "text" && typeof b.text === "string" ? [b.text] : [],
+      );
+      if (texts.length > 0) {
+        const joined = texts.join("");
+        view.lastAssistantText =
+          id !== null && id === lastMessageId ? view.lastAssistantText + joined : joined;
+      }
+      if (id !== null) lastMessageId = id;
+      for (const b of blocks) {
         if (b?.type !== "tool_use") continue;
         const name = typeof b.name === "string" ? b.name : undefined;
         view.entries.push({ role: "assistant", toolName: name, toolInput: b.input });
@@ -104,6 +119,7 @@ export function parseTurn(text: string | null): TurnView {
     }
   }
   view.askText = asks.length > 0 ? asks.join("\n") : null;
+  if (corrupt) view.resolved = false;
   return view;
 }
 
@@ -118,10 +134,10 @@ function readText(path: string | undefined): string | null {
 
 function countRepeats(
   logPath: string,
-  sessionId: string,
-  hash: string | null,
+  key: { sessionId: string; hash: string | null },
   nowMs: number,
 ): number {
+  const { sessionId, hash } = key;
   if (hash === null) return 0;
   const text = readText(logPath);
   if (text === null) return 0;
@@ -149,12 +165,13 @@ function evaluate(opts: PoEscalationStopOptions) {
   const ctx: StopContext = {
     stopHookActive: opts.input.stop_hook_active === true,
     turnResolved: turn.resolved,
+    advisorConsulted: hasAdvisorAttempt(turn.entries),
     runtime: detectRuntime(opts.env),
   };
   return {
     c,
     ctx,
-    decision: decidePoEscalation(c, hasAdvisorAttempt(turn.entries), ctx, opts.mode),
+    decision: decidePoEscalation(c, ctx, opts.mode),
   };
 }
 
@@ -167,7 +184,7 @@ export function runPoEscalationStopCheck(opts: PoEscalationStopOptions): PoEscal
     const ts = (opts.now ?? (() => new Date().toISOString()))();
     const sessionId = opts.input.session_id ?? "ut-tdd-cli";
     const logPath = join(opts.repoRoot, PO_ESCALATION_LOG_REL);
-    const repeatCount = countRepeats(logPath, sessionId, c.requestHash, Date.parse(ts));
+    const repeatCount = countRepeats(logPath, { sessionId, hash: c.requestHash }, Date.parse(ts));
     ensureDir(join(opts.repoRoot, ".ut-tdd", "logs", "session"), { recursive: true });
     const row = {
       ts,

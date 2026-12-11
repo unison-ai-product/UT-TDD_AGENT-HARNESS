@@ -40,6 +40,7 @@ export interface TranscriptEntry {
 export interface StopContext {
   stopHookActive: boolean;
   turnResolved: boolean;
+  advisorConsulted: boolean;
   runtime: "claude" | "other";
 }
 export interface EscalationDecision {
@@ -198,7 +199,6 @@ export function hasAdvisorAttempt(turnEntries: TranscriptEntry[]): boolean {
 
 export function decidePoEscalation(
   c: EscalationClassification,
-  advisor: boolean,
   ctx: StopContext,
   mode: PoEscalationMode,
 ): EscalationDecision {
@@ -206,7 +206,7 @@ export function decidePoEscalation(
   if (!c.asksPo) return { verdict: "pass", reason: "no_request" };
   if (c.highImpact.length > 0) return { verdict: "pass", reason: "high_impact_boundary" };
   if (!ctx.turnResolved) return { verdict: "pass", reason: "indeterminate" };
-  if (advisor) return { verdict: "pass", reason: "advisor_consulted" };
+  if (ctx.advisorConsulted) return { verdict: "pass", reason: "advisor_consulted" };
   if (ctx.stopHookActive) return { verdict: "pass", reason: "loop_guard" };
   return { verdict: mode === "block" ? "block" : "report", reason: "unconsulted_request" };
 }

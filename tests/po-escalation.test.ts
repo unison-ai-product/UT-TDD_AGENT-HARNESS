@@ -18,7 +18,7 @@ import {
   summarizePoEscalationLog,
   type TranscriptEntry,
 } from "../src/runtime/po-escalation.ts";
-import { runPoEscalationStopCheck } from "../src/runtime/po-escalation-stop.ts";
+import { parseTurn, runPoEscalationStopCheck } from "../src/runtime/po-escalation-stop.ts";
 
 const DIR = "$" + "{CLAUDE_PROJECT_DIR}";
 const ASK = "(a) と (b) のどちらにしますか。決めてください。";
@@ -26,6 +26,7 @@ const CLAUDE_ENV = { CLAUDE_PROJECT_DIR: "/x" };
 const ctx = (over: Partial<StopContext> = {}): StopContext => ({
   stopHookActive: false,
   turnResolved: true,
+  advisorConsulted: false,
   runtime: "claude",
   ...over,
 });
@@ -41,7 +42,7 @@ const decide = (
   advisor: boolean,
   mode: PoEscalationMode,
   over: Partial<StopContext> = {},
-) => decidePoEscalation(c, advisor, ctx(over), mode);
+) => decidePoEscalation(c, ctx({ advisorConsulted: advisor, ...over }), mode);
 
 describe("classify / decide", () => {
   it("CANDIDATE-U-PEH-001: advisor なしの日常の判断依頼は検出される", () => {
@@ -447,5 +448,30 @@ describe("hook 一覧", () => {
       settingsJson: loadClaudeHookSettings(root),
     });
     expect(parity.ok).toBe(true);
+  });
+});
+
+describe("parseTurn の補完経路", () => {
+  const user = JSON.stringify({ type: "user", message: { content: "依頼" } });
+  const asst = (texts: string[], id = "m1") =>
+    JSON.stringify({
+      type: "assistant",
+      message: { id, content: texts.map((text) => ({ type: "text", text })) },
+    });
+
+  it("CANDIDATE-U-PEH-001: 最後の assistant message の全 text block を結合する", () => {
+    const turn = parseTurn(
+      [user, asst(["(a) と (b) のどちらにしますか。", "決めてください。"])].join("\n"),
+    );
+    expect(turn.lastAssistantText).toBe("(a) と (b) のどちらにしますか。決めてください。");
+    expect(
+      classifyPoEscalation({ finalMessage: turn.lastAssistantText, askUserQuestionText: null })
+        .asksPo,
+    ).toBe(true);
+  });
+
+  it("CANDIDATE-U-PEH-001: 壊れた JSON 行が 1 つでもあれば indeterminate (resolved=false)", () => {
+    const turn = parseTurn([user, "{not json", asst([ASK])].join("\n"));
+    expect(turn.resolved).toBe(false);
   });
 });
