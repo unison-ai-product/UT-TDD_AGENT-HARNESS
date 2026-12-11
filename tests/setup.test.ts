@@ -64,7 +64,6 @@ const AUTHORING_TEMPLATE_SOURCES = [
   "docs/templates/vmodel/L6-function-spec.md",
   "docs/templates/state/vmodel.json",
   "docs/templates/prompts/effort-classify.md",
-  ".ut-tdd/teams/example-review-team.yaml",
 ] as const;
 
 function walkRepoCandidatePaths(root: string): string[] {
@@ -820,7 +819,6 @@ describe("setup solo/team (PLAN-L7-03 add-impl / U-SETUP)", () => {
         !path.startsWith("docs/test-design/") &&
         !path.startsWith("docs/handover/"),
     );
-    filteredSourcePaths.push(".ut-tdd/teams/example-review-team.yaml");
 
     const withSourceOnlyDocs = buildCleanDistributionPlan({
       sourceTag: "source-with-audit-docs",

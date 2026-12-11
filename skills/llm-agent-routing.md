@@ -15,7 +15,7 @@ applies_to:
     - Discovery
 decision_points:
   - when: "a PLAN's `agent_slots` declares an agent delegation that needs a provider call"
-    choose: "route the call through `ut-tdd claude --role` / `ut-tdd codex --role` / `ut-tdd team run`"
+    choose: "route the call through `ut-tdd claude --role` / `ut-tdd codex --role`"
     over: "add a raw provider API call directly in source"
     because: "raw calls bypass session lifecycle tracking, handover warnings, and cost telemetry that the wrappers capture"
   - when: "selecting a model for a mechanical subtask (e.g. formatting, simple lookups) vs. a judgement gate (e.g. design decision)"
@@ -51,9 +51,8 @@ agent guard, FR-L1-12 injection, FR-L1-38 model evaluation).
 
 ## Routing through the harness, not around it
 
-UT-TDD externalises provider calls into `ut-tdd claude --role <role>`,
-`ut-tdd codex --role <role>`, and `ut-tdd team run --definition
-.ut-tdd/teams/<team>.yaml`. Before adding a raw provider call to source:
+UT-TDD externalises provider calls into `ut-tdd claude --role <role>`
+and `ut-tdd codex --role <role>`. Before adding a raw provider call to source:
 
 1. If the call is an agent delegation declared in the PLAN `agent_slots`, route
    it through the wrappers so session lifecycle, handover warnings, and cost

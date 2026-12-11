@@ -1440,50 +1440,37 @@ describe("L7 CLI surface closure", () => {
     expect(Array.isArray(payload.rows)).toBe(true);
   }, 20_000);
 
-  it("exposes team run as a shared Claude/Codex dry-run launch plan", () => {
-    const root = mkdtempSync(join(tmpdir(), "ut-tdd-cli-team-"));
+  it("CANDIDATE-U-TEAMRET-001: team run is an unknown subcommand and launches no provider", () => {
+    const root = mkdtempSync(join(tmpdir(), "ut-tdd-cli-team-retired-"));
     try {
       const teamPath = join(root, "team.yaml");
       writeFileSync(
         teamPath,
         [
           "name: speed-team",
-          "strategy: parallel",
-          "max_parallel: 2",
           "members:",
           "  - role: se",
           "    engine: codex-se",
           "    task: implement slice A",
-          "  - role: tl",
-          "    engine: pmo-sonnet",
-          "    task: review slice A",
           "",
         ].join("\n"),
       );
-
-      const run = runCli(["team", "run", "--definition", teamPath, "--mode", "hybrid", "--json"]);
-      const payload = JSON.parse(run.stdout);
-
-      expect(run.status).toBe(0);
-      expect(payload).toMatchObject({
-        ok: true,
-        team: "speed-team",
-        strategy: "parallel",
-        dry_run: true,
-      });
-      expect(payload.members.map((member: { provider: string }) => member.provider)).toEqual([
-        "codex",
-        "claude",
-      ]);
-      expect(
-        payload.members.map((member: { adapter: { command: string } }) => member.adapter.command),
-      ).toEqual(["codex", "claude"]);
+      for (const args of [
+        ["team", "run", "--definition", teamPath, "--mode", "hybrid", "--json"],
+        ["team", "run", "--execute"],
+      ]) {
+        const run = runCli(args);
+        expect(run.status).not.toBe(0);
+        expect(run.stderr).toContain("unknown command 'run'");
+        // dry-run plan や実行結果の JSON を返さない (別名・黙った dry-run を許さない)。
+        expect(run.stdout).toBe("");
+      }
     } finally {
-      removeTestTree(root);
+      rmSync(root, { recursive: true, force: true });
     }
-  });
+  }, 20_000);
 
-  it("exposes team suggest as a deterministic launch policy surface", () => {
+  it("CANDIDATE-U-TEAMRET-002: exposes team suggest as a deterministic launch policy surface", () => {
     const run = runCli([
       "team",
       "suggest",
@@ -1505,6 +1492,34 @@ describe("L7 CLI surface closure", () => {
     expect(
       payload.definition.members.map((member: { provider?: string; role: string }) => member.role),
     ).toEqual(["se", "tl", "qa"]);
+    // 退役前 (team run が在った時点) に保存した出力と一致する。型の移動で形が変わらない。
+    expect(payload).toEqual(
+      JSON.parse(
+        readFileSync(join(repoRoot, "tests/fixtures/team-suggest-pre-retirement.json"), "utf8"),
+      ),
+    );
+  });
+
+  it("CANDIDATE-U-TEAMRET-002: team suggest --design-docs output is unchanged by the retirement", () => {
+    const run = runCli([
+      "team",
+      "suggest",
+      "--task",
+      "Design an agent team run gate classifier for Codex and Claude handover.",
+      "--mode",
+      "hybrid",
+      "--design-docs",
+      "--json",
+    ]);
+    expect(run.status).toBe(0);
+    expect(JSON.parse(run.stdout)).toEqual(
+      JSON.parse(
+        readFileSync(
+          join(repoRoot, "tests/fixtures/team-suggest-design-docs-pre-retirement.json"),
+          "utf8",
+        ),
+      ),
+    );
   });
 
   it("exposes proposal document coverage lanes as a parallel team suggestion", () => {
@@ -1571,83 +1586,6 @@ describe("L7 CLI surface closure", () => {
     expect(
       payload.definition.members.every((member: { ownership?: string }) => member.ownership),
     ).toBe(true);
-  }, 20_000);
-
-  it("executes team run through fake Claude/Codex adapters while keeping JSON machine-readable", () => {
-    const root = mkdtempSync(join(tmpdir(), "ut-tdd-cli-team-exec-"));
-    try {
-      const binDir = join(root, "bin");
-      mkdirSync(binDir);
-      const fakeCodex = writeFakeProvider(binDir, "codex");
-      const fakeClaude = writeFakeProvider(binDir, "claude");
-      const teamPath = join(root, "team.yaml");
-      writeFileSync(
-        teamPath,
-        [
-          "name: speed-team",
-          "strategy: parallel",
-          "max_parallel: 2",
-          "members:",
-          "  - role: se",
-          "    engine: codex-se",
-          "    task: implement slice A",
-          "  - role: tl",
-          "    engine: pmo-sonnet",
-          "    task: review slice A",
-          "",
-        ].join("\n"),
-      );
-
-      const currentPath = process.env.PATH ?? process.env.Path ?? "";
-      const testPath = `${binDir}${process.platform === "win32" ? ";" : ":"}${currentPath}`;
-      const env = {
-        ...process.env,
-        PATH: testPath,
-        Path: testPath,
-        UT_TDD_CODEX_BIN: fakeCodex,
-        UT_TDD_CLAUDE_BIN: fakeClaude,
-      };
-      const run = runCliIn(
-        root,
-        ["team", "run", "--definition", teamPath, "--mode", "hybrid", "--execute", "--json"],
-        env,
-      );
-      // parseCliJson は status/stdout の assert に stderr を添える — JSON が空のときも
-      // 失敗原因 (CLI の stderr) が CI ログへ出る。
-      const payload = parseCliJson(run);
-
-      expect(run.stdout).not.toContain("noisy-codex");
-      expect(run.stdout).not.toContain("noisy-claude");
-      expect(payload).toMatchObject({
-        ok: true,
-        team: "speed-team",
-        strategy: "parallel",
-        dry_run: false,
-      });
-      expect(payload.executions.map((row: { status: string }) => row.status)).toEqual([
-        "completed",
-        "completed",
-      ]);
-      const slots = JSON.parse(
-        readFileSync(join(root, ".ut-tdd", "state", "agent-slots.json"), "utf8"),
-      );
-      expect(slots).toHaveLength(2);
-      expect(
-        slots.every((slot: { slot_source: string }) => slot.slot_source === "team_runner"),
-      ).toBe(true);
-      expect(slots.every((slot: { released_at: string | null }) => slot.released_at !== null)).toBe(
-        true,
-      );
-      expect(readFileSync(join(root, "codex-env.txt"), "utf8")).not.toContain("raw=1");
-      expect(readFileSync(join(root, "codex-env.txt"), "utf8")).not.toContain(
-        "reason=ut-tdd-runtime-adapter-wrapper",
-      );
-      expect(readFileSync(join(root, "claude-env.txt"), "utf8")).not.toContain("raw=1");
-      // repo語彙 Opus/middle は Claude CLI 正式値 medium へ正規化される。
-      expect(readFileSync(join(root, "claude-env.txt"), "utf8")).toContain("effort=medium");
-    } finally {
-      removeTestTree(root);
-    }
   }, 20_000);
 
   it("executes codex adapter under --execute --json and reports dry_run:false honestly", () => {

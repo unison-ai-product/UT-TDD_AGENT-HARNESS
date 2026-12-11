@@ -5,7 +5,7 @@
  * status / doctor / vmodel lint / gate / runtime adapter を集約する。
  */
 import "./runtime/windows-hide.ts";
-import { execFileSync, spawn, spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import {
   appendFileSync,
   existsSync,
@@ -23,11 +23,7 @@ import { parse as parseYaml } from "yaml";
 import { catalogAutomationAssets } from "./assets/catalog.ts";
 import { loadBranchAudit, renderBranchAudit } from "./audit/branches.ts";
 import { renderQualityAudit, runQualityAudit } from "./audit/quality.ts";
-import {
-  adapterExecutionEnv,
-  executeAdapterPlanForCli,
-  registerDelegationCommands,
-} from "./cli/delegation.ts";
+import { executeAdapterPlanForCli, registerDelegationCommands } from "./cli/delegation.ts";
 import { registerDistributionCommands } from "./cli/distribution.ts";
 import { registerFeedbackCommands } from "./cli/feedback.ts";
 import {
@@ -130,7 +126,7 @@ import {
   renderMemoryHealth,
   writeMemory,
 } from "./memory/service.ts";
-import { type AdapterProvider, buildProviderInvocation } from "./runtime/adapter.ts";
+import type { AdapterProvider } from "./runtime/adapter.ts";
 import { type AgentGuardInput, evaluateAgentGuard } from "./runtime/agent-guard.ts";
 import {
   nodeAgentSlotsDeps,
@@ -156,7 +152,7 @@ import {
   waitForClaudeMemory,
 } from "./runtime/claude-memory-wake.ts";
 import { emitClaudeVersionWarning } from "./runtime/claude-version-warning.ts";
-import { detectMode, nextActionForMode, type RuntimeDetection } from "./runtime/detect.ts";
+import { detectMode, nextActionForMode } from "./runtime/detect.ts";
 import { beginE4GuardReceipt } from "./runtime/e4-guard-receipt.ts";
 import { scanDanglingStops } from "./runtime/forced-stop.ts";
 import {
@@ -245,7 +241,6 @@ import {
   type RouterRole,
   roster,
   route,
-  routeTeamMembers,
   routeToAdapterPlan,
 } from "./task/tier-router.ts";
 import {
@@ -254,12 +249,6 @@ import {
   buildAdvisorDecision,
 } from "./team/advisor-policy.ts";
 import { recommendTeamLaunch } from "./team/launch-policy.ts";
-import {
-  buildTeamRunPlan,
-  executeTeamRunPlan,
-  loadTeamDefinition,
-  type MemberPlacement,
-} from "./team/run.ts";
 import { analyzeTraceImpact } from "./trace/impact.ts";
 import { formatVmodelInjection, resolveVmodelInjection } from "./vmodel/injection.ts";
 import { lintVmodel } from "./vmodel/lint.ts";
@@ -2812,182 +2801,6 @@ team
       }
     },
   );
-team
-  .command("run")
-  .description("validate, plan, and optionally execute a hybrid team run")
-  .requiredOption("--definition <path>", "team definition YAML")
-  .option("--mode <mode>", MODE_OVERRIDE_OPTION_DESCRIPTION)
-  .option("--execute", "execute provider adapters; default is dry-run planning only")
-  .option(
-    "--route",
-    "tier-router でクロス配置 (ワーカー=主 / 相談・検証=相手) と原則安く tier モデルを導出",
-  )
-  .option("--primary <provider>", "クロス分岐の主 provider (claude/codex)。--route 時に使用")
-  .option("--allow-frontier", "T0 (opus/gpt-5.5) の相談・検証 member を明示許可 (--route 時)")
-  .option("--json", "JSON output")
-  .action(
-    async (opts: {
-      definition: string;
-      mode?: ReturnType<typeof detectMode>["mode"];
-      execute?: boolean;
-      route?: boolean;
-      primary?: Provider;
-      allowFrontier?: boolean;
-      json?: boolean;
-    }) => {
-      try {
-        const mode = opts.mode ?? detectMode().mode;
-        const definition = loadTeamDefinition(opts.definition);
-        let placements: (MemberPlacement | null)[] | undefined;
-        if (opts.route) {
-          const base = detectMode();
-          const detection: RuntimeDetection = { ...base, mode };
-          const primary = opts.primary ?? base.currentRuntime ?? "claude";
-          const auth = opts.allowFrontier ? { explicit: true } : undefined;
-          const routings = routeTeamMembers(
-            definition.members.map((m) => ({ role: m.role, task: m.task })),
-            detection,
-            { primary, auth },
-          );
-          placements = routings.map((r): MemberPlacement | null => {
-            if (!r.routed || !r.decision) return null;
-            const d = r.decision;
-            if (d.status !== "ready" || !d.model) {
-              return { provider: d.provider, model: "", blockedReason: d.reason ?? "blocked" };
-            }
-            return { provider: d.provider, model: d.model };
-          });
-        }
-        const result = buildTeamRunPlan(definition, mode, {
-          execute: Boolean(opts.execute),
-          placements,
-        });
-        if (!opts.execute) {
-          if (opts.json) process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
-          else {
-            process.stdout.write(
-              `team ${definition.name}: ${result.ok ? "ok" : "failed"} mode=${mode} strategy=${result.strategy}${opts.route ? " routed" : ""} dry-run\n`,
-            );
-            for (const member of result.members) {
-              process.stdout.write(
-                `  - ${member.role}:${member.engine} provider=${member.provider} model=${member.model_selection.model}${member.adapter ? ` command=${member.adapter.command}` : ""}\n`,
-              );
-            }
-            for (const m of result.messages) process.stdout.write(`  - ${m}\n`);
-          }
-          process.exitCode = result.ok ? 0 : 1;
-          return;
-        }
-        let teamSessionSeq = 0;
-        const repoRoot = process.cwd();
-        const repoHasGitDir = existsSync(join(repoRoot, ".git"));
-        const cachedHead = repoHasGitDir ? gitHead() : null;
-        const sessionDeps = nodeDeps(repoRoot, () => cachedHead);
-        if (opts.json) {
-          sessionDeps.warn = (message) => process.stderr.write(`${message}\n`);
-        }
-        const execution = await executeTeamRunPlan(result, {
-          slots: nodeAgentSlotsDeps(repoRoot),
-          runCommand: ({ command, args, provider, env, stdin }) =>
-            new Promise((resolve) => {
-              const sessionId = `${provider}-team-${Date.now()}-${teamSessionSeq++}`;
-              const startInput: SessionHookInput = {
-                hook_event_name: HOOK_EVENT_SESSION_START,
-                session_id: sessionId,
-              };
-              runSessionStartSideEffects({
-                repoRoot,
-                input: startInput,
-                deps: sessionDeps,
-                json: Boolean(opts.json),
-              });
-              dispatch(startInput, sessionDeps, HOOK_EVENT_SESSION_START);
-              const invocation = buildProviderInvocation({ provider, command, args });
-              const ioMode = opts.json ? "ignore" : "inherit";
-              let child: ReturnType<typeof spawn>;
-              try {
-                child = spawn(invocation.command, invocation.args, {
-                  cwd: repoRoot,
-                  env: adapterExecutionEnv(provider, env),
-                  // Provider prompts are passed through stdin; argv carries only fixed
-                  // command flags so shell metacharacters and tool markup stay inert.
-                  // codex はプロンプトを stdin で受ける (cmd.exe shell-wrap 回避、PLAN-L7-77)。
-                  stdio: stdin === undefined ? ioMode : ["pipe", ioMode, ioMode],
-                  shell: invocation.shell ?? false,
-                  windowsVerbatimArguments: invocation.windowsVerbatimArguments ?? false,
-                });
-              } catch (error) {
-                process.stderr.write(
-                  `${provider} provider launch failed (team run): ${String(error)}\n`,
-                );
-                resolve({ exitCode: null });
-                return;
-              }
-              if (stdin !== undefined) {
-                const inputStream = child.stdin;
-                if (inputStream) {
-                  // Provider が入力を読む前に終了すると Node は stdin の EPIPE を
-                  // 未処理 error event として親プロセスへ上げる。close event の終了
-                  // コードを正本にし、早期 close は team run を落とさない。
-                  inputStream.on("error", () => undefined);
-                  try {
-                    inputStream.write(stdin);
-                    inputStream.end();
-                  } catch {
-                    // close/error handler が最終結果を確定する。
-                  }
-                }
-              }
-              let finalized = false;
-              const finish = (exitCode: number | null) => {
-                if (finalized) return;
-                finalized = true;
-                dispatch(
-                  {
-                    hook_event_name: "PostToolUse",
-                    session_id: sessionId,
-                    tool_name: provider,
-                    tool_input: { command: `${command} ${args.join(" ")}` },
-                    tool_response: { outcome: exitCode === 0 ? "ok" : "error" },
-                  },
-                  sessionDeps,
-                  "PostToolUse",
-                );
-                dispatch(
-                  {
-                    hook_event_name: "Stop",
-                    session_id: sessionId,
-                  },
-                  sessionDeps,
-                  "Stop",
-                );
-                resolve({ exitCode });
-              };
-              child.on("error", () => finish(null));
-              child.on("close", (code) => finish(code));
-            }),
-        });
-        writeHandoverWarnings();
-        if (opts.json) process.stdout.write(`${JSON.stringify(execution, null, 2)}\n`);
-        else {
-          process.stdout.write(
-            `team ${definition.name}: ${execution.ok ? "completed" : "failed"} strategy=${execution.strategy}\n`,
-          );
-          for (const member of execution.executions) {
-            process.stdout.write(
-              `  - ${member.role}:${member.engine} status=${member.status} exit=${member.exit_code ?? "null"} slot=${member.slot_id ?? "-"}\n`,
-            );
-          }
-          for (const m of execution.messages) process.stdout.write(`  - ${m}\n`);
-        }
-        process.exitCode = execution.ok ? 0 : 1;
-      } catch (e) {
-        process.stderr.write(`${String(e)}\n`);
-        process.exitCode = 1;
-      }
-    },
-  );
-
 const audit = program.command("audit").description("read-only repository audits");
 
 function spawnNodeTestProbe(

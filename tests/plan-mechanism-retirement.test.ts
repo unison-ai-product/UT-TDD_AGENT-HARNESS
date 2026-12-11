@@ -222,7 +222,6 @@ describe("PLAN 機構の S4 退役", () => {
       ["gate", commandOptionSurface(cliSource, "program", "gate <id>").all],
       ["task classify", classifyOptions],
       ["task route", routeOptions],
-      ["team run", commandOptionSurface(cliSource, "team", "run").all],
       ["github pr render", commandOptionSurface(cliSource, "githubPr", "render").all],
       ["elicit context", commandOptionSurface(cliSource, "elicit", "context").all],
       ["elicit record", recordOptions.all],
