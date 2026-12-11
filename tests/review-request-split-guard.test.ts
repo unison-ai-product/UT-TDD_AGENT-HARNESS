@@ -45,7 +45,13 @@ const WRAPPER_MEMORY_ID = `review:410:${HEAD}:wrapper`;
 const CODEX_AUTHOR_MODEL = MODEL_IDS.codex.frontier;
 
 function revisionFor(memoryId: string, pr = 410, exactHead = HEAD): string {
-  const base = { memoryId, pr, exactHead, authorFamily: "codex" as const };
+  const base = {
+    memoryId,
+    pr,
+    exactHead,
+    authorFamily: "codex" as const,
+    authorModel: CODEX_AUTHOR_MODEL,
+  };
   return canonicalReviewRevision({ ...base, reviewRevision: "" });
 }
 
@@ -234,6 +240,8 @@ describe("W2 review request split guard (issue #421, UTV4-AC-010)", () => {
           wrapperRevision,
           "--review-author-family",
           "codex",
+          "--review-author-model",
+          CODEX_AUTHOR_MODEL,
           "--review-memory-id",
           WRAPPER_MEMORY_ID,
           "--execute",
@@ -402,6 +410,8 @@ describe("W2 review request split guard (issue #421, UTV4-AC-010)", () => {
           revisionFor(WRAPPER_MEMORY_ID),
           "--review-author-family",
           "codex",
+          "--review-author-model",
+          CODEX_AUTHOR_MODEL,
           "--review-memory-id",
           WRAPPER_MEMORY_ID,
           "--execute",
