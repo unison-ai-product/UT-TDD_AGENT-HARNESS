@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { reduceMarkdownCellMarkup } from "../src/lint/markdown-cell-markup.ts";
 import {
   analyzeResourceKernelPairMapping,
   parseContractMappingRows,
@@ -11,7 +12,7 @@ import {
 import { headSnapshotRoot } from "./support/workspace-roots.ts";
 
 // CodeQL js/incomplete-multi-character-sanitization (#2527) の回帰 fence。
-// isBlankMarkdownCell の除去が 1 回の replace で終わらず、固定点まで繰り返されることを固定する。
+// isBlankMarkdownCell が、除去結果が新たに作る comment/tag や comment 内の `>` を取り違えないことを固定する。
 const L8_DOC = "docs/test-design/harness/L8-integration-test-design.md";
 const L5_DOC = "docs/design/harness/L5-detailed-design/resource-kernel-wire-custody.md";
 
@@ -67,6 +68,29 @@ describe("Resource Kernel pair mapping: isBlankMarkdownCell の多段除去 (#25
     expect(emptyAttributeRows("<<!---->>")).toEqual(["IT-RGK-PHYS-001"]);
     expect(emptyAttributeRows("<!--a<!--b-->")).toEqual(["IT-RGK-PHYS-001"]);
     expect(emptyAttributeRows("<<!--x-->b>")).toEqual(["IT-RGK-PHYS-001"]);
+  });
+
+  it("CANDIDATE-U-RGKPAIR-012-COMMENT-GT: comment 内の `>` は comment を終わらせない", () => {
+    expect(emptyAttributeRows("<!-- a > hidden -->")).toEqual(["IT-RGK-PHYS-001"]);
+    expect(emptyAttributeRows("<!--<a>x-->")).toEqual(["IT-RGK-PHYS-001"]);
+    expect(emptyAttributeRows("<!-- a > hidden -->shown")).toEqual([]);
+  });
+
+  it("CANDIDATE-U-RGKPAIR-012-COMMENT-GT: 閉じ無し comment は従来どおり一般 tag として畳み、後ろの可視文字を残す", () => {
+    expect(emptyAttributeRows("<!-- a > b")).toEqual([]);
+    expect(emptyAttributeRows("<!-- a >")).toEqual(["IT-RGK-PHYS-001"]);
+  });
+
+  it("CANDIDATE-U-RGKPAIR-012-COMMENT-GT: 単独の `<` `>` は除去され、残りだけで空欄判定する", () => {
+    expect(emptyAttributeRows("> <")).toEqual(["IT-RGK-PHYS-001"]);
+    expect(emptyAttributeRows("<<>>x")).toEqual([]);
+  });
+
+  it("CANDIDATE-U-RGKPAIR-012-COMMENT-GT: reducer の戻り値は `<` `>` を含まない (単独の `<` `>` 除去を固定)", () => {
+    expect(reduceMarkdownCellMarkup("a < b")).toBe("a  b");
+    expect(reduceMarkdownCellMarkup("a > b")).toBe("a  b");
+    expect(reduceMarkdownCellMarkup("<!-- a > hidden -->")).toBe("");
+    expect(reduceMarkdownCellMarkup("<!-- a > b")).toBe(" b");
   });
 
   it("U-RGKPAIR-012: 引用符内の `>` を含む tag は 1 つの tag として畳まれる", () => {

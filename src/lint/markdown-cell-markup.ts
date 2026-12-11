@@ -38,14 +38,16 @@ function isTagBody(body: string): boolean {
   return true;
 }
 
-function reduceOnGreaterThan(out: string): string {
-  // 1. comment (閉じは開き + 4 以降に必要。閉じ無しの `<!--` は残す)
+function reduceOnGreaterThan(out: string, deferInComment: boolean): string {
+  // 1. comment (閉じは開き + 4 以降に必要)。comment の中の `>` は何も閉じない。
   if (out.endsWith(COMMENT_CLOSE)) {
     const start = out.indexOf(COMMENT_OPEN);
     if (start >= 0 && start + COMMENT_OPEN.length <= out.length - COMMENT_CLOSE.length) {
       return out.slice(0, start);
     }
   }
+  // 開いた comment がある間は tag 畳みを保留する。閉じ無しで終わった場合だけ 2 周目で畳む。
+  if (deferInComment && out.includes(COMMENT_OPEN)) return out;
   // 2. `<br>` / `<br/>` は一般 tag より先に 1 つだけ畳む
   const br = isBrTagTail(out.slice(0, -1));
   if (br >= 0) return out.slice(0, br);
@@ -59,12 +61,19 @@ function reduceOnGreaterThan(out: string): string {
   return out;
 }
 
-export function reduceMarkdownCellMarkup(input: string): string {
+function reducePass(input: string, deferInComment: boolean): string {
   let out = "";
   for (const ch of input) {
     out += ch;
-    if (ch === ">") out = reduceOnGreaterThan(out);
+    if (ch === ">") out = reduceOnGreaterThan(out, deferInComment);
   }
+  return out;
+}
+
+export function reduceMarkdownCellMarkup(input: string): string {
+  let out = reducePass(input, true);
+  // 閉じ無し comment (`<!-- a > b`) は従来どおり `<!-- a >` を一般 tag として畳む (可視文字を残す側)。
+  if (out.includes(COMMENT_OPEN)) out = reducePass(out, false);
   let visible = "";
   for (const ch of out) {
     if (ch !== "<" && ch !== ">") visible += ch;
