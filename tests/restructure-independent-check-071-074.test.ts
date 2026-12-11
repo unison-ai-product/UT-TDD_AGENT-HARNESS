@@ -347,7 +347,7 @@ describe("Issue #2238 independent Check 6 public contract", () => {
     "CANDIDATE-U-RCODEMOD-074: a fixed ref does not cover a bare old path on the same line",
     (t) => {
       const path = "docs/templates/prompts/a.md";
-      const text = `https://example.invalid/blob/${"a".repeat(40)}/${path} and ${path}\n`;
+      const text = `https://github.com/unison-ai-product/ut-tdd_agent-harness/blob/${"a".repeat(40)}/${path} and ${path}\n`;
       const input = fixtureFiles({
         [path]: { content: "prompt\n" },
         "docs/readme.md": { content: text },
