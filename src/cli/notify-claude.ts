@@ -6,6 +6,7 @@
 import type { MemoryEntry } from "../memory/index.ts";
 import {
   buildClaudeProviderInboxEntry,
+  claudeWorkspaceId,
   resolveLiveClaudeTarget,
 } from "../runtime/claude-memory-wake.ts";
 import type { NoticeKind } from "../runtime/claude-notice-kind.ts";
@@ -28,7 +29,11 @@ export function notifyClaudeFromMemory(input: {
   noticeKind: NoticeKind;
 }): string {
   const originRuntime = detectMode().currentRuntime === "claude" ? "system" : "codex";
-  const target = resolveLiveClaudeTarget(input.repoRoot);
+  // status は session の生存に依存させない (§4.3)。Claude 不在・generation 期限切れでも蓄積し、次の SessionStart が届ける。
+  const target =
+    input.noticeKind === "status"
+      ? { ok: true as const, workspaceId: claudeWorkspaceId(input.repoRoot), sessionId: "" }
+      : resolveLiveClaudeTarget(input.repoRoot);
   if (!target.ok) throw new Error(target.reason);
   const entry = buildClaudeProviderInboxEntry({
     memory: input.memory,

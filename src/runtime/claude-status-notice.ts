@@ -17,6 +17,7 @@ import {
   writeAuditLog,
 } from "./claude-memory-wake.ts";
 import {
+  byCreatedAt,
   collapseStatusEntries,
   isStatusExpired,
   renderStatusLine,
@@ -185,7 +186,7 @@ export function presentStatusNotices(input: {
   const seen = readSeen(path);
   const fresh = pendingStatus(ctx)
     .filter((entry) => laneVisible(entry, input.env ?? process.env) && !seen.has(entry.id))
-    .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id))
+    .sort((a, b) => byCreatedAt(b, a))
     .slice(0, input.route === "piggyback" ? STATUS_PIGGYBACK_MAX : undefined)
     .reverse();
   if (fresh.length === 0) return [];

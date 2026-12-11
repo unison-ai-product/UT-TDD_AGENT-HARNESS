@@ -1199,17 +1199,17 @@ export function recoverAndSummarizeClaudeInboxForSessionStart(input: {
   repoRoot: string;
   pullRequestState?: (pr: number) => ClaudeInboxPullRequestObservation | undefined;
 }): ClaudeInboxBacklogSummary {
+  // project root の解決は 1 回だけ行う (SessionStart の identity 読み取り回数を増やさない)。
+  const resolved = requireProjectMemoryRoot(input.repoRoot);
+  const summaryRoot = join(resolved.runtimeBusRoot, "claude-memory-wake");
   try {
-    const recoveryRoot = runtimeRoot(input.repoRoot);
-    recoverClaudeInboxBacklogAtRuntimeRoot({ ...input, dryRun: false }, recoveryRoot, () =>
-      readInboxAtRuntimeRoot(recoveryRoot),
+    recoverClaudeInboxBacklogAtRuntimeRoot({ ...input, dryRun: false }, summaryRoot, () =>
+      readInboxAtRuntimeRoot(summaryRoot),
     );
   } catch {
     // SessionStart recovery remains fail-open; unknown PR state keeps entries live.
   }
 
-  const resolved = requireProjectMemoryRoot(input.repoRoot);
-  const summaryRoot = join(resolved.runtimeBusRoot, "claude-memory-wake");
   return summarizeUnclaimedInboxAtRuntimeRoot({
     repoRoot: input.repoRoot,
     root: summaryRoot,

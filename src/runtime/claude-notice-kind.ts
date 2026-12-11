@@ -58,12 +58,20 @@ export function omitNoticeKind(value: Record<string, unknown>): Record<string, u
   return rest;
 }
 
-function byCreatedAt(
+/** createdAt を epoch で比較する (タイムゾーン表記が違っても時刻順)。読めない値は文字列比較へ退く。同時刻は id。 */
+export function byCreatedAt(
   left: { createdAt: string; id: string },
   right: { createdAt: string; id: string },
 ): number {
-  return left.createdAt.localeCompare(right.createdAt) || left.id.localeCompare(right.id);
+  const l = Date.parse(left.createdAt);
+  const r = Date.parse(right.createdAt);
+  const byTime =
+    Number.isNaN(l) || Number.isNaN(r) ? left.createdAt.localeCompare(right.createdAt) : l - r;
+  return byTime || left.id.localeCompare(right.id);
 }
+
+/** 提示行へ出してはならない語 (処理の指示・error 表現。L6 §6 の renderStatusLine invariant)。 */
+const STATUS_FORBIDDEN_WORDS = /再確認して処理(してください)?|error|blocking/gi;
 
 /** Stop hook が配送してよい entry。action だけを createdAt 昇順で返す。 */
 export function selectStopDeliverable<
@@ -121,7 +129,8 @@ export function renderStatusLine(entry: StatusSubject): string {
   const sender = `${entry.producer?.provider ?? "unknown"}:${entry.producer?.sessionId ?? "unknown"}`;
   const body = [...entry.body.replace(/\s+/g, " ").trim()]
     .slice(0, STATUS_LINE_BODY_MAX_CHARS)
-    .join("");
+    .join("")
+    .replace(STATUS_FORBIDDEN_WORDS, "-");
   return `[UT_TDD_STATUS] ${escapeStatusText(`${sender} ${entry.createdAt} ${body}`)}`;
 }
 

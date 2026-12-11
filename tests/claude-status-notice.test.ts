@@ -6,6 +6,7 @@
 import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { notifyClaudeFromMemory } from "../src/cli/notify-claude.ts";
 import {
   decodeClaudeInboxEntry,
   inboxFileStem,
@@ -24,7 +25,13 @@ import {
   publishClaudeNotice,
 } from "../src/runtime/claude-status-notice.ts";
 import { seedFixtureTemplate } from "./support/claude-memory-wake-fixture.ts";
-import { auditLines, noticeEntry, wakeRoot } from "./support/notice-kind-fixture.ts";
+import {
+  auditLines,
+  memoryFor,
+  noticeEntry,
+  projectIdOf,
+  wakeRoot,
+} from "./support/notice-kind-fixture.ts";
 
 const wakeFixture = seedFixtureTemplate("fixture/status-notice", "ut-tdd-status-notice");
 const T0 = Date.parse("2026-12-11T00:00:00.000Z");
@@ -94,6 +101,29 @@ describe("noticeKind=status: 畳み込みと terminal marker", () => {
     );
   });
 
+  it("CANDIDATE-U-NOTIFKIND-008: タイムゾーン表記が違っても epoch で最新 1 件を残す", () => {
+    const root = wakeFixture.copy();
+    // older は 01:00Z (+09:00 表記)、newer は 02:00Z。文字列比較では older が残ってしまう。
+    const older = noticeEntry(root, {
+      operation: "tz-old",
+      createdAt: "2026-12-11T10:00:00.000+09:00",
+      kind: "status",
+    });
+    const newer = noticeEntry(root, {
+      operation: "tz-new",
+      createdAt: "2026-12-11T02:00:00.000Z",
+      kind: "status",
+    });
+    for (const order of [
+      [older, newer],
+      [newer, older],
+    ]) {
+      const { keep, superseded } = collapseStatusEntries(order);
+      expect(keep.map((entry) => entry.id)).toEqual([newer.id]);
+      expect(superseded.map((item) => item.entry.id)).toEqual([older.id]);
+    }
+  });
+
   it("CANDIDATE-U-NOTIFKIND-008: 同時刻は id の大きい方を残す", () => {
     const root = wakeFixture.copy();
     const a = noticeEntry(root, { operation: "tie-a", createdAt: at(1), kind: "status" });
@@ -148,6 +178,24 @@ function base(entryId: string, reason: string): Record<string, unknown> {
     purpose: "memory",
   };
 }
+
+describe("noticeKind=status: CLI 発行口 (session の生存に依存しない)", () => {
+  it("CANDIDATE-U-NOTIFKIND-011: Claude が居なくても status は蓄積され、action は live session が無ければ拒否される", () => {
+    const root = wakeFixture.copy();
+    const common = {
+      repoRoot: root,
+      projectId: projectIdOf(root),
+      memory: memoryFor("cli1"),
+      operationId: "cli1",
+    };
+    const path = notifyClaudeFromMemory({ ...common, noticeKind: "status" });
+    expect(existsSync(path)).toBe(true);
+    const shown = present(root, "next-session");
+    expect(shown).toHaveLength(1);
+    expect(shown[0]).toContain("[UT_TDD_STATUS]");
+    expect(() => notifyClaudeFromMemory({ ...common, noticeKind: "action" })).toThrow();
+  });
+});
 
 describe("noticeKind=status: 提示 (SessionStart / 相乗り)", () => {
   it("CANDIDATE-U-NOTIFKIND-009: 1 行を 1 度だけ出し、別 session には出し、期限切れは出さない", () => {

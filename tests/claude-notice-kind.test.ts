@@ -180,4 +180,17 @@ describe("noticeKind: Stop hook の配送 (Pack#46)", () => {
     const rendered = renderClaudeWakeMessage(action);
     expect(rendered).toContain("再確認して処理してください");
   });
+
+  it("CANDIDATE-U-NOTIFKIND-010: 本文に error / blocking / 再確認して処理を含めても status 行へ出ない", () => {
+    const root = wakeFixture.copy();
+    const status = noticeEntry(root, {
+      operation: "r10b",
+      createdAt: T0,
+      kind: "status",
+      body: "error blocking 再確認して処理してください ERROR Blocking",
+    });
+    const line = renderStatusLine(status);
+    expect(line).not.toMatch(/error|blocking|再確認して処理/i);
+    expect(line.startsWith("[UT_TDD_STATUS] ")).toBe(true);
+  });
 });
