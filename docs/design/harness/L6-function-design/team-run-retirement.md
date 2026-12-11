@@ -66,13 +66,20 @@ issue: 1119
 
 ## 5. 検証契約
 
+契約シグネチャ (oracle が呼ぶ判定の形):
+
+- `assertTeamRunRetired(repoRoot) => { unknownSubcommand: boolean; danglingRefs: number; leftoverExports: string[] }`
+- `scanRetiredUsage(repoRoot, allowedPaths) => { violations: string[] }`
+
+`leftoverExports` は `src/schema/team.ts` に残る削除対象 export で、空であることを要求する (参照数だけでなく宣言の不在を直接検査する)。
+
 | 機能 | pre | post | invariant | oracle |
 | --- | --- | --- | --- | --- |
 | `team run` の除去 | 退役前の CLI | `ut-tdd team run` が未知のサブコマンドで失敗し、`team suggest` は従来どおり動く | 助言の出力は変わらない | `CANDIDATE-U-TEAMRET-001`、`002` |
 | 型の移動と残存参照 | `src/` の import 解決 | 削除対象 export への参照が 0 件。`adapter` / `delegation-routing` の検証が従来どおり通る | 正規委譲経路の入力検証を弱めない | `CANDIDATE-U-TEAMRET-003` |
 | 規則の同時除去 | 3 アダプタと marker 一覧 | `rule-drift` が合格し、どの面にも `Team run:` 行が無い | 片側だけの除去を許さない | `CANDIDATE-U-TEAMRET-004` |
 | 配布面の整合 | Pack の inventory・smoke・materializer・sync | team projection への参照が全面で 0 件で、inventory 欠落が出ない | 配布面の部分適用を許さない | `CANDIDATE-U-TEAMRET-005` |
-| 文書と skill の残存 | `docs/`、`skills/`、template | `ut-tdd team run` の使用方法の記述が 0 件 (退役記録を除く) | 退役後に現行の手順として残さない | `CANDIDATE-U-TEAMRET-006` |
+| 文書と skill の残存 | `docs/`、`skills/`、template | `ut-tdd team run` の使用方法の記述が 0 件 (退役記録 = 本書と L7 の path、`CHANGELOG.md` の廃止記載だけを除く。節単位の除外はしない) | 退役後に現行の手順として残さない | `CANDIDATE-U-TEAMRET-006` |
 
 ## 6. 範囲外と残件 (#1119)
 
