@@ -5,124 +5,27 @@
  * Contract: docs/design/harness/L6-function-design/ci-aggregate-attempt-resolution.md
  * and docs/test-design/harness/L7-windows-ci-single-snapshot-test-design.md.
  */
-import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { admitNodeGenerationAggregate } from "../src/lint/node-generation-ci-policy.ts";
 import {
   admitWindowsShardAggregate,
   type WindowsShardAggregateInput,
 } from "../src/lint/windows-ci-shard-admission.ts";
-
-type Artifact = { name: string; bytes: Uint8Array };
-type AggregateName = "node-generation" | "windows-lane" | "windows-shard";
-
-const sha = "a".repeat(40);
-const otherSha = "b".repeat(40);
-const runId = "42";
-const bytes = (value: unknown): Buffer => Buffer.from(JSON.stringify(value), "utf8");
-const digest = (value: Uint8Array): string => createHash("sha256").update(value).digest("hex");
-const artifactPrefix = (aggregate: AggregateName, slot: string, attempt: string | number) => {
-  const workflowPrefix =
-    aggregate === "node-generation"
-      ? `node-generation-${slot}`
-      : aggregate === "windows-lane"
-        ? `harness-lane-${slot}`
-        : `windows-shard-${slot}`;
-  return `${workflowPrefix}-run-${runId}-attempt-${attempt}`;
-};
-
-function evidence(aggregate: AggregateName, slot: string, attempt: number, patch = {}) {
-  const binding = { run_id: runId, run_attempt: attempt, head_sha: sha };
-  if (aggregate === "node-generation")
-    return {
-      schema_version: "node-generation-ci.v1",
-      lane: slot,
-      generation_id: "node-ci-generation-a",
-      sealed_generation_id: `sealed-${slot}`,
-      artifact_digest: `sha256:${"c".repeat(64)}`,
-      subject_revision: sha,
-      workflow_revision: sha,
-      run_id: binding.run_id,
-      run_attempt: binding.run_attempt,
-      conclusion: "success",
-      ...patch,
-    };
-  if (aggregate === "windows-lane") return { ...binding, leg: slot, lane: "full", ...patch };
-  return { ...binding, shard: slot, file_count: 10, result: "success", ...patch };
-}
-
-function pair(
-  aggregate: AggregateName,
-  slot: string,
-  attempt: number,
-  evidencePatch: Record<string, unknown> = {},
-  markerPatch: Record<string, unknown> = {},
-): Artifact[] {
-  const evidenceBytes = bytes(evidence(aggregate, slot, attempt, evidencePatch));
-  const base = artifactPrefix(aggregate, slot, attempt);
-  return [
-    { name: `${base}.evidence.json`, bytes: evidenceBytes },
-    {
-      name: `${base}.success.json`,
-      bytes: bytes({
-        schema_version: "ci-aggregate-success.v1",
-        aggregate,
-        slot,
-        run_id: runId,
-        run_attempt: attempt,
-        head_sha: sha,
-        evidence_name: `${base}.evidence.json`,
-        evidence_sha256: digest(evidenceBytes),
-        ...(aggregate === "node-generation"
-          ? { workflow_revision: sha, subject_revision: sha }
-          : {}),
-        ...(aggregate === "windows-lane" ? { lane: "full" } : {}),
-        ...(aggregate === "windows-shard" ? { shard: slot } : {}),
-        ...markerPatch,
-      }),
-    },
-  ];
-}
-
-const nodeSlots = ["linux", "windows"] as const;
-const laneSlots = ["linux", "windows-1", "windows-2", "windows-3"] as const;
-const shardSlots = ["1/3", "2/3", "3/3"] as const;
-
-function current(overrides: Record<string, unknown> = {}) {
-  return {
-    run_id: runId,
-    run_attempt: 2,
-    head_sha: sha,
-    workflow_revision: sha,
-    subject_revision: sha,
-    needs: [
-      ...nodeSlots.map((job) => ({ job: `node-generation-${job}`, result: "success" })),
-      ...laneSlots.map((job) => ({ job: `windows-lane-${job}`, result: "success" })),
-      ...shardSlots.map((job) => ({ job: `windows-shard-${job}`, result: "success" })),
-    ],
-    windows_lane: "full",
-    ...overrides,
-  };
-}
-
-// Dynamic loading keeps this Red suite independent of the not-yet-added
-// resolver module while still failing by its contract assertions in Red.
-async function resolveAggregateSlots(
-  artifacts: readonly Artifact[],
-  context: unknown,
-): Promise<Record<string, unknown>> {
-  const implementationPath = "../src/lint/ci-aggregate-attempt-resolution.ts";
-  const implementation = await import(implementationPath);
-  return implementation.resolveAggregateSlots(artifacts, context);
-}
-
-function allPairs(
-  aggregate: AggregateName,
-  slots: readonly string[],
-  attempts: Record<string, number>,
-) {
-  return slots.flatMap((slot) => pair(aggregate, slot, attempts[slot] ?? 1));
-}
+import {
+  type AggregateName,
+  allPairs,
+  artifactPrefix,
+  bytes,
+  current,
+  evidence,
+  laneSlots,
+  otherSha,
+  pair,
+  resolveAggregateSlots,
+  runId,
+  sha,
+  shardSlots,
+} from "./support/ci-aggregate-attempt-resolution-fixture.ts";
 
 describe("#2531 CANDIDATE-U-CISHARD-015 aggregate attempt resolver (Red)", () => {
   it.fails("selects Node Linux attempt 2 and retained Windows attempt 1 independently", async () => {
