@@ -14,7 +14,9 @@ import {
   failFastContract,
   githubExpression,
   harnessLaneEvidenceSteps,
+  nodeGenerationTailSteps,
   runtimeLegShapeProblems,
+  unitDoneSteps,
   WINDOWS_SHARD_REGRESSION_STEPS,
 } from "./github-ci-windows-shard.ts";
 
@@ -391,15 +393,6 @@ const nodeGenerationStep = (lane: (typeof NODE_GENERATION_LEGS)[number]) =>
     },
     run: "node scripts/node-generation-ci.mjs",
   });
-const nodeGenerationUploadStep = (lane: (typeof NODE_GENERATION_LEGS)[number]) =>
-  step(`upload sealed Node generation evidence (${lane})`, {
-    uses: "actions/upload-artifact@v4",
-    with: {
-      name: lane,
-      path: `${githubExpression("runner.temp")}/node-generation-evidence.json\ndist/node-generations`,
-      "if-no-files-found": "error",
-    },
-  });
 const SOURCE_LINUX_STEP_MANIFESTS = sourceLinuxStepManifests(commonRuntimeSteps, classifyFields);
 
 const RUNTIME_STEP_MANIFESTS: Record<(typeof RUNTIME_LEGS)[number], readonly object[]> = {
@@ -423,16 +416,17 @@ const RUNTIME_STEP_MANIFESTS: Record<(typeof RUNTIME_LEGS)[number], readonly obj
       "node src/cli.ts doctor --scope toolchain",
       WINDOWS_LANE_FULL_ONLY_IF,
     ),
+    ...unitDoneSteps("harness-check-windows", "windows-vitest-report.json", true),
   ],
   "node-generation-linux": [
     ...commonNodeGenerationSteps,
     nodeGenerationStep("node-generation-linux"),
-    nodeGenerationUploadStep("node-generation-linux"),
+    ...nodeGenerationTailSteps("node-generation-linux"),
   ],
   "node-generation-windows": [
     ...commonNodeGenerationSteps,
     nodeGenerationStep("node-generation-windows"),
-    nodeGenerationUploadStep("node-generation-windows"),
+    ...nodeGenerationTailSteps("node-generation-windows"),
   ],
 };
 
