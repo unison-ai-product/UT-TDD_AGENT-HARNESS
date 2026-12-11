@@ -15,6 +15,8 @@ import { tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
+const now = "2026-12-11T12:00:00.000Z";
+
 type ReapFacts = {
   targetPath: string;
   primary: boolean;
@@ -36,13 +38,27 @@ type EvaluateReap = (
   context: { now: string },
 ) => { allow: true; mergedClean: boolean } | { allow: false; reason: string };
 
-async function evaluator(): Promise<EvaluateReap> {
-  const path = "../src/runtime/worktree-retention/domain/index.ts";
-  const mod = (await import(/* @vite-ignore */ path)) as { evaluateReap?: EvaluateReap };
-  if (typeof mod.evaluateReap !== "function") {
-    throw new Error("worktree-retention evaluateReap export is not implemented");
+function isMissingContractModule(error: unknown, suffix: string): boolean {
+  if (!(error instanceof Error) || !("code" in error) || error.code !== "ERR_MODULE_NOT_FOUND") {
+    return false;
   }
-  return mod.evaluateReap;
+  const missingTarget = error.message.split(" imported from ", 1)[0]?.replaceAll("\\", "/");
+  return (
+    missingTarget?.includes("Cannot find module") === true &&
+    missingTarget.endsWith(`/src/runtime/worktree-retention/${suffix}`)
+  );
+}
+
+async function evaluator(): Promise<EvaluateReap | undefined> {
+  const path = "../src/runtime/worktree-retention/domain/index.ts";
+  let mod: { evaluateReap?: EvaluateReap };
+  try {
+    mod = (await import(/* @vite-ignore */ path)) as { evaluateReap?: EvaluateReap };
+  } catch (error) {
+    if (isMissingContractModule(error, "domain/index.ts")) return undefined;
+    throw error;
+  }
+  return typeof mod.evaluateReap === "function" ? mod.evaluateReap : undefined;
 }
 
 type ReapWorktree = (input: {
@@ -54,13 +70,16 @@ type ReapWorktree = (input: {
   now: string;
 }) => Promise<void>;
 
-async function reapWorktree(input: Parameters<ReapWorktree>[0]): Promise<void> {
+async function reapWorktree(): Promise<ReapWorktree | undefined> {
   const path = "../src/runtime/worktree-retention/application/index.ts";
-  const mod = (await import(/* @vite-ignore */ path)) as { reapWorktree?: ReapWorktree };
-  if (typeof mod.reapWorktree !== "function") {
-    throw new Error("worktree-retention reapWorktree fixture callable is not implemented");
+  let mod: { reapWorktree?: ReapWorktree };
+  try {
+    mod = (await import(/* @vite-ignore */ path)) as { reapWorktree?: ReapWorktree };
+  } catch (error) {
+    if (isMissingContractModule(error, "application/index.ts")) return undefined;
+    throw error;
   }
-  await mod.reapWorktree(input);
+  return typeof mod.reapWorktree === "function" ? mod.reapWorktree : undefined;
 }
 
 function git(cwd: string, ...args: string[]): string {
@@ -101,6 +120,19 @@ function snapshotFiles(root: string): Map<string, string> {
   return result;
 }
 
+function ageWorktreeFiles(root: string): void {
+  const stableTime = new Date(Date.parse(now) - 7 * 60 * 60 * 1000);
+  const visit = (directory: string) => {
+    for (const name of readdirSync(directory)) {
+      const path = join(directory, name);
+      const info = lstatSync(path);
+      if (info.isDirectory()) visit(path);
+      else if (info.isFile() && name !== ".git") utimesSync(path, stableTime, stableTime);
+    }
+  };
+  visit(root);
+}
+
 function createDirtyWorktreeFixture(): {
   root: string;
   primary: string;
@@ -115,6 +147,8 @@ function createDirtyWorktreeFixture(): {
   try {
     const primary = join(root, "primary");
     const target = join(root, "target");
+    const origin = join(root, "origin.git");
+    git(root, "init", "--bare", "--quiet", origin);
     mkdirSync(primary);
     git(primary, "init", "--quiet", "-b", "main");
     git(primary, "config", "user.name", "UT-TDD fixture");
@@ -128,6 +162,10 @@ function createDirtyWorktreeFixture(): {
     writeFileSync(join(primary, "mixed.txt"), Buffer.from([0x61, 0x0d, 0x0a, 0x62, 0x0a]));
     git(primary, "add", "--all");
     gitWithIdentity(primary, "commit", "--quiet", "-m", "fixture base");
+    git(primary, "remote", "add", "origin", origin);
+    git(primary, "push", "--quiet", "--set-upstream", "origin", "main");
+    git(primary, "fetch", "--quiet", "origin");
+    expect(git(primary, "rev-parse", "origin/main")).toBe(git(primary, "rev-parse", "HEAD"));
     git(primary, "worktree", "add", "--quiet", "-b", "feature/fixture", target, "HEAD");
 
     writeFileSync(join(target, "partial.txt"), "B staged\n");
@@ -143,6 +181,7 @@ function createDirtyWorktreeFixture(): {
     );
     mkdirSync(join(target, ".ut-tdd", "state"), { recursive: true });
     writeFileSync(join(target, ".ut-tdd", "state", "runtime.json"), "ignored changed\n");
+    ageWorktreeFiles(target);
     return { root, primary, target, before: snapshotFiles(target) };
   } catch (error) {
     cleanupFixture(root);
@@ -190,7 +229,10 @@ async function reapDirtyFixtureAndInspect() {
     const indexBytesBefore = readFileSync(
       isAbsolute(indexPath) ? indexPath : resolve(fixture.target, indexPath),
     );
-    await reapWorktree({
+    const reap = await reapWorktree();
+    expect(typeof reap).toBe("function");
+    if (reap === undefined) return;
+    await reap({
       fixtureRoot: fixture.root,
       repositoryRoot: fixture.primary,
       targetPath: fixture.target,
@@ -253,7 +295,6 @@ async function reapDirtyFixtureAndInspect() {
   }
 }
 
-const now = "2026-12-11T12:00:00.000Z";
 function facts(overrides: Partial<ReapFacts> = {}): ReapFacts {
   return {
     targetPath: "C:/dev/worker-384",
@@ -271,6 +312,8 @@ function facts(overrides: Partial<ReapFacts> = {}): ReapFacts {
 describe("issue #384 first Red: worktree reap safety preconditions", () => {
   it.fails("CANDIDATE-U-WTLIFE-004: exactly 360 minutes remains blocked; 360m+1s is eligible", async () => {
     const evaluateReap = await evaluator();
+    expect(typeof evaluateReap).toBe("function");
+    if (evaluateReap === undefined) return;
     const exact = evaluateReap(
       facts({
         worktreeFiles: [{ path: "C:/dev/worker-384/a", mtime: "2026-12-11T06:00:00.000Z" }],
@@ -294,6 +337,8 @@ describe("issue #384 first Red: worktree reap safety preconditions", () => {
 
   it.fails("CANDIDATE-U-WTLIFE-013: a live matching lease denies reap regardless of old mtime", async () => {
     const evaluateReap = await evaluator();
+    expect(typeof evaluateReap).toBe("function");
+    if (evaluateReap === undefined) return;
     const result = evaluateReap(
       facts({
         lease: {
@@ -313,6 +358,8 @@ describe("issue #384 first Red: worktree reap safety preconditions", () => {
 
   it.fails("CANDIDATE-U-WTLIFE-013: absent lease is not proof of inactivity when mtime is recent", async () => {
     const evaluateReap = await evaluator();
+    expect(typeof evaluateReap).toBe("function");
+    if (evaluateReap === undefined) return;
     const result = evaluateReap(
       facts({
         worktreeFiles: [{ path: "C:/dev/worker-384/a", mtime: "2026-12-11T11:59:59.000Z" }],
@@ -326,6 +373,8 @@ describe("issue #384 first Red: worktree reap safety preconditions", () => {
 
   it.fails("CANDIDATE-U-WTLIFE-013: malformed or unreadable lease fails closed as activity_unknown", async () => {
     const evaluateReap = await evaluator();
+    expect(typeof evaluateReap).toBe("function");
+    if (evaluateReap === undefined) return;
     const result = evaluateReap(facts({ lease: { state: "unreadable" } }), undefined, "stale", {
       now,
     });
@@ -334,6 +383,8 @@ describe("issue #384 first Red: worktree reap safety preconditions", () => {
 
   it.fails("CANDIDATE-U-WTLIFE-014: primary, unregistered, and external roots are typed denials", async () => {
     const evaluateReap = await evaluator();
+    expect(typeof evaluateReap).toBe("function");
+    if (evaluateReap === undefined) return;
     const cases: Array<[ReapFacts, string]> = [
       [facts({ primary: true }), "protected_target"],
       [facts({ registered: false }), "protected_target"],
@@ -346,6 +397,8 @@ describe("issue #384 first Red: worktree reap safety preconditions", () => {
 
   it.fails("CANDIDATE-U-WTLIFE-045: unreadable file mtime denies as activity_unknown", async () => {
     const evaluateReap = await evaluator();
+    expect(typeof evaluateReap).toBe("function");
+    if (evaluateReap === undefined) return;
     const result = evaluateReap(
       facts({ worktreeFiles: [{ path: "C:/dev/worker-384/a", mtime: "unreadable" }] }),
       undefined,
