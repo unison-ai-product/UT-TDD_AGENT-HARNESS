@@ -2,7 +2,8 @@
 title: "PO への過剰エスカレーションの Stop hook 検出 (#1554)"
 layer: L6
 artifact_type: design_doc
-status: draft
+status: confirmed
+owner: PM
 sub_doc: function-spec
 artifact_role: topic_po_escalation_stop_detector
 pair_artifact: docs/test-design/harness/L7-po-escalation-stop-detector-test-design.md

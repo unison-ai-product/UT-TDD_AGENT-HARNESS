@@ -4,7 +4,8 @@ layer: L7
 executed_at_layer: L7
 artifact_type: test_design
 pair_artifact: docs/design/harness/L6-function-design/po-escalation-stop-detector.md
-status: draft
+status: confirmed
+owner: PM
 created: 2026-12-11
 updated: 2026-12-11
 issue: 1554
