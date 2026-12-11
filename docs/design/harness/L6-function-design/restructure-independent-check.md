@@ -92,4 +92,4 @@ raw scan が candidate movable old full path を含むと認めた URL 以外の
 
 ## 7. 対の L7
 
-`L7-restructure-codemod-test-design.md` §6 の候補 083〜088 が、本書の座標写像、失敗時の fail-close、URL/path 分類、slice result の完全性を固定する。これらはテスト設計の oracle であり、この docs-only clarification PR による実装変更・人の acknowledgement は求めない。
+`L7-restructure-codemod-test-design.md` §6 の候補 083〜089 が、本書の座標写像、失敗時の fail-close、URL/path 分類、slice result の完全性を固定する。これらはテスト設計の oracle であり、この docs-only clarification PR による実装変更・人の acknowledgement は求めない。
