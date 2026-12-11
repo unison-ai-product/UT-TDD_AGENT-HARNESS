@@ -2,7 +2,7 @@
 title: "team run と team definition の退役契約"
 layer: L6
 artifact_type: design_doc
-status: draft
+status: confirmed
 owner: PM
 sub_doc: function-spec
 artifact_role: topic_team_run_retirement
