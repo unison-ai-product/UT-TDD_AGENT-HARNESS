@@ -16,6 +16,7 @@ import type {
   ReviewVerdictProjectionResult,
 } from "./review-attestation.ts";
 import { isValidReviewRequest, reviewRequestDigest } from "./review-attestation.ts";
+import { findSplitReviewRequest } from "./review-request-split.ts";
 
 export type ReviewProvider = "codex" | "claude";
 
@@ -267,6 +268,12 @@ export function dispatchLiveReview(input: {
   if (!subject.ok) return subject;
 
   const { memoryPath, ...request } = input.request;
+  // UTV4-AC-010 (#421): 同じ PR/HEAD に非終端の別 memoryId の request があれば mint と wake の前に拒否する。
+  const split = findSplitReviewRequest({
+    repoRoot: input.repoRoot,
+    request: { memoryId: request.memoryId, pr: request.pr, exactHead: request.exactHead },
+  });
+  if (!split.ok) return { ok: false, reason: split.reason };
   const issued = input.ports.issueRequest({ repoRoot: input.repoRoot, request, strict: true });
   if (!issued.ok) return issued;
 

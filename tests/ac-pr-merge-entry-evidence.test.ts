@@ -95,6 +95,7 @@ function seed(
 function run(root: string, getFacts: () => MergeGateFacts = () => facts()) {
   let merged = false;
   const ports: GhPrMergePorts = {
+    readHoldFacts: () => ({ prLabels: [], issues: [], unreadable: [], labelsReadable: true }),
     getPullRequest: getFacts,
     mergePullRequest: () => {
       merged = true;

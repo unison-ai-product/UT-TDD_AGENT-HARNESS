@@ -5,11 +5,13 @@ import { SystemGitCommandPort } from "../src/github/git-diff.ts";
 import {
   type CheckResult,
   fixtureCodemod,
-  fixturePinFrom,
-  makeMoveFixture,
   type RestructureCodemodPort,
   type RestructureMovePin,
 } from "./support/design-protection-restructure-fixture.ts";
+import {
+  fixturePinFrom,
+  makeMoveFixture,
+} from "./support/design-protection-restructure-move-fixture.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
 describe("issue #2344 command JSON Red candidates", () => {

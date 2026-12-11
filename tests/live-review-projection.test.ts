@@ -22,6 +22,7 @@ import type {
 import { issueReviewRequest, projectReviewVerdict } from "../src/feedback/review-attestation.ts";
 import { type GhPrMergePorts, runPrMerge } from "../src/feedback/review-merge-gate.ts";
 import type { ClaudeReviewInboxEntry } from "../src/runtime/claude-memory-wake.ts";
+import { noHoldFacts, openPrFacts } from "./fixtures/merge-ports.ts";
 import { ensureTrackedProjectIdentity } from "./support/project-identity-fixture.ts";
 
 const head = "a".repeat(40);
@@ -35,13 +36,8 @@ const canonicalRequest: ReviewAttestationRequest & { authorModel?: string } = {
   requestedAt: "2026-08-14T00:00:00.000Z",
 };
 const mergePorts = (headSha: string, mergePullRequest: () => void): GhPrMergePorts => ({
-  getPullRequest: () => ({
-    pr: canonicalRequest.pr,
-    headSha,
-    evaluatedHeadSha: headSha,
-    state: "OPEN",
-    checksGreen: true,
-  }),
+  readHoldFacts: noHoldFacts,
+  getPullRequest: () => openPrFacts(canonicalRequest.pr, headSha),
   mergePullRequest,
   checkBaselineConflict: () => null,
 });

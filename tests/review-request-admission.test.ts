@@ -178,8 +178,7 @@ function base(execute: boolean, head = HEAD): string[] {
     ...(execute ? ["--execute"] : []),
     "--review-pr",
     String(PR),
-    "--review-author-model",
-    "gpt-6-luna",
+    ...["--review-author-model", "gpt-6-luna"],
     "--review-head",
     head,
   ];
@@ -220,6 +219,7 @@ function gate(head = HEAD) {
     pr: PR,
     now: () => "2026-11-11T02:00:00.000Z",
     ports: {
+      readHoldFacts: () => ({ prLabels: [], issues: [], unreadable: [], labelsReadable: true }),
       getPullRequest: () => ({
         pr: PR,
         headSha: head,
