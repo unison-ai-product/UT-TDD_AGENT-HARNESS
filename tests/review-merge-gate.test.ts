@@ -779,7 +779,8 @@ describe("D2-B PR merge gate", () => {
     }
     expect(rollupFacts([{ __typename: "StatusContext", context: "x" }]).checksGreen).toBe(false);
     expect(
-      rollupFacts([{ __typename: "StatusContext", context: "x", conclusion: "SUCCESS" }]).checksGreen,
+      rollupFacts([{ __typename: "StatusContext", context: "x", conclusion: "SUCCESS" }])
+        .checksGreen,
     ).toBe(false);
   });
 
