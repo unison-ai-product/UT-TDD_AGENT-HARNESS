@@ -21,6 +21,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
+import { MODEL_IDS } from "../src/team/model-policy.ts";
 import { dispatchLiveReview } from "../src/feedback/live-review-projection.ts";
 import {
   canonicalizeReviewRequest,
@@ -41,6 +42,7 @@ const root = process.cwd();
 const HEAD = "a".repeat(40);
 const CANONICAL_MEMORY_ID = "memory:project:pr-410-closing-review-request";
 const WRAPPER_MEMORY_ID = `review:410:${HEAD}:wrapper`;
+const CODEX_AUTHOR_MODEL = MODEL_IDS.codex.frontier;
 
 function revisionFor(memoryId: string, pr = 410, exactHead = HEAD): string {
   const base = { memoryId, pr, exactHead, authorFamily: "codex" as const };
@@ -54,6 +56,7 @@ function requestInput(memoryId: string, pr = 410, exactHead = HEAD) {
     exactHead,
     reviewRevision: revisionFor(memoryId, pr, exactHead),
     authorFamily: "codex",
+    authorModel: CODEX_AUTHOR_MODEL,
     requestedAt: "2026-12-10T00:00:00.000Z",
   });
 }
@@ -147,6 +150,7 @@ function liveAttempt(repo: string) {
       exactHead: HEAD,
       reviewRevision: revisionFor(WRAPPER_MEMORY_ID),
       authorFamily: "codex",
+      authorModel: CODEX_AUTHOR_MODEL,
       requestedAt: "2026-12-10T00:00:00.000Z",
     },
     ports: {
@@ -269,6 +273,7 @@ describe("W2 review request split guard (issue #421, UTV4-AC-010)", () => {
           exactHead: HEAD,
           reviewRevision: revisionFor(WRAPPER_MEMORY_ID),
           authorFamily: "codex",
+          authorModel: CODEX_AUTHOR_MODEL,
           requestedAt: "2026-12-10T00:00:00.000Z",
         },
         ports: {
@@ -423,6 +428,7 @@ describe("W2 review request split guard (issue #421, UTV4-AC-010)", () => {
           exactHead: HEAD,
           reviewRevision: "r",
           authorFamily: "codex",
+          authorModel: CODEX_AUTHOR_MODEL,
         }),
       );
       expect(splitVerdict(repo)).toEqual({
