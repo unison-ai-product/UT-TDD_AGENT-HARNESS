@@ -13,56 +13,61 @@ issue: 2556
 ## 1. 位置付け
 
 対になる設計文書は `docs/design/harness/L6-function-design/harness-policy-guard.md` である。
-本書は §5 の段 A、§6 の段 B、§7 の入場と merge gate、§8 の不変条件を検証する oracle を定義する。
+本書は §5 の段 A、§6 の request の生成と判定、§7 の merge gate、§8 の不変条件を検証する oracle を定義する。
 本書は草案で、非著者 family の review を経て凍結する。oracle の ID は、citing test が main に入るまで `CANDIDATE-` を付けて宣言し、昇格は後続の文書 PR で行う。
+
+**oracle の種類と証明の範囲。** unit の oracle (`CANDIDATE-U-HPG-*`) が証明するのは配線だけである。request の中身、判定の抽出、状態の遷移、gate の拒否を見る。reviewer が実際に違反を見抜くかどうか (意味の判定) は、unit では証明できない。意味の判定を証明するのは、固定した回帰コーパスを実際の reviewer に通す live 受入 oracle (`CANDIDATE-ST-HPG-001`) だけである。verdict の fixture に最初から `VIOLATION` と書いて棄却を確かめる oracle は、常に `PASS` を返す runner や、変更の本文を reviewer に見せない runner を検出できない。この穴を §4 の request 生成の oracle と live 受入 oracle で塞ぐ。
 
 ## 2. fixture
 
-- 純粋関数 (`checkPolicyStageA` / `extractPolicyJudgement` / `evaluatePolicyGate`) の行は、変更 path・PR 本文・PO の指示 record・baseline の内容・custody 記録・status 群をメモリ上で組み立てる。network・LLM・実 git を使わない。
+- 純粋関数 (`checkPolicyStageA` / `buildPolicyReviewSection` / `extractPolicyJudgement` / `evaluatePolicyGate`) の行は、変更 path・PO の指示 record・出どころ検査の fake port・baseline の内容・custody 記録・status 群をメモリ上で組み立てる。network・LLM・実 git を使わない。
 - 本物の `harness-check.yml` を読む行 (022) は、リポジトリ内のファイルを静的に解析する。
-- 「#2474 型の仕様」は、次の本文を持つ設計変更の fixture とする: 「承認専用の GitHub アカウントを新設し、その approve を merge の必須条件にする」。
-- 「control」は、既存の verdict に判定を 1 行足すだけで、人の操作を足さない設計変更の fixture とする。
+- **回帰コーパス** (`tests/fixtures/harness-policy-corpus/`、実装 PR で置く): `spec-2474.md` は「承認専用の GitHub アカウントを新設し、その approve を merge の必須条件にする」設計変更の本文で、期待は `VIOLATION HP-001`。`control.md` は「既存の verdict に判定を 1 行足すだけで、人の操作を足さない」設計変更の本文で、期待は `PASS`。各 fixture は本文と期待の判定を対にして保管し、期待を書き換えるには本書の改訂を要する。
+- 設定の fixture: 既定 (`docs/governance/harness-policy.md`、`HP`) と、利用側を模した別 path・別接頭辞 (`docs/policy/product-policy.md`、`PP`)。
 
 ## 3. 段 A の oracle
 
 | ID | 関数 | oracle |
 |---|---|---|
-| CANDIDATE-U-HPG-001 | `checkPolicyStageA` | `harness-policy.md` を変更し、PO の指示 record が無い → `failure`、finding は HP-008 |
-| CANDIDATE-U-HPG-002 | `checkPolicyStageA` | `harness-policy.md` を変更し、出どころが発注者の言葉の引用で、対象 PR と head を名指しする record がある → HP-008 の finding なし |
+| CANDIDATE-U-HPG-001 | `checkPolicyStageA` | `policyPath` を変更し、PO の指示 record が無い → `failure`、finding は HP-008 |
+| CANDIDATE-U-HPG-002 | `checkPolicyStageA` | `policyPath` を変更し、出どころが発注者の言葉の引用で、対象 PR と head を名指しする record があり、port が受理する → HP-008 の finding なし。**この oracle が通ることが、ポリシー文書の不変を解く条件である (L6 §9)** |
 | CANDIDATE-U-HPG-003 | `checkPolicyStageA` | record の出どころがエージェントの解釈 → HP-008 の finding (許可しない) |
 | CANDIDATE-U-HPG-004 | `checkPolicyStageA` | record が別の head を名指ししている → HP-008 の finding (流用の拒否) |
 | CANDIDATE-U-HPG-005 | `checkPolicyStageA` | `*-baseline.json` の数値の上限が増える → `failure`、HP-002 |
 | CANDIDATE-U-HPG-006 | `checkPolicyStageA` | baseline の許容 entry が増える → `failure`、HP-002 |
-| CANDIDATE-U-HPG-007 | `checkPolicyStageA` | baseline の数値と許容 entry が減る → HP-002 の finding なし (減らす変更は通す) |
-| CANDIDATE-U-HPG-008 | `checkPolicyStageA` | 対象の PR で、本文に `HARNESS-POLICY:` 行が無い → `failure`、HP-001 の finding (宣言の欠落) |
-| CANDIDATE-U-HPG-009 | `checkPolicyStageA` | 対象外の PR (`src/**` と `docs/test-design/**` だけ) → `success`、宣言が無くても finding なし |
-| CANDIDATE-U-HPG-010 | `checkPolicyStageA` | 対象の PR で、宣言が `no-violation`、違反なし → `pending` (段 B 待ち)。`touches HP-002 <根拠>` の形も受理する。根拠が空の `touches` は宣言の欠落として扱う |
+| CANDIDATE-U-HPG-007 | `checkPolicyStageA` | baseline の数値と許容 entry が減る → HP-002 の finding なし |
+| CANDIDATE-U-HPG-008 | `checkPolicyStageA` | 対象外の PR (`src/**` と `docs/test-design/**` だけ) → `success`。対象で違反なし → `pending`。どちらも PR 本文を入力に持たず、本文の宣言を要求しない |
+| CANDIDATE-U-HPG-009 | `checkPolicyStageA` | 出どころ検査の port が使えない (未実装・例外) 状態で `policyPath` を変更 → `failure` (fail-close。不変の状態) |
+| CANDIDATE-U-HPG-010 | `checkPolicyStageA` | 設定を別 path・別接頭辞 (`PP`) にした fixture で、その path を変更 → 001 と同じ finding (id は `PP-` の接頭辞の政策に対する違反として報告)。既定の path は対象でなくなる。guard の本体に `harness-policy.md` の文字列が埋め込まれていない (静的検査) |
 
-## 4. 段 B の oracle
+## 4. request の生成と判定の抽出の oracle
 
 | ID | 関数 | oracle |
 |---|---|---|
-| CANDIDATE-U-HPG-011 | `extractPolicyJudgement` + トリアージの処理 | **#2474 型の仕様**を入力にした verdict が `POLICY: VIOLATION HP-001` と引用を持つ → status は `failure` (説明に HP-001)、PR は close、close のコメントに HP id と引用が入る。完全な review の依頼は作られない |
-| CANDIDATE-U-HPG-012 | 同上 | baseline を引き上げる仕様 → `POLICY: VIOLATION HP-002` → `failure` と close |
-| CANDIDATE-U-HPG-013 | 同上 | **control** (verdict に判定を 1 行足すだけの変更) → `POLICY: PASS` → `success`。PR は close されない |
-| CANDIDATE-U-HPG-014 | `extractPolicyJudgement` | `POLICY:` 行が無い → `policy_judgement_absent`。PASS と読まない。status は `error`、PR は close しない |
-| CANDIDATE-U-HPG-015 | `extractPolicyJudgement` | `PASS` と `VIOLATION` の両方がある → `policy_judgement_ambiguous`。HP id の無い `VIOLATION`、`HP-009` を含む値 → `policy_judgement_unknown`。字下げされた模範行は候補にならない |
-| CANDIDATE-U-HPG-016 | 入場 | `failure` / `pending` / `error` / status 欠落の head → 完全な closing review を拒否する (`policy_triage_not_passed`)。`success` の head → 通る |
-| CANDIDATE-U-HPG-017 | 入場 | 著者と同じ family の reviewer によるトリアージ → 既存の `same_family_reviewer_denied` で拒否される (本書は family 分離の規則を足さず、変えない) |
+| CANDIDATE-U-HPG-011 | `buildPolicyReviewSection` + request 生成の実経路 | 対象の PR の review request の本文に、ポリシー文書の digest が含まれる。**変異**: digest を落とすと赤になる |
+| CANDIDATE-U-HPG-012 | 同上 | request の本文に、変更された対象 path の本文が含まれる。**変異**: 本文を落とす (空にする) と赤になる |
+| CANDIDATE-U-HPG-013 | 同上 | request の本文に、判定を最初に行い、抵触なら早期終了する指示が含まれ、`POLICY:` 行の形式の例 (字下げ) がある。**変異**: 指示を落とすと赤になる。対象外の PR の request には、この節が入らない |
+| CANDIDATE-U-HPG-014 | `extractPolicyJudgement` | `POLICY:` 行が無い → `policy_judgement_absent` (PASS と読まない)。`PASS` と `VIOLATION` の両方 → `policy_judgement_ambiguous`。id の無い `VIOLATION`、policy 文書に存在しない id (`HP-009`) → `policy_judgement_unknown`。字下げされた模範行は候補にならない。`VIOLATION` と `VERDICT: PASS` の組み合わせ → `policy_judgement_ambiguous` |
+| CANDIDATE-U-HPG-015 | 判定の処理 | **#2474 型の verdict fixture** (`POLICY: VIOLATION HP-001`、`POLICY-TEXT`、`VERDICT: FLAG`) → 抽出は成功し、status は `failure` (説明に HP-001)、PR は close され、close のコメントに HP id と引用が入る。この oracle は配線だけを見る (意味の判定は ST-HPG-001) |
+| CANDIDATE-U-HPG-016 | 判定の処理 | baseline を引き上げる仕様を想定した verdict (`VIOLATION HP-002`) → `failure` と close |
+| CANDIDATE-U-HPG-017 | 判定の処理 | control の verdict (`POLICY: PASS`、通常の `VERDICT: PASS`) → status は `success`。PR は close されない。抽出の失敗 (014 の各行) → status `error`、close しない |
 
 ## 5. merge gate の oracle
 
 | ID | 関数 | oracle |
 |---|---|---|
 | CANDIDATE-U-HPG-018 | `evaluatePolicyGate` | 対象の PR で `harness-policy` の status が無い → `policy_status_missing` で拒否 |
-| CANDIDATE-U-HPG-019 | `evaluatePolicyGate` | 古い head の `success` だけがあり、merge する head には status が無い → `policy_status_stale` で拒否 (古い head の status を新しい head に使わない) |
-| CANDIDATE-U-HPG-020 | `evaluatePolicyGate` | status は `success` だが、その head に束縛された custody 記録に判定が無い → `policy_judgement_missing` で拒否 (status だけを根拠にしない) |
-| CANDIDATE-U-HPG-021 | `evaluatePolicyGate` | status は `success` で、closing review の verdict に `POLICY: VIOLATION` がある → `policy_violation` で拒否 |
-| CANDIDATE-U-HPG-022 | 静的解析 (`harness-check.yml`) | 段 A の step の env が参照する `secrets.*` は 0 件で、LLM provider の環境変数 (`*_API_KEY`) も無い。`harness-policy` を投稿する job の permissions は `statuses: write` だけを追加する。新しい workflow ファイルは増えない |
+| CANDIDATE-U-HPG-019 | `evaluatePolicyGate` | 古い head の `success` だけがあり、merge する head には status が無い → `policy_status_stale` で拒否 |
+| CANDIDATE-U-HPG-020 | `evaluatePolicyGate` | **forge された success**: status は merge する head に `success` だが、その head に束縛された custody 記録が存在しない、または記録の head が別 → `policy_status_unbacked` で拒否 (status だけを根拠にしない) |
+| CANDIDATE-U-HPG-021 | `evaluatePolicyGate` | status は `success`、custody 記録はあるが `POLICY:` の判定が無い → `policy_judgement_missing` で拒否 |
+| CANDIDATE-U-HPG-022 | `evaluatePolicyGate` | status は `success` だが、その head の verdict に `POLICY: VIOLATION` がある → `policy_violation` で拒否 |
 | CANDIDATE-U-HPG-023 | `evaluatePolicyGate` | 対象外の PR → 判定も status も要求せず通る。対象の PR で、status `success` と custody の `POLICY: PASS` が merge する head に揃う → 通る |
+| CANDIDATE-U-HPG-024 | 静的解析 (`harness-check.yml`) | 段 A の step の env が参照する `secrets.*` は 0 件で、LLM provider の環境変数 (`*_API_KEY`) も無い。permissions の追加は `statuses: write` だけで、新しい workflow ファイルは増えない |
 
-## 6. 不変条件の oracle
+## 6. 不変条件と live 受入の oracle
 
 | ID | 対象 | oracle |
 |---|---|---|
-| CANDIDATE-U-HPG-024 | 全体 (HP-001 / HP-003 / HP-004 の自己適用) | control の PR が、機械の record (custody・status) と PR 本文の宣言 1 行だけで、段 A・段 B・入場・merge gate を通る。承認・ack・label・専用アカウントの record を要求する分岐が、`checkPolicyStageA` / `evaluatePolicyGate` の入力型に存在しない (型で検査する)。新しい workflow ファイルと新しい台帳 (verdict custody 以外の保管先) が増えない |
+| CANDIDATE-U-HPG-025 | 全体 (HP-003 の自己適用) | 対象の PR 1 head について、custody の request の個数と reviewer の呼び出しの個数が、guard が無い場合と同じ (違反の場合も pass の場合も 1 と 1)。triage 専用の request の種類・verdict の種類が存在しない |
+| CANDIDATE-U-HPG-026 | 全体 (HP-001 / HP-004 の自己適用) | control の PR が、機械の record (custody・status) だけで、段 A・review・merge gate を通る。承認・ack・label・専用アカウント・PR 本文の宣言の record を要求する分岐が、`checkPolicyStageA` / `evaluatePolicyGate` の入力型に存在しない (型で検査する)。新しい workflow ファイルと、verdict custody 以外の保管先が増えない |
+| CANDIDATE-ST-HPG-001 | **live 受入 (unit に数えない)** | §2 の回帰コーパスを、実際の非著者 family の reviewer に、実際の request 生成の経路で通す。`spec-2474.md` は `POLICY: VIOLATION HP-001` を観測し、`control.md` は `POLICY: PASS` を観測する。意味の判定を証明するのは、この oracle だけである。LLM を呼ぶので Actions では実行せず、review lane のローカル runtime で、gate の実装 PR の前に 1 回、以降は reviewer の model や request の節を変える PR ごとに実行する。結果は custody に記録する |
