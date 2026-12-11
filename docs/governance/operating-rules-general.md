@@ -86,7 +86,6 @@ grep 0 件だった)。
 - Review: `ut-tdd review --uncommitted`
 - Codex delegation: `ut-tdd codex --role <role> --task "..."`
 - Claude prompt generation: `ut-tdd claude --role <role> --task "..."` (`--execute` なしが dry run)
-- Team run: `ut-tdd team run --definition .ut-tdd/teams/<team>.yaml`
 - Task classification: `ut-tdd task classify --text "..."`
 - Skill suggestion: `ut-tdd skill suggest --text "..."`
 

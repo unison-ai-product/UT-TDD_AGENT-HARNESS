@@ -1,5 +1,4 @@
 import { execFileSync } from "node:child_process";
-import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -11,34 +10,19 @@ import {
   buildCleanDistributionPlan,
   inspectPackAuthoringEntries,
   materializeReleaseArtifacts,
-  projectTrackedTeamBlob,
   type ReleaseSourceEntry,
-  type TrackedGitBlob,
   validateAuthoringArtifactSet,
   validateAuthoringTemplateInventory,
 } from "../src/setup/index.ts";
 
-const teamSource = ".ut-tdd/teams/example-review-team.yaml";
-const teamArtifact = "docs/templates/team/example-review-team.yaml";
-const teamBytes = execFileSync("git", [
-  "cat-file",
-  "blob",
-  "0c5e267a46b97699bd5ce7956eba41b3b6138fbf",
-]);
-const teamBlob: TrackedGitBlob = {
-  path: teamSource,
-  mode: "100644",
-  objectId: "0c5e267a46b97699bd5ce7956eba41b3b6138fbf",
-  bytes: teamBytes,
-};
+// team 定義の projection は #1119 群4 で退役した。旧 path は inventory のどの面にも現れてはならない。
+const retiredTeamSource = ".ut-tdd/teams/example-review-team.yaml";
+const retiredTeamArtifact = "docs/templates/team/example-review-team.yaml";
 
 const authoringEntries = AUTHORING_TEMPLATE_ARTIFACT_PATHS.map((path) => ({
   path,
   mode: "100644" as const,
-  content:
-    path === teamArtifact
-      ? teamBytes
-      : readFileSync(join(process.cwd(), ...(authoringSourcePath(path) ?? path).split("/"))),
+  content: readFileSync(join(process.cwd(), ...(authoringSourcePath(path) ?? path).split("/"))),
 }));
 
 function trackedSourcePaths(): string[] {
@@ -96,13 +80,12 @@ const retiredPlanTemplatePaths = [
 ];
 
 describe("Issue #482 canonical Pack authoring inventory", () => {
-  it("U-PACKTPL-001: has four required artifacts and one canonical family inventory", () => {
+  it("U-PACKTPL-001: has three required artifacts and one canonical family inventory", () => {
     expect([...AUTHORING_TEMPLATE_ARTIFACT_PATHS].sort()).toEqual(
       [
         "docs/templates/design/L6-function-spec-template.md",
         "docs/templates/state/vmodel.json",
         "docs/templates/prompts/effort-classify.md",
-        "docs/templates/team/example-review-team.yaml",
       ].sort(),
     );
     expect(validateAuthoringTemplateInventory()).toMatchObject({
@@ -111,8 +94,8 @@ describe("Issue #482 canonical Pack authoring inventory", () => {
       duplicateFamilies: [],
       unknownFamilies: [],
     });
-    expect(authoringArtifactPath(teamSource)).toBe(teamArtifact);
-    expect(authoringSourcePath(teamArtifact)).toBe(teamSource);
+    expect(authoringArtifactPath(retiredTeamSource)).toBeNull();
+    expect(authoringSourcePath(retiredTeamArtifact)).toBeNull();
   });
 
   it.each([
@@ -133,46 +116,21 @@ describe("Issue #482 canonical Pack authoring inventory", () => {
     expect(result[field as keyof typeof result]).not.toEqual([]);
   });
 
-  it("U-PACKTPL-002: resolves the tracked blob before the output deny fence", () => {
-    const sourcePaths = [...trackedSourcePaths(), teamSource, ".ut-tdd/harness.db"];
+  it("U-PACKTPL-002: resolves the explicit projection before the output deny fence", () => {
+    const sourcePaths = [...trackedSourcePaths(), retiredTeamSource, ".ut-tdd/harness.db"];
     const plan = buildCleanDistributionPlan({ paths: sourcePaths });
     expect(plan.ok).toBe(true);
     expect(plan.artifactPaths).toEqual(
       expect.arrayContaining([...AUTHORING_TEMPLATE_ARTIFACT_PATHS]),
     );
-    expect(plan.artifactPaths).not.toContain(teamSource);
+    expect(plan.artifactPaths).not.toContain(retiredTeamSource);
+    expect(plan.artifactPaths).not.toContain(retiredTeamArtifact);
     expect(plan.artifactPaths).not.toContain(".ut-tdd/harness.db");
     expect(plan.authoringInventory.ok).toBe(true);
     expect(plan.excludedPaths).toContain(".ut-tdd/harness.db");
   });
 
-  it.each([
-    ["missing", [], "source-missing"],
-    ["duplicate", [teamBlob, teamBlob], "source-duplicate"],
-    ["escape", [{ ...teamBlob, path: "../escape.yaml" }], "source-path-escape"],
-    ["symlink", [{ ...teamBlob, mode: "120000" }], "source-symlink"],
-    ["mode drift", [{ ...teamBlob, mode: "100755" }], "source-mode-drift"],
-    ["bytes drift", [{ ...teamBlob, bytes: Buffer.from("changed\n") }], "source-bytes-drift"],
-  ])("U-PACKTPL-002 %s: projection mutation is typed deny", (_name, blobs, error) => {
-    expect(projectTrackedTeamBlob({ blobs: blobs as TrackedGitBlob[] })).toEqual({
-      ok: false,
-      error,
-    });
-  });
-
-  it("U-PACKTPL-002: the selected blob has pinned bytes and mode", () => {
-    const digest = createHash("sha256").update(teamBytes).digest("hex");
-    expect(teamBytes.length).toBe(977);
-    expect(digest).toBe("16928b0fbcfa19a3cdcf5eede8f9e4af68ae47088be69b7d6ef0f9b17028a1f2");
-    expect(projectTrackedTeamBlob({ blobs: [teamBlob] })).toMatchObject({
-      ok: true,
-      artifactPath: teamArtifact,
-      mode: "100644",
-      objectId: teamBlob.objectId,
-    });
-  });
-
-  it("U-PACKTPL-003: materializer preserves explicit projection bytes and rejects drift", () => {
+  it("U-PACKTPL-003: materializer preserves explicit projection bytes and rejects a retired team source", () => {
     const materializerPlan = {
       ok: true,
       channel: "clean-repo-plus-tarball" as const,
@@ -195,10 +153,7 @@ describe("Issue #482 canonical Pack authoring inventory", () => {
     const sourceEntries: ReleaseSourceEntry[] = AUTHORING_TEMPLATE_ARTIFACT_PATHS.map((path) => ({
       path: authoringSourcePath(path) ?? path,
       mode: "100644",
-      content:
-        path === teamArtifact
-          ? teamBytes
-          : readFileSync(join(process.cwd(), ...(authoringSourcePath(path) ?? path).split("/"))),
+      content: readFileSync(join(process.cwd(), ...(authoringSourcePath(path) ?? path).split("/"))),
     }));
     const result = materializeReleaseArtifacts(
       { materializerVersion: "1", entries: sourceEntries },
@@ -209,28 +164,28 @@ describe("Issue #482 canonical Pack authoring inventory", () => {
     );
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    const projected = result.entries.find((entry) => entry.path === teamArtifact);
-    expect(projected?.content).toEqual(new Uint8Array(teamBytes));
-    expect(result.entries.map((entry) => entry.path)).not.toContain(teamSource);
+    expect(result.entries.map((entry) => entry.path)).not.toContain(retiredTeamSource);
+    expect(result.entries.map((entry) => entry.path)).not.toContain(retiredTeamArtifact);
 
-    const drifted = sourceEntries.map((entry) =>
-      entry.path === teamSource ? { ...entry, content: Buffer.from("drift\n") } : entry,
-    );
+    // 旧 path を 1 面 (materializer の plan) だけが要求する変異は fail-close (CANDIDATE-U-TEAMRET-005)。
     expect(
       materializeReleaseArtifacts(
-        { materializerVersion: "1", entries: drifted },
+        { materializerVersion: "1", entries: sourceEntries },
         {
-          buildPlan: () => materializerPlan,
-          sourcePath: (artifactPath) => authoringSourcePath(artifactPath) ?? artifactPath,
+          buildPlan: () => ({
+            ...materializerPlan,
+            artifactPaths: [...materializerPlan.artifactPaths, retiredTeamArtifact],
+          }),
+          sourcePath: (artifactPath) =>
+            artifactPath === retiredTeamArtifact
+              ? retiredTeamSource
+              : (authoringSourcePath(artifactPath) ?? artifactPath),
         },
       ),
-    ).toEqual({
-      ok: false,
-      error: "invalid_artifact",
-    });
+    ).toEqual({ ok: false, error: "invalid_distribution_plan" });
   });
 
-  it("U-PACKTPL-004: Pack-only smoke parses all authoring files and team schema", () => {
+  it("U-PACKTPL-004: Pack-only smoke parses all authoring files", () => {
     const entries = authoringEntries;
     expect(inspectPackAuthoringEntries(entries)).toEqual({
       ok: true,
@@ -249,15 +204,8 @@ describe("Issue #482 canonical Pack authoring inventory", () => {
       expect(duplicate.errors).toContain(`duplicate:${entry.path}`);
     }
     expect(
-      inspectPackAuthoringEntries([
-        ...entries,
-        { ...entries[0], path: "docs/templates/team/unknown.yaml" },
-      ]).ok,
+      inspectPackAuthoringEntries([...entries, { ...entries[0], path: retiredTeamArtifact }]).ok,
     ).toBe(false);
-    expect(validateAuthoringArtifactSet([teamSource])).toMatchObject({
-      ok: false,
-      sourcePaths: [teamSource],
-    });
   });
 
   it.each(
@@ -286,6 +234,38 @@ describe("Issue #482 canonical Pack authoring inventory", () => {
     expect(inspectPackAuthoringEntries([{ ...authoringEntries[0], path: retiredPath }]).ok).toBe(
       false,
     );
+  });
+
+  it("CANDIDATE-U-TEAMRET-005: every distribution surface passes without a team projection and denies a stale one", () => {
+    // team projection の無い tree で inventory / smoke / plan は合格し、inventory 欠落は出ない。
+    expect(validateAuthoringTemplateInventory()).toMatchObject({
+      ok: true,
+      missingFamilies: [],
+      missingArtifactPaths: [],
+    });
+    expect(inspectPackAuthoringEntries(authoringEntries).ok).toBe(true);
+    expect(validateAuthoringArtifactSet(authoringEntries.map((entry) => entry.path)).ok).toBe(true);
+    // 旧 path を 1 面だけ要求・混入させる変異は、その面が失敗する。
+    expect(
+      inspectPackAuthoringEntries([
+        ...authoringEntries,
+        { ...authoringEntries[0], path: retiredTeamArtifact },
+      ]).errors,
+    ).toContain(`unknown:${retiredTeamArtifact}`);
+    expect(validateAuthoringArtifactSet([retiredTeamSource])).toMatchObject({
+      ok: true,
+      unknownArtifactPaths: [],
+    });
+    const staleInventory = [
+      ...AUTHORING_TEMPLATE_INVENTORY,
+      {
+        family: "team projection (explicit)",
+        sourcePath: retiredTeamSource,
+        artifactPath: retiredTeamArtifact,
+        requiredArtifactPaths: [retiredTeamArtifact],
+      },
+    ];
+    expect(validateAuthoringTemplateInventory(staleInventory as never).ok).toBe(false);
   });
 
   it("U-PACKTPL-006: broad docs/templates and .ut-tdd wildcard mutations are denied", () => {

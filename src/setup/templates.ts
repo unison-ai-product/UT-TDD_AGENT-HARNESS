@@ -69,7 +69,6 @@ export const BUILTIN_GITHUB_TEMPLATES: TemplateSet = {
     "- Handover: `ut-tdd handover`",
     '- Codex delegation: `ut-tdd codex --role <role> --task "..."`',
     '- Claude delegation: `ut-tdd claude --role <role> --task "..."`',
-    "- Team run: `ut-tdd team run --definition .ut-tdd/teams/<team>.yaml`",
     `- Claude lane に宛てた共有 memory (返事・review 依頼・引き継ぎ) を書くときは、\`${CONSUMER_CLI_PREFIX} memory add --notify-claude ...\` を使う。動いている Claude セッションの受信箱へ知らせが届く。Claude lane に宛てない memory には付けない。`,
     "",
     "## GPT / Codex runtime defaults",

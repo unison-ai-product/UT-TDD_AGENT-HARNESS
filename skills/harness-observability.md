@@ -31,7 +31,7 @@ decision_points:
     over: "treating an absent row as \"not yet applicable\" and passing silently"
     because: "silent pass-on-absence is exactly the absence-blindness failure mode this skill's L8 checklist exists to prevent"
   - when: "Adding a new agent call path (Claude/Codex/team invocation)"
-    choose: "route it through `ut-tdd claude` / `ut-tdd codex` / `ut-tdd team run`"
+    choose: "route it through `ut-tdd claude` / `ut-tdd codex`"
     over: "spawning the provider CLI/API directly from new code"
     because: "only the wrappers capture lifecycle and cost evidence into `model_runs`; a raw spawn is invisible to cost/token telemetry (FR-L1-38)"
   - when: "A capture point could plausibly include prompt text, response text, or credentials"
@@ -84,8 +84,7 @@ a gate ran (`gate_runs`), model/cost per run (`model_runs`), and skill adoption
 Token and cost telemetry is exposed by `ut-tdd telemetry` and projected into
 `model_runs`. When adding an agent call path:
 
-- [ ] Route the call through `ut-tdd claude` / `ut-tdd codex` / `ut-tdd team
-      run`, not a raw provider spawn — only the wrappers capture lifecycle and
+- [ ] Route the call through `ut-tdd claude` / `ut-tdd codex`, not a raw provider spawn — only the wrappers capture lifecycle and
       cost evidence.
 - [ ] Record the run metadata (runtime, model, role, drive, subject, timings)
       in `model_runs`.

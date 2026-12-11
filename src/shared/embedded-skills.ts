@@ -33,7 +33,6 @@ const EMBEDDED_SKILLS: readonly EmbeddedSkillAsset[] = bundled
         content: require("ut-tdd-skills/agent-cost-design.md") as string,
       },
       { path: "agent-design.md", content: require("ut-tdd-skills/agent-design.md") as string },
-      { path: "agent-teams.md", content: require("ut-tdd-skills/agent-teams.md") as string },
       {
         path: "api-and-interface-design.md",
         content: require("ut-tdd-skills/api-and-interface-design.md") as string,
