@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { admitNodeGenerationAggregate } from "../src/lint/node-generation-ci-policy.ts";
-import { resolveAggregateSlots } from "../src/lint/ci-aggregate-attempt-resolution.ts";
+import { resolveAggregateSlots } from "../src/github/ci-aggregate-attempt-resolution.ts";
 
 const required = (name) => {
   const value = process.env[name];

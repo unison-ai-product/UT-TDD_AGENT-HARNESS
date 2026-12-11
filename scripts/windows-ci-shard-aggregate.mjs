@@ -2,7 +2,7 @@ import "../src/runtime/windows-hide.ts";
 import { readFileSync, readdirSync } from "node:fs";
 import { basename, isAbsolute, join, resolve } from "node:path";
 import { classifyChangeLane, resolveChangeDiffRange, SystemGitDiffNamesPort } from "../src/github/change-lane.ts";
-import { resolveAggregateSlots } from "../src/lint/ci-aggregate-attempt-resolution.ts";
+import { resolveAggregateSlots } from "../src/github/ci-aggregate-attempt-resolution.ts";
 import { admitWindowsShardAggregate } from "../src/lint/windows-ci-shard-admission.ts";
 import { readWindowsCiBinding, WindowsCiEvidenceError } from "./windows-ci-shard-evidence.mjs";
 

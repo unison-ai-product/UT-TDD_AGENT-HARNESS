@@ -109,7 +109,7 @@ export async function resolveAggregateSlots(
   artifacts: readonly Artifact[],
   context: unknown,
 ): Promise<Record<string, unknown>> {
-  const implementationPath = "../../src/lint/ci-aggregate-attempt-resolution.ts";
+  const implementationPath = "../../src/github/ci-aggregate-attempt-resolution.ts";
   const implementation = await import(implementationPath);
   return implementation.resolveAggregateSlots(artifacts, context);
 }
