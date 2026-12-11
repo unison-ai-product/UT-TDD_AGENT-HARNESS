@@ -138,6 +138,8 @@ export function initializeMoveFixtureRepository({
     "src/github/design-protection-restructure-expected-tree.ts",
     "// fixture gate module\n",
   );
+  writeRepoFile(root, "src/github/restructure-codemod-node.ts", "// fixture gate module\n");
+  writeRepoFile(root, "src/git/system-command.ts", "// fixture gate module\n");
   writeRepoFile(root, bookkeeping[0], fixtureRepositoryPlacement(null));
   if (options.omitBookkeepingFromT0 !== bookkeeping[1])
     writeRepoFile(root, bookkeeping[1], fixtureMoveDesign(null));
