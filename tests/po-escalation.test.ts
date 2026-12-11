@@ -2,7 +2,11 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { analyzeHookParity, loadClaudeHookSettings, loadRuleAdapterDocs } from "../src/lint/rule-drift.ts";
+import {
+  analyzeHookParity,
+  loadClaudeHookSettings,
+  loadRuleAdapterDocs,
+} from "../src/lint/rule-drift.ts";
 import {
   classifyPoEscalation,
   decidePoEscalation,
@@ -10,12 +14,13 @@ import {
   type EscalationInput,
   hasAdvisorAttempt,
   type PoEscalationMode,
-  summarizePoEscalationLog,
   type StopContext,
+  summarizePoEscalationLog,
   type TranscriptEntry,
 } from "../src/runtime/po-escalation.ts";
 import { runPoEscalationStopCheck } from "../src/runtime/po-escalation-stop.ts";
 
+const DIR = "$" + "{CLAUDE_PROJECT_DIR}";
 const ASK = "(a) と (b) のどちらにしますか。決めてください。";
 const CLAUDE_ENV = { CLAUDE_PROJECT_DIR: "/x" };
 const ctx = (over: Partial<StopContext> = {}): StopContext => ({
@@ -44,7 +49,10 @@ describe("classify / decide", () => {
     expect(c.asksPo).toBe(true);
     expect(c.requestKinds).toContain("decide");
     expect(decide(c, false, "block")).toEqual({ verdict: "block", reason: "unconsulted_request" });
-    expect(decide(c, false, "observe")).toEqual({ verdict: "report", reason: "unconsulted_request" });
+    expect(decide(c, false, "observe")).toEqual({
+      verdict: "report",
+      reason: "unconsulted_request",
+    });
   });
 
   it("CANDIDATE-U-PEH-002: advisor の記録 (成功も失敗も) があれば通る", () => {
@@ -77,9 +85,7 @@ describe("classify / decide", () => {
     const logDir = join(dir, ".ut-tdd", "logs", "session");
     mkdirSync(logDir, { recursive: true });
     writeFileSync(join(logDir, "advisor-codex-1.jsonl"), '{"ts":"now","event":"advisor"}\n');
-    const other = tx([
-      { type: "user", message: { role: "user", content: "A" } },
-    ]);
+    const other = tx([{ type: "user", message: { role: "user", content: "A" } }]);
     const r = runPoEscalationStopCheck({
       input: { session_id: "A", transcript_path: other, last_assistant_message: ASK },
       repoRoot: dir,
@@ -90,14 +96,26 @@ describe("classify / decide", () => {
   });
 
   const HI: Record<string, string[]> = {
-    production_infrastructure: ["本番 DB を止めてよいですか。承認してください。", "Please approve the production rollout."],
-    destructive_data_operation: ["破壊的なデータ操作を承認してください。", "Please approve this destructive migration."],
-    authentication_authorization: ["認証方式の変更を承認してください。", "Please approve the authorization change."],
+    production_infrastructure: [
+      "本番 DB を止めてよいですか。承認してください。",
+      "Please approve the production rollout.",
+    ],
+    destructive_data_operation: [
+      "破壊的なデータ操作を承認してください。",
+      "Please approve this destructive migration.",
+    ],
+    authentication_authorization: [
+      "認証方式の変更を承認してください。",
+      "Please approve the authorization change.",
+    ],
     payment: ["決済の設定を承認してください。", "Please approve the payment change."],
     pii: ["個人情報の保存を承認してください。", "Please approve storing PII."],
     secret: ["シークレットの追加を承認してください。", "Please approve the new API key."],
     licensing: ["ライセンスの変更を承認してください。", "Please approve the license change."],
-    external_api_assumption: ["外部 API の前提変更を承認してください。", "Please approve the external API change."],
+    external_api_assumption: [
+      "外部 API の前提変更を承認してください。",
+      "Please approve the external API change.",
+    ],
   };
 
   it("CANDIDATE-U-PEH-004: 高影響境界の依頼は通る (8 カテゴリ、日英)", () => {
@@ -105,7 +123,10 @@ describe("classify / decide", () => {
       for (const t of texts) {
         const c = cls(t);
         expect(c.highImpact).toContain(cat);
-        expect(decide(c, false, "block")).toEqual({ verdict: "pass", reason: "high_impact_boundary" });
+        expect(decide(c, false, "block")).toEqual({
+          verdict: "pass",
+          reason: "high_impact_boundary",
+        });
       }
     }
   });
@@ -156,14 +177,29 @@ describe("classify / decide", () => {
     for (const [cat, texts] of Object.entries(HI)) {
       const c = cls("", texts[0] ?? "");
       expect(c.highImpact).toContain(cat);
-      expect(decide(c, false, "block")).toEqual({ verdict: "pass", reason: "high_impact_boundary" });
+      expect(decide(c, false, "block")).toEqual({
+        verdict: "pass",
+        reason: "high_impact_boundary",
+      });
     }
     const dir = mkRepo();
     const r = runPoEscalationStopCheck({
-      input: { session_id: "S", transcript_path: tx([
-        { type: "user", message: { role: "user", content: "go" } },
-        toolUseLine("AskUserQuestion", { questions: [{ question: "本番 DB の削除を承認してください", header: "h", options: [{ label: "yes", description: "production" }] }] }),
-      ]), last_assistant_message: "" },
+      input: {
+        session_id: "S",
+        transcript_path: tx([
+          { type: "user", message: { role: "user", content: "go" } },
+          toolUseLine("AskUserQuestion", {
+            questions: [
+              {
+                question: "本番 DB の削除を承認してください",
+                header: "h",
+                options: [{ label: "yes", description: "production" }],
+              },
+            ],
+          }),
+        ]),
+        last_assistant_message: "",
+      },
       repoRoot: dir,
       env: CLAUDE_ENV,
       mode: "block",
@@ -190,7 +226,10 @@ describe("classify / decide", () => {
       for (const mode of ["observe", "block"] as const)
         for (const active of [false, true])
           for (const adv of [false, true]) {
-            const c = w === "final" ? cls("本番 DB の削除を承認してください") : cls("", "本番 DB の削除を承認してください");
+            const c =
+              w === "final"
+                ? cls("本番 DB の削除を承認してください")
+                : cls("", "本番 DB の削除を承認してください");
             expect(decide(c, adv, mode, { stopHookActive: active }).verdict).toBe("pass");
           }
   });
@@ -204,13 +243,21 @@ describe("classify / decide", () => {
 
   it("CANDIDATE-U-PEH-018: 集計", () => {
     expect(summarizePoEscalationLog([])).toEqual({ fired: 0, repeated: 0, byReason: {} });
-    const mk = (verdict: string, reason: string, repeatCount: number) => ({ verdict, reason, repeatCount });
+    const mk = (verdict: string, reason: string, repeatCount: number) => ({
+      verdict,
+      reason,
+      repeatCount,
+    });
     const s = summarizePoEscalationLog([
       mk("report", "unconsulted_request", 0),
       mk("report", "unconsulted_request", 2),
       mk("pass", "loop_guard", 3),
     ]);
-    expect(s).toEqual({ fired: 2, repeated: 2, byReason: { unconsulted_request: 2, loop_guard: 1 } });
+    expect(s).toEqual({
+      fired: 2,
+      repeated: 2,
+      byReason: { unconsulted_request: 2, loop_guard: 1 },
+    });
   });
 });
 
@@ -224,7 +271,10 @@ function mkRepo(): string {
   return d;
 }
 function toolUseLine(name: string, input: unknown) {
-  return { type: "assistant", message: { role: "assistant", content: [{ type: "tool_use", name, input }] } };
+  return {
+    type: "assistant",
+    message: { role: "assistant", content: [{ type: "tool_use", name, input }] },
+  };
 }
 function tx(lines: unknown[]): string {
   const d = mkRepo();
@@ -232,7 +282,12 @@ function tx(lines: unknown[]): string {
   writeFileSync(p, `${lines.map((l) => JSON.stringify(l)).join("\n")}\n`);
   return p;
 }
-function runWith(lines: unknown[], msg: string, mode: PoEscalationMode, env: Record<string, string> = CLAUDE_ENV) {
+function runWith(
+  lines: unknown[],
+  msg: string,
+  mode: PoEscalationMode,
+  env: Record<string, string> = CLAUDE_ENV,
+) {
   const repoRoot = mkRepo();
   const r = runPoEscalationStopCheck({
     input: { session_id: "S", transcript_path: tx(lines), last_assistant_message: msg },
@@ -240,7 +295,11 @@ function runWith(lines: unknown[], msg: string, mode: PoEscalationMode, env: Rec
     env,
     mode,
   });
-  return { ...r, repoRoot, log: join(repoRoot, ".ut-tdd", "logs", "session", "po-escalation.jsonl") };
+  return {
+    ...r,
+    repoRoot,
+    log: join(repoRoot, ".ut-tdd", "logs", "session", "po-escalation.jsonl"),
+  };
 }
 const HUMAN = [{ type: "user", message: { role: "user", content: "依頼" } }];
 
@@ -248,10 +307,18 @@ describe("runPoEscalationStopCheck", () => {
   it("CANDIDATE-U-PEH-010: fail-open (transcript 無し・壊れた JSON・分類の例外)", () => {
     const repoRoot = mkRepo();
     const base = { repoRoot, env: CLAUDE_ENV, mode: "block" as const };
-    expect(runPoEscalationStopCheck({ ...base, input: { session_id: "S", last_assistant_message: ASK } }).exitCode).toBe(0);
+    expect(
+      runPoEscalationStopCheck({ ...base, input: { session_id: "S", last_assistant_message: ASK } })
+        .exitCode,
+    ).toBe(0);
     const bad = join(repoRoot, "bad.jsonl");
     writeFileSync(bad, "{not json\n{{");
-    expect(runPoEscalationStopCheck({ ...base, input: { session_id: "S", transcript_path: bad, last_assistant_message: ASK } }).exitCode).toBe(0);
+    expect(
+      runPoEscalationStopCheck({
+        ...base,
+        input: { session_id: "S", transcript_path: bad, last_assistant_message: ASK },
+      }).exitCode,
+    ).toBe(0);
     const r = runPoEscalationStopCheck({
       ...base,
       input: { session_id: "S", transcript_path: tx(HUMAN), last_assistant_message: ASK },
@@ -268,7 +335,18 @@ describe("runPoEscalationStopCheck", () => {
     expect(lines).toHaveLength(1);
     const row = JSON.parse(lines[0] ?? "{}");
     expect(Object.keys(row).sort()).toEqual(
-      ["highImpact", "mode", "patternIds", "reason", "repeatCount", "requestHash", "requestKinds", "session_id", "ts", "verdict"].sort(),
+      [
+        "highImpact",
+        "mode",
+        "patternIds",
+        "reason",
+        "repeatCount",
+        "requestHash",
+        "requestKinds",
+        "session_id",
+        "ts",
+        "verdict",
+      ].sort(),
     );
     expect(lines[0]).not.toContain("決めてください");
     expect(lines[0]).not.toContain("どのような");
@@ -276,7 +354,7 @@ describe("runPoEscalationStopCheck", () => {
 
   it("CANDIDATE-U-PEH-013: repeatCount は同 session の 24 時間以内だけ数える", () => {
     const repoRoot = mkRepo();
-    const run = (session: string, n: number, msg: string, now: string) =>
+    const run = (session: string, msg: string, now: string) =>
       runPoEscalationStopCheck({
         input: { session_id: session, transcript_path: tx(HUMAN), last_assistant_message: msg },
         repoRoot,
@@ -286,12 +364,15 @@ describe("runPoEscalationStopCheck", () => {
       });
     const log = join(repoRoot, ".ut-tdd", "logs", "session", "po-escalation.jsonl");
     const t = "2026-12-11T10:00:00.000Z";
-    run("S", 0, "1. どちらにしますか。", t);
-    run("S", 1, "  2. どちらにしますか。 ", "2026-12-11T10:05:00.000Z");
-    run("S", 2, "どちらにしますか。", "2026-12-11T10:10:00.000Z");
-    run("T", 0, "どちらにしますか。", "2026-12-11T10:11:00.000Z");
-    run("S", 3, "どちらにしますか。", "2026-12-13T10:00:00.000Z");
-    const rows = readFileSync(log, "utf8").trim().split("\n").map((l) => JSON.parse(l));
+    run("S", "1. どちらにしますか。", t);
+    run("S", "  2. どちらにしますか。 ", "2026-12-11T10:05:00.000Z");
+    run("S", "どちらにしますか。", "2026-12-11T10:10:00.000Z");
+    run("T", "どちらにしますか。", "2026-12-11T10:11:00.000Z");
+    run("S", "どちらにしますか。", "2026-12-13T10:00:00.000Z");
+    const rows = readFileSync(log, "utf8")
+      .trim()
+      .split("\n")
+      .map((l) => JSON.parse(l));
     expect(rows.map((x) => x.repeatCount)).toEqual([0, 1, 2, 0, 0]);
   });
 
@@ -305,7 +386,13 @@ describe("runPoEscalationStopCheck", () => {
 
   it("CANDIDATE-U-PEH-015: observe は阻止せず report を記録する", () => {
     for (const msg of [ASK, "別のアカウントを作成して、approve してください。", ""]) {
-      const lines = msg === "" ? [...HUMAN, toolUseLine("AskUserQuestion", { questions: [{ question: "どちらにしますか" }] })] : HUMAN;
+      const lines =
+        msg === ""
+          ? [
+              ...HUMAN,
+              toolUseLine("AskUserQuestion", { questions: [{ question: "どちらにしますか" }] }),
+            ]
+          : HUMAN;
       const r = runWith(lines, msg, "observe");
       expect(r.exitCode).toBe(0);
       expect(JSON.parse(readFileSync(r.log, "utf8").trim()).verdict).toBe("report");
@@ -315,7 +402,12 @@ describe("runPoEscalationStopCheck", () => {
   it("CANDIDATE-U-PEH-009: loop_guard でも 1 行記録する", () => {
     const repoRoot = mkRepo();
     const r = runPoEscalationStopCheck({
-      input: { session_id: "S", transcript_path: tx(HUMAN), last_assistant_message: ASK, stop_hook_active: true },
+      input: {
+        session_id: "S",
+        transcript_path: tx(HUMAN),
+        last_assistant_message: ASK,
+        stop_hook_active: true,
+      },
       repoRoot,
       env: CLAUDE_ENV,
       mode: "block",
@@ -326,7 +418,10 @@ describe("runPoEscalationStopCheck", () => {
   });
 
   it("CANDIDATE-U-PEH-021: Claude 以外の runtime は検出も記録も阻止もしない", () => {
-    for (const env of [{}, { CLAUDE_PROJECT_DIR: "/x", CODEX_HOME: "/c" }]) {
+    for (const env of [
+      {} as Record<string, string>,
+      { CLAUDE_PROJECT_DIR: "/x", CODEX_HOME: "/c" },
+    ]) {
       const r = runWith(HUMAN, ASK, "block", env);
       expect(r.exitCode).toBe(0);
       expect(existsSync(r.log)).toBe(false);
@@ -339,13 +434,18 @@ describe("hook 一覧", () => {
   it("CANDIDATE-U-PEH-017: Stop の command 一覧は不変で U-RDRIFT-007 が通る", () => {
     const root = process.cwd();
     const settings = JSON.parse(loadClaudeHookSettings(root) as string);
-    const stop = (settings.hooks.Stop as { hooks: { command: string }[] }[]).flatMap((e) => e.hooks.map((h) => h.command));
+    const stop = (
+      settings.hooks.Stop as { hooks: { command: string; args: string[] }[] }[]
+    ).flatMap((e) => e.hooks.map((h) => [h.command, ...h.args].join(" ")));
     expect(stop).toEqual([
-      "node ${CLAUDE_PROJECT_DIR}/src/cli.ts session summary",
-      "node ${CLAUDE_PROJECT_DIR}/src/cli.ts hook claude-memory-wake",
+      `node ${DIR}/src/cli.ts session summary`,
+      `node ${DIR}/src/cli.ts hook claude-memory-wake`,
     ]);
     const docs = loadRuleAdapterDocs(root);
-    const parity = analyzeHookParity({ claudeRuntimeDoc: docs.claudeRuntime, settingsJson: loadClaudeHookSettings(root) });
+    const parity = analyzeHookParity({
+      claudeRuntimeDoc: docs.claudeRuntime,
+      settingsJson: loadClaudeHookSettings(root),
+    });
     expect(parity.ok).toBe(true);
   });
 });
