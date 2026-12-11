@@ -40,6 +40,8 @@ import {
   memorySlugFor,
   parseMemoryFile,
 } from "./index.ts";
+import { parseBoundGitHubUrl } from "./parse-bound-git-hub-url.ts";
+import { isProgressGovernedKind, matchProgressStatement } from "./progress-statement.ts";
 import { matchRawLogShape } from "./raw-log-shape.ts";
 
 /** index とファイル正本の関係。degraded を無音にしないための型。 */
@@ -293,6 +295,16 @@ function writeMemoryEntry(repoRoot: string, input: MemoryWriteInput): MemoryEntr
     throw new Error(
       `memory must not contain raw log (rule: ${rawLogRule}); record stack traces, ANSI output and timestamped logs in a GitHub Issue comment or a handover instead`,
     );
+  }
+
+  // 進捗語 (#2475)。免除は review-receipt の in-process 書き手だけで、secret / raw log は免除しない。
+  if (input.writer !== "review-receipt" && isProgressGovernedKind(input.kind)) {
+    const progress = matchProgressStatement({ title, body });
+    if (progress) {
+      throw new Error(
+        `memory_progress_statement: 進捗を記述した memory は保存できない (rule: ${progress.rule}, line: ${progress.line})。進捗・状況報告は GitHub の Issue / PR コメントに書き、memory には次回以降も効く教訓・参照だけを残す。`,
+      );
+    }
   }
 
   ensureDir(join(repoRoot, ".ut-tdd", "memory"), { recursive: true });
@@ -1176,20 +1188,6 @@ function isTrackedMemoryPath(repoRoot: string, sourcePath: string): boolean {
     if ((error as { status?: number }).status === 1) return false;
     throw error;
   }
-}
-
-function parseBoundGitHubUrl(
-  value: string,
-  repositoryIdentity: string,
-): { kind: "pull" | "issue"; number: number } | null {
-  const escapedIdentity = repositoryIdentity.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const match = new RegExp(
-    `^https://github\\.com/${escapedIdentity}/(pull|issues)/([1-9][0-9]*)$`,
-  ).exec(value);
-  if (!match) return null;
-  const number = Number(match[2]);
-  if (!Number.isSafeInteger(number)) return null;
-  return { kind: match[1] === "pull" ? "pull" : "issue", number };
 }
 
 function assertSafeArchiveParents(repoRoot: string, month: string): void {

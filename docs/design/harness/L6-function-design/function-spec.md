@@ -2648,12 +2648,11 @@ doc lane は既存 manifest が求める `source-doc-lane` doctor の成功も�
   doc lane では回帰・shard 証跡の生成と upload を行わない。両 upload は `if-no-files-found: error` とする。
 - 一次ゲート成功後、同じ run の `harness-lane-*-attempt-*` と `windows-shard-*-attempt-*` を個別の `actions/download-artifact@v4` step で同じ `${{ runner.temp }}/windows-ci-evidence` に取得する。
   `merge-multiple: false` とし、配置は `<artifact名>/lane-evidence.json` または `<artifact名>/shard-evidence.json` とする。
-- `node scripts/windows-ci-shard-aggregate.mjs --evidence-dir "$RUNNER_TEMP/windows-ci-evidence"` は現在の attempt のディレクトリのみ読み、前者を `laneEvidence`、後者を `shardEvidence` に入れる。該当 artifact が無ければその集合は空とする。各ディレクトリに対応する JSON を 1 件だけ要求し、名前と JSON の leg / shard の不一致、ファイルの欠損・余剰・不正 JSON は `malformed_evidence` とする。
-- 現 attempt に必要な leg または full lane の shard が欠け、同じ leg / shard の過去 attempt のディレクトリがあれば、script が `attempt_binding_mismatch` を返す。過去分の JSON は読まない。過去分も無ければ純粋関数で欠落を判定する。doc lane では過去の shard を無視する。
+失敗した job だけを再実行した run における Node generation と Windows lane / shard evidence の attempt 解決は [`ci-aggregate-attempt-resolution.md`](ci-aggregate-attempt-resolution.md) §1〜§7 (#2531) を正本とする。
 - `src/lint/github-ci-policy.ts` は両 leg の生成・upload、集約の両 download と、一次ゲート後の script のコマンド・順序・条件を step manifest で照合し、削除・置換・追加の skip 条件を拒否する。
 
 script は `admitWindowsShardAggregate(input: WindowsShardAggregateInput) => WindowsShardAggregateResult` (`src/lint/windows-ci-shard-admission.ts`) に渡す。
-入力は `expected` (集約側の束縛値)、`changedPaths: readonly string[] | null`、`laneEvidence: readonly unknown[]`、`shardEvidence: readonly unknown[]`。
+入力は `expected` (current run / HEAD の束縛値と current `run_attempt`)、`selectedAttempts` (lane 4 slot / shard 3 slot ごとに成功完了印で証明した attempt)、`changedPaths: readonly string[] | null`、`laneEvidence: readonly unknown[]`、`shardEvidence: readonly unknown[]`。evidence の `run_id` / `head_sha` は `expected` と、各 evidence の `run_attempt` は slot 対応の `selectedAttempts` と照合する。
 差分の範囲は集約の checkout、`GITHUB_EVENT_NAME` と `GITHUB_EVENT_PATH` から `resolveChangeDiffRange` で解決する。範囲または変更 path が得られなければ `null` とする。
 script は過去 attempt 照合に、純粋関数は証跡の判定に `classifyChangeLane` を使う。`null` と未知 path は `full` となる。
 
@@ -2663,7 +2662,7 @@ script は過去 attempt 照合に、純粋関数は証跡の判定に `classify
 - full lane の各 shard の `result` (`success` / `failure` / `cancelled` / `skipped`) は `success`、`file_count` は正の整数を要求する。不合格は `invalid_windows_shard_outcome` (008)。
 - doc lane は shard 証跡が空の場合に成功する (013)。1 件以上あれば `lane_evidence_mismatch` (014)。
 
-結果は `{ ok: true, lane: 'full' | 'doc' }` または `{ ok: false, reason, affected: readonly string[] }`。`affected` は判明した対象 leg / shard。script は結果を JSON 1 件で出力し、成功は exit 0、拒否は exit 1。attempt 不一致時の再実行は全 job を対象とする。
+結果は `{ ok: true, lane: 'full' | 'doc' }` または `{ ok: false, reason, affected: readonly string[] }`。`affected` は判明した対象 leg / shard。script は結果を JSON 1 件で出力し、成功は exit 0、拒否は exit 1。非 success の `needs` がある run は過去 attempt evidence だけでは通さない。失敗 job を再実行し、その slot は current attempt の成功を得る。他 slot は同じ run / HEAD の成功完了印で証明できるとき、過去 attempt を使える (#2531)。
 
 ### 決定 4: shard 失敗の報告
 
