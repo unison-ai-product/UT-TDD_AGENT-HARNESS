@@ -173,23 +173,28 @@ export function buildTrustedRestructureExpectedTree(input: {
   }
   const prepared = prepareTrustedRestructureBase(input, result, add);
   if (!prepared) return { ok: false, reasons: result.reasons };
-  return buildTrustedExpectedTreeFromPrepared(input, prepared, result, add);
+  return buildTrustedExpectedTreeFromPrepared({ input, prepared, result, add });
 }
 
 /** Build TE from the trusted base and the closed bookkeeping overlay contract. */
-export function buildTrustedExpectedTreeFromPrepared(
+export function buildTrustedExpectedTreeFromPrepared({
+  input,
+  prepared,
+  result = { evaluated: true, reasons: [] },
+  add = (code, path, detail) => {
+    result.reasons.push({ code, ...(path ? { path } : {}), ...(detail ? { detail } : {}) });
+  },
+}: {
   input: {
     git: GitCommandPort;
     trustedBase: string;
     pin: RestructureMovePin;
     codemod?: RestructureCodemodPort;
-  },
-  prepared: PreparedExpectedTreeInput,
-  result: RestructureResult = { evaluated: true, reasons: [] },
-  add: AddReason = (code, path, detail) => {
-    result.reasons.push({ code, ...(path ? { path } : {}), ...(detail ? { detail } : {}) });
-  },
-): TrustedExpectedTreeBuild {
+  };
+  prepared: PreparedExpectedTreeInput;
+  result?: RestructureResult;
+  add?: AddReason;
+}): TrustedExpectedTreeBuild {
   const port = input.codemod ?? createSystemCodemodPort(input.git);
   let generated: ReturnType<RestructureCodemodPort["buildExpectedTree"]>;
   try {

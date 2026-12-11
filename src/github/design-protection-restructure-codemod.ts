@@ -20,6 +20,14 @@ const OVERLAY_PATHS = [
   "src/github/design-protection.ts",
 ] as const;
 
+interface TempGitCommand {
+  repo: string;
+  args: readonly string[];
+  env: NodeJS.ProcessEnv;
+  timeout: number;
+  input?: Buffer;
+}
+
 function runIsolatedCodemod(
   git: GitCommandPort,
   repoRoot: string,
@@ -40,18 +48,25 @@ function runIsolatedCodemod(
   try {
     if (!validOverlayRequest(request))
       return fail(2, "effective tree overlay is not the closed contract list");
-    initializeTempRepo(repo, repoRoot, request.codemodCommit, env);
+    initializeTempRepo({ repo, repoRoot, commit: request.codemodCommit, env });
     const inputs = readTrustedInputs(git, repo, request);
     if (!inputs.ok) return inputs;
-    const effectiveTreeOid = makeEffectiveTree(
+    const effectiveTreeOid = makeEffectiveTree({
       repo,
       tempRoot,
-      inputs.baseCommit,
-      request.effectiveTree,
+      baseCommit: inputs.baseCommit,
+      overlay: request.effectiveTree,
       env,
-    );
+    });
     if (!effectiveTreeOid) return fail(1, "could not write effective tree");
-    return invokeInternalEntry(repo, reportFile, inputs.baseCommit, request, effectiveTreeOid, env);
+    return invokeInternalEntry({
+      repo,
+      reportFile,
+      baseCommit: inputs.baseCommit,
+      request,
+      effectiveTreeOid,
+      env,
+    });
   } catch (error) {
     return fail(1, errorMessage(error));
   } finally {
@@ -73,23 +88,48 @@ function validOverlayRequest(
   );
 }
 
-function initializeTempRepo(
-  repo: string,
-  repoRoot: string,
-  commit: string,
-  env: NodeJS.ProcessEnv,
-): void {
+function initializeTempRepo({
+  repo,
+  repoRoot,
+  commit,
+  env,
+}: {
+  repo: string;
+  repoRoot: string;
+  commit: string;
+  env: NodeJS.ProcessEnv;
+}): void {
   execFileSync("git", ["init", "--quiet", repo], {
     stdio: "ignore",
     windowsHide: true,
     timeout: 30_000,
     env,
   });
-  runTempGit(repo, ["fetch", "--quiet", "--no-tags", repoRoot, commit], env, 60_000);
-  runTempGit(repo, ["checkout", "--quiet", "--detach", commit], env, 30_000);
-  runTempGit(repo, ["update-ref", "refs/remotes/origin/main", commit], env, 30_000);
-  runTempGit(repo, ["config", "user.name", "UT-TDD isolated codemod"], env, 30_000);
-  runTempGit(repo, ["config", "user.email", "ut-tdd-isolated@example.invalid"], env, 30_000);
+  runTempGit({
+    repo,
+    args: ["fetch", "--quiet", "--no-tags", repoRoot, commit],
+    env,
+    timeout: 60_000,
+  });
+  runTempGit({ repo, args: ["checkout", "--quiet", "--detach", commit], env, timeout: 30_000 });
+  runTempGit({
+    repo,
+    args: ["update-ref", "refs/remotes/origin/main", commit],
+    env,
+    timeout: 30_000,
+  });
+  runTempGit({
+    repo,
+    args: ["config", "user.name", "UT-TDD isolated codemod"],
+    env,
+    timeout: 30_000,
+  });
+  runTempGit({
+    repo,
+    args: ["config", "user.email", "ut-tdd-isolated@example.invalid"],
+    env,
+    timeout: 30_000,
+  });
 }
 
 function readTrustedInputs(
@@ -114,31 +154,52 @@ function readTrustedInputs(
   return baseCommit ? { ok: true, baseCommit } : fail(2, "move table base_commit is missing");
 }
 
-function makeEffectiveTree(
-  repo: string,
-  tempRoot: string,
-  baseCommit: string,
-  overlay: readonly { path: string; mode: string; oid: string }[],
-  env: NodeJS.ProcessEnv,
-): string | null {
+function makeEffectiveTree({
+  repo,
+  tempRoot,
+  baseCommit,
+  overlay,
+  env,
+}: {
+  repo: string;
+  tempRoot: string;
+  baseCommit: string;
+  overlay: readonly { path: string; mode: string; oid: string }[];
+  env: NodeJS.ProcessEnv;
+}): string | null {
   const indexEnv = { ...env, GIT_INDEX_FILE: join(tempRoot, "effective.index") };
-  runTempGit(repo, ["read-tree", baseCommit], indexEnv, 30_000);
+  runTempGit({ repo, args: ["read-tree", baseCommit], env: indexEnv, timeout: 30_000 });
   const indexInput = Buffer.concat(
     overlay.map((entry) => Buffer.from(`${entry.mode} ${entry.oid}\t${entry.path}\0`, "utf8")),
   );
-  runTempGitInput(repo, ["update-index", "-z", "--index-info"], indexEnv, 30_000, indexInput);
-  const oid = runTempGit(repo, ["write-tree"], indexEnv, 30_000).toString("ascii").trim();
+  runTempGit({
+    repo,
+    args: ["update-index", "-z", "--index-info"],
+    env: indexEnv,
+    timeout: 30_000,
+    input: indexInput,
+  });
+  const oid = runTempGit({ repo, args: ["write-tree"], env: indexEnv, timeout: 30_000 })
+    .toString("ascii")
+    .trim();
   return /^[0-9a-f]{40}$/.test(oid) ? oid : null;
 }
 
-function invokeInternalEntry(
-  repo: string,
-  reportFile: string,
-  baseCommit: string,
-  request: Parameters<RestructureCodemodPort["buildExpectedTree"]>[0],
-  effectiveTreeOid: string,
-  env: NodeJS.ProcessEnv,
-): ReturnType<RestructureCodemodPort["buildExpectedTree"]> {
+function invokeInternalEntry({
+  repo,
+  reportFile,
+  baseCommit,
+  request,
+  effectiveTreeOid,
+  env,
+}: {
+  repo: string;
+  reportFile: string;
+  baseCommit: string;
+  request: Parameters<RestructureCodemodPort["buildExpectedTree"]>[0];
+  effectiveTreeOid: string;
+  env: NodeJS.ProcessEnv;
+}): ReturnType<RestructureCodemodPort["buildExpectedTree"]> {
   const codemodEnv = {
     ...env,
     GIT_OBJECT_DIRECTORY: join(repo, ".git", "objects"),
@@ -161,7 +222,12 @@ function invokeInternalEntry(
     "--report-file",
     reportFile,
   ];
-  const runner = buildNodeRunner(repo, request.codemodEntryPath, args, effectiveTreeOid);
+  const runner = buildNodeRunner({
+    repo,
+    codemodEntryPath: request.codemodEntryPath,
+    args,
+    effectiveTreeOid,
+  });
   let stdout: Buffer;
   try {
     stdout = execFileSync(process.execPath, runner, {
@@ -189,13 +255,13 @@ function invokeInternalEntry(
   if (!/^[0-9a-f]{40}$/.test(treeOid)) return fail(1, "codemod report has no tree oid");
   if (report?.effective_tree !== effectiveTreeOid)
     return fail(1, "codemod report has wrong effective tree");
-  const comparisonCommitError = verifyComparisonCommit(
+  const comparisonCommitError = verifyComparisonCommit({
     repo,
     commit,
     baseCommit,
     treeOid,
-    codemodEnv,
-  );
+    env: codemodEnv,
+  });
   if (comparisonCommitError) return fail(1, comparisonCommitError);
   const port = tempGitPort(repo, codemodEnv);
   return {
@@ -209,18 +275,31 @@ function invokeInternalEntry(
   };
 }
 
-function verifyComparisonCommit(
-  repo: string,
-  commit: string,
-  baseCommit: string,
-  treeOid: string,
-  env: NodeJS.ProcessEnv,
-): string | null {
+function verifyComparisonCommit({
+  repo,
+  commit,
+  baseCommit,
+  treeOid,
+  env,
+}: {
+  repo: string;
+  commit: string;
+  baseCommit: string;
+  treeOid: string;
+  env: NodeJS.ProcessEnv;
+}): string | null {
   if (!/^[0-9a-f]{40}$/.test(commit)) return "comparison commit oid is not a raw full SHA";
   try {
-    const type = runTempGit(repo, ["cat-file", "-t", commit], env, 30_000).toString("ascii").trim();
+    const type = runTempGit({ repo, args: ["cat-file", "-t", commit], env, timeout: 30_000 })
+      .toString("ascii")
+      .trim();
     if (type !== "commit") return "comparison object is not a raw commit";
-    const object = runTempGit(repo, ["cat-file", "-p", commit], env, 30_000).toString("utf8");
+    const object = runTempGit({
+      repo,
+      args: ["cat-file", "-p", commit],
+      env,
+      timeout: 30_000,
+    }).toString("utf8");
     const headerBlock = object.split(/\r?\n\r?\n/, 1)[0] ?? "";
     const headers = headerBlock.split(/\r?\n/);
     const treeLines = headers.filter((line) => line.startsWith("tree "));
@@ -236,12 +315,17 @@ function verifyComparisonCommit(
   }
 }
 
-function buildNodeRunner(
-  repo: string,
-  codemodEntryPath: string,
-  args: string[],
-  effectiveTreeOid: string,
-): string[] {
+function buildNodeRunner({
+  repo,
+  codemodEntryPath,
+  args,
+  effectiveTreeOid,
+}: {
+  repo: string;
+  codemodEntryPath: string;
+  args: string[];
+  effectiveTreeOid: string;
+}): string[] {
   return [
     "--input-type=module",
     "-e",
@@ -289,32 +373,12 @@ function cleanGitEnvironment(overrides: Record<string, string>): NodeJS.ProcessE
   return { ...inherited, ...overrides };
 }
 
-function runTempGit(
-  repo: string,
-  args: readonly string[],
-  env: NodeJS.ProcessEnv,
-  timeout: number,
-): Buffer {
+function runTempGit({ repo, args, env, timeout, input }: TempGitCommand): Buffer {
   return execFileSync("git", ["-C", repo, ...args], {
     encoding: "buffer",
-    stdio: ["ignore", "pipe", "pipe"],
-    windowsHide: true,
-    timeout,
-    env,
-  });
-}
-
-function runTempGitInput(
-  repo: string,
-  args: readonly string[],
-  env: NodeJS.ProcessEnv,
-  timeout: number,
-  input: Buffer,
-): Buffer {
-  return execFileSync("git", ["-C", repo, ...args], {
-    encoding: "buffer",
-    input,
-    stdio: ["pipe", "pipe", "pipe"],
+    ...(input === undefined
+      ? { stdio: ["ignore", "pipe", "pipe"] as const }
+      : { input, stdio: ["pipe", "pipe", "pipe"] as const }),
     windowsHide: true,
     timeout,
     env,
@@ -322,7 +386,7 @@ function runTempGitInput(
 }
 
 function tempGitPort(repo: string, env: NodeJS.ProcessEnv): GitCommandPort {
-  return { run: (args) => runTempGit(repo, args, env, 30_000) };
+  return { run: (args) => runTempGit({ repo, args, env, timeout: 30_000 }) };
 }
 
 function failureReasons(reportFile: string, error: unknown): string[] {

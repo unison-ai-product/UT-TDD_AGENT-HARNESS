@@ -141,8 +141,8 @@ export function evaluateRestructureMove(input: {
   };
   const prepared = prepareRestructureInputs(input, result, add);
   if (!prepared) return { ok: false, result };
-  const trusted = buildTrustedExpectedTreeFromPrepared(
-    {
+  const trusted = buildTrustedExpectedTreeFromPrepared({
+    input: {
       git: input.git,
       trustedBase: prepared.baseCommit,
       pin: input.pin,
@@ -151,7 +151,7 @@ export function evaluateRestructureMove(input: {
     prepared,
     result,
     add,
-  );
+  });
   if (!trusted.ok) {
     if (trusted.reasons !== result.reasons) result.reasons.push(...trusted.reasons);
     return { ok: false, result };
