@@ -78,6 +78,7 @@ export const FULL_DOCTOR_OUTPUT_IDS = [
   "coding-rules",
   "design-language",
   "design-doc-owner",
+  "dependency-registry",
   "ddd-tdd-rules",
   "runtime-portability",
   "import-specifier",
