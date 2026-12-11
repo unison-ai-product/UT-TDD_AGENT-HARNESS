@@ -923,7 +923,7 @@ local deterministic projection の契約とする。以下の扱いは data loss
 | `refactor_candidates` | 候補検出 fields は source scan から再計算し、triage state は上の tracked decision receipt から再投影する。Receipt が無い legacy decision は migration validation を通るまで保全し、rebuild を fail-close する。 |
 | `github_object_bindings` / `github_project_item_projection` | GitHub の remote observation を外部 binding / observation facts に限る authoritative reconciliation input とする (semantic PLAN / design source ではない)。Repository-only rebuild は remote authority を模擬せず、現行観測 projection を保持する。明示 remote reconcile は取得 snapshot で投影を置換する。AC-012 比較は固定 remote fixture または同一 remote snapshot を入力とし、API 不在時は「reconciled」と報告しない。 |
 | `github_projection_outbox` | Dispatch intent / retry state は durable operational state とする。rebuild clear 対象外で維持し、AC-012 の index comparison に混ぜず独立 conservation check で完全な行内容を照合する。DB の外に再生成 source があるとは主張しない。 |
-| `review_evidence_registry` | Retirement candidate。AC-012 では現状の行を削除しない。別 disposition PR が canonical receipt source と retention/count evidence を確定し、表の writer / reader / schema の退役を行うまでは rebuild clear 対象に加えない。 |
+| `review_evidence_registry` | Retirement candidate。AC-012 では現状の行を削除しない。別 disposition PR が canonical review-evidence source と retention/count evidence を確定し、表の writer / reader / schema の退役を行うまでは rebuild clear 対象に加えない。 |
 
 `review_evidence_registry` writer audit (source search, base `7206d0d455cd3e0d51fb9646343c6ba2d803baec`):
 `rg -n "review_evidence_registry" src --glob '*.ts'` は `src/schema/harness-db-tables-evaluation.ts:52`,

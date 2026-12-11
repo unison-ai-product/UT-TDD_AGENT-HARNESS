@@ -697,7 +697,7 @@ AC-012 draft base `7206d0d455cd3e0d51fb9646343c6ba2d803baec`. The read-only sour
 (`src/schema/harness-db-tables-evaluation.ts:52`, `src/schema/harness-db-indexes.ts:169`,
 `src/state-db/sqlite-projection-rebuild.ts:9`); no source writer or projector was found. The matching test references
 (`tests/guardrail-invariant-advisory.test.ts:98-106`) create an in-memory fixture row. Therefore this draft marks the table as a retirement
-candidate, not as a table to delete in the AC-012 PR. A separate disposition must verify canonical receipt ownership and existing-row
+candidate, not as a table to delete in the AC-012 PR. A separate disposition must verify canonical review-evidence ownership and existing-row
 retention/count before removing the schema, readers, writers, or data.
 
 ## 2026-10-21 lint gate 契約 back-fill (#1169 A5-C04 / C05 / C06)
