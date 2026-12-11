@@ -83,6 +83,28 @@ describe("restructure upgrade acceptance (#2421)", () => {
     }
   });
 
+  it("CANDIDATE-U-RSTUP-007b: 既存の work は P0 が未達でも入力エラー exit 2 になる", () => {
+    const source = fixtureSource(null, []);
+    const work = mkdtempSync(join(tmpdir(), "rstup-existing-work-"));
+    try {
+      const run = spawnSync(
+        "node",
+        [
+          join(headSnapshotRoot(), "scripts/at-restructure-upgrade-083.mjs"),
+          "--source-dir",
+          source,
+          "--work",
+          work,
+        ],
+        { encoding: "utf8", windowsHide: true },
+      );
+      expect(run.status).toBe(2);
+    } finally {
+      removeTestTree(source);
+      removeTestTree(work);
+    }
+  });
+
   it("CANDIDATE-U-RSTUP-006: 2 起点の両方が 0 のときだけ全体が 0", () => {
     expect(mod.combineOrigins([{ exit: 0 }, { exit: 0 }])).toBe(0);
     expect(mod.combineOrigins([{ exit: 0 }, { exit: 1 }])).toBe(1);

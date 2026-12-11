@@ -353,6 +353,8 @@ export async function main(argv) {
     const work = resolve(args.work);
     const origins = args.origin === "both" ? [...ORIGINS] : [args.origin];
     if (origins.some((o) => !ORIGINS.includes(o))) throw new Stop(EXIT.INPUT, `unknown origin: ${args.origin}`);
+    // 入力エラーは P0 の成否より先に判定する (既存の work は P0 が未達でも exit 2)。作成は下の mkdir で排他的に行う。
+    if (existsSync(work)) throw new Stop(EXIT.INPUT, `work directory already exists: ${work}`);
     const pre = checkRestructurePrecondition(sourceDir);
     log(`P0: table=${pre.present} remainingFrom=${pre.remainingFrom.length}`);
     if (!pre.ok && !args.rehearse) {
