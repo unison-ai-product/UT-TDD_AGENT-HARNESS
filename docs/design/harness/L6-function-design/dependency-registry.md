@@ -42,9 +42,9 @@ issue: 871
 ```
 
 - **entry の同一性**: `(ecosystem, name)`。`ecosystem` は `npm` / `github-action`。`name` は npm の package 名、または Action の `owner/repo` (サブパス付き `github/codeql-action/analyze` は `github/codeql-action` に正規化)。
-- **必須欄**: `license` (SPDX の単一 ID)、`scope` (`runtime` / `dev` / `ci`)、`purpose` (この repo が必要とする理由の文。空文字は不可)。
+- **必須欄**: `license` (SPDX の単一 ID または複合式 (`OR` / `AND` / 括弧)。lockfile が複合式を持つ依存は同じ式をそのまま登録する。式は空白を 1 つに畳んで比較する)、`scope` (`runtime` / `dev` / `ci`)、`purpose` (この repo が必要とする理由の文。空文字は不可)。
 - **任意欄**: `license_approval` (§5)。
-- **許可 `license_allowlist`**: SPDX ID の配列。複合式 (`MIT OR Apache-2.0`) は、`OR` の選択肢のうち 1 つでも allowlist にあれば内、`AND` は全てが allowlist にあるときだけ内として判定する。
+- **許可 `license_allowlist`**: SPDX ID の配列。複合式 (`MIT OR Apache-2.0`) は、`OR` の選択肢のうち 1 つでも allowlist にあれば内、`AND` は全てが allowlist にあるときだけ内として判定する。括弧は内側から評価する (`AND` が `OR` より強い)。
 - entry と allowlist は path の昇順 (`ecosystem`、`name`) で並べる (差分を読みやすくする。並びの乱れは §7 の `dependency-registry-unsorted`)。
 - 版は登録簿に持たない。版の固定は #1741 の lint (`zero-trust-download`) と lockfile の責務であり、本書は「どの依存を使ってよいか」だけを決める。
 
@@ -75,10 +75,11 @@ YAML を構文解析できない workflow は、依存なしとみなさず `dep
 
 1. **内**: `license` が allowlist に含まれる (複合式は §2 の規則)。`license_approval` は不要で、あっても無視する (人の操作を足さない)。
 2. **外**: `license` が allowlist の外のとき、entry に `license_approval` が必要。形は `{ "source": "po-instruction", "ref": "<出どころの URL か Issue コメント ID>", "license": "<承認した SPDX ID>" }`。
+   - **出どころの証拠** (信頼根): `license_approval` は `{ source, ref, license, evidence }` で、`evidence` は `{ comment_id, author_login, quote, body_sha256 }`。`ref` は `github-comment:<owner>/<repo>#<issue>/<comment_id>` の形で、`evidence.comment_id` と一致する。`quote` は承認の文の引用で、承認した SPDX ID と依存名を含み、`sha256(quote)` が `body_sha256` と一致する。lint 本体はネットワークを使わないので、コメントの実在・本文の hash・投稿者が repo の管理権限者であること・承認が entry 追加の commit より前であることは、adapter が注入する `ApprovalVerifier` (CI で `gh api` を呼ぶ) の結果 `approvalChecks` (§8) で受ける。`approvalChecks` が `verified` 以外 (`not_found` / `hash_mismatch` / `author_not_po` / `later_than_entry` / `unavailable`) の entry は **`dependency-license-approval-invalid`** (`unavailable` は検証できないので通さない。`unavailable` のとき finding のメッセージにその旨を出す)。架空の `ref`、一致しない `quote`・hash、エージェントが書いた record はこれで止まる。
    - `source` が `po-instruction` (出どころが発注者の言葉) でなければ **`dependency-license-approval-invalid`** (fail-close)。エージェントが自分で書いた record (`source: "agent"` や `source` 欠落) は承認にならない。
    - `ref` が空、または `license` が entry の `license` と一致しない承認も同じ finding で止める (別のライセンスへの承認を流用できない)。
    - 承認が無いときは **`dependency-license-not-allowed`** (fail-close)。
-3. **照合**: npm の entry は、`package-lock.json` の同じ package の `license` と登録簿の `license` が一致しなければ **`dependency-license-mismatch`** (fail-close)。登録簿の自己申告だけで allowlist を通せないようにする。lockfile に `license` が無い package は不一致ではなく `dependency-license-unverifiable` (fail-close。検証できないものは入れない、ゼロトラスト原則の 2)。`github-action` は lockfile が無いので自己申告のままとし、照合しない (§10)。
+3. **照合**: npm の entry は、`package-lock.json` の同じ package の `license` と登録簿の `license` が一致しなければ **`dependency-license-mismatch`** (fail-close)。登録簿の自己申告だけで allowlist を通せないようにする。複合式の依存は、登録簿の式と lockfile の式が (空白を畳んだ文字列として) 一致すれば照合を通り、§2 の `evaluateLicense` で内外を判定する。式の一部だけ (`MIT OR Apache-2.0` に対する `MIT`) を登録した entry は不一致である。lockfile に `license` が無い package は不一致ではなく `dependency-license-unverifiable` (fail-close。検証できないものは入れない、ゼロトラスト原則の 2)。`github-action` は lockfile が無いので自己申告のままとし、照合しない (§10)。
 4. allowlist 自体の変更は、設計書の保護の対象である `docs/governance/` の変更として通常の review を受ける。lint は allowlist の中身の良し悪しを判定しない。
 
 ## 6. 規則 (d): v4 の補強だけを理由とする依存
@@ -91,11 +92,11 @@ entry の `purpose` は、この repo が実行・検証・CI に必要とする
 
 ## 7. その他の finding
 
-- **`dependency-registry-schema-invalid`** (fail-close): `schema_version` が違う、必須欄が無い、`scope` / `ecosystem` が許容値の外、`license` が SPDX として解釈できない。
+- **`dependency-registry-schema-invalid`** (fail-close): `schema_version` が違う、必須欄が無い、`scope` / `ecosystem` が許容値の外、`license` が SPDX の式として解釈できない (複合式は解釈できれば受け入れる。`MIT OR` のような壊れた式は不可)。
 - **`dependency-registry-unsorted`** (fail-close): entry または allowlist が昇順でない。
 - **`dependency-registry-input-unreadable`** (fail-close): §3 の入力を読めない、または登録簿を解釈できない。「登録簿が無い」を「依存なし」とみなさない。
 
-`ok` は finding が 0 件のときだけ true。finding は `rule` / `ecosystem` / `name` の順で一意に並べる。出力の末尾に `checked=<宣言された依存の数> registered=<entry 数> findings=<件数>` を出す。メッセージは修正の指示を含む。
+`ok` は finding が 0 件のときだけ true。finding は `rule` / `ecosystem` / `name` の順で一意に並べる。`dependency-registry-unsorted` は入力の並びそのものの診断なので、入力の順序によって出る・出ないが変わってよい。それ以外の finding (意味的 finding) の集合と並びは、宣言・entry・allowlist の入力順に依存しない。出力の末尾に `checked=<宣言された依存の数> registered=<entry 数> findings=<件数>` を出す。メッセージは修正の指示を含む。
 
 ## 8. 関数のシグネチャ
 
@@ -104,15 +105,15 @@ entry の `purpose` は、この repo が実行・検証・CI に必要とする
 | `collectDeclaredDependencies` | `collectDeclaredDependencies(sources: ManifestSources) => DeclaredDependency[] \| null` | 入力は path と内容の組 | §3 の宣言の列。解釈できなければ `null` | 純粋。入力順に依存しない | `CANDIDATE-U-DEPREG-001`, `CANDIDATE-U-DEPREG-002` |
 | `parseDependencyRegistry` | `parseDependencyRegistry(sourceText: string) => DependencyRegistry \| null` | 文字列 | §2 の形でなければ `null` | 壊れた入力を空の登録簿とみなさない | `CANDIDATE-U-DEPREG-003` |
 | `evaluateLicense` | `evaluateLicense(license: string, allowlist: readonly string[]) => "allowed" \| "outside"` | SPDX 式 | §5 の 1 の判定 | 純粋 | `CANDIDATE-U-DEPREG-004` |
-| `analyzeDependencyRegistry` | `analyzeDependencyRegistry(input: DependencyRegistryInput) => DependencyRegistryResult` | §9 の Pre | `{ ok, findings, summary }` | 入力順に依存しない | `CANDIDATE-U-DEPREG-005`〜`014` |
+| `analyzeDependencyRegistry` | `analyzeDependencyRegistry(input: DependencyRegistryInput) => DependencyRegistryResult` | §9 の Pre | `{ ok, findings, summary }` | 意味的 finding は入力順に依存しない (`dependency-registry-unsorted` だけは入力の並びの診断) | `CANDIDATE-U-DEPREG-005`〜`014` |
 | `checkDependencyRegistry` | `checkDependencyRegistry(repoRoot: string) => { messages: string[]; ok: boolean }` | repo root | I/O を合成して `analyzeDependencyRegistry` を呼ぶ | 例外を握りつぶさない。書き込まない | `CANDIDATE-U-DEPREG-015` |
 
-型: `DeclaredDependency = { ecosystem: "npm" | "github-action"; name: string; scope: "runtime" | "dev" | "ci"; origin: string }`、`DependencyRegistryInput = { declared: readonly DeclaredDependency[]; registry: DependencyRegistry; lockfileLicenses: Readonly<Record<string, string | null>> }` (`max-source-params` に合わせて 1 つの object)。YAML の構文解析は既存依存の `yaml` を使う。
+型: `DeclaredDependency = { ecosystem: "npm" | "github-action"; name: string; scope: "runtime" | "dev" | "ci"; origin: string }`、`DependencyRegistryInput = { declared: readonly DeclaredDependency[]; registry: DependencyRegistry; lockfileLicenses: Readonly<Record<string, string | null>>; approvalChecks: Readonly<Record<string, "verified" | "not_found" | "hash_mismatch" | "author_not_po" | "later_than_entry" | "unavailable">> }` (`approvalChecks` の key は `<ecosystem>:<name>`。adapter の `ApprovalVerifier` が allowlist 外の entry の承認だけを検証して詰める) (`max-source-params` に合わせて 1 つの object)。YAML の構文解析は既存依存の `yaml` を使う。
 
 ## 9. 不変条件 (DbC)
 
-- Pre: 入力は宣言された依存、登録簿、lockfile の license の写像。読み取りだけを行い、ファイルを書かず、ネットワークを使わない。
-- Post: `ok` は finding が 0 件のときだけ true。同じ入力から同じ出力。allowlist の内のライセンスに人の操作を要求しない。allowlist の外は `po-instruction` の record が無ければ必ず止まる。`dependency-reinforcement-only` は承認の有無で解除できない。
+- Pre: 入力は宣言された依存、登録簿、lockfile の license の写像、承認の検証結果。読み取りだけを行い、ファイルを書かず、ネットワークを使わない。
+- Post: `ok` は finding が 0 件のときだけ true。同じ入力から同じ出力。allowlist の内のライセンスに人の操作を要求しない。allowlist の外は、`po-instruction` の record と、`approvalChecks` が `verified` の証拠が無ければ必ず止まる。`dependency-reinforcement-only` は承認の有無で解除できない。
 - Invariant: baseline (既存違反の台帳) を持たない。初回に登録簿の entry を全て揃えてから lint を入れる (§10)。
 
 ## 10. 配線・段階・範囲外
