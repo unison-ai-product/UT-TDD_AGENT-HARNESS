@@ -2,7 +2,6 @@ import { execFileSync } from "node:child_process";
 import {
   chmodSync,
   cpSync,
-  existsSync,
   lstatSync,
   mkdirSync,
   mkdtempSync,
@@ -27,7 +26,7 @@ import {
   heavyBeforeAll,
   heavyBeforeEach,
 } from "../support/hook-bounds.ts";
-import { removeTestTree } from "../support/temp-tree.ts";
+import { removeTestTree, writeFileIfAbsent } from "../support/temp-tree.ts";
 import { headSnapshotRoot } from "../support/workspace-roots.ts";
 
 const tables = [
@@ -467,12 +466,10 @@ function createDocsGitFixture(fixtureOptions: { ensureTracked?: string }): strin
   );
   if (fixtureOptions.ensureTracked) {
     const extraPath = join(root, fixtureOptions.ensureTracked);
-    if (!existsSync(extraPath)) {
-      // Small missing-file fixtures are added to the Git index before the
-      // worktree entry is removed by the calling test.
-      mkdirSync(dirname(extraPath), { recursive: true });
-      writeFileSync(extraPath, "tracked fixture path\n", "utf8");
-    }
+    // Small missing-file fixtures are added to the Git index before the
+    // worktree entry is removed by the calling test.
+    mkdirSync(dirname(extraPath), { recursive: true });
+    writeFileIfAbsent(extraPath, "tracked fixture path\n");
   }
   execFileSync("git", ["init", "--quiet"], { cwd: root, stdio: "ignore" });
   writeFileSync(join(root, ".gitignore"), "/.ut-tdd/logs/feedback-lifecycle.jsonl\n", "utf8");
