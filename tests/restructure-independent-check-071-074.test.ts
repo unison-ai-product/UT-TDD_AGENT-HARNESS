@@ -1,7 +1,7 @@
 import { realpathSync } from "node:fs";
 import { isAbsolute } from "node:path";
 import { describe } from "vitest";
-import { redWithPreparationPair } from "./support/red-pair.ts";
+import { greenOracle } from "./support/red-pair.ts";
 import { rehashContractClass, sha256 } from "./support/restructure-check-report-fixture.ts";
 import {
   addSidecar,
@@ -21,8 +21,8 @@ import {
 } from "./support/restructure-independent-check-red-helpers.ts";
 import { GitRepo, type Move, scenario } from "./support/restructure-tree-hash-fixture.ts";
 
-describe("Issue #2238 independent Check 6 public contract (Candidate Red)", () => {
-  redWithPreparationPair(
+describe("Issue #2238 independent Check 6 public contract", () => {
+  greenOracle(
     "CANDIDATE-U-RCODEMOD-071: count full relative paths and bind absolute paths to the trusted root",
     (t) => {
       const repo = GitRepo.init();
@@ -118,7 +118,7 @@ describe("Issue #2238 independent Check 6 public contract (Candidate Red)", () =
     },
   );
 
-  redWithPreparationPair(
+  greenOracle(
     "CANDIDATE-U-RCODEMOD-072: allow only an exact HEAD no-op span admitted by Check 8",
     (t) => {
       const source = "tests/prefix.ts\n// keep tests/a.test.ts as prose\n";
@@ -163,7 +163,7 @@ describe("Issue #2238 independent Check 6 public contract (Candidate Red)", () =
     },
   );
 
-  redWithPreparationPair(
+  greenOracle(
     "CANDIDATE-U-RCODEMOD-073: isolate no-op span, mapping, class, and schema failures",
     (t) => {
       const singleFiles = { "docs/paths.md": { content: "tests/a.test.ts\n" } };
@@ -266,7 +266,7 @@ describe("Issue #2238 independent Check 6 public contract (Candidate Red)", () =
     },
   );
 
-  redWithPreparationPair(
+  greenOracle(
     "CANDIDATE-U-RCODEMOD-074: a fixed ref does not cover a bare old path on the same line",
     (t) => {
       const path = "docs/templates/prompts/a.md";
