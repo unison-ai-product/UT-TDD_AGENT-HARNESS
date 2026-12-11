@@ -64,6 +64,7 @@ export const FULL_DOCTOR_OUTPUT_IDS = [
   "propagation",
   "pair-freeze",
   "layer-registry",
+  "l8-discrepancy-gate",
   "test-design-naming",
   "module-drift",
   "memory-sync",
