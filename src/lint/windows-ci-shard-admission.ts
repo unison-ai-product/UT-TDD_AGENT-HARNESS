@@ -22,12 +22,17 @@ interface ShardEvidence extends RunBinding {
 
 export interface WindowsShardAggregateInput {
   expected: RunBinding;
+  selectedAttempts?: {
+    lane: Partial<Record<(typeof LANE_LEGS)[number], number>>;
+    shard: Partial<Record<(typeof WINDOWS_SHARD_IDS)[number], number>>;
+  };
   changedPaths: readonly string[] | null;
   laneEvidence: readonly unknown[];
   shardEvidence: readonly unknown[];
 }
 
 type WindowsShardAggregateRejection =
+  | "attempt_source_unproven"
   | "malformed_evidence"
   | "attempt_binding_mismatch"
   | "lane_evidence_mismatch"
@@ -101,6 +106,48 @@ function matchesBinding(expected: RunBinding, evidence: RunBinding): boolean {
   );
 }
 
+function selectedAttemptProblems(input: WindowsShardAggregateInput): string[] {
+  const selected = input.selectedAttempts ?? {
+    lane: Object.fromEntries(LANE_LEGS.map((leg) => [leg, input.expected.run_attempt])),
+    shard: Object.fromEntries(
+      WINDOWS_SHARD_IDS.map((shard) => [shard, input.expected.run_attempt]),
+    ),
+  };
+  if (!selected?.lane || !selected.shard) return ["selectedAttempts"];
+  const laneKeys = Object.keys(selected.lane);
+  const shardKeys = Object.keys(selected.shard);
+  const invalid = [
+    ...laneKeys.filter((key) => !LANE_LEGS.includes(key as (typeof LANE_LEGS)[number])),
+    ...shardKeys.filter(
+      (key) => !WINDOWS_SHARD_IDS.includes(key as (typeof WINDOWS_SHARD_IDS)[number]),
+    ),
+  ];
+  for (const leg of LANE_LEGS) {
+    const attempt = selected.lane[leg];
+    if (
+      typeof attempt !== "number" ||
+      !Number.isSafeInteger(attempt) ||
+      attempt < 1 ||
+      attempt > input.expected.run_attempt
+    )
+      invalid.push(leg);
+  }
+  for (const shard of shardKeys) {
+    const attempt = selected.shard[shard as (typeof WINDOWS_SHARD_IDS)[number]];
+    if (
+      typeof attempt !== "number" ||
+      !Number.isSafeInteger(attempt) ||
+      attempt < 1 ||
+      attempt > input.expected.run_attempt
+    )
+      invalid.push(shard);
+  }
+  if (classifyChangeLane(input.changedPaths ?? []).lane === "full") {
+    for (const shard of WINDOWS_SHARD_IDS) if (!(shard in selected.shard)) invalid.push(shard);
+  }
+  return invalid;
+}
+
 function setProblems(expected: readonly string[], observed: readonly string[]): string[] {
   const counts = new Map<string, number>();
   for (const id of observed) counts.set(id, (counts.get(id) ?? 0) + 1);
@@ -111,11 +158,20 @@ function setProblems(expected: readonly string[], observed: readonly string[]): 
 
 export function admitWindowsShardAggregate({
   expected,
+  selectedAttempts,
   changedPaths,
   laneEvidence,
   shardEvidence,
 }: WindowsShardAggregateInput): WindowsShardAggregateResult {
   if (!isBoundEvidence(expected)) return reject("malformed_evidence");
+  const sourceProblems = selectedAttemptProblems({
+    expected,
+    selectedAttempts,
+    changedPaths,
+    laneEvidence,
+    shardEvidence,
+  });
+  if (sourceProblems.length > 0) return reject("attempt_source_unproven", sourceProblems);
   if (!laneEvidence.every(isLaneEvidence) || !shardEvidence.every(isShardEvidence)) {
     return reject("malformed_evidence", [
       ...knownIdentities(
@@ -130,9 +186,23 @@ export function admitWindowsShardAggregate({
   }
 
   const unbound = [
-    ...laneEvidence.filter((evidence) => !matchesBinding(expected, evidence)).map(({ leg }) => leg),
+    ...laneEvidence
+      .filter(
+        (evidence) =>
+          !matchesBinding(expected, evidence) ||
+          (evidence.run_attempt !==
+            selectedAttempts?.lane[evidence.leg as (typeof LANE_LEGS)[number]] &&
+            selectedAttempts !== undefined),
+      )
+      .map(({ leg }) => leg),
     ...shardEvidence
-      .filter((evidence) => !matchesBinding(expected, evidence))
+      .filter(
+        (evidence) =>
+          !matchesBinding(expected, evidence) ||
+          (evidence.run_attempt !==
+            selectedAttempts?.shard[evidence.shard as (typeof WINDOWS_SHARD_IDS)[number]] &&
+            selectedAttempts !== undefined),
+      )
       .map(({ shard }) => shard),
   ];
   if (unbound.length > 0) return reject("attempt_binding_mismatch", unbound);
