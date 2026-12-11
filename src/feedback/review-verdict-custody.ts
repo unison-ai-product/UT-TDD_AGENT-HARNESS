@@ -484,15 +484,12 @@ export function beginReviewAttempt(input: {
   request: ReviewCustodyRequest;
   provider: "codex" | "claude";
   model: string;
+  authorModel?: string;
   now?: string;
 }): ReviewAttemptResult {
   if (!isStrictReviewRequest(input.request))
     return { ok: false, reason: "invalid_review_revision" };
-  const denial = reviewerAdmissionDenial({
-    authorFamily: input.request.authorFamily,
-    provider: input.provider,
-    model: input.model,
-  });
+  const denial = reviewerAdmissionDenial({ ...input, authorFamily: input.request.authorFamily });
   if (denial) return { ok: false, reason: denial };
   const digest = reviewIdentityDigest(input.request);
   const receiptPath = join(
