@@ -8,10 +8,12 @@ import {
   readFileSync,
   readdirSync,
   rmSync,
+  statSync,
+  utimesSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, isAbsolute, join, relative, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 
 type ReapFacts = {
   targetPath: string;
@@ -45,6 +47,7 @@ async function evaluator(): Promise<EvaluateReap> {
 
 type ReapWorktree = (input: {
   fixtureRoot: string;
+  repositoryRoot: string;
   targetPath: string;
   state: "merged";
   record: { mergedAt: string };
@@ -141,11 +144,27 @@ function cleanupFixture(root: string): void {
 async function reapDirtyFixtureAndInspect() {
   const fixture = createDirtyWorktreeFixture();
   try {
+    expect(resolve(dirname(fixture.target))).toBe(resolve(fixture.root));
+    const targetCommonDir = resolve(fixture.target, git(fixture.target, "rev-parse", "--git-common-dir"));
+    const primaryCommonDir = resolve(fixture.primary, git(fixture.primary, "rev-parse", "--git-common-dir"));
+    expect(targetCommonDir).toBe(primaryCommonDir);
+    const listedWorktrees = git(fixture.primary, "worktree", "list", "--porcelain")
+      .split(/\r?\n/u)
+      .filter((line) => line.startsWith("worktree "))
+      .map((line) => resolve(line.slice("worktree ".length)));
+    expect(listedWorktrees).toContain(resolve(fixture.target));
     const headBefore = git(fixture.target, "rev-parse", "HEAD");
+    const stagedBOid = git(fixture.target, "rev-parse", ":partial.txt");
+    expect(git(fixture.target, "show", ":partial.txt")).toBe("B staged");
+    const objectDirectoryRaw = git(fixture.primary, "rev-parse", "--git-path", "objects");
+    const objectDirectory = isAbsolute(objectDirectoryRaw) ? objectDirectoryRaw : resolve(fixture.primary, objectDirectoryRaw);
+    const stagedBLooseObject = join(objectDirectory, stagedBOid.slice(0, 2), stagedBOid.slice(2));
+    expect(existsSync(stagedBLooseObject)).toBe(true);
     const indexPath = git(fixture.target, "rev-parse", "--git-path", "index");
     const indexBytesBefore = readFileSync(isAbsolute(indexPath) ? indexPath : resolve(fixture.target, indexPath));
     await reapWorktree({
       fixtureRoot: fixture.root,
+      repositoryRoot: fixture.primary,
       targetPath: fixture.target,
       state: "merged",
       record: { mergedAt: "2026-12-10T00:00:00.000Z" },
@@ -169,12 +188,18 @@ async function reapDirtyFixtureAndInspect() {
     expect(snapshotFiles(trashPath)).toEqual(fixture.before);
     expect(readFileSync(copiedAdminIndex)).toEqual(indexBytesBefore);
 
+    expect(existsSync(stagedBLooseObject)).toBe(true);
+    const agedAt = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+    utimesSync(stagedBLooseObject, agedAt, agedAt);
+    expect(statSync(stagedBLooseObject).mtimeMs).toBeLessThan(Date.now() - 29 * 24 * 60 * 60 * 1000);
+
     const refTree = git(fixture.primary, "rev-parse", `${meta.index_ref_oid}^{tree}`);
     expect(git(fixture.primary, "show", `${meta.index_ref_oid}:partial.txt`)).toBe("B staged");
     const indexRefs = git(fixture.primary, "for-each-ref", "--format=%(objectname)", "refs/ut-tdd/trash").split(/\r?\n/u).filter(Boolean);
     expect(indexRefs).toContain(meta.index_ref_oid);
     git(fixture.primary, "gc", "--prune=now");
     expect(git(fixture.primary, "cat-file", "-e", `${meta.index_ref_oid}^{commit}`)).toBe("");
+    expect(git(fixture.primary, "cat-file", "-e", stagedBOid)).toBe("");
     expect(git(fixture.primary, "rev-parse", `${meta.index_ref_oid}^{tree}`)).toBe(refTree);
   } finally {
     cleanupFixture(fixture.root);
