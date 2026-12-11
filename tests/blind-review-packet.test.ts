@@ -156,8 +156,9 @@ describe("blind review packet (CANDIDATE-U-BLPKT)", () => {
       }),
     ).toBeUndefined();
     expect(reviewAdmissionDenial(entry)).toContain("review_author_model_required");
+    // 未知・継承キーは tier の比較へ進まず、author model の検査 (live-review-author-model.md) が先に拒否する
     expect(reviewAdmissionDenial({ ...entry, authorModel: "toString" })).toBe(
-      "reviewer_tier_below_author",
+      "review_author_model_unknown",
     );
     expect(reviewAdmissionDenial({ ...entry, authorModel: MODEL_IDS.codex.frontier })).toBe(
       "reviewer_tier_below_author",
