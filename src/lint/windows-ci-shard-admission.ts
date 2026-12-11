@@ -190,16 +190,20 @@ export function admitWindowsShardAggregate({
       .filter(
         (evidence) =>
           !matchesBinding(expected, evidence) ||
-          evidence.run_attempt !==
-            effectiveSelectedAttempts.lane[evidence.leg as (typeof LANE_LEGS)[number]],
+          (LANE_LEGS.includes(evidence.leg as (typeof LANE_LEGS)[number]) &&
+            evidence.run_attempt !==
+              effectiveSelectedAttempts.lane[evidence.leg as (typeof LANE_LEGS)[number]]),
       )
       .map(({ leg }) => leg),
     ...shardEvidence
       .filter(
         (evidence) =>
           !matchesBinding(expected, evidence) ||
-          evidence.run_attempt !==
-            effectiveSelectedAttempts.shard[evidence.shard as (typeof WINDOWS_SHARD_IDS)[number]],
+          (WINDOWS_SHARD_IDS.includes(evidence.shard as (typeof WINDOWS_SHARD_IDS)[number]) &&
+            evidence.run_attempt !==
+              effectiveSelectedAttempts.shard[
+                evidence.shard as (typeof WINDOWS_SHARD_IDS)[number]
+              ]),
       )
       .map(({ shard }) => shard),
   ];
