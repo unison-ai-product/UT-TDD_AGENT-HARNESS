@@ -31,7 +31,7 @@ ADR-001 準拠: 旧 Python コードを port せず TypeScript (Node) で全面�
 - 並列実行数の超過 warn (agent-guard 助言 / `.claude/CLAUDE.md` 「上限 8」と整合)
 - stale slot (released されず放置) の doctor surface
 - peak_parallel 統計
-- (退役) `ut-tdd team run` の入力 schema (`src/schema/team.ts` の team 定義) は #1119 群4 で退役した。契約は [team run と team definition の退役契約](team-run-retirement.md)
+- (退役) `team run` サブコマンドの入力 schema (`src/schema/team.ts` の team 定義) は #1119 群4 で退役した。契約は [team run と team definition の退役契約](team-run-retirement.md)
 
 ## §1 責務分離
 
@@ -126,7 +126,7 @@ Type/pseudocode の内容:
 
 **`peakParallel` 同時刻順序規則**: 同じタイムスタンプに fire と release が重なる場合、`release(-1)` を先に処理することで「前 slot が終わり次 slot が始まる」隣接パターンを peak 2 でなく peak 1 と正しく計上する。これは source reference の `sorted(key=lambda e: (e.t, e.delta))` と等価。
 
-**`recordGuardFire` Claude subagent 制約と release 経路 (IMP-106)**: Claude Code の subagent fire は `PreToolUse(Agent)` で捕捉できるが、`PostToolUse` での per-subagent release hook は無い。代わりに **`SubagentStop` hook → `releaseOldestGuardSlot` が通常の release を実時間で担う** (SubagentStop は終了 subagent の slot_id を payload に持たないため、最古 1 件を release する FIFO 近似で active 数を厳密維持)。hook 無効化 / crash / 強制停止で release が漏れた slot は SessionStart の `sweepStaleGuardSlots` が `cancelled` で回収する safety net。`recordGuardFire` 内の stale 自動失効は「次 fire」契機の追加保険として残す。`team_runner` 由来は `ut-tdd team run` が明示 release できるため両機構の対象外。
+**`recordGuardFire` Claude subagent 制約と release 経路 (IMP-106)**: Claude Code の subagent fire は `PreToolUse(Agent)` で捕捉できるが、`PostToolUse` での per-subagent release hook は無い。代わりに **`SubagentStop` hook → `releaseOldestGuardSlot` が通常の release を実時間で担う** (SubagentStop は終了 subagent の slot_id を payload に持たないため、最古 1 件を release する FIFO 近似で active 数を厳密維持)。hook 無効化 / crash / 強制停止で release が漏れた slot は SessionStart の `sweepStaleGuardSlots` が `cancelled` で回収する safety net。`recordGuardFire` 内の stale 自動失効は「次 fire」契機の追加保険として残す。`team_runner` 由来の slot は退役した `team run` が明示 release していたため両機構の対象外 (既存 state の読み取り互換のため値は残す)。
 
 **`releaseOldestGuardSlot` の単独 load→save と lost-update**: `releaseOldestGuardSlot` は 1 回の load→save で完結する。`recordGuardFire` の I-2 集約 (stale 失効 + fire を 1 load→save) は**同一関数内の 2 ステップ**を束ねるものであり、**別 hook invocation 間** (例: SubagentStop の release と次 PreToolUse(Agent) の fire が同一 ms に並走) の lost-update は I-2 では塞げない。この invocation 間競合は file lock を持たない JSON state 設計上、`fireSlot`/`releaseSlot`/`recordGuardFire`/`sweepStaleGuardSlots` すべてが等しく抱える既知の許容リスクであり、`releaseOldestGuardSlot` だけが非対称なわけではない。万一 count が ±1 ずれても fail-open 方針下で機能は停止せず、SessionStart の `sweepStaleGuardSlots` + 次 fire の stale 失効で次セッション開始時に self-heal する (active 数は運用 warn の近似指標であり厳密台帳ではない)。
 
@@ -140,5 +140,5 @@ generates pair: [L7 エージェント枠とチーム定義のテスト設計](.
 
 - **doctor surface** ✅ 実装済: `listStaleSlots`/`peakParallel` を `ut-tdd doctor` の `agent-slots —` 行に接続済 (stale 件数 + peak_parallel を運用可視化)。
 - **release 経路** ✅ 実装済 (IMP-106): `SubagentStop` hook → `releaseOldestGuardSlot` で通常 release、`SessionStart` → `sweepStaleGuardSlots` で取りこぼし回収。`.claude/settings.json` 3 hook 化。
-- **`ut-tdd team run` 配線 (退役)**: `team run` サブコマンドと `buildTeamRunPlan` / `executeTeamRunPlan` は #1119 群4 で退役する。`SlotSource` の `team_runner` は既存 state の読み取り互換のため本退役では変更しない (退役契約の範囲外)。
+- **`team run` 配線 (退役)**: `team run` サブコマンドと `buildTeamRunPlan` / `executeTeamRunPlan` は #1119 群4 で退役する。`SlotSource` の `team_runner` は既存 state の読み取り互換のため本退役では変更しない (退役契約の範囲外)。
 - **PLAN-REVERSE back-fill**: IMP-050 要件の L3 back-fill は PLAN-REVERSE-* で後続 (本機能設計は add-feature として bottom-up で先行実装済)。
