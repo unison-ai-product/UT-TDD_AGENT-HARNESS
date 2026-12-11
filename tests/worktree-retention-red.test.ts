@@ -1,7 +1,6 @@
 import { execFileSync } from "node:child_process";
 import {
   existsSync,
-  lstatSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -104,9 +103,9 @@ function gitWithIdentity(cwd: string, ...args: string[]): string {
 function snapshotFiles(root: string): Map<string, string> {
   const result = new Map<string, string>();
   const visit = (directory: string) => {
-    for (const name of readdirSync(directory)) {
+    for (const info of readdirSync(directory, { withFileTypes: true })) {
+      const name = info.name;
       const path = join(directory, name);
-      const info = lstatSync(path);
       if (info.isDirectory()) visit(path);
       else if (name === ".git" && directory === root) continue;
       else if (info.isFile())
@@ -123,9 +122,9 @@ function snapshotFiles(root: string): Map<string, string> {
 function ageWorktreeFiles(root: string): void {
   const stableTime = new Date(Date.parse(now) - 7 * 60 * 60 * 1000);
   const visit = (directory: string) => {
-    for (const name of readdirSync(directory)) {
+    for (const info of readdirSync(directory, { withFileTypes: true })) {
+      const name = info.name;
       const path = join(directory, name);
-      const info = lstatSync(path);
       if (info.isDirectory()) visit(path);
       else if (info.isFile() && name !== ".git") utimesSync(path, stableTime, stableTime);
     }
