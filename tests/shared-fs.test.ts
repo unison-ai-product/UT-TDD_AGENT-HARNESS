@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -73,4 +74,21 @@ describe("shared fs", () => {
     expect(read.kind === "file" && read.bytes.toString("utf8")).toBe("one");
     removeTestTree(root);
   });
+
+  it.skipIf(process.platform === "win32")(
+    "readRegularFileSync rejects a FIFO without blocking",
+    () => {
+      const root = mkRoot();
+      const fifo = join(root, "pipe");
+      execFileSync("mkfifo", [fifo]);
+      const script =
+        'import("./src/shared/fs.ts").then((m) => console.log(m.readRegularFileSync(process.argv[1]).kind))';
+      const out = execFileSync(process.execPath, ["-e", script, fifo], {
+        encoding: "utf8",
+        timeout: 10_000,
+      });
+      expect(out.trim()).toBe("not-regular");
+      removeTestTree(root);
+    },
+  );
 });

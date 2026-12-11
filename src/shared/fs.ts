@@ -1,6 +1,7 @@
 import type { MakeDirectoryOptions } from "node:fs";
 import {
   closeSync,
+  constants,
   existsSync,
   fstatSync,
   fsyncSync,
@@ -99,7 +100,8 @@ export function readRegularFileSync(
 ): RegularFileRead {
   let fd: number;
   try {
-    fd = openSync(path, "r");
+    // O_NONBLOCK keeps a FIFO with no writer from blocking open(); absent on win32.
+    fd = openSync(path, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0));
   } catch (error) {
     const code = (error as NodeJS.ErrnoException).code;
     if (code === "EISDIR") return { kind: "not-regular" };
