@@ -42,7 +42,7 @@ const root = process.cwd();
 const HEAD = "a".repeat(40);
 const CANONICAL_MEMORY_ID = "memory:project:pr-410-closing-review-request";
 const WRAPPER_MEMORY_ID = `review:410:${HEAD}:wrapper`;
-const CODEX_AUTHOR_MODEL = MODEL_IDS.codex.frontier;
+const CODEX_AUTHOR_MODEL = MODEL_IDS.codex.luna;
 
 function revisionFor(memoryId: string, pr = 410, exactHead = HEAD): string {
   const base = {
@@ -238,6 +238,8 @@ describe("W2 review request split guard (issue #421, UTV4-AC-010)", () => {
           HEAD,
           "--review-revision",
           wrapperRevision,
+          "--review-author-model",
+          CODEX_AUTHOR_MODEL,
           "--review-author-family",
           "codex",
           "--review-memory-id",
