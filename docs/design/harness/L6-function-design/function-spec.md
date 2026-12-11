@@ -1,7 +1,7 @@
 ---
 layer: L6
 sub_doc: function-spec
-status: confirmed
+status: draft
 pair_artifact: docs/test-design/harness/L7-unit-test-design.md
 related_l0: docs/governance/ut-tdd-agent-harness-concept_v3.1.md
 related_br: docs/design/harness/L1-requirements/business-requirements.md
@@ -46,8 +46,10 @@ doctorとL6 descent／closure readerは同じanalyzer判定を共有する。fun
 | `evaluateGreenDefinition` | `(input: GreenDefinitionInput, deps: HarnessDbDeps) => GreenDefinitionResult` | changed artifact kind に対する profile と required command kinds が既知である。 | computed green time、missing commands、non-zero exits、DB projection refs を返す。confirmed review evidence は result が green かつ `computed_green_at <= reviewed_at` の場合だけ有効。 |
 | `computeUtHistorySignals` | `(input: UtHistoryInput, deps: HarnessDbDeps) => QualitySignal[]` | test run/result rows は正規化済みで、分母 0 は明示される。 | oracle coverage、plan green rate、flake score、duration regression、green-definition compliance を算出する。non-green signals は `findings` に合流する。 |
 | `analyzeRefactorCandidates` | `(inputs: RefactorCandidateInput[]) => RefactorCandidate[]` (`candidateRank` 順、入力は `loadRefactorCandidateInputs(repoRoot)` 由来) | source module/function inputs は正規化済みで、構造 threshold (module size、body length、duplicate-body hash、literal repeat count) は明示される。 | behavior-invariant な 5 種 refactor candidate (`split-module` / `extract-helper` / `deduplicate-function` / `externalize-literal` / `externalize-policy`) を deterministic に検出し、`quality_signals` (`metric=refactor_candidate:<kind>`) と `feedback_events` surface へ project する。空/0 入力は明示的に扱い、候補を捏造しない (PLAN-L7-147 / Reverse back-fill PLAN-REVERSE-141)。 |
-| `projectRefactorCandidateSignals` | `(repoRoot, db, deps) => void` | `analyzeRefactorCandidates` の出力と既存 `refactor_candidates` row を読める。 | candidate ごとに安定 `candidate_key` を作り、`refactor_candidates` へ lifecycle row を upsert する。既存 state が `accepted` / `rejected` / `implemented` の場合は rebuild で `open` に戻さない。`quality_signals.status=warn` と feedback 発火は `state=open` かつ high-confidence 上位候補に限定する。 |
-| `decideRefactorCandidate` | `(db, { candidate_key, state, decided_at, linked_plan_id? }) => ContractResult-like` | candidate row が存在する。`accepted` / `implemented` は `linked_plan_id` を持つ。 | triage decision を永続化する。`rejected` は linked plan を要求しない。存在しない candidate や不足した decision input は fail-close する。 |
+| `loadRefactorCandidateDecisionReceipts` | `(repoRoot) => { decisions_by_key; findings }` | tracked receipt tree が読める。 | receipt path/schema/digest/candidate identity/supersede graph を検証し、候補ごとの唯一の current decision を返す。同一内容の重複は idempotent。欠落参照、cycle、複数 current leaves、invalid digest は typed finding で fail-close する。 |
+| `recordRefactorCandidateDecision` | `(repoRoot, { candidate_key, kind, subject, state, decided_at, linked_plan_id?, supersedes[] }) => DecisionReceipt` | candidate が detector output または既存 decision receipt で解決する。Accepted/implemented は `linked_plan_id` を持つ。 | exact receipt field set を `src/forward/domain/evidence-canonical.ts` `canonicalJson` と同じ UTF-8 canonical JSON 規則で digest 化し、`docs/governance/refactor-candidate-decisions/<candidate-key-suffix>/<digest-hex>.json` へ新 receipt を追加する。既存 receipt を更新・削除しない。同期された最新 leaf set 以外を supersede する要求は拒否する。DB row へ直接書かない。 |
+| `projectRefactorCandidateSignals` | `(repoRoot, db, deps) => void` | `analyzeRefactorCandidates` の出力と `loadRefactorCandidateDecisionReceipts` の検証済み結果がある。DB row は decision source ではない。 | candidate ごとに安定 `candidate_key` を作り、detector observation と receipt decision の union を `refactor_candidates` へ投影する。decision 無しは `open`、receipt の current state はそのまま使う。検出されなくなった decision receipt は terminal row として残す。Conflict は DB clear / write より前に fail-close し、prior projection の全 row を保全する。`quality_signals.status=warn` と feedback 発火は `state=open` かつ high-confidence 上位候補に限定する。 |
+| `validateRefactorCandidateDecisionMigration` | `(legacyRows, receipts) => ContractResult-like` | 既存 decided rows と tracked receipts を読み取り可能。 | 非 `open` legacy row の全件が candidate identity / state / linked plan / `decided_at` と digest まで一致することを両方向で検証する。欠落・重複・conflict では fail-close し既存 row を保全する。検証成功の証跡が出る前に既存 table row を消さない。 |
 
 unit oracle families:
 
@@ -55,8 +57,9 @@ unit oracle families:
 - U-FR-L1-12 / U-FR-L1-46 / U-FR-L1-47 は skill recommendation、roster capability、skill metric inputs を覆う。
 - U-FR-L1-33 / U-FR-L1-34 / U-FR-L1-48 / U-FR-L1-49 は search/reference reduction、command cataloging、asset drift detection を覆う。
 - `analyzeRefactorCandidates` (refactor candidate detector) は同じ projection oracle family (U-FR-L1-06/19/20/40/41) 配下の additive `quality_signals` / `feedback_events` projection である。4 種 detection は `tests/projection-writer.test.ts` で覆う (L7 descent: `docs/test-design/harness/L7-unit-test-design.md`)。
-- `projectRefactorCandidateSignals` の lifecycle oracle は `refactor_candidates` の永続 state を対象にする。
-  `rejected` / `implemented` が rebuild で再 open 化しないことを `tests/projection-writer.test.ts` で固定する。
+- `projectRefactorCandidateSignals` の lifecycle oracle は tracked decision receipts を正本とし、DB table は再生成 projection とする。
+  `rejected` / `implemented` が rebuild で再 open 化しないこと、receipt conflict 時に prior projection を保全して fail-close すること、legacy rows の coverage
+  validation 前に rows を除去しないことを L7/L8 で固定する。
 
 ### 2026-06-23 feedback surface taxonomy 追補
 
@@ -685,6 +688,17 @@ parent PLAN = PLAN-L7-48 / PLAN-L7-52。L7-48 監査で唯一の機能リスク 
 | `projectGuardrailInvariantAdvisories` (projection-writer.ts) | `(db) => void` | S7 前は `rebuildHarnessDb` 内で `projectReviewEvidenceRegistry` の後に呼ぶ (= CLI 再構築時、**非 API 前提に整合**); committed `review_evidence_registry` 行を読む | 各行を `GuardrailDecisionInput` (空 model は `undefined` 化) に写像し `inspectGuardrailInvariants` で検査; 各 violation を **非ブロックの advisory finding** (`kind=guardrail-invariant-advisory:<rule>`, severity=`warn`, source=`guardrail-invariant-advisory`) として `recordFinding`。subject は `advisorySubject(rule, reviewEvidenceId)` = `guardrail-self-review:<rule>:<sha1(12)>` で **plan-id-free** (readiness の `subject_id LIKE '%plan_id%'` に非合致 → automation readiness を flip しない); 追跡用 plan 参照は `evidence_path` に保持 (readiness は evidence_path を走査しない)。S7 前の advisory は投影する決定に影響しない。S7 で `review_evidence_registry` 由来の advisory 読み手を退役する。S7 後の rebuild 時の guardrail advisory は入力 0 件、出力 0 件となる。これは既知の縮退である。`review_evidence_registry` の既存表と行を保持し、rebuild の消去対象から外す。既存の forced-stop と承認は `guardrail_decisions` に直接投影する。両投影から `inspectGuardrailInvariants` への配線は無い。#1799 で、投影した決定を検査する入力の契約を扱う。 |
 
 invariant: option C は authz outcome を一切変えない (advisory のみ)。実ブロックする **hard-gate (option A)** は authorization/human-signoff の仕様確定に該当し PO 留保 (CLAUDE.md Guard Rule)。advisory は warn-first phased rollout の Phase 0 (descent-obligation §7 と同型)。S7 後の `IT-GUARDRAIL-ADVISORY-01` は、再構築時の advisory 0 件と旧表・行の保持を確認する。共有の `inspectGuardrailInvariants` は単体 oracle で検証する。`same-model-self-review` の空文字非該当は blank evidence の false-positive を防ぐための必須不変条件。
+
+#### AC-012 current source check: `review_evidence_registry` (draft)
+
+The preceding `projectGuardrailInvariantAdvisories` entry describes a historical contract, not a runtime implementation confirmed at the
+AC-012 draft base `7206d0d455cd3e0d51fb9646343c6ba2d803baec`. The read-only source search
+`rg -n "review_evidence_registry" src --glob '*.ts'` found only the table definition, index, and rebuild-persistence exemption
+(`src/schema/harness-db-tables-evaluation.ts:52`, `src/schema/harness-db-indexes.ts:169`,
+`src/state-db/sqlite-projection-rebuild.ts:9`); no source writer or projector was found. The matching test references
+(`tests/guardrail-invariant-advisory.test.ts:98-106`) create an in-memory fixture row. Therefore this draft marks the table as a retirement
+candidate, not as a table to delete in the AC-012 PR. A separate disposition must verify canonical receipt ownership and existing-row
+retention/count before removing the schema, readers, writers, or data.
 
 ## 2026-10-21 lint gate 契約 back-fill (#1169 A5-C04 / C05 / C06)
 
