@@ -5,7 +5,7 @@ executed_at_layer: L7
 artifact_type: test_design
 owner: PM
 pair_artifact: docs/design/harness/L6-function-design/oracle-layer-mirror-gate.md
-status: draft
+status: confirmed
 updated: 2026-12-11
 issue: 1038
 ---
