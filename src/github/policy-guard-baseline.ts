@@ -52,6 +52,12 @@ function collectRaises(base: unknown, head: unknown, at: string, out: string[]):
     } else out.push(`${at}: 型が変わった (${kindOf(base)} -> number)`);
     return;
   }
+  if (typeof head === "boolean" || typeof head === "string") {
+    // 真偽・文字列の許容は、値が変わって空/false でなくなった時点で許容の有効化とみなす。
+    if (head !== base && !isEmptyAllowance(head))
+      out.push(`${at}: ${canonical(base)} -> ${canonical(head)}`);
+    return;
+  }
   if (Array.isArray(head)) {
     if (!Array.isArray(base)) {
       if (!isEmptyAllowance(head)) out.push(`${at}: 型が変わった (${kindOf(base)} -> array)`);

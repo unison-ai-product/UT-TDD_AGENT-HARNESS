@@ -210,6 +210,23 @@ describe("段 A: baseline の引き上げ (HP-002)", () => {
     expect(ids(fresh)).toEqual(["HP-002"]);
   });
 
+  it("CANDIDATE-U-HPG-027: 既存 key の false -> true や文字列の変更は許容の有効化として拒否する", () => {
+    const flag = checkPolicyStageA(
+      input({
+        changes: [modified(path)],
+        baselines: [baseline(path, { allow: { A: false } }, { allow: { A: true } })],
+      }),
+    );
+    expect(ids(flag)).toEqual(["HP-002"]);
+    const text = checkPolicyStageA(
+      input({
+        changes: [modified(path)],
+        baselines: [baseline(path, { allow: { A: "x" } }, { allow: { A: "y" } })],
+      }),
+    );
+    expect(ids(text)).toEqual(["HP-002"]);
+  });
+
   it("CANDIDATE-U-HPG-007: 数値と許容 entry が減る変更、版数・注釈の変更は通る (pending)", () => {
     const result = checkPolicyStageA(
       input({
