@@ -51,7 +51,7 @@ issue: 2564
 入力: `changedPaths` (PR の base から head への変更 path。`diffNames(base, head)`)、`scenarios`、`surfacePaths` (いずれも登録簿 `src/redteam/threat-scenario-registry.ts` の実体)、`existingRecords` (head に既にある記録)、`headRevision`。出力: `{ required, alreadyCovered, toRun }`。
 
 1. `required` は `prRerunDenial({ changedPaths, rerunScenarioIds: [], scenarios, surfacePaths }).missing` と同じ集合である。独自の写しを持たず、同じ関数を呼ぶ (規則の二重化による drift を避ける)。`surface_paths_missing` が返ったときは実行せず、その finding をそのまま失敗として返す。
-2. `alreadyCovered` は、受理できる記録 (機構書 §4) が、解決できる commit を `targetRevision` に持ち、その commit から `headRevision` への差が監査 dir の外で面の `surfacePaths` に当たらないシナリオである (`rerunIds` と同じ判定)。
+2. `alreadyCovered` は、受理できる記録 (機構書 §4) のうち、base にある記録、または過去の review attempt の事象の `redteamReceiptDigests` に `receiptDigest` が載っている記録 (出所が証明できるもの) だけを数える。著者が置いた出所不明の新規の記録は数えない。さらに、その記録が、解決できる commit を `targetRevision` に持ち、その commit から `headRevision` への差が監査 dir の外で面の `surfacePaths` に当たらないシナリオである (`rerunIds` と同じ判定)。
 3. `toRun = required - alreadyCovered`。空なら何も実行せず何も書かず、成功として戻る (面に触れない PR では道具は無動作)。
 4. 面の変更が記録の後に入った場合 (R の後の面の変更) は、`alreadyCovered` から外れて `toRun` に戻る。その結果、新しい R で再実行する。
 
@@ -103,9 +103,9 @@ issue: 2564
 
 1. provider・`authorFamily` を解決し、`attackRecordAdmissionDenial` で族分離を事前に判定する (拒否なら従来どおり review も拒否される)。
 2. `planRedTeamRerun` で `toRun` を求める。空なら以降の追加手順を行わず、従来の review にそのまま進む。
-3. `toRun` を実行し、記録・receipt を書き、記録だけの commit H1 を作る。commit は監査 dir の file だけを path 明示で stage する (`git add -A` を使わない)。`diffNames(R, H1)` が監査 dir の中だけであることを commit の前に確かめ、違えば commit しない。
+3. `toRun` を実行し、記録・receipt を書き、記録だけの commit H1 を作る。commit は監査 dir の file だけを path 明示で stage する (`git add -A` を使わない)。`diffNames(R, H1)` が監査 dir の中だけであることを commit の前に確かめ、違えば commit しない。R の tree に、base に無く、過去の attempt の事象の `redteamReceiptDigests` にも無い記録・receipt (出所が証明できない新規の記録) があれば、H1 の commit でそれを削除し、同じシナリオを `toRun` に戻して道具自身が書き直す (著者が置いた記録は gate の対象に残らない)。
 4. H1 を PR の branch へ plain push する。non-fast-forward で拒否されたら、head が動いたので何も強制せず `rerun_head_moved` で止め、次の呼び出しが新しい head から全体をやり直す。
-5. review の request の `exactHead` は H1 とし、従来の review (custody の request・attempt・verdict) が H1 に対して行われる。`beginReviewAttempt` が custody の audit に残す attempt 開始の事象には、H1 の tree にある新規 receipt の `receiptDigest` の一覧 (`redteamReceiptDigests`) を、harness が H1 から機械的に読んで加える (reviewer や著者の入力ではない)。この事象の provider は `beginReviewAttempt` が決める値で、§8 の照合の根拠になる。merge gate の「exact HEAD の PASS」は H1 に対して成立し、記録を足した commit だけが review の外に残る形にならない。
+5. review の request の `exactHead` は H1 とし、従来の review (custody の request・attempt・verdict) が H1 に対して行われる。`beginReviewAttempt` が custody の audit に残す attempt 開始の事象には、手順 3 で道具自身がこの呼び出しの中で生成した receipt の `receiptDigest` の一覧 (`redteamReceiptDigests`、`runRedTeamRerunForReview` の戻り値) だけを加える。H1 の tree を読んで集めない (著者が attempt の前に置いた記録・receipt を、後続の正規 attempt が自動で登録する経路を作らないため)。reviewer や著者の入力でもない。この事象の provider は `beginReviewAttempt` が決める値で、§8 の照合の根拠になる。merge gate の「exact HEAD の PASS」は H1 に対して成立し、記録を足した commit だけが review の外に残る形にならない。
 
 これは review の呼び出し 1 回の中で完結する。reviewer は記録を足した H1 を見るので、R から H1 への差が監査 dir だけであることを、手順 3 の機械検査が保証する。記録を足すための別の review 周回は要らない。`--dry-run` では 1〜2 だけを行い、`toRun` を表示して何も書かない。
 
@@ -127,7 +127,7 @@ issue: 2564
 | `record_outcome_unreproduced` | CI の harness-check が H1 で `tests/redteam-scenarios.test.ts` を実行した結果 (CI の job の機械可読な結果。著者が書く file ではない) のうち、そのシナリオの test が全 pass でないのに記録が `blocked`。または CI の結果が無い。receipt の `testCounts`・`reporterDigest` は判定に使わず、`outcome` は CI の結果から求め直した値と一致しなければならない。架空の成功 counts を書いても通らない |
 | `record_family_unattested` | exact HEAD の PASS を出した reviewer の family (`evaluateReviewStatus` の `reviewerFamily`) と、新規の記録の `attackerFamily` が違う (PASS を出した non-author family 以外が書いた記録を拒否する) |
 
-偽造例の扱い: Claude 著者が新規の記録と receipt を手作成し、`attackerFamily`・`runnerProvider` を `codex`、R の blob SHA を正しく設定し、架空の成功 counts を入れて `receiptDigest` を再計算する。`record_provenance_*` はこれを通すが、`record_execution_unbound` は、非著者 provider の review attempt の事象がその digest を持たないので拒否する。attempt を経ずに通す経路は無い。attempt を経た場合でも、`record_outcome_unreproduced` が CI の独立した結果で `outcome` を求め直すので、架空の counts は意味を持たない。receipt の digest だけでは改変は止まらないので、本書は digest 単体を改変の防止と呼ばない。止める根拠は (a) custody の attempt 事象との照合、(b) CI の独立した実行結果との照合、(c) R の実体 (test と防御の blob) との照合の 3 つを合わせた結果である。
+偽造例の扱い: Claude 著者が新規の記録と receipt を手作成し、`attackerFamily`・`runnerProvider` を `codex`、R の blob SHA を正しく設定し、架空の成功 counts を入れて `receiptDigest` を再計算する。`record_provenance_*` はこれを通すが、`record_execution_unbound` は、非著者 provider の review attempt の事象がその digest を持たないので拒否する。attempt を経ずに通す経路は無い。attempt の前に著者が偽造の記録・receipt を tree に置いた場合も、attempt の事象は道具がその呼び出しで生成した digest だけを登録し、tree から読んだ digest を登録しないので、偽造の digest は事象に載らず `record_execution_unbound` で拒否される (§3 の `alreadyCovered` も出所不明の記録を数えない)。attempt を経た場合でも、`record_outcome_unreproduced` が CI の独立した結果で `outcome` を求め直すので、架空の counts は意味を持たない。receipt の digest だけでは改変は止まらないので、本書は digest 単体を改変の防止と呼ばない。止める根拠は (a) custody の attempt 事象との照合、(b) CI の独立した実行結果との照合、(c) R の実体 (test と防御の blob) との照合の 3 つを合わせた結果である。
 
 ## 9. 共有 lock の待機と時間切れ
 
@@ -143,8 +143,8 @@ snapshot runner の lock は計算機全体で 1 つで、他の作業が長く�
 - `planRedTeamRerun(input) => { required, alreadyCovered, toRun, findings }` (§3。oracle `CANDIDATE-U-REDTERUN-001`〜`003`)
 - `rerunAttackerFamily(input) => "codex" | "claude" | undefined` (§6。oracle `CANDIDATE-U-REDTERUN-004`〜`005`)
 - `buildRerunRecord(input) => { record, receipt }` (§5。oracle `CANDIDATE-U-REDTERUN-006`〜`007`)
-- `rerunProvenanceFindings(input) => Finding[]` (§8。oracle `CANDIDATE-U-REDTERUN-008`〜`011`、`015`〜`017`)
-- `runRedTeamRerunForReview(input) => { ok, wrote, findings }` (§4・§7・§9。oracle `CANDIDATE-U-REDTERUN-012`〜`014`)
+- `rerunProvenanceFindings(input) => Finding[]` (§8。oracle `CANDIDATE-U-REDTERUN-008`〜`011`、`015`〜`018`)
+- `runRedTeamRerunForReview(input) => { ok, wrote, findings }` (§4・§7・§9。oracle `CANDIDATE-U-REDTERUN-012`〜`014`、`018`)
 
 契約: pre = 入力は型どおり (崩れた入力は理由つきの拒否で受ける)。post = `planRedTeamRerun`・`rerunAttackerFamily`・`buildRerunRecord`・`rerunProvenanceFindings` は同じ入力から同じ結果を返し、入力を変更しない。invariant = 純粋関数は file・環境変数・時刻・プロセスに触れない (時刻は receipt に入れず、runner が必要なら注入する)。
 

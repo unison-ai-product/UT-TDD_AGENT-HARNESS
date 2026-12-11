@@ -44,11 +44,12 @@ issue: 2564
 | CANDIDATE-U-REDTERUN-015 | `rerunProvenanceFindings` の merge 時の照合。著者 family `claude` が、`attackerFamily`・`runnerProvider` = `codex`、正しい R の blob SHA、架空の成功 counts と `reporterDigest` を持つ新規の記録と receipt を手作成し、`receiptDigest` を再計算して整合させる (L6 §8 の偽造例)。H1 を対象にした custody の attempt 開始事象は (i) 存在しない、(ii) 存在するが `redteamReceiptDigests` にその digest が無い、(iii) 存在し digest を含むが provider が `claude` | (i)(ii)(iii) いずれも `record_execution_unbound` (subject は記録の file 名)。`record_provenance_*` は出ないが、merge は拒否される (digest 再計算だけでは通らない) |
 | CANDIDATE-U-REDTERUN-016 | `rerunProvenanceFindings`。015 の偽造のうち attempt の事象が正規 (provider `codex`、digest 一覧に含まれる) で、(i) CI の結果ではそのシナリオの test が 1 件 fail、(ii) CI の結果が無い、(iii) CI の結果は全 pass で記録が `blocked`、(iv) receipt の `testCounts`・`reporterDigest` を別の値に変えて digest を再計算 | (i)(ii) `record_outcome_unreproduced` (記録が `blocked` なのに CI で fail、または CI の結果なし)。(iii) finding なし。(iv) 判定は変わらない (counts と reporterDigest は判定に使われない) |
 | CANDIDATE-U-REDTERUN-017 | `rerunProvenanceFindings`。正規に再実行した後、(i) 記録を書き換えて digest を再計算する、(ii) receipt を書き換えて記録の `receiptDigest` も更新する (attempt の事象は書き換え前の digest のまま) | (i)(ii) いずれも、attempt の事象の `redteamReceiptDigests` と一致せず `record_execution_unbound` (attempt の後の差し替えを拒否する) |
+| CANDIDATE-U-REDTERUN-018 | `runRedTeamRerunForReview` と `rerunProvenanceFindings`。著者 family `claude` が attempt の前に、正しい blob SHA・整合した `receiptDigest` を持つ偽造の記録と receipt を R の tree に置く。続けて非著者 `codex` の正規の review attempt が H1 に対して行われる。(i) 偽造したシナリオが `toRun` に入るか、(ii) attempt の事象の `redteamReceiptDigests` に何が載るか、(iii) 偽造の記録が gate でどう扱われるか | (i) 出所不明の記録は `alreadyCovered` に数えられず `toRun` に入り、道具が実行して書き直す。(ii) 事象には道具がその呼び出しで生成した digest だけが載り、tree にあった偽造の digest は載らない。(iii) 偽造の記録は H1 の commit で削除されるか、残っても `record_execution_unbound` で拒否される (非著者の再実行なしに gate を通らない) |
 
 ## 4. 受入条件との対応 (issue #2564)
 
 | 受入条件 | 検証 |
 |---|---|
 | #2547・#2526・#2517 が、この道具で書いた記録で guard を通る | 実装 PR の完了後に、各 PR の head に対して道具を実行し、`ut-tdd github guard` の redteam の finding が 0 件であることを実測する (oracle 012 の実 repo 版。実装順序 4) |
-| 同じ family の実行、面を変えた後の記録、手で改変した記録は拒否される | 同じ family: `005`。面を変えた後: `002` (ii)、`013` (iii)。手で改変した記録: `008`〜`011`、手作成・再計算した記録 (偽造例): `015`〜`017` |
+| 同じ family の実行、面を変えた後の記録、手で改変した記録は拒否される | 同じ family: `005`。面を変えた後: `002` (ii)、`013` (iii)。手で改変した記録: `008`〜`011`、手作成・再計算した記録 (偽造例): `015`〜`018` |
 | 人の操作を足していない | `012` (review の 1 回の呼び出しの中で再実行・記録・commit・push が完結し、追加の引数・承認・手順が無い。review の CLI の引数の一覧が変わらないことも見る) |
