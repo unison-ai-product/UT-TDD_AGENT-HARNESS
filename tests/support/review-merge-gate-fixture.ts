@@ -142,6 +142,7 @@ export function ports(
   input: { getFacts?: () => MergeGateFacts; merge?: () => void } = {},
 ): GhPrMergePorts {
   return {
+    readAdmission: () => ({ author: "alice", admitter: "bob" }),
     readHoldFacts: noHoldFacts,
     getPullRequest: input.getFacts ?? (() => facts()),
     mergePullRequest: input.merge ?? (() => undefined),

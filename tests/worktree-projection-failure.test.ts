@@ -23,6 +23,7 @@ const ports = {
   mergePullRequest: () => undefined,
   checkBaselineConflict: () => null,
   readHoldFacts: noHoldFacts,
+  readAdmission: () => ({ author: "alice", admitter: "bob" }),
 };
 
 function writeRequest(root: string): void {
