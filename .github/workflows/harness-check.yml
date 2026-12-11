@@ -93,7 +93,7 @@ jobs:
       - name: upload harness lane evidence
         uses: actions/upload-artifact@v4
         with:
-          name: harness-lane-${{ steps.lane-evidence.outputs.leg }}-attempt-${{ github.run_attempt }}
+          name: harness-lane-${{ steps.lane-evidence.outputs.leg }}-run-${{ github.run_id }}-attempt-${{ github.run_attempt }}-evidence
           path: ${{ runner.temp }}/lane-evidence.json
           if-no-files-found: error
 
@@ -340,6 +340,21 @@ jobs:
           path: ${{ runner.temp }}/unit-done.json
           if-no-files-found: error
 
+      - name: write Linux harness lane aggregate success marker
+        env:
+          CI_AGGREGATE: windows-lane
+          CI_AGGREGATE_SLOT: linux
+          CI_AGGREGATE_EVIDENCE_FILE: ${{ runner.temp }}/lane-evidence.json
+          CI_AGGREGATE_SUCCESS_FILE: ${{ runner.temp }}/lane-success.json
+        run: node scripts/ci-unit-done.mjs
+
+      - name: upload Linux harness lane aggregate success marker
+        uses: actions/upload-artifact@v4
+        with:
+          name: harness-lane-linux-run-${{ github.run_id }}-attempt-${{ github.run_attempt }}-success
+          path: ${{ runner.temp }}/lane-success.json
+          if-no-files-found: error
+
   # PLAN-L7-448 (issue #81): Windows first-class 方針 (.claude/CLAUDE.md Guard Rules) に対する
   # CI 被覆。ubuntu leg では構造的に検証不能な Windows 固有経路 (path separator / SQLite handle
   # 解放遅延 / reference seal) を最小構成で被覆する。full doctor はローカル 10 分超 (issue #70) の
@@ -391,7 +406,7 @@ jobs:
       - name: upload harness lane evidence
         uses: actions/upload-artifact@v4
         with:
-          name: harness-lane-${{ steps.lane-evidence.outputs.leg }}-attempt-${{ github.run_attempt }}
+          name: harness-lane-${{ steps.lane-evidence.outputs.leg }}-run-${{ github.run_id }}-attempt-${{ github.run_attempt }}-evidence
           path: ${{ runner.temp }}/lane-evidence.json
           if-no-files-found: error
 
@@ -427,7 +442,7 @@ jobs:
         if: ${{ steps.classify.outputs.lane == 'full' }}
         uses: actions/upload-artifact@v4
         with:
-          name: windows-shard-${{ steps.shard-evidence.outputs.index }}-attempt-${{ github.run_attempt }}
+          name: windows-shard-${{ steps.shard-evidence.outputs.index }}-of-3-run-${{ github.run_id }}-attempt-${{ github.run_attempt }}-evidence
           path: ${{ runner.temp }}/shard-evidence.json
           if-no-files-found: error
 
@@ -463,6 +478,38 @@ jobs:
           path: ${{ runner.temp }}/unit-done.json
           if-no-files-found: error
 
+      - name: write harness lane aggregate success marker
+        env:
+          CI_AGGREGATE: windows-lane
+          CI_AGGREGATE_SLOT: ${{ steps.lane-evidence.outputs.leg }}
+          CI_AGGREGATE_EVIDENCE_FILE: ${{ runner.temp }}/lane-evidence.json
+          CI_AGGREGATE_SUCCESS_FILE: ${{ runner.temp }}/lane-success.json
+        run: node scripts/ci-unit-done.mjs
+
+      - name: upload harness lane aggregate success marker
+        uses: actions/upload-artifact@v4
+        with:
+          name: harness-lane-${{ steps.lane-evidence.outputs.leg }}-run-${{ github.run_id }}-attempt-${{ github.run_attempt }}-success
+          path: ${{ runner.temp }}/lane-success.json
+          if-no-files-found: error
+
+      - name: write Windows shard aggregate success marker
+        if: ${{ steps.classify.outputs.lane == 'full' }}
+        env:
+          CI_AGGREGATE: windows-shard
+          CI_AGGREGATE_SLOT: ${{ steps.shard-evidence.outputs.index }}/3
+          CI_AGGREGATE_EVIDENCE_FILE: ${{ runner.temp }}/shard-evidence.json
+          CI_AGGREGATE_SUCCESS_FILE: ${{ runner.temp }}/shard-success.json
+        run: node scripts/ci-unit-done.mjs
+
+      - name: upload Windows shard aggregate success marker
+        if: ${{ steps.classify.outputs.lane == 'full' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-shard-${{ steps.shard-evidence.outputs.index }}-of-3-run-${{ github.run_id }}-attempt-${{ github.run_attempt }}-success
+          path: ${{ runner.temp }}/shard-success.json
+          if-no-files-found: error
+
   # Issue #485 F0c: F0b's existing sealed Node generation producer is executed
   # on both supported OSes. These jobs are separate from the harness legs so a
   # harness-only success cannot masquerade as Node generation evidence.
@@ -494,7 +541,7 @@ jobs:
       - name: upload sealed Node generation evidence (node-generation-linux)
         uses: actions/upload-artifact@v4
         with:
-          name: node-generation-linux
+          name: node-generation-linux-run-${{ github.run_id }}-attempt-${{ github.run_attempt }}-evidence
           path: |-
             ${{ runner.temp }}/node-generation-evidence.json
             dist/node-generations
@@ -512,6 +559,21 @@ jobs:
         with:
           name: unit-done-node-generation-linux-attempt-${{ github.run_attempt }}
           path: ${{ runner.temp }}/unit-done.json
+          if-no-files-found: error
+
+      - name: write Node generation aggregate success marker (linux)
+        env:
+          CI_AGGREGATE: node-generation
+          CI_AGGREGATE_SLOT: linux
+          CI_AGGREGATE_EVIDENCE_FILE: ${{ runner.temp }}/node-generation-evidence.json
+          CI_AGGREGATE_SUCCESS_FILE: ${{ runner.temp }}/node-generation-success.json
+        run: node scripts/ci-unit-done.mjs
+
+      - name: upload Node generation aggregate success marker (linux)
+        uses: actions/upload-artifact@v4
+        with:
+          name: node-generation-linux-run-${{ github.run_id }}-attempt-${{ github.run_attempt }}-success
+          path: ${{ runner.temp }}/node-generation-success.json
           if-no-files-found: error
 
   node-generation-windows:
@@ -542,7 +604,7 @@ jobs:
       - name: upload sealed Node generation evidence (node-generation-windows)
         uses: actions/upload-artifact@v4
         with:
-          name: node-generation-windows
+          name: node-generation-windows-run-${{ github.run_id }}-attempt-${{ github.run_attempt }}-evidence
           path: |-
             ${{ runner.temp }}/node-generation-evidence.json
             dist/node-generations
@@ -560,6 +622,21 @@ jobs:
         with:
           name: unit-done-node-generation-windows-attempt-${{ github.run_attempt }}
           path: ${{ runner.temp }}/unit-done.json
+          if-no-files-found: error
+
+      - name: write Node generation aggregate success marker (windows)
+        env:
+          CI_AGGREGATE: node-generation
+          CI_AGGREGATE_SLOT: windows
+          CI_AGGREGATE_EVIDENCE_FILE: ${{ runner.temp }}/node-generation-evidence.json
+          CI_AGGREGATE_SUCCESS_FILE: ${{ runner.temp }}/node-generation-success.json
+        run: node scripts/ci-unit-done.mjs
+
+      - name: upload Node generation aggregate success marker (windows)
+        uses: actions/upload-artifact@v4
+        with:
+          name: node-generation-windows-run-${{ github.run_id }}-attempt-${{ github.run_attempt }}-success
+          path: ${{ runner.temp }}/node-generation-success.json
           if-no-files-found: error
 
   # PLAN-RECOVERY-15 / issue #97: Branch Protection が参照する唯一の Required
@@ -584,8 +661,22 @@ jobs:
       - name: download Node generation evidence
         uses: actions/download-artifact@v4
         with:
-          pattern: node-generation-*
-          path: node-generation-evidence
+          pattern: node-generation-*-run-*-attempt-*
+          path: ${{ runner.temp }}/aggregate-evidence
+
+      - name: download harness lane evidence
+        uses: actions/download-artifact@v4
+        with:
+          pattern: harness-lane-*-run-*-attempt-*
+          path: ${{ runner.temp }}/aggregate-evidence
+          merge-multiple: false
+
+      - name: download Windows shard evidence
+        uses: actions/download-artifact@v4
+        with:
+          pattern: windows-shard-*-run-*-attempt-*
+          path: ${{ runner.temp }}/aggregate-evidence
+          merge-multiple: false
 
       - name: require harness and Node generation success
         env:
@@ -616,24 +707,14 @@ jobs:
       - name: admit exact Node generation run
         run: node scripts/node-generation-ci-aggregate.mjs
         env:
-          NODE_GENERATION_EVIDENCE_DIR: node-generation-evidence
-
-      - name: download harness lane evidence
-        uses: actions/download-artifact@v4
-        with:
-          pattern: harness-lane-*-attempt-*
-          path: ${{ runner.temp }}/windows-ci-evidence
-          merge-multiple: false
-
-      - name: download Windows shard evidence
-        uses: actions/download-artifact@v4
-        with:
-          pattern: windows-shard-*-attempt-*
-          path: ${{ runner.temp }}/windows-ci-evidence
-          merge-multiple: false
+          NODE_GENERATION_EVIDENCE_DIR: ${{ runner.temp }}/aggregate-evidence
+          NEEDS_JSON: ${{ toJSON(needs) }}
+          WINDOWS_CI_LANE: ${{ needs.classify.outputs.lane }}
 
       - name: admit Windows shard evidence
-        run: node scripts/windows-ci-shard-aggregate.mjs --evidence-dir "$RUNNER_TEMP/windows-ci-evidence"
+        run: node scripts/windows-ci-shard-aggregate.mjs --evidence-dir "$RUNNER_TEMP/aggregate-evidence"
+        env:
+          NEEDS_JSON: ${{ toJSON(needs) }}
 
       # fail-fast (L6 ci-unit-selection §10.1): 軽量単位の失敗で重い単位を起動しなかった run を、重い単位自身の flaky と読み間違えない。
       - name: summary (lightweight unit failure)
