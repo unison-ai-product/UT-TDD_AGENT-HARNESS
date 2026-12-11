@@ -11,7 +11,7 @@ issue: 236
 
 # 作業面の可視性 — 機能設計 (issue #236)
 
-> **L6 contract marker (draft)**: 公開契約 `collectWorkspaceVisibility` と `renderWorkspaceVisibility` は unit-test 粒度とする。signature / pre / post / invariant は §3、DbC 不変条件は §4、L7 oracle family は `CANDIDATE-U-WSVIS-001..017`。逆トレースは対文書 `docs/test-design/harness/L7-workspace-visibility-test-design.md` に置く。実装・閾値の決定・新しい操作の追加は本書の対象外である。
+> **L6 contract marker (draft)**: 公開契約 `collectWorkspaceVisibility(input) => WorkspaceVisibilityResult` と `renderWorkspaceVisibility(result, format) => string` は unit-test 粒度とする。pre / post / invariant は §3、DbC 不変条件は §4、L7 oracle family は `CANDIDATE-U-WSVIS-001..017`。逆トレースは対文書 `docs/test-design/harness/L7-workspace-visibility-test-design.md` に置く。実装・閾値の決定・新しい操作の追加は本書の対象外である。
 
 ## 1. 目的と境界
 
