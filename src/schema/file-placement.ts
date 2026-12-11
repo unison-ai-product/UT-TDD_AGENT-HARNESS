@@ -259,6 +259,7 @@ export const PLACEMENT_SUBTREE_ROWS: readonly string[] = [
   "src/acceptance/",
   "src/assets/",
   "src/audit/",
+  "src/change/",
   "src/cli/",
   "src/context/",
   "src/derive/",
