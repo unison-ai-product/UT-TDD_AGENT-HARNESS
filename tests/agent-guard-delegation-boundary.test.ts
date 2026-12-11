@@ -800,8 +800,8 @@ describe("issue #1002 現行 main で既に成立する境界 (回帰 oracle)", 
       expect(
         shim({ tool_name: "Agent", tool_input: { subagent_type: "foo", model: "fable" } }).status,
       ).toBe(2);
-      expect(existsSync(state)).toBe(false);
-      writeFileSync(state, "not a directory", "utf8");
+      // "wx" は既存の .ut-tdd があれば EEXIST で止まり、存在しないことを書き込みと同時に確かめる。
+      writeFileSync(state, "not a directory", { encoding: "utf8", flag: "wx" });
       expect(shim(pass).status).toBe(0);
     });
   });

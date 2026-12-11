@@ -9,13 +9,15 @@ import "../src/runtime/windows-hide.ts";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
+  closeSync,
   cpSync,
   existsSync,
+  fstatSync,
   mkdirSync,
+  openSync,
   readFileSync,
   readdirSync,
   rmSync,
-  statSync,
   writeFileSync,
 } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
@@ -39,7 +41,13 @@ class Stop extends Error {
 // P0 (CANDIDATE-U-RSTUP-001): the production move table exists and none of its moved sources remain in the tree.
 export function checkRestructurePrecondition(sourceRoot) {
   const dir = join(sourceRoot, MOVE_TABLE_DIR);
-  const tables = existsSync(dir) ? readdirSync(dir).filter((n) => MOVE_TABLE_RE.test(n)) : [];
+  let names = [];
+  try {
+    names = readdirSync(dir);
+  } catch (error) {
+    if (error.code !== "ENOENT" && error.code !== "ENOTDIR") throw error;
+  }
+  const tables = names.filter((n) => MOVE_TABLE_RE.test(n));
   if (tables.length === 0) return { present: false, remainingFrom: [], ok: false, tables };
   const remainingFrom = [];
   for (const name of tables) {
@@ -51,17 +59,29 @@ export function checkRestructurePrecondition(sourceRoot) {
   return { present: true, remainingFrom, ok: remainingFrom.length === 0, tables };
 }
 
+// 同じ fd で内容と mode を取る (stat と read を二度パスで開かない)。
+function readWithStat(path) {
+  const fd = openSync(path, "r");
+  try {
+    return { bytes: readFileSync(fd), stat: fstatSync(fd) };
+  } finally {
+    closeSync(fd);
+  }
+}
+
 // File list of a tree as { rel -> "mode sha" }, skipping directories named in `skip` (relative, posix).
 export function listTree(root, skip = []) {
   const out = new Map();
   const visit = (dir) => {
-    for (const name of readdirSync(dir).sort()) {
-      const path = join(dir, name);
+    for (const entry of readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+      const path = join(dir, entry.name);
       const rel = relative(root, path).split(sep).join("/");
       if (skip.some((s) => rel === s || rel.startsWith(`${s}/`))) continue;
-      const stat = statSync(path);
-      if (stat.isDirectory()) visit(path);
-      else out.set(rel, `${(stat.mode & 0o777).toString(8)} ${sha(readFileSync(path))}`);
+      if (entry.isDirectory()) visit(path);
+      else {
+        const { bytes, stat } = readWithStat(path);
+        out.set(rel, `${(stat.mode & 0o777).toString(8)} ${sha(bytes)}`);
+      }
     }
   };
   visit(root);
@@ -333,14 +353,19 @@ export async function main(argv) {
     const work = resolve(args.work);
     const origins = args.origin === "both" ? [...ORIGINS] : [args.origin];
     if (origins.some((o) => !ORIGINS.includes(o))) throw new Stop(EXIT.INPUT, `unknown origin: ${args.origin}`);
-    if (existsSync(work)) throw new Stop(EXIT.INPUT, `work directory already exists: ${work}`);
     const pre = checkRestructurePrecondition(sourceDir);
     log(`P0: table=${pre.present} remainingFrom=${pre.remainingFrom.length}`);
     if (!pre.ok && !args.rehearse) {
       results = origins.map((origin) => ({ origin, exit: EXIT.NO_POST, error: pre.present ? `moved sources remain: ${pre.remainingFrom.slice(0, 5).join(", ")}` : "no production move table: post-restructure version does not exist" }));
       exit = combineOrigins(results);
     } else {
-      mkdirSync(work, { recursive: true });
+      mkdirSync(dirname(work), { recursive: true });
+      try {
+        mkdirSync(work); // 既存なら EEXIST。存在確認と作成を分けない。
+      } catch (error) {
+        if (error.code === "EEXIST") throw new Stop(EXIT.INPUT, `work directory already exists: ${work}`);
+        throw error;
+      }
       post = buildPostAssets(sourceDir, work, log);
       for (const origin of origins) {
         results.push(await runOrigin({ origin, work, post, pinPath: join(sourceDir, `tests/fixtures/release-upgrade/${origin}-pin.json`), log }));
