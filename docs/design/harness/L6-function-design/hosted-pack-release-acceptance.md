@@ -119,15 +119,18 @@ build 後、install/update 前、公開直前の最終 gate、および公開 st
 
 ### Pack PR の merge 照合 (公開前の機械検査、Issue #2428)
 
-> **L6 contract marker**: `evaluatePackMergeGate(facts) => PackMergeGateDecision` は、Pack PR の取得結果と tag の解決結果を受け取る純関数である。Pack PR が merged であり、公開する tag が commit を指し、その commit が当該 PR の merge commit と等しく、かつ Pack `main` から到達できるときにだけ `ok: true` を返す。それ以外は最初に不成立となった理由を返す。入出力 (gh 呼び出し) は持たない。`checkPackMergeGate(input, runGh) => PackMergeGateDecision` は `src/github/gh-command.ts` の既存の gh 呼び出し規約で facts を読み、純関数へ渡す薄い adapter である。対応 oracle は `CANDIDATE-U-HPR-038`。
+> **L6 contract marker**: `evaluatePackMergeGate(facts) => PackMergeGateDecision` は、Pack PR の取得結果と tag の解決結果を受け取る純関数である。Pack PR が `main` へ merged であり、PR の head commit (承認済みの C2) が公開する tag の解決先と一致し、C2 が単独の親を持ち、かつ C2 が Pack `main` から到達できるときにだけ `ok: true` を返す。それ以外は最初に不成立となった理由を返す。入出力 (gh 呼び出し) は持たない。`checkPackMergeGate(input, runGh) => PackMergeGateDecision` は `src/github/gh-command.ts` の既存の gh 呼び出し規約で facts を読み、純関数へ渡す薄い adapter である。対応 oracle は `CANDIDATE-U-HPR-038`。
 
-canary.15 は Pack PR #45 の head を指す tag で Release が公開され、その PR は公開の後に merge された。承認された Pack の内容が tag に入っていることを、Release 作成前に機械で照合する段が無かったためである。本節はその段を定める。人手の操作は追加しない。
+canary.15 は Pack PR #45 の head を指す tag で Release が公開され、その PR は公開の後に merge された。承認された Pack の内容が `main` に入っていることを、Release 作成前に機械で照合する段が無かったためである。本節はその段を定める。人手の操作は追加しない。
 
-- 入力は Pack repository、Pack PR 番号、公開する tag とする。facts は PR の `state`、`mergedAt`、`baseRefName`、`headRefOid`、`mergeCommit.oid`、tag の最終 commit SHA、merge commit が Pack `main` の祖先 (または一致) かどうかとする。注釈付き tag は tag object を辿り、最終 commit SHA で比較する。
-- 次のいずれかで公開を止める (fail-close)。PR または tag の取得が失敗する、または facts が欠落する。PR が merged でない。PR の base が `main` でない。merge commit の SHA が無い、または形式不正である。tag が解決できない。tag の指す commit が PR の head であり merge commit でない。tag の指す commit が merge commit と一致しない。merge commit が Pack `main` から到達できない。例外は取得失敗と同じく拒否とし、例外を握りつぶして成功扱いにしない。
-- 成功時と失敗時のいずれも、PR 番号、merge commit SHA、head SHA、tag、tag の解決先 SHA を証跡として返す。公開を行う側はこの証跡を公開記録に残す。
-- 配線: `distribution release-plan` が出力する手順の `gh release create` の直前に、本検査の呼び出し (`distribution pack-merge-gate`) を置く。検査が失敗した場合の終了コードは 1 とし、Release 作成の手順を解除しない。本検査は Release の作成や tag の書き込みを行わない。
-- 既存の「最終 gate」(受入時の Pack C2 との一致) と「Pack PR の exact C2 の承認」を置き換えない。本検査は、その tag が承認済みの Pack 内容 (merge 結果) であることの追加の必須条件である。
+tag が指すべき commit は、既存の定めどおり承認済みの exact C2 (単独の親が C1) である。merge commit ではない。したがって本検査は tag と merge commit の一致を要求しない。
+
+- 入力は Pack repository、Pack PR 番号、公開する tag とする。facts は PR の `state`、`baseRefName`、`headRefOid`、`mergeCommit.oid` (証跡用)、tag の最終 commit SHA (注釈付き tag は tag object を辿る)、C2 の親の数、C2 が Pack `main` の祖先 (または一致) かどうかとする。
+- 次のいずれかで公開を止める (fail-close)。PR または tag の取得が失敗する、または facts が欠落する (`facts_unavailable`)。PR が merged でない (`pr_not_merged`)。PR の base が `main` でない (`base_not_main`)。PR の head SHA が不正である (`head_sha_invalid`)。tag が解決できない (`tag_unresolved`)。tag の指す commit が PR の head (C2) でない (`tag_not_pr_head`)。C2 の親が 1 つでない (`pr_head_not_single_parent`)。C2 が `main` から到達できない (`pr_head_not_on_main`)。例外は取得失敗と同じく拒否し、握りつぶして成功扱いにしない。
+- 到達可否は merge 方式で決まる。merge commit 方式と fast-forward は PR の head を履歴に残すので C2 は `main` から到達でき、通る。squash と rebase は head を別 commit に書き換えるので C2 は `main` から到達できず、`pr_head_not_on_main` で拒否する。
+- 成功時と失敗時のいずれも、PR 番号、merge commit SHA、head SHA (C2)、tag、tag の解決先 SHA を証跡として返す。公開を行う側はこの証跡を公開記録に残す。
+- 配線: `distribution release-plan` が出力する手順の `gh release create` の直前に、本検査の呼び出し (`distribution pack-merge-gate`) を置く。失敗時の終了コードは 1 とする。本検査は Release の作成や tag の書き込みを行わない。`gh release create` の直叩きまでは阻止しない。公開の入口への強制は後続の課題とする。
+- 既存の「最終 gate」(受入時の Pack C2 との一致) と「Pack PR の exact C2 の承認」(C2 の唯一の親が C1) を置き換えず、両方と同時に成立させる追加の必須条件である。
 
 対象 tag に Release が無い場合は、受け入れ済みの asset で prerelease を作成し、既存 release を置き換えたり書き換えたりしない。同じ tag の release がすでにある場合は immutable として扱う。tag、canonical release URL、asset 5 点すべての bytes と digest、manifest、外部 anchor が受け入れ済み候補と完全一致した場合だけ冪等 retry を認める。不一致があれば削除、上書き、二重公開を行わず失敗する。
 

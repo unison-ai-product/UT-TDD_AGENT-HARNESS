@@ -190,7 +190,7 @@ node <source の clone の絶対 path>/src/cli.ts distribution package --tag <v0
 node src/cli.ts distribution release-plan --tag <v0.2.0-canary.N> --json   # 手順の確認だけ。実行はしない
 ```
 
-0. [自動] `gh release create` の前に、`node src/cli.ts distribution pack-merge-gate --repo <Pack repo> --pr <Pack PR 番号> --tag <tag>` を実行します (契約は `hosted-pack-release-acceptance.md` の「Pack PR の merge 照合」、#2428)。Pack PR が merge 済みで、tag が merge 結果 (Pack `main` の merge commit) を指すことを機械で照合し、PR 番号・merge SHA・tag の解決先を出力します。失敗 (終了コード 1) なら公開しません。
+0. [自動] `gh release create` の前に、`node src/cli.ts distribution pack-merge-gate --repo <Pack repo> --pr <Pack PR 番号> --tag <tag>` を実行します (契約は `hosted-pack-release-acceptance.md` の「Pack PR の merge 照合」、#2428)。Pack PR が merge 済みで、tag が承認済みの C2 (PR の head) を指し、C2 が Pack `main` から到達できる (squash / rebase は不可) ことを機械で照合し、PR 番号・merge SHA・tag の解決先を出力します。失敗 (終了コード 1) なら公開しません。
 1. `gh release create` を **`--prerelease`** で作り、5 asset を添付します。**`latest` は変えません** (`--latest=false`)。canary は常に prerelease です。
 2. release note には次を書きます。固定した source の SHA、C1 / C2 の SHA、tag、5 asset の sha256 の表、ビルド入力の件数、
    既知の制限、再導入の注意 (§9)。私有の名前や認証情報を書きません。
