@@ -100,6 +100,11 @@ jobs:
   harness-check-pr-discipline:
     needs: [classify]
     runs-on: ubuntu-latest
+    # Harness Policy Guard 段 A (#2556): `harness-policy` status の投稿だけに `statuses: write` を足す。
+    # 認証は job に自動で渡る GITHUB_TOKEN だけで、secret は足さない。
+    permissions:
+      contents: read
+      statuses: write
     steps:
       - name: checkout
         uses: actions/checkout@v5
@@ -153,6 +158,17 @@ jobs:
           if [ "$EVENT_NAME" = "pull_request" ]; then
             node src/cli.ts privacy-scan check --mode diff --base "$BASE_SHA" --head "$HEAD_SHA" --fail-close
           fi
+
+      # #2556 (L6 harness-policy-guard §5): ポリシー文書の改変と baseline の引き上げを機械で止める。
+      # 結果は `harness-policy` status として投稿する。LLM も secret も使わない。
+      - name: harness-policy (段 A)
+        if: ${{ github.event_name == 'pull_request' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE_SHA: ${{ github.sha }}^1
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: node scripts/harness-policy-stage-a.mjs --base "$BASE_SHA" --head "${{ github.sha }}" --pr "$PR_NUMBER" --pr-head-sha "$PR_HEAD_SHA"
 
       # #2524 (L6 ci-unit-selection §13): 完了印。if を持たない最後の 2 step で、前の step がすべて成功した attempt だけが
       # 書く。集約は、失敗したジョブだけの再実行でも、同じ run・同じ HEAD の証明できた attempt の報告だけを受け入れる。

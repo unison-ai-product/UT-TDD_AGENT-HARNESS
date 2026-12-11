@@ -36,7 +36,7 @@ interface DesignProtectionPaths {
   protected: readonly string[];
 }
 
-function resolveMergeBase(git: GitCommandPort, baseCommit: string, headCommit: string): string {
+export function resolveMergeBase(git: GitCommandPort, baseCommit: string, headCommit: string): string {
   const output = new TextDecoder().decode(
     git.run(["merge-base", "--end-of-options", baseCommit, headCommit]),
   );

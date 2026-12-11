@@ -93,6 +93,16 @@ if [ "$EVENT_NAME" = "pull_request" ]; then
   node src/cli.ts privacy-scan check --mode diff --base "$BASE_SHA" --head "$HEAD_SHA" --fail-close
 fi`,
       }),
+      step("harness-policy (段 A)", {
+        if: githubExpression("github.event_name == 'pull_request'"),
+        env: {
+          GH_TOKEN: githubExpression("github.token"),
+          BASE_SHA: `${githubExpression("github.sha")}^1`,
+          PR_HEAD_SHA: githubExpression("github.event.pull_request.head.sha"),
+          PR_NUMBER: githubExpression("github.event.pull_request.number"),
+        },
+        run: `node scripts/harness-policy-stage-a.mjs --base "$BASE_SHA" --head "${githubExpression("github.sha")}" --pr "$PR_NUMBER" --pr-head-sha "$PR_HEAD_SHA"`,
+      }),
       ...unitDoneSteps("harness-check-pr-discipline"),
     ],
     "harness-check-static": [
@@ -347,15 +357,22 @@ export function sourceLinuxPolicyProblems(
     const expectedKeys =
       name === "classify"
         ? ["runs-on", "outputs", "steps"]
-        : name === "harness-check-static"
+        : name === "harness-check-static" || name === "harness-check-pr-discipline"
           ? ["runs-on", "needs", "permissions", "steps"]
           : failFast
             ? ["runs-on", "needs", "steps", "if"]
             : ["runs-on", "needs", "steps"];
+    // harness-check-pr-discipline は `harness-policy` status の投稿 (#2556 段 A) のために `statuses: write` だけを足す。
+    const expectedPermissions =
+      name === "harness-check-static"
+        ? { contents: "read", issues: "read" }
+        : name === "harness-check-pr-discipline"
+          ? { contents: "read", statuses: "write" }
+          : null;
     const permissionsValid =
-      name !== "harness-check-static" ||
+      expectedPermissions === null ||
       JSON.stringify(canonicalPermissions(job?.permissions)) ===
-        JSON.stringify({ contents: "read", issues: "read" });
+        JSON.stringify(expectedPermissions);
     const steps = input.stepsOf(job);
     if (!job) {
       problems.push({ job: name, reason: "missing_runtime_leg", detail: `jobs.${name}` });

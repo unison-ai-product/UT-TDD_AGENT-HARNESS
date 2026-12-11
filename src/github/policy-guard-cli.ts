@@ -1,0 +1,181 @@
+/**
+ * Harness Policy Guard 段 A の実行入口 (issue #2556、`harness-check-pr-discipline` の step から呼ぶ)。
+ * 契約: docs/design/harness/L6-function-design/harness-policy-guard.md §5。
+ * oracle: CANDIDATE-U-HPG-008 / 009 / 024 (配線)。
+ *
+ * git から変更一覧と baseline の内容を読み、`checkPolicyStageA` の結果を `harness-policy` status として投稿する。
+ * PO の指示 record と出どころ検査 (UTV4-FR-001) の実装は main に無い。そのため record も port も渡さず、
+ * ポリシー文書の変更は常に拒否する (不変、L6 §9)。
+ */
+
+import { readDesignProtectionChanges, resolveMergeBase } from "./design-protection.ts";
+import {
+  type GitCommandPort,
+  GitDiffAdapterError,
+  resolveCommit,
+  validateCommitRef,
+} from "./git-diff.ts";
+import {
+  BASELINE_PATH,
+  type BaselineSnapshot,
+  checkPolicyStageA,
+  type PolicyGuardConfig,
+  type PolicyStageAResult,
+} from "./policy-guard.ts";
+
+export const POLICY_STATUS_CONTEXT = "harness-policy";
+/** 既定の設定。guard の本体 (policy-guard.ts) には持たせない。 */
+export const DEFAULT_POLICY_GUARD_CONFIG: PolicyGuardConfig = {
+  policyPath: "docs/governance/harness-policy.md",
+  idPrefix: "HP",
+};
+
+export interface PolicyStatusPort {
+  post(input: { sha: string; state: string; description: string; context: string }): Promise<void>;
+}
+
+export interface PolicyStageADeps {
+  git: GitCommandPort;
+  write: (line: string) => void;
+  status: PolicyStatusPort | null;
+}
+
+interface Args {
+  base: string;
+  head: string;
+  pr: number;
+  prHeadSha: string;
+  config: PolicyGuardConfig;
+  json: boolean;
+}
+
+function parseArgs(argv: readonly string[]): Args {
+  const values = new Map<string, string>();
+  let json = false;
+  for (let index = 0; index < argv.length; index += 1) {
+    const argument = argv[index] ?? "";
+    if (argument === "--json") json = true;
+    else if (
+      ["--base", "--head", "--pr", "--pr-head-sha", "--policy-path", "--id-prefix"].includes(
+        argument,
+      )
+    ) {
+      const value = argv[++index];
+      if (value === undefined) throw new Error(`policy-stage-a: ${argument} requires a value`);
+      values.set(argument, value);
+    } else throw new Error(`unknown policy-stage-a argument: ${argument}`);
+  }
+  const need = (key: string): string => {
+    const value = values.get(key);
+    if (value === undefined) throw new Error(`policy-stage-a requires ${key}`);
+    return value;
+  };
+  const pr = Number(need("--pr"));
+  if (!Number.isInteger(pr) || pr <= 0)
+    throw new Error("policy-stage-a: --pr must be a positive integer");
+  const prHeadSha = need("--pr-head-sha");
+  if (!/^[0-9a-f]{40}([0-9a-f]{24})?$/u.test(prHeadSha))
+    throw new Error("policy-stage-a: --pr-head-sha must be a full commit sha");
+  return {
+    base: need("--base"),
+    head: need("--head"),
+    pr,
+    prHeadSha,
+    json,
+    config: {
+      policyPath: values.get("--policy-path") ?? DEFAULT_POLICY_GUARD_CONFIG.policyPath,
+      idPrefix: values.get("--id-prefix") ?? DEFAULT_POLICY_GUARD_CONFIG.idPrefix,
+    },
+  };
+}
+
+function readBlob(git: GitCommandPort, commit: string, path: string): string | null {
+  const listing = new TextDecoder().decode(
+    git.run(["ls-tree", "-z", "--full-tree", commit, "--", path]),
+  );
+  if (listing === "") return null;
+  return new TextDecoder("utf-8", { fatal: true }).decode(
+    git.run(["cat-file", "blob", `${commit}:${path}`]),
+  );
+}
+
+function snapshotsFor(
+  git: GitCommandPort,
+  mergeBase: string,
+  head: string,
+  paths: readonly string[],
+): BaselineSnapshot[] {
+  return paths.map((path) => ({
+    path,
+    base: readBlob(git, mergeBase, path),
+    head: readBlob(git, head, path),
+  }));
+}
+
+function evaluate(args: Args, git: GitCommandPort): PolicyStageAResult {
+  validateCommitRef(args.base);
+  validateCommitRef(args.head);
+  const changes = readDesignProtectionChanges(git, args.base, args.head);
+  const headCommit = resolveCommit(git, args.head);
+  const mergeBase = resolveMergeBase(git, resolveCommit(git, args.base), headCommit);
+  const paths = [
+    ...new Set(changes.flatMap((c) => (c.kind === "renamed" ? [c.from, c.path] : [c.path]))),
+  ];
+  const baselinePaths = paths.filter((path) => BASELINE_PATH.test(path));
+  return checkPolicyStageA({
+    config: args.config,
+    changes,
+    prNumber: args.pr,
+    headSha: args.prHeadSha,
+    poRecord: null,
+    provenance: null,
+    baselines: snapshotsFor(git, mergeBase, headCommit, baselinePaths),
+  });
+}
+
+/** 0 = 通過 (success / pending)、1 = 違反または実行不能 (fail-close)。 */
+export async function runPolicyStageACommand(
+  argv: readonly string[],
+  deps: PolicyStageADeps,
+): Promise<number> {
+  const args = parseArgs(argv);
+  let result: PolicyStageAResult;
+  try {
+    result = evaluate(args, deps.git);
+  } catch (error) {
+    result = {
+      targeted: true,
+      state: "failure",
+      description: "段 A を実行できない",
+      findings: [
+        {
+          id: "POLICY",
+          code: error instanceof GitDiffAdapterError ? error.code : "stage_a_error",
+          detail: error instanceof Error ? error.message : String(error),
+        },
+      ],
+    };
+  }
+  deps.write(
+    args.json
+      ? JSON.stringify(result, null, 2)
+      : `harness-policy (段 A): ${result.state} ${result.description}`,
+  );
+  if (!args.json)
+    for (const finding of result.findings)
+      deps.write(`  [${finding.id}] ${finding.code} ${finding.path ?? ""} ${finding.detail}`);
+  if (deps.status) {
+    try {
+      await deps.status.post({
+        sha: args.prHeadSha,
+        state: result.state,
+        description: result.description.slice(0, 140),
+        context: POLICY_STATUS_CONTEXT,
+      });
+    } catch {
+      deps.write("harness-policy: status を投稿できない (fail-close)");
+      return 1;
+    }
+  }
+  return result.state === "failure" ? 1 : 0;
+}
