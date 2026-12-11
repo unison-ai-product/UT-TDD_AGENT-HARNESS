@@ -7,7 +7,6 @@ artifact_role: topic_harness_db_schema_inventory
 status: draft
 owner: PM
 pair_artifact: docs/design/harness/L5-detailed-design/harness-db-schema-inventory.md
-parent_doc: docs/plans/PLAN-L5-00-master.md
 related_l0: docs/governance/ut-tdd-agent-harness-concept_v3.1.md
 related_l5_physical_data: docs/design/harness/L5-detailed-design/harness-db-schema-inventory.md
 next_pair_freeze: L5
