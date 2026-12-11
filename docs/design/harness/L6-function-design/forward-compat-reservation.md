@@ -12,7 +12,7 @@ created: 2026-12-11
 issue: 2319
 ---
 
-> **L6 contract marker**: `checkRecordProvenance(input)`、`checkStorageImports(input)`、`checkIssueRefs(input)`、`checkProductManifest(input)` は unit-test-granularity contract である (未実装の目標契約。関数名は実装で変えてよいが、契約の意味は変えない)。いずれも純関数で、file・`process`・時刻に触れず、入力 (`{ path, text }` の配列、family の一覧、import の一覧) を書き換えない。違反は finding の配列で返し、例外を投げない。置き場は `src/lint/forward-compat-*.ts` を想定する。oracle は `docs/test-design/harness/L7-forward-compat-reservation-test-design.md` の `CANDIDATE-U-FCR-001`〜`016` が固定する (正式 ID への昇格は、src を含まない昇格 PR で行う)。
+> **L6 contract marker**: `checkRecordProvenance(input)`、`checkStorageImports(input)`、`checkIssueRefs(input)`、`checkProductManifest(input)`、`deriveOperatorId({ salt, repository_identity, principal })` (§3。HMAC) は unit-test-granularity contract である (未実装の目標契約。関数名は実装で変えてよいが、契約の意味は変えない)。いずれも純関数で、file・`process`・時刻に触れず、入力 (`{ path, text }` の配列、family の一覧、import の一覧) を書き換えない。違反は finding の配列で返し、例外を投げない。置き場は `src/lint/forward-compat-*.ts` を想定する。oracle は `docs/test-design/harness/L7-forward-compat-reservation-test-design.md` の `CANDIDATE-U-FCR-001`〜`017` が固定する (正式 ID への昇格は、src を含まない昇格 PR で行う)。
 
 # 2.0.0 互換の予約 (記録の出どころと書き手・保存先の interface・Issue 参照・product 宣言) — 関数設計 (Issue #2319、親 #1327、UTV4-FR-095 / UTV4-AC-111)
 
@@ -66,13 +66,13 @@ Issue #2319 の本文は、メモリの記録に出どころ (発注者の言葉
 
 | 欄 | 形 | 意味 | 個人識別子にしない理由 |
 | --- | --- | --- | --- |
-| `operator_id` | `^op_[0-9a-f]{16}$` | 操作者の不透明な識別子。`sha256("ut-tdd-operator\0" + repository_identity + "\0" + <L4 §3 の principal>)` の先頭 16 桁 (hex)。同じ repo の同じ操作者は同じ値、repo が違えば別の値 | login を直接持たず、repo をまたいだ名寄せもできない。元の login へ戻す表は持たない |
+| `operator_id` | `^op_[0-9a-f]{16}$` | 操作者の不透明な識別子。`HMAC-SHA256(key = operator_salt, msg = "ut-tdd-operator\0" + repository_identity + "\0" + <L4 §3 の principal>)` の先頭 16 桁 (hex)。`operator_salt` は PC ごとの秘密で、初回に CSPRNG の 32 byte を生成して `~/.ut-tdd/machine.json` の `operator_salt` (hex) に置く (0600 相当。repo・記録・log・finding・report へ書かず、export もしない)。同じ PC・同じ repo の同じ操作者は同じ値、repo または PC が違えば別の値 | 秘密の salt を持たない者は、repo の識別子と候補の login から値を再計算できず、記録だけから元の principal を特定・検証できない (salt が無い単純 hash は候補の総当たりで逆引きできるので使わない)。repo をまたいだ名寄せもできない。元の login へ戻す表は持たない。別 PC の同じ操作者は別の値になる (PC をまたぐ同一性は本書の範囲外で、必要なら別の設計で足す) |
 | `machine_id` | UUID v4 | L4 §3 の PC の識別子 (`~/.ut-tdd/machine.json`)。乱数で、hostname や OS ユーザ名を含まない | 表示名 `label` (hostname 由来) は記録へ書かない |
-| `lane` | `{ provider: "claude" \| "codex", session_id }` | 既存の session の記録の形 | `session_id` は不透明な値 |
+| `lane` | `{ provider: "claude" \| "codex", session_id }` | 既存の session の記録の形。`session_id` は文字列で、`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$` に合うものだけ受理する (`alice` のように人名に見えても、この形に合えば受理する。意味は判定しない) | `session_id` は不透明な値 |
 
-- 1 人・1 PC のときも 3 つの欄を持つ (単一の値)。解決できないとき (`actor_unresolved`) は、`operator_id` に固定の値 `op_0000000000000000` を入れて書かず、**書き込みを fail-close する** (記録を書かない。読み取りだけの操作は続けてよい)。
+- 1 人・1 PC のときも 3 つの欄を持つ (単一の値)。解決できないとき (`actor_unresolved`) は、`operator_id` に固定の値 `op_0000000000000000` を入れて書かず、(`operator_salt` が無い・読めない・32 byte でないときも `actor_unresolved` と同じく書き込みを止める。salt を黙って生成し直して値を変えない)、**書き込みを fail-close する** (記録を書かない。読み取りだけの操作は続けてよい)。
 - 出どころ (`provenance`: `po_words` / `po_idea` / `agent_interpretation`) と、発注者の言葉の引用の欄は、メモリの記録の family の本文で持つ。本書は envelope の `writer` だけを検査する。
-- 欄の値に、`@` を含む文字列、`/` や `\` を含む path 風の文字列、空白を含む文字列を許さない (`operator_id` と `machine_id` と `session_id` は、形の正規表現に合うものだけ)。これで、メールアドレスや氏名が紛れ込む入口を塞ぐ。
+- 欄の値に、`@` を含む文字列、`/` や `\` を含む path 風の文字列、空白を含む文字列を許さない (`operator_id` と `machine_id` と `session_id` は、上表の形に合うものだけ。`session_id` が文字列でない・空・形違反のときは、PII の形 (`@`・path・空白) なら `record-writer-pii-shaped`、それ以外は `record-writer-field-malformed`)。これで、メールアドレスや氏名が紛れ込む入口を塞ぐ。
 
 ## 4. 欄の検査 (`checkRecordProvenance`、AC-111 (a))
 

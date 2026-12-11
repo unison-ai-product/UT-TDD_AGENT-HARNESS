@@ -14,7 +14,7 @@ issue: 2319
 
 ## 1. 位置付け
 
-対になる設計文書は `docs/design/harness/L6-function-design/forward-compat-reservation.md` である。共有の `docs/test-design/harness/L7-unit-test-design.md` には行を足さない (shared file の直列化規律)。本書が oracle の正本であり、`CANDIDATE-U-FCR-001`〜`016` を候補として宣言する。昇格・実装は別 PR である。Red は `it.fails` で先に入れ、Green で `it` に戻す (設計書保護 gate)。
+対になる設計文書は `docs/design/harness/L6-function-design/forward-compat-reservation.md` である。共有の `docs/test-design/harness/L7-unit-test-design.md` には行を足さない (shared file の直列化規律)。本書が oracle の正本であり、`CANDIDATE-U-FCR-001`〜`017` を候補として宣言する。昇格・実装は別 PR である。Red は `it.fails` で先に入れ、Green で `it` に戻す (設計書保護 gate)。
 
 既存の設計文書・テスト設計の本文にある `#N` だけの参照を直す作業は、12/14 の切り替えの後の別 PR である。それまで (c) の検査は既存の文書を猶予の一覧で受ける。
 
@@ -43,7 +43,7 @@ issue: 2319
 | `CANDIDATE-U-FCR-001` | `rec-ok` | finding なし | 正しい記録を fail にする |
 | `CANDIDATE-U-FCR-002` | `rec-ok` から `writer` を除く | `record-writer-missing` (path を持つ) | 欄が無くても通す |
 | `CANDIDATE-U-FCR-003` | `writer` から `operator_id`、`machine_id`、`lane.session_id` を 1 つずつ除く (3 件) | それぞれ `record-writer-field-missing`。欠けた欄名を載せる | 一部の欄だけを見る |
-| `CANDIDATE-U-FCR-004` | `operator_id` を `alice` にする。`machine_id` を UUID でない文字列にする。`lane.provider` を `gemini` にする | それぞれ `record-writer-field-malformed` | 形を見ず非空だけで通す |
+| `CANDIDATE-U-FCR-004` | `operator_id` を `alice` にする。`machine_id` を UUID でない文字列にする。`lane.provider` を `gemini` にする。`session_id` を (a) 空文字、(b) 数値 `123`、(c) `null`、(d) 65 文字の英数字、(e) `-abc` (先頭が記号) にする。`session_id` を (f) `alice`、(g) `session-a.1_b` にする | それぞれ `record-writer-field-malformed` (最初の 3 件と (a)〜(e))。(f)(g) は finding なし (形に合えば受理する) | 形を見ず非空だけで通す / `session_id` の型・形を検査しない実装 |
 | `CANDIDATE-U-FCR-005` | `session_id` を `someone@example.invalid`、`C:\\Users\\x\\y`、`first last` にする (合成の値) | それぞれ `record-writer-pii-shaped`。finding に値そのものが含まれない (JSON 化した finding に該当の文字列が現れない) | 個人識別子の形を通す / finding 経由で値を漏らす |
 | `CANDIDATE-U-FCR-006` | 記録 0 件。`schema_revision` が無い記録。登録簿に無い family の記録 | 順に finding なし、`record-envelope-missing`、本書の finding なし (compat の `record-schema-unknown-family` に任せる)。例外を投げない | 空で例外を投げる / 登録簿外を二重に数える |
 | `CANDIDATE-U-FCR-007` | `imports-ok` | finding なし | 許可された import を fail にする |
@@ -56,6 +56,7 @@ issue: 2319
 | `CANDIDATE-U-FCR-014` | 猶予の一覧にある文書から `#N` を除く。一覧に追加を試みる (導入 PR 以外) | 前者は `issue-ref-baseline-stale`。後者は拒否 | 一覧が縮まない / 増やせる |
 | `CANDIDATE-U-FCR-015` | `ut-tdd.product.json` が (a) 無い、(b) JSON が壊れている、(c) `schema_version` が違う、(d) `home` が自分の `repository_identity` と違う、(e) 最小の正しい形 | (a) `product-manifest-missing`、(b)(c) `product-manifest-invalid`、(d) `product-manifest-home-mismatch`、(e) finding なし | 1 repo だからと存在を免除する / 壊れた JSON で例外を投げる |
 | `CANDIDATE-U-FCR-016` | 実 repo に対して (b) の import 検査と (d) の存在検査を実行する | finding なし (main を赤にしない)。(b) は `src/` を walk して import を集める (`U-MEMORY-018` と同じ形)。`implementations` の一覧が実 repo の実装 module と一致する | 実 repo の既存文書・既存 module で main を赤にする / 一覧を実測せず手書きにする |
+| `CANDIDATE-U-FCR-017` | `deriveOperatorId` に、(a) 同じ `repository_identity` と `principal` で `operator_salt` が A と B、(b) 同じ salt で `repository_identity` が違う、(c) 固定の salt と入力で期待値の既知ベクトル (HMAC-SHA256 の先頭 16 桁)、(d) 旧式 `sha256(prefix + repository_identity + principal)` の先頭 16 桁、(e) salt が無い・空・32 byte でない | (a)(b) 値が異なる、(c) 既知ベクトルと一致、(d) (c) と一致しない (salt を使わない実装を検出する)、(e) `actor_unresolved` で書き込みを止める。どの出力・finding・JSON にも `operator_salt` の値が現れない | salt を使わず推測できる hash にする / salt を黙って生成し直す / salt を記録・finding へ漏らす |
 
 ## 5. 範囲と実行
 
