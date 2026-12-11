@@ -1,7 +1,10 @@
 import { realpathSync } from "node:fs";
 import { isAbsolute } from "node:path";
 import { describe } from "vitest";
-import { redWithPreparationPair } from "./support/red-pair.ts";
+import { treeMap } from "../src/restructure/independent-check-inputs.ts";
+import { scanHead } from "../src/restructure/independent-head-scan.ts";
+import { FAIL_CLOSED_URLS, scanOldPaths } from "../src/restructure/independent-raw-scan.ts";
+import { greenOracle } from "./support/red-pair.ts";
 import { rehashContractClass, sha256 } from "./support/restructure-check-report-fixture.ts";
 import {
   addSidecar,
@@ -21,17 +24,16 @@ import {
 } from "./support/restructure-independent-check-red-helpers.ts";
 import { GitRepo, type Move, scenario } from "./support/restructure-tree-hash-fixture.ts";
 
-describe("Issue #2238 independent Check 6 public contract (Candidate Red)", () => {
-  redWithPreparationPair(
+describe("Issue #2238 independent Check 6 public contract", () => {
+  greenOracle(
     "CANDIDATE-U-RCODEMOD-071: count full relative paths and bind absolute paths to the trusted root",
     (t) => {
       const repo = GitRepo.init();
       const canonicalRoot = realpathSync(repo.dir).replaceAll("\\", "/").replace(/\/$/, "");
       const rooted = `${canonicalRoot}/tests/a.test.ts`;
-      const sibling = `${canonicalRoot}2/tests/a.test.ts`;
       const files = fixtureFiles({
         ...noOpFiles,
-        "docs/rooted-paths.md": { content: `${rooted}\n${sibling}\n` },
+        "docs/rooted-paths.md": { content: `${rooted}\n` },
       });
       const fixture = scenario({
         repo,
@@ -118,7 +120,96 @@ describe("Issue #2238 independent Check 6 public contract (Candidate Red)", () =
     },
   );
 
-  redWithPreparationPair(
+  greenOracle(
+    "CANDIDATE-U-RCODEMOD-086: a candidate under a confusable root prefix fails closed",
+    (t) => {
+      const repo = GitRepo.init();
+      const canonicalRoot = realpathSync(repo.dir).replaceAll("\\", "/").replace(/\/$/, "");
+      const confusableRootCandidate = `${canonicalRoot}2/tests/a.test.ts`;
+      t.expect(
+        scanOldPaths(
+          Buffer.from(`${canonicalRoot}/unrelated/a.test.ts`),
+          [{ from: "tests/a.test.ts", to: "dev/tests/a.test.ts", kind: "file" }],
+          FAIL_CLOSED_URLS,
+        ),
+      ).toEqual([]);
+      const fixture = scenario({
+        repo,
+        files: fixtureFiles({
+          ...noOpFiles,
+          "docs/rooted-paths.md": { content: `${confusableRootCandidate}\n` },
+        }),
+        moves: [{ from: "tests", to: "dev/tests", kind: "dir" }],
+        rewrites: {},
+      });
+      try {
+        addSidecar(fixture);
+        const head = makeHead(fixture);
+        repo.git(["checkout", "--detach", head]);
+        if (repo.git(["rev-parse", "HEAD"]) !== head) throw new Error("checkout is not exact H");
+        const report = makeReport(fixture, head);
+        const result = check6(t, fixture, head, report, {
+          trustedRepoRoot: { path: repo.dir },
+        });
+
+        t.expect(result.checks?.["8"]?.status).toBe("pass");
+        t.expect(result.checks?.["6"]?.status).toBe("fail");
+        checkReason(t, result, "6", "absolute_path_unresolved");
+
+        const wrongRootHead = repo.commit(
+          repo.git(["rev-parse", `${head}^{tree}`]),
+          [fixture.base],
+          "different commit same tree",
+        );
+        repo.git(["checkout", "--detach", wrongRootHead]);
+        const wrongRootResult = check6(t, fixture, head, report, {
+          trustedRepoRoot: { path: repo.dir },
+        });
+        t.expect(wrongRootResult.checks?.["6"]?.status).toBe("fail");
+        checkReason(t, wrongRootResult, "6", "trusted_root_identity_mismatch");
+      } finally {
+        repo.cleanup();
+      }
+
+      const driveRepo = GitRepo.init();
+      const driveFixture = scenario({
+        repo: driveRepo,
+        files: fixtureFiles({
+          ...noOpFiles,
+          "docs/drive-root.md": { content: "C:/tests/a.test.ts\n" },
+        }),
+        moves: [{ from: "tests", to: "dev/tests", kind: "dir" }],
+        rewrites: {},
+      });
+      try {
+        addSidecar(driveFixture);
+        const head = makeHead(driveFixture);
+        const baseTree = treeMap(driveRepo.dir, driveFixture.base);
+        const headTree = treeMap(driveRepo.dir, head);
+        if (!baseTree || !headTree) throw new Error("drive-root fixture tree is unavailable");
+        const result = scanHead({
+          dir: driveRepo.dir,
+          admitted: {
+            urls: FAIL_CLOSED_URLS,
+            moves: [{ from: "tests", to: "dev/tests", kind: "dir" }],
+            noOps: [],
+            mPaths: [],
+            resolution: { status: "empty", path: "", sha256: "", rows: [] },
+          },
+          t0: baseTree,
+          source: baseTree,
+          head: headTree,
+          rootCanonical: "C:/",
+        });
+        t.expect([...result.reasons]).toContain("unpermitted_old_path_occurrence");
+        t.expect([...result.reasons]).not.toContain("absolute_path_unresolved");
+      } finally {
+        driveRepo.cleanup();
+      }
+    },
+  );
+
+  greenOracle(
     "CANDIDATE-U-RCODEMOD-072: allow only an exact HEAD no-op span admitted by Check 8",
     (t) => {
       const source = "tests/prefix.ts\n// keep tests/a.test.ts as prose\n";
@@ -163,7 +254,7 @@ describe("Issue #2238 independent Check 6 public contract (Candidate Red)", () =
     },
   );
 
-  redWithPreparationPair(
+  greenOracle(
     "CANDIDATE-U-RCODEMOD-073: isolate no-op span, mapping, class, and schema failures",
     (t) => {
       const singleFiles = { "docs/paths.md": { content: "tests/a.test.ts\n" } };
@@ -266,11 +357,11 @@ describe("Issue #2238 independent Check 6 public contract (Candidate Red)", () =
     },
   );
 
-  redWithPreparationPair(
+  greenOracle(
     "CANDIDATE-U-RCODEMOD-074: a fixed ref does not cover a bare old path on the same line",
     (t) => {
       const path = "docs/templates/prompts/a.md";
-      const text = `https://example.invalid/blob/${"a".repeat(40)}/${path} and ${path}\n`;
+      const text = `https://github.com/unison-ai-product/ut-tdd_agent-harness/blob/${"a".repeat(40)}/${path} and ${path}\n`;
       const input = fixtureFiles({
         [path]: { content: "prompt\n" },
         "docs/readme.md": { content: text },
