@@ -63,6 +63,7 @@ function runMerge(readHoldFacts: GhPrMergePorts["readHoldFacts"] | undefined): {
   try {
     seedMergeReady(root);
     const ports: GhPrMergePorts = {
+      readAdmission: () => ({ author: "alice", admitter: "bob" }),
       getPullRequest: () => ({
         pr: 465,
         headSha: head,

@@ -59,6 +59,8 @@ if (flag("--shadow")) {
   const { selection, outcome } = admitRun(env, {
     executed: jsonFile("--executed") ?? fromCi?.executed,
     expected: jsonFile("--expected") ?? fromCi?.expected,
+    // #2524: 完了印で証明した単位ごとの attempt (失敗したジョブだけの再実行で、前の attempt の報告を受け入れる)
+    attempts: fromCi?.attempts,
   });
   if (selection.graph_status === "tree_mismatch") {
     summary("単位の選択: graph_status = tree_mismatch (失敗として記録する)\n");

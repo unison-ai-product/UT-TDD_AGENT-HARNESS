@@ -80,7 +80,9 @@ import {
   loadTelemetryClosureDocs,
   telemetryClosureMessages,
 } from "../lint/telemetry-closure.ts";
+import { loadDiscrepancyRegister } from "../vmodel-contract/adapters/discrepancy-register-loader.ts";
 import { loadLayerRegistryInputs } from "../vmodel-contract/adapters/layer-registry-loader.ts";
+import { checkDiscrepancyRegister } from "../vmodel-contract/application/discrepancy-register.ts";
 import { checkLayerRegistry } from "../vmodel-contract/application/layer-registry.ts";
 import { loadGateRunCoverageStats } from "./gate-run-coverage-reconciliation.ts";
 
@@ -405,6 +407,29 @@ export function checkLayerRegistryDoctor(repoRoot: string): { messages: string[]
   }
   return {
     messages: ["layer-registry - ok: L7-L14 order, 3 pairs, 6 review gates"],
+    ok: true,
+  };
+}
+
+export function checkL8DiscrepancyGateDoctor(repoRoot: string): {
+  messages: string[];
+  ok: boolean;
+} {
+  let register: unknown;
+  try {
+    register = loadDiscrepancyRegister(repoRoot);
+  } catch {
+    return { messages: ["l8-discrepancy-gate - violation: register could not be read"], ok: false };
+  }
+  const result = checkDiscrepancyRegister(register);
+  if (!result.ok) {
+    return {
+      messages: result.findings.map((finding) => `l8-discrepancy-gate - violation: ${finding}`),
+      ok: false,
+    };
+  }
+  return {
+    messages: [`l8-discrepancy-gate - ok: ${result.count} discrepancies, all dispositioned`],
     ok: true,
   };
 }

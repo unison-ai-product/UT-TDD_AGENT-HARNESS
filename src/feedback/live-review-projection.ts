@@ -1,9 +1,9 @@
-import { lstatSync, readFileSync } from "node:fs";
 import { isAbsolute, normalize, resolve } from "node:path";
 import type {
   ClaudeProviderReviewInboxEntry,
   ClaudeReviewInboxEntry,
 } from "../runtime/claude-memory-wake.ts";
+import { readRegularFileSync } from "../shared/fs.ts";
 
 type ClaudeReviewEnvelopeEntry = ClaudeReviewInboxEntry | ClaudeProviderReviewInboxEntry;
 
@@ -143,9 +143,9 @@ export function loadCanonicalLiveReviewRequest(input: {
     : resolve(input.repoRoot, input.envelope.requestPath);
   if (normalize(supplied) !== normalize(canonical)) return null;
   try {
-    const requestFile = lstatSync(canonical);
-    if (!requestFile.isFile() || requestFile.isSymbolicLink()) return null;
-    const parsed = JSON.parse(readFileSync(canonical, "utf8")) as Record<string, unknown>;
+    const requestFile = readRegularFileSync(canonical, { rejectSymlink: true });
+    if (requestFile.kind !== "file") return null;
+    const parsed = JSON.parse(requestFile.bytes.toString("utf8")) as Record<string, unknown>;
     if (
       !parsed ||
       Array.isArray(parsed) ||

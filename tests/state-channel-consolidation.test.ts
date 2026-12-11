@@ -41,10 +41,11 @@ import { readMemory, writeMemory } from "../src/memory/service.ts";
 import { buildClaudeProviderReviewInboxEntry } from "../src/runtime/claude-provider-envelope.ts";
 import { resolveProjectMemoryRoot } from "../src/runtime/project-memory-root.ts";
 import { defaultHarnessDbPath, openReadOnlyHarnessDb } from "../src/state-db/index.ts";
-import { noHoldFacts, openPrFacts } from "./fixtures/merge-ports.ts";
+import { openPrFacts } from "./fixtures/merge-ports.ts";
 import { heavyAfterAll, heavyBeforeAll } from "./support/hook-bounds.ts";
 import { denyDirectoryRead, restoreDirectoryRead } from "./support/permission-denied-fixture.ts";
 import { ensureTrackedProjectIdentity } from "./support/project-identity-fixture.ts";
+import { ports } from "./support/review-merge-gate-fixture.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
 const repoRoot = process.cwd();
@@ -587,12 +588,7 @@ describe("Issue #1062: review custody no longer depends on memory", () => {
       repoRoot: root,
       pr: 283,
       now: () => "2026-10-16T00:02:00.000Z",
-      ports: {
-        readHoldFacts: noHoldFacts,
-        getPullRequest: () => openPrFacts(283, head),
-        mergePullRequest: () => undefined,
-        checkBaselineConflict: () => null,
-      },
+      ports: ports({ getFacts: () => openPrFacts(283, head), merge: () => undefined }),
     });
     expect(mergeResult.ok).toBe(true);
     expect(mergeResult.decision).toBe("merge");

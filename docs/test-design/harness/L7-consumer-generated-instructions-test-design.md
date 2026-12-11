@@ -11,7 +11,7 @@ issue: 1524
 
 # consumer 生成指示文の呼び出し表記 テスト設計 (issue #1524)
 
-`CANDIDATE-` は未昇格の oracle である。001〜007 は候補 ID のまま保持し、§3.5 の 008〜010 は正式 ID (`U-CGENI-008`〜`010`) で宣言する。
+`CANDIDATE-` は未昇格の oracle である。001〜007 は候補 ID のまま保持し、§3.5 の 008〜010 は正式 ID (`U-CGENI-008`〜`010`) で宣言する。`CANDIDATE-U-CGENI-011` (Pack#46) は対の code / test PR が引用するまで候補のまま保持する。
 
 ## 1. 共通 fixture
 
@@ -39,3 +39,4 @@ issue: 1524
 | `U-CGENI-008` | Claude lane 通知の案内の存在と置き場所 (§3.5、#1072) | 入力: F1〜F5 の生成ファイル集合。期待: `AGENTS.md` の managed block に `node .ut-tdd/bin/ut-tdd.mjs memory add --notify-claude` を含む箇条書きがちょうど 1 項目あり、「Claude lane に宛てた」memory に付けることと、宛てない memory には付けないことを書く。`CLAUDE.md` と `.claude/CLAUDE.md` の managed block には `--notify-claude` が 0 件。反例: CLAUDE.md 側にも置く実装、`AGENTS.md` に無い実装は赤になる。 |
 | `U-CGENI-009` | 案内文の表記と template の parity (§3.5、§3.1) | 入力: `CONSUMER_CLI_PREFIX` を別値に差し替えた生成と、`docs/templates/adapter/AGENTS.md`。期待: 案内文の呼び出しは差し替え後の接頭辞で始まり、bare の `ut-tdd memory add` が 0 件。template 側の本文は setup 生成の managed block と一致する。反例: 案内文だけ接頭辞を直書きする実装、template を更新し忘れる実装は赤になる。 |
 | `U-CGENI-010` | 範囲外を足さない (§3.5) | 入力: F1〜F5 の生成ファイル集合と hook 設定。期待: `UserPromptSubmit` の hook 定義が 0 件、`notify claude` と `inbox watch` の案内が 0 件で、`claude-memory-wake` の timeout は変更前の値のまま。反例: 本 Issue を理由に受け取る側の hook (#1970) や wake window の延長を足す実装は赤になる。 |
+| `CANDIDATE-U-CGENI-011` | 途中経過を `--notify-claude` で送らない案内 (§3.5、Pack#46) | 入力: F1〜F5 の生成ファイル集合と `docs/templates/adapter/AGENTS.md`。期待: `AGENTS.md` の managed block の Claude lane 通知の箇条書きは引き続きちょうど 1 項目で、(a) `--notify-claude` を返事・review 依頼・引き継ぎに使うこと、(b) 途中経過は `--notify-claude` で送らず Issue / PR のコメントに書くこと、(c) 送るなら `--notice-kind status` を付けることを書く。`CLAUDE.md` と `.claude/CLAUDE.md` の managed block には `--notice-kind` が 0 件。template と生成物の当該項目は同じ本文 (parity)。反例: 途中経過の案内が無い実装、別の箇条書きに分ける実装、CLAUDE.md 側にも置く実装は赤になる。`U-CGENI-008` / `009` / `010` は変わらず成り立つ (新しい hook・CLI・`notify claude` の案内は足さない)。 |
