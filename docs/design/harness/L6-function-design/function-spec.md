@@ -1,7 +1,7 @@
 ---
 layer: L6
 sub_doc: function-spec
-status: draft
+status: confirmed
 pair_artifact: docs/test-design/harness/L7-unit-test-design.md
 related_l0: docs/governance/ut-tdd-agent-harness-concept_v3.1.md
 related_br: docs/design/harness/L1-requirements/business-requirements.md
@@ -26,14 +26,6 @@ doctorとL6 descent／closure readerは同じanalyzer判定を共有する。fun
 ## 2026-06-09 Harness DB feedback function 追補
 
 この追補は requirements §6.8.6 / §6.8.7 と L5 `physical-data.md` §9 / `internal-processing.md` Appendix B を L6 function-level contracts へ降下する。SQLite DB は docs/state/logs の rebuildable projection であり、authoring source ではない。
-
-## Issue #1128: 読み取り専用スキーマ一覧 Doctor (UTV4-AC-036、草案)
-
-`inspectHarnessDbSchema(input, deps) => SchemaInventoryResult` は接続済み DB の `user_version`、SQLite catalog、版ごとの正規 schema manifest、および migration transition inventory を読み取る。`HARNESS_DB_TABLES` / `HARNESS_DB_INDEXES` が定義する table と index に加え、各 table の column、PK、UNIQUE、CHECK、FK 形状を比較し、欠落・予期しない追加・形状不一致と未照合 retirement を構造化 finding として返す。generated `sqlite_autoindex_*` は宣言元 constraint と照合し、SQLite 自身の catalog object は対象外とする。
-
-処理順は、version の妥当性確認、当該 version manifest との現物比較、target version への migration transition chain の検証である。migration inventory のない欠落 object は migration で自動修復され得る前に Doctor が報告する。未知/未来 version、manifest/transition 欠落、曖昧な retirement は fail-close する。関数は読み取り専用で、DDL/DML、migration 実行、`user_version` 変更をしない。結果に schema digest と比較対象 version を含め、同一 DB snapshot と manifest では決定的に同じ finding を返す。
-
-この関数は DB row の出所、保持、再構築可能性を判定しない。AC-012 の table ownership / decision receipt 契約と合成せず、schema inventory と migration retirement のみを担当する。現在の migration.ts は不足列・table/index を自動追加し、旧 table を削除するため、read-only Doctor の pre-migration 呼出位置と過去 version manifests の整備が実装前提である。
 
 | 関数 | signature | 前提 | 事後 / oracle |
 |---|---|---|---|

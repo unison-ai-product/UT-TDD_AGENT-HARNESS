@@ -2,7 +2,7 @@
 layer: L6
 executed_at_layer: L7
 artifact_type: test_design
-status: draft
+status: confirmed
 pair_artifact: docs/design/harness/L6-function-design/
 parent_doc: docs/design/harness/L6-function-design/function-spec.md
 related_l0: docs/governance/ut-tdd-agent-harness-concept_v3.1.md
@@ -11,23 +11,10 @@ related_l6_edge_case: docs/design/harness/L6-function-design/edge-case.md
 next_pair_freeze: L6
 v2_import: docs/migration/v2-import-ledger.md
 created: 2026-05-29
-updated: 2026-12-11
+updated: 2026-07-10
 ---
 
 ## 2026-06-09 L6 pair-scope addendum
-
-## Issue #1128: スキーマ一覧の単体テスト観点 (UTV4-AC-036、草案)
-
-| ID | 入力／変更 | 期待結果 |
-|---|---|---|
-| U-SCHEMA-INVENTORY-001 | 完全な versioned manifest と一致する synthetic DB | pass。schema version/digest と canonical object 集合が決定的 |
-| U-SCHEMA-INVENTORY-002 | table/column/index/PK/UNIQUE/CHECK/FK を各々欠落・追加・形状変更 | drift finding を返し fail-close |
-| U-SCHEMA-INVENTORY-003 | PK/UNIQUE に対応する autoindex、および SQLite catalog metadata | 宣言元制約へ正規化して許可。未宣言の user object は許可しない |
-| U-SCHEMA-INVENTORY-004 | current catalog から旧 object が消えたが transition record がない | unapproved-retirement finding。current schema だけから承認を推定しない |
-| U-SCHEMA-INVENTORY-005 | 対象 object と data preservation を列挙した有効な version transition | 対象 version でのみ認定し、無関係な欠落は依然 fail |
-| U-SCHEMA-INVENTORY-006 | missing/ambiguous transition、unknown/future user_version、corrupt manifest | fail-close。fixture DB の schema/data/user_version delta は 0 |
-
-全 oracle は temp/in-memory fixture のみを使い、Doctor が migration/DDL/DML を実行しないことを確認する。fixture matrix と実装 path は後続実装 PR で確定する。
 
 The historical pair text below was written when L6 only had `function-spec` and `edge-case`. For G6 readiness, the current L6 pair scope is the full directory `docs/design/harness/L6-function-design/*.md`, including add-design slices PLAN-L6-03..21.
 
