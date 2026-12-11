@@ -59,14 +59,15 @@ function classify(input: {
   return "excluded";
 }
 
-type Normalized = "hit" | "skip" | "unresolved";
+type Normalized = "hit" | "unresolved";
 
 function normalize(hit: RawHit, root: string | undefined): Normalized {
   if (hit.absolutePrefix === undefined) return "hit";
   if (root === undefined) return "unresolved";
   const prefix = hit.absolutePrefix.replaceAll("\\", "/");
-  if (prefix === `${root}/`) return "hit";
-  return prefix.startsWith(root) ? "skip" : "unresolved";
+  const canonicalRoot = root.replaceAll("\\", "/");
+  const rootBoundary = canonicalRoot.endsWith("/") ? canonicalRoot : `${canonicalRoot}/`;
+  return prefix === rootBoundary ? "hit" : "unresolved";
 }
 
 function consumeNoOps(input: {

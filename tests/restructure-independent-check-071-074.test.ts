@@ -1,6 +1,9 @@
 import { realpathSync } from "node:fs";
 import { isAbsolute } from "node:path";
 import { describe } from "vitest";
+import { treeMap } from "../src/restructure/independent-check-inputs.ts";
+import { scanHead } from "../src/restructure/independent-head-scan.ts";
+import { FAIL_CLOSED_URLS, scanOldPaths } from "../src/restructure/independent-raw-scan.ts";
 import { greenOracle } from "./support/red-pair.ts";
 import { rehashContractClass, sha256 } from "./support/restructure-check-report-fixture.ts";
 import {
@@ -28,10 +31,9 @@ describe("Issue #2238 independent Check 6 public contract", () => {
       const repo = GitRepo.init();
       const canonicalRoot = realpathSync(repo.dir).replaceAll("\\", "/").replace(/\/$/, "");
       const rooted = `${canonicalRoot}/tests/a.test.ts`;
-      const sibling = `${canonicalRoot}2/tests/a.test.ts`;
       const files = fixtureFiles({
         ...noOpFiles,
-        "docs/rooted-paths.md": { content: `${rooted}\n${sibling}\n` },
+        "docs/rooted-paths.md": { content: `${rooted}\n` },
       });
       const fixture = scenario({
         repo,
@@ -114,6 +116,81 @@ describe("Issue #2238 independent Check 6 public contract", () => {
         checkReason(t, wrongRootHead, "6", "trusted_root_identity_mismatch");
       } finally {
         fixture.repo.cleanup();
+      }
+    },
+  );
+
+  greenOracle(
+    "CANDIDATE-U-RCODEMOD-086: a candidate under a confusable root prefix fails closed",
+    (t) => {
+      const repo = GitRepo.init();
+      const canonicalRoot = realpathSync(repo.dir).replaceAll("\\", "/").replace(/\/$/, "");
+      const confusableRootCandidate = `${canonicalRoot}2/tests/a.test.ts`;
+      t.expect(
+        scanOldPaths(
+          Buffer.from(`${canonicalRoot}/unrelated/a.test.ts`),
+          [{ from: "tests/a.test.ts", to: "dev/tests/a.test.ts", kind: "file" }],
+          FAIL_CLOSED_URLS,
+        ),
+      ).toEqual([]);
+      const fixture = scenario({
+        repo,
+        files: fixtureFiles({
+          ...noOpFiles,
+          "docs/rooted-paths.md": { content: `${confusableRootCandidate}\n` },
+        }),
+        moves: [{ from: "tests", to: "dev/tests", kind: "dir" }],
+        rewrites: {},
+      });
+      try {
+        addSidecar(fixture);
+        const head = makeHead(fixture);
+        const report = makeReport(fixture, head);
+        const result = check6(t, fixture, head, report, {
+          trustedRepoRoot: { path: repo.dir },
+        });
+
+        t.expect(result.checks?.["8"]?.status).toBe("pass");
+        t.expect(result.checks?.["6"]?.status).toBe("fail");
+        checkReason(t, result, "6", "absolute_path_unresolved");
+      } finally {
+        repo.cleanup();
+      }
+
+      const driveRepo = GitRepo.init();
+      const driveFixture = scenario({
+        repo: driveRepo,
+        files: fixtureFiles({
+          ...noOpFiles,
+          "docs/drive-root.md": { content: "C:/tests/a.test.ts\n" },
+        }),
+        moves: [{ from: "tests", to: "dev/tests", kind: "dir" }],
+        rewrites: {},
+      });
+      try {
+        addSidecar(driveFixture);
+        const head = makeHead(driveFixture);
+        const baseTree = treeMap(driveRepo.dir, driveFixture.base);
+        const headTree = treeMap(driveRepo.dir, head);
+        if (!baseTree || !headTree) throw new Error("drive-root fixture tree is unavailable");
+        const result = scanHead({
+          dir: driveRepo.dir,
+          admitted: {
+            urls: FAIL_CLOSED_URLS,
+            moves: [{ from: "tests", to: "dev/tests", kind: "dir" }],
+            noOps: [],
+            mPaths: [],
+            resolution: { status: "empty", path: "", sha256: "", rows: [] },
+          },
+          t0: baseTree,
+          source: baseTree,
+          head: headTree,
+          rootCanonical: "C:/",
+        });
+        t.expect([...result.reasons]).toContain("unpermitted_old_path_occurrence");
+        t.expect([...result.reasons]).not.toContain("absolute_path_unresolved");
+      } finally {
+        driveRepo.cleanup();
       }
     },
   );
