@@ -31,7 +31,7 @@
   "src/lint/resource-kernel-pair-mapping.ts": { "lines": null, "functionExcess": 31 },
   "src/lint/runtime-portability.ts": { "lines": 540, "functionExcess": 45 },
   "src/lint/verification-profile.ts": { "lines": 512, "functionExcess": null },
-  "src/memory/service.ts": { "lines": 1148, "functionExcess": 228 },
+  "src/memory/service.ts": { "lines": 1146, "functionExcess": 228 },
   "src/runtime/claude-memory-wake.ts": { "lines": 1546, "functionExcess": 117 },
   "src/runtime/claude-wake-generation-upgrade.ts": { "lines": 504, "functionExcess": null },
   "src/runtime/node-bootstrap.ts": { "lines": 825, "functionExcess": 17 },

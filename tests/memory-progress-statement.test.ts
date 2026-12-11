@@ -361,7 +361,7 @@ describe("memory progress statement (CANDIDATE-U-MEMPROG-001〜008)", () => {
         const message = rejectionOf(() =>
           writeMemory({ repoRoot: repo, input: feedback("judge down", "普通の教訓") }),
         );
-        expect(message).toContain("memory_progress_statement");
+        expect(message).toContain("judge failure");
       } finally {
         judge.throwNext = false;
       }
