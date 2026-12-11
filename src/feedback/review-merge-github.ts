@@ -43,6 +43,7 @@ interface RollupEntry {
   name?: unknown;
   context?: unknown;
   conclusion?: unknown;
+  state?: unknown;
   detailsUrl?: unknown;
   startedAt?: unknown;
 }
@@ -104,6 +105,12 @@ function pickLatestRunEntry(group: RollupEntry[]): RollupEntry | undefined {
   return latest.entries[0];
 }
 
+// CheckRun は conclusion、commit status (StatusContext) は state で判定する。どちらでもない entry は非 green (#2598)。
+function isGreenEntry(entry: RollupEntry): boolean {
+  if (entry.__typename === "StatusContext") return entry.state === "SUCCESS";
+  return entry.conclusion === "SUCCESS";
+}
+
 function evaluateChecksGreen(rollup: unknown[]): boolean {
   if (rollup.length === 0) return false;
   const groups = new Map<string, RollupEntry[]>();
@@ -121,7 +128,7 @@ function evaluateChecksGreen(rollup: unknown[]): boolean {
   }
   for (const group of groups.values()) {
     const selected = group.length === 1 ? group[0] : pickLatestRunEntry(group);
-    if (selected?.conclusion !== "SUCCESS") return false;
+    if (!selected || !isGreenEntry(selected)) return false;
   }
   return true;
 }
