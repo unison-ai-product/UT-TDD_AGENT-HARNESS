@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { listTreeFiles, readBlobs, type TreeEntry } from "./git-tree.ts";
 import type { MoveEntry, ResolutionRow, SelectedResolution } from "./independent-check-types.ts";
+import type { UrlPolicy } from "./independent-raw-scan.ts";
 
 const MIGRATION_DIR = "docs/governance/candidates/v4-roadmap/migration";
 const RESOLUTION_NAME = /^issue\d+-move-resolutions-.+\.json$/;
@@ -42,6 +43,18 @@ function gitBlob(dir: string, spec: string): Buffer | null {
   } catch {
     return null;
   }
+}
+
+/** この repo の remote URL (owner/repo) と tag 名。slug を読めなければ空集合 (fail-closed)。 */
+export function loadUrlPolicy(dir: string): UrlPolicy {
+  const slugs = new Set<string>();
+  const remotes = gitText(dir, ["config", "--get-regexp", "^remote\\..*\\.url$"]) ?? "";
+  for (const line of remotes.split("\n")) {
+    const m = /github\.com[:/]([^/\s]+)\/([^/\s]+?)(?:\.git)?\s*$/i.exec(line.trim());
+    if (m) slugs.add(`${m[1]}/${m[2]}`.toLowerCase());
+  }
+  const tags = new Set((gitText(dir, ["tag", "--list"]) ?? "").split("\n").filter(Boolean));
+  return { slugs, tags };
 }
 
 export function treeOf(dir: string, commit: string): string | null {

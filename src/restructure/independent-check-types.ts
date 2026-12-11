@@ -1,6 +1,8 @@
 // 再編の独立した参照検査 (L6 restructure-codemod.md §9 検査 6・8、Issue #2238) の公開型。
 // 走査・書き換えの module (reference-*.ts) は import しない。
 
+import type { UrlPolicy } from "./independent-raw-scan.ts";
+
 export type IndependentCheckStatus = "pass" | "fail";
 
 export const CHECK6_REASONS = [
@@ -116,6 +118,7 @@ export interface SelectedResolution {
 
 /** 検査 8 が admit した、検査 6 の入力。 */
 export interface AdmittedReport {
+  urls: UrlPolicy;
   moves: MoveEntry[];
   noOps: ReportOccurrence[];
   mPaths: string[];

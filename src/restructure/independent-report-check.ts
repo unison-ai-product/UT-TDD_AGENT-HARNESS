@@ -2,6 +2,7 @@ import type { TreeEntry } from "./git-tree.ts";
 import {
   blobsByOid,
   destinationOf,
+  loadUrlPolicy,
   readMoveTable,
   selectResolution,
   sha256Hex,
@@ -19,6 +20,8 @@ import {
   type ReportOccurrence,
   type SelectedResolution,
 } from "./independent-check-types.ts";
+import { expectedHeadOffsets } from "./independent-offset-map.ts";
+import type { UrlPolicy } from "./independent-raw-scan.ts";
 import { decodeReport } from "./independent-report-schema.ts";
 
 export interface Check8Outcome {
@@ -161,10 +164,33 @@ function oneToOne(noOps: readonly ReportOccurrence[]): boolean {
   return true;
 }
 
+/** 各 no-op の HEAD offset が、source と HEAD の並行走査で導いた値と一致すること (§9 検査 8 (vi-c))。 */
+function mappingProven(
+  noOps: readonly ReportOccurrence[],
+  moves: readonly MoveEntry[],
+  trees: Trees,
+  resolution: SelectedResolution,
+  urls: UrlPolicy,
+): boolean {
+  const files = [...new Set(noOps.map((o) => o.file))];
+  for (const file of files) {
+    const source = trees.blobs.get(trees.source.get(file)?.oid ?? "");
+    const head = trees.blobs.get(trees.head.get(destinationOf(file, moves))?.oid ?? "");
+    const entries = noOps.filter((o) => o.file === file);
+    if (!source || !head) return false;
+    const rows = resolution.rows.filter((r) => r.file === file);
+    const expected = expectedHeadOffsets({ source, head, moves, rows, noOps: entries, urls });
+    if (!expected || entries.some((o) => expected.get(o.offset) !== o.head?.offset)) return false;
+  }
+  return true;
+}
+
 function noOpChecks(
   d: DecodedReport,
   moves: readonly MoveEntry[],
   trees: Trees,
+  resolution: SelectedResolution,
+  urls: UrlPolicy,
   add: (r: Check8FailureReason) => void,
 ): ReportOccurrence[] {
   const noOps: ReportOccurrence[] = [];
@@ -177,11 +203,18 @@ function noOpChecks(
       headSpan(o, moves, trees, add);
     }
   }
-  if (!oneToOne(noOps)) add("no_op_head_mapping_not_one_to_one");
+  if (!oneToOne(noOps) || !mappingProven(noOps, moves, trees, resolution, urls)) {
+    add("no_op_head_mapping_not_one_to_one");
+  }
   return noOps;
 }
 
-function loadTrees(d: DecodedReport, input: CheckPostMoveInput, dir: string): Trees | null {
+function loadTrees(
+  d: DecodedReport,
+  input: CheckPostMoveInput,
+  dir: string,
+  moves: readonly MoveEntry[],
+): Trees | null {
   const source = treeMap(dir, input.effectiveTree ?? input.baseCommit);
   const head = treeMap(dir, input.head);
   if (!source || !head) return null;
@@ -189,9 +222,11 @@ function loadTrees(d: DecodedReport, input: CheckPostMoveInput, dir: string): Tr
   for (const group of d.classes) {
     for (const o of group.occurrences) {
       const sourceEntry = source.get(o.file);
-      const headEntry = o.head ? head.get(o.head.file) : undefined;
+      const headEntry = head.get(destinationOf(o.file, moves));
       if (sourceEntry) oids.push(sourceEntry.oid);
       if (headEntry) oids.push(headEntry.oid);
+      const claimed = o.head ? head.get(o.head.file) : undefined;
+      if (claimed) oids.push(claimed.oid);
     }
   }
   return { source, head, blobs: blobsByOid(dir, oids) };
@@ -245,11 +280,12 @@ export function verifyReport(input: CheckPostMoveInput, dir: string): Check8Outc
     ? selectResolution(dir, input.codemodCommit, input.moveTable.sha256)
     : null;
   if (!identityOk(d, input, dir, resolution)) add("report_input_identity_mismatch");
-  const trees = moves && resolution ? loadTrees(d, input, dir) : null;
+  const trees = moves && resolution ? loadTrees(d, input, dir, moves) : null;
   if (!moves || !resolution || !trees) return finish(found.add("report_input_identity_mismatch"));
   countAndDigest(d, add);
   sourceSpans(d, trees, add);
   listConsistency(d, resolution, add);
-  const noOps = noOpChecks(d, moves, trees, add);
-  return finish(found, { moves, noOps, mPaths: d.mPaths, resolution });
+  const urls = loadUrlPolicy(dir);
+  const noOps = noOpChecks(d, moves, trees, resolution, urls, add);
+  return finish(found, { moves, noOps, mPaths: d.mPaths, resolution, urls });
 }

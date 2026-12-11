@@ -29,6 +29,37 @@ function afterBoundary(bytes: Buffer, at: number, kind: MoveEntry["kind"]): bool
   return !isWord(c);
 }
 
+/** URL の例外判定に使う、この repo の識別子 (小文字の owner/repo) と tag 名。 */
+export interface UrlPolicy {
+  slugs: ReadonlySet<string>;
+  tags: ReadonlySet<string>;
+}
+
+/** 識別子が分からない (slugs が空) ときは、どの GitHub URL もこの repo として扱う (fail-closed)。 */
+export const FAIL_CLOSED_URLS: UrlPolicy = { slugs: new Set(), tags: new Set() };
+
+const GITHUB_URL =
+  /^https?:\/\/(?:www\.)?github\.com\/([^/]+)\/([^/]+)\/(?:blob|tree|raw|blame|edit)\/(.+)\/$/i;
+const RAW_URL = /^https?:\/\/raw\.githubusercontent\.com\/([^/]+)\/([^/]+)\/(.+)\/$/i;
+const ANY_GITHUB = /^https?:\/\/(?:www\.)?(?:github\.com|raw\.githubusercontent\.com)\//i;
+
+/**
+ * 旧 path の直前が URL のとき、残存に数えない例外か。他の repo の URL と、この repo の
+ * commit SHA か tag に固定した URL だけを除く。この repo の branch ref (main を含む) は残存に数える。
+ */
+function urlExempt(token: string, policy: UrlPolicy): boolean {
+  const m = GITHUB_URL.exec(token) ?? RAW_URL.exec(token);
+  if (!m) return !ANY_GITHUB.test(token);
+  const slug = `${m[1]}/${(m[2] ?? "").replace(/\.git$/i, "")}`.toLowerCase();
+  if (policy.slugs.size > 0 && !policy.slugs.has(slug)) return true;
+  const ref = m[3] ?? "";
+  return (
+    /^[0-9a-f]{40}$/.test(ref) ||
+    policy.tags.has(ref) ||
+    policy.tags.has(ref.replace(/^refs\/tags\//, ""))
+  );
+}
+
 function tokenStart(bytes: Buffer, at: number): number {
   let start = at;
   while (start > 0) {
@@ -47,13 +78,14 @@ function isAbsoluteToken(token: string): boolean {
  * 直前の判定。`undefined` は hit でない。`""` は相対の hit、非空は絶対 path の綴りの
  * (old path の直前までの) token。`/` が直前にある出現は、より長い path の suffix として数えない。
  */
-function beforeKind(bytes: Buffer, at: number): string | undefined {
+function beforeKind(bytes: Buffer, at: number, policy: UrlPolicy): string | undefined {
   const c = bytes[at - 1];
   if (at === 0 || (!isPathByte(c) && c !== 0x5c)) return "";
   if (c !== 0x2f) return undefined;
   if (bytes[at - 2] === 0x2e && !isPathByte(bytes[at - 3]) && bytes[at - 3] !== 0x5c) return "";
   const token = bytes.subarray(tokenStart(bytes, at), at).toString("utf8");
-  return isAbsoluteToken(token) ? token : undefined;
+  if (isAbsoluteToken(token)) return token;
+  return /^https?:\/\//i.test(token) && !urlExempt(token, policy) ? "" : undefined;
 }
 
 function spanEnd(bytes: Buffer, from: number, minimum: number): number {
@@ -64,7 +96,11 @@ function spanEnd(bytes: Buffer, from: number, minimum: number): number {
 }
 
 /** blob bytes を読み、移動元の full relative path の出現を path 境界つきで列挙する。 */
-export function scanOldPaths(bytes: Buffer, moves: readonly MoveEntry[]): RawHit[] {
+export function scanOldPaths(
+  bytes: Buffer,
+  moves: readonly MoveEntry[],
+  policy: UrlPolicy = FAIL_CLOSED_URLS,
+): RawHit[] {
   const hits = new Map<number, RawHit>();
   moves.forEach((move, index) => {
     const needle = Buffer.from(move.from, "utf8");
@@ -74,7 +110,7 @@ export function scanOldPaths(bytes: Buffer, moves: readonly MoveEntry[]): RawHit
       const found = cursor;
       cursor = bytes.indexOf(needle, found + 1);
       if (!afterBoundary(bytes, found + needle.length, move.kind)) continue;
-      const before = beforeKind(bytes, found);
+      const before = beforeKind(bytes, found, policy);
       if (before === undefined) continue;
       const end = spanEnd(bytes, found + needle.length, found + needle.length);
       const known = hits.get(found);

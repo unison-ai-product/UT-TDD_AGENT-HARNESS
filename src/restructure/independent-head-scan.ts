@@ -96,7 +96,7 @@ function scanFile(
   members: ReadonlySet<string>,
 ): number {
   const hits: RawHit[] = [];
-  for (const hit of scanOldPaths(bytes, input.admitted.moves)) {
+  for (const hit of scanOldPaths(bytes, input.admitted.moves, input.admitted.urls)) {
     const verdict = normalize(hit, input.rootCanonical);
     if (verdict === "unresolved") reasons.add("absolute_path_unresolved");
     if (verdict === "hit") hits.push(hit);

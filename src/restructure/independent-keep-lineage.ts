@@ -41,7 +41,7 @@ function deltaBefore(row: ResolutionRow, source: Buffer, admitted: AdmittedRepor
   const covered = (offset: number): boolean =>
     same.some((r) => offset >= r.offset && offset < r.offset + len(r.text)) ||
     admitted.noOps.some((o) => o.file === row.file && o.offset === offset);
-  for (const hit of scanOldPaths(source, admitted.moves)) {
+  for (const hit of scanOldPaths(source, admitted.moves, admitted.urls)) {
     if (hit.absolutePrefix !== undefined || hit.offset >= row.offset || covered(hit.offset))
       continue;
     const move = admitted.moves[hit.move];
