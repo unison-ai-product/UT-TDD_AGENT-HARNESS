@@ -18,15 +18,24 @@ const RESTRUCTURE_GATE_MODULE_PATHS = [
   "src/github/design-protection-restructure-codemod.ts",
   "src/github/design-protection-restructure-inputs.ts",
   "src/github/design-protection-restructure-expected-tree.ts",
+  "src/github/restructure-codemod-node.ts",
+  "src/git/system-command.ts",
 ];
 
 function commitBaseMutation(
   fixture: ReturnType<typeof makeMoveFixture>,
   mutation: () => void,
+  mutationAlreadyStaged = false,
 ): { base: string; head: string } {
   git(fixture.root, "checkout", "-B", "mutated-base", fixture.base);
   mutation();
-  const base = commit(fixture.root, "mutate trusted base input");
+  let base: string;
+  if (mutationAlreadyStaged) {
+    git(fixture.root, "commit", "--quiet", "-m", "mutate trusted base input");
+    base = git(fixture.root, "rev-parse", "HEAD").trim();
+  } else {
+    base = commit(fixture.root, "mutate trusted base input");
+  }
   fixture.report = { ...fixture.report, codemod_commit: base };
   git(fixture.root, "checkout", "-B", "mutated-head", base);
   git(fixture.root, "merge", "--quiet", "--no-ff", fixture.pr, "-m", "mutated H");
@@ -49,7 +58,7 @@ function baseFile(fixture: ReturnType<typeof makeMoveFixture>, path: string): st
 }
 
 describe("issue #2344 bookkeeping overlay Red oracles", () => {
-  it.fails.each([
+  it.each([
     "deleted",
     "added",
     "mode",
@@ -63,20 +72,24 @@ describe("issue #2344 bookkeeping overlay Red oracles", () => {
     const requests: unknown[] = [];
     try {
       const target = variant === "added" ? BOOKKEEPING_PATHS[1] : BOOKKEEPING_PATHS[2];
-      const { base, head } = commitBaseMutation(fixture, () => {
-        if (variant === "deleted") git(fixture.root, "rm", "--", target);
-        else if (variant === "renamed") git(fixture.root, "mv", target, `${target}.moved`);
-        else if (variant === "mode") {
-          git(fixture.root, "config", "core.filemode", "true");
-          git(fixture.root, "update-index", "--chmod=+x", "--", target);
-        } else if (variant === "added") {
-          writeRepoFile(
-            fixture.root,
-            target,
-            `${git(fixture.root, "show", `${fixture.base}:${target}`)}\nnew base version\n`,
-          );
-        }
-      });
+      const { base, head } = commitBaseMutation(
+        fixture,
+        () => {
+          if (variant === "deleted") git(fixture.root, "rm", "--", target);
+          else if (variant === "renamed") git(fixture.root, "mv", target, `${target}.moved`);
+          else if (variant === "mode") {
+            git(fixture.root, "config", "core.filemode", "true");
+            git(fixture.root, "update-index", "--chmod=+x", "--", target);
+          } else if (variant === "added") {
+            writeRepoFile(
+              fixture.root,
+              target,
+              `${git(fixture.root, "show", `${fixture.base}:${target}`)}\nnew base version\n`,
+            );
+          }
+        },
+        variant === "mode",
+      );
 
       const result = await evaluateMoveFixture(fixture, head, requests, { baseRef: base });
       expect(result.ok).toBe(false);
@@ -90,9 +103,9 @@ describe("issue #2344 bookkeeping overlay Red oracles", () => {
     } finally {
       removeTestTree(fixture.root);
     }
-  });
+  }, 120_000);
 
-  it.fails("CANDIDATE-U-DPROT-057: a moved bookkeeping document is overlaid at its source path", async () => {
+  it("CANDIDATE-U-DPROT-057: a moved bookkeeping document is overlaid at its source path", async () => {
     const fixture = makeMoveFixture({ protectedMove: true, moveBookkeepingDesign: true });
     const requests: unknown[] = [];
     try {
@@ -108,7 +121,7 @@ describe("issue #2344 bookkeeping overlay Red oracles", () => {
     }
   }, 120_000);
 
-  it.fails.each([
+  it.each([
     ["pin literal", "src/github/design-protection.ts"],
     ["move table digest", "table"],
     ["RP row digest", BOOKKEEPING_PATHS[0]],
@@ -150,17 +163,21 @@ describe("issue #2344 bookkeeping overlay Red oracles", () => {
     }
   });
 
-  it.fails("CANDIDATE-U-DPROT-058(d): superseded RP rows do not shadow the single current row", async () => {
+  it("CANDIDATE-U-DPROT-058(d): superseded RP rows do not shadow the single current row", async () => {
     const fixture = makeMoveFixture({ protectedMove: true });
     try {
       const { base, head } = commitBaseMutation(fixture, () => {
         const current = baseFile(fixture, BOOKKEEPING_PATHS[0]);
-        writeRepoFile(
-          fixture.root,
-          BOOKKEEPING_PATHS[0],
-          `${current}\n| old/issue9999-moves.json | ${"d".repeat(64)} | ${"e".repeat(40)} | superseded | old |\n`,
-        );
+        const withSupersededRow = `${current}\n| old/issue9999-moves.json | ${"d".repeat(64)} | ${"e".repeat(40)} | superseded | old |\n`;
+        writeRepoFile(fixture.root, BOOKKEEPING_PATHS[0], withSupersededRow);
       });
+      git(fixture.root, "checkout", "expected");
+      const currentRp = git(fixture.root, "show", `${base}:${BOOKKEEPING_PATHS[0]}`);
+      writeRepoFile(fixture.root, BOOKKEEPING_PATHS[0], currentRp);
+      commit(fixture.root, "model superseded RP row in expected artifact");
+      fixture.expectedTree = git(fixture.root, "rev-parse", "HEAD^{tree}").trim();
+      fixture.report = { ...fixture.report, tree_oid: fixture.expectedTree };
+      git(fixture.root, "checkout", "mutated-head");
       const result = await evaluateMoveFixture(fixture, head, [], { baseRef: base });
       expect(result.ok).toBe(true);
       expect(result.restructure?.reasons).toEqual([]);
@@ -169,7 +186,7 @@ describe("issue #2344 bookkeeping overlay Red oracles", () => {
     }
   }, 120_000);
 
-  it.fails.each([
+  it.each([
     "missing",
     "duplicate",
     "missing-pin",
@@ -219,7 +236,7 @@ describe("issue #2344 bookkeeping overlay Red oracles", () => {
     }
   });
 
-  it.fails.each([
+  it.each([
     ["RP document", BOOKKEEPING_PATHS[0], "restructure-protected-mismatch"],
     ["pin document", BOOKKEEPING_PATHS[1], "restructure-protected-mismatch"],
     ["pin source", BOOKKEEPING_PATHS[2], "restructure-gate-modified"],
@@ -238,7 +255,7 @@ describe("issue #2344 bookkeeping overlay Red oracles", () => {
     }
   });
 
-  it.fails("CANDIDATE-U-DPROT-061(d): gate modules unchanged from TE pass", async () => {
+  it("CANDIDATE-U-DPROT-061(d): gate modules unchanged from TE pass", async () => {
     const fixture = makeMoveFixture({ protectedMove: true });
     try {
       const result = await evaluateMoveFixture(fixture);
@@ -257,7 +274,7 @@ describe("issue #2344 bookkeeping overlay Red oracles", () => {
     }
   }, 120_000);
 
-  it.fails.each(
+  it.each(
     RESTRUCTURE_GATE_MODULE_PATHS,
   )("CANDIDATE-U-DPROT-061: changed gate module %s is blocked", async (path) => {
     const fixture = makeMoveFixture({ protectedMove: true });
@@ -276,7 +293,7 @@ describe("issue #2344 bookkeeping overlay Red oracles", () => {
     }
   });
 
-  it.fails.each([
+  it.each([
     ["protected bookkeeping blob", BOOKKEEPING_PATHS[0], "restructure-protected-mismatch"],
     ["gate module", BOOKKEEPING_PATHS[2], "restructure-gate-modified"],
     ["codemod entry", "scripts/fixture-codemod.mjs", "restructure-gate-modified"],
@@ -306,7 +323,7 @@ describe("issue #2344 bookkeeping overlay Red oracles", () => {
     }
   });
 
-  it.fails("CANDIDATE-U-DPROT-063: protected and gate-module reasons stay distinct", async () => {
+  it("CANDIDATE-U-DPROT-063: protected and gate-module reasons stay distinct", async () => {
     const protectedFixture = makeMoveFixture({ protectedMove: true });
     const gateFixture = makeMoveFixture({ protectedMove: true });
     try {
@@ -342,12 +359,9 @@ describe("issue #2344 bookkeeping overlay Red oracles", () => {
     }
   });
 
-  it.fails.each([
-    "suffix",
-    "case-only",
-    "codemod-path",
-    "actual-protected",
-  ] as const)("CANDIDATE-U-DPROT-064: %s near-match remains in the closed frozen set", async (variant) => {
+  const assertClosedSetNearMatch = async (
+    variant: "suffix" | "case-only" | "codemod-path" | "actual-protected",
+  ) => {
     const fixture = makeMoveFixture({
       protectedMove: true,
       ...(variant === "codemod-path" ? { moveExtraCodemodSource: true } : {}),
@@ -390,9 +404,20 @@ describe("issue #2344 bookkeeping overlay Red oracles", () => {
     } finally {
       removeTestTree(fixture.root);
     }
-  }, 120_000);
+  };
 
-  it.fails("CANDIDATE-U-DPROT-064(b): environment bypass marker does not expand bookkeeping paths", async () => {
+  it.each(["suffix", "codemod-path", "actual-protected"] as const)(
+    "CANDIDATE-U-DPROT-064: %s near-match remains in the closed frozen set",
+    assertClosedSetNearMatch,
+    120_000,
+  );
+  it.fails.each(["case-only"] as const)(
+    "CANDIDATE-U-DPROT-064: %s near-match remains in the closed frozen set",
+    assertClosedSetNearMatch,
+    120_000,
+  );
+
+  it("CANDIDATE-U-DPROT-064(b): environment bypass marker does not expand bookkeeping paths", async () => {
     const fixture = makeMoveFixture({ protectedMove: true });
     const previous = process.env.UT_TDD_ALLOW_BOOKKEEPING;
     try {

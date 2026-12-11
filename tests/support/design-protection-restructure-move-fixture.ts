@@ -10,61 +10,26 @@ import {
   fixturePinSource,
   fixtureRepositoryPlacement,
   type MoveFixture,
-  type PoisonedInput,
   type RestructureMovePin,
   writeRepoFile,
 } from "./design-protection-restructure-fixture.ts";
+import {
+  initializeMoveFixtureRepository,
+  type MoveFixtureOptions,
+} from "./design-protection-restructure-move-fixture-base.ts";
 import { gitTextRaw as git } from "./git.ts";
 import { removeTestTree } from "./temp-tree.ts";
 
 export type { MoveFixture, PoisonedInput } from "./design-protection-restructure-fixture.ts";
-export function makeMoveFixture(
-  options: {
-    protectedMove?: boolean;
-    ordinaryProtectedEdit?: boolean;
-    poison?: PoisonedInput;
-    protectedMutation?: "byte" | "mode" | "added";
-    protectedMoveToArchive?: boolean;
-    moveBookkeepingDesign?: boolean;
-    omitBookkeepingFromT0?: string;
-    moveExtraCodemodSource?: boolean;
-    archiveTargetHandEdit?: boolean;
-    largeProtectedMove?: boolean;
-    appendNewlineToBaseMoveTable?: boolean;
-    includeResolutionTable?: boolean;
-    resolutionFile?: string;
-    resolutionAction?: "keep" | "replace";
-    resolutionBlobVersion?: "T0" | "B";
-    outsideImplementationEdit?: boolean;
-    omitReferenceRewrite?: boolean;
-    omitManualEdit?: boolean;
-    handEditsInvalid?: "descending" | "duplicate";
-    gateModuleHandEdit?: boolean;
-    entryHandEdit?: boolean;
-    modifyGateModule?: boolean;
-    modifyPackageLock?: boolean;
-    secondManualEdit?: boolean;
-    missingMoveTable?: boolean;
-    missingHandEdits?: boolean;
-    missingBaseCommit?: boolean;
-    implementationMoveOut?: boolean;
-    codemodEntrySource?: (context: {
-      expectedTree: string;
-      original: string;
-      effectiveCommit: string;
-      moveTablePath: string;
-      moveTableSha256: string;
-      binaryPatch: Buffer;
-    }) => string;
-    overlayMovedPathReference?: boolean;
-  } = {},
-): MoveFixture {
+export function makeMoveFixture(options: MoveFixtureOptions = {}): MoveFixture {
   const root = mkdtempSync(join(tmpdir(), "ut-tdd-dprot-move-"));
   const moveTablePath =
     "docs/governance/candidates/v4-roadmap/migration/issue9999-move-table-fixture.json";
   const handEditsPath =
     "docs/governance/candidates/v4-roadmap/migration/issue9999-move-hand-edits-fixture.json";
-  const codemodEntryPath = "scripts/fixture-codemod.mjs";
+  const codemodEntryPath = options.includeProductionCodemod
+    ? "scripts/codemod-restructure-internal.mjs"
+    : "scripts/fixture-codemod.mjs";
   const helperPath = "scripts/fixture-codemod-lib.mjs";
   const bookkeeping = [
     "docs/design/harness/L4-basic-design/repository-placement.md",
@@ -77,67 +42,13 @@ export function makeMoveFixture(
     createHash("sha256").update(value, "utf8").digest("hex");
   const protectedMove = options.protectedMove ?? false;
   try {
-    git(root, "init", "--quiet");
-    git(root, "config", "user.email", "test@example.invalid");
-    git(root, "config", "user.name", "UT-TDD test");
-    if (options.protectedMutation === "mode") git(root, "config", "core.filemode", "false");
-    writeRepoFile(root, "docs/design/harness/x.md", "original\n");
-    writeRepoFile(
+    const { original } = initializeMoveFixtureRepository({
       root,
-      "docs/design/harness/L6-function-design/design-protection-diff-gate.md",
-      "frozen fixture design\n",
-    );
-    writeRepoFile(root, "docs/test-design/harness/y.md", "test design\n");
-    writeRepoFile(root, "src/a.ts", 'export const design = "docs/design/harness/x.md";\n');
-    if (options.moveExtraCodemodSource)
-      writeRepoFile(
-        root,
-        "src/github/design-protection.test.ts",
-        'export const move = "docs/templates/p";\n',
-      );
-    writeRepoFile(root, "docs/templates/p/template.txt", "template\n");
-    writeRepoFile(root, "docs/templates/v.json", '{"version":1}\n');
-    writeRepoFile(root, "tests/t.test.ts", 'test("original", () => {});\n');
-    writeRepoFile(
-      root,
-      "src/github/design-protection-restructure-move.ts",
-      "// fixture gate module\n",
-    );
-    writeRepoFile(
-      root,
-      "src/github/design-protection-restructure-codemod.ts",
-      "// fixture gate module\n",
-    );
-    writeRepoFile(
-      root,
-      "src/github/design-protection-restructure-inputs.ts",
-      "// fixture gate module\n",
-    );
-    writeRepoFile(
-      root,
-      "src/github/design-protection-restructure-expected-tree.ts",
-      "// fixture gate module\n",
-    );
-    writeRepoFile(root, bookkeeping[0], fixtureRepositoryPlacement(null));
-    if (options.omitBookkeepingFromT0 !== bookkeeping[1])
-      writeRepoFile(root, bookkeeping[1], fixtureMoveDesign(null));
-    writeRepoFile(root, bookkeeping[2], fixturePinSource(null));
-    if (options.secondManualEdit)
-      writeRepoFile(root, "tests/u.test.ts", 'test("original-u", () => {});\n');
-    if (options.gateModuleHandEdit || options.modifyGateModule)
-      writeRepoFile(root, "src/github/design-protection.ts", "export const pin = null;\n");
-    if (options.modifyPackageLock) writeRepoFile(root, "package-lock.json", "{}\n");
-    if (options.largeProtectedMove) {
-      for (let index = 1; index <= 60; index += 1) {
-        writeRepoFile(
-          root,
-          `docs/design/harness/bulk/${String(index).padStart(3, "0")}.md`,
-          `original-bulk-${String(index).padStart(3, "0")}\n`,
-        );
-      }
-    }
-    const original = commit(root, "fixture O");
-    git(root, "update-ref", "refs/remotes/origin/main", original);
+      options,
+      codemodEntryPath,
+      helperPath,
+      bookkeeping,
+    });
 
     const moves = [
       ...(protectedMove
@@ -224,12 +135,6 @@ export function makeMoveFixture(
     const handEditsSha256 = sha256(handEdits);
 
     git(root, "checkout", "-b", "base", original);
-    writeRepoFile(
-      root,
-      codemodEntryPath,
-      'export { runCodemodWithEffectiveTree } from "./fixture-codemod-lib.mjs";\n',
-    );
-    writeRepoFile(root, helperPath, "export const fixture = true;\n");
     if (!options.missingMoveTable)
       writeRepoFile(
         root,

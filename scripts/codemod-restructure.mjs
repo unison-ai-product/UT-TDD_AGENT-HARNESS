@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { readBlobs } from "../src/restructure/git-tree.ts";
+import { listTreeFiles, readBlobs } from "../src/restructure/git-tree.ts";
 import { loadMoveTableInput, MoveTableInputError } from "../src/restructure/move-table-input.ts";
 import { normalizeMovePath } from "../src/restructure/move-table-validation.ts";
 import { scanReferences } from "../src/restructure/reference-scan.ts";
@@ -67,7 +67,7 @@ function stopReport(options, reason, detail, details = {}) {
   };
 }
 
-export function runCodemod(args = process.argv.slice(2)) {
+function runCodemodWithInput(args, internalInput = {}) {
   let options = {};
   try {
     options = parseArgs(args);
@@ -82,7 +82,11 @@ export function runCodemod(args = process.argv.slice(2)) {
       moveTablePath,
       expectedSha256: options["--move-table-sha256"],
     });
-    const scan = scanReferences(repo, baseCommit, loaded.moves);
+    const effectiveTree = internalInput.effectiveTree;
+    const effectiveEntries = effectiveTree
+      ? validateEffectiveTree(repo, loaded.baseTree, effectiveTree)
+      : loaded.baseTree;
+    const scan = scanReferences({ repo, baseCommit, moves: loaded.moves, effectiveTree });
     const selectedEntries = loaded.selection.ok ? (loaded.selection.table?.entries ?? []) : [];
     const requiredBlobOids = new Set([
       ...scan.hits.map((hit) => hit.blob),
@@ -90,7 +94,7 @@ export function runCodemod(args = process.argv.slice(2)) {
     ]);
     const baseBlobs = readBlobs(
       repo,
-      loaded.baseTree.filter((entry) => entry.type === "blob" && requiredBlobOids.has(entry.oid)),
+      effectiveEntries.filter((entry) => entry.type === "blob" && requiredBlobOids.has(entry.oid)),
     );
     const result = buildRestructureCommit({
       repo,
@@ -99,7 +103,7 @@ export function runCodemod(args = process.argv.slice(2)) {
       moveTablePath,
       moveTableSha256: loaded.moveTableSha256,
       moves: loaded.moves,
-      baseEntries: loaded.baseTree,
+      baseEntries: effectiveEntries,
       baseBlobs,
       hits: scan.hits,
       counts: scan.summary,
@@ -107,6 +111,7 @@ export function runCodemod(args = process.argv.slice(2)) {
       selection: loaded.selection,
       normalizePath: normalizeMovePath,
       commitMessage: `restructure codemod ${baseCommit}`,
+      ...(effectiveTree ? { effectiveTree } : {}),
     });
     return {
       report: result.report,
@@ -132,6 +137,47 @@ export function runCodemod(args = process.argv.slice(2)) {
     }
     throw error;
   }
+}
+
+function validateEffectiveTree(repo, baseEntries, effectiveTree) {
+  if (!/^[0-9a-f]{40}$/.test(effectiveTree))
+    throw new ContractStop("input_missing", "effectiveTree must be a full tree oid", {});
+  let entries;
+  try {
+    const objectType = execFileSync("git", ["-C", repo, "cat-file", "-t", effectiveTree], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+      windowsHide: true,
+    }).trim();
+    if (objectType !== "tree")
+      throw new Error("effectiveTree object is not a tree");
+    entries = listTreeFiles(repo, effectiveTree);
+  } catch {
+    throw new ContractStop("input_missing", "effectiveTree is not an available tree", {});
+  }
+  const base = new Map(baseEntries.map(({ path, mode, type }) => [path, `${mode}\0${type}`]));
+  const effective = new Map(entries.map(({ path, mode, type }) => [path, `${mode}\0${type}`]));
+  if (
+    base.size !== effective.size ||
+    [...base].some(([path, modeType]) => effective.get(path) !== modeType)
+  )
+    throw new ContractStop(
+      "input_missing",
+      "effectiveTree path set and modes must match base_commit",
+      {},
+    );
+  return entries;
+}
+
+export function runCodemod(args = process.argv.slice(2)) {
+  return runCodemodWithInput(args);
+}
+
+/** Private gate integration. The CLI never parses or forwards this input. */
+export function runCodemodWithEffectiveTree(args, effectiveTree) {
+  if (!/^[0-9a-f]{40}$/.test(effectiveTree))
+    throw new Error("effective tree must be a full tree oid");
+  return runCodemodWithInput(args, { effectiveTree });
 }
 
 export function main(args = process.argv.slice(2)) {
