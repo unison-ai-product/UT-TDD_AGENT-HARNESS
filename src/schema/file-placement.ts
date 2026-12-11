@@ -285,6 +285,7 @@ export const PLACEMENT_SUBTREE_ROWS: readonly string[] = [
   "src/profile/",
   "src/projection/",
   "src/records/",
+  "src/redteam/",
   "src/restructure/",
   "src/roadmap/",
   "src/runtime/",
