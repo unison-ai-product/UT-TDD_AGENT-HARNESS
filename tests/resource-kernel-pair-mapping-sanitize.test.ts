@@ -57,4 +57,20 @@ describe("Resource Kernel pair mapping: isBlankMarkdownCell の多段除去 (#25
   it("U-RGKPAIR-012: comment/tag の外に可視文字があれば入れ子の除去後も空欄にしない", () => {
     expect(emptyAttributeRows("<!<!---->--x-->visible")).toEqual([]);
   });
+
+  it("U-RGKPAIR-012: 閉じ無し comment は残り、中身が可視文字として扱われる", () => {
+    expect(emptyAttributeRows("<!--x")).toEqual([]);
+    expect(emptyAttributeRows("<!-->x")).toEqual([]);
+  });
+
+  it("U-RGKPAIR-012: `<<!--` 始まりの comment と重なった comment は畳まれる", () => {
+    expect(emptyAttributeRows("<<!---->>")).toEqual(["IT-RGK-PHYS-001"]);
+    expect(emptyAttributeRows("<!--a<!--b-->")).toEqual(["IT-RGK-PHYS-001"]);
+    expect(emptyAttributeRows("<<!--x-->b>")).toEqual(["IT-RGK-PHYS-001"]);
+  });
+
+  it("U-RGKPAIR-012: 引用符内の `>` を含む tag は 1 つの tag として畳まれる", () => {
+    expect(emptyAttributeRows('<a title=">">')).toEqual(["IT-RGK-PHYS-001"]);
+    expect(emptyAttributeRows('<a title=">">text')).toEqual([]);
+  });
 });

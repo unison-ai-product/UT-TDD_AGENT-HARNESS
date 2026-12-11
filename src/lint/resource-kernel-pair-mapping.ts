@@ -12,6 +12,7 @@
 
 import { decodeHTML } from "entities/decode";
 import { marked } from "marked";
+import { reduceMarkdownCellMarkup } from "./markdown-cell-markup.ts";
 
 /** freeze 属性表の 1 行 (ID + 6 属性)。 */
 export interface FreezeAttributeRow {
@@ -124,38 +125,9 @@ const CONTRACT_SOURCE_PATTERN = /^§[1-6](\.\d+)?$/;
 
 const PIPE_PLACEHOLDER = "\u0000PIPE\u0000";
 const EMPTY_HTML_ELEMENT_PATTERN = /<([a-z][a-z0-9-]*)\b[^>]*>\s*<\/\1>/gi;
-/**
- * `<!--...-->` を左から順に除去する (閉じ無しの `<!--` は残す)。
- * 正規表現の replace ではなく indexOf で走査するのは、CodeQL の
- * js/incomplete-multi-character-sanitization が固定点ループを認識しないため。
- */
-function stripHtmlComments(input: string): string {
-  let out = "";
-  let rest = input;
-  for (;;) {
-    const start = rest.indexOf("<!--");
-    if (start < 0) return out + rest;
-    const end = rest.indexOf("-->", start + 4);
-    if (end < 0) return out + rest;
-    out += rest.slice(0, start);
-    rest = rest.slice(end + 3);
-  }
-}
-
 function isBlankMarkdownCell(value: string): boolean {
-  // 1 回の除去では `<!<!---->--` のように除去結果が新しい comment/tag を作る入力が残る。
-  // 固定点まで繰り返す。
-  let stripped = value;
-  let beforeStrip: string;
-  do {
-    beforeStrip = stripped;
-    stripped = stripHtmlComments(stripped)
-      .replace(/<br\s*\/?>/gi, "")
-      .replace(/<(?:[^>"']|"[^"]*"|'[^']*')+>/g, "");
-  } while (stripped !== beforeStrip);
-  // 固定点後に残る `<` / `>` は単独文字として除去する。いずれも英数字ではないため blank 判定
-  // (= 空欄として lint が指摘する fail-closed 側) は変わらず、未除去の tag 断片を後段へ流さない。
-  stripped = stripped.replace(/[<>]/g, "");
+  // comment / tag は replace ではなく reducer で畳む (#2527)。残る `<` / `>` は含まれない。
+  const stripped = reduceMarkdownCellMarkup(value);
   let normalized = decodeHTML(stripped)
     .replace(/!?\[([^\]]*)\](?:\([^)]*\)|\[[^\]]*\])/g, "$1")
     .replace(/[*_~`]+/g, "");
