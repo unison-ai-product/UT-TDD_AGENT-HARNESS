@@ -361,11 +361,7 @@ if (executable === "gh" || executable === "gh.exe") {
   const expectedHead = ${JSON.stringify(head)};
   if (argv[0] === path.resolve(process.cwd(), "pr")) argv[0] = "pr";
   if (argv[0] === path.resolve(process.cwd(), "api")) argv[0] = "api";
-  const record = (response = "", code = 0) => {
-    fs.appendFileSync(tracePath, JSON.stringify(argv) + "\\n");
-    if (response) fs.writeSync(1, response);
-    process.exit(code);
-  };
+  const record = (response = "", code = 0) => { fs.appendFileSync(tracePath, JSON.stringify(argv) + "\\n"); if (response) fs.writeSync(1, response); process.exit(code); };
   const exact = (...expected) => argv.length === expected.length && expected.every((value, index) => argv[index] === value);
   if (exact("pr", "view", "418", "--json", "headRefOid", "--jq", ".headRefOid")) record(expectedHead + "\\n");
   if (exact("pr", "view", "418", "--json", "author")) record(JSON.stringify({ author: { login: "canary-operator" } }) + "\\n");
