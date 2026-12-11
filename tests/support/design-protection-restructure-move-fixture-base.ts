@@ -52,6 +52,8 @@ export interface MoveFixtureOptions {
 }
 
 const PRODUCTION_CODEMOD_FILES = [
+  "src/git/system-command.ts",
+  "src/github/restructure-codemod-node.ts",
   "scripts/codemod-restructure-internal.mjs",
   "scripts/codemod-restructure.mjs",
   "src/runtime/windows-hide.ts",

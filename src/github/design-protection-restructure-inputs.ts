@@ -217,6 +217,8 @@ const GATE_MODULES = [
   "src/github/design-protection-restructure-inputs.ts",
   "src/github/design-protection-restructure-codemod.ts",
   "src/github/git-diff.ts",
+  "src/github/restructure-codemod-node.ts",
+  "src/git/system-command.ts",
   "src/cli.ts",
   ".github/workflows/harness-check.yml",
   "package.json",

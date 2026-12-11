@@ -18,6 +18,8 @@ const RESTRUCTURE_GATE_MODULE_PATHS = [
   "src/github/design-protection-restructure-codemod.ts",
   "src/github/design-protection-restructure-inputs.ts",
   "src/github/design-protection-restructure-expected-tree.ts",
+  "src/github/restructure-codemod-node.ts",
+  "src/git/system-command.ts",
 ];
 
 function commitBaseMutation(
@@ -27,9 +29,13 @@ function commitBaseMutation(
 ): { base: string; head: string } {
   git(fixture.root, "checkout", "-B", "mutated-base", fixture.base);
   mutation();
-  const base = mutationAlreadyStaged
-    ? git(fixture.root, "commit", "--quiet", "-m", "mutate trusted base input").trim()
-    : commit(fixture.root, "mutate trusted base input");
+  let base: string;
+  if (mutationAlreadyStaged) {
+    git(fixture.root, "commit", "--quiet", "-m", "mutate trusted base input");
+    base = git(fixture.root, "rev-parse", "HEAD").trim();
+  } else {
+    base = commit(fixture.root, "mutate trusted base input");
+  }
   fixture.report = { ...fixture.report, codemod_commit: base };
   git(fixture.root, "checkout", "-B", "mutated-head", base);
   git(fixture.root, "merge", "--quiet", "--no-ff", fixture.pr, "-m", "mutated H");

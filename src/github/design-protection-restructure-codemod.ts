@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { movesBaseCommit, readBlob, readTree } from "./design-protection-restructure-inputs.ts";
 import type { RestructureCodemodPort } from "./design-protection-restructure-move.ts";
 import { decodeUtf8, type GitCommandPort, SystemGitCommandPort } from "./git-diff.ts";
+import { runRestructureCodemodNode } from "./restructure-codemod-node.ts";
 
 export function createSystemCodemodPort(git: GitCommandPort): RestructureCodemodPort {
   const repoRoot = decodeUtf8(git.run(["rev-parse", "--show-toplevel"])).trim();
@@ -224,7 +225,7 @@ function invokeInternalEntry({
   });
   let stdout: Buffer;
   try {
-    stdout = new SystemGitCommandPort(repo).runNode(runner, {
+    stdout = runRestructureCodemodNode(runner, {
       cwd: repo,
       env: codemodEnv,
       timeout: 180_000,
