@@ -169,7 +169,7 @@ function runCli(
   return { exitCode, stderr: stderr.join(""), stdout: stdout.join(""), spawnCalls };
 }
 
-function base(execute: boolean, head = HEAD): string[] {
+function base(execute: boolean, head = HEAD, authorModel = "gpt-6-luna"): string[] {
   return [
     "--role",
     "blind-reviewer",
@@ -178,7 +178,7 @@ function base(execute: boolean, head = HEAD): string[] {
     ...(execute ? ["--execute"] : []),
     "--review-pr",
     String(PR),
-    ...["--review-author-model", "gpt-6-luna"],
+    ...["--review-author-model", authorModel],
     "--review-head",
     head,
   ];
@@ -336,7 +336,7 @@ describe("review request admission (issue #1600)", () => {
 
   it("U-RVADM-006: codex runtime でも明示の claude が記録される", () => {
     runCli("codex", "codex", [
-      ...base(true),
+      ...base(true, HEAD, "claude-sonnet-5-5"),
       "--review-revision",
       "r1",
       "--review-author-family",

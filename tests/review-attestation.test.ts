@@ -438,7 +438,7 @@ describe("review attestation (U-RVATT)", () => {
       "--task",
       "review slice",
       "--review-pr=731",
-      "--review-author-model=gpt-6-luna",
+      "--review-author-model=claude-sonnet-5-5",
       "--review-head",
       head,
       "--review-revision",

@@ -108,7 +108,7 @@ async function dryRunTask(provider: "claude" | "codex", role: string): Promise<s
           "--review-pr",
           "701",
           "--review-author-model",
-          "gpt-6-luna",
+          "claude-sonnet-5-5",
           "--review-head",
           "a".repeat(40),
           "--review-revision",
