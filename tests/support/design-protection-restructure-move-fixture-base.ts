@@ -139,7 +139,8 @@ export function initializeMoveFixtureRepository({
     "// fixture gate module\n",
   );
   writeRepoFile(root, "src/github/restructure-codemod-node.ts", "// fixture gate module\n");
-  writeRepoFile(root, "src/git/system-command.ts", "// fixture gate module\n");
+  if (!options.includeProductionCodemod)
+    writeRepoFile(root, "src/git/system-command.ts", "// fixture gate module\n");
   writeRepoFile(root, bookkeeping[0], fixtureRepositoryPlacement(null));
   if (options.omitBookkeepingFromT0 !== bookkeeping[1])
     writeRepoFile(root, bookkeeping[1], fixtureMoveDesign(null));
