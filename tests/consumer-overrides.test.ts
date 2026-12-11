@@ -2,6 +2,9 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { CODE_SIZE_LIMITS } from "../src/lint/code-size.ts";
+import { DOC_SPLIT_LIMITS } from "../src/lint/doc-split.ts";
+import { buildBranchProtectionPayload } from "../src/setup/branch-protection.ts";
 import {
   applyDistributedFiles,
   verifyDistributedFiles,
@@ -209,15 +212,17 @@ describe("consumer overrides load", () => {
 
   it("baseline matches the live gate constants", () => {
     expect(DEFAULT_CONTROL_BASELINE.thresholds["code-size.maxFileLines"]).toEqual({
-      value: 500,
+      value: CODE_SIZE_LIMITS.src.lines,
       direction: "max",
     });
     expect(DEFAULT_CONTROL_BASELINE.thresholds["doc-split.maxLines"]).toEqual({
-      value: 400,
+      value: DOC_SPLIT_LIMITS["l6-topic"].lines,
       direction: "max",
     });
     expect(DEFAULT_CONTROL_BASELINE.thresholds["review.minApprovals"]).toEqual({
-      value: 1,
+      value:
+        buildBranchProtectionPayload().required_pull_request_reviews
+          .required_approving_review_count,
       direction: "min",
     });
   });
