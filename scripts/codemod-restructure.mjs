@@ -86,7 +86,7 @@ function runCodemodWithInput(args, internalInput = {}) {
     const effectiveEntries = effectiveTree
       ? validateEffectiveTree(repo, loaded.baseTree, effectiveTree)
       : loaded.baseTree;
-    const scan = scanReferences(repo, baseCommit, loaded.moves, effectiveTree);
+    const scan = scanReferences({ repo, baseCommit, moves: loaded.moves, effectiveTree });
     const selectedEntries = loaded.selection.ok ? (loaded.selection.table?.entries ?? []) : [];
     const requiredBlobOids = new Set([
       ...scan.hits.map((hit) => hit.blob),
