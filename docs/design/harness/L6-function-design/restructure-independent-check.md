@@ -1,7 +1,7 @@
 ---
 layer: L6
 artifact_type: design_doc
-status: draft
+status: confirmed
 sub_doc: function-spec
 artifact_role: topic_restructure_independent_check
 pair_artifact: docs/test-design/harness/L7-restructure-codemod-test-design.md
