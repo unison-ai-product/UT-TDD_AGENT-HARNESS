@@ -2,7 +2,7 @@
 layer: L6
 executed_at_layer: L7
 artifact_type: test_design
-status: confirmed
+status: draft
 pair_artifact: docs/design/harness/L6-function-design/
 parent_doc: docs/design/harness/L6-function-design/function-spec.md
 related_l0: docs/governance/ut-tdd-agent-harness-concept_v3.1.md
@@ -11,7 +11,7 @@ related_l6_edge_case: docs/design/harness/L6-function-design/edge-case.md
 next_pair_freeze: L6
 v2_import: docs/migration/v2-import-ledger.md
 created: 2026-05-29
-updated: 2026-07-10
+updated: 2026-12-11
 ---
 
 ## 2026-06-09 L6 pair-scope addendum
@@ -581,7 +581,7 @@ U-DEPD / U-REGEXP の oracle は `docs/test-design/harness/L7-dependency-drift-t
 |---|---|---|
 | U-REFACTOR-LIFE-001 | `migrate` / schema registry | `refactor_candidates` table と `idx_refactor_candidates_state` が作成される。 |
 | U-REFACTOR-LIFE-002 | `projectRefactorCandidateSignals` | detector output が `refactor_candidates.state=open` として登録され、既存 `quality_signals` projection も維持される。 |
-| U-REFACTOR-LIFE-003 | `decideRefactorCandidate` + `rebuildHarnessDb` | `rejected` にした candidate は次回 rebuild でも `open` に戻らず、feedback event が再発火しない。 |
+| U-REFACTOR-LIFE-003 | `recordRefactorCandidateDecision` + `rebuildHarnessDb` | `rejected` receipt の candidate は次回 rebuild でも `open` に戻らず、feedback event が再発火しない。 |
 - 関連 detector 後続 (`PLAN-L7-148`/`150`/`151`/`152`/`153`/`158`) は本 descent を基点とする (module extraction /
   closure sweep / precision+policy extraction)。
 
@@ -590,7 +590,21 @@ U-DEPD / U-REGEXP の oracle は `docs/test-design/harness/L7-dependency-drift-t
 | U-ID | 対象 | oracle |
 |---|---|---|
 | U-REFACTOR-ROUTE-001 | `projectVerificationDefectRoutingRefactorCandidates` + `rebuildHarnessDb` | 右肺 `defect_routing` 文脈を持つ verification finding fixture は `refactor_candidates.kind=verification-defect-routing` と `quality_signals.source=verification-defect-routing` に投影される。 |
-| U-REFACTOR-ROUTE-002 | `decideRefactorCandidate` + `rebuildHarnessDb` | `accepted` にした verification defect routing candidate は `linked_plan_id` を保持し、次回 rebuild で `open` に戻らず signal は `pass` へ落ちる。 |
+| U-REFACTOR-ROUTE-002 | `recordRefactorCandidateDecision` + `rebuildHarnessDb` | `accepted` receipt の verification defect routing candidate は `linked_plan_id` を保持し、次回 rebuild で `open` に戻らず signal は `pass` へ落ちる。 |
+
+### §1.23d AC-012 tracked refactor decision receipt oracles (draft)
+
+> Pair: `docs/design/harness/L6-function-design/function-spec.md` AC-012 refactor decision receipt contract and
+> `docs/design/harness/L5-detailed-design/physical-data.md` §9.3.1. These oracles replace DB-row retention as the source of
+> accepted/rejected/implemented state; they do not authorize deleting the existing registry table or unverified rows.
+
+| U-ID | subject | oracle |
+|---|---|---|
+| U-REFACTOR-DECISION-001 | canonical receipt parser/reducer | Valid tracked receipt exact keys/path, canonical UTF-8 JSON digest (object keys UTF-8 bytewise sorted; digest field excluded), candidate key, kind/subject identity, required linked plan, and UTC time produce one current decision. Same digest/content duplicates are idempotent. |
+| U-REFACTOR-DECISION-002 | competing receipt branches | Two distinct current decisions for one candidate without a receipt that supersedes every current leaf produce `candidate-decision-conflict`; rebuild fails before clearing and the entire prior DB projection is unchanged. Ordering by timestamp, directory enumeration, or git commit time cannot select a winner. |
+| U-REFACTOR-DECISION-003 | explicit supersede | A new receipt that names every current leaf digest yields one current decision; every prior receipt remains unchanged and the deterministic rebuild projects the new state. Missing, cross-candidate, duplicate, or cyclic supersede references fail-close. |
+| U-REFACTOR-DECISION-004 | detector/decision union | Detector fields and `reason` are regenerated from source. Decision receipts remain projected for candidates absent from the current detector set; they do not become `open` on later re-detection. Receipt records state/link/time only and does not claim a separate decision rationale. |
+| U-REFACTOR-DECISION-005 | legacy row migration validation | A synthetic legacy DB with each decided state and matching receipts passes exact two-way candidate-key/identity/state/linked-plan/decision-time comparison. A missing, duplicate, conflicting, or altered receipt fails validation and leaves every pre-migration row unchanged. No live harness DB is an oracle. |
 
 ### §1.24 U-SKILL-IDX (skill 索引モデル 由来、PLAN-L6-37 add-design / skill-index.md §1-§5、FR-L1-47/FR-L1-12)
 
