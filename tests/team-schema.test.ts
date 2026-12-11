@@ -7,7 +7,7 @@ import {
   teamDefinitionSchema,
 } from "../src/schema/team.ts";
 
-describe("U-TEAM-001 teamDefinitionSchema", () => {
+describe("teamDefinitionSchema (退役予定 #1119)", () => {
   const valid = {
     name: "t",
     members: [{ role: "se", engine: "codex-se", task: "実装" }],
@@ -134,7 +134,7 @@ describe("U-TEAM-001 teamDefinitionSchema", () => {
   });
 });
 
-describe("U-TEAM-002 mustSerialize", () => {
+describe("mustSerialize (退役予定 #1119)", () => {
   const r = (over: Partial<SerializationReason> = {}): SerializationReason => ({
     file_conflict: false,
     downstream_dependency: false,

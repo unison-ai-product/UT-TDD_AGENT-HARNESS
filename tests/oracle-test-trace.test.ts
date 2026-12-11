@@ -1740,9 +1740,9 @@ describe("derived ratchet 検証 (U-OIDGATE-005..007)", () => {
     expect(derived).not.toEqual(stale);
   });
 
-  it("U-OIDGATE-007: 既存 89 件 baseline は本変更で不変 (別集合 ratchet)", () => {
+  it("U-OIDGATE-007: 既存 87 件 baseline は本変更で不変 (別集合 ratchet)", () => {
     const input = loadOracleTestTraceInput(process.cwd());
-    expect(input.baseline.size).toBe(89);
+    expect(input.baseline.size).toBe(87);
     // 拡張債務が既存 baseline へ混入していないことの負の回帰網。
     for (const id of input.widenedBaseline) {
       expect(input.baseline.has(id)).toBe(false);
@@ -1886,8 +1886,8 @@ describe("loadOracleTestTraceInput real repo (U-OTT-004/005)", () => {
     ).toHaveLength(2);
   });
 
-  it("U-OTT-006: 既存の citation baseline 89 件は本変更で不変", () => {
-    expect(loadOracleTestTraceInput(process.cwd()).baseline.size).toBe(89);
+  it("U-OTT-006: 既存の citation baseline 87 件は本変更で不変", () => {
+    expect(loadOracleTestTraceInput(process.cwd()).baseline.size).toBe(87);
   });
 
   it("U-OIDGATE-011: 実 repo の未宣言 test-label 集合は citation baseline と一致する", () => {

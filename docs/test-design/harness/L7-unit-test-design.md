@@ -540,9 +540,7 @@ U-DEPD / U-REGEXP の oracle は `docs/test-design/harness/L7-dependency-drift-t
 | U-DOCTOR-GATE-02 | `checkGateRunCoverage` 証跡照合 | DB の実行 ID、gate ID、状態、日時、証跡パスを元の証跡と照合し、不一致を fail-close する。S7 後の新規投影・修復は `plan_id` に SQL NULL を記録する。既存の空文字と NULL は照合時に同値とし、既存の非空値は元の証跡と gate・workflow の両行で一致する場合だけ認め、保存値を保持する。 |
 | U-DOCTOR-GATE-03 | `checkGateRunCoverage` DB-only 除外 | 証跡が無い実行の DB-only gate row と `stableId("gate-workflow", gate_run_id)` 由来の対応 workflow row を両方除外し、欠落対にしない (`gate_runs=0` は fail-close)。既存 `U-DOCTOR-GATE-01` の「証跡欠落」は現存証跡に対する必要 row の欠落・不正を指す。正常再投影は冪等。 |
 | U-DOCTOR-GATE-04 | `checkGateRunCoverage` / `analyzeDriveDbRegistration` | 追加・除外・全列照合を全体 transaction 内で行い、全証跡を評価する。1件でも不一致なら追加・削除を含め rollback し旧状態を保つ (「独立」は評価順序であり部分 commit ではない)。 |
-| U-TEAMRUN-001 | `validateTeamRun` | hybrid 以外は fail / hybrid で worker(se) と reviewer(tl/qa) が別 provider なら pass |
-| U-TEAMRUN-002 | `validateTeamRun` | 同一 role/provider 重複、worker/reviewer 同一 provider は fail |
-| U-TEAMRUN-003 | `recommendTeamLaunch` + `buildTeamRunPlan` | `team suggest` が返す critical definition は `se -> tl -> qa` の依存順へ正規化され、全 member が high effort selection を持つ。member prompt は resolved `provider` を header に出し、`model_family` 推奨ラベルと runtime provider を混同しない |
+| U-TEAMRUN-003 | `recommendTeamLaunch` | `team suggest` が返す critical definition は `se -> tl -> qa` の依存順へ正規化される (`team run` / `buildTeamRunPlan` は #1119 群4 で退役済みのため、本行は `recommendTeamLaunch` の検証だけを指す。退役契約は `docs/design/harness/L6-function-design/team-run-retirement.md`) |
 | U-ADAPTER-001 | `buildAdapterPlan` | `ut-tdd codex` / `ut-tdd claude` dry-run command plan を mode に基づき available 判定 / Codex provider args は `exec -`、Claude provider args は Claude Code print-mode の `--print --input-format text` / 両 provider とも prompt 本文は `plan.stdin` に保持し argv へ渡さない / `AdapterIntent.planId` は任意の harness metadata として `plan.plan_id` に保持し、provider CLI args へ追加しない。CLI `--plan` flag の契約は含めない |
 
 ### §1.22 U-DESC (descent-obligation ledger 由来、PLAN-L6-35 add-design / descent-obligation.md §1-§4、FR-L1-03)
@@ -661,7 +659,7 @@ U-DEPD / U-REGEXP の oracle は `docs/test-design/harness/L7-dependency-drift-t
 - **module-drift.md change-impact addendum (analyzeChangeImpact/parseGitPorcelain/loadChangedFiles/changeImpactMessages) → U-CHGIMPACT-001〜004** (コード変更に対する設計・テスト更新漏れ検出。doctor hard guard。孤児 0)
 - **module-drift.md coding-rules addendum (analyzeCodingRules/loadCodingRuleDocs/loadCodingWorkflowDocs/codingRulesMessages/checkCodingRules) → U-CODE-001〜010** (requirements-level coding rule SSoT + workflow placement + error/module-boundary + machine-surface-language の機械検出。doctor hard guard。孤児 0)
 - **module-drift.md DDD/TDD strictness addendum (analyzeDddTddRules/loadDddTddInputs/dddTddRulesMessages/checkDddTddRules) → U-DDDTDD-001〜008** (DDD/TDD SSoT + workflow placement + Red-first evidence + test oracle + integration GWT の機械検出。doctor hard guard。孤児 0)
-- **team.ts §2.2 schema / 関数 (teamDefinitionSchema/mustSerialize) + team/launch-policy.ts → U-TEAM-001〜003** (add-feature 差分、IMP-050。孤児 0)
+- **team/launch-policy.ts → U-TEAM-003** (add-feature 差分、IMP-050。`teamDefinitionSchema` / `mustSerialize` の U-TEAM-001〜002 は #1119 群4 で退役。孤児 0)
 - **backfill-pairing.md §2.3 関数 (parseRequires/parseGlossaryTerms/normalizeTerm/parsePlan/analyzeBackfill/backfillMessages) → U-BACKFILL-001〜005** (add-feature 差分、IMP-051。normalizeTerm は parseGlossaryTerms/analyzeBackfill の内部パス経由で被覆。U-BACKFILL-006 の正式宣言は #1358 A4 PR-1 で退役。PLAN コーパス guard の実装と test body は後続 PR（退役 2/2）で物理削除。孤児 0)
 - **vmodel-pair-freeze.md §1-§3 関数 (loadPairDocs/analyzePairFreeze/pairFreezeMessages/lintVmodel) → U-VPAIR-001〜006** (add-feature 差分、PLAN-L7-11/IMP-067。lintVmodel は loadPairDocs→analyzePairFreeze→pairFreezeMessages の orchestration で U-VPAIR-005 実 repo ガードに内包。孤児 0)
 - **vmodel-pair-freeze.md §7 関数 (analyzeVerificationGroups/verificationGroupMessages、loadPairDocs status 拡張) → U-VTRIG-001〜005** (add-feature 差分、PLAN-L7-12/IMP-068。doctor checkVerificationGroups は U-VTRIG-005 実 repo ガードに内包。孤児 0)
@@ -670,7 +668,7 @@ U-DEPD / U-REGEXP の oracle は `docs/test-design/harness/L7-dependency-drift-t
 - S7 で退役した旧対応 **review-evidence-stale.md §2-§4 関数 (draft/降格 PLAN に残る stale approval の検出) → U-REVIEW-007〜008** (add-feature 差分、PLAN-L7-19/IMP-080。review-evidence 双方向性の逆向き検出）。
 - S7 で退役した旧対応 **cross-review-enforcement.md §1-§2 関数 (extractReviewEntries/analyzeReviewEvidence の crossReviewViolations、schema worker_model/reviewer_model) → U-XREVIEW-001〜005** (add-feature 差分、PLAN-L7-14/IMP-076。doctor 連動は U-REVIEW-006 実 repo ガードの crossReviewViolations==[] に内包）。
 - S7 で退役した旧対応 **test-before-review.md §2-§3 関数 (analyzeReviewEvidence の testBeforeReviewViolations、schema tests_green_at、reviewed_at/tests_green_at 抽出) → U-TORDER-001〜005** (add-feature 差分、PLAN-L7-15/IMP-077。doctor 連動は U-REVIEW-006 実 repo ガードの testBeforeReviewViolations==[] に内包。全駆動モデル普遍）。
-- **provider-handover.ts / gate/review-tier.ts / team/run.ts / team/launch-policy.ts / runtime/adapter.ts → U-PHOVER-001〜002 / U-GATE-001〜003 / U-TEAMRUN-001〜003 / U-ADAPTER-001** (review 残課題解消差分、2026-06-08。provider handover package、mode-aware judgment gate、hybrid team 分散、runtime adapter dry-run surface。孤児 0)
+- **provider-handover.ts / gate/review-tier.ts / team/launch-policy.ts / runtime/adapter.ts → U-PHOVER-001〜002 / U-GATE-001〜003 / U-TEAMRUN-003 / U-ADAPTER-001** (`team/run.ts` の U-TEAMRUN-001〜002 は #1119 群4 で退役。review 残課題解消差分、2026-06-08。provider handover package、mode-aware judgment gate、hybrid team 分散、runtime adapter dry-run surface。孤児 0)
 - **descent-obligation.md §1-§4 関数 (loadDescentAdjacency/loadTraceKeyedArtifacts/loadDeferLedger/generateObligations/analyzeDescentObligations/descentObligationMessages、doctor checkDescentObligation) → U-DESC-001〜008** (add-design 差分、PLAN-L6-35/FR-L1-03。load×3 は U-DESC-008 実 repo ガードに内包。上流駆動 obligation 生成 + defer ledger + impl-ahead ガードで absence-blind を是正。孤児 0)
 - **孤児 (設計で U 未被覆) = 0** を L7 entry で機械確認
 
@@ -2588,7 +2586,7 @@ baseline 縮小を機械強制する (詳細は issue #218 のコメント参照
 | `U-OIDGATE-004` | widened baseline 収載 ID が未 citation | `analyzeOracleTestTrace` | orphan にしない (ratchet) |
 | `U-OIDGATE-005` | 実 repo | 再導出 orphan 集合 vs `ORACLE_TEST_TRACE_WIDENED_BASELINE` | **集合一致** (件数でなく要素)。収載 oracle の citation 追加は baseline 縮小を機械強制する |
 | `U-OIDGATE-006` | 実 repo の derived 集合 + citation 済み実宣言 oracle を 1 件混入させた widened baseline | `collectOracleIds` + 集合比較 | 実機構経由で不一致として検出 (腐る baseline の抑止) |
-| `U-OIDGATE-007` | 既存 `ORACLE_TEST_TRACE_BASELINE` | 要素数と内容 | 89 件のまま不変。widened 集合と交差 0 |
+| `U-OIDGATE-007` | 既存 `ORACLE_TEST_TRACE_BASELINE` | 要素数と内容 | 87 件のまま不変 (退役した U-TEAMRUN-001/002 を除く)。widened 集合と交差 0 |
 
 ## oracle-test-trace 逆向き test-label citation (Issue #259 / PLAN-L7-483)
 
@@ -2605,7 +2603,7 @@ oracle-test-trace 自身の既存 test はこの表へ自己宣言する。
 | `U-OTT-003` | forward baseline 済み oracle | `analyzeOracleTestTrace` | known debt として orphan 0 |
 | `U-OTT-004` | 実 repo の forward orphan | `loadOracleTestTraceInput` | baseline 適用後 orphan 0 |
 | `U-OTT-005` | duplicate provenance baseline と実 repo | `loadOracleTestTraceInput` | duplicate / stale duplicate 0 |
-| `U-OTT-006` | forward baseline の不変性 | `ORACLE_TEST_TRACE_BASELINE` | 既存 89 件を維持 |
+| `U-OTT-006` | forward baseline の不変性 | `ORACLE_TEST_TRACE_BASELINE` | 既存 87 件を維持 (退役した U-TEAMRUN-001/002 を除く) |
 | `U-OIDGATE-008` | static `it("U-...")` label と、本文 fixture 内の fake ID | `collectOracleCitationSites` | label だけ site になり、本文 fake ID は無視 |
 | `U-OIDGATE-009` | `it.each(...)("U-...", ...)` / `skipIf(...)("U-...", ...)` | `collectOracleCitationSites` | chained label のみ site になり data provider は無視 |
 | `U-OIDGATE-010` | test-label の未宣言 ID | `analyzeOracleTestTrace` | citation finding を返し `ok=false` |
@@ -2683,10 +2681,10 @@ mutation、source/CLI変更、consumer E2Eを実行しない。`U-PACKPUB-001`�
 
 | ID | fixture / mutation | expected |
 | --- | --- | --- |
-| `U-PACKTPL-001` | tracked authoring sourceを同一inventoryへ渡す | required 6 artifactが各 exactly once、skills baseline不変 |
-| `U-PACKTPL-002` | explicit team blob projection、欠落・path・bytes・mode drift | 固定destinationへのprojectionだけを許可し、source `.ut-tdd` pathを出力しない |
+| `U-PACKTPL-001` | tracked authoring sourceを同一inventoryへ渡す | required artifactが各 exactly once、skills baseline不変 |
+| `U-PACKTPL-002` | explicit projection (design L6)、欠落・path・bytes・mode drift | 固定destinationへのprojectionだけを許可し、source `.ut-tdd` pathを出力しない |
 | `U-PACKTPL-003` | materializer／deterministic tarへ集合を渡す | artifact path・mode・size・digestの不一致をtyped deny |
-| `U-PACKTPL-004` | clean Packだけでauthoring smokeを実行 | PLAN/design/state/prompt読込とteam schema parseが成功、source fallback 0 |
+| `U-PACKTPL-004` | clean Packだけでauthoring smokeを実行 | PLAN/design/state/prompt読込が成功、source fallback 0 |
 | `U-PACKTPL-005` | required familyを各1件除去 | 対応するplan/materializer/tar/smokeをfail-close |
 | `U-PACKTPL-006` | docs/templates全体または`.ut-tdd`全体を許可へ変異 | source-only/runtime stateの混入をdeny |
 | `U-PACKTPL-007` | personal path、Bun、legacy runtimeを各1軸注入 | 注入軸だけtyped deny、正常templateは保持 |

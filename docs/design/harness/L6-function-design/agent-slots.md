@@ -31,7 +31,7 @@ ADR-001 準拠: 旧 Python コードを port せず TypeScript (Node) で全面�
 - 並列実行数の超過 warn (agent-guard 助言 / `.claude/CLAUDE.md` 「上限 8」と整合)
 - stale slot (released されず放置) の doctor surface
 - peak_parallel 統計
-- `ut-tdd team run` (`hybrid` mode) の入力 schema (`src/schema/team.ts`) を型保証
+- (退役) `team run` サブコマンドの入力 schema (`src/schema/team.ts` の team 定義) は #1119 群4 で退役した。契約は [team run と team definition の退役契約](team-run-retirement.md)
 
 ## §1 責務分離
 
@@ -47,8 +47,6 @@ ADR-001 準拠: 旧 Python コードを port せず TypeScript (Node) で全面�
 | `peakParallel` | sweep-line で同時実行ピーク数を算出 | **純関数**。fired_at parse 不能 slot はスキップ |
 | `exceedsParallelLimit` | active 数 `>= max` で超過判定 | **never throws** |
 | `recordGuardFire` | agent-guard 用: stale 自動失効 → fire → `{activeCount, exceeded}` を 1 load/save で返す | **fail-open** (catch → `{0, false}`) |
-| `teamDefinitionSchema` (team.ts) | `.ut-tdd/teams/*.yaml` の zod single source 検証 | zod `parse` が throw (設計意図の fail-close) |
-| `mustSerialize` (team.ts) | 直列化 3 条件 OR 判定 | **純関数**。`undefined → false` |
 
 全 `agent-slots.ts` 関数は **fail-open (never throws)**。記録の失敗でワークフローを止めない。
 
@@ -87,42 +85,14 @@ export const DEFAULT_STALE_MINUTES = 5;  // source reference の list_stale_slot
 
 **ストレージパス**: `.ut-tdd/state/agent-slots.json` (gitignored、runtime state)。
 
-### §2.2 team.ts (zod single source 設計)
+### §2.2 team.ts (退役済み: team 定義 schema)
 
-```ts
-export const VALID_TEAM_STRATEGIES = ["sequential", "parallel"] as const;
+`teamDefinitionSchema` / `teamMemberSchema` / `serializationReasonSchema` / `mustSerialize` / `VALID_TEAM_STRATEGIES` / `MAX_TEAM_PARALLEL` は #1119 群4 で退役した (`.ut-tdd/teams/*.yaml` を読む入力経路ごと廃止)。残すのは正規委譲経路が使う `modelOverrideSchema` / `reasoningEffortSchema` / `taskDifficultySchema` / `taskIntentSchema` で、検証を弱めない。退役の範囲と順序は [team-run-retirement.md](team-run-retirement.md) が正本。
 
-// 直列化 3 条件 (IMP-049)
-export const serializationReasonSchema = z.object({
-  file_conflict: z.boolean().default(false),
-  downstream_dependency: z.boolean().default(false),
-  shared_state: z.boolean().default(false),
-});
 
-export const teamMemberSchema = z.object({
-  role: roleSchema,             // src/schema/index.ts の共通 role enum
-  engine: z.string().min(1),   // agent_kind として slot に記録
-  task: z.string().min(1),
-  difficulty: taskDifficultySchema.optional(),  // 未指定時は task から決定論推定
-  model: modelOverrideSchema.optional(),        // gpt-*|claude-*|codex-* safe token or haiku|sonnet|opus|local only
-  effort: reasoningEffortSchema.optional(),     // low|medium|high override
-  serialize_after: z.string().optional(),  // 個別直列化指定
-});
+**model/effort policy (FR-L1-37 landing)**: `difficulty` 未指定時は `selectTeamModel` が task keyword から `trivial|simple|standard|complex|critical` を決定論推定し、`recommendModelEffort` の `model_family` / `reasoning_effort` へ接続する。`model` / `effort` が明示された member は override として `model_selection.*_source="explicit"` に記録する。推挙は hidden prompt state ではなく `team suggest` の出力 (`definition.members[].model_selection`) に出す。`model` override は `gpt-*|claude-*|codex-*` の safe token (`[A-Za-z0-9._-]` only after provider prefix) または `haiku|sonnet|opus|local` のみ zod で受理し、タイポ・path-like 値・shell metachar を fail-close する。Claude は `--model` / `--effort` / `CLAUDE_CODE_EFFORT_LEVEL` に渡す。Codex は `-m` に model を渡し、effort は公式 surface を pin するまで evidence/prompt metadata に留める。
 
-export const teamDefinitionSchema = z.object({
-  name: z.string().min(1),
-  strategy: teamStrategySchema.default("sequential"),  // source reference の team_runner と同じ安全側デフォルト
-  max_parallel: z.number().int().positive().max(8).default(8),
-  serialization: serializationReasonSchema.optional(), // チーム全体の直列化根拠 (3 条件)
-  members: z.array(teamMemberSchema).min(1),           // 空 → reject (zod fail-close)
-});
-```
-
-`teamDefinitionSchema` は `ut-tdd team run --definition .ut-tdd/teams/<team>.yaml` (`hybrid` mode) の入力である。`strategy` のデフォルトを `sequential` にするのは source reference の team runner と同じ安全側設計。
-
-**model/effort policy (FR-L1-37 landing)**: `difficulty` 未指定時は `selectTeamModel` が task keyword から `trivial|simple|standard|complex|critical` を決定論推定し、`recommendModelEffort` の `model_family` / `reasoning_effort` へ接続する。`model` / `effort` が明示された member は override として `model_selection.*_source="explicit"` に記録する。推挙は hidden prompt state ではなく `buildTeamRunPlan().members[].model_selection` と prompt header に出す。prompt header は `engine` と別に resolved `provider` を明示し、`model_family` (推奨ラベル) と runtime provider を混同しない review evidence にする。`model` override は `gpt-*|claude-*|codex-*` の safe token (`[A-Za-z0-9._-]` only after provider prefix) または `haiku|sonnet|opus|local` のみ zod で受理し、タイポ・path-like 値・shell metachar を fail-close する。Claude は `--model` / `--effort` / `CLAUDE_CODE_EFFORT_LEVEL` に渡す。Codex は `-m` に model を渡し、effort は公式 surface を pin するまで evidence/prompt metadata に留める。
-
-**launch policy (`ut-tdd team suggest`)**: free-form task text から subagent/team 起動可否を決定論判定する。`trivial|simple` は単独実行を既定とし、`standard|complex|critical` は `hybrid` mode で cross-provider team を推奨する。`auth|database|doctor|migration|production|runtime|schema|security|subagent|windows` 等の risk term は `hybrid` mode で team 推奨を強制する。`claude-only` / `codex-only` / `standalone` では `should_launch=false` / `trigger="unavailable"` を返し、cross-provider review を暗黙代替しない。推奨結果は `TeamLaunchRecommendation` として `difficulty` / `trigger` / `reason` / `definition` を JSON に出し、`definition` は `teamDefinitionSchema` と同一 flow で `team run` に渡せる。`complex|critical` は reviewer を `serialize_after: se` にし、`critical` は `qa` verifier を追加する。
+**launch policy (`ut-tdd team suggest`)**: free-form task text から subagent/team 起動可否を決定論判定する。`trivial|simple` は単独実行を既定とし、`standard|complex|critical` は `hybrid` mode で cross-provider team を推奨する。`auth|database|doctor|migration|production|runtime|schema|security|subagent|windows` 等の risk term は `hybrid` mode で team 推奨を強制する。`claude-only` / `codex-only` / `standalone` では `should_launch=false` / `trigger="unavailable"` を返し、cross-provider review を暗黙代替しない。推奨結果は `TeamLaunchRecommendation` として `difficulty` / `trigger` / `reason` / `definition` を JSON に出し、`definition` は推奨する member 構成の JSON で、YAML parser にも `team run` にも依存しない (どちらも #1119 群4 で退役済み)。`complex|critical` は reviewer を `serialize_after: se` にし、`critical` は `qa` verifier を追加する。
 
 ## §2.3 関数 signature / DbC
 
@@ -139,7 +109,6 @@ export const teamDefinitionSchema = z.object({
 | `exceedsParallelLimit` | `(deps, max=8) => boolean` | `listActiveSlots(deps).length >= max` (上限到達で即 `true`、`>` でなく `>=`)。**never throws** |
 | `recordGuardFire` | `(input: { agentKind; max?: number; staleMinutes?: number }, deps) => {activeCount: number; exceeded: boolean}` | source coding rule の max 3 params に従い object input を受ける。I/O を 1 回の load→save に集約 (lost-update 窓を閉じる)。① `slot_source==="agent_guard"` かつ stale な slot を `status="cancelled"` に失効 → ② 新規 slot を push → ③ save → `activeCount` (agent_guard running 数) / `exceeded = activeCount >= max` を返す。catch → `{0, false}` (fail-open) |
 | `nodeAgentSlotsDeps` | `(repoRoot: string) => AgentSlotsDeps` | 実 I/O deps。`idSeq` は closure に閉じ込め module 状態を持たない (テスト間リセット不能回避) |
-| `mustSerialize` (team.ts) | `(reason: SerializationReason\|undefined) => boolean` | **純関数**。`file_conflict \|\| downstream_dependency \|\| shared_state` の OR。`undefined → false` |
 
 ### §2.3.1 FR roster capability alias 設計
 
@@ -157,20 +126,19 @@ Type/pseudocode の内容:
 
 **`peakParallel` 同時刻順序規則**: 同じタイムスタンプに fire と release が重なる場合、`release(-1)` を先に処理することで「前 slot が終わり次 slot が始まる」隣接パターンを peak 2 でなく peak 1 と正しく計上する。これは source reference の `sorted(key=lambda e: (e.t, e.delta))` と等価。
 
-**`recordGuardFire` Claude subagent 制約と release 経路 (IMP-106)**: Claude Code の subagent fire は `PreToolUse(Agent)` で捕捉できるが、`PostToolUse` での per-subagent release hook は無い。代わりに **`SubagentStop` hook → `releaseOldestGuardSlot` が通常の release を実時間で担う** (SubagentStop は終了 subagent の slot_id を payload に持たないため、最古 1 件を release する FIFO 近似で active 数を厳密維持)。hook 無効化 / crash / 強制停止で release が漏れた slot は SessionStart の `sweepStaleGuardSlots` が `cancelled` で回収する safety net。`recordGuardFire` 内の stale 自動失効は「次 fire」契機の追加保険として残す。`team_runner` 由来は `ut-tdd team run` が明示 release できるため両機構の対象外。
+**`recordGuardFire` Claude subagent 制約と release 経路 (IMP-106)**: Claude Code の subagent fire は `PreToolUse(Agent)` で捕捉できるが、`PostToolUse` での per-subagent release hook は無い。代わりに **`SubagentStop` hook → `releaseOldestGuardSlot` が通常の release を実時間で担う** (SubagentStop は終了 subagent の slot_id を payload に持たないため、最古 1 件を release する FIFO 近似で active 数を厳密維持)。hook 無効化 / crash / 強制停止で release が漏れた slot は SessionStart の `sweepStaleGuardSlots` が `cancelled` で回収する safety net。`recordGuardFire` 内の stale 自動失効は「次 fire」契機の追加保険として残す。`team_runner` 由来の slot は退役した `team run` が明示 release していたため両機構の対象外 (既存 state の読み取り互換のため値は残す)。
 
 **`releaseOldestGuardSlot` の単独 load→save と lost-update**: `releaseOldestGuardSlot` は 1 回の load→save で完結する。`recordGuardFire` の I-2 集約 (stale 失効 + fire を 1 load→save) は**同一関数内の 2 ステップ**を束ねるものであり、**別 hook invocation 間** (例: SubagentStop の release と次 PreToolUse(Agent) の fire が同一 ms に並走) の lost-update は I-2 では塞げない。この invocation 間競合は file lock を持たない JSON state 設計上、`fireSlot`/`releaseSlot`/`recordGuardFire`/`sweepStaleGuardSlots` すべてが等しく抱える既知の許容リスクであり、`releaseOldestGuardSlot` だけが非対称なわけではない。万一 count が ±1 ずれても fail-open 方針下で機能は停止せず、SessionStart の `sweepStaleGuardSlots` + 次 fire の stale 失効で次セッション開始時に self-heal する (active 数は運用 warn の近似指標であり厳密台帳ではない)。
 
-**`teamDefinitionSchema` 直列化 3 条件 (IMP-049)**: `serialization` フィールドはチーム全体の直列化根拠を機械記録する。`members[].serialize_after` は `parallel` 戦略でも個別 member を直列化するエスケープハッチ。どちらも `mustSerialize` の入力になる。
+**直列化 3 条件 (IMP-049、退役済み)**: `mustSerialize` と `serialization` フィールドは #1119 群4 で退役した。直列化の判断は `team suggest` の `serialize_after` 出力だけが残る。
 
 ## §3 テスト指針 (V-pair)
 
-generates pair: [L7 エージェント枠とチーム定義のテスト設計](../../../test-design/harness/L7-agent-slots-test-design.md) の **§1.9 U-SLOT-001〜008** / **§1.10 U-TEAM-001〜003** に、対象関数と期待結果を定義する。対象は本書 §2.3 の関数。trace は G7 で双方向凍結。
+generates pair: [L7 エージェント枠とチーム定義のテスト設計](../../../test-design/harness/L7-agent-slots-test-design.md) の **§1.9 U-SLOT-001〜008** / **§1.10 U-TEAM-003** (U-TEAM-001〜002 は #1119 群4 で退役) に、対象関数と期待結果を定義する。対象は本書 §2.3 の関数。trace は G7 で双方向凍結。
 
 ## §4 carry / 次工程
 
 - **doctor surface** ✅ 実装済: `listStaleSlots`/`peakParallel` を `ut-tdd doctor` の `agent-slots —` 行に接続済 (stale 件数 + peak_parallel を運用可視化)。
 - **release 経路** ✅ 実装済 (IMP-106): `SubagentStop` hook → `releaseOldestGuardSlot` で通常 release、`SessionStart` → `sweepStaleGuardSlots` で取りこぼし回収。`.claude/settings.json` 3 hook 化。
-- **`ut-tdd team run` 配線**: `teamDefinitionSchema` を parser として `team run` サブコマンドに接続する。`buildTeamRunPlan` は `members[]` を Claude/Codex 共通の launch plan (`provider`, `prompt`, `adapter.command/args`) に正規化し、dry-run をデフォルトにする。明示 `--execute` 時だけ `executeTeamRunPlan` が `fireSlot(slot_source="team_runner")` / provider adapter 実行 / `releaseSlot` を member 実行前後に呼ぶ。`strategy=parallel` は `max_parallel` ごとの batch 並列、`serialization` 3 条件が true の場合は sequential に縮退する (IMP-050 Layer-2 実装続き)。
-- **IMP-049 強制記録**: `mustSerialize` の結果を PLAN `§工程表` trace に機械記録する経路は stub 待ち。現状は `serialization` フィールドへの人手記述 + `mustSerialize` 純関数で判定。
+- **`team run` 配線 (退役)**: `team run` サブコマンドと `buildTeamRunPlan` / `executeTeamRunPlan` は #1119 群4 で退役する。`SlotSource` の `team_runner` は既存 state の読み取り互換のため本退役では変更しない (退役契約の範囲外)。
 - **PLAN-REVERSE back-fill**: IMP-050 要件の L3 back-fill は PLAN-REVERSE-* で後続 (本機能設計は add-feature として bottom-up で先行実装済)。
