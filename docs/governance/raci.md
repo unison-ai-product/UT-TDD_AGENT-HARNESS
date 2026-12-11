@@ -1,0 +1,32 @@
+---
+title: "工程 × 役割の責任分担表 (RACI)"
+status: draft
+owner: PM
+issue: 770
+updated: 2026-12-11
+---
+
+# 工程 × 役割の責任分担表 (RACI)
+
+UTV4-FR-002 / UTV4-AC-003 (Issue #770) の表である。表の読み方と検査の規則は `docs/design/harness/L6-function-design/raci-table-lint.md` が定める。この表は既存の gate の担当を 1 枚に写すもので、人の手順を増やさない。
+
+## 凡例
+
+- R = 実行、A = 最終責任 (工程ごとにちょうど 1 つ)、C = 相談、I = 通知。1 つの cell に複数を書くときは `/` でつなぐ (例 `A/R`)。空 cell は関与なし。
+- 列は harness の既存 role (po / pm / tl / se / aim / qa / uiux) と、AI の役割 (control = control lane、worker、reviewer) である。
+- reviewer は、成果物を書いていない family の AI である。G1 / G3 / G4 の review を担い、運用チーム (ops) の review 参加は置かない。ops の review に当たる確認は reviewer が行う (人の手を増やさない。ops の役割がメンバー registry に実在した時に C 列へ足す)。
+- 発注者 / 受託者と契約形態の列は持たない。
+
+## 表
+
+| 工程 | po | pm | tl | se | aim | qa | uiux | control | worker | reviewer |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| G1 要件確定 | A | R | C | C | I | C | C | R | I | C |
+| G3 要件定義の確定 | A | R | C | C | I | C | C | R | I | C |
+| G4 基本設計の確定 | I | C | A | R | I | C | C | R | I | C |
+| L5-L6 詳細・関数設計 | I | I | A | R | I | C | C | R | R | C |
+| L7 実装 (TDD) | I | I | C | A | I | C | I | R | R | C |
+| G8-G9 結合・総合テスト | I | I | A | R | I | R | I | R | R | C |
+| G10 UX 磨き | I | I | C | R | I | C | A | R | R | C |
+| G11 総合レビューと受入 | A | R | C | I | I | R | C | R | I | C |
+| G12-G14 リリースと運用 | A | R | C | R | R | C | I | R | R | C |
