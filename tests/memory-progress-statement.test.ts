@@ -290,11 +290,12 @@ describe("memory progress statement (CANDIDATE-U-MEMPROG-001〜008)", () => {
   });
 
   // CANDIDATE-U-MEMPROG-007 (reason と CLI)
-  it("CANDIDATE-U-MEMPROG-007: CLI prints the reason, rule and line without echoing the body", () => {
+  it("CANDIDATE-U-MEMPROG-007: CLI prints the progress reason without echoing the body", () => {
     const repo = createReceiptRepo();
     try {
+      // (a) 進捗語のみ
       const body = "Green に着手しました";
-      const result = runMemoryAdd(repo, [
+      const progress = runMemoryAdd(repo, [
         "--kind",
         "reference",
         "--title",
@@ -302,14 +303,32 @@ describe("memory progress statement (CANDIDATE-U-MEMPROG-001〜008)", () => {
         "--body",
         body,
       ]);
-      expect(result.status).not.toBe(0);
-      expect(result.stdout).not.toContain("memory: wrote");
-      expect(result.stderr).toContain("memory_progress_statement");
-      expect(result.stderr).toContain("rule: state-phrase");
-      expect(result.stderr).toContain("line: 1");
-      expect(result.stderr).toMatch(/GitHub Issue|PR コメント/);
-      expect(result.stderr).not.toContain(body);
+      expect(progress.status).not.toBe(0);
+      expect(progress.stdout).not.toContain("memory: wrote");
+      expect(progress.stderr).toContain("memory_progress_statement");
+      expect(progress.stderr).toContain("rule: state-phrase");
+      expect(progress.stderr).toContain("line: 1");
+      expect(progress.stderr).toMatch(/GitHub Issue|PR コメント/);
+      expect(progress.stderr).not.toContain(body);
 
+      // (b) isSecretLike は検出しない commit 風の値 + 進捗語
+      const commitLike = "deadbeef";
+      const commitMixed = runMemoryAdd(repo, [
+        "--kind",
+        "reference",
+        "--title",
+        "cli commit-like",
+        "--body",
+        `commit ${commitLike} を確認\n状態: push 成功`,
+      ]);
+      expect(commitMixed.status).not.toBe(0);
+      expect(commitMixed.stdout).not.toContain("memory: wrote");
+      expect(commitMixed.stderr).toContain("memory_progress_statement");
+      expect(commitMixed.stderr).toContain("rule: state-label");
+      expect(commitMixed.stderr).toContain("line: 2");
+      expect(commitMixed.stderr).not.toContain("状態: push 成功");
+
+      // (c) secret-like な値 + 進捗語: secret が先で、memory_progress_statement に丸めない
       const secretLine = `sk-${"b".repeat(20)}`;
       const mixed = runMemoryAdd(repo, [
         "--kind",
@@ -321,6 +340,8 @@ describe("memory progress statement (CANDIDATE-U-MEMPROG-001〜008)", () => {
       ]);
       expect(mixed.status).not.toBe(0);
       expect(mixed.stdout).not.toContain("memory: wrote");
+      expect(mixed.stderr).toContain("memory must not contain secret-like values");
+      expect(mixed.stderr).not.toContain("memory_progress_statement");
       expect(`${mixed.stdout}${mixed.stderr}`).not.toContain(secretLine);
       expect(memoryFiles(repo)).toEqual([]);
     } finally {
