@@ -1,12 +1,11 @@
-import { describe, expect, it } from "vitest";
 import { execFileSync } from "node:child_process";
 import {
   existsSync,
   lstatSync,
   mkdirSync,
   mkdtempSync,
-  readFileSync,
   readdirSync,
+  readFileSync,
   rmSync,
   statSync,
   utimesSync,
@@ -14,6 +13,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { describe, expect, it } from "vitest";
 
 type ReapFacts = {
   targetPath: string;
@@ -72,7 +72,13 @@ function gitWithIdentity(cwd: string, ...args: string[]): string {
     cwd,
     encoding: "utf8",
     windowsHide: true,
-    env: { ...process.env, GIT_AUTHOR_NAME: "UT-TDD fixture", GIT_AUTHOR_EMAIL: "fixture@example.invalid", GIT_COMMITTER_NAME: "UT-TDD fixture", GIT_COMMITTER_EMAIL: "fixture@example.invalid" },
+    env: {
+      ...process.env,
+      GIT_AUTHOR_NAME: "UT-TDD fixture",
+      GIT_AUTHOR_EMAIL: "fixture@example.invalid",
+      GIT_COMMITTER_NAME: "UT-TDD fixture",
+      GIT_COMMITTER_EMAIL: "fixture@example.invalid",
+    },
   }).trim();
 }
 
@@ -84,14 +90,23 @@ function snapshotFiles(root: string): Map<string, string> {
       const info = lstatSync(path);
       if (info.isDirectory()) visit(path);
       else if (name === ".git" && directory === root) continue;
-      else if (info.isFile()) result.set(relative(root, path).replaceAll("\\", "/"), readFileSync(path).toString("base64"));
+      else if (info.isFile())
+        result.set(
+          relative(root, path).replaceAll("\\", "/"),
+          readFileSync(path).toString("base64"),
+        );
     }
   };
   visit(root);
   return result;
 }
 
-function createDirtyWorktreeFixture(): { root: string; primary: string; target: string; before: Map<string, string> } {
+function createDirtyWorktreeFixture(): {
+  root: string;
+  primary: string;
+  target: string;
+  before: Map<string, string>;
+} {
   const temp = resolve(tmpdir());
   const root = resolve(mkdtempSync(join(temp, "ut-tdd-worktree-retention-")));
   if (!root.startsWith(`${temp}${process.platform === "win32" ? "\\" : "/"}`)) {
@@ -122,7 +137,10 @@ function createDirtyWorktreeFixture(): { root: string; primary: string; target: 
     writeFileSync(join(target, "mixed.txt"), Buffer.from([0x78, 0x0d, 0x0a, 0x79, 0x0a]));
     writeFileSync(join(target, "日本 語.txt"), Buffer.from([0xff, 0x00, 0x0d, 0x0a]));
     mkdirSync(join(target, "nested", "untracked"), { recursive: true });
-    writeFileSync(join(target, "nested", "untracked", "space name.bin"), Buffer.from([0x00, 0xfe, 0x0a]));
+    writeFileSync(
+      join(target, "nested", "untracked", "space name.bin"),
+      Buffer.from([0x00, 0xfe, 0x0a]),
+    );
     mkdirSync(join(target, ".ut-tdd", "state"), { recursive: true });
     writeFileSync(join(target, ".ut-tdd", "state", "runtime.json"), "ignored changed\n");
     return { root, primary, target, before: snapshotFiles(target) };
@@ -145,8 +163,14 @@ async function reapDirtyFixtureAndInspect() {
   const fixture = createDirtyWorktreeFixture();
   try {
     expect(resolve(dirname(fixture.target))).toBe(resolve(fixture.root));
-    const targetCommonDir = resolve(fixture.target, git(fixture.target, "rev-parse", "--git-common-dir"));
-    const primaryCommonDir = resolve(fixture.primary, git(fixture.primary, "rev-parse", "--git-common-dir"));
+    const targetCommonDir = resolve(
+      fixture.target,
+      git(fixture.target, "rev-parse", "--git-common-dir"),
+    );
+    const primaryCommonDir = resolve(
+      fixture.primary,
+      git(fixture.primary, "rev-parse", "--git-common-dir"),
+    );
     expect(targetCommonDir).toBe(primaryCommonDir);
     const listedWorktrees = git(fixture.primary, "worktree", "list", "--porcelain")
       .split(/\r?\n/u)
@@ -157,11 +181,15 @@ async function reapDirtyFixtureAndInspect() {
     const stagedBOid = git(fixture.target, "rev-parse", ":partial.txt");
     expect(git(fixture.target, "show", ":partial.txt")).toBe("B staged");
     const objectDirectoryRaw = git(fixture.primary, "rev-parse", "--git-path", "objects");
-    const objectDirectory = isAbsolute(objectDirectoryRaw) ? objectDirectoryRaw : resolve(fixture.primary, objectDirectoryRaw);
+    const objectDirectory = isAbsolute(objectDirectoryRaw)
+      ? objectDirectoryRaw
+      : resolve(fixture.primary, objectDirectoryRaw);
     const stagedBLooseObject = join(objectDirectory, stagedBOid.slice(0, 2), stagedBOid.slice(2));
     expect(existsSync(stagedBLooseObject)).toBe(true);
     const indexPath = git(fixture.target, "rev-parse", "--git-path", "index");
-    const indexBytesBefore = readFileSync(isAbsolute(indexPath) ? indexPath : resolve(fixture.target, indexPath));
+    const indexBytesBefore = readFileSync(
+      isAbsolute(indexPath) ? indexPath : resolve(fixture.target, indexPath),
+    );
     await reapWorktree({
       fixtureRoot: fixture.root,
       repositoryRoot: fixture.primary,
@@ -171,15 +199,25 @@ async function reapDirtyFixtureAndInspect() {
       now,
     });
 
-    const commonDir = resolve(fixture.primary, git(fixture.primary, "rev-parse", "--git-common-dir"));
+    const commonDir = resolve(
+      fixture.primary,
+      git(fixture.primary, "rev-parse", "--git-common-dir"),
+    );
     const trashRoot = join(commonDir, "ut-tdd-trash", "worktrees");
     const metaFiles = readdirSync(trashRoot).filter((name) => name.endsWith(".meta.json"));
     expect(metaFiles).toHaveLength(1);
-    const metaPath = join(trashRoot, metaFiles[0]!);
-    const entryName = metaFiles[0]!.slice(0, -".meta.json".length);
+    const metaFile = metaFiles[0];
+    if (metaFile === undefined) throw new Error("fixture reap did not create a metadata file");
+    const metaPath = join(trashRoot, metaFile);
+    const entryName = metaFile.slice(0, -".meta.json".length);
     const trashPath = join(trashRoot, entryName);
     const copiedAdminIndex = join(trashRoot, `${entryName}.admin`, "index");
-    const meta = JSON.parse(readFileSync(metaPath, "utf8")) as { original_path: string; head_oid: string; index_ref_oid: string; content_evidence: unknown };
+    const meta = JSON.parse(readFileSync(metaPath, "utf8")) as {
+      original_path: string;
+      head_oid: string;
+      index_ref_oid: string;
+      content_evidence: unknown;
+    };
     expect(existsSync(fixture.target)).toBe(false);
     expect(meta.original_path).toBe(fixture.target);
     expect(meta.head_oid).toBe(headBefore);
@@ -191,11 +229,20 @@ async function reapDirtyFixtureAndInspect() {
     expect(existsSync(stagedBLooseObject)).toBe(true);
     const agedAt = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
     utimesSync(stagedBLooseObject, agedAt, agedAt);
-    expect(statSync(stagedBLooseObject).mtimeMs).toBeLessThan(Date.now() - 29 * 24 * 60 * 60 * 1000);
+    expect(statSync(stagedBLooseObject).mtimeMs).toBeLessThan(
+      Date.now() - 29 * 24 * 60 * 60 * 1000,
+    );
 
     const refTree = git(fixture.primary, "rev-parse", `${meta.index_ref_oid}^{tree}`);
     expect(git(fixture.primary, "show", `${meta.index_ref_oid}:partial.txt`)).toBe("B staged");
-    const indexRefs = git(fixture.primary, "for-each-ref", "--format=%(objectname)", "refs/ut-tdd/trash").split(/\r?\n/u).filter(Boolean);
+    const indexRefs = git(
+      fixture.primary,
+      "for-each-ref",
+      "--format=%(objectname)",
+      "refs/ut-tdd/trash",
+    )
+      .split(/\r?\n/u)
+      .filter(Boolean);
     expect(indexRefs).toContain(meta.index_ref_oid);
     git(fixture.primary, "gc", "--prune=now");
     expect(git(fixture.primary, "cat-file", "-e", `${meta.index_ref_oid}^{commit}`)).toBe("");
@@ -225,7 +272,9 @@ describe("issue #384 first Red: worktree reap safety preconditions", () => {
   it.fails("CANDIDATE-U-WTLIFE-004: exactly 360 minutes remains blocked; 360m+1s is eligible", async () => {
     const evaluateReap = await evaluator();
     const exact = evaluateReap(
-      facts({ worktreeFiles: [{ path: "C:/dev/worker-384/a", mtime: "2026-12-11T06:00:00.000Z" }] }),
+      facts({
+        worktreeFiles: [{ path: "C:/dev/worker-384/a", mtime: "2026-12-11T06:00:00.000Z" }],
+      }),
       undefined,
       "stale",
       { now },
@@ -233,7 +282,9 @@ describe("issue #384 first Red: worktree reap safety preconditions", () => {
     expect(exact).toEqual({ allow: false, reason: "active_recently" });
 
     const older = evaluateReap(
-      facts({ worktreeFiles: [{ path: "C:/dev/worker-384/a", mtime: "2026-12-11T05:59:59.000Z" }] }),
+      facts({
+        worktreeFiles: [{ path: "C:/dev/worker-384/a", mtime: "2026-12-11T05:59:59.000Z" }],
+      }),
       undefined,
       "stale",
       { now },
@@ -245,7 +296,12 @@ describe("issue #384 first Red: worktree reap safety preconditions", () => {
     const evaluateReap = await evaluator();
     const result = evaluateReap(
       facts({
-        lease: { state: "valid", pidAlive: true, startTimeMatches: true, updatedAt: "2026-12-10T00:00:00.000Z" },
+        lease: {
+          state: "valid",
+          pidAlive: true,
+          startTimeMatches: true,
+          updatedAt: "2026-12-10T00:00:00.000Z",
+        },
         worktreeFiles: [{ path: "C:/dev/worker-384/a", mtime: "2026-12-10T00:00:00.000Z" }],
       }),
       undefined,
@@ -258,7 +314,9 @@ describe("issue #384 first Red: worktree reap safety preconditions", () => {
   it.fails("CANDIDATE-U-WTLIFE-013: absent lease is not proof of inactivity when mtime is recent", async () => {
     const evaluateReap = await evaluator();
     const result = evaluateReap(
-      facts({ worktreeFiles: [{ path: "C:/dev/worker-384/a", mtime: "2026-12-11T11:59:59.000Z" }] }),
+      facts({
+        worktreeFiles: [{ path: "C:/dev/worker-384/a", mtime: "2026-12-11T11:59:59.000Z" }],
+      }),
       undefined,
       "stale",
       { now },
@@ -268,12 +326,9 @@ describe("issue #384 first Red: worktree reap safety preconditions", () => {
 
   it.fails("CANDIDATE-U-WTLIFE-013: malformed or unreadable lease fails closed as activity_unknown", async () => {
     const evaluateReap = await evaluator();
-    const result = evaluateReap(
-      facts({ lease: { state: "unreadable" } }),
-      undefined,
-      "stale",
-      { now },
-    );
+    const result = evaluateReap(facts({ lease: { state: "unreadable" } }), undefined, "stale", {
+      now,
+    });
     expect(result).toEqual({ allow: false, reason: "activity_unknown" });
   });
 
