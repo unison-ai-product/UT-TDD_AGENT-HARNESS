@@ -5,7 +5,7 @@ executed_at_layer: L7
 artifact_type: test_design
 status: draft
 plan_id: PLAN-L7-526-windows-ci-single-snapshot
-updated: 2026-08-31
+updated: 2026-12-11
 ---
 
 # PLAN-L7-526 test design
@@ -93,7 +93,8 @@ oracle は workflow YAML、`package.json`、policy manifest をそれぞれ構�
 | `CANDIDATE-U-CISHARD-004` | `strategy` を Linux / node-generation 系 job へ足す、Windows leg の許可キーを `runs-on` / `strategy` / `steps` 以外へ広げる | `strategy` は Windows leg だけが持ち、他 job への混入は `missing_runtime_leg` 系 violation になる。 |
 | `CANDIDATE-U-CISHARD-005` | aggregate の `needs.harness-check-windows.result` 判定を削除・`always()` 削除・`!= "failure"` へ緩める、matrix 一部 `skipped` を success 扱いにする | `REQUIRED_AGGREGATE_COMMAND` が不変で、`failure` / `cancelled` / `skipped` / 結果欠落を Red にする (matrix 集約の挙動を fixture で検証)。 |
 | `U-CISHARD-006` | shard evidence artifact を 1 つ欠落、同一 shard を重複、4 つ目を余剰に置く | aggregate の検証関数が shard 集合をちょうど `{1/3,2/3,3/3}` として要求し、欠落・重複・余剰を拒否する。 |
-| `U-CISHARD-007` | 各 Windows shard 証跡の `run_attempt` / `run_id` / `head_sha` を別 attempt・別 run・別 HEAD に差し替える | Windows shard 証跡のうち集約と run・attempt・HEAD が一致しないものを `attempt_binding_mismatch` で拒否する。Node generation の attempt 束縛は `tests/node-generation-ci-policy.test.ts` の CAND-NODEBOOT-105 で確認済み。 |
+| `U-CISHARD-007` | 各 Windows shard 証跡の `run_attempt` / `run_id` / `head_sha` を別 attempt・別 run・別 HEAD に差し替える | 選択された Windows shard 証跡の `run_id` / `run_attempt` / `head_sha` が対応する成功完了印と aggregate binding に一致しない場合は拒否する。Node generation の選択後の各 slot identity は `tests/node-generation-ci-policy.test.ts` の CAND-NODEBOOT-105 を維持し、同じ検査に通す。 |
+| `CANDIDATE-U-CISHARD-015` | #2531: 失敗 job のみの再実行で Node generation (`linux`,`windows`) と Windows aggregate の lane (`linux`,`windows-1`,`windows-2`,`windows-3`) / shard (`1/3`,`2/3`,`3/3`) slot ごとに attempt 解決する。固定の run/head の artifact fixture で、前 attempt 成功と現 attempt 成功を混在させる。別ケースで (a) 新しい failure/cancel/skipped を古い成功で隠す、(b) `needs` が success 以外だが新しい artifact が無い、(c) 新しい evidence/report はあるが対応する成功完了印が無い、(d) 完了印だけ・evidence 欠落、(e) 不正な attempt 名 (`0`,`01`,`N+1`,`NaN`)、(f) artifact 名と payload の attempt / slot / lane 不一致、(g) wrong run/head、(h) digest mismatch、(i) Windows lane の再計算と evidence の lane 不一致、(j) attempt 間 evidence の足し合わせ、(k) Windows shard の不足・重複・余剰を与える。artifact 順序を逆転し、`attempt-9` と `attempt-10` を併置する。 | 正常系は各固定 slot を独立に解決し、同じ run/head の前 attempt 成功と現 attempt 成功の混在を許す。選択された evidence だけを既存 admission に渡し、Node は CAND-NODEBOOT-105 の各 slot `workflow_revision` / `subject_revision` / `generation_id` / `artifact_digest` / run identity 照合を維持する。Windows は `U-CISHARD-006`/`007`/`014` の shard 集合・attempt binding・lane照合を維持する。新しい失敗・不完全 evidence・完了印欠落・不正名・digest mismatch・別 run/head・lane mismatch は deny。`needs` が success 以外なら過去証跡だけで通さない。Windows doc lane は lane slot 4 件を解決し、shard slot を要求しない。解決は数値の最大 attempt と完了印で決まり、artifact 順序に依存せず、attempt 間の evidence を合成しない。 |
 | `U-CISHARD-008` | full lane で shard 件数 `[10,0,10]` (合計は正、1 つが 0)、全 shard 0 件、負数・非整数の件数を成功扱いにする | 各 shard の実行ファイル数がそれぞれ正の整数であることを要求し、混在 0 を含む全 mutant を拒否する。 |
 | `U-CISHARD-013` | (正常系) doc lane の run で Windows shard 証跡が無く、`lane=doc` 証跡が同一 run / attempt / HEAD に束縛され、再計算 lane も `doc` | 集約は `source-doc-lane` doctor の成功を前提に、同じ実行に属する lane 証跡を照合し、Windows shard 証跡の省略を許す。分類単体は `tests/change-lane.test.ts` で確認済み。 |
 | `U-CISHARD-014` | 集約への入力で、claimed `doc` と再計算 `full` が食い違う、doc lane に Windows shard 証跡が存在する、または lane 証跡の run / attempt / HEAD が異なる | 集約は変更ファイルから独立に再計算し、分類と shard 証跡が矛盾する入力および別実行の lane 証跡を拒否する。判定不能・新種 path の `full` へのフォールバックは `tests/change-lane.test.ts` で確認済み。 |
