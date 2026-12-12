@@ -1,7 +1,7 @@
 ---
 layer: L5
 sub_doc: physical-data
-status: confirmed
+status: draft
 pair_artifact: docs/test-design/harness/L8-integration-test-design.md
 related_l0: docs/governance/ut-tdd-agent-harness-concept_v3.1.md
 related_br: docs/design/harness/L1-requirements/business-requirements.md
@@ -320,14 +320,15 @@ DB が保存するのは ID、reason、score、redacted summary のみにする�
 
 ### 9.3.1 リファクタ候補 lifecycle 投影
 
-`refactor_candidates` は ZIP108 の Refactor 候補を検出だけで終わらせず、triage state を保持する
-永続 lifecycle table である。`quality_signals` は rebuild 可能な signal projection のまま残すが、
-`refactor_candidates` は `rebuildHarnessDb` の truncate 対象から外し、`accepted` / `rejected` /
-`implemented` の判断を次回 rebuild でも保持する。
+`refactor_candidates` は候補検出結果の rebuild 可能な projection とする。triage 判断の正本は
+追跡下の個別 receipt (`docs/governance/refactor-candidate-decisions/<candidate-key-suffix>/<decision-digest>.json`)
+とし、DB 行は receipt を含む authoring source から再生成する。decision receipt の file name と内容は
+同じ `decision_digest` に束縛する。`candidate-key-suffix` は `candidate_key` の
+`refactor-candidate:` prefix 後の 16 lowercase hex である。
 
 | table | 主キー | columns | 目的 |
 |---|---|---|---|
-| `refactor_candidates` | `candidate_key` | `kind`, `path`, `subject`, `confidence`, `score`, `threshold`, `state`, `linked_plan_id`, `reason`, `first_seen_at`, `last_seen_at`, `decided_at` | detector output の候補 identity と triage state を保持し、false-positive や対応済み候補の再発火を防ぐ。 |
+| `refactor_candidates` | `candidate_key` | `kind`, `path`, `subject`, `confidence`, `score`, `threshold`, `state`, `linked_plan_id`, `reason`, `first_seen_at`, `last_seen_at`, `decided_at` | detector fields は現行ソースから再計算し、`state` / `linked_plan_id` / `decided_at` は decision receipt から再投影する。検出されなくなった候補の判断も receipt から再投影し、再検出時に `open` へ戻さない。 |
 
 State semantics は次の通り。
 
@@ -335,6 +336,36 @@ State semantics は次の通り。
 - `accepted`: Refactor PLAN へ進める判断済み。`linked_plan_id` が必須。
 - `rejected`: false-positive または現時点で対応しない判断済み。再検出されても `open` に戻さない。
 - `implemented`: 対応済み。`linked_plan_id` が必須。
+
+#### AC-012 decision receipt 契約 (draft)
+
+Receipt は次の exact field を持つ tracked JSON object とする: `schema_version = "ut-tdd.refactor-candidate-decision/v1"`,
+`candidate_key`, `kind`, `subject`, `decision` (`accepted|rejected|implemented`), `linked_plan_id` (accepted /
+implemented では必須、rejected では null), `decided_at` (ISO 8601 UTC), `supersedes` (receipt digest の重複なし昇順配列),
+`decision_digest`。Digest は `decision_digest` 自身を除く exact field set を `src/forward/domain/evidence-canonical.ts`
+`canonicalJson` と同じ規則 (compact JSON、object key は UTF-8 byte order、array order は保持、string は JSON.stringify、
+number は safe integer のみ、null は明示) で serialize した UTF-8 bytes に対する SHA-256 (`sha256:<lowercase hex>`) とする。
+Path の file name は prefix `sha256:` を除いた lowercase hex + `.json` とし、receipt 内の full digest と一致させる。Reducer は
+exact keys、receipt path suffix、digest、現行 `refactorCandidateKey({ kind, subject })` から導出した `candidate_key`、state 条件を照合する。
+
+- 初回 decision は `supersedes: []`。後続 decision は現在の未 supersede receipt digest をすべて列挙する。
+- 同じ内容・同じ digest の重複は idempotent。異なる decision branches が残る、supersede 先が存在しない / 別候補、
+  digest・identity・path が一致しない、または cycle がある場合は fail-close する。複数の現在 leaf は、全 leaf digest
+  を明示して supersede する新 receipt が追跡下へ加わるまで conflict のままとする。時刻順・git 更新順で winner を選ばない。
+- 同じ候補に対する並行 worktree の異なる decision はそれぞれ別 receipt として残り、reducer は conflict として拒否する。
+  どちらかを捨てる / 上書きするのではなく、全現在 leaf を列挙した明示 supersede receipt でのみ解決する。
+- Detector observation fields は検出器から再生成する。既存 `reason` は detector rationale のままとし、receipt field として解釈
+  しない。現行 decision API は決定理由を記録しないため、本契約は decision rationale を追加しない。Receipt は決定された候補の
+  `kind` / `subject` と triage fields を保持し、現在の検出集合に無い決定済み候補も terminal projection row として維持する。
+
+#### 既存 DB 行から receipt への検証境界 (draft)
+
+既存 `refactor_candidates` 行の判断を receipt 化する migration が別 implementation PR で行われるまでは、既存行を直接削除・
+truncate しない。Migration は旧 projection の非 `open` row ごとに、candidate identity / state / linked plan / decision time
+に一致する receipt があることを検査し、source と receipt の集合・digest の両方向一致を確認する。1 件でも欠落、重複、
+衝突、不一致があれば migration を fail-close し、既存行を保全する。検証が成功した後も、receipt projection と既存 DB 行の
+decision values が一致した証跡を得るまで既存行は保全し、schema/table の削除は行わない。旧 key と新 key の自動 decision
+移送は行わず、別 candidate identity として扱う。
 
 必要 index:
 
@@ -346,7 +377,10 @@ State semantics は次の通り。
 - DB は projection であり authoring source ではない。`refactor_candidates` は triage state だけを保持し、
   Refactor PLAN 本文や設計差分を生成・承認しない。
 - `quality_signals.status=warn` と `feedback_events` は `state=open` の high-confidence 候補だけに限定する。
-- `accepted` / `rejected` / `implemented` は rebuild で上書きしない。
+- DB は decision authority ではない。rebuild は検証済 receipt を唯一の triage decision input とし、既存 DB row だけから
+  decision を復元しない。
+- `accepted` / `rejected` / `implemented` は rebuild で上書きしない。Receipt conflict は rebuild transaction 開始前に検出し、
+  prior projection を rollback / 保全する。
 
 ### §9.4 UT evidence history projection の定義 (A-122 / IMP-109)
 
@@ -878,6 +912,26 @@ attemptを加算し、retry可能な`pending`を維持する。
 | `github_project_item_projection` | `projection_id` | `repository_id`, `project_id`, `project_item_id`, `plan_id`, `plan_revision`, `content_node_id`, `head_sha`, `sync_status`, `last_reconciled_at` | Project V2 observation | `(repository_id,plan_id,plan_revision)` UNIQUE |
 | `github_object_bindings` | `binding_id` | `repository_id`, `plan_id`, `plan_revision`, `project_item_id`, `object_kind`, `object_id`, `object_url`, `head_sha`, `state`, `observed_at` | GitHub repository facts | `(repository_id,object_kind,object_id)` UNIQUE。stale時刻・異PLAN再割当を拒否 |
 | `github_projection_outbox` | `outbox_id` | `repository_id`, `plan_id`, `plan_revision`, `operation`, `payload_json`, `payload_digest`, `status`, `attempt_count`, `last_error`, `created_at`, `updated_at` | Project同期intent | `(repository_id,plan_id,plan_revision,operation)` UNIQUE。status=`pending|applying|applied`。payloadは閉じたsecret-safe schema + SHA-256 digest。claimとProject永続化のCAS境界でstale workerを隔離 |
+
+#### AC-012 における rebuild 境界 (draft)
+
+AC-012 の「rebuild 前後で index contents が一致し、未分類の DB-only state が 0」を、同一 authoring snapshot から作る
+local deterministic projection の契約とする。以下の扱いは data loss を伴う truncate 対象への暗黙追加を許可しない。
+
+| table | authoritative input / AC-012 disposition |
+|---|---|
+| `refactor_candidates` | 候補検出 fields は source scan から再計算し、triage state は上の tracked decision receipt から再投影する。Receipt が無い legacy decision は migration validation を通るまで保全し、rebuild を fail-close する。 |
+| `github_object_bindings` / `github_project_item_projection` | GitHub の remote observation を外部 binding / observation facts に限る authoritative reconciliation input とする (semantic PLAN / design source ではない)。Repository-only rebuild は remote authority を模擬せず、現行観測 projection を保持する。明示 remote reconcile は取得 snapshot で投影を置換する。AC-012 比較は固定 remote fixture または同一 remote snapshot を入力とし、API 不在時は「reconciled」と報告しない。 |
+| `github_projection_outbox` | Dispatch intent / retry state は durable operational state とする。rebuild clear 対象外で維持し、AC-012 の index comparison に混ぜず独立 conservation check で完全な行内容を照合する。DB の外に再生成 source があるとは主張しない。 |
+| `review_evidence_registry` | Retirement candidate。AC-012 では現状の行を削除しない。別 disposition PR が canonical review-evidence source と retention/count evidence を確定し、表の writer / reader / schema の退役を行うまでは rebuild clear 対象に加えない。 |
+
+`review_evidence_registry` writer audit (source search, base `7206d0d455cd3e0d51fb9646343c6ba2d803baec`):
+`rg -n "review_evidence_registry" src --glob '*.ts'` は `src/schema/harness-db-tables-evaluation.ts:52`,
+`src/schema/harness-db-indexes.ts:169`, `src/state-db/sqlite-projection-rebuild.ts:9` のみを返し、runtime INSERT / UPDATE /
+DELETE writer または projector を返さない。`tests/guardrail-invariant-advisory.test.ts:98-106` は test 内の DB fixture に
+table と row を作る oracle であり production writer ではない。L6 の旧 advisory-reader 記述も source 実測と一致しないため、
+この draft は active behavior として扱わず、retirement candidate の別 disposition で更新する。検索証跡は既存 DB の行数や
+別 worktree の runtime activity を証明しないため、この PR で既存行を削除してはならない。
 
 #### S7 で registry から外した表
 

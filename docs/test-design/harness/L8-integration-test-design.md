@@ -2,7 +2,7 @@
 layer: L5
 executed_at_layer: L8
 artifact_type: test_design
-status: confirmed
+status: draft
 pair_artifact: docs/design/harness/L5-detailed-design/
 parent_doc: docs/plans/PLAN-L5-00-master.md
 related_l0: docs/governance/ut-tdd-agent-harness-concept_v3.1.md
@@ -14,7 +14,7 @@ related_l5_ui_detail: docs/design/harness/L5-detailed-design/ui-detail.md
 next_pair_freeze: L5
 v2_import: docs/migration/v2-import-ledger.md
 created: 2026-05-29
-updated: 2026-07-30
+updated: 2026-12-11
 ---
 
 # UT-TDD Agent Harness — L8 結合テスト設計 (④ / IT-*)
@@ -485,3 +485,20 @@ PLAN-L5-25 の confirmed 昇格を律速する。残る 27 件は mock/contract 
 **設計固定**であり、実行実測ではない。`real-OS` / `mock+real-OS` lane の Windows/Linux 実 runner 証拠は
 未取得であり、PLAN-L5-25 の `status: confirmed` 昇格条件は本節の freeze ではなく実 runner 証跡である
 (条件分離は PLAN-L5-25 §0.1 / §7.2 が保持する)。mock lane Green を Job/cgroup Green へ読み替えない。
+
+## Appendix H: AC-012 rebuild source and conservation contract (draft)
+
+> Pair: `docs/design/harness/L5-detailed-design/physical-data.md` §9.3.1 and §9.10. This is a deterministic fixture design, not a
+> live `.ut-tdd/harness.db` migration or measurement. Projection equality, remote reconciliation, durable outbox conservation, and the
+> pending `review_evidence_registry` disposition are reported as separate result classes; an incomplete class cannot be counted as a pass.
+
+| IT-ID | Given | When | Then | Boundary / evidence |
+|---|---|---|---|---|
+| IT-AC012-REFDEC-01 | Isolated tracked receipt fixture for each `accepted`, `rejected`, and `implemented` state; matching deterministic refactor detector inputs; fixed clock; two newly created in-memory or temporary databases. | Build the projection from the receipt/source snapshot, rebuild a second time from the same snapshot, and compare normalized full row sets by primary key. | Detector fields are re-derived; receipt decision fields agree exactly; both runs yield identical row-set digests. Candidate absent from detection remains terminal from its receipt and does not reopen when re-detected. | Repository source + receipt reducer + `rebuildHarnessDb` -> SQLite projection. No live DB or provider input. |
+| IT-AC012-REFDEC-02 | Synthetic legacy fixture with decided `refactor_candidates` rows and a one-to-one matching receipt set; paired negative fixture missing one receipt or with a changed state / plan / time / identity. | Run the read-only migration validator, then projection rebuild only for the passing fixture. | Matching input produces exact two-way row-to-receipt coverage. Any mismatch refuses cutover/rebuild and leaves every pre-validation row unchanged. Existing rows remain until coverage, digest, and projected decision comparison pass. | Synthetic old-schema file fixture only; assert canonical source and rollback behavior, not actual repository DB contents. |
+| IT-AC012-REFDEC-03 | Two different receipt branches for one candidate, followed by a resolving receipt that explicitly lists every current leaf digest. | Reduce the first set; then add and reduce the explicit supersede receipt set. | Initial set returns `candidate-decision-conflict` and preserves prior projection; resolving set has one current decision and keeps all prior receipt files unchanged. No timestamp or filesystem order picks a winner. | Receipt parser/reducer and transaction rollback boundary. |
+| IT-AC012-GH-01 | Frozen remote observation fixture for bindings and Project V2 projection, plus a local source snapshot; second run has no remote fixture. | Rebuild with the fixture, then run repository-only rebuild without remote observation; separately run explicit remote reconcile with the same fixture. | Remote observation projection matches its fixture after reconcile. Repository-only rebuild does not claim remote reconciliation and preserves last observation until a successful replacement snapshot exists. | No network, credentials, or GitHub mutation; remote input is an explicit fixture. |
+| IT-AC012-OUTBOX-01 | Synthetic `github_projection_outbox` rows for `pending`, `applying`, and `applied`, each with payload digest, attempt count, and timestamps. | Run the repository projection rebuild twice. | Every outbox field and row is conserved exactly; no retry, status, error, or payload is silently reset or dropped. Report this durable table separately from deterministic index-row digest. | Local DB fixture + `clearRebuildableProjectionTables`; not a rebuildable projection source. |
+| IT-AC012-REVIEWREG-01 | Synthetic `review_evidence_registry` row and a fixture showing whether the authoritative review-evidence source exists. | Run the AC-012 rebuild fixture before a separate retirement disposition is complete. | Existing row is retained and reported as unresolved retirement candidate; the AC-012 PR does not silently delete it. A later retirement PR must prove the canonical source and row disposition before removing schema/read/write paths. | The current source scan at base `7206d0d455cd3e0d51fb9646343c6ba2d803baec` found only schema/index/rebuild-exemption references; `tests/guardrail-invariant-advisory.test.ts:98-106` is synthetic fixture coverage. |
+
+The final AC-012 result must report these independently: deterministic projection set equality, receipt coverage for legacy decisions, remote reconciliation state, exact outbox conservation, and `review_evidence_registry` disposition. This draft does not claim AC-012 pass: `github_projection_outbox` remains authoritative durable state stored in harness.db, and `review_evidence_registry` remains unresolved until its separate source disposition is accepted. Under the literal frozen zero DB-only-state criterion, both boundaries need a later control reconciliation or an authoritative source outside the projection DB before the acceptance can pass.
