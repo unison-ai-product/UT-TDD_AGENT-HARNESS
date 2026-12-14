@@ -282,6 +282,25 @@ function doneMarkerViolations(wf: Workflow): string[] {
     const marker = steps[markerIndex];
     const preceding = steps[markerIndex - 1];
     const aggregateTail = steps.slice(markerIndex + 1);
+    const expectedAggregateTail: string[] =
+      unit === "harness-check-linux"
+        ? [
+            "write Linux harness lane aggregate success marker",
+            "upload Linux harness lane aggregate success marker",
+          ]
+        : unit === "harness-check-windows"
+          ? [
+              "write harness lane aggregate success marker",
+              "upload harness lane aggregate success marker",
+              "write Windows shard aggregate success marker",
+              "upload Windows shard aggregate success marker",
+            ]
+          : unit.startsWith("node-generation-")
+            ? [
+                `write Node generation aggregate success marker (${unit.slice("node-generation-".length)})`,
+                `upload Node generation aggregate success marker (${unit.slice("node-generation-".length)})`,
+              ]
+            : [];
     if (
       markerIndex < 1 ||
       marker?.name !== `upload unit done marker (${unit.replace("harness-check-", "")})` ||
@@ -291,11 +310,19 @@ function doneMarkerViolations(wf: Workflow): string[] {
       preceding?.name !== `write unit done marker (${unit.replace("harness-check-", "")})` ||
       preceding.run !== "node scripts/ci-unit-done.mjs" ||
       preceding.if !== undefined ||
-      aggregateTail.length % 2 !== 0 ||
-      aggregateTail.some(
-        (step) => !/^(write|upload) .+ aggregate success marker(?: \(.+\))?$/.test(step.name ?? ""),
-      ) ||
-      (aggregateTail.length > 0 && aggregateTail.at(-1)?.uses !== "actions/upload-artifact@v4")
+      aggregateTail.map((step) => step.name).join("\n") !== expectedAggregateTail.join("\n") ||
+      aggregateTail.some((step, index) => {
+        const shardCondition =
+          unit === "harness-check-windows" &&
+          index >= 2 &&
+          step.if === ex("steps.classify.outputs.lane == 'full'");
+        return index % 2 === 0
+          ? step.run !== "node scripts/ci-unit-done.mjs" ||
+              (step.if !== undefined && !shardCondition)
+          : step.uses !== "actions/upload-artifact@v4" ||
+              (step.if !== undefined && !shardCondition) ||
+              step.with?.["if-no-files-found"] !== "error";
+      })
     )
       out.push(`done_marker:${unit}`);
   }
@@ -339,7 +366,7 @@ function mutate(edit: (wf: Workflow) => void): Workflow {
 const lastOf = (wf: Workflow, job: string) => stepsOf(wf, job).at(-1) as Step;
 
 describe("#2524 Green: 完了印の workflow の構造と配線", () => {
-  it("CANDIDATE-U-CISPLIT-033 6 単位の各ジョブの最後の step が完了印の upload で、集約が現 run から download する", () => {
+  it("CANDIDATE-U-CISPLIT-033 6 単位の完了印と定義済み集約 tail、現 run download を検査する", () => {
     expect(doneMarkerViolations(cloneWorkflow())).toEqual([]);
     const mutants: Record<string, Workflow> = {
       alwaysIf: mutate((wf) => {
@@ -348,6 +375,17 @@ describe("#2524 Green: 完了印の workflow の構造と配線", () => {
       notLast: mutate((wf) => {
         const steps = stepsOf(wf, "harness-check-static");
         steps.unshift(steps.pop() as Step);
+      }),
+      arbitraryAggregateTail: mutate((wf) => {
+        stepsOf(wf, "harness-check-linux").push({
+          name: "upload an unrelated aggregate success marker",
+          uses: "actions/upload-artifact@v4",
+        });
+      }),
+      reorderedAggregateTail: mutate((wf) => {
+        const steps = stepsOf(wf, "harness-check-windows");
+        const tail = steps.splice(-4);
+        steps.push(tail[2] as Step, tail[3] as Step, tail[0] as Step, tail[1] as Step);
       }),
       removedUnit: mutate((wf) => {
         stepsOf(wf, "node-generation-linux").pop();
