@@ -4,7 +4,7 @@ layer: L5
 executed_at_layer: L8
 artifact_type: test_design
 artifact_role: topic_harness_db_schema_inventory
-status: draft
+status: confirmed
 owner: PM
 pair_artifact: docs/design/harness/L5-detailed-design/harness-db-schema-inventory.md
 related_l0: docs/governance/ut-tdd-agent-harness-concept_v3.1.md

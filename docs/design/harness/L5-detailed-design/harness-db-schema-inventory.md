@@ -2,7 +2,7 @@
 layer: L5
 sub_doc: physical-data
 artifact_role: topic_harness_db_schema_inventory
-status: draft
+status: confirmed
 owner: PM
 pair_artifact: docs/test-design/harness/L8-harness-db-schema-inventory-test-design.md
 related_l0: docs/governance/ut-tdd-agent-harness-concept_v3.1.md
