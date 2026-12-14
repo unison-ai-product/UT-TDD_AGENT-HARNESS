@@ -82,21 +82,33 @@ describe("W3a: merge receipt の evidence tier (Issue #2473, AC-067 (b))", () =>
     });
   });
 
-  // trace: UTV4-AC-067 (b) 1 人運用で AI blind lane が review を代えた merge は tier と自己 admission の印を残す (正常系)。
-  it("CANDIDATE-U-RVMG-TIER-002: 同族の reviewer (AI blind lane) なら evidenceTier intra_runtime_subagent と印 true を記録する", () => {
-    const { result, written, intent } = mergeWith({
-      authorFamily: "claude",
-      reviewerFamily: "claude",
-      admission: { author: "unison-ai-product", admitter: "unison-ai-product" },
-    });
-    expect(result).toMatchObject({ ok: true, decision: "merge" });
-    expect(written).toMatchObject({
-      receiptKind: "merge_result",
-      evidenceTier: "intra_runtime_subagent",
-      selfAdmission: true,
-    });
-    expect(intent).toBeDefined();
-    expect(intent).not.toHaveProperty("evidenceTier");
+  // trace: UTV4-AC-067 (b) 同族 (AI blind lane 代替) の tier と印を純粋関数で検証する。
+  // 同族 reviewer の merge 自体は既存の same_family_reviewer deny で拒否され続けるため、end-to-end の成功は主張しない。
+  it("CANDIDATE-U-RVMG-TIER-002: 同族なら deriveEvidenceTier は intra_runtime_subagent を返し、印 true は通過する", () => {
+    expect(deriveEvidenceTier({ authorFamily: "claude", reviewerFamily: "claude" })).toBe(
+      "intra_runtime_subagent",
+    );
+    expect(deriveEvidenceTier({ authorFamily: "codex", reviewerFamily: "codex" })).toBe(
+      "intra_runtime_subagent",
+    );
+    expect(checkEvidenceMark("intra_runtime_subagent", { selfAdmission: true })).toBeNull();
+  });
+
+  // trace: UTV4-AC-067 (b) 族は大文字小文字を区別しない (L6 §2)。
+  it("CANDIDATE-U-RVMG-TIER-006: 大文字小文字が混在しても tier は同じ値になる", () => {
+    expect(deriveEvidenceTier({ authorFamily: "Claude", reviewerFamily: "CODEX" })).toBe(
+      "cross_agent",
+    );
+    expect(deriveEvidenceTier({ authorFamily: "cOdEx", reviewerFamily: "claude" })).toBe(
+      "cross_agent",
+    );
+    expect(deriveEvidenceTier({ authorFamily: "Claude", reviewerFamily: "CLAUDE" })).toBe(
+      "intra_runtime_subagent",
+    );
+    expect(deriveEvidenceTier({ authorFamily: "CODEX", reviewerFamily: "codex" })).toBe(
+      "intra_runtime_subagent",
+    );
+    expect(deriveEvidenceTier({ authorFamily: "Claude", reviewerFamily: "Gemini" })).toBeNull();
   });
 
   // trace: UTV4-AC-067 (b) tier を導出できない review は通さない (fail-closed, negative)。

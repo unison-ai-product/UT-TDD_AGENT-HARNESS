@@ -12,8 +12,11 @@ export interface EvidenceTierEntry {
   reviewerFamily?: string;
 }
 
-function isKnownFamily(value: unknown): value is string {
-  return typeof value === "string" && KNOWN_FAMILIES.includes(value);
+/** 族は大文字小文字を区別しない。既知でなければ null (別の族へ寄せない)。 */
+function normalizeFamily(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const lowered = value.toLowerCase();
+  return KNOWN_FAMILIES.includes(lowered) ? lowered : null;
 }
 
 /**
@@ -24,9 +27,9 @@ function isKnownFamily(value: unknown): value is string {
 export function deriveEvidenceTier(
   entry: EvidenceTierEntry | null | undefined,
 ): EvidenceTier | null {
-  const author = entry?.authorFamily;
-  const reviewer = entry?.reviewerFamily;
-  if (!isKnownFamily(author) || !isKnownFamily(reviewer)) return null;
+  const author = normalizeFamily(entry?.authorFamily);
+  const reviewer = normalizeFamily(entry?.reviewerFamily);
+  if (author === null || reviewer === null) return null;
   return author === reviewer ? "intra_runtime_subagent" : "cross_agent";
 }
 
