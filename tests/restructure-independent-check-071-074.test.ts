@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { realpathSync } from "node:fs";
 import { isAbsolute } from "node:path";
 import { describe } from "vitest";
@@ -23,6 +24,33 @@ import {
   withScenario,
 } from "./support/restructure-independent-check-red-helpers.ts";
 import { GitRepo, type Move, scenario } from "./support/restructure-tree-hash-fixture.ts";
+
+type RootBindingProbe = [boolean, boolean, boolean, boolean, boolean];
+
+function rootBindingProbe(
+  root: string,
+  expectedHead: string,
+  expectedTree: string,
+): RootBindingProbe {
+  const script = `
+import { execFileSync } from "node:child_process";
+import { readFileSync, realpathSync } from "node:fs";
+const input = JSON.parse(readFileSync(0, "utf8"));
+const canonicalize = (path) => realpathSync(path).replaceAll("\\\\", "/").replace(/\\/$/, "");
+const git = (args) => { try { return execFileSync("git", ["-C", input.root, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], windowsHide: true }).trim(); } catch { return null; } };
+const root = canonicalize(input.root);
+const top = git(["rev-parse", "--show-toplevel"]);
+const canonicalTop = top === null ? null : canonicalize(top);
+process.stdout.write(JSON.stringify([top !== null, canonicalTop === root, canonicalTop !== null && canonicalTop.toLowerCase() === root.toLowerCase(), git(["rev-parse", "HEAD"]) === input.expectedHead, git(["rev-parse", "HEAD^{tree}"]) === input.expectedTree]));
+`;
+  const output = execFileSync(process.execPath, ["--input-type=module", "-e", script], {
+    cwd: root,
+    input: JSON.stringify({ root, expectedHead, expectedTree }),
+    encoding: "utf8",
+    windowsHide: true,
+  });
+  return JSON.parse(output) as RootBindingProbe;
+}
 
 describe("Issue #2238 independent Check 6 public contract", () => {
   greenOracle(
@@ -58,6 +86,13 @@ describe("Issue #2238 independent Check 6 public contract", () => {
         ];
         const report = makeReport(fixture, head, sources);
         const result = check6(t, fixture, head, report, { trustedRepoRoot: { path: repo.dir } });
+        const rootMismatch = result.checks?.["6"]?.reasons.includes(
+          "trusted_root_identity_mismatch",
+        );
+        if (rootMismatch)
+          throw new Error(
+            `071 exact-root binding mismatch; child process root predicates: ${JSON.stringify(rootBindingProbe(repo.dir, head, repo.git(["rev-parse", `${head}^{tree}`])))}`,
+          );
         assertAdmitted(t, result);
         const evidence = result.checks?.["6"]?.evidence;
         const rootDigest = sha256(canonicalRoot);
@@ -151,6 +186,13 @@ describe("Issue #2238 independent Check 6 public contract", () => {
         const result = check6(t, fixture, head, report, {
           trustedRepoRoot: { path: repo.dir },
         });
+        const rootMismatch = result.checks?.["6"]?.reasons.includes(
+          "trusted_root_identity_mismatch",
+        );
+        if (rootMismatch)
+          throw new Error(
+            `086 exact-root binding mismatch; child process root predicates: ${JSON.stringify(rootBindingProbe(repo.dir, head, repo.git(["rev-parse", `${head}^{tree}`])))}`,
+          );
 
         t.expect(result.checks?.["8"]?.status).toBe("pass");
         t.expect(result.checks?.["6"]?.status).toBe("fail");
