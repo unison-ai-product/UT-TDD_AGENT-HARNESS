@@ -136,27 +136,49 @@ function must(label, cmd, args, opts) {
   return r.stdout;
 }
 
-async function fetchOrigin(pinPath, dir, log) {
-  const pin = JSON.parse(readFileSync(pinPath, "utf8"));
-  mkdirSync(dir);
+const PIN_REPO_RE = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
+const PIN_TAG_RE = /^v[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.]+)?$/;
+const PIN_ASSET_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+const PIN_SHA_RE = /^sha256:[0-9a-f]{64}$/;
+
+// pin JSON は外部入力なので、URL と書き込み先に使う前に形を固定する。
+export function validatePin(pin) {
+  const bad = (what) => new Stop(EXIT.INPUT, `invalid pin: ${what}`);
+  if (typeof pin !== "object" || pin === null) throw bad("not an object");
+  if (typeof pin.repository !== "string" || !PIN_REPO_RE.test(pin.repository)) throw bad("repository");
+  if (typeof pin.tag !== "string" || !PIN_TAG_RE.test(pin.tag)) throw bad("tag");
+  if (!Array.isArray(pin.assets) || pin.assets.length === 0) throw bad("assets");
   for (const asset of pin.assets) {
+    if (typeof asset?.name !== "string" || !PIN_ASSET_NAME_RE.test(asset.name) || asset.name.includes("..")) {
+      throw bad("asset name");
+    }
+    if (typeof asset.sha256 !== "string" || !PIN_SHA_RE.test(asset.sha256)) throw bad(`asset sha256: ${asset.name}`);
+  }
+  return pin;
+}
+
+export async function fetchOrigin(pinPath, dir, log, fetchImpl = fetch) {
+  const pin = validatePin(JSON.parse(readFileSync(pinPath, "utf8")));
+  mkdirSync(dir);
+  const root = resolve(dir);
+  for (const asset of pin.assets) {
+    const target = resolve(root, asset.name);
+    if (relative(root, target) !== asset.name) throw new Stop(EXIT.INPUT, `asset path escapes work dir: ${asset.name}`);
     const url = `https://github.com/${pin.repository}/releases/download/${pin.tag}/${asset.name}`;
     let bytes;
     for (let attempt = 0; attempt < 3 && !bytes; attempt += 1) {
       try {
-        const res = await fetch(url, { redirect: "follow" });
+        const res = await fetchImpl(url, { redirect: "follow" });
         if (res.ok) bytes = Buffer.from(await res.arrayBuffer());
       } catch {
         // retry fetch failures only
       }
     }
     if (!bytes) throw new Stop(EXIT.INPUT, `fetch failed: ${asset.name}`);
-    writeFileSync(join(dir, asset.name), bytes);
+    // digest は書く前にメモリ上で照合する。不一致の bytes は disk に載せない。
+    if (`sha256:${sha(bytes)}` !== asset.sha256) throw new Stop(EXIT.PIN, `digest mismatch: ${asset.name}`);
+    writeFileSync(target, bytes);
   }
-  const mismatches = pin.assets
-    .filter((a) => `sha256:${sha(readFileSync(join(dir, a.name)))}` !== a.sha256)
-    .map((a) => a.name);
-  if (mismatches.length > 0) throw new Stop(EXIT.PIN, `digest mismatch: ${mismatches.join(", ")}`);
   log(`pin verified: ${pin.tag}`);
   return pin;
 }

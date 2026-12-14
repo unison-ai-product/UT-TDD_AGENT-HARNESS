@@ -94,32 +94,32 @@ function fixtureScript(source: {
   reportJson: string;
   exitOne?: boolean;
 }): string {
-  // Uses the exact scripts/codemod-restructure.mjs transport flags plus inherited temp ODB
-  // This script owns an index under that disposable ODB; it does not require inherited GIT_INDEX_FILE.
+  // This pinned fixture entry follows the gate-only internal export contract.
+  // It applies a patch derived from E, so the test detects an ignored overlay.
   return `import { execFileSync } from "node:child_process";
 import { writeFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
-const args = process.argv.slice(2); const value = (flag) => { const i=args.indexOf(flag); if(i<0||!args[i+1]) throw new Error("missing "+flag); return args[i+1]; };
-const base=value("--base-commit"), codemod=value("--codemod-commit"), table=value("--move-table"), sha=value("--move-table-sha256"), report=value("--report-file");
-const objectDir=process.env.GIT_OBJECT_DIRECTORY;
-if(!objectDir) throw new Error("system port did not provide temp object directory");
-const indexFile=join(objectDir,"fixture-index"); const env={...process.env,GIT_INDEX_FILE:indexFile};
-${
-  source.exitOne
-    ? `writeFileSync(${JSON.stringify(source.observer)},JSON.stringify({args,base,codemod,table,sha,report,objectDir,indexFile})); process.stderr.write("fixture codemod intentional exit 1\\n"); process.exit(1);`
-    : `
-execFileSync("git",["-C",process.cwd(),"read-tree",${JSON.stringify(source.original)}],{env});
-const patch=Buffer.from(${JSON.stringify(source.binaryPatch.toString("base64"))},"base64");
-execFileSync("git",["-C",process.cwd(),"apply","--cached","--binary","-"],{env,input:patch});
-const tree=execFileSync("git",["-C",process.cwd(),"write-tree"],{env,encoding:"utf8"}).trim();
-if(tree!==${JSON.stringify(source.expectedTree)}) throw new Error("reconstructed tree differs from pinned TE");
-let teTemp=false; try { execFileSync("git",["-C",process.cwd(),"cat-file","-e",tree+"^{tree}"],{env,stdio:"ignore"}); teTemp=true; } catch {}
-const loose=join(objectDir,tree.slice(0,2),tree.slice(2));
-if(!existsSync(loose)) throw new Error("TE tree is not a loose object in temp ODB");
-const oid=execFileSync("git",["-C",process.cwd(),"commit-tree",tree,"-p",base],{env,encoding:"utf8",input:Buffer.from("fixture codemod result\\n")}).trim();
-writeFileSync(report,${JSON.stringify(source.reportJson)}.replace("runtime-argument",codemod),"utf8");
-writeFileSync(${JSON.stringify(source.observer)},JSON.stringify({args,base,codemod,table,sha,report,objectDir,indexFile,teTemp,tree,oid,loose}));
-process.stdout.write(oid+"\\n");`
+export function runCodemodWithEffectiveTree(args,effectiveTree) {
+  const value=(flag)=>{const i=args.indexOf(flag);if(i<0||!args[i+1])throw new Error("missing "+flag);return args[i+1];};
+  const base=value("--base-commit"),codemod=value("--codemod-commit"),table=value("--move-table"),sha=value("--move-table-sha256"),reportFile=value("--report-file");
+  const objectDir=process.env.GIT_OBJECT_DIRECTORY;if(!objectDir)throw new Error("system port did not provide temp object directory");
+  const indexFile=join(objectDir,"fixture-index"),env={...process.env,GIT_INDEX_FILE:indexFile};
+  ${
+    source.exitOne
+      ? `writeFileSync(${JSON.stringify(source.observer)},JSON.stringify({args,base,codemod,table,sha,report:reportFile,objectDir,indexFile})); return {report:JSON.parse(${JSON.stringify(source.reportJson)}),reportFile,exit_code:1};`
+      : `
+  execFileSync("git",["-C",process.cwd(),"read-tree",effectiveTree],{env});
+  const patch=Buffer.from(${JSON.stringify(source.binaryPatch.toString("base64"))},"base64");
+  execFileSync("git",["-C",process.cwd(),"apply","--cached","--binary","-"],{env,input:patch});
+  const tree=execFileSync("git",["-C",process.cwd(),"write-tree"],{env,encoding:"utf8"}).trim();
+  if(tree!==${JSON.stringify(source.expectedTree)})throw new Error("reconstructed tree differs from pinned TE");
+  let teTemp=false;try{execFileSync("git",["-C",process.cwd(),"cat-file","-e",tree+"^{tree}"],{env,stdio:"ignore"});teTemp=true;}catch{}
+  const loose=join(objectDir,tree.slice(0,2),tree.slice(2));if(!existsSync(loose))throw new Error("TE tree is not a loose object in temp ODB");
+  const oid=execFileSync("git",["-C",process.cwd(),"commit-tree",tree,"-p",base],{env,encoding:"utf8",input:Buffer.from("fixture codemod result\\n")}).trim();
+  const report=JSON.parse(${JSON.stringify(source.reportJson)});report.codemod_commit=codemod;report.effective_tree=effectiveTree;report.tree_oid=tree;
+  writeFileSync(${JSON.stringify(source.observer)},JSON.stringify({args,base,codemod,table,sha,report:reportFile,objectDir,indexFile,teTemp,tree,oid,loose,effectiveTree}));
+  return {report,reportFile,exit_code:0,commitOid:oid};`
+  }
 }`;
 }
 

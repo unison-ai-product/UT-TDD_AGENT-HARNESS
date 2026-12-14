@@ -65,13 +65,13 @@ describe("issue #2344 restructure move fixture Red candidates", () => {
       const expectedTree = treeEntries(fixture.root, fixture.expectedTree);
       const baseTree = treeEntries(fixture.root, fixture.base);
       const headTree = treeEntries(fixture.root, fixture.head);
-      const pinnedInputs = [
-        fixture.moveTablePath,
-        fixture.handEditsPath,
-        fixture.codemodEntryPath,
-        "scripts/fixture-codemod-lib.mjs",
-      ];
+      const pinnedInputs = [fixture.moveTablePath, fixture.handEditsPath];
+      const retainedInputs = [fixture.codemodEntryPath, "scripts/fixture-codemod-lib.mjs"];
       for (const path of pinnedInputs) expect(headTree.get(path)).toBe(baseTree.get(path));
+      for (const path of retainedInputs) {
+        expect(headTree.get(path)).toBe(baseTree.get(path));
+        expect(expectedTree.get(path)).toBe(baseTree.get(path));
+      }
       const differences = [...new Set([...expectedTree.keys(), ...headTree.keys()])]
         .filter((path) => expectedTree.get(path) !== headTree.get(path))
         .sort();
@@ -83,9 +83,7 @@ describe("issue #2344 restructure move fixture Red candidates", () => {
     }
   }, 120_000); // Builds O/B/H/expected-tree commits and inspects their Git trees on Windows.
 
-  it("U-DPROT-034: merge tree は metadata と許可環境変数に左右されない", {
-    fails: true,
-  }, async () => {
+  it("U-DPROT-034: merge tree は metadata と許可環境変数に左右されない", async () => {
     const fixture = makeMoveFixture({ protectedMove: true });
     const previousAllowEdit = process.env.UT_TDD_ALLOW_DESIGN_EDIT;
     try {
@@ -207,9 +205,7 @@ describe("issue #2344 restructure move fixture Red candidates", () => {
     }
   }, 120_000); // Builds and evaluates a real multi-commit Git fixture on Windows.
 
-  it("U-DPROT-047: pin 付き実装 PR でも保護対象の本文変更を保持する", {
-    fails: true,
-  }, async () => {
+  it("U-DPROT-047: pin 付き実装 PR でも保護対象の本文変更を保持する", async () => {
     const fixture = makeMoveFixture({ ordinaryProtectedEdit: true });
     try {
       const result = await evaluateMoveFixture(fixture);
@@ -235,9 +231,7 @@ describe("issue #2344 restructure move fixture Red candidates", () => {
     }
   });
 
-  it("U-DPROT-042(a): codemod の明示的失敗は fail-close", {
-    fails: true,
-  }, async () => {
+  it("U-DPROT-042(a): codemod の明示的失敗は fail-close", async () => {
     const fixture = makeMoveFixture({ ordinaryProtectedEdit: true });
     const requests: unknown[] = [];
     try {
@@ -265,9 +259,7 @@ describe("issue #2344 restructure move fixture Red candidates", () => {
     }
   });
 
-  it("U-DPROT-042(c): 成功 port に tree oid が無ければ fail-close", {
-    fails: true,
-  }, async () => {
+  it("U-DPROT-042(c): 成功 port に tree oid が無ければ fail-close", async () => {
     const fixture = makeMoveFixture({ ordinaryProtectedEdit: true });
     const requests: unknown[] = [];
     try {
@@ -291,11 +283,7 @@ describe("issue #2344 restructure move fixture Red candidates", () => {
     }
   });
 
-  it.fails.each([
-    ["042(d)", "moveTablePath", "restructure-table-missing"],
-    ["042(e)", "handEditsPath", "restructure-hand-edits-missing"],
-    ["042(f)", "base_commit", "restructure-input-missing"],
-  ])("U-DPROT-%s: missing pinned input blocks before codemod", async (candidate, missing, reason) => {
+  const assertMissingPinnedInput = async (candidate: string, missing: string, reason: string) => {
     expect(candidate).toMatch(/^042\([def]\)$/);
     const fixture = makeMoveFixture({
       ordinaryProtectedEdit: true,
@@ -334,7 +322,15 @@ describe("issue #2344 restructure move fixture Red candidates", () => {
     } finally {
       removeTestTree(fixture.root);
     }
-  });
+  };
+  it.each([
+    ["042(d)", "moveTablePath", "restructure-table-missing"],
+    ["042(e)", "handEditsPath", "restructure-hand-edits-missing"],
+  ])("U-DPROT-%s: missing pinned input blocks before codemod", assertMissingPinnedInput);
+  it.each([["042(f)", "base_commit", "restructure-input-missing"]])(
+    "U-DPROT-%s: missing pinned input blocks before codemod",
+    assertMissingPinnedInput,
+  );
 });
 
 async function expectPoisonedInput(

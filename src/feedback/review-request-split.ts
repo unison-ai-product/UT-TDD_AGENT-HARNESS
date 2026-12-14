@@ -13,13 +13,15 @@ function unreadable(name: string): ReviewRequestSplitVerdict {
 }
 
 function restoreCustodyRequest(value: Record<string, unknown>): ReviewCustodyRequest | undefined {
-  const { memoryId, pr, exactHead, reviewRevision, authorFamily, invocationNonce } = value;
+  const { memoryId, pr, exactHead, reviewRevision, authorFamily, authorModel, invocationNonce } =
+    value;
   if (
     typeof memoryId !== "string" ||
     typeof pr !== "number" ||
     typeof exactHead !== "string" ||
     typeof reviewRevision !== "string" ||
     (authorFamily !== "codex" && authorFamily !== "claude") ||
+    (authorModel !== undefined && typeof authorModel !== "string") ||
     (invocationNonce !== undefined && typeof invocationNonce !== "string")
   ) {
     return undefined;
@@ -30,6 +32,8 @@ function restoreCustodyRequest(value: Record<string, unknown>): ReviewCustodyReq
     exactHead,
     reviewRevision,
     authorFamily,
+    // authorModel は v2 identity (#2480) の digest 入力。落とすと終端 receipt を v1 digest で探して見失う。
+    ...(authorModel === undefined ? {} : { authorModel }),
     ...(invocationNonce === undefined ? {} : { invocationNonce }),
   };
 }

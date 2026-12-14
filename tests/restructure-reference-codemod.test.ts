@@ -38,7 +38,7 @@ describe("restructure codemod orchestration", () => {
         { from: "src", to: "lib", kind: "dir" as const },
         { from: "docs/guide", to: "docs/manual", kind: "dir" as const },
       ];
-      const scan = scanReferences(root, baseCommit, moves);
+      const scan = scanReferences({ repo: root, baseCommit, moves });
       const plan = planReferenceRewrites(
         scan.hits.map((hit) => ({ ...hit, replacement: "" })),
         moves,

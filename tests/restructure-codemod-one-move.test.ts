@@ -67,7 +67,7 @@ describe("one-move codemod toolchain fixture", () => {
       git(repo, ["commit", "--quiet", "-m", "one-move fixture base"]);
       const baseCommit = git(repo, ["rev-parse", "HEAD"]).toString("ascii").trim();
       const moves = [{ from: "fixture/src/old", to: "fixture/src/new", kind: "dir" as const }];
-      const scan = scanReferences(repo, baseCommit, moves);
+      const scan = scanReferences({ repo, baseCommit, moves });
       const planned = planReferenceRewrites(
         scan.hits.map((hit) => ({ ...hit, replacement: "" })),
         moves,

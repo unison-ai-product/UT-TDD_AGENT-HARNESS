@@ -84,7 +84,7 @@ afterEach(() => {
 describe("read-only Git tree path scanner", () => {
   it("classifies path, relative, split, exclusion, URL, and binary references with byte offsets", () => {
     const { repo, commit, moves } = createFixtureRepo();
-    const scan = scanReferences(repo, commit, moves);
+    const scan = scanReferences({ repo, baseCommit: commit, moves });
 
     expect(scan.base_commit).toBe(commit);
     expect(scan.summary.path).toBe(8);
@@ -152,9 +152,9 @@ describe("read-only Git tree path scanner", () => {
       "0070726566697820646f63732f74656d706c617465732f70726f6d7074732073756666697800",
     );
 
-    const beforeWorktreeEdit = scanReferences(repo, commit, moves);
+    const beforeWorktreeEdit = scanReferences({ repo, baseCommit: commit, moves });
     writeFileSync(join(repo, "src", "consumer.ts"), "uncommitted docs/templates/prompts/nope.md\n");
-    const afterWorktreeEdit = scanReferences(repo, commit, moves);
+    const afterWorktreeEdit = scanReferences({ repo, baseCommit: commit, moves });
     expect(afterWorktreeEdit).toEqual(beforeWorktreeEdit);
     expect(afterWorktreeEdit.hits.some((hit) => hit.text.includes("nope"))).toBe(false);
   });

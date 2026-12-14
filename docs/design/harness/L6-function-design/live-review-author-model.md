@@ -88,15 +88,15 @@ reviewer の tier は author 以上でなければならない (UTV4-AC-063 e)�
 
 | ID | 検査 |
 |---|---|
-| CANDIDATE-U-RVAUM-001 | `live-dispatch` で `--author-model` が不在なら `review_author_model_required` で拒否し、request を書かない |
-| CANDIDATE-U-RVAUM-002 | author family の model でない値は `review_author_model_family_mismatch`、未知・継承キーは `review_author_model_unknown` で拒否する |
-| CANDIDATE-U-RVAUM-003 | authorModel ありの request は v2 の identity で digest に束縛され、無しの request の digest は従来と同一 |
-| CANDIDATE-U-RVAUM-004 | authorModel が無い旧 request を `consumeLiveReview` が `review_author_model_required` で止め、provider を起動しない |
-| CANDIDATE-U-RVAUM-005 | persisted request の authorModel を書き換えると digest が一致せず `invalid_review_envelope` で止まる |
-| CANDIDATE-U-RVAUM-006 | persisted request の鍵は authorModel を含む 8 個か含まない 7 個の完全一致で、余分な鍵は拒否する |
-| CANDIDATE-U-RVAUM-007 | dispatch と同じ strict 発行の v2 request を、実際の委譲 CLI まで同じ identity で通すと receipt が立つ (`invalid_review_revision` にならない) |
-| CANDIDATE-U-RVAUM-008 | 委譲の入口へ authorModel を渡さない組み立ては v1 の digest となり、`invalid_review_revision` で止まる |
-| CANDIDATE-U-RVAUM-009 | consume は未知・別 family・空白の authorModel を、一致する v2 digest と envelope でも `review_author_model_unknown` / `review_author_model_family_mismatch` / `review_author_model_required` で拒否し、provider を起動しない |
+| CANDIDATE-U-RVAUM-001 | 正本: L7 |
+| CANDIDATE-U-RVAUM-002 | 正本: L7 |
+| CANDIDATE-U-RVAUM-003 | 正本: L7 |
+| CANDIDATE-U-RVAUM-004 | 正本: L7 |
+| CANDIDATE-U-RVAUM-005 | 正本: L7 |
+| CANDIDATE-U-RVAUM-006 | 正本: L7 |
+| CANDIDATE-U-RVAUM-007 | 正本: L7 |
+| CANDIDATE-U-RVAUM-008 | 正本: L7 |
+| CANDIDATE-U-RVAUM-009 | 正本: L7 |
 
 ## 6. 実装順序 (別 PR)
 

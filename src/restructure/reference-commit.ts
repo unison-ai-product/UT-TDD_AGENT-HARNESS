@@ -1,7 +1,7 @@
-import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { SystemGitCommandPort } from "../git/system-command.ts";
 
 export interface GitTreeEntry {
   mode: string;
@@ -47,11 +47,12 @@ function git(options: {
   env: NodeJS.ProcessEnv;
   input?: Buffer;
 }): Buffer {
-  return execFileSync("git", ["-C", options.repo, "-c", "core.splitIndex=false", ...options.args], {
-    env: options.env,
-    input: options.input,
-    stdio: ["pipe", "pipe", "pipe"],
-  });
+  return Buffer.from(
+    new SystemGitCommandPort(options.repo).run(["-c", "core.splitIndex=false", ...options.args], {
+      env: options.env,
+      input: options.input,
+    }),
+  );
 }
 
 function indexInfo(entries: readonly GitTreeEntry[], remove: boolean): Buffer {
@@ -120,13 +121,11 @@ export function writeGitTreeCommit(input: WriteGitTreeCommitInput): WriteGitTree
 /** Store exact source bytes as a blob without path filters or checkout transforms. */
 export function writeGitBlob(repo: string, bytes: Buffer): WriteGitBlobResult {
   try {
-    const oid = execFileSync(
-      "git",
-      ["-C", repo, "-c", "core.splitIndex=false", "hash-object", "-w", "--no-filters", "--stdin"],
-      {
-        input: bytes,
-        stdio: ["pipe", "pipe", "pipe"],
-      },
+    const oid = Buffer.from(
+      new SystemGitCommandPort(repo).run(
+        ["-c", "core.splitIndex=false", "hash-object", "-w", "--no-filters", "--stdin"],
+        { input: bytes },
+      ),
     )
       .toString("ascii")
       .trim();
