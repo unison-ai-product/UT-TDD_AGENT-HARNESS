@@ -954,7 +954,8 @@ function verifySmoke(parsed, { now, run }) {
     const dispatch = runCli("review-request", ["review", "live-dispatch",
       "--memory-id", memoryReceipt.memory_id, "--memory-path", memoryReceipt.source_path,
       "--pr", "418", "--head", evidence.consumer_head,
-      "--revision", "canary-418-review", "--author-family", "codex"], { status: 1 });
+      "--revision", "canary-418-review", "--author-family", "codex",
+      "--author-model", "gpt-6.1-sol"], { status: 1 });
     if (dispatch.child.stdout.trim() !== "review live-dispatch: no_live_claude_workspace")
       throw new Error(`canary-review-dispatch-not-canonical-pending:${dispatch.output.slice(-2000)}`);
     const requestDir = join(consumerRoot, ".ut-tdd", "review", "requests");

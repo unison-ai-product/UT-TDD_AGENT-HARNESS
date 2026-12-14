@@ -1,5 +1,6 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import type { RestructureCodemodPort as GateRestructureCodemodPort } from "../../src/github/design-protection-restructure-move.ts";
 import type { ReferenceCodemodReport } from "../../src/restructure/reference-codemod.ts";
 import { loadGate } from "./design-protection-restructure-gate.ts";
 import { gitTextRaw as git } from "./git.ts";
@@ -39,16 +40,7 @@ export interface RestructureMovePin {
   codemodEntryPath: string;
   resolutionsSha256: string | null;
 }
-export interface RestructureCodemodPort {
-  buildExpectedTree(request: {
-    codemodCommit: string;
-    codemodEntryPath: string;
-    moveTablePath: string;
-    moveTableSha256: string;
-  }):
-    | { ok: true; treeOid: string; report: unknown }
-    | { ok: false; exitCode: number; stopReasons: string[] };
-}
+export type RestructureCodemodPort = GateRestructureCodemodPort;
 export { loadGate } from "./design-protection-restructure-gate.ts";
 
 const encoder = new TextEncoder();
@@ -79,6 +71,7 @@ export function fixturePin(): RestructureMovePin {
     resolutionsSha256: null,
   };
 }
+
 export function countingCodemod(calls: { count: number }): RestructureCodemodPort {
   return {
     buildExpectedTree: () => {

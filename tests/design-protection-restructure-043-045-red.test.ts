@@ -42,7 +42,7 @@ describe("issue #2344 U-DPROT-043 U-DPROT-044 U-DPROT-045 main-advance and move-
     }
   }, 120_000); // Three advanced-base Git repositories are built and inspected serially on Windows.
 
-  it.fails.each([
+  it.each([
     ["043(a)", "protected", "docs/design/harness/x.md"],
     ["043(b)", "codemod", "src/a.ts"],
   ] as const)("U-DPROT-%s: main advanced a frozen path", async (_candidate, kind, path) => {
@@ -139,9 +139,7 @@ describe("issue #2344 U-DPROT-043 U-DPROT-044 U-DPROT-045 main-advance and move-
     }
   }, 120_000); // Builds and evaluates a real multi-commit Git fixture on Windows.
 
-  it("U-DPROT-044(b): merge 後に残る pin は二度目を止める", {
-    fails: true,
-  }, async () => {
+  it("U-DPROT-044(b): merge 後に残る pin は二度目を止める", async () => {
     const scenario = makePostMoveOrdinaryScenario();
     const { fixture, base, head } = scenario;
     const requests: unknown[] = [];
@@ -217,9 +215,7 @@ describe("issue #2344 U-DPROT-043 U-DPROT-044 U-DPROT-045 main-advance and move-
     }
   });
 
-  it("U-DPROT-045: protected 以外への実装移動も再編移動で説明する", {
-    fails: true,
-  }, async () => {
+  it("U-DPROT-045: protected 以外への実装移動も再編移動で説明する", async () => {
     const fixture = makeMoveFixture({ implementationMoveOut: true });
     try {
       const result = await evaluateMoveFixture(fixture);

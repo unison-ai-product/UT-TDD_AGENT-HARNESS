@@ -164,6 +164,7 @@ import {
   runNodeInvocationProbe,
   verifyNodeGeneration,
 } from "./runtime/node-bootstrap.ts";
+import { applyPoEscalationStopCheck } from "./runtime/po-escalation-stop.ts";
 import { createPostToolUseInput } from "./runtime/post-tool-use-input.ts";
 import {
   isLinkedWorktreeCheckout,
@@ -1071,14 +1072,13 @@ session
     const repoRoot = requireRuntimeRepoRoot();
     dispatch(input, nodeDeps(repoRoot, gitHead), "Stop");
     writeHandoverWarnings();
-    // PLAN-L7-365 Step 2 (issue #78): Stop 境界で on-disk harness.db を自動追従。
-    // Stop hook の timeout 予算 (5s) を消費しないよう detached で fire-and-forget 起動し、
-    // fail-open — 起動失敗は警告のみで session 終了 (exit 0) を妨げない。
+    // PLAN-L7-365 Step 2 (#78): Stop 境界で harness.db を detached 起動で追従 (fail-open、timeout 予算を消費しない)。
     const refresh = spawnDetachedStopRefresh({ repoRoot });
     if (!refresh.launched && !refresh.coalesced) {
       process.stderr.write(`session-log: db refresh not launched (${refresh.reason})\n`);
     }
     process.stdout.write(`session-log: summary ${input.session_id ?? "ut-tdd-cli"}\n`);
+    applyPoEscalationStopCheck(input, repoRoot); // #1554 (fail-open、既定 observe)
   });
 
 session
