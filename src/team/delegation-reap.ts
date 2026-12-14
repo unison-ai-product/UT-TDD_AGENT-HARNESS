@@ -18,6 +18,8 @@ import {
  * 導出 (`deriveAuthorModel`) 自体は file を書かない。回収は書く側の入口で行う。
  */
 
+type Family = "codex" | "claude";
+
 const HEX40 = /^[0-9a-f]{40}$/;
 
 /** 既定の生存判定。EPERM は生きている扱い。 */
