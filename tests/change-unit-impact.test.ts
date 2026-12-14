@@ -32,8 +32,8 @@ const result: TraceImpactResult = {
   findings: [],
 };
 
-describe("change unit impact (CANDIDATE-U-CHGUNIT)", () => {
-  it("CANDIDATE-U-CHGUNIT-001 renders a deduplicated pending list and keeps the outer body", () => {
+describe("change unit impact (U-CHGUNIT)", () => {
+  it("U-CHGUNIT-001 renders a deduplicated pending list and keeps the outer body", () => {
     const block = renderImpactBlock(result);
     const lines = block.split("\n").filter((l) => l.startsWith("- [ ]"));
     expect(lines).toHaveLength(4);
@@ -43,7 +43,7 @@ describe("change unit impact (CANDIDATE-U-CHGUNIT)", () => {
     expect(next.replace(block, "")).toBe(`${body}\n\n`);
   });
 
-  it("CANDIDATE-U-CHGUNIT-002 keeps handled states on re-attach and keeps one block", () => {
+  it("U-CHGUNIT-002 keeps handled states on re-attach and keeps one block", () => {
     const first = attachImpactBlock("head\n", renderImpactBlock(result));
     const edited = first
       .replace("- [ ] REQ-1", "- [x] REQ-1")
@@ -67,7 +67,7 @@ describe("change unit impact (CANDIDATE-U-CHGUNIT)", () => {
     expect(again.split("ut-tdd:change-impact root=").length - 1).toBe(1);
   });
 
-  it("CANDIDATE-U-CHGUNIT-004 rejects a missing, empty or malformed block", () => {
+  it("U-CHGUNIT-004 rejects a missing, empty or malformed block", () => {
     expect(evaluateChangeClosure("no block", ctx).findings[0]?.code).toBe("no-impact-block");
     const empty = "<!-- ut-tdd:change-impact root=A -->\n<!-- /ut-tdd:change-impact -->";
     expect(evaluateChangeClosure(empty, ctx)).toMatchObject({ ok: false });
@@ -78,7 +78,7 @@ describe("change unit impact (CANDIDATE-U-CHGUNIT)", () => {
     expect(evaluateChangeClosure(two, ctx).findings[0]?.code).toBe("malformed-block");
   });
 
-  it("CANDIDATE-U-CHGUNIT-005 rejects pending items and waivers without a reason", () => {
+  it("U-CHGUNIT-005 rejects pending items and waivers without a reason", () => {
     const body = attachImpactBlock("", renderImpactBlock(result)).replace(/- \[ \]/g, "- [x]");
     expect(evaluateChangeClosure(body, ctx).ok).toBe(true);
     const oneLeft = body.replace("- [x] DES-1", "- [ ] DES-1");
@@ -91,7 +91,7 @@ describe("change unit impact (CANDIDATE-U-CHGUNIT)", () => {
     ]);
   });
 
-  it("CANDIDATE-U-CHGUNIT-006 passes when every item is done or waived with a reason", () => {
+  it("U-CHGUNIT-006 passes when every item is done or waived with a reason", () => {
     const all = attachImpactBlock("", renderImpactBlock(result)).replace(/- \[ \]/g, "- [x]");
     const waived = all.replace(
       "- [x] DES-1 | design | L6 | downstream | docs/DES-1.md",
@@ -101,8 +101,8 @@ describe("change unit impact (CANDIDATE-U-CHGUNIT)", () => {
   });
 });
 
-describe("change unit attach precondition (CANDIDATE-U-CHGUNIT-003)", () => {
-  it("CANDIDATE-U-CHGUNIT-003 attach has no material when the root spec id is absent", async () => {
+describe("change unit attach precondition (U-CHGUNIT-003)", () => {
+  it("U-CHGUNIT-003 attach has no material when the root spec id is absent", async () => {
     const { openHarnessDb } = await import("../src/state-db/index.ts");
     const { migrate } = await import("../src/state-db/migration.ts");
     const { analyzeTraceImpact } = await import("../src/trace/impact.ts");
@@ -116,10 +116,10 @@ describe("change unit attach precondition (CANDIDATE-U-CHGUNIT-003)", () => {
   });
 });
 
-describe("change unit closure against trace (CANDIDATE-U-CHGUNIT-007, 008)", () => {
+describe("change unit closure against trace (U-CHGUNIT-007, 008)", () => {
   const allDone = attachImpactBlock("", renderImpactBlock(result)).replace(/- \[ \]/g, "- [x]");
 
-  it("CANDIDATE-U-CHGUNIT-007 rejects a deleted impact row and an unverifiable expected set", () => {
+  it("U-CHGUNIT-007 rejects a deleted impact row and an unverifiable expected set", () => {
     const deleted = allDone
       .split("\n")
       .filter((l) => !l.includes("DES-1"))
@@ -133,7 +133,7 @@ describe("change unit closure against trace (CANDIDATE-U-CHGUNIT-007, 008)", () 
     expect(expectedImpactIds(result)?.sort()).toEqual(["BR-1", "DES-1", "REQ-1", "TST-1"]);
   });
 
-  it("CANDIDATE-U-CHGUNIT-008 rejects a per-change document left outside the canon", () => {
+  it("U-CHGUNIT-008 rejects a per-change document left outside the canon", () => {
     const v = evaluateChangeClosure(allDone, {
       ...ctx,
       residualDocs: ["docs/x/change-unit-2483.md"],
@@ -174,7 +174,7 @@ describe("change unit closure against trace (CANDIDATE-U-CHGUNIT-007, 008)", () 
   });
 });
 
-describe("residual document bypass matrix (CANDIDATE-U-CHGUNIT-008)", () => {
+describe("residual document bypass matrix (U-CHGUNIT-008)", () => {
   const allDone = attachImpactBlock("", renderImpactBlock(result)).replace(/- \[ \]/g, "- [x]");
   const bypasses = [
     // 未知の文書形式 (拡張子 allowlist 外)
@@ -229,26 +229,26 @@ describe("residual document bypass matrix (CANDIDATE-U-CHGUNIT-008)", () => {
     "src/x\u0000.ts",
   ];
 
-  it.each(bypasses)("CANDIDATE-U-CHGUNIT-008 flags %s and closure fails", (f) => {
+  it.each(bypasses)("U-CHGUNIT-008 flags %s and closure fails", (f) => {
     expect(findResidualChangeDocs([f])).toEqual([f]);
     const v = evaluateChangeClosure(allDone, { ...ctx, residualDocs: findResidualChangeDocs([f]) });
     expect(v.ok).toBe(false);
     expect(v.findings).toEqual([{ code: "residual-change-document", specId: f }]);
   });
 
-  it("CANDIDATE-U-CHGUNIT-008 flags every bypass even mixed with legitimate files and keeps order", () => {
+  it("U-CHGUNIT-008 flags every bypass even mixed with legitimate files and keeps order", () => {
     const mixed = ["src/a.ts", ...bypasses, "package.json"];
     expect(findResidualChangeDocs(mixed)).toEqual(bypasses);
   });
 
-  it("CANDIDATE-U-CHGUNIT-008 backslash separators are normalised before judging", () => {
+  it("U-CHGUNIT-008 backslash separators are normalised before judging", () => {
     expect(findResidualChangeDocs(["src\\change-unit-2483.adoc"])).toEqual([
       "src/change-unit-2483.adoc",
     ]);
     expect(findResidualChangeDocs(["src\\change\\a.ts", "docs\\design\\x.md"])).toEqual([]);
   });
 
-  it("CANDIDATE-U-CHGUNIT-008 explicit allowlist still passes real canon, code and config files", () => {
+  it("U-CHGUNIT-008 explicit allowlist still passes real canon, code and config files", () => {
     expect(
       findResidualChangeDocs([
         "docs/design/harness/L6-function-design/change-unit-impact.md",
