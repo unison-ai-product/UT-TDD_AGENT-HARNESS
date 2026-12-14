@@ -474,6 +474,30 @@ describe("issue #384 first Red: worktree reap safety preconditions", () => {
         { allow: false, reason: "lease_alive" },
       ],
       [
+        "reused pid with stale lease and old mtime is inactive",
+        facts({
+          lease: {
+            state: "valid",
+            pidAlive: true,
+            startTimeMatches: false,
+            updatedAt: "2026-12-11T05:59:59.000Z",
+          },
+        }),
+        { allow: true, mergedClean: false },
+      ],
+      [
+        "reused pid with recent lease remains active",
+        facts({
+          lease: {
+            state: "valid",
+            pidAlive: true,
+            startTimeMatches: false,
+            updatedAt: "2026-12-11T11:59:59.000Z",
+          },
+        }),
+        { allow: false, reason: "lease_active" },
+      ],
+      [
         "(e) malformed JSON lease",
         facts({ lease: { state: "invalid" } }),
         { allow: false, reason: "activity_unknown" },
