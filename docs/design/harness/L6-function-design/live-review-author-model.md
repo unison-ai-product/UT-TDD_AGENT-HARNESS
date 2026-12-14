@@ -20,7 +20,7 @@ owner: PM
 
 reviewer の tier は author 以上でなければならない (UTV4-AC-063 e)。live review の経路 (`review live-dispatch` から `review live-consume`) は author の family しか持たず、tier を比較する材料が無い。固定値や仮定値で埋めると検査が働かない。本書は、dispatch の時点で author model を記録し、canonical request の `requestDigest` に束縛する。
 
-**author model は自己申告である。** 既存の `--author-family` も `live-dispatch` の手入力であり、本書は同じ信頼の水準で model を足す。委譲の記録 (audit) から機械的に取る仕組みは別の成果であり、Issue #2522 が持つ。本書の検査が今より弱くなることはない。
+**author model は自己申告である。** 既存の `--author-family` も `live-dispatch` の手入力であり、本書は同じ信頼の水準で model を足す。委譲の記録 (audit) から機械的に取る仕組みは別の成果であり、Issue #2522 が持つ。本書の検査が今より弱くなることはない。 委譲の記録からの導出の契約は `author-model-delegation-record.md` が持ち、その §3.3 が本書の §3.3 の入力源を置き換える。
 
 範囲外:
 
