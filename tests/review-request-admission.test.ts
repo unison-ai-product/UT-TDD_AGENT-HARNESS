@@ -220,6 +220,7 @@ function gate(head = HEAD) {
     ports: {
       readAdmission: () => ({ author: "alice", admitter: "bob" }),
       readHoldFacts: () => ({ prLabels: [], issues: [], unreadable: [], labelsReadable: true }),
+      readPolicyFacts: () => ({ changedPaths: [], statuses: [] }),
       getPullRequest: () => ({
         pr: PR,
         headSha: head,

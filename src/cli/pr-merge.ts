@@ -1,6 +1,4 @@
-import { execFileSync } from "node:child_process";
 import type { Command } from "commander";
-import { readGhPolicyFacts } from "../feedback/policy-gate-facts.ts";
 import {
   createGhPrMergePorts,
   type GhPrMergePorts,
@@ -20,11 +18,7 @@ export function registerPrMergeCommands(
       const result = runPrMerge({
         repoRoot: dependencies.repoRoot ?? process.cwd(),
         pr: Number(options.pr),
-        ports: dependencies.ports ?? {
-          ...createGhPrMergePorts(),
-          // Harness Policy Guard 段 B (#2556): 既定の gh ports にだけ付ける。
-          readPolicyFacts: (number, headSha) => readGhPolicyFacts(number, headSha, execFileSync),
-        },
+        ports: dependencies.ports ?? createGhPrMergePorts(),
         now: dependencies.now,
       });
       if (options.json) {

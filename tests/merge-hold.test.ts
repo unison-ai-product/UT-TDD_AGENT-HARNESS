@@ -76,6 +76,7 @@ function runMerge(readHoldFacts: GhPrMergePorts["readHoldFacts"] | undefined): {
       },
       checkBaselineConflict: () => null,
       readHoldFacts: readHoldFacts as GhPrMergePorts["readHoldFacts"],
+      readPolicyFacts: () => ({ changedPaths: [], statuses: [] }),
     };
     const result = runPrMerge({ repoRoot: root, pr: 465, now: () => now, ports });
     return { reason: result.reason, ok: result.ok, merges };

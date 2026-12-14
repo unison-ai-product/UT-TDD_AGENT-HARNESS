@@ -37,8 +37,10 @@ function policyDecision(
   input: { pr: number; ports: GhPrMergePorts },
   repoRoot: string,
   headSha: string,
-): PolicyGateDecision | undefined {
-  if (!input.ports.readPolicyFacts) return undefined;
+): PolicyGateDecision {
+  // port が無い注入・事実を読めない場合は拒否する (hold と同じ fail-close、L6 §7)。
+  if (typeof input.ports.readPolicyFacts !== "function")
+    return { ok: false, reasons: ["policy_gate_input_failed"] };
   try {
     return evaluatePolicyGateForPr({
       repoRoot,
@@ -107,7 +109,7 @@ export function runPrMerge(input: {
       pr: input.pr,
       facts,
       now: timestamp,
-      ...(policy ? { policy } : {}),
+      policy,
     });
   } catch (error) {
     return deny(`review_input_failed:${errorMessage(error)}`, { headSha: facts.headSha });
