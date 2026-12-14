@@ -133,26 +133,29 @@ export function aggregateSuccessSteps(spec: AggregateSuccessStepSpec): readonly 
   ];
 }
 /** node generation の証跡の upload と、その後の完了印 (#2524)。 */
-export const nodeGenerationTailSteps = (lane: string): readonly object[] => [
-  {
-    name: `upload sealed Node generation evidence (${lane})`,
-    uses: "actions/upload-artifact@v4",
-    with: {
-      name: `node-generation-${lane}-run-${runId}-attempt-${attempt}-evidence`,
-      path: `${temp}/node-generation-evidence.json\ndist/node-generations`,
-      "if-no-files-found": "error",
+export const nodeGenerationTailSteps = (lane: string): readonly object[] => {
+  const displayLane = lane.replace(/^node-generation-/, "");
+  return [
+    {
+      name: `upload sealed Node generation evidence (${lane})`,
+      uses: "actions/upload-artifact@v4",
+      with: {
+        name: `${lane}-run-${runId}-attempt-${attempt}-evidence`,
+        path: `${temp}/node-generation-evidence.json\ndist/node-generations`,
+        "if-no-files-found": "error",
+      },
     },
-  },
-  ...unitDoneSteps(lane),
-  ...aggregateSuccessSteps({
-    aggregate: "node-generation",
-    slot: lane,
-    evidenceFile: "node-generation-evidence.json",
-    successFile: "node-generation-success.json",
-    writeName: `write Node generation aggregate success marker (${lane})`,
-    uploadName: `upload Node generation aggregate success marker (${lane})`,
-  }),
-];
+    ...unitDoneSteps(lane),
+    ...aggregateSuccessSteps({
+      aggregate: "node-generation",
+      slot: displayLane,
+      evidenceFile: "node-generation-evidence.json",
+      successFile: "node-generation-success.json",
+      writeName: `write Node generation aggregate success marker (${displayLane})`,
+      uploadName: `upload Node generation aggregate success marker (${displayLane})`,
+    }),
+  ];
+};
 export const LINUX_UNIT_REPORT = "unit-vitest-report.json";
 export const UNIT_REPORT_ARGS = `--reporter=json "--outputFile=$RUNNER_TEMP/${LINUX_UNIT_REPORT}"`;
 
