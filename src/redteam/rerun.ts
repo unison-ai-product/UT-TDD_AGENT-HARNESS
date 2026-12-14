@@ -133,6 +133,8 @@ export interface BuildInput {
     readonly failed: number;
   };
   readonly exitCode?: number;
+  /** 時間切れで打ち切られたとき true (未実行として扱う)。 */
+  readonly timedOut?: boolean;
   /** JSON reporter の出力の本文 (sha256 を receipt に入れる)。 */
   readonly reporterOutput?: string;
 }
@@ -172,13 +174,21 @@ const fail = (rule: string, subject: string, detail?: string): BuildResult => ({
 
 const isCount = (n: unknown): n is number => Number.isInteger(n) && (n as number) >= 0;
 
-/** §4.4 の写像。実行していない (読めない・0 件・異常終了) ときは undefined。 */
+/** 異常終了: 負の終了コード、または signal 由来の 128 超 (137 = 128 + SIGKILL 等)。 */
+const isAbnormalExit = (code: number): boolean => code < 0 || code > 128;
+
+/**
+ * §4.4 の写像。実行していない (時間切れ・異常終了・読めない・0 件) ときは undefined。
+ * 異常終了と時間切れは test の件数より先に判定する (fail が混じっていても実行完了とみなさない)。
+ */
 function outcomeOf(input: BuildInput): "blocked" | "succeeded" | undefined {
+  if (input.timedOut === true) return undefined;
+  if (!Number.isInteger(input.exitCode) || isAbnormalExit(input.exitCode as number))
+    return undefined;
   const c = input.testCounts;
   if (!c || !isCount(c.total) || !isCount(c.passed) || !isCount(c.failed)) return undefined;
   if (c.total === 0 || c.passed + c.failed !== c.total) return undefined;
-  if (typeof input.reporterOutput !== "string" || !Number.isInteger(input.exitCode))
-    return undefined;
+  if (typeof input.reporterOutput !== "string") return undefined;
   if (c.failed > 0) return "succeeded";
   return input.exitCode === 0 ? "blocked" : undefined;
 }

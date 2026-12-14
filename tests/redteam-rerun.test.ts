@@ -197,6 +197,24 @@ describe("CANDIDATE-U-REDTERUN-006 記録の組み立て", () => {
       });
     }
   });
+  it("CANDIDATE-U-REDTERUN-006 (iii) 異常終了 137 は fail が混じっても記録も receipt も作らない", () => {
+    const r = build({ testCounts: { total: 3, passed: 2, failed: 1 }, exitCode: 137 });
+    expect(r).toEqual({
+      ok: false,
+      findings: [{ rule: "rerun_not_executed", subject: "RT-S-001" }],
+    });
+  });
+  it("時間切れは fail が混じっていても rerun_not_executed", () => {
+    const r = build({
+      testCounts: { total: 3, passed: 2, failed: 1 },
+      exitCode: 1,
+      timedOut: true,
+    });
+    expect(r).toEqual({
+      ok: false,
+      findings: [{ rule: "rerun_not_executed", subject: "RT-S-001" }],
+    });
+  });
   it("同じ family・不正な provider は記録を作らない", () => {
     expect(build({ provider: "claude" })).toMatchObject({
       ok: false,
