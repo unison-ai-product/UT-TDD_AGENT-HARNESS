@@ -14,6 +14,8 @@ import { tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
+const now = "2026-12-11T12:00:00.000Z";
+
 type ReapWorktree = (input: {
   fixtureRoot: string;
   repositoryRoot: string;
@@ -22,6 +24,17 @@ type ReapWorktree = (input: {
   record: { mergedAt: string };
   now: string;
 }) => Promise<void>;
+
+function isMissingContractModule(error: unknown, suffix: string): boolean {
+  if (!(error instanceof Error) || !("code" in error) || error.code !== "ERR_MODULE_NOT_FOUND") {
+    return false;
+  }
+  const missingTarget = error.message.split(" imported from ", 1)[0]?.replaceAll("\\", "/");
+  return (
+    missingTarget?.includes("Cannot find module") === true &&
+    missingTarget.endsWith(`/src/runtime/worktree-retention/${suffix}`)
+  );
+}
 
 async function reapWorktree(): Promise<ReapWorktree | undefined> {
   const path = "../src/runtime/worktree-retention/application/index.ts";
