@@ -45,4 +45,19 @@ describe("merge gate の check entry 型ごとの green 判定 (#2598)", () => {
     expect(rollupFacts([checkRun, other]).checksGreen).toBe(false);
     expect(rollupFacts([{ name: "x", conclusion: "SUCCESS" }]).checksGreen).toBe(false);
   });
+
+  it("CANDIDATE-U-RVMGSC-003: CheckRun は conclusion だけ、StatusContext は state だけで判定する", () => {
+    const mixedCheckRun = { ...checkRun, conclusion: "FAILURE", state: "SUCCESS" };
+    expect(rollupFacts([mixedCheckRun]).checksGreen).toBe(false);
+    expect(rollupFacts([checkRun, mixedCheckRun]).checksGreen).toBe(false);
+    const { conclusion: _omitted, ...noConclusion } = checkRun;
+    expect(rollupFacts([{ ...noConclusion, state: "SUCCESS" }]).checksGreen).toBe(false);
+    const mixedStatus = {
+      __typename: "StatusContext",
+      context: "harness-policy",
+      state: "FAILURE",
+      conclusion: "SUCCESS",
+    };
+    expect(rollupFacts([mixedStatus]).checksGreen).toBe(false);
+  });
 });
