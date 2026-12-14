@@ -1,5 +1,5 @@
 import type { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -7,23 +7,41 @@ import {
   checkSelfAdmissionMark,
   createGhPrMergePorts,
   deriveAdmissionMark,
+  type GhPrMergePorts,
   runPrMerge,
 } from "../src/feedback/review-merge-gate.ts";
 import { now, ports, receipt, seedReview } from "./support/review-merge-gate-fixture.ts";
 
 describe("W3a: merge receipt の admitter と自己 admission の印 (Issue #2473)", () => {
-  function mergeWith(admission: { author: string | null; admitter: string | null } | undefined) {
+  type Admission = { author: string | null; admitter: string | null };
+  function mergeWith(admission: Admission | "throw" | undefined) {
     const root = mkdtempSync(join(tmpdir(), "ut-tdd-rvmg-adm-"));
     try {
       seedReview(root, "PASS");
-      const base = ports();
+      let merged = 0;
+      const { readAdmission: _drop, ...base } = ports({ merge: () => void merged++ });
+      const withAdmission =
+        admission === undefined
+          ? base
+          : {
+              ...base,
+              readAdmission: () => {
+                if (admission === "throw") throw new Error("gh offline");
+                return admission;
+              },
+            };
       const result = runPrMerge({
         repoRoot: root,
         pr: 465,
         now: () => now,
-        ports: admission === undefined ? base : { ...base, readAdmission: () => admission },
+        ports: withAdmission as GhPrMergePorts,
       });
-      return { result, written: receipt(root) as Record<string, unknown> };
+      const log = readdirSync(join(root, ".ut-tdd", "logs")).find((n) => n.endsWith(".jsonl"));
+      const kinds = readFileSync(join(root, ".ut-tdd", "logs", log ?? ""), "utf8")
+        .trim()
+        .split("\n")
+        .map((line) => (JSON.parse(line) as { receiptKind: string }).receiptKind);
+      return { result, written: receipt(root) as Record<string, unknown>, merged, kinds };
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
@@ -51,12 +69,20 @@ describe("W3a: merge receipt の admitter と自己 admission の印 (Issue #247
     expect(written).toMatchObject({ admitter: "bob", selfAdmission: false });
   });
 
-  it('CANDIDATE-U-RVMG-ADM-003: author / admitter を取得できなければ "unknown" で記録し merge は止めない', () => {
-    for (const admission of [undefined, { author: null, admitter: "bob" }]) {
-      const { result, written } = mergeWith(admission);
-      expect(result.ok).toBe(true);
-      expect(written.selfAdmission).toBe("unknown");
-      expect(written).toHaveProperty("admitter");
+  it("CANDIDATE-U-RVMG-ADM-003: author / admitter を確認できなければ merge 前に deny する (fail-closed, negative)", () => {
+    const unresolved: Array<Admission | "throw" | undefined> = [
+      undefined,
+      { author: null, admitter: "bob" },
+      { author: "alice", admitter: null },
+      { author: null, admitter: null },
+      "throw",
+    ];
+    for (const admission of unresolved) {
+      const { result, written, merged, kinds } = mergeWith(admission);
+      expect(result).toMatchObject({ ok: false, reason: "admission_identity_unresolved" });
+      expect(merged).toBe(0);
+      expect(kinds).not.toContain("merge_intent");
+      expect(written).toMatchObject({ receiptKind: "merge_result", selfAdmission: "unknown" });
     }
   });
 
@@ -70,6 +96,14 @@ describe("W3a: merge receipt の admitter と自己 admission の印 (Issue #247
       checkSelfAdmissionMark(identity, { admitter: identity.admitter, selfAdmission: "unknown" }),
     ).toBe("self_admission_mark_missing");
     expect(checkSelfAdmissionMark(identity, deriveAdmissionMark(identity))).toBeNull();
+    for (const partial of [
+      { author: null, admitter: "bob" },
+      { author: "alice", admitter: null },
+    ]) {
+      expect(checkSelfAdmissionMark(partial, deriveAdmissionMark(partial))).toBe(
+        "admission_identity_unresolved",
+      );
+    }
     expect(
       checkSelfAdmissionMark(
         { author: "alice", admitter: "bob" },

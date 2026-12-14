@@ -84,7 +84,7 @@ function calculate(t0: TreeMap, tb: TreeMap, th: TreeMap, te: TreeMap) {
 }
 
 describe("issue #2344 U-DPROT-050 protected region", () => {
-  it("uses both namespaces and is independent of tree enumeration order", { fails: true }, () => {
+  it("uses both namespaces and is independent of tree enumeration order", () => {
     const expectedBase = new Set([
       "docs/design/harness/x.md",
       "docs/test-design/harness/y.md",

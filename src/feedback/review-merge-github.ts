@@ -17,7 +17,7 @@ export interface GhPrMergePorts {
   checkBaselineConflict?: (repoRoot: string, headSha: string) => string | null;
   readMergeCommitTree?: (pr: number) => string | null;
   /** PR の author と、この merge を実行する admitter の GitHub login。取得できない値は null。 */
-  readAdmission?: (pr: number) => AdmissionIdentity;
+  readAdmission: (pr: number) => AdmissionIdentity;
   /** hold ラベルの事実 (#2477)。必須。省略は型で許さない。 */
   readHoldFacts: (pr: number) => HoldFacts;
 }
