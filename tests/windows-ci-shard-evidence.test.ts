@@ -4,6 +4,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  rmdirSync,
   unlinkSync,
   writeFileSync,
 } from "node:fs";
@@ -189,14 +190,13 @@ describe("Windows CI evidence entrypoints", () => {
         },
       });
       writeFileSync(first, firstBytes);
-      unlinkSync(
-        join(
-          root,
-          "downloaded",
-          "windows-shard-3-of-3-run-1063-attempt-2-success",
-          "shard-success.json",
-        ),
+      const missingMarkerDirectory = join(
+        root,
+        "downloaded",
+        "windows-shard-3-of-3-run-1063-attempt-2-success",
       );
+      unlinkSync(join(missingMarkerDirectory, "shard-success.json"));
+      rmdirSync(missingMarkerDirectory);
       expect(admit()).toEqual({
         exit: 1,
         verdict: {
