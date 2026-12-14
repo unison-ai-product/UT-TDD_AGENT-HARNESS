@@ -234,20 +234,21 @@ function validateSlotEvidence(input: {
     input.payloadBinding.push(key);
     return;
   }
-  if (!aggregatePayloadMatches(aggregate, slot, markerBody, body, current)) {
+  if (!aggregatePayloadMatches({ aggregate, slot, marker: markerBody, body, current })) {
     input.malformedPayload.push(key);
     return;
   }
   input.selected.push({ aggregate, slot, attempt: maxMarker, evidence: body });
 }
 
-function aggregatePayloadMatches(
-  aggregate: AggregateName,
-  slot: string,
-  marker: Record<string, unknown>,
-  body: Record<string, unknown>,
-  current: AggregateAttemptContext,
-): boolean {
+function aggregatePayloadMatches(input: {
+  aggregate: AggregateName;
+  slot: string;
+  marker: Record<string, unknown>;
+  body: Record<string, unknown>;
+  current: AggregateAttemptContext;
+}): boolean {
+  const { aggregate, slot, marker, body, current } = input;
   if (aggregate === "node-generation")
     return (
       marker.workflow_revision === current.workflow_revision &&
