@@ -12,7 +12,7 @@ issue: 2522
 owner: PM
 ---
 
-> **L6 contract marker**: `writeDelegationRecord(input) => DelegationRecord`、`deriveAuthorModel(input) => Outcome<string>` は unit-test-granularity contract である (未実装の目標契約。関数名は実装で変えてよい)。本書は、委譲の実行が残す audit record から author model を機械的に導く規則を凍結する。oracle は `docs/test-design/harness/L7-author-model-delegation-record-test-design.md` の `CANDIDATE-U-AMREC-001`〜`010` が固定する。
+> **L6 contract marker**: `writeDelegationRecord(input) => DelegationRecord`、`deriveAuthorModel(input) => Outcome<string>` は unit-test-granularity contract である (未実装の目標契約。関数名は実装で変えてよい)。本書は、委譲の実行が残す audit record から author model を機械的に導く規則を凍結する。oracle は `docs/test-design/harness/L7-author-model-delegation-record-test-design.md` の `CANDIDATE-U-AMREC-001`〜`013` が固定する。
 
 # 委譲の記録からの author model の導出 - 機能設計 (Issue #2522)
 
@@ -38,7 +38,11 @@ owner: PM
 
 ### 3.1 委譲の記録 (write)
 
-`ut-tdd claude|codex` は `--execute` の実行ごとに、子プロセスの終了後 (成功・失敗のどちらでも) 1 件の record を書く。dry-run (`--execute` 無し) は書かない。
+`ut-tdd claude|codex` は `--execute` の実行ごとに、子プロセスの終了後 (成功・失敗のどちらでも) 1 件の record を書く。dry-run (`--execute` 無し) は書かない。書き込みは次の 2 段に分ける。
+
+1. **起動前の確保 (reserve)**: 子プロセスを起動する前に、`.ut-tdd/delegation/records/` を作成し、`<recordId>.reserved` を新規作成 (排他) できることを確かめる。失敗したら子プロセスを起動せず、委譲を非 0 終了で止める (reason `delegation_record_reserve_failed`)。`.reserved` は導出の読み取り対象に含めない (`.json` だけを読む)。
+2. **終了時の確定 (commit)**: 子プロセスの終了後に `<recordId>.json` を新規作成 (排他) し、成功したら `.reserved` を削除する。確定に失敗したとき、委譲は既に実行済みなので「実行しない」は取り戻せない。このときは `.json` を残さず (部分書き込みは削除する)、`.reserved` を証跡として残し、委譲を非 0 終了にして reason `delegation_record_commit_failed` を出す。`.json` が無いので、その run は導出で `review_author_model_record_missing` となり、author model の導出では止まる (誤った model で進むことはない)。
+
 
 - 置き場: `.ut-tdd/delegation/records/<recordId>.json`。`recordId` は `<provider>-<startedAt の compact 形>-<nonce>` とする。既存の file は上書きしない。
 - schema: `ut-tdd.delegation-record/v1`。exact keys は `{ schemaVersion, recordId, provider, role, model, reviewLane, headAtStart, headAtEnd, startedAt, completedAt, exitCode }`。余分な key・欠落 key は読み取りで拒否する。
@@ -77,13 +81,13 @@ record は委譲の終了時点の HEAD (`headAtStart` / `headAtEnd`) で照合�
 1. author model は委譲の record からのみ導く。固定値・仮定値・reviewer の record からは導かない。
 2. 記録が無い・曖昧・壊れている・null は、すべて止める (fail-close)。
 3. 申告値と導出値が違えば拒否する。
-4. record を書けないときは委譲を実行しない。
+4. record を書けない見込みのとき (起動前の確保に失敗) は委譲を実行しない。実行後に確定へ失敗したときは、実行済みであることを非 0 終了と reason で示し、その run の record を残さない (導出は止まる)。
 
 ## 5. 単体契約 (unit contract)
 
 | 対象 | 事前条件 (pre) | 事後条件 (post) | 不変条件 (invariant) |
 |---|---|---|---|
-| `writeDelegationRecord` | `--execute` の実行結果、routing の model、HEAD 2 点 | exact keys の 1 件を新規作成する。既存は上書きしない | model 不明は `null` |
+| `writeDelegationRecord` | `--execute` の実行結果、routing の model、HEAD 2 点 | 起動前に `.reserved` を確保し、終了時に exact keys の 1 件を新規作成する。既存は上書きしない。確保に失敗したら起動しない。確定に失敗したら `.json` を残さず非 0 | model 不明は `null` |
 | `deriveAuthorModel` | repoRoot、authorFamily、exactHead | 1 種類の model、または §3.2 の reason | reviewer の record を候補に入れない |
 | `live-dispatch` の author model | 申告値の有無、導出結果 | 導出値を request に入れる。不一致は拒否 | 申告だけで進まない |
 
