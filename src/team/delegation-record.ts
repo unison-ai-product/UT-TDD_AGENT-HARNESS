@@ -79,7 +79,9 @@ export interface DelegationRecordReservation {
   readonly directory: string;
 }
 
-export type DelegationRecordStep = { readonly ok: true } | { readonly ok: false; readonly reason: string };
+export type DelegationRecordStep =
+  | { readonly ok: true }
+  | { readonly ok: false; readonly reason: string };
 
 export function delegationRecordDir(repoRoot: string): string {
   return join(repoRoot, ".ut-tdd", "delegation", "records");
@@ -95,7 +97,9 @@ export function reserveDelegationRecord(input: {
   readonly reviewLane: boolean;
   readonly headAtStart: string | null;
   readonly startedAt: string;
-}): { readonly ok: true; readonly reservation: DelegationRecordReservation } | { readonly ok: false; readonly reason: string } {
+}):
+  | { readonly ok: true; readonly reservation: DelegationRecordReservation }
+  | { readonly ok: false; readonly reason: string } {
   const stamp = input.startedAt.replace(/[^0-9]/g, "");
   const recordId = `${input.provider}-${stamp}-${randomBytes(4).toString("hex")}`;
   const directory = delegationRecordDir(input.repoRoot);
@@ -109,9 +113,13 @@ export function reserveDelegationRecord(input: {
   };
   try {
     mkdirSync(directory, { recursive: true });
-    writeFileSync(join(directory, `${recordId}.reserved`), `${JSON.stringify(reservation, null, 2)}\n`, {
-      flag: "wx",
-    });
+    writeFileSync(
+      join(directory, `${recordId}.reserved`),
+      `${JSON.stringify(reservation, null, 2)}\n`,
+      {
+        flag: "wx",
+      },
+    );
   } catch {
     return { ok: false, reason: DELEGATION_RECORD_REASONS.reserveFailed };
   }
@@ -154,9 +162,13 @@ export function commitDelegationRecord(
 }
 
 /** 子プロセスが起動に至らなかった予約を解決する (`<recordId>.abandoned` を排他で作る)。 */
-export function abandonDelegationRecord(reservation: DelegationRecordReservation): DelegationRecordStep {
+export function abandonDelegationRecord(
+  reservation: DelegationRecordReservation,
+): DelegationRecordStep {
   try {
-    writeFileSync(join(reservation.directory, `${reservation.recordId}.abandoned`), "", { flag: "wx" });
+    writeFileSync(join(reservation.directory, `${reservation.recordId}.abandoned`), "", {
+      flag: "wx",
+    });
   } catch {
     return { ok: false, reason: DELEGATION_RECORD_REASONS.abandonFailed };
   }
@@ -164,13 +176,19 @@ export function abandonDelegationRecord(reservation: DelegationRecordReservation
 }
 
 /** reserve と commit を続けて行う (テスト fixture 向け)。失敗は例外にする。 */
-export function writeDelegationRecord(input: DelegationRecordBody & { readonly repoRoot: string; readonly provider: Family }): DelegationRecord {
+export function writeDelegationRecord(
+  input: DelegationRecordBody & { readonly repoRoot: string; readonly provider: Family },
+): DelegationRecord {
   const reserved = reserveDelegationRecord(input);
   if (!reserved.ok) throw new Error(reserved.reason);
   const { repoRoot: _repoRoot, ...body } = input;
   const step = commitDelegationRecord(reserved.reservation, body);
   if (!step.ok) throw new Error(step.reason);
-  return { schemaVersion: DELEGATION_RECORD_SCHEMA, recordId: reserved.reservation.recordId, ...body };
+  return {
+    schemaVersion: DELEGATION_RECORD_SCHEMA,
+    recordId: reserved.reservation.recordId,
+    ...body,
+  };
 }
 
 const HEX40 = /^[0-9a-f]{40}$/;
@@ -214,9 +232,11 @@ export function parseDelegationReservation(text: string): DelegationReservation 
   }
   if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
   const reservation = value as Record<string, unknown>;
-  if (Object.keys(reservation).sort().join(",") !== [...RESERVATION_KEYS].sort().join(",")) return undefined;
+  if (Object.keys(reservation).sort().join(",") !== [...RESERVATION_KEYS].sort().join(","))
+    return undefined;
   if (reservation.schemaVersion !== DELEGATION_RESERVATION_SCHEMA) return undefined;
-  if (typeof reservation.recordId !== "string" || reservation.recordId.length === 0) return undefined;
+  if (typeof reservation.recordId !== "string" || reservation.recordId.length === 0)
+    return undefined;
   if (reservation.provider !== "codex" && reservation.provider !== "claude") return undefined;
   if (typeof reservation.reviewLane !== "boolean") return undefined;
   if (!isNullableHex(reservation.headAtStart)) return undefined;

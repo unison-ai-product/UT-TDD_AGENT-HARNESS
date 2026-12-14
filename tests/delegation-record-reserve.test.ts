@@ -51,7 +51,11 @@ function recordJson(overrides: Record<string, unknown> = {}): Record<string, unk
   };
 }
 
-function putReservation(root: string, recordId: string, overrides: Record<string, unknown> = {}): void {
+function putReservation(
+  root: string,
+  recordId: string,
+  overrides: Record<string, unknown> = {},
+): void {
   const directory = delegationRecordDir(root);
   mkdirSync(directory, { recursive: true });
   writeFileSync(
@@ -103,7 +107,12 @@ describe("delegation record reserve and commit (#2522)", () => {
         {
           sessionPrefix: "amrec-011",
           toolName: "codex",
-          runtime: beginRuntimeRecord({ provider: "codex", role: "se", routing: { model: "gpt-6.1-sol" }, gitHead: () => H1 }),
+          runtime: beginRuntimeRecord({
+            provider: "codex",
+            role: "se",
+            routing: { model: "gpt-6.1-sol" },
+            deps: { gitHead: () => H1 },
+          }),
         },
         {
           gitHead: () => H1,
@@ -116,7 +125,9 @@ describe("delegation record reserve and commit (#2522)", () => {
       expect(result.exit_code).toBe(1);
       expect(stderr).toHaveBeenCalledWith("delegation_record_reserve_failed\n");
       expect(existsSync(delegationRecordDir(root))).toBe(true);
-      expect(readdirSync(join(root, ".ut-tdd", "delegation")).filter((n) => n.endsWith(".json"))).toHaveLength(0);
+      expect(
+        readdirSync(join(root, ".ut-tdd", "delegation")).filter((n) => n.endsWith(".json")),
+      ).toHaveLength(0);
     } finally {
       stderr.mockRestore();
       cwd.mockRestore();
@@ -145,7 +156,12 @@ describe("delegation record reserve and commit (#2522)", () => {
         {
           sessionPrefix: "amrec-012",
           toolName: "codex",
-          runtime: beginRuntimeRecord({ provider: "codex", role: "se", routing: { model: "gpt-6.1-sol" }, gitHead: () => H1 }),
+          runtime: beginRuntimeRecord({
+            provider: "codex",
+            role: "se",
+            routing: { model: "gpt-6.1-sol" },
+            deps: { gitHead: () => H1 },
+          }),
         },
         {
           gitHead: () => H1,
@@ -198,7 +214,11 @@ describe("unresolved reservations and their resolution (#2522)", () => {
   const frontier = MODEL_IDS.codex.frontier;
   const worker = MODEL_IDS.codex.worker;
   const derive = (family: "codex" | "claude" = "codex", head = H1) =>
-    deriveAuthorModel({ repoRoot: roots[roots.length - 1] as string, authorFamily: family, exactHead: head });
+    deriveAuthorModel({
+      repoRoot: roots[roots.length - 1] as string,
+      authorFamily: family,
+      exactHead: head,
+    });
 
   it("CANDIDATE-U-AMREC-014: 確定失敗の予約が残れば、同じ head の正常 record があっても導出しない", () => {
     const root = newRoot();

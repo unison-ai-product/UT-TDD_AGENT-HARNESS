@@ -32,13 +32,14 @@ import {
 } from "../runtime/review-guard.ts";
 import { dispatch, nodeDeps, type SessionHookInput } from "../runtime/session-log.ts";
 import { resolveDelegationRouting } from "../team/delegation-routing.ts";
-import type { DelegationRecordStep } from "../team/delegation-record.ts";
 import {
   adapterExecutionEnv,
   beginRuntimeRecord,
   claudeReviewVerdictEditRule,
+  delegationExitCode,
   isOutsideRepo,
   type RuntimeRecord,
+  reservationRefusal,
   safeLoadChangedFiles,
   safeLoadUntrackedAddedFiles,
 } from "./delegation-support.ts";
@@ -113,28 +114,25 @@ function nowIso(): string {
   return new Date(performance.timeOrigin + performance.now()).toISOString();
 }
 
-function delegationExitCode(
-  status: number | null,
-  reviewResult: ReturnType<typeof projectReviewVerdict> | undefined,
-  commit: DelegationRecordStep | undefined,
-): number | null {
-  if (commit && !commit.ok) {
-    process.stderr.write(`${commit.reason}\n`);
-    return 1;
-  }
-  return status === 0 && reviewResult?.ok === false ? 1 : (status ?? null);
-}
-
+/** 起動前の record 確保に失敗したら、委譲は起動しない (#2522 AMREC-011)。 */
 export function executeAdapterPlanForCli(
   plan: AdapterPlan,
   input: AdapterExecutionInput,
   depsInput: AdapterExecutionDeps,
 ): AdapterExecutionResult {
-  // 起動前の record 確保に失敗したら、委譲は起動しない (#2522 AMREC-011)。
-  if (input.runtime && !input.runtime.reservation.ok) {
-    process.stderr.write(`${input.runtime.reservation.reason}\n`);
+  const refusal = reservationRefusal(input.runtime);
+  if (refusal) {
+    process.stderr.write(`${refusal}\n`);
     return { executed: false, exit_code: 1, signal: null };
   }
+  return runAdapterPlan(plan, input, depsInput);
+}
+
+function runAdapterPlan(
+  plan: AdapterPlan,
+  input: AdapterExecutionInput,
+  depsInput: AdapterExecutionDeps,
+): AdapterExecutionResult {
   const sessionId = `${input.sessionPrefix}-${Date.now()}`;
   const repoRoot = resolveRepositoryRoot(process.cwd());
   const now = depsInput.now ?? nowIso;
@@ -223,7 +221,7 @@ export function executeAdapterPlanForCli(
     });
     for (const message of reviewGuardMessages(assessment)) process.stderr.write(`${message}\n`);
   }
-  const commit = input.runtime?.finish(child.status, child.error === undefined || Boolean(child.pid));
+  const commit = input.runtime?.finish(child);
   dispatch(
     {
       hook_event_name: "PostToolUse",
@@ -246,7 +244,7 @@ export function executeAdapterPlanForCli(
   depsInput.writeHandoverWarnings();
   return {
     executed: true,
-    exit_code: delegationExitCode(child.status, reviewResult, commit),
+    exit_code: delegationExitCode(child.status, reviewResult?.ok, commit),
     signal: child.signal ?? null,
     ...(reviewResult ? { review: reviewResult } : {}),
   };
@@ -483,7 +481,7 @@ function runtimeCommand(
             sessionPrefix: provider,
             toolName: provider,
             jsonOut,
-            runtime: beginRuntimeRecord({ provider, role: opts.role, routing, gitHead: deps.gitHead }),
+            runtime: beginRuntimeRecord({ provider, role: opts.role, routing, deps }),
             ...(reviewRequest && reviewVerdictFile
               ? {
                   review: {

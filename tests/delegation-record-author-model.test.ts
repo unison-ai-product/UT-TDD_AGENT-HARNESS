@@ -78,7 +78,12 @@ describe("delegation record write (#2522)", () => {
         {
           sessionPrefix: "amrec-001",
           toolName: "codex",
-          runtime: beginRuntimeRecord({ provider: "codex", role: "se", routing: { model: "gpt-6.1-sol" }, gitHead: () => H1 }),
+          runtime: beginRuntimeRecord({
+            provider: "codex",
+            role: "se",
+            routing: { model: "gpt-6.1-sol" },
+            deps: { gitHead: () => H1 },
+          }),
         },
         {
           gitHead: () => H1,
@@ -157,7 +162,12 @@ describe("delegation record write (#2522)", () => {
         {
           sessionPrefix: "amrec-002",
           toolName: "claude",
-          runtime: beginRuntimeRecord({ provider: "claude", role: "se", routing: { model: "claude-opus-5-5" }, gitHead: () => H1 }),
+          runtime: beginRuntimeRecord({
+            provider: "claude",
+            role: "se",
+            routing: { model: "claude-opus-5-5" },
+            deps: { gitHead: () => H1 },
+          }),
         },
         {
           gitHead: () => H1,

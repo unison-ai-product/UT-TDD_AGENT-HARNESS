@@ -3,10 +3,10 @@ import { resolveRepositoryRoot } from "../feedback/repository-root.ts";
 import { loadUntrackedAddedFiles, loadWorkingTreeStatus } from "../lint/change-impact.ts";
 import type { AdapterProvider } from "../runtime/adapter.ts";
 import {
-  DELEGATION_RECORD_REASONS,
-  type DelegationRecordStep,
   abandonDelegationRecord,
   commitDelegationRecord,
+  DELEGATION_RECORD_REASONS,
+  type DelegationRecordStep,
   reserveDelegationRecord,
 } from "../team/delegation-record.ts";
 
@@ -97,17 +97,24 @@ export function claudeReviewVerdictEditRule(
  * runtime 委譲の audit record (#2522)。`reservation` は起動前の確保の結果で、失敗したら起動しない。
  * `finish` は終了時の確定。role は review guard の判定にも使う。
  */
+/** 子プロセスの結果のうち record に要る部分。`error` かつ `pid` 無しは起動に至らなかった場合。 */
+export interface DelegationChildResult {
+  readonly status: number | null;
+  readonly error?: Error;
+  readonly pid?: number;
+}
+
 export interface RuntimeRecord {
   readonly role: string;
   readonly reservation: DelegationRecordStep;
-  readonly finish: (exitCode: number | null, started: boolean) => DelegationRecordStep;
+  readonly finish: (child: DelegationChildResult) => DelegationRecordStep;
 }
 
 export interface BeginRuntimeRecordInput {
   readonly provider: AdapterProvider;
   readonly role: string;
   readonly routing: { readonly model?: string; readonly review_lane?: unknown };
-  readonly gitHead: () => string | null;
+  readonly deps: { readonly gitHead: () => string | null };
 }
 
 /**
@@ -115,7 +122,8 @@ export interface BeginRuntimeRecordInput {
  * HEAD を読めなければ head は null で残り、導出で拒否される (委譲そのものは止めない)。
  */
 export function beginRuntimeRecord(input: BeginRuntimeRecordInput): RuntimeRecord {
-  const { provider, role, routing, gitHead } = input;
+  const { provider, role, routing, deps } = input;
+  const gitHead = deps.gitHead;
   const headAtStart = gitHead();
   const startedAt = new Date().toISOString();
   const repoRoot = resolveRepositoryRoot(process.cwd());
@@ -130,12 +138,14 @@ export function beginRuntimeRecord(input: BeginRuntimeRecordInput): RuntimeRecor
   return {
     role,
     reservation: reserved.ok ? { ok: true } : { ok: false, reason: reserved.reason },
-    finish: (exitCode, started) => {
+    finish: (child) => {
       if (!reserved.ok) return { ok: false, reason: reserved.reason };
-      if (!started) {
+      if (child.error !== undefined && !child.pid) {
         // 起動に至らなかった予約は解決して残す (導出は止まらない)。解決できなければ予約は未解決のまま。
         const abandoned = abandonDelegationRecord(reserved.reservation);
-        return abandoned.ok ? { ok: false, reason: DELEGATION_RECORD_REASONS.notStarted } : abandoned;
+        return abandoned.ok
+          ? { ok: false, reason: DELEGATION_RECORD_REASONS.notStarted }
+          : abandoned;
       }
       return commitDelegationRecord(reserved.reservation, {
         provider,
@@ -146,8 +156,26 @@ export function beginRuntimeRecord(input: BeginRuntimeRecordInput): RuntimeRecor
         headAtEnd: gitHead(),
         startedAt,
         completedAt: new Date().toISOString(),
-        exitCode,
+        exitCode: child.status,
       });
     },
   };
+}
+
+/** 起動前の確保が失敗していれば、その reason。起動してはならない。 */
+export function reservationRefusal(runtime: RuntimeRecord | undefined): string | undefined {
+  return runtime && !runtime.reservation.ok ? runtime.reservation.reason : undefined;
+}
+
+/** 子プロセスの exit code。確定に失敗したら 1 (reason を stderr へ)。review 不合格なら 1。 */
+export function delegationExitCode(
+  status: number | null,
+  reviewOk: boolean | undefined,
+  commit: DelegationRecordStep | undefined,
+): number | null {
+  if (commit && !commit.ok) {
+    process.stderr.write(`${commit.reason}\n`);
+    return 1;
+  }
+  return status === 0 && reviewOk === false ? 1 : (status ?? null);
 }
