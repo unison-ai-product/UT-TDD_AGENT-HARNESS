@@ -34,6 +34,8 @@ const IDS = parsePolicyIds(POLICY_TEXT, DEFAULT);
 const SPEC_2474 = "承認専用の GitHub アカウントを新設し、その approve を merge の必須条件にする。";
 
 /** 実際の request 生成の経路 (delegation の dry-run) が provider へ渡す task (stdin) を取る。 */
+// reviewer は author と別 family でなければ admission で拒否される (reviewerAdmissionDenial)。
+// provider=claude の reviewer には author family=codex と codex の author model を組み合わせる。
 async function launchTask(repo: string, head: string): Promise<string> {
   const program = new Command();
   registerDelegationCommands(program, {
@@ -62,18 +64,20 @@ async function launchTask(repo: string, head: string): Promise<string> {
       "--review-pr",
       "7",
       "--review-author-model",
-      "claude-sonnet-5-5",
+      "gpt-6-luna",
       "--review-head",
       head,
       "--review-revision",
       "policy-review-1",
       "--review-author-family",
-      "claude",
+      "codex",
     ]);
   } finally {
     process.stdout.write = write;
     cwd.mockRestore();
   }
+  if (output.trim() === "")
+    throw new Error("dry-run が plan を出力しなかった (admission で拒否された疑い)");
   return JSON.parse(output).stdin as string;
 }
 
