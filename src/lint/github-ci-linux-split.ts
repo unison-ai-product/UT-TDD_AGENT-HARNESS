@@ -41,6 +41,23 @@ function canonicalPermissions(value: unknown): Record<string, unknown> | null {
   );
 }
 
+/**
+ * harness-check-static は `issues: read` (FR-081)、harness-check-pr-discipline は `statuses: write`
+ * (`harness-policy` status の投稿、#2556 段 A) だけを足す。他の job は job 単位の permissions を持たない。
+ */
+function jobPermissionsValid(name: string, permissions: unknown): boolean {
+  const expected =
+    name === "harness-check-static"
+      ? { contents: "read", issues: "read" }
+      : name === "harness-check-pr-discipline"
+        ? { contents: "read", statuses: "write" }
+        : null;
+  return (
+    expected === null ||
+    JSON.stringify(canonicalPermissions(permissions)) === JSON.stringify(expected)
+  );
+}
+
 const step = (name: string, fields: Record<string, unknown>) => ({ name, ...fields });
 const run = (name: string, command: string, condition?: string) =>
   step(name, { ...(condition ? { if: condition } : {}), run: command });
@@ -92,6 +109,16 @@ node src/cli.ts github guard --head-ref "$HEAD_REF" --base-ref "$BASE_REF" --pr-
 if [ "$EVENT_NAME" = "pull_request" ]; then
   node src/cli.ts privacy-scan check --mode diff --base "$BASE_SHA" --head "$HEAD_SHA" --fail-close
 fi`,
+      }),
+      step("harness-policy (段 A)", {
+        if: githubExpression("github.event_name == 'pull_request'"),
+        env: {
+          GH_TOKEN: githubExpression("github.token"),
+          BASE_SHA: `${githubExpression("github.sha")}^1`,
+          PR_HEAD_SHA: githubExpression("github.event.pull_request.head.sha"),
+          PR_NUMBER: githubExpression("github.event.pull_request.number"),
+        },
+        run: `node scripts/harness-policy-stage-a.mjs --base "$BASE_SHA" --head "${githubExpression("github.sha")}" --pr "$PR_NUMBER" --pr-head-sha "$PR_HEAD_SHA"`,
       }),
       ...unitDoneSteps("harness-check-pr-discipline"),
     ],
@@ -347,15 +374,12 @@ export function sourceLinuxPolicyProblems(
     const expectedKeys =
       name === "classify"
         ? ["runs-on", "outputs", "steps"]
-        : name === "harness-check-static"
+        : name === "harness-check-static" || name === "harness-check-pr-discipline"
           ? ["runs-on", "needs", "permissions", "steps"]
           : failFast
             ? ["runs-on", "needs", "steps", "if"]
             : ["runs-on", "needs", "steps"];
-    const permissionsValid =
-      name !== "harness-check-static" ||
-      JSON.stringify(canonicalPermissions(job?.permissions)) ===
-        JSON.stringify({ contents: "read", issues: "read" });
+    const permissionsValid = jobPermissionsValid(name, job?.permissions);
     const steps = input.stepsOf(job);
     if (!job) {
       problems.push({ job: name, reason: "missing_runtime_leg", detail: `jobs.${name}` });
