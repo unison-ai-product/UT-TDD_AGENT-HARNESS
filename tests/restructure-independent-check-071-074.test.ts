@@ -1,6 +1,7 @@
-import { execFileSync } from "node:child_process";
-import { realpathSync } from "node:fs";
-import { isAbsolute } from "node:path";
+import { execSync } from "node:child_process";
+import { mkdtempSync, realpathSync, rmSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { isAbsolute, join, relative } from "node:path";
 import { describe } from "vitest";
 import { treeMap } from "../src/restructure/independent-check-inputs.ts";
 import { scanHead } from "../src/restructure/independent-head-scan.ts";
@@ -25,51 +26,114 @@ import {
 } from "./support/restructure-independent-check-red-helpers.ts";
 import { GitRepo, type Move, scenario } from "./support/restructure-tree-hash-fixture.ts";
 
-type RootBindingProbe = [boolean, boolean, boolean, boolean, boolean];
+function canonicalRealpath(path: string): string {
+  const realpath = process.platform === "win32" ? realpathSync.native : realpathSync;
+  return realpath(path).replaceAll("\\", "/").replace(/\/$/, "");
+}
 
-function rootBindingProbe(
-  root: string,
-  expectedHead: string,
-  expectedTree: string,
-): RootBindingProbe {
-  const script = `
-import { execFileSync } from "node:child_process";
-import { readFileSync, realpathSync } from "node:fs";
-const input = JSON.parse(readFileSync(0, "utf8"));
-const canonicalize = (path) => realpathSync(path).replaceAll("\\\\", "/").replace(/\\/$/, "");
-const git = (args) => { try { return execFileSync("git", ["-C", input.root, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], windowsHide: true }).trim(); } catch { return null; } };
-const root = canonicalize(input.root);
-const top = git(["rev-parse", "--show-toplevel"]);
-const canonicalTop = top === null ? null : canonicalize(top);
-process.stdout.write(JSON.stringify([top !== null, canonicalTop === root, canonicalTop !== null && canonicalTop.toLowerCase() === root.toLowerCase(), git(["rev-parse", "HEAD"]) === input.expectedHead, git(["rev-parse", "HEAD^{tree}"]) === input.expectedTree]));
-`;
-  const output = execFileSync(process.execPath, ["--input-type=module", "-e", script], {
-    cwd: root,
-    input: JSON.stringify({ root, expectedHead, expectedTree }),
-    encoding: "utf8",
-    windowsHide: true,
-  });
-  return JSON.parse(output) as RootBindingProbe;
+function canonicalRootViaGit(repo: GitRepo): string {
+  return canonicalRealpath(repo.git(["rev-parse", "--show-toplevel"]));
+}
+
+function rootAliasEvidence(repo: GitRepo, gitTop: string) {
+  const legacyRoot = realpathSync(repo.dir).replaceAll("\\", "/").replace(/\/$/, "");
+  const legacyTop = realpathSync(gitTop).replaceAll("\\", "/").replace(/\/$/, "");
+  const rootStats = statSync(repo.dir);
+  const topStats = statSync(gitTop);
+  return {
+    inputUsesShortName: /~\d/i.test(repo.dir),
+    gitTopUsesShortName: /~\d/i.test(gitTop),
+    legacyRealpathsMatch: legacyRoot === legacyTop,
+    nativeRealpathsMatch: canonicalRealpath(repo.dir) === canonicalRealpath(gitTop),
+    rootHasBackslash: repo.dir.includes("\\"),
+    gitTopHasForwardSlash: gitTop.includes("/"),
+    fileIdentityNonzero: Boolean(rootStats.dev && rootStats.ino && topStats.dev && topStats.ino),
+    fileIdentityMatches: rootStats.dev === topStats.dev && rootStats.ino === topStats.ino,
+  };
+}
+
+function removeShortPathParent(parent: string): void {
+  const resolved = realpathSync.native(parent);
+  const tempRoot = realpathSync.native(tmpdir());
+  const relativePath = relative(tempRoot, resolved);
+  if (
+    !relativePath.startsWith("rtreehash-short-parent-") ||
+    relativePath.includes("/") ||
+    relativePath.includes("\\")
+  ) {
+    throw new Error("refusing to remove a path outside the unique short-path fixture parent");
+  }
+  rmSync(resolved, { recursive: true, force: true });
+}
+
+function initRootFixture() {
+  if (process.platform !== "win32") {
+    const repo = GitRepo.init();
+    return { repo, shortPathParentUsed: false, cleanup: () => repo.cleanup() };
+  }
+
+  const longParent = mkdtempSync(join(tmpdir(), "rtreehash-short-parent-"));
+  try {
+    const shortParent = execSync('for %I in ("%UT_TDD_ROOT_PARENT%") do @echo %~sI', {
+      shell: "cmd.exe",
+      env: { ...process.env, UT_TDD_ROOT_PARENT: longParent },
+      encoding: "utf8",
+      windowsHide: true,
+    }).trim();
+    const normalize = (path: string) => path.replaceAll("\\", "/").replace(/\/$/, "");
+    const shortStats = statSync(shortParent);
+    const longStats = statSync(longParent);
+    const shortPathParentUsed =
+      normalize(shortParent) !== normalize(longParent) &&
+      canonicalRealpath(shortParent) === canonicalRealpath(longParent) &&
+      Boolean(shortStats.dev && shortStats.ino && longStats.dev && longStats.ino) &&
+      shortStats.dev === longStats.dev &&
+      shortStats.ino === longStats.ino;
+    const repo = GitRepo.init([], shortPathParentUsed ? shortParent : longParent);
+    return {
+      repo,
+      shortPathParentUsed,
+      cleanup: () => {
+        try {
+          repo.cleanup();
+        } finally {
+          removeShortPathParent(longParent);
+        }
+      },
+    };
+  } catch (error) {
+    removeShortPathParent(longParent);
+    throw error;
+  }
 }
 
 describe("Issue #2238 independent Check 6 public contract", () => {
   greenOracle(
     "CANDIDATE-U-RCODEMOD-071: count full relative paths and bind absolute paths to the trusted root",
     (t) => {
-      const repo = GitRepo.init();
-      const canonicalRoot = realpathSync(repo.dir).replaceAll("\\", "/").replace(/\/$/, "");
-      const rooted = `${canonicalRoot}/tests/a.test.ts`;
-      const files = fixtureFiles({
-        ...noOpFiles,
-        "docs/rooted-paths.md": { content: `${rooted}\n` },
-      });
-      const fixture = scenario({
-        repo,
-        files,
-        moves: [{ from: "tests", to: "dev/tests", kind: "dir" }],
-        rewrites: {},
-      });
+      const rootFixture = initRootFixture();
       try {
+        const repo = rootFixture.repo;
+        const gitTop = repo.git(["rev-parse", "--show-toplevel"]);
+        const canonicalRoot = canonicalRootViaGit(repo);
+        if (rootFixture.shortPathParentUsed)
+          t.expect(rootAliasEvidence(repo, gitTop)).toMatchObject({
+            inputUsesShortName: true,
+            nativeRealpathsMatch: true,
+            fileIdentityNonzero: true,
+            fileIdentityMatches: true,
+          });
+        const rooted = `${canonicalRoot}/tests/a.test.ts`;
+        const files = fixtureFiles({
+          ...noOpFiles,
+          "docs/rooted-paths.md": { content: `${rooted}\n` },
+        });
+        const fixture = scenario({
+          repo,
+          files,
+          moves: [{ from: "tests", to: "dev/tests", kind: "dir" }],
+          rewrites: {},
+        });
         addSidecar(fixture);
         const head = makeHead(fixture);
         fixture.repo.git(["checkout", "--detach", head]);
@@ -86,13 +150,6 @@ describe("Issue #2238 independent Check 6 public contract", () => {
         ];
         const report = makeReport(fixture, head, sources);
         const result = check6(t, fixture, head, report, { trustedRepoRoot: { path: repo.dir } });
-        const rootMismatch = result.checks?.["6"]?.reasons?.includes(
-          "trusted_root_identity_mismatch",
-        );
-        if (rootMismatch)
-          throw new Error(
-            `071 exact-root binding mismatch; child process root predicates: ${JSON.stringify(rootBindingProbe(repo.dir, head, repo.git(["rev-parse", `${head}^{tree}`])))}`,
-          );
         assertAdmitted(t, result);
         const evidence = result.checks?.["6"]?.evidence;
         const rootDigest = sha256(canonicalRoot);
@@ -120,6 +177,15 @@ describe("Issue #2238 independent Check 6 public contract", () => {
             );
           }
           cloneRepo.git(["checkout", "--detach", cloneHead]);
+          const cloneRoot = canonicalRootViaGit(cloneRepo);
+          t.expect(cloneRoot === canonicalRoot).toBe(false);
+          const rootStats = statSync(repo.dir);
+          const cloneStats = statSync(cloneRepo.dir);
+          if (rootStats.dev && rootStats.ino && cloneStats.dev && cloneStats.ino) {
+            t.expect(rootStats.dev === cloneStats.dev && rootStats.ino === cloneStats.ino).toBe(
+              false,
+            );
+          }
           const cloneResult = check6(t, fixture, head, report, {
             trustedRepoRoot: { path: cloneRepo.dir },
           });
@@ -150,7 +216,7 @@ describe("Issue #2238 independent Check 6 public contract", () => {
         t.expect(wrongRootHead.checks?.["6"]?.status).toBe("fail");
         checkReason(t, wrongRootHead, "6", "trusted_root_identity_mismatch");
       } finally {
-        fixture.repo.cleanup();
+        rootFixture.cleanup();
       }
     },
   );
@@ -158,26 +224,35 @@ describe("Issue #2238 independent Check 6 public contract", () => {
   greenOracle(
     "CANDIDATE-U-RCODEMOD-086: a candidate under a confusable root prefix fails closed",
     (t) => {
-      const repo = GitRepo.init();
-      const canonicalRoot = realpathSync(repo.dir).replaceAll("\\", "/").replace(/\/$/, "");
-      const confusableRootCandidate = `${canonicalRoot}2/tests/a.test.ts`;
-      t.expect(
-        scanOldPaths(
-          Buffer.from(`${canonicalRoot}/unrelated/a.test.ts`),
-          [{ from: "tests/a.test.ts", to: "dev/tests/a.test.ts", kind: "file" }],
-          FAIL_CLOSED_URLS,
-        ),
-      ).toEqual([]);
-      const fixture = scenario({
-        repo,
-        files: fixtureFiles({
-          ...noOpFiles,
-          "docs/rooted-paths.md": { content: `${confusableRootCandidate}\n` },
-        }),
-        moves: [{ from: "tests", to: "dev/tests", kind: "dir" }],
-        rewrites: {},
-      });
+      const rootFixture = initRootFixture();
       try {
+        const repo = rootFixture.repo;
+        const gitTop = repo.git(["rev-parse", "--show-toplevel"]);
+        const canonicalRoot = canonicalRootViaGit(repo);
+        if (rootFixture.shortPathParentUsed)
+          t.expect(rootAliasEvidence(repo, gitTop)).toMatchObject({
+            inputUsesShortName: true,
+            nativeRealpathsMatch: true,
+            fileIdentityNonzero: true,
+            fileIdentityMatches: true,
+          });
+        const confusableRootCandidate = `${canonicalRoot}2/tests/a.test.ts`;
+        t.expect(
+          scanOldPaths(
+            Buffer.from(`${canonicalRoot}/unrelated/a.test.ts`),
+            [{ from: "tests/a.test.ts", to: "dev/tests/a.test.ts", kind: "file" }],
+            FAIL_CLOSED_URLS,
+          ),
+        ).toEqual([]);
+        const fixture = scenario({
+          repo,
+          files: fixtureFiles({
+            ...noOpFiles,
+            "docs/rooted-paths.md": { content: `${confusableRootCandidate}\n` },
+          }),
+          moves: [{ from: "tests", to: "dev/tests", kind: "dir" }],
+          rewrites: {},
+        });
         addSidecar(fixture);
         const head = makeHead(fixture);
         repo.git(["checkout", "--detach", head]);
@@ -186,13 +261,6 @@ describe("Issue #2238 independent Check 6 public contract", () => {
         const result = check6(t, fixture, head, report, {
           trustedRepoRoot: { path: repo.dir },
         });
-        const rootMismatch = result.checks?.["6"]?.reasons?.includes(
-          "trusted_root_identity_mismatch",
-        );
-        if (rootMismatch)
-          throw new Error(
-            `086 exact-root binding mismatch; child process root predicates: ${JSON.stringify(rootBindingProbe(repo.dir, head, repo.git(["rev-parse", `${head}^{tree}`])))}`,
-          );
 
         t.expect(result.checks?.["8"]?.status).toBe("pass");
         t.expect(result.checks?.["6"]?.status).toBe("fail");
@@ -210,7 +278,7 @@ describe("Issue #2238 independent Check 6 public contract", () => {
         t.expect(wrongRootResult.checks?.["6"]?.status).toBe("fail");
         checkReason(t, wrongRootResult, "6", "trusted_root_identity_mismatch");
       } finally {
-        repo.cleanup();
+        rootFixture.cleanup();
       }
 
       const driveRepo = GitRepo.init();

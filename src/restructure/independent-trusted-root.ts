@@ -10,7 +10,8 @@ export interface RootBinding {
 }
 
 function canonicalize(path: string): string {
-  const slashed = realpathSync(path).replaceAll("\\", "/");
+  const realpath = process.platform === "win32" ? realpathSync.native : realpathSync;
+  const slashed = realpath(path).replaceAll("\\", "/");
   return slashed.length > 1 && !/^[A-Za-z]:\/$/.test(slashed)
     ? slashed.replace(/\/+$/, "")
     : slashed;
