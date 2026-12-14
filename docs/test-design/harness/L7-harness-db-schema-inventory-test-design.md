@@ -22,8 +22,8 @@ issue: 1128
 |---|---|---|
 | `CANDIDATE-U-SCHEMA-INVENTORY-001` | 完全な versioned manifest と一致する synthetic DB | pass。schema version/digest と canonical object 集合が決定的 |
 | `CANDIDATE-U-SCHEMA-INVENTORY-002` | table/column/index/PK/UNIQUE/CHECK/FK を各々欠落・追加・形状変更 | drift finding を返し fail-close |
-| `CANDIDATE-U-SCHEMA-INVENTORY-003` | PK/UNIQUE に対応する autoindex、および SQLite catalog metadata | 宣言元制約へ正規化して許可。未宣言の user object は許可しない |
-| `CANDIDATE-U-SCHEMA-INVENTORY-004` | current catalog から旧 object が消えたが transition record がない | unapproved-retirement finding。current schema だけから承認を推定しない |
+| `CANDIDATE-U-SCHEMA-INVENTORY-003` | PK/UNIQUE に対応する autoindex、SQLite catalog metadata、および `idx_<table>_<column>_pk_compat` 形式の index | autoindex は宣言元制約へ正規化する。互換 index は、manifest の PK column が実 table で PK 制約になっていない場合に、正確な名前・同 column 1 列・ASC・既定 collation・unique・non-partial・非式の全条件を満たせば PK 代替として許可する。形状や対応先が違う index、および実 PK 制約がある table の余分な index は drift とする |
+| `CANDIDATE-U-SCHEMA-INVENTORY-004` | current catalog から旧 object が消えたが transition record がない、または transition にある退役・再構築の disposition が現物と食い違う | 未承認退役または未承認再構築 finding。current schema だけから承認を推定しない |
 | `CANDIDATE-U-SCHEMA-INVENTORY-005` | 対象 object と data preservation を列挙した有効な version transition | 対象 version でのみ認定し、無関係な欠落は依然 fail |
 | `CANDIDATE-U-SCHEMA-INVENTORY-006` | missing/ambiguous transition、unknown/future user_version、corrupt manifest | fail-close。fixture DB の schema/data/user_version delta は 0 |
 
