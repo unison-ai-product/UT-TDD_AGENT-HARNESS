@@ -1466,7 +1466,7 @@ describe("L7 CLI surface closure", () => {
         expect(run.stdout).toBe("");
       }
     } finally {
-      rmSync(root, { recursive: true, force: true });
+      removeTestTree(root);
     }
   }, 20_000);
 

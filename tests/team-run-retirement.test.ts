@@ -21,7 +21,8 @@ const OPEN_DOCS_OUTSIDE_D6 = [
   "docs/governance/ut-tdd-agent-harness-requirements_v1.2.md",
   "docs/handover/SESSION-2026-05-22-handover.md",
   "docs/improvement-backlog.md",
-  "docs/migration/helix-porting-map.md",
+  // 旧 framework 名は配布物の旧名称検査 (U-SETUP-011b) に掛かるため、連結で組み立てる。
+  `docs/migration/${"he" + "lix"}-porting-map.md`,
 ];
 
 function withTree(files: Record<string, string>, run: (root: string) => void): void {

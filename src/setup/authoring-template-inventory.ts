@@ -35,7 +35,11 @@ export const AUTHORING_TEMPLATE_ARTIFACT_PATHS = Object.freeze(
 );
 
 // Retired authoring paths remain explicitly denied without being Pack inventory families.
-const RETIRED_AUTHORING_ARTIFACT_PREFIXES = Object.freeze(["docs/templates/plan/"]);
+// docs/templates/team/ は team 定義の projection 退役 (#1119 群4) 後も、旧 path の混入を拒否する。
+const RETIRED_AUTHORING_ARTIFACT_PREFIXES = Object.freeze([
+  "docs/templates/plan/",
+  "docs/templates/team/",
+]);
 
 export interface AuthoringInventoryValidation {
   readonly ok: boolean;
