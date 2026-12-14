@@ -385,7 +385,7 @@ describe("live-dispatch の author model (CLI 入口, #2522)", () => {
         ...extra,
         "--json",
       ]);
-      return process.exitCode;
+      return process.exitCode as number | undefined;
     } finally {
       process.stdout.write = originalWrite;
       process.stderr.write = originalErr;
