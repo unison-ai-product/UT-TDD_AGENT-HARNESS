@@ -20,7 +20,12 @@ owner: PM
 ```ts
 type DeclarationRow = Readonly<Record<string, unknown>>;
 type DeclarationFinding = Readonly<{ id: string | null; code: string; fields: readonly string[] }>;
-type DeclarationValidation = Readonly<{ valid: readonly ValidDeclaration[]; findings: readonly DeclarationFinding[] }>;
+type LegacyDeclaration = Readonly<{ id: string; rowDigest: string; missingFields: readonly string[] }>;
+type DeclarationValidation = Readonly<{
+  valid: readonly ValidDeclaration[];
+  legacyUnclassified: readonly LegacyDeclaration[];
+  invalid: readonly DeclarationFinding[];
+}>;
 type ValidDeclaration = Readonly<{
   id: string;
   requirements: readonly string[];
@@ -68,7 +73,7 @@ function preflightAcceptanceEnvironment(
 
 | 関数 | 事前条件 | 事後条件と不変条件 | L7 oracle |
 |---|---|---|---|
-| `validateAcceptanceDeclarations` | `rows` はL12 readerの順序を保つ入力、`baseline` は固定基準commitとその行digest。未知値・欠落値も例外でなく入力データとして受ける。 | 全行を独立に検査し、valid/findingを返す。重複ID、必須項目欠落/不正、未知要件・実行種別、不正path/条件はfindingになる。基準digest一致の未移行行は `legacy_unclassified` 相当として個別に識別され、valid宣言へ変換しない。入力と基準を変更せず例外を投げない。 | `001–004` |
+| `validateAcceptanceDeclarations` | `rows` はL12 readerの順序を保つ入力、`baseline` は固定基準commitとその行digest。未知値・欠落値も例外でなく入力データとして受ける。 | 全行を独立に検査し、valid / `legacyUnclassified` / `invalid` の互いに排他的な集合を返す。重複ID、必須項目欠落/不正、未知要件・実行種別、不正path/条件はfindingになる。基準digest一致の未移行行は `legacyUnclassified` にIDと欠落項目を付け、valid宣言へ変換しない。入力と基準を変更せず例外を投げない。 | `001–004` |
 | `deriveAcceptanceRunPlan` | current base/head、変更path集合、candidate-head graph、宣言検証結果、prior head/resultを別の識別値として受ける。変更pathまたはgraphのheadが不明/不一致でも拒否理由を作れる。 | 各ATにちょうど1 dispositionと理由を返す。carryは完全有効な宣言、空の関連差分、candidate-headで再計算した全依存fingerprint一致、exact prior headに束縛されたPASS、同一宣言digestと入力/環境識別一致の全条件を満たす場合だけ。`currentBase` を prior head として使わず、unknown/missing/weak/mismatchはcarryしない。executorを呼ばず、AT間で結果を流用せず、未分類ATを個別denyしつつ独立ATの判定を続ける。 | `005–008`, `012` |
 | `preflightAcceptanceEnvironment` | `at` は検証済み宣言。`observed` は既存read-only observerの結果だけで、観測不能は省略または `unknown` として渡す。 | 全ての宣言前提が観測済みかつ適合するときだけ `ready`。欠落・unknown・false・版不適合は該当キーの理由を付けて `blocked`。executor呼出し、install/auth/permission/host設定変更を行わず、宣言外runtimeへfallbackしない。 | `009–011` |
 
