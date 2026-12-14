@@ -28,6 +28,7 @@ import {
 import { detectMode } from "../runtime/detect.ts";
 import { requireProjectMemoryRoot } from "../runtime/project-memory-root.ts";
 import { resolveRuntimeSessionId } from "../skill-engine/recommend.ts";
+import { resolveDispatchAuthorModel } from "../team/delegation-record.ts";
 
 export interface LiveReviewCommandDeps {
   readonly repoRoot: () => string;
@@ -326,7 +327,10 @@ export function registerLiveReviewCommands(
     .requiredOption("--head <sha>", "exact pull request HEAD")
     .requiredOption("--revision <id>", "review revision identity")
     .requiredOption("--author-family <family>", "author family (codex|claude)")
-    .option("--author-model <model>", "author model, self-declared (required; no default)")
+    .option(
+      "--author-model <model>",
+      "optional cross-check; the author model is derived from the delegation record",
+    )
     .option("--operation-id <id>", "stable wake operation identity")
     .option("--json", "JSON output")
     .action(
@@ -358,6 +362,13 @@ export function registerLiveReviewCommands(
             memoryId: opts.memoryId,
           });
           if (!memory) throw new Error("review_memory_identity_mismatch");
+          const author = resolveDispatchAuthorModel({
+            repoRoot,
+            authorFamily: opts.authorFamily as "codex" | "claude",
+            exactHead: opts.head,
+            declared: opts.authorModel,
+          });
+          if (!author.ok) throw new Error(author.reason);
           const requestedAt = new Date().toISOString();
           const result = dispatchLiveReview({
             repoRoot,
@@ -368,7 +379,7 @@ export function registerLiveReviewCommands(
               exactHead: opts.head,
               reviewRevision: opts.revision,
               authorFamily: opts.authorFamily as "codex" | "claude",
-              authorModel: opts.authorModel,
+              authorModel: author.model,
               requestedAt,
             },
             ports: {
@@ -409,6 +420,10 @@ export function registerLiveReviewCommands(
       },
     );
 
+  registerLiveConsume(review, deps);
+}
+
+function registerLiveConsume(review: Command, deps: LiveReviewCommandDeps): void {
   review
     .command("live-consume")
     .description("consume one strict v3 review envelope through the canonical delegation CLI")

@@ -1,5 +1,4 @@
 import { type SpawnSyncOptions, spawnSync } from "node:child_process";
-import { isAbsolute, relative, resolve, sep } from "node:path";
 import type { Command } from "commander";
 import { resolveRepositoryRoot } from "../feedback/repository-root.ts";
 import {
@@ -19,7 +18,6 @@ import {
   reviewIdentityDigest,
   reviewVerdictPath,
 } from "../feedback/review-verdict-custody.ts";
-import { loadUntrackedAddedFiles, loadWorkingTreeStatus } from "../lint/change-impact.ts";
 import {
   type AdapterPlan,
   type AdapterProvider,
@@ -35,11 +33,27 @@ import {
 import { dispatch, nodeDeps, type SessionHookInput } from "../runtime/session-log.ts";
 import { resolveDelegationRouting } from "../team/delegation-routing.ts";
 import {
+  adapterExecutionEnv,
+  beginRuntimeRecord,
+  claudeReviewVerdictEditRule,
+  isOutsideRepo,
+  type RuntimeRecord,
+  safeLoadChangedFiles,
+  safeLoadUntrackedAddedFiles,
+} from "./delegation-support.ts";
+import {
   reviewAdmissionDenial,
   reviewAuthorFamilyDenial,
   reviewIdentityDeclared,
   reviewIdentityDenial,
 } from "./review-admission.ts";
+
+export {
+  adapterExecutionEnv,
+  claudeReviewVerdictEditRule,
+  isOutsideRepo,
+  safeLoadUntrackedAddedFiles,
+};
 
 export interface AdapterExecutionDeps {
   gitHead: () => string | null;
@@ -71,6 +85,8 @@ export interface AdapterExecutionInput {
   toolName: string;
   jsonOut?: boolean;
   reviewRole?: string;
+  /** runtime 委譲だけが持つ。開始時の HEAD を持ち、終了時に audit record を書く (#2522)。 */
+  runtime?: RuntimeRecord;
   review?: {
     request: ReviewAttestationRequest;
     verdictFile: string;
@@ -91,91 +107,8 @@ export interface DelegationCommandDeps extends AdapterExecutionDeps {
   taskFileOptionDescription: string;
 }
 
-export function adapterExecutionEnv(
-  provider: AdapterProvider,
-  extraEnv: Record<string, string> = {},
-): NodeJS.ProcessEnv {
-  const env: NodeJS.ProcessEnv = { ...process.env };
-  const legacyPrefix = ["HE", "LIX"].join("");
-  for (const key of [
-    [legacyPrefix, "ALLOW", "RAW", "CLAUDE"].join("_"),
-    [legacyPrefix, "RAW", "CLAUDE", "REASON"].join("_"),
-    [legacyPrefix, "ALLOW", "RAW", "CODEX"].join("_"),
-    [legacyPrefix, "RAW", "CODEX", "REASON"].join("_"),
-    [legacyPrefix, "CLAUDE", "BIN"].join("_"),
-    [legacyPrefix, "CODEX", "BIN"].join("_"),
-  ]) {
-    delete env[key];
-  }
-  if (provider !== "claude" && provider !== "codex") return env;
-  return {
-    ...env,
-    ...extraEnv,
-    // `claude --print` is a finite delegated process, not the live VS Code
-    // session that owns asyncRewake delivery.  A long-lived Stop hook keeps
-    // the delegated provider's stdio/process tree open on Windows.
-    ...(provider === "claude" ? { UT_TDD_DISABLE_CLAUDE_MEMORY_WAKE: "1" } : {}),
-  };
-}
-
-/** review-guard の before/after。untracked-added と同じ `-z` 生 path 表現で取る (issue #721 Sol r2)。 */
-function safeLoadChangedFiles(repoRoot: string): string[] {
-  try {
-    return loadWorkingTreeStatus(repoRoot).changed;
-  } catch {
-    return [];
-  }
-}
-
-/** untracked-added exemption 用 (issue #721)。取得失敗時は exemption なし (fail-close 側)。 */
-export function safeLoadUntrackedAddedFiles(repoRoot: string): string[] {
-  try {
-    return loadUntrackedAddedFiles(repoRoot);
-  } catch {
-    return [];
-  }
-}
-
 function nowIso(): string {
   return new Date(performance.timeOrigin + performance.now()).toISOString();
-}
-
-/**
- * `candidate` が repo の外にあるか。
- *
- * reviewer は read-only 契約 (`isReadOnlyDelegationRole` / `assessReviewSession`) の下で動くため、
- * verdict file を repo 内に置くと reviewer の書き込みがツリー改変として誤検知される。
- * 純関数なので合成 path で直接検証できる (U-RVATT-017)。
- */
-export function isOutsideRepo(repoRoot: string, candidate: string): boolean {
-  const rel = relative(resolve(repoRoot), resolve(candidate));
-  return rel !== "" && rel !== "." && rel.startsWith("..");
-}
-
-/**
- * Claude の delegated review にだけ渡す、verdict file 一本の編集許可。
- *
- * `acceptEdits` は repository 全体の編集を許して read-only reviewer 境界を壊すため使わない。
- * custody が consumer-derived path を確定した後、その repo-relative exact path だけを
- * Claude Code の `Edit(...)` permission rule として渡す。Edit rule は Write/Edit 系の
- * built-in editing toolsへ共通適用される。
- */
-export function claudeReviewVerdictEditRule(
-  repoRoot: string,
-  verdictFile: string,
-): string | undefined {
-  const rel = relative(resolve(repoRoot), resolve(verdictFile));
-  if (!rel || isAbsolute(rel) || rel === ".." || rel.startsWith(`..${sep}`)) return undefined;
-  const normalized = rel.replaceAll("\\", "/");
-  // Permission rule grammarを広げない。正規custody pathの構成文字だけを受理する。
-  if (
-    !/^\.ut-tdd\/review\/verdicts\/[a-f0-9]{64}\/attempts\/attempt-[1-9][0-9]*\/verdict\.txt$/.test(
-      normalized,
-    )
-  ) {
-    return undefined;
-  }
-  return `Edit(${normalized})`;
 }
 
 export function executeAdapterPlanForCli(
@@ -202,7 +135,8 @@ export function executeAdapterPlanForCli(
   });
   dispatch(startInput, deps, "SessionStart");
 
-  const guardActive = input.reviewRole !== undefined && isReadOnlyDelegationRole(input.reviewRole);
+  const reviewRole = input.reviewRole ?? input.runtime?.role;
+  const guardActive = reviewRole !== undefined && isReadOnlyDelegationRole(reviewRole);
   const treeBefore = guardActive ? safeLoadChangedFiles(repoRoot) : [];
   const invocation = buildProviderInvocation({
     provider: plan.provider,
@@ -230,7 +164,7 @@ export function executeAdapterPlanForCli(
         request: input.review.request,
         attestation: {
           provider: plan.provider,
-          role: input.reviewRole ?? "reviewer",
+          role: reviewRole ?? "reviewer",
           model: plan.model ?? "unknown",
           pr: input.review.request.pr,
           head: input.review.request.exactHead,
@@ -261,15 +195,16 @@ export function executeAdapterPlanForCli(
   if (child.error) {
     process.stderr.write(`${plan.provider}: failed to launch (${String(child.error)})\n`);
   }
-  if (guardActive && input.reviewRole) {
+  if (guardActive && reviewRole) {
     const assessment = assessReviewSession({
-      role: input.reviewRole,
+      role: reviewRole,
       before: treeBefore,
       after: safeLoadChangedFiles(repoRoot),
       untrackedAdded: safeLoadUntrackedAddedFiles(repoRoot),
     });
     for (const message of reviewGuardMessages(assessment)) process.stderr.write(`${message}\n`);
   }
+  input.runtime?.finish(child.status);
   dispatch(
     {
       hook_event_name: "PostToolUse",
@@ -530,7 +465,7 @@ function runtimeCommand(
             sessionPrefix: provider,
             toolName: provider,
             jsonOut,
-            reviewRole: opts.role,
+            runtime: beginRuntimeRecord(provider, opts.role, routing, deps.gitHead),
             ...(reviewRequest && reviewVerdictFile
               ? {
                   review: {
