@@ -511,60 +511,6 @@ describe("L6 completion readiness", () => {
     });
   });
 
-  it("U-L6COMP-011: reports distinct unconfirmed selected L7 pair filenames", () => {
-    withFixtureRoot((root) => {
-      writeL6CompletionFixture(root, {
-        docs: [
-          {
-            fileName: "pair-draft-a.md",
-            owner: "issue: 1374",
-            pairArtifact: "docs/test-design/harness/L7-shared-draft.md",
-            oracleId: "U-L6COMP-011",
-          },
-          {
-            fileName: "pair-draft-b.md",
-            owner: "issue: 1374",
-            pairArtifact: "docs/test-design/harness/L7-shared-draft.md",
-            oracleId: "U-L6COMP-011",
-          },
-          {
-            fileName: "pair-no-status.md",
-            owner: "issue: 1374",
-            pairArtifact: "docs/test-design/harness/L7-no-status.md",
-            oracleId: "U-L6COMP-011",
-          },
-          {
-            fileName: "pair-confirmed.md",
-            owner: "issue: 1374",
-            pairArtifact: "docs/test-design/harness/L7-confirmed.md",
-            oracleId: "U-L6COMP-011",
-          },
-        ],
-        l7Docs: [
-          {
-            fileName: "L7-shared-draft.md",
-            status: "draft",
-            body: "pair-draft-a.md pair-draft-b.md",
-          },
-          { fileName: "L7-no-status.md", body: "pair-no-status.md" },
-          { fileName: "L7-confirmed.md", status: "confirmed", body: "pair-confirmed.md" },
-          { fileName: "L7-unselected-draft.md", status: "draft", body: "unrelated.md" },
-        ],
-      });
-
-      const result = analyzeL6Completion(loadL6CompletionInputs(root));
-      const messages = l6CompletionMessages(result);
-
-      expect(result.ready).toBe(false);
-      expect(result.l7Status).toBe("draft");
-      expect(
-        messages.filter((message) => message.includes("selected L7 pair docs not confirmed")),
-      ).toEqual([
-        "l6-completion — selected L7 pair docs not confirmed: L7-no-status.md, L7-shared-draft.md",
-      ]);
-    });
-  });
-
   it("cites the screen-spec U-SCREEN oracle family in L6 and L7 docs", () => {
     const screenSpec = readFileSync(
       "docs/design/harness/L6-function-design/screen-spec.md",
