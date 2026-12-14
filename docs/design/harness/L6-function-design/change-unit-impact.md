@@ -13,7 +13,7 @@ owner: PM
 
 > 状態: confirmed (2026-12-10、Issue #2483)。PR の review PASS を凍結とし、PASS 無しでは merge しない。
 
-> **L6 contract marker**: 本書は UTV4-AC-102 (UTV4-FR-086) の「要件変更を 1 つの単位 (Issue) として扱い、影響一覧を添付し、一覧に未対応が残る間は閉じさせない」仕組みの契約である。対応 oracle は対の L7 の `CANDIDATE-U-CHGUNIT-001`〜`008`。
+> **L6 contract marker**: 本書は UTV4-AC-102 (UTV4-FR-086) の「要件変更を 1 つの単位 (Issue) として扱い、影響一覧を添付し、一覧に未対応が残る間は閉じさせない」仕組みの契約である。対応 oracle は対の L7 の `U-CHGUNIT-001`〜`008`。
 
 # 要件変更の単位と閉じる前の検査 — 関数設計 (Issue #2483)
 
@@ -77,10 +77,10 @@ Issue 本文に、次の目印で囲んだ 1 ブロックを置く。ブロッ�
 
 | 振る舞い | oracle |
 |---|---|
-| 添付の描画と再添付の引き継ぎ | `CANDIDATE-U-CHGUNIT-001`、`CANDIDATE-U-CHGUNIT-002` |
-| 添付の失敗 (root 無し) | `CANDIDATE-U-CHGUNIT-003` |
-| 検査: ブロック無し・空 | `CANDIDATE-U-CHGUNIT-004` |
-| 検査: 未対応・理由なしの対象外 | `CANDIDATE-U-CHGUNIT-005` |
-| 検査: 全て対応済みで通る | `CANDIDATE-U-CHGUNIT-006` |
-| 検査: 行の削除・検証不能 | `CANDIDATE-U-CHGUNIT-007` |
-| 検査: 正本外の変更文書の残存 | `CANDIDATE-U-CHGUNIT-008` |
+| 添付の描画と再添付の引き継ぎ | `U-CHGUNIT-001`、`U-CHGUNIT-002` |
+| 添付の失敗 (root 無し) | `U-CHGUNIT-003` |
+| 検査: ブロック無し・空 | `U-CHGUNIT-004` |
+| 検査: 未対応・理由なしの対象外 | `U-CHGUNIT-005` |
+| 検査: 全て対応済みで通る | `U-CHGUNIT-006` |
+| 検査: 行の削除・検証不能 | `U-CHGUNIT-007` |
+| 検査: 正本外の変更文書の残存 | `U-CHGUNIT-008` |
