@@ -10,7 +10,7 @@ related_l0: docs/governance/harness-policy.md
 issue: 2556
 ---
 
-> **L6 contract marker**: `verifyPoInstruction(record: PoInstructionRecord, context: ProvenanceContext, ledger: PoLedgerPort) => ProvenanceVerdict` は unit-test-granularity contract である。型は `src/github/policy-guard.ts` の `ProvenancePort` と `PoInstructionRecord` を継ぐ。oracle は対の L7 (`CANDIDATE-U-POP-001〜012`) が固定する。**本書は草案である。§7 の未決の判断を解いてから、非著者 family の review を経て凍結する。実装 PR は凍結まで出さない。**
+> **L6 contract marker**: `verifyPoInstruction(record: PoInstructionRecord, context: ProvenanceContext, ledger: PoLedgerPort) => ProvenanceVerdict` は unit-test-granularity contract である。型は `src/github/policy-guard.ts` の `ProvenancePort` と `PoInstructionRecord` を継ぐ。oracle は対の L7 (`CANDIDATE-U-POP-001〜016`) が固定する。**本書は草案である。§7 の判断を記録済みで、非著者 family の review を経て凍結する。実装 PR は凍結まで出さない。**
 
 # PO の指示の出どころの検査 — 関数設計 (UTV4-FR-001 / UTV4-AC-001、issue #2556)
 
@@ -29,7 +29,7 @@ UTV4-FR-001 / UTV4-AC-001 (#2558 で改訂) が与える要件は次の 3 つで
 
 - **HP-001 / HP-003 / HP-004**: 人の操作・新しい工程・新しい台帳基盤を足さない。保管先は既存の `.ut-tdd/` の runtime 記録と既存の hook に載せる (§4)。
 - **HP-005 / HP-008**: AI 著者単独で record を成立させられてはならない。AI が書ける場所にある文字列は、それだけでは PO の指示の根拠にならない。
-- **secret**: 検査は secret を読まず、network を使わない。署名鍵・外部 API の前提は高影響境界であり、本書は足さない (§7 の判断 1)。
+- **secret**: 検査は secret を読まず、network を使わない。署名鍵・外部 API の前提は高影響境界であり、本書は足さない (§7.2)。
 
 ## 3. 事実 (実測)
 
@@ -47,13 +47,15 @@ PO が chat に入力した発話を、runtime の hook (`UserPromptSubmit`。Cl
 
 - AI の `Edit` / `Write` / `Bash` による `.ut-tdd/po-ledger/` の書き込みは、既存の `work-guard.ts` が deny する (path 保護)。hook だけが書く。
 - memory・session summary・AI の出力は、台帳に入らない。入口が `UserPromptSubmit` の発話本文だけだからである。
+- 委譲 wrapper・advisor・lane 間依頼・wakeup 由来の prompt は有効な項目にしない (interactive 由来だけを有効にする。§7.1)。
+- 台帳は git common dir 基準の単一の場所に置き、追記は lock を取る (§7.5)。
 
 ### 4.2 record の形
 
 record は `{ quote, ledgerSeq, ledgerDigest, target: { pr, bindingDigest } }` とする。
 
 - `quote`: 台帳の該当発話からの、**一字一句の部分文字列** (正規化は空白の畳み込みだけ)。
-- `target.bindingDigest`: PR の head sha そのものではなく、**対象の変更内容の digest** (policy 文書の変更後の内容の sha256 と、変更 path の集合の sha256 の組)。head sha は record を含む commit 自身を指せない (自己参照) ため、束縛に使えない。内容 digest ならば、別の変更への流用は digest の不一致で拒否され、同じ内容の変更だけが通る (UTV4-AC-001 (d) の「別の head / revision の流用」を、内容の束縛で満たす。§7 の判断 3)。
+- `target.bindingDigest`: PR の head sha そのものではなく、**対象の変更内容の digest** (保護対象 path の変更後の内容の sha256 と、保護対象の変更 path の集合の sha256 の組。record 自身は含めない)。head sha は record を含む commit 自身を指せない (自己参照) ため、束縛に使えない。内容 digest ならば、別の変更への流用は digest の不一致で拒否され、同じ内容の変更だけが通る (UTV4-AC-001 (d) の「別の head / revision の流用」を、内容の束縛で満たす。§7.4)。
 
 ### 4.3 検査 `verifyPoInstruction` (純粋関数)
 
@@ -61,11 +63,11 @@ record は `{ quote, ledgerSeq, ledgerDigest, target: { pr, bindingDigest } }` �
 
 1. record が存在する (不在は `record_absent`)。
 2. `ledgerSeq` の台帳項目が存在し、`ledgerDigest` が連鎖の再計算と一致する (`ledger_entry_missing` / `ledger_chain_broken`)。台帳が読めない状態は fail-close (`ledger_unavailable`)。
-3. `quote` が台帳項目の `text` の部分文字列である (`quote_not_in_ledger`)。`origin` の申告は見ない。
+3. `quote` が 20 文字以上で (`quote_too_short`)、台帳項目の `text` の部分文字列である (`quote_not_in_ledger`)。`origin` の申告は見ない。
 4. `target.pr` と `bindingDigest` が、検査時に再計算した対象 PR と変更内容の digest に一致する (`target_mismatch`)。
 5. 台帳項目の `capturedAt` が、対象 PR の作成時刻以前でない場合も受理する (指示が PR より後でもよい)。ただし未来の時刻は拒否する (`ledger_time_invalid`)。
 
-`quote` が指示の内容に対応するか (PO の発話が本当にこの変更を求めているか) は、機械では判定できない。この点は §7 の判断 2 とし、本書は機械で測れる束縛 (発話の実在・対象の一致) だけを検査として約束する。
+`quote` が指示の内容に対応するか (PO の発話が本当にこの変更を求めているか) は、機械では判定できない。この点は §7.3 のとおり検査の範囲外とし、本書は機械で測れる束縛 (発話の実在・対象の一致) だけを検査として約束する。
 
 ### 4.4 どこで動くか
 
@@ -85,12 +87,55 @@ record は `{ quote, ledgerSeq, ledgerDigest, target: { pr, bindingDigest } }` �
 
 - 高影響境界の変更全般 (認証・決済など) への適用は、同じ検査を呼ぶ別の consumer である。本書は段 A のポリシー文書の変更だけを対象にする。
 - 複数人の PO を人ごとの identity で分離する作業 (UTV4-FR-090、2.0.0)。
-- 台帳へ記録される発話の、PO 本人性そのもの (後述の限界)。
+- 台帳へ記録される発話の、PO 本人性そのもの (§7.7 の限界)。
 
-## 7. 未決の判断 (凍結前に解く)
+## 7. 判断の記録 (凍結前に解いた 5 点)
 
-1. **台帳の改竄耐性と信頼の根拠**。AI は PO と同じ OS ユーザー・同じ GitHub アカウントで動くため、`work-guard` の path 保護と hook の経路分離は「AI が誤って・安易に偽造できない」ことは守るが、悪意ある AI の迂回 (hook の設定変更や別プロセスからの直接書き込み) までは守れない。守る強さを上げる選択肢は (a) PO が保有する鍵による署名 (鍵の保管と外部の前提が増える。高影響境界であり、PO の人の操作も増える)、(b) 現行の保護だけ (採用案。残る限界を明記する)、(c) PO を別アカウントにする (HP-001 により不可)。推奨は (b)。限界の受け入れは PO の判断である。
-2. **発話が変更に対応する判定の範囲**。機械で測れるのは、発話の実在と対象の束縛までである。発話の意味の対応は、既存の非著者 family の review が段 B の判定の中で見る案 (追加の呼び出しなし) を推奨する。review に任せない場合は、意味の対応を検査から外すと明記する。
-3. **束縛の単位**。head sha は自己参照で使えないため、内容 digest (§4.2) を採る案を推奨する。代案は、record を PR の外 (台帳側のみ) に置き head sha を直接束縛する方式だが、段 A (Actions) が record を見られず、段 A の役割が失われる。
-4. **段 A の分担**。Actions は台帳を読めないため `pending` 止まりにする案 (§4.4) を推奨する。代案は、台帳の要約 (digest 連鎖の先頭) を PR に commit する方式で、AI が書ける場所に置くため偽造の耐性を保てない。
-5. **台帳の保管場所**。`.ut-tdd/` (ローカル、追跡しない) とする案を推奨する。複数 PC・複数人の運用では別の設計が要る (FR-090)。
+2026-12-14、`ut-tdd advisor --decision design` (相談先 claude-fable-5-2、呼び出し元 claude-sonnet-5-5) に 5 点をまとめて諮り、前提を repo の実測で検証したうえで AI ランタイムが決めた。高影響境界 (署名鍵・認証・新アカウント) には触れない決定だけを採り、PO の人の操作は足さない (HP-001)。
+
+### 7.1 advisor が指摘した前提の検証結果
+
+- 「UserPromptSubmit は PO の発話だけ」は誤り。委譲 wrapper (`ut-tdd claude --role`)・advisor・lane 間依頼・wakeup も同じ入口を通りうる。**実測**: `.claude/settings.json` に `UserPromptSubmit` hook は現状無く (Codex 側の adapter は event として持つ)、hook は実装 PR で新設する。そのため §4.1 に、wrapper 由来を除く origin 判定を要件として足した。
+- 「work-guard が守る」は Edit / Write 系に限られる (実測: `PreToolUse(Edit|Write|MultiEdit)`)。Bash 経由の書き込みと、外部 anchor の無いハッシュ連鎖の全書き換えは防げない。主たる統制を「防止」ではなく「連鎖検証による検知」と位置付ける。
+- `.ut-tdd/` は worktree ごとに別になりうる。hook と merge gate が別 checkout を見ると台帳が消える。台帳は git common dir 基準の単一の場所に解く (§7.5)。
+
+### 7.2 判断 1: 台帳の改竄耐性 = 現行の保護だけ (案 b)
+
+- 決定: 署名鍵 (案 a) は採らない。別アカウント (案 c) は HP-001 により採らない。現行の path 保護と hook の経路分離に、連鎖検証による検知を加えた保護だけを採る。
+- 相談: claude-fable-5-2 (推奨 b)。
+- 理由: 案 a は鍵の保管・外部の前提・PO の操作を増やし、高影響境界 (認証・licensing・secret 相当) に当たる。AI ランタイムが決められない。案 c は HP-001 の棄却例そのもの。案 b は、AI が誤って・安易に PO の発話を捏造・誤引用する事故を防ぐ。
+- 保証の文言: 本検査が示すのは「台帳との整合」までで、同一 OS ユーザーの悪意ある AI に対する真正性ではない (§7.7 の残余リスク)。
+
+### 7.3 判断 2: 発話が変更に対応する判定 = 機械の範囲外と明記し、既存 review の判定行に載せる
+
+- 決定: 意味の対応は検査 (`verifyPoInstruction`) の範囲外と明記する。既存の非著者 family の review verdict に判定を 1 行足す (追加の呼び出し・工程なし、HP-003)。機械側は、その判定行が verdict に存在することだけを見る。
+- 相談: claude-fable-5-2。reviewer には `quote` だけでなく台帳項目の全文を渡す (部分文字列だけでは「変更しない」から「変更する」を切り出せるため)。`quote` には最小長 (20 文字) を課し、1 語の切り出しを拒否する (`quote_too_short`)。
+- 理由: 意味判断は機械で測れない。review に任せる案は既存の機構で足り、HP-004 に反しない。
+
+### 7.4 判断 3: 束縛の単位 = 内容 digest
+
+- 決定: head sha ではなく内容 digest を採る。digest の対象は保護対象 path (`harness-policy.md` とその改訂を要する path) の変更後の内容と変更 path の集合に限り、PR 全体の diff と record ファイル自身は含めない (他の commit で毎回失効しないため)。merge gate が merge 時点の head で再計算するので、head への束縛も保たれる。
+- 相談: claude-fable-5-2。
+- 理由: head sha は record を含む commit 自身を指せない (自己参照)。HP-005 / HP-008 の「対象 PR と head を名指し」は、「対象 PR と、merge 時点の head で再計算した変更内容の digest」と読む。**同じ改訂で HP-005 / HP-008 の許容例の文言を合わせる必要がある**。ただしこの文言改訂は HP-008 の保護対象であり、本検査が main に入るまで変更できない (L6 §9)。そのため、改訂は本検査の実装 PR で、新検査を通った PO の指示 record 付きで行う後続項目とする。
+
+### 7.5 判断 4・5: 分担と保管場所
+
+- 判断 4 の決定: ローカルの merge gate (`ut-tdd pr merge`) が正本で、台帳を完全に照合する。段 A (Actions) は record の形と `bindingDigest` の一致だけを見る。台帳の連鎖先頭を PR に commit する案は、AI が書ける場所に証拠を置くため採らない。段 A の結果は provenance の合格に見えない名前 (`shape_ok`、台帳照合は `pending`) にし、Green の偽装を避ける。
+- 判断 5 の決定: 台帳は追跡しないローカル (`.ut-tdd/po-ledger/`) に置く。ただし位置は git common dir 基準の単一の場所に解く (worktree を畳んでも消えず、別 checkout の gate からも読める)。追記は lock を取り、seq の衝突と連鎖の破損を避ける。追跡する案は、PO の生の発話 (secret・PII が混ざりうる) が repo に入るため採らない。複数 PC・複数人は UTV4-FR-090 (2.0.0) に送る。
+- 相談: claude-fable-5-2 (推奨どおり)。
+- `quote` は PR に commit されるため、最小限にし、既存の secret 検査の対象に入れる。
+
+### 7.6 本書の検査を通らない経路
+
+`gh pr merge` の直叩きや GitHub UI の merge は、ローカルの gate を通らない。これは既存の `ut-tdd pr merge` 経由の規律 (CLAUDE.md) と既存の検知に委ね、本書は新たな統制を足さない。
+
+### 7.7 PO に報告する残余リスク (既知の限界、PO の承認ではない)
+
+1. 同一 OS ユーザー・同一 GitHub アカウントで動く悪意ある AI は、hook の設定変更、Bash / PowerShell 経由の書き込み、外部 anchor の無いハッシュ連鎖の全書き換えにより、台帳を偽造しうる。本検査は誤引用・捏造の事故を防ぐが、この攻撃は防げない。強める手段 (署名鍵・別アカウント) は高影響境界または HP-001 違反のため、本書は採らなかった。強化するなら PO の判断を要する。
+2. 台帳へ入った発話が PO 本人のものであることは、origin の判定 (wrapper・委譲由来の除外) でしか保てない。判定の漏れは偽の出どころを成立させうる。
+3. 意味の対応は review の判定行に依存する (機械では測れない)。
+4. ローカルの gate を通らない merge は、本検査の対象外である。
+
+### 7.8 実測が済んでいない点 (実装 PR の着手前に測る)
+
+wrapper / headless 起動時の `UserPromptSubmit` の発火と origin を区別できる項目の有無、Codex 側 hook の発話取得、PostToolUse が Bash 経由の台帳改変を検知できるか。結果で §4.1 の origin 判定の方式が変わりうるが、決定 (台帳は interactive 由来のみ有効) は変わらない。
