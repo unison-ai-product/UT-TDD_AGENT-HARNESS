@@ -294,15 +294,15 @@ export function parseDelegationReservation(text: string): DelegationReservation 
 }
 
 /** `.abandoned` / `.reaped` の exact keys と書式を検査する。file 名の recordId と一致しなければ不正。 */
-function parseMarker(
-  text: string,
-  recordId: string,
-  schema: string,
-  keys: readonly string[],
-): Record<string, unknown> | undefined {
-  const marker = parseJsonObject(text);
-  if (!marker || !hasExactKeys(marker, keys)) return undefined;
-  if (marker.schemaVersion !== schema || marker.recordId !== recordId) return undefined;
+function parseMarker(input: {
+  readonly text: string;
+  readonly recordId: string;
+  readonly schema: string;
+  readonly keys: readonly string[];
+}): Record<string, unknown> | undefined {
+  const marker = parseJsonObject(input.text);
+  if (!marker || !hasExactKeys(marker, input.keys)) return undefined;
+  if (marker.schemaVersion !== input.schema || marker.recordId !== input.recordId) return undefined;
   return marker;
 }
 
@@ -363,7 +363,9 @@ export function deriveAuthorModel(input: {
     )
       continue;
     if (reservation.provider !== input.authorFamily || reservation.reviewLane) continue;
-    if (!reservationInRange(reservation, reaped.get(reservation.recordId), head, isAncestor))
+    if (
+      !reservationInRange({ reservation, reap: reaped.get(reservation.recordId), head, isAncestor })
+    )
       continue;
     candidates.push(reservation.model);
   }
@@ -413,10 +415,22 @@ function loadRecordFiles(
       if (!reservation || reservation.recordId !== stem) return { ok: false };
       reservations.push(reservation);
     } else if (kind === ".abandoned") {
-      if (!parseMarker(text, stem, DELEGATION_ABANDONED_SCHEMA, ABANDONED_KEYS))
+      if (
+        !parseMarker({
+          text,
+          recordId: stem,
+          schema: DELEGATION_ABANDONED_SCHEMA,
+          keys: ABANDONED_KEYS,
+        })
+      )
         return { ok: false };
     } else {
-      const marker = parseMarker(text, stem, DELEGATION_REAPED_SCHEMA, REAPED_KEYS);
+      const marker = parseMarker({
+        text,
+        recordId: stem,
+        schema: DELEGATION_REAPED_SCHEMA,
+        keys: REAPED_KEYS,
+      });
       if (!marker || !isNullableHex(marker.headAtReap)) return { ok: false };
       reaped.set(stem, marker as unknown as DelegationReaped);
     }
@@ -429,12 +443,13 @@ function loadRecordFiles(
  * 開始 HEAD が exactHead の真の子孫なら範囲外。回収済みで exactHead が回収時 HEAD の真の子孫なら範囲外。
  * 祖先判定が不明なら範囲内 (fail-close)。
  */
-function reservationInRange(
-  reservation: DelegationReservation,
-  reap: DelegationReaped | undefined,
-  head: string,
-  isAncestor: AncestryCheck,
-): boolean {
+function reservationInRange(input: {
+  readonly reservation: DelegationReservation;
+  readonly reap: DelegationReaped | undefined;
+  readonly head: string;
+  readonly isAncestor: AncestryCheck;
+}): boolean {
+  const { reservation, reap, head, isAncestor } = input;
   if (reservation.headAtStart !== null && reservation.headAtStart !== head) {
     if (isAncestor(head, reservation.headAtStart) === true) return false;
   }
