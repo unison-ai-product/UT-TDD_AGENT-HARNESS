@@ -5,7 +5,7 @@ executed_at_layer: L7
 artifact_type: test_design
 pair_artifact: docs/design/harness/L6-function-design/worktree-lifecycle.md
 status: draft
-updated: 2026-10-15
+updated: 2026-12-14
 ---
 
 # worktree とブランチのライフサイクル テスト設計 (issue #1069)
@@ -14,20 +14,21 @@ updated: 2026-10-15
 
 対になる設計文書は `docs/design/harness/L6-function-design/worktree-lifecycle.md` である。本書はその §3 状態遷移、§4 保持記録、§6 回収前の安全条件と §6.2 回収・§6.3 purge、§7 復元、§8 fail-open / fail-close を検証する oracle を定義する。
 
-この pair-freeze では候補 ID (`CANDIDATE-U-WTLIFE-*`) だけを宣言する。Red は後続 PR で、設計保護 gate (L6 `design-protection-diff-gate.md` §10.3) と同じ順序にする: (1) Red のテスト (`it.fails`) を候補 ID で引用して入れる、(2) 正式 ID への昇格を src/ を含まない PR で入れる、(3) 実装 PR で `it.fails` を `it` に戻して Green にする。この PR で正式 ID として昇格するのは `U-WTLIFE-004`、`013`、`014`、`045` のみであり、他の候補 ID は候補のまま残す。対象の `it.fails` は `tests/worktree-retention-red.test.ts` が引用する。これらを Green にする実装 PR は別に行い、当該 PR で `it.fails` を `it` に戻す。
+この pair-freeze では候補 ID (`CANDIDATE-U-WTLIFE-*`) だけを宣言する。Red は後続 PR で、設計保護 gate (L6 `design-protection-diff-gate.md` §10.3) と同じ順序にする: (1) Red のテスト (`it.fails`) を候補 ID で引用して入れる、(2) 正式 ID への昇格を src/ を含まない PR で入れる、(3) 実装 PR で `it.fails` を `it` に戻して Green にする。初回 pair-freeze時に正式 ID へ昇格したのは `U-WTLIFE-004`、`013`、`014`、`045` のみであり、他の候補 ID は候補のまま残す。Red 段階では正式化する4 IDの6件の `it.fails` を `tests/worktree-retention-red.test.ts` に置く。契約pairのmerge後、Red是正PRでこの元ファイルの `EvaluateReap` 型と9箇所の呼び出しだけを `{ state, now }` に揃える (`it.fails` とファイル配置は保つ)。その後のGreen昇格で6件をIDと拒否条件を保ったまま `tests/describe-issue-384-first-red-worktree-reap-safety-preconditions.test.ts` へ移し、通常の `it` にする。`CANDIDATE-U-WTLIFE-042` は `tests/worktree-retention-red.test.ts` に候補 `it.fails` として残り、別の Green で扱う。
 
 ## 2. fixture
 
-- 判定 (`classifyTarget` / `evaluateReap` / `evaluateAutoPurge` / `evaluateConfirmedPurge` / `planRun`) は、git の観測値 (facts)、保持記録、現在時刻、設定を直接渡す純粋関数の入力で作る。実 repo は使わない。`evaluateReap` の正式な呼び出し形は `evaluateReap(facts, record | undefined, { state, now })` とする。`state` は `TargetState`、`now` は固定した ISO 8601 時刻であり、位置引数の `state` と別引数の `context` に分けない。
+- 判定 (`classifyTarget` / `evaluateReap` / `evaluateAutoPurge` / `evaluateConfirmedPurge` / `planRun`) は、git の観測値 (facts)、保持記録、現在時刻、設定を直接渡す純粋関数の入力で作る。実 repo は使わない。`evaluateReap` の正式な呼び出し形は `evaluateReap(facts, record | undefined, { state, now })` とする。`state` は§3のretention導出型 `TargetState`、`now` は固定した ISO 8601 時刻であり、worktree-lifecycle domainの `LifecycleState` とは区別する。位置引数の `state` と別引数の `context` に分けない。
 - adapter の行 (trash・junction・ロック・`pr merge` の後処理) は、一時ディレクトリに作った実 git repo と worktree、または fake の git / fs port で観測する。実 repo の worktree は削除しない。
 - junction の行は Windows 実環境で `mklink /J` で作り、primary 役の一時ディレクトリの `node_modules` に印のファイルを置いて、reap と purge の後にその印が残ることを観測する。非 Windows では skip でなく別 fixture (symlink) に置き換えず、skip を明示して Windows の CI で実行する。
 - 時刻は固定の `now` を渡す。日数は既定 (stale 7 / 警告 3 前 / 猶予 2 / trash 14 日 / 静止 6 時間)。
 
 ### 2.1 テストの配置と境界
 
-- 既存のlifecycle domain / applicationの状態遷移テストは `tests/worktree-lifecycle-domain.test.ts` と `tests/worktree-lifecycle-application.test.ts` に置く。lifecycle record、receipt、application portを検証するこれらと、#1069 retention reap adapterを検証するtest fileを分ける。
-- #1069 retentionのRed oracle (正式化候補 `U-WTLIFE-004`、`013`、`014`、`045` と候補のままの `042` を含む) は `tests/worktree-retention-red.test.ts` に置く。L7の候補ID・拒否理由はこの専用testの参照であり、domain testへ重複配置しない。
-- Red fixtureでの `evaluateReap` 呼び出しは本節の正式形 `{ state, now }` に合わせる。#391のexisting `TargetState` lifecycle reducer/store APIや既存の拒否条件を、このcontract変更に合わせて変更しない。
+- 既存のlifecycle domain / application状態遷移テストは `tests/worktree-lifecycle-domain.test.ts` と `tests/worktree-lifecycle-application.test.ts` に置く。domainの `LifecycleState` (`planned` / `active` / `terminal_pending` / `retained` / `retired`) を扱うこれらと、本書のretention `TargetState` とreap oracleは別の状態語彙・test scopeとして保つ。
+- retentionのRed段階では、正式化対象の `U-WTLIFE-004`、`013`、`014`、`045` の6件は `tests/worktree-retention-red.test.ts` に `it.fails` として置き、候補 `CANDIDATE-U-WTLIFE-042` も同じファイルに置く。
+- 契約pairのmerge後、Green移動より先に行うRed是正PRでは、同じ `tests/worktree-retention-red.test.ts` 内で `EvaluateReap` 型と9箇所の呼び出しを旧4引数形 (`facts, record, state, { now }`) から `{ state, now }` に変える。6件の `it.fails`、候補ID、拒否理由、ファイル配置は維持する。
+- 後続のGreen昇格では正式化した6件を `tests/describe-issue-384-first-red-worktree-reap-safety-preconditions.test.ts` へ移し、通常 `it` にする。042は `tests/worktree-retention-red.test.ts` に候補 `it.fails` のまま残す。この契約PRではtest実装を変更しない。
 
 ## 3. Candidate oracle matrix
 
