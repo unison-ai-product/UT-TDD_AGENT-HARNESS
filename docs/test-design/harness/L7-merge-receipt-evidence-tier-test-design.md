@@ -24,7 +24,8 @@ authorFamily と reviewerFamily が異なる merge は tier `cross_agent` を記
 | ID | mutation / fixture | expected |
 |---|---|---|
 | `CANDIDATE-U-RVMG-TIER-001` | author family `claude`、reviewer family `codex` の PASS review。author `alice`、admitter `bob` | merge は成功し、merge result receipt に `evidenceTier: "cross_agent"`、`selfAdmission: false` を記録 |
-| `CANDIDATE-U-RVMG-TIER-002` | author family と reviewer family が両方 `claude`。author と admitter が同一 login (1 人運用) | merge は成功し、receipt に `evidenceTier: "intra_runtime_subagent"`、`selfAdmission: true` を記録 |
+| `CANDIDATE-U-RVMG-TIER-002` | (純粋関数) author family と reviewer family が同族 (`claude`/`claude`、`codex`/`codex`) の entry。印 `selfAdmission: true` | `deriveEvidenceTier` は `"intra_runtime_subagent"` を返す。`checkEvidenceMark("intra_runtime_subagent", {selfAdmission: true})` は `null` (通過)。同族 reviewer の merge は既存の `same_family_reviewer` deny のままで、end-to-end の成功は本 oracle の対象外 (gate を緩めない) |
 | `CANDIDATE-U-RVMG-TIER-003` | (negative) author family または reviewer family が未定義、または `claude` / `codex` 以外の値の entry | `deriveEvidenceTier` は `null` を返す。`checkEvidenceMark(null, mark)` は `evidence_tier_unresolved` を返す (runPrMerge はこの値で merge 前に deny する) |
 | `CANDIDATE-U-RVMG-TIER-004` | (negative) tier `intra_runtime_subagent` で印 `selfAdmission: "unknown"`、および印が未定義 | `checkEvidenceMark` は `self_admission_mark_missing` を返す。tier `cross_agent` の同じ印は `null` (通過) |
 | `CANDIDATE-U-RVMG-TIER-005` | tier `cross_agent` の PASS review。attemptMerge が失敗する fixture | merge_failed の receipt も `evidenceTier: "cross_agent"` を持つ。intent receipt は tier を持たない |
+| `CANDIDATE-U-RVMG-TIER-006` | (純粋関数) 大文字小文字混在の family 入力。`Claude`/`CODEX`、`cOdEx`/`claude`、`Claude`/`CLAUDE`、`CODEX`/`codex`、`Claude`/`Gemini` | 順に `cross_agent` / `cross_agent` / `intra_runtime_subagent` / `intra_runtime_subagent` / `null` (L6 §2 の大文字小文字を区別しない規則) |
