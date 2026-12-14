@@ -1,9 +1,11 @@
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative } from "node:path";
+import { Command } from "commander";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { executeAdapterPlanForCli } from "../src/cli/delegation.ts";
 import { beginRuntimeRecord } from "../src/cli/delegation-support.ts";
+import { registerLiveReviewCommands } from "../src/cli/review-live.ts";
 import { buildAdapterPlan } from "../src/runtime/adapter.ts";
 import {
   DELEGATION_RECORD_SCHEMA,
@@ -12,6 +14,7 @@ import {
   resolveDispatchAuthorModel,
   writeDelegationRecord,
 } from "../src/team/delegation-record.ts";
+import { ensureTrackedProjectIdentity } from "./support/project-identity-fixture.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
 // 契約: docs/design/harness/L6-function-design/author-model-delegation-record.md (Issue #2522)
@@ -318,5 +321,99 @@ describe("author model derivation (#2522)", () => {
     expect(
       resolveDispatchAuthorModel({ repoRoot: root, authorFamily: "codex", exactHead: H1 }),
     ).toEqual({ ok: true, model: "gpt-6.1-sol" });
+  });
+});
+
+describe("live-dispatch の author model (CLI 入口, #2522)", () => {
+  const head = "1".repeat(40);
+
+  function liveFixture(withRecord: boolean, model: string): string {
+    const root = newRoot();
+    ensureTrackedProjectIdentity(root, "fixture/amrec-live");
+    const memoryDirectory = join(root, ".ut-tdd", "memory");
+    mkdirSync(memoryDirectory, { recursive: true });
+    writeFileSync(
+      join(memoryDirectory, "feedback-d3a.md"),
+      [
+        "---",
+        "memory_id: memory:d3a",
+        "kind: feedback",
+        'title: "D3a"',
+        "tags: []",
+        "updated_at: 2026-12-14T00:00:00.000Z",
+        "---",
+        "review task",
+      ].join("\n"),
+      "utf8",
+    );
+    if (withRecord) {
+      putRecord(root, "author", recordJson({ model, headAtStart: head, headAtEnd: head }));
+    }
+    return root;
+  }
+
+  async function dispatch(root: string, extra: readonly string[]): Promise<number | undefined> {
+    const program = new Command().exitOverride();
+    registerLiveReviewCommands(program.command("review"), {
+      repoRoot: () => root,
+      providerAvailable: () => true,
+      validateReviewSubject: () => ({ ok: true }),
+      resolveWakeTarget: () => ({ ok: true, workspaceId: "ws-amrec", sessionId: "claude-session" }),
+    });
+    const originalWrite = process.stdout.write;
+    const originalErr = process.stderr.write;
+    const originalExitCode = process.exitCode;
+    process.stdout.write = (() => true) as typeof process.stdout.write;
+    process.stderr.write = (() => true) as typeof process.stderr.write;
+    try {
+      await program.parseAsync([
+        "node",
+        "ut-tdd",
+        "review",
+        "live-dispatch",
+        "--memory-id",
+        "memory:d3a",
+        "--memory-path",
+        relative(root, join(root, ".ut-tdd", "memory", "feedback-d3a.md")).replaceAll("\\", "/"),
+        "--pr",
+        "319",
+        "--head",
+        head,
+        "--revision",
+        "review-amrec",
+        "--author-family=codex",
+        ...extra,
+        "--json",
+      ]);
+      return process.exitCode;
+    } finally {
+      process.stdout.write = originalWrite;
+      process.stderr.write = originalErr;
+      process.exitCode = originalExitCode;
+    }
+  }
+
+  function storedAuthorModel(root: string): string {
+    const directory = join(root, ".ut-tdd", "review", "requests");
+    const [name] = readdirSync(directory).filter((file) => file.endsWith(".json"));
+    return JSON.parse(readFileSync(join(directory, name as string), "utf8")).authorModel;
+  }
+
+  it("CANDIDATE-U-AMREC-010: --author-model 無しでも record の model で request を作る", async () => {
+    const root = liveFixture(true, "gpt-6.1-sol");
+    expect(await dispatch(root, [])).toBe(0);
+    expect(storedAuthorModel(root)).toBe("gpt-6.1-sol");
+  });
+
+  it("CANDIDATE-U-AMREC-004: record が無ければ request を書かず止まる (申告値では代用しない)", async () => {
+    const root = liveFixture(false, "gpt-6.1-sol");
+    expect(await dispatch(root, ["--author-model=gpt-6.1-sol"])).toBe(1);
+    expect(() => readdirSync(join(root, ".ut-tdd", "review", "requests"))).toThrow();
+  });
+
+  it("CANDIDATE-U-AMREC-009: 申告値が record と違えば拒否し、request を書かない", async () => {
+    const root = liveFixture(true, "gpt-6.1-sol");
+    expect(await dispatch(root, ["--author-model=gpt-6-luna"])).toBe(1);
+    expect(() => readdirSync(join(root, ".ut-tdd", "review", "requests"))).toThrow();
   });
 });
