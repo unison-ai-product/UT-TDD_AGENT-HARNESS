@@ -1,6 +1,7 @@
 import { acceptanceHumanStepLintResult } from "../lint/acceptance-human-step.ts";
 import { checkAdvisoryGateAging } from "../lint/advisory-strict-gate-aging.ts";
 import { checkCodeSize } from "../lint/code-size-inputs.ts";
+import { checkDependencyRegistry } from "../lint/dependency-registry-inputs.ts";
 import { checkDesignDocOwnerRepo } from "../lint/design-doc-owner-inputs.ts";
 import { checkDocSplit } from "../lint/doc-split-inputs.ts";
 import { checkErasableSyntax } from "../lint/erasable-syntax.ts";
@@ -207,6 +208,7 @@ export function buildDoctorCheckDefinitionGroups(
         full("coding-rules", () => checkCodingRules(deps.repoRoot)),
         full("design-language", () => checkDesignLanguage(deps.repoRoot)),
         full("design-doc-owner", () => checkDesignDocOwnerRepo(deps.repoRoot)),
+        full("dependency-registry", () => checkDependencyRegistry(deps.repoRoot)),
         full("ddd-tdd-rules", () => checkDddTddRules(deps.repoRoot)),
         full("runtime-portability", () => checkRuntimePortability(deps.repoRoot)),
         full("import-specifier", () => checkImportSpecifiers(deps.repoRoot)),
