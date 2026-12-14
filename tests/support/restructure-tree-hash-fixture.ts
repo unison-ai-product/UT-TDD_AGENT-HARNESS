@@ -59,8 +59,8 @@ export class GitRepo {
   constructor(dir: string) {
     this.dir = dir;
   }
-  static init(extra: string[] = []): GitRepo {
-    const dir = mkdtempSync(join(tmpdir(), "rtreehash-"));
+  static init(extra: string[] = [], parentDir = tmpdir()): GitRepo {
+    const dir = mkdtempSync(join(parentDir, "rtreehash-"));
     const r = spawnSync("git", ["init", "-q", ...extra, dir], {
       env: { ...process.env, ...GIT_ENV },
     });
