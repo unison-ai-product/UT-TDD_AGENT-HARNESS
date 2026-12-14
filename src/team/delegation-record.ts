@@ -1,8 +1,8 @@
-import { spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { linkSync, mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { hostname } from "node:os";
 import { join } from "node:path";
+import { gitText } from "../restructure/independent-check-inputs.ts";
 import { authorModelDenial } from "./author-model.ts";
 
 /**
@@ -317,14 +317,11 @@ export type AuthorModelDerivation =
 export type AncestryCheck = (ancestor: string, descendant: string) => boolean | undefined;
 
 export function gitAncestryCheck(repoRoot: string): AncestryCheck {
+  // `ancestor` が `descendant` の祖先なら merge-base はその commit 自身になる。
   return (ancestor, descendant) => {
-    const result = spawnSync("git", ["merge-base", "--is-ancestor", ancestor, descendant], {
-      cwd: repoRoot,
-      windowsHide: true,
-    });
-    if (result.status === 0) return true;
-    if (result.status === 1) return false;
-    return undefined;
+    const base = gitText(repoRoot, ["merge-base", ancestor, descendant]);
+    if (base === null || !HEX40.test(base)) return undefined;
+    return base === ancestor;
   };
 }
 

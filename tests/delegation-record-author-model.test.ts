@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { Command } from "commander";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { executeAdapterPlanForCli } from "../src/cli/delegation.ts";
 import { beginRuntimeRecord } from "../src/cli/delegation-support.ts";
 import { registerLiveReviewCommands } from "../src/cli/review-live.ts";
@@ -19,6 +19,18 @@ import { removeTestTree } from "./support/temp-tree.ts";
 
 // 契約: docs/design/harness/L6-function-design/author-model-delegation-record.md (Issue #2522)
 // oracle: docs/test-design/harness/L7-author-model-delegation-record-test-design.md (CANDIDATE-U-AMREC-001〜010)
+
+// CI に codex が無いので、解決先として fake を置く (L6 provider-command-resolution §3)。
+const fakeCodexDir = mkdtempSync(join(tmpdir(), "ut-amrec-codex-"));
+const fakeCodexBin = join(fakeCodexDir, "codex");
+writeFileSync(fakeCodexBin, "");
+const previousCodexBin = process.env.UT_TDD_CODEX_BIN;
+beforeEach(() => {
+  process.env.UT_TDD_CODEX_BIN = fakeCodexBin;
+});
+afterAll(() => {
+  removeTestTree(fakeCodexDir);
+});
 
 const H1 = "1".repeat(40);
 const H2 = "2".repeat(40);
@@ -60,6 +72,8 @@ function putRecord(root: string, name: string, body: unknown): void {
 }
 
 afterEach(() => {
+  if (previousCodexBin === undefined) delete process.env.UT_TDD_CODEX_BIN;
+  else process.env.UT_TDD_CODEX_BIN = previousCodexBin;
   for (const root of roots.splice(0)) removeTestTree(root);
   vi.restoreAllMocks();
 });

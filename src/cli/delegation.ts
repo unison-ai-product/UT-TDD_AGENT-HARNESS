@@ -31,7 +31,6 @@ import {
   reviewGuardMessages,
 } from "../runtime/review-guard.ts";
 import { dispatch, nodeDeps, type SessionHookInput } from "../runtime/session-log.ts";
-import { DELEGATION_CHILD_TIMEOUT_MS } from "../team/delegation-record.ts";
 import { resolveDelegationRouting } from "../team/delegation-routing.ts";
 import {
   adapterExecutionEnv,
@@ -173,7 +172,6 @@ function runAdapterPlan(
     shell: invocation.shell ?? false,
     windowsVerbatimArguments: invocation.windowsVerbatimArguments ?? false,
     windowsHide: true,
-    timeout: DELEGATION_CHILD_TIMEOUT_MS,
   });
   let reviewResult: ReturnType<typeof projectReviewVerdict> | undefined;
   if (input.review) {

@@ -1,7 +1,7 @@
-import { spawnSync } from "node:child_process";
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { hostname } from "node:os";
 import { join } from "node:path";
+import { gitText } from "../restructure/independent-check-inputs.ts";
 import {
   type AuthorModelDerivation,
   DELEGATION_REAPED_SCHEMA,
@@ -84,13 +84,8 @@ export function reapDelegationRecords(input: {
 
 /** 現在の HEAD (40 hex)。読めなければ null。 */
 export function currentHead(repoRoot: string): string | null {
-  const result = spawnSync("git", ["rev-parse", "HEAD"], {
-    cwd: repoRoot,
-    encoding: "utf8",
-    windowsHide: true,
-  });
-  const head = (result.stdout ?? "").trim();
-  return result.status === 0 && HEX40.test(head) ? head : null;
+  const head = gitText(repoRoot, ["rev-parse", "HEAD"]);
+  return head !== null && HEX40.test(head) ? head : null;
 }
 
 /**
