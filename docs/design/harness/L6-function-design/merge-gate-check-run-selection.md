@@ -47,7 +47,7 @@ related_issue: 1423
 
 `U-RVMG-035`〜`046` を `docs/test-design/harness/L7-unit-test-design.md` の「同じ head の古い check run (Issue #1104)」に置く。実テストは `tests/review-merge-gate.test.ts`。
 
-型ごとの green 判定 (post-1) の oracle は `CANDIDATE-U-RVMGSC-001` (StatusContext は state で判定する) と `CANDIDATE-U-RVMGSC-002` (未知の `__typename` は非 green) とし、`docs/test-design/harness/L7-merge-gate-entry-green-test-design.md` に置く。実テストは `tests/review-merge-gate-entry-green.test.ts`。
+型ごとの green 判定 (post-1) の oracle は `CANDIDATE-U-RVMGSC-001` (StatusContext は state で判定する) 、`CANDIDATE-U-RVMGSC-002` (未知の `__typename` は非 green)、`CANDIDATE-U-RVMGSC-003` (判定字段を型ごとに固定する負例) とし、`docs/test-design/harness/L7-merge-gate-entry-green-test-design.md` に置く。実テストは `tests/review-merge-gate-entry-green.test.ts`。
 
 ## §6 baseline を持つ gate の並行 PR 競合 (Issue #1423)
 
