@@ -18,7 +18,23 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { readRegularFileSync } from "../shared/fs.ts";
+import {
+  collectDeclarationSitesUnder,
+  normalizeDescription,
+  ORACLE_ID,
+  type OracleDeclarationSite,
+  oracleMatches,
+} from "./oracle-declaration-table.ts";
 import { ORACLE_ID_DUPLICATE_BASELINE } from "./oracle-id-duplicate-baseline.ts";
+import {
+  analyzeOracleLayerMirror,
+  collectOracleMirrorDeclarations,
+  collectOracleMirrorSites,
+  type OracleLayerMirrorInput,
+  type OracleLayerMirrorResult,
+  oracleLayerMirrorMessages,
+} from "./oracle-layer-mirror.ts";
+import { ORACLE_LAYER_MIRROR_BASELINE } from "./oracle-layer-mirror-baseline.ts";
 import { collectOracleCitationSites, type OracleCitationSite } from "./oracle-test-citation.ts";
 
 declare const __UT_TDD_BUNDLED__: boolean;
@@ -29,20 +45,9 @@ const EMBEDDED_ORACLE_BASELINE = bundled
   ? (require("ut-tdd-oracle-test-trace-baseline") as string)
   : null;
 
+export type { OracleDeclarationSite } from "./oracle-declaration-table.ts";
 export type { OracleCitationSite } from "./oracle-test-citation.ts";
 export { collectOracleCitationSites, ORACLE_ID, ORACLE_ID_DUPLICATE_BASELINE };
-
-/**
- * oracle ID パターン (`U-RELGRAPH-001` / `ST-DATA-01` / `U-RVGHA-D3C-001` 等)。
- *
- * prefix は U / IT / ST / P / M、番号は 2〜3 桁、名前部は `-` 区切りの多 segment を許す。
- * **token 境界は左右対称** (`(?<![A-Z0-9-])` / `(?![A-Z0-9-])`): 左が無いと `CANDIDATE-M-SP-002`
- * から `M-SP-002` を抜き出し (PLAN-L7-480 契約 1、main に該当 8 件が実在)、右が `\b` のままだと
- * `U-VTRIG-005-L7` から `U-VTRIG-005` を部分抽出する (blind review PR #263 Minor 1)。
- * `CANDIDATE-*` を一致させないのは仕様である — 未実装 oracle を宣言する正規表記であり、
- * citation を要求しない (docs/test-design/harness/L7-unit-test-design.md の CANDIDATE 節)。
- */
-const ORACLE_ID = /(?<![A-Z0-9-])(?:U|IT|ST|P|M)-[A-Z0-9]+(?:-[A-Z0-9]+)*-[0-9]{2,3}(?![A-Z0-9-])/g;
 
 export interface OracleTestTraceInput {
   /** test-design doc で宣言された oracle ID。 */
@@ -61,6 +66,8 @@ export interface OracleTestTraceInput {
   citationSites?: readonly OracleCitationSite[];
   /** 既存の未宣言 test-label citation。縮小のみ可。 */
   citationBaseline?: ReadonlySet<string>;
+  /** L6/L7 の二重定義の検査 (#1038 AC2)。省略時は mirror 行なしとして扱う。 */
+  layerMirror?: OracleLayerMirrorInput;
 }
 
 const BASELINE_JSON_PATH = "docs/governance/oracle-test-trace-baseline.json" as const;
@@ -390,26 +397,6 @@ export function checkOracleBaselineRatchet(
     : { ok: false, reason: "baseline_growth" };
 }
 
-export interface OracleDeclarationSite {
-  id: string;
-  path: string;
-  line: number;
-  description: string;
-}
-
-/**
- * 既知の「候補/概要表 → confirmed/freeze 表」の構造的再掲だけを折り畳む。
- * 見出し名ではなく列スキーマで認識するため、見出しの改名で検出範囲が変わらない。
- */
-type DeclarationMirror =
-  | { kind: "it-case"; role: "summary" | "canonical" }
-  | { kind: "resource-kernel"; role: "summary" | "canonical" }
-  | { kind: "system-oracle"; role: "canonical" };
-
-interface RawOracleDeclarationSite extends OracleDeclarationSite {
-  mirror: DeclarationMirror | null;
-}
-
 export interface OracleDuplicate {
   id: string;
   descriptions: string[];
@@ -422,6 +409,7 @@ export interface OracleTestTraceResult {
   staleDuplicateBaseline: string[];
   undeclaredCitations: OracleCitationSite[];
   staleCitationBaseline: string[];
+  layerMirror: OracleLayerMirrorResult;
   ok: boolean;
 }
 
@@ -443,13 +431,18 @@ export function analyzeOracleTestTrace(input: OracleTestTraceInput): OracleTestT
     input.citationSites ?? [],
     input.citationBaseline ?? new Set(),
   );
+  const layerMirror = analyzeOracleLayerMirror(
+    input.layerMirror ?? { mirrorSites: [], declarations: [], baseline: new Set() },
+  );
   return {
     orphans,
     duplicates,
     staleDuplicateBaseline,
     undeclaredCitations,
     staleCitationBaseline,
+    layerMirror,
     ok:
+      layerMirror.ok &&
       orphans.length === 0 &&
       duplicates.length === 0 &&
       staleDuplicateBaseline.length === 0 &&
@@ -530,15 +523,6 @@ function analyzeDeclarationUniqueness(
   return { duplicates, staleDuplicateBaseline };
 }
 
-function normalizeDescription(description: string): string {
-  return description.replace(/\s+/g, " ").trim();
-}
-
-function oracleMatches(text: string): string[] {
-  ORACLE_ID.lastIndex = 0;
-  return [...text.matchAll(ORACLE_ID)].map((match) => match[0]);
-}
-
 function collectIds(dir: string, ext: string, acc: Set<string>): void {
   let entries: string[];
   try {
@@ -554,178 +538,11 @@ function collectIds(dir: string, ext: string, acc: Set<string>): void {
   }
 }
 
-function markdownCells(line: string): string[] | null {
-  const trimmed = line.trim();
-  if (!trimmed.startsWith("|") || !trimmed.endsWith("|")) return null;
-  return trimmed
-    .slice(1, -1)
-    .split("|")
-    .map((cell) => cell.trim());
-}
-
-function normalizedHeaderCells(headers: readonly string[]): string[] {
-  return headers.map((header) =>
-    header.replace(/`/g, "").replace(/\s+/g, " ").trim().toLowerCase(),
-  );
-}
-
-function declarationMirror(headers: readonly string[]): DeclarationMirror | null {
-  const normalized = normalizedHeaderCells(headers);
-  const has = (value: string): boolean => normalized.some((header) => header === value);
-  const hasContaining = (value: string): boolean =>
-    normalized.some((header) => header.includes(value));
-
-  // L8 candidate skeleton and §5 GWT table. The schema, not the heading, is the contract.
-  if (
-    hasContaining("it-id") &&
-    (has("検証対象") || has("対象") || has("source contract")) &&
-    (has("シナリオ") || has("scenario"))
-  ) {
-    return { kind: "it-case", role: "summary" };
-  }
-  if (has("it-id") && has("given") && has("when") && has("then")) {
-    return { kind: "it-case", role: "canonical" };
-  }
-
-  // L9 system-oracle matrix pairs an ST oracle with its AC contract in one cell.
-  if (
-    has("st-id / ac") &&
-    has("system fixture / fault") &&
-    (has("positive expected") || hasContaining("正oracle")) &&
-    (has("negative expected") || hasContaining("負oracle"))
-  ) {
-    return { kind: "system-oracle", role: "canonical" };
-  }
-
-  // Resource Kernel overview and its freeze-attribute table.
-  if (has("id") && has("boundary / fault injection") && has("expected")) {
-    return { kind: "resource-kernel", role: "summary" };
-  }
-  if (
-    has("id") &&
-    has("lane") &&
-    hasContaining("対象os") &&
-    has("fixture") &&
-    hasContaining("観測点") &&
-    has("negative expected") &&
-    hasContaining("created count")
-  ) {
-    return { kind: "resource-kernel", role: "canonical" };
-  }
-  return null;
-}
-
-function isMarkdownSeparatorRow(line: string): boolean {
-  const cells = markdownCells(line);
-  return cells !== null && cells.length > 0 && cells.every((cell) => /^:?-{3,}:?$/u.test(cell));
-}
-
-function collectDeclarationSitesFromFile(
-  fullPath: string,
-  relativePath: string,
-): RawOracleDeclarationSite[] {
-  const lines = readFileSync(fullPath, "utf8").split(/\r?\n/);
-  const sites: RawOracleDeclarationSite[] = [];
-  let tableHeaders: string[] | null = null;
-  for (let index = 0; index < lines.length; index += 1) {
-    const line = lines[index];
-    if (/^#{1,6}\s/u.test(line)) {
-      tableHeaders = null;
-      continue;
-    }
-    const cells = markdownCells(line);
-    if (!cells) {
-      tableHeaders = null;
-      continue;
-    }
-    if (isMarkdownSeparatorRow(line)) continue;
-    if (isMarkdownSeparatorRow(lines[index + 1] ?? "")) {
-      tableHeaders = cells;
-      continue;
-    }
-    const mirror = declarationMirror(tableHeaders ?? []);
-    const idCells = cells.flatMap((cell, cellIndex) => {
-      const matches = oracleMatches(cell);
-      const normalized = cell.replace(/`/g, "").trim();
-      const systemOraclePair =
-        mirror?.kind === "system-oracle" && cellIndex === 0
-          ? normalized.match(
-              /^(ST-([A-Z0-9]+-[0-9]{2,3}))\s*\/\s*AC-\2(?:\s+\*\*DEFERRED\*\*)?$/u,
-            )?.[1]
-          : undefined;
-      return matches.length === 1 && (normalized === matches[0] || systemOraclePair === matches[0])
-        ? [{ cellIndex, id: matches[0] }]
-        : [];
-    });
-    if (idCells.length === 0) continue;
-    const description = normalizeDescription(
-      cells
-        .filter((_, cellIndex) => !idCells.some((entry) => entry.cellIndex === cellIndex))
-        .map((cell) => cell.trim())
-        .filter(Boolean)
-        .join(" | "),
-    );
-    for (const { id } of idCells) {
-      sites.push({
-        id,
-        path: relativePath,
-        line: index + 1,
-        description,
-        mirror,
-      });
-    }
-  }
-  return sites;
-}
-
-function selectCanonicalDeclarationSites(
-  sites: readonly RawOracleDeclarationSite[],
-): OracleDeclarationSite[] {
-  const byIdAndPath = new Map<string, RawOracleDeclarationSite[]>();
-  for (const site of sites) {
-    const key = `${site.path}\t${site.id}`;
-    const group = byIdAndPath.get(key) ?? [];
-    group.push(site);
-    byIdAndPath.set(key, group);
-  }
-  const selected: OracleDeclarationSite[] = [];
-  for (const group of byIdAndPath.values()) {
-    const canonicalMirrors = group.filter((site) => site.mirror?.role === "canonical");
-    const summaryMirrors = group.filter((site) => site.mirror?.role === "summary");
-    const mirrorKinds = new Set(group.flatMap((site) => (site.mirror ? [site.mirror.kind] : [])));
-    const hasStructuralMirror =
-      canonicalMirrors.length > 0 && summaryMirrors.length > 0 && mirrorKinds.size === 1;
-    const retained =
-      hasStructuralMirror && summaryMirrors.length === 1
-        ? group.filter((site) => site.mirror?.role !== "summary")
-        : group;
-    selected.push(...retained.map(({ mirror: _mirror, ...site }) => site));
-  }
-  return selected;
-}
-
 /** test-design の宣言行だけを provenance 付きで収集する。family range / 本文再引用は除外する。 */
 export function collectOracleDeclarationSites(repoRoot: string): OracleDeclarationSite[] {
-  const sites: RawOracleDeclarationSite[] = [];
-  const walk = (dir: string): void => {
-    let entries: string[];
-    try {
-      entries = readdirSync(dir);
-    } catch {
-      return;
-    }
-    for (const entry of entries) {
-      const full = join(dir, entry);
-      if (statSync(full).isDirectory()) {
-        walk(full);
-      } else if (entry.endsWith(".md")) {
-        const relativePath = full.slice(repoRoot.length + 1).replaceAll("\\", "/");
-        sites.push(...collectDeclarationSitesFromFile(full, relativePath));
-      }
-    }
-  };
-  walk(join(repoRoot, "docs", "test-design"));
-  return selectCanonicalDeclarationSites(sites);
+  return collectDeclarationSitesUnder(repoRoot, "test-design").map(
+    ({ id, path, line, description }) => ({ id, path, line, description }),
+  );
 }
 
 /** 宣言 (test-design) と citation (tests) を規定パターンで収集する。derived 検証にも使う。 */
@@ -766,6 +583,11 @@ export function loadOracleTestTraceInput(
     duplicateBaseline: ORACLE_ID_DUPLICATE_BASELINE,
     citationSites,
     citationBaseline: baseline.citations,
+    layerMirror: {
+      mirrorSites: collectOracleMirrorSites(repoRoot),
+      declarations: collectOracleMirrorDeclarations(repoRoot),
+      baseline: ORACLE_LAYER_MIRROR_BASELINE,
+    },
   };
 }
 
@@ -809,6 +631,7 @@ export function oracleTestTraceMessages(r: OracleTestTraceResult): string[] {
       `oracle-test-trace — ⚠ stale citation baseline ${r.staleCitationBaseline.length} 件: ${r.staleCitationBaseline.join(", ")}。解消済み行を baseline から削除する。`,
     );
   }
+  messages.push(...oracleLayerMirrorMessages(r.layerMirror));
   return messages.length > 0
     ? messages
     : [
