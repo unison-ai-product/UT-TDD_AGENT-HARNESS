@@ -1,6 +1,9 @@
 import { createHash } from "node:crypto";
 import type { PublicationReleaseIdentity } from "../schema/release-manifest.ts";
-import { validateAuthoringArtifactSet } from "./authoring-template-inventory.ts";
+import {
+  AUTHORING_TEMPLATE_ARTIFACT_PATHS,
+  validateAuthoringArtifactSet,
+} from "./authoring-template-inventory.ts";
 
 const RELEASE_ID = /^rel-sha256:([a-f0-9]{64})$/;
 const SHA256 = /^sha256:([a-f0-9]{64})$/;
@@ -266,6 +269,16 @@ function exactEntries(
   });
 }
 
+/**
+ * authoring テンプレートは通常ファイル (100644) の text で、NUL byte を含まない。manifest は entry から
+ * 導出されるため自己整合してしまう。mode と中身の不変条件を entry 自身で固定する (退役した team projection
+ * の pinned blob 検査を、全 authoring entry の不変条件へ一般化したもの)。
+ */
+function invalidAuthoringEntry(entry: SealedPublicationEntry): boolean {
+  if (!AUTHORING_TEMPLATE_ARTIFACT_PATHS.includes(entry.destinationPath)) return false;
+  return entry.mode !== "100644" || entry.content.includes(0);
+}
+
 export function derivePackPublicationAssets(input: {
   readonly release: PublicationReleaseIdentity;
   readonly entries: readonly SealedPublicationEntry[];
@@ -277,6 +290,7 @@ export function derivePackPublicationAssets(input: {
   );
   if (!authoringSet.ok || input.entries.some((entry) => entry.sourcePath.startsWith(".ut-tdd/")))
     return { ok: false, error: "artifact_mismatch" };
+  if (input.entries.some(invalidAuthoringEntry)) return { ok: false, error: "artifact_mismatch" };
   const manifestError = validateManifestArtifacts(input.release.artifacts);
   if (manifestError) return { ok: false, error: manifestError };
   if (!exactEntries(input.release, input.entries)) return { ok: false, error: "artifact_mismatch" };
