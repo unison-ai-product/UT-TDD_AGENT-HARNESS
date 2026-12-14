@@ -40,7 +40,7 @@ Windows lane / shard evidence は引き続き `src/lint/windows-ci-shard-admissi
 
 ## 3. 成功完了印と選択規則
 
-各 slot の成功完了印は job の最後に置き、条件式を持たせない。前 step が成功したときだけ発行される。印は run / attempt / HEAD / slot identity と evidence payload の raw bytes の SHA-256 digest を束縛する。Node marker は slot の `workflow_revision`、`subject_revision` も束縛する。Windows lane marker は lane、shard marker は shard index を束縛する。
+各 slot の成功完了印は証跡を生成した job の末尾に置く。通常は条件式を持たせず、前 step が成功したときだけ発行する。doc lane では shard 回帰自体を実行しないため、Windows shard の成功印だけは `lane == full` 条件を持たせる。暗黙の `success()` も適用され、full lane 以外で shard 成功を主張しない。この例外は shard marker に限り、Node と lane の marker は条件式を持たない。印は run / attempt / HEAD / slot identity と evidence payload の raw bytes の SHA-256 digest を束縛する。Node marker は slot の `workflow_revision`、`subject_revision` も束縛する。Windows lane marker は lane、shard marker は shard index を束縛する。
 
 `resolveAggregateSlots(artifacts, current)` は、各固定 slot を独立に解決する。`current` は current `run_id`、`run_attempt`、`head_sha`、必須 job の `needs` 結果、Windows aggregate の再計算 lane を持つ。候補名の attempt は正の整数の十進表記で、1 から `current.run_attempt` までとする。artifact 順序や辞書順で選ばず、slot ごとに数値で最も新しい成功完了印を選び、その印が指す evidence だけを検証する。返す `selected` entry の `{aggregate, slot, attempt}` は下流 admission の `selectedAttempts` に 1:1 で渡す。`expected.run_attempt` は current run attempt のままであり、selected slot attempt で上書きしない。
 
@@ -52,6 +52,8 @@ Windows lane / shard evidence は引き続き `src/lint/windows-ci-shard-admissi
 - 現 attempt の downstream `needs` が failure、cancelled、skipped、または missing である。新 artifact が無い場合も同じである。
 
 同じ run / HEAD の過去 attempt の成功は、その slot が再実行されず、現 run の `needs` が成功し、より新しい evidence が無い場合に限って採用できる。再実行された slot は現 attempt の成功完了印と evidence を要する。slot 間で evidence を合成しない。Windows doc lane では過去 attempt の shard evidence を無視するが、current attempt に shard evidence があれば捨てずに `shardEvidence` へ渡す。既存 admission が `lane_evidence_mismatch` (014) で deny する。
+
+実 workflow の `harness-check.needs` は `classify`、`harness-check-pr-discipline`、`harness-check-static`、`harness-check-linux`、`harness-check-windows`、`node-generation-linux`、`node-generation-windows` である。resolver は各 job 名の結果が一意に `success` であることを要求し、存在しない `windows-lane-*` / `windows-shard-*` job 名を needs として仮定しない。Linux lane evidence は `harness-check-linux` が現 attempt で生成し、同じ job 内で成功印へ束縛する。
 
 ## 4. Node generation の集約
 

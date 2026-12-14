@@ -1,8 +1,9 @@
 import "../src/runtime/windows-hide.ts";
-import { readFileSync, readdirSync } from "node:fs";
-import { basename, isAbsolute, join, resolve } from "node:path";
+import { readFileSync } from "node:fs";
+import { isAbsolute, resolve } from "node:path";
 import { classifyChangeLane, resolveChangeDiffRange, SystemGitDiffNamesPort } from "../src/github/change-lane.ts";
 import { resolveAggregateSlots } from "../src/github/ci-aggregate-attempt-resolution.ts";
+import { readCiAggregateArtifacts } from "../src/github/ci-aggregate-artifact-reader.ts";
 import { admitWindowsShardAggregate } from "../src/lint/windows-ci-shard-admission.ts";
 import { readWindowsCiBinding, WindowsCiEvidenceError } from "./windows-ci-shard-evidence.mjs";
 
@@ -17,27 +18,6 @@ function changedPaths(expected, env) {
   } catch { return null; }
 }
 
-function readAggregateArtifacts(root) {
-  const artifacts = [];
-  for (const entry of readdirSync(root, { withFileTypes: true })) {
-    if (!entry.isDirectory()) throw new WindowsCiEvidenceError("malformed_evidence");
-    const markerArtifact = entry.name.endsWith("-success");
-    const prefix = entry.name.replace(/-([1-3])-of-3-run-/, "-$1/3-run-").replace(/-(evidence|success)$/, "");
-    const found = [];
-    const visit = (directory) => {
-      for (const child of readdirSync(directory, { withFileTypes: true })) {
-        const path = join(directory, child.name);
-        if (child.isDirectory()) visit(path);
-        else if (child.isFile() && (["lane-evidence.json", "shard-evidence.json", "node-generation-evidence.json"].includes(basename(path)) || /-success\.json$/.test(basename(path)))) found.push(path);
-      }
-    };
-    visit(join(root, entry.name));
-    if (found.length !== 1) throw new WindowsCiEvidenceError("malformed_evidence");
-    artifacts.push({ name: `${prefix}.${markerArtifact ? "success" : "evidence"}.json`, bytes: readFileSync(found[0]) });
-  }
-  return artifacts;
-}
-
 function run(args, env) {
   try {
     if (args.length !== 2 || args[0] !== "--evidence-dir" || !isAbsolute(args[1])) throw new WindowsCiEvidenceError("malformed_evidence");
@@ -45,7 +25,7 @@ function run(args, env) {
     const paths = changedPaths(expected, env);
     const lane = classifyChangeLane(paths ?? []).lane;
     const needs = Object.entries(JSON.parse(env.NEEDS_JSON ?? "{}")).map(([job, value]) => ({ job, result: value.result }));
-    const resolution = resolveAggregateSlots(readAggregateArtifacts(resolve(args[1])), {
+    const resolution = resolveAggregateSlots(readCiAggregateArtifacts({ root: resolve(args[1]) }), {
       ...expected,
       workflow_revision: env.GITHUB_SHA,
       subject_revision: env.GITHUB_SHA,

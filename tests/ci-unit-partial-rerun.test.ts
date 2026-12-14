@@ -275,13 +275,27 @@ const stepsOf = (wf: Workflow, job: string) => (wf.jobs[job]?.steps ?? []) as St
 function doneMarkerViolations(wf: Workflow): string[] {
   const out: string[] = [];
   for (const unit of UNITS) {
-    const last = stepsOf(wf, unit).at(-1);
+    const steps = stepsOf(wf, unit);
     const suffix = unit === "harness-check-windows" ? `-${ex("strategy.job-index")}` : "";
+    const doneName = `unit-done-${unit}${suffix}-attempt-${ex("github.run_attempt")}`;
+    const markerIndex = steps.findIndex((step) => step.with?.name === doneName);
+    const marker = steps[markerIndex];
+    const preceding = steps[markerIndex - 1];
+    const aggregateTail = steps.slice(markerIndex + 1);
     if (
-      last?.uses !== "actions/upload-artifact@v4" ||
-      last.with?.name !== `unit-done-${unit}${suffix}-attempt-${ex("github.run_attempt")}` ||
-      last.if !== undefined ||
-      last.with?.["if-no-files-found"] !== "error"
+      markerIndex < 1 ||
+      marker?.name !== `upload unit done marker (${unit.replace("harness-check-", "")})` ||
+      marker.uses !== "actions/upload-artifact@v4" ||
+      marker.if !== undefined ||
+      marker.with?.["if-no-files-found"] !== "error" ||
+      preceding?.name !== `write unit done marker (${unit.replace("harness-check-", "")})` ||
+      preceding.run !== "node scripts/ci-unit-done.mjs" ||
+      preceding.if !== undefined ||
+      aggregateTail.length % 2 !== 0 ||
+      aggregateTail.some(
+        (step) => !/^(write|upload) .+ aggregate success marker(?: \(.+\))?$/.test(step.name ?? ""),
+      ) ||
+      (aggregateTail.length > 0 && aggregateTail.at(-1)?.uses !== "actions/upload-artifact@v4")
     )
       out.push(`done_marker:${unit}`);
   }

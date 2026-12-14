@@ -67,8 +67,8 @@ export const expectedAggregateNeeds = [
 export const expectedJobByStep: Record<string, string> = {
   "oracle baseline ratchet (required on every PR)": "harness-check-pr-discipline",
   "classify changed files (doc lane vs full, fail-close)": "classify",
-  "write harness lane evidence": "classify",
-  "upload harness lane evidence": "classify",
+  "write Linux harness lane evidence": "harness-check-linux",
+  "upload Linux harness lane evidence": "harness-check-linux",
   "branch-type guard (commitlint / poc / hotfix)": "harness-check-pr-discipline",
   "design-protection (実装 PR の設計書書き換え拒否、fail-close)": "harness-check-pr-discipline",
   "privacy scan (email の形、fail-close)": "harness-check-pr-discipline",
@@ -92,6 +92,8 @@ export const expectedJobByStep: Record<string, string> = {
   "upload unit done marker (static)": "harness-check-static",
   "write unit done marker (linux)": "harness-check-linux",
   "upload unit done marker (linux)": "harness-check-linux",
+  "write Linux harness lane aggregate success marker": "harness-check-linux",
+  "upload Linux harness lane aggregate success marker": "harness-check-linux",
 };
 
 const checkIds: Record<string, string> = {
@@ -127,6 +129,10 @@ const preparationSteps = new Set([
   "checkout",
   "setup node (harness 実行系の正式 runtime、PLAN-L7-462 step 2)",
   "install deps (frozen)",
+  "write Linux harness lane evidence",
+  "upload Linux harness lane evidence",
+  "write Linux harness lane aggregate success marker",
+  "upload Linux harness lane aggregate success marker",
 ]);
 
 export function linuxJobs(parsed: Workflow): [string, WorkflowJob][] {

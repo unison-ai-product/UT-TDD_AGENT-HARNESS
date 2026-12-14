@@ -55,6 +55,19 @@ function fixture(root: string, lane: "full" | "doc") {
     GITHUB_SHA: git(cwd, "rev-parse", "HEAD"),
     GITHUB_EVENT_NAME: "push",
     GITHUB_EVENT_PATH: eventPath,
+    NEEDS_JSON: JSON.stringify(
+      Object.fromEntries(
+        [
+          "classify",
+          "harness-check-pr-discipline",
+          "harness-check-static",
+          "harness-check-linux",
+          "harness-check-windows",
+          "node-generation-linux",
+          "node-generation-windows",
+        ].map((job) => [job, { result: "success" }]),
+      ),
+    ),
   };
   const evidenceDir = join(root, "downloaded");
   mkdirSync(evidenceDir);

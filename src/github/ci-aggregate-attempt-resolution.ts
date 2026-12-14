@@ -91,17 +91,15 @@ function currentContextIsValid(current: AggregateAttemptContext): boolean {
 }
 
 function requiredNeedFailures(current: AggregateAttemptContext): string[] {
-  const jobs = new Set(current.needs.map((item) => item.job));
-  const required = ["node-generation-linux", "node-generation-windows"];
-  const expanded = [...jobs].some(
-    (job) => job.startsWith("windows-lane-") || job.startsWith("windows-shard-"),
-  );
-  if (expanded) {
-    required.push(
-      ...slots["windows-lane"].map((slot) => `windows-lane-${slot}`),
-      ...slots["windows-shard"].map((slot) => `windows-shard-${slot}`),
-    );
-  } else required.push("harness-check-windows");
+  const required = [
+    "classify",
+    "harness-check-pr-discipline",
+    "harness-check-static",
+    "harness-check-linux",
+    "harness-check-windows",
+    "node-generation-linux",
+    "node-generation-windows",
+  ];
   return required.filter((job) => {
     const matches = current.needs.filter((item) => item.job === job);
     return matches.length !== 1 || matches[0]?.result !== "success";

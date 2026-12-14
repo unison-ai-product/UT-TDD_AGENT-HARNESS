@@ -60,7 +60,7 @@ describe("U-CIPOL-021 derived aggregate manifest rejections", () => {
   });
 
   it("rejects a no-op command on the full-only Windows shard marker", () => {
-    const from = `        CI_AGGREGATE_SLOT: ${shardIndex}/3\n        CI_AGGREGATE_EVIDENCE_FILE: ${runnerTemp}/shard-evidence.json\n        CI_AGGREGATE_SUCCESS_FILE: ${runnerTemp}/shard-success.json\n        run: node scripts/ci-unit-done.mjs`;
+    const from = `          CI_AGGREGATE_SLOT: ${shardIndex}/3\n          CI_AGGREGATE_EVIDENCE_FILE: ${runnerTemp}/shard-evidence.json\n          CI_AGGREGATE_SUCCESS_FILE: ${runnerTemp}/shard-success.json\n        run: node scripts/ci-unit-done.mjs`;
     const changed = replaceRequired(
       workflow,
       from,

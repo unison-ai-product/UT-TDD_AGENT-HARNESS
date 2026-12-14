@@ -5,7 +5,11 @@
  * Contract: docs/design/harness/L6-function-design/ci-aggregate-attempt-resolution.md
  * and docs/test-design/harness/L7-windows-ci-single-snapshot-test-design.md.
  */
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { readCiAggregateArtifacts } from "../src/github/ci-aggregate-artifact-reader.ts";
 import { admitNodeGenerationAggregate } from "../src/lint/node-generation-ci-policy.ts";
 import {
   admitWindowsShardAggregate,
@@ -27,8 +31,34 @@ import {
   sha,
   shardSlots,
 } from "./support/ci-aggregate-attempt-resolution-fixture.ts";
+import { removeTestTree } from "./support/temp-tree.ts";
 
 describe("#2531 CANDIDATE-U-CISHARD-015 aggregate attempt resolver (Green)", () => {
+  it("reads and normalizes evidence and success artifacts through the shared reader", () => {
+    const root = mkdtempSync(join(tmpdir(), "ci-aggregate-artifacts-"));
+    try {
+      const evidenceDir = join(root, "windows-shard-1-of-3-run-42-attempt-1-evidence");
+      const markerDir = join(root, "windows-shard-1-of-3-run-42-attempt-1-success");
+      mkdirSync(evidenceDir);
+      mkdirSync(markerDir);
+      writeFileSync(join(evidenceDir, "shard-evidence.json"), "evidence");
+      writeFileSync(join(markerDir, "aggregate-success.json"), "marker");
+
+      expect(readCiAggregateArtifacts({ root })).toEqual([
+        {
+          name: "windows-shard-1/3-run-42-attempt-1.evidence.json",
+          bytes: Buffer.from("evidence"),
+        },
+        {
+          name: "windows-shard-1/3-run-42-attempt-1.success.json",
+          bytes: Buffer.from("marker"),
+        },
+      ]);
+    } finally {
+      removeTestTree(root);
+    }
+  });
+
   it("selects Node Linux attempt 2 and retained Windows attempt 1 independently", async () => {
     const artifacts = [
       ...pair("node-generation", "linux", 2),
@@ -71,23 +101,24 @@ describe("#2531 CANDIDATE-U-CISHARD-015 aggregate attempt resolver (Green)", () 
       ...allPairs("windows-lane", laneSlots, {}),
       ...allPairs("windows-shard", shardSlots, {}),
     ];
-    const targetJob = "windows-shard-2/3";
-    for (const result of ["failure", "cancelled", "skipped"] as const) {
-      const needs = current().needs.map((entry) =>
-        entry.job === targetJob ? { ...entry, result } : entry,
-      );
-      const out = await resolveAggregateSlots(artifacts, current({ needs }));
-      expect(out, `needs ${result}`).toMatchObject({
+    for (const targetJob of current().needs.map((entry) => entry.job)) {
+      for (const result of ["failure", "cancelled", "skipped"] as const) {
+        const needs = current().needs.map((entry) =>
+          entry.job === targetJob ? { ...entry, result } : entry,
+        );
+        const out = await resolveAggregateSlots(artifacts, current({ needs }));
+        expect(out, `${targetJob} needs ${result}`).toMatchObject({
+          ok: false,
+          reason: "attempt_source_unproven",
+        });
+      }
+      const missingNeeds = current().needs.filter((entry) => entry.job !== targetJob);
+      const missing = await resolveAggregateSlots(artifacts, current({ needs: missingNeeds }));
+      expect(missing, `${targetJob} missing needs result`).toMatchObject({
         ok: false,
         reason: "attempt_source_unproven",
       });
     }
-    const missingNeeds = current().needs.filter((entry) => entry.job !== targetJob);
-    const missing = await resolveAggregateSlots(artifacts, current({ needs: missingNeeds }));
-    expect(missing, "missing needs result").toMatchObject({
-      ok: false,
-      reason: "attempt_source_unproven",
-    });
   });
 
   it("does not hide newer evidence that has no matching success marker", async () => {

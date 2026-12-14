@@ -105,6 +105,8 @@ oracle は workflow YAML、`package.json`、policy manifest をそれぞれ構�
 
 `CANDIDATE-U-CISHARD-015` の doc lane 正例 (j) は、attempt 1 の stale shard marker / evidence を読み飛ばして成功する。負例 (k) は attempt 2 の well-formed shard marker と digest 一致 evidence を入力し、current attempt の shard を選択したうえで既存 `lane_evidence_mismatch` (014) になる。新しい evidence だけで marker が無い (h) は `attempt_source_unproven` であり、(k) と区別する。
 
+同 oracle の (i) は実 workflow の `harness-check.needs` 名を fixture に使う: `classify`、`harness-check-pr-discipline`、`harness-check-static`、`harness-check-linux`、`harness-check-windows`、`node-generation-linux`、`node-generation-windows`。各 job の failure / cancelled / skipped / missing を個別に拒否する。特に Linux lane の evidence と成功印を現 attempt で出す `harness-check-linux` と、その lane を分類する `classify` の失敗・欠落は、過去 attempt の Linux slot evidence があっても `attempt_source_unproven` になる。fixture に workflow に存在しない `windows-lane-*` / `windows-shard-*` needs を作らない。
+
 同 oracle の Node positive は `expected.run_attempt=2`、`selectedAttempts={linux:2, windows:1}`、両 source revision が同じ `GITHUB_SHA` の fixture で、選択 attempt 2 / 1 の evidence を通す。Node negative は selected attempt と payload attempt の不一致を `attempt_binding_mismatch` にする。`CAND-NODEBOOT-105` の既存 workflow / subject revision、run id、generation id、artifact digest の within-slot checks、および 2 slot 間 generation / digest equality は同じ admission で継続して検査する。
 
 ### 必須チェック名の運用証跡 (旧候補011)

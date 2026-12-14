@@ -1,7 +1,7 @@
-import { readdirSync, readFileSync } from "node:fs";
-import { basename, join, resolve } from "node:path";
+import { resolve } from "node:path";
 import { admitNodeGenerationAggregate } from "../src/lint/node-generation-ci-policy.ts";
 import { resolveAggregateSlots } from "../src/github/ci-aggregate-attempt-resolution.ts";
+import { readCiAggregateArtifacts } from "../src/github/ci-aggregate-artifact-reader.ts";
 
 const required = (name) => {
   const value = process.env[name];
@@ -9,26 +9,7 @@ const required = (name) => {
   return value;
 };
 const root = resolve(required("NODE_GENERATION_EVIDENCE_DIR"));
-const artifacts = [];
-for (const entry of readdirSync(root, { withFileTypes: true })) {
-  if (!entry.isDirectory()) throw new Error(`unexpected aggregate artifact entry: ${entry.name}`);
-  const prefix = entry.name.replace(/-([1-3])-of-3-run-/, "-$1/3-run-").replace(/-(evidence|success)$/, "");
-  const markerArtifact = entry.name.endsWith("-success");
-  const matches = [];
-  const visit = (directory) => {
-    for (const child of readdirSync(directory, { withFileTypes: true })) {
-      const path = join(directory, child.name);
-      if (child.isDirectory()) visit(path);
-      else if (child.isFile() && ["node-generation-evidence.json", "lane-evidence.json", "shard-evidence.json"].includes(basename(path)) || child.isFile() && /-success\.json$/.test(basename(path))) matches.push(path);
-    }
-  };
-  visit(join(root, entry.name));
-  if (matches.length !== 1) throw new Error(`expected one aggregate JSON in ${entry.name}`);
-  artifacts.push({
-    name: `${prefix}.${markerArtifact ? "success" : "evidence"}.json`,
-    bytes: readFileSync(matches[0]),
-  });
-}
+const artifacts = readCiAggregateArtifacts({ root });
 
 const sha = required("GITHUB_SHA");
 const runId = required("GITHUB_RUN_ID");

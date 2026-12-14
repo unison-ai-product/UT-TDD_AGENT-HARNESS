@@ -4,7 +4,6 @@ import { WINDOWS_SHARD_IDS } from "./windows-ci-shard-admission.ts";
 export const githubExpression = (expression: string): string =>
   ["$", `{{ ${expression} }}`].join("");
 
-const lane = githubExpression("steps.classify.outputs.lane");
 const full = githubExpression("steps.classify.outputs.lane == 'full'");
 const shard = githubExpression("matrix.shard");
 const temp = githubExpression("runner.temp");
@@ -32,16 +31,23 @@ const reportCommand = [
     ' --reporter=default --reporter=json "--outputFile=$report"',
 ].join("\n");
 
-export function harnessLaneEvidenceSteps(leg: "linux" | "windows"): readonly object[] {
+export function harnessLaneEvidenceSteps(
+  leg: "linux" | "windows",
+  laneSource = "steps.classify.outputs.lane",
+): readonly object[] {
+  const legLabel = leg === "linux" ? "Linux harness lane" : "harness lane";
   return [
     {
-      name: "write harness lane evidence",
+      name: `write ${legLabel} evidence`,
       id: "lane-evidence",
-      env: { WINDOWS_CI_LANE: lane, WINDOWS_CI_EVIDENCE_LEG: leg === "windows" ? shard : leg },
+      env: {
+        WINDOWS_CI_LANE: githubExpression(laneSource),
+        WINDOWS_CI_EVIDENCE_LEG: leg === "windows" ? shard : leg,
+      },
       run: "node scripts/windows-ci-shard-evidence.mjs lane",
     },
     {
-      name: "upload harness lane evidence",
+      name: `upload ${legLabel} evidence`,
       uses: "actions/upload-artifact@v4",
       with: {
         name: `harness-lane-${githubExpression("steps.lane-evidence.outputs.leg")}-run-${runId}-attempt-${attempt}-evidence`,
@@ -64,8 +70,9 @@ export const unitReportUploadStep = (unit: string, report: string, suffix = ""):
   },
 });
 /**
- * #2524 (L6 ci-unit-selection §13): 完了印。6 単位の各ジョブの最後の 2 step で、if を持たない (前の step が
- * すべて成功したときだけ走る)。upload は `if-no-files-found: error`。名前は
+ * #2524 (L6 ci-unit-selection §13): 完了印。unit 固有処理の末尾の 2 step で、if を持たない
+ * (前の step がすべて成功したときだけ走る)。aggregate success marker を置く job ではこの後にその upload を置く。
+ * unit marker upload は `if-no-files-found: error`。名前は
  * `unit-done-<unit>[-<job-index>]-attempt-<N>` で、集約が同じ run の前の attempt の証跡を証明する入力になる。
  */
 export function unitDoneSteps(unit: string, report?: string, sharded = false): readonly object[] {

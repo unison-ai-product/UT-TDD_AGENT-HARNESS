@@ -54,7 +54,6 @@ export function sourceLinuxStepManifests(
     classify: [
       ...common,
       step("classify changed files (doc lane vs full, fail-close)", classifyFields),
-      ...harnessLaneEvidenceSteps("linux"),
     ],
     "harness-check-pr-discipline": [
       ...common,
@@ -154,6 +153,7 @@ node src/cli.ts autofix --check --base "$AUTOFIX_BASE"
         'node src/cli.ts github summary >> "$GITHUB_STEP_SUMMARY"',
         ALWAYS,
       ),
+      ...harnessLaneEvidenceSteps("linux", "needs.classify.outputs.lane"),
       ...unitDoneSteps("harness-check-linux", LINUX_UNIT_REPORT),
       ...aggregateSuccessSteps({
         aggregate: "windows-lane",
