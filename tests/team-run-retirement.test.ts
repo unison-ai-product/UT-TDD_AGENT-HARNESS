@@ -11,20 +11,6 @@ const RETIREMENT_RECORDS = [
   "docs/test-design/harness/L7-team-run-retirement-test-design.md",
 ];
 
-// 退役契約 (L6 §3 D6) が対象にしていない現行外の文書。#1119 の残件として残る。
-// 値が減るのは良い (一覧から外す)。増えたら退役後に旧手順を書き足した違反として落ちる。
-const OPEN_DOCS_OUTSIDE_D6 = [
-  "docs/archive/ut-tdd-agent-harness-requirements_v1.1.md",
-  "docs/governance/candidates/v4-roadmap/execution/04_ISSUE_INTAKE.md",
-  "docs/governance/candidates/v4-roadmap/migration/issue1149-t3-lot-reconciliation-20261019.md",
-  "docs/governance/ut-tdd-agent-harness-concept_v3.1.md",
-  "docs/governance/ut-tdd-agent-harness-requirements_v1.2.md",
-  "docs/handover/SESSION-2026-05-22-handover.md",
-  "docs/improvement-backlog.md",
-  // 旧 framework 名は配布物の旧名称検査 (U-SETUP-011b) に掛かるため、連結で組み立てる。
-  `docs/migration/${"he" + "lix"}-porting-map.md`,
-];
-
 function withTree(files: Record<string, string>, run: (root: string) => void): void {
   const root = mkdtempSync(join(tmpdir(), "ut-tdd-teamret-"));
   try {
@@ -98,9 +84,9 @@ describe("CANDIDATE-U-TEAMRET-006 retired usage in docs, skills and templates", 
     });
   });
 
-  it("finds no leftover use in the repository beyond the recorded open documents", () => {
+  it("finds no leftover use in the repository outside the two retirement records", () => {
     const { violations } = scanRetiredUsage(process.cwd(), RETIREMENT_RECORDS);
-    expect(violations).toEqual([...OPEN_DOCS_OUTSIDE_D6].sort());
+    expect(violations).toEqual([]);
     expect(violations.filter((path) => path.startsWith("skills/"))).toEqual([]);
     expect(violations.filter((path) => path.startsWith("docs/templates/"))).toEqual([]);
     expect(violations.filter((path) => /^docs\/(design|test-design)\//.test(path))).toEqual([]);
