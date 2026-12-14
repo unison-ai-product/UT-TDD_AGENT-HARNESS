@@ -50,8 +50,17 @@ export function loadUrlPolicy(_dir: string): UrlPolicy {
   return { slugs: new Set(["unison-ai-product/ut-tdd_agent-harness"]) };
 }
 
+const TREE_OF_CACHE = new Map<string, string | null>();
+
+/** commit oid の tree は不変なので、dir と oid の組で再利用する (verifyReport と検査 6 が同じ値を引く)。 */
 export function treeOf(dir: string, commit: string): string | null {
-  return isOid(commit) ? gitText(dir, ["rev-parse", "--verify", `${commit}^{tree}`]) : null;
+  if (!isOid(commit)) return null;
+  const key = `${dir}\0${commit}`;
+  const cached = TREE_OF_CACHE.get(key);
+  if (cached !== undefined) return cached;
+  const tree = gitText(dir, ["rev-parse", "--verify", `${commit}^{tree}`]);
+  if (tree !== null) TREE_OF_CACHE.set(key, tree);
+  return tree;
 }
 
 const TREE_CACHE = new Map<string, Map<string, TreeEntry> | null>();
