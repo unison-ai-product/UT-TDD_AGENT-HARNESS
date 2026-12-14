@@ -1428,7 +1428,7 @@ describe("github-ci-policy lint", () => {
       expect(result.violations).toEqual([]);
     });
 
-    it("U-CIPOL-021a: rejects a changed aggregate success marker slot binding", () => {
+    it("U-CIPOL-021 derived case: rejects a changed aggregate success marker slot binding", () => {
       const changedSlot = replaceRequired(
         SOURCE_WORKFLOW_WITH_LANE,
         `CI_AGGREGATE_SLOT: ${SHARD_INDEX_EXPRESSION}/3`,
@@ -1443,7 +1443,7 @@ describe("github-ci-policy lint", () => {
       });
     });
 
-    it("U-CIPOL-021b: rejects hiding a required lane success marker behind full-only", () => {
+    it("U-CIPOL-021 derived case: rejects hiding a required lane success marker behind full-only", () => {
       const laneMarkerSkipped = replaceRequired(
         SOURCE_WORKFLOW_WITH_LANE,
         "      - name: write Linux harness lane aggregate success marker\n        env:",
@@ -1458,7 +1458,7 @@ describe("github-ci-policy lint", () => {
       ).toBe(true);
     });
 
-    it("U-CIPOL-021c: rejects a no-op command on the full-only Windows shard marker", () => {
+    it("U-CIPOL-021 derived case: rejects a no-op command on the full-only Windows shard marker", () => {
       const noOpMarker = replaceRequired(
         SOURCE_WORKFLOW_WITH_LANE,
         `        CI_AGGREGATE_SLOT: ${SHARD_INDEX_EXPRESSION}/3\n        CI_AGGREGATE_EVIDENCE_FILE: ${RUNNER_TEMP_EXPRESSION}/shard-evidence.json\n        CI_AGGREGATE_SUCCESS_FILE: ${RUNNER_TEMP_EXPRESSION}/shard-success.json\n        run: node scripts/ci-unit-done.mjs`,
@@ -1473,7 +1473,7 @@ describe("github-ci-policy lint", () => {
       ).toBe(true);
     });
 
-    it("U-CIPOL-021d: rejects aggregate artifact downloads that omit run/attempt identity", () => {
+    it("U-CIPOL-021 derived case: rejects aggregate artifact downloads that omit run/attempt identity", () => {
       const unboundDownload = replaceRequired(
         SOURCE_WORKFLOW_WITH_LANE,
         "pattern: node-generation-*-run-*-attempt-*",
