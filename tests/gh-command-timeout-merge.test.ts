@@ -15,7 +15,7 @@ const prView = (headRefOid = head) =>
   JSON.stringify({
     headRefOid,
     state: "OPEN",
-    statusCheckRollup: [{ name: "harness-check", conclusion: "SUCCESS" }],
+    statusCheckRollup: [{ __typename: "CheckRun", name: "harness-check", conclusion: "SUCCESS" }],
   });
 
 interface CapturedCall {
