@@ -36,6 +36,7 @@ export interface ReapFacts {
 }
 
 export interface ReapContext {
+  readonly state: string;
   readonly now: string;
 }
 
@@ -95,9 +96,9 @@ function isExcludedMtimePath(target: string, file: string): boolean {
 export function evaluateReap(
   facts: ReapFacts,
   record: unknown | undefined,
-  state: string,
   context: ReapContext,
 ): ReapResult {
+  const { state } = context;
   if (facts.primary || !facts.registered) return deny("protected_target");
 
   const root = normalizedAbsolute(facts.canonicalRoot);
