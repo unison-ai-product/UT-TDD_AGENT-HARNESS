@@ -1,7 +1,7 @@
 ---
 layer: L6
 artifact_type: design_doc
-status: confirmed
+status: draft
 sub_doc: function-spec
 artifact_role: topic_worktree_retention_lifecycle
 pair_artifact: docs/test-design/harness/L7-worktree-lifecycle-test-design.md
@@ -24,6 +24,8 @@ issue: 1069
 
 - `src/runtime/worktree-lifecycle/` (PLAN-L7-501 / PLAN-L7-513) は、harness が worker 用に作る worktree の create / terminal handoff / lease 解放を扱う。人手や lane が作った worktree と local branch の回収は持たない。本書はそこへ状態を足さず、別の関心として独立に置く。新規 module は `src/runtime/worktree-retention/` とする。
 - PLAN-L6-661 (draft) は 1 本の worktree を安全に外す primitive の契約である。本書の回収は `git worktree remove` を使わず rename で行うので、661 とは junction の扱い (S5) だけを共有する (§12 の 1)。
+
+Issue #426 は #384 の lifecycle domain (#391) や managed worker の生成/終端接続 (#425) を再実装しない。既存残骸の read-only inventory と、配置規約内にある eligible target の digest-bound quarantine/recovery を §10 に追加する。配置規約違反の可視化は移動・削除の許可を意味しない。
 
 ## 2. 現状実測 (2026-10-15)
 
@@ -85,7 +87,7 @@ issue: 1069
 - **置き場**: `.ut-tdd/state/worktree-retention.json` (1 ファイル、branch をキーとする)。worktree はマシン固有で他の clone と共有できないため、追跡しない (`.gitignore` の `.ut-tdd/state/*` で既に untracked)。
 - 書き込みは一時ファイルへ書いて rename する。読み込み時にファイルが壊れていれば**保持が有るものとして扱い、何も動かさない**。
 - 記録の操作は `ut-tdd worktree retain --branch <b> --reason <r> --holder <lane> (--until <date> | --until-condition <c>)` と `ut-tdd worktree extend --branch <b> --reason <r> --until <date>`。`reason` か `holder` が空、due が 0 個または 2 個のとき非 0 で終了し、記録を作らない。
-- **監査ログ**: 回収 (`trashed`)・purge (`purged`)・戻し (`restored`)・延長・拒否は `.ut-tdd/logs/worktree-lifecycle.jsonl` に 1 行 1 イベントで追記する (`at` / `action` / `branch` / `worktree_path` / `result` / `reason`)。追記に失敗した場合、その run の回収・purge は行わない。
+- **監査ログ**: 回収 (`trashed`)・purge (`purged`)・戻し (`restored`)・延長・拒否は `.ut-tdd/logs/worktree-lifecycle.jsonl` に 1 行 1 イベントで追記する (`at` / `action` / `branch` / `worktree_path` / `result` / `reason`)。#426 の legacy recovery event は同じ append-only log に `batch_digest` / `entry_id` / `phase` を加える。追記に失敗した場合、その run の回収・purge は行わない。
 
 ## 5. 実行面
 
@@ -103,7 +105,7 @@ issue: 1069
 
 | # | 条件 | 判定 |
 |---|---|---|
-| S2 | 対象が対象外ではない | worktree 名が `ut-review-*` ではない、primary checkout ではない、`git worktree list` に登録されている、`C:/dev` 直下である |
+| S2 | 対象が対象外ではない | 通常の reap 対象は worktree 名が `ut-review-*` ではなく、primary checkout ではなく、`git worktree list` に登録され、canonical path が `C:/dev` 直下にあるもの。配置外は inventory に `placement_violation` として出すが read-only であり、reap/purge の候補にしない (§10) |
 | S3 | 保持記録が無い、または期限切れ・条件成立から猶予 2 日が切れた | 有効な保持記録がある間は動かさない |
 | S4 | 呼び出し元の作業 worktree ではない (補助) | 呼び出し元の cwd がその worktree 配下なら動かさない。他プロセスの cwd は観測できないので安全の根拠にしない |
 | S5 | `node_modules` の junction を先に外す | worktree 直下の `node_modules` が reparse point なら、link だけを外し、**不在を確かめる**。確かめられなければ rename へ進まない。junction を辿る操作 (中身の列挙・削除・`git worktree remove`) をしない (2026-09-16 の primary `node_modules` 消失事故の再発防止)。復元時は junction を作り直す (§7) |
@@ -176,6 +178,9 @@ trash から戻す (purge される前)。archive commit は持たない。trash
 |---|---|
 | `pr merge` の後処理 | **fail-open**: 終了コードと `ok` は merge の成否だけで決まる。例外は握って `cleanup=error:<reason>` |
 | 回収前の安全条件 (S2 から S10) の評価 | **fail-close** (動かさない) |
+| #426 inventory/plan digest再確認 | **fail-close**: expected digestと全inventory再取得結果の不一致はquarantine前に拒否する |
+| #426 quarantine後のverify | **fail-close**: mismatchではquarantineとadmin backupを保持し、Git admin detach/purgeへ進まない |
+| #426 Git admin detach | **fail-close**: 失敗時はquarantineを保持し、purgeへ進まない |
 | junction の外しと不在確認 (S5) | 確かめられなければ rename へ進まない |
 | index 保護 ref の作成 (§6.2 の 3) | **fail-close**: `write-tree` か `update-ref` の失敗は回収を拒否する。実 index file は byte 同一のまま(`write-tree` は一時コピーにだけ行う)で、一時コピーは削除される |
 | admin entry のコピー、rename (§6.2) | **fail-close**: 何も変えずに停止 (外した junction は作り直す)。rename 後の失敗 (meta 書き込み、prune) は trash の実体を残し、戻せる状態で `error` |
@@ -191,24 +196,29 @@ trash から戻す (purge される前)。archive commit は持たない。trash
 ## 9. 関数の契約 (simple signature)
 
 - `classifyTarget(facts, record | undefined, now, config) => TargetState`: §3 の状態を導く純粋関数。
-- `evaluateReap(facts, record | undefined, state, context) => { allow: true, mergedClean: boolean } | { allow: false, reason: DenyReason }`: §6 の S2〜S4 と S7 を判定する純粋関数。`DenyReason`: `protected_target` / `retained` / `current_cwd` / `lease_alive` / `lease_active` / `activity_unknown` / `active_recently` / `cross_volume` など。
+- `evaluateReap(facts, record | undefined, state, context) => { allow: true, mergedClean: boolean } | { allow: false, reason: DenyReason }`: §6 の S2〜S4 と S7 を判定する純粋関数。配置外は `placement_violation` で拒否する。`DenyReason`: `protected_target` / `placement_violation` / `retained` / `current_cwd` / `lease_alive` / `lease_active` / `activity_unknown` / `active_recently` / `cross_volume` など。
 - `evaluateAutoPurge(trashFacts, now) => { allow: true } | { allow: false, reason }`: `merged_clean` と §6.3 の再検査を判定する純粋関数。
 - `evaluateConfirmedPurge(trashFacts, expectedOid) => { allow: true, loss } | { allow: false, reason }`: 個別の再検査と oid 一致を判定し、失われるものを返す。
 - `planRun(targets, config) => { run, deferred }`: 20 件上限を reap と purge に別に適用する純粋関数。
+- `planLegacyRecovery(inventory, selectedEntryIds) => { inventoryDigest, planDigest, entries, blocked }`: §10 の完全 inventory から配置規約違反と eligible target を分類し、mutation を行わない exact-digest plan を作る。apply は呼出側が提示した expected `planDigest` と再取得 inventory が一致する場合だけ受け付ける。
 - `reapWorktree({ fixtureRoot, repositoryRoot, targetPath, state, record, now }) => Promise<void>`: §6.2 の回収 adapter の callable contract。`fixtureRoot` は許可する canonical parent (`C:/dev` またはテストの一時 fixture root)、`repositoryRoot` はその内側の primary checkout である。実装は realpath を確認し、target が fixture root の直下にあり、primary でなく、かつ `repositoryRoot` と同じ Git common dir / worktree 列挙に登録されていることを確認する。別 repo で登録された target は拒否する。symlink / junction や外部 root へ traversal していないことも検証し、拒否時に mutation しない。成功時に trash へ rename し、隣接する `meta.json` と index 保護 ref を §6.2 どおり作る。テストは isolated temp root を渡し、通常実行の呼び出し側は `C:/dev` を使う。返り値や CLI 出力形式は追加せず、テストは実際の trash byte、`meta.json`、Git ref を観測する。
 - adapter (副作用): `git` / `gh` / ファイルの read と write、junction の unlink、trash への rename、lease の読み取りと生存判定、監査ログの追記。
 
-## 10. 既存の残骸の初回回収手順
+## 10. 既存の残骸の初回回収と配置外例外 (issue #426)
 
-1. 実装 PR の後、`ut-tdd worktree prune` (dry-run) の出力を PR コメントに貼り、分類の件数を記録する。
-2. 保持が要る worktree / branch には、各保持者が `ut-tdd worktree retain` で理由と期限を付ける。
-3. `ut-tdd worktree prune --apply` を、1 run 20 件で繰り返し、「回収できる」が 0 になるまで続ける。run ごとに監査ログと件数を記録する。実体の削除は、`merged_clean` のものは 14 日後に自動で、それ以外は人の `--purge-confirmed` で起きる。
-4. 保持記録を持たない stale な branch は、§3 の T0 の規則に従う。一括では消さない。
-5. 完了条件は issue #1069 のとおり: (a) merge 後に安全な worktree / branch が自動で回収され (trash)、`merged_clean` は 14 日後に消える、(b) 残すものは全て理由と期限 / 条件を持つ、(c) 既存の残骸が保持付きのものを除いて片付く。
+この節は既存残骸だけを扱う一回限りの回収入口であり、§6 の通常対象範囲や配置規約を広げない。配置違反のworktreeを `C:/dev` へ移すこと、またはその実体を削除することを許可しない。特に `C:/Users/.../OneDrive/` 配下は inventory 表示だけとし、移動・削除・リンク解除をしない。inventory に載ること、owner が不明なこと、または path が古いことは変更許可にならない。
+
+1. `git worktree list --porcelain -z --expire=now` を全件取得し、NUL区切りのraw pathを行分割・shell再解釈せず解析する。repository lineage、raw/canonical path、registration/admin entry、branch/HEAD、locked/prunable facts、dirty/unpushed/unmerged、lease/process 判定、owner/用途、local DB/cache bytes、placement classification を read-only inventory に記録する。登録外で既に判明している残骸は別の `unregistered` finding として記録し、再帰探索や変更はしない。分類は `placement_violation` (配置違反を最優先)、`retained` (有効な保持記録あり)、`blocked` (primary、unregistered、owner/lineage不明、symlink/junction解決不能、dirty/unpushed/unmerged、active/lease不明等)、`eligible` (全安全条件を通過) の固定優先順とし、各行に他の該当理由も全て記録する。
+2. placement violation (home、OneDrive、Temp、nested worktree、`C:/dev` 直下でないもの)、unregistered、primary、unknown owner/lineage、dirty/unpushed/unmerged、active/lease不明の対象は inventory-only である。これらは移動・detach・purgeしない。配置違反を解消するための移動も本節では認めない。path componentを `lstat` で検査し、junction/symlink/reparse point越しのmutation、canonical root外へのtraversal、実体pathの解決不能は拒否して `blocked` にする。配置外の一覧表示に必要なread-only path metadataだけを得て、link先の実体を変更しない。保持対象は `retain` に記録し、残りはblocked reasonとともに残す。
+3. 全inventory行 (blocked / placement violationを含む) と selected entry set を canonical serialization して digest を作る。serialization はversioned fixed field set/key orderのwhitespaceなし UTF-8 JSON、entryはcanonical pathのUTF-8 byte順、pathはrealpath・`/` separator・Windowsではlocale-independent lowercase後の値を使い、digestはそのbytesのSHA-256 (`sha256:<64 lowercase hex>`) とする。inventory objectのfield順は `format_version` / `repository_lineage_id` / `entries`、rowのfield順は `repository_lineage_id` / `reported_path` / `canonical_path` / `git_admin_identity` / `branch` / `head_oid` / `git_locked` / `prunable` / `dirty` / `unpushed` / `unmerged` / `lease_state` / `process_state` / `owner` / `use` / `local_db_bytes` / `local_cache_bytes` / `placement` / `reasons` に固定し、欠落値はJSON `null`、未知fieldは拒否する。`reported_path` はporcelain `-z` からNUL終端で得たraw pathを厳密にdecodeした値とし、decode不能なら `path_resolution_failed` でblockedにする。dirty/unpushed/unmerged/git_locked/prunableはboolean、byte countは非負integer、`lease_state` は `none` / `alive` / `active` / `unknown`、`process_state` は `none` / `active` / `unknown`、placementは `eligible` / `retained` / `blocked` / `placement_violation`、reasonsは `primary_checkout` / `unregistered` / `owner_unknown` / `lineage_unknown` / `path_resolution_failed` / `reparse_path` / `home_path` / `onedrive_path` / `temp_path` / `nested_worktree` / `dirty` / `unpushed` / `unmerged` / `active_process` / `lease_unknown` / `git_locked` / `prunable` / `retained` / `placement_violation` のcode配列をUTF-8 byte順にする。各rowの`git_admin_identity`はgit common dirからのcanonical admin path相対値とする。plan objectのfield順は `format_version` / `inventory_digest` / `selected_entry_ids` / `operations`、selected IDはinventory順、operationsは `quarantine` / `verify` / `admin_detach` の固定順とする。`inventoryDigest` は全rowのcanonical JSON、`planDigest` はplan objectのcanonical JSONから各々計算する。`entry_id` はfield順 `repository_lineage_id` / `canonical_path` / `git_admin_identity` のcanonical JSON SHA-256から決定論的に作る。dry-run は全entryと両digestを表示する。applyはexpected `planDigest` を受け取り、全inventoryとentry setを再取得・再計算して一致した場合だけ開始する。差分、欠落、追加、entry変異はmutation前にfail-closeし、`stale_plan`を記録する。単なるdigestは配置外対象の移動・削除を承認しない。
+4. 1 run 最大20件。#426 entryは `planned -> quarantined -> verified -> admin_detached -> purged` の順とする。receiptはprimary repositoryの `.ut-tdd/logs/worktree-lifecycle.jsonl` に append-only で、各行は `at` / `action` / `batch_digest` / `entry_id` / `phase` / `result` / `reason` / `original_path` / `quarantine_path` / `branch` / `head_oid` を含む。各副作用の前に対応する `*_started` receipt を追記し、完了を再検証してからterminal receiptを追記する。receipt追記失敗では次の段階へ進まない。side effect後にterminal receiptが欠けた場合、再開は期待path・byte/Git evidenceの完全一致を確認できるときだけreceiptを補完し、曖昧ならfail-closeする。同一entry/digestの再開は冪等で、異なるdigestによる同一entryの再実行は拒否する。quarantineは§6.2の同一volume renameとし、copy+deleteはしない。verifyはrename後・admin detach前に実施する。verify不一致/失敗ではquarantineを保持し、admin detachとpurgeをせず、同じdigestによる再開だけを許す。`git worktree prune` は全repositoryのmissing/prunable entryを対象にするglobal operationであり、dry-runと前後inventoryだけでは、確認後に新たにmissingになった他entryを巻き込まない保証にならない。#426のadmin detachは、操作時点で1件のentryだけを対象にできるtarget-scoped operationがある場合だけ実行し、global `git worktree prune` しか使えない場合や分離を証明できない場合は `admin_detach_refused` としてquarantineとadmin backupを保持し、purgeしない。実行前に対象外・配置外・OneDrive・他leaseのadmin entry全件を照合し、実行後もそれらのraw/canonical path、HEAD/branch、lock/prunable factsが不変と確認してから `admin_detached` receipt を記録する。再開時はreceiptと実ファイル/Git状態を照合し、完了段階を二重実行しない。
+5. `verified` receipt が存在し、admin detach の成功を再検証した entry のみ purge 対象になり得る。通常の §6.3 条件・retention期間・確認purgeを全て適用する。失敗、receipt欠落/不一致、digest変更、verifyの再現失敗は fail-close、対象を消さず、理由を残す。#426 の inventory/plan/quarantine は配置外の移動・削除を許可する包括例外ではない。
+6. 通常の `ut-tdd worktree prune` dry-run/apply は、既存と同じく §6 の安全条件を用いる。run ごとに plan digest、entry分類、完了/blocked件数、receipt参照を記録する。初回回収の完了は、全inventory行が終端 (`purged` / `retained` / `blocked` / `placement_violation`) に分類され、未分類行が0であることとする。
+7. 保持記録の無い stale branch は §3 の T0 規則に従う。一括では消さない。Issue #1069 の通常の完了条件と、#426 の既存inventory完了条件を混同しない。
 
 ## 11. 実装 PR の順序 (1 PR = 1 論点)
 
-1. 契約 (本書 + L7 test-design) と pair-freeze。本 PR。
+1. 契約 (本書 + L7 test-design) と pair-freeze。#426 はこの既存ペアへの追加契約である。
 2. Red: `it.fails` で候補 ID を引用し、回収前の安全条件と trash の oracle を入れる。
 3. Green A: `evaluateReap` / `classifyTarget` / `planRun` (純粋関数) と保持記録の read / write。
 4. Green B: trash への rename、junction の外し、restore の adapter (PLAN-L6-661 と共有できる部分は共有)。

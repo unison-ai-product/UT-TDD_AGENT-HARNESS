@@ -4,8 +4,8 @@ layer: L7
 executed_at_layer: L7
 artifact_type: test_design
 pair_artifact: docs/design/harness/L6-function-design/worktree-lifecycle.md
-status: confirmed
-updated: 2026-10-15
+status: draft
+updated: 2026-12-14
 ---
 
 # worktree とブランチのライフサイクル テスト設計 (issue #1069)
@@ -22,6 +22,7 @@ updated: 2026-10-15
 - adapter の行 (trash・junction・ロック・`pr merge` の後処理) は、一時ディレクトリに作った実 git repo と worktree、または fake の git / fs port で観測する。実 repo の worktree は削除しない。
 - junction の行は Windows 実環境で `mklink /J` で作り、primary 役の一時ディレクトリの `node_modules` に印のファイルを置いて、reap と purge の後にその印が残ることを観測する。非 Windows では skip でなく別 fixture (symlink) に置き換えず、skip を明示して Windows の CI で実行する。
 - 時刻は固定の `now` を渡す。日数は既定 (stale 7 / 警告 3 前 / 猶予 2 / trash 14 日 / 静止 6 時間)。
+- #426 の inventory/recovery oracle は isolated repo と fixture root だけを使う。実 repo、`C:/Users/.../OneDrive/`、home、Temp の実体を移動・detach・削除しない。配置外の実 path は値として fixture に与え、read-only result と mutation port 呼出数0を検証する。
 
 ## 3. Candidate oracle matrix
 
@@ -128,3 +129,19 @@ updated: 2026-10-15
 | `U-SAFERM-004` | リンクを外せないときは例外で拒否する | 入力: unlink が EPERM で失敗する port を注入する。期待: `safe_remove_unlink_failed` を含む例外で拒否する。反例: 失敗を握りつぶして削除へ進む実装。 |
 | `U-SAFERM-005` | 外した後もリンクが残るなら例外で拒否する | 入力: unlink は成功するが、再検査でリンクが残る port を注入する。期待: `safe_remove_link_remains` を含む例外で拒否する。反例: 残存リンクを無視して削除する実装。 |
 | `U-SAFERM-006` | 子の列挙に失敗したら例外で拒否する (ENOTDIR 以外) | 入力: 列挙が EACCES で失敗する port を注入する。期待: `safe_remove_inspect_failed` を含む例外で拒否する。ENOTDIR は対象が dir でないことを示すので、拒否せず扱いを変えない。反例: 列挙失敗を空と見なして削除へ進む実装。 |
+
+## 6. Issue #426: 既存残骸 inventory と回収 receipt
+
+以下は #426 の既存残骸回収専用 oracle である。#391 の domain reducer、#425 の managed creation/terminal handoff、#661 の安全 unlink primitive を再実装しない。配置違反は inventory-only とし、move/detach/purge port は呼ばれない。
+
+| Candidate | 観測 | 期待 | 殺す mutation |
+| --- | --- | --- | --- |
+| `CANDIDATE-U-WTLIFE-064` | `git worktree list --porcelain -z --expire=now` のspaces/newlinesを含むraw pathに加え、primary、registered `C:/dev` child、home、OneDrive、Temp、nested、unregistered、owner不明、dirty、active/lease不明、locked/prunable、junction/reparse pathをfixtureで与える | NUL区切りを保持してpathを誤分割せず、全行が固定優先順で分類される。配置外・unregistered・primary・owner不明・dirty/unpushed/unmerged・active/lease不明・link解決不能はinventoryに見えるが、move/detach/purgeは全て0回。OneDrive対象は常にread-only。junctionを辿る実体mutationは0 | pathを改行/空白で分割 / locked/prunableをinventoryから落とす / 配置外を一覧から黙って落とす / linkをfollowして実体変更 / visibilityを変更許可と見なす / unsafe rowをeligibleにする |
+| `CANDIDATE-U-WTLIFE-065` | 同じinventoryを異なる入力順でplanし、次にpath/HEAD/branch/dirty/registration/placement/owner/lease/process/locked/prunable/local DB-cache bytes/blocked rowの各1軸を変えてapplyする | 正規化後の同一入力は同じ`inventoryDigest` / `planDigest`とentry順を持つ。どの対象値の変更、entry追加/欠落、expected digest不一致もquarantine開始前に`stale_plan`で拒否し、全mutation 0 | 表示文字列だけをdigestにする / blocked rowをdigest外にする / 差分を無視してapplyする / apply側で再読込しない |
+| `CANDIDATE-U-WTLIFE-066` | exact digestが一致するeligible対象で `planned -> quarantined -> verified -> admin_detached` を進め、Git admin operationが対象1 entryだけを指定できるfixtureと、global-only `git worktree prune` adapterを各々試す。異なるentry id/digest receiptも与える | 1 entryにつきdigest-bound receiptが順序どおり一度記録される。quarantineは同一volume renameでbyte保持。verifyはadmin detachより先に完了し、HEAD/index/content/file-set/admin backup/junction evidenceが一致した場合のみdetachする。target-scoped operationは対象entryだけ外し、全non-target admin factsを保つ。global-only adapterはadmin detachを拒否してquarantineを保持する | verify前にadmin detach / receiptのentry・digest束縛を省く / copy+delete / global pruneで対象外entryを変更 / global-onlyを許可 |
+| `CANDIDATE-U-WTLIFE-067` | quarantine後にverifyを失敗させる (content hash、index tree、admin backup、junction absenceの各1軸) | 元pathには戻さずquarantineの実体とadmin backupを保持。verify_failed receiptを残し、admin detach/purgeは0回。証拠修復後、同じentry/digestでverifyから再開できる | verify failureでtrashを消す / detachへ進む / 新digestで同一entryを重複開始 |
+| `CANDIDATE-U-WTLIFE-068` | 各副作用の前後 (plan receipt、quarantine rename、verify、`git worktree prune`/admin detach、receipt append) にfailureを注入し、同じplanを再実行する | `*_started` とterminal receiptを順序どおり記録する。既に完了した段階はreceiptと実状態から認識して二重実行しない。quarantine前の失敗はmutationなし。quarantine後の失敗は実体とadmin backupを保持し、verify未完ならdetach/purgeなし。detach失敗はquarantine保持。完了後receiptが欠けた場合は期待pathと全evidenceが一致するときだけ補完し、曖昧ならfail-close。receipt書込失敗では次段へ進まない | fault後にcopy/deleteで継続 / receipt欠落を成功扱い / 不完全なevidenceでreceipt補完 / 二重detach・purge / 中間実体を破棄 |
+| `CANDIDATE-U-WTLIFE-069` | `verified` receiptの無い対象、admin detach未完、digest不一致、retention未達、配置違反、OneDrive targetをpurgeへ渡す | 全てpurge拒否・実体保持。purge可能なのはverified + admin_detached receiptが同一digestで一致し、§6.3の条件を満たす対象だけ。inventory完了判定は全rowが終端分類され未分類0 | receiptなし/配置外をpurge / §6.3を迂回 / 一部の行が残るのに全件完了扱い |
+| `CANDIDATE-U-WTLIFE-070` | 対象をquarantineした後、preflightがtargetだけを観測した直後に別worktreeがmissingになる競合を注入する。別entryはplacement violation/OneDriveまたは他lease中。global `git worktree prune` のみのadapter、parse不能、他entryのlock情報不明も各1軸 | dry-run/事前inventoryの結果を実行時のscope保証に使わない。target-scoped operationが実際のmutation境界で対象1 entryに限定できなければ `admin_detach_refused` として拒否する。target quarantineとadmin backupを保持し、Git admin entry、配置外実体、OneDrive、他leaseのadmin entryを変更せず、purgeは0。run後inventoryで全non-targetのraw/canonical path、HEAD/branch、lock/prunable factsが一致する | dry-run後の競合を見落としてglobal prune / 対象1件に限定できないのに進む / parse不能を候補なしと扱う / 他lease entryを変更 |
+
+これらの oracle は候補のままとし、Red/Greenの後続実装PRで既存の設計保護gate手順に従い昇格する。#426 の実行は契約pair freeze後の通常の実装PR・運用手順に従う。
