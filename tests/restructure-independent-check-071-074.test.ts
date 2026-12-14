@@ -86,7 +86,7 @@ describe("Issue #2238 independent Check 6 public contract", () => {
         ];
         const report = makeReport(fixture, head, sources);
         const result = check6(t, fixture, head, report, { trustedRepoRoot: { path: repo.dir } });
-        const rootMismatch = result.checks?.["6"]?.reasons.includes(
+        const rootMismatch = result.checks?.["6"]?.reasons?.includes(
           "trusted_root_identity_mismatch",
         );
         if (rootMismatch)
@@ -186,7 +186,7 @@ describe("Issue #2238 independent Check 6 public contract", () => {
         const result = check6(t, fixture, head, report, {
           trustedRepoRoot: { path: repo.dir },
         });
-        const rootMismatch = result.checks?.["6"]?.reasons.includes(
+        const rootMismatch = result.checks?.["6"]?.reasons?.includes(
           "trusted_root_identity_mismatch",
         );
         if (rootMismatch)
