@@ -2302,5 +2302,20 @@
       "UTV4-BR-056"
     ],
     "verified": true
+  },
+  {
+    "decision_id": "V4D-117",
+    "source": {
+      "kind": "issue",
+      "issue": 2471
+    },
+    "date": "2026-12-14",
+    "summary_ja": "v4 受入候補の AC 文面を簡素化と AI 自走の方針へ追従させた改訂 (#2471、束 W0) を記録する。AC-003 は RACI lint へ差し替え、AC-027 (c)・AC-028 (a)・AC-062 (b)(c)・AC-066 (f)〜(i)・AC-080 (d)・AC-087 (c)・AC-091 (b) を撤回、AC-032 (a) に「1.0.0 では適用しない」の印、AC-033 (a)・AC-046 (a) を改訂、AC-040 は (c) 撤回と (d)(e) の除外、AC-049 (a)(c) は規律文へ移管した。次の 3 件は現行の FR 本文と食い違うため提案どおりには適用せず、現状の文面を維持する: AC-038 (a)(c) (設計保護 gate は Issue 本文だけの設計判断を検出しない。FR-004)、AC-111 (e) (FR-095 (e) が要求する)、AC-067 (a) (#2556 で FR-055 が members 表に依らないため印を外した)。AC-010 は改訂せず #421 で通す。",
+    "status": "active",
+    "superseded_by": null,
+    "out_of_scope_reason": "受入候補の文面を要求の簡素化に追従させる改訂の記録であり、L1 要求そのものを足さない。要求の内容の決定は V4D-108 が持つ。",
+    "high_impact": false,
+    "maps_to": [],
+    "verified": true
   }
 ]
