@@ -131,6 +131,26 @@ function isMarkdownSeparatorRow(line: string): boolean {
   return cells !== null && cells.length > 0 && cells.every((cell) => /^:?-{3,}:?$/u.test(cell));
 }
 
+/** code fence の開始行。char と長さで閉じ行を照合する (CommonMark)。 */
+interface FenceMarker {
+  char: string;
+  length: number;
+}
+
+function fenceMarker(line: string): FenceMarker | null {
+  const match = /^\s*(`{3,}|~{3,})(.*)$/u.exec(line);
+  if (!match) return null;
+  // backtick fence の info string には backtick を含められない (含むならインライン code)。
+  if (match[1].startsWith("`") && match[2].includes("`")) return null;
+  return { char: match[1][0], length: match[1].length };
+}
+
+/** 閉じ行は開き行と同じ文字で、同じ長さ以上の fence のみ。後ろに余計な文字は置けない。 */
+function closesFence(line: string, open: FenceMarker): boolean {
+  const match = /^\s*(`{3,}|~{3,})\s*$/u.exec(line);
+  return match !== null && match[1][0] === open.char && match[1].length >= open.length;
+}
+
 function collectDeclarationSitesFromFile(
   fullPath: string,
   relativePath: string,
@@ -139,15 +159,22 @@ function collectDeclarationSitesFromFile(
   const lines = readFileSync(fullPath, "utf8").split(/\r?\n/);
   const sites: RawOracleDeclarationSite[] = [];
   let tableHeaders: string[] | null = null;
-  let inFence = false;
+  let openFence: FenceMarker | null = null;
   for (let index = 0; index < lines.length; index += 1) {
     const line = lines[index];
-    if (options.skipFences && /^\s*(?:```|~~~)/u.test(line)) {
-      inFence = !inFence;
-      tableHeaders = null;
-      continue;
+    if (options.skipFences) {
+      if (openFence !== null) {
+        if (closesFence(line, openFence)) openFence = null;
+        tableHeaders = null;
+        continue;
+      }
+      const opening = fenceMarker(line);
+      if (opening !== null) {
+        openFence = opening;
+        tableHeaders = null;
+        continue;
+      }
     }
-    if (options.skipFences && inFence) continue;
     if (/^#{1,6}\s/u.test(line)) {
       tableHeaders = null;
       continue;

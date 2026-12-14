@@ -137,6 +137,57 @@ describe("oracle layer mirror gate (#1038 AC2)", () => {
     }
   });
 
+  it("CANDIDATE-U-ODUP-006: 4 backtick の block 内の 3 backtick 行で fence 状態がずれない (閉じは同じ文字で同じ長さ以上)", () => {
+    const sitesOf = (l6Md: string): Array<[string, number]> => {
+      const root = fixtureRoot(l6Md, L7_TABLE);
+      try {
+        return collectOracleMirrorSites(root).map((s) => [s.id, s.line]);
+      } finally {
+        removeTestTree(root);
+      }
+    };
+    // 順方向: 3 backtick 行は閉じ行にならず、後続の表は読まれる (mirror 行として検出される)。
+    expect(
+      sitesOf(["````md", "```", "````", "", "| CANDIDATE-U-ODUPX-001 | 期待: 許可 |"].join("\n")),
+    ).toEqual([["CANDIDATE-U-ODUPX-001", 5]]);
+    // 逆方向: block の中の表は読まれない (3 backtick 行で閉じたことにしない)。
+    expect(
+      sitesOf(
+        [
+          "````md",
+          "```",
+          "| CANDIDATE-U-ODUPX-001 | 期待: 許可 |",
+          "```",
+          "````",
+          "",
+          "| CANDIDATE-U-ODUPX-001 | 対象 A |",
+        ].join("\n"),
+      ),
+    ).toEqual([["CANDIDATE-U-ODUPX-001", 7]]);
+    // 文字が違う閉じ行 (~~~ で ``` を閉じる) は閉じない。
+    expect(
+      sitesOf(
+        [
+          "```md",
+          "~~~",
+          "| CANDIDATE-U-ODUPX-001 | 期待: 許可 |",
+          "```",
+          "",
+          "| CANDIDATE-U-ODUPX-001 | 対象 A |",
+        ].join("\n"),
+      ),
+    ).toEqual([["CANDIDATE-U-ODUPX-001", 6]]);
+    // 順方向の判定まで通す: 4 backtick 内の divergent 行を読んだ結果、二重定義として拒否される。
+    const l6Md = ["````md", "```", "````", "", "| CANDIDATE-U-ODUPX-001 | 期待: 許可 |"].join("\n");
+    const root = fixtureRoot(l6Md, L7_TABLE);
+    try {
+      const result = run(collectOracleMirrorSites(root), collectOracleMirrorDeclarations(root));
+      expect(result.ok).toBe(false);
+    } finally {
+      removeTestTree(root);
+    }
+  });
+
   it("CANDIDATE-U-ODUP-007: 対象が同じでも追加セルに期待結果を持つ行は拒否し、空セルは許す", () => {
     expect(run([l6(["対象 A", "期待: 許可"])], [l7("対象 A")]).ok).toBe(false);
     expect(run([l6(["対象 A", ""])], [l7("対象 A")]).ok).toBe(true);
