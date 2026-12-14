@@ -40,9 +40,7 @@ type ValidDeclaration = Readonly<{
 }>;
 type Baseline = Readonly<{ commit: string; rowDigests: ReadonlyMap<string, string> }>;
 
-function validateAcceptanceDeclarations(
-  rows: readonly DeclarationRow[], baseline: Baseline
-): DeclarationValidation;
+validateAcceptanceDeclarations(rows: readonly DeclarationRow[], baseline: Baseline) => DeclarationValidation;
 
 type RunPlanInput = Readonly<{
   currentBase: string;
@@ -59,23 +57,21 @@ type AtPlan = Readonly<{ id: string; disposition: AtDisposition; reasons: readon
 type RunBinding = Readonly<{ currentBase: string; candidateHead: string; priorAcceptedHead: string | null }>;
 type AcceptanceRunPlan = Readonly<{ ats: readonly AtPlan[]; complete: boolean }>;
 
-function deriveAcceptanceRunPlan(input: RunPlanInput, impactGraph: ImpactGraph): AcceptanceRunPlan;
+deriveAcceptanceRunPlan(input: RunPlanInput, impactGraph: ImpactGraph) => AcceptanceRunPlan;
 
 type EnvironmentObservation = Readonly<{ key: string; value: unknown; source: string }>;
 type PreflightResult = Readonly<{ status: "ready" | "blocked"; reasons: readonly string[] }>;
 
-function preflightAcceptanceEnvironment(
-  at: ValidDeclaration, observed: readonly EnvironmentObservation[]
-): PreflightResult;
+preflightAcceptanceEnvironment(at: ValidDeclaration, observed: readonly EnvironmentObservation[]) => PreflightResult;
 ```
 
 ### 事前条件・事後条件・不変条件
 
-| 関数 | 事前条件 | 事後条件と不変条件 | L7 oracle |
-|---|---|---|---|
-| `validateAcceptanceDeclarations` | `rows` はL12 readerの順序を保つ入力、`baseline` は固定基準commitとその行digest。未知値・欠落値も例外でなく入力データとして受ける。 | 全行を独立に検査し、valid / `legacyUnclassified` / `invalid` の互いに排他的な集合を返す。重複ID、必須項目欠落/不正、未知要件・実行種別、不正path/条件はfindingになる。基準digest一致の未移行行は `legacyUnclassified` にIDと欠落項目を付け、valid宣言へ変換しない。入力と基準を変更せず例外を投げない。 | `001–004` |
-| `deriveAcceptanceRunPlan` | current base/head、変更path集合、candidate-head graph、宣言検証結果、prior head/resultを別の識別値として受ける。変更pathまたはgraphのheadが不明/不一致でも拒否理由を作れる。 | 各ATにちょうど1 dispositionと理由を返す。carryは完全有効な宣言、空の関連差分、candidate-headで再計算した全依存fingerprint一致、exact prior headに束縛されたPASS、同一宣言digestと入力/環境識別一致の全条件を満たす場合だけ。`currentBase` を prior head として使わず、unknown/missing/weak/mismatchはcarryしない。executorを呼ばず、AT間で結果を流用せず、未分類ATを個別denyしつつ独立ATの判定を続ける。 | `005–008`, `012` |
-| `preflightAcceptanceEnvironment` | `at` は検証済み宣言。`observed` は既存read-only observerの結果だけで、観測不能は省略または `unknown` として渡す。 | 全ての宣言前提が観測済みかつ適合するときだけ `ready`。欠落・unknown・false・版不適合は該当キーの理由を付けて `blocked`。executor呼出し、install/auth/permission/host設定変更を行わず、宣言外runtimeへfallbackしない。 | `009–011` |
+| Function | Signature | pre | post | invariant | oracle |
+|---|---|---|---|---|---|
+| `validateAcceptanceDeclarations` | `(rows: readonly DeclarationRow[], baseline: Baseline) => DeclarationValidation` | rowsはL12 reader順。baselineは固定基準commitと行digest。未知値・欠落値も入力として受ける。 | 全行を独立に検査し、valid / `legacyUnclassified` / `invalid` の互いに排他的な集合を返す。重複ID、必須項目欠落/不正、未知要件・実行種別、不正path/条件はfindingになる。基準digest一致の未移行行は`legacyUnclassified`にIDと欠落項目を付け、valid宣言へ変換しない。 | 入力と基準を変更せず、例外を投げない。 | `U-ATCARRY-001–004` |
+| `deriveAcceptanceRunPlan` | `(input: RunPlanInput, impactGraph: ImpactGraph) => AcceptanceRunPlan` | current base/head、変更path集合、candidate-head graph、宣言検証結果、prior head/resultを別識別値として受ける。変更pathまたはgraph headが不明/不一致でも拒否理由を作れる。 | 各ATにちょうど1 dispositionと理由を返す。carryは完全有効な宣言、空の関連差分、candidate-headで再計算した全依存fingerprint一致、exact prior headに束縛されたPASS、同一宣言digestと入力/環境識別一致の全条件を満たす場合だけ。`currentBase`をprior headとして使わず、unknown/missing/weak/mismatchはcarryしない。executorを呼ばず、AT間で結果を流用せず、未分類ATを個別denyしつつ独立ATの判定を続ける。 | 出力は入力に対して決定的。変更を行わずexecutorを呼ばない。 | `U-ATCARRY-005–008`, `U-ATCARRY-012` |
+| `preflightAcceptanceEnvironment` | `(at: ValidDeclaration, observed: readonly EnvironmentObservation[]) => PreflightResult` | atは検証済み宣言。observedは既存read-only observerの結果だけで、観測不能は省略または`unknown`。 | 全ての宣言前提が観測済みかつ適合するときだけ`ready`。欠落・unknown・false・版不適合は該当キーの理由を付けて`blocked`。 | executor呼出し、install/auth/permission/host設定変更なし。宣言外runtimeへfallbackしない。入力を変更しない。 | `U-ATCARRY-009–011` |
 
 L7候補oracleはこの対応表の各条件を実行可能な入力・期待出力へ落とす正本である。上記の型名は契約を明確にするための型付き擬似署名であり、後続実装の既存ドメイン型を置き換える要求ではない。
 
