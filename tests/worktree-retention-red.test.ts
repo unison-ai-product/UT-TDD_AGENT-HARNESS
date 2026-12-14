@@ -25,7 +25,7 @@ type ReapFacts = {
   now: string;
   lease:
     | { state: "absent" }
-    | { state: "valid"; pidAlive: boolean; startTimeMatches: boolean; updatedAt: string }
+    | { state: "valid"; pidAlive: boolean; startTimeMatches?: boolean; updatedAt: string }
     | { state: "invalid" | "unreadable" };
   worktreeFiles: Array<{ path: string; mtime: string | "unreadable" }>;
 };
@@ -309,7 +309,7 @@ function facts(overrides: Partial<ReapFacts> = {}): ReapFacts {
 }
 
 describe("issue #384 first Red: worktree reap safety preconditions", () => {
-  it.fails("U-WTLIFE-004: recent/exact-boundary mtimes block; old or excluded-only mtimes allow", async () => {
+  it("U-WTLIFE-004: recent/exact-boundary mtimes block; old or excluded-only mtimes allow", async () => {
     const evaluateReap = await evaluator();
     expect(typeof evaluateReap).toBe("function");
     if (evaluateReap === undefined) return;
@@ -331,7 +331,7 @@ describe("issue #384 first Red: worktree reap safety preconditions", () => {
       "stale",
       { now },
     );
-    expect(older).toMatchObject({ allow: true });
+    expect(older).toEqual({ allow: true, mergedClean: false });
 
     const recent = evaluateReap(
       facts({
@@ -358,10 +358,10 @@ describe("issue #384 first Red: worktree reap safety preconditions", () => {
       "stale",
       { now },
     );
-    expect(excludedOnly).toMatchObject({ allow: true });
+    expect(excludedOnly).toEqual({ allow: true, mergedClean: false });
   });
 
-  it.fails("U-WTLIFE-013: a live matching lease denies reap regardless of old mtime", async () => {
+  it("U-WTLIFE-013: a live matching lease denies reap regardless of old mtime", async () => {
     const evaluateReap = await evaluator();
     expect(typeof evaluateReap).toBe("function");
     if (evaluateReap === undefined) return;
@@ -382,7 +382,7 @@ describe("issue #384 first Red: worktree reap safety preconditions", () => {
     expect(result).toEqual({ allow: false, reason: "lease_alive" });
   });
 
-  it.fails("U-WTLIFE-013: absent lease is not proof of inactivity when mtime is recent", async () => {
+  it("U-WTLIFE-013: absent lease is not proof of inactivity when mtime is recent", async () => {
     const evaluateReap = await evaluator();
     expect(typeof evaluateReap).toBe("function");
     if (evaluateReap === undefined) return;
@@ -397,7 +397,7 @@ describe("issue #384 first Red: worktree reap safety preconditions", () => {
     expect(result).toEqual({ allow: false, reason: "active_recently" });
   });
 
-  it.fails("U-WTLIFE-013: lease cases (b)-(i) preserve each deny/allow branch", async () => {
+  it("U-WTLIFE-013: lease cases (b)-(i) preserve each deny/allow branch", async () => {
     const evaluateReap = await evaluator();
     expect(typeof evaluateReap).toBe("function");
     if (evaluateReap === undefined) return;
@@ -439,6 +439,41 @@ describe("issue #384 first Red: worktree reap safety preconditions", () => {
         { allow: false, reason: "lease_active" },
       ],
       [
+        "lease updated exactly six hours ago remains active",
+        facts({
+          lease: {
+            state: "valid",
+            pidAlive: false,
+            startTimeMatches: false,
+            updatedAt: "2026-12-11T06:00:00.000Z",
+          },
+        }),
+        { allow: false, reason: "lease_active" },
+      ],
+      [
+        "lease updated six hours and one second ago is inactive",
+        facts({
+          lease: {
+            state: "valid",
+            pidAlive: false,
+            startTimeMatches: false,
+            updatedAt: "2026-12-11T05:59:59.000Z",
+          },
+        }),
+        { allow: true, mergedClean: false },
+      ],
+      [
+        "live pid with unknown start time remains protected",
+        facts({
+          lease: {
+            state: "valid",
+            pidAlive: true,
+            updatedAt: "2026-12-10T00:00:00.000Z",
+          },
+        }),
+        { allow: false, reason: "lease_alive" },
+      ],
+      [
         "(e) malformed JSON lease",
         facts({ lease: { state: "invalid" } }),
         { allow: false, reason: "activity_unknown" },
@@ -460,13 +495,40 @@ describe("issue #384 first Red: worktree reap safety preconditions", () => {
         facts({ callerCwd: "C:/dev/worker-384/nested" }),
         { allow: false, reason: "current_cwd" },
       ],
+      [
+        "caller cwd with an unnormalized path fails closed",
+        facts({ callerCwd: "C:/dev/worker-384/./nested" }),
+        { allow: false, reason: "activity_unknown" },
+      ],
+      [
+        "empty caller cwd fails closed",
+        facts({ callerCwd: "" }),
+        { allow: false, reason: "activity_unknown" },
+      ],
+      [
+        "caller cwd comparison is case-insensitive on Windows",
+        facts({ callerCwd: "c:/DEV/WORKTREE-384/nested" }),
+        { allow: false, reason: "current_cwd" },
+      ],
+      [
+        "caller cwd whose name only shares the target prefix is outside",
+        facts({ callerCwd: "C:/dev/worker-384-other/nested" }),
+        { allow: true, mergedClean: false },
+      ],
     ];
     for (const [branch, input, expected] of cases) {
       expect(evaluateReap(input, undefined, "stale", { now }), branch).toMatchObject(expected);
     }
+    expect(
+      evaluateReap(facts({ now: "2026-12-11T11:59:59.000Z" }), undefined, "stale", { now }),
+    ).toEqual({ allow: false, reason: "activity_unknown" });
+    expect(evaluateReap(facts(), undefined, "stale", { now: "not-a-time" })).toEqual({
+      allow: false,
+      reason: "activity_unknown",
+    });
   });
 
-  it.fails("U-WTLIFE-014: primary, unregistered, and external roots are typed denials", async () => {
+  it("U-WTLIFE-014: primary, unregistered, and external roots are typed denials", async () => {
     const evaluateReap = await evaluator();
     expect(typeof evaluateReap).toBe("function");
     if (evaluateReap === undefined) return;
@@ -474,13 +536,18 @@ describe("issue #384 first Red: worktree reap safety preconditions", () => {
       [facts({ primary: true }), "protected_target"],
       [facts({ registered: false }), "protected_target"],
       [facts({ targetPath: "D:/outside/worker-384" }), "protected_target"],
+      [facts({ targetPath: "C:/dev/ut-review-worker-384" }), "protected_target"],
+      [facts({ canonicalRoot: "D:/other", targetPath: "D:/other/worker-384" }), "protected_target"],
+      [facts({ targetPath: "C:/dev/nested/worker-384" }), "protected_target"],
+      [facts({ targetPath: "C:/dev/./worker-384" }), "protected_target"],
+      [facts({ targetPath: "\\dev\\worker-384" }), "protected_target"],
     ];
     for (const [input, reason] of cases) {
       expect(evaluateReap(input, undefined, "stale", { now })).toEqual({ allow: false, reason });
     }
   });
 
-  it.fails("U-WTLIFE-045: unreadable file mtime denies as activity_unknown", async () => {
+  it("U-WTLIFE-045: unreadable file mtime denies as activity_unknown", async () => {
     const evaluateReap = await evaluator();
     expect(typeof evaluateReap).toBe("function");
     if (evaluateReap === undefined) return;
