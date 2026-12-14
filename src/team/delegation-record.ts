@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { authorModelDenial } from "./author-model.ts";
 
@@ -14,6 +14,8 @@ export const DELEGATION_RECORD_REASONS = {
   invalid: "review_author_model_record_invalid",
   ambiguous: "review_author_model_record_ambiguous",
   mismatch: "review_author_model_record_mismatch",
+  reserveFailed: "delegation_record_reserve_failed",
+  commitFailed: "delegation_record_commit_failed",
 } as const;
 
 type Family = "codex" | "claude";
@@ -46,49 +48,84 @@ export interface DelegationRecord {
   readonly exitCode: number | null;
 }
 
-export interface DelegationRecordInput {
-  readonly repoRoot: string;
-  readonly provider: Family;
-  readonly role: string;
-  readonly model: string | null;
-  readonly reviewLane: boolean;
-  readonly headAtStart: string | null;
-  readonly headAtEnd: string | null;
-  readonly startedAt: string;
-  readonly completedAt: string;
-  readonly exitCode: number | null;
+/** 記録本文 (schemaVersion と recordId を除く)。 */
+export type DelegationRecordBody = Omit<DelegationRecord, "schemaVersion" | "recordId">;
+
+export interface DelegationRecordReservation {
+  readonly recordId: string;
+  readonly directory: string;
 }
+
+export type DelegationRecordStep = { readonly ok: true } | { readonly ok: false; readonly reason: string };
 
 export function delegationRecordDir(repoRoot: string): string {
   return join(repoRoot, ".ut-tdd", "delegation", "records");
 }
 
-/** 委譲 1 回分の record を新規作成する。既存の file は上書きしない (wx)。 */
-export function writeDelegationRecord(input: DelegationRecordInput): DelegationRecord {
+/**
+ * 子プロセスを起動する前の確保 (reserve)。records dir を作り `<recordId>.reserved` を排他で作る。
+ * `.reserved` は導出の読み取り対象ではない。失敗したら起動してはならない。
+ */
+export function reserveDelegationRecord(input: {
+  readonly repoRoot: string;
+  readonly provider: Family;
+  readonly startedAt: string;
+}): { readonly ok: true; readonly reservation: DelegationRecordReservation } | { readonly ok: false; readonly reason: string } {
   const stamp = input.startedAt.replace(/[^0-9]/g, "");
+  const recordId = `${input.provider}-${stamp}-${randomBytes(4).toString("hex")}`;
+  const directory = delegationRecordDir(input.repoRoot);
+  try {
+    mkdirSync(directory, { recursive: true });
+    writeFileSync(join(directory, `${recordId}.reserved`), "", { flag: "wx" });
+  } catch {
+    return { ok: false, reason: DELEGATION_RECORD_REASONS.reserveFailed };
+  }
+  return { ok: true, reservation: { recordId, directory } };
+}
+
+/**
+ * 子プロセスの終了後の確定 (commit)。`<recordId>.json` を排他で作り、成功したら `.reserved` を消す。
+ * 失敗したら作りかけの `.json` を消し、`.reserved` は証跡として残す (導出は record missing で止まる)。
+ */
+export function commitDelegationRecord(
+  reservation: DelegationRecordReservation,
+  body: DelegationRecordBody,
+): DelegationRecordStep {
+  const jsonPath = join(reservation.directory, `${reservation.recordId}.json`);
   const record: DelegationRecord = {
     schemaVersion: DELEGATION_RECORD_SCHEMA,
-    recordId: `${input.provider}-${stamp}-${randomBytes(4).toString("hex")}`,
-    provider: input.provider,
-    role: input.role,
-    model: input.model,
-    reviewLane: input.reviewLane,
-    headAtStart: input.headAtStart,
-    headAtEnd: input.headAtEnd,
-    startedAt: input.startedAt,
-    completedAt: input.completedAt,
-    exitCode: input.exitCode,
+    recordId: reservation.recordId,
+    ...body,
   };
-  const directory = delegationRecordDir(input.repoRoot);
-  mkdirSync(directory, { recursive: true });
-  writeFileSync(
-    join(directory, `${record.recordId}.json`),
-    `${JSON.stringify(record, null, 2)}\n`,
-    {
-      flag: "wx",
-    },
-  );
-  return record;
+  try {
+    writeFileSync(jsonPath, `${JSON.stringify(record, null, 2)}\n`, { flag: "wx" });
+  } catch (error) {
+    // EEXIST は他者の file の可能性があるので消さない。それ以外の失敗は部分書き込みを消す。
+    if ((error as NodeJS.ErrnoException).code !== "EEXIST") {
+      try {
+        unlinkSync(jsonPath);
+      } catch {
+        // 部分書き込みが無ければ消すものは無い。
+      }
+    }
+    return { ok: false, reason: DELEGATION_RECORD_REASONS.commitFailed };
+  }
+  try {
+    unlinkSync(join(reservation.directory, `${reservation.recordId}.reserved`));
+  } catch {
+    // record は確定済み。消せなかった .reserved は導出の対象外なので無害。
+  }
+  return { ok: true };
+}
+
+/** reserve と commit を続けて行う (テスト fixture 向け)。失敗は例外にする。 */
+export function writeDelegationRecord(input: DelegationRecordBody & { readonly repoRoot: string; readonly provider: Family }): DelegationRecord {
+  const reserved = reserveDelegationRecord(input);
+  if (!reserved.ok) throw new Error(reserved.reason);
+  const { repoRoot: _repoRoot, ...body } = input;
+  const step = commitDelegationRecord(reserved.reservation, body);
+  if (!step.ok) throw new Error(step.reason);
+  return { schemaVersion: DELEGATION_RECORD_SCHEMA, recordId: reserved.reservation.recordId, ...body };
 }
 
 const HEX40 = /^[0-9a-f]{40}$/;

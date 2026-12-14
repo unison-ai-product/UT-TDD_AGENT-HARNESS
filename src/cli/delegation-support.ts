@@ -2,7 +2,11 @@ import { isAbsolute, relative, resolve, sep } from "node:path";
 import { resolveRepositoryRoot } from "../feedback/repository-root.ts";
 import { loadUntrackedAddedFiles, loadWorkingTreeStatus } from "../lint/change-impact.ts";
 import type { AdapterProvider } from "../runtime/adapter.ts";
-import { writeDelegationRecord } from "../team/delegation-record.ts";
+import {
+  type DelegationRecordStep,
+  commitDelegationRecord,
+  reserveDelegationRecord,
+} from "../team/delegation-record.ts";
 
 export function adapterExecutionEnv(
   provider: AdapterProvider,
@@ -87,29 +91,39 @@ export function claudeReviewVerdictEditRule(
   return `Edit(${normalized})`;
 }
 
-/** runtime 委譲の終了時に audit record を書く closure。role は review guard の判定にも使う (#2522)。 */
+/**
+ * runtime 委譲の audit record (#2522)。`reservation` は起動前の確保の結果で、失敗したら起動しない。
+ * `finish` は終了時の確定。role は review guard の判定にも使う。
+ */
 export interface RuntimeRecord {
   readonly role: string;
-  readonly finish: (exitCode: number | null) => void;
+  readonly reservation: DelegationRecordStep;
+  readonly finish: (exitCode: number | null) => DelegationRecordStep;
+}
+
+export interface BeginRuntimeRecordInput {
+  readonly provider: AdapterProvider;
+  readonly role: string;
+  readonly routing: { readonly model?: string; readonly review_lane?: unknown };
+  readonly gitHead: () => string | null;
 }
 
 /**
- * runtime 委譲 (`ut-tdd claude|codex`) の開始時点 (HEAD と時刻) を取り、終了時に record を書く。
+ * runtime 委譲 (`ut-tdd claude|codex`) の開始時点 (HEAD と時刻) を取り、起動前に record を確保する。
  * HEAD を読めなければ head は null で残り、導出で拒否される (委譲そのものは止めない)。
  */
-export function beginRuntimeRecord(
-  provider: AdapterProvider,
-  role: string,
-  routing: { readonly model?: string; readonly review_lane?: unknown },
-  gitHead: () => string | null,
-): RuntimeRecord {
+export function beginRuntimeRecord(input: BeginRuntimeRecordInput): RuntimeRecord {
+  const { provider, role, routing, gitHead } = input;
   const headAtStart = gitHead();
   const startedAt = new Date().toISOString();
+  const repoRoot = resolveRepositoryRoot(process.cwd());
+  const reserved = reserveDelegationRecord({ repoRoot, provider, startedAt });
   return {
     role,
-    finish: (exitCode) =>
-      writeDelegationRecord({
-        repoRoot: resolveRepositoryRoot(process.cwd()),
+    reservation: reserved.ok ? { ok: true } : { ok: false, reason: reserved.reason },
+    finish: (exitCode) => {
+      if (!reserved.ok) return { ok: false, reason: reserved.reason };
+      return commitDelegationRecord(reserved.reservation, {
         provider,
         role,
         model: routing.model ?? null,
@@ -119,6 +133,7 @@ export function beginRuntimeRecord(
         startedAt,
         completedAt: new Date().toISOString(),
         exitCode,
-      }),
+      });
+    },
   };
 }
