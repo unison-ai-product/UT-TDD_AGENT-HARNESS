@@ -2896,3 +2896,4 @@ oracle の詳細 (入力・期待・殺す mutation) と既存 oracle の改訂�
 上表の ID は backtick 無し表記である。候補台帳への再掲ではなく専用文書への参照であり、U-VMSRC-009 の一意性検査の対象外とする。
 正規 `U-AGBOUND-*` へ全36件を昇格した。`design-protection-diff-gate.md` §10.3 の三段階 (登録 + Red、src/ を含まない昇格、実装 PR) に従い、Red PR #1066 の後に正式宣言とテスト引用を同期した。実装と `it.fails` の解除は後続の別 PR で行う。
 
+\n
