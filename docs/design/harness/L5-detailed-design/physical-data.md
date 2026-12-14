@@ -915,17 +915,17 @@ attemptを加算し、retry可能な`pending`を維持する。
 
 #### AC-012 における rebuild 境界 (draft)
 
-AC-012 の「rebuild 前後で index contents が一致し、未分類の DB-only state が 0」を、同一 authoring snapshot から作る
-local deterministic projection の契約とする。以下の扱いは data loss を伴う truncate 対象への暗黙追加を許可しない。
+AC-012 の「再構築前後で索引内容が一致し、未分類の DB 単独状態が 0」を、同一の作成元スナップショットから生成する
+決定的なローカル投影の契約とする。以下の扱いは、データ損失を伴う切り詰め対象へ暗黙に追加することを認めない。
 
-| table | authoritative input / AC-012 disposition |
+| 表 | 正本入力 / AC-012 での扱い |
 |---|---|
 | `refactor_candidates` | 候補検出 fields は source scan から再計算し、triage state は上の tracked decision receipt から再投影する。Receipt が無い legacy decision は migration validation を通るまで保全し、rebuild を fail-close する。 |
 | `github_object_bindings` / `github_project_item_projection` | GitHub の remote observation を外部 binding / observation facts に限る authoritative reconciliation input とする (semantic PLAN / design source ではない)。Repository-only rebuild は remote authority を模擬せず、現行観測 projection を保持する。明示 remote reconcile は取得 snapshot で投影を置換する。AC-012 比較は固定 remote fixture または同一 remote snapshot を入力とし、API 不在時は「reconciled」と報告しない。 |
 | `github_projection_outbox` | Dispatch intent / retry state は durable operational state とする。rebuild clear 対象外で維持し、AC-012 の index comparison に混ぜず独立 conservation check で完全な行内容を照合する。DB の外に再生成 source があるとは主張しない。 |
 | `review_evidence_registry` | Retirement candidate。AC-012 では現状の行を削除しない。別 disposition PR が canonical review-evidence source と retention/count evidence を確定し、表の writer / reader / schema の退役を行うまでは rebuild clear 対象に加えない。 |
 
-`review_evidence_registry` writer audit (source search, base `7206d0d455cd3e0d51fb9646343c6ba2d803baec`):
+`review_evidence_registry` の書き込み元監査 (ソース検索、基準 commit `7206d0d455cd3e0d51fb9646343c6ba2d803baec`):
 `rg -n "review_evidence_registry" src --glob '*.ts'` は `src/schema/harness-db-tables-evaluation.ts:52`,
 `src/schema/harness-db-indexes.ts:169`, `src/state-db/sqlite-projection-rebuild.ts:9` のみを返し、runtime INSERT / UPDATE /
 DELETE writer または projector を返さない。`tests/guardrail-invariant-advisory.test.ts:98-106` は test 内の DB fixture に

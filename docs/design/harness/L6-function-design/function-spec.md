@@ -689,16 +689,14 @@ parent PLAN = PLAN-L7-48 / PLAN-L7-52。L7-48 監査で唯一の機能リスク 
 
 invariant: option C は authz outcome を一切変えない (advisory のみ)。実ブロックする **hard-gate (option A)** は authorization/human-signoff の仕様確定に該当し PO 留保 (CLAUDE.md Guard Rule)。advisory は warn-first phased rollout の Phase 0 (descent-obligation §7 と同型)。S7 後の `IT-GUARDRAIL-ADVISORY-01` は、再構築時の advisory 0 件と旧表・行の保持を確認する。共有の `inspectGuardrailInvariants` は単体 oracle で検証する。`same-model-self-review` の空文字非該当は blank evidence の false-positive を防ぐための必須不変条件。
 
-#### AC-012 current source check: `review_evidence_registry` (draft)
+#### AC-012 現行ソースの確認: `review_evidence_registry` (draft)
 
-The preceding `projectGuardrailInvariantAdvisories` entry describes a historical contract, not a runtime implementation confirmed at the
-AC-012 draft base `7206d0d455cd3e0d51fb9646343c6ba2d803baec`. The read-only source search
-`rg -n "review_evidence_registry" src --glob '*.ts'` found only the table definition, index, and rebuild-persistence exemption
+前述の `projectGuardrailInvariantAdvisories` の記述は過去の契約であり、AC-012 の draft 基準 commit
+`7206d0d455cd3e0d51fb9646343c6ba2d803baec` で確認できた実行時の実装ではない。読み取り専用のソース検索
+`rg -n "review_evidence_registry" src --glob '*.ts'` では、表定義、索引、再構築時の保持除外だけが見つかった
 (`src/schema/harness-db-tables-evaluation.ts:52`, `src/schema/harness-db-indexes.ts:169`,
-`src/state-db/sqlite-projection-rebuild.ts:9`); no source writer or projector was found. The matching test references
-(`tests/guardrail-invariant-advisory.test.ts:98-106`) create an in-memory fixture row. Therefore this draft marks the table as a retirement
-candidate, not as a table to delete in the AC-012 PR. A separate disposition must verify canonical review-evidence ownership and existing-row
-retention/count before removing the schema, readers, writers, or data.
+`src/state-db/sqlite-projection-rebuild.ts:9`)。実行時の書き込み元や投影処理は見つからなかった。対応するテスト参照
+(`tests/guardrail-invariant-advisory.test.ts:98-106`) は、メモリ内の fixture 行を作成する。このため本 draft では、AC-012 の PR で削除する表ではなく、退役候補として扱う。別途 disposition を定める際は、スキーマ、読み取り元、書き込み元、データを削除する前に、正規の review-evidence 所有元と既存行の保全数を確認する。
 
 ## 2026-10-21 lint gate 契約 back-fill (#1169 A5-C04 / C05 / C06)
 
