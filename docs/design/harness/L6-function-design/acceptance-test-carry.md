@@ -20,8 +20,7 @@ issue: 2470
 
 既存の正本は `docs/test-design/harness/L12-acceptance-test-design.md` で、契約基準tree `67aa70cb9904b452accc7f3d6f52cbd309844b73` に過去のAT宣言117件を含む。ただし全件に FR-065 の依存範囲、実行種別、環境、入力、必須条件がそろっているわけではない。このcommitのAT IDと各行digestから既存行を機械的に区別し、手書き allowlist は作らない。宣言欠落と、契約導入前の不完全な宣言を別状態にする。
 
-- 新規または意味の変わったATに必須フィールドが無い、または不正なら、宣言として拒否する。
-- 基準treeにあり、正本の行が変更されていない不完全なATは `legacy_unclassified` として報告する。合格・流用可能には数えず、黙って除外もしない。AT IDと欠落フィールドを示す。
+- 必須フィールドが無い、または不正なATはすべてAT単位でdenyする。新規または意味の変わった行は `invalid`、契約導入前からあり変更されていない行は `legacy_unclassified` とする。どちらも受入済ATとして実行したり流用したりしない。AT IDと欠落/不正項目を示す。
 - 移行レポートは、宣言済み・不正・未分類の旧AT・今回必須・流用候補・実行不可の件数とAT IDを出す。117件すべてを1つのPRで手入力修正することも、無関係の作業を停止することも求めない。対象範囲に未分類ATが残るrelease受入は `incomplete` とし、`complete` にしない。
 
 既存L12表をAT IDの正本として維持する。catalog生成器や編集可能な生成物はここでは定めない。AC-078(b) の将来判断は、この宣言と検証契約を保つ。
@@ -46,7 +45,7 @@ issue: 2470
 
 ## 3. release時の分類
 
-`deriveAcceptanceRunPlan` は宣言行、正確なbase/head識別、既存のchange-range resolverが得た変更path集合、head treeに対する既存 `buildImpactGraph` の結果、前回の受入証跡を受け取る。各ATについて `required`、`carry_eligible`、`legacy_unclassified`、`invalid`、`blocked` のいずれかを決定的に返し、理由と束縛した入力を含める。AT自体は起動しない。
+`deriveAcceptanceRunPlan` は宣言行、今回比較する `current_base` と `candidate_head`、既存change-range resolverが得た `current_base..candidate_head` の変更path集合、`candidate_head` treeに対する既存 `buildImpactGraph` の結果、別入力として前回releaseのexact `prior_accepted_head` と受入証跡を受け取る。`prior_accepted_head` は今回の `current_base` と同じcommitである必要はない。各ATについて `required`、`carry_eligible`、`legacy_unclassified`、`invalid`、`blocked` のいずれかを決定的に返し、理由と束縛した入力を含める。`legacy_unclassified` と `invalid` はそのAT単位のdenyであり、受入ATとして実行しない。AT自体は起動しない。
 
 `src/github/ci-impact-graph.ts` を唯一の依存グラフ実装として再利用する。契約はそのAT識別子/read edgeと既存のchange-range結果を消費し、別のグラフ走査器を作らない。現行グラフは保守的に、各L12 ATへ宣言文書と追跡済み `src/` 全pathのedgeを付けている。既存グラフが宣言済みAT依存へ対応するまでは、この広いedgeを安全側の上限として維持する。source変更で多くのATが `required` になることはあるが、誤った流用を発生させない。宣言 `dependency_paths` は明示edgeを追加し、既存impact edgeを削除しない。
 
@@ -55,11 +54,11 @@ issue: 2470
 release条件が適用され、宣言依存または既存graph edgeが変更集合と交わる場合、宣言digestが変わった場合、変更範囲を特定できない場合、graphが古い/読めない場合、依存完全性が `unknown` の場合、そのATを `required` にする。依存範囲不明とAT宣言欠落は別理由で報告する。次をすべて満たす場合だけ `carry_eligible` にする。
 
 1. ATの宣言が完全かつ有効で、当該releaseに適用される。
-2. 正確なbase/head treeと変更path集合が既知で、宣言pathにも既存graph edgeにも変更が当たらない。
-3. 前回結果が `PASS` (`PASS-WEAK` は不可) で、同じAT ID、宣言digest、依存fingerprint、前回exact headに束縛されている。
-4. その結果が束縛する必須入力または環境識別に変更がない。
+2. 今回の正確な `current_base` / `candidate_head` treeと差分が既知で、宣言pathにも `candidate_head` の既存graph edgeにも今回の変更が当たらない。
+3. 前回結果が前回releaseのexact `prior_accepted_head` に束縛された `PASS` (`PASS-WEAK` は不可) であり、同じAT IDと宣言digestを持つ。
+4. 前回結果の依存fingerprintが、宣言された全依存pathについて `candidate_head` から再計算したfingerprintと一致し、証跡が束縛する必須入力/環境識別も一致する。
 
-証跡が欠落・古い・weak・不一致・未束縛なら `required` とし、流用可能にしない。判定出力には正確なAT IDと理由を保持し、未移行ATが件数の陰に隠れないようにする。
+前回releaseのexact headが確認できない、証跡が欠落・weak・未束縛、またはfingerprintが不一致なら `required` とし、流用可能にしない。変更差分の比較基点 `current_base` を前回の実行headとして読み替えない。判定出力には今回の `current_base` / `candidate_head` と前回の `prior_accepted_head` を別々に保持し、正確なAT IDと理由を示す。未移行ATが件数の陰に隠れないようにする。
 
 ## 4. 環境の事前検査
 
