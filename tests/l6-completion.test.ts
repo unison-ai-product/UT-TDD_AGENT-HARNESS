@@ -511,7 +511,7 @@ describe("L6 completion readiness", () => {
     });
   });
 
-  it.fails("U-L6COMP-011: reports distinct unconfirmed selected L7 pair filenames", () => {
+  it("U-L6COMP-011: reports distinct unconfirmed selected L7 pair filenames", () => {
     withFixtureRoot((root) => {
       writeL6CompletionFixture(root, {
         docs: [
@@ -557,10 +557,11 @@ describe("L6 completion readiness", () => {
 
       expect(result.ready).toBe(false);
       expect(result.l7Status).toBe("draft");
-      expect(messages.filter((message) => message.includes("selected L7 pair docs not confirmed")))
-        .toEqual([
-          "l6-completion — selected L7 pair docs not confirmed: L7-no-status.md, L7-shared-draft.md",
-        ]);
+      expect(
+        messages.filter((message) => message.includes("selected L7 pair docs not confirmed")),
+      ).toEqual([
+        "l6-completion — selected L7 pair docs not confirmed: L7-no-status.md, L7-shared-draft.md",
+      ]);
     });
   });
 
