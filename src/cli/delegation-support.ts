@@ -3,7 +3,9 @@ import { resolveRepositoryRoot } from "../feedback/repository-root.ts";
 import { loadUntrackedAddedFiles, loadWorkingTreeStatus } from "../lint/change-impact.ts";
 import type { AdapterProvider } from "../runtime/adapter.ts";
 import {
+  DELEGATION_RECORD_REASONS,
   type DelegationRecordStep,
+  abandonDelegationRecord,
   commitDelegationRecord,
   reserveDelegationRecord,
 } from "../team/delegation-record.ts";
@@ -98,7 +100,7 @@ export function claudeReviewVerdictEditRule(
 export interface RuntimeRecord {
   readonly role: string;
   readonly reservation: DelegationRecordStep;
-  readonly finish: (exitCode: number | null) => DelegationRecordStep;
+  readonly finish: (exitCode: number | null, started: boolean) => DelegationRecordStep;
 }
 
 export interface BeginRuntimeRecordInput {
@@ -117,17 +119,29 @@ export function beginRuntimeRecord(input: BeginRuntimeRecordInput): RuntimeRecor
   const headAtStart = gitHead();
   const startedAt = new Date().toISOString();
   const repoRoot = resolveRepositoryRoot(process.cwd());
-  const reserved = reserveDelegationRecord({ repoRoot, provider, startedAt });
+  const reviewLane = Boolean(routing.review_lane);
+  const reserved = reserveDelegationRecord({
+    repoRoot,
+    provider,
+    reviewLane,
+    headAtStart,
+    startedAt,
+  });
   return {
     role,
     reservation: reserved.ok ? { ok: true } : { ok: false, reason: reserved.reason },
-    finish: (exitCode) => {
+    finish: (exitCode, started) => {
       if (!reserved.ok) return { ok: false, reason: reserved.reason };
+      if (!started) {
+        // 起動に至らなかった予約は解決して残す (導出は止まらない)。解決できなければ予約は未解決のまま。
+        const abandoned = abandonDelegationRecord(reserved.reservation);
+        return abandoned.ok ? { ok: false, reason: DELEGATION_RECORD_REASONS.notStarted } : abandoned;
+      }
       return commitDelegationRecord(reserved.reservation, {
         provider,
         role,
         model: routing.model ?? null,
-        reviewLane: Boolean(routing.review_lane),
+        reviewLane,
         headAtStart,
         headAtEnd: gitHead(),
         startedAt,

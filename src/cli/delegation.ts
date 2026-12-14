@@ -79,6 +79,7 @@ export interface AdapterSpawnResult {
   status: number | null;
   signal: NodeJS.Signals | null;
   error?: Error;
+  pid?: number;
 }
 
 export interface AdapterExecutionInput {
@@ -222,7 +223,7 @@ export function executeAdapterPlanForCli(
     });
     for (const message of reviewGuardMessages(assessment)) process.stderr.write(`${message}\n`);
   }
-  const commit = input.runtime?.finish(child.status);
+  const commit = input.runtime?.finish(child.status, child.error === undefined || Boolean(child.pid));
   dispatch(
     {
       hook_event_name: "PostToolUse",
