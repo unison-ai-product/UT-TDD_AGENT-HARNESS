@@ -1,7 +1,7 @@
 ---
 layer: L6
 artifact_type: design_doc
-status: draft
+status: confirmed
 sub_doc: function-spec
 artifact_role: topic_author_model_delegation_record
 pair_artifact: docs/test-design/harness/L7-author-model-delegation-record-test-design.md
