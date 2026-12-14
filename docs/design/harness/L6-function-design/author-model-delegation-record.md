@@ -43,7 +43,7 @@ owner: PM
 - 置き場: `.ut-tdd/delegation/records/<recordId>.json`。`recordId` は `<provider>-<startedAt の compact 形>-<nonce>` とする。既存の file は上書きしない。
 - schema: `ut-tdd.delegation-record/v1`。exact keys は `{ schemaVersion, recordId, provider, role, model, reviewLane, headAtStart, headAtEnd, startedAt, completedAt, exitCode }`。余分な key・欠落 key は読み取りで拒否する。
 - `model` は routing が解決した model (`routing.model`) の文字列。解決できないときは `null` を書く (推測で埋めない)。
-- `reviewLane` は routing の `review_lane` の真偽値。`headAtStart` / `headAtEnd` は `git rev-parse HEAD` の結果 (40 hex) で、取れないときは record を書かず、実行を `delegation_record_unavailable` で止める (実行前の検査でのみ行う)。
+- `reviewLane` は routing の `review_lane` の真偽値。`headAtStart` / `headAtEnd` は `git rev-parse HEAD` の結果 (40 hex) で、取れないときは `null` を書く。`null` の head は導出で一致しないので、記録が無いのと同じく止まる (委譲そのものは止めない。HEAD を読めない環境で既存の委譲を壊さないため)。
 
 ### 3.2 author model の導出 (derive)
 
