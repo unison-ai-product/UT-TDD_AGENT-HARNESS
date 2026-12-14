@@ -389,11 +389,8 @@ function runSessionStartSideEffects({
   // (SessionStart/Stop) は呼び出し側で継続するため、JSON 経路では省略する。
   if (json) return;
   const project = requireProjectMemoryRoot(repoRoot);
-  surfaceSessionStartDigestToStdout(repoRoot, {
-    escalationBlock: attemptEscalationBlock(repoRoot, input.session_id),
-    outputTo: "stdout",
-    project,
-  });
+  const escalationBlock = attemptEscalationBlock(repoRoot, input.session_id);
+  surfaceSessionStartDigestToStdout(repoRoot, project, { escalationBlock });
   process.stdout.write(statusSessionStartBlock({ repoRoot, sessionId: input.session_id, project }));
 }
 
@@ -482,15 +479,12 @@ function observeClaudeInboxPullRequest(
 
 function surfaceSessionStartDigestToStdout(
   repoRoot: string,
-  // coding-rule max-source-params のため付加引数は object にまとめる。
-  options: {
-    escalationBlock?: string;
-    outputTo?: "stdout" | "stderr";
-    project?: ReturnType<typeof requireProjectMemoryRoot>;
-  } = {},
+  project: ReturnType<typeof requireProjectMemoryRoot>,
+  {
+    escalationBlock = "",
+    outputTo = "stdout",
+  }: { escalationBlock?: string; outputTo?: "stdout" | "stderr" } = {},
 ): void {
-  const { escalationBlock = "", outputTo = "stdout" } = options;
-  const project = options.project ?? requireProjectMemoryRoot(repoRoot);
   // memory は DB 障害と独立に正本ファイルから読む (PLAN-L7-468 欠陥 3)。
   const memory = readMemoryThroughService(repoRoot, { limit: 5 }, project);
   let unclaimedInbox: ReturnType<typeof recoverAndSummarizeClaudeInboxForSessionStart> | undefined;
