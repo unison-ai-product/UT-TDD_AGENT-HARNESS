@@ -311,14 +311,14 @@ jobs:
         if: ${{ always() }}
         run: node src/cli.ts github summary >> "$GITHUB_STEP_SUMMARY"
 
-      - name: write harness lane evidence
+      - name: write Linux harness lane evidence
         id: lane-evidence
         env:
           WINDOWS_CI_LANE: ${{ needs.classify.outputs.lane }}
           WINDOWS_CI_EVIDENCE_LEG: linux
         run: node scripts/windows-ci-shard-evidence.mjs lane
 
-      - name: upload harness lane evidence
+      - name: upload Linux harness lane evidence
         uses: actions/upload-artifact@v4
         with:
           name: harness-lane-${{ steps.lane-evidence.outputs.leg }}-run-${{ github.run_id }}-attempt-${{ github.run_attempt }}-evidence
@@ -396,14 +396,14 @@ jobs:
             --before-sha "${{ github.event.before }}" \
             --github-output "$GITHUB_OUTPUT"
 
-      - name: write Linux harness lane evidence
+      - name: write harness lane evidence
         id: lane-evidence
         env:
           WINDOWS_CI_LANE: ${{ steps.classify.outputs.lane }}
           WINDOWS_CI_EVIDENCE_LEG: ${{ matrix.shard }}
         run: node scripts/windows-ci-shard-evidence.mjs lane
 
-      - name: upload Linux harness lane evidence
+      - name: upload harness lane evidence
         uses: actions/upload-artifact@v4
         with:
           name: harness-lane-${{ steps.lane-evidence.outputs.leg }}-run-${{ github.run_id }}-attempt-${{ github.run_attempt }}-evidence
