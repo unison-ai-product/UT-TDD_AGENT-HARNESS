@@ -47,7 +47,8 @@ function deny(reason: ReapDenyReason): ReapResult {
 }
 
 function normalizedAbsolute(value: string): string | undefined {
-  if (!win32.isAbsolute(value)) return undefined;
+  const pathWithWindowsSeparators = value.replaceAll("/", win32.sep);
+  if (!/^[a-z]:\\$/i.test(win32.parse(pathWithWindowsSeparators).root)) return undefined;
   const normalized = win32.normalize(value);
   if (normalized !== value.replaceAll("/", win32.sep).replaceAll("\\", win32.sep)) return undefined;
   return normalized;
