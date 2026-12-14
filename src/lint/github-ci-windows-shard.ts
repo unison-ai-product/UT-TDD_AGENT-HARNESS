@@ -9,8 +9,9 @@ const full = githubExpression("steps.classify.outputs.lane == 'full'");
 const shard = githubExpression("matrix.shard");
 const temp = githubExpression("runner.temp");
 const attempt = githubExpression("github.run_attempt");
+const runId = githubExpression("github.run_id");
 const UNIT_REPORT_DIRECTORY = `${githubExpression("runner.temp")}/unit-reports`;
-const evidenceDirectory = `${temp}/windows-ci-evidence`;
+const evidenceDirectory = `${temp}/aggregate-evidence`;
 const pairRetirementEnv = {
   PAIR_RETIREMENT_EVENT_NAME: githubExpression("github.event_name"),
   PAIR_RETIREMENT_BASE_SHA: githubExpression("github.event.pull_request.base.sha"),
@@ -43,7 +44,7 @@ export function harnessLaneEvidenceSteps(leg: "linux" | "windows"): readonly obj
       name: "upload harness lane evidence",
       uses: "actions/upload-artifact@v4",
       with: {
-        name: `harness-lane-${githubExpression("steps.lane-evidence.outputs.leg")}-attempt-${attempt}`,
+        name: `harness-lane-${githubExpression("steps.lane-evidence.outputs.leg")}-run-${runId}-attempt-${attempt}-evidence`,
         path: `${temp}/lane-evidence.json`,
         "if-no-files-found": "error",
       },
@@ -91,18 +92,66 @@ export function unitDoneSteps(unit: string, report?: string, sharded = false): r
     },
   ];
 }
+
+export interface AggregateSuccessStepSpec {
+  aggregate: "node-generation" | "windows-lane" | "windows-shard";
+  slot: string;
+  evidenceFile: string;
+  successFile: string;
+  writeName: string;
+  uploadName: string;
+  condition?: string;
+}
+
+/** #2531: success marker follows its evidence and binds the same slot/run/attempt. */
+export function aggregateSuccessSteps(spec: AggregateSuccessStepSpec): readonly object[] {
+  const prefix = spec.aggregate === "windows-lane" ? "harness-lane" : spec.aggregate;
+  const slot = spec.aggregate === "windows-shard" ? spec.slot.replace("/3", "-of-3") : spec.slot;
+  const condition = spec.condition ? { if: spec.condition } : {};
+  return [
+    {
+      name: spec.writeName,
+      ...condition,
+      env: {
+        CI_AGGREGATE: spec.aggregate,
+        CI_AGGREGATE_SLOT: spec.slot,
+        CI_AGGREGATE_EVIDENCE_FILE: `${temp}/${spec.evidenceFile}`,
+        CI_AGGREGATE_SUCCESS_FILE: `${temp}/${spec.successFile}`,
+      },
+      run: "node scripts/ci-unit-done.mjs",
+    },
+    {
+      name: spec.uploadName,
+      ...condition,
+      uses: "actions/upload-artifact@v4",
+      with: {
+        name: `${prefix}-${slot}-run-${runId}-attempt-${attempt}-success`,
+        path: `${temp}/${spec.successFile}`,
+        "if-no-files-found": "error",
+      },
+    },
+  ];
+}
 /** node generation の証跡の upload と、その後の完了印 (#2524)。 */
 export const nodeGenerationTailSteps = (lane: string): readonly object[] => [
   {
     name: `upload sealed Node generation evidence (${lane})`,
     uses: "actions/upload-artifact@v4",
     with: {
-      name: lane,
+      name: `node-generation-${lane}-run-${runId}-attempt-${attempt}-evidence`,
       path: `${temp}/node-generation-evidence.json\ndist/node-generations`,
       "if-no-files-found": "error",
     },
   },
   ...unitDoneSteps(lane),
+  ...aggregateSuccessSteps({
+    aggregate: "node-generation",
+    slot: lane,
+    evidenceFile: "node-generation-evidence.json",
+    successFile: "node-generation-success.json",
+    writeName: `write Node generation aggregate success marker (${lane})`,
+    uploadName: `upload Node generation aggregate success marker (${lane})`,
+  }),
 ];
 export const LINUX_UNIT_REPORT = "unit-vitest-report.json";
 export const UNIT_REPORT_ARGS = `--reporter=json "--outputFile=$RUNNER_TEMP/${LINUX_UNIT_REPORT}"`;
@@ -130,7 +179,7 @@ export const WINDOWS_SHARD_REGRESSION_STEPS = [
     if: full,
     uses: "actions/upload-artifact@v4",
     with: {
-      name: `windows-shard-${githubExpression("steps.shard-evidence.outputs.index")}-attempt-${attempt}`,
+      name: `windows-shard-${githubExpression("steps.shard-evidence.outputs.index")}-of-3-run-${runId}-attempt-${attempt}-evidence`,
       path: `${temp}/shard-evidence.json`,
       "if-no-files-found": "error",
     },
@@ -153,19 +202,16 @@ export function harnessAggregateSteps(requiredCommand: string): readonly object[
     {
       name: "download Node generation evidence",
       uses: "actions/download-artifact@v4",
-      with: { pattern: "node-generation-*", path: "node-generation-evidence" },
-    },
-    { name: "require harness and Node generation success", run: requiredCommand },
-    {
-      name: "admit exact Node generation run",
-      run: "node scripts/node-generation-ci-aggregate.mjs",
-      env: { NODE_GENERATION_EVIDENCE_DIR: "node-generation-evidence" },
+      with: {
+        pattern: "node-generation-*-run-*-attempt-*",
+        path: evidenceDirectory,
+      },
     },
     {
       name: "download harness lane evidence",
       uses: "actions/download-artifact@v4",
       with: {
-        pattern: "harness-lane-*-attempt-*",
+        pattern: "harness-lane-*-run-*-attempt-*",
         path: evidenceDirectory,
         "merge-multiple": false,
       },
@@ -174,14 +220,25 @@ export function harnessAggregateSteps(requiredCommand: string): readonly object[
       name: "download Windows shard evidence",
       uses: "actions/download-artifact@v4",
       with: {
-        pattern: "windows-shard-*-attempt-*",
+        pattern: "windows-shard-*-run-*-attempt-*",
         path: evidenceDirectory,
         "merge-multiple": false,
       },
     },
+    { name: "require harness and Node generation success", run: requiredCommand },
+    {
+      name: "admit exact Node generation run",
+      run: "node scripts/node-generation-ci-aggregate.mjs",
+      env: {
+        NODE_GENERATION_EVIDENCE_DIR: evidenceDirectory,
+        NEEDS_JSON: githubExpression("toJSON(needs)"),
+        WINDOWS_CI_LANE: githubExpression("needs.classify.outputs.lane"),
+      },
+    },
     {
       name: "admit Windows shard evidence",
-      run: 'node scripts/windows-ci-shard-aggregate.mjs --evidence-dir "$RUNNER_TEMP/windows-ci-evidence"',
+      run: 'node scripts/windows-ci-shard-aggregate.mjs --evidence-dir "$RUNNER_TEMP/aggregate-evidence"',
+      env: { NEEDS_JSON: githubExpression("toJSON(needs)") },
     },
   ];
 }

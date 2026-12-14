@@ -1,4 +1,5 @@
 import {
+  aggregateSuccessSteps,
   FAIL_FAST_IF_CLASSIFY,
   FAIL_FAST_NEEDS,
   githubExpression,
@@ -154,6 +155,14 @@ node src/cli.ts autofix --check --base "$AUTOFIX_BASE"
         ALWAYS,
       ),
       ...unitDoneSteps("harness-check-linux", LINUX_UNIT_REPORT),
+      ...aggregateSuccessSteps({
+        aggregate: "windows-lane",
+        slot: "linux",
+        evidenceFile: "lane-evidence.json",
+        successFile: "lane-success.json",
+        writeName: "write Linux harness lane aggregate success marker",
+        uploadName: "upload Linux harness lane aggregate success marker",
+      }),
     ],
   };
 }

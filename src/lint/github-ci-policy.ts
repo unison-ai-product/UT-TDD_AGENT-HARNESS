@@ -11,6 +11,7 @@ import {
 export { REQUIRED_AGGREGATE_COMMAND } from "./github-ci-linux-split.ts";
 
 import {
+  aggregateSuccessSteps,
   failFastContract,
   githubExpression,
   harnessLaneEvidenceSteps,
@@ -314,6 +315,8 @@ const LANE_SKIPPABLE_FULL_ONLY_STEP_MATCHERS: readonly ((text: string) => boolea
   (text) =>
     text === "write Windows shard evidence\nnode scripts/windows-ci-shard-evidence.mjs shard",
   (text) => text === "upload Windows shard evidence\nactions/upload-artifact@v4",
+  (text) => text === "write Windows shard aggregate success marker\nnode scripts/ci-unit-done.mjs",
+  (text) => text === "upload Windows shard aggregate success marker\nactions/upload-artifact@v4",
   (text) => text.includes("audit quality"),
   (text) => text.includes("src/cli.ts doctor") && !text.includes("--profile source-doc-lane"),
 ];
@@ -417,6 +420,23 @@ const RUNTIME_STEP_MANIFESTS: Record<(typeof RUNTIME_LEGS)[number], readonly obj
       WINDOWS_LANE_FULL_ONLY_IF,
     ),
     ...unitDoneSteps("harness-check-windows", "windows-vitest-report.json", true),
+    ...aggregateSuccessSteps({
+      aggregate: "windows-lane",
+      slot: githubExpression("steps.lane-evidence.outputs.leg"),
+      evidenceFile: "lane-evidence.json",
+      successFile: "lane-success.json",
+      writeName: "write harness lane aggregate success marker",
+      uploadName: "upload harness lane aggregate success marker",
+    }),
+    ...aggregateSuccessSteps({
+      aggregate: "windows-shard",
+      slot: `${githubExpression("steps.shard-evidence.outputs.index")}/3`,
+      evidenceFile: "shard-evidence.json",
+      successFile: "shard-success.json",
+      writeName: "write Windows shard aggregate success marker",
+      uploadName: "upload Windows shard aggregate success marker",
+      condition: WINDOWS_LANE_FULL_ONLY_IF,
+    }),
   ],
   "node-generation-linux": [
     ...commonNodeGenerationSteps,
