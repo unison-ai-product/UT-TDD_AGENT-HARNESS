@@ -347,7 +347,10 @@ describe("issue #384 first Red: worktree reap safety preconditions", () => {
       facts({
         worktreeFiles: [
           { path: "C:/dev/worker-384/src/change.ts", mtime: "2026-12-11T05:00:00.000Z" },
-          { path: "C:/dev/worker-384/node_modules/pkg/index.js", mtime: "2026-12-11T11:59:59.000Z" },
+          {
+            path: "C:/dev/worker-384/node_modules/pkg/index.js",
+            mtime: "2026-12-11T11:59:59.000Z",
+          },
           { path: "C:/dev/worker-384/.git/index", mtime: "2026-12-11T11:59:59.000Z" },
         ],
       }),
@@ -447,7 +450,9 @@ describe("issue #384 first Red: worktree reap safety preconditions", () => {
       ],
       [
         "(g) absent lease with old mtime",
-        facts({ worktreeFiles: [{ path: "C:/dev/worker-384/a", mtime: "2026-12-10T00:00:00.000Z" }] }),
+        facts({
+          worktreeFiles: [{ path: "C:/dev/worker-384/a", mtime: "2026-12-10T00:00:00.000Z" }],
+        }),
         { allow: true },
       ],
       [
