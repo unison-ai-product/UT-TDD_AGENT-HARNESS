@@ -5,7 +5,8 @@
  * 期待値は literal で持つ。実際の版上げと rollback (002〜005) は script 自身の実行で確かめる。
  */
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "./support/hook-bounds.ts";
@@ -61,6 +62,53 @@ describe("restructure upgrade acceptance (#2421)", () => {
       expect(mod.checkRestructurePrecondition(done)).toMatchObject({ present: true, ok: true });
     } finally {
       for (const r of [none, remaining, done]) removeTestTree(r);
+    }
+  });
+
+  it("CANDIDATE-U-RSTUP-008: pin の形が不正、または digest 不一致なら disk に書かずに止まる", async () => {
+    const good = Buffer.from("asset-bytes");
+    const digest = `sha256:${createHash("sha256").update(good).digest("hex")}`;
+    const basePin = {
+      repository: "o/r",
+      tag: "v0.2.0-canary.14",
+      assets: [{ name: "a.tgz", sha256: digest }],
+    };
+    const respond = (bytes: Buffer) => async () => ({ ok: true, arrayBuffer: async () => bytes });
+    const prepare = (pin: unknown, fetchImpl = respond(good)) => {
+      const root = mkdtempSync(join(tmpdir(), "rstup-pin-"));
+      const pinPath = join(root, "pin.json");
+      writeFileSync(pinPath, JSON.stringify(pin));
+      const dir = join(root, "origin");
+      return { root, dir, run: () => mod.fetchOrigin(pinPath, dir, () => {}, fetchImpl) };
+    };
+    const roots: string[] = [];
+    try {
+      const ok = prepare(basePin);
+      roots.push(ok.root);
+      await expect(ok.run()).resolves.toMatchObject({ tag: basePin.tag });
+      expect(readdirSync(ok.dir)).toEqual(["a.tgz"]);
+
+      const mismatch = prepare(basePin, respond(Buffer.from("tampered")));
+      roots.push(mismatch.root);
+      await expect(mismatch.run()).rejects.toMatchObject({ code: mod.EXIT.PIN });
+      expect(readdirSync(mismatch.dir)).toEqual([]);
+
+      const invalid = [
+        { ...basePin, repository: "o/r/../x" },
+        { ...basePin, tag: "v1/../../x" },
+        { ...basePin, assets: [{ name: "../evil", sha256: digest }] },
+        { ...basePin, assets: [{ name: "a/b", sha256: digest }] },
+        { ...basePin, assets: [{ name: "a..b", sha256: digest }] },
+        { ...basePin, assets: [{ name: "a.tgz", sha256: "sha256:zz" }] },
+      ];
+      for (const pin of invalid) {
+        const bad = prepare(pin);
+        roots.push(bad.root);
+        await expect(bad.run()).rejects.toMatchObject({ code: mod.EXIT.INPUT });
+        expect(existsSync(bad.dir)).toBe(false);
+      }
+    } finally {
+      for (const r of roots) removeTestTree(r);
     }
   });
 
