@@ -6,6 +6,7 @@ artifact_type: test_design
 pair_artifact: docs/design/harness/L6-function-design/acceptance-test-carry.md
 status: draft
 issue: 2470
+owner: PM
 ---
 
 # リリース受入の選択と事前検査 — テスト設計 (W12)

@@ -8,9 +8,71 @@ pair_artifact: docs/test-design/harness/L7-acceptance-test-carry-test-design.md
 related_l0: docs/governance/candidates/ut-tdd-concept-v4-requirements.md
 next_pair_freeze: L7
 issue: 2470
+owner: PM
 ---
 
 > **L6 contract marker (draft):** `validateAcceptanceDeclarations(rows, baseline)`, `deriveAcceptanceRunPlan(input, impactGraph)`, `preflightAcceptanceEnvironment(at, observed)` は UTV4-FR-065 / UTV4-AC-078(a,c,d) の純粋な判定境界である。テスト実行、ツール導入、権限変更、catalog生成、release判定の記録は行わない。候補 oracle の詳細は対の L7 文書に置く。
+
+## 関数契約
+
+以下は未実装の目標契約であり、実装時に名前や内部表現を変える場合も入出力の意味と安全条件を保つ。各関数は入力を変更せず、I/O・executor呼出し・GitHub操作を行わない。
+
+```ts
+type DeclarationRow = Readonly<Record<string, unknown>>;
+type DeclarationFinding = Readonly<{ id: string | null; code: string; fields: readonly string[] }>;
+type DeclarationValidation = Readonly<{ valid: readonly ValidDeclaration[]; findings: readonly DeclarationFinding[] }>;
+type ValidDeclaration = Readonly<{
+  id: string;
+  requirements: readonly string[];
+  dependencyPaths: readonly string[];
+  dependencyCompleteness: "complete" | "unknown";
+  executionKind: RegisteredExecutionKind;
+  environment: Readonly<Record<string, unknown>>;
+  inputContract: Readonly<Record<string, unknown>>;
+  mandatoryWhen: Readonly<Record<string, unknown>>;
+  acceptanceConditions: readonly Readonly<Record<string, unknown>>[];
+  declarationDigest: string;
+}>;
+type Baseline = Readonly<{ commit: string; rowDigests: ReadonlyMap<string, string> }>;
+
+function validateAcceptanceDeclarations(
+  rows: readonly DeclarationRow[], baseline: Baseline
+): DeclarationValidation;
+
+type RunPlanInput = Readonly<{
+  currentBase: string;
+  candidateHead: string;
+  changedPaths: readonly string[] | null;
+  declarations: DeclarationValidation;
+  priorAcceptedHead: string | null;
+  priorResults: readonly PriorAcceptanceResult[];
+  candidateDependencyFingerprints: ReadonlyMap<string, string>;
+}>;
+type ImpactGraph = Readonly<{ head: string; readPathsByAt: ReadonlyMap<string, readonly string[]> }>;
+type AtDisposition = "required" | "carry_eligible" | "legacy_unclassified" | "invalid" | "blocked";
+type AtPlan = Readonly<{ id: string; disposition: AtDisposition; reasons: readonly string[]; binding: RunBinding }>;
+type RunBinding = Readonly<{ currentBase: string; candidateHead: string; priorAcceptedHead: string | null }>;
+type AcceptanceRunPlan = Readonly<{ ats: readonly AtPlan[]; complete: boolean }>;
+
+function deriveAcceptanceRunPlan(input: RunPlanInput, impactGraph: ImpactGraph): AcceptanceRunPlan;
+
+type EnvironmentObservation = Readonly<{ key: string; value: unknown; source: string }>;
+type PreflightResult = Readonly<{ status: "ready" | "blocked"; reasons: readonly string[] }>;
+
+function preflightAcceptanceEnvironment(
+  at: ValidDeclaration, observed: readonly EnvironmentObservation[]
+): PreflightResult;
+```
+
+### 事前条件・事後条件・不変条件
+
+| 関数 | 事前条件 | 事後条件と不変条件 | L7 oracle |
+|---|---|---|---|
+| `validateAcceptanceDeclarations` | `rows` はL12 readerの順序を保つ入力、`baseline` は固定基準commitとその行digest。未知値・欠落値も例外でなく入力データとして受ける。 | 全行を独立に検査し、valid/findingを返す。重複ID、必須項目欠落/不正、未知要件・実行種別、不正path/条件はfindingになる。基準digest一致の未移行行は `legacy_unclassified` 相当として個別に識別され、valid宣言へ変換しない。入力と基準を変更せず例外を投げない。 | `001–004` |
+| `deriveAcceptanceRunPlan` | current base/head、変更path集合、candidate-head graph、宣言検証結果、prior head/resultを別の識別値として受ける。変更pathまたはgraphのheadが不明/不一致でも拒否理由を作れる。 | 各ATにちょうど1 dispositionと理由を返す。carryは完全有効な宣言、空の関連差分、candidate-headで再計算した全依存fingerprint一致、exact prior headに束縛されたPASS、同一宣言digestと入力/環境識別一致の全条件を満たす場合だけ。`currentBase` を prior head として使わず、unknown/missing/weak/mismatchはcarryしない。executorを呼ばず、AT間で結果を流用せず、未分類ATを個別denyしつつ独立ATの判定を続ける。 | `005–008`, `012` |
+| `preflightAcceptanceEnvironment` | `at` は検証済み宣言。`observed` は既存read-only observerの結果だけで、観測不能は省略または `unknown` として渡す。 | 全ての宣言前提が観測済みかつ適合するときだけ `ready`。欠落・unknown・false・版不適合は該当キーの理由を付けて `blocked`。executor呼出し、install/auth/permission/host設定変更を行わず、宣言外runtimeへfallbackしない。 | `009–011` |
+
+L7候補oracleはこの対応表の各条件を実行可能な入力・期待出力へ落とす正本である。上記の型名は契約を明確にするための型付き擬似署名であり、後続実装の既存ドメイン型を置き換える要求ではない。
 
 # リリース受入の選択と事前検査 — 関数設計 (W12)
 
