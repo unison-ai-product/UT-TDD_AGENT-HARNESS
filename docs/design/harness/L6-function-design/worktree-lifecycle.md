@@ -1,7 +1,7 @@
 ---
 layer: L6
 artifact_type: design_doc
-status: confirmed
+status: draft
 sub_doc: function-spec
 artifact_role: topic_worktree_retention_lifecycle
 pair_artifact: docs/test-design/harness/L7-worktree-lifecycle-test-design.md
@@ -191,7 +191,7 @@ trash から戻す (purge される前)。archive commit は持たない。trash
 ## 9. 関数の契約 (simple signature)
 
 - `classifyTarget(facts, record | undefined, now, config) => TargetState`: §3 の状態を導く純粋関数。
-- `evaluateReap(facts, record | undefined, state, context) => { allow: true, mergedClean: boolean } | { allow: false, reason: DenyReason }`: §6 の S2〜S4 と S7 を判定する純粋関数。`DenyReason`: `protected_target` / `retained` / `current_cwd` / `lease_alive` / `lease_active` / `activity_unknown` / `active_recently` / `cross_volume` など。
+- `evaluateReap(facts, record | undefined, { state, now }) => { allow: true, mergedClean: boolean } | { allow: false, reason: DenyReason }`: §6 の S2〜S4 と S7 を判定する純粋関数。第3引数は `{ state: TargetState, now: string }` の単一context objectとし、`now` は固定時刻 (ISO 8601) である。既存の拒否条件と理由を維持する: 対象外・未登録・primary・配置外 (`protected_target`)、保持中 (`retained`)、呼び出し元cwd (`current_cwd`)、生存lease (`lease_alive`)、有効期限内lease (`lease_active`)、lease/mtimeの観測不能 (`activity_unknown`)、直近活動 (`active_recently`)、別volume (`cross_volume`)。拒否は `allow: false` とtyped `reason` を返し、facts・recordを変更しない。
 - `evaluateAutoPurge(trashFacts, now) => { allow: true } | { allow: false, reason }`: `merged_clean` と §6.3 の再検査を判定する純粋関数。
 - `evaluateConfirmedPurge(trashFacts, expectedOid) => { allow: true, loss } | { allow: false, reason }`: 個別の再検査と oid 一致を判定し、失われるものを返す。
 - `planRun(targets, config) => { run, deferred }`: 20 件上限を reap と purge に別に適用する純粋関数。

@@ -4,7 +4,7 @@ layer: L7
 executed_at_layer: L7
 artifact_type: test_design
 pair_artifact: docs/design/harness/L6-function-design/worktree-lifecycle.md
-status: confirmed
+status: draft
 updated: 2026-10-15
 ---
 
@@ -18,10 +18,16 @@ updated: 2026-10-15
 
 ## 2. fixture
 
-- 判定 (`classifyTarget` / `evaluateReap` / `evaluateAutoPurge` / `evaluateConfirmedPurge` / `planRun`) は、git の観測値 (facts)、保持記録、現在時刻、設定を直接渡す純粋関数の入力で作る。実 repo は使わない。
+- 判定 (`classifyTarget` / `evaluateReap` / `evaluateAutoPurge` / `evaluateConfirmedPurge` / `planRun`) は、git の観測値 (facts)、保持記録、現在時刻、設定を直接渡す純粋関数の入力で作る。実 repo は使わない。`evaluateReap` の正式な呼び出し形は `evaluateReap(facts, record | undefined, { state, now })` とする。`state` は `TargetState`、`now` は固定した ISO 8601 時刻であり、位置引数の `state` と別引数の `context` に分けない。
 - adapter の行 (trash・junction・ロック・`pr merge` の後処理) は、一時ディレクトリに作った実 git repo と worktree、または fake の git / fs port で観測する。実 repo の worktree は削除しない。
 - junction の行は Windows 実環境で `mklink /J` で作り、primary 役の一時ディレクトリの `node_modules` に印のファイルを置いて、reap と purge の後にその印が残ることを観測する。非 Windows では skip でなく別 fixture (symlink) に置き換えず、skip を明示して Windows の CI で実行する。
 - 時刻は固定の `now` を渡す。日数は既定 (stale 7 / 警告 3 前 / 猶予 2 / trash 14 日 / 静止 6 時間)。
+
+### 2.1 テストの配置と境界
+
+- 既存のlifecycle domain / applicationの状態遷移テストは `tests/worktree-lifecycle-domain.test.ts` と `tests/worktree-lifecycle-application.test.ts` に置く。lifecycle record、receipt、application portを検証するこれらと、#1069 retention reap adapterを検証するtest fileを分ける。
+- #1069 retentionのRed oracle (正式化候補 `U-WTLIFE-004`、`013`、`014`、`045` と候補のままの `042` を含む) は `tests/worktree-retention-red.test.ts` に置く。L7の候補ID・拒否理由はこの専用testの参照であり、domain testへ重複配置しない。
+- Red fixtureでの `evaluateReap` 呼び出しは本節の正式形 `{ state, now }` に合わせる。#391のexisting `TargetState` lifecycle reducer/store APIや既存の拒否条件を、このcontract変更に合わせて変更しない。
 
 ## 3. Candidate oracle matrix
 
