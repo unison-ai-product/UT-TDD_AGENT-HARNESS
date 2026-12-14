@@ -132,6 +132,32 @@ export function aggregateSuccessSteps(spec: AggregateSuccessStepSpec): readonly 
     },
   ];
 }
+
+export const windowsLaneAggregateSuccessSteps = () =>
+  aggregateSuccessSteps({
+    aggregate: "windows-lane",
+    slot: githubExpression("steps.lane-evidence.outputs.leg"),
+    evidenceFile: "lane-evidence.json",
+    successFile: "lane-success.json",
+    writeName: "write harness lane aggregate success marker",
+    uploadName: "upload harness lane aggregate success marker",
+  });
+
+export const windowsShardAggregateSuccessSteps = () =>
+  aggregateSuccessSteps({
+    aggregate: "windows-shard",
+    slot: `${githubExpression("steps.shard-evidence.outputs.index")}/3`,
+    evidenceFile: "shard-evidence.json",
+    successFile: "shard-success.json",
+    writeName: "write Windows shard aggregate success marker",
+    uploadName: "upload Windows shard aggregate success marker",
+    condition: full,
+  });
+
+export const isWindowsShardAggregateSuccessStep = (text: string): boolean =>
+  text === "write Windows shard aggregate success marker\nnode scripts/ci-unit-done.mjs" ||
+  text === "upload Windows shard aggregate success marker\nactions/upload-artifact@v4";
+
 /** node generation の証跡の upload と、その後の完了印 (#2524)。 */
 export const nodeGenerationTailSteps = (lane: string): readonly object[] => {
   const displayLane = lane.replace(/^node-generation-/, "");

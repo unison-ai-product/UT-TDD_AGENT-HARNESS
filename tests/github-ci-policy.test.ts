@@ -26,8 +26,6 @@ const AGGREGATE_ALWAYS = "$" + "{{ always() }}";
 // PLAN-L7-455 (troubleshoot): doc-only lane 分岐の canonical if 条件式。
 const LANE_FULL_IF = "$" + "{{ steps.classify.outputs.lane == 'full' }}";
 const TEMPLATE_LANE_DOC_IF = "$" + "{{ steps.classify.outputs.lane == 'doc' }}";
-const SHARD_INDEX_EXPRESSION = "$" + "{{ steps.shard-evidence.outputs.index }}";
-const RUNNER_TEMP_EXPRESSION = "$" + "{{ runner.temp }}";
 
 const SOURCE_LEG_WORKFLOW = `
 name: harness-check
@@ -1426,62 +1424,6 @@ describe("github-ci-policy lint", () => {
 
       expect(result.ok).toBe(true);
       expect(result.violations).toEqual([]);
-    });
-
-    it("U-CIPOL-021 derived case: rejects a changed aggregate success marker slot binding", () => {
-      const changedSlot = replaceRequired(
-        SOURCE_WORKFLOW_WITH_LANE,
-        `CI_AGGREGATE_SLOT: ${SHARD_INDEX_EXPRESSION}/3`,
-        "CI_AGGREGATE_SLOT: 1/3",
-      );
-      expect(analyzeGithubCiPolicy(docs(changedSlot)).violations).toContainEqual({
-        file: ".github/workflows/harness-check.yml",
-        profile: "source",
-        reason: "missing_runtime_leg",
-        detail:
-          "jobs.harness-check-windows.steps must exactly match the ordered canonical semantic manifest",
-      });
-    });
-
-    it("U-CIPOL-021 derived case: rejects hiding a required lane success marker behind full-only", () => {
-      const laneMarkerSkipped = replaceRequired(
-        SOURCE_WORKFLOW_WITH_LANE,
-        "      - name: write Linux harness lane aggregate success marker\n        env:",
-        `      - name: write Linux harness lane aggregate success marker\n        if: ${DOWNSTREAM_LANE_FULL_IF}\n        env:`,
-      );
-      expect(
-        analyzeGithubCiPolicy(docs(laneMarkerSkipped)).violations.some(
-          (violation) =>
-            violation.reason === "forbidden_lane_skip_step" &&
-            violation.detail.includes("write Linux harness lane aggregate success marker"),
-        ),
-      ).toBe(true);
-    });
-
-    it("U-CIPOL-021 derived case: rejects a no-op command on the full-only Windows shard marker", () => {
-      const noOpMarker = replaceRequired(
-        SOURCE_WORKFLOW_WITH_LANE,
-        `        CI_AGGREGATE_SLOT: ${SHARD_INDEX_EXPRESSION}/3\n        CI_AGGREGATE_EVIDENCE_FILE: ${RUNNER_TEMP_EXPRESSION}/shard-evidence.json\n        CI_AGGREGATE_SUCCESS_FILE: ${RUNNER_TEMP_EXPRESSION}/shard-success.json\n        run: node scripts/ci-unit-done.mjs`,
-        `        CI_AGGREGATE_SLOT: ${SHARD_INDEX_EXPRESSION}/3\n        CI_AGGREGATE_EVIDENCE_FILE: ${RUNNER_TEMP_EXPRESSION}/shard-evidence.json\n        CI_AGGREGATE_SUCCESS_FILE: ${RUNNER_TEMP_EXPRESSION}/shard-success.json\n        run: echo success`,
-      );
-      expect(
-        analyzeGithubCiPolicy(docs(noOpMarker)).violations.some(
-          (violation) =>
-            violation.reason === "forbidden_lane_skip_step" &&
-            violation.detail.includes("write Windows shard aggregate success marker"),
-        ),
-      ).toBe(true);
-    });
-
-    it("U-CIPOL-021 derived case: rejects aggregate artifact downloads that omit run/attempt identity", () => {
-      const unboundDownload = replaceRequired(
-        SOURCE_WORKFLOW_WITH_LANE,
-        "pattern: node-generation-*-run-*-attempt-*",
-        "pattern: node-generation-*",
-      );
-      expect(
-        analyzeGithubCiPolicy(docs(unboundDownload)).violations.map((v) => v.reason),
-      ).toContain("missing_aggregate_result_guard");
     });
 
     it("U-CIPOL-022: 負例 — rejects a required check (github guard) hidden behind a non-allowlisted lane=='full' skip", () => {

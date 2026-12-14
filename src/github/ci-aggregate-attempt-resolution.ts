@@ -61,242 +61,299 @@ const deny = (
   affected: readonly string[],
 ): AggregateSlotResolution => ({ ok: false, reason, affected: [...new Set(affected)] });
 
-export function resolveAggregateSlots(
-  artifacts: readonly AggregateArtifact[],
-  current: AggregateAttemptContext,
-): AggregateSlotResolution {
-  if (
-    !current ||
-    typeof current.run_id !== "string" ||
-    !current.run_id ||
-    !Number.isSafeInteger(current.run_attempt) ||
-    current.run_attempt < 1 ||
-    !/^[a-f0-9]{40}$/.test(current.head_sha) ||
-    current.workflow_revision !== current.head_sha ||
-    current.subject_revision !== current.head_sha ||
-    !["full", "doc"].includes(current.windows_lane)
-  )
-    return deny("malformed_evidence", ["current"]);
-  const declaredNeeds = new Set(current.needs.map((item) => item.job));
-  const requiredJobs = ["node-generation-linux", "node-generation-windows"];
-  const hasExpandedWindowsNeeds = [...declaredNeeds].some(
+type AggregateItem = AggregateArtifact & {
+  aggregate: AggregateName;
+  slot: string;
+  run: string;
+  attempt: number;
+  kind: "evidence" | "success";
+};
+
+type SelectedAggregate = {
+  aggregate: AggregateName;
+  slot: string;
+  attempt: number;
+  evidence: unknown;
+};
+
+function currentContextIsValid(current: AggregateAttemptContext): boolean {
+  return Boolean(
+    current &&
+      typeof current.run_id === "string" &&
+      current.run_id &&
+      Number.isSafeInteger(current.run_attempt) &&
+      current.run_attempt >= 1 &&
+      /^[a-f0-9]{40}$/.test(current.head_sha) &&
+      current.workflow_revision === current.head_sha &&
+      current.subject_revision === current.head_sha &&
+      ["full", "doc"].includes(current.windows_lane),
+  );
+}
+
+function requiredNeedFailures(current: AggregateAttemptContext): string[] {
+  const jobs = new Set(current.needs.map((item) => item.job));
+  const required = ["node-generation-linux", "node-generation-windows"];
+  const expanded = [...jobs].some(
     (job) => job.startsWith("windows-lane-") || job.startsWith("windows-shard-"),
   );
-  if (hasExpandedWindowsNeeds)
-    requiredJobs.push(
+  if (expanded) {
+    required.push(
       ...slots["windows-lane"].map((slot) => `windows-lane-${slot}`),
       ...slots["windows-shard"].map((slot) => `windows-shard-${slot}`),
     );
-  else requiredJobs.push("harness-check-windows");
-  const failedNeeds = requiredJobs.filter(
-    (job) =>
-      current.needs.filter((item) => item.job === job).length !== 1 ||
-      current.needs.find((item) => item.job === job)?.result !== "success",
-  );
-  if (failedNeeds.length) return deny("attempt_source_unproven", failedNeeds);
+  } else required.push("harness-check-windows");
+  return required.filter((job) => {
+    const matches = current.needs.filter((item) => item.job === job);
+    return matches.length !== 1 || matches[0]?.result !== "success";
+  });
+}
 
-  type Item = {
-    aggregate: AggregateName;
-    slot: string;
-    run: string;
-    attempt: number;
-    kind: "evidence" | "success";
-    name: string;
-    bytes: Uint8Array;
-  };
-  const items: Item[] = [];
+function collectAggregateItems(
+  artifacts: readonly AggregateArtifact[],
+  current: AggregateAttemptContext,
+): {
+  items: AggregateItem[];
+  malformed: string[];
+  bindingMismatch: string[];
+  sourceUnproven: string[];
+} {
+  const items: AggregateItem[] = [];
   const malformed: string[] = [];
   const bindingMismatch: string[] = [];
   const sourceUnproven: string[] = [];
   for (const artifact of artifacts) {
-    const m = naming.exec(artifact.name);
-    if (!m) {
+    const match = naming.exec(artifact.name);
+    if (!match) {
       if (/^(node-generation|harness-lane|windows-shard)-/.test(artifact.name))
         malformed.push(artifact.name);
       continue;
     }
-    const [, prefix, slot, run, attemptText, kindText] = m;
+    const [, prefix, slot, run, attemptText, kindText] = match;
     const aggregate = (Object.keys(prefixes) as AggregateName[]).find(
       (key) => prefixes[key] === prefix,
     );
-    if (!aggregate) {
-      malformed.push(artifact.name);
-      continue;
-    }
     const attempt = Number(attemptText);
-    const at = `${aggregate}/${slot}/attempt-${attempt}`;
-    if (!slots[aggregate].includes(slot) || !Number.isSafeInteger(attempt)) {
-      malformed.push(at);
+    const key = `${aggregate ?? prefix}/${slot}/attempt-${attempt}`;
+    if (!aggregate || !slots[aggregate].includes(slot) || !Number.isSafeInteger(attempt)) {
+      malformed.push(key);
       continue;
     }
     if (attempt > current.run_attempt) {
-      sourceUnproven.push(at);
+      sourceUnproven.push(key);
       continue;
     }
     if (run !== current.run_id) {
-      bindingMismatch.push(at);
+      bindingMismatch.push(key);
       continue;
     }
     items.push({
+      ...artifact,
       aggregate,
       slot,
       run,
       attempt,
       kind: kindText === "success" ? "success" : "evidence",
-      name: artifact.name,
-      bytes: artifact.bytes,
     });
   }
-  if (malformed.length) return deny("malformed_evidence", malformed);
-  if (bindingMismatch.length) return deny("attempt_binding_mismatch", bindingMismatch);
+  return { items, malformed, bindingMismatch, sourceUnproven };
+}
 
-  const selected: { aggregate: AggregateName; slot: string; attempt: number; evidence: unknown }[] =
-    [];
-  const presentAggregates = new Set(items.map((item) => item.aggregate));
-  const aggregates: AggregateName[] = (
-    ["node-generation", "windows-lane", "windows-shard"] as AggregateName[]
-  ).filter(
+function collectPresentAggregates(
+  items: readonly AggregateItem[],
+  current: AggregateAttemptContext,
+) {
+  const present = new Set(items.map((item) => item.aggregate));
+  return (["node-generation", "windows-lane", "windows-shard"] as AggregateName[]).filter(
     (aggregate) =>
-      presentAggregates.has(aggregate) &&
-      (aggregate !== "windows-shard" || current.windows_lane === "full"),
-  ) as AggregateName[];
+      present.has(aggregate) && (aggregate !== "windows-shard" || current.windows_lane === "full"),
+  );
+}
+
+function validateSlotEvidence(input: {
+  aggregate: AggregateName;
+  slot: string;
+  items: readonly AggregateItem[];
+  current: AggregateAttemptContext;
+  selected: SelectedAggregate[];
+  sourceUnproven: string[];
+  malformedPayload: string[];
+  payloadBinding: string[];
+}): void {
+  const { aggregate, slot, items, current } = input;
+  const files = items.filter((item) => item.aggregate === aggregate && item.slot === slot);
+  const markers = files.filter((item) => item.kind === "success");
+  const evidenceFiles = files.filter((item) => item.kind === "evidence");
+  const key = `${aggregate}/${slot}`;
+  if (
+    !markers.length ||
+    markers.length !== new Set(markers.map((item) => item.attempt)).size ||
+    evidenceFiles.length !== new Set(evidenceFiles.map((item) => item.attempt)).size
+  ) {
+    input.sourceUnproven.push(key);
+    return;
+  }
+  const maxMarker = Math.max(...markers.map((item) => item.attempt));
+  if (files.some((item) => item.kind === "evidence" && item.attempt > maxMarker)) {
+    input.sourceUnproven.push(key);
+    return;
+  }
+  const marker = markers.find((item) => item.attempt === maxMarker);
+  const evidence = evidenceFiles.find((item) => item.attempt === maxMarker);
+  const markerBody = marker ? parse(marker.bytes) : null;
+  if (
+    !markerBody ||
+    !evidence ||
+    markerBody.schema_version !== "ci-aggregate-success.v1" ||
+    markerBody.aggregate !== aggregate ||
+    markerBody.slot !== slot ||
+    markerBody.evidence_name !== evidence.name ||
+    markerBody.evidence_sha256 !== sha256(evidence.bytes)
+  ) {
+    input.malformedPayload.push(key);
+    return;
+  }
+  if (
+    markerBody.run_id !== current.run_id ||
+    markerBody.run_attempt !== maxMarker ||
+    markerBody.head_sha !== current.head_sha
+  ) {
+    input.payloadBinding.push(key);
+    return;
+  }
+  const body = parse(evidence.bytes);
+  if (!body) {
+    input.malformedPayload.push(key);
+    return;
+  }
+  const bodyHead = aggregate === "node-generation" ? body.workflow_revision : body.head_sha;
+  if (
+    body.run_id !== current.run_id ||
+    bodyHead !== current.head_sha ||
+    body.run_attempt !== maxMarker
+  ) {
+    input.payloadBinding.push(key);
+    return;
+  }
+  if (!aggregatePayloadMatches(aggregate, slot, markerBody, body, current)) {
+    input.malformedPayload.push(key);
+    return;
+  }
+  input.selected.push({ aggregate, slot, attempt: maxMarker, evidence: body });
+}
+
+function aggregatePayloadMatches(
+  aggregate: AggregateName,
+  slot: string,
+  marker: Record<string, unknown>,
+  body: Record<string, unknown>,
+  current: AggregateAttemptContext,
+): boolean {
+  if (aggregate === "node-generation")
+    return (
+      marker.workflow_revision === current.workflow_revision &&
+      marker.subject_revision === current.subject_revision &&
+      body.lane === slot &&
+      body.workflow_revision === current.workflow_revision &&
+      body.subject_revision === current.subject_revision
+    );
+  if (aggregate === "windows-lane") return body.leg === slot && marker.lane === body.lane;
+  return body.shard === slot && marker.shard === slot;
+}
+
+function addCurrentDocShards(input: {
+  items: readonly AggregateItem[];
+  current: AggregateAttemptContext;
+  selected: SelectedAggregate[];
+  sourceUnproven: string[];
+  malformedPayload: string[];
+}): void {
+  for (const slot of slots["windows-shard"]) {
+    const files = input.items.filter(
+      (item) =>
+        item.aggregate === "windows-shard" &&
+        item.slot === slot &&
+        item.attempt === input.current.run_attempt,
+    );
+    const evidenceFiles = files.filter((item) => item.kind === "evidence");
+    const markers = files.filter((item) => item.kind === "success");
+    if (
+      (evidenceFiles.length > 0 || markers.length > 0) &&
+      (evidenceFiles.length !== 1 || markers.length !== 1)
+    )
+      input.sourceUnproven.push(`windows-shard/${slot}`);
+    if (evidenceFiles.length !== 1 || markers.length !== 1) continue;
+    const evidence = evidenceFiles[0];
+    const markerArtifact = markers[0];
+    if (!evidence || !markerArtifact) {
+      input.sourceUnproven.push(`windows-shard/${slot}`);
+      continue;
+    }
+    const marker = parse(markerArtifact.bytes);
+    const body = parse(evidence.bytes);
+    if (
+      !marker ||
+      !body ||
+      marker.evidence_name !== evidence.name ||
+      marker.evidence_sha256 !== sha256(evidence.bytes) ||
+      marker.aggregate !== "windows-shard" ||
+      marker.slot !== slot ||
+      marker.run_id !== input.current.run_id ||
+      marker.run_attempt !== input.current.run_attempt ||
+      marker.head_sha !== input.current.head_sha ||
+      body.run_id !== input.current.run_id ||
+      body.head_sha !== input.current.head_sha ||
+      body.run_attempt !== input.current.run_attempt ||
+      body.shard !== slot
+    ) {
+      input.malformedPayload.push(`windows-shard/${slot}`);
+      continue;
+    }
+    input.selected.push({
+      aggregate: "windows-shard",
+      slot,
+      attempt: input.current.run_attempt,
+      evidence: body,
+    });
+  }
+}
+
+export function resolveAggregateSlots(
+  artifacts: readonly AggregateArtifact[],
+  current: AggregateAttemptContext,
+): AggregateSlotResolution {
+  if (!currentContextIsValid(current)) return deny("malformed_evidence", ["current"]);
+  const failedNeeds = requiredNeedFailures(current);
+  if (failedNeeds.length) return deny("attempt_source_unproven", failedNeeds);
+
+  const collected = collectAggregateItems(artifacts, current);
+  if (collected.malformed.length) return deny("malformed_evidence", collected.malformed);
+  if (collected.bindingMismatch.length)
+    return deny("attempt_binding_mismatch", collected.bindingMismatch);
+  const { items, sourceUnproven } = collected;
+
+  const selected: SelectedAggregate[] = [];
   const malformedPayload: string[] = [];
   const payloadBinding: string[] = [];
-  for (const aggregate of aggregates)
+  for (const aggregate of collectPresentAggregates(items, current)) {
     for (const slot of slots[aggregate]) {
-      const slotItems = items.filter((item) => item.aggregate === aggregate && item.slot === slot);
-      const markers = slotItems.filter((item) => item.kind === "success");
-      const evidenceFiles = slotItems.filter((item) => item.kind === "evidence");
-      if (!markers.length) {
-        sourceUnproven.push(`${aggregate}/${slot}`);
-        continue;
-      }
-      if (
-        markers.length !== new Set(markers.map((item) => item.attempt)).size ||
-        evidenceFiles.length !== new Set(evidenceFiles.map((item) => item.attempt)).size
-      ) {
-        sourceUnproven.push(`${aggregate}/${slot}`);
-        continue;
-      }
-      const maxMarker = Math.max(...markers.map((item) => item.attempt));
-      if (slotItems.some((item) => item.kind === "evidence" && item.attempt > maxMarker)) {
-        sourceUnproven.push(`${aggregate}/${slot}`);
-        continue;
-      }
-      const marker = markers.find((item) => item.attempt === maxMarker);
-      if (!marker) {
-        sourceUnproven.push(`${aggregate}/${slot}`);
-        continue;
-      }
-      const markerBody = parse(marker.bytes);
-      const evidence = evidenceFiles.find((item) => item.attempt === maxMarker);
-      if (
-        !markerBody ||
-        !evidence ||
-        markerBody.schema_version !== "ci-aggregate-success.v1" ||
-        markerBody.aggregate !== aggregate ||
-        markerBody.slot !== slot ||
-        markerBody.evidence_name !== evidence.name ||
-        markerBody.evidence_sha256 !== sha256(evidence.bytes)
-      ) {
-        malformedPayload.push(`${aggregate}/${slot}`);
-        continue;
-      }
-      if (
-        markerBody.run_id !== current.run_id ||
-        markerBody.run_attempt !== maxMarker ||
-        markerBody.head_sha !== current.head_sha
-      ) {
-        payloadBinding.push(`${aggregate}/${slot}`);
-        continue;
-      }
-      const body = parse(evidence.bytes);
-      if (!body) {
-        malformedPayload.push(`${aggregate}/${slot}`);
-        continue;
-      }
-      const bodyHead = aggregate === "node-generation" ? body.workflow_revision : body.head_sha;
-      if (
-        body.run_id !== current.run_id ||
-        bodyHead !== current.head_sha ||
-        body.run_attempt !== maxMarker
-      ) {
-        payloadBinding.push(`${aggregate}/${slot}`);
-        continue;
-      }
-      if (aggregate === "node-generation") {
-        if (
-          markerBody.workflow_revision !== current.workflow_revision ||
-          markerBody.subject_revision !== current.subject_revision ||
-          body.lane !== slot ||
-          body.workflow_revision !== current.workflow_revision ||
-          body.subject_revision !== current.subject_revision
-        ) {
-          malformedPayload.push(`${aggregate}/${slot}`);
-          continue;
-        }
-      } else if (aggregate === "windows-lane") {
-        if (body.leg !== slot || markerBody.lane !== body.lane) {
-          malformedPayload.push(`${aggregate}/${slot}`);
-          continue;
-        }
-      } else if (body.shard !== slot || markerBody.shard !== slot) {
-        malformedPayload.push(`${aggregate}/${slot}`);
-        continue;
-      }
-      selected.push({ aggregate, slot, attempt: maxMarker, evidence: body });
+      validateSlotEvidence({
+        aggregate,
+        slot,
+        items,
+        current,
+        selected,
+        sourceUnproven,
+        malformedPayload,
+        payloadBinding,
+      });
     }
+  }
   if (sourceUnproven.length) return deny("attempt_source_unproven", sourceUnproven);
   if (payloadBinding.length) return deny("attempt_binding_mismatch", payloadBinding);
   if (malformedPayload.length) return deny("malformed_evidence", malformedPayload);
   // A doc-lane current-attempt shard is retained for U-CISHARD-014; prior shards are ignored.
   if (current.windows_lane === "doc")
-    for (const slot of slots["windows-shard"]) {
-      const currentFiles = items.filter(
-        (i) =>
-          i.aggregate === "windows-shard" && i.slot === slot && i.attempt === current.run_attempt,
-      );
-      const currentEvidence = currentFiles.filter((i) => i.kind === "evidence");
-      const currentMarkers = currentFiles.filter((i) => i.kind === "success");
-      if (
-        (currentEvidence.length > 0 || currentMarkers.length > 0) &&
-        (currentEvidence.length !== 1 || currentMarkers.length !== 1)
-      )
-        sourceUnproven.push(`windows-shard/${slot}`);
-      if (currentEvidence.length === 1 && currentMarkers.length === 1) {
-        const file = currentEvidence.at(0);
-        const markerArtifact = currentMarkers.at(0);
-        if (!file || !markerArtifact) {
-          sourceUnproven.push(`windows-shard/${slot}`);
-          continue;
-        }
-        const marker = parse(markerArtifact.bytes);
-        const body = parse(file.bytes);
-        if (
-          !marker ||
-          !body ||
-          marker.evidence_name !== file.name ||
-          marker.evidence_sha256 !== sha256(file.bytes) ||
-          marker.aggregate !== "windows-shard" ||
-          marker.slot !== slot ||
-          marker.run_id !== current.run_id ||
-          marker.run_attempt !== current.run_attempt ||
-          marker.head_sha !== current.head_sha ||
-          body.run_id !== current.run_id ||
-          body.head_sha !== current.head_sha ||
-          body.run_attempt !== current.run_attempt ||
-          body.shard !== slot
-        )
-          malformedPayload.push(`windows-shard/${slot}`);
-        else
-          selected.push({
-            aggregate: "windows-shard",
-            slot,
-            attempt: current.run_attempt,
-            evidence: body,
-          });
-      }
-    }
+    addCurrentDocShards({ items, current, selected, sourceUnproven, malformedPayload });
   if (sourceUnproven.length) return deny("attempt_source_unproven", sourceUnproven);
   if (malformedPayload.length) return deny("malformed_evidence", malformedPayload);
   return { ok: true, selected };
