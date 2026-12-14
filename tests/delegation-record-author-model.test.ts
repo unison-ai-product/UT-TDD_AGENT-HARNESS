@@ -425,7 +425,8 @@ describe("live-dispatch の author model (CLI 入口, #2522)", () => {
 
   it("CANDIDATE-U-AMREC-010: --author-model 無しでも record の model で request を作る", async () => {
     const root = liveFixture(true, "gpt-6.1-sol");
-    expect(await dispatch(root, [])).toBe(0);
+    // request は発行されるが、CI には live Claude workspace が無いので wake で止まる (exit 1)。
+    expect(await dispatch(root, [])).toBe(1);
     expect(storedAuthorModel(root)).toBe("gpt-6.1-sol");
   });
 
