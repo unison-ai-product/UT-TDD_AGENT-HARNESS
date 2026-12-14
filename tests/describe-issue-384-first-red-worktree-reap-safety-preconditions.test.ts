@@ -276,7 +276,7 @@ describe("issue #384 first Red: worktree reap safety preconditions", () => {
       ],
       [
         "caller cwd comparison is case-insensitive on Windows",
-        facts({ callerCwd: "c:/DEV/WORKTREE-384/nested" }),
+        facts({ callerCwd: "c:/DEV/WORKER-384/nested" }),
         { allow: false, reason: "current_cwd" },
       ],
       [
