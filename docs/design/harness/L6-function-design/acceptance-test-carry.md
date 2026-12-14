@@ -1,0 +1,76 @@
+---
+title: "リリース受入の選択と事前検査 (FR-065 / AC-078)"
+layer: L6
+sub_doc: function-spec
+artifact_type: design_doc
+status: draft
+pair_artifact: docs/test-design/harness/L7-acceptance-test-carry-test-design.md
+related_l0: docs/governance/candidates/ut-tdd-concept-v4-requirements.md
+next_pair_freeze: L7
+issue: 2470
+---
+
+> **L6 contract marker (draft):** `validateAcceptanceDeclarations(rows, baseline)`, `deriveAcceptanceRunPlan(input, impactGraph)`, `preflightAcceptanceEnvironment(at, observed)` は UTV4-FR-065 / UTV4-AC-078(a,c,d) の純粋な判定境界である。テスト実行、ツール導入、権限変更、catalog生成、release判定の記録は行わない。候補 oracle の詳細は対の L7 文書に置く。
+
+# リリース受入の選択と事前検査 — 関数設計 (W12)
+
+## 1. 範囲と正本
+
+本契約は AC-078(a)(c)(d) を扱う。AT宣言を検証し、release時に既存の受入テスト正本を読み、今回の必須実行と前回 PASS の流用候補を分け、実行前にATの環境前提を検査する。受入catalogの手編集または生成である AC-078(b) は FR-065 のとおり保留する。このsliceでは生成JSON catalogを作らず、既存AT表も変更しない。
+
+既存の正本は `docs/test-design/harness/L12-acceptance-test-design.md` で、契約基準tree `67aa70cb9904b452accc7f3d6f52cbd309844b73` に過去のAT宣言117件を含む。ただし全件に FR-065 の依存範囲、実行種別、環境、入力、必須条件がそろっているわけではない。このcommitのAT IDと各行digestから既存行を機械的に区別し、手書き allowlist は作らない。宣言欠落と、契約導入前の不完全な宣言を別状態にする。
+
+- 新規または意味の変わったATに必須フィールドが無い、または不正なら、宣言として拒否する。
+- 基準treeにあり、正本の行が変更されていない不完全なATは `legacy_unclassified` として報告する。合格・流用可能には数えず、黙って除外もしない。AT IDと欠落フィールドを示す。
+- 移行レポートは、宣言済み・不正・未分類の旧AT・今回必須・流用候補・実行不可の件数とAT IDを出す。117件すべてを1つのPRで手入力修正することも、無関係の作業を停止することも求めない。対象範囲に未分類ATが残るrelease受入は `incomplete` とし、`complete` にしない。
+
+既存L12表をAT IDの正本として維持する。catalog生成器や編集可能な生成物はここでは定めない。AC-078(b) の将来判断は、この宣言と検証契約を保つ。
+
+## 2. 宣言契約
+
+移行済みATは次の項目を宣言する。
+
+| 項目 | 契約 |
+|---|---|
+| `id` | L12正本で一意に宣言される、空でないAT識別子。 |
+| `requirements` | ATが検証するFR/AC/NFR/BRの完全な識別子を1件以上。 |
+| `dependency_paths` | 正規化された有限のrepository-relative path集合。絶対path、上位移動、未解決glob、暗黙のcwd解釈は認めない。 |
+| `dependency_completeness` | 実行時の全読取集合が既知のときだけ `complete`、それ以外は `unknown`。不明または動的依存は流用の根拠にできない。 |
+| `execution_kind` | 登録済みの実行種別。不明な種別には実行器が無い。 |
+| `environment` | 実行種別に必要な、機械検査可能な前提 (必要に応じてOS/ツール/版/能力)。 |
+| `input_contract` | AT入力の形と取得元。不正または取得不能な入力は合格にならない。 |
+| `mandatory_when` | release適用を含み、ATを必須とする条件の構造化表現。自由文を規則として解釈しない。 |
+| `acceptance_conditions` | 観測可能な合格条件と必要な証跡。 |
+
+検証は行ごとに行い、不足・不正な項目をすべて返す。別ATのメタデータを借りられない。ID重複、重複または非正規path、未知の要件参照、不正な条件形、未登録の実行種別はエラーとする。契約以前から存在することだけを理由に、旧行を有効な宣言とみなさない。
+
+## 3. release時の分類
+
+`deriveAcceptanceRunPlan` は宣言行、正確なbase/head識別、既存のchange-range resolverが得た変更path集合、head treeに対する既存 `buildImpactGraph` の結果、前回の受入証跡を受け取る。各ATについて `required`、`carry_eligible`、`legacy_unclassified`、`invalid`、`blocked` のいずれかを決定的に返し、理由と束縛した入力を含める。AT自体は起動しない。
+
+`src/github/ci-impact-graph.ts` を唯一の依存グラフ実装として再利用する。契約はそのAT識別子/read edgeと既存のchange-range結果を消費し、別のグラフ走査器を作らない。現行グラフは保守的に、各L12 ATへ宣言文書と追跡済み `src/` 全pathのedgeを付けている。既存グラフが宣言済みAT依存へ対応するまでは、この広いedgeを安全側の上限として維持する。source変更で多くのATが `required` になることはあるが、誤った流用を発生させない。宣言 `dependency_paths` は明示edgeを追加し、既存impact edgeを削除しない。
+
+現行 `src/github/ci-unit-selection-run.ts` はAT結果照合をまだ接続しておらず、`expected_ats` と `executed_ats` を空で出す。この空出力やimpact graphの存在だけをAT受入の成功証跡として扱わない。本契約のrelease reader/分類器の実装とCI接続は後続の別実装sliceで行う。
+
+release条件が適用され、宣言依存または既存graph edgeが変更集合と交わる場合、宣言digestが変わった場合、変更範囲を特定できない場合、graphが古い/読めない場合、依存完全性が `unknown` の場合、そのATを `required` にする。依存範囲不明とAT宣言欠落は別理由で報告する。次をすべて満たす場合だけ `carry_eligible` にする。
+
+1. ATの宣言が完全かつ有効で、当該releaseに適用される。
+2. 正確なbase/head treeと変更path集合が既知で、宣言pathにも既存graph edgeにも変更が当たらない。
+3. 前回結果が `PASS` (`PASS-WEAK` は不可) で、同じAT ID、宣言digest、依存fingerprint、前回exact headに束縛されている。
+4. その結果が束縛する必須入力または環境識別に変更がない。
+
+証跡が欠落・古い・weak・不一致・未束縛なら `required` とし、流用可能にしない。判定出力には正確なAT IDと理由を保持し、未移行ATが件数の陰に隠れないようにする。
+
+## 4. 環境の事前検査
+
+`preflightAcceptanceEnvironment(at, observed)` は宣言済み前提をread-onlyなローカル観測値と比較するだけである。既存の観測器が同じ前提を測っていれば再利用する。観測器が無い場合は `unknown` とする。前提が欠落、false、版不適合、または未知なら、該当前提と理由を付けて `blocked` を返す。実行器の呼出し回数は0のまま。事前検査はツールを導入/ダウンロードせず、認証情報を要求せず、権限昇格やhost設定変更をせず、別runtimeへ切り替えない。不明な実行器や未宣言のruntime依存を利用可能と推測しない。
+
+事前検査に成功した `required` AT だけを登録済み実行器へ渡す。`blocked` AT は合格でも流用でもなく、release reportに残す。前回PASSを適格に流用するATは実行器を呼ばない。
+
+## 5. 境界と段階導入
+
+- **AC-078(b)は保留する。** test-designの宣言からcatalogを生成するか、手入力catalogを追加するか、catalog不変性を検査するかは決めない。
+- **AC-101とは別責務。** `human-free-acceptance.md` は人手順lint、hook timeout実行、Claude CLI session証跡を所有する。本契約はAT宣言の完全性、release選択、環境事前検査を所有し、既存機構を呼び出したり複製したりしない。
+- 現行 `buildConsumerReadinessPlan` はsetup用のNode/npm/Git等のreadinessを扱うもので、個々のATの環境要件判定とは意味が異なる。一致する観測項目だけ再利用し、setup readinessをAT preflight全体の代用にしない。
+- 実装は段階導入する。まず有効な宣言と未移行残件を報告し、その後ATを所有元で作業に応じて移行する。未移行IDは可視かつ未受入のままにする。対象内に `legacy_unclassified` または `blocked` がある間はAC-078完了としない。
+- 未知のpath、読めないgraph入力、欠落したbase/head識別、未分類のruntime依存は `required` または `blocked` 側へ倒し、流用しない。グローバルな権限・導入許可は追加しない。

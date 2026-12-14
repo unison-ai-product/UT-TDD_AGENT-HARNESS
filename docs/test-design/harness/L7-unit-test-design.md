@@ -2895,3 +2895,15 @@ oracle の詳細 (入力・期待・殺す mutation) と既存 oracle の改訂�
 
 上表の ID は backtick 無し表記である。候補台帳への再掲ではなく専用文書への参照であり、U-VMSRC-009 の一意性検査の対象外とする。
 正規 `U-AGBOUND-*` へ全36件を昇格した。`design-protection-diff-gate.md` §10.3 の三段階 (登録 + Red、src/ を含まない昇格、実装 PR) に従い、Red PR #1066 の後に正式宣言とテスト引用を同期した。実装と `it.fails` の解除は後続の別 PR で行う。
+
+## リリース受入の選択と事前検査 (W12 / AC-078)
+
+L6契約は `docs/design/harness/L6-function-design/acceptance-test-carry.md` (draft)。候補oracleの入力と期待結果は `docs/test-design/harness/L7-acceptance-test-carry-test-design.md` §2に置く。このsliceはAC-078(a,c,d)を扱い、AC-078(b)は保留する。
+
+| 候補oracle | 対象 | 詳細 |
+|---|---|---|
+| CANDIDATE-U-ATCARRY-001〜004 | 宣言の完全性、legacy残件の可視化、既存AT正本のrelease時読込 | 専用L7 §2 |
+| CANDIDATE-U-ATCARRY-005〜008 | 既存impact graphによる変更path判定、前回PASSの流用、不明依存のfail-close | 専用L7 §2 |
+| CANDIDATE-U-ATCARRY-009〜012 | 環境事前検査、環境の無断変更禁止、個別状態の併存 | 専用L7 §2 |
+
+これらはdraft候補oracleであり、登録済みテストや実装証拠ではない。AC-078(b)とAC-101は別に管理する。
