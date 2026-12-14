@@ -388,14 +388,14 @@ function runSessionStartSideEffects({
   // 並列 provider ごとに DB / memory を再読する必要がなく、lifecycle dispatch
   // (SessionStart/Stop) は呼び出し側で継続するため、JSON 経路では省略する。
   if (json) return;
+  const project = requireProjectMemoryRoot(repoRoot);
   surfaceSessionStartDigestToStdout(
     repoRoot,
     attemptEscalationBlock(repoRoot, input.session_id),
     "stdout",
+    project,
   );
-  process.stdout.write(
-    statusSessionStartBlock({ repoRoot, sessionId: input.session_id ?? "ut-tdd-cli" }),
-  );
+  process.stdout.write(statusSessionStartBlock({ repoRoot, sessionId: input.session_id, project }));
 }
 
 /**
@@ -442,8 +442,8 @@ function recentHeadCommits(repoRoot: string, limit = 5): string[] {
 function readMemoryThroughService(
   repoRoot: string,
   options: MemoryQueryOptions = {},
+  project = requireProjectMemoryRoot(repoRoot),
 ): MemoryReadResult {
-  const project = requireProjectMemoryRoot(repoRoot);
   let db: ReturnType<typeof openHarnessDb> | undefined;
   try {
     db = openHarnessDb(defaultHarnessDbPath(project.canonicalProjectRoot), {
@@ -485,9 +485,10 @@ function surfaceSessionStartDigestToStdout(
   repoRoot: string,
   escalationBlock = "",
   outputTo: "stdout" | "stderr" = "stdout",
+  project = requireProjectMemoryRoot(repoRoot),
 ): void {
   // memory は DB 障害と独立に正本ファイルから読む (PLAN-L7-468 欠陥 3)。
-  const memory = readMemoryThroughService(repoRoot, { limit: 5 });
+  const memory = readMemoryThroughService(repoRoot, { limit: 5 }, project);
   let unclaimedInbox: ReturnType<typeof recoverAndSummarizeClaudeInboxForSessionStart> | undefined;
   try {
     unclaimedInbox = recoverAndSummarizeClaudeInboxForSessionStart({ repoRoot });
@@ -1138,11 +1139,8 @@ hook
       pullRequestState: (pr) => observeClaudeInboxPullRequest(repoRoot, pr),
     });
     if (result.kind === "delivered" && result.message) {
-      const message = appendStatusPiggyback(result.message, {
-        repoRoot,
-        sessionId: input.session_id ?? "ut-tdd-cli",
-      });
-      process.stderr.write(`${message}\n`);
+      const text = appendStatusPiggyback(result.message, { repoRoot, sessionId: input.session_id });
+      process.stderr.write(`${text}\n`);
       process.exitCode = 2;
     } else if (result.kind === "denied") {
       process.stderr.write(`claude-memory-wake: denied (${result.reason})\n`);

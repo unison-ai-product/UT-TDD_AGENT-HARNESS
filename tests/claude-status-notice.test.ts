@@ -5,7 +5,7 @@
  */
 import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { notifyClaudeFromMemory } from "../src/cli/notify-claude.ts";
 import {
   decodeClaudeInboxEntry,
@@ -268,18 +268,25 @@ describe("noticeKind=status: 提示 (SessionStart / 相乗り)", () => {
       publishStatus(root, `pg${index}`, at(index + 1), `codex-${sender}`);
     }
     const message = "[UT_TDD_CLAUDE_INBOX]\n再確認して処理してください。\n[/UT_TDD_CLAUDE_INBOX]";
-    const out = appendStatusPiggyback(message, { repoRoot: root, sessionId: "pg-session" });
-    const lines = out.split("\n").filter((line) => line.startsWith("[UT_TDD_STATUS]"));
-    expect(out.startsWith(message)).toBe(true);
-    expect(lines).toHaveLength(5);
-    expect(lines.some((line) => line.includes("codex-a"))).toBe(false);
-    expect(lines.join("\n")).not.toContain("再確認して処理");
-    // 同じ session の次の配送には出ず、terminal 化もしない。
-    expect(appendStatusPiggyback(message, { repoRoot: root, sessionId: "pg-session" })).toContain(
-      "codex-a",
-    );
-    expect(readdirSync(wakeRoot(root)).filter((name) => name.endsWith(".shown")).length).toBe(6);
-    expect(terminalIds(wakeRoot(root)).size).toBe(0);
+    // appendStatusPiggyback は wall clock で 24 時間期限を判定するため、時刻を NOW に固定する。
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(Date.parse(NOW));
+    try {
+      const out = appendStatusPiggyback(message, { repoRoot: root, sessionId: "pg-session" });
+      const lines = out.split("\n").filter((line) => line.startsWith("[UT_TDD_STATUS]"));
+      expect(out.startsWith(message)).toBe(true);
+      expect(lines).toHaveLength(5);
+      expect(lines.some((line) => line.includes("codex-a"))).toBe(false);
+      expect(lines.join("\n")).not.toContain("再確認して処理");
+      // 同じ session の次の配送には出ず、terminal 化もしない。
+      expect(appendStatusPiggyback(message, { repoRoot: root, sessionId: "pg-session" })).toContain(
+        "codex-a",
+      );
+      expect(readdirSync(wakeRoot(root)).filter((name) => name.endsWith(".shown")).length).toBe(6);
+      expect(terminalIds(wakeRoot(root)).size).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("CANDIDATE-U-NOTIFKIND-014: 未提示の期限切れは status_expired_unshown、提示済みは status_expired", () => {

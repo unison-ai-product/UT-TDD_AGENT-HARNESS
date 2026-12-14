@@ -35,6 +35,8 @@ import {
 import { CLAUDE_INBOX_TERMINAL_SCHEMA, failClosedStatusMarkerIds } from "./claude-status-marker.ts";
 import { requireProjectMemoryRoot } from "./project-memory-root.ts";
 
+type ProjectMemoryRoot = ReturnType<typeof requireProjectMemoryRoot>;
+
 type StatusEntry = ClaudeProviderMemoryInboxEntry & StatusSubject;
 
 interface StatusContext {
@@ -44,8 +46,10 @@ interface StatusContext {
   readonly projectId: string;
 }
 
-function contextFor(repoRoot: string): StatusContext {
-  const project = requireProjectMemoryRoot(repoRoot);
+function contextFor(
+  repoRoot: string,
+  project: ProjectMemoryRoot = requireProjectMemoryRoot(repoRoot),
+): StatusContext {
   return {
     repoRoot,
     root: join(project.runtimeBusRoot, "claude-memory-wake"),
@@ -177,8 +181,9 @@ export function presentStatusNotices(input: {
   route: StatusRoute;
   now?: string;
   env?: NodeJS.ProcessEnv;
+  project?: ProjectMemoryRoot;
 }): string[] {
-  const ctx = contextFor(input.repoRoot);
+  const ctx = contextFor(input.repoRoot, input.project);
   const nowIso = input.now ?? new Date().toISOString();
   expireStatus(ctx, nowIso);
   supersedeStatus(ctx, nowIso);
@@ -209,10 +214,14 @@ export function presentStatusNotices(input: {
 /** action の配送 block の末尾へ status を相乗りさせる。追加の block・待機・exit 2 は作らない。 */
 export function appendStatusPiggyback(
   message: string,
-  input: { repoRoot: string; sessionId: string },
+  input: { repoRoot: string; sessionId?: string },
 ): string {
   try {
-    const lines = presentStatusNotices({ ...input, route: "piggyback" });
+    const lines = presentStatusNotices({
+      repoRoot: input.repoRoot,
+      sessionId: input.sessionId ?? "ut-tdd-cli",
+      route: "piggyback",
+    });
     return lines.length > 0 ? `${message}\n${lines.join("\n")}` : message;
   } catch {
     return message;
@@ -220,9 +229,17 @@ export function appendStatusPiggyback(
 }
 
 /** SessionStart で stdout に出す 1 行ずつの文脈。失敗しても session を止めない。 */
-export function statusSessionStartBlock(input: { repoRoot: string; sessionId: string }): string {
+export function statusSessionStartBlock(input: {
+  repoRoot: string;
+  sessionId?: string;
+  project?: ProjectMemoryRoot;
+}): string {
   try {
-    const lines = presentStatusNotices({ ...input, route: "session_start" });
+    const lines = presentStatusNotices({
+      ...input,
+      sessionId: input.sessionId ?? "ut-tdd-cli",
+      route: "session_start",
+    });
     return lines.length > 0 ? `${lines.join("\n")}\n` : "";
   } catch {
     return "";
