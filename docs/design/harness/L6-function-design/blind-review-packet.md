@@ -103,21 +103,21 @@ blind review は「成果物を仕様と自分で走らせたテストだけで�
 
 | ID | 検査 |
 |---|---|
-| CANDIDATE-U-BLPKT-001 | 余分な鍵 (claim 等) を持つ入力は `blind_packet_free_field` で拒否され、reason は鍵の名前だけを含む |
-| CANDIDATE-U-BLPKT-002 | 正しい入力から作った本文は diff・oracle・exact head を含み、不正な空入力・head は拒否される。固定部分に行頭 `ATTACK:` / `VERDICT:` が無い |
-| CANDIDATE-U-BLPKT-003 | `extractAttackTrials` が行頭 `ATTACK:` の非空行を数え、字下げ・空の行は数えない |
-| CANDIDATE-U-BLPKT-004 | 反証 0 件の PASS は PASS-WEAK に降格する |
-| CANDIDATE-U-BLPKT-005 | 反証 1 件以上の PASS、PASS-WEAK、FLAG は降格で変わらない |
-| CANDIDATE-U-BLPKT-006 | `reviewerTierAtLeastAuthor`: 同順位・上位は true、下位と未知 model は false |
-| CANDIDATE-U-BLPKT-007 | `reviewerAdmissionDenial` が下限未満を `reviewer_model_below_floor`、下位 reviewer を `reviewer_tier_below_author` で拒否し、同位以上は通す。blind-review の入口は authorModel の不在を `review_author_model_required` で拒否する |
-| CANDIDATE-U-BLPKT-008 | 降格した PASS-WEAK の `attackTrials` は `validCrossReviewSource` を通らず、反証 1 件の PASS は通る (配線の判断 §4.4) |
-| CANDIDATE-U-BLPKT-010 | live の consume は request の authorModel を `--review-author-model` で渡し、authorModel が無ければ `review_author_model_required` で止める。固定値を渡す実装は拒否される |
-| CANDIDATE-U-BLPKT-011 | `selectReviewerModel` が Sol 著で Fable、luna 著で opus、Claude 著 (fable・opus) で Sol を返し、consume が `--model` で渡す |
-| CANDIDATE-U-BLPKT-012 | Sol 著に opus を明示した入口は `reviewer_tier_below_author` で拒否する |
-| CANDIDATE-U-BLPKT-013 | authorModel が authorFamily の model でない入口は `review_author_model_family_mismatch` で拒否する |
-| CANDIDATE-U-BLPKT-014 | `highestRankModel` は複数の model の最上位の rank を返し、未知を含めば undefined |
-| CANDIDATE-U-BLPKT-015 | 選定した model が失敗 (利用上限) しても別の model で再実行せず、失敗をそのまま返す |
-| CANDIDATE-U-BLPKT-009 | 既存の `extractVerdict` の拒否 reason (`flag_without_findings` 等) は `ATTACK:` 行があっても変わらない |
+| CANDIDATE-U-BLPKT-001 | 正本: L7 |
+| CANDIDATE-U-BLPKT-002 | 正本: L7 |
+| CANDIDATE-U-BLPKT-003 | 正本: L7 |
+| CANDIDATE-U-BLPKT-004 | 正本: L7 |
+| CANDIDATE-U-BLPKT-005 | 正本: L7 |
+| CANDIDATE-U-BLPKT-006 | 正本: L7 |
+| CANDIDATE-U-BLPKT-007 | 正本: L7 |
+| CANDIDATE-U-BLPKT-008 | 正本: L7 |
+| CANDIDATE-U-BLPKT-010 | 正本: L7 |
+| CANDIDATE-U-BLPKT-011 | 正本: L7 |
+| CANDIDATE-U-BLPKT-012 | 正本: L7 |
+| CANDIDATE-U-BLPKT-013 | 正本: L7 |
+| CANDIDATE-U-BLPKT-014 | 正本: L7 |
+| CANDIDATE-U-BLPKT-015 | 正本: L7 |
+| CANDIDATE-U-BLPKT-009 | 正本: L7 |
 
 ## 7. 実装順序 (別 PR)
 

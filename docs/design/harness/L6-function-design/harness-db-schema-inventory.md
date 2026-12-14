@@ -1,0 +1,26 @@
+---
+layer: L6
+artifact_type: design_doc
+sub_doc: function-spec
+artifact_role: topic_harness_db_schema_inventory
+status: confirmed
+owner: PM
+pair_artifact: docs/test-design/harness/L7-harness-db-schema-inventory-test-design.md
+related_l0: docs/governance/ut-tdd-agent-harness-concept_v3.1.md
+next_pair_freeze: L7
+issue: 1128
+---
+
+# 読み取り専用 Harness DB スキーマ一覧 Doctor — 関数設計
+
+## 1. 契約
+
+`inspectHarnessDbSchema(input, deps) => SchemaInventoryResult` は接続済み DB の `user_version`、SQLite catalog、版ごとの正規 schema manifest、および migration transition inventory を読み取る。`HARNESS_DB_TABLES` / `HARNESS_DB_INDEXES` が定義する table と index に加え、各 table の column、PK、UNIQUE、CHECK、FK 形状を比較し、欠落・予期しない追加・形状不一致と未照合の退役・再構築を構造化 finding として返す。generated `sqlite_autoindex_*` は宣言元 constraint と照合し、SQLite 自身の catalog object は対象外とする。migration が既存 table に PK column を追加する際に作る互換 unique index は、manifest 上で PK と宣言された column が実 table で PK 制約になっていない場合に限り、その PK の代替表現として照合する。index 名は `idx_<table>_<column>_pk_compat` と完全一致し、当該 column 1 列のみ、ASC、既定 collation、unique、non-partial で式を含まないことを要する。table・column・PK の対応または形状が一致しない index、および実 table に PK 制約がある場合の余分な index は drift とする。
+
+処理順は version の妥当性確認、当該 version manifest との現物比較、target version への migration transition chain の検証である。migration inventory のない欠落 object は migration で自動修復され得る前に Doctor が報告する。未知/未来 version、manifest/transition 欠落、曖昧な retirement は fail-close する。関数は読み取り専用で、DDL/DML、migration 実行、`user_version` 変更をしない。結果に schema digest と比較対象 version を含め、同一 DB snapshot と manifest では決定的に同じ finding を返す。
+
+| Function | Signature | pre | post | invariant | oracle |
+|---|---|---|---|---|---|
+| `inspectHarnessDbSchema` | `(input, deps) => SchemaInventoryResult` | DB snapshot、当該 version の canonical manifest、および migration transition inventory を読み取り可能な入力として受け取る。 | schema version/digest と schema 差異・退役・再構築の構造化 finding を返す。同一 snapshot と manifest では同一結果。 | read-only。DDL/DML、migration 実行、`user_version` 変更を行わない。 | [CANDIDATE-U-SCHEMA-INVENTORY-001〜006](../../../test-design/harness/L7-harness-db-schema-inventory-test-design.md) |
+
+この関数は DB row の出所、保持、再構築可能性を判定しない。AC-012 の table ownership / decision receipt 契約と合成せず、schema inventory と migration による退役・再構築の照合のみを担当する。本関数の実装には migration より前の read-only 呼出位置と過去 version manifests の整備が必要である。

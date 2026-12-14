@@ -194,12 +194,18 @@ function matchingOpaqueBytes(
 }
 
 /** Scan frozen Git objects for move-related references. The worktree and Git filters are never read. */
-export function scanReferences(
-  repo: string,
-  baseCommit: string,
-  moves: readonly MoveEntry[],
-): ReferenceScan {
-  const entries = listTreeFiles(repo, baseCommit);
+export function scanReferences({
+  repo,
+  baseCommit,
+  moves,
+  effectiveTree,
+}: {
+  repo: string;
+  baseCommit: string;
+  moves: readonly MoveEntry[];
+  effectiveTree?: string;
+}): ReferenceScan {
+  const entries = listTreeFiles(repo, effectiveTree ?? baseCommit);
   const blobs = readBlobs(repo, entries);
   const paths = new Set(
     entries

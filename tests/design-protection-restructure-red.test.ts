@@ -1,7 +1,9 @@
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
+import { createSystemCodemodPort } from "../src/github/design-protection-restructure-codemod.ts";
 import { SystemGitCommandPort } from "../src/github/git-diff.ts";
 import {
   checkRestructureGate,
@@ -15,10 +17,39 @@ import { makeAdvancedBaseScenario } from "./support/design-protection-restructur
 import { gitTextRaw as git } from "./support/git.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
+function commitWithPathBlob(
+  git: SystemGitCommandPort,
+  parent: string,
+  path: string,
+  content: string,
+): string {
+  const indexRoot = mkdtempSync(join(tmpdir(), "ut-tdd-dprot-head-index-"));
+  const env = { ...process.env, GIT_INDEX_FILE: join(indexRoot, "index") };
+  try {
+    git.run(["read-tree", parent], { env });
+    const blob = Buffer.from(
+      git.run(["hash-object", "-w", "--stdin"], { env, input: Buffer.from(content, "utf8") }),
+    )
+      .toString("ascii")
+      .trim();
+    git.run(["update-index", "--add", "--cacheinfo", "100644", blob, path], { env });
+    const tree = Buffer.from(git.run(["write-tree"], { env }))
+      .toString("ascii")
+      .trim();
+    return Buffer.from(
+      git.run(["commit-tree", tree, "-p", parent, "-m", "independent head content mismatch"], {
+        env,
+      }),
+    )
+      .toString("ascii")
+      .trim();
+  } finally {
+    rmSync(indexRoot, { recursive: true, force: true });
+  }
+}
+
 describe("issue #2344 U-DPROT-033 U-DPROT-046 restructure move Red oracles", () => {
-  it("U-DPROT-033(a): pin=null は通常の拒否を保って移動評価へ進まない", {
-    fails: true,
-  }, async () => {
+  it("U-DPROT-033(a): pin=null は通常の拒否を保って移動評価へ進まない", async () => {
     const calls = { count: 0 };
     const result = await checkRestructureGate(
       [
@@ -50,9 +81,7 @@ describe("issue #2344 U-DPROT-033 U-DPROT-046 restructure move Red oracles", () 
     });
   });
 
-  it("U-DPROT-033(b): 非実装 PR は pin があっても移動評価へ進まない", {
-    fails: true,
-  }, async () => {
+  it("U-DPROT-033(b): 非実装 PR は pin があっても移動評価へ進まない", async () => {
     const calls = { count: 0 };
     const result = await checkRestructureGate(
       [{ kind: "modified", path: "docs/design/harness/readme.md" }],
@@ -68,9 +97,7 @@ describe("issue #2344 U-DPROT-033 U-DPROT-046 restructure move Red oracles", () 
     });
   });
 
-  it("U-DPROT-033(c): 違反の無い実装 PR は移動評価へ進まない", {
-    fails: true,
-  }, async () => {
+  it("U-DPROT-033(c): 違反の無い実装 PR は移動評価へ進まない", async () => {
     const calls = { count: 0 };
     const result = await checkRestructureGate(
       [{ kind: "modified", path: "src/a.ts" }],
@@ -87,9 +114,7 @@ describe("issue #2344 U-DPROT-033 U-DPROT-046 restructure move Red oracles", () 
     });
   });
 
-  it("U-DPROT-046(a): hook と保護文書だけの変更は非実装 PR のまま", {
-    fails: true,
-  }, async () => {
+  it("U-DPROT-046(a): hook と保護文書だけの変更は非実装 PR のまま", async () => {
     const calls = { count: 0 };
     const result = await checkRestructureGate(
       [
@@ -108,9 +133,7 @@ describe("issue #2344 U-DPROT-033 U-DPROT-046 restructure move Red oracles", () 
     });
   });
 
-  it("U-DPROT-046(b): workflow と保護文書だけの変更は非実装 PR のまま", {
-    fails: true,
-  }, async () => {
+  it("U-DPROT-046(b): workflow と保護文書だけの変更は非実装 PR のまま", async () => {
     const calls = { count: 0 };
     const result = await checkRestructureGate(
       [
@@ -243,26 +266,18 @@ describe("issue #2344 bookkeeping overlay Red oracles", () => {
     }
   }, 120_000);
 
-  it.fails("CANDIDATE-U-DPROT-054: system port overlays all three B blobs onto trusted T0", async () => {
-    const fixture = makeMoveFixture({ protectedMove: true, overlayMovedPathReference: true });
+  it("CANDIDATE-U-DPROT-054: system port overlays all three B blobs onto trusted T0", async () => {
+    const fixture = makeMoveFixture({
+      protectedMove: true,
+      overlayMovedPathReference: true,
+      includeProductionCodemod: true,
+    });
     const requests: unknown[] = [];
     try {
       assertOverlayFixture(fixture);
 
       const gitPort = new SystemGitCommandPort(fixture.root);
-      const moduleName = "../src/github/design-protection-restructure-codemod.ts";
-      const system = (await import(moduleName)) as {
-        createSystemCodemodPort(port: SystemGitCommandPort): {
-          buildExpectedTree(request: unknown): {
-            ok: true;
-            treeOid: string;
-            report: unknown;
-            effectiveTreeOid: string;
-            effectiveTreeEntries: { path: string; mode: string; oid: string }[];
-          };
-        };
-      };
-      const systemPort = system.createSystemCodemodPort(gitPort);
+      const systemPort = createSystemCodemodPort(gitPort);
       let portResult: ReturnType<typeof systemPort.buildExpectedTree> | undefined;
       const gate = await loadGate();
       const result = await gate.checkDesignProtection({
@@ -293,56 +308,107 @@ describe("issue #2344 bookkeeping overlay Red oracles", () => {
         restructure: { expectedTree: fixture.expectedTree, reasons: [] },
       });
       expect(requests).toHaveLength(1);
+      const request = requests[0] as { effectiveTree?: { path: string }[] };
+      expect(request.effectiveTree?.map((entry) => entry.path)).toEqual(BOOKKEEPING_PATHS);
       expect(requests[0]).toMatchObject({
         codemodCommit: fixture.base,
-        effectiveTree: expect.arrayContaining(
-          BOOKKEEPING_PATHS.map((path) => expect.objectContaining({ path })),
-        ),
       });
       expect(portResult).toMatchObject({ ok: true, effectiveTreeOid: expect.any(String) });
       if (!portResult?.ok) throw new Error("system codemod port did not return a tree");
       const report = portResult.report as {
         base_commit: string;
         effective_tree: string;
-        comparison_commit: { parent: string; tree: string; verified: boolean };
+        tree_oid: string;
       };
+      if (!portResult.effectiveTreeEntries)
+        throw new Error("system port omitted effective tree entries");
       expect(report).toMatchObject({
         base_commit: fixture.original,
         effective_tree: portResult.effectiveTreeOid,
-        comparison_commit: {
-          parent: fixture.original,
-          tree: fixture.expectedTree,
-          verified: true,
-        },
+        tree_oid: fixture.expectedTree,
       });
-      expect(portResult.effectiveTreeEntries.map((entry) => entry.path)).toEqual(BOOKKEEPING_PATHS);
+      expect(portResult.comparisonCommitVerified).toBe(true);
+      for (const path of BOOKKEEPING_PATHS) {
+        expect(portResult.effectiveTreeEntries.get(path)?.oid).toBe(
+          git(fixture.root, "rev-parse", `${fixture.base}:${path}`).trim(),
+        );
+      }
     } finally {
       removeTestTree(fixture.root);
     }
   }, 120_000);
 
-  it.fails.each([
+  it.each([
     ["protected", "docs/design/harness/x.md"],
     ["codemod", "src/a.ts"],
-  ] as const)("CANDIDATE-U-DPROT-055: non-bookkeeping advance %s remains frozen", async (kind, path) => {
-    const scenario = makeAdvancedBaseScenario(kind);
-    const { fixture, base, head } = scenario;
-    const requests: unknown[] = [];
-    try {
-      const result = await evaluateMoveFixture(fixture, head, requests, { baseRef: base });
-      expect(result.ok).toBe(false);
-      expect(result.restructure?.reasons).toEqual([
-        expect.objectContaining({ code: "restructure-base-advanced", path }),
-      ]);
-      expect(result.restructure?.reasons).not.toEqual(
-        expect.arrayContaining(
-          BOOKKEEPING_PATHS.map((bookkeepingPath) =>
-            expect.objectContaining({ path: bookkeepingPath }),
+  ] as const)(
+    "CANDIDATE-U-DPROT-055: non-bookkeeping advance %s remains frozen",
+    async (kind, path) => {
+      const scenario = makeAdvancedBaseScenario(kind);
+      const { fixture, base, head } = scenario;
+      const requests: unknown[] = [];
+      try {
+        const result = await evaluateMoveFixture(fixture, head, requests, { baseRef: base });
+        expect(result.ok).toBe(false);
+        const reasons = result.restructure?.reasons ?? [];
+        expect(reasons.filter((reason) => reason.code === "restructure-base-advanced")).toEqual([
+          { code: "restructure-base-advanced", path },
+        ]);
+        expect(reasons).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({
+              code: "restructure-hand-edit-unused",
+              path: "tests/t.test.ts",
+            }),
+          ]),
+        );
+        expect(result.restructure?.reasons).not.toEqual(
+          expect.arrayContaining(
+            BOOKKEEPING_PATHS.map((bookkeepingPath) =>
+              expect.objectContaining({ path: bookkeepingPath }),
+            ),
           ),
-        ),
+        );
+      } finally {
+        removeTestTree(fixture.root);
+      }
+    },
+    120_000,
+  );
+
+  it("CANDIDATE-U-DPROT-055: base advance and distinct content mismatch are both reported", async () => {
+    const scenario = makeAdvancedBaseScenario("protected");
+    const { fixture, base, head } = scenario;
+    try {
+      const changedHead = commitWithPathBlob(
+        new SystemGitCommandPort(fixture.root),
+        head,
+        "src/b.ts",
+        "unexpected head-only content\n",
       );
+      const requests: unknown[] = [];
+      const result = await evaluateMoveFixture(fixture, changedHead, requests, { baseRef: base });
+      const reasons = result.restructure?.reasons ?? [];
+      expect(result.ok).toBe(false);
+      expect(reasons.filter((reason) => reason.code === "restructure-base-advanced")).toEqual([
+        { code: "restructure-base-advanced", path: "docs/design/harness/x.md" },
+      ]);
+      expect(reasons).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ code: "restructure-outside-mismatch", path: "src/b.ts" }),
+        ]),
+      );
+      expect(reasons).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            code: "restructure-hand-edit-unused",
+            path: "tests/t.test.ts",
+          }),
+        ]),
+      );
+      expect(requests).toHaveLength(1);
     } finally {
       removeTestTree(fixture.root);
     }
-  });
+  }, 120_000);
 });

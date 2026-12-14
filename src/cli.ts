@@ -38,6 +38,7 @@ import {
 import { registerGuardrailCommands } from "./cli/guardrail.ts";
 import { registerIssueCommands } from "./cli/issue.ts";
 import { registerLintGateCommands } from "./cli/lint-gates.ts";
+import { notifyClaudeFromMemory, parseNoticeKindOption } from "./cli/notify-claude.ts";
 import { registerPrMergeCommands } from "./cli/pr-merge.ts";
 import { registerReapCommands } from "./cli/reap.ts";
 import { registerLiveReviewCommands } from "./cli/review-live.ts";
@@ -145,16 +146,14 @@ import {
   selectPrecedingSessionFile,
 } from "./runtime/attempt-escalation.ts";
 import {
-  buildClaudeProviderInboxEntry,
   type ClaudeInboxPullRequestObservation,
   isClaudeMemoryWakeTarget,
   parseClaudeInboxPullRequestObservation,
-  publishClaudeInboxEntry,
   recoverAndSummarizeClaudeInboxForSessionStart,
   resolveClaudeWakeDelay,
-  resolveLiveClaudeTarget,
   waitForClaudeMemory,
 } from "./runtime/claude-memory-wake.ts";
+import { appendStatusPiggyback, statusSessionStartBlock } from "./runtime/claude-status-notice.ts";
 import { emitClaudeVersionWarning } from "./runtime/claude-version-warning.ts";
 import { detectMode, nextActionForMode, type RuntimeDetection } from "./runtime/detect.ts";
 import { beginE4GuardReceipt } from "./runtime/e4-guard-receipt.ts";
@@ -164,6 +163,7 @@ import {
   runNodeInvocationProbe,
   verifyNodeGeneration,
 } from "./runtime/node-bootstrap.ts";
+import { applyPoEscalationStopCheck } from "./runtime/po-escalation-stop.ts";
 import { createPostToolUseInput } from "./runtime/post-tool-use-input.ts";
 import {
   isLinkedWorktreeCheckout,
@@ -388,11 +388,10 @@ function runSessionStartSideEffects({
   // 並列 provider ごとに DB / memory を再読する必要がなく、lifecycle dispatch
   // (SessionStart/Stop) は呼び出し側で継続するため、JSON 経路では省略する。
   if (json) return;
-  surfaceSessionStartDigestToStdout(
-    repoRoot,
-    attemptEscalationBlock(repoRoot, input.session_id),
-    "stdout",
-  );
+  const project = requireProjectMemoryRoot(repoRoot);
+  const escalationBlock = attemptEscalationBlock(repoRoot, input.session_id);
+  surfaceSessionStartDigestToStdout(repoRoot, project, { escalationBlock });
+  process.stdout.write(statusSessionStartBlock({ repoRoot, sessionId: input.session_id, project }));
 }
 
 /**
@@ -439,8 +438,8 @@ function recentHeadCommits(repoRoot: string, limit = 5): string[] {
 function readMemoryThroughService(
   repoRoot: string,
   options: MemoryQueryOptions = {},
+  project = requireProjectMemoryRoot(repoRoot),
 ): MemoryReadResult {
-  const project = requireProjectMemoryRoot(repoRoot);
   let db: ReturnType<typeof openHarnessDb> | undefined;
   try {
     db = openHarnessDb(defaultHarnessDbPath(project.canonicalProjectRoot), {
@@ -480,11 +479,14 @@ function observeClaudeInboxPullRequest(
 
 function surfaceSessionStartDigestToStdout(
   repoRoot: string,
-  escalationBlock = "",
-  outputTo: "stdout" | "stderr" = "stdout",
+  project: ReturnType<typeof requireProjectMemoryRoot>,
+  {
+    escalationBlock = "",
+    outputTo = "stdout",
+  }: { escalationBlock?: string; outputTo?: "stdout" | "stderr" } = {},
 ): void {
   // memory は DB 障害と独立に正本ファイルから読む (PLAN-L7-468 欠陥 3)。
-  const memory = readMemoryThroughService(repoRoot, { limit: 5 });
+  const memory = readMemoryThroughService(repoRoot, { limit: 5 }, project);
   let unclaimedInbox: ReturnType<typeof recoverAndSummarizeClaudeInboxForSessionStart> | undefined;
   try {
     unclaimedInbox = recoverAndSummarizeClaudeInboxForSessionStart({ repoRoot });
@@ -1071,14 +1073,13 @@ session
     const repoRoot = requireRuntimeRepoRoot();
     dispatch(input, nodeDeps(repoRoot, gitHead), "Stop");
     writeHandoverWarnings();
-    // PLAN-L7-365 Step 2 (issue #78): Stop 境界で on-disk harness.db を自動追従。
-    // Stop hook の timeout 予算 (5s) を消費しないよう detached で fire-and-forget 起動し、
-    // fail-open — 起動失敗は警告のみで session 終了 (exit 0) を妨げない。
+    // PLAN-L7-365 Step 2 (#78): Stop 境界で harness.db を detached 起動で追従 (fail-open、timeout 予算を消費しない)。
     const refresh = spawnDetachedStopRefresh({ repoRoot });
     if (!refresh.launched && !refresh.coalesced) {
       process.stderr.write(`session-log: db refresh not launched (${refresh.reason})\n`);
     }
     process.stdout.write(`session-log: summary ${input.session_id ?? "ut-tdd-cli"}\n`);
+    applyPoEscalationStopCheck(input, repoRoot); // #1554 (fail-open、既定 observe)
   });
 
 session
@@ -1136,7 +1137,8 @@ hook
       pullRequestState: (pr) => observeClaudeInboxPullRequest(repoRoot, pr),
     });
     if (result.kind === "delivered" && result.message) {
-      process.stderr.write(`${result.message}\n`);
+      const text = appendStatusPiggyback(result.message, { repoRoot, sessionId: input.session_id });
+      process.stderr.write(`${text}\n`);
       process.exitCode = 2;
     } else if (result.kind === "denied") {
       process.stderr.write(`claude-memory-wake: denied (${result.reason})\n`);
@@ -3737,6 +3739,7 @@ memory
   .option("--body-file <path>", "read memory body from a UTF-8 file")
   .option("--tags <csv>", "comma-separated tags")
   .option("--notify-claude", "deliver this memory to an active Claude session immediately")
+  .option("--notice-kind <kind>", "action (default, wakes Claude) | status (does not stop Claude)")
   .option("--operation-id <id>", "stable delivery operation id")
   .option("--receipt-json", "print the registration receipt as one JSON line")
   .action(
@@ -3747,6 +3750,7 @@ memory
       bodyFile?: string;
       tags?: string;
       notifyClaude?: boolean;
+      noticeKind?: string;
       operationId?: string;
       receiptJson?: boolean;
     }) => {
@@ -3758,6 +3762,7 @@ memory
             .filter(Boolean)
         : [];
       try {
+        const noticeKind = parseNoticeKindOption(opts.noticeKind);
         const repoRoot = requireRuntimeRepoRoot({ allowCwdFallback: true });
         const project = requireProjectMemoryRoot(repoRoot);
         const entry = writeMemory({
@@ -3772,22 +3777,13 @@ memory
         process.stdout.write(`memory: wrote ${entry.source_path}\n`);
         const operationId = opts.operationId?.trim() || entry.content_hash.slice(0, 16);
         if (opts.notifyClaude) {
-          const mode = detectMode();
-          const originRuntime = mode.currentRuntime === "claude" ? "system" : "codex";
-          const target = resolveLiveClaudeTarget(repoRoot);
-          if (!target.ok) throw new Error(target.reason);
-          const notification = buildClaudeProviderInboxEntry({
-            memory: entry,
+          const deliveryPath = notifyClaudeFromMemory({
+            repoRoot,
             projectId: project.projectId,
+            memory: entry,
             operationId,
-            workspaceId: target.workspaceId,
-            producer: {
-              provider: originRuntime === "codex" ? "codex" : "claude",
-              sessionId: resolveRuntimeSessionId(),
-            },
-            target: { scope: "session", provider: "claude", sessionId: target.sessionId },
+            noticeKind,
           });
-          const deliveryPath = publishClaudeInboxEntry(repoRoot, notification);
           process.stdout.write(`memory: notified Claude via ${deliveryPath}\n`);
         }
         if (opts.receiptJson) {

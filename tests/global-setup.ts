@@ -1,10 +1,19 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { canonicalPath } from "../scripts/run-vitest-snapshot.ts";
 import {
   assertGitWorkspaceUnchanged,
   captureGitWorkspaceFingerprint,
 } from "./support/git-workspace-fingerprint.ts";
+import { prebuildSharedFixtures } from "./support/pack-consumer-runtime.ts";
+import { SHARED_FIXTURE_ROOT_ENV } from "./support/shared-clean-pack.ts";
+import { needsSharedFixturePrebuild } from "./support/shared-fixture-selection.ts";
 
-export default function setup(): () => void {
+export default async function setup(project?: {
+  vitest: { globTestSpecifications(filters?: string[]): Promise<{ moduleId: string }[]> };
+  config: { filters?: string[] };
+}): Promise<() => void> {
   const repoRoot = process.cwd();
   if (
     !process.env.UT_TDD_TEST_EXECUTION_ROOT ||
@@ -18,7 +27,20 @@ export default function setup(): () => void {
   if (!headRoot) throw new Error("Vitest detached HEAD read root is required");
   const before = captureGitWorkspaceFingerprint(fenceRoot, { volatileRuntimeIndex: true });
   const headBefore = captureGitWorkspaceFingerprint(headRoot);
+  // #2583 A: clean Pack / sealed generation を shard で 1 回だけ作るための共有 root。
+  // 中身は最初に必要とした worker が作る (lazy)。worker は spawn 時にこの env を継承する。
+  const sharedFixtureRoot = mkdtempSync(join(tmpdir(), "ut-tdd-shared-fixture-"));
+  process.env[SHARED_FIXTURE_ROOT_ENV] = sharedFixtureRoot;
+  // 選択された test file に Pack consumer test がある run だけ先行 build する。選択を取れない場合は
+  // build せず、consumer file の hook が ensureSharedFixture で lazy に作る (lock と .ready で 1 回)。
+  if (process.env.UT_TDD_SHARED_FIXTURE_PREBUILD !== "0" && project) {
+    const specs = await project.vitest.globTestSpecifications(project.config.filters);
+    if (needsSharedFixturePrebuild(specs.map((spec) => spec.moduleId))) {
+      await prebuildSharedFixtures();
+    }
+  }
   return () => {
+    rmSync(sharedFixtureRoot, { recursive: true, force: true, maxRetries: 5 });
     assertGitWorkspaceUnchanged(
       before,
       captureGitWorkspaceFingerprint(fenceRoot, { volatileRuntimeIndex: true }),

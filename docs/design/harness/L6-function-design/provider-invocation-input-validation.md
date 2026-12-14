@@ -35,11 +35,11 @@ CLIからprovider invocationを組み立てる前にmodel / reasoning effortを�
 
 `src/team/delegation-routing.ts` の `resolveDelegationRouting` は、既存のrole許可検証後、reviewer / workerのrouting分岐より前に、指定されたmodel / effortを既存schemaで検証する。不正値は既存の失敗shape (`ok: false` と `message`) で返す。model不正は `provider_model_invalid`、effort不正は `provider_effort_invalid` とし、両方不正ならmodelを先に報告する。省略時は既存のdefault / model policyを変えない。構文を受理しても、別契約のrole・review floor等の検証を免除しない。
 
-### 2.2 Team runのplan生成境界
+### 2.2 委譲のplan生成境界
 
-`src/runtime/adapter.ts` の `buildAdapterPlan` はteam runを含むplan生成境界で、effort正規化より前に同じ既存schemaを適用する。無効なmodel / effortを含むmemberについては、planを `available: false` とし、既存形式の `messages` に上記と同じ診断literalを載せ、実行用 `args` は空、provider用 `env` は未生成とする。providerやtaskを別の値へ置換・再routingして成功扱いしない。他memberのplan形状と、入力が有効な場合の既存plan挙動は維持する。診断へ入力の生値を含めない。
+`src/runtime/adapter.ts` の `buildAdapterPlan` は委譲のplan生成境界で、effort正規化より前に同じ既存schemaを適用する。無効なmodel / effortを含むmemberについては、planを `available: false` とし、既存形式の `messages` に上記と同じ診断literalを載せ、実行用 `args` は空、provider用 `env` は未生成とする。providerやtaskを別の値へ置換・再routingして成功扱いしない。他memberのplan形状と、入力が有効な場合の既存plan挙動は維持する。診断へ入力の生値を含めない。
 
-この検証をチームrun固有の別schemaや新source moduleへ分離しない。`resolveDelegationRouting` と `buildAdapterPlan` が同じschema正本を参照することで、CLI delegationとteam runの受理集合を一致させる。
+この検証を委譲固有の別schemaや新source moduleへ分離しない。`resolveDelegationRouting` と `buildAdapterPlan` が同じschema正本を参照することで、CLI delegationとteam runの受理集合を一致させる。
 
 ## 3. Windows cmd/bat invocationの最終防御
 
@@ -60,7 +60,6 @@ CLIからprovider invocationを組み立てる前にmodel / reasoning effortを�
 
 | 経路 | 入口検証 / builder | 失敗時の境界 |
 |---|---|---|
-| `ut-tdd team run` | team planの`buildAdapterPlan`でmodel / effortを検証し、実行時には共通builderを通す | 無効memberは利用不可planとなり、provider spawnは0回。token検査例外もspawn前に既存エラー処理へ載る。 |
 | `ut-tdd codex` / `ut-tdd claude` delegation | CLI入力を受けた`resolveDelegationRouting`でrole分岐前に検証し、plan / invocationの組立てでも既存の共通境界を保つ | 無効値はrouting / invocation実行へ進まず、provider spawnは0回。 |
 | provider probe / mode detection | `isProviderCommandSpawnable`が共通`buildProviderInvocation`を利用する | builder構築を含む既存catch境界内で失敗を`false`として返し、probeのrun countは0。 |
 
@@ -78,7 +77,7 @@ CLIからprovider invocationを組み立てる前にmodel / reasoning effortを�
 | invariant | 正常値の既存正規化、直接実行、stdin prompt、role/floorの独立検証を維持し、schemaや実行経路を複製しない。 |
 | oracle | 専用L7の正式oracle `U-CMDINPUT-001`〜`U-CMDINPUT-011` が、入口・最終境界・probe・stdinを独立して反証する。正式IDへの昇格はsource実装やGreen結果を意味しない。 |
 
-1. model / effortの許容値は既存schemaが単一正本であり、team runとdelegationで一致する。
+1. model / effortの許容値は既存schemaが単一正本であり、delegationの各入口で一致する。
 2. CLI入口での検証はWindows最終token検査の代替ではない。直接builderを使うprobe等も最終検査を通る。
 3. Windows cmd/batのresolved commandを含む全tokenに対し、`%`拒否はquote / spawnより先に実施する。
 4. 拒否時にmodel / effort・provider・taskを黙って変更して実行可能にしない。
@@ -154,7 +153,7 @@ gitの起動に対してはfail-closeとする: 拒否時は `listRemoteTags` �
 
 | 起動点 | 理由 |
 |---|---|
-| provider の実行: `src/cli/delegation.ts:212` (`ut-tdd codex` / `claude`)、`src/cli.ts:3439` (team run)、`src/cli/review-live.ts:156` (live reviewの入れ子CLI) | 正当な実行時間がtaskに依存して上限を持たない (review・実装sessionは数十分続く)。固定のtimeoutは正当な作業を途中で止め、verdict fileからreceiptへの封印を失わせる。delegationはstdioをinheritして対話を含み、停止は操作者に見えてCtrl-Cで止められる。provider CLIは自身でnetwork・認証を扱い、harness側のtimeoutでは原因を区別できない。CI (`harness-check.yml` / `review-attestation.yml`) はproviderを起動しない。 |
+| provider の実行: `src/cli/delegation.ts:212` (`ut-tdd codex` / `claude`)、`src/cli/review-live.ts:156` (live reviewの入れ子CLI) | 正当な実行時間がtaskに依存して上限を持たない (review・実装sessionは数十分続く)。固定のtimeoutは正当な作業を途中で止め、verdict fileからreceiptへの封印を失わせる。delegationはstdioをinheritして対話を含み、停止は操作者に見えてCtrl-Cで止められる。provider CLIは自身でnetwork・認証を扱い、harness側のtimeoutでは原因を区別できない。CI (`harness-check.yml` / `review-attestation.yml`) はproviderを起動しない。 |
 | provider probe `src/runtime/adapter.ts:340` (`--version`) と PATH lookup `:200` (`where.exe` / `which`) | networkにも認証にも触れず、L2の停止原因に該当しない。M1 §4のprobe契約を変えない。 |
 | `src/cli/distribution.ts:857` `gh --version` | GitHubへ接続しない存在確認である。 |
 | `git`の起動 (`src/`配下の`execFileSync("git", ...)` 等、直接の起動だけで60箇所超) | local repositoryの操作であり、network・認証プロンプトを伴わない。networkへ出る`git`は`update-check`の`ls-remote`だけで、既に`LS_REMOTE_TIMEOUT_MS` (5000) が付く (`setup-solo-team.md` §8「timeout 付き」)。`release-artifact-resolver.ts:97`はlocal操作で、既に`GIT_TERMINAL_PROMPT=0`を設定している。 |
