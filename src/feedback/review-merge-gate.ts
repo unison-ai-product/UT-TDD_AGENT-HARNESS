@@ -72,7 +72,7 @@ export function checkSelfAdmissionMark(
   mark: AdmissionMark,
 ): string | null {
   const { author, admitter } = identity;
-  if (author === null || admitter === null) return null;
+  if (author === null || admitter === null) return "admission_identity_unresolved";
   if (author.toLowerCase() === admitter.toLowerCase() && mark.selfAdmission !== true) {
     return "self_admission_mark_missing";
   }

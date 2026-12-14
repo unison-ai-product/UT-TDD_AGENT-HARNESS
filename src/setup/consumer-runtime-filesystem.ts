@@ -6,14 +6,12 @@ import {
   lstatSync,
   mkdirSync,
   openSync,
-  readFileSync,
   renameSync,
   rmSync,
-  type Stats,
   writeFileSync,
 } from "node:fs";
 import { dirname } from "node:path";
-import { fsyncDirectory } from "../shared/fs.ts";
+import { fsyncDirectory, readRegularFileSync } from "../shared/fs.ts";
 
 export {
   type DirectoryFsyncDeps,
@@ -35,15 +33,10 @@ function errorCode(error: unknown): string | undefined {
 }
 
 export function readPointer(path: string): PointerSnapshot {
-  let stat: Stats;
-  try {
-    stat = lstatSync(path);
-  } catch (error) {
-    if (errorCode(error) === "ENOENT") return null;
-    throw error;
-  }
-  if (!stat.isFile()) throw new Error("consumer_runtime_external_path");
-  return { bytes: readFileSync(path), mode: stat.mode & 0o777 };
+  const file = readRegularFileSync(path, { rejectSymlink: true });
+  if (file.kind === "absent") return null;
+  if (file.kind === "not-regular") throw new Error("consumer_runtime_external_path");
+  return { bytes: file.bytes, mode: file.mode };
 }
 
 export function samePointer(left: PointerSnapshot, right: PointerSnapshot): boolean {
@@ -118,7 +111,7 @@ export function publishActivePointer(
     const fd = openSync(tempPath, "wx", 0o600);
     ownedTemp = true;
     try {
-      writeFileSync(tempPath, input.bytes, { flag: "r+" });
+      writeFileSync(fd, input.bytes);
       chmodSync(tempPath, 0o444);
       fsyncSync(fd);
       assertPointer(pointerPath, prior);

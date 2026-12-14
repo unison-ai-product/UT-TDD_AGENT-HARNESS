@@ -16,7 +16,6 @@ import { homedir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { Command } from "commander";
 import { parse as parseYaml } from "yaml";
-import { buildReleasePublicationPlan } from "../github/ops-guard.ts";
 import { secretScanMessages } from "../lint/secret-scan.ts";
 import { detectMode } from "../runtime/detect.ts";
 import {
@@ -57,6 +56,7 @@ import { applyPackSync, copyCleanDistributionArtifact } from "./distribution-pac
 import * as privacy from "./distribution-privacy.ts";
 import { readTaggedSourceProductId } from "./distribution-source-package.ts";
 import { emitSyncPlan, type SyncPlanOptions } from "./distribution-sync-plan.ts";
+import { registerReleasePlanCommands } from "./release-plan.ts";
 
 function gitHead(): string | null {
   // Distribution commands are intentionally valid in an unpacked clean artifact,
@@ -1104,32 +1104,7 @@ export function registerDistributionCommands(program: Command): void {
       },
     );
 
-  distribution
-    .command("release-plan")
-    .description(
-      "emit non-destructive git tag and gh release commands for human-approved publishing",
-    )
-    .requiredOption("--tag <tag>", "release tag, e.g. v0.1.0")
-    .option("--repo <name>", "GitHub repository for release publication", DEFAULT_PACK_REPO)
-    .option("--json", "JSON output")
-    .action((opts: { tag: string; repo?: string; json?: boolean }) => {
-      const plan = buildReleasePublicationPlan({
-        tag: opts.tag,
-        repo: opts.repo ?? DEFAULT_PACK_REPO,
-        dryRun: true,
-      });
-      if (opts.json) {
-        process.stdout.write(`${JSON.stringify(plan, null, 2)}\n`);
-        process.exitCode = plan.ok ? 0 : 1;
-        return;
-      }
-      process.stdout.write(
-        `release plan: ${plan.ok ? "ok" : "blocked"} tag=${plan.tag} repo=${plan.repo}\n`,
-      );
-      for (const command of plan.commands) process.stdout.write(`  ${command}\n`);
-      process.stdout.write("  publish: requires PO approval; commands were not executed\n");
-      process.exitCode = plan.ok ? 0 : 1;
-    });
+  registerReleasePlanCommands(distribution, DEFAULT_PACK_REPO);
 
   distribution
     .command("package")

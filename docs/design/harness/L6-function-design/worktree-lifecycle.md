@@ -195,6 +195,7 @@ trash から戻す (purge される前)。archive commit は持たない。trash
 - `evaluateAutoPurge(trashFacts, now) => { allow: true } | { allow: false, reason }`: `merged_clean` と §6.3 の再検査を判定する純粋関数。
 - `evaluateConfirmedPurge(trashFacts, expectedOid) => { allow: true, loss } | { allow: false, reason }`: 個別の再検査と oid 一致を判定し、失われるものを返す。
 - `planRun(targets, config) => { run, deferred }`: 20 件上限を reap と purge に別に適用する純粋関数。
+- `reapWorktree({ fixtureRoot, repositoryRoot, targetPath, state, record, now }) => Promise<void>`: §6.2 の回収 adapter の callable contract。`fixtureRoot` は許可する canonical parent (`C:/dev` またはテストの一時 fixture root)、`repositoryRoot` はその内側の primary checkout である。実装は realpath を確認し、target が fixture root の直下にあり、primary でなく、かつ `repositoryRoot` と同じ Git common dir / worktree 列挙に登録されていることを確認する。別 repo で登録された target は拒否する。symlink / junction や外部 root へ traversal していないことも検証し、拒否時に mutation しない。成功時に trash へ rename し、隣接する `meta.json` と index 保護 ref を §6.2 どおり作る。テストは isolated temp root を渡し、通常実行の呼び出し側は `C:/dev` を使う。返り値や CLI 出力形式は追加せず、テストは実際の trash byte、`meta.json`、Git ref を観測する。
 - adapter (副作用): `git` / `gh` / ファイルの read と write、junction の unlink、trash への rename、lease の読み取りと生存判定、監査ログの追記。
 
 ## 10. 既存の残骸の初回回収手順

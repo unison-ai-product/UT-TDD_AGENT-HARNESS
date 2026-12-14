@@ -249,7 +249,7 @@ async function measureFull(repo, baseCommit, codemodCommit, moveTablePath, expec
     throw error;
   }
   const { moveTableSha256: tableSha256, baseTree, moves, resolutionTables: tables, selection } = loaded;
-  const scan = scanReferences(repo, baseCommit, moves);
+  const scan = scanReferences({ repo, baseCommit, moves });
   const selectedEntries = selection.ok ? (selection.table?.entries ?? []) : [];
   const neededBlobIds = new Set([
     ...scan.hits.map((hit) => hit.blob),

@@ -236,8 +236,7 @@ DB発火点は `findings`、`quality_signals`、`feedback_events`、`graph_nodes
 **Provider materialization (PLAN-L7-135, 2026-06-23) の外部形状**: `ut-tdd skill suggest --inject --json`
 は provider-neutral context manifest である。出力するのは skill paths と reasons のみ
 (`required_paths`, `optional_paths`, `missing_skill_ids`) で、skill bodies は出さない。
-`ut-tdd codex --plan ...` / `ut-tdd claude --plan ...` と `ut-tdd team run
---plan ...` は、同じ manifest を `UT-TDD context injection` として adapter stdin に materialize する。
+`ut-tdd codex --plan ...` / `ut-tdd claude --plan ...` は、同じ manifest を `UT-TDD context injection` として adapter stdin に materialize する。
 そのため Claude と Codex は同一 scope の skill context を受け取り、argv は固定 command metadata のままにする。
 `ut-tdd task route --plan ... --execute` も cost-tier/model routing 後に同じ materialization path を使うため、
 difficulty routing と skill injection は provider adapter plan で合流する。

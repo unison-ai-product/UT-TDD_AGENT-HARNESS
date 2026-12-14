@@ -17,7 +17,6 @@ import {
   existsSync,
   mkdirSync,
   readdirSync,
-  readFileSync,
   realpathSync,
   rmSync,
   statSync,
@@ -247,6 +246,7 @@ import {
   ensureSkillAssetsIgnored,
   materializeSkillAssets,
 } from "../shared/embedded-skills.ts";
+import { readRegularFileSync } from "../shared/fs.ts";
 import { BUILTIN_GITHUB_TEMPLATES, COMMON_FILES, type TemplateSet } from "./templates.ts";
 
 export type { Confirm, GhRunner };
@@ -963,13 +963,9 @@ function captureSetupFiles(repoRoot: string): SetupSnapshot {
   const directories = new Map<string, SetupDirectorySnapshot>();
   for (const relativePath of setupTargetPaths()) {
     const path = resolve(repoRoot, relativePath);
-    if (!existsSync(path)) {
-      files.set(path, null);
-    } else {
-      const stat = statSync(path);
-      if (!stat.isFile()) throw new Error("consumer_runtime_setup_snapshot");
-      files.set(path, { bytes: readFileSync(path), mode: stat.mode & 0o777 });
-    }
+    const file = readRegularFileSync(path);
+    if (file.kind === "not-regular") throw new Error("consumer_runtime_setup_snapshot");
+    files.set(path, file.kind === "absent" ? null : { bytes: file.bytes, mode: file.mode });
     let parent = dirname(path);
     while (parent !== resolve(repoRoot) && parent !== dirname(parent)) {
       if (!directories.has(parent)) {
@@ -1019,17 +1015,15 @@ function captureRuntimeTree(root: string): RuntimeTreeSnapshot {
     for (const name of readdirSync(path)) {
       const child = join(path, name);
       const childRelative = join(relativePath, name);
+      const file = readRegularFileSync(child);
+      if (file.kind === "file") {
+        entries.set(childRelative, { kind: "file", bytes: file.bytes, mode: file.mode });
+        continue;
+      }
       const stat = statSync(child);
-      if (stat.isDirectory()) {
-        entries.set(childRelative, { kind: "directory", mode: stat.mode & 0o777 });
-        visit(child, childRelative);
-      } else if (stat.isFile())
-        entries.set(childRelative, {
-          kind: "file",
-          bytes: readFileSync(child),
-          mode: stat.mode & 0o777,
-        });
-      else throw new Error("consumer_runtime_setup_snapshot");
+      if (!stat.isDirectory()) throw new Error("consumer_runtime_setup_snapshot");
+      entries.set(childRelative, { kind: "directory", mode: stat.mode & 0o777 });
+      visit(child, childRelative);
     }
   };
   visit(root, "");

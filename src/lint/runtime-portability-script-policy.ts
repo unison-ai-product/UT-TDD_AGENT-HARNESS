@@ -9,6 +9,8 @@ export const ALLOWED_NODE_SCRIPTS = new Set([
   "scripts/measure-path-impact.mjs",
   "scripts/pack-canary-acceptance.mjs",
   "scripts/codemod-restructure.mjs",
+  // Internal gate entry defined by restructure-codemod §13; it receives effectiveTree outside the CLI.
+  "scripts/codemod-restructure-internal.mjs",
   // The pinned tree-hash acceptance test invokes this verifier from the execution snapshot with Node.
   "scripts/verify-restructure-tree.mjs",
   "scripts/hosted-pack-build.mjs",
