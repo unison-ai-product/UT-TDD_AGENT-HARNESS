@@ -63,6 +63,10 @@ export const REINFORCEMENT_MARKERS: readonly string[] = [
 
 const EXACT_VERSION = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
 const LOCAL_SPEC = /^(?:workspace|file|link):/;
+/** SPDX の license-id。末尾の `+` (or-later) は 1 つだけ許す。 */
+const LICENSE_ID = /^[A-Za-z0-9.-]+\+?$/;
+/** SPDX の WITH に続く exception-id。`+` は付かない。 */
+const EXCEPTION_ID = /^[A-Za-z0-9.-]+$/;
 
 export function cmpCodePoint(a: string, b: string): number {
   const x = Array.from(a);
@@ -122,16 +126,15 @@ export function isSpdxExpression(expression: string): boolean {
   const tokens = expression.match(/\(|\)|[^\s()]+/g);
   if (tokens === null) return false;
   let pos = 0;
-  const id = (t: string | undefined): boolean => t !== undefined && /^[A-Za-z0-9.+-]+$/.test(t);
   const isOp = (t: string | undefined): boolean => t === "AND" || t === "OR" || t === "WITH";
   const simple = (): boolean => {
     const t = tokens[pos];
-    if (!id(t) || isOp(t)) return false;
+    if (t === undefined || isOp(t) || !LICENSE_ID.test(t)) return false;
     pos++;
     if (tokens[pos] === "WITH") {
       pos++;
       const e = tokens[pos];
-      if (!id(e) || isOp(e)) return false;
+      if (e === undefined || isOp(e) || !EXCEPTION_ID.test(e)) return false;
       pos++;
     }
     return true;

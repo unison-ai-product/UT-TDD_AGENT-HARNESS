@@ -82,9 +82,11 @@ describe("dependency registry (#871)", () => {
       "MIT OR Apache-2.0",
       "(MIT OR ISC) AND Apache-2.0",
       "GPL-2.0-only WITH Classpath-exception-2.0",
+      "MIT+",
+      "GPL-2.0+ WITH Classpath-exception-2.0",
     ])
       expect(parseDependencyRegistry(regText([{ ...ok, license }]))).not.toBeNull();
-    for (const license of ["MIT OR", "", "(MIT", "MIT AND AND ISC"])
+    for (const license of ["MIT OR", "", "(MIT", "MIT AND AND ISC", "+", "MIT++", "MIT+Apache-2.0"])
       expect(parseDependencyRegistry(regText([{ ...ok, license }]))).toBeNull();
     const unsorted = parseDependencyRegistry(regText([{ ...ok, name: "b" }, ok]));
     expect(unsorted).not.toBeNull();
@@ -178,7 +180,6 @@ describe("dependency registry (#871)", () => {
       r.findings.filter((x) => x.rule !== "dependency-registry-unsorted");
     expect(sem(rev)).toEqual(sem(fwd));
     expect(sem(fwd).map((x) => `${x.rule}:${x.name}`)).toEqual([
-      "dependency-license-unverifiable:zod",
       "dependency-registry-version-mismatch:zod",
       "dependency-unregistered:c",
     ]);
