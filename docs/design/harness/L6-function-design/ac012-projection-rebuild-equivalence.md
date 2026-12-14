@@ -30,30 +30,68 @@ UTV4-AC-012 は「harness.db を消して正本ファイルから作り直す」
 - `refactor_candidates` の判断正本は #2603 の decision-receipt pair が所有する。本書はその receipt schema や投影規則を複製せず、freeze 済み owner contract が source map に結ばれるまで当該 table を未分類として扱う。
 - 一回の比較で使う source snapshot は両 DB に同じ bytes を与える。snapshot identity は repo input tree と参照する canonical ledger の identity/digest を束ねる。読み込み失敗、snapshot 差替え、途中変化は空集合や成功として扱わない。
 
-## 3. 行比較関数
+## 3. 単位契約 (unit contract)
 
-`compareProjectionRebuildRows(input) => ProjectionRebuildComparison` は純粋な行比較である。`input` は既存 DB の read-only row set、別の fresh DB の rebuild row set、table source map、および同一の `sourceSnapshotId` を持つ。
-
-1. 対象 table は全件列挙され、map のない table / key / source は `source_unmapped` とする。table の欠落も空表として成功扱いしない。
-2. 各 table の宣言 primary key で行を整列し、全列の値を型を保って比較する。行数だけの一致は pass 根拠にならない。
-3. 差異は `existing_only` (再構築結果に無い既存行)、`rebuilt_only` (既存に無い再構築行)、`content_mismatch` (同じ key の列値差) に分ける。`existing_only` のうち canonical source へ辿れない行は DB-only として数える。
-4. `ok=true` は source map が complete で、両方の table/key 集合と全列の行内容が一致し、`dbOnlyCount=0` の場合だけ返す。比較不能、未分類、読取失敗、rebuild失敗は `ok=false` かつ `complete=false` とする。
+値比較は列名と値型を含めた正規化で行う。SQLite `NULL` は `null`、integer/real は数値型を保持し、blob はbyte列として比較する。SQLite内部表、接続識別子、ページ配置は入力に含めない。
 
 ```ts
+type ProjectionValue = null | boolean | number | string | Uint8Array;
+type ProjectionRow = Record<string, ProjectionValue>;
+interface ProjectionTableRows {
+  table: string;
+  columns: string[];
+  primaryKey: string[];
+  rows: ProjectionRow[];
+  readComplete: boolean;
+}
+interface ProjectionSource {
+  table: string;
+  owner: string;
+  sourceRef: string;
+  primaryKey: string[];
+  rebuildMethod: string;
+}
+interface ProjectionRebuildComparisonInput {
+  sourceSnapshotIdBefore: string;
+  sourceSnapshotIdRebuilt: string;
+  registeredTables: string[];
+  sourceMap: ProjectionSource[];
+  canonicalRows: ProjectionTableRows[];
+  before: ProjectionTableRows[];
+  rebuilt: ProjectionTableRows[];
+}
+type ProjectionFindingKind =
+  | "existing_only" | "rebuilt_only" | "content_mismatch"
+  | "source_unmapped" | "source_snapshot_mismatch" | "read_failed";
+interface ProjectionRebuildFinding {
+  table: string;
+  key?: Record<string, ProjectionValue>;
+  kind: ProjectionFindingKind;
+  columns?: string[];
+  reason?: string;
+}
 interface ProjectionRebuildComparison {
   ok: boolean;
   complete: boolean;
   sourceSnapshotId: string;
   comparedTables: string[];
   dbOnlyCount: number;
-  findings: Array<{
-    table: string;
-    key: Record<string, string | number | null>;
-    kind: "existing_only" | "rebuilt_only" | "content_mismatch" | "source_unmapped";
-    columns?: string[];
-  }>;
+  findings: ProjectionRebuildFinding[];
 }
+compareProjectionRebuildRows(input: ProjectionRebuildComparisonInput) => ProjectionRebuildComparison
 ```
+
+| Function | Signature | pre | post | invariant | oracle |
+|---|---|---|---|---|---|
+| `compareProjectionRebuildRows` | `compareProjectionRebuildRows(input: ProjectionRebuildComparisonInput) => ProjectionRebuildComparison` | `registeredTables` は `HARNESS_DB_TABLES` と同じ集合で重複なし。canonical/before/rebuilt の各 table は列名・PK・row を持ち、同一 `sourceSnapshotId` と完全な source map を参照する。canonical rows は sourceMap の owner/source からsnapshotを読み取った期待値、beforeはread-only既存 row、rebuiltは独立fresh DBのrow。 | 全対象tableについて canonical/before/rebuilt のPK集合と全列値を照合し、差異をfindingに返す。beforeにあってcanonical rowsにない行を `dbOnlyCount` に数える。 | 入力配列・DBを変更しない。行順・挿入順に結果は依存しない。mapのないtable/owner/source、table欠落、snapshot不一致、いずれかの読取失敗は `complete=false` かつ `ok=false`。同一PKの値型または列値差は `content_mismatch`。 | `CANDIDATE-U-DBREBUILD-001..005`。001は同値正系、002は同一件数/PKでの列差、003はDB-only ghost row、004は未分類/snapshot/read failure、005は差異方向3種を検査する。 |
+
+関数の判定手順は次の通り。
+
+1. `registeredTables` と canonical/before/rebuilt/sourceMap の table 集合を照合する。欠落・未知・重複、対応する owner/source/rebuild method の欠落を `source_unmapped`、取得が未完了の table を `read_failed` として記録する。
+2. snapshot ID が空、または before/rebuilt で異なる場合は `source_snapshot_mismatch` を記録し、source snapshotを共有できていない比較として `complete=false` にする。
+3. 各tableでPK値の tuple を安定順に並べ、canonical/before/rebuilt の列名と全値を型保持で比較する。同じPKの列差は `content_mismatch`、canonicalから見て片側だけの行は `existing_only` / `rebuilt_only` とする。
+4. before row集合からcanonical row集合を引いた件数を `dbOnlyCount` とする。sourceにないbefore rowだけをDB-onlyとし、sourceの照合不能は `source_unmapped` として完了扱いしない。
+5. `complete=true` は対象全表の読み取り・map・snapshot照合が完了した場合だけ、`ok=true` はcanonical/before/rebuiltのPK集合・全列値が一致し、`dbOnlyCount=0`、findingsが空の場合だけ返す。
 
 ## 4. 成立条件と非目的
 
