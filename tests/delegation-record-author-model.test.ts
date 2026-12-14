@@ -7,11 +7,11 @@ import { executeAdapterPlanForCli } from "../src/cli/delegation.ts";
 import { beginRuntimeRecord } from "../src/cli/delegation-support.ts";
 import { registerLiveReviewCommands } from "../src/cli/review-live.ts";
 import { buildAdapterPlan } from "../src/runtime/adapter.ts";
+import { resolveDispatchAuthorModel } from "../src/team/delegation-reap.ts";
 import {
   DELEGATION_RECORD_SCHEMA,
   delegationRecordDir,
   deriveAuthorModel,
-  resolveDispatchAuthorModel,
   writeDelegationRecord,
 } from "../src/team/delegation-record.ts";
 import { ensureTrackedProjectIdentity } from "./support/project-identity-fixture.ts";

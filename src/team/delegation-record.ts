@@ -1,45 +1,33 @@
+import { spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
+import { linkSync, mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
+import { hostname } from "node:os";
 import { join } from "node:path";
 import { authorModelDenial } from "./author-model.ts";
 
 /**
  * 委譲 (`ut-tdd claude|codex --execute`) の audit record と、そこからの author model の導出 (#2522)。
  * 記録が無い・曖昧・壊れている・model 不明は、すべて拒否する (fail-close)。
+ * 設計: docs/design/harness/L6-function-design/author-model-delegation-record.md §3。
  */
 export const DELEGATION_RECORD_SCHEMA = "ut-tdd.delegation-record/v1";
+export const DELEGATION_RESERVATION_SCHEMA = "ut-tdd.delegation-reservation/v1";
+export const DELEGATION_ABANDONED_SCHEMA = "ut-tdd.delegation-abandoned/v1";
+export const DELEGATION_REAPED_SCHEMA = "ut-tdd.delegation-reaped/v1";
+
+/** 子プロセスの最大実行時間。spawn の timeout として渡し、予約の deadlineAt の根拠にする。 */
+export const DELEGATION_CHILD_TIMEOUT_MS = 30 * 60 * 1000;
 
 export const DELEGATION_RECORD_REASONS = {
   missing: "review_author_model_record_missing",
   invalid: "review_author_model_record_invalid",
   ambiguous: "review_author_model_record_ambiguous",
   mismatch: "review_author_model_record_mismatch",
-  unresolved: "delegation_record_unresolved_reservation",
   reserveFailed: "delegation_record_reserve_failed",
   commitFailed: "delegation_record_commit_failed",
   notStarted: "delegation_child_not_started",
   abandonFailed: "delegation_record_abandon_failed",
 } as const;
-
-export const DELEGATION_RESERVATION_SCHEMA = "ut-tdd.delegation-reservation/v1";
-
-const RESERVATION_KEYS = [
-  "schemaVersion",
-  "recordId",
-  "provider",
-  "reviewLane",
-  "headAtStart",
-  "startedAt",
-] as const;
-
-export interface DelegationReservation {
-  readonly schemaVersion: typeof DELEGATION_RESERVATION_SCHEMA;
-  readonly recordId: string;
-  readonly provider: Family;
-  readonly reviewLane: boolean;
-  readonly headAtStart: string | null;
-  readonly startedAt: string;
-}
 
 type Family = "codex" | "claude";
 
@@ -57,6 +45,22 @@ const RECORD_KEYS = [
   "exitCode",
 ] as const;
 
+const RESERVATION_KEYS = [
+  "schemaVersion",
+  "recordId",
+  "provider",
+  "reviewLane",
+  "model",
+  "headAtStart",
+  "startedAt",
+  "deadlineAt",
+  "ownerPid",
+  "ownerHost",
+] as const;
+
+const ABANDONED_KEYS = ["schemaVersion", "recordId", "abandonedAt"] as const;
+const REAPED_KEYS = ["schemaVersion", "recordId", "headAtReap", "reapedAt"] as const;
+
 export interface DelegationRecord {
   readonly schemaVersion: typeof DELEGATION_RECORD_SCHEMA;
   readonly recordId: string;
@@ -69,6 +73,27 @@ export interface DelegationRecord {
   readonly startedAt: string;
   readonly completedAt: string;
   readonly exitCode: number | null;
+}
+
+/** 起動前に書く予約。model は起動前に解決した値 (解決できなければ null)。 */
+export interface DelegationReservation {
+  readonly schemaVersion: typeof DELEGATION_RESERVATION_SCHEMA;
+  readonly recordId: string;
+  readonly provider: Family;
+  readonly reviewLane: boolean;
+  readonly model: string | null;
+  readonly headAtStart: string | null;
+  readonly startedAt: string;
+  readonly deadlineAt: string;
+  readonly ownerPid: number;
+  readonly ownerHost: string;
+}
+
+export interface DelegationReaped {
+  readonly schemaVersion: typeof DELEGATION_REAPED_SCHEMA;
+  readonly recordId: string;
+  readonly headAtReap: string | null;
+  readonly reapedAt: string;
 }
 
 /** 記録本文 (schemaVersion と recordId を除く)。 */
@@ -89,12 +114,13 @@ export function delegationRecordDir(repoRoot: string): string {
 
 /**
  * 子プロセスを起動する前の確保 (reserve)。records dir を作り `<recordId>.reserved` を排他で作る。
- * `.reserved` は導出の読み取り対象ではない。失敗したら起動してはならない。
+ * 失敗したら起動してはならない。
  */
 export function reserveDelegationRecord(input: {
   readonly repoRoot: string;
   readonly provider: Family;
   readonly reviewLane: boolean;
+  readonly model: string | null;
   readonly headAtStart: string | null;
   readonly startedAt: string;
 }):
@@ -108,8 +134,12 @@ export function reserveDelegationRecord(input: {
     recordId,
     provider: input.provider,
     reviewLane: input.reviewLane,
+    model: input.model,
     headAtStart: input.headAtStart,
     startedAt: input.startedAt,
+    deadlineAt: new Date(Date.parse(input.startedAt) + DELEGATION_CHILD_TIMEOUT_MS).toISOString(),
+    ownerPid: process.pid,
+    ownerHost: hostname(),
   };
   try {
     mkdirSync(directory, { recursive: true });
@@ -127,37 +157,31 @@ export function reserveDelegationRecord(input: {
 }
 
 /**
- * 子プロセスの終了後の確定 (commit)。`<recordId>.json` を排他で作り、成功したら `.reserved` を消す。
- * 失敗したら作りかけの `.json` を消し、`.reserved` は証跡として残す (導出は record missing で止まる)。
+ * 子プロセスの終了後の確定 (commit)。record を `.json.tmp` に書き、`.json` を排他で公開する (link)。
+ * 成功したら `.tmp` と `.reserved` を消す。失敗したら `.json` を残さず、`.reserved` は証跡として残す。
  */
 export function commitDelegationRecord(
   reservation: DelegationRecordReservation,
   body: DelegationRecordBody,
 ): DelegationRecordStep {
   const jsonPath = join(reservation.directory, `${reservation.recordId}.json`);
+  const tmpPath = `${jsonPath}.tmp`;
   const record: DelegationRecord = {
     schemaVersion: DELEGATION_RECORD_SCHEMA,
     recordId: reservation.recordId,
     ...body,
   };
   try {
-    writeFileSync(jsonPath, `${JSON.stringify(record, null, 2)}\n`, { flag: "wx" });
+    writeFileSync(tmpPath, `${JSON.stringify(record, null, 2)}\n`, { flag: "wx" });
+    linkSync(tmpPath, jsonPath);
   } catch (error) {
-    // EEXIST は他者の file の可能性があるので消さない。それ以外の失敗は部分書き込みを消す。
-    if ((error as NodeJS.ErrnoException).code !== "EEXIST") {
-      try {
-        unlinkSync(jsonPath);
-      } catch {
-        // 部分書き込みが無ければ消すものは無い。
-      }
-    }
+    removeQuietly(tmpPath);
+    // EEXIST は他者の file の可能性があるので消さない。それ以外は途中の .json を消す。
+    if ((error as NodeJS.ErrnoException).code !== "EEXIST") removeQuietly(jsonPath);
     return { ok: false, reason: DELEGATION_RECORD_REASONS.commitFailed };
   }
-  try {
-    unlinkSync(join(reservation.directory, `${reservation.recordId}.reserved`));
-  } catch {
-    // record は確定済み。消せなかった .reserved は導出の対象外なので無害。
-  }
+  removeQuietly(tmpPath);
+  removeQuietly(join(reservation.directory, `${reservation.recordId}.reserved`));
   return { ok: true };
 }
 
@@ -165,23 +189,45 @@ export function commitDelegationRecord(
 export function abandonDelegationRecord(
   reservation: DelegationRecordReservation,
 ): DelegationRecordStep {
+  const body = {
+    schemaVersion: DELEGATION_ABANDONED_SCHEMA,
+    recordId: reservation.recordId,
+    abandonedAt: new Date().toISOString(),
+  };
   try {
-    writeFileSync(join(reservation.directory, `${reservation.recordId}.abandoned`), "", {
-      flag: "wx",
-    });
+    writeFileSync(
+      join(reservation.directory, `${reservation.recordId}.abandoned`),
+      `${JSON.stringify(body, null, 2)}\n`,
+      { flag: "wx" },
+    );
   } catch {
     return { ok: false, reason: DELEGATION_RECORD_REASONS.abandonFailed };
   }
   return { ok: true };
 }
 
+function removeQuietly(path: string): void {
+  try {
+    unlinkSync(path);
+  } catch {
+    // 無ければ消すものは無い。残った .tmp は導出が読まない。
+  }
+}
+
 /** reserve と commit を続けて行う (テスト fixture 向け)。失敗は例外にする。 */
 export function writeDelegationRecord(
-  input: DelegationRecordBody & { readonly repoRoot: string; readonly provider: Family },
+  input: DelegationRecordBody & { readonly repoRoot: string },
 ): DelegationRecord {
-  const reserved = reserveDelegationRecord(input);
+  const { repoRoot, ...body } = input;
+  const reserved = reserveDelegationRecord({
+    repoRoot,
+    provider: body.provider,
+    reviewLane: body.reviewLane,
+    model: body.model,
+    headAtStart: body.headAtStart,
+    startedAt: body.startedAt,
+  });
   if (!reserved.ok) throw new Error(reserved.reason);
-  const { repoRoot: _repoRoot, ...body } = input;
   const step = commitDelegationRecord(reserved.reservation, body);
   if (!step.ok) throw new Error(step.reason);
   return {
@@ -197,8 +243,11 @@ function isNullableHex(value: unknown): boolean {
   return value === null || (typeof value === "string" && HEX40.test(value));
 }
 
-/** exact keys と型を検査する。読めない・余分な key を持つ record は受理しない。 */
-export function parseDelegationRecord(text: string): DelegationRecord | undefined {
+function hasExactKeys(value: Record<string, unknown>, keys: readonly string[]): boolean {
+  return Object.keys(value).sort().join(",") === [...keys].sort().join(",");
+}
+
+function parseJsonObject(text: string): Record<string, unknown> | undefined {
   let value: unknown;
   try {
     value = JSON.parse(text);
@@ -206,8 +255,13 @@ export function parseDelegationRecord(text: string): DelegationRecord | undefine
     return undefined;
   }
   if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
-  const record = value as Record<string, unknown>;
-  if (Object.keys(record).sort().join(",") !== [...RECORD_KEYS].sort().join(",")) return undefined;
+  return value as Record<string, unknown>;
+}
+
+/** exact keys と型を検査する。読めない・余分な key を持つ record は受理しない。 */
+export function parseDelegationRecord(text: string): DelegationRecord | undefined {
+  const record = parseJsonObject(text);
+  if (!record || !hasExactKeys(record, RECORD_KEYS)) return undefined;
   if (record.schemaVersion !== DELEGATION_RECORD_SCHEMA) return undefined;
   if (typeof record.recordId !== "string" || record.recordId.length === 0) return undefined;
   if (record.provider !== "codex" && record.provider !== "claude") return undefined;
@@ -215,33 +269,41 @@ export function parseDelegationRecord(text: string): DelegationRecord | undefine
   if (record.model !== null && typeof record.model !== "string") return undefined;
   if (typeof record.reviewLane !== "boolean") return undefined;
   if (!isNullableHex(record.headAtStart) || !isNullableHex(record.headAtEnd)) return undefined;
-  if (typeof record.startedAt !== "string" || typeof record.completedAt !== "string") {
+  if (typeof record.startedAt !== "string" || typeof record.completedAt !== "string")
     return undefined;
-  }
   if (record.exitCode !== null && typeof record.exitCode !== "number") return undefined;
   return record as unknown as DelegationRecord;
 }
 
 /** `.reserved` の exact keys と型を検査する。読めなければ undefined。 */
 export function parseDelegationReservation(text: string): DelegationReservation | undefined {
-  let value: unknown;
-  try {
-    value = JSON.parse(text);
-  } catch {
-    return undefined;
-  }
-  if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
-  const reservation = value as Record<string, unknown>;
-  if (Object.keys(reservation).sort().join(",") !== [...RESERVATION_KEYS].sort().join(","))
-    return undefined;
+  const reservation = parseJsonObject(text);
+  if (!reservation || !hasExactKeys(reservation, RESERVATION_KEYS)) return undefined;
   if (reservation.schemaVersion !== DELEGATION_RESERVATION_SCHEMA) return undefined;
   if (typeof reservation.recordId !== "string" || reservation.recordId.length === 0)
     return undefined;
   if (reservation.provider !== "codex" && reservation.provider !== "claude") return undefined;
   if (typeof reservation.reviewLane !== "boolean") return undefined;
+  if (reservation.model !== null && typeof reservation.model !== "string") return undefined;
   if (!isNullableHex(reservation.headAtStart)) return undefined;
-  if (typeof reservation.startedAt !== "string") return undefined;
+  if (typeof reservation.startedAt !== "string" || typeof reservation.deadlineAt !== "string")
+    return undefined;
+  if (typeof reservation.ownerPid !== "number" || typeof reservation.ownerHost !== "string")
+    return undefined;
   return reservation as unknown as DelegationReservation;
+}
+
+/** `.abandoned` / `.reaped` の exact keys と書式を検査する。file 名の recordId と一致しなければ不正。 */
+function parseMarker(
+  text: string,
+  recordId: string,
+  schema: string,
+  keys: readonly string[],
+): Record<string, unknown> | undefined {
+  const marker = parseJsonObject(text);
+  if (!marker || !hasExactKeys(marker, keys)) return undefined;
+  if (marker.schemaVersion !== schema || marker.recordId !== recordId) return undefined;
+  return marker;
 }
 
 export type AuthorModelDerivation =
@@ -249,14 +311,31 @@ export type AuthorModelDerivation =
   | { readonly ok: false; readonly reason: string };
 
 /**
- * 委譲の記録から author model を導く (§3.2)。
- * 読めない file が 1 件でもあれば止める。未解決の予約が同じ family・reviewer 以外・HEAD (開始時 or null) にあれば、
- * 既存の record があっても止める。候補は family・reviewLane=false・head (開始時か終了時) の一致で絞る。
+ * 祖先判定。`ancestor` が `descendant` の祖先 (同じ commit を含む) なら true、違えば false、判定できなければ undefined。
+ * undefined の扱いは呼び出し側が fail-close で決める。
  */
+export type AncestryCheck = (ancestor: string, descendant: string) => boolean | undefined;
+
+export function gitAncestryCheck(repoRoot: string): AncestryCheck {
+  return (ancestor, descendant) => {
+    const result = spawnSync("git", ["merge-base", "--is-ancestor", ancestor, descendant], {
+      cwd: repoRoot,
+      windowsHide: true,
+    });
+    if (result.status === 0) return true;
+    if (result.status === 1) return false;
+    return undefined;
+  };
+}
+
+const RECORD_KINDS = [".json", ".reserved", ".abandoned", ".reaped"] as const;
+
+/** 導出の本体 (§3.2)。file を書かない。 */
 export function deriveAuthorModel(input: {
   readonly repoRoot: string;
   readonly authorFamily: Family;
   readonly exactHead: string;
+  readonly isAncestor?: AncestryCheck;
 }): AuthorModelDerivation {
   const directory = delegationRecordDir(input.repoRoot);
   let names: string[];
@@ -265,44 +344,33 @@ export function deriveAuthorModel(input: {
   } catch {
     return { ok: false, reason: DELEGATION_RECORD_REASONS.missing };
   }
+  const loaded = loadRecordFiles(directory, names);
+  if (!loaded.ok) return { ok: false, reason: DELEGATION_RECORD_REASONS.invalid };
+  const { records, reservations, reaped } = loaded;
   const present = new Set(names);
   const head = input.exactHead.toLowerCase();
-  const candidates: DelegationRecord[] = [];
-  const reservations: DelegationReservation[] = [];
-  for (const name of names) {
-    if (!name.endsWith(".json") && !name.endsWith(".reserved")) continue;
-    let text: string;
-    try {
-      text = readFileSync(join(directory, name), "utf8");
-    } catch {
-      return { ok: false, reason: DELEGATION_RECORD_REASONS.invalid };
-    }
-    if (name.endsWith(".reserved")) {
-      const reservation = parseDelegationReservation(text);
-      if (!reservation) return { ok: false, reason: DELEGATION_RECORD_REASONS.invalid };
-      reservations.push(reservation);
-      continue;
-    }
-    const record = parseDelegationRecord(text);
-    if (!record) return { ok: false, reason: DELEGATION_RECORD_REASONS.invalid };
+  const isAncestor = input.isAncestor ?? gitAncestryCheck(input.repoRoot);
+  const candidates: Array<string | null> = [];
+  for (const record of records) {
     if (record.provider !== input.authorFamily || record.reviewLane) continue;
     if (record.headAtStart !== head && record.headAtEnd !== head) continue;
-    candidates.push(record);
+    candidates.push(record.model);
   }
-  const unresolved = reservations.some(
-    (reservation) =>
-      !present.has(`${reservation.recordId}.json`) &&
-      !present.has(`${reservation.recordId}.abandoned`) &&
-      reservation.provider === input.authorFamily &&
-      !reservation.reviewLane &&
-      (reservation.headAtStart === head || reservation.headAtStart === null),
-  );
-  if (unresolved) return { ok: false, reason: DELEGATION_RECORD_REASONS.unresolved };
+  for (const reservation of reservations) {
+    if (
+      present.has(`${reservation.recordId}.json`) ||
+      present.has(`${reservation.recordId}.abandoned`)
+    )
+      continue;
+    if (reservation.provider !== input.authorFamily || reservation.reviewLane) continue;
+    if (!reservationInRange(reservation, reaped.get(reservation.recordId), head, isAncestor))
+      continue;
+    candidates.push(reservation.model);
+  }
   if (candidates.length === 0) return { ok: false, reason: DELEGATION_RECORD_REASONS.missing };
-  if (candidates.some((record) => record.model === null)) {
+  if (candidates.some((model) => model === null))
     return { ok: false, reason: DELEGATION_RECORD_REASONS.invalid };
-  }
-  const models = [...new Set(candidates.map((record) => record.model as string))];
+  const models = [...new Set(candidates as string[])];
   if (models.length > 1) return { ok: false, reason: DELEGATION_RECORD_REASONS.ambiguous };
   const model = models[0] as string;
   const denial = authorModelDenial(input.authorFamily, model);
@@ -310,20 +378,68 @@ export function deriveAuthorModel(input: {
   return { ok: true, model };
 }
 
-/**
- * `live-dispatch` の author model。導出値が正本で、申告値 (任意) は照合にだけ使う。
- * 申告値が導出値と違えば拒否する。
- */
-export function resolveDispatchAuthorModel(input: {
-  readonly repoRoot: string;
-  readonly authorFamily: Family;
-  readonly exactHead: string;
-  readonly declared?: string;
-}): AuthorModelDerivation {
-  const derived = deriveAuthorModel(input);
-  if (!derived.ok) return derived;
-  if (input.declared !== undefined && input.declared !== derived.model) {
-    return { ok: false, reason: DELEGATION_RECORD_REASONS.mismatch };
+/** file を読んで型検査する。`.tmp` は読まない。1 件でも不正なら ok: false。 */
+function loadRecordFiles(
+  directory: string,
+  names: readonly string[],
+):
+  | {
+      readonly ok: true;
+      readonly records: DelegationRecord[];
+      readonly reservations: DelegationReservation[];
+      readonly reaped: Map<string, DelegationReaped>;
+    }
+  | { readonly ok: false } {
+  const records: DelegationRecord[] = [];
+  const reservations: DelegationReservation[] = [];
+  const reaped = new Map<string, DelegationReaped>();
+  for (const name of names) {
+    if (name.endsWith(".tmp")) continue;
+    const kind = RECORD_KINDS.find((ext) => name.endsWith(ext));
+    if (!kind) continue;
+    const stem = name.slice(0, -kind.length);
+    let text: string;
+    try {
+      text = readFileSync(join(directory, name), "utf8");
+    } catch {
+      return { ok: false };
+    }
+    if (kind === ".json") {
+      const record = parseDelegationRecord(text);
+      if (!record) return { ok: false };
+      records.push(record);
+    } else if (kind === ".reserved") {
+      const reservation = parseDelegationReservation(text);
+      if (!reservation || reservation.recordId !== stem) return { ok: false };
+      reservations.push(reservation);
+    } else if (kind === ".abandoned") {
+      if (!parseMarker(text, stem, DELEGATION_ABANDONED_SCHEMA, ABANDONED_KEYS))
+        return { ok: false };
+    } else {
+      const marker = parseMarker(text, stem, DELEGATION_REAPED_SCHEMA, REAPED_KEYS);
+      if (!marker || !isNullableHex(marker.headAtReap)) return { ok: false };
+      reaped.set(stem, marker as unknown as DelegationReaped);
+    }
   }
-  return derived;
+  return { ok: true, records, reservations, reaped };
+}
+
+/**
+ * 未解決の予約が exactHead の導出の範囲内か (§3.2 手順 3)。
+ * 開始 HEAD が exactHead の真の子孫なら範囲外。回収済みで exactHead が回収時 HEAD の真の子孫なら範囲外。
+ * 祖先判定が不明なら範囲内 (fail-close)。
+ */
+function reservationInRange(
+  reservation: DelegationReservation,
+  reap: DelegationReaped | undefined,
+  head: string,
+  isAncestor: AncestryCheck,
+): boolean {
+  if (reservation.headAtStart !== null && reservation.headAtStart !== head) {
+    if (isAncestor(head, reservation.headAtStart) === true) return false;
+  }
+  if (reap?.headAtReap && reap.headAtReap !== head) {
+    if (isAncestor(reap.headAtReap, head) === true) return false;
+  }
+  return true;
 }

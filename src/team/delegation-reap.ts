@@ -1,0 +1,115 @@
+import { spawnSync } from "node:child_process";
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { hostname } from "node:os";
+import { join } from "node:path";
+import {
+  type AuthorModelDerivation,
+  DELEGATION_REAPED_SCHEMA,
+  DELEGATION_RECORD_REASONS,
+  type DelegationReaped,
+  type DelegationReservation,
+  delegationRecordDir,
+  deriveAuthorModel,
+  parseDelegationReservation,
+} from "./delegation-record.ts";
+
+/**
+ * 委譲の予約の回収 (reap、§3.2.1) と、`live-dispatch` の author model 解決 (#2522)。
+ * 導出 (`deriveAuthorModel`) 自体は file を書かない。回収は書く側の入口で行う。
+ */
+
+const HEX40 = /^[0-9a-f]{40}$/;
+
+/** 既定の生存判定。EPERM は生きている扱い。 */
+export function processAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "EPERM";
+  }
+}
+
+/**
+ * 回収 (reap、§3.2.1)。期限後かつ owner が無い予約に `.reaped` を排他で作る (headAtReap は現在の HEAD)。
+ * 失敗した予約は未回収のまま残す (fail-close)。`.reserved` は消さない。
+ */
+export function reapDelegationRecords(input: {
+  readonly repoRoot: string;
+  readonly headNow: string | null;
+  readonly now: Date;
+  readonly alive?: (pid: number) => boolean;
+}): void {
+  const directory = delegationRecordDir(input.repoRoot);
+  let names: string[];
+  try {
+    names = readdirSync(directory);
+  } catch {
+    return;
+  }
+  const present = new Set(names);
+  const alive = input.alive ?? processAlive;
+  const host = hostname();
+  for (const name of names) {
+    if (!name.endsWith(".reserved")) continue;
+    const recordId = name.slice(0, -".reserved".length);
+    if (["json", "abandoned", "reaped"].some((ext) => present.has(`${recordId}.${ext}`))) continue;
+    let reservation: DelegationReservation | undefined;
+    try {
+      reservation = parseDelegationReservation(readFileSync(join(directory, name), "utf8"));
+    } catch {
+      continue;
+    }
+    if (!reservation || reservation.recordId !== recordId) continue;
+    const expired = input.now.getTime() >= Date.parse(reservation.deadlineAt);
+    const ownerGone = reservation.ownerHost !== host || !alive(reservation.ownerPid);
+    if (!expired || !ownerGone) continue;
+    const marker: DelegationReaped = {
+      schemaVersion: DELEGATION_REAPED_SCHEMA,
+      recordId,
+      headAtReap: input.headNow,
+      reapedAt: input.now.toISOString(),
+    };
+    try {
+      writeFileSync(join(directory, `${recordId}.reaped`), `${JSON.stringify(marker, null, 2)}\n`, {
+        flag: "wx",
+      });
+    } catch {
+      // 回収に失敗した予約は未回収のまま fail-close を保つ。
+    }
+  }
+}
+
+/** 現在の HEAD (40 hex)。読めなければ null。 */
+export function currentHead(repoRoot: string): string | null {
+  const result = spawnSync("git", ["rev-parse", "HEAD"], {
+    cwd: repoRoot,
+    encoding: "utf8",
+    windowsHide: true,
+  });
+  const head = (result.stdout ?? "").trim();
+  return result.status === 0 && HEX40.test(head) ? head : null;
+}
+
+/**
+ * `live-dispatch` の author model。回収を行ってから導出する。導出値が正本で、申告値 (任意) は照合にだけ使う。
+ * 申告値が導出値と違えば拒否する。
+ */
+export function resolveDispatchAuthorModel(input: {
+  readonly repoRoot: string;
+  readonly authorFamily: Family;
+  readonly exactHead: string;
+  readonly declared?: string;
+}): AuthorModelDerivation {
+  reapDelegationRecords({
+    repoRoot: input.repoRoot,
+    headNow: currentHead(input.repoRoot),
+    now: new Date(),
+  });
+  const derived = deriveAuthorModel(input);
+  if (!derived.ok) return derived;
+  if (input.declared !== undefined && input.declared !== derived.model) {
+    return { ok: false, reason: DELEGATION_RECORD_REASONS.mismatch };
+  }
+  return derived;
+}

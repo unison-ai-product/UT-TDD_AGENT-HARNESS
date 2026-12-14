@@ -2,6 +2,7 @@ import { isAbsolute, relative, resolve, sep } from "node:path";
 import { resolveRepositoryRoot } from "../feedback/repository-root.ts";
 import { loadUntrackedAddedFiles, loadWorkingTreeStatus } from "../lint/change-impact.ts";
 import type { AdapterProvider } from "../runtime/adapter.ts";
+import { reapDelegationRecords } from "../team/delegation-reap.ts";
 import {
   abandonDelegationRecord,
   commitDelegationRecord,
@@ -119,7 +120,7 @@ export interface BeginRuntimeRecordInput {
 
 /**
  * runtime 委譲 (`ut-tdd claude|codex`) の開始時点 (HEAD と時刻) を取り、起動前に record を確保する。
- * HEAD を読めなければ head は null で残り、導出で拒否される (委譲そのものは止めない)。
+ * 確保の前に期限切れで owner の無い予約を回収する (§3.2.1)。HEAD を読めなければ head は null で残る。
  */
 export function beginRuntimeRecord(input: BeginRuntimeRecordInput): RuntimeRecord {
   const { provider, role, routing, deps } = input;
@@ -127,11 +128,14 @@ export function beginRuntimeRecord(input: BeginRuntimeRecordInput): RuntimeRecor
   const headAtStart = gitHead();
   const startedAt = new Date().toISOString();
   const repoRoot = resolveRepositoryRoot(process.cwd());
+  reapDelegationRecords({ repoRoot, headNow: headAtStart, now: new Date() });
   const reviewLane = Boolean(routing.review_lane);
+  const model = routing.model ?? null;
   const reserved = reserveDelegationRecord({
     repoRoot,
     provider,
     reviewLane,
+    model,
     headAtStart,
     startedAt,
   });
@@ -141,7 +145,7 @@ export function beginRuntimeRecord(input: BeginRuntimeRecordInput): RuntimeRecor
     finish: (child) => {
       if (!reserved.ok) return { ok: false, reason: reserved.reason };
       if (child.error !== undefined && !child.pid) {
-        // 起動に至らなかった予約は解決して残す (導出は止まらない)。解決できなければ予約は未解決のまま。
+        // 起動に至らなかった予約は解決して残す。解決できなければ予約は未解決のまま。
         const abandoned = abandonDelegationRecord(reserved.reservation);
         return abandoned.ok
           ? { ok: false, reason: DELEGATION_RECORD_REASONS.notStarted }
@@ -150,7 +154,7 @@ export function beginRuntimeRecord(input: BeginRuntimeRecordInput): RuntimeRecor
       return commitDelegationRecord(reserved.reservation, {
         provider,
         role,
-        model: routing.model ?? null,
+        model,
         reviewLane,
         headAtStart,
         headAtEnd: gitHead(),

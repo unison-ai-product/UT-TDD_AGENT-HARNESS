@@ -28,7 +28,7 @@ import {
 import { detectMode } from "../runtime/detect.ts";
 import { requireProjectMemoryRoot } from "../runtime/project-memory-root.ts";
 import { resolveRuntimeSessionId } from "../skill-engine/recommend.ts";
-import { resolveDispatchAuthorModel } from "../team/delegation-record.ts";
+import { resolveDispatchAuthorModel } from "../team/delegation-reap.ts";
 
 export interface LiveReviewCommandDeps {
   readonly repoRoot: () => string;
