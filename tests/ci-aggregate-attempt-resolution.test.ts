@@ -121,6 +121,16 @@ describe("#2531 CANDIDATE-U-CISHARD-015 aggregate attempt resolver (Green)", () 
     }
   });
 
+  it("rejects duplicate entries for a required workflow need", async () => {
+    const needs = [...current().needs, { job: "harness-check-linux", result: "success" as const }];
+    const out = await resolveAggregateSlots([], current({ needs }));
+    expect(out).toMatchObject({
+      ok: false,
+      reason: "attempt_source_unproven",
+      affected: ["harness-check-linux"],
+    });
+  });
+
   it("does not hide newer evidence that has no matching success marker", async () => {
     const artifacts = [
       ...allPairs("windows-lane", laneSlots, {}),

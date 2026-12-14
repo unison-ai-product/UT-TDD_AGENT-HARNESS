@@ -1,5 +1,6 @@
-// #2524 (L6 ci-unit-selection §13): 6 単位の各ジョブ (Windows は shard ごと) の最後の upload の直前に呼ぶ。
-// 前の step がすべて成功したときだけ走り (if を持たない)、完了印 `$RUNNER_TEMP/unit-done.json` を書く。
+// #2524 (L6 ci-unit-selection §13): 6 単位の各 job (Windows は shard ごと) の unit-done upload の直前に呼ぶ。
+// unit 固有処理の末尾で、前の step がすべて成功したときだけ走る (if を持たない)。後続に aggregate marker が続く場合がある。
+// 完了印 `$RUNNER_TEMP/unit-done.json` を書く。
 // 中身は { head_sha, run_id, run_attempt, unit, job_index, lane, report_digest } で、report_digest は
 // 同じジョブが upload した報告 (UNIT_DONE_REPORT) のバイト列の sha256 (報告が無ければ null) である。
 // lane は classify job と同じ入力 (event、GITHUB_SHA、base / before) から同じ関数で求める。

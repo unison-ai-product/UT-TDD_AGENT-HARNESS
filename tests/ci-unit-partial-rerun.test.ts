@@ -358,19 +358,28 @@ function doneMarkerViolations(wf: Workflow): string[] {
   return out;
 }
 
+function unitDoneUpload(wf: Workflow, unit: string): Step {
+  const label = unit.replace("harness-check-", "");
+  const matches = stepsOf(wf, unit).filter(
+    (step) => step.name === `upload unit done marker (${label})`,
+  );
+  if (matches.length !== 1) throw new Error(`expected one unit-done upload for ${unit}`);
+  const match = matches[0];
+  if (!match) throw new Error(`unit-done upload missing for ${unit}`);
+  return match;
+}
+
 function mutate(edit: (wf: Workflow) => void): Workflow {
   const wf = cloneWorkflow();
   edit(wf);
   return wf;
 }
-const lastOf = (wf: Workflow, job: string) => stepsOf(wf, job).at(-1) as Step;
-
 describe("#2524 Green: 完了印の workflow の構造と配線", () => {
   it("CANDIDATE-U-CISPLIT-033 6 単位の完了印と定義済み集約 tail、現 run download を検査する", () => {
     expect(doneMarkerViolations(cloneWorkflow())).toEqual([]);
     const mutants: Record<string, Workflow> = {
       alwaysIf: mutate((wf) => {
-        lastOf(wf, "harness-check-linux").if = ex("always()");
+        unitDoneUpload(wf, "harness-check-linux").if = ex("always()");
       }),
       notLast: mutate((wf) => {
         const steps = stepsOf(wf, "harness-check-static");
@@ -388,18 +397,22 @@ describe("#2524 Green: 完了印の workflow の構造と配線", () => {
         steps.push(tail[2] as Step, tail[3] as Step, tail[0] as Step, tail[1] as Step);
       }),
       removedUnit: mutate((wf) => {
-        stepsOf(wf, "node-generation-linux").pop();
+        const steps = stepsOf(wf, "node-generation-linux");
+        const index = steps.findIndex(
+          (step) => step.name === "upload unit done marker (node-generation-linux)",
+        );
+        steps.splice(index, 1);
       }),
       shardIndexDropped: mutate((wf) => {
-        const w = lastOf(wf, "harness-check-windows").with as Record<string, unknown>;
+        const w = unitDoneUpload(wf, "harness-check-windows").with as Record<string, unknown>;
         w.name = String(w.name).replace(`-${ex("strategy.job-index")}`, "");
       }),
       noAttempt: mutate((wf) => {
-        const w = lastOf(wf, "harness-check-pr-discipline").with as Record<string, unknown>;
+        const w = unitDoneUpload(wf, "harness-check-pr-discipline").with as Record<string, unknown>;
         w.name = String(w.name).replace(`-attempt-${ex("github.run_attempt")}`, "");
       }),
       ignoreMissing: mutate((wf) => {
-        (lastOf(wf, "node-generation-windows").with as Record<string, unknown>)[
+        (unitDoneUpload(wf, "node-generation-windows").with as Record<string, unknown>)[
           "if-no-files-found"
         ] = "ignore";
       }),

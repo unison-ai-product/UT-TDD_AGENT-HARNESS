@@ -99,8 +99,8 @@ export const expectedJobByStep: Record<string, string> = {
 const checkIds: Record<string, string> = {
   "oracle baseline ratchet (required on every PR)": "oracle-baseline-ratchet",
   "classify changed files (doc lane vs full, fail-close)": "classify-changed-files",
-  "write harness lane evidence": "write-harness-lane-evidence",
-  "upload harness lane evidence": "upload-harness-lane-evidence",
+  "write Linux harness lane evidence": "write-harness-lane-evidence",
+  "upload Linux harness lane evidence": "upload-harness-lane-evidence",
   "branch-type guard (commitlint / poc / hotfix)": "branch-type-guard",
   "design-protection (実装 PR の設計書書き換え拒否、fail-close)": "design-protection",
   "privacy scan (email の形、fail-close)": "privacy-scan",
@@ -129,8 +129,6 @@ const preparationSteps = new Set([
   "checkout",
   "setup node (harness 実行系の正式 runtime、PLAN-L7-462 step 2)",
   "install deps (frozen)",
-  "write Linux harness lane evidence",
-  "upload Linux harness lane evidence",
   "write Linux harness lane aggregate success marker",
   "upload Linux harness lane aggregate success marker",
 ]);
@@ -338,8 +336,8 @@ export function stepPlacementViolations(parsed: Workflow): string[] {
     if (!actual) problems.push(`missing:${name}`);
     else if (actual.jobId !== expectedJob) problems.push(`job:${name}:${actual.jobId}`);
   }
-  const write = found.get("write harness lane evidence");
-  const upload = found.get("upload harness lane evidence");
+  const write = found.get("write Linux harness lane evidence");
+  const upload = found.get("upload Linux harness lane evidence");
   if (write && upload && (write.jobId !== upload.jobId || write.index >= upload.index))
     problems.push("lane-evidence-order-or-job");
   const doctor = found.get("doctor (governance hard gates)");

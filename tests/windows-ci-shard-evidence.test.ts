@@ -1,5 +1,12 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  copyFileSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -7,6 +14,7 @@ import { removeTestTree } from "./support/temp-tree.ts";
 
 const producer = resolve("scripts/windows-ci-shard-evidence.mjs");
 const aggregate = resolve("scripts/windows-ci-shard-aggregate.mjs");
+const markerWriter = resolve("scripts/ci-unit-done.mjs");
 
 function git(cwd: string, ...args: string[]): string {
   return execFileSync("git", args, {
@@ -104,10 +112,37 @@ function fixture(root: string, lane: "full" | "doc") {
     });
     expect(result.status, result.stderr).toBe(0);
     const identity = readFileSync(output, "utf8").trim().split("=")[1];
-    const prefix = kind === "lane" ? "harness-lane" : "windows-shard";
     const filename = `${kind}-evidence.json`;
-    const artifact = addArtifact(`${prefix}-${identity}-attempt-2`, filename);
+    const aggregateName = kind === "lane" ? "windows-lane" : "windows-shard";
+    const aggregateSlot = kind === "shard" ? leg : identity;
+    const artifactSlot = kind === "shard" ? aggregateSlot.replace("/", "-of-") : identity;
+    const prefix = kind === "lane" ? "harness-lane" : "windows-shard";
+    const artifact = addArtifact(
+      `${prefix}-${artifactSlot}-run-${env.GITHUB_RUN_ID}-attempt-2-evidence`,
+      filename,
+    );
     copyFileSync(join(runner, filename), artifact);
+    const successFilename = `${kind}-success.json`;
+    const successPath = join(runner, successFilename);
+    const markerResult = spawnSync(process.execPath, [markerWriter], {
+      cwd,
+      encoding: "utf8",
+      env: {
+        ...env,
+        CI_AGGREGATE: aggregateName,
+        CI_AGGREGATE_SLOT: aggregateSlot,
+        CI_AGGREGATE_EVIDENCE_FILE: join(runner, filename),
+        CI_AGGREGATE_SUCCESS_FILE: successPath,
+      },
+    });
+    expect(markerResult.status, markerResult.stderr).toBe(0);
+    copyFileSync(
+      successPath,
+      addArtifact(
+        `${prefix}-${artifactSlot}-run-${env.GITHUB_RUN_ID}-attempt-2-success`,
+        successFilename,
+      ),
+    );
     return artifact;
   };
   for (const leg of ["linux", "1/3", "2/3", "3/3"]) produce(leg, "lane");
@@ -119,7 +154,10 @@ describe("Windows CI evidence entrypoints", () => {
     const root = mkdtempSync(join(tmpdir(), "ut-tdd-windows-evidence-"));
     try {
       const { admit, addArtifact, produce } = fixture(root, "full");
-      writeFileSync(addArtifact("windows-shard-3-attempt-1", "shard-evidence.json"), "not JSON");
+      writeFileSync(
+        addArtifact("windows-shard-3-of-3-run-1063-attempt-1-evidence", "shard-evidence.json"),
+        "not JSON",
+      );
       const report = {
         testResults: [
           { name: "executed.test.ts", assertionResults: [{ status: "passed" }] },
@@ -131,15 +169,41 @@ describe("Windows CI evidence entrypoints", () => {
       produce("2/3", "shard", report);
       expect(admit()).toEqual({
         exit: 1,
-        verdict: { ok: false, reason: "attempt_binding_mismatch", affected: ["3/3"] },
+        verdict: {
+          ok: false,
+          reason: "attempt_source_unproven",
+          affected: ["windows-shard/3/3"],
+        },
       });
       produce("3/3", "shard", report);
       expect(JSON.parse(readFileSync(first, "utf8")).file_count).toBe(1);
       expect(admit()).toEqual({ exit: 0, verdict: { ok: true, lane: "full" } });
+      const firstBytes = readFileSync(first);
       writeFileSync(first, "not JSON");
       expect(admit()).toEqual({
         exit: 1,
-        verdict: { ok: false, reason: "malformed_evidence", affected: ["1/3"] },
+        verdict: {
+          ok: false,
+          reason: "malformed_evidence",
+          affected: ["windows-shard/1/3"],
+        },
+      });
+      writeFileSync(first, firstBytes);
+      unlinkSync(
+        join(
+          root,
+          "downloaded",
+          "windows-shard-3-of-3-run-1063-attempt-2-success",
+          "shard-success.json",
+        ),
+      );
+      expect(admit()).toEqual({
+        exit: 1,
+        verdict: {
+          ok: false,
+          reason: "attempt_source_unproven",
+          affected: ["windows-shard/3/3"],
+        },
       });
     } finally {
       removeTestTree(root);
@@ -150,7 +214,10 @@ describe("Windows CI evidence entrypoints", () => {
     const root = mkdtempSync(join(tmpdir(), "ut-tdd-windows-evidence-"));
     try {
       const { admit, addArtifact } = fixture(root, "doc");
-      writeFileSync(addArtifact("windows-shard-1-attempt-1", "shard-evidence.json"), "not JSON");
+      writeFileSync(
+        addArtifact("windows-shard-1-of-3-run-1063-attempt-1-evidence", "shard-evidence.json"),
+        "not JSON",
+      );
       expect(admit()).toEqual({ exit: 0, verdict: { ok: true, lane: "doc" } });
     } finally {
       removeTestTree(root);
