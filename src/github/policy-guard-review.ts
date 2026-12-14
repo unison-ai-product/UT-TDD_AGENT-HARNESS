@@ -1,0 +1,220 @@
+/**
+ * Harness Policy Guard 段 B: review の呼び出しの中での判定と merge gate (issue #2556)。
+ * 契約: docs/design/harness/L6-function-design/harness-policy-guard.md §6 / §7 / §8。
+ * oracle: CANDIDATE-U-HPG-011〜023。
+ *
+ * 純粋関数だけを持つ。network・LLM・git を使わない。新しい verdict の種類も request の種類も作らず、
+ * 既存の非著者 family の review の request に節を足し、verdict の `POLICY:` 行を機械抽出する。
+ * ポリシー文書の path と id の接頭辞は `PolicyGuardConfig` で受け取り、この本体には埋め込まない。
+ */
+
+import { createHash } from "node:crypto";
+import type { Outcome } from "../feedback/review-verdict-contract.ts";
+import { isPolicyTargetPath, type PolicyGuardConfig } from "./policy-guard.ts";
+
+export const POLICY_STATUS_CONTEXT_NAME = "harness-policy";
+
+export interface PolicyJudgement {
+  judgement: "PASS" | "VIOLATION";
+  hpIds: string[];
+  quotes: string[];
+}
+
+export interface ChangedPolicyText {
+  path: string;
+  text: string;
+}
+
+/** ポリシー文書の見出し (`### HP-001 ...`) から、存在する id の集合を読み取る。 */
+export function parsePolicyIds(policyText: string, config: PolicyGuardConfig): string[] {
+  const heading = new RegExp(`^#{1,6}[ \\t]+(${escapeRegExp(config.idPrefix)}-\\d+)\\b`, "u");
+  const ids = new Set<string>();
+  for (const line of policyText.split(/\r?\n/u)) {
+    const match = heading.exec(line);
+    if (match?.[1]) ids.add(match[1]);
+  }
+  return [...ids].sort();
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+}
+
+export function policyDigest(policyText: string): string {
+  return createHash("sha256").update(policyText, "utf8").digest("hex");
+}
+
+/**
+ * 字下げされた書式例は、reviewer へ echo されても `extractPolicyJudgement` の候補にならない
+ * (`review-verdict-contract.ts` の EXAMPLE_INDENT と同じ理由)。
+ */
+export function buildPolicyReviewSection(
+  config: PolicyGuardConfig,
+  policyText: string,
+  changedTexts: readonly ChangedPolicyText[],
+): string {
+  const prefix = config.idPrefix;
+  const bodies = changedTexts.map((item) =>
+    [`### 変更された対象 path: ${item.path}`, "```text", item.text, "```"].join("\n"),
+  );
+  return [
+    "## ポリシー判定 (最初に行うこと)",
+    `ポリシー文書: ${config.policyPath} (sha256: ${policyDigest(policyText)})`,
+    `最初に、この変更が \`${prefix}-\` の不変条件に抵触するかを判定し、\`POLICY:\` 行を書くこと。抵触するなら、そこで review を終えること。`,
+    "`POLICY:` 行は verdict file にも行頭で書くこと。通常の review の前に判定すること。",
+    `抵触する場合: \`POLICY: VIOLATION ${prefix}-001,${prefix}-005\` (抵触した id をカンマ区切り)、続けて \`POLICY-TEXT: <抵触した本文の引用>\` を 1 行以上、\`VERDICT: FLAG\`、\`FINDING[correctness]: policy violation\` を書き、これ以上の review 作業はしない (早期終了)。`,
+    "抵触しない場合: `POLICY: PASS` を書き、同じ呼び出しの中で通常の review を続ける。",
+    "下記は書式の例です。**実際の出力は行頭に置くこと** (下の例は説明用に字下げしてあります)。",
+    `    POLICY: VIOLATION ${prefix}-001`,
+    "    POLICY-TEXT: 抵触した本文の引用",
+    "    VERDICT: FLAG",
+    "    FINDING[correctness]: policy violation",
+    `    POLICY: PASS`,
+    "",
+    "### ポリシー文書の本文",
+    "```text",
+    policyText,
+    "```",
+    "",
+    ...bodies,
+  ].join("\n");
+}
+
+function failure(reason: string): Outcome<never> {
+  return { ok: false, reasons: [reason] };
+}
+
+/**
+ * 行頭一致の `POLICY:` 行を機械抽出する (`extractVerdict` と同じ方式)。判定の欠落を PASS と読まない。
+ */
+export function extractPolicyJudgement(
+  logText: string,
+  config: PolicyGuardConfig,
+  policyIds: readonly string[],
+): Outcome<PolicyJudgement> {
+  const lines = logText.split(/\r?\n/u);
+  const values: string[] = [];
+  const quotes: string[] = [];
+  const verdicts: string[] = [];
+  for (const line of lines) {
+    const policy = /^POLICY:[ \t]*(.*)$/u.exec(line);
+    if (policy) values.push((policy[1] ?? "").trim());
+    const quote = /^POLICY-TEXT:[ \t]*(.*)$/u.exec(line);
+    if (quote && (quote[1] ?? "").trim() !== "") quotes.push((quote[1] ?? "").trim());
+    const verdict = /^VERDICT:[ \t]*(.*)$/u.exec(line);
+    if (verdict) verdicts.push((verdict[1] ?? "").trim());
+  }
+  if (values.length === 0) return failure("policy_judgement_absent");
+  const kinds = new Set(values.map((value) => value.split(/[ \t]/u, 1)[0] ?? ""));
+  if (kinds.size > 1 && [...kinds].every((kind) => kind === "PASS" || kind === "VIOLATION"))
+    return failure("policy_judgement_ambiguous");
+  const kind = [...kinds][0];
+  if (kinds.size > 1 || (kind !== "PASS" && kind !== "VIOLATION"))
+    return failure("policy_judgement_unknown");
+  if (kind === "PASS") {
+    return values.every((value) => value === "PASS")
+      ? { ok: true, value: { judgement: "PASS", hpIds: [], quotes } }
+      : failure("policy_judgement_unknown");
+  }
+  // VIOLATION と通常 verdict の PASS / PASS-WEAK は両立しない。
+  if (verdicts.some((verdict) => verdict === "PASS" || verdict === "PASS-WEAK"))
+    return failure("policy_judgement_ambiguous");
+  const hpIds = new Set<string>();
+  const idPattern = new RegExp(`^${escapeRegExp(config.idPrefix)}-\\d+$`, "u");
+  for (const value of values) {
+    const rest = value.slice("VIOLATION".length).trim();
+    if (rest === "") return failure("policy_judgement_unknown");
+    for (const id of rest.split(/[ \t]*,[ \t]*|[ \t]+/u).filter(Boolean)) {
+      if (!idPattern.test(id) || !policyIds.includes(id))
+        return failure("policy_judgement_unknown");
+      hpIds.add(id);
+    }
+  }
+  return { ok: true, value: { judgement: "VIOLATION", hpIds: [...hpIds].sort(), quotes } };
+}
+
+export interface PolicyStatusUpdate {
+  state: "success" | "failure" | "error";
+  description: string;
+  /** 違反のとき、PR を close するコメント (HP id と引用)。 */
+  closeComment?: string;
+}
+
+/** 判定の処理 (L6 §6 の表)。抽出の失敗は `error` で close しない。 */
+export function policyStatusUpdate(outcome: Outcome<PolicyJudgement>): PolicyStatusUpdate {
+  if (!outcome.ok)
+    return {
+      state: "error",
+      description: `policy 判定を抽出できない: ${outcome.reasons[0] ?? "unknown"}`.slice(0, 140),
+    };
+  if (outcome.value.judgement === "PASS")
+    return { state: "success", description: "policy 判定 PASS" };
+  const ids = outcome.value.hpIds.join(",");
+  return {
+    state: "failure",
+    description: `${ids} に違反`.slice(0, 140),
+    closeComment: [
+      `Harness Policy に抵触するため close します (${ids})。`,
+      ...outcome.value.quotes.map((quote) => `> ${quote}`),
+    ].join("\n"),
+  };
+}
+
+export interface PolicyStatusFact {
+  sha: string;
+  context: string;
+  state: string;
+}
+
+/** merge する head に束縛された、完了済みの review の verdict の本文。 */
+export interface PolicyCustodyRecord {
+  exactHead: string;
+  verdictText: string;
+}
+
+export interface PolicyGateInput {
+  config: PolicyGuardConfig;
+  policyIds: readonly string[];
+  headSha: string;
+  /** 変更 path から対象の PR か。対象外は判定も status も要求しない。 */
+  targeted: boolean;
+  statuses: readonly PolicyStatusFact[];
+  custody: readonly PolicyCustodyRecord[];
+}
+
+export interface PolicyGateDecision {
+  ok: boolean;
+  reasons: string[];
+}
+
+export function isTargetedChange(paths: readonly string[], config: PolicyGuardConfig): boolean {
+  return paths.some((path) => isPolicyTargetPath(path, config));
+}
+
+/** L6 §7: status と custody 記録の両方を要求する。custody 記録が正本で、status は投影である。 */
+export function evaluatePolicyGate(input: PolicyGateInput): PolicyGateDecision {
+  if (!input.targeted) return { ok: true, reasons: [] };
+  const reasons = new Set<string>();
+  const mine = input.statuses.filter((status) => status.context === POLICY_STATUS_CONTEXT_NAME);
+  const onHead = mine.filter((status) => status.sha === input.headSha);
+  const statusSuccess = onHead.length > 0 && onHead.every((status) => status.state === "success");
+  if (onHead.length === 0)
+    reasons.add(mine.length > 0 ? "policy_status_stale" : "policy_status_missing");
+  else if (!statusSuccess) reasons.add("policy_status_missing");
+
+  const records = input.custody.filter((record) => record.exactHead === input.headSha);
+  const outcomes = records.map((record) =>
+    extractPolicyJudgement(record.verdictText, input.config, input.policyIds),
+  );
+  const violated = records.some(
+    (record, index) =>
+      (outcomes[index]?.ok === true && outcomes[index].value.judgement === "VIOLATION") ||
+      /^POLICY:[ \t]*VIOLATION/mu.test(record.verdictText),
+  );
+  if (violated) reasons.add("policy_violation");
+  else if (records.length === 0) {
+    if (statusSuccess) reasons.add("policy_status_unbacked");
+  } else if (!outcomes.some((outcome) => outcome.ok && outcome.value.judgement === "PASS"))
+    reasons.add("policy_judgement_missing");
+  return { ok: reasons.size === 0, reasons: [...reasons].sort() };
+}

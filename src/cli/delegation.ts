@@ -19,6 +19,7 @@ import {
   reviewIdentityDigest,
   reviewVerdictPath,
 } from "../feedback/review-verdict-custody.ts";
+import { SystemGitCommandPort } from "../github/git-diff.ts";
 import { loadUntrackedAddedFiles, loadWorkingTreeStatus } from "../lint/change-impact.ts";
 import {
   type AdapterPlan,
@@ -40,6 +41,13 @@ import {
   reviewIdentityDeclared,
   reviewIdentityDenial,
 } from "./review-admission.ts";
+import {
+  createGhReviewPolicyPorts,
+  finalizeReviewPolicy,
+  prepareReviewPolicy,
+  type ReviewPolicyContext,
+  type ReviewPolicyPorts,
+} from "./review-policy.ts";
 
 export interface AdapterExecutionDeps {
   gitHead: () => string | null;
@@ -52,6 +60,8 @@ export interface AdapterExecutionDeps {
   writeHandoverWarnings: () => void;
   now?: () => string;
   spawnSync?: AdapterSpawnSync;
+  /** Harness Policy Guard 段 B の status 投稿と close (既定は gh)。 */
+  policyPorts?: ReviewPolicyPorts;
 }
 
 export type AdapterSpawnSync = (
@@ -76,6 +86,8 @@ export interface AdapterExecutionInput {
     verdictFile: string;
     attempt: number;
     startedAt: string;
+    /** 対象の PR だけ。verdict 記録後に `harness-policy` status を投稿する (L6 §6)。 */
+    policy?: ReviewPolicyContext;
   };
 }
 
@@ -258,6 +270,14 @@ export function executeAdapterPlanForCli(
       reviewResult = { ok: false, reason: "review_custody_cleanup_failed" };
     }
   }
+  if (reviewResult?.ok && input.review?.policy) {
+    // verdict を記録した後に限る。記録の無い review は status を投稿しない (pending のまま review をやり直す)。
+    finalizeReviewPolicy({
+      context: input.review.policy,
+      verdictFile: input.review.verdictFile,
+      ports: depsInput.policyPorts ?? createGhReviewPolicyPorts(),
+    });
+  }
   if (child.error) {
     process.stderr.write(`${plan.provider}: failed to launch (${String(child.error)})\n`);
   }
@@ -429,6 +449,20 @@ function runtimeCommand(
           process.exitCode = 1;
           return;
         }
+        let reviewPolicy: ReviewPolicyContext | undefined;
+        if (reviewRequest && routing.review_lane) {
+          const prepared = prepareReviewPolicy({
+            git: new SystemGitCommandPort(repoRoot),
+            pr: reviewRequest.pr,
+            head: reviewRequest.exactHead,
+          });
+          if (prepared.kind === "section") reviewPolicy = prepared.context;
+          else if (prepared.kind === "unavailable")
+            // 節が無い review の verdict には POLICY 行が無く、merge gate が policy_judgement_missing で拒否する。
+            process.stderr.write(
+              `harness-policy: review request に節を足せない (${prepared.reason})\n`,
+            );
+        }
         let reviewAttempt = 1;
         let reviewVerdictFile =
           reviewRequest && routing.review_lane
@@ -450,7 +484,7 @@ function runtimeCommand(
                 }
               : undefined;
           const taskForAdapter = routing.review_lane
-            ? `${task}\n\n${reviewOutputContract(verdictFile, metadata)}`
+            ? `${task}${reviewPolicy ? `\n\n${reviewPolicy.section}` : ""}\n\n${reviewOutputContract(verdictFile, metadata)}`
             : task;
           const nextPlan = buildAdapterPlan(
             {
@@ -538,6 +572,7 @@ function runtimeCommand(
                     verdictFile: reviewVerdictFile,
                     attempt: reviewAttempt,
                     startedAt,
+                    ...(reviewPolicy ? { policy: reviewPolicy } : {}),
                   },
                 }
               : {}),

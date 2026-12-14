@@ -1,5 +1,10 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { DEFAULT_POLICY_GUARD_CONFIG } from "../github/policy-guard-cli.ts";
+import type { PolicyGateDecision } from "../github/policy-guard-review.ts";
 import { checkBaselineConflictWithPreview } from "./baseline-conflict.ts";
 import { holdDenyReason } from "./merge-hold.ts";
+import { evaluatePolicyGateForPr } from "./policy-gate-facts.ts";
 import { emitMergeProgress } from "./pr-merge-progress.ts";
 import { resolveRepositoryRoot } from "./repository-root.ts";
 import {
@@ -25,6 +30,26 @@ function readAdmissionIdentity(ports: GhPrMergePorts, pr: number): AdmissionIden
   } catch {
     // 取得できない場合は identity が null のまま残り、checkSelfAdmissionMark が merge 前に deny する (fail-closed)。
     return unknown;
+  }
+}
+
+function policyDecision(
+  input: { pr: number; ports: GhPrMergePorts },
+  repoRoot: string,
+  headSha: string,
+): PolicyGateDecision | undefined {
+  if (!input.ports.readPolicyFacts) return undefined;
+  try {
+    return evaluatePolicyGateForPr({
+      repoRoot,
+      pr: input.pr,
+      headSha,
+      facts: input.ports.readPolicyFacts(input.pr, headSha),
+      readPolicyText: () =>
+        readFileSync(join(repoRoot, DEFAULT_POLICY_GUARD_CONFIG.policyPath), "utf8"),
+    });
+  } catch {
+    return { ok: false, reasons: ["policy_gate_input_failed"] };
   }
 }
 
@@ -76,7 +101,14 @@ export function runPrMerge(input: {
   let decision: MergeGateDecision;
   try {
     const reviewInputs = loadReviewInputs(repoRoot);
-    decision = evaluateMergeGate({ ...reviewInputs, pr: input.pr, facts, now: timestamp });
+    const policy = policyDecision(input, repoRoot, facts.headSha);
+    decision = evaluateMergeGate({
+      ...reviewInputs,
+      pr: input.pr,
+      facts,
+      now: timestamp,
+      ...(policy ? { policy } : {}),
+    });
   } catch (error) {
     return deny(`review_input_failed:${errorMessage(error)}`, { headSha: facts.headSha });
   }

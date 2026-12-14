@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { GH_COMMAND_TIMEOUT_MS, ghCommandEnv } from "../github/gh-command.ts";
 import type { HoldFacts } from "./merge-hold.ts";
 import { readGhHoldFacts } from "./merge-hold-github.ts";
+import type { PolicyPrFacts } from "./policy-gate-facts.ts";
 import { GIT_TIMEOUT_MS, rethrowGitTimeout } from "./pr-merge-progress.ts";
 import type { PrObservation } from "./review-dispatch.ts";
 
@@ -20,6 +21,8 @@ export interface GhPrMergePorts {
   readAdmission: (pr: number) => AdmissionIdentity;
   /** hold ラベルの事実 (#2477)。必須。省略は型で許さない。 */
   readHoldFacts: (pr: number) => HoldFacts;
+  /** Harness Policy Guard 段 B (#2556) の事実: PR の変更 path と、merge する head の status。 */
+  readPolicyFacts?: (pr: number, headSha: string) => PolicyPrFacts;
 }
 
 export interface AdmissionIdentity {
