@@ -16,7 +16,7 @@ issue: 2556
 
 ## 1. 目的
 
-Harness Policy (`docs/governance/harness-policy.md`、HP-001〜008) に逆行する仕様を、設計工程の入口で止める。
+Harness Policy (`docs/governance/harness-policy.md`、HP-001〜009) に逆行する仕様を、設計工程の入口で止める。
 きっかけは、人間の承認アカウントを要する仕様 (#2474) が、受入条件から設計 PR (#2540) まで進んでから棄却されたことである。
 要件と実装の整合を見る既存の検査では、要件そのものが誤った方向へ改変された場合を防げない。
 
@@ -93,7 +93,7 @@ status は commit (head) ごとに付く。新しい head には前の head の 
 - 抵触する場合: `POLICY: VIOLATION HP-001,HP-005`、続けて `POLICY-TEXT: <抵触した本文の引用>` を 1 行以上、`VERDICT: FLAG`。これ以上の review 作業はしない (早期終了)。
 - 抵触しない場合: `POLICY: PASS` を書き、同じ呼び出しの中で通常の review を続ける。verdict には `POLICY: PASS` が残る。
 
-`extractPolicyJudgement` は、候補が 0 件 → `policy_judgement_absent`、2 種類以上 → `policy_judgement_ambiguous`、不明な値 → `policy_judgement_unknown` を返す。`VIOLATION` に id が無い場合、policy 文書に存在しない id (`HP-009` など) も `policy_judgement_unknown` である。許される id は、`policyPath` の見出しから読み取った集合である。`VIOLATION` と `VERDICT: PASS` の組み合わせは `policy_judgement_ambiguous` である。
+`extractPolicyJudgement` は、候補が 0 件 → `policy_judgement_absent`、2 種類以上 → `policy_judgement_ambiguous`、不明な値 → `policy_judgement_unknown` を返す。`VIOLATION` に id が無い場合、policy 文書に存在しない id (`HP-010` など) も `policy_judgement_unknown` である。許される id は、`policyPath` の見出しから読み取った集合である。`VIOLATION` と `VERDICT: PASS` の組み合わせは `policy_judgement_ambiguous` である。
 
 記録は既存の custody に束縛する (repository・PR 番号・exact head・request digest)。
 
