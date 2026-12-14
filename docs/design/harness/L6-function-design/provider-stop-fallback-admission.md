@@ -80,7 +80,7 @@ Stop は該当する hybrid request に対し routing authority が割り当て�
 
 単体結果は `admitted` または typed deny reason とし、部分的な成功を返さない。候補 reason は `provider_stop_record_missing`, `provider_stop_record_invalid`, `provider_stop_identity_mismatch`, `provider_stop_not_usage_limit`, `provider_stop_cap_unknown`, `provider_stop_already_consumed`, `provider_stop_conflict`, `review_custody_audit_unavailable`。既存の公開 reason schema との統合は実装時に行い、本書だけで CLI の互換性を変更しない。
 
-| Function(s) | Signature | pre | post | invariant | oracle |
+| Function | Signature | pre | post | invariant | oracle |
 |---|---|---|---|---|---|
 | `admitFallbackFromProviderStop` | `admitFallbackFromProviderStop(request, stopEvent, fallbackInvocation) => AdmissionResult` | strict review request が hybrid profile で未完了。stop event は認証済み control-plane invocation に束縛され、同じ request identity の superseding event がなく、routing authority が指定した fallback target が一致する。 | すべての条件を満たす場合に限り consume event を原子的に追記して fallback invocation を一度開始し、結果を `admitted` とする。それ以外は typed deny、custody の部分書き込みなし、fallback launch なし。 | request が non-hybrid または完了済み、superseded、fallback runtime/provider/model 不一致なら deny。stop は一回だけ消費可能で、fallback evidence は常に `intra_runtime_subagent`。 audit 不明時は fail-close。 | `CANDIDATE-U-PSFA-001` 正常な一度限りの受理; `CANDIDATE-U-PSFA-013` profile/completion; `CANDIDATE-U-PSFA-014` superseding event; `CANDIDATE-U-PSFA-015` fallback route binding; 既存拒否と競合の境界は `CANDIDATE-U-PSFA-002`〜`012`。 |
 
