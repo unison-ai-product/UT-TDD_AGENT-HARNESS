@@ -105,10 +105,11 @@ function pickLatestRunEntry(group: RollupEntry[]): RollupEntry | undefined {
   return latest.entries[0];
 }
 
-// CheckRun は conclusion、commit status (StatusContext) は state で判定する。どちらでもない entry は非 green (#2598)。
+// CheckRun は conclusion、commit status (StatusContext) は state で判定する。どちらでもない entry (未知の __typename を含む) は非 green (#2598)。
 function isGreenEntry(entry: RollupEntry): boolean {
   if (entry.__typename === "StatusContext") return entry.state === "SUCCESS";
-  return entry.conclusion === "SUCCESS";
+  if (entry.__typename === "CheckRun") return entry.conclusion === "SUCCESS";
+  return false;
 }
 
 function evaluateChecksGreen(rollup: unknown[]): boolean {
