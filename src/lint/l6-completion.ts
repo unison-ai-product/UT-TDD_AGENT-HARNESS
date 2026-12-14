@@ -22,6 +22,7 @@ export interface L6CompletionInputs {
 export interface L6CompletionResult {
   totalDocs: number;
   draftDocs: string[];
+  unconfirmedL7PairDocs: string[];
   missingDocIssues: string[];
   missingDocPairArtifacts: string[];
   missingL7DocRefs: string[];
@@ -186,10 +187,19 @@ export function analyzeL6Completion(inputs: L6CompletionInputs): L6CompletionRes
     const pairDoc = eligibleL7Docs.get(pairPath);
     if (pairDoc !== undefined) selectedPairDocs.set(pairPath, pairDoc);
   }
-  const selectedPairStatuses = [...selectedPairDocs.values()].map((doc) =>
-    hasExplicitL7Docs ? frontmatterStatusOf(doc.text) : statusOf(doc.text),
-  );
+  const selectedPairDocStatuses = [...selectedPairDocs.values()].map((doc) => ({
+    fileName: basename(doc.path),
+    status: hasExplicitL7Docs ? frontmatterStatusOf(doc.text) : statusOf(doc.text),
+  }));
+  const selectedPairStatuses = selectedPairDocStatuses.map(({ status }) => status);
   const draftPairDocs = selectedPairStatuses.filter((status) => status !== "confirmed");
+  const unconfirmedL7PairDocs = [
+    ...new Set(
+      selectedPairDocStatuses
+        .filter(({ status }) => status !== "confirmed")
+        .map(({ fileName }) => fileName),
+    ),
+  ].sort();
   const l7Status =
     hasExplicitL7Docs && selectedPairStatuses.length > 0
       ? selectedPairStatuses.every((status) => status === "confirmed")
@@ -219,6 +229,7 @@ export function analyzeL6Completion(inputs: L6CompletionInputs): L6CompletionRes
   return {
     totalDocs: inputs.l6Docs.length,
     draftDocs,
+    unconfirmedL7PairDocs,
     missingDocIssues,
     missingDocPairArtifacts,
     missingL7DocRefs,
@@ -281,6 +292,11 @@ export function l6CompletionMessages(result: L6CompletionResult): string[] {
   const messages = [
     `l6-completion — not ready (docs=${result.totalDocs}, draft_docs=${result.draftDocs.length}, l7=${result.l7Status ?? "missing"}, g6=${result.g6Status ?? "missing"})`,
   ];
+  if (result.unconfirmedL7PairDocs.length > 0) {
+    messages.push(
+      `l6-completion — selected L7 pair docs not confirmed: ${result.unconfirmedL7PairDocs.join(", ")}`,
+    );
+  }
   messages.push(
     `l6-completion — freeze-inputs ${result.freezeInputReady ? "OK" : "not ready"} (trace/substance before status flip)`,
   );

@@ -1,5 +1,5 @@
 import { describe } from "vitest";
-import { redWithPreparationPair } from "./support/red-pair.ts";
+import { greenOracle } from "./support/red-pair.ts";
 import {
   type CheckReportFixture,
   installResolutionTable,
@@ -20,8 +20,8 @@ import {
   withScenario,
 } from "./support/restructure-independent-check-red-helpers.ts";
 
-describe("Issue #2238 independent Check 6 public contract (Candidate Red)", () => {
-  redWithPreparationPair(
+describe("Issue #2238 independent Check 6 public contract", () => {
+  greenOracle(
     "CANDIDATE-U-RCODEMOD-075: bind keep to T0′ and preserve moved exclusion lineage",
     (t) => {
       const fixture = makeKeepLineageFixture() as unknown as CheckReportFixture &
@@ -93,7 +93,7 @@ describe("Issue #2238 independent Check 6 public contract (Candidate Red)", () =
     },
   );
 
-  redWithPreparationPair(
+  greenOracle(
     "CANDIDATE-U-RCODEMOD-076: apply one exact keep to one of two identical occurrences",
     (t) => {
       const fixture = makeKeepLineageFixture(true) as unknown as CheckReportFixture &
@@ -128,7 +128,7 @@ describe("Issue #2238 independent Check 6 public contract (Candidate Red)", () =
     },
   );
 
-  redWithPreparationPair(
+  greenOracle(
     "CANDIDATE-U-RCODEMOD-077: reject a no-op HEAD coordinate reassigned to another file",
     (t) => {
       const original = { "tests/a.test.ts": { content: "// tests/a.test.ts\n" } };
@@ -174,7 +174,7 @@ describe("Issue #2238 independent Check 6 public contract (Candidate Red)", () =
     },
   );
 
-  redWithPreparationPair(
+  greenOracle(
     "CANDIDATE-U-RCODEMOD-078: reject remapping duplicate text to another or reused HEAD range",
     (t) => {
       const files = { "docs/paths.md": { content: "tests tests tests\n" } };
@@ -242,40 +242,37 @@ describe("Issue #2238 independent Check 6 public contract (Candidate Red)", () =
     },
   );
 
-  redWithPreparationPair(
-    "CANDIDATE-U-RCODEMOD-079: admit the correct one-to-one no-op mapping",
-    (t) => {
-      withScenario(
-        (fixture) => {
-          const sourceBlob = fixture.repo.ls(fixture.base)["docs/paths.md"]?.sha;
-          if (!sourceBlob) throw new Error("079 source blob is missing");
-          installResolutionTable(fixture, [
-            {
-              file: "docs/paths.md",
-              blob: sourceBlob,
-              offset: 12,
-              text: "tests",
-              action: "replace",
-              replacement: "dev/tests",
-            },
-          ]);
-          const head = makeHead(fixture, {
-            ...fixture.expectedFiles,
-            "docs/paths.md": { content: "tests tests dev/tests\n" },
-          });
-          const report = makeReport(
-            fixture,
-            head,
-            [
-              { file: "docs/paths.md", offset: 0, text: "tests" },
-              { file: "docs/paths.md", offset: 6, text: "tests" },
-            ],
-            { rewrittenFileCount: 1 },
-          );
-          assertAdmitted(t, check6(t, fixture, head, report));
-        },
-        { "docs/paths.md": { content: "tests tests tests\n" } },
-      );
-    },
-  );
+  greenOracle("CANDIDATE-U-RCODEMOD-079: admit the correct one-to-one no-op mapping", (t) => {
+    withScenario(
+      (fixture) => {
+        const sourceBlob = fixture.repo.ls(fixture.base)["docs/paths.md"]?.sha;
+        if (!sourceBlob) throw new Error("079 source blob is missing");
+        installResolutionTable(fixture, [
+          {
+            file: "docs/paths.md",
+            blob: sourceBlob,
+            offset: 12,
+            text: "tests",
+            action: "replace",
+            replacement: "dev/tests",
+          },
+        ]);
+        const head = makeHead(fixture, {
+          ...fixture.expectedFiles,
+          "docs/paths.md": { content: "tests tests dev/tests\n" },
+        });
+        const report = makeReport(
+          fixture,
+          head,
+          [
+            { file: "docs/paths.md", offset: 0, text: "tests" },
+            { file: "docs/paths.md", offset: 6, text: "tests" },
+          ],
+          { rewrittenFileCount: 1 },
+        );
+        assertAdmitted(t, check6(t, fixture, head, report));
+      },
+      { "docs/paths.md": { content: "tests tests tests\n" } },
+    );
+  });
 });
