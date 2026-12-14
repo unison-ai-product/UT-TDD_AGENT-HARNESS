@@ -1,4 +1,3 @@
-import { execFileSync } from "node:child_process";
 import {
   existsSync,
   mkdirSync,
@@ -8,7 +7,7 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { hostname, tmpdir } from "node:os";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { executeAdapterPlanForCli } from "../src/cli/delegation.ts";
@@ -16,7 +15,6 @@ import { beginRuntimeRecord } from "../src/cli/delegation-support.ts";
 import { buildAdapterPlan } from "../src/runtime/adapter.ts";
 import {
   DELEGATION_RECORD_SCHEMA,
-  DELEGATION_RESERVATION_SCHEMA,
   delegationRecordDir,
   deriveAuthorModel,
 } from "../src/team/delegation-record.ts";
