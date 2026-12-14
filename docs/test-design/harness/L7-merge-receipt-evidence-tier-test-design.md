@@ -3,7 +3,7 @@ title: "L7 merge receipt の evidence tier 記録 テスト設計 (Issue #2473, 
 layer: L7
 executed_at_layer: L7
 artifact_type: test_design
-status: draft
+status: confirmed
 pair_artifact: docs/design/harness/L6-function-design/merge-receipt-evidence-tier.md
 created: 2026-12-14
 issue: 2473
