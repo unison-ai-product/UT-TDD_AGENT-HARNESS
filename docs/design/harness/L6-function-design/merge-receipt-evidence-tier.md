@@ -1,7 +1,7 @@
 ---
 layer: L6
 artifact_type: design_doc
-status: draft
+status: confirmed
 sub_doc: function-spec
 artifact_role: topic_merge_receipt_evidence_tier
 pair_artifact: docs/test-design/harness/L7-merge-receipt-evidence-tier-test-design.md
