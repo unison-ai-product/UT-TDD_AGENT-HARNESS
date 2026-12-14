@@ -14,7 +14,7 @@ owner: PM
 
 > 状態: confirmed (2026-12-11、Issue #2475)。PR の review PASS を凍結とし、PASS 無しでは merge しない。
 
-> **L6 contract marker**: `matchProgressStatement(input: { title: string; body: string }) => ProgressStatementMatch | null` は unit-test 粒度の純関数契約である (未実装の目標契約。実装は本書の凍結後の別 PR)。`writeMemory` (`docs/design/harness/L6-function-design/memory.md` §2) への組み込みは §5 が定める。DbC は §6。oracle は `CANDIDATE-U-MEMPROG-001`〜`008` で、`docs/test-design/harness/L7-memory-progress-statement-test-design.md` が固定する。新しい管理機構は足さない (ADR-001 決定 4)。
+> **L6 contract marker**: `matchProgressStatement(input: { title: string; body: string }) => ProgressStatementMatch | null` は unit-test 粒度の純関数契約である (未実装の目標契約。実装は本書の凍結後の別 PR)。`writeMemory` (`docs/design/harness/L6-function-design/memory.md` §2) への組み込みは §5 が定める。DbC は §6。oracle は `U-MEMPROG-001`〜`008` で、`docs/test-design/harness/L7-memory-progress-statement-test-design.md` が固定する。新しい管理機構は足さない (ADR-001 決定 4)。
 
 # memory の進捗語の拒否 (UTV4-AC-028 (b)) — 関数設計 (issue #2475)
 
