@@ -3,7 +3,7 @@ layer: L6
 artifact_type: design_doc
 sub_doc: function-spec
 artifact_role: topic_ac012_refactor_candidate_decisions
-status: draft
+status: confirmed
 owner: PM
 pair_artifact: docs/test-design/harness/L7-ac012-refactor-candidate-decisions-test-design.md
 related_l0: docs/governance/ut-tdd-agent-harness-concept_v3.1.md
