@@ -42,6 +42,9 @@ owner: PM
 | `CANDIDATE-U-PSFA-010` | review pending と merge gate | fallback admission/launch だけでは receipt を作らず、existing merge gate は pending request を拒否する。正規の review completion と receipt が揃うまでは merge しない。 |
 | `CANDIDATE-U-PSFA-011` | recovery を推定しない | expiry/clock advance、caller recovery claim、別 invocation の成功では stop event を無効化・再利用可能化しない。recovery fact が未対応/unknown の場合は hybrid recovery state を admit しない。 |
 | `CANDIDATE-U-PSFA-012` | failed fallback retry | consumed fallback attempt が失敗した後、同じ stop event の別 attempt 利用は拒否される。新しい authenticated stop invocation/event がない限り fallback を再起動しない。 |
+| `CANDIDATE-U-PSFA-013` | profile と review 状態が admission 前提を満たさない | stop event が正しくても、request profile が `hybrid` 以外、または review が既に完了している各ケースを個別に作る。いずれも typed deny、custody bytes 不変、fallback launch 0。 |
+| `CANDIDATE-U-PSFA-014` | superseding event が request identity を置き換えている | stop event の後、対象 request の exact HEAD または review identity を置き換える superseding event を追加する。古い stop event の消費は拒否し、custody bytes を保ち、fallback launch 0。 |
+| `CANDIDATE-U-PSFA-015` | fallback target が routing authority の割当と異なる | fallback runtime、provider、resolved model をそれぞれ一つずつ routing authority の指定から変える。各ケースを拒否し、consume event を追加せず、fallback launch 0。 |
 
 ## 4. 既存契約との関係
 
