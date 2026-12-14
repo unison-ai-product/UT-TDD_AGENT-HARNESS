@@ -19,6 +19,8 @@ UTV4-AC-046 / UTV4-FR-035 の現行文は、`draft` ラベルが付いた Issue 
 
 既存の `src/roadmap/next.ts` は `draft` ラベルがある Issue を除外する。`src/github/issue-form-lint.ts` は `forward.yml` に `upstream_design` 欄が存在し必須であることを検査するが、Issue の記入値や、その revision が確定設計・非著者 review に結び付くことは検査しない。本書は既存の開始選定を拡張する案であり、GitHub の label を追加・削除する操作、Issue 作成 workflow、token permission の追加は含めない。
 
+> **L6 contract marker (draft)**: `evaluateDraftReadiness(input: DraftEvidenceInput) => DraftReadiness` と `selectNext(input: RoadmapNextInput) => Selection` は unit-test 粒度の契約候補である。候補 oracle は対になる L7 の `CANDIDATE-U-DRAFTREADY-001`〜`008` が固定する。review receipt の正本と境界に関する control 判断が済むまでは draft のままとする。
+
 ## 2. 提案する開始条件
 
 開始可否は次の両条件を満たすときだけ `ready` とする。
@@ -35,11 +37,20 @@ UTV4-AC-046 / UTV4-FR-035 の現行文は、`draft` ラベルが付いた Issue 
 `selectNext` は GitHub、filesystem、時計を直接読まない純粋関数のまま保つ。取得層は Issue ごとに検証済みの draft readiness を `RoadmapNextInput` へ渡す。
 
 ```ts
+interface DraftEvidenceInput {
+  sourceChecks: DraftReadiness[];
+  reviewChecks: DraftReadiness[];
+}
+
 type DraftReadiness =
   | { state: "ready" }
   | { state: "blocked"; reason: string }
   | { state: "unknown"; reason: string };
+```
 
+`evaluateDraftReadiness` は各 source reference と review receipt の検査結果を集約する純粋関数である。`sourceChecks` が空なら `source-reference-missing`、`reviewChecks` が空なら `review-receipt-missing` で `blocked` を返す。どちらかに `blocked` があれば最初に固定順 (source, review) で見つかった理由を返し、blocked が無く `unknown` があれば `unknown` を返す。全件 `ready` の場合だけ `ready` を返す。例外や外部 I/O はこの関数の外で `unknown` に正規化する。
+
+```ts
 interface IssueSnapshot {
   // 既存項目に加え、開始根拠の取得結果を持つ案
   draftReadiness: DraftReadiness;
@@ -47,6 +58,8 @@ interface IssueSnapshot {
 ```
 
 選定順では、完全一致 `draft` label の既存除外を維持し、その後、開始根拠が `blocked` または `unknown` の Issue を固定理由 `draft-evidence` で除外する。理由の詳細は標準出力へ露出せず、検査結果または診断にだけ残す。`ready` でも `draft` label が残っていれば開始させない。
+
+`selectNext` は既存の state / parent / dependency / lane / priority 条件を先に緩めず適用し、開始根拠の判定を既存 `draft` exclusion の直後に行う。選定結果に追加する除外理由は `draft-evidence` 一つとし、既存の候補順・通常 selection の tie-break は変えない。`selectNext` と `evaluateDraftReadiness` は入力値のみを読み、GitHub / filesystem / clock を参照しない。
 
 source resolver は各 `<path>@<revision>` を検証する。path の欠落・重複・範囲外、40桁でない revision、対象 blob の欠落、revision 上で `status: confirmed` でない文書、現行 `main` に含まれない revision はすべて `blocked` とする。複数参照は全件の成功を要求する。
 
