@@ -14,7 +14,7 @@ updated: 2026-10-15
 
 対になる設計文書は `docs/design/harness/L6-function-design/worktree-lifecycle.md` である。本書はその §3 状態遷移、§4 保持記録、§6 回収前の安全条件と §6.2 回収・§6.3 purge、§7 復元、§8 fail-open / fail-close を検証する oracle を定義する。
 
-本書では Red oracle として正式 ID (`U-WTLIFE-*`) を宣言する。対象の `it.fails` は `tests/worktree-retention-red.test.ts` が引用する。これらを Green にする実装 PR は別に行い、当該 PR で `it.fails` を `it` に戻す。
+この pair-freeze では候補 ID (`CANDIDATE-U-WTLIFE-*`) だけを宣言する。Red は後続 PR で、設計保護 gate (L6 `design-protection-diff-gate.md` §10.3) と同じ順序にする: (1) Red のテスト (`it.fails`) を候補 ID で引用して入れる、(2) 正式 ID への昇格を src/ を含まない PR で入れる、(3) 実装 PR で `it.fails` を `it` に戻して Green にする。この PR で正式 ID として昇格するのは `U-WTLIFE-004`、`013`、`014`、`045` のみであり、他の候補 ID は候補のまま残す。対象の `it.fails` は `tests/worktree-retention-red.test.ts` が引用する。これらを Green にする実装 PR は別に行い、当該 PR で `it.fails` を `it` に戻す。
 
 ## 2. fixture
 
