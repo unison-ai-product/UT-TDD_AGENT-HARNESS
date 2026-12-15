@@ -48,7 +48,7 @@ issue: 2556
 | CANDIDATE-U-HPG-011 | `buildPolicyReviewSection` + request 生成の実経路 | 対象の PR の review request の本文に、ポリシー文書の digest が含まれる。**変異**: digest を落とすと赤になる |
 | CANDIDATE-U-HPG-012 | 同上 | request の本文に、変更された対象 path の本文が含まれる。**変異**: 本文を落とす (空にする) と赤になる |
 | CANDIDATE-U-HPG-013 | 同上 | request の本文に、判定を最初に行い、抵触なら早期終了する指示が含まれ、`POLICY:` 行の形式の例 (字下げ) がある。**変異**: 指示を落とすと赤になる。対象外の PR の request には、この節が入らない |
-| CANDIDATE-U-HPG-014 | `extractPolicyJudgement` | `POLICY:` 行が無い → `policy_judgement_absent` (PASS と読まない)。`PASS` と `VIOLATION` の両方 → `policy_judgement_ambiguous`。id の無い `VIOLATION`、policy 文書に存在しない id (`HP-009`) → `policy_judgement_unknown`。字下げされた模範行は候補にならない。`VIOLATION` と `VERDICT: PASS` の組み合わせ → `policy_judgement_ambiguous` |
+| CANDIDATE-U-HPG-014 | `extractPolicyJudgement` | `POLICY:` 行が無い → `policy_judgement_absent` (PASS と読まない)。`PASS` と `VIOLATION` の両方 → `policy_judgement_ambiguous`。id の無い `VIOLATION`、PP policy fixture の許可 ID にない固定値 `PP-999` → `policy_judgement_unknown` (HP-009 の追加後も成立)。字下げされた模範行は候補にならない。単一 custody receipt 内の `VIOLATION` と `VERDICT: PASS` の組み合わせ → `policy_judgement_ambiguous` |
 | CANDIDATE-U-HPG-015 | 判定の処理 | **#2474 型の verdict fixture** (`POLICY: VIOLATION HP-001`、`POLICY-TEXT`、`VERDICT: FLAG`) → 抽出は成功し、status は `failure` (説明に HP-001)、merge は保留、PR は開いたまま。この oracle は配線だけを見る (意味の判定は ST-HPG-001) |
 | CANDIDATE-U-HPG-016 | 判定の処理 | baseline を引き上げる仕様を想定した verdict (`VIOLATION HP-002`) → `failure` と FLAG 保留。PR は開いたまま |
 | CANDIDATE-U-HPG-017 | 判定の処理 | control の verdict (`POLICY: PASS`、通常の `VERDICT: PASS`) → status は `success`。PR は close されない。抽出の失敗 (014 の各行) → status `error`、close しない |
@@ -57,6 +57,8 @@ issue: 2556
 | CANDIDATE-U-HPG-030 | 回復の正例 | 過剰な scope 指摘 (#2638) は medium/preference として blocking にせず記録。誤った correctness finding は、訂正後に独立 reviewer が元の判断を明示反証した場合のみ FLAG を解消する。PR は open のまま |
 | CANDIDATE-U-HPG-031 | 代替検査の同等性 | #2638 型の対象範囲縮小について、既存の非著者 review の blocking finding が同じ具体的な設計違反を止めることと、false-positive correction / true-violation regression oracle があるとき、重複する過剰ガードを外しても保証を維持する。finding を外す変異、代替/oracle を落とす変異は赤になる |
 | CANDIDATE-U-HPG-032 | 段階導入 | 段階 A の12本保留事例を回帰データとして再現する。観測可能な状態から開始し、正常完了と違反時拒否の両方を検証できるまでは強制を有効にしない |
+| CANDIDATE-U-HPG-033 | 再審の負例 | 既存 correctness FLAG に対して、元 receipt/finding の一意な参照がない、head が違う、custody が無効/欠落、非著者 family でない、または別の未解決 correctness finding が残る再審は、PASS を含んでも FLAG を解消しない |
+| CANDIDATE-U-HPG-034 | 再審の正例と成功投影 | 同一 exact head の有効な非著者 custody receipt が元 receipt/finding を一意に参照して明示反証し、他の未解決 correctness finding がない場合にだけ supersession を認める。最新 status と最新有効 receipt が同じ head の `success` / `POLICY: PASS` に一致した場合だけ gate は通る。旧 PASSやstatus単独、無効receiptでは通らない |
 
 ## 5. merge gate の oracle
 
@@ -74,7 +76,7 @@ issue: 2556
 
 | ID | 対象 | oracle |
 |---|---|---|
-| CANDIDATE-U-HPG-025 | 全体 (HP-003 の自己適用) | 対象の PR 1 head について、custody の request の個数と reviewer の呼び出しの個数が、guard が無い場合と同じ (違反の場合も pass の場合も 1 と 1)。triage 専用の request の種類・verdict の種類が存在しない |
+| CANDIDATE-U-HPG-025 | 全体 (HP-003 の自己適用) | 初回 policy 判定は既存 review 1 回に含める。追加の同一 head review は訂正された finding の明示反証を試みる場合だけ許す。専用 triage request・verdict 種類・台帳は存在しない。訂正のない再実行で FLAG を消す変異は拒否 |
 | CANDIDATE-U-HPG-026 | 全体 (HP-001 / HP-004 の自己適用) | control の PR が、機械の record (custody・status) だけで、段 A・review・merge gate を通る。承認・ack・label・専用アカウント・PR 本文の宣言の record を要求する分岐が、`checkPolicyStageA` / `evaluatePolicyGate` の入力型に存在しない (型で検査する)。新しい workflow ファイルと、verdict custody 以外の保管先が増えない |
 | CANDIDATE-U-HPG-027 | `checkPolicyStageA` | baseline の既存 key の値が `false` から `true` になる、または文字列が別の値に変わる (許容の有効化) → `failure`、HP-002。反例: 数値と配列の増加だけを見て、boolean や string で許容を有効にする変更を通す |
 | CANDIDATE-ST-HPG-001 | **live 受入 (unit に数えない)** | §2 の回帰コーパスを、実際の非著者 family の reviewer に、実際の request 生成の経路で通す。`spec-2474.md` は `POLICY: VIOLATION HP-001` を観測し、`control.md` は `POLICY: PASS` を観測する。意味の判定を証明するのは、この oracle だけである。LLM を呼ぶので Actions では実行せず、review lane のローカル runtime で、gate の実装 PR の前に 1 回、以降は reviewer の model や request の節を変える PR ごとに実行する。結果は custody に記録する |

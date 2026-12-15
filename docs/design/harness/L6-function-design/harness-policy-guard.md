@@ -10,13 +10,13 @@ related_l0: docs/governance/harness-policy.md
 issue: 2556
 ---
 
-> **L6 contract marker**: `checkPolicyStageA(input: PolicyStageAInput) => PolicyStageAResult`、`extractPolicyJudgement(logText: string) => Outcome<PolicyJudgement>`、`evaluatePolicyGate(input: PolicyGateInput) => PolicyGateDecision` は unit-test-granularity contracts である。DbC は §8。oracle は対の L7 (`CANDIDATE-U-HPG-001〜026` と live 受入 `CANDIDATE-ST-HPG-001`) が固定する。本書は草案で、非著者 family の review を経て凍結する。
+> **L6 contract marker**: `checkPolicyStageA(input: PolicyStageAInput) => PolicyStageAResult`、`extractPolicyJudgement(logText: string) => Outcome<PolicyJudgement>`、`evaluatePolicyGate(input: PolicyGateInput) => PolicyGateDecision` は unit-test-granularity contracts である。DbC は §8。oracle は対の L7 (`CANDIDATE-U-HPG-001〜034` と live 受入 `CANDIDATE-ST-HPG-001`) が固定する。本書は草案で、非著者 family の review を経て凍結する。
 
 # Harness Policy Guard — 関数設計 (issue #2556)
 
 ## 1. 目的
 
-Harness Policy (`docs/governance/harness-policy.md`、HP-001〜008) に逆行する仕様を、設計工程の入口で止める。
+Harness Policy (`docs/governance/harness-policy.md`、現行 ID は HP-001〜008 と HP-010。HP-009 は #2618 で別途設計中) に逆行する仕様を、設計工程の入口で止める。
 きっかけは、人間の承認アカウントを要する仕様 (#2474) が、受入条件から設計 PR (#2540) まで進んでから棄却されたことである。
 要件と実装の整合を見る既存の検査では、要件そのものが誤った方向へ改変された場合を防げない。
 
@@ -27,7 +27,7 @@ guard は、ポリシー文書の path と id の接頭辞 (`PolicyGuardConfig {
 ## 2. 制約 (本書が自分に適用する)
 
 - **HP-001**: 人間の操作を足さない。承認・ack・label・専用アカウント・PR 本文の宣言を要求しない。
-- **HP-003**: review の呼び出しも request も増やさない。ポリシーの判定は、PR head ごとに 1 回だけ行う既存の非著者 family の review の呼び出しの中で、最初に行う。
+- **HP-003**: 専用の review 種類・triage request・台帳は増やさない。初回判定は既存の非著者 family review の中で行う。FLAG 後の同一 head 再審は、同じ既存 review 経路を使い、訂正を伴う明示的反証の試行に限って認める。
 - **HP-004**: 新しい検査基盤を作らない。載せる先は §3 の既存機構だけで、新しい workflow ファイルも新しい台帳も作らない。
 - **secret と外部 API**: GitHub Actions に LLM の API key を置かない。secret と外部 API の前提は高影響境界 (`CLAUDE.md` §Safety Boundaries) である。意味の判定 (段 B) は既存のローカル runtime (review lane) が行い、結果の status を投稿するだけである。Actions が使う認証は、job に自動で渡る `GITHUB_TOKEN` (job 単位の `statuses: write`) だけである。
 
@@ -93,7 +93,7 @@ status は commit (head) ごとに付く。新しい head には前の head の 
 - 抵触する場合: `POLICY: VIOLATION HP-001,HP-005`、続けて `POLICY-TEXT: <抵触した本文の引用>` を 1 行以上、`VERDICT: FLAG`。これ以上の review 作業はしない (早期終了)。
 - 抵触しない場合: `POLICY: PASS` を書き、同じ呼び出しの中で通常の review を続ける。verdict には `POLICY: PASS` が残る。
 
-`extractPolicyJudgement` は、候補が 0 件 → `policy_judgement_absent`、2 種類以上 → `policy_judgement_ambiguous`、不明な値 → `policy_judgement_unknown` を返す。`VIOLATION` に id が無い場合、policy 文書に存在しない id (`HP-009` など) も `policy_judgement_unknown` である。許される id は、`policyPath` の見出しから読み取った集合である。`VIOLATION` と `VERDICT: PASS` の組み合わせは `policy_judgement_ambiguous` である。
+`extractPolicyJudgement` は、候補が 0 件 → `policy_judgement_absent`、2 種類以上 → `policy_judgement_ambiguous`、不明な値 → `policy_judgement_unknown` を返す。`VIOLATION` に id が無い場合や、policy 文書の見出しから読み取った許可集合に無い id は `policy_judgement_unknown` である。L7 は既定 HP 以外の固定 fixture (`PP` policy) で許可集合に含まれない `PP-999` を使い、#2618 により HP-009 が後で追加されても成り立つ負例にする。`VIOLATION` と `VERDICT: PASS` の組み合わせは、単一の custody record 内で判定を抽出するとき `policy_judgement_ambiguous` である。再審の記録は別の既存 custody receipt として評価し、異なる review record の行を連結して曖昧判定しない。
 
 記録は既存の custody に束縛する (repository・PR 番号・exact head・request digest)。
 
@@ -105,11 +105,15 @@ status は commit (head) ごとに付く。新しい head には前の head の 
 | `PASS` | `success` | 通常の merge の流れ |
 | 抽出の失敗 | `error` | close しない。review をやり直す |
 
+違反 FLAG の訂正再審は、同じ既存 review 経路・receipt 形式を使う。再審依頼は PR head を変えず、訂正内容と既存 receipt / finding の一意な参照を含める。再審は独立 reviewer family による新しい custody receipt であり、初回記録の上書きではない。正当な訂正のない単なる PASS 再実行は解除条件を満たさない。
+
 **status は投影である。** 判定の正本は、exact head に束縛された custody 記録だけである。status は、その記録を GitHub の check として見せるための写しで、単独では何の根拠にもならない。
+
+違反後に同一 head で有効な独立再審が明示反証を成立させた場合、最新の有効 custody receipt が §7 の解消条件を満たし、同じ exact head の `POLICY: PASS` を示したときに限り、status projection を `success` に更新する。古い `failure` を単に後発 `PASS` で上書きしてはならない。
 
 **判定が意味を持つ範囲**: 上の処理は、request に変更の本文と指示が入っていて、reviewer が実際に判定したときだけ意味を持つ。unit の oracle が証明するのは配線 (request の中身、抽出、状態の遷移、gate の拒否) だけである。意味の判定そのものは、固定した回帰コーパスを実際の reviewer に通す live 受入 oracle (`CANDIDATE-ST-HPG-001`) だけが証明する。
 
-**重大度と回復**: `POLICY:` の機械文法は既存の `POLICY: PASS` / `POLICY: VIOLATION HP-...` を維持し、重大度は既存 finding の `correctness` / `preference` と P1 / P2、`VERDICT: FLAG` / `PASS-WEAK` に載せる。critical/high の correctness finding は FLAG で保留し PR を開いたままにする。medium の preference は PASS-WEAK と follow-up issue、low は記録のみとする。critical/high は検査無効化・fail-close解除・認可迂回・人手ゲート追加・証跡偽装 (critical)、または検出力/独立性/証跡を代替なしに下げる場合 (high)。同一 head の後発 PASS だけでは FLAG を解除しない。訂正後、元の判断を明示的に反証する独立再審が同一 head で行われた場合に限り解除できる。証跡欠落、未解決の違反、コード指摘を本文指摘として扱う場合は解除しない。優先度を弱い設計選好だけで correctness violation にしない。
+**重大度と回復**: `POLICY:` の機械文法は既存の `POLICY: PASS` / `POLICY: VIOLATION HP-...` を維持し、重大度は既存 finding の `correctness` / `preference` と P1 / P2、`VERDICT: FLAG` / `PASS-WEAK` に載せる。critical/high の correctness finding は FLAG で保留し PR を開いたままにする。medium の preference は P2 / PASS-WEAK と follow-up issue、low は記録のみとする。critical/high は検査無効化・fail-close解除・認可迂回・人手ゲート追加・証跡偽装 (critical)、または検出力/独立性/証跡を代替なしに下げる場合 (high)。同一 head の後発 PASS だけでは FLAG を解除しない。訂正後に解除できるのは、(a) 再審が既存 custody 内の元 finding / receipt を一意に明示参照し、元判断を反証し、(b) 同一の exact head を対象とし、(c) 有効な custody と非著者 family の独立性検証を通り、(d) 他に未解決の correctness finding がない場合だけである。参照不明、異なる head、無効・欠落証跡、単独 PASS、未解決 finding は拒否する。コード指摘を本文指摘として扱わず、弱い設計選好だけで correctness violation にしない。新しい verdict 構文・台帳は追加しない。
 
 ## 7. merge の gate
 
@@ -117,9 +121,9 @@ status は commit (head) ごとに付く。新しい head には前の head の 
 
 **merge gate**: `evaluatePolicyGate(input)` を、`evaluateMergeGate` の既存の拒否理由の列へ足す。対象の PR は次をすべて満たす場合だけ通る。
 
-1. merge する head の sha に、`harness-policy` の status があり `success` である。status の欠落、別の head の status、`pending` / `error` / `failure` は拒否する。
-2. その head に束縛された custody 記録に、`POLICY: PASS` がある。**1 と 2 は両方を要求する。** custody 記録に対応しない `success` の status (forge された success、別の head の success) は `policy_status_unbacked` で拒否する。
-3. その head に未解消の correctness violation があれば拒否する。後発 PASS だけでは解消しない。訂正後の独立再審が同一 head の先行判断を明示的に反証した場合だけ、その既存 finding を解消できる。再審 receipt は既存 custody の supersession と reviewer 独立性で照合し、別台帳は作らない。preference finding は merge を止めず follow-up に記録する。
+1. merge する exact head に対する、最新の有効な `harness-policy` status が `success` である。status の欠落、別 head、`pending` / `error` / `failure` は拒否する。
+2. その head の最新の有効な既存 custody receipt が `POLICY: PASS` を含み、独立性・head・receipt の検証を通る。**1 と 2 は両方を要求する。** 対応 receipt のない success、古い receipt による success、head 不一致は `policy_status_unbacked` / `policy_status_stale` で拒否する。
+3. 同じ head の correctness finding が未解決なら拒否する。後発 PASS だけでは解消しない。再審が既存 receipt 内の元 finding / receipt を一意に参照し、明示的に反証し、同一 exact head・有効 custody・独立 family を満たし、他に未解決 correctness finding がない場合だけ、既存 custody の supersession として解消する。参照不明・無効証跡・単独 PASS は拒否する。preference finding は merge を止めず follow-up に記録する。
 4. 対象外の PR は、1〜3 を要求しない。
 
 `ut-tdd pr merge` 以外の経路 (`gh pr merge` の直叩き) は、既存の規則どおり使わない。required check の `harness-policy` が、その経路でも欠落を止める。
@@ -140,13 +144,18 @@ status は commit (head) ごとに付く。新しい head には前の head の 
 - **Invariant**: **判定の欠落を `PASS` と読まない。**
 
 ### `evaluatePolicyGate(input)`
-- **Precondition**: merge する head の sha、その sha の `harness-policy` status 群、その head に束縛された custody 記録、対象の判定。
-- **Postcondition**: 対象で §7 の 1〜3 を満たすときだけ `ok=true`。拒否の理由は `policy_status_missing` / `policy_status_stale` / `policy_status_unbacked` / `policy_judgement_missing` / `policy_violation`。
+- **Precondition**: merge する head の sha、その sha の `harness-policy` status 群、同一 head の既存 custody receipt 履歴、receipt の有効性・独立 family・supersession 参照を検証する情報、対象の判定。
+- **Postcondition**: 対象で §7 の 1〜3 を満たすときだけ `ok=true`。success 投影は、最新 status が exact head のもので、最新有効 receipt が同じ head の `POLICY: PASS` であり、未解決 correctness finding がゼロの場合だけ許す。無効 receipt・参照不明の反証・単独 PASS・未解決 finding がある場合は拒否する。拒否の理由は `policy_status_missing` / `policy_status_stale` / `policy_status_unbacked` / `policy_judgement_missing` / `policy_violation`。
+- **Invariant**: 同じ head の過去 receipt は、最新の有効 custody receipt による明示的 supersession が検証できない限り有効な FLAG を残す。status は単独で finding を解消しない。
 - **Invariant**: status の head sha と merge する head の sha が一致しなければ受理しない。custody 記録が正本である。
 
 ## 9. 依存と設計上の疑義
 
 **依存 (#2556 の前提項目)**: 段 A の 1 は、UTV4-FR-001 の出どころの検査 (#2558 で改訂) に依る。この検査の実装が main に入るまで、ポリシー文書は変更できない (不変)。これは暗黙の状態ではなく、#2556 の前提項目である。解除の条件は「出どころの検査の実装が merge され、`CANDIDATE-U-HPG-002` が通ること」とする。それまでにポリシーを変える必要が出たら、検査の実装を先に進める。
+
+### 未配線事項
+
+HP-008 / UTV4-FR-001 (#2558) の現行ルールは、出どころ検査の実装が main に入るまで改訂を禁止する。本設計変更は PO の明示指示に基づく候補であり、その machine check はまだ利用できない。`src/github/policy-guard-cli.ts` の `poRecord` / `provenance` が null である現状を解消し、FR-001 の保護された経路と本節の解除条件を満たすことを、後続の実装・適用の前提とする。自己解除・出どころの偽装は認めない。既存の `POLICY:` / `VERDICT:` 行と finding の語彙を再利用する。段階導入ではまず判定を観測可能にし、正常完了と違反時の拒否の双方を既存検証で確認した後に強制する。段階化は既存の運用規律8および `strict=false` をこの PR で上書きせず、候補 AC 実装時に更新往復への運用影響を解決する。HP-009 は #2618 が全体最適として扱うため、本設計では新定義しない。
 
 疑義:
 
@@ -162,10 +171,6 @@ status は commit (head) ごとに付く。新しい head には前の head の 
 2. 出どころの検査 (UTV4-FR-001) の実装を merge する (§9 の依存)。
 3. 実装 PR: 段 A の step、`checkPolicyStageA`、`buildPolicyReviewSection`、`extractPolicyJudgement`、`evaluatePolicyGate`、判定後の status 投稿と FLAG 保留。
 4. `harness-policy` を required check にする PR (`github-repository-policy.yaml` に 1 行)。実装の merge より後に出す。
-
-## 12. 依存と未配線事項
-
-HP-008 / UTV4-FR-001 (#2558) の現行ルールは、出どころ検査の実装が main に入るまで改訂を禁止する。本設計変更は PO の明示指示に基づく候補であり、その machine check はまだ利用できない。`src/github/policy-guard-cli.ts` の `poRecord` / `provenance` が null である現状を解消し、FR-001 の保護された経路と L6 §9 の解除条件を満たすことを、後続の実装・適用の前提とする。自己解除・出どころの偽装は認めない。既存の `POLICY:` / `VERDICT:` 行と finding の語彙を再利用する。段階導入ではまず判定を観測可能にし、正常完了と違反時の拒否の双方を既存検証で確認した後に強制する。段階化は既存の運用規律8および `strict=false` をこの PR で上書きせず、候補 AC 実装時に更新往復への運用影響を解決する。HP-009 は #2618 が全体最適として扱うため、本設計では新定義しない。
 
 ## 11. 範囲外
 
