@@ -107,7 +107,7 @@ UT-TDD-agent-harness/
 │
 ├── .claude/  .codex/                ▲ 生成物: 内部デプロイが product/parts/adapters から作る。手で編集しない
 ├── CLAUDE.md  AGENTS.md             ▲ 生成物 + 入口: adapter 部分は生成し、この repo 固有のルールは dev/docs/governance を指すだけ
-├── SECURITY.md                      ● この repo 固有の脆弱性報告方針。手で管理し、Pack には含めない
+├── SECURITY.md                        この repo 固有の例外: 脆弱性報告方針を手で管理し、Pack には含めない
 ├── .github/                         ● ツールが root を強制する dev の物 (この repo の CI)
 ├── .ut-tdd/                         ● CLI が探す root の目印 + インストールした harness + 実行状態・索引 (追跡しない)
 ├── package.json  package-lock.json  ● npm が root を要求する。開発用の manifest で、npm workspaces で `product/` を参照する。製品の依存と Node の版の正本は `product/` 側に置き、root で同じ値を書き直さない
