@@ -87,7 +87,7 @@ describe("Issue #770 Red: UTV4-AC-003 — 工程行の A は必ず 1 個", () =>
     expect(GATES.every((gate) => rows.some((row) => row.startsWith(`| ${gate} |`)))).toBe(true);
   });
 
-  it.fails("CANDIDATE-U-RACI-003 UTV4-AC-003: A が 0 個の行を raci.row_a_zero で拒否する", async () => {
+  it("CANDIDATE-U-RACI-003 UTV4-AC-003: A が 0 個の行を raci.row_a_zero で拒否する", async () => {
     const impl = await loadRaci();
     const cells = Array<string>(ROLES.length).fill("");
     const result = check(impl, replaceGateRow(raciOk(), "G0.5", cells));
@@ -95,7 +95,7 @@ describe("Issue #770 Red: UTV4-AC-003 — 工程行の A は必ず 1 個", () =>
     expect(result.findings.map((finding) => finding.code)).toContain("raci.row_a_zero");
   });
 
-  it.fails("CANDIDATE-U-RACI-004 UTV4-AC-003: A が複数の行を raci.row_a_multiple で拒否する", async () => {
+  it("CANDIDATE-U-RACI-004 UTV4-AC-003: A が複数の行を raci.row_a_multiple で拒否する", async () => {
     const impl = await loadRaci();
     const cells = Array<string>(ROLES.length).fill("");
     cells[0] = "A";
@@ -105,7 +105,7 @@ describe("Issue #770 Red: UTV4-AC-003 — 工程行の A は必ず 1 個", () =>
     expect(result.findings.map((finding) => finding.code)).toContain("raci.row_a_multiple");
   });
 
-  it.fails("CANDIDATE-U-RACI-005 UTV4-AC-003: A/R は A 1 個として有効にする", async () => {
+  it("CANDIDATE-U-RACI-005 UTV4-AC-003: A/R は A 1 個として有効にする", async () => {
     const impl = await loadRaci();
     const cells = Array<string>(ROLES.length).fill("");
     cells[0] = "A/R";
