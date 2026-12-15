@@ -73,11 +73,11 @@ interface HoldDecision { deny: boolean; reasons: string[] }
 
 ### 4.1 実入口 `ut-tdd github backflow-check` (AC-060 (a))
 
-既存の `ut-tdd github` に 1 サブコマンド `backflow-check` を足す。置き場は `src/github/backflow-check.ts` とし、`runBackflowCheck(ports)` (`ports.listBackflowIssues(): IssueSnapshot[]`、`ports.commentOnIssue(n, body): void`) が次を行う。
+既存の `ut-tdd github` に 1 サブコマンド `backflow-check` を足す。置き場は `src/github/backflow-check.ts` とし、`runBackflowCheck(ports)` (`ports.listBackflowIssues(): IssueSnapshot[]`、`ports.listIssueComments(n): string[]` (正の Issue の既存コメント本文。`gh issue view N --json comments` の読み取り)、`ports.commentOnIssue(n, body): void`) が次を行う。
 
-1. 既定の port は `gh issue list --label backflow --state open --json number,state,labels,body` を `execFileSync` (注入可) で呼ぶ。取得が非 0、JSON が不正、配列でない場合は結果を作らず exit 非 0 (`backflow_issue_list_unreadable`)。「読めない」を「重複なし」にしない (fail-close)。
+1. 既定の port は `gh issue list --label backflow --state open --limit 1000 --json number,state,labels,body` を `execFileSync` (注入可) で呼ぶ。取得が非 0、JSON が不正、配列でない場合は結果を作らず exit 非 0 (`backflow_issue_list_unreadable`)。「読めない」を「重複なし」にしない (fail-close)。取得件数が上限 (1000) に達したら一覧が切れている可能性があるため不完全として `backflow_issue_list_truncated` で exit 非 0 とする (ページ送りはしない)。
 2. 取得結果を `findBackflowDuplicates` に渡す。`backflow_design_path_invalid:#N` があれば finding として返す (コメントは付けない)。
-3. 重複があれば、正の Issue ごとに、その `duplicate` の番号を並べた 1 件のコメント (event) を正の Issue へ付ける。コメントは `backflow-duplicate: #21, #22` の 1 行で始め、正の Issue に同じ行を持つコメントが既にあれば再投稿しない (冪等)。2 件目以降の Issue は閉じず、新しい Issue も作らない。
+3. 重複があれば、正の Issue ごとに、その `duplicate` の番号を並べた 1 件のコメント (event) を正の Issue へ付ける。コメントは `backflow-duplicate: #21, #22` の 1 行で始め、`ports.listIssueComments` で得た正の Issue の既存コメントに同じ行があれば再投稿しない (冪等)。コメントを読めなければ `backflow_comments_unreadable` で exit 非 0 とし、投稿しない。2 件目以降の Issue は閉じず、新しい Issue も作らない。
 4. 重複または不正 path があれば finding を標準出力に出して exit 非 0。無ければ何も出さず exit 0。
 5. 新しい ledger・記録ファイルは作らない。コメントが唯一の記録である。
 
