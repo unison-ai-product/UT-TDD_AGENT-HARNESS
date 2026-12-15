@@ -48,7 +48,7 @@ issue: 2556
 | CANDIDATE-U-HPG-011 | `buildPolicyReviewSection` + request 生成の実経路 | 対象の PR の review request の本文に、ポリシー文書の digest が含まれる。**変異**: digest を落とすと赤になる |
 | CANDIDATE-U-HPG-012 | 同上 | request の本文に、変更された対象 path の本文が含まれる。**変異**: 本文を落とす (空にする) と赤になる |
 | CANDIDATE-U-HPG-013 | 同上 | request の本文に、判定を最初に行い、抵触なら早期終了する指示が含まれ、`POLICY:` 行の形式の例 (字下げ) がある。**変異**: 指示を落とすと赤になる。対象外の PR の request には、この節が入らない |
-| CANDIDATE-U-HPG-014 | `extractPolicyJudgement` | `POLICY:` 行が無い → `policy_judgement_absent` (PASS と読まない)。`PASS` と `VIOLATION` の両方 → `policy_judgement_ambiguous`。id の無い `VIOLATION`、PP policy fixture の許可 ID にない固定値 `PP-999` → `policy_judgement_unknown` (HP-009 の追加後も成立)。字下げされた模範行は候補にならない。単一 custody receipt 内の `VIOLATION` と `VERDICT: PASS` の組み合わせ → `policy_judgement_ambiguous` |
+| CANDIDATE-U-HPG-014 | `extractPolicyJudgement` | `POLICY:` 行が無い → `policy_judgement_absent` (PASS と読まない)。`PASS` と `VIOLATION` の両方 → `policy_judgement_ambiguous`。id の無い `VIOLATION`、固定 `POLICY_TEXT` fixture の許可集合 `{HP-001, HP-002, HP-008}` に対する同じ HP 文法の `HP-009` → `policy_judgement_unknown`。このfixtureは実 policy と独立なので、#2618 が実 policy に HP-009 を追加した後も維持する。字下げされた模範行は候補にならない。単一 custody receipt 内の `VIOLATION` と `VERDICT: PASS` の組み合わせ → `policy_judgement_ambiguous` |
 | CANDIDATE-U-HPG-015 | 判定の処理 | **#2474 型の verdict fixture** (`POLICY: VIOLATION HP-001`、`POLICY-TEXT`、`VERDICT: FLAG`) → 抽出は成功し、status は `failure` (説明に HP-001)、merge は保留、PR は開いたまま。この oracle は配線だけを見る (意味の判定は ST-HPG-001) |
 | CANDIDATE-U-HPG-016 | 判定の処理 | baseline を引き上げる仕様を想定した verdict (`VIOLATION HP-002`) → `failure` と FLAG 保留。PR は開いたまま |
 | CANDIDATE-U-HPG-017 | 判定の処理 | control の verdict (`POLICY: PASS`、通常の `VERDICT: PASS`) → status は `success`。PR は close されない。抽出の失敗 (014 の各行) → status `error`、close しない |

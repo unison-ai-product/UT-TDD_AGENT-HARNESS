@@ -93,7 +93,7 @@ status は commit (head) ごとに付く。新しい head には前の head の 
 - 抵触する場合: `POLICY: VIOLATION HP-001,HP-005`、続けて `POLICY-TEXT: <抵触した本文の引用>` を 1 行以上、`VERDICT: FLAG`。これ以上の review 作業はしない (早期終了)。
 - 抵触しない場合: `POLICY: PASS` を書き、同じ呼び出しの中で通常の review を続ける。verdict には `POLICY: PASS` が残る。
 
-`extractPolicyJudgement` は、候補が 0 件 → `policy_judgement_absent`、2 種類以上 → `policy_judgement_ambiguous`、不明な値 → `policy_judgement_unknown` を返す。`VIOLATION` に id が無い場合や、policy 文書の見出しから読み取った許可集合に無い id は `policy_judgement_unknown` である。L7 は既定 HP 以外の固定 fixture (`PP` policy) で許可集合に含まれない `PP-999` を使い、#2618 により HP-009 が後で追加されても成り立つ負例にする。`VIOLATION` と `VERDICT: PASS` の組み合わせは、単一の custody record 内で判定を抽出するとき `policy_judgement_ambiguous` である。再審の記録は別の既存 custody receipt として評価し、異なる review record の行を連結して曖昧判定しない。
+`extractPolicyJudgement` は、候補が 0 件 → `policy_judgement_absent`、2 種類以上 → `policy_judgement_ambiguous`、不明な値 → `policy_judgement_unknown` を返す。`VIOLATION` に id が無い場合や、policy 文書の見出しから読み取った許可集合に無い id は `policy_judgement_unknown` である。L7 の未知 ID oracle は `tests/policy-guard-review.test.ts` の固定 `POLICY_TEXT` / `IDS` fixture と同じ許可集合 `{HP-001, HP-002, HP-008}` を使い、同じ HP 文法の `HP-009` を未知値として検査する。これは実 policy 文書から独立した固定 fixture なので、#2618 が実 policy に HP-009 を追加した後も未知 ID oracle として維持する。`VIOLATION` と `VERDICT: PASS` の組み合わせは、単一の custody record 内で判定を抽出するとき `policy_judgement_ambiguous` である。再審の記録は別の既存 custody receipt として評価し、異なる review record の行を連結して曖昧判定しない。
 
 記録は既存の custody に束縛する (repository・PR 番号・exact head・request digest)。
 
