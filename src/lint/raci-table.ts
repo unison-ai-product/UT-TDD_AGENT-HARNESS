@@ -73,15 +73,22 @@ function splitRow(line: string): string[] {
 /** 最初の markdown 表を読む。表が無ければ null。 */
 export function parseRaciTable(text: string): RaciTable | null {
   const lines = text.split(/\r?\n/);
-  let fence: string | null = null;
+  let fence: { char: string; length: number } | null = null;
   for (let i = 0; i + 1 < lines.length; i += 1) {
-    const marker = /^\s*(```|~~~)/.exec(lines[i])?.[1];
-    if (marker !== undefined) {
-      if (fence === null) fence = marker;
-      else if (fence === marker) fence = null;
+    const run = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(lines[i]);
+    if (fence === null && run !== null && !(run[1][0] === "`" && run[2].includes("`"))) {
+      fence = { char: run[1][0], length: run[1].length };
       continue;
     }
-    if (fence !== null) continue;
+    if (fence !== null) {
+      const closes =
+        run !== null &&
+        run[1][0] === fence.char &&
+        run[1].length >= fence.length &&
+        run[2].trim() === "";
+      if (closes) fence = null;
+      continue;
+    }
     if (!isTableRow(lines[i]) || !isDividerRow(lines[i + 1])) continue;
     const columns = splitRow(lines[i]);
     const rows: RaciRow[] = [];

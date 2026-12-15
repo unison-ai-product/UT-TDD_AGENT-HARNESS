@@ -121,6 +121,18 @@ describe("Issue #770 Red: UTV4-AC-003 — 工程行の A は必ず 1 個", () =>
     expect(result.findings.map((finding) => finding.code)).toContain("raci.row_a_zero");
   });
 
+  it.each([
+    ["````", "```"],
+    ["~~~~", "~~~"],
+  ])("開始 fence (%s) より短い %s 行では閉じず、内側の表を採用しない", async (open, inner) => {
+    const impl = await loadRaci();
+    const broken = replaceGateRow(raciOk(), "G1", Array<string>(ROLES.length).fill(""));
+    const text = [open, inner, raciOk(), inner, open, "", broken].join("\n");
+    const result = check(impl, text);
+    expect(result.ok).toBe(false);
+    expect(result.findings.map((finding) => finding.code)).toContain("raci.row_a_zero");
+  });
+
   it("巨大な gate 範囲でも終了し、cell_invalid を返す", async () => {
     const impl = await loadRaci();
     const cells = Array<string>(ROLES.length).fill("");
