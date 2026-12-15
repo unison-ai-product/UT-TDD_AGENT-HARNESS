@@ -15,6 +15,8 @@ type ProjectionTableRows = {
   rows: ProjectionRow[];
   readComplete: boolean;
 };
+type ProjectionValue = null | boolean | number | string | Uint8Array;
+type ProjectionRow = Record<string, ProjectionValue>;
 type ProjectionRebuildComparisonInput = {
   sourceSnapshotIdCanonical: string;
   sourceSnapshotIdBefore: string;
