@@ -1,9 +1,9 @@
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { gitTextTrimmed as git } from "./support/git.ts";
-import { heavyBeforeAll } from "./support/hook-bounds.ts";
+import { heavyAfterAll, heavyBeforeAll } from "./support/hook-bounds.ts";
 import {
   createCleanPack,
   createReadOnlyCleanPack,
@@ -28,7 +28,7 @@ describe("shared clean Pack fixture (#2583 A)", () => {
     cloneB = createCleanPack();
   });
 
-  afterAll(() => {
+  heavyAfterAll("teardown", () => {
     for (const root of fixtureRoots.splice(0)) removeFixtureTree(root);
   });
 
