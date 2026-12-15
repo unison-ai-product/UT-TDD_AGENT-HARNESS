@@ -68,7 +68,11 @@ owner: PM
 1. `.ut-tdd/delegation/records/` の全 file (`.json` / `.reserved` / `.abandoned` / `.reaped`。`.tmp` は読まない) を読む。1 件でも JSON 不正・schema 不一致・exact keys 不一致なら `review_author_model_record_invalid` で止める (読めない file を無視して進めない)。
 2. **未解決の予約**: `.reserved` のうち、同じ `recordId` の `.json` も `.abandoned` も無いもの。**開始 HEAD は照合の鍵にしない** (委譲中に HEAD が動いても、確定が失敗しても、予約は残り続ける)。
 3. 候補 = (i) `.json` の record のうち `provider === authorFamily` かつ `reviewLane === false` かつ (`headAtStart === exactHead` または `headAtEnd === exactHead`) のもの。(ii) 未解決の予約のうち `provider === authorFamily` かつ `reviewLane === false` かつ **範囲内** のもの (model は予約の `model`)。reviewer の run は候補に入れない。予約の範囲内の判定: `headAtStart` が非 null で `exactHead` がその **真の祖先** (git `merge-base --is-ancestor` で判定) なら範囲外 (予約より前の commit であり、その run は author でない)。回収済み (`.reaped`) の予約でも範囲は `headAtReap` で閉じない (子の終了を確認していないので、回収後の commit も author し得る。手順 3a)。git の判定が失敗・不明なときは範囲内とする (fail-close)。
-3a. **終了未確認の回収 (tombstone)**: `.reaped` (`reapReason: owner_dead_deadline_passed`) が付いた予約で、同じ `recordId` の `.json` が無いもののうち、`provider === authorFamily` かつ `reviewLane === false` かつ **`headAtStart` が `exactHead` と等しい、その真の祖先、または `null`** (git の判定が失敗・不明なときも該当) のものが 1 件でもあれば、author model は不明であり `review_author_model_record_unconfirmed` で止める。他の候補 (別 model の正常な `.json` を含む) があっても止める。`.json` が確定した予約 (子が正常に終えた) は tombstone ではない。これは **安全側の拒否であり、自動復旧ではない**。
+3a. **終了未確認の回収 (tombstone)**: `.reaped` (`reapReason: owner_dead_deadline_passed`) が付いた予約で、同じ `recordId` の `.json` が無いもののうち、`provider === authorFamily` かつ `reviewLane === false` かつ **`headAtStart` が `exactHead` と等しい、その真の祖先、または `null`** (git の判定が失敗・不明なときも該当) のものが 1 件でもあれば、author model は不明であり `review_author_model_record_unconfirmed` で止める。他の候補 (別 model の正常な `.json` を含む) があっても止める。ただし次の **解除条件** を満たす tombstone は止めない。`.json` が確定した予約 (子が正常に終えた) は tombstone ではない。
+   - **解除 (a) 同一 host で再起動済み**: `ownerHost` が現在の hostname と等しく、OS の起動時刻 (`now - uptime`) が予約の `startedAt` より安全マージン (既定 5 分) 以上後なら、予約の時点で存在した process はすべて消えているので子の停止が確認でき、その tombstone は適用しない。起動時刻は注入可能な port (boot time) から取り、取れない・不明なら解除しない (fail-close)。
+   - **解除 (b) は置かない**: 予約は子が動いた directory を記録していない (exact keys は `recordId, provider, reviewLane, model, headAtStart, startedAt, deadlineAt, ownerPid, ownerHost` のみ)。解除のためだけに key を足さない。
+   - `ownerHost` が現在の hostname と違う tombstone には (a) が使えず、次の回収 (別 host の子の停止は確認できない) まで拒否が続く。別 host が親の予約は、同じ repository を複数 host から使う稀な場合に限り、系統を作り直す (`headAtStart` の子孫でない head から始める) まで拒否が残るが、誤った model を返すよりは安全側であり許容する。
+   この拒否は **安全側の拒否であり、解除条件を満たすまで自動では進まない**。
 4. 候補が 0 件なら `review_author_model_record_missing`。
 5. 候補に `model === null` が 1 件でもあれば `review_author_model_record_invalid`。
 6. 候補の model の異なり値が 2 種以上なら `review_author_model_record_ambiguous`。同じ model の複数件は 1 件とみなす。範囲内の予約の model が `.json` の model と異なれば、ここで止まる (予約は既存の正常 record で上書きされない)。
@@ -84,7 +88,7 @@ owner: PM
 - 回収の動作: `<recordId>.reaped` を新規作成 (排他) し、`headAtReap` に現在の HEAD を、`reapReason` に `owner_dead_deadline_passed` (終了未確認) を残す。`.reserved` は消さない。
 - 効果: 回収は予約を「解決」するが、子の終了を確認していないので **範囲は閉じない**。終了未確認の `.reaped` は §3.2 手順 3a の tombstone として働き、`headAtStart` を祖先 (または同一) に持つ head の導出を `review_author_model_record_unconfirmed` で止める。回収済みの予約は候補にも残る (model を失わない)。
 
-**保証と限界 (停止性の言い直し)**: (1) 親が生きている間は `deadlineAt` までに `.json` か失敗か `.abandoned` に至る。(2) 親が死んだ予約は `deadlineAt` の後の回収で `.reaped` (終了未確認) になる。(3) 保証するのは **誤った model を返さないこと** (主性質) と、予約が回収の前後とも導出を fail-close に保つことだけである。tombstone の範囲 (`headAtStart` の子孫の head) は **自動では復旧しない**。この拒否は、親の kill / crash (E2) という稀な経路で、孤児の子が author し得る範囲を安全側に閉じたものであり、`headAtStart` の子孫でない系統の head では起きない。範囲の head を再び導出できるようにするには、子の停止を確認したうえで tombstone を撤去する運用 (別の決定。本書の範囲外) か、`headAtStart` の子孫でない系統から作り直す。現行の設計に、tombstone を機械だけで解く経路は無い。回収をしない実装 (呼び出し前の導出単体) も fail-close のままである。
+**保証と限界 (停止性の言い直し)**: (1) 親が生きている間は `deadlineAt` までに `.json` か失敗か `.abandoned` に至る。(2) 親が死んだ予約は `deadlineAt` の後の回収で `.reaped` (終了未確認) になる。(3) 保証するのは **誤った model を返さないこと** (主性質) と、予約が回収の前後とも導出を fail-close に保つことだけである。tombstone の範囲 (`headAtStart` の子孫の head) は、**同一 host で OS が再起動すれば解除条件 (a) で自動的に復旧する** (人の手順は要らない)。別 host が親の予約は復旧せず、系統の作り直しまで拒否が残る。この拒否は、親の kill / crash (E2) という稀な経路で、孤児の子が author し得る範囲を安全側に閉じたものであり、`headAtStart` の子孫でない系統の head では起きない。範囲の head を再び導出できるのは、(a) を満たすか、`headAtStart` の子孫でない系統から作り直すときである (「同一 host で再起動が起きない」間は拒否が続く)。回収をしない実装 (呼び出し前の導出単体) も fail-close のままである。
 
 ### 3.3 申告値の扱い
 
