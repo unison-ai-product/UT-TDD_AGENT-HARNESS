@@ -13,9 +13,11 @@ issue: 1526
 
 # merge gate の consumer 対応 - 機能設計 (Issue #1526)
 
-check run の選択規則 (同じ check の古い run の扱い) は `merge-gate-check-run-selection.md` §4、baseline を持つ gate の並行 PR 競合は同 §6 が正本である。本書はそれらを変えず、consumer 向けの追加規則だけを定める。
+check run の選択規則 (同じ check の古い run の扱い) は `merge-gate-check-run-selection.md` §4、baseline を持つ gate の並行 PR 競合は同 §6 が正本である。本書はそれらを変えず、consumer 向けの追加規則だけを定める。UTV4-FR-032 の受入条件 (candidate が main の上にあり衝突が無いこと、exact HEAD の CI が green であること、exact HEAD に束縛した独立 review receipt があること) のうち、CI enum は §2、残る main ancestry / conflict / receipt の境界は §6 で扱う。L10〜L12 のシステム受入は PR merge admission の外であり、release 適格性の判定に属する。
 
 ## §0 Scope (範囲)
+
+UTV4-AC-043 の未設計残差を扱う。`CANDIDATE-U-MGCONS-002` は §2 の CI 状態 enum だけを対象にし、`U-RVMG-011` は CI / 第二観測 / merge 呼出しを判定済み exact HEAD に束縛する。これらを再定義しない。`U-RVMG-003` は verdict の無い request を deny する unit oracle であり、3f89 main の `tests/ac-pr-merge-entry-evidence.test.ts` にある AC-062(a) はその入口で merge 未実行・deny receipt を確認する integration evidence である。どちらも「verdict 欠落」を扱い、verdict があるが exact candidate HEAD に結び付かない／独立 review receipt 自体が無い状態とは別入力であり、§6 で区別する。旧 HEAD の receipt は `UTV4-AC-022(c)` の既存受入残差とも対応するため、新しい oracle は FR-032 の consumer admission 接続だけを確かめる。
 
 ## §1 事象
 
@@ -75,6 +77,16 @@ consumer が任意で置く設定ファイルは `ut-tdd.merge-gate.json` (repo 
 - gate のうち `baselinePath` のファイルが checkout に存在するものだけを判定する。1 つも無いときは判定を行わず、結果に `baseline: "not_applicable"` を出す。pass (競合なしの確認) とは区別し、「競合なし」と書かない。
 - 本体 repo は doc-split と code-size の baseline を両方持ち、既定ブランチは `main` なので、対象 gate・比較先・fetch refspec は現行と同一になり挙動は変わらない (check-run-selection §6 の規則はそのまま)。
 
-## §6 oracle 対応
+## §6 FR-032 merge admission の残差 (D-E)
 
-`CANDIDATE-U-MGCONS-001`〜`014` を `docs/test-design/harness/L7-merge-gate-consumer-test-design.md` に置く。fixture は注入した gh / git の reader だけを使い、実ネットワークと実 repo は読まない。
+merge admission は `origin/<default branch>` の最新観測と PR の現在の head SHA を使う。観測した最新 base が candidate HEAD の先祖でない場合は `candidate_behind_base` とし、§4 の `conflicting` / `mergeable_unknown` と同様に deny して `gh pr merge` を呼ばない。つまり main の先行が別ファイルだけで GitHub が `MERGEABLE` と返す場合も、この候補条件では deny となる。base fetch、base/head SHA、mergeability のいずれかが取得不能・不正なら、競合なしとして通さず typed deny とする。`CANDIDATE-U-MGCONS-015`〜`016` がこれを検証する。
+
+この受入条件の解釈は、現行の運用規律 `operating-rules-review-merge.md` §8 (rebase は `CONFLICTING` のときだけ。base が古いだけで `MERGEABLE` なら不要) および main `strict=false` と緊張する。**本書は現行運用を上書きしない。** `CANDIDATE-U-MGCONS-015` の実装に着手するとき、AC-043/FR-032 の意味を再確認し、mergeable な base 先行時に要求する rebase / CI 再実行 / exact-head review の更新往復のコストを含めて運用判断を確定する。確定するまではこの候補を実装済み gate と扱わない。
+
+独立 review の custody は現在の candidate head SHA に束縛されなければならない。receipt が無い場合と、receipt はあるが別 SHA に束縛される場合を別々に deny し、いずれも merge を呼ばない。これは verdict 自体が無い場合の `U-RVMG-003` を置き換えない。`CANDIDATE-U-MGCONS-017` は receipt 欠落と stale-head receipt をそれぞれ独立 fixture として検証する。Review receipt の schema / custody の正本と既存 `U-RVMG-004` の観測間 mismatch 判定はそれぞれの review-gate 設計に従い、本書では consumer admission との接続だけを定める。
+
+PR の merge 成功は L10〜L12 のシステム受入を成立させない。システム受入の完了は release eligibility の証拠で別に判定する。`CANDIDATE-U-MGCONS-018` は、PR merge だけを与えても L10〜L12 acceptance が閉じず、release eligibility の証拠が揃ったときだけ閉じる境界を検証する。この oracle は merge admission の deny 条件を追加しない。
+
+## §7 oracle 対応
+
+`CANDIDATE-U-MGCONS-001`〜`018` を `docs/test-design/harness/L7-merge-gate-consumer-test-design.md` に置く。fixture は注入した gh / git の reader だけを使い、実ネットワークと実 repo は読まない。015〜017 は unit-level candidate、018 は L10〜L12 acceptance の release-eligibility boundary candidate として扱い、実装済み oracle と誤認しない。

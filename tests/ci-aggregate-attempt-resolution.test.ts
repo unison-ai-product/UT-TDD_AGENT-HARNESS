@@ -1,11 +1,15 @@
 /**
  * #2531 CANDIDATE-U-CISHARD-015: slot-local attempt resolution for Node and
- * Windows aggregates. The resolver is the implementation target of the next
- * Green slice; existing admission tests remain unchanged until then.
+ * Windows aggregates. The resolver follows the frozen #2531 contract and
+ * feeds the existing admission checks.
  * Contract: docs/design/harness/L6-function-design/ci-aggregate-attempt-resolution.md
  * and docs/test-design/harness/L7-windows-ci-single-snapshot-test-design.md.
  */
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { readCiAggregateArtifacts } from "../src/github/ci-aggregate-artifact-reader.ts";
 import { admitNodeGenerationAggregate } from "../src/lint/node-generation-ci-policy.ts";
 import {
   admitWindowsShardAggregate,
@@ -27,9 +31,35 @@ import {
   sha,
   shardSlots,
 } from "./support/ci-aggregate-attempt-resolution-fixture.ts";
+import { removeTestTree } from "./support/temp-tree.ts";
 
-describe("#2531 CANDIDATE-U-CISHARD-015 aggregate attempt resolver (Red)", () => {
-  it.fails("selects Node Linux attempt 2 and retained Windows attempt 1 independently", async () => {
+describe("#2531 CANDIDATE-U-CISHARD-015 aggregate attempt resolver (Green)", () => {
+  it("reads and normalizes evidence and success artifacts through the shared reader", () => {
+    const root = mkdtempSync(join(tmpdir(), "ci-aggregate-artifacts-"));
+    try {
+      const evidenceDir = join(root, "windows-shard-1-of-3-run-42-attempt-1-evidence");
+      const markerDir = join(root, "windows-shard-1-of-3-run-42-attempt-1-success");
+      mkdirSync(evidenceDir);
+      mkdirSync(markerDir);
+      writeFileSync(join(evidenceDir, "shard-evidence.json"), "evidence");
+      writeFileSync(join(markerDir, "aggregate-success.json"), "marker");
+
+      expect(readCiAggregateArtifacts({ root })).toEqual([
+        {
+          name: "windows-shard-1/3-run-42-attempt-1.evidence.json",
+          bytes: Buffer.from("evidence"),
+        },
+        {
+          name: "windows-shard-1/3-run-42-attempt-1.success.json",
+          bytes: Buffer.from("marker"),
+        },
+      ]);
+    } finally {
+      removeTestTree(root);
+    }
+  });
+
+  it("selects Node Linux attempt 2 and retained Windows attempt 1 independently", async () => {
     const artifacts = [
       ...pair("node-generation", "linux", 2),
       ...pair("node-generation", "windows", 1),
@@ -44,7 +74,7 @@ describe("#2531 CANDIDATE-U-CISHARD-015 aggregate attempt resolver (Red)", () =>
     );
   });
 
-  it.fails("selects Windows lane and shard attempts per slot without changing current run binding", async () => {
+  it("selects Windows lane and shard attempts per slot without changing current run binding", async () => {
     const artifacts = [
       ...allPairs("windows-lane", laneSlots, {
         linux: 1,
@@ -66,31 +96,42 @@ describe("#2531 CANDIDATE-U-CISHARD-015 aggregate attempt resolver (Red)", () =>
     );
   });
 
-  it.fails("does not fall back when required needs failed and no current-attempt artifact exists", async () => {
+  it("does not fall back when required needs failed and no current-attempt artifact exists", async () => {
     const artifacts = [
       ...allPairs("windows-lane", laneSlots, {}),
       ...allPairs("windows-shard", shardSlots, {}),
     ];
-    const targetJob = "windows-shard-2/3";
-    for (const result of ["failure", "cancelled", "skipped"] as const) {
-      const needs = current().needs.map((entry) =>
-        entry.job === targetJob ? { ...entry, result } : entry,
-      );
-      const out = await resolveAggregateSlots(artifacts, current({ needs }));
-      expect(out, `needs ${result}`).toMatchObject({
+    for (const targetJob of current().needs.map((entry) => entry.job)) {
+      for (const result of ["failure", "cancelled", "skipped"] as const) {
+        const needs = current().needs.map((entry) =>
+          entry.job === targetJob ? { ...entry, result } : entry,
+        );
+        const out = await resolveAggregateSlots(artifacts, current({ needs }));
+        expect(out, `${targetJob} needs ${result}`).toMatchObject({
+          ok: false,
+          reason: "attempt_source_unproven",
+        });
+      }
+      const missingNeeds = current().needs.filter((entry) => entry.job !== targetJob);
+      const missing = await resolveAggregateSlots(artifacts, current({ needs: missingNeeds }));
+      expect(missing, `${targetJob} missing needs result`).toMatchObject({
         ok: false,
         reason: "attempt_source_unproven",
       });
     }
-    const missingNeeds = current().needs.filter((entry) => entry.job !== targetJob);
-    const missing = await resolveAggregateSlots(artifacts, current({ needs: missingNeeds }));
-    expect(missing, "missing needs result").toMatchObject({
+  });
+
+  it("rejects duplicate entries for a required workflow need", async () => {
+    const needs = [...current().needs, { job: "harness-check-linux", result: "success" as const }];
+    const out = await resolveAggregateSlots([], current({ needs }));
+    expect(out).toMatchObject({
       ok: false,
       reason: "attempt_source_unproven",
+      affected: ["harness-check-linux"],
     });
   });
 
-  it.fails("does not hide newer evidence that has no matching success marker", async () => {
+  it("does not hide newer evidence that has no matching success marker", async () => {
     const artifacts = [
       ...allPairs("windows-lane", laneSlots, {}),
       ...allPairs("windows-shard", shardSlots, {}),
@@ -103,7 +144,7 @@ describe("#2531 CANDIDATE-U-CISHARD-015 aggregate attempt resolver (Red)", () =>
     expect(out).toMatchObject({ ok: false, reason: "attempt_source_unproven" });
   });
 
-  it.fails("rejects selected evidence whose run, HEAD, or selected slot attempt does not bind", async () => {
+  it("rejects selected evidence whose run, HEAD, or selected slot attempt does not bind", async () => {
     for (const patch of [{ run_id: "43" }, { head_sha: otherSha }, { run_attempt: 2 }]) {
       const mutated = [
         ...laneSlots.flatMap((slot) =>
@@ -116,7 +157,7 @@ describe("#2531 CANDIDATE-U-CISHARD-015 aggregate attempt resolver (Red)", () =>
     }
   });
 
-  it.fails("rejects a run identifier in the artifact name that disagrees with marker and payload", async () => {
+  it("rejects a run identifier in the artifact name that disagrees with marker and payload", async () => {
     const artifacts = [
       ...allPairs("windows-lane", laneSlots, {}),
       ...allPairs("windows-shard", shardSlots, {}),
@@ -141,7 +182,7 @@ describe("#2531 CANDIDATE-U-CISHARD-015 aggregate attempt resolver (Red)", () =>
     });
   });
 
-  it.fails("rejects malformed attempt names, bad digest, and missing or duplicate slots", async () => {
+  it("rejects malformed attempt names, bad digest, and missing or duplicate slots", async () => {
     const valid = [
       ...allPairs("windows-lane", laneSlots, {}),
       ...allPairs("windows-shard", shardSlots, {}),
@@ -188,7 +229,7 @@ describe("#2531 CANDIDATE-U-CISHARD-015 aggregate attempt resolver (Red)", () =>
     ).toMatchObject({ ok: false, reason: "attempt_source_unproven" });
   });
 
-  it.fails("ignores stale doc-lane shard evidence but preserves current-attempt evidence for 014", async () => {
+  it("ignores stale doc-lane shard evidence but preserves current-attempt evidence for 014", async () => {
     const docCurrent = current({ windows_lane: "doc" });
     const lanes = allPairs("windows-lane", laneSlots, {});
     const staleShards = allPairs("windows-shard", shardSlots, {});
@@ -212,7 +253,7 @@ describe("#2531 CANDIDATE-U-CISHARD-015 aggregate attempt resolver (Red)", () =>
     );
   });
 
-  it.fails("keeps artifact-name identity and numeric attempt ordering strict", async () => {
+  it("keeps artifact-name identity and numeric attempt ordering strict", async () => {
     const ordered = [
       ...allPairs("windows-lane", laneSlots, {}),
       ...allPairs("windows-shard", shardSlots, {}),
@@ -246,7 +287,7 @@ describe("#2531 CANDIDATE-U-CISHARD-015 aggregate attempt resolver (Red)", () =>
     });
   });
 
-  it.fails("rejects an attempt 2 marker that points to attempt 1 evidence with a matching digest", async () => {
+  it("rejects an attempt 2 marker that points to attempt 1 evidence with a matching digest", async () => {
     const attemptOne = pair("windows-shard", "1/3", 1);
     const attemptOneEvidence = attemptOne.find((artifact) =>
       artifact.name.endsWith(".evidence.json"),
@@ -276,7 +317,7 @@ describe("#2531 CANDIDATE-U-CISHARD-015 aggregate attempt resolver (Red)", () =>
     });
   });
 
-  it.fails("passes Node per-slot selected attempts into existing identity and cross-slot checks", async () => {
+  it("passes Node per-slot selected attempts into existing identity and cross-slot checks", async () => {
     const artifacts = [
       ...pair("node-generation", "linux", 2),
       ...pair("node-generation", "windows", 1),
@@ -315,7 +356,7 @@ describe("#2531 CANDIDATE-U-CISHARD-015 aggregate attempt resolver (Red)", () =>
     ).toMatchObject({ ok: false, reason: "evidence-artifact-mismatch" });
   });
 
-  it.fails("passes Windows per-slot attempts to existing admission while retaining current run and HEAD", async () => {
+  it("passes Windows per-slot attempts to existing admission while retaining current run and HEAD", async () => {
     const artifacts = [
       ...allPairs("windows-lane", laneSlots, {
         linux: 1,
@@ -390,7 +431,7 @@ describe("#2531 CANDIDATE-U-CISHARD-015 aggregate attempt resolver (Red)", () =>
     }
   });
 
-  it.fails("maps selected evidence binding mutants to 007 and keeps doc current shards on 014", async () => {
+  it("maps selected evidence binding mutants to 007 and keeps doc current shards on 014", async () => {
     const lanes = allPairs("windows-lane", laneSlots, {});
     const stale = allPairs("windows-shard", shardSlots, {});
     const currentShard = pair("windows-shard", "1/3", 2);
@@ -430,7 +471,7 @@ describe("#2531 CANDIDATE-U-CISHARD-015 aggregate attempt resolver (Red)", () =>
     expect(admission).toMatchObject({ ok: false, reason: "lane_evidence_mismatch" });
   });
 
-  it.fails("preserves the 014 rejection when a well-formed selected lane claims the wrong lane", async () => {
+  it("preserves the 014 rejection when a well-formed selected lane claims the wrong lane", async () => {
     const lanes = laneSlots.flatMap((slot) =>
       slot === "windows-1"
         ? pair("windows-lane", slot, 1, { lane: "doc" }, { lane: "doc" })
