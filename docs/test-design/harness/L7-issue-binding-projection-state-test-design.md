@@ -4,8 +4,8 @@ artifact_type: test_design
 layer: L7
 executed_at_layer: L7
 status: draft
-pair_artifact: docs/plans/PLAN-L7-690-issue-binding-projection-state-contract.md
-parent_doc: docs/plans/PLAN-L7-690-issue-binding-projection-state-contract.md
+pair_artifact: plans-archive-20261102:docs/plans/PLAN-L7-690-issue-binding-projection-state-contract.md
+parent_doc: plans-archive-20261102:docs/plans/PLAN-L7-690-issue-binding-projection-state-contract.md
 created: 2026-09-24
 updated: 2026-09-25
 ---

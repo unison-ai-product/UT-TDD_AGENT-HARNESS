@@ -54,7 +54,6 @@ Current command path:
 - Handover: `ut-tdd handover`
 - Codex delegation: `ut-tdd codex --role <role> --task "..."`
 - Claude delegation: `ut-tdd claude --role <role> --task "..."`
-- Team run: `ut-tdd team run --definition .ut-tdd/teams/<team>.yaml`
 
 Runtime mode is one of `standalone`, `claude-only`, `codex-only`, or `hybrid`.
 In `hybrid`, judgement gates MUST use a different runtime / model family (a
@@ -150,4 +149,3 @@ not silently diverge.
 - Handover: `ut-tdd handover`
 - Codex delegation: `ut-tdd codex --role <role> --task "..."`
 - Claude delegation: `ut-tdd claude --role <role> --task "..."`
-- Team run: `ut-tdd team run --definition .ut-tdd/teams/<team>.yaml`

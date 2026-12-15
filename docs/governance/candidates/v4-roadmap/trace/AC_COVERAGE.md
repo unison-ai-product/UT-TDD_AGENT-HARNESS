@@ -32,7 +32,7 @@
 | UTV4-AC-020 | UTV4-FR-011 (先送り) | R09 | no | 対象外 | 未実行 |
 | UTV4-AC-021 | UTV4-FR-012 (先送り) | R05 | no | 対象外 | 未実行 |
 | UTV4-AC-022 | UTV4-FR-013, UTV4-FR-023 | R08 | yes | 0.4.0 | 未実行 |
-| UTV4-AC-023 | UTV4-FR-014 | R00 | yes | 0.3.0 | 証跡あり (run 49232154754、非著者判定待ち) |
+| UTV4-AC-023 | UTV4-FR-014 | R00 | yes | 0.3.0 | 証跡あり (main の CI run 49232154754、#2472。canary release note の合格記録は未確認で、受入済みではない。非著者判定待ち) |
 | UTV4-AC-024 | UTV4-FR-015 | R07 | no | 0.5.0 | 未実行 |
 | UTV4-AC-025 | UTV4-FR-016 (撤回) | R07 | no | 対象外 | 未実行 |
 | UTV4-AC-026 | UTV4-FR-017 | R07 | no | 0.5.0 | 未実行 |
@@ -46,7 +46,7 @@
 | UTV4-AC-034 | UTV4-FR-023, UTV4-FR-024 (先送り) | R08 | yes | 0.4.0 | 未実行 |
 | UTV4-AC-035 | UTV4-FR-025 | R09 | no | 0.5.0 | 未実行 |
 | UTV4-AC-036 | UTV4-FR-026 | R09 | yes | 0.5.0 | 未実行 |
-| UTV4-AC-037 | UTV4-FR-027 | R05 | yes | 0.3.0 | 証跡あり (run 49232154754、非著者判定待ち) |
+| UTV4-AC-037 | UTV4-FR-027 | R05 | yes | 0.3.0 | 証跡あり (main の CI run 49232154754、#2476。canary release note の合格記録は未確認で、受入済みではない。非著者判定待ち) |
 | UTV4-AC-038 | UTV4-FR-004 | R05 | yes | 0.3.0 | 契約のみ (L4 の記述だけ) |
 | UTV4-AC-039 | UTV4-FR-028 (先送り) | R07 | no | 対象外 | 未実行 |
 | UTV4-AC-040 | UTV4-FR-029 | R07 | yes | 0.3.0 | 未実行 |
@@ -108,7 +108,7 @@
 | UTV4-AC-096 | UTV4-FR-080 | ― | no | 0.3.0 | 未実行 |
 | UTV4-AC-097 | UTV4-FR-081 | ― | yes | 0.3.0 | 受入済み (canary.14、#2153) |
 | UTV4-AC-098 | UTV4-FR-082 | ― | yes | 0.3.0 | 実装済み・受入未実行 (`it.fails` が 2 件残る。canary.15 は部分合格) |
-| UTV4-AC-099 | UTV4-FR-083 | ― | yes | 0.3.0 | 証跡あり (run 49232154754、非著者判定待ち) |
+| UTV4-AC-099 | UTV4-FR-083 | ― | yes | 0.3.0 | 証跡あり (main の CI run 49232154754、#2073。canary release note の合格記録は未確認で、受入済みではない。非著者判定待ち) |
 | UTV4-AC-100 | UTV4-FR-084 | ― | yes | 0.3.0 | 受入済み (canary.14 の純関数・CLI・pre-push、canary.15 の CI step #2224) |
 | UTV4-AC-101 | UTV4-FR-085 | ― | yes | 0.3.0 | 一部受入済み ((b)(c): canary.14。(a) 物理 E4 は未検証) |
 | UTV4-AC-102 | UTV4-FR-086 | ― | yes | 0.5.0 | 未実行 |

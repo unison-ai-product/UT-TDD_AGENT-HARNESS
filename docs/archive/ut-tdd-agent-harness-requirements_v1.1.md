@@ -799,7 +799,7 @@ PowerShell と POSIX shell の entrypoint は同じ `python -m ut_tdd.cli` を�
 
 ### 複数 AI orchestration
 
-`hybrid` mode または `task-capable` 以上の optional adapter が複数ある場合、`ut-tdd team run` は以下の原則で role を割り当てる。モデルの実名は頻繁に変わるため、要件定義では能力クラスを正本とし、実モデル名は `.ut-tdd/teams/*.yaml` または local override で指定する。
+`hybrid` mode または `task-capable` 以上の optional adapter が複数ある場合、team run (退役済み) は以下の原則で role を割り当てる。モデルの実名は頻繁に変わるため、要件定義では能力クラスを正本とし、実モデル名は `.ut-tdd/teams/*.yaml` または local override で指定する。
 
 | capability_class | 用途 | 推奨割当 | 禁止事項 |
 |------------------|------|----------|----------|
@@ -847,7 +847,7 @@ budgets:
 
 #### orchestration 判定
 
-`ut-tdd team run --definition .ut-tdd/teams/<team>.yaml` は実行前に以下を検証する。
+(退役済みの) team run は実行前に以下を検証する。
 
 1. `members[].role` が §1.8 の role enum に含まれる。
 2. `members[].capability_class` が `frontier-reviewer / worker / fast-checker` のいずれか。
@@ -921,7 +921,7 @@ adapter は「存在する」と「harness から連携できる」を分けて�
 | `ut-tdd gate G<N>` | G1-G11 ゲート判定 |
 | `ut-tdd claude ...` | Claude Code 用 prompt / hook 状態操作。`claude-only` / `hybrid` で有効 |
 | `ut-tdd codex ...` | Codex CLI 実行。`codex-only` / `hybrid` で有効 |
-| `ut-tdd team run ...` | Claude Code × Codex 連携実行。`hybrid` のみ有効 |
+| (退役) team run | Claude Code × Codex 連携実行。`hybrid` のみ有効 |
 | `ut-tdd handover ...` | mode をまたぐ引き継ぎ状態の確認・更新 |
 | `ut-tdd adapter list` | optional AI IDE adapter の検出状態を表示 |
 | `ut-tdd adapter probe <name>` | adapter の integration_level と capability を再判定 |

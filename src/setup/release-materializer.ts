@@ -2,7 +2,6 @@ import { createHash } from "node:crypto";
 import { posix } from "node:path";
 import {
   authoringSourcePath,
-  projectTrackedTeamBlob,
   validateAuthoringArtifactSet,
 } from "./authoring-template-inventory.ts";
 import {
@@ -185,13 +184,6 @@ export function materializeReleaseArtifacts(
     const source = sources.get(sourcePath(destination, sourcePaths));
     if (!source) return { ok: false, error: "invalid_distribution_plan" };
     if (!MODES.has(source.mode)) return { ok: false, error: "invalid_artifact" };
-
-    if (source.path === ".ut-tdd/teams/example-review-team.yaml") {
-      const projection = projectTrackedTeamBlob({
-        blobs: [{ path: source.path, mode: source.mode, bytes: source.content }],
-      });
-      if (!projection.ok) return { ok: false, error: "invalid_artifact" };
-    }
 
     let content = new Uint8Array(source.content);
     if (source.mode === "120000" && !validSymlink(destination, content))
