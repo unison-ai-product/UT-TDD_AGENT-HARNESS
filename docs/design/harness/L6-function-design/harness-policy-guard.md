@@ -1,7 +1,7 @@
 ---
 layer: L6
 artifact_type: design_doc
-status: confirmed
+status: draft
 owner: PM
 sub_doc: function-spec
 artifact_role: topic_harness_policy_guard
@@ -16,7 +16,7 @@ issue: 2556
 
 ## 1. 目的
 
-Harness Policy (`docs/governance/harness-policy.md`、この PR の base で有効な ID は HP-001〜008) に逆行する仕様を、設計工程の入口で止める。未合流の原則に依存せず、許可 ID は実際の policy 見出しから読み取る。
+Harness Policy (`docs/governance/harness-policy.md`、この PR の base で有効な ID は HP-001〜008) に逆行する変更のうち、§4 の対象 path に入るものを決定的検査と既存 review で止める。通常の `docs/design/**` 文書は #2637 の PO 判断により policy guard の自動判定対象から外すため、そこでの実質違反は既存の非著者 family review と merge gate で blocking することを別 oracle で確認する。未合流の原則に依存せず、許可 ID は実際の policy 見出しから読み取る。
 きっかけは、人間の承認アカウントを要する仕様 (#2474) が、受入条件から設計 PR (#2540) まで進んでから棄却されたことである。
 要件と実装の整合を見る既存の検査では、要件そのものが誤った方向へ改変された場合を防げない。
 
@@ -41,7 +41,7 @@ guard は、ポリシー文書の path と id の接頭辞 (`PolicyGuardConfig {
 | verdict の機械抽出 | `src/feedback/review-verdict-contract.ts` の `extractVerdict` (行頭の `VERDICT:` を候補にする方式) | 同じ方式の `POLICY:` 行 (§6) |
 | reviewer の family 分離と入場 | `src/feedback/review-admission-check.ts` の `reviewerAdmissionDenial` | 変更なし。入場は status で判断しない (§7) |
 | merge の拒否 | `src/feedback/review-merge-gate.ts` の `evaluateMergeGate` (`ut-tdd pr merge` の経路) | 判定と status の照合 (§7) |
-| 設計書の保護 | `design-protection-diff-gate.md` | 変更なし。対象 path に設計書を含める |
+| 設計書の保護 | `design-protection-diff-gate.md` | 変更なし。policy guard の対象は §4 の path に限る。通常の設計文書の correctness は既存の非著者 family review と `evaluateMergeGate` で扱い、policy status の `success` は review の免除や merge 許可を意味しない |
 | PO の指示の出どころの検査 | v4 の UTV4-FR-001 / UTV4-AC-001 (#2558 で改訂: 出どころが発注者の言葉の引用、対象と head の束縛) | 呼び出すだけ。実装は FR-001 の側 (§9 の依存) |
 
 ## 4. 対象 (in-scope) の PR
@@ -54,7 +54,7 @@ PR の変更 path (`git diff --name-only`、base は merge-base) が次のどれ
 - `docs/design/harness/L6-function-design/harness-policy-guard.md` (この guard 自身の設計。通常の設計文書は対象外)
 - `PolicyGuardConfig.policyPath` (利用側のポリシー文書)
 
-`docs/design/**` (この L6 ファイル自身を除く)、`docs/test-design/**`、`src/**` だけの PR はこの guard の対象外である。段 A は `harness-policy` を `success` (説明「対象外」) で投稿し、この guard の merge gate 判定だけを要求しない。これは policy guard の対象範囲だけを定める。既存の非著者 family review とその correctness blocking finding は、対象外 PR にも引き続き適用される。対象内でも、範囲適正化や重複統合だけで検出力・独立性・証跡が保たれる変更は preference とし、blocking violation にしない。特に #2638 のような scope 縮小は、既存の非著者 review が同じ具体的違反を blocking finding として検出し、負例 oracle がある場合に medium/preference とする。
+`docs/design/**` (この L6 ファイル自身を除く)、`docs/test-design/**`、`src/**` だけの PR はこの guard の対象外である。段 A は `harness-policy` を `success` (説明「対象外」) で投稿し、この guard の merge gate 判定だけを要求しない。これは policy guard の対象範囲だけを定め、通常の非著者 family review を省略しない。対象外の設計 PR において、HP-001 の「人間の操作を足さない」に反する人間承認アカウント必須の仕様を、実際の非著者 review が correctness finding として指摘し、既存 `evaluateMergeGate` が FLAG で merge を止める live 負例を L7 `CANDIDATE-ST-HPG-002` で検証する。PR #2540 の既存 review で記録された blocking finding は別の問題 (旧 path 検査と remote 設定取得) に関するものであり、この同等性の証拠には使わない。対象内でも、範囲適正化や重複統合だけで検出力・独立性・証跡が保たれる変更は preference とし、blocking violation にしない。
 
 本 L6/L7 の設計変更だけでは runtime の close 動作は変わらない。自動 close を停止するのは、本設計を凍結した後に出す別の実装 PR の責務である。
 対象 path の定義は定数 1 か所に置き、段 A・request の生成・merge gate が同じ定数を読む。
@@ -113,7 +113,7 @@ status は commit (head) ごとに付く。新しい head には前の head の 
 
 違反後に同一 head で有効な独立再審が明示反証を成立させた場合、最新の有効 custody receipt が §7 の解消条件を満たし、同じ exact head の `POLICY: PASS` を示したときに限り、status projection を `success` に更新する。古い `failure` を単に後発 `PASS` で上書きしてはならない。
 
-**判定が意味を持つ範囲**: 上の処理は、request に変更の本文と指示が入っていて、reviewer が実際に判定したときだけ意味を持つ。unit の oracle が証明するのは配線 (request の中身、抽出、状態の遷移、gate の拒否) だけである。意味の判定そのものは、固定した回帰コーパスを実際の reviewer に通す live 受入 oracle (`CANDIDATE-ST-HPG-001`) だけが証明する。
+**判定が意味を持つ範囲**: 上の処理は、request に変更の本文と指示が入っていて、reviewer が実際に判定したときだけ意味を持つ。unit の oracle が証明するのは配線 (request の中身、抽出、状態の遷移、gate の拒否) だけである。policy guard 対象内の意味判定は固定コーパスを実際の reviewer に通す live 受入 oracle (`CANDIDATE-ST-HPG-001`) で、対象外の設計 PR を通常 review が止めることは独立の live oracle (`CANDIDATE-ST-HPG-002`) で確認する。
 
 **重大度と回復**: `POLICY:` の機械文法は既存の `POLICY: PASS` / `POLICY: VIOLATION HP-...` を維持し、重大度は既存 finding の `correctness` / `preference` と P1 / P2、`VERDICT: FLAG` / `PASS-WEAK` に載せる。critical/high の correctness finding は FLAG で保留し PR を開いたままにする。medium の preference は P2 / PASS-WEAK と follow-up issue、low は記録のみとする。critical/high は検査無効化・fail-close解除・認可迂回・人手ゲート追加・証跡偽装 (critical)、または検出力/独立性/証跡を代替なしに下げる場合 (high)。同一 head の後発 PASS だけでは FLAG を解除しない。訂正後に解除できるのは、(a) 再審が既存 custody 内の元 finding / receipt を一意に明示参照し、元判断を反証し、(b) 同一の exact head を対象とし、(c) 有効な custody と非著者 family の独立性検証を通り、(d) 他に未解決の correctness finding がない場合だけである。参照不明、異なる head、無効・欠落証跡、単独 PASS、未解決 finding は拒否する。コード指摘を本文指摘として扱わず、弱い設計選好だけで correctness violation にしない。新しい verdict 構文・台帳は追加しない。
 
