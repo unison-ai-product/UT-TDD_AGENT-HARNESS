@@ -15,7 +15,7 @@ issue: 2477
 
 ## 1. 目的と範囲
 
-UTV4-AC-046 / UTV4-FR-035 の (a)〜(c)、(e) を、`ut-tdd roadmap next` の開始選定契約にする。対象は `forward` ラベルを完全一致で持つ Issue とする。Issue Form の `forward.yml` は `upstream_design` を必須入力としており、この欄はラベルが後から外れても Issue 本文に残る。`draft` ラベルを書き換える操作、GitHub write permission、認可主体の追加は行わない。
+UTV4-AC-046 / UTV4-FR-035 の (a)〜(c)、(e) を、`ut-tdd roadmap next` の開始選定契約にする。対象は、`forward` ラベルを完全一致で持つ Issue、または `forward.yml` 由来の `### 上流の設計 revision` 節が本文にある Issue とする。後者により、`forward` ラベルが外れてもフォームの起草元欄が残る限り対象を識別できる。両方の marker が無い Issue は、この契約で AC-046 対象と識別しない。`draft` ラベルを書き換える操作、GitHub write permission、認可主体の追加は行わない。
 
 現状、`src/roadmap/next.ts` は `draft` ラベルを除外する一方、Issue 本文の `upstream_design` と review evidence は選定に使わない。`src/github/issue-form-lint.ts` が検査するのはフォーム欄の存在と必須性であり、提出値の妥当性ではない。本契約は既存の `roadmap next` 入口で、根拠の無い `forward` Issue が開始候補へ入るのを防ぐ。
 
@@ -37,7 +37,7 @@ UTV4-AC-046 / UTV4-FR-035 の (a)〜(c)、(e) を、`ut-tdd roadmap next` の開
 
 ## 3. 関数と取得境界
 
-`selectNext` は引き続き純粋関数であり、GitHub、filesystem、Git、時計、review custody を直接読まない。`next-inputs` の取得層が Issue 本文と `forward` label を読み、source / receipt の検査を既存 reader に委ねたうえで、次の判定値を `IssueSnapshot` に渡す。
+`selectNext` は引き続き純粋関数であり、GitHub、filesystem、Git、時計、review custody を直接読まない。`next-inputs` の取得層が Issue 本文と label を読み、`isAc046Target` を `forward` label の完全一致または `upstream_design` 節の存在から決める。`isAc046Target` の Issue だけ source / receipt 検査を既存 reader に委ね、次の判定値を `IssueSnapshot` に渡す。
 
 ```ts
 type DraftReadiness =
@@ -51,8 +51,8 @@ interface DraftEvidenceInput {
 }
 
 interface IssueSnapshot {
-  // 既存項目に加える。非 forward Issue は readiness を評価しない。
-  isForward: boolean;
+  // forward label または upstream_design 節で AC-046 対象と識別した Issue。
+  isAc046Target: boolean;
   draftReadiness?: DraftReadiness;
 }
 ```
@@ -65,17 +65,17 @@ interface IssueSnapshot {
 
 ## 4. 選定結果と出力
 
-選定順で完全一致 `draft` label を従来どおり評価し、その直後に `isForward` が true の Issue の readiness を評価する。`forward` Issue で readiness が欠落している場合も `unknown` と同様に扱う。`blocked` / `unknown` は一律 `excluded: { number, reason: "draft-evidence" }` とし、他の候補・tie-break 条件は変えない。`ready` の Issue は既存の依存・入口・着手状態条件へ進む。`draft` label がある Issue は readiness の内容にかかわらず既存理由 `draft` が優先する。
+選定順で完全一致 `draft` label を従来どおり評価し、その直後に `isAc046Target` が true の Issue の readiness を評価する。`forward` label または節のどちらかの marker があるのに readiness が欠落している場合も `unknown` と同様に扱う。`blocked` / `unknown` は一律 `excluded: { number, reason: "draft-evidence" }` とし、他の候補・tie-break 条件は変えない。`ready` の Issue は既存の依存・入口・着手状態条件へ進む。`draft` label がある Issue は readiness の内容にかかわらず既存理由 `draft` が優先する。
 
 `draft-evidence` は既存の `RoadmapNextResult.excluded` に含め、text 表示では標準エラーに `warning: draft-evidence #<n>` を Issue 番号の昇順で出す。`--json` の `excluded[].reason` も `draft-evidence` とする。path、revision、receipt の内部情報は出力しない。新しい通知経路は作らない。
 
 ## 5. 不変条件
 
-- `forward` の Issue は `draft` が外れたことだけでは開始可能にならない。
+- `forward` label または `upstream_design` 節のどちらかを持つ Issue は、`draft` が外れたことだけでは開始可能にならない。
 - 各 source path はその exact revision で確認し、現在の `main` と内容が異なる旧 revision を使わない。
 - valid な receipt は各参照 revision ごとに必要で、author / reviewer family が異なる `PASS` のみを受け入れる。
 - `blocked`、`unknown`、入力欠落、取得失敗、stale snapshot はすべて開始不可。
-- `draft` の完全一致判定、候補の順序、既存の除外条件、非 `forward` Issue の挙動は変えない。
+- `draft` / `forward` の完全一致判定、候補の順序、既存の除外条件、両 marker が無い Issue の挙動は変えない。
 - 判定関数は値のみを読み、I/O を行わない。raw Issue body や review evidence の詳細を選定結果へ複製しない。
 
 ## 6. 範囲外
