@@ -3,7 +3,7 @@ title: "L7 common work item test design"
 layer: L6
 executed_at_layer: L7
 artifact_type: test_design
-status: draft
+status: confirmed
 pair_artifact: docs/design/harness/L6-function-design/vmodel-pair-freeze.md
 parent_doc: docs/design/harness/L6-function-design/vmodel-pair-freeze.md
 issue: 1078
