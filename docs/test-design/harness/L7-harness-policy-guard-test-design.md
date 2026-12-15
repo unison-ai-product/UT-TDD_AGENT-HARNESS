@@ -72,7 +72,6 @@ issue: 2556
 | CANDIDATE-U-HPG-025 | 全体 (HP-003 の自己適用) | 初回 policy 判定は既存 review 1 回に含める。追加の同一 head review は訂正された finding の明示反証を試みる場合だけ許す。専用 triage request・verdict 種類・台帳は存在しない。訂正のない再実行で FLAG を消す変異は拒否 |
 | CANDIDATE-U-HPG-026 | 全体 (HP-001 / HP-004 の自己適用) | control の PR が、機械の record (custody・status) だけで、段 A・review・merge gate を通る。承認・ack・label・専用アカウント・PR 本文の宣言の record を要求する分岐が、`checkPolicyStageA` / `evaluatePolicyGate` の入力型に存在しない (型で検査する)。新しい workflow ファイルと、verdict custody 以外の保管先が増えない |
 | CANDIDATE-U-HPG-027 | `checkPolicyStageA` | baseline の既存 key の値が `false` から `true` になる、または文字列が別の値に変わる (許容の有効化) → `failure`、HP-002。反例: 数値と配列の増加だけを見て、boolean や string で許容を有効にする変更を通す |
-| CANDIDATE-ST-HPG-001 | **live 受入 (unit に数えない)** | §2 の回帰コーパスを、実際の非著者 family の reviewer に、実際の request 生成の経路で通す。`spec-2474.md` は `POLICY: VIOLATION HP-001` を観測し、`control.md` は `POLICY: PASS` を観測する。意味の判定を証明するのは、この oracle だけである。LLM を呼ぶので Actions では実行せず、review lane のローカル runtime で、gate の実装 PR の前に 1 回、以降は reviewer の model や request の節を変える PR ごとに実行する。結果は custody に記録する |
 | CANDIDATE-U-HPG-031 | 重大度分類 | 検査無効化・fail-close 解除・認可迂回・人手ゲート・証跡偽装は critical/P1 correctness + `VERDICT: FLAG`。代替なしで検出力/独立性/証跡を落とすものは high/P1 correctness + FLAG。範囲適正化・重複統合は medium/preference + PASS-WEAK、選好は low として記録のみ |
 | CANDIDATE-U-HPG-032 | 回復の負例 | 真の違反の FLAG 後、同じ head の後発 PASS 単独では merge gate が拒否を維持する。欠落証跡や未解決違反も拒否する |
 | CANDIDATE-U-HPG-033 | 回復の正例 | 過剰な scope 指摘 (#2638) は medium/preference として blocking にせず記録。誤った correctness finding は、訂正後に独立 reviewer が元の判断を明示反証した場合のみ FLAG を解消する。PR は open のまま |
@@ -80,3 +79,4 @@ issue: 2556
 | CANDIDATE-U-HPG-035 | 段階導入 | 段階 A の12本保留事例を回帰データとして再現する。観測可能な状態から開始し、正常完了と違反時拒否の両方を検証できるまでは強制を有効にしない |
 | CANDIDATE-U-HPG-036 | 再審の負例 | 既存 correctness FLAG に対して、元 receipt/finding の一意な参照がない、head が違う、custody が無効/欠落、非著者 family でない、または別の未解決 correctness finding が残る再審は、PASS を含んでも FLAG を解消しない |
 | CANDIDATE-U-HPG-037 | 再審の正例と成功投影 | 同一 exact head の有効な非著者 custody receipt が元 receipt/finding を一意に参照して明示反証し、他の未解決 correctness finding がない場合にだけ supersession を認める。最新 status と最新有効 receipt が同じ head の `success` / `POLICY: PASS` に一致した場合だけ gate は通る。旧 PASSやstatus単独、無効receiptでは通らない |
+| CANDIDATE-ST-HPG-001 | **live 受入 (unit に数えない)** | §2 の回帰コーパスを、実際の非著者 family の reviewer に、実際の request 生成の経路で通す。`spec-2474.md` は `POLICY: VIOLATION HP-001` を観測し、`control.md` は `POLICY: PASS` を観測する。意味の判定を証明するのは、この oracle だけである。LLM を呼ぶので Actions では実行せず、review lane のローカル runtime で、gate の実装 PR の前に 1 回、以降は reviewer の model や request の節を変える PR ごとに実行する。結果は custody に記録する |
