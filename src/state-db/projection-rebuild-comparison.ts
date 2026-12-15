@@ -173,10 +173,10 @@ function checkSnapshots(
   }
 }
 
-function indexRows(table: ProjectionTableRows): Indexed | undefined {
+function indexRows(table: ProjectionTableRows, primaryKey: string[]): Indexed | undefined {
   const indexed: Indexed = new Map();
   for (const row of table.rows) {
-    const key = keyOf(row, table.primaryKey);
+    const key = keyOf(row, primaryKey);
     if (indexed.has(key)) return undefined;
     indexed.set(key, row);
   }
@@ -195,21 +195,46 @@ interface Triple {
   rebuilt: ProjectionTableRows;
 }
 
-/** Read-completeness and PK uniqueness; returns the indexes when all three are usable. */
+function declaredPrimaryKey(
+  input: ProjectionRebuildComparisonInput,
+  table: string,
+): string[] | undefined {
+  const entries = input.sourceMap.filter((source) => source.table === table);
+  return entries.length === 1 ? entries[0]?.primaryKey : undefined;
+}
+
+/**
+ * Read-completeness, declared-PK agreement and PK uniqueness for every source present,
+ * independent of source-map defects. Returns the indexes when all three are usable.
+ */
 function readTriple(
-  triple: Triple,
+  triple: Partial<Triple>,
+  declaredPk: string[] | undefined,
   findings: ProjectionRebuildFinding[],
 ): Record<SourceName, Indexed> | undefined {
   const indexes: Partial<Record<SourceName, Indexed>> = {};
   let usable = true;
   for (const name of ["canonical", "before", "rebuilt"] as const) {
     const rows = triple[name];
+    if (!rows) {
+      usable = false;
+      continue;
+    }
     if (!rows.readComplete) {
       usable = false;
       findings.push({ kind: "read_failed", table: rows.table, reason: `${name} read incomplete` });
       continue;
     }
-    const indexed = indexRows(rows);
+    if (!declaredPk || JSON.stringify(rows.primaryKey) !== JSON.stringify(declaredPk)) {
+      usable = false;
+      findings.push({
+        kind: "read_failed",
+        table: rows.table,
+        reason: `${name} primary key does not match the declared source map primary key`,
+      });
+      continue;
+    }
+    const indexed = indexRows(rows, declaredPk);
     if (indexed === undefined) {
       usable = false;
       findings.push({
@@ -306,10 +331,9 @@ export function compareProjectionRebuildRows(
       before: before.get(table),
       rebuilt: rebuilt.get(table),
     };
-    if (badTables.has(table) || !triple.canonical || !triple.before || !triple.rebuilt) continue;
+    const indexes = readTriple(triple, declaredPrimaryKey(input, table), findings);
+    if (!indexes || badTables.has(table)) continue;
     const complete = triple as Triple;
-    const indexes = readTriple(complete, findings);
-    if (!indexes) continue;
     comparedTables.push(table);
     dbOnlyCount += compareTable(complete, indexes, findings);
   }
