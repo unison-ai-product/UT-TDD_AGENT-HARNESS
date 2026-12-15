@@ -1,7 +1,7 @@
 ---
 layer: L6
 artifact_type: design_doc
-status: draft
+status: confirmed
 owner: PM
 sub_doc: function-spec
 artifact_role: topic_harness_policy_guard
@@ -51,10 +51,10 @@ PR の変更 path (`git diff --name-only`、base は merge-base) が次のどれ
 - `docs/governance/candidates/**` (要求・要件・受入の候補)
 - `docs/governance/**/*.md` と `docs/governance/*.json` (統制の規則と baseline)
 - `CLAUDE.md`、`.claude/CLAUDE.md`、`AGENTS.md`
-- `docs/design/**` (L0〜L6 の設計文書)
+- `docs/design/harness/L6-function-design/harness-policy-guard.md` (この guard 自身の設計。通常の設計文書は対象外)
 - `PolicyGuardConfig.policyPath` (利用側のポリシー文書)
 
-`docs/test-design/**` と `src/**` だけの PR はこの guard の対象外である。段 A は `harness-policy` を `success` (説明「対象外」) で投稿し、この guard の merge gate 判定だけを要求しない。既存の非著者 family review とその correctness blocking finding は対象外 PR にも引き続き適用される。対象内でも、範囲適正化や重複統合だけで検出力・独立性・証跡が保たれる変更は preference とし、blocking violation にしない。特に #2638 のような scope 縮小は、既存の非著者 review が同じ具体的違反を blocking finding として検出し、負例 oracle がある場合に medium/preference とする。
+`docs/design/**` (この L6 ファイル自身を除く)、`docs/test-design/**`、`src/**` だけの PR はこの guard の対象外である。段 A は `harness-policy` を `success` (説明「対象外」) で投稿し、この guard の merge gate 判定だけを要求しない。これは policy guard の対象範囲だけを定める。既存の非著者 family review とその correctness blocking finding は、対象外 PR にも引き続き適用される。対象内でも、範囲適正化や重複統合だけで検出力・独立性・証跡が保たれる変更は preference とし、blocking violation にしない。特に #2638 のような scope 縮小は、既存の非著者 review が同じ具体的違反を blocking finding として検出し、負例 oracle がある場合に medium/preference とする。
 
 本 L6/L7 の設計変更だけでは runtime の close 動作は変わらない。自動 close を停止するのは、本設計を凍結した後に出す別の実装 PR の責務である。
 対象 path の定義は定数 1 か所に置き、段 A・request の生成・merge gate が同じ定数を読む。
@@ -107,7 +107,7 @@ status は commit (head) ごとに付く。新しい head には前の head の 
 | `PASS` | `success` | 通常の merge の流れ |
 | 抽出の失敗 | `error` | close しない。review をやり直す |
 
-違反 FLAG の訂正再審は、同じ既存 review 経路・receipt 形式を使う。再審依頼は PR head を変えず、訂正内容と既存 receipt / finding の一意な参照を含める。再審は独立 reviewer family による新しい custody receipt であり、初回記録の上書きではない。正当な訂正のない単なる PASS 再実行は解除条件を満たさない。
+違反 FLAG の訂正再審は、同じ既存 review 経路・receipt 形式を使う通常の新規 request とする。PR の exact head は変えず、新 request は既存 identity 欄で新しい request digest に束縛する。再審依頼と custody 保護済み verdict 本文は、元 receipt に対応する既存 custody audit event の `requestDigest`・`attempt`・`receiptFileDigest`・`exactHead` と、元の保護済み verdict 本文にある対象 finding をそのまま引用して一意に参照し、訂正と明示的な反証理由を記す。これらの欄は receipt JSON にはなく、既存 custody audit event との突合せで得る。新しい欄・token・台帳は追加しない。gate は元 tuple が既存 audit event と一意に一致し、その audit event が指す receipt の保護済み verdict 本文の対象 finding と引用が一致し、再審 receipt が有効で同じ exact head の非著者 family であることを照合する。欠落・不一致・複数一致・head 不一致・有効でない custody は解除せず、未解決 finding が 1 件でもあれば拒否する。反証の意味判断そのものは非著者 reviewer が行う。`superseded_attempt` は同一 request digest 内の失敗 attempt 置換だけを表すため、別 receipt の finding 解消には使わない。単独の後発 PASS は解除条件を満たさない。
 
 **status は投影である。** 判定の正本は、exact head に束縛された custody 記録だけである。status は、その記録を GitHub の check として見せるための写しで、単独では何の根拠にもならない。
 
@@ -125,7 +125,7 @@ status は commit (head) ごとに付く。新しい head には前の head の 
 
 1. merge する exact head に対する、最新の有効な `harness-policy` status が `success` である。status の欠落、別 head、`pending` / `error` / `failure` は拒否する。
 2. その head の最新の有効な既存 custody receipt が `POLICY: PASS` を含み、独立性・head・receipt の検証を通る。**1 と 2 は両方を要求する。** 対応 receipt のない success、古い receipt による success、head 不一致は `policy_status_unbacked` / `policy_status_stale` で拒否する。
-3. 同じ head の correctness finding が未解決なら拒否する。後発 PASS だけでは解消しない。再審が既存 receipt 内の元 finding / receipt を一意に参照し、明示的に反証し、同一 exact head・有効 custody・独立 family を満たし、他に未解決 correctness finding がない場合だけ、既存 custody の supersession として解消する。参照不明・無効証跡・単独 PASS は拒否する。preference finding は merge を止めず follow-up に記録する。
+3. policy gate が拒否するのは、この guard の `POLICY: VIOLATION` に由来する未解決 correctness finding だけである。通常 review の correctness finding は既存 `evaluateMergeGate` の FLAG 拒否が扱う。policy finding は後発 PASS だけでは解消しない。訂正再審の custody 保護済み verdict 本文が、元 receipt の `requestDigest`・`attempt`・`receiptFileDigest`・`exactHead` と、対象 finding の本文を一意に引用・参照し、gate が両者の完全一致を確認し、同一 exact head の有効な非著者 receipt であり、明示的反証が記録され、他の未解決 policy correctness finding がない場合だけ、その finding を解消する。参照欠落・不一致・複数一致・証跡無効・head不一致・単独PASSは拒否する。preference finding は merge を止めず follow-up に記録する。
 4. 対象外の PR は、1〜3 を要求しない。
 
 `ut-tdd pr merge` 以外の経路 (`gh pr merge` の直叩き) は、既存の規則どおり使わない。required check の `harness-policy` が、その経路でも欠落を止める。
@@ -146,9 +146,9 @@ status は commit (head) ごとに付く。新しい head には前の head の 
 - **Invariant**: **判定の欠落を `PASS` と読まない。**
 
 ### `evaluatePolicyGate(input)`
-- **Precondition**: merge する head の sha、その sha の `harness-policy` status 群、同一 head の既存 custody receipt 履歴、receipt の有効性・独立 family・supersession 参照を検証する情報、対象の判定。
-- **Postcondition**: 対象で §7 の 1〜3 を満たすときだけ `ok=true`。success 投影は、最新 status が exact head のもので、最新有効 receipt が同じ head の `POLICY: PASS` であり、未解決 correctness finding がゼロの場合だけ許す。無効 receipt・参照不明の反証・単独 PASS・未解決 finding がある場合は拒否する。拒否の理由は `policy_status_missing` / `policy_status_stale` / `policy_status_unbacked` / `policy_judgement_missing` / `policy_violation`。
-- **Invariant**: 同じ head の過去 receipt は、最新の有効 custody receipt による明示的 supersession が検証できない限り有効な FLAG を残す。status は単独で finding を解消しない。
+- **Precondition**: merge する head の sha、その sha の `harness-policy` status 群、同一 head の既存 custody receipt 履歴と各保護済み verdict 本文、request digest / attempt / receiptFileDigest / reviewer family を照合する情報、対象の判定。
+- **Postcondition**: 対象で §7 の 1〜3 を満たすときだけ `ok=true`。success 投影は、最新 status が exact head のもので、最新有効 receipt が同じ head の `POLICY: PASS` であり、未解決 policy correctness finding がゼロの場合だけ許す。無効 receipt・参照不明または不一致の反証・単独 PASS・未解決 policy finding がある場合は拒否する。拒否の理由は `policy_status_missing` / `policy_status_stale` / `policy_status_unbacked` / `policy_judgement_missing` / `policy_violation`。
+- **Invariant**: 同じ head の過去の `POLICY: VIOLATION` に由来する未解消 FLAG は、最新の有効な custody receipt に対応する保護済み verdict 本文と、元 audit event の tuple・finding 本文が完全一致し、明示的反証を非著者 reviewer が行い、gate が一意性・同一head・他の未解決 policy finding なしを確認できない限り残る。`superseded_attempt` は同じ request 内の attempt 置換に限り、別 receipt の参照に使わない。status は単独で finding を解消しない。
 - **Invariant**: status の head sha と merge する head の sha が一致しなければ受理しない。custody 記録が正本である。
 
 L7 の追加候補 `CANDIDATE-U-HPG-031〜037` は、本書で定義した回復・代替同等性の oracle である。#2619 が導入する `028〜030` と同じ ID を使わない。両方の設計が合流した後に、上の contract marker を `001〜037` に揃える。
