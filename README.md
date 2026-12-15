@@ -128,7 +128,6 @@ setup の再実行は**非破壊**です。あなたが所有するファイル�
 | `ut-tdd task classify --text "…"` | タスク難易度の分類 |
 | `ut-tdd skill suggest --text "…"` | 自由記述に対するスキル提案 |
 | `ut-tdd team suggest --task "…"` | チーム起動要否の判定 |
-| `ut-tdd team run --definition <yaml>` | チーム launch plan の構築 / 実行 |
 | `ut-tdd codex --role <role> --task "…"` / `ut-tdd claude …` | provider 委譲 (worker / reviewer)。`--execute` で実 CLI 起動、既定は dry-run |
 | `ut-tdd route eval --signal <signal>` | signal を mode / 推奨コマンドへ routing |
 | `ut-tdd handover` | ハンドオーバー (機械 + 明示) の生成 |
@@ -207,7 +206,7 @@ AI には、ありがちな悪癖があります。UT-TDD Agent Harness は、�
   <img src="docs/reference/readme-assets/team-light.svg" alt="task から team suggest、se (Codex)、tl (Claude)、qa、harness.db へ作業が流れる図" width="100%">
 </picture>
 
-`team suggest` が trivial / simple と判定したタスクは単独の agent で、standard 以上は `team run` で se (Codex が実装) → tl (Claude がクロスレビュー) → qa (検証) の順に流します。
+`team suggest` が trivial / simple と判定したタスクは単独の agent で、standard 以上は `ut-tdd codex|claude --role` で se (Codex が実装) → tl (Claude がクロスレビュー) → qa (検証) の順に流します。
 
 worker と reviewer を**別 provider**(Codex ↔ Claude)に割り当て、同一モデルによる自己承認を防ぎます。
 
@@ -258,7 +257,7 @@ flowchart TB
 flowchart LR
     T([task]) --> S{{team suggest}}
     S -->|trivial / simple| Z["single agent"]:::single
-    S -->|standard / complex / critical| R["team run"]:::run
+    S -->|standard / complex / critical| R["codex / claude --role"]:::run
     R --> SE["👷 se · Codex<br/>(実装)"]:::codex
     SE -->|serialize_after| TL["🔎 tl · Claude<br/>(クロスレビュー)"]:::claude
     TL --> QA["✅ qa<br/>(検証)"]:::qa
@@ -328,13 +327,6 @@ scripts/ut-tdd doctor
 scripts/ut-tdd db rebuild --json
 scripts/ut-tdd telemetry scan --json
 scripts/ut-tdd team suggest --task "production security schema migration" --mode hybrid --json
-scripts/ut-tdd team run --definition .ut-tdd/teams/team.yaml --mode hybrid --json
-```
-
-`--execute` は、provider CLI を実際に起動すべきときだけ使います:
-
-```sh
-scripts/ut-tdd team run --definition .ut-tdd/teams/team.yaml --mode hybrid --execute
 ```
 
 </details>
@@ -373,7 +365,7 @@ members:
 
 <br>
 
-タスクの出所が自由記述テキストのときは、`team run` の前に `team suggest` を使います:
+タスクの出所が自由記述テキストのときは、委譲の前に `team suggest` を使います:
 
 ```sh
 scripts/ut-tdd team suggest --task "subagent runtime adapter refactor" --json
@@ -387,7 +379,7 @@ scripts/ut-tdd team suggest --task "subagent runtime adapter refactor" --json
 - `hybrid` 以外のモードでは `should_launch=false` と `trigger="unavailable"` を返します。ハーネスはクロス provider レビューを黙って偽装しません。
 - `complex` と `critical` の推奨では、レビュアー作業を実装の後ろに直列化します。`critical` ではさらに QA 検証者を追加します。
 
-返される `definition` は `.ut-tdd/teams/<name>.yaml` として保存するか、`team run` が使うのと同じスキーマに渡せます。
+返される `definition` は助言です。実際の委譲は `ut-tdd codex --role <role>` / `ut-tdd claude --role <role>` で行います (`team run` と team 定義の保存・実行経路は退役しました)。
 
 </details>
 

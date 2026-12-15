@@ -3,11 +3,13 @@ import { join } from "node:path";
 import { DEFAULT_POLICY_GUARD_CONFIG } from "../github/policy-guard-cli.ts";
 import type { PolicyGateDecision } from "../github/policy-guard-review.ts";
 import { checkBaselineConflictWithPreview } from "./baseline-conflict.ts";
+import { checkEvidenceMark, deriveEvidenceTier, type EvidenceTier } from "./merge-evidence-tier.ts";
 import { holdDenyReason } from "./merge-hold.ts";
 import { evaluatePolicyGateForPr } from "./policy-gate-facts.ts";
 import { emitMergeProgress } from "./pr-merge-progress.ts";
 import { resolveRepositoryRoot } from "./repository-root.ts";
 import {
+  type AdmissionMark,
   attemptMerge,
   buildMergedPreview,
   checkSelfAdmissionMark,
@@ -65,6 +67,20 @@ function evaluateDecision(input: {
   const { pr, ports, repoRoot, facts, now } = input;
   const policy = policyDecision({ pr, ports }, repoRoot, facts.headSha);
   return evaluateMergeGate({ ...loadReviewInputs(repoRoot), pr, facts, now, policy });
+}
+
+/** admission の印と evidence tier を導き、どちらかで deny するなら理由を返す (Issue #2473)。 */
+function admissionAndTier(
+  ports: GhPrMergePorts,
+  pr: number,
+  decision: MergeGateDecision,
+): { denied: string | null; admission: AdmissionMark; evidenceTier: EvidenceTier | null } {
+  const identity = readAdmissionIdentity(ports, pr);
+  const admission = deriveAdmissionMark(identity);
+  const evidenceTier = deriveEvidenceTier(decision.authorizedEntry);
+  const denied =
+    checkSelfAdmissionMark(identity, admission) ?? checkEvidenceMark(evidenceTier, admission);
+  return { denied, admission, evidenceTier };
 }
 
 export function runPrMerge(input: {
@@ -140,10 +156,8 @@ export function runPrMerge(input: {
     });
   }
 
-  const identity = readAdmissionIdentity(input.ports, input.pr);
-  const admission = deriveAdmissionMark(identity);
-  const markDenied = checkSelfAdmissionMark(identity, admission);
-  if (markDenied !== null) return deny(markDenied, decision);
+  const { denied, admission, evidenceTier } = admissionAndTier(input.ports, input.pr, decision);
+  if (denied !== null) return deny(denied, decision);
 
   try {
     writeReceipt(repoRoot, {
@@ -179,6 +193,7 @@ export function runPrMerge(input: {
       timestamp,
       authorizedEntry: decision.authorizedEntry,
       admission,
+      evidenceTier,
     });
   }
   emitMergeProgress("post-merge");
@@ -196,6 +211,7 @@ export function runPrMerge(input: {
     timestamp,
     authorizedEntry: decision.authorizedEntry,
     admission,
+    evidenceTier,
     ...(resultPreview === undefined ? {} : { preview: resultPreview }),
   });
 }

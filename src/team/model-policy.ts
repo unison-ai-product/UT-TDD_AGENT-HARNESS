@@ -1,5 +1,5 @@
+import type { AdapterProvider } from "../runtime/adapter.ts";
 import { recommendModelEffort } from "../workflow/contracts.ts";
-import type { TeamProvider } from "./run.ts";
 
 const CODEX_WORKER_MODEL_ID = "gpt-6-luna";
 
@@ -211,7 +211,7 @@ export const TASK_INTENTS = [
 export type TaskIntent = (typeof TASK_INTENTS)[number];
 
 export interface TeamModelSelection {
-  provider: TeamProvider;
+  provider: AdapterProvider | "local";
   difficulty: TaskDifficulty;
   difficulty_source: "explicit" | "inferred";
   model_family: string;
@@ -415,7 +415,7 @@ function recommendationInput(difficulty: TaskDifficulty): {
 }
 
 function modelForProvider(input: {
-  provider: TeamProvider;
+  provider: AdapterProvider | "local";
   engine: string;
   modelFamily: string;
   intent: TaskIntent;
@@ -497,7 +497,7 @@ export function inferTaskIntent(input: {
 }
 
 function policyEffort(input: {
-  provider: TeamProvider;
+  provider: AdapterProvider | "local";
   model: string;
   difficulty: TaskDifficulty;
   intent: TaskIntent;
@@ -526,7 +526,7 @@ function policyEffort(input: {
 }
 
 export function selectTeamModel(input: {
-  provider: TeamProvider;
+  provider: AdapterProvider | "local";
   role: string;
   engine: string;
   task: string;
