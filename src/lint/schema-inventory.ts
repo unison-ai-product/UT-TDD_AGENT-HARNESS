@@ -1,11 +1,13 @@
 import { createHash } from "node:crypto";
 import {
+  createIndexSql,
   type IndexDef,
   primaryKeyColumnsOf,
   SQL_IDENTIFIER,
   type TableDef,
   validateTableDef,
 } from "../schema/harness-db.ts";
+import { analyzeDbConstraintSurplus } from "./db-constraint-surplus.ts";
 import { analyzeDbConstraintCoverage, type DbIntrospectionPort } from "./db-projection-coverage.ts";
 
 /** 版ごとの正規 schema (L6 harness-db-schema-inventory)。 */
@@ -86,8 +88,21 @@ function manifestCorrupt(manifest: SchemaManifest): string | undefined {
   return undefined;
 }
 
+/** partial index の WHERE 句を、空白・括弧・識別子の大小を無視して比較できる形にする (文字列 literal は保持)。 */
+function normalizePredicate(text: string): string {
+  return text
+    .split(/('(?:[^']|'')*')/)
+    .map((part, i) => (i % 2 === 1 ? part : part.toLowerCase().replace(/[\s()]/g, "")))
+    .join("");
+}
+
+function predicateOf(sql: string | undefined): string {
+  const match = /\)\s*WHERE\s+(.*)$/is.exec(sql ?? "");
+  return match ? `where:${normalizePredicate(match[1] as string)}` : "full";
+}
+
 function indexShape(index: IndexDef): string {
-  return `${index.columns.join(",")}|${index.unique ? "unique" : "plain"}|${index.predicate ? "partial" : "full"}`;
+  return `${index.columns.join(",")}|${index.unique ? "unique" : "plain"}|${predicateOf(createIndexSql(index))}`;
 }
 
 function actualIndexes(db: DbIntrospectionPort): Map<string, { table: string; shape: string }> {
@@ -103,14 +118,19 @@ function actualIndexes(db: DbIntrospectionPort): Map<string, { table: string; sh
       .all()
       .find((item) => String(item.name) === name);
     const columns = db
-      .prepare(`PRAGMA index_info(${name})`)
+      .prepare(`PRAGMA index_xinfo(${name})`)
       .all()
+      .filter((item) => Number(item.key ?? 0) === 1)
       .sort((a, b) => Number(a.seqno) - Number(b.seqno))
-      .map((item) => String(item.name));
-    const partial = Number(listed?.partial ?? 0) === 1;
+      .map((item) => {
+        if (item.name === null || item.name === undefined) return "(expr)";
+        const order = Number(item.desc ?? 0) === 1 ? " DESC" : "";
+        const coll = String(item.coll ?? "BINARY").toUpperCase();
+        return `${String(item.name)}${order}${coll === "BINARY" ? "" : ` COLLATE ${coll}`}`;
+      });
     out.set(name, {
       table: String(row.tbl_name),
-      shape: `${columns.join(",")}|${Number(listed?.unique ?? 0) === 1 ? "unique" : "plain"}|${partial ? "partial" : "full"}`,
+      shape: `${columns.join(",")}|${Number(listed?.unique ?? 0) === 1 ? "unique" : "plain"}|${predicateOf(String(row.sql ?? ""))}`,
     });
   }
   return out;
@@ -139,7 +159,8 @@ function compareIndexes(
   db: DbIntrospectionPort,
   manifest: SchemaManifest,
   findings: SchemaInventoryFinding[],
-): void {
+): Set<string> {
+  const pkCompatTables = new Set<string>();
   const actual = actualIndexes(db);
   const expected = new Map(manifest.indexes.map((index) => [index.name, index]));
   for (const [name, def] of expected) {
@@ -160,15 +181,17 @@ function compareIndexes(
       .all()
       .filter((row) => Number(row.pk ?? 0) > 0)
       .map((row) => String(row.name));
-    if (!isPkCompat(name, found, manifest, pk))
-      findings.push({ code: "index_unexpected", object: name, detail: found.table });
+    if (isPkCompat(name, found, manifest, pk)) pkCompatTables.add(found.table);
+    else findings.push({ code: "index_unexpected", object: name, detail: found.table });
   }
+  return pkCompatTables;
 }
 
 function compareTables(
   db: DbIntrospectionPort,
   manifest: SchemaManifest,
   findings: SchemaInventoryFinding[],
+  pkCompatTables: ReadonlySet<string>,
 ): void {
   const actualNames = new Set(
     db
@@ -210,12 +233,19 @@ function compareTables(
           detail: "unexpected",
         });
   }
-  for (const item of analyzeDbConstraintCoverage(db, present).findings)
+  const constraintFindings = [
+    ...analyzeDbConstraintCoverage(db, present).findings,
+    ...analyzeDbConstraintSurplus(db, present),
+  ];
+  for (const item of constraintFindings) {
+    // 許可された PK 互換 unique index が PK の代替表現になっている table は PK 制約の不在を許す。
+    if (item.constraint === "primary-key" && pkCompatTables.has(item.table)) continue;
     findings.push({
       code: "constraint_drift",
       object: `${item.table}:${item.constraint}`,
       detail: `expected ${item.expected}, actual ${item.actual}`,
     });
+  }
 }
 
 function checkTransitions(
@@ -243,8 +273,10 @@ function checkTransitions(
   for (let i = 1; i < chain.length; i++) {
     const older = chain[i - 1] as SchemaManifest;
     const newer = chain[i] as SchemaManifest;
-    const newerNames = new Set(newer.tables.map((table) => table.name));
-    const olderNames = new Set(older.tables.map((table) => table.name));
+    const objectNames = (m: SchemaManifest) =>
+      new Set([...m.tables.map((table) => table.name), ...m.indexes.map((index) => index.name)]);
+    const newerNames = objectNames(newer);
+    const olderNames = objectNames(older);
     for (const name of olderNames) {
       const t = seen.get(`${older.version}>${newer.version}:${name}`);
       if (!newerNames.has(name) && t?.disposition !== "retire")
@@ -274,8 +306,8 @@ export function inspectHarnessDbSchema(input: SchemaInventoryInput): SchemaInven
   else if (!manifest)
     findings.push({ code: "unknown_version", object: String(userVersion), detail: "no manifest" });
   else {
-    compareTables(input.db, manifest, findings);
-    compareIndexes(input.db, manifest, findings);
+    const pkCompatTables = compareIndexes(input.db, manifest, findings);
+    compareTables(input.db, manifest, findings, pkCompatTables);
     checkTransitions(input, userVersion, findings);
   }
   return { ok: findings.length === 0, userVersion, digest: digestOf(manifest), findings };

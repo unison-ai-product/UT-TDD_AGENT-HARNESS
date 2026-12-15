@@ -160,4 +160,101 @@ describe("inspectHarnessDbSchema (AC-036 / #1128)", () => {
     expect(db.prepare("SELECT group_concat(sql) AS s FROM sqlite_master").get()).toEqual(before);
     expect(db.userVersion()).toBe(SCHEMA_VERSION);
   });
+
+  const tiny = (indexes: SchemaManifest["indexes"] = [], version = 1): SchemaManifest => ({
+    version,
+    tables: [
+      {
+        name: "t",
+        columns: [
+          { name: "id", type: "TEXT", primaryKey: true },
+          { name: "x", type: "TEXT" },
+        ],
+      },
+    ],
+    indexes,
+  });
+  const tinyDb = (ddl: string) => {
+    const db = openHarnessDb(":memory:");
+    db.exec(ddl);
+    db.setUserVersion(1);
+    return db;
+  };
+  const tinyInput = (db: ReturnType<typeof tinyDb>, manifest = tiny()) => ({
+    db,
+    manifests: [manifest],
+    transitions: [],
+  });
+
+  it("CANDIDATE-U-SCHEMA-INVENTORY-002b: constraints added beyond the manifest are drift", () => {
+    const db = tinyDb(
+      "CREATE TABLE t(id TEXT PRIMARY KEY, x TEXT NOT NULL UNIQUE CHECK(length(x)>0))",
+    );
+    const result = inspectHarnessDbSchema(tinyInput(db));
+    expect(result.ok).toBe(false);
+    expect(codes(result)).toEqual(
+      expect.arrayContaining([
+        "constraint_drift:t:not-null",
+        "constraint_drift:t:unique",
+        "constraint_drift:t:check",
+      ]),
+    );
+  });
+
+  it("CANDIDATE-U-SCHEMA-INVENTORY-003b: PK-compatible unique index is allowed only in its exact form", () => {
+    const ok = tinyDb(
+      "CREATE TABLE t(id TEXT, x TEXT); CREATE UNIQUE INDEX idx_t_id_pk_compat ON t(id)",
+    );
+    expect(inspectHarnessDbSchema(tinyInput(ok)).findings).toEqual([]);
+    for (const variant of [
+      "CREATE UNIQUE INDEX idx_t_id_pk_compat ON t(id DESC)",
+      "CREATE UNIQUE INDEX idx_t_id_pk_compat ON t(id COLLATE NOCASE)",
+      "CREATE UNIQUE INDEX idx_t_id_pk_compat ON t(id) WHERE x IS NULL",
+      "CREATE UNIQUE INDEX idx_t_other ON t(id)",
+    ]) {
+      const bad = tinyDb(`CREATE TABLE t(id TEXT, x TEXT); ${variant}`);
+      expect(inspectHarnessDbSchema(tinyInput(bad)).ok).toBe(false);
+    }
+  });
+
+  it("CANDIDATE-U-SCHEMA-INVENTORY-003c: a changed partial index predicate is shape drift", () => {
+    const manifest = tiny([
+      { name: "idx_t", table: "t", columns: ["x"], predicate: { kind: "is-null", column: "x" } },
+    ]);
+    const good = tinyDb(
+      "CREATE TABLE t(id TEXT PRIMARY KEY, x TEXT); CREATE INDEX idx_t ON t(x) WHERE x IS NULL",
+    );
+    expect(inspectHarnessDbSchema(tinyInput(good, manifest)).findings).toEqual([]);
+    const bad = tinyDb(
+      "CREATE TABLE t(id TEXT PRIMARY KEY, x TEXT); CREATE INDEX idx_t ON t(x) WHERE x IS NOT NULL",
+    );
+    expect(codes(inspectHarnessDbSchema(tinyInput(bad, manifest)))).toContain(
+      "index_shape_drift:idx_t",
+    );
+  });
+
+  it("CANDIDATE-U-SCHEMA-INVENTORY-004b: an index retired without a transition record is unapproved", () => {
+    const v1 = tiny([{ name: "idx_t", table: "t", columns: ["x"] }], 1);
+    const v2 = tiny([], 2);
+    const db = tinyDb("CREATE TABLE t(id TEXT PRIMARY KEY, x TEXT)");
+    db.setUserVersion(2);
+    const base = { db, manifests: [v1, v2] };
+    expect(codes(inspectHarnessDbSchema({ ...base, transitions: [] }))).toContain(
+      "retirement_unapproved:idx_t",
+    );
+    const retired = inspectHarnessDbSchema({
+      ...base,
+      transitions: [
+        {
+          fromVersion: 1,
+          toVersion: 2,
+          migration: "m",
+          object: "idx_t",
+          disposition: "retire",
+          dataPreservation: "index only",
+        },
+      ],
+    });
+    expect(retired.findings).toEqual([]);
+  });
 });
