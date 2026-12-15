@@ -112,6 +112,25 @@ describe("Issue #770 Red: UTV4-AC-003 — 工程行の A は必ず 1 個", () =>
     expect(result.findings).toEqual([]);
   });
 
+  it("コードフェンス内の表を採用せず、後ろの実表を検査する", async () => {
+    const impl = await loadRaci();
+    const broken = replaceGateRow(raciOk(), "G1", Array<string>(ROLES.length).fill(""));
+    const text = ["```markdown", raciOk(), "```", "", broken].join("\n");
+    const result = check(impl, text);
+    expect(result.ok).toBe(false);
+    expect(result.findings.map((finding) => finding.code)).toContain("raci.row_a_zero");
+  });
+
+  it("巨大な gate 範囲でも終了し、cell_invalid を返す", async () => {
+    const impl = await loadRaci();
+    const cells = Array<string>(ROLES.length).fill("");
+    cells[0] = "A";
+    const text = `${raciOk()}\n| ${["G9007199254740992-G9007199254740993", ...cells].join(" | ")} |`;
+    const result = check(impl, text);
+    expect(result.ok).toBe(false);
+    expect(result.findings.map((finding) => finding.code)).toContain("raci.cell_invalid");
+  });
+
   it("module が存在する場合は AC-003 の契約関数を export する", async () => {
     const fixtureTestUrl = "file:///fixture/tests/raci-table-lint-red.test.ts";
     const importPath = new URL(MODULE_SPEC, fixtureTestUrl);

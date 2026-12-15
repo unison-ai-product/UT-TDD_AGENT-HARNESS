@@ -73,7 +73,15 @@ function splitRow(line: string): string[] {
 /** 最初の markdown 表を読む。表が無ければ null。 */
 export function parseRaciTable(text: string): RaciTable | null {
   const lines = text.split(/\r?\n/);
+  let fence: string | null = null;
   for (let i = 0; i + 1 < lines.length; i += 1) {
+    const marker = /^\s*(```|~~~)/.exec(lines[i])?.[1];
+    if (marker !== undefined) {
+      if (fence === null) fence = marker;
+      else if (fence === marker) fence = null;
+      continue;
+    }
+    if (fence !== null) continue;
     if (!isTableRow(lines[i]) || !isDividerRow(lines[i + 1])) continue;
     const columns = splitRow(lines[i]);
     const rows: RaciRow[] = [];
@@ -94,9 +102,27 @@ function gatesOf(process: string): string[] {
   if (last === undefined || first.includes(".") || last.includes(".")) return [`G${first}`];
   const start = Number(first);
   const end = Number(last);
+  if (!rangeInBounds(start, end)) return [];
   const gates: string[] = [];
   for (let n = start; n <= end; n += 1) gates.push(`G${n}`);
   return gates;
+}
+
+const MAX_GATE = 14;
+
+function rangeInBounds(start: number, end: number): boolean {
+  return (
+    Number.isSafeInteger(start) && Number.isSafeInteger(end) && start <= end && end <= MAX_GATE
+  );
+}
+
+/** 整数範囲の表記が必須 gate の範囲外 (巨大値・逆順) なら true。 */
+function gateRangeInvalid(process: string): boolean {
+  const match = GATE_PREFIX.exec(process);
+  if (!match) return false;
+  const [, first, last] = match;
+  if (last === undefined || first.includes(".")) return false;
+  return !rangeInBounds(Number(first), Number(last));
 }
 
 function validCell(cell: string): boolean {
@@ -119,7 +145,11 @@ function columnFindings(columns: readonly string[]): RaciFinding[] {
 function rowFindings(table: RaciTable): RaciFinding[] {
   const expected = table.columns.length - 1;
   return table.rows.flatMap((row): RaciFinding[] => {
-    if (row.cells.length !== expected || !row.cells.every(validCell)) {
+    if (
+      row.cells.length !== expected ||
+      !row.cells.every(validCell) ||
+      gateRangeInvalid(row.process)
+    ) {
       return [{ process: row.process, code: "raci.cell_invalid" }];
     }
     const aCount = row.cells.filter((cell) => cell.split("/").includes("A")).length;
