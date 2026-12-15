@@ -291,26 +291,42 @@ describe("rows to moves", () => {
     );
     expect(overlap).toEqual({ ok: false, code: "coverage_overlap", detail: ["old/a/1.md"] });
     const tool = p("K", "tool-root", "keep.json", "keep.json");
+    const security = p("TPR-056", "tool-root", "SECURITY.md", "SECURITY.md");
     const okr = await gen(
-      [p("A", "dev", "new/a/", "old/a/"), tool],
+      [p("A", "dev", "new/a/", "old/a/"), tool, security],
       [
         ".github/workflows/x.yml",
         "CLAUDE.md",
         "AGENTS.md",
         "keep.json",
+        "SECURITY.md",
         "old/a/1.md",
         "old/b/1",
         "old/b/2",
         "old/b/3",
       ],
       [t("TB", "old/b/", 77)],
-      ["A"],
+      ["A", "TPR-056"],
     );
     expect(okr.ok).toBe(true);
     if (okr.ok) {
       expect(okr.report.transitional).toEqual([{ id: "TB", ownerIssue: 77, files: 3 }]);
       expect(okr.moves).toEqual([{ from: "old/a", to: "new/a", kind: "dir" }]);
     }
+    const idExcluded = await gen([security], ["SECURITY.md"], [], []);
+    expect(idExcluded).toEqual({
+      ok: true,
+      moves: [],
+      report: { transitional: [], emptyLayerRows: [] },
+    });
+    const rowAndIdExcluded = await gen([], ["SECURITY.md"], [], []);
+    expect(rowAndIdExcluded).toEqual({ ok: false, code: "coverage_gap", detail: ["SECURITY.md"] });
+    const unknownRoot = await gen([], ["unregistered-root.json"]);
+    expect(unknownRoot).toEqual({
+      ok: false,
+      code: "coverage_gap",
+      detail: ["unregistered-root.json"],
+    });
   });
 });
 
@@ -447,6 +463,14 @@ describe("generation entry and real rows", () => {
     const rows = fp.TARGET_PLACEMENT_ROWS;
     const transitional = fp.TRANSITIONAL_PLACEMENT_ROWS;
     const selectedIds = fp.PRODUCTION_ROW_IDS;
+    const security = rows.find((row) => row.id === "TPR-056");
+    expect(security).toMatchObject({
+      placementClass: "tool-root",
+      form: "path",
+      target: "SECURITY.md",
+      source: "SECURITY.md",
+    });
+    expect(selectedIds).toContain("TPR-056");
     expect(checkTargetPlacementRows({ rows, transitional, selectedIds })).toEqual({
       ok: true,
       violations: [],
@@ -458,6 +482,7 @@ describe("generation entry and real rows", () => {
       else if (typeof row.source === "string" && row.source !== row.target)
         files.push(row.source.endsWith("/") ? `${row.source}x.md` : row.source);
     }
+    files.push("SECURITY.md");
     for (const tr of transitional) files.push(tr.path.endsWith("/") ? `${tr.path}x.md` : tr.path);
     const r = rowsToMoves({
       rows,
@@ -468,6 +493,8 @@ describe("generation entry and real rows", () => {
     });
     expect(r.ok).toBe(true);
     if (!r.ok) return;
+    expect(r.moves).not.toContainEqual(expect.objectContaining({ from: "SECURITY.md" }));
+    expect(r.moves).not.toContainEqual(expect.objectContaining({ to: "SECURITY.md" }));
     const registry = classifyTargetPlacement({
       rows,
       transitional,
