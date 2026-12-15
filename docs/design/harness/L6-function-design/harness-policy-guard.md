@@ -1,7 +1,7 @@
 ---
 layer: L6
 artifact_type: design_doc
-status: confirmed
+status: draft
 owner: PM
 sub_doc: function-spec
 artifact_role: topic_harness_policy_guard
@@ -150,6 +150,7 @@ status projection は、現在の exact head に束縛された最新の順序�
 - **Postcondition**: 対象で §7 の 1〜3 を満たすときだけ `ok=true`。success 投影は最新 status が exact head のもので、同じ PR・exact head の最新 audit event が指す有効な非著者 receipt が `POLICY: PASS` の場合だけ許す。latest receipt が missing/invalid、順序が不明、単独status、old-head receipt は拒否する。拒否の理由は既存 `policy_status_missing` / `policy_status_stale` / `policy_status_unbacked` / `policy_judgement_missing` / `policy_violation` を使う。
 - **Invariant**: 同じ PR・同じ exact head の JSONL追記順で最新の完了 audit event が指す、有効な admission 済み非著者 receipt の `POLICY: PASS` だけが、その head の policy hold を解消する。新 head には旧 head の receipt を適用しない。欠落・不整合の最新 eventや順序不明を飛ばして以前の PASS を使わない。通常 review correctness finding と custody の独立性は既存規則のまま保つ。
 - **Invariant**: status の head sha と merge する head の sha が一致しなければ受理しない。custody 記録が正本である。
+- **完了 event の定義**: `readReviewCustodyAudit` が返す JSONL 追記順のうち、`isAttemptCompletedEvent(event)` が真となる `attempt_completed` だけを完了済み custody audit event とし、後続の未完了 attempt は完了順序を上書きしない。
 
 L7 の追加候補 `CANDIDATE-U-HPG-031〜037` は、本書で定義した回復・代替同等性の oracle である。#2619 由来の `028〜030` と `038` は §12 の出どころ検査を固定する。
 
@@ -169,7 +170,7 @@ UTV4-FR-001 の要件改訂は #2558 で既に main に入っている。未配�
 4. **早期終了の信頼**。reviewer が早期終了の指示に従わず review を続けても、判定の行が正しければ gate は通らない。判定の質は live 受入 oracle で測る。
 5. subcommand 名や `POLICY:` 行の形式は設計案である。
 
-## 10. 適用の順序 (本書の範囲外の作業)
+**適用の順序 (本書の範囲外の作業)**
 
 1. 本書と対の L7 を review して凍結する。
 2. 出どころの検査 (UTV4-FR-001) の実装を merge する (§9 の依存)。

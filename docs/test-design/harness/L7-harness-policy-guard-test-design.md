@@ -3,7 +3,7 @@ title: "L7 Harness Policy Guard test design"
 layer: L7
 executed_at_layer: L7
 artifact_type: test_design
-status: confirmed
+status: draft
 owner: PM
 pair_artifact: docs/design/harness/L6-function-design/harness-policy-guard.md
 issue: 2556
@@ -30,10 +30,10 @@ issue: 2556
 
 | ID | 関数 | oracle |
 |---|---|---|
-| CANDIDATE-U-HPG-001 | `checkPolicyStageA` | `policyPath` を変更し、PO の指示 record が無い → `failure`、finding は HP-008 |
-| CANDIDATE-U-HPG-002 | `checkPolicyStageA` | `policyPath` を変更し、出どころが発注者の言葉の引用で、対象 PR と head を名指しする record があり、port が受理する → HP-008 の finding なし。**この oracle が通ることが、ポリシー文書の不変を解く条件である (L6 §9)** |
-| CANDIDATE-U-HPG-003 | `checkPolicyStageA` | record の出どころがエージェントの解釈 → HP-008 の finding (許可しない) |
-| CANDIDATE-U-HPG-004 | `checkPolicyStageA` | record が別の head を名指ししている → HP-008 の finding (流用の拒否) |
+| CANDIDATE-U-HPG-001 | `checkPolicyStageA` | `policyPath` を変更し、base の決定台帳に、この PR・`policyPath` を名指しする行が無い → `failure`、finding は HP-008 |
+| CANDIDATE-U-HPG-002 | `checkPolicyStageA` | `policyPath` を変更し、base の決定台帳に、この PR・`policyPath` を名指しする `active` / `verified` の行があり、`target_digest` が head 側の `policyPath` の sha256 と一致し、port が受理する → HP-008 の finding なし。**この oracle が通ることが、ポリシー文書の不変を解く条件である (L6 §9)** |
+| CANDIDATE-U-HPG-003 | `checkPolicyStageA` | 行が `verified: false` または `superseded`、または PR 自身が足した行 (base に無い) → HP-008 の finding (許可しない) |
+| CANDIDATE-U-HPG-004 | `checkPolicyStageA` | 行の `pr` が別の PR、→ HP-008 の finding (流用の拒否。AC-001 (d)) |
 | CANDIDATE-U-HPG-005 | `checkPolicyStageA` | `*-baseline.json` の数値の上限が増える → `failure`、HP-002 |
 | CANDIDATE-U-HPG-006 | `checkPolicyStageA` | baseline の許容 entry が増える → `failure`、HP-002 |
 | CANDIDATE-U-HPG-007 | `checkPolicyStageA` | baseline の数値と許容 entry が減る → HP-002 の finding なし |
