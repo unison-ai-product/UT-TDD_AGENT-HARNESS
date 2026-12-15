@@ -4,8 +4,8 @@
  * oracle: CANDIDATE-U-HPG-008 / 009 / 024 (配線)。
  *
  * git から変更一覧と baseline の内容を読み、`checkPolicyStageA` の結果を `harness-policy` status として投稿する。
- * PO の指示 record と出どころ検査 (UTV4-FR-001) の実装は main に無い。そのため record も port も渡さず、
- * ポリシー文書の変更は常に拒否する (不変、L6 §9)。
+ * PO の指示の出どころは、merge-base 側の既存の決定台帳の行で検査する (UTV4-FR-001、L6 §12)。
+ * 台帳が読めない・該当する行が無い場合、ポリシー文書の変更は拒否する (fail-close)。
  */
 
 import { readDesignProtectionChanges, resolveMergeBase } from "./design-protection.ts";
@@ -19,9 +19,15 @@ import {
   BASELINE_PATH,
   type BaselineSnapshot,
   checkPolicyStageA,
+  type PoLedgerEvidence,
   type PolicyGuardConfig,
   type PolicyStageAResult,
 } from "./policy-guard.ts";
+import {
+  DECISION_LEDGER_PATH,
+  ledgerProvenancePort,
+  sha256Hex,
+} from "./policy-guard-provenance.ts";
 
 export const POLICY_STATUS_CONTEXT = "harness-policy";
 /** 既定の設定。guard の本体 (policy-guard.ts) には持たせない。 */
@@ -111,6 +117,26 @@ function snapshotsFor(
   }));
 }
 
+/** merge-base 側の決定台帳と、head 側の policyPath の digest。読めなければ null (fail-close)。 */
+function ledgerEvidence(
+  git: GitCommandPort,
+  commits: { mergeBase: string; head: string },
+  policyPath: string,
+): PoLedgerEvidence {
+  const read = (commit: string, path: string): string | null => {
+    try {
+      return readBlob(git, commit, path);
+    } catch {
+      return null;
+    }
+  };
+  const policy = read(commits.head, policyPath);
+  return {
+    ledgerText: read(commits.mergeBase, DECISION_LEDGER_PATH),
+    policyHeadDigest: policy === null ? null : sha256Hex(policy),
+  };
+}
+
 function evaluate(args: Args, git: GitCommandPort): PolicyStageAResult {
   validateCommitRef(args.base);
   validateCommitRef(args.head);
@@ -125,9 +151,12 @@ function evaluate(args: Args, git: GitCommandPort): PolicyStageAResult {
     config: args.config,
     changes,
     prNumber: args.pr,
-    headSha: args.prHeadSha,
-    poRecord: null,
-    provenance: null,
+    ledger: ledgerEvidence(
+      git,
+      { mergeBase, head: resolveCommit(git, args.prHeadSha) },
+      args.config.policyPath,
+    ),
+    provenance: ledgerProvenancePort,
     baselines: snapshotsFor(git, { mergeBase, head: headCommit }, baselinePaths),
   });
 }

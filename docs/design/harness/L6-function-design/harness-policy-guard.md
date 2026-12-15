@@ -10,13 +10,13 @@ related_l0: docs/governance/harness-policy.md
 issue: 2556
 ---
 
-> **L6 contract marker**: `checkPolicyStageA(input: PolicyStageAInput) => PolicyStageAResult`、`extractPolicyJudgement(logText: string) => Outcome<PolicyJudgement>`、`evaluatePolicyGate(input: PolicyGateInput) => PolicyGateDecision` は unit-test-granularity contracts である。DbC は §8。oracle は対の L7 (`CANDIDATE-U-HPG-001〜026` と live 受入 `CANDIDATE-ST-HPG-001`) が固定する。本書は草案で、非著者 family の review を経て凍結する。
+> **L6 contract marker**: `checkPolicyStageA(input: PolicyStageAInput) => PolicyStageAResult`、`extractPolicyJudgement(logText: string) => Outcome<PolicyJudgement>`、`evaluatePolicyGate(input: PolicyGateInput) => PolicyGateDecision` は unit-test-granularity contracts である。DbC は §8。oracle は対の L7 (`CANDIDATE-U-HPG-001〜038` と live 受入 `CANDIDATE-ST-HPG-001 / 002`) が固定する。
 
 # Harness Policy Guard — 関数設計 (issue #2556)
 
 ## 1. 目的
 
-Harness Policy (`docs/governance/harness-policy.md`、HP-001〜008) に逆行する仕様を、設計工程の入口で止める。
+Harness Policy (`docs/governance/harness-policy.md`、この PR の base で有効な ID は HP-001〜008) に逆行する変更を、§4 の対象 path に限って決定的検査と既存 review で止める。通常の `docs/design/**` 文書を自動判定対象から外す範囲縮小は、issue #1078 の PO 指示 (comment 7723764551) に基づく。そこでの実質違反は既存の非著者 family review と merge gate で blocking することを別 oracle で確認する。未合流の原則に依存せず、許可 ID は実際の policy 見出しから読み取る。
 きっかけは、人間の承認アカウントを要する仕様 (#2474) が、受入条件から設計 PR (#2540) まで進んでから棄却されたことである。
 要件と実装の整合を見る既存の検査では、要件そのものが誤った方向へ改変された場合を防げない。
 
@@ -27,7 +27,7 @@ guard は、ポリシー文書の path と id の接頭辞 (`PolicyGuardConfig {
 ## 2. 制約 (本書が自分に適用する)
 
 - **HP-001**: 人間の操作を足さない。承認・ack・label・専用アカウント・PR 本文の宣言を要求しない。
-- **HP-003**: review の呼び出しも request も増やさない。ポリシーの判定は、PR head ごとに 1 回だけ行う既存の非著者 family の review の呼び出しの中で、最初に行う。
+- **HP-003**: 専用の review 種類・triage request・台帳は増やさない。初回判定と同一 head の再審は既存の非著者 family review 経路を使う。
 - **HP-004**: 新しい検査基盤を作らない。載せる先は §3 の既存機構だけで、新しい workflow ファイルも新しい台帳も作らない。
 - **secret と外部 API**: GitHub Actions に LLM の API key を置かない。secret と外部 API の前提は高影響境界 (`CLAUDE.md` §Safety Boundaries) である。意味の判定 (段 B) は既存のローカル runtime (review lane) が行い、結果の status を投稿するだけである。Actions が使う認証は、job に自動で渡る `GITHUB_TOKEN` (job 単位の `statuses: write`) だけである。
 
@@ -41,8 +41,8 @@ guard は、ポリシー文書の path と id の接頭辞 (`PolicyGuardConfig {
 | verdict の機械抽出 | `src/feedback/review-verdict-contract.ts` の `extractVerdict` (行頭の `VERDICT:` を候補にする方式) | 同じ方式の `POLICY:` 行 (§6) |
 | reviewer の family 分離と入場 | `src/feedback/review-admission-check.ts` の `reviewerAdmissionDenial` | 変更なし。入場は status で判断しない (§7) |
 | merge の拒否 | `src/feedback/review-merge-gate.ts` の `evaluateMergeGate` (`ut-tdd pr merge` の経路) | 判定と status の照合 (§7) |
-| 設計書の保護 | `design-protection-diff-gate.md` | 変更なし。対象 path に設計書を含める |
-| PO の指示の出どころの検査 | v4 の UTV4-FR-001 / UTV4-AC-001 (#2558 で改訂: 出どころが発注者の言葉の引用、対象と head の束縛) | 呼び出すだけ。実装は FR-001 の側 (§9 の依存) |
+| 設計書の保護 | `design-protection-diff-gate.md` | 変更なし。policy guard の対象は §4 の path に限る。通常の設計文書の correctness は既存の非著者 family review と `evaluateMergeGate` で扱い、policy status の `success` は review の免除や merge 許可を意味しない |
+| PO の指示の出どころの検査 | v4 の UTV4-FR-001 / UTV4-AC-001 (#2558 で改訂: 出どころが発注者の言葉の引用、対象と head の束縛) | 既存の決定台帳の行を検査する (§12)。新しい台帳・hook・記録形式は足さない。実装は FR-001 の側 |
 
 ## 4. 対象 (in-scope) の PR
 
@@ -51,10 +51,12 @@ PR の変更 path (`git diff --name-only`、base は merge-base) が次のどれ
 - `docs/governance/candidates/**` (要求・要件・受入の候補)
 - `docs/governance/**/*.md` と `docs/governance/*.json` (統制の規則と baseline)
 - `CLAUDE.md`、`.claude/CLAUDE.md`、`AGENTS.md`
-- `docs/design/**` (L0〜L6 の設計文書)
+- `docs/design/harness/L6-function-design/harness-policy-guard.md` (この guard 自身の設計。通常の設計文書は対象外)
 - `PolicyGuardConfig.policyPath` (利用側のポリシー文書)
 
-`docs/test-design/**` と `src/**` だけの PR は対象外である。対象外の PR には、段 A が `harness-policy` を `success` (説明「対象外」) で投稿し、merge gate は判定を要求しない。
+`docs/design/**` (この L6 ファイル自身を除く)、`docs/test-design/**`、`src/**` だけの PR はこの guard の対象外である。段 A は `harness-policy` を `success` (説明「対象外」) で投稿し、この guard の merge gate 判定だけを要求しない。これは policy guard の対象範囲だけを定め、通常の非著者 family review を省略しない。対象外の設計 PR において、HP-001 の「人間の操作を足さない」に反する人間承認アカウント必須の仕様を、実際の非著者 review が correctness finding として指摘し、既存 `evaluateMergeGate` が FLAG で merge を止める live 負例を L7 `CANDIDATE-ST-HPG-002` で検証する。PR #2540 の既存 review で記録された blocking finding は別の問題 (旧 path 検査と remote 設定取得) に関するものであり、この同等性の証拠には使わない。対象内でも、範囲適正化や重複統合だけで検出力・独立性・証跡が保たれる変更は preference とし、blocking violation にしない。
+
+本 L6/L7 の設計変更だけでは runtime の close 動作は変わらない。自動 close を停止するのは、本設計を凍結した後に出す別の実装 PR の責務である。
 対象 path の定義は定数 1 か所に置き、段 A・request の生成・merge gate が同じ定数を読む。
 
 ## 5. 段 A: PR 入口の決定的検査
@@ -93,7 +95,7 @@ status は commit (head) ごとに付く。新しい head には前の head の 
 - 抵触する場合: `POLICY: VIOLATION HP-001,HP-005`、続けて `POLICY-TEXT: <抵触した本文の引用>` を 1 行以上、`VERDICT: FLAG`。これ以上の review 作業はしない (早期終了)。
 - 抵触しない場合: `POLICY: PASS` を書き、同じ呼び出しの中で通常の review を続ける。verdict には `POLICY: PASS` が残る。
 
-`extractPolicyJudgement` は、候補が 0 件 → `policy_judgement_absent`、2 種類以上 → `policy_judgement_ambiguous`、不明な値 → `policy_judgement_unknown` を返す。`VIOLATION` に id が無い場合、policy 文書に存在しない id (`HP-009` など) も `policy_judgement_unknown` である。許される id は、`policyPath` の見出しから読み取った集合である。`VIOLATION` と `VERDICT: PASS` の組み合わせは `policy_judgement_ambiguous` である。
+`extractPolicyJudgement` は、候補が 0 件 → `policy_judgement_absent`、2 種類以上 → `policy_judgement_ambiguous`、不明な値 → `policy_judgement_unknown` を返す。`VIOLATION` に id が無い場合や、policy 文書の見出しから読み取った許可集合に無い id は `policy_judgement_unknown` である。L7 の未知 ID oracle は `tests/policy-guard-review.test.ts` の固定 `POLICY_TEXT` / `IDS` fixture と同じ許可集合 `{HP-001, HP-002, HP-008}` を使い、同じ HP 文法の `HP-009` を未知値として検査する。これは実 policy 文書から独立した固定 fixture なので、#2618 が実 policy に HP-009 を追加した後も未知 ID oracle として維持する。`VIOLATION` と `VERDICT: PASS` の組み合わせは、単一の custody record 内で判定を抽出するとき `policy_judgement_ambiguous` である。再審の記録は別の既存 custody receipt として評価し、異なる review record の行を連結して曖昧判定しない。
 
 記録は既存の custody に束縛する (repository・PR 番号・exact head・request digest)。
 
@@ -101,13 +103,19 @@ status は commit (head) ごとに付く。新しい head には前の head の 
 
 | 判定 | `harness-policy` status (その exact head) | PR |
 |---|---|---|
-| `VIOLATION` | `failure` (説明に HP id) | コメントで HP id と `POLICY-TEXT` の引用を示して close する |
+| `VIOLATION` | `failure` (説明に HP id) | `VERDICT: FLAG` として merge を保留し、PR は開いたままにする。コメントで HP id と `POLICY-TEXT` の引用を示す |
 | `PASS` | `success` | 通常の merge の流れ |
 | 抽出の失敗 | `error` | close しない。review をやり直す |
 
+違反後は同じ exact head に対する通常の review 再審を認める。policy hold の解消は、対象 PR・現在の exact head に束縛された最新の完了 custody audit event が、有効で admission 済みの非著者 family receipt と `POLICY: PASS` を示す場合に限る。最新順序は既存 custody audit JSONL の追記順で決める。後続の同一 head 再審は旧 violation を解消できるが、別 head の記録は適用しない。最新 event の receipt が欠落・不一致・無効、順序を確定できない、または最新 verdict が PASS でない場合は、以前の PASS を選び直さず拒否する。引用・tuple・専用行書式は要求しない。custody の admission / integrity と reviewer family の独立性を保つ。policy PASS は通常 review の correctness finding を解消せず、既存 merge gate が引き続き拒否する。
+
 **status は投影である。** 判定の正本は、exact head に束縛された custody 記録だけである。status は、その記録を GitHub の check として見せるための写しで、単独では何の根拠にもならない。
 
-**判定が意味を持つ範囲**: 上の処理は、request に変更の本文と指示が入っていて、reviewer が実際に判定したときだけ意味を持つ。unit の oracle が証明するのは配線 (request の中身、抽出、状態の遷移、gate の拒否) だけである。意味の判定そのものは、固定した回帰コーパスを実際の reviewer に通す live 受入 oracle (`CANDIDATE-ST-HPG-001`) だけが証明する。
+status projection は、現在の exact head に束縛された最新の順序確定済み custody receipt が `POLICY: PASS` の場合にだけ `success` にできる。同じ head の有効な再審による最新 PASS は、その head の policy hold を解消する。新 head は旧 head の PASS / violation を継承しない。最新 receipt が欠落・無効・順序不明なら、古い PASS を選んで success にしない。
+
+**判定が意味を持つ範囲**: 上の処理は、request に変更の本文と指示が入っていて、reviewer が実際に判定したときだけ意味を持つ。unit の oracle が証明するのは配線 (request の中身、抽出、状態の遷移、gate の拒否) だけである。policy guard 対象内の意味判定は固定コーパスを実際の reviewer に通す live 受入 oracle (`CANDIDATE-ST-HPG-001`) で、対象外の設計 PR を通常 review が止めることは独立の live oracle (`CANDIDATE-ST-HPG-002`) で確認する。
+
+**重大度と回復**: `POLICY:` の機械文法は既存の `POLICY: PASS` / `POLICY: VIOLATION HP-...` を維持し、重大度は既存 finding の `correctness` / `preference` と P1 / P2、`VERDICT: FLAG` / `PASS-WEAK` に載せる。critical/high の correctness finding は FLAG で保留し PR を開いたままにする。medium の preference は P2 / PASS-WEAK と follow-up issue、low は記録のみとする。critical/high は検査無効化・fail-close解除・認可迂回・人手ゲート追加・証跡偽装 (critical)、または検出力/独立性/証跡を代替なしに下げる場合 (high)。対象 PR の現在の exact head で、最新の完了 custody audit event が有効な admission 済み非著者 family receipt と `POLICY: PASS` を示すなら、その head の policy hold は解消する。最新性は既存 audit JSONL の追記順だけから決め、欠落・不整合・無効な最新 event や順序不明がある場合に古い PASS を選ばない。旧 head の記録は現在 head に作用しない。通常 review の correctness finding は別責務の既存 `evaluateMergeGate` が引き続き blocking する。引用・tuple・新しい verdict 行書式・台帳は追加しない。コード指摘を本文指摘として扱わず、弱い設計選好だけで correctness violation にしない。
 
 ## 7. merge の gate
 
@@ -115,9 +123,9 @@ status は commit (head) ごとに付く。新しい head には前の head の 
 
 **merge gate**: `evaluatePolicyGate(input)` を、`evaluateMergeGate` の既存の拒否理由の列へ足す。対象の PR は次をすべて満たす場合だけ通る。
 
-1. merge する head の sha に、`harness-policy` の status があり `success` である。status の欠落、別の head の status、`pending` / `error` / `failure` は拒否する。
-2. その head に束縛された custody 記録に、`POLICY: PASS` がある。**1 と 2 は両方を要求する。** custody 記録に対応しない `success` の status (forge された success、別の head の success) は `policy_status_unbacked` で拒否する。
-3. その head の verdict に `POLICY: VIOLATION` が 1 つでもあれば、status が `success` でも拒否する。
+1. merge する exact head に対する、最新の有効な `harness-policy` status が `success` である。status の欠落、別 head、`pending` / `error` / `failure` は拒否する。
+2. その PR・head に対する最新の完了 custody audit event が指す receipt が `POLICY: PASS` を含み、独立性・head・receipt の検証を通る。**1 と 2 は両方を要求する。** 対応 receipt のない success、古い receipt による success、head 不一致は `policy_status_unbacked` / `policy_status_stale` で拒否する。
+3. policy gate は現在の exact head に対する最新の有効 custody verdict が `POLICY: VIOLATION` のとき `policy_violation` で拒否し、最新 verdict が `POLICY: PASS` ならその head の過去 policy hold を解消する。最新性は既存 custody audit JSONL の追記順で決める。最新 event の receipt が欠落・不一致・無効、または順序不明なら拒否し、以前の PASS を選ばない。通常 review の correctness finding は既存 `evaluateMergeGate` の FLAG 拒否が扱い、policy PASS はそれを解消しない。preference finding は merge を止めず follow-up に記録する。
 4. 対象外の PR は、1〜3 を要求しない。
 
 `ut-tdd pr merge` 以外の経路 (`gh pr merge` の直叩き) は、既存の規則どおり使わない。required check の `harness-policy` が、その経路でも欠落を止める。
@@ -138,13 +146,17 @@ status は commit (head) ごとに付く。新しい head には前の head の 
 - **Invariant**: **判定の欠落を `PASS` と読まない。**
 
 ### `evaluatePolicyGate(input)`
-- **Precondition**: merge する head の sha、その sha の `harness-policy` status 群、その head に束縛された custody 記録、対象の判定。
-- **Postcondition**: 対象で §7 の 1〜3 を満たすときだけ `ok=true`。拒否の理由は `policy_status_missing` / `policy_status_stale` / `policy_status_unbacked` / `policy_judgement_missing` / `policy_violation`。
+- **Precondition**: merge する PR と head SHA、その head の `harness-policy` status 群、既存 custody audit JSONL を追記順のまま読めること、同じ PR・exact head に束縛された完了済み receipt とその integrity / reviewer-admission 事実、対象判定。
+- **Postcondition**: 対象で §7 の 1〜3 を満たすときだけ `ok=true`。success 投影は最新 status が exact head のもので、同じ PR・exact head の最新 audit event が指す有効な非著者 receipt が `POLICY: PASS` の場合だけ許す。latest receipt が missing/invalid、順序が不明、単独status、old-head receipt は拒否する。拒否の理由は既存 `policy_status_missing` / `policy_status_stale` / `policy_status_unbacked` / `policy_judgement_missing` / `policy_violation` を使う。
+- **Invariant**: 同じ PR・同じ exact head の JSONL追記順で最新の完了 audit event が指す、有効な admission 済み非著者 receipt の `POLICY: PASS` だけが、その head の policy hold を解消する。新 head には旧 head の receipt を適用しない。欠落・不整合の最新 eventや順序不明を飛ばして以前の PASS を使わない。通常 review correctness finding と custody の独立性は既存規則のまま保つ。
 - **Invariant**: status の head sha と merge する head の sha が一致しなければ受理しない。custody 記録が正本である。
+- **完了 event の定義**: `readReviewCustodyAudit` が返す JSONL 追記順のうち、`isAttemptCompletedEvent(event)` が真となる `attempt_completed` だけを完了済み custody audit event とし、後続の未完了 attempt は完了順序を上書きしない。
+
+L7 の追加候補 `CANDIDATE-U-HPG-031〜037` は、本書で定義した回復・代替同等性の oracle である。#2619 由来の `028〜030` と `038` は §12 の出どころ検査を固定する。
 
 ## 9. 依存と設計上の疑義
 
-**依存 (#2556 の前提項目)**: 段 A の 1 は、UTV4-FR-001 の出どころの検査 (#2558 で改訂) に依る。この検査の実装が main に入るまで、ポリシー文書は変更できない (不変)。これは暗黙の状態ではなく、#2556 の前提項目である。解除の条件は「出どころの検査の実装が merge され、`CANDIDATE-U-HPG-002` が通ること」とする。それまでにポリシーを変える必要が出たら、検査の実装を先に進める。
+**依存 (#2556 の前提項目)**: 段 A の 1 は、UTV4-FR-001 の出どころの検査 (#2558 で改訂、§12) に依る。UTV4-FR-001 の要件改訂自体は既に main に入っているが、その検査 port は未実装で、現状 `src/github/policy-guard-cli.ts` の `poRecord` / `provenance` は null である。#2619 は既存の V4 決定台帳を使う L6/L7 設計を扱い、その後の実装 PR が配線する。ポリシー文書は出どころの検査が merge され `CANDIDATE-U-HPG-002` が通るまで変更できない。必要が生じた場合も、検査の実装を先に進める。本設計は HP-008 の機械拒否を変更・迂回せず、policy 本文にも触れない。段階導入ではまず判定を観測可能にし、正常完了と違反時拒否の双方を既存検証で確認した後に強制する。既存の運用規律8および `strict=false` は上書きせず、更新往復への運用影響は候補 AC 実装時に解決する。
 
 疑義:
 
@@ -158,7 +170,7 @@ status は commit (head) ごとに付く。新しい head には前の head の 
 
 1. 本書と対の L7 を review して凍結する。
 2. 出どころの検査 (UTV4-FR-001) の実装を merge する (§9 の依存)。
-3. 実装 PR: 段 A の step、`checkPolicyStageA`、`buildPolicyReviewSection`、`extractPolicyJudgement`、`evaluatePolicyGate`、判定後の status 投稿と close。
+3. 実装 PR: 段 A の step、`checkPolicyStageA`、`buildPolicyReviewSection`、`extractPolicyJudgement`、`evaluatePolicyGate`、判定後の status 投稿と FLAG 保留。
 4. `harness-policy` を required check にする PR (`github-repository-policy.yaml` に 1 行)。実装の merge より後に出す。
 
 ## 11. 範囲外
@@ -166,3 +178,19 @@ status は commit (head) ごとに付く。新しい head には前の head の 
 - 要件の変更を提案する **Issue** に対する同じ判定は、後続の作業とする。
 - 利用側の Product Policy を Pack で配る作業は、後続の作業とする。本書は path と接頭辞を入力にするだけで、そのための仕組みは作らない。
 - v4 の要求候補・要件候補の改訂 (別 PR)。
+
+## 12. PO の指示 record の出どころの検査 (UTV4-FR-001 / UTV4-AC-001)
+
+**record は、既存の PO 決定台帳 `docs/governance/candidates/v4-decision-ledger.json` の行である** (HP-004: 新しい台帳・hook・記録形式を作らない)。PO の指示は、台帳の `source` (Issue / comment の参照) を持つ V4D 行として、通常の PR で記録済みである (例: V4D-117)。台帳は既存の `v4-ledger-check.mjs` が形を検査する。
+
+行に任意の項目 `policy_changes` (配列) を足す。1 要素は `{ "path": <policyPath>, "pr": <PR 番号>, "target_digest": <変更後 (PR の head) の policyPath の sha256> }` で、対象 (PR) と、変更後の本文 (revision) を名指しする。
+
+段 A の出どころの検査 (`ProvenancePort.verify`) は、次をすべて機械で照合する。1 つでも欠ければ fail-close である。
+
+1. **base 側の台帳**に `status: active` かつ `verified: true` の行があり、その `policy_changes` に、変更する `policyPath`・この PR の番号の要素がある (出どころは、PO の発話を参照する既存の決定行である。AI・memory・session summary は台帳の行にならない。PR 自身が足した行は base に無いので数えない)。
+2. その要素の `target_digest` が、PR の head 時点の `policyPath` (head 側の blob) の sha256 と一致する (revision の束縛。指示は変更後の本文そのものを名指しするので、同じ PR で本文が変わった後の head、別の変更への流用はできない: AC-001 (d))。
+3. 変更する対象 path が、その行に名指しされた path の範囲内である。
+
+発話が変更の内容に対応するか (意味) は、本書 §6 の `POLICY:` 行が既存の review の中で判定する。追加の呼び出し・人の操作は足さない。判定に使う台帳の行は、段 B の request に変更の本文と一緒に入れる (§6 の既存の入口)。
+
+**実装 PR がすること**: (1) `ProvenancePort.verify` の入力を、base の台帳の本文と、head 側の `policyPath` の sha256 に置き換え、`PoInstructionRecord` の `origin` / `quote` / `headSha` を削除する (自己申告の項目は使わない)。(2) `policy-guard-cli.ts` が base の台帳を `git show` で読み、port に渡す。(3) `v4-ledger-check.mjs` に `policy_changes` の形の検査を足す。hook・台帳・保管場所の新設はしない。

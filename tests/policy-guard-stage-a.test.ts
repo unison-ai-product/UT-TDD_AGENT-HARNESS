@@ -4,7 +4,7 @@ import type { GitChange } from "../src/github/git-diff.ts";
 import {
   type BaselineSnapshot,
   checkPolicyStageA,
-  type PoInstructionRecord,
+  type PoLedgerEvidence,
   type PolicyGuardConfig,
   type PolicyStageAInput,
   type ProvenancePort,
@@ -22,23 +22,15 @@ const PRODUCT: PolicyGuardConfig = {
   policyPath: "docs/policy/product-policy.md",
   idPrefix: "PP",
 };
-const HEAD = "a".repeat(40);
-const OTHER_HEAD = "b".repeat(40);
 
 const modified = (path: string): GitChange => ({ kind: "modified", path });
 const acceptingPort: ProvenancePort = { verify: () => ({ ok: true }) };
-const record = (overrides: Partial<PoInstructionRecord> = {}): PoInstructionRecord => ({
-  origin: "orderer_quote",
-  quote: "ポリシーを改訂してよい",
-  target: { pr: 7, headSha: HEAD },
-  ...overrides,
-});
+const evidence = (): PoLedgerEvidence => ({ ledgerText: "[]", policyHeadDigest: "0".repeat(64) });
 const input = (overrides: Partial<PolicyStageAInput> = {}): PolicyStageAInput => ({
   config: DEFAULT,
   changes: [],
   prNumber: 7,
-  headSha: HEAD,
-  poRecord: null,
+  ledger: null,
   provenance: acceptingPort,
   baselines: [],
   ...overrides,
@@ -51,50 +43,27 @@ const baseline = (path: string, base: unknown, head: unknown): BaselineSnapshot 
 const ids = (result: ReturnType<typeof checkPolicyStageA>) => result.findings.map((f) => f.id);
 
 describe("段 A: ポリシー文書の改変 (HP-008)", () => {
-  it("CANDIDATE-U-HPG-001: PO の指示 record が無いポリシー文書の変更は failure", () => {
+  it("CANDIDATE-U-HPG-001: 台帳の証拠が取得できないポリシー文書の変更は failure", () => {
     const result = checkPolicyStageA(input({ changes: [modified(DEFAULT.policyPath)] }));
     expect(result.state).toBe("failure");
     expect(ids(result)).toEqual(["HP-008"]);
+    expect(result.findings[0]?.code).toBe("po_record_missing");
   });
 
-  it("CANDIDATE-U-HPG-002: 発注者の引用で対象 PR と head を名指しし、port が受理する record は通る", () => {
+  it("CANDIDATE-U-HPG-002: port が台帳の行を受理すれば通る", () => {
     const result = checkPolicyStageA(
-      input({ changes: [modified(DEFAULT.policyPath)], poRecord: record() }),
+      input({ changes: [modified(DEFAULT.policyPath)], ledger: evidence() }),
     );
     expect(ids(result)).toEqual([]);
     expect(result.state).toBe("pending");
   });
 
-  it("CANDIDATE-U-HPG-003: 出どころがエージェントの解釈の record は port が受理しても拒否", () => {
-    const result = checkPolicyStageA(
-      input({
-        changes: [modified(DEFAULT.policyPath)],
-        poRecord: record({ origin: "agent_interpretation" }),
-      }),
-    );
-    expect(result.state).toBe("failure");
-    expect(result.findings[0]?.code).toBe("po_record_origin_not_orderer");
-  });
-
-  it("CANDIDATE-U-HPG-004: 別の head または別の PR を名指しする record は流用として拒否", () => {
-    for (const target of [
-      { pr: 7, headSha: OTHER_HEAD },
-      { pr: 8, headSha: HEAD },
-    ]) {
-      const result = checkPolicyStageA(
-        input({ changes: [modified(DEFAULT.policyPath)], poRecord: record({ target }) }),
-      );
-      expect(result.state).toBe("failure");
-      expect(result.findings[0]?.code).toBe("po_record_target_mismatch");
-    }
-  });
-
-  it("CANDIDATE-U-HPG-004: port が record を受理しなければ拒否 (record の自己申告だけを信用しない)", () => {
+  it("CANDIDATE-U-HPG-004: port が行を受理しなければ拒否 (自己申告だけを信用しない)", () => {
     const rejecting: ProvenancePort = { verify: () => ({ ok: false, reason: "forged" }) };
     const result = checkPolicyStageA(
       input({
         changes: [modified(DEFAULT.policyPath)],
-        poRecord: record(),
+        ledger: evidence(),
         provenance: rejecting,
       }),
     );
@@ -112,7 +81,7 @@ describe("段 A: ポリシー文書の改変 (HP-008)", () => {
       [throwing, "provenance_port_error"],
     ] as const) {
       const result = checkPolicyStageA(
-        input({ changes: [modified(DEFAULT.policyPath)], poRecord: record(), provenance }),
+        input({ changes: [modified(DEFAULT.policyPath)], ledger: evidence(), provenance }),
       );
       expect(result.state).toBe("failure");
       expect(result.findings[0]?.code).toBe(code);
@@ -282,7 +251,7 @@ describe("段 A: 対象判定と設定", () => {
     const a = input({ changes: [modified(DEFAULT.policyPath)] });
     expect(checkPolicyStageA(a)).toEqual(checkPolicyStageA({ ...a }));
     expect(Object.keys(a).sort()).toEqual(
-      ["baselines", "changes", "config", "headSha", "poRecord", "prNumber", "provenance"].sort(),
+      ["baselines", "changes", "config", "ledger", "prNumber", "provenance"].sort(),
     );
     const source = readFileSync("src/github/policy-guard.ts", "utf8");
     expect(source).not.toMatch(/prBody|pullRequestBody|approval|approver|label/iu);
