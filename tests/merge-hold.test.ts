@@ -76,6 +76,7 @@ function runMerge(readHoldFacts: GhPrMergePorts["readHoldFacts"] | undefined): {
       },
       checkBaselineConflict: () => null,
       readHoldFacts: readHoldFacts as GhPrMergePorts["readHoldFacts"],
+      readPolicyFacts: () => ({ changedPaths: [], statuses: [] }),
     };
     const result = runPrMerge({ repoRoot: root, pr: 465, now: () => now, ports });
     return { reason: result.reason, ok: result.ok, merges };
@@ -191,6 +192,23 @@ describe("hold による pr merge の deny (#2477 AC-049 b)", () => {
       "hold_issue:#10",
       "hold_pr_label",
     ]);
+  });
+
+  it("参照番号が merged PR (state MERGED) のとき unreadable にせず、hold にもしない", () => {
+    const exec = ((_cmd: string, args: readonly string[]) => {
+      if (args[0] === "pr") {
+        return JSON.stringify({ labels: [], body: "Refs #50, #51", closingIssuesReferences: [] });
+      }
+      if (args[2] === "50") return JSON.stringify({ state: "MERGED", labels: [{ name: "hold" }] });
+      return JSON.stringify({ state: "WEIRD", labels: [] });
+    }) as unknown as typeof execFileSync;
+    const facts = createGhPrMergePorts({ execFileSync: exec }).readHoldFacts?.(465);
+    expect(facts).toEqual({
+      prLabels: [],
+      issues: [{ number: 50, state: "CLOSED", labels: ["hold"] }],
+      unreadable: [51],
+      labelsReadable: true,
+    });
   });
 
   it("CANDIDATE-U-LBLCTL-014: gh の応答を HoldFacts に変換し、不正は unreadable にする", () => {

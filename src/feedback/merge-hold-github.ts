@@ -35,8 +35,15 @@ function readIssue(runGh: ExecFileSync, number: number): HoldIssueFact | null {
       labels?: unknown;
     } | null;
     const labels = labelNames(parsed?.labels);
-    if (labels === null || (parsed?.state !== "OPEN" && parsed?.state !== "CLOSED")) return null;
-    return { number, state: parsed.state, labels };
+    // 参照番号が PR のとき gh は MERGED を返す。終端状態で OPEN でないので CLOSED と同じに扱う (hold にならない)。
+    const state =
+      parsed?.state === "OPEN"
+        ? "OPEN"
+        : parsed?.state === "CLOSED" || parsed?.state === "MERGED"
+          ? "CLOSED"
+          : null;
+    if (labels === null || state === null) return null;
+    return { number, state, labels };
   } catch {
     return null;
   }

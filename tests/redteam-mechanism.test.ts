@@ -168,6 +168,18 @@ describe("CANDIDATE-U-REDTEAM-006 族分離", () => {
     expect(d("codex", "codex")).toBe("same_family_attacker_denied");
     expect(d("claude", "codex")).toBeUndefined();
   });
+  // AC-093 (b): 製品への攻撃役 (targetKind = product_staging) でも同族は直接拒否する。
+  it("製品 staging でも同族は拒否、別族は受理 (AC-093 b)", () => {
+    const d = (a: string, b: string) =>
+      attackRecordAdmissionDenial({
+        attackerFamily: a,
+        authorFamily: b,
+        targetKind: "product_staging",
+      });
+    expect(d("claude", "claude")).toBe("same_family_attacker_denied");
+    expect(d("codex", "codex")).toBe("same_family_attacker_denied");
+    expect(d("claude", "codex")).toBeUndefined();
+  });
 });
 describe("CANDIDATE-U-REDTEAM-007 不正な family", () => {
   it("invalid_family", () => {

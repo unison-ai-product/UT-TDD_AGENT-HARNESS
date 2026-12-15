@@ -60,7 +60,7 @@ packs for the current task.
 | Estimation / effort | estimation |
 | Discovery / PoC | poc |
 | Tech-debt ledger | debt-register |
-| Subagent / team design | agent-design, agent-teams |
+| Subagent / team design | agent-design |
 | Cost-aware delegation | agent-cost-design |
 | LLM call / RAG / agent routing in a feature | llm-agent-routing |
 | Context injection / budget | context-engineering |

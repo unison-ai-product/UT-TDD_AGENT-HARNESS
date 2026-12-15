@@ -75,6 +75,7 @@ describe("review merge custody root normalization", () => {
         ports: {
           readAdmission: () => ({ author: "alice", admitter: "bob" }),
           readHoldFacts: () => ({ prLabels: [], issues: [], unreadable: [], labelsReadable: true }),
+          readPolicyFacts: () => ({ changedPaths: [], statuses: [] }),
           getPullRequest: () => facts(),
           mergePullRequest: () => undefined,
           checkBaselineConflict: () => null,

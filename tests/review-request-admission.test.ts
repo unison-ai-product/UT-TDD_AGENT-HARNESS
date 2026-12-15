@@ -23,6 +23,7 @@ import {
   beginReviewAttempt,
   readReviewCustodyAudit,
 } from "../src/feedback/review-verdict-custody.ts";
+import { noHoldFacts, noPolicyFacts, openPrFacts } from "./fixtures/merge-ports.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
 // issue #1600: review request は入口の検査をすべて終えてから custody へ書く。
@@ -219,14 +220,9 @@ function gate(head = HEAD) {
     now: () => "2026-11-11T02:00:00.000Z",
     ports: {
       readAdmission: () => ({ author: "alice", admitter: "bob" }),
-      readHoldFacts: () => ({ prLabels: [], issues: [], unreadable: [], labelsReadable: true }),
-      getPullRequest: () => ({
-        pr: PR,
-        headSha: head,
-        evaluatedHeadSha: head,
-        state: "OPEN",
-        checksGreen: true,
-      }),
+      readHoldFacts: noHoldFacts,
+      readPolicyFacts: noPolicyFacts,
+      getPullRequest: () => openPrFacts(PR, head),
       mergePullRequest: () => undefined,
       checkBaselineConflict: () => null,
     },
