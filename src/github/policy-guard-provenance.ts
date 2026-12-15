@@ -82,7 +82,7 @@ export function buildLedgerRowSection(
   const found = findAdoptedRow(evidence, context);
   return [
     "### PO の指示の台帳の行 (段 A が採用した行)",
-    "この行の source と summary_ja が PO の発話である。変更の本文が発話に対応するかを判定すること。",
+    "source が指す原文と summary_ja (要約) を PO の指示の出どころとして扱う。変更の本文がその指示に対応するかを判定すること。",
     "```json",
     found.ok ? JSON.stringify(found.row, null, 2) : `該当する行なし (${found.reason})`,
     "```",

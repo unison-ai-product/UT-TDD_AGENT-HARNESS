@@ -62,13 +62,14 @@ function readBlob(git: GitCommandPort, commit: string, path: string): string | n
 }
 
 /** ポリシー文書を変更する PR だけ、段 A が採用する台帳の行を request に足す (L6 §12)。 */
-function ledgerRowSections(
-  git: GitCommandPort,
-  commits: { mergeBase: string; head: string },
-  change: { pr: number; paths: readonly string[] },
-  config: PolicyGuardConfig,
-): string[] {
-  const { pr, paths } = change;
+function ledgerRowSections(input: {
+  git: GitCommandPort;
+  commits: { mergeBase: string; head: string };
+  pr: number;
+  paths: readonly string[];
+  config: PolicyGuardConfig;
+}): string[] {
+  const { git, commits, pr, paths, config } = input;
   if (!paths.includes(config.policyPath)) return [];
   const policy = readBlob(git, commits.head, config.policyPath);
   return [
@@ -122,12 +123,13 @@ export function prepareReviewPolicy(input: {
         policyIds: parsePolicyIds(policyText, config),
         section: [
           buildPolicyReviewSection(config, policyText, changedTexts),
-          ...ledgerRowSections(
-            input.git,
-            { mergeBase, head: headCommit },
-            { pr: input.pr, paths: all },
+          ...ledgerRowSections({
+            git: input.git,
+            commits: { mergeBase, head: headCommit },
+            pr: input.pr,
+            paths: all,
             config,
-          ),
+          }),
         ].join("\n\n"),
         pr: input.pr,
         headSha: input.head,
