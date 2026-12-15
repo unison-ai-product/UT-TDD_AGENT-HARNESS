@@ -1,7 +1,7 @@
 ---
 layer: L6
 artifact_type: design_doc
-status: confirmed
+status: draft
 sub_doc: function-spec
 artifact_role: topic_vmodel_pair_freeze
 pair_artifact: docs/test-design/harness/L7-unit-test-design.md
@@ -177,4 +177,4 @@ surface まで (doctor が「層群 X freeze 完了 → 検証サイクル発火
 - **L5 詳細設計 / L6 仕様の改訂と Reverse は有効な作業単位**として Issue に記載できる。作業 item は変更対象と完了検証を示す。lease や書込み scope を発行したり、ticket が書込み権限を与えたりする契約を追加しない (AC-038 (b)、V4D-056)。
 - **ticket の完了は設計文書の accept ではない**。Issue の close / PR の merge だけでは設計文書の `status` を変えず、L4 本文を `confirmed` にしない。設計の accept は当該文書と pair の freeze review に属する。pair 整合は §1–§6 の `loadPairDocs` / `analyzePairFreeze`、検証サイクルの発火可否は §7.3 の `analyzeVerificationGroups` が判定する。後者は文書単体の accept 判定ではない。AC-038 (c) の観測点は、ticket close / PR merge 後も L4 文書と pair が draft のままであること、および別途 freeze review PASS と status-only freeze commit を経た場合だけ confirmed になること (governance `operating-rules-review-merge.md` §設計 doc の status を confirmed にする条件) である。
 
-対応する受入 oracle 候補は `docs/test-design/harness/L7-unit-test-design.md` の `CANDIDATE-U-WORKITEM-001`〜`003` に置く。ここでは ticket の文章を機械で lint する関数を新設しない。検証対象は記録の正本と freeze 判断の境界である。
+対応する受入 oracle 候補 `CANDIDATE-U-WORKITEM-001`〜`003` は専用の `docs/test-design/harness/L7-workitem-test-design.md` に置く。共有 L7 pair は本書の §1〜§9 を含む索引・共通 oracle 文書として維持し、本 AC の詳細は専用文書を正本とする。ticket の文章を機械で lint する関数は新設しない。検証対象は記録の正本と freeze 判断の境界である。
