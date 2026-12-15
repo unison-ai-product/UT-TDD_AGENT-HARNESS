@@ -1,7 +1,7 @@
 ---
 layer: L6
 artifact_type: design_doc
-status: draft
+status: confirmed
 sub_doc: function-spec
 artifact_role: topic_ac012_projection_rebuild_equivalence
 pair_artifact: docs/test-design/harness/L7-ac012-projection-rebuild-equivalence-test-design.md
