@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -105,7 +106,8 @@ describe("違反は保留だけで close しない (CANDIDATE-U-HPG-015 / 016 / 
   });
 
   it("CANDIDATE-U-HPG-017: PASS は success、抽出の失敗は error。どちらも close も保留もしない", () => {
-    const pass = run("POLICY: PASS\nVERDICT: PASS\n");
+    const passText = "POLICY: PASS\nVERDICT: PASS\n";
+    const pass = run(passText, [record({ verdictText: passText })]);
     expect(pass.posts[0]?.state).toBe("success");
     expect(pass.result.held).toBe(false);
     const failed = run("VERDICT: PASS\n");
@@ -154,7 +156,14 @@ describe("status を投稿できない場合", () => {
         headSha: HEAD,
         repoRoot: root,
       };
-      expect(finalizeReviewPolicy({ context, verdictFile: file, ports, custody: [] })).toEqual({
+      expect(
+        finalizeReviewPolicy({
+          context,
+          verdictFile: file,
+          ports,
+          custody: [record({ verdictText: "POLICY: PASS\n" })],
+        }),
+      ).toEqual({
         state: "success",
         held: false,
         posted: false,
@@ -255,6 +264,7 @@ describe("readPolicyCustody: 最新は時系列で決める (CANDIDATE-U-HPG-036
     }>,
   ) {
     const root = mkdtempSync(join(tmpdir(), "ut-hpg-c-"));
+    execFileSync("git", ["init", "-q"], { cwd: root, stdio: "ignore", windowsHide: true });
     mkdirSync(dirname(reviewCustodyAuditPath(root)), { recursive: true });
     const lines = events.map((item) => {
       const text = envelope(item.n, item.body, item.mutate === "pr" ? PR + 1 : PR);
@@ -285,28 +295,29 @@ describe("readPolicyCustody: 最新は時系列で決める (CANDIDATE-U-HPG-036
       r.verdictText.includes("VIOLATION") ? "V" : r.verdictText === "" ? "X" : "P",
     );
 
-  it("追記順ではなく recordedAt の順で並べる。追記順で最後でも時刻が古ければ最新ではない", () => {
+  it("JSONL追記順を保持し、古い recordedAt の後続違反が最新として拒否される", () => {
     const root = setup([
       { n: 1, recordedAt: "2026-12-15T03:00:00.000Z", body: "POLICY: PASS" },
       { n: 2, recordedAt: "2026-12-15T01:00:00.000Z", body: "POLICY: VIOLATION HP-001" },
-      { n: 3, recordedAt: "2026-12-15T02:00:00.000Z", body: "POLICY: PASS" },
     ]);
     try {
-      expect(texts(root)).toEqual(["V", "P", "P"]);
+      const custody = readPolicyCustody(root, PR, HEAD);
+      expect(texts(root)).toEqual(["P", "V"]);
+      expect(gate(custody).reasons).toEqual(["policy_violation"]);
     } finally {
       removeTestTree(root);
     }
   });
 
-  it("同時刻は attempt、さらに request digest で決める", () => {
+  it("同じ recordedAt でも attempt / digest による再順序付けをしない", () => {
     const at = "2026-12-15T01:00:00.000Z";
     const root = setup([
-      { n: 2, recordedAt: at, attempt: 2, body: "POLICY: PASS" },
       { n: 1, recordedAt: at, attempt: 2, body: "POLICY: VIOLATION HP-001" },
+      { n: 2, recordedAt: at, attempt: 2, body: "POLICY: PASS" },
       { n: 3, recordedAt: at, attempt: 1, body: "POLICY: PASS" },
     ]);
     try {
-      expect(texts(root)).toEqual(["P", "V", "P"]);
+      expect(texts(root)).toEqual(["V", "P", "P"]);
     } finally {
       removeTestTree(root);
     }
@@ -329,7 +340,7 @@ describe("readPolicyCustody: 最新は時系列で決める (CANDIDATE-U-HPG-036
     }
   });
 
-  it("時刻が解釈できない記録は最新として扱い、別 PR の記録は除く", () => {
+  it("時刻不明の完了記録はfail-closeし、別 PR の記録は除く", () => {
     const root = setup([
       { n: 1, recordedAt: "2026-12-15T01:00:00.000Z", body: "POLICY: PASS" },
       { n: 2, recordedAt: "not-a-time", body: "POLICY: PASS" },
@@ -342,7 +353,8 @@ describe("readPolicyCustody: 最新は時系列で決める (CANDIDATE-U-HPG-036
     ]);
     try {
       expect(readPolicyCustody(root, PR, HEAD)).toHaveLength(2);
-      expect(texts(root)).toEqual(["P", "P"]);
+      expect(texts(root)).toEqual(["P", "X"]);
+      expect(gate(readPolicyCustody(root, PR, HEAD)).reasons).toEqual(["policy_judgement_missing"]);
     } finally {
       removeTestTree(root);
     }

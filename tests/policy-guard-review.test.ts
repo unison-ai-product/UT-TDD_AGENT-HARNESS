@@ -70,13 +70,17 @@ function fakeGit(files: Record<string, string>, changed: string[]): GitCommandPo
 describe("request の生成 (CANDIDATE-U-HPG-011〜013)", () => {
   const files = {
     [DEFAULT.policyPath]: POLICY_TEXT,
-    "docs/design/x.md": SPEC_2474,
+    "docs/design/harness/L6-function-design/harness-policy-guard.md": SPEC_2474,
+    "docs/design/ordinary.md": SPEC_2474,
     "src/a.ts": "export {};",
   };
 
   it("CANDIDATE-U-HPG-011/012/013: 対象の PR の節に digest・変更本文・判定の指示・字下げした書式例が入る", () => {
     const prepared = prepareReviewPolicy({
-      git: fakeGit(files, ["docs/design/x.md", "src/a.ts"]),
+      git: fakeGit(files, [
+        "docs/design/harness/L6-function-design/harness-policy-guard.md",
+        "src/a.ts",
+      ]),
       pr: 7,
       head: HEAD,
     });
@@ -96,11 +100,15 @@ describe("request の生成 (CANDIDATE-U-HPG-011〜013)", () => {
 
   it("CANDIDATE-U-HPG-011〜013 変異: digest・本文・指示を落とす実装は検出される", () => {
     const section = buildPolicyReviewSection(DEFAULT, POLICY_TEXT, [
-      { path: "docs/design/x.md", text: SPEC_2474 },
+      { path: "docs/design/harness/L6-function-design/harness-policy-guard.md", text: SPEC_2474 },
     ]);
     const mutants = [
-      buildPolicyReviewSection(DEFAULT, "", [{ path: "docs/design/x.md", text: SPEC_2474 }]),
-      buildPolicyReviewSection(DEFAULT, POLICY_TEXT, [{ path: "docs/design/x.md", text: "" }]),
+      buildPolicyReviewSection(DEFAULT, "", [
+        { path: "docs/design/harness/L6-function-design/harness-policy-guard.md", text: SPEC_2474 },
+      ]),
+      buildPolicyReviewSection(DEFAULT, POLICY_TEXT, [
+        { path: "docs/design/harness/L6-function-design/harness-policy-guard.md", text: "" },
+      ]),
     ];
     expect(mutants[0]).not.toContain(policyDigest(POLICY_TEXT));
     expect(mutants[1]).not.toContain(SPEC_2474);
@@ -110,6 +118,23 @@ describe("request の生成 (CANDIDATE-U-HPG-011〜013)", () => {
   it("CANDIDATE-U-HPG-013: 対象外の PR の request には節が入らない", () => {
     const prepared = prepareReviewPolicy({ git: fakeGit(files, ["src/a.ts"]), pr: 7, head: HEAD });
     expect(prepared).toEqual({ kind: "not_targeted" });
+  });
+
+  it("通常の設計文書は対象外、guard自身のL6文書は対象", () => {
+    expect(
+      prepareReviewPolicy({
+        git: fakeGit(files, ["docs/design/ordinary.md"]),
+        pr: 7,
+        head: HEAD,
+      }).kind,
+    ).toBe("not_targeted");
+    expect(
+      prepareReviewPolicy({
+        git: fakeGit(files, ["docs/design/harness/L6-function-design/harness-policy-guard.md"]),
+        pr: 7,
+        head: HEAD,
+      }).kind,
+    ).toBe("section");
   });
 
   it("git が失敗したら節を足せない (unavailable)。gate が judgement 欠落で止める", () => {
