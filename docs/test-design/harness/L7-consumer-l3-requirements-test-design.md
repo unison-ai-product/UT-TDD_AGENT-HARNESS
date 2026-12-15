@@ -3,6 +3,7 @@ title: "L7 consumer L3 requirements and connections test design"
 layer: L7
 executed_at_layer: L7
 artifact_type: test_design
+pair_artifact: docs/design/harness/L6-function-design/consumer-l3-requirements.md
 status: draft
 owner: PM
 updated: 2026-12-15
