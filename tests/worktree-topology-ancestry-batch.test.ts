@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, realpathSync, writeFileSync } from "node:fs";
+import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -79,6 +79,14 @@ function countingRunner(log: string[]): GitCommandRunner {
   };
 }
 
+function deleteParentObject(root: string, worktree: string): void {
+  writeFileSync(join(worktree, "p.txt"), "p\n");
+  git(worktree, ["add", "p.txt"]);
+  git(worktree, ["commit", "-m", "child"]);
+  const parent = git(worktree, ["rev-parse", "HEAD~1"]);
+  rmSync(join(root, ".git", "objects", parent.slice(0, 2), parent.slice(2)), { force: true });
+}
+
 describe("worktree topology: batched detached reachability (Issue #384)", () => {
   it("U-WTTOPO-012: 一括判定の結果が逐次判定 (旧) と一致する (ancestor / 非 ancestor)", () => {
     const { root } = fixture(2);
@@ -121,5 +129,16 @@ describe("worktree topology: batched detached reachability (Issue #384)", () => 
     }
     expect(counts[0]).toBe(counts[1]);
     expect(counts[1]).toBeLessThanOrEqual(2);
+  });
+
+  it("U-WTTOPO-017: 祖先 commit の object が欠損した不達 HEAD は旧判定と同じく unavailable (settled unreachable にしない)", () => {
+    const { root, unreachable } = fixture(1);
+    deleteParentObject(root, unreachable);
+    const legacy = collectWorktreeTopology({ repoRoot: root, runGit: legacyRunner([]) });
+    const batched = collectWorktreeTopology({ repoRoot: root, runGit: countingRunner([]) });
+    expect(batched).toEqual(legacy);
+    expect(batched.observations).toContainEqual(
+      expect.objectContaining({ kind: "reachability_unavailable", evidenceCode: "command_failed" }),
+    );
   });
 });
