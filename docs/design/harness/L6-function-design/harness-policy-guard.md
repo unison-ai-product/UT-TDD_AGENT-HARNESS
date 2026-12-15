@@ -10,13 +10,13 @@ related_l0: docs/governance/harness-policy.md
 issue: 2556
 ---
 
-> **L6 contract marker**: `checkPolicyStageA(input: PolicyStageAInput) => PolicyStageAResult`、`extractPolicyJudgement(logText: string) => Outcome<PolicyJudgement>`、`evaluatePolicyGate(input: PolicyGateInput) => PolicyGateDecision` は unit-test-granularity contracts である。DbC は §8。oracle は対の L7 (`CANDIDATE-U-HPG-001〜034` と live 受入 `CANDIDATE-ST-HPG-001`) が固定する。本書は草案で、非著者 family の review を経て凍結する。
+> **L6 contract marker**: `checkPolicyStageA(input: PolicyStageAInput) => PolicyStageAResult`、`extractPolicyJudgement(logText: string) => Outcome<PolicyJudgement>`、`evaluatePolicyGate(input: PolicyGateInput) => PolicyGateDecision` は unit-test-granularity contracts である。DbC は §8。oracle は対の L7 (`CANDIDATE-U-HPG-001〜026` と live 受入 `CANDIDATE-ST-HPG-001`) が固定する。本書は草案で、非著者 family の review を経て凍結する。
 
 # Harness Policy Guard — 関数設計 (issue #2556)
 
 ## 1. 目的
 
-Harness Policy (`docs/governance/harness-policy.md`、現行 ID は HP-001〜008 と HP-010。HP-009 は #2618 で別途設計中) に逆行する仕様を、設計工程の入口で止める。
+Harness Policy (`docs/governance/harness-policy.md`、この PR の base で有効な ID は HP-001〜008) に逆行する仕様を、設計工程の入口で止める。未合流の原則に依存せず、許可 ID は実際の policy 見出しから読み取る。
 きっかけは、人間の承認アカウントを要する仕様 (#2474) が、受入条件から設計 PR (#2540) まで進んでから棄却されたことである。
 要件と実装の整合を見る既存の検査では、要件そのものが誤った方向へ改変された場合を防げない。
 
@@ -54,7 +54,9 @@ PR の変更 path (`git diff --name-only`、base は merge-base) が次のどれ
 - `docs/design/**` (L0〜L6 の設計文書)
 - `PolicyGuardConfig.policyPath` (利用側のポリシー文書)
 
-`docs/test-design/**` と `src/**` だけの PR は対象外である。対象外の PR には、段 A が `harness-policy` を `success` (説明「対象外」) で投稿し、merge gate は判定を要求しない。対象内でも、範囲適正化や重複統合だけで検出力・独立性・証跡が保たれる変更は preference とし、blocking violation にしない。特に #2638 のような scope 縮小は、既存の非著者 review が同じ具体的違反を blocking finding として検出し、負例 oracle がある場合に medium/preference とする。
+`docs/test-design/**` と `src/**` だけの PR はこの guard の対象外である。段 A は `harness-policy` を `success` (説明「対象外」) で投稿し、この guard の merge gate 判定だけを要求しない。既存の非著者 family review とその correctness blocking finding は対象外 PR にも引き続き適用される。対象内でも、範囲適正化や重複統合だけで検出力・独立性・証跡が保たれる変更は preference とし、blocking violation にしない。特に #2638 のような scope 縮小は、既存の非著者 review が同じ具体的違反を blocking finding として検出し、負例 oracle がある場合に medium/preference とする。
+
+本 L6/L7 の設計変更だけでは runtime の close 動作は変わらない。自動 close を停止するのは、本設計を凍結した後に出す別の実装 PR の責務である。
 対象 path の定義は定数 1 か所に置き、段 A・request の生成・merge gate が同じ定数を読む。
 
 ## 5. 段 A: PR 入口の決定的検査
@@ -149,13 +151,15 @@ status は commit (head) ごとに付く。新しい head には前の head の 
 - **Invariant**: 同じ head の過去 receipt は、最新の有効 custody receipt による明示的 supersession が検証できない限り有効な FLAG を残す。status は単独で finding を解消しない。
 - **Invariant**: status の head sha と merge する head の sha が一致しなければ受理しない。custody 記録が正本である。
 
+L7 の追加候補 `CANDIDATE-U-HPG-031〜037` は、本書で定義した回復・代替同等性の oracle である。#2619 が導入する `028〜030` と同じ ID を使わない。両方の設計が合流した後に、上の contract marker を `001〜037` に揃える。
+
 ## 9. 依存と設計上の疑義
 
 **依存 (#2556 の前提項目)**: 段 A の 1 は、UTV4-FR-001 の出どころの検査 (#2558 で改訂) に依る。この検査の実装が main に入るまで、ポリシー文書は変更できない (不変)。これは暗黙の状態ではなく、#2556 の前提項目である。解除の条件は「出どころの検査の実装が merge され、`CANDIDATE-U-HPG-002` が通ること」とする。それまでにポリシーを変える必要が出たら、検査の実装を先に進める。
 
 ### 未配線事項
 
-HP-008 / UTV4-FR-001 (#2558) の現行ルールは、出どころ検査の実装が main に入るまで改訂を禁止する。本設計変更は PO の明示指示に基づく候補であり、その machine check はまだ利用できない。`src/github/policy-guard-cli.ts` の `poRecord` / `provenance` が null である現状を解消し、FR-001 の保護された経路と本節の解除条件を満たすことを、後続の実装・適用の前提とする。自己解除・出どころの偽装は認めない。既存の `POLICY:` / `VERDICT:` 行と finding の語彙を再利用する。段階導入ではまず判定を観測可能にし、正常完了と違反時の拒否の双方を既存検証で確認した後に強制する。段階化は既存の運用規律8および `strict=false` をこの PR で上書きせず、候補 AC 実装時に更新往復への運用影響を解決する。HP-009 は #2618 が全体最適として扱うため、本設計では新定義しない。
+UTV4-FR-001 の要件改訂は #2558 で既に main に入っている。未配線なのはその検査 port の実装であり、現状 `src/github/policy-guard-cli.ts` の `poRecord` / `provenance` が null である。#2619 は既存の V4 決定台帳を使う L6/L7 設計を扱い、その後に実装 PR が配線する。本設計は HP-008 の機械拒否を変更・迂回せず、policy 本文にも触れない。HP-008 の現行解除条件は、保護された経路の実装と既存 oracle の通過である。段階導入ではまず判定を観測可能にし、正常完了と違反時拒否の双方を既存検証で確認した後に強制する。既存の運用規律8および `strict=false` は上書きせず、更新往復への運用影響は候補 AC 実装時に解決する。
 
 疑義:
 
