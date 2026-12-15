@@ -11,9 +11,9 @@ next_pair_freeze: L7
 issue: 2440
 ---
 
-> **L6 contract marker**: Consumer L3 logical requirement layout, typed identifiers, connection references, and G2 A19 warning contract for issue #2440. DbC pre/post/invariant are in §1.7; candidate oracle details are in the paired L7 document.
+> **L6 contract marker**: issue #2440 の consumer L3 三系統・型別ID・接続参照と G2 A19 warning の契約。`analyzeConsumerL3Connections(reader: DocumentReader) => ConsumerL3ConnectionResult` を定める。DbC は §1.7、oracle は対の L7 文書を参照。
 
-# Consumer L3 requirements and connections — function design (issue #2440)
+# consumer L3 要件と接続 — 関数設計 (issue #2440)
 
 ## 1. Consumer L3 の三系統と接続検査 (issue #2440 A6/A7/A9/A10/A11/A19)
 
@@ -92,13 +92,12 @@ A12-A14 (`provisional`/`frozen`、`provisional_scope`、prototype finding destin
 
 ### 1.7 DbC / 検証
 
-| contract point | 条件 |
-|---|---|
-| pre | analyzer reader は document が無ければ `undefined` を返し、例外を投げない。consumer/harness 分岐は既存の `resolveDesignRoot` のみで決める |
-| post (layout) | A6 separate layout か A7 bundled layout のどちらか一方だけを受理し、どちらでも同じ logical sets と findings を返す。mixed/partial layout、欠落表、誤った `doc_type_id` は fail-close |
-| post (typed ID) | F/NFR/IF/SR/CN の prefixを各表の ID列で検証し、不正 token は `invalid_id` として違反にする。定義 ID重複は `connection.duplicate_definition` warning。L2 の画面 ID namespace は既存どおり表由来で任意 prefix |
-| post (warning) | A19 の3 warningを全件返す。`返るもの` の空値は dangling finding、参照先としての意味は既存 review に残す。G2 exit は 0件または既存の finding-bound reasoned hold だけを許す |
-| invariant (read-only) | G1/G2/G3 analyzer は文書を変更せず、G2 warningをG1/G3 outputやharness resultへ混ぜない |
-| invariant (hold evidence) | `provisional` / `provisional_scope` だけで A19 warning をhold済みにしない。12/17照合で見つかった既存 evidence record の finding ID と理由のみを参照する |
+`DocumentReader = (relativePath: string) => string | undefined`、`ConsumerL3ConnectionResult = { ok: boolean; violations: string[]; warnings: string[] }` とする。`ok` は構造・型違反が0件のとき true であり、A19 warnings はG2判断用に分けて保持する。
+
+| Function(s) | Signature | pre | post | invariant | oracle | 契約の補足 |
+|---|---|---|---|---|---|
+| consumer L3/G2 connection analyzer | `analyzeConsumerL3Connections(reader: DocumentReader) => ConsumerL3ConnectionResult` | reader は欠落文書に `undefined` を返し、例外を投げない。分岐は `resolveDesignRoot` で決める | A6/A7のどちらか一方だけを受理する。構造/型違反は `violations`、A19 findingは `warnings` に全件返す。`ok` は violations が空のときだけ true | 読み取り専用。G2 warnings をG1/G3やharness結果へ混ぜない。`provisional` / `provisional_scope` 単独でhold済みにしない | CANDIDATE-U-CTRACE-056〜059 | A6〜A11/A19のunit契約 |
+
+G2 exit は warning 0件、または既存 G2 decision evidence が finding code/target と非空理由を結ぶ場合のみ許す。hold record の path/field は12/17照合未決であり、存在しない保存先を仮定しない。
 
 L7 の `CANDIDATE-U-CTRACE-056`〜`059` が、A6/A7 layout、A8逆参照、A9〜A11 typed references、A19 finding と G2 warning/hold projection を固定する。G2 hold record の path / field が12/17時点で確認できない場合、059 は「証拠のないholdはexit-readyでない」を oracle にし、存在しない保存先を仮定しない。
