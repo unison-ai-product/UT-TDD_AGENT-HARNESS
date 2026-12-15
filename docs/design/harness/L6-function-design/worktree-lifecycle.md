@@ -1,7 +1,7 @@
 ---
 layer: L6
 artifact_type: design_doc
-status: confirmed
+status: draft
 sub_doc: function-spec
 artifact_role: topic_worktree_retention_lifecycle
 pair_artifact: docs/test-design/harness/L7-worktree-lifecycle-test-design.md
@@ -44,6 +44,14 @@ issue: 1069
 
 - #707: merge 済み PR でも、merge 後の push で branch 先端に main へ未到達の commit が残る。branch を消す前に先端が main に含まれることを確かめる。
 - 2026-09-16 (通算 5 回、PLAN-L6-661): worktree の `node_modules` が directory junction のとき、`git worktree remove` が junction を辿り primary の `node_modules` を空にした。**junction は先に外して不在を確かめ、`git worktree remove` は使わず、junction を辿る操作をしない**。
+
+### #426 の legacy と管理下 worktree の境界
+
+`git worktree list` や #232 topology inventory に現れることだけでは、対象が harness 管理下である証拠にならない。#426 の legacy worktree、管理者不明の worktree、または管理証拠を照合できない対象は `owner_unknown` など既存の deny reason で retained とし、dry-run の分類だけを返す。`--apply` でも path/junction の unlink、trash への rename、Git admin entry・branch の変更、worktree-local state の変更を一切行わない。名前・配置・branch・PR 状態から管理者や用途を推測しない。
+
+管理下と認める根拠は #384 lifecycle authority が保持する一意かつ完全な `WorktreeLifecycleRecord` / event であり、authority 内で record の `identity`、`lifecycleId`、`attempt`、`repositoryLineageId`、owner/session、Issue、PLAN revision、use、branch/HEAD、path lease、parent process/session と、同じ lifecycle/attempt の activation/terminal/lease-release evidence が整合することを確認する。これらの管理属性は #232 topology facts にあるとは扱わない。別途、record の `canonicalWorktreeRealpath` / `adminEntryRealpath` / branch / HEAD を、#232 が実際に供給する `worktreePathKey` / `adminPathKey` / `branch` / `headOid` 等の現物観測と照合する。projection (status / doctor / Memory)、#232 inventory、lease file 単体は管理記録の代替にならない。欠落・重複・不一致・owner unknown・terminal evidence missing・inventory unavailable は管理証明失敗として retained にし、物理変更を行わない。`planned` / `active` または有効な process/path lease がある対象も動かさない。
+
+管理証明は #426 の read-only inventory / target selection 段階で照合し、物理操作より前に未証明対象を候補から除く。証明が成立しても回収許可にはならず、既存 `classifyTarget` / `evaluateReap` の入力や判定を拡張・迂回しない。対象は本節の状態・保持期限と条件・S2–S7、および既存の §6.2 quarantine 条件をすべて満たす必要がある。静止は S7 の lease/process と mtime 観測で別に確かめる。さらに #426 の inventory は Issue の受入条件に従い、dirty / unpushed / unmerged / active / 有効な lease の対象を managed proof の有無に関わらず retained とし、physical mutation を 0 にする。この #426 の retained 判定は当該 inventory 対象に対して後続の generic prune / alternate entry point でも維持し、通常 lifecycle 経路へ流して制約を回避しない。管理証明単独でこれらの gate を越えたり、既存状態・期限・S 条件を拡張したりしない。eligible な clean/merged managed target だけが #426 の quarantine 候補になり、既存の branch/purge 条件と §6.2 の index/content 保全を満たす。legacy または管理証明不成立の対象には quarantine 経路を適用しない。
 
 ## 3. 状態遷移
 
@@ -103,7 +111,7 @@ issue: 1069
 
 | # | 条件 | 判定 |
 |---|---|---|
-| S2 | 対象が対象外ではない | worktree 名が `ut-review-*` ではない、primary checkout ではない、`git worktree list` に登録されている、`C:/dev` 直下である |
+| S2 | 対象が対象外ではない | worktree 名が `ut-review-*` ではない、primary checkout ではない、`git worktree list` に登録され `C:/dev` 直下である。#426 の read-only inventory / target selection は、#384 lifecycle record/event と terminal/lease-release evidence を現在の #232 topology facts に照合し、欠落・不一致・不明な legacy target を候補から除く。これは `evaluateReap` より前の admission 条件であり、apply の物理変更を 0 にする |
 | S3 | 保持記録が無い、または期限切れ・条件成立から猶予 2 日が切れた | 有効な保持記録がある間は動かさない |
 | S4 | 呼び出し元の作業 worktree ではない (補助) | 呼び出し元の cwd がその worktree 配下なら動かさない。他プロセスの cwd は観測できないので安全の根拠にしない |
 | S5 | `node_modules` の junction を先に外す | worktree 直下の `node_modules` が reparse point なら、link だけを外し、**不在を確かめる**。確かめられなければ rename へ進まない。junction を辿る操作 (中身の列挙・削除・`git worktree remove`) をしない (2026-09-16 の primary `node_modules` 消失事故の再発防止)。復元時は junction を作り直す (§7) |
@@ -191,7 +199,7 @@ trash から戻す (purge される前)。archive commit は持たない。trash
 ## 9. 関数の契約 (simple signature)
 
 - `classifyTarget(facts, record | undefined, now, config) => TargetState`: §3 の状態を導く純粋関数。
-- `evaluateReap(facts, record | undefined, { state, now }) => { allow: true, mergedClean: boolean } | { allow: false, reason: DenyReason }`: §6 の S2〜S4 と S7 を判定する純粋関数。第3引数は `{ state: TargetState, now: string }` の単一context objectとし、`state` は本書§3のretention導出状態 (worktree-lifecycle domainの `LifecycleState` ではない)、`now` は固定時刻 (ISO 8601) とする。既存の拒否条件と理由を維持する。例: 対象外・未登録・primary・配置外 (`protected_target`)、保持中 (`retained`)、呼び出し元cwd (`current_cwd`)、生存lease (`lease_alive`)、有効期限内lease (`lease_active`)、lease/mtimeの観測不能 (`activity_unknown`)、直近活動 (`active_recently`)、別volume (`cross_volume`) など。拒否は `allow: false` とtyped `reason` を返し、facts・recordを変更しない。
+- `evaluateReap(facts, record | undefined, { state, now }) => { allow: true, mergedClean: boolean } | { allow: false, reason: DenyReason }`: §6 の S2〜S4 と S7 を判定する純粋関数。第3引数は `{ state: TargetState, now: string }` の単一context objectとし、`state` は本書§3のretention導出状態 (worktree-lifecycle domainの `LifecycleState` ではない)、`now` は固定時刻 (ISO 8601) とする。#426 の管理証明はこの既存関数への新しい入力ではなく、read-only inventory / target selection で先に照合する。既存の拒否条件と理由を維持する。例: 対象外・未登録・primary・配置外 (`protected_target`)、保持中 (`retained`)、呼び出し元cwd (`current_cwd`)、生存lease (`lease_alive`)、有効期限内lease (`lease_active`)、lease/mtimeの観測不能 (`activity_unknown`)、直近活動 (`active_recently`)、別volume (`cross_volume`) など。拒否は `allow: false` とtyped `reason` を返し、facts・recordを変更しない。
 - `evaluateAutoPurge(trashFacts, now) => { allow: true } | { allow: false, reason }`: `merged_clean` と §6.3 の再検査を判定する純粋関数。
 - `evaluateConfirmedPurge(trashFacts, expectedOid) => { allow: true, loss } | { allow: false, reason }`: 個別の再検査と oid 一致を判定し、失われるものを返す。
 - `planRun(targets, config) => { run, deferred }`: 20 件上限を reap と purge に別に適用する純粋関数。

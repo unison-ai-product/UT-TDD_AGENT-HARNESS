@@ -4,7 +4,7 @@ layer: L7
 executed_at_layer: L7
 artifact_type: test_design
 pair_artifact: docs/design/harness/L6-function-design/worktree-lifecycle.md
-status: confirmed
+status: draft
 updated: 2026-12-14
 ---
 
@@ -22,6 +22,7 @@ updated: 2026-12-14
 - adapter の行 (trash・junction・ロック・`pr merge` の後処理) は、一時ディレクトリに作った実 git repo と worktree、または fake の git / fs port で観測する。実 repo の worktree は削除しない。
 - junction の行は Windows 実環境で `mklink /J` で作り、primary 役の一時ディレクトリの `node_modules` に印のファイルを置いて、reap と purge の後にその印が残ることを観測する。非 Windows では skip でなく別 fixture (symlink) に置き換えず、skip を明示して Windows の CI で実行する。
 - 時刻は固定の `now` を渡す。日数は既定 (stale 7 / 警告 3 前 / 猶予 2 / trash 14 日 / 静止 6 時間)。
+- #426 の managed/legacy oracle は、#384 lifecycle authority の一意な record/event と同一 lifecycle/attempt の activation/terminal/lease-release evidence を synthetic fixture で与える。record 内の owner/session・Issue・PLAN revision・use・lineage/lifecycle ID 等の管理属性は record/event/evidence 間で照合し、実在 topology は #232 が実際に供給する `worktreePathKey` / `adminPathKey` / `branch` / `headOid` 等だけを照合する。#232 に管理属性があるとは仮定しない。projection・worktree 名・branch・path・PR 状態だけを管理証明にしない。legacy・証明欠落・不一致の apply は isolated fixture の path/admin/branch/local-state を前後比較し、物理変更 0 を確認する。実 repository は使わない。
 
 ### 2.1 テストの配置と境界
 
@@ -52,7 +53,7 @@ updated: 2026-12-14
 | `CANDIDATE-U-WTLIFE-012` | 欠番 (archive commit の廃止。L6 §12 の 3) | - | - |
 | `U-WTLIFE-013` | **lease の判定 (L6 S7)**: (a) pid が生存し起動時刻が一致する lease、`updated_at` は 6 時間より古い・mtime も古い、(b) pid が生存で `updated_at` が 6 時間以内、(c) pid が死んでいて `updated_at` が 6 時間より古く mtime も古い、(d) pid が死んでいるが `updated_at` が 6 時間以内、(e) lease が壊れた JSON、(f) lease が読めない (権限なし)、(g) lease が無く mtime が古い、(h) lease が無く mtime が新しい、(i) 呼び出し元の cwd がその worktree 配下 | (a) は `lease_alive` で拒否 (古さに関わらず)。(b) は拒否。(c) は reap できる。(d) は `lease_active` で拒否。(e)(f) は `activity_unknown` で拒否。(g) は reap できる (mtime の静止だけが根拠)。(h) は `active_recently` で拒否。(i) は `current_cwd` でも拒否 (補助) | 生存 pid の古い lease を無視する / 壊れた lease を無いものとして扱う / lease が無いことを静止と見なして mtime を見ない |
 | `U-WTLIFE-014` | primary checkout、`git worktree list` に未登録の dir、`C:/dev` 外の path | いずれも動かさない | 登録の有無を見ない / primary を除外し忘れる |
-| `CANDIDATE-U-WTLIFE-015` | 未コミットの変更がある `merged` の worktree: (a) `pr merge` の後処理、(b) lease と mtime が静止したあとの `worktree prune --apply` | (a) は何も動かさない (`merged` の記録だけ)。(b) は trash へ移り (byte 同一、042)、`merged_clean` は偽 (dirty) なので local branch は消さず、自動 purge の対象にならない (`purge 要確認`) | 後処理で動かす / dirty を `merged_clean` と判定する |
+| `CANDIDATE-U-WTLIFE-015` | #426 inventory の対象ではない、未コミット変更がある managed `merged` worktree: (a) `pr merge` 後処理、(b) lease と mtime が静止したあとの通常 `worktree prune --apply`。managed identity/evidence は authority 内で整合し、topology facts は一致 | (a) は何も動かさない (`merged` の記録だけ)。(b) は通常 lifecycle の既存状態・期限・S2–S7 を満たす場合に限り trash へ移る (byte 同一、042)。`merged_clean` は偽 (dirty) なので local branch は消さず、自動 purge の対象にならない (`purge 要確認`)。#426 inventory 対象の dirty worktree は 071 に従い、通常経路へ流さず物理変更 0 | 後処理で動かす / dirty を `merged_clean` と判定する / local branch を消す / #426 retained target を通常経路へ再投入する |
 | `CANDIDATE-U-WTLIFE-016` | 監査ログへの追記が失敗する fixture | その run の動かさない | 追記失敗を握りつぶして動かす |
 | `CANDIDATE-U-WTLIFE-017` | 判定前の `git fetch origin` が失敗する fixture | 動かさない (`fetch_failed`) | fetch 失敗時に古い `origin/main` で判定する |
 | `CANDIDATE-U-WTLIFE-018` | 保持記録のファイルが壊れた JSON | 何も動かさない。doctor は warn で「保持記録が壊れている」を出す | 壊れたら空と見なして全部動かせる扱いにする |
@@ -98,6 +99,7 @@ updated: 2026-12-14
 | `CANDIDATE-U-WTLIFE-061` | **skip-worktree で隠れた変更**: 060 と同じ構成で `git update-index --skip-worktree <file>` (`S` の tag) を使う。sparse checkout に相当する正当な skip-worktree が混ざる場合も同じに扱う | 060 と同じ結果。skip-worktree が 1 つでもあれば `merged_clean` は偽で、自動 purge の対象外 | skip-worktree を無視する / sparse の正当な例外を設けて自動 purge に入れる |
 | `CANDIDATE-U-WTLIFE-062` | **reap 後の変更と mtime の偽装**: `merged_clean` 真で reap した trash の中のファイルを、内容を変えたうえで `os.utime` で mtime を `moved_at` 以前に戻す。実 index の変更、非 ignored の新規ファイルの追加、ファイルの削除の 3 種類も試す。14 日後に自動 purge を実行する | mtime の再検査 (b) は通るが、実 byte の再検査 (c) が `meta.json` の `content_evidence` との不一致を検出し、削除しない。index のみの変更は、実 index の一時コピーに対する `write-tree` で再計算した tree が保存済みの `content_evidence.index_tree_oid` (= `index_ref_oid^{tree}`) と異なることで検出する。`error:content_changed` が監査ログに出て、「purge 要確認」へ回る。4 種類全てで同じ。内容が変わっていない対照ケースは、内容 hash、非 ignored 集合、再計算した index の tree が全て保存値と一致するので削除される (一時コピーは削除され、実 index file の sha256 は不変) | mtime だけで静止を判定する / `content_evidence` に `index_tree_oid` を持たず index を比べない / 実 index に直接 `write-tree` する / 不一致でも削除する |
 | `CANDIDATE-U-WTLIFE-063` | **T0 の書き手の順序**: 保持記録が無い stale な branch。(1) 1 回目の dry-run (時刻 t1)、(2) 2 回目の dry-run (t2 = t1 + 1 日)、(3) `--apply` (t3 = t1 + 2 日)、(4) 再度の dry-run (t4 = t3 + 1 日)、(5) `--apply` (t5 = t3 + 9 日 + 1 分)。doctor と session start も (1)〜(2) の間に 1 回ずつ走る | (1)(2) と doctor / session start は保持記録を書かず、報告は「暫定 T0 = その時点の現在時刻、due = 現在 + 7 日 (暫定)」で、t1 と t2 で値が異なってよい。(3) が T0 = t3 の仮の保持記録 (due = t3 + 7 日) を初めて書き、reap はしない。(4) は T0 = t3 のまま動かず、`warning`。(5) は T0 = t3 のままで、t3 + 9 日を過ぎているので `reaped` (§6 を満たす場合)。保持記録の書き込みは (3) の 1 回だけ | dry-run が T0 を書く / 暫定値を永続化して再利用する / 再実行で T0 が動く / (3) の run でそのまま reap する |
+| `CANDIDATE-U-WTLIFE-071` | #426 inventory の legacy/unknown target: #232 inventory に現れる worktree で #384 lifecycle record/event が (a)無い、(b)一意でない、(c) record 内 identity/evidence が不整合、(d) record の realpath/admin-entry/branch/HEAD が #232 の `worktreePathKey` / `adminPathKey` / `branch` / `headOid` 等と不一致、(e) owner/terminal/lease-release evidence が欠落または不明。加えて管理証明は成立していても dirty/unpushed/unmerged/active/lease-alive の各対象を作る。静止・merged のレガシーは各1軸で作る | 各ケースを dry-run は retained と既存の対応 typed deny または Issue #426 の retained reason で示す。inventory/target selection が対象を物理操作候補から除外し、別の generic prune / alternate entry point でも同じ retained 判定を維持する。`--apply` 後も path・全 byte・junction/link・Git admin entry・branch/ref・local state の前後値が一致し、unlink/rename/detach/purge を行わない。証明のない古い・merged・dirty legacy を managed 候補へ昇格しない | worktree list/merged/mtime/名前だけで managed と判定する / unknown を許可する / `evaluateReap` の既存入力を無断で広げる / dirty 等を managed proof だけで eligible にする / alternate entry point で再処理する / deny 後に junction unlink や一部 cleanup を行う |
 | `CANDIDATE-U-WTLIFE-029` | 欠番 (archive commit の廃止。L6 §12 の 3) | - | - |
 | `CANDIDATE-U-WTLIFE-030` | 欠番 (archive commit の廃止。L6 §12 の 3) | - | - |
 | `CANDIDATE-U-WTLIFE-031` | 欠番 (archive commit の廃止。L6 §12 の 3) | - | - |
