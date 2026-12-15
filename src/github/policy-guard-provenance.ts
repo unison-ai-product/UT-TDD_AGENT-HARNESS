@@ -40,24 +40,51 @@ function policyChangesOf(row: unknown): PolicyChange[] {
 
 const reject = (reason: string): ProvenanceVerdict => ({ ok: false, reason });
 
+type ProvenanceContext = Parameters<ProvenancePort["verify"]>[1];
+
+/** 台帳から、この変更を許す行を 1 つ選ぶ。選べなければ拒否の理由。行の順序に依らない。 */
+export function findAdoptedRow(
+  evidence: PoLedgerEvidence,
+  context: ProvenanceContext,
+): { ok: true; row: Record<string, unknown> } | { ok: false; reason: string } {
+  if (evidence.ledgerText === null) return { ok: false, reason: "ledger_unreadable" };
+  if (evidence.policyHeadDigest === null)
+    return { ok: false, reason: "policy_head_digest_missing" };
+  let rows: unknown;
+  try {
+    rows = JSON.parse(evidence.ledgerText);
+  } catch {
+    return { ok: false, reason: "ledger_not_json" };
+  }
+  if (!Array.isArray(rows)) return { ok: false, reason: "ledger_not_array" };
+  for (const row of rows) {
+    const changes = policyChangesOf(row).filter((c) => c.pr === context.prNumber);
+    const own = changes.find((c) => c.path === context.policyPath);
+    if (!own || own.target_digest !== evidence.policyHeadDigest) continue;
+    const named = new Set(changes.map((c) => c.path));
+    if (context.paths.every((path) => named.has(path))) return { ok: true, row };
+  }
+  return { ok: false, reason: "no_matching_ledger_row" };
+}
+
 export const ledgerProvenancePort: ProvenancePort = {
-  verify(evidence: PoLedgerEvidence, context): ProvenanceVerdict {
-    if (evidence.ledgerText === null) return reject("ledger_unreadable");
-    if (evidence.policyHeadDigest === null) return reject("policy_head_digest_missing");
-    let rows: unknown;
-    try {
-      rows = JSON.parse(evidence.ledgerText);
-    } catch {
-      return reject("ledger_not_json");
-    }
-    if (!Array.isArray(rows)) return reject("ledger_not_array");
-    for (const row of rows) {
-      const changes = policyChangesOf(row).filter((c) => c.pr === context.prNumber);
-      const own = changes.find((c) => c.path === context.policyPath);
-      if (!own || own.target_digest !== evidence.policyHeadDigest) continue;
-      const named = new Set(changes.map((c) => c.path));
-      if (context.paths.every((path) => named.has(path))) return { ok: true };
-    }
-    return reject("no_matching_ledger_row");
+  verify(evidence: PoLedgerEvidence, context: ProvenanceContext): ProvenanceVerdict {
+    const found = findAdoptedRow(evidence, context);
+    return found.ok ? { ok: true } : reject(found.reason);
   },
 };
+
+/** 段 B の request に足す節。段 A が採用した台帳の行 (source と summary) を、変更の本文と一緒に reviewer へ渡す。 */
+export function buildLedgerRowSection(
+  evidence: PoLedgerEvidence,
+  context: ProvenanceContext,
+): string {
+  const found = findAdoptedRow(evidence, context);
+  return [
+    "### PO の指示の台帳の行 (段 A が採用した行)",
+    "この行の source と summary_ja が PO の発話である。変更の本文が発話に対応するかを判定すること。",
+    "```json",
+    found.ok ? JSON.stringify(found.row, null, 2) : `該当する行なし (${found.reason})`,
+    "```",
+  ].join("\n");
+}

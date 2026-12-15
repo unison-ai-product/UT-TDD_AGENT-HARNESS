@@ -151,7 +151,11 @@ function evaluate(args: Args, git: GitCommandPort): PolicyStageAResult {
     config: args.config,
     changes,
     prNumber: args.pr,
-    ledger: ledgerEvidence(git, { mergeBase, head: headCommit }, args.config.policyPath),
+    ledger: ledgerEvidence(
+      git,
+      { mergeBase, head: resolveCommit(git, args.prHeadSha) },
+      args.config.policyPath,
+    ),
     provenance: ledgerProvenancePort,
     baselines: snapshotsFor(git, { mergeBase, head: headCommit }, baselinePaths),
   });

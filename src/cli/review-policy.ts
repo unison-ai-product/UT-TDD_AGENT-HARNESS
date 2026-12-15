@@ -22,6 +22,11 @@ import type { PolicyGuardConfig } from "../github/policy-guard.ts";
 import { isPolicyTargetPath } from "../github/policy-guard.ts";
 import { DEFAULT_POLICY_GUARD_CONFIG, POLICY_STATUS_CONTEXT } from "../github/policy-guard-cli.ts";
 import {
+  buildLedgerRowSection,
+  DECISION_LEDGER_PATH,
+  sha256Hex,
+} from "../github/policy-guard-provenance.ts";
+import {
   buildPolicyReviewSection,
   type ChangedPolicyText,
   extractPolicyJudgement,
@@ -54,6 +59,31 @@ function readBlob(git: GitCommandPort, commit: string, path: string): string | n
   return new TextDecoder("utf-8", { fatal: true }).decode(
     git.run(["cat-file", "blob", `${commit}:${path}`]),
   );
+}
+
+/** ポリシー文書を変更する PR だけ、段 A が採用する台帳の行を request に足す (L6 §12)。 */
+function ledgerRowSections(
+  git: GitCommandPort,
+  commits: { mergeBase: string; head: string },
+  change: { pr: number; paths: readonly string[] },
+  config: PolicyGuardConfig,
+): string[] {
+  const { pr, paths } = change;
+  if (!paths.includes(config.policyPath)) return [];
+  const policy = readBlob(git, commits.head, config.policyPath);
+  return [
+    buildLedgerRowSection(
+      {
+        ledgerText: readBlob(git, commits.mergeBase, DECISION_LEDGER_PATH),
+        policyHeadDigest: policy === null ? null : sha256Hex(policy),
+      },
+      {
+        prNumber: pr,
+        policyPath: config.policyPath,
+        paths: [...new Set(paths)].filter((p) => isPolicyTargetPath(p, config)),
+      },
+    ),
+  ];
 }
 
 /** 対象の PR だけ、request に足す節と判定の文脈を作る。対象外は何も足さない。 */
@@ -90,7 +120,15 @@ export function prepareReviewPolicy(input: {
       context: {
         config,
         policyIds: parsePolicyIds(policyText, config),
-        section: buildPolicyReviewSection(config, policyText, changedTexts),
+        section: [
+          buildPolicyReviewSection(config, policyText, changedTexts),
+          ...ledgerRowSections(
+            input.git,
+            { mergeBase, head: headCommit },
+            { pr: input.pr, paths: all },
+            config,
+          ),
+        ].join("\n\n"),
         pr: input.pr,
         headSha: input.head,
       },
