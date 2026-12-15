@@ -23,7 +23,7 @@ issue: 2470
 
 | ID | 対象 | oracle |
 |---|---|---|
-| CANDIDATE-U-APRV-001 | `checkApprovalProvenance` | `source.kind` が `issue_comment`、`status: active`、`verified: true`、`queue_approvals` に `queueId` を持つ行を `decisionId` が指す → 受理 |
+| CANDIDATE-U-APRV-001 | `checkApprovalProvenance` | `source.kind` が `issue_comment`、`status: active`、`verified: true`、`queue_approvals` に `queueId` と現在の内容 digest (`queueContentDigest`) の要素を持つ行を `decisionId` が指す → 受理 |
 | CANDIDATE-U-APRV-002 | 同 | `source.kind` が `memory`、`session_summary`、`agent_interpretation` の各行 (3 件を順序を入れ替えて検査) → いずれも `source_kind_not_po_utterance` で拒否 (AC-001 の negative) |
 | CANDIDATE-U-APRV-003 | 同 | `source.kind` が未知の値、または `source` が無い → 拒否 (allowlist。分類できないものは拒否) |
 | CANDIDATE-U-APRV-004 | 同 | `verified: false`、または `status: superseded` の行 → `decision_not_active_verified` |
@@ -32,3 +32,4 @@ issue: 2470
 | CANDIDATE-U-APRV-007 | `issue mark-created` の配線 | 作業ツリーにだけ有る、または自分の branch にだけ commit され origin/main に無い、受理形の行を指す → exit 1、DB 不変 (merge 済みでない行は数えない) |
 | CANDIDATE-U-APRV-008 | `checkApprovalProvenance` | 台帳が読めない・parse できない・配列でない → `ledger_unreadable` で拒否 (fail-close)。同じ `decisionId` の行が 2 件ある場合も拒否する |
 | CANDIDATE-U-APRV-009 | `checkApprovalProvenance` | 他の検査を全て満たす行が `queue_approvals` を持たない、または別の `queue_id` だけを持つ → `queue_not_bound` で拒否 (流用の拒否)。`queue_approvals` に複数要素があり、一致する要素が先頭でなくても受理する (最初の 1 件で止まる実装を落とす) |
+| CANDIDATE-U-APRV-010 | `checkApprovalProvenance` と `issue mark-created` の配線 | 他の検査を全て満たす行があるが、承認後に `issue_queue` の `body` (別ケースで `title`・`plan_id`・`target`) を差し替えて内容 digest が変わった → `queue_content_changed` で拒否 (exit 1、DB 不変)。CRLF と LF だけの違いは同じ digest で受理する。`queue_approvals` に `queue_id` は一致するが digest が古い要素と、一致する要素が複数あり正しい要素が 2 番目以降のケースを入れる |
