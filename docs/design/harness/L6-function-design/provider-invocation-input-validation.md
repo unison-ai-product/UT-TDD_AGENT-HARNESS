@@ -163,9 +163,9 @@ gitの起動に対してはfail-closeとする: 拒否時は `listRemoteTags` �
 
 ### 8.2 timeoutの値と置き場
 
-- 新しいsource module `src/github/gh-command.ts` に、定数 `GH_COMMAND_TIMEOUT_MS = 30_000` と純関数 `ghCommandEnv` (§8.3) の2つだけを置く。port・adapter・設定file・環境変数でのtimeout上書きは作らない。値を利用者が変える手段を足さない。
-- 値は30秒とし、これを**暫定の運用上限**と位置づける。S5 で退役する`NodeGhCommandPort`が持っていた値 (`30_000`) に揃えたものであり、正常な検証や更新に十分な時間であるとは主張しない。読み取りと変更系で値を分けない (分ける根拠となる実測が無い)。`gh attestation verify`のcold (初回のtrust root取得あり) / warmの所要時間の実測は、Green側の確認事項として残す。
-- `timeout`の意味は「経過後に子プロセスへ終了要求 (signal) を送る」である。Nodeの同期API (`spawnSync` / `execFileSync`) は終了要求の後も子の終了を待って戻るため、「30秒以内に必ず戻る」という上限は保証しない。
+- 新しいsource module `src/github/gh-command.ts` に、定数 `GH_COMMAND_TIMEOUT_MS = 90_000` と純関数 `ghCommandEnv` (§8.3) の2つだけを置く。port・adapter・設定file・環境変数でのtimeout上書きは作らない。値を利用者が変える手段を足さない。
+- 値は90秒とし、これを**暫定の運用上限**と位置づける。初版は S5 で退役する`NodeGhCommandPort`の値 (`30_000`) に揃えたが、遅い開発機 (Windows) の実測では`gh`の process 起動だけで3〜16秒かかり、`pr merge`の読み取り (`gh pr view`、hold 判定の Issue 読み取り、author・admitter の取得) が`spawnSync gh ETIMEDOUT`で連続して DENY になった (hold 読み取りは参照 Issue ごとに`gh`を1回呼ぶため、Issue が4件の PR は5回の起動が要る)。起動の遅延が1回ごとに30秒へ迫ることを根拠に、1回あたりの上限を3倍の90秒へ改める。正常な検証や更新に十分な時間であるとは主張しない。読み取りと変更系で値を分けない (分けると起動点ごとの免除行と fence の条件が増える。変更系の timeout は「結果不明」であり、マージ結果照合が従来どおり扱う)。自動 retry は足さない (§8.4)。`gh attestation verify`のcold (初回のtrust root取得あり) / warmの所要時間の実測は、Green側の確認事項として残す。
+- `timeout`の意味は「経過後に子プロセスへ終了要求 (signal) を送る」である。Nodeの同期API (`spawnSync` / `execFileSync`) は終了要求の後も子の終了を待って戻るため、「90秒以内に必ず戻る」という上限は保証しない。
 - 既に別の値を持つ起動点は、その値を変えない: `post-merge-backstop`は`POST_MERGE_COMMAND_TIMEOUT_MS` (10_000) のまま (30秒へ延ばす根拠が無い)、`update-check`は`LS_REMOTE_TIMEOUT_MS` (5000) のままとする。
 - `NodeGhCommandPort`は S5 で退役するので、その`30_000` literalの置き換えは行わない。
 - §8.1の対象表の各起動点は、production用の実行子のspawn optionsに`timeout`を渡す。injectionできる実行子 (`runCommand` / `runGh` / `exec` / `execFileSync`の注入) の型は変えない。`createGhPrMergePorts`と`post-merge-backstop`のようにoptionsを呼出し側で組み立てて注入実行子へ渡す起動点は、そのoptionsに`timeout`を含める。
