@@ -1,7 +1,7 @@
 ---
 layer: L6
 artifact_type: design_doc
-status: confirmed
+status: draft
 sub_doc: function-spec
 artifact_role: topic_vmodel_pair_freeze
 pair_artifact: docs/test-design/harness/L7-unit-test-design.md
@@ -168,3 +168,13 @@ surface まで (doctor が「層群 X freeze 完了 → 検証サイクル発火
 **規則 6 (走査の向き)**: 規則 4 は左から、規則 5 は右からの走査である。規則 5 の対象は、左のどの文書にも指されていない右の文書を含む、`docs/test-design/` 配下の全 `.md` とする (現状 `docs/test-design/` 配下の `.md` は `docs/test-design/harness/**` だけで、`loadPairDocs` が既に読む)。`pair_artifact` を持たない右の文書 (現状 43 本の L7 の topic 文書など) は規則 5 の対象外であり、孤児にしない。右の文書に `pair_artifact` を必須にするかは、本節では決めない。
 
 **実測 (2026-11-04、origin/main `19bd86908`)**: 対象の左の文書 (L1〜L6 の設計 .md、README と roadmap を除く) は 85 本、右の文書は 82 本 (うち `pair_artifact` を持つもの 39 本)。規則 4 で被覆されない左の文書は、basename の fallback を認めると **4 本** (`L1-requirements/vmodel-upgrade-requirements.md`、`L3-functional/screen-functional.md`、`L3-functional/upstream-schedule-reconciliation.md`、`L4-basic-design/ui-standard.md`)、path の一致だけにすると 28 本 (上の 4 本と、L2 の 5 本と L6 の 19 本が basename でしか名指しされていない)。規則 5 で実在しない右の `pair_artifact` は **2 本** (`L7-issue-binding-projection-state-test-design.md` → `docs/plans/PLAN-L7-690-...`、`L7-plan-revision-digest-query-test-design.md` → `docs/plans/PLAN-L7-722-...`。どちらも #1078 A6 の付け替え対象)。アーカイブ表記の 7 本は tag と blob が解決する。
+
+## §9 共通 work item と設計 freeze の境界 (UTV4-FR-004 / UTV4-AC-038、Refs #1078)
+
+この節は L6 の pair-freeze が扱う設計文書の採否と、FR-004 の work item が扱う作業の許可を分ける。チケットの正本は GitHub Issue / Sub-issue / PR であり、必須の記載は「やること」「根拠コマンドを含むゴールの検証」「親の参照」の 3 つである。ローカル ticket store、tracked copy、projection、lease / scope / base・HEAD / budget / digest の ticket field は作らない (V4D-055/056、#1800)。
+
+- **設計本文と設計判断の正本**は対応する設計文書である。Issue は作業の許可を記録するが、Issue 本文を設計本文・設計判断の正本として扱わない。作業記述、検証方法、親への参照は Issue に記載できる。語句だけを走査して Issue intake を拒否する規則は設けない。AC-038 (a) の deny は、Issue の文章を設計契約として採用しないことを意味し、L5/L6 改訂の work item 自体を拒否する意味ではない。
+- **L5 詳細設計 / L6 仕様の改訂と Reverse は有効な作業単位**として Issue に記載できる。作業 item は変更対象と完了検証を示す。lease や書込み scope を発行したり、ticket が書込み権限を与えたりする契約を追加しない (AC-038 (b)、V4D-056)。
+- **ticket の完了は設計文書の accept ではない**。Issue の close / PR の merge だけでは設計文書の `status` を変えず、L4 本文を `confirmed` にしない。設計の accept は当該文書と pair の freeze review に属し、§7 の文書状態・pair 条件で判定する (AC-038 (c))。
+
+対応する受入 oracle 候補は `docs/test-design/harness/L7-unit-test-design.md` の `CANDIDATE-U-WORKITEM-001`〜`003` に置く。ここでは ticket の文章を機械で lint する関数を新設しない。検証対象は記録の正本と freeze 判断の境界である。

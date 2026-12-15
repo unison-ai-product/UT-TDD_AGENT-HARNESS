@@ -2,7 +2,7 @@
 layer: L6
 executed_at_layer: L7
 artifact_type: test_design
-status: confirmed
+status: draft
 pair_artifact: docs/design/harness/L6-function-design/
 parent_doc: docs/design/harness/L6-function-design/function-spec.md
 related_l0: docs/governance/ut-tdd-agent-harness-concept_v3.1.md
@@ -2895,3 +2895,15 @@ oracle の詳細 (入力・期待・殺す mutation) と既存 oracle の改訂�
 
 上表の ID は backtick 無し表記である。候補台帳への再掲ではなく専用文書への参照であり、U-VMSRC-009 の一意性検査の対象外とする。
 正規 `U-AGBOUND-*` へ全36件を昇格した。`design-protection-diff-gate.md` §10.3 の三段階 (登録 + Red、src/ を含まない昇格、実装 PR) に従い、Red PR #1066 の後に正式宣言とテスト引用を同期した。実装と `it.fails` の解除は後続の別 PR で行う。
+
+## UTV4-AC-038 共通 work item と設計 freeze の境界 (UTV4-FR-004 / #1078)
+
+L6 の正本は `docs/design/harness/L6-function-design/vmodel-pair-freeze.md` §9。次の候補は AC-038 の三ケースをそれぞれ一軸で確かめる。候補 ID は実装済み test ID ではなく、実装前の契約 oracle である。
+
+| Candidate | 刺激 / 変異 | 反証可能な oracle |
+|---|---|---|
+| `CANDIDATE-U-WORKITEM-001` | Issue の必須 3 欄とは別に `design_body` / `design_decision` の構造化 field を ticket record に保存する。対照として同じ規範文を設計文書に保存し、Issue はその改訂作業・検証コマンド・親参照だけを記録する。 | 余分な契約保存先は FR-004 の ticket schema で拒否し、設計本文・判断の正本は設計文書に残る。Issue の通常の文章を語句 scan で deny しない。Issue の文章だけを変えても設計契約、L4 の `status`、freeze 判定は変わらない。これは AC-038 (a) の設計内容を ticket の正本として採用しない deny であり、文章に特定語があるだけで有効な作業 Issue を拒否する検査ではない。 |
+| `CANDIDATE-U-WORKITEM-002` | 必須 3 欄がそろう work item の「やること」に L5 詳細設計の改訂、L6 仕様の改訂、または Reverse を指定する。lease / scope / base・HEAD / budget / digest field は与えない。 | いずれも有効な作業 ticket として受け付ける。取消済み lease 前提の復活や ticket による書込み権限付与は起きない (AC-038 (b)、UTV4-FR-004 / V4D-056)。 |
+| `CANDIDATE-U-WORKITEM-003` | L4 design doc と pair を `draft` のままにし、対応 ticket を close または対応 PR を merge する。別軸の対照では設計 pair の freeze review を完了する。 | ticket close / merge だけでは doc の本文・`status` は変わらず L4 は未 accept。pair freeze review の場合だけ設計文書の accept に進める (AC-038 (c))。 |
+
+この候補群は ticket prose の静的な keyword 検査を追加しない。AC-038 (a) の deny は Issue を設計の正本として扱う経路に対するもの、(b) は作業 ticket の受理、(c) は ticket lifecycle と設計 freeze の分離に対するものである。
