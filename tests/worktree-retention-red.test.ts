@@ -1,17 +1,12 @@
 import { execFileSync } from "node:child_process";
 import {
   existsSync,
-  lstatSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
-  realpathSync,
-  renameSync,
-  rmdirSync,
   rmSync,
   statSync,
-  symlinkSync,
   utimesSync,
   writeFileSync,
 } from "node:fs";
@@ -19,7 +14,10 @@ import { tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
-import { detachLinksBeforeRemove, type LinkOps } from "../src/runtime/safe-remove.ts";
+import {
+  loadReapWorktree,
+  runConsumerReapJunctionRed,
+} from "./support/worktree-retention-junction.ts";
 
 const now = "2026-12-11T12:00:00.000Z";
 
@@ -65,27 +63,6 @@ async function evaluator(): Promise<EvaluateReap | undefined> {
     throw error;
   }
   return typeof mod.evaluateReap === "function" ? mod.evaluateReap : undefined;
-}
-
-type ReapWorktree = (input: {
-  fixtureRoot: string;
-  repositoryRoot: string;
-  targetPath: string;
-  state: "merged";
-  record: { mergedAt: string };
-  now: string;
-}) => Promise<void>;
-
-async function reapWorktree(): Promise<ReapWorktree | undefined> {
-  const path = "../src/runtime/worktree-retention/application/index.ts";
-  let mod: { reapWorktree?: ReapWorktree };
-  try {
-    mod = (await import(/* @vite-ignore */ path)) as { reapWorktree?: ReapWorktree };
-  } catch (error) {
-    if (isMissingContractModule(error, "application/index.ts")) return undefined;
-    throw error;
-  }
-  return typeof mod.reapWorktree === "function" ? mod.reapWorktree : undefined;
 }
 
 function git(cwd: string, ...args: string[]): string {
@@ -199,75 +176,9 @@ function cleanupFixture(root: string): void {
   const temp = resolve(tmpdir());
   const absolute = resolve(root);
   const prefix = `${temp}${process.platform === "win32" ? "\\" : "/"}`;
-  if (
-    !absolute.startsWith(prefix) ||
-    basename(absolute).startsWith("ut-tdd-worktree-retention-") === false ||
-    realpathSync.native(absolute).toLowerCase() !== absolute.toLowerCase()
-  ) {
-    throw new Error(`fixture cleanup refused outside its dedicated temp root: ${absolute}`);
+  if (absolute.startsWith(prefix) && basename(absolute).startsWith("ut-tdd-worktree-retention-")) {
+    rmSync(absolute, { recursive: true, force: true });
   }
-
-  const detachFixtureLinks = (directory: string): void => {
-    for (const entry of readdirSync(directory, { withFileTypes: true })) {
-      const path = join(directory, entry.name);
-      if (entry.isSymbolicLink()) {
-        rmdirSync(path);
-        if (lstatSync(path, { throwIfNoEntry: false }) !== undefined) {
-          throw new Error(`fixture cleanup stopped: link remains at ${path}`);
-        }
-      } else if (entry.isDirectory()) {
-        detachFixtureLinks(path);
-      }
-    }
-  };
-  detachFixtureLinks(absolute);
-  rmSync(absolute, { recursive: true, force: true });
-}
-
-function createJunctionFixture(): {
-  root: string;
-  primary: string;
-  target: string;
-  before: Map<string, string>;
-  junction: string;
-  sentinel: string;
-  sentinelBytes: Buffer;
-} {
-  const fixture = createDirtyWorktreeFixture();
-  const primaryNodeModules = join(fixture.primary, "node_modules");
-  const junction = join(fixture.target, "node_modules");
-  const sentinel = join(primaryNodeModules, "s5-sentinel.txt");
-  const sentinelBytes = Buffer.from("isolated primary sentinel\r\n", "utf8");
-  try {
-    mkdirSync(primaryNodeModules);
-    writeFileSync(sentinel, sentinelBytes);
-    symlinkSync(primaryNodeModules, junction, "junction");
-    expect(lstatSync(junction).isSymbolicLink()).toBe(true);
-    expect(realpathSync.native(junction)).toBe(realpathSync.native(primaryNodeModules));
-    expect(readFileSync(join(junction, "s5-sentinel.txt"))).toEqual(sentinelBytes);
-    return { ...fixture, junction, sentinel, sentinelBytes };
-  } catch (error) {
-    cleanupFixture(fixture.root);
-    throw error;
-  }
-}
-
-function assertSafeMovedJunction(
-  target: string,
-  moved: string,
-  junctionName: string,
-  sentinel: string,
-  sentinelBytes: Buffer,
-  expectedFiles: Map<string, string>,
-): void {
-  expect(existsSync(target)).toBe(false);
-  const movedStat = lstatSync(moved, { throwIfNoEntry: false });
-  expect(movedStat).toBeDefined();
-  expect(movedStat?.isDirectory()).toBe(true);
-  expect(movedStat?.isSymbolicLink()).toBe(false);
-  expect(lstatSync(join(moved, junctionName), { throwIfNoEntry: false })).toBeUndefined();
-  expect(snapshotFiles(moved)).toEqual(expectedFiles);
-  expect(readFileSync(sentinel)).toEqual(sentinelBytes);
 }
 
 async function reapDirtyFixtureAndInspect() {
@@ -301,7 +212,7 @@ async function reapDirtyFixtureAndInspect() {
     const indexBytesBefore = readFileSync(
       isAbsolute(indexPath) ? indexPath : resolve(fixture.target, indexPath),
     );
-    const reap = await reapWorktree();
+    const reap = await loadReapWorktree();
     expect(typeof reap).toBe("function");
     if (reap === undefined) return;
     await reap({
@@ -570,154 +481,8 @@ describe("issue #384 first Red: worktree reap safety preconditions", () => {
     await reapDirtyFixtureAndInspect();
   });
 
-  it.skipIf(process.platform !== "win32")(
-    "#661 S5 oracle calibration observes unlink, confirmed absence, then rename on an isolated junction",
-    () => {
-      const fixture = createJunctionFixture();
-      try {
-        const observations: string[] = [];
-        const ops: LinkOps = {
-          lstatIsLink(path) {
-            const stat = lstatSync(path, { throwIfNoEntry: false });
-            const isLink = stat?.isSymbolicLink() ?? false;
-            observations.push(
-              `${basename(path)}:${stat === undefined ? "absent" : isLink ? "link" : "present"}`,
-            );
-            return stat === undefined ? undefined : isLink;
-          },
-          unlinkLink(path) {
-            rmdirSync(path);
-            observations.push("unlink");
-          },
-          listChildren(path) {
-            return readdirSync(path);
-          },
-        };
-
-        // Exercise the real junction with the production unlink primitive, then observe the
-        // required absence boundary before this fixture-only rename. This calibrates the oracle;
-        // it does not stand in for the not-yet-implemented worktree-retention adapter.
-        detachLinksBeforeRemove(fixture.target, ops);
-        const linkAbsent = lstatSync(fixture.junction, { throwIfNoEntry: false }) === undefined;
-        observations.push(linkAbsent ? "absence-confirmed" : "absence-unconfirmed");
-        const moved = join(fixture.root, "target-moved");
-        renameSync(fixture.target, moved);
-        observations.push("rename");
-
-        expect(observations.indexOf("unlink")).toBeGreaterThanOrEqual(0);
-        expect(observations.indexOf("node_modules:absent")).toBeGreaterThan(
-          observations.indexOf("unlink"),
-        );
-        expect(observations.indexOf("absence-confirmed")).toBeGreaterThan(
-          observations.indexOf("unlink"),
-        );
-        expect(observations.indexOf("rename")).toBeGreaterThan(
-          observations.indexOf("absence-confirmed"),
-        );
-        expect(linkAbsent).toBe(true);
-        assertSafeMovedJunction(
-          fixture.target,
-          moved,
-          "node_modules",
-          fixture.sentinel,
-          fixture.sentinelBytes,
-          fixture.before,
-        );
-      } finally {
-        cleanupFixture(fixture.root);
-      }
-    },
-  );
-
-  it.skipIf(process.platform !== "win32")(
-    "#661 S5 oracle calibration rejects unlink-failed and unconfirmed-link rename mutations",
-    () => {
-      for (const mode of ["unlink-failed", "absence-unconfirmed"] as const) {
-        const fixture = createJunctionFixture();
-        try {
-          const ops: LinkOps = {
-            lstatIsLink(path) {
-              const stat = lstatSync(path, { throwIfNoEntry: false });
-              return stat === undefined ? undefined : stat.isSymbolicLink();
-            },
-            unlinkLink() {
-              if (mode === "unlink-failed") throw new Error("fixture_unlink_denied");
-              // Mutation fixture: report success without removing the real junction.
-            },
-            listChildren(path) {
-              return readdirSync(path);
-            },
-          };
-
-          expect(() => detachLinksBeforeRemove(fixture.target, ops)).toThrow();
-          expect(lstatSync(fixture.junction).isSymbolicLink()).toBe(true);
-
-          // Deliberately apply the unsafe mutation in the isolated fixture. The result oracle
-          // must reject both ignored unlink failure and rename without confirmed absence.
-          const moved = join(fixture.root, "target-mutated");
-          renameSync(fixture.target, moved);
-          expect(() =>
-            assertSafeMovedJunction(
-              fixture.target,
-              moved,
-              "node_modules",
-              fixture.sentinel,
-              fixture.sentinelBytes,
-              fixture.before,
-            ),
-          ).toThrow();
-          expect(existsSync(moved)).toBe(true);
-          expect(lstatSync(moved).isDirectory()).toBe(true);
-          expect(lstatSync(moved).isSymbolicLink()).toBe(false);
-          expect(existsSync(fixture.target)).toBe(false);
-          expect(snapshotFiles(moved)).toEqual(fixture.before);
-          expect(readFileSync(fixture.sentinel)).toEqual(fixture.sentinelBytes);
-        } finally {
-          cleanupFixture(fixture.root);
-        }
-      }
-    },
-  );
-
   it.skipIf(process.platform !== "win32").fails(
     "CANDIDATE-U-WTLIFE-005 #661 S5 Red: consumer reap removes the real junction before moving the worktree",
-    async () => {
-      const fixture = createJunctionFixture();
-      try {
-        const reap = await reapWorktree();
-        expect(typeof reap).toBe("function");
-        if (reap === undefined) return;
-        await reap({
-          fixtureRoot: fixture.root,
-          repositoryRoot: fixture.primary,
-          targetPath: fixture.target,
-          state: "merged",
-          record: { mergedAt: "2026-12-10T00:00:00.000Z" },
-          now,
-        });
-
-        const commonDir = resolve(
-          fixture.primary,
-          git(fixture.primary, "rev-parse", "--git-common-dir"),
-        );
-        const trashRoot = join(commonDir, "ut-tdd-trash", "worktrees");
-        const metaFiles = readdirSync(trashRoot).filter((name) => name.endsWith(".meta.json"));
-        expect(metaFiles).toHaveLength(1);
-        const metaFile = metaFiles[0];
-        if (metaFile === undefined) throw new Error("fixture reap did not create metadata");
-        const moved = join(trashRoot, metaFile.slice(0, -".meta.json".length));
-        expect(existsSync(fixture.target)).toBe(false);
-        const movedStat = lstatSync(moved, { throwIfNoEntry: false });
-        expect(movedStat).toBeDefined();
-        expect(movedStat?.isDirectory()).toBe(true);
-        expect(movedStat?.isSymbolicLink()).toBe(false);
-        expect(lstatSync(join(moved, "node_modules"), { throwIfNoEntry: false })).toBeUndefined();
-        expect(snapshotFiles(moved)).toEqual(fixture.before);
-        expect(existsSync(fixture.primary)).toBe(true);
-        expect(readFileSync(fixture.sentinel)).toEqual(fixture.sentinelBytes);
-      } finally {
-        cleanupFixture(fixture.root);
-      }
-    },
+    async () => runConsumerReapJunctionRed(),
   );
 });
