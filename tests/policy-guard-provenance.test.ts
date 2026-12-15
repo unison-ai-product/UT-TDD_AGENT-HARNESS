@@ -62,7 +62,15 @@ describe("台帳の行による出どころの検査 (L6 §12)", () => {
   it("CANDIDATE-U-HPG-003: unverified・superseded の行は拒否 (行の順序に依らない)", () => {
     for (const bad of [{ verified: false }, { status: "superseded" }, { verified: "true" }]) {
       expect(run([row(bad)]).state).toBe("failure");
-      expect(run([row(bad), row({ decision_id: "V4D-901", pr: 1 })]).state).toBe("failure");
+      const unrelated = row({
+        decision_id: "V4D-901",
+        policy_changes: [{ ...change(POLICY), pr: PR + 1 }],
+      });
+      expect(run([row(bad), unrelated]).state).toBe("failure");
+      expect(run([unrelated, row(bad)]).state).toBe("failure");
+      // 受理される行が 1 つでもあれば、不正な行の前後どちらにあっても通る
+      expect(run([row(bad), row({ decision_id: "V4D-902" })]).state).toBe("pending");
+      expect(run([row({ decision_id: "V4D-902" }), row(bad)]).state).toBe("pending");
     }
   });
 
