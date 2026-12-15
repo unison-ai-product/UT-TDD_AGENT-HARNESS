@@ -1,7 +1,7 @@
 ---
 layer: L6
 artifact_type: design_doc
-status: confirmed
+status: draft
 owner: PM
 sub_doc: function-spec
 artifact_role: topic_harness_policy_guard
@@ -54,7 +54,7 @@ PR の変更 path (`git diff --name-only`、base は merge-base) が次のどれ
 - `docs/design/**` (L0〜L6 の設計文書)
 - `PolicyGuardConfig.policyPath` (利用側のポリシー文書)
 
-`docs/test-design/**` と `src/**` だけの PR は対象外である。対象外の PR には、段 A が `harness-policy` を `success` (説明「対象外」) で投稿し、merge gate は判定を要求しない。
+`docs/test-design/**` と `src/**` だけの PR は対象外である。対象外の PR には、段 A が `harness-policy` を `success` (説明「対象外」) で投稿し、merge gate は判定を要求しない。対象内でも、範囲適正化や重複統合だけで検出力・独立性・証跡が保たれる変更は preference とし、blocking violation にしない。特に #2638 のような scope 縮小は、既存の非著者 review が同じ具体的違反を blocking finding として検出し、負例 oracle がある場合に medium/preference とする。
 対象 path の定義は定数 1 か所に置き、段 A・request の生成・merge gate が同じ定数を読む。
 
 ## 5. 段 A: PR 入口の決定的検査
@@ -101,13 +101,15 @@ status は commit (head) ごとに付く。新しい head には前の head の 
 
 | 判定 | `harness-policy` status (その exact head) | PR |
 |---|---|---|
-| `VIOLATION` | `failure` (説明に HP id) | コメントで HP id と `POLICY-TEXT` の引用を示して close する |
+| `VIOLATION` | `failure` (説明に HP id) | `VERDICT: FLAG` として merge を保留し、PR は開いたままにする。コメントで HP id と `POLICY-TEXT` の引用を示す |
 | `PASS` | `success` | 通常の merge の流れ |
 | 抽出の失敗 | `error` | close しない。review をやり直す |
 
 **status は投影である。** 判定の正本は、exact head に束縛された custody 記録だけである。status は、その記録を GitHub の check として見せるための写しで、単独では何の根拠にもならない。
 
 **判定が意味を持つ範囲**: 上の処理は、request に変更の本文と指示が入っていて、reviewer が実際に判定したときだけ意味を持つ。unit の oracle が証明するのは配線 (request の中身、抽出、状態の遷移、gate の拒否) だけである。意味の判定そのものは、固定した回帰コーパスを実際の reviewer に通す live 受入 oracle (`CANDIDATE-ST-HPG-001`) だけが証明する。
+
+**重大度と回復**: `POLICY:` の機械文法は既存の `POLICY: PASS` / `POLICY: VIOLATION HP-...` を維持し、重大度は既存 finding の `correctness` / `preference` と P1 / P2、`VERDICT: FLAG` / `PASS-WEAK` に載せる。critical/high の correctness finding は FLAG で保留し PR を開いたままにする。medium の preference は PASS-WEAK と follow-up issue、low は記録のみとする。critical/high は検査無効化・fail-close解除・認可迂回・人手ゲート追加・証跡偽装 (critical)、または検出力/独立性/証跡を代替なしに下げる場合 (high)。同一 head の後発 PASS だけでは FLAG を解除しない。訂正後、元の判断を明示的に反証する独立再審が同一 head で行われた場合に限り解除できる。証跡欠落、未解決の違反、コード指摘を本文指摘として扱う場合は解除しない。優先度を弱い設計選好だけで correctness violation にしない。
 
 ## 7. merge の gate
 
@@ -117,7 +119,7 @@ status は commit (head) ごとに付く。新しい head には前の head の 
 
 1. merge する head の sha に、`harness-policy` の status があり `success` である。status の欠落、別の head の status、`pending` / `error` / `failure` は拒否する。
 2. その head に束縛された custody 記録に、`POLICY: PASS` がある。**1 と 2 は両方を要求する。** custody 記録に対応しない `success` の status (forge された success、別の head の success) は `policy_status_unbacked` で拒否する。
-3. その head の verdict に `POLICY: VIOLATION` が 1 つでもあれば、status が `success` でも拒否する。
+3. その head に未解消の correctness violation があれば拒否する。後発 PASS だけでは解消しない。訂正後の独立再審が同一 head の先行判断を明示的に反証した場合だけ、その既存 finding を解消できる。再審 receipt は既存 custody の supersession と reviewer 独立性で照合し、別台帳は作らない。preference finding は merge を止めず follow-up に記録する。
 4. 対象外の PR は、1〜3 を要求しない。
 
 `ut-tdd pr merge` 以外の経路 (`gh pr merge` の直叩き) は、既存の規則どおり使わない。required check の `harness-policy` が、その経路でも欠落を止める。
@@ -158,8 +160,12 @@ status は commit (head) ごとに付く。新しい head には前の head の 
 
 1. 本書と対の L7 を review して凍結する。
 2. 出どころの検査 (UTV4-FR-001) の実装を merge する (§9 の依存)。
-3. 実装 PR: 段 A の step、`checkPolicyStageA`、`buildPolicyReviewSection`、`extractPolicyJudgement`、`evaluatePolicyGate`、判定後の status 投稿と close。
+3. 実装 PR: 段 A の step、`checkPolicyStageA`、`buildPolicyReviewSection`、`extractPolicyJudgement`、`evaluatePolicyGate`、判定後の status 投稿と FLAG 保留。
 4. `harness-policy` を required check にする PR (`github-repository-policy.yaml` に 1 行)。実装の merge より後に出す。
+
+## 12. 依存と未配線事項
+
+HP-008 / UTV4-FR-001 (#2558) の現行ルールは、出どころ検査の実装が main に入るまで改訂を禁止する。本設計変更は PO の明示指示に基づく候補であり、その machine check はまだ利用できない。`src/github/policy-guard-cli.ts` の `poRecord` / `provenance` が null である現状を解消し、FR-001 の保護された経路と L6 §9 の解除条件を満たすことを、後続の実装・適用の前提とする。自己解除・出どころの偽装は認めない。既存の `POLICY:` / `VERDICT:` 行と finding の語彙を再利用する。段階導入ではまず判定を観測可能にし、正常完了と違反時の拒否の双方を既存検証で確認した後に強制する。段階化は既存の運用規律8および `strict=false` をこの PR で上書きせず、候補 AC 実装時に更新往復への運用影響を解決する。HP-009 は #2618 が全体最適として扱うため、本設計では新定義しない。
 
 ## 11. 範囲外
 
