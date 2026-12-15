@@ -1,7 +1,7 @@
 ---
 layer: L4
 sub_doc: architecture
-status: confirmed
+status: draft
 pair_artifact: docs/test-design/harness/L9-repository-placement-test-design.md
 related_l0: docs/governance/ut-tdd-agent-harness-concept_v3.1.md
 next_pair_freeze: L9
@@ -107,6 +107,7 @@ UT-TDD-agent-harness/
 │
 ├── .claude/  .codex/                ▲ 生成物: 内部デプロイが product/parts/adapters から作る。手で編集しない
 ├── CLAUDE.md  AGENTS.md             ▲ 生成物 + 入口: adapter 部分は生成し、この repo 固有のルールは dev/docs/governance を指すだけ
+├── SECURITY.md                      ● この repo 固有の脆弱性報告方針。手で管理し、Pack には含めない
 ├── .github/                         ● ツールが root を強制する dev の物 (この repo の CI)
 ├── .ut-tdd/                         ● CLI が探す root の目印 + インストールした harness + 実行状態・索引 (追跡しない)
 ├── package.json  package-lock.json  ● npm が root を要求する。開発用の manifest で、npm workspaces で `product/` を参照する。製品の依存と Node の版の正本は `product/` 側に置き、root で同じ値を書き直さない
@@ -119,7 +120,7 @@ root の規則:
 1. ■ `product/` (配る) と `dev/` (配らない) の 2 つだけを、内容物の置き場とする。
 2. ▲ 生成物は手で編集しない。内部デプロイ (§7) で作り直される。
 3. ● ツールが root を強制する物は、最小限にする。
-4. それ以外は root に置かせない (§5 の guard が止める)。`.vscode/` は個人の設定なので追跡をやめ、ignore する。
+4. それ以外は root に置かせない (§5 の guard が止める)。ただし `SECURITY.md` は、この repo 固有の脆弱性報告方針として手で管理する明示的な例外である。GitHub は `.github/SECURITY.md` も受理するため、root 配置が GitHub に必須という意味ではない。この repo では `repository-structure.md` に記録された現行の root 配置を維持し、Pack には含めない。`.vscode/` は個人の設定なので追跡をやめ、ignore する。
 5. review receipt の正本は origin の `refs/ut-tdd/receipts/` (commit 内の記録別 JSON、Issue #530・V4D-102) で、`dev/records/` には置かない。
 
 ### §3.2 規律を守らせる場所

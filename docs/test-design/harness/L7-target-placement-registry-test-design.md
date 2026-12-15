@@ -4,7 +4,7 @@ layer: L7
 executed_at_layer: L7
 artifact_type: test_design
 pair_artifact: docs/design/harness/L6-function-design/target-placement-registry.md
-status: confirmed
+status: draft
 updated: 2026-12-09
 issue: 2412
 ---
@@ -44,7 +44,7 @@ issue: 2412
 | CANDIDATE-U-TPREG-006 (0 件の `layer-files`) | `fromLayer 11` の行で、`sourceDir` に `L11-` の file が無い | 失敗しない。move は 0 件。報告の「0 件の行」にその行の ID が 1 件ある |
 | CANDIDATE-U-TPREG-007 (移動元の不在) | (i) subtree の `source` `old/gone/` が `trackedTrees` に無い。(ii) file の `source` `old/gone.md` が `trackedFiles` に無い。(iii) `old/dir` が tree としてあるのに file の `source` として書かれている | いずれも `ok: false`、`code = source_missing`、`detail` に行の ID。move を 1 件も返さない (他の行の move も返さない) |
 | CANDIDATE-U-TPREG-008 (並びと決定性) | (i) 同じ行の集合を逆の順で与える。(ii) 同じ入力を 2 回。(iii) `trackedFiles` の並びを入れ替える | 結果が deep equal。`moves` は `from` のバイト列の昇順 (`Z` が `a` より前) |
-| CANDIDATE-U-TPREG-009 (網羅) | (i) どの行にも経過措置の行にも当たらない追跡 file `stray/x.md`。(ii) 経過措置の行 `old/` と、対象の行の移動元 `old/a/` の両方に当たる file (整合の検査を通さずに渡す)。(iii) `.github/workflows/x.yml`、`CLAUDE.md`、`AGENTS.md`、`selectedIds` に含めない `tool-root` の行の `keep.json`。(iv) 経過措置の行 `old/b/` の下に 3 件 | (i) `ok: false`、`code = coverage_gap`、`detail` に `stray/x.md`。(ii) `code = coverage_overlap`。(iii) 失敗しない。(iv) 報告の経過措置の行ごとの件数が `old/b/` で 3、`ownerIssue` を含む。報告の内容は表 (`moves`) に入らない |
+| CANDIDATE-U-TPREG-009 (網羅) | (i) どの行にも経過措置の行にも当たらない追跡 file `stray/x.md`。(ii) 経過措置の行 `old/` と、対象の行の移動元 `old/a/` の両方に当たる file (整合の検査を通さずに渡す)。(iii) `.github/workflows/x.yml`、`CLAUDE.md`、`AGENTS.md`、`selectedIds` に含めない別の `tool-root` 行の `keep.json` と、TPR-056 を `selectedIds` に含めた `SECURITY.md`。(iv) (iii) の `SECURITY.md` を残したまま、`TARGET_PLACEMENT_ROWS` と `selectedIds` の双方から TPR-056 を除く。(v) 経過措置の行 `old/b/` の下に 3 件 | (i) `ok: false`、`code = coverage_gap`、`detail` に `stray/x.md`。(ii) `code = coverage_overlap`。(iii) 失敗しない。(iv) `ok: false`、`code = coverage_gap`、`detail` に `SECURITY.md`。(v) 報告の経過措置の行ごとの件数が `old/b/` で 3、`ownerIssue` を含む。報告の内容は表 (`moves`) に入らない |
 
 ## 4. 段階 3 の `classify`
 
@@ -65,7 +65,7 @@ issue: 2412
 | `U-A082-003` | 前処理前の committed tree に、既知の L6 雛形 `docs/templates/design/L6-function-spec-template.md` と `docs/templates/vmodel/L6-function-spec.md` の双方を与える | `l6TemplatePaths` は両 path を昇順で返し、件数 2 の `ac082.l6_template_count` finding を返す |
 | `U-A082-004` | 前処理後の tree に、既知の L6 雛形候補のいずれか一方だけを `product/parts/templates/design/` の下に与える。別ケースで既知名以外だけを与える | 既知候補 1 件はその path として返され、件数 finding は無い。既知候補が 0 件なら空集合と `ac082.l6_template_count` finding (actual 0) を返す |
 | CANDIDATE-U-TPREG-013 (入口の出力) | temp の git repository に `old/a/x.md`、`old/y.md`、`keep.json` を commit し、その commit を `base_commit` として、fixture の行 (`old/a/` → `new/a/`、`old/y.md` → `new/y.md`、`keep.json` は tool-root) から表を作る。2 回作る。別に、`source_missing` になる行で作る | 出力のバイト列が `serializeMoveTable` の結果と一致し、`MoveTableSchema` と RP §4.1 の規則 2〜7 (既存の `validateMoveTable`) に合格する。2 回のバイト列が一致し、git blob の sha256 が一致する。`source_missing` のときは出力の file が作られない。(追加) 表を書く path を `old/a/table.json` (move の `from` の下) にすると、規則 7 で失敗し file が作られない。`old/a/` の行に `keep` `old/a/mig/` と経過措置の行 `old/a/mig/` を与え、表を `old/a/mig/table.json` に書くと成功する。repository の HEAD が `base_commit` と違うときは失敗する |
-| CANDIDATE-U-TPREG-014 (実 repo の行) | (i) 実 repo の `TARGET_PLACEMENT_ROWS` と `TRANSITIONAL_PLACEMENT_ROWS` を、`PRODUCTION_ROW_IDS` で `checkTargetPlacementRows` に渡す。(ii) 同じ定数と、それぞれの行の移動元を含む合成の tree (行の `source`・`sourceDir` の下に file を 1 件ずつ置いた一覧) を、`PRODUCTION_ROW_IDS` で `rowsToMoves` に渡す。(iii) 本番の表の置き場 `docs/governance/candidates/v4-roadmap/migration/issue2234-move-table-production.json` | (i) `ok: true`。(iii) (ii) で作った move のどの `from` と `to` の下にも無く、経過措置の行のどれかに当たる。(ii) 作った move の `to` のそれぞれが、同じ行から作った段階 3 の `classify` で `placed` になる (RP の CANDIDATE-PLACE-016 と同じ性質を単体で確かめる)。実 repo の HEAD の tree に対する網羅 (`coverage_gap`) は、HEAD が切り替えの後に変わるので Vitest では確かめず、L6 §7 の凍結の順序の 4 で生成器が `base_commit` に対して確かめる |
+| CANDIDATE-U-TPREG-014 (実 repo の行) | (i) 実 repo の `TARGET_PLACEMENT_ROWS` に TPR-056 (`SECURITY.md`, `source = target`) があり、`PRODUCTION_ROW_IDS` がその ID を含むことを確かめ、実 repo の `TRANSITIONAL_PLACEMENT_ROWS` とともに `checkTargetPlacementRows` に渡す。(ii) 実 repo の全行と各移動元を含む合成 tree に tracked file `SECURITY.md` を含め、`PRODUCTION_ROW_IDS` で `rowsToMoves` に渡す。(iii) (ii) と同じ tree から `SECURITY.md` を残し、`TARGET_PLACEMENT_ROWS` と `PRODUCTION_ROW_IDS` の双方から TPR-056 を除いて `rowsToMoves` に渡す。(iv) 本番の表の置き場 `docs/governance/candidates/v4-roadmap/migration/issue2234-move-table-production.json` | (i) 行の検査は `ok: true`。(ii) `SECURITY.md` の move は生成されず、他の path の生成結果も従来どおり。TPR-056 は移動を発生させず root に残る。(iii) `ok: false`、`code = coverage_gap`、`detail` に `SECURITY.md`。(iv) move のどの `from` と `to` の下にも無く、経過措置の行のどれかに当たる。(ii) 作った move の `to` のそれぞれが、同じ行から作った段階 3 の `classify` で `placed` になる (RP の CANDIDATE-PLACE-016 と同じ性質を単体で確かめる)。実 repo の HEAD の tree に対する網羅 (`coverage_gap`) は、HEAD が切り替えの後に変わるので Vitest では確かめず、L6 §7 の凍結の順序の 4 で生成器が `base_commit` に対して確かめる |
 
 ## 6. AC-082 (a) の旧語の検査 (移動)
 
