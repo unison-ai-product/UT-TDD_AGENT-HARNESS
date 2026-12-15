@@ -77,7 +77,6 @@ Codex と Claude Code は、契約 plan・ローカル CLI・hook を通じて U
 
 - Codex 実行: `ut-tdd codex --role <role> --task "..."`
 - Claude の prompt 生成: `ut-tdd claude --role <role> --task "..."` (`--execute` 無しは dry run)
-- チームへの委譲: `ut-tdd team run --definition .ut-tdd/teams/<team>.yaml`
 - タスク分類: `ut-tdd task classify --text "..."`
 - skill の推薦: `ut-tdd skill suggest --text "..."`
 - レビュー packet: `ut-tdd review --uncommitted`

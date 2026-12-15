@@ -1624,7 +1624,7 @@ scripts/
 
 ### 複数 AI orchestration
 
-`hybrid` mode または `task-capable` 以上の optional adapter が複数ある場合、`ut-tdd team run` は以下の原則で role を割り当てる。モデルの実名は頻繁に変わるため、要件定義では能力クラスを正本とし、実モデル名は `.ut-tdd/teams/*.yaml` または local override で指定する。
+`hybrid` mode または `task-capable` 以上の optional adapter が複数ある場合、以下の原則で role を割り当てる。team run コマンドと team 定義 (`.ut-tdd/teams/*.yaml`) は退役済みで、現行の入口ではない (退役済み。経緯は `docs/design/harness/L6-function-design/team-run-retirement.md` を参照)。モデルの実名は頻繁に変わるため、要件定義では能力クラスを正本とし、実モデル名は local override で指定する。
 
 | capability_class | 用途 | 推奨割当 | 禁止事項 |
 |------------------|------|----------|----------|
@@ -1673,7 +1673,7 @@ budgets:
 
 #### orchestration 判定
 
-`ut-tdd team run --definition .ut-tdd/teams/<team>.yaml` は実行前に以下を検証する。
+旧 team 定義に対する実行前検証は、team run の退役により実行主体が無い (退役済み。経緯は `docs/design/harness/L6-function-design/team-run-retirement.md` を参照)。以下は役割割当の判定原則として履歴に残す。
 
 1. `members[].role` が §1.8 の role enum に含まれる。
 2. `members[].capability_class` が `frontier-reviewer / worker / fast-checker` のいずれか。
@@ -1754,7 +1754,7 @@ adapter は「存在する」と「harness から連携できる」を分けて�
 | `ut-tdd gate G<N>` | G0.5-G14 ゲート判定 |
 | `ut-tdd claude ...` | Claude Code 用 prompt / hook 状態操作。`claude-only` / `hybrid` で有効 |
 | `ut-tdd codex ...` | Codex CLI 実行。`codex-only` / `hybrid` で有効 |
-| `ut-tdd team run ...` | Claude Code × Codex 連携実行。`hybrid` のみ有効 |
+| (退役) team run | 退役済みで利用できない。委譲は `ut-tdd codex` / `ut-tdd claude` を使う (退役済み。経緯は `docs/design/harness/L6-function-design/team-run-retirement.md` を参照) |
 | `ut-tdd handover ...` | mode をまたぐ引き継ぎ状態の確認・更新 |
 | `ut-tdd adapter list` | optional AI IDE adapter の検出状態を表示 |
 | `ut-tdd adapter probe <name>` | adapter の integration_level と capability を再判定 |
@@ -1888,7 +1888,7 @@ JSON 出力:
 > **Dynamic skill injection の実体化 (PLAN-L7-135、2026-06-23)**:
 > `ut-tdd skill suggest --inject --json` は provider-neutral manifest を返さなければならない。
 > manifest は skill paths/reasons のみを含む。`ut-tdd codex --plan ...`、`ut-tdd claude --plan ...`、
-> `ut-tdd team run --plan ...`、`ut-tdd task route --plan ... --execute` などのコマンドは、
+> `ut-tdd task route --plan ... --execute` などのコマンドは、
 > その manifest を argv ではなく provider stdin に実体化しなければならない。
 > これにより Claude と Codex は `skills/*` 本文全量を読まず、同一の scoped context を受け取る。
 
@@ -1995,9 +1995,9 @@ output:
 - [ ] `npm run test` (CI `harness-check` の test 工程) はネットワーク不要・外部 AI runtime 不要で通る
 - [ ] PR merge gate は GitHub Actions `harness-check` のみを正本とし、ローカル hook 成否だけを merge 条件にしない
 - [x] `harness-check` は全PR base/pathで発火し、`pull_request`の不正な型・base/path filter・不完全/未知activity types・trigger欠落、`push: branches: [main]`の欠落/paths filter、workflow構造異常、権限誤指定、検査対象本文によるprofile偽装を`github-ci-policy`がfail-closeする (PLAN-L6-82 / U-CIPOL-001..012、2026-07-15)
-- [x] **ルール同一性 (MUST、構想書 §2.1.0)**: gate / V-model / checklist / enum / route の正本は `ut-tdd` core + governance docs に単一定義され、`.claude/CLAUDE.md` / `AGENTS.md` がルールを再定義・分岐していない (doctor が両 adapter のルール重複・drift を検出し、検出時 fail)。`src/lint/rule-drift.ts` + doctor `checkRuleDrift` が AGENTS / CLAUDE adapter docs の必須 mode / command marker drift を fail-close 検出 (2026-06-08)。
+- [x] **ルール同一性 (MUST、構想書 §2.1.0)**: gate / V-model / checklist / enum / route の正本は `ut-tdd` core + governance docs に単一定義され、`.claude/CLAUDE.md` / `AGENTS.md` がルールを再定義・分岐していない (doctor が両 adapter のルール重複・drift を検出し、検出時 fail)。`src/lint/rule-drift.ts` + doctor `checkRuleDrift` が AGENTS / CLAUDE adapter docs の必須 mode / command marker drift を fail-close 検出 (2026-06-08)。この項目の実装は team run の退役 (#1119) で撤去済み (退役済み。経緯は `docs/design/harness/L6-function-design/team-run-retirement.md` を参照)。
 - [x] **rule parity test**: 同一 PLAN / diff を claude-only と codex-only で処理した際、`ut-tdd gate` / `ut-tdd plan lint` / `ut-tdd vmodel lint` の **判定結果と exit code が一致**する (runtime 差で結果が変わらない)。`ut-tdd gate` の判断ゲート review-tier は `evaluateGateReview` parity test で codex-only/claude-only 同一結果を機械検証 (2026-06-08)。
-- [x] **hybrid 機能分散 (MUST、構想書 §2.1.0)**: `ut-tdd team run` が `hybrid` で判断系 / 実行系を別 runtime に割り当て、同一 role の同一 runtime 重複・同一作業の二重実行を exit 1 で弾く (§7.1 team run 検証 7)。`validateTeamRun` が worker/reviewer provider 分離・duplicate role/provider を fail-close (2026-06-08)。
+- [x] **hybrid 機能分散 (MUST、構想書 §2.1.0)**: 旧 team run が `hybrid` で判断系 / 実行系を別 runtime に割り当て、同一 role の同一 runtime 重複・同一作業の二重実行を exit 1 で弾く (§7.1 team run 検証 7)。旧 `validateTeamRun` が worker/reviewer provider 分離・duplicate role/provider を fail-close (2026-06-08)。
 
 ### 7.6.1 Coding Rules SSoT (TypeScript core) の正本
 

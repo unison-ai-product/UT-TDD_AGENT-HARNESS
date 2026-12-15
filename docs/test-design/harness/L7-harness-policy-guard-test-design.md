@@ -30,10 +30,10 @@ issue: 2556
 
 | ID | 関数 | oracle |
 |---|---|---|
-| CANDIDATE-U-HPG-001 | `checkPolicyStageA` | `policyPath` を変更し、PO の指示 record が無い → `failure`、finding は HP-008 |
-| CANDIDATE-U-HPG-002 | `checkPolicyStageA` | `policyPath` を変更し、出どころが発注者の言葉の引用で、対象 PR と head を名指しする record があり、port が受理する → HP-008 の finding なし。**この oracle が通ることが、ポリシー文書の不変を解く条件である (L6 §9)** |
-| CANDIDATE-U-HPG-003 | `checkPolicyStageA` | record の出どころがエージェントの解釈 → HP-008 の finding (許可しない) |
-| CANDIDATE-U-HPG-004 | `checkPolicyStageA` | record が別の head を名指ししている → HP-008 の finding (流用の拒否) |
+| CANDIDATE-U-HPG-001 | `checkPolicyStageA` | `policyPath` を変更し、base の決定台帳に、この PR・`policyPath` を名指しする行が無い → `failure`、finding は HP-008 |
+| CANDIDATE-U-HPG-002 | `checkPolicyStageA` | `policyPath` を変更し、base の決定台帳に、この PR・`policyPath` を名指しする `active` / `verified` の行があり、`target_digest` が head 側の `policyPath` の sha256 と一致し、port が受理する → HP-008 の finding なし。**この oracle が通ることが、ポリシー文書の不変を解く条件である (L6 §9)** |
+| CANDIDATE-U-HPG-003 | `checkPolicyStageA` | 行が `verified: false` または `superseded`、または PR 自身が足した行 (base に無い) → HP-008 の finding (許可しない) |
+| CANDIDATE-U-HPG-004 | `checkPolicyStageA` | 行の `pr` が別の PR、→ HP-008 の finding (流用の拒否。AC-001 (d)) |
 | CANDIDATE-U-HPG-005 | `checkPolicyStageA` | `*-baseline.json` の数値の上限が増える → `failure`、HP-002 |
 | CANDIDATE-U-HPG-006 | `checkPolicyStageA` | baseline の許容 entry が増える → `failure`、HP-002 |
 | CANDIDATE-U-HPG-007 | `checkPolicyStageA` | baseline の数値と許容 entry が減る → HP-002 の finding なし |
@@ -73,3 +73,7 @@ issue: 2556
 | CANDIDATE-U-HPG-026 | 全体 (HP-001 / HP-004 の自己適用) | control の PR が、機械の record (custody・status) だけで、段 A・review・merge gate を通る。承認・ack・label・専用アカウント・PR 本文の宣言の record を要求する分岐が、`checkPolicyStageA` / `evaluatePolicyGate` の入力型に存在しない (型で検査する)。新しい workflow ファイルと、verdict custody 以外の保管先が増えない |
 | CANDIDATE-U-HPG-027 | `checkPolicyStageA` | baseline の既存 key の値が `false` から `true` になる、または文字列が別の値に変わる (許容の有効化) → `failure`、HP-002。反例: 数値と配列の増加だけを見て、boolean や string で許容を有効にする変更を通す |
 | CANDIDATE-ST-HPG-001 | **live 受入 (unit に数えない)** | §2 の回帰コーパスを、実際の非著者 family の reviewer に、実際の request 生成の経路で通す。`spec-2474.md` は `POLICY: VIOLATION HP-001` を観測し、`control.md` は `POLICY: PASS` を観測する。意味の判定を証明するのは、この oracle だけである。LLM を呼ぶので Actions では実行せず、review lane のローカル runtime で、gate の実装 PR の前に 1 回、以降は reviewer の model や request の節を変える PR ごとに実行する。結果は custody に記録する |
+| CANDIDATE-U-HPG-028 | `ProvenancePort.verify` | 変更する path が、行の `policy_changes` に名指しされた path の範囲外を含む → 拒否 (L6 §12 の 3) |
+| CANDIDATE-U-HPG-029 | `ProvenancePort.verify` | 同じ入力は同じ結果。network・LLM・secret・書き込みを使わず、行の自己申告の項目 (`origin` 等) を入力に持たない |
+| CANDIDATE-U-HPG-030 | 型 (HP-001 / HP-004 の自己適用) | port の入力に、承認・ack・label・別アカウント・PR 本文の宣言・新しい台帳の項目が無い。読む台帳は既存の `v4-decision-ledger.json` だけである |
+| CANDIDATE-U-HPG-038 | `checkPolicyStageA` | 同じ PR で、指示の後に `policyPath` の本文が変わった (行の `target_digest` が head 側の `policyPath` の sha256 と異なる) → HP-008 の finding (head をまたぐ流用の拒否。head の本文が行の `target_digest` と一致するときだけ通る) |

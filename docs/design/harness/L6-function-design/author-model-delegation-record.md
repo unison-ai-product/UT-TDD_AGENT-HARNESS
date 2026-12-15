@@ -1,0 +1,122 @@
+---
+layer: L6
+artifact_type: design_doc
+status: confirmed
+sub_doc: function-spec
+artifact_role: topic_author_model_delegation_record
+pair_artifact: docs/test-design/harness/L7-author-model-delegation-record-test-design.md
+related_l0: docs/governance/ut-tdd-agent-harness-concept_v3.1.md
+next_pair_freeze: L7
+created: 2026-12-14
+issue: 2522
+owner: PM
+---
+
+> **L6 contract marker**: `writeDelegationRecord(input) => DelegationRecord`、`deriveAuthorModel(input) => Outcome<string>` は unit-test-granularity contract である (未実装の目標契約。関数名は実装で変えてよい)。本書は、委譲の実行が残す audit record から author model を機械的に導く規則を凍結する。oracle は `docs/test-design/harness/L7-author-model-delegation-record-test-design.md` の `CANDIDATE-U-AMREC-001`〜`022` が固定する。
+
+# 委譲の記録からの author model の導出 - 機能設計 (Issue #2522)
+
+## 1. 目的と範囲
+
+`live-review-author-model.md` (#2480) の author model は `review live-dispatch --author-model` の自己申告であり、過少申告を防げない。本書は、author model の出どころを委譲の記録 (`ut-tdd claude|codex --execute` が残す audit record) に変え、`live-dispatch` がそこから導くようにする。記録が無い・曖昧・壊れているときは止める (fail-close)。
+
+範囲:
+
+- 委譲の実行が model を audit record に残す規則 (§3.1)。
+- `live-dispatch` が record から author model を導く規則と reason (§3.2)。
+- 申告値 (`--author-model`) を任意の照合値として残す規則 (§3.3)。
+
+範囲外: reviewer の選定と tier の比較 (`blind-review-packet.md` §4.3)。request の digest と consume の検査 (`live-review-author-model.md` §3.2、§3.4 は変えない)。
+
+## 2. 現状 (origin/main で実測)
+
+- `src/cli/delegation.ts` の `executeAdapterPlanForCli` は子プロセスの model (`plan.model`) を audit に残さない。`SessionStart` / `PostToolUse` / `Stop` の hook 記録に model の欄が無い。
+- review の attestation (`projectReviewVerdict`) は `model` を持つが、reviewer の記録であり author の記録ではない。
+- `review live-dispatch` は `--author-model` を手入力で受ける (`src/cli/review-live.ts`)。
+
+## 3. 方式
+
+### 3.1 委譲の記録 (write)
+
+`ut-tdd claude|codex` は `--execute` の実行ごとに、子プロセスの終了後 (成功・失敗のどちらでも) 1 件の record を書く。dry-run (`--execute` 無し) は書かない。
+
+**子プロセスを起動した委譲が `.json` 無しで終わる経路 (網羅)**: 次のすべてを、導出が「予約を候補として読む」規則 (§3.2) 1 つで閉じる。
+
+- (E1) 確定の書き込み失敗 (非 0 終了)。
+- (E2) 親プロセスの crash / kill (確定処理に到達しない)。
+- (E3) 委譲中に HEAD が `H1` から `H2` に動く (子が commit する、並行 run が commit する) うえで E1 または E2 が起きる。予約は開始 HEAD しか持たないので、**開始 HEAD は照合の鍵にしない** (§3.2 手順 2)。
+- (E4) 並行 run: 別 run の `.json` が正常に確定しても、自分の予約は残る。
+- (E5) 確定中の crash で `.json` が部分書き込みになる (temp 経由の公開で防ぐ。下記)。
+- (E6) 子が起動に至らなかったのに `.abandoned` の作成に失敗する。起動したのか不明なので E1 と同じ扱い (予約は候補として残る)。
+
+書き込みは次の 3 段に分ける。
+
+1. **起動前の確保 (reserve)**: 子プロセスを起動する前に、`.ut-tdd/delegation/records/` を作成し、`<recordId>.reserved` を新規作成 (排他) できることを確かめる。失敗したら子プロセスを起動せず、委譲を非 0 終了で止める (reason `delegation_record_reserve_failed`)。`.reserved` の中身は exact keys `{ schemaVersion, recordId, provider, reviewLane, model, headAtStart, startedAt, deadlineAt, ownerPid, ownerHost }` (schema `ut-tdd.delegation-reservation/v1`)。`model` は起動前に routing が解決した model で、解決できなければ `null`。`headAtStart` は `git rev-parse HEAD` の結果で取れなければ `null`。`deadlineAt` は子プロセスの最大実行時間 (spawn の `timeout`) を `startedAt` に足した時刻で、実装は子をこの時間で必ず止める (`timeout` を渡せない adapter は §3.2 の reap の前提を満たさないので、reap を行わず導出は fail-close のままにする)。`ownerPid` / `ownerHost` は親プロセスの pid と hostname。
+2. **終了時の確定 (commit)**: 子プロセスの終了後に record を `<recordId>.json.tmp` へ書き、`.json` を新規作成 (排他。上書きしない公開) として公開し、成功したら `.reserved` を削除する。`.tmp` は導出が読まない (crash で残っても `.json` にならない)。確定に失敗したとき、委譲は既に実行済みなので「実行しない」は取り戻せない。`.json` を残さず (`.tmp` は削除する)、`.reserved` を証跡として残し、委譲を非 0 終了にして reason `delegation_record_commit_failed` を出す。残った `.reserved` は §3.2 で、`.json` と同じ重みの **候補** として読まれる (誤った model で進むことは無い)。
+3. **予約の解決 (resolve)**: 予約は次のいずれかで解決済みになる。(a) 同じ `recordId` の `<recordId>.json` が存在する (`.reserved` の削除に失敗して残っていても解決済み)。(b) 子プロセスが起動に至らなかった (spawn port が起動前に失敗した) とき、同じ `recordId` の `<recordId>.abandoned` を新規作成 (排他) する。`.abandoned` の作成に失敗したら予約は未解決のまま残る。(c) 回収 (reap、§3.2.1)。(c) は解決ではなく **候補の範囲を有限に閉じる** 操作である。
+
+- 置き場: `.ut-tdd/delegation/records/<recordId>.json`。`recordId` は `<provider>-<startedAt の compact 形>-<nonce>` とする。既存の file は上書きしない。
+- schema: `ut-tdd.delegation-record/v1`。exact keys は `{ schemaVersion, recordId, provider, role, model, reviewLane, headAtStart, headAtEnd, startedAt, completedAt, exitCode }`。余分な key・欠落 key は読み取りで拒否する。
+- `.abandoned` の中身: schema `ut-tdd.delegation-abandoned/v1`、exact keys `{ schemaVersion, recordId, abandonedAt }`。読み取りで余分・欠落 key、`recordId` と file 名の不一致を拒否する (空 file は不正)。`.reaped` の中身: schema `ut-tdd.delegation-reaped/v1`、exact keys `{ schemaVersion, recordId, headAtReap, reapedAt }` (`headAtReap` は回収時の `git rev-parse HEAD`、取れなければ `null`)。同じく exact keys を検証する。
+- `model` は routing が解決した model (`routing.model`) の文字列。解決できないときは `null` を書く (推測で埋めない)。
+- `reviewLane` は routing の `review_lane` の真偽値。`headAtStart` / `headAtEnd` は `git rev-parse HEAD` の結果 (40 hex) で、取れないときは `null` を書く。`null` の head は導出で一致しないので、記録が無いのと同じく止まる (委譲そのものは止めない。HEAD を読めない環境で既存の委譲を壊さないため)。
+
+### 3.2 author model の導出 (derive)
+
+`deriveAuthorModel({ repoRoot, authorFamily, exactHead })` は次の順で判定する。導出は read-only で、file を書かない。
+
+1. `.ut-tdd/delegation/records/` の全 file (`.json` / `.reserved` / `.abandoned` / `.reaped`。`.tmp` は読まない) を読む。1 件でも JSON 不正・schema 不一致・exact keys 不一致なら `review_author_model_record_invalid` で止める (読めない file を無視して進めない)。
+2. **未解決の予約**: `.reserved` のうち、同じ `recordId` の `.json` も `.abandoned` も無いもの。**開始 HEAD は照合の鍵にしない** (委譲中に HEAD が動いても、確定が失敗しても、予約は残り続ける)。
+3. 候補 = (i) `.json` の record のうち `provider === authorFamily` かつ `reviewLane === false` かつ (`headAtStart === exactHead` または `headAtEnd === exactHead`) のもの。(ii) 未解決の予約のうち `provider === authorFamily` かつ `reviewLane === false` かつ **範囲内** のもの (model は予約の `model`)。reviewer の run は候補に入れない。予約の範囲内の判定: `headAtStart` が非 null で `exactHead` がその **真の祖先** (git `merge-base --is-ancestor` で判定) なら範囲外 (予約より前の commit であり、その run は author でない)。回収済み (`.reaped`) の予約は、さらに `headAtReap` が非 null で `exactHead` が `headAtReap` の **真の子孫** なら範囲外 (回収後の commit で、死んだ run は author でない)。git の判定が失敗・不明なときは範囲内とする (fail-close)。
+4. 候補が 0 件なら `review_author_model_record_missing`。
+5. 候補に `model === null` が 1 件でもあれば `review_author_model_record_invalid`。
+6. 候補の model の異なり値が 2 種以上なら `review_author_model_record_ambiguous`。同じ model の複数件は 1 件とみなす。範囲内の予約の model が `.json` の model と異なれば、ここで止まる (予約は既存の正常 record で上書きされない)。
+7. 残った model を `authorModelDenial(authorFamily, model)` (#2480) に通す。拒否されたら、その reason (`review_author_model_family_mismatch` / `review_author_model_unknown`) で止める。
+
+導出できたときだけ、その model を request の `authorModel` に入れる。`live-dispatch` は導出できなければ request を書かず、provider も起動しない。
+
+#### 3.2.1 回収 (reap) - 機械だけの解決
+
+未解決の予約が crash 等で永続しても導出が永久に止まらないよう、次の回収を行う。回収は **導出の前に `live-dispatch` が** 実行し、また **各 `--execute` の起動前の確保の直前に** 実行する (回収の失敗は委譲・導出を妨げない。失敗した予約は未回収のまま fail-close を保つ)。
+
+- 回収の条件 (すべて機械で判定できる): 未解決 (`.json` も `.abandoned` も `.reaped` も無い) かつ、(`ownerHost` が現在の hostname と違う、または `ownerPid` の process が生きていない) かつ `now >= deadlineAt` (子は `timeout` で必ず止まっているので、親が死んで `deadlineAt` を過ぎた予約の子はもう commit しない)。
+- 回収の動作: `<recordId>.reaped` を新規作成 (排他) し、`headAtReap` に現在の HEAD を残す。`.reserved` は消さない。
+- 効果: 回収済みの予約は候補のまま (model を失わない) だが、範囲は `headAtStart` 以降かつ `headAtReap` までの有限な集合に閉じる (§3.2 手順 3)。回収後の commit (`headAtReap` の子孫) は範囲外で、新しい run の record だけで導出する。
+
+**停止性 (永続 deadlock が無い理由)**: 未解決の予約は、(1) 親が生きている間は `deadlineAt` までに必ず確定 (`.json`) か失敗か `.abandoned` に至る。(2) 親が死んだ予約は `deadlineAt` の経過後に、次の回収で `.reaped` になり、範囲が有限になる。(3) 範囲内で `ambiguous` になる head でも、1 回 commit して HEAD が `headAtReap` の子孫に出れば範囲外になり、新しい run の record だけで進める。人の手順は要らない。回収をしない実装 (呼び出し前の導出単体) は範囲が閉じないだけで fail-close のまま (誤った model は返さない)。
+
+### 3.3 申告値の扱い
+
+`review live-dispatch --author-model <model>` は任意の照合値になる。
+
+- 不在なら record からの導出だけで進む。
+- 指定があり導出値と一致すれば進む。
+- 指定があり導出値と違えば `review_author_model_record_mismatch` で拒否する。request は書かない。
+
+§3.3 の「不在は `review_author_model_required`」は、本書により「記録が無い」(`review_author_model_record_missing`) に置き換える。`review_author_model_required` は、consume 側で旧 request (`authorModel` を持たない) を拒否する reason として残す (`live-review-author-model.md` §3.4)。
+
+### 3.4 既知の制約
+
+record は委譲の終了時点の HEAD (`headAtStart` / `headAtEnd`) で照合する。委譲の後に commit したとき、commit 後の exact head には record が一致せず、導出は `review_author_model_record_missing` で止まる。これは fail-close であり、誤った model で進むことはない。commit をまたぐ照合 (祖先関係による照合) は、本書の範囲外とし、必要なら別の決定で扱う。ただし未解決の予約の範囲 (§3.2 手順 3) は候補を **増やす** 方向にだけ祖先関係を使う (除外は「真の祖先・回収後の真の子孫」の 2 つに限り、不明は範囲内)。これは fail-close を弱めない。
+
+## 4. 不変条件
+
+1. author model は委譲の record (確定した `.json`、または確定していない予約の model) からのみ導く。固定値・仮定値・reviewer の record からは導かない。
+2. 記録が無い・曖昧・壊れている・null は、すべて止める (fail-close)。
+3. 申告値と導出値が違えば拒否する。
+4. record を書けない見込みのとき (起動前の確保に失敗) は委譲を実行しない。実行後に確定へ失敗したとき (E1)、親が crash したとき (E2) は、予約が残り、その model は開始 HEAD に関係なく候補になる。同じ family で別 model の record と同居すれば `ambiguous` で止まる。
+5. **主性質**: 子プロセスを起動して `.json` に至らなかった同じ provider の run (`reviewLane` false) が、exactHead の commit を author し得るとき、導出はその run の model と異なる model を返さない (E1〜E6 すべて)。範囲外にできるのは、予約より前の commit と、回収後の commit だけ。
+6. 未解決の予約は有限時間で回収され (§3.2.1)、範囲が有限になる。機械だけで解決でき、人の判断を要しない。
+
+## 5. 単体契約 (unit contract)
+
+| 対象 | 事前条件 (pre) | 事後条件 (post) | 不変条件 (invariant) |
+|---|---|---|---|
+| `writeDelegationRecord` | `--execute` の実行結果、routing の model、HEAD 2 点 | 起動前に `.reserved` (model・deadline・owner を含む) を確保し、終了時に temp 経由で exact keys の 1 件を新規公開する。既存は上書きしない。確保に失敗したら起動しない。確定に失敗したら `.json` を残さず非 0。起動に至らなかった予約には `.abandoned` を残す。dead で期限を過ぎた予約は `.reaped` にする | model 不明は `null` |
+| `deriveAuthorModel` | repoRoot、authorFamily、exactHead | 1 種類の model、または §3.2 の reason | reviewer の record を候補に入れない。範囲内の未解決の予約は開始 HEAD を問わず候補になり、別 model なら `ambiguous` |
+| `live-dispatch` の author model | 申告値の有無、導出結果 | 導出値を request に入れる。不一致は拒否 | 申告だけで進まない |
+
+## 6. 実装順序 (別 PR)
+
+1. L7 `CANDIDATE-U-AMREC-*` を引用する Red test。
+2. `src/team/delegation-record.ts` (新規。write と derive)、`src/cli/delegation.ts` の write の配線、`src/cli/review-live.ts` の derive の配線。

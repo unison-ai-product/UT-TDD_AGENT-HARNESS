@@ -36,7 +36,7 @@ The source snapshot remains in `vendor/helix-source/` as read-only material. UT-
 | W1 | PLAN schema and lint | `ut-tdd plan lint` | adapt | P0 |
 | W2 | V-model trace lint | `ut-tdd vmodel lint` | adapt | P0 |
 | W3 | Task/effort/skill routing | `ut-tdd task classify`, `task estimate`, `skill suggest` | adapt | P0 |
-| W4 | Team orchestration | `ut-tdd team run`, `.ut-tdd/teams/*.yaml` | adapt | P1 |
+| W4 | Team orchestration | team run, `.ut-tdd/teams/*.yaml` (いずれも退役済み) | adapt | P1 |
 | W5 | Handover/session recovery | `ut-tdd handover`, session summary | copy-with-rename + adapt | P1 |
 | W6 | Setup/doctor/runtime detection | `ut-tdd setup`, `ut-tdd doctor`, `ut-tdd status` | adapt | P0 |
 | W7 | Claude Code hooks/agents | `.claude/settings.json`, `.claude/hooks/*`, `.claude/agents/*` | harden | P1 |

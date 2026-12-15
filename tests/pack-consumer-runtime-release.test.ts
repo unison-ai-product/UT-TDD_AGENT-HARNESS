@@ -37,7 +37,6 @@ import {
   deriveReleaseId,
   deriveReleaseRecordDigest,
 } from "../src/schema/release-manifest.ts";
-import { projectTrackedTeamBlob } from "../src/setup/authoring-template-inventory.ts";
 import {
   type ConsumerRuntimeRelease,
   ConsumerRuntimeReleaseValidationError,
@@ -815,16 +814,6 @@ describe("Pack consumer runtime release producer byte and fail-close oracles", (
             `U-PACKRT-013 unsupported public source mode: ${source.mode}:${sourcePath}`,
           );
         let bytes = Buffer.from(source.bytes);
-        if (sourcePath === ".ut-tdd/teams/example-review-team.yaml") {
-          const projection = projectTrackedTeamBlob({
-            blobs: [{ path: source.path, mode: source.mode as "100644", bytes: source.bytes }],
-          });
-          expect(projection.ok).toBe(true);
-          if (!projection.ok)
-            throw new Error(`U-PACKRT-013 team projection failed: ${projection.error}`);
-          bytes = Buffer.from(projection.bytes);
-          expect(bytes).toEqual(source.bytes);
-        }
         if (artifactPath === "package.json") {
           bytes = Buffer.from(
             transformCleanDistributionArtifact(artifactPath, source.bytes.toString("utf8")),

@@ -68,7 +68,7 @@ pair L6: `docs/design/harness/L6-function-design/provider-invocation-input-valid
 - prompt本文をargv/tokenへ移すこと、またはprompt中の`%`を拒否すること。
 - 新しいPLAN、共有function-spec / L7 unit designへのoracle索引追加。
 - L1について: 実git・networkを使う起動test、`--` end-of-optionsの付与、`gitLsRemoteInvocation`側の検査 (L6 §7.2で採らない)。
-- L2について: 実`gh`・network・30秒の実時間待ちを使うtest、provider実行・probe・`git`へのtimeout付与 (L6 §8.1で対象外)、timeout値の環境変数・設定による上書き (L6 §8.2で作らない)。
+- L2について: 実`gh`・network・90秒の実時間待ちを使うtest、provider実行・probe・`git`へのtimeout付与 (L6 §8.1で対象外)、timeout値の環境変数・設定による上書き (L6 §8.2で作らない)。
 
 ## 6. L1: git ls-remote の remote 引数 (Issue #1261 L1)
 
@@ -94,16 +94,16 @@ pair L6: `docs/design/harness/L6-function-design/provider-invocation-input-valid
 
 - 実`gh`・networkを使わない。注入できる実行子 (`createGhPrMergePorts`の`execFileSync`、`scanPostMergeBackstop`の`execFileSync`、delegationの`spawnSync`、probeの`runProbe`) はspyを注入する。注入点の無いproduction用実行子 (`nodeGh`、`createGhAttestationVerifier`の既定runner、`validateLiveReviewSubject`の既定run) は、既存の前例 (`tests/claude-memory-wake.test.ts`) と同じく`vi.mock("node:child_process")`で`spawnSync` / `execFileSync`を差し替え、渡されたoptionsを記録する。
 - timeoutは実時間で待たない。mockの`spawnSync`が`{ error: <code ETIMEDOUT のError>, status: null, signal: "SIGTERM", stdout: <妥当に見える出力> }`を返す形、mockの`execFileSync`が`code: "ETIMEDOUT"`と`stdout` (妥当に見えるJSON) を持つErrorを投げる形で模擬する。
-- 期待値の`30000`と`"1"`はtestにliteralで書き、production定数から生成しない (定数の値を変えるmutationを検出するため)。
+- 期待値の`90000`と`"1"`はtestにliteralで書き、production定数から生成しない (定数の値を変えるmutationを検出するため)。
 - 各 oracle は1つの入力クラスだけを壊し、他は正常に保つ。timeoutの有無を見る oracle はenvを検査せず、envを見る oracle はtimeoutを検査しない。起動点ごとに別の`it`にし、1つの起動点だけの付け忘れが他の起動点の成功に隠れないようにする。
 - `cli.ts`は読込み時にcommandをparseするためimportできない。`cli.ts`内の起動点とexportされていない実行子は、`U-CMDINPUT-020` の静的fenceで扱う。
 - 受入の分母を固定の件数で持たない。018 / 019 / 025が振る舞いで検査する起動点と、020の静的fenceが性質で検査する起動点は、`src/`のASTから導出する。振る舞い側 (注入実行子・共用runner・別値のtimeout) の起動点だけは、020の免除行が担当oracleを名指しする (L6 §8.5a)。
-- timeoutは「終了要求を送る」ことだけを検査し、「30秒以内に戻る」ことは検査しない (L6 §8.2)。
+- timeoutは「終了要求を送る」ことだけを検査し、「90秒以内に戻る」ことは検査しない (L6 §8.2)。
 
 | Oracle ID | 関数 / surface | 反証可能な主張 (落とすmutation) |
 |---|---|---|
 | U-CMDINPUT-017 | `ghCommandEnv` | `GH_PROMPT_DISABLED`の無いenv、`""`のenv、`"0"`のenvのそれぞれで、戻り値の`GH_PROMPT_DISABLED`が`"1"`になる。sentinel key (`PATH`と、test用のダミー`GH_TOKEN`) が同じ値で残る。引数のobjectは呼出し前後で同じ内容で、戻り値は別objectである。呼出し後の`process.env.GH_PROMPT_DISABLED`は呼出し前と同じである。落とすmutation: 既存値を上書きしない (`??=`相当)、`{ GH_PROMPT_DISABLED: "1" }`だけを返して他のkeyを落とす、引数や`process.env`を書き換える。 |
-| U-CMDINPUT-018 | 各`gh`起動点のtimeout (behavioral) | `nodeGh`、`createGhAttestationVerifier`の既定runner、`validateLiveReviewSubject`の既定run (`gh pr view`の呼出し。`git`側は026で扱う)、`createGhPrMergePorts().getPullRequest`、`createGhPrMergePorts().mergePullRequest`の5起動点それぞれで、spawn optionsの`timeout`が`30000`である。envは検査しない。落とすmutation: どれか1起動点だけ`timeout`を付け忘れる、値を変える。 |
+| U-CMDINPUT-018 | 各`gh`起動点のtimeout (behavioral) | `nodeGh`、`createGhAttestationVerifier`の既定runner、`validateLiveReviewSubject`の既定run (`gh pr view`の呼出し。`git`側は026で扱う)、`createGhPrMergePorts().getPullRequest`、`createGhPrMergePorts().mergePullRequest`の5起動点それぞれで、spawn optionsの`timeout`が`90000`である。envは検査しない。落とすmutation: どれか1起動点だけ`timeout`を付け忘れる、値を変える。 |
 | U-CMDINPUT-019 | 各`gh`起動点のprompt抑止 (behavioral) | 018と同じ5起動点それぞれで、spawn optionsの`env.GH_PROMPT_DISABLED`が`"1"`で、test前に`process.env`へ置いたsentinel keyが`env`に残っている。timeoutは検査しない。落とすmutation: どれか1起動点だけ`env`を付け忘れる、`process.env`をそのまま渡す、`ghCommandEnv`を通さず`{ GH_PROMPT_DISABLED: "1" }`だけを渡して他のkeyを落とす。 |
 | U-CMDINPUT-020 | 静的fence (`src/`の`gh`起動の性質) | `src/`の`.ts`をASTで走査し、見つけた全ての`gh`起動 (`spawnSync` / `execFileSync` / `spawn` / 注入実行子の`run` / `runGh`、`createGhAttestationVerifier`の既定binary。`src/cli/distribution.ts`の`gh --version`は除外) が、options objectに`timeout: GH_COMMAND_TIMEOUT_MS`と`env: ghCommandEnv(process.env)`を持つことを確かめる。testは起動点の一覧を持たない。免除は、(a) options objectをcall siteから解決できない起動 (018 / 019が検査する注入実行子・共用runner)、(b) 解決できて`env: ghCommandEnv(process.env)`を持つが`timeout`だけ別値の起動 (025が検査する`post-merge-backstop`の10秒) の2種類だけで、`path:関数名`・件数・担当oracle・固有の理由を持つ免除行で許す (L6 §8.5a)。(b)でも`env`条件は免除しない。落とすmutation: 起動点を足したときに一覧を直す手間を理由にtestから起動を落とす (一覧の複写に戻す)、静的に解決できる起動からtimeoutかenvを外す。 |
 | CANDIDATE-U-CMDINPUT-029 | 新しい`gh`起動のtimeout欠落 | 合成sourceに`execFileSync("gh", args, { encoding: "utf8", env: ghCommandEnv(process.env) })` (`timeout`なし) を置いてfenceへ渡すと、`gh-launch-without-timeout:<site>`で失敗する。同じsourceに`timeout: GH_COMMAND_TIMEOUT_MS`を足すと通る。落とすmutation: 既知の起動点だけを検査して、新しい起動を無条件に通す。 |

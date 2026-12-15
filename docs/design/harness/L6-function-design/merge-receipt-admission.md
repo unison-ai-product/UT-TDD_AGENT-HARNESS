@@ -22,7 +22,7 @@ owner: PM
 ## §0 範囲
 
 - 対象: merge 結果 receipt (`receiptKind: "merge_result"`) の `admitter` / `selfAdmission` 欄、および admission の取得と判定。
-- 範囲外: `ReviewKind` (`cross_agent` / `intra_runtime_subagent` / `human`) による evidence tier の記録 (AC-067 (b))。本書の実装は印を記録するだけで、tier は記録しない。AC-067 (b) は未実装で、U-RVMG-ADM-006 の注釈でも未カバーと明記している。
+- 範囲外: evidence tier (`cross_agent` / `intra_runtime_subagent` / `human`) の記録 (AC-067 (b))。tier の規則は `merge-receipt-evidence-tier.md` が定める。本書の印の規則は変えない。
 - 範囲外: CI 状態、review verdict、baseline 競合 (それぞれ `merge-gate-check-run-selection.md`、`merge-gate-consumer.md`、`merge-gate-refactor-stage.md` が正本)。
 
 ## §1 入出力
