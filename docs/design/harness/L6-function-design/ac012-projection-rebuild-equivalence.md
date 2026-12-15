@@ -52,6 +52,7 @@ interface ProjectionSource {
   rebuildMethod: string;
 }
 interface ProjectionRebuildComparisonInput {
+  sourceSnapshotIdCanonical: string;
   sourceSnapshotIdBefore: string;
   sourceSnapshotIdRebuilt: string;
   registeredTables: string[];
@@ -61,10 +62,10 @@ interface ProjectionRebuildComparisonInput {
   rebuilt: ProjectionTableRows[];
 }
 type ProjectionFindingKind =
-  | "existing_only" | "rebuilt_only" | "content_mismatch"
+  | "existing_only" | "rebuilt_only" | "canonical_only" | "database_only" | "content_mismatch"
   | "source_unmapped" | "source_snapshot_mismatch" | "read_failed";
 interface ProjectionRebuildFinding {
-  table: string;
+  table?: string;
   key?: Record<string, ProjectionValue>;
   kind: ProjectionFindingKind;
   columns?: string[];
@@ -83,15 +84,15 @@ compareProjectionRebuildRows(input: ProjectionRebuildComparisonInput) => Project
 
 | Function | Signature | pre | post | invariant | oracle |
 |---|---|---|---|---|---|
-| `compareProjectionRebuildRows` | `compareProjectionRebuildRows(input: ProjectionRebuildComparisonInput) => ProjectionRebuildComparison` | `registeredTables` は `HARNESS_DB_TABLES` と同じ集合で重複なし。canonical/before/rebuilt の各 table は列名・PK・row を持ち、同一 `sourceSnapshotId` と完全な source map を参照する。canonical rows は sourceMap の owner/source からsnapshotを読み取った期待値、beforeはread-only既存 row、rebuiltは独立fresh DBのrow。 | 全対象tableについて canonical/before/rebuilt のPK集合と全列値を照合し、差異をfindingに返す。beforeにあってcanonical rowsにない行を `dbOnlyCount` に数える。 | 入力配列・DBを変更しない。行順・挿入順に結果は依存しない。mapのないtable/owner/source、table欠落、snapshot不一致、いずれかの読取失敗は `complete=false` かつ `ok=false`。同一PKの値型または列値差は `content_mismatch`。 | `CANDIDATE-U-DBREBUILD-001`, `CANDIDATE-U-DBREBUILD-002`, `CANDIDATE-U-DBREBUILD-003`, `CANDIDATE-U-DBREBUILD-004`, `CANDIDATE-U-DBREBUILD-005`。 |
+| `compareProjectionRebuildRows` | `compareProjectionRebuildRows(input: ProjectionRebuildComparisonInput) => ProjectionRebuildComparison` | `registeredTables` は `HARNESS_DB_TABLES` と同じ集合で重複なし。canonical/before/rebuilt の各 table は列名・PK・row を持ち、3 つの non-empty `sourceSnapshotId` は同じ値。canonical rows は sourceMap の owner/source からその snapshot を読み取った期待値、before は read-only 既存 row、rebuilt は独立 fresh DB の row。 | 全対象 table について canonical/before/rebuilt の PK 集合と全列値を照合し、差異を finding に返す。`dbOnlyCount` は table ごとの before PK tuple 集合から canonical PK tuple 集合に無いものを数えた合計。 | 入力配列・DBを変更しない。行順・挿入順に結果は依存しない。結果の `sourceSnapshotId` は常に `sourceSnapshotIdCanonical` をそのまま返す。map・table 集合・snapshot identity の不一致、またはどれかの読取失敗は `complete=false` かつ `ok=false`。同一 PK の列名・値型・値の差は `content_mismatch`。 | `CANDIDATE-U-DBREBUILD-001`〜`007`。 |
 
 関数の判定手順は次の通り。
 
-1. `registeredTables` と canonical/before/rebuilt/sourceMap の table 集合を照合する。欠落・未知・重複、対応する owner/source/rebuild method の欠落を `source_unmapped`、取得が未完了の table を `read_failed` として記録する。
-2. snapshot ID が空、または before/rebuilt で異なる場合は `source_snapshot_mismatch` を記録し、source snapshotを共有できていない比較として `complete=false` にする。
-3. 各tableでPK値の tuple を安定順に並べ、canonical/before/rebuilt の列名と全値を型保持で比較する。同じPKの列差は `content_mismatch`、canonicalから見て片側だけの行は `existing_only` / `rebuilt_only` とする。
-4. before row集合からcanonical row集合を引いた件数を `dbOnlyCount` とする。sourceにないbefore rowだけをDB-onlyとし、sourceの照合不能は `source_unmapped` として完了扱いしない。
-5. `complete=true` は対象全表の読み取り・map・snapshot照合が完了した場合だけ、`ok=true` はcanonical/before/rebuiltのPK集合・全列値が一致し、`dbOnlyCount=0`、findingsが空の場合だけ返す。
+1. `registeredTables`、`sourceMap`、canonical/before/rebuilt の table 集合が、同じ table をそれぞれ一度だけ含むことを照合する。欠落・未知・重複 table、owner/source/rebuild method 欠落を `source_unmapped` とする。finding が特定 table に結びつかない入力全体の欠陥では `table` を省略する。canonical/before/rebuilt の `readComplete=false` は、それぞれ該当 table の `read_failed` として記録し、空集合へ丸めない。
+2. `sourceSnapshotIdCanonical`、`sourceSnapshotIdBefore`、`sourceSnapshotIdRebuilt` のいずれかが空、または 3 値が一致しない場合は、`table` を省いた `source_snapshot_mismatch` を記録して `complete=false` にする。結果の `sourceSnapshotId` はこの場合も `sourceSnapshotIdCanonical` を返す。
+3. 各 table で PK tuple を安定順に比較する。canonical (C)、before (B)、rebuilt (R) の存在 bit はこの順で表す。非ゼロの集合差は次のとおり分類する: `100`=`canonical_only`、`010`=`existing_only`、`001`=`rebuilt_only`、`110`=`existing_only`、`101`=`rebuilt_only`、`011`=`database_only`。`111` は列名・値型・値がすべて一致すれば finding 無し、どれかが異なれば `content_mismatch` とする。`existing_only` は before に row があり rebuilt に無いこと、`rebuilt_only` は rebuilt に row があり before に無いことを表す。`canonical_only` は canonical row が両 DB に無いこと、`database_only` は同じ PK row が両 DB にあり canonical に無いことを表す。
+4. `dbOnlyCount` は各 table の before PK tuple 集合のうち canonical PK tuple 集合に無い個数を合計する。同じ PK の列値 / 値型 mismatch は row-only ではないため加算しない。したがって存在 bit `010` と `011` だけが加算対象で、`dbOnlyCount` の単位は table identity を含む一意な PK tuple である。
+5. `complete=true` は対象全 table の読み取り・map・snapshot 照合が完了した場合だけ、`ok=true` は `complete=true` かつ canonical/before/rebuilt の PK 集合・全列値が一致し、`dbOnlyCount=0`、findings が空の場合だけ返す。
 
 ## 4. 成立条件と非目的
 
