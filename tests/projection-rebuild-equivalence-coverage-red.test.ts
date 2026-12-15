@@ -88,6 +88,16 @@ function base(): Input {
   };
 }
 
+function expectGlobalSnapshotMismatch(result: Result): void {
+  expect(result.findings).toContainEqual(
+    expect.objectContaining({ kind: "source_snapshot_mismatch" }),
+  );
+  const finding = result.findings.find(
+    (candidate) => candidate.kind === "source_snapshot_mismatch",
+  );
+  expect(finding?.table).toBeUndefined();
+}
+
 describe("#1128 CANDIDATE-U-DBREBUILD-004 (AC-012 Red)", () => {
   for (const source of ["Canonical", "Before", "Rebuilt"] as const) {
     it.fails(`rejects an empty ${source} snapshot ID independently`, async () => {
@@ -99,9 +109,7 @@ describe("#1128 CANDIDATE-U-DBREBUILD-004 (AC-012 Red)", () => {
         complete: false,
         sourceSnapshotId: input.sourceSnapshotIdCanonical,
       });
-      expect(result.findings).toContainEqual(
-        expect.objectContaining({ kind: "source_snapshot_mismatch" }),
-      );
+      expectGlobalSnapshotMismatch(result);
     });
   }
 
@@ -115,9 +123,7 @@ describe("#1128 CANDIDATE-U-DBREBUILD-004 (AC-012 Red)", () => {
         complete: false,
         sourceSnapshotId: input.sourceSnapshotIdCanonical,
       });
-      expect(result.findings).toContainEqual(
-        expect.objectContaining({ kind: "source_snapshot_mismatch" }),
-      );
+      expectGlobalSnapshotMismatch(result);
     });
   }
 
@@ -129,9 +135,7 @@ describe("#1128 CANDIDATE-U-DBREBUILD-004 (AC-012 Red)", () => {
       sourceSnapshotIdRebuilt: "",
     });
     expect(result).toMatchObject({ ok: false, complete: false, sourceSnapshotId: "" });
-    expect(result.findings).toContainEqual(
-      expect.objectContaining({ kind: "source_snapshot_mismatch" }),
-    );
+    expectGlobalSnapshotMismatch(result);
   });
 
   const cases: Array<{ name: string; mutate: (input: Input) => Input }> = [
@@ -230,8 +234,14 @@ describe("#1128 CANDIDATE-U-DBREBUILD-004 (AC-012 Red)", () => {
       const result = await compare(input);
       expect(result).toMatchObject({ ok: false, complete: false });
       const finding = result.findings.find((f) => f.kind === "read_failed" && f.table === TABLE);
+      expect(result.findings).toContainEqual(expect.objectContaining({ kind: "read_failed" }));
       expect(finding).toBeDefined();
       expect(finding?.reason).toEqual(expect.stringContaining(source));
+      for (const otherSource of ["canonical", "before", "rebuilt"] as const) {
+        if (otherSource !== source) {
+          expect(finding?.reason).not.toEqual(expect.stringContaining(otherSource));
+        }
+      }
     });
   }
 });
