@@ -45,14 +45,6 @@ issue: 1069
 - #707: merge 済み PR でも、merge 後の push で branch 先端に main へ未到達の commit が残る。branch を消す前に先端が main に含まれることを確かめる。
 - 2026-09-16 (通算 5 回、PLAN-L6-661): worktree の `node_modules` が directory junction のとき、`git worktree remove` が junction を辿り primary の `node_modules` を空にした。**junction は先に外して不在を確かめ、`git worktree remove` は使わず、junction を辿る操作をしない**。
 
-### #426 の legacy と管理下 worktree の境界
-
-`git worktree list` や #232 topology inventory に現れることだけでは、対象が harness 管理下である証拠にならない。#426 の legacy worktree、管理者不明の worktree、または管理証拠を照合できない対象は `owner_unknown` など既存の deny reason で retained とし、dry-run の分類だけを返す。`--apply` でも path/junction の unlink、trash への rename、Git admin entry・branch の変更、worktree-local state の変更を一切行わない。名前・配置・branch・PR 状態から管理者や用途を推測しない。
-
-管理下と認める根拠は #384 lifecycle authority が保持する一意かつ完全な `WorktreeLifecycleRecord` / event であり、authority 内で record の `identity`、`lifecycleId`、`attempt`、`repositoryLineageId`、owner/session、Issue、PLAN revision、use、branch/HEAD、path lease、parent process/session と、同じ lifecycle/attempt の activation/terminal/lease-release evidence が整合することを確認する。これらの管理属性は #232 topology facts にあるとは扱わない。別途、record の `canonicalWorktreeRealpath` / `adminEntryRealpath` / branch / HEAD を、#232 が実際に供給する `worktreePathKey` / `adminPathKey` / `branch` / `headOid` 等の現物観測と照合する。projection (status / doctor / Memory)、#232 inventory、lease file 単体は管理記録の代替にならない。欠落・重複・不一致・owner unknown・terminal evidence missing・inventory unavailable は管理証明失敗として retained にし、物理変更を行わない。`planned` / `active` または有効な process/path lease がある対象も動かさない。
-
-管理証明は #426 の read-only inventory / target selection 段階で照合し、物理操作より前に未証明対象を候補から除く。証明が成立しても回収許可にはならず、既存 `classifyTarget` / `evaluateReap` の入力や判定を拡張・迂回しない。対象は本節の状態・保持期限と条件・S2–S7、および既存の §6.2 quarantine 条件をすべて満たす必要がある。静止は S7 の lease/process と mtime 観測で別に確かめる。さらに #426 の inventory は Issue の受入条件に従い、dirty / unpushed / unmerged / active / 有効な lease の対象を managed proof の有無に関わらず retained とし、physical mutation を 0 にする。この #426 の retained 判定は当該 inventory 対象に対して後続の generic prune / alternate entry point でも維持し、通常 lifecycle 経路へ流して制約を回避しない。管理証明単独でこれらの gate を越えたり、既存状態・期限・S 条件を拡張したりしない。eligible な clean/merged managed target だけが #426 の quarantine 候補になり、既存の branch/purge 条件と §6.2 の index/content 保全を満たす。legacy または管理証明不成立の対象には quarantine 経路を適用しない。
-
 ## 3. 状態遷移
 
 対象は branch 単位の 1 本 (worktree があれば紐づける)。状態は保持記録 (§4) と git の観測値から**導出**し、状態そのものを別に永続化しない。
@@ -111,7 +103,7 @@ issue: 1069
 
 | # | 条件 | 判定 |
 |---|---|---|
-| S2 | 対象が対象外ではない | worktree 名が `ut-review-*` ではない、primary checkout ではない、`git worktree list` に登録され `C:/dev` 直下である。#426 の read-only inventory / target selection は、#384 lifecycle record/event と terminal/lease-release evidence を現在の #232 topology facts に照合し、欠落・不一致・不明な legacy target を候補から除く。これは `evaluateReap` より前の admission 条件であり、apply の物理変更を 0 にする |
+| S2 | 対象が対象外ではなく、#426 inventory の admission を通る | 通常条件は worktree 名が `ut-review-*` ではない、primary checkout ではない、`git worktree list` に登録され `C:/dev` 直下である。#426 は物理操作前の read-only target selection で #384 authority の一意かつ完全な `WorktreeLifecycleRecord` / event 内の identity/lifecycle/attempt/lineage/owner/session/Issue/PLAN/use/lease/process 属性と同 attempt の activation/terminal/lease-release evidence を相互照合し、別途 record の realpath/admin-entry/branch/HEAD を #232 の実在 `worktreePathKey` / `adminPathKey` / `branch` / `headOid` facts と照合する (#232 に管理属性があるとは仮定しない)。projection、path/name/branch/PR、lease file 単独では管理証明にならず、欠落・重複・不一致・不明は retained (`owner_unknown` 等) とし path/junction/admin entry/branch/local state の変更を 0 にする。#426 の対象は dirty / unpushed / unmerged / active / 有効 lease なら管理証明があっても retained とし、通常 prune 等の別経路へ流して回避しない。証明は `evaluateReap` の入力/API・既存状態/期限/S 条件を変えず、eligible な clean/merged managed target だけが残りの S 条件と既存 quarantine/branch/purge 保全を満たす場合に進む |
 | S3 | 保持記録が無い、または期限切れ・条件成立から猶予 2 日が切れた | 有効な保持記録がある間は動かさない |
 | S4 | 呼び出し元の作業 worktree ではない (補助) | 呼び出し元の cwd がその worktree 配下なら動かさない。他プロセスの cwd は観測できないので安全の根拠にしない |
 | S5 | `node_modules` の junction を先に外す | worktree 直下の `node_modules` が reparse point なら、link だけを外し、**不在を確かめる**。確かめられなければ rename へ進まない。junction を辿る操作 (中身の列挙・削除・`git worktree remove`) をしない (2026-09-16 の primary `node_modules` 消失事故の再発防止)。復元時は junction を作り直す (§7) |
