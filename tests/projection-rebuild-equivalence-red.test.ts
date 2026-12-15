@@ -60,21 +60,21 @@ const ENTRIES: FixtureEntry[] = [
 const tempRoots: string[] = [];
 
 afterAll(() => {
-  for (const root of tempRoots) rmSync(root, { recursive: true, force: true });
+  for (const tempRoot of tempRoots) rmSync(tempRoot, { recursive: true, force: true });
 });
 
-function moduleUrlAt(root: string): URL {
-  return new URL(MODULE_SPEC, pathToFileURL(join(root, TEST_PATH)));
+function moduleUrlAt(syntheticRoot: string): URL {
+  return new URL(MODULE_SPEC, pathToFileURL(join(syntheticRoot, TEST_PATH)));
 }
 
-async function importModuleAt(root: string): Promise<unknown> {
-  return await import(/* @vite-ignore */ moduleUrlAt(root).href);
+async function importModuleAt(syntheticRoot: string): Promise<unknown> {
+  return await import(/* @vite-ignore */ moduleUrlAt(syntheticRoot).href);
 }
 
 async function loadComparator(): Promise<Partial<ComparatorModule>> {
-  const root = headSnapshotRoot();
-  if (!existsSync(join(root, MODULE_PATH))) return {};
-  return (await importModuleAt(root)) as Partial<ComparatorModule>;
+  const snapshotRoot = headSnapshotRoot();
+  if (!existsSync(join(snapshotRoot, MODULE_PATH))) return {};
+  return (await importModuleAt(snapshotRoot)) as Partial<ComparatorModule>;
 }
 
 async function compare(
@@ -102,9 +102,9 @@ function expectContentMismatch(result: ProjectionRebuildComparison, column: stri
 }
 
 function makeSourceFixture(entries: readonly FixtureEntry[] = ENTRIES) {
-  const root = mkdtempSync(join(tmpdir(), "ut-tdd-ac012-source-"));
-  tempRoots.push(root);
-  const fixtureDir = join(root, "fixtures");
+  const sourceFixtureRoot = mkdtempSync(join(tmpdir(), "ut-tdd-ac012-source-"));
+  tempRoots.push(sourceFixtureRoot);
+  const fixtureDir = join(sourceFixtureRoot, "fixtures");
   mkdirSync(fixtureDir, { recursive: true });
   const bytes = Buffer.from(`${JSON.stringify(entries)}\n`, "utf8");
   writeFileSync(join(fixtureDir, "projection.json"), bytes);
@@ -183,22 +183,22 @@ describe("#1128 CANDIDATE-U-DBREBUILD-001..005 (AC-012 Red)", () => {
   });
 
   it("resolves MODULE_SPEC to src/state-db under a synthetic repository fixture", async () => {
-    const root = mkdtempSync(join(tmpdir(), "ut-tdd-ac012-module-resolution-"));
+    const moduleFixtureRoot = mkdtempSync(join(tmpdir(), "ut-tdd-ac012-module-resolution-"));
     try {
-      mkdirSync(join(root, "tests"), { recursive: true });
-      mkdirSync(join(root, "src", "state-db"), { recursive: true });
-      writeFileSync(join(root, TEST_PATH), "// synthetic import anchor\n");
+      mkdirSync(join(moduleFixtureRoot, "tests"), { recursive: true });
+      mkdirSync(join(moduleFixtureRoot, "src", "state-db"), { recursive: true });
+      writeFileSync(join(moduleFixtureRoot, TEST_PATH), "// synthetic import anchor\n");
       writeFileSync(
-        join(root, MODULE_PATH),
+        join(moduleFixtureRoot, MODULE_PATH),
         'export const resolutionMarker = "ac012-synthetic-module";\n',
       );
-      const resolved = moduleUrlAt(root);
-      expect(fileURLToPath(resolved)).toBe(join(root, MODULE_PATH));
-      await expect(importModuleAt(root)).resolves.toMatchObject({
+      const resolved = moduleUrlAt(moduleFixtureRoot);
+      expect(fileURLToPath(resolved)).toBe(join(moduleFixtureRoot, MODULE_PATH));
+      await expect(importModuleAt(moduleFixtureRoot)).resolves.toMatchObject({
         resolutionMarker: "ac012-synthetic-module",
       });
     } finally {
-      rmSync(root, { recursive: true, force: true });
+      rmSync(moduleFixtureRoot, { recursive: true, force: true });
     }
   });
 
