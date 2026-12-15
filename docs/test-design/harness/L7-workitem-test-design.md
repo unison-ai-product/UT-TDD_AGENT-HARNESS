@@ -7,6 +7,7 @@ status: draft
 pair_artifact: docs/design/harness/L6-function-design/vmodel-pair-freeze.md
 parent_doc: docs/design/harness/L6-function-design/vmodel-pair-freeze.md
 issue: 1078
+owner: PM
 ---
 
 # UTV4-AC-038 共通 work item と設計 freeze の境界 (UTV4-FR-004 / #1078)
