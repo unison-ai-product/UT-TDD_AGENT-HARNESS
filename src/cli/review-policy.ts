@@ -15,6 +15,7 @@ import {
   type GitCommandPort,
   GitDiffAdapterError,
   resolveCommit,
+  SystemGitCommandPort,
   validateCommitRef,
 } from "../github/git-diff.ts";
 import type { PolicyGuardConfig } from "../github/policy-guard.ts";
@@ -179,4 +180,22 @@ export function finalizeReviewPolicy(input: {
     }
   }
   return { state: update.state, closed, posted };
+}
+
+/** review request の PR だけ節を用意する。足せないときは stderr に出す (verdict に POLICY 行が無ければ merge gate が拒否する)。 */
+export function reviewPolicyForCli(
+  repoRoot: string,
+  request: { pr: number; exactHead: string } | undefined,
+  reviewLane: unknown,
+): ReviewPolicyContext | undefined {
+  if (!request || !reviewLane) return undefined;
+  const prepared = prepareReviewPolicy({
+    git: new SystemGitCommandPort(repoRoot),
+    pr: request.pr,
+    head: request.exactHead,
+  });
+  if (prepared.kind === "section") return prepared.context;
+  if (prepared.kind === "unavailable")
+    process.stderr.write(`harness-policy: review request に節を足せない (${prepared.reason})\n`);
+  return undefined;
 }

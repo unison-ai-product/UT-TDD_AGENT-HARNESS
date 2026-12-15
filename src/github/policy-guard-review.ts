@@ -9,8 +9,10 @@
  */
 
 import { createHash } from "node:crypto";
-import type { Outcome } from "../feedback/review-verdict-contract.ts";
 import { isPolicyTargetPath, type PolicyGuardConfig } from "./policy-guard.ts";
+
+/** feedback の `Outcome` と構造が同じ。github から feedback へ import しない (module-cycle 回避) ため局所に宣言する。 */
+type Outcome<T> = { ok: true; value: T } | { ok: false; reasons: string[] };
 
 export const POLICY_STATUS_CONTEXT_NAME = "harness-policy";
 

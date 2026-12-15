@@ -1,5 +1,4 @@
 import { type SpawnSyncOptions, spawnSync } from "node:child_process";
-import { isAbsolute, relative, resolve, sep } from "node:path";
 import type { Command } from "commander";
 import { resolveRepositoryRoot } from "../feedback/repository-root.ts";
 import {
@@ -19,7 +18,6 @@ import {
   reviewIdentityDigest,
   reviewVerdictPath,
 } from "../feedback/review-verdict-custody.ts";
-import { SystemGitCommandPort } from "../github/git-diff.ts";
 import { loadUntrackedAddedFiles, loadWorkingTreeStatus } from "../lint/change-impact.ts";
 import {
   type AdapterPlan,
@@ -44,9 +42,9 @@ import {
 import {
   createGhReviewPolicyPorts,
   finalizeReviewPolicy,
-  prepareReviewPolicy,
   type ReviewPolicyContext,
   type ReviewPolicyPorts,
+  reviewPolicyForCli,
 } from "./review-policy.ts";
 
 export interface AdapterExecutionDeps {
@@ -103,33 +101,6 @@ export interface DelegationCommandDeps extends AdapterExecutionDeps {
   taskFileOptionDescription: string;
 }
 
-export function adapterExecutionEnv(
-  provider: AdapterProvider,
-  extraEnv: Record<string, string> = {},
-): NodeJS.ProcessEnv {
-  const env: NodeJS.ProcessEnv = { ...process.env };
-  const legacyPrefix = ["HE", "LIX"].join("");
-  for (const key of [
-    [legacyPrefix, "ALLOW", "RAW", "CLAUDE"].join("_"),
-    [legacyPrefix, "RAW", "CLAUDE", "REASON"].join("_"),
-    [legacyPrefix, "ALLOW", "RAW", "CODEX"].join("_"),
-    [legacyPrefix, "RAW", "CODEX", "REASON"].join("_"),
-    [legacyPrefix, "CLAUDE", "BIN"].join("_"),
-    [legacyPrefix, "CODEX", "BIN"].join("_"),
-  ]) {
-    delete env[key];
-  }
-  if (provider !== "claude" && provider !== "codex") return env;
-  return {
-    ...env,
-    ...extraEnv,
-    // `claude --print` is a finite delegated process, not the live VS Code
-    // session that owns asyncRewake delivery.  A long-lived Stop hook keeps
-    // the delegated provider's stdio/process tree open on Windows.
-    ...(provider === "claude" ? { UT_TDD_DISABLE_CLAUDE_MEMORY_WAKE: "1" } : {}),
-  };
-}
-
 /** review-guard の before/after。untracked-added と同じ `-z` 生 path 表現で取る (issue #721 Sol r2)。 */
 function safeLoadChangedFiles(repoRoot: string): string[] {
   try {
@@ -152,43 +123,13 @@ function nowIso(): string {
   return new Date(performance.timeOrigin + performance.now()).toISOString();
 }
 
-/**
- * `candidate` が repo の外にあるか。
- *
- * reviewer は read-only 契約 (`isReadOnlyDelegationRole` / `assessReviewSession`) の下で動くため、
- * verdict file を repo 内に置くと reviewer の書き込みがツリー改変として誤検知される。
- * 純関数なので合成 path で直接検証できる (U-RVATT-017)。
- */
-export function isOutsideRepo(repoRoot: string, candidate: string): boolean {
-  const rel = relative(resolve(repoRoot), resolve(candidate));
-  return rel !== "" && rel !== "." && rel.startsWith("..");
-}
+export {
+  adapterExecutionEnv,
+  claudeReviewVerdictEditRule,
+  isOutsideRepo,
+} from "./delegation-support.ts";
 
-/**
- * Claude の delegated review にだけ渡す、verdict file 一本の編集許可。
- *
- * `acceptEdits` は repository 全体の編集を許して read-only reviewer 境界を壊すため使わない。
- * custody が consumer-derived path を確定した後、その repo-relative exact path だけを
- * Claude Code の `Edit(...)` permission rule として渡す。Edit rule は Write/Edit 系の
- * built-in editing toolsへ共通適用される。
- */
-export function claudeReviewVerdictEditRule(
-  repoRoot: string,
-  verdictFile: string,
-): string | undefined {
-  const rel = relative(resolve(repoRoot), resolve(verdictFile));
-  if (!rel || isAbsolute(rel) || rel === ".." || rel.startsWith(`..${sep}`)) return undefined;
-  const normalized = rel.replaceAll("\\", "/");
-  // Permission rule grammarを広げない。正規custody pathの構成文字だけを受理する。
-  if (
-    !/^\.ut-tdd\/review\/verdicts\/[a-f0-9]{64}\/attempts\/attempt-[1-9][0-9]*\/verdict\.txt$/.test(
-      normalized,
-    )
-  ) {
-    return undefined;
-  }
-  return `Edit(${normalized})`;
-}
+import { adapterExecutionEnv, claudeReviewVerdictEditRule } from "./delegation-support.ts";
 
 export function executeAdapterPlanForCli(
   plan: AdapterPlan,
@@ -319,6 +260,22 @@ export function executeAdapterPlanForCli(
   };
 }
 
+function routingAuditLine(routing: {
+  model: string;
+  model_source: string;
+  effort: string;
+  effort_source: string;
+  review_lane?: string | null;
+  task_intent?: string | null;
+}): string {
+  return (
+    `delegation-routing: model=${routing.model} (${routing.model_source}) ` +
+    `effort=${routing.effort} (${routing.effort_source})` +
+    (routing.review_lane ? ` lane=${routing.review_lane}` : "") +
+    (routing.task_intent ? ` intent=${routing.task_intent}` : "")
+  );
+}
+
 function runtimeCommand(
   program: Command,
   provider: AdapterProvider,
@@ -395,11 +352,7 @@ function runtimeCommand(
         const startedAt = deps.now?.() ?? nowIso();
         const repoRoot = resolveRepositoryRoot(process.cwd());
         const jsonOut = Boolean(opts.json);
-        const routingAudit =
-          `delegation-routing: model=${routing.model} (${routing.model_source}) ` +
-          `effort=${routing.effort} (${routing.effort_source})` +
-          (routing.review_lane ? ` lane=${routing.review_lane}` : "") +
-          (routing.task_intent ? ` intent=${routing.task_intent}` : "");
+        const routingAudit = routingAuditLine(routing);
         // 著者族は provider から独立した事実 (委譲を実行している runtime) から取る。判別できなければ落とす。
         const authorFamily = reviewIdentityRequested
           ? resolveReviewAuthorFamily({
@@ -449,20 +402,7 @@ function runtimeCommand(
           process.exitCode = 1;
           return;
         }
-        let reviewPolicy: ReviewPolicyContext | undefined;
-        if (reviewRequest && routing.review_lane) {
-          const prepared = prepareReviewPolicy({
-            git: new SystemGitCommandPort(repoRoot),
-            pr: reviewRequest.pr,
-            head: reviewRequest.exactHead,
-          });
-          if (prepared.kind === "section") reviewPolicy = prepared.context;
-          else if (prepared.kind === "unavailable")
-            // 節が無い review の verdict には POLICY 行が無く、merge gate が policy_judgement_missing で拒否する。
-            process.stderr.write(
-              `harness-policy: review request に節を足せない (${prepared.reason})\n`,
-            );
-        }
+        const reviewPolicy = reviewPolicyForCli(repoRoot, reviewRequest, routing.review_lane);
         let reviewAttempt = 1;
         let reviewVerdictFile =
           reviewRequest && routing.review_lane
