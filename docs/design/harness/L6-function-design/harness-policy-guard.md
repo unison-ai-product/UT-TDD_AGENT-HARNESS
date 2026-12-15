@@ -10,7 +10,7 @@ related_l0: docs/governance/harness-policy.md
 issue: 2556
 ---
 
-> **L6 contract marker**: `checkPolicyStageA(input: PolicyStageAInput) => PolicyStageAResult`、`extractPolicyJudgement(logText: string) => Outcome<PolicyJudgement>`、`evaluatePolicyGate(input: PolicyGateInput) => PolicyGateDecision` は unit-test-granularity contracts である。DbC は §8。oracle は対の L7 (`CANDIDATE-U-HPG-001〜031` と live 受入 `CANDIDATE-ST-HPG-001`) が固定する。本書は草案で、非著者 family の review を経て凍結する。
+> **L6 contract marker**: `checkPolicyStageA(input: PolicyStageAInput) => PolicyStageAResult`、`extractPolicyJudgement(logText: string) => Outcome<PolicyJudgement>`、`evaluatePolicyGate(input: PolicyGateInput) => PolicyGateDecision` は unit-test-granularity contracts である。DbC は §8。oracle は対の L7 (`CANDIDATE-U-HPG-001〜030、038` と live 受入 `CANDIDATE-ST-HPG-001`) が固定する。本書は草案で、非著者 family の review を経て凍結する。
 
 # Harness Policy Guard — 関数設計 (issue #2556)
 

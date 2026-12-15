@@ -76,4 +76,4 @@ issue: 2556
 | CANDIDATE-U-HPG-028 | `ProvenancePort.verify` | 変更する path が、行の `policy_changes` に名指しされた path の範囲外を含む → 拒否 (L6 §12 の 3) |
 | CANDIDATE-U-HPG-029 | `ProvenancePort.verify` | 同じ入力は同じ結果。network・LLM・secret・書き込みを使わず、行の自己申告の項目 (`origin` 等) を入力に持たない |
 | CANDIDATE-U-HPG-030 | 型 (HP-001 / HP-004 の自己適用) | port の入力に、承認・ack・label・別アカウント・PR 本文の宣言・新しい台帳の項目が無い。読む台帳は既存の `v4-decision-ledger.json` だけである |
-| CANDIDATE-U-HPG-031 | `checkPolicyStageA` | 同じ PR で、指示の後に `policyPath` の本文が変わった (行の `target_digest` が head 側の `policyPath` の sha256 と異なる) → HP-008 の finding (head をまたぐ流用の拒否。head の本文が行の `target_digest` と一致するときだけ通る) |
+| CANDIDATE-U-HPG-038 | `checkPolicyStageA` | 同じ PR で、指示の後に `policyPath` の本文が変わった (行の `target_digest` が head 側の `policyPath` の sha256 と異なる) → HP-008 の finding (head をまたぐ流用の拒否。head の本文が行の `target_digest` と一致するときだけ通る) |
