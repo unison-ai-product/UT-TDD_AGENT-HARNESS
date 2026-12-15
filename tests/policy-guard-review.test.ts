@@ -1,8 +1,8 @@
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { finalizeReviewPolicy, prepareReviewPolicy } from "../src/cli/review-policy.ts";
+import { prepareReviewPolicy } from "../src/cli/review-policy.ts";
 import { evaluatePolicyGateForPr } from "../src/feedback/policy-gate-facts.ts";
 import { evaluateMergeGate } from "../src/feedback/review-merge-gate.ts";
 import type { GitCommandPort } from "../src/github/git-diff.ts";
@@ -14,13 +14,11 @@ import {
   type PolicyGateInput,
   parsePolicyIds,
   policyDigest,
-  policyStatusUpdate,
 } from "../src/github/policy-guard-review.ts";
-import { removeTestTree } from "./support/temp-tree.ts";
 
 /**
  * Harness Policy Guard 段 B (issue #2556)。L7: docs/test-design/harness/L7-harness-policy-guard-test-design.md §4〜§6。
- * oracle: CANDIDATE-U-HPG-011〜023 / 025 / 026。network・LLM・実 git を使わない。
+ * oracle: CANDIDATE-U-HPG-011〜014 / 018〜023 / 025 / 026 (015〜017 は policy-guard-recovery.test.ts)。network・LLM・実 git を使わない。
  */
 const DEFAULT: PolicyGuardConfig = {
   policyPath: "docs/governance/harness-policy.md",
@@ -152,85 +150,6 @@ describe("判定の抽出 (CANDIDATE-U-HPG-014)", () => {
   });
 });
 
-describe("判定の処理 (CANDIDATE-U-HPG-015〜017)", () => {
-  function run(verdict: string) {
-    const root = mkdtempSync(join(tmpdir(), "ut-hpg-b-"));
-    try {
-      const file = join(root, "verdict.txt");
-      writeFileSync(file, verdict, "utf8");
-      const posts: Array<{ sha: string; state: string; description: string }> = [];
-      const closes: Array<{ pr: number; comment: string }> = [];
-      const result = finalizeReviewPolicy({
-        context: {
-          config: DEFAULT,
-          policyIds: IDS,
-          section: "",
-          pr: 7,
-          headSha: HEAD,
-        },
-        verdictFile: file,
-        ports: {
-          postStatus: (input) => void posts.push(input),
-          closePr: (pr, comment) => void closes.push({ pr, comment }),
-        },
-      });
-      return { result, posts, closes };
-    } finally {
-      removeTestTree(root);
-    }
-  }
-
-  it("CANDIDATE-U-HPG-015: #2474 型の verdict → failure・close・コメントに id と引用", () => {
-    const { posts, closes } = run(
-      `POLICY: VIOLATION HP-001\nPOLICY-TEXT: ${SPEC_2474}\nVERDICT: FLAG\nFINDING[correctness]: policy violation\n`,
-    );
-    expect(posts).toEqual([{ sha: HEAD, state: "failure", description: "HP-001 に違反" }]);
-    expect(closes).toHaveLength(1);
-    expect(closes[0]?.pr).toBe(7);
-    expect(closes[0]?.comment).toContain("HP-001");
-    expect(closes[0]?.comment).toContain(SPEC_2474);
-  });
-
-  it("CANDIDATE-U-HPG-016: HP-002 の verdict → failure と close", () => {
-    const { posts, closes } = run("POLICY: VIOLATION HP-002\nPOLICY-TEXT: baseline を上げる\n");
-    expect(posts[0]?.state).toBe("failure");
-    expect(closes).toHaveLength(1);
-  });
-
-  it("CANDIDATE-U-HPG-017: control は success で close しない。抽出の失敗は error で close しない", () => {
-    const pass = run("POLICY: PASS\nVERDICT: PASS\n");
-    expect(pass.posts).toEqual([{ sha: HEAD, state: "success", description: "policy 判定 PASS" }]);
-    expect(pass.closes).toEqual([]);
-    for (const text of ["VERDICT: PASS\n", "POLICY: PASS\nPOLICY: VIOLATION HP-001\n"]) {
-      const failed = run(text);
-      expect(failed.posts[0]?.state).toBe("error");
-      expect(failed.closes).toEqual([]);
-    }
-    expect(policyStatusUpdate({ ok: false, reasons: ["x"] }).state).toBe("error");
-  });
-
-  it("status を投稿できなくても close の判断は変えず、投稿失敗を結果に残す", () => {
-    const root = mkdtempSync(join(tmpdir(), "ut-hpg-b-"));
-    try {
-      const file = join(root, "v.txt");
-      writeFileSync(file, "POLICY: PASS\n", "utf8");
-      const result = finalizeReviewPolicy({
-        context: { config: DEFAULT, policyIds: IDS, section: "", pr: 7, headSha: HEAD },
-        verdictFile: file,
-        ports: {
-          postStatus: () => {
-            throw new Error("403");
-          },
-          closePr: () => {},
-        },
-      });
-      expect(result).toEqual({ state: "success", closed: false, posted: false });
-    } finally {
-      removeTestTree(root);
-    }
-  });
-});
-
 describe("merge gate (CANDIDATE-U-HPG-018〜023)", () => {
   const passRecord = { exactHead: HEAD, verdictText: "POLICY: PASS\nVERDICT: PASS" };
   const gate = (overrides: Partial<PolicyGateInput> = {}) =>
@@ -342,10 +261,10 @@ describe("不変条件 (CANDIDATE-U-HPG-025 / 026)", () => {
   it("control の PR が機械の record (custody・status) だけで gate を通る", () => {
     const files = {
       [DEFAULT.policyPath]: POLICY_TEXT,
-      "docs/design/control.md": CONTROL,
+      "docs/governance/control.md": CONTROL,
     };
     const prepared = prepareReviewPolicy({
-      git: fakeGit(files, ["docs/design/control.md"]),
+      git: fakeGit(files, ["docs/governance/control.md"]),
       pr: 7,
       head: HEAD,
     });

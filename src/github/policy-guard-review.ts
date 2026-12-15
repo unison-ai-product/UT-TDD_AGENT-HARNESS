@@ -138,27 +138,59 @@ export function extractPolicyJudgement(
 export interface PolicyStatusUpdate {
   state: "success" | "failure" | "error";
   description: string;
-  /** 違反のとき、PR を close するコメント (HP id と引用)。 */
-  closeComment?: string;
+  /** 違反のとき、PR に残すコメント (HP id と引用)。PR は close せず、merge を保留する。 */
+  holdComment?: string;
+  /** blocking に数えない finding (preference)。custody の verdict に残る記録をそのまま写す。 */
+  nonBlocking: string[];
 }
 
-/** 判定の処理 (L6 §6 の表)。抽出の失敗は `error` で close しない。 */
-export function policyStatusUpdate(outcome: Outcome<PolicyJudgement>): PolicyStatusUpdate {
+/** 既存 review の finding 型 (correctness = blocking / preference = non-blocking) を読むだけ。新しい型は作らない。 */
+export interface PolicyFindingClass {
+  hold: boolean;
+  blocking: string[];
+  nonBlocking: string[];
+}
+
+/**
+ * 重大度の分類 (L6 §6)。critical/high は correctness + `VERDICT: FLAG` で保留し、
+ * medium/low は preference (PASS-WEAK / 記録のみ) で通す。行頭一致のみで、字下げされた例は数えない。
+ */
+export function classifyPolicyFindings(verdictText: string): PolicyFindingClass {
+  const blocking: string[] = [];
+  const nonBlocking: string[] = [];
+  let flagged = false;
+  for (const line of verdictText.split(/\r?\n/u)) {
+    const finding = /^FINDING\[(correctness|preference)\]:[ \t]*(.*)$/u.exec(line);
+    if (finding)
+      (finding[1] === "correctness" ? blocking : nonBlocking).push((finding[2] ?? "").trim());
+    if (/^VERDICT:[ \t]*FLAG[ \t]*$/u.test(line)) flagged = true;
+  }
+  return { hold: flagged || blocking.length > 0, blocking, nonBlocking };
+}
+
+/** 判定の処理 (L6 §6 の表)。違反は merge の保留 (failure) で PR は開いたまま。抽出の失敗は `error`。 */
+export function policyStatusUpdate(
+  outcome: Outcome<PolicyJudgement>,
+  verdictText = "",
+): PolicyStatusUpdate {
+  const nonBlocking = classifyPolicyFindings(verdictText).nonBlocking;
   if (!outcome.ok)
     return {
       state: "error",
       description: `policy 判定を抽出できない: ${outcome.reasons[0] ?? "unknown"}`.slice(0, 140),
+      nonBlocking,
     };
   if (outcome.value.judgement === "PASS")
-    return { state: "success", description: "policy 判定 PASS" };
+    return { state: "success", description: "policy 判定 PASS", nonBlocking };
   const ids = outcome.value.hpIds.join(",");
   return {
     state: "failure",
     description: `${ids} に違反`.slice(0, 140),
-    closeComment: [
-      `Harness Policy に抵触するため close します (${ids})。`,
+    holdComment: [
+      `Harness Policy に抵触するため merge を保留します (${ids})。PR は開いたままで、訂正後の独立再審で解消できます。`,
       ...outcome.value.quotes.map((quote) => `> ${quote}`),
     ].join("\n"),
+    nonBlocking,
   };
 }
 
@@ -172,6 +204,10 @@ export interface PolicyStatusFact {
 export interface PolicyCustodyRecord {
   exactHead: string;
   verdictText: string;
+  /** receipt の識別子 (verdict の sha256)。無い記録は反証の対象にも反証者にもならない。 */
+  receiptId?: string;
+  /** 非著者 family の reviewer が完了させた記録か。true 以外は反証者として認めない (fail-close)。 */
+  independent?: boolean;
 }
 
 export interface PolicyGateInput {
@@ -193,6 +229,62 @@ export function isTargetedChange(paths: readonly string[], config: PolicyGuardCo
   return paths.some((path) => isPolicyTargetPath(path, config));
 }
 
+/** 再審が元 receipt を指す参照 (custody の envelope の `refutes:` 行。verdict 構文は足さない)。 */
+function refutedReceipt(text: string): string | null {
+  for (const line of text.split(/\r?\n/u)) {
+    if (/^(?:POLICY|VERDICT)/u.test(line)) break;
+    const match = /^refutes:[ \t]*(\S+)[ \t]*$/u.exec(line);
+    if (match) return match[1] ?? null;
+  }
+  return null;
+}
+
+/**
+ * 同じ head の記録のうち、解消されていない保留 (VIOLATION または blocking finding) があるか (L6 §7 の 3)。
+ * 後発の PASS 単独では解消しない。解消は、それより後の、独立した記録が元 receipt を一意に参照して反証し、
+ * 自身は PASS で blocking finding を持たない場合だけ。
+ */
+function hasUnresolvedHold(
+  records: readonly PolicyCustodyRecord[],
+  outcomes: readonly Outcome<PolicyJudgement>[],
+  texts: readonly string[],
+): boolean {
+  return records.some((record, index) => {
+    const text = texts[index] ?? "";
+    const outcome = outcomes[index];
+    const violated =
+      (outcome?.ok === true && outcome.value.judgement === "VIOLATION") ||
+      /^POLICY:[ \t]*VIOLATION/mu.test(text);
+    if (!violated && !classifyPolicyFindings(text).hold) return false;
+    const id = record.receiptId;
+    return !records.some((later, laterIndex) => {
+      if (laterIndex <= index || id === undefined || later.independent !== true) return false;
+      if (later.receiptId === undefined || later.receiptId === id) return false;
+      const laterText = texts[laterIndex] ?? "";
+      const laterOutcome = outcomes[laterIndex];
+      return (
+        refutedReceipt(laterText) === id &&
+        laterOutcome?.ok === true &&
+        laterOutcome.value.judgement === "PASS" &&
+        !classifyPolicyFindings(laterText).hold
+      );
+    });
+  });
+}
+
+/** merge gate と status 投影が同じ判定を読む。同じ exact head の記録に、未解消の保留が残っているか。 */
+export function hasUnresolvedPolicyHold(input: {
+  config: PolicyGuardConfig;
+  policyIds: readonly string[];
+  headSha: string;
+  custody: readonly PolicyCustodyRecord[];
+}): boolean {
+  const records = input.custody.filter((record) => record.exactHead === input.headSha);
+  const texts = records.map((record) => record.verdictText);
+  const outcomes = texts.map((text) => extractPolicyJudgement(text, input.config, input.policyIds));
+  return hasUnresolvedHold(records, outcomes, texts);
+}
+
 /** L6 §7: status と custody 記録の両方を要求する。custody 記録が正本で、status は投影である。 */
 export function evaluatePolicyGate(input: PolicyGateInput): PolicyGateDecision {
   if (!input.targeted) return { ok: true, reasons: [] };
@@ -205,18 +297,16 @@ export function evaluatePolicyGate(input: PolicyGateInput): PolicyGateDecision {
   else if (!statusSuccess) reasons.add("policy_status_missing");
 
   const records = input.custody.filter((record) => record.exactHead === input.headSha);
-  const outcomes = records.map((record) =>
-    extractPolicyJudgement(record.verdictText, input.config, input.policyIds),
-  );
-  const violated = records.some(
-    (record, index) =>
-      (outcomes[index]?.ok === true && outcomes[index].value.judgement === "VIOLATION") ||
-      /^POLICY:[ \t]*VIOLATION/mu.test(record.verdictText),
-  );
-  if (violated) reasons.add("policy_violation");
+  const texts = records.map((record) => record.verdictText);
+  const outcomes = texts.map((text) => extractPolicyJudgement(text, input.config, input.policyIds));
+  if (hasUnresolvedHold(records, outcomes, texts)) reasons.add("policy_violation");
   else if (records.length === 0) {
     if (statusSuccess) reasons.add("policy_status_unbacked");
-  } else if (!outcomes.some((outcome) => outcome.ok && outcome.value.judgement === "PASS"))
-    reasons.add("policy_judgement_missing");
+  } else {
+    // 最新の有効な記録が POLICY: PASS を示すときだけ通る (旧 PASS と status 単独では通らない)。
+    const latest = outcomes.at(-1);
+    if (!(latest?.ok === true && latest.value.judgement === "PASS"))
+      reasons.add("policy_judgement_missing");
+  }
   return { ok: reasons.size === 0, reasons: [...reasons].sort() };
 }

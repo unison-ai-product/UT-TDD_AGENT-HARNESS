@@ -61,7 +61,13 @@ export function readPolicyCustody(
       envelopeValue(text, "request_digest") !== event.requestDigest
     )
       continue;
-    records.push({ exactHead: headSha, verdictText: text });
+    // attempt_completed は beginReviewAttempt の入場 (reviewerAdmissionDenial の family 分離) を経た記録だけが残る。
+    records.push({
+      exactHead: headSha,
+      verdictText: text,
+      receiptId: event.verdictDigest,
+      independent: true,
+    });
   }
   return records;
 }
