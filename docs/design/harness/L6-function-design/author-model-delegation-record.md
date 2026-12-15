@@ -71,7 +71,7 @@ owner: PM
 3a. **終了未確認の回収 (tombstone)**: `.reaped` (`reapReason: owner_dead_deadline_passed`) が付いた予約で、同じ `recordId` の `.json` が無いもののうち、`provider === authorFamily` かつ `reviewLane === false` かつ **`headAtStart` が `exactHead` と等しい、その真の祖先、または `null`** (git の判定が失敗・不明なときも該当) のものが 1 件でもあれば、author model は不明であり `review_author_model_record_unconfirmed` で止める。他の候補 (別 model の正常な `.json` を含む) があっても止める。ただし次の **解除条件** を満たす tombstone は止めない。`.json` が確定した予約 (子が正常に終えた) は tombstone ではない。
    - **解除 (a) 同一 host で再起動済み**: `ownerHost` が現在の hostname と等しく、OS の起動時刻 (`now - uptime`) が予約の `startedAt` より安全マージン (既定 5 分) 以上後なら、予約の時点で存在した process はすべて消えているので子の停止が確認でき、その tombstone は適用しない。起動時刻は注入可能な port (boot time) から取り、取れない・不明なら解除しない (fail-close)。
    - **解除 (b) は置かない**: 予約は子が動いた directory を記録していない (exact keys は `recordId, provider, reviewLane, model, headAtStart, startedAt, deadlineAt, ownerPid, ownerHost` のみ)。解除のためだけに key を足さない。
-   - `ownerHost` が現在の hostname と違う tombstone には (a) が使えず、次の回収 (別 host の子の停止は確認できない) まで拒否が続く。別 host が親の予約は、同じ repository を複数 host から使う稀な場合に限り、系統を作り直す (`headAtStart` の子孫でない head から始める) まで拒否が残るが、誤った model を返すよりは安全側であり許容する。
+   - `ownerHost` が現在の hostname と違う tombstone には (a) が使えず (別 host の再起動では子の停止を確認できない)、拒否が続く。別 host が親の予約は、同じ repository を複数 host から使う稀な場合に限り、系統を作り直す (`headAtStart` の子孫でない head から始める) まで拒否が残るが、誤った model を返すよりは安全側であり許容する。
    この拒否は **安全側の拒否であり、解除条件を満たすまで自動では進まない**。
 4. 候補が 0 件なら `review_author_model_record_missing`。
 5. 候補に `model === null` が 1 件でもあれば `review_author_model_record_invalid`。
