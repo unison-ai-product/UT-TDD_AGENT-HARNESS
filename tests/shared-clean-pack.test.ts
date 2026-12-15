@@ -28,7 +28,7 @@ describe("shared clean Pack fixture (#2583 A)", () => {
     cloneB = createCleanPack();
   });
 
-  heavyAfterAll("teardown", () => {
+  heavyAfterAll(["teardown", 180_000], () => {
     for (const root of fixtureRoots.splice(0)) removeFixtureTree(root);
   });
 
