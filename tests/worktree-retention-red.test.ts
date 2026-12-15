@@ -14,10 +14,7 @@ import { tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
-import {
-  type ReapWorktree,
-  runConsumerReapJunctionRed,
-} from "./support/worktree-retention-junction.ts";
+import { runConsumerReapJunctionRed } from "./support/worktree-retention-junction.ts";
 
 const now = "2026-12-11T12:00:00.000Z";
 
@@ -64,6 +61,15 @@ async function evaluator(): Promise<EvaluateReap | undefined> {
   }
   return typeof mod.evaluateReap === "function" ? mod.evaluateReap : undefined;
 }
+
+type ReapWorktree = (input: {
+  fixtureRoot: string;
+  repositoryRoot: string;
+  targetPath: string;
+  state: "merged";
+  record: { mergedAt: string };
+  now: string;
+}) => Promise<void>;
 
 async function reapWorktree(): Promise<ReapWorktree | undefined> {
   const path = "../src/runtime/worktree-retention/application/index.ts";
