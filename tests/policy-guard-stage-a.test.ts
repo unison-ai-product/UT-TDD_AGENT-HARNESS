@@ -232,16 +232,22 @@ describe("段 A: baseline の引き上げ (HP-002)", () => {
 describe("段 A: 対象判定と設定", () => {
   it("CANDIDATE-U-HPG-008: src と test-design だけの PR は対象外で success、対象で違反なしは pending", () => {
     const outside = checkPolicyStageA(
-      input({ changes: [modified("src/a.ts"), modified("docs/test-design/harness/x.md")] }),
+      input({
+        changes: [
+          modified("src/a.ts"),
+          modified("docs/test-design/harness/x.md"),
+          modified("docs/design/harness/L6-function-design/x.md"),
+        ],
+      }),
     );
     expect(outside).toMatchObject({ targeted: false, state: "success", description: "対象外" });
     for (const path of [
-      "docs/design/harness/L6-function-design/x.md",
       "docs/governance/candidates/v4-roadmap/a.json",
       "docs/governance/operating-rules-general.md",
       "CLAUDE.md",
       ".claude/CLAUDE.md",
       "AGENTS.md",
+      "docs/design/harness/L6-function-design/harness-policy-guard.md",
     ]) {
       expect(checkPolicyStageA(input({ changes: [modified(path)] })).state).toBe("pending");
     }

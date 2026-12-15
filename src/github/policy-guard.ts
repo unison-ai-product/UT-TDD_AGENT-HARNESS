@@ -70,9 +70,17 @@ export interface PolicyStageAResult {
   findings: PolicyFinding[];
 }
 
-/** 対象 path の定義 (L6 §4)。段 A・request の生成・merge gate が同じ定数を読む。 */
-export const POLICY_TARGET_PREFIXES = ["docs/governance/candidates/", "docs/design/"] as const;
-export const POLICY_TARGET_EXACT = ["CLAUDE.md", ".claude/CLAUDE.md", "AGENTS.md"] as const;
+/**
+ * 対象 path の定義 (L6 §4)。段 A・request の生成・merge gate が同じ定数を読む。
+ * 通常の設計文書 (docs/design/**) は対象外 (PO 判断 2026-12-15: ポリシー違反は harness 自身の規則の変更でだけ生じる)。
+ */
+export const POLICY_TARGET_PREFIXES = ["docs/governance/candidates/"] as const;
+export const POLICY_TARGET_EXACT = [
+  "CLAUDE.md",
+  ".claude/CLAUDE.md",
+  "AGENTS.md",
+  "docs/design/harness/L6-function-design/harness-policy-guard.md",
+] as const;
 
 /**
  * 許容量ではなく網羅の台帳である baseline。増やすことが正当なので引き上げ検査から外す。
