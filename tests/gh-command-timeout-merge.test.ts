@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { runPrMerge } from "../src/feedback/review-merge-gate.ts";
 import { createGhPrMergePorts } from "../src/feedback/review-merge-github.ts";
-import { noHoldFacts } from "./fixtures/merge-ports.ts";
+import { noHoldFacts, noPolicyFacts } from "./fixtures/merge-ports.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
 const head = "a".repeat(40);
@@ -185,6 +185,7 @@ describe("gh command timeout and prompt controls for PR merge ports", () => {
         ports: {
           ...createGhPrMergePorts({ execFileSync: exec }),
           readHoldFacts: noHoldFacts,
+          readPolicyFacts: noPolicyFacts,
           checkBaselineConflict: () => null,
         },
       });
@@ -223,6 +224,7 @@ describe("gh command timeout and prompt controls for PR merge ports", () => {
           ...createGhPrMergePorts({ execFileSync: exec }),
           readAdmission: () => ({ author: "alice", admitter: "bob" }),
           readHoldFacts: noHoldFacts,
+          readPolicyFacts: noPolicyFacts,
           checkBaselineConflict: () => null,
         },
       });
@@ -309,6 +311,7 @@ function runReconciliationCase({
         ...createGhPrMergePorts({ execFileSync: exec }),
         readAdmission: () => ({ author: "alice", admitter: "bob" }),
         readHoldFacts: noHoldFacts,
+        readPolicyFacts: noPolicyFacts,
         checkBaselineConflict: () => null,
       },
     });
