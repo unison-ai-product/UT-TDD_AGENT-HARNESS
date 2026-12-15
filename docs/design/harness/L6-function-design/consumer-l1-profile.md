@@ -4,13 +4,14 @@ artifact_type: design_doc
 status: draft
 sub_doc: function-spec
 artifact_role: topic_consumer_l1_profile
+owner: PM
 pair_artifact: docs/test-design/harness/L7-consumer-l1-profile-test-design.md
 related_l0: docs/governance/ut-tdd-agent-harness-concept_v3.1.md
 next_pair_freeze: L7
 issue: 2440
 ---
 
-> **L6 contract marker**: Issue #2440 A1/A3/A4/A5 のうち、導入先 consumer の L1 契約と G1/G3 入力、sub-doc profile 分離を定義する。harness 自身の L1、雛形、実装は変更しない。oracle は `docs/test-design/harness/L7-consumer-l1-profile-test-design.md` が定義する。本書と既存 `consumer-trace-gates.md` の consumer L1 入力記述が異なる箇所では、本書を #2440 の目標契約として優先し、既存記述は現行実装の記録として扱う。
+> **L6 contract marker**: `resolveConsumerL1RequirementInput(input: ConsumerProfileInput) => ConsumerL1RequirementResult` は consumer G1/G3 共通の L1 input 抽出を担う単体契約である (内部の分割・関数名は実装で変えてよい。public API は追加しない)。pre: `profile` は既存 V-model root resolver の結果、`read` は選択文書を読む read-only port。post: consumer は A8 の一意な表から非空 BR ID 集合を返すか、finding 付き失敗を返す。invariant: consumer/harness profile は文書の有無で切り替えず、G1/G3 の source path と BR ID 集合は同一で、旧 path・A15 調査資料・A21 警告対象の別表を集合へ混ぜない。oracle は L7 `docs/test-design/harness/L7-consumer-l1-profile-test-design.md` の `CANDIDATE-U-CL1-001`〜`011` が固定する。Issue #2440 A1/A3/A4/A5 のうち、導入先 consumer の L1 契約、G1/G3 入力、sub-doc profile 分離を定義し、harness 自身の L1・雛形・実装は変更しない。本書と既存 `consumer-trace-gates.md` の consumer L1 入力記述が異なる箇所では、本書を #2440 の目標契約として優先し、既存記述は現行実装の記録として扱う。
 
 # consumer L1 profile — 関数設計 (issue #2440)
 
@@ -26,6 +27,14 @@ issue: 2440
 4. 旧配置からの移行時に誤った green を作らない条件 (§5)。
 
 対象外: 接続要件の表構造・操作網羅 oracle と G2 出口 (#2303)、L3 新規テンプレートの path (#2440 A6)、SR/CN の採番・表定義 (#2440 A10/A11)、暫定状態とプロト差し戻し (#2440 A12-A14)、consumer migration Pack (#2440 A29)。新しい層、gate、command は追加しない。
+
+## 1.1 単体契約の入出力と不変条件
+
+| operation (内部契約名) | input / pre | output / post | invariant | oracle |
+|---|---|---|---|---|
+| `resolveConsumerL1RequirementInput(input: ConsumerProfileInput) => ConsumerL1RequirementResult` | `input.profile` は `consumer` / `harness-self` のいずれかで、既存 root resolver の選択結果から決める。`input.read(path)` は文書 text / missing / unreadable を返す read-only port。consumer profile では §3.2 の canonical path を読む | 成功は `{ok: true, path, docTypeId, requirementIds, warnings}`。失敗は `{ok: false, findings}`。空集合を成功として返さない。consumer 成功時の `path` と `docTypeId` は §3.2 の値、`requirementIds` は A8 表から抽出した非空 BR ID 集合 R | profile は root 選択だけで決まり、個別文書の有無から変更しない。G1/G3 は同じ成功結果を使う。read は文書・repo・harness DB を変更しない | `CANDIDATE-U-CL1-001`〜`011` |
+
+以下は unit-test-granularity の振る舞いを示す契約名で、実装の public/exported API を固定しない。consumer profile では `DOC-L1-REQUIREMENTS` と一意な A8 6列表だけを受理し、必須表欠落・複数・列不一致・ID 0件は失敗にする。`l1.non_business_section` は別表への warning であり、成功した A8 表がある場合でも BR集合へ追加しない。A8 表が無い場合は、そのwarningや `DOC-L1-BASE-RESEARCH` が存在しても失敗する。harness-self profile は既存 G1/G3 入力と結果を維持する。
 
 ## 2. Profile の選択と互換境界
 
@@ -83,7 +92,7 @@ A21 の `l1.non_business_section` は必須 BR 表以外に追加された機能
 - profile を解決した後、consumer input を harness L1 の path へ fallback しない。入力の存在で profile 自体を切り替えない。
 - G1/G3 の両方で L1 ID 集合を同じ規則で抽出する。片方だけ新旧 path が違う契約は禁止する。
 
-## 5. Migration / compatibility
+## 5. 移行と互換性
 
 旧 consumer L1 path は `docs/design/L1-requirements/functional-requirements.md`、旧 G1/G3 table は `#### 第4章 機能要求一覧` と `要求ID|要求名|要求内容|優先度|展開先` である (`consumer-trace-gates.md` §5/§6、現行 `consumer-trace.ts`)。新 contract は次の一方向切替を行う。
 

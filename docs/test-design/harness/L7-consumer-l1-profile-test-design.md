@@ -5,6 +5,7 @@ executed_at_layer: L7
 artifact_type: test_design
 pair_artifact: docs/design/harness/L6-function-design/consumer-l1-profile.md
 status: draft
+owner: PM
 updated: 2026-12-15
 issue: 2440
 ---
@@ -16,6 +17,8 @@ issue: 2440
 対になる L6 は `docs/design/harness/L6-function-design/consumer-l1-profile.md`。この文書は consumer / harness-self の sub-doc 分離、consumer L1 の canonical input、G1/G3 の共有、旧配置 fail-close を検証する oracle を定義する。
 
 本 pair は候補 ID (`CANDIDATE-U-CL1-*`) を宣言する。テスト実装、候補昇格、実装はこの PR に含めない。既存 `consumer-trace-gates.md` §13 の harness L1→L3 descent、§15 の G3 consumer 縮退と既存 oracle は維持する。候補 001/002/010 は harness 側不変を明示して誤った全体変更を検出する。
+
+この候補専用文書が oracle の正本であり、draft の間は共有 `L7-unit-test-design.md` に索引行を追加しない。正式 ID への昇格と共有索引の登録は、テスト実装の候補昇格 PR で 1:1 に同時実施する。これは `L7-consumer-definition-of-ready-test-design.md` の候補段階と同じ分割である。
 
 ## 2. Fixture / test boundary
 
