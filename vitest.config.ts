@@ -10,12 +10,10 @@ const assertionRequiredExport = fileURLToPath(
   new URL("./tests/support/vitest-assertion-required-export.mjs", import.meta.url),
 );
 
-// testTimeout は既定 30 秒。Windows CI の job だけ UT_TDD_VITEST_TEST_TIMEOUT_MS (30000〜120000) で広げる。
-// 不正・範囲外の値は 30 秒に戻す (無制限にはしない)。
-export function resolveVitestTestTimeoutMs(env: Record<string, string | undefined>): number {
-  const raw = env.UT_TDD_VITEST_TEST_TIMEOUT_MS;
-  const value = raw !== undefined && /^\d+$/.test(raw) ? Number(raw) : Number.NaN;
-  return value >= 30_000 && value <= 120_000 ? value : 30_000;
+// testTimeout は既定 30 秒。GitHub Actions の Windows runner (CI=true かつ win32) だけ 90 秒にする。
+// Windows runner の速度のばらつきによる偽の timeout を避けるためで、local と Linux CI は 30 秒のまま。
+export function resolveVitestTestTimeoutMs(input: { ci?: string; platform: string }): number {
+  return input.ci === "true" && input.platform === "win32" ? 90_000 : 30_000;
 }
 
 // ローカルの既定の worker 数の上限 (issue #1665、docs/design/harness/L6-function-design/vitest-worker-cap.md)。
@@ -34,7 +32,7 @@ export default defineConfig({
     runner: assertionRequiredRunner,
     include: ["tests/**/*.test.ts"],
     exclude: ["node_modules/**", "dist/**", "coverage/**", ".git/**", "**/.ut-tdd/**"],
-    testTimeout: resolveVitestTestTimeoutMs(process.env),
+    testTimeout: resolveVitestTestTimeoutMs({ ci: process.env.CI, platform: process.platform }),
     ...(localMaxWorkers === undefined ? {} : { maxWorkers: localMaxWorkers }),
     setupFiles: ["tests/windows-hide-setup.ts", "tests/claude-probe-fence-setup.ts"],
     globalSetup: ["tests/global-setup.ts"],
