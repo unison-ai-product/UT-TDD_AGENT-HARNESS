@@ -35,8 +35,7 @@ type ReapFacts = {
 type EvaluateReap = (
   facts: ReapFacts,
   record: undefined,
-  state: "stale" | "merged",
-  context: { now: string },
+  context: { state: "stale" | "merged"; now: string },
 ) => { allow: true; mergedClean: boolean } | { allow: false; reason: string };
 
 function isMissingContractModule(error: unknown, suffix: string): boolean {
@@ -320,8 +319,7 @@ describe("issue #384 first Red: worktree reap safety preconditions", () => {
         worktreeFiles: [{ path: "C:/dev/worker-384/a", mtime: "2026-12-11T06:00:00.000Z" }],
       }),
       undefined,
-      "stale",
-      { now },
+      { state: "stale", now },
     );
     expect(exact).toEqual({ allow: false, reason: "active_recently" });
 
@@ -330,8 +328,7 @@ describe("issue #384 first Red: worktree reap safety preconditions", () => {
         worktreeFiles: [{ path: "C:/dev/worker-384/a", mtime: "2026-12-11T05:59:59.000Z" }],
       }),
       undefined,
-      "stale",
-      { now },
+      { state: "stale", now },
     );
     expect(older).toMatchObject({ allow: true });
 
@@ -340,8 +337,7 @@ describe("issue #384 first Red: worktree reap safety preconditions", () => {
         worktreeFiles: [{ path: "C:/dev/worker-384/a", mtime: "2026-12-11T11:59:59.000Z" }],
       }),
       undefined,
-      "stale",
-      { now },
+      { state: "stale", now },
     );
     expect(recent).toEqual({ allow: false, reason: "active_recently" });
 
@@ -357,8 +353,7 @@ describe("issue #384 first Red: worktree reap safety preconditions", () => {
         ],
       }),
       undefined,
-      "stale",
-      { now },
+      { state: "stale", now },
     );
     expect(excludedOnly).toMatchObject({ allow: true });
   });
@@ -378,8 +373,7 @@ describe("issue #384 first Red: worktree reap safety preconditions", () => {
         worktreeFiles: [{ path: "C:/dev/worker-384/a", mtime: "2026-12-10T00:00:00.000Z" }],
       }),
       undefined,
-      "stale",
-      { now },
+      { state: "stale", now },
     );
     expect(result).toEqual({ allow: false, reason: "lease_alive" });
   });
@@ -393,8 +387,7 @@ describe("issue #384 first Red: worktree reap safety preconditions", () => {
         worktreeFiles: [{ path: "C:/dev/worker-384/a", mtime: "2026-12-11T11:59:59.000Z" }],
       }),
       undefined,
-      "stale",
-      { now },
+      { state: "stale", now },
     );
     expect(result).toEqual({ allow: false, reason: "active_recently" });
   });
@@ -464,7 +457,9 @@ describe("issue #384 first Red: worktree reap safety preconditions", () => {
       ],
     ];
     for (const [branch, input, expected] of cases) {
-      expect(evaluateReap(input, undefined, "stale", { now }), branch).toMatchObject(expected);
+      expect(evaluateReap(input, undefined, { state: "stale", now }), branch).toMatchObject(
+        expected,
+      );
     }
   });
 
@@ -478,7 +473,10 @@ describe("issue #384 first Red: worktree reap safety preconditions", () => {
       [facts({ targetPath: "D:/outside/worker-384" }), "protected_target"],
     ];
     for (const [input, reason] of cases) {
-      expect(evaluateReap(input, undefined, "stale", { now })).toEqual({ allow: false, reason });
+      expect(evaluateReap(input, undefined, { state: "stale", now })).toEqual({
+        allow: false,
+        reason,
+      });
     }
   });
 
@@ -489,8 +487,7 @@ describe("issue #384 first Red: worktree reap safety preconditions", () => {
     const result = evaluateReap(
       facts({ worktreeFiles: [{ path: "C:/dev/worker-384/a", mtime: "unreadable" }] }),
       undefined,
-      "stale",
-      { now },
+      { state: "stale", now },
     );
     expect(result).toEqual({ allow: false, reason: "activity_unknown" });
   });
