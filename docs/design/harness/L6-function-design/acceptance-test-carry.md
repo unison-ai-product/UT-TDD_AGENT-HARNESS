@@ -11,7 +11,7 @@ issue: 2470
 owner: PM
 ---
 
-> **L6 contract marker (draft):** `validateAcceptanceDeclarations(rows, baseline)`, `deriveAcceptanceRunPlan(input, impactGraph)`, `preflightAcceptanceEnvironment(at, observed)` は UTV4-FR-065 / UTV4-AC-078(a,c,d) の純粋な判定境界である。テスト実行、ツール導入、権限変更、catalog生成、release判定の記録は行わない。候補 oracle の詳細は対の L7 文書に置く。
+> **L6 contract marker (draft):** `readAcceptanceSource(sourceFiles, baseline, ciRecord)`, `deriveAcceptanceRunPlan(input, impactGraph)`, `preflightAcceptanceEnvironment(at, observed)`, `executeAcceptancePlan(...)` は UTV4-FR-065 / UTV4-AC-078(a,c,d) の判定境界である。読み取り関数と計画関数は純粋、実行調整関数だけが登録済みexecutorを呼ぶ。ツール導入、権限変更、catalog生成、GitHub操作、release判定の永続記録は行わない。候補 oracle の詳細は対の L7 文書に置く。
 
 ## 関数契約
 
@@ -21,10 +21,27 @@ owner: PM
 type DeclarationRow = Readonly<Record<string, unknown>>;
 type DeclarationFinding = Readonly<{ id: string | null; code: string; fields: readonly string[] }>;
 type LegacyDeclaration = Readonly<{ id: string; rowDigest: string; missingFields: readonly string[] }>;
+type AcceptanceSourceFile = Readonly<{ path: string; rows: readonly DeclarationRow[] }>;
+type CiAcceptanceRecord = Readonly<{ expectedAts: readonly string[]; executedAts: readonly string[] }>;
+type PriorAcceptanceResult = Readonly<{
+  atId: string;
+  outcome: "PASS" | "PASS-WEAK" | "FAIL";
+  releaseHead: string;
+  declarationDigest: string;
+  dependencyFingerprints: ReadonlyMap<string, string>; // keyは正規化済みdependency path
+  inputFingerprint: string;
+  environmentFingerprint: string;
+  evidenceBinding: "exact" | "weak" | "missing";
+}>;
+type RegisteredExecutionKind = string; // 登録済みexecutor registryのキー。未登録値はfinding。
 type DeclarationValidation = Readonly<{
   valid: readonly ValidDeclaration[];
   legacyUnclassified: readonly LegacyDeclaration[];
   invalid: readonly DeclarationFinding[];
+  findings: readonly DeclarationFinding[];
+  sourceAtIds: readonly string[];
+  expectedAts: readonly string[];
+  executedAts: readonly string[];
 }>;
 type ValidDeclaration = Readonly<{
   id: string;
@@ -40,7 +57,11 @@ type ValidDeclaration = Readonly<{
 }>;
 type Baseline = Readonly<{ commit: string; rowDigests: ReadonlyMap<string, string> }>;
 
-validateAcceptanceDeclarations(rows: readonly DeclarationRow[], baseline: Baseline) => DeclarationValidation;
+readAcceptanceSource(
+  sourceFiles: readonly AcceptanceSourceFile[],
+  baseline: Baseline,
+  ciRecord: CiAcceptanceRecord,
+) => DeclarationValidation;
 
 type RunPlanInput = Readonly<{
   currentBase: string;
@@ -49,13 +70,25 @@ type RunPlanInput = Readonly<{
   declarations: DeclarationValidation;
   priorAcceptedHead: string | null;
   priorResults: readonly PriorAcceptanceResult[];
-  candidateDependencyFingerprints: ReadonlyMap<string, string>;
+  candidateDependencyFingerprints: ReadonlyMap<string, string>; // keyは正規化済みdependency path
+  candidateInputFingerprint: string;
+  candidateEnvironmentFingerprint: string;
 }>;
 type ImpactGraph = Readonly<{ head: string; readPathsByAt: ReadonlyMap<string, readonly string[]> }>;
-type AtDisposition = "required" | "carry_eligible" | "legacy_unclassified" | "invalid" | "blocked";
+type AtDisposition = "required" | "carry_eligible" | "legacy_unclassified" | "invalid" | "not_applicable";
+type RunBinding = Readonly<{
+  currentBase: string;
+  candidateHead: string;
+  priorAcceptedHead: string | null;
+  priorDependencyFingerprints: ReadonlyMap<string, string> | null;
+  candidateDependencyFingerprints: ReadonlyMap<string, string>;
+  priorInputFingerprint: string | null;
+  candidateInputFingerprint: string;
+  priorEnvironmentFingerprint: string | null;
+  candidateEnvironmentFingerprint: string;
+}>;
 type AtPlan = Readonly<{ id: string; disposition: AtDisposition; reasons: readonly string[]; binding: RunBinding }>;
-type RunBinding = Readonly<{ currentBase: string; candidateHead: string; priorAcceptedHead: string | null }>;
-type AcceptanceRunPlan = Readonly<{ ats: readonly AtPlan[]; complete: boolean }>;
+type AcceptanceRunPlan = Readonly<{ ats: readonly AtPlan[]; findings: readonly DeclarationFinding[] }>;
 
 deriveAcceptanceRunPlan(input: RunPlanInput, impactGraph: ImpactGraph) => AcceptanceRunPlan;
 
@@ -63,17 +96,35 @@ type EnvironmentObservation = Readonly<{ key: string; value: unknown; source: st
 type PreflightResult = Readonly<{ status: "ready" | "blocked"; reasons: readonly string[] }>;
 
 preflightAcceptanceEnvironment(at: ValidDeclaration, observed: readonly EnvironmentObservation[]) => PreflightResult;
+
+type ExecutionResult = Readonly<{ atId: string; outcome: "PASS" | "FAIL" | "BLOCKED"; reasons: readonly string[] }>;
+type AcceptanceReleaseResult = Readonly<{
+  results: readonly ExecutionResult[];
+  complete: boolean; // すべて評価済みか。FAIL outcome自体はcompleteをfalseにしない。
+  incompleteAtIds: readonly string[];
+}>;
+executeAcceptancePlan(
+  plan: AcceptanceRunPlan,
+  preflightByAt: ReadonlyMap<string, PreflightResult>,
+  executors: ReadonlyMap<RegisteredExecutionKind, (at: ValidDeclaration) => ExecutionResult>,
+  declarations: ReadonlyMap<string, ValidDeclaration>,
+) => AcceptanceReleaseResult;
 ```
+
+`readAcceptanceSource` はファイルI/O自体を持たず、既存readerが渡した source row を検証する。正本は `docs/test-design/harness/L12-*.md` の全3ファイルであり、AT識別子は `| **AT-` で始まる表行の先頭セルから取得する。基準tree `67aa70cb9904b452accc7f3d6f52cbd309844b73` の正本にはこの規則で118行ある。`buildImpactGraph` が同じ3ファイルの全AT-IDを読むため、正本とgraphの対象範囲を一致させる。基準IDがsourceから消えた場合、重複/不正行と同じくfindingを返す。`expectedAts` と `executedAts` が空なのに sourceAtIds が空でない場合もCI照合findingとし、release結果をcompleteにしない。
+
+`mandatoryWhen` が今回のreleaseに適用されない有効ATは `not_applicable` とし、実行・carryの対象にしない。`deriveAcceptanceRunPlan` は環境観測を受けないため `blocked` を返さない。環境不適合は `preflightAcceptanceEnvironment` の結果であり、必須ATの実行を止める。`executeAcceptancePlan` はpreflight成功済みの `required` ATだけを登録済みexecutorへ渡し、carry対象やblocked/legacy/invalid/not_applicableを実行しない。 blocked・legacy・invalid・CI照合不備が1件でもあれば最終 `AcceptanceReleaseResult.complete` はfalseとなる。
 
 ### 事前条件・事後条件・不変条件
 
 | Function | Signature | pre | post | invariant | oracle |
 |---|---|---|---|---|---|
-| `validateAcceptanceDeclarations` | `(rows: readonly DeclarationRow[], baseline: Baseline) => DeclarationValidation` | rowsはL12 reader順。baselineは固定基準commitと行digest。未知値・欠落値も入力として受ける。 | 全行を独立に検査し、valid / `legacyUnclassified` / `invalid` の互いに排他的な集合を返す。重複ID、必須項目欠落/不正、未知要件・実行種別、不正path/条件はfindingになる。基準digest一致の未移行行は`legacyUnclassified`にIDと欠落項目を付け、valid宣言へ変換しない。 | 入力と基準を変更せず、例外を投げない。 | `U-ATCARRY-001–004` |
-| `deriveAcceptanceRunPlan` | `(input: RunPlanInput, impactGraph: ImpactGraph) => AcceptanceRunPlan` | current base/head、変更path集合、candidate-head graph、宣言検証結果、prior head/resultを別識別値として受ける。変更pathまたはgraph headが不明/不一致でも拒否理由を作れる。 | 各ATにちょうど1 dispositionと理由を返す。carryは完全有効な宣言、空の関連差分、candidate-headで再計算した全依存fingerprint一致、exact prior headに束縛されたPASS、同一宣言digestと入力/環境識別一致の全条件を満たす場合だけ。`currentBase`をprior headとして使わず、unknown/missing/weak/mismatchはcarryしない。executorを呼ばず、AT間で結果を流用せず、未分類ATを個別denyしつつ独立ATの判定を続ける。 | 出力は入力に対して決定的。変更を行わずexecutorを呼ばない。 | `U-ATCARRY-005–008`, `U-ATCARRY-012` |
-| `preflightAcceptanceEnvironment` | `(at: ValidDeclaration, observed: readonly EnvironmentObservation[]) => PreflightResult` | atは検証済み宣言。observedは既存read-only observerの結果だけで、観測不能は省略または`unknown`。 | 全ての宣言前提が観測済みかつ適合するときだけ`ready`。欠落・unknown・false・版不適合は該当キーの理由を付けて`blocked`。 | executor呼出し、install/auth/permission/host設定変更なし。宣言外runtimeへfallbackしない。入力を変更しない。 | `U-ATCARRY-009–011` |
+| `readAcceptanceSource` | `(sourceFiles, baseline, ciRecord) => DeclarationValidation` | sourceFilesはL12-*.md全3ファイルのreader順、baselineは固定基準commitと全行digest、CI記録はexpected/executed ID集合。未知値・欠落値も入力として受ける。 | 全行を独立検査し、valid / `legacyUnclassified` / `invalid` を返す。基準ID消失、重複ID、必須項目欠落/不正、未知要件・未登録実行種別、不正path/条件、AT正本に対する空/不一致CI記録をfindingにする。基準digest一致の未移行行はIDと欠落項目を付け、validにしない。 | 入力を変更せず、例外を投げず、ファイルI/Oをしない。 | `CANDIDATE-U-ATCARRY-001–004` |
+| `deriveAcceptanceRunPlan` | `(input: RunPlanInput, impactGraph: ImpactGraph) => AcceptanceRunPlan` | current base/head、変更path集合、candidate-head graph、宣言検証結果、prior head/result、candidate input/environment fingerprintを別識別値として受ける。変更pathまたはgraph headが不明/不一致でも拒否理由を作れる。 | 各ATにちょうど1 dispositionと理由を返す。mandatory_when不成立は`not_applicable`。carryはrelease適用済みの完全有効宣言、空の関連差分、candidate-headで再計算した全依存fingerprint・入力fingerprint・環境fingerprint一致、exact prior headに束縛されたPASS、同一宣言digestの全条件を満たす場合だけ。`currentBase`をprior headとして使わず、unknown/missing/weak/mismatchはcarryしない。executorを呼ばず、AT間で結果を流用せず、未分類ATを個別denyしつつ独立ATの判定を続ける。 | 出力は入力に対して決定的。変更を行わずexecutorを呼ばない。 | `CANDIDATE-U-ATCARRY-005–008, 013` |
+| `preflightAcceptanceEnvironment` | `(at: ValidDeclaration, observed: readonly EnvironmentObservation[]) => PreflightResult` | atは検証済み宣言。observedは既存read-only observerの結果だけで、観測不能は省略または`unknown`。 | 全ての宣言前提が観測済みかつ適合するときだけ`ready`。欠落・unknown・false・版不適合は該当キーの理由を付けて`blocked`。 | 出力は決定的。例外を投げず、executor呼出し、install/auth/permission/host設定変更なし。宣言外runtimeへfallbackしない。入力を変更しない。 | `CANDIDATE-U-ATCARRY-009–011` |
+| `executeAcceptancePlan` | `(plan, preflightByAt, executors, declarations) => AcceptanceReleaseResult` | 計画、各ATのpreflight結果、登録済みexecutor、検証済み宣言を受ける。 | preflight readyの`required`だけをexecutorへ渡す。blocked/legacy/invalid/not_applicable/carry対象は呼び出さない。未評価ATをIDで返す。`plan.findings`または未評価ATがあればcomplete=false。実行済みFAILはcompleteな結果として記録する。 | 宣言外executorを使わず、導入・認証・権限変更/fallbackをしない。結果を永続化せず、全体不完全を隠さない。 | `CANDIDATE-U-ATCARRY-004, 009–013` |
 
-L7候補oracleはこの対応表の各条件を実行可能な入力・期待出力へ落とす正本である。上記の型名は契約を明確にするための型付き擬似署名であり、後続実装の既存ドメイン型を置き換える要求ではない。
+L7候補oracleはこの対応表の各条件を実行可能な入力・期待出力へ落とす正本である。`PriorAcceptanceResult` は前回release head、宣言digest、pathをkeyとする全依存fingerprint、入力fingerprint、環境fingerprint、PASS種別、束縛強度を持つ。`RegisteredExecutionKind` は登録済みexecutor registryのkeyであり、未登録値は宣言findingとなる。上記の型名は契約を明確にするための型付き擬似署名であり、後続実装の既存ドメイン型を置き換える要求ではない。
 
 # リリース受入の選択と事前検査 — 関数設計 (W12)
 
@@ -81,10 +132,10 @@ L7候補oracleはこの対応表の各条件を実行可能な入力・期待出
 
 本契約は AC-078(a)(c)(d) を扱う。AT宣言を検証し、release時に既存の受入テスト正本を読み、今回の必須実行と前回 PASS の流用候補を分け、実行前にATの環境前提を検査する。受入catalogの手編集または生成である AC-078(b) は FR-065 のとおり保留する。このsliceでは生成JSON catalogを作らず、既存AT表も変更しない。
 
-既存の正本は `docs/test-design/harness/L12-acceptance-test-design.md` で、契約基準tree `67aa70cb9904b452accc7f3d6f52cbd309844b73` に過去のAT宣言117件を含む。ただし全件に FR-065 の依存範囲、実行種別、環境、入力、必須条件がそろっているわけではない。このcommitのAT IDと各行digestから既存行を機械的に区別し、手書き allowlist は作らない。宣言欠落と、契約導入前の不完全な宣言を別状態にする。
+既存の正本は `docs/test-design/harness/L12-*.md` の全3ファイルである。AT行は `| **AT-` で始まる表行の先頭セルから識別し、基準tree `67aa70cb9904b452accc7f3d6f52cbd309844b73` の `L12-acceptance-test-design.md` にはこの規則で118件ある。全3ファイルを対象にするのは `buildImpactGraph` が同じ範囲のAT-IDを読むためである。ただし全件に FR-065 の依存範囲、実行種別、環境、入力、必須条件がそろっているわけではない。このcommitのAT IDと各行digestから既存行を機械的に区別し、手書き allowlist は作らない。宣言欠落と、契約導入前の不完全な宣言を別状態にする。
 
 - 必須フィールドが無い、または不正なATはすべてAT単位でdenyする。新規または意味の変わった行は `invalid`、契約導入前からあり変更されていない行は `legacy_unclassified` とする。どちらも受入済ATとして実行したり流用したりしない。AT IDと欠落/不正項目を示す。
-- 移行レポートは、宣言済み・不正・未分類の旧AT・今回必須・流用候補・実行不可の件数とAT IDを出す。117件すべてを1つのPRで手入力修正することも、無関係の作業を停止することも求めない。対象範囲に未分類ATが残るrelease受入は `incomplete` とし、`complete` にしない。
+- 移行レポートは、宣言済み・不正・未分類の旧AT・今回必須・流用候補・実行不可の件数とAT IDを出す。118件すべてを1つのPRで手入力修正することも、無関係の作業を停止することも求めない。対象範囲に未分類ATが残るrelease受入は `incomplete` とし、`complete` にしない。
 
 既存L12表をAT IDの正本として維持する。catalog生成器や編集可能な生成物はここでは定めない。AC-078(b) の将来判断は、この宣言と検証契約を保つ。
 
