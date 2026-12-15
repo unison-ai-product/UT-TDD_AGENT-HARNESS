@@ -31,10 +31,10 @@ evidenceId: `PLAN-L7-63-plan-registry-fingerprint`。処分: `transferred`、ver
 
 evidenceId: `PLAN-L7-64-team-runner-launch`。処分: `transferred`、verdict: `consistent`。
 
-- PLAN の契約: `ut-tdd team run` は Claude / Codex 共通の launch plan を作り、既定は dry-run、`--execute` のときだけ
+- PLAN の契約: team run (現在は退役済み) は Claude / Codex 共通の launch plan を作り、既定は dry-run、`--execute` のときだけ
   provider を起動する。実行は `team_runner` slot で囲み、`strategy=parallel` は `max_parallel` ごとの batch で動かす。
 - 設計文書: `docs/design/harness/L6-function-design/agent-slots.md` の「§4 carry / 次工程」の
-  「`ut-tdd team run` 配線」が、dry-run 既定、`--execute` 時の `executeTeamRunPlan` と
+  「team run 配線」が、dry-run 既定、`--execute` 時の `executeTeamRunPlan` と
   `fireSlot(slot_source="team_runner")`、`max_parallel` batch、serialization 時の sequential 縮退を記述している。
   `docs/design/harness/L4-basic-design/architecture.md` の「§3.1 Level 1 — サブシステム」の team 行にも、
   共通 launch plan と明示 `--execute` が書かれている。
