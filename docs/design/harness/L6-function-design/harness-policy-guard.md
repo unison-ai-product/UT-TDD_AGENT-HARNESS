@@ -10,7 +10,7 @@ related_l0: docs/governance/harness-policy.md
 issue: 2556
 ---
 
-> **L6 contract marker**: `checkPolicyStageA(input: PolicyStageAInput) => PolicyStageAResult`、`extractPolicyJudgement(logText: string) => Outcome<PolicyJudgement>`、`evaluatePolicyGate(input: PolicyGateInput) => PolicyGateDecision` は unit-test-granularity contracts である。DbC は §8。oracle は対の L7 (`CANDIDATE-U-HPG-001〜030` と live 受入 `CANDIDATE-ST-HPG-001`) が固定する。本書は草案で、非著者 family の review を経て凍結する。
+> **L6 contract marker**: `checkPolicyStageA(input: PolicyStageAInput) => PolicyStageAResult`、`extractPolicyJudgement(logText: string) => Outcome<PolicyJudgement>`、`evaluatePolicyGate(input: PolicyGateInput) => PolicyGateDecision` は unit-test-granularity contracts である。DbC は §8。oracle は対の L7 (`CANDIDATE-U-HPG-001〜031` と live 受入 `CANDIDATE-ST-HPG-001`) が固定する。本書は草案で、非著者 family の review を経て凍結する。
 
 # Harness Policy Guard — 関数設計 (issue #2556)
 
@@ -171,14 +171,14 @@ status は commit (head) ごとに付く。新しい head には前の head の 
 
 **record は、既存の PO 決定台帳 `docs/governance/candidates/v4-decision-ledger.json` の行である** (HP-004: 新しい台帳・hook・記録形式を作らない)。PO の指示は、台帳の `source` (Issue / comment の参照) を持つ V4D 行として、通常の PR で記録済みである (例: V4D-117)。台帳は既存の `v4-ledger-check.mjs` が形を検査する。
 
-行に任意の項目 `policy_changes` (配列) を足す。1 要素は `{ "path": <policyPath>, "pr": <PR 番号>, "base_digest": <変更前の policyPath の sha256> }` で、対象 (PR) と revision を名指しする。
+行に任意の項目 `policy_changes` (配列) を足す。1 要素は `{ "path": <policyPath>, "pr": <PR 番号>, "target_digest": <変更後 (PR の head) の policyPath の sha256> }` で、対象 (PR) と、変更後の本文 (revision) を名指しする。
 
 段 A の出どころの検査 (`ProvenancePort.verify`) は、次をすべて機械で照合する。1 つでも欠ければ fail-close である。
 
 1. **base 側の台帳**に `status: active` かつ `verified: true` の行があり、その `policy_changes` に、変更する `policyPath`・この PR の番号の要素がある (出どころは、PO の発話を参照する既存の決定行である。AI・memory・session summary は台帳の行にならない。PR 自身が足した行は base に無いので数えない)。
-2. その要素の `base_digest` が、merge-base 時点の `policyPath` の sha256 と一致する (revision の束縛。変更が merge されると base の内容が変わるため、同じ行を別の変更へ流用できない: AC-001 (d))。
+2. その要素の `target_digest` が、PR の head 時点の `policyPath` (head 側の blob) の sha256 と一致する (revision の束縛。指示は変更後の本文そのものを名指しするので、同じ PR で本文が変わった後の head、別の変更への流用はできない: AC-001 (d))。
 3. 変更する対象 path が、その行に名指しされた path の範囲内である。
 
 発話が変更の内容に対応するか (意味) は、本書 §6 の `POLICY:` 行が既存の review の中で判定する。追加の呼び出し・人の操作は足さない。判定に使う台帳の行は、段 B の request に変更の本文と一緒に入れる (§6 の既存の入口)。
 
-**実装 PR がすること**: (1) `ProvenancePort.verify` の入力を、base の台帳の本文と digest に置き換え、`PoInstructionRecord` の `origin` / `quote` / `headSha` を削除する (自己申告の項目は使わない)。(2) `policy-guard-cli.ts` が base の台帳を `git show` で読み、port に渡す。(3) `v4-ledger-check.mjs` に `policy_changes` の形の検査を足す。hook・台帳・保管場所の新設はしない。
+**実装 PR がすること**: (1) `ProvenancePort.verify` の入力を、base の台帳の本文と、head 側の `policyPath` の sha256 に置き換え、`PoInstructionRecord` の `origin` / `quote` / `headSha` を削除する (自己申告の項目は使わない)。(2) `policy-guard-cli.ts` が base の台帳を `git show` で読み、port に渡す。(3) `v4-ledger-check.mjs` に `policy_changes` の形の検査を足す。hook・台帳・保管場所の新設はしない。
