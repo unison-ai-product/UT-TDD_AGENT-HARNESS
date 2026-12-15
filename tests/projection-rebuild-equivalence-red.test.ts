@@ -29,6 +29,7 @@ type ProjectionTableRows = {
   readComplete: boolean;
 };
 type ProjectionRebuildComparisonInput = {
+  sourceSnapshotIdCanonical: string;
   sourceSnapshotIdBefore: string;
   sourceSnapshotIdRebuilt: string;
   registeredTables: string[];
@@ -44,7 +45,7 @@ type ProjectionRebuildComparisonInput = {
   rebuilt: ProjectionTableRows[];
 };
 type ProjectionRebuildFinding = {
-  table: string;
+  table?: string;
   key?: Record<string, ProjectionValue>;
   kind:
     | "existing_only"
@@ -52,7 +53,9 @@ type ProjectionRebuildFinding = {
     | "content_mismatch"
     | "source_unmapped"
     | "source_snapshot_mismatch"
-    | "read_failed";
+    | "read_failed"
+    | "canonical_only"
+    | "database_only";
   columns?: string[];
   reason?: string;
 };
@@ -75,7 +78,8 @@ const MODULE_SPEC = "../src/state-db/projection-rebuild-comparison.ts";
 const TEST_PATH = "tests/projection-rebuild-equivalence-red.test.ts";
 const TABLE = "ac012_projection_fixture";
 const COLUMNS = ["entry_id", "status", "attempt"];
-const ENTRIES = [
+type FixtureEntry = { entry_id: string; status: string; attempt: number | string };
+const ENTRIES: FixtureEntry[] = [
   { entry_id: "candidate-a", status: "open", attempt: 1 },
   { entry_id: "candidate-b", status: "accepted", attempt: 2 },
 ];
@@ -113,7 +117,7 @@ async function compare(
   )(input);
 }
 
-function makeSourceFixture(entries: typeof ENTRIES = ENTRIES) {
+function makeSourceFixture(entries: readonly FixtureEntry[] = ENTRIES) {
   const root = mkdtempSync(join(tmpdir(), "ut-tdd-ac012-source-"));
   tempRoots.push(root);
   const fixtureDir = join(root, "fixtures");
@@ -122,7 +126,7 @@ function makeSourceFixture(entries: typeof ENTRIES = ENTRIES) {
   writeFileSync(join(fixtureDir, "projection.json"), bytes);
   const sourceRows = JSON.parse(
     readFileSync(join(fixtureDir, "projection.json"), "utf8"),
-  ) as ProjectionRow[];
+  ) as FixtureEntry[];
   const sourceSnapshotId = createHash("sha256").update(bytes).digest("hex");
   const canonical: ProjectionTableRows = {
     table: TABLE,
@@ -136,9 +140,7 @@ function makeSourceFixture(entries: typeof ENTRIES = ENTRIES) {
 
 function makeMemoryProjection(entries: readonly ProjectionRow[], columns = COLUMNS) {
   const db = openHarnessDb(":memory:");
-  db.exec(
-    `CREATE TABLE ${TABLE} (entry_id TEXT PRIMARY KEY, status TEXT NOT NULL, attempt INTEGER NOT NULL)`,
-  );
+  db.exec(`CREATE TABLE ${TABLE} (entry_id TEXT PRIMARY KEY, status, attempt)`);
   const insert = db.prepare(`INSERT INTO ${TABLE} (entry_id, status, attempt) VALUES (?, ?, ?)`);
   for (const row of entries) insert.run(row.entry_id, row.status, row.attempt);
   const rows = db.prepare(`SELECT ${columns.join(", ")} FROM ${TABLE}`).all() as ProjectionRow[];
@@ -161,6 +163,7 @@ function makeInput(
   rebuilt: ProjectionTableRows,
 ): ProjectionRebuildComparisonInput {
   return {
+    sourceSnapshotIdCanonical: sourceSnapshotId,
     sourceSnapshotIdBefore: sourceSnapshotId,
     sourceSnapshotIdRebuilt: sourceSnapshotId,
     registeredTables: [TABLE],
@@ -230,7 +233,7 @@ describe("#1128 CANDIDATE-U-DBREBUILD-001..005 (AC-012 Red)", () => {
     }
   });
 
-  it.fails("002: reports a same-key, same-count rebuilt value mismatch with the exact column", async () => {
+  it.fails("002: reports same-key value and type mismatches with the exact columns", async () => {
     const source = makeSourceFixture();
     const beforeDb = makeMemoryProjection(source.entries);
     const changed = source.entries.map((entry) =>
@@ -255,6 +258,32 @@ describe("#1128 CANDIDATE-U-DBREBUILD-001..005 (AC-012 Red)", () => {
           columns: ["status"],
         }),
       );
+
+      const typeChanged = source.entries.map((entry) =>
+        entry.entry_id === "candidate-a" ? { ...entry, attempt: "1" } : entry,
+      );
+      const typeDb = makeMemoryProjection(typeChanged);
+      try {
+        const typeResult = await compare(
+          makeInput(
+            source.sourceSnapshotId,
+            source.canonical,
+            beforeDb.projection,
+            typeDb.projection,
+          ),
+        );
+        expect(typeResult.ok).toBe(false);
+        expect(typeResult.findings).toContainEqual(
+          expect.objectContaining({
+            table: TABLE,
+            key: { entry_id: "candidate-a" },
+            kind: "content_mismatch",
+            columns: ["attempt"],
+          }),
+        );
+      } finally {
+        typeDb.db.close();
+      }
     } finally {
       beforeDb.db.close();
       rebuiltDb.db.close();
@@ -291,7 +320,7 @@ describe("#1128 CANDIDATE-U-DBREBUILD-001..005 (AC-012 Red)", () => {
     }
   });
 
-  it.fails("004: missing ownership, snapshot drift, and incomplete reads fail closed with typed findings", async () => {
+  it.fails("004: unknown/duplicate/missing tables and incomplete source mappings fail closed", async () => {
     const source = makeSourceFixture();
     const beforeDb = makeMemoryProjection(source.entries);
     const rebuiltDb = makeMemoryProjection(source.entries);
@@ -317,37 +346,115 @@ describe("#1128 CANDIDATE-U-DBREBUILD-001..005 (AC-012 Red)", () => {
         expect.objectContaining({ kind: "source_unmapped" }),
       );
 
-      const mismatchedSnapshot = await compare({
-        ...base,
-        sourceSnapshotIdRebuilt: "different-snapshot",
-      });
-      expect(mismatchedSnapshot).toMatchObject({ ok: false, complete: false });
-      expect(mismatchedSnapshot.findings).toContainEqual(
-        expect.objectContaining({ kind: "source_snapshot_mismatch" }),
-      );
+      for (const malformed of [
+        { ...base, registeredTables: [TABLE, "unknown_fixture_table"] },
+        { ...base, registeredTables: [TABLE, TABLE] },
+        { ...base, before: [] },
+        { ...base, rebuilt: [] },
+      ]) {
+        const result = await compare(malformed);
+        expect(result).toMatchObject({ ok: false, complete: false });
+        expect(result.findings).toContainEqual(
+          expect.objectContaining({ kind: "source_unmapped" }),
+        );
+      }
 
-      const unreadable = await compare({
-        ...base,
-        canonicalRows: [{ ...source.canonical, readComplete: false }],
-      });
-      expect(unreadable).toMatchObject({ ok: false, complete: false });
-      expect(unreadable.findings).toContainEqual(expect.objectContaining({ kind: "read_failed" }));
+      const snapshotCases = [
+        { ...base, sourceSnapshotIdCanonical: "different-canonical" },
+        { ...base, sourceSnapshotIdBefore: "different-before" },
+        { ...base, sourceSnapshotIdRebuilt: "different-rebuilt" },
+        { ...base, sourceSnapshotIdCanonical: "" },
+        { ...base, sourceSnapshotIdBefore: "" },
+        { ...base, sourceSnapshotIdRebuilt: "" },
+      ];
+      for (const mismatch of snapshotCases) {
+        const result = await compare(mismatch);
+        expect(result).toMatchObject({
+          ok: false,
+          complete: false,
+          sourceSnapshotId: mismatch.sourceSnapshotIdCanonical,
+        });
+        expect(result.findings).toContainEqual(
+          expect.objectContaining({ kind: "source_snapshot_mismatch" }),
+        );
+        const finding = result.findings.find(
+          (candidate) => candidate.kind === "source_snapshot_mismatch",
+        );
+        expect(finding?.table).toBeUndefined();
+      }
+
+      for (const unreadable of [
+        { ...base, canonicalRows: [{ ...source.canonical, readComplete: false }] },
+        { ...base, before: [{ ...base.before[0], readComplete: false }] },
+        { ...base, rebuilt: [{ ...base.rebuilt[0], readComplete: false }] },
+      ]) {
+        const result = await compare(unreadable);
+        expect(result).toMatchObject({ ok: false, complete: false });
+        expect(result.findings).toContainEqual(expect.objectContaining({ kind: "read_failed" }));
+      }
     } finally {
       beforeDb.db.close();
       rebuiltDb.db.close();
     }
   });
 
-  it.fails("005: distinguishes existing-only, rebuilt-only, and value-mismatch rows", async () => {
+  it.fails("005: distinguishes all nonzero PK-presence patterns and counts DB-only keys", async () => {
     const source = makeSourceFixture();
-    const beforeDb = makeMemoryProjection([
+    const canonicalRows = [
       ...source.entries,
-      { entry_id: "before-ghost", status: "open", attempt: 10 },
+      { entry_id: "before-missing-rebuilt", status: "accepted", attempt: 20 },
+      { entry_id: "rebuilt-missing-before", status: "accepted", attempt: 21 },
+    ];
+    const sourceWithCases = makeSourceFixture(canonicalRows);
+    const beforeDb = makeMemoryProjection([
+      ...sourceWithCases.entries.filter((entry) => entry.entry_id !== "rebuilt-missing-before"),
+      { entry_id: "before-only", status: "open", attempt: 10 },
+      { entry_id: "database-only", status: "open", attempt: 11 },
     ]);
     const rebuiltDb = makeMemoryProjection([
-      { ...source.entries[0], status: "rejected" },
-      { entry_id: "rebuilt-ghost", status: "open", attempt: 11 },
+      ...sourceWithCases.entries.filter((entry) => entry.entry_id !== "before-missing-rebuilt"),
+      { entry_id: "rebuilt-only", status: "open", attempt: 12 },
+      { entry_id: "database-only", status: "open", attempt: 11 },
     ]);
+    try {
+      const result = await compare(
+        makeInput(
+          sourceWithCases.sourceSnapshotId,
+          sourceWithCases.canonical,
+          beforeDb.projection,
+          rebuiltDb.projection,
+        ),
+      );
+      expect(result.ok).toBe(false);
+      expect(result.findings).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ kind: "existing_only", key: { entry_id: "before-only" } }),
+          expect.objectContaining({ kind: "rebuilt_only", key: { entry_id: "rebuilt-only" } }),
+          expect.objectContaining({
+            kind: "existing_only",
+            key: { entry_id: "before-missing-rebuilt" },
+          }),
+          expect.objectContaining({
+            kind: "rebuilt_only",
+            key: { entry_id: "rebuilt-missing-before" },
+          }),
+          expect.objectContaining({ kind: "database_only", key: { entry_id: "database-only" } }),
+        ]),
+      );
+      expect(result.dbOnlyCount).toBe(2);
+    } finally {
+      beforeDb.db.close();
+      rebuiltDb.db.close();
+    }
+  });
+
+  it.fails("006: reports a canonical-only PK omitted from both databases", async () => {
+    const source = makeSourceFixture([
+      ...ENTRIES,
+      { entry_id: "canonical-only", status: "accepted", attempt: 20 },
+    ]);
+    const beforeDb = makeMemoryProjection(ENTRIES);
+    const rebuiltDb = makeMemoryProjection(ENTRIES);
     try {
       const result = await compare(
         makeInput(
@@ -357,22 +464,59 @@ describe("#1128 CANDIDATE-U-DBREBUILD-001..005 (AC-012 Red)", () => {
           rebuiltDb.projection,
         ),
       );
-      expect(result.ok).toBe(false);
-      expect(result.findings).toEqual(
-        expect.arrayContaining([
-          expect.objectContaining({ kind: "existing_only", key: { entry_id: "before-ghost" } }),
-          expect.objectContaining({ kind: "rebuilt_only", key: { entry_id: "rebuilt-ghost" } }),
-          expect.objectContaining({
-            kind: "content_mismatch",
-            key: { entry_id: "candidate-a" },
-            columns: ["status"],
-          }),
-        ]),
+      expect(result).toMatchObject({
+        ok: false,
+        complete: true,
+        sourceSnapshotId: source.sourceSnapshotId,
+        dbOnlyCount: 0,
+      });
+      expect(result.findings).toContainEqual(
+        expect.objectContaining({
+          table: TABLE,
+          key: { entry_id: "canonical-only" },
+          kind: "canonical_only",
+        }),
       );
-      expect(result.dbOnlyCount).toBe(1);
     } finally {
       beforeDb.db.close();
       rebuiltDb.db.close();
+    }
+  });
+
+  it.fails("007: rejects before/rebuilt agreement when both differ from the canonical value", async () => {
+    const source = makeSourceFixture([
+      ...ENTRIES,
+      { entry_id: "same-stale-row", status: "accepted", attempt: 30 },
+    ]);
+    const staleDb = makeMemoryProjection([
+      ...source.entries.filter((entry) => entry.entry_id !== "same-stale-row"),
+      { entry_id: "same-stale-row", status: "rejected", attempt: 30 },
+    ]);
+    const secondStaleDb = makeMemoryProjection([
+      ...source.entries.filter((entry) => entry.entry_id !== "same-stale-row"),
+      { entry_id: "same-stale-row", status: "rejected", attempt: 30 },
+    ]);
+    try {
+      const result = await compare(
+        makeInput(
+          source.sourceSnapshotId,
+          source.canonical,
+          staleDb.projection,
+          secondStaleDb.projection,
+        ),
+      );
+      expect(result).toMatchObject({ ok: false, complete: true, dbOnlyCount: 0 });
+      expect(result.findings).toContainEqual(
+        expect.objectContaining({
+          table: TABLE,
+          key: { entry_id: "same-stale-row" },
+          kind: "content_mismatch",
+          columns: ["status"],
+        }),
+      );
+    } finally {
+      staleDb.db.close();
+      secondStaleDb.db.close();
     }
   });
 });
