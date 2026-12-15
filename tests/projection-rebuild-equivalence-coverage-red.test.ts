@@ -100,7 +100,7 @@ function expectGlobalSnapshotMismatch(result: Result): void {
 
 describe("#1128 CANDIDATE-U-DBREBUILD-004 (AC-012 Red)", () => {
   for (const source of ["Canonical", "Before", "Rebuilt"] as const) {
-    it.fails(`rejects an empty ${source} snapshot ID independently`, async () => {
+    it(`rejects an empty ${source} snapshot ID independently`, async () => {
       const input = base();
       input[`sourceSnapshotId${source}`] = "";
       const result = await compare(input);
@@ -114,7 +114,7 @@ describe("#1128 CANDIDATE-U-DBREBUILD-004 (AC-012 Red)", () => {
   }
 
   for (const source of ["Canonical", "Before", "Rebuilt"] as const) {
-    it.fails(`rejects a changed ${source} snapshot ID independently`, async () => {
+    it(`rejects a changed ${source} snapshot ID independently`, async () => {
       const input = base();
       input[`sourceSnapshotId${source}`] = `changed-${source}`;
       const result = await compare(input);
@@ -127,7 +127,7 @@ describe("#1128 CANDIDATE-U-DBREBUILD-004 (AC-012 Red)", () => {
     });
   }
 
-  it.fails("rejects three equal but empty snapshot IDs", async () => {
+  it("rejects three equal but empty snapshot IDs", async () => {
     const result = await compare({
       ...base(),
       sourceSnapshotIdCanonical: "",
@@ -213,7 +213,7 @@ describe("#1128 CANDIDATE-U-DBREBUILD-004 (AC-012 Red)", () => {
     { name: "missing rebuilt table", mutate: (i) => ({ ...i, rebuilt: [] }) },
   ];
   for (const { name, mutate } of cases) {
-    it.fails(`rejects ${name} as source_unmapped`, async () => {
+    it(`rejects ${name} as source_unmapped`, async () => {
       const result = await compare(mutate(base()));
       expect(result).toMatchObject({ ok: false, complete: false });
       expect(result.findings).toContainEqual(expect.objectContaining({ kind: "source_unmapped" }));
@@ -226,7 +226,7 @@ describe("#1128 CANDIDATE-U-DBREBUILD-004 (AC-012 Red)", () => {
   }
 
   for (const source of ["canonical", "before", "rebuilt"] as const) {
-    it.fails(`read_failed identifies ${source} source and table`, async () => {
+    it(`read_failed identifies ${source} source and table`, async () => {
       const input = base();
       if (source === "canonical") input.canonicalRows = [rows(TABLE, false)];
       if (source === "before") input.before = [rows(TABLE, false)];
