@@ -123,15 +123,15 @@ describe("GitHub CLI default launch options", () => {
     }
   });
 
-  it("U-CMDINPUT-018: nodeGh sets a 30-second timeout", () => {
+  it("U-CMDINPUT-018: nodeGh sets a 90-second timeout", () => {
     expect(setup.timeout).toBe(90_000);
   });
 
-  it("U-CMDINPUT-018: default attestation sets a 30-second timeout", () => {
+  it("U-CMDINPUT-018: default attestation sets a 90-second timeout", () => {
     expect(attestation.timeout).toBe(90_000);
   });
 
-  it("U-CMDINPUT-018: live review gh sets a 30-second timeout", () => {
+  it("U-CMDINPUT-018: live review gh sets a 90-second timeout", () => {
     expect(liveGh.timeout).toBe(90_000);
   });
 
