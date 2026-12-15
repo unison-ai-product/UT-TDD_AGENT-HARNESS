@@ -17,20 +17,23 @@ export interface PolicyGuardConfig {
   idPrefix: string;
 }
 
-/** PO の指示 record。出どころが発注者の言葉の引用であり、対象 PR と head を名指しする。 */
-export interface PoInstructionRecord {
-  origin: "orderer_quote" | "agent_interpretation";
-  quote: string;
-  target: { pr: number; headSha: string };
+/**
+ * PO の指示の出どころの証拠 (UTV4-FR-001、L6 §12)。merge-base 側の既存の決定台帳の本文と、
+ * head 側 (PR の head) の policyPath の sha256。自己申告の項目 (origin / quote / headSha) は持たない。
+ * 読めない・無いものは null (fail-close)。
+ */
+export interface PoLedgerEvidence {
+  ledgerText: string | null;
+  policyHeadDigest: string | null;
 }
 
 export type ProvenanceVerdict = { ok: true } | { ok: false; reason: string };
 
-/** 出どころの検査 (UTV4-FR-001) の port。実装が main に入るまで呼び出し側は null を渡す。 */
+/** 出どころの検査 (UTV4-FR-001) の port。実装は policy-guard-provenance.ts。 */
 export interface ProvenancePort {
   verify(
-    record: PoInstructionRecord,
-    context: { prNumber: number; headSha: string; policyPath: string },
+    evidence: PoLedgerEvidence,
+    context: { prNumber: number; policyPath: string; paths: readonly string[] },
   ): ProvenanceVerdict;
 }
 
@@ -46,8 +49,8 @@ export interface PolicyStageAInput {
   /** merge-base 基点の変更一覧。 */
   changes: readonly GitChange[];
   prNumber: number;
-  headSha: string;
-  poRecord: PoInstructionRecord | null;
+  /** merge-base 側の台帳の証拠。取得できなければ null。 */
+  ledger: PoLedgerEvidence | null;
   provenance: ProvenancePort | null;
   baselines: readonly BaselineSnapshot[];
 }
@@ -116,26 +119,23 @@ function provenanceFindings(input: PolicyStageAInput): PolicyFinding[] {
   const id = `${input.config.idPrefix}-008`;
   const path = input.config.policyPath;
   const fail = (code: string, detail: string): PolicyFinding[] => [{ id, code, detail, path }];
-  const record = input.poRecord;
-  if (!record) return fail("po_record_missing", "PO の指示 record が無い (ポリシー文書は不変)");
-  if (record.origin !== "orderer_quote")
-    return fail("po_record_origin_not_orderer", "出どころが発注者の言葉の引用ではない");
-  if (record.target?.pr !== input.prNumber || record.target?.headSha !== input.headSha)
-    return fail("po_record_target_mismatch", "record がこの PR と head を名指ししていない");
+  const evidence = input.ledger;
+  if (!evidence) return fail("po_record_missing", "PO の指示の台帳の行が無い (ポリシー文書は不変)");
   if (!input.provenance) return fail("provenance_port_unavailable", "出どころの検査が使えない");
+  const paths = changedPaths(input.changes).filter((p) => isPolicyTargetPath(p, input.config));
   let verdict: ProvenanceVerdict | undefined;
   try {
-    verdict = input.provenance.verify(record, {
+    verdict = input.provenance.verify(evidence, {
       prNumber: input.prNumber,
-      headSha: input.headSha,
       policyPath: path,
+      paths,
     });
   } catch {
     return fail("provenance_port_error", "出どころの検査が例外で失敗した");
   }
   return verdict?.ok === true
     ? []
-    : fail("provenance_rejected", "出どころの検査が record を受理しなかった");
+    : fail("provenance_rejected", "出どころの検査が台帳の行を受理しなかった");
 }
 
 function baselineFindings(input: PolicyStageAInput, paths: readonly string[]): PolicyFinding[] {
