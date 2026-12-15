@@ -3,8 +3,8 @@
  * - UTV4-AC-023: legacy 負債 (許容 allowlist の Bun 発火) の green と current の新規発火の failure を
  *   `analyzeRuntimePortability` が path で区別し、`buildDoctorResult` の集計が両順序で failure を返すことを確かめる。
  * - UTV4-AC-056 (a): 選好軸の項目をポリシー文書の deny 条件へ昇格する変更は、
- *   出どころが発注者の言葉の引用である PO の指示 record なしには拒否される。
- *   依拠する oracle: CANDIDATE-U-HPG-001 / 003 / 004 (tests/policy-guard-stage-a.test.ts)。
+ *   出どころが PO の指示の台帳の行 (FR-001 の検証) なしには拒否される。
+ *   依拠する oracle: CANDIDATE-U-HPG-001 / 002 / 004 (tests/policy-guard-stage-a.test.ts)。
  */
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -14,7 +14,7 @@ import { buildDoctorResult } from "../src/doctor/result.ts";
 import type { GitChange } from "../src/github/git-diff.ts";
 import {
   checkPolicyStageA,
-  type PoInstructionRecord,
+  type PoLedgerEvidence,
   type PolicyGuardConfig,
   type ProvenancePort,
 } from "../src/github/policy-guard.ts";
@@ -72,49 +72,42 @@ describe("UTV4-AC-023: legacy の green は current の failure を相殺しな�
   });
 });
 
-describe("UTV4-AC-056 (a): 選好の項目は PO record なしに deny 条件へ昇格できない", () => {
+describe("UTV4-AC-056 (a): 選好の項目は PO の台帳の行なしに deny 条件へ昇格できない", () => {
   const CONFIG: PolicyGuardConfig = { policyPath: "docs/design/policy.md", idPrefix: "PP" };
-  const HEAD = "a".repeat(40);
   const changes: GitChange[] = [{ kind: "modified", path: CONFIG.policyPath }];
+  const ledger: PoLedgerEvidence = { ledgerText: "[]", policyHeadDigest: "0".repeat(64) };
   let portCalls = 0;
-  const acceptingPort: ProvenancePort = {
+  const portReturning = (ok: boolean): ProvenancePort => ({
     verify: () => {
       portCalls += 1;
-      return { ok: true };
+      return ok ? { ok: true } : { ok: false, reason: "no ledger row" };
     },
-  };
-  const stage = (poRecord: PoInstructionRecord | null) =>
+  });
+  const stage = (evidence: PoLedgerEvidence | null, provenance: ProvenancePort) =>
     checkPolicyStageA({
       config: CONFIG,
       changes,
       prNumber: 7,
-      headSha: HEAD,
-      poRecord,
-      provenance: acceptingPort,
+      ledger: evidence,
+      provenance,
       baselines: [],
     });
 
-  it("record が無い、または出どころが発注者の引用でない (引用なし) 昇格は failure で、port も呼ばれない", () => {
+  it("台帳の証拠が無い、または台帳に対応する行が無い昇格は failure (出どころが示せない)", () => {
     portCalls = 0;
-    const missing = stage(null);
-    const interpreted = stage({
-      origin: "agent_interpretation",
-      quote: "",
-      target: { pr: 7, headSha: HEAD },
-    });
+    const missing = stage(null, portReturning(true));
     expect(missing.state).toBe("failure");
     expect(missing.findings[0]?.code).toBe("po_record_missing");
-    expect(interpreted.state).toBe("failure");
-    expect(interpreted.findings[0]?.code).toBe("po_record_origin_not_orderer");
     expect(portCalls).toBe(0);
+
+    const unmatched = stage(ledger, portReturning(false));
+    expect(unmatched.state).toBe("failure");
+    expect(unmatched.findings[0]?.code).toBe("provenance_rejected");
+    expect(portCalls).toBe(1);
   });
 
-  it("発注者の引用を名指しする record なら昇格の検査は進む (拒否は record の欠落が原因と切り分ける)", () => {
-    const accepted = stage({
-      origin: "orderer_quote",
-      quote: "この方針を deny 条件にする",
-      target: { pr: 7, headSha: HEAD },
-    });
+  it("台帳の行を port が受理するなら検査は進む (拒否は出どころの欠落が原因と切り分ける)", () => {
+    const accepted = stage(ledger, portReturning(true));
     expect(accepted.findings).toEqual([]);
     expect(accepted.state).toBe("pending");
   });
