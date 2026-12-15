@@ -3,7 +3,7 @@ layer: L6
 artifact_type: design_doc
 sub_doc: function-spec
 artifact_role: topic_utv4_ac046_draft_issue_readiness
-status: draft
+status: confirmed
 owner: PM
 pair_artifact: docs/test-design/harness/L7-draft-issue-readiness-test-design.md
 related_l0: docs/governance/ut-tdd-agent-harness-concept_v3.1.md
