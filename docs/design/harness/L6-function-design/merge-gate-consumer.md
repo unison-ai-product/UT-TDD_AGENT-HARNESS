@@ -79,7 +79,9 @@ consumer が任意で置く設定ファイルは `ut-tdd.merge-gate.json` (repo 
 
 ## §6 FR-032 merge admission の残差 (D-E)
 
-merge admission は `origin/<default branch>` の最新観測と PR の現在の head SHA を使う。candidate HEAD が観測した base の先祖でない場合は `candidate_behind_base`、GitHub の `mergeable` が `CONFLICTING` の場合は §4 の `conflicting` で deny し、`gh pr merge` を呼ばない。`UNKNOWN` は従来どおり計算待ちとして deny する。base fetch、base/head SHA、mergeability のいずれかが取得不能・不正なら、競合なしとして通さず typed deny とする。`CANDIDATE-U-MGCONS-015`〜`016` がこれを検証する。
+merge admission は `origin/<default branch>` の最新観測と PR の現在の head SHA を使う。観測した最新 base が candidate HEAD の先祖でない場合は `candidate_behind_base` とし、§4 の `conflicting` / `mergeable_unknown` と同様に deny して `gh pr merge` を呼ばない。つまり main の先行が別ファイルだけで GitHub が `MERGEABLE` と返す場合も、この候補条件では deny となる。base fetch、base/head SHA、mergeability のいずれかが取得不能・不正なら、競合なしとして通さず typed deny とする。`CANDIDATE-U-MGCONS-015`〜`016` がこれを検証する。
+
+この受入条件の解釈は、現行の運用規律 `operating-rules-review-merge.md` §8 (rebase は `CONFLICTING` のときだけ。base が古いだけで `MERGEABLE` なら不要) および main `strict=false` と緊張する。**本書は現行運用を上書きしない。** `CANDIDATE-U-MGCONS-015` の実装に着手するとき、AC-043/FR-032 の意味を再確認し、mergeable な base 先行時に要求する rebase / CI 再実行 / exact-head review の更新往復のコストを含めて運用判断を確定する。確定するまではこの候補を実装済み gate と扱わない。
 
 独立 review の custody は現在の candidate head SHA に束縛されなければならない。receipt が無い場合と、receipt はあるが別 SHA に束縛される場合を別々に deny し、いずれも merge を呼ばない。これは verdict 自体が無い場合の `U-RVMG-003` を置き換えない。`CANDIDATE-U-MGCONS-017` は receipt 欠落と stale-head receipt をそれぞれ独立 fixture として検証する。Review receipt の schema / custody の正本と既存 `U-RVMG-004` の観測間 mismatch 判定はそれぞれの review-gate 設計に従い、本書では consumer admission との接続だけを定める。
 
