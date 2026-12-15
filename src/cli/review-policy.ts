@@ -26,8 +26,8 @@ import {
   buildPolicyReviewSection,
   type ChangedPolicyText,
   extractPolicyJudgement,
-  hasUnresolvedPolicyHold,
   isTargetedChange,
+  latestPolicyOutcome,
   type PolicyCustodyRecord,
   parsePolicyIds,
   policyStatusUpdate,
@@ -166,7 +166,7 @@ function readCustodyOrNull(context: ReviewPolicyContext): PolicyCustodyRecord[] 
 
 /**
  * verdict を記録した後に、その exact head へ status を投稿する。違反は failure と PR コメントで merge を保留し、
- * PR は close しない。同じ head に未解消の保留が残るまま後発 PASS が来ても success に上書きしない (L6 §6)。
+ * PR は close しない。success への更新は、現在の PR・exact head の最新の custody 記録が入場済み reviewer の `POLICY: PASS` のときだけ (L6 §6)。
  */
 export function finalizeReviewPolicy(input: {
   context: ReviewPolicyContext;
@@ -190,15 +190,20 @@ export function finalizeReviewPolicy(input: {
     const custody = input.custody ?? readCustodyOrNull(context);
     if (custody === null) {
       update = { ...update, state: "error", description: "custody を読めない (review をやり直す)" };
-    } else if (
-      hasUnresolvedPolicyHold({
+    } else {
+      const latest = latestPolicyOutcome({
         config: context.config,
         policyIds: context.policyIds,
         headSha: context.headSha,
         custody,
-      })
-    ) {
-      update = { ...update, state: "failure", description: "同じ head に未解消の指摘が残る" };
+      });
+      // 最新の custody 記録が PASS でなければ success にしない (古い PASS に戻らない)。
+      if (latest !== "pass")
+        update = {
+          ...update,
+          state: latest === "violation" ? "failure" : "error",
+          description: "最新の custody 記録が POLICY: PASS ではない",
+        };
     }
   }
   let posted = false;

@@ -34,44 +34,75 @@ function envelopeValue(text: string, key: string): string | null {
   return null;
 }
 
+interface OrderedRecord {
+  record: PolicyCustodyRecord;
+  time: number;
+  attempt: number;
+  requestDigest: string;
+}
+
 /**
- * exact head に束縛された、完了済み (attempt_completed) の verdict の本文。
- * verdict file の sha256 が audit event の verdictDigest と一致し、envelope の pr / head / request digest が
- * event と一致するものだけを返す (status だけを根拠にしない)。
+ * 現在の PR・現在の exact head の、完了済み (attempt_completed) の verdict の本文を、時系列の昇順で返す。
+ * 順序は audit event の `recordedAt` (時刻)、同時刻は `attempt`、さらに同じなら `requestDigest` で決める。
+ * JSONL の追記順や列挙順には依らない。末尾が「最新」の記録である。
+ *
+ * 読めない・verdict の sha256 が audit event と合わない・envelope が event と食い違う記録は、読み飛ばさず
+ * 本文が空の記録として残す。最新がそれなら gate は古い PASS に戻らず拒否する (fail-close)。
+ * 時刻が解釈できない event は最新として扱う (順序を証明できないものを古い側に置かない)。
+ * 別の PR の envelope を持つ記録だけは除く。
  */
 export function readPolicyCustody(
   repoRoot: string,
   pr: number,
   headSha: string,
 ): PolicyCustodyRecord[] {
-  const records: PolicyCustodyRecord[] = [];
+  const ordered: OrderedRecord[] = [];
   for (const event of readReviewCustodyAudit(repoRoot)) {
     if (!isAttemptCompletedEvent(event) || event.exactHead !== headSha) continue;
-    let bytes: Buffer;
-    try {
-      bytes = readFileSync(event.verdictPath);
-    } catch {
-      continue;
-    }
-    if (createHash("sha256").update(bytes).digest("hex") !== event.verdictDigest) continue;
-    const text = bytes.toString("utf8");
-    if (
-      envelopeValue(text, "pr") !== String(pr) ||
-      envelopeValue(text, "exact_head") !== headSha ||
-      envelopeValue(text, "request_digest") !== event.requestDigest
-    )
-      continue;
-    // attempt_completed は beginReviewAttempt の入場 (reviewerAdmissionDenial の family 分離) を経た記録だけが残る。
-    records.push({
-      exactHead: headSha,
-      verdictText: text,
-      requestDigest: event.requestDigest,
+    const parsedTime = Date.parse(event.recordedAt);
+    const key = {
+      time: Number.isNaN(parsedTime) ? Number.POSITIVE_INFINITY : parsedTime,
       attempt: event.attempt,
-      receiptFileDigest: event.receiptFileDigest,
-      independent: true,
+      requestDigest: event.requestDigest,
+    };
+    // attempt_completed は beginReviewAttempt の入場 (reviewerAdmissionDenial の family 分離) を経た記録だけが残る。
+    const corrupt: PolicyCustodyRecord = { exactHead: headSha, verdictText: "", independent: true };
+    let text: string | null = null;
+    try {
+      const bytes = readFileSync(event.verdictPath);
+      if (createHash("sha256").update(bytes).digest("hex") === event.verdictDigest)
+        text = bytes.toString("utf8");
+    } catch {
+      text = null;
+    }
+    if (text !== null && envelopeValue(text, "pr") !== String(pr)) {
+      // 読めて別の PR の記録なら対象外。pr 欄が無い (読めない) 記録は別 PR と断定できないので残す。
+      if (envelopeValue(text, "pr") !== null) continue;
+      text = null;
+    }
+    if (
+      text !== null &&
+      (envelopeValue(text, "exact_head") !== headSha ||
+        envelopeValue(text, "request_digest") !== event.requestDigest)
+    )
+      text = null;
+    ordered.push({
+      ...key,
+      record:
+        text === null ? corrupt : { exactHead: headSha, verdictText: text, independent: true },
     });
   }
-  return records;
+  ordered.sort(
+    (left, right) =>
+      (left.time === right.time ? 0 : left.time < right.time ? -1 : 1) ||
+      left.attempt - right.attempt ||
+      (left.requestDigest < right.requestDigest
+        ? -1
+        : left.requestDigest > right.requestDigest
+          ? 1
+          : 0),
+  );
+  return ordered.map((item) => item.record);
 }
 
 /** merge gate 用。policy 文書は local checkout (merge を実行する repo) の版を読む。 */

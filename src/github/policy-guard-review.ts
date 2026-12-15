@@ -200,14 +200,10 @@ export interface PolicyStatusFact {
   state: string;
 }
 
-/** merge する head に束縛された、完了済みの review の verdict の本文。 */
+/** merge する head に束縛された、完了済みの review の verdict の本文。`PolicyGateInput.custody` は時系列の昇順 (末尾が最新)。 */
 export interface PolicyCustodyRecord {
   exactHead: string;
   verdictText: string;
-  /** 既存 custody audit event の欄。元 receipt を一意に参照する tuple (`exactHead` と合わせて 4 つ)。無い記録は反証の対象にならない。 */
-  requestDigest?: string;
-  attempt?: number;
-  receiptFileDigest?: string;
   /** 非著者 family の reviewer が完了させた記録か。true 以外は反証者として認めない (fail-close)。 */
   independent?: boolean;
 }
@@ -231,96 +227,26 @@ export function isTargetedChange(paths: readonly string[], config: PolicyGuardCo
   return paths.some((path) => isPolicyTargetPath(path, config));
 }
 
-function tupleKey(record: PolicyCustodyRecord): string | null {
-  if (
-    record.requestDigest === undefined ||
-    record.attempt === undefined ||
-    record.receiptFileDigest === undefined
-  )
-    return null;
-  return [record.requestDigest, record.attempt, record.receiptFileDigest, record.exactHead].join(
-    " ",
-  );
-}
-
-interface Refutation {
-  key: string;
-  finding: string;
-}
-
 /**
- * 再審の保護済み verdict 本文が、元 receipt の audit tuple と対象 finding の本文を引用した行 (L6 §6)。
- * `REFUTES: requestDigest=… attempt=… receiptFileDigest=… exactHead=…` に続く `REFUTES-FINDING: <本文>`。
- * 新しい欄・token・台帳は足さず、既存の欄をそのまま引用する。
+ * 現在の exact head の記録のうち、最新の 1 件だけを見る (L6 §6 / §7)。違反は、最新の記録が入場済みの非著者 reviewer の
+ * `POLICY: PASS` になったときに解消する。過去の PASS には戻らず、最新が読めない・判定が無いときは拒否する。
  */
-function parseRefutations(text: string): Refutation[] {
-  const out: Refutation[] = [];
-  let key: string | null = null;
-  for (const line of text.split(/\r?\n/u)) {
-    const ref =
-      /^REFUTES:[ \t]*requestDigest=(\S+)[ \t]+attempt=(\d+)[ \t]+receiptFileDigest=(\S+)[ \t]+exactHead=(\S+)[ \t]*$/u.exec(
-        line,
-      );
-    if (ref) key = [ref[1], Number(ref[2]), ref[3], ref[4]].join(" ");
-    const finding = /^REFUTES-FINDING:[ \t]*(.+?)[ \t]*$/u.exec(line);
-    if (finding && key !== null) out.push({ key, finding: finding[1] ?? "" });
-  }
-  return out;
-}
-
-/** 元の保護済み verdict 本文にある、この guard の違反の対象 finding (correctness)。無ければ POLICY 行そのもの。 */
-function requiredFindings(text: string): string[] {
-  const blocking = classifyPolicyFindings(text).blocking;
-  if (blocking.length > 0) return blocking;
-  const line = /^POLICY:[ \t]*(.*?)[ \t]*$/mu.exec(text);
-  return [line?.[0]?.trim() ?? "POLICY:"];
-}
-
-/**
- * 同じ head の記録のうち、`POLICY: VIOLATION` に由来する未解決の finding があるか (L6 §7 の 3)。
- * 通常 review の correctness finding は evaluateMergeGate が扱うため、ここでは数えない。
- * 後発 PASS 単独では解消しない。解消は、より後の独立した PASS の記録が、元 audit tuple (一意に一致するもの) と
- * 元の verdict 本文にある対象 finding を引用して反証した場合だけ。
- */
-function hasUnresolvedHold(
-  records: readonly PolicyCustodyRecord[],
-  outcomes: readonly Outcome<PolicyJudgement>[],
-  texts: readonly string[],
-): boolean {
-  const keys = records.map(tupleKey);
-  return records.some((_record, index) => {
-    const text = texts[index] ?? "";
-    const outcome = outcomes[index];
-    const violated =
-      (outcome?.ok === true && outcome.value.judgement === "VIOLATION") ||
-      /^POLICY:[ \t]*VIOLATION/mu.test(text);
-    if (!violated) return false;
-    const key = keys[index];
-    if (key === null || key === undefined || keys.filter((other) => other === key).length !== 1)
-      return true;
-    const refuted = new Set<string>();
-    records.forEach((later, laterIndex) => {
-      const laterOutcome = outcomes[laterIndex];
-      if (laterIndex <= index || later.independent !== true || keys[laterIndex] === key) return;
-      if (!(laterOutcome?.ok === true && laterOutcome.value.judgement === "PASS")) return;
-      for (const item of parseRefutations(texts[laterIndex] ?? ""))
-        if (item.key === key) refuted.add(item.finding);
-    });
-    return !requiredFindings(text).every((finding) => refuted.has(finding));
-  });
-}
-
-/** merge gate と status 投影が同じ判定を読む。同じ exact head の記録に、未解消の保留が残っているか。 */
-export function hasUnresolvedPolicyHold(input: {
+export function latestPolicyOutcome(input: {
   config: PolicyGuardConfig;
   policyIds: readonly string[];
   headSha: string;
   custody: readonly PolicyCustodyRecord[];
-}): boolean {
+}): "none" | "pass" | "violation" | "missing" {
   const records = input.custody.filter((record) => record.exactHead === input.headSha);
-  const texts = records.map((record) => record.verdictText);
-  const outcomes = texts.map((text) => extractPolicyJudgement(text, input.config, input.policyIds));
-  return hasUnresolvedHold(records, outcomes, texts);
+  const latest = records.at(-1);
+  if (latest === undefined) return "none";
+  const outcome = extractPolicyJudgement(latest.verdictText, input.config, input.policyIds);
+  if (outcome.ok && outcome.value.judgement === "PASS")
+    return latest.independent === true ? "pass" : "missing";
+  const violated =
+    (outcome.ok && outcome.value.judgement === "VIOLATION") ||
+    /^POLICY:[ \t]*VIOLATION/mu.test(latest.verdictText);
+  return violated ? "violation" : "missing";
 }
 
 /** L6 §7: status と custody 記録の両方を要求する。custody 記録が正本で、status は投影である。 */
@@ -334,17 +260,10 @@ export function evaluatePolicyGate(input: PolicyGateInput): PolicyGateDecision {
     reasons.add(mine.length > 0 ? "policy_status_stale" : "policy_status_missing");
   else if (!statusSuccess) reasons.add("policy_status_missing");
 
-  const records = input.custody.filter((record) => record.exactHead === input.headSha);
-  const texts = records.map((record) => record.verdictText);
-  const outcomes = texts.map((text) => extractPolicyJudgement(text, input.config, input.policyIds));
-  if (hasUnresolvedHold(records, outcomes, texts)) reasons.add("policy_violation");
-  else if (records.length === 0) {
+  const latest = latestPolicyOutcome(input);
+  if (latest === "violation") reasons.add("policy_violation");
+  else if (latest === "none") {
     if (statusSuccess) reasons.add("policy_status_unbacked");
-  } else {
-    // 最新の有効な記録が POLICY: PASS を示すときだけ通る (旧 PASS と status 単独では通らない)。
-    const latest = outcomes.at(-1);
-    if (!(latest?.ok === true && latest.value.judgement === "PASS"))
-      reasons.add("policy_judgement_missing");
-  }
+  } else if (latest === "missing") reasons.add("policy_judgement_missing");
   return { ok: reasons.size === 0, reasons: [...reasons].sort() };
 }

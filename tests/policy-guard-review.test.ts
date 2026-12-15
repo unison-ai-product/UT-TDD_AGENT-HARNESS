@@ -151,7 +151,11 @@ describe("判定の抽出 (CANDIDATE-U-HPG-014)", () => {
 });
 
 describe("merge gate (CANDIDATE-U-HPG-018〜023)", () => {
-  const passRecord = { exactHead: HEAD, verdictText: "POLICY: PASS\nVERDICT: PASS" };
+  const passRecord = {
+    exactHead: HEAD,
+    verdictText: "POLICY: PASS\nVERDICT: PASS",
+    independent: true,
+  };
   const gate = (overrides: Partial<PolicyGateInput> = {}) =>
     evaluatePolicyGate({
       config: DEFAULT,
@@ -192,8 +196,8 @@ describe("merge gate (CANDIDATE-U-HPG-018〜023)", () => {
   it("CANDIDATE-U-HPG-022: status が success でも POLICY: VIOLATION があれば policy_violation", () => {
     const decision = gate({
       custody: [
-        { exactHead: HEAD, verdictText: "POLICY: VIOLATION HP-001\nVERDICT: FLAG" },
         passRecord,
+        { exactHead: HEAD, verdictText: "POLICY: VIOLATION HP-001\nVERDICT: FLAG" },
       ],
     });
     expect(decision).toEqual({ ok: false, reasons: ["policy_violation"] });
@@ -275,7 +279,7 @@ describe("不変条件 (CANDIDATE-U-HPG-025 / 026)", () => {
       headSha: HEAD,
       targeted: true,
       statuses: [{ sha: HEAD, context: "harness-policy", state: "success" }],
-      custody: [{ exactHead: HEAD, verdictText: "POLICY: PASS\nVERDICT: PASS" }],
+      custody: [{ exactHead: HEAD, verdictText: "POLICY: PASS\nVERDICT: PASS", independent: true }],
     });
     expect(decision.ok).toBe(true);
   });
