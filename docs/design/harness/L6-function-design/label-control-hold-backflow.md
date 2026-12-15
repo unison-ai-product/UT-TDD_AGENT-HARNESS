@@ -71,9 +71,19 @@ interface HoldDecision { deny: boolean; reasons: string[] }
 
 `findBackflowDuplicates(issues)`: `issues` は `{ number, state, labels, body }`。state が `OPEN` でラベル `backflow` を持つものだけを対象にし、body の `### Design path` 節の最初の非空行を `normalizeDesignPath` に通す。同じ正規化 path を持つ対象が 2 件以上あれば、番号の最小のものを正とし、他を `{ path, canonical, duplicate }` で返す (昇順)。`design_path` が読めない (節が無い、不正) 対象は `backflow_design_path_invalid:#N` を別に返し、通さない。2 件目は新しい Issue を作らず、正の Issue への event (コメント) として集める運用とする。closed の backflow は重複に数えない (同じ path への再度の還流を許す)。
 
+### 4.1 実入口 `ut-tdd github backflow-check` (AC-060 (a))
+
+既存の `ut-tdd github` に 1 サブコマンド `backflow-check` を足す。置き場は `src/github/backflow-check.ts` とし、`runBackflowCheck(ports)` (`ports.listBackflowIssues(): IssueSnapshot[]`、`ports.commentOnIssue(n, body): void`) が次を行う。
+
+1. 既定の port は `gh issue list --label backflow --state open --json number,state,labels,body` を `execFileSync` (注入可) で呼ぶ。取得が非 0、JSON が不正、配列でない場合は結果を作らず exit 非 0 (`backflow_issue_list_unreadable`)。「読めない」を「重複なし」にしない (fail-close)。
+2. 取得結果を `findBackflowDuplicates` に渡す。`backflow_design_path_invalid:#N` があれば finding として返す (コメントは付けない)。
+3. 重複があれば、正の Issue ごとに、その `duplicate` の番号を並べた 1 件のコメント (event) を正の Issue へ付ける。コメントは `backflow-duplicate: #21, #22` の 1 行で始め、正の Issue に同じ行を持つコメントが既にあれば再投稿しない (冪等)。2 件目以降の Issue は閉じず、新しい Issue も作らない。
+4. 重複または不正 path があれば finding を標準出力に出して exit 非 0。無ければ何も出さず exit 0。
+5. 新しい ledger・記録ファイルは作らない。コメントが唯一の記録である。
+
 ## 5. 制約
 
 - 純粋関数 (`merge-hold.ts` の判定、`issue-form-lint.ts`、`backflow-duplicates.ts`) は fs / network / 時計を読まない。
 - `gh` の取得は `merge-hold-github.ts` に閉じ、`execFileSync` を注入できる (`review-merge-github.ts` と同じ)。実 repo の ラベルを読むのは実運用だけで、テストは読まない。
 - 既存の merge gate の review 判定、exact HEAD 束縛、第二観測、check run の選択規則は変えない。
-- 重複検査の自動実行 (workflow 配線) と `ut-tdd github` への CLI 追加は、関数の契約が確定した後の実装の判断であり、本書は関数の入出力だけを定める。
+- 重複検査の入口は §4.1 の `ut-tdd github backflow-check` だけとする。doctor には入れない (network を読むため)。workflow への自動配線は本書の範囲外とする。
