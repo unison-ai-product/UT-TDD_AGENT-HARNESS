@@ -5,7 +5,7 @@ executed_at_layer: L7
 artifact_type: test_design
 pair_artifact: docs/design/harness/L6-function-design/roadmap-canonical.md
 status: confirmed
-updated: 2026-12-02
+updated: 2026-12-15
 issue: 2084
 ---
 
@@ -76,7 +76,7 @@ AC-097 は、(a)〜(d) が全て fail し、正しい正本が pass するとき
 | 受入 ID | 工程 | 手順と合格条件 | 機械検証 |
 |---|---|---|---|
 | `AT-RMAP-S01-001` | ① 現行のリリースパックを出す (親 #946) | README の ① の完了条件 3 点を全部確かめる。(1) canary.6 が公開されている (公開記録)。(2) その公開 tag の asset から、`L12-pack-internal-canary-test-design.md` の配布受入 (015〜019) と、SessionStart の起動性能の受入 (`L7-session-start-order-test-design.md`) が PASS している。(3) #418 が close されている。合格条件: 3 点の証跡 (公開記録、受入の記録、#418 の状態) が #946 にあり、別 tag の受入で代えていない | 無し (完了済みの工程の記録の照合。結果は #946 に記録する) |
-| `AT-RMAP-S04-001` | ④ 新ディレクトリ構成へ再編 (親 #2196) | canary.10 と canary.15 の **両方** を起点にして、再編後の版へ版上げする。合格条件: 両方の起点で、更新・保持の確認・rollback が成功する。片方の起点だけの成功は不合格 | 無し (起点ごとの実行記録を #2196 に記録する) |
+| `AT-RMAP-S04-001` | ④ 新ディレクトリ構成へ再編 (親 #2196) | canary.14 と canary.15 の **両方** を起点にして、再編後の版へ版上げする。合格条件: 両方の起点で、更新・保持の確認・rollback が成功する。片方の起点だけの成功は不合格 | 無し (起点ごとの実行記録を #2196 に記録する) |
 | `AT-RMAP-S11-001` | ⑪ 別プロジェクトの案件にチームで投入 (親 #2197) | 1.0.0 以降の Pack を、本 repo ではない別プロジェクトの repo に、2 人以上のチーム運用で導入する。Issue → PR → 非著者 family の review → `ut-tdd pr merge` の 1 周期を回す。合格条件: 導入先で setup と `doctor` が exit 0 で終わる。周期の PR に非著者の review の証跡と merge の記録が残る。導入と周期の記録が #2197 にある | 無し (運用での受入。結果は #2197 に記録する) |
 | `AT-RMAP-S02-001` | ② 設計正本を凍結し PLAN を退役させる (親 #958) | README の ② の完了条件 2 点を両方確かめる。(1) `docs/plans/` を消した状態で doctor とテストが通る。(2) PLAN にだけあった未実装の契約が、設計文書の「未実装の目標契約」か open の Issue に残っている (退役の PR で確認)。合格条件: 退役 commit の SHA と 2 点の証跡が #958 にある。片方だけは不合格 | 無し (運用での受入。結果は #958 に記録する) |
 | `AT-RMAP-S03-001` | ③ 自己導入と Pack 経由の版上げ・rollback (親 #961) | 最新 canary を開発ハーネス自身へ Pack consumer として導入し、次の canary へ Pack 経由で更新する。同じ consumer root で導入 → 執筆 → 独立レビュー → merge gate の E2E を、版上げと rollback の前後で実測する。さらに README の ③ の残り 2 条件を確かめる。(a) 前の版へ戻す rollback に加え、**source の CLI で動ける緊急時の退避路**が用意され、実際に退避路から `ut-tdd status` と `doctor` を実行できる。(b) **別プロジェクトの repo** へ Pack を投入し、そこで得たフィードバックが受け付けられ、blocker はその周期で直し、blocker 以外は ⑤ か ⑥ の backlog の Issue に積まれている。合格条件: 更新・保持確認・rollback が成功し、E2E が前後とも通る。加えて、退避路の実行記録 (コマンドと exit code)、別プロジェクトの repo 名と投入した Pack の版、フィードバックの Issue 一覧 (blocker の是正 PR と backlog の積み先) が #961 にある。**不合格条件**: 退避路の実行記録が無い。別プロジェクトへの投入記録が無い、または本 repo への導入だけで代えている。フィードバックの仕分け (blocker / backlog) が無い。いずれか 1 点でも欠ければ不合格 | 無し (運用での受入) |

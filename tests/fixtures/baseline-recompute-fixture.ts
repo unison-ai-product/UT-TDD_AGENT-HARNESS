@@ -679,6 +679,7 @@ export function runMerge(
   const ports: GhPrMergePorts = {
     readAdmission: () => ({ author: "alice", admitter: "bob" }),
     readHoldFacts: () => ({ prLabels: [], issues: [], unreadable: [], labelsReadable: true }),
+    readPolicyFacts: () => ({ changedPaths: [], statuses: [] }),
     getPullRequest: () => ({
       pr: 1559,
       headSha: fixture.headSha,

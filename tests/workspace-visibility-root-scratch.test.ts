@@ -70,6 +70,14 @@ describe("workspace visibility root/scratch classification", () => {
     expect(result.root_stray.sample.map((finding) => finding.relativePath)).toEqual([
       "tmp-unknown",
     ]);
+    expect(result.root_stray).toEqual({
+      status: "observed",
+      count: 1,
+      observedCount: 3,
+      sample: [{ relativePath: "tmp-unknown", ageMs: 60 * 60 * 1000 }],
+      omittedCount: 0,
+      reasonCodes: [],
+    });
     expect(result.root_stray.count + result.scratch_residue.count).toBe(3);
   });
 
@@ -146,5 +154,125 @@ describe("workspace visibility root/scratch classification", () => {
     expect(result.root_stray.reasonCodes).toContain("duplicate_path_observation");
     expect(result.local_only.reasonCodes).toContain("duplicate_path_observation");
     expect(JSON.stringify(result)).not.toContain(".tmp-duplicate");
+  });
+
+  it("keeps missing mtime and unavailable observation time unknown", () => {
+    const missingMtime = classifyWorkspaceRootScratch({
+      entries: [
+        entry("loose.txt", { mtimeMs: undefined }),
+        entry(".tmp-old", { mtimeMs: undefined }),
+      ],
+      now,
+      policy,
+    });
+    expect(missingMtime.root_stray).toEqual({
+      status: "unknown",
+      count: 1,
+      observedCount: 2,
+      sample: [{ relativePath: "loose.txt", ageMs: null }],
+      omittedCount: 0,
+      reasonCodes: ["mtime_unavailable"],
+    });
+    expect(missingMtime.scratch_residue).toMatchObject({
+      status: "unknown",
+      count: 1,
+      sample: [{ relativePath: ".tmp-old", ageMs: null }],
+      reasonCodes: ["mtime_unavailable"],
+    });
+
+    const unavailableNow = classifyWorkspaceRootScratch({
+      entries: [entry("loose.txt")],
+      now: new Date(Number.NaN),
+      policy,
+    });
+    expect(unavailableNow.observedAt).toBe("unknown");
+    expect(unavailableNow.root_stray).toMatchObject({
+      status: "unknown",
+      count: 1,
+      sample: [{ relativePath: "loose.txt", ageMs: null }],
+      reasonCodes: ["mtime_unavailable", "now_unavailable"],
+    });
+  });
+
+  it("keeps invalid sample policy unknown and reports the omitted finding", () => {
+    const result = classifyWorkspaceRootScratch({
+      entries: [entry("loose.txt")],
+      now,
+      policy: { ...policy, maxPathSamples: -1 },
+    });
+
+    expect(result.root_stray).toEqual({
+      status: "unknown",
+      count: 1,
+      observedCount: 1,
+      sample: [],
+      omittedCount: 1,
+      reasonCodes: ["policy_invalid"],
+    });
+  });
+
+  it("keeps malformed relative paths and unavailable scratch policy unknown", () => {
+    const invalidPath = classifyWorkspaceRootScratch({
+      entries: [entry("../outside.txt")],
+      now,
+      policy,
+    });
+    expect(invalidPath.root_stray).toMatchObject({
+      status: "unknown",
+      count: 0,
+      sample: [],
+      reasonCodes: ["relative_path_invalid"],
+    });
+    expect(invalidPath.scratch_residue.reasonCodes).toContain("relative_path_invalid");
+
+    const unavailableScratchPolicy = classifyWorkspaceRootScratch({
+      entries: [entry(".tmp-policy")],
+      now,
+      policy: {
+        ...policy,
+        isKnownScratchPath: () => {
+          throw new Error("policy unavailable");
+        },
+      },
+    });
+    expect(unavailableScratchPolicy.scratch_residue).toMatchObject({
+      status: "unknown",
+      count: 0,
+      sample: [],
+      reasonCodes: ["scratch_policy_unavailable"],
+    });
+    expect(unavailableScratchPolicy.root_stray.reasonCodes).toContain("scratch_policy_unavailable");
+  });
+
+  it("preserves full count and omittedCount when the sample is truncated", () => {
+    const result = classifyWorkspaceRootScratch({
+      entries: [entry("loose-a.txt"), entry("loose-b.txt"), entry("loose-c.txt")],
+      now,
+      policy: { ...policy, maxPathSamples: 1 },
+    });
+
+    expect(result.root_stray).toEqual({
+      status: "observed",
+      count: 3,
+      observedCount: 3,
+      sample: [{ relativePath: "loose-a.txt", ageMs: 60 * 60 * 1000 }],
+      omittedCount: 2,
+      reasonCodes: [],
+    });
+  });
+
+  it("clamps a future mtime to zero age", () => {
+    const result = classifyWorkspaceRootScratch({
+      entries: [entry("loose.txt", { mtimeMs: now.getTime() + 5_000 })],
+      now,
+      policy,
+    });
+
+    expect(result.root_stray).toMatchObject({
+      status: "observed",
+      count: 1,
+      sample: [{ relativePath: "loose.txt", ageMs: 0 }],
+      reasonCodes: [],
+    });
   });
 });

@@ -246,4 +246,3 @@ not silently diverge.
 - Handover: `ut-tdd handover`
 - Codex delegation: `ut-tdd codex --role <role> --task "..."`
 - Claude delegation: `ut-tdd claude --role <role> --task "..."`
-- Team run: `ut-tdd team run --definition .ut-tdd/teams/<team>.yaml`
