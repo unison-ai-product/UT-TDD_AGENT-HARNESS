@@ -27,7 +27,7 @@ guard は、ポリシー文書の path と id の接頭辞 (`PolicyGuardConfig {
 ## 2. 制約 (本書が自分に適用する)
 
 - **HP-001**: 人間の操作を足さない。承認・ack・label・専用アカウント・PR 本文の宣言を要求しない。
-- **HP-003**: 専用の review 種類・triage request・台帳は増やさない。初回判定は既存の非著者 family review の中で行う。FLAG 後の同一 head 再審は、同じ既存 review 経路を使い、訂正を伴う明示的反証の試行に限って認める。
+- **HP-003**: 専用の review 種類・triage request・台帳は増やさない。初回判定と同一 head の再審は既存の非著者 family review 経路を使う。
 - **HP-004**: 新しい検査基盤を作らない。載せる先は §3 の既存機構だけで、新しい workflow ファイルも新しい台帳も作らない。
 - **secret と外部 API**: GitHub Actions に LLM の API key を置かない。secret と外部 API の前提は高影響境界 (`CLAUDE.md` §Safety Boundaries) である。意味の判定 (段 B) は既存のローカル runtime (review lane) が行い、結果の status を投稿するだけである。Actions が使う認証は、job に自動で渡る `GITHUB_TOKEN` (job 単位の `statuses: write`) だけである。
 
@@ -107,15 +107,15 @@ status は commit (head) ごとに付く。新しい head には前の head の 
 | `PASS` | `success` | 通常の merge の流れ |
 | 抽出の失敗 | `error` | close しない。review をやり直す |
 
-違反 FLAG の訂正再審は、同じ既存 review 経路・receipt 形式を使う通常の新規 request とする。PR の exact head は変えず、新 request は既存 identity 欄で新しい request digest に束縛する。再審依頼と custody 保護済み verdict 本文は、元 receipt に対応する既存 custody audit event の `requestDigest`・`attempt`・`receiptFileDigest`・`exactHead` と、元の保護済み verdict 本文にある対象 finding をそのまま引用して一意に参照し、訂正と明示的な反証理由を記す。これらの欄は receipt JSON にはなく、既存 custody audit event との突合せで得る。新しい欄・token・台帳は追加しない。gate は元 tuple が既存 audit event と一意に一致し、その audit event が指す receipt の保護済み verdict 本文の対象 finding と引用が一致し、再審 receipt が有効で同じ exact head の非著者 family であることを照合する。欠落・不一致・複数一致・head 不一致・有効でない custody は解除せず、未解決 finding が 1 件でもあれば拒否する。反証の意味判断そのものは非著者 reviewer が行う。`superseded_attempt` は同一 request digest 内の失敗 attempt 置換だけを表すため、別 receipt の finding 解消には使わない。単独の後発 PASS は解除条件を満たさない。
+違反後は同じ exact head に対する通常の review 再審を認める。policy hold の解消は、対象 PR・現在の exact head に束縛された最新の完了 custody audit event が、有効で admission 済みの非著者 family receipt と `POLICY: PASS` を示す場合に限る。最新順序は既存 custody audit JSONL の追記順で決める。後続の同一 head 再審は旧 violation を解消できるが、別 head の記録は適用しない。最新 event の receipt が欠落・不一致・無効、順序を確定できない、または最新 verdict が PASS でない場合は、以前の PASS を選び直さず拒否する。引用・tuple・専用行書式は要求しない。custody の admission / integrity と reviewer family の独立性を保つ。policy PASS は通常 review の correctness finding を解消せず、既存 merge gate が引き続き拒否する。
 
 **status は投影である。** 判定の正本は、exact head に束縛された custody 記録だけである。status は、その記録を GitHub の check として見せるための写しで、単独では何の根拠にもならない。
 
-違反後に同一 head で有効な独立再審が明示反証を成立させた場合、最新の有効 custody receipt が §7 の解消条件を満たし、同じ exact head の `POLICY: PASS` を示したときに限り、status projection を `success` に更新する。古い `failure` を単に後発 `PASS` で上書きしてはならない。
+status projection は、現在の exact head に束縛された最新の順序確定済み custody receipt が `POLICY: PASS` の場合にだけ `success` にできる。同じ head の有効な再審による最新 PASS は、その head の policy hold を解消する。新 head は旧 head の PASS / violation を継承しない。最新 receipt が欠落・無効・順序不明なら、古い PASS を選んで success にしない。
 
 **判定が意味を持つ範囲**: 上の処理は、request に変更の本文と指示が入っていて、reviewer が実際に判定したときだけ意味を持つ。unit の oracle が証明するのは配線 (request の中身、抽出、状態の遷移、gate の拒否) だけである。policy guard 対象内の意味判定は固定コーパスを実際の reviewer に通す live 受入 oracle (`CANDIDATE-ST-HPG-001`) で、対象外の設計 PR を通常 review が止めることは独立の live oracle (`CANDIDATE-ST-HPG-002`) で確認する。
 
-**重大度と回復**: `POLICY:` の機械文法は既存の `POLICY: PASS` / `POLICY: VIOLATION HP-...` を維持し、重大度は既存 finding の `correctness` / `preference` と P1 / P2、`VERDICT: FLAG` / `PASS-WEAK` に載せる。critical/high の correctness finding は FLAG で保留し PR を開いたままにする。medium の preference は P2 / PASS-WEAK と follow-up issue、low は記録のみとする。critical/high は検査無効化・fail-close解除・認可迂回・人手ゲート追加・証跡偽装 (critical)、または検出力/独立性/証跡を代替なしに下げる場合 (high)。同一 head の後発 PASS だけでは FLAG を解除しない。訂正後に解除できるのは、(a) 再審が既存 custody 内の元 finding / receipt を一意に明示参照し、元判断を反証し、(b) 同一の exact head を対象とし、(c) 有効な custody と非著者 family の独立性検証を通り、(d) 他に未解決の correctness finding がない場合だけである。参照不明、異なる head、無効・欠落証跡、単独 PASS、未解決 finding は拒否する。コード指摘を本文指摘として扱わず、弱い設計選好だけで correctness violation にしない。新しい verdict 構文・台帳は追加しない。
+**重大度と回復**: `POLICY:` の機械文法は既存の `POLICY: PASS` / `POLICY: VIOLATION HP-...` を維持し、重大度は既存 finding の `correctness` / `preference` と P1 / P2、`VERDICT: FLAG` / `PASS-WEAK` に載せる。critical/high の correctness finding は FLAG で保留し PR を開いたままにする。medium の preference は P2 / PASS-WEAK と follow-up issue、low は記録のみとする。critical/high は検査無効化・fail-close解除・認可迂回・人手ゲート追加・証跡偽装 (critical)、または検出力/独立性/証跡を代替なしに下げる場合 (high)。対象 PR の現在の exact head で、最新の完了 custody audit event が有効な admission 済み非著者 family receipt と `POLICY: PASS` を示すなら、その head の policy hold は解消する。最新性は既存 audit JSONL の追記順だけから決め、欠落・不整合・無効な最新 event や順序不明がある場合に古い PASS を選ばない。旧 head の記録は現在 head に作用しない。通常 review の correctness finding は別責務の既存 `evaluateMergeGate` が引き続き blocking する。引用・tuple・新しい verdict 行書式・台帳は追加しない。コード指摘を本文指摘として扱わず、弱い設計選好だけで correctness violation にしない。
 
 ## 7. merge の gate
 
@@ -124,8 +124,8 @@ status は commit (head) ごとに付く。新しい head には前の head の 
 **merge gate**: `evaluatePolicyGate(input)` を、`evaluateMergeGate` の既存の拒否理由の列へ足す。対象の PR は次をすべて満たす場合だけ通る。
 
 1. merge する exact head に対する、最新の有効な `harness-policy` status が `success` である。status の欠落、別 head、`pending` / `error` / `failure` は拒否する。
-2. その head の最新の有効な既存 custody receipt が `POLICY: PASS` を含み、独立性・head・receipt の検証を通る。**1 と 2 は両方を要求する。** 対応 receipt のない success、古い receipt による success、head 不一致は `policy_status_unbacked` / `policy_status_stale` で拒否する。
-3. policy gate が拒否するのは、この guard の `POLICY: VIOLATION` に由来する未解決 correctness finding だけである。通常 review の correctness finding は既存 `evaluateMergeGate` の FLAG 拒否が扱う。policy finding は後発 PASS だけでは解消しない。訂正再審の custody 保護済み verdict 本文が、元 receipt の `requestDigest`・`attempt`・`receiptFileDigest`・`exactHead` と、対象 finding の本文を一意に引用・参照し、gate が両者の完全一致を確認し、同一 exact head の有効な非著者 receipt であり、明示的反証が記録され、他の未解決 policy correctness finding がない場合だけ、その finding を解消する。参照欠落・不一致・複数一致・証跡無効・head不一致・単独PASSは拒否する。preference finding は merge を止めず follow-up に記録する。
+2. その PR・head に対する最新の完了 custody audit event が指す receipt が `POLICY: PASS` を含み、独立性・head・receipt の検証を通る。**1 と 2 は両方を要求する。** 対応 receipt のない success、古い receipt による success、head 不一致は `policy_status_unbacked` / `policy_status_stale` で拒否する。
+3. policy gate は現在の exact head に対する最新の有効 custody verdict が `POLICY: VIOLATION` のとき `policy_violation` で拒否し、最新 verdict が `POLICY: PASS` ならその head の過去 policy hold を解消する。最新性は既存 custody audit JSONL の追記順で決める。最新 event の receipt が欠落・不一致・無効、または順序不明なら拒否し、以前の PASS を選ばない。通常 review の correctness finding は既存 `evaluateMergeGate` の FLAG 拒否が扱い、policy PASS はそれを解消しない。preference finding は merge を止めず follow-up に記録する。
 4. 対象外の PR は、1〜3 を要求しない。
 
 `ut-tdd pr merge` 以外の経路 (`gh pr merge` の直叩き) は、既存の規則どおり使わない。required check の `harness-policy` が、その経路でも欠落を止める。
@@ -146,9 +146,9 @@ status は commit (head) ごとに付く。新しい head には前の head の 
 - **Invariant**: **判定の欠落を `PASS` と読まない。**
 
 ### `evaluatePolicyGate(input)`
-- **Precondition**: merge する head の sha、その sha の `harness-policy` status 群、同一 head の既存 custody receipt 履歴と各保護済み verdict 本文、request digest / attempt / receiptFileDigest / reviewer family を照合する情報、対象の判定。
-- **Postcondition**: 対象で §7 の 1〜3 を満たすときだけ `ok=true`。success 投影は、最新 status が exact head のもので、最新有効 receipt が同じ head の `POLICY: PASS` であり、未解決 policy correctness finding がゼロの場合だけ許す。無効 receipt・参照不明または不一致の反証・単独 PASS・未解決 policy finding がある場合は拒否する。拒否の理由は `policy_status_missing` / `policy_status_stale` / `policy_status_unbacked` / `policy_judgement_missing` / `policy_violation`。
-- **Invariant**: 同じ head の過去の `POLICY: VIOLATION` に由来する未解消 FLAG は、最新の有効な custody receipt に対応する保護済み verdict 本文と、元 audit event の tuple・finding 本文が完全一致し、明示的反証を非著者 reviewer が行い、gate が一意性・同一head・他の未解決 policy finding なしを確認できない限り残る。`superseded_attempt` は同じ request 内の attempt 置換に限り、別 receipt の参照に使わない。status は単独で finding を解消しない。
+- **Precondition**: merge する PR と head SHA、その head の `harness-policy` status 群、既存 custody audit JSONL を追記順のまま読めること、同じ PR・exact head に束縛された完了済み receipt とその integrity / reviewer-admission 事実、対象判定。
+- **Postcondition**: 対象で §7 の 1〜3 を満たすときだけ `ok=true`。success 投影は最新 status が exact head のもので、同じ PR・exact head の最新 audit event が指す有効な非著者 receipt が `POLICY: PASS` の場合だけ許す。latest receipt が missing/invalid、順序が不明、単独status、old-head receipt は拒否する。拒否の理由は既存 `policy_status_missing` / `policy_status_stale` / `policy_status_unbacked` / `policy_judgement_missing` / `policy_violation` を使う。
+- **Invariant**: 同じ PR・同じ exact head の JSONL追記順で最新の完了 audit event が指す、有効な admission 済み非著者 receipt の `POLICY: PASS` だけが、その head の policy hold を解消する。新 head には旧 head の receipt を適用しない。欠落・不整合の最新 eventや順序不明を飛ばして以前の PASS を使わない。通常 review correctness finding と custody の独立性は既存規則のまま保つ。
 - **Invariant**: status の head sha と merge する head の sha が一致しなければ受理しない。custody 記録が正本である。
 
 L7 の追加候補 `CANDIDATE-U-HPG-031〜037` は、本書で定義した回復・代替同等性の oracle である。#2619 が導入する `028〜030` と同じ ID を使わない。両方の設計が合流した後に、上の contract marker を `001〜037` に揃える。

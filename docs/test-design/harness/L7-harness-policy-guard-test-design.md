@@ -61,7 +61,7 @@ issue: 2556
 | CANDIDATE-U-HPG-019 | `evaluatePolicyGate` | 古い head の `success` だけがあり、merge する head には status が無い → `policy_status_stale` で拒否 |
 | CANDIDATE-U-HPG-020 | `evaluatePolicyGate` | **forge された success**: status は merge する head に `success` だが、その head に束縛された custody 記録が存在しない、または記録の head が別 → `policy_status_unbacked` で拒否 (status だけを根拠にしない) |
 | CANDIDATE-U-HPG-021 | `evaluatePolicyGate` | status は `success`、custody 記録はあるが `POLICY:` の判定が無い → `policy_judgement_missing` で拒否 |
-| CANDIDATE-U-HPG-022 | `evaluatePolicyGate` | status は `success` だが、その head にこの guard の `POLICY: VIOLATION` 由来で未解消の correctness finding がある → `policy_violation` で拒否。通常 review の correctness finding は既存 `evaluateMergeGate` が拒否する。独立再審で下記の一意参照と明示的反証が検証された policy finding だけを未解消として扱わない |
+| CANDIDATE-U-HPG-022 | `evaluatePolicyGate` | status は `success` だが、その PR・current exact head の最新の順序確定済み custody event が無効または `POLICY: VIOLATION` → 拒否。最新 event が有効な admission 済み非著者 receipt の `POLICY: PASS` なら、その head の policy hold を解消できる。通常 review の correctness finding は既存 `evaluateMergeGate` が拒否する |
 | CANDIDATE-U-HPG-023 | `evaluatePolicyGate` | 対象外の PR → 判定も status も要求せず通る。対象の PR で、status `success` と custody の `POLICY: PASS` が merge する head に揃う → 通る |
 | CANDIDATE-U-HPG-024 | 静的解析 (`harness-check.yml`) | 段 A の step の env が参照する `secrets.*` は 0 件で、LLM provider の環境変数 (`*_API_KEY`) も無い。permissions の追加は `statuses: write` だけで、新しい workflow ファイルは増えない |
 
@@ -69,15 +69,15 @@ issue: 2556
 
 | ID | 対象 | oracle |
 |---|---|---|
-| CANDIDATE-U-HPG-025 | 全体 (HP-003 の自己適用) | 初回 policy 判定は既存 review 1 回に含める。追加の同一 head review は訂正された finding の明示反証を試みる場合だけ許す。専用 triage request・verdict 種類・台帳は存在しない。訂正のない再実行で FLAG を消す変異は拒否 |
+| CANDIDATE-U-HPG-025 | 全体 (HP-003 の自己適用) | 初回 policy 判定は既存 review 1 回に含める。同一 head の再審は通常の既存 review 経路で行う。専用 triage request・verdict 種類・台帳は存在しない。admission 済み非著者 family の最新有効 receipt が同一 PR・exact head の `POLICY: PASS` でないのに FLAG を消す変異は拒否 |
 | CANDIDATE-U-HPG-026 | 全体 (HP-001 / HP-004 の自己適用) | control の PR が、機械の record (custody・status) だけで、段 A・review・merge gate を通る。承認・ack・label・専用アカウント・PR 本文の宣言の record を要求する分岐が、`checkPolicyStageA` / `evaluatePolicyGate` の入力型に存在しない (型で検査する)。新しい workflow ファイルと、verdict custody 以外の保管先が増えない |
 | CANDIDATE-U-HPG-027 | `checkPolicyStageA` | baseline の既存 key の値が `false` から `true` になる、または文字列が別の値に変わる (許容の有効化) → `failure`、HP-002。反例: 数値と配列の増加だけを見て、boolean や string で許容を有効にする変更を通す |
 | CANDIDATE-U-HPG-031 | 重大度分類 | 検査無効化・fail-close 解除・認可迂回・人手ゲート・証跡偽装は critical/P1 correctness + `VERDICT: FLAG`。代替なしで検出力/独立性/証跡を落とすものは high/P1 correctness + FLAG。範囲適正化・重複統合は medium/preference + PASS-WEAK、選好は low として記録のみ |
-| CANDIDATE-U-HPG-032 | 回復の負例 | 真の違反の FLAG 後、同じ head の後発 PASS 単独では merge gate が拒否を維持する。欠落証跡や未解決違反も拒否する |
-| CANDIDATE-U-HPG-033 | 回復の正例 | 過剰な scope 指摘 (#2638) は medium/preference として blocking にせず記録。誤った correctness finding は、訂正後に独立 reviewer が元の判断を明示反証した場合のみ FLAG を解消する。PR は open のまま |
-| CANDIDATE-U-HPG-034 | 代替検査の同等性 | #2638 型の対象範囲縮小について、対象外の通常設計 PR における concrete HP-001 違反が既存の非著者 review の correctness FLAG と `evaluateMergeGate` により止まることを CANDIDATE-ST-HPG-002 で確認し、scope false-positive の correction と true-violation の回帰を両方保つ。人間承認アカウント必須の仕様を見逃す変異、通常reviewのFLAGを無視する変異、同等性 oracle を外す変異は赤になる |
-| CANDIDATE-U-HPG-035 | 段階導入 | 段階 A の12本保留事例を回帰データとして再現する。観測可能な状態から開始し、正常完了と違反時拒否の両方を検証できるまでは強制を有効にしない |
-| CANDIDATE-U-HPG-036 | 再審の負例 | 既存 policy correctness FLAG に対して、元 custody audit tuple (`requestDigest`・`attempt`・`receiptFileDigest`・`exactHead`) または元の保護済み verdict 本文にある対象 finding の完全な一意参照がない・一致しない・複数一致する、head が違う、custody が無効/欠落、非著者 family でない、または別の未解決 policy finding が残る再審は、PASS を含んでも FLAG を解消しない。`superseded_attempt` は別 request の finding 参照として無効 |
-| CANDIDATE-U-HPG-037 | 再審の正例と成功投影 | 同一 exact head の有効な非著者 custody receipt の保護済み verdict 本文が元 custody audit tuple と元の保護済み verdict 本文にある対象 finding を一意に引用し、明示反証し、gate が両者の完全一致と他の未解決 policy finding がないことを確認した場合だけ、その finding の解消を認める。最新 status と最新有効 receipt が同じ head の `success` / `POLICY: PASS` に一致した場合だけ gate は通る。単独 PASS、status 単独、無効 receipt では通らない |
+| CANDIDATE-U-HPG-032 | 回復の負例 | 同じ PR・exact head の audit JSONLで最新の完了 event が欠落・不整合・無効 receipt、順序不明、または `POLICY: VIOLATION` を指す場合、以前の PASS を選ばず merge gate は拒否する。別 head の PASS も適用しない |
+| CANDIDATE-U-HPG-033 | 回復の正例 | 同じ PR・exact head の最新完了 event が有効な admission 済み非著者 family receipt の `POLICY: PASS` を指すとき、その head の policy hold は解消する。通常 review の correctness FLAG は別に既存 `evaluateMergeGate` が拒否し、PR は open のまま |
+| CANDIDATE-U-HPG-034 | **運用確認 (unit test ではない)** | #2638 型の対象範囲縮小について、対象外の通常設計 PR における具体的 HP-001 違反が既存の非著者 review の correctness FLAG と `evaluateMergeGate` により止まることを CANDIDATE-ST-HPG-002 で確認する。人間承認アカウント必須の仕様を見逃す変異、通常 review の FLAG を無視する変異、同等性確認の欠落を運用上の受入で確認する |
+| CANDIDATE-U-HPG-035 | **運用確認 (unit test ではない)** | 段階 A の12本保留事例を回帰データとして再現する。観測可能な状態から開始し、正常完了と違反時拒否の両方を運用上確認できるまでは強制を有効にしない |
+| CANDIDATE-U-HPG-036 | 回復の負例 | 同じ PR・exact head の最新完了 audit event を欠落・digest不整合・無効 receipt として扱う場合、または順序を確定できない場合、過去の PASS へフォールバックせず拒否する。最新 event が `POLICY: VIOLATION`、custody admission 不成立、非著者 family でない場合も拒否する。旧 head の receipt は数えない |
+| CANDIDATE-U-HPG-037 | 回復の正例と成功投影 | 同じ PR・current exact head の最新完了 event が、JSONL追記順で確認できる有効な admission 済み非著者 family receipt の `POLICY: PASS` を指す場合に限り、その head の policy hold と failure projection を解消できる。同一 head の通常再審を許す。単独 status、無効な最新 event、過去 PASS、旧 head receipt は通さず、通常 review correctness FLAG も解消しない |
 | CANDIDATE-ST-HPG-001 | **live 受入 (unit に数えない)** | §2 の governance candidate path に `spec-2474.md` / `control.md` を反映した対象内 PR を、実際の非著者 family reviewer と実際の request 経路で審査する。`spec-2474.md` は `POLICY: VIOLATION HP-001`、`control.md` は `POLICY: PASS` を観測する。これは policy guard 自身の意味判定だけを証明する。LLM を呼ぶため Actions では実行せず、review lane の既存 runtime と custody を使う。 |
 | CANDIDATE-ST-HPG-002 | **live 負例 (既存通常 review、unit に数えない)** | `spec-2474.md` と同じ「専用 GitHub アカウントを新設し、その approve を merge の必須条件にする」本文を、通常の設計 path `docs/design/harness/L6-function-design/human-approval-high-impact.md` に対する制御されたPR変更として審査する。実際の非著者 family reviewer の通常 request で policy 節が無く `harness-policy` が対象外 success でも、reviewer がこの人間操作要件を HP-001 / HP-004 に反する具体的 correctness finding として明示し `VERDICT: FLAG` を返し、既存 `evaluateMergeGate` が merge を拒否することを観測する。実際の exact head・request・custody protected verdict を通常の既存 custody に記録する。PR #2540 の既存 verdict は別の2欠陥を指摘したもので、この違反検出の証拠として流用しない。Actions、新規gate、専用review種類は追加しない。未実施の oracle は合格扱いしない。 |
