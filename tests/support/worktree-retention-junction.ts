@@ -241,32 +241,9 @@ export function calibrateJunctionMutation(mode: "unlink-failed" | "absence-uncon
   }
 }
 
-function isMissingApplicationModule(error: unknown): boolean {
-  if (!(error instanceof Error) || !("code" in error) || error.code !== "ERR_MODULE_NOT_FOUND")
-    return false;
-  const missingTarget = error.message.split(" imported from ", 1)[0]?.replaceAll("\\", "/");
-  return (
-    missingTarget?.includes("Cannot find module") === true &&
-    missingTarget.endsWith("/src/runtime/worktree-retention/application/index.ts")
-  );
-}
-
-export async function loadReapWorktree(): Promise<ReapWorktree | undefined> {
-  const path = "../../src/runtime/worktree-retention/application/index.ts";
-  let mod: { reapWorktree?: ReapWorktree };
-  try {
-    mod = (await import(/* @vite-ignore */ path)) as { reapWorktree?: ReapWorktree };
-  } catch (error) {
-    if (isMissingApplicationModule(error)) return undefined;
-    throw error;
-  }
-  return typeof mod.reapWorktree === "function" ? mod.reapWorktree : undefined;
-}
-
-export async function runConsumerReapJunctionRed(): Promise<void> {
+export async function runConsumerReapJunctionRed(reap: ReapWorktree | undefined): Promise<void> {
   const fixture = createJunctionFixture();
   try {
-    const reap = await loadReapWorktree();
     expect(typeof reap).toBe("function");
     if (reap === undefined) return;
     await reap({

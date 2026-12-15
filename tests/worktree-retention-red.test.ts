@@ -15,7 +15,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve } from "node:pat
 import { describe, expect, it } from "vitest";
 
 import {
-  loadReapWorktree,
+  type ReapWorktree,
   runConsumerReapJunctionRed,
 } from "./support/worktree-retention-junction.ts";
 
@@ -63,6 +63,18 @@ async function evaluator(): Promise<EvaluateReap | undefined> {
     throw error;
   }
   return typeof mod.evaluateReap === "function" ? mod.evaluateReap : undefined;
+}
+
+async function reapWorktree(): Promise<ReapWorktree | undefined> {
+  const path = "../src/runtime/worktree-retention/application/index.ts";
+  let mod: { reapWorktree?: ReapWorktree };
+  try {
+    mod = (await import(/* @vite-ignore */ path)) as { reapWorktree?: ReapWorktree };
+  } catch (error) {
+    if (isMissingContractModule(error, "application/index.ts")) return undefined;
+    throw error;
+  }
+  return typeof mod.reapWorktree === "function" ? mod.reapWorktree : undefined;
 }
 
 function git(cwd: string, ...args: string[]): string {
@@ -212,7 +224,7 @@ async function reapDirtyFixtureAndInspect() {
     const indexBytesBefore = readFileSync(
       isAbsolute(indexPath) ? indexPath : resolve(fixture.target, indexPath),
     );
-    const reap = await loadReapWorktree();
+    const reap = await reapWorktree();
     expect(typeof reap).toBe("function");
     if (reap === undefined) return;
     await reap({
@@ -483,6 +495,6 @@ describe("issue #384 first Red: worktree reap safety preconditions", () => {
 
   it.skipIf(process.platform !== "win32").fails(
     "CANDIDATE-U-WTLIFE-005 #661 S5 Red: consumer reap removes the real junction before moving the worktree",
-    async () => runConsumerReapJunctionRed(),
+    async () => runConsumerReapJunctionRed(await reapWorktree()),
   );
 });
