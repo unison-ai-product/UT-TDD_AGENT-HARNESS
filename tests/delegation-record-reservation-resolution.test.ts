@@ -121,6 +121,7 @@ describe("unresolved reservations, markers and reap (#2522)", () => {
     deriveAuthorModel({ repoRoot: root, authorFamily: family, exactHead: head });
   const AMBIGUOUS = { ok: false, reason: "review_author_model_record_ambiguous" };
   const MISSING = { ok: false, reason: "review_author_model_record_missing" };
+  const UNCONFIRMED = { ok: false, reason: "review_author_model_record_unconfirmed" };
   const INVALID = { ok: false, reason: "review_author_model_record_invalid" };
 
   it("CANDIDATE-U-AMREC-014: 予約が既存 record と別 model なら ambiguous。同じ model なら導出する", () => {
@@ -258,7 +259,7 @@ describe("unresolved reservations, markers and reap (#2522)", () => {
     expect(c1).toBeTruthy();
   });
 
-  it("CANDIDATE-U-AMREC-020: 期限後かつ owner が無い予約だけ回収され、回収後の子孫 head では範囲外になる。導出は書かない", () => {
+  it("CANDIDATE-U-AMREC-020/023: 期限後かつ owner が無い予約だけ終了未確認として回収され、回収後の子孫 head でも範囲は閉じず unconfirmed で止まる。導出は書かない", () => {
     const { root, commits } = gitRepo();
     const [c1, c2, c3] = commits as [string, string, string];
     const past = "2020-01-01T00:00:00.000Z";
@@ -287,9 +288,11 @@ describe("unresolved reservations, markers and reap (#2522)", () => {
       schemaVersion: DELEGATION_REAPED_SCHEMA,
       recordId: "codex-r8",
       headAtReap: c2,
+      reapReason: "owner_dead_deadline_passed",
     });
-    expect(derive(root, c3)).toEqual({ ok: true, model: frontier });
-    expect(derive(root, c2)).toEqual({ ok: true, model: worker });
+    // 回収は子の終了の証拠ではない: 回収後の子孫 head も範囲外にならず、unconfirmed で止まる (M1 を返さない)
+    expect(derive(root, c3)).toEqual(UNCONFIRMED);
+    expect(derive(root, c2)).toEqual(UNCONFIRMED);
     // 期限前・生きた owner の予約は回収しない
     const live = gitRepo();
     putReservation(live.root, "codex-r9", {
@@ -384,6 +387,7 @@ describe("unresolved reservations, markers and reap (#2522)", () => {
       recordId: "codex-e5",
       headAtReap: null,
       reapedAt: "x",
+      reapReason: "owner_dead_deadline_passed",
     });
     expect(derive(valid.root, valid.commits[0] as string)).toEqual({ ok: true, model: frontier });
   });
@@ -404,5 +408,64 @@ describe("unresolved reservations, markers and reap (#2522)", () => {
       recordJson({ recordId: "codex-a", model: frontier, headAtStart: c1, headAtEnd: c1 }),
     );
     expect(derive(root, c1)).toEqual({ ok: true, model: frontier });
+  });
+
+  it("CANDIDATE-U-AMREC-023: 親の kill 後に回収された孤児 (終了未確認) の子が commit した head は、別 model の record があっても導出しない", () => {
+    const { root, commits } = gitRepo();
+    const [c1, c2, c3] = commits as [string, string, string];
+    putReservation(root, "codex-o1", {
+      model: worker,
+      headAtStart: c1,
+      deadlineAt: "2020-01-01T00:00:00.000Z",
+      ownerHost: "other-host",
+      ownerPid: 1,
+    });
+    reapDelegationRecords({
+      repoRoot: root,
+      headNow: c1,
+      now: new Date("2026-12-14T01:00:00.000Z"),
+    });
+    // 回収後に生存する孤児の子が c2 を author し、c2 には別 model M1 の正常 record がある
+    putRecord(
+      root,
+      "codex-m1",
+      recordJson({ recordId: "codex-m1", model: frontier, headAtStart: c2, headAtEnd: c2 }),
+    );
+    expect(derive(root, c2)).toEqual(UNCONFIRMED);
+    expect(derive(root, c3)).toEqual(UNCONFIRMED);
+    expect(derive(root, c1)).toEqual(UNCONFIRMED);
+    // 例外: 子が正常終了 (.json 確定) していれば tombstone ではない
+    putRecord(
+      root,
+      "codex-o1",
+      recordJson({ recordId: "codex-o1", model: worker, headAtStart: c1, headAtEnd: c1 }),
+    );
+    expect(derive(root, c2)).toEqual({ ok: true, model: frontier });
+    // 例外: 別 provider の tombstone は止めない
+    const other = gitRepo();
+    putReservation(other.root, "claude-o2", {
+      provider: "claude",
+      model: MODEL_IDS.claude.sonnet,
+      headAtStart: other.commits[0],
+      deadlineAt: "2020-01-01T00:00:00.000Z",
+      ownerHost: "other-host",
+      ownerPid: 1,
+    });
+    reapDelegationRecords({
+      repoRoot: other.root,
+      headNow: other.commits[0] ?? null,
+      now: new Date("2026-12-14T01:00:00.000Z"),
+    });
+    putRecord(
+      other.root,
+      "codex-m1",
+      recordJson({
+        recordId: "codex-m1",
+        model: frontier,
+        headAtStart: other.commits[1],
+        headAtEnd: other.commits[1],
+      }),
+    );
+    expect(derive(other.root, other.commits[1] as string)).toEqual({ ok: true, model: frontier });
   });
 });

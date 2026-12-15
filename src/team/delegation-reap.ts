@@ -3,6 +3,7 @@ import { hostname } from "node:os";
 import { join } from "node:path";
 import {
   type AuthorModelDerivation,
+  DELEGATION_REAP_REASON_UNCONFIRMED,
   DELEGATION_REAPED_SCHEMA,
   DELEGATION_RECORD_REASONS,
   type DelegationReaped,
@@ -33,7 +34,7 @@ export function processAlive(pid: number): boolean {
 }
 
 /**
- * 回収 (reap、§3.2.1)。期限後かつ owner が無い予約に `.reaped` を排他で作る (headAtReap は現在の HEAD)。
+ * 回収 (reap、§3.2.1)。期限後かつ owner が無い予約に、終了未確認の `.reaped` (tombstone) を排他で作る (headAtReap は現在の HEAD)。
  * 失敗した予約は未回収のまま残す (fail-close)。`.reserved` は消さない。
  */
 export function reapDelegationRecords(input: {
@@ -71,6 +72,8 @@ export function reapDelegationRecords(input: {
       recordId,
       headAtReap: input.headNow,
       reapedAt: input.now.toISOString(),
+      // 親の消失と期限だけの回収は子の終了の証拠ではない。終了未確認として残し、範囲は閉じない。
+      reapReason: DELEGATION_REAP_REASON_UNCONFIRMED,
     };
     try {
       writeFileSync(join(directory, `${recordId}.reaped`), `${JSON.stringify(marker, null, 2)}\n`, {

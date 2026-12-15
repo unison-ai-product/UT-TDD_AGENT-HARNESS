@@ -27,7 +27,11 @@ export const DELEGATION_RECORD_REASONS = {
   commitFailed: "delegation_record_commit_failed",
   notStarted: "delegation_child_not_started",
   abandonFailed: "delegation_record_abandon_failed",
+  unconfirmed: "review_author_model_record_unconfirmed",
 } as const;
+
+/** 回収の理由。現在は 1 つだけで、親の消失と期限の経過だけで回収した (子の終了は未確認) ことを表す (L6 §3.2.1)。 */
+export const DELEGATION_REAP_REASON_UNCONFIRMED = "owner_dead_deadline_passed";
 
 /** git の出力 (trim 済み)。実行できない・時間切れは null (呼び出し側が fail-close で扱う)。 */
 export function gitText(repoRoot: string, args: readonly string[]): string | null {
@@ -68,7 +72,7 @@ const RESERVATION_KEYS = [
 ] as const;
 
 const ABANDONED_KEYS = ["schemaVersion", "recordId", "abandonedAt"] as const;
-const REAPED_KEYS = ["schemaVersion", "recordId", "headAtReap", "reapedAt"] as const;
+const REAPED_KEYS = ["schemaVersion", "recordId", "headAtReap", "reapedAt", "reapReason"] as const;
 
 export interface DelegationRecord {
   readonly schemaVersion: typeof DELEGATION_RECORD_SCHEMA;
@@ -103,6 +107,7 @@ export interface DelegationReaped {
   readonly recordId: string;
   readonly headAtReap: string | null;
   readonly reapedAt: string;
+  readonly reapReason: typeof DELEGATION_REAP_REASON_UNCONFIRMED;
 }
 
 /** 記録本文 (schemaVersion と recordId を除く)。 */
@@ -356,6 +361,17 @@ export function deriveAuthorModel(input: {
   const present = new Set(names);
   const head = input.exactHead.toLowerCase();
   const isAncestor = input.isAncestor ?? gitAncestryCheck(input.repoRoot);
+  if (
+    hasUnconfirmedTombstone({
+      reservations,
+      reaped,
+      present,
+      family: input.authorFamily,
+      head,
+      isAncestor,
+    })
+  )
+    return { ok: false, reason: DELEGATION_RECORD_REASONS.unconfirmed };
   const candidates: Array<string | null> = [];
   for (const record of records) {
     if (record.provider !== input.authorFamily || record.reviewLane) continue;
@@ -369,10 +385,7 @@ export function deriveAuthorModel(input: {
     )
       continue;
     if (reservation.provider !== input.authorFamily || reservation.reviewLane) continue;
-    if (
-      !reservationInRange({ reservation, reap: reaped.get(reservation.recordId), head, isAncestor })
-    )
-      continue;
+    if (!reservationInRange({ reservation, head, isAncestor })) continue;
     candidates.push(reservation.model);
   }
   if (candidates.length === 0) return { ok: false, reason: DELEGATION_RECORD_REASONS.missing };
@@ -437,7 +450,12 @@ function loadRecordFiles(
         schema: DELEGATION_REAPED_SCHEMA,
         keys: REAPED_KEYS,
       });
-      if (!marker || !isNullableHex(marker.headAtReap)) return { ok: false };
+      if (
+        !marker ||
+        !isNullableHex(marker.headAtReap) ||
+        marker.reapReason !== DELEGATION_REAP_REASON_UNCONFIRMED
+      )
+        return { ok: false };
       reaped.set(stem, marker as unknown as DelegationReaped);
     }
   }
@@ -446,21 +464,40 @@ function loadRecordFiles(
 
 /**
  * 未解決の予約が exactHead の導出の範囲内か (§3.2 手順 3)。
- * 開始 HEAD が exactHead の真の子孫なら範囲外。回収済みで exactHead が回収時 HEAD の真の子孫なら範囲外。
+ * 開始 HEAD が exactHead の真の子孫なら範囲外。回収済みでも範囲は閉じない (子の終了を確認していない)。
  * 祖先判定が不明なら範囲内 (fail-close)。
  */
 function reservationInRange(input: {
   readonly reservation: DelegationReservation;
-  readonly reap: DelegationReaped | undefined;
   readonly head: string;
   readonly isAncestor: AncestryCheck;
 }): boolean {
-  const { reservation, reap, head, isAncestor } = input;
+  const { reservation, head, isAncestor } = input;
   if (reservation.headAtStart !== null && reservation.headAtStart !== head) {
     if (isAncestor(head, reservation.headAtStart) === true) return false;
   }
-  if (reap?.headAtReap && reap.headAtReap !== head) {
-    if (isAncestor(reap.headAtReap, head) === true) return false;
-  }
   return true;
+}
+
+/**
+ * 終了未確認の回収 (tombstone、§3.2 手順 3a)。回収は子の終了の証拠ではないので範囲を閉じない。
+ * `headAtStart` が exactHead の祖先または同一、null、判定不能のとき、author model は不明として止める。
+ */
+function hasUnconfirmedTombstone(input: {
+  readonly reservations: readonly DelegationReservation[];
+  readonly reaped: ReadonlyMap<string, DelegationReaped>;
+  readonly present: ReadonlySet<string>;
+  readonly family: Family;
+  readonly head: string;
+  readonly isAncestor: AncestryCheck;
+}): boolean {
+  for (const reservation of input.reservations) {
+    if (!input.reaped.has(reservation.recordId)) continue;
+    if (input.present.has(`${reservation.recordId}.json`)) continue;
+    if (reservation.provider !== input.family || reservation.reviewLane) continue;
+    const start = reservation.headAtStart;
+    if (start === null || start === input.head) return true;
+    if (input.isAncestor(start, input.head) !== false) return true;
+  }
+  return false;
 }
