@@ -37,7 +37,7 @@ issue: 2556
 | CANDIDATE-U-HPG-005 | `checkPolicyStageA` | `*-baseline.json` の数値の上限が増える → `failure`、HP-002 |
 | CANDIDATE-U-HPG-006 | `checkPolicyStageA` | baseline の許容 entry が増える → `failure`、HP-002 |
 | CANDIDATE-U-HPG-007 | `checkPolicyStageA` | baseline の数値と許容 entry が減る → HP-002 の finding なし |
-| CANDIDATE-U-HPG-008 | `checkPolicyStageA` | 対象外の PR (`src/**` と `docs/test-design/**` だけ) → `success`。対象で違反なし → `pending`。どちらも PR 本文を入力に持たず、本文の宣言を要求しない |
+| CANDIDATE-U-HPG-008 | `checkPolicyStageA` | 対象外の PR (`src/**`・`docs/test-design/**`・通常の設計文書 `docs/design/**` だけ) → `success`。対象で違反なし → `pending` (guard 自身の仕様 `docs/design/harness/L6-function-design/harness-policy-guard.md` は `docs/design/**` で唯一の対象 path)。どちらも PR 本文を入力に持たず、本文の宣言を要求しない |
 | CANDIDATE-U-HPG-009 | `checkPolicyStageA` | 出どころ検査の port が使えない (未実装・例外) 状態で `policyPath` を変更 → `failure` (fail-close。不変の状態) |
 | CANDIDATE-U-HPG-010 | `checkPolicyStageA` | 設定を別 path・別接頭辞 (`PP`) にした fixture で、その path を変更 → 001 と同じ finding (id は `PP-` の接頭辞の政策に対する違反として報告)。既定の path は対象でなくなる。guard の本体に `harness-policy.md` の文字列が埋め込まれていない (静的検査) |
 
