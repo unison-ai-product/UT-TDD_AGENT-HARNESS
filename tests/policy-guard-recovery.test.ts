@@ -30,9 +30,10 @@ const IDS = parsePolicyIds(
 );
 const HEAD = "a".repeat(40);
 const OLD = "b".repeat(40);
+const QUOTE = "承認専用アカウントを新設する";
 const VIOLATION = [
   "POLICY: VIOLATION HP-001",
-  "POLICY-TEXT: 承認専用アカウントを新設する",
+  `POLICY-TEXT: ${QUOTE}`,
   "VERDICT: FLAG",
   "FINDING[correctness]: policy violation",
 ].join("\n");
@@ -87,7 +88,7 @@ describe("違反は保留だけで close しない (CANDIDATE-U-HPG-015 / 016 / 
     expect(posts).toEqual([{ sha: HEAD, state: "failure", description: "HP-001 に違反" }]);
     expect(comments).toHaveLength(1);
     expect(comments[0]?.comment).toContain("HP-001");
-    expect(comments[0]?.comment).toContain("承認専用アカウントを新設する");
+    expect(comments[0]?.comment).toContain(QUOTE);
     expect(comments[0]?.comment).not.toContain("close します");
     expect(closes).toEqual([]);
     expect(result).toMatchObject({ state: "failure", held: true });
