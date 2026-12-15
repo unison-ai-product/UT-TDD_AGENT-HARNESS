@@ -15,13 +15,19 @@ owner: PM
 
 ## 関数契約
 
-以下は未実装の目標契約であり、実装時に名前や内部表現を変える場合も入出力の意味と安全条件を保つ。各関数は入力を変更せず、I/O・executor呼出し・GitHub操作を行わない。
+以下は未実装の目標契約であり、実装時に名前や内部表現を変える場合も入出力の意味と安全条件を保つ。各関数は入力を変更しない。reader・planner・preflightは純粋で外部I/Oを行わず、executorを呼ぶのは実行調整関数だけとする。GitHub操作やrelease判定の永続記録は行わない。
 
 ```ts
 type DeclarationRow = Readonly<Record<string, unknown>>;
 type DeclarationFinding = Readonly<{ id: string | null; code: string; fields: readonly string[] }>;
 type LegacyDeclaration = Readonly<{ id: string; rowDigest: string; missingFields: readonly string[] }>;
-type AcceptanceSourceFile = Readonly<{ path: string; rows: readonly DeclarationRow[] }>;
+type AcceptanceSourceFile = Readonly<{
+  path: string;
+  rows: readonly DeclarationRow[];
+  graphMentionIds: readonly string[];
+  referenceOrExampleAtIds: readonly string[];
+  unresolvedAtIds: readonly string[];
+}>;
 type CiAcceptanceRecord = Readonly<{ expectedAts: readonly string[]; executedAts: readonly string[] }>;
 type PriorAcceptanceResult = Readonly<{
   atId: string;
@@ -40,6 +46,7 @@ type DeclarationValidation = Readonly<{
   invalid: readonly DeclarationFinding[];
   findings: readonly DeclarationFinding[];
   sourceAtIds: readonly string[];
+  sourceAtInventory: SourceAtInventory;
   expectedAts: readonly string[];
   executedAts: readonly string[];
 }>;
@@ -55,8 +62,14 @@ type ValidDeclaration = Readonly<{
   acceptanceConditions: readonly Readonly<Record<string, unknown>>[];
   declarationDigest: string;
 }>;
-type Baseline = Readonly<{ commit: string; rowDigests: ReadonlyMap<string, string> }>;
+type Baseline = Readonly<{ commit: string; rowDigests: ReadonlyMap<string, string> }>; // keyは documentPath#AT-ID
 
+type SourceAtInventory = Readonly<{
+  declaredAtIds: readonly string[]; // 受入宣言位置として認める行から得たID
+  graphMentionIds: readonly string[]; // buildImpactGraphの本文regexが得た生ID集合
+  referenceOrExampleAtIds: readonly string[]; // 文中・例・旧手順として言及されたID
+  unresolvedAtIds: readonly string[]; // 宣言位置のように見えるが有効な宣言行へ解決できないID
+}>;
 readAcceptanceSource(
   sourceFiles: readonly AcceptanceSourceFile[],
   baseline: Baseline,
@@ -100,6 +113,7 @@ preflightAcceptanceEnvironment(at: ValidDeclaration, observed: readonly Environm
 type ExecutionResult = Readonly<{ atId: string; outcome: "PASS" | "FAIL" | "BLOCKED"; reasons: readonly string[] }>;
 type AcceptanceReleaseResult = Readonly<{
   results: readonly ExecutionResult[];
+  carriedAtIds: readonly string[]; // carry_eligibleで今回再実行しなかったID
   complete: boolean; // すべて評価済みか。FAIL outcome自体はcompleteをfalseにしない。
   incompleteAtIds: readonly string[];
 }>;
@@ -111,9 +125,11 @@ executeAcceptancePlan(
 ) => AcceptanceReleaseResult;
 ```
 
-`readAcceptanceSource` はファイルI/O自体を持たず、既存readerが渡した source row を検証する。正本は `docs/test-design/harness/L12-*.md` の全3ファイルであり、AT識別子は `| **AT-` で始まる表行の先頭セルから取得する。基準tree `67aa70cb9904b452accc7f3d6f52cbd309844b73` の正本にはこの規則で118行ある。`buildImpactGraph` が同じ3ファイルの全AT-IDを読むため、正本とgraphの対象範囲を一致させる。基準IDがsourceから消えた場合、重複/不正行と同じくfindingを返す。`expectedAts` と `executedAts` が空なのに sourceAtIds が空でない場合もCI照合findingとし、release結果をcompleteにしない。
+`readAcceptanceSource` はファイルI/O自体を持たず、既存readerが渡した全3ファイルの行と文脈を検証する。宣言位置は主L12の `| **AT-…** |` 表行、子L12の `| \`AT-…\` |` 表行、および consumer 文書「未検証の確認」配下でAT IDを見出しに持つ個別手順箇条書きとする。現在の exact HEAD では主表118件、consumer表2件、pack表2件、consumer個別手順5件、計127件の宣言行がある。基準tree `67aa70cb9904b452accc7f3d6f52cbd309844b73` は同じ3文書・同じ宣言位置規則で行digestを採る。旧来の「主表118行だけ」を基準全体とみなさず、3文書の全宣言行を基準集合に含め、行digestは文書pathと宣言行を束縛する。
 
-`mandatoryWhen` が今回のreleaseに適用されない有効ATは `not_applicable` とし、実行・carryの対象にしない。`deriveAcceptanceRunPlan` は環境観測を受けないため `blocked` を返さない。環境不適合は `preflightAcceptanceEnvironment` の結果であり、必須ATの実行を止める。`executeAcceptancePlan` はpreflight成功済みの `required` ATだけを登録済みexecutorへ渡し、carry対象やblocked/legacy/invalid/not_applicableを実行しない。 blocked・legacy・invalid・CI照合不備が1件でもあれば最終 `AcceptanceReleaseResult.complete` はfalseとなる。
+`buildImpactGraph` の `\\bAT-[A-Za-z0-9-]+` は本文の言及抽出であり、宣言抽出ではない。90d9e935 の実測は文書別ユニーク生ID 129 / 14 / 4 (合計延べ147、union143)、主L12の太字表宣言は118件だった。生集合には `AT-ID` / `AT-NFR-XX` の例、`AT-ENGINE-*`、終了した `AT-CANARY-UPGRADE-007` などの参照・例も含まれる。したがって graphMentionIds を母数や有効ATとして数えず、宣言行から得る declaredAtIds と区別する。宣言位置外の言及は referenceOrExampleAtIds として扱い、ATの分母に含めない。宣言位置らしいがIDを宣言行へ対応づけられないもの、または基準宣言が消えたものは unresolvedAtIds と finding に残し、legacy/invalid のどちらかへ勝手に吸収しない。CI expected/executed集合は宣言ID集合と比較し、未解決IDがあればreleaseをcompleteにしない。`expectedAts` と `executedAts` が空なのに宣言集合が空でない場合もCI照合findingとする。
+
+`readAcceptanceSource` の全findingは `AcceptanceRunPlan.findings` へ伝播する。`mandatoryWhen` が今回のreleaseに適用されない有効ATは `not_applicable` とし、実行・carryの対象にしない。`deriveAcceptanceRunPlan` は環境観測を受けないため `blocked` を返さない。環境不適合は `preflightAcceptanceEnvironment` の結果であり、必須ATの実行を止める。identity/graph不明や未解決IDは理由付きfindingを計画へ残し、関連ATは再実行可能なら `required` とするが、その実行だけで全体をcompleteにしない。`executeAcceptancePlan` はpreflight成功済みの `required` ATだけを登録済みexecutorへ渡し、carry対象やblocked/legacy/invalid/not_applicableを実行しない。未評価ATとは、必須なのにpreflight blocked/欠落、executor結果欠落、または計画findingが妨げて評価できないATを指す。carry済みIDは `carriedAtIds` に、未評価IDは `incompleteAtIds` に記録し、`not_applicable` はどちらにも含めない。plan finding、未解決ID、または未評価ATが1件でもあれば `complete=false`。
 
 ### 事前条件・事後条件・不変条件
 
@@ -132,10 +148,10 @@ L7候補oracleはこの対応表の各条件を実行可能な入力・期待出
 
 本契約は AC-078(a)(c)(d) を扱う。AT宣言を検証し、release時に既存の受入テスト正本を読み、今回の必須実行と前回 PASS の流用候補を分け、実行前にATの環境前提を検査する。受入catalogの手編集または生成である AC-078(b) は FR-065 のとおり保留する。このsliceでは生成JSON catalogを作らず、既存AT表も変更しない。
 
-既存の正本は `docs/test-design/harness/L12-*.md` の全3ファイルである。AT行は `| **AT-` で始まる表行の先頭セルから識別し、基準tree `67aa70cb9904b452accc7f3d6f52cbd309844b73` の `L12-acceptance-test-design.md` にはこの規則で118件ある。全3ファイルを対象にするのは `buildImpactGraph` が同じ範囲のAT-IDを読むためである。ただし全件に FR-065 の依存範囲、実行種別、環境、入力、必須条件がそろっているわけではない。このcommitのAT IDと各行digestから既存行を機械的に区別し、手書き allowlist は作らない。宣言欠落と、契約導入前の不完全な宣言を別状態にする。
+既存の正本は `docs/test-design/harness/L12-*.md` の全3ファイルである。宣言構文は §1 の主表・子表・consumer個別手順に限定し、他の本文中のAT文字列は例・参照として宣言に数えない。90d9e935 の3文書を実際の `buildImpactGraph` regexで読むと文書別の生IDは129 / 14 / 4、union143だが、これは本文言及集合であり宣言集合ではない。宣言位置の内訳は主表118件、consumer表2件、pack表2件、consumer個別手順5件の計127件。baseline `67aa70cb9904b452accc7f3d6f52cbd309844b73` もこの同じ宣言構文・3ファイルを対象にし、従来の「主表118件」を全体件数と混同しない。このcommitのAT IDと文書path込みの各宣言行digestから既存行を機械的に区別し、手書きallowlistは作らない。宣言欠落、例・参照、宣言位置の未解決IDを別状態にする。
 
 - 必須フィールドが無い、または不正なATはすべてAT単位でdenyする。新規または意味の変わった行は `invalid`、契約導入前からあり変更されていない行は `legacy_unclassified` とする。どちらも受入済ATとして実行したり流用したりしない。AT IDと欠落/不正項目を示す。
-- 移行レポートは、宣言済み・不正・未分類の旧AT・今回必須・流用候補・実行不可の件数とAT IDを出す。118件すべてを1つのPRで手入力修正することも、無関係の作業を停止することも求めない。対象範囲に未分類ATが残るrelease受入は `incomplete` とし、`complete` にしない。
+- 移行レポートは、宣言済み・不正・未分類の旧AT・参照/例・未解決・今回必須・流用候補・実行不可の件数とAT IDを出す。現在の宣言位置規則で数えた宣言を一つの件数へ潰さず、すべてIDつきで報告する。対象範囲に未分類または未解決ATが残るrelease受入は `incomplete` とし、`complete` にしない。
 
 既存L12表をAT IDの正本として維持する。catalog生成器や編集可能な生成物はここでは定めない。AC-078(b) の将来判断は、この宣言と検証契約を保つ。
 
@@ -159,7 +175,7 @@ L7候補oracleはこの対応表の各条件を実行可能な入力・期待出
 
 ## 3. release時の分類
 
-`deriveAcceptanceRunPlan` は宣言行、今回比較する `current_base` と `candidate_head`、既存change-range resolverが得た `current_base..candidate_head` の変更path集合、`candidate_head` treeに対する既存 `buildImpactGraph` の結果、別入力として前回releaseのexact `prior_accepted_head` と受入証跡を受け取る。`prior_accepted_head` は今回の `current_base` と同じcommitである必要はない。各ATについて `required`、`carry_eligible`、`legacy_unclassified`、`invalid`、`blocked` のいずれかを決定的に返し、理由と束縛した入力を含める。`legacy_unclassified` と `invalid` はそのAT単位のdenyであり、受入ATとして実行しない。AT自体は起動しない。
+`deriveAcceptanceRunPlan` は宣言行、今回比較する `current_base` と `candidate_head`、既存change-range resolverが得た `current_base..candidate_head` の変更path集合、`candidate_head` treeに対する既存 `buildImpactGraph` の結果、別入力として前回releaseのexact `prior_accepted_head` と受入証跡を受け取る。`prior_accepted_head` は今回の `current_base` と同じcommitである必要はない。各ATについて `required`、`carry_eligible`、`legacy_unclassified`、`invalid`、`not_applicable` のいずれかを決定的に返し、理由と束縛した入力を含める。`blocked` は環境事前検査の結果でありplan dispositionではない。`legacy_unclassified` と `invalid` はそのAT単位のdenyであり、受入ATとして実行しない。AT自体は起動しない。
 
 `src/github/ci-impact-graph.ts` を唯一の依存グラフ実装として再利用する。契約はそのAT識別子/read edgeと既存のchange-range結果を消費し、別のグラフ走査器を作らない。現行グラフは保守的に、各L12 ATへ宣言文書と追跡済み `src/` 全pathのedgeを付けている。既存グラフが宣言済みAT依存へ対応するまでは、この広いedgeを安全側の上限として維持する。source変更で多くのATが `required` になることはあるが、誤った流用を発生させない。宣言 `dependency_paths` は明示edgeを追加し、既存impact edgeを削除しない。
 
