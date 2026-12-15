@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import config from "../vitest.config.ts";
+import config, { resolveVitestTestTimeoutMs } from "../vitest.config.ts";
 
 describe("U-TESTHYGIENE-001: vitest execution boundary", () => {
   it("pins test discovery, exclusions, and timeout", () => {
@@ -25,7 +25,12 @@ describe("U-TESTHYGIENE-001: vitest execution boundary", () => {
       ".git/**",
       "**/.ut-tdd/**",
     ]);
-    expect(test?.testTimeout).toBe(30_000);
+    expect(test?.testTimeout).toBe(resolveVitestTestTimeoutMs(process.env));
+    expect(resolveVitestTestTimeoutMs({})).toBe(30_000);
+    expect(resolveVitestTestTimeoutMs({ UT_TDD_VITEST_TEST_TIMEOUT_MS: "90000" })).toBe(90_000);
+    expect(resolveVitestTestTimeoutMs({ UT_TDD_VITEST_TEST_TIMEOUT_MS: "0" })).toBe(30_000);
+    expect(resolveVitestTestTimeoutMs({ UT_TDD_VITEST_TEST_TIMEOUT_MS: "999999" })).toBe(30_000);
+    expect(resolveVitestTestTimeoutMs({ UT_TDD_VITEST_TEST_TIMEOUT_MS: "9e4" })).toBe(30_000);
     expect(test?.globalSetup).toEqual(["tests/global-setup.ts"]);
   });
 });
