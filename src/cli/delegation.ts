@@ -35,6 +35,7 @@ import { resolveDelegationRouting } from "../team/delegation-routing.ts";
 import {
   adapterExecutionEnv,
   beginRuntimeRecord,
+  childSpawnBound,
   claudeReviewVerdictEditRule,
   delegationExitCode,
   isOutsideRepo,
@@ -126,7 +127,6 @@ function nowIso(): string {
   return new Date(performance.timeOrigin + performance.now()).toISOString();
 }
 
-/** 起動前の record 確保に失敗したら、委譲は起動しない (#2522 AMREC-011)。 */
 export function executeAdapterPlanForCli(
   plan: AdapterPlan,
   input: AdapterExecutionInput,
@@ -170,7 +170,7 @@ function runAdapterPlan(
     env: adapterExecutionEnv(plan.provider, plan.env),
     shell: invocation.shell ?? false,
     windowsVerbatimArguments: invocation.windowsVerbatimArguments ?? false,
-    windowsHide: true,
+    ...childSpawnBound(input.runtime),
   });
   let reviewResult: ReturnType<typeof projectReviewVerdict> | undefined;
   if (input.review) {

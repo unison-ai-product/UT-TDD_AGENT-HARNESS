@@ -7,6 +7,7 @@ import { reapDelegationRecords } from "../team/delegation-reap.ts";
 import {
   abandonDelegationRecord,
   commitDelegationRecord,
+  DELEGATION_CHILD_TIMEOUT_MS,
   DELEGATION_RECORD_REASONS,
   type DelegationRecordStep,
   reserveDelegationRecord,
@@ -224,4 +225,18 @@ export function startDelegationSession(args: DelegationSessionStart): ReturnType
   });
   dispatch(startInput, deps, "SessionStart");
   return deps;
+}
+
+/**
+ * 子の起動 options のうち、実行時間の上限に関わる部分。record を持つ委譲は予約の deadlineAt と同じ窓
+ * (`DELEGATION_CHILD_TIMEOUT_MS`) で必ず kill する (L6 §3.1)。record を持たない委譲は従来どおり無期限。
+ */
+export function childSpawnBound(runtime: RuntimeRecord | undefined): {
+  windowsHide: true;
+  timeout?: number;
+  killSignal?: "SIGKILL";
+} {
+  return runtime
+    ? { windowsHide: true, timeout: DELEGATION_CHILD_TIMEOUT_MS, killSignal: "SIGKILL" }
+    : { windowsHide: true };
 }
