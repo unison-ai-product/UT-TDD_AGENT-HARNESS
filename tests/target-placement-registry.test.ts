@@ -495,6 +495,14 @@ describe("generation entry and real rows", () => {
     if (!r.ok) return;
     expect(r.moves).not.toContainEqual(expect.objectContaining({ from: "SECURITY.md" }));
     expect(r.moves).not.toContainEqual(expect.objectContaining({ to: "SECURITY.md" }));
+    const withoutSecurity = rowsToMoves({
+      rows: rows.filter((row) => row.id !== "TPR-056"),
+      transitional,
+      selectedIds: selectedIds.filter((id) => id !== "TPR-056"),
+      trackedFiles: files,
+      trackedTrees: treesOf(files),
+    });
+    expect(withoutSecurity).toEqual({ ok: false, code: "coverage_gap", detail: ["SECURITY.md"] });
     const registry = classifyTargetPlacement({
       rows,
       transitional,
