@@ -2,6 +2,7 @@ import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync } from
 import { join } from "node:path";
 import type { PolicyGateDecision } from "../github/policy-guard-review.ts";
 import type { BaselinePreview } from "./baseline-preview.ts";
+import type { EvidenceTier } from "./merge-evidence-tier.ts";
 import {
   analyzeReviewDispatch,
   type ReviewDispatchEntry,
@@ -25,6 +26,8 @@ export interface AuthorizedReviewEntry {
   memoryId: string;
   reviewRevision: string;
   reviewerFamily: "claude" | "codex";
+  /** tier の導出に使う author の族 (Issue #2473)。欠ければ tier は導けず deny される。 */
+  authorFamily?: "claude" | "codex";
 }
 
 export interface MergeGateDecision {
@@ -50,6 +53,8 @@ export interface MergeExecutionReceipt {
   admitter: string | null;
   /** author = admitter なら true (印)。author / admitter のどちらかが不明なら "unknown"。 */
   selfAdmission: boolean | "unknown";
+  /** 判定に使った review の evidence tier。導けなかった deny の receipt は null。 */
+  evidenceTier: EvidenceTier | null;
   preview?: MergeResultPreview;
 }
 
@@ -214,6 +219,7 @@ export function evaluateMergeGate(input: {
           memoryId: candidate.memoryId,
           reviewRevision: candidate.reviewRevision,
           reviewerFamily: candidate.reviewerFamily,
+          authorFamily: candidate.authorFamily,
         }
       : null;
   // D1 の result/diagnostics は監査用に全履歴を保持する。D2-B は exact current HEAD の
@@ -288,6 +294,7 @@ export function makeResult(input: {
   timestamp: string;
   authorizedEntry?: AuthorizedReviewEntry | null;
   admission?: AdmissionMark;
+  evidenceTier?: EvidenceTier | null;
   preview?: MergeResultPreview;
 }): PrMergeResult {
   const {
@@ -296,6 +303,7 @@ export function makeResult(input: {
     timestamp,
     authorizedEntry = null,
     admission = UNKNOWN_ADMISSION,
+    evidenceTier = null,
     preview,
   } = input;
   const receipt: MergeExecutionReceipt = {
@@ -309,6 +317,7 @@ export function makeResult(input: {
     authorizedEntry,
     admitter: admission.admitter,
     selfAdmission: admission.selfAdmission,
+    evidenceTier,
     ...(preview === undefined ? {} : { preview }),
   };
   try {
