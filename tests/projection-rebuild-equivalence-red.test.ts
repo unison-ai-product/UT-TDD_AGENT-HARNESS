@@ -1,15 +1,4 @@
-/**
- * #1128 AC-012 Red tests for the L6 projection comparison contract.
- * Contract: docs/design/harness/L6-function-design/ac012-projection-rebuild-equivalence.md
- * Oracles: docs/test-design/harness/L7-ac012-projection-rebuild-equivalence-test-design.md
- *
- * All source bytes live under a temp fixture root and both projection snapshots come from
- * separate `:memory:` databases. No test opens or writes the repository harness.db.
- * The one-table registry is a unit fixture for comparison semantics, not evidence that the
- * production HARNESS_DB_TABLES source map is complete or that AC-012 acceptance has passed.
- * The contract names the function but not its source path; this Red slice reserves the
- * state-db module path below for the implementation to supply.
- */
+/** AC-012 Red per docs/design/harness/L6-function-design/ac012-projection-rebuild-equivalence.md. */
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -19,8 +8,6 @@ import { afterAll, describe, expect, it } from "vitest";
 import { openHarnessDb } from "../src/state-db/index.ts";
 import { headSnapshotRoot } from "./support/workspace-roots.ts";
 
-type ProjectionValue = null | boolean | number | string | Uint8Array;
-type ProjectionRow = Record<string, ProjectionValue>;
 type ProjectionTableRows = {
   table: string;
   columns: string[];
@@ -44,28 +31,13 @@ type ProjectionRebuildComparisonInput = {
   before: ProjectionTableRows[];
   rebuilt: ProjectionTableRows[];
 };
-type ProjectionRebuildFinding = {
-  table?: string;
-  key?: Record<string, ProjectionValue>;
-  kind:
-    | "existing_only"
-    | "rebuilt_only"
-    | "content_mismatch"
-    | "source_unmapped"
-    | "source_snapshot_mismatch"
-    | "read_failed"
-    | "canonical_only"
-    | "database_only";
-  columns?: string[];
-  reason?: string;
-};
 type ProjectionRebuildComparison = {
   ok: boolean;
   complete: boolean;
   sourceSnapshotId: string;
   comparedTables: string[];
   dbOnlyCount: number;
-  findings: ProjectionRebuildFinding[];
+  findings: Array<Record<string, unknown>>;
 };
 type ComparatorModule = {
   compareProjectionRebuildRows?: (
@@ -98,8 +70,6 @@ async function importModuleAt(root: string): Promise<unknown> {
 }
 
 async function loadComparator(): Promise<Partial<ComparatorModule>> {
-  // The source path is checked only in the detached HEAD supplied by the test harness. Missing
-  // implementation is the intended Red condition; a present but broken module still throws.
   const root = headSnapshotRoot();
   if (!existsSync(join(root, MODULE_PATH))) return {};
   return (await importModuleAt(root)) as Partial<ComparatorModule>;
@@ -115,6 +85,18 @@ async function compare(
       ComparatorModule["compareProjectionRebuildRows"]
     >
   )(input);
+}
+
+function expectContentMismatch(result: ProjectionRebuildComparison, column: string): void {
+  expect(result.ok).toBe(false);
+  expect(result.findings).toContainEqual(
+    expect.objectContaining({
+      table: TABLE,
+      key: { entry_id: "candidate-a" },
+      kind: "content_mismatch",
+      columns: [column],
+    }),
+  );
 }
 
 function makeSourceFixture(entries: readonly FixtureEntry[] = ENTRIES) {
@@ -138,12 +120,18 @@ function makeSourceFixture(entries: readonly FixtureEntry[] = ENTRIES) {
   return { sourceSnapshotId, canonical, entries: sourceRows };
 }
 
-function makeMemoryProjection(entries: readonly ProjectionRow[], columns = COLUMNS) {
+function makeMemoryProjection(
+  entries: readonly Record<string, null | boolean | number | string | Uint8Array>[],
+  columns = COLUMNS,
+) {
   const db = openHarnessDb(":memory:");
   db.exec(`CREATE TABLE ${TABLE} (entry_id TEXT PRIMARY KEY, status, attempt)`);
   const insert = db.prepare(`INSERT INTO ${TABLE} (entry_id, status, attempt) VALUES (?, ?, ?)`);
   for (const row of entries) insert.run(row.entry_id, row.status, row.attempt);
-  const rows = db.prepare(`SELECT ${columns.join(", ")} FROM ${TABLE}`).all() as ProjectionRow[];
+  const rows = db.prepare(`SELECT ${columns.join(", ")} FROM ${TABLE}`).all() as Record<
+    string,
+    null | boolean | number | string | Uint8Array
+  >[];
   return {
     db,
     projection: {
@@ -187,6 +175,8 @@ describe("#1128 CANDIDATE-U-DBREBUILD-001..005 (AC-012 Red)", () => {
     const module = await loadComparator();
     if (existsSync(join(headSnapshotRoot(), MODULE_PATH))) {
       expect(module.compareProjectionRebuildRows).toBeTypeOf("function");
+    } else {
+      expect(module).toEqual({});
     }
   });
 
@@ -249,15 +239,29 @@ describe("#1128 CANDIDATE-U-DBREBUILD-001..005 (AC-012 Red)", () => {
           rebuiltDb.projection,
         ),
       );
-      expect(result.ok).toBe(false);
-      expect(result.findings).toContainEqual(
-        expect.objectContaining({
-          table: TABLE,
-          key: { entry_id: "candidate-a" },
-          kind: "content_mismatch",
-          columns: ["status"],
-        }),
+      expectContentMismatch(result, "status");
+
+      const beforeChangedDb = makeMemoryProjection(
+        source.entries.map((entry) =>
+          entry.entry_id === "candidate-a" ? { ...entry, status: "before-only" } : entry,
+        ),
       );
+      const canonicalRebuiltDb = makeMemoryProjection(source.entries);
+      try {
+        const result = await compare(
+          makeInput(
+            source.sourceSnapshotId,
+            source.canonical,
+            beforeChangedDb.projection,
+            canonicalRebuiltDb.projection,
+          ),
+        );
+        expect(result).toMatchObject({ ok: false, dbOnlyCount: 0 });
+        expectContentMismatch(result, "status");
+      } finally {
+        beforeChangedDb.db.close();
+        canonicalRebuiltDb.db.close();
+      }
 
       const typeChanged = source.entries.map((entry) =>
         entry.entry_id === "candidate-a" ? { ...entry, attempt: "1" } : entry,
@@ -272,15 +276,7 @@ describe("#1128 CANDIDATE-U-DBREBUILD-001..005 (AC-012 Red)", () => {
             typeDb.projection,
           ),
         );
-        expect(typeResult.ok).toBe(false);
-        expect(typeResult.findings).toContainEqual(
-          expect.objectContaining({
-            table: TABLE,
-            key: { entry_id: "candidate-a" },
-            kind: "content_mismatch",
-            columns: ["attempt"],
-          }),
-        );
+        expectContentMismatch(typeResult, "attempt");
       } finally {
         typeDb.db.close();
       }
