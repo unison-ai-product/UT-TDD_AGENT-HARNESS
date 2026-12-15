@@ -1,7 +1,7 @@
 ---
 layer: L6
 artifact_type: design_doc
-status: confirmed
+status: draft
 sub_doc: function-spec
 artifact_role: topic_merge_gate_consumer
 pair_artifact: docs/test-design/harness/L7-merge-gate-consumer-test-design.md
