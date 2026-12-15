@@ -14,6 +14,8 @@ import { tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
+import { runConsumerReapJunctionRed } from "./support/worktree-retention-junction.ts";
+
 const now = "2026-12-11T12:00:00.000Z";
 
 type ReapFacts = {
@@ -496,4 +498,9 @@ describe("issue #384 first Red: worktree reap safety preconditions", () => {
   it.fails("CANDIDATE-U-WTLIFE-042 reap-side subset: records meta, preserves bytes, and protects staged B from GC", async () => {
     await reapDirtyFixtureAndInspect();
   });
+
+  it.skipIf(process.platform !== "win32").fails(
+    "CANDIDATE-U-WTLIFE-005 #661 S5 reap-side subset: consumer preserves the real junction target when moving the worktree",
+    async () => runConsumerReapJunctionRed(await reapWorktree()),
+  );
 });
