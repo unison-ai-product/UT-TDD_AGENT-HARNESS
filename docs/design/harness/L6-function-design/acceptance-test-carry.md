@@ -3,7 +3,7 @@ title: "リリース受入の選択と事前検査 (FR-065 / AC-078)"
 layer: L6
 sub_doc: function-spec
 artifact_type: design_doc
-status: draft
+status: confirmed
 pair_artifact: docs/test-design/harness/L7-acceptance-test-carry-test-design.md
 related_l0: docs/governance/candidates/ut-tdd-concept-v4-requirements.md
 next_pair_freeze: L7
