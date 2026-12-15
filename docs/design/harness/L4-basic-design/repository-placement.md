@@ -1,7 +1,7 @@
 ---
 layer: L4
 sub_doc: architecture
-status: confirmed
+status: draft
 pair_artifact: docs/test-design/harness/L9-repository-placement-test-design.md
 related_l0: docs/governance/ut-tdd-agent-harness-concept_v3.1.md
 next_pair_freeze: L9
@@ -38,7 +38,7 @@ plan: pending (PLAN-L4-35 は issue 596 の ledger 取り込み後に plan draft
 | 1 | 配布する部品が `docs/` の中にある | Pack の `docs/templates/` に 101 本 (adapter 35、vmodel 49、github 11 ほか)。同じく配布する部品の skill は root の `skills/` にあり、基準が割れている |
 | 2 | リリース工場 (Pack を作って公開する側のコード) と consumer の実行コードが、import で絡み合ったまま配られている | `src/setup/` の 22 本のうち、名前が `pack-publication-*` / `release-*` の 9 本は Pack の生成・公開に使う。しかし、consumer 側の `consumer-local-runtime-admission.ts` と `consumer-runtime-release.ts` から import を辿ると、9 本のうち 6 本 (`pack-publication-assets` / `pack-publication-staging` / `release-aggregate-admission` / `release-artifact-resolver` / `release-channel-adapter` / `release-materializer`) に到達する (`setup/index.ts` を経由しない経路だけで数えた値)。名前では、工場と consumer を分けられない |
 | 3 | 使われていないコードが出荷されている | `src/document-disposition/`、`src/execution/`。`src/` からの import は 0 件で、テストからしか参照されていない |
-| 4 | 右腕の設計が `docs/process/` に紛れている | L11 / L13 の設計 (`docs/process/evidence/g11-uat-review-design.md`、`g13-post-deploy-verification-design.md`) が、`docs/design/` ではなく process の下にある。ただし 2 件は gate の証跡の設計で、test-design-naming の規則は右腕層 (L11 / L13 は含まれない) のファイルしか `docs/test-design/` に置けない。層の dir へ移す案は #2454 の CI で退けられたため、`docs/process/evidence/` に残し、`docs/process/` の他の file と一緒に `dev/docs/process/` へ動かす |
+| 4 | 右腕の設計が `docs/process/` に紛れている | L11 / L13 の設計 (`docs/process/evidence/g11-uat-review-design.md`、`g13-post-deploy-verification-design.md`) が、`docs/design/` ではなく process の下にある。この 2 件は gate の証跡の設計であり、test-design ではない。`test-design-naming` の旧配置 (`docs/test-design/harness/*.md`) では従来の対象層を維持する。切り替え後の `dev/docs/test-design/harness/L11-ux/` では L11 UX のテスト設計だけを対象に加え、ファイル名の層と `executed_at_layer` の一致を検査する。G11 / G13 の証跡設計は `docs/process/evidence/` に残し、`docs/process/` の他の file と一緒に `dev/docs/process/` へ動かす (#2454、#2323) |
 | 5 | source repo 自身の説明やルールが Pack に入っている | `docs/governance/repository-structure.md` は source repo の構造を説明したもので、Pack の構造とは一致しない。`coding-rules.md` などの、自分の開発ルールも同梱されている |
 | 6 | 製品が何なのかが二重になっている | consumer が実際に使うのは release asset (`ut-tdd.mjs` と consumer runtime)。一方、Pack repo はテスト (`tests/` 配下 348 ファイル、うち `.test.ts` は 330 本) と CI を含む完全な source になっている |
 | 7 | 正本の記述が現実と食い違っている | `repository-structure.md` と ADR-005 は「consumer がこの repo を git dependency (tag-pin) として pull する」と書いている。実際の配布は release asset (canary.2 以降) |
@@ -172,7 +172,7 @@ source の `product/` → Pack repo → asset → consumer とこの repo の ro
 
 - 本体を `src/` ではなく `product/engine/` とし、信頼の根を `product/kernel/` に分ける。「source」という名前では、本体のコードか開発用のコードかを区別できず、信頼の根もディレクトリの段階で隔離されていないと守れないためである。kernel と engine が互いに知ってよいのは `contracts/` だけとし、これを path で lint する。管理知能 (`product/intelligence/`、Python) と、境界の契約のうち管理知能との契約 (`contracts/kernel-intelligence/`) は、管理知能を作らないので置かない (UTV4-FR-070、2026-11-16 の訂正。2026-11-18 に図と本文を要件へ同期した、#1791)。
 - engine は「帯 = ディレクトリ」とし、依存の向きの lint を path だけで判定できるようにする (R3 の実測: 逆向きの依存 0)。
-- 設計の文書は、層のディレクトリに置く。右腕の層名は、PO が採択した v4 の構成 (#822) に合わせる。`docs/process/evidence/` にある右腕の設計のうち、gate の証跡の設計 (g11・g13 の 2 件) は test-design-naming の規則に合わず、層の dir へは戻さない。`docs/process/` の他の file と一緒に `dev/docs/process/` へ動かす (矛盾 4、O-09)。
+- 設計の文書は、層のディレクトリに置く。右腕の層名は、PO が採択した v4 の構成 (#822) に合わせる。`docs/process/evidence/` にある gate の証跡設計 (g11・g13 の 2 件) は test-design ではないため、L11 UX / L13 のテスト設計とは扱わず、層の dir へは移さない。`docs/process/` の他の file と一緒に `dev/docs/process/` へ動かす (矛盾 4、O-09)。test-design-naming は §4.1 の配置段階に応じた対象を検査し、旧配置で従来の対象層を保ち、目標配置では `L11-ux/` の test-design のみ L11 対象へ加える (Issue #2323)。
 - テンプレートは `product/parts/templates/` に一本化し、`docs/templates/vmodel/` は廃止する (矛盾 1 / 8)。
 - 使われていないコードは消す (矛盾 3)。
 - 製品は release asset と定める。Pack repo は、release asset を再現する source として位置付ける。ADR-005 と `repository-structure.md` の「git dependency で pull する」は、§8 の切り替えで訂正する (矛盾 6 / 7)。
@@ -250,8 +250,10 @@ Green の要件は次のとおりとする。
 
 - 2 の exact head は、下の「期待 tree とリハーサルの成功の定義」の 1〜4 を満たす。
 - ただし、file 名の層番号と frontmatter の層を照合する検査 (`src/lint/test-design-naming.ts`、doctor の `test-design-naming`) は、2 では層番号が変わる move の `to` の file について新しい違反を出す。2 では、この検査に限り、新しい違反の対象が「層番号が変わる move の `to` (dir の move ならその下の file)」と一致することを確かめ、件数と一覧を実行の記録に残す。
+- `test-design-naming` は配置を明示的に区別する。旧配置 `docs/test-design/harness/*.md` では現行の対象層・直下列挙・判定を保ち、L11 を一律に許可しない。目標配置の repo-root path は `dev/docs/test-design/harness/<layer-dir>/*.md` だが、この検査の `repoRoot` は `dev/` とし、内部 path は `docs/test-design/harness/<layer-dir>/*.md` とする (`dev/dev/` を作らない)。目標配置では既存の層別配置を読み、`L11-ux/` の test-design に限って L11 を対象に加える。L11-ux 内の dir 名・filename 層・`executed_at_layer` がすべて L11 で一致する必要があり、L10 filename と L10 metadata の file を L11-ux に置く場合や、L11 filename を別の layer dir に置く場合も拒否する。G11 / G13 の process evidence は test-design の対象外のままである。対象 path が 0 件なら成功扱いにせず、誤 root による vacuous green を防ぐ。
+- 実際の 5 件の test-design 移動を使う。base は違反 0 件、機械移動直後は移動表と移動元 blob から導く D の違反 5 件が新規集合と理由まで完全一致し、frontmatter の振り直し後は新規違反 0 件で全 CI が Green であることを求める。件数だけの一致は認めない。移動した test-design の `checked` 件数も base と目標配置で一致し、子 directory を読み落とす vacuous green を認めない。
 - 3 の head では、この違反が 0 件で、harness-check の全体が Green である。
-- codemod の設計文書 (`restructure-codemod.md`) §9 の独立した参照検査の 4 (doctor で `base_commit` に無かった error が出ない) は、この例外を含む (Issue #2323、2026-12-08)。2 の exact head では、`test-design-naming` の新しい違反が、移動表と `base_commit` の frontmatter から導いた集合 D (層番号が変わる move の `to` で、`executed_at_layer` が file 名の層と食い違うもの) と完全一致するときだけ数えない。余分な違反も欠けた違反も失敗とする。`test-design-naming` 以外の新しい error、特に `pair-freeze` の参照不実在は 0 件でなければならない (codemod が `pair_artifact` などの参照を書き換えれば出ない)。`test-design-naming` の `checked` 件数と `pair-freeze` の pair 数は、`base_commit` と一致する。3 の head には例外が無い。
+- codemod の設計文書 (`restructure-codemod.md`) §9 の独立した参照検査の 4 (doctor で `base_commit` に無かった error が出ない) は、この例外を含む (Issue #2323、2026-12-08・12-15)。2 の exact head では、`test-design-naming` の新しい違反が、移動表と `base_commit` の frontmatter から導いた集合 D (層番号が変わる move の `to` で、`executed_at_layer` が file 名の層と食い違うもの) と完全一致するときだけ数えない。余分な違反も欠けた違反も失敗とし、code と理由の一致を比較する。実測対象の 5 件では D は 5 件である。`test-design-naming` 以外の新しい error、特に `pair-freeze` の参照不実在は 0 件でなければならない (codemod が `pair_artifact` などの参照を書き換えれば出ない)。旧配置と目標配置の `checked` 件数、および `pair-freeze` の pair 数は一致する。3 の head には例外が無い。
 - 層番号が変わる move を含まない表 (例示のリハーサルの表など) では、2 の時点で上の例外は生じない。
 
 **表に無い path** (Issue #2234 の受入条件 4)
@@ -482,3 +484,4 @@ advisor: `claude-fable-5` (design、2026-10-07)。前提は repo で実測した
    - 範囲は §8 段階 1 の「ルールは現状の構造で書く」に限る。文書ルールと component ルールは未実装とし、該当する path は path ルールで判定する。
    - 粒度を粗くするのは、段階 1 の目的が新しい散らかりを止めること (§8 末尾) であり、既存の誤配置は patrol と段階 3 の切り替えが扱うためである。誤った deny を 0 件に近づける。
    - AC-083 (a) の合否を Claude の hook の入口に限るのは、Codex の hook の能力の実測 (§5) と pre-commit の有効化 (#2327) が別の Issue で未完であり、それを待つと 2026-12-09 の tripwire (#2196) に間に合わないためである。非対称は §4.2 に明記した。
+9. **(草案、2026-12-15、Issue #2323) test-design-naming は旧配置と目標配置を区別し、L11 を目標配置の UX test-design に限って検査する。** 旧配置 `docs/test-design/harness/*.md` の列挙・対象層・判定は従来どおりとし、L11 を一般に許可しない。目標配置の repo-root path は `dev/docs/test-design/harness/L11-ux/` だが、`repoRoot=dev/` からは `docs/test-design/harness/L11-ux/` として解決する。L11-ux 内で directory、filename、`executed_at_layer` の層が一致しない場合は拒否する。L10 filename + L10 metadata を L11-ux に置く例、L11 filename を別 layer dir に置く例、欠落 metadata をそれぞれ拒否し、対象 0 件は成功にしない。G11 / G13 の process evidence は引き続き test-design ではない。実移動5件は base 0 → 機械移動直後に由来 D と完全一致する5違反 → frontmatter 振り直し後0の順に検証し、同数でも違反理由が違えば不合格とする。これは既存の移動表の行を追加・変更する判断ではない。
