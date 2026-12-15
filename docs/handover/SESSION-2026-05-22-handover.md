@@ -142,7 +142,7 @@ dff1d78 chore: tighten local runtime ignores
 ## §5 次 wave 候補 (W3b-A 完遂後)
 
 - **W3b-B PLAN-005**: skill_classifier + skill_recommender LLM 委譲 port。PLAN-CODEX-FIX 先行解消が望ましい
-- **W4**: team orchestration (`ut-tdd team run` の `hybrid` mode 実装)
+- **W4**: team orchestration (team run の `hybrid` mode 実装。現在は退役済み)
 - **W5**: handover/session recovery (`ut-tdd handover` CLI、本 SESSION-doc を機械生成可能に)
 - **W6**: setup/doctor/runtime detection (CLI binding 統合)
 - **W7**: Claude Code hooks/agents (本 repo の `.claude/hooks/` 13 unused HELIX hook 整理)
