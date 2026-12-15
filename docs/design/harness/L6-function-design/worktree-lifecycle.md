@@ -85,7 +85,7 @@ issue: 1069
 - **置き場**: `.ut-tdd/state/worktree-retention.json` (1 ファイル、branch をキーとする)。worktree はマシン固有で他の clone と共有できないため、追跡しない (`.gitignore` の `.ut-tdd/state/*` で既に untracked)。
 - 書き込みは一時ファイルへ書いて rename する。読み込み時にファイルが壊れていれば**保持が有るものとして扱い、何も動かさない**。
 - 記録の操作は `ut-tdd worktree retain --branch <b> --reason <r> --holder <lane> (--until <date> | --until-condition <c>)` と `ut-tdd worktree extend --branch <b> --reason <r> --until <date>`。`reason` か `holder` が空、due が 0 個または 2 個のとき非 0 で終了し、記録を作らない。
-- **監査ログ**: 回収 (`trashed`)・purge (`purged`)・戻し (`restored`)・延長・拒否は `.ut-tdd/logs/worktree-lifecycle.jsonl` に 1 行 1 イベントで追記する (`at` / `action` / `branch` / `worktree_path` / `result` / `reason`)。追記に失敗した場合、その run の回収・purge は行わない。
+- **監査ログ**: 回収 (`trashed`)・purge (`purged`)・戻し (`restored`)・延長・拒否は `.ut-tdd/logs/worktree-lifecycle.jsonl` に 1 行 1 イベントで追記する (`at` / `action` / `branch` / `worktree_path` / `result` / `reason`)。#426 の `inventory_initialized` もこの同じ append-only log の一イベントであり、新しい台帳を作らない。receipt に対象集合 digest と各対象の lineage / canonical admin-entry realpath / canonical worktree realpath を含め、branch / HEAD は所属判定から除く。追記に失敗した場合、その run の回収・purge は行わない。
 
 ## 5. 実行面
 
@@ -103,7 +103,7 @@ issue: 1069
 
 | # | 条件 | 判定 |
 |---|---|---|
-| S2 | 対象が対象外ではなく、#426 inventory の admission を通る | 通常条件は worktree 名が `ut-review-*` ではない、primary checkout ではない、`git worktree list` に登録され `C:/dev` 直下である。#426 は物理操作前の read-only target selection で #384 authority の一意かつ完全な `WorktreeLifecycleRecord` / event 内の identity/lifecycle/attempt/lineage/owner/session/Issue/PLAN/use/lease/process 属性と同 attempt の activation/terminal/lease-release evidence を相互照合し、別途 record の realpath/admin-entry/branch/HEAD を #232 の実在 `worktreePathKey` / `adminPathKey` / `branch` / `headOid` facts と照合する (#232 に管理属性があるとは仮定しない)。projection、path/name/branch/PR、lease file 単独では管理証明にならず、欠落・重複・不一致・不明は retained (`owner_unknown` 等) とし path/junction/admin entry/branch/local state の変更を 0 にする。#426 の対象は dirty / unpushed / unmerged / active / 有効 lease なら管理証明があっても retained とし、通常 prune 等の別経路へ流して回避しない。証明は `evaluateReap` の入力/API・既存状態/期限/S 条件を変えず、eligible な clean/merged managed target だけが残りの S 条件と既存 quarantine/branch/purge 保全を満たす場合に進む |
+| S2 | 対象が対象外ではない | 通常条件は worktree 名が `ut-review-*` ではない、primary checkout ではない、`git worktree list` に登録され `C:/dev` 直下である。#426 の inventory 所属判定はこの共通条件ではなく、下記の初回 inventory receipt で行う |
 | S3 | 保持記録が無い、または期限切れ・条件成立から猶予 2 日が切れた | 有効な保持記録がある間は動かさない |
 | S4 | 呼び出し元の作業 worktree ではない (補助) | 呼び出し元の cwd がその worktree 配下なら動かさない。他プロセスの cwd は観測できないので安全の根拠にしない |
 | S5 | `node_modules` の junction を先に外す | worktree 直下の `node_modules` が reparse point なら、link だけを外し、**不在を確かめる**。確かめられなければ rename へ進まない。junction を辿る操作 (中身の列挙・削除・`git worktree remove`) をしない (2026-09-16 の primary `node_modules` 消失事故の再発防止)。復元時は junction を作り直す (§7) |
@@ -113,6 +113,10 @@ issue: 1069
 | S10 | 監査ログへ追記できる | §4 |
 
 (S1 と S9 は、archive commit の廃止により欠番。)
+
+**#426 inventory の対象境界**: 初回の `worktree prune --apply` は、物理操作に入る前に既存 #426 inventory が #232 topology facts から選んだ対象集合を一度だけ確定し、既存 `.ut-tdd/logs/worktree-lifecycle.jsonl` に `inventory_initialized` receipt を追記する。receipt 自体が初回の対象集合を定義し、各対象の `repositoryLineageId` / `adminEntryRealpath` / `canonicalWorktreeRealpath` を記録し、安定順に並べた対象集合の digest を持つ。branch と HEAD は初回観測値として記録してよいが、所属 key に含めない。dry-run は引き続き read-only で、初回 receipt が無いときは暫定集合を表示するだけ。初回 apply が receipt を作るための手動承認や別台帳は設けない。receipt の追記に失敗した場合はその run の回収を行わず、次回 apply で再試行できる。
+
+以後の全 entry point は同じ初回 receipt で対象所属を照合する。lineage・admin-entry・realpath が一致する worktree は、branch または HEAD が変わっても #426 の対象に残る。branch / HEAD は所属 key ではなく現在の安全条件の観測値として扱い、receipt 初回値との差だけでは対象から外さない。所属の欠落・重複・一意に照合できない場合も通常 prune へ落とさず、既存 typed deny (`inventory_unavailable` / `owner_unknown`) でその対象を retained にし、物理変更を 0 にする。receipt の対象外は通常の S2–S7 をそのまま適用し、#426 の管理証明を要求しない。対象内の回収可否は、#384 の一意な authority record/event と同 attempt の activation/terminal/lease-release evidence を照合して判定する。証明欠落・不一致は retained。対象内で dirty / unpushed / unmerged / active / 有効 lease のいずれかがある場合も retained とし、他の entry point から回避できない。clean/merged で証明が有効な対象には既存の状態・期限・S 条件・quarantine/branch/purge 保全を適用し、`evaluateReap` の入力/API は変えない。
 
 ### 6.1 lease と残る危険
 
@@ -191,7 +195,7 @@ trash から戻す (purge される前)。archive commit は持たない。trash
 ## 9. 関数の契約 (simple signature)
 
 - `classifyTarget(facts, record | undefined, now, config) => TargetState`: §3 の状態を導く純粋関数。
-- `evaluateReap(facts, record | undefined, { state, now }) => { allow: true, mergedClean: boolean } | { allow: false, reason: DenyReason }`: §6 の S2〜S4 と S7 を判定する純粋関数。第3引数は `{ state: TargetState, now: string }` の単一context objectとし、`state` は本書§3のretention導出状態 (worktree-lifecycle domainの `LifecycleState` ではない)、`now` は固定時刻 (ISO 8601) とする。#426 の管理証明はこの既存関数への新しい入力ではなく、read-only inventory / target selection で先に照合する。既存の拒否条件と理由を維持する。例: 対象外・未登録・primary・配置外 (`protected_target`)、保持中 (`retained`)、呼び出し元cwd (`current_cwd`)、生存lease (`lease_alive`)、有効期限内lease (`lease_active`)、lease/mtimeの観測不能 (`activity_unknown`)、直近活動 (`active_recently`)、別volume (`cross_volume`) など。拒否は `allow: false` とtyped `reason` を返し、facts・recordを変更しない。
+- `evaluateReap(facts, record | undefined, { state, now }) => { allow: true, mergedClean: boolean } | { allow: false, reason: DenyReason }`: §6 の共通 S2–S4 と S7 を判定する純粋関数。第3引数は `{ state: TargetState, now: string }` の単一context objectとし、`state` は本書§3のretention導出状態 (worktree-lifecycle domainの `LifecycleState` ではない)、`now` は固定時刻 (ISO 8601) とする。#426 membership receipt と managed evidence の照合は、この既存関数への新しい入力ではなく、read-only inventory / target selection で先に行う (#426 cohort 外の通常経路には追加の admission を要求しない)。既存の拒否条件と理由を維持する。例: 対象外・未登録・primary・配置外 (`protected_target`)、保持中 (`retained`)、呼び出し元cwd (`current_cwd`)、生存lease (`lease_alive`)、有効期限内lease (`lease_active`)、lease/mtimeの観測不能 (`activity_unknown`)、直近活動 (`active_recently`)、別volume (`cross_volume`) など。拒否は `allow: false` とtyped `reason` を返し、facts・recordを変更しない。
 - `evaluateAutoPurge(trashFacts, now) => { allow: true } | { allow: false, reason }`: `merged_clean` と §6.3 の再検査を判定する純粋関数。
 - `evaluateConfirmedPurge(trashFacts, expectedOid) => { allow: true, loss } | { allow: false, reason }`: 個別の再検査と oid 一致を判定し、失われるものを返す。
 - `planRun(targets, config) => { run, deferred }`: 20 件上限を reap と purge に別に適用する純粋関数。
@@ -200,7 +204,7 @@ trash から戻す (purge される前)。archive commit は持たない。trash
 
 ## 10. 既存の残骸の初回回収手順
 
-1. 実装 PR の後、`ut-tdd worktree prune` (dry-run) の出力を PR コメントに貼り、分類の件数を記録する。
+1. 実装 PR の後、`ut-tdd worktree prune` (dry-run) の出力を PR コメントに貼り、分類の件数を記録する。dry-run は receipt を作らない。初回の `--apply` は物理操作前に #426 inventory receipt を自動追記して初期対象集合を固定するため、利用者の承認操作や別台帳は要らない。
 2. 保持が要る worktree / branch には、各保持者が `ut-tdd worktree retain` で理由と期限を付ける。
 3. `ut-tdd worktree prune --apply` を、1 run 20 件で繰り返し、「回収できる」が 0 になるまで続ける。run ごとに監査ログと件数を記録する。実体の削除は、`merged_clean` のものは 14 日後に自動で、それ以外は人の `--purge-confirmed` で起きる。
 4. 保持記録を持たない stale な branch は、§3 の T0 の規則に従う。一括では消さない。
