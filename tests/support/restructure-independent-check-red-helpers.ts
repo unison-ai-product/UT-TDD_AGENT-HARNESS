@@ -12,7 +12,12 @@ import {
   rehashContractClass,
   selectedResolution,
 } from "./restructure-check-report-fixture.ts";
-import { type Files, type Scenario, scenario } from "./restructure-tree-hash-fixture.ts";
+import {
+  type Files,
+  type GitRepo,
+  type Scenario,
+  scenario,
+} from "./restructure-tree-hash-fixture.ts";
 import { headSnapshotRoot, workspaceRead } from "./workspace-roots.ts";
 
 // Check for the expected missing API before starting the fixture worker. If the file
@@ -25,8 +30,9 @@ import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 const payload = JSON.parse(readFileSync(0, "utf8"));
 const api = await import(pathToFileURL(payload.modulePath).href);
-const result = await api.checkPostMoveReferences(payload.input);
-process.stdout.write(JSON.stringify(result));
+const results = [];
+for (const input of payload.inputs) results.push(await api.checkPostMoveReferences(input));
+process.stdout.write(JSON.stringify(results));
 `;
 export interface CheckResult {
   checks?: Record<"6" | "8", { status?: string; reasons?: readonly string[]; evidence?: unknown }>;
@@ -40,6 +46,57 @@ export interface CheckOptions {
   omitReportData?: boolean;
 }
 
+export interface Check6Case {
+  /** 省略時は batch の fixture。同じ repo を共有する別 scenario の case だけが指定する。 */
+  fixture?: CheckReportFixture;
+  head: string;
+  reportData: unknown;
+  options?: CheckOptions;
+}
+
+/**
+ * 同じ fixture repo に対する複数の検査 6 を 1 回の checker 子 process で実行する
+ * (Windows の process 起動と module 読み込みを case 数ぶん繰り返さない)。各 case は独立した
+ * 入力で、結果は入力順に返る。checker 側の cache は内容 oid で引くため case 間で結果は変わらない。
+ */
+export function check6Batch(
+  t: RedContext,
+  fixture: CheckReportFixture,
+  cases: readonly Check6Case[],
+): CheckResult[] {
+  const checkerPath = getCheckerPath();
+  if (cases.some((c) => c.fixture && c.fixture.repo.dir !== fixture.repo.dir))
+    throw new Error("check6Batch cases must share one fixture repository");
+  const fixtureRoot = workspaceRead({
+    id: "CANDIDATE-U-RCODEMOD-071-082",
+    mode: "isolated_fixture",
+    reason: "checker subprocess resolves Git object evidence only from its temporary repository",
+    root: fixture.repo.dir,
+  });
+  if (t.mode === "pair") return cases.map(() => ({}));
+  if (!existsSync(checkerPath)) {
+    throw new Error(
+      "not implemented: src/restructure/independent-reference-check.ts#checkPostMoveReferences",
+    );
+  }
+  const inputs = cases.map(({ fixture: own = fixture, head, reportData, options = {} }) => ({
+    baseCommit: own.base,
+    moveTable: options.moveTable ?? own.moveTable,
+    codemodCommit: own.codemodCommit,
+    head,
+    ...(options.effectiveTree ? { effectiveTree: options.effectiveTree } : {}),
+    ...(options.trustedRepoRoot ? { trustedRepoRoot: options.trustedRepoRoot } : {}),
+    ...(!options.omitReportData ? { reportData } : {}),
+  }));
+  const output = execFileSync(process.execPath, ["--input-type=module", "-e", checkerRunner], {
+    cwd: fixtureRoot,
+    input: JSON.stringify({ modulePath: checkerPath, inputs }),
+    encoding: "utf8",
+    windowsHide: true,
+  });
+  return JSON.parse(output) as CheckResult[];
+}
+
 export function check6(
   t: RedContext,
   fixture: CheckReportFixture,
@@ -47,35 +104,7 @@ export function check6(
   reportData: unknown,
   options: CheckOptions = {},
 ): CheckResult {
-  const checkerPath = getCheckerPath();
-  const fixtureRoot = workspaceRead({
-    id: "CANDIDATE-U-RCODEMOD-071-082",
-    mode: "isolated_fixture",
-    reason: "checker subprocess resolves Git object evidence only from its temporary repository",
-    root: fixture.repo.dir,
-  });
-  if (t.mode === "pair") return {};
-  if (!existsSync(checkerPath)) {
-    throw new Error(
-      "not implemented: src/restructure/independent-reference-check.ts#checkPostMoveReferences",
-    );
-  }
-  const input: Record<string, unknown> = {
-    baseCommit: fixture.base,
-    moveTable: options.moveTable ?? fixture.moveTable,
-    codemodCommit: fixture.codemodCommit,
-    head,
-    ...(options.effectiveTree ? { effectiveTree: options.effectiveTree } : {}),
-    ...(options.trustedRepoRoot ? { trustedRepoRoot: options.trustedRepoRoot } : {}),
-    ...(!options.omitReportData ? { reportData } : {}),
-  };
-  const output = execFileSync(process.execPath, ["--input-type=module", "-e", checkerRunner], {
-    cwd: fixtureRoot,
-    input: JSON.stringify({ modulePath: checkerPath, input }),
-    encoding: "utf8",
-    windowsHide: true,
-  });
-  return JSON.parse(output) as CheckResult;
+  return check6Batch(t, fixture, [{ head, reportData, options }])[0] as CheckResult;
 }
 export function fixtureFiles(files: Files): Files {
   return {
@@ -87,8 +116,13 @@ export function fixtureFiles(files: Files): Files {
   };
 }
 
-export function makeScenario(files: Files, rewrites: Record<string, string> = {}): Scenario {
+export function makeScenario(
+  files: Files,
+  rewrites: Record<string, string> = {},
+  repo?: GitRepo,
+): Scenario {
   return scenario({
+    ...(repo ? { repo } : {}),
     files: fixtureFiles(files),
     moves: [{ from: "tests", to: "dev/tests", kind: "dir" }],
     rewrites,
