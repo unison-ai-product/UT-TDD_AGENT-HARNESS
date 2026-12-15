@@ -1,7 +1,7 @@
 ---
 layer: L6
 artifact_type: design_doc
-status: confirmed
+status: draft
 owner: PM
 sub_doc: function-spec
 artifact_role: topic_restructure_codemod
@@ -13,7 +13,7 @@ issue: 2237
 
 # 再編の codemod と影響範囲の計測の契約 (Issue #2237)
 
-状態: confirmed (pair-freeze)。既存の confirmed 契約を維持する。本改訂は対の L7 と非著者 family review を通して反映する。凍結の対象は、本書の入力と出力、走査の母集合、file と出現の分類、解決表の形式と探し方、consumer の path を残す規則、書き換えの規則と報告、止める理由の閉じた一覧、exact head の作り方、独立した参照検査、実行の順序、関数契約 (§13) である。Issue #2235 (計測) と #2237 (codemod) の実装は本書に従い、契約に無い方式が要るときは実装を止めて本書の改訂へ戻る。本書を変えるときは、対の L7 と組で改訂し、非著者 family の review を通す。本書は実装済みの API を記述するものではない。§11 の事項のうち設計書保護 gate は本書で決めず (#913・#2344)、残りの 3 つ (Issue #2323) は 2026-12-08 の改訂で決めた。draft PR #2246 (`[spike]`) は本書の設計入力であり、本書の実装ではない。
+本改訂は Issue #2237 の切替前 L6/L7 列挙と命名 lint 契約を定める。これ以前に confirmed となった codemod 契約は維持し、本 PR は移動・実装・consumer 変更をしない。改訂は対の L7 と非著者 family review を通して反映する。凍結の対象は、本書の入力と出力、走査の母集合、file と出現の分類、解決表の形式と探し方、consumer の path を残す規則、書き換えの規則と報告、止める理由の閉じた一覧、exact head の作り方、独立した参照検査、実行の順序、関数契約 (§13) である。Issue #2235 (計測) と #2237 (codemod) の実装は本書に従い、契約に無い方式が要るときは実装を止めて本書の改訂へ戻る。本書を変えるときは、対の L7 と組で改訂し、非著者 family の review を通す。本書は実装済みの API を記述するものではない。§11 の事項のうち設計書保護 gate は本書で決めず (#913・#2344)、残りの 3 つ (Issue #2323) は 2026-12-08 の改訂で決めた。draft PR #2246 (`[spike]`) は本書の設計入力であり、本書の実装ではない。
 
 2026-12-10 の改訂 (Issue #2344・#2196、§5.1・§6・§8・§9・§10・§12 の判断 12・§13) は main の confirmed 契約に含まれる。§5.1 は実装の入力とする。`join_anchored` の起点の証明の追跡の細則は未確定で、名前だけの証明は採らない。
 
@@ -275,7 +275,7 @@ tree hash の一致 (#2238) は、codemod と同じ走査の規則で期待 tree
 
 1. **型検査**: exact head で `tsc --noEmit` が通る。
 2. **全件の Vitest**: 変更範囲で選ぶ (`ci-unit-selection`) のではなく、全件を実行して通る。選び方そのものが path に依存するためである。
-3. **発見件数の不変**: 次の件数が `base_commit` と exact head で一致する。Vitest の test file の数、harness が列挙する設計文書・テスト設計の数と対の数、配布するテンプレートの数、`test-design-naming` の `checked` 件数 (`base_commit` で 156)、`pair-freeze` の pair 数と孤児 0。glob が 0 件に当たって Vitest が何も実行せずに通る (vacuous green) のを防ぐ。`loadTestDesignDocs` は `docs/test-design/harness/` 直下の `.md` だけを読む (`src/lint/test-design-naming.ts`) ので、移動表が test-design を子 dir へ動かすと、この検査は黙って 0 件を検査する。`checked` 件数の不変が、その vacuous を止める。
+3. **発見件数と文書集合の不変**: 次の件数が `base_commit` と exact head で一致する。Vitest の test file の数、harness が列挙する設計文書・テスト設計の数と対の数、配布するテンプレートの数、`test-design-naming` の `checked` 件数 (`base_commit` で 156)、`pair-freeze` の pair 数と孤児 0。加えて、件数だけで同数の誤置換を通さないよう文書 path の sorted name set を移動表の source→target 写像で比較する。L6 は `base_commit` の tracked blob 全てを RP §4.1 の `docs/design/harness/L6-function-design` `kind: dir` 行で相対 path を保って写した集合と一致させる。L7-unit は、既存の `test-design-naming` が列挙する旧 `docs/test-design/harness/` 直下 Markdown のうち `executed_at_layer=L7` と filename `L7-...-test-design.md` の両方を満たす部分集合を source とし、RP §4.1 の明示 `kind: file` 行で `dev/docs/test-design/harness/L7-unit/` へ写した集合と移動先の exact name set を一致させる。全 checked set は L7-unit だけでなく全ての移動先層別 directory の union と比較する。現在の main (`dbc729f`) の実測は `checked=203`、うち L7-unit 対応の subset は 191 であり、両母集団を混同しない。cutover oracle は常に exact `base_commit` から件数と name set を導出し、この現行実測値を固定値として使わない。命名条件の不一致、source の未列挙、target の欠落・余剰・重複、同数の別名置換は全て失敗する。各 moved `pair_artifact` は同じ写像で解決し、pair-freeze の双方向 pair 集合が不変で孤児 0 であることを確認する。inventory は move table だけから作らず、`base_commit` の tracked source names と frontmatter を独立に読み、移動表の欠落を検出する。`test-design-naming` の consumer・scope (`docs/test-design/harness/` 直下 Markdown)・現在の出力はこの PR では変えない。切替前の `checked` と sorted filename set と、切替後に移動先の層別 directory 全体から得る名前集合・件数・違反集合を比較し、同数の誤置換や `checked=0` の vacuous green を落とす。`docs/governance/gate-design.md` は L6/L7 集合に含めないが、RP §4.1 の別行どおり `dev/docs/governance/gate-design.md` へ移った後も gate 検証入力として読めることを確認する。gate の証跡 G11/G13 (`docs/process/evidence/`) は RP §3.5・§8 の明示例外として L7-unit 命名集合に含めず、gate input の旧 path 残りも失敗とする。
 4. **doctor**: exact head で `ut-tdd doctor` (全 scope) を実行し、`base_commit` に無かった error が出ない。doctor は設計文書の path を実際に読む consumer である。
    - 実行の場所: doctor の全 scope は checkout の `.ut-tdd/harness.db` に投影を書く。そのため、`base_commit` と exact head のそれぞれを、作業用の repo とは別の一時の clone で checkout して実行する。作業用の repo の `.ut-tdd/harness.db` に、使い捨ての head の行を入れない。
    - 例外を作らない: 新しい error が 1 つでもあれば、検査 4 は失敗し、記録は「成功」にならない。error の種類ごとの許可リスト (whitelist) を、場当たりに作らない。凍結済みの文書の digest や review 証跡の stale 判定が、機械的な書き換えで error になる場合も同じである (§11)。

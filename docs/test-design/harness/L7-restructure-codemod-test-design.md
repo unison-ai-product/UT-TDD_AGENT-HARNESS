@@ -4,15 +4,15 @@ layer: L7
 executed_at_layer: L7
 artifact_type: test_design
 pair_artifact: docs/design/harness/L6-function-design/
-status: confirmed
+status: draft
 owner: PM
-updated: 2026-12-11
+updated: 2026-12-15
 issue: 2237
 ---
 
 # 再編の codemod と影響範囲の計測のテスト設計 (Issue #2237)
 
-状態: confirmed (pair-freeze)。既存の confirmed 契約を維持し、本改訂は対の L6 と非著者 family review を通して反映する。候補 oracle の記述は凍結済みだが、実装済み・Green・実行済みのテストを意味しない。実装の PR (#2235・#2237) で候補番号を `U-RCODEMOD-*` に昇格し、Red を先に記録する。番号は昇格の前後で変えない。
+本改訂は Issue #2237 の切替前 L6/L7 列挙と命名 lint 契約を定める。これ以前に confirmed となった codemod oracle は維持し、本 PR は移動・実装・consumer 変更をしない。候補 oracle の記述は実装済み・Green・実行済みのテストを意味しない。実装の PR (#2235・#2237) で候補番号を `U-RCODEMOD-*` に昇格し、Red を先に記録する。番号は昇格の前後で変えない。
 
 改訂履歴: 2026-12-04 初版 (草案)。対の L6 の初版と同時に置く。理由は L6 の改訂履歴と同じ (PO 決定 C'、2026-12-07 の移動表の凍結に合わせた review の材料)。2026-12-07 r1 の review (PR #2254) の FLAG に合わせ、006 (除外と特殊 blob の交差)、011・012 の接頭辞の無い相対 link、027 (解決表を codemod の commit から読む) を足し、033・037 を 3 つの入力に改めた。同日 r3 の review の FLAG に合わせ、014 に他 repo の `raw.githubusercontent.com` の URL を足し、028 (解決表の改訂の連鎖) を足した。同日の pair-freeze (Issue #2237) で、L6 の凍結の改訂 (L6 の改訂履歴の最終行) に合わせ、007 (移動表の読み込みと sha256)、008 (入力の欠落)、029 (止める理由の並び)、039 (終了コード)、045 (検査 4 の場所と例外の禁止) を足し、022・023・024・035・036・037 に止める理由の名前と境界の case を足した。同日 r1 の review (PR #2328) の FLAG に合わせ、035 に作業用の repo の外の属性 (`info/attributes`・`core.attributesFile`・system の `gitattributes`) の対照 (iv)〜(vi) を足した。 2026-12-08 Issue #2336 で、system の `*.docx diff=astextplain` が有効でも差が出るよう、035 の対照を `x.docx` → `y/x.txt` に改め、属性 probe 子 process の環境から変数を除く seam 変異の期待結果を加えた。 2026-12-08 Issue #2323 の決定に合わせ、045 の範囲を種類による免除の禁止に絞り、046 (導出集合 D との完全一致)・047 (`test-design-naming` 以外は 0 件と件数の不変)・048 (本文の書き換えへの反応) を追加した。
 
@@ -149,6 +149,7 @@ failure oracle は、個別指定が無い限り `reasons` の完全一致でな
 | CANDIDATE-U-RCODEMOD-086 (absolute old-path spelling は trusted-root boundary に限り正規化、他は unresolved、L6 `restructure-independent-check.md` §6) | URL 以外の candidate old full path を (i) exact trusted root + separator の下、(ii) trusted root を渡さない、(iii) exact H に束縛した trusted root の外、(iv) root 文字列 prefix だけで separator boundary の無い spelling に置く | (i) は root-relative に解決し、未書換えなら `unpermitted_old_path_occurrence`。(ii)〜(iv) は `absolute_path_unresolved` で check 6 fail。candidate を含まない unrelated absolute paths は走査対象外。boundary 不一致を silently skip する変異で赤になる |
 | CANDIDATE-U-RCODEMOD-087 (独立検査の戻り値は check 6/8 slice、L6 `restructure-independent-check.md` §3) | 有効・失敗 report を各 1 つ実行し、返る `checks` key set を観測する。別の aggregate fixture では 1〜5・7 の status を pass に固定する | 両方の戻り値の `checks` は必須 key `"6"` と `"8"` のみで、status/reasons は個別に返る。検査 8 fail は検査 6 の `report_not_admitted` fail を伴う。存在しない check を pass 扱いせず、この slice result を aggregate pass としない |
 | CANDIDATE-U-RCODEMOD-088 (未対応 same-repo URL route の candidate old path は fail-close、L6 `restructure-independent-check.md` §5) | (i) `github.com` / `raw.githubusercontent.com` の URL に candidate old full path を含め、owner/repo は同一 repo と判別できるが route/ref/path が既知形でないもの、(ii) owner/repo も parse できない malformed candidate URL、(iii) route が未知でも owner/repo が別 repo と判別できる foreign URL、を置く | (i)(ii) は `url_occurrence_unresolved` で検査 6 fail。(iii) は route/ref を問わず `excluded_foreign_repo`。(i) を pinned 扱いで skip する変異や (iii) を unresolved 扱いする変異で赤になる |
+| CANDIDATE-U-RCODEMOD-090 (切替前の L6/L7 exact name inventory、pair 逆参照、命名 lint と gate input の継続性、L6 §9 (3)) | `base_commit` の synthetic tree に旧 L6 dir 内の複数文書、旧 test-design root 直下の L7/L8 文書、相互参照する `pair_artifact`、`docs/governance/gate-design.md`、`docs/process/evidence/` の G11/G13 を置く。RP §4.1 move table は L6 dir→`dev/docs/design/harness/L6-function-design`、L7 file→`dev/docs/test-design/harness/L7-unit`、L8 file→L8 target、gate-design→`dev/docs/governance/gate-design.md` を列挙する。対照 mutation は (i) source 1 件を別名 target 1 件へ置換し件数を維持、(ii) source の欠落/余剰、(iii) move table の欠落/重複 target、(iv) L7 filename と `executed_at_layer` の不一致、(v) mapped `pair_artifact` の旧 path 残存/片方向欠落、(vi) gate-design target 欠落または gate consumer が旧 path のみ参照、(vii) G11/G13 を L7-unit 集合へ混入 | 正常 projection は tracked source の sorted path/name set と target の逆写像が L6 dir 全体・L7-unit 全体で完全一致し、件数と pair-freeze pair graph / 孤児数も維持する。L7-unit source set は現行 naming lint の full checked set から L7 filename と `executed_at_layer=L7` の両方を持つ subset として導き、L7-unit target set と個別比較する。full checked set は別に全移動先層別 directory の union と比較し、L7 subset と混同しない。両 set の前後で exact names/counts が維持され、`checked=0` の vacuous green は無い。gate-design は L6/L7 name set に含めず、現在の配置と `dev/docs/governance/gate-design.md` の両方で gate input として解決可能。G11/G13 は RP の例外どおり L7-unit に入らない。各 mutation は exact set / pair / naming / gate-input mismatch として failし、同数の誤置換、逆参照漏れ、欠落・余剰を通す変異で赤になる |
 
 ## 7. 検証実行の境界
 
