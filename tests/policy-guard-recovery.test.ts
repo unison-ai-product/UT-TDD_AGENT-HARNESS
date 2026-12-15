@@ -27,9 +27,17 @@ const IDS = parsePolicyIds(
 );
 const HEAD = "a".repeat(40);
 const OLD = "b".repeat(40);
-const R1 = "1".repeat(64);
-const R2 = "2".repeat(64);
-const R3 = "3".repeat(64);
+const FINDING = "policy violation";
+const tuple = (n: string) => ({
+  requestDigest: n.repeat(64),
+  attempt: 1,
+  receiptFileDigest: n.repeat(64).replace(/^./u, "f"),
+});
+const R1 = tuple("1");
+const R2 = tuple("2");
+const R3 = tuple("3");
+const ref = (t: ReturnType<typeof tuple>, head = HEAD, finding = FINDING) =>
+  `REFUTES: requestDigest=${t.requestDigest} attempt=${t.attempt} receiptFileDigest=${t.receiptFileDigest} exactHead=${head}\nREFUTES-FINDING: ${finding}\n`;
 
 const VIOLATION = [
   "POLICY: VIOLATION HP-001",
@@ -37,8 +45,8 @@ const VIOLATION = [
   "VERDICT: FLAG",
   "FINDING[correctness]: policy violation",
 ].join("\n");
-const rebuttal = (ref: string, extra = "") =>
-  `refutes: ${ref}\nPOLICY: PASS\n${extra}VERDICT: PASS\n`;
+const rebuttal = (target: ReturnType<typeof tuple>, extra = "") =>
+  `${ref(target)}POLICY: PASS\n${extra}VERDICT: PASS\n`;
 
 function record(overrides: Partial<PolicyCustodyRecord> & { verdictText: string }) {
   return { exactHead: HEAD, independent: true, ...overrides } satisfies PolicyCustodyRecord;
@@ -118,10 +126,10 @@ describe("違反は保留だけで close しない (CANDIDATE-U-HPG-015 / 016 / 
   });
 
   it("CANDIDATE-U-HPG-037: 同じ head に未解消の違反が残るまま後発 PASS が来ても success に上書きしない", () => {
-    const custody = [record({ verdictText: VIOLATION, receiptId: R1 })];
+    const custody = [record({ verdictText: VIOLATION, ...R1 })];
     const { posts } = run("POLICY: PASS\nVERDICT: PASS\n", [
       ...custody,
-      record({ verdictText: "POLICY: PASS\nVERDICT: PASS\n", receiptId: R2 }),
+      record({ verdictText: "POLICY: PASS\nVERDICT: PASS\n", ...R2 }),
     ]);
     expect(posts[0]?.state).toBe("failure");
   });
@@ -129,8 +137,8 @@ describe("違反は保留だけで close しない (CANDIDATE-U-HPG-015 / 016 / 
   it("CANDIDATE-U-HPG-037: 元 receipt を明示反証した再審の PASS は success に更新できる", () => {
     const text = rebuttal(R1);
     const { posts } = run(text, [
-      record({ verdictText: VIOLATION, receiptId: R1 }),
-      record({ verdictText: text, receiptId: R2 }),
+      record({ verdictText: VIOLATION, ...R1 }),
+      record({ verdictText: text, ...R2 }),
     ]);
     expect(posts[0]?.state).toBe("success");
   });
@@ -190,88 +198,95 @@ describe("重大度の分類 (CANDIDATE-U-HPG-031)", () => {
 });
 
 describe("回復 (CANDIDATE-U-HPG-022 / 032 / 033 / 036 / 037)", () => {
-  const violation = record({ verdictText: VIOLATION, receiptId: R1 });
+  const violation = record({ verdictText: VIOLATION, ...R1 });
+  const pass = (r: ReturnType<typeof tuple>, text = "POLICY: PASS\nVERDICT: PASS\n") =>
+    record({ verdictText: text, ...r });
+  const denied = { ok: false, reasons: ["policy_violation"] };
 
   it("CANDIDATE-U-HPG-032: 同じ head の後発 PASS 単独では拒否を維持する", () => {
-    const decision = gate([
-      violation,
-      record({ verdictText: "POLICY: PASS\nVERDICT: PASS", receiptId: R2 }),
-    ]);
-    expect(decision).toEqual({ ok: false, reasons: ["policy_violation"] });
+    expect(gate([violation, pass(R2)])).toEqual(denied);
   });
 
-  it("CANDIDATE-U-HPG-033: 誤った correctness finding は、独立再審が元を明示反証すれば解消する", () => {
-    const decision = gate([violation, record({ verdictText: rebuttal(R1), receiptId: R2 })]);
-    expect(decision).toEqual({ ok: true, reasons: [] });
+  it("CANDIDATE-U-HPG-033: 元 tuple と対象 finding を引用して明示反証した独立再審は、元の policy finding を解消する", () => {
+    expect(gate([violation, pass(R2, rebuttal(R1))])).toEqual({ ok: true, reasons: [] });
   });
 
   it("CANDIDATE-U-HPG-033: medium/preference (PASS-WEAK) は merge を止めない", () => {
     const text = "POLICY: PASS\nVERDICT: PASS-WEAK\nFINDING[preference]: scope を絞る\n";
-    expect(gate([record({ verdictText: text, receiptId: R1 })])).toEqual({ ok: true, reasons: [] });
+    expect(gate([pass(R1, text)])).toEqual({ ok: true, reasons: [] });
   });
 
-  it("CANDIDATE-U-HPG-036: 参照が無い / 別の receipt を指す / 自分自身を指す再審は解消しない", () => {
-    for (const ref of [undefined, R3, R2]) {
-      const text = ref === undefined ? "POLICY: PASS\nVERDICT: PASS\n" : rebuttal(ref);
-      expect(gate([violation, record({ verdictText: text, receiptId: R2 })]).reasons).toEqual([
-        "policy_violation",
-      ]);
-    }
+  it("CANDIDATE-U-HPG-022: 通常 review の correctness finding は policy gate の対象外 (evaluateMergeGate が扱う)", () => {
+    const text = "POLICY: PASS\nVERDICT: FLAG\nFINDING[correctness]: コードの欠陥\n";
+    expect(gate([pass(R1, text)])).toEqual({ ok: true, reasons: [] });
   });
 
-  it("CANDIDATE-U-HPG-036: 別 head の再審・独立性が確認できない再審・receipt の無い再審は解消しない", () => {
-    const other = record({ verdictText: rebuttal(R1), receiptId: R2, exactHead: OLD });
-    expect(gate([violation, other]).reasons).toEqual(["policy_violation"]);
-    const notIndependent = record({ verdictText: rebuttal(R1), receiptId: R2, independent: false });
-    expect(gate([violation, notIndependent]).reasons).toEqual(["policy_violation"]);
-    const unset = { exactHead: HEAD, verdictText: rebuttal(R1), receiptId: R2 };
-    expect(gate([violation, unset]).reasons).toEqual(["policy_violation"]);
-    const noId = record({ verdictText: rebuttal(R1) });
-    expect(gate([violation, noId]).reasons).toEqual(["policy_violation"]);
+  it("CANDIDATE-U-HPG-036: 参照が無い / 別 tuple / 自分自身 / finding 本文の不一致は解消しない", () => {
+    const cases = [
+      "POLICY: PASS\nVERDICT: PASS\n",
+      rebuttal(R3),
+      rebuttal(R2),
+      `${ref(R1, HEAD, "別の finding")}POLICY: PASS\nVERDICT: PASS\n`,
+      `${ref({ ...R1, attempt: 2 })}POLICY: PASS\nVERDICT: PASS\n`,
+      `${ref({ ...R1, receiptFileDigest: "e".repeat(64) })}POLICY: PASS\nVERDICT: PASS\n`,
+      `${ref(R1, OLD)}POLICY: PASS\nVERDICT: PASS\n`,
+    ];
+    for (const text of cases) expect(gate([violation, pass(R2, text)])).toEqual(denied);
   });
 
-  it("CANDIDATE-U-HPG-036: 再審自身が FLAG / correctness finding を持つ、または別の未解決 finding が残るなら解消しない", () => {
-    const flagged = record({
-      verdictText: `refutes: ${R1}\nPOLICY: PASS\nVERDICT: FLAG\nFINDING[correctness]: 別の欠陥\n`,
-      receiptId: R2,
-    });
-    expect(gate([violation, flagged]).reasons).toEqual(["policy_violation"]);
-    const other = record({
-      verdictText: "POLICY: PASS\nVERDICT: FLAG\nFINDING[correctness]: 別の欠陥\n",
-      receiptId: R3,
-    });
+  it("CANDIDATE-U-HPG-036: 複数一致 (同じ tuple の audit event が 2 件) は解消しない", () => {
+    expect(gate([violation, violation, pass(R2, rebuttal(R1))])).toEqual(denied);
+  });
+
+  it("CANDIDATE-U-HPG-036: 別 head・独立性が確認できない・tuple の無い再審は解消しない", () => {
+    expect(gate([violation, record({ verdictText: rebuttal(R1), ...R2, exactHead: OLD })])).toEqual(
+      denied,
+    );
     expect(
-      gate([violation, other, record({ verdictText: rebuttal(R1), receiptId: R2 })]).reasons,
-    ).toEqual(["policy_violation"]);
+      gate([violation, record({ verdictText: rebuttal(R1), ...R2, independent: false })]),
+    ).toEqual(denied);
+    expect(gate([violation, { exactHead: HEAD, verdictText: rebuttal(R1), ...R2 }])).toEqual(
+      denied,
+    );
+    // 元の記録に tuple が無い (audit event と突合できない) 場合は解消できない。
+    expect(gate([record({ verdictText: VIOLATION }), pass(R2, rebuttal(R1))])).toEqual(denied);
   });
 
-  it("CANDIDATE-U-HPG-036: 反証の後に新しい違反が出たら、最新の違反が残って拒否する (順序を入れ替えても同じ)", () => {
-    const second = record({ verdictText: VIOLATION, receiptId: R3 });
-    const refute = record({ verdictText: rebuttal(R1), receiptId: R2 });
-    expect(gate([violation, refute, second]).reasons).toEqual(["policy_violation"]);
-    // 反証が違反より前にある (まだ存在しない receipt の先行参照) は解消にならない。
-    expect(gate([refute, violation]).reasons).toEqual(["policy_violation"]);
+  it("CANDIDATE-U-HPG-036: 再審が PASS でない (VIOLATION) なら解消しない。別の未解決 policy finding が残れば拒否", () => {
+    const stillViolating = `${ref(R1)}${VIOLATION}\n`;
+    expect(gate([violation, pass(R2, stillViolating)])).toEqual(denied);
+    const second = record({ verdictText: VIOLATION, ...R3 });
+    expect(gate([violation, second, pass(R2, rebuttal(R1))])).toEqual(denied);
+    expect(
+      gate([violation, second, pass(R2, rebuttal(R1)), pass({ ...R2, attempt: 2 }, rebuttal(R3))]),
+    ).toEqual({ ok: true, reasons: [] });
   });
 
-  it("CANDIDATE-U-HPG-037: 最新の有効 receipt が PASS でなければ通らない (旧 PASS と status だけでは通らない)", () => {
-    const pass = record({ verdictText: "POLICY: PASS\nVERDICT: PASS", receiptId: R1 });
-    const broken = record({ verdictText: "VERDICT: PASS", receiptId: R2 });
-    expect(gate([pass, broken]).reasons).toEqual(["policy_judgement_missing"]);
+  it("CANDIDATE-U-HPG-036: 複数の対象 finding は全件の引用が要る。反証が違反より前にあっても解消にならない", () => {
+    const two = record({
+      verdictText: `${VIOLATION}\nFINDING[correctness]: 二つ目\n`,
+      ...R1,
+    });
+    expect(gate([two, pass(R2, rebuttal(R1))])).toEqual(denied);
+    const both = `${ref(R1)}${ref(R1, HEAD, "二つ目")}POLICY: PASS\nVERDICT: PASS\n`;
+    expect(gate([two, pass(R2, both)])).toEqual({ ok: true, reasons: [] });
+    expect(gate([pass(R2, rebuttal(R1)), violation])).toEqual(denied);
+  });
+
+  it("CANDIDATE-U-HPG-037: 最新の有効 receipt が PASS でなければ通らない", () => {
+    expect(gate([pass(R1), pass(R2, "VERDICT: PASS")]).reasons).toEqual([
+      "policy_judgement_missing",
+    ]);
   });
 
   it("古い head の判断は新しい head に作用しない (CANDIDATE-U-HPG-019 / 036)", () => {
-    const oldHead = [
-      record({ verdictText: "POLICY: PASS\nVERDICT: PASS", receiptId: R1, exactHead: OLD }),
-    ];
-    expect(gate(oldHead).reasons).toEqual(["policy_status_unbacked"]);
+    const oldPass = record({ verdictText: "POLICY: PASS\nVERDICT: PASS", ...R1, exactHead: OLD });
+    expect(gate([oldPass]).reasons).toEqual(["policy_status_unbacked"]);
     // 旧 head の違反は新 head の gate を止めない (新 head の判定だけを見る)。
-    const mixed = [
-      record({ verdictText: VIOLATION, receiptId: R1, exactHead: OLD }),
-      record({ verdictText: "POLICY: PASS\nVERDICT: PASS", receiptId: R2 }),
-    ];
-    expect(gate(mixed)).toEqual({ ok: true, reasons: [] });
+    const oldViolation = record({ verdictText: VIOLATION, ...R1, exactHead: OLD });
+    expect(gate([oldViolation, pass(R2)])).toEqual({ ok: true, reasons: [] });
     // 旧 head の反証は、新 head の違反を解消しない。
-    const stale = [violation, record({ verdictText: rebuttal(R1), receiptId: R2, exactHead: OLD })];
-    expect(gate(stale).reasons).toEqual(["policy_violation"]);
+    const stale = record({ verdictText: rebuttal(R1), ...R2, exactHead: OLD });
+    expect(gate([violation, stale])).toEqual(denied);
   });
 });

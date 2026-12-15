@@ -65,7 +65,9 @@ export function readPolicyCustody(
     records.push({
       exactHead: headSha,
       verdictText: text,
-      receiptId: event.verdictDigest,
+      requestDigest: event.requestDigest,
+      attempt: event.attempt,
+      receiptFileDigest: event.receiptFileDigest,
       independent: true,
     });
   }

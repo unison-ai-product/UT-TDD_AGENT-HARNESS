@@ -204,8 +204,10 @@ export interface PolicyStatusFact {
 export interface PolicyCustodyRecord {
   exactHead: string;
   verdictText: string;
-  /** receipt の識別子 (verdict の sha256)。無い記録は反証の対象にも反証者にもならない。 */
-  receiptId?: string;
+  /** 既存 custody audit event の欄。元 receipt を一意に参照する tuple (`exactHead` と合わせて 4 つ)。無い記録は反証の対象にならない。 */
+  requestDigest?: string;
+  attempt?: number;
+  receiptFileDigest?: string;
   /** 非著者 family の reviewer が完了させた記録か。true 以外は反証者として認めない (fail-close)。 */
   independent?: boolean;
 }
@@ -229,46 +231,82 @@ export function isTargetedChange(paths: readonly string[], config: PolicyGuardCo
   return paths.some((path) => isPolicyTargetPath(path, config));
 }
 
-/** 再審が元 receipt を指す参照 (custody の envelope の `refutes:` 行。verdict 構文は足さない)。 */
-function refutedReceipt(text: string): string | null {
-  for (const line of text.split(/\r?\n/u)) {
-    if (/^(?:POLICY|VERDICT)/u.test(line)) break;
-    const match = /^refutes:[ \t]*(\S+)[ \t]*$/u.exec(line);
-    if (match) return match[1] ?? null;
-  }
-  return null;
+function tupleKey(record: PolicyCustodyRecord): string | null {
+  if (
+    record.requestDigest === undefined ||
+    record.attempt === undefined ||
+    record.receiptFileDigest === undefined
+  )
+    return null;
+  return [record.requestDigest, record.attempt, record.receiptFileDigest, record.exactHead].join(
+    " ",
+  );
+}
+
+interface Refutation {
+  key: string;
+  finding: string;
 }
 
 /**
- * 同じ head の記録のうち、解消されていない保留 (VIOLATION または blocking finding) があるか (L6 §7 の 3)。
- * 後発の PASS 単独では解消しない。解消は、それより後の、独立した記録が元 receipt を一意に参照して反証し、
- * 自身は PASS で blocking finding を持たない場合だけ。
+ * 再審の保護済み verdict 本文が、元 receipt の audit tuple と対象 finding の本文を引用した行 (L6 §6)。
+ * `REFUTES: requestDigest=… attempt=… receiptFileDigest=… exactHead=…` に続く `REFUTES-FINDING: <本文>`。
+ * 新しい欄・token・台帳は足さず、既存の欄をそのまま引用する。
+ */
+function parseRefutations(text: string): Refutation[] {
+  const out: Refutation[] = [];
+  let key: string | null = null;
+  for (const line of text.split(/\r?\n/u)) {
+    const ref =
+      /^REFUTES:[ \t]*requestDigest=(\S+)[ \t]+attempt=(\d+)[ \t]+receiptFileDigest=(\S+)[ \t]+exactHead=(\S+)[ \t]*$/u.exec(
+        line,
+      );
+    if (ref) key = [ref[1], Number(ref[2]), ref[3], ref[4]].join(" ");
+    const finding = /^REFUTES-FINDING:[ \t]*(.+?)[ \t]*$/u.exec(line);
+    if (finding && key !== null) out.push({ key, finding: finding[1] ?? "" });
+  }
+  return out;
+}
+
+/** 元の保護済み verdict 本文にある、この guard の違反の対象 finding (correctness)。無ければ POLICY 行そのもの。 */
+function requiredFindings(text: string): string[] {
+  const blocking = classifyPolicyFindings(text).blocking;
+  if (blocking.length > 0) return blocking;
+  const line = /^POLICY:[ \t]*(.*?)[ \t]*$/mu.exec(text);
+  return [line?.[0]?.trim() ?? "POLICY:"];
+}
+
+/**
+ * 同じ head の記録のうち、`POLICY: VIOLATION` に由来する未解決の finding があるか (L6 §7 の 3)。
+ * 通常 review の correctness finding は evaluateMergeGate が扱うため、ここでは数えない。
+ * 後発 PASS 単独では解消しない。解消は、より後の独立した PASS の記録が、元 audit tuple (一意に一致するもの) と
+ * 元の verdict 本文にある対象 finding を引用して反証した場合だけ。
  */
 function hasUnresolvedHold(
   records: readonly PolicyCustodyRecord[],
   outcomes: readonly Outcome<PolicyJudgement>[],
   texts: readonly string[],
 ): boolean {
-  return records.some((record, index) => {
+  const keys = records.map(tupleKey);
+  return records.some((_record, index) => {
     const text = texts[index] ?? "";
     const outcome = outcomes[index];
     const violated =
       (outcome?.ok === true && outcome.value.judgement === "VIOLATION") ||
       /^POLICY:[ \t]*VIOLATION/mu.test(text);
-    if (!violated && !classifyPolicyFindings(text).hold) return false;
-    const id = record.receiptId;
-    return !records.some((later, laterIndex) => {
-      if (laterIndex <= index || id === undefined || later.independent !== true) return false;
-      if (later.receiptId === undefined || later.receiptId === id) return false;
-      const laterText = texts[laterIndex] ?? "";
+    if (!violated) return false;
+    const key = keys[index];
+    if (key === null || key === undefined || keys.filter((other) => other === key).length !== 1)
+      return true;
+    const refuted = new Set<string>();
+    records.forEach((later, laterIndex) => {
       const laterOutcome = outcomes[laterIndex];
-      return (
-        refutedReceipt(laterText) === id &&
-        laterOutcome?.ok === true &&
-        laterOutcome.value.judgement === "PASS" &&
-        !classifyPolicyFindings(laterText).hold
-      );
+      if (laterIndex <= index || later.independent !== true || keys[laterIndex] === key) return;
+      if (!(laterOutcome?.ok === true && laterOutcome.value.judgement === "PASS")) return;
+      for (const item of parseRefutations(texts[laterIndex] ?? ""))
+        if (item.key === key) refuted.add(item.finding);
     });
+    return !requiredFindings(text).every((finding) => refuted.has(finding));
   });
 }
 
