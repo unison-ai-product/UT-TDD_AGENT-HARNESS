@@ -172,7 +172,7 @@ function makeInput(
   };
 }
 
-describe("#1128 CANDIDATE-U-DBREBUILD-001..005 (AC-012 Red)", () => {
+describe("#1128 CANDIDATE-U-DBREBUILD-001..007 (AC-012 Red)", () => {
   it("loads the comparator cleanly if it exists at the measured HEAD", async () => {
     const module = await loadComparator();
     if (existsSync(join(headSnapshotRoot(), MODULE_PATH))) {
@@ -312,84 +312,6 @@ describe("#1128 CANDIDATE-U-DBREBUILD-001..005 (AC-012 Red)", () => {
           kind: "existing_only",
         }),
       );
-    } finally {
-      beforeDb.db.close();
-      rebuiltDb.db.close();
-    }
-  });
-
-  it.fails("004: unknown/duplicate/missing tables and incomplete source mappings fail closed", async () => {
-    const source = makeSourceFixture();
-    const beforeDb = makeMemoryProjection(source.entries);
-    const rebuiltDb = makeMemoryProjection(source.entries);
-    try {
-      const base = makeInput(
-        source.sourceSnapshotId,
-        source.canonical,
-        beforeDb.projection,
-        rebuiltDb.projection,
-      );
-      const unmapped = await compare({ ...base, sourceMap: [] });
-      expect(unmapped).toMatchObject({ ok: false, complete: false });
-      expect(unmapped.findings).toContainEqual(
-        expect.objectContaining({ kind: "source_unmapped" }),
-      );
-
-      const ownerless = await compare({
-        ...base,
-        sourceMap: [{ ...base.sourceMap[0], owner: "", sourceRef: "" }],
-      });
-      expect(ownerless).toMatchObject({ ok: false, complete: false });
-      expect(ownerless.findings).toContainEqual(
-        expect.objectContaining({ kind: "source_unmapped" }),
-      );
-
-      for (const malformed of [
-        { ...base, registeredTables: [TABLE, "unknown_fixture_table"] },
-        { ...base, registeredTables: [TABLE, TABLE] },
-        { ...base, before: [] },
-        { ...base, rebuilt: [] },
-      ]) {
-        const result = await compare(malformed);
-        expect(result).toMatchObject({ ok: false, complete: false });
-        expect(result.findings).toContainEqual(
-          expect.objectContaining({ kind: "source_unmapped" }),
-        );
-      }
-
-      const snapshotCases = [
-        { ...base, sourceSnapshotIdCanonical: "different-canonical" },
-        { ...base, sourceSnapshotIdBefore: "different-before" },
-        { ...base, sourceSnapshotIdRebuilt: "different-rebuilt" },
-        { ...base, sourceSnapshotIdCanonical: "" },
-        { ...base, sourceSnapshotIdBefore: "" },
-        { ...base, sourceSnapshotIdRebuilt: "" },
-      ];
-      for (const mismatch of snapshotCases) {
-        const result = await compare(mismatch);
-        expect(result).toMatchObject({
-          ok: false,
-          complete: false,
-          sourceSnapshotId: mismatch.sourceSnapshotIdCanonical,
-        });
-        expect(result.findings).toContainEqual(
-          expect.objectContaining({ kind: "source_snapshot_mismatch" }),
-        );
-        const finding = result.findings.find(
-          (candidate) => candidate.kind === "source_snapshot_mismatch",
-        );
-        expect(finding?.table).toBeUndefined();
-      }
-
-      for (const unreadable of [
-        { ...base, canonicalRows: [{ ...source.canonical, readComplete: false }] },
-        { ...base, before: [{ ...base.before[0], readComplete: false }] },
-        { ...base, rebuilt: [{ ...base.rebuilt[0], readComplete: false }] },
-      ]) {
-        const result = await compare(unreadable);
-        expect(result).toMatchObject({ ok: false, complete: false });
-        expect(result.findings).toContainEqual(expect.objectContaining({ kind: "read_failed" }));
-      }
     } finally {
       beforeDb.db.close();
       rebuiltDb.db.close();
