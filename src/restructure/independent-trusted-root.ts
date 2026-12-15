@@ -23,12 +23,13 @@ function canonicalize(path: string): string {
  */
 export function bindTrustedRoot(path: string, head: string, headTree: string): RootBinding {
   try {
-    const top = gitText(path, ["rev-parse", "--show-toplevel"]);
-    if (!top) return { ok: false };
+    // 3 値を 1 回の git 起動で得る (Windows の process 起動コストを抑える)。
+    const [top, commit, tree] = (
+      gitText(path, ["rev-parse", "--show-toplevel", "HEAD", "HEAD^{tree}"]) ?? ""
+    ).split("\n");
+    if (!top || !commit || !tree) return { ok: false };
     const canonical = canonicalize(top);
     const digest = sha256Hex(canonical);
-    const commit = gitText(path, ["rev-parse", "HEAD"]);
-    const tree = gitText(path, ["rev-parse", "HEAD^{tree}"]);
     const ok = canonicalize(path) === canonical && commit === head && tree === headTree;
     return { ok, canonical, digest };
   } catch {

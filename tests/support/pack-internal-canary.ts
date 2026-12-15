@@ -367,6 +367,9 @@ if (executable === "gh" || executable === "gh.exe") {
   if (exact("pr", "view", "418", "--json", "author")) record(JSON.stringify({ author: { login: "canary-operator" } }) + "\\n");
   if (exact("api", "user", "--jq", ".login")) record("canary-operator\\n");
   if (exact("pr", "view", "418", "--json", "headRefOid,state,statusCheckRollup") || exact("pr", "view", "418", "--json", "labels,body,closingIssuesReferences")) record(JSON.stringify(argv[4].startsWith("labels") ? { labels: [], body: "", closingIssuesReferences: [] } : { headRefOid: expectedHead, state: "OPEN", statusCheckRollup: [{ __typename: "CheckRun", conclusion: "SUCCESS" }] }) + "\\n");
+  // Harness Policy Guard 段 B の事実: 変更 path 無し (対象外) と status 無し。
+  if (exact("api", "--paginate", "repos/{owner}/{repo}/pulls/418/files", "--jq", ".[] | .filename, (.previous_filename // empty)")) record();
+  if (exact("api", "repos/{owner}/{repo}/commits/" + expectedHead + "/status", "--jq", "[.statuses[] | {context, state}]")) record("[]\\n");
   if (argv.length === 5 && argv[0] === "pr" && argv[1] === "comment" && argv[2] === "418" && argv[3] === "--body" && new RegExp("^PR #418 exact HEAD " + expectedHead + " のcanonical review receipt。\\\\nverdict=PASS blocking=0\\\\nreviewRevision=rv1-[a-f0-9]{64}\\\\nreviewerFamily=claude\\\\nreceiptDigest=[a-f0-9]{64}$").test(argv[4])) record();
   if (exact("pr", "merge", "418", "--merge", "--match-head-commit", expectedHead)) record();
   record(JSON.stringify({ denied: true, argv }) + "\\n", 2);
@@ -575,46 +578,4 @@ export function countAbsolutePathReferences(
   return findings;
 }
 
-export function writeAccessTrace(
-  root: string,
-  watchedPaths: readonly string[],
-): {
-  readonly nodeOptions: string;
-  readonly logPath: string;
-} {
-  const logPath = join(root, "denied-path-access.jsonl");
-  const tracePath = join(root, "access-trace.mjs");
-  const source = `import fs from "node:fs";
-import { syncBuiltinESMExports } from "node:module";
-const watched = ${JSON.stringify(watchedPaths.map((path) => resolve(path).replaceAll("\\", "/").toLowerCase()))};
-const log = ${JSON.stringify(logPath)};
-const pathText = (value) => typeof value === "string" ? value.replaceAll("\\\\", "/").toLowerCase() : String(value);
-for (const name of ["access", "accessSync", "existsSync", "open", "openSync", "readFile", "readFileSync", "stat", "statSync", "lstat", "lstatSync", "realpath", "realpathSync", "createReadStream"]) {
-  const original = fs[name];
-  if (typeof original !== "function") continue;
-  const wrapped = function(path, ...args) {
-    const candidate = pathText(path);
-    if (watched.some((value) => candidate === value || candidate.startsWith(value + "/"))) fs.appendFileSync(log, JSON.stringify({ api: name, path: candidate }) + "\\n");
-    return original.call(this, path, ...args);
-  };
-  if (typeof original.native === "function") wrapped.native = function(path, ...args) {
-    const candidate = pathText(path);
-    if (watched.some((value) => candidate === value || candidate.startsWith(value + "/"))) fs.appendFileSync(log, JSON.stringify({ api: name + ".native", path: candidate }) + "\\n");
-    return original.native.call(original, path, ...args);
-  };
-  fs[name] = wrapped;
-}
-syncBuiltinESMExports();
-for (const name of ["access", "open", "readFile", "stat", "lstat", "realpath"]) {
-  const original = fs.promises[name];
-  if (typeof original !== "function") continue;
-  fs.promises[name] = async function(path, ...args) {
-    const candidate = pathText(path);
-    if (watched.some((value) => candidate === value || candidate.startsWith(value + "/"))) fs.appendFileSync(log, JSON.stringify({ api: "promises." + name, path: candidate }) + "\\n");
-    return original.call(this, path, ...args);
-  };
-}
-`;
-  writeFileSync(tracePath, source, "utf8");
-  return { nodeOptions: `--import=${pathToFileURL(tracePath).href}`, logPath };
-}
+export { writeAccessTrace } from "./write-access-trace.ts";

@@ -30,7 +30,7 @@ import {
   isReadOnlyDelegationRole,
   reviewGuardMessages,
 } from "../runtime/review-guard.ts";
-import { dispatch, nodeDeps, type SessionHookInput } from "../runtime/session-log.ts";
+import { dispatch, type nodeDeps, type SessionHookInput } from "../runtime/session-log.ts";
 import { resolveDelegationRouting } from "../team/delegation-routing.ts";
 import {
   adapterExecutionEnv,
@@ -38,10 +38,11 @@ import {
   claudeReviewVerdictEditRule,
   delegationExitCode,
   isOutsideRepo,
+  launchRefusal,
   type RuntimeRecord,
-  reservationRefusal,
   safeLoadChangedFiles,
   safeLoadUntrackedAddedFiles,
+  startDelegationSession,
 } from "./delegation-support.ts";
 import {
   reviewAdmissionDenial,
@@ -49,6 +50,13 @@ import {
   reviewIdentityDeclared,
   reviewIdentityDenial,
 } from "./review-admission.ts";
+import {
+  createGhReviewPolicyPorts,
+  finalizeReviewPolicy,
+  type ReviewPolicyContext,
+  type ReviewPolicyPorts,
+  reviewPolicyForCli,
+} from "./review-policy.ts";
 
 export {
   adapterExecutionEnv,
@@ -68,6 +76,8 @@ export interface AdapterExecutionDeps {
   writeHandoverWarnings: () => void;
   now?: () => string;
   spawnSync?: AdapterSpawnSync;
+  /** Harness Policy Guard 段 B の status 投稿と close (既定は gh)。 */
+  policyPorts?: ReviewPolicyPorts;
 }
 
 export type AdapterSpawnSync = (
@@ -95,6 +105,8 @@ export interface AdapterExecutionInput {
     verdictFile: string;
     attempt: number;
     startedAt: string;
+    /** 対象の PR だけ。verdict 記録後に `harness-policy` status を投稿する (L6 §6)。 */
+    policy?: ReviewPolicyContext;
   };
 }
 
@@ -120,12 +132,7 @@ export function executeAdapterPlanForCli(
   input: AdapterExecutionInput,
   depsInput: AdapterExecutionDeps,
 ): AdapterExecutionResult {
-  const refusal = reservationRefusal(input.runtime);
-  if (refusal) {
-    process.stderr.write(`${refusal}\n`);
-    return { executed: false, exit_code: 1, signal: null };
-  }
-  return runAdapterPlan(plan, input, depsInput);
+  return launchRefusal(input.runtime) ?? runAdapterPlan(plan, input, depsInput);
 }
 
 function runAdapterPlan(
@@ -136,21 +143,13 @@ function runAdapterPlan(
   const sessionId = `${input.sessionPrefix}-${Date.now()}`;
   const repoRoot = resolveRepositoryRoot(process.cwd());
   const now = depsInput.now ?? nowIso;
-  const deps = nodeDeps(repoRoot, depsInput.gitHead);
-  if (input.jsonOut) {
-    deps.warn = (message) => process.stderr.write(`${message}\n`);
-  }
-  const startInput: SessionHookInput = {
-    hook_event_name: "SessionStart",
-    session_id: sessionId,
-  };
-  depsInput.runSessionStartSideEffects({
+  const deps = startDelegationSession({
+    sessionId,
     repoRoot,
-    input: startInput,
-    deps,
-    json: Boolean(input.jsonOut),
+    jsonOut: Boolean(input.jsonOut),
+    gitHead: depsInput.gitHead,
+    runSideEffects: depsInput.runSessionStartSideEffects,
   });
-  dispatch(startInput, deps, "SessionStart");
 
   const reviewRole = input.reviewRole ?? input.runtime?.role;
   const guardActive = reviewRole !== undefined && isReadOnlyDelegationRole(reviewRole);
@@ -209,6 +208,14 @@ function runAdapterPlan(
       reviewResult = { ok: false, reason: "review_custody_cleanup_failed" };
     }
   }
+  if (reviewResult?.ok && input.review?.policy) {
+    // verdict を記録した後に限る。記録の無い review は status を投稿しない (pending のまま review をやり直す)。
+    finalizeReviewPolicy({
+      context: input.review.policy,
+      verdictFile: input.review.verdictFile,
+      ports: depsInput.policyPorts ?? createGhReviewPolicyPorts(),
+    });
+  }
   if (child.error) {
     process.stderr.write(`${plan.provider}: failed to launch (${String(child.error)})\n`);
   }
@@ -248,6 +255,22 @@ function runAdapterPlan(
     signal: child.signal ?? null,
     ...(reviewResult ? { review: reviewResult } : {}),
   };
+}
+
+function routingAuditLine(routing: {
+  model: string;
+  model_source: string;
+  effort: string;
+  effort_source: string;
+  review_lane?: string | null;
+  task_intent?: string | null;
+}): string {
+  return (
+    `delegation-routing: model=${routing.model} (${routing.model_source}) ` +
+    `effort=${routing.effort} (${routing.effort_source})` +
+    (routing.review_lane ? ` lane=${routing.review_lane}` : "") +
+    (routing.task_intent ? ` intent=${routing.task_intent}` : "")
+  );
 }
 
 function runtimeCommand(
@@ -326,11 +349,7 @@ function runtimeCommand(
         const startedAt = deps.now?.() ?? nowIso();
         const repoRoot = resolveRepositoryRoot(process.cwd());
         const jsonOut = Boolean(opts.json);
-        const routingAudit =
-          `delegation-routing: model=${routing.model} (${routing.model_source}) ` +
-          `effort=${routing.effort} (${routing.effort_source})` +
-          (routing.review_lane ? ` lane=${routing.review_lane}` : "") +
-          (routing.task_intent ? ` intent=${routing.task_intent}` : "");
+        const routingAudit = routingAuditLine(routing);
         // 著者族は provider から独立した事実 (委譲を実行している runtime) から取る。判別できなければ落とす。
         const authorFamily = reviewIdentityRequested
           ? resolveReviewAuthorFamily({
@@ -380,6 +399,7 @@ function runtimeCommand(
           process.exitCode = 1;
           return;
         }
+        const reviewPolicy = reviewPolicyForCli(repoRoot, reviewRequest, routing.review_lane);
         let reviewAttempt = 1;
         let reviewVerdictFile =
           reviewRequest && routing.review_lane
@@ -401,7 +421,7 @@ function runtimeCommand(
                 }
               : undefined;
           const taskForAdapter = routing.review_lane
-            ? `${task}\n\n${reviewOutputContract(verdictFile, metadata)}`
+            ? `${task}${reviewPolicy ? `\n\n${reviewPolicy.section}` : ""}\n\n${reviewOutputContract(verdictFile, metadata)}`
             : task;
           const nextPlan = buildAdapterPlan(
             {
@@ -489,6 +509,7 @@ function runtimeCommand(
                     verdictFile: reviewVerdictFile,
                     attempt: reviewAttempt,
                     startedAt,
+                    ...(reviewPolicy ? { policy: reviewPolicy } : {}),
                   },
                 }
               : {}),

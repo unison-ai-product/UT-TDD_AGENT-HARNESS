@@ -1,5 +1,3 @@
-import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
 import { parse as parseYaml } from "yaml";
 import {
   sourceAggregateStepsMatch,
@@ -14,18 +12,25 @@ import {
   failFastContract,
   githubExpression,
   harnessLaneEvidenceSteps,
+  isWindowsShardAggregateSuccessStep,
   nodeGenerationTailSteps,
   runtimeLegShapeProblems,
   unitDoneSteps,
   WINDOWS_SHARD_REGRESSION_STEPS,
+  windowsLaneAggregateSuccessSteps,
+  windowsShardAggregateSuccessSteps,
 } from "./github-ci-windows-shard.ts";
+import type { GithubWorkflowDoc } from "./load-github-ci-policy-docs.ts";
 
-export interface GithubWorkflowDoc {
-  file: string;
-  content: string;
-  profile: "source" | "pack";
-  role: "runtime" | "source_template" | "pack_template" | "setup_builtin" | "attestation_runtime";
-}
+export type {
+  GithubWorkflowDoc,
+  LoadGithubCiPolicyDocsInput,
+} from "./load-github-ci-policy-docs.ts";
+export {
+  ATTESTATION_WORKFLOW_FILE,
+  loadGithubCiPolicyDocs,
+  resolveGithubCiRuntimeProfile,
+} from "./load-github-ci-policy-docs.ts";
 
 export interface GithubCiPolicyViolation {
   file: string;
@@ -314,6 +319,7 @@ const LANE_SKIPPABLE_FULL_ONLY_STEP_MATCHERS: readonly ((text: string) => boolea
   (text) =>
     text === "write Windows shard evidence\nnode scripts/windows-ci-shard-evidence.mjs shard",
   (text) => text === "upload Windows shard evidence\nactions/upload-artifact@v4",
+  isWindowsShardAggregateSuccessStep,
   (text) => text.includes("audit quality"),
   (text) => text.includes("src/cli.ts doctor") && !text.includes("--profile source-doc-lane"),
 ];
@@ -417,6 +423,8 @@ const RUNTIME_STEP_MANIFESTS: Record<(typeof RUNTIME_LEGS)[number], readonly obj
       WINDOWS_LANE_FULL_ONLY_IF,
     ),
     ...unitDoneSteps("harness-check-windows", "windows-vitest-report.json", true),
+    ...windowsLaneAggregateSuccessSteps(),
+    ...windowsShardAggregateSuccessSteps(),
   ],
   "node-generation-linux": [
     ...commonNodeGenerationSteps,
@@ -832,7 +840,6 @@ function checkHarnessTriggers(input: {
   }
 }
 
-export const ATTESTATION_WORKFLOW_FILE = ".github/workflows/review-attestation.yml";
 const ATTESTATION_JOB = "review-attestation";
 const ATTESTATION_PERMISSIONS: Readonly<Record<string, string>> = {
   contents: "read",
@@ -1145,64 +1152,4 @@ export function analyzeGithubCiPolicy(docs: GithubWorkflowDoc[]): GithubCiPolicy
   }
 
   return { checked: docs.length, violations, ok: violations.length === 0 };
-}
-
-export interface LoadGithubCiPolicyDocsInput {
-  repoRoot?: string;
-  setupBuiltinWorkflow?: string;
-  runtimeProfile: GithubWorkflowDoc["profile"];
-}
-
-export function resolveGithubCiRuntimeProfile(repoRoot: string): GithubWorkflowDoc["profile"] {
-  const parsed = JSON.parse(readFileSync(join(repoRoot, "package.json"), "utf8")) as {
-    utTdd?: { artifactProfile?: unknown };
-  };
-  const profile = parsed.utTdd?.artifactProfile;
-  if (profile !== "source" && profile !== "pack") {
-    throw new Error("package.json utTdd.artifactProfile must be source or pack");
-  }
-  return profile;
-}
-
-export function loadGithubCiPolicyDocs(input: LoadGithubCiPolicyDocsInput): GithubWorkflowDoc[] {
-  const repoRoot = input.repoRoot ?? process.cwd();
-  const candidates: GithubWorkflowDoc[] = [];
-  const addCandidate = (
-    relativeFile: string,
-    role: GithubWorkflowDoc["role"],
-    profile: GithubWorkflowDoc["profile"],
-  ) => {
-    const absoluteFile = join(repoRoot, relativeFile);
-    if (!existsSync(absoluteFile)) return;
-    const content = readFileSync(absoluteFile, "utf8");
-    candidates.push({
-      file: relativeFile.replaceAll("\\", "/"),
-      content,
-      profile,
-      role,
-    });
-  };
-  addCandidate(join(".github", "workflows", "harness-check.yml"), "runtime", input.runtimeProfile);
-  if (input.runtimeProfile === "source") {
-    addCandidate(ATTESTATION_WORKFLOW_FILE, "attestation_runtime", "source");
-  }
-  addCandidate(
-    join("docs", "templates", "github", "common", "harness-check.yml"),
-    "source_template",
-    "source",
-  );
-  addCandidate(
-    join("docs", "templates", "github", "common", "pack-harness-check.yml"),
-    "pack_template",
-    "pack",
-  );
-  if (input.setupBuiltinWorkflow !== undefined) {
-    candidates.push({
-      file: "setup-builtin:common/harness-check.yml",
-      content: input.setupBuiltinWorkflow,
-      profile: "source",
-      role: "setup_builtin",
-    });
-  }
-  return candidates;
 }

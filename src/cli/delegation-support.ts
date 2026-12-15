@@ -2,6 +2,7 @@ import { isAbsolute, relative, resolve, sep } from "node:path";
 import { resolveRepositoryRoot } from "../feedback/repository-root.ts";
 import { loadUntrackedAddedFiles, loadWorkingTreeStatus } from "../lint/change-impact.ts";
 import type { AdapterProvider } from "../runtime/adapter.ts";
+import { dispatch, nodeDeps, type SessionHookInput } from "../runtime/session-log.ts";
 import { reapDelegationRecords } from "../team/delegation-reap.ts";
 import {
   abandonDelegationRecord,
@@ -171,6 +172,16 @@ export function reservationRefusal(runtime: RuntimeRecord | undefined): string |
   return runtime && !runtime.reservation.ok ? runtime.reservation.reason : undefined;
 }
 
+/** 起動前の確保が失敗していれば reason を stderr へ出し、起動しない結果を返す。 */
+export function launchRefusal(
+  runtime: RuntimeRecord | undefined,
+): { executed: false; exit_code: 1; signal: null } | undefined {
+  const refusal = reservationRefusal(runtime);
+  if (refusal === undefined) return undefined;
+  process.stderr.write(`${refusal}\n`);
+  return { executed: false, exit_code: 1, signal: null };
+}
+
 /** 子プロセスの exit code。確定に失敗したら 1 (reason を stderr へ)。review 不合格なら 1。 */
 export function delegationExitCode(
   status: number | null,
@@ -182,4 +193,35 @@ export function delegationExitCode(
     return 1;
   }
   return status === 0 && reviewOk === false ? 1 : (status ?? null);
+}
+
+export interface DelegationSessionStart {
+  readonly sessionId: string;
+  readonly repoRoot: string;
+  readonly jsonOut: boolean;
+  readonly gitHead: () => string | null;
+  readonly runSideEffects: (input: {
+    repoRoot: string;
+    input: SessionHookInput;
+    deps: ReturnType<typeof nodeDeps>;
+    json?: boolean;
+  }) => void;
+}
+
+/** 委譲 session の SessionStart を送り、以降の hook 送出に使う deps を返す。 */
+export function startDelegationSession(args: DelegationSessionStart): ReturnType<typeof nodeDeps> {
+  const deps = nodeDeps(args.repoRoot, args.gitHead);
+  if (args.jsonOut) deps.warn = (message) => process.stderr.write(`${message}\n`);
+  const startInput: SessionHookInput = {
+    hook_event_name: "SessionStart",
+    session_id: args.sessionId,
+  };
+  args.runSideEffects({
+    repoRoot: args.repoRoot,
+    input: startInput,
+    deps,
+    json: args.jsonOut,
+  });
+  dispatch(startInput, deps, "SessionStart");
+  return deps;
 }
