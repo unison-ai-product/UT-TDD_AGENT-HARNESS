@@ -5,8 +5,6 @@
  * The implementation is intentionally absent in this Red PR; Green promotes
  * these `it.fails` cases without changing their assertions.
  */
-import { relative, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { loadIfPresent, moduleLoadState } from "./support/human-free-acceptance-fixtures.ts";
 
@@ -115,10 +113,10 @@ describe("Issue #770 Red: UTV4-AC-003 — 工程行の A は必ず 1 個", () =>
   });
 
   it("module が存在する場合は AC-003 の契約関数を export する", async () => {
-    const executionRoot = resolve(fileURLToPath(new URL("..", import.meta.url)));
-    const importPath = resolve(fileURLToPath(new URL(MODULE_SPEC, import.meta.url)));
-    const importFromRoot = relative(executionRoot, importPath).split("\\").join("/");
-    expect(importFromRoot).toBe(MODULE_PATH);
+    const fixtureTestUrl = "file:///fixture/tests/raci-table-lint-red.test.ts";
+    const importPath = new URL(MODULE_SPEC, fixtureTestUrl);
+    const sourcePath = new URL(MODULE_PATH, "file:///fixture/");
+    expect(importPath.href).toBe(sourcePath.href);
     const state = await moduleLoadState(MODULE_PATH, loadModule);
     expect(["absent", "loaded"]).toContain(state);
     if (state === "loaded") {
