@@ -4,6 +4,10 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import {
+  assertTpr056ProductionPlacement,
+  assertTpr056SyntheticCoverage,
+} from "./support/target-placement-registry-tpr056.ts";
 
 /*
  * Issue #2412, L6 target-placement-registry §5/§6/§10, L7 CANDIDATE-U-TPREG-001..014.
@@ -313,20 +317,7 @@ describe("rows to moves", () => {
       expect(okr.report.transitional).toEqual([{ id: "TB", ownerIssue: 77, files: 3 }]);
       expect(okr.moves).toEqual([{ from: "old/a", to: "new/a", kind: "dir" }]);
     }
-    const idExcluded = await gen([security], ["SECURITY.md"], [], []);
-    expect(idExcluded).toEqual({
-      ok: true,
-      moves: [],
-      report: { transitional: [], emptyLayerRows: [] },
-    });
-    const rowAndIdExcluded = await gen([], ["SECURITY.md"], [], []);
-    expect(rowAndIdExcluded).toEqual({ ok: false, code: "coverage_gap", detail: ["SECURITY.md"] });
-    const unknownRoot = await gen([], ["unregistered-root.json"]);
-    expect(unknownRoot).toEqual({
-      ok: false,
-      code: "coverage_gap",
-      detail: ["unregistered-root.json"],
-    });
+    await assertTpr056SyntheticCoverage(gen, p);
   });
 });
 
@@ -463,14 +454,6 @@ describe("generation entry and real rows", () => {
     const rows = fp.TARGET_PLACEMENT_ROWS;
     const transitional = fp.TRANSITIONAL_PLACEMENT_ROWS;
     const selectedIds = fp.PRODUCTION_ROW_IDS;
-    const security = rows.find((row) => row.id === "TPR-056");
-    expect(security).toMatchObject({
-      placementClass: "tool-root",
-      form: "path",
-      target: "SECURITY.md",
-      source: "SECURITY.md",
-    });
-    expect(selectedIds).toContain("TPR-056");
     expect(checkTargetPlacementRows({ rows, transitional, selectedIds })).toEqual({
       ok: true,
       violations: [],
@@ -493,42 +476,16 @@ describe("generation entry and real rows", () => {
     });
     expect(r.ok).toBe(true);
     if (!r.ok) return;
-    expect(r.moves).not.toContainEqual(expect.objectContaining({ from: "SECURITY.md" }));
-    expect(r.moves).not.toContainEqual(expect.objectContaining({ to: "SECURITY.md" }));
-    const withoutSecurity = rowsToMoves({
-      rows: rows.filter((row) => row.id !== "TPR-056"),
-      transitional,
-      selectedIds: selectedIds.filter((id) => id !== "TPR-056"),
-      trackedFiles: files,
-      trackedTrees: treesOf(files),
-    });
-    expect(withoutSecurity).toEqual({ ok: false, code: "coverage_gap", detail: ["SECURITY.md"] });
-    const registry = classifyTargetPlacement({
+    assertTpr056ProductionPlacement({
       rows,
       transitional,
       selectedIds,
-      isIgnored: () => false,
+      files,
+      treesOf,
+      moves: r.moves,
+      table: fp.PRODUCTION_MOVE_TABLE_PATH,
+      rowsToMoves,
+      classifyTargetPlacement,
     });
-    // tool-root は governed root の外なので、配置済み registry の候補先を持たない。
-    expect(registry.classify("SECURITY.md")).toEqual({
-      status: "outside-governed",
-      suggestedPaths: [],
-    });
-    for (const m of r.moves) expect(registry.classify(m.to).status).toBe("placed");
-    const table = fp.PRODUCTION_MOVE_TABLE_PATH;
-    expect(table).toBe(
-      "docs/governance/candidates/v4-roadmap/migration/issue2234-move-table-production.json",
-    );
-    for (const m of r.moves) {
-      for (const end of [m.from, m.to])
-        expect(table === end || table.startsWith(`${end}/`)).toBe(false);
-    }
-    expect(transitional.some((tr) => table.startsWith(tr.path))).toBe(true);
-    // 前処理で削除・追跡停止した path は経過措置に残さない (L6 §3.5)。
-    // .vscode/ は governed root の外で classify だけでは検出できないので行そのものを見る
-    const gone = [".vscode/", "docs/design/.gitkeep", "docs/test-design/.gitkeep"];
-    expect(transitional.filter((tr) => gone.includes(tr.path))).toEqual([]);
-    for (const path of gone.filter((g) => !g.endsWith("/")))
-      expect(registry.classify(path).status).not.toBe("placed");
   });
 });
