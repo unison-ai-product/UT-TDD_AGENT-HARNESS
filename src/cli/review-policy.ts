@@ -107,11 +107,6 @@ export interface ReviewPolicyPorts {
 }
 
 export function createGhReviewPolicyPorts(): ReviewPolicyPorts {
-  const options = {
-    encoding: "utf8" as const,
-    timeout: GH_COMMAND_TIMEOUT_MS,
-    env: ghCommandEnv(process.env),
-  };
   return {
     postStatus: ({ sha, state, description }) => {
       execFileSync(
@@ -128,11 +123,19 @@ export function createGhReviewPolicyPorts(): ReviewPolicyPorts {
           "-f",
           `description=${description}`,
         ],
-        options,
+        {
+          encoding: "utf8",
+          timeout: GH_COMMAND_TIMEOUT_MS,
+          env: ghCommandEnv(process.env),
+        },
       );
     },
     closePr: (pr, comment) => {
-      execFileSync("gh", ["pr", "close", String(pr), "--comment", comment], options);
+      execFileSync("gh", ["pr", "close", String(pr), "--comment", comment], {
+        encoding: "utf8",
+        timeout: GH_COMMAND_TIMEOUT_MS,
+        env: ghCommandEnv(process.env),
+      });
     },
   };
 }

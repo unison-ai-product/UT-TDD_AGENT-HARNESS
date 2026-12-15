@@ -4,7 +4,6 @@
  * 判定は `evaluatePolicyGate` (純粋関数)。ここは custody 記録と GitHub の status / 変更 path を集めるだけ。
  */
 
-import type { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { GH_COMMAND_TIMEOUT_MS, ghCommandEnv } from "../github/gh-command.ts";
@@ -89,7 +88,8 @@ export function evaluatePolicyGateForPr(input: {
   });
 }
 
-type ExecFileSync = typeof execFileSync;
+/** `execFileSync` と互換の最小の形。hook の import closure に node:child_process を持ち込まないため型を局所に置く。 */
+type ExecFileSync = (file: string, args: string[], options: object) => string | Buffer;
 
 /** PR の変更 path と、merge する head の commit status を gh から読む。 */
 export function readGhPolicyFacts(pr: number, headSha: string, runGh: ExecFileSync): PolicyPrFacts {
