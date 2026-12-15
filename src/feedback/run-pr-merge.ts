@@ -55,14 +55,16 @@ function policyDecision(
   }
 }
 
-function evaluateDecision(
-  input: { pr: number; ports: GhPrMergePorts },
-  repoRoot: string,
-  facts: MergeGateFacts,
-  now: string,
-): MergeGateDecision {
-  const policy = policyDecision(input, repoRoot, facts.headSha);
-  return evaluateMergeGate({ ...loadReviewInputs(repoRoot), pr: input.pr, facts, now, policy });
+function evaluateDecision(input: {
+  pr: number;
+  ports: GhPrMergePorts;
+  repoRoot: string;
+  facts: MergeGateFacts;
+  now: string;
+}): MergeGateDecision {
+  const { pr, ports, repoRoot, facts, now } = input;
+  const policy = policyDecision({ pr, ports }, repoRoot, facts.headSha);
+  return evaluateMergeGate({ ...loadReviewInputs(repoRoot), pr, facts, now, policy });
 }
 
 export function runPrMerge(input: {
@@ -112,7 +114,7 @@ export function runPrMerge(input: {
   emitMergeProgress("review-inputs");
   let decision: MergeGateDecision;
   try {
-    decision = evaluateDecision(input, repoRoot, facts, timestamp);
+    decision = evaluateDecision({ ...input, repoRoot, facts, now: timestamp });
   } catch (error) {
     return deny(`review_input_failed:${errorMessage(error)}`, { headSha: facts.headSha });
   }
