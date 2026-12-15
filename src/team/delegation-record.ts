@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { linkSync, mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { hostname } from "node:os";
 import { join } from "node:path";
-import { gitText } from "../restructure/independent-check-inputs.ts";
+import { boundedGit } from "../lint/bounded-git.ts";
 import { authorModelDenial } from "./author-model.ts";
 
 /**
@@ -28,6 +28,15 @@ export const DELEGATION_RECORD_REASONS = {
   notStarted: "delegation_child_not_started",
   abandonFailed: "delegation_record_abandon_failed",
 } as const;
+
+/** git の出力 (trim 済み)。実行できない・時間切れは null (呼び出し側が fail-close で扱う)。 */
+export function gitText(repoRoot: string, args: readonly string[]): string | null {
+  try {
+    return boundedGit(repoRoot, args, "delegation-record")?.trim() ?? null;
+  } catch {
+    return null;
+  }
+}
 
 type Family = "codex" | "claude";
 

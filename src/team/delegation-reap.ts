@@ -1,7 +1,6 @@
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { hostname } from "node:os";
 import { join } from "node:path";
-import { gitText } from "../restructure/independent-check-inputs.ts";
 import {
   type AuthorModelDerivation,
   DELEGATION_REAPED_SCHEMA,
@@ -10,6 +9,7 @@ import {
   type DelegationReservation,
   delegationRecordDir,
   deriveAuthorModel,
+  gitText,
   parseDelegationReservation,
 } from "./delegation-record.ts";
 
