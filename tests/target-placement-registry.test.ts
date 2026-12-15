@@ -509,6 +509,11 @@ describe("generation entry and real rows", () => {
       selectedIds,
       isIgnored: () => false,
     });
+    // tool-root は governed root の外なので、配置済み registry の候補先を持たない。
+    expect(registry.classify("SECURITY.md")).toEqual({
+      status: "outside-governed",
+      suggestedPaths: [],
+    });
     for (const m of r.moves) expect(registry.classify(m.to).status).toBe("placed");
     const table = fp.PRODUCTION_MOVE_TABLE_PATH;
     expect(table).toBe(
