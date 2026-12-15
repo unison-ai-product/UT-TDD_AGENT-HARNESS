@@ -11,7 +11,7 @@ next_pair_freeze: L7
 issue: 2440
 ---
 
-> **L6 contract marker**: `resolveRequirementLifecycle(input: RequirementLifecycleInput): RequirementLifecycleResult`、`evaluateProvisionalScope(input: ProvisionalScopeInput): ProvisionalScopeResult`、`routePrototypeFinding(input: PrototypeFindingRouteInput): PrototypeFindingRouteResult` は unit-test-granularity contracts である。前提・事後・不変条件は §8、候補 oracle は対の L7 `CANDIDATE-U-CREQL-001〜015` が固定する。
+> **L6 contract marker**: `resolveRequirementLifecycle(input: RequirementLifecycleInput) => RequirementLifecycleResult`、`evaluateProvisionalScope(input: ProvisionalScopeInput) => ProvisionalScopeResult`、`routePrototypeFinding(input: PrototypeFindingRouteInput) => PrototypeFindingRouteResult` は unit-test-granularity contracts である。前提・事後・不変条件は §8、候補 oracle は対の L7 `CANDIDATE-U-CREQL-001〜015` が固定する。
 
 # 導入先要件の暫定状態・範囲・プロト発見の関数設計 (issue #2440)
 
@@ -84,9 +84,9 @@ G3 の判定時に key が無ければ `warn` を出す。宣言された範囲�
 
 | 関数 | unit contract |
 |---|---|
-| `resolveRequirementLifecycle(input: RequirementLifecycleInput): RequirementLifecycleResult` | **前提**: 対象 ID / revision と、照合対象となる既存 record / IR 群を入力に持つ。record が無い場合もあり得る。freeze 根拠は FR-058 の PO 指示 record または PoC 判定記録 + 非著者 family `PASS` のいずれかである。**事後**: 状態省略は `provisional`。対象 ID / revision に一致する record が一意で、検証済み根拠も同じ ID / revision に束縛されるときだけ `frozen`。欠落・不一致・曖昧な BR record は `requirements.lifecycle_record_unresolved` と `provisional`、無効な freeze 根拠は `requirements.freeze_evidence_invalid` として deny。L1 BR view は既存 record / IR の状態を一意に投影し、6列 A8 table と別状態表を変更しない。**不変条件**: `provisional` の ticket は `provisional_dependency` を保持し、view は状態を視覚的に区別する。 |
-| `evaluateProvisionalScope(input: ProvisionalScopeInput): ProvisionalScopeResult` | **前提**: scope key、L2 tree section IDs、L2 change IDs、L3 requirement references、G3 判定コンテキストを受け取る。**事後**: G3 で宣言欠落なら `requirements.provisional_scope_missing_at_g3`、宣言範囲外変更が in-scope L3 参照に触れたら `requirements.provisional_scope_reference_overlap` を warning として返す。該当しない場合は warning 0。**不変条件**: warning は非 blocking で G2 reasoned hold を表現・解消せず、G2 結果を変えない。 |
-| `routePrototypeFinding(input: PrototypeFindingRouteInput): PrototypeFindingRouteResult` | **前提**: 1 件の prototype finding と A14 値を受け取る。**事後**: 3値を正しい L3 family に対応付ける。未指定または未知値は `requirements.prototype_route_unknown` として deny し、要件を更新しない。**不変条件**: `non_screen` だけが非画面要件の再検討を開く。分類を採否・#2316 feedback 型・freeze 判定に流用しない。 |
+| `resolveRequirementLifecycle(input: RequirementLifecycleInput) => RequirementLifecycleResult` | **前提**: 対象 ID / revision と、照合対象となる既存 record / IR 群を入力に持つ。record が無い場合もあり得る。freeze 根拠は FR-058 の PO 指示 record または PoC 判定記録 + 非著者 family `PASS` のいずれかである。**事後**: 状態省略は `provisional`。対象 ID / revision に一致する record が一意で、検証済み根拠も同じ ID / revision に束縛されるときだけ `frozen`。欠落・不一致・曖昧な BR record は `requirements.lifecycle_record_unresolved` と `provisional`、無効な freeze 根拠は `requirements.freeze_evidence_invalid` として deny。L1 BR view は既存 record / IR の状態を一意に投影し、6列 A8 table と別状態表を変更しない。**不変条件**: `provisional` の ticket は `provisional_dependency` を保持し、view は状態を視覚的に区別する。 |
+| `evaluateProvisionalScope(input: ProvisionalScopeInput) => ProvisionalScopeResult` | **前提**: scope key、L2 tree section IDs、L2 change IDs、L3 requirement references、G3 判定コンテキストを受け取る。**事後**: G3 で宣言欠落なら `requirements.provisional_scope_missing_at_g3`、宣言範囲外変更が in-scope L3 参照に触れたら `requirements.provisional_scope_reference_overlap` を warning として返す。該当しない場合は warning 0。**不変条件**: warning は非 blocking で G2 reasoned hold を表現・解消せず、G2 結果を変えない。 |
+| `routePrototypeFinding(input: PrototypeFindingRouteInput) => PrototypeFindingRouteResult` | **前提**: 1 件の prototype finding と A14 値を受け取る。**事後**: 3値を正しい L3 family に対応付ける。未指定または未知値は `requirements.prototype_route_unknown` として deny し、要件を更新しない。**不変条件**: `non_screen` だけが非画面要件の再検討を開く。分類を採否・#2316 feedback 型・freeze 判定に流用しない。 |
 
 ## 8. 不変条件と失敗時の扱い
 
