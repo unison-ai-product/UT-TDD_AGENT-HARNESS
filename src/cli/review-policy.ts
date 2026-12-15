@@ -1,0 +1,244 @@
+/**
+ * Harness Policy Guard 段 B の review lane 側の配線 (issue #2556)。
+ * 契約: docs/design/harness/L6-function-design/harness-policy-guard.md §6。
+ * oracle: CANDIDATE-U-HPG-011〜017 / 025。
+ *
+ * 別の request も verdict も作らない。既存の review の task に節を足し、verdict を記録した後に、
+ * その exact head へ `harness-policy` status を投稿する (既存の gh 認証だけ。新しい認証は足さない)。
+ */
+
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { readDesignProtectionChanges, resolveMergeBase } from "../github/design-protection.ts";
+import { GH_COMMAND_TIMEOUT_MS, ghCommandEnv } from "../github/gh-command.ts";
+import {
+  type GitCommandPort,
+  GitDiffAdapterError,
+  resolveCommit,
+  SystemGitCommandPort,
+  validateCommitRef,
+} from "../github/git-diff.ts";
+import type { PolicyGuardConfig } from "../github/policy-guard.ts";
+import { isPolicyTargetPath } from "../github/policy-guard.ts";
+import { DEFAULT_POLICY_GUARD_CONFIG, POLICY_STATUS_CONTEXT } from "../github/policy-guard-cli.ts";
+import {
+  buildLedgerRowSection,
+  DECISION_LEDGER_PATH,
+  sha256Hex,
+} from "../github/policy-guard-provenance.ts";
+import {
+  buildPolicyReviewSection,
+  type ChangedPolicyText,
+  extractPolicyJudgement,
+  isTargetedChange,
+  parsePolicyIds,
+  policyStatusUpdate,
+} from "../github/policy-guard-review.ts";
+
+/** 段 A と同じ base。新しい option を足さない。 */
+export const REVIEW_POLICY_BASE_REF = "origin/main";
+
+export interface ReviewPolicyContext {
+  config: PolicyGuardConfig;
+  policyIds: string[];
+  section: string;
+  pr: number;
+  headSha: string;
+}
+
+export type ReviewPolicyPreparation =
+  | { kind: "not_targeted" }
+  | { kind: "section"; context: ReviewPolicyContext }
+  | { kind: "unavailable"; reason: string };
+
+function readBlob(git: GitCommandPort, commit: string, path: string): string | null {
+  const listing = new TextDecoder().decode(
+    git.run(["ls-tree", "-z", "--full-tree", commit, "--", path]),
+  );
+  if (listing === "") return null;
+  return new TextDecoder("utf-8", { fatal: true }).decode(
+    git.run(["cat-file", "blob", `${commit}:${path}`]),
+  );
+}
+
+/** ポリシー文書を変更する PR だけ、段 A が採用する台帳の行を request に足す (L6 §12)。 */
+function ledgerRowSections(input: {
+  git: GitCommandPort;
+  commits: { mergeBase: string; head: string };
+  pr: number;
+  paths: readonly string[];
+  config: PolicyGuardConfig;
+}): string[] {
+  const { git, commits, pr, paths, config } = input;
+  if (!paths.includes(config.policyPath)) return [];
+  const policy = readBlob(git, commits.head, config.policyPath);
+  return [
+    buildLedgerRowSection(
+      {
+        ledgerText: readBlob(git, commits.mergeBase, DECISION_LEDGER_PATH),
+        policyHeadDigest: policy === null ? null : sha256Hex(policy),
+      },
+      {
+        prNumber: pr,
+        policyPath: config.policyPath,
+        paths: [...new Set(paths)].filter((p) => isPolicyTargetPath(p, config)),
+      },
+    ),
+  ];
+}
+
+/** 対象の PR だけ、request に足す節と判定の文脈を作る。対象外は何も足さない。 */
+export function prepareReviewPolicy(input: {
+  git: GitCommandPort;
+  pr: number;
+  head: string;
+  baseRef?: string;
+  config?: PolicyGuardConfig;
+}): ReviewPolicyPreparation {
+  const config = input.config ?? DEFAULT_POLICY_GUARD_CONFIG;
+  try {
+    const baseRef = input.baseRef ?? REVIEW_POLICY_BASE_REF;
+    validateCommitRef(input.head);
+    const changes = readDesignProtectionChanges(input.git, baseRef, input.head);
+    const paths = [...new Set(changes.map((change) => change.path))];
+    const all = changes.flatMap((change) =>
+      change.kind === "renamed" ? [change.from, change.path] : [change.path],
+    );
+    if (!isTargetedChange(all, config)) return { kind: "not_targeted" };
+    const headCommit = resolveCommit(input.git, input.head);
+    const mergeBase = resolveMergeBase(input.git, resolveCommit(input.git, baseRef), headCommit);
+    // PR 自身が変えたポリシー文書で自分を判定させないため、ポリシー文書は merge-base の版を読む。
+    const policyText = readBlob(input.git, mergeBase, config.policyPath);
+    if (policyText === null) return { kind: "unavailable", reason: "policy_document_unreadable" };
+    const changedTexts: ChangedPolicyText[] = [];
+    for (const path of paths.sort()) {
+      if (!isPolicyTargetPath(path, config)) continue;
+      const text = readBlob(input.git, headCommit, path);
+      if (text !== null) changedTexts.push({ path, text });
+    }
+    return {
+      kind: "section",
+      context: {
+        config,
+        policyIds: parsePolicyIds(policyText, config),
+        section: [
+          buildPolicyReviewSection(config, policyText, changedTexts),
+          ...ledgerRowSections({
+            git: input.git,
+            commits: { mergeBase, head: headCommit },
+            pr: input.pr,
+            paths: all,
+            config,
+          }),
+        ].join("\n\n"),
+        pr: input.pr,
+        headSha: input.head,
+      },
+    };
+  } catch (error) {
+    const code = error instanceof GitDiffAdapterError ? error.code : "policy_section_error";
+    return { kind: "unavailable", reason: code };
+  }
+}
+
+export interface ReviewPolicyPorts {
+  postStatus(input: { sha: string; state: string; description: string }): void;
+  closePr(pr: number, comment: string): void;
+}
+
+export function createGhReviewPolicyPorts(): ReviewPolicyPorts {
+  return {
+    postStatus: ({ sha, state, description }) => {
+      execFileSync(
+        "gh",
+        [
+          "api",
+          "--method",
+          "POST",
+          `repos/{owner}/{repo}/statuses/${sha}`,
+          "-f",
+          `state=${state}`,
+          "-f",
+          `context=${POLICY_STATUS_CONTEXT}`,
+          "-f",
+          `description=${description}`,
+        ],
+        {
+          encoding: "utf8",
+          timeout: GH_COMMAND_TIMEOUT_MS,
+          env: ghCommandEnv(process.env),
+        },
+      );
+    },
+    closePr: (pr, comment) => {
+      execFileSync("gh", ["pr", "close", String(pr), "--comment", comment], {
+        encoding: "utf8",
+        timeout: GH_COMMAND_TIMEOUT_MS,
+        env: ghCommandEnv(process.env),
+      });
+    },
+  };
+}
+
+export type ReviewPolicyFinalResult = {
+  state: "success" | "failure" | "error";
+  closed: boolean;
+  posted: boolean;
+};
+
+/** verdict を記録した後に、その exact head へ status を投稿する。違反のときだけ PR を close する。 */
+export function finalizeReviewPolicy(input: {
+  context: ReviewPolicyContext;
+  verdictFile: string;
+  ports: ReviewPolicyPorts;
+}): ReviewPolicyFinalResult {
+  const { context, ports } = input;
+  let text = "";
+  try {
+    text = readFileSync(input.verdictFile, "utf8");
+  } catch {
+    text = "";
+  }
+  const update = policyStatusUpdate(
+    extractPolicyJudgement(text, context.config, context.policyIds),
+  );
+  let posted = false;
+  try {
+    ports.postStatus({
+      sha: context.headSha,
+      state: update.state,
+      description: update.description,
+    });
+    posted = true;
+  } catch {
+    process.stderr.write("harness-policy: status を投稿できない (fail-close)\n");
+  }
+  let closed = false;
+  if (update.closeComment !== undefined) {
+    try {
+      ports.closePr(context.pr, update.closeComment);
+      closed = true;
+    } catch {
+      process.stderr.write("harness-policy: PR を close できない\n");
+    }
+  }
+  return { state: update.state, closed, posted };
+}
+
+/** review request の PR だけ節を用意する。足せないときは stderr に出す (verdict に POLICY 行が無ければ merge gate が拒否する)。 */
+export function reviewPolicyForCli(
+  repoRoot: string,
+  request: { pr: number; exactHead: string } | undefined,
+  reviewLane: unknown,
+): ReviewPolicyContext | undefined {
+  if (!request || !reviewLane) return undefined;
+  const prepared = prepareReviewPolicy({
+    git: new SystemGitCommandPort(repoRoot),
+    pr: request.pr,
+    head: request.exactHead,
+  });
+  if (prepared.kind === "section") return prepared.context;
+  if (prepared.kind === "unavailable")
+    process.stderr.write(`harness-policy: review request に節を足せない (${prepared.reason})\n`);
+  return undefined;
+}

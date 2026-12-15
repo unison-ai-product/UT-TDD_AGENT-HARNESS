@@ -1,10 +1,38 @@
 import type { ExecutionMode } from "../runtime/detect.ts";
-import type { TeamDefinition, TeamMember } from "../schema/team.ts";
+import type { Role } from "../schema/index.ts";
+import type { ReasoningEffort, TaskIntent } from "../schema/team.ts";
 import {
   inferTaskDifficulty,
   type ProposalSubagentLaneName,
   type TaskDifficulty,
 } from "./model-policy.ts";
+
+/** `team suggest` が返す member。YAML 入力の parser は持たない (#1119 群4)。 */
+export interface TeamMember {
+  role: Role;
+  /** 委譲先エンジン (codex-se / pmo-sonnet 等)。 */
+  engine: string;
+  task: string;
+  intent?: TaskIntent;
+  difficulty?: TaskDifficulty;
+  model?: string;
+  effort?: ReasoningEffort;
+  ownership?: string;
+  serialize_after?: string;
+}
+
+/** `team suggest` が返す team 定義 (出力専用)。 */
+export interface TeamDefinition {
+  name: string;
+  strategy: "sequential" | "parallel";
+  max_parallel: number;
+  serialization?: {
+    file_conflict: boolean;
+    downstream_dependency: boolean;
+    shared_state: boolean;
+  };
+  members: TeamMember[];
+}
 
 export type TeamLaunchTrigger = "difficulty" | "risk" | "simple" | "unavailable";
 

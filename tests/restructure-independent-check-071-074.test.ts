@@ -12,7 +12,9 @@ import {
   addSidecar,
   assertAdmitted,
   assertRejected,
+  type CheckResult,
   check6,
+  check6Batch,
   checkReason,
   cloneReport,
   contractRows,
@@ -149,18 +151,7 @@ describe("Issue #2238 independent Check 6 public contract", () => {
           },
         ];
         const report = makeReport(fixture, head, sources);
-        const result = check6(t, fixture, head, report, { trustedRepoRoot: { path: repo.dir } });
-        assertAdmitted(t, result);
-        const evidence = result.checks?.["6"]?.evidence;
-        const rootDigest = sha256(canonicalRoot);
-        t.expect(evidence).toMatchObject({
-          head_commit: head,
-          head_tree: repo.git(["rev-parse", `${head}^{tree}`]),
-          trusted_root_sha256: rootDigest,
-        });
-        t.expect(JSON.stringify(evidence)).not.toContain(canonicalRoot);
-        t.expect(isAbsolute(repo.dir)).toBe(true);
-
+        // HEAD を動かす前の 3 件 (正しい root / clone root / root 無し) は 1 回の子 process。
         const cloneRepo = GitRepo.init();
         try {
           const cloneFixture = scenario({
@@ -186,23 +177,33 @@ describe("Issue #2238 independent Check 6 public contract", () => {
               false,
             );
           }
-          const cloneResult = check6(t, fixture, head, report, {
-            trustedRepoRoot: { path: cloneRepo.dir },
+          const [result, cloneResult, noRoot] = check6Batch(t, fixture, [
+            { head, reportData: report, options: { trustedRepoRoot: { path: repo.dir } } },
+            { head, reportData: report, options: { trustedRepoRoot: { path: cloneRepo.dir } } },
+            { head, reportData: report },
+          ]) as [CheckResult, CheckResult, CheckResult];
+          assertAdmitted(t, result);
+          const evidence = result.checks?.["6"]?.evidence;
+          const rootDigest = sha256(canonicalRoot);
+          t.expect(evidence).toMatchObject({
+            head_commit: head,
+            head_tree: repo.git(["rev-parse", `${head}^{tree}`]),
+            trusted_root_sha256: rootDigest,
           });
+          t.expect(JSON.stringify(evidence)).not.toContain(canonicalRoot);
+          t.expect(isAbsolute(repo.dir)).toBe(true);
           t.expect(cloneResult.checks?.["8"]?.status).toBe("pass");
           t.expect(cloneResult.checks?.["6"]?.status).toBe("fail");
           checkReason(t, cloneResult, "6", "absolute_path_unresolved");
           t.expect(
             (cloneResult.checks?.["6"]?.evidence as Record<string, unknown>)?.trusted_root_sha256,
           ).not.toBe(rootDigest);
+          t.expect(noRoot.checks?.["8"]?.status).toBe("pass");
+          t.expect(noRoot.checks?.["6"]?.status).toBe("fail");
+          checkReason(t, noRoot, "6", "absolute_path_unresolved");
         } finally {
           cloneRepo.cleanup();
         }
-
-        const noRoot = check6(t, fixture, head, report);
-        t.expect(noRoot.checks?.["8"]?.status).toBe("pass");
-        t.expect(noRoot.checks?.["6"]?.status).toBe("fail");
-        checkReason(t, noRoot, "6", "absolute_path_unresolved");
 
         const alternateHead = repo.commit(
           repo.git(["rev-parse", `${head}^{tree}`]),
@@ -367,6 +368,7 @@ describe("Issue #2238 independent Check 6 public contract", () => {
   greenOracle(
     "CANDIDATE-U-RCODEMOD-073: isolate no-op span, mapping, class, and schema failures",
     (t) => {
+      // 全 case は 1 つの fixture repo を共有し、検査 6 を 1 回の子 process で実行する。
       const singleFiles = { "docs/paths.md": { content: "tests/a.test.ts\n" } };
       withScenario((fixture) => {
         addSidecar(fixture);
@@ -379,8 +381,6 @@ describe("Issue #2238 independent Check 6 public contract", () => {
         shiftedEntry.head_offset = Number(shiftedEntry.head_offset) + 1;
         shiftedEntry.head_end = Number(shiftedEntry.head_end) + 1;
         rehashContractClass(shifted, "prose_bare");
-        const shiftedResult = check6(t, fixture, head, shifted);
-        assertRejected(t, shiftedResult, "no_op_head_span_bytes_mismatch");
 
         const alternateFiles = {
           ...fixture.expectedFiles,
@@ -396,69 +396,90 @@ describe("Issue #2238 independent Check 6 public contract", () => {
           [{ ...firstSource, headFile: "docs/other.md", headOffset: 0 }],
           { rewrittenFileCount: 1 },
         );
-        const reassignedResult = check6(t, fixture, alternateHead, reassigned);
-        assertRejected(t, reassignedResult, "no_op_head_file_mismatch");
 
-        const widenedFiles = { "docs/paths.md": { content: "tests/a.test.ts \n" } };
-        const widenedFixture = makeScenario(widenedFiles);
-        try {
-          addSidecar(widenedFixture);
-          const widenedHead = makeHead(widenedFixture);
-          const widenedSource = noOpSources(widenedFixture, "docs/paths.md", "tests/a.test.ts ");
-          const widenedReport = makeReport(widenedFixture, widenedHead, widenedSource);
-          const widenedResult = check6(t, widenedFixture, widenedHead, widenedReport);
-          t.expect(widenedResult.checks?.["8"]?.status).toBe("pass");
-          t.expect(widenedResult.checks?.["6"]?.status).toBe("fail");
-          checkReason(t, widenedResult, "6", "no_op_span_not_raw_path_occurrence");
-        } finally {
-          widenedFixture.repo.cleanup();
-        }
+        const widenedFixture = makeScenario(
+          { "docs/paths.md": { content: "tests/a.test.ts \n" } },
+          {},
+          fixture.repo,
+        );
+        addSidecar(widenedFixture);
+        const widenedHead = makeHead(widenedFixture);
+        const widenedSource = noOpSources(widenedFixture, "docs/paths.md", "tests/a.test.ts ");
+        const widenedReport = makeReport(widenedFixture, widenedHead, widenedSource);
 
-        const duplicateFixture = makeScenario({
-          "docs/paths.md": { content: "tests/a.test.ts; tests/a.test.ts\n" },
-        });
-        try {
-          addSidecar(duplicateFixture);
-          const duplicateHead = makeHead(duplicateFixture);
-          const duplicateSources = noOpSources(
-            duplicateFixture,
-            "docs/paths.md",
-            "tests/a.test.ts",
-          );
-          const duplicate = makeReport(duplicateFixture, duplicateHead, duplicateSources);
-          const duplicateEntry = contractRows(duplicate)[1] as Record<string, unknown>;
-          duplicateEntry.head_offset = contractRows(duplicate)[0]?.head_offset;
-          duplicateEntry.head_end =
-            Number(duplicateEntry.head_offset) + Buffer.byteLength("tests/a.test.ts");
-          rehashContractClass(duplicate, "prose_bare");
-          const duplicateResult = check6(t, duplicateFixture, duplicateHead, duplicate);
-          assertRejected(t, duplicateResult, "no_op_head_mapping_not_one_to_one");
-
-          const omitted = makeReport(duplicateFixture, duplicateHead, duplicateSources.slice(0, 1));
-          const omittedResult = check6(t, duplicateFixture, duplicateHead, omitted);
-          t.expect(omittedResult.checks?.["8"]?.status).toBe("pass");
-          t.expect(omittedResult.checks?.["6"]?.status).toBe("fail");
-          checkReason(t, omittedResult, "6", "unpermitted_old_path_occurrence");
-        } finally {
-          duplicateFixture.repo.cleanup();
-        }
+        const duplicateFixture = makeScenario(
+          { "docs/paths.md": { content: "tests/a.test.ts; tests/a.test.ts\n" } },
+          {},
+          fixture.repo,
+        );
+        addSidecar(duplicateFixture);
+        const duplicateHead = makeHead(duplicateFixture);
+        const duplicateSources = noOpSources(duplicateFixture, "docs/paths.md", "tests/a.test.ts");
+        const duplicate = makeReport(duplicateFixture, duplicateHead, duplicateSources);
+        const duplicateEntry = contractRows(duplicate)[1] as Record<string, unknown>;
+        duplicateEntry.head_offset = contractRows(duplicate)[0]?.head_offset;
+        duplicateEntry.head_end =
+          Number(duplicateEntry.head_offset) + Buffer.byteLength("tests/a.test.ts");
+        rehashContractClass(duplicate, "prose_bare");
+        const omitted = makeReport(duplicateFixture, duplicateHead, duplicateSources.slice(0, 1));
 
         const wrongClass = cloneReport(good);
         (contractRows(wrongClass)[0] as Record<string, unknown>).class = "join_anchored";
         rehashContractClass(wrongClass, "prose_bare");
-        assertRejected(t, check6(t, fixture, head, wrongClass), "no_op_class_invalid");
 
         const missingKey = cloneReport(good);
         delete missingKey.counts;
-        const missingResult = check6(t, fixture, head, missingKey);
+
+        const unknownKey = cloneReport(good);
+        unknownKey.unrecognized = true;
+
+        const [
+          shiftedResult,
+          reassignedResult,
+          widenedResult,
+          duplicateResult,
+          omittedResult,
+          wrongClassResult,
+          missingResult,
+          unknownResult,
+        ] = check6Batch(t, fixture, [
+          { head, reportData: shifted },
+          { head: alternateHead, reportData: reassigned },
+          { fixture: widenedFixture, head: widenedHead, reportData: widenedReport },
+          { fixture: duplicateFixture, head: duplicateHead, reportData: duplicate },
+          { fixture: duplicateFixture, head: duplicateHead, reportData: omitted },
+          { head, reportData: wrongClass },
+          { head, reportData: missingKey },
+          { head, reportData: unknownKey },
+        ]) as [
+          CheckResult,
+          CheckResult,
+          CheckResult,
+          CheckResult,
+          CheckResult,
+          CheckResult,
+          CheckResult,
+          CheckResult,
+        ];
+
+        assertRejected(t, shiftedResult, "no_op_head_span_bytes_mismatch");
+        assertRejected(t, reassignedResult, "no_op_head_file_mismatch");
+
+        t.expect(widenedResult.checks?.["8"]?.status).toBe("pass");
+        t.expect(widenedResult.checks?.["6"]?.status).toBe("fail");
+        checkReason(t, widenedResult, "6", "no_op_span_not_raw_path_occurrence");
+
+        assertRejected(t, duplicateResult, "no_op_head_mapping_not_one_to_one");
+        t.expect(omittedResult.checks?.["8"]?.status).toBe("pass");
+        t.expect(omittedResult.checks?.["6"]?.status).toBe("fail");
+        checkReason(t, omittedResult, "6", "unpermitted_old_path_occurrence");
+
+        assertRejected(t, wrongClassResult, "no_op_class_invalid");
+
         assertRejected(t, missingResult, "report_unreadable");
         t.expect(missingResult.checks?.["8"]?.reasons).not.toContain(
           "report_input_identity_mismatch",
         );
-
-        const unknownKey = cloneReport(good);
-        unknownKey.unrecognized = true;
-        const unknownResult = check6(t, fixture, head, unknownKey);
         assertRejected(t, unknownResult, "report_unreadable");
         t.expect(unknownResult.checks?.["8"]?.reasons).not.toContain(
           "report_input_identity_mismatch",

@@ -32,21 +32,21 @@
 | UTV4-AC-020 | UTV4-FR-011 (先送り) | R09 | no | 対象外 | 未実行 |
 | UTV4-AC-021 | UTV4-FR-012 (先送り) | R05 | no | 対象外 | 未実行 |
 | UTV4-AC-022 | UTV4-FR-013, UTV4-FR-023 | R08 | yes | 0.4.0 | 未実行 |
-| UTV4-AC-023 | UTV4-FR-014 | R00 | yes | 0.3.0 | 未実行 |
+| UTV4-AC-023 | UTV4-FR-014 | R00 | yes | 0.3.0 | 証跡あり (main の CI run 49232154754、#2472。canary release note の合格記録は未確認で、受入済みではない。非著者判定待ち) |
 | UTV4-AC-024 | UTV4-FR-015 | R07 | no | 0.5.0 | 未実行 |
 | UTV4-AC-025 | UTV4-FR-016 (撤回) | R07 | no | 対象外 | 未実行 |
 | UTV4-AC-026 | UTV4-FR-017 | R07 | no | 0.5.0 | 未実行 |
 | UTV4-AC-027 | UTV4-FR-018 | R07 | yes | 0.5.0 | 未実行 |
-| UTV4-AC-028 | UTV4-FR-019 | R09 | yes | 0.4.0 | 未実行 |
+| UTV4-AC-028 | UTV4-FR-019 | R09 | yes | 0.4.0 | 証跡あり ((b) のみ。tests/memory.test.ts:63-77 (secret)、:83-120 (raw log 8 形)、tests/memory-progress-statement.test.ts:67-90 (progress 語)。test は読んだだけで未実行。受入済みではない。非著者判定待ち) |
 | UTV4-AC-029 | UTV4-FR-020 (撤回) | R09 | no | 対象外 | 未実行 |
 | UTV4-AC-030 | UTV4-FR-021 (撤回) | R09 | no | 対象外 | 未実行 |
 | UTV4-AC-031 | UTV4-FR-022 (撤回) | R09 | no | 対象外 | 未実行 |
-| UTV4-AC-032 | UTV4-FR-023 | R08 | yes | 0.4.0 | 未実行 |
-| UTV4-AC-033 | UTV4-FR-023 | R08 | yes | 0.4.0 | 未実行 |
-| UTV4-AC-034 | UTV4-FR-023, UTV4-FR-024 (先送り) | R08 | yes | 0.4.0 | 未実行 |
+| UTV4-AC-032 | UTV4-FR-023 | R08 | yes | 0.4.0 | 証跡あり ((b)(c)。tests/gate-review-tier.test.ts:125-136 (hybrid の intra_runtime_subagent を deny)、:138-151 (単一 runtime の cross 系僭称を deny)。受入文 (c) の `cross_family` と test の `cross_agent` を同一視してよいかは非著者が判定する。test は読んだだけで未実行。受入済みではない。非著者判定待ち) |
+| UTV4-AC-033 | UTV4-FR-023 | R08 | yes | 0.4.0 | 証跡あり ((a)(b)。tests/review-dispatch.test.ts:254 (U-RVDISP-007)、tests/review-attestation.test.ts:496 (U-RVATT-014)、tests/review-merge-gate.test.ts:335-461 (U-RVMG-014、orphan_receipt)、tests/ac-pr-merge-entry-evidence.test.ts:130,150,165-174。test は読んだだけで未実行。受入済みではない。非著者判定待ち) |
+| UTV4-AC-034 | UTV4-FR-023, UTV4-FR-024 (先送り) | R08 | yes | 0.4.0 | 証跡あり ((b) のみ。tests/gate-review-tier.test.ts:123-136。hybrid の intra_runtime_subagent を record の有無を見ずに無条件で deny する。record がある場合の admission は未実装で、(a)(c) は 1.0.0 の適用外。無条件 deny で (b) を満たすとみなすかは判断が要る。test は読んだだけで未実行。受入済みではない。非著者判定待ち) |
 | UTV4-AC-035 | UTV4-FR-025 | R09 | no | 0.5.0 | 未実行 |
 | UTV4-AC-036 | UTV4-FR-026 | R09 | yes | 0.5.0 | 未実行 |
-| UTV4-AC-037 | UTV4-FR-027 | R05 | yes | 0.3.0 | 未実行 |
+| UTV4-AC-037 | UTV4-FR-027 | R05 | yes | 0.3.0 | 証跡あり (main の CI run 49232154754、#2476。canary release note の合格記録は未確認で、受入済みではない。非著者判定待ち) |
 | UTV4-AC-038 | UTV4-FR-004 | R05 | yes | 0.3.0 | 契約のみ (L4 の記述だけ) |
 | UTV4-AC-039 | UTV4-FR-028 (先送り) | R07 | no | 対象外 | 未実行 |
 | UTV4-AC-040 | UTV4-FR-029 | R07 | yes | 0.3.0 | 未実行 |
@@ -58,7 +58,7 @@
 | UTV4-AC-046 | UTV4-FR-035 | R07 | yes | 0.3.0 | 未実行 |
 | UTV4-AC-047 | UTV4-FR-036 (撤回) | R05 | no | 対象外 | 未実行 |
 | UTV4-AC-048 | UTV4-FR-008 | R04 | no | 1.0.0 | 未実行 |
-| UTV4-AC-049 | UTV4-FR-037 | R05 | yes | 0.4.0 | 未実行 |
+| UTV4-AC-049 | UTV4-FR-037 | R05 | yes | 0.4.0 | 証跡あり ((b) のみ。tests/merge-hold.test.ts:95-105 (U-LBLCTL-001)、:119、:137、:141。(d) は repo 内に検査が無く対象外。test は読んだだけで未実行。受入済みではない。非著者判定待ち) |
 | UTV4-AC-050 | UTV4-FR-038 (先送り) | R09 | no | 対象外 | 未実行 |
 | UTV4-AC-051 | UTV4-FR-039 (先送り) | R07 | no | 対象外 | 未実行 |
 | UTV4-AC-052 | UTV4-FR-040 (先送り) | R09 | no | 対象外 | 未実行 |
@@ -71,7 +71,7 @@
 | UTV4-AC-059 | UTV4-FR-047 (撤回) | R04 | no | 対象外 | 未実行 |
 | UTV4-AC-060 | UTV4-FR-048 | R07 | yes | 0.4.0 | 未実行 |
 | UTV4-AC-061 | UTV4-FR-049 | R08 | no | 0.4.0 | 未実行 |
-| UTV4-AC-062 | UTV4-FR-050 | R08 | yes | 0.4.0 | 未実行 |
+| UTV4-AC-062 | UTV4-FR-050 | R08 | yes | 0.4.0 | 証跡あり ((a) のみ。tests/review-merge-gate.test.ts:465 (U-RVMG-003)、tests/ac-pr-merge-entry-evidence.test.ts:176。verdict の無い merge の拒否まで。呼び出し元の識別は検証しない。test は読んだだけで未実行。受入済みではない。非著者判定待ち) |
 | UTV4-AC-063 | UTV4-FR-051 | R08 | yes | 0.4.0 | 未実行 |
 | UTV4-AC-064 | UTV4-FR-052 | R05 | no | 0.5.0 | 未実行 |
 | UTV4-AC-065 | UTV4-FR-053 (先送り) | R09 | no | 対象外 | 未実行 |
@@ -89,7 +89,7 @@
 | UTV4-AC-077 | UTV4-FR-064 | ― | yes | 0.3.0 | 一部受入済み (G1 のみ: canary.14、#2183。G2 は未受入) |
 | UTV4-AC-078 | UTV4-FR-065 | ― | yes | 0.5.0 | 未実行 |
 | UTV4-AC-079 | UTV4-FR-066 | ― | no | 0.3.0 | 未実行 |
-| UTV4-AC-080 | UTV4-FR-067 | ― | yes | 0.5.0 | 未実行 |
+| UTV4-AC-080 | UTV4-FR-067 | ― | yes | 0.5.0 | 証跡あり ((a)(b)(c)。tests/l8-discrepancy-register.test.ts:42,151,183 (a)、:62,69 (b)、:76,84 (c)。doctor `l8-discrepancy-gate` は src/doctor/check-definition-groups.ts:192 で配線済み。family は自己申告の値で強証明ではない。register は空。test は読んだだけで未実行。受入済みではない。非著者判定待ち) |
 | UTV4-AC-081 | UTV4-FR-068 (撤回) | ― | no | 対象外 | 未実行 |
 | UTV4-AC-082 | UTV4-FR-069 | ― | no | 0.3.0 | 未実行 |
 | UTV4-AC-083 | UTV4-FR-070 | ― | yes | 0.3.0 | 実装済み・受入未実行 (placement guard、受入 script と判定関数は main。実機の記録なし) |
@@ -100,7 +100,7 @@
 | UTV4-AC-088 | UTV4-FR-075 | ― | no | 2.0.0 | 未実行 |
 | UTV4-AC-089 | UTV4-FR-076 (撤回) | ― | no | 対象外 | 未実行 |
 | UTV4-AC-090 | UTV4-FR-006, UTV4-FR-007 (撤回), UTV4-FR-013 | ― | no | 0.4.0 | 未実行 |
-| UTV4-AC-091 | UTV4-FR-019 | ― | yes | 0.4.0 | 未実行 |
+| UTV4-AC-091 | UTV4-FR-019 | ― | yes | 0.4.0 | 証跡あり ((a) のみ。tests/work-guard.test.ts:260-333 (evaluateProviderMemoryWrite、hook spawn)、:337-404 (r1、CLI 経路)。test は読んだだけで未実行。受入済みではない。非著者判定待ち) |
 | UTV4-AC-092 | UTV4-FR-077 | ― | yes | 0.4.0 | 未実行 |
 | UTV4-AC-093 | UTV4-FR-077, UTV4-FR-078 | ― | yes | 0.4.0 | 未実行 |
 | UTV4-AC-094 | UTV4-FR-078 | ― | yes | 0.4.0 | 未実行 |
@@ -108,7 +108,7 @@
 | UTV4-AC-096 | UTV4-FR-080 | ― | no | 0.3.0 | 未実行 |
 | UTV4-AC-097 | UTV4-FR-081 | ― | yes | 0.3.0 | 受入済み (canary.14、#2153) |
 | UTV4-AC-098 | UTV4-FR-082 | ― | yes | 0.3.0 | 実装済み・受入未実行 (`it.fails` が 2 件残る。canary.15 は部分合格) |
-| UTV4-AC-099 | UTV4-FR-083 | ― | yes | 0.3.0 | 未実行 |
+| UTV4-AC-099 | UTV4-FR-083 | ― | yes | 0.3.0 | 証跡あり ((a)〜(g) と解消。tests/stall-detection-red.test.ts:44-57,99-119,144-163,211-236、tests/stall-detection-lane-red.test.ts:37-125。session 開始 digest と `roadmap next` に配線済み。main の CI run 49232154754、#2073。lane の既定しきい値 30 分は #1465 の確定待ち。受入済みではない。非著者判定待ち) |
 | UTV4-AC-100 | UTV4-FR-084 | ― | yes | 0.3.0 | 受入済み (canary.14 の純関数・CLI・pre-push、canary.15 の CI step #2224) |
 | UTV4-AC-101 | UTV4-FR-085 | ― | yes | 0.3.0 | 一部受入済み ((b)(c): canary.14。(a) 物理 E4 は未検証) |
 | UTV4-AC-102 | UTV4-FR-086 | ― | yes | 0.5.0 | 未実行 |
