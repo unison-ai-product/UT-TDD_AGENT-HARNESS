@@ -77,7 +77,7 @@ describe("台帳の行による出どころの検査 (L6 §12)", () => {
     );
   });
 
-  it("CANDIDATE-U-HPG-031: 指示の後に head の policyPath の本文が変わった (digest 不一致) 行は拒否、一致するときだけ通る", () => {
+  it("CANDIDATE-U-HPG-038: 指示の後に head の policyPath の本文が変わった (digest 不一致) 行は拒否、一致するときだけ通る", () => {
     const edited = sha256Hex("# policy v3 (edited after instruction)\n");
     expect(run([row()], { digest: edited }).state).toBe("failure");
     expect(
