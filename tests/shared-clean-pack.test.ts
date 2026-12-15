@@ -20,37 +20,26 @@ import {
 } from "./support/pack-consumer-runtime.ts";
 import { needsSharedFixturePrebuild } from "./support/shared-fixture-selection.ts";
 
-function removePrivatePackFixtures(
-  roots: readonly string[],
-  expectedRoots: readonly string[],
-  sharedRoot: string | undefined,
-): void {
+function removePrivatePackFixtures(roots: readonly string[], sharedRoot: string | undefined): void {
   const tempRoot = realpathSync.native(tmpdir());
   const samePath = (left: string, right: string) =>
     process.platform === "win32"
       ? left.toLocaleLowerCase("en-US") === right.toLocaleLowerCase("en-US")
       : left === right;
   const failures: unknown[] = [];
-  if (
-    roots.length !== expectedRoots.length ||
-    expectedRoots.some((root) => !roots.includes(root))
-  ) {
-    failures.push(new Error("fixture registry differs from the three owned private roots"));
-  }
-
   for (const root of roots) {
-    if (!expectedRoots.some((expected) => samePath(root, expected))) {
-      failures.push(new Error(`fixture root is not one of the owned private roots: ${root}`));
-    }
-    if (sharedRoot && samePath(root, sharedRoot))
-      failures.push(new Error("shared Pack template is not disposable"));
-  }
-
-  for (const root of expectedRoots) {
     try {
-      if (!roots.some((registered) => samePath(root, registered)))
-        failures.push(new Error(`private Pack fixture was not registered for cleanup: ${root}`));
-      if (!existsSync(root)) continue;
+      if (sharedRoot && samePath(resolve(root), resolve(sharedRoot)))
+        throw new Error("shared Pack template is not disposable");
+      let rootStat: ReturnType<typeof lstatSync>;
+      try {
+        rootStat = lstatSync(root);
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === "ENOENT") continue;
+        throw error;
+      }
+      if (rootStat.isSymbolicLink() || !rootStat.isDirectory())
+        throw new Error(`refusing to remove non-directory or linked Pack fixture root: ${root}`);
 
       const absolute = resolve(root);
       const canonical = realpathSync.native(root);
@@ -60,8 +49,7 @@ function removePrivatePackFixtures(
       if (
         !allowedName ||
         !samePath(absolute, canonical) ||
-        !samePath(dirname(canonical), tempRoot) ||
-        lstatSync(root).isSymbolicLink()
+        !samePath(dirname(canonical), tempRoot)
       ) {
         throw new Error(`refusing to remove non-private Pack fixture root: ${root}`);
       }
@@ -84,19 +72,21 @@ describe("shared clean Pack fixture (#2583 A)", () => {
   let cloneA: string;
   let cloneB: string;
   let shared: string;
+  let fixtureRootStart: number | undefined;
 
   heavyBeforeAll(["pack", 420_000], () => {
-    fresh = materializeCleanPack(mkdtempSync(join(tmpdir(), "ut-tdd-fresh-pack-")));
+    fixtureRootStart = fixtureRoots.length;
+    fresh = mkdtempSync(join(tmpdir(), "ut-tdd-fresh-pack-"));
     fixtureRoots.push(fresh);
+    materializeCleanPack(fresh);
     shared = createReadOnlyCleanPack();
     cloneA = createCleanPack();
     cloneB = createCleanPack();
   });
 
   heavyAfterAll(["teardown", 180_000], () => {
-    const roots = fixtureRoots.splice(0);
-    const expectedRoots = [fresh, cloneA, cloneB].filter((root) => typeof root === "string");
-    removePrivatePackFixtures(roots, expectedRoots, shared);
+    if (fixtureRootStart === undefined) return;
+    removePrivatePackFixtures(fixtureRoots.splice(fixtureRootStart), shared);
   });
 
   it("CANDIDATE-SHARED-CLEAN-PACK-001: shared and private packs have the same file set and HEAD tree as a freshly materialized pack", () => {
