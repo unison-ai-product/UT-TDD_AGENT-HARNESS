@@ -11,88 +11,73 @@ next_pair_freeze: L7
 issue: 2477
 ---
 
-# AC-046 下書き Issue の開始可否 — 関数設計草案
+# AC-046 下書き Issue の開始可否 — 関数設計
 
 ## 1. 目的と範囲
 
-UTV4-AC-046 / UTV4-FR-035 の現行文は、`draft` ラベルが付いた Issue を着手させないことに加え、上流設計の path と revision が確定文書へ追跡でき、非著者 family の review が PASS してから着手可能にすることを求める。本書は、既存の `ut-tdd roadmap next` の選定を開始可否の境界として、根拠が欠ける Issue を候補から除外する契約の草案を定める。
+UTV4-AC-046 / UTV4-FR-035 の (a)〜(c)、(e) を、`ut-tdd roadmap next` の開始選定契約にする。対象は `forward` ラベルを完全一致で持つ Issue とする。Issue Form の `forward.yml` は `upstream_design` を必須入力としており、この欄はラベルが後から外れても Issue 本文に残る。`draft` ラベルを書き換える操作、GitHub write permission、認可主体の追加は行わない。
 
-既存の `src/roadmap/next.ts` は `draft` ラベルがある Issue を除外する。`src/github/issue-form-lint.ts` は `forward.yml` に `upstream_design` 欄が存在し必須であることを検査するが、Issue の記入値や、その revision が確定設計・非著者 review に結び付くことは検査しない。本書は既存の開始選定を拡張する案であり、GitHub の label を追加・削除する操作、Issue 作成 workflow、token permission の追加は含めない。
+現状、`src/roadmap/next.ts` は `draft` ラベルを除外する一方、Issue 本文の `upstream_design` と review evidence は選定に使わない。`src/github/issue-form-lint.ts` が検査するのはフォーム欄の存在と必須性であり、提出値の妥当性ではない。本契約は既存の `roadmap next` 入口で、根拠の無い `forward` Issue が開始候補へ入るのを防ぐ。
 
-> **L6 contract marker (draft)**: `evaluateDraftReadiness(input: DraftEvidenceInput) => DraftReadiness` と `selectNext(input: RoadmapNextInput) => Selection` は unit-test 粒度の契約候補である。候補 oracle は対になる L7 の `CANDIDATE-U-DRAFTREADY-001`〜`008` が固定する。review receipt の正本と境界に関する control 判断が済むまでは draft のままとする。
+> **L6 contract marker (draft)**: `evaluateDraftReadiness(input: DraftEvidenceInput) => DraftReadiness` と、既存の `selectNext(input: RoadmapNextInput) => Selection` による除外判定を固定する。L7 の候補 oracle `CANDIDATE-U-DRAFTREADY-001`〜`012` が本契約を照合する。文書の `status: confirmed` は非著者 family の closing review と status-only freeze 後にだけ設定する。
 
-## 2. 提案する開始条件
+## 2. 開始条件
 
-開始可否は次の両条件を満たすときだけ `ready` とする。
+選定の除外順で既存の `draft` 判定を維持する。その後、`forward` Issue は起草元 evidence が `ready` の場合だけ既存の候補判定へ進む。
 
-1. Issue に完全一致の `draft` ラベルが無い。ラベルが残っている間は既存規則どおり、他の根拠が揃っていても `draft` 理由で除外する。
-2. Issue の `upstream_design` にある全参照が、path と full commit SHA に分解でき、その revision の文書が `status: confirmed` であり、現行 `main` に含まれる。さらに、その exact revision に対する非著者 family の PASS 証拠が検証済みである。
+起草元 evidence が `ready` となるのは、以下のすべてが満たされる場合に限る。
 
-`draft` ラベルが人手で先に外されていても、2 の検証結果が `ready` でなければ `roadmap next` は Issue を候補に含めない。根拠を読み取れない場合は `unknown` とし、開始不可に倒す。単にフォーム欄が存在すること、本文に自己申告の verdict / reviewer family を書くこと、または Issue label の変化だけを PASS 根拠にしない。
+1. 本文に `forward.yml` が生成する `### 上流の設計 revision` 節がちょうど 1 つあり、1 行以上の参照を持つ。各行は repo 相対の設計文書 path と小文字 40 桁の commit SHA を結ぶ `<path>@<revision>` として完全一致で parse できる。path は `docs/design/` または `docs/test-design/` 配下で、空・重複・絶対 path・`.` / `..` の segment・余分な文字を拒否する。
+2. 各 revision が現在の `main` に含まれ、参照 path がその revision に存在し、文書がその revision で `status: confirmed` である。さらに、同じ path の `main` 上の現在の内容が参照 revision の blob と一致する。main 外の revision、文書欠落・未確定、または後続改訂で古くなった参照は不一致として拒否する。履歴上の古い文書内容を現行文書の代用にしない。
+3. 各参照 revision に対し、既存の canonical review receipt resolver が検証した terminal receipt がある。receipt は既存の request / receipt / verdict / `attempt_completed` custody 間の digest と identity を検証済みで、request と receipt の PR・exact head・review revision が一致し、その exact head が当該 `<revision>` と一致する。request の author family と receipt の reviewer family が異なり、verdict が `PASS` である。Issue 本文の自己申告、レビュー担当者名、Issue の author、GitHub login、ラベルは receipt の代わりにならない。
 
-上記は選定時の deny 契約である。GitHub 上のラベル変更そのものを防止する契約ではない。ラベル変更自体の機械的な強制が AC の必須条件なら、write permission を追加せずに満たせるかを別途 control が判断する。
+複数参照は全件必須である。1 件でも不正・古い・不確実なら Issue 全体を候補から除外する。`PASS-WEAK` は AC-046 の明記する `PASS` ではないため、この開始 gate では通さない。既存 receipt を読み取れない、request と receipt が一意に結合できない、または canonical resolver が不確実を返す場合も許可しない。
 
-## 3. 関数境界の草案
+この境界は #2477 の control 決定 (2026-12-15、comment 7719737878) に従う。draft label の remove 自体は制御しない。label が外れていても、起草元・confirmed source trace・異 family PASS receipt のいずれかが欠ける、unknown、または不一致なら `roadmap next` が fail-closed で除外する。将来 label write を機械拒否する必要が出た場合は別設計・別承認とする。
 
-`selectNext` は GitHub、filesystem、時計を直接読まない純粋関数のまま保つ。取得層は Issue ごとに検証済みの draft readiness を `RoadmapNextInput` へ渡す。
+## 3. 関数と取得境界
+
+`selectNext` は引き続き純粋関数であり、GitHub、filesystem、Git、時計、review custody を直接読まない。`next-inputs` の取得層が Issue 本文と `forward` label を読み、source / receipt の検査を既存 reader に委ねたうえで、次の判定値を `IssueSnapshot` に渡す。
 
 ```ts
+type DraftReadiness =
+  | { state: "ready" }
+  | { state: "blocked"; reason: string }
+  | { state: "unknown"; reason: string };
+
 interface DraftEvidenceInput {
   sourceChecks: DraftReadiness[];
   reviewChecks: DraftReadiness[];
 }
 
-type DraftReadiness =
-  | { state: "ready" }
-  | { state: "blocked"; reason: string }
-  | { state: "unknown"; reason: string };
-```
-
-`evaluateDraftReadiness` は各 source reference と review receipt の検査結果を集約する純粋関数である。`sourceChecks` が空なら `source-reference-missing`、`reviewChecks` が空なら `review-receipt-missing` で `blocked` を返す。どちらかに `blocked` があれば最初に固定順 (source, review) で見つかった理由を返し、blocked が無く `unknown` があれば `unknown` を返す。全件 `ready` の場合だけ `ready` を返す。例外や外部 I/O はこの関数の外で `unknown` に正規化する。
-
-```ts
 interface IssueSnapshot {
-  // 既存項目に加え、開始根拠の取得結果を持つ案
-  draftReadiness: DraftReadiness;
+  // 既存項目に加える。非 forward Issue は readiness を評価しない。
+  isForward: boolean;
+  draftReadiness?: DraftReadiness;
 }
 ```
 
-選定順では、完全一致 `draft` label の既存除外を維持し、その後、開始根拠が `blocked` または `unknown` の Issue を固定理由 `draft-evidence` で除外する。理由の詳細は標準出力へ露出せず、検査結果または診断にだけ残す。`ready` でも `draft` label が残っていれば開始させない。
+`evaluateDraftReadiness` は I/O を行わず、source check とそれぞれに対応する review check を決定的に集約する。参照が無い場合は `blocked/source-reference-missing`、source と review の件数が対応しない場合は `blocked/evidence-cardinality-mismatch` とする。source、review の順に検査し、最初の `blocked` を返す。`blocked` が無く `unknown` があれば最初の `unknown` を返し、全件 `ready` の場合だけ `ready` を返す。入力順は本文の行順で固定する。
 
-`selectNext` は既存の state / parent / dependency / lane / priority 条件を先に緩めず適用し、開始根拠の判定を既存 `draft` exclusion の直後に行う。選定結果に追加する除外理由は `draft-evidence` 一つとし、既存の候補順・通常 selection の tie-break は変えない。`selectNext` と `evaluateDraftReadiness` は入力値のみを読み、GitHub / filesystem / clock を参照しない。
+取得層は既存の canonical review receipt resolver を使い、receipt の意味・digest・attempt を再実装しない。受入対象は exact revision に結合された有効な terminal `PASS` receipt だけである。source path の Git / `main` 照合または receipt resolver の読み取りが失敗した場合は `unknown` とする。新しい review ledger、GitHub write API、token permission は追加しない。
 
-source resolver は各 `<path>@<revision>` を検証する。path の欠落・重複・範囲外、40桁でない revision、対象 blob の欠落、revision 上で `status: confirmed` でない文書、現行 `main` に含まれない revision はすべて `blocked` とする。複数参照は全件の成功を要求する。
+`roadmap next` が GitHub 取得失敗後に古い snapshot を返す既存動作であっても、cached `ready` evidence を開始許可に再利用しない。cache から入力を復元する層が、stale と判定した `forward` Issue の readiness を `unknown` に置き換えてから選定へ渡す。新鮮な取得で判定不能な `forward` Issue も同じく除外する。非 `forward` Issue はこの追加判定を受けず、従来の他条件に従う。
 
-## 4. review 証拠の扱い (未決)
+## 4. 選定結果と出力
 
-review は、review custody が検証した request / receipt / verdict に束縛し、author と reviewer の family が異なること、verdict が `PASS` であること、対象が参照 revision と一致することを確認する案である。本文中の reviewer 名、label、Issue の作成者、または同一 GitHub account は family 判定に使わない。
+選定順で完全一致 `draft` label を従来どおり評価し、その直後に `isForward` が true の Issue の readiness を評価する。`forward` Issue で readiness が欠落している場合も `unknown` と同様に扱う。`blocked` / `unknown` は一律 `excluded: { number, reason: "draft-evidence" }` とし、他の候補・tie-break 条件は変えない。`ready` の Issue は既存の依存・入口・着手状態条件へ進む。`draft` label がある Issue は readiness の内容にかかわらず既存理由 `draft` が優先する。
 
-現在の `roadmap next` 入力には Issue body と review custody の exact-head receipt が無い。さらに `<path>@<revision>` からレビュー対象 PR / request への対応付け、最新 receipt の読み取り場所、stale / FLAG / PASS-WEAK の扱いは既存 L6/L7 契約で定義されていない。取得元とその権威を決めるまで resolver は `unknown` を返し、開始を許可しない。
+`draft-evidence` は既存の `RoadmapNextResult.excluded` に含め、text 表示では標準エラーに `warning: draft-evidence #<n>` を Issue 番号の昇順で出す。`--json` の `excluded[].reason` も `draft-evidence` とする。path、revision、receipt の内部情報は出力しない。新しい通知経路は作らない。
 
-## 5. 除外理由と不変条件
+## 5. 不変条件
 
-| 条件 | 結果 | 理由 |
-|---|---|---|
-| `draft` label がある | 除外 | `draft` |
-| source path / revision が欠落・不正 | 除外 | `draft-evidence` |
-| source が未確定、main 外、複数参照の一部が不適格 | 除外 | `draft-evidence` |
-| review receipt が無い、FLAG、同 family、別 revision、読取不能 | 除外 | `draft-evidence` |
-| 根拠入力が unknown | 除外 | `draft-evidence` |
-| label が無く全 source と review が exact revision で有効 | 通常選定へ進む | 既存の他条件を適用 |
+- `forward` の Issue は `draft` が外れたことだけでは開始可能にならない。
+- 各 source path はその exact revision で確認し、現在の `main` と内容が異なる旧 revision を使わない。
+- valid な receipt は各参照 revision ごとに必要で、author / reviewer family が異なる `PASS` のみを受け入れる。
+- `blocked`、`unknown`、入力欠落、取得失敗、stale snapshot はすべて開始不可。
+- `draft` の完全一致判定、候補の順序、既存の除外条件、非 `forward` Issue の挙動は変えない。
+- 判定関数は値のみを読み、I/O を行わない。raw Issue body や review evidence の詳細を選定結果へ複製しない。
 
-この追加判定は親 stage・依存・lane・priority の既存条件を緩めない。`draft` の比較は完全一致を維持し、`draft-ready` 等を `draft` と同一視しない。Issue label はすでに除外した Issue の根拠を補強するだけで、source / review proof の代替にはしない。
+## 6. 範囲外
 
-## 6. control 判断が必要な点
-
-実装に進む前に、次を既存の決定または control の回答で確定する。
-
-1. **review receipt の正本と join key**: `.ut-tdd/review` の custody record、main 上の merge 経路、または別の既存証跡のどれで PR exact head を証明するか。新しい GitHub write permission は仮定しない。
-2. **対象 Issue の識別**: `draft` label を早期に外された Issue を、label が無い状態でもどの属性で AI draft と識別するか。`forward` 全件へ必須適用する場合の既存 Issue / legacy の扱いを含む。
-3. **verdict の許容値**: AC 本文の `PASS` に `PASS-WEAK` を含めるか。FLAG と同 family は開始不可とする。
-4. **ラベル変更と開始可否の境界**: 本書案は開始 gate の deny のみを定める。label remove 自体の deny が要求される場合、既存の read-only gateだけで充足できるかを決める。
-
-これらを未決のまま確定契約・実装に読み替えない。
-
-## 7. 範囲外
-
-AC-040、owner / author identity の認可、Issue label の書込み、Issue Form の新規 workflow、共通 AC 台帳、release acceptance の宣言は本書の範囲外である。AC-046 の `roadmap next` 以外の入口が存在する場合、その入口の一覧と同じ判定への接続は R07 の受入時に別途照合する。
+label の作成・削除、Issue Form の write workflow、認可主体の識別、Issue 全般への制約拡大、`roadmap next` 以外の開始入口は対象外である。AC-046 の label 文面の読み替えは #2471 の文面改訂に追記する。実装と正式 oracle ID への昇格はこの L6/L7 pair freeze 後の別作業とし、本書だけで AC 合格とはしない。

@@ -6,39 +6,46 @@ artifact_type: test_design
 pair_artifact: docs/design/harness/L6-function-design/draft-issue-readiness.md
 parent_doc: docs/design/harness/L6-function-design/draft-issue-readiness.md
 status: draft
-updated: 2026-12-14
+updated: 2026-12-15
 issue: 2477
 owner: PM
 ---
 
-# AC-046 下書き Issue の開始可否 — テスト設計草案
+# AC-046 下書き Issue の開始可否 — テスト設計
 
 ## 1. 位置付け
 
-対になる関数設計は `docs/design/harness/L6-function-design/draft-issue-readiness.md`。本書は UTV4-AC-046 / UTV4-FR-035 の `roadmap next` 開始選定ゲートについて、候補 oracle を提案する。契約はまだ draft であり、review receipt の正本、対象 Issue の範囲、`PASS-WEAK` の扱い、label remove 自体の拒否要否は control 判断待ちである。候補 ID は正式 oracle ID として扱わない。
+対になる関数設計は `docs/design/harness/L6-function-design/draft-issue-readiness.md`。本書は UTV4-AC-046 / UTV4-FR-035 の (a)〜(c)、(e) を、`roadmap next` の選定・出力で検証する oracle 候補にする。#2477 の control 決定 (2026-12-15、comment 7719737878) により、label remove 自体の制御は行わず、根拠が無いまま label が外れた Issue の開始を fail-closed で拒否する。文書は非著者 family の closing review 前なので `status: draft` とし、候補 ID は正式 oracle ID ではない。
 
-## 2. fixture と境界
+対象 Issue は完全一致 `forward` label を持つ Issue。`forward.yml` 由来の `upstream_design` 節は値を確認する対象で、label が外れた状態でも残る。非 `forward` Issue に AC-046 readiness 条件を適用しない。
 
-- 選定関数には Issue snapshot を直接与え、GitHub や実 Issue を読まない。
-- readiness の取得・検証層は、L6 で合意した source / review evidence port の fixture を注入する。正本と join key が未決のため、その port 契約と receipt schema は確定しない。
-- `draft` ラベルの既存選定規則を維持する。label write、workflow、token permission の検証は本 oracle の対象外。
-- 各候補は独立した一つの条件を変え、`roadmap next` の候補一覧と除外理由を検査する。
+## 2. Fixture と境界
 
-## 3. 候補行
+- `selectNext` と `evaluateDraftReadiness` は値を直接受け取る純粋関数 fixture とする。GitHub、Git、filesystem、review custody をテストから直接呼ばない。
+- 取得層 fixture は fake Issue body / labels、fake main tree lookup、既存 canonical review receipt resolver の fake を注入する。receipt fixture は request, receipt, verdict, `attempt_completed` を含む有効な custody 形を使い、単独で手書きした receipt object を有効証拠にしない。
+- source fixture の SHA は full 40 桁 lowercase commit SHA とし、revision 内の文書 frontmatter、pair artifact、main tree の blob を固定する。
+- 標準出力・標準エラー・`--json` の期待は文字列または object の完全一致で書く。path、revision、review 内容は `draft-evidence` の出力に含めない。
+- 候補 fixture は実テストの実行記録ではない。実装・CI・AC 合格を示さない。
 
-| ID | 入力 | 期待 (草案 oracle) | 反例 (殺す変異) |
+## 3. 候補 oracle
+
+| ID | 入力 | 期待 | 殺す変異 |
 |---|---|---|---|
-| `CANDIDATE-U-DRAFTREADY-001` | `draft` label があり、source と review evidence は有効 | Issue は既存理由 `draft` で除外 | evidence が有効なら `draft` label を無視する |
-| `CANDIDATE-U-DRAFTREADY-002` | label 無し、source reference 欠落または malformed | readiness は blocked、Issue は `draft-evidence` で除外 | required field の存在だけで ready にする |
-| `CANDIDATE-U-DRAFTREADY-003` | label 無し、source revision 上で文書が未確定、main 外、または複数参照の一件が不適格 | readiness は blocked、候補に含めない | 参照の一部だけ検証する、現在の文書状態で過去 revision を代用する |
-| `CANDIDATE-U-DRAFTREADY-004` | source は適格、review receipt 無し・読取不能・別 revision・FLAG・同 family | readiness は blocked または unknown、候補に含めない | 自己申告やラベルで review PASS とみなす |
-| `CANDIDATE-U-DRAFTREADY-005` | label 無し、すべての source と receipt が同一 exact revision に束縛され、異 family `PASS` | readiness は ready となり、既存の他選定条件を適用 | valid exact-head PASS も一律除外する |
-| `CANDIDATE-U-DRAFTREADY-006` | evidence resolver が unknown を返す | fail-closed で `draft-evidence` 除外 | 不明を evidence なしとして通す |
-| `CANDIDATE-U-DRAFTREADY-007` | label 無し、review `PASS-WEAK`、それ以外は有効 | control が許容 verdict を定めるまで oracle 未確定 | 契約未決のまま PASS または deny を固定する |
-| `CANDIDATE-U-DRAFTREADY-008` | evidence が不適格なまま `draft` label を外す | 開始選定は `draft-evidence` で拒否する。label remove 操作そのものの拒否は本 oracle では未規定 | label が無いことだけで候補へ含める、または read-only selector が label write を防げると主張する |
+| `CANDIDATE-U-DRAFTREADY-001` | `forward` Issue に `draft` label があり、source / receipt は ready | `excluded` 理由は `draft`。evidence 検査結果で label 判定を覆さない | readiness が ready なら `draft` を無視する |
+| `CANDIDATE-U-DRAFTREADY-002` | `forward` label があり `draft` 無し。`upstream_design` 節が無い、空、重複、または `<path>@<sha>` 形式でない | readiness は blocked、`excluded` に `{ number, reason: "draft-evidence" }`。text stderr は `warning: draft-evidence #<n>` | 必須欄の定義だけで ready にする、値を緩く parse する |
+| `CANDIDATE-U-DRAFTREADY-003` | 参照 path が許可外 / 絶対 / traversal / 重複 / blob 無し。revision の文書が `confirmed` でない | blocked で `draft-evidence` 除外 | path や SHA の一部だけを検査する、現在の文書状態で過去 revision を補う |
+| `CANDIDATE-U-DRAFTREADY-004` | revision が main に無い、source artifact / declared pair artifact が欠ける・未確定、または main の path blob が revision と不一致 | blocked で `draft-evidence` 除外 | main 外の commit や旧 revision を有効扱いする、pair 状態を見ない |
+| `CANDIDATE-U-DRAFTREADY-005` | source は confirmed だが canonical resolver が receipt 無し、stale exact head、request/receipt identity 不一致、または読み取り不能を返す | blocked または unknown のどちらでも候補から除外し `draft-evidence` を出力 | receipt 無しを PASS 扱いする、別 revision / 古い receipt を使う |
+| `CANDIDATE-U-DRAFTREADY-006` | 有効 receipt だが author / reviewer が同 family、verdict が FLAG または PASS-WEAK | blocked で `draft-evidence` 除外 | login が違えば別 family とみなす、FLAG / PASS-WEAK を PASS とみなす |
+| `CANDIDATE-U-DRAFTREADY-007` | source revision は main にあり、path と declared pair がその revision で confirmed、main blob と一致。canonical resolver は同じ exact head に対する有効 terminal PASS、異 family | readiness は ready。Issue は draft label がなく、既存の他条件を満たせば候補へ入る | 有効な exact revision PASS まで一律 deny する、body の自己申告だけで ready にする |
+| `CANDIDATE-U-DRAFTREADY-008` | 複数の `upstream_design` refs のうち 1 件は ready、もう 1 件は stale または review 不在 | Issue 全体を `draft-evidence` で除外 | 最初の 1 件だけ検査する、成功数で部分許可する |
+| `CANDIDATE-U-DRAFTREADY-009` | draft が外れた `forward` Issue に不正 / 不明 evidence | JSON `excluded` に `draft-evidence`、text stderr に番号を含む固定警告。raw path / revision / reviewer 情報は出さない | label が無いだけで候補に入れる、理由を出さない、機密でない必要情報まで出す |
+| `CANDIDATE-U-DRAFTREADY-010` | `draft` / `forward` label の無い Issue に malformed upstream body と unknown receipt port を与える | readiness port は呼ばれず、Issue はこの判定で除外されない | AC-046 を全 Issue へ拡張する |
+| `CANDIDATE-U-DRAFTREADY-011` | GitHub 取得失敗後に cache から復元した `forward` Issue の prior `ready` snapshot | stale source のため `draft-evidence` で除外する。非 `forward` Issue への従来の stale 処理は維持 | stale cache の ready を開始許可に再利用する |
+| `CANDIDATE-U-DRAFTREADY-012` | `evaluateDraftReadiness`: refs 無し、source / review cardinality 不一致、blocked と unknown 混在、全 ready | 順に `source-reference-missing`、`evidence-cardinality-mismatch`、固定順の最初の blocked、unknown、ready を返す。入力順が同じなら結果は決定的 | 欠落や unknown を ready にする、配列順で理由が不定になる |
 
-## 4. 未確定 oracle
+## 4. 検証範囲と未実行の確認
 
-`004` と `007` は review custody が exact-head receipt の正本・join key と verdict の意味を確定した後に固定する。`008` は AC の「remove できない」が label write の拒否を意味するか、開始選定時の fail-closed を意味するかを control が決めた後に分割または改訂する。label が無い既存 Issue / 非 AI Issue への適用範囲も fixture の対象母集団を固定する前に決める。
+`001`〜`012` は AC-046 の開始選定契約を固定する候補である。フォーム lint の required-field 検査だけで値・revision・review を通す実装、raw custody record を既存 resolver の検証なしで読む実装は受け入れない。Issue Form の write 動作、label remove の権限制御、GitHub permission の変更は fixture に含めない。
 
-これらの候補は実行済みテストの記録ではない。実装、正式 oracle ID への昇格、AC 合格宣言を示さない。
+実装後は oracle を正式 ID に昇格させ、pure-function / resolver integration / CLI output の各境界に置く。対象の unit tests と CI を実行するまでは AC-046 を達成済みと判定しない。
