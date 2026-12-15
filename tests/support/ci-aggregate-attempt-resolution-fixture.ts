@@ -94,10 +94,14 @@ export function current(overrides: Record<string, unknown> = {}) {
     workflow_revision: sha,
     subject_revision: sha,
     needs: [
-      ...nodeSlots.map((job) => ({ job: `node-generation-${job}`, result: "success" })),
-      ...laneSlots.map((job) => ({ job: `windows-lane-${job}`, result: "success" })),
-      ...shardSlots.map((job) => ({ job: `windows-shard-${job}`, result: "success" })),
-    ],
+      "classify",
+      "harness-check-pr-discipline",
+      "harness-check-static",
+      "harness-check-linux",
+      "harness-check-windows",
+      "node-generation-linux",
+      "node-generation-windows",
+    ].map((job) => ({ job, result: "success" })),
     windows_lane: "full",
     ...overrides,
   };
@@ -109,7 +113,7 @@ export async function resolveAggregateSlots(
   artifacts: readonly Artifact[],
   context: unknown,
 ): Promise<Record<string, unknown>> {
-  const implementationPath = "../../src/lint/ci-aggregate-attempt-resolution.ts";
+  const implementationPath = "../../src/github/ci-aggregate-attempt-resolution.ts";
   const implementation = await import(implementationPath);
   return implementation.resolveAggregateSlots(artifacts, context);
 }

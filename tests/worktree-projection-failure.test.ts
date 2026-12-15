@@ -7,7 +7,7 @@ import { runPrMerge } from "../src/feedback/review-merge-gate.ts";
 import { analyzeWorktreeTopology, type WorktreeFact } from "../src/runtime/worktree-topology.ts";
 import { openHarnessDb } from "../src/state-db/index.ts";
 import { rebuildHarnessDb } from "../src/state-db/projection-writer.ts";
-import { noHoldFacts } from "./fixtures/merge-ports.ts";
+import { noHoldFacts, noPolicyFacts } from "./fixtures/merge-ports.ts";
 
 const head = "a".repeat(40);
 const now = "2026-08-07T01:00:00.000Z";
@@ -23,6 +23,7 @@ const ports = {
   mergePullRequest: () => undefined,
   checkBaselineConflict: () => null,
   readHoldFacts: noHoldFacts,
+  readPolicyFacts: noPolicyFacts,
   readAdmission: () => ({ author: "alice", admitter: "bob" }),
 };
 

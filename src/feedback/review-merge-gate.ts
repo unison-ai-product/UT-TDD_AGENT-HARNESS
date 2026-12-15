@@ -1,5 +1,6 @@
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import type { PolicyGateDecision } from "../github/policy-guard-review.ts";
 import type { BaselinePreview } from "./baseline-preview.ts";
 import {
   analyzeReviewDispatch,
@@ -164,6 +165,8 @@ export function evaluateMergeGate(input: {
   receipts: ReviewReceipt[];
   facts: MergeGateFacts;
   now: string;
+  /** Harness Policy Guard 段 B (#2556) の判定。拒否理由を既存の列へ足す (L6 §7)。 */
+  policy?: PolicyGateDecision;
 }): MergeGateDecision {
   const headSha = input.facts.headSha;
   if (input.facts.pr !== input.pr) {
@@ -221,6 +224,7 @@ export function evaluateMergeGate(input: {
     (diagnostic) =>
       diagnostic.includes(receiptIdentity) || diagnostic.endsWith(observationIdentity),
   );
+  if (input.policy && !input.policy.ok) reasons.push(...input.policy.reasons);
   if (entriesForHead.length === 0) {
     reasons.push("no_request_for_current_head");
     return {
