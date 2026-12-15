@@ -51,11 +51,11 @@ PR の変更 path (`git diff --name-only`、base は merge-base) が次のどれ
 - `docs/governance/candidates/**` (要求・要件・受入の候補)
 - `docs/governance/**/*.md` と `docs/governance/*.json` (統制の規則と baseline)
 - `CLAUDE.md`、`.claude/CLAUDE.md`、`AGENTS.md`
-- `docs/design/**` (L0〜L6 の設計文書)
+- `docs/design/harness/L6-function-design/harness-policy-guard.md` (本 guard 自身の仕様。`docs/design/**` で唯一の対象 path)
 - `PolicyGuardConfig.policyPath` (利用側のポリシー文書)
 
-`docs/test-design/**` と `src/**` だけの PR は対象外である。対象外の PR には、段 A が `harness-policy` を `success` (説明「対象外」) で投稿し、merge gate は判定を要求しない。
-対象 path の定義は定数 1 か所に置き、段 A・request の生成・merge gate が同じ定数を読む。
+通常の設計文書 (上記を除く `docs/design/**`)、`docs/test-design/**`、`src/**` だけの PR は対象外である (PO 判断 2026-12-15: ポリシー違反は harness 自身の規則を変えたときにだけ生じる)。対象外の PR には、段 A が `harness-policy` を `success` (説明「対象外」) で投稿し、merge gate は判定を要求しない。
+対象 path の定義は定数 1 か所に置き、段 A・request の生成・merge gate が同じ定数を読む。実装では `POLICY_TARGET_PREFIXES` が `docs/governance/candidates/` だけを持ち、`POLICY_TARGET_EXACT` が `CLAUDE.md`、`.claude/CLAUDE.md`、`AGENTS.md`、本書の path を持つ (`src/github/policy-guard.ts`)。
 
 ## 5. 段 A: PR 入口の決定的検査
 
