@@ -15,7 +15,15 @@ owner: PM
 
 対のL6契約は `docs/design/harness/L6-function-design/acceptance-test-carry.md`。候補oracleは UTV4-AC-078(a,c,d) だけを扱う。AC-078(b)は意図的に保留し、このテスト設計でcatalog生成、生成catalog編集、catalog不変性の主張をしない。
 
-fixtureは現行 `docs/test-design/harness/L12-*.md` 全3ファイルの宣言構文に従う。宣言は主L12太字AT表118件、consumer backtick AT表2件、pack backtick AT表2件、consumer文書「未検証の確認」配下のAT別箇条書き5 IDを合わせた127件である。graph parserの本文ID言及は宣言母集団にせず、例/参照と宣言位置の未解決IDを別findingで検査する。テストは隔離した表の行、impact graph、前回結果、注入したCI記録/環境観測値と実行器spyを使う。releaseを実行せず、provider CLIやGitHubへ接続せず、ツールを導入せず、主リポジトリの `.ut-tdd/harness.db` を使わない。
+fixtureは90d9e935時点の3つのL12文書本文とgraph出力を凍結コピーとしてL7 test fixtureに持つ。後のL12改訂で固定oracleを変動させない。抽出規則は節と文書pathで制限した行全体matchである。
+
+```regex
+主L12: ^\| \*\*(AT-[A-Za-z0-9-]+)\*\* \|
+consumer/pack L12: ^\| `(AT-[A-Za-z0-9-]+)` \|
+consumer L12 の「## 未検証の確認」節: ^- `(AT-CANARY-UPGRADE-[A-Za-z0-9-]+)` \(対象:
+```
+
+fixtureで宣言は主表118行、consumer表2行、pack表2行、個別手順5行の計127行・127 unique ID、宣言行重複0件である。graph parserの本文ID言及は宣言母集団にせず、例/参照と宣言位置の未解決IDを別findingで検査する。テストは隔離fixture、impact graph、前回結果、注入したCI記録/環境観測値と実行器spyを使う。releaseを実行せず、provider CLIやGitHubへ接続せず、ツールを導入せず、主リポジトリの `.ut-tdd/harness.db` を使わない。
 
 ## 2. 候補oracle
 
@@ -37,8 +45,8 @@ fixtureは現行 `docs/test-design/harness/L12-*.md` 全3ファイルの宣言�
 | `CANDIDATE-U-ATCARRY-014` | (c) | 基準treeの宣言行1件を削除したfixtureを渡す。 | 基準IDを `baseline_declaration_missing` としてID・文書pathつきで報告し、legacy/invalidに吸収せずreleaseをincompleteにする。 |
 | `CANDIDATE-U-ATCARRY-015` | (c) | 有効宣言IDを同一文書内で重複させたfixtureと、必須セルを壊した宣言行fixtureを別々に渡す。 | 重複は `duplicate_declaration_id`、不正セルは `invalid_declaration_row` の別findingを返す。どちらもIDを残してreleaseをincompleteにする。 |
 | `CANDIDATE-U-ATCARRY-016` | (c) | 正本に宣言があるのに期待IDの欠落/余剰、または `expected_ats` / `executed_ats` が空のCI記録を個別に渡す。 | 宣言集合とのID差分を `acceptance_ci_mismatch` として示し、空記録も別ケースでfindingにする。CIが空でもreaderが宣言0件と誤認せずreleaseをincompleteにする。 |
-| `CANDIDATE-U-ATCARRY-017` | (c) | 90d9e935の3 L12文書を固定fixtureにし、buildImpactGraphとreaderの両方へ渡す。本文にある `AT-ID` / `AT-NFR-XX` / `AT-ENGINE-*` / `AT-CANARY-UPGRADE-007` 等の参照・例を含める。 | graphの生ID数129 / 14 / 4 (union143) と宣言位置の主表118・子表4・consumer個別手順5を別集計で観測する。本文参照・例は宣言分母へ入らず、宣言行の抽出漏れを成功扱いしない。 |
-| `CANDIDATE-U-ATCARRY-018` | (c) | 宣言位置らしい表行/consumer個別手順に不正IDまたは壊れたIDセルを置き、同じIDが本文参照にも現れるfixtureを渡す。 | 不正な宣言位置IDを `unresolvedAtIds` と finding に残し、同じ文字列の本文参照を宣言として補完しない。`referenceOrExampleAtIds` / `unresolvedAtIds` / `declaredAtIds` を別集合で返し、未解決があればreleaseをincompleteにする。 |
+| `CANDIDATE-U-ATCARRY-017` | (c) | 90d9e935 exact content の3 L12本文と同HEADのgraph出力を固定fixtureにし、`classifyAcceptanceSource` に渡す。本文にある `AT-ID` / `AT-NFR-XX` / `AT-ENGINE-*` / `AT-CANARY-UPGRADE-007` 等の参照・例を含める。consumer表の `AT-CANARY-UPGRADE-005` に続く ``- `AT-CANARY-UPGRADE-005` の (3) 計測`` 行もfixtureに保持する。 | graphの生ID数129 / 14 / 4 (union143) と宣言の主表118・consumer表2・pack表2・個別手順5 ID (計127行・127 unique ID)を別集計で観測し、宣言行重複は0。``- `AT-CANARY-UPGRADE-005` の (3) 計測`` 箇条書きは `(対象:` 条件に一致しないので宣言を増やさず、既存表宣言への参照に分類する。本文参照・例は宣言分母へ入らず、宣言行の抽出漏れを成功扱いしない。 |
+| `CANDIDATE-U-ATCARRY-018` | (c) | 宣言位置らしい表行/consumer個別手順に不正IDまたは壊れたIDセルを置き、同じIDが本文参照にも現れるfixtureを渡す。さらに正しいconsumer checklist形式の新規ID (`AT-CANARY-UPGRADE-008`) と、識別子はあるが `(対象:` を欠く未知の箇条書きを別々に渡す。 | 不正な宣言位置IDを `unresolvedAtIds` と finding に残し、同じ文字列の本文参照を宣言として補完しない。正しい形式の新規IDは固定allowlistで落とさず `declaredAtIds` に入り、baseline未登録findingになる。不正形式の未知IDは `unresolvedAtIds` に残す。`referenceOrExampleAtIds` / `unresolvedAtIds` / `declaredAtIds` を別集合で返し、未解決があればreleaseをincompleteにする。 |
 
 ## 3. 担当範囲外
 

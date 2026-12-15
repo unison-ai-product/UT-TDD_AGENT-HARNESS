@@ -11,23 +11,28 @@ issue: 2470
 owner: PM
 ---
 
-> **L6 contract marker (draft):** `readAcceptanceSource(sourceFiles, baseline, ciRecord)`, `deriveAcceptanceRunPlan(input, impactGraph)`, `preflightAcceptanceEnvironment(at, observed)`, `executeAcceptancePlan(...)` は UTV4-FR-065 / UTV4-AC-078(a,c,d) の判定境界である。読み取り関数と計画関数は純粋、実行調整関数だけが登録済みexecutorを呼ぶ。ツール導入、権限変更、catalog生成、GitHub操作、release判定の永続記録は行わない。候補 oracle の詳細は対の L7 文書に置く。
+> **L6 contract marker (draft):** `classifyAcceptanceSource(documents)`, `readAcceptanceSource(sourceInventory, baseline, ciRecord)`, `deriveAcceptanceRunPlan(input, impactGraph)`, `preflightAcceptanceEnvironment(at, observed)`, `executeAcceptancePlan(...)` は UTV4-FR-065 / UTV4-AC-078(a,c,d) の判定境界である。読み取り関数と計画関数は純粋、実行調整関数だけが登録済みexecutorを呼ぶ。ツール導入、権限変更、catalog生成、GitHub操作、release判定の永続記録は行わない。候補 oracle の詳細は対の L7 文書に置く。
 
 ## 関数契約
 
 以下は未実装の目標契約であり、実装時に名前や内部表現を変える場合も入出力の意味と安全条件を保つ。各関数は入力を変更しない。reader・planner・preflightは純粋で外部I/Oを行わず、executorを呼ぶのは実行調整関数だけとする。GitHub操作やrelease判定の永続記録は行わない。
 
 ```ts
-type DeclarationRow = Readonly<Record<string, unknown>>;
-type DeclarationFinding = Readonly<{ id: string | null; code: string; fields: readonly string[] }>;
+type DeclarationFindingCode =
+  | "source_document_missing"
+  | "baseline_declaration_missing"
+  | "duplicate_declaration_id"
+  | "invalid_declaration_row"
+  | "acceptance_ci_mismatch"
+  | "unresolved_source_at_id"
+  | "missing_required_field"
+  | "invalid_requirement"
+  | "invalid_dependency_path"
+  | "unknown_execution_kind"
+  | "invalid_condition";
+type DeclarationFinding = Readonly<{ id: string | null; code: DeclarationFindingCode; fields: readonly string[] }>;
 type LegacyDeclaration = Readonly<{ id: string; rowDigest: string; missingFields: readonly string[] }>;
-type AcceptanceSourceFile = Readonly<{
-  path: string;
-  rows: readonly DeclarationRow[];
-  graphMentionIds: readonly string[];
-  referenceOrExampleAtIds: readonly string[];
-  unresolvedAtIds: readonly string[];
-}>;
+type AcceptanceSourceDocument = Readonly<{ path: string; markdown: string; graphMentionIds: readonly string[] }>;
 type CiAcceptanceRecord = Readonly<{ expectedAts: readonly string[]; executedAts: readonly string[] }>;
 type PriorAcceptanceResult = Readonly<{
   atId: string;
@@ -45,8 +50,7 @@ type DeclarationValidation = Readonly<{
   legacyUnclassified: readonly LegacyDeclaration[];
   invalid: readonly DeclarationFinding[];
   findings: readonly DeclarationFinding[];
-  sourceAtIds: readonly string[];
-  sourceAtInventory: SourceAtInventory;
+  sourceAtInventory: SourceAtInventory; // CI照合の唯一の分母は declaredAtIds
   expectedAts: readonly string[];
   executedAts: readonly string[];
 }>;
@@ -64,14 +68,20 @@ type ValidDeclaration = Readonly<{
 }>;
 type Baseline = Readonly<{ commit: string; rowDigests: ReadonlyMap<string, string> }>; // keyは documentPath#AT-ID
 
+type SourceDeclaration = Readonly<{ id: string; documentPath: string; rowText: string; cells: readonly string[]; syntax: "bold_table" | "backtick_table" | "consumer_checklist" }>;
 type SourceAtInventory = Readonly<{
-  declaredAtIds: readonly string[]; // 受入宣言位置として認める行から得たID
+  documentPaths: readonly string[];
+  declarations: readonly SourceDeclaration[];
+  declaredAtIds: readonly string[]; // declarationsから導出。CI照合の唯一の分母
   graphMentionIds: readonly string[]; // buildImpactGraphの本文regexが得た生ID集合
   referenceOrExampleAtIds: readonly string[]; // 文中・例・旧手順として言及されたID
   unresolvedAtIds: readonly string[]; // 宣言位置のように見えるが有効な宣言行へ解決できないID
 }>;
+classifyAcceptanceSource(
+  documents: readonly AcceptanceSourceDocument[],
+) => SourceAtInventory;
 readAcceptanceSource(
-  sourceFiles: readonly AcceptanceSourceFile[],
+  sourceInventory: SourceAtInventory,
   baseline: Baseline,
   ciRecord: CiAcceptanceRecord,
 ) => DeclarationValidation;
@@ -125,7 +135,9 @@ executeAcceptancePlan(
 ) => AcceptanceReleaseResult;
 ```
 
-`readAcceptanceSource` はファイルI/O自体を持たず、既存readerが渡した全3ファイルの行と文脈を検証する。宣言位置は主L12の `| **AT-…** |` 表行、子L12の `| \`AT-…\` |` 表行、および consumer 文書「未検証の確認」配下でAT IDを見出しに持つ個別手順箇条書きとする。現在の exact HEAD では主表118件、consumer表2件、pack表2件、consumer個別手順5件、計127件の宣言行がある。基準tree `67aa70cb9904b452accc7f3d6f52cbd309844b73` は同じ3文書・同じ宣言位置規則で行digestを採る。旧来の「主表118行だけ」を基準全体とみなさず、3文書の全宣言行を基準集合に含め、行digestは文書pathと宣言行を束縛する。
+`classifyAcceptanceSource` は3文書のmarkdown本文と各文書から得たgraph IDを受ける純粋関数で、宣言行・本文参照/例・未解決言及の3集合を返す。宣言行は、主L12の先頭セルが `| **AT-[A-Za-z0-9-]+** |` に一致する表行、consumer/pack L12の先頭セルが `| \`AT-[A-Za-z0-9-]+\` |` に一致する表行、consumer L12の `## 未検証の確認` 節で、行頭が `- \`AT-CANARY-UPGRADE-[A-Za-z0-9-]+\` (対象:` に一致する箇条書きに限定する。IDを固定allowlistにせず、適正な宣言位置で新しいIDが出たら宣言候補として抽出し、baselineに無い場合はfindingにする。宣言位置らしいが形式不正な候補は unresolvedAtIds に残す。既存宣言IDへの通常の本文参照は宣言候補にしない。90d9e935 をこの抽出式で照合すると、主表118件、consumer表2件、pack表2件、checklist固有5 IDで計127 ID、宣言行の重複IDは0件。6番目の箇条書き `- \`AT-CANARY-UPGRADE-005\` の (3) 計測` は `(対象:` を持たず、表に既に宣言されたIDへの参照なので追加宣言にしない。基準tree `67aa70cb9904b452accc7f3d6f52cbd309844b73` は同じ3文書・同じ抽出式でrow digestを採り、keyはdocumentPath#AT-IDとする。
+
+`readAcceptanceSource` は分類済みinventory、baseline、CI記録を検証する純粋関数である。`sourceAtInventory.declaredAtIds` だけを宣言集合およびCI照合の唯一の分母にする。graphMentionIdsは `buildImpactGraph` の本文regexによる別集合であり、宣言母数へ混ぜない。未解決IDは finding に残し、releaseをcompleteにしない。
 
 `buildImpactGraph` の `\\bAT-[A-Za-z0-9-]+` は本文の言及抽出であり、宣言抽出ではない。90d9e935 の実測は文書別ユニーク生ID 129 / 14 / 4 (合計延べ147、union143)、主L12の太字表宣言は118件だった。生集合には `AT-ID` / `AT-NFR-XX` の例、`AT-ENGINE-*`、終了した `AT-CANARY-UPGRADE-007` などの参照・例も含まれる。したがって graphMentionIds を母数や有効ATとして数えず、宣言行から得る declaredAtIds と区別する。宣言位置外の言及は referenceOrExampleAtIds として扱い、ATの分母に含めない。宣言位置らしいがIDを宣言行へ対応づけられないもの、または基準宣言が消えたものは unresolvedAtIds と finding に残し、legacy/invalid のどちらかへ勝手に吸収しない。CI expected/executed集合は宣言ID集合と比較し、未解決IDがあればreleaseをcompleteにしない。`expectedAts` と `executedAts` が空なのに宣言集合が空でない場合もCI照合findingとする。
 
@@ -135,10 +147,11 @@ executeAcceptancePlan(
 
 | Function | Signature | pre | post | invariant | oracle |
 |---|---|---|---|---|---|
-| `readAcceptanceSource` | `(sourceFiles, baseline, ciRecord) => DeclarationValidation` | sourceFilesはL12-*.md全3ファイルのreader順、baselineは固定基準commitと全行digest、CI記録はexpected/executed ID集合。未知値・欠落値も入力として受ける。 | 全行を独立検査し、valid / `legacyUnclassified` / `invalid` を返す。基準ID消失、重複ID、必須項目欠落/不正、未知要件・未登録実行種別、不正path/条件、AT正本に対する空/不一致CI記録をfindingにする。基準digest一致の未移行行はIDと欠落項目を付け、validにしない。 | 入力を変更せず、例外を投げず、ファイルI/Oをしない。 | `CANDIDATE-U-ATCARRY-001–004` |
+| `classifyAcceptanceSource` | `(documents) => SourceAtInventory` | exact pathとmarkdown本文、対応するgraph ID集合を3文書分受ける。 | 上記の3形式だけを宣言として抽出し、文書別行、raw graph ID、本文参照/例、未解決IDを分離する。同じIDが宣言行に重複すれば重複を保って返し、後段のreaderがfindingにできる。 | pure/deterministic、I/O・executorなし。 | `CANDIDATE-U-ATCARRY-017–018` |
+| `readAcceptanceSource` | `(sourceInventory, baseline, ciRecord) => DeclarationValidation` | inventoryはclassify関数の結果、baselineは固定基準commitと全宣言行digest、CI記録はexpected/executed ID集合。未知値・欠落値も入力として受ける。 | `declaredAtIds`を唯一のCI分母としてvalid / `legacyUnclassified` / `invalid` を返す。文書欠落、基準宣言消失、重複ID、必須項目欠落/不正、未知要件・未登録実行種別、不正path/条件、CI ID差分をfindingにする。未解決IDはreleaseをcompleteにしない。 | 入力を変更せず、例外を投げず、ファイルI/Oをしない。 | `CANDIDATE-U-ATCARRY-001–004, 014–016, 018` |
 | `deriveAcceptanceRunPlan` | `(input: RunPlanInput, impactGraph: ImpactGraph) => AcceptanceRunPlan` | current base/head、変更path集合、candidate-head graph、宣言検証結果、prior head/result、candidate input/environment fingerprintを別識別値として受ける。変更pathまたはgraph headが不明/不一致でも拒否理由を作れる。 | 各ATにちょうど1 dispositionと理由を返す。mandatory_when不成立は`not_applicable`。carryはrelease適用済みの完全有効宣言、空の関連差分、candidate-headで再計算した全依存fingerprint・入力fingerprint・環境fingerprint一致、exact prior headに束縛されたPASS、同一宣言digestの全条件を満たす場合だけ。`currentBase`をprior headとして使わず、unknown/missing/weak/mismatchはcarryしない。executorを呼ばず、AT間で結果を流用せず、未分類ATを個別denyしつつ独立ATの判定を続ける。 | 出力は入力に対して決定的。変更を行わずexecutorを呼ばない。 | `CANDIDATE-U-ATCARRY-005–008, 013` |
 | `preflightAcceptanceEnvironment` | `(at: ValidDeclaration, observed: readonly EnvironmentObservation[]) => PreflightResult` | atは検証済み宣言。observedは既存read-only observerの結果だけで、観測不能は省略または`unknown`。 | 全ての宣言前提が観測済みかつ適合するときだけ`ready`。欠落・unknown・false・版不適合は該当キーの理由を付けて`blocked`。 | 出力は決定的。例外を投げず、executor呼出し、install/auth/permission/host設定変更なし。宣言外runtimeへfallbackしない。入力を変更しない。 | `CANDIDATE-U-ATCARRY-009–011` |
-| `executeAcceptancePlan` | `(plan, preflightByAt, executors, declarations) => AcceptanceReleaseResult` | 計画、各ATのpreflight結果、登録済みexecutor、検証済み宣言を受ける。 | preflight readyの`required`だけをexecutorへ渡す。blocked/legacy/invalid/not_applicable/carry対象は呼び出さない。未評価ATをIDで返す。`plan.findings`または未評価ATがあればcomplete=false。実行済みFAILはcompleteな結果として記録する。 | 宣言外executorを使わず、導入・認証・権限変更/fallbackをしない。結果を永続化せず、全体不完全を隠さない。 | `CANDIDATE-U-ATCARRY-004, 009–013` |
+| `executeAcceptancePlan` | `(plan, preflightByAt, executors, declarations) => AcceptanceReleaseResult` | 計画、各ATのpreflight結果、登録済みexecutor、検証済み宣言を受ける。 | preflight readyの`required`だけをexecutorへ渡す。blocked/legacy/invalid/not_applicable/carry対象は呼び出さない。未評価ATをIDで返す。`plan.findings`または未評価ATがあればcomplete=false。実行済みFAILはcompleteな結果として記録する。 | 宣言外executorを使わず、導入・認証・権限変更/fallbackをしない。結果を永続化せず、全体不完全を隠さない。 | `CANDIDATE-U-ATCARRY-009–013` |
 
 L7候補oracleはこの対応表の各条件を実行可能な入力・期待出力へ落とす正本である。`PriorAcceptanceResult` は前回release head、宣言digest、pathをkeyとする全依存fingerprint、入力fingerprint、環境fingerprint、PASS種別、束縛強度を持つ。`RegisteredExecutionKind` は登録済みexecutor registryのkeyであり、未登録値は宣言findingとなる。上記の型名は契約を明確にするための型付き擬似署名であり、後続実装の既存ドメイン型を置き換える要求ではない。
 
@@ -202,4 +215,4 @@ release条件が適用され、宣言依存または既存graph edgeが変更集
 - **AC-101とは別責務。** `human-free-acceptance.md` は人手順lint、hook timeout実行、Claude CLI session証跡を所有する。本契約はAT宣言の完全性、release選択、環境事前検査を所有し、既存機構を呼び出したり複製したりしない。
 - 現行 `buildConsumerReadinessPlan` はsetup用のNode/npm/Git等のreadinessを扱うもので、個々のATの環境要件判定とは意味が異なる。一致する観測項目だけ再利用し、setup readinessをAT preflight全体の代用にしない。
 - 実装は段階導入する。まず有効な宣言と未移行残件を報告し、その後ATを所有元で作業に応じて移行する。未移行IDは可視かつ未受入のままにする。対象内に `legacy_unclassified` または `blocked` がある間はAC-078完了としない。
-- 未知のpath、読めないgraph入力、欠落したbase/head識別、未分類のruntime依存は `required` または `blocked` 側へ倒し、流用しない。グローバルな権限・導入許可は追加しない。
+- 未知のpath、読めないgraph入力、欠落したbase/head識別、未分類のruntime依存は流用せず、型付きfindingを残す。影響対象を絞れない場合は該当しうるATを `required` にし、全体をincompleteにする。`blocked` は環境事前検査に限る。グローバルな権限・導入許可は追加しない。
