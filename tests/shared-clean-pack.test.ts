@@ -23,8 +23,12 @@ import {
 } from "./support/pack-consumer-runtime.ts";
 import { needsSharedFixturePrebuild } from "./support/shared-fixture-selection.ts";
 
-function removePrivatePackFixtures(roots: readonly string[], sharedRoot: string | undefined): void {
-  const tempRoot = realpathSync.native(tmpdir());
+function removePrivatePackFixtures(
+  roots: readonly string[],
+  sharedRoot: string | undefined,
+  tempDirectory: string = tmpdir(),
+): void {
+  const tempRoot = realpathSync.native(tempDirectory);
   const samePath = (left: string, right: string) =>
     process.platform === "win32"
       ? left.toLocaleLowerCase("en-US") === right.toLocaleLowerCase("en-US")
@@ -71,32 +75,39 @@ function removePrivatePackFixtures(roots: readonly string[], sharedRoot: string 
 }
 
 describe("private Pack fixture cleanup path aliases", () => {
-  it("accepts a short-path-equivalent temp parent and still refuses linked roots", () => {
+  it("accepts an aliased private temp parent and protects shared and linked roots", () => {
     if (process.platform !== "win32") return;
 
     const canonicalTemp = realpathSync.native(tmpdir());
-    const alias = join(canonicalTemp, `ut-tdd-temp-alias-${process.pid}`);
-    const privateRoot = join(alias, `ut-tdd-fresh-pack-${process.pid}`);
-    const sharedRoot = mkdtempSync(join(canonicalTemp, "ut-tdd-pack-shared-sentinel-"));
-    const linkedRoot = join(canonicalTemp, `ut-tdd-fresh-pack-link-${process.pid}`);
+    const fixtureRoot = mkdtempSync(join(canonicalTemp, "ut-tdd-cleanup-alias-test-"));
+    const tempDirectory = join(fixtureRoot, "private-temp");
+    const alias = join(fixtureRoot, "temp-alias");
+    const privateRoot = join(alias, "ut-tdd-fresh-pack-private");
+    const sharedRoot = join(tempDirectory, "ut-tdd-fresh-pack-shared-sentinel");
+    const linkedRoot = join(tempDirectory, "ut-tdd-fresh-pack-linked");
     try {
-      symlinkSync(canonicalTemp, alias, "junction");
+      mkdirSync(tempDirectory);
+      symlinkSync(tempDirectory, alias, "junction");
       mkdirSync(privateRoot);
+      mkdirSync(sharedRoot);
       writeFileSync(join(privateRoot, "private.txt"), "private\n");
       writeFileSync(join(sharedRoot, "sentinel.txt"), "keep\n");
-      removePrivatePackFixtures([privateRoot], sharedRoot);
+      removePrivatePackFixtures([privateRoot], sharedRoot, tempDirectory);
       expect(existsSync(privateRoot)).toBe(false);
       expect(readFileSync(join(sharedRoot, "sentinel.txt"), "utf8")).toBe("keep\n");
 
+      expect(() => removePrivatePackFixtures([sharedRoot], sharedRoot, tempDirectory)).toThrow(
+        "failed to remove all private Pack fixture roots",
+      );
       symlinkSync(sharedRoot, linkedRoot, "junction");
-      expect(() => removePrivatePackFixtures([linkedRoot], sharedRoot)).toThrow(
+      expect(() => removePrivatePackFixtures([linkedRoot], sharedRoot, tempDirectory)).toThrow(
         "failed to remove all private Pack fixture roots",
       );
       expect(readFileSync(join(sharedRoot, "sentinel.txt"), "utf8")).toBe("keep\n");
     } finally {
       if (existsSync(linkedRoot)) unlinkSync(linkedRoot);
       if (existsSync(alias)) unlinkSync(alias);
-      rmSync(sharedRoot, { recursive: true, force: true });
+      rmSync(fixtureRoot, { recursive: true, force: true });
     }
   });
 });
