@@ -23,6 +23,10 @@ import { detachLinksBeforeRemove, type LinkOps } from "../../src/runtime/safe-re
 const now = "2026-12-11T12:00:00.000Z";
 const junctionName = "node_modules";
 
+function canonicalTempRoot(): string {
+  return resolve(realpathSync.native(tmpdir()));
+}
+
 interface JunctionFixture {
   root: string;
   primary: string;
@@ -80,7 +84,7 @@ function snapshotFiles(root: string): Map<string, string> {
 }
 
 function cleanupFixture(root: string): void {
-  const temp = resolve(tmpdir());
+  const temp = canonicalTempRoot();
   const absolute = resolve(root);
   const prefix = `${temp}${process.platform === "win32" ? "\\" : "/"}`;
   if (
@@ -109,7 +113,7 @@ function cleanupFixture(root: string): void {
 }
 
 function createJunctionFixture(): JunctionFixture {
-  const temp = resolve(tmpdir());
+  const temp = canonicalTempRoot();
   const root = resolve(mkdtempSync(join(temp, "ut-tdd-worktree-junction-")));
   if (!root.startsWith(`${temp}${process.platform === "win32" ? "\\" : "/"}`)) {
     throw new Error("fixture root escaped the operating system temporary directory");
@@ -136,6 +140,7 @@ function createJunctionFixture(): JunctionFixture {
     git(primary, "worktree", "add", "--quiet", "-b", "feature/junction-fixture", target, "HEAD");
 
     const stableTime = new Date(Date.parse(now) - 7 * 60 * 60 * 1000);
+    utimesSync(join(target, ".gitignore"), stableTime, stableTime);
     utimesSync(join(target, "tracked.txt"), stableTime, stableTime);
     const primaryNodeModules = join(primary, "node_modules");
     const junction = join(target, junctionName);
@@ -225,7 +230,9 @@ export function calibrateJunctionMutation(mode: "unlink-failed" | "absence-uncon
         // Mutation fixture reports success without removing the real junction.
       },
     };
-    expect(() => detachLinksBeforeRemove(fixture.target, ops)).toThrow();
+    expect(() => detachLinksBeforeRemove(fixture.target, ops)).toThrow(
+      mode === "unlink-failed" ? "safe_remove_unlink_failed:" : "safe_remove_link_remains:",
+    );
     expect(lstatSync(fixture.junction).isSymbolicLink()).toBe(true);
     const moved = join(fixture.root, "target-mutated");
     renameSync(fixture.target, moved);
