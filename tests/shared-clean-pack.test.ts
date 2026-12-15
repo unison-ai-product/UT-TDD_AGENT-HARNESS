@@ -1,14 +1,17 @@
 import {
   existsSync,
   lstatSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   realpathSync,
   rmSync,
+  symlinkSync,
+  unlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, dirname, join, resolve } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { gitTextTrimmed as git } from "./support/git.ts";
 import { heavyAfterAll, heavyBeforeAll } from "./support/hook-bounds.ts";
@@ -29,8 +32,6 @@ function removePrivatePackFixtures(roots: readonly string[], sharedRoot: string 
   const failures: unknown[] = [];
   for (const root of roots) {
     try {
-      if (sharedRoot && samePath(resolve(root), resolve(sharedRoot)))
-        throw new Error("shared Pack template is not disposable");
       let rootStat: ReturnType<typeof lstatSync>;
       try {
         rootStat = lstatSync(root);
@@ -41,15 +42,18 @@ function removePrivatePackFixtures(roots: readonly string[], sharedRoot: string 
       if (rootStat.isSymbolicLink() || !rootStat.isDirectory())
         throw new Error(`refusing to remove non-directory or linked Pack fixture root: ${root}`);
 
-      const absolute = resolve(root);
       const canonical = realpathSync.native(root);
+      const canonicalParent = realpathSync.native(dirname(root));
+      const canonicalShared = sharedRoot ? realpathSync.native(sharedRoot) : undefined;
+      if (canonicalShared && samePath(canonical, canonicalShared))
+        throw new Error("shared Pack template is not disposable");
       const name = basename(canonical);
       const allowedName =
         name.startsWith("ut-tdd-fresh-pack-") || name.startsWith("ut-tdd-pack-parity-pack-");
       if (
         !allowedName ||
-        !samePath(absolute, canonical) ||
-        !samePath(dirname(canonical), tempRoot)
+        !samePath(canonicalParent, tempRoot) ||
+        !samePath(dirname(canonical), canonicalParent)
       ) {
         throw new Error(`refusing to remove non-private Pack fixture root: ${root}`);
       }
@@ -65,6 +69,37 @@ function removePrivatePackFixtures(roots: readonly string[], sharedRoot: string 
   if (failures.length > 0)
     throw new AggregateError(failures, "failed to remove all private Pack fixture roots");
 }
+
+describe("private Pack fixture cleanup path aliases", () => {
+  it("accepts a short-path-equivalent temp parent and still refuses linked roots", () => {
+    if (process.platform !== "win32") return;
+
+    const canonicalTemp = realpathSync.native(tmpdir());
+    const alias = join(canonicalTemp, `ut-tdd-temp-alias-${process.pid}`);
+    const privateRoot = join(alias, `ut-tdd-fresh-pack-${process.pid}`);
+    const sharedRoot = mkdtempSync(join(canonicalTemp, "ut-tdd-pack-shared-sentinel-"));
+    const linkedRoot = join(canonicalTemp, `ut-tdd-fresh-pack-link-${process.pid}`);
+    try {
+      symlinkSync(canonicalTemp, alias, "junction");
+      mkdirSync(privateRoot);
+      writeFileSync(join(privateRoot, "private.txt"), "private\n");
+      writeFileSync(join(sharedRoot, "sentinel.txt"), "keep\n");
+      removePrivatePackFixtures([privateRoot], sharedRoot);
+      expect(existsSync(privateRoot)).toBe(false);
+      expect(readFileSync(join(sharedRoot, "sentinel.txt"), "utf8")).toBe("keep\n");
+
+      symlinkSync(sharedRoot, linkedRoot, "junction");
+      expect(() => removePrivatePackFixtures([linkedRoot], sharedRoot)).toThrow(
+        "failed to remove all private Pack fixture roots",
+      );
+      expect(readFileSync(join(sharedRoot, "sentinel.txt"), "utf8")).toBe("keep\n");
+    } finally {
+      if (existsSync(linkedRoot)) unlinkSync(linkedRoot);
+      if (existsSync(alias)) unlinkSync(alias);
+      rmSync(sharedRoot, { recursive: true, force: true });
+    }
+  });
+});
 
 // #2583 A: 共有 clean Pack は旧 per-file 作成と等価で、private clone は互いに隔離される。
 describe("shared clean Pack fixture (#2583 A)", () => {
