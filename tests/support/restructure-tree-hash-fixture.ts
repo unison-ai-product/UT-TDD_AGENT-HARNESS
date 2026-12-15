@@ -59,8 +59,8 @@ export class GitRepo {
   constructor(dir: string) {
     this.dir = dir;
   }
-  static init(extra: string[] = []): GitRepo {
-    const dir = mkdtempSync(join(tmpdir(), "rtreehash-"));
+  static init(extra: string[] = [], parentDir = tmpdir()): GitRepo {
+    const dir = mkdtempSync(join(parentDir, "rtreehash-"));
     const r = spawnSync("git", ["init", "-q", ...extra, dir], {
       env: { ...process.env, ...GIT_ENV },
     });
@@ -76,8 +76,15 @@ export class GitRepo {
     if (r.status !== 0) throw new Error(`git ${args.join(" ")}: ${String(r.stderr)}`);
     return String(r.stdout).trim();
   }
+  private readonly blobShas = new Map<string, string>();
+  /** 同じ内容の blob は repo ごとに 1 回だけ書く (base / codemod / expected / head の tree で再利用)。 */
   blob(content: string | Buffer): string {
-    return this.git(["hash-object", "-w", "--no-filters", "--stdin"], content);
+    const key = Buffer.from(content).toString("base64");
+    const known = this.blobShas.get(key);
+    if (known) return known;
+    const sha = this.git(["hash-object", "-w", "--no-filters", "--stdin"], content);
+    this.blobShas.set(key, sha);
+    return sha;
   }
   /** 一時 index だけで tree を作る (`git add` は使わない)。 */
   tree(files: Files): string {

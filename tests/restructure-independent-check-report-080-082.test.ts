@@ -1,5 +1,5 @@
 import { describe } from "vitest";
-import { redWithPreparationPair } from "./support/red-pair.ts";
+import { greenOracle } from "./support/red-pair.ts";
 import {
   CHECK_REPORT_RESOLUTION_PATH,
   type CheckReportFixture,
@@ -20,7 +20,7 @@ import {
 import type { Files } from "./support/restructure-tree-hash-fixture.ts";
 
 describe("Issue #2238 independent Check 6 report contract (Candidate Red)", () => {
-  redWithPreparationPair(
+  greenOracle(
     "CANDIDATE-U-RCODEMOD-080: admit a matching report including effective tree identity",
     (t) => {
       const fixture = makeKeepLineageFixture() as unknown as CheckReportFixture &
@@ -37,7 +37,7 @@ describe("Issue #2238 independent Check 6 report contract (Candidate Red)", () =
     },
   );
 
-  redWithPreparationPair(
+  greenOracle(
     "CANDIDATE-U-RCODEMOD-081: compare each report identity field to explicit input independently",
     (t) => {
       const fixture = makeKeepLineageFixture() as unknown as CheckReportFixture &
@@ -157,7 +157,7 @@ describe("Issue #2238 independent Check 6 report contract (Candidate Red)", () =
     },
   );
 
-  redWithPreparationPair(
+  greenOracle(
     "CANDIDATE-U-RCODEMOD-082: reject unreadable report schema before downstream identity checks",
     (t) => {
       const fixture = makeKeepLineageFixture() as unknown as CheckReportFixture &
@@ -210,7 +210,7 @@ describe("Issue #2238 independent Check 6 report contract (Candidate Red)", () =
     },
   );
 
-  redWithPreparationPair(
+  greenOracle(
     "CANDIDATE-U-RCODEMOD-2534a: a decoded but semantically blocked success report is invalid",
     (t) => {
       withScenario(
@@ -233,7 +233,7 @@ describe("Issue #2238 independent Check 6 report contract (Candidate Red)", () =
     },
   );
 
-  redWithPreparationPair(
+  greenOracle(
     "CANDIDATE-U-RCODEMOD-2534b: independently verify the caller move-table SHA against C's Git blob",
     (t) => {
       withScenario(

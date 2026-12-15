@@ -17,6 +17,16 @@ import type { MemoryEntry } from "../memory/index.ts";
 import { isCanonicalMemorySourcePath } from "../memory/service.ts";
 import { ensureDir, writeFileIfAbsentSync } from "../shared/fs.ts";
 import {
+  isValidStatusMarkerShape,
+  omitNoticeKind,
+  selectStopDeliverable,
+} from "./claude-notice-kind.ts";
+import {
+  CLAUDE_INBOX_TERMINAL_SCHEMA,
+  failClosedStatusMarkerIds,
+  reportOnce,
+} from "./claude-status-marker.ts";
+import {
   activateClaudeWakeGeneration,
   CLAUDE_WAKE_GENERATION_SCHEMA,
   type ClaudeWakeAuthority,
@@ -24,6 +34,7 @@ import {
   parseClaudeWakeGeneration,
   validateClaudeWakeClaimAuthority,
 } from "./claude-wake-generation-upgrade.ts";
+import { pruneRuntimeFiles } from "./claude-wake-prune.ts";
 import { requireProjectMemoryRoot } from "./project-memory-root.ts";
 
 export const CLAUDE_INBOX_SCHEMA = "ut-tdd.claude-inbox/v3" as const;
@@ -31,8 +42,7 @@ export const CLAUDE_INBOX_SCHEMA = "ut-tdd.claude-inbox/v3" as const;
 export const CLAUDE_INBOX_LEGACY_SCHEMA = "ut-tdd.claude-inbox/v2" as const;
 export const CLAUDE_WAKE_BODY_MAX_CHARS = 8_000;
 export const CLAUDE_INBOX_BACKLOG_WARN_AGE_MS = 15 * 60 * 1_000;
-export { CLAUDE_WAKE_GENERATION_SCHEMA };
-export const CLAUDE_INBOX_TERMINAL_SCHEMA = "ut-tdd.claude-inbox-terminal/v1" as const;
+export { CLAUDE_INBOX_TERMINAL_SCHEMA, CLAUDE_WAKE_GENERATION_SCHEMA };
 
 function runtimeSourceRevision(): string {
   const override = process.env.UT_TDD_RUNTIME_SOURCE_REVISION?.trim();
@@ -108,7 +118,9 @@ export type ClaudeInboxTerminalReason =
   | "claimed"
   | "pr_merged"
   | "pr_closed"
-  | "stale_head_replaced";
+  | "stale_head_replaced"
+  | "status_superseded"
+  | "status_expired";
 
 export interface ClaudeInboxReviewReceiptIdentity {
   readonly requestDigest: string;
@@ -133,6 +145,7 @@ export interface ClaudeInboxTerminalMarker {
   readonly exactHead?: string;
   readonly reviewRevision?: string;
   readonly authorFamily?: "codex" | "claude";
+  readonly supersededBy?: string;
 }
 
 export type ClaudeInboxTerminalDecision =
@@ -185,6 +198,7 @@ import {
   type ClaudeProviderInboxEntry,
   type ClaudeProviderMemoryInboxEntry,
   type ClaudeProviderReviewInboxEntry,
+  claudeTargetSessionId,
   computeClaudeProviderEntryId,
   computeClaudeProviderEnvelopeDigest,
   isValidClaudeProviderEnvelopeShape,
@@ -282,7 +296,7 @@ function safeFilePart(value: string): string {
   return value.replace(/[^A-Za-z0-9._-]/g, "_").slice(0, 160);
 }
 
-function inboxFileStem(entryId: string): string {
+export function inboxFileStem(entryId: string): string {
   const stableHash = createHash("sha256").update(entryId).digest("hex").slice(0, 12);
   const safeId = safeFilePart(entryId);
   return `${safeId.slice(0, 147)}_${stableHash}`;
@@ -367,7 +381,7 @@ function validateProviderBindingForDeclaredTarget(input: {
     entry,
     projectId,
     provider,
-    sessionId: bindingResult.binding.target.sessionId,
+    sessionId: claudeTargetSessionId(bindingResult.binding.target),
     expectedMemoryId: bindingResult.binding.memoryId,
     expectedOperationId: bindingResult.binding.operationId,
     expectedProducer: bindingResult.binding.producer,
@@ -448,7 +462,7 @@ function warnPublishIsNotDelivery(hook: ClaudeMemoryWakeHookStatus): void {
   );
 }
 
-function writeAuditLog(repoRoot: string, event: Record<string, unknown>): void {
+export function writeAuditLog(repoRoot: string, event: Record<string, unknown>): void {
   try {
     const path = logPath(repoRoot);
     ensureDir(join(path, ".."), { recursive: true });
@@ -658,7 +672,8 @@ export function decodeClaudeInboxEntry(value: string): ClaudeInboxEntry | undefi
                 "authorFamily",
               ]
             : [];
-    if (!hasExactKeys(parsed, expectedKeys)) return undefined;
+    if (!hasExactKeys(providerEnvelope ? omitNoticeKind(parsed) : parsed, expectedKeys))
+      return undefined;
     const entry = parsed as unknown as ClaudeInboxEntry;
     if (
       (!legacy && !providerEnvelope && entry.schemaVersion !== CLAUDE_INBOX_SCHEMA) ||
@@ -747,7 +762,7 @@ export function evaluateClaudeInboxTerminal(input: {
   return { terminal: false };
 }
 
-function terminalMarkerPath(root: string, entryId: string): string {
+export function terminalMarkerPath(root: string, entryId: string): string {
   return join(root, `${inboxFileStem(entryId)}.terminal.json`);
 }
 
@@ -775,7 +790,15 @@ function readTerminalMarker(path: string): ClaudeInboxTerminalMarker | undefined
       value.schema !== CLAUDE_INBOX_TERMINAL_SCHEMA ||
       typeof value.entryId !== "string" ||
       typeof value.reason !== "string" ||
-      !["claimed", "pr_merged", "pr_closed", "stale_head_replaced"].includes(value.reason) ||
+      ![
+        "claimed",
+        "pr_merged",
+        "pr_closed",
+        "stale_head_replaced",
+        "status_superseded",
+        "status_expired",
+      ].includes(value.reason) ||
+      !isValidStatusMarkerShape(value) ||
       typeof value.terminalAt !== "string" ||
       !Number.isFinite(Date.parse(value.terminalAt)) ||
       !["memory", "review"].includes(value.purpose as string)
@@ -811,7 +834,7 @@ function readTerminalMarker(path: string): ClaudeInboxTerminalMarker | undefined
   }
 }
 
-function terminalIds(root: string): Set<string> {
+export function terminalIds(root: string): Set<string> {
   const ids = new Set<string>();
   if (!existsSync(root)) return ids;
   for (const name of readdirSync(root).filter((candidate) =>
@@ -906,7 +929,7 @@ function recoverClaudeInboxBacklogAtRuntimeRoot(
   return { dryRun, inspected: entries.length, terminalized: results.length, entries: results };
 }
 
-function claimedIds(root: string): Set<string> {
+export function claimedIds(root: string): Set<string> {
   const ids = new Set<string>();
   if (!existsSync(root)) return ids;
   for (const name of readdirSync(root).filter((candidate) => candidate.endsWith(".claim"))) {
@@ -933,78 +956,11 @@ export function selectClaudeInboxEntry(
     .at(0);
 }
 
-const RETENTION_MS = 7 * 24 * 60 * 60 * 1_000;
-
-function activationRollbackMarkers(root: string): ReadonlySet<string> {
-  const journalRoot = join(root, "activation-journal");
-  if (!existsSync(journalRoot)) return new Set();
-  const markers = new Set<string>();
-  for (const name of readdirSync(journalRoot).filter((entry) => entry.endsWith(".json"))) {
-    try {
-      const journal = JSON.parse(readFileSync(join(journalRoot, name), "utf8")) as {
-        state?: unknown;
-        previousMarkerName?: unknown;
-      };
-      if (
-        journal.state === "planned" &&
-        typeof journal.previousMarkerName === "string" &&
-        journal.previousMarkerName.endsWith(".generation")
-      ) {
-        markers.add(journal.previousMarkerName);
-      }
-    } catch {
-      // Invalid journals fail closed during activation reconciliation.
-    }
-  }
-  return markers;
-}
-
-function pruneRuntimeFiles(root: string, nowMs: number): void {
-  if (!existsSync(root)) return;
-  const rollbackMarkers = activationRollbackMarkers(root);
-  for (const directory of [root, join(root, "inbox")]) {
-    if (!existsSync(directory)) continue;
-    for (const name of readdirSync(directory)) {
-      if (name.endsWith(".terminal.json")) {
-        const path = join(directory, name);
-        try {
-          const stat = statSync(path);
-          const marker = readTerminalMarker(path);
-          const evidencePath = marker
-            ? join(root, "inbox", `${inboxFileStem(marker.entryId)}.json`)
-            : null;
-          // A marker suppresses delivery while its inbox JSON is retained as
-          // evidence. Only an old orphan marker is eligible for cleanup.
-          if (
-            stat.isFile() &&
-            nowMs - stat.mtimeMs > RETENTION_MS &&
-            (evidencePath === null || !existsSync(evidencePath))
-          )
-            unlinkSync(path);
-        } catch {
-          // 競合削除は次回GCへ委ねる。
-        }
-        continue;
-      }
-      if (!name.endsWith(".claim") && !name.endsWith(".generation") && !name.endsWith(".json"))
-        continue;
-      if (directory === root && rollbackMarkers.has(name)) continue;
-      const path = join(directory, name);
-      try {
-        const stat = statSync(path);
-        if (stat.isFile() && nowMs - stat.mtimeMs > RETENTION_MS) unlinkSync(path);
-      } catch {
-        // 競合削除は次回GCへ委ねる。
-      }
-    }
-  }
-}
-
 function readInbox(repoRoot: string): ClaudeInboxEntry[] {
   return readInboxAtRuntimeRoot(runtimeRoot(repoRoot));
 }
 
-function readInboxAtRuntimeRoot(root: string): ClaudeInboxEntry[] {
+export function readInboxAtRuntimeRoot(root: string): ClaudeInboxEntry[] {
   const directory = join(root, "inbox");
   if (!existsSync(directory)) return [];
   return readdirSync(directory)
@@ -1351,6 +1307,44 @@ export function renderClaudeWakeMessage(entry: ClaudeInboxEntry): string {
   ].join("\n");
 }
 
+/** review entry を PR の観測 (merged / closed / stale head) で terminal にし、unavailable へ足す。 */
+function terminalizeReviewsByPullRequest(input: {
+  root: string;
+  inbox: readonly ClaudeInboxEntry[];
+  unavailable: Set<string>;
+  observe: ((pr: number) => ClaudeInboxPullRequestObservation | undefined) | undefined;
+  now: () => string;
+}): void {
+  const { root, inbox, unavailable, observe, now } = input;
+  for (const candidate of inbox) {
+    if (unavailable.has(candidate.id) || !observe || candidate.purpose !== "review") continue;
+    const observation = observe(candidate.pr);
+    const replacementExists = inbox.some(
+      (replacement) =>
+        replacement.purpose === "review" &&
+        replacement.id !== candidate.id &&
+        replacement.pr === candidate.pr &&
+        observation?.state === "OPEN" &&
+        replacement.exactHead === observation.headSha &&
+        !unavailable.has(replacement.id),
+    );
+    const decision = evaluateClaudeInboxTerminal({
+      entry: candidate,
+      pullRequest: observation,
+      replacementExists,
+    });
+    if (decision.terminal) {
+      ensureDir(root, { recursive: true });
+      writeFileIfAbsentSync(
+        terminalMarkerPath(root, candidate.id),
+        `${JSON.stringify(terminalMarkerFor(candidate, decision, now()))}\n`,
+        { mode: 0o600 },
+      );
+      unavailable.add(candidate.id);
+    }
+  }
+}
+
 export async function waitForClaudeMemory(input: {
   repoRoot: string;
   sessionId: string;
@@ -1384,7 +1378,10 @@ export async function waitForClaudeMemory(input: {
   const workspaceId = resolvedProject.projectNamespace;
   const projectId = resolvedProject.projectId;
   ensureDir(root, { recursive: true });
-  pruneRuntimeFiles(root, Date.now());
+  pruneRuntimeFiles(root, Date.now(), (path) => {
+    const marker = readTerminalMarker(path);
+    return marker ? inboxFileStem(marker.entryId) : null;
+  });
   const generationPath = join(root, `${safeFilePart(input.sessionId)}.generation`);
   const generation = `${process.pid}:${Date.now()}`;
   const leaseToken = randomBytes(32).toString("hex");
@@ -1450,45 +1447,26 @@ export async function waitForClaudeMemory(input: {
     for (const id of terminalIds(root)) unavailable.add(id);
     for (const id of unclaimable) unavailable.add(id);
     const inbox = readInboxAtRuntimeRoot(root);
-    for (const candidate of inbox) {
-      if (
-        unavailable.has(candidate.id) ||
-        !input.pullRequestState ||
-        candidate.purpose !== "review"
-      )
-        continue;
-      const observation = observePullRequestOnce(candidate.pr);
-      const replacementExists = inbox.some(
-        (replacement) =>
-          replacement.purpose === "review" &&
-          replacement.id !== candidate.id &&
-          replacement.pr === candidate.pr &&
-          observation?.state === "OPEN" &&
-          replacement.exactHead === observation.headSha &&
-          !unavailable.has(replacement.id),
-      );
-      const decision = evaluateClaudeInboxTerminal({
-        entry: candidate,
-        pullRequest: observation,
-        replacementExists,
-      });
-      if (decision.terminal) {
-        ensureDir(root, { recursive: true });
-        const markerPath = terminalMarkerPath(root, candidate.id);
-        writeFileIfAbsentSync(
-          markerPath,
-          `${JSON.stringify(terminalMarkerFor(candidate, decision, now()))}\n`,
-          { mode: 0o600 },
-        );
-        unavailable.add(candidate.id);
-      }
-    }
-    const candidates = inbox
-      .filter((candidate) => candidate.targetWorkspaceId === workspaceId)
-      .sort(
-        (left, right) =>
-          left.createdAt.localeCompare(right.createdAt) || left.id.localeCompare(right.id),
-      );
+    for (const id of failClosedStatusMarkerIds({
+      entries: inbox,
+      markerPathFor: (entryId) => terminalMarkerPath(root, entryId),
+      audit: (event) => writeAuditLog(input.repoRoot, event),
+    }))
+      unavailable.add(id);
+    terminalizeReviewsByPullRequest({
+      root,
+      inbox,
+      unavailable,
+      observe: input.pullRequestState ? observePullRequestOnce : undefined,
+      now,
+    });
+    const candidates = selectStopDeliverable(
+      inbox.filter((candidate) => candidate.targetWorkspaceId === workspaceId),
+      (entry) =>
+        reportOnce(`unknown:${root}:${entry.id}`, () =>
+          writeAuditLog(input.repoRoot, { event: "notice_kind_unknown", entryId: entry.id }),
+        ),
+    );
     for (const entry of candidates) {
       if (unavailable.has(entry.id)) continue;
       if (entry.schemaVersion !== CLAUDE_PROVIDER_INBOX_SCHEMA && !input.allowLegacy) {

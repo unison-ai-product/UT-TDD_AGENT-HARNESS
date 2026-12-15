@@ -5,11 +5,18 @@ import { isCanonicalMemorySourcePath } from "../memory/service.ts";
 export const CLAUDE_PROVIDER_INBOX_SCHEMA = "ut-tdd.claude-inbox/v4" as const;
 export type ClaudeProvider = "codex" | "claude";
 
-export type ClaudeProviderTarget = {
-  readonly scope: "session";
-  readonly provider: ClaudeProvider;
-  readonly sessionId: string;
-};
+export type ClaudeProviderTarget =
+  | {
+      readonly scope: "session";
+      readonly provider: ClaudeProvider;
+      readonly sessionId: string;
+    }
+  | {
+      /** noticeKind=status の宛先 (notification-kind.md §4.3)。session に固定しない。 */
+      readonly scope: "lane";
+      readonly provider: ClaudeProvider;
+      readonly role?: string;
+    };
 
 export interface ClaudeProviderEnvelope {
   readonly projectId: string;
@@ -52,6 +59,8 @@ interface ClaudeProviderInboxBase extends ClaudeProviderEnvelope {
   readonly operationId: string;
   readonly targetWorkspaceId: string;
   readonly createdAt: string;
+  /** 省略時は action (notification-kind.md §1)。envelopeDigest の preimage には入れない。 */
+  readonly noticeKind?: "status";
 }
 
 export interface ClaudeProviderMemoryInboxEntry extends ClaudeProviderInboxBase {
@@ -106,6 +115,15 @@ function validProvider(value: unknown): value is ClaudeProvider {
 function validProviderTarget(value: unknown): value is ClaudeProviderTarget {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const target = value as Record<string, unknown>;
+  if (target.scope === "lane") {
+    const keys = Object.keys(target);
+    return (
+      validProvider(target.provider) &&
+      keys.every((key) => ["scope", "provider", "role"].includes(key)) &&
+      (target.role === undefined ||
+        (typeof target.role === "string" && target.role.trim().length > 0))
+    );
+  }
   return (
     target.scope === "session" &&
     Object.keys(target).length === 3 &&
@@ -132,6 +150,10 @@ export function isValidClaudeProviderEnvelopeShape(entry: ClaudeProviderInboxEnt
   );
 }
 
+export function claudeTargetSessionId(target: ClaudeProviderTarget): string {
+  return target.scope === "session" ? target.sessionId : "";
+}
+
 export function validateClaudeProviderEnvelope(
   entry: ProviderEntry,
   expected: ClaudeProviderEnvelopeExpectation,
@@ -148,10 +170,10 @@ export function validateClaudeProviderEnvelope(
   }
   if (entry.target.scope !== expected.target.scope)
     return { ok: false, reason: "target_scope_mismatch" };
+  if (entry.target.provider !== expected.target.provider) {
+    return { ok: false, reason: "target_provider_mismatch" };
+  }
   if (entry.target.scope === "session" && expected.target.scope === "session") {
-    if (entry.target.provider !== expected.target.provider) {
-      return { ok: false, reason: "target_provider_mismatch" };
-    }
     if (entry.target.sessionId !== expected.target.sessionId) {
       return { ok: false, reason: "target_session_mismatch" };
     }
@@ -215,8 +237,17 @@ export function buildClaudeProviderInboxEntry(input: {
   workspaceId: string;
   producer: { provider: ClaudeProvider; sessionId: string };
   target: ClaudeProviderTarget;
+  /** 省略時は action。action / status 以外は notice_kind_invalid で発行しない。 */
+  noticeKind?: unknown;
   now?: string;
 }): ClaudeProviderMemoryInboxEntry {
+  if (
+    input.noticeKind !== undefined &&
+    input.noticeKind !== "action" &&
+    input.noticeKind !== "status"
+  ) {
+    throw new Error("notice_kind_invalid");
+  }
   if (!input.projectId.trim()) throw new Error("claude_provider_project_id_required");
   if (!input.operationId.trim()) throw new Error("claude_inbox_operation_id_required");
   if (!/^[a-f0-9]{64}$/.test(input.workspaceId))
@@ -256,6 +287,7 @@ export function buildClaudeProviderInboxEntry(input: {
     createdAt: input.now ?? new Date().toISOString(),
     ...envelope,
     envelopeDigest,
+    ...(input.noticeKind === "status" ? { noticeKind: "status" as const } : {}),
   };
 }
 
@@ -272,8 +304,11 @@ export function buildClaudeProviderReviewInboxEntry(input: {
   exactHead: string;
   reviewRevision: string;
   authorFamily: "codex" | "claude";
+  /** status は review に許さない (notice_kind_conflict)。 */
+  noticeKind?: unknown;
   now?: string;
 }): ClaudeProviderReviewInboxEntry {
+  if (input.noticeKind === "status") throw new Error("notice_kind_conflict");
   const memoryEntry = buildClaudeProviderInboxEntry(input);
   const review = {
     requestDigest: input.requestDigest,
