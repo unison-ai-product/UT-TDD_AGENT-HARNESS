@@ -173,8 +173,8 @@ surface まで (doctor が「層群 X freeze 完了 → 検証サイクル発火
 
 この節は L6 の pair-freeze が扱う設計文書の採否と、FR-004 の work item が扱う作業の許可を分ける。チケットの正本は GitHub Issue / Sub-issue / PR であり、必須の記載は「やること」「根拠コマンドを含むゴールの検証」「親の参照」の 3 つである。ローカル ticket store、tracked copy、projection、lease / scope / base・HEAD / budget / digest の ticket field は作らない (V4D-055/056、#1800)。
 
-- **設計本文と設計判断の正本**は対応する設計文書である。Issue は作業の許可を記録するが、Issue 本文を設計本文・設計判断の正本として扱わない。作業記述、検証方法、親への参照は Issue に記載できる。語句だけを走査して Issue intake を拒否する規則は設けない。AC-038 (a) の deny は、Issue の文章を設計契約として採用しないことを意味し、L5/L6 改訂の work item 自体を拒否する意味ではない。
+- **設計本文と設計判断の正本**は対応する設計文書である。Issue は作業の許可を記録するが、Issue 本文を設計本文・設計判断の正本として扱わない。作業記述、検証方法、親への参照は Issue に記載できる。語句だけを走査して Issue intake を拒否する規則は設けない。AC-038 (a) は起票前または受領時の既存の意味レビューで扱う。例えば必須 3 欄を満たす Issue の「やること」に L4 以上の設計本文と具体的な設計判断を書き、対応する設計文書が存在しない場合、reviewer はその内容での起票・着手を deny し、設計本文・判断を対応する設計文書へ移し、Issue には作業・検証・親参照と設計文書 path/revision のみを置いた再提出を求める。観測点は Issue intake / work authorization の意味レビュー結果 (deny と、文書へ移設した再提出の accept) であり、freeze 要求の有無や後続 lint には依存しない。自動 keyword lint、Issue store、追加台帳は設けない。
 - **L5 詳細設計 / L6 仕様の改訂と Reverse は有効な作業単位**として Issue に記載できる。作業 item は変更対象と完了検証を示す。lease や書込み scope を発行したり、ticket が書込み権限を与えたりする契約を追加しない (AC-038 (b)、V4D-056)。
-- **ticket の完了は設計文書の accept ではない**。Issue の close / PR の merge だけでは設計文書の `status` を変えず、L4 本文を `confirmed` にしない。設計の accept は当該文書と pair の freeze review に属し、§7 の文書状態・pair 条件で判定する (AC-038 (c))。
+- **ticket の完了は設計文書の accept ではない**。Issue の close / PR の merge だけでは設計文書の `status` を変えず、L4 本文を `confirmed` にしない。設計の accept は当該文書と pair の freeze review に属する。pair 整合は §1–§6 の `loadPairDocs` / `analyzePairFreeze`、検証サイクルの発火可否は §7.3 の `analyzeVerificationGroups` が判定する。後者は文書単体の accept 判定ではない。AC-038 (c) の観測点は、ticket close / PR merge 後も L4 文書と pair が draft のままであること、および別途 freeze review PASS と status-only freeze commit を経た場合だけ confirmed になること (governance `operating-rules-review-merge.md` §設計 doc の status を confirmed にする条件) である。
 
 対応する受入 oracle 候補は `docs/test-design/harness/L7-unit-test-design.md` の `CANDIDATE-U-WORKITEM-001`〜`003` に置く。ここでは ticket の文章を機械で lint する関数を新設しない。検証対象は記録の正本と freeze 判断の境界である。
