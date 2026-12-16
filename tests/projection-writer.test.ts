@@ -65,6 +65,58 @@ describe("SECRET_PATTERN word-boundary anchoring", () => {
 });
 
 describe("IT-DB-01/02: harness.db projection writer", () => {
+  it("rebuilds runtime skill observations without materializing retired rate signals", () => {
+    const root = mkdtempSync(join(tmpdir(), "ut-tdd-skill-rate-retirement-"));
+    try {
+      const sessionDir = join(root, ".ut-tdd", "logs", "session");
+      mkdirSync(sessionDir, { recursive: true });
+      writeFileSync(
+        join(sessionDir, "runtime.jsonl"),
+        `${JSON.stringify({
+          ts: "2026-12-16T00:00:00.000Z",
+          session_id: "session-skill-rate-retirement",
+          event_type: "tool_use",
+          tool: "Bash",
+          target: "Bash (skill)",
+          outcome: "ok",
+        })}\n`,
+        "utf8",
+      );
+
+      const db = openHarnessDb(":memory:", { repoRoot: root });
+      try {
+        const result = rebuildHarnessDb({
+          repoRoot: root,
+          db,
+          skipTokenTelemetry: true,
+          relationGraph: { nodes: [], edges: [], verificationProfiles: [], findings: [] },
+          documentExports: {
+            document_export_runs: [],
+            document_export_datasets: [],
+            document_export_artifacts: [],
+            findings: [],
+            actionsTaken: [],
+            ok: true,
+          },
+        });
+
+        expect(result.ok).toBe(true);
+        expect(rowCounts(db).skill_invocations).toBe(1);
+        expect(
+          db
+            .prepare(
+              "SELECT metric FROM quality_signals WHERE metric IN ('skill_firing_rate', 'skill_acceptance_rate')",
+            )
+            .all(),
+        ).toEqual([]);
+      } finally {
+        db.close();
+      }
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it("rebuilds a clean pack repo with root skills and no docs/plans", () => {
     const root = mkdtempSync(join(tmpdir(), "ut-tdd-pack-projection-"));
     try {

@@ -94,13 +94,6 @@ describe("U-FR-L1-36: projectSkillEvaluations", () => {
       expect(row?.adoption_count).toBeNull();
       expect(row?.success_count).toBeNull();
       expect(row?.evaluated_at).toBe(asOf);
-      expect(
-        db
-          .prepare(
-            "SELECT metric FROM quality_signals WHERE metric IN ('skill_firing_rate', 'skill_acceptance_rate')",
-          )
-          .all(),
-      ).toEqual([]);
     } finally {
       db.close();
     }
