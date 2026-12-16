@@ -1,5 +1,14 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -30,7 +39,11 @@ import {
   type SetupState,
   transformCleanDistributionArtifact,
 } from "../src/setup/index.ts";
-import { COMMON_FILES, type TemplateSet } from "../src/setup/templates.ts";
+import {
+  BUILTIN_GITHUB_TEMPLATES,
+  COMMON_FILES,
+  type TemplateSet,
+} from "../src/setup/templates.ts";
 
 /** in-memory file store + gh 呼び出し記録の mock deps (now 固定で決定論)。 */
 function mockDeps(
@@ -313,6 +326,57 @@ describe("setup solo/team (PLAN-L7-03 add-impl / U-SETUP)", () => {
       const written = emitSetup(plan, templates, deps);
       expect(written).toContain(join(".github", "CODEOWNERS"));
       expect(deps.files.get(join(repo, ".github", "CODEOWNERS"))).toContain("@org/tl");
+    } finally {
+      rmSync(repo, { recursive: true, force: true });
+    }
+  });
+
+  it("U-SETUP-004b3: built-in .gitattributes is stable and consumer templates still override it", () => {
+    const sourceTemplate = join(
+      process.cwd(),
+      "docs",
+      "templates",
+      "github",
+      "common",
+      ".gitattributes",
+    );
+    expect(existsSync(sourceTemplate)).toBe(false);
+
+    const builtin = BUILTIN_GITHUB_TEMPLATES["common/.gitattributes"];
+    expect(Buffer.byteLength(builtin, "utf8")).toBe(230);
+    expect(createHash("sha256").update(builtin, "utf8").digest("hex")).toBe(
+      "1e39fd04d7b56e1eaa1f58264abe549cb4906c8084b9e03fc835c3626772b0ef",
+    );
+
+    const repo = mkdtempSync(join(tmpdir(), "ut-tdd-setup-gitattributes-"));
+    try {
+      const fallbackTemplates = loadTemplates(repo);
+      expect(fallbackTemplates["common/.gitattributes"]).toBe(builtin);
+      const fallbackDeps = mockDeps({ repoRoot: repo, templates: fallbackTemplates });
+      const fallbackWritten = emitSetup(
+        planSetup("0-A", { dryRun: false }),
+        fallbackTemplates,
+        fallbackDeps,
+      );
+      expect(fallbackWritten).toContain(".gitattributes");
+      expect(fallbackDeps.files.get(join(repo, ".gitattributes"))).toBe(builtin);
+
+      const override = "# consumer-owned attributes\n*.local text eol=crlf\n";
+      const consumerTemplate = join(
+        repo,
+        "docs",
+        "templates",
+        "github",
+        "common",
+        ".gitattributes",
+      );
+      mkdirSync(join(repo, "docs", "templates", "github", "common"), { recursive: true });
+      writeFileSync(consumerTemplate, override, "utf8");
+      const overrideTemplates = loadTemplates(repo);
+      expect(overrideTemplates["common/.gitattributes"]).toBe(override);
+      const overrideDeps = mockDeps({ repoRoot: repo, templates: overrideTemplates });
+      emitSetup(planSetup("0-A", { dryRun: false }), overrideTemplates, overrideDeps);
+      expect(overrideDeps.files.get(join(repo, ".gitattributes"))).toBe(override);
     } finally {
       rmSync(repo, { recursive: true, force: true });
     }
@@ -987,6 +1051,10 @@ describe("setup solo/team (PLAN-L7-03 add-impl / U-SETUP)", () => {
     expect(plan.ok).toBe(true);
     expect(plan.cleanRepo).toBe("unison-ai-product/UT-TDD_AGENT-HARNESS-Pack");
     const sourcePaths = walkRepoCandidatePaths(process.cwd());
+    expect(sourcePaths).not.toContain("docs/templates/github/common/.gitattributes");
+    expect(plan.artifactPaths).not.toContain("docs/templates/github/common/.gitattributes");
+    expect(plan.artifactPaths).toContain("src/setup/templates.ts");
+    expect(plan.artifactPaths).toContain(".gitattributes");
     for (const path of dogfoodGovernanceDocs) {
       expect(plan.artifactPaths).not.toContain(path);
       if (sourcePaths.includes(path)) expect(plan.excludedPaths).toContain(path);
