@@ -66,6 +66,25 @@ analyzeModuleDrift(docs: { listed, actual }) -> { orphans, listedCount, actualCo
 | `analyzeCodingRules` | analyzeCodingRules(docs: CodingRulesDoc[], policy?: CodingRulesPolicy, workflowDocs?: CodingWorkflowDoc[]) => CodingRulesResult | TypeScript source/test docs、coding-rule SSoT、workflow placement docs を与える。 | explicit `any`、TS/lint suppression comment、kebab-case / kebab-case `.test.ts` / `index.ts` 外の TS file name、引数 3 個超の source function、empty/rethrow-only catch block、module-boundary drift、machine-surface language drift、SSoT policy drift、workflow anchor 欠落を violation として返す。 | coding rule は requirements-level SSoT かつ workflow artifact である。test は no-any/suppression/naming check を保持し、max-params / structured-error / module-boundary は `src/**` に適用する。CLI/doctor/lint/gate decision token は、周囲の prose が日本語でも ASCII のままにする。 | U-CODE-001..010 |
 | `analyzeDddTddRules` | analyzeDddTddRules(input: DddTddInputs) => DddTddResult | DDD/TDD rule SSoT、workflow docs、source/test docs、PLAN docs、L7/L8 test-design docs を与える。 | policy drift、workflow anchor drift、domain-boundary import、invariant oracle gap、Red-first evidence 欠落、weak test oracle、integration GWT 欠落を violation として返す。 | quantitative check は qualitative review と分離する。ただし freeze-significant point は test evidence と reviewer evidence の両方を要求する。 | U-DDDTDD-001..009 / U-FR-L1-50 |
 
+### §3.2 legacy token inventory (FR-026 / AC-036(a)) — 退役 → 担当 check → 走査範囲
+
+UTV4-FR-026 の「legacy token の完全 inventory は退役ごとに限る」は、新しい inventory 機構を作らず、**既存 check が持つ退役ごとの固定 pattern 一覧そのもの**を inventory として宣言して満たす。一覧にある退役の token が current surface に出れば、担当 check が fail-close する。
+
+| 退役 | 担当 check (doctor 名 / 関数) | pattern 一覧 | 走査範囲 |
+|---|---|---|---|
+| Bun (spawn / `bun:` import / Bun global) | `runtime-portability` / `analyzeRuntimePortability` (rule: `bun-runtime-spawn` / `bun-module-import` / `bun-global-reference`) | `src/lint/runtime-portability.ts` の `BUN_*_PATTERN` と debt allowlist (path 完全一致の行数 pin) | `src/` / `.claude/hooks/` / `scripts/` / `tests/` |
+| Bun 最終撤去 (到達可能な Bun surface、receipt) | `bun-final-retirement` / `collectFinalRetirementFindings` | 追跡 file の surface 分類 (`classifyTrackedSurface`) | tracked file 全体。**CLI のみ (`src/cli.ts:85`)。doctor には未配線** |
+| 旧 runtime 名・command・path (env prefix / `<旧名> codex\|claude\|plan\|gate\|handover` / `.<旧名>/` / `pmo-<旧名>-`) | `runtime-portability` (rule: `legacy-runtime-marker`, `local-absolute-path`) | `LEGACY_RUNTIME_MARKER_PATTERN` / `LOCAL_ABSOLUTE_PATH_PATTERN` | `src/` / `.claude/hooks/` / `scripts/` (絶対 path は `tests/` 以外の全 surface) |
+| 同上 (asset 側) | `asset-drift` / `analyzeAssetDrift` (kind: `legacy-source-path-residue` / `legacy-command-residue` / `legacy-runtime-name-residue`) | `src/lint/asset-drift.ts` の `LEGACY_*_PATTERNS` | `skills` (無ければ `docs/skills`) / `.claude/agent-memory` / `docs/templates/prompts` の `.md` のみ (`asset-drift.ts:95-101`) |
+| 旧 9-mode 残骸 (`9-mode` の語) | `asset-drift` (kind: `legacy-runtime-name-residue`) | `LEGACY_RUNTIME_NAME_PATTERNS` へ `9-mode` の 1 行を追加 (既存 pattern 一覧への追記。新 lint は作らない) | 上記 asset 側と同じ。L0 概念層 (`concept_v3.1`) の 9-mode は正本の概念語であり走査対象外 |
+| PLAN 機構 (#1078) | 対象外 | — | 退役が未完了 (`PLAN-L` が `src/` に残存) のため 1.0.0 の inventory に入れない。#1078 完了後に行を足す |
+
+**実測した gap** (改善は別 PR):
+
+- `bun-final-retirement` は CLI からのみ呼ばれ、doctor に入っていない。doctor へ配線するのは別の code PR とする。
+- `asset-drift` の走査は skills / agent-memory / prompts の `.md` に限られ、`src/` や docs 本文は走査しない。`src/` 側の退役 token は `runtime-portability` が担当する。
+- oracle: CANDIDATE-U-RETINV-001..005 ([L7-module-drift-test-design.md](../../../test-design/harness/L7-module-drift-test-design.md) §1.16.1)。
+
 ### Cross-Artifact Relation Graph 追補 (A-124/A-125 / PLAN-L6-31)
 
 この追補は cross-artifact graph と verification-profile projection の L6 function-design entry である。PLAN-RECOVERY-03 が露出させた design gap を閉じる。これら contracts が L7 unit oracles と L7 implementation PLAN で覆われるまで、relation graph source code は authorized ではない。
