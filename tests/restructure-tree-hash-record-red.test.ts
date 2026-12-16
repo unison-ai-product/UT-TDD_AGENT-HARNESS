@@ -379,7 +379,7 @@ describe("restructure tree hash: claim scope and record (Red)", () => {
     },
   );
 
-  redWithPreparationPair(
+  greenOracle(
     "CANDIDATE-U-RTREEHASH-050/051(i): trusted generation uses the gate TE once per independent run",
     (t) => {
       withScenario(
@@ -416,7 +416,7 @@ describe("restructure tree hash: claim scope and record (Red)", () => {
     },
   );
 
-  redWithPreparationPair(
+  greenOracle(
     "CANDIDATE-U-RTREEHASH-054(v): a valid-looking baseline from a side branch is rejected before the gate",
     (t) => {
       withScenario(
@@ -442,7 +442,7 @@ describe("restructure tree hash: claim scope and record (Red)", () => {
     },
   );
 
-  redWithPreparationPair(
+  greenOracle(
     "CANDIDATE-U-RTREEHASH-058: trusted generation inputs are reproducible and digest-covered",
     (t) => {
       withScenario(
@@ -470,7 +470,7 @@ describe("restructure tree hash: claim scope and record (Red)", () => {
     },
   );
 
-  redWithPreparationPair(
+  greenOracle(
     "CANDIDATE-U-RTREEHASH-057(iv)(v): trusted baseline and T0 returned by the gate must match the request",
     (t) => {
       withScenario(
