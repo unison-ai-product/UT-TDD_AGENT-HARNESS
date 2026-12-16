@@ -240,6 +240,7 @@ export const TARGET_PLACEMENT_ROWS: readonly TargetPlacementRow[] = Object.freez
   pathRow({ id: "TPR-053", cls: "tool-root", target: ".gitignore", source: ".gitignore" }),
   pathRow({ id: "TPR-054", cls: "tool-root", target: ".gitattributes", source: ".gitattributes" }),
   pathRow({ id: "TPR-055", cls: "tool-root", target: ".editorconfig", source: ".editorconfig" }),
+  pathRow({ id: "TPR-056", cls: "tool-root", target: "SECURITY.md", source: "SECURITY.md" }),
   ...[0, 1, 2, 3, 4, 5, 6].map((n) =>
     layerRow({
       id: `TPR-06${n}`,

@@ -40,6 +40,17 @@ for (const [i, d] of ledger.entries()) {
   if (typeof d.summary_ja !== "string" || d.summary_ja.trim() === "") fail(`${at}: summary_ja が空`);
   if (!["active", "superseded"].includes(d.status)) fail(`${at}: status は active | superseded`);
   if (typeof d.high_impact !== "boolean") fail(`${at}: high_impact が boolean でない`);
+  if (typeof d.verified !== "boolean") fail(`${at}: verified が boolean でない`);
+  if (d.policy_changes !== undefined) {
+    if (!Array.isArray(d.policy_changes) || d.policy_changes.length === 0) fail(`${at}: policy_changes は空でない配列`);
+    else
+      for (const c of d.policy_changes) {
+        const ok =
+          c && typeof c === "object" && typeof c.path === "string" && c.path !== "" &&
+          Number.isInteger(c.pr) && c.pr > 0 && /^[0-9a-f]{64}$/.test(c.target_digest ?? "");
+        if (!ok) fail(`${at}: policy_changes の要素は { path, pr (正の整数), target_digest (sha256 hex) }`);
+      }
+  }
   if (!Array.isArray(d.maps_to)) fail(`${at}: maps_to が配列でない`);
   if (d.status === "superseded" && !d.superseded_by) fail(`${at}: superseded なのに superseded_by が無い`);
   if (d.status === "active" && d.superseded_by) fail(`${at}: active なのに superseded_by がある`);
