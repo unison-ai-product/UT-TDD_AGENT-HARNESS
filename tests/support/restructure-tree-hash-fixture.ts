@@ -6,6 +6,7 @@ import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { BOOKKEEPING_PATHS } from "../../src/github/design-protection-restructure-inputs.ts";
 import type { TestCodemodPort } from "../../src/restructure/tree-hash-types.ts";
 import type { RedContext } from "./red-pair.ts";
 
@@ -29,6 +30,9 @@ export interface Scenario {
   repo: GitRepo;
   base: string;
   codemodCommit: string;
+  /** T0 から分岐した trusted-main 候補。trusted fixture では refs/remotes/origin/main を指す。 */
+  trustedBase?: string;
+  bookkeepingPaths: readonly string[];
   files: Files;
   moves: Move[];
   moveTable: MoveTableInput;
@@ -113,6 +117,9 @@ export class GitRepo {
     const stamp = `${1_700_000_000 + this.counter} +0000`;
     return this.git(args, undefined, { GIT_AUTHOR_DATE: stamp, GIT_COMMITTER_DATE: stamp });
   }
+  updateRef(ref: string, oid: string): void {
+    this.git(["update-ref", ref, oid]);
+  }
   ls(treeish: string): Record<string, { mode: string; sha: string }> {
     const out: Record<string, { mode: string; sha: string }> = {};
     for (const line of this.git(["ls-tree", "-r", treeish]).split("\n")) {
@@ -176,10 +183,22 @@ export function applyMoves(files: Files, moves: Move[], rewrites: Record<string,
 }
 
 export function scenario(
-  opts: { files?: Files; moves?: Move[]; rewrites?: Record<string, string>; repo?: GitRepo } = {},
+  opts: {
+    files?: Files;
+    moves?: Move[];
+    rewrites?: Record<string, string>;
+    repo?: GitRepo;
+    trustedBaseline?: boolean;
+  } = {},
 ): Scenario {
   const repo = opts.repo ?? GitRepo.init();
-  const files = opts.files ?? baseFiles();
+  const bookkeepingPaths = BOOKKEEPING_PATHS;
+  const files: Files = {
+    ...(opts.files ?? baseFiles()),
+    ...(opts.trustedBaseline
+      ? Object.fromEntries(bookkeepingPaths.map((path) => [path, { content: `T0 ${path}\n` }]))
+      : {}),
+  };
   const moves = opts.moves ?? DEFAULT_MOVES;
   const rewrites = opts.rewrites ?? DEFAULT_REWRITES;
   const base = repo.commit(repo.tree(files), []);
@@ -192,17 +211,29 @@ export function scenario(
   };
   const codemodFiles: Files = {
     ...files,
+    ...(opts.trustedBaseline
+      ? Object.fromEntries(bookkeepingPaths.map((path) => [path, { content: `B ${path}\n` }]))
+      : {}),
     [MOVE_TABLE_PATH]: { content: docText },
     [RESOLUTION_PATH]: { content: "{}\n" },
     "tools/codemod.txt": { content: "codemod implementation placeholder\n" },
   };
   const codemodCommit = repo.commit(repo.tree(codemodFiles), [base], "codemod");
-  const expectedFiles = applyMoves(files, moves, rewrites);
+  if (opts.trustedBaseline) repo.updateRef("refs/remotes/origin/main", codemodCommit);
+  const trustedFiles = opts.trustedBaseline
+    ? {
+        ...files,
+        ...Object.fromEntries(bookkeepingPaths.map((path) => [path, { content: `B ${path}\n` }])),
+      }
+    : files;
+  const expectedFiles = applyMoves(trustedFiles, moves, rewrites);
   const expectedTree = repo.tree(expectedFiles);
   return {
     repo,
     base,
     codemodCommit,
+    ...(opts.trustedBaseline ? { trustedBase: codemodCommit } : {}),
+    bookkeepingPaths,
     files,
     moves,
     moveTable,
