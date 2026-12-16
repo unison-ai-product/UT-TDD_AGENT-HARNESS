@@ -141,7 +141,12 @@ describe("restructure tree hash: claim scope and record (Red)", () => {
           );
           const digest = probe.result_sha256;
           t.expect(digest).toMatch(/^[0-9a-f]{64}$/);
-          const linux = { ...probe.environment, result_sha256: digest };
+          const linux = {
+            ...probe.environment,
+            os: "linux",
+            autocrlf: "false",
+            result_sha256: digest,
+          };
           const windows = {
             ...probe.environment,
             os: "win32",
@@ -158,7 +163,7 @@ describe("restructure tree hash: claim scope and record (Red)", () => {
             }),
           );
           t.expect(out.ok).toBe(expected !== "failure");
-          if (expected === "failure") t.expect(out.exit).toBe(1);
+          t.expect(out.exit).toBe(expected === "failure" ? 1 : 0);
           t.expect(out.record).toBeDefined();
           if (out.record) t.expect(out.record.verdict).toBe(expected);
         };
