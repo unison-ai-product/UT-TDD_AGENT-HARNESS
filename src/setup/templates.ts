@@ -36,8 +36,7 @@ export const BUILTIN_GITHUB_TEMPLATES: TemplateSet = {
     "end_of_line = crlf",
     "",
   ].join("\n"),
-  // Consumer-side `docs/templates/github/common/.gitattributes` may override this fallback.
-  // The repository copy is omitted; the byte-identical builtin ships in `src` and Pack.
+  // Consumer template overrides the copy omitted from the repository; this byte-identical builtin ships in `src` and Pack.
   "common/.gitattributes": [
     "# UT-TDD line-ending normalization (止: CRLF/LF churn)",
     "* text=auto eol=lf",
