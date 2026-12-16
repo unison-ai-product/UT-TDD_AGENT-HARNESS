@@ -2,10 +2,8 @@ import { createHash } from "node:crypto";
 import { describe, expect } from "vitest";
 import type { TreeEntry } from "../src/restructure/git-tree.ts";
 import type { Candidate } from "../src/restructure/reference-candidates.ts";
-import {
-  candidatesForLine,
-  classifyContractOccurrence,
-} from "../src/restructure/reference-candidates.ts";
+import { candidatesForLine } from "../src/restructure/reference-candidates.ts";
+import { classifyContractOccurrence } from "../src/restructure/reference-contract-classification.ts";
 import type { MoveEntry } from "../src/restructure/reference-scan.ts";
 import { greenOracle, type RedContext } from "./support/red-pair.ts";
 
@@ -192,6 +190,8 @@ describe("L6 codemod contract classification: prose, machine-read Markdown, and 
     const structuredMarkdown = [
       "| reference |\n|---|\n| tests |",
       "# tests",
+      "> # tests",
+      "- # tests",
       "---\npath: tests\n---",
       "```text\ntests\n```",
     ];
@@ -249,6 +249,16 @@ describe("L6 codemod contract classification: prose, machine-read Markdown, and 
       action: "stop",
       pending_reason: "unresolved",
     });
+    const nestedFenceWithoutBlankLines = markdownInput({
+      file: "docs/notes.md",
+      source: "- ```\n  tests\n  ```\n  tests\n",
+      target: "tests",
+      targetOccurrence: 0,
+    });
+    expectClassification(t, nestedFenceWithoutBlankLines, {
+      action: "stop",
+      pending_reason: "unresolved",
+    });
     const stringWithCommentMarker = makeInput({
       file: "src/example.ts",
       source: 'const example = "// tests";\n',
@@ -261,6 +271,36 @@ describe("L6 codemod contract classification: prose, machine-read Markdown, and 
       action: "stop",
       pending_reason: "unresolved",
     });
+    const catchLeadingComment = makeInput({
+      file: "src/lint/tracked-canonical.ts",
+      source: "try {\n  operation();\n} catch (error) {\n  // tests\n}\n",
+      target: "tests",
+      move: "tests",
+      destination: "dev/checks",
+      moveKind: "dir",
+    });
+    expectClassification(t, catchLeadingComment, {
+      action: "no-op",
+      contract_class: "prose_bare",
+    });
+    for (const source of [
+      "const singleLineTemplate = `" + "$" + "{heading} // tests`;\n",
+      "const multiLineTemplate = `" + "$" + "{heading}\n// tests\n`;\n",
+      "const regex = /\\/\\//; tests\n",
+    ]) {
+      const codeWithNonCommentMarker = makeInput({
+        file: "src/example.ts",
+        source,
+        target: "tests",
+        move: "tests",
+        destination: "dev/tests",
+        moveKind: "dir",
+      });
+      expectClassification(t, codeWithNonCommentMarker, {
+        action: "stop",
+        pending_reason: "unresolved",
+      });
+    }
     const shellParameterRemoval = makeInput({
       file: "scripts/run.sh",
       source: `value=\${value#tests}\n`,

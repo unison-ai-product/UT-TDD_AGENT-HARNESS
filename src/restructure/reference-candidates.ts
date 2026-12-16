@@ -385,4 +385,3 @@ export function candidatesForLine(line: string, file: string, index: CandidateIn
     segments: segmentCandidates(line, index.moves),
   });
 }
-export { classifyContractOccurrence } from "./reference-contract-classification.ts";

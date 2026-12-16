@@ -161,6 +161,7 @@ function tokenStart(source: string, raw: string, range: TextRange): number {
 function addMarkdownTokenSpans(context: MarkdownSpanContext, token: Token, range: TextRange): void {
   const { source, spans } = context;
   const { start, end } = range;
+  if (token.type === "heading") return;
   if (token.type === "codespan") {
     spans.push({ start, end, kind: "codespan", container: source.slice(start, end) });
     return;
@@ -170,7 +171,7 @@ function addMarkdownTokenSpans(context: MarkdownSpanContext, token: Token, range
     let cursor = start;
     for (const child of children) {
       const childStart = tokenStart(source, child.raw, { start: cursor, end });
-      if (childStart < 0) continue;
+      if (childStart < 0) return;
       const childEnd = childStart + child.raw.length;
       addMarkdownTokenSpans(context, child, { start: childStart, end: childEnd });
       cursor = childEnd;
@@ -189,7 +190,7 @@ function markdownSpans(source: string): SourceSpan[] {
   let cursor = 0;
   for (const token of tokens) {
     const start = tokenStart(source, token.raw, { start: cursor, end: source.length });
-    if (start < 0) continue;
+    if (start < 0) break;
     const end = start + token.raw.length;
     cursor = end;
     if (start < frontMatterEnd) continue;
@@ -208,7 +209,7 @@ function markdownSpans(source: string): SourceSpan[] {
         let itemCursor = start;
         for (const item of token.items) {
           const itemStart = tokenStart(source, item.raw, { start: itemCursor, end });
-          if (itemStart < 0) continue;
+          if (itemStart < 0) break;
           const itemEnd = itemStart + item.raw.length;
           addMarkdownTokenSpans(spanContext, item, { start: itemStart, end: itemEnd });
           itemCursor = itemEnd;
@@ -224,22 +225,33 @@ function markdownSpans(source: string): SourceSpan[] {
 function sourceCommentSpans(source: string, file: string): SourceSpan[] {
   const ext = posix.extname(file).toLowerCase();
   if ([".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"].includes(ext)) {
-    const scanner = ts.createScanner(
-      ts.ScriptTarget.Latest,
-      false,
-      ts.LanguageVariant.Standard,
-      source,
-    );
-    const spans: SourceSpan[] = [];
-    for (let kind = scanner.scan(); kind !== ts.SyntaxKind.EndOfFileToken; kind = scanner.scan()) {
-      if (
-        kind === ts.SyntaxKind.SingleLineCommentTrivia ||
-        kind === ts.SyntaxKind.MultiLineCommentTrivia
-      ) {
-        spans.push({ start: scanner.getTokenPos(), end: scanner.getTextPos(), kind: "comment" });
+    const sourceFile = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true);
+    const ranges = new Map<string, SourceSpan>();
+    const addRanges = (comments: readonly ts.CommentRange[] | undefined): void => {
+      for (const comment of comments ?? []) {
+        const key = `${comment.pos}:${comment.end}`;
+        ranges.set(key, { start: comment.pos, end: comment.end, kind: "comment" });
       }
-    }
-    return spans;
+    };
+    const templateTokenKinds = new Set([
+      ts.SyntaxKind.TemplateHead,
+      ts.SyntaxKind.TemplateMiddle,
+      ts.SyntaxKind.TemplateTail,
+      ts.SyntaxKind.NoSubstitutionTemplateLiteral,
+      ts.SyntaxKind.RegularExpressionLiteral,
+      ts.SyntaxKind.StringLiteral,
+    ]);
+    const visit = (node: ts.Node): void => {
+      if (!templateTokenKinds.has(node.kind)) {
+        addRanges(ts.getLeadingCommentRanges(source, node.getFullStart()));
+        addRanges(ts.getTrailingCommentRanges(source, node.end));
+      }
+      for (const child of node.getChildren(sourceFile)) visit(child);
+    };
+    visit(sourceFile);
+    return [...ranges.values()].sort(
+      (left, right) => left.start - right.start || left.end - right.end,
+    );
   }
   if ([".sh", ".ps1", ".yaml", ".yml", ".toml"].includes(ext)) {
     const spans: SourceSpan[] = [];
