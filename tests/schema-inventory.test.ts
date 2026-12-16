@@ -146,14 +146,39 @@ describe("inspectHarnessDbSchema (AC-036 / #1128)", () => {
         ],
       }),
     );
-    expect(codes(ambiguous)).toContain("transition_ambiguous:30>31:old_projection");
+    expect(codes(ambiguous)).toContain(
+      `transition_ambiguous:${SCHEMA_VERSION - 1}>${SCHEMA_VERSION}:old_projection`,
+    );
+    const historicalDb = freshDb();
+    historicalDb.setUserVersion(30);
+    const historicalAmbiguous = inspectHarnessDbSchema(
+      input(historicalDb, {
+        manifests: [
+          { ...prev, version: 30 },
+          { ...current, version: 31 },
+        ],
+        transitions: [
+          { ...retire("old_projection"), fromVersion: 30, toVersion: 31, migration: "migrate@v31" },
+          {
+            ...retire("old_projection"),
+            fromVersion: 30,
+            toVersion: 31,
+            migration: "migrate@v31",
+            disposition: "rebuild",
+          },
+        ],
+      }),
+    );
+    expect(codes(historicalAmbiguous)).toContain("transition_ambiguous:30>31:old_projection");
     const empty = inspectHarnessDbSchema(
       input(freshDb(), {
         manifests: [prev, current],
         transitions: [{ ...retire("old_projection"), dataPreservation: " " }],
       }),
     );
-    expect(codes(empty)).toContain("transition_invalid:30>31:old_projection");
+    expect(codes(empty)).toContain(
+      `transition_invalid:${SCHEMA_VERSION - 1}>${SCHEMA_VERSION}:old_projection`,
+    );
     const db = freshDb();
     const before = db.prepare("SELECT group_concat(sql) AS s FROM sqlite_master").get();
     inspectHarnessDbSchema(input(db));
