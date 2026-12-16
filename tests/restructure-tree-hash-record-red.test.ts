@@ -121,12 +121,35 @@ describe("restructure tree hash: claim scope and record (Red)", () => {
     withScenario(
       (s) => {
         const head = s.head();
-        const linux = fakeRun(s);
-        const windows = fakeRun(s, { env: { os: "win32", autocrlf: "true" } });
-        const evidence = {
-          rpChecks: RP_PASS,
-          environments: [linux.environment, windows.environment],
+        let evidence: {
+          rpChecks: typeof RP_PASS;
+          environments: ReturnType<typeof fakeRun>["environment"][];
         };
+        if (t.mode === "pair") {
+          const linux = fakeRun(s);
+          const windows = fakeRun(s, { env: { os: "win32", autocrlf: "true" } });
+          evidence = { rpChecks: RP_PASS, environments: [linux.environment, windows.environment] };
+        } else {
+          // First obtain the digest from the actual trusted-base run. The subsequent
+          // environment records must attest to that result, including exact_head and
+          // the trusted-base fields added by the gate port.
+          const probe = api(t).runVerification(
+            trustedInput(s, head, [], {
+              rpChecks: RP_PASS,
+              measuredIndependentChecks: ALL_PASS,
+            }),
+          );
+          const digest = probe.result_sha256;
+          t.expect(digest).toMatch(/^[0-9a-f]{64}$/);
+          const linux = { ...probe.environment, result_sha256: digest };
+          const windows = {
+            ...probe.environment,
+            os: "win32",
+            autocrlf: "true",
+            result_sha256: digest,
+          };
+          evidence = { rpChecks: RP_PASS, environments: [linux, windows] };
+        }
         const expectVerdict = (checks: typeof ALL_PASS, expected: string): void => {
           const out = api(t).runVerification(
             trustedInput(s, head, [], {
@@ -134,8 +157,10 @@ describe("restructure tree hash: claim scope and record (Red)", () => {
               measuredIndependentChecks: checks,
             }),
           );
-          t.expect(out.ok).toBe(true);
-          if (out.ok) t.expect(out.record.verdict).toBe(expected);
+          t.expect(out.ok).toBe(expected !== "failure");
+          if (expected === "failure") t.expect(out.exit).toBe(1);
+          t.expect(out.record).toBeDefined();
+          if (out.record) t.expect(out.record.verdict).toBe(expected);
         };
         expectVerdict(ALL_PASS, "success");
         expectVerdict({ ...ALL_PASS, "4": "fail" }, "failure");
