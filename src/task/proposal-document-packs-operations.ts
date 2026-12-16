@@ -463,8 +463,8 @@ export const DOCUMENT_PACKS_OPERATIONS: DocumentPack[] = [
     designDocs: [
       doc("agent-slots", "docs/design/harness/L6-function-design/agent-slots.md", "agent runtime"),
       doc(
-        "cross-review-enforcement",
-        "docs/design/harness/L6-function-design/cross-review-enforcement.md",
+        "review-request-admission",
+        "docs/design/harness/L6-function-design/review-request-admission.md",
         "cross review",
       ),
       doc(
