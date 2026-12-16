@@ -83,7 +83,7 @@ UTV4-FR-026 の「legacy token の完全 inventory は退役ごとに限る」�
 
 - `bun-final-retirement` は CLI からのみ呼ばれ、doctor に入っていない。doctor へ配線するのは別の code PR とする。
 - `asset-drift` の走査は skills / agent-memory / prompts の `.md` に限られ、`src/` や docs 本文は走査しない。`src/` 側の退役 token は `runtime-portability` が担当する。
-- oracle: CANDIDATE-U-RETINV-001..006 ([L7-module-drift-test-design.md](../../../test-design/harness/L7-module-drift-test-design.md) §1.16.1)。
+- oracle: CANDIDATE-U-RETINV-001..006 ([L7-module-drift-test-design.md](../../../test-design/harness/L7-module-drift-test-design.md) §1.16.1)。006 は inventory が `reachable_production` を検出するだけでなく、同 inventory を `verifyFinalRetirementSurfaces` に渡して `reachable_bun_surface` で reject される fail-close も検査する。
 
 ### Cross-Artifact Relation Graph 追補 (A-124/A-125 / PLAN-L6-31)
 
