@@ -140,6 +140,28 @@ describe("gate-run-evidence family", () => {
     expect(upgrade(dir).allowStart).toBe(false);
   });
 
+  it("CANDIDATE-U-RSUPG-022: a .tmp-*.json file is an ordinary record and an unsupported one blocks", () => {
+    const dir = consumerRoot();
+    const name = `${GATE_RUN_TMP_PREFIX}abc.json`;
+    writeFileSync(
+      join(dir, ROOT, name),
+      JSON.stringify({ schema_id: "gate-run-evidence", schema_revision: 2 }),
+    );
+    expect(inventoryOf(dir).records).toEqual([
+      { path: `${ROOT}/${name}`, schema_id: "gate-run-evidence", schema_revision: 2 },
+    ]);
+    const decision = upgrade(dir);
+    expect(decision.allowStart).toBe(false);
+    expect(decision.findings.map((f) => f.reason)).toContain("version-not-readable");
+
+    mkdirSync(join(dir, ROOT, "sub"));
+    writeFileSync(
+      join(dir, ROOT, "sub", name),
+      JSON.stringify({ schema_id: "gate-run-evidence", schema_revision: 2 }),
+    );
+    expect(inventoryOf(dir).records).toHaveLength(2);
+  });
+
   it("CANDIDATE-U-RSUPG-022: a .tmp- symlink is still counted", () => {
     const dir = consumerRoot();
     try {

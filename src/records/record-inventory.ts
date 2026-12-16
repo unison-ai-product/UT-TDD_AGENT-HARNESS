@@ -205,10 +205,9 @@ export function collectRecordInventory(
   const walkEntry = (
     absolutePath: string,
     relativePath: string,
-    rule: RecordRootRule | undefined,
-    isRoot = false,
-    isDirectChild = false,
+    where: { rule: RecordRootRule | undefined; isRoot: boolean; isDirectChild: boolean },
   ): void => {
+    const { rule, isRoot, isDirectChild } = where;
     const kind = fs.lstat(absolutePath);
     if (kind === null) return;
     if (kind === "directory") {
@@ -217,7 +216,11 @@ export function collectRecordInventory(
           allRecordPaths.push(`${relativePath}/${name}`);
           continue;
         }
-        walkEntry(join(absolutePath, name), `${relativePath}/${name}`, rule, false, isRoot);
+        walkEntry(join(absolutePath, name), `${relativePath}/${name}`, {
+          rule,
+          isRoot: false,
+          isDirectChild: isRoot,
+        });
       }
       return;
     }
@@ -226,7 +229,8 @@ export function collectRecordInventory(
       isDirectChild &&
       kind === "file" &&
       rule?.transient_prefix !== undefined &&
-      absolutePath.slice(absolutePath.search(/[^/\\]*$/)).startsWith(rule.transient_prefix)
+      !relativePath.endsWith(".json") &&
+      relativePath.slice(relativePath.lastIndexOf("/") + 1).startsWith(rule.transient_prefix)
     )
       return;
     allRecordPaths.push(relativePath);
@@ -276,7 +280,11 @@ export function collectRecordInventory(
       allRecordPaths.push(root);
       continue;
     }
-    walkEntry(absolutePath, root, RECORD_ROOT_RULES[root], true);
+    walkEntry(absolutePath, root, {
+      rule: RECORD_ROOT_RULES[root],
+      isRoot: true,
+      isDirectChild: false,
+    });
   }
 
   allRecordPaths.sort(compareCodePoints);
