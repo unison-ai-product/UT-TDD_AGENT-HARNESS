@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { runPrMerge } from "../src/feedback/review-merge-gate.ts";
 import { createGhPrMergePorts } from "../src/feedback/review-merge-github.ts";
-import { noHoldFacts } from "./fixtures/merge-ports.ts";
+import { noHoldFacts, noPolicyFacts } from "./fixtures/merge-ports.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
 const head = "a".repeat(40);
@@ -15,7 +15,7 @@ const prView = (headRefOid = head) =>
   JSON.stringify({
     headRefOid,
     state: "OPEN",
-    statusCheckRollup: [{ name: "harness-check", conclusion: "SUCCESS" }],
+    statusCheckRollup: [{ __typename: "CheckRun", name: "harness-check", conclusion: "SUCCESS" }],
   });
 
 interface CapturedCall {
@@ -94,14 +94,14 @@ describe("gh command timeout and prompt controls for PR merge ports", () => {
     ]);
   });
 
-  it("U-CMDINPUT-018: getPullRequest は二つの観測に30秒timeoutを設定する", () => {
+  it("U-CMDINPUT-018: getPullRequest は二つの観測に90秒timeoutを設定する", () => {
     const calls: CapturedCall[] = [];
     const exec = spyExecFileSync(() => prView(), calls);
     const facts = createGhPrMergePorts({ execFileSync: exec }).getPullRequest(465);
 
     expect(facts).toMatchObject({ pr: 465, headSha: head, evaluatedHeadSha: head });
     expect(calls).toHaveLength(2);
-    expect(calls.map((call) => call.options.timeout)).toEqual([30_000, 30_000]);
+    expect(calls.map((call) => call.options.timeout)).toEqual([90_000, 90_000]);
   });
 
   it("U-CMDINPUT-019: getPullRequest は両観測でprompt抑止envを保つ", () => {
@@ -129,14 +129,14 @@ describe("gh command timeout and prompt controls for PR merge ports", () => {
     }
   });
 
-  it("U-CMDINPUT-018: mergePullRequest は30秒timeoutを設定する", () => {
+  it("U-CMDINPUT-018: mergePullRequest は90秒timeoutを設定する", () => {
     const calls: CapturedCall[] = [];
     const exec = spyExecFileSync(() => undefined, calls);
     createGhPrMergePorts({ execFileSync: exec }).mergePullRequest(465, head);
 
     expect(calls).toHaveLength(1);
     expect(calls[0]?.args).toEqual(["pr", "merge", "465", "--merge", "--match-head-commit", head]);
-    expect(calls[0]?.options.timeout).toBe(30_000);
+    expect(calls[0]?.options.timeout).toBe(90_000);
   });
 
   it("U-CMDINPUT-019: mergePullRequest はprompt抑止envを保つ", () => {
@@ -185,6 +185,7 @@ describe("gh command timeout and prompt controls for PR merge ports", () => {
         ports: {
           ...createGhPrMergePorts({ execFileSync: exec }),
           readHoldFacts: noHoldFacts,
+          readPolicyFacts: noPolicyFacts,
           checkBaselineConflict: () => null,
         },
       });
@@ -223,6 +224,7 @@ describe("gh command timeout and prompt controls for PR merge ports", () => {
           ...createGhPrMergePorts({ execFileSync: exec }),
           readAdmission: () => ({ author: "alice", admitter: "bob" }),
           readHoldFacts: noHoldFacts,
+          readPolicyFacts: noPolicyFacts,
           checkBaselineConflict: () => null,
         },
       });
@@ -309,6 +311,7 @@ function runReconciliationCase({
         ...createGhPrMergePorts({ execFileSync: exec }),
         readAdmission: () => ({ author: "alice", admitter: "bob" }),
         readHoldFacts: noHoldFacts,
+        readPolicyFacts: noPolicyFacts,
         checkBaselineConflict: () => null,
       },
     });
@@ -347,8 +350,8 @@ describe("reconciliation after an ambiguous GitHub merge result", () => {
           options.env?.GH_PROMPT_DISABLED,
         ]),
       ).toEqual([
-        [30_000, "1"],
-        [30_000, "1"],
+        [90_000, "1"],
+        [90_000, "1"],
       ]);
       expect(result).toMatchObject({
         ok: true,

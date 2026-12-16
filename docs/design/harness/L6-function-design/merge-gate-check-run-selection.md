@@ -35,7 +35,7 @@ related_issue: 1423
 | 区分 | 内容 |
 |---|---|
 | pre | `rollup` は配列である (配列でなければ従来どおり `gh PR facts invalid`)。 |
-| post-1 | rollup が空、または 1 件でも対象エントリの `conclusion` が `SUCCESS` でなければ false (従来どおり、`U-RVMG-010`)。ただし post-2 で除外された古い run のエントリは対象外。 |
+| post-1 (型ごとの green 判定) | rollup が空、または 1 件でも対象エントリが green でなければ false (従来どおり、`U-RVMG-010`)。green の判定は `__typename` ごとに定める。`CheckRun` は `conclusion === "SUCCESS"`、`StatusContext` (commit status) は `state === "SUCCESS"` (`conclusion` を持たないため、`conclusion` は見ない。Issue #2598)。`__typename` が `CheckRun` でも `StatusContext` でもないエントリ (未知の型、欠落を含む) は、`conclusion` や `state` が `SUCCESS` でも false (fail-close)。ただし post-2 で除外された古い run のエントリは対象外。 |
 | post-2 (重複の定義と統合の条件) | check 名 = `workflowName` (欠落は空) + `name` (StatusContext は `context`)。同じ check 名のエントリが 2 件以上ある状態を**重複**と呼ぶ。重複グループは、(a) 全エントリが CheckRun、(b) `workflowName` が非空、(c) `detailsUrl` から run id を取れる、(d) `startedAt` が parse できる有効な時刻、(e) 異なる run id が 2 つ以上、をすべて満たすときに限り**統合**でき、最新の run 以外のエントリを除外する。 |
 | post-3 (最新の決め方) | 最新の run = グループ内で run ごとの最早 `startedAt` が最も新しい run。**開始順**で決め、`completedAt` は使わない (完了順は実行順序を保証しない)。最新の run が 2 つ以上 (同時刻) で決められないとき、または最新の run に同じ check 名のエントリが 2 件以上あるときは false。最新の run のエントリが未完了または `conclusion` 欠落なら、古い run が SUCCESS でも false。 |
 | post-4 (順序を決められない重複は常に deny) | 重複グループが統合の条件 (a)〜(e) を 1 つでも満たさない場合 (同じ run id 内の同名エントリ、`workflowName` 欠落、StatusContext 混在、`detailsUrl` 欠落、`startedAt` の欠落・不正・同時刻など) は、**全エントリが SUCCESS でも false**。重複が無い check (同名が 1 件だけ) は統合の対象外で、post-1 だけで判定する。 |
@@ -46,6 +46,8 @@ related_issue: 1423
 ## §5 oracle 対応
 
 `U-RVMG-035`〜`046` を `docs/test-design/harness/L7-unit-test-design.md` の「同じ head の古い check run (Issue #1104)」に置く。実テストは `tests/review-merge-gate.test.ts`。
+
+型ごとの green 判定 (post-1) の oracle は `CANDIDATE-U-RVMGSC-001` (StatusContext は state で判定する) 、`CANDIDATE-U-RVMGSC-002` (未知の `__typename` は非 green)、`CANDIDATE-U-RVMGSC-003` (判定字段を型ごとに固定する負例) とし、`docs/test-design/harness/L7-merge-gate-entry-green-test-design.md` に置く。実テストは `tests/review-merge-gate-entry-green.test.ts`。
 
 ## §6 baseline を持つ gate の並行 PR 競合 (Issue #1423)
 

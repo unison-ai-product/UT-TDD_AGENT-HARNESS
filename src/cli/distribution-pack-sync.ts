@@ -13,7 +13,6 @@ import {
   transformCleanDistributionArtifact,
 } from "../setup/index.ts";
 import { ensureDir } from "../shared/fs.ts";
-import * as privacy from "./distribution-privacy.ts";
 
 export function copyCleanDistributionArtifact(input: {
   sourceRoot: string;
@@ -21,17 +20,6 @@ export function copyCleanDistributionArtifact(input: {
   targetRoot: string;
   artifactPath: string;
 }): void {
-  if (
-    input.sourcePath === ".ut-tdd/teams/example-review-team.yaml" &&
-    input.artifactPath === "docs/templates/team/example-review-team.yaml"
-  ) {
-    const projection = privacy.readTrackedTeamBlob(input.sourceRoot);
-    if (!projection.ok) throw new Error(`authoring projection denied: ${projection.error}`);
-    const to = join(input.targetRoot, ...input.artifactPath.split("/"));
-    ensureDir(dirname(to), { recursive: true });
-    writeFileSync(to, projection.bytes, { encoding: "utf8", mode: 0o644 });
-    return;
-  }
   const from = join(input.sourceRoot, ...input.sourcePath.split("/"));
   const to = join(input.targetRoot, ...input.artifactPath.split("/"));
   ensureDir(dirname(to), { recursive: true });

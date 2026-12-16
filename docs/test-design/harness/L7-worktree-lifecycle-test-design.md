@@ -5,7 +5,7 @@ executed_at_layer: L7
 artifact_type: test_design
 pair_artifact: docs/design/harness/L6-function-design/worktree-lifecycle.md
 status: confirmed
-updated: 2026-10-15
+updated: 2026-12-14
 ---
 
 # worktree とブランチのライフサイクル テスト設計 (issue #1069)
@@ -14,14 +14,22 @@ updated: 2026-10-15
 
 対になる設計文書は `docs/design/harness/L6-function-design/worktree-lifecycle.md` である。本書はその §3 状態遷移、§4 保持記録、§6 回収前の安全条件と §6.2 回収・§6.3 purge、§7 復元、§8 fail-open / fail-close を検証する oracle を定義する。
 
-この pair-freeze では候補 ID (`CANDIDATE-U-WTLIFE-*`) だけを宣言する。Red は後続 PR で、設計保護 gate (L6 `design-protection-diff-gate.md` §10.3) と同じ順序にする: (1) Red のテスト (`it.fails`) を候補 ID で引用して入れる、(2) 正式 ID への昇格を src/ を含まない PR で入れる、(3) 実装 PR で `it.fails` を `it` に戻して Green にする。この PR で正式 ID として昇格するのは `U-WTLIFE-004`、`013`、`014`、`045` のみであり、他の候補 ID は候補のまま残す。対象の `it.fails` は `tests/worktree-retention-red.test.ts` が引用する。これらを Green にする実装 PR は別に行い、当該 PR で `it.fails` を `it` に戻す。
+この pair-freeze では候補 ID (`CANDIDATE-U-WTLIFE-*`) だけを宣言する。Red は後続 PR で、設計保護 gate (L6 `design-protection-diff-gate.md` §10.3) と同じ順序にする: (1) Red のテスト (`it.fails`) を候補 ID で引用して入れる、(2) 正式 ID への昇格を src/ を含まない PR で入れる、(3) 実装 PR で `it.fails` を `it` に戻して Green にする。初回 pair-freeze時に正式 ID へ昇格したのは `U-WTLIFE-004`、`013`、`014`、`045` のみであり、他の候補 ID は候補のまま残す。Red 段階では正式化する4 IDの6件の `it.fails` を `tests/worktree-retention-red.test.ts` に置く。契約pairのmerge後、Red是正PRでこの元ファイルの `EvaluateReap` 型と9箇所の呼び出しだけを `{ state, now }` に揃える (`it.fails` とファイル配置は保つ)。その後のGreen昇格で6件をIDと拒否条件を保ったまま `tests/describe-issue-384-first-red-worktree-reap-safety-preconditions.test.ts` へ移し、通常の `it` にする。`CANDIDATE-U-WTLIFE-042` は `tests/worktree-retention-red.test.ts` に候補 `it.fails` として残り、別の Green で扱う。
 
 ## 2. fixture
 
-- 判定 (`classifyTarget` / `evaluateReap` / `evaluateAutoPurge` / `evaluateConfirmedPurge` / `planRun`) は、git の観測値 (facts)、保持記録、現在時刻、設定を直接渡す純粋関数の入力で作る。実 repo は使わない。
+- 判定 (`classifyTarget` / `evaluateReap` / `evaluateAutoPurge` / `evaluateConfirmedPurge` / `planRun`) は、git の観測値 (facts)、保持記録、現在時刻、設定を直接渡す純粋関数の入力で作る。実 repo は使わない。`evaluateReap` の正式な呼び出し形は `evaluateReap(facts, record | undefined, { state, now })` とする。`state` は§3のretention導出型 `TargetState`、`now` は固定した ISO 8601 時刻であり、worktree-lifecycle domainの `LifecycleState` とは区別する。位置引数の `state` と別引数の `context` に分けない。
 - adapter の行 (trash・junction・ロック・`pr merge` の後処理) は、一時ディレクトリに作った実 git repo と worktree、または fake の git / fs port で観測する。実 repo の worktree は削除しない。
 - junction の行は Windows 実環境で `mklink /J` で作り、primary 役の一時ディレクトリの `node_modules` に印のファイルを置いて、reap と purge の後にその印が残ることを観測する。非 Windows では skip でなく別 fixture (symlink) に置き換えず、skip を明示して Windows の CI で実行する。
 - 時刻は固定の `now` を渡す。日数は既定 (stale 7 / 警告 3 前 / 猶予 2 / trash 14 日 / 静止 6 時間)。
+- #426 の対象 cohort は、初回 `worktree prune --apply` が既存 `.ut-tdd/logs/worktree-lifecycle.jsonl` に自動追記する `inventory_initialized` receipt で fixture 入力として固定する。membership は repository lineage / canonical admin-entry realpath / canonical worktree realpath で照合し、branch と HEAD の変更を membership の解除に使わない。receipt は新しい台帳ではなく同じ append-only log の event で、初回時の手動承認はない。receipt が表す対象 membership と、各対象の #384 managed authority/evidence は別々に検証する。managed authority は一意な record/event と同一 lifecycle/attempt の activation/terminal/lease-release evidence を照合し、実在 topology は #232 の `worktreePathKey` / `adminPathKey` / `branch` / `headOid` facts と照合する。#232 に管理属性があるとは仮定しない。projection・worktree 名・branch・path・PR 状態だけを managed proof にしない。receipt/evidence 欠落・不一致、legacy、#426 制約対象の apply は isolated fixture の path/admin/branch/local-state を前後比較し、物理変更 0 を確認する。実 repository は使わない。
+
+### 2.1 テストの配置と境界
+
+- 既存のlifecycle domain / application状態遷移テストは `tests/worktree-lifecycle-domain.test.ts` と `tests/worktree-lifecycle-application.test.ts` に置く。domainの `LifecycleState` (`planned` / `active` / `terminal_pending` / `retained` / `retired`) を扱うこれらと、本書のretention `TargetState` とreap oracleは別の状態語彙・test scopeとして保つ。
+- retentionのRed段階では、正式化対象の `U-WTLIFE-004`、`013`、`014`、`045` の6件は `tests/worktree-retention-red.test.ts` に `it.fails` として置き、候補 `CANDIDATE-U-WTLIFE-042` も同じファイルに置く。
+- 契約pairのmerge後、Green移動より先に行うRed是正PRでは、同じ `tests/worktree-retention-red.test.ts` 内で `EvaluateReap` 型と9箇所の呼び出しを旧4引数形 (`facts, record, state, { now }`) から `{ state, now }` に変える。6件の `it.fails`、候補ID、拒否理由、ファイル配置は維持する。
+- 後続のGreen昇格では正式化した6件を `tests/describe-issue-384-first-red-worktree-reap-safety-preconditions.test.ts` へ移し、通常 `it` にする。042は `tests/worktree-retention-red.test.ts` に候補 `it.fails` のまま残す。この契約PRではtest実装を変更しない。
 
 ## 3. Candidate oracle matrix
 
@@ -45,7 +53,7 @@ updated: 2026-10-15
 | `CANDIDATE-U-WTLIFE-012` | 欠番 (archive commit の廃止。L6 §12 の 3) | - | - |
 | `U-WTLIFE-013` | **lease の判定 (L6 S7)**: (a) pid が生存し起動時刻が一致する lease、`updated_at` は 6 時間より古い・mtime も古い、(b) pid が生存で `updated_at` が 6 時間以内、(c) pid が死んでいて `updated_at` が 6 時間より古く mtime も古い、(d) pid が死んでいるが `updated_at` が 6 時間以内、(e) lease が壊れた JSON、(f) lease が読めない (権限なし)、(g) lease が無く mtime が古い、(h) lease が無く mtime が新しい、(i) 呼び出し元の cwd がその worktree 配下 | (a) は `lease_alive` で拒否 (古さに関わらず)。(b) は拒否。(c) は reap できる。(d) は `lease_active` で拒否。(e)(f) は `activity_unknown` で拒否。(g) は reap できる (mtime の静止だけが根拠)。(h) は `active_recently` で拒否。(i) は `current_cwd` でも拒否 (補助) | 生存 pid の古い lease を無視する / 壊れた lease を無いものとして扱う / lease が無いことを静止と見なして mtime を見ない |
 | `U-WTLIFE-014` | primary checkout、`git worktree list` に未登録の dir、`C:/dev` 外の path | いずれも動かさない | 登録の有無を見ない / primary を除外し忘れる |
-| `CANDIDATE-U-WTLIFE-015` | 未コミットの変更がある `merged` の worktree: (a) `pr merge` の後処理、(b) lease と mtime が静止したあとの `worktree prune --apply` | (a) は何も動かさない (`merged` の記録だけ)。(b) は trash へ移り (byte 同一、042)、`merged_clean` は偽 (dirty) なので local branch は消さず、自動 purge の対象にならない (`purge 要確認`) | 後処理で動かす / dirty を `merged_clean` と判定する |
+| `CANDIDATE-U-WTLIFE-015` | 初回 `inventory_initialized` receipt の対象集合に含まれない後発の、未コミット変更がある managed `merged` worktree: (a) `pr merge` 後処理、(b) lease と mtime が静止したあとの通常 `worktree prune --apply`。managed identity/evidence は authority 内で整合し、topology facts は一致 | (a) は何も動かさない (`merged` の記録だけ)。(b) は通常 lifecycle の既存状態・期限・S2–S7 を満たす場合に限り trash へ移る (byte 同一、042)。`merged_clean` は偽 (dirty) なので local branch は消さず、自動 purge の対象にならない (`purge 要確認`)。初回receipt対象でないため #426 の managed/legacy admission は要求しない | 後処理で動かす / dirty を `merged_clean` と判定する / local branch を消す / 通常経路の対象に #426 admission を誤適用する |
 | `CANDIDATE-U-WTLIFE-016` | 監査ログへの追記が失敗する fixture | その run の動かさない | 追記失敗を握りつぶして動かす |
 | `CANDIDATE-U-WTLIFE-017` | 判定前の `git fetch origin` が失敗する fixture | 動かさない (`fetch_failed`) | fetch 失敗時に古い `origin/main` で判定する |
 | `CANDIDATE-U-WTLIFE-018` | 保持記録のファイルが壊れた JSON | 何も動かさない。doctor は warn で「保持記録が壊れている」を出す | 壊れたら空と見なして全部動かせる扱いにする |
@@ -91,6 +99,7 @@ updated: 2026-10-15
 | `CANDIDATE-U-WTLIFE-061` | **skip-worktree で隠れた変更**: 060 と同じ構成で `git update-index --skip-worktree <file>` (`S` の tag) を使う。sparse checkout に相当する正当な skip-worktree が混ざる場合も同じに扱う | 060 と同じ結果。skip-worktree が 1 つでもあれば `merged_clean` は偽で、自動 purge の対象外 | skip-worktree を無視する / sparse の正当な例外を設けて自動 purge に入れる |
 | `CANDIDATE-U-WTLIFE-062` | **reap 後の変更と mtime の偽装**: `merged_clean` 真で reap した trash の中のファイルを、内容を変えたうえで `os.utime` で mtime を `moved_at` 以前に戻す。実 index の変更、非 ignored の新規ファイルの追加、ファイルの削除の 3 種類も試す。14 日後に自動 purge を実行する | mtime の再検査 (b) は通るが、実 byte の再検査 (c) が `meta.json` の `content_evidence` との不一致を検出し、削除しない。index のみの変更は、実 index の一時コピーに対する `write-tree` で再計算した tree が保存済みの `content_evidence.index_tree_oid` (= `index_ref_oid^{tree}`) と異なることで検出する。`error:content_changed` が監査ログに出て、「purge 要確認」へ回る。4 種類全てで同じ。内容が変わっていない対照ケースは、内容 hash、非 ignored 集合、再計算した index の tree が全て保存値と一致するので削除される (一時コピーは削除され、実 index file の sha256 は不変) | mtime だけで静止を判定する / `content_evidence` に `index_tree_oid` を持たず index を比べない / 実 index に直接 `write-tree` する / 不一致でも削除する |
 | `CANDIDATE-U-WTLIFE-063` | **T0 の書き手の順序**: 保持記録が無い stale な branch。(1) 1 回目の dry-run (時刻 t1)、(2) 2 回目の dry-run (t2 = t1 + 1 日)、(3) `--apply` (t3 = t1 + 2 日)、(4) 再度の dry-run (t4 = t3 + 1 日)、(5) `--apply` (t5 = t3 + 9 日 + 1 分)。doctor と session start も (1)〜(2) の間に 1 回ずつ走る | (1)(2) と doctor / session start は保持記録を書かず、報告は「暫定 T0 = その時点の現在時刻、due = 現在 + 7 日 (暫定)」で、t1 と t2 で値が異なってよい。(3) が T0 = t3 の仮の保持記録 (due = t3 + 7 日) を初めて書き、reap はしない。(4) は T0 = t3 のまま動かず、`warning`。(5) は T0 = t3 のままで、t3 + 9 日を過ぎているので `reaped` (§6 を満たす場合)。保持記録の書き込みは (3) の 1 回だけ | dry-run が T0 を書く / 暫定値を永続化して再利用する / 再実行で T0 が動く / (3) の run でそのまま reap する |
+| `CANDIDATE-U-WTLIFE-071` | #426 receipt membership と物理候補/admissionの境界。初回 apply 前の #232 snapshot に、(A) S2内のmanaged worktree (branch/HEADはreceipt後に変えるが現在clean/mergedでmanaged evidenceは整合)、(L) S2内のlegacy/owner不明 worktree、(D) S2内のdirty worktree、(P) primary、(R) `ut-review-*`、(O) `C:/dev` 外またはnestedの登録worktree、(X) orphan admin / identity unresolved observationを置く。各解決済み行はstable lineage/admin/worktree identityを持つ。さらに lineage / admin-entry / canonical realpathの不一致をそれぞれ独立fixtureで試す。receipt無しの初回 apply と、初回後に追加した B (015 の dirty managed `merged` 条件) を試す。receipt producerに全行を含む変異、S2外行を落とす変異、空/過少receiptを作る変異を与える。owner proofは初回にはLに無く、後続apply前にLと同じstable identity/lifecycle/attemptに結び付く既存 #384 authority/evidenceが一意に収集可能になるケースを置く | 初回receiptはA/L/D/P/R/Oの全登録factsに加えてXの取得可能なpath keys/finding codeを含み、初回snapshotとstable membership・digestが完全一致する。digestはbranch/HEADやdirty/merged/owner状態で変わらない。S2はreceipt membershipではなく物理候補を分けるため、P/R/O/Xはreceiptに残るが物理変更0。A/L/Dの各行は個別にS3–S10/#384 admissionへ進み、Lは `owner_unknown`、Dはdirty理由で保持し、独立して適格なAは同一runで回収できる。lineage / admin-entry / realpath不一致はそれぞれ対応する既存typed reasonで当該行だけをretainし、無関係な行を全体停止しない。後続applyは既に存在するLの正当な#384 evidenceを自動収集して `owner_unknown` を解消し、membership/digestを変えずS3–S10を再評価する。証拠が無い間は経過時間で解消せずLの物理変更は0。Bは初回receiptに追加されず、015の通常S2–S7で評価される。空/過少receipt、S2外行の脱落、receipt外のAへの通常経路迂回は検出され、A/L/D/P/R/O/Xのpath・byte・link/admin entry/branch/ref/local stateを比較して不許可行の物理変更を0とする | 初回receiptのsubset/empty / S2外の脱落 / owner proofの手動申請強制 / owner_unknownの時間解除 / owner欠測で全行停止 / Aをreceipt外にして通常経路へ迂回 / 後発Bを初回membershipへ混入 / receiptを別台帳へ置く / 無効receiptから別集合で再初期化 |
 | `CANDIDATE-U-WTLIFE-029` | 欠番 (archive commit の廃止。L6 §12 の 3) | - | - |
 | `CANDIDATE-U-WTLIFE-030` | 欠番 (archive commit の廃止。L6 §12 の 3) | - | - |
 | `CANDIDATE-U-WTLIFE-031` | 欠番 (archive commit の廃止。L6 §12 の 3) | - | - |

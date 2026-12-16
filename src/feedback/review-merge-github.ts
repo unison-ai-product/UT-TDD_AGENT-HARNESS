@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { GH_COMMAND_TIMEOUT_MS, ghCommandEnv } from "../github/gh-command.ts";
 import type { HoldFacts } from "./merge-hold.ts";
 import { readGhHoldFacts } from "./merge-hold-github.ts";
+import { type PolicyPrFacts, readGhPolicyFacts } from "./policy-gate-facts.ts";
 import { GIT_TIMEOUT_MS, rethrowGitTimeout } from "./pr-merge-progress.ts";
 import type { PrObservation } from "./review-dispatch.ts";
 
@@ -20,6 +21,8 @@ export interface GhPrMergePorts {
   readAdmission: (pr: number) => AdmissionIdentity;
   /** hold ラベルの事実 (#2477)。必須。省略は型で許さない。 */
   readHoldFacts: (pr: number) => HoldFacts;
+  /** Harness Policy Guard 段 B (#2556) の事実: PR の変更 path と、merge する head の status。 */
+  readPolicyFacts: (pr: number, headSha: string) => PolicyPrFacts;
 }
 
 export interface AdmissionIdentity {
@@ -43,6 +46,7 @@ interface RollupEntry {
   name?: unknown;
   context?: unknown;
   conclusion?: unknown;
+  state?: unknown;
   detailsUrl?: unknown;
   startedAt?: unknown;
 }
@@ -104,6 +108,13 @@ function pickLatestRunEntry(group: RollupEntry[]): RollupEntry | undefined {
   return latest.entries[0];
 }
 
+// CheckRun は conclusion、commit status (StatusContext) は state で判定する。どちらでもない entry (未知の __typename を含む) は非 green (#2598)。
+function isGreenEntry(entry: RollupEntry): boolean {
+  if (entry.__typename === "StatusContext") return entry.state === "SUCCESS";
+  if (entry.__typename === "CheckRun") return entry.conclusion === "SUCCESS";
+  return false;
+}
+
 function evaluateChecksGreen(rollup: unknown[]): boolean {
   if (rollup.length === 0) return false;
   const groups = new Map<string, RollupEntry[]>();
@@ -121,7 +132,7 @@ function evaluateChecksGreen(rollup: unknown[]): boolean {
   }
   for (const group of groups.values()) {
     const selected = group.length === 1 ? group[0] : pickLatestRunEntry(group);
-    if (selected?.conclusion !== "SUCCESS") return false;
+    if (!selected || !isGreenEntry(selected)) return false;
   }
   return true;
 }
@@ -290,5 +301,6 @@ export function createGhPrMergePorts(
     readMergeCommitTree: (pr) => readGhMergeCommitTree(pr, runGh),
     readAdmission: (pr) => readGhAdmission(pr, runGh),
     readHoldFacts: (pr) => readGhHoldFacts(pr, runGh),
+    readPolicyFacts: (pr, headSha) => readGhPolicyFacts(pr, headSha, runGh),
   };
 }

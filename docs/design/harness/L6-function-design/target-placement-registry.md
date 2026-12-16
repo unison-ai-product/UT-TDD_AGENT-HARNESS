@@ -77,7 +77,7 @@ type TransitionalPlacementRow = {
   - `system`: `product/` の中で `parts/` を除くもの (kernel・engine・contracts、製品の説明と manifest)
   - `parts`: `product/parts/` の下 (そのまま配る部品)
   - `dev`: `dev/` の下 (配らない物)
-  - `tool-root`: root に置くことをツールが強制する物 (RP §3.1 の ●)。生成物 (▲) は行にしない (RP §4.1 の規則 7 で移動の対象外であり、内部デプロイが作る)
+  - `tool-root`: root に残す目標 path。通常はツールが root を要求する物 (RP §3.1 の ●) であり、L4 §3.1 が明示する repo 固有の例外も含む。生成物 (▲) は行にしない (RP §4.1 の規則 7 で移動の対象外であり、内部デプロイが作る)
 - **path の形**: `target`・`source`・`sourceDir`・`keep`・`path` は、RP §4.1 の規則 2 を満たす repo 相対 path で、subtree は末尾に `/` を 1 つ付ける (RP §4.2 の subtree の行と同じ表し方)。
 - **form `path`**: `source` の subtree (または file) をそのまま `target` へ動かす。`source` が `null` の行は、移動元を持たない置き場 (切り替えの後に新しい file を置く場所) である。`source` と `target` が同じ行は、その場に残る物である。
 - **`keep`**: `source` の subtree の下で、動かさずにその場に残す subtree である。`keep` のある行は、dir の move を 1 件ではなく、`keep` を避ける最小の move の組に分けて作る (§5 の規則 3)。RP §4.1 の規則 5 (移動の間で path が重ならない) を保ったまま、移動表の置き場 (RP §4.1 の「置き場」) のような動かせない subtree を残すためである。`keep` の各 path は、経過措置の行の `path` と同じでなければならない (§5 の「行同士の整合」)。
@@ -189,8 +189,10 @@ vmodel の層の雛形以外の 3 つは、RP §3.1 の図に置き場が無い�
 | TPR-053 | `.gitignore` |
 | TPR-054 | `.gitattributes` |
 | TPR-055 | `.editorconfig` |
+| TPR-056 | `SECURITY.md` |
 
 - `.github/`・`.ut-tdd/`・`.claude/`・`.codex/`・`CLAUDE.md`・`AGENTS.md` は生成物または実行状態なので行にしない (RP §4.1 の規則 7、§3.1 の ▲)。`CLAUDE.md`・`AGENTS.md` は規則 7 の列挙に無いが、RP §3.1 が root の生成物と定めるので動かさない。
+- TPR-056 は、この repo 固有の脆弱性報告方針である `SECURITY.md` を手で管理し、root に残す L4 §3.1 の明示的な例外である。GitHub は `.github/SECURITY.md` も受理するため、root が GitHub に必須とは説明しない。Pack には含めない。
 - `.vscode/` は追跡をやめる (RP §3.1 の root の規則 4)。削除なので表では表さず、`base_commit` より前の前処理の commit で行う (RP §4.1 の「削除」)。前処理が済むまでは経過措置の行である。
 
 ## 4. 経過措置の行 (移動しない path)
