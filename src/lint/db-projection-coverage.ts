@@ -338,7 +338,7 @@ function normalized(value: string): string {
     .toUpperCase();
 }
 
-function checkClauses(sql: string): string[] {
+export function checkClauses(sql: string): string[] {
   const clauses: string[] = [];
   const upper = sql.toUpperCase();
   let cursor = 0;
@@ -368,7 +368,7 @@ function checkClauses(sql: string): string[] {
   return clauses.sort();
 }
 
-function setDiff(expected: readonly string[], actual: readonly string[]): string[] {
+export function setDiff(expected: readonly string[], actual: readonly string[]): string[] {
   const remaining = [...actual];
   return expected.filter((item) => {
     const index = remaining.indexOf(item);
@@ -404,7 +404,7 @@ function actualUniqueKeys(db: DbIntrospectionPort, table: string): string[] {
     .sort();
 }
 
-function expectedForeignKeys(table: TableDef): string[] {
+export function expectedForeignKeys(table: TableDef): string[] {
   const inline = table.columns.flatMap((column) =>
     column.references
       ? [
@@ -430,7 +430,7 @@ function expectedForeignKeys(table: TableDef): string[] {
   return [...inline, ...composite].sort();
 }
 
-function actualForeignKeys(db: DbIntrospectionPort, table: string): string[] {
+export function actualForeignKeys(db: DbIntrospectionPort, table: string): string[] {
   const groups = new Map<number, Record<string, unknown>[]>();
   for (const row of db.prepare(`PRAGMA foreign_key_list(${table})`).all()) {
     const id = Number(row.id);
