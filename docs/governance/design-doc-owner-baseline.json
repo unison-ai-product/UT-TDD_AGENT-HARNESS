@@ -268,7 +268,6 @@
     "docs/test-design/harness/L7-placement-guard-test-design.md",
     "docs/test-design/harness/L7-plan-lint-library-retirement-test-design.md",
     "docs/test-design/harness/L7-plan-mechanism-retirement-test-design.md",
-    "docs/test-design/harness/L7-plan-revision-digest-query-test-design.md",
     "docs/test-design/harness/L7-privacy-scan-diff-hunk-test-design.md",
     "docs/test-design/harness/L7-privacy-scan-test-design.md",
     "docs/test-design/harness/L7-process-reap-test-design.md",
