@@ -263,7 +263,7 @@ describe("L6 codemod contract classification: prose, machine-read Markdown, and 
     });
     const shellParameterRemoval = makeInput({
       file: "scripts/run.sh",
-      source: "value=${value#tests}\n",
+      source: `value=\${value#tests}\n`,
       target: "tests",
       move: "tests",
       destination: "dev/checks",
