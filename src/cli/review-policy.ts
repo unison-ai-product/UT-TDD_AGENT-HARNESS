@@ -9,6 +9,7 @@
 
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { readPolicyCustody } from "../feedback/policy-gate-facts.ts";
 import { readDesignProtectionChanges, resolveMergeBase } from "../github/design-protection.ts";
 import { GH_COMMAND_TIMEOUT_MS, ghCommandEnv } from "../github/gh-command.ts";
 import {
@@ -22,10 +23,17 @@ import type { PolicyGuardConfig } from "../github/policy-guard.ts";
 import { isPolicyTargetPath } from "../github/policy-guard.ts";
 import { DEFAULT_POLICY_GUARD_CONFIG, POLICY_STATUS_CONTEXT } from "../github/policy-guard-cli.ts";
 import {
+  buildLedgerRowSection,
+  DECISION_LEDGER_PATH,
+  sha256Hex,
+} from "../github/policy-guard-provenance.ts";
+import {
   buildPolicyReviewSection,
   type ChangedPolicyText,
   extractPolicyJudgement,
   isTargetedChange,
+  latestPolicyOutcome,
+  type PolicyCustodyRecord,
   parsePolicyIds,
   policyStatusUpdate,
 } from "../github/policy-guard-review.ts";
@@ -39,6 +47,8 @@ export interface ReviewPolicyContext {
   section: string;
   pr: number;
   headSha: string;
+  /** custody 記録 (未解消の保留の確認) を読む repo の root。 */
+  repoRoot: string;
 }
 
 export type ReviewPolicyPreparation =
@@ -56,6 +66,32 @@ function readBlob(git: GitCommandPort, commit: string, path: string): string | n
   );
 }
 
+/** ポリシー文書を変更する PR だけ、段 A が採用する台帳の行を request に足す (L6 §12)。 */
+function ledgerRowSections(input: {
+  git: GitCommandPort;
+  commits: { mergeBase: string; head: string };
+  pr: number;
+  paths: readonly string[];
+  config: PolicyGuardConfig;
+}): string[] {
+  const { git, commits, pr, paths, config } = input;
+  if (!paths.includes(config.policyPath)) return [];
+  const policy = readBlob(git, commits.head, config.policyPath);
+  return [
+    buildLedgerRowSection(
+      {
+        ledgerText: readBlob(git, commits.mergeBase, DECISION_LEDGER_PATH),
+        policyHeadDigest: policy === null ? null : sha256Hex(policy),
+      },
+      {
+        prNumber: pr,
+        policyPath: config.policyPath,
+        paths: [...new Set(paths)].filter((p) => isPolicyTargetPath(p, config)),
+      },
+    ),
+  ];
+}
+
 /** 対象の PR だけ、request に足す節と判定の文脈を作る。対象外は何も足さない。 */
 export function prepareReviewPolicy(input: {
   git: GitCommandPort;
@@ -63,6 +99,7 @@ export function prepareReviewPolicy(input: {
   head: string;
   baseRef?: string;
   config?: PolicyGuardConfig;
+  repoRoot?: string;
 }): ReviewPolicyPreparation {
   const config = input.config ?? DEFAULT_POLICY_GUARD_CONFIG;
   try {
@@ -90,9 +127,19 @@ export function prepareReviewPolicy(input: {
       context: {
         config,
         policyIds: parsePolicyIds(policyText, config),
-        section: buildPolicyReviewSection(config, policyText, changedTexts),
+        section: [
+          buildPolicyReviewSection(config, policyText, changedTexts),
+          ...ledgerRowSections({
+            git: input.git,
+            commits: { mergeBase, head: headCommit },
+            pr: input.pr,
+            paths: all,
+            config,
+          }),
+        ].join("\n\n"),
         pr: input.pr,
         headSha: input.head,
+        repoRoot: input.repoRoot ?? ".",
       },
     };
   } catch (error) {
@@ -103,7 +150,8 @@ export function prepareReviewPolicy(input: {
 
 export interface ReviewPolicyPorts {
   postStatus(input: { sha: string; state: string; description: string }): void;
-  closePr(pr: number, comment: string): void;
+  /** 違反のとき HP id と引用を PR に残す。PR は close しない。 */
+  commentPr(pr: number, comment: string): void;
 }
 
 export function createGhReviewPolicyPorts(): ReviewPolicyPorts {
@@ -130,8 +178,8 @@ export function createGhReviewPolicyPorts(): ReviewPolicyPorts {
         },
       );
     },
-    closePr: (pr, comment) => {
-      execFileSync("gh", ["pr", "close", String(pr), "--comment", comment], {
+    commentPr: (pr, comment) => {
+      execFileSync("gh", ["pr", "comment", String(pr), "--body", comment], {
         encoding: "utf8",
         timeout: GH_COMMAND_TIMEOUT_MS,
         env: ghCommandEnv(process.env),
@@ -142,15 +190,30 @@ export function createGhReviewPolicyPorts(): ReviewPolicyPorts {
 
 export type ReviewPolicyFinalResult = {
   state: "success" | "failure" | "error";
-  closed: boolean;
+  /** merge を保留している (PR は開いたまま)。 */
+  held: boolean;
   posted: boolean;
+  nonBlocking: string[];
 };
 
-/** verdict を記録した後に、その exact head へ status を投稿する。違反のときだけ PR を close する。 */
+function readCustodyOrNull(context: ReviewPolicyContext): PolicyCustodyRecord[] | null {
+  try {
+    return readPolicyCustody(context.repoRoot, context.pr, context.headSha);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * verdict を記録した後に、その exact head へ status を投稿する。違反は failure と PR コメントで merge を保留し、
+ * PR は close しない。success への更新は、現在の PR・exact head の最新の custody 記録が入場済み reviewer の `POLICY: PASS` のときだけ (L6 §6)。
+ */
 export function finalizeReviewPolicy(input: {
   context: ReviewPolicyContext;
   verdictFile: string;
   ports: ReviewPolicyPorts;
+  /** 同じ head の custody 記録 (現在の verdict を含む)。省略時は repoRoot から読む。 */
+  custody?: readonly PolicyCustodyRecord[];
 }): ReviewPolicyFinalResult {
   const { context, ports } = input;
   let text = "";
@@ -159,9 +222,30 @@ export function finalizeReviewPolicy(input: {
   } catch {
     text = "";
   }
-  const update = policyStatusUpdate(
+  let update = policyStatusUpdate(
     extractPolicyJudgement(text, context.config, context.policyIds),
+    text,
   );
+  if (update.state === "success") {
+    const custody = input.custody ?? readCustodyOrNull(context);
+    if (custody === null) {
+      update = { ...update, state: "error", description: "custody を読めない (review をやり直す)" };
+    } else {
+      const latest = latestPolicyOutcome({
+        config: context.config,
+        policyIds: context.policyIds,
+        headSha: context.headSha,
+        custody,
+      });
+      // 最新の custody 記録が PASS でなければ success にしない (古い PASS に戻らない)。
+      if (latest !== "pass")
+        update = {
+          ...update,
+          state: latest === "violation" ? "failure" : "error",
+          description: "最新の custody 記録が POLICY: PASS ではない",
+        };
+    }
+  }
   let posted = false;
   try {
     ports.postStatus({
@@ -173,16 +257,19 @@ export function finalizeReviewPolicy(input: {
   } catch {
     process.stderr.write("harness-policy: status を投稿できない (fail-close)\n");
   }
-  let closed = false;
-  if (update.closeComment !== undefined) {
+  if (update.holdComment !== undefined) {
     try {
-      ports.closePr(context.pr, update.closeComment);
-      closed = true;
+      ports.commentPr(context.pr, update.holdComment);
     } catch {
-      process.stderr.write("harness-policy: PR を close できない\n");
+      process.stderr.write("harness-policy: PR にコメントできない\n");
     }
   }
-  return { state: update.state, closed, posted };
+  return {
+    state: update.state,
+    held: update.state === "failure",
+    posted,
+    nonBlocking: update.nonBlocking,
+  };
 }
 
 /** review request の PR だけ節を用意する。足せないときは stderr に出す (verdict に POLICY 行が無ければ merge gate が拒否する)。 */
@@ -196,6 +283,7 @@ export function reviewPolicyForCli(
     git: new SystemGitCommandPort(repoRoot),
     pr: request.pr,
     head: request.exactHead,
+    repoRoot,
   });
   if (prepared.kind === "section") return prepared.context;
   if (prepared.kind === "unavailable")
