@@ -846,6 +846,19 @@ function productHead(run, consumerRoot) {
   return head;
 }
 
+/** L7 CANDIDATE-U-AMREC-010 の前提。author (codex) の委譲の記録を consumer に 1 件置く (L6 §3.1 の schema)。 */
+function seedCanaryDelegationRecord(consumerRoot, head, model) {
+  const directory = join(consumerRoot, ".ut-tdd", "delegation", "records");
+  mkdirSync(directory, { recursive: true });
+  const recordId = "codex-20261214T000000Z-canary000";
+  const now = new Date().toISOString();
+  writeFileSync(join(directory, `${recordId}.json`), `${JSON.stringify({
+    schemaVersion: "ut-tdd.delegation-record/v1", recordId, provider: "codex", role: "implementer",
+    model, reviewLane: false, headAtStart: head, headAtEnd: head, startedAt: now, completedAt: now,
+    exitCode: 0,
+  })}\n`);
+}
+
 function verifySmoke(parsed, { now, run }) {
   if (parsed.removedPaths.length < 2) throw new Error("verify-requires-removed-source-and-release-paths");
   const args = parsed.values;
@@ -951,14 +964,22 @@ function verifySmoke(parsed, { now, run }) {
     if (memoryReceipt.exit_code !== 0 || !memoryReceipt.memory_id?.startsWith("memory:feedback:") ||
         !memoryReceipt.source_path?.startsWith(".ut-tdd/memory/"))
       throw new Error("canary-memory-registration-invalid");
-    const dispatch = runCli("review-request", ["review", "live-dispatch",
+    const dispatchArgs = ["review", "live-dispatch",
       "--memory-id", memoryReceipt.memory_id, "--memory-path", memoryReceipt.source_path,
       "--pr", "418", "--head", evidence.consumer_head,
       "--revision", "canary-418-review", "--author-family", "codex",
-      "--author-model", "gpt-6.1-sol"], { status: 1 });
+      "--author-model", "gpt-6.1-sol"];
+    const requestDir = join(consumerRoot, ".ut-tdd", "review", "requests");
+    // L7 CANDIDATE-U-AMREC-004: 委譲の記録が無ければ拒否し、request を書かない。
+    const noRecord = runCli("review-request-no-record", dispatchArgs, { status: 1 });
+    if (noRecord.child.stderr.trim() !== "review live-dispatch: review_author_model_record_missing" ||
+        noRecord.child.stdout.trim() !== "" ||
+        (existsSync(requestDir) && readdirSync(requestDir).length !== 0))
+      throw new Error(`canary-review-dispatch-record-missing-not-refused:${noRecord.output.slice(-2000)}`);
+    seedCanaryDelegationRecord(consumerRoot, evidence.consumer_head, "gpt-6.1-sol");
+    const dispatch = runCli("review-request", dispatchArgs, { status: 1 });
     if (dispatch.child.stdout.trim() !== "review live-dispatch: no_live_claude_workspace")
       throw new Error(`canary-review-dispatch-not-canonical-pending:${dispatch.output.slice(-2000)}`);
-    const requestDir = join(consumerRoot, ".ut-tdd", "review", "requests");
     const requestFiles = readdirSync(requestDir).filter((name) => /^[a-f0-9]{64}\.json$/.test(name));
     if (requestFiles.length !== 1) throw new Error("canary-review-request-not-unique");
     const requestDigest = requestFiles[0].slice(0, -5);
