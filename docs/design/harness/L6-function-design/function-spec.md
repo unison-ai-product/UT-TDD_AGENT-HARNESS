@@ -67,7 +67,7 @@ human-facing feedback surfaces は stored severity を変えずに、open rows �
 |---|---|---|
 | `gate` | severity が `error` または `fail` | acceptance を block し得るため、`signal_type` で group 化して先に表示する。 |
 | `actionable` | telemetry 以外の `warn` rows | `signal_type` ごとに count と代表 next action を表示する。 |
-| `telemetry` | `info` rows および `artifact_progress_yellow`、`missing-test-oracle-id` などの高頻度 measurement signals。既存の `skill_firing_rate` / `skill_acceptance_rate` 行も廃止済みの履歴値として分類する。 | takeover output では row ごとに列挙せず、signal count で要約する。 |
+| `telemetry` | `info` rows および `artifact_progress_yellow`、`missing-test-oracle-id` などの高頻度 measurement signals。現存する `skill_firing_rate` / `skill_acceptance_rate` 行は存在している間だけ telemetry として分類する。rebuild は `quality_signals` を全消去し、rate 行を保持・再生成しない。 | takeover output では row ごとに列挙せず、signal count で要約する。 |
 
 `selectTakeoverFeedback` と text `ut-tdd feedback list` output はこの taxonomy を使う。個別 queue rows が必要な consumers 向けには、`ut-tdd feedback list --json` を raw audit path として残す。
 SessionStart takeover surface は **group-first cap** とする。open rows を `bucket/severity/signal_type` で先に group 化し、gate/actionable group を上位 N 群だけ表示対象にする。単一 `signal_type` が多数行を占有しても他の actionable cluster を不可視にしてはいけない。表示 group の count は group 内の実件数を示し、隠れた group/row は breadcrumb で `ut-tdd feedback list --json` へ誘導する。

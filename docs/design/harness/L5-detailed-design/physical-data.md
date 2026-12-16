@@ -275,8 +275,9 @@ backtick の**外側**に丸括弧で付記し、列名の backtick 内容は sc
 ### §9.2 skill/model telemetry の扱い
 
 skill invocation の runtime provenance と injection attempt は保持する。skill firing rate と
-acceptance rate の集計・quality signal 生成は #1796 / #2040 で退役した。過去の
-`quality_signals` 行は監査用データとして保持し、feedback surface では telemetry として分類する。
+acceptance rate の集計・quality signal 生成は #1796 / #2040 で退役した。既存の rate 行は
+存在している間だけ feedback surface で telemetry として分類する。`rebuildHarnessDb` は既存契約どおり
+再構築可能な `quality_signals` 行を全消去するため、過去の rate 行を再構築後も保持・再生成しない。
 skill context 注入の成功/skip は session JSONL の `skill_injection` event として記録する
 (silent fail-open の禁止)。
 - `model_selection_trace = model_runs.plan_id + drive_runs.drive_run_id + skill_recommendations.reason`
