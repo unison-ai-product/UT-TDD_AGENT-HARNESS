@@ -138,27 +138,59 @@ export function extractPolicyJudgement(
 export interface PolicyStatusUpdate {
   state: "success" | "failure" | "error";
   description: string;
-  /** 違反のとき、PR を close するコメント (HP id と引用)。 */
-  closeComment?: string;
+  /** 違反のとき、PR に残すコメント (HP id と引用)。PR は close せず、merge を保留する。 */
+  holdComment?: string;
+  /** blocking に数えない finding (preference)。custody の verdict に残る記録をそのまま写す。 */
+  nonBlocking: string[];
 }
 
-/** 判定の処理 (L6 §6 の表)。抽出の失敗は `error` で close しない。 */
-export function policyStatusUpdate(outcome: Outcome<PolicyJudgement>): PolicyStatusUpdate {
+/** 既存 review の finding 型 (correctness = blocking / preference = non-blocking) を読むだけ。新しい型は作らない。 */
+export interface PolicyFindingClass {
+  hold: boolean;
+  blocking: string[];
+  nonBlocking: string[];
+}
+
+/**
+ * 重大度の分類 (L6 §6)。critical/high は correctness + `VERDICT: FLAG` で保留し、
+ * medium/low は preference (PASS-WEAK / 記録のみ) で通す。行頭一致のみで、字下げされた例は数えない。
+ */
+export function classifyPolicyFindings(verdictText: string): PolicyFindingClass {
+  const blocking: string[] = [];
+  const nonBlocking: string[] = [];
+  let flagged = false;
+  for (const line of verdictText.split(/\r?\n/u)) {
+    const finding = /^FINDING\[(correctness|preference)\]:[ \t]*(.*)$/u.exec(line);
+    if (finding)
+      (finding[1] === "correctness" ? blocking : nonBlocking).push((finding[2] ?? "").trim());
+    if (/^VERDICT:[ \t]*FLAG[ \t]*$/u.test(line)) flagged = true;
+  }
+  return { hold: flagged || blocking.length > 0, blocking, nonBlocking };
+}
+
+/** 判定の処理 (L6 §6 の表)。違反は merge の保留 (failure) で PR は開いたまま。抽出の失敗は `error`。 */
+export function policyStatusUpdate(
+  outcome: Outcome<PolicyJudgement>,
+  verdictText = "",
+): PolicyStatusUpdate {
+  const nonBlocking = classifyPolicyFindings(verdictText).nonBlocking;
   if (!outcome.ok)
     return {
       state: "error",
       description: `policy 判定を抽出できない: ${outcome.reasons[0] ?? "unknown"}`.slice(0, 140),
+      nonBlocking,
     };
   if (outcome.value.judgement === "PASS")
-    return { state: "success", description: "policy 判定 PASS" };
+    return { state: "success", description: "policy 判定 PASS", nonBlocking };
   const ids = outcome.value.hpIds.join(",");
   return {
     state: "failure",
     description: `${ids} に違反`.slice(0, 140),
-    closeComment: [
-      `Harness Policy に抵触するため close します (${ids})。`,
+    holdComment: [
+      `Harness Policy に抵触するため merge を保留します (${ids})。PR は開いたままで、訂正後の独立再審で解消できます。`,
       ...outcome.value.quotes.map((quote) => `> ${quote}`),
     ].join("\n"),
+    nonBlocking,
   };
 }
 
@@ -168,10 +200,12 @@ export interface PolicyStatusFact {
   state: string;
 }
 
-/** merge する head に束縛された、完了済みの review の verdict の本文。 */
+/** merge する head に束縛された、完了済みの review の verdict の本文。`PolicyGateInput.custody` は時系列の昇順 (末尾が最新)。 */
 export interface PolicyCustodyRecord {
   exactHead: string;
   verdictText: string;
+  /** 非著者 family の reviewer が完了させた記録か。true 以外は反証者として認めない (fail-close)。 */
+  independent?: boolean;
 }
 
 export interface PolicyGateInput {
@@ -193,6 +227,28 @@ export function isTargetedChange(paths: readonly string[], config: PolicyGuardCo
   return paths.some((path) => isPolicyTargetPath(path, config));
 }
 
+/**
+ * 現在の exact head の記録のうち、最新の 1 件だけを見る (L6 §6 / §7)。違反は、最新の記録が入場済みの非著者 reviewer の
+ * `POLICY: PASS` になったときに解消する。過去の PASS には戻らず、最新が読めない・判定が無いときは拒否する。
+ */
+export function latestPolicyOutcome(input: {
+  config: PolicyGuardConfig;
+  policyIds: readonly string[];
+  headSha: string;
+  custody: readonly PolicyCustodyRecord[];
+}): "none" | "pass" | "violation" | "missing" {
+  const records = input.custody.filter((record) => record.exactHead === input.headSha);
+  const latest = records.at(-1);
+  if (latest === undefined) return "none";
+  const outcome = extractPolicyJudgement(latest.verdictText, input.config, input.policyIds);
+  if (outcome.ok && outcome.value.judgement === "PASS")
+    return latest.independent === true ? "pass" : "missing";
+  const violated =
+    (outcome.ok && outcome.value.judgement === "VIOLATION") ||
+    /^POLICY:[ \t]*VIOLATION/mu.test(latest.verdictText);
+  return violated ? "violation" : "missing";
+}
+
 /** L6 §7: status と custody 記録の両方を要求する。custody 記録が正本で、status は投影である。 */
 export function evaluatePolicyGate(input: PolicyGateInput): PolicyGateDecision {
   if (!input.targeted) return { ok: true, reasons: [] };
@@ -204,19 +260,10 @@ export function evaluatePolicyGate(input: PolicyGateInput): PolicyGateDecision {
     reasons.add(mine.length > 0 ? "policy_status_stale" : "policy_status_missing");
   else if (!statusSuccess) reasons.add("policy_status_missing");
 
-  const records = input.custody.filter((record) => record.exactHead === input.headSha);
-  const outcomes = records.map((record) =>
-    extractPolicyJudgement(record.verdictText, input.config, input.policyIds),
-  );
-  const violated = records.some(
-    (record, index) =>
-      (outcomes[index]?.ok === true && outcomes[index].value.judgement === "VIOLATION") ||
-      /^POLICY:[ \t]*VIOLATION/mu.test(record.verdictText),
-  );
-  if (violated) reasons.add("policy_violation");
-  else if (records.length === 0) {
+  const latest = latestPolicyOutcome(input);
+  if (latest === "violation") reasons.add("policy_violation");
+  else if (latest === "none") {
     if (statusSuccess) reasons.add("policy_status_unbacked");
-  } else if (!outcomes.some((outcome) => outcome.ok && outcome.value.judgement === "PASS"))
-    reasons.add("policy_judgement_missing");
+  } else if (latest === "missing") reasons.add("policy_judgement_missing");
   return { ok: reasons.size === 0, reasons: [...reasons].sort() };
 }

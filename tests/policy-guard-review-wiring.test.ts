@@ -108,7 +108,9 @@ function gitRepo(prFiles: Record<string, string>): { repo: string; head: string 
 
 describe("request の実経路 (CANDIDATE-U-HPG-011〜013、provider へ渡る task)", () => {
   it("CANDIDATE-U-HPG-011/012/013: 対象の PR の task に digest・ポリシー本文・変更本文・判定の指示が入る", async () => {
-    const { repo, head } = gitRepo({ "docs/design/x.md": SPEC_2474 });
+    const { repo, head } = gitRepo({
+      "docs/design/harness/L6-function-design/harness-policy-guard.md": SPEC_2474,
+    });
     try {
       const task = await launchTask(repo, head);
       expect(task).toContain(policyDigest(POLICY_TEXT));
@@ -138,6 +140,23 @@ describe("request の実経路 (CANDIDATE-U-HPG-011〜013、provider へ渡る t
       removeTestTree(repo);
     }
   });
+
+  it("通常の設計文書は対象外、guard自身のL6文書は対象", async () => {
+    const ordinary = gitRepo({ "docs/design/ordinary.md": SPEC_2474 });
+    const guard = gitRepo({
+      "docs/design/harness/L6-function-design/harness-policy-guard.md": SPEC_2474,
+    });
+    try {
+      const ordinaryTask = await launchTask(ordinary.repo, ordinary.head);
+      const guardTask = await launchTask(guard.repo, guard.head);
+      expect(ordinaryTask).not.toContain(policyDigest(POLICY_TEXT));
+      expect(guardTask).toContain(policyDigest(POLICY_TEXT));
+      expect(guardTask).toContain(SPEC_2474);
+    } finally {
+      removeTestTree(ordinary.repo);
+      removeTestTree(guard.repo);
+    }
+  });
 });
 
 describe("merge gate の配線は fail-close (L6 §7)", () => {
@@ -149,6 +168,11 @@ describe("merge gate の配線は fail-close (L6 §7)", () => {
     merges: number;
   } {
     const root = mkdtempSync(join(tmpdir(), "ut-hpg-b-merge-"));
+    execFileSync("git", ["-C", root, "init", "-q"], {
+      encoding: "utf8",
+      stdio: "ignore",
+      windowsHide: true,
+    });
     let merges = 0;
     try {
       const requests = join(root, ".ut-tdd", "review", "requests");
@@ -225,7 +249,7 @@ describe("merge gate の配線は fail-close (L6 §7)", () => {
 
   it("対象の PR で custody 記録が無ければ、status が success でも merge しない", () => {
     const result = mergeRun(() => ({
-      changedPaths: ["docs/design/x.md"],
+      changedPaths: ["docs/design/harness/L6-function-design/harness-policy-guard.md"],
       statuses: [{ sha: MERGE_HEAD, context: "harness-policy", state: "success" }],
     }));
     expect(result.ok).toBe(false);

@@ -18,7 +18,6 @@ import {
   reviewIdentityDigest,
   reviewVerdictPath,
 } from "../feedback/review-verdict-custody.ts";
-import { loadUntrackedAddedFiles, loadWorkingTreeStatus } from "../lint/change-impact.ts";
 import {
   type AdapterPlan,
   type AdapterProvider,
@@ -31,8 +30,21 @@ import {
   isReadOnlyDelegationRole,
   reviewGuardMessages,
 } from "../runtime/review-guard.ts";
-import { dispatch, nodeDeps, type SessionHookInput } from "../runtime/session-log.ts";
+import { dispatch, type nodeDeps, type SessionHookInput } from "../runtime/session-log.ts";
 import { resolveDelegationRouting } from "../team/delegation-routing.ts";
+import {
+  adapterExecutionEnv,
+  beginRuntimeRecord,
+  childSpawnBound,
+  claudeReviewVerdictEditRule,
+  delegationExitCode,
+  isOutsideRepo,
+  launchRefusal,
+  type RuntimeRecord,
+  safeLoadChangedFiles,
+  safeLoadUntrackedAddedFiles,
+  startDelegationSession,
+} from "./delegation-support.ts";
 import {
   reviewAdmissionDenial,
   reviewAuthorFamilyDenial,
@@ -46,6 +58,13 @@ import {
   type ReviewPolicyPorts,
   reviewPolicyForCli,
 } from "./review-policy.ts";
+
+export {
+  adapterExecutionEnv,
+  claudeReviewVerdictEditRule,
+  isOutsideRepo,
+  safeLoadUntrackedAddedFiles,
+};
 
 export interface AdapterExecutionDeps {
   gitHead: () => string | null;
@@ -72,6 +91,7 @@ export interface AdapterSpawnResult {
   status: number | null;
   signal: NodeJS.Signals | null;
   error?: Error;
+  pid?: number;
 }
 
 export interface AdapterExecutionInput {
@@ -79,6 +99,8 @@ export interface AdapterExecutionInput {
   toolName: string;
   jsonOut?: boolean;
   reviewRole?: string;
+  /** runtime 委譲だけが持つ。開始時の HEAD を持ち、終了時に audit record を書く (#2522)。 */
+  runtime?: RuntimeRecord;
   review?: {
     request: ReviewAttestationRequest;
     verdictFile: string;
@@ -90,7 +112,7 @@ export interface AdapterExecutionInput {
 }
 
 export interface AdapterExecutionResult {
-  executed: true;
+  executed: boolean;
   exit_code: number | null;
   signal: string | null;
   review?: ReturnType<typeof projectReviewVerdict>;
@@ -101,37 +123,19 @@ export interface DelegationCommandDeps extends AdapterExecutionDeps {
   taskFileOptionDescription: string;
 }
 
-/** review-guard の before/after。untracked-added と同じ `-z` 生 path 表現で取る (issue #721 Sol r2)。 */
-function safeLoadChangedFiles(repoRoot: string): string[] {
-  try {
-    return loadWorkingTreeStatus(repoRoot).changed;
-  } catch {
-    return [];
-  }
-}
-
-/** untracked-added exemption 用 (issue #721)。取得失敗時は exemption なし (fail-close 側)。 */
-export function safeLoadUntrackedAddedFiles(repoRoot: string): string[] {
-  try {
-    return loadUntrackedAddedFiles(repoRoot);
-  } catch {
-    return [];
-  }
-}
-
 function nowIso(): string {
   return new Date(performance.timeOrigin + performance.now()).toISOString();
 }
 
-export {
-  adapterExecutionEnv,
-  claudeReviewVerdictEditRule,
-  isOutsideRepo,
-} from "./delegation-support.ts";
-
-import { adapterExecutionEnv, claudeReviewVerdictEditRule } from "./delegation-support.ts";
-
 export function executeAdapterPlanForCli(
+  plan: AdapterPlan,
+  input: AdapterExecutionInput,
+  depsInput: AdapterExecutionDeps,
+): AdapterExecutionResult {
+  return launchRefusal(input.runtime) ?? runAdapterPlan(plan, input, depsInput);
+}
+
+function runAdapterPlan(
   plan: AdapterPlan,
   input: AdapterExecutionInput,
   depsInput: AdapterExecutionDeps,
@@ -139,23 +143,16 @@ export function executeAdapterPlanForCli(
   const sessionId = `${input.sessionPrefix}-${Date.now()}`;
   const repoRoot = resolveRepositoryRoot(process.cwd());
   const now = depsInput.now ?? nowIso;
-  const deps = nodeDeps(repoRoot, depsInput.gitHead);
-  if (input.jsonOut) {
-    deps.warn = (message) => process.stderr.write(`${message}\n`);
-  }
-  const startInput: SessionHookInput = {
-    hook_event_name: "SessionStart",
-    session_id: sessionId,
-  };
-  depsInput.runSessionStartSideEffects({
+  const deps = startDelegationSession({
+    sessionId,
     repoRoot,
-    input: startInput,
-    deps,
-    json: Boolean(input.jsonOut),
+    jsonOut: Boolean(input.jsonOut),
+    gitHead: depsInput.gitHead,
+    runSideEffects: depsInput.runSessionStartSideEffects,
   });
-  dispatch(startInput, deps, "SessionStart");
 
-  const guardActive = input.reviewRole !== undefined && isReadOnlyDelegationRole(input.reviewRole);
+  const reviewRole = input.reviewRole ?? input.runtime?.role;
+  const guardActive = reviewRole !== undefined && isReadOnlyDelegationRole(reviewRole);
   const treeBefore = guardActive ? safeLoadChangedFiles(repoRoot) : [];
   const invocation = buildProviderInvocation({
     provider: plan.provider,
@@ -173,7 +170,7 @@ export function executeAdapterPlanForCli(
     env: adapterExecutionEnv(plan.provider, plan.env),
     shell: invocation.shell ?? false,
     windowsVerbatimArguments: invocation.windowsVerbatimArguments ?? false,
-    windowsHide: true,
+    ...childSpawnBound(input.runtime),
   });
   let reviewResult: ReturnType<typeof projectReviewVerdict> | undefined;
   if (input.review) {
@@ -183,7 +180,7 @@ export function executeAdapterPlanForCli(
         request: input.review.request,
         attestation: {
           provider: plan.provider,
-          role: input.reviewRole ?? "reviewer",
+          role: reviewRole ?? "reviewer",
           model: plan.model ?? "unknown",
           pr: input.review.request.pr,
           head: input.review.request.exactHead,
@@ -222,15 +219,16 @@ export function executeAdapterPlanForCli(
   if (child.error) {
     process.stderr.write(`${plan.provider}: failed to launch (${String(child.error)})\n`);
   }
-  if (guardActive && input.reviewRole) {
+  if (guardActive && reviewRole) {
     const assessment = assessReviewSession({
-      role: input.reviewRole,
+      role: reviewRole,
       before: treeBefore,
       after: safeLoadChangedFiles(repoRoot),
       untrackedAdded: safeLoadUntrackedAddedFiles(repoRoot),
     });
     for (const message of reviewGuardMessages(assessment)) process.stderr.write(`${message}\n`);
   }
+  const commit = input.runtime?.finish(child);
   dispatch(
     {
       hook_event_name: "PostToolUse",
@@ -251,10 +249,9 @@ export function executeAdapterPlanForCli(
     "Stop",
   );
   depsInput.writeHandoverWarnings();
-  const exitCode = child.status === 0 && reviewResult?.ok === false ? 1 : child.status;
   return {
     executed: true,
-    exit_code: exitCode ?? null,
+    exit_code: delegationExitCode(child.status, reviewResult?.ok, commit),
     signal: child.signal ?? null,
     ...(reviewResult ? { review: reviewResult } : {}),
   };
@@ -504,7 +501,7 @@ function runtimeCommand(
             sessionPrefix: provider,
             toolName: provider,
             jsonOut,
-            reviewRole: opts.role,
+            runtime: beginRuntimeRecord({ provider, role: opts.role, routing, deps }),
             ...(reviewRequest && reviewVerdictFile
               ? {
                   review: {
