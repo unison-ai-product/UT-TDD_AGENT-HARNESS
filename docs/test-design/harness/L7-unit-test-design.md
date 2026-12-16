@@ -2864,11 +2864,11 @@ oracle の詳細 (入力・期待・殺す mutation) は専用の
 
 上表の ID は正式 oracle への参照であり、詳細な宣言は専用文書に一度だけ置く。
 
-## consumer trace gate (Issue #971 / #972 / #880) — 索引
+## consumer trace gate (Issue #971 / #972 / #880 / #2440) — 索引
 
 L6 契約は `docs/design/harness/L6-function-design/consumer-trace-gates.md`。
-oracle の詳細 (入力・期待・殺す mutation・fixture・required evidence) は専用の
-`docs/test-design/harness/L7-consumer-trace-gates-test-design.md` に置き、本節は索引だけを持つ。
+oracle の詳細 (入力・期待・殺す mutation・fixture・required evidence) は既存の
+`docs/test-design/harness/L7-consumer-trace-gates-test-design.md` と #2440 pair の `docs/test-design/harness/L7-consumer-l3-requirements-test-design.md` に置き、本節は索引だけを持つ。
 
 | 範囲 | 検証面 | 詳細 |
 | --- | --- | --- |
@@ -2878,7 +2878,7 @@ oracle の詳細 (入力・期待・殺す mutation・fixture・required evidenc
 | CANDIDATE-U-CTRACE-016〜018、025 | 必須集合 (要求・画面・機能) の空集合拒否 (#880) | 専用文書 §3 |
 | CANDIDATE-U-CTRACE-019〜022、026 | harness 専用文書を読まないこと、2 つの入口の一致、core 文書の欠落と doc_type_id 不一致の fail-close、L3 PLAN 検査をしないこと | 専用文書 §3 |
 | CANDIDATE-U-CTRACE-023〜024 | 章見出しと必須列の freeze、章の範囲外の表を読まないこと | 専用文書 §3 |
-| CANDIDATE-U-CTRACE-027〜041 | L1 の BR / UX / 画面 / consumer の要求と画面が L3 の設計文書へ降りていること (降下検査、#1196)、除外台帳、退役 ID、空集合 | 専用文書 §3 |
+| CANDIDATE-U-CTRACE-027〜041、U-CTRACE-042〜050、CANDIDATE-U-CTRACE-051〜059 | L1→L3 降下、screen namespace、G3 missing-doc縮退、範囲上限、#2440 L3 layout/typed refs/G2 connection warnings。056〜059は新pairの専用 oracle、他は既存専用文書 §3 | `L7-consumer-trace-gates-test-design.md` §3 / `L7-consumer-l3-requirements-test-design.md` §3 |
 
 上表の ID は backtick 無し表記である。候補台帳への再掲ではなく専用文書への参照であり、U-VMSRC-009 の一意性検査の対象外とする。
 正規 `U-CTRACE-*` への昇格と Red test は、src/ も scripts/ も含まない PR (契約 PR + Red) で入れる (`design-protection-diff-gate.md` §10.2)。
