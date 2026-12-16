@@ -10,6 +10,8 @@ import {
   analyzeRefactorCandidates,
   refactorCandidateKey,
 } from "../src/state-db/refactor-candidates.ts";
+import { gitChecked, gitTextTrimmed } from "./support/git.ts";
+import { ensureTrackedProjectIdentity } from "./support/project-identity-fixture.ts";
 
 type RejectedReceipt = {
   schema_version: string;
@@ -26,6 +28,7 @@ type RejectedReceipt = {
 type Fixture = {
   repoRoot: string;
   receiptPath: string;
+  receiptRelativePath: string;
   receipt: RejectedReceipt;
   candidateKey: string;
   rebuildOk: boolean;
@@ -60,6 +63,7 @@ describe("#1128 CANDIDATE-U-REFACTOR-DECISION-004 (AC-012 Red)", () => {
   beforeAll(() => {
     const repoRoot = mkdtempSync(join(tmpdir(), "ut-tdd-refactor-receipt-rebuild-"));
     try {
+      ensureTrackedProjectIdentity(repoRoot);
       mkdirSync(join(repoRoot, "src"), { recursive: true });
       const source = Array.from(
         { length: 950 },
@@ -83,8 +87,19 @@ describe("#1128 CANDIDATE-U-REFACTOR-DECISION-004 (AC-012 Red)", () => {
         candidateSuffix,
         `${receiptName}.json`,
       );
-      mkdirSync(join(receiptPath, ".."), { recursive: true });
+      const receiptRelativePath = [
+        "docs/governance/refactor-candidate-decisions",
+        candidateSuffix,
+        `${receiptName}.json`,
+      ].join("/");
+      mkdirSync(
+        join(repoRoot, "docs", "governance", "refactor-candidate-decisions", candidateSuffix),
+        { recursive: true },
+      );
       writeFileSync(receiptPath, `${canonicalJson(receipt)}\n`, "utf8");
+      gitChecked(repoRoot, ["add", "--", "src/fixture.ts", receiptRelativePath]);
+      gitChecked(repoRoot, ["commit", "--quiet", "-m", "fixture: add rejected decision receipt"]);
+      gitChecked(repoRoot, ["cat-file", "-e", `HEAD:${receiptRelativePath}`]);
 
       const db = openHarnessDb(":memory:", { repoRoot });
       try {
@@ -115,6 +130,7 @@ describe("#1128 CANDIDATE-U-REFACTOR-DECISION-004 (AC-012 Red)", () => {
         fixture = {
           repoRoot,
           receiptPath,
+          receiptRelativePath,
           receipt,
           candidateKey: receipt.candidate_key,
           rebuildOk: result.ok,
@@ -142,6 +158,16 @@ describe("#1128 CANDIDATE-U-REFACTOR-DECISION-004 (AC-012 Red)", () => {
       .digest("hex");
 
     expect(prepared.candidateKey).toMatch(/^refactor-candidate:[0-9a-f]{16}$/);
+    expect(
+      gitTextTrimmed(prepared.repoRoot, [
+        "ls-files",
+        "--error-unmatch",
+        prepared.receiptRelativePath,
+      ]),
+    ).toBe(prepared.receiptRelativePath);
+    expect(
+      gitTextTrimmed(prepared.repoRoot, ["status", "--porcelain", "--untracked-files=all"]),
+    ).toBe("");
     expect(onDisk).toEqual(prepared.receipt);
     expect(onDisk.decision).toBe("rejected");
     expect(onDisk.decision_digest).toBe(`sha256:${expectedDigest}`);
