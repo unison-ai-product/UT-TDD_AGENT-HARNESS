@@ -1,12 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import {
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, expect } from "vitest";
@@ -137,9 +131,7 @@ function sourceDigest(rows: readonly Record<string, unknown>[]): string {
       Buffer.compare(Buffer.from(String(left.file)), Buffer.from(String(right.file))) ||
       Number(left.offset) - Number(right.offset),
   );
-  const lines = sorted.map((row) =>
-    [row.file, row.blob, row.offset, row.end, row.text].join("\t"),
-  );
+  const lines = sorted.map((row) => [row.file, row.blob, row.offset, row.end, row.text].join("\t"));
   return sha256(lines.length === 0 ? Buffer.alloc(0) : `${lines.join("\n")}\n`);
 }
 
@@ -204,10 +196,7 @@ describe("Issue #2237 producer report aggregation (Red)", () => {
         const second = runProducer(fixture, "2026-02-01T00:00:00Z");
         expect(second.exitCode).toBe(0);
         const report = first.report;
-        const classes = (report.contract_classes ?? {}) as Record<
-          string,
-          Record<string, unknown>
-        >;
+        const classes = (report.contract_classes ?? {}) as Record<string, Record<string, unknown>>;
         const prose = classes.prose_bare ?? {};
         const suffix = classes.suffix_stable ?? {};
         const literal = classes.literal_anchored ?? {};
