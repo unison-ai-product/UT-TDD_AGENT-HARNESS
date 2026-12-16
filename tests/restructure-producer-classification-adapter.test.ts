@@ -86,7 +86,7 @@ describe("issue #2237 producer classification adapter", () => {
         offset: 0,
       }),
     );
-    expect(result.report.stopped.flatMap((stop) => stop.hits ?? [])).not.toContainEqual(
+    expect(result.report.stopped.flatMap((stop) => stop.hits ?? [])).toContainEqual(
       expect.objectContaining({ file: "notes.md", offset: 0, text: "old" }),
     );
 
@@ -102,13 +102,31 @@ describe("issue #2237 producer classification adapter", () => {
     expect(report.stop_reasons.map((stop) => stop.reason)).toContain("unresolved");
   });
 
-  it("does not apply one no-op classification to a distinct hit with the same location key", () => {
+  // L7 CANDIDATE-U-RCODEMOD-061/063: no-op 分類 (prose_bare) の件数と digest が報告に記録されない間は、
+  // no-op 分類だけが残る入力でも止まり、commit を作らない (止まらない抜け道を作らない)。
+  it("keeps stopping when only no-op classifiable occurrences remain and no class record exists", () => {
+    const hits = buildInput.hits.filter((hit) => hit.file !== "source.ts");
+    const result = buildRestructureCommit({ ...buildInput, hits });
+
+    expect(result.ok).toBe(false);
+    if (result.ok) throw new Error("no-op-only input must not commit without a class record");
+    expect(result.report.tree_oid).toBeUndefined();
+    expect(result.report).not.toHaveProperty("contract_classes");
+    expect(result.report.stopped).toContainEqual(
+      expect.objectContaining({
+        reason: "unresolved",
+        hits: expect.arrayContaining([
+          expect.objectContaining({ file: "notes.md", offset: 0, text: "old" }),
+        ]),
+      }),
+    );
+  });
+
+  it("reports a duplicated occurrence key as unresolved", () => {
     const original = buildInput.hits.find(
       (hit) => hit.file === "notes.md" && hit.kind === "ambiguous" && hit.text === "old",
     );
-    expect(original).toBeDefined();
     if (!original) throw new Error("ambiguous prose hit missing from scanner fixture");
-
     const duplicate = { ...original, end: original.end + 1 };
     const hits = [
       ...buildInput.hits.filter((hit) => hit.file !== "source.ts"),
@@ -123,14 +141,7 @@ describe("issue #2237 producer classification adapter", () => {
       expect.objectContaining({
         reason: "unresolved",
         hits: expect.arrayContaining([
-          expect.objectContaining({
-            file: original.file,
-            blob: original.blob,
-            offset: original.offset,
-            end: original.end,
-            kind: original.kind,
-            text: original.text,
-          }),
+          expect.objectContaining({ file: "notes.md", offset: 0, kind: "ambiguous", text: "old" }),
         ]),
       }),
     );

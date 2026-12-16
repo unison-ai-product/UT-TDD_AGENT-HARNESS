@@ -1,4 +1,5 @@
 import { posix } from "node:path";
+import { occurrenceKey } from "./occurrence-key.ts";
 
 export interface ByteRewrite {
   offset: number;
@@ -33,8 +34,6 @@ export interface RewriteResolution {
   action: "keep" | "replace";
   replacement?: string;
 }
-
-export type ContractNoOpClass = "prose_bare" | "suffix_stable";
 
 export interface PlannedRewrite {
   file: string;
@@ -96,31 +95,21 @@ export interface PlanReferenceRewritesInput<Hit extends RewriteInputHit> {
   readonly hits: readonly Hit[];
   readonly moves: readonly RewriteMove[];
   readonly resolutions: readonly RewriteResolution[];
-  readonly classifiedNoOps?: ReadonlyMap<string, ContractNoOpClass>;
 }
 
 export function planReferenceRewrites<Hit extends RewriteInputHit>(
   input: PlanReferenceRewritesInput<Hit>,
 ): ReferenceRewritePlan<Hit> {
-  const { hits, moves, resolutions, classifiedNoOps = new Map() } = input;
+  const { hits, moves, resolutions } = input;
   const resolutionByKey = new Map<string, RewriteResolution>(
-    resolutions.map(
-      (resolution) =>
-        [`${resolution.file}\0${resolution.blob}\0${resolution.offset}`, resolution] as const,
-    ),
+    resolutions.map((resolution) => [occurrenceKey(resolution), resolution] as const),
   );
   const edits: PlannedRewrite[] = [];
   const unresolved: Hit[] = [];
   for (const hit of hits) {
-    const occurrenceKey = `${hit.file}\0${hit.blob}\0${hit.offset}`;
-    const noOpClass = classifiedNoOps.get(occurrenceKey);
-    if (noOpClass) {
-      if (hit.kind === "ambiguous" || hit.kind === "tail_distinctive") continue;
-      unresolved.push(hit);
-      continue;
-    }
+    const key = occurrenceKey(hit);
     if (hit.kind === "blocked_link" || hit.kind === "blocked_binary") continue;
-    const resolution = resolutionByKey.get(occurrenceKey);
+    const resolution = resolutionByKey.get(key);
     if (resolution) {
       if (resolution.action === "keep") continue;
       if (resolution.replacement === undefined || hit.kind === "path" || hit.kind === "relative") {
