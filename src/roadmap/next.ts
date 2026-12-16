@@ -339,10 +339,10 @@ export function exitCodeOf(result: RoadmapNextResult): 0 | 1 | 2 | 3 {
   return 0;
 }
 
-/** 工程の入口の評価 (L6 §4.1)。直接の依存だけを見る。 */
+/** 工程の入口の評価 (L6 §4.1)。着手条件の直接の先行工程 (`start_after ?? depends_on`) だけを見る。 */
 export function evaluateStageEntry(stage: Stage, deps: EntryDeps): EntryStatus {
   const results: EntryStatus[] = [];
-  for (const id of stage.depends_on) {
+  for (const id of stage.start_after ?? stage.depends_on) {
     const dep = deps.stageById(id);
     const state = dep === undefined ? "unknown" : deps.parentIssueState(dep.parent_issue);
     results.push(state === "CLOSED" ? "met" : state === "OPEN" ? "unmet" : "unknown");
