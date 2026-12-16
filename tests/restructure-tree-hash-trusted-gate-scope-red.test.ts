@@ -49,7 +49,12 @@ function addOriginMainDescendant(fixture: Fixture): void {
   git(fixture.root, "update-ref", "refs/remotes/origin/main", tip);
 }
 
-function trustedInput(fixture: Fixture, exactHead: string, results: GateResult[]) {
+function trustedInput(
+  fixture: Fixture,
+  exactHead: string,
+  results: GateResult[],
+  verifierRepos: string[] = [],
+) {
   return {
     repoDir: fixture.root,
     baseCommit: fixture.original,
@@ -58,6 +63,7 @@ function trustedInput(fixture: Fixture, exactHead: string, results: GateResult[]
     moveTable: { path: fixture.moveTablePath, sha256: fixture.moveTableSha256 },
     trustedBase: fixture.base,
     trustedExpectedTree: ({ repoDir, trustedBase }: { repoDir: string; trustedBase: string }) => {
+      verifierRepos.push(repoDir);
       const gitPort = new SystemGitCommandPort(repoDir);
       const result = buildTrustedRestructureExpectedTree({
         git: gitPort,
@@ -105,7 +111,8 @@ redWithPreparationPair(
         pin: fixturePinFrom(fixture),
       });
       const gateRuns: GateResult[] = [];
-      const verified = runVerification(trustedInput(fixture, exactHead, gateRuns));
+      const verifierRepos: string[] = [];
+      const verified = runVerification(trustedInput(fixture, exactHead, gateRuns, verifierRepos));
       const result = verified.result as
         | {
             match: boolean;
@@ -117,6 +124,7 @@ redWithPreparationPair(
 
       t.expect(direct.ok).toBe(true);
       t.expect(gateRuns).toHaveLength(2);
+      t.expect(verifierRepos).toHaveLength(2);
       t.expect(verified.ok).toBe(true);
       t.expect(result?.match).toBe(true);
       if (direct.ok && result) {
@@ -124,6 +132,12 @@ redWithPreparationPair(
         t.expect(result.actual_tree).toBe(direct.treeOid);
         t.expect(result.inputs.effective_tree).toBe(direct.effectiveTreeOid);
         t.expect(result.inputs.overlaid_paths).toEqual(direct.overlaidPaths);
+        for (const repoDir of verifierRepos) {
+          t.expect(repoDir).not.toBe(fixture.root);
+          t.expect(git(repoDir, "cat-file", "-t", direct.treeOid).trim()).toBe("tree");
+          t.expect(git(repoDir, "cat-file", "-t", direct.effectiveTreeOid).trim()).toBe("tree");
+          t.expect(git(repoDir, "status", "--porcelain", "--untracked-files=all")).toBe("");
+        }
       }
       t.expect(
         git(fixture.root, "cat-file", "--batch-all-objects", "--batch-check=%(objectname)"),
