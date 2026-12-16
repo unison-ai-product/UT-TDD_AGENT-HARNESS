@@ -1,7 +1,7 @@
 ---
 layer: L5
 sub_doc: physical-data
-status: confirmed
+status: draft
 pair_artifact: docs/test-design/harness/L8-integration-test-design.md
 related_l0: docs/governance/ut-tdd-agent-harness-concept_v3.1.md
 related_br: docs/design/harness/L1-requirements/business-requirements.md
@@ -881,7 +881,7 @@ attemptを加算し、retry可能な`pending`を維持する。
 
 #### S7 で registry から外した表
 
-L6「PLAN 機構退役」§3 の9表と対応する索引を、S7 で harness.db の schema registry から外す。対象は `plan_registry`、`schedule_entries`、`activation_entries`、`activation_schedule_reviews`、`execution_readiness_projection`、`roadmap_rollups`、`roadmap_band_coverage`、`roadmap_gate_progress`、`github_review_lane_receipts`。既存 DB の物理表・索引・行は保持し、新規投影からの読み書きは退役する。
+L6「PLAN 機構退役」§3 の旧9表と旧11索引を S7 で schema registry から外し、版付き migration で退役する。表・索引の正確な manifest は L6 §3 が一元管理する。旧8表は正本 archive と各行の対応を確認し、`github_review_lane_receipts` は過去の review evidence または既存 backup と全列で照合してから処理する。確認不能・未知 schema / index / dependency は migration を拒否し、`user_version` を更新しない。v30 由来の `vmodel_source_target_edges.target_type` と `vmodel_item_target_edges.target_kind` の `PLAN_ALIAS` CHECK drift も既知形状だけを現行 CHECK へ移行する。成功後は旧表・旧索引が 0 件で schema / index / constraint 集合が fresh DB と完全一致する。詳しい oracle は L7 `CANDIDATE-U-PLANRET-029`。
 
 ### Execution Episode / GitHub配送の目標テーブル（後続降下）
 

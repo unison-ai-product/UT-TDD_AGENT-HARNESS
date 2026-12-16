@@ -1,7 +1,7 @@
 ---
 layer: L6
 artifact_type: design_doc
-status: confirmed
+status: draft
 sub_doc: function-spec
 artifact_role: topic_plan_mechanism_retirement
 pair_artifact: docs/test-design/harness/L7-plan-mechanism-retirement-test-design.md
@@ -37,30 +37,31 @@ PLAN 機構は撤去の方針である (#1078、凍結は #1166)。`docs/plans` 
 
 ## 3. データの扱い (凍結点 1)
 
-**コードだけを退役させ、データは残す** (PO 判断 2026-10-26)。どの段でも、PLAN 用の表と台帳ファイルに対して `DROP`・`VACUUM`・`DELETE` を出すコードを新しく書かない。手での直接操作もしない。
+**10/26のデータ保全原則を維持する**。手作業や通常の rebuild で PLAN 用表・台帳を破壊しない。例外は S7 の旧9表だけで、既知の schema / index / dependency を確認し、正本または既存 backup による全行の保全を preflight で証明した場合に限り、版付き migration の transaction 内で退役する。証明不足・未知形状・未知依存は version を進めず rollback する。
 
 | 対象 | 扱い |
 | --- | --- |
 | 台帳 DB `.ut-tdd/ledger/harness-ledger.db` | ファイルは残す。`src/plan-asset/ledger/**` の退役 (§8 の S7) で、開くコードが無くなる。台帳 migration の `DROP` (`schema.ts:966-967`) もコードとともに消え、二度と走らない |
-| harness.db の PLAN 用の表: `plan_registry`、`schedule_entries`、`activation_entries`、`activation_schedule_reviews`、`execution_readiness_projection`、`roadmap_rollups`、`roadmap_band_coverage`、`roadmap_gate_progress`、`github_review_lane_receipts` | 表は残す。削除 (#1365) から S7 までは registry に登録したままにする。この間の `db rebuild` は既存の動きどおり行を消して 0 件を投影する (下の「行の扱い」)。S7 で registry から外す。`github_review_lane_receipts` は PLAN の `review_evidence` を読む投影 (`projectGithubReviewLaneReceipts`) の表であり、review custody の receipt の投影先ではない (custody の receipt から書く経路は無い)。S4 では再作成せず、S7 で書き手・読者 `verifiedReviewLaneDigests`・registry・index・ingestion 登録を除く |
+| harness.db の PLAN 用旧9表: `plan_registry`、`schedule_entries`、`activation_entries`、`activation_schedule_reviews`、`execution_readiness_projection`、`roadmap_rollups`、`roadmap_band_coverage`、`roadmap_gate_progress`、`github_review_lane_receipts`。旧11索引は `idx_plan_layer_drive_status`、`idx_schedule_plan_status`、`idx_schedule_layer_subdoc_status`、`idx_activation_profile_status`、`idx_activation_version_status`、`idx_activation_schedule_plan_profile`、`idx_activation_schedule_scope_rag`、`idx_execution_readiness_state_order`、`idx_roadmap_band_status`、`idx_roadmap_gate_plan`、`idx_github_review_lane_subject` | 削除 (#1365) から S7 までは registry に登録したままにする。この間の `db rebuild` は既存の動きどおり行を消して 0 件を投影する (下の「行の扱い」)。S7 で registry / writer / reader / ingestion を除き、v33 の版付き migration で表と11索引を退役する。旧8表は各行を PLAN の正本 archive に照合し、`github_review_lane_receipts` は各行を既存 review evidence または既存 backup に照合する。保全できない行、未知 DDL / index / dependency があれば migration は失敗し、schema と `user_version` を進めない。receipt 表は PLAN `review_evidence` の投影で custody receipt とは別だが、履歴として照合対象から外さない |
+| v30 由来の CHECK drift: `vmodel_source_target_edges.target_type` と `vmodel_item_target_edges.target_kind` | v30 の旧形状で残った `PLAN_ALIAS` 許容だけを、版付き migration で現行 enum CHECK へ揃える。成功後の両 CHECK は fresh schema と完全一致し、他の CHECK 差分や未知形状を許容しない |
 | Project V2 用の永続表: `github_object_bindings`、`github_project_item_projection`、`github_projection_outbox` | 行も表も残す (rebuild の対象外、`sqlite-projection-rebuild.ts:4-9`)。S5 で書き手 8 export を削除し (§7)、S7 で registry から外す。`rebuildExecutionReadiness` とその推移依存は S7 まで残す |
 | 残る表の `plan_id` 系の列 (`drive_runs`、`model_runs`、`feedback_events` など) | 列は残し、新しい行には値を書かない (NULL)。列の削除 (`ALTER TABLE ... DROP COLUMN`) はしない |
 | skill / model evaluation の PLAN 由来値 | S7 で `skill_evaluations` の `adoption_count`・`success_count`・`skill_rating` と `model_evaluations` の `success_count`・`success_rate`・`tokens_per_success`・`cost_per_success` を NULL にする。表・列、`evaluated_at`、`unused_flag`、model `run_count` と token / cost 総量の非 PLAN 投影は維持する。評価値の保存時に 0 で代用せず、新しい fallback や session adoption は導入しない。text skill recommendation の既存 null-rating fallback は維持する |
 | `poc_evaluations` | 表・列は残す。唯一の入力である PLAN registry と pure projector を退役し、新しい入力 source や Issue 集計へ読み替えない |
 | `workflow_runs` の automation readiness | 表・列と generic workflow row 更新は維持し、新規行の `plan_id` は NULL にする。routine-gate は workflow run ID と phase/gate、対応する passed gate の実行単位で照合し、欠損・failed は blocked を維持する。S7 で plan ごとの finding / gate-run / guardrail-decision 集計を除く。non-routine row は対応する実行証拠が無ければ blocked とし、新しい関連付け source を作らない |
 
-**行の扱い (advisor の反証を経て採った案)**: harness.db の PLAN 用の表は `docs/plans` からの投影であり、原本は tag `plans-archive-20261102` (`eac0a945`) に残る。削除後の rebuild で行が 0 件になるのは既存の投影の動きであり、新しい削除操作を足すものではない。行を凍結して残す案は、原本の無い投影を鮮度の保証なしに残すことになり、`db-currency` の比較も外す必要がある (§2 の 6 行目) ので採らない。行が要るときは、tag を checkout して rebuild すれば再生成できる。
+**旧9表の行と移行前確認**: 旧8表は PLAN の projection であり、正本 archive `plans-archive-20261102` (`eac0a945`) と各行の対応が確認できた場合だけ退役できる。`github_review_lane_receipts` は `review-custody` receipt ではないが、既存 review evidence の履歴である。各行が archive から同一値で再現できるか、または既存 backup に全列一致で保全されていることを行単位で確認する。移行前の `ut-tdd db status --json --table-counts` (#2714) は9表の row count を記録する screening に限り、行同一性の証明には使わない。対応の取れない行は削除せず、migration 全体を失敗させる。手作業の DB 編集・新しい保存台帳・推測による補完は行わない。
 
 **registry から外したときの既存 DB の表** (S7): 次の 4 点を不変条件とする。
 - 読まない: registry から外した表を参照する SQL を src に残さない (§9 の不変条件、静的に検査する)。読む側は SELECT 自体と、それだけに存在する PLAN 専用の機能を除去する。「表が無ければ空として扱う」「例外を catch して続ける」形で読む経路を残さない。既存の DB に残る古い行を読む経路も消す。対象は SessionStart の PLAN schedule の表示、PLAN 起点の skill 推薦、review 由来の invocation 推定、scope-preview の PLAN 枝である。text 推薦、PLAN に依らない digest、設計投影は維持する。`src/elicitation/context.ts` の現行の PLAN 起点 context surface (無条件の schedule 読み取りと、解決した PLAN に依る推薦・設計カバレッジ) も退役対象とし、空の packet を成功として残さない。独立した elicitation の記録機能は巻き込まない。新規の DB と旧表入りの DB の両方で、同じ非 PLAN の動作になることを検証する (テスト設計 §3 の `CANDIDATE-U-PLANRET-018`)。
 - 書かない: 投影の書き手 (`projectPlans` ほか) を同じ PR で消す。
-- migration で触らない: `migration.ts:104-120` の名前つき再作成の一覧に PLAN 用の表を足さない。`SCHEMA_VERSION` を上げてもよいが、上がるのは `user_version` だけで、登録の無い表は `CREATE`・`ALTER`・`DROP` のどれも受けない (`:72`、`:91`、`:135`)。
+- migration は旧9表だけを対象にする: 名前付き v33 manifest の既知 DDL・11索引と依存を照合し、archive / backup の行保全確認を終えた後、同じ transaction 内で9表を drop する。他の表・台帳・未知 object を drop しない。どの前提が欠けても DDL と `user_version` を rollback する。
 - 数えない: `missingTables` / `rowCounts` に出なくなるのは仕様である (`:153-168`)。
-- 新規の DB には PLAN 用の表を作らない。既存の DB には物理的に残る。
+- 成功した migration の後は、旧9表と11索引が 0 件で、全 table / index / constraint 集合が fresh schema と完全一致する。保全確認が未完了の DB は `user_version` を進めず、fresh と一致した状態として扱わない。
 
 **PLAN を参照する残りの表の定義**: S3 前の `vmodel_item_target_edges` は `plan_registry` への外部キー (`src/schema/harness-db-tables-vmodel.ts:115`) と「defer なら `plan_id` 必須」の CHECK (`:129`) を持つ。PLAN 用の表ではなく、rebuild で作り直せる投影である。既存の DB では `CREATE TABLE IF NOT EXISTS` が古い定義を変えないので、registry 側の定義を変えるだけでは CHECK が残る。そこで、この表は `migration.ts:104-120` と同じ版つきの再作成 (`SCHEMA_VERSION` を上げ、旧版の DB でだけ作り直す) で、`plan_id` を持たない定義へ移す。行は同じ rebuild で投影し直す。この再作成は S3 の対象であり、PLAN 用の表には使わない。S3 の移行後は旧 FK / CHECK を持たないため、S7 で重ねて移行しない。同様に、`document_scale_profile_entries.required_plan_id` の「defer なら非 NULL」の CHECK (`harness-db-tables-spec-ir.ts:154`) は S7 で退役する。列は残し、新規行は NULL とする。この登録継続の投影表にも版付き再作成を適用し、NULL 行を書き始める同じ PR で旧 CHECK を外して、source から再投影する。保存対象の PLAN / Project 用 12 表はこの再作成の対象にしない。
 
-`github_review_lane_receipts` (`plan_id` を必須にする、`src/schema/harness-db-tables-github.ts:9`、`:22`) は**再作成しない**。この表は PLAN の `review_evidence` を読む `projectGithubReviewLaneReceipts` が書く PLAN 用の投影であり、custody v2 の receipt が書かれる先ではない (custody の runner からこの表へ書く経路は無い)。S4 は custody v2 の schema だけを変え、この表に触れない。表は §3 の冒頭の表のとおり S7 まで registry に残し、物理的にも保存する。読者 `verifiedReviewLaneDigests` が readiness 側から S7 まで到達するので、S4 で表だけを registry から外さない。
+`github_review_lane_receipts` (`plan_id` を必須にする、`src/schema/harness-db-tables-github.ts:9`、`:22`) は**custody v2 receipt ではない**。PLAN `review_evidence` の投影であり、S7 で writer / reader / registry から外す。ただし既存行は過去の review 履歴であり、表名や非custody性だけを理由に捨てない。各 receipt row の全列を archive の既存 evidence と照合するか、既存 backup に全列一致で保持した証拠が必要である。どちらも確認できない場合は migration 前に拒否し、表・行・schema version をそのままにする。S4 は custody v2 の schema だけを変え、この表を再作成しない。
 
 再作成は、その表へ PLAN の無い行を書き始める段と**同じ PR** で行う。分けると、間の段の rebuild が旧い制約で落ちる。
 
