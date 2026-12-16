@@ -13,6 +13,8 @@ issue: 2238
 
 > **L6 contract marker**: `checkPostMoveReferences(input) => IndependentCheck6And8Result` は Issue #2238 の独立検査 6・8 の slice result を返す。no-op 座標の独立導出と URL / absolute path 分類を定める。oracle は対の L7 `L7-restructure-codemod-test-design.md` §6 の CANDIDATE-U-RCODEMOD-083〜088。
 
+この契約を実装入力として使うのは、対に含まれるすべての L6/L7 文書の `status` が `confirmed` で、その確定 revision が `main` に合流した後に限る。
+
 # 再編の独立参照検査 6・8 (Issue #2238)
 
 ## 1. 目的と境界
