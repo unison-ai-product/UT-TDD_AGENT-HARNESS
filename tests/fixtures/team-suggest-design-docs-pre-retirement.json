@@ -108,8 +108,8 @@
         "reason": "agent runtime"
       },
       {
-        "id": "cross-review-enforcement",
-        "path": "docs/design/harness/L6-function-design/cross-review-enforcement.md",
+        "id": "review-request-admission",
+        "path": "docs/design/harness/L6-function-design/review-request-admission.md",
         "reason": "cross review"
       },
       {

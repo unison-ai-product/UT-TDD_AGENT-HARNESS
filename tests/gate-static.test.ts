@@ -106,7 +106,7 @@ const HARNESS_GATE_BASELINE = [
     gate: "G8",
     ok: true,
     messages: [
-      "g8-integration-workflow - OK (it_cases=137, manifests=2, selected_it=14, mandatory_it=14)",
+      "g8-integration-workflow - OK (it_cases=136, manifests=2, selected_it=14, mandatory_it=14)",
     ],
   },
   {

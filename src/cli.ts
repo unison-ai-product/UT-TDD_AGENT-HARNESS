@@ -23,6 +23,7 @@ import { parse as parseYaml } from "yaml";
 import { catalogAutomationAssets } from "./assets/catalog.ts";
 import { loadBranchAudit, renderBranchAudit } from "./audit/branches.ts";
 import { renderQualityAudit, runQualityAudit } from "./audit/quality.ts";
+import { registerDbStatusCommand } from "./cli/db-status.ts";
 import { executeAdapterPlanForCli, registerDelegationCommands } from "./cli/delegation.ts";
 import { registerDistributionCommands } from "./cli/distribution.ts";
 import { registerFeedbackCommands } from "./cli/feedback.ts";
@@ -212,7 +213,6 @@ import {
 } from "./skill-engine/recommend.ts";
 import { type SkillCategory, scaffoldSkill } from "./skill-engine/scaffold.ts";
 import { defaultHarnessDbPath, openHarnessDb } from "./state-db/index.ts";
-import { harnessDbStatus } from "./state-db/maintenance.ts";
 import { migrate } from "./state-db/migration.ts";
 import {
   projectModelEvaluations,
@@ -1418,31 +1418,7 @@ providerHandover
 const db = program
   .command("db")
   .description("harness.db projection state (PLAN-L7-44 工程表、span ① foundation)");
-db.command("status")
-  .description(
-    "harness.db の schema version / table / 行数 / orphan を報告 (read-only、新規作成しない)",
-  )
-  .option("--json", "JSON output")
-  .action((opts: { json?: boolean }) => {
-    const s = harnessDbStatus(process.cwd());
-    if (opts.json) {
-      process.stdout.write(`${JSON.stringify(s, null, 2)}\n`);
-      return;
-    }
-    if (!s.initialized) {
-      process.stdout.write(
-        `db status: not initialized (${s.path})\n  → 'ut-tdd db rebuild' で schema を作成\n`,
-      );
-      return;
-    }
-    const stale = s.schemaVersion !== s.expectedVersion ? ` (expected ${s.expectedVersion})` : "";
-    process.stdout.write(
-      `db status: schema v${s.schemaVersion}${stale}, tables ${s.tableCount}, rows ${s.totalRows}, orphan trace_edges ${s.orphanTraceEdges}\n`,
-    );
-    if (s.missingTables.length > 0) {
-      process.stdout.write(`  \u26A0 missing tables: ${s.missingTables.join(", ")}\n`);
-    }
-  });
+registerDbStatusCommand(db);
 db.command("rebuild")
   .description("harness.db schema と deterministic projection を再構築")
   .option("--json", "JSON output")
