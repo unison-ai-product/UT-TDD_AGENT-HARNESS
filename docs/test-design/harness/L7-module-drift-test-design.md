@@ -32,5 +32,6 @@ issue: 1032
 | CANDIDATE-U-RETINV-003 | `loadAssetDriftInput` + `analyzeAssetDrift` (旧 command) | temp repo の agent-memory に旧 runtime の delegation command を置くと `legacy-command-residue` + `ok=false` |
 | CANDIDATE-U-RETINV-004 | `loadAssetDriftInput` + `analyzeAssetDrift` (旧 path) | temp repo の prompt template に旧 source repo の path を置くと `legacy-source-path-residue` + `ok=false` |
 | CANDIDATE-U-RETINV-005 | `loadAssetDriftInput` + `analyzeAssetDrift` (旧 9-mode) | temp repo の skill に `9-mode` の語を置くと `legacy-runtime-name-residue` + `ok=false` |
+| CANDIDATE-U-RETINV-006 | `collectFinalRetirementSurfaceInventory` (Bun 最終撤去) | temp git repo の HEAD に `bin/` 配下の Bun launcher (path のみ候補) を commit すると、surface inventory がそれを `reachable_production` として検出する |
 
 関連する U-DESIGNDB-R1 と §5 の対応表は [共有 L7](L7-unit-test-design.md) を参照します。
