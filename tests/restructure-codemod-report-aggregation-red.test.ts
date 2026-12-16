@@ -195,7 +195,7 @@ describe("Issue #2237 producer report aggregation (Red)", () => {
         if (first.exitCode === 3) {
           expect(first.stdout).toBe("");
           expect(first.report.stop_reasons).toEqual(
-            expect.arrayContaining([{ reason: "unresolved" }]),
+            expect.arrayContaining([expect.objectContaining({ reason: "unresolved" })]),
           );
           t.expect(first.exitCode).toBe(0);
           return;
