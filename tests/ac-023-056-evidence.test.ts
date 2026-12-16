@@ -7,8 +7,7 @@
  *   依拠する oracle: CANDIDATE-U-HPG-001 / 002 / 004 (tests/policy-guard-stage-a.test.ts)。
  */
 import { readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { buildDoctorResult } from "../src/doctor/result.ts";
 import type { GitChange } from "../src/github/git-diff.ts";
@@ -30,10 +29,9 @@ describe("UTV4-AC-023: legacy の green は current の failure を相殺しな�
   };
   const currentDoc = { path: "src/new-current-module.ts", text: `${spawnLine}\n` };
   // package.json / tsconfig.json は実物を土台にし、検出面の違いだけを残す。
-  const root = join(dirname(fileURLToPath(import.meta.url)), "..");
   const base = ["package.json", "tsconfig.json"].map((path) => ({
     path,
-    text: readFileSync(join(root, path), "utf8"),
+    text: readFileSync(join(process.cwd(), path), "utf8"),
   }));
   const analyze = (docs: { path: string; text: string }[]) =>
     analyzeRuntimePortability([...base, ...docs]);
