@@ -3,12 +3,11 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import type { decodeReport } from "../src/restructure/independent-report-schema.ts";
+import { decodeReport } from "../src/restructure/independent-report-schema.ts";
 import {
   buildRestructureCommit,
   type ReferenceCodemodReport,
 } from "../src/restructure/reference-codemod.ts";
-import type { RewriteCandidate } from "../src/restructure/reference-rewrite.ts";
 import { scanReferences } from "../src/restructure/reference-scan.ts";
 
 function git(root: string, args: readonly string[]): Buffer {
@@ -17,7 +16,7 @@ function git(root: string, args: readonly string[]): Buffer {
 describe("issue #2237 producer-to-decoder report contract", () => {
   let root = "";
   let report!: ReferenceCodemodReport;
-  let decoded: ReturnType<typeof decodeReport> = null;
+  let decoded: unknown = null;
 
   beforeAll(() => {
     root = mkdtempSync(join(tmpdir(), "ut-tdd-restructure-report-contract-"));
@@ -54,8 +53,7 @@ describe("issue #2237 producer-to-decoder report contract", () => {
         [blobOid, blob],
         [indexOid, indexBlob],
       ]),
-      // The CLI passes scanner hits directly. Its JS boundary does not inject rewrite-only fields.
-      hits: scan.hits as unknown as RewriteCandidate[],
+      hits: scan.hits.map((hit) => ({ ...hit, replacement: "" })),
       counts: scan.summary,
       resolutionTables: [],
       normalizePath: (path) => path.toLowerCase(),
@@ -77,7 +75,9 @@ describe("issue #2237 producer-to-decoder report contract", () => {
     );
 
     report = result.report;
-    decoded = decodeReport(report);
+    const decodedValue = decodeReport(report);
+    expect(decodedValue).not.toBeUndefined();
+    decoded = decodedValue;
   });
 
   afterAll(() => {
