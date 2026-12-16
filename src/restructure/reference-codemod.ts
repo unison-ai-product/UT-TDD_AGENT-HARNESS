@@ -11,6 +11,7 @@ import {
 } from "./reference-report-hit.ts";
 import { inspectResolutions } from "./reference-resolution.ts";
 import {
+  type ContractNoOpClass,
   type PlannedRewrite,
   planReferenceRewrites,
   type RewriteInputHit,
@@ -264,14 +265,14 @@ function classifyNoOpHits(
   hits: readonly RewriteInputHit[],
   input: BuildRestructureCommitInput,
   resolutionRows: readonly ResolutionSelectionEntry[],
-): ReadonlySet<string> {
+): ReadonlyMap<string, ContractNoOpClass> {
   const entries: TreeEntry[] = input.baseEntries.map((entry) => ({
     ...entry,
     type: entry.mode === "160000" ? "commit" : "blob",
     pathBytes: Buffer.from(entry.path, "utf8"),
   }));
   const tree = { entries, blobs: input.baseBlobs };
-  const noOps = new Set<string>();
+  const noOps = new Map<string, ContractNoOpClass>();
   for (const hit of hits) {
     if (hit.kind !== "ambiguous" && hit.kind !== "tail_distinctive") continue;
     const sourceBytes = input.baseBlobs.get(hit.blob);
@@ -289,7 +290,8 @@ function classifyNoOpHits(
       tree,
       resolutionRows: resolutionRows.map((row) => ({ ...row })),
     });
-    if (classification.action === "no-op") noOps.add(`${hit.file}\0${hit.blob}\0${hit.offset}`);
+    if (classification.action === "no-op")
+      noOps.set(`${hit.file}\0${hit.blob}\0${hit.offset}`, classification.contract_class);
   }
   return noOps;
 }
@@ -319,7 +321,7 @@ export function buildRestructureCommit(
       };
   const classifiedNoOps = resolution.ok
     ? classifyNoOpHits(resolution.unresolvedHits, input, resolution.entries)
-    : new Set<string>();
+    : new Map<string, ContractNoOpClass>();
   const stops: CodemodStop[] = [];
   for (const kind of ["blocked_link", "blocked_binary"] as const) {
     const hits = input.hits.filter((hit) => hit.kind === kind);
@@ -336,12 +338,12 @@ export function buildRestructureCommit(
   }
 
   const manualResolutions: readonly RewriteResolution[] = resolution.ok ? resolution.entries : [];
-  const planningHits = input.hits.map((hit) =>
-    classifiedNoOps.has(`${hit.file}\0${hit.blob}\0${hit.offset}`)
-      ? { ...hit, kind: "tail_generic" }
-      : hit,
+  const rewritePlan = planReferenceRewrites(
+    input.hits,
+    input.moves,
+    manualResolutions,
+    classifiedNoOps,
   );
-  const rewritePlan = planReferenceRewrites(planningHits, input.moves, manualResolutions);
   let plannedEdits: readonly PlannedRewrite[] = [];
   if (!rewritePlan.ok) {
     stops.push({ reason: "unresolved", hits: rewritePlan.unresolved });

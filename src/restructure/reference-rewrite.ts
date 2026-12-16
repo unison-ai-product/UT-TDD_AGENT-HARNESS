@@ -34,6 +34,8 @@ export interface RewriteResolution {
   replacement?: string;
 }
 
+export type ContractNoOpClass = "prose_bare" | "suffix_stable";
+
 export interface PlannedRewrite {
   file: string;
   blob: string;
@@ -94,8 +96,9 @@ export function planReferenceRewrites<Hit extends RewriteInputHit>(
   hits: readonly Hit[],
   moves: readonly RewriteMove[],
   resolutions: readonly RewriteResolution[],
+  classifiedNoOps: ReadonlyMap<string, ContractNoOpClass> = new Map(),
 ): ReferenceRewritePlan<Hit> {
-  const resolutionByKey = new Map(
+  const resolutionByKey = new Map<string, RewriteResolution>(
     resolutions.map(
       (resolution) =>
         [`${resolution.file}\0${resolution.blob}\0${resolution.offset}`, resolution] as const,
@@ -104,8 +107,15 @@ export function planReferenceRewrites<Hit extends RewriteInputHit>(
   const edits: PlannedRewrite[] = [];
   const unresolved: Hit[] = [];
   for (const hit of hits) {
+    const occurrenceKey = `${hit.file}\0${hit.blob}\0${hit.offset}`;
+    const noOpClass = classifiedNoOps.get(occurrenceKey);
+    if (noOpClass) {
+      if (hit.kind === "ambiguous" || hit.kind === "tail_distinctive") continue;
+      unresolved.push(hit);
+      continue;
+    }
     if (hit.kind === "blocked_link" || hit.kind === "blocked_binary") continue;
-    const resolution = resolutionByKey.get(`${hit.file}\0${hit.blob}\0${hit.offset}`);
+    const resolution = resolutionByKey.get(occurrenceKey);
     if (resolution) {
       if (resolution.action === "keep") continue;
       if (resolution.replacement === undefined || hit.kind === "path" || hit.kind === "relative") {
