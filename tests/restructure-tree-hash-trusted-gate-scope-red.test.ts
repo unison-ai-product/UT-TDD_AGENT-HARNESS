@@ -1,4 +1,6 @@
 import { execFileSync } from "node:child_process";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { expect, it } from "vitest";
 import { buildTrustedRestructureExpectedTree } from "../src/github/design-protection-restructure-expected-tree.ts";
 import { SystemGitCommandPort } from "../src/github/git-diff.ts";
@@ -13,6 +15,34 @@ import { removeTestTree } from "./support/temp-tree.ts";
 
 type Fixture = ReturnType<typeof makeMoveFixture>;
 type GateResult = ReturnType<typeof buildTrustedRestructureExpectedTree>;
+interface VerifierObservation {
+  repoDir: string;
+  treesReadable: boolean;
+  clean: boolean;
+  packObjects: string[];
+  expectedObjects: string[];
+  crlfWorkingBytes: boolean;
+  crlfBlobMatches: boolean;
+}
+
+function packIndexPaths(repo: string): string[] {
+  const directory = join(repo, ".git", "objects", "pack");
+  if (!existsSync(directory)) return [];
+  return readdirSync(directory)
+    .filter((name) => name.endsWith(".idx"))
+    .map((name) => join(directory, name))
+    .sort();
+}
+
+function packedObjectIds(repo: string, indexPath: string): string[] {
+  const output = execFileSync("git", ["-C", repo, "verify-pack", "-v", indexPath], {
+    encoding: "utf8",
+    windowsHide: true,
+  });
+  return output
+    .split(/\r?\n/)
+    .flatMap((line) => /^([0-9a-f]{40}) (?:commit|tree|blob|tag) /.exec(line)?.[1] ?? []);
+}
 
 function exactHeadWithoutBookkeeping(fixture: Fixture): string {
   git(fixture.root, "checkout", "--detach", fixture.base);
@@ -54,6 +84,7 @@ function trustedInput(
   exactHead: string,
   results: GateResult[],
   verifierRepos: string[] = [],
+  verifierObservations: VerifierObservation[] = [],
 ) {
   return {
     repoDir: fixture.root,
@@ -64,6 +95,16 @@ function trustedInput(
     trustedBase: fixture.base,
     trustedExpectedTree: ({ repoDir, trustedBase }: { repoDir: string; trustedBase: string }) => {
       verifierRepos.push(repoDir);
+      git(repoDir, "config", "core.autocrlf", "true");
+      const beforePackIndexes = packIndexPaths(repoDir);
+      let crlfWorkingBytes = false;
+      try {
+        crlfWorkingBytes = readFileSync(join(repoDir, "scripts", "crlf-probe.ps1")).includes(
+          Buffer.from("\r\n"),
+        );
+      } catch {
+        crlfWorkingBytes = false;
+      }
       const gitPort = new SystemGitCommandPort(repoDir);
       const result = buildTrustedRestructureExpectedTree({
         git: gitPort,
@@ -71,6 +112,63 @@ function trustedInput(
         pin: fixturePinFrom(fixture),
       });
       results.push(result);
+      let treesReadable = false;
+      if (result.ok) {
+        try {
+          treesReadable =
+            git(repoDir, "cat-file", "-t", result.treeOid).trim() === "tree" &&
+            git(repoDir, "cat-file", "-t", result.effectiveTreeOid).trim() === "tree";
+        } catch {
+          treesReadable = false;
+        }
+      }
+      let clean = false;
+      try {
+        clean = git(repoDir, "status", "--porcelain", "--untracked-files=all") === "";
+      } catch {
+        clean = false;
+      }
+      const newPackObjects = packIndexPaths(repoDir)
+        .filter((path) => !beforePackIndexes.includes(path))
+        .flatMap((path) => packedObjectIds(repoDir, path));
+      const packObjects = [...new Set(newPackObjects)].sort();
+      let expectedObjects: string[] = [];
+      let crlfBlobMatches = false;
+      if (result.ok) {
+        try {
+          expectedObjects = [
+            ...new Set(
+              git(
+                fixture.root,
+                "rev-list",
+                "--objects",
+                result.treeOid,
+                result.effectiveTreeOid,
+                `^${trustedBase}`,
+              )
+                .trim()
+                .split(/\r?\n/)
+                .filter(Boolean)
+                .map((line) => line.slice(0, 40)),
+            ),
+          ].sort();
+          crlfBlobMatches =
+            git(repoDir, "rev-parse", `${result.treeOid}:scripts/crlf-probe.ps1`).trim() ===
+            git(fixture.root, "rev-parse", `${fixture.base}:scripts/crlf-probe.ps1`).trim();
+        } catch {
+          expectedObjects = [];
+          crlfBlobMatches = false;
+        }
+      }
+      verifierObservations.push({
+        repoDir,
+        treesReadable,
+        clean,
+        packObjects,
+        expectedObjects,
+        crlfWorkingBytes,
+        crlfBlobMatches,
+      });
       return result;
     },
   };
@@ -92,6 +190,7 @@ redWithPreparationPair(
       overlayMovedPathReference: true,
       includeProductionCodemod: true,
       omitManualEdit: true,
+      crlfProbe: true,
     });
     try {
       const exactHead = exactHeadWithoutBookkeeping(fixture);
@@ -105,6 +204,7 @@ redWithPreparationPair(
       );
       const beforeRefs = git(fixture.root, "for-each-ref", "--format=%(refname) %(objectname)");
       const beforeStatus = git(fixture.root, "status", "--porcelain", "--untracked-files=all");
+      const beforeIndex = readFileSync(join(fixture.root, ".git", "index"));
       const direct = buildTrustedRestructureExpectedTree({
         git: new SystemGitCommandPort(fixture.root),
         trustedBase: fixture.base,
@@ -112,7 +212,10 @@ redWithPreparationPair(
       });
       const gateRuns: GateResult[] = [];
       const verifierRepos: string[] = [];
-      const verified = runVerification(trustedInput(fixture, exactHead, gateRuns, verifierRepos));
+      const verifierObservations: VerifierObservation[] = [];
+      const verified = runVerification(
+        trustedInput(fixture, exactHead, gateRuns, verifierRepos, verifierObservations),
+      );
       const result = verified.result as
         | {
             match: boolean;
@@ -125,6 +228,7 @@ redWithPreparationPair(
       t.expect(direct.ok).toBe(true);
       t.expect(gateRuns).toHaveLength(2);
       t.expect(verifierRepos).toHaveLength(2);
+      t.expect(verifierObservations).toHaveLength(2);
       t.expect(verified.ok).toBe(true);
       t.expect(result?.match).toBe(true);
       if (direct.ok && result) {
@@ -132,13 +236,19 @@ redWithPreparationPair(
         t.expect(result.actual_tree).toBe(direct.treeOid);
         t.expect(result.inputs.effective_tree).toBe(direct.effectiveTreeOid);
         t.expect(result.inputs.overlaid_paths).toEqual(direct.overlaidPaths);
-        for (const repoDir of verifierRepos) {
-          t.expect(repoDir).not.toBe(fixture.root);
-          t.expect(git(repoDir, "cat-file", "-t", direct.treeOid).trim()).toBe("tree");
-          t.expect(git(repoDir, "cat-file", "-t", direct.effectiveTreeOid).trim()).toBe("tree");
-          t.expect(git(repoDir, "status", "--porcelain", "--untracked-files=all")).toBe("");
+        for (const observation of verifierObservations) {
+          t.expect(observation.repoDir).not.toBe(fixture.root);
+          t.expect(observation.treesReadable).toBe(true);
+          t.expect(observation.clean).toBe(true);
+          t.expect(observation.expectedObjects.length).toBeGreaterThan(0);
+          t.expect(observation.packObjects).toEqual(observation.expectedObjects);
+          t.expect(observation.packObjects).toContain(direct.treeOid);
+          t.expect(observation.packObjects).toContain(direct.effectiveTreeOid);
+          t.expect(observation.crlfWorkingBytes).toBe(true);
+          t.expect(observation.crlfBlobMatches).toBe(true);
         }
       }
+      for (const repoDir of verifierRepos) t.expect(existsSync(repoDir)).toBe(false);
       t.expect(
         git(fixture.root, "cat-file", "--batch-all-objects", "--batch-check=%(objectname)"),
       ).toBe(beforeObjects);
@@ -148,6 +258,7 @@ redWithPreparationPair(
       t.expect(git(fixture.root, "status", "--porcelain", "--untracked-files=all")).toBe(
         beforeStatus,
       );
+      t.expect(readFileSync(join(fixture.root, ".git", "index"))).toEqual(beforeIndex);
     } finally {
       removeTestTree(fixture.root);
     }
