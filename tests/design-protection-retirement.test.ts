@@ -97,7 +97,7 @@ function cleanup(root: string): void {
 }
 
 describe("design-protection retirement contract Red", () => {
-  it.fails("CANDIDATE-U-DPROT-067: 退役 PR の標準形は PASS し removedIds を返す", () => {
+  it("CANDIDATE-U-DPROT-067: 退役 PR の標準形は PASS し removedIds を返す", () => {
     const { result, root, base, head } = check(STANDARD);
     try {
       expect(result).toMatchObject({ ok: true, violations: [] });
@@ -136,7 +136,7 @@ describe("design-protection retirement contract Red", () => {
     }
   });
 
-  it.fails("CANDIDATE-U-DPROT-069: 保護対象への契約文の追加行は BLOCK", () => {
+  it("CANDIDATE-U-DPROT-069: 保護対象への契約文の追加行は BLOCK", () => {
     const { result, root } = check({
       ...STANDARD,
       write: { ...STANDARD.write, [L6]: "# featx\nkeep line\nnew contract text\n" },
@@ -150,7 +150,7 @@ describe("design-protection retirement contract Red", () => {
     }
   });
 
-  it.fails("CANDIDATE-U-DPROT-070: 退役注記の形だけが追加行として許可される", () => {
+  it("CANDIDATE-U-DPROT-070: 退役注記の形だけが追加行として許可される", () => {
     const note = "> 退役済み (#1084): U-FEATX-001\n";
     const ok = check({
       ...STANDARD,
@@ -179,7 +179,7 @@ describe("design-protection retirement contract Red", () => {
     }
   });
 
-  it.fails("CANDIDATE-U-DPROT-071: 設計 ID だけが消えて test が残る PR は BLOCK", () => {
+  it("CANDIDATE-U-DPROT-071: 設計 ID だけが消えて test が残る PR は BLOCK", () => {
     const { result, root } = check({ ...STANDARD, remove: ["src/feature-x.ts"] });
     try {
       expect(result.ok).toBe(false);
@@ -189,7 +189,7 @@ describe("design-protection retirement contract Red", () => {
     }
   });
 
-  it.fails("CANDIDATE-U-DPROT-072: test だけが消えて設計 ID が残る PR は BLOCK", () => {
+  it("CANDIDATE-U-DPROT-072: test だけが消えて設計 ID が残る PR は BLOCK", () => {
     const { result, root } = check({
       ...STANDARD,
       write: { [L6]: "# featx\nkeep line\n" },
@@ -202,7 +202,7 @@ describe("design-protection retirement contract Red", () => {
     }
   });
 
-  it.fails("CANDIDATE-U-DPROT-073: 保護 path への追加・rename・実装の移動出しは BLOCK", () => {
+  it("CANDIDATE-U-DPROT-073: 保護 path への追加・rename・実装の移動出しは BLOCK", () => {
     const cases: [Edit, string][] = [
       [
         { ...STANDARD, write: { ...STANDARD.write, "docs/design/harness/new.md": "new\n" } },
@@ -248,7 +248,7 @@ describe("design-protection retirement contract Red", () => {
     }
   });
 
-  it.fails("CANDIDATE-U-DPROT-075: ID が消えない退役は BLOCK、git 読み取り失敗も BLOCK", () => {
+  it("CANDIDATE-U-DPROT-075: ID が消えない退役は BLOCK、git 読み取り失敗も BLOCK", () => {
     const noId = check({
       subject: RETIRE_SUBJECT,
       remove: ["src/feature-x.ts"],
@@ -274,7 +274,7 @@ describe("design-protection retirement contract Red", () => {
     }
   });
 
-  it.fails("CANDIDATE-U-DPROT-076: 環境変数で結果が変わらず repo を書かない", () => {
+  it("CANDIDATE-U-DPROT-076: 環境変数で結果が変わらず repo を書かない", () => {
     const s = scenario(STANDARD);
     try {
       const state = () => [

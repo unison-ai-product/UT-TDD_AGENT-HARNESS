@@ -17,11 +17,13 @@ export type GitDiffAdapterErrorCode =
 export class GitDiffAdapterError extends Error {
   readonly code: GitDiffAdapterErrorCode;
   readonly path?: string;
+  readonly exitStatus?: number;
 
-  constructor(code: GitDiffAdapterErrorCode, message: string, path?: string) {
+  constructor(code: GitDiffAdapterErrorCode, message: string, path?: string, exitStatus?: number) {
     super(message);
     this.code = code;
     this.path = path;
+    this.exitStatus = exitStatus;
     this.name = "GitDiffAdapterError";
   }
 }
@@ -42,7 +44,13 @@ export class SystemGitCommandPort extends SystemCommandGitPort implements GitCom
       return super.run(args, options);
     } catch (error) {
       const detail = error instanceof Error ? error.message : String(error);
-      throw new GitDiffAdapterError("git-command-failed", `git command failed: ${detail}`);
+      const status = (error as { status?: unknown }).status;
+      throw new GitDiffAdapterError(
+        "git-command-failed",
+        `git command failed: ${detail}`,
+        undefined,
+        typeof status === "number" ? status : undefined,
+      );
     }
   }
 }
