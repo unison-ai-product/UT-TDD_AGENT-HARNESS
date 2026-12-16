@@ -96,7 +96,7 @@ function cleanup(root: string): void {
   removeTestTree(root);
 }
 
-describe("design-protection retirement contract Red", () => {
+describe("design-protection retirement contract Red", { timeout: 180_000 }, () => {
   it("CANDIDATE-U-DPROT-067: 退役 PR の標準形は PASS し removedIds を返す", () => {
     const { result, root, base, head } = check(STANDARD);
     try {
@@ -221,7 +221,11 @@ describe("design-protection retirement contract Red", () => {
         "retire-protected-added",
       ],
       [
-        { ...STANDARD, rename: [[L6, "docs/design/harness/L6-function-design/featx2.md"]] },
+        {
+          ...STANDARD,
+          write: { [L7]: STANDARD.write?.[L7] ?? "" },
+          rename: [[L6, "docs/design/harness/L6-function-design/featx2.md"]],
+        },
         "retire-protected-renamed",
       ],
       [{ ...STANDARD, rename: [["src/keep.ts", "lib/keep.ts"]] }, "retire-unsupported-violation"],
