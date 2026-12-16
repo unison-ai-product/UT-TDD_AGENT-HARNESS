@@ -41,10 +41,10 @@ A6/A7 layout、A9/A10 型別定義と参照、A11 接続行、A19 G2 warning/hol
 | `CANDIDATE-U-CTRACE-010/011` (`展開先` のdangling、L1から画面への参照) | 旧T1のforward-reference behaviorは退役 | 未宣言BRのG3 danglingは#2658 `CANDIDATE-U-CL1-006`、BR coverageは`CANDIDATE-U-CL1-005`だが、これらは旧S∪F forward-reference behaviorの代替ではない |
 | `CANDIDATE-U-CTRACE-016/025` (旧L1表の空集合・template fixture) | L1部分を#2658のA8 fixtureへ移植し、既存の空集合/fail-close判定を保持 | `CANDIDATE-U-CTRACE-016` の空BR setは#2658 `CANDIDATE-U-CL1-009` が扱う。template parityは`CANDIDATE-U-CTRACE-023`として別途扱う。本pairのmalformed-table fixtureをlive template証拠とみなさない |
 | `CANDIDATE-U-CTRACE-017` (L2空集合) と `CANDIDATE-U-CTRACE-013/014/015` (T2/T3/T4参照) | L1 fixture部分だけ新A8 fixtureへ更新し、既存trace gateの範囲で判定を保持 | T2は`R ∪ F`、T3/T4の対象集合は既存consumer trace-gates pairが所有。本pairで拡張しない |
-| `CANDIDATE-U-CTRACE-035` (consumer D1 / L1からL3への降下) | 旧 `REQ-*` / `展開先` 前提のconsumer期待を退役 | BR reverse coverageは#2658 `CANDIDATE-U-CL1-005` が後継。harness D1 oraclesは維持 |
+| `参照: CANDIDATE-U-CTRACE-035` (consumer D1 / L1からL3への降下) | 旧 `REQ-*` / `展開先` 前提のconsumer期待を退役 | BR reverse coverageは#2658 `CANDIDATE-U-CL1-005` が後継。harness D1 oraclesは維持 |
 | `U-CTRACE-042` (business-requirements.mdを読まない) | 読取0件期待を置換。consumer L1 canonical pathは#2658で読む | #2658 `CANDIDATE-U-CL1-004` がcanonical path read、`CL1-007` が旧path fail-close、`CL1-008` が新pathのdoc-type precedenceを固定 |
 | `U-CTRACE-044` (L1 `展開先` の文字列正規化) | (a)〜(c) の旧L1 dangling期待を退役。(d)の任意prefix L2 ID期待を既存trace-gates pairで保持 | L1 selector契約は#2658 pair。L2 IDの表由来抽出は既存consumer trace-gates L6 §14 |
-| `CANDIDATE-U-CTRACE-023` (実templateの見出し/列 parity) | 未解決。#2658 CL1 malformed fixtureはlive template検証を代替しない | runtime/template follow-upで新A8/L3 templatesの実在parityを正負両方で固定するまで#2440 cutoverの完了証拠にしない |
+| `参照: CANDIDATE-U-CTRACE-023` (実templateの見出し/列 parity) | 未解決。#2658 CL1 malformed fixtureはlive template検証を代替しない | runtime/template follow-upで新A8/L3 templatesの実在parityを正負両方で固定するまで#2440 cutoverの完了証拠にしない |
 
 既存consumer oracleのうちL1 schemaに依存しないfixtureは、L1入力だけ新A8 fixtureへ移植して意味を保持する。L1 selectorは `consumer-l1-profile.md` の責務であり、旧L1 path/schema fallbackの検証を本pairへ重複させない。
 `返るもの` は空にしない。意味の解釈と担当する既存review欄は12/17凍結時点で未決のため、analyzerは対応関係を推測しない。
