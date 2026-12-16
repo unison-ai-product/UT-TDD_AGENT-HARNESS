@@ -4,7 +4,7 @@ import { findReference, upsertSearchReference } from "../src/search/index.ts";
 import { openHarnessDb, upsertRow } from "../src/state-db/index.ts";
 import { migrate, rowCounts } from "../src/state-db/migration.ts";
 
-describe("IT-SEARCH-01 / IT-DB-03 / IT-FEEDBACK-01", () => {
+describe("IT-SEARCH-01 / IT-FEEDBACK-01", () => {
   it("findReference returns exact ID matches before fuzzy token matches without mutating sources", () => {
     const db = openHarnessDb(":memory:");
     try {

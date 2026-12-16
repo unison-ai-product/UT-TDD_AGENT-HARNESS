@@ -1,6 +1,7 @@
 ---
 doc_type: verification-roadmap
 layer: L3
+owner: PM
 scope: cross-layer (L0-L14。起票点は L3 マイルストーン)
 status: draft
 version: v0.1
