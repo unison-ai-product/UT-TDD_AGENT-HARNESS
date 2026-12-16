@@ -161,6 +161,18 @@ describe("design-protection retirement contract Red", () => {
     } finally {
       cleanup(ok.root);
     }
+    const l7Note = check({
+      ...STANDARD,
+      write: {
+        ...STANDARD.write,
+        [L7]: "> 退役済み (#1084): U-FEATX-001\n> 退役済み (#1084): U-FEATX-002\n| U-OTHER-001 | c |\n",
+      },
+    });
+    try {
+      expect(l7Note.result.ok).toBe(true);
+    } finally {
+      cleanup(l7Note.root);
+    }
     for (const bad of [
       "> 退役済み (#1084): この関数は常に true を返す。\n",
       `> 退役済み (#1084): ${"あ".repeat(61)}\n`,
