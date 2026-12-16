@@ -1,7 +1,7 @@
 ---
 layer: L4
 sub_doc: architecture
-status: draft
+status: confirmed
 pair_artifact: docs/test-design/harness/L9-repository-placement-test-design.md
 related_l0: docs/governance/ut-tdd-agent-harness-concept_v3.1.md
 next_pair_freeze: L9
