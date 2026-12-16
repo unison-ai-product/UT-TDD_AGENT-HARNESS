@@ -305,6 +305,25 @@ describe("design freeze owner gate: CLI wiring (実 git repo)", () => {
       const head = commit(root, `docs(design): refreeze a\n\n${CLAUDE_TRAILER}`);
       expect(designProtectionJson(root, base, head).status).toBe(1);
     });
+    // merge commit: 両 parent で draft の文書を merge 結果で confirmed にした非 owner の遷移を検査する → 1
+    withRepo({ [L3_PATH]: doc("PM (claude)", "draft") }, (root, base) => {
+      git(root, "checkout", "--quiet", "-b", "side");
+      writeRepoFile(root, "side.txt", "side\n");
+      commit(root, "chore: side");
+      git(root, "checkout", "--quiet", "-");
+      writeRepoFile(root, "main.txt", "main\n");
+      commit(root, "chore: main");
+      git(root, "merge", "--no-ff", "--no-commit", "side");
+      writeRepoFile(root, L3_PATH, doc("PM (claude)", "confirmed"));
+      const head = commit(root, `Merge side\n\n${CODEX_TRAILER}`);
+      expect(designProtectionJson(root, base, head).status).toBe(1);
+    });
+    // owner が YAML 配列 ["(claude)", "PM"] は 2 名 (countOwners と同じ数え方) → 1
+    withRepo({ [L3_PATH]: doc('["(claude)", "PM"]', "draft") }, (root, base) => {
+      writeRepoFile(root, L3_PATH, doc('["(claude)", "PM"]', "confirmed"));
+      const head = commit(root, `docs(design): freeze a\n\n${CLAUDE_TRAILER}`);
+      expect(designProtectionJson(root, base, head).status).toBe(1);
+    });
   });
 
   it("CANDIDATE-U-DFRZ-012: owner と family が一致する freeze は入口でも通る (検出した freeze を無条件に拒否しない)", () => {

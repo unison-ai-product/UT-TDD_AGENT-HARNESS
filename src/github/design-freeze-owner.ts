@@ -27,6 +27,8 @@ export interface DesignFreezeTransition {
   path: string;
   /** frontmatter `owner:` の値 (配列は " / " で連結した文字列)。 */
   ownerText: string;
+  /** owner の人数。frontmatter の元の値から数える (配列を連結した ownerText からは数えない)。省略時は ownerText から数える。 */
+  ownerCount?: number;
   /** freeze を積んだ commit の本文。特定できなければ null。 */
   freezeCommitMessage: string | null;
 }
@@ -97,7 +99,7 @@ export function checkDesignFreezeOwner(input: {
 
 function findingCodesOf(freeze: DesignFreezeTransition): DesignFreezeOwnerCode[] {
   if (freeze.freezeCommitMessage === null) return ["dfrz.freeze_commit_unresolved"];
-  if (namesIn(freeze.ownerText) !== 1) return ["dfrz.owner_count_invalid"];
+  if ((freeze.ownerCount ?? namesIn(freeze.ownerText)) !== 1) return ["dfrz.owner_count_invalid"];
   const freezer = familyOfCommit(freeze.freezeCommitMessage);
   const owner = ownerFamily(freeze.ownerText);
   if (freezer === "unknown" || owner === "unknown") return ["dfrz.family_unknown"];
@@ -134,19 +136,23 @@ interface RawChange {
 }
 
 function freezesInCommit(git: GitCommandPort, commit: string): DesignFreezeTransition[] {
-  const raw = git.run(["diff-tree", "--root", "--no-commit-id", "-r", "-M", "-z", commit]);
+  // -m: merge commit は各 parent との差分を別々に出す (無指定だと空になり検査を素通りする)。
+  const raw = git.run(["diff-tree", "-m", "--root", "--no-commit-id", "-r", "-M", "-z", commit]);
   const transitions: DesignFreezeTransition[] = [];
+  const seenPaths = new Set<string>();
   let message: string | undefined;
   for (const change of parseRawChanges(splitNul(raw))) {
     const scopedPath = [change.from, change.to].find((path) => SCOPED_PATH.test(path));
-    if (scopedPath === undefined || change.status === "D") continue;
+    if (scopedPath === undefined || change.status === "D" || seenPaths.has(scopedPath)) continue;
     const after = blobTextOf(git, change.newSha);
     const before = blobTextOf(git, change.oldSha);
     if (statusOf(after) !== "confirmed" || statusOf(before) === "confirmed") continue;
+    seenPaths.add(scopedPath);
     message ??= decodeUtf8(git.run(["log", "-1", "--format=%B", commit]));
     transitions.push({
       path: scopedPath,
       ownerText: ownerTextOf(after),
+      ownerCount: namesIn(frontmatterData(after)?.owner),
       freezeCommitMessage: message,
     });
   }
