@@ -73,7 +73,7 @@ UTV4-FR-026 の「legacy token の完全 inventory は退役ごとに限る」�
 | 退役 | 担当 check (doctor 名 / 関数) | pattern 一覧 | 走査範囲 |
 |---|---|---|---|
 | Bun (spawn / `bun:` import / Bun global) | `runtime-portability` / `analyzeRuntimePortability` (rule: `bun-runtime-spawn` / `bun-module-import` / `bun-global-reference`) | `src/lint/runtime-portability.ts` の `BUN_*_PATTERN` と debt allowlist (path 完全一致の行数 pin) | `src/` / `.claude/hooks/` / `scripts/` / `tests/` |
-| Bun 最終撤去 (到達可能な Bun surface) | `collectFinalRetirementSurfaceInventory` (surface 列挙) → `verifyFinalRetirementSurfaces` (列挙と供給 surface の照合)。一度限りの最終 admission (`admitFinalBunRetirement`、F0b/F0c/Q0 receipt 検証) と CLI `audit bun-retirement` は撤去済み (#1084 / #1122、承認は PR #651 で完了済み)。`collectFinalRetirementFindings` は `collectNodeBanFindings` のみを返し、tracked file の分類も receipt 検証もしないため担当ではない | 追跡 file の surface 分類 (`classifyTrackedSurface`)。path のみの候補は `bin/` / `scripts/` / `.github/` / `.claude/hooks/` / `src/setup/` 配下と launcher 名を `reachable_production` とする | git HEAD の tracked file 全体 (`bin/` 配下の Bun launcher を含む)。**テスト (U-RETINV-006) のみ。CLI・doctor には未配線** |
+| Bun 最終撤去 (到達可能な Bun surface、receipt) | `bun-final-retirement` CLI / `collectFinalRetirementSurfaceInventory` (surface 列挙) → `verifyFinalRetirementSurfaces` (列挙と供給 surface の照合) → `admitFinalBunRetirement` (receipt 検証と最終 admission)。`collectFinalRetirementFindings` は `collectNodeBanFindings` のみを返し、tracked file の分類も receipt 検証もしないため担当ではない | 追跡 file の surface 分類 (`classifyTrackedSurface`)。path のみの候補は `bin/` / `scripts/` / `.github/` / `.claude/hooks/` / `src/setup/` 配下と launcher 名を `reachable_production` とする | git HEAD の tracked file 全体 (`bin/` 配下の Bun launcher を含む)。**CLI のみ (`src/cli.ts:85`)。doctor には未配線** |
 | 旧 runtime 名・command・path (env prefix / `<旧名> codex\|claude\|plan\|gate\|handover` / `.<旧名>/` / `pmo-<旧名>-`) | `runtime-portability` (rule: `legacy-runtime-marker`, `local-absolute-path`) | `LEGACY_RUNTIME_MARKER_PATTERN` / `LOCAL_ABSOLUTE_PATH_PATTERN` | `src/` / `.claude/hooks/` / `scripts/` (絶対 path は `tests/` 以外の全 surface) |
 | 同上 (asset 側) | `asset-drift` / `analyzeAssetDrift` (kind: `legacy-source-path-residue` / `legacy-command-residue` / `legacy-runtime-name-residue`) | `src/lint/asset-drift.ts` の `LEGACY_*_PATTERNS` | `skills` (無ければ `docs/skills`) / `.claude/agent-memory` / `docs/templates/prompts` の `.md` のみ (`asset-drift.ts:95-101`) |
 | 旧 9-mode 残骸 (`9-mode` の語) | `asset-drift` (kind: `legacy-runtime-name-residue`) | `LEGACY_RUNTIME_NAME_PATTERNS` へ `9-mode` の 1 行を追加 (既存 pattern 一覧への追記。新 lint は作らない) | 上記 asset 側と同じ。L0 概念層 (`concept_v3.1`) の 9-mode は正本の概念語であり走査対象外 |
@@ -81,7 +81,7 @@ UTV4-FR-026 の「legacy token の完全 inventory は退役ごとに限る」�
 
 **実測した gap** (改善は別 PR):
 
-- `bun-final-retirement` の surface 検査はテストからのみ呼ばれ、doctor に入っていない (CLI の `audit bun-retirement` は撤去済み)。doctor へ配線するのは別の code PR とする。
+- `bun-final-retirement` は CLI からのみ呼ばれ、doctor に入っていない。doctor へ配線するのは別の code PR とする。
 - `asset-drift` の走査は skills / agent-memory / prompts の `.md` に限られ、`src/` や docs 本文は走査しない。`src/` 側の退役 token は `runtime-portability` が担当する。
 - oracle: CANDIDATE-U-RETINV-001..006 ([L7-module-drift-test-design.md](../../../test-design/harness/L7-module-drift-test-design.md) §1.16.1)。006 は inventory が `reachable_production` を検出するだけでなく、同 inventory を `verifyFinalRetirementSurfaces` に渡して `reachable_bun_surface` で reject される fail-close も検査する。
 
