@@ -21,7 +21,7 @@ issue: 2440
 
 consumer の L3 要件を、非画面・画面・接続の3つの論理区分に分ける。非画面と画面はそれぞれ要件本文を定義する場所であり、接続は両側の ID を結ぶ参照専用の場所である。新しい layer、gate command、CLI command は追加しない。G2 の出力へ接続検査を載せ、G1/G3 の既存 trace helper と harness 分岐は後述の差分以外を変えない。
 
-consumer profile と L1 業務要求表の入力は対の `consumer-l1-profile.md` を正本とする。本書は L3 の path・logical section・ID・接続関係と、G2 が消費する3 warningの意味を固定する。A8 の BR table は `展開先` 列を持たず、既存 DEC-1 の逆参照を G1 coverage に使う。L2 の `画面ID` は `consumer-trace-gates.md` §14 の表由来・任意 prefix を維持し、A10 は L3 `SR` と L2 の画面 ID を別の識別子として扱う。
+consumer profile と L1 業務要求表の入力は対の `consumer-l1-profile.md` を正本とする。本書は L3 の path・logical section・ID・接続関係と、G2 が消費する3 warningの意味を固定する。L1 selector とその G1/G3 coverage は #2658 のpairが所有し、本書では再定義しない。L2 の `画面ID` は `consumer-trace-gates.md` §14 の表由来・任意 prefix を維持し、A10 は L3 `SR` と L2 の画面 ID を別の識別子として扱う。
 
 ### 1.2 L3 の文書配置 (A6 / A7)
 
@@ -58,19 +58,18 @@ A7 の小規模配置は、既存 `docs/design/L3-functional/functional-requirem
 
 型別 prefix に合わない token は `invalid_id:<doc_type_id>:<ID列>:<token>` として違反にし、ID set に入れない。定義 ID の重複は §1.5 の `connection.duplicate_definition` warning として全件返す。L2 `画面ID` は型別 prefix の検査対象外である。
 
-### 1.4 L3 の参照方向 (A8 / A10 / A11)
+### 1.4 L3 の参照方向 (A10 / A11)
 
 | 始点 | 列 | 参照先 | gate / 判定 |
 |---|---|---|---|
-| L1 business requirement (`R`) | 参照列なし | L3 非画面の各 `トレース元` が `R` を逆参照 | G1 T1 が各 R を少なくとも1回要求。L1 に `展開先` を新設しない |
-| L2 screen (`S`) | `関連機能` | L3 非画面機能 (`F`) | G1 T2 を維持 |
+| L2 screen (`S`) | `関連機能` | L1 business requirement (`R`) または L3 非画面機能 (`F`) | G1 T2 の参照先は `R ∪ F` |
 | L3 screen requirement (`SR`) | `画面ID` | L2 screen (`S`) | G2 が存在を照合。未実在は標準形 `dangling_reference:<doc_type_id>:<SR>:画面ID:<token>`。`doc_type_id` は配置ごとのSR定義文書の型 |
 | L3 connection (`CN`) | `画面要件ID` | L3 screen requirement (`SR`) | G2 の `connection.dangling_ref` |
 | L3 connection (`CN`) | `非画面要件ID` | L3 `F ∪ NFR ∪ IF` | G2 の `connection.dangling_ref` |
-| L3 non-screen definition (F/NFR/IF) | `トレース元` | L1 business requirement (`R`) | G3 T3 が全 token を検証。SR/CN はこの列を持たず、CN は BR を直接参照しない |
+| L3 non-screen definition (F/NFR/IF) | `トレース元` | L1 business requirement (`R`) | 既存 G3 T3 契約を維持。本pairでは対象集合を変更しない |
 | L12 acceptance (`T`) | `トレース元` | `R ∪ S ∪ F` | 既存 G3 T4 を維持。SR/CN graph は G2 §1.5 が検査する |
 
-接続は `SR → CN → F/NFR/IF` であり、`CN` に BR token を重ねない。G1 T1 の逆参照 coverage、G1 T2、G3 T3/T4 は独立に残し、接続 warning を理由にこれらを skip しない。
+接続は `SR → CN → F/NFR/IF` であり、`CN` に BR token を重ねない。#2658 pairが所有するL1 selector/coverageと、既存G1 T2/G3 T3/T4はそれぞれの契約を維持し、接続 warning を理由にこれらを skip しない。
 
 ### 1.5 A19 warning の決定規則
 
@@ -86,9 +85,11 @@ connection table は A11 の6列をその順序で持つ。列が足りない場
 
 ### 1.6 G2 出口との接続 (A19 / #2303)
 
-3つの `connection.*` code は analyzer 上で warning のままにする。既存 `ut-tdd gate G2` は同じ connection result を出力に含め、別の command や gate name を作らない。証拠の無い warning は unresolved gap として G2 を exit-ready と扱わない。既存 G2 decision evidence の path/shape は未照合のため、warningありで exit-ready と扱える条件はその既存契約を照合するまで未確定とする。A19 warning の severity は fail code に変更しない。
+3つの `connection.*` code は analyzer 上で warning のままにする。warning のある入力では、analyzer は `ok: true` (構造・型違反が無い場合)、`violations: []`、該当する exact code を持つ `warnings` を返す。warning を理由に analyzer の意味上の成功を fail code に変えない。
 
-A12-A14 (`provisional`/`frozen`、`provisional_scope`、prototype finding destination) は別契約として参照するだけで、本節の warning や hold の代わりにしない。G2 hold を記録する既存の evidence path / shape は現行 docs/source からまだ確定していないため、12/17 の凍結前に照合する。既存 record に finding ID と理由を結び付ける欄が無いと確認された場合、本設計は新 schema を足して完了扱いにせず、未決として残す。
+現行 main の `evaluateStaticGate({gate: "G2"})` は L2 layer-pair だけを評価し、`StaticGateResult` は `passed` / `applicable` / `messages` で、connection warning や hold projection の field を持たない。#2303 issue、関連 design docs、`src/gate/static.ts` と `src/` の現行実装を照合したが、connection warning を保留する既存 decision evidence の path/shape は見つからなかった。したがって本pairは hold 例外を認めず、A19 warning が残る場合に G2 を exit-ready と報告できる経路を定義しない。warning は analyzer `warnings` に残り、G2 の exit readiness は未達のままとする。現行 G2 出力へどう投影するかは #2303 の gate-output contract で決めるまで未確定であり、このpairでは新 field / schema / evidence pathを作らない。
+
+A12-A14 (`provisional`/`frozen`、`provisional_scope`、prototype finding destination) は別契約であり、hold evidence や A19 warning の解消証明には使わない。将来 hold 例外が必要になった場合も、finding ID と対象revisionを結ぶ保存先・fieldが承認された別契約で定まるまで認めない。これは既存 path を推測しない fail-closed な判断であり、本pairの凍結時は #2303 の既存契約照合結果または「hold例外なし」の明示決定を添える。
 
 ### 1.7 DbC / 検証
 
@@ -98,6 +99,6 @@ A12-A14 (`provisional`/`frozen`、`provisional_scope`、prototype finding destin
 |---|---|---|---|---|---|---|
 | consumer L3/G2 connection analyzer | `analyzeConsumerL3Connections(reader: DocumentReader) => ConsumerL3ConnectionResult` | reader は欠落文書に `undefined` を返し、例外を投げない。分岐は `resolveDesignRoot` で決める | A6/A7のどちらか一方だけを受理する。構造/型違反は `violations`、A19 findingは `warnings` に全件返す。`ok` は violations が空のときだけ true | 読み取り専用。G2 warnings をG1/G3やharness結果へ混ぜない。`provisional` / `provisional_scope` 単独でhold済みにしない | CANDIDATE-U-CTRACE-056〜059 | A6〜A11/A19のunit契約 |
 
-G2 exit-ready 条件のうち「warning 0件」は本pairで固定する。warningありの場合の既存decision evidenceによる扱いはpath/field照合が未完了であり、本PRでは許容条件を確定しない。hold recordのpath/fieldは未決で、存在しない保存先を仮定しない。
+G2 exit-ready 条件は warning 0 件とする。warning がある結果は analyzer の `warnings` に保持されるが、G2 exit-ready 条件を満たさない。現行 main に hold evidence path/shape または G2 warning field は存在しないため、本pairはその新設を提案せず、#2303 の既存 gate-output contract が定まる前に freeze しない。
 
-L7 の `CANDIDATE-U-CTRACE-056`〜`059` が、A6/A7 layout、A8逆参照、A9〜A11 typed references、A19 findingを固定する。059のG2 hold projection部分は既存証拠契約照合まで未決であり、このpairの凍結やGreen判定の根拠にしない。
+L7 の `CANDIDATE-U-CTRACE-056`〜`059` が、A6/A7 layout、A9〜A11 typed references、A19 findingを固定する。L1 selector/coverageは#2658 pairに委ねる。059のG2 hold projectionは、現行mainに該当契約が存在しないため、新たな path/shape を決める #2303 の合意まで未決であり、このpairの凍結やGreen判定の根拠にしない。

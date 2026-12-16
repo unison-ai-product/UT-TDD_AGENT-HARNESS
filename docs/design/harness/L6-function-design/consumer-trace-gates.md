@@ -10,7 +10,7 @@ next_pair_freeze: L7
 issue: 971
 ---
 
-> **L6 contract marker**: G1-trace / G3-trace の consumer 分岐 (`analyzeConsumerG1Trace(reader) => ConsumerTraceResult` / `analyzeConsumerG3Trace(reader) => ConsumerTraceResult`、出力の形は §8) は unit-test-granularity contract である。DbC pre/post/invariant は §10 にまとめる。oracle の索引は共有の `docs/test-design/harness/L7-unit-test-design.md` (§consumer trace gate) に置き、詳細 (CANDIDATE-U-CTRACE-001〜055、§14 の画面 ID の名前空間は 042〜045、§15 の G3-trace の文書不在時の縮退は 046〜050、§6.3 の範囲展開上限は 051〜055) は `docs/test-design/harness/L7-consumer-trace-gates-test-design.md`、#2440 L3/G2 契約 (056〜059) は専用 pair が固定する。
+> **L6 contract marker**: G1-trace / G3-trace の consumer 分岐 (`analyzeConsumerG1Trace(reader) => ConsumerTraceResult` / `analyzeConsumerG3Trace(reader) => ConsumerTraceResult`、出力の形は §8) は unit-test-granularity contract である。DbC pre/post/invariant は §10 にまとめる。oracle の索引は共有の `docs/test-design/harness/L7-unit-test-design.md` (§consumer trace gate) に置き、詳細 (CANDIDATE-U-CTRACE-001〜055、§14 の画面 ID の名前空間は 042〜045、§15 の G3-trace の文書不在時の縮退は 046〜050、§6.3 の範囲の展開の上限は 051〜055) は専用の `docs/test-design/harness/L7-consumer-trace-gates-test-design.md` が固定する。
 
 # consumer trace gate (G1-trace / G3-trace の consumer 分岐) — 関数設計 (issue #971 / #972 / #880)
 
@@ -66,7 +66,7 @@ consumer 分岐の G1 / G3 は、表の列の参照 trace である。harness �
 | 分岐 | G1-trace の保証 | G3-trace の保証 |
 |---|---|---|
 | harness | OT-45 の R1〜R3 (BR / UX 13 件・15 画面・P0 FR 19 件の業務 ⇔ 画面 trace) | L1 FR-L1 → L3 FR → AC → AT と L1 NFR → L3 nfr-grade の孤児 0 |
-| consumer | §6 の T1 / T2 (L1 業務要求を L3 非画面から逆参照し、L2 画面の関連機能が実在する) と §7 の空集合拒否 | §6 の T3 / T4 (L3 非画面のトレース元と既存 L12 テスト参照が実在する) と §7 の空集合拒否 |
+| consumer | §6 の T1 / T2 (L1 要求の展開先と L2 画面の関連機能が実在する) と §7 の空集合拒否 | §6 の T3 / T4 (L3 機能のトレース元と L12 テストのトレース元が実在する) と §7 の空集合拒否 |
 
 - 出力の 1 行目に分岐を書く (§8)。consumer の PASS を harness の OT-45 の PASS と読み違えないためである。
 - consumer 分岐は件数の下限 (13 / 15 / 19) を持たない。持つのは「必須集合が空でない」ことだけである。
@@ -77,30 +77,30 @@ consumer 分岐の G1 / G3 は、表の列の参照 trace である。harness �
 
 | `doc_type_id` | catalog の `authoring_source_path` | consumer layout での path | テンプレート | 読む gate |
 |---|---|---|---|---|
-| `DOC-L1-REQUIREMENTS` | `docs/design/harness/L1-requirements/functional-requirements.md` | `docs/design/L1-requirements/business-requirements.md` | `docs/templates/vmodel/L1-requirements.md` | G1、G3 |
+| `DOC-L1-REQUIREMENTS` | `docs/design/harness/L1-requirements/functional-requirements.md` | `docs/design/L1-requirements/functional-requirements.md` | `docs/templates/vmodel/L1-requirements.md` | G1、G3 |
 | `DOC-L2-SCREEN` | `docs/design/harness/L2-screen/screen-list.md` | `docs/design/L2-screen/screen-list.md` | `docs/templates/vmodel/L2-screen-list.md` | G1、G3 |
 | `DOC-L3-FUNCTIONAL` | `docs/design/harness/L3-functional/functional-requirements.md` | `docs/design/L3-functional/functional-requirements.md` | `docs/templates/vmodel/L3-functional-requirements.md` | G1、G3 |
 | `DOC-L12-ACCEPTANCE` | `docs/test-design/harness/L12-acceptance-test-design.md` | `docs/test-design/L12-acceptance-test-design.md` | `docs/templates/vmodel/L12-acceptance-test-design.md` | G3 |
 
-- consumer L1 の path は prerequisite pair `consumer-l1-profile.md` §3.2 の profile-specific contract を使い、DOC-L1-REQUIREMENTS は `docs/design/L1-requirements/business-requirements.md` を読む。harness-self は catalog の `authoring_source_path` を維持する。現行 `resolveAuthoringSourcePath` と `loadTemplateSources` は catalog suffix mapping を行うため consumer profile override に未対応であり、#2440 runtime implementation で G1/G3 resolution と setup template destination の双方を profile-aware にする。旧 `functional-requirements.md` へ fallback / union しない。残る文書の写像と template file / `doc_type_id` 対応は `docs/templates/vmodel/README.md` §1 による。
+- path は catalog の `authoring_source_path` を `resolveAuthoringSourcePath(repoRoot, path)` で consumer layout へ写して得る。setup がテンプレートを置く先も同じ写像である (`src/setup/vmodel-template-writer.ts` の `loadTemplateSources`)。テンプレート file と `doc_type_id` の対応は `docs/templates/vmodel/README.md` §1 による。
 - 読んだ文書の frontmatter `doc_type_id` が表の値と一致することを確かめる。一致しなければ `doc_type_mismatch:<doc_type_id>` とする。frontmatter で文書を同定する先例は G10 の `l2ScreenIds` (`src/gate/right-arm-static.ts:618`) である。
 - 文書が無いときは fail-close にし、理由 `missing_core_doc:<doc_type_id>` を返す。`not_applicable` や skip で green に見える結果は返さない。4 文書とも `profile_controlled=false` で、profile で外せないからである。
 - 文書の読み取りは注入可能な reader (`(relativePath) => string | undefined`) を通す。テストで、harness 専用の文書が一度も要求されないことを確かめるためである (テスト設計 CANDIDATE-U-CTRACE-019)。
 
 ## 6. 表の固定と ID の抽出 (B2)
 
-ID は表の列から取る。既存 L2 `画面ID` は任意 prefix、新 L1/L3 typed ID は専用 consumer L3/G2 contract §1 の prefix を検証する。表は `doc_type_id` + 章見出し + 必須列名で同定する。G10 の `l2ScreenIds` と `REQUIRED_L2_SCREEN_COLUMNS` (`src/gate/right-arm-static.ts:192`、`:615-637`) と同じ方式である。
+ID は prefix を仮定せずに、表の列から取る。表は `doc_type_id` + 章見出し + 必須列名で同定する。G10 の `l2ScreenIds` と `REQUIRED_L2_SCREEN_COLUMNS` (`src/gate/right-arm-static.ts:192`、`:615-637`) と同じ方式である。
 
 ### 6.1 固定する見出しと列
 
 | `doc_type_id` | 章見出し (行全体の完全一致) | 必須列 (全列) | ID 列 | 参照列 | テンプレートの行 |
 |---|---|---|---|---|---|
-| `DOC-L1-REQUIREMENTS` | prerequisite pair `consumer-l1-profile.md` §3.2 の6列表が文書全体にちょうど1つ | `要求ID` `要求名` `目的` `対象業務` `優先度` `出典` | `要求ID` | なし | `consumer-l1-profile.md` §3.2 |
+| `DOC-L1-REQUIREMENTS` | `#### 第4章 機能要求一覧` | `要求ID` `要求名` `要求内容` `優先度` `展開先` | `要求ID` | `展開先` | `L1-requirements.md:50`、`:54` |
 | `DOC-L2-SCREEN` | `#### 第4章 画面一覧` | `画面ID` `画面名称` `概要` `関連機能` `ロール` | `画面ID` | `関連機能` | `L2-screen-list.md:21`、`:23` |
 | `DOC-L3-FUNCTIONAL` | `##### 3-1 機能一覧` | `機能ID` `機能名` `概要` `ロール` `トレース元` | `機能ID` | `トレース元` | `L3-functional-requirements.md:53`、`:55` |
 | `DOC-L12-ACCEPTANCE` | `#### 第3章 テストケース一覧` | `テストID` `分類` `テスト項目` `検証内容/手順` `期待結果` `トレース元` | `テストID` | `トレース元` | `L12-acceptance-test-design.md:49`、`:53` |
 
-- L2 の必須列は `REQUIRED_L2_SCREEN_COLUMNS` と同じ 5 列である。consumer trace はこの定数を共有して使い、別の定義を作らない。L1 selector / 6列は prerequisite pair §3.2 を参照する。
+- L2 の必須列は `REQUIRED_L2_SCREEN_COLUMNS` と同じ 5 列である。consumer trace はこの定数を共有して使い、別の定義を作らない。
 - 必須列は全列とする。テンプレートの見出しか列名を 1 つでも変えると、表を同定できずに赤になる (§6.2)。これが列の freeze である。
 
 ### 6.2 表の読み取り規則
@@ -127,9 +127,9 @@ ID は表の列から取る。既存 L2 `画面ID` は任意 prefix、新 L1/L3 
 
 | 規則 | gate | 内容 | 参照先 | テンプレートの根拠 |
 |---|---|---|---|---|
-| T1 | G1 | 各 L1 業務要求 ID が L3 非画面要件 (F/NFR/IF) の `トレース元` に1回以上参照される | `L3 non-screen trace refs → R` | 既存 consumer DEC-1 を G1 coverage に使う。L1 に `展開先` を要求しない |
-| T2 | G1 | 各 L2 画面の `関連機能` token が参照先に実在する | `R ∪ F` | 第4章 画面一覧の `関連機能` 列 (`L2-screen-list.md:23`) |
-| T3 | G3 | 各 L3 非画面要件 (F/NFR/IF) の `トレース元` token が L1 `R` に実在する | `R` | A9/A8 の参照型は専用 consumer L3/G2 pair §1 が定める |
+| T1 | G1 | 各 L1 要求の `展開先` の token が全て参照先に実在する | `S ∪ F` | 第4章の注記「各要求は要件定義の機能要件(F-xxx)へ展開」(`L1-requirements.md:52`) |
+| T2 | G1 | 各 L2 画面の `関連機能` の token が全て参照先に実在する | `R ∪ F` | 第4章 画面一覧の `関連機能` 列 (`L2-screen-list.md:23`) |
+| T3 | G3 | 各 L3 機能の `トレース元` の token が全て参照先に実在する | `R` | 3-1 機能一覧の `トレース元` 列 (`L3-functional-requirements.md:55`) |
 | T4 | G3 | 各 L12 テストの `トレース元` の token が全て参照先に実在する | `R ∪ S ∪ F` | 第3章の注記「トレース元列で設計工程まで追跡可能」(`L12-acceptance-test-design.md:51`) |
 
 - 参照先に無い token は `dangling_reference:<doc_type_id>:<行の ID>:<列名>:<token>` とする。
@@ -187,7 +187,7 @@ consumer 分岐の analyzer は次を返す。対応する trace helper が既�
 | post (読み取り) | consumer 分岐は §5 の 4 文書 (G1 は L1 / L2 / L3、G3 は 4 つ全て) だけを要求する。harness 専用の文書を要求しない |
 | post (fail-close) | core 文書の欠落、`doc_type_id` の不一致、表の欠落、範囲表記の不正、必須集合の空は、いずれも `ok=false`。範囲の展開は件数が `MAX_RANGE_EXPANSION` (1000) 以下で、件数の判定は `Y − d + 1` の算術により展開 (ループ・配列の確保) の前に行い、安全整数を超える数字列は算術に入れず `invalid_range` とする (停止性と資源の上限。範囲の展開に由来する理由は範囲の token の数 × 1000 以下で、通常の token・行・文書の診断は対象外) |
 | post (trace) | §7.1 の各規則の違反 1 件 (token 1 個または参照 0 個の行 1 件) につき理由 1 件 |
-| invariant (prefix) | L2 画面IDは表から抽出し任意prefixを許す。L1/L3の新型別IDはconsumer-l3-requirements.md §1でprefixを検査し、表のID列からのみ抽出する |
+| invariant (prefix 非依存) | ID の抽出と照合は prefix に依存しない。ID の文字列を変えても、列の位置関係が同じなら結果は変わらない |
 | invariant (入口の一致) | 同じ repo に対して、trace helper と public gate の trace-filtered messages は一致する。helper の `ok` は fixture の期待値で確かめ、aggregate gate の `passed` と比較しない |
 | invariant (読み取り専用) | lint は文書を書き換えない |
 | invariant (降下検査の読み取り) | 降下検査 (§13) は、consumer 分岐では §5 の文書だけを読む。harness 分岐では、§13.2 の L1 / L3 文書に加え、除外台帳を持つ本設計文書 (`docs/design/harness/L6-function-design/consumer-trace-gates.md`) を 1 path 読む。上の「harness 専用の文書を要求しない」は consumer 分岐に限る |
@@ -299,11 +299,11 @@ L1 の BR / UX / FR / 画面の ID が 1 件でも L3 の設計文書に現れ�
 
 ### 13.8 consumer の ID 体系 (#971 / #972)
 
-consumer 分岐は表の ID 列から値を取る。#2440前の旧L1 path/schemaは移行後にfallbackせず、新しいL1 selectorは prerequisite pair `consumer-l1-profile.md` §3.2が正本。L2は任意prefix、型別L1/L3 IDは `consumer-l3-requirements.md` §1を参照する。降下の規則は次の2つで、harnessのBR / UX / 画面の規則に対応する。
+consumer 分岐は prefix を仮定せず、§5〜§6 の表の列から ID を取る。降下の規則は次の 2 つで、harness の BR / UX / 画面の規則に対応する。
 
 | 規則 | 内容 | 理由の形 |
 |---|---|---|
-| DEC-1 | L1 の各 `要求ID` が、L3 非画面要件 (F/NFR/IF) の `トレース元` token に現れる (§6.3 の分解と範囲展開を使う) | `l3_descent_missing:DOC-L1-REQUIREMENTS:<要求ID>` |
+| DEC-1 | L1 の各 `要求ID` が、L3 `機能一覧` のいずれかの `トレース元` の token に現れる (§6.3 の分解と範囲展開を使う) | `l3_descent_missing:DOC-L1-REQUIREMENTS:<要求ID>` |
 | DEC-2 | L2 の各 `画面ID` の `関連機能` に、L3 の `機能ID` の token が 1 つ以上ある | `l3_descent_missing:DOC-L2-SCREEN:<画面ID>` |
 
 - consumer は §6.3 により範囲表記を展開する。参照セルは列で固定された表の中の宣言であり、範囲の裏の ID も意図した参照だからである。harness の本文照合 (§13.3) とは入力の性質が違うので、扱いが異なることを意図して残す。
@@ -311,7 +311,7 @@ consumer 分岐は表の ID 列から値を取る。#2440前の旧L1 path/schema
 - 必須集合が空のときは §7.2 の `empty_required_set` が先に赤になるので、本節の規則は空集合に対して追加の理由を返さない。
 - consumer 分岐は除外台帳を持たない (consumer のテンプレートに宣言の表が無い)。欠落は全件違反とする (§13.9 の決定 DEC-4)。必要になれば後続の Issue で扱う。
 - harness 専用の文書は読まない。§5 の reader で 4 文書だけを要求する不変条件 (§10) は保つ。
-- L2 の必須列と見出しは §6.1 のままで維持する。新しいL1 selectorはprofile pair、新しいL3 logical sectionsは専用consumer L3/G2 pairで定める。
+- 必須の列と見出しは §6.1 のままで、新しい列を要求しない。
 
 ### 13.9 決定 (control の決定、advisor claude-fable-5-1、2026-10-21)
 
@@ -351,8 +351,8 @@ consumer 分岐では、画面 ID の宣言が取れないときに別の出ど�
 | `#### 第4章 画面一覧` か必須列の header が無い | `required_table_missing:DOC-L2-SCREEN:#### 第4章 画面一覧` |
 | `画面ID` 列が placeholder 行だけ | `empty_required_set:DOC-L2-SCREEN:画面ID` |
 
-- 宣言が取れないとき、汎用の正規表現 (例: `[A-Z]+-\d+`)、harness の `(?:PM|HM|GD)-\d{2}`、L2 文書の表の外 (`diagrams.yaml` 節のラベルなど、§6.2)、harness 形式の文書 (`screen-requirements.md`) のいずれからも `S` を補わない。汎用正規表現で集合を補わず、L2 表を画面IDの唯一の正本として保つ。
-- このとき、L3 画面要件の `画面ID` は G2 `dangling_reference:<doc_type_id>:<SR>:画面ID:<token>` (SR定義文書の実際の型) 、L12 `トレース元` の画面 ID は G3 T4 の `dangling_reference` として報告する。宣言の欠落を隠すための理由の抑止はしない。
+- 宣言が取れないとき、汎用の正規表現 (例: `[A-Z]+-\d+`)、harness の `(?:PM|HM|GD)-\d{2}`、L2 文書の表の外 (`diagrams.yaml` 節のラベルなど、§6.2)、harness 形式の文書 (`screen-requirements.md`) のいずれからも `S` を補わない。汎用の正規表現は `REQ-01` や `F-01` まで画面として拾うので、T1 の `S ∪ F` の照合が意味を失うからである。
+- このとき、L1 の `展開先` や L12 の `トレース元` に書かれた画面 ID の token は `S` に無いので、§7.1 の `dangling_reference` がそのまま出る。宣言の欠落を隠すための理由の抑止はしない。
 
 ### 14.4 harness 形式の文書を置いた consumer (Pack#10 の形)
 
@@ -386,7 +386,7 @@ harness の `loadDocs` が読む 5 文書と consumer 分岐が読む L2 を、c
 
 | 文書 (`loadDocs` の field) | 写像後の consumer path | 種類 | consumer 分岐での扱い |
 |---|---|---|---|
-| `l1Functional` | `docs/design/L1-requirements/business-requirements.md` | core (`DOC-L1-REQUIREMENTS`) | §5 の reader で読む。無ければ `missing_core_doc:DOC-L1-REQUIREMENTS` |
+| `l1Functional` | `docs/design/L1-requirements/functional-requirements.md` | core (`DOC-L1-REQUIREMENTS`) | §5 の reader で読む。無ければ `missing_core_doc:DOC-L1-REQUIREMENTS` |
 | (`loadDocs` は読まない) | `docs/design/L2-screen/screen-list.md` | core (`DOC-L2-SCREEN`) | 同上 (T4 の参照先 `S`、§7.1)。無ければ `missing_core_doc:DOC-L2-SCREEN` |
 | `l3Functional` | `docs/design/L3-functional/functional-requirements.md` | core (`DOC-L3-FUNCTIONAL`) | 同上。無ければ `missing_core_doc:DOC-L3-FUNCTIONAL` |
 | `l12AcceptanceTest` | `docs/test-design/L12-acceptance-test-design.md` | core (`DOC-L12-ACCEPTANCE`) | 同上。無ければ `missing_core_doc:DOC-L12-ACCEPTANCE` |
