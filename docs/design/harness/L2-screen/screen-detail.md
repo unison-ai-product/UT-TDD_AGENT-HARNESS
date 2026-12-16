@@ -1,5 +1,6 @@
 ---
 layer: L2
+owner: PM
 sub_doc: screen-list
 status: confirmed
 artifact_role: supplemental_screen_detail

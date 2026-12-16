@@ -102,6 +102,15 @@ function expectSeedRows(db: ReturnType<typeof openHarnessDb>, includeLegacyAlias
   expect(rows.item[0]?.target_kind).toBe(includeLegacyAlias ? "plan_alias" : "artifact_path");
 }
 
+function expectLegacyPlanAliasCheckDrift(db: ReturnType<typeof openHarnessDb>) {
+  const findings = inventory(db).findings;
+  expect(findings).toHaveLength(4);
+  expect(findings.every((finding) => finding.code === "constraint_drift")).toBe(true);
+  expect([...new Set(findings.map((finding) => finding.object))].sort()).toEqual(
+    [...activeTargetTables].sort().map((table) => `${table}:check`),
+  );
+}
+
 function createV30WithPlanAliasChecks(version = 30, includeLegacyAlias = false) {
   const db = openHarnessDb(":memory:");
   migrate(db);
@@ -143,6 +152,7 @@ describe("CANDIDATE-IT-SCHEMA-INVENTORY-003 v30 CHECK compatibility (#2694)", ()
         const db = createV30WithPlanAliasChecks(fromVersion);
         try {
           expectSeedRows(db);
+          expectLegacyPlanAliasCheckDrift(db);
           const oldSql = activeTargetTables.map((table) =>
             db
               .prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?")

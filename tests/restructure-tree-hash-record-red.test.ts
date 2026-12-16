@@ -58,17 +58,122 @@ function build(
   });
 }
 
+function treeEntries(s: Scenario, treeOid: string): Map<string, Record<string, unknown>> {
+  return new Map(
+    Object.entries(s.repo.ls(treeOid)).map(([path, entry]) => [
+      path,
+      {
+        mode: entry.mode,
+        type: entry.mode === "160000" ? "commit" : "blob",
+        oid: entry.sha,
+        path,
+        pathBytes: Buffer.from(path),
+      },
+    ]),
+  );
+}
+
+function trustedInput(
+  s: Scenario,
+  exactHead: string,
+  calls: Record<string, unknown>[] = [],
+  extra: Record<string, unknown> = {},
+  mutateTrustedResult: (result: Record<string, unknown>) => Record<string, unknown> = (result) =>
+    result,
+): Record<string, unknown> {
+  if (!s.trustedBase) throw new Error("trusted baseline fixture required");
+  const bookkeeping = Object.fromEntries(
+    s.bookkeepingPaths.map((path) => [path, { content: `B ${path}\n` }]),
+  );
+  const effectiveFiles = { ...s.files, ...bookkeeping };
+  const effectiveTreeOid = s.repo.tree(effectiveFiles);
+  return verifyInput(s, exactHead, {
+    trustedBase: s.trustedBase,
+    trustedExpectedTree: (input: Record<string, unknown>) => {
+      calls.push(input);
+      return mutateTrustedResult({
+        ok: true,
+        trustedBase: s.trustedBase,
+        t0Commit: s.base,
+        effectiveTreeOid,
+        overlaidPaths: s.bookkeepingPaths,
+        treeOid: s.expectedTree,
+        treeEntries: treeEntries(s, s.expectedTree),
+        effectiveTreeEntries: treeEntries(s, effectiveTreeOid),
+        report: {
+          base_commit: s.base,
+          tree_oid: s.expectedTree,
+          effective_tree: effectiveTreeOid,
+          comparison_commit: {
+            parent: s.base,
+            tree: s.expectedTree,
+            verified: true,
+          },
+        },
+      });
+    },
+    ...extra,
+  });
+}
+
 describe("restructure tree hash: claim scope and record (Red)", () => {
-  greenOracle("CANDIDATE-U-RTREEHASH-040: a tree match alone is not success", (t) => {
-    withScenario((s) => {
-      t.expect(build(t, s).record.verdict).toBe("success");
-      t.expect(
-        build(t, s, { independentChecks: { ...ALL_PASS, "4": "fail" } }).record.verdict,
-      ).toBe("failure");
-      t.expect(
-        build(t, s, { independentChecks: { ...ALL_PASS, "4": "not_run" } }).record.verdict,
-      ).toBe("partial");
-    });
+  redWithPreparationPair("CANDIDATE-U-RTREEHASH-040: a tree match alone is not success", (t) => {
+    withScenario(
+      (s) => {
+        const head = s.head();
+        let evidence: {
+          rpChecks: typeof RP_PASS;
+          environments: ReturnType<typeof fakeRun>["environment"][];
+        };
+        if (t.mode === "pair") {
+          const linux = fakeRun(s);
+          const windows = fakeRun(s, { env: { os: "win32", autocrlf: "true" } });
+          evidence = { rpChecks: RP_PASS, environments: [linux.environment, windows.environment] };
+        } else {
+          // First obtain the digest from the actual trusted-base run. The subsequent
+          // environment records must attest to that result, including exact_head and
+          // the trusted-base fields added by the gate port.
+          const probe = api(t).runVerification(
+            trustedInput(s, head, [], {
+              rpChecks: RP_PASS,
+              measuredIndependentChecks: ALL_PASS,
+            }),
+          );
+          const digest = probe.result_sha256;
+          t.expect(digest).toMatch(/^[0-9a-f]{64}$/);
+          const linux = {
+            ...probe.environment,
+            os: "linux",
+            autocrlf: "false",
+            result_sha256: digest,
+          };
+          const windows = {
+            ...probe.environment,
+            os: "win32",
+            autocrlf: "true",
+            result_sha256: digest,
+          };
+          evidence = { rpChecks: RP_PASS, environments: [linux, windows] };
+        }
+        const expectVerdict = (checks: typeof ALL_PASS, expected: string): void => {
+          const out = api(t).runVerification(
+            trustedInput(s, head, [], {
+              ...evidence,
+              measuredIndependentChecks: checks,
+            }),
+          );
+          t.expect(out.ok).toBe(expected !== "failure");
+          t.expect(out.exit).toBe(expected === "failure" ? 1 : 0);
+          t.expect(out.record).toBeDefined();
+          if (out.record) t.expect(out.record.verdict).toBe(expected);
+        };
+        expectVerdict(ALL_PASS, "success");
+        expectVerdict({ ...ALL_PASS, "4": "fail" }, "failure");
+        expectVerdict({ ...ALL_PASS, "4": "fail", "5": "not_run" }, "failure");
+        expectVerdict({ ...ALL_PASS, "4": "not_run" }, "partial");
+      },
+      { trustedBaseline: true },
+    );
   });
 
   greenOracle(
@@ -205,25 +310,31 @@ describe("restructure tree hash: claim scope and record (Red)", () => {
   redWithPreparationPair(
     "CANDIDATE-U-RTREEHASH-044: committing the record later changes neither tree nor the result",
     (t) => {
-      withScenario((s) => {
-        const head = s.head();
-        const before = api(t).runVerification(verifyInput(s, head));
-        const recordPath =
-          "docs/governance/candidates/v4-roadmap/migration/issue2238-tree-hash-rehearsal-rehearsal-canary16.json";
-        const recorded = s.repo.commit(
-          s.repo.tree({
-            ...s.expectedFiles,
-            [recordPath]: { content: canonicalJson(before.record ?? {}) },
-          }),
-          [head],
-          "record",
-        );
-        t.expect(Object.keys(s.repo.ls(recorded))).toContain(recordPath);
-        const after = api(t).runVerification(verifyInput(s, head));
-        t.expect(Object.keys(lsOf(s.repo, after.result.expected_tree))).not.toContain(recordPath);
-        t.expect(Object.keys(lsOf(s.repo, after.result.actual_tree))).not.toContain(recordPath);
-        t.expect(canonicalJson(after.result)).toBe(canonicalJson(before.result));
-      });
+      withScenario(
+        (s) => {
+          const head = s.head();
+          const calls: Record<string, unknown>[] = [];
+          const before = api(t).runVerification(trustedInput(s, head, calls));
+          const recordPath =
+            "docs/governance/candidates/v4-roadmap/migration/issue2238-tree-hash-rehearsal-rehearsal-canary16.json";
+          const recorded = s.repo.commit(
+            s.repo.tree({
+              ...s.expectedFiles,
+              [recordPath]: { content: canonicalJson(before.record ?? {}) },
+            }),
+            [head],
+            "record",
+          );
+          t.expect(Object.keys(s.repo.ls(recorded))).toContain(recordPath);
+          const after = api(t).runVerification(trustedInput(s, head, calls));
+          t.expect(Object.keys(lsOf(s.repo, after.result.expected_tree))).not.toContain(recordPath);
+          t.expect(Object.keys(lsOf(s.repo, after.result.actual_tree))).not.toContain(recordPath);
+          t.expect(canonicalJson(after.result)).toBe(canonicalJson(before.result));
+          t.expect(calls).toHaveLength(4);
+          t.expect(calls.every((call) => call.trustedBase === s.trustedBase)).toBe(true);
+        },
+        { trustedBaseline: true },
+      );
     },
   );
 
@@ -260,6 +371,140 @@ describe("restructure tree hash: claim scope and record (Red)", () => {
           t.expect(blocked.ok, key).toBe(false);
           t.expect(blocked.record, key).toBeUndefined();
         }
+      });
+    },
+  );
+
+  redWithPreparationPair(
+    "CANDIDATE-U-RTREEHASH-050/051(i): trusted generation uses the gate TE once per independent run",
+    (t) => {
+      withScenario(
+        (s) => {
+          const calls: Record<string, unknown>[] = [];
+          const head = s.head();
+          if (!s.trustedBase) throw new Error("trusted baseline fixture required");
+          t.expect(s.repo.git(["merge-base", "--is-ancestor", s.base, s.trustedBase])).toBe("");
+          t.expect(s.repo.git(["rev-parse", `${head}^`])).toBe(s.trustedBase);
+          const out = api(t).runVerification(trustedInput(s, head, calls));
+          t.expect(out.result.expected_tree).toBe(s.expectedTree);
+          t.expect(out.result.match).toBe(true);
+          t.expect(out.result.inputs).toMatchObject({
+            base_commit: s.base,
+            trusted_base: s.trustedBase,
+            effective_tree: s.repo.tree({
+              ...s.files,
+              ...Object.fromEntries(
+                s.bookkeepingPaths.map((path) => [path, { content: `B ${path}\n` }]),
+              ),
+            }),
+            overlaid_paths: s.bookkeepingPaths,
+          });
+          t.expect(out.result.inputs).not.toHaveProperty("comparison_commit");
+          t.expect(calls).toHaveLength(2);
+          t.expect(calls.map((call) => call.trustedBase)).toEqual([s.trustedBase, s.trustedBase]);
+
+          const oneRun: Record<string, unknown>[] = [];
+          api(t).computeExpectedTree(trustedInput(s, s.head(), oneRun));
+          t.expect(oneRun).toHaveLength(1);
+        },
+        { trustedBaseline: true },
+      );
+    },
+  );
+
+  redWithPreparationPair(
+    "CANDIDATE-U-RTREEHASH-054(v): a valid-looking baseline from a side branch is rejected before the gate",
+    (t) => {
+      withScenario(
+        (s) => {
+          if (!s.trustedBase) throw new Error("trusted baseline fixture required");
+          const codemodTree = s.repo.git(["rev-parse", `${s.trustedBase}^{tree}`]);
+          const sideBase = s.repo.commit(codemodTree, [s.base], "side baseline");
+          const calls: Record<string, unknown>[] = [];
+          const head = s.head(undefined, sideBase);
+          const input = {
+            ...trustedInput(s, head, calls),
+            trustedBase: sideBase,
+            codemodCommit: sideBase,
+          };
+          const out = api(t).runVerification(input);
+          t.expect(out.ok).toBe(false);
+          t.expect(out.classification).toBe("trusted_base_invalid");
+          t.expect(out.exit).toBe(2);
+          t.expect(calls).toHaveLength(0);
+        },
+        { trustedBaseline: true },
+      );
+    },
+  );
+
+  redWithPreparationPair(
+    "CANDIDATE-U-RTREEHASH-058: trusted generation inputs are reproducible and digest-covered",
+    (t) => {
+      withScenario(
+        (s) => {
+          const head = s.head();
+          const first = api(t).runVerification(trustedInput(s, head));
+          const second = api(t).runVerification(trustedInput(s, head));
+          t.expect(canonicalJson(first.result)).toBe(canonicalJson(second.result));
+          t.expect(first.result_sha256).toBe(second.result_sha256);
+          t.expect(first.result_sha256).toBe(sha256(canonicalJson(first.result)));
+          t.expect(first.result.inputs).toMatchObject({
+            base_commit: s.base,
+            trusted_base: s.trustedBase,
+            effective_tree: s.repo.tree({
+              ...s.files,
+              ...Object.fromEntries(
+                s.bookkeepingPaths.map((path) => [path, { content: `B ${path}\n` }]),
+              ),
+            }),
+            overlaid_paths: s.bookkeepingPaths,
+          });
+        },
+        { trustedBaseline: true },
+      );
+    },
+  );
+
+  redWithPreparationPair(
+    "CANDIDATE-U-RTREEHASH-057(iv)(v): trusted baseline and T0 returned by the gate must match the request",
+    (t) => {
+      withScenario(
+        (s) => {
+          const head = s.head();
+          for (const [field, wrongValue] of [
+            ["trustedBase", "f".repeat(40)],
+            ["t0Commit", s.trustedBase],
+          ] as const) {
+            const calls: Record<string, unknown>[] = [];
+            const out = api(t).runVerification(
+              trustedInput(s, head, calls, {}, (result) => ({ ...result, [field]: wrongValue })),
+            );
+            t.expect(out.ok, field).toBe(false);
+            t.expect(out.exit, field).toBe(2);
+            t.expect(out.classification, field).toBe("effective_tree_mismatch");
+            t.expect(out.result, field).toBeUndefined();
+            t.expect(out.record, field).toBeUndefined();
+            t.expect(calls, field).toHaveLength(1);
+          }
+        },
+        { trustedBaseline: true },
+      );
+    },
+  );
+
+  redWithPreparationPair(
+    "CANDIDATE-U-RTREEHASH-061: no trusted baseline preserves legacy result bytes but cannot claim success",
+    (t) => {
+      withScenario((s) => {
+        const legacy = fakeRun(s).result;
+        const out = build(t, s);
+        t.expect(canonicalJson(out.result)).toBe(canonicalJson(legacy));
+        t.expect(out.result_sha256).toBe(sha256(canonicalJson(legacy)));
+        t.expect(out.record.verdict).toBe("partial");
+        t.expect(out.result.inputs).not.toHaveProperty("trusted_base");
+        t.expect(out.result.inputs).not.toHaveProperty("effective_tree");
+        t.expect(out.result.inputs).not.toHaveProperty("overlaid_paths");
       });
     },
   );
