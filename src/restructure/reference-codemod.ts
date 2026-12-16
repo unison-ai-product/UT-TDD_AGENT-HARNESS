@@ -1,10 +1,15 @@
 import { checkMovedAttributes } from "./reference-attributes.ts";
 import { type GitTreeEntry, writeGitBlob, writeGitTreeCommit } from "./reference-commit.ts";
+import {
+  projectReferenceHit,
+  projectUnchangedReferenceHit,
+  type ReferenceReportHit,
+} from "./reference-report-hit.ts";
 import { inspectResolutions } from "./reference-resolution.ts";
 import {
   type PlannedRewrite,
   planReferenceRewrites,
-  type RewriteCandidate,
+  type RewriteInputHit,
   type RewriteMove,
   type RewriteResolution,
 } from "./reference-rewrite.ts";
@@ -24,15 +29,15 @@ export interface ReferenceCodemodReport {
     reason?: string;
   };
   counts: Readonly<Record<string, number>>;
-  hits: readonly RewriteCandidate[];
+  hits: readonly ReferenceReportHit[];
   stop_reasons: readonly {
     reason: CodemodStop["reason"];
-    occurrences: readonly RewriteCandidate[];
+    occurrences: readonly ReferenceReportHit[];
     paths?: readonly string[];
   }[];
-  stopped: readonly CodemodStop[];
-  tail_generic: readonly RewriteCandidate[];
-  excluded: readonly RewriteCandidate[];
+  stopped: readonly ReportedCodemodStop[];
+  tail_generic: readonly ReferenceReportHit[];
+  excluded: readonly ReferenceReportHit[];
   moved_file_count: number;
   rewritten_file_count: number;
   tree_oid?: string;
@@ -51,9 +56,13 @@ export interface CodemodStop {
     | "resolution_not_needed"
     | "attribute_change"
     | "case_collision";
-  hits?: readonly RewriteCandidate[];
+  hits?: readonly RewriteInputHit[];
   paths?: readonly string[];
 }
+
+export type ReportedCodemodStop = Omit<CodemodStop, "hits"> & {
+  hits?: readonly ReferenceReportHit[];
+};
 
 export type BuildRestructureCommitResult =
   | { ok: true; commitOid: string; treeOid: string; report: ReferenceCodemodReport }
@@ -68,7 +77,7 @@ export interface BuildRestructureCommitInput {
   moves: readonly RewriteMove[];
   baseEntries: readonly GitTreeEntry[];
   baseBlobs: ReadonlyMap<string, Buffer>;
-  hits: readonly RewriteCandidate[];
+  hits: readonly RewriteInputHit[];
   counts: Readonly<Record<string, number>>;
   resolutionTables: readonly ResolutionTableBlob[];
   selection?: ResolutionSelection;
@@ -94,7 +103,7 @@ function compareUtf8(left: string, right: string): number {
   return Buffer.compare(Buffer.from(left, "utf8"), Buffer.from(right, "utf8"));
 }
 
-function hitOrder(left: RewriteCandidate, right: RewriteCandidate): number {
+function hitOrder(left: RewriteInputHit, right: RewriteInputHit): number {
   return (
     compareUtf8(left.file, right.file) ||
     left.offset - right.offset ||
@@ -134,6 +143,7 @@ function orderStops(stops: readonly CodemodStop[]): CodemodStop[] {
 
 interface MakeReportInput {
   input: BuildRestructureCommitInput;
+  appliedEdits?: readonly PlannedRewrite[];
   resolution: {
     status: "selected" | "empty" | "blocked";
     path: string;
@@ -148,12 +158,27 @@ interface MakeReportInput {
 
 function makeReport({
   input,
+  appliedEdits = [],
   resolution,
   stops,
   movedFileCount = 0,
   rewrittenFileCount = 0,
   treeOid,
 }: MakeReportInput): ReferenceCodemodReport {
+  const editsByOccurrence = new Map(
+    appliedEdits.map((edit) => [`${edit.file}\0${edit.blob}\0${edit.offset}`, edit] as const),
+  );
+  const reportHits = input.hits.map((hit) => {
+    const edit = editsByOccurrence.get(`${hit.file}\0${hit.blob}\0${hit.offset}`);
+    return edit ? projectReferenceHit(hit, edit) : projectUnchangedReferenceHit(hit);
+  });
+  const reportStops: ReportedCodemodStop[] = orderStops(stops).map((stop) => {
+    const { hits, ...summary } = stop;
+    return {
+      ...summary,
+      ...(hits ? { hits: hits.map(projectUnchangedReferenceHit) } : {}),
+    };
+  });
   return {
     report_kind: "restructure-codemod",
     base_commit: input.baseCommit,
@@ -162,15 +187,15 @@ function makeReport({
     codemod_commit: input.codemodCommit,
     resolution_table: resolution,
     counts: input.counts,
-    hits: input.hits,
-    stop_reasons: orderStops(stops).map((stop) => ({
+    hits: reportHits,
+    stop_reasons: reportStops.map((stop) => ({
       reason: stop.reason,
       occurrences: stop.hits ?? [],
       ...(stop.paths ? { paths: stop.paths } : {}),
     })),
-    stopped: orderStops(stops),
-    tail_generic: input.hits.filter((hit) => hit.kind === "tail_generic").sort(hitOrder),
-    excluded: input.hits
+    stopped: reportStops,
+    tail_generic: reportHits.filter((hit) => hit.kind === "tail_generic").sort(hitOrder),
+    excluded: reportHits
       .filter((hit) => ["excluded", "excluded_pinned", "excluded_foreign_repo"].includes(hit.kind))
       .sort(hitOrder),
     moved_file_count: movedFileCount,
@@ -185,7 +210,7 @@ export function buildRestructureCommit(
   input: BuildRestructureCommitInput,
 ): BuildRestructureCommitResult {
   const baseFileBlobs = new Map(input.baseEntries.map((entry) => [entry.path, entry.oid]));
-  const resolution = inspectResolutions<RewriteCandidate>({
+  const resolution = inspectResolutions<RewriteInputHit>({
     moveTableSha256: input.moveTableSha256,
     tables: input.resolutionTables,
     hits: input.hits,
@@ -277,6 +302,7 @@ export function buildRestructureCommit(
   if (!commit.ok) throw new Error("could not write exact tree commit");
   const report = makeReport({
     input,
+    appliedEdits: plannedEdits,
     resolution: resolutionTable,
     stops: [],
     movedFileCount: treePlan.movedFileCount,

@@ -21,9 +21,10 @@ export interface RewriteInputHit {
   from: string;
   text: string;
   resolvedPath?: string;
+  replacement?: string | Buffer;
 }
 
-export interface RewriteCandidate extends RewriteInputHit, ByteRewrite {}
+export type RewriteCandidate = RewriteInputHit & ByteRewrite;
 
 export interface RewriteResolution {
   file: string;
