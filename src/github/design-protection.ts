@@ -11,6 +11,8 @@ export {
 } from "./design-protection-restructure-inputs.ts";
 export { restructureProtectedRegion } from "./design-protection-restructure-move.ts";
 
+import { checkDesignFreezeOwnerGate } from "./design-freeze-owner.ts";
+
 import {
   type GitChange,
   type GitCommandPort,
@@ -218,9 +220,11 @@ export function runDesignProtectionCommand(
     pin: deps.pin,
     codemod: deps.codemod,
   });
+  const freezeOwner = checkDesignFreezeOwnerGate({ baseRef, headRef, git: deps.git });
+  const ok = result.ok && freezeOwner.ok;
   if (json) {
-    deps.write(JSON.stringify(result, null, 2));
-  } else if (result.ok) {
+    deps.write(JSON.stringify({ ...result, ok, freezeOwner }, null, 2));
+  } else if (ok) {
     deps.write(
       result.classification === "restructure-move"
         ? "design-protection: PASS (restructure-move)"
@@ -243,8 +247,12 @@ export function runDesignProtectionCommand(
       );
     }
     if (result.violations.length > 0) deps.write("  設計書の変更は別 PR に分割してください。");
+    if (freezeOwner.error) deps.write(`  [${freezeOwner.error.code}] ${freezeOwner.error.detail}`);
+    for (const finding of freezeOwner.findings) {
+      deps.write(`  [${finding.code}] ${finding.path}`);
+    }
   }
-  return result.ok ? 0 : 1;
+  return ok ? 0 : 1;
 }
 
 function pathsForChange(change: GitChange): string[] {
