@@ -122,6 +122,23 @@ interface CandidateIndex {
   dirs: ReadonlySet<string>;
 }
 
+interface CandidateFileIndex {
+  files: ReadonlySet<string>;
+  dirs: ReadonlySet<string>;
+}
+
+interface PreparedSegmentCandidate {
+  move: MoveEntry;
+  quotedPattern?: RegExp;
+  escapedVariants: readonly string[];
+}
+
+export type PreparedCandidateFinder = (
+  line: string,
+  file: string,
+  index: CandidateFileIndex,
+) => Candidate[];
+
 function relativeCandidates(line: string, file: string, index: CandidateIndex): Candidate[] {
   const { moves, files, dirs } = index;
   const candidates: Candidate[] = [];
@@ -200,30 +217,47 @@ function relativeCandidates(line: string, file: string, index: CandidateIndex): 
 }
 
 function segmentCandidates(line: string, moves: readonly MoveEntry[]): Candidate[] {
-  const candidates: Candidate[] = [];
-  for (const move of moves) {
+  return preparedSegmentCandidates(line, prepareSegmentCandidates(moves));
+}
+function prepareSegmentCandidates(moves: readonly MoveEntry[]): PreparedSegmentCandidate[] {
+  return moves.map((move) => {
     const pieces = move.from.split("/");
-    // L6 §5: 区切りを持たない (1 要素の) 移動元には、分割も escape もする区切りが無い。
-    if (pieces.length < 2) continue;
+    if (pieces.length < 2) return { move, escapedVariants: [] };
+    const quoteClass = /["'`]/.source;
     const quoted = pieces
-      .map((piece) => `[\\"'\\x60]${piece.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}[\\"'\\x60]`)
+      .map((piece) =>
+        [quoteClass, piece.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), quoteClass].join(""),
+      )
       .join("\\s*,\\s*");
-    const pattern = new RegExp(quoted, "g");
-    for (const match of line.matchAll(pattern)) {
-      const start = match.index ?? 0;
-      candidates.push({
-        start,
-        end: start + match[0].length,
-        move,
-        kind: "segment_split",
-        text: match[0],
-      });
-    }
     const escapedSource = move.from.replaceAll("\\", "\\\\");
-    const escapedVariants = [
-      escapedSource.replaceAll("/", "\\/"),
-      escapedSource.replaceAll("/", "\\\\"),
-    ];
+    return {
+      move,
+      quotedPattern: new RegExp(quoted, "g"),
+      escapedVariants: [
+        escapedSource.replaceAll("/", "\\/"),
+        escapedSource.replaceAll("/", "\\\\"),
+      ],
+    };
+  });
+}
+function preparedSegmentCandidates(
+  line: string,
+  prepared: readonly PreparedSegmentCandidate[],
+): Candidate[] {
+  const candidates: Candidate[] = [];
+  for (const { move, quotedPattern, escapedVariants } of prepared) {
+    if (quotedPattern) {
+      for (const match of line.matchAll(quotedPattern)) {
+        const start = match.index ?? 0;
+        candidates.push({
+          start,
+          end: start + match[0].length,
+          move,
+          kind: "segment_split",
+          text: match[0],
+        });
+      }
+    }
     for (const text of escapedVariants) {
       for (const start of findAll(line, text)) {
         candidates.push({ start, end: start + text.length, move, kind: "segment_split", text });
@@ -233,13 +267,17 @@ function segmentCandidates(line: string, moves: readonly MoveEntry[]): Candidate
   return candidates;
 }
 
-export function candidatesForLine(line: string, file: string, index: CandidateIndex): Candidate[] {
+function candidatesForLineWithSegments(
+  line: string,
+  file: string,
+  context: { index: CandidateIndex; segments: Candidate[] },
+): Candidate[] {
+  const { index, segments } = context;
   const { moves } = index;
   const spans = urlSpans(line);
   const candidates: Candidate[] = [];
   const relatives = relativeCandidates(line, file, index);
   candidates.push(...relatives);
-  const segments = segmentCandidates(line, moves);
   candidates.push(...segments);
   for (const move of moves) {
     for (const start of findAll(line, move.from)) {
@@ -301,4 +339,22 @@ export function candidatesForLine(line: string, file: string, index: CandidateIn
     accepted.push(candidate);
   }
   return accepted;
+}
+
+/** Prepare move-table-only segment patterns once, then reuse them for each scanned line. */
+export function prepareCandidateFinder(moves: readonly MoveEntry[]): PreparedCandidateFinder {
+  const prepared = prepareSegmentCandidates(moves);
+  return (line, file, index) =>
+    candidatesForLineWithSegments(line, file, {
+      index: { ...index, moves },
+      segments: preparedSegmentCandidates(line, prepared),
+    });
+}
+
+/** Compatibility entry point; callers may continue supplying the original three-field index. */
+export function candidatesForLine(line: string, file: string, index: CandidateIndex): Candidate[] {
+  return candidatesForLineWithSegments(line, file, {
+    index,
+    segments: segmentCandidates(line, index.moves),
+  });
 }

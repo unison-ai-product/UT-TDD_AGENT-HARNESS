@@ -1,6 +1,6 @@
 import { TextDecoder } from "node:util";
 import { listTreeFiles, readBlobs, type TreeEntry } from "./git-tree.ts";
-import { byteCompare, type Candidate, candidatesForLine } from "./reference-candidates.ts";
+import { byteCompare, type Candidate, prepareCandidateFinder } from "./reference-candidates.ts";
 
 export interface MoveEntry {
   from: string;
@@ -218,6 +218,7 @@ export function scanReferences({
     for (let index = 1; index < pieces.length; index += 1)
       dirs.add(pieces.slice(0, index).join("/"));
   }
+  const findCandidatesForLine = prepareCandidateFinder(moves);
   const hits: ReferenceHit[] = [];
   const fileSummaries: FileSummary[] = [];
   for (const entry of entries) {
@@ -290,7 +291,7 @@ export function scanReferences({
     const before = hits.length;
     const lines = lineEntries(blob);
     for (const line of lines) {
-      const candidates = candidatesForLine(line.text, entry.path, { moves, files: paths, dirs });
+      const candidates = findCandidatesForLine(line.text, entry.path, { files: paths, dirs });
       for (const candidate of candidates) hits.push(makeHit(entry, line, candidate));
     }
     fileSummaries.push({
