@@ -8,6 +8,7 @@ import {
   buildRestructureCommit,
   type ReferenceCodemodReport,
 } from "../src/restructure/reference-codemod.ts";
+import { planReferenceRewrites } from "../src/restructure/reference-rewrite.ts";
 import { scanReferences } from "../src/restructure/reference-scan.ts";
 
 function git(root: string, args: readonly string[]): Buffer {
@@ -25,14 +26,24 @@ describe("issue #2237 producer-to-decoder report contract", () => {
     git(root, ["config", "user.email", "fixture@example.invalid"]);
     mkdirSync(join(root, "old"), { recursive: true });
     writeFileSync(join(root, "old", "item.md"), "synthetic source\n", "utf8");
-    git(root, ["add", "old/item.md"]);
+    writeFileSync(join(root, "index.md"), "[item](old/item.md)\n", "utf8");
+    git(root, ["add", "old/item.md", "index.md"]);
     git(root, ["commit", "--quiet", "-m", "report contract fixture"]);
 
     const baseCommit = git(root, ["rev-parse", "HEAD"]).toString("ascii").trim();
     const blobOid = git(root, ["rev-parse", "HEAD:old/item.md"]).toString("ascii").trim();
     const blob = git(root, ["cat-file", "blob", blobOid]);
+    const indexOid = git(root, ["rev-parse", "HEAD:index.md"]).toString("ascii").trim();
+    const indexBlob = git(root, ["cat-file", "blob", indexOid]);
     const moves = [{ from: "old", to: "new", kind: "dir" as const }];
     const scan = scanReferences({ repo: root, baseCommit, moves });
+    expect(scan.hits.length).toBeGreaterThan(0);
+    const rewritePlan = planReferenceRewrites(scan.hits, moves, []);
+    expect(rewritePlan.ok).toBe(true);
+    if (!rewritePlan.ok) throw new Error(`scan hits unresolved: ${JSON.stringify(rewritePlan)}`);
+    const replacements = new Map(
+      rewritePlan.edits.map((edit) => [`${edit.file}\0${edit.offset}`, edit.replacement]),
+    );
     const result = buildRestructureCommit({
       repo: root,
       baseCommit,
@@ -41,9 +52,18 @@ describe("issue #2237 producer-to-decoder report contract", () => {
         "docs/governance/candidates/v4-roadmap/migration/issue2234-move-table-production-r2.json",
       moveTableSha256: "a".repeat(64),
       moves,
-      baseEntries: [{ mode: "100644", oid: blobOid, path: "old/item.md" }],
-      baseBlobs: new Map([[blobOid, blob]]),
-      hits: scan.hits.map((hit) => ({ ...hit, replacement: "" })),
+      baseEntries: [
+        { mode: "100644", oid: blobOid, path: "old/item.md" },
+        { mode: "100644", oid: indexOid, path: "index.md" },
+      ],
+      baseBlobs: new Map([
+        [blobOid, blob],
+        [indexOid, indexBlob],
+      ]),
+      hits: scan.hits.map((hit) => ({
+        ...hit,
+        replacement: replacements.get(`${hit.file}\0${hit.offset}`) ?? "",
+      })),
       counts: scan.summary,
       resolutionTables: [],
       normalizePath: (path) => path.toLowerCase(),
@@ -69,7 +89,7 @@ describe("issue #2237 producer-to-decoder report contract", () => {
     if (root) rmSync(root, { recursive: true, force: true });
   });
 
-  it.fails("CANDIDATE-U-RCODEMOD-037: accepts the actual successful producer report", () => {
+  it.fails("#2237 producer report is accepted by the independent decoder", () => {
     expect(decoded).not.toBeNull();
   });
 });
