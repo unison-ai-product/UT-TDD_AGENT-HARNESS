@@ -239,6 +239,7 @@ export function collectRecordInventory(
       const schemaId = (value as { schema_id?: unknown }).schema_id;
       if (
         schemaId === undefined &&
+        (value as { schema_revision?: unknown }).schema_revision === undefined &&
         legacy !== undefined &&
         (value as { schema_version?: unknown }).schema_version === legacy.schema_version
       ) {

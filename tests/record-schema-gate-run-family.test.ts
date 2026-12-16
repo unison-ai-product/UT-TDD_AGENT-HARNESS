@@ -98,7 +98,13 @@ describe("gate-run-evidence family", () => {
   });
 
   it("CANDIDATE-U-RSUPG-021: other envelope-less or broken .json files stay uncovered", () => {
-    for (const body of [`{"schema_version":2}`, "{broken", `[1]`]) {
+    for (const body of [
+      `{"schema_version":2}`,
+      "{broken",
+      `[1]`,
+      `{"schema_version":1,"schema_revision":2}`,
+      `{"schema_version":1,"schema_revision":1}`,
+    ]) {
       const dir = consumerRoot();
       writeFileSync(join(dir, ROOT, "x.json"), body);
       const inventory = inventoryOf(dir);
@@ -106,6 +112,20 @@ describe("gate-run-evidence family", () => {
       expect(inventory.allRecordPaths).toEqual([`${ROOT}/x.json`]);
       expect(upgrade(dir).allowStart).toBe(false);
     }
+  });
+
+  it("CANDIDATE-U-RSUPG-021: schema_id without schema_revision is not legacy and blocks", () => {
+    const dir = consumerRoot();
+    writeFileSync(
+      join(dir, ROOT, "x.json"),
+      `{"schema_version":1,"schema_id":"gate-run-evidence"}`,
+    );
+    expect(inventoryOf(dir).records).toEqual([
+      { path: `${ROOT}/x.json`, schema_id: "gate-run-evidence", schema_revision: null },
+    ]);
+    const decision = upgrade(dir);
+    expect(decision.allowStart).toBe(false);
+    expect(decision.findings.map((f) => f.reason)).toContain("envelope-missing");
   });
 
   it("CANDIDATE-U-RSUPG-022: only root-level regular .tmp- files are ignored", () => {
