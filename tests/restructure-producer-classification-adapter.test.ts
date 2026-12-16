@@ -15,6 +15,7 @@ function git(root: string, args: readonly string[]): Buffer {
 describe("issue #2237 producer classification adapter", () => {
   let root = "";
   let report!: ReferenceCodemodReport;
+  let buildInput!: Parameters<typeof buildRestructureCommit>[0];
 
   beforeAll(() => {
     root = mkdtempSync(join(tmpdir(), "ut-tdd-restructure-report-contract-"));
@@ -41,7 +42,7 @@ describe("issue #2237 producer classification adapter", () => {
     const moves = [{ from: "old", to: "new", kind: "dir" as const }];
     const scan = scanReferences({ repo: root, baseCommit, moves });
     expect(scan.hits.length).toBeGreaterThan(0);
-    const result = buildRestructureCommit({
+    buildInput = {
       repo: root,
       baseCommit,
       codemodCommit: baseCommit,
@@ -66,7 +67,8 @@ describe("issue #2237 producer classification adapter", () => {
       resolutionTables: [],
       normalizePath: (path) => path.toLowerCase(),
       commitMessage: "codemod report contract fixture",
-    });
+    };
+    const result = buildRestructureCommit(buildInput);
 
     expect(result.ok).toBe(false);
     expect(result.report.stopped).toContainEqual(
@@ -98,5 +100,39 @@ describe("issue #2237 producer classification adapter", () => {
   it("keeps the producer blocked when evidence is incomplete", () => {
     expect(report.tree_oid).toBeUndefined();
     expect(report.stop_reasons.map((stop) => stop.reason)).toContain("unresolved");
+  });
+
+  it("does not apply one no-op classification to a distinct hit with the same location key", () => {
+    const original = buildInput.hits.find(
+      (hit) => hit.file === "notes.md" && hit.kind === "ambiguous" && hit.text === "old",
+    );
+    expect(original).toBeDefined();
+    if (!original) throw new Error("ambiguous prose hit missing from scanner fixture");
+
+    const duplicate = { ...original, end: original.end + 1 };
+    const hits = [
+      ...buildInput.hits.filter((hit) => hit.file !== "source.ts"),
+      original,
+      duplicate,
+    ];
+    const result = buildRestructureCommit({ ...buildInput, hits });
+
+    expect(result.ok).toBe(false);
+    if (result.ok) throw new Error("duplicate occurrence key must remain unresolved");
+    expect(result.report.stopped).toContainEqual(
+      expect.objectContaining({
+        reason: "unresolved",
+        hits: expect.arrayContaining([
+          expect.objectContaining({
+            file: original.file,
+            blob: original.blob,
+            offset: original.offset,
+            end: original.end,
+            kind: original.kind,
+            text: original.text,
+          }),
+        ]),
+      }),
+    );
   });
 });
