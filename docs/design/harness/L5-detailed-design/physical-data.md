@@ -881,7 +881,7 @@ attemptを加算し、retry可能な`pending`を維持する。
 
 #### S7 で registry から外した表
 
-L6「PLAN 機構退役」§3 の旧9表と旧11索引を S7 で schema registry から外し、版付き migration で退役する。表・索引の正確な manifest は L6 §3 が一元管理する。旧8表は正本 archive と各行の対応を確認し、`github_review_lane_receipts` は過去の review evidence または既存 backup と全列で照合してから処理する。確認不能・未知 schema / index / dependency は migration を拒否し、`user_version` を更新しない。v30 由来の `vmodel_source_target_edges.target_type` と `vmodel_item_target_edges.target_kind` の `PLAN_ALIAS` CHECK drift も既知形状だけを現行 CHECK へ移行する。成功後は旧表・旧索引が 0 件で schema / index / constraint 集合が fresh DB と完全一致する。詳しい oracle は L7 `CANDIDATE-U-PLANRET-029`。
+L6「PLAN 機構退役」§3 の旧9表と旧索引 union manifest を S7 で schema registry から外し、版付き migration で退役する。既知4 shape (`0321f31c`、`d77dad26f`、`4cc1f8577`、`07aafdf90`) の旧索引数は順に11/9/3/0であり、存在が確認できた索引だけをそのshapeの期待値とする。既知形状以外の部分欠落、未知 schema / index / dependency は migration を拒否し、`user_version` を更新しない。旧8表は正本 archive と各行の対応を確認し、`github_review_lane_receipts` は過去の review evidence または既存 backup と全列で照合してから処理する。v30 由来の `vmodel_source_target_edges.target_type` と `vmodel_item_target_edges.target_kind` の `PLAN_ALIAS` CHECK drift も既知形状だけを現行 CHECK へ移行する。成功後は旧表・旧索引が 0 件で schema / index / constraint 集合が fresh DB と完全一致する。詳しい oracle は L7 `CANDIDATE-U-PLANRET-029`。
 
 ### Execution Episode / GitHub配送の目標テーブル（後続降下）
 
