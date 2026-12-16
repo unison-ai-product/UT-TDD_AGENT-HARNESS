@@ -10,7 +10,7 @@ import { runRestructureCodemodNode } from "./restructure-codemod-node.ts";
 export function createSystemCodemodPort(git: GitCommandPort): RestructureCodemodPort {
   const repoRoot = decodeUtf8(git.run(["rev-parse", "--show-toplevel"])).trim();
   return {
-    buildExpectedTree: (request) => runIsolatedCodemod(git, repoRoot, request),
+    buildExpectedTree: (request) => runIsolatedCodemod({ git, repoRoot, request }),
   };
 }
 
