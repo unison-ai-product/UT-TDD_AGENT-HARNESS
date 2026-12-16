@@ -79,13 +79,19 @@ function addOriginMainDescendant(fixture: Fixture): void {
   git(fixture.root, "update-ref", "refs/remotes/origin/main", tip);
 }
 
-function trustedInput(
-  fixture: Fixture,
-  exactHead: string,
-  results: GateResult[],
-  verifierRepos: string[] = [],
-  verifierObservations: VerifierObservation[] = [],
-) {
+function trustedInput({
+  fixture,
+  exactHead,
+  results,
+  verifierRepos = [],
+  verifierObservations = [],
+}: {
+  fixture: Fixture;
+  exactHead: string;
+  results: GateResult[];
+  verifierRepos?: string[];
+  verifierObservations?: VerifierObservation[];
+}) {
   return {
     repoDir: fixture.root,
     baseCommit: fixture.original,
@@ -214,7 +220,13 @@ redWithPreparationPair(
       const verifierRepos: string[] = [];
       const verifierObservations: VerifierObservation[] = [];
       const verified = runVerification(
-        trustedInput(fixture, exactHead, gateRuns, verifierRepos, verifierObservations),
+        trustedInput({
+          fixture,
+          exactHead,
+          results: gateRuns,
+          verifierRepos,
+          verifierObservations,
+        }),
       );
       const result = verified.result as
         | {
@@ -275,7 +287,13 @@ it("CANDIDATE-U-RTREEHASH-050: retained bookkeeping sidecars are rejected as out
   try {
     addOriginMainDescendant(fixture);
     const gateRuns: GateResult[] = [];
-    const verified = runVerification(trustedInput(fixture, fixture.head, gateRuns));
+    const verified = runVerification(
+      trustedInput({
+        fixture,
+        exactHead: fixture.head,
+        results: gateRuns,
+      }),
+    );
     const result = verified.result as {
       match: boolean;
       mismatch: { entries: { path: string; classification: string }[] };
