@@ -346,12 +346,12 @@ export function buildRestructureCommit(
   }
 
   const manualResolutions: readonly RewriteResolution[] = resolution.ok ? resolution.entries : [];
-  const rewritePlan = planReferenceRewrites(
-    input.hits,
-    input.moves,
-    manualResolutions,
+  const rewritePlan = planReferenceRewrites({
+    hits: input.hits,
+    moves: input.moves,
+    resolutions: manualResolutions,
     classifiedNoOps,
-  );
+  });
   let plannedEdits: readonly PlannedRewrite[] = [];
   if (!rewritePlan.ok) {
     stops.push({ reason: "unresolved", hits: rewritePlan.unresolved });

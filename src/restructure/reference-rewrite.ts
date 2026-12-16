@@ -92,12 +92,17 @@ export function rewriteBlob(source: Buffer, rewrites: readonly ByteRewrite[]): R
   return { ok: true, bytes: Buffer.concat(chunks), applied: edits.length };
 }
 
+export interface PlanReferenceRewritesInput<Hit extends RewriteInputHit> {
+  readonly hits: readonly Hit[];
+  readonly moves: readonly RewriteMove[];
+  readonly resolutions: readonly RewriteResolution[];
+  readonly classifiedNoOps?: ReadonlyMap<string, ContractNoOpClass>;
+}
+
 export function planReferenceRewrites<Hit extends RewriteInputHit>(
-  hits: readonly Hit[],
-  moves: readonly RewriteMove[],
-  resolutions: readonly RewriteResolution[],
-  classifiedNoOps: ReadonlyMap<string, ContractNoOpClass> = new Map(),
+  input: PlanReferenceRewritesInput<Hit>,
 ): ReferenceRewritePlan<Hit> {
+  const { hits, moves, resolutions, classifiedNoOps = new Map() } = input;
   const resolutionByKey = new Map<string, RewriteResolution>(
     resolutions.map(
       (resolution) =>

@@ -37,7 +37,7 @@ describe("restructure report hit projection", () => {
     const scan = scanReferences({ repo: root, baseCommit, moves });
     expect(scan.hits).toHaveLength(1);
 
-    const rewritePlan = planReferenceRewrites(scan.hits, moves, []);
+    const rewritePlan = planReferenceRewrites({ hits: scan.hits, moves, resolutions: [] });
     expect(rewritePlan.ok).toBe(true);
     if (!rewritePlan.ok) throw new Error(JSON.stringify(rewritePlan));
     expect(rewritePlan.edits).toHaveLength(1);

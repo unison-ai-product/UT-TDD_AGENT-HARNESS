@@ -68,11 +68,11 @@ describe("one-move codemod toolchain fixture", () => {
       const baseCommit = git(repo, ["rev-parse", "HEAD"]).toString("ascii").trim();
       const moves = [{ from: "fixture/src/old", to: "fixture/src/new", kind: "dir" as const }];
       const scan = scanReferences({ repo, baseCommit, moves });
-      const planned = planReferenceRewrites(
-        scan.hits.map((hit) => ({ ...hit, replacement: "" })),
+      const planned = planReferenceRewrites({
+        hits: scan.hits.map((hit) => ({ ...hit, replacement: "" })),
         moves,
-        [],
-      );
+        resolutions: [],
+      });
       expect(planned.ok).toBe(true);
       if (!planned.ok) throw new Error(JSON.stringify(planned));
 
