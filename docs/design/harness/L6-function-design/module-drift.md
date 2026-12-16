@@ -108,6 +108,17 @@ UTV4-FR-026 の「legacy token の完全 inventory は退役ごとに限る」�
 
 **workflow guard**: PLAN-L6-31 が L7 oracle coverage を持ち、PLAN-L7-32 が TDD Red entry を持つ前に `src/**` relation-graph source を作成した場合、その変更は valid implementation shortcut ではなく Recovery event とする。
 
+### tool adapter のスコープ (IMP-131、PO 2026-06-10) — 未実装の目標契約
+
+PO 決定 (IMP-131、`docs/improvement-backlog.md`) は tool adapter (dependency-cruiser / Knip / Madge / Graphviz DOT / Mermaid / D2) を **gate truth でない insight 系**と位置づけ、harness core の profile catalog としてモデル化せず次の形へ降格する方針である。旧 adapter の catalog / probe 実装 (`src/lint/tool-adapter.ts`) は #1084 の断捨離で撤去済みである。この降格は未実装であり、以下は**未実装の目標契約**である (状態: 未実装 (IMP-131))。
+
+- `ut-tdd setup graph-tools [--with <adapter,...>]` の一括セットアップコマンドを置く。冪等で、`--with` で dependency-cruiser / knip / madge / graphviz / mermaid / d2 から選んで導入する。生成する config は git 秘匿の外に置き、§6.8.10 の安全則 (secret・利用者固有の global mount を commit しない) を踏襲する。first slice は dependency-cruiser + Knip + Mermaid とし、Madge / DOT / D2 は conditional とする。
+- layer-context が、関連する V-model 工程で導入手順をアナウンスする。
+- adapter 出力の DB 正規化は、project が setup で opt-in したときだけ薄く配線する。未導入を前提に gate を組まない。adapter ごとの probe / normalize / findings / 優先順位を core に持たない。
+- MCP / verification profile (playwright / testcontainers / github-mcp / msw / mcp-inspector / vitest-browser) は gate を支える検証 (must-tool 系) であり、この降格の対象外として profile と機械着地を維持する (`function-spec.md` の MCP profile config / safety 追補)。
+
+現状との差: 上の setup + announce への置き換えは PO 決定 (IMP-131) で確定済みの目標契約であり、採否は未決ではない。`src/` には `setup graph-tools` がまだ無く (`src/setup/` と `src/cli.ts` に該当なし)、未実装である。実現時に旧 catalog 実装を置き換える必要はない (撤去済み。証跡: `docs/migration/plan-design-migration-evidence/backflow-s6e.md`)。
+
 ### Coding Rules 追補
 
 - **coding-rules**: requirements `Coding Rules SSoT` から `src/lint/coding-rules.ts` へ落とす TS core 規約。explicit `any`、TS/lint suppression comment、TS file-name drift、source max-params drift は doctor hard failure。
