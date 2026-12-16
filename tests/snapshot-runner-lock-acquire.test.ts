@@ -328,7 +328,7 @@ describe("snapshot runner lock: block B acquisition and release", () => {
   );
 
   greenOracle(
-    "U-SNAPLOCK-024c: waiting and still-waiting show holder_repo and held_ms so a blocked worker sees who holds the lock (#1084)",
+    "U-SNAPLOCK-024(c): waiting and still-waiting show holder_repo and held_ms so a blocked worker sees who holds the lock (#1084)",
     (t) => {
       const h = makeLockHarness({
         maxWaitMs: 600000,
@@ -349,6 +349,51 @@ describe("snapshot runner lock: block B acquisition and release", () => {
         "/other/repo",
       ]);
       t.expect(still.map((l) => lineValue(l, "held_ms"))).toEqual(["60000", "120000"]);
+    },
+  );
+
+  greenOracle(
+    "U-SNAPLOCK-024(c2): held_ms counts from the holder acquiredAt, not from the start of the wait (M83)",
+    (t) => {
+      const h = makeLockHarness({
+        maxWaitMs: 600000,
+        classify: () => "live",
+        onSleep: (elapsed) => {
+          if (elapsed >= 70000) h.fs.seed(lockPath("released-1"));
+        },
+      });
+      h.fs.seedGen(1, makeRecord({ lockId: "G1", generation: 1, queuedAtMs: T0 - 500000 }));
+      acquireSnapshotLock(h.options, h.deps);
+      const waiting = h.lines.filter((l) => lineKind(l) === "waiting");
+      t.expect(waiting.map((l) => lineValue(l, "held_ms"))).toEqual(["500000"]);
+      const still = h.lines.filter((l) => lineKind(l) === "still-waiting");
+      t.expect(still.map((l) => lineValue(l, "held_ms"))).toEqual(["560000"]);
+      t.expect(still.map((l) => lineValue(l, "waited_ms"))).toEqual(["60000"]);
+    },
+  );
+
+  greenOracle(
+    "U-SNAPLOCK-024(d): an unreadable holder acquiredAt leaves held_ms empty and keeps waiting (M85)",
+    (t) => {
+      for (const acquiredAt of [null, "not-a-time"]) {
+        const h = makeLockHarness({
+          maxWaitMs: 600000,
+          classify: () => "live",
+          onSleep: (elapsed) => {
+            if (elapsed >= 70000) h.fs.seed(lockPath("released-1"));
+          },
+        });
+        h.fs.seedGen(1, { ...makeRecord({ lockId: "G1", generation: 1 }), acquiredAt });
+        const result = acquireSnapshotLock(h.options, h.deps);
+        t.expect(result.kind).toBe("acquired");
+        const lines = h.lines.filter((l) => ["waiting", "still-waiting"].includes(lineKind(l)));
+        t.expect(lines.map((l) => lineValue(l, "held_ms"))).toEqual(["", ""]);
+        t.expect(lines.map((l) => lineValue(l, "holder_pid"))).toEqual(["4242", "4242"]);
+        t.expect(lines.map((l) => lineValue(l, "holder_repo"))).toEqual([
+          "/other/repo",
+          "/other/repo",
+        ]);
+      }
     },
   );
 
