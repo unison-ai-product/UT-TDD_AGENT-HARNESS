@@ -387,7 +387,8 @@ describe("snapshot runner lock: block B acquisition and release", () => {
         const result = acquireSnapshotLock(h.options, h.deps);
         t.expect(result.kind).toBe("acquired");
         const lines = h.lines.filter((l) => ["waiting", "still-waiting"].includes(lineKind(l)));
-        t.expect(lines.map((l) => lineValue(l, "held_ms"))).toEqual(["", ""]);
+        t.expect(lines.every((l) => /(?:^|\s)held_ms=(?:\s|$)/.test(l))).toBe(true);
+        t.expect(lines).toHaveLength(2);
         t.expect(lines.map((l) => lineValue(l, "holder_pid"))).toEqual(["4242", "4242"]);
         t.expect(lines.map((l) => lineValue(l, "holder_repo"))).toEqual([
           "/other/repo",
