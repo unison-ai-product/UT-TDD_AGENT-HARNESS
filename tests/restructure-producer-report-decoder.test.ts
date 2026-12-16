@@ -3,12 +3,12 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { decodeReport } from "../src/restructure/independent-report-schema.ts";
+import type { decodeReport } from "../src/restructure/independent-report-schema.ts";
 import {
   buildRestructureCommit,
   type ReferenceCodemodReport,
 } from "../src/restructure/reference-codemod.ts";
-import { planReferenceRewrites } from "../src/restructure/reference-rewrite.ts";
+import type { RewriteCandidate } from "../src/restructure/reference-rewrite.ts";
 import { scanReferences } from "../src/restructure/reference-scan.ts";
 
 function git(root: string, args: readonly string[]): Buffer {
@@ -38,12 +38,6 @@ describe("issue #2237 producer-to-decoder report contract", () => {
     const moves = [{ from: "old", to: "new", kind: "dir" as const }];
     const scan = scanReferences({ repo: root, baseCommit, moves });
     expect(scan.hits.length).toBeGreaterThan(0);
-    const rewritePlan = planReferenceRewrites(scan.hits, moves, []);
-    expect(rewritePlan.ok).toBe(true);
-    if (!rewritePlan.ok) throw new Error(`scan hits unresolved: ${JSON.stringify(rewritePlan)}`);
-    const replacements = new Map(
-      rewritePlan.edits.map((edit) => [`${edit.file}\0${edit.offset}`, edit.replacement]),
-    );
     const result = buildRestructureCommit({
       repo: root,
       baseCommit,
@@ -60,10 +54,8 @@ describe("issue #2237 producer-to-decoder report contract", () => {
         [blobOid, blob],
         [indexOid, indexBlob],
       ]),
-      hits: scan.hits.map((hit) => ({
-        ...hit,
-        replacement: replacements.get(`${hit.file}\0${hit.offset}`) ?? "",
-      })),
+      // The CLI passes scanner hits directly. Its JS boundary does not inject rewrite-only fields.
+      hits: scan.hits as unknown as RewriteCandidate[],
       counts: scan.summary,
       resolutionTables: [],
       normalizePath: (path) => path.toLowerCase(),
@@ -80,6 +72,9 @@ describe("issue #2237 producer-to-decoder report contract", () => {
         .trim(),
     ).toBe(result.treeOid);
     expect(result.report.tree_oid).toBe(result.treeOid);
+    expect(git(root, ["show", `${result.commitOid}:index.md`]).toString("utf8")).toBe(
+      "[item](new/item.md)\n",
+    );
 
     report = result.report;
     decoded = decodeReport(report);
