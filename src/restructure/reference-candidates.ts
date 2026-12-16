@@ -270,9 +270,9 @@ function preparedSegmentCandidates(
 function candidatesForLineWithSegments(
   line: string,
   file: string,
-  index: CandidateIndex,
-  segments: Candidate[],
+  context: { index: CandidateIndex; segments: Candidate[] },
 ): Candidate[] {
+  const { index, segments } = context;
   const { moves } = index;
   const spans = urlSpans(line);
   const candidates: Candidate[] = [];
@@ -345,15 +345,16 @@ function candidatesForLineWithSegments(
 export function prepareCandidateFinder(moves: readonly MoveEntry[]): PreparedCandidateFinder {
   const prepared = prepareSegmentCandidates(moves);
   return (line, file, index) =>
-    candidatesForLineWithSegments(
-      line,
-      file,
-      { ...index, moves },
-      preparedSegmentCandidates(line, prepared),
-    );
+    candidatesForLineWithSegments(line, file, {
+      index: { ...index, moves },
+      segments: preparedSegmentCandidates(line, prepared),
+    });
 }
 
 /** Compatibility entry point; callers may continue supplying the original three-field index. */
 export function candidatesForLine(line: string, file: string, index: CandidateIndex): Candidate[] {
-  return candidatesForLineWithSegments(line, file, index, segmentCandidates(line, index.moves));
+  return candidatesForLineWithSegments(line, file, {
+    index,
+    segments: segmentCandidates(line, index.moves),
+  });
 }
