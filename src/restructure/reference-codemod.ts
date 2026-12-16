@@ -1,4 +1,8 @@
+import { TextDecoder } from "node:util";
+import type { TreeEntry } from "./git-tree.ts";
 import { checkMovedAttributes } from "./reference-attributes.ts";
+import type { Candidate } from "./reference-candidates.ts";
+import { classifyContractOccurrence } from "./reference-candidates.ts";
 import { type GitTreeEntry, writeGitBlob, writeGitTreeCommit } from "./reference-commit.ts";
 import {
   projectReferenceHit,
@@ -14,7 +18,11 @@ import {
   type RewriteResolution,
 } from "./reference-rewrite.ts";
 import { planReferenceTree, type TreePlanEntry } from "./reference-tree-plan.ts";
-import type { ResolutionSelection, ResolutionTableBlob } from "./resolution-selection.ts";
+import type {
+  ResolutionSelection,
+  ResolutionSelectionEntry,
+  ResolutionTableBlob,
+} from "./resolution-selection.ts";
 
 export interface ReferenceCodemodReport {
   report_kind: "restructure-codemod";
@@ -205,6 +213,87 @@ function makeReport({
   };
 }
 
+function classifierCandidate(
+  hit: RewriteInputHit,
+  moves: readonly RewriteMove[],
+  sourceBytes: Buffer,
+): { candidate: Candidate; lineOffset: number; line: string } | undefined {
+  if (hit.kind !== "ambiguous" && hit.kind !== "tail_distinctive") return undefined;
+  const move = moves.find((item) => item.from === hit.from);
+  if (
+    !move ||
+    !Number.isSafeInteger(hit.offset) ||
+    !Number.isSafeInteger(hit.end) ||
+    hit.offset < 0 ||
+    hit.end > sourceBytes.length ||
+    hit.offset >= hit.end
+  )
+    return undefined;
+  const lineOffset = sourceBytes.lastIndexOf(10, hit.offset - 1) + 1;
+  const lineEnd = sourceBytes.indexOf(10, hit.offset);
+  const lineBytes = sourceBytes.subarray(lineOffset, lineEnd < 0 ? sourceBytes.length : lineEnd);
+  const prefixBytes = hit.offset - lineOffset;
+  const occurrenceBytes = sourceBytes.subarray(hit.offset, hit.end);
+  if (!occurrenceBytes.equals(Buffer.from(hit.text, "utf8"))) return undefined;
+  let line: string;
+  let prefix: string;
+  try {
+    const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+    line = decoder.decode(lineBytes);
+    prefix = decoder.decode(lineBytes.subarray(0, prefixBytes));
+  } catch {
+    return undefined;
+  }
+  const start = prefix.length;
+  if (line.slice(start, start + hit.text.length) !== hit.text) return undefined;
+  return {
+    candidate: {
+      start,
+      end: start + hit.text.length,
+      move,
+      kind: hit.kind,
+      text: hit.text,
+      ...(hit.resolvedPath !== undefined ? { resolvedPath: hit.resolvedPath } : {}),
+    },
+    lineOffset,
+    line,
+  };
+}
+
+function classifyNoOpHits(
+  hits: readonly RewriteInputHit[],
+  input: BuildRestructureCommitInput,
+  resolutionRows: readonly ResolutionSelectionEntry[],
+): ReadonlySet<string> {
+  const entries: TreeEntry[] = input.baseEntries.map((entry) => ({
+    ...entry,
+    type: entry.mode === "160000" ? "commit" : "blob",
+    pathBytes: Buffer.from(entry.path, "utf8"),
+  }));
+  const tree = { entries, blobs: input.baseBlobs };
+  const noOps = new Set<string>();
+  for (const hit of hits) {
+    if (hit.kind !== "ambiguous" && hit.kind !== "tail_distinctive") continue;
+    const sourceBytes = input.baseBlobs.get(hit.blob);
+    const location = sourceBytes && classifierCandidate(hit, input.moves, sourceBytes);
+    if (!sourceBytes || !location) continue;
+    const classification = classifyContractOccurrence({
+      candidate: location.candidate,
+      context: {
+        file: hit.file,
+        blob: hit.blob,
+        sourceBytes,
+        lineOffset: location.lineOffset,
+        line: location.line,
+      },
+      tree,
+      resolutionRows: resolutionRows.map((row) => ({ ...row })),
+    });
+    if (classification.action === "no-op") noOps.add(`${hit.file}\0${hit.blob}\0${hit.offset}`);
+  }
+  return noOps;
+}
+
 /** Construct the exact codemod tree and commit from one base scan and frozen inputs. */
 export function buildRestructureCommit(
   input: BuildRestructureCommitInput,
@@ -228,6 +317,9 @@ export function buildRestructureCommit(
         sha256: resolution.sha256 ?? "",
         reason: resolution.reason,
       };
+  const classifiedNoOps = resolution.ok
+    ? classifyNoOpHits(resolution.unresolvedHits, input, resolution.entries)
+    : new Set<string>();
   const stops: CodemodStop[] = [];
   for (const kind of ["blocked_link", "blocked_binary"] as const) {
     const hits = input.hits.filter((hit) => hit.kind === kind);
@@ -236,12 +328,20 @@ export function buildRestructureCommit(
   if (!resolution.ok) {
     stops.push({ reason: resolution.reason });
   }
-  if (resolution.unresolvedHits.length > 0) {
-    stops.push({ reason: "unresolved", hits: resolution.unresolvedHits });
+  const unresolvedAfterClassification = resolution.unresolvedHits.filter(
+    (hit) => !classifiedNoOps.has(`${hit.file}\0${hit.blob}\0${hit.offset}`),
+  );
+  if (unresolvedAfterClassification.length > 0) {
+    stops.push({ reason: "unresolved", hits: unresolvedAfterClassification });
   }
 
   const manualResolutions: readonly RewriteResolution[] = resolution.ok ? resolution.entries : [];
-  const rewritePlan = planReferenceRewrites(input.hits, input.moves, manualResolutions);
+  const planningHits = input.hits.map((hit) =>
+    classifiedNoOps.has(`${hit.file}\0${hit.blob}\0${hit.offset}`)
+      ? { ...hit, kind: "tail_generic" }
+      : hit,
+  );
+  const rewritePlan = planReferenceRewrites(planningHits, input.moves, manualResolutions);
   let plannedEdits: readonly PlannedRewrite[] = [];
   if (!rewritePlan.ok) {
     stops.push({ reason: "unresolved", hits: rewritePlan.unresolved });

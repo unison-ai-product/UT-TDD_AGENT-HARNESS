@@ -26,7 +26,8 @@ describe("issue #2237 producer-to-decoder report contract", () => {
     mkdirSync(join(root, "old"), { recursive: true });
     writeFileSync(join(root, "old", "item.md"), "synthetic source\n", "utf8");
     writeFileSync(join(root, "index.md"), "[item](old/item.md)\n", "utf8");
-    git(root, ["add", "old/item.md", "index.md"]);
+    writeFileSync(join(root, "notes.md"), "The old directory is mentioned in prose.\n", "utf8");
+    git(root, ["add", "old/item.md", "index.md", "notes.md"]);
     git(root, ["commit", "--quiet", "-m", "report contract fixture"]);
 
     const baseCommit = git(root, ["rev-parse", "HEAD"]).toString("ascii").trim();
@@ -34,6 +35,8 @@ describe("issue #2237 producer-to-decoder report contract", () => {
     const blob = git(root, ["cat-file", "blob", blobOid]);
     const indexOid = git(root, ["rev-parse", "HEAD:index.md"]).toString("ascii").trim();
     const indexBlob = git(root, ["cat-file", "blob", indexOid]);
+    const notesOid = git(root, ["rev-parse", "HEAD:notes.md"]).toString("ascii").trim();
+    const notesBlob = git(root, ["cat-file", "blob", notesOid]);
     const moves = [{ from: "old", to: "new", kind: "dir" as const }];
     const scan = scanReferences({ repo: root, baseCommit, moves });
     expect(scan.hits.length).toBeGreaterThan(0);
@@ -48,12 +51,14 @@ describe("issue #2237 producer-to-decoder report contract", () => {
       baseEntries: [
         { mode: "100644", oid: blobOid, path: "old/item.md" },
         { mode: "100644", oid: indexOid, path: "index.md" },
+        { mode: "100644", oid: notesOid, path: "notes.md" },
       ],
       baseBlobs: new Map([
         [blobOid, blob],
         [indexOid, indexBlob],
+        [notesOid, notesBlob],
       ]),
-      hits: scan.hits.map((hit) => ({ ...hit, replacement: "" })),
+      hits: scan.hits,
       counts: scan.summary,
       resolutionTables: [],
       normalizePath: (path) => path.toLowerCase(),
@@ -70,8 +75,15 @@ describe("issue #2237 producer-to-decoder report contract", () => {
         .trim(),
     ).toBe(result.treeOid);
     expect(result.report.tree_oid).toBe(result.treeOid);
+    expect(result.report.stopped).toEqual([]);
     expect(git(root, ["show", `${result.commitOid}:index.md`]).toString("utf8")).toBe(
       "[item](new/item.md)\n",
+    );
+    expect(git(root, ["show", `${result.commitOid}:notes.md`]).toString("utf8")).toBe(
+      "The old directory is mentioned in prose.\n",
+    );
+    expect(result.report.hits).toContainEqual(
+      expect.objectContaining({ kind: "ambiguous", text: "old", replacement: "old" }),
     );
 
     report = result.report;
