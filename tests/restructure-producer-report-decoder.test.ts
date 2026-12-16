@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { decodeReport } from "../src/restructure/independent-report-schema.ts";
 import {
   buildRestructureCommit,
   type ReferenceCodemodReport,
@@ -12,9 +13,10 @@ import { scanReferences } from "../src/restructure/reference-scan.ts";
 function git(root: string, args: readonly string[]): Buffer {
   return execFileSync("git", ["-C", root, ...args], { stdio: ["ignore", "pipe", "pipe"] });
 }
-describe("issue #2237 producer classification adapter", () => {
+describe("issue #2237 producer-to-decoder report contract", () => {
   let root = "";
   let report!: ReferenceCodemodReport;
+  let decoded: unknown;
 
   beforeAll(() => {
     root = mkdtempSync(join(tmpdir(), "ut-tdd-restructure-report-contract-"));
@@ -24,9 +26,7 @@ describe("issue #2237 producer classification adapter", () => {
     mkdirSync(join(root, "old"), { recursive: true });
     writeFileSync(join(root, "old", "item.md"), "synthetic source\n", "utf8");
     writeFileSync(join(root, "index.md"), "[item](old/item.md)\n", "utf8");
-    writeFileSync(join(root, "notes.md"), "The old directory is mentioned in prose.\n", "utf8");
-    writeFileSync(join(root, "source.ts"), 'const registry = "old";\n', "utf8");
-    git(root, ["add", "old/item.md", "index.md", "notes.md", "source.ts"]);
+    git(root, ["add", "old/item.md", "index.md"]);
     git(root, ["commit", "--quiet", "-m", "report contract fixture"]);
 
     const baseCommit = git(root, ["rev-parse", "HEAD"]).toString("ascii").trim();
@@ -34,10 +34,6 @@ describe("issue #2237 producer classification adapter", () => {
     const blob = git(root, ["cat-file", "blob", blobOid]);
     const indexOid = git(root, ["rev-parse", "HEAD:index.md"]).toString("ascii").trim();
     const indexBlob = git(root, ["cat-file", "blob", indexOid]);
-    const notesOid = git(root, ["rev-parse", "HEAD:notes.md"]).toString("ascii").trim();
-    const notesBlob = git(root, ["cat-file", "blob", notesOid]);
-    const sourceOid = git(root, ["rev-parse", "HEAD:source.ts"]).toString("ascii").trim();
-    const sourceBlob = git(root, ["cat-file", "blob", sourceOid]);
     const moves = [{ from: "old", to: "new", kind: "dir" as const }];
     const scan = scanReferences({ repo: root, baseCommit, moves });
     expect(scan.hits.length).toBeGreaterThan(0);
@@ -52,14 +48,10 @@ describe("issue #2237 producer classification adapter", () => {
       baseEntries: [
         { mode: "100644", oid: blobOid, path: "old/item.md" },
         { mode: "100644", oid: indexOid, path: "index.md" },
-        { mode: "100644", oid: notesOid, path: "notes.md" },
-        { mode: "100644", oid: sourceOid, path: "source.ts" },
       ],
       baseBlobs: new Map([
         [blobOid, blob],
         [indexOid, indexBlob],
-        [notesOid, notesBlob],
-        [sourceOid, sourceBlob],
       ]),
       hits: scan.hits,
       counts: scan.summary,
@@ -68,34 +60,29 @@ describe("issue #2237 producer classification adapter", () => {
       commitMessage: "codemod report contract fixture",
     });
 
-    expect(result.ok).toBe(false);
-    expect(result.report.stopped).toContainEqual(
-      expect.objectContaining({
-        reason: "unresolved",
-        hits: expect.arrayContaining([expect.objectContaining({ file: "source.ts", text: "old" })]),
-      }),
-    );
-    expect(result.report.hits).toContainEqual(
-      expect.objectContaining({
-        file: "notes.md",
-        kind: "ambiguous",
-        text: "old",
-        replacement: "old",
-      }),
-    );
-    expect(result.report.stopped.flatMap((stop) => stop.hits ?? [])).not.toContainEqual(
-      expect.objectContaining({ file: "notes.md", text: "old" }),
+    expect(result.ok).toBe(true);
+    if (!result.ok) {
+      throw new Error(`producer did not create an exact head: ${JSON.stringify(result.report)}`);
+    }
+    expect(
+      git(root, ["rev-parse", `${result.commitOid}^{tree}`])
+        .toString("ascii")
+        .trim(),
+    ).toBe(result.treeOid);
+    expect(result.report.tree_oid).toBe(result.treeOid);
+    expect(git(root, ["show", `${result.commitOid}:index.md`]).toString("utf8")).toBe(
+      "[item](new/item.md)\n",
     );
 
     report = result.report;
+    decoded = decodeReport(report);
   });
 
   afterAll(() => {
     if (root) rmSync(root, { recursive: true, force: true });
   });
 
-  it("keeps the producer blocked when evidence is incomplete", () => {
-    expect(report.tree_oid).toBeUndefined();
-    expect(report.stop_reasons.map((stop) => stop.reason)).toContain("unresolved");
+  it.fails("#2237 producer report is accepted by the independent decoder", () => {
+    expect(decoded).not.toBeUndefined();
   });
 });

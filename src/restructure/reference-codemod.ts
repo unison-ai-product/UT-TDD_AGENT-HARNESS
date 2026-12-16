@@ -230,7 +230,8 @@ function classifierCandidate(
     hit.offset >= hit.end
   )
     return undefined;
-  const lineOffset = sourceBytes.lastIndexOf(10, hit.offset - 1) + 1;
+  const previousNewline = hit.offset === 0 ? -1 : sourceBytes.lastIndexOf(10, hit.offset - 1);
+  const lineOffset = previousNewline + 1;
   const lineEnd = sourceBytes.indexOf(10, hit.offset);
   const lineBytes = sourceBytes.subarray(lineOffset, lineEnd < 0 ? sourceBytes.length : lineEnd);
   const prefixBytes = hit.offset - lineOffset;
