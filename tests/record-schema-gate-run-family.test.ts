@@ -4,9 +4,9 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { buildGateRunEvidence } from "../src/gate/run-evidence.ts";
 import { GATE_RUN_TMP_PREFIX } from "../src/gate/run-evidence-envelope.ts";
+import { nodeInventoryFs } from "../src/records/create-record-schema-install-hooks.ts";
 import {
   collectRecordInventory,
-  nodeInventoryFs,
   RECORD_ROOTS,
   RECORD_SCHEMA_REGISTRY,
 } from "../src/records/record-inventory.ts";

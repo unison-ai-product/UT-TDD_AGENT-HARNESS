@@ -2,7 +2,6 @@ import {
   closeSync,
   existsSync,
   fsyncSync,
-  lstatSync,
   mkdirSync,
   openSync,
   readdirSync,
@@ -16,15 +15,13 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import {
   GATE_RUN_EVIDENCE_ROOT,
   GATE_RUN_EVIDENCE_SCHEMA_ID,
-  GATE_RUN_EVIDENCE_SCHEMA_REVISION,
-  GATE_RUN_TMP_PREFIX,
 } from "../gate/run-evidence-envelope.ts";
 import {
   type DirectoryFsyncDeps,
   fsyncDirectory as fsyncRuntimeDirectory,
   fsyncRenamedFile as fsyncRuntimeRenamedFile,
 } from "../shared/fs.ts";
-import { ConsumerRecordSchemaIncompatibilityError } from "./record-schema-install-error.ts";
+import { RECORD_ROOT_RULES, type RecordRootRule } from "./record-root-rules.ts";
 import {
   type Backup,
   type Finding,
@@ -47,31 +44,6 @@ export const RECORD_SCHEMA_REGISTRY: SchemaRegistry = {
       migration_ref: null,
     },
   ],
-};
-
-/**
- * 置き場ごとの列挙の規則 (L6 record-schema-update-gate.md §13)。宣言の無い置き場は規則なしで数える。
- * - `transient_prefix`: root 直下の通常の file でこの prefix で始まるものは記録ではない (atomic write の中間物)。
- * - `legacy`: envelope の無い `.json` のうち、最上位の `schema_version` が `schema_version` に等しいものを
- *   その family の `schema_revision` の記録として数える (書き換えない)。
- */
-export interface RecordRootRule {
-  readonly transient_prefix?: string;
-  readonly legacy?: {
-    readonly schema_id: string;
-    readonly schema_version: number;
-    readonly schema_revision: number;
-  };
-}
-export const RECORD_ROOT_RULES: Readonly<Record<string, RecordRootRule>> = {
-  [GATE_RUN_EVIDENCE_ROOT]: {
-    transient_prefix: GATE_RUN_TMP_PREFIX,
-    legacy: {
-      schema_id: GATE_RUN_EVIDENCE_SCHEMA_ID,
-      schema_version: 1,
-      schema_revision: GATE_RUN_EVIDENCE_SCHEMA_REVISION,
-    },
-  },
 };
 
 export interface RecordSchemaConfig {
@@ -151,10 +123,10 @@ export function nodeSnapshotPublishFs(
   };
 }
 
-const compareCodePoints = (left: string, right: string): number =>
+export const compareCodePoints = (left: string, right: string): number =>
   left < right ? -1 : left > right ? 1 : 0;
 
-function errorCode(error: unknown): string | undefined {
+export function errorCode(error: unknown): string | undefined {
   return (error as NodeJS.ErrnoException | undefined)?.code;
 }
 
@@ -511,85 +483,4 @@ export function runRollbackRecordSchemaGate(
   const built = buildRollbackGateInput(input);
   if ("findings" in built) return { allow: false, findings: built.findings };
   return startRollback(built, gate);
-}
-
-export function createRecordSchemaInstallHooks(input: {
-  readonly config?: RecordSchemaConfig;
-  readonly runtimeRoot: string;
-  readonly consumerRoot: string;
-  readonly operationId: string;
-  readonly platform: NodeJS.Platform;
-  readonly priorGeneration: () => string | undefined;
-  readonly fault?: (barrier: string) => void;
-}): RecordSchemaInstallHooks {
-  const config = input.config ?? { registry: RECORD_SCHEMA_REGISTRY, roots: RECORD_ROOTS };
-  const fs = nodeSnapshotPublishFs(input.platform);
-  let published: ReturnType<typeof publishRecordSchemaSnapshot> | undefined;
-  return {
-    checkRecordSchema: () => {
-      input.fault?.("checkRecordSchema");
-      const generationId = input.priorGeneration();
-      const activeSnapshot = generationId
-        ? readRecordSchemaSnapshot({ runtimeRoot: input.runtimeRoot, generationId }, fs)
-        : { kind: "absent" as const };
-      const barriers = { count: 0 };
-      const decision = checkRecordSchemaBeforeSwitch(
-        {
-          executingRegistry: config.registry,
-          executingRoots: config.roots,
-          activeSnapshot,
-          consumerRoot: input.consumerRoot,
-          runtimeRoot: input.runtimeRoot,
-        },
-        { fs: nodeInventoryFs(), gate: { proceed: () => (barriers.count += 1) } },
-      );
-      if (!decision.allowStart || barriers.count !== 1)
-        throw new ConsumerRecordSchemaIncompatibilityError(decision.findings);
-    },
-    publishRecordSchemaSnapshot: (bundle) => {
-      const snapshot: RecordSchemaSnapshot = {
-        schema: "ut-tdd.record-schema-snapshot.v1",
-        generation_id: bundle.identity.generation_id,
-        registry: config.registry,
-        record_roots: [...new Set(config.roots)].sort(compareCodePoints),
-      };
-      try {
-        published = publishRecordSchemaSnapshot(
-          { runtimeRoot: input.runtimeRoot, snapshot, operationId: input.operationId },
-          fs,
-        );
-      } catch (error) {
-        if (error instanceof Error && error.message === "record-schema-snapshot-invalid")
-          throw new ConsumerRecordSchemaIncompatibilityError([
-            { rule: "record-schema-snapshot-invalid", subject: "record-schema" },
-          ]);
-        throw error;
-      }
-      input.fault?.("publishRecordSchemaSnapshot");
-    },
-    cleanupPublishedRecordSchemaSnapshot: () => {
-      if (!published) return;
-      removePublishedRecordSchemaSnapshot(published, fs);
-      published = undefined;
-    },
-  };
-}
-
-export function nodeInventoryFs(): InventoryFs {
-  return {
-    lstat(path) {
-      try {
-        const stat = lstatSync(path);
-        if (stat.isSymbolicLink()) return "symlink";
-        if (stat.isDirectory()) return "directory";
-        if (stat.isFile()) return "file";
-        return "other";
-      } catch (error) {
-        if (errorCode(error) === "ENOENT") return null;
-        throw error;
-      }
-    },
-    readdir: (path) => readdirSync(path),
-    readFile: (path) => readFileSync(path, "utf8"),
-  };
 }
