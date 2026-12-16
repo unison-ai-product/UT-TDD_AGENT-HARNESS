@@ -2317,5 +2317,48 @@
     "high_impact": false,
     "maps_to": [],
     "verified": true
+  },
+  {
+    "decision_id": "V4D-118",
+    "source": {
+      "kind": "po_chat",
+      "lane": "control",
+      "quotes": [
+        {
+          "date": "2026-12-16",
+          "text": "それ俺が言い出さなくてAIが自分で言い出せると思うか？"
+        },
+        {
+          "date": "2026-12-16",
+          "text": "は？スキームがいみわからない。これを過剰設計というふざけんな。なんで俺が書かないといけないんだよ。そういうゴミ設計を排除しろって言ってんの"
+        }
+      ],
+      "related": [
+        {
+          "kind": "pr_body",
+          "pr": 2618
+        }
+      ]
+    },
+    "date": "2026-12-16",
+    "summary_ja": "PO の指示。(1) Harness Policy に HP-009 全体最適の原則を足す #2618 は、PO が 2026-12-14 に出した指示である (2026-12-16 の chat で PO が確認)。(2) PO の指示の record を PO に手書きさせる設計をやめる。chat の発話を control lane が原文のまま台帳の行に書き写したものを出どころとして認める (L6 harness-policy-guard §12)。",
+    "status": "active",
+    "superseded_by": null,
+    "out_of_scope_reason": "Harness Policy の改訂と PO の指示の record の出どころの運用の記録であり、v4 の L1 要求を足さない。",
+    "high_impact": false,
+    "maps_to": [],
+    "verified": true,
+    "policy_changes": [
+      {
+        "path": "docs/governance/harness-policy.md",
+        "pr": 2618,
+        "target_digest": "11705dfe36d4d552d7b2fd12ddfb8456784f6fb53dec59ede850c0967b89ef01"
+      },
+      {
+        "path": "docs/governance/README.md",
+        "pr": 2618,
+        "target_digest": "1c9bf9a758843f728c02e954f88c6bb175a3bf14bf9ea9d2c93ee1c7f20e86d2"
+      }
+    ]
   }
 ]
