@@ -21,7 +21,6 @@ import {
   SELECTED_102,
   STAGE_PARENTS,
   STALE_LINE,
-  START_UNBOUND,
   snapshotText,
   withProject,
 } from "./support/roadmap-next-inputs-fake.ts";
@@ -53,7 +52,7 @@ describe("issue #2125 Green: roadmap next 黒箱 (実 CLI、fake の gh は常�
       expect(lines(out.stdout)).toEqual([SELECTED_102, STALE_LINE]);
       expect(out.status).toBe(0);
       expect(out.ghCalls.length).toBeGreaterThan(0);
-      expect(out.stderr).toContain(START_UNBOUND);
+      expect(out.stderr).not.toContain("start-status unbound");
     });
     // (5) 期間の後の予定外の PR があっても stale なので警告だけ、exit 0
     const unplanned = makeInput(baseSpecs(), {
