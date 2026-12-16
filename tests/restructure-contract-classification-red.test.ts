@@ -2,9 +2,12 @@ import { createHash } from "node:crypto";
 import { describe, expect } from "vitest";
 import type { TreeEntry } from "../src/restructure/git-tree.ts";
 import type { Candidate } from "../src/restructure/reference-candidates.ts";
-import * as candidateModule from "../src/restructure/reference-candidates.ts";
+import {
+  candidatesForLine,
+  classifyContractOccurrence,
+} from "../src/restructure/reference-candidates.ts";
 import type { MoveEntry } from "../src/restructure/reference-scan.ts";
-import { type RedContext, redWithPreparationPair } from "./support/red-pair.ts";
+import { greenOracle, type RedContext } from "./support/red-pair.ts";
 
 type TreeSnapshot = {
   entries: TreeEntry[];
@@ -24,14 +27,7 @@ type ClassificationInput = {
   resolutionRows: readonly Record<string, unknown>[];
 };
 
-type ClassificationResult = {
-  action: string;
-  contract_class?: string;
-  pending_reason?: string;
-};
-
-const exports = candidateModule as unknown as Record<string, unknown>;
-const candidatesForLine = candidateModule.candidatesForLine;
+type ClassificationResult = ReturnType<typeof classifyContractOccurrence>;
 
 function gitBlobOid(bytes: Buffer): string {
   return createHash("sha1").update(`blob ${bytes.length}\0`, "ascii").update(bytes).digest("hex");
@@ -118,14 +114,8 @@ function makeInput({
   };
 }
 
-function classify(input: ClassificationInput, t: RedContext): ClassificationResult | undefined {
-  const classifyContractOccurrence = exports.classifyContractOccurrence;
-  t.expect(typeof classifyContractOccurrence).toBe("function");
-  if (typeof classifyContractOccurrence !== "function") return undefined;
-  const result = (classifyContractOccurrence as (value: ClassificationInput) => unknown)(input);
-  t.expect(result).toBeDefined();
-  if (result === undefined) return undefined;
-  return result as ClassificationResult;
+function classify(input: ClassificationInput): ClassificationResult {
+  return classifyContractOccurrence(input);
 }
 
 function expectClassification(
@@ -133,8 +123,7 @@ function expectClassification(
   input: ClassificationInput,
   expected: Partial<ClassificationResult>,
 ): void {
-  const result = classify(input, t);
-  if (result !== undefined) t.expect(result).toMatchObject(expected);
+  t.expect(classify(input)).toMatchObject(expected);
 }
 
 function markdownInput({
@@ -162,105 +151,117 @@ function markdownInput({
 }
 
 describe("L6 codemod contract classification: prose, machine-read Markdown, and stable suffixes", () => {
-  redWithPreparationPair(
-    "CANDIDATE-U-RCODEMOD-053: prose_bare is limited to prose and comments",
-    (t) => {
-      const proseComments = [
-        { file: "docs/notes.md", source: "Mention tests in prose.\n", target: "tests" },
-        { file: "docs/notes.md", source: "- tests remain prose\n", target: "tests" },
-        { file: "docs/notes.md", source: "> tests appear in a quotation.\n", target: "tests" },
-        { file: "src/example.ts", source: "// tests\n", target: "tests" },
-        { file: "src/example.ts", source: "/* tests */\n", target: "tests" },
-        { file: "scripts/run.sh", source: "# tests\n", target: "tests" },
-        { file: "docs/notes.md", source: "<!-- tests -->\n", target: "tests" },
-      ];
-      for (const fixture of proseComments) {
-        const input = makeInput({
-          ...fixture,
-          move: "tests",
-          destination: "dev/checks",
-          moveKind: "dir",
-        });
-        expectClassification(t, input, { action: "no-op", contract_class: "prose_bare" });
-      }
-      const configName = makeInput({
-        file: "docs/notes.md",
-        source: "Mention vitest.config.ts in prose.\n",
-        target: "vitest.config.ts",
-        move: "vitest.config.ts",
-        destination: "dev/vitest-config.ts",
-        moveKind: "file",
-      });
-      expectClassification(t, configName, { action: "no-op", contract_class: "prose_bare" });
-
-      const structuredMarkdown = [
-        "| tests |",
-        "# tests",
-        "---\npath: tests\n---",
-        "`tests`",
-        "```text\ntests\n```",
-      ];
-      for (const source of structuredMarkdown) {
-        const input = markdownInput({ file: "docs/notes.md", source, target: "tests" });
-        expectClassification(t, input, { action: "stop", pending_reason: "unresolved" });
-      }
-      const stringWithCommentMarker = makeInput({
-        file: "src/example.ts",
-        source: 'const example = "// tests";\n',
-        target: "tests",
+  greenOracle("CANDIDATE-U-RCODEMOD-053: prose_bare is limited to prose and comments", (t) => {
+    const proseComments = [
+      { file: "docs/notes.md", source: "Mention tests in prose.\n", target: "tests" },
+      { file: "docs/notes.md", source: "- tests remain prose\n", target: "tests" },
+      { file: "docs/notes.md", source: "> tests appear in a quotation.\n", target: "tests" },
+      { file: "src/example.ts", source: "// tests\n", target: "tests" },
+      { file: "src/example.ts", source: "/* tests */\n", target: "tests" },
+      { file: "scripts/run.sh", source: "# tests\n", target: "tests" },
+      { file: "docs/notes.md", source: "<!-- tests -->\n", target: "tests" },
+    ];
+    for (const fixture of proseComments) {
+      const input = makeInput({
+        ...fixture,
         move: "tests",
-        destination: "dev/tests",
+        destination: "dev/checks",
         moveKind: "dir",
       });
-      expectClassification(t, stringWithCommentMarker, {
-        action: "stop",
-        pending_reason: "unresolved",
-      });
-    },
-  );
+      expectClassification(t, input, { action: "no-op", contract_class: "prose_bare" });
+    }
+    const configName = makeInput({
+      file: "docs/notes.md",
+      source: "Mention vitest.config.ts in prose.\n",
+      target: "vitest.config.ts",
+      move: "vitest.config.ts",
+      destination: "dev/vitest-config.ts",
+      moveKind: "file",
+    });
+    expectClassification(t, configName, { action: "no-op", contract_class: "prose_bare" });
 
-  redWithPreparationPair(
-    "CANDIDATE-U-RCODEMOD-054: M1 and T0-derived M2 are not prose_bare",
-    (t) => {
-      const m1Paths = ["CLAUDE.md", "AGENTS.md", ".claude/CLAUDE.md", "docs/governance/README.md"];
-      for (const file of m1Paths) {
-        const input = markdownInput({
-          file,
-          source:
-            file === ".claude/CLAUDE.md"
-              ? "- Edit|Write hooks handle tests paths\n"
-              : "tests is described here.\n",
-          target: "tests",
-        });
-        expectClassification(t, input, { action: "stop", pending_reason: "m_set_member" });
-      }
+    const structuredMarkdown = [
+      "| reference |\n|---|\n| tests |",
+      "# tests",
+      "---\npath: tests\n---",
+      "```text\ntests\n```",
+    ];
+    for (const source of structuredMarkdown) {
+      const input = markdownInput({ file: "docs/notes.md", source, target: "tests" });
+      expectClassification(t, input, { action: "stop", pending_reason: "unresolved" });
+    }
+    const pipeParagraphControl = markdownInput({
+      file: "docs/notes.md",
+      source: "| tests |\n",
+      target: "tests",
+    });
+    expectClassification(t, pipeParagraphControl, {
+      action: "no-op",
+      contract_class: "prose_bare",
+    });
+    const inlineCodeWithChangedBasename = markdownInput({
+      file: "docs/notes.md",
+      source: "`tests`\n",
+      target: "tests",
+      destination: "dev/checks",
+    });
+    expectClassification(t, inlineCodeWithChangedBasename, {
+      action: "stop",
+      pending_reason: "unresolved",
+    });
+    const stringWithCommentMarker = makeInput({
+      file: "src/example.ts",
+      source: 'const example = "// tests";\n',
+      target: "tests",
+      move: "tests",
+      destination: "dev/tests",
+      moveKind: "dir",
+    });
+    expectClassification(t, stringWithCommentMarker, {
+      action: "stop",
+      pending_reason: "unresolved",
+    });
+  });
 
-      const referencedDoc = Buffer.from("tests is described here.\n", "utf8");
-      for (const [index, root] of ["src/", "tests/", "scripts/", ".claude/hooks/"].entries()) {
-        const targetPath = `docs/automation-policy-${index}.md`;
-        const caller = Buffer.from(`const policy = "${targetPath}";\n`, "utf8");
-        const m2 = markdownInput({
-          file: targetPath,
-          source: referencedDoc.toString("utf8"),
-          target: "tests",
-          treeFiles: new Map([[`${root}policy-reader.ts`, caller]]),
-        });
-        expectClassification(t, m2, { action: "stop", pending_reason: "m_set_member" });
-      }
-
-      const unreferenced = markdownInput({
-        file: "docs/unreferenced.md",
-        source: "tests is described here.\n",
+  greenOracle("CANDIDATE-U-RCODEMOD-054: M1 and T0-derived M2 are not prose_bare", (t) => {
+    const m1Paths = ["CLAUDE.md", "AGENTS.md", ".claude/CLAUDE.md", "docs/governance/README.md"];
+    for (const file of m1Paths) {
+      const input = markdownInput({
+        file,
+        source:
+          file === ".claude/CLAUDE.md"
+            ? "- Edit|Write hooks handle tests paths\n"
+            : "tests is described here.\n",
         target: "tests",
-        treeFiles: new Map([
-          ["docs/design/policy-reader.md", Buffer.from('"docs/unreferenced.md"\n')],
-        ]),
       });
-      expectClassification(t, unreferenced, { action: "no-op", contract_class: "prose_bare" });
-    },
-  );
+      expectClassification(t, input, { action: "stop", pending_reason: "m_set_member" });
+    }
 
-  redWithPreparationPair(
+    const referencedDoc = Buffer.from("tests is described here.\n", "utf8");
+    for (const [index, root] of ["src/", "tests/", "scripts/", ".claude/hooks/"].entries()) {
+      const targetPath = `docs/automation-policy-${index}.md`;
+      const caller = Buffer.from(`const policy = "${targetPath}";\n`, "utf8");
+      const m2 = markdownInput({
+        file: targetPath,
+        source: referencedDoc.toString("utf8"),
+        target: "tests",
+        treeFiles: new Map([[`${root}policy-reader.ts`, caller]]),
+      });
+      expectClassification(t, m2, { action: "stop", pending_reason: "m_set_member" });
+    }
+
+    const unreferenced = markdownInput({
+      file: "docs/unreferenced.md",
+      source: "tests is described here.\n",
+      target: "tests",
+      treeFiles: new Map([
+        ["docs/design/policy-reader.md", Buffer.from('"docs/unreferenced.md"\n')],
+      ]),
+    });
+    expectClassification(t, unreferenced, { action: "no-op", contract_class: "prose_bare" });
+  });
+
+  greenOracle(
     "CANDIDATE-U-RCODEMOD-059: suffix_stable is confined to unresolved Markdown mentions",
     (t) => {
       const from = "docs/design/harness/L6-function-design";
@@ -330,33 +331,30 @@ describe("L6 codemod contract classification: prose, machine-read Markdown, and 
     },
   );
 
-  redWithPreparationPair(
-    "CANDIDATE-U-RCODEMOD-066: same basename in code or M is not suffix_stable",
-    (t) => {
-      const move = {
-        move: "vitest.config.ts",
-        destination: "dev/vitest.config.ts",
-        moveKind: "file" as const,
-      };
-      for (const fixture of [
-        { file: "src/example.ts", source: 'const name = "vitest.config.ts";\n' },
-        { file: "src/example.ts", source: 'name.endsWith("vitest.config.ts");\n' },
-        { file: "package.json", source: '{"scripts":"vitest.config.ts"}\n' },
-        { file: "CLAUDE.md", source: "vitest.config.ts is configured here.\n" },
-      ]) {
-        const input = makeInput({ ...fixture, target: "vitest.config.ts", ...move });
-        expectClassification(t, input, {
-          action: "stop",
-          pending_reason: fixture.file === "CLAUDE.md" ? "m_set_member" : "unresolved",
-        });
-      }
-      const humanProse = makeInput({
-        file: "docs/notes.md",
-        source: "vitest.config.ts is mentioned.\n",
-        target: "vitest.config.ts",
-        ...move,
+  greenOracle("CANDIDATE-U-RCODEMOD-066: same basename in code or M is not suffix_stable", (t) => {
+    const move = {
+      move: "vitest.config.ts",
+      destination: "dev/vitest.config.ts",
+      moveKind: "file" as const,
+    };
+    for (const fixture of [
+      { file: "src/example.ts", source: 'const name = "vitest.config.ts";\n' },
+      { file: "src/example.ts", source: 'name.endsWith("vitest.config.ts");\n' },
+      { file: "package.json", source: '{"scripts":"vitest.config.ts"}\n' },
+      { file: "CLAUDE.md", source: "vitest.config.ts is configured here.\n" },
+    ]) {
+      const input = makeInput({ ...fixture, target: "vitest.config.ts", ...move });
+      expectClassification(t, input, {
+        action: "stop",
+        pending_reason: fixture.file === "CLAUDE.md" ? "m_set_member" : "unresolved",
       });
-      expectClassification(t, humanProse, { action: "no-op", contract_class: "suffix_stable" });
-    },
-  );
+    }
+    const humanProse = makeInput({
+      file: "docs/notes.md",
+      source: "vitest.config.ts is mentioned.\n",
+      target: "vitest.config.ts",
+      ...move,
+    });
+    expectClassification(t, humanProse, { action: "no-op", contract_class: "suffix_stable" });
+  });
 });
