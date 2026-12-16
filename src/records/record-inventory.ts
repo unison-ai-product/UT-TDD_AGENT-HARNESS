@@ -14,6 +14,12 @@ import {
 } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import {
+  GATE_RUN_EVIDENCE_ROOT,
+  GATE_RUN_EVIDENCE_SCHEMA_ID,
+  GATE_RUN_EVIDENCE_SCHEMA_REVISION,
+  GATE_RUN_TMP_PREFIX,
+} from "../gate/run-evidence-envelope.ts";
+import {
   type DirectoryFsyncDeps,
   fsyncDirectory as fsyncRuntimeDirectory,
   fsyncRenamedFile as fsyncRuntimeRenamedFile,
@@ -30,8 +36,43 @@ import {
   validateSchemaRegistry,
 } from "./schema-compat.ts";
 
-export const RECORD_ROOTS: readonly string[] = [];
-export const RECORD_SCHEMA_REGISTRY: SchemaRegistry = { registry_revision: 1, families: [] };
+export const RECORD_ROOTS: readonly string[] = [GATE_RUN_EVIDENCE_ROOT];
+export const RECORD_SCHEMA_REGISTRY: SchemaRegistry = {
+  registry_revision: 1,
+  families: [
+    {
+      schema_id: GATE_RUN_EVIDENCE_SCHEMA_ID,
+      readable_versions: [1],
+      writable_version: 1,
+      migration_ref: null,
+    },
+  ],
+};
+
+/**
+ * 置き場ごとの列挙の規則 (L6 record-schema-update-gate.md §13)。宣言の無い置き場は規則なしで数える。
+ * - `transient_prefix`: root 直下の通常の file でこの prefix で始まるものは記録ではない (atomic write の中間物)。
+ * - `legacy`: envelope の無い `.json` のうち、最上位の `schema_version` が `schema_version` に等しいものを
+ *   その family の `schema_revision` の記録として数える (書き換えない)。
+ */
+export interface RecordRootRule {
+  readonly transient_prefix?: string;
+  readonly legacy?: {
+    readonly schema_id: string;
+    readonly schema_version: number;
+    readonly schema_revision: number;
+  };
+}
+export const RECORD_ROOT_RULES: Readonly<Record<string, RecordRootRule>> = {
+  [GATE_RUN_EVIDENCE_ROOT]: {
+    transient_prefix: GATE_RUN_TMP_PREFIX,
+    legacy: {
+      schema_id: GATE_RUN_EVIDENCE_SCHEMA_ID,
+      schema_version: 1,
+      schema_revision: GATE_RUN_EVIDENCE_SCHEMA_REVISION,
+    },
+  },
+};
 
 export interface RecordSchemaConfig {
   readonly registry: SchemaRegistry;
@@ -161,7 +202,13 @@ export function collectRecordInventory(
   const records: Inventory["records"] = [];
   const visitedRoots = [...new Set(input.roots)].sort(compareCodePoints);
 
-  const walkEntry = (absolutePath: string, relativePath: string, isRoot = false): void => {
+  const walkEntry = (
+    absolutePath: string,
+    relativePath: string,
+    rule: RecordRootRule | undefined,
+    isRoot = false,
+    isDirectChild = false,
+  ): void => {
     const kind = fs.lstat(absolutePath);
     if (kind === null) return;
     if (kind === "directory") {
@@ -170,18 +217,38 @@ export function collectRecordInventory(
           allRecordPaths.push(`${relativePath}/${name}`);
           continue;
         }
-        walkEntry(join(absolutePath, name), `${relativePath}/${name}`);
+        walkEntry(join(absolutePath, name), `${relativePath}/${name}`, rule, false, isRoot);
       }
       return;
     }
 
+    if (
+      isDirectChild &&
+      kind === "file" &&
+      rule?.transient_prefix !== undefined &&
+      absolutePath.slice(absolutePath.search(/[^/\\]*$/)).startsWith(rule.transient_prefix)
+    )
+      return;
     allRecordPaths.push(relativePath);
     if (isRoot) return;
     if (kind !== "file" || !relativePath.endsWith(".json")) return;
     try {
       const value: unknown = JSON.parse(fs.readFile(absolutePath));
       if (typeof value !== "object" || value === null || Array.isArray(value)) return;
+      const legacy = rule?.legacy;
       const schemaId = (value as { schema_id?: unknown }).schema_id;
+      if (
+        schemaId === undefined &&
+        legacy !== undefined &&
+        (value as { schema_version?: unknown }).schema_version === legacy.schema_version
+      ) {
+        records.push({
+          path: relativePath,
+          schema_id: legacy.schema_id,
+          schema_revision: legacy.schema_revision,
+        });
+        return;
+      }
       if (typeof schemaId !== "string") return;
       const revision = (value as { schema_revision?: unknown }).schema_revision;
       records.push({
@@ -208,7 +275,7 @@ export function collectRecordInventory(
       allRecordPaths.push(root);
       continue;
     }
-    walkEntry(absolutePath, root, true);
+    walkEntry(absolutePath, root, RECORD_ROOT_RULES[root], true);
   }
 
   allRecordPaths.sort(compareCodePoints);
