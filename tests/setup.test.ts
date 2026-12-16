@@ -343,10 +343,6 @@ describe("setup solo/team (PLAN-L7-03 add-impl / U-SETUP)", () => {
     expect(existsSync(sourceTemplate)).toBe(false);
 
     const builtin = BUILTIN_GITHUB_TEMPLATES["common/.gitattributes"];
-    expect(Buffer.byteLength(builtin, "utf8")).toBe(230);
-    expect(createHash("sha256").update(builtin, "utf8").digest("hex")).toBe(
-      "1e39fd04d7b56e1eaa1f58264abe549cb4906c8084b9e03fc835c3626772b0ef",
-    );
 
     const repo = mkdtempSync(join(tmpdir(), "ut-tdd-setup-gitattributes-"));
     try {
@@ -359,7 +355,12 @@ describe("setup solo/team (PLAN-L7-03 add-impl / U-SETUP)", () => {
         fallbackDeps,
       );
       expect(fallbackWritten).toContain(".gitattributes");
-      expect(fallbackDeps.files.get(join(repo, ".gitattributes"))).toBe(builtin);
+      const emittedAttributes = fallbackDeps.files.get(join(repo, ".gitattributes"));
+      expect(emittedAttributes).toBe(builtin);
+      expect(Buffer.byteLength(emittedAttributes ?? "", "utf8")).toBe(230);
+      expect(createHash("sha256").update(emittedAttributes ?? "", "utf8").digest("hex")).toBe(
+        "1e39fd04d7b56e1eaa1f58264abe549cb4906c8084b9e03fc835c3626772b0ef",
+      );
 
       const override = "# consumer-owned attributes\n*.local text eol=crlf\n";
       const consumerTemplate = join(
