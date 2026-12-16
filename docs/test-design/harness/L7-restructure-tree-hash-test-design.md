@@ -112,7 +112,7 @@ fixture は、`T0` の後に `B` で記帳の path 3 つ (RP の L4 文書、`de
 | CANDIDATE-U-RTREEHASH-041 (走査の漏れ) | codemod の走査が拾わない参照 (`L7-restructure-codemod-test-design.md` の 042 と同じ fixture) を含む | tree hash は一致し、参照検査 3・5・6 のどれかが失敗し、`verdict` は `failure`。「成功」と記録されない |
 | CANDIDATE-U-RTREEHASH-042 (成功の定義) | RP §4.1 の 1〜4、独立した参照検査 1〜7、2 環境の一致、再実行の差分 0、`status_porcelain_empty` の各 1 つだけを失敗または欠落させた fixture | どの 1 つが欠けても `success` にならない。全部が通ったときだけ `success` |
 | CANDIDATE-U-RTREEHASH-043 (記録の形) | 記録を生成し、スキーマで検証する | 最上位の key が L6 §8 の形 (`schema_version`・`kind`・`result`・`result_sha256`・`environments`・`independent_checks`・`verdict`) と一致し、余分な key が無く、key は辞書順、LF、末尾の改行 1 つ。`kind` は `tree_hash_verification`。`result_sha256` は `result` の正規 JSON の sha256 と一致する |
-| CANDIDATE-U-RTREEHASH-044 (記録が tree に入らない) | 有効な `trusted_base` (`B`) を固定し、記録の file を `base_commit` より後の commit に置いたあとで、同じ `B` と注入 gate port で再び検証する | 期待 tree `TE` にも exact head の tree にも記録は入らない (置き場が codemod の除外領域であり、exact head に含まれない)。`expected_tree`・`result` の検査結果は記録ファイルの追加で変わらない。各独立生成ごとに gate port は 1 回呼ばれる |
+| CANDIDATE-U-RTREEHASH-044 (記録が tree に入らない) | 有効な `trusted_base` (`B`) と exact head `H` を固定する。記録 file を `H` の後続 commit に置いた後も、同じ `B` と同じ `H` を指定して注入 gate port で検証する | 記録 file は期待 tree `TE` にも exact head `H` の tree にも入らない (置き場が codemod の除外領域で、`H` の tree に含まれない)。`expected_tree`・`actual_tree`・`match` は記録の descendant commit の追加前後で同じ。`result.inputs.exact_head` は固定した `H`。各独立生成ごとに gate port は 1 回呼ばれる |
 | CANDIDATE-U-RTREEHASH-045 (入力の識別子) | 記録の `result.inputs` | `base_commit`、移動表の path と sha256、解決表の path と sha256 (codemod の commit の tree から導いた値)、codemod の commit、exact head、object format が全部ある。どれかが欠けると記録を作らずに失敗する |
 
 ## 7. 検証実行の境界
