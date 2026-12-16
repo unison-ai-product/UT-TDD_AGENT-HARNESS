@@ -306,10 +306,10 @@ function preparedSegmentCandidates(
 function candidatesForLineWithSegments(
   line: string,
   file: string,
-  context: { index: CandidateIndex; segments: Candidate[]; scanPathAndBasename?: boolean },
+  context: { index: CandidateIndex; segments: Candidate[]; scanPathAndBasename: boolean },
 ): Candidate[] {
   const { index, segments } = context;
-  const scanPathAndBasename = context.scanPathAndBasename ?? true;
+  const { scanPathAndBasename } = context;
   const { moves } = index;
   const spans = urlSpans(line);
   const candidates: Candidate[] = [];
@@ -387,6 +387,7 @@ export function prepareCandidateFinder(moves: readonly MoveEntry[]): PreparedCan
   const segmentCache = new Map<string, Candidate[]>();
   const segmentCacheLimit = 4096;
   return (line, file, index) => {
+    const scanPathAndBasename = containsMoveBasename(line);
     const hasQuote = line.includes('"') || line.includes("'") || line.includes("`");
     const hasQuotedSegment = hasQuote && line.includes(",");
     const hasEscapedSegment = line.includes("\\");
@@ -395,6 +396,7 @@ export function prepareCandidateFinder(moves: readonly MoveEntry[]): PreparedCan
       return candidatesForLineWithSegments(line, file, {
         index: { ...index, moves },
         segments: [],
+        scanPathAndBasename,
       });
     }
     let segments = segmentCache.get(line);
@@ -412,7 +414,7 @@ export function prepareCandidateFinder(moves: readonly MoveEntry[]): PreparedCan
     return candidatesForLineWithSegments(line, file, {
       index: { ...index, moves },
       segments: segments.map((candidate) => ({ ...candidate })),
-      scanPathAndBasename: containsMoveBasename(line),
+      scanPathAndBasename,
     });
   };
 }
@@ -422,5 +424,6 @@ export function candidatesForLine(line: string, file: string, index: CandidateIn
   return candidatesForLineWithSegments(line, file, {
     index,
     segments: segmentCandidates(line, index.moves),
+    scanPathAndBasename: true,
   });
 }
