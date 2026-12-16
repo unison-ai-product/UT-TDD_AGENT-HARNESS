@@ -1,7 +1,7 @@
 ---
 layer: L6
 artifact_type: design_doc
-status: confirmed
+status: draft
 sub_doc: function-spec
 artifact_role: topic_restructure_codemod_classification
 pair_artifact: docs/test-design/harness/L7-restructure-codemod-test-design.md
@@ -12,7 +12,7 @@ issue: 2344
 
 # 再編の codemod の契約分類の契約 (Issue #2344)
 
-状態: 草案 (draft)。2026-12-10 に `restructure-codemod.md` (以下「codemod 契約」) の §5.1 を、doc-split gate (`doc-split-gate.md` §4.2、l6-topic は 400 行・16 責務) に収めるため、規範の文を変えずに本書へ移した。他の文書と L7 (`L7-restructure-codemod-test-design.md`) の「§5.1」は、本書の §1 (見出しの下位を含む) を指す。凍結 (confirmed) への戻しは、codemod 契約と対の L7 の 2026-12-10 の改訂 (053〜068) と組で、非著者 family の review が PASS した後にだけ行う。それまで、本書を実装 (#2344 の分類器) の入力にしない。
+2026-12-10 に `restructure-codemod.md` (以下「codemod 契約」) の §5.1 を、doc-split gate (`doc-split-gate.md` §4.2、l6-topic は 400 行・16 責務) に収めるため、規範の文を変えずに本書へ移した。他の文書と L7 (`L7-restructure-codemod-test-design.md`) の「§5.1」は、本書の §1 (見出しの下位を含む) を指す。本書は #2344 の分類器の規範入力を定義する。
 
 本書の § 番号のうち「codemod 契約 §N」は codemod 契約の節を指し、「本書 §N」は本書の節を指す。
 
@@ -51,7 +51,9 @@ codemod 契約 §5 が扱う移動元に関わる**すべての候補** (`path`�
 
 TS / JS の `join(...)`・`resolve(...)` の呼び出し (`node:path` の `join`・`resolve`、`path.join`・`path.resolve`・`posix.join`・`posix.resolve`。別名の import を含み、呼び出し先が `node:path` の関数であることは import の束縛で確かめる) で、次の 4 つをすべて満たすもの。
 
-1. **起点の証明**: 第 1 引数 (起点) が、この repo の root を指すと**束縛の追跡で**証明できる (起点の値を作る式を辿り、repo の root である値に着く。例: 呼び出し側がすべて repo の root を渡す関数の引数、repo の root を返すと分かっている関数)。**識別子の名前だけでは証明しない** (`repoRoot` のように root に見える名前でも、一時の Git fixture の root を指すことがあるため、名前の allowlist は採らない)。証明できないもの (関数の引数、一時 directory、test が作る fixture の repo の root、consumer の導入先 project の root) は、契約分類に入れず、止めて保留の件数に数える (`pending_reason: join_anchor_unproven`。起点の式の文字列を報告に残す)。追跡の規則の細部は 未確定 (下の「未確定の事項」)。
+1. **起点の証明**: 第 1 引数 (起点) が、この repo の root を指すと**束縛の追跡で**証明できる (起点の値を作る式を辿り、repo の root である値に着く。例: 呼び出し側がすべて repo の root を渡す関数の引数、repo の root を返すと分かっている関数)。呼び出し側を証明根拠にする場合は、T0 で呼び出し箇所を閉じて調べ、すべてが同じ repo root を渡すことを確かめる。1 箇所でも一時 directory、consumer root などを渡す呼び出し、または閉じて確認できない呼び出しがあれば、証明しない。**識別子の名前だけでは証明しない** (`repoRoot` のように root に見える名前でも、一時の Git fixture の root を指すことがあるため、名前の allowlist は採らない)。証明できないもの (関数の引数、一時 directory、test が作る fixture の repo の root、consumer の導入先 project の root) は、契約分類に入れず、止めて保留の件数に数える (`pending_reason: join_anchor_unproven`。起点の式の文字列を報告に残す)。追跡の規則の細部は 未確定 (下の「未確定の事項」)。
+
+   **r2 T0 での適用**: commit `0329f8153bb06b2f3463038fb5bc7a695ed49fed` の `tests/doctor.test.ts:1979–1983,1994–1999` は `mkdtempSync` で作った `root` を `checkCodexWrapperParity` の `deps.repoRoot` に渡す。この値を読む `src/doctor/runtime-surface.ts` の blob `3f92a1a841181792685f3a1920c78408fb2678ad` にある `join(deps.repoRoot, "tests", ...)` 2 件 (byte offset `4138`, `4208`) は repo root と証明できず、`join_anchor_unproven` として止める。`tests` → `dev/tests` の移動を採る場合は、これらの出現を resolution sidecar の明示行で解決する。移動元のテスト file を除外したり、`deps.repoRoot` を allowlist に入れたりしない。
 2. **移動元が一意に決まる**: 起点に続く、連続した文字列リテラルの引数を `/` でつなぐと、引数の境界で、1 つの移動元の path に等しい、または `kind: dir` の移動元の下の子孫になる。移動元の途中で引数が切れる (`"docs/templates", "prompts"` で `docs/templates/prompts` の途中の `docs/templates` までで終わるのは、境界が移動元に当たらないので決まらない)、移動元の途中に文字列リテラルでない引数が入る、のどちらも決まらない。
 3. **対象の Git path が T0 に実在する**: 起点の位置 (repo の root) と、2 の文字列リテラルの引数をつないだ path が、T0 (`base_commit`、codemod 契約 §2.1 の有効 tree があるときはその tree) の Git の tree に file または dir として実在する。
 4. **形が単純**: 呼び出しの引数に、template literal、`+` による連結、`path.sep`、backslash を含む文字列リテラルが無い (本書 §1 末尾の「自動にしない形」)。
@@ -121,8 +123,8 @@ M の範囲の外にある md を doctor の検査が読んでいた場合は、
 
 ### 未確定の事項
 
-- **`join_anchored` の起点の証明の追跡の規則の細部は 未確定** である。方向は決まっていて、起点は**束縛の追跡**で証明する (識別子の名前だけで証明する案は、実測で採らないと決めた。起点の識別子の名前が repo の root に見える候補 197 件のうち、証明できたのは 2 件 (doctor の 2 件) だった)。未確定なのは、追跡をどこまで行うか (同じ file の中だけか、関数の引数について呼び出し側をすべて辿るか、repo の root を返すと分かっている関数の閉じた一覧をどう決めるか) である。dump に対する offline の測定で決め、測定の前に実装で先に決めない。証明できないものは、追跡の規則がどう決まっても止める。
-  - L7 の 055 の陽性の対照 (`src/doctor/runtime-surface.ts` の `deps.repoRoot`、T0 `95e88314`) は証明され、056 の非変換の対照 (起点が一時の Git fixture) と 065 (名前だけが root に見える起点) は証明されない。測定の結果、追跡の規則のどれでも 055 を証明できないと分かったときは、本書の改訂に戻る。
+- **`join_anchored` の起点の証明の追跡の規則の細部は 未確定** である。方向は決まっていて、起点は**束縛の追跡**で証明する (識別子の名前だけで証明する案は、実測で採らないと決めた。2026-12-10 の #1078 offline 試算は root に見える識別子 197 件のうち doctor の 2 件を陽性候補としたが、後続の caller 確認でその2件は覆った)。未確定なのは、追跡をどこまで行うか (同じ file の中だけか、関数の引数について呼び出し側をすべて辿るか、repo の root を返すと分かっている関数の閉じた一覧をどう決めるか) である。dump に対する offline の測定で決め、測定の前に実装で先に決めない。証明できないものは、追跡の規則がどう決まっても止める。
+  - L7 の 055 は、caller から注入されない root を独立 fixture 内の束縛で証明する陽性対照へ改める。実 T0 `0329f8153bb06b2f3463038fb5bc7a695ed49fed` の `src/doctor/runtime-surface.ts` にある2件は `deps.repoRoot` を使うが、`tests/doctor.test.ts` が一時 root を渡す caller を持つため、陽性ではなく `join_anchor_unproven` の停止対象である。tests → dev/tests の移動時は別の resolution sidecar で明示解決する。これは allowlist や test 除外を設ける判断ではない。
 - 測定する値: 追跡の規則ごとの `join_anchored` の件数と保留の件数、対照 (055・056・065) の結果、`suffix_stable` の `upper_bound` と `kept`、M の file 数。測定の結果で決めた追跡の規則は、本節の `join_anchored` の条件 1 に追記して凍結する。
 
 ## 2. 関数契約 (DbC)
