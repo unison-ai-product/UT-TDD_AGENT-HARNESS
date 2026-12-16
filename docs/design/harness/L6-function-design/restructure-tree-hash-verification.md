@@ -69,7 +69,7 @@ issue: 2238
 **対象 path**
 
 - repo の root tree 全体を対象とする。path による絞り込みも、「差があってよい path」の許可リストも作らない。一致か不一致かだけがある。
-- 移動表の file と解決表は、`base_commit` より後の commit にあるので、期待 tree にも exact head の tree にも入らない (RP §4.1 の「置き場」)。exact head の tree にこれらが入っていれば、それは不一致であり、手書きの追加 (`outside_codemod_scope`、§6) として報告する。
+- 移動表、手修正表、解決表の file は、codemod の入力 bookkeeping として `base_commit` より後の commit に置き、期待 tree にも exact head の tree にも入れない (RP §4.1 の「置き場」)。exact head の tree にこれらが入っていれば、不一致として `outside_codemod_scope` (§6) に分類する。手修正表は手修正の内容を解釈する入力であり、その file 自体を出力 tree に含めない。
 - git が追跡しない物 (追跡されない file、ignore 対象、`.ut-tdd/` の実行状態、`.claude/worktrees/`、`node_modules`、build の生成物、`harness.db`) は tree に存在しないので、算出の対象外になる。どの file system も辿らない。
 - 追跡されている物は、種類を問わず対象に含む。`.ut-tdd/audit/` などの追跡された証跡、追跡された生成物 (derived の文書など) も含み、書き換えから除かれた領域 (codemod 契約 §4) は「bytes 不変のまま tree に残る」ことを確かめる側に回る。除外領域の file が exact head で変わっていれば、不一致になる。
 - 生成物を、一致確認の前に再生成して揃える手順は置かない。path に依存する生成物は、codemod の書き換えで再現できるか、準備の commit (codemod 契約 §10 の 1) で path に依存しない形にする。再現できない生成物は、不一致として現れるのが正しい。
