@@ -328,6 +328,31 @@ describe("snapshot runner lock: block B acquisition and release", () => {
   );
 
   greenOracle(
+    "U-SNAPLOCK-024c: waiting and still-waiting show holder_repo and held_ms so a blocked worker sees who holds the lock (#1084)",
+    (t) => {
+      const h = makeLockHarness({
+        maxWaitMs: 600000,
+        classify: () => "live",
+        onSleep: (elapsed) => {
+          if (elapsed >= 130000) h.fs.seed(lockPath("released-1"));
+        },
+      });
+      h.fs.seedGen(1, rec("G1", { gen: 1 }));
+      acquireSnapshotLock(h.options, h.deps);
+      const waiting = h.lines.filter((l) => lineKind(l) === "waiting");
+      t.expect(waiting.map((l) => lineValue(l, "holder_repo"))).toEqual(["/other/repo"]);
+      t.expect(waiting.map((l) => lineValue(l, "held_ms"))).toEqual(["0"]);
+      const still = h.lines.filter((l) => lineKind(l) === "still-waiting");
+      t.expect(still.map((l) => lineValue(l, "holder_pid"))).toEqual(["4242", "4242"]);
+      t.expect(still.map((l) => lineValue(l, "holder_repo"))).toEqual([
+        "/other/repo",
+        "/other/repo",
+      ]);
+      t.expect(still.map((l) => lineValue(l, "held_ms"))).toEqual(["60000", "120000"]);
+    },
+  );
+
+  greenOracle(
     "U-SNAPLOCK-024b: a holder observation that reaches the wait limit gives up without another sleep",
     (t) => {
       let slept = false;
