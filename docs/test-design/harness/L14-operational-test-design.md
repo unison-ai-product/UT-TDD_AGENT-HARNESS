@@ -57,7 +57,7 @@ L3-acceptance §0 (L3↔L12) と**同形式**で、L1 5 sub-doc の各要求カ�
 | **OT-15** | PM-01〜PM-06 (PM 画面群全般) | L1 画面要求として宣言した PM カテゴリ 6 画面 (PM-01 俯瞰ダッシュボード / PM-02 工程ビュー / PM-03 Gate+詰まり要因 / PM-04 Trace+V-pair / PM-05 Handover / PM-06 設計書ビューア) が L2 モックで lift され、PO が「これで業務要求を満たす」と判定できる (PM-06 固有挙動は OT-47) | L2 mock で PO 判定 pass |
 | **OT-16** | TR-* (technical sub-doc 全般) | state schema 二層構造 + 工程別 skill 注入機構 + 9 mode 共通基盤 + drift 解消方針 が実装に反映され、旧フレームワークの workflow 設計 の「新規 drift 0 件 / week」目標と整合する | 新規 drift 0 件 / week を運用観測 |
 | **OT-17** | NFR §7 IPA × ISO 25010 二軸表 | 全 NFR-NN が IPA 大項目 × ISO 25010 特性の二軸でタグ付けされ、対象外特性 (機能適合性 / 使用性) の除外理由も整合 | 二軸表に孤児 NFR 0 / 除外理由が査読 pass |
-| **OT-18** | BR-21 / FR-L1-36/43 (AI 実行成果評価。退役完了後の受入条件: FR-L1-38 は PLAN-L6-789 に沿って退役し `model_evaluations` は 0 行を維持する) | 契約 PR 時点では旧3 projection の実装が残る。退役完了後に `skill_evaluations` / `poc_evaluations` の2 projectionを実データで更新し、cold-startは0行、対象run/PLAN追加後はrating・success rate・件数が再計算されることを運用観測する | 2 projectionが実データから再現可能 / model_evaluations は退役完了後 0 行 / cold-start契約を維持 / orphan評価行 0 |
+| **OT-18** | BR-21 / FR-L1-36 (スキル評価の運用観測。FR-L1-38 は PLAN-L6-789 に沿った退役後の `model_evaluations` 0 行確認) | `skill_evaluations` を実データから更新し、cold-startは0行、対象run追加後はrating・件数が再計算されることを運用観測する。PoC の PLAN 由来再計算は S7 (#1379) で退役済み | `skill_evaluations` が実データから再現可能 / `model_evaluations` は退役後 0 行 / skill cold-start契約を維持 / orphan評価行 0 |
 | **OT-19** | business §3.3 9 mode 統一合流原則 + Add-feature 例外 | concept §2.5 ecosystem 記述と business sub-doc §3.3 の「9 mode 統一合流原則 + Add-feature 例外注記」が整合していることを確認。Scrum/PoC/Reverse は V モデル昇華で収束、Add-feature のみ差分追補例外の記述が一致 | concept §2.5 と business §3.3 の整合 / 例外注記が逸脱なく記載 |
 | **OT-20** | business §4 ステークホルダー権限分離 (S-01〜S-05 + harness 運用者) | business sub-doc §4 に S-01〜S-05 (PO / PM / TL / SE / PE) + harness 運用者ロールが定義されており、各ロールの PLAN 承認権限 / gate 通過権限 / audit 閲覧権限が明示されていることを確認 | §4 権限表に harness 運用者ロールが存在 / 権限境界が査読 pass / 空白ロールなし |
 | **OT-21** | business §6.5 業務 KPI D-01〜D-09 | business sub-doc §6.5 の KPI 表 (D-01〜D-09) を観測し、KPI 計測式・目標値・計測場所 (ut-tdd doctor / dashboard / audit log) が整合しており、NFR-13 gate 通過率 ≥90% と矛盾しないことを確認 | D-01〜D-09 全件に計測式・目標値・計測場所が記載 / NFR-13 と矛盾なし |
@@ -108,7 +108,7 @@ L1 5 sub-doc 構造に再編 (v1.2、v2 旧フレームワークの workflow 設
 
 ### business sub-doc (BR-*) — `docs/design/harness/L1-requirements/business-requirements.md`
 - BR-01→OT-01 / BR-02→OT-02 / BR-03→OT-03 / BR-04→OT-04 / BR-05→OT-05 / BR-06→OT-06 / BR-07→OT-07 / BR-08→OT-08 / BR-22→OT-46。**孤児 BR = 0**。
-- BR-21 (AI 実行成果評価) → **OT-18** (FR-L1-36/38/43 の3 projectionを実データで運用観測)。
+- BR-21 (AI 実行成果評価) → **OT-18** (skill評価の運用観測とmodel評価退役後の0行確認)。PoCのPLAN由来再計算はS7 (#1379) で退役済み。PoC評価表示の現行受入はOT-40で保持する。
 - business §3.3 9 mode 統一合流原則 + Add-feature 例外 → **OT-19** (concept §2.5 整合確認)。
 - business §4 ステークホルダー権限分離 (S-01〜S-05 + harness 運用者) → **OT-20** (権限境界確認)。
 - business §6.5 業務 KPI D-01〜D-09 → **OT-21** (KPI 計測式・目標値・計測場所 整合確認)。**孤児 BR = 0**。
@@ -118,7 +118,7 @@ L1 5 sub-doc 構造に再編 (v1.2、v2 旧フレームワークの workflow 設
 - FR-L1-06/08/12/14/16/19/20 (P1 拡張機能代表) → **OT-24** (extended 部分のみ確認)。
 - FR-L1-37/39/40/41/42 (新規 P1 5 件、PO directed 2026-05-28) → **OT-22** (drive 自動判定 + model 推挙 + provider 引継ぎ代表シナリオ)。
 - FR-L1-44 (途中導入 onboarding workflow、新規 P1) → **OT-23** (baseline 作成シナリオ)。
-- FR-L1-36/38/43 (BR-21、PLAN-L7-53 で実装済みへ昇格) → **OT-18** (skill/model/PoC evaluation projection の運用観測)。
+- FR-L1-36/38 (BR-21) → **OT-18** (skill評価の運用観測 / model評価退役後の0行確認)。FR-L1-43のPLAN由来再計算は退役済みで、PoC評価表示の現行受入は **OT-40** に対応する。
 - FR-L1-51 (artifact progress color projection) → **OT-35 / OT-39** (Trace表示とDB整合性で赤黄緑状態・理由を観測)。
 - 詳細な機能要件レベルの受入条件は L3 で FR-* + AC-* として詳細化 (本書は L1 軽量、量閉じ確認のみ)。**孤児 FR-L1 = 0** (FR-L1-01〜51 = 計 51 件、全被覆)。
 
