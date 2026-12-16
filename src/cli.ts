@@ -55,8 +55,7 @@ import { formatGateRunEvidenceWarning, writeGateRunEvidence } from "./gate/run-e
 import { evaluateStaticGate } from "./gate/static.ts";
 import { runHookReadOnlyGit } from "./git/hook-read-only-git.ts";
 import { runChangeLaneClassification, SystemGitDiffNamesPort } from "./github/change-lane.ts";
-import { checkDesignFreezeOwnerGate } from "./github/design-freeze-owner.ts";
-import { runDesignProtectionCommand } from "./github/design-protection.ts";
+import { runDesignProtectionCommandWithFreezeGate } from "./github/design-protection.ts";
 import { GH_COMMAND_TIMEOUT_MS, ghCommandEnv } from "./github/gh-command.ts";
 import { evaluateGithubOpsGuardWithCommitInput } from "./github/guard-commit-range.ts";
 import { collectJobSummary, renderJobSummary } from "./github/job-summary.ts";
@@ -3075,10 +3074,9 @@ github
   .action((options: { base: string; head: string; json?: boolean }) => {
     const argv = ["--base", options.base, "--head", options.head];
     if (options.json) argv.push("--json");
-    process.exitCode = runDesignProtectionCommand(argv, {
+    process.exitCode = runDesignProtectionCommandWithFreezeGate(argv, {
       git: new SystemGitCommandPort(process.cwd()),
       write: (line) => process.stdout.write(`${line}\n`),
-      freezeOwnerGate: checkDesignFreezeOwnerGate,
     });
   });
 

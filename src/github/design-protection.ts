@@ -11,9 +11,9 @@ export {
 } from "./design-protection-restructure-inputs.ts";
 export { restructureProtectedRegion } from "./design-protection-restructure-move.ts";
 
-import type {
+import {
   checkDesignFreezeOwnerGate,
-  DesignFreezeOwnerGateResult,
+  type DesignFreezeOwnerGateResult,
 } from "./design-freeze-owner.ts";
 
 import {
@@ -260,6 +260,17 @@ export function runDesignProtectionCommand(
     }
   }
   return ok ? 0 : 1;
+}
+
+/** CLI 入口用: 実 freeze owner gate を常に組み込んだ design-protection 実行。 */
+export function runDesignProtectionCommandWithFreezeGate(
+  argv: readonly string[],
+  deps: Omit<Parameters<typeof runDesignProtectionCommand>[1], "freezeOwnerGate">,
+): number {
+  return runDesignProtectionCommand(argv, {
+    freezeOwnerGate: checkDesignFreezeOwnerGate,
+    ...deps,
+  });
 }
 
 function pathsForChange(change: GitChange): string[] {
