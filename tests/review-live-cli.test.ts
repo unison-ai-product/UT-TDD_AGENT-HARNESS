@@ -25,7 +25,7 @@ import {
 } from "../src/feedback/review-attestation.ts";
 import type { ClaudeReviewInboxEntry } from "../src/runtime/claude-memory-wake.ts";
 import { resolveProjectMemoryRoot } from "../src/runtime/project-memory-root.ts";
-import { ensureTrackedProjectIdentity } from "./support/project-identity-fixture.ts";
+import { prepareReviewFixtureRoot } from "./support/delegation-record-fixture.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
 const head = "a".repeat(40);
@@ -38,8 +38,7 @@ function fixture(): {
   envelope: ClaudeReviewInboxEntry;
 } {
   const root = mkdtempSync(join(tmpdir(), "ut-review-live-cli-"));
-  roots.push(root);
-  ensureTrackedProjectIdentity(root, "fixture/review-live-cli");
+  roots.push(prepareReviewFixtureRoot(root, "fixture/review-live-cli"));
   const memoryDirectory = join(root, ".ut-tdd", "memory");
   mkdirSync(memoryDirectory, { recursive: true });
   const memoryPath = join(memoryDirectory, "feedback-d3a.md");
