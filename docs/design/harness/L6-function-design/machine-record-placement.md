@@ -82,10 +82,10 @@ ID と digest の参照 (例: `receipt: rv-123 sha256:abc...`) は許容する�
 実装の変更は無い。(a) は既存の契約を test で固定する。(b) は証跡を既存の gc 設計へ付け替える。
 
 - (a) 候補 worktree (Git の worktree 一覧に登録済み) にだけ有る receipt は、main 側から実行した merge gate に見える。Git の一覧に無い場所にだけ有る receipt は見えず、request だけが残るので `pending_request_for_head` で deny する (黙って PASS しない)。
-- (b) gc が dirty または未 merge の worktree を回収することは拒否する。この拒否の正本は新設せず、confirmed 済みの gc 設計 `docs/design/harness/L6-function-design/worktree-lifecycle.md` (#1069 / #384) の `evaluateReap` / `evaluateAutoPurge` と、その oracle である `docs/test-design/harness/L7-worktree-lifecycle-test-design.md` の `CANDIDATE-U-WTLIFE-052` (g)、`054` (b)、`060`、`061` に置く。本書は (b) の証跡を、この gc 設計の oracle へ付け替える。
+- (b) gc が dirty または未 merge の worktree を回収することは拒否する。この拒否の正本は新設せず、confirmed 済みの gc 設計 `docs/design/harness/L6-function-design/worktree-lifecycle.md` (#1069 / #384) の `evaluateReap` / `evaluateAutoPurge` と、その oracle である `docs/test-design/harness/L7-worktree-lifecycle-test-design.md` の `CANDIDATE-U-WTLIFE-052` (g)、`054` (b)、`060`、`061`、`062` に置く。本書は (b) の証跡を、この gc 設計の oracle へ付け替える。
   - 「回収」とは、戻せない喪失を指す。具体的には、自動 purge (trash の実体の削除) と branch の削除である。byte をそのまま残す trash への移動 (rename) は回収に含めない。dirty / 未 merge の worktree も、設計どおり trash へ移してよい。
   - 拒否の対象は自動の経路だけである。人が明示する `ut-tdd worktree prune --purge-confirmed <id...>` は既存の明示的な経路であり、拒否の対象に含めない。
-  - 受入 AC-037 (b) が閉じる条件は、上記 oracle 4 件 (052 (g)、054 (b)、060、061) がすべて Green になることである。実装の順は、`evaluateReap` (#2614)、reap / branch の adapter、`evaluateAutoPurge` の順とする。
+  - 受入 AC-037 (b) が閉じる条件は、上記 oracle 5 件 (052 (g)、054 (b)、060、061、062) がすべて Green になることである。`062` は reap 後に trash の中身を変えて mtime を `moved_at` 以前へ戻す変異を、実 byte の再検査で拒否することを固定する。mtime だけを見る `evaluateAutoPurge` でも 4 件は Green のままなので、`062` を欠くと dirty な実体が 14 日後に自動削除されても AC は閉じてしまう。実装の順は、`evaluateReap` (#2614)、reap / branch の adapter、`evaluateAutoPurge` の順とする。
   - doctor 側は、既存の `analyzeWorktreeTopology` の advisory のままとする。新しい check は足さない。`analyzeWorktreeTopology` の `retirable` が、未 merge の active、dirty かつ merged、branch の無い detached (保持指定なし) を含めないことは、`CANDIDATE-U-RECPL-010` が補助として固定するが、これは gc の回収の拒否そのものの証跡ではない。
 
 ## 7. 不変条件

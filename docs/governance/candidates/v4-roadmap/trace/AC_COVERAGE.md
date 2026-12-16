@@ -46,7 +46,7 @@
 | UTV4-AC-034 | UTV4-FR-023, UTV4-FR-024 (先送り) | R08 | yes | 0.4.0 | 証跡あり ((b) のみ。tests/gate-review-tier.test.ts:123-136。hybrid の intra_runtime_subagent を record の有無を見ずに無条件で deny する。record がある場合の admission は未実装で、(a)(c) は 1.0.0 の適用外。無条件 deny で (b) を満たすとみなすかは判断が要る。test は読んだだけで未実行。受入済みではない。非著者判定待ち) |
 | UTV4-AC-035 | UTV4-FR-025 | R09 | no | 0.5.0 | 未実行 |
 | UTV4-AC-036 | UTV4-FR-026 | R09 | yes | 0.5.0 | 未実行 |
-| UTV4-AC-037 | UTV4-FR-027 | R05 | yes | 0.3.0 | 証跡あり ((a)(c) のみ。main の CI run 49232154754、#2476。(b) は証跡なし。gc が dirty / 未 merge の worktree を回収することの拒否は、worktree-lifecycle の `CANDIDATE-U-WTLIFE-052` (g)、`054` (b)、`060`、`061` が Green になるまで未達で、順は #2614、reap / branch adapter、`evaluateAutoPurge`。置き換えの経緯は #2470。canary release note の合格記録は未確認で、受入済みではない。非著者判定待ち) |
+| UTV4-AC-037 | UTV4-FR-027 | R05 | yes | 0.3.0 | 証跡あり ((a)(c) のみ。main の CI run 49232154754、#2476。(b) は証跡なし。gc が dirty / 未 merge の worktree を回収することの拒否は、worktree-lifecycle の `CANDIDATE-U-WTLIFE-052` (g)、`054` (b)、`060`、`061`、`062` (reap 後の変更と mtime 偽装を実 byte の再検査で拒否) が Green になるまで未達で、順は #2614、reap / branch adapter、`evaluateAutoPurge`。置き換えの経緯は #2470。canary release note の合格記録は未確認で、受入済みではない。非著者判定待ち) |
 | UTV4-AC-038 | UTV4-FR-004 | R05 | yes | 0.3.0 | 契約のみ (L4 の記述だけ) |
 | UTV4-AC-039 | UTV4-FR-028 (先送り) | R07 | no | 対象外 | 未実行 |
 | UTV4-AC-040 | UTV4-FR-029 | R07 | yes | 0.3.0 | 未実行 |
