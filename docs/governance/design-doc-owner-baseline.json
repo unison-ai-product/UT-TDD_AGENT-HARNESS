@@ -228,7 +228,6 @@
     "docs/test-design/harness/L7-hook-timeout-budget-test-design.md",
     "docs/test-design/harness/L7-hosted-pack-release-acceptance-test-design.md",
     "docs/test-design/harness/L7-human-free-acceptance-test-design.md",
-    "docs/test-design/harness/L7-issue-binding-projection-state-test-design.md",
     "docs/test-design/harness/L7-lane-addressed-notification-ledger-test-design.md",
     "docs/test-design/harness/L7-main-checkout-lag-warning-test-design.md",
     "docs/test-design/harness/L7-memory-clean-cut-replacement-test-design.md",
