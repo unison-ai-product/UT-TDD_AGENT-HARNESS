@@ -1500,7 +1500,7 @@ describe("L7 CLI surface closure", () => {
     );
   });
 
-  it("CANDIDATE-U-TEAMRET-002: team suggest --design-docs output is unchanged by the retirement", () => {
+  it("CANDIDATE-U-TEAMRET-002: pre-team-run snapshot; later S7 doc id/path only", () => {
     const run = runCli([
       "team",
       "suggest",

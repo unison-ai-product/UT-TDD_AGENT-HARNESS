@@ -1,6 +1,7 @@
 ---
 doc_type_id: DOC-L0-CHARTER
 layer: L0
+owner: PM
 status: draft
 plan: docs/plans/PLAN-L0-01-vmodel-harness-upgrade-charter.md
 related_concept: docs/governance/ut-tdd-agent-harness-concept_v3.1.md

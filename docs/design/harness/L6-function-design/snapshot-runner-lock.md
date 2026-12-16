@@ -140,12 +140,12 @@ issue: 1665
 | busy | `snapshot-lock: busy holder_pid=<pid> holder_repo=<path> since=<acquiredAt> generation=<g> waited_ms=<n> lock=<dir>` と、待つには `UT_TDD_SNAPSHOT_LOCK_WAIT_MS` を使うこと・死んだ holder は次の起動で置き換えられることを示す 2 行目 |
 | unavailable | `snapshot-lock: unavailable reason=<code> lock=<dir>` (`reason` は手順書 §3.1 の code、`malformed`、`generation_missing`、`query_failed`、`identity_unavailable` のどれか。identity の理由は固定値で、OS error message・stderr・環境変数を含めない) |
 | 解放の失敗 | `snapshot-lock: release-failed reason=<code> generation=<g> lock=<dir>` |
-| 待ち始め | `snapshot-lock: waiting position=<k>/<n> holder_pid=<pid> lock=<dir>` (1 回) |
-| 待っている間 | `snapshot-lock: still-waiting waited_ms=<n> position=<k>/<n>` (60,000 ms ごとに 1 行。繰り返しごとには出さない) |
+| 待ち始め | `snapshot-lock: waiting position=<k>/<n> holder_pid=<pid> holder_repo=<path> held_ms=<n> lock=<dir>` (1 回。`held_ms` は holder の取得 (acquiredAt) からの経過 ms で、読めなければ空) |
+| 待っている間 | `snapshot-lock: still-waiting waited_ms=<n> position=<k>/<n> holder_pid=<pid> holder_repo=<path> held_ms=<n>` (60,000 ms ごとに 1 行。繰り返しごとには出さない) |
 | CI | `snapshot-lock: skipped reason=ci` |
 | 入れ子 | `snapshot-lock: nested generation=<g> holder_pid=<pid>` |
 
-`holder_repo` は表示のためだけの値で、判定には使わない。
+`holder_repo` と `held_ms` は表示のためだけの値で、判定には使わない (待っている worker が誰に止められているかを見えるようにする。#1084)。
 
 ## 10. Vitest の一時 dir の衝突
 

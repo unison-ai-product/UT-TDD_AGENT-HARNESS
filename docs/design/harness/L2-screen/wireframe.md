@@ -1,5 +1,6 @@
 ---
 layer: L2
+owner: PM
 sub_doc: wireframe
 status: confirmed  # G2 freeze (PO サインオフ 2026-06-22、gate-design §2 G2=PASS)。Low-Fi 材料化 PLAN-L2-04。③ pair=L10-ux-validation-test-design.md (PLAN-RECOVERY-09、PLAN-L7-459 H4)。
 default_policy: low-fi-in-harness
