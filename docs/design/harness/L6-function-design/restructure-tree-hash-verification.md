@@ -21,7 +21,7 @@ issue: 2238
 | 2026-12-07 | 初版 (草案) | PO 決定 C' (#2196、2026-12-04) で、再編のリハーサルが工程 ④ の凍結の入口条件になった (roadmap 版 2.14、canary.16 の行)。入口条件の 3 つ目「期待 tree の tree hash が exact head と一致」を、目視ではなく手順として確かめられるようにする。移動表の凍結 (#2234) と codemod の実装 (#2235・#2237) が並行して進むため、本書は両者の契約を path で参照し、複製しない |
 | 2026-12-09 | 期待 tree の再生成を、gate の有効 tree (`design-protection-restructure-move.md` §3・§4) に追従させる §4.1 を追加し、§6 に失敗の分類 4 つ、§8 に記録の項目を足す | PR #2466 (#2344) が期待 tree `TE` の対象を「`T0` に記帳の path だけ信頼済みの `B` の blob を重ねた tree `T0'`」に改めた。現行の検証手順は `base_commit` の tree だけから期待 tree を作るので、リハーサルの期待 tree が gate の `TE` と食い違う (#2238 の Codex lane の報告)。重ね合わせの実装を 2 つに増やさず、gate と同じ入口で `TE` を得る契約だけを足す |
 | 2026-12-09 | §4.1 の信頼根、`B`・`T0`・比較用 commit・exact head の区別、`trusted_base` なしの verdict の優先順位、事前検査と事後検査の分離を確定。§5 の固定入力に `B` を足し、§6 の `checkout_dirty` を 1 行にし、§8 の互換の範囲を `result` に絞る | #2469 の正式 review (r1、FLAG) と実装 lane の早期確認 (#2238 のコメント 7549131217・7549177112) への是正。(1) `trusted_base` 未指定を無条件に `partial` とした記述が §7 の「tree 不一致は失敗」と衝突した。(2) 053 の (iii) が、報告を見て初めて分かる digest の不一致に「期待 tree を作らず」を求めていた。(3) 検証する exact head の親を `T0` に固定したが、通常は `B` ≠ `T0` である。(4) 形式の検査だけでは `B` が信頼済みの main の commit である根拠にならない。(5) 旧 `success` の bytes の維持と `partial` の上限は両立しない |
-| 2026-12-16 | §4.1 の既存 gate helper を注入 port 経由で再利用し、事前検査、各生成 1 呼出、verify 合計 2 呼出を規定。L7 040・044・051 の成功 fixture と回数を同期 | Control #2238 承認 (c7758145975) と gate 接続の確認。tree overlay の二重実装・TE の自己申告・独立再生成 1 回あたり複数呼出を防ぐ |
+| 2026-12-16 | §4.1 の既存 gate helper を注入 port 経由で再利用し、事前検査、各生成 1 呼出、verify 合計 2 呼出を規定。L7 040・044・051 の成功 fixture と回数を同期。r1 FLAG 是正として信頼根の祖先向き、port 未注入、port 戻り値不一致を明記 | Control #2238 承認 (c7758145975) と gate 接続の確認、#2684 r1 review。tree overlay の二重実装・TE の自己申告・独立再生成 1 回あたり複数呼出・誤った祖先条件を防ぐ |
 
 ## 1. 範囲と所有境界
 
@@ -51,7 +51,7 @@ issue: 2238
 | 移動表 | RP §4.1 の JSON (置き場 `docs/governance/candidates/v4-roadmap/migration/`)。path と sha256 を記録する | RP §4.1 の規則 1〜7 に合格する。表の file は codemod の commit の tree から読む |
 | codemod の commit | codemod の実装と解決表 (sidecar、codemod 契約 §6) を含む commit の SHA | `git cat-file -e` が通る。解決表は 1 つに決まる (`resolution_ambiguous` で止まらない) |
 | exact head | 比べる相手の commit の SHA。④-1 の切り替えの branch の head、またはリハーサルの使い捨て branch の head | commit である。branch 名・`HEAD`・相対 ref (`HEAD~1` など) は受け付けず、40 桁の SHA だけを受ける。検証の記録に SHA を残す |
-| `trusted_base` (`B`) | 信頼済み `refs/remotes/origin/main` の commit。§4.1 の検査を満たす SHA | 呼出元が権威ある `origin` から `main` を fetch した後の ref から解決する。verifier は 40 桁・commit・`T0` の祖先・codemod commit=`B`・`B` が ref の祖先または等しいことを gate 呼出し前に検査する。任意の caller assertion のみでは信頼根にならない |
+| `trusted_base` (`B`) | 信頼済み `refs/remotes/origin/main` の commit。§4.1 の検査を満たす SHA | 呼出元が権威ある `origin` から `main` を fetch した後の ref から解決する。verifier は 40 桁・commit・`T0` が `B` の祖先または等しいこと・codemod commit=`B`・`B` が ref の祖先または等しいことを gate 呼出し前に検査する。任意の caller assertion のみでは信頼根にならない |
 
 - 3 つの object (`base_commit`、codemod の commit、exact head) は、すべて検証する repo の object database に存在しなければならない。無ければ fetch を促して止める。working tree・index・現在の branch は入力ではない。
 - object format は SHA-1 に限る。`git rev-parse --show-object-format` が `sha1` 以外なら、`object_format_unsupported` で止める (tree hash の長さと意味が変わるため、SHA-256 は対象外。使うなら本書を改訂する)。
@@ -117,11 +117,11 @@ gate (`design-protection-restructure-move.md` §3・§4・§9、codemod 契約 �
 
 | 入力 | 内容 | 検査 |
 |---|---|---|
-| `trusted_base` (`B`) | 信頼済みの main の commit。リハーサルでは、凍結した表と記帳の変更を含む `origin/main` の commit。本番の gate では `B = H^1` (gate §3。CI が `--base` で渡す) | 40 桁の SHA だけを受ける。commit である。`base_commit` が `B` の祖先、または `B` に等しい。codemod の commit が `B` と等しい (gate の `codemodCommit` は `B`)。`B` が `refs/remotes/origin/main` の祖先、または等しい (`git merge-base --is-ancestor`)。外れたら `trusted_base_invalid` |
+| `trusted_base` (`B`) | 信頼済みの main の commit。リハーサルでは、凍結した表と記帳の変更を含む `origin/main` の commit。本番の gate では `B = H^1` (gate §3。CI が `--base` で渡す) | 40 桁の SHA だけを受ける。commit である。`base_commit` (`T0`) が `B` の祖先、または `B` に等しい。codemod の commit が `B` と等しい (gate の `codemodCommit` は `B`)。`B` が `refs/remotes/origin/main` の祖先、または等しい (`git merge-base --is-ancestor`)。外れたら `trusted_base_invalid` |
 
 - `trusted_base` を渡すと、検証器は §4 の手順 4 を、本節の方法に置き換える。渡さないときは従来どおり `base_commit` の tree だけから期待 tree を作るが、その実行の `verdict` は `success` にならない。gate の `TE` との一致を確かめていないためである。ただし失敗が優先する: 失敗の条件 (tree 不一致、独立した参照検査の `fail` など) に当たる実行は `failure` のままで、他の条件がすべて揃って `success` になるはずだった実行だけを `partial` に下げる (§8)。
 - **信頼根 (呼出元の前提条件)**: 40 桁・commit 型・`T0` の子孫・codemod の commit が `B` と等しい、という形式の検査は、`B` が信頼済みの main の commit である根拠にならない。`T0` から分かれた別の枝の commit も、同じ形式を満たすためである。検証器が `B` の tree から gate の module と記帳の blob を読むので、`B` の信頼が崩れると、任意の局所の子孫から gate の module を読み込む読み方になる。したがって、信頼根の確定を呼出元の明示的な前提条件とする。呼出元は、検証の直前に権威ある remote (`origin`) から `main` を fetch し、`refs/remotes/origin/main` をその tip にしておく。検証器は、入力の `B` をこの ref に照合し (上の表の最後の検査)、外れたら `trusted_base_invalid` で止める。この照合に合格するまで、`B` の tree から gate の module を読み込まない。ref が呼出元の fetch によるものであること自体は検証器が確かめられず、前提条件のままである。本番の gate (CI) は、`B = H^1` を CI の文脈から得る (gate §3)。
-- **gate port の注入境界**: composition root は `buildTrustedRestructureExpectedTree({ git, trustedBase, pin, codemod? })` を包む port を `src/restructure` の verifier に注入する。verifier は `src/github` を import せず、tree overlay・`T0'`・`TE` の生成を複製しない。port は既存 gate helper の成功値 (`trustedBase`, `t0Commit`, `effectiveTreeOid`, `overlaidPaths`, `treeOid`, `report`) と失敗理由をそのまま返す。人が使う verifier の入力は `B`・移動表等の識別子だけで、`effectiveTree`、`T0'`、`TE` を受け取らない。注入 port が無いまま `B` を渡した場合は `input_missing` で停止し、legacy codemod 経路へ黙って fallback しない。
+- **gate port の注入境界**: composition root は `buildTrustedRestructureExpectedTree({ git, trustedBase, pin, codemod? })` を包む port を `src/restructure` の verifier に注入する。verifier は `src/github` を import せず、tree overlay・`T0'`・`TE` の生成を複製しない。port は既存 gate helper の成功値 (`trustedBase`, `t0Commit`, `effectiveTreeOid`, `overlaidPaths`, `treeOid`, `report`, `treeEntries`, `effectiveTreeEntries`) と失敗理由をそのまま返す。人が使う verifier の入力は `B`・移動表等の識別子だけで、`effectiveTree`、`T0'`、`TE` を受け取らない。注入 port が無いまま `B` を渡した場合は `input_missing` で停止し、legacy codemod 経路へ黙って fallback しない。
 - **port shape**: verifier が呼ぶ dependency は `trustedExpectedTree({ repoDir, trustedBase }) => TrustedExpectedTreeBuildLike` とする。`TrustedExpectedTreeBuildLike` は helper の union と同じ観測可能な shape: 成功 `{ ok: true, trustedBase, t0Commit, effectiveTreeOid, overlaidPaths, treeOid, report, treeEntries, effectiveTreeEntries }`、失敗 `{ ok: false, reasons }`。adapter は gate 側の承認 pin (`RestructureMovePin`) に束縛され、verifier の利用者は pin を上書きできない。検証器は戻り値の `trustedBase` と `t0Commit` を要求値と照合し、report の `effective_tree` / comparison commit 条件も検査してから `treeOid` を `expected_tree` に採る。
 - **呼出回数と事前検査**: 各独立した期待 tree 生成につき gate port はちょうど 1 回呼ぶ。`computeExpectedTree` は 1 回、`runVerification` は初回生成と別 checkout の rerun で各 1 回、合計 2 回呼ぶ。`B` の ref/祖先検査、pin/表の事前検査が失敗した場合は port を呼ばない。rerun は前回の `TE` を再利用せず gate を独立に再実行する。
 - `base_commit` (`T0`) は論理 base のままである。入力の検査 (§2)、移動表の `base_commit` との一致 (`table_invalid`)、解決表の `move_table_sha256` の一致は、`B` や `T0'` の oid ではなく `T0` について行う。有効 tree の oid を `base_commit` として渡さない。
@@ -167,17 +167,16 @@ gate (`design-protection-restructure-move.md` §3・§4・§9、codemod 契約 �
 | 分類 | 条件 | exit |
 |---|---|---|
 | `input_missing` | 3 つの object のどれかが repo に無い、または SHA でない | 2 |
-| `trusted_base_invalid` | `trusted_base` が commit/ref/祖先条件を満たさない、または ref の事前検査に失敗 | 2 |
 | `base_not_ancestor_of_head` | `base_commit` が exact head の祖先でない | 2 |
 | `object_format_unsupported` | SHA-1 以外 | 2 |
 | `table_invalid` | 移動表が RP §4.1 の規則 1〜7 に外れる (どの規則かを含める) | 2 |
 | `codemod_stopped` | codemod が `blocked_*`・`resolution_*`・`attribute_change` などで止まった | 4 |
 | `tree_mismatch` | 期待 tree と実際の tree の SHA が違う | 1 |
 | `nondeterministic` | 再実行または環境の間で、期待 tree が違う | 3 |
-| `trusted_base_invalid` | §4.1 の `trusted_base` の検査に外れた | 2 |
+| `trusted_base_invalid` | §4.1 の `trusted_base` の形式、commit、`T0` 祖先、codemod commit、または `refs/remotes/origin/main` の検査に外れた | 2 |
 | `bookkeeping_invalid` | §4.1 の重ね合わせが、gate の記帳の path の条件に外れた | 2 |
 | `digest_mismatch` | §4.1 の移動表または解決表の sha256 の不一致 | 2 |
-| `effective_tree_mismatch` | §4.1 の事後条件に外れた (入口の報告の `effective_tree` または `base_commit`、比較用 commit `C` の親または tree) | 2 |
+| `effective_tree_mismatch` | §4.1 の事後条件に外れた (port の `trustedBase` または `t0Commit`、入口の報告の `effective_tree` または `base_commit`、比較用 commit `C` の親または tree) | 2 |
 | `checkout_dirty` | clean checkout が、手順 4 の前、手順 7、または集約の入力の環境の証跡 (`status_porcelain_empty: false`) で clean でない | 2 |
 
 **不一致の差分の見せ方** (`tree_mismatch` のとき。目的は、codemod の対象外に混ざった変更の特定である):
