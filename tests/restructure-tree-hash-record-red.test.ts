@@ -15,7 +15,7 @@ import {
   verifyInput,
 } from "./support/restructure-tree-hash-fixture.ts";
 
-// Issue #2238 L7 §6 一致の主張の範囲と記録 (CANDIDATE-U-RTREEHASH-040〜045)。実装は未実装の Red。
+// Issue #2238 L7 §6 一致の主張の範囲と記録 (CANDIDATE-U-RTREEHASH-040〜045)。Green 済み oracle と Red を併記する。
 
 const ALL_PASS = {
   "1": "pass",
@@ -117,7 +117,7 @@ function trustedInput(
 }
 
 describe("restructure tree hash: claim scope and record (Red)", () => {
-  redWithPreparationPair("CANDIDATE-U-RTREEHASH-040: a tree match alone is not success", (t) => {
+  greenOracle("CANDIDATE-U-RTREEHASH-040: a tree match alone is not success", (t) => {
     withScenario(
       (s) => {
         const head = s.head();
@@ -311,7 +311,7 @@ describe("restructure tree hash: claim scope and record (Red)", () => {
     },
   );
 
-  redWithPreparationPair(
+  greenOracle(
     "CANDIDATE-U-RTREEHASH-044: committing the record later changes neither tree nor the result",
     (t) => {
       withScenario(
@@ -342,7 +342,7 @@ describe("restructure tree hash: claim scope and record (Red)", () => {
     },
   );
 
-  redWithPreparationPair(
+  greenOracle(
     "CANDIDATE-U-RTREEHASH-045: every input identifier is recorded, and a missing one blocks the record",
     (t) => {
       withScenario((s) => {
