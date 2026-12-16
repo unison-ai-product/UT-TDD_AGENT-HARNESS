@@ -133,6 +133,40 @@ interface PreparedSegmentCandidate {
   escapedVariants: readonly string[];
 }
 
+const BASENAME_PATTERN_SOURCE_LIMIT = 4096;
+
+function escapeRegexLiteral(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function prepareBasenameMatcher(moves: readonly MoveEntry[]): (line: string) => boolean {
+  const names = [...new Set(moves.map((move) => posix.basename(move.from)))];
+  if (names.length === 0) return () => false;
+
+  const chunks: string[][] = [];
+  let current: string[] = [];
+  let currentLength = 0;
+  for (const name of names) {
+    const escaped = escapeRegexLiteral(name);
+    const addedLength = escaped.length + (current.length > 0 ? 1 : 0);
+    if (
+      escaped.length + 4 > BASENAME_PATTERN_SOURCE_LIMIT ||
+      (current.length > 0 && currentLength + addedLength + 4 > BASENAME_PATTERN_SOURCE_LIMIT)
+    ) {
+      if (escaped.length + 4 > BASENAME_PATTERN_SOURCE_LIMIT) return () => true;
+      chunks.push(current);
+      current = [];
+      currentLength = 0;
+    }
+    current.push(escaped);
+    currentLength += escaped.length + (current.length > 1 ? 1 : 0);
+  }
+  if (current.length > 0) chunks.push(current);
+
+  const patterns = chunks.map((chunk) => new RegExp(`(?:${chunk.join("|")})`));
+  return (line) => patterns.some((pattern) => pattern.test(line));
+}
+
 export type PreparedCandidateFinder = (
   line: string,
   file: string,
@@ -243,10 +277,11 @@ function prepareSegmentCandidates(moves: readonly MoveEntry[]): PreparedSegmentC
 function preparedSegmentCandidates(
   line: string,
   prepared: readonly PreparedSegmentCandidate[],
+  options: { quoted: boolean; escaped: boolean } = { quoted: true, escaped: true },
 ): Candidate[] {
   const candidates: Candidate[] = [];
   for (const { move, quotedPattern, escapedVariants } of prepared) {
-    if (quotedPattern) {
+    if (options.quoted && quotedPattern) {
       for (const match of line.matchAll(quotedPattern)) {
         const start = match.index ?? 0;
         candidates.push({
@@ -258,6 +293,7 @@ function preparedSegmentCandidates(
         });
       }
     }
+    if (!options.escaped) continue;
     for (const text of escapedVariants) {
       for (const start of findAll(line, text)) {
         candidates.push({ start, end: start + text.length, move, kind: "segment_split", text });
@@ -270,47 +306,50 @@ function preparedSegmentCandidates(
 function candidatesForLineWithSegments(
   line: string,
   file: string,
-  context: { index: CandidateIndex; segments: Candidate[] },
+  context: { index: CandidateIndex; segments: Candidate[]; scanPathAndBasename: boolean },
 ): Candidate[] {
   const { index, segments } = context;
+  const { scanPathAndBasename } = context;
   const { moves } = index;
   const spans = urlSpans(line);
   const candidates: Candidate[] = [];
   const relatives = relativeCandidates(line, file, index);
   candidates.push(...relatives);
   candidates.push(...segments);
-  for (const move of moves) {
-    for (const start of findAll(line, move.from)) {
-      const candidate = moveAt(line, start, move);
-      if (!candidate) continue;
-      const url = spans.find((span) => inSpan(start, span));
-      if (url?.kind === "excluded_pinned" || url?.kind === "excluded_foreign_repo") {
-        candidates.push({ ...candidate, kind: url.kind });
-      } else if (url?.kind === "main_repo" && candidate.kind === "ambiguous") {
-        candidates.push({ ...candidate, kind: "path" });
-      } else {
-        candidates.push(candidate);
+  if (scanPathAndBasename) {
+    for (const move of moves) {
+      for (const start of findAll(line, move.from)) {
+        const candidate = moveAt(line, start, move);
+        if (!candidate) continue;
+        const url = spans.find((span) => inSpan(start, span));
+        if (url?.kind === "excluded_pinned" || url?.kind === "excluded_foreign_repo") {
+          candidates.push({ ...candidate, kind: url.kind });
+        } else if (url?.kind === "main_repo" && candidate.kind === "ambiguous") {
+          candidates.push({ ...candidate, kind: "path" });
+        } else {
+          candidates.push(candidate);
+        }
       }
     }
-  }
-  for (const move of moves) {
-    const name = posix.basename(move.from);
-    for (const start of findAll(line, name)) {
-      const end = start + name.length;
-      if (candidates.some((item) => start < item.end && item.start < end)) continue;
-      const sentencePeriod = terminalPeriod(line, end);
-      if (
-        bytePathChar(line[start - 1]?.charCodeAt(0)) ||
-        (bytePathChar(line[end]?.charCodeAt(0)) && !sentencePeriod)
-      )
-        continue;
-      candidates.push({
-        start,
-        end,
-        move,
-        kind: /^[A-Za-z]+$/.test(name) ? "tail_generic" : "tail_distinctive",
-        text: name,
-      });
+    for (const move of moves) {
+      const name = posix.basename(move.from);
+      for (const start of findAll(line, name)) {
+        const end = start + name.length;
+        if (candidates.some((item) => start < item.end && item.start < end)) continue;
+        const sentencePeriod = terminalPeriod(line, end);
+        if (
+          bytePathChar(line[start - 1]?.charCodeAt(0)) ||
+          (bytePathChar(line[end]?.charCodeAt(0)) && !sentencePeriod)
+        )
+          continue;
+        candidates.push({
+          start,
+          end,
+          move,
+          kind: /^[A-Za-z]+$/.test(name) ? "tail_generic" : "tail_distinctive",
+          text: name,
+        });
+      }
     }
   }
   const precedence: Record<ReferenceKind, number> = {
@@ -344,11 +383,40 @@ function candidatesForLineWithSegments(
 /** Prepare move-table-only segment patterns once, then reuse them for each scanned line. */
 export function prepareCandidateFinder(moves: readonly MoveEntry[]): PreparedCandidateFinder {
   const prepared = prepareSegmentCandidates(moves);
-  return (line, file, index) =>
-    candidatesForLineWithSegments(line, file, {
+  const containsMoveBasename = prepareBasenameMatcher(moves);
+  const segmentCache = new Map<string, Candidate[]>();
+  const segmentCacheLimit = 4096;
+  return (line, file, index) => {
+    const scanPathAndBasename = containsMoveBasename(line);
+    const hasQuote = line.includes('"') || line.includes("'") || line.includes("`");
+    const hasQuotedSegment = hasQuote && line.includes(",");
+    const hasEscapedSegment = line.includes("\\");
+    const canContainSegment = hasQuotedSegment || hasEscapedSegment;
+    if (!canContainSegment) {
+      return candidatesForLineWithSegments(line, file, {
+        index: { ...index, moves },
+        segments: [],
+        scanPathAndBasename,
+      });
+    }
+    let segments = segmentCache.get(line);
+    if (!segments) {
+      segments = preparedSegmentCandidates(line, prepared, {
+        quoted: hasQuotedSegment,
+        escaped: hasEscapedSegment,
+      }).map((candidate) => Object.freeze(candidate));
+      if (segmentCache.size >= segmentCacheLimit) {
+        const oldest = segmentCache.keys().next().value;
+        if (oldest !== undefined) segmentCache.delete(oldest);
+      }
+      segmentCache.set(line, segments);
+    }
+    return candidatesForLineWithSegments(line, file, {
       index: { ...index, moves },
-      segments: preparedSegmentCandidates(line, prepared),
+      segments: segments.map((candidate) => ({ ...candidate })),
+      scanPathAndBasename,
     });
+  };
 }
 
 /** Compatibility entry point; callers may continue supplying the original three-field index. */
@@ -356,5 +424,6 @@ export function candidatesForLine(line: string, file: string, index: CandidateIn
   return candidatesForLineWithSegments(line, file, {
     index,
     segments: segmentCandidates(line, index.moves),
+    scanPathAndBasename: true,
   });
 }

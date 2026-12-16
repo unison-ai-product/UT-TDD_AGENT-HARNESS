@@ -19,7 +19,7 @@ issue: 871
 本書はその §3 入力の取り出し、§4 登録簿に無い新しい依存、§5 ライセンスの記録と照合、§6 v4 の補強だけを理由とする依存、§7 その他の finding、§9 不変条件を検証する oracle を定義する。PO の決定 (2026-12-11) により、署名鍵・承認の暗号検証・`ApprovalVerifier` に関する oracle は持たない。
 共有の `docs/test-design/harness/L7-unit-test-design.md` には索引行を足さない。本書が詳細の正本である。
 
-この pair-freeze では候補 ID `CANDIDATE-U-DEPREG-001`〜`013` を宣言する。正式 ID への昇格は、citing test が main に入った後の昇格 PR で 1:1 に行う。oracle ファミリ ID `U-DEPREG` は既存の `U-` ファミリと重複しない。
+この pair-freeze では候補 ID `CANDIDATE-U-DEPREG-001`〜`014` を宣言する。正式 ID への昇格は、citing test が main に入った後の昇格 PR で 1:1 に行う。oracle ファミリ ID `U-DEPREG` は既存の `U-` ファミリと重複しない。
 
 ## 2. fixture
 
@@ -44,15 +44,16 @@ issue: 871
 | `CANDIDATE-U-DEPREG-011` | 全 finding の並びを確かめる入力 (複数の違反) を、新しい依存と entry の順序を入れ替えて 2 回渡す。昇順の entry `[a,b]` に未登録の新しい依存 `c` を加えた入力と、`[b,a]` に入れ替えた入力 | `dependency-registry-unsorted` を除く意味的 finding は 2 回で一致し、`rule`、`name` の順で並ぶ。`[a,b]` は `unsorted` を出さず `[b,a]` だけが出す (005 (f) と矛盾しない) | 入力の順序で意味的 finding が変わる / 並びの診断を入力順に依存させない (並びの乱れを見逃す) |
 | `CANDIDATE-U-DEPREG-012` | `ok` と summary を確かめる入力。(a) finding 0 件、(b) finding 3 件 | (a) `ok=true` で末尾が `new=<n> registered=<n> findings=0`、(b) `ok=false` で `findings=3` | finding があるのに `ok=true` / summary の件数のずれ |
 | `CANDIDATE-U-DEPREG-013` | `checkDependencyRegistry(repoRoot)` を (a) 実 repo、(b) 一時 repo (base に無い依存を `package.json` へ足し、entry を足さない)、(c) 一時 repo (`origin/main` が解決できない) に対して呼ぶ | (a) `ok=true` (main では新しい依存が 0 件)。特定の件数や名前を期待値に持たない、(b) `dependency-unregistered` で `ok=false`、(c) `dependency-registry-input-unreadable` で `ok=false` (黙って通さない) | 実 repo で新しい依存の増加を検出できない / base が無いのに通す / doctor に配線されない |
+| `CANDIDATE-U-DEPREG-014` | 新しい依存 `zod` の `adopted` entry (license は lockfile と一致) の `decision_record` が、(a) 発注者の言葉の引用で対象と revision に束縛された PO の指示 record、(b) エージェントが偽造した record (出どころが AI の解釈。license は一致、`decision` は `adopted`)、(c) 既存の record に無い識別子、(d) `decision_record` が空文字 (欄が無い entry は parse で `dependency-registry-schema-invalid`)、(e) 別の依存・別の revision を名指す record。入力 `decisionProvenance` は既存の出どころ検査 (UTV4-FR-001) の結果の写像 | (a) finding 0 件、(b)(c)(d)(e) `dependency-decision-provenance-unverified` で `ok=false` | 偽造した decision record を通す (license 一致と `adopted` だけで通す) / 出どころ検査を呼ばず自己申告を信じる / 別対象の record を流用できる |
 
 ## 4. 昇格と引用の方針
 
-- `CANDIDATE-U-DEPREG-001`〜`013` は、src/ を含まない昇格 PR で候補 ID から正式 ID へ 1:1 に昇格する (§1)。先頭セルの書き直しと Red のテスト名の引用の書き換えは同時に入れる。
+- `CANDIDATE-U-DEPREG-001`〜`014` は、src/ を含まない昇格 PR で候補 ID から正式 ID へ 1:1 に昇格する (§1)。先頭セルの書き直しと Red のテスト名の引用の書き換えは同時に入れる。
 - 013 の (a) は登録簿の件数や特定の値を期待値に持たない。依存の追加・削除の PR で改訂不要である。
 
 ## 5. 範囲外
 
-- PO の承認の機械検証 (署名鍵、`ApprovalVerifier`、`git verify-commit`、鍵のローテーション)。PO の決定 (2026-12-11) で採らない。採否はエージェントがその場で PO に確認し、entry に記録する。
+- PO の承認の機械検証 (署名鍵、`ApprovalVerifier`、`git verify-commit`、鍵のローテーション)。PO の決定 (2026-12-11) で採らない。採否はエージェントがその場で PO に確認し、entry に記録する。出どころの照合は暗号検証ではなく、既存の出どころ検査 (UTV4-FR-001) を使う (014)。
 - GitHub Actions の `uses:`、脆弱性・保守状況・provenance の審査と定期の見直し、`docker://`、transitive な依存、版の固定の検査 (L6 §10)。
 - 内部部品カタログ (AC-087 (c)、撤回済み)。
 - 責務の分け方の意味的な良し悪し、メッセージ文言の細部。
