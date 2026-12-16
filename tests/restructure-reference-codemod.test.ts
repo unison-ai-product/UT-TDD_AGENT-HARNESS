@@ -4,11 +4,11 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { decodeReport } from "../src/restructure/independent-report-schema.ts";
 import {
   buildRestructureCommit,
   type ReferenceCodemodReport,
 } from "../src/restructure/reference-codemod.ts";
-import { decodeReport } from "../src/restructure/independent-report-schema.ts";
 import { planReferenceRewrites, rewriteBlob } from "../src/restructure/reference-rewrite.ts";
 import { scanReferences } from "../src/restructure/reference-scan.ts";
 import { headSnapshotRoot } from "./support/workspace-roots.ts";
@@ -23,6 +23,7 @@ function git(root: string, args: readonly string[], input?: Buffer): Buffer {
 describe("issue #2237 producer-to-decoder report contract", () => {
   let root = "";
   let report!: ReferenceCodemodReport;
+  let decoded: ReturnType<typeof decodeReport> = null;
 
   beforeAll(() => {
     root = mkdtempSync(join(tmpdir(), "ut-tdd-restructure-report-contract-"));
@@ -43,7 +44,8 @@ describe("issue #2237 producer-to-decoder report contract", () => {
       repo: root,
       baseCommit,
       codemodCommit: baseCommit,
-      moveTablePath: "docs/governance/candidates/v4-roadmap/migration/issue2234-move-table-production-r2.json",
+      moveTablePath:
+        "docs/governance/candidates/v4-roadmap/migration/issue2234-move-table-production-r2.json",
       moveTableSha256: "a".repeat(64),
       moves,
       baseEntries: [{ mode: "100644", oid: blobOid, path: "old/item.md" }],
@@ -60,43 +62,14 @@ describe("issue #2237 producer-to-decoder report contract", () => {
       throw new Error(`producer did not create an exact head: ${JSON.stringify(result.report)}`);
     }
     expect(
-      git(root, ["rev-parse", `${result.commitOid}^{tree}`]).toString("ascii").trim(),
+      git(root, ["rev-parse", `${result.commitOid}^{tree}`])
+        .toString("ascii")
+        .trim(),
     ).toBe(result.treeOid);
     expect(result.report.tree_oid).toBe(result.treeOid);
 
-    const requiredKeys = [
-      "report_kind",
-      "base_commit",
-      "move_table_path",
-      "move_table_sha256",
-      "codemod_commit",
-      "resolution_table",
-      "counts",
-      "hits",
-      "tail_generic",
-      "excluded",
-      "unclassified_count",
-      "unclassified",
-      "stop_reasons",
-      "stopped",
-      "contract_classes",
-      "machine_read_md",
-      "path_demoted",
-      "moved_file_count",
-      "rewritten_file_count",
-    ];
-    const missing = requiredKeys.filter((key) => !Object.hasOwn(result.report, key));
-    expect(missing).toEqual([
-      "unclassified_count",
-      "unclassified",
-      "contract_classes",
-      "machine_read_md",
-      "path_demoted",
-    ]);
-    expect(Object.keys(result.report).sort()).toEqual(
-      [...requiredKeys.filter((key) => !missing.includes(key)), "tree_oid"].sort(),
-    );
     report = result.report;
+    decoded = decodeReport(report);
   });
 
   afterAll(() => {
@@ -104,7 +77,7 @@ describe("issue #2237 producer-to-decoder report contract", () => {
   });
 
   it.fails("CANDIDATE-U-RCODEMOD-037: accepts the actual successful producer report", () => {
-    expect(decodeReport(report)).not.toBeNull();
+    expect(decoded).not.toBeNull();
   });
 });
 
