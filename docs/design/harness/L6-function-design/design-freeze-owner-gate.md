@@ -36,16 +36,17 @@ freeze は repo 内に専用の入口を持たない。`operating-rules-review-m
 | freeze した者の family | freeze commit の本文の `Co-Authored-By:` trailer を読む。値が `Claude` で始まれば `claude`、`Codex` または `OpenAI` または `GPT` で始まれば `codex`。trailer が無い・どちらでもない・両方ある場合は `unknown` |
 | owner の family | 文書 frontmatter の `owner:` の値の丸括弧の中の語 (`owner: PM (claude)` なら `claude`、`PM (codex)` なら `codex`)。丸括弧が無い・どちらでもない場合は `unknown` |
 
+- `owner: PM` を新たに割り当てた文書を次に freeze するときは、実担当 family を括弧内に記す (`owner: PM (claude)` または `owner: PM (codex)`)。
 - owner の数は既存の `countOwners` を再利用し、数が 1 でなければ deny (`dfrz.owner_count_invalid`)。`countOwners` は丸括弧の中を数えないので、AC-040 (a) の判定は変わらない (CANDIDATE-U-DOWN-006 / 018 が固定済み)。
 - freeze した者または owner のどちらかの family が `unknown` なら deny (`dfrz.family_unknown`)。判定できないことを通過扱いにしない。
 - 両方が既知で一致しなければ deny (`dfrz.freezer_not_owner`)。
 - 一致すれば finding なし。
 
-## 4. 既存の約 330 件 (猶予の一覧) の扱い
+## 4. 既存 owner 欠落文書の扱い
 
-AC-040 は猶予を認めない。この gate は猶予の一覧を持たない。freeze の瞬間だけを見るので、既に `confirmed` で `owner:` を持たない約 330 件は、status を変えない限り評価されず、一覧に頼らずに済む。そうした文書が再び freeze される (draft に戻して confirmed へ) ときは、その PR で `owner:` を 1 名付与しなければ deny になる。これが猶予を作らずに済む最小の扱いである。
+AC-040 は猶予を認めない。この gate は猶予の一覧を持たない。freeze の瞬間だけを見るので、既に `confirmed` で `owner:` を持たない文書は、status を変えない限り評価されない。そうした文書が再び freeze される (draft に戻して confirmed へ) ときは、その PR で `owner:` を 1 名付与し、実担当 family を記さなければ deny になる。
 
-ただし AC-040 (a) は別で、現行の猶予の一覧 (`design-doc-owner-baseline.json`) は残る。一覧の解消 (約 330 件への一括付与は L0〜L4 の既存文書を含む docs/design の変更) か、受入文への猶予の明記かは PO 判断で、本書の範囲外である。
+AC-040 (a) は別で、owner lint は `design-doc-owner-baseline.json` の縮小のみの一覧を使う。今回 L0〜L4 の既存文書 30 件へ `owner: PM` を付け、該当 path を一覧から除いた。残る owner 欠落文書は一覧の対象であり、新しい文書を追加して一覧を増やすことはできない。
 
 ## 5. 関数契約と配線
 
