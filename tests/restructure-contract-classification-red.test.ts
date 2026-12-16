@@ -91,6 +91,11 @@ function makeInput({
   const moves: MoveEntry[] = [{ from: move, to: destination, kind: moveKind }];
   const allFiles = new Map(treeFiles);
   allFiles.set(file, sourceBytes);
+  if (moveKind === "file") {
+    allFiles.set(move, Buffer.from("tracked moved file\n", "utf8"));
+  } else {
+    allFiles.set(`${move}/fixture.test.ts`, Buffer.from("tracked moved descendant\n", "utf8"));
+  }
   const files = new Set(allFiles.keys());
   const dirs = new Set<string>();
   for (const path of files) {
@@ -163,6 +168,7 @@ describe("L6 codemod contract classification: prose, machine-read Markdown, and 
       const proseComments = [
         { file: "docs/notes.md", source: "Mention tests in prose.\n", target: "tests" },
         { file: "docs/notes.md", source: "- tests remain prose\n", target: "tests" },
+        { file: "docs/notes.md", source: "> tests appear in a quotation.\n", target: "tests" },
         { file: "src/example.ts", source: "// tests\n", target: "tests" },
         { file: "src/example.ts", source: "/* tests */\n", target: "tests" },
         { file: "scripts/run.sh", source: "# tests\n", target: "tests" },
@@ -177,6 +183,15 @@ describe("L6 codemod contract classification: prose, machine-read Markdown, and 
         });
         expectClassification(t, input, { action: "no-op", contract_class: "prose_bare" });
       }
+      const configName = makeInput({
+        file: "docs/notes.md",
+        source: "Mention vitest.config.ts in prose.\n",
+        target: "vitest.config.ts",
+        move: "vitest.config.ts",
+        destination: "dev/vitest-config.ts",
+        moveKind: "file",
+      });
+      expectClassification(t, configName, { action: "no-op", contract_class: "prose_bare" });
 
       const structuredMarkdown = [
         "| tests |",
@@ -211,27 +226,35 @@ describe("L6 codemod contract classification: prose, machine-read Markdown, and 
       for (const file of m1Paths) {
         const input = markdownInput({
           file,
-          source: "tests is described here.\n",
+          source:
+            file === ".claude/CLAUDE.md"
+              ? "- Edit|Write hooks handle tests paths\n"
+              : "tests is described here.\n",
           target: "tests",
         });
         expectClassification(t, input, { action: "stop", pending_reason: "m_set_member" });
       }
 
       const referencedDoc = Buffer.from("tests is described here.\n", "utf8");
-      const caller = Buffer.from('const policy = "docs/automation-policy.md";\n', "utf8");
-      const m2 = markdownInput({
-        file: "docs/automation-policy.md",
-        source: referencedDoc.toString("utf8"),
-        target: "tests",
-        treeFiles: new Map([["src/policy-reader.ts", caller]]),
-      });
-      expectClassification(t, m2, { action: "stop", pending_reason: "m_set_member" });
+      for (const [index, root] of ["src/", "tests/", "scripts/", ".claude/hooks/"].entries()) {
+        const targetPath = `docs/automation-policy-${index}.md`;
+        const caller = Buffer.from(`const policy = "${targetPath}";\n`, "utf8");
+        const m2 = markdownInput({
+          file: targetPath,
+          source: referencedDoc.toString("utf8"),
+          target: "tests",
+          treeFiles: new Map([[`${root}policy-reader.ts`, caller]]),
+        });
+        expectClassification(t, m2, { action: "stop", pending_reason: "m_set_member" });
+      }
 
       const unreferenced = markdownInput({
         file: "docs/unreferenced.md",
         source: "tests is described here.\n",
         target: "tests",
-        treeFiles: new Map([["src/policy-reader.ts", caller]]),
+        treeFiles: new Map([
+          ["docs/design/policy-reader.md", Buffer.from('"docs/unreferenced.md"\n')],
+        ]),
       });
       expectClassification(t, unreferenced, { action: "no-op", contract_class: "prose_bare" });
     },
@@ -256,7 +279,7 @@ describe("L6 codemod contract classification: prose, machine-read Markdown, and 
       const excludedContexts = [
         {
           file: "docs/notes.md",
-          source: "../L6-function-design\n",
+          source: "`../L6-function-design`\n",
           target: "L6-function-design",
         },
         {
@@ -291,6 +314,16 @@ describe("L6 codemod contract classification: prose, machine-read Markdown, and 
         moveKind: "dir",
       });
       expectClassification(t, changedBasename, {
+        action: "no-op",
+        contract_class: "prose_bare",
+      });
+      const linkDestination = makeInput({
+        file: "docs/notes.md",
+        source: "[reference](L6-function-design)\n",
+        target: "L6-function-design",
+        ...stableMove,
+      });
+      expectClassification(t, linkDestination, {
         action: "stop",
         pending_reason: "unresolved",
       });
