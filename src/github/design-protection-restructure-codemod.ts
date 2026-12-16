@@ -18,7 +18,8 @@ export function createSystemCodemodPort(git: GitCommandPort): RestructureCodemod
 export function createTreeHashVerifierCodemodPort(git: GitCommandPort): RestructureCodemodPort {
   const repoRoot = decodeUtf8(git.run(["rev-parse", "--show-toplevel"])).trim();
   return {
-    buildExpectedTree: (request) => runIsolatedCodemod(git, repoRoot, request, true),
+    buildExpectedTree: (request) =>
+      runIsolatedCodemod({ git, repoRoot, request, transferTreesToVerifier: true }),
   };
 }
 
@@ -36,12 +37,17 @@ interface TempGitCommand {
   input?: Buffer;
 }
 
-function runIsolatedCodemod(
-  git: GitCommandPort,
-  repoRoot: string,
-  request: Parameters<RestructureCodemodPort["buildExpectedTree"]>[0],
+function runIsolatedCodemod({
+  git,
+  repoRoot,
+  request,
   transferTreesToVerifier = false,
-): ReturnType<RestructureCodemodPort["buildExpectedTree"]> {
+}: {
+  git: GitCommandPort;
+  repoRoot: string;
+  request: Parameters<RestructureCodemodPort["buildExpectedTree"]>[0];
+  transferTreesToVerifier?: boolean;
+}): ReturnType<RestructureCodemodPort["buildExpectedTree"]> {
   const tempRoot = mkdtempSync(join(tmpdir(), "ut-tdd-dprot-restructure-"));
   const repo = join(tempRoot, "repo");
   const reportFile = join(tempRoot, "codemod-report.json");
