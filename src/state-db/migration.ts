@@ -17,7 +17,7 @@ import {
   SCHEMA_VERSION,
   schemaDdl,
 } from "../schema/harness-db.ts";
-import type { HarnessDb } from "./index.ts";
+import type { HarnessDb, ReadOnlyHarnessDb } from "./index.ts";
 import { runSqliteTransaction } from "./sqlite-transaction.ts";
 
 export interface MigrationResult {
@@ -32,7 +32,7 @@ export interface MigrationResult {
 }
 
 /** DB に存在する table 名を昇順で返す。 */
-export function tableNames(db: HarnessDb): string[] {
+export function tableNames(db: Pick<HarnessDb, "prepare">): string[] {
   const rows = db
     .prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")
     .all();
@@ -297,13 +297,13 @@ export function migrate(db: HarnessDb): MigrationResult {
 }
 
 /** registry が宣言する全 table が DB に存在するか検査する (status 用)。 */
-export function missingTables(db: HarnessDb): string[] {
+export function missingTables(db: Pick<HarnessDb, "prepare">): string[] {
   const present = new Set(tableNames(db));
   return HARNESS_DB_TABLES.map((t) => t.name).filter((name) => !present.has(name));
 }
 
 /** table 名 → 行数 (status 用、registry 宣言 table のみ)。 */
-export function rowCounts(db: HarnessDb): Record<string, number> {
+export function rowCounts(db: Pick<ReadOnlyHarnessDb, "prepare">): Record<string, number> {
   const counts: Record<string, number> = {};
   const present = new Set(tableNames(db));
   for (const table of HARNESS_DB_TABLES) {
