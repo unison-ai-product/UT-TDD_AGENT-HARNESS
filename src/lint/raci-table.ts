@@ -70,12 +70,23 @@ function splitRow(line: string): string[] {
   return inner.split("|").map((cell) => cell.trim());
 }
 
+/** 行頭の空白幅を CommonMark 流に数える (tab は次の 4 の倍数桁まで進む)。 */
+function indentWidth(line: string): number {
+  let width = 0;
+  for (const ch of line) {
+    if (ch === " ") width += 1;
+    else if (ch === "\t") width += 4 - (width % 4);
+    else break;
+  }
+  return width;
+}
+
 /** 最初の markdown 表を読む。表が無ければ null。 */
 export function parseRaciTable(text: string): RaciTable | null {
   const lines = text.split(/\r?\n/);
   let fence: { char: string; length: number } | null = null;
   for (let i = 0; i + 1 < lines.length; i += 1) {
-    const run = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(lines[i]);
+    const run = indentWidth(lines[i]) < 4 ? /^[ \t]*(`{3,}|~{3,})(.*)$/.exec(lines[i]) : null;
     if (fence === null && run !== null && !(run[1][0] === "`" && run[2].includes("`"))) {
       fence = { char: run[1][0], length: run[1].length };
       continue;
@@ -89,7 +100,7 @@ export function parseRaciTable(text: string): RaciTable | null {
       if (closes) fence = null;
       continue;
     }
-    if (/^(?: {4,}|\t)/.test(lines[i])) continue; // indented code block
+    if (indentWidth(lines[i]) >= 4) continue; // indented code block
     if (!isTableRow(lines[i]) || !isDividerRow(lines[i + 1])) continue;
     const columns = splitRow(lines[i]);
     const rows: RaciRow[] = [];

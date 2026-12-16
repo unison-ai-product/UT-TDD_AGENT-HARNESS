@@ -133,16 +133,17 @@ describe("Issue #770 Red: UTV4-AC-003 — 工程行の A は必ず 1 個", () =>
     expect(result.findings.map((finding) => finding.code)).toContain("raci.row_a_zero");
   });
 
-  it.each([
-    ["```"],
-    ["~~~"],
-  ])("4 空白の indented code 内の表 (%s fence) を採用せず、後ろの実表を検査する", async (fence) => {
+  it.each(
+    ["```", "~~~"].flatMap((fence) =>
+      ["    ", "\t", " \t", "  \t"].map((pad) => [fence, pad] as const),
+    ),
+  )("indent 幅 4 以上の code 内の表 (%s, %j) を採用せず、後ろの実表を検査する", async (fence, pad) => {
     const impl = await loadRaci();
     const broken = replaceGateRow(raciOk(), "G1", Array<string>(ROLES.length).fill(""));
     const indent = (t: string) =>
       t
         .split("\n")
-        .map((l) => `    ${l}`)
+        .map((l) => `${pad}${l}`)
         .join("\n");
     const text = [indent([fence, raciOk(), fence].join("\n")), "", broken].join("\n");
     const result = check(impl, text);
