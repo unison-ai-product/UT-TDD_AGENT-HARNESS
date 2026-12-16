@@ -33,6 +33,12 @@ type Fixture = {
   candidateKey: string;
   rebuildOk: boolean;
   projectedState: string | undefined;
+  headBeforeRebuild: string;
+  headAfterRebuild: string;
+  indexedPathsBeforeRebuild: string[];
+  indexedPathsAfterRebuild: string[];
+  statusBeforeRebuild: string;
+  statusAfterRebuild: string;
 };
 
 let fixture: Fixture | undefined;
@@ -101,6 +107,20 @@ describe("#1128 CANDIDATE-U-REFACTOR-DECISION-004 (AC-012 Red)", () => {
       gitChecked(repoRoot, ["commit", "--quiet", "-m", "fixture: add rejected decision receipt"]);
       gitChecked(repoRoot, ["cat-file", "-e", `HEAD:${receiptRelativePath}`]);
 
+      const indexedPaths = ["src/fixture.ts", receiptRelativePath];
+      const headBeforeRebuild = gitTextTrimmed(repoRoot, ["rev-parse", "HEAD"]);
+      const indexedPathsBeforeRebuild = indexedPaths.map((path) =>
+        gitTextTrimmed(repoRoot, ["rev-parse", `:0:${path}`]),
+      );
+      const statusBeforeRebuild = gitTextTrimmed(repoRoot, [
+        "status",
+        "--porcelain=v1",
+        "--untracked-files=all",
+      ]);
+      if (statusBeforeRebuild !== "") {
+        throw new Error(`fixture repository was not clean before rebuild: ${statusBeforeRebuild}`);
+      }
+
       const db = openHarnessDb(":memory:", { repoRoot });
       try {
         const result = rebuildHarnessDb({
@@ -127,6 +147,15 @@ describe("#1128 CANDIDATE-U-REFACTOR-DECISION-004 (AC-012 Red)", () => {
         const projected = db
           .prepare("SELECT state FROM refactor_candidates WHERE candidate_key = ?")
           .get(receipt.candidate_key) as { state?: string } | undefined;
+        const headAfterRebuild = gitTextTrimmed(repoRoot, ["rev-parse", "HEAD"]);
+        const indexedPathsAfterRebuild = indexedPaths.map((path) =>
+          gitTextTrimmed(repoRoot, ["rev-parse", `:0:${path}`]),
+        );
+        const statusAfterRebuild = gitTextTrimmed(repoRoot, [
+          "status",
+          "--porcelain=v1",
+          "--untracked-files=all",
+        ]);
         fixture = {
           repoRoot,
           receiptPath,
@@ -135,6 +164,12 @@ describe("#1128 CANDIDATE-U-REFACTOR-DECISION-004 (AC-012 Red)", () => {
           candidateKey: receipt.candidate_key,
           rebuildOk: result.ok,
           projectedState: projected?.state,
+          headBeforeRebuild,
+          headAfterRebuild,
+          indexedPathsBeforeRebuild,
+          indexedPathsAfterRebuild,
+          statusBeforeRebuild,
+          statusAfterRebuild,
         };
       } finally {
         db.close();
@@ -173,6 +208,12 @@ describe("#1128 CANDIDATE-U-REFACTOR-DECISION-004 (AC-012 Red)", () => {
     expect(onDisk.decision_digest).toBe(`sha256:${expectedDigest}`);
     expect(prepared.rebuildOk).toBe(true);
     expect(prepared.projectedState).toBeTypeOf("string");
+    expect(prepared.statusBeforeRebuild).toBe("");
+    expect(prepared.headAfterRebuild).toBe(prepared.headBeforeRebuild);
+    expect(prepared.indexedPathsAfterRebuild).toEqual(prepared.indexedPathsBeforeRebuild);
+    expect(["", "?? .ut-tdd/logs/feedback-lifecycle.jsonl"]).toContain(prepared.statusAfterRebuild);
+    gitChecked(prepared.repoRoot, ["diff", "--exit-code", "HEAD", "--"]);
+    gitChecked(prepared.repoRoot, ["diff", "--cached", "--exit-code", "HEAD", "--"]);
   });
 
   it.fails("reprojects a tracked rejected decision into an empty database", () => {
