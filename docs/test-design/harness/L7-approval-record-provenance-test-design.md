@@ -3,7 +3,7 @@ title: "L7 Approval Record Provenance test design"
 layer: L7
 executed_at_layer: L7
 artifact_type: test_design
-status: draft
+status: confirmed
 owner: PM
 pair_artifact: docs/design/harness/L6-function-design/approval-record-provenance.md
 issue: 2470
