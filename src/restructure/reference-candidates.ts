@@ -243,10 +243,11 @@ function prepareSegmentCandidates(moves: readonly MoveEntry[]): PreparedSegmentC
 function preparedSegmentCandidates(
   line: string,
   prepared: readonly PreparedSegmentCandidate[],
+  options: { quoted: boolean; escaped: boolean } = { quoted: true, escaped: true },
 ): Candidate[] {
   const candidates: Candidate[] = [];
   for (const { move, quotedPattern, escapedVariants } of prepared) {
-    if (quotedPattern) {
+    if (options.quoted && quotedPattern) {
       for (const match of line.matchAll(quotedPattern)) {
         const start = match.index ?? 0;
         candidates.push({
@@ -258,6 +259,7 @@ function preparedSegmentCandidates(
         });
       }
     }
+    if (!options.escaped) continue;
     for (const text of escapedVariants) {
       for (const start of findAll(line, text)) {
         candidates.push({ start, end: start + text.length, move, kind: "segment_split", text });
@@ -344,11 +346,36 @@ function candidatesForLineWithSegments(
 /** Prepare move-table-only segment patterns once, then reuse them for each scanned line. */
 export function prepareCandidateFinder(moves: readonly MoveEntry[]): PreparedCandidateFinder {
   const prepared = prepareSegmentCandidates(moves);
-  return (line, file, index) =>
-    candidatesForLineWithSegments(line, file, {
+  const segmentCache = new Map<string, Candidate[]>();
+  const segmentCacheLimit = 4096;
+  return (line, file, index) => {
+    const hasQuote = line.includes('"') || line.includes("'") || line.includes("`");
+    const hasQuotedSegment = hasQuote && line.includes(",");
+    const hasEscapedSegment = line.includes("\\");
+    const canContainSegment = hasQuotedSegment || hasEscapedSegment;
+    if (!canContainSegment) {
+      return candidatesForLineWithSegments(line, file, {
+        index: { ...index, moves },
+        segments: [],
+      });
+    }
+    let segments = segmentCache.get(line);
+    if (!segments) {
+      segments = preparedSegmentCandidates(line, prepared, {
+        quoted: hasQuotedSegment,
+        escaped: hasEscapedSegment,
+      }).map((candidate) => Object.freeze(candidate));
+      if (segmentCache.size >= segmentCacheLimit) {
+        const oldest = segmentCache.keys().next().value;
+        if (oldest !== undefined) segmentCache.delete(oldest);
+      }
+      segmentCache.set(line, segments);
+    }
+    return candidatesForLineWithSegments(line, file, {
       index: { ...index, moves },
-      segments: preparedSegmentCandidates(line, prepared),
+      segments: segments.map((candidate) => ({ ...candidate })),
     });
+  };
 }
 
 /** Compatibility entry point; callers may continue supplying the original three-field index. */

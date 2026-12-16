@@ -296,6 +296,8 @@ describe("segment_split は区切りを持つ移動元だけに適用する (L6 
       `join(root, "docs", "archive", "plans")`,
       "see docs/templates/prompts. and docs/templates/prompts",
       "The contests text has no path segment hit.",
+      'join(repoRoot "docs" "templates" "prompts")',
+      '"docs/templates/prompts"',
     ];
 
     const project = (candidates: ReturnType<typeof candidatesForLine>) =>
@@ -360,6 +362,24 @@ describe("segment_split は区切りを持つ移動元だけに適用する (L6 
         },
       ],
       [],
+      [
+        {
+          start: 34,
+          end: 41,
+          move: "docs/templates/prompts",
+          kind: "tail_generic",
+          text: "prompts",
+        },
+      ],
+      [
+        {
+          start: 1,
+          end: 23,
+          move: "docs/templates/prompts",
+          kind: "path",
+          text: "docs/templates/prompts",
+        },
+      ],
     ];
 
     expect(lines.map((line) => project(prepared(line, "README.md", { files, dirs })))).toEqual(
@@ -370,5 +390,21 @@ describe("segment_split は区切りを持つ移動元だけに適用する (L6 
         candidatesForLine(line, "README.md", { ...index, files, dirs }),
       );
     }
+    const repeatedLine = `join(repoRoot, "docs", "templates", "prompts")`;
+    expect(prepared(repeatedLine, "README.md", { files, dirs })).toEqual(
+      candidatesForLine(repeatedLine, "README.md", { ...index, files, dirs }),
+    );
+    expect(prepared(repeatedLine, "consumer.ts", { files, dirs })).toEqual(
+      candidatesForLine(repeatedLine, "consumer.ts", { ...index, files, dirs }),
+    );
+    const cachedSegment = prepared(repeatedLine, "README.md", { files, dirs }).find(
+      (candidate) => candidate.kind === "segment_split",
+    );
+    expect(cachedSegment).toBeDefined();
+    if (!cachedSegment) throw new Error("expected the cached segment candidate");
+    cachedSegment.start = 0;
+    expect(prepared(repeatedLine, "README.md", { files, dirs })).toEqual(
+      candidatesForLine(repeatedLine, "README.md", { ...index, files, dirs }),
+    );
   });
 });
