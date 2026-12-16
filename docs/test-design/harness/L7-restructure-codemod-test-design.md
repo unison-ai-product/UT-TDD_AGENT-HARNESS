@@ -4,7 +4,7 @@ layer: L7
 executed_at_layer: L7
 artifact_type: test_design
 pair_artifact: docs/design/harness/L6-function-design/
-status: draft
+status: confirmed
 owner: PM
 updated: 2026-12-16
 issue: 2237
