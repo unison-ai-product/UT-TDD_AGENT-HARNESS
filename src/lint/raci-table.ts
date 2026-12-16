@@ -89,6 +89,7 @@ export function parseRaciTable(text: string): RaciTable | null {
       if (closes) fence = null;
       continue;
     }
+    if (/^(?: {4,}|\t)/.test(lines[i])) continue; // indented code block
     if (!isTableRow(lines[i]) || !isDividerRow(lines[i + 1])) continue;
     const columns = splitRow(lines[i]);
     const rows: RaciRow[] = [];

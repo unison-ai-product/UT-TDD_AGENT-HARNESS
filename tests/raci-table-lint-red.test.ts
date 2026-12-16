@@ -133,6 +133,23 @@ describe("Issue #770 Red: UTV4-AC-003 — 工程行の A は必ず 1 個", () =>
     expect(result.findings.map((finding) => finding.code)).toContain("raci.row_a_zero");
   });
 
+  it.each([
+    ["```"],
+    ["~~~"],
+  ])("4 空白の indented code 内の表 (%s fence) を採用せず、後ろの実表を検査する", async (fence) => {
+    const impl = await loadRaci();
+    const broken = replaceGateRow(raciOk(), "G1", Array<string>(ROLES.length).fill(""));
+    const indent = (t: string) =>
+      t
+        .split("\n")
+        .map((l) => `    ${l}`)
+        .join("\n");
+    const text = [indent([fence, raciOk(), fence].join("\n")), "", broken].join("\n");
+    const result = check(impl, text);
+    expect(result.ok).toBe(false);
+    expect(result.findings.map((finding) => finding.code)).toContain("raci.row_a_zero");
+  });
+
   it("巨大な gate 範囲でも終了し、cell_invalid を返す", async () => {
     const impl = await loadRaci();
     const cells = Array<string>(ROLES.length).fill("");
