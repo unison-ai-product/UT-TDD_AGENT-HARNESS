@@ -511,6 +511,8 @@ describe("IT-DB-01: db status / rebuild maintenance", () => {
         db.exec("INSERT INTO \"select\" VALUES ('quoted-name')");
         db.exec('CREATE TABLE "__proto__" (id TEXT)');
         db.exec("INSERT INTO \"__proto__\" VALUES ('safe-key')");
+        db.exec('CREATE TABLE "sqliteXdemo" (id TEXT)');
+        db.exec("INSERT INTO \"sqliteXdemo\" VALUES ('literal-prefix')");
       } finally {
         db.close();
       }
@@ -526,6 +528,7 @@ describe("IT-DB-01: db status / rebuild maintenance", () => {
       expect(detailedStatus.tableCounts?.select).toBe(1);
       expect(Object.hasOwn(detailedStatus.tableCounts ?? {}, "__proto__")).toBe(true);
       expect(detailedStatus.tableCounts?.__proto__).toBe(1);
+      expect(detailedStatus.tableCounts?.sqliteXdemo).toBe(1);
       expect(detailedStatus.totalRows).toBe(0);
     } finally {
       cleanupRepo(repo);

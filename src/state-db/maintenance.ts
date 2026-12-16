@@ -98,7 +98,7 @@ export function harnessDbStatus(
 function userTableRowCounts(db: Pick<ReadOnlyHarnessDb, "prepare">): Record<string, number> {
   const names = db
     .prepare(
-      "SELECT name FROM pragma_table_list WHERE schema = 'main' AND type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name",
+      "SELECT name FROM pragma_table_list WHERE schema = 'main' AND type = 'table' AND lower(name) NOT GLOB 'sqlite_*' ORDER BY name",
     )
     .all()
     .map((row) => String(row.name));
