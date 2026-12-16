@@ -2,8 +2,8 @@ import { TextDecoder } from "node:util";
 import type { TreeEntry } from "./git-tree.ts";
 import { checkMovedAttributes } from "./reference-attributes.ts";
 import type { Candidate } from "./reference-candidates.ts";
-import { classifyContractOccurrence } from "./reference-candidates.ts";
 import { type GitTreeEntry, writeGitBlob, writeGitTreeCommit } from "./reference-commit.ts";
+import { classifyContractOccurrence } from "./reference-contract-classification.ts";
 import {
   projectReferenceHit,
   projectUnchangedReferenceHit,

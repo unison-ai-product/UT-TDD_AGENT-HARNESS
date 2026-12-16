@@ -83,6 +83,16 @@ describe("issue #2237 producer-to-decoder report contract", () => {
   });
 
   it.fails("#2237 producer report is accepted by the independent decoder", () => {
+    expect(decoded).not.toBeNull();
     expect(decoded).not.toBeUndefined();
+    expect(decoded).toMatchObject({
+      baseCommit: report.base_commit,
+      codemodCommit: report.codemod_commit,
+      treeOid: report.tree_oid,
+      classes: expect.arrayContaining([
+        expect.objectContaining({ name: "literal_anchored" }),
+        expect.objectContaining({ name: "prose_bare" }),
+      ]),
+    });
   });
 });
