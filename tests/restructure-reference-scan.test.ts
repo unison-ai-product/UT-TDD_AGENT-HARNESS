@@ -362,8 +362,24 @@ describe("segment_split は区切りを持つ移動元だけに適用する (L6 
         },
       ],
       [],
-      [],
-      [],
+      [
+        {
+          start: 34,
+          end: 41,
+          move: "docs/templates/prompts",
+          kind: "tail_generic",
+          text: "prompts",
+        },
+      ],
+      [
+        {
+          start: 1,
+          end: 23,
+          move: "docs/templates/prompts",
+          kind: "path",
+          text: "docs/templates/prompts",
+        },
+      ],
     ];
 
     expect(lines.map((line) => project(prepared(line, "README.md", { files, dirs })))).toEqual(
