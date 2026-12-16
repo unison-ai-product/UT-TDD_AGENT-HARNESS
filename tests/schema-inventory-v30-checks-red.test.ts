@@ -22,6 +22,16 @@ function inventory(db: ReturnType<typeof openHarnessDb>) {
   });
 }
 
+function legacyCheckInventory(db: ReturnType<typeof openHarnessDb>) {
+  return inspectHarnessDbSchema({
+    db,
+    manifests: [
+      { version: db.userVersion(), tables: HARNESS_DB_TABLES, indexes: HARNESS_DB_INDEXES },
+    ],
+    transitions: [],
+  });
+}
+
 /**
  * Reproduce the v30-only CHECK delta present at 0321f31c: PLAN_ALIAS was still an allowed
  * target kind in both live vmodel edge tables. The rest of the DB comes from current DDL so
@@ -103,7 +113,7 @@ function expectSeedRows(db: ReturnType<typeof openHarnessDb>, includeLegacyAlias
 }
 
 function expectLegacyPlanAliasCheckDrift(db: ReturnType<typeof openHarnessDb>) {
-  const findings = inventory(db).findings;
+  const findings = legacyCheckInventory(db).findings;
   expect(findings).toHaveLength(4);
   expect(findings.every((finding) => finding.code === "constraint_drift")).toBe(true);
   expect([...new Set(findings.map((finding) => finding.object))].sort()).toEqual(
