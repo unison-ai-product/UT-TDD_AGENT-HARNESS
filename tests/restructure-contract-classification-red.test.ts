@@ -161,6 +161,8 @@ describe("L6 codemod contract classification: prose, machine-read Markdown, and 
     "CANDIDATE-U-RCODEMOD-053: prose_bare is limited to prose and comments",
     (t) => {
       const proseComments = [
+        { file: "docs/notes.md", source: "Mention tests in prose.\n", target: "tests" },
+        { file: "docs/notes.md", source: "- tests remain prose\n", target: "tests" },
         { file: "src/example.ts", source: "// tests\n", target: "tests" },
         { file: "src/example.ts", source: "/* tests */\n", target: "tests" },
         { file: "scripts/run.sh", source: "# tests\n", target: "tests" },
