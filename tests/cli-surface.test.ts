@@ -1500,7 +1500,7 @@ describe("L7 CLI surface closure", () => {
     );
   });
 
-  it("CANDIDATE-U-TEAMRET-002: preserves pre-team-run snapshot with later S7 doc id/path", () => {
+  it("CANDIDATE-U-TEAMRET-002: pre-team-run snapshot; later S7 doc id/path only", () => {
     const run = runCli([
       "team",
       "suggest",
@@ -1512,7 +1512,6 @@ describe("L7 CLI surface closure", () => {
       "--json",
     ]);
     expect(run.status).toBe(0);
-    // Keep the pre-team-run-retirement output; only the later S7-synchronized id/path pair tracks the current L6 document.
     expect(JSON.parse(run.stdout)).toEqual(
       JSON.parse(
         readFileSync(
