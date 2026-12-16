@@ -140,9 +140,9 @@ function actualIndexes(db: DbIntrospectionPort): Map<string, { table: string; sh
 function isPkCompat(
   name: string,
   actual: { table: string; shape: string },
-  manifest: SchemaManifest,
-  actualPk: readonly string[],
+  input: { manifest: SchemaManifest; actualPk: readonly string[] },
 ): boolean {
+  const { manifest, actualPk } = input;
   const table = manifest.tables.find((item) => item.name === actual.table);
   if (!table) return false;
   const pk = primaryKeyColumnsOf(table);
@@ -181,18 +181,19 @@ function compareIndexes(
       .all()
       .filter((row) => Number(row.pk ?? 0) > 0)
       .map((row) => String(row.name));
-    if (isPkCompat(name, found, manifest, pk)) pkCompatTables.add(found.table);
+    if (isPkCompat(name, found, { manifest, actualPk: pk })) pkCompatTables.add(found.table);
     else findings.push({ code: "index_unexpected", object: name, detail: found.table });
   }
   return pkCompatTables;
 }
 
-function compareTables(
-  db: DbIntrospectionPort,
-  manifest: SchemaManifest,
-  findings: SchemaInventoryFinding[],
-  pkCompatTables: ReadonlySet<string>,
-): void {
+function compareTables(input: {
+  db: DbIntrospectionPort;
+  manifest: SchemaManifest;
+  findings: SchemaInventoryFinding[];
+  pkCompatTables: ReadonlySet<string>;
+}): void {
+  const { db, manifest, findings, pkCompatTables } = input;
   const actualNames = new Set(
     db
       .prepare("SELECT name FROM sqlite_master WHERE type = 'table'")
@@ -307,7 +308,7 @@ export function inspectHarnessDbSchema(input: SchemaInventoryInput): SchemaInven
     findings.push({ code: "unknown_version", object: String(userVersion), detail: "no manifest" });
   else {
     const pkCompatTables = compareIndexes(input.db, manifest, findings);
-    compareTables(input.db, manifest, findings, pkCompatTables);
+    compareTables({ db: input.db, manifest, findings, pkCompatTables });
     checkTransitions(input, userVersion, findings);
   }
   return { ok: findings.length === 0, userVersion, digest: digestOf(manifest), findings };
