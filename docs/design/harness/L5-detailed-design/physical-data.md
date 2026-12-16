@@ -256,7 +256,7 @@ backtick の**外側**に丸括弧で付記し、列名の backtick 内容は sc
 | `drive_runs` | `drive_run_id` | `plan_id`, `session_id`, `drive`, `mode`, `layer`, `kind`, `started_at`, `completed_at`, `status` | V-model 以外の mode を含む drive/model 実行 lane を記録する。 |
 | `hook_events` | `event_id` | `session_id`, `plan_id`, `hook_name`, `event_type`, `occurred_at`, `digest`, `evidence_path` | SessionStart/PostToolUse/Stop、gate、PLAN event を state projection へ結合する。 |
 | `skill_invocations` | `skill_invocation_id` | `session_id`, `plan_id`, `skill_id`, `layer`, `drive`, `fired_at`, `source`, `accepted` | 実際に発火した skill event を永続化する。 |
-| `skill_recommendations` | `skill_recommendation_id` | `session_id`, `plan_id`, `skill_id`, `rank`, `score`, `reason`, `recommended_at` | skill firing rate と recommendation quality の denominator を永続化する。 |
+| `skill_recommendations` | `skill_recommendation_id` | `session_id`, `plan_id`, `skill_id`, `rank`, `score`, `reason`, `recommended_at` | skill suggestion の順位・理由と入力 provenance を永続化する。 |
 | `feedback_events` | `feedback_event_id` (TEXT) | `finding_id` (TEXT), `plan_id` (TEXT), `source_table` (TEXT), `source_id` (TEXT), `source_generation` (TEXT), `source_color` (TEXT), `signal_type` (TEXT), `severity` (TEXT), `status` (TEXT), `next_action` (TEXT), `created_at` (TEXT) | 再構築可能なsource観測をreplanning inputへ変換する。`source_generation`は意味状態から決定論的に生成し、同一観測のrebuildでは変えない。`source_color`は`artifact_progress.color`(red/yellow/green)をfeedback入力へ運ぶ列で、§9.5の`feedback_events.source_table/source_id/source_color`prose記述と本表を一本化する。 |
 | `feedback_lifecycle` | `lifecycle_id` | `feedback_event_id`, `source_generation`, `state`, `occurred_at`, `reason` | `.ut-tdd/logs/feedback-lifecycle.jsonl` のappend-only消化履歴を投影する。同一generationのterminal stateをrebuildで再openしない。 |
 | `memory_entries` | `memory_id` | `kind`, `title`, `body`, `tags`, `source_path`, `updated_at`, `content_hash` | `.ut-tdd/memory/*.md` の authored memory を Claude/Codex 共有の **metadata index** として project する。**本文の正本はファイルであり、読み手 (SessionStart surface / recall) は `MemoryService` 経由でファイルから本文を読む**。本 table の役割は `content_hash` による鮮度照合で、`body` 列は後方互換のため残置 (読み路では参照しない、PLAN-L7-189 §5)。 |
@@ -272,19 +272,14 @@ backtick の**外側**に丸括弧で付記し、列名の backtick 内容は sc
 
 §2.7 の登録表を必須とする。source ID が存在する場合は `artifact_registry`、`model_runs`、`findings`、`gate_runs` を参照する。必要な join key が欠けた場合は `findings` に記録する。
 
-### §9.2 skill/model metrics の定義
+### §9.2 skill/model telemetry の扱い
 
-skill firing rate は chat memory ではなく persisted row から計算する。
-
-- `skill_firing_rate = count(skill_invocations where fired) / count(skill_recommendations)`
-- `skill_acceptance_rate = count(skill_invocations where accepted=true) / count(skill_invocations)`
-- provenance 分離 (PLAN-L7-262): 上記 2 metric の分子 (invocations) は
-  `source LIKE 'runtime-hook:%'` の実 runtime 発火のみを数える。`auto-projection:*` の
-  間接推定行は監査参照用に保持するが metrics へ混ぜない。算出 signal の `source` は
-  `skill-metrics:runtime` で算出元を明示する。session_id は空文字を許さず、rebuild 由来行は
-  `rebuild:indirect`、session 不明の CLI 経路は `cli:unknown-session` を明示する。
-  skill context 注入の成功/skip は session JSONL の `skill_injection` event として記録する
-  (silent fail-open の禁止)。
+skill invocation の runtime provenance と injection attempt は保持する。skill firing rate と
+acceptance rate の集計・quality signal 生成は #1796 / #2040 で退役した。既存の rate 行は
+存在している間だけ feedback surface で telemetry として分類する。`rebuildHarnessDb` は既存契約どおり
+再構築可能な `quality_signals` 行を全消去するため、過去の rate 行を再構築後も保持・再生成しない。
+skill context 注入の成功/skip は session JSONL の `skill_injection` event として記録する
+(silent fail-open の禁止)。
 - `model_selection_trace = model_runs.plan_id + drive_runs.drive_run_id + skill_recommendations.reason`
 - `automation_readiness = workflow_runs.ready_status + open findings by plan/workflow + guardrail_decisions.decision`
 - `guardrail_block_rate = count(guardrail_decisions where decision=block) / count(guardrail_decisions)`
