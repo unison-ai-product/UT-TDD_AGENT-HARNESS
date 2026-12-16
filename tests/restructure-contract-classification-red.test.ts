@@ -57,6 +57,7 @@ function makeInput({
   destination,
   moveKind,
   treeFiles = new Map<string, Buffer>(),
+  targetOccurrence = 0,
 }: {
   file: string;
   source: string;
@@ -65,19 +66,24 @@ function makeInput({
   destination: string;
   moveKind: "file" | "dir";
   treeFiles?: ReadonlyMap<string, Buffer>;
+  targetOccurrence?: number;
 }): ClassificationInput {
   const sourceBytes = Buffer.from(source, "utf8");
   const lines = source.split("\n");
   let lineOffset = 0;
   let targetLine: string | undefined;
   let targetStart = -1;
+  let occurrence = 0;
   for (const line of lines) {
-    const index = line.indexOf(target);
-    if (index >= 0) {
-      targetLine = line;
-      targetStart = index;
-      break;
+    for (let index = line.indexOf(target); index >= 0; index = line.indexOf(target, index + 1)) {
+      if (occurrence === targetOccurrence) {
+        targetLine = line;
+        targetStart = index;
+        break;
+      }
+      occurrence += 1;
     }
+    if (targetLine !== undefined) break;
     lineOffset += Buffer.byteLength(`${line}\n`, "utf8");
   }
   expect(targetLine).toBeDefined();
@@ -132,12 +138,14 @@ function markdownInput({
   target,
   destination = "dev/checks",
   treeFiles,
+  targetOccurrence,
 }: {
   file?: string;
   source: string;
   target: string;
   destination?: string;
   treeFiles?: ReadonlyMap<string, Buffer>;
+  targetOccurrence?: number;
 }): ClassificationInput {
   return makeInput({
     file,
@@ -147,6 +155,7 @@ function markdownInput({
     destination,
     moveKind: "dir",
     treeFiles,
+    targetOccurrence,
   });
 }
 
@@ -199,6 +208,37 @@ describe("L6 codemod contract classification: prose, machine-read Markdown, and 
       action: "no-op",
       contract_class: "prose_bare",
     });
+    const proseThenInlineCode = "Mention tests, then `tests` in the same paragraph.\n";
+    const firstRepeatedBareMention = markdownInput({
+      file: "docs/notes.md",
+      source: proseThenInlineCode,
+      target: "tests",
+      targetOccurrence: 0,
+    });
+    expectClassification(t, firstRepeatedBareMention, {
+      action: "no-op",
+      contract_class: "prose_bare",
+    });
+    const repeatedInlineCodeMention = markdownInput({
+      file: "docs/notes.md",
+      source: proseThenInlineCode,
+      target: "tests",
+      targetOccurrence: 1,
+    });
+    expectClassification(t, repeatedInlineCodeMention, {
+      action: "stop",
+      pending_reason: "unresolved",
+    });
+    const nestedListInlineCode = markdownInput({
+      file: "docs/notes.md",
+      source: "- tests is prose, while `tests` is inline code.\n",
+      target: "tests",
+      targetOccurrence: 1,
+    });
+    expectClassification(t, nestedListInlineCode, {
+      action: "stop",
+      pending_reason: "unresolved",
+    });
     const inlineCodeWithChangedBasename = markdownInput({
       file: "docs/notes.md",
       source: "`tests`\n",
@@ -221,6 +261,97 @@ describe("L6 codemod contract classification: prose, machine-read Markdown, and 
       action: "stop",
       pending_reason: "unresolved",
     });
+    const shellParameterRemoval = makeInput({
+      file: "scripts/run.sh",
+      source: "value=${value#tests}\n",
+      target: "tests",
+      move: "tests",
+      destination: "dev/checks",
+      moveKind: "dir",
+    });
+    expectClassification(t, shellParameterRemoval, {
+      action: "stop",
+      pending_reason: "unresolved",
+    });
+    const yamlUnseparatedHash = makeInput({
+      file: "scripts/settings.yaml",
+      source: "value: prefix#tests\n",
+      target: "tests",
+      move: "tests",
+      destination: "dev/checks",
+      moveKind: "dir",
+    });
+    expectClassification(t, yamlUnseparatedHash, {
+      action: "stop",
+      pending_reason: "unresolved",
+    });
+    const t0YamlComment = makeInput({
+      file: "docs/templates/github/common/pack-harness-check.yml",
+      source:
+        "# Do not replace test:pack with raw `vitest run`; full source-regression tests intentionally require source-only governance artifacts.\n",
+      target: "tests",
+      move: "tests",
+      destination: "dev/checks",
+      moveKind: "dir",
+    });
+    expectClassification(t, t0YamlComment, {
+      action: "no-op",
+      contract_class: "prose_bare",
+    });
+
+    const adr004Line =
+      "- `docs/skills/` 空問題は「生成基盤の欠如」でなく「curate 未着手 + drift lint 未実装」として扱える。";
+    const adr004PrefixLength = 4351 - adr004Line.indexOf("skills");
+    const adr004Occurrence = makeInput({
+      file: "docs/adr/ADR-004-internal-asset-ts-control-boundary.md",
+      source: `${"x".repeat(adr004PrefixLength - 1)}\n${adr004Line}\n`,
+      target: "skills",
+      move: "skills",
+      destination: "dev/skills",
+      moveKind: "dir",
+    });
+    expect(adr004Occurrence.context.lineOffset + adr004Occurrence.candidate.start).toBe(4351);
+    expectClassification(t, adr004Occurrence, {
+      action: "stop",
+      pending_reason: "unresolved",
+    });
+
+    const consumerDocSplitLine =
+      "- `classifyDoc` は、解決した root を引数に取る形 (`classifyDoc(path, roots)`) に替える。種別の規則は `doc-split-gate.md` §2 のまま、root の接頭辞だけを `roots` から作る。`l6-topic` は `<designRoot>/L6-function-design/` 配下、`l7-topic` は `<testDesignRoot>/` 配下で `L7-` で始まる `.md`、それ以外の対象は `layer-doc` とする。path だけから `docs/design/` 直下を対象にしない (本体で `docs/design/` 直下の `.md` が新たに対象へ入るのを防ぐ)。";
+    const consumerDocSplitPrefixLength = 2986 - consumerDocSplitLine.indexOf("L6-function-design");
+    const consumerDocSplitOccurrence = makeInput({
+      file: "docs/design/harness/L6-function-design/consumer-doc-split.md",
+      source: `${"x".repeat(consumerDocSplitPrefixLength - 1)}\n${consumerDocSplitLine}\n`,
+      target: "L6-function-design",
+      move: "docs/design/harness/L6-function-design",
+      destination: "product/parts/L6-function-design",
+      moveKind: "dir",
+    });
+    expect(
+      consumerDocSplitOccurrence.context.lineOffset + consumerDocSplitOccurrence.candidate.start,
+    ).toBe(2986);
+    expectClassification(t, consumerDocSplitOccurrence, {
+      action: "stop",
+      pending_reason: "unresolved",
+    });
+
+    const resolvedE1 = markdownInput({
+      file: "docs/notes.md",
+      source: "Mention tests in prose.\n",
+      target: "tests",
+    });
+    resolvedE1.resolutionRows = [
+      {
+        file: resolvedE1.context.file,
+        blob: resolvedE1.context.blob,
+        offset:
+          resolvedE1.context.lineOffset +
+          Buffer.byteLength(resolvedE1.context.line.slice(0, resolvedE1.candidate.start), "utf8"),
+        text: resolvedE1.candidate.text,
+        action: "keep",
+      },
+    ];
+    expectClassification(t, resolvedE1, { action: "keep" });
   });
 
   greenOracle("CANDIDATE-U-RCODEMOD-054: M1 and T0-derived M2 are not prose_bare", (t) => {

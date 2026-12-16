@@ -57,6 +57,22 @@ interface SourceLocation {
   readonly byteEnd: number;
 }
 
+interface MarkdownSpanContext {
+  readonly source: string;
+  readonly spans: SourceSpan[];
+}
+
+interface TextRange {
+  readonly start: number;
+  readonly end: number;
+}
+
+interface SpanClassificationContext {
+  readonly source: string;
+  readonly location: SourceLocation;
+  readonly spans: readonly SourceSpan[];
+}
+
 interface PreparedFile {
   readonly bytes: Buffer;
   readonly source: string;
@@ -137,46 +153,42 @@ function machineReadMarkdownPaths(files: ReadonlyMap<string, Buffer>): Set<strin
   return result;
 }
 
-function tokenStart(source: string, raw: string, cursor: number, limit: number): number {
-  const found = source.indexOf(raw, cursor);
-  return found >= 0 && found + raw.length <= limit ? found : -1;
+function tokenStart(source: string, raw: string, range: TextRange): number {
+  const found = source.indexOf(raw, range.start);
+  return found >= 0 && found + raw.length <= range.end ? found : -1;
 }
 
-function addMarkdownTokenSpans(
-  source: string,
-  token: Token,
-  start: number,
-  end: number,
-  kind: "prose" | "codespan",
-  spans: SourceSpan[],
-): void {
+function addMarkdownTokenSpans(context: MarkdownSpanContext, token: Token, range: TextRange): void {
+  const { source, spans } = context;
+  const { start, end } = range;
   if (token.type === "codespan") {
     spans.push({ start, end, kind: "codespan", container: source.slice(start, end) });
     return;
   }
-  if (token.type === "text" || token.type === "escape") {
-    spans.push({ start, end, kind: "prose" });
+  const children = "tokens" in token && Array.isArray(token.tokens) ? token.tokens : [];
+  if (children.length > 0) {
+    let cursor = start;
+    for (const child of children) {
+      const childStart = tokenStart(source, child.raw, { start: cursor, end });
+      if (childStart < 0) continue;
+      const childEnd = childStart + child.raw.length;
+      addMarkdownTokenSpans(context, child, { start: childStart, end: childEnd });
+      cursor = childEnd;
+    }
     return;
   }
-  const children = "tokens" in token && Array.isArray(token.tokens) ? token.tokens : [];
-  let cursor = start;
-  for (const child of children) {
-    const childStart = tokenStart(source, child.raw, cursor, end);
-    if (childStart < 0) continue;
-    const childEnd = childStart + child.raw.length;
-    addMarkdownTokenSpans(source, child, childStart, childEnd, kind, spans);
-    cursor = childEnd;
-  }
+  if (token.type === "text" || token.type === "escape") spans.push({ start, end, kind: "prose" });
 }
 
 function markdownSpans(source: string): SourceSpan[] {
   const spans: SourceSpan[] = [];
+  const spanContext = { source, spans };
   const frontMatter = /^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/.exec(source);
   const frontMatterEnd = frontMatter?.[0].length ?? 0;
   const tokens = marked.lexer(source, { gfm: true });
   let cursor = 0;
   for (const token of tokens) {
-    const start = tokenStart(source, token.raw, cursor, source.length);
+    const start = tokenStart(source, token.raw, { start: cursor, end: source.length });
     if (start < 0) continue;
     const end = start + token.raw.length;
     cursor = end;
@@ -195,14 +207,14 @@ function markdownSpans(source: string): SourceSpan[] {
       if (token.type === "list" && "items" in token) {
         let itemCursor = start;
         for (const item of token.items) {
-          const itemStart = tokenStart(source, item.raw, itemCursor, end);
+          const itemStart = tokenStart(source, item.raw, { start: itemCursor, end });
           if (itemStart < 0) continue;
           const itemEnd = itemStart + item.raw.length;
-          addMarkdownTokenSpans(source, item, itemStart, itemEnd, "prose", spans);
+          addMarkdownTokenSpans(spanContext, item, { start: itemStart, end: itemEnd });
           itemCursor = itemEnd;
         }
       } else {
-        addMarkdownTokenSpans(source, token, start, end, "prose", spans);
+        addMarkdownTokenSpans(spanContext, token, { start, end });
       }
     }
   }
@@ -231,6 +243,7 @@ function sourceCommentSpans(source: string, file: string): SourceSpan[] {
   }
   if ([".sh", ".ps1", ".yaml", ".yml", ".toml"].includes(ext)) {
     const spans: SourceSpan[] = [];
+    const separatedHashComments = [".sh", ".yaml", ".yml"].includes(ext);
     let offset = 0;
     for (const line of source.split(/(?<=\n)/)) {
       let quote = "";
@@ -249,7 +262,12 @@ function sourceCommentSpans(source: string, file: string): SourceSpan[] {
           quote = quote ? "" : char;
           continue;
         }
-        if (char === "#" && !quote) {
+        const previous = line[index - 1] ?? "";
+        if (
+          char === "#" &&
+          !quote &&
+          (!separatedHashComments || index === 0 || /\s/.test(previous))
+        ) {
           spans.push({ start: offset + index, end: offset + line.length, kind: "comment" });
           break;
         }
@@ -280,15 +298,15 @@ function suffixStable(candidate: Candidate): boolean {
 
 function suffixStableContext(
   input: ContractOccurrenceInput,
-  source: string,
-  location: SourceLocation,
-  spans: readonly SourceSpan[],
+  context: SpanClassificationContext,
 ): boolean {
+  const { source, location, spans } = context;
   if (!input.context.file.endsWith(".md")) return false;
   const span = spanAt(spans, location);
   if (!span || (span.kind !== "prose" && span.kind !== "codespan")) return false;
   const before = source.slice(Math.max(0, location.start - 3), location.start);
-  if (/(?:\.\/|\.\.\/|\/)\s*$/.test(before)) return false;
+  const after = source.slice(location.end, location.end + 1);
+  if (/[\\/]\s*$/.test(before) || /^[\\/]/.test(after)) return false;
   if (span.kind === "codespan") {
     const code = span.container ?? "";
     if (/[?*[{]/.test(code) || /\bgit\s+(?:ls-files|grep|grep-files)\b/.test(code)) return false;
@@ -298,15 +316,18 @@ function suffixStableContext(
 
 function proseBareContext(
   input: ContractOccurrenceInput,
-  location: SourceLocation,
-  markdown: readonly SourceSpan[],
-  comments: readonly SourceSpan[],
+  context: SpanClassificationContext,
 ): boolean {
+  const { source, location, spans } = context;
+  const before = source[location.start - 1] ?? "";
+  const after = source[location.end] ?? "";
+  if (before === "/" || before === "\\" || after === "/" || after === "\\") return false;
   if (input.context.file.endsWith(".md")) {
-    const span = spanAt(markdown, location);
-    return span?.kind === "prose" || span?.kind === "comment";
+    const span = spanAt(spans, location);
+    if (span?.kind !== "prose" && span?.kind !== "comment") return false;
+    return true;
   }
-  return spanAt(comments, location)?.kind === "comment";
+  return spanAt(spans, location)?.kind === "comment";
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -380,18 +401,16 @@ function createTreeClassifier(tree: ContractClassificationTree): TreeClassifier 
     const source = file.source;
     if (input.context.file.endsWith(".md")) {
       file.markdownSpans ??= markdownSpans(source);
-      if (
-        suffixStable(input.candidate) &&
-        suffixStableContext(input, source, location, file.markdownSpans)
-      )
+      const context = { source, location, spans: file.markdownSpans };
+      if (suffixStable(input.candidate) && suffixStableContext(input, context))
         return { action: "no-op", contract_class: "suffix_stable" };
-      if (proseBareContext(input, location, file.markdownSpans, []))
+      if (proseBareContext(input, context))
         return { action: "no-op", contract_class: "prose_bare" };
       return stop("unresolved");
     }
 
     file.commentSpans ??= sourceCommentSpans(source, input.context.file);
-    if (proseBareContext(input, location, [], file.commentSpans))
+    if (proseBareContext(input, { source, location, spans: file.commentSpans }))
       return { action: "no-op", contract_class: "prose_bare" };
     return stop("unresolved");
   };
