@@ -5,7 +5,7 @@ executed_at_layer: L7
 artifact_type: test_design
 pair_artifact: docs/design/harness/L6-function-design/roadmap-canonical.md
 status: confirmed
-updated: 2026-12-15
+updated: 2026-12-16
 issue: 2084
 ---
 
@@ -13,7 +13,7 @@ issue: 2084
 
 ## 1. 位置付け
 
-対になる設計文書は `docs/design/harness/L6-function-design/roadmap-canonical.md` である。oracle ID は `CANDIDATE-U-RMAP-001`〜`016` を、未実装の oracle の規約どおり `CANDIDATE-` 接頭辞で本書に一意に宣言する (Red の test が citation する昇格の時点で formal ID にする)。共有の `L7-unit-test-design.md` と `function-spec.md` には触れない。FR-082 (`roadmap next`、#2082) の oracle は別の文書が持ち、本書は入力の形 (L6 §3) だけを定める。
+対になる設計文書は `docs/design/harness/L6-function-design/roadmap-canonical.md` である。oracle ID は `CANDIDATE-U-RMAP-001`〜`019` (`017`〜`019` は L6 §3.4 の 4 条件の改訂、2026-12-16、#1078) を、未実装の oracle の規約どおり `CANDIDATE-` 接頭辞で本書に一意に宣言する (Red の test が citation する昇格の時点で formal ID にする)。共有の `L7-unit-test-design.md` と `function-spec.md` には触れない。FR-082 (`roadmap next`、#2082) の oracle は別の文書が持ち、本書は入力の形 (L6 §3) だけを定める。
 
 ## 2. AC-097 との対応
 
@@ -25,6 +25,7 @@ issue: 2084
 | (d) 個々の Issue の割り当てを正本に書く | `CANDIDATE-U-RMAP-005` |
 | 正しい正本は pass する | `CANDIDATE-U-RMAP-006` |
 | 付随する契約 (決定性・副作用なし・共有の読み込み・CI の配線と失敗の伝播・実 file・status の障害時) | `CANDIDATE-U-RMAP-008`〜`016` |
+| 工程間の 4 条件 (L6 §3.4。着手条件の `start_after`、2 つのグラフの循環、実 file の値) | `CANDIDATE-U-RMAP-017`〜`019` |
 
 AC-097 は、(a)〜(d) が全て fail し、正しい正本が pass するときに合格とする。FR-081 の完了条件 (`roadmap check` が CI で fail-close) は、`CANDIDATE-U-RMAP-011`、`014`、`013` で判定する。
 
@@ -58,10 +59,13 @@ AC-097 は、(a)〜(d) が全て fail し、正しい正本が pass するとき
 | `CANDIDATE-U-RMAP-012` | 工程 id の重複・未定義の依存 | 入力: (i) `S02` を 2 回置く、(ii) `S03` が `depends_on: ["S99"]`。期待: (i) は `RM-ID-DUP`、(ii) は `RM-DEP-UNKNOWN`。終了符号 1。反例: 重複を許す、未定義の依存を無視する |
 | `CANDIDATE-U-RMAP-016` | 宣言された検査 ID の収集 | 入力: repo の実際の文書に対して `collectDeclaredCheckIds` を流す。期待: 結果に、`UTV4-AC-097` (acceptance 台帳)、`AT-CANARY-UPGRADE-005` (L12 の表の宣言)、本書 §7 の表で宣言した工程の出口の受入、`U-RTUPD-001` (L7 の正式な宣言)、`CANDIDATE-U-RMAP-001` (本書の宣言) が全て含まれる。`U|IT|ST|P|M` の部分は `oracle-test-trace.ts` の `ORACLE_ID` の結果と一致する。`AT-*`・`CANDIDATE-*`・`UTV4-AC-NNN` のそれぞれについて、箇条書き・本文・表の 2 列目以降で触れただけのものは集めない (表の先頭のセルの宣言は集める)。反例: `AT-*` や `CANDIDATE-` を取りこぼす、`ORACLE_ID` と別の規則で `U-*` を数える、表で宣言していない `AT-*` を宣言として扱う |
 | `CANDIDATE-U-RMAP-013` | 実 file の pass | 入力: repo の `docs/governance/roadmap.json` (実装 Green の PR が置く、工程 ①〜⑪)。期待: `loadRoadmap` と `checkRoadmap` が違反なし (実 acceptance 台帳に対して)。各工程の `exit` は `oracle` だけで、`catalog.oracleIds` に宣言された ID を指す。L6 §3 の末尾の表の出口 (①・④・⑪) を完全一致で固定する。README の「現在地」の節が、`ut-tdd roadmap status` への参照に置き換わっている。反例: 実 file が検査に落ちる、README に手で保守する現在地の表が残る。(実 file が無い間は Red) |
+| `CANDIDATE-U-RMAP-017` | `start_after` の形と既定 (L6 §3.4) | 入力: (i) 基準の正本 (`start_after` なし)、(ii) `S03` に `start_after: ["S01"]`、(iii) `S03` に `start_after: []`、(iv) `S03` に `start_after: ["S99"]`、(v) `S03` に `start_after: "S01"` (配列でない)、(vi) `S03` に `start_after: [1]`。期待: (i)〜(iii) は `loadRoadmap` が `ok`、`checkRoadmap` が違反なし。(i) の `roadmap` の `S03` に `start_after` の key は無く (省略が保たれる)、(iii) の `S03` は `start_after: []` を持つ (省略と区別される)。(iv) は `RM-DEP-UNKNOWN` を 1 件 (`path` は `stages[2].start_after[0]`)、終了符号 1。(v)(vi) は `RM-SHAPE`、終了符号 1。反例: 省略を `[]` と同じに扱う、`start_after` の未定義の工程を見落とす、`start_after` を未知の key として拒否する |
+| `CANDIDATE-U-RMAP-018` | 着手と公開の 2 つのグラフの循環 (L6 §3.4) | 入力: (i) `S01` に `start_after: ["S03"]` (`S02`・`S03` は `start_after` を書かず `depends_on` を継承)。(ii) `S01` に `start_after: ["S02"]`、`S02` に `start_after: []` (着手のグラフは `S01 → S02`、公開のグラフは `S02 → S01`)。(iii) 全工程に `start_after: []` を置き、`S01` の `depends_on` を `["S03"]` にする。期待: (i) は着手のグラフの循環で `RM-CYCLE` を 1 件、`detail` は経路を `S01, S03, S02, S01` の形で 1 回だけ載せる。(ii) は違反なし (2 つのグラフを合わせると循環に見えるが、事象の順序 `S01` の完了 → `S02` の着手 → … は実行できる)。(iii) は公開のグラフの循環で `RM-CYCLE` (`start_after` で着手のグラフが空でも見落とさない)。反例: 2 つのグラフを合わせて (ii) を循環と判定する、着手のグラフで `depends_on` の継承を忘れて (i) を見落とす、`start_after` があると公開のグラフの検査を省く |
+| `CANDIDATE-U-RMAP-019` | 実 file の 4 条件の値 (L6 §3.4 の工程 ②〜⑦ の表) | 入力: repo の `docs/governance/roadmap.json`。期待: `loadRoadmap` と `checkRoadmap` が違反なし。`S03` の `start_after` は `["S01"]`、`S04`〜`S07` の `start_after` は `[]`。`S02` と `S08`〜`S11` は `start_after` の key を持たない。`S02`〜`S11` の `depends_on` は改訂前と同じ直列 (`S04` の `depends_on` は `["S03"]` のまま)。反例: ④ の `depends_on` から `S03` を消して公開の順序を失う、④ の着手条件に `S03` が残る、⑧ 以降の直列を崩す。(実 file を変える実装の PR までは Red) |
 
 ## 5. Red の順序
 
-契約 PR (本書と対の L6) → Red (`tests/roadmap-canonical-red.test.ts`、`CANDIDATE-U-RMAP-001`〜`010`、`012`、`015`、`016` は `it.fails`。`011`、`014`、`013` は実装の前提 (PO 承認、実 file の配置) が揃うまで Red のまま) → 昇格 (本書の正式宣言と Red の test-label citation を formal ID に揃える) → Green (L6 §7 の 3 つに分ける) → Refactor。
+契約 PR (本書と対の L6) → Red (`tests/roadmap-canonical-red.test.ts`、`CANDIDATE-U-RMAP-001`〜`010`、`012`、`015`、`016` は `it.fails`。`011`、`014`、`013` は実装の前提 (PO 承認、実 file の配置) が揃うまで Red のまま) → 昇格 (本書の正式宣言と Red の test-label citation を formal ID に揃える) → Green (L6 §7 の 3 つに分ける) → Refactor。`017`〜`019` (2026-12-16 の改訂) は、schema と `checkRoadmap` の実装の PR で Red → Green にする。`019` は同じ PR で `roadmap.json` に L6 §3.4 の値を入れて Green にする。
 
 ## 6. 未決 (L6 §8 と同じ)
 
@@ -79,7 +83,7 @@ AC-097 は、(a)〜(d) が全て fail し、正しい正本が pass するとき
 | `AT-RMAP-S04-001` | ④ 新ディレクトリ構成へ再編 (親 #2196) | canary.14 と canary.15 の **両方** を起点にして、再編後の版へ版上げする。合格条件: 両方の起点で、更新・保持の確認・rollback が成功する。片方の起点だけの成功は不合格 | 無し (起点ごとの実行記録を #2196 に記録する) |
 | `AT-RMAP-S11-001` | ⑪ 別プロジェクトの案件にチームで投入 (親 #2197) | 1.0.0 以降の Pack を、本 repo ではない別プロジェクトの repo に、2 人以上のチーム運用で導入する。Issue → PR → 非著者 family の review → `ut-tdd pr merge` の 1 周期を回す。合格条件: 導入先で setup と `doctor` が exit 0 で終わる。周期の PR に非著者の review の証跡と merge の記録が残る。導入と周期の記録が #2197 にある | 無し (運用での受入。結果は #2197 に記録する) |
 | `AT-RMAP-S02-001` | ② 設計正本を凍結し PLAN を退役させる (親 #958) | README の ② の完了条件 2 点を両方確かめる。(1) `docs/plans/` を消した状態で doctor とテストが通る。(2) PLAN にだけあった未実装の契約が、設計文書の「未実装の目標契約」か open の Issue に残っている (退役の PR で確認)。合格条件: 退役 commit の SHA と 2 点の証跡が #958 にある。片方だけは不合格 | 無し (運用での受入。結果は #958 に記録する) |
-| `AT-RMAP-S03-001` | ③ 自己導入と Pack 経由の版上げ・rollback (親 #961) | 最新 canary を開発ハーネス自身へ Pack consumer として導入し、次の canary へ Pack 経由で更新する。同じ consumer root で導入 → 執筆 → 独立レビュー → merge gate の E2E を、版上げと rollback の前後で実測する。さらに README の ③ の残り 2 条件を確かめる。(a) 前の版へ戻す rollback に加え、**source の CLI で動ける緊急時の退避路**が用意され、実際に退避路から `ut-tdd status` と `doctor` を実行できる。(b) **別プロジェクトの repo** へ Pack を投入し、そこで得たフィードバックが受け付けられ、blocker はその周期で直し、blocker 以外は ⑤ か ⑥ の backlog の Issue に積まれている。合格条件: 更新・保持確認・rollback が成功し、E2E が前後とも通る。加えて、退避路の実行記録 (コマンドと exit code)、別プロジェクトの repo 名と投入した Pack の版、フィードバックの Issue 一覧 (blocker の是正 PR と backlog の積み先) が #961 にある。**不合格条件**: 退避路の実行記録が無い。別プロジェクトへの投入記録が無い、または本 repo への導入だけで代えている。フィードバックの仕分け (blocker / backlog) が無い。いずれか 1 点でも欠ければ不合格 | 無し (運用での受入) |
+| `AT-RMAP-S03-001` | ③ 自己導入と Pack 経由の版上げ・rollback (親 #961) | 最新 canary を開発ハーネス自身へ Pack consumer として導入し、次の canary へ Pack 経由で更新する。同じ consumer root で導入 → 執筆 → 独立レビュー → merge gate の E2E を、版上げと rollback の前後で実測する。さらに README の ③ の残り 2 条件を確かめる。(a) 前の版へ戻す rollback に加え、**source の CLI で動ける緊急時の退避路**が用意され、実際に退避路から `ut-tdd status` と `doctor` を実行できる。(b) **別プロジェクトの repo** へ Pack を投入し、そこで得たフィードバックが受け付けられ、blocker はその周期で直し、blocker 以外は ⑤ か ⑥ の backlog の Issue に積まれている。(c) **④ の再編版を使う経路** (2026-12-16 の改訂、#1078 の決定 1・4): canary.16 → 再編版 → canary.16 の版上げと戻しを実測し、旧構成との互換と、旧版が読めない記録を持つときの戻しが正しく拒否されることを確かめる。再編版は、④ の再編が main に合流した後の commit から作った **未公開の Pack** である (公開した canary を要件にしない。④ の公開は ③ の完了を待つので、要件にすると待ち合わせになる。L6 §3.4)。実記録を保持した正常な復旧の経路 (再編版 → ⑤ の配布版 → 再編版) は、⑤ の配布版が ③ の完了を推移的に前提とするため、本受入には含めない。合格条件: 更新・保持確認・rollback が成功し、E2E が前後とも通る。 (c) の版上げ・戻しが成功し、再編版を作った commit の SHA が記録されている。加えて、退避路の実行記録 (コマンドと exit code)、別プロジェクトの repo 名と投入した Pack の版、フィードバックの Issue 一覧 (blocker の是正 PR と backlog の積み先) が #961 にある。**不合格条件**: 退避路の実行記録が無い。別プロジェクトへの投入記録が無い、または本 repo への導入だけで代えている。(c) の実測が無い、または再編版の元の commit が記録されていない。フィードバックの仕分け (blocker / backlog) が無い。いずれか 1 点でも欠ければ不合格 | 無し (運用での受入) |
 | `AT-RMAP-S05-001` | ⑤ リバースリファクタリングで責務を分割する (親 #1084) | README の ⑤ は「**実装を製本として設計を検証・修正**し、責務を分割する」である。責務の分割を終えた実装に対し、④ と同じ受入 (`AT-RMAP-S04-001` の手順) を回し、結果に差が無いことを確かめる。これに加えて、設計の検証・修正を確かめる。(a) 分割した各責務について、実装と設計文書を突き合わせた検証記録 (対象 module、設計文書と revision、ずれの有無と原因判定) が残っている。(b) ずれがあったものは、設計が古いなら設計文書を実装に合わせて修正した PR、設計の欠陥なら Redesign の PR、実装だけの欠陥なら Red / Green の修理 PR に紐づいている。(c) 分割後の module 構成が設計文書の責務の記述と一致している。合格条件: 分割の対象が全部完了し、受入の結果が分割前と一致し、(a)(b)(c) の証跡が #1084 にある。**不合格条件**: 設計文書を 1 件も直さず実装の分割だけを終えている (ずれが 0 件の場合は、全対象について突き合わせ記録で「ずれ無し」と示せなければ不合格)。ずれが残ったまま、原因判定と対応 PR が無い。分割後の構成が設計文書と食い違う | 無し (運用での受入) |
 | `AT-RMAP-S06-001` | ⑥ 要件を再整理して凍結する (親 #1005) | 要件の集合を全部凍結し、版割当と trace を再計算して確定する。④ が依存する 3 点は見直さない。合格条件: 凍結の記録、版割当、trace の再計算結果が #1005 にある。一部の要件だけの凍結は不合格 | 無し (運用での受入) |
 | `AT-RMAP-S07-001` | ⑦ テンプレートとスキルを補強する (親 #877) | consumer へ配るテンプレートとスキルの補強を全部終え、次の canary で配布する。合格条件: 補強の対象一覧が全部完了し、配布した版で consumer に反映されたことが #877 に記録されている | 無し (運用での受入) |
