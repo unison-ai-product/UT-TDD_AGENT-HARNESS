@@ -876,7 +876,7 @@ attemptを加算し、retry可能な`pending`を維持する。
 
 #### S7 で registry から外した表
 
-L6「PLAN 機構退役」§3 の旧表・旧索引 union manifest を S7 で schema registry から外し、版付き migration で退役する。既知4 shape (`0321f31c`、`d77dad26f`、`4cc1f8577`、`07aafdf90`) の表/索引数は順に9/11、7/9、4/3、0/0。最後の0/0は既知の正例であり、全shapeに9表や11索引を要求しない。正確な集合はL6 §3に従い、その集合からの追加欠落、未知 schema / index / dependency は migration を拒否し、`user_version` を更新しない。旧8表は存在する表ごとに正本 archive と各行を照合し、存在する `github_review_lane_receipts` は過去の review evidence または既存 backup と全列で照合してから処理する。v30 由来の `vmodel_source_target_edges.target_type` と `vmodel_item_target_edges.target_kind` の `PLAN_ALIAS` CHECK drift も既知形状だけを現行 CHECK へ移行する。成功後は旧表・旧索引が 0 件で schema / index / constraint 集合が fresh DB と完全一致する。詳しい oracle は L7 `CANDIDATE-U-PLANRET-029`。
+L6「PLAN 機構退役」§3 の旧表・旧索引 union manifest を S7 で schema registry から外し、版付き migration で退役する。既知4 shape (`0321f31c`、`d77dad26f`、`4cc1f8577`、`07aafdf90`) の表/索引数は順に9/11、7/9、4/3、0/0。最後の0/0は既知の正例であり、全shapeに9表や11索引を要求しない。正確な集合はL6 §3に従い、その集合からの追加欠落、未知 schema / index / dependency は migration を拒否し、`user_version` を更新しない。migration経路は既知v30 shapeに加え `user_version` 31/32のDBからも旧表が残る状態を検証する。旧8表は存在する表ごとに正本 archive と各行を照合し、存在する `github_review_lane_receipts` は過去の review evidence または既存 backup と全列で照合してから処理する。v30 由来の `vmodel_source_target_edges.target_type` と `vmodel_item_target_edges.target_kind` の小文字 `plan_alias` CHECK drift も既知形状だけを現行 CHECK へ移行する。成功後は旧表・旧索引が 0 件で schema / index / constraint 集合が fresh DB と完全一致する。詳しい oracle は L7 `CANDIDATE-U-PLANRET-029`。
 
 ### Execution Episode / GitHub配送の目標テーブル（後続降下）
 
