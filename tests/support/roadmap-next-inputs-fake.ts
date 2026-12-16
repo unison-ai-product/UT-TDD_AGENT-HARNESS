@@ -68,6 +68,8 @@ export interface FakeIssue {
   subIssueTotal?: number;
   blockedBy?: { number: number; state: "OPEN" | "CLOSED" }[];
   blockedByMore?: boolean;
+  /** assignee の login。未指定なら応答に `assignees` の field を出さない (L6 §8.3 の順 1)。 */
+  assignees?: string[];
 }
 export interface FakeRepo {
   issues: FakeIssue[];
@@ -96,6 +98,9 @@ export function issueNode(i: FakeIssue) {
       pageInfo: { hasNextPage: i.blockedByMore === true },
       nodes: i.blockedBy ?? [],
     },
+    ...(i.assignees === undefined
+      ? {}
+      : { assignees: { nodes: i.assignees.map((login) => ({ login })) } }),
   };
 }
 
