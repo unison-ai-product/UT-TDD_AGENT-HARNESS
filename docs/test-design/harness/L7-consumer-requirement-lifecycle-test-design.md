@@ -2,7 +2,7 @@
 layer: L7
 executed_at_layer: L7
 artifact_type: test_design
-status: draft
+status: confirmed
 owner: PM
 artifact_role: topic_consumer_requirement_lifecycle_test_design
 pair_artifact: docs/design/harness/L6-function-design/consumer-requirement-lifecycle.md
