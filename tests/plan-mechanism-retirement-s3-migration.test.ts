@@ -336,10 +336,15 @@ describe("CANDIDATE-U-PLANRET-019 frozen v29 migration", () => {
       const afterSourceIndexes = after.objects.filter(
         (object) => object.type === "index" && object.tbl_name === SOURCE_EDGE_TABLE,
       );
-      const expectedSourceEdgeSql = beforeSourceEdgeSql.replace(
-        "IN ('plan_alias', 'artifact_family', 'artifact_path', 'target_slot')",
-        "IN ('artifact_family', 'artifact_path', 'target_slot')",
-      );
+      const expectedSourceEdgeSql = beforeSourceEdgeSql
+        .replace(
+          /^CREATE TABLE "?vmodel_source_target_edges"?/,
+          'CREATE TABLE "vmodel_source_target_edges"',
+        )
+        .replace(
+          "IN ('plan_alias', 'artifact_family', 'artifact_path', 'target_slot')",
+          "IN ('artifact_family', 'artifact_path', 'target_slot')",
+        );
       // v31 の対象表でも、取り除く CHECK 以外の定義・索引・行を引き続き照合する。
       const expectedObjects = nonTargetState(before).objects.map((object) => {
         if (object.name !== "document_scale_profile_entries" || typeof object.sql !== "string") {
