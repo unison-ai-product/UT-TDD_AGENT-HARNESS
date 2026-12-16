@@ -1,7 +1,7 @@
 ---
 layer: L6
 artifact_type: design_doc
-status: draft
+status: confirmed
 sub_doc: function-spec
 artifact_role: topic_roadmap_next
 pair_artifact: docs/test-design/harness/L7-roadmap-next-test-design.md
