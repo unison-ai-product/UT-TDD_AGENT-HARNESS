@@ -1,5 +1,6 @@
 ---
 layer: L4
+owner: PM
 sub_doc: ui-standard
 status: confirmed  # G4 = PLAN-L4-14 confirmed + intra_runtime review APPROVE (Critical 0)。L4-L6 freeze 不変条件を満たす。次回 PO が「define first / build later」で defer に戻す場合は status を draft へ戻し本 doc 内容を carry 化してよい (可逆)。
 parent_doc: docs/design/harness/L2-screen/ui-element.md
