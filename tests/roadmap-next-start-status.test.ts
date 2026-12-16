@@ -6,12 +6,7 @@
 import { describe, expect, it } from "vitest";
 import type { IssueSnapshot, PrSnapshot } from "../src/roadmap/next.ts";
 import { deriveStartStatus, loadRoadmapNext } from "../src/roadmap/next-inputs.ts";
-import {
-  type FakeRepo,
-  NOW,
-  ports,
-  STAGE_PARENTS,
-} from "./support/roadmap-next-inputs-fake.ts";
+import { type FakeRepo, NOW, ports, STAGE_PARENTS } from "./support/roadmap-next-inputs-fake.ts";
 import { makeProject, writeProjectFile } from "./support/roadmap-next-red-fixture.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
@@ -135,9 +130,6 @@ describe("CANDIDATE-U-RMNEXT-027: 既定の取得経路が実の startStatus を
     const { result } = await run(
       repoOf({ prs: [{ number: 310, body: "Refs #132\nRefs #130\n" }] }),
     );
-    expect(result.excluded).toEqual(
-      expect.arrayContaining([{ number: 130, reason: "claimed" }]),
-    );
+    expect(result.excluded).toEqual(expect.arrayContaining([{ number: 130, reason: "claimed" }]));
   });
 });
-

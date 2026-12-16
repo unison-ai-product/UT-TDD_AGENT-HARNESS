@@ -52,9 +52,7 @@ export function registerRoadmapNextCommand(
       }
       // L6 §8: 取得し、失敗したら snapshot から再生する。どちらも無ければ unavailable (終了コード 0)。
       // 取得の層 (gh / FR-083 の取得を含む) は、引数と正本の検査を通った後にだけ読み込む。
-      const { createRoadmapNextPorts, loadRoadmapNext } = await import(
-        "../roadmap/next-inputs.ts"
-      );
+      const { createRoadmapNextPorts, loadRoadmapNext } = await import("../roadmap/next-inputs.ts");
       const result = await loadRoadmapNext(createRoadmapNextPorts(deps.root(), loaded.roadmap), {
         lane,
         nowMs: Date.now(),
