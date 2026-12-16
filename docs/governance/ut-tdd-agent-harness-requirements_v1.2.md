@@ -1338,7 +1338,7 @@ Ledgerを直接上書きせず、remote observation eventだけを追加でき�
 
 補強に使った外部設計 reference: SQLite FTS5 の external/contentless index pattern は再構築可能な検索 projection の参考、OpenTelemetry semantic conventions は traces/logs/metrics/events 命名の参考、W3C PROV entity/activity/agent provenance model は reference graph 思考の参考とする。これらは L5 時点で外部 runtime 依存を追加しない。
 
-L5/L6 降下先: `docs/plans/PLAN-L5-08-harness-db-feedback.md`、`docs/design/harness/L5-detailed-design/physical-data.md` §9 / §9.4、`module-decomposition.md` Appendix B、`internal-processing.md` Appendix B、`if-detail.md` Appendix B、`docs/design/harness/L6-function-design/test-before-review.md` §8、`docs/design/harness/L6-function-design/function-spec.md` Harness DB addendum、`docs/test-design/harness/L8-integration-test-design.md` IT-DB/IT-SEARCH/IT-FEEDBACK/IT-AUTOMATION/IT-GUARDRAIL/IT-ASSET-DB。A-122 の Phase 3/4 seed は IMP-107..116。
+L5/L6 降下先: `docs/plans/PLAN-L5-08-harness-db-feedback.md`、`docs/design/harness/L5-detailed-design/physical-data.md` §9 / §9.4、`module-decomposition.md` Appendix B、`internal-processing.md` Appendix B、`if-detail.md` Appendix B、`docs/design/harness/L4-basic-design/function.md` §3.1 (定量検証後のレビュー順序) and `docs/governance/ut-tdd-agent-harness-concept_v3.1.md` §2.1.2.1 (review tier)、`docs/design/harness/L6-function-design/function-spec.md` Harness DB addendum、`docs/test-design/harness/L8-integration-test-design.md` IT-DB/IT-SEARCH/IT-FEEDBACK/IT-AUTOMATION/IT-GUARDRAIL/IT-ASSET-DB。A-122 の Phase 3/4 seed は IMP-107..116。
 
 ### §6.8.8 下位 L discovery の Reverse back-propagation (全体一貫性原則、2026-06-09)
 
