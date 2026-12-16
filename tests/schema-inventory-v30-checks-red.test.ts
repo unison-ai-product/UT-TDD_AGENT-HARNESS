@@ -93,10 +93,18 @@ function activeRows(db: ReturnType<typeof openHarnessDb>) {
   };
 }
 
+function expectSeedRows(db: ReturnType<typeof openHarnessDb>, includeLegacyAlias = false) {
+  const rows = activeRows(db);
+  expect(rows.source).toHaveLength(1);
+  expect(rows.source[0]?.edge_id).toBe("SOURCE-EDGE-2694");
+  expect(rows.item).toHaveLength(1);
+  expect(rows.item[0]?.edge_id).toBe("ITEM-EDGE-2694");
+  expect(rows.item[0]?.target_kind).toBe(includeLegacyAlias ? "plan_alias" : "artifact_path");
+}
+
 function createV30WithPlanAliasChecks(version = 30, includeLegacyAlias = false) {
   const db = openHarnessDb(":memory:");
   migrate(db);
-  seedTargetRows(db, includeLegacyAlias);
   db.exec("PRAGMA foreign_keys = OFF");
   for (const table of activeTargetTables) {
     const sql = String(
@@ -122,6 +130,7 @@ function createV30WithPlanAliasChecks(version = 30, includeLegacyAlias = false) 
       throw new Error(`v30 CHECK precondition missing: ${table}`);
   }
   db.exec("PRAGMA foreign_keys = ON");
+  seedTargetRows(db, includeLegacyAlias);
   db.setUserVersion(version);
   return db;
 }
@@ -133,6 +142,7 @@ describe("CANDIDATE-IT-SCHEMA-INVENTORY-003 v30 CHECK compatibility (#2694)", ()
       () => {
         const db = createV30WithPlanAliasChecks(fromVersion);
         try {
+          expectSeedRows(db);
           const oldSql = activeTargetTables.map((table) =>
             db
               .prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?")
@@ -174,6 +184,7 @@ describe("CANDIDATE-IT-SCHEMA-INVENTORY-003 v30 CHECK compatibility (#2694)", ()
     () => {
       const db = createV30WithPlanAliasChecks(30, true);
       try {
+        expectSeedRows(db, true);
         const beforeRows = activeRows(db);
         const beforeSql = activeTargetTables.map((table) =>
           db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?").get(table),
@@ -205,6 +216,7 @@ describe("CANDIDATE-IT-SCHEMA-INVENTORY-003 v30 CHECK compatibility (#2694)", ()
       () => {
         const db = createV30WithPlanAliasChecks();
         try {
+          expectSeedRows(db);
           if (dependent === "index") {
             db.exec("CREATE INDEX extra_target_idx ON vmodel_item_target_edges(target_kind)");
           } else if (dependent === "trigger") {
@@ -257,6 +269,7 @@ describe("CANDIDATE-IT-SCHEMA-INVENTORY-003 v30 CHECK compatibility (#2694)", ()
     () => {
       const db = createV30WithPlanAliasChecks();
       try {
+        expectSeedRows(db);
         db.exec(
           "CREATE TABLE hold_upper_target_edge(child TEXT REFERENCES VMODEL_SOURCE_TARGET_EDGES(edge_id) ON DELETE CASCADE)",
         );
