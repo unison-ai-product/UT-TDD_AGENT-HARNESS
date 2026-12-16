@@ -37,12 +37,12 @@ export interface OwnerCount {
   unreadable: boolean;
 }
 
-function frontmatterOf(text: string): string | null {
+export function frontmatterOf(text: string): string | null {
   const m = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(text);
   return m ? (m[1] ?? "") : null;
 }
 
-function namesIn(value: unknown): number {
+export function namesIn(value: unknown): number {
   if (Array.isArray(value)) return value.filter((v) => String(v).trim() !== "").length;
   if (value === null || value === undefined) return 0;
   const withoutParens = String(value).replace(/\([^)]*\)|（[^）]*）/g, "");

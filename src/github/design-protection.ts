@@ -12,6 +12,11 @@ export {
 export { restructureProtectedRegion } from "./design-protection-restructure-move.ts";
 
 import {
+  checkDesignFreezeOwnerGate,
+  type DesignFreezeOwnerGateResult,
+} from "./design-freeze-owner.ts";
+
+import {
   type GitChange,
   type GitCommandPort,
   GitDiffAdapterError,
@@ -196,6 +201,8 @@ export function runDesignProtectionCommand(
     write: (line: string) => void;
     pin?: RestructureMovePin | null;
     codemod?: RestructureCodemodPort;
+    /** freeze owner gate の注入点。未指定なら検査しない (CLI 入口が実 gate を渡す)。 */
+    freezeOwnerGate?: typeof checkDesignFreezeOwnerGate;
   },
 ): number {
   let baseRef: string | undefined;
@@ -218,9 +225,13 @@ export function runDesignProtectionCommand(
     pin: deps.pin,
     codemod: deps.codemod,
   });
+  const freezeOwner: DesignFreezeOwnerGateResult = deps.freezeOwnerGate
+    ? deps.freezeOwnerGate({ baseRef, headRef, git: deps.git })
+    : { ok: true, findings: [] };
+  const ok = result.ok && freezeOwner.ok;
   if (json) {
-    deps.write(JSON.stringify(result, null, 2));
-  } else if (result.ok) {
+    deps.write(JSON.stringify({ ...result, ok, freezeOwner }, null, 2));
+  } else if (ok) {
     deps.write(
       result.classification === "restructure-move"
         ? "design-protection: PASS (restructure-move)"
@@ -243,8 +254,23 @@ export function runDesignProtectionCommand(
       );
     }
     if (result.violations.length > 0) deps.write("  設計書の変更は別 PR に分割してください。");
+    if (freezeOwner.error) deps.write(`  [${freezeOwner.error.code}] ${freezeOwner.error.detail}`);
+    for (const finding of freezeOwner.findings) {
+      deps.write(`  [${finding.code}] ${finding.path}`);
+    }
   }
-  return result.ok ? 0 : 1;
+  return ok ? 0 : 1;
+}
+
+/** CLI 入口用: 実 freeze owner gate を常に組み込んだ design-protection 実行。 */
+export function runDesignProtectionCommandWithFreezeGate(
+  argv: readonly string[],
+  deps: Omit<Parameters<typeof runDesignProtectionCommand>[1], "freezeOwnerGate">,
+): number {
+  return runDesignProtectionCommand(argv, {
+    freezeOwnerGate: checkDesignFreezeOwnerGate,
+    ...deps,
+  });
 }
 
 function pathsForChange(change: GitChange): string[] {
