@@ -1,0 +1,115 @@
+---
+layer: L6
+artifact_type: design_doc
+status: confirmed
+owner: PM
+sub_doc: function-spec
+artifact_role: topic_poc_merge_admission
+pair_artifact: docs/test-design/harness/L7-poc-merge-admission-test-design.md
+related_l0: docs/governance/ut-tdd-agent-harness-concept_v3.1.md
+next_pair_freeze: L7
+created: 2026-12-15
+issue: 2470
+---
+
+> **L6 contract marker**: `evaluatePocMergeAdmission(facts: PocAdmissionFacts) => PocAdmissionDecision`、`isPocAdopted(ledgerText: string, pocIssue: number) => boolean`、`readPocAdmissionFacts(pr: number, runGh: ExecFileSync) => PocAdmissionFacts` は unit-test 粒度の contract である。DbC は §8 にまとめる。oracle は `docs/test-design/harness/L7-poc-merge-admission-test-design.md` の `CANDIDATE-U-POCADM-001`〜`024` が固定する。本書は契約だけであり、実装は別の実装 PR (Red → Green → Refactor) で入れる。
+
+# PoC の成果物を main へ merge する条件 - 機能設計 (Issue #2470、AC-027 / FR-018)
+
+## 1. 目的と範囲
+
+FR-018 は「PoC の成果物 (branch / path) は、判定記録が採用を示し、production 側の作業が別の Issue として発行されるまで main へ merge しない」と定める。AC-027 は (a) 採用の前の merge と (b) 採用の後でも production 側の別 Issue が無い merge を、merge admission が deny することを求める。
+
+現状 (2026-12-15 実測) は `src/github/ops-guard.ts` の `poc-no-main-merge` が、head が `poc/*` で base が `main` の PR を無条件で拒否するだけである。この guard は CI の branch-type guard から呼ばれるが、`runPrMerge` (`src/feedback/run-pr-merge.ts`、`ut-tdd pr merge` の中核) は呼ばない。PoC の採用の記録 (§4) も production 側の Issue も読まない。
+
+本書が足すのは、`runPrMerge` が merge の前に呼ぶ admission の関数 1 つと、その入力を読む adapter である。
+
+範囲外:
+
+- **`poc-no-main-merge` の変更**: head が `poc/*` の PR を無条件で拒否する既存 guard は変えない。PoC の成果を production へ昇格する経路は、production 側の別 Issue から切った feature branch である。本書の admission はその feature branch の PR が、PoC を参照するときに見る。
+- **path による検出**: PoC 成果物の path を表す規約が repo に無いため、path 単位の検出はしない。対象は §2 の 2 つの印だけである。印を付けずに PoC の内容を feature branch へ持ち込む迂回は、本 admission では検出できず、reviewer の判断に残る (§7)。
+- **判定欄の記入の強制**: PoC Issue の「判定」欄 (FR-017 / AC-026) の記入と lint は本書の範囲外である。判定欄は人間向けの記録であり、本書の admission は採用の根拠として読まない (§4)。
+
+## 2. 対象の判定
+
+PR が PoC admission の対象になるのは、次のどちらかのときである。
+
+1. PR の base が `main` で、head の先頭 segment が `poc` (`normalizeBranchRef` と同じ正規化)。
+2. PR 本文の closing / reference keyword (`Closes` / `Fixes` / `Resolves` / `Refs` / `Related` の後ろの `#<n>`) が指す Issue のうち 1 件以上が、ラベル `poc` を持つ。
+
+どちらでもなければ `{ target: false, ok: true, reasons: [] }` を返す。
+
+## 3. 入力 (`PocAdmissionFacts`)
+
+`headRef`、`baseRef`、`ledgerText: string`、`linkedIssues: LinkedIssue[]`。`LinkedIssue` は `number`、`state` (`open` / `closed`)、`labels: string[]`、`body: string`。`ledgerText` は base 側 (`origin/<baseRef>`) の `docs/governance/candidates/v4-decision-ledger.json` の本文で、`readPocAdmissionFacts` が `git show origin/<baseRef>:<path>` で読む。PR 自身が head で足した行は base に無いので数えない。`linkedIssues` は PR 本文が指す Issue を重複なしで全件並べたもので、`readPocAdmissionFacts` が `gh issue view <n> --json number,state,labels,body` で 1 件ずつ読む。台帳は `ExecFileSync` で `git show` を呼んで読む。
+
+## 4. 採用の記録 (出どころの検査)
+
+採用は **PO の指示の出どころを機械で照合できる記録**でだけ認める (HP-005、policy §5: product scope の判断は PO の指示が根拠)。Issue 本文の `結論: 採用` や `根拠:`、Issue の closed 状態は AI でも書けるので、採用の根拠にしない。
+
+記録は、既存の PO 決定台帳 `docs/governance/candidates/v4-decision-ledger.json` の行である (`policy-guard-provenance.ts` が #2619 / #2647 で使う台帳と同じ。新しい台帳・署名・hook・記録形式は作らない)。行に任意の項目 `poc_adoptions` (配列) を足す。1 要素は `{ "poc_issue": <PoC Issue の番号> }` で、PO が採用を指示した対象の PoC Issue を名指しする。`policy_changes` と同じく、行の `source` が PO の発話の参照、`verified: true` がその照合済みを表す。
+
+`isPocAdopted(ledgerText, pocIssue)` は、台帳 (JSON 配列) に `status: active` かつ `verified: true` の行があり、その `poc_adoptions` に `poc_issue` が `pocIssue` と等しい要素があるときだけ `true` を返す。台帳が読めない・JSON でない・配列でない・行の形が合わないときは `false` (fail-close)。別の PoC Issue を名指しする行、`active` でない行・`verified` でない行は数えない。`ledgerText` は base 側で読むので、PR が自分で行を足しても通らない。
+
+`poc_adoptions` の形の検査は、`policy_changes` と同じく `v4-ledger-check.mjs` に実装 PR で足す。
+
+## 5. 判定
+
+対象 (§2) のとき、次の順に reason を集める。
+
+| reason | 条件 |
+|---|---|
+| `poc_head_to_main` | §2 の 1 に当たる (head が `poc/*` で base が `main`)。既存 guard と同じ結論を `runPrMerge` でも出す |
+| `poc_adoption_missing` | `poc` ラベルの linked Issue が 0 件、または 1 件でも `state` が `closed` でない、または `isPocAdopted(ledgerText, <その Issue の番号>)` が `false` (台帳に PO の指示の行が無い。Issue 本文の記入は見ない) |
+| `poc_production_issue_missing` | `poc` ラベルを持たない linked Issue のうち、本文に `PoC: #<poc Issue の番号>` の行 (行頭) を持つものが、`poc` ラベルの linked Issue ごとに 1 件も無い |
+
+reason が 0 件なら `{ target: true, ok: true, reasons: [] }`。reasons は重複なしの昇順。
+
+## 6. `runPrMerge` への組み込み
+
+1. `getPullRequest` と hold の判定は既存のまま。その直後に `readPocAdmissionFacts(pr)` (`GhPrMergePorts.readPocAdmissionFacts`、必須の port。省略は型で許さない) を呼ぶ。throw したら `poc_admission_unavailable:<detail>` で deny する。「分からない」を対象外にしない。
+2. `evaluatePocMergeAdmission` が deny なら、review gate の結果に関わらず merge port を呼ばず、`merge_result` receipt (`decision: "deny"`) に reasons を記録する。review gate の reason がある場合は両方の和集合 (昇順、`,` 区切り)。
+3. ok のときだけ、既存の review gate・merge に進む。既存の判定と reason (`U-RVMG-*`) は変えない。
+
+## 7. 残る限界
+
+§1 のとおり path 検出はしない。PoC Issue を参照せず、`poc/*` でもない feature branch に PoC の内容を持ち込む PR は対象にならない。これは FR-018 の「(branch / path)」のうち path を機械で見る規約が無いための限界であり、非著者 reviewer が PR 本文と diff で確かめる。採用は台帳の行 (§4) で機械照合するが、`PoC: #<n>` の行は production Issue 側の自己申告であり、番号の実在と `poc` ラベルの付与だけを機械で見る。
+
+## 8. DbC
+
+| 関数 | 区分 | 内容 |
+|---|---|---|
+| `isPocAdopted(ledgerText, pocIssue)` | pre | `ledgerText` は文字列、`pocIssue` は正の整数。 |
+| | post | §4 の規則で boolean を返す。読めない・形が合わない入力は `false`。 |
+| | invariant | Issue 本文・state を読まない。他の PoC Issue 番号の行を流用しない。純粋関数。 |
+| `evaluatePocMergeAdmission(facts)` | pre | `facts.linkedIssues` は番号の重複が無い。 |
+| | post-1 | §2 に当たらなければ `{ target: false, ok: true, reasons: [] }`。 |
+| | post-2 | 対象で §5 の reason があれば `ok: false` と reasons (昇順、重複なし)。 |
+| | post-3 | 対象で reason が無ければ `{ target: true, ok: true, reasons: [] }`。 |
+| | invariant | 他の PR の facts や網羅できない入力を安全側 (ok) に倒さない。純粋関数。 |
+| `readPocAdmissionFacts(pr, runGh)` | pre | `pr` は正の整数。 |
+| | post | PR 本文の参照を全件読み `LinkedIssue[]` にし、base 側の台帳の本文を `ledgerText` に入れる。Issue・台帳の取得失敗・型不一致は throw する (一部だけ読んで返さない)。 |
+| `runPrMerge` (変更分) | post | §6 の順に動く。`readPocAdmissionFacts` の throw は deny。 |
+
+## 9. 関数 signature
+
+```ts
+// src/github/poc-merge-admission.ts (新しい source module)
+export interface LinkedIssue { number: number; state: "open" | "closed"; labels: string[]; body: string }
+export interface PocAdmissionFacts { headRef: string; baseRef: string; ledgerText: string; linkedIssues: LinkedIssue[] }
+export interface PocAdmissionDecision { target: boolean; ok: boolean; reasons: string[] }
+export function isPocAdopted(ledgerText: string, pocIssue: number): boolean;
+export function evaluatePocMergeAdmission(facts: PocAdmissionFacts): PocAdmissionDecision;
+export function readPocAdmissionFacts(pr: number, runGh: ExecFileSync): PocAdmissionFacts;
+```
+
+## 10. 採らなかった案
+
+| 案 | 内容 | 採らない理由 |
+|---|---|---|
+| A | 無条件拒否を 1.0.0 の挙動とし、AC-027 の文面を「PoC branch は直接 merge しない」へ改訂する | 受入文の (a)(b) は判定記録と別 Issue の確認を求めており、文面の改訂は PO の承認が要る (#2471)。本書は文面どおりに実装する案を採る |
+| B | PoC 成果物の path 規約を新設し、path 単位で検出する | 規約が repo に無く、新設は範囲が大きい。印 (branch と Issue のラベル) で足りる範囲に絞り、限界を §7 に書く |
+
+## 11. oracle 対応
+
+`CANDIDATE-U-POCADM-001`〜`024` を `docs/test-design/harness/L7-poc-merge-admission-test-design.md` に置く。実テストは `tests/poc-merge-admission.test.ts` (判定・adapter) と `tests/review-merge-gate.test.ts` (`runPrMerge` への組み込み) に置く。

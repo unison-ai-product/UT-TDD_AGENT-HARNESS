@@ -7,6 +7,7 @@ import { checkDocSplit } from "../lint/doc-split-inputs.ts";
 import { checkErasableSyntax } from "../lint/erasable-syntax.ts";
 import { checkImportSpecifiers } from "../lint/import-specifier.ts";
 import type { LintResult } from "../lint/lint-result.ts";
+import { checkRaciTableRepo } from "../lint/raci-table-inputs.ts";
 import { checkTestRepositoryIsolation } from "./analyze-test-repository-isolation.ts";
 import { checkClaudeVersionFloor } from "./claude-version-floor-check.ts";
 import {
@@ -208,6 +209,7 @@ export function buildDoctorCheckDefinitionGroups(
         full("coding-rules", () => checkCodingRules(deps.repoRoot)),
         full("design-language", () => checkDesignLanguage(deps.repoRoot)),
         full("design-doc-owner", () => checkDesignDocOwnerRepo(deps.repoRoot)),
+        full("raci-table", () => checkRaciTableRepo(deps.repoRoot)),
         full("dependency-registry", () => checkDependencyRegistry(deps.repoRoot)),
         full("ddd-tdd-rules", () => checkDddTddRules(deps.repoRoot)),
         full("runtime-portability", () => checkRuntimePortability(deps.repoRoot)),
