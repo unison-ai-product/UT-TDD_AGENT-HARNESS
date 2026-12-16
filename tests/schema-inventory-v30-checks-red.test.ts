@@ -58,12 +58,11 @@ describe("CANDIDATE-IT-SCHEMA-INVENTORY-003 v30 CHECK compatibility (#2694)", ()
     (t) => {
       const db = createV30WithPlanAliasChecks();
       try {
-        const oldChecks = inventory(db).findings.filter(
-          (finding) =>
-            activeTargetTables.some((table) => finding.object === `${table}:check`) &&
-            finding.code === "constraint_drift",
+        const oldSql = activeTargetTables.map((table) =>
+          db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?").get(table),
         );
-        expect(oldChecks).toHaveLength(2);
+        expect(oldSql).toHaveLength(2);
+        expect(oldSql.every((row) => String(row?.sql ?? "").includes("'plan_alias'"))).toBe(true);
         const result = migrate(db);
         expect(result).toMatchObject({ fromVersion: 30, toVersion: SCHEMA_VERSION, applied: true });
         const presentTables = db
@@ -75,7 +74,13 @@ describe("CANDIDATE-IT-SCHEMA-INVENTORY-003 v30 CHECK compatibility (#2694)", ()
           { name: "vmodel_item_target_edges" },
           { name: "vmodel_source_target_edges" },
         ]);
-        t.expect(inventory(db).findings).toEqual([]);
+        const migratedFindings = inventory(db).findings;
+        expect(migratedFindings).toHaveLength(4);
+        expect(migratedFindings.every((finding) => finding.code === "constraint_drift")).toBe(true);
+        expect([...new Set(migratedFindings.map((finding) => finding.object))].sort()).toEqual(
+          [...activeTargetTables].sort().map((table) => `${table}:check`),
+        );
+        t.expect(migratedFindings).toEqual([]);
       } finally {
         db.close();
       }
