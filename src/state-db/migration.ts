@@ -244,7 +244,11 @@ function rebuildVersion32TargetTables(db: HarnessDb, fromVersion: number): boole
       throw new Error(`temporary migration table already exists: ${temporary}`);
     const definition = HARNESS_DB_TABLE_BY_NAME.get(name);
     if (!definition) throw new Error(`schema registry missing table: ${name}`);
-    db.exec(createTableSql({ ...definition, name: temporary }));
+    const temporaryDdl = createTableSql({ ...definition, name: temporary }).replace(
+      "CREATE TABLE IF NOT EXISTS",
+      "CREATE TABLE",
+    );
+    db.exec(temporaryDdl);
     const columns = definition.columns.map((column) => column.name);
     const columnList = columns.join(", ");
     db.exec(`INSERT INTO ${temporary} (${columnList}) SELECT ${columnList} FROM ${name}`);

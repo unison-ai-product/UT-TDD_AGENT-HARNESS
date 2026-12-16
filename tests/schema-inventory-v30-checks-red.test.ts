@@ -340,4 +340,24 @@ describe("CANDIDATE-IT-SCHEMA-INVENTORY-003 v30 CHECK compatibility (#2694)", ()
       db.close();
     }
   });
+
+  greenOracle("a case-insensitive temporary-table collision preserves all prior data", () => {
+    const db = createV30WithPlanAliasChecks();
+    try {
+      db.exec('CREATE TABLE "__V32_VMODEL_SOURCE_TARGET_EDGES" (marker TEXT)');
+      db.exec("INSERT INTO \"__V32_VMODEL_SOURCE_TARGET_EDGES\" (marker) VALUES ('kept')");
+      const beforeRows = activeRows(db);
+      const beforeTempRows = db
+        .prepare('SELECT marker FROM "__V32_VMODEL_SOURCE_TARGET_EDGES"')
+        .all();
+      expect(() => migrate(db)).toThrow(/already exists/i);
+      expect(db.userVersion()).toBe(30);
+      expect(activeRows(db)).toEqual(beforeRows);
+      expect(db.prepare('SELECT marker FROM "__V32_VMODEL_SOURCE_TARGET_EDGES"').all()).toEqual(
+        beforeTempRows,
+      );
+    } finally {
+      db.close();
+    }
+  });
 });
