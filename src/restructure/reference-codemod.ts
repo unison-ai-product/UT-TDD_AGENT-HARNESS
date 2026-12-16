@@ -274,8 +274,16 @@ function classifyNoOpHits(
   }));
   const tree = { entries, blobs: input.baseBlobs };
   const noOps = new Map<string, ContractNoOpClass>();
+  const occurrenceCounts = new Map<string, number>();
+  for (const hit of input.hits) {
+    const key = `${hit.file}\0${hit.blob}\0${hit.offset}`;
+    occurrenceCounts.set(key, (occurrenceCounts.get(key) ?? 0) + 1);
+  }
+  const copiedResolutionRows = resolutionRows.map((row) => ({ ...row }));
   for (const hit of hits) {
     if (hit.kind !== "ambiguous" && hit.kind !== "tail_distinctive") continue;
+    const key = `${hit.file}\0${hit.blob}\0${hit.offset}`;
+    if (occurrenceCounts.get(key) !== 1) continue;
     const sourceBytes = input.baseBlobs.get(hit.blob);
     const location = sourceBytes && classifierCandidate(hit, input.moves, sourceBytes);
     if (!sourceBytes || !location) continue;
@@ -289,10 +297,9 @@ function classifyNoOpHits(
         line: location.line,
       },
       tree,
-      resolutionRows: resolutionRows.map((row) => ({ ...row })),
+      resolutionRows: copiedResolutionRows,
     });
-    if (classification.action === "no-op")
-      noOps.set(`${hit.file}\0${hit.blob}\0${hit.offset}`, classification.contract_class);
+    if (classification.action === "no-op") noOps.set(key, classification.contract_class);
   }
   return noOps;
 }
