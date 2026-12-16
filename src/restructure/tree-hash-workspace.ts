@@ -62,7 +62,7 @@ export function checkoutPinnedCommit(input: TreeHashInput, run: CleanRun): void 
     { env },
   );
   git(run.checkoutPath, ["checkout", "--quiet", "--detach", input.codemodCommit], { env });
-  if (!input.testCodemodPort) {
+  if (input.trustedBase !== undefined || !input.testCodemodPort) {
     const originMain = git(input.repoDir, ["rev-parse", "--verify", "refs/remotes/origin/main"], {
       env,
     })
@@ -70,6 +70,38 @@ export function checkoutPinnedCommit(input: TreeHashInput, run: CleanRun): void 
       .trim();
     git(run.checkoutPath, ["update-ref", "refs/remotes/origin/main", originMain], { env });
   }
+}
+
+export function validateTrustedBaseInCheckout(
+  input: TreeHashInput,
+  checkoutPath: string,
+): Outcome | undefined {
+  const trustedBase = input.trustedBase;
+  if (typeof trustedBase !== "string" || !/^[0-9a-f]{40}$/.test(trustedBase))
+    return { exit: 2, classification: "trusted_base_invalid", ok: false, missing: ["trustedBase"] };
+  if (input.codemodCommit !== trustedBase)
+    return {
+      exit: 2,
+      classification: "trusted_base_invalid",
+      ok: false,
+      missing: ["codemodCommit"],
+    };
+  try {
+    for (const commit of [trustedBase, input.baseCommit, input.codemodCommit, input.exactHead]) {
+      if (git(checkoutPath, ["cat-file", "-t", commit]).toString("ascii").trim() !== "commit")
+        throw new Error(`${commit} is not a commit object`);
+    }
+    git(checkoutPath, ["merge-base", "--is-ancestor", input.baseCommit, trustedBase]);
+    const originMain = git(checkoutPath, ["rev-parse", "--verify", "refs/remotes/origin/main"])
+      .toString("ascii")
+      .trim();
+    if (git(checkoutPath, ["cat-file", "-t", originMain]).toString("ascii").trim() !== "commit")
+      throw new Error("refs/remotes/origin/main is not a commit object");
+    git(checkoutPath, ["merge-base", "--is-ancestor", trustedBase, originMain]);
+  } catch {
+    return { exit: 2, classification: "trusted_base_invalid", ok: false, missing: ["trustedBase"] };
+  }
+  return undefined;
 }
 
 export function readCheckoutStatus(checkoutPath: string): boolean {

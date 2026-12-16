@@ -2,6 +2,7 @@
 import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { trustedRestructureExpectedTree } from "../src/github/restructure-tree-hash-adapter.ts";
 import { runVerification } from "../src/restructure/tree-hash.ts";
 import { stableJson } from "../src/restructure/tree-hash-support.ts";
 
@@ -11,8 +12,10 @@ const FLAGS = [
   "--move-table-sha256",
   "--codemod-commit",
   "--exact-head",
+  "--trusted-base",
   "--record-file",
 ];
+const REQUIRED_FLAGS = FLAGS.filter((flag) => flag !== "--trusted-base");
 
 function parse(args) {
   const options = {};
@@ -25,7 +28,7 @@ function parse(args) {
     options[flag] = value;
     index += 1;
   }
-  const missing = FLAGS.filter((flag) => !options[flag]);
+  const missing = REQUIRED_FLAGS.filter((flag) => !options[flag]);
   if (missing.length) throw new Error(`required arguments: ${missing.join(", ")}`);
   return options;
 }
@@ -48,6 +51,12 @@ export function main(args = process.argv.slice(2)) {
     },
     codemodCommit: options["--codemod-commit"],
     exactHead: options["--exact-head"],
+    ...(options["--trusted-base"]
+      ? {
+          trustedBase: options["--trusted-base"],
+          trustedExpectedTree: trustedRestructureExpectedTree,
+        }
+      : {}),
   });
   const output = outcome.record ?? outcome;
   const bytes = typeof outcome.text === "string" ? outcome.text : stableJson(output);
