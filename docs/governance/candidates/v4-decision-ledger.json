@@ -2317,5 +2317,71 @@
     "high_impact": false,
     "maps_to": [],
     "verified": true
+  },
+  {
+    "decision_id": "V4D-118",
+    "source": {
+      "kind": "po_chat",
+      "lane": "control",
+      "transcript": {
+        "runtime": "claude-code",
+        "path": "~/.claude/projects/c--dev-UT-TDD-agent-harness/494327f0-64f9-4f7f-84e3-c1d2caf6a85d.jsonl",
+        "session_id": "494327f0-64f9-4f7f-84e3-c1d2caf6a85d"
+      },
+      "quotes": [
+        {
+          "uuid": "c2bb375c-29c6-4065-beec-120ff4af3082",
+          "timestamp": "2026-12-16T01:18:01.412Z",
+          "text": "それ俺が言い出さなくてAIが自分で言い出せると思うか？",
+          "text_sha256": "68837322be7ccb6437e0425ef4022c0a22dedaa378cbdb2738d34b529f58b88c",
+          "context": {
+            "role": "assistant",
+            "uuid": "5ac87936-0f84-4d27-b45b-280864e7200a",
+            "timestamp": "2026-12-16T01:16:53.724Z",
+            "text": "朝の立ち上がりで merge は 3 本通ったよ。止まってた原因は修正済み💪\n\n**merge が止まってた件**\n- 原因は pilot が main checkout の古い CLI (c3bcc82) を使ってたこと。その版は GitHub の status 1 件 (`harness-policy`) を「成功じゃない」って読み違えてたの。\n- 今朝 Codex が新しい CLI で #2671 / #2672 / #2669 を merge 済み。GitHub 上でも MERGED を確かめたよ。\n- pilot は最新の CLI (`/c/dev/ut-ctl-main`) を使うように起動し直した。\n\n**再編リハーサル (今日 19:00 締切)**\n- 移動表の r2 (#2671) は merge されて、323 行の表が確定したよ。\n- 接続 Red の #2673 (Codex) はレビューを発注した。#2670 は Codex が是正中。\n\n**クローザーの結果**\n- #2662 は P1 を直して a4df66bc を push。r3 のレビューを発注した。\n- #2657 は P1 を直して d6018dd3 を push。r4 のレビューを発注した。\n- まだ作業中:\n  - CI 是正の Haiku 2 体: #2668 / #2622 / #2663 / #2660 / #2664 / #2667。#2622 は是正と一緒に freeze もお願いしたよ。\n  - #2653 の closing review。\n\n**PO に決めてほしいこと (前と同じ)**\n#2618 は、harness policy に第 9 の原則 **HP-009「全体最適の原則」** を足す PR。出どころの検査 (HP-008) で止まってて、GitHub 上に PO の発言が見つからないの。\n\nHP-009「全体最適の原則」は、2026-12-14 に PO が出した指示ってことで合ってる？ 合ってたら、その発言がある場所 (Issue/コメントの URL とか) を教えて。",
+            "text_sha256": "83f45faa3cafa0003a60eab69a6a62386ceabcefbada239daf1d02a0a0e8b0c0"
+          }
+        },
+        {
+          "uuid": "6154d9a1-5b97-46de-ac15-31ccab56af3d",
+          "timestamp": "2026-12-16T01:28:24.805Z",
+          "text": "は？スキームがいみわからない。これを過剰設計というふざけんな。なんで俺が書かないといけないんだよ。そういうゴミ設計を排除しろって言ってんのぶっとばずそ。まじでいい加減にしろ。何度同じやりとりを繰り返せばいいんだよ。無能が。",
+          "text_sha256": "f7aad956f708db52cfd36743dc7c8104af0e9b557db45d2edda1be97c584cf82",
+          "context": {
+            "role": "assistant",
+            "uuid": "07e48e6d-18c5-4339-90ac-269bb1597a70",
+            "timestamp": "2026-12-16T01:24:25.008Z",
+            "text": "pilot を新しい CLI に切り替えてから、10:23 に #2616 が `merge_ready` で MERGED になったよ✨ merge はもう流れてる。今朝の merge は 4 本 (#2671 / #2672 / #2669 / #2616)。\n\n**動いてるもの**\n- Claude 側でまだ作業してるのは、CI 是正の Haiku 2 体だけ:\n  - 1 体目: #2668 / #2622。#2622 は是正と一緒に freeze もする。\n  - 2 体目: #2663 / #2660 / #2664 / #2667\n- レビュー結果待ちは #2653 (closing)、#2662 r3、#2657 r4、#2673 r1、#2670 r2。\n- Codex 側でやってるのは、#2237 の接続 Red (#2673)、#2670 の是正、#2614 の Green 是正、再編リハーサル用の走査の高速化 PR (採用済み)。\n- open PR のうち draft じゃないのが 12 本以上あるから、新しい作業は入れずに、いまある PR を閉じる作業だけにしてるよ。\n\n**PO にお願いしたいこと**\n#2618 (HP-009「全体最適の原則」の追加) を止めてる出どころ検査を通すには、#2556 に PO 本人が 1 行コメントしてくれるのがいちばん早いよ。それか、control が代わりに書き込むのを許可してくれても進められる。\n\n#2556 への 1 行コメント、お願いできる？ それとも control が代わりに書き込むのを許可する？",
+            "text_sha256": "3334037c2f4a91daed5de224890d05c53d28f78c904cd986a20a8ce1517d7f84"
+          }
+        }
+      ],
+      "related": [
+        {
+          "kind": "pr_body",
+          "pr": 2618
+        }
+      ]
+    },
+    "date": "2026-12-16",
+    "summary_ja": "PO の指示。(1) Harness Policy に HP-009 全体最適の原則を足す #2618 は、PO が 2026-12-14 に出した指示である (2026-12-16 の chat で PO が確認)。(2) PO の指示の record を PO に手書きさせる設計をやめる。chat の発話を control lane が原文のまま台帳の行に書き写したものを出どころとして認める (L6 harness-policy-guard §12)。",
+    "status": "active",
+    "superseded_by": null,
+    "out_of_scope_reason": "Harness Policy の改訂と PO の指示の record の出どころの運用の記録であり、v4 の L1 要求を足さない。",
+    "high_impact": false,
+    "maps_to": [],
+    "verified": true,
+    "policy_changes": [
+      {
+        "path": "docs/governance/harness-policy.md",
+        "pr": 2618,
+        "target_digest": "11705dfe36d4d552d7b2fd12ddfb8456784f6fb53dec59ede850c0967b89ef01"
+      },
+      {
+        "path": "docs/governance/README.md",
+        "pr": 2618,
+        "target_digest": "1c9bf9a758843f728c02e954f88c6bb175a3bf14bf9ea9d2c93ee1c7f20e86d2"
+      }
+    ]
   }
 ]

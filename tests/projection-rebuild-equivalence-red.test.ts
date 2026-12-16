@@ -202,7 +202,7 @@ describe("#1128 CANDIDATE-U-DBREBUILD-001..007 (AC-012 Red)", () => {
     }
   });
 
-  it.fails("001: compares every source/before/rebuilt value; independent DBs and row/column order do not matter", async () => {
+  it("001: compares every source/before/rebuilt value; independent DBs and row/column order do not matter", async () => {
     const source = makeSourceFixture();
     const beforeDb = makeMemoryProjection([...source.entries].reverse());
     const rebuiltDb = makeMemoryProjection(source.entries, ["attempt", "entry_id", "status"]);
@@ -225,7 +225,7 @@ describe("#1128 CANDIDATE-U-DBREBUILD-001..007 (AC-012 Red)", () => {
     }
   });
 
-  it.fails("002: reports same-key value and type mismatches with the exact columns", async () => {
+  it("002: reports same-key value and type mismatches with the exact columns", async () => {
     const source = makeSourceFixture();
     const beforeDb = makeMemoryProjection(source.entries);
     const changed = source.entries.map((entry) =>
@@ -288,7 +288,7 @@ describe("#1128 CANDIDATE-U-DBREBUILD-001..007 (AC-012 Red)", () => {
     }
   });
 
-  it.fails("003: counts an existing-only ghost row as DB-only and fails", async () => {
+  it("003: counts an existing-only ghost row as DB-only and fails", async () => {
     const source = makeSourceFixture();
     const beforeDb = makeMemoryProjection([
       ...source.entries,
@@ -318,7 +318,7 @@ describe("#1128 CANDIDATE-U-DBREBUILD-001..007 (AC-012 Red)", () => {
     }
   });
 
-  it.fails("005: distinguishes all nonzero PK-presence patterns and counts DB-only keys", async () => {
+  it("005: distinguishes all nonzero PK-presence patterns and counts DB-only keys", async () => {
     const source = makeSourceFixture();
     const canonicalRows = [
       ...source.entries,
@@ -368,7 +368,7 @@ describe("#1128 CANDIDATE-U-DBREBUILD-001..007 (AC-012 Red)", () => {
     }
   });
 
-  it.fails("006: reports a canonical-only PK omitted from both databases", async () => {
+  it("006: reports a canonical-only PK omitted from both databases", async () => {
     const source = makeSourceFixture([
       ...ENTRIES,
       { entry_id: "canonical-only", status: "accepted", attempt: 20 },
@@ -403,7 +403,7 @@ describe("#1128 CANDIDATE-U-DBREBUILD-001..007 (AC-012 Red)", () => {
     }
   });
 
-  it.fails("007: rejects before/rebuilt agreement when both differ from the canonical value", async () => {
+  it("007: rejects before/rebuilt agreement when both differ from the canonical value", async () => {
     const source = makeSourceFixture([
       ...ENTRIES,
       { entry_id: "same-stale-row", status: "accepted", attempt: 30 },

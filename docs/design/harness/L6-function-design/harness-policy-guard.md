@@ -181,13 +181,15 @@ L7 の追加候補 `CANDIDATE-U-HPG-031〜037` は、本書で定義した回復
 
 ## 12. PO の指示 record の出どころの検査 (UTV4-FR-001 / UTV4-AC-001)
 
-**record は、既存の PO 決定台帳 `docs/governance/candidates/v4-decision-ledger.json` の行である** (HP-004: 新しい台帳・hook・記録形式を作らない)。PO の指示は、台帳の `source` (Issue / comment の参照) を持つ V4D 行として、通常の PR で記録済みである (例: V4D-117)。台帳は既存の `v4-ledger-check.mjs` が形を検査する。
+**record は、既存の PO 決定台帳 `docs/governance/candidates/v4-decision-ledger.json` の行である** (HP-004: 新しい台帳・hook・記録形式を作らない)。PO の指示は、台帳の `source` を持つ V4D 行として、通常の PR で記録する (例: V4D-117)。台帳は既存の `v4-ledger-check.mjs` が形を検査する。
+
+`source` は、Issue / comment の参照に加え、PO が chat で出した指示を control lane が書き写したもの (`kind: "po_chat"`) でよい。`po_chat` の行は、runtime が既に記録している原本を参照する: `transcript` (runtime の session transcript の path と `session_id`) と、`quotes` の各要素に PO の発話の message の `uuid`・`timestamp`・原文 `text`・`text` の SHA-256 (`text_sha256`)、および `context` (その発話の直前の assistant の message の `uuid`・`timestamp`・原文・SHA-256。対象 (HP id・PR 番号など) を名指しし、発話が何への答えかを確かめられるもの) を持つ。transcript そのものは local の runtime state であり、commit しない。個人情報 (メールアドレスなど) は行に書かない。**PO に GitHub への書き込みや record の手書きを求めない** (HP-001。PO 指示 2026-12-16、V4D-118)。行を足すのは AI の lane であり、守るのは「AI が自分の解釈を PO の指示として書かない」ことである。`quotes` は発話の原文そのもので、要約・言い換え・AI の解釈は `quotes` にならない (HP-005)。行は通常の PR で base に入り、その PR の既存の非著者 family の review が、`quotes` と `context` を transcript の該当 message (uuid と SHA-256) と照合し、`context` が `policy_changes` の対象を名指ししていることと、`policy_changes` の digest を見る。照合できない `po_chat` の行 (transcript の参照・uuid・SHA-256・`context` のどれかが欠ける、または一致しない) は採用しない (FLAG)。新しい台帳・hook・reviewer・人の操作は足さない。
 
 行に任意の項目 `policy_changes` (配列) を足す。1 要素は `{ "path": <policyPath>, "pr": <PR 番号>, "target_digest": <変更後 (PR の head) の policyPath の sha256> }` で、対象 (PR) と、変更後の本文 (revision) を名指しする。
 
 段 A の出どころの検査 (`ProvenancePort.verify`) は、次をすべて機械で照合する。1 つでも欠ければ fail-close である。
 
-1. **base 側の台帳**に `status: active` かつ `verified: true` の行があり、その `policy_changes` に、変更する `policyPath`・この PR の番号の要素がある (出どころは、PO の発話を参照する既存の決定行である。AI・memory・session summary は台帳の行にならない。PR 自身が足した行は base に無いので数えない)。
+1. **base 側の台帳**に `status: active` かつ `verified: true` の行があり、その `policy_changes` に、変更する `policyPath`・この PR の番号の要素がある (出どころは、PO の発話 (GitHub 上の発話、または chat の発話の原文の書き写し) を参照する既存の決定行である。AI の解釈・memory・session summary は台帳の行にならない。PR 自身が足した行は base に無いので数えない)。
 2. その要素の `target_digest` が、PR の head 時点の `policyPath` (head 側の blob) の sha256 と一致する (revision の束縛。指示は変更後の本文そのものを名指しするので、同じ PR で本文が変わった後の head、別の変更への流用はできない: AC-001 (d))。
 3. 変更する対象 path が、その行に名指しされた path の範囲内である。
 

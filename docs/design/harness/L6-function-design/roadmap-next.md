@@ -11,7 +11,7 @@ created: 2026-12-01
 issue: 2082
 ---
 
-> **L6 contract marker**: `selectNext(input: RoadmapNextInput) => Selection` (純粋関数)、`buildReport(selection, envelope: Envelope) => RoadmapNextResult`、`renderRoadmapNext(result, format) => { stdout: string; stderr: string[] }`、`exitCodeOf(result) => 0 | 1 | 2 | 3`、`evaluateStageEntry(stage, deps) => "met" | "unmet" | "unknown"` は unit-test-granularity contract である (未実装の目標契約。実装は本書の凍結後)。取得の層の `parseRoadmapSnapshot`、`loadRoadmapNext`、`createRoadmapNextPorts` (§8.1、§8.2) も同じ粒度の契約である (#2125 の補足)。置き場は `src/roadmap/next.ts` (純粋関数。fs / network / 時計を読まない)、`src/roadmap/next-inputs.ts` (GitHub の取得とキャッシュ)、CLI は `src/cli/roadmap.ts`。oracle は `docs/test-design/harness/L7-roadmap-next-test-design.md` の候補 ID `CANDIDATE-U-RMNEXT-001`〜 が固定する。
+> **L6 contract marker**: `selectNext(input: RoadmapNextInput) => Selection` (純粋関数)、`buildReport(selection, envelope: Envelope) => RoadmapNextResult`、`renderRoadmapNext(result, format) => { stdout: string; stderr: string[] }`、`exitCodeOf(result) => 0 | 1 | 2 | 3`、`evaluateStageEntry(stage, deps) => "met" | "unmet" | "unknown"` は unit-test-granularity contract である (未実装の目標契約。実装は本書の凍結後)。取得の層の `parseRoadmapSnapshot`、`loadRoadmapNext`、`createRoadmapNextPorts` (§8.1、§8.2) と、FR-005 の検査の `deriveStartStatus(facts: StartFacts)` (§8.3) も同じ粒度の契約である (#2125、#2097 の補足)。置き場は `src/roadmap/next.ts` (純粋関数。fs / network / 時計を読まない)、`src/roadmap/next-inputs.ts` (GitHub の取得とキャッシュ)、CLI は `src/cli/roadmap.ts`。oracle は `docs/test-design/harness/L7-roadmap-next-test-design.md` の候補 ID `CANDIDATE-U-RMNEXT-001`〜 が固定する。
 
 # 次の作業の選定 — 関数設計 (issue #2082、親 #530、UTV4-FR-082 / UTV4-AC-098)
 
@@ -70,7 +70,7 @@ interface PrSnapshot { number: number; isDraft: boolean; labels: string[]; body:
 ```
 
 - `Roadmap` は FR-081 (roadmap-canonical §3) の型 (`schema_version: "ut-tdd.roadmap/v1"`、`stages: Stage[]`。`Stage` = `id`、`title`、`parent_issue`、`lane`、`depends_on`、`entry: Condition[]`、`exit: Condition[]`、`Condition` = `oracle` か `command`) をそのまま使い、本書は項目を足さない。`StageMembers` は `deriveStageMembers` の戻り値で、工程 id から子孫の Issue 番号を引けるものとして読む (正確な形は FR-081 の実装に従う。§10 Q1)。本書が使うのは `id`、`parent_issue`、`depends_on`、`entry` と、`members` だけである。
-- `startStatus` は FR-005 の検査の出力である。本書は `claimed` と `in-progress` の意味を定めない (`claimed` は Issue の self-assign、FR-005)。`in-progress` は FR-005 の検査が「着手済みの PR がある」を返すときの値で、FR-005 側が未対応なら `unknown` を返し、本書は候補にしない (§10 Q2)。
+- `startStatus` は FR-005 の検査の出力である。`claimed` / `in-progress` / `free` / `unknown` の導出は **§8.3 が定める** (#2097)。選定 (`selectNext`) は値を読むだけで、assignee も PR の結び付けも読まない。
 - `entryStatus` に key が無い工程は `unknown`、`startStatus` に key が無い Issue は `unknown` として扱う。
 - `issues` の順序、`labels` の順序、object の key 順は結果に影響しない。
 - `selectNext` は `Selection` (`lane`、`outcome` の `selected` / `none`、`selected`、`candidates`、`excluded`、`orphans`、`unplannedPrs`) だけを返す純粋関数で、`source` と `stalls` を作らない。`buildReport` が `Envelope` を足して §5 の `RoadmapNextResult` にする。`unavailable` は取得の層が `buildReport` を呼ばずに作る (選定する入力が無い)。期間の判定 (`unplannedPrFailAfter` と `nowMs`) は `selectNext` が `Selection.unplannedFail: boolean` として返し、`buildReport` が **そのまま `RoadmapNextResult.unplannedFail` に写す** (§5)。`renderRoadmapNext` は `unplannedFail` かつ stale でないときだけ `fail:`、それ以外は `warning:` を出し、`exitCodeOf` は `unplannedFail && !source.stale` のとき 1 を返す。結果の外の情報 (`nowMs` など) で出力と終了コードを決めない。
@@ -200,15 +200,55 @@ interface RoadmapSnapshot {
 | `parseRoadmapSnapshot(text) => RoadmapSnapshot \| undefined` | §8.1 の検証 (未来の `fetchedAt` の判定を除く)。純粋関数 |
 | `loadRoadmapNext(ports, { lane, nowMs }) => Promise<RoadmapNextResult>` | 例外を投げない。取得に成功すれば snapshot を書き、`selectNext` → `buildReport` (`stale = false`)。失敗すれば snapshot だけから、今回の `lane` と `nowMs` で再選定する (`stale = true`、snapshot の `fetchedAt` と `stalls`)。snapshot も無ければ `unavailableResult`。正本の読み込みと `checkRoadmap` は呼び出し側 (CLI) が取得の前に済ませる (§8 の 1 項目め) |
 | `RoadmapNextPorts` | `{ fetchInput(timeoutMs) => Promise<{ input, stalls }>; readSnapshot() => string \| undefined; writeSnapshot(text); clock() }`。`fetchInput` は失敗・途中の失敗・予算の超過で throw し、部分の結果を返さない |
-| `createRoadmapNextPorts(repoRoot, roadmap, options)` | 実 port。`options` で `graphql` (GraphQL の 1 回の呼び出し `(query, variables, timeoutMs) => 応答`。FR-083 の `stall-inputs.ts` の `GraphqlRunner` と同じ形)、`clock`、`startCheck`、`runCommand`、`stallPorts`、`derive` を差し替えられる。**fake の gh は `options.graphql` で注入する**。CLI の黒箱は PATH の fake の `gh` で検査する |
+| `createRoadmapNextPorts(repoRoot, roadmap, options)` | 実 port。`options` で `graphql` (GraphQL の 1 回の呼び出し `(query, variables, timeoutMs) => 応答`。FR-083 の `stall-inputs.ts` の `GraphqlRunner` と同じ形)、`clock`、`startCheck` (§8.3。既定は実の `deriveStartStatus`)、`runCommand`、`stallPorts`、`derive` を差し替えられる。**fake の gh は `options.graphql` で注入する**。CLI の黒箱は PATH の fake の `gh` で検査する |
 
 1. **取得**: GraphQL で open の Issue 全件と open の PR 全件をページングする (Issue の `labels` は 50 件、PR の `labels` と `closingIssuesReferences` は 50 件で、残りのページがあれば取得の失敗)。そのあと、open の PR が参照する Issue (§6 の規則)、`blockedBy` の Issue、工程の `parent_issue` を番号指定 (alias の一括 query) で追加し、さらに取得集合の Issue の `parent` を、null か取得済みに届くまで追加する (10 回を超える反復は取得の失敗)。番号指定で存在しない番号 (PR の番号を含む。GraphQL の `NOT_FOUND`) は `issues` に載せない。`NOT_FOUND` 以外の GraphQL の error は取得の失敗。repo は `gh api graphql -F owner={owner} -F name={repo}` の placeholder で、`repoRoot` を cwd にして gh に解決させる (2026-12-04 に実 gh で、placeholder の解決と、`NOT_FOUND` のとき応答の JSON が残り gh が非 0 で終わることを確かめた)。
 2. **members** (§10 Q1 の決着): `deriveStageMembers(roadmap, source)` を 1 回呼び、`source` は取得集合から作る (`children(n)` = 取得集合で `parent = n` の Issue の番号の昇順、`state(n)` = 取得集合の状態)。sub-issue の REST の再帰は 10 秒に収まらないので使わない。戻り値 `{ ok, stages: [{ id, members }] }` を `StageMembers` (`Record<工程 id, number[]>`) に写す。`ok = false` または `members = null` は空にせず取得の失敗とする。open の Issue と PR の参照先は祖先の鎖が取得集合に入るので、所属は REST の再帰と同じになる。取得集合に無いのは「参照されない closed の子孫」だけで、`selectNext` は closed を読まず、予定外の PR の判定は参照先だけを見るので、選定は変わらない。snapshot の `members` は選定のための部分集合で、`roadmap status` の open / closed の件数とは一致しない。
 3. **entryStatus**: 工程ごとに `evaluateStageEntry` を 1 回呼ぶ。`parentIssueState` は取得集合の状態 (無ければ `unknown`)、`oracleVerdict` は §4.1 の 5 のとおり常に `unknown`。`runCommand` は shell を通さず `argv` のまま起動し、`argv[0] = ut-tdd` は実行中の CLI の入口 (`process.execPath` と `process.argv[1]`) で起動する。timeout は `timeout`、起動できない・signal で終わったものは `error`。入口の評価は 10 秒の取得の予算の外で、§4.1 の 30 秒の予算を使う。
-4. **startStatus**: `startCheck(open の Issue)` の port。FR-005 の検査は未実装なので、既定は全件 `unknown` (§10 Q2、fail-close)。既定の port を使う間、CLI は `selected` / `none` の結果の標準エラーの先頭に固定の 1 行 `warning: start-status unbound (FR-005 未接続)` を足す (`ready なし` を「仕事なし」と読ませないため)。標準出力と終了コードは変えない。
+4. **startStatus**: §8.3 の `deriveStartStatus` を、取得集合の open の Issue・open の PR・取得した assignee から 1 回呼ぶ。`startCheck` で差し替えるのは検査の fixture だけで、既定は実の導出である。FR-005 が未接続を表す固定の警告行は持たない (旧 `warning: start-status unbound (FR-005 未接続)` と、全件 `unknown` を返す既定の port は #2097 で廃止する)。
 5. **stalls**: FR-083 の `loadStalls` を、取得の予算の残りで打ち切って呼び (`fetchGithub` の timeout を `min(要求, 残り)` にする)、`formatStallLines(items)` を `stalls` にする。FR-083 が `unavailable`、または FR-083 自身のキャッシュの古い結果 (`stale`) を返したら null (古い滞留の行を新しい `fetchedAt` で保存しない)。残りの予算が無ければ null。取得に失敗したときは、live に取り直さず snapshot の `stalls` を再生する。
 6. `unplannedPrFailAfter` は §10 Q3 のとおり既定 null、`exemptLabels` は §6 の既定 (`dependencies`、`github_actions`)。
-7. `session start` からの呼び出し (L7 `026`) は、FR-005 の実 port (L7 `027`) が接続されるまで配線しない。未接続の間に繋ぐと、session の開始のたびに `ready なし` を出すため。
+7. `session start` からの呼び出し (L7 `026`) は §8.4 に定める。配線は L7 `027` が Green になった後の同じ PR 系列で行う (§8.4 の順序)。
+
+### 8.3 startStatus の導出 (#2097、L6 §10 Q2 の決着)
+
+FR-005 (2026-11-12 簡素化) の二重着手の防止は Issue の self-assign (claim) である。FR-005 の検査は、claim と、その Issue を扱う open の PR を読む **純粋関数** `deriveStartStatus` として本書が束縛する (置き場は `src/roadmap/next-inputs.ts`。FR-005 の lint / bot の実装には依存しない。2 人目の assign の拒否は FR-005 側の責務で、本書は読むだけ)。
+
+```ts
+interface StartFacts {
+  open: IssueSnapshot[];                    // open の Issue (取得集合)
+  assignees: Record<number, string[]>;      // key = open の Issue 番号。取得できた Issue だけが key を持つ
+  prs: PrSnapshot[];                        // open の PR 全件 (draft を含む。§8.2 の 1 の取得集合)
+}
+deriveStartStatus(facts: StartFacts): Record<number, "free" | "claimed" | "in-progress" | "unknown">;
+```
+
+`open` の各 Issue n について、次を上から判定する (最初に当たったものが結果)。
+
+| 順 | 条件 | 値 |
+|---|---|---|
+| 1 | `assignees` に n の key が無い | `unknown` |
+| 2 | `assignees[n]` が 1 件以上 | `claimed` |
+| 3 | open の PR (draft を含む) の `referencedIssues(pr)` (§6 の規則。`closingIssues` と本文の `Closes` / `Fixes` / `Resolves` / `Refs` の行) に n が入る PR が 1 件以上 | `in-progress` |
+| 4 | 上のどれでもない | `free` |
+
+- **`in-progress` の定義**: open の PR が、`Refs` を含む §6 の参照の規則で n を参照している。PR の draft か否か、PR の作者、ラベルは問わない (draft も着手の証拠。dependabot の `exemptLabels` は予定外の PR の判定だけに使い、ここでは使わない)。closed / merged の PR は取得集合に無いので数えない。n が closed の PR の参照先でも、n 自身が open でなければ対象外。
+- **`claimed` と `in-progress` の優先**: assignee があれば PR の有無に依らず `claimed` (順 2 が先)。assignee の有無と PR の有無は独立で、両方があれば `claimed`。
+- 返す結果の key は `open` の全件で、`startStatus` の key が欠ける Issue を作らない (欠けたものは `selectNext` が `unknown` と読む。§3)。
+- **assignee の取得**: §8.2 の 1 の Issue の query (一覧と番号指定の両方) の field に `assignees(first:1){nodes{login}}` を足す。判定に要るのは「1 件以上」だけなので件数は取らず、ページングの未了は失敗にしない。取得した assignee は `IssueSnapshot` に足さず、取得の層の中の `assignees` (番号 → login の配列) として `StartFacts` に渡すだけにする。**snapshot の形 (§8.1) と `schema_version` は変えない** (snapshot が保存するのは導出後の `startStatus`)。応答に `assignees` の field が無い Issue は `assignees` に key を作らず、順 1 の `unknown` になる (取得の前提が崩れたものを `free` にしない。fail-close)。
+- 取得全体の失敗 (途中の失敗・予算の超過) は従来どおり throw で、部分の `startStatus` を作らない。
+- `startCheck` の型は `(facts: StartFacts) => Record<number, StartStatus>` (旧 `(issues) => Record`) に変える。既定は `deriveStartStatus`。検査の fixture が全件 `unknown` を返す port を注入することは可能だが、L7 `027` は注入せず既定のまま通す。
+
+### 8.4 取得の層の入口と fake の gh の注入、session start の接続 (#2097)
+
+取得の層の入口の名前は §8.2 のとおり **`loadRoadmapNext(createRoadmapNextPorts(repoRoot, roadmap, options), { lane, nowMs })`** で、内側の取得は `fetchRoadmapNextInput(options, timeoutMs)` (`src/roadmap/next-fetch.ts`) である。新しい入口は足さない。fake の gh は **`options.graphql`** に、query 文字列と variables で応答を返す関数として注入する (`tests/support/roadmap-next-inputs-fake.ts` の `fakeGraphql(repo, calls)`。repo の fixture に Issue の `assignees` (login の配列) を持たせ、応答の `assignees.nodes` に写す。assignees の field が応答に無い fixture は §8.3 の順 1 の検査に使う)。`startCheck` は渡さない (実の `deriveStartStatus` を使うため)。実の FR-081 は、temp directory に fixture の `docs/governance/roadmap.json` を書き、`loadRoadmap(ROADMAP_RELATIVE_PATH, { readText })` で読んだ `roadmap` を `createRoadmapNextPorts` に渡す。`deriveStageMembers` は `options.derive` を渡さず既定 (実) を使い、入口の command は `runCommand` を渡さず既定の `createEntryCommandRunner` (実。`argv = ["node","-e","process.exit(1)"]` が `unmet`) を使う。
+
+**session start の接続 (L7 `026`)**: `ut-tdd session start` (`runSessionStartSideEffects`、`src/cli.ts`) は、人間向けの digest を出す経路 (`json` でないとき) の最後に、次の規則で `roadmap next` を呼ぶ。
+
+1. lane は環境変数 `UT_TDD_LANE` (`<lane>` または `<lane>/<role>` の形。`src/runtime/claude-status-notice.ts` と同じ命名) の `/` より前の部分。`control` / `claude` / `codex` のどれでもない、または未設定なら、呼ばない (lane を推測しない)。
+2. 呼び出しは、`runSessionStartSideEffects` の deps に足す注入点 `roadmapNext(lane) => Promise<RoadmapNextResult>` (既定は `loadRoadmapNext(createRoadmapNextPorts(repoRoot, roadmap))` で、`roadmap-next` の CLI と同じく取得の前に `loadRoadmap` / `checkRoadmap` を通し、欠陥があれば `invalidResult` を返す。fake はこの注入点に渡す) を通して、同じ process の中で `loadRoadmapNext` を直接呼ぶ (子 process の `ut-tdd roadmap next` を起動しない。10 秒の取得の予算と stale の再生が `loadRoadmapNext` の内側にあるため、外側の `Promise.race` の 10 秒を安全網として足す)。結果は `renderRoadmapNext(result, "text")` の標準出力を digest の後に、標準エラーを標準エラーに出す。
+3. 例外、`exitCodeOf` が 1 / 2 / 3、10 秒の超過のどれでも、`session start` は続行し、終了コードは 0、`session-log: start ...` の行も出す。`session start` は `roadmap next` の終了コードを継承しない (§7 の最終段落)。失敗は標準エラーの 1 行 `roadmap next: skipped (<理由>)` に留める。
+4. 順序の制約 (#2125 の advisor 合意): 026 の配線は 027 が Green になった後でなければ入れない。同じ PR 系列の最後の PR で、027 を Green にしてから 026 を配線する。
 
 ## 9. 不変条件
 
@@ -220,7 +260,7 @@ interface RoadmapSnapshot {
 | ID | 内容 | 扱い |
 |---|---|---|
 | Q1 | `StageMembers` の正確な形 (FR-081 は戻り値を「各工程の子孫の Issue 番号と状態」と述べるだけで、型を固定していない) | **決着 (#2125)**: 選定の入力は `Record<工程 id, number[]>`。FR-081 の実装の戻り値 `{ ok, stages }` からの写し方と、`ok = false` / `members = null` を取得の失敗とする規則は §8.2 の 2 |
-| Q2 | FR-005 の検査が `in-progress` (着手済みの PR) を返すか | 返さないなら FR-005 側の実装 Issue で足す。本書は `unknown` を候補にしないので、足りない間は選定が保守的になるだけで、誤って選ぶことはない |
+| Q2 | FR-005 の検査が `in-progress` (着手済みの PR) を返すか | **決着 (#2097)**: §8.3 の `deriveStartStatus` が返す。`in-progress` = open の PR (draft を含む) が §6 の規則 (`Refs` を含む) で Issue を参照している。`claimed` (assignee あり) が優先。assignee を取得できない Issue は `unknown` |
 | Q3 | `unplannedPrFailAfter` の日付 | 移行の期間の長さは control が決める。Green の実装は値を注入で受け、既定は `null` (警告だけ) |
 | Q6 | `stall-detection.md` (#2075) は起草中で、この文書の作成時点の origin/main にはまだ無い。本書は FR-083 の `formatStallLines` と、取得不能時の文言 `stalls: unavailable (GitHub を読めない)` (#2075 の §8) を参照する | #2075 の merge 後に文言を再確認し、違えば合わせる。違いがあっても本書の選定には影響しない |
 | Q7 | `oracle` の入口の条件の合否の証跡の読み方 (FR-081 は定めていない。`trace/AC_COVERAGE.md` の状態列は人が保守する表で、機械の証跡ではない) | v1 は `unknown` (fail-close) と定め、実装が証跡を束縛するまで `oracle` の入口の条件を持つ工程は選定されない。束縛の設計は別 Issue |

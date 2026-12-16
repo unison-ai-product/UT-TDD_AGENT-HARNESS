@@ -4,7 +4,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { listTreeFiles, readBlobs } from "../src/restructure/git-tree.ts";
-import { candidatesForLine } from "../src/restructure/reference-candidates.ts";
+import {
+  candidatesForLine,
+  prepareCandidateFinder,
+} from "../src/restructure/reference-candidates.ts";
 import { scanReferences } from "../src/restructure/reference-scan.ts";
 
 import { headSnapshotRoot } from "./support/workspace-roots.ts";
@@ -251,8 +254,13 @@ describe("segment_split は区切りを持つ移動元だけに適用する (L6 
     to: "product/templates/prompts",
     kind: "dir" as const,
   };
+  const archivePlansMove = {
+    from: "docs/archive/plans",
+    to: "dev/docs/archive/plans",
+    kind: "dir" as const,
+  };
   const index = {
-    moves: [dirMove, deepMove],
+    moves: [dirMove, deepMove, archivePlansMove],
     files: new Set<string>(),
     dirs: new Set<string>(),
   };
@@ -274,6 +282,93 @@ describe("segment_split は区切りを持つ移動元だけに適用する (L6 
       `join(repoRoot, "docs", "templates", "prompts")`,
     ]) {
       expect(kinds(line)).toEqual(["segment_split"]);
+    }
+  });
+
+  it("事前計算した finder は旧HEADの候補 oracle と一致し、旧APIとも同じ順序を保つ", () => {
+    const files = new Set(["docs/templates/prompts/index.md"]);
+    const dirs = new Set(["docs", "docs/templates", "docs/templates/prompts"]);
+    const prepared = prepareCandidateFinder(index.moves);
+    const lines = [
+      String.raw`"docs\/templates\/prompts"`,
+      String.raw`"docs\\templates\\prompts"`,
+      `join(repoRoot, "docs", "templates", "prompts")`,
+      `join(root, "docs", "archive", "plans")`,
+      "see docs/templates/prompts. and docs/templates/prompts",
+      "The contests text has no path segment hit.",
+    ];
+
+    const project = (candidates: ReturnType<typeof candidatesForLine>) =>
+      candidates.map(({ start, end, move, kind, text }) => ({
+        start,
+        end,
+        move: move.from,
+        kind,
+        text,
+      }));
+    const legacyExpected = [
+      [
+        {
+          start: 1,
+          end: 25,
+          move: "docs/templates/prompts",
+          kind: "segment_split",
+          text: "docs\\/templates\\/prompts",
+        },
+      ],
+      [
+        {
+          start: 1,
+          end: 25,
+          move: "docs/templates/prompts",
+          kind: "segment_split",
+          text: "docs\\\\templates\\\\prompts",
+        },
+      ],
+      [
+        {
+          start: 15,
+          end: 45,
+          move: "docs/templates/prompts",
+          kind: "segment_split",
+          text: '"docs", "templates", "prompts"',
+        },
+      ],
+      [
+        {
+          start: 11,
+          end: 37,
+          move: "docs/archive/plans",
+          kind: "segment_split",
+          text: '"docs", "archive", "plans"',
+        },
+      ],
+      [
+        {
+          start: 4,
+          end: 26,
+          move: "docs/templates/prompts",
+          kind: "path",
+          text: "docs/templates/prompts",
+        },
+        {
+          start: 32,
+          end: 54,
+          move: "docs/templates/prompts",
+          kind: "path",
+          text: "docs/templates/prompts",
+        },
+      ],
+      [],
+    ];
+
+    expect(lines.map((line) => project(prepared(line, "README.md", { files, dirs })))).toEqual(
+      legacyExpected,
+    );
+    for (const line of lines) {
+      expect(prepared(line, "README.md", { files, dirs })).toEqual(
+        candidatesForLine(line, "README.md", { ...index, files, dirs }),
+      );
     }
   });
 });

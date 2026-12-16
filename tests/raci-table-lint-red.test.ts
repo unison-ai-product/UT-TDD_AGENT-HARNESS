@@ -85,7 +85,7 @@ describe("Issue #770 Red: UTV4-AC-003 — 工程行の A は必ず 1 個", () =>
     expect(GATES.every((gate) => rows.some((row) => row.startsWith(`| ${gate} |`)))).toBe(true);
   });
 
-  it.fails("CANDIDATE-U-RACI-003 UTV4-AC-003: A が 0 個の行を raci.row_a_zero で拒否する", async () => {
+  it("CANDIDATE-U-RACI-003 UTV4-AC-003: A が 0 個の行を raci.row_a_zero で拒否する", async () => {
     const impl = await loadRaci();
     const cells = Array<string>(ROLES.length).fill("");
     const result = check(impl, replaceGateRow(raciOk(), "G0.5", cells));
@@ -93,7 +93,7 @@ describe("Issue #770 Red: UTV4-AC-003 — 工程行の A は必ず 1 個", () =>
     expect(result.findings.map((finding) => finding.code)).toContain("raci.row_a_zero");
   });
 
-  it.fails("CANDIDATE-U-RACI-004 UTV4-AC-003: A が複数の行を raci.row_a_multiple で拒否する", async () => {
+  it("CANDIDATE-U-RACI-004 UTV4-AC-003: A が複数の行を raci.row_a_multiple で拒否する", async () => {
     const impl = await loadRaci();
     const cells = Array<string>(ROLES.length).fill("");
     cells[0] = "A";
@@ -103,13 +103,62 @@ describe("Issue #770 Red: UTV4-AC-003 — 工程行の A は必ず 1 個", () =>
     expect(result.findings.map((finding) => finding.code)).toContain("raci.row_a_multiple");
   });
 
-  it.fails("CANDIDATE-U-RACI-005 UTV4-AC-003: A/R は A 1 個として有効にする", async () => {
+  it("CANDIDATE-U-RACI-005 UTV4-AC-003: A/R は A 1 個として有効にする", async () => {
     const impl = await loadRaci();
     const cells = Array<string>(ROLES.length).fill("");
     cells[0] = "A/R";
     const result = check(impl, replaceGateRow(raciOk(), "G0.5", cells));
     expect(result.ok).toBe(true);
     expect(result.findings).toEqual([]);
+  });
+
+  it("コードフェンス内の表を採用せず、後ろの実表を検査する", async () => {
+    const impl = await loadRaci();
+    const broken = replaceGateRow(raciOk(), "G1", Array<string>(ROLES.length).fill(""));
+    const text = ["```markdown", raciOk(), "```", "", broken].join("\n");
+    const result = check(impl, text);
+    expect(result.ok).toBe(false);
+    expect(result.findings.map((finding) => finding.code)).toContain("raci.row_a_zero");
+  });
+
+  it.each([
+    ["````", "```"],
+    ["~~~~", "~~~"],
+  ])("開始 fence (%s) より短い %s 行では閉じず、内側の表を採用しない", async (open, inner) => {
+    const impl = await loadRaci();
+    const broken = replaceGateRow(raciOk(), "G1", Array<string>(ROLES.length).fill(""));
+    const text = [open, inner, raciOk(), inner, open, "", broken].join("\n");
+    const result = check(impl, text);
+    expect(result.ok).toBe(false);
+    expect(result.findings.map((finding) => finding.code)).toContain("raci.row_a_zero");
+  });
+
+  it.each(
+    ["```", "~~~"].flatMap((fence) =>
+      ["    ", "\t", " \t", "  \t"].map((pad) => [fence, pad] as const),
+    ),
+  )("indent 幅 4 以上の code 内の表 (%s, %j) を採用せず、後ろの実表を検査する", async (fence, pad) => {
+    const impl = await loadRaci();
+    const broken = replaceGateRow(raciOk(), "G1", Array<string>(ROLES.length).fill(""));
+    const indent = (t: string) =>
+      t
+        .split("\n")
+        .map((l) => `${pad}${l}`)
+        .join("\n");
+    const text = [indent([fence, raciOk(), fence].join("\n")), "", broken].join("\n");
+    const result = check(impl, text);
+    expect(result.ok).toBe(false);
+    expect(result.findings.map((finding) => finding.code)).toContain("raci.row_a_zero");
+  });
+
+  it("巨大な gate 範囲でも終了し、cell_invalid を返す", async () => {
+    const impl = await loadRaci();
+    const cells = Array<string>(ROLES.length).fill("");
+    cells[0] = "A";
+    const text = `${raciOk()}\n| ${["G9007199254740992-G9007199254740993", ...cells].join(" | ")} |`;
+    const result = check(impl, text);
+    expect(result.ok).toBe(false);
+    expect(result.findings.map((finding) => finding.code)).toContain("raci.cell_invalid");
   });
 
   it("module が存在する場合は AC-003 の契約関数を export する", async () => {

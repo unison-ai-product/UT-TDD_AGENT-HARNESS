@@ -89,10 +89,13 @@ describe("loadLintWiringInput (live repo regression fence)", () => {
     expect(r.staleDeferred).toEqual([]);
     expect(r.deferred).toEqual([
       "backfill-pairing",
+      // #1128 の純関数 lint (schema-inventory と部品)。doctor への配線は後続で行い、そのとき撤去する。
+      "db-constraint-surplus",
       "forward-convergence",
       // #2476 の純関数 lint と I/O adapter。doctor への配線は後続 issue で行い、そのとき撤去する。
       "record-placement",
       "record-placement-inputs",
+      "schema-inventory",
       "tool-adapter",
       // #1741 Red の stub だけの保留登録 (#1282 の consumer-trace と同じ扱い)。Green で配線して撤去する。
       "zero-trust-download",
