@@ -42,6 +42,12 @@ repositoryReadContracts["tests/restructure-upgrade-acceptance.test.ts"] = {
     "restructure upgrade acceptance (#2421) reads the execution snapshot script only; the upgrade and rollback runs use temporary consumer roots",
 };
 
+repositoryReadContracts["tests/restructure-codemod-report-aggregation-red.test.ts"] = {
+  mode_calls: { head_snapshot: 1 },
+  reason:
+    "Issue #2237 report aggregation reads the codemod entrypoint from the detached HEAD snapshot and runs it only in isolated Git fixtures",
+};
+
 repositoryReadContracts["tests/privacy-scan-distribution.test.ts"] = {
   mode_calls: { isolated_fixture: 1 },
   reason:
