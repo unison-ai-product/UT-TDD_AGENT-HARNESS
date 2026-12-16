@@ -11,7 +11,10 @@ export {
 } from "./design-protection-restructure-inputs.ts";
 export { restructureProtectedRegion } from "./design-protection-restructure-move.ts";
 
-import { checkDesignFreezeOwnerGate } from "./design-freeze-owner.ts";
+import type {
+  checkDesignFreezeOwnerGate,
+  DesignFreezeOwnerGateResult,
+} from "./design-freeze-owner.ts";
 
 import {
   type GitChange,
@@ -198,6 +201,8 @@ export function runDesignProtectionCommand(
     write: (line: string) => void;
     pin?: RestructureMovePin | null;
     codemod?: RestructureCodemodPort;
+    /** freeze owner gate の注入点。未指定なら検査しない (CLI 入口が実 gate を渡す)。 */
+    freezeOwnerGate?: typeof checkDesignFreezeOwnerGate;
   },
 ): number {
   let baseRef: string | undefined;
@@ -220,7 +225,9 @@ export function runDesignProtectionCommand(
     pin: deps.pin,
     codemod: deps.codemod,
   });
-  const freezeOwner = checkDesignFreezeOwnerGate({ baseRef, headRef, git: deps.git });
+  const freezeOwner: DesignFreezeOwnerGateResult = deps.freezeOwnerGate
+    ? deps.freezeOwnerGate({ baseRef, headRef, git: deps.git })
+    : { ok: true, findings: [] };
   const ok = result.ok && freezeOwner.ok;
   if (json) {
     deps.write(JSON.stringify({ ...result, ok, freezeOwner }, null, 2));

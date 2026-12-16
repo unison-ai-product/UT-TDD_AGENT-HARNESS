@@ -55,6 +55,7 @@ import { formatGateRunEvidenceWarning, writeGateRunEvidence } from "./gate/run-e
 import { evaluateStaticGate } from "./gate/static.ts";
 import { runHookReadOnlyGit } from "./git/hook-read-only-git.ts";
 import { runChangeLaneClassification, SystemGitDiffNamesPort } from "./github/change-lane.ts";
+import { checkDesignFreezeOwnerGate } from "./github/design-freeze-owner.ts";
 import { runDesignProtectionCommand } from "./github/design-protection.ts";
 import { GH_COMMAND_TIMEOUT_MS, ghCommandEnv } from "./github/gh-command.ts";
 import { evaluateGithubOpsGuardWithCommitInput } from "./github/guard-commit-range.ts";
@@ -3077,6 +3078,7 @@ github
     process.exitCode = runDesignProtectionCommand(argv, {
       git: new SystemGitCommandPort(process.cwd()),
       write: (line) => process.stdout.write(`${line}\n`),
+      freezeOwnerGate: checkDesignFreezeOwnerGate,
     });
   });
 

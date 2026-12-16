@@ -260,6 +260,7 @@ describe("design freeze owner gate: CLI wiring (実 git repo)", () => {
     });
     // (d) L4 draft のまま L5 へ改名して confirmed → 旧 path (L4) で判定して 1
     withRepo({ [L4_PATH]: doc("PM (claude)", "draft", "L4") }, (root, base) => {
+      mkdirSync(dirname(join(root, L5_PATH)), { recursive: true });
       git(root, "mv", L4_PATH, L5_PATH);
       writeRepoFile(root, L5_PATH, doc("PM (claude)", "confirmed", "L5"));
       const head = commit(root, `docs(design): move and freeze\n\n${CODEX_TRAILER}`);
