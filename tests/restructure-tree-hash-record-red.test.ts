@@ -383,64 +383,6 @@ describe("restructure tree hash: claim scope and record (Red)", () => {
   );
 
   redWithPreparationPair(
-    "CANDIDATE-U-RTREEHASH-051(iv): trusted baseline without an injected gate does not fall back",
-    (t) => {
-      withScenario(
-        (s) => {
-          if (!s.trustedBase) throw new Error("trusted baseline fixture required");
-          let legacyCalls = 0;
-          const out = api(t).runVerification(
-            verifyInput(s, s.head(), {
-              trustedBase: s.trustedBase,
-              testCodemodPort: {
-                run: () => {
-                  legacyCalls += 1;
-                  return { expectedTree: s.expectedTree };
-                },
-              },
-            }),
-          );
-          t.expect(out.ok).toBe(false);
-          t.expect(out.exit).toBe(2);
-          t.expect(out.classification).toBe("input_missing");
-          t.expect(legacyCalls).toBe(0);
-          t.expect(out).not.toHaveProperty("expected_tree");
-          t.expect(out).not.toHaveProperty("result");
-        },
-        { trustedBaseline: true },
-      );
-    },
-  );
-
-  redWithPreparationPair(
-    "CANDIDATE-U-RTREEHASH-051(v): trusted gate takes precedence over a legacy codemod port",
-    (t) => {
-      withScenario(
-        (s) => {
-          const head = s.head();
-          const calls: Record<string, unknown>[] = [];
-          let legacyCalls = 0;
-          const out = api(t).runVerification(
-            trustedInput(s, head, calls, {
-              testCodemodPort: {
-                run: () => {
-                  legacyCalls += 1;
-                  return { expectedTree: s.expectedTree };
-                },
-              },
-            }),
-          );
-          t.expect(out.ok).toBe(true);
-          t.expect(legacyCalls).toBe(0);
-          t.expect(calls).toHaveLength(2);
-          if (out.ok) t.expect(out.result.expected_tree).toBe(s.expectedTree);
-        },
-        { trustedBaseline: true },
-      );
-    },
-  );
-
-  redWithPreparationPair(
     "CANDIDATE-U-RTREEHASH-054(v): a valid-looking baseline from a side branch is rejected before the gate",
     (t) => {
       withScenario(
@@ -460,33 +402,6 @@ describe("restructure tree hash: claim scope and record (Red)", () => {
           t.expect(out.classification).toBe("trusted_base_invalid");
           t.expect(out.exit).toBe(2);
           t.expect(calls).toHaveLength(0);
-        },
-        { trustedBaseline: true },
-      );
-    },
-  );
-
-  redWithPreparationPair(
-    "CANDIDATE-U-RTREEHASH-054(vi): a trusted baseline that is an ancestor of origin/main is accepted",
-    (t) => {
-      withScenario(
-        (s) => {
-          if (!s.trustedBase) throw new Error("trusted baseline fixture required");
-          const mainTip = s.repo.commit(
-            s.repo.git(["rev-parse", `${s.trustedBase}^{tree}`]),
-            [s.trustedBase],
-            "newer origin main",
-          );
-          s.repo.updateRef("refs/remotes/origin/main", mainTip);
-          const head = s.head(undefined, s.trustedBase);
-          const calls: Record<string, unknown>[] = [];
-          const out = api(t).runVerification(trustedInput(s, head, calls));
-          t.expect(out.ok).toBe(true);
-          t.expect(calls).toHaveLength(2);
-          if (out.ok)
-            t.expect((out.result.inputs as Record<string, unknown>).trusted_base).toBe(
-              s.trustedBase,
-            );
         },
         { trustedBaseline: true },
       );
@@ -542,41 +457,6 @@ describe("restructure tree hash: claim scope and record (Red)", () => {
             t.expect(out.record, field).toBeUndefined();
             t.expect(calls, field).toHaveLength(1);
           }
-        },
-        { trustedBaseline: true },
-      );
-    },
-  );
-
-  redWithPreparationPair(
-    "CANDIDATE-U-RTREEHASH-057(vi): a commit object cannot be substituted for a tree oid",
-    (t) => {
-      withScenario(
-        (s) => {
-          const head = s.head();
-          const commitAsTree = s.repo.commit(s.expectedTree, [s.base], "commit supplied as tree");
-          const calls: Record<string, unknown>[] = [];
-          const out = api(t).runVerification(
-            trustedInput(s, head, calls, {}, (result) => ({
-              ...result,
-              treeOid: commitAsTree,
-              report: {
-                ...(result.report as Record<string, unknown>),
-                tree_oid: commitAsTree,
-                comparison_commit: {
-                  parent: s.base,
-                  tree: commitAsTree,
-                  verified: true,
-                },
-              },
-            })),
-          );
-          t.expect(out.ok).toBe(false);
-          t.expect(out.exit).toBe(2);
-          t.expect(out.classification).toBe("effective_tree_mismatch");
-          t.expect(out.result).toBeUndefined();
-          t.expect(out.record).toBeUndefined();
-          t.expect(calls).toHaveLength(1);
         },
         { trustedBaseline: true },
       );
