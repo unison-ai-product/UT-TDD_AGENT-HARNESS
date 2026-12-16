@@ -58,11 +58,28 @@ function build(
   });
 }
 
+function treeEntries(s: Scenario, treeOid: string): Map<string, Record<string, unknown>> {
+  return new Map(
+    Object.entries(s.repo.ls(treeOid)).map(([path, entry]) => [
+      path,
+      {
+        mode: entry.mode,
+        type: entry.mode === "160000" ? "commit" : "blob",
+        oid: entry.sha,
+        path,
+        pathBytes: Buffer.from(path),
+      },
+    ]),
+  );
+}
+
 function trustedInput(
   s: Scenario,
   exactHead: string,
   calls: Record<string, unknown>[] = [],
   extra: Record<string, unknown> = {},
+  mutateTrustedResult: (result: Record<string, unknown>) => Record<string, unknown> = (result) =>
+    result,
 ): Record<string, unknown> {
   if (!s.trustedBase) throw new Error("trusted baseline fixture required");
   const bookkeeping = Object.fromEntries(
@@ -74,13 +91,15 @@ function trustedInput(
     trustedBase: s.trustedBase,
     trustedExpectedTree: (input: Record<string, unknown>) => {
       calls.push(input);
-      return {
+      return mutateTrustedResult({
         ok: true,
         trustedBase: s.trustedBase,
         t0Commit: s.base,
         effectiveTreeOid,
         overlaidPaths: s.bookkeepingPaths,
         treeOid: s.expectedTree,
+        treeEntries: treeEntries(s, s.expectedTree),
+        effectiveTreeEntries: treeEntries(s, effectiveTreeOid),
         report: {
           base_commit: s.base,
           tree_oid: s.expectedTree,
@@ -91,7 +110,7 @@ function trustedInput(
             verified: true,
           },
         },
-      };
+      });
     },
     ...extra,
   });
@@ -321,12 +340,16 @@ describe("restructure tree hash: claim scope and record (Red)", () => {
   );
 
   redWithPreparationPair(
-    "CANDIDATE-U-RTREEHASH-050/051: trusted generation uses the gate TE once per independent run",
+    "CANDIDATE-U-RTREEHASH-050/051(i): trusted generation uses the gate TE once per independent run",
     (t) => {
       withScenario(
         (s) => {
           const calls: Record<string, unknown>[] = [];
-          const out = api(t).runVerification(trustedInput(s, s.head(), calls));
+          const head = s.head();
+          if (!s.trustedBase) throw new Error("trusted baseline fixture required");
+          t.expect(s.repo.git(["merge-base", "--is-ancestor", s.base, s.trustedBase])).toBe("");
+          t.expect(s.repo.git(["rev-parse", `${head}^`])).toBe(s.trustedBase);
+          const out = api(t).runVerification(trustedInput(s, head, calls));
           t.expect(out.result.expected_tree).toBe(s.expectedTree);
           t.expect(out.result.match).toBe(true);
           t.expect(out.result.inputs).toMatchObject({
@@ -347,6 +370,36 @@ describe("restructure tree hash: claim scope and record (Red)", () => {
           const oneRun: Record<string, unknown>[] = [];
           api(t).computeExpectedTree(trustedInput(s, s.head(), oneRun));
           t.expect(oneRun).toHaveLength(1);
+        },
+        { trustedBaseline: true },
+      );
+    },
+  );
+
+  redWithPreparationPair(
+    "CANDIDATE-U-RTREEHASH-051(iv): trusted baseline without an injected gate does not fall back",
+    (t) => {
+      withScenario(
+        (s) => {
+          if (!s.trustedBase) throw new Error("trusted baseline fixture required");
+          let legacyCalls = 0;
+          const out = api(t).runVerification(
+            verifyInput(s, s.head(), {
+              trustedBase: s.trustedBase,
+              testCodemodPort: {
+                run: () => {
+                  legacyCalls += 1;
+                  return { expectedTree: s.expectedTree };
+                },
+              },
+            }),
+          );
+          t.expect(out.ok).toBe(false);
+          t.expect(out.exit).toBe(2);
+          t.expect(out.classification).toBe("input_missing");
+          t.expect(legacyCalls).toBe(0);
+          t.expect(out).not.toHaveProperty("expected_tree");
+          t.expect(out).not.toHaveProperty("result");
         },
         { trustedBaseline: true },
       );
@@ -403,6 +456,33 @@ describe("restructure tree hash: claim scope and record (Red)", () => {
             }),
             overlaid_paths: s.bookkeepingPaths,
           });
+        },
+        { trustedBaseline: true },
+      );
+    },
+  );
+
+  redWithPreparationPair(
+    "CANDIDATE-U-RTREEHASH-057(iv)(v): trusted baseline and T0 returned by the gate must match the request",
+    (t) => {
+      withScenario(
+        (s) => {
+          const head = s.head();
+          for (const [field, wrongValue] of [
+            ["trustedBase", "f".repeat(40)],
+            ["t0Commit", s.trustedBase],
+          ] as const) {
+            const calls: Record<string, unknown>[] = [];
+            const out = api(t).runVerification(
+              trustedInput(s, head, calls, {}, (result) => ({ ...result, [field]: wrongValue })),
+            );
+            t.expect(out.ok, field).toBe(false);
+            t.expect(out.exit, field).toBe(2);
+            t.expect(out.classification, field).toBe("effective_tree_mismatch");
+            t.expect(out.result, field).toBeUndefined();
+            t.expect(out.record, field).toBeUndefined();
+            t.expect(calls, field).toHaveLength(1);
+          }
         },
         { trustedBaseline: true },
       );
