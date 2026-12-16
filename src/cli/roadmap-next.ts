@@ -52,7 +52,7 @@ export function registerRoadmapNextCommand(
       }
       // L6 §8: 取得し、失敗したら snapshot から再生する。どちらも無ければ unavailable (終了コード 0)。
       // 取得の層 (gh / FR-083 の取得を含む) は、引数と正本の検査を通った後にだけ読み込む。
-      const { createRoadmapNextPorts, loadRoadmapNext, START_STATUS_UNBOUND_LINE } = await import(
+      const { createRoadmapNextPorts, loadRoadmapNext } = await import(
         "../roadmap/next-inputs.ts"
       );
       const result = await loadRoadmapNext(createRoadmapNextPorts(deps.root(), loaded.roadmap), {
@@ -61,12 +61,7 @@ export function registerRoadmapNextCommand(
       });
       const out = renderRoadmapNext(result, opts.json === true ? "json" : "text");
       process.stdout.write(out.stdout);
-      // L6 §8.2 の 4: FR-005 の検査が未接続の間は、`ready なし` を「仕事なし」と読ませないため 1 行を足す。
-      const stderr =
-        result.outcome === "selected" || result.outcome === "none"
-          ? [START_STATUS_UNBOUND_LINE, ...out.stderr]
-          : out.stderr;
-      for (const line of stderr) process.stderr.write(`${line}\n`);
+      for (const line of out.stderr) process.stderr.write(`${line}\n`);
       process.exitCode = exitCodeOf(result);
     });
 }

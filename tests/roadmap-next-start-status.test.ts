@@ -5,8 +5,7 @@
  */
 import { describe, expect, it } from "vitest";
 import type { IssueSnapshot, PrSnapshot } from "../src/roadmap/next.ts";
-import { loadRoadmapNext } from "../src/roadmap/next-inputs.ts";
-import { deriveStartStatus } from "../src/roadmap/next-start-status.ts";
+import { deriveStartStatus, loadRoadmapNext } from "../src/roadmap/next-inputs.ts";
 import {
   type FakeRepo,
   NOW,
