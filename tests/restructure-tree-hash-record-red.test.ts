@@ -141,6 +141,10 @@ describe("restructure tree hash: claim scope and record (Red)", () => {
           );
           const digest = probe.result_sha256;
           t.expect(digest).toMatch(/^[0-9a-f]{64}$/);
+          t.expect(probe.environments).toHaveLength(1);
+          t.expect(probe.ok).toBe(true);
+          t.expect(probe.exit).toBe(0);
+          t.expect(probe.record.verdict).toBe("partial");
           const linux = {
             ...probe.environment,
             os: "linux",
