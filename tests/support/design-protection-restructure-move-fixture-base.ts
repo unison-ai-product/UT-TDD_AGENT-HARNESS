@@ -49,6 +49,7 @@ export interface MoveFixtureOptions {
   }) => string;
   overlayMovedPathReference?: boolean;
   includeProductionCodemod?: boolean;
+  crlfProbe?: boolean;
 }
 
 const PRODUCTION_CODEMOD_FILES = [
@@ -110,6 +111,10 @@ export function initializeMoveFixtureRepository({
   writeRepoFile(root, "docs/templates/p/template.txt", "template\n");
   writeRepoFile(root, "docs/templates/v.json", '{"version":1}\n');
   writeRepoFile(root, "tests/t.test.ts", 'test("original", () => {});\n');
+  if (options.crlfProbe) {
+    writeRepoFile(root, ".gitattributes", "scripts/crlf-probe.ps1 text eol=crlf\n");
+    writeRepoFile(root, "scripts/crlf-probe.ps1", "Write-Output 'crlf-probe'\n");
+  }
   if (!options.includeProductionCodemod) {
     writeRepoFile(
       root,
