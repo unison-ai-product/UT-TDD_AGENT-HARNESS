@@ -166,6 +166,8 @@ describe("roadmap の 4 条件 (#1078)", () => {
     ).toBe("unmet");
     parents[1] = "unknown";
     expect(evaluateStageEntry(s03({ start_after: ["S01"] }), deps())).toBe("unknown");
+    parents[1] = "OPEN";
+    expect(evaluateStageEntry(s03({ start_after: ["S01"], entry: [] }), deps())).toBe("unmet");
     expect(asked).not.toContain(2);
   });
 });
