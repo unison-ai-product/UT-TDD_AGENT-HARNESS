@@ -47,6 +47,8 @@ const LEGACY_COMMAND_PATTERNS = [
 const LEGACY_RUNTIME_NAME_PATTERNS = [
   new RegExp(String.raw`\bpmo-${LEGACY_RUNTIME_NAME}-`, "i"),
   new RegExp(String.raw`\b${LEGACY_RUNTIME_ENV_PREFIX}(_|\b)`),
+  // FR-026 旧 9-mode 残骸 (module-drift.md §3.2)。
+  /\b9-mode\b/i,
 ];
 
 function hasNonGitkeepFile(dir: string): boolean {
