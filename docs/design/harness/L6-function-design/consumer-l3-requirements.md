@@ -64,7 +64,7 @@ A7 の小規模配置は、既存 `docs/design/L3-functional/functional-requirem
 |---|---|---|---|
 | L1 business requirement (`R`) | 参照列なし | L3 非画面の各 `トレース元` が `R` を逆参照 | G1 T1 が各 R を少なくとも1回要求。L1 に `展開先` を新設しない |
 | L2 screen (`S`) | `関連機能` | L3 非画面機能 (`F`) | G1 T2 を維持 |
-| L3 screen requirement (`SR`) | `画面ID` | L2 screen (`S`) | G2 が存在を照合。未実在は標準 `dangling_reference` |
+| L3 screen requirement (`SR`) | `画面ID` | L2 screen (`S`) | G2 が存在を照合。未実在は標準形 `dangling_reference:<doc_type_id>:<SR>:画面ID:<token>`。`doc_type_id` は配置ごとのSR定義文書の型 |
 | L3 connection (`CN`) | `画面要件ID` | L3 screen requirement (`SR`) | G2 の `connection.dangling_ref` |
 | L3 connection (`CN`) | `非画面要件ID` | L3 `F ∪ NFR ∪ IF` | G2 の `connection.dangling_ref` |
 | L3 non-screen definition (F/NFR/IF) | `トレース元` | L1 business requirement (`R`) | G3 T3 が全 token を検証。SR/CN はこの列を持たず、CN は BR を直接参照しない |
@@ -82,11 +82,11 @@ A7 の小規模配置は、既存 `docs/design/L3-functional/functional-requirem
 | `connection.dangling_ref:<CN>:<列>:<token>` | CN row の `画面要件ID` が `SR` set に無い、`非画面要件ID` が `F ∪ NFR ∪ IF` に無い、SRに属する既存の `操作` label と CN の label が一致しない、または `返るもの` が空。空値は `<empty>` と記録する。各finding対象につき1件 |
 | `connection.duplicate_definition:<ID>` | 同じ定義 ID が複数の定義行にある。定義site (`F/NFR/IF/SR`) 全体で検出し、同じ ID を1 finding targetとして報告する。本文一致・意味的類似性・言い換えは検出対象にしない |
 
-connection table は A11 の6列をその順序で持つ。列が足りない場合は `required_table_missing`、余分な列は `unexpected_table_column:<doc_type_id>:<column>` として fail-close する。余分な列のうち `要件内容` / `概要` / `説明` / `受入条件` / `期待結果` のいずれかを定義列として使う場合は、加えて `connection.duplicate_definition:<CN>:<column>` warning を出す。A11 の `操作` / `返るもの` は値の短い既存ラベル参照で、`返るもの` は空にできない。参照先の意味的な妥当性は既存レビューに委ね、analyzer は推測しない。意味解釈の具体的な既存レビュー欄は12/17の照合未決とする。
+connection table は A11 の6列をその順序で持つ。列が足りない場合は `required_table_missing`、余分な列は `unexpected_table_column:<doc_type_id>:<column>` として fail-close する。余分な列に定義本文があっても、追加の `connection.duplicate_definition` warning は出さない。`connection.duplicate_definition:<ID>` は複数の定義行に同じIDがある場合だけに使う。A11 の `操作` / `返るもの` は値の短い既存ラベル参照で、`返るもの` は空にできない。参照先の意味的な妥当性は既存レビューに委ね、analyzer は推測しない。意味解釈の具体的な既存レビュー欄は12/17の照合未決とする。
 
 ### 1.6 G2 出口との接続 (A19 / #2303)
 
-3つの `connection.*` code は analyzer 上で warning のままにする。既存 `ut-tdd gate G2` は同じ connection result を出力に含め、別の command や gate name を作らない。G2 exit 条件は、warning 0件、または既存 G2 decision evidence が個々の finding code/target ID と非空の理由を同一 hold として結び付けることである。証拠の無い warning は unresolved gap として G2 を exit-ready と扱わない。A19 warning の severity は fail code に変更しない。
+3つの `connection.*` code は analyzer 上で warning のままにする。既存 `ut-tdd gate G2` は同じ connection result を出力に含め、別の command や gate name を作らない。証拠の無い warning は unresolved gap として G2 を exit-ready と扱わない。既存 G2 decision evidence の path/shape は未照合のため、warningありで exit-ready と扱える条件はその既存契約を照合するまで未確定とする。A19 warning の severity は fail code に変更しない。
 
 A12-A14 (`provisional`/`frozen`、`provisional_scope`、prototype finding destination) は別契約として参照するだけで、本節の warning や hold の代わりにしない。G2 hold を記録する既存の evidence path / shape は現行 docs/source からまだ確定していないため、12/17 の凍結前に照合する。既存 record に finding ID と理由を結び付ける欄が無いと確認された場合、本設計は新 schema を足して完了扱いにせず、未決として残す。
 
@@ -95,9 +95,9 @@ A12-A14 (`provisional`/`frozen`、`provisional_scope`、prototype finding destin
 `DocumentReader = (relativePath: string) => string | undefined`、`ConsumerL3ConnectionResult = { ok: boolean; violations: string[]; warnings: string[] }` とする。`ok` は構造・型違反が0件のとき true であり、A19 warnings はG2判断用に分けて保持する。
 
 | Function(s) | Signature | pre | post | invariant | oracle | 契約の補足 |
-|---|---|---|---|---|---|
+|---|---|---|---|---|---|---|
 | consumer L3/G2 connection analyzer | `analyzeConsumerL3Connections(reader: DocumentReader) => ConsumerL3ConnectionResult` | reader は欠落文書に `undefined` を返し、例外を投げない。分岐は `resolveDesignRoot` で決める | A6/A7のどちらか一方だけを受理する。構造/型違反は `violations`、A19 findingは `warnings` に全件返す。`ok` は violations が空のときだけ true | 読み取り専用。G2 warnings をG1/G3やharness結果へ混ぜない。`provisional` / `provisional_scope` 単独でhold済みにしない | CANDIDATE-U-CTRACE-056〜059 | A6〜A11/A19のunit契約 |
 
-G2 exit は warning 0件、または既存 G2 decision evidence が finding code/target と非空理由を結ぶ場合のみ許す。hold record の path/field は12/17照合未決であり、存在しない保存先を仮定しない。
+G2 exit-ready 条件のうち「warning 0件」は本pairで固定する。warningありの場合の既存decision evidenceによる扱いはpath/field照合が未完了であり、本PRでは許容条件を確定しない。hold recordのpath/fieldは未決で、存在しない保存先を仮定しない。
 
-L7 の `CANDIDATE-U-CTRACE-056`〜`059` が、A6/A7 layout、A8逆参照、A9〜A11 typed references、A19 finding と G2 warning/hold projection を固定する。G2 hold record の path / field が12/17時点で確認できない場合、059 は「証拠のないholdはexit-readyでない」を oracle にし、存在しない保存先を仮定しない。
+L7 の `CANDIDATE-U-CTRACE-056`〜`059` が、A6/A7 layout、A8逆参照、A9〜A11 typed references、A19 findingを固定する。059のG2 hold projection部分は既存証拠契約照合まで未決であり、このpairの凍結やGreen判定の根拠にしない。

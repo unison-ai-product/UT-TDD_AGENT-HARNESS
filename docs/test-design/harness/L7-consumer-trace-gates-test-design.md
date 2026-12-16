@@ -14,7 +14,7 @@ updated: 2026-10-23
 対になる設計文書は `docs/design/harness/L6-function-design/consumer-trace-gates.md` である。
 本書はその §3 分岐、§5 読む文書、§6 表の固定と抽出、§7 trace 規則と空集合、§8 出力、§10 不変条件に加え、§13 の L1 から L3 への降下検査 (issue #1196、CANDIDATE-U-CTRACE-027〜041)、§14 の画面 ID の名前空間 (issue #1273、U-CTRACE-042〜045)、§15 の G3-trace の文書不在時の縮退 (issue #1274、U-CTRACE-046〜050) を検証する oracle を定義する。
 
-本書の consumer L1 `展開先` fixtures は #2440 移行前契約の historical oracle であり、新profileの合格根拠ではない。移行後の A8〜A11 / A19 と G2 接続契約は専用pair `consumer-l3-requirements.md` / `L7-consumer-l3-requirements-test-design.md` が正本で、旧path/schemaだけの入力はfallbackしない。
+本書の consumer L1 `展開先` fixtures は従来profileの regression oracle として維持する。#2440で追加する profile L1 selector下の T1逆参照と L3/G2接続は専用pair `consumer-l3-requirements.md` / `L7-consumer-l3-requirements-test-design.md` の056〜059が追加で固定し、旧path/schemaのみを新profileのfallbackとして扱わない。既存T2の参照先 `R ∪ F` とT4の `R ∪ S ∪ F` は引き続き本pairの既存oracleが固定する。
 
 共有の `docs/test-design/harness/L7-unit-test-design.md` には索引 (§consumer trace gate) だけを置き、本書が詳細の正本である。
 

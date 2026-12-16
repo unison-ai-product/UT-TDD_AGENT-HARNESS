@@ -1,7 +1,7 @@
 ---
 layer: L6
 artifact_type: design_doc
-status: draft
+status: confirmed
 sub_doc: function-spec
 artifact_role: topic_consumer_trace_gates
 pair_artifact: docs/test-design/harness/L7-unit-test-design.md
@@ -82,7 +82,7 @@ consumer 分岐の G1 / G3 は、表の列の参照 trace である。harness �
 | `DOC-L3-FUNCTIONAL` | `docs/design/harness/L3-functional/functional-requirements.md` | `docs/design/L3-functional/functional-requirements.md` | `docs/templates/vmodel/L3-functional-requirements.md` | G1、G3 |
 | `DOC-L12-ACCEPTANCE` | `docs/test-design/harness/L12-acceptance-test-design.md` | `docs/test-design/L12-acceptance-test-design.md` | `docs/templates/vmodel/L12-acceptance-test-design.md` | G3 |
 
-- path は catalog の `authoring_source_path` を `resolveAuthoringSourcePath(repoRoot, path)` で consumer layout へ写して得る。setup がテンプレートを置く先も同じ写像である (`src/setup/vmodel-template-writer.ts` の `loadTemplateSources`)。L1 selector は prerequisite pair `consumer-l1-profile.md` §3.2 が正本で、旧 `functional-requirements.md` へ fallback / union しない。テンプレート file と `doc_type_id` の対応は `docs/templates/vmodel/README.md` §1 による。
+- consumer L1 の path は prerequisite pair `consumer-l1-profile.md` §3.2 の profile-specific contract を使い、DOC-L1-REQUIREMENTS は `docs/design/L1-requirements/business-requirements.md` を読む。harness-self は catalog の `authoring_source_path` を維持する。現行 `resolveAuthoringSourcePath` と `loadTemplateSources` は catalog suffix mapping を行うため consumer profile override に未対応であり、#2440 runtime implementation で G1/G3 resolution と setup template destination の双方を profile-aware にする。旧 `functional-requirements.md` へ fallback / union しない。残る文書の写像と template file / `doc_type_id` 対応は `docs/templates/vmodel/README.md` §1 による。
 - 読んだ文書の frontmatter `doc_type_id` が表の値と一致することを確かめる。一致しなければ `doc_type_mismatch:<doc_type_id>` とする。frontmatter で文書を同定する先例は G10 の `l2ScreenIds` (`src/gate/right-arm-static.ts:618`) である。
 - 文書が無いときは fail-close にし、理由 `missing_core_doc:<doc_type_id>` を返す。`not_applicable` や skip で green に見える結果は返さない。4 文書とも `profile_controlled=false` で、profile で外せないからである。
 - 文書の読み取りは注入可能な reader (`(relativePath) => string | undefined`) を通す。テストで、harness 専用の文書が一度も要求されないことを確かめるためである (テスト設計 CANDIDATE-U-CTRACE-019)。
@@ -128,7 +128,7 @@ ID は表の列から取る。既存 L2 `画面ID` は任意 prefix、新 L1/L3 
 | 規則 | gate | 内容 | 参照先 | テンプレートの根拠 |
 |---|---|---|---|---|
 | T1 | G1 | 各 L1 業務要求 ID が L3 非画面要件 (F/NFR/IF) の `トレース元` に1回以上参照される | `L3 non-screen trace refs → R` | 既存 consumer DEC-1 を G1 coverage に使う。L1 に `展開先` を要求しない |
-| T2 | G1 | 各 L2 画面の `関連機能` token が参照先に実在する | `F` | 第4章 画面一覧の `関連機能` 列 (`L2-screen-list.md:23`) |
+| T2 | G1 | 各 L2 画面の `関連機能` token が参照先に実在する | `R ∪ F` | 第4章 画面一覧の `関連機能` 列 (`L2-screen-list.md:23`) |
 | T3 | G3 | 各 L3 非画面要件 (F/NFR/IF) の `トレース元` token が L1 `R` に実在する | `R` | A9/A8 の参照型は専用 consumer L3/G2 pair §1 が定める |
 | T4 | G3 | 各 L12 テストの `トレース元` の token が全て参照先に実在する | `R ∪ S ∪ F` | 第3章の注記「トレース元列で設計工程まで追跡可能」(`L12-acceptance-test-design.md:51`) |
 
@@ -352,7 +352,7 @@ consumer 分岐では、画面 ID の宣言が取れないときに別の出ど�
 | `画面ID` 列が placeholder 行だけ | `empty_required_set:DOC-L2-SCREEN:画面ID` |
 
 - 宣言が取れないとき、汎用の正規表現 (例: `[A-Z]+-\d+`)、harness の `(?:PM|HM|GD)-\d{2}`、L2 文書の表の外 (`diagrams.yaml` 節のラベルなど、§6.2)、harness 形式の文書 (`screen-requirements.md`) のいずれからも `S` を補わない。汎用正規表現で集合を補わず、L2 表を画面IDの唯一の正本として保つ。
-- このとき、L3 画面要件の `画面ID` は G2 `connection.dangling_ref`、L12 `トレース元` の画面 ID は G3 T4 の `dangling_reference` として報告する。宣言の欠落を隠すための理由の抑止はしない。
+- このとき、L3 画面要件の `画面ID` は G2 `dangling_reference:<doc_type_id>:<SR>:画面ID:<token>` (SR定義文書の実際の型) 、L12 `トレース元` の画面 ID は G3 T4 の `dangling_reference` として報告する。宣言の欠落を隠すための理由の抑止はしない。
 
 ### 14.4 harness 形式の文書を置いた consumer (Pack#10 の形)
 
