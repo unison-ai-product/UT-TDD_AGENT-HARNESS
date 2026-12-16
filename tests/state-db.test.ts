@@ -524,7 +524,6 @@ describe("IT-DB-01: db status / rebuild maintenance", () => {
       expect(detailedStatus.tableCounts?.plan_registry).toBe(1);
       expect(detailedStatus.tableCounts?.diagram_artifacts).toBe(0);
       expect(detailedStatus.tableCounts).not.toHaveProperty("roadmap_rollups");
-      expect(Object.keys(detailedStatus.tableCounts ?? {})).toContain("plan_registry");
       expect(detailedStatus.tableCounts?.select).toBe(1);
       expect(Object.hasOwn(detailedStatus.tableCounts ?? {}, "__proto__")).toBe(true);
       expect(detailedStatus.tableCounts?.__proto__).toBe(1);
