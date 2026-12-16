@@ -246,6 +246,14 @@ describe("L7 CLI surface closure", () => {
     });
   }, 60_000); // 13.1s measured (Windows, vitest 2.1.9; 50.9s under local load), #1247
 
+  it("retires skill metrics while preserving other metrics and skill command surfaces", () => {
+    const run = runCli(["metrics", "skill", "--json"]);
+
+    expect(run.status).not.toBe(0);
+    expect(run.stderr).toContain("unknown command 'skill'");
+    expect(run.stdout).toBe("");
+  }, 15_000);
+
   it("exposes strict telemetry provenance as a doctor verification flag", () => {
     const run = runCli(["doctor", "--help"]);
 
