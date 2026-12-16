@@ -309,7 +309,10 @@ function suffixStableContext(
   if (/[\\/]\s*$/.test(before) || /^[\\/]/.test(after)) return false;
   if (span.kind === "codespan") {
     const code = span.container ?? "";
-    if (/[?*[{]/.test(code) || /\bgit\s+(?:ls-files|grep|grep-files)\b/.test(code)) return false;
+    const delimiter = /^(`+)([\s\S]*?)\1$/.exec(code);
+    // A codespan proves a stable suffix only when the whole code expression is
+    // the basename. Composite commands, paths, and calls need their own oracle.
+    if (!delimiter || delimiter[2] !== input.candidate.text) return false;
   }
   return true;
 }

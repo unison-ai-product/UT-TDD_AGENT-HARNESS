@@ -437,6 +437,22 @@ describe("L6 codemod contract classification: prose, machine-read Markdown, and 
           pending_reason: fixture.file === ".claude/CLAUDE.md" ? "m_set_member" : "unresolved",
         });
       }
+      for (const source of [
+        "`git diff <Red の head>..<commit> -- tests src`\n",
+        "`biome check --write src tests`\n",
+        '`join(root, "tests", "x.test.ts")`\n',
+        '`join(root,"tests","x.test.ts")`\n',
+      ]) {
+        const input = makeInput({
+          file: "docs/unreferenced.md",
+          source,
+          target: "tests",
+          move: "tests",
+          destination: "dev/tests",
+          moveKind: "dir",
+        });
+        expectClassification(t, input, { action: "stop", pending_reason: "unresolved" });
+      }
       const changedBasename = makeInput({
         file: "docs/notes.md",
         source: "L6-function-design\n",
