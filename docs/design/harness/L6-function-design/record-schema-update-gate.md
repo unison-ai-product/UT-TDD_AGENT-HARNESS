@@ -37,7 +37,7 @@ issue: 481
 1. **setup は新しい版自身のコードで動く**。`verifyConsumerRuntimeReleaseAssets` は、実行中の module の bytes が Release の compiled ESM と一致することを確かめる (`src/setup/consumer-runtime-release.ts:179`、`executingModulePath` は `src/cli.ts:3607`)。したがって setup 経路で「新しい版の登録簿」は、**実行中のコードに組み込まれた登録簿**である。Release に新しい asset を足す必要は無い。
 2. **bundle のファイル集合は 7 つで固定**。版上げで集合が変わると launcher の互換が崩れ、切り替えの前に拒否される (`consumer-runtime-update.md` §9.1、`assertLauncherCompatible` は `src/setup/index.ts:465`)。登録簿を bundle の中に置くことはできない。
 3. **install の port の順序** (`src/setup/consumer-node-runtime.ts:1304-1320`): `readConsumerIdentity` → `verifySealedAggregate` → `verifyNodeGeneration` → `acquireConsumerLock` → `snapshotPriorActivePointer` → `createPrivateStaging` → `writeGenerationAndReceipt` → `fsyncStaging` → `sealActivationBundle` → `atomicRenameActivePointerCAS` → `verifyActiveBundle` → reconcile。consumer tree への最初の書き込みは `createPrivateStaging` である (lock を除く)。
-4. **登録簿の family は 0 件**。既存の 31 種の記録には envelope (`schema_id` / `schema_revision`) が無い (`record-schema-compat.md` §1)。
+4. **登録簿の family は 0 件** (本書の初版時点。最初の family は §13 で登録する)。既存の 31 種の記録には envelope (`schema_id` / `schema_revision`) が無い (`record-schema-compat.md` §1)。
 5. **Windows では読み取り専用で開いた directory の fd を fsync できない** (r4 で追加。2026-12-07、Node v24.22.3、win32 / Windows 11、NTFS の C: ドライブ)。`openSync(dir, "r")` は成功し、続く `fsyncSync(fd)` が `EPERM` (errno -4048、syscall `fsync`) で失敗する。数値と、方式を決めた経緯は §12。
 
 ## 3. 決定
@@ -102,7 +102,7 @@ issue: 481
 ## 6. 記録の列挙 (`collectRecordInventory`)
 
 - 各 root の下を再帰的にたどる。**通常の directory (symlink でない directory) は走査専用で、`allRecordPaths` にも `records` にも入れない** (中身だけをたどる。空の directory は何も足さない)。directory 以外の全 entry を consumer root からの相対 path (区切りは `/`) で `allRecordPaths` に入れる。root 自体が無いときは 0 件。root が通常の directory でない (file・symlink など) ときは、その root を `allRecordPaths` に入れる (下の規則で `records` に入らず、`upgrade-inventory-incomplete` で止まる)。
-- 通常の file で、拡張子が `.json` で、JSON の object として読め、最上位の `schema_id` が string のものだけを `records` に入れる。`schema_revision` は正の整数ならその値、そうでなければ `null`。
+- 通常の file で、拡張子が `.json` で、JSON の object として読め、最上位の `schema_id` が string のものだけを `records` に入れる (例外: §13 の `LEGACY_RECORD_ENVELOPES`)。root 直下の一時ファイルの除外も §13。`schema_revision` は正の整数ならその値、そうでなければ `null`。
 - `schema_id` が無い・string でない `.json`、`.json` 以外の file、symlink (directory を指すものを含む。たどらない)、その他の特殊な entry は `records` に入れない。`allRecordPaths` には入るので、`startUpgrade` が `upgrade-inventory-incomplete` で止める (標本で通さない、`record-schema-compat.md` §2「全記録」)。
 - 並び順は path の code point 昇順。file の読み取りは注入した `fs` だけで行う。
 
@@ -192,3 +192,26 @@ issue: 481
 | B | `src/setup/pack-publication-adapter.ts` の `syncDirectory` (非同期) | `fsPort.platform` を注入 (既定は `process.platform`) | `EPERM`・`EISDIR`・`ENOTSUP` | open と sync の両方 |
 
 本書は A を上の規則へ改め (platform の注入、許容は fsync の段の `EPERM` だけ)、それを唯一の置き場とする。B の `EISDIR`・`ENOTSUP` は上の実測では `"r"` の open からも fsync からも出ず、open の段の許容は実測の根拠が無い。B を 1 か所へ寄せるのは §11 Q4 の別 slice で行い、それまでは本節の drift の記録が残る。
+
+## 13. 最初の family: `gate-run-evidence` (UTV4-AC-095、family ごとの別 PR の第 1 号)
+
+AC-095 の実機検証 (#961) は、実登録簿に family が 1 件以上あることを前提にする。最初の family として gate 実行の証跡を登録する。判断は `ut-tdd advisor --decision design` (claude-fable-5-2) の回答を、下の実測で検証して採った。
+
+実測 (origin/main `a87670963`):
+
+- writer は `src/gate/run-evidence.ts` の `writeGateRunEvidence`。置き場は `.ut-tdd/gate_runs/<sha256>.json` (1 記録 = 1 file)、`.gitignore` 済みの runtime state で、tracked の過去の記録は無い。最上位に数値の `schema_version: 1` を持ち、`schema_id` / `schema_revision` は無い。
+- reader の `src/state-db/gate-run-evidence-projection.ts` は `gate_run_id`・`gate_id`・`status`・`checked_at`・`plan_id` だけを読み、未知の欄を許す。内容の hash や厳密な schema 検査は無い。DB の行は `evidence_path` に `.ut-tdd/gate_runs/...` を持つ。
+- writer は一時ファイル `.tmp-<uuid>` を同じ directory に作り、`link` の後に `unlink` する。crash すると残りうる (reader は `.json` だけを見るので無視する)。
+
+| 論点 | 決定 | 根拠 |
+| --- | --- | --- |
+| family | `schema_id = "gate-run-evidence"`、`readable_versions = [1]`、`writable_version = 1`、`migration_ref = null` (最初の版の登録) | 数値の `schema_version: 1` がそのまま版 1 |
+| 置き場 | `RECORD_ROOTS = [".ut-tdd/gate_runs"]`。置き場は移さない | 置き場を移すと reader (`gate-run-evidence-projection.ts`・`run-evidence.ts`)・DB の `evidence_path`・tests (約 100 箇所の参照) に波及する。移しても得る利点は legacy が無いことだけで、下の分類で同じ結果が得られる |
+| writer | `buildGateRunEvidence` が `schema_id: "gate-run-evidence"` と `schema_revision: 1` を足す。`schema_version: 1` は残す (加算だけ) | reader は未知の欄を許す。`record-schema-compat.md` §2 の「envelope は writer が付ける」 |
+| envelope の無い過去の記録 | `collectRecordInventory` は、宣言した置き場の `.json` で `schema_id` が無く、最上位の `schema_version === 1` のものを、その置き場の family の `schema_revision = 1` の記録として `records` に入れる (置き場ごとの `LEGACY_RECORD_ENVELOPES` 表。初期値は `.ut-tdd/gate_runs` → `gate-run-evidence` だけ)。ファイルは書き換えない・消さない。`schema_version` が 1 以外、または object でない・読めない `.json` は従来どおり `records` に入れない (`upgrade-inventory-incomplete`) | その記録の中身は実際に版 1 であり、版 1 として数えれば (d)(e) の判定 (新しい版・読めない版の検出) を弱めない。分類を「数えない」にすると、writer が envelope を落とす退行を隠す。一回限りの移行 command は gitignore された runtime state のために作る機構として過大 |
+| 一時ファイル | 置き場の宣言に `transient_prefix` を持たせ (初期値は `.tmp-`、`GATE_RUN_TMP_PREFIX` を `run-evidence.ts` から export して共有する)、**root 直下**で basename がこの prefix で始まる通常の file は `allRecordPaths` に入れない。symlink・directory・他の特殊 entry は従来どおり数える | `.tmp-*` は atomic write の中間物で記録ではない。数えると crash の残骸で全ての版上げが止まる。prefix を writer と共有して命名の drift を防ぐ |
+| 登録簿の二重 | `RECORD_SCHEMA_REGISTRY` (code) は `docs/governance/record-schema-registry.json` と構造として等しくなければならない。一致を `tests` で固定する | 実行中のコードの登録簿と tracked の登録簿の drift を許さない (§11 Q3) |
+
+snapshot (§5) の形は変えない (`record_roots` だけ)。`LEGACY_RECORD_ENVELOPES` と `transient_prefix` は実行中のコードの規則で、緩める方向にしか働かない。戻り先の古いコードが family を知らない場合は従来どおり `family-removed` で止まる。
+
+AC-095 の達成の範囲: この family の登録で、実登録簿・実 `RECORD_ROOTS` の上で (a)〜(e) の判定が 1 件以上の実記録の型に対して実行される。自己導入の実機検証 (#961) は本書の範囲外で、その後に行う。
