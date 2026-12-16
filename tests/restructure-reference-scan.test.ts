@@ -407,4 +407,72 @@ describe("segment_split は区切りを持つ移動元だけに適用する (L6 
       candidatesForLine(repeatedLine, "README.md", { ...index, files, dirs }),
     );
   });
+
+  it("basename が無い行では path/tail loop を省き、旧APIの無条件走査は保つ", () => {
+    const reads = [0, 0];
+    const names = ["src/item[1].ts", "src/example?.md"];
+    const moves = names.map((from, index) => ({
+      get from() {
+        reads[index] = (reads[index] ?? 0) + 1;
+        return from;
+      },
+      to: `dev/${from}`,
+      kind: "file" as const,
+    }));
+    const prepared = prepareCandidateFinder(moves);
+    const line = "The item1.ts example is not a matching basename.";
+
+    reads.fill(0);
+    expect(prepared(line, "README.md", { files: new Set(), dirs: new Set() })).toEqual([]);
+    expect(reads).toEqual([1, 1]);
+
+    reads.fill(0);
+    expect(
+      candidatesForLine(line, "README.md", {
+        moves,
+        files: new Set(),
+        dirs: new Set(),
+      }),
+    ).toEqual([]);
+    expect(reads.every((count) => count > 1)).toBe(true);
+  });
+
+  it("basename を含まない拡張子省略の relative 候補は事前判定後も残す", () => {
+    const moves = [
+      { from: "src/modules/guide.ts", to: "dev/modules/guide.ts", kind: "file" as const },
+    ];
+    const index = {
+      moves,
+      files: new Set(["src/modules/guide.ts"]),
+      dirs: new Set(["src", "src/modules"]),
+    };
+    const line = 'import guide from "./modules/guide";';
+    const prepared = prepareCandidateFinder(moves);
+    const candidates = prepared(line, "src/consumer.ts", index);
+
+    expect(candidates).toEqual(candidatesForLine(line, "src/consumer.ts", index));
+    expect(candidates.map((candidate) => candidate.kind)).toEqual(["relative"]);
+    expect(line.includes("guide.ts")).toBe(false);
+  });
+
+  it("複数の正規表現チャンクでも後半 basename の候補を拾う", () => {
+    const moves = Array.from({ length: 64 }, (_, index) => {
+      const from = `src/${String(index).padStart(2, "0")}-${"segment".repeat(12)}.md`;
+      return { from, to: `dev/${from}`, kind: "file" as const };
+    });
+    const last = moves.at(-1);
+    if (!last) throw new Error("expected a basename fixture");
+    const basename = last.from.slice(last.from.lastIndexOf("/") + 1);
+    const prepared = prepareCandidateFinder(moves);
+
+    expect(prepared(basename, "README.md", { files: new Set(), dirs: new Set() })).toEqual([
+      {
+        start: 0,
+        end: basename.length,
+        move: last,
+        kind: "tail_distinctive",
+        text: basename,
+      },
+    ]);
+  });
 });
