@@ -109,6 +109,7 @@ external-if.md (what/形状) の **how = adapter 詳細契約**を確定する (
 | `ut-tdd db status` | `.ut-tdd/harness.db` を open し、schema version、projection freshness、orphan count を報告する。 | secret を含まない metadata の JSON/text summary のみ。 |
 | `ut-tdd db rebuild` | docs/state/log digest から projection DB を再構築する。 | rebuild が deterministic なら exit 0、source unreadable または schema mismatch なら exit 1。 |
 | `ut-tdd find <query>` | `search_index` と exact ID table から PLAN/artifact/finding/skill/model/session reference を検索する。 | ranked rows: `{subject_type, subject_id, path, reason, evidence_path}`。 |
+| `ut-tdd metrics skill` | skill recommendation/invocation projection を読み、firing/acceptance rate を算出する。 | layer/drive/plan 別 aggregate。transcript body は出さない。 |
 | `ut-tdd feedback list` | repeated finding と quality signal から生成された feedback event を一覧化する。 | text output は open row を `gate` / `actionable` / telemetry summary に grouping する。`--json` は next_action reference 付き raw open rows を返す。 |
 | `ut-tdd audit quality` | hardcoded value、security risk、technical debt marker を read-only scan する。 | Text/JSON summary を `gate` / `actionable` / `telemetry` に group する。明示指定がない限り archive、migration、test fixture は除外する。 |
 | `ut-tdd branch audit` | local branch cleanup inventory を read-only で作成する。 | current/protected/gone/merged/stale evidence により branch を keep、delete-candidate、review に分類する。branch は削除しない。 |
