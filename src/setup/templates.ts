@@ -23,7 +23,6 @@ const CONSUMER_CLI_PREFIX = "node .ut-tdd/bin/ut-tdd.mjs";
 export const BUILTIN_GITHUB_TEMPLATES: TemplateSet = {
   ...CLAUDE_COMMAND_TEMPLATE_SET,
   // UTF-8/LF 正規化ペア (CLAUDE.md mojibake 対策前提の setup 導入保証、PLAN-L7-425)。
-  // disk template (docs/templates/github/common/) と同内容の builtin fallback。
   "common/.editorconfig": [
     "root = true",
     "",
@@ -37,6 +36,7 @@ export const BUILTIN_GITHUB_TEMPLATES: TemplateSet = {
     "end_of_line = crlf",
     "",
   ].join("\n"),
+  // Consumer template overrides the copy omitted from the repository; this byte-identical builtin ships in `src` and Pack.
   "common/.gitattributes": [
     "# UT-TDD line-ending normalization (止: CRLF/LF churn)",
     "* text=auto eol=lf",

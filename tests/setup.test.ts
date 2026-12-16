@@ -26,35 +26,11 @@ import {
   recommendPhase,
   recordSetupState,
   runSetup,
-  type SetupDeps,
   type SetupState,
   transformCleanDistributionArtifact,
 } from "../src/setup/index.ts";
 import { COMMON_FILES, type TemplateSet } from "../src/setup/templates.ts";
-
-/** in-memory file store + gh 呼び出し記録の mock deps (now 固定で決定論)。 */
-function mockDeps(
-  over: Partial<SetupDeps> = {},
-): SetupDeps & { files: Map<string, string>; ghCalls: string[][] } {
-  const files = new Map<string, string>();
-  const ghCalls: string[][] = [];
-  return {
-    files,
-    ghCalls,
-    repoRoot: "/repo",
-    now: () => "2026-06-02T00:00:00.000Z",
-    gh: (args) => {
-      ghCalls.push(args);
-      return { ok: false, stdout: "" }; // 既定: gh 使えない
-    },
-    readText: (p) => files.get(p) ?? null,
-    writeText: (p, c) => files.set(p, c),
-    confirm: () => false,
-    isInteractive: false,
-    templates: {},
-    ...over,
-  };
-}
+import { mockDeps } from "./support/setup-test-helpers.ts";
 
 const codeownersPath = join("/repo", ".github", "CODEOWNERS");
 const statePath = join("/repo", ".ut-tdd", "state", "setup.json");
@@ -987,6 +963,10 @@ describe("setup solo/team (PLAN-L7-03 add-impl / U-SETUP)", () => {
     expect(plan.ok).toBe(true);
     expect(plan.cleanRepo).toBe("unison-ai-product/UT-TDD_AGENT-HARNESS-Pack");
     const sourcePaths = walkRepoCandidatePaths(process.cwd());
+    expect(sourcePaths).not.toContain("docs/templates/github/common/.gitattributes");
+    expect(plan.artifactPaths).not.toContain("docs/templates/github/common/.gitattributes");
+    expect(plan.artifactPaths).toContain("src/setup/templates.ts");
+    expect(plan.artifactPaths).toContain(".gitattributes");
     for (const path of dogfoodGovernanceDocs) {
       expect(plan.artifactPaths).not.toContain(path);
       if (sourcePaths.includes(path)) expect(plan.excludedPaths).toContain(path);
