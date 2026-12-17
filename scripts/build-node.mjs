@@ -3,6 +3,7 @@ import { build } from "esbuild";
 import { execFileSync } from "node:child_process";
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
+import { selectPackBuildInputs } from "../src/setup/pack-build-inputs.ts";
 
 const root = resolve(process.env.UT_TDD_REPO_ROOT ?? process.cwd());
 const output = resolve(process.argv[2] ?? resolve(root, "dist/node-generations/manual/ut-tdd.mjs"));
@@ -39,23 +40,30 @@ const oracleBaselineAliases = {
 const bunDebtAllowlistAliases = {
   "ut-tdd-bun-debt-allowlist": resolve(root, "docs/governance/bun-debt-allowlist.json"),
 };
-const vmodelTemplatePaths = execFileSync(
-  "git",
-  ["ls-files", "-z", "--", "docs/templates/vmodel", "docs/governance/vmodel-document-catalog.md"],
-  { cwd: root, encoding: "utf8" },
-)
+const trackedPaths = execFileSync("git", ["ls-files", "-z"], {
+  cwd: root,
+  encoding: "utf8",
+  maxBuffer: 16 * 1024 * 1024,
+})
   .split("\0")
-  .filter((path) =>
-    path === "docs/governance/vmodel-document-catalog.md" ||
-    (path.startsWith("docs/templates/vmodel/") &&
-      path.endsWith(".md") &&
-      !path.startsWith("docs/templates/vmodel/review-examples/")),
-  );
+  .filter(Boolean);
+const packBuildInputs = selectPackBuildInputs(trackedPaths);
+if (!packBuildInputs.ok) {
+  throw new Error(`Pack build inputs unavailable: ${JSON.stringify(packBuildInputs.reasons)}`);
+}
+const vmodelTemplateMappings = packBuildInputs.mappings.filter(
+  ({ c1Name }) =>
+    c1Name === "docs/governance/vmodel-document-catalog.md" ||
+    c1Name.startsWith("docs/templates/vmodel/"),
+);
 const vmodelTemplateAliases = Object.fromEntries(
-  vmodelTemplatePaths.map((path) =>
-    path === "docs/governance/vmodel-document-catalog.md"
-      ? ["ut-tdd-vmodel-document-catalog", resolve(root, path)]
-      : [`ut-tdd-vmodel-templates/${path.slice("docs/templates/vmodel/".length)}`, resolve(root, path)],
+  vmodelTemplateMappings.map(({ sourcePath, c1Name }) =>
+    c1Name === "docs/governance/vmodel-document-catalog.md"
+      ? ["ut-tdd-vmodel-document-catalog", resolve(root, sourcePath)]
+      : [
+          `ut-tdd-vmodel-templates/${c1Name.slice("docs/templates/vmodel/".length)}`,
+          resolve(root, sourcePath),
+        ],
   ),
 );
 await mkdir(dirname(output), { recursive: true });
