@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, it } from "vitest";
+import { createTreeHashVerifierCodemodPort } from "../src/github/design-protection-restructure-codemod.ts";
 import { buildTrustedRestructureExpectedTree } from "../src/github/design-protection-restructure-expected-tree.ts";
 import { SystemGitCommandPort } from "../src/github/git-diff.ts";
 import { runVerification } from "../src/restructure/tree-hash.ts";
@@ -10,7 +11,7 @@ import {
   makeMoveFixture,
 } from "./support/design-protection-restructure-move-fixture.ts";
 import { gitTextRaw as git } from "./support/git.ts";
-import { type RedContext, redWithPreparationPair } from "./support/red-pair.ts";
+import { greenOracle, type RedContext } from "./support/red-pair.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
 type Fixture = ReturnType<typeof makeMoveFixture>;
@@ -83,12 +84,14 @@ function trustedInput({
   fixture,
   exactHead,
   results,
+  codemodTransfer = false,
   verifierRepos = [],
   verifierObservations = [],
 }: {
   fixture: Fixture;
   exactHead: string;
   results: GateResult[];
+  codemodTransfer?: boolean;
   verifierRepos?: string[];
   verifierObservations?: VerifierObservation[];
 }) {
@@ -116,6 +119,7 @@ function trustedInput({
         git: gitPort,
         trustedBase,
         pin: fixturePinFrom(fixture),
+        ...(codemodTransfer ? { codemod: createTreeHashVerifierCodemodPort(gitPort) } : {}),
       });
       results.push(result);
       let treesReadable = false;
@@ -188,7 +192,7 @@ function assertCleanExactHead(t: RedContext, fixture: Fixture, exactHead: string
   t.expect(git(fixture.root, "rev-parse", `${exactHead}^`).trim()).toBe(fixture.base);
 }
 
-redWithPreparationPair(
+greenOracle(
   "CANDIDATE-U-RTREEHASH-050: actual trusted gate TE matches an exact head without bookkeeping sidecars",
   (t) => {
     const fixture = makeMoveFixture({
@@ -224,6 +228,7 @@ redWithPreparationPair(
           fixture,
           exactHead,
           results: gateRuns,
+          codemodTransfer: true,
           verifierRepos,
           verifierObservations,
         }),
@@ -292,6 +297,7 @@ it("CANDIDATE-U-RTREEHASH-050: retained bookkeeping sidecars are rejected as out
         fixture,
         exactHead: fixture.head,
         results: gateRuns,
+        codemodTransfer: true,
       }),
     );
     const result = verified.result as {

@@ -11,11 +11,11 @@ issue: 1019
 この表は、設計還流 (#958) の移し先の正本である。設計文書の内容をどの検証文書へ移すかは、本表の行が一意に決める。
 対の工程は `src/schema/index.ts` の `V_MODEL_PAIRS` (L1→L14、L2→L10、L3→L12、L4→L9、L5→L8、L6→L7) による。
 
-## 状態の集計 (表 1、設計文書 67 本)
+## 状態の集計 (表 1、設計文書 63 本)
 
 | 状態 | 件数 |
 |---|---|
-| 対あり (実在する節または検証項目を列に明記) | 57 |
+| 対あり (実在する節または検証項目を列に明記) | 53 |
 | 言及のみ (節・検証項目を特定できない) | 2 |
 | 節が無い | 3 |
 | 文書が無い | 5 |
@@ -76,7 +76,6 @@ issue: 1019
 | `docs/design/harness/L6-function-design/confirmed-document-placeholder-detection.md` | L6 | L7 | `docs/test-design/harness/L7-unit-test-design.md` : CANDIDATE-U-PH-001..008 (3072 行); CANDIDATE-U-PH-010..024 (3073 行); CANDIDATE-U-PH-025 (3074 行) | 対あり |
 | `docs/design/harness/L6-function-design/consumer-trace-gates.md` | L6 | L7 | `docs/test-design/harness/L7-unit-test-design.md` : 節「consumer trace gate (Issue #971 / #972 /」内の言及 (3093 行) | 対あり |
 | `docs/design/harness/L6-function-design/context.md` | L6 | L7 | `docs/test-design/harness/L7-unit-test-design.md` : U-CONTEXT-001..005 (31 行、対の索引の行) | 対あり |
-| `docs/design/harness/L6-function-design/cross-review-enforcement.md` | L6 | L7 | `docs/test-design/harness/L7-unit-test-design.md` : §5 対応表の行 (1027 行); 「§2 量閉じ一覧 (L6 設計 → U 被覆、孤児チェック)」の項 (800 行) | 対あり |
 | `docs/design/harness/L6-function-design/descent-obligation.md` | L6 | L7 | `docs/test-design/harness/L7-unit-test-design.md` : 見出し「§1.22 U-DESC (descent-obligation ledger 由来、PLAN-」(678 行); U-FRCOV-018 (640 行); §5 対応表の行 (1030 行) | 対あり |
 | `docs/design/harness/L6-function-design/design-protection-diff-gate.md` | L6 | L7 | `docs/test-design/harness/L7-unit-test-design.md` : 節「設計書保護 diff gate (Issue #898) — 索引」内の言及 (3047 行) | 対あり |
 | `docs/design/harness/L6-function-design/doctor-result-envelope-measurement.md` | L6 | L7 | `docs/test-design/harness/L7-unit-test-design.md` : 節「doctor result envelope 実測面 (Issue #193 /」内の言及 (2820 行) | 対あり |
@@ -91,17 +90,14 @@ issue: 1019
 | `docs/design/harness/L6-function-design/memory.md` | L6 | L7 | `docs/test-design/harness/L7-unit-test-design.md` : 見出し「§1.8.1 U-MEMORY (共有 memory / PLAN-L7-189)」(155 行); 見出し「Claude HARNESS memory async wake oracle (2026-08」(1708 行); U-MEMORY-001 (159 行) | 対あり |
 | `docs/design/harness/L6-function-design/module-drift.md` | L6 | L7 | `docs/test-design/harness/L7-module-drift-test-design.md` : §1.16 U-MDRIFT (module-drift lint = 設計⊇実在の包含、PLAN-L7-16 / IMP-075)。関連する U-DESIGNDB-R1 と §5 の対応表は `docs/test-design/harness/L7-unit-test-design.md` を参照 | 対あり |
 | `docs/design/harness/L6-function-design/oracle-test-citation-trace.md` | L6 | L7 | `docs/test-design/harness/L7-unit-test-design.md` : 節「oracle-test-trace 逆向き test-label citatio」内の言及 (2798 行) | 対あり |
-| `docs/design/harness/L6-function-design/plan-schedule-lint.md` | L6 | L7 | `docs/test-design/harness/L7-unit-test-design.md` : §5 対応表の行 (1034 行) | 対あり |
 | `docs/design/harness/L6-function-design/release-channel-manifest.md` | L6 | L7 | `docs/test-design/harness/L7-unit-test-design.md` : 節「R4 backfill（PLAN-REVERSE-473、2026-08-19）」内の言及 (2217 行) | 対あり |
-| `docs/design/harness/L6-function-design/review-evidence-stale.md` | L6 | L7 | `docs/test-design/harness/L7-unit-test-design.md` : §5 対応表の行 (1026 行); 「§2 量閉じ一覧 (L6 設計 → U 被覆、孤児チェック)」の項 (799 行) | 対あり |
-| `docs/design/harness/L6-function-design/review-evidence.md` | L6 | L7 | `docs/test-design/harness/L7-unit-test-design.md` : §5 対応表の行 (1025 行); §5 対応表の行 (1026 行); §5 対応表の行 (1027 行) | 対あり |
+| `docs/design/harness/L6-function-design/review-evidence.md` | L6 | L7 | `docs/test-design/harness/L7-unit-test-design.md` : §1.15 (旧 PLAN 専用 review oracle の退役境界)。現行 review tier は `tests/gate-review-tier.test.ts`、定量 green 後の順序は `tests/workflow-contracts.test.ts` の `evaluateGreenDefinition` が検証する | 対あり |
 | `docs/design/harness/L6-function-design/screen-spec.md` | L6 | L7 | `docs/test-design/harness/L7-unit-test-design.md` : §5 対応表の行 (1035 行) | 対あり |
 | `docs/design/harness/L6-function-design/secret.md` | L6 | L7 | `docs/test-design/harness/L7-unit-test-design.md` : 見出し「PLAN-L6-62 docs 横断 secret-scan oracle (2026-07-0」(1346 行); U-MEMORY-002 (158 行) | 対あり |
 | `docs/design/harness/L6-function-design/session-log.md` | L6 | L7 | `docs/test-design/harness/L7-unit-test-design.md` : 見出し「§1.5 U-SLOG (session-log 由来、PLAN-L6-03 add-desig」(87 行); U-SLOG-007 (96 行); U-DBPROJ-PROV-02 (913 行) | 対あり |
 | `docs/design/harness/L6-function-design/setup-solo-team.md` | L6 | L7 | `docs/test-design/harness/L7-unit-test-design.md` : 見出し「§1.7 U-SETUP (ut-tdd setup solo/team 由来、PLAN-L6-」(117 行); §5 対応表の行 (1019 行); 「§2 量閉じ一覧 (L6 設計 → U 被覆、孤児チェック)」の項 (778 行) | 対あり |
 | `docs/design/harness/L6-function-design/skill-admission.md` | L6 | L7 | `docs/test-design/harness/L7-unit-test-design.md` : 見出し「§1.24b U-SKILL-ADMIT (skill admission gate 由来、PL」(752 行); 「§2 量閉じ一覧 (L6 設計 → U 被覆、孤児チェック)」の項 (789 行) | 対あり |
 | `docs/design/harness/L6-function-design/skill-index.md` | L6 | L7 | `docs/test-design/harness/L7-unit-test-design.md` : 見出し「§1.24 U-SKILL-IDX (skill 索引モデル 由来、PLAN-L6-37 add」(725 行); U-SETUP-009a (128 行); §5 対応表の行 (1031 行) | 対あり |
-| `docs/design/harness/L6-function-design/test-before-review.md` | L6 | L7 | `docs/test-design/harness/L7-unit-test-design.md` : §5 対応表の行 (1028 行); 「§2 量閉じ一覧 (L6 設計 → U 被覆、孤児チェック)」の項 (801 行) | 対あり |
 | `docs/design/harness/L6-function-design/vmodel-pair-freeze.md` | L6 | L7 | `docs/test-design/harness/L7-unit-test-design.md` : §5 対応表の行 (1024 行); U-DESIGNDB-R2 (1098 行); 「§2 量閉じ一覧 (L6 設計 → U 被覆、孤児チェック)」の項 (795 行) | 対あり |
 
 ## 表 2: 工程単体の文書の置き場

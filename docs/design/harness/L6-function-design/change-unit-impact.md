@@ -51,7 +51,7 @@ Issue 本文に、次の目印で囲んだ 1 ブロックを置く。ブロッ�
 | root 直下の設定 file | 固定一覧のみ: `package.json` `package-lock.json` `tsconfig.json` `biome.json` `biome.jsonc` `.gitignore` `.gitattributes` `.editorconfig` `.nvmrc` `vitest.config.ts` |
 | 常に残存 (上記の許可より優先) | path の正規化崩れ (`..` や `.` の segment、空 segment、先頭 `/`、`:` や制御文字や `*?"<>|`、segment 末尾の空白や dot)、置き場の大文字小文字違い (`Docs/design/` 等)、変更文書らしい名前 (change/chg と番号の組、例 `change-unit-2483` `2483-change`。置き場・拡張子に関わらず) |
 
-閉じた変更は既存の正本へ合流させ、変更ごとの文書を残さない (FR-086)。diff または merge-base を解決できないときは検証不能として閉じさせない (fail-closed)。それ以外は exit 1 で、理由 (`no-impact-block` / `empty-impact-list` / `pending-impact` / `waiver-without-reason` / `malformed-block` / `missing-impact` / `impact-unverifiable` / `residual-change-document`) と該当項目を出す。`--issue` は必須。
+閉じた変更は既存の正本へ合流させ、変更ごとの文書を残さない (FR-086)。diff または merge-base を解決できないときは検証不能として閉じさせない (fail-closed)。それ以外は exit 1 で、理由 (`no-impact-block` / `empty-impact-list` / `pending-impact` / `waiver-without-reason` / `malformed-block` / `missing-impact` / `impact-unverifiable` / `residual-change-document`) と該当項目を出す。`--issue` は必須。`gh` の取得失敗 (timeout・非 0 終了) は判定ではないため、理由 `gh-unavailable` を stderr に出して exit 2 で終わり、判定失敗 (exit 1) と区別する (#2608、`CANDIDATE-U-CHGUNIT-009`)。`--body-file` の読込失敗はこの限りでなく例外で終わる。
 3. 判定関数は本文の文字列と、CLI 層が集めた入力 (期待の specId 集合・残存文書の path 一覧) だけを受ける純関数で、GitHub と DB に触れない。I/O は CLI 層だけが持つ。
 
 ## 4. 関数の契約 (DbC)
@@ -84,3 +84,4 @@ Issue 本文に、次の目印で囲んだ 1 ブロックを置く。ブロッ�
 | 検査: 全て対応済みで通る | `U-CHGUNIT-006` |
 | 検査: 行の削除・検証不能 | `U-CHGUNIT-007` |
 | 検査: 正本外の変更文書の残存 | `U-CHGUNIT-008` |
+| 検査: gh 取得失敗の区別 (exit 2) | `CANDIDATE-U-CHGUNIT-009` |
