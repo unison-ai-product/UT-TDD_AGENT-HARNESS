@@ -48,7 +48,7 @@ UTV4-AC-022 (e) は「受領の無い依頼」と「依頼に対応しない受�
 - **warning 水準**: 常に `ok: true`。finding があっても doctor を fail させない。過去の孤児で doctor が恒久的に壊れることを避けるため (control 決定 2026-12-17)。
 - finding が無ければ `review-dispatch-orphan — OK` の 1 行。
 - finding があれば、種別ごとの件数を示す `review-dispatch-orphan — warn: 受領の無い依頼 N 件、依頼に対応しない受領 M 件` の 1 行と、続けて個別行を最大 10 件ずつ。超えた分は `ほか K 件` の 1 行にまとめる。並びは `analyzeReviewDispatch` の決定的な並び (PR 番号、head、memoryId の昇順。診断は文字列昇順) に従う。
-- 入力ファイルが壊れていて読めないときは、例外にせず `review-dispatch-orphan — warn: 入力を読めない (<理由>)` の 1 行で `ok: true`。「問題なし」とは表示しない。
+- 入力ファイルが壊れていて読めないとき、または JSON としては正しいが形が依頼・受領でない (`null` など) ため `analyzeReviewDispatch` が例外を投げるときは、例外にせず `review-dispatch-orphan — warn: 入力を読めない (<理由>)` の 1 行で `ok: true`。「問題なし」とは表示しない。
 
 ## 5. doctor への登録
 
