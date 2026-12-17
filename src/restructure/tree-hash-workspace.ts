@@ -61,6 +61,18 @@ export function checkoutPinnedCommit(input: TreeHashInput, run: CleanRun): void 
     ["clone", "--shared", "--no-checkout", "--quiet", input.repoDir, run.checkoutPath],
     { env },
   );
+  if (input.trustedBase !== undefined) {
+    // This owned trusted-baseline checkout verifies raw object bytes. A CRLF
+    // blob with a tracked `eol=crlf` rule otherwise appears dirty because
+    // Git's clean filter turns its worktree bytes into LF before comparing
+    // them with the CRLF blob. Disable only text/EOL conversion in this clone
+    // so the pre-gate status check detects byte edits without rewriting blobs.
+    writeFileSync(
+      join(run.checkoutPath, ".git", "info", "attributes"),
+      "* -text -eol\n",
+      "utf8",
+    );
+  }
   git(run.checkoutPath, ["checkout", "--quiet", "--detach", input.codemodCommit], { env });
   if (input.trustedBase !== undefined || !input.testCodemodPort) {
     const originMain = git(input.repoDir, ["rev-parse", "--verify", "refs/remotes/origin/main"], {

@@ -435,6 +435,13 @@ export function fakeRun(
       codemod_commit: s.codemodCommit,
       exact_head: s.codemodCommit,
       object_format: "sha1",
+      ...(s.trustedBase
+        ? {
+            trusted_base: s.trustedBase,
+            effective_tree: s.repo.git(["rev-parse", `${s.trustedBase}^{tree}`]),
+            overlaid_paths: [...s.bookkeepingPaths],
+          }
+        : {}),
     },
     expected_tree: s.expectedTree,
     actual_tree: s.expectedTree,

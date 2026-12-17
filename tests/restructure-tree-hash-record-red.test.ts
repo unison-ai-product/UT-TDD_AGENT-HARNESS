@@ -266,7 +266,7 @@ describe("restructure tree hash: claim scope and record (Red)", () => {
         t.expect(dirtyOut.record?.verdict).not.toBe("success");
         const repeated = build(t, s, { environments: [linux.environment, linux.environment] });
         t.expect(repeated.record.verdict).toBe("partial");
-      });
+      }, { trustedBaseline: true });
     },
   );
 
@@ -342,7 +342,7 @@ describe("restructure tree hash: claim scope and record (Red)", () => {
     },
   );
 
-  greenOracle(
+  redWithPreparationPair(
     "CANDIDATE-U-RTREEHASH-045: every input identifier is recorded, and a missing one blocks the record",
     (t) => {
       withScenario((s) => {
@@ -497,7 +497,7 @@ describe("restructure tree hash: claim scope and record (Red)", () => {
     },
   );
 
-  redWithPreparationPair(
+  greenOracle(
     "CANDIDATE-U-RTREEHASH-061: no trusted baseline preserves legacy result bytes but cannot claim success",
     (t) => {
       withScenario((s) => {
@@ -509,6 +509,21 @@ describe("restructure tree hash: claim scope and record (Red)", () => {
         t.expect(out.result.inputs).not.toHaveProperty("trusted_base");
         t.expect(out.result.inputs).not.toHaveProperty("effective_tree");
         t.expect(out.result.inputs).not.toHaveProperty("overlaid_paths");
+
+        const mismatchTree = "f".repeat(40);
+        const treeMismatch = build(t, s, {
+          result: {
+            ...legacy,
+            expected_tree: mismatchTree,
+            rerun_expected_tree: mismatchTree,
+            match: false,
+          },
+        });
+        t.expect(treeMismatch.record.verdict).toBe("failure");
+        const failedCheck = build(t, s, {
+          independentChecks: { ...ALL_PASS, "3": "fail" },
+        });
+        t.expect(failedCheck.record.verdict).toBe("failure");
       });
     },
   );

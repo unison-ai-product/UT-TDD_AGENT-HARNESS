@@ -71,6 +71,21 @@ function trustedInput(
 
 describe("restructure tree hash: trusted baseline boundaries (Red)", () => {
   greenOracle(
+    "CANDIDATE-U-RTREEHASH-055: a dirty trusted checkout is rejected before the gate",
+    (t) => {
+      withScenario((s) => {
+        const calls: Record<string, unknown>[] = [];
+        const out = api(t).runVerification(
+          trustedInput(s, s.head(), calls, { beforeStatusCheck: "untracked-file" }),
+        );
+        t.expect(out.exit).toBe(2);
+        t.expect(out.classification).toBe("checkout_dirty");
+        t.expect(calls).toHaveLength(0);
+      });
+    },
+  );
+
+  greenOracle(
     "CANDIDATE-U-RTREEHASH-051(iv): trusted baseline without an injected gate does not fall back",
     (t) => {
       withScenario((s) => {
