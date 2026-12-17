@@ -319,5 +319,43 @@ describe("gate-run-evidence family", () => {
       );
       expect(readFileSync(join(dir, ROOT, "x.json"), "utf8")).toBe(body);
     });
+
+    // L6 §13「root 直下の通常の .json」: root・その祖先・各 entry のリンクはたどらず、拒否される配置には書かない。
+    function linkedLayout(link: "root" | "ancestor" | "entry") {
+      const dir = mkdtempSync(join(tmpdir(), "gate-run-family-"));
+      const outside = mkdtempSync(join(tmpdir(), "gate-run-outside-"));
+      cleanups.push(dir, outside);
+      const body = stripped();
+      const target =
+        link === "ancestor" ? join(outside, "gate_runs", "x.json") : join(outside, "x.json");
+      mkdirSync(join(target, ".."), { recursive: true });
+      writeFileSync(target, body);
+      try {
+        if (link === "ancestor") symlinkSync(outside, join(dir, ".ut-tdd"), "junction");
+        else if (link === "root") {
+          mkdirSync(join(dir, ".ut-tdd"));
+          symlinkSync(outside, join(dir, ROOT), "junction");
+        } else {
+          mkdirSync(join(dir, ROOT), { recursive: true });
+          symlinkSync(target, join(dir, ROOT, "x.json"), "file");
+        }
+      } catch {
+        return null; // リンク作成権限が無い環境では対象外
+      }
+      return { dir, target, body };
+    }
+
+    for (const link of ["root", "ancestor", "entry"] as const) {
+      it(`a linked ${link} is never followed by the backfill and the target keeps its bytes`, () => {
+        const layout = linkedLayout(link);
+        if (layout === null) return;
+        expect(backfillGateRunEnvelopes(layout.dir)).toEqual([]);
+        expect(readFileSync(layout.target, "utf8")).toBe(layout.body);
+        expect(() => hooksWith(layout.dir, "absent").checkRecordSchema()).toThrow(
+          ConsumerRecordSchemaIncompatibilityError,
+        );
+        expect(readFileSync(layout.target, "utf8")).toBe(layout.body);
+      });
+    }
   });
 });
