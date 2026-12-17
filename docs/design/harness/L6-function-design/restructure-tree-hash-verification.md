@@ -103,7 +103,7 @@ issue: 2238
 1. 前提の検査 (§2)。1 つでも外れたら、tree を作らずに止める (§7)。
 2. **別の clean checkout** を作る。exact head を作った実行と同じ working tree を使わない (RP §4.1 の期待 tree の 3)。clean checkout の置き場は `C:\dev\` の下の使い捨ての directory (global の置き場ルール) とし、検証の後に削除する。clean とは、`git status --porcelain` が空で、追跡されない file も無いことである。
 3. その checkout で、移動表の検証 (RP §4.1 の規則 1〜7) を実行する。不合格なら止める。
-4. `trusted_base` がある場合は §4.1 の注入された gate port を 1 回呼び、検証済みの `TE` と報告を受け取る。無い場合は従来の codemod 経路で `base_commit` から期待 tree を生成するが、その実行は `success` にならない。どちらの経路でも codemod が止まったときは、その分類を報告する。codemod が作る比較用 commit の SHA は比べない (author と日時が入るため)。
+4. `trusted_base` がある場合は §4.1 の注入された gate port を 1 回呼び、検証済みの `TE` と報告を受け取る。無い場合は従来の codemod 経路で `base_commit` から期待 tree を生成するが、その実行は `success` にならない。どちらの経路でも codemod が止まったときは、その分類を報告する。production codemod の pinned dependency preflight は child 起動前に行い、前提不成立なら `codemod_stopped` / exit 2 で止め、child を呼ばない (詳細は codemod 契約 §13 と L7 091–092)。実 child の status 2 は `table_invalid` / exit 2 として扱う。codemod が作る比較用 commit の SHA は比べない (author と日時が入るため)。
 5. 実際の tree を `git rev-parse <exact head>^{tree}` で得る。
 6. 2 つの tree の SHA を比べる。一致すれば §5 の再実行へ、しなければ §6 の差分の見せ方へ進む。
 7. checkout で `git status --porcelain` が空であることを確かめる (codemod 契約 §10 の 5)。Windows の checkout で、大文字と小文字・改行の差が working tree に現れないことの確認である。codemod が working tree を使わない経路なので、空でなければ実装の誤りか環境の汚染である。
@@ -163,15 +163,16 @@ gate (`design-protection-restructure-move.md` §3・§4・§9、codemod 契約 �
 
 ## 6. 失敗の出力と、不一致の見せ方
 
-**失敗の分類**。exit code は、0 = 一致、1 = tree の不一致、2 = 入力・前提の誤り、3 = 非決定 (2 つの環境または再実行で期待 tree が違う)、4 = codemod が止まった (codemod 契約の分類を `codemod_stopped` として持ち込む) とする。出力は 1 つの JSON (§8 の形) で、人が読む要約を stderr に出す。
+**失敗の分類**。exit code は、0 = 一致、1 = tree の不一致、2 = 入力・前提の誤り、3 = 非決定 (2 つの環境または再実行で期待 tree が違う)、4 = child 実行後に codemod が内容理由で止まった場合とする。production codemod dependency preflight の失敗は child 起動前の前提不成立なので `codemod_stopped` / exit 2 にする (codemod 契約 §13、L7 091)。出力は 1 つの JSON (§8 の形) で、人が読む要約を stderr に出す。
 
 | 分類 | 条件 | exit |
 |---|---|---|
 | `input_missing` | 3 つの object のどれかが repo に無い、または SHA でない | 2 |
 | `base_not_ancestor_of_head` | `base_commit` が exact head の祖先でない | 2 |
 | `object_format_unsupported` | SHA-1 以外 | 2 |
-| `table_invalid` | 移動表が RP §4.1 の規則 1〜7 に外れる (どの規則かを含める) | 2 |
-| `codemod_stopped` | codemod が `blocked_*`・`resolution_*`・`attribute_change` などで止まった | 4 |
+| `table_invalid` | 移動表が RP §4.1 の規則 1〜7 に外れる (どの規則かを含める)。production child が status 2 で終了した場合もこの分類 | 2 |
+| `codemod_stopped` | pinned dependency preflight が child 起動前に失敗した場合 (detail prefix `codemod dependency resolution stopped before execution:`) | 2 |
+| `codemod_stopped` | child 起動後に codemod が `blocked_*`・`resolution_*`・`attribute_change` などの内容理由で止まった場合 | 4 |
 | `tree_mismatch` | 期待 tree と実際の tree の SHA が違う | 1 |
 | `nondeterministic` | 再実行または環境の間で、期待 tree が違う | 3 |
 | `trusted_base_invalid` | §4.1 の `trusted_base` の形式、commit、`T0` 祖先、codemod commit、または `refs/remotes/origin/main` の検査に外れた | 2 |

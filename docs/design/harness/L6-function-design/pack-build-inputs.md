@@ -151,7 +151,7 @@ export function selectPackBuildInputs(
 ## 7. oracle
 
 `CANDIDATE-U-PKBIN-001..017` と、§5.2 の `CANDIDATE-U-PKBIN-020`〜`023`、§5.2.1 の `CANDIDATE-U-PKBIN-024`〜`027` (`docs/test-design/harness/L7-pack-build-inputs-test-design.md`。共有の `L7-unit-test-design.md` には足さない)。012 は L12 の受入
-(新しい clone での再現の実測。再現性の範囲は §7.1) である。013〜017 は §5.1 の期待集合の oracle、020〜022 は §5.2 の写像の oracle である。unit の oracle は path 区切りや実行 bit に依らず、tracked path だけを観測する。
+(新しい clone での再現の実測。再現性の範囲は §7.1) である。013〜017 は §5.1 の期待集合の oracle、020〜023 は §5.2 の写像の oracle、024〜027 は §5.2.1 の alias 計画と build の oracle である。unit の oracle は path 区切りや実行 bit に依らず、tracked path だけを観測する。
 
 ### 7.1 再現性の定義
 
