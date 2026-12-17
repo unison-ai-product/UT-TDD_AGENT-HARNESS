@@ -1,10 +1,11 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { buildRestructureCommit } from "../src/restructure/reference-codemod.ts";
+import { writePinnedNodeDependencyBootstrap } from "../src/restructure/pinned-node-dependency-bootstrap.ts";
 import { planReferenceRewrites, rewriteBlob } from "../src/restructure/reference-rewrite.ts";
 import { scanReferences } from "../src/restructure/reference-scan.ts";
 import { headSnapshotRoot } from "./support/workspace-roots.ts";
@@ -244,8 +245,15 @@ describe("restructure codemod orchestration", () => {
       const codemodCommit = git(root, ["rev-parse", "HEAD"]).toString("ascii").trim();
       const tableSha256 = createHash("sha256").update(tableBytes).digest("hex");
       const reportPath = join(root, "report.json");
-      const scriptPath = join(headSnapshotRoot(), "scripts", "codemod-restructure.mjs");
+      const snapshotRoot = headSnapshotRoot();
+      const scriptPath = join(snapshotRoot, "scripts", "codemod-restructure.mjs");
+      expect(existsSync(join(root, "node_modules"))).toBe(false);
+      const dependencyBootstrap = writePinnedNodeDependencyBootstrap({
+        path: join(root, "pinned-dependencies.mjs"),
+        lockfilePath: join(snapshotRoot, "package-lock.json"),
+      });
       const args = [
+        ...dependencyBootstrap,
         scriptPath,
         "--base-commit",
         baseCommit,
@@ -304,4 +312,30 @@ describe("restructure codemod orchestration", () => {
       rmSync(root, { recursive: true, force: true });
     }
   }, 90_000);
+
+  it("refuses a dependency lock mismatch before writing a Node bootstrap", () => {
+    const root = mkdtempSync(join(tmpdir(), "ut-tdd-restructure-dependency-lock-"));
+    const snapshotRoot = headSnapshotRoot();
+    try {
+      const lock = JSON.parse(readFileSync(join(snapshotRoot, "package-lock.json"), "utf8")) as {
+        packages?: Record<string, { dependencies?: Record<string, string>; version?: string }>;
+      };
+      const rootPackage = lock.packages?.[""];
+      const markedPackage = lock.packages?.["node_modules/marked"];
+      if (!rootPackage?.dependencies || !markedPackage)
+        throw new Error("snapshot lockfile has no direct marked package entry");
+      rootPackage.dependencies.marked = "0.0.0";
+      markedPackage.version = "0.0.0";
+      const lockfilePath = join(root, "package-lock.json");
+      const bootstrapPath = join(root, "pinned-dependencies.mjs");
+      writeFileSync(lockfilePath, `${JSON.stringify(lock, null, 2)}\n`, "utf8");
+
+      expect(() => writePinnedNodeDependencyBootstrap({ path: bootstrapPath, lockfilePath })).toThrow(
+        /marked.*(?:lock|version)|(?:lock|version).*marked/i,
+      );
+      expect(existsSync(bootstrapPath)).toBe(false);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
 });

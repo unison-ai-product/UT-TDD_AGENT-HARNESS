@@ -31,8 +31,11 @@ describe("restructure tree hash uses the pinned codemod commit", { timeout: 240_
   it("runs the committed codemod in clean clones and leaves the source index unchanged", () => {
     const repo = GitRepo.init();
     try {
+      const snapshotRoot = headSnapshotRoot();
+      const packageLockText = readFileSync(join(snapshotRoot, "package-lock.json"), "utf8");
       const files: Files = {
-        ...sourceFiles(headSnapshotRoot()),
+        ...sourceFiles(snapshotRoot),
+        "package-lock.json": { content: packageLockText },
         "README.md": { content: "synthetic rehearsal\n" },
         "src/a.ts": { content: "export const a = 1;\n" },
       };
@@ -106,6 +109,62 @@ describe("restructure tree hash uses the pinned codemod commit", { timeout: 240_
       expect(output.result_sha256).toBe(sha256(canonicalJson(verified)));
       expect(readFileSync(indexPath).equals(indexBefore)).toBe(true);
       expect(recordPath).toContain(repo.dir);
+
+      const mismatchedLock = JSON.parse(packageLockText) as {
+        packages: Record<string, { dependencies?: Record<string, string>; version?: string }>;
+      };
+      mismatchedLock.packages[""]!.dependencies!.marked = "0.0.0";
+      mismatchedLock.packages["node_modules/marked"]!.version = "0.0.0";
+      const mismatchedLockText = `${JSON.stringify(mismatchedLock, null, 2)}\n`;
+      const mismatchedCodemodFiles: Files = {
+        ...codemodFiles,
+        "package-lock.json": { content: mismatchedLockText },
+      };
+      const mismatchedCodemodCommit = repo.commit(
+        repo.tree(mismatchedCodemodFiles),
+        [baseCommit],
+        "codemod with uninstalled dependency pin",
+      );
+      const mismatchedExactFiles: Files = {
+        ...exactFiles,
+        "package-lock.json": { content: mismatchedLockText },
+      };
+      const mismatchedExactHead = repo.commit(
+        repo.tree(mismatchedExactFiles),
+        [mismatchedCodemodCommit],
+        "exact head with mismatched dependency pin",
+      );
+      const mismatchRecordPath = join(repo.dir, "dependency-mismatch-record.json");
+      const mismatchCommand = spawnSync(
+        process.execPath,
+        [
+          join(snapshotRoot, "scripts/verify-restructure-tree.mjs"),
+          "--base-commit",
+          baseCommit,
+          "--move-table",
+          moveTablePath,
+          "--move-table-sha256",
+          moveTableSha,
+          "--codemod-commit",
+          mismatchedCodemodCommit,
+          "--exact-head",
+          mismatchedExactHead,
+          "--record-file",
+          mismatchRecordPath,
+        ],
+        { cwd: repo.dir, env: process.env, encoding: "utf8", windowsHide: true },
+      );
+      expect(mismatchCommand.status, mismatchCommand.error?.message ?? mismatchCommand.stderr).toBe(2);
+      const mismatchRecord = JSON.parse(readFileSync(mismatchRecordPath, "utf8")) as Record<
+        string,
+        unknown
+      >;
+      expect(mismatchRecord).toMatchObject({
+        classification: "codemod_dependency_unavailable",
+        ok: false,
+      });
+      expect(mismatchRecord).not.toHaveProperty("codemodGeneratedCommit");
+      expect(mismatchRecord).not.toHaveProperty("expected_tree");
     } finally {
       repo.cleanup();
     }

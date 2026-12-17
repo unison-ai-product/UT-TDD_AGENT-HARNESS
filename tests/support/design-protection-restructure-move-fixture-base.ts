@@ -94,6 +94,11 @@ export function initializeMoveFixtureRepository({
   if (options.includeProductionCodemod) {
     for (const path of PRODUCTION_CODEMOD_FILES)
       writeRepoFile(root, path, readFileSync(join(process.cwd(), path), "utf8"));
+    writeRepoFile(
+      root,
+      "package-lock.json",
+      readFileSync(join(process.cwd(), "package-lock.json"), "utf8"),
+    );
   }
   if (options.protectedMutation === "mode") git(root, "config", "core.filemode", "false");
   writeRepoFile(root, "docs/design/harness/x.md", "original\n");
