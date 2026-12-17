@@ -45,7 +45,7 @@ Issue 本文に、次の目印で囲んだ 1 ブロックを置く。ブロッ�
 
 | 区分 | 許可 (これだけ) |
 |---|---|
-| 正本 doc root (`docs/design/` `docs/test-design/` `docs/governance/`) | 拡張子 `md` `json` `yaml` `yml` `mjs` (小文字) |
+| 正本 doc root (`docs/design/` `docs/test-design/` `docs/governance/` `dev/docs/design/` `dev/docs/test-design/` `dev/docs/governance/`) | 拡張子 `md` `json` `yaml` `yml` `mjs` (小文字) |
 | code・test・script・CI (`src/` `tests/` `scripts/` `.github/`) | 拡張子 `ts` `mjs` `cjs` `json` `yaml` `yml` `ps1` `sh` (小文字)、file 名 `.gitkeep`。拡張子の途中に文書形式 (`x.md.ts` 等) を含む file は除く |
 | 拡張子なしの実行 file | 完全一致の 3 本のみ: `scripts/git-hooks/commit-msg` `scripts/git-hooks/pre-push` `scripts/ut-tdd` |
 | root 直下の設定 file | 固定一覧のみ: `package.json` `package-lock.json` `tsconfig.json` `biome.json` `biome.jsonc` `.gitignore` `.gitattributes` `.editorconfig` `.nvmrc` `vitest.config.ts` |

@@ -57,11 +57,12 @@ issue: 1084
 
 oracle ID は `src/lint/oracle-test-trace.ts` の `ORACLE_ID` と同じ形 (`CANDIDATE-` 接頭辞は外して数える) とする。
 
-- `docsGone` = base の `docs/test-design/` に現れ、head の `docs/test-design/` に現れない ID。head 側の退役注記の行に現れるだけの ID は「現れない」に数える。
-- `testsGone` = base の `tests/` に現れ、head の `tests/` に現れない ID。
+- dual-root 期間の root は `dualRootDirs("docs/test-design")` が返す `docs/test-design/` と `dev/docs/test-design/`、test root は `dualRootDirs("tests")` が返す `tests/` と `dev/tests/` とする。各 commit の Git tree からその commit に存在する root だけを読む。旧のみ・新のみ・混在を許す。root path が無いことは空の一側として扱うが、指定 commit の tree/blob を読み取れないことは成功や空集合へ読み替えない。
+- `docsGone` = base の旧・新 test-design roots の union に現れ、head の同じ union に現れない ID。head 側の退役注記の行に現れるだけの ID は「現れない」に数える。旧 path と新 path が同一の配置後 document ID を示す場合は `placedDocId` により同一文書として扱い、`unionDualRootDocs` に revision 指定の blob reader を渡して bytes を比較する。同一文書の bytes が異なる場合は `retire-read-failed` で fail-close する。
+- `testsGone` = base の旧・新 test roots の union に現れ、head の同じ union に現れない ID。別々の文書に同じ oracle ID が記載されていることは文書競合ではない。ID は集合として扱うので重複は一つとなり、同じ ID が2つの設計にあるだけで失敗させない。
 - `docsGone` と `testsGone` が集合として等しく、空でないことを要求する。違えば `retire-id-mismatch` (差の ID を detail に両側の向きで返す)、両方空なら `retire-no-id`。
 
-設計宣言だけを消す (test が残る) PR、test だけを消す (設計 ID が残る) PR、どちらも退役 PR として通らない。ID の存在は `git grep` で base と head の tree を読み、working tree は読まない。
+設計宣言だけを消す (test が残る) PR、test だけを消す (設計 ID が残る) PR、どちらも退役 PR として通らない。各 root の発見と内容読取は base と head の Git tree ごとに行い、working tree や別 revision の bytes を代用しない。`dual-root-docs.ts` の root/path identity 規則を共有するが、revision の bytes は指定 commit の Git object から読む。test ID の走査は旧・新 test roots を両方指定した `git grep <commit> -- <paths...>` で行う。
 
 ## 5. 出力
 
