@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -265,7 +265,15 @@ describe("実 verdict の経路での降格 (projectReviewVerdict)", () => {
     expect(blind).toContain("行頭に `ATTACK:`");
     expect(blind).toContain("反証を試みなかった場合、PASS は PASS-WEAK");
     expect(blind).toContain("    ATTACK: ");
-    expect(other).toBe(reviewOutputContract("/tmp/verdict.txt"));
+    // 比較先は変更前の契約を固定した fixture。変更後の同じ関数の出力とは比べない。
+    const fixture = readFileSync(
+      join(import.meta.dirname, "fixtures", "review-output-contract-non-blind.txt"),
+      "utf8",
+    );
+    expect(Buffer.from(other).equals(Buffer.from(fixture))).toBe(true);
+    expect(Buffer.from(reviewOutputContract("/tmp/verdict.txt")).equals(Buffer.from(fixture))).toBe(
+      true,
+    );
     expect(other).not.toContain("ATTACK");
   });
 
@@ -282,7 +290,10 @@ describe("実 verdict の経路での降格 (projectReviewVerdict)", () => {
     const example = reviewOutputContractExample("blind-reviewer");
     const attacks = example.split("\n").filter((line) => line.startsWith("ATTACK:"));
     expect(attacks).toHaveLength(1);
-    expect(extractRoleVerdict(example, "blind-reviewer")).toEqual(extractVerdict(example));
+    expect(extractRoleVerdict(example, "blind-reviewer")).toEqual({
+      ok: true,
+      value: { verdict: "FLAG", blockingFindings: ["blocking finding summary"] },
+    });
     expect(extractRoleVerdict(`${attacks.join("\n")}\nVERDICT: PASS\n`, "blind-reviewer")).toEqual({
       ok: true,
       value: { verdict: "PASS", blockingFindings: [] },
