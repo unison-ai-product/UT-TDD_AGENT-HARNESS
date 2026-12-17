@@ -13,6 +13,8 @@ import { POST_MERGE_COMMAND_TIMEOUT_MS } from "../feedback/post-merge-backstop.t
 import { formatStallLines } from "../handover/stall-detection.ts";
 import { createStallPorts } from "../handover/stall-inputs.ts";
 import { loadStalls, type StallLoadPorts } from "../handover/stall-load.ts";
+import { createDraftEvidencePorts } from "./draft-evidence.ts";
+import type { DraftEvidencePorts } from "./draft-readiness.ts";
 import {
   buildReport,
   type EntryDeps,
@@ -72,6 +74,14 @@ function isRecord(value: unknown): value is Json {
 const isStringArray = (value: unknown): value is string[] =>
   Array.isArray(value) && value.every((v) => typeof v === "string");
 
+function isReadiness(value: unknown): boolean {
+  if (!isRecord(value)) return false;
+  if (value.state === "ready") return true;
+  return (
+    (value.state === "blocked" || value.state === "unknown") && typeof value.reason === "string"
+  );
+}
+
 function isIssue(value: unknown): value is IssueSnapshot {
   if (!isRecord(value)) return false;
   return (
@@ -86,7 +96,10 @@ function isIssue(value: unknown): value is IssueSnapshot {
       (b) =>
         isRecord(b) && Number.isInteger(b.number) && (b.state === "OPEN" || b.state === "CLOSED"),
     ) &&
-    typeof value.blockedByComplete === "boolean"
+    typeof value.blockedByComplete === "boolean" &&
+    // 本文を持たない snapshot では対象の識別を復元できない。欠落は形の不一致 (cache 無し) にする。
+    typeof value.isAc046Target === "boolean" &&
+    (value.draftReadiness === undefined || isReadiness(value.draftReadiness))
   );
 }
 
@@ -198,6 +211,17 @@ export async function loadRoadmapNext(
   return buildReport(selection, { fetchedAt, stale: false, stalls: fetched.stalls });
 }
 
+/** cache の ready を開始許可に再利用しない (L6 draft-issue-readiness §3)。 */
+function staleReadiness(issue: IssueSnapshot): IssueSnapshot {
+  return issue.isAc046Target === true || issue.labels.includes("forward")
+    ? {
+        ...issue,
+        isAc046Target: true,
+        draftReadiness: { state: "unknown", reason: "stale-snapshot" },
+      }
+    : issue;
+}
+
 function replay(
   ports: RoadmapNextPorts,
   request: { lane: string; nowMs: number },
@@ -213,7 +237,12 @@ function replay(
     return unavailableResult(request.lane);
   }
   try {
-    const selection = selectNext({ ...snapshot.input, lane: request.lane, nowMs: request.nowMs });
+    const selection = selectNext({
+      ...snapshot.input,
+      issues: snapshot.input.issues.map(staleReadiness),
+      lane: request.lane,
+      nowMs: request.nowMs,
+    });
     return buildReport(selection, {
       fetchedAt: snapshot.fetchedAt,
       stale: true,
@@ -294,6 +323,7 @@ export interface RoadmapNextPortOptions {
   runCommand?: EntryDeps["runCommand"];
   stallPorts?: StallLoadPorts;
   derive?: typeof deriveStageMembers;
+  draftEvidence?: DraftEvidencePorts;
 }
 
 /** `loadRoadmapNext` に渡す実 port。snapshot は `<repoRoot>/.ut-tdd/state/roadmap-snapshot.json`。 */
@@ -317,6 +347,7 @@ export function createRoadmapNextPorts(
           stalls: (left) =>
             stallLinesFrom(options.stallPorts ?? createStallPorts(repoRoot), clock(), left),
           derive: options.derive,
+          draftEvidence: options.draftEvidence ?? createDraftEvidencePorts(repoRoot),
         },
         timeoutMs,
       ),

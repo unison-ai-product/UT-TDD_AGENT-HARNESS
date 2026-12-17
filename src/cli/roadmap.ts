@@ -202,7 +202,7 @@ export function registerRoadmapCommands(program: Command): void {
         for (const s of o.stages)
           process.stdout.write(
             `${s.id} parent=#${s.parent_issue} lane=${s.lane} open=${s.open ?? "?"} closed=${s.closed ?? "?"}\n` +
-              `  depends_on=${(s.depends_on ?? []).join(", ") || "-"} entry=${cond(s.entry ?? [])} exit=${cond(s.exit ?? [])}\n`,
+              `  depends_on=${(s.depends_on ?? []).join(", ") || "-"}${s.start_after === undefined ? "" : ` start_after=${s.start_after.join(", ") || "-"}`} entry=${cond(s.entry ?? [])} exit=${cond(s.exit ?? [])}\n`,
           );
         for (const v of result.violations ?? [])
           process.stdout.write(`${v.code} ${v.stage ?? "-"} ${v.path}: ${v.detail}\n`);

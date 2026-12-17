@@ -5,6 +5,7 @@
  */
 import { execFileSync } from "node:child_process";
 import { ghCommandEnv } from "../github/gh-command.ts";
+import { type DraftEvidencePorts, isAc046Target, readinessOfBody } from "./draft-readiness.ts";
 import {
   type EntryDeps,
   type EntryStatus,
@@ -56,7 +57,7 @@ const MAX_PAGES = 10;
 const BATCH = 50;
 const MAX_ANCESTOR_ROUNDS = 10;
 const ISSUE_FIELDS =
-  "number state createdAt labels(first:50){pageInfo{hasNextPage} nodes{name}} parent{number} subIssuesSummary{total} blockedBy(first:50){pageInfo{hasNextPage} nodes{number state}} assignees(first:1){nodes{login}}";
+  "number state createdAt body labels(first:50){pageInfo{hasNextPage} nodes{name}} parent{number} subIssuesSummary{total} blockedBy(first:50){pageInfo{hasNextPage} nodes{number state}} assignees(first:1){nodes{login}}";
 const ISSUES_QUERY = `query($owner:String!,$name:String!,$cursor:String){repository(owner:$owner,name:$name){issues(states:OPEN,first:100,after:$cursor){pageInfo{hasNextPage endCursor} nodes{${ISSUE_FIELDS}}}}}`;
 const PRS_QUERY = `query($owner:String!,$name:String!,$cursor:String){repository(owner:$owner,name:$name){pullRequests(states:OPEN,first:50,after:$cursor){pageInfo{hasNextPage endCursor} nodes{number isDraft body labels(first:50){pageInfo{hasNextPage} nodes{name}} closingIssuesReferences(first:50){pageInfo{hasNextPage} nodes{number}}}}}}`;
 
@@ -212,6 +213,29 @@ export interface FetchOptions {
   /** FR-083 の `formatStallLines` の出力。取得できなければ null。引数は取得の予算の残り (ms)。 */
   stalls: (remainingMs: number) => string[] | null;
   derive?: typeof deriveStageMembers;
+  /** AC-046 の起草元 evidence の取得。無ければ対象の Issue はすべて unknown (開始不可)。 */
+  draftEvidence?: DraftEvidencePorts;
+}
+
+/**
+ * すべての Issue に `isAc046Target` (boolean) を載せ、AC-046 対象の open Issue には起草元 evidence の
+ * 判定も載せる (L6 draft-issue-readiness §3)。snapshot は本文を持たないため、対象の識別を値で残す。
+ */
+export function withDraftReadiness(
+  issue: IssueSnapshot,
+  body: string,
+  ports: DraftEvidencePorts | undefined,
+): IssueSnapshot {
+  const target = isAc046Target(issue.labels, body);
+  if (issue.state !== "OPEN" || !target) return { ...issue, isAc046Target: target };
+  return {
+    ...issue,
+    isAc046Target: true,
+    draftReadiness:
+      ports === undefined
+        ? { state: "unknown", reason: "evidence-ports-missing" }
+        : readinessOfBody(body, ports),
+  };
 }
 
 /** 滞留は取得の予算の残りの中で取る。残りが無ければ取得できないものとして null。 */
@@ -229,8 +253,10 @@ export async function fetchRoadmapNextInput(
   const { graphql, roadmap } = options;
   const byNumber = new Map<number, IssueSnapshot>();
   const assignees: Record<number, string[]> = {};
+  const bodies = new Map<number, string>();
   const note = (issue: IssueSnapshot, node: Json): void => {
     byNumber.set(issue.number, issue);
+    bodies.set(issue.number, typeof node.body === "string" ? node.body : "");
     const found = assigneesOf(node);
     if (found !== undefined) assignees[issue.number] = found;
   };
@@ -257,7 +283,9 @@ export async function fetchRoadmapNextInput(
       .map((i) => i.parent)
       .filter((p): p is number => p !== null && !byNumber.has(p) && !missing.has(p));
   }
-  const issues = [...byNumber.values()].sort((a, b) => a.number - b.number);
+  const issues = [...byNumber.values()]
+    .sort((a, b) => a.number - b.number)
+    .map((i) => withDraftReadiness(i, bodies.get(i.number) ?? "", options.draftEvidence));
   const derived = await (options.derive ?? deriveStageMembers)(
     roadmap,
     indexedSubIssueSource(issues),
