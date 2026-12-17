@@ -18,14 +18,14 @@ export function checkReviewDispatchOrphans(
   repoRoot: string,
   now: string = new Date().toISOString(),
 ): { ok: true; messages: string[] } {
-  let inputs: ReturnType<typeof readReviewInputs>;
+  let result: ReturnType<typeof analyzeReviewDispatch>;
   try {
-    inputs = readReviewInputs(repoRoot);
+    // JSON として正しくても形が違う入力 (null など) は判定中に投げるので、読み込みと判定を同じ try に置く。
+    result = analyzeReviewDispatch({ ...readReviewInputs(repoRoot), prs: [], now });
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
     return { ok: true, messages: [`${CHECK_ID} — warn: 入力を読めない (${reason})`] };
   }
-  const result = analyzeReviewDispatch({ ...inputs, prs: [], now });
   const unanswered = result.entries
     .filter((entry) => entry.state === "requested")
     .map(
