@@ -360,6 +360,12 @@ describe("V-model root dual candidate (issue #2237)", () => {
       git(preMoveRoot, "init", "--quiet");
       git(preMoveRoot, "add", "-A");
       const registry = buildTrackedTargetRegistry(preMoveRoot, []);
+      // registry を直接確かめる (resolveCanonicalTarget は追跡済みの旧 path を優先するため、別名の有無を隠す)。
+      expect(registry.trackedPaths.has("docs/design/harness/L0-planning/charter.md")).toBe(true);
+      expect(registry.pathAliases["docs/design/harness/L0-planning/charter.md"]).toBeUndefined();
+      expect(Object.values(registry.pathAliases).flat()).not.toContain(
+        "dev/docs/design/harness/L0-planning/charter.md",
+      );
       expect(
         resolveCanonicalTarget(
           { kind: "artifact_path", ref: "docs/design/harness/L0-planning/charter.md" },
