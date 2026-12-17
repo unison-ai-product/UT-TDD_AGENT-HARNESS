@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { lstatSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { lstatSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import {
   GATE_RUN_EVIDENCE_ROOT,
   GATE_RUN_EVIDENCE_SCHEMA_ID,
@@ -32,15 +32,23 @@ function isPlainFile(path: string): boolean {
   }
 }
 
+/** backfill の 1 件。`path` は解決済みの絶対 path、`before` は読んだ時の内容、`after` は envelope を加えた内容。 */
+export interface GateRunEnvelopeBackfill {
+  readonly path: string;
+  readonly relativePath: string;
+  readonly before: string;
+  readonly after: string;
+}
+
 /**
- * envelope の無い過去の gate 実行の証跡に envelope を加算する (idempotent、CANDIDATE-U-RSUPG-021)。
+ * envelope の無い過去の gate 実行の証跡に加える envelope を、disk を変えずに計画する (CANDIDATE-U-RSUPG-021)。
  * 対象は root 直下の `.json` で、`schema_id` と `schema_revision` の両方が無く、`schema_version === 1` で、
  * 必須 key の全部が string で、のものだけ。root・その祖先 (consumer root より下)・各 entry のリンクはたどらず、
- * root までの各段が通常の directory で entry が通常の file のときだけ書く (列挙が拒否する配置には書かない)。
- * 呼ぶのは「更新の FROM が envelope の writer より前」と判定された 1 回の更新だけで、記録の内容では過去かどうかを識別しない (L6 §13)。それ以外は書き換えない。書き換えた file の相対 path を返す。
+ * root までの各段が通常の directory で entry が通常の file のものだけを選ぶ (列挙が拒否する配置は選ばない)。
+ * 記録の内容では過去かどうかを識別しない。計画を書くかどうかは呼び出し側が FROM の状態と検査の結果で決める (L6 §13)。
  */
-export function backfillGateRunEnvelopes(consumerRoot: string): string[] {
-  const dir = join(consumerRoot, GATE_RUN_EVIDENCE_ROOT);
+export function planGateRunEnvelopeBackfill(consumerRoot: string): GateRunEnvelopeBackfill[] {
+  const dir = resolve(consumerRoot, GATE_RUN_EVIDENCE_ROOT);
   let names: string[];
   try {
     if (!rootIsPlainDirectoryChain(consumerRoot)) return [];
@@ -48,13 +56,15 @@ export function backfillGateRunEnvelopes(consumerRoot: string): string[] {
   } catch {
     return [];
   }
-  const changed: string[] = [];
+  const plan: GateRunEnvelopeBackfill[] = [];
   for (const name of names) {
     const path = join(dir, name);
     if (!isPlainFile(path)) continue;
+    let before: string;
     let value: unknown;
     try {
-      value = JSON.parse(readFileSync(path, "utf8"));
+      before = readFileSync(path, "utf8");
+      value = JSON.parse(before);
     } catch {
       continue;
     }
@@ -72,13 +82,38 @@ export function backfillGateRunEnvelopes(consumerRoot: string): string[] {
       schema_revision: GATE_RUN_EVIDENCE_SCHEMA_REVISION,
       ...record,
     };
-    const temporary = join(dir, `${GATE_RUN_TMP_PREFIX}${randomUUID()}`);
-    writeFileSync(temporary, `${JSON.stringify(next, null, 2)}\n`, {
-      encoding: "utf8",
-      flag: "wx",
+    plan.push({
+      path,
+      relativePath: `${GATE_RUN_EVIDENCE_ROOT}/${name}`,
+      before,
+      after: `${JSON.stringify(next, null, 2)}\n`,
     });
-    renameSync(temporary, path);
-    changed.push(`${GATE_RUN_EVIDENCE_ROOT}/${name}`);
+  }
+  return plan;
+}
+
+/**
+ * 計画を atomic に書く (一時ファイル + rename)。書く直前に、entry が通常の file のままで内容が計画時と同じかを
+ * 確かめ、違えば書かない (計画の後に変わった記録を上書きしない)。書き換えた file の相対 path を返す。
+ */
+export function applyGateRunEnvelopeBackfill(plan: readonly GateRunEnvelopeBackfill[]): string[] {
+  const changed: string[] = [];
+  for (const entry of plan) {
+    if (!isPlainFile(entry.path) || readFileSync(entry.path, "utf8") !== entry.before) continue;
+    const temporary = join(dirname(entry.path), `${GATE_RUN_TMP_PREFIX}${randomUUID()}`);
+    writeFileSync(temporary, entry.after, { encoding: "utf8", flag: "wx" });
+    try {
+      renameSync(temporary, entry.path);
+    } catch (error) {
+      rmSync(temporary, { force: true });
+      throw error;
+    }
+    changed.push(entry.relativePath);
   }
   return changed;
+}
+
+/** 計画してすぐ書く (idempotent)。検査を伴わない直接の呼び出し用。 */
+export function backfillGateRunEnvelopes(consumerRoot: string): string[] {
+  return applyGateRunEnvelopeBackfill(planGateRunEnvelopeBackfill(consumerRoot));
 }
