@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -71,6 +71,25 @@ async function realDiff(): Promise<PrRemovalInput> {
 }
 
 describe("CANDIDATE-U-MIGMET-007 撤去数と移設", () => {
+  it("skill rate metrics CLI is retired while migration metrics remain", () => {
+    const retired = spawnSync("node", ["src/cli.ts", "metrics", "skill", "--json"], {
+      cwd: process.cwd(),
+      encoding: "utf8",
+      windowsHide: true,
+    });
+    expect(retired.status).not.toBe(0);
+    expect(retired.stderr).toContain("unknown command 'skill'");
+    expect(retired.stdout).toBe("");
+
+    const migration = spawnSync("node", ["src/cli.ts", "metrics", "migration", "--help"], {
+      cwd: process.cwd(),
+      encoding: "utf8",
+      windowsHide: true,
+    });
+    expect(migration.status).toBe(0);
+    expect(migration.stdout).toContain("measure removal / rework / lead time");
+  });
+
   it("一時 repo の実 diff から、撤去 4・追加 1・移設 1、R と抽出 0 件は数えない", async () => {
     const report = computeRemoval([pr(1, { removal: await realDiff() })]);
     expect(report.removed).toEqual({ design_topic: 1, doctor_check: 1, cli_command: 2 });

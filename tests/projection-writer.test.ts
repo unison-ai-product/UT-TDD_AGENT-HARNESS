@@ -38,7 +38,6 @@ import {
   refactorCandidateKey,
 } from "../src/state-db/refactor-candidates.ts";
 import { projectRuntimeTestRunFromSessionEvent as projectRuntimeTestRunFromSessionEventCore } from "../src/state-db/runtime-projections.ts";
-import { projectSkillMetrics as projectSkillMetricsCore } from "../src/state-db/skill-projections.ts";
 import { claudeProjectSlug } from "../src/state-db/token-tracker.ts";
 
 const hasSourceScreenDocs = () =>
@@ -66,6 +65,58 @@ describe("SECRET_PATTERN word-boundary anchoring", () => {
 });
 
 describe("IT-DB-01/02: harness.db projection writer", () => {
+  it("rebuilds runtime skill observations without materializing retired rate signals", () => {
+    const root = mkdtempSync(join(tmpdir(), "ut-tdd-skill-rate-retirement-"));
+    try {
+      const sessionDir = join(root, ".ut-tdd", "logs", "session");
+      mkdirSync(sessionDir, { recursive: true });
+      writeFileSync(
+        join(sessionDir, "runtime.jsonl"),
+        `${JSON.stringify({
+          ts: "2026-12-16T00:00:00.000Z",
+          session_id: "session-skill-rate-retirement",
+          event_type: "tool_use",
+          tool: "Bash",
+          target: "Bash (skill)",
+          outcome: "ok",
+        })}\n`,
+        "utf8",
+      );
+
+      const db = openHarnessDb(":memory:", { repoRoot: root });
+      try {
+        const result = rebuildHarnessDb({
+          repoRoot: root,
+          db,
+          skipTokenTelemetry: true,
+          relationGraph: { nodes: [], edges: [], verificationProfiles: [], findings: [] },
+          documentExports: {
+            document_export_runs: [],
+            document_export_datasets: [],
+            document_export_artifacts: [],
+            findings: [],
+            actionsTaken: [],
+            ok: true,
+          },
+        });
+
+        expect(result.ok).toBe(true);
+        expect(rowCounts(db).skill_invocations).toBe(1);
+        expect(
+          db
+            .prepare(
+              "SELECT metric FROM quality_signals WHERE metric IN ('skill_firing_rate', 'skill_acceptance_rate')",
+            )
+            .all(),
+        ).toEqual([]);
+      } finally {
+        db.close();
+      }
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it("rebuilds a clean pack repo with root skills and no docs/plans", () => {
     const root = mkdtempSync(join(tmpdir(), "ut-tdd-pack-projection-"));
     try {
@@ -1185,71 +1236,6 @@ export function evaluateAgentGuard(input: { stage: string; route: string; model:
         exit_code: 1,
         status: "failed",
       });
-    } finally {
-      db.close();
-    }
-  });
-
-  it("keeps extracted skill metric helpers behind injected dependencies", () => {
-    const db = openHarnessDb(":memory:");
-    try {
-      migrate(db);
-      recordProjectionEvent(db, {
-        table: "skill_recommendations",
-        id: "skill-rec-core",
-        row: {
-          skill_recommendation_id: "skill-rec-core",
-          session_id: "",
-          plan_id: "PLAN-L7-231-skill-projection-extraction",
-          skill_id: "skill:review-checklist",
-          rank: 1,
-          score: 1,
-          reason: "test",
-          recommended_at: "2026-07-02T00:00:00.000Z",
-        },
-      });
-      recordProjectionEvent(db, {
-        table: "skill_invocations",
-        id: "skill-inv-core",
-        row: {
-          skill_invocation_id: "skill-inv-core",
-          session_id: "",
-          plan_id: "PLAN-L7-231-skill-projection-extraction",
-          skill_id: "skill:review-checklist",
-          layer: "L7",
-          drive: "db",
-          fired_at: "2026-07-02T00:01:00.000Z",
-          source: "runtime-hook:skill-suggest",
-          accepted: 1,
-        },
-      });
-
-      projectSkillMetricsCore({
-        db,
-        deps: {
-          nowIso: () => "2026-07-02T00:02:00.000Z",
-          stableId: (prefix, value) => `${prefix}:${value}`,
-          recordProjectionEvent,
-        },
-      });
-
-      const rows = db
-        .prepare("SELECT metric, value, status FROM quality_signals WHERE source = ?")
-        .all("skill-metrics:runtime");
-      expect(rows).toEqual(
-        expect.arrayContaining([
-          expect.objectContaining({
-            metric: "skill_firing_rate",
-            value: 1,
-            status: "pass",
-          }),
-          expect.objectContaining({
-            metric: "skill_acceptance_rate",
-            value: 1,
-            status: "pass",
-          }),
-        ]),
-      );
     } finally {
       db.close();
     }

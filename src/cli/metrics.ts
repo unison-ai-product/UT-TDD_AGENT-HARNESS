@@ -123,7 +123,7 @@ export async function runMigrationMetrics(
 
 /** `ut-tdd metrics migration` (読み取り専用)。Registered from src/cli/lint-gates.ts. */
 export function registerMetricsCommands(program: Command): void {
-  // `metrics` group は cli.ts が先に作る (harness.db quality metrics)。そこへ migration を足す。
+  // `metrics` group は既存なら再利用し、無ければここで作って migration を登録する。
   const metrics =
     program.commands.find((c) => c.name() === "metrics") ??
     program.command("metrics").description("metrics");

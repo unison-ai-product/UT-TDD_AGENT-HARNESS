@@ -49,7 +49,6 @@ import { runDoctor, runDoctorMeasured } from "./doctor/index.ts";
 import { writeDoctorResultEnvelopeFile } from "./doctor/result-file.ts";
 import { acquireDoctorLock, doctorLockBlockedMessage } from "./doctor/singleton-lock.ts";
 import { appendDesignDecision, DESIGN_DECISION_LOG_PATH } from "./elicitation/record.ts";
-import { computeSkillMetrics } from "./feedback/engine.ts";
 import { registerForwardWorkflowCommands } from "./forward/adapters/cli-registrar.ts";
 import { evaluateGateReview, loadReviewChecklistIfPresent } from "./gate/review-tier.ts";
 import { formatGateRunEvidenceWarning, writeGateRunEvidence } from "./gate/run-evidence.ts";
@@ -1583,28 +1582,6 @@ program
         process.stdout.write(
           `${row.subject_type} ${row.subject_id} ${row.path} (${row.reason}, score=${row.score})\n`,
         );
-      }
-    } finally {
-      db.close();
-    }
-  });
-
-const metrics = program.command("metrics").description("harness.db quality metrics");
-metrics
-  .command("skill")
-  .description("compute skill firing and acceptance metrics")
-  .option("--json", "JSON output")
-  .action((opts: { json?: boolean }) => {
-    const db = openHarnessDb(defaultHarnessDbPath(process.cwd()), { repoRoot: process.cwd() });
-    try {
-      const rows = computeSkillMetrics(db);
-      if (opts.json) process.stdout.write(`${JSON.stringify(rows, null, 2)}\n`);
-      else {
-        for (const row of rows) {
-          process.stdout.write(
-            `${row.plan_id} ${row.skill_id}: firing=${row.firing_rate} acceptance=${row.acceptance_rate}\n`,
-          );
-        }
       }
     } finally {
       db.close();
