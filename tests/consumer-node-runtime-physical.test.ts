@@ -633,8 +633,14 @@ describe("physical consumer Node runtime adapter", () => {
     });
     expect(result).toMatchObject({ ok: false, status: "failed" });
     expect(readFileSync(pointerPath)).toEqual(priorPointer);
+    // Byte-exact comparison without Vitest deep equality: toEqual walks a
+    // Buffer index by index, and on the ~15 MB compiled ut-tdd.mjs that
+    // exhausted the 4 GB fork heap on Linux CI (Worker exited unexpectedly).
     for (const [name, bytes] of Object.entries(priorFiles))
-      expect(readFileSync(join(priorBundle.bundle_path, name))).toEqual(bytes);
+      expect(
+        readFileSync(join(priorBundle.bundle_path, name)).equals(bytes),
+        `${name} must keep its prior bytes`,
+      ).toBe(true);
   }, 240000); // 115s measured, #1063
 
   // This measures the producer-byte/setup/wrapper subcase of 001/002/003 and
