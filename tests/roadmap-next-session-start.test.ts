@@ -12,8 +12,8 @@ import {
 import {
   cleanupFakeGh,
   fakeGhBin,
+  INVALID_LINE,
   makeProject,
-  UNAVAILABLE_LINE,
 } from "./support/roadmap-next-red-fixture.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
@@ -103,14 +103,46 @@ describe("#2097 session start の roadmap next 配線 (L6 §8.4)", () => {
     expect(out.join("")).toBe("");
   }, 60_000);
 
-  it("CANDIDATE-U-RMNEXT-026: 実の session start は roadmap next の失敗でも終了コード 0 で session-log: start を出す", () => {
+  it("CANDIDATE-U-RMNEXT-026: 実の session start は roadmap next が非 0 でも終了コード 0 で続行し、digest -> roadmap -> session-log の順に出す (隔離 fixture)", () => {
     const { dir, ghLog } = makeProject();
     dirs.push(dir);
+    // 作業ツリーの snapshot / roadmap.json に依存しないよう、project root を一時 git repo に隔離する。
+    // roadmap.json が無いので roadmap next は exit 3 (invalid) を返し、session start は skipped で続行する。
+    const git = (...args: string[]) =>
+      spawnSync("git", ["-c", "core.autocrlf=false", "-C", dir, ...args], {
+        encoding: "utf8",
+        windowsHide: true,
+      });
+    expect(git("init", "-q").status).toBe(0);
+    writeFileSync(
+      join(dir, "ut-tdd.project.json"),
+      '{\n  "schema_version": "ut-tdd.project/v1",\n  "repository_identity": "unison-ai-product/UT-TDD_AGENT-HARNESS"\n}\n',
+    );
+    expect(git("add", "ut-tdd.project.json").status).toBe(0);
+    expect(
+      git(
+        "-c",
+        "user.name=t",
+        "-c",
+        "user.email=t@example.invalid",
+        "commit",
+        "-q",
+        "-m",
+        "identity",
+      ).status,
+    ).toBe(0);
+    expect(
+      git(
+        "remote",
+        "add",
+        "origin",
+        "https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS.git",
+      ).status,
+    ).toBe(0);
     const cli = join(process.cwd(), "src", "cli.ts");
-    // fake の gh を PATH の先頭に置く (取得は必ず失敗し、snapshot も無いため roadmap next は unavailable)。
     const start = (lane: string) =>
       spawnSync(process.execPath, [cli, "session", "start", "--session", "t2097"], {
-        cwd: process.cwd(),
+        cwd: dir,
         encoding: "utf8",
         timeout: 120_000,
         windowsHide: true,
@@ -118,19 +150,24 @@ describe("#2097 session start の roadmap next 配線 (L6 §8.4)", () => {
           ...process.env,
           PATH: `${fakeGhBin()}${delimiter}${process.env.PATH ?? ""}`,
           GH_LOG: ghLog,
+          CLAUDE_PROJECT_DIR: dir,
+          UT_TDD_PROJECT_DIR: dir,
           UT_TDD_LANE: lane,
         },
       });
     const withLane = start("claude/worker");
     expect(withLane.status).toBe(0);
-    expect(withLane.stdout).toContain("session-log: start t2097");
-    expect(withLane.stdout.indexOf(UNAVAILABLE_LINE)).toBeGreaterThan(-1);
-    expect(withLane.stdout.indexOf(UNAVAILABLE_LINE)).toBeLessThan(
-      withLane.stdout.indexOf("session-log: start"),
-    );
+    const digestAt = withLane.stdout.indexOf("session-start digest");
+    const roadmapAt = withLane.stdout.indexOf(INVALID_LINE);
+    const logAt = withLane.stdout.indexOf("session-log: start t2097");
+    expect(digestAt).toBeGreaterThan(-1);
+    expect(roadmapAt).toBeGreaterThan(digestAt);
+    expect(logAt).toBeGreaterThan(roadmapAt);
+    expect(withLane.stderr).toContain("roadmap next: skipped (exit 3)");
     const noLane = start("pack/x");
     expect(noLane.status).toBe(0);
     expect(noLane.stdout).toContain("session-log: start t2097");
-    expect(noLane.stdout).not.toContain(UNAVAILABLE_LINE);
+    expect(noLane.stdout).not.toContain(INVALID_LINE);
+    expect(noLane.stderr).not.toContain("roadmap next: skipped");
   }, 300_000);
 });
