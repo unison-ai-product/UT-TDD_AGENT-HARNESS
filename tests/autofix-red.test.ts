@@ -24,6 +24,7 @@ import {
   runAutofix,
   write,
 } from "./support/autofix-red-fixture.ts";
+import { importRepoModule } from "./support/repo-layout.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
 const UNFORMATTED = "export const a   =  'x'\n";
@@ -203,8 +204,7 @@ describe("issue #2074: autofix before fail (FR-084 / AC-100)", { timeout: 240_00
   });
 
   it("CANDIDATE-U-AUTOFIX-017 (pure): exitCodeOf covers all ten combinations of the priority order", async () => {
-    const spec = "../src/lint/autofix.ts";
-    const mod = (await import(spec).catch(() => null)) as {
+    const mod = (await importRepoModule("src/lint/autofix.ts").catch(() => null)) as {
       exitCodeOf?: (result: AutofixResult) => number;
     } | null;
     expect(mod?.exitCodeOf, "src/lint/autofix.ts must export exitCodeOf").toBeTypeOf("function");

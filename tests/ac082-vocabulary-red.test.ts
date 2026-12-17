@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { TARGET_PLACEMENT_ROWS } from "../src/schema/file-placement-table.ts";
 import { lrgOk } from "./support/layer-registry-fixture.ts";
+import { importRepoModule } from "./support/repo-layout.ts";
 
 const registry = lrgOk().registry;
 const cloneRegistry = () => structuredClone(registry);
@@ -65,8 +66,7 @@ type VocabularyModule = {
   V31_LAYER_TERMS: typeof EXPECTED_OLD;
 };
 async function loadVocabulary(): Promise<VocabularyModule> {
-  const specifier = "../src/lint/ac082-vocabulary.ts";
-  return (await import(/* @vite-ignore */ specifier)) as VocabularyModule;
+  return (await importRepoModule("src/lint/ac082-vocabulary.ts")) as VocabularyModule;
 }
 const checkVocabulary = (
   find: VocabularyModule["findOldLayerVocabulary"],
