@@ -212,8 +212,12 @@ export async function loadRoadmapNext(
 
 /** cache の ready を開始許可に再利用しない (L6 draft-issue-readiness §3)。 */
 function staleReadiness(issue: IssueSnapshot): IssueSnapshot {
-  return issue.isAc046Target === true
-    ? { ...issue, draftReadiness: { state: "unknown", reason: "stale-snapshot" } }
+  return issue.isAc046Target === true || issue.labels.includes("forward")
+    ? {
+        ...issue,
+        isAc046Target: true,
+        draftReadiness: { state: "unknown", reason: "stale-snapshot" },
+      }
     : issue;
 }
 

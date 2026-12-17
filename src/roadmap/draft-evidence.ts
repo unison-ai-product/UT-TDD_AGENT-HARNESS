@@ -4,11 +4,15 @@
  * 読み取りに失敗したものは unknown (開始不可) とし、新しい ledger や write 経路は作らない。
  */
 import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import type { ReviewReceipt, ReviewRequest } from "../feedback/review-dispatch.ts";
 import { loadReviewInputs } from "../feedback/review-merge-gate.ts";
 import {
   hasTerminalReviewReceipt,
   isStrictReviewRequest,
   type ReviewCustodyRequest,
+  reviewIdentityDigest,
 } from "../feedback/review-verdict-custody.ts";
 import type { DraftEvidencePorts, DraftReadiness, UpstreamRef } from "./draft-readiness.ts";
 
@@ -87,31 +91,33 @@ export function checkSource(git: GitRunner, ref: UpstreamRef): DraftReadiness {
 }
 
 export interface ReviewPorts {
-  loadInputs: () => ReturnType<typeof loadReviewInputs>;
-  hasTerminal: (request: ReviewCustodyRequest) => boolean;
+  requests: () => ReviewRequest[];
+  /** canonical custody (request digest 名の file と audit の `attempt_completed`) が検証した receipt だけを返す。 */
+  terminalReceipt: (request: ReviewCustodyRequest) => ReviewReceipt | undefined;
 }
 
 /** L6 §2 の 3: exact revision に結合された有効な terminal `PASS` receipt (異 family) があるか。 */
 export function checkReview(ports: ReviewPorts, ref: UpstreamRef): DraftReadiness {
-  const { requests, receipts } = ports.loadInputs();
-  const mine = requests.filter((r) => r.exactHead === ref.revision);
+  const mine = ports.requests().filter((r) => r.exactHead === ref.revision);
   if (mine.length === 0) return blocked("review-missing");
   const verdicts = new Set<string>();
   for (const request of mine) {
     const custody = request as unknown as ReviewCustodyRequest;
-    if (!isStrictReviewRequest(custody) || !ports.hasTerminal(custody)) continue;
-    const matched = receipts.filter(
-      (c) =>
-        c.kind === "verdict" &&
-        c.pr === request.pr &&
-        c.head === ref.revision &&
-        c.reviewRevision === request.reviewRevision &&
-        c.reviewerFamily !== request.authorFamily,
-    );
-    for (const c of matched) {
-      if (c.verdict === "PASS") return { state: "ready" };
-      verdicts.add(String(c.verdict));
-    }
+    if (!isStrictReviewRequest(custody)) continue;
+    // 検証済みの当該 receipt だけを採用する。別 file の同じ key の receipt は読まない。
+    const c = ports.terminalReceipt(custody);
+    if (
+      c === undefined ||
+      c.kind !== "verdict" ||
+      c.memoryId !== request.memoryId ||
+      c.pr !== request.pr ||
+      c.head !== ref.revision ||
+      c.reviewRevision !== request.reviewRevision ||
+      c.reviewerFamily === request.authorFamily
+    )
+      continue;
+    if (c.verdict === "PASS") return { state: "ready" };
+    verdicts.add(String(c.verdict));
   }
   return blocked(verdicts.size > 0 ? "review-not-pass" : "review-receipt-invalid");
 }
@@ -120,8 +126,18 @@ export function checkReview(ports: ReviewPorts, ref: UpstreamRef): DraftReadines
 export function createDraftEvidencePorts(repoRoot: string, git?: GitRunner): DraftEvidencePorts {
   const run = git ?? createGitRunner(repoRoot);
   const review: ReviewPorts = {
-    loadInputs: () => loadReviewInputs(repoRoot),
-    hasTerminal: (request) => hasTerminalReviewReceipt(repoRoot, request),
+    requests: () => loadReviewInputs(repoRoot).requests,
+    terminalReceipt: (request) => {
+      if (!hasTerminalReviewReceipt(repoRoot, request)) return undefined;
+      const path = join(
+        repoRoot,
+        ".ut-tdd",
+        "review",
+        "receipts",
+        `${reviewIdentityDigest(request)}.json`,
+      );
+      return JSON.parse(readFileSync(path, "utf8")) as ReviewReceipt;
+    },
   };
   return {
     sourceCheck: (ref) => checkSource(run, ref),

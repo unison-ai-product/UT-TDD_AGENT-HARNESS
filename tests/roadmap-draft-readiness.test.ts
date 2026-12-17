@@ -111,10 +111,10 @@ const receipt = (head: string, over: Record<string, unknown> = {}) => ({
   at: "t",
   ...over,
 });
-function reviewPorts(requests: unknown[], receipts: unknown[], terminal = true): ReviewPorts {
+function reviewPorts(requests: unknown[], terminal: unknown | undefined): ReviewPorts {
   return {
-    loadInputs: () => ({ requests, receipts }) as unknown as ReturnType<ReviewPorts["loadInputs"]>,
-    hasTerminal: () => terminal,
+    requests: () => requests as unknown as ReturnType<ReviewPorts["requests"]>,
+    terminalReceipt: () => terminal as unknown as ReturnType<ReviewPorts["terminalReceipt"]>,
   };
 }
 
@@ -202,45 +202,46 @@ describe("AC-046 draft issue readiness (#2477)", () => {
     ).toBe("unknown");
   });
 
-  it("CANDIDATE-U-DRAFTREADY-005: receipt 無し・terminal でない・別 head の receipt は ready にならない", () => {
+  it("CANDIDATE-U-DRAFTREADY-005: receipt 無し・terminal でない・別 head/pr/memoryId の receipt は ready にならない", () => {
     const ref = { path: PATH, revision: SHA };
     const r = strict(SHA);
-    expect(checkReview(reviewPorts([], []), ref).state).toBe("blocked");
-    expect(checkReview(reviewPorts([r], []), ref).state).toBe("blocked");
-    expect(
-      checkReview(reviewPorts([r], [receipt(SHA2, { reviewRevision: r.reviewRevision })]), ref)
-        .state,
-    ).toBe("blocked");
-    expect(
-      checkReview(
-        reviewPorts([r], [receipt(SHA, { pr: 8, reviewRevision: r.reviewRevision })]),
-        ref,
-      ).state,
-    ).toBe("blocked");
-    expect(
-      checkReview(
-        reviewPorts([r], [receipt(SHA, { reviewRevision: r.reviewRevision })], false),
-        ref,
-      ).state,
-    ).toBe("blocked");
-    expect(checkReview(reviewPorts([request(SHA)], [receipt(SHA)]), ref).state).toBe("blocked");
+    const rev = r.reviewRevision;
+    const check = (requests: unknown[], terminal?: unknown) =>
+      checkReview(reviewPorts(requests, terminal), ref).state;
+    expect(check([])).toBe("blocked");
+    expect(check([r], undefined)).toBe("blocked");
+    expect(check([r], receipt(SHA2, { reviewRevision: rev }))).toBe("blocked");
+    expect(check([r], receipt(SHA, { pr: 8, reviewRevision: rev }))).toBe("blocked");
+    expect(check([r], receipt(SHA, { memoryId: "other", reviewRevision: rev }))).toBe("blocked");
+    expect(check([request(SHA)], receipt(SHA))).toBe("blocked");
   });
 
-  it("CANDIDATE-U-DRAFTREADY-006: 同 family、FLAG、PASS-WEAK は blocked", () => {
+  it("CANDIDATE-U-DRAFTREADY-006: 同 family、FLAG、PASS-WEAK は blocked。検証済みでない同 key の PASS は採用しない", () => {
     const ref = { path: PATH, revision: SHA };
     const r = strict(SHA);
     const rev = r.reviewRevision;
     expect(
       checkReview(
-        reviewPorts([r], [receipt(SHA, { reviewRevision: rev, reviewerFamily: "claude" })]),
+        reviewPorts([r], receipt(SHA, { reviewRevision: rev, reviewerFamily: "claude" })),
         ref,
       ).state,
     ).toBe("blocked");
     for (const verdict of ["FLAG", "PASS-WEAK"]) {
       expect(
-        checkReview(reviewPorts([r], [receipt(SHA, { reviewRevision: rev, verdict })]), ref),
+        checkReview(reviewPorts([r], receipt(SHA, { reviewRevision: rev, verdict })), ref),
       ).toEqual({ state: "blocked", reason: "review-not-pass" });
     }
+    // custody が検証した receipt は FLAG。同じ key の別 file の PASS は resolver に渡らないため採用されない。
+    const unverifiedPass = receipt(SHA, { reviewRevision: rev });
+    const ports: ReviewPorts = {
+      requests: () => [r] as unknown as ReturnType<ReviewPorts["requests"]>,
+      terminalReceipt: () =>
+        receipt(SHA, { reviewRevision: rev, verdict: "FLAG" }) as unknown as ReturnType<
+          ReviewPorts["terminalReceipt"]
+        >,
+    };
+    expect(unverifiedPass.verdict).toBe("PASS");
+    expect(checkReview(ports, ref)).toEqual({ state: "blocked", reason: "review-not-pass" });
   });
 
   it("CANDIDATE-U-DRAFTREADY-007: source・pair・main blob・異 family terminal PASS が揃えば ready で、候補に入る", () => {
@@ -248,7 +249,7 @@ describe("AC-046 draft issue readiness (#2477)", () => {
     const r = strict(SHA);
     expect(checkSource(fakeGit({ files: goodFiles(), mainBlob: goodMain() }), ref)).toEqual(READY);
     expect(
-      checkReview(reviewPorts([r], [receipt(SHA, { reviewRevision: r.reviewRevision })]), ref),
+      checkReview(reviewPorts([r], receipt(SHA, { reviewRevision: r.reviewRevision })), ref),
     ).toEqual(READY);
     expect(select(["forward"], READY).candidates).toEqual([150]);
   });
@@ -322,6 +323,12 @@ describe("AC-046 draft issue readiness (#2477)", () => {
     expect(result.source.stale).toBe(true);
     expect(result.excluded).toContainEqual({ number: 150, reason: "draft-evidence" });
     expect(result.candidates).toEqual([]);
+  });
+
+  it("CANDIDATE-U-DRAFTREADY-011: 移行前 cache (isAc046Target 無し) の forward Issue も readiness 未指定なら除外される", () => {
+    const input = makeInput([spec(150, { labels: ["lane:claude", "forward"] })]);
+    expect(selectNext(input).excluded).toEqual([{ number: 150, reason: "draft-evidence" }]);
+    expect(selectNext(input).candidates).toEqual([]);
   });
 
   it("CANDIDATE-U-DRAFTREADY-012: evaluateDraftReadiness は欠落・不一致・blocked 優先・unknown・ready を固定順で返す", () => {

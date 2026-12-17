@@ -160,7 +160,10 @@ function excludeReason(
   // AC-046 (b) / UTV4-FR-035: AI が起草した draft は、人間が draft ラベルを外すまで着手できない。
   if (issue.labels.includes("draft")) return "draft";
   // AC-046 (e): draft が外れていても、起草元・確定設計・異 family PASS の根拠が ready でなければ着手できない。
-  if (issue.isAc046Target === true && issue.draftReadiness?.state !== "ready")
+  if (
+    (issue.isAc046Target === true || issue.labels.includes("forward")) &&
+    issue.draftReadiness?.state !== "ready"
+  )
     return DRAFT_EVIDENCE_REASON;
   if (!issue.blockedByComplete || issue.blockedBy.some((b) => b.state === "OPEN"))
     return "dependency-unresolved";
