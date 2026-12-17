@@ -211,24 +211,7 @@ export function collectRecordInventory(
     try {
       const value: unknown = JSON.parse(fs.readFile(absolutePath));
       if (typeof value !== "object" || value === null || Array.isArray(value)) return;
-      const legacy = rule?.legacy;
       const schemaId = (value as { schema_id?: unknown }).schema_id;
-      if (
-        schemaId === undefined &&
-        (value as { schema_revision?: unknown }).schema_revision === undefined &&
-        legacy !== undefined &&
-        (value as { schema_version?: unknown }).schema_version === legacy.schema_version &&
-        legacy.required_keys.every(
-          (key) => typeof (value as Record<string, unknown>)[key] === "string",
-        )
-      ) {
-        records.push({
-          path: relativePath,
-          schema_id: legacy.schema_id,
-          schema_revision: legacy.schema_revision,
-        });
-        return;
-      }
       if (typeof schemaId !== "string") return;
       const revision = (value as { schema_revision?: unknown }).schema_revision;
       records.push({

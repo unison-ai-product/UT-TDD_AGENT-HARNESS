@@ -1,8 +1,17 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { buildGateRunEvidence } from "../src/gate/run-evidence.ts";
+import { backfillGateRunEnvelopes } from "../src/gate/run-evidence-backfill.ts";
 import { GATE_RUN_TMP_PREFIX } from "../src/gate/run-evidence-envelope.ts";
 import { nodeInventoryFs } from "../src/records/create-record-schema-install-hooks.ts";
 import {
@@ -72,21 +81,34 @@ describe("gate-run-evidence family", () => {
     expect(read.ok).toBe(true);
   });
 
-  it("CANDIDATE-U-RSUPG-021: envelope-less schema_version 1 records count as revision 1", () => {
+  const LEGACY = { schema_version: 1, gate_run_id: "a", gate_id: "g", checked_at: "t" };
+
+  it("CANDIDATE-U-RSUPG-021: the inventory never accepts an envelope-less record", () => {
     const dir = consumerRoot();
-    const legacy = `{"schema_version":1,"gate_run_id":"a","gate_id":"g","checked_at":"t"}\n`;
-    writeFileSync(join(dir, ROOT, "legacy.json"), legacy);
-    writeFileSync(
-      join(dir, ROOT, "new.json"),
-      JSON.stringify({ schema_id: "gate-run-evidence", schema_revision: 1, schema_version: 1 }),
-    );
+    writeFileSync(join(dir, ROOT, "legacy.json"), JSON.stringify(LEGACY));
     const inventory = inventoryOf(dir);
-    expect(inventory.records).toEqual([
+    expect(inventory.records).toEqual([]);
+    expect(inventory.allRecordPaths).toEqual([`${ROOT}/legacy.json`]);
+    expect(upgrade(dir).allowStart).toBe(false);
+  });
+
+  it("CANDIDATE-U-RSUPG-021: backfill adds the envelope once and is idempotent", () => {
+    const dir = consumerRoot();
+    writeFileSync(join(dir, ROOT, "legacy.json"), JSON.stringify(LEGACY));
+    expect(backfillGateRunEnvelopes(dir)).toEqual([`${ROOT}/legacy.json`]);
+    const after = readFileSync(join(dir, ROOT, "legacy.json"), "utf8");
+    expect(JSON.parse(after)).toEqual({
+      schema_id: "gate-run-evidence",
+      schema_revision: 1,
+      ...LEGACY,
+    });
+    expect(inventoryOf(dir).records).toEqual([
       { path: `${ROOT}/legacy.json`, schema_id: "gate-run-evidence", schema_revision: 1 },
-      { path: `${ROOT}/new.json`, schema_id: "gate-run-evidence", schema_revision: 1 },
     ]);
-    expect(readFileSync(join(dir, ROOT, "legacy.json"), "utf8")).toBe(legacy);
     expect(upgrade(dir).allowStart).toBe(true);
+    expect(backfillGateRunEnvelopes(dir)).toEqual([]);
+    expect(readFileSync(join(dir, ROOT, "legacy.json"), "utf8")).toBe(after);
+    expect(readdirSync(join(dir, ROOT))).toEqual(["legacy.json"]);
 
     writeFileSync(
       join(dir, ROOT, "future.json"),
@@ -97,18 +119,24 @@ describe("gate-run-evidence family", () => {
     expect(blocked.findings.map((f) => f.reason)).toContain("version-not-readable");
   });
 
-  it("CANDIDATE-U-RSUPG-021: other envelope-less or broken .json files stay uncovered", () => {
-    for (const body of [
-      `{"schema_version":2}`,
+  it("CANDIDATE-U-RSUPG-021: backfill leaves every other envelope-less or broken .json untouched", () => {
+    const bodies = [
+      `{"schema_version":2,"gate_run_id":"a","gate_id":"g","checked_at":"t"}`,
       "{broken",
       `[1]`,
       `{"schema_version":1,"schema_revision":2}`,
       `{"schema_version":1,"schema_revision":1}`,
       `{"schema_version":1}`,
-      `{"schema_version":1,"gate_run_id":"a"}`,
-    ]) {
+      ...["gate_run_id", "gate_id", "checked_at"].flatMap((key) => [
+        JSON.stringify({ ...LEGACY, [key]: undefined }),
+        JSON.stringify({ ...LEGACY, [key]: 42 }),
+      ]),
+    ];
+    for (const body of bodies) {
       const dir = consumerRoot();
       writeFileSync(join(dir, ROOT, "x.json"), body);
+      expect(backfillGateRunEnvelopes(dir)).toEqual([]);
+      expect(readFileSync(join(dir, ROOT, "x.json"), "utf8")).toBe(body);
       const inventory = inventoryOf(dir);
       expect(inventory.records).toEqual([]);
       expect(inventory.allRecordPaths).toEqual([`${ROOT}/x.json`]);

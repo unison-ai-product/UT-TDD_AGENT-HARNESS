@@ -1,4 +1,5 @@
 import { lstatSync, readdirSync, readFileSync } from "node:fs";
+import { backfillGateRunEnvelopes } from "../gate/run-evidence-backfill.ts";
 import {
   checkRecordSchemaBeforeSwitch,
   compareCodePoints,
@@ -31,6 +32,7 @@ export function createRecordSchemaInstallHooks(input: {
   return {
     checkRecordSchema: () => {
       input.fault?.("checkRecordSchema");
+      backfillGateRunEnvelopes(input.consumerRoot);
       const generationId = input.priorGeneration();
       const activeSnapshot = generationId
         ? readRecordSchemaSnapshot({ runtimeRoot: input.runtimeRoot, generationId }, fs)
