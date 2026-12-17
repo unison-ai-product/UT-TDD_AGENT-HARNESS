@@ -12,6 +12,7 @@ import {
   sha256,
   str,
   type TreeHashOutcome,
+  trustedInput,
   verifyInput,
 } from "./support/restructure-tree-hash-fixture.ts";
 
@@ -55,64 +56,6 @@ function build(
     independentChecks: ALL_PASS,
     rpChecks: RP_PASS,
     ...over,
-  });
-}
-
-function treeEntries(s: Scenario, treeOid: string): Map<string, Record<string, unknown>> {
-  return new Map(
-    Object.entries(s.repo.ls(treeOid)).map(([path, entry]) => [
-      path,
-      {
-        mode: entry.mode,
-        type: entry.mode === "160000" ? "commit" : "blob",
-        oid: entry.sha,
-        path,
-        pathBytes: Buffer.from(path),
-      },
-    ]),
-  );
-}
-
-function trustedInput(
-  s: Scenario,
-  exactHead: string,
-  calls: Record<string, unknown>[] = [],
-  extra: Record<string, unknown> = {},
-  mutateTrustedResult: (result: Record<string, unknown>) => Record<string, unknown> = (result) =>
-    result,
-): Record<string, unknown> {
-  if (!s.trustedBase) throw new Error("trusted baseline fixture required");
-  const bookkeeping = Object.fromEntries(
-    s.bookkeepingPaths.map((path) => [path, { content: `B ${path}\n` }]),
-  );
-  const effectiveFiles = { ...s.files, ...bookkeeping };
-  const effectiveTreeOid = s.repo.tree(effectiveFiles);
-  return verifyInput(s, exactHead, {
-    trustedBase: s.trustedBase,
-    trustedExpectedTree: (input: Record<string, unknown>) => {
-      calls.push(input);
-      return mutateTrustedResult({
-        ok: true,
-        trustedBase: s.trustedBase,
-        t0Commit: s.base,
-        effectiveTreeOid,
-        overlaidPaths: s.bookkeepingPaths,
-        treeOid: s.expectedTree,
-        treeEntries: treeEntries(s, s.expectedTree),
-        effectiveTreeEntries: treeEntries(s, effectiveTreeOid),
-        report: {
-          base_commit: s.base,
-          tree_oid: s.expectedTree,
-          effective_tree: effectiveTreeOid,
-          comparison_commit: {
-            parent: s.base,
-            tree: s.expectedTree,
-            verified: true,
-          },
-        },
-      });
-    },
-    ...extra,
   });
 }
 
