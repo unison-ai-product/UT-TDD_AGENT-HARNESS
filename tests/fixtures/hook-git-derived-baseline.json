@@ -25,7 +25,7 @@
   "src/lint/autofix-io.ts": {"gitLiterals":1,"offPathSymbols":["binding:node:child_process","nonliteral:spawnSync:unresolved"]},
   "src/lint/bounded-git.ts": {"gitLiterals":1,"offPathSymbols":["binding:node:child_process"]},
   "src/lint/branch-kind.ts": {"gitLiterals":1,"offPathSymbols":["binding:node:child_process"]},
-  "src/lint/bun-final-retirement.ts": {"gitLiterals":7,"offPathSymbols":["binding:node:child_process"]},
+  "src/lint/bun-final-retirement.ts": {"gitLiterals":2,"offPathSymbols":["binding:node:child_process"]},
   "src/lint/bun-permanent-ban.ts": {"gitLiterals":1,"offPathSymbols":["binding:node:child_process"]},
   "src/lint/change-impact.ts": {"gitLiterals":3,"offPathSymbols":["binding:node:child_process"]},
   "src/lint/load-runtime-portability-docs.ts": {"gitLiterals":1,"offPathSymbols":["binding:node:child_process"]},
