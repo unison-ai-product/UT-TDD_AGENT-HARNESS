@@ -21,6 +21,7 @@ import {
 } from "../src/kernel/github-closure-receipt.ts";
 import { MODEL_IDS } from "../src/team/model-policy.ts";
 import { reviewerTierAtLeastAuthor } from "../src/team/reviewer-tier.ts";
+import { headSnapshotRoot } from "./support/workspace-roots.ts";
 
 // 契約: docs/design/harness/L6-function-design/blind-review-packet.md (Issue #2480)
 // oracle: docs/test-design/harness/L7-blind-review-packet-test-design.md
@@ -267,7 +268,7 @@ describe("実 verdict の経路での降格 (projectReviewVerdict)", () => {
     expect(blind).toContain("    ATTACK: ");
     // 比較先は変更前の契約を固定した fixture。変更後の同じ関数の出力とは比べない。
     const fixture = readFileSync(
-      join(import.meta.dirname, "fixtures", "review-output-contract-non-blind.txt"),
+      join(headSnapshotRoot(), "tests/fixtures/review-output-contract-non-blind.txt"),
       "utf8",
     );
     expect(Buffer.from(`${other}\n`).equals(Buffer.from(fixture))).toBe(true);
