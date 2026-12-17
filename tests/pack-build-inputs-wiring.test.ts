@@ -321,6 +321,14 @@ describe("U-PKBIN sync-pack / package wiring", () => {
           mkdirSync(dirname(join(root, sourcePath)), { recursive: true });
           git(root, ["mv", "--", c1Name, sourcePath]);
         }
+        git(root, [
+          "add",
+          "-u",
+          "--",
+          "docs/templates/vmodel",
+          "product/parts/templates/test-design",
+        ]);
+        git(root, ["commit", "-q", "-m", "move mapped templates"]);
         git(root, ["rm", "-q", "--", movedL11]);
       });
       expect(existsSync(join(source, movedL12))).toBe(true);
