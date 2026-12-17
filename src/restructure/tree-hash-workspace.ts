@@ -26,6 +26,42 @@ function isChildPath(parent: string, child: string): boolean {
   return rel.length > 0 && !isAbsolute(rel) && rel !== ".." && !rel.startsWith(`..${sep}`);
 }
 
+function preserveRawCrLfBlobs(input: TreeHashInput, run: CleanRun, env: NodeJS.ProcessEnv): void {
+  const changed = git(run.checkoutPath, ["diff", "--name-only", "-z", input.codemodCommit], { env })
+    .toString("utf8")
+    .split("\0")
+    .filter(Boolean);
+  const overrides: string[] = [];
+  for (const path of changed) {
+    if (/[\\*?[\]]/u.test(path)) continue;
+    const entry = git(
+      run.checkoutPath,
+      ["--literal-pathspecs", "ls-tree", "-z", input.codemodCommit, "--", path],
+      { env },
+    )
+      .toString("utf8")
+      .split("\0", 1)[0];
+    const match = entry && /^100(?:644|755) blob ([0-9a-f]+)\t/u.exec(entry);
+    const oid = match?.[1];
+    if (!oid) continue;
+    const rawBlob = git(run.checkoutPath, ["cat-file", "blob", oid], { env });
+    if (!rawBlob.includes(Buffer.from("\r\n"))) continue;
+    const workingBytes = readFileSync(join(run.checkoutPath, path));
+    if (!rawBlob.equals(workingBytes)) continue;
+    overrides.push(`/${path}`);
+  }
+  if (overrides.length > 0) {
+    const rules = overrides
+      .sort((left, right) => (left < right ? -1 : left > right ? 1 : 0))
+      .map((path) => `${JSON.stringify(path)} -text -eol`);
+    writeFileSync(
+      join(run.checkoutPath, ".git", "info", "attributes"),
+      `${rules.join("\n")}\n`,
+      "utf8",
+    );
+  }
+}
+
 export function createCleanRun(input: TreeHashInput, label: string): CleanRun {
   const parent = input.workRoot || join(input.repoDir, "..");
   const root = mkdtempSync(join(parent, `ut-tdd-tree-hash-${label}-`));
@@ -62,7 +98,8 @@ export function checkoutPinnedCommit(input: TreeHashInput, run: CleanRun): void 
     { env },
   );
   git(run.checkoutPath, ["checkout", "--quiet", "--detach", input.codemodCommit], { env });
-  if (!input.testCodemodPort) {
+  if (input.trustedBase !== undefined) preserveRawCrLfBlobs(input, run, env);
+  if (input.trustedBase !== undefined || !input.testCodemodPort) {
     const originMain = git(input.repoDir, ["rev-parse", "--verify", "refs/remotes/origin/main"], {
       env,
     })
@@ -70,6 +107,38 @@ export function checkoutPinnedCommit(input: TreeHashInput, run: CleanRun): void 
       .trim();
     git(run.checkoutPath, ["update-ref", "refs/remotes/origin/main", originMain], { env });
   }
+}
+
+export function validateTrustedBaseInCheckout(
+  input: TreeHashInput,
+  checkoutPath: string,
+): Outcome | undefined {
+  const trustedBase = input.trustedBase;
+  if (typeof trustedBase !== "string" || !/^[0-9a-f]{40}$/.test(trustedBase))
+    return { exit: 2, classification: "trusted_base_invalid", ok: false, missing: ["trustedBase"] };
+  if (input.codemodCommit !== trustedBase)
+    return {
+      exit: 2,
+      classification: "trusted_base_invalid",
+      ok: false,
+      missing: ["codemodCommit"],
+    };
+  try {
+    for (const commit of [trustedBase, input.baseCommit, input.codemodCommit, input.exactHead]) {
+      if (git(checkoutPath, ["cat-file", "-t", commit]).toString("ascii").trim() !== "commit")
+        throw new Error(`${commit} is not a commit object`);
+    }
+    git(checkoutPath, ["merge-base", "--is-ancestor", input.baseCommit, trustedBase]);
+    const originMain = git(checkoutPath, ["rev-parse", "--verify", "refs/remotes/origin/main"])
+      .toString("ascii")
+      .trim();
+    if (git(checkoutPath, ["cat-file", "-t", originMain]).toString("ascii").trim() !== "commit")
+      throw new Error("refs/remotes/origin/main is not a commit object");
+    git(checkoutPath, ["merge-base", "--is-ancestor", trustedBase, originMain]);
+  } catch {
+    return { exit: 2, classification: "trusted_base_invalid", ok: false, missing: ["trustedBase"] };
+  }
+  return undefined;
 }
 
 export function readCheckoutStatus(checkoutPath: string): boolean {
