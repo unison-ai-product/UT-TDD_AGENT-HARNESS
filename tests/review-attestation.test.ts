@@ -377,7 +377,7 @@ describe("review attestation (U-RVATT)", () => {
     const root = mkdtempSync(join(tmpdir(), "ut-tdd-rvatt-echo-"));
     const verdictFile = join(root, "reviewer.verdict");
     try {
-      writeFileSync(verdictFile, `${REVIEW_OUTPUT_CONTRACT}\n\nVERDICT: PASS\n`, "utf8");
+      writeFileSync(verdictFile, `${REVIEW_OUTPUT_CONTRACT}\n\nATTACK: x\nVERDICT: PASS\n`, "utf8");
       const result = projectReviewVerdict({
         repoRoot: root,
         request: request(),
@@ -766,7 +766,7 @@ describe("review attestation (U-RVATT)", () => {
       // ここで確かめたいのは「注入された path 文字列を reader がそのまま受理する」ことなので、
       // 同じ path を作り直して読み戻す。
       mkdirSync(dirname(verdictFile), { recursive: true });
-      writeFileSync(verdictFile, "VERDICT: PASS\n", "utf8");
+      writeFileSync(verdictFile, "ATTACK: 境界を試した\nVERDICT: PASS\n", "utf8");
       const result = projectReviewVerdict({
         repoRoot: root,
         request: request(),

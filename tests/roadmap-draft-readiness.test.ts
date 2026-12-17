@@ -175,6 +175,8 @@ function custodyRoot(verdict: "PASS" | "FLAG", unverifiedPass = false): string {
     "reviewer_provider: claude",
     `reviewer_model: ${model}`,
     `invocation_nonce: ${req.invocationNonce}`,
+    // blind role の PASS は反証 1 件以上で PASS のまま (L6 blind-review-packet.md §4.2)。
+    ...(verdict === "PASS" ? ["ATTACK: fixture counter-example attempt"] : []),
     `VERDICT: ${verdict}`,
     ...(verdict === "FLAG" ? ["FINDING[correctness]: x"] : []),
   ];

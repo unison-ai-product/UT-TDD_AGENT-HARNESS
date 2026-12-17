@@ -466,7 +466,7 @@ process.stdin.on("end", () => {
     const match = prompt.match(new RegExp("^" + key + ":\\s*(.*)$", "m"));
     return key + ": " + (match ? match[1].trim() : "");
   }).join("\n");
-  fs.writeFileSync(process.env.UT_TDD_REVIEW_VERDICT_FILE, fields + "\nVERDICT: PASS\n", "utf8");
+  fs.writeFileSync(process.env.UT_TDD_REVIEW_VERDICT_FILE, fields + "\nATTACK: fixture counter-example attempt\nVERDICT: PASS\n", "utf8");
   process.stdout.write("VERDICT: PASS\n");
 });
 `,
@@ -555,7 +555,7 @@ process.stdin.on("end", () => {
     const field = prompt.match(new RegExp("^" + key + ":\\s*(.*)$", "m"));
     return key + ": " + (field ? field[1].trim() : "");
   }).join("\n");
-  fs.writeFileSync(match[1], fields + "\nVERDICT: PASS\n", "utf8");
+  fs.writeFileSync(match[1], fields + "\nATTACK: fixture counter-example attempt\nVERDICT: PASS\n", "utf8");
   process.stdout.write("VERDICT: PASS\n");
 });
 `,
