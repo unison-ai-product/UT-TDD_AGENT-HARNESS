@@ -1,6 +1,6 @@
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const ISOLATED_CODEMOD_DEPENDENCIES = ["marked", "typescript"] as const;
 
@@ -38,6 +38,11 @@ export function writePinnedNodeDependencyBootstrap(input: {
           `pinned dependency is unavailable: ${specifier} (${errorMessage(error)})`,
         );
       }
+      if (!resolvedUrl.startsWith("file:"))
+        throw new Error(`pinned dependency did not resolve to a local file: ${specifier}`);
+      const resolvedPath = fileURLToPath(resolvedUrl);
+      if (!existsSync(resolvedPath) || !statSync(resolvedPath).isFile())
+        throw new Error(`pinned dependency entry file is unavailable: ${specifier}`);
       const installed = readInstalledPackage(resolvedUrl, specifier);
       if (installed.version !== locked.version) {
         throw new Error(
@@ -58,7 +63,7 @@ export function writePinnedNodeDependencyBootstrap(input: {
     "",
   ].join("\n");
   writeFileSync(input.path, source, { encoding: "utf8", flag: "wx" });
-  return ["--import", input.path];
+  return ["--import", pathToFileURL(input.path).href];
 }
 
 function readPackageLock(path: string): PackageLock {
