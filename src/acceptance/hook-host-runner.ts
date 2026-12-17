@@ -7,7 +7,7 @@
  * 実行器は host の kill の模型であり、host と同じ挙動かは実 CLI との突き合わせ (L7 017) が要る。
  * settings と hook の script は読むだけで、書き換えない。
  */
-import { spawn, spawnSync } from "node:child_process";
+import { execFile, spawn, spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 
 export type HookHostVerdict = "block" | "allow_on_failure" | "allow";
@@ -68,14 +68,19 @@ function registeredHook(options: HookHostOptions): RegisteredHook {
  */
 export const TASKKILL_TIMEOUT_MS = 5000;
 
-/** process tree ごと終了させる。Windows は taskkill、POSIX は process group。 */
-export function killProcessTree(pid: number): void {
+/**
+ * process tree ごと終了させる。Windows は taskkill、POSIX は process group。
+ * 戻り値は終了させた pid (Windows は taskkill の出力から読む)。`reapDescendants` に渡す。
+ */
+export function killProcessTree(pid: number): number[] {
   if (process.platform === "win32") {
-    spawnSync("taskkill", ["/PID", String(pid), "/T", "/F"], {
+    const result = spawnSync("taskkill", ["/PID", String(pid), "/T", "/F"], {
       windowsHide: true,
       timeout: TASKKILL_TIMEOUT_MS,
+      encoding: "utf8",
     });
-    return;
+    const reported = [...(result.stdout ?? "").matchAll(/PID\s+(\d+)/g)].map((m) => Number(m[1]));
+    return [...new Set([pid, ...reported])];
   }
   try {
     process.kill(-pid, "SIGKILL");
@@ -86,9 +91,81 @@ export function killProcessTree(pid: number): void {
       // 既に終了している。
     }
   }
+  return [pid];
 }
 
-/** POSIX で、process group (detached で起動した子とその孫) が消えるまで短く待つ。Windows は taskkill /T が同期で終える。 */
+/** Windows の process 一覧 (pid、親 pid、起動時刻の epoch ms) の上限と、回収を繰り返す回数の上限。 */
+export const PROCESS_LIST_TIMEOUT_MS = 20000;
+const REAP_MAX_ROUNDS = 10;
+const PROCESS_LIST_SCRIPT =
+  "Get-CimInstance Win32_Process | ForEach-Object { if ($_.CreationDate) { '{0},{1},{2}' -f $_.ProcessId, $_.ParentProcessId, ([DateTimeOffset]$_.CreationDate).ToUnixTimeMilliseconds() } }";
+
+interface ProcessRow {
+  pid: number;
+  ppid: number;
+  createdMs: number;
+}
+
+function listProcesses(): Promise<ProcessRow[]> {
+  return new Promise((resolve) => {
+    execFile(
+      "powershell.exe",
+      ["-NoProfile", "-NonInteractive", "-Command", PROCESS_LIST_SCRIPT],
+      { windowsHide: true, timeout: PROCESS_LIST_TIMEOUT_MS, maxBuffer: 16 * 1024 * 1024 },
+      (_error, stdout) => {
+        const rows: ProcessRow[] = [];
+        for (const line of String(stdout ?? "").split(/\r?\n/)) {
+          const [pid, ppid, createdMs] = line.trim().split(",").map(Number);
+          if (pid && ppid !== undefined && createdMs) rows.push({ pid, ppid, createdMs });
+        }
+        resolve(rows);
+      },
+    );
+  });
+}
+
+function alive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Windows で、taskkill /T が取りこぼした子孫を回収する。taskkill は tree を列挙してから終了させるため、
+ * 列挙の後に (まだ生きていた) 親が起動した子は終了されず、親の終了後は /T でたどれない (負荷時の実測で再現、
+ * #2752)。親が終了しても子の ParentProcessId は残るので、終了させた pid を親に持ち、`sinceMs` 以降に
+ * 起動した process を終了させ、新しい子孫が出なくなるまで繰り返す。起動時刻の条件は pid の再利用への備え。
+ * POSIX は process group の終了 (`waitForGroupGone`) で足りるので、何もしない。
+ */
+export async function reapDescendants(killed: number[], sinceMs: number): Promise<void> {
+  if (process.platform !== "win32") return;
+  const known = new Set(killed);
+  const reaped: number[] = [];
+  for (let round = 0; round < REAP_MAX_ROUNDS; round++) {
+    const found = (await listProcesses()).filter(
+      (row) => known.has(row.ppid) && !known.has(row.pid) && row.createdMs >= sinceMs - 1000,
+    );
+    if (found.length === 0) break;
+    for (const row of found) {
+      known.add(row.pid);
+      reaped.push(row.pid);
+      try {
+        process.kill(row.pid);
+      } catch {
+        // 既に終了している。
+      }
+    }
+  }
+  // TerminateProcess は非同期なので、回収した process が消えるまで短く待つ。
+  for (let i = 0; i < 250 && reaped.some(alive); i++) {
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+}
+
+/** POSIX で、process group (detached で起動した子とその孫) が消えるまで短く待つ。Windows は `reapDescendants` が受け持つ。 */
 export async function waitForGroupGone(pid: number | undefined): Promise<void> {
   if (pid === undefined || process.platform === "win32") return;
   for (let i = 0; i < 25; i++) {
@@ -114,10 +191,13 @@ export function runHookUnderHostTimeout(options: HookHostOptions): Promise<HookH
     });
     let timedOut = false;
     let settled = false;
-    const finish = (exitCode: number | null): void => {
+    let killed: number[] = [];
+    let fallback: NodeJS.Timeout | undefined;
+    const finish = (exitCode: number | null, endedAt = Date.now()): void => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
+      clearTimeout(fallback);
       const failed = timedOut || exitCode === null || (exitCode !== 0 && exitCode !== 2);
       const verdict: HookHostVerdict =
         exitCode === 2
@@ -127,17 +207,25 @@ export function runHookUnderHostTimeout(options: HookHostOptions): Promise<HookH
               ? "block"
               : "allow_on_failure"
             : "allow";
-      resolve({ verdict, timedOut, elapsedMs: Date.now() - started, exitCode });
+      resolve({ verdict, timedOut, elapsedMs: endedAt - started, exitCode });
     };
     const timer = setTimeout(() => {
       timedOut = true;
-      if (child.pid !== undefined) killProcessTree(child.pid);
-      // tree の終了後に close が来ない場合の保険。
-      setTimeout(() => finish(null), 2000).unref();
+      if (child.pid !== undefined) killed = killProcessTree(child.pid);
+      // tree の終了後に exit が来ない場合の保険。
+      fallback = setTimeout(() => finish(null), 2000);
+      fallback.unref();
     }, hook.timeoutMs);
     child.on("exit", () => {
-      // 孫が残らないよう、process group の終了を短く待ってから結果を返す (POSIX)。
-      if (timedOut) void waitForGroupGone(child.pid).then(() => finish(null));
+      if (!timedOut) return;
+      clearTimeout(fallback);
+      // 孫が残らないよう、process group の終了 (POSIX) を待つ。elapsed はそこで確定し、
+      // taskkill が取りこぼした子孫の回収 (Windows) は、終わってから結果を返すが elapsed に含めない。
+      void waitForGroupGone(child.pid).then(async () => {
+        const endedAt = Date.now();
+        await reapDescendants(killed, started);
+        finish(null, endedAt);
+      });
     });
     child.on("error", () => finish(null));
     child.on("close", (code) => {
