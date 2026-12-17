@@ -193,6 +193,11 @@ describe("projection writer input absence (AC-037 c)", () => {
       const pack = join(parent, "pack");
       mkdirSync(join(pack, "skills"), { recursive: true });
       expect(rebuild(pack).ok).toBe(true);
+      for (const name of ["dev", "product"]) {
+        const placed = join(parent, `only-${name}`);
+        mkdirSync(join(placed, name), { recursive: true });
+        expect(rebuild(placed).ok).toBe(true);
+      }
     } finally {
       rmSync(parent, { recursive: true, force: true });
     }

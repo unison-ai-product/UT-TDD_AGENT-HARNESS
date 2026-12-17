@@ -1,0 +1,101 @@
+/**
+ * #2237 の移動前 (pre-move dual-root) に、harness 自身の文書を旧配置 (`docs/...`) と
+ * 新配置 (`dev/docs/...`) の両方から列挙する。
+ *
+ * 片方の root だけを選ばない。両 root の実ファイルの和集合を取り、文書 ID
+ * (移動後の配置での path、placedDocId) で重複を除く。同じ文書 ID が両 root に有り内容が異なるときは
+ * どちらも黙って採用せず、例外で止める (fail-closed)。
+ */
+import { type Dirent, readdirSync, readFileSync } from "node:fs";
+import { join, relative } from "node:path";
+import type { TargetPlacementRow } from "../schema/file-placement.ts";
+import { TARGET_PLACEMENT_ROWS } from "../schema/file-placement-table.ts";
+import { normalizePath } from "./source-text.ts";
+
+const NEW_ROOT_PREFIX = "dev/";
+const DEV_DOC_ROWS = TARGET_PLACEMENT_ROWS.filter((row) => row.target.startsWith("dev/docs/"));
+const layerPrefix = (n: number): string => `L${n}-`;
+
+/** 移動表の行 1 つで旧配置の path を新配置へ写す。当たらなければ null。 */
+function placeByRow(row: TargetPlacementRow, path: string): string | null {
+  if (row.form === "layer-files") {
+    const name = path.slice(row.sourceDir.length);
+    if (!path.startsWith(row.sourceDir) || name.includes("/")) return null;
+    if (!name.startsWith(layerPrefix(row.fromLayer))) return null;
+    return `${row.target}${layerPrefix(row.toLayer)}${name.slice(layerPrefix(row.fromLayer).length)}`;
+  }
+  if (row.source === null || !path.startsWith(row.source)) return null;
+  if ((row.keep ?? []).some((keep) => path.startsWith(keep))) return null;
+  return `${row.target}${path.slice(row.source.length)}`;
+}
+
+/** 旧配置の root (例: `docs/governance`) を、旧 → 新の順に両 root で返す。 */
+export function dualRootDirs(oldRel: string): readonly [string, string] {
+  return [oldRel, `${NEW_ROOT_PREFIX}${oldRel}`];
+}
+
+/**
+ * repo 相対 path の文書 ID = 移動後の配置での path。旧配置の path は移動表
+ * (TARGET_PLACEMENT_ROWS の dev/docs 行) で新配置へ写し、当たらない path (keep・経過措置で
+ * 旧配置に残るもの、新配置の path) はそのまま ID とする。移動の前後で同じ文書は同じ ID になる。
+ */
+export function placedDocId(path: string): string {
+  if (path.startsWith(NEW_ROOT_PREFIX)) return path;
+  for (const row of DEV_DOC_ROWS) {
+    const placed = placeByRow(row, path);
+    if (placed !== null) return placed;
+  }
+  return path;
+}
+
+function walk(dir: string, ext: RegExp, acc: string[]): void {
+  let entries: Dirent[];
+  try {
+    entries = readdirSync(dir, { withFileTypes: true });
+  } catch {
+    return;
+  }
+  for (const entry of entries) {
+    const full = join(dir, entry.name);
+    if (entry.isDirectory()) walk(full, ext, acc);
+    else if (entry.isFile() && ext.test(entry.name)) acc.push(full);
+  }
+}
+
+/** 旧配置の root とその新配置の両方にある実ファイルを、repo 相対 path で返す (旧 root が先)。 */
+export function listDualRootFiles(repoRoot: string, oldRel: string, ext: RegExp): string[] {
+  return dualRootDirs(oldRel).flatMap((rel) => {
+    const found: string[] = [];
+    walk(join(repoRoot, rel), ext, found);
+    return found.map((full) => normalizePath(relative(repoRoot, full))).sort();
+  });
+}
+
+/**
+ * 文書 ID で重複を除く。先に現れた entry を残す。同じ path の再出現は黙って除く。
+ * 別 path で同じ文書 ID のときは内容を比べ、異なれば例外を投げる。
+ */
+export function unionDualRootDocs<T extends { path: string }>(
+  repoRoot: string,
+  docs: readonly T[],
+  readText: (absPath: string) => string = (p) => readFileSync(p, "utf8"),
+): T[] {
+  const kept = new Map<string, T>();
+  const conflicts: string[] = [];
+  for (const doc of docs) {
+    const id = placedDocId(doc.path);
+    const first = kept.get(id);
+    if (!first) {
+      kept.set(id, doc);
+      continue;
+    }
+    if (first.path === doc.path) continue;
+    if (readText(join(repoRoot, first.path)) !== readText(join(repoRoot, doc.path))) {
+      conflicts.push(`${id} (${first.path} != ${doc.path})`);
+    }
+  }
+  if (conflicts.length > 0) {
+    throw new Error(`dual_root_doc_conflict: ${conflicts.join(", ")}`);
+  }
+  return [...kept.values()];
+}

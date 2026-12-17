@@ -7,7 +7,8 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import type { RebuildHarnessDbResult } from "./projection-writer.ts";
 
-const INPUT_ROOTS = ["docs", "skills", "src", "tests", ".ut-tdd"] as const;
+/** #2237 の新配置 (`dev` / `product`) は、移動の前から旧配置と並べて受け付ける (§5)。 */
+const INPUT_ROOTS = ["docs", "skills", "src", "tests", ".ut-tdd", "dev", "product"] as const;
 
 export function projectionInputFinding(repoRoot: string): string | null {
   if (!existsSync(repoRoot)) return "projection_repo_root_missing";

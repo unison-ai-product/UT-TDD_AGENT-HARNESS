@@ -1,0 +1,192 @@
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { loadRelationGraphSourceSet } from "../src/graph/loader.ts";
+import { rowsToMoves } from "../src/restructure/target-placement.ts";
+import {
+  PRODUCTION_ROW_IDS,
+  TARGET_PLACEMENT_ROWS,
+  TRANSITIONAL_PLACEMENT_ROWS,
+} from "../src/schema/file-placement.ts";
+import { placedDocId, unionDualRootDocs } from "../src/shared/dual-root-docs.ts";
+import { canonicalDocInputs } from "../src/state-db/canonical-doc-inputs.ts";
+import { removeTestTree } from "./support/temp-tree.ts";
+
+// #2237 の移動前 (pre-move dual-root): 旧配置と新配置 (dev/docs) の和集合を文書 ID で列挙する。
+
+const MIGRATION_LEFTOVER = "docs/governance/candidates/v4-roadmap/migration/notes.md";
+
+/** 移動前の配置 (旧 root だけ)。 */
+const BEFORE: Record<string, string> = {
+  "docs/governance/README.md": "# Governance\n",
+  [MIGRATION_LEFTOVER]: "# Migration notes\n",
+  "docs/design/harness/L1-requirements/functional-requirements.md": "# FR\n",
+  "docs/design/harness/L6-function-design/widget.md": "# Widget\n",
+  "docs/adr/ADR-001-x.md": "# ADR\n",
+  "docs/test-design/harness/L7-widget-test-design.md": "# L7 widget\n",
+  "docs/test-design/harness/L8-flow-test-design.md": "# L8 flow\n",
+  "docs/test-design/harness/proposal-document-coverage-routing.md": "# routing\n",
+};
+
+/** 移動後の配置。governance の migration/ と test-design の経過措置は旧 root に残る。 */
+const AFTER: Record<string, string> = {
+  "dev/docs/governance/README.md": BEFORE["docs/governance/README.md"] ?? "",
+  [MIGRATION_LEFTOVER]: BEFORE[MIGRATION_LEFTOVER] ?? "",
+  "dev/docs/design/harness/L1-requirements/functional-requirements.md": "# FR\n",
+  "dev/docs/design/harness/L6-function-design/widget.md": "# Widget\n",
+  "docs/adr/ADR-001-x.md": "# ADR\n",
+  "dev/docs/test-design/harness/L7-unit/L7-widget-test-design.md": "# L7 widget\n",
+  "dev/docs/test-design/harness/L9-integration/L9-flow-test-design.md": "# L8 flow\n",
+  "docs/test-design/harness/proposal-document-coverage-routing.md": "# routing\n",
+};
+
+function writeTree(files: Record<string, string>): string {
+  const root = mkdtempSync(join(tmpdir(), "ut-tdd-dualroot-"));
+  for (const [path, body] of Object.entries(files)) {
+    mkdirSync(dirname(join(root, path)), { recursive: true });
+    writeFileSync(join(root, path), body, "utf8");
+  }
+  return root;
+}
+
+function withTree<T>(files: Record<string, string>, run: (root: string) => T): T {
+  const root = writeTree(files);
+  try {
+    return run(root);
+  } finally {
+    removeTestTree(root);
+  }
+}
+
+const inputIds = (root: string): string[] =>
+  canonicalDocInputs(root)
+    .map((doc) => `${doc.family}:${placedDocId(doc.path)}`)
+    .sort();
+
+function graphIds(root: string): { governance: string[]; testDesign: string[] } {
+  const set = loadRelationGraphSourceSet(root);
+  const governance = set.designDocs
+    .map((d) => placedDocId(d.path))
+    .filter((id) => id.includes("docs/governance/"))
+    .sort();
+  const testDesign = set.testDesignDocs.map((d) => placedDocId(d.path)).sort();
+  return { governance, testDesign };
+}
+
+describe("projection writer canonicalDocInputs: dual-root", () => {
+  it("移動の前後で文書 ID と family の集合が一致する", () => {
+    const before = withTree(BEFORE, inputIds);
+    const after = withTree(AFTER, inputIds);
+    expect(before).toHaveLength(Object.keys(BEFORE).length);
+    expect(after).toEqual(before);
+  });
+
+  it("旧 root に残る文書 (migration/ と経過措置) を落とさない (新 root 優先だけの mutation を殺す)", () => {
+    const paths = withTree(AFTER, (root) => canonicalDocInputs(root).map((doc) => doc.path));
+    expect(paths).toContain(MIGRATION_LEFTOVER);
+    expect(paths).toContain("docs/test-design/harness/proposal-document-coverage-routing.md");
+  });
+
+  it("新 root に移った文書を読む (旧 root だけの mutation を殺す)", () => {
+    const paths = withTree(AFTER, (root) => canonicalDocInputs(root).map((doc) => doc.path));
+    expect(paths).toContain("dev/docs/governance/README.md");
+    expect(paths).toContain("dev/docs/test-design/harness/L9-integration/L9-flow-test-design.md");
+  });
+
+  it("L1 は design より先に requirements として数え、二重に数えない", () => {
+    for (const files of [BEFORE, AFTER]) {
+      const l1 = withTree(files, (root) =>
+        canonicalDocInputs(root).filter((doc) => doc.path.includes("L1-requirements/")),
+      );
+      expect(l1.map((doc) => doc.family)).toEqual(["requirements"]);
+    }
+  });
+});
+
+describe("relation graph loader: governance と test-design の dual-root 列挙", () => {
+  it("移動の前後で governance と test-design の文書 ID 集合が一致する", () => {
+    const before = withTree(BEFORE, graphIds);
+    const after = withTree(AFTER, graphIds);
+    expect(before.governance).toContain(placedDocId(MIGRATION_LEFTOVER));
+    expect(before.testDesign).toHaveLength(3);
+    expect(after).toEqual(before);
+  });
+
+  it("新 root 優先だけでも旧 root だけでもない (両方の実ファイルが node になる)", () => {
+    const set = withTree(AFTER, (root) => loadRelationGraphSourceSet(root));
+    const paths = [...set.designDocs, ...set.testDesignDocs].map((d) => d.path);
+    expect(paths).toContain(MIGRATION_LEFTOVER);
+    expect(paths).toContain("docs/test-design/harness/proposal-document-coverage-routing.md");
+    expect(paths).toContain("dev/docs/governance/README.md");
+    expect(paths).toContain("dev/docs/test-design/harness/L7-unit/L7-widget-test-design.md");
+  });
+});
+
+describe("unionDualRootDocs: 両 root の重複", () => {
+  const both = {
+    "docs/governance/README.md": "# Governance\n",
+    "dev/docs/governance/README.md": "# Governance\n",
+  };
+
+  it("同じ内容の重複は 1 件にまとめる", () => {
+    const paths = withTree(both, (root) => canonicalDocInputs(root).map((doc) => doc.path));
+    expect(paths).toEqual(["docs/governance/README.md"]);
+  });
+
+  it("内容が食い違う重複はどちらも黙って採用せず例外で止める (fail-closed)", () => {
+    const conflicting = { ...both, "dev/docs/governance/README.md": "# Changed\n" };
+    withTree(conflicting, (root) => {
+      expect(() => canonicalDocInputs(root)).toThrow(/dual_root_doc_conflict/);
+      expect(() => loadRelationGraphSourceSet(root)).toThrow(/dual_root_doc_conflict/);
+    });
+  });
+
+  it("同じ path の再出現 (L1 を requirements と design の両方で拾う) は衝突にしない", () => {
+    const docs = [{ path: "docs/a.md" }, { path: "docs/a.md" }];
+    expect(unionDualRootDocs("/unused", docs, () => "x")).toEqual([{ path: "docs/a.md" }]);
+  });
+});
+
+describe("実 repo の入力: 本番の移動表で模擬移動しても文書 ID と family が全件一致する", () => {
+  it("canonicalDocInputs の全件が移動後も同じ ID・family で列挙される", () => {
+    const repo = process.cwd();
+    const tracked = execFileSync("git", ["ls-files"], { cwd: repo, encoding: "utf8" })
+      .split("\n")
+      .filter(Boolean);
+    const trees = new Set<string>();
+    for (const file of tracked) {
+      const parts = file.split("/");
+      for (let i = 1; i < parts.length; i++) trees.add(parts.slice(0, i).join("/"));
+    }
+    const plan = rowsToMoves({
+      rows: TARGET_PLACEMENT_ROWS,
+      transitional: TRANSITIONAL_PLACEMENT_ROWS,
+      selectedIds: PRODUCTION_ROW_IDS,
+      trackedFiles: tracked,
+      trackedTrees: [...trees],
+    });
+    if (!plan.ok) throw new Error(`move table: ${plan.code}`);
+    const moved = (path: string): string => {
+      for (const m of plan.moves) {
+        if (m.kind === "file" && m.from === path) return m.to;
+        if (m.kind === "dir" && path.startsWith(`${m.from}/`))
+          return `${m.to}${path.slice(m.from.length)}`;
+      }
+      return path;
+    };
+    const trackedSet = new Set(tracked);
+    const before = canonicalDocInputs(repo).filter((doc) => trackedSet.has(doc.path));
+    const files: Record<string, string> = {};
+    for (const doc of before) {
+      // 文書 ID は本番の移動表の移動先と一致する。
+      expect(placedDocId(doc.path)).toBe(moved(doc.path));
+      files[moved(doc.path)] = readFileSync(join(repo, doc.path), "utf8");
+    }
+    const expected = before.map((doc) => `${doc.family}:${placedDocId(doc.path)}`).sort();
+    const after = withTree(files, inputIds);
+    expect(after).toHaveLength(before.length);
+    expect(after).toEqual(expected);
+  });
+});

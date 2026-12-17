@@ -26,6 +26,7 @@ import type {
   TestDesignDocInput,
   TestFileInput,
 } from "../lint/relation-graph.ts";
+import { listDualRootFiles, placedDocId, unionDualRootDocs } from "../shared/dual-root-docs.ts";
 import { normalizePath } from "../shared/source-text.ts";
 import { loadPairDocs } from "../vmodel/lint.ts";
 
@@ -208,8 +209,18 @@ const ROOT_CONFIG_DOCS = [
   "vitest.config.ts",
 ] as const;
 
+// #2237 の移動前は旧配置と新配置で同じ文書を 1 node に数える (文書 ID で照合)。
+const placedIds = new WeakMap<DesignDocInput[], Set<string>>();
+
 function addDesignDocIfAbsent(designDocs: DesignDocInput[], path: string): void {
-  if (designDocs.some((d) => d.path === path)) return;
+  let ids = placedIds.get(designDocs);
+  if (!ids) {
+    ids = new Set(designDocs.map((d) => placedDocId(d.path)));
+    placedIds.set(designDocs, ids);
+  }
+  const id = placedDocId(path);
+  if (ids.has(id)) return;
+  ids.add(id);
   designDocs.push({
     id: path,
     path,
@@ -226,6 +237,12 @@ function loadRegistryFrIds(repoRoot: string): string[] {
   } catch {
     return [];
   }
+}
+
+/** 旧配置と新配置の両 root の md の和集合 (文書 ID で重複を除き、内容の食い違いは例外)。 */
+function dualRootMdDocs(repoRoot: string, oldRel: string): Array<{ path: string }> {
+  const found = listDualRootFiles(repoRoot, oldRel, /\.md$/i).map((path) => ({ path }));
+  return unionDualRootDocs(repoRoot, found);
 }
 
 // ---- main loader ------------------------------------------------------------
@@ -328,9 +345,7 @@ export function loadRelationGraphSourceSet(repoRoot: string): RelationGraphSourc
     addDesignDocIfAbsent(designDocs, path);
   }
 
-  const governanceDocs: string[] = [];
-  walkMd(join(repoRoot, "docs", "governance"), repoRoot, governanceDocs);
-  for (const path of governanceDocs) {
+  for (const { path } of dualRootMdDocs(repoRoot, "docs/governance")) {
     addDesignDocIfAbsent(designDocs, path);
   }
 
@@ -396,18 +411,10 @@ export function loadRelationGraphSourceSet(repoRoot: string): RelationGraphSourc
     }
   }
 
-  // 8. testDesignDocs: docs/test-design/**/*.md
-  const testDesignDocs: TestDesignDocInput[] = [];
-  try {
-    const tdDir = join(repoRoot, "docs", "test-design");
-    const paths: string[] = [];
-    walkMd(tdDir, repoRoot, paths);
-    for (const path of paths) {
-      testDesignDocs.push({ id: path, path });
-    }
-  } catch {
-    // fail-open
-  }
+  // 8. testDesignDocs: docs/test-design/**/*.md と #2237 の新配置 dev/docs/test-design/**/*.md
+  const testDesignDocs: TestDesignDocInput[] = dualRootMdDocs(repoRoot, "docs/test-design").map(
+    ({ path }) => ({ id: path, path }),
+  );
 
   return {
     requirements,
