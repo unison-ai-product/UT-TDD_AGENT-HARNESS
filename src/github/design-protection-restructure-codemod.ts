@@ -2,7 +2,10 @@ import { Buffer } from "node:buffer";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { writePinnedNodeDependencyBootstrap } from "../restructure/pinned-node-dependency-bootstrap.ts";
+import {
+  PinnedNodeDependencyError,
+  writePinnedNodeDependencyBootstrap,
+} from "../restructure/pinned-node-dependency-bootstrap.ts";
 import { movesBaseCommit, readBlob, readTree } from "./design-protection-restructure-inputs.ts";
 import type { RestructureCodemodPort } from "./design-protection-restructure-move.ts";
 import { decodeUtf8, type GitCommandPort, SystemGitCommandPort } from "./git-diff.ts";
@@ -104,6 +107,11 @@ function runIsolatedCodemod({
     }
     return generated;
   } catch (error) {
+    if (error instanceof PinnedNodeDependencyError)
+      return fail(
+        2,
+        `codemod dependency resolution stopped before execution: ${errorMessage(error)}`,
+      );
     return fail(1, errorMessage(error));
   } finally {
     rmSync(tempRoot, { recursive: true, force: true });

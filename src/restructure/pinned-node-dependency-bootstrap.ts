@@ -12,12 +12,22 @@ interface PackageLock {
   >;
 }
 
+export class PinnedNodeDependencyError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "PinnedNodeDependencyError";
+  }
+}
+
 /** Resolve only the audited dependencies from this process after matching its installed versions to the supplied lock. */
 export function writePinnedNodeDependencyBootstrap(input: {
   path: string;
   lockfilePath: string;
+  resolveDependency?: (specifier: string) => string;
 }): string[] {
   const lock = readPackageLock(input.lockfilePath);
+  const resolveDependency =
+    input.resolveDependency ?? ((specifier: string) => import.meta.resolve(specifier));
   const entries = Object.fromEntries(
     ISOLATED_CODEMOD_DEPENDENCIES.map((specifier) => {
       const locked = lock.packages?.[`node_modules/${specifier}`];
@@ -27,23 +37,39 @@ export function writePinnedNodeDependencyBootstrap(input: {
         typeof rootSpecifier !== "string" ||
         rootSpecifier !== locked.version
       ) {
-        throw new Error(`pinned dependency lock entry is missing or non-exact: ${specifier}`);
+        throw dependencyError(`pinned dependency lock entry is missing or non-exact: ${specifier}`);
       }
 
       let resolvedUrl: string;
       try {
-        resolvedUrl = import.meta.resolve(specifier);
+        resolvedUrl = resolveDependency(specifier);
       } catch (error) {
-        throw new Error(`pinned dependency is unavailable: ${specifier} (${errorMessage(error)})`);
+        throw dependencyError(
+          `pinned dependency is unavailable: ${specifier} (${errorMessage(error)})`,
+        );
       }
       if (!resolvedUrl.startsWith("file:"))
-        throw new Error(`pinned dependency did not resolve to a local file: ${specifier}`);
-      const resolvedPath = fileURLToPath(resolvedUrl);
-      if (!existsSync(resolvedPath) || !statSync(resolvedPath).isFile())
-        throw new Error(`pinned dependency entry file is unavailable: ${specifier}`);
+        throw dependencyError(`pinned dependency did not resolve to a local file: ${specifier}`);
+      let resolvedPath: string;
+      try {
+        resolvedPath = fileURLToPath(resolvedUrl);
+      } catch (error) {
+        throw dependencyError(
+          `pinned dependency resolved URL is invalid: ${specifier} (${errorMessage(error)})`,
+        );
+      }
+      try {
+        if (!existsSync(resolvedPath) || !statSync(resolvedPath).isFile())
+          throw dependencyError(`pinned dependency entry file is unavailable: ${specifier}`);
+      } catch (error) {
+        if (error instanceof PinnedNodeDependencyError) throw error;
+        throw dependencyError(
+          `pinned dependency entry file is unavailable: ${specifier} (${errorMessage(error)})`,
+        );
+      }
       const installed = readInstalledPackage(resolvedUrl, specifier);
       if (installed.version !== locked.version) {
-        throw new Error(
+        throw dependencyError(
           `pinned dependency version mismatch: ${specifier} lock=${locked.version} installed=${installed.version}`,
         );
       }
@@ -69,10 +95,10 @@ function readPackageLock(path: string): PackageLock {
   try {
     lock = JSON.parse(readFileSync(path, "utf8")) as unknown;
   } catch (error) {
-    throw new Error(`pinned dependency lock is unreadable: ${path} (${errorMessage(error)})`);
+    throw dependencyError(`pinned dependency lock is unreadable: ${path} (${errorMessage(error)})`);
   }
   if (!lock || typeof lock !== "object" || !("packages" in lock))
-    throw new Error(`pinned dependency lock has no package table: ${path}`);
+    throw dependencyError(`pinned dependency lock has no package table: ${path}`);
   return lock as PackageLock;
 }
 
@@ -95,7 +121,11 @@ function readInstalledPackage(url: string, specifier: string): { version: string
     if (parent === directory) break;
     directory = parent;
   }
-  throw new Error(`pinned dependency package metadata is unavailable: ${specifier}`);
+  throw dependencyError(`pinned dependency package metadata is unavailable: ${specifier}`);
+}
+
+function dependencyError(message: string): PinnedNodeDependencyError {
+  return new PinnedNodeDependencyError(message);
 }
 
 function errorMessage(error: unknown): string {

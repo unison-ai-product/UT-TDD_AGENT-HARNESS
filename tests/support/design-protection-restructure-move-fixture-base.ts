@@ -49,6 +49,7 @@ export interface MoveFixtureOptions {
   }) => string;
   overlayMovedPathReference?: boolean;
   includeProductionCodemod?: boolean;
+  productionEntrySource?: string;
   crlfProbe?: boolean;
 }
 
@@ -134,6 +135,8 @@ export function initializeMoveFixtureRepository({
     );
     writeRepoFile(root, helperPath, "export const fixture = true;\n");
   }
+  if (options.productionEntrySource)
+    writeRepoFile(root, codemodEntryPath, options.productionEntrySource);
   writeRepoFile(
     root,
     "src/github/design-protection-restructure-move.ts",

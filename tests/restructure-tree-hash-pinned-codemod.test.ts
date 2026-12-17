@@ -29,7 +29,7 @@ function sourceFiles(repoRoot: string): Files {
 }
 
 describe("restructure tree hash uses the pinned codemod commit", { timeout: 240_000 }, () => {
-  it("runs the committed codemod in clean clones and leaves the source index unchanged", () => {
+  it("CANDIDATE-U-RCODEMOD-091: runs the committed codemod and stops before child launch on a pin mismatch", () => {
     const repo = GitRepo.init();
     try {
       const snapshotRoot = headSnapshotRoot();
@@ -129,9 +129,14 @@ describe("restructure tree hash uses the pinned codemod commit", { timeout: 240_
       mismatchedRootPackage.dependencies.marked = "0.0.0";
       mismatchedMarkedPackage.version = "0.0.0";
       const mismatchedLockText = `${JSON.stringify(mismatchedLock, null, 2)}\n`;
+      const launchMarkerPath = join(repo.dir, "mismatched-codemod-launched");
       const mismatchedBaseFiles: Files = {
         ...files,
         "package-lock.json": { content: mismatchedLockText },
+        "scripts/codemod-restructure.mjs": {
+          content:
+            'import { writeFileSync } from "node:fs"; writeFileSync(process.env.UT_TDD_PIN_MISMATCH_LAUNCH_MARKER, "launched");\n',
+        },
       };
       const mismatchedBaseCommit = repo.commit(
         repo.tree(mismatchedBaseFiles),
@@ -198,7 +203,12 @@ describe("restructure tree hash uses the pinned codemod commit", { timeout: 240_
           "--record-file",
           mismatchRecordPath,
         ],
-        { cwd: repo.dir, env: process.env, encoding: "utf8", windowsHide: true },
+        {
+          cwd: repo.dir,
+          env: { ...process.env, UT_TDD_PIN_MISMATCH_LAUNCH_MARKER: launchMarkerPath },
+          encoding: "utf8",
+          windowsHide: true,
+        },
       );
       const mismatchRecordBytes = existsSync(mismatchRecordPath)
         ? readFileSync(mismatchRecordPath, "utf8")
@@ -215,6 +225,7 @@ describe("restructure tree hash uses the pinned codemod commit", { timeout: 240_
       expect(JSON.stringify(mismatchRecord)).toMatch(/codemod dependency resolution stopped/);
       expect(mismatchRecord).not.toHaveProperty("codemodGeneratedCommit");
       expect(mismatchRecord).not.toHaveProperty("expected_tree");
+      expect(existsSync(launchMarkerPath)).toBe(false);
     } finally {
       repo.cleanup();
     }
