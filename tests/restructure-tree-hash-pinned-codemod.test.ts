@@ -160,9 +160,10 @@ describe("restructure tree hash uses the pinned codemod commit", { timeout: 240_
         unknown
       >;
       expect(mismatchRecord).toMatchObject({
-        classification: "codemod_dependency_unavailable",
+        classification: "codemod_stopped",
         ok: false,
       });
+      expect(JSON.stringify(mismatchRecord)).toMatch(/codemod dependency resolution stopped/);
       expect(mismatchRecord).not.toHaveProperty("codemodGeneratedCommit");
       expect(mismatchRecord).not.toHaveProperty("expected_tree");
     } finally {

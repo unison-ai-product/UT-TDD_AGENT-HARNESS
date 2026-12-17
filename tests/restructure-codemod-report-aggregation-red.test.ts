@@ -1,10 +1,11 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, expect } from "vitest";
 import { checkPostMoveReferences } from "../src/restructure/independent-reference-check.ts";
+import { writePinnedNodeDependencyBootstrap } from "../src/restructure/pinned-node-dependency-bootstrap.ts";
 import { redWithPreparationPair } from "./support/red-pair.ts";
 import { headSnapshotRoot } from "./support/workspace-roots.ts";
 
@@ -81,7 +82,14 @@ function makeFixture(files: Record<string, string>, moves: Move[]): Fixture {
 
 function runProducer(fixture: Fixture, date: string): ProducerRun {
   const reportPath = join(fixture.root, "report.json");
+  if (existsSync(join(fixture.root, "node_modules")))
+    throw new Error("synthetic codemod checkout must not contain node_modules");
+  const dependencyBootstrap = writePinnedNodeDependencyBootstrap({
+    path: join(fixture.root, `pinned-dependencies-${sha256(date)}.mjs`),
+    lockfilePath: join(headSnapshotRoot(), "package-lock.json"),
+  });
   const args = [
+    ...dependencyBootstrap,
     CODEMOD_SCRIPT,
     "--base-commit",
     fixture.baseCommit,
