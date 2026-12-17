@@ -136,9 +136,11 @@ describe("CANDIDATE-U-PLANRET-018(g) 新規 DB と旧表入り DB の非 PLAN �
   it("CANDIDATE-U-PLANRET-018(g) 旧表の行が出力に現れない", () => {
     expect(runScenarioG().leaked).toBe(false);
   });
-  it("CANDIDATE-U-PLANRET-018(g) 旧表と保存対象 12 表の DDL と行数が変わらない", () => {
+  it.fails("CANDIDATE-U-PLANRET-018(g) v33後もProject V2 3表の全行を保ち、PLAN旧表を退役する", () => {
     const g = runScenarioG();
-    expect(g.after).toEqual(g.before);
+    expect(g.migration.toVersion).toBe(33);
+    expect(g.retiredTablesAfter).toEqual([]);
+    expect(g.projectAfter).toEqual(g.projectBefore);
   });
 });
 

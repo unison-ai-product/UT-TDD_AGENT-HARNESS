@@ -11,6 +11,12 @@ import { rebuildHarnessDb } from "../../src/state-db/projection-writer.ts";
 import { clearRebuildableProjectionTables } from "../../src/state-db/sqlite-projection-rebuild.ts";
 import { removeTestTree } from "../support/temp-tree.ts";
 import {
+  cleanupPlanretV33Fixtures,
+  createPlanretV33Fixture,
+  PLANRET_V33_TABLES,
+  projectV2Snapshot,
+} from "./planret-s7-v33-migration.ts";
+import {
   cleanupPlanretS3MigrationFixtures,
   createIssueOnlyCatalogFixture,
   createLegacyDatabase,
@@ -207,6 +213,7 @@ export function cleanupPlanretS7Fixtures(): void {
   for (const root of roots.splice(0)) removeTestTree(root);
   // 旧 DB の root は s3 helper が所有する。db は上で閉じたので、ここで消してよい。
   cleanupPlanretS3MigrationFixtures();
+  cleanupPlanretV33Fixtures();
 }
 
 function tempDb(): { root: string; db: HarnessDb } {
@@ -247,6 +254,9 @@ export function tableShape(db: HarnessDb, tables: readonly string[]) {
 /** 008: registry に無い plan_registry (3 行) と schedule_entries (2 行) を持つ DB。 */
 export function runScenario008() {
   const { db } = tempDb();
+  // This legacy generic no-op check is pinned at v33 so the versioned v33
+  // migration is exercised only by the dedicated exact-shape fixtures.
+  db.setUserVersion(33);
   db.exec("CREATE TABLE plan_registry (plan_id TEXT PRIMARY KEY, legacy_note TEXT)");
   db.exec("CREATE TABLE schedule_entries (schedule_entry_id TEXT PRIMARY KEY, plan_id TEXT)");
   for (const id of ["PLAN-A", "PLAN-B", "PLAN-C"])
@@ -286,24 +296,20 @@ function outputs(db: HarnessDb) {
 export function runScenarioG() {
   const fresh = tempDb().db;
   migrate(fresh);
-  const legacy = createLegacyDatabase().db;
-  opened.push(legacy);
-  legacy
-    .prepare(
-      `INSERT INTO schedule_entries (schedule_entry_id, plan_id, current_location, rag, status, source_path)
-       VALUES ('SCH-LEGACY', 'PLAN-L6-01', 'L6', 'RED', 'active', 'docs/plans/PLAN-L6-01.md')`,
-    )
-    .run();
-  const before = tableShape(legacy, PRESERVED_TABLES);
-  migrate(legacy);
+  const legacy = createPlanretV33Fixture("0321f31c");
+  const projectBefore = projectV2Snapshot(legacy.db);
+  const migration = migrate(legacy.db);
   const freshOut = outputs(fresh);
-  const legacyOut = outputs(legacy);
+  const legacyOut = outputs(legacy.db);
+  const legacyTables = tableNamesOf(legacy.db);
   return {
     freshOut,
     legacyOut,
     leaked: JSON.stringify(legacyOut).includes("PLAN-L6-01"),
-    before,
-    after: tableShape(legacy, PRESERVED_TABLES),
+    migration,
+    projectBefore,
+    projectAfter: projectV2Snapshot(legacy.db),
+    retiredTablesAfter: PLANRET_V33_TABLES.filter((table) => legacyTables.has(table)),
   };
 }
 
