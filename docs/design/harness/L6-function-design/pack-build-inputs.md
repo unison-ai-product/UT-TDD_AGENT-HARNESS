@@ -1,7 +1,7 @@
 ---
 layer: L6
 artifact_type: design_doc
-status: confirmed
+status: draft
 sub_doc: function-spec
 artifact_role: topic_pack_build_inputs
 pair_artifact: docs/test-design/harness/L7-pack-build-inputs-test-design.md
@@ -9,7 +9,7 @@ related_l0: docs/governance/ut-tdd-agent-harness-concept_v3.1.md
 issue: 1882
 ---
 
-> **L6 contract marker**: `selectPackBuildInputs(treePaths, exists?) => PackBuildInputSelection` (tagged source の Git tree の path 一覧から Pack のビルド入力を選ぶ純粋関数。`src/setup/pack-build-inputs.ts` に置く) は unit-test-granularity contract である (未実装の目標契約。関数名は実装で変えてよいが、契約の意味は変えない)。pre: `treePaths` は `git ls-tree -r` 相当の tracked path (index を読まない)。post: 固定の 3 file と V-model テンプレート (§3) が全て tree に在るときだけ `ok: true` とその path の昇順の一覧を返し、1 件でも欠ければ書き出し前に止める理由コード (§4) を返す。invariant: ビルド入力の選択規則は repo 全体でこの 1 関数だけが持ち、`sync-pack` / `package` / テストの補助は同じ関数を呼ぶ。oracle は `docs/test-design/harness/L7-pack-build-inputs-test-design.md` の `CANDIDATE-U-PKBIN-001`〜`017` が固定する (正式 ID `U-PKBIN-*` への昇格は、src を含まない昇格 PR で行う)。
+> **L6 contract marker**: `selectPackBuildInputs(treePaths, exists?) => PackBuildInputSelection` (tagged source の Git tree の path 一覧から Pack のビルド入力を選ぶ純粋関数。`src/setup/pack-build-inputs.ts` に置く) は unit-test-granularity contract である (未実装の目標契約。関数名は実装で変えてよいが、契約の意味は変えない)。pre: `treePaths` は `git ls-tree -r` 相当の tracked path (index を読まない)。post: 固定の 3 file と V-model テンプレート (§3) が全て tree に在るときだけ `ok: true` とその path の昇順の一覧を返し、1 件でも欠ければ書き出し前に止める理由コード (§4) を返す。invariant: ビルド入力の選択規則は repo 全体でこの 1 関数だけが持ち、`sync-pack` / `package` / テストの補助は同じ関数を呼ぶ。oracle は `docs/test-design/harness/L7-pack-build-inputs-test-design.md` の `CANDIDATE-U-PKBIN-001`〜`017` と `020`〜`027` が固定する (正式 ID `U-PKBIN-*` への昇格は、src を含まない昇格 PR で行う)。
 
 # Pack のビルド入力の一覧と検査 (Issue #1882)
 
@@ -127,6 +127,18 @@ export function selectPackBuildInputs(
 - **不変**: `sourcePath` の bytes は変換しない。C1 名は現行の配布名のまま変えない (名前の変更は本契約の範囲外)。
 - **受入**: 同じ計画 (plan) で、`missingRequired` が 0、意図しない削除 (unintended deletions) が 0 であること。`sync-pack --prune-local` は、`c1Name` の集合を保護集合に入れる (§5)。
 
+### 5.2.1 Node builder の asset alias と source path (#2234)
+
+`scripts/build-node.mjs` は source tree の文書・skill を esbuild の alias として bundle に取り込む。alias の左辺は C1 consumer が要求する識別名、右辺は現在の source tree にある物理 path であり、同じ値として扱わない。再編後も alias の左辺とその集合を維持し、右辺だけを配置表から解決する。
+
+- **識別名の正本**: gate 文書は `ut-tdd-gate-assets/<C1 path>`、oracle baseline と bun allowlist はそれぞれ既存の単一 alias 名を維持する。skills は TPR-001 の source root `skills/` と target root `product/parts/skills/` の両方から、tracked path の相対名を抽出する。相対名を `ut-tdd-skills/<relative-name>` の論理 alias にし、物理 root prefix は alias key に含めない。TPR-001 の source と target のいずれから抽出しても同じ相対名になることを要求する。gate-design、oracle baseline、bun allowlist は既存 consumer の C1 名を TPR-020 に逆引きして source path を求める。配置規則が無い `docs/process/gates.md` と `docs/process/vmodel-contract.yaml` は現在の source path を使う。
+- **既存 resolver の利用**: §5.2 の source 解決と同じ resolver に tracked source path 集合と各 C1 名を渡し、得られた `sourcePath` だけを build input とする。resolver の関数名は固定しない。gate/oracle/allowlist alias key は resolver の結果で変更しない。skills の相対名抽出は TPR-001 の2 root に限定し、他の手書き物理 prefix や source path からの alias key 生成を追加しない。移動規則の唯一の正本は `target-placement-registry.md` の TPR 行である。
+- **維持する集合**: alias は skills、gate 3 assets、oracle baseline、bun allowlist をそれぞれ全件解決する。skills は現行どおり拡張子 `.md`・`.yaml`・`.yml` (大文字小文字不問) の tracked file を対象とする。現在の 92 skills / 合計 97 alias は監査時点の観測値であり、件数を契約に固定しない。skills が 0 件、必須 alias の source が欠落、同じ skill 相対名に TPR-001 の複数実体がある、又は C1 名に複数 source が対応する場合は build を開始せず失敗する。consumer が要求する C1 名と異なる source を選ぶ誤配線は、独立した alias-plan oracle で検出する (同じ検査を runtime に重複実装しない)。非ゼロの将来の skills 集合は C1 名と source の全件対応が確認できれば受理する。
+- **layout**: 旧配置だけ、TPR 移動後だけ、各 asset が旧・新どちらかに置かれた混在 tree を扱う。TPR の逆引きで各 C1 名の source を一つだけ求める。同じ C1 名に対応する旧 path と移動先の両方が tree にある場合 (skills では同じ相対名の二重実体) は重複として拒否し、どちらかを優先して隠さない。alias の key に旧 path と新 path の両方を追加してはならない。欠落・同名重複・誤配線は、後勝ちや静かな省略で処理せず fail-closed とする。
+- **Pack 選択との境界**: alias の C1 名集合と `selectPackBuildInputs` の C1 `paths` 集合を維持する。`sourcePath` は §5.2 の source/C1 resolver の解決値に限り、C1 名・artifact path・公開 tar / manifest inventory を変えない。`missingRequired` と意図しない削除はともに 0 であることを同一 plan で確認する。
+- **実 build の確認**: unit fixture では全 alias 計画を独立の期待集合と比較する。旧・移動後・混在の各 tracked tree で `scripts/build-node.mjs` も実行し、metafile では実際の consumer が使った input source を確認し、生成 bundle から consumer が読み取る値を復号して期待値と照合する。未使用 alias が metafile に現れることは要求しない。build-node の alias 計画を誤配線する変異は unit oracle が検出し、実 runtime に同じ問題を検出する重複機構を加えない。欠落・重複など契約上拒否する不正入力では bundle を作らない。C1 の選択集合に増減がないことも別途確認する。
+- **実装順序**: #2234 の source/C1 写像が使える状態になってから、build-node の alias source 解決を実装する。後続の設計先行実装で alias 側だけを先に出さない。
+
 ## 6. 不変条件 (DbC)
 
 - Pre: 入力は tracked path の一覧のみ。選択は読み取りだけで、file を書かない。
@@ -138,7 +150,7 @@ export function selectPackBuildInputs(
 
 ## 7. oracle
 
-`CANDIDATE-U-PKBIN-001..017` と、§5.2 の `CANDIDATE-U-PKBIN-020`〜`023` (`docs/test-design/harness/L7-pack-build-inputs-test-design.md`。共有の `L7-unit-test-design.md` には足さない)。012 は L12 の受入
+`CANDIDATE-U-PKBIN-001..017` と、§5.2 の `CANDIDATE-U-PKBIN-020`〜`023`、§5.2.1 の `CANDIDATE-U-PKBIN-024`〜`027` (`docs/test-design/harness/L7-pack-build-inputs-test-design.md`。共有の `L7-unit-test-design.md` には足さない)。012 は L12 の受入
 (新しい clone での再現の実測。再現性の範囲は §7.1) である。013〜017 は §5.1 の期待集合の oracle、020〜022 は §5.2 の写像の oracle である。unit の oracle は path 区切りや実行 bit に依らず、tracked path だけを観測する。
 
 ### 7.1 再現性の定義

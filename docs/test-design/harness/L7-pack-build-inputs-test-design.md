@@ -4,7 +4,7 @@ layer: L7
 executed_at_layer: L7
 artifact_type: test_design
 pair_artifact: docs/design/harness/L6-function-design/pack-build-inputs.md
-status: confirmed
+status: draft
 updated: 2026-12-17
 issue: 1882
 ---
@@ -18,7 +18,7 @@ issue: 1882
 oracle の正本である。自動検証の `U-PKBIN-001`〜`011` と `U-PKBIN-013`〜`017` は、
 Red で登録した `it.fails` のテストから引用する。`CANDIDATE-U-PKBIN-012` は L12 受入として control が手動で実行する。
 実装 PR で Red を Green (`it` へ戻す) に切り替える (設計書保護 gate)。
-`CANDIDATE-U-PKBIN-020`〜`023` (§5.2) は契約のみで、実装 PR で Red test と同時に正規 ID へ昇格する。
+`CANDIDATE-U-PKBIN-020`〜`023` (§5.2) と `024`〜`027` (§5.2.1) は契約のみで、実装 PR で Red test と同時に正規 ID へ昇格する。
 
 ## 2. Oracle と手動受入
 
@@ -50,6 +50,10 @@ fixture は一時 Git repo (tracked は `git ls-tree` で観測) を使う。
 | `CANDIDATE-U-PKBIN-021` | consumer 名のうち 1 件だけ、配置規則を通した source が tree に無い (他は全て在る) | `ok: false`、`pack_build_input_mapping_missing` とその名前。prune も copy も行わず、`repoDir` は変わらない | 欠落した名前を黙って落とし、残りで `ok: true` にする |
 | `CANDIDATE-U-PKBIN-022` | (多対 1) 2 つの source path が同じ C1 名に解決される (他は全て正しい) | `ok: false`、`pack_build_input_mapping_duplicate` と当該の C1 名。写像は返らない | 重複を受理し、後勝ち・先勝ちで 1 件に畳む |
 | `CANDIDATE-U-PKBIN-023` | (1 対多) 1 つの source path が 2 つの C1 名に解決される。C1 名どうしの重複は無い (他は全て正しい) | `ok: false`、`pack_build_input_mapping_duplicate` と当該の source path。写像は返らない | C1 名の重複だけを検査し、1 つの source が複数の C1 名に出るのを受理する |
+| `CANDIDATE-U-PKBIN-024` | build-node の alias 計画を、TPR-001/020 適用前の旧配置、適用後の配置、各 asset が旧・新どちらかにある混在配置で作る。skills は TPR-001 の source/target root 以下の `.md` / `.yaml` / `.yml` (大小不問) の tracked 集合と `src/shared/embedded-skills.ts` の実 consumer specifier、gate 3 件・oracle baseline・bun allowlist の consumer specifier も与える | 3 layout 全てで consumer が要求する C1 alias key 集合と計画 key 集合が一致し、各 key は 1 件だけ。skill alias key は TPR-001 の source/target root から得た同じ相対名に基づく。技能数は固定せず、0 件は受理しない。旧・新双方に同じ相対名の実体を置いた別 fixture は重複として拒否 | 物理rootをalias keyに含める / alias を旧・新双方に重複登録する / 92 件を固定件数として扱う / 空の skills alias set を許す / consumer key の欠落や余剰を許す |
+| `CANDIDATE-U-PKBIN-025` | alias 計画の fixed assets を個別に追跡する。gate-design、oracle baseline、bun allowlist は TPR-020 の新 source path、`docs/process/gates.md` と `docs/process/vmodel-contract.yaml` は現行 path に置く。他の alias は全て正しい | consumer が使う既存の 3 gate alias、oracle alias、allowlist alias の key は変わらず、各 key が対応する正しい source のみを指す。移動後と混在のどちらでも C1 名集合は旧 layout と同一 | alias key と物理 source を同じ変数で置換する / moved governance asset を旧 path から読む / process asset を存在しない TPR 移動先へ向ける / 別 asset を配線する |
+| `CANDIDATE-U-PKBIN-026` | 024/025 の完全な fixture から一つだけ独立に変異: skills を 0 件にする、各必須 asset を一つ欠落させる、同じ C1 名に旧・新 source の二重実体を置く、又は alias 計画の source を別 asset に変える | 0 件・欠落・二重実体は build 開始前に明示的な失敗。source を誤配線する変異は独立の alias-plan oracle が期待値との不一致を検出する。失敗時に成功用 alias key 集合を静かに縮めない | 空集合・欠落・重複を許す / alias-plan oracle が誤配線変異を見逃す / runtime に同じ誤配線検出を重複実装する |
+| `CANDIDATE-U-PKBIN-027` | 024/025 の旧・移動後・混在 tracked tree 各々で `scripts/build-node.mjs` を実行し、metafile と bundle を確認する。別途、全 alias 計画を独立期待値と照合する。欠落・重複 fixture は build entrypoint の拒否を確認し、誤配線は alias 計画の変異として検査する | metafile は実際に consumer が使った input source を示し、bundle から consumer が読む値を復号すると期待値と一致する。未使用 alias が metafile に載ることは要求しない。alias 計画の全 key と source 対応は独立期待値に一致する。C1 alias key 集合と `selectPackBuildInputs` の C1 `paths` 集合は基準と一致し、増減・missingRequired・意図しない削除が無い。欠落・重複入力は bundle を作らず停止する | 未使用 alias の metafile 出現を必須にする / runtime 検査を alias 計画の誤配線検査と重複させる / mapping unit test だけで actual consumer input を確認しない / alias 解決で C1 選択集合を変える |
 
 ## 2.1 Pack CLI テストの実行上限 (#1956)
 
