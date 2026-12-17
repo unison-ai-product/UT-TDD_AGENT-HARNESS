@@ -169,15 +169,18 @@ describe("design-protection retirement contract Red", { timeout: 180_000 }, () =
       cleanup(merged.root);
     }
 
-    // (b) 宣言が merge-base より前の commit にだけある: 除外されるので BLOCK のまま
-    const early = check({ ...STANDARD, subject: "feat: change", before: [RETIRE_SUBJECT] });
-    try {
-      expect(early.result.ok).toBe(false);
-      expect(early.result.violations.map((v) => v.code)).toContain("protected-modified");
-      expect(reasons(early.result)).toEqual([]);
-      expect((early.result as unknown as { retirement?: unknown }).retirement).toBeUndefined();
-    } finally {
-      cleanup(early.root);
+    // (b) 宣言が merge-base より前の commit にだけある (間に通常 commit を挟み、merge-base の祖先にのみ存在)。
+    //     (b2) 境界: 宣言が merge-base 自身の commit にある。どちらも除外されて BLOCK のまま
+    for (const before of [[RETIRE_SUBJECT, "chore: spacer"], [RETIRE_SUBJECT]]) {
+      const early = check({ ...STANDARD, subject: "feat: change", before });
+      try {
+        expect(early.result.ok).toBe(false);
+        expect(early.result.violations.map((v) => v.code)).toContain("protected-modified");
+        expect(reasons(early.result)).toEqual([]);
+        expect((early.result as unknown as { retirement?: unknown }).retirement).toBeUndefined();
+      } finally {
+        cleanup(early.root);
+      }
     }
 
     // (c) 宣言が範囲内の非 tip の通常 commit にある: 有効なので PASS
