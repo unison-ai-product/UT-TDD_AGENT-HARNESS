@@ -45,7 +45,7 @@
   "src/setup/templates.ts": { "lines": 520, "functionExcess": null },
   "src/state-db/feedback-projections.ts": { "lines": 775, "functionExcess": 52 },
   "src/state-db/projection-writer.ts": { "lines": 1823, "functionExcess": null },
-  "src/state-db/spec-ir-projections.ts": { "lines": 1969, "functionExcess": 94 },
+  "src/state-db/spec-ir-projections.ts": { "lines": 1968, "functionExcess": 94 },
   "src/state-db/stop-refresh-coordinator.ts": { "lines": 602, "functionExcess": null },
   "src/state-db/token-tracker.ts": { "lines": 638, "functionExcess": null },
   "src/task/proposal-document-packs-operations.ts": { "lines": 522, "functionExcess": null },

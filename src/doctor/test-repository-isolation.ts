@@ -56,8 +56,9 @@ repositoryReadContracts["tests/privacy-scan-distribution.test.ts"] = {
 
 repositoryReadContracts["tests/design-root.test.ts"] = {
   mode: "head_snapshot",
-  calls: 1,
-  reason: "missing consumer roots preserve the immutable HEAD gate definition fallback bytes",
+  calls: 3,
+  reason:
+    "missing consumer roots preserve the immutable HEAD gate definition fallback bytes; V-model roots and catalog rows resolve in HEAD (CANDIDATE-U-VROOT-004/009)",
 };
 
 repositoryReadContracts["tests/disposition/projection.test.ts"] = {
