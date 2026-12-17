@@ -1,7 +1,11 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { reviewAdmissionDenial } from "../src/cli/review-admission.ts";
 import { buildBlindReviewPacket } from "../src/feedback/blind-review-packet.ts";
 import { reviewerAdmissionDenial } from "../src/feedback/review-admission-check.ts";
+import { projectReviewVerdict } from "../src/feedback/review-attestation.ts";
 import {
   applyAttackDemotion,
   extractAttackTrials,
@@ -20,6 +24,31 @@ import { reviewerTierAtLeastAuthor } from "../src/team/reviewer-tier.ts";
 
 const HEAD = "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2";
 const pass = (): VerdictExtraction => ({ verdict: "PASS", blockingFindings: [] });
+
+function attestRequest() {
+  return {
+    memoryId: "memory-blpkt",
+    pr: 2480,
+    exactHead: HEAD,
+    reviewRevision: "review-blpkt-1",
+    authorFamily: "claude" as const,
+    requestedAt: "2026-12-17T01:00:00.000Z",
+  };
+}
+
+function attestAs(role: string) {
+  return {
+    provider: "codex" as const,
+    role,
+    model: MODEL_IDS.codex.frontier,
+    pr: 2480,
+    head: HEAD,
+    reviewRevision: "review-blpkt-1",
+    startedAt: "2026-12-17T01:00:00.000Z",
+    completedAt: "2026-12-17T01:05:00.000Z",
+    exitCode: 0,
+  };
+}
 
 function receiptSource(verdict: string, attackTrials: number): ReviewReceiptSource {
   return {
@@ -186,6 +215,45 @@ describe("blind review packet (CANDIDATE-U-BLPKT)", () => {
     expect(extractVerdict("VERDICT: PASS\nFINDING[correctness]: f\nATTACK: x\n")).toEqual({
       ok: false,
       reasons: ["findings_on_pass"],
+    });
+  });
+});
+
+describe("実 verdict の経路での降格 (projectReviewVerdict)", () => {
+  function project(role: string, body: string) {
+    const root = mkdtempSync(join(tmpdir(), "ut-tdd-blpkt-demote-"));
+    const verdictFile = join(root, "reviewer.verdict");
+    try {
+      writeFileSync(verdictFile, body, "utf8");
+      return projectReviewVerdict({
+        repoRoot: root,
+        request: attestRequest(),
+        attestation: attestAs(role),
+        verdictFile,
+      });
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  }
+
+  it("CANDIDATE-U-BLPKT-016: blind role の反証 0 件の PASS は PASS-WEAK、反証 1 件以上は PASS で、receipt の鍵は変わらない", () => {
+    const weak = project("blind-reviewer", "VERDICT: PASS\n");
+    const strong = project("blind-reviewer", "ATTACK: 境界を試した\nVERDICT: PASS\n");
+    expect(weak).toMatchObject({ ok: true, receipt: { verdict: "PASS-WEAK" } });
+    expect(strong).toMatchObject({ ok: true, receipt: { verdict: "PASS" } });
+    if (!weak.ok || !strong.ok) throw new Error("expected projection to succeed");
+    expect(Object.keys(weak.receipt).sort()).toEqual(Object.keys(strong.receipt).sort());
+    expect(Object.hasOwn(weak.receipt, "attackTrials")).toBe(false);
+  });
+
+  it("CANDIDATE-U-BLPKT-017: blind 以外の role では降格せず、blind でも FLAG は不変", () => {
+    expect(project("reviewer", "VERDICT: PASS\n")).toMatchObject({
+      ok: true,
+      receipt: { verdict: "PASS" },
+    });
+    expect(project("blind-reviewer", "VERDICT: FLAG\nFINDING[correctness]: 欠陥\n")).toMatchObject({
+      ok: true,
+      receipt: { verdict: "FLAG" },
     });
   });
 });

@@ -179,3 +179,14 @@ export function applyAttackDemotion(
   if (extraction.verdict !== "PASS" || attackTrials >= 1) return extraction;
   return { ...extraction, verdict: "PASS-WEAK" };
 }
+
+/**
+ * 実 verdict の経路 (`projectReviewVerdict`) が使う抽出。blind review (role が `blind` で始まる lane) の
+ * verdict だけ、反証 0 件の PASS を PASS-WEAK に降格する。他の role は `extractVerdict` と同じ。
+ * L6 blind-review-packet.md §4.2 / §4.4 (CANDIDATE-U-BLPKT-016/017)。
+ */
+export function extractRoleVerdict(logText: string, role: string): Outcome<VerdictExtraction> {
+  const extracted = extractVerdict(logText);
+  if (!extracted.ok || !role.trim().toLowerCase().startsWith("blind")) return extracted;
+  return { ok: true, value: applyAttackDemotion(extracted.value, extractAttackTrials(logText)) };
+}
