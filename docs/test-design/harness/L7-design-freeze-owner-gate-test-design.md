@@ -14,7 +14,7 @@ owner: PM
 
 ## 1. 位置付け
 
-対になる設計文書は `docs/design/harness/L6-function-design/design-freeze-owner-gate.md` である。共有の `docs/test-design/harness/L7-unit-test-design.md` には行を足さない。本書が oracle の正本で、`U-DFRZ-001`〜`010` を宣言する。対応するテストは `tests/design-freeze-owner-red.test.ts` が引用する (code PR #2680 で Green 化済み、本 PR で正式 ID へ昇格)。`CANDIDATE-U-DFRZ-011`〜`012` は引用するテストがあるが、本 PR では昇格せず候補のまま残す。Issue #2784 で、L6 §2.1 (confirmed 文書の本文保護) に合わせて `U-DFRZ-010` の (b) の期待を改め、`CANDIDATE-U-DFRZ-013`〜`017` を足した。これらは同じテストファイルが引用し、まだ実装の無い期待は `it.fails` (期待 Red) で置く。
+対になる設計文書は `docs/design/harness/L6-function-design/design-freeze-owner-gate.md` である。共有の `docs/test-design/harness/L7-unit-test-design.md` には行を足さない。本書が oracle の正本で、`U-DFRZ-001`〜`010` を宣言する。対応するテストは `tests/design-freeze-owner-red.test.ts` が引用する (code PR #2680 で Green 化済み、本 PR で正式 ID へ昇格)。`CANDIDATE-U-DFRZ-011`〜`012` は引用するテストがあるが、本 PR では昇格せず候補のまま残す。Issue #2784 で、L6 §2.1 (confirmed 文書の本文保護) に合わせて `U-DFRZ-010` の (b) の期待を改め、`CANDIDATE-U-DFRZ-013`〜`017` を足した。これらは `tests/design-freeze-owner-confirmed-body-red.test.ts` が引用し、まだ実装の無い期待は `it.fails` (期待 Red) で置く。
 
 ## 2. fixtures
 
