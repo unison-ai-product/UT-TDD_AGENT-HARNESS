@@ -137,10 +137,18 @@ function addedLines(input: RetirementInput, path: string): string[] {
 }
 
 function idReasons(input: RetirementInput): { removed: string[]; reasons: RetirementReason[] } {
-  const docsBase = idsAt(input, input.mergeBase, "docs/test-design", false);
-  const docsHead = idsAt(input, input.headCommit, "docs/test-design", true);
-  const testsBase = idsAt(input, input.mergeBase, "tests", false);
-  const testsHead = idsAt(input, input.headCommit, "tests", false);
+  const docsBase = idsAt(input, {
+    commit: input.mergeBase,
+    pathspec: "docs/test-design",
+    skipNotes: false,
+  });
+  const docsHead = idsAt(input, {
+    commit: input.headCommit,
+    pathspec: "docs/test-design",
+    skipNotes: true,
+  });
+  const testsBase = idsAt(input, { commit: input.mergeBase, pathspec: "tests", skipNotes: false });
+  const testsHead = idsAt(input, { commit: input.headCommit, pathspec: "tests", skipNotes: false });
   const docsGone = minus(docsBase, docsHead);
   const testsGone = minus(testsBase, testsHead);
   if (docsGone.length === 0 && testsGone.length === 0)
@@ -157,13 +165,15 @@ function minus(left: readonly string[], right: readonly string[]): string[] {
   return left.filter((id) => !exclude.has(id));
 }
 
+interface IdScope {
+  commit: string;
+  pathspec: string;
+  skipNotes: boolean;
+}
+
 /** commit の tree にある oracle ID。head 側の docs は退役注記の行を数えない。 */
-function idsAt(
-  input: RetirementInput,
-  commit: string,
-  pathspec: string,
-  skipNotes: boolean,
-): string[] {
+function idsAt(input: RetirementInput, scope: IdScope): string[] {
+  const { commit, pathspec, skipNotes } = scope;
   let out: string;
   try {
     out = decodeUtf8(

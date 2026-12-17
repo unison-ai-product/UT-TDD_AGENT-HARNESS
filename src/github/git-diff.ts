@@ -17,13 +17,13 @@ export type GitDiffAdapterErrorCode =
 export class GitDiffAdapterError extends Error {
   readonly code: GitDiffAdapterErrorCode;
   readonly path?: string;
-  readonly exitStatus?: number;
+  /** git が返した終了 status。子 process 失敗の時だけ入る。 */
+  exitStatus?: number;
 
-  constructor(code: GitDiffAdapterErrorCode, message: string, path?: string, exitStatus?: number) {
+  constructor(code: GitDiffAdapterErrorCode, message: string, path?: string) {
     super(message);
     this.code = code;
     this.path = path;
-    this.exitStatus = exitStatus;
     this.name = "GitDiffAdapterError";
   }
 }
@@ -45,12 +45,12 @@ export class SystemGitCommandPort extends SystemCommandGitPort implements GitCom
     } catch (error) {
       const detail = error instanceof Error ? error.message : String(error);
       const status = (error as { status?: unknown }).status;
-      throw new GitDiffAdapterError(
+      const failure = new GitDiffAdapterError(
         "git-command-failed",
         `git command failed: ${detail}`,
-        undefined,
-        typeof status === "number" ? status : undefined,
       );
+      if (typeof status === "number") failure.exitStatus = status;
+      throw failure;
     }
   }
 }
