@@ -275,6 +275,17 @@ describe("issue #2344 bookkeeping overlay Red oracles", () => {
     const requests: unknown[] = [];
     try {
       assertOverlayFixture(fixture);
+      const objectsBefore = git(
+        fixture.root,
+        "cat-file",
+        "--batch-all-objects",
+        "--batch-check=%(objectname)",
+      )
+        .trim()
+        .split("\n")
+        .sort();
+      const refsBefore = git(fixture.root, "for-each-ref", "--format=%(refname) %(objectname)");
+      const statusBefore = git(fixture.root, "status", "--porcelain", "--untracked-files=all");
 
       const gitPort = new SystemGitCommandPort(fixture.root);
       const systemPort = createSystemCodemodPort(gitPort);
@@ -333,6 +344,22 @@ describe("issue #2344 bookkeeping overlay Red oracles", () => {
           git(fixture.root, "rev-parse", `${fixture.base}:${path}`).trim(),
         );
       }
+      const objectsAfter = git(
+        fixture.root,
+        "cat-file",
+        "--batch-all-objects",
+        "--batch-check=%(objectname)",
+      )
+        .trim()
+        .split("\n")
+        .sort();
+      expect(objectsAfter).toEqual(objectsBefore);
+      expect(git(fixture.root, "for-each-ref", "--format=%(refname) %(objectname)")).toBe(
+        refsBefore,
+      );
+      expect(git(fixture.root, "status", "--porcelain", "--untracked-files=all")).toBe(
+        statusBefore,
+      );
     } finally {
       removeTestTree(fixture.root);
     }

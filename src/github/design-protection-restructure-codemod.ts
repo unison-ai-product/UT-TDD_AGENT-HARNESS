@@ -10,7 +10,16 @@ import { runRestructureCodemodNode } from "./restructure-codemod-node.ts";
 export function createSystemCodemodPort(git: GitCommandPort): RestructureCodemodPort {
   const repoRoot = decodeUtf8(git.run(["rev-parse", "--show-toplevel"])).trim();
   return {
-    buildExpectedTree: (request) => runIsolatedCodemod(git, repoRoot, request),
+    buildExpectedTree: (request) => runIsolatedCodemod({ git, repoRoot, request }),
+  };
+}
+
+/** This port is only for a disposable tree-hash verifier checkout. */
+export function createTreeHashVerifierCodemodPort(git: GitCommandPort): RestructureCodemodPort {
+  const repoRoot = decodeUtf8(git.run(["rev-parse", "--show-toplevel"])).trim();
+  return {
+    buildExpectedTree: (request) =>
+      runIsolatedCodemod({ git, repoRoot, request, transferTreesToVerifier: true }),
   };
 }
 
@@ -28,11 +37,17 @@ interface TempGitCommand {
   input?: Buffer;
 }
 
-function runIsolatedCodemod(
-  git: GitCommandPort,
-  repoRoot: string,
-  request: Parameters<RestructureCodemodPort["buildExpectedTree"]>[0],
-): ReturnType<RestructureCodemodPort["buildExpectedTree"]> {
+function runIsolatedCodemod({
+  git,
+  repoRoot,
+  request,
+  transferTreesToVerifier = false,
+}: {
+  git: GitCommandPort;
+  repoRoot: string;
+  request: Parameters<RestructureCodemodPort["buildExpectedTree"]>[0];
+  transferTreesToVerifier?: boolean;
+}): ReturnType<RestructureCodemodPort["buildExpectedTree"]> {
   const tempRoot = mkdtempSync(join(tmpdir(), "ut-tdd-dprot-restructure-"));
   const repo = join(tempRoot, "repo");
   const reportFile = join(tempRoot, "codemod-report.json");
@@ -59,7 +74,7 @@ function runIsolatedCodemod(
       env,
     });
     if (!effectiveTreeOid) return fail(1, "could not write effective tree");
-    return invokeInternalEntry({
+    const generated = invokeInternalEntry({
       repo,
       reportFile,
       baseCommit: inputs.baseCommit,
@@ -67,11 +82,54 @@ function runIsolatedCodemod(
       effectiveTreeOid,
       env,
     });
+    if (transferTreesToVerifier && generated.ok) {
+      if (!generated.effectiveTreeOid)
+        return fail(1, "codemod did not return the effective tree oid");
+      importVerifierTrees({
+        repoRoot,
+        repo,
+        trustedBase: request.codemodCommit,
+        treeOids: [generated.treeOid, generated.effectiveTreeOid],
+        env,
+      });
+    }
+    return generated;
   } catch (error) {
     return fail(1, errorMessage(error));
   } finally {
     rmSync(tempRoot, { recursive: true, force: true });
   }
+}
+
+function importVerifierTrees({
+  repoRoot,
+  repo,
+  trustedBase,
+  treeOids,
+  env,
+}: {
+  repoRoot: string;
+  repo: string;
+  trustedBase: string;
+  treeOids: readonly [string, string];
+  env: NodeJS.ProcessEnv;
+}): void {
+  if (!/^[0-9a-f]{40}$/.test(trustedBase) || treeOids.some((oid) => !/^[0-9a-f]{40}$/.test(oid)))
+    throw new Error("invalid object id for verifier tree transfer");
+  const revisionInput = Buffer.from(`${treeOids[0]}\n${treeOids[1]}\n^${trustedBase}\n`, "ascii");
+  const pack = runTempGit({
+    repo,
+    args: ["pack-objects", "--stdout", "--revs"],
+    env,
+    timeout: 60_000,
+    input: revisionInput,
+  });
+  if (pack.length === 0) throw new Error("git pack-objects returned an empty pack");
+  new SystemGitCommandPort(repoRoot).run(["index-pack", "--stdin"], {
+    env,
+    input: pack,
+    timeout: 60_000,
+  });
 }
 
 function validOverlayRequest(
