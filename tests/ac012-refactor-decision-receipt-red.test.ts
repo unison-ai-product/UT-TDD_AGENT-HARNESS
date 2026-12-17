@@ -202,7 +202,7 @@ describe("#1128 CANDIDATE-U-REFACTOR-DECISION-004 (AC-012 Red)", () => {
     ).toBe(prepared.receiptRelativePath);
     expect(
       gitTextTrimmed(prepared.repoRoot, ["status", "--porcelain", "--untracked-files=all"]),
-    ).toBe("");
+    ).toBe(prepared.statusAfterRebuild);
     expect(onDisk).toEqual(prepared.receipt);
     expect(onDisk.decision).toBe("rejected");
     expect(onDisk.decision_digest).toBe(`sha256:${expectedDigest}`);
