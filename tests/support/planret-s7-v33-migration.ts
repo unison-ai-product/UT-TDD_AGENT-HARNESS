@@ -373,7 +373,13 @@ export function cleanupPlanretV33Fixtures(): void {
 }
 
 function queryRows(db: Pick<HarnessDb, "prepare">, table: string): Record<string, unknown>[] {
-  return db.prepare(`SELECT * FROM ${table} ORDER BY rowid`).all().map((row) => ({ ...row }));
+  return stableRows(db.prepare(`SELECT * FROM ${table}`).all().map((row) => ({ ...row })));
+}
+
+function stableRows(rows: Record<string, unknown>[]): Record<string, unknown>[] {
+  return rows.sort((left, right) =>
+    JSON.stringify(left).localeCompare(JSON.stringify(right)),
+  );
 }
 
 export function tableDefinitions(db: Pick<HarnessDb, "prepare">) {
@@ -397,13 +403,13 @@ export function retiredTableSnapshot(db: Pick<HarnessDb, "prepare">) {
     const selectColumns = columns.map((column) => `\"${column}\"`).join(", ");
     const storageTypes = columns.map((column) => `typeof(\"${column}\") AS \"${column}__storage\"`);
     const rows = db
-      .prepare(`SELECT ${selectColumns}, ${storageTypes.join(", ")} FROM ${table} ORDER BY rowid`)
+      .prepare(`SELECT ${selectColumns}, ${storageTypes.join(", ")} FROM ${table}`)
       .all()
       .map((row) => ({ ...row }));
     const ddl = db
       .prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?")
       .get(table)?.sql;
-    return { table, columns, ddl, rows };
+    return { table, columns, ddl, rows: stableRows(rows) };
   });
 }
 
@@ -418,8 +424,9 @@ export function snapshotPaths(root: string): string[] {
       .filter((name) => name.endsWith(".db"))
       .sort()
       .map((name) => join(dir, name));
-  } catch {
-    return [];
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
+    throw error;
   }
 }
 

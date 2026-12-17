@@ -125,6 +125,13 @@ describe("CANDIDATE-U-PLANRET-018(d) scanner の正例と負例 (合成入力)",
 });
 
 describe("CANDIDATE-U-PLANRET-018(g) 新規 DB と旧表入り DB の非 PLAN 動作", () => {
+  it("precondition: frozen old fixture has identifiable rows and migration completes at the current version", () => {
+    const g = runScenarioG();
+    expect(g.retiredRowIds.length).toBeGreaterThan(0);
+    expect(g.retiredRowIds.every((id) => id.length > 0)).toBe(true);
+    expect(g.migration.toVersion).toBe(32);
+  });
+
   it("CANDIDATE-U-PLANRET-018(g) text 推薦が新規 DB と旧表入り DB で同じ結果になる", () => {
     const g = runScenarioG();
     expect(g.legacyOut.recommend).toEqual(g.freshOut.recommend);
@@ -134,7 +141,9 @@ describe("CANDIDATE-U-PLANRET-018(g) 新規 DB と旧表入り DB の非 PLAN �
     expect(g.legacyOut.digest).toEqual(g.freshOut.digest);
   });
   it("CANDIDATE-U-PLANRET-018(g) 旧表の行が出力に現れない", () => {
-    expect(runScenarioG().leaked).toBe(false);
+    const g = runScenarioG();
+    expect(g.retiredRowIds.length).toBeGreaterThan(0);
+    expect(g.leaked).toBe(false);
   });
   it.fails("CANDIDATE-U-PLANRET-018(g) v33後もProject V2 3表の全行を保ち、PLAN旧表を退役する", () => {
     const g = runScenarioG();

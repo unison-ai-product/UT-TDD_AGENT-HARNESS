@@ -15,6 +15,7 @@ import {
   createPlanretV33Fixture,
   PLANRET_V33_TABLES,
   projectV2Snapshot,
+  retiredTableSnapshot,
 } from "./planret-s7-v33-migration.ts";
 import {
   cleanupPlanretS3MigrationFixtures,
@@ -297,6 +298,23 @@ export function runScenarioG() {
   const fresh = tempDb().db;
   migrate(fresh);
   const legacy = createPlanretV33Fixture("0321f31c");
+  const retiredBefore = retiredTableSnapshot(legacy.db);
+  const retiredRowIds = retiredBefore.flatMap(({ table, rows }) => {
+    const idColumn: Record<string, string> = {
+      plan_registry: "plan_id",
+      schedule_entries: "schedule_entry_id",
+      activation_entries: "activation_entry_id",
+      activation_schedule_reviews: "activation_schedule_review_id",
+      execution_readiness_projection: "plan_id",
+      roadmap_rollups: "rollup_id",
+      roadmap_band_coverage: "band_id",
+      roadmap_gate_progress: "roadmap_gate_id",
+      github_review_lane_receipts: "review_lane_receipt_id",
+    };
+    return rows.map((row) => String(row[idColumn[table]] ?? ""));
+  });
+  if (retiredRowIds.some((id) => id.length === 0))
+    throw new Error("PLANRET v33 fixture must provide every retired row ID");
   const projectBefore = projectV2Snapshot(legacy.db);
   const migration = migrate(legacy.db);
   const freshOut = outputs(fresh);
@@ -305,7 +323,8 @@ export function runScenarioG() {
   return {
     freshOut,
     legacyOut,
-    leaked: JSON.stringify(legacyOut).includes("PLAN-L6-01"),
+    retiredRowIds,
+    leaked: retiredRowIds.some((id) => JSON.stringify(legacyOut).includes(id)),
     migration,
     projectBefore,
     projectAfter: projectV2Snapshot(legacy.db),

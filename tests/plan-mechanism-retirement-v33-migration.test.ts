@@ -146,12 +146,21 @@ describe("CANDIDATE-U-PLANRET-029 v33 fixture identity", () => {
 
 describe("CANDIDATE-U-PLANRET-029 versioned old-table retirement", () => {
   for (const scenario of shapeCases) {
+    it(`precondition: ${scenario.shape} legacy DB migrates through the current version without throwing`, () => {
+      const fixture = createPlanretV33Fixture(scenario.shape);
+      const outcome = migrateCapturingError(fixture.db);
+      expect(outcome.error).toBeUndefined();
+      expect(outcome.result?.toVersion).toBe(32);
+    });
+  }
+
+  for (const scenario of shapeCases) {
     it.fails(`CANDIDATE-U-PLANRET-029 ${scenario.shape} reaches v33 with exact schema, retained snapshot, and Project V2 rows`, () => {
       const fixture = createPlanretV33Fixture(scenario.shape);
       const oldRows = retiredTableSnapshot(fixture.db);
       const projectRows = projectV2Snapshot(fixture.db);
       const outcome = migrateCapturingError(fixture.db);
-      expect(outcome.error, "migration must complete without an unrelated exception").toBeUndefined();
+      if (outcome.error) throw outcome.error;
 
       expect(outcome.result?.toVersion).toBe(33);
       expect(fixture.db.userVersion()).toBe(33);
