@@ -12,7 +12,10 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { buildGateRunEvidence } from "../src/gate/run-evidence.ts";
 import { backfillGateRunEnvelopes } from "../src/gate/run-evidence-backfill.ts";
-import { GATE_RUN_TMP_PREFIX } from "../src/gate/run-evidence-envelope.ts";
+import {
+  GATE_RUN_ENVELOPE_CUTOFF,
+  GATE_RUN_TMP_PREFIX,
+} from "../src/gate/run-evidence-envelope.ts";
 import { nodeInventoryFs } from "../src/records/create-record-schema-install-hooks.ts";
 import {
   collectRecordInventory,
@@ -81,7 +84,25 @@ describe("gate-run-evidence family", () => {
     expect(read.ok).toBe(true);
   });
 
-  const LEGACY = { schema_version: 1, gate_run_id: "a", gate_id: "g", checked_at: "t" };
+  function strippedCurrentWriterOutput(): Record<string, unknown> {
+    const {
+      schema_id: _id,
+      schema_revision: _rev,
+      ...rest
+    } = buildGateRunEvidence({
+      repoRoot: "x",
+      gateId: "g",
+      status: "pass",
+      checkedAt: GATE_RUN_ENVELOPE_CUTOFF,
+    } as never);
+    return rest;
+  }
+  const LEGACY = {
+    schema_version: 1,
+    gate_run_id: "a",
+    gate_id: "g",
+    checked_at: "2026-12-01T00:00:00.000Z",
+  };
 
   it("CANDIDATE-U-RSUPG-021: the inventory never accepts an envelope-less record", () => {
     const dir = consumerRoot();
@@ -124,6 +145,9 @@ describe("gate-run-evidence family", () => {
       `{"schema_version":2,"gate_run_id":"a","gate_id":"g","checked_at":"t"}`,
       "{broken",
       `[1]`,
+      JSON.stringify({ ...LEGACY, checked_at: GATE_RUN_ENVELOPE_CUTOFF }),
+      JSON.stringify({ ...LEGACY, checked_at: "not-a-time" }),
+      JSON.stringify(strippedCurrentWriterOutput()),
       `{"schema_version":1,"schema_revision":2}`,
       `{"schema_version":1,"schema_revision":1}`,
       `{"schema_version":1}`,
