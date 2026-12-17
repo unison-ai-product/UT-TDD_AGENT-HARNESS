@@ -14,7 +14,7 @@ owner: PM
 
 ## 1. 位置付け
 
-対になる設計文書は `docs/design/harness/L6-function-design/blind-review-packet.md` の §4 方式、§5 不変条件、§6 単体契約である。共有の `docs/test-design/harness/L7-unit-test-design.md` には索引行を足さない。本書は候補の oracle `CANDIDATE-U-BLPKT-001`〜`015` を記録する。正式 ID `U-BLPKT-*` への昇格は、citing test が main に入った後の docs PR で行う。
+対になる設計文書は `docs/design/harness/L6-function-design/blind-review-packet.md` の §4 方式、§5 不変条件、§6 単体契約である。共有の `docs/test-design/harness/L7-unit-test-design.md` には索引行を足さない。本書は候補の oracle `CANDIDATE-U-BLPKT-001`〜`017` を記録する。正式 ID `U-BLPKT-*` への昇格は、citing test が main に入った後の docs PR で行う。
 
 ## 2. fixture
 
@@ -41,6 +41,8 @@ owner: PM
 | `CANDIDATE-U-BLPKT-013` | family の不一致 | 入力: authorFamily が codex で authorModel が claude の model。期待: `review_author_model_family_mismatch` で拒否する。反例: family を検査しない実装。レベル: unit。 |
 | `CANDIDATE-U-BLPKT-014` | 複数 model の最上位 | 入力: `highestRankModel` に (luna, sol)、(sol, luna)、(opus, fable)、(fable, opus)、(luna, 未知)、(未知, sol)。期待: sol、sol、fable、fable、undefined、undefined。最大の rank が先頭にあるケース ((sol, luna)、(fable, opus)) と末尾にあるケースの両方を持つ。反例: 先頭や最後を返す実装、未知を無視する実装、未知を拒否して末尾を返す実装。レベル: unit。 |
 | `CANDIDATE-U-BLPKT-015` | 利用上限で降格しない | 入力: `runReview` が最初の呼び出しで失敗を返す consume。期待: `runReview` は 1 回だけ呼ばれ、model は選定結果 (fable) のまま、失敗がそのまま返る。opus での再実行は無い。反例: 失敗時に別の model で再試行する実装。レベル: unit。 |
+| `CANDIDATE-U-BLPKT-016` | 実経路での降格 | 入力: `projectReviewVerdict` に blind 系 role (`blind-reviewer`) の attestation と、`VERDICT: PASS` のみで `ATTACK:` 行が無い verdict file を渡す。同じ入力で ATTACK 行が 1 件ある場合も実行する。期待: 前者の receipt の verdict は `PASS-WEAK`、後者は `PASS`。receipt の鍵集合は変わらない。反例: 抽出値をそのまま記録する実装、`attackTrials` を receipt に足す実装。レベル: unit。 |
+| `CANDIDATE-U-BLPKT-017` | blind 以外では降格しない | 入力: role が `blind` で始まらない (`reviewer`) の attestation と、ATTACK 行が無い `VERDICT: PASS` の verdict file。期待: receipt の verdict は `PASS` のまま。blind 系 role でも FLAG は降格で変わらない。反例: 全 role に降格を適用する実装。レベル: unit。 |
 
 ## 4. 既存テストとの関係
 
