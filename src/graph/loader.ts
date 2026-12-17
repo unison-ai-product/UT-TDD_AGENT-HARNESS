@@ -245,6 +245,37 @@ function dualRootMdDocs(repoRoot: string, oldRel: string): Array<{ path: string 
   return unionDualRootDocs(repoRoot, found);
 }
 
+/** 旧配置 `docs/...` か #2237 の新配置 `dev/docs/...` の下か。 */
+function isUnder(path: string, oldPrefix: string): boolean {
+  return path.startsWith(oldPrefix) || path.startsWith(`dev/${oldPrefix}`);
+}
+
+/**
+ * design の pair_artifact を test-design node の実 path へ解決する。旧新どちらの path で
+ * 書かれていても、文書 ID (placedDocId) で実在の node に結ぶ。解決できなければ参照をそのまま
+ * 返し、stale-edge として検出させる。
+ */
+function pairTarget(
+  pairArtifact: string | null | undefined,
+  testDesignPathById: ReadonlyMap<string, string>,
+): string | undefined {
+  if (!pairArtifact || !isUnder(pairArtifact, "docs/test-design/")) return undefined;
+  return testDesignPathById.get(placedDocId(pairArtifact)) ?? pairArtifact;
+}
+
+/** test-design の md を旧配置 docs/test-design と新配置 dev/docs/test-design から読む (文書 ID から実 path への索引付き)。 */
+function loadTestDesignDocs(repoRoot: string): {
+  testDesignDocs: TestDesignDocInput[];
+  testDesignPathById: Map<string, string>;
+} {
+  const testDesignDocs = dualRootMdDocs(repoRoot, "docs/test-design").map(({ path }) => ({
+    id: path,
+    path,
+  }));
+  const testDesignPathById = new Map(testDesignDocs.map((d) => [placedDocId(d.path), d.path]));
+  return { testDesignDocs, testDesignPathById };
+}
+
 // ---- main loader ------------------------------------------------------------
 
 /**
@@ -284,17 +315,20 @@ export function loadRelationGraphSourceSet(repoRoot: string): RelationGraphSourc
     path: FR_REGISTRY_DOC,
   }));
 
+  // 8 (先行). testDesignDocs: pair の参照先の解決に使う
+  const { testDesignDocs, testDesignPathById } = loadTestDesignDocs(repoRoot);
+
   // 7. designDocs: loadPairDocs → PairDoc を DesignDocInput に写像
   const designDocs: DesignDocInput[] = [];
   try {
     const pairDocs = loadPairDocs(repoRoot);
     for (const d of pairDocs) {
-      if (!d.path.startsWith("docs/design/")) continue;
+      if (!isUnder(d.path, "docs/design/")) continue;
       // pairs edge は design → test-design node。pairArtifact が docs/test-design/ を指す時のみ張る。
       // L2-screen 等の self / wireframe (docs/design 配下の mock) は vmodel 上の正当な group/self pair
       // だが test-design node ではないため、test-design への pairs edge にすると dangling 化する
       // (PLAN-L7-142、loader が vmodel の self/group-pair を盲目変換していた是正)。
-      const pairs = d.pairArtifact?.startsWith("docs/test-design/") ? d.pairArtifact : undefined;
+      const pairs = pairTarget(d.pairArtifact, testDesignPathById);
       designDocs.push({
         id: d.path, // path を安定 ID として使用
         path: d.path,
@@ -410,11 +444,6 @@ export function loadRelationGraphSourceSet(repoRoot: string): RelationGraphSourc
       // fail-open: optional root config may be absent.
     }
   }
-
-  // 8. testDesignDocs: docs/test-design/**/*.md と #2237 の新配置 dev/docs/test-design/**/*.md
-  const testDesignDocs: TestDesignDocInput[] = dualRootMdDocs(repoRoot, "docs/test-design").map(
-    ({ path }) => ({ id: path, path }),
-  );
 
   return {
     requirements,

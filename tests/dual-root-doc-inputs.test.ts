@@ -4,6 +4,10 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { loadRelationGraphSourceSet } from "../src/graph/loader.ts";
+import {
+  analyzeRelationImpact,
+  collectRelationGraphProjection,
+} from "../src/lint/relation-graph.ts";
 import { rowsToMoves } from "../src/restructure/target-placement.ts";
 import {
   PRODUCTION_ROW_IDS,
@@ -121,6 +125,42 @@ describe("relation graph loader: governance と test-design の dual-root 列挙
     expect(paths).toContain("docs/test-design/harness/proposal-document-coverage-routing.md");
     expect(paths).toContain("dev/docs/governance/README.md");
     expect(paths).toContain("dev/docs/test-design/harness/L7-unit/L7-widget-test-design.md");
+  });
+});
+
+describe("relation graph loader: design⇔test-design pair は配置にかかわらず接続される", () => {
+  const OLD_DESIGN = "docs/design/harness/L6-function-design/widget.md";
+  const NEW_DESIGN = "dev/docs/design/harness/L6-function-design/widget.md";
+  const OLD_L7 = "docs/test-design/harness/L7-widget-test-design.md";
+  const NEW_L7 = "dev/docs/test-design/harness/L7-unit/L7-widget-test-design.md";
+  const design = (pair: string): string =>
+    ["---", "layer: L6", "status: confirmed", `pair_artifact: ${pair}`, "---", "", "body", ""].join(
+      "\n",
+    );
+  const l7 = ["---", "layer: L7", "status: confirmed", "---", "", "body", ""].join("\n");
+
+  it.each([
+    ["旧配置のみ", OLD_DESIGN, OLD_L7, OLD_L7],
+    ["新配置のみ", NEW_DESIGN, NEW_L7, NEW_L7],
+    ["L7 だけ移動 (pair は旧 path のまま)", OLD_DESIGN, NEW_L7, OLD_L7],
+    ["design だけ移動 (pair は旧 path のまま)", NEW_DESIGN, OLD_L7, OLD_L7],
+  ])("%s", (_label, designPath, l7Path, pairRef) => {
+    withTree({ [designPath]: design(pairRef), [l7Path]: l7 }, (root) => {
+      const projection = collectRelationGraphProjection(loadRelationGraphSourceSet(root));
+      const pairEdges = projection.edges.filter((e) => e.kind === "pairs");
+      expect(pairEdges).toEqual([
+        expect.objectContaining({
+          from: `design:${designPath}`,
+          to: `test-design:${l7Path}`,
+        }),
+      ]);
+      const impact = analyzeRelationImpact({ changedPaths: [l7Path], projection });
+      expect(impact.findings.filter((f) => f.code === "stale-edge")).toEqual([]);
+      expect(impact.ok).toBe(true);
+      expect(impact.actions).toContainEqual(
+        expect.objectContaining({ kind: "update-paired-artifact", nodeId: `design:${designPath}` }),
+      );
+    });
   });
 });
 
