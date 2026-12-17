@@ -19,7 +19,6 @@ import { canary7SettingsRaw } from "./support/canary7-claude-settings.ts";
 
 type Migrate = (repoRoot: string) => string[];
 
-const MODULE_SPEC = ["..", "src", "setup", "consumer-claude-guard-migration.ts"].join("/");
 const SETTINGS = ".claude/settings.json";
 const roots: string[] = [];
 afterEach(() => {
@@ -27,7 +26,7 @@ afterEach(() => {
 });
 
 async function loadMigrate(): Promise<Migrate> {
-  const mod = (await import(/* @vite-ignore */ MODULE_SPEC)) as {
+  const mod = (await import("../src/setup/consumer-claude-guard-migration.ts")) as {
     migrateCanary7RecordingHooks?: Migrate;
   };
   expect(typeof mod.migrateCanary7RecordingHooks).toBe("function");

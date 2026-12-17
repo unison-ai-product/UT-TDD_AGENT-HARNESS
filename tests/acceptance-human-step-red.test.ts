@@ -25,8 +25,7 @@ type Lint = {
 };
 
 const MODULE_PATH = "src/lint/acceptance-human-step.ts";
-const MODULE_SPEC = ["..", "src", "lint", "acceptance-human-step.ts"].join("/");
-const loadModule = () => import(/* @vite-ignore */ MODULE_SPEC);
+const loadModule = () => import("../src/lint/acceptance-human-step.ts");
 const CHECK_ID = "acceptance-human-step";
 const snapshotRoot = headSnapshotRoot();
 const tempRoots: string[] = [];

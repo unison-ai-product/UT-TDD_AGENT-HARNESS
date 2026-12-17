@@ -193,10 +193,11 @@ describe("projection writer input absence (AC-037 c)", () => {
       const pack = join(parent, "pack");
       mkdirSync(join(pack, "skills"), { recursive: true });
       expect(rebuild(pack).ok).toBe(true);
-      for (const name of ["dev", "product"]) {
-        const placed = join(parent, `only-${name}`);
-        mkdirSync(join(placed, name), { recursive: true });
-        expect(rebuild(placed).ok).toBe(true);
+      // #2237: 新配置だけを持つ入力 (dev/・product/) を入力なしと誤判定しない。
+      for (const layout of ["dev", "product"]) {
+        const moved = join(parent, `moved-${layout}`);
+        mkdirSync(join(moved, layout), { recursive: true });
+        expect(rebuild(moved).ok).toBe(true);
       }
     } finally {
       rmSync(parent, { recursive: true, force: true });

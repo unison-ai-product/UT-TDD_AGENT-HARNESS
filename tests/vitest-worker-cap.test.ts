@@ -27,8 +27,7 @@ type Resolve = (input: { env: { CI?: string }; cpuCount: number }) => number | u
 // Red では実物を読み、対の通常 it では実装に依らない代用 (何もしない関数) を使う。
 async function loadResolve(t: RedContextAsync): Promise<Resolve> {
   if (t.mode === "pair") return () => undefined;
-  const modulePath = "../src/runtime/vitest-worker-cap.ts";
-  const mod = (await import(/* @vite-ignore */ modulePath)) as Record<string, unknown>;
+  const mod = (await import("../src/runtime/vitest-worker-cap.ts")) as Record<string, unknown>;
   t.expect(typeof mod.resolveLocalVitestMaxWorkers).toBe("function");
   return mod.resolveLocalVitestMaxWorkers as Resolve;
 }
