@@ -221,52 +221,55 @@ describe("restructure tree hash: claim scope and record (Red)", () => {
   greenOracle(
     "CANDIDATE-U-RTREEHASH-042: success needs every one of RP 1-4, checks 1-7, 2 envs, rerun diff 0, clean status",
     (t) => {
-      withScenario((s) => {
-        t.expect(build(t, s).record.verdict).toBe("success");
-        for (const k of ["1", "2", "3", "4"]) {
-          t.expect(
-            build(t, s, { rpChecks: { ...RP_PASS, [k]: "fail" } }).record.verdict,
-            `rp ${k}`,
-          ).not.toBe("success");
-        }
-        for (const k of ["1", "2", "3", "4", "5", "6", "7"]) {
-          for (const state of ["fail", "not_run"]) {
-            const out = build(t, s, { independentChecks: { ...ALL_PASS, [k]: state } });
-            t.expect(out.record.verdict, `check ${k} ${state}`).not.toBe("success");
+      withScenario(
+        (s) => {
+          t.expect(build(t, s).record.verdict).toBe("success");
+          for (const k of ["1", "2", "3", "4"]) {
+            t.expect(
+              build(t, s, { rpChecks: { ...RP_PASS, [k]: "fail" } }).record.verdict,
+              `rp ${k}`,
+            ).not.toBe("success");
           }
-        }
-        const linux = fakeRun(s);
-        t.expect(
-          build(t, s, { environments: [linux.environment] }).record.verdict,
-          "single environment",
-        ).not.toBe("success");
-        const rerun = fakeRun(s, {
-          result: { rerun_expected_tree: "f".repeat(40), rerun_diff: 1 },
-        });
-        const rerunOut = build(t, s, { result: rerun.result });
-        t.expect(rerunOut.exit, "consistent different-hash rerun is nondeterministic").toBe(3);
-        t.expect(rerunOut.classification).toBe("nondeterministic");
-        t.expect(rerunOut.record).toBeUndefined();
-        const inconsistentRerun = fakeRun(s, {
-          result: { rerun_expected_tree: "f".repeat(40), rerun_diff: 0 },
-        });
-        const inconsistentWindows = fakeRun(s, {
-          result: inconsistentRerun.result,
-          env: { os: "win32" },
-        });
-        const inconsistent = build(t, s, {
-          result: inconsistentRerun.result,
-          environments: [inconsistentRerun.environment, inconsistentWindows.environment],
-        });
-        t.expect(inconsistent.exit).toBe(3);
-        t.expect(inconsistent.classification).toBe("nondeterministic");
-        t.expect(inconsistent.record).toBeUndefined();
-        const dirty = fakeRun(s, { env: { os: "win32", status_porcelain_empty: false } });
-        const dirtyOut = build(t, s, { environments: [linux.environment, dirty.environment] });
-        t.expect(dirtyOut.record?.verdict).not.toBe("success");
-        const repeated = build(t, s, { environments: [linux.environment, linux.environment] });
-        t.expect(repeated.record.verdict).toBe("partial");
-      }, { trustedBaseline: true });
+          for (const k of ["1", "2", "3", "4", "5", "6", "7"]) {
+            for (const state of ["fail", "not_run"]) {
+              const out = build(t, s, { independentChecks: { ...ALL_PASS, [k]: state } });
+              t.expect(out.record.verdict, `check ${k} ${state}`).not.toBe("success");
+            }
+          }
+          const linux = fakeRun(s);
+          t.expect(
+            build(t, s, { environments: [linux.environment] }).record.verdict,
+            "single environment",
+          ).not.toBe("success");
+          const rerun = fakeRun(s, {
+            result: { rerun_expected_tree: "f".repeat(40), rerun_diff: 1 },
+          });
+          const rerunOut = build(t, s, { result: rerun.result });
+          t.expect(rerunOut.exit, "consistent different-hash rerun is nondeterministic").toBe(3);
+          t.expect(rerunOut.classification).toBe("nondeterministic");
+          t.expect(rerunOut.record).toBeUndefined();
+          const inconsistentRerun = fakeRun(s, {
+            result: { rerun_expected_tree: "f".repeat(40), rerun_diff: 0 },
+          });
+          const inconsistentWindows = fakeRun(s, {
+            result: inconsistentRerun.result,
+            env: { os: "win32" },
+          });
+          const inconsistent = build(t, s, {
+            result: inconsistentRerun.result,
+            environments: [inconsistentRerun.environment, inconsistentWindows.environment],
+          });
+          t.expect(inconsistent.exit).toBe(3);
+          t.expect(inconsistent.classification).toBe("nondeterministic");
+          t.expect(inconsistent.record).toBeUndefined();
+          const dirty = fakeRun(s, { env: { os: "win32", status_porcelain_empty: false } });
+          const dirtyOut = build(t, s, { environments: [linux.environment, dirty.environment] });
+          t.expect(dirtyOut.record?.verdict).not.toBe("success");
+          const repeated = build(t, s, { environments: [linux.environment, linux.environment] });
+          t.expect(repeated.record.verdict).toBe("partial");
+        },
+        { trustedBaseline: true },
+      );
     },
   );
 

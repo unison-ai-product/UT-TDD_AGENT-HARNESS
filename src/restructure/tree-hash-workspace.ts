@@ -67,11 +67,7 @@ export function checkoutPinnedCommit(input: TreeHashInput, run: CleanRun): void 
     // Git's clean filter turns its worktree bytes into LF before comparing
     // them with the CRLF blob. Disable only text/EOL conversion in this clone
     // so the pre-gate status check detects byte edits without rewriting blobs.
-    writeFileSync(
-      join(run.checkoutPath, ".git", "info", "attributes"),
-      "* -text -eol\n",
-      "utf8",
-    );
+    writeFileSync(join(run.checkoutPath, ".git", "info", "attributes"), "* -text -eol\n", "utf8");
   }
   git(run.checkoutPath, ["checkout", "--quiet", "--detach", input.codemodCommit], { env });
   if (input.trustedBase !== undefined || !input.testCodemodPort) {
