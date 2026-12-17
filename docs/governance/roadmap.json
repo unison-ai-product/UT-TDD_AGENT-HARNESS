@@ -39,6 +39,9 @@
       "depends_on": [
         "S02"
       ],
+      "start_after": [
+        "S01"
+      ],
       "entry": [],
       "exit": [
         {
@@ -55,6 +58,7 @@
       "depends_on": [
         "S03"
       ],
+      "start_after": [],
       "entry": [],
       "exit": [
         {
@@ -83,6 +87,7 @@
       "depends_on": [
         "S04"
       ],
+      "start_after": [],
       "entry": [],
       "exit": [
         {
@@ -99,6 +104,7 @@
       "depends_on": [
         "S05"
       ],
+      "start_after": [],
       "entry": [],
       "exit": [
         {
@@ -115,6 +121,7 @@
       "depends_on": [
         "S06"
       ],
+      "start_after": [],
       "entry": [],
       "exit": [
         {
