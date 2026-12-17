@@ -12,10 +12,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { buildGateRunEvidence } from "../src/gate/run-evidence.ts";
 import { backfillGateRunEnvelopes } from "../src/gate/run-evidence-backfill.ts";
-import {
-  GATE_RUN_ENVELOPE_CUTOFF,
-  GATE_RUN_TMP_PREFIX,
-} from "../src/gate/run-evidence-envelope.ts";
+import { GATE_RUN_TMP_PREFIX } from "../src/gate/run-evidence-envelope.ts";
 import { nodeInventoryFs } from "../src/records/create-record-schema-install-hooks.ts";
 import {
   collectRecordInventory,
@@ -75,6 +72,7 @@ describe("gate-run-evidence family", () => {
     expect(evidence.schema_id).toBe("gate-run-evidence");
     expect(evidence.schema_revision).toBe(1);
     expect(evidence.schema_version).toBe(1);
+    expect(evidence.envelope_writer).toBe(true);
     const read = readRecord({
       registry: RECORD_SCHEMA_REGISTRY,
       expectedSchemaId: "gate-run-evidence",
@@ -93,7 +91,7 @@ describe("gate-run-evidence family", () => {
       repoRoot: "x",
       gateId: "g",
       status: "pass",
-      checkedAt: GATE_RUN_ENVELOPE_CUTOFF,
+      checkedAt: new Date().toISOString(),
     } as never);
     return rest;
   }
@@ -145,7 +143,7 @@ describe("gate-run-evidence family", () => {
       `{"schema_version":2,"gate_run_id":"a","gate_id":"g","checked_at":"t"}`,
       "{broken",
       `[1]`,
-      JSON.stringify({ ...LEGACY, checked_at: GATE_RUN_ENVELOPE_CUTOFF }),
+      JSON.stringify({ ...LEGACY, envelope_writer: true }),
       JSON.stringify({ ...LEGACY, checked_at: "not-a-time" }),
       JSON.stringify(strippedCurrentWriterOutput()),
       `{"schema_version":1,"schema_revision":2}`,
