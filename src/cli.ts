@@ -39,6 +39,7 @@ import { notifyClaudeFromMemory, parseNoticeKindOption } from "./cli/notify-clau
 import { registerPrMergeCommands } from "./cli/pr-merge.ts";
 import { registerReapCommands } from "./cli/reap.ts";
 import { registerLiveReviewCommands } from "./cli/review-live.ts";
+import { sessionStartRoadmapNext } from "./cli/roadmap-next.ts";
 import { contextSuggest } from "./context/doc-router.ts";
 import {
   DOCTOR_RUN_PROFILE_IDS,
@@ -1044,12 +1045,13 @@ session
   .command("start")
   .description("record SessionStart through the shared session-log core")
   .option("--session <id>", SESSION_OPTION_DESCRIPTION)
-  .action((opts: { session?: string }) => {
+  .action(async (opts: { session?: string }) => {
     const input = readHookInput(HOOK_EVENT_SESSION_START, opts.session);
     const repoRoot = requireRuntimeRepoRoot();
     const deps = nodeDeps(repoRoot, gitHead);
     dispatch(input, deps, HOOK_EVENT_SESSION_START);
     runSessionStartSideEffects({ repoRoot, input, deps });
+    await sessionStartRoadmapNext(repoRoot, program);
     process.stdout.write(`session-log: start ${input.session_id ?? "ut-tdd-cli"}\n`);
   });
 
@@ -1090,10 +1092,7 @@ session
       process.stderr.write("session-log: db refresh skipped (bun-runtime-refused)\n");
       return;
     }
-    const result = runCoalescedStopRefresh({
-      repoRoot,
-      generation: opts.generation,
-    });
+    const result = runCoalescedStopRefresh({ repoRoot, generation: opts.generation });
     const r = result.runs.at(-1);
     if (!result.owned || !r) {
       process.stderr.write("session-log: db refresh skipped (stale-generation)\n");
