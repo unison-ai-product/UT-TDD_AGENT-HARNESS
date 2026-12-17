@@ -12,10 +12,11 @@ import {
   sha256,
   str,
   type TreeHashOutcome,
+  trustedInput,
   verifyInput,
 } from "./support/restructure-tree-hash-fixture.ts";
 
-// Issue #2238 L7 §6 一致の主張の範囲と記録 (CANDIDATE-U-RTREEHASH-040〜045)。実装は未実装の Red。
+// Issue #2238 L7 §6 一致の主張の範囲と記録 (CANDIDATE-U-RTREEHASH-040〜045)。Green 済み oracle と Red を併記する。
 
 const ALL_PASS = {
   "1": "pass",
@@ -58,66 +59,8 @@ function build(
   });
 }
 
-function treeEntries(s: Scenario, treeOid: string): Map<string, Record<string, unknown>> {
-  return new Map(
-    Object.entries(s.repo.ls(treeOid)).map(([path, entry]) => [
-      path,
-      {
-        mode: entry.mode,
-        type: entry.mode === "160000" ? "commit" : "blob",
-        oid: entry.sha,
-        path,
-        pathBytes: Buffer.from(path),
-      },
-    ]),
-  );
-}
-
-function trustedInput(
-  s: Scenario,
-  exactHead: string,
-  calls: Record<string, unknown>[] = [],
-  extra: Record<string, unknown> = {},
-  mutateTrustedResult: (result: Record<string, unknown>) => Record<string, unknown> = (result) =>
-    result,
-): Record<string, unknown> {
-  if (!s.trustedBase) throw new Error("trusted baseline fixture required");
-  const bookkeeping = Object.fromEntries(
-    s.bookkeepingPaths.map((path) => [path, { content: `B ${path}\n` }]),
-  );
-  const effectiveFiles = { ...s.files, ...bookkeeping };
-  const effectiveTreeOid = s.repo.tree(effectiveFiles);
-  return verifyInput(s, exactHead, {
-    trustedBase: s.trustedBase,
-    trustedExpectedTree: (input: Record<string, unknown>) => {
-      calls.push(input);
-      return mutateTrustedResult({
-        ok: true,
-        trustedBase: s.trustedBase,
-        t0Commit: s.base,
-        effectiveTreeOid,
-        overlaidPaths: s.bookkeepingPaths,
-        treeOid: s.expectedTree,
-        treeEntries: treeEntries(s, s.expectedTree),
-        effectiveTreeEntries: treeEntries(s, effectiveTreeOid),
-        report: {
-          base_commit: s.base,
-          tree_oid: s.expectedTree,
-          effective_tree: effectiveTreeOid,
-          comparison_commit: {
-            parent: s.base,
-            tree: s.expectedTree,
-            verified: true,
-          },
-        },
-      });
-    },
-    ...extra,
-  });
-}
-
 describe("restructure tree hash: claim scope and record (Red)", () => {
-  redWithPreparationPair("CANDIDATE-U-RTREEHASH-040: a tree match alone is not success", (t) => {
+  greenOracle("CANDIDATE-U-RTREEHASH-040: a tree match alone is not success", (t) => {
     withScenario(
       (s) => {
         const head = s.head();
@@ -141,6 +84,10 @@ describe("restructure tree hash: claim scope and record (Red)", () => {
           );
           const digest = probe.result_sha256;
           t.expect(digest).toMatch(/^[0-9a-f]{64}$/);
+          t.expect(probe.environments).toHaveLength(1);
+          t.expect(probe.ok).toBe(true);
+          t.expect(probe.exit).toBe(0);
+          t.expect(probe.record.verdict).toBe("partial");
           const linux = {
             ...probe.environment,
             os: "linux",
@@ -217,52 +164,55 @@ describe("restructure tree hash: claim scope and record (Red)", () => {
   greenOracle(
     "CANDIDATE-U-RTREEHASH-042: success needs every one of RP 1-4, checks 1-7, 2 envs, rerun diff 0, clean status",
     (t) => {
-      withScenario((s) => {
-        t.expect(build(t, s).record.verdict).toBe("success");
-        for (const k of ["1", "2", "3", "4"]) {
-          t.expect(
-            build(t, s, { rpChecks: { ...RP_PASS, [k]: "fail" } }).record.verdict,
-            `rp ${k}`,
-          ).not.toBe("success");
-        }
-        for (const k of ["1", "2", "3", "4", "5", "6", "7"]) {
-          for (const state of ["fail", "not_run"]) {
-            const out = build(t, s, { independentChecks: { ...ALL_PASS, [k]: state } });
-            t.expect(out.record.verdict, `check ${k} ${state}`).not.toBe("success");
+      withScenario(
+        (s) => {
+          t.expect(build(t, s).record.verdict).toBe("success");
+          for (const k of ["1", "2", "3", "4"]) {
+            t.expect(
+              build(t, s, { rpChecks: { ...RP_PASS, [k]: "fail" } }).record.verdict,
+              `rp ${k}`,
+            ).not.toBe("success");
           }
-        }
-        const linux = fakeRun(s);
-        t.expect(
-          build(t, s, { environments: [linux.environment] }).record.verdict,
-          "single environment",
-        ).not.toBe("success");
-        const rerun = fakeRun(s, {
-          result: { rerun_expected_tree: "f".repeat(40), rerun_diff: 1 },
-        });
-        const rerunOut = build(t, s, { result: rerun.result });
-        t.expect(rerunOut.exit, "consistent different-hash rerun is nondeterministic").toBe(3);
-        t.expect(rerunOut.classification).toBe("nondeterministic");
-        t.expect(rerunOut.record).toBeUndefined();
-        const inconsistentRerun = fakeRun(s, {
-          result: { rerun_expected_tree: "f".repeat(40), rerun_diff: 0 },
-        });
-        const inconsistentWindows = fakeRun(s, {
-          result: inconsistentRerun.result,
-          env: { os: "win32" },
-        });
-        const inconsistent = build(t, s, {
-          result: inconsistentRerun.result,
-          environments: [inconsistentRerun.environment, inconsistentWindows.environment],
-        });
-        t.expect(inconsistent.exit).toBe(3);
-        t.expect(inconsistent.classification).toBe("nondeterministic");
-        t.expect(inconsistent.record).toBeUndefined();
-        const dirty = fakeRun(s, { env: { os: "win32", status_porcelain_empty: false } });
-        const dirtyOut = build(t, s, { environments: [linux.environment, dirty.environment] });
-        t.expect(dirtyOut.record?.verdict).not.toBe("success");
-        const repeated = build(t, s, { environments: [linux.environment, linux.environment] });
-        t.expect(repeated.record.verdict).toBe("partial");
-      });
+          for (const k of ["1", "2", "3", "4", "5", "6", "7"]) {
+            for (const state of ["fail", "not_run"]) {
+              const out = build(t, s, { independentChecks: { ...ALL_PASS, [k]: state } });
+              t.expect(out.record.verdict, `check ${k} ${state}`).not.toBe("success");
+            }
+          }
+          const linux = fakeRun(s);
+          t.expect(
+            build(t, s, { environments: [linux.environment] }).record.verdict,
+            "single environment",
+          ).not.toBe("success");
+          const rerun = fakeRun(s, {
+            result: { rerun_expected_tree: "f".repeat(40), rerun_diff: 1 },
+          });
+          const rerunOut = build(t, s, { result: rerun.result });
+          t.expect(rerunOut.exit, "consistent different-hash rerun is nondeterministic").toBe(3);
+          t.expect(rerunOut.classification).toBe("nondeterministic");
+          t.expect(rerunOut.record).toBeUndefined();
+          const inconsistentRerun = fakeRun(s, {
+            result: { rerun_expected_tree: "f".repeat(40), rerun_diff: 0 },
+          });
+          const inconsistentWindows = fakeRun(s, {
+            result: inconsistentRerun.result,
+            env: { os: "win32" },
+          });
+          const inconsistent = build(t, s, {
+            result: inconsistentRerun.result,
+            environments: [inconsistentRerun.environment, inconsistentWindows.environment],
+          });
+          t.expect(inconsistent.exit).toBe(3);
+          t.expect(inconsistent.classification).toBe("nondeterministic");
+          t.expect(inconsistent.record).toBeUndefined();
+          const dirty = fakeRun(s, { env: { os: "win32", status_porcelain_empty: false } });
+          const dirtyOut = build(t, s, { environments: [linux.environment, dirty.environment] });
+          t.expect(dirtyOut.record?.verdict).not.toBe("success");
+          const repeated = build(t, s, { environments: [linux.environment, linux.environment] });
+          t.expect(repeated.record.verdict).toBe("partial");
+        },
+        { trustedBaseline: true },
+      );
     },
   );
 
@@ -307,7 +257,7 @@ describe("restructure tree hash: claim scope and record (Red)", () => {
     },
   );
 
-  redWithPreparationPair(
+  greenOracle(
     "CANDIDATE-U-RTREEHASH-044: committing the record later changes neither tree nor the result",
     (t) => {
       withScenario(
@@ -375,7 +325,7 @@ describe("restructure tree hash: claim scope and record (Red)", () => {
     },
   );
 
-  redWithPreparationPair(
+  greenOracle(
     "CANDIDATE-U-RTREEHASH-050/051(i): trusted generation uses the gate TE once per independent run",
     (t) => {
       withScenario(
@@ -412,7 +362,7 @@ describe("restructure tree hash: claim scope and record (Red)", () => {
     },
   );
 
-  redWithPreparationPair(
+  greenOracle(
     "CANDIDATE-U-RTREEHASH-054(v): a valid-looking baseline from a side branch is rejected before the gate",
     (t) => {
       withScenario(
@@ -438,7 +388,7 @@ describe("restructure tree hash: claim scope and record (Red)", () => {
     },
   );
 
-  redWithPreparationPair(
+  greenOracle(
     "CANDIDATE-U-RTREEHASH-058: trusted generation inputs are reproducible and digest-covered",
     (t) => {
       withScenario(
@@ -466,7 +416,7 @@ describe("restructure tree hash: claim scope and record (Red)", () => {
     },
   );
 
-  redWithPreparationPair(
+  greenOracle(
     "CANDIDATE-U-RTREEHASH-057(iv)(v): trusted baseline and T0 returned by the gate must match the request",
     (t) => {
       withScenario(
@@ -493,7 +443,7 @@ describe("restructure tree hash: claim scope and record (Red)", () => {
     },
   );
 
-  redWithPreparationPair(
+  greenOracle(
     "CANDIDATE-U-RTREEHASH-061: no trusted baseline preserves legacy result bytes but cannot claim success",
     (t) => {
       withScenario((s) => {
@@ -505,6 +455,21 @@ describe("restructure tree hash: claim scope and record (Red)", () => {
         t.expect(out.result.inputs).not.toHaveProperty("trusted_base");
         t.expect(out.result.inputs).not.toHaveProperty("effective_tree");
         t.expect(out.result.inputs).not.toHaveProperty("overlaid_paths");
+
+        const mismatchTree = "f".repeat(40);
+        const treeMismatch = build(t, s, {
+          result: {
+            ...legacy,
+            expected_tree: mismatchTree,
+            rerun_expected_tree: mismatchTree,
+            match: false,
+          },
+        });
+        t.expect(treeMismatch.record.verdict).toBe("failure");
+        const failedCheck = build(t, s, {
+          independentChecks: { ...ALL_PASS, "3": "fail" },
+        });
+        t.expect(failedCheck.record.verdict).toBe("failure");
       });
     },
   );
