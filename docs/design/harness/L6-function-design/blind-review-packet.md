@@ -78,7 +78,7 @@ blind review は「成果物を仕様と自分で走らせたテストだけで�
 
 ### 4.4 `attackTrials` の配線の判断
 
-判断: review の経路は `extractAttackTrials` が返す値を唯一の供給源とし、`ReviewReceiptSource.attackTrials` へはこの値をそのまま渡す。`validCrossReviewSource` の閾値 (PASS は 1 以上、PASS-WEAK は 3 以上) は変えない。降格した PASS-WEAK は `attackTrials` が 0 なので、この検査を通らず、closure receipt の根拠にならない。これが降格の効果である。receipt の書き出し側への配線 (verdict file の封筒に `attackTrials` を足す) は custody の封筒の改訂を要するため、本書では行わず、供給源の一本化と検査の結合を oracle で固定する。
+判断: review の経路は `extractAttackTrials` が返す値を唯一の供給源とし、`ReviewReceiptSource.attackTrials` へはこの値をそのまま渡す。`validCrossReviewSource` の閾値 (PASS は 1 以上、PASS-WEAK は 3 以上) は変えない。降格した PASS-WEAK は `attackTrials` が 0 なので、この検査を通らず、closure receipt の根拠にならない。これが降格の効果である。receipt の書き出し側への配線 (verdict file の封筒に `attackTrials` を足す) は custody の封筒の改訂を要するため、本書では行わず、供給源の一本化と検査の結合を oracle で固定する。この `attackTrials` の供給は oracle 契約であり、本番の receipt 書き出し経路へは配線されていない。
 
 降格の適用点: 実 verdict の経路は `projectReviewVerdict` (`src/feedback/review-attestation.ts`) である。ここで `extractVerdict` の直後に、reviewer の `role` が `blind` で始まる (`reviewLaneForRole` が `blind-review` を返す規則と同じ) ときだけ、verdict file の本文に `extractAttackTrials` と `applyAttackDemotion` を適用し、その結果の verdict を receipt に記録する。他の role では適用しない。receipt の形は変えない (`attackTrials` の欄は足さない)。
 
