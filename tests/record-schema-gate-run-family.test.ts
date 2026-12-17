@@ -308,6 +308,34 @@ describe("gate-run-evidence family", () => {
       }
     });
 
+    // L6 §3 / §4 手順 3、record-schema-compat.md §8: 検査の前に tree を変えない。拒否されたら (a) も byte 不変。
+    for (const [label, other, reason] of [
+      ["a broken JSON", "{broken", "upgrade-inventory-incomplete"],
+      [
+        "an unreadable revision",
+        JSON.stringify({ schema_id: "gate-run-evidence", schema_revision: 2 }),
+        "version-not-readable",
+      ],
+    ] as const) {
+      it(`FROM predates the writer: a legacy record next to ${label} is left byte-identical on rejection`, () => {
+        const dir = consumerRoot();
+        const legacy = JSON.stringify(LEGACY);
+        writeFileSync(join(dir, ROOT, "a.json"), legacy);
+        writeFileSync(join(dir, ROOT, "z.json"), other);
+        let thrown: unknown;
+        try {
+          hooksWith(dir, "absent").checkRecordSchema();
+        } catch (error) {
+          thrown = error;
+        }
+        expect(thrown).toBeInstanceOf(ConsumerRecordSchemaIncompatibilityError);
+        expect((thrown as Error).message).toContain(reason);
+        expect(readFileSync(join(dir, ROOT, "a.json"), "utf8")).toBe(legacy);
+        expect(readFileSync(join(dir, ROOT, "z.json"), "utf8")).toBe(other);
+        expect(readdirSync(join(dir, ROOT)).sort()).toEqual(["a.json", "z.json"]);
+      });
+    }
+
     it("after the upgrade completed (FROM has the family) a later envelope loss is not repaired", () => {
       const dir = consumerRoot();
       writeFileSync(join(dir, ROOT, "x.json"), stripped());
