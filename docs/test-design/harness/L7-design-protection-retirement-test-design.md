@@ -4,6 +4,8 @@ layer: L7
 executed_at_layer: L7
 artifact_type: test_design
 status: draft
+owner: PM
+pair_artifact: docs/design/harness/L6-function-design/design-protection-retirement.md
 updated: 2026-12-16
 ---
 
