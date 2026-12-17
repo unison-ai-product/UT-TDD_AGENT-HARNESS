@@ -217,7 +217,10 @@ export function collectRecordInventory(
         schemaId === undefined &&
         (value as { schema_revision?: unknown }).schema_revision === undefined &&
         legacy !== undefined &&
-        (value as { schema_version?: unknown }).schema_version === legacy.schema_version
+        (value as { schema_version?: unknown }).schema_version === legacy.schema_version &&
+        legacy.required_keys.every(
+          (key) => typeof (value as Record<string, unknown>)[key] === "string",
+        )
       ) {
         records.push({
           path: relativePath,

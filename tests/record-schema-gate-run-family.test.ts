@@ -74,7 +74,7 @@ describe("gate-run-evidence family", () => {
 
   it("CANDIDATE-U-RSUPG-021: envelope-less schema_version 1 records count as revision 1", () => {
     const dir = consumerRoot();
-    const legacy = `{"schema_version":1,"gate_run_id":"a"}\n`;
+    const legacy = `{"schema_version":1,"gate_run_id":"a","gate_id":"g","checked_at":"t"}\n`;
     writeFileSync(join(dir, ROOT, "legacy.json"), legacy);
     writeFileSync(
       join(dir, ROOT, "new.json"),
@@ -104,6 +104,8 @@ describe("gate-run-evidence family", () => {
       `[1]`,
       `{"schema_version":1,"schema_revision":2}`,
       `{"schema_version":1,"schema_revision":1}`,
+      `{"schema_version":1}`,
+      `{"schema_version":1,"gate_run_id":"a"}`,
     ]) {
       const dir = consumerRoot();
       writeFileSync(join(dir, ROOT, "x.json"), body);
