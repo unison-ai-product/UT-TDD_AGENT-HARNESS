@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { importRepoModule } from "./support/repo-layout.ts";
 import {
   assertTpr056ProductionPlacement,
   assertTpr056SyntheticCoverage,
@@ -65,7 +66,7 @@ interface GenApi {
 }
 
 const load = async <T>(name: string): Promise<T> =>
-  (await import(/* @vite-ignore */ `../src/restructure/${name}.ts`)) as T;
+  (await importRepoModule(`src/restructure/${name}.ts`)) as T;
 const api = () => load<Api>("target-placement");
 
 const p = (

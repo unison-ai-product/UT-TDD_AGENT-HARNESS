@@ -7,9 +7,11 @@
  */
 import { describe, expect, it } from "vitest";
 import { loadIfPresent, moduleLoadState } from "./support/human-free-acceptance-fixtures.ts";
+import { specifierFrom } from "./support/repo-layout.ts";
 
 const MODULE_PATH = "src/lint/raci-table.ts";
-const MODULE_SPEC = "../src/lint/raci-table.ts";
+const TEST_PATH = "tests/raci-table-lint-red.test.ts";
+const MODULE_SPEC = specifierFrom(TEST_PATH, MODULE_PATH);
 const loadModule = () => import("../src/lint/raci-table.ts");
 
 type RaciResult = {
@@ -162,7 +164,7 @@ describe("Issue #770 Red: UTV4-AC-003 — 工程行の A は必ず 1 個", () =>
   });
 
   it("module が存在する場合は AC-003 の契約関数を export する", async () => {
-    const fixtureTestUrl = "file:///fixture/tests/raci-table-lint-red.test.ts";
+    const fixtureTestUrl = new URL(TEST_PATH, "file:///fixture/");
     const importPath = new URL(MODULE_SPEC, fixtureTestUrl);
     const sourcePath = new URL(MODULE_PATH, "file:///fixture/");
     expect(importPath.href).toBe(sourcePath.href);

@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { gitTextRaw as git } from "./support/git.ts";
+import { importRepoModule } from "./support/repo-layout.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
 /*
@@ -24,7 +25,7 @@ const CLAUDE_TRAILER = "Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com
 const CODEX_TRAILER = "Co-Authored-By: Codex <noreply@openai.com>";
 
 // 実装前は module が無い。import 先を変数に置いて型解決を遅らせ、tsc を通したまま各 test を Red にする。
-const FREEZE_MODULE = "../src/github/design-freeze-owner.ts";
+const FREEZE_MODULE = "src/github/design-freeze-owner.ts";
 
 interface FreezeTransition {
   path: string;
@@ -41,7 +42,7 @@ interface FreezeModule {
   };
 }
 
-const freezeModule = () => import(FREEZE_MODULE) as Promise<FreezeModule>;
+const freezeModule = () => importRepoModule<FreezeModule>(FREEZE_MODULE);
 
 const DFRZ_OK = {
   path: L3_PATH,
