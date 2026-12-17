@@ -1,7 +1,7 @@
 ---
 layer: L6
 artifact_type: design_doc
-status: confirmed
+status: draft
 owner: PM
 sub_doc: function-spec
 artifact_role: topic_restructure_codemod
@@ -23,6 +23,7 @@ issue: 2237
 
 | 日付 | 改訂 | 理由 |
 |---|---|---|
+| 2026-12-17 | #2748 r1 preference の反映 (§8・§13、Issue #2238) | pinned dependency preflight の停止条件に lockfile の読取/JSON decode と installed package の name mismatch を明記し、child 前の verifier failure と child status 2 の分類を区別した。L7 091/092 に test-only 除外と `nextResolve` の対照を加える。 |
 | 2026-12-10 / 11; 2026-12-15; 2026-12-17 | 独立検査 6・8 の契約と clarification (Issue #2238・#2530、§9・§13)、切替前列挙の検査 3 の明確化 (Issue #2237、PR #2653 r1 / #1078)、Vitest mock lifecycle の相対指定子 (Issue #2238、#1078) | L7 071〜088 と対で no-op 座標・source-to-head 対応・URL / absolute path・slice result を検証する。L7 090 と対で source→target 写像後の full name set/count/class の比較、既存 lint の実入力・出力保持を追加し、naming-lint の違反集合は検査 4 の D 完全一致に一本化した。L7 093 は direct vi.mock/doMock/unmock/doUnmock の first argument を relative path として扱う。 |
 | 2026-12-04 | 初版 (草案) | PO 決定 C' (2026-12-04) で、再編のリハーサルを canary.15 の出口から外し、工程 ④ の凍結の入口条件にした。2026-12-07 (月) の移動表の凍結 (repository-placement.md §4.1) と同時に review できる codemod の契約を置く。spike (PR #2246) の実測 (Issue #2196 のコメント 7403420191) で見つかった 5 つの論点 (履歴の記録、固定 commit の URL、末尾名の誤検知、独立した参照検査、Windows と git filter) をここで決める |
 | 2026-12-07 | r1 の review (PR #2254) の FLAG への対応 | (1) 解決表を独立した 4 つ目の入力にせず、codemod の commit の tree から読む形にして、RP §4.1 の 3 つの入力の契約に合わせた (§2・§6・§8・§10・§12 の判断 4・§13)。(2) Markdown の相対の参照を `./`・`../` に限らず、接頭辞の無い行き先を含めた (§5)。(3) 除外と特殊 blob (symlink・テキストでない blob) の判定の優先順位を決めた (§3) |
@@ -251,7 +252,7 @@ issue: 2237
 | 3 | 内容の理由で止めた | 使わない |
 
 - 判定の正本は報告の JSON であり、終了コードは従とする。終了コード 1 のときは報告が無いか不完全なので、止めた理由として扱わず、実装の誤りとして扱う。
-- #2238 手順 (PR #2322) の codemod child が内容の理由で `codemod_stopped` となる場合は終了コード 3、`input_missing`・`table_invalid` は終了コード 2 に当たる。これとは別に、production codemod の pinned dependency preflight (本節 §13、L7 091) は child 起動前の入力・前提失敗なので gate port は fail(2, detail) を返す。tree verifier は同じ preflight failure を classification `codemod_stopped`・exit 2 で報告し、detail prefix `codemod dependency resolution stopped before execution:` を付ける。実 child の status 2 は `table_invalid` であり、preflight 失敗と区別する。
+- #2238 手順 (PR #2322) の codemod child が内容の理由で `codemod_stopped` となる場合は child exit 3、`input_missing`・`table_invalid` は child exit 2 に当たる。これとは別に、production codemod の pinned dependency preflight (本節 §13、L7 091) は child 起動前の入力・前提失敗なので gate port は fail(2, detail) を返す。tree verifier は同じ preflight failure を classification `codemod_stopped`・exit 2 で報告し、detail prefix `codemod dependency resolution stopped before execution:` を付ける。tree verifier が child status 2 を受けた場合は classification `table_invalid`・exit 2 とし、preflight failure は child 未起動と detail で区別する。
 
 ## 9. exact head の作り方と、独立した参照検査
 
@@ -387,7 +388,7 @@ interface Check8Result { status: IndependentCheckStatus; reasons: readonly Check
 **入口と置き場** (凍結するのは境界だけで、file 名は実装の PR が決める)
 
 - 入口は `scripts/` の下の script とし、`ut-tdd` のサブコマンドにしない。人が使う入口は 5 つの option (§2.1) だけを受け付け、有効 tree の option を持たない。gate の port が使う内部の入口は、別の file とし、有効 tree を追加の入力として受け取る (file 名と渡し方は実装の PR が決め、人が使う入口の option にしない)。計測 (#2235) と codemod (#2237) の 2 つの入口を持つ。独立した参照検査 (§9) の入口は codemod の入口と別にしてよい。
-- **production codemod の pinned dependency preflight (#2238)**: gate port と tree verifier は、child 起動前に codemod commit tree の `package-lock.json` から `marked` と `typescript` の root dependency spec / `packages["node_modules/<name>"].version` が同じ exact version 文字列であることを確かめる。range、lock/package table/entry 欠落、解決先が `file:` でない・実在する regular file でない、または runner 側の解決済み package metadata の version が lock と違うと前提不成立で止める。loader は runner 側の `import.meta.resolve` が返した実 file URL だけを bootstrap の `registerHooks` に登録し、Node child の `--import` で渡す。隔離 checkout に `node_modules` を複製・install しない。これは exact version pin であり、resolved file の bytes や lock の `integrity` を別途検証する契約ではない。gate port は `fail(2, detail)`、tree verifier は child 実行前に `classification: "codemod_stopped"` / exit 2 と detail prefix `codemod dependency resolution stopped before execution:` を返す。通常の test-only codemod entry はこの bootstrap 対象外とする (L7 091–092)。
+- **production codemod の pinned dependency preflight (#2238)**: gate port と production tree verifier は child 起動前に、codemod commit tree の `package-lock.json` を読んで `marked` と `typescript` の root dependency spec と `packages["node_modules/<name>"].version` が同じ exact version 文字列であることを確かめる。lockfile の欠落・読取不能・JSON 不正、package table / root spec / package entry / version の欠落、range または version 不一致、runner resolver の失敗、`file:` 以外または不正な URL、解決先 file の欠落・非 regular file、installed package metadata の欠落または name / version 不一致は preflight failure とする。loader は runner 側の `import.meta.resolve` が返した実 file URL だけを bootstrap の `registerHooks` に登録し、Node child の `--import` で渡す。登録した2つの exact specifier 以外は `nextResolve(specifier, context)` に委譲する。隔離 checkout に `node_modules` を複製・install しない。これは exact version pin であり、resolved file の bytes や lock の `integrity` を別途検証する契約ではない。gate port は `PinnedNodeDependencyError` を `fail(2, detail)` にし、予期しない例外は exit 1 にする。tree verifier は同じ typed preflight failure を child 実行前に `classification: "codemod_stopped"` / exit 2 と detail prefix `codemod dependency resolution stopped before execution:` で返す。この時点では child report・`expectedTree`・`generatedCommit` は無い。gate と tree verifier の予期しない helper error は exit 1 の crash とする。通常の test-only codemod entry と注入された test-only verifier port は preflight / bootstrap 対象外とする (L7 091–092)。
 - 走査の実装は 1 つで、計測と codemod が共有する (L7 の 038)。
 - 独立した参照検査の実装は走査と書換え module を import しない (L7 040)。`checkPostMoveReferences` は `reportData` と明示入力/Git object を照合し、検査 8 を先に、検査 6 を続けて返す。no-op 座標は別 L6 `restructure-independent-check.md` §4 の入力から独立導出する。同書 §§5–6 が URL・absolute path 判定を定める。trusted root 指定時は canonical root / `HEAD` / tree を exact `head` と照合する。root が無い呼出しでも relative path は検査できるが、candidate absolute path は fail-close する。
 - module を `src/` の下に置くときは、Pack の配布物と code-size の baseline に入るかを実装の PR で確かめて本文に書く。PR の分け方: #2235 は走査 module と計測入口、#2237 は解決表・exact head・独立検査、#2238 はこの preflight loader の実装を持つ。
