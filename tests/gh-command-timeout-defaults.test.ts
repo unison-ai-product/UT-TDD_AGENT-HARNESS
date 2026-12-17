@@ -163,8 +163,7 @@ describe("GitHub CLI default launch options", () => {
 });
 
 it("U-CMDINPUT-017: ghCommandEnv copies input and forces prompt suppression", async () => {
-  const specifier = ["..", "src", "github", "gh-command.ts"].join("/");
-  const { ghCommandEnv } = (await import(/* @vite-ignore */ specifier)) as {
+  const { ghCommandEnv } = (await import("../src/github/gh-command.ts")) as {
     ghCommandEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv;
   };
   const fields = { PATH: "fixture-path", GH_TOKEN: "fixture-token" };

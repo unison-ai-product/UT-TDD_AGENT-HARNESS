@@ -296,8 +296,9 @@ export const MUTATION_TARGET_ARGS: Readonly<Record<string, readonly number[]>> =
   writeFile: [0],
   writeFileSync: [0],
 };
+// #2237: 移動後の新配置 (dev/・product/) も repository read として数える。
 const REPOSITORY_PATH =
-  /^(?:\.?(?:\/|\\))?(?:\.claude|\.codex|\.github|\.ut-tdd|docs|scripts|skills|src|tests)(?:\/|\\)|^(?:AGENTS\.md|CLAUDE\.md|package\.json|tsconfig\.json|vitest\.config\.ts)$/;
+  /^(?:\.?(?:\/|\\))?(?:\.claude|\.codex|\.github|\.ut-tdd|dev|docs|product|scripts|skills|src|tests)(?:\/|\\)|^(?:AGENTS\.md|CLAUDE\.md|package\.json|tsconfig\.json|vitest\.config\.ts)$/;
 
 export function staticPath(
   node: ts.Expression,

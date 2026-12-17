@@ -2,6 +2,7 @@
 // 契約: docs/design/harness/L6-function-design/process-reap.md、oracle は
 // docs/test-design/harness/L7-process-reap-test-design.md (§2 の基準の fixture)。
 import { expect } from "vitest";
+import { importRepoModule } from "./repo-layout.ts";
 
 export interface Identity {
   pid: number;
@@ -133,17 +134,16 @@ export interface CliApi {
   runReapCommand(options: { apply: boolean; json: boolean }, deps: CliDeps): number;
 }
 
-export const reapPath = "../../src/runtime/process-reap.ts";
-export const applyPath = "../../src/runtime/process-reap-apply.ts";
-export const registryPath = "../../src/runtime/process-registry.ts";
-export const portPath = "../../src/runtime/process-port.ts";
-export const cliPath = "../../src/cli/reap.ts";
-export const loadReap = async () => (await import(/* @vite-ignore */ reapPath)) as ReapApi;
-export const loadApply = async () => (await import(/* @vite-ignore */ applyPath)) as ApplyApi;
-export const loadRegistry = async () =>
-  (await import(/* @vite-ignore */ registryPath)) as RegistryApi;
-export const loadPort = async () => (await import(/* @vite-ignore */ portPath)) as PortApi;
-export const loadCli = async () => (await import(/* @vite-ignore */ cliPath)) as CliApi;
+export const reapPath = "src/runtime/process-reap.ts";
+export const applyPath = "src/runtime/process-reap-apply.ts";
+export const registryPath = "src/runtime/process-registry.ts";
+export const portPath = "src/runtime/process-port.ts";
+export const cliPath = "src/cli/reap.ts";
+export const loadReap = async () => (await importRepoModule(reapPath)) as ReapApi;
+export const loadApply = async () => (await importRepoModule(applyPath)) as ApplyApi;
+export const loadRegistry = async () => (await importRepoModule(registryPath)) as RegistryApi;
+export const loadPort = async () => (await importRepoModule(portPath)) as PortApi;
+export const loadCli = async () => (await importRepoModule(cliPath)) as CliApi;
 
 export const REPO = "C:/dev/repo";
 export const HOSTS = ["claude.exe", "codex.exe", "Code.exe"];
