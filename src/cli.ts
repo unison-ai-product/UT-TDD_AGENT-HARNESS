@@ -1045,13 +1045,13 @@ session
   .command("start")
   .description("record SessionStart through the shared session-log core")
   .option("--session <id>", SESSION_OPTION_DESCRIPTION)
-  .action(async (opts: { session?: string }) => {
+  .action((opts: { session?: string }) => {
     const input = readHookInput(HOOK_EVENT_SESSION_START, opts.session);
     const repoRoot = requireRuntimeRepoRoot();
     const deps = nodeDeps(repoRoot, gitHead);
     dispatch(input, deps, HOOK_EVENT_SESSION_START);
     runSessionStartSideEffects({ repoRoot, input, deps });
-    await sessionStartRoadmapNext(repoRoot, program);
+    sessionStartRoadmapNext(repoRoot);
     process.stdout.write(`session-log: start ${input.session_id ?? "ut-tdd-cli"}\n`);
   });
 

@@ -1,37 +1,39 @@
-import { describe, expect, it, vi } from "vitest";
+import { spawnSync } from "node:child_process";
+import { delimiter, join } from "node:path";
+import { afterAll, describe, expect, it, vi } from "vitest";
 import {
   laneFromEnv,
+  type RoadmapNextChild,
   runSessionStartRoadmapNext,
   SESSION_START_ROADMAP_NEXT_TIMEOUT_MS,
 } from "../src/cli/roadmap-next.ts";
 import {
-  buildReport,
-  invalidResult,
-  type RoadmapNextResult,
-  selectNext,
-} from "../src/roadmap/next.ts";
-import { makeInput } from "./support/roadmap-next-red-fixture.ts";
+  cleanupFakeGh,
+  fakeGhBin,
+  makeProject,
+  UNAVAILABLE_LINE,
+} from "./support/roadmap-next-red-fixture.ts";
+import { removeTestTree } from "./support/temp-tree.ts";
 
-function selectedResult(): RoadmapNextResult {
-  return buildReport(selectNext(makeInput([])), { fetchedAt: "x", stale: false, stalls: [] });
-}
+const OK: RoadmapNextChild = { status: 0, stdout: "next: #1 lane=claude\n", stderr: "" };
 
-async function run(
-  laneEnv: string | undefined,
-  roadmapNext: (lane: string) => Promise<RoadmapNextResult>,
-  timeoutMs?: number,
-) {
+function run(laneEnv: string | undefined, roadmapNext: (lane: string) => RoadmapNextChild) {
   const out: string[] = [];
   const err: string[] = [];
-  await runSessionStartRoadmapNext({
+  runSessionStartRoadmapNext({
     laneEnv,
     roadmapNext,
     stdout: (t) => out.push(t),
     stderr: (t) => err.push(t),
-    timeoutMs,
   });
   return { out: out.join(""), err: err.join("") };
 }
+
+const dirs: string[] = [];
+afterAll(() => {
+  cleanupFakeGh();
+  for (const d of dirs) removeTestTree(d);
+});
 
 describe("#2097 session start の roadmap next 配線 (L6 §8.4)", () => {
   it("CANDIDATE-U-RMNEXT-026: lane の解釈は / の前だけで、control / claude / codex 以外は undefined", () => {
@@ -42,45 +44,70 @@ describe("#2097 session start の roadmap next 配線 (L6 §8.4)", () => {
     expect(SESSION_START_ROADMAP_NEXT_TIMEOUT_MS).toBe(10_000);
   });
 
-  it("CANDIDATE-U-RMNEXT-026: 結果を標準出力に出し、lane を渡して 1 回だけ呼ぶ", async () => {
-    const result = selectedResult();
-    const next = vi.fn(async () => result);
-    const r = await run("claude/worker", next);
+  it("CANDIDATE-U-RMNEXT-026: 成功時は結果を出し、lane を渡して 1 回だけ呼ぶ", () => {
+    const next = vi.fn(() => OK);
+    const r = run("claude/worker", next);
     expect(next).toHaveBeenCalledExactlyOnceWith("claude");
-    expect(r.out.length).toBeGreaterThan(0);
-    expect(r.err).not.toContain("skipped");
+    expect(r).toEqual({ out: OK.stdout, err: "" });
   });
 
-  it("CANDIDATE-U-RMNEXT-026: roadmap-invalid (終了コード 3) でも例外を投げず skipped を 1 行出す", async () => {
-    const r = await run("codex", async () => invalidResult("codex"));
-    expect(r.out.length).toBeGreaterThan(0);
-    expect(r.err.match(/roadmap next: skipped \(exit 3\)/g)).toHaveLength(1);
+  it.each([
+    1, 2, 3,
+  ])("CANDIDATE-U-RMNEXT-026: 終了コード %i でも例外を投げず skipped を 1 行出す", (code) => {
+    const r = run("codex", () => ({ status: code, stdout: "x\n", stderr: "w\n" }));
+    expect(r.out).toBe("x\n");
+    expect(r.err).toBe(`w\nroadmap next: skipped (exit ${code})\n`);
   });
 
-  it("CANDIDATE-U-RMNEXT-026: 例外でも続行し skipped を 1 行出す", async () => {
-    const r = await run("claude", async () => {
+  it("CANDIDATE-U-RMNEXT-026: 例外・timeout でも続行し skipped を 1 行出す", () => {
+    const thrown = run("claude", () => {
       throw new Error("boom");
     });
-    expect(r.out).toBe("");
-    expect(r.err).toBe("roadmap next: skipped (boom)\n");
+    expect(thrown.err).toBe("roadmap next: skipped (boom)\n");
+    const timedOut = run("claude", () => ({
+      status: null,
+      stdout: "",
+      stderr: "",
+      error: "timeout",
+    }));
+    expect(timedOut.err).toBe("roadmap next: skipped (timeout)\n");
   });
 
-  it("CANDIDATE-U-RMNEXT-026: 10 秒を超えて解決しなければ打ち切って続行する", async () => {
-    vi.useFakeTimers();
-    try {
-      const pending = run("claude", () => new Promise<RoadmapNextResult>(() => {}));
-      await vi.advanceTimersByTimeAsync(SESSION_START_ROADMAP_NEXT_TIMEOUT_MS);
-      const r = await pending;
-      expect(r.err).toBe("roadmap next: skipped (timeout)\n");
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it("CANDIDATE-U-RMNEXT-026: UT_TDD_LANE が未設定または lane でないときは取得を呼ばない", async () => {
-    const next = vi.fn(async () => selectedResult());
-    expect(await run(undefined, next)).toEqual({ out: "", err: "" });
-    expect(await run("pack/x", next)).toEqual({ out: "", err: "" });
+  it("CANDIDATE-U-RMNEXT-026: UT_TDD_LANE が未設定または lane でないときは呼ばない", () => {
+    const next = vi.fn(() => OK);
+    expect(run(undefined, next)).toEqual({ out: "", err: "" });
+    expect(run("pack/x", next)).toEqual({ out: "", err: "" });
     expect(next).not.toHaveBeenCalled();
   });
+
+  it("CANDIDATE-U-RMNEXT-026: 実の session start は roadmap next の失敗でも終了コード 0 で session-log: start を出す", () => {
+    const { dir, ghLog } = makeProject();
+    dirs.push(dir);
+    const cli = join(process.cwd(), "src", "cli.ts");
+    // fake の gh を PATH の先頭に置く (取得は必ず失敗し、snapshot も無いため roadmap next は unavailable)。
+    const start = (lane: string) =>
+      spawnSync(process.execPath, [cli, "session", "start", "--session", "t2097"], {
+        cwd: process.cwd(),
+        encoding: "utf8",
+        timeout: 120_000,
+        windowsHide: true,
+        env: {
+          ...process.env,
+          PATH: `${fakeGhBin()}${delimiter}${process.env.PATH ?? ""}`,
+          GH_LOG: ghLog,
+          UT_TDD_LANE: lane,
+        },
+      });
+    const withLane = start("claude/worker");
+    expect(withLane.status).toBe(0);
+    expect(withLane.stdout).toContain("session-log: start t2097");
+    expect(withLane.stdout.indexOf(UNAVAILABLE_LINE)).toBeGreaterThan(-1);
+    expect(withLane.stdout.indexOf(UNAVAILABLE_LINE)).toBeLessThan(
+      withLane.stdout.indexOf("session-log: start"),
+    );
+    const noLane = start("pack/x");
+    expect(noLane.status).toBe(0);
+    expect(noLane.stdout).toContain("session-log: start t2097");
+    expect(noLane.stdout).not.toContain(UNAVAILABLE_LINE);
+  }, 300_000);
 });
