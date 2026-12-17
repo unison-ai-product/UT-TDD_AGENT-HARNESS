@@ -251,7 +251,7 @@ issue: 2237
 | 3 | 内容の理由で止めた | 使わない |
 
 - 判定の正本は報告の JSON であり、終了コードは従とする。終了コード 1 のときは報告が無いか不完全なので、止めた理由として扱わず、実装の誤りとして扱う。
-- #2238 の手順 (PR #2322) の `codemod_stopped` は終了コード 3 に、`input_missing`・`table_invalid` は終了コード 2 に当たる。どちらも報告の止める理由をそのまま持ち込めばよく、本書の名前を読み替える表は要らない。
+- #2238 手順 (PR #2322) の codemod child が内容の理由で `codemod_stopped` となる場合は終了コード 3、`input_missing`・`table_invalid` は終了コード 2 に当たる。これとは別に、production codemod の pinned dependency preflight (本節 §13、L7 091) は child 起動前の入力・前提失敗なので gate port は fail(2, detail) を返す。tree verifier は同じ preflight failure を classification `codemod_stopped`・exit 2 で報告し、detail prefix `codemod dependency resolution stopped before execution:` を付ける。実 child の status 2 は `table_invalid` であり、preflight 失敗と区別する。
 
 ## 9. exact head の作り方と、独立した参照検査
 
@@ -387,10 +387,10 @@ interface Check8Result { status: IndependentCheckStatus; reasons: readonly Check
 **入口と置き場** (凍結するのは境界だけで、file 名は実装の PR が決める)
 
 - 入口は `scripts/` の下の script とし、`ut-tdd` のサブコマンドにしない。人が使う入口は 5 つの option (§2.1) だけを受け付け、有効 tree の option を持たない。gate の port が使う内部の入口は、別の file とし、有効 tree を追加の入力として受け取る (file 名と渡し方は実装の PR が決め、人が使う入口の option にしない)。計測 (#2235) と codemod (#2237) の 2 つの入口を持つ。独立した参照検査 (§9) の入口は codemod の入口と別にしてよい。
+- **production codemod の pinned dependency preflight (#2238)**: gate port と tree verifier は、child 起動前に codemod commit tree の `package-lock.json` から `marked` と `typescript` の root dependency spec / `packages["node_modules/<name>"].version` が同じ exact version 文字列であることを確かめる。range、lock/package table/entry 欠落、解決先が `file:` でない・実在する regular file でない、または runner 側の解決済み package metadata の version が lock と違うと前提不成立で止める。loader は runner 側の `import.meta.resolve` が返した実 file URL だけを bootstrap の `registerHooks` に登録し、Node child の `--import` で渡す。隔離 checkout に `node_modules` を複製・install しない。これは exact version pin であり、resolved file の bytes や lock の `integrity` を別途検証する契約ではない。gate port は `fail(2, detail)`、tree verifier は child 実行前に `classification: "codemod_stopped"` / exit 2 と detail prefix `codemod dependency resolution stopped before execution:` を返す。通常の test-only codemod entry はこの bootstrap 対象外とする (L7 091–092)。
 - 走査の実装は 1 つで、計測と codemod が共有する (L7 の 038)。
 - 独立した参照検査の実装は走査と書換え module を import しない (L7 040)。`checkPostMoveReferences` は `reportData` と明示入力/Git object を照合し、検査 8 を先に、検査 6 を続けて返す。no-op 座標は別 L6 `restructure-independent-check.md` §4 の入力から独立導出する。同書 §§5–6 が URL・absolute path 判定を定める。trusted root 指定時は canonical root / `HEAD` / tree を exact `head` と照合する。root が無い呼出しでも relative path は検査できるが、candidate absolute path は fail-close する。
-- module を `src/` の下に置くときは、Pack の配布物と code-size の baseline に入るかを実装の PR で確かめ、本文に書く。
-- PR の分け方: #2235 の PR が走査の module と計測の入口、#2237 の PR が解決表・exact head の作成・独立した参照検査を持つ。
+- module を `src/` の下に置くときは、Pack の配布物と code-size の baseline に入るかを実装の PR で確かめて本文に書く。PR の分け方: #2235 は走査 module と計測入口、#2237 は解決表・exact head・独立検査、#2238 はこの preflight loader の実装を持つ。
 
 | 関数 | pre | post | invariant | oracle |
 |---|---|---|---|---|
