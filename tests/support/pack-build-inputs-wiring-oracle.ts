@@ -59,15 +59,15 @@ const FIXTURE_FIXED_BUILD_INPUTS = [
   "tsconfig.node.json",
   "docs/governance/vmodel-document-catalog.md",
 ] as const;
+export const FIXTURE_PACK_BUILD_INPUT_C1_NAMES = [
+  ...FIXTURE_FIXED_BUILD_INPUTS,
+  ...FIXTURE_VMODEL_C1_NAMES.map((path) => `docs/templates/vmodel/${path}`),
+].sort();
 const FIXTURE_SELECTED_PLACEMENT_IDS = new Set(PRODUCTION_ROW_IDS);
 
 export function fixtureBuildInputMappings(sourcePaths: readonly string[]): PackBuildInputMapping[] {
   const tree = new Set(sourcePaths);
-  const c1Names = [
-    ...FIXTURE_FIXED_BUILD_INPUTS,
-    ...FIXTURE_VMODEL_C1_NAMES.map((path) => `docs/templates/vmodel/${path}`),
-  ];
-  return c1Names.sort().map((c1Name) => {
+  return FIXTURE_PACK_BUILD_INPUT_C1_NAMES.map((c1Name) => {
     const candidates = new Set([c1Name]);
     for (const row of TARGET_PLACEMENT_ROWS) {
       if (!FIXTURE_SELECTED_PLACEMENT_IDS.has(row.id)) continue;
