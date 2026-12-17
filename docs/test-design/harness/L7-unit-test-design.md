@@ -20,7 +20,7 @@ The historical pair text below was written when L6 only had `function-spec` and 
 
 This L7 document remains the single pair artifact for L6 and must carry a U-* oracle family for every L6 design artifact listed in `docs/design/harness/L6-function-design/function-spec.md` "L6 completion の範囲と inventory".
 
-The additional SQLite/reference-feedback/search/drive-log/skill-metric requirements are covered through `docs/design/harness/L6-function-design/fr-unit-coverage.md` and the U-FR-L1-* rows added at the end of this document. This is coverage of the function-design contract, not proof that every L7 implementation test already exists.
+The additional SQLite/reference-feedback/search/drive-log requirements are covered through `docs/design/harness/L6-function-design/fr-unit-coverage.md` and the U-FR-L1-* rows added at the end of this document. Skill-metric rates and their quality-signal projection are retired under #1796 after UTV4-FR-022 was withdrawn; this is coverage of the remaining function-design contract, not proof that every L7 implementation test already exists.
 
 ## 2026-07-03 L6 module-design crosswalk addendum
 
@@ -200,12 +200,9 @@ L6 機能設計の各**関数 signature + DbC + edge** が L7 単体テスト (U
 | U-VTRIG-004 | `verificationGroupMessages` | frozen → `"freeze 完了"`+`"検証サイクル発火可"`+park 表示 / 未 → `"Forward 進行中"` |
 | U-VTRIG-005 | `loadPairDocs`+`analyzeVerificationGroups` (実 repo ガード) | L0-L3 frozen=true (A-100、L2 park) / L4-L6 frozen=true (実 repo は draft 0 / pair 孤児 0 / confirmed ≥ 1。件数は固定しない。frozen は pair-doc の状態だけから導く)。PLAN 証跡 map は渡さない (pair-doc の状態のみで判定) |
 
-### §1.15 U-REVIEW / U-XREVIEW / U-TORDER (review 前置の機械強制、IMP-071 + IMP-076 + IMP-077)
+### §1.15 Retired PLAN-only review oracles (S7)
 
-> ペア = `review-evidence.md` / `cross-review-enforcement.md` / `test-before-review.md` (L6↔L7)。review 前置証跡 (review_evidence) の presence (IMP-071) + cross_agent distinctness (same_model_approval、IMP-076) + 定量テスト→定性レビュー順序 (tests_green_at≤reviewed_at、全駆動モデル普遍、IMP-077) を機械保証する純関数の oracle。
-
-| U-ID | 対象関数 | DbC oracle |
-|---|---|---|
+旧 U-REVIEW/U-XREVIEW/U-TORDER は PLAN `review_evidence` の専用検査とともに S7 で退役した。これは現行 review 要件の撤回ではない。review tier の族分離は `src/gate/review-tier.ts` と `tests/gate-review-tier.test.ts`、定量 green 後のレビュー時刻順序は `src/workflow/contracts.ts` `evaluateGreenDefinition` と `tests/workflow-contracts.test.ts` が担う。L4 の駆動モデル順序と concept の review tier 要件を維持する。
 
 ### §1.16 U-MDRIFT (module-drift lint = 設計⊇実在の包含、PLAN-L7-16 / IMP-075)
 
@@ -440,20 +437,6 @@ U-DEPD / U-REGEXP の oracle は `docs/test-design/harness/L7-dependency-drift-t
 | U-GID-002 | `analyzeGateIdFormat` | `G15` / `G01` / `gate-3` を `invalid_forward_gate_id` で fail-close |
 | U-GID-003 | `checkGateIdFormat` | doctor full profile が `gate-id-format - OK` を surface し、repo root 不在では violation |
 
-### §1.19 U-PLANSCH (plan lint §工程表 最小強制、PLAN-L7-20 / IMP-081)
-
-> ペア = `plan-schedule-lint.md`。§1.10.G.4 の最小スライスとして、Step の [並列]/[直列]、直列理由、review Step、§3.1 実装計画を検査する。
-
-| Test ID | 対象 | 期待 |
-|---|---|---|
-
-### §1.19a U-PLANLINT (既定 plan lint governance 合成、Issue #296)
-
-> ペア = `plan-schedule-lint.md` §既定 lint。path 指定時も全 PLAN を参照コンテキストに使い、対象 PLAN の違反だけを slash 表記に依存せず返す。
-
-| Test ID | 対象 | 期待 |
-|---|---|---|
-
 ### §1.20 U-FRCOV (FR unit coverage substance、PLAN-L7-22 / A-110)
 
 > ペア = `fr-unit-coverage.md` + `function-spec.md` FR registry addendum。FR→L6→U oracle の ID 接続だけでなく、型 body と pseudocode/explicit_l7_defer の substance を検査する。
@@ -663,11 +646,7 @@ U-DEPD / U-REGEXP の oracle は `docs/test-design/harness/L7-dependency-drift-t
 - **backfill-pairing.md §2.3 関数 (parseRequires/parseGlossaryTerms/normalizeTerm/parsePlan/analyzeBackfill/backfillMessages) → U-BACKFILL-001〜005** (add-feature 差分、IMP-051。normalizeTerm は parseGlossaryTerms/analyzeBackfill の内部パス経由で被覆。U-BACKFILL-006 の正式宣言は #1358 A4 PR-1 で退役。PLAN コーパス guard の実装と test body は後続 PR（退役 2/2）で物理削除。孤児 0)
 - **vmodel-pair-freeze.md §1-§3 関数 (loadPairDocs/analyzePairFreeze/pairFreezeMessages/lintVmodel) → U-VPAIR-001〜006** (add-feature 差分、PLAN-L7-11/IMP-067。lintVmodel は loadPairDocs→analyzePairFreeze→pairFreezeMessages の orchestration で U-VPAIR-005 実 repo ガードに内包。孤児 0)
 - **vmodel-pair-freeze.md §7 関数 (analyzeVerificationGroups/verificationGroupMessages、loadPairDocs status 拡張) → U-VTRIG-001〜005** (add-feature 差分、PLAN-L7-12/IMP-068。doctor checkVerificationGroups は U-VTRIG-005 実 repo ガードに内包。孤児 0)
-- S7 で退役した旧対応 **review-evidence.md §2-§4 関数 (hasReviewEvidence/parseReviewPlan/analyzeReviewEvidence/loadReviewPlans/reviewEvidenceMessages、schema review_evidence、doctor checkReviewEvidence) → U-REVIEW-001〜006** (add-feature 差分、PLAN-L7-13/IMP-071。reviewEvidenceMessages は U-REVIEW-003/006 経路で被覆、checkReviewEvidence は doctor try-catch ラッパーで U-REVIEW-006 実 repo ガードに内包）。
-- S7 で退役した旧対応 **review-evidence.md §2-§4 の green_command anchor 必須化 (`greenCommandViolationReason` の `missing_anchor_commit` / `invalid_anchor_commit`) → U-REVIEW-009〜013** (add-feature 差分、PLAN-L7-497/issue #191。anchor 実在検査は含まない — squash merge 運用では判定不能で実測 29 件の false positive を出したため撤回、実在検査は issue #367 の守備範囲）。
-- S7 で退役した旧対応 **review-evidence-stale.md §2-§4 関数 (draft/降格 PLAN に残る stale approval の検出) → U-REVIEW-007〜008** (add-feature 差分、PLAN-L7-19/IMP-080。review-evidence 双方向性の逆向き検出）。
-- S7 で退役した旧対応 **cross-review-enforcement.md §1-§2 関数 (extractReviewEntries/analyzeReviewEvidence の crossReviewViolations、schema worker_model/reviewer_model) → U-XREVIEW-001〜005** (add-feature 差分、PLAN-L7-14/IMP-076。doctor 連動は U-REVIEW-006 実 repo ガードの crossReviewViolations==[] に内包）。
-- S7 で退役した旧対応 **test-before-review.md §2-§3 関数 (analyzeReviewEvidence の testBeforeReviewViolations、schema tests_green_at、reviewed_at/tests_green_at 抽出) → U-TORDER-001〜005** (add-feature 差分、PLAN-L7-15/IMP-077。doctor 連動は U-REVIEW-006 実 repo ガードの testBeforeReviewViolations==[] に内包。全駆動モデル普遍）。
+- S7 で退役した旧 PLAN-only review oracle 群と個別 ID の記録は [S7-36 retirement freeze](L7-s7-36-retirement-freeze-test-design.md) を参照する。
 - **provider-handover.ts / gate/review-tier.ts / team/launch-policy.ts / runtime/adapter.ts → U-PHOVER-001〜002 / U-GATE-001〜003 / U-TEAMRUN-003 / U-ADAPTER-001** (`team/run.ts` の U-TEAMRUN-001〜002 は #1119 群4 で退役。review 残課題解消差分、2026-06-08。provider handover package、mode-aware judgment gate、hybrid team 分散、runtime adapter dry-run surface。孤児 0)
 - **descent-obligation.md §1-§4 関数 (loadDescentAdjacency/loadTraceKeyedArtifacts/loadDeferLedger/generateObligations/analyzeDescentObligations/descentObligationMessages、doctor checkDescentObligation) → U-DESC-001〜008** (add-design 差分、PLAN-L6-35/FR-L1-03。load×3 は U-DESC-008 実 repo ガードに内包。上流駆動 obligation 生成 + defer ledger + impl-ahead ガードで absence-blind を是正。孤児 0)
 - **孤児 (設計で U 未被覆) = 0** を L7 entry で機械確認
@@ -909,15 +888,11 @@ This addendum pairs `screen-spec.md` with L7 unit-test oracles. It covers the L6
 | backfill-pairing.md | parseRequires/parseGlossaryTerms/analyzeBackfill/loadBackfillDocs/checkBackfill | tests/backfill-pairing.test.ts | covered |
 | vmodel-pair-freeze.md | loadPairDocs/analyzePairFreeze (§1-§3) + analyzeVerificationGroups (§7) | tests/vmodel-pair.test.ts | covered |
 | review-evidence.md | `hasReviewEvidence` / `parseReviewPlan` / `analyzeReviewEvidence` / `loadReviewPlans` (旧 PLAN 専用) | S7 で退役 (`tests/review-evidence.test.ts` も退役) | 退役した関数・case は coverage 外。汎用 `EvidencePolicy` の実装は `src/forward/domain/evidence-policy.ts`、既存テストは `tests/forward/evidence-policy.test.ts` だが、旧 review 処理の代替とはしない |
-| review-evidence-stale.md | draft/降格 PLAN の stale approval 検出 (旧 U-REVIEW-007/008) | S7 で退役 (`tests/review-evidence.test.ts` も退役) | PLAN 専用 oracle 退役。代替 coverage は主張しない |
-| cross-review-enforcement.md | `extractReviewEntries` / `crossReviewViolations` (旧 U-XREVIEW) | S7 で退役 (`tests/review-evidence.test.ts` も退役) | PLAN 専用 oracle 退役。代替 coverage は主張しない |
-| test-before-review.md | `tests_green_at ≤ reviewed_at` 順序検証 (旧 U-TORDER) | S7 で退役 (`tests/review-evidence.test.ts` も退役) | PLAN 専用 oracle 退役。代替 coverage は主張しない |
 | module-drift.md | parseListedModules/analyzeModuleDrift + asset-drift/change-impact/coding-rules/ddd-tdd-rules addendum | tests/module-drift.test.ts, tests/asset-drift.test.ts, tests/change-impact.test.ts, tests/coding-rules.test.ts, tests/ddd-tdd-rules.test.ts | covered |
 | descent-obligation.md | loadDescentAdjacency/generateObligations/analyzeDescentObligations | tests/descent-obligation.test.ts | covered |
 | skill-index.md | analyzeSkillAssignments/scoreSkill/scanSkillCatalog + skill new scaffolder | tests/skill-assignment.test.ts, tests/skill-scaffold.test.ts, tests/skill-recommend.test.ts | covered |
 | fr-unit-coverage.md | U-FR-L1-* FR registry ↔ L6 spec ↔ U-* oracle 被覆 | tests/l6-fr-coverage.test.ts, tests/fr-registry-audit.test.ts, tests/fr-roadmap-coverage.test.ts | covered |
 | gate-confirm.md | judgment gate と confirm 結合 (U-GCONF) | tests/gate-confirm.test.ts | covered |
-| plan-schedule-lint.md | 工程表 schedule 最小強制 (旧 U-PLANSCH) | S7 で退役 (`tests/plan-lint.test.ts` も退役) | PLAN 専用 oracle 退役。代替 coverage は主張しない |
 | screen-spec.md | parseScreenQuery/validateScreenQuery/handleScreenEvent/loadScreenViewModel/buildRouteRegistry (U-SCREEN-001〜006) | tests/screen-impl-pair-freeze.test.ts は pair-freeze gate のみを被覆し、上記個別関数 (parseScreenQuery 等) を直接 Grep しても実 test 未検出 | **gap** |
 
 ## PLAN-L6-38 Router Function Contracts Addendum (駆動モデルルーター関数契約、2026-07-07)
@@ -2102,16 +2077,15 @@ source-side artifact admissionを、consumer runtime隔離の代替証拠とし�
 | `CAND-NODEBOOT-020` | candidate Q0 commitにF0c aggregate receiptなし/失敗/別revision | merge admission拒否+rejected receipt |
 | `CAND-NODEBOOT-021` | wrapper (`scripts/ut-tdd` / `scripts/ut-tdd.ps1`) へ `dist` 参照を再追加 (変数化・path分割・comment内を含む) | canonical text全文不一致としてfail-close (PLAN-L6-93 §5.2.1)。禁止token列挙ではなく全文照合で落ちるため、comment内の`dist`も同じ規則で落ちる |
 | `CAND-NODEBOOT-022` | wrapperへ分岐・存在判定を再追加 (`if`/`case`/`[ -x ]`/`test`/`Test-Path`/`command -v`/`&&`/`\|\|` 等、形を問わない) | canonical text全文不一致としてfail-close。構文解析もデータフロー追跡も要さない |
-| `CAND-NODEBOOT-023` | sealed build receiptとNode parity receiptの**いずれか一方でも欠けた**状態で`package.json`の`build` scriptを削除 (§5.4) | 2 receiptの論理積でfail-close。片側成立のみの組み合わせも禁止側 |
 | `CAND-NODEBOOT-024` | wrapperへcanonical以外の起動を追加 — `eval ./build/ut-tdd`、変数代入内の `$(./build/ut-tdd)`、backtick、`.`/`source`、`Start-Process`、`Invoke-Expression`、到達不能canonical行を伴う別`exec`、canonical行の欠落・重複・字面変更・順序変更、**canonical shebangより前に置いた別`#!`行**、**PowerShell `#requires -Modules`**、comment行の追加・削除・字句変更 | すべてcanonical text全文不一致としてfail-close。**denylist列挙漏れによる迂回が原理的に生じない**ことと、**comment行が意味的に不活性でない攻撃 (別shebang / `#requires`) も同じ規則で落ちる**ことを、上記の各形を個別caseとして固定する |
 | `CAND-NODEBOOT-025` | 各wrapperのbyte列を**そのfileの**受理4集合 (`C` / `C0` / `CRLF(C)` / `CRLF(C0)`、`C`は`C_posix` または `C_ps1`) の外へ出す — lone CR、NUL、末尾の追加空行、行末trailing whitespace、Unicode正規化差異 (NFC/NFD)、homoglyph、zero-width文字、UTF-8として不正なbyte列 | すべてbyte列不一致としてfail-close (PLAN-L6-93 §5.2.1 比較手順)。**個別規則を持たず4集合への帰属だけで判定する**ことと、終端LFが2個以上を受理しないことを固定する。**BOMはfile別契約なので本caseの刺激に含めない** (POSIXへのBOM混入は030、`.ps1`のBOM変異は029が持つ) |
 | `CAND-NODEBOOT-026` | canonical wrapperと現行main形wrapperを、bare-name (PATH経由)・symlink・相対PATH entry・絶対path・相対pathの各起動形で実行し、Nodeへ渡る`src/cli.ts` pathを比較 | symlink形は両者が**同一path**を選ぶ (等価oracle、PLAN-L6-93 §5.5 実測)。bare-name形・相対PATH entry形は等価性を主張せず、実測値そのものをoracleに固定する |
-| `CAND-NODEBOOT-027` | sealed build receiptとNode parity receiptが**存在するが束縛tupleが不一致**の状態で`build` scriptを削除 — 独立4case: (a) stale (旧`subject_revision`のreceiptを流用)、(b) wrong-revision (2 receiptが別revision)、(c) wrong-generation (同revision別`generation_id`)、(d) wrong-artifact (同generation別`artifact_digest`) | 4caseとも撤去をfail-close (PLAN-L6-93 §5.4)。**存在確認だけのoracleは4case全てを通してしまう**ことを、各caseを個別に落とすことで固定する |
-| `CAND-NODEBOOT-028` | `retirement_subject`が撤去commitのsubject revisionと不一致 (過去に成立した2 receiptを別commitでの撤去へ流用) | 撤去をfail-close。tuple 3要素一致でも4要素目の不一致で落ちることを固定する |
 | `CAND-NODEBOOT-029` | `scripts/ut-tdd.ps1`のBOM変異 — 独立4case: (a) BOM欠落、(b) BOM 2個以上、(c) **BOM 1個だが byte が異なる** (`EF BB BE` / `EF BF BF` 等)、(d) UTF-16 LE/BEへのencoding差し替え | いずれも`C_ps1`由来の受理4集合外としてfail-close (PLAN-L6-93 §5.2.1)。**POSIX側と同一規則を当てる実装は (a) を通す**ため file別canonical byte列であることを固定し、**BOM個数とencoding familyだけを見る実装は (c) を通す**ため byte等価で判定していることを固定する |
 | `CAND-NODEBOOT-030` | `scripts/ut-tdd`へ先頭BOM (`EF BB BF`) を混入 | `C_posix`由来の受理4集合外としてfail-close。shebang破壊を検出規則として固定する (BOM必須を両fileへ一律適用する実装を落とす) |
 | `CAND-NODEBOOT-208` | Q0後の最終撤去で、実行・生成・配布・AI指示のreachable Bun surfaceを1件残す、または検出用retained fixtureをproduction allowlistへ混入する | reachable surfaceを全件inventoryし、1件でも残ればtyped `NonCompliant`/`Indeterminate`で撤去0。`ban_enforcement_guard`はpath+symbol単位のdeny専用を検証し、raw文字列件数では判定しない。retained fixtureは専用rootに隔離され、生成Pack/consumer/runtimeから到達不能であることを実測する |
 
+`CAND-NODEBOOT-023`、`027`、`028` (最終撤去の receipt admission) は、一度限りの承認が完了済み (PR #651) のため
+admission 機構 (`admitFinalBunRetirement`、`audit bun-retirement`) ごと退役した (#1084 / #1122)。恒久 guard の `CAND-NODEBOOT-208` は残す。
 `CAND-NODEBOOT-023`、`027`、`028`、`208` の最終撤去実装とpair evidenceの所有者は
 `PLAN-L7-530-bun-final-retirement`、上位へのgap-only backfillは
 `PLAN-REVERSE-530-bun-final-retirement-backfill`である。`PLAN-L6-93`は023/027/028の

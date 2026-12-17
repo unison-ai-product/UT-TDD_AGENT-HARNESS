@@ -94,7 +94,7 @@ describe("restructure tree hash uses the pinned codemod commit", { timeout: 240_
         ],
         { cwd: repo.dir, env: process.env, encoding: "utf8", windowsHide: true },
       );
-      expect(command.status).toBe(0);
+      expect(command.status, command.error?.message ?? command.stderr ?? command.stdout).toBe(0);
       const recordBytes = readFileSync(recordPath, "utf8");
       const output = JSON.parse(recordBytes) as Record<string, unknown>;
       const verified = output.result as VerificationResult;

@@ -1,7 +1,8 @@
 ---
 layer: L6
 artifact_type: design_doc
-status: draft
+status: confirmed
+owner: PM
 sub_doc: function-spec
 artifact_role: topic_design_protection_retirement
 pair_artifact: docs/test-design/harness/L7-design-protection-retirement-test-design.md

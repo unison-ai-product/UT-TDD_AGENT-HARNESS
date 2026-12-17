@@ -85,10 +85,7 @@ import {
   projectRuntimeSkillInvocationsFromSessionLogs as projectRuntimeSkillInvocationsFromSessionLogsCore,
   projectRuntimeTestRunFromSessionEvent as projectRuntimeTestRunFromSessionEventCore,
 } from "./runtime-projections.ts";
-import {
-  projectSkillEvaluations as projectSkillEvaluationsCore,
-  projectSkillMetrics as projectSkillMetricsCore,
-} from "./skill-projections.ts";
+import { projectSkillEvaluations as projectSkillEvaluationsCore } from "./skill-projections.ts";
 import { projectSpecIr } from "./spec-ir-projections.ts";
 import { clearRebuildableProjectionTables } from "./sqlite-projection-rebuild.ts";
 import { type ProjectionFindingInput, SqliteProjectionStore } from "./sqlite-projection-store.ts";
@@ -1620,13 +1617,6 @@ function projectMemoryEntries(repoRoot: string, db: HarnessDb): void {
   }
 }
 
-function projectSkillMetrics(db: HarnessDb): void {
-  projectSkillMetricsCore({
-    db,
-    deps: { nowIso, stableId, recordProjectionEvent },
-  });
-}
-
 export function projectSkillEvaluations(db: HarnessDb, opts?: { asOf?: string }): void {
   projectSkillEvaluationsCore({
     db,
@@ -1854,7 +1844,6 @@ export function rebuildHarnessDb(input: RebuildHarnessDbInput = {}): RebuildHarn
       });
       time("runtime-skill-logs", () => projectRuntimeSkillInvocationsFromSessionLogs(repoRoot, db));
       time("skill-projections", () => {
-        projectSkillMetrics(db);
         projectSkillEvaluations(db);
       });
       if (!input.skipTokenTelemetry) {

@@ -8,6 +8,7 @@ pair_artifact: docs/test-design/harness/L7-roadmap-next-test-design.md
 related_l0: docs/governance/ut-tdd-agent-harness-concept_v3.1.md
 next_pair_freeze: L7
 created: 2026-12-01
+updated: 2026-12-16
 issue: 2082
 ---
 
@@ -69,7 +70,7 @@ interface IssueSnapshot {
 interface PrSnapshot { number: number; isDraft: boolean; labels: string[]; body: string; closingIssues: number[]; }
 ```
 
-- `Roadmap` は FR-081 (roadmap-canonical §3) の型 (`schema_version: "ut-tdd.roadmap/v1"`、`stages: Stage[]`。`Stage` = `id`、`title`、`parent_issue`、`lane`、`depends_on`、`entry: Condition[]`、`exit: Condition[]`、`Condition` = `oracle` か `command`) をそのまま使い、本書は項目を足さない。`StageMembers` は `deriveStageMembers` の戻り値で、工程 id から子孫の Issue 番号を引けるものとして読む (正確な形は FR-081 の実装に従う。§10 Q1)。本書が使うのは `id`、`parent_issue`、`depends_on`、`entry` と、`members` だけである。
+- `Roadmap` は FR-081 (roadmap-canonical §3) の型 (`schema_version: "ut-tdd.roadmap/v1"`、`stages: Stage[]`。`Stage` = `id`、`title`、`parent_issue`、`lane`、`depends_on`、`entry: Condition[]`、`exit: Condition[]`、`Condition` = `oracle` か `command`) をそのまま使い、本書は項目を足さない (2026-12-16 の改訂で FR-081 が任意の `start_after` を足した。FR-081 §3.4)。`StageMembers` は `deriveStageMembers` の戻り値で、工程 id から子孫の Issue 番号を引けるものとして読む (正確な形は FR-081 の実装に従う。§10 Q1)。本書が使うのは `id`、`parent_issue`、`depends_on`、`start_after`、`entry` と、`members` だけである。
 - `startStatus` は FR-005 の検査の出力である。`claimed` / `in-progress` / `free` / `unknown` の導出は **§8.3 が定める** (#2097)。選定 (`selectNext`) は値を読むだけで、assignee も PR の結び付けも読まない。
 - `entryStatus` に key が無い工程は `unknown`、`startStatus` に key が無い Issue は `unknown` として扱う。
 - `issues` の順序、`labels` の順序、object の key 順は結果に影響しない。
@@ -103,10 +104,10 @@ open の Issue ごとに、次の順で最初に当てはまる除外の理由�
 
 `evaluateStageEntry(stage: Stage, deps: EntryDeps) => "met" | "unmet" | "unknown"` は、`next-inputs.ts` が工程ごとに 1 回呼び、結果を `entryStatus` に入れる (選定の純粋関数の外)。`EntryDeps` = `{ runCommand(argv: string[], timeoutMs: number) => { exit: number } | "timeout" | "error"; oracleVerdict(id: string) => "pass" | "fail" | "none" | "unknown"; parentIssueState(n: number) => "OPEN" | "CLOSED" | "unknown"; stageById(id: string) => Stage | undefined }`。
 
-1. **依存**: `stage.depends_on` の各工程について、その `parent_issue` が `CLOSED` なら満たす。`OPEN` なら `unmet`、`unknown` なら `unknown`。(工程の完了は、その `parent_issue` の close で表す。`github-issue-hierarchy.md` §4「親 Issue は必須子 Issue と親固有 AC が完了するまで close しない」。工程の `exit` の条件は評価しない。重い検査を入口のたびに走らせないため)
+1. **依存**: 着手条件の先行工程 `stage.start_after ?? stage.depends_on` の各工程について (2026-12-16 改訂、FR-081 §3.4。`start_after` を書かない工程は改訂前と同じく `depends_on` を見る。`start_after: []` は先行工程なし)、その `parent_issue` が `CLOSED` なら満たす。`OPEN` なら `unmet`、`unknown` なら `unknown`。(工程の完了は、その `parent_issue` の close で表す。`github-issue-hierarchy.md` §4「親 Issue は必須子 Issue と親固有 AC が完了するまで close しない」。工程の `exit` の条件は評価しない。重い検査を入口のたびに走らせないため)
 2. **自分の入口**: `stage.entry` の各条件を評価する。`command` は **shell を通さず** `argv` のまま実行し、終了コード 0 なら満たす、非 0 なら `unmet`、`timeout` / `error` なら `unknown` (1 件 10 秒。入口の評価の全体で 30 秒を超えたら、残りは `unknown`)。`oracle` は `oracleVerdict(id)` が `pass` なら満たし、`fail` / `none` なら `unmet`、`unknown` なら `unknown`。
 3. **合成**: 依存と入口の全条件が満たされれば `met`。1 つでも `unmet` があれば (他に `unknown` があっても) `unmet`。`unmet` が無く `unknown` があれば `unknown`。条件が 1 つも無い (依存なし、入口なし) 工程は `met`。
-4. 入口の評価は直接の依存だけを見る (推移的にはたどらない)。`depends_on` の循環は `checkRoadmap` が `RM-CYCLE` で拒否するので、評価関数は循環を検出せず、到達もしない (§8)。`command` の `argv[0]` の制約 (`ut-tdd` / `node` / `npm run`) は FR-081 の検査が保証する。本書は追加で検査しない。実行は read-only の検査でなければならないという規範は、FR-081 の `command` の定義に従う (本書は副作用の有無を判定しない)。
+4. 入口の評価は直接の依存だけを見る (推移的にはたどらない)。入口の評価は着手条件だけを見て、合流条件・完了条件・公開条件 (FR-081 §3.4) は評価しない。`depends_on` と `start_after` の循環は `checkRoadmap` が `RM-CYCLE` で拒否するので、評価関数は循環を検出せず、到達もしない (§8)。`command` の `argv[0]` の制約 (`ut-tdd` / `node` / `npm run`) は FR-081 の検査が保証する。本書は追加で検査しない。実行は read-only の検査でなければならないという規範は、FR-081 の `command` の定義に従う (本書は副作用の有無を判定しない)。
 5. `oracleVerdict` の実体 (どこの証跡を読んで `pass` とするか) は FR-081 が定めておらず、本書も v1 では定めない。実装が束縛するまで、すべての `oracle` の入口の条件を `unknown` として返す (fail-close。§10 Q7)。
 
 ## 5. 出力
@@ -246,8 +247,8 @@ deriveStartStatus(facts: StartFacts): Record<number, "free" | "claimed" | "in-pr
 **session start の接続 (L7 `026`)**: `ut-tdd session start` (`runSessionStartSideEffects`、`src/cli.ts`) は、人間向けの digest を出す経路 (`json` でないとき) の最後に、次の規則で `roadmap next` を呼ぶ。
 
 1. lane は環境変数 `UT_TDD_LANE` (`<lane>` または `<lane>/<role>` の形。`src/runtime/claude-status-notice.ts` と同じ命名) の `/` より前の部分。`control` / `claude` / `codex` のどれでもない、または未設定なら、呼ばない (lane を推測しない)。
-2. 呼び出しは、`runSessionStartSideEffects` の deps に足す注入点 `roadmapNext(lane) => Promise<RoadmapNextResult>` (既定は `loadRoadmapNext(createRoadmapNextPorts(repoRoot, roadmap))` で、`roadmap-next` の CLI と同じく取得の前に `loadRoadmap` / `checkRoadmap` を通し、欠陥があれば `invalidResult` を返す。fake はこの注入点に渡す) を通して、同じ process の中で `loadRoadmapNext` を直接呼ぶ (子 process の `ut-tdd roadmap next` を起動しない。10 秒の取得の予算と stale の再生が `loadRoadmapNext` の内側にあるため、外側の `Promise.race` の 10 秒を安全網として足す)。結果は `renderRoadmapNext(result, "text")` の標準出力を digest の後に、標準エラーを標準エラーに出す。
-3. 例外、`exitCodeOf` が 1 / 2 / 3、10 秒の超過のどれでも、`session start` は続行し、終了コードは 0、`session-log: start ...` の行も出す。`session start` は `roadmap next` の終了コードを継承しない (§7 の最終段落)。失敗は標準エラーの 1 行 `roadmap next: skipped (<理由>)` に留める。
+2. 呼び出しは `runSessionStartRoadmapNext` (`src/cli/roadmap-next.ts`) が行い、`session start` の action が `runSessionStartSideEffects` (digest) の後、`session-log: start` の前に呼ぶ。`runSessionStartSideEffects` は delegation 経由の同期呼び出しと共有されるため変更しない。注入点は `roadmapNext(lane) => { status, stdout, stderr, error? }` で、既定は同じ CLI の `ut-tdd roadmap next --lane <lane>` を **子 process** (`spawnSync`、timeout 10 秒) で起動する。同期の取得 (`execFileSync` / `spawnSync`) は同じ process の `Promise.race` では打ち切れないため、10 秒の上限は子 process の timeout で保証する。正本の検査 (`loadRoadmap` / `checkRoadmap`)、stale の再生、`invalidResult` は `roadmap next` の CLI の内側にあり、ここでは重複させない。fake はこの注入点に渡す。子の標準出力を digest の後に、標準エラーを標準エラーに出す。
+3. 例外、子の終了コードが 1 / 2 / 3、10 秒の超過 (timeout) のどれでも、`session start` は続行し、終了コードは 0、`session-log: start ...` の行も出す。`session start` は `roadmap next` の終了コードを継承しない (§7 の最終段落)。失敗は標準エラーの 1 行 `roadmap next: skipped (<理由>)` に留める。
 4. 順序の制約 (#2125 の advisor 合意): 026 の配線は 027 が Green になった後でなければ入れない。同じ PR 系列の最後の PR で、027 を Green にしてから 026 を配線する。
 
 ## 9. 不変条件

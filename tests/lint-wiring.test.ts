@@ -34,17 +34,17 @@ describe("analyzeLintWiring (pure)", () => {
 
   it("an unreachable module that is DEFERRED-listed = tolerated (ok)", () => {
     // Deferred pure policies are classified separately from unreachable dead rules.
-    const r = analyzeLintWiring(input(["alpha", "tool-adapter"], ["alpha"]));
+    const r = analyzeLintWiring(input(["alpha", "schema-inventory"], ["alpha"]));
     expect(r.ok).toBe(true);
-    expect(r.deferred).toEqual(["tool-adapter"]);
+    expect(r.deferred).toEqual(["schema-inventory"]);
     expect(r.unwired).toEqual([]);
-    expect(lintWiringMessages(r)[0]).toContain("tool-adapter");
+    expect(lintWiringMessages(r)[0]).toContain("schema-inventory");
   });
 
   it("a DEFERRED module that is actually reachable = stale declaration = violation", () => {
-    const r = analyzeLintWiring(input(["tool-adapter"], ["tool-adapter"]));
+    const r = analyzeLintWiring(input(["schema-inventory"], ["schema-inventory"]));
     expect(r.ok).toBe(false);
-    expect(r.staleDeferred).toEqual(["tool-adapter"]);
+    expect(r.staleDeferred).toEqual(["schema-inventory"]);
     expect(lintWiringMessages(r)[0]).toContain("stale-deferred");
   });
 
@@ -96,7 +96,6 @@ describe("loadLintWiringInput (live repo regression fence)", () => {
       "record-placement",
       "record-placement-inputs",
       "schema-inventory",
-      "tool-adapter",
       // #1741 Red の stub だけの保留登録 (#1282 の consumer-trace と同じ扱い)。Green で配線して撤去する。
       "zero-trust-download",
       "zero-trust-download-inputs",

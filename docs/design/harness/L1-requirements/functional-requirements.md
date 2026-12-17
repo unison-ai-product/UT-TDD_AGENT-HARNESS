@@ -1,5 +1,6 @@
 ---
 layer: L1
+owner: PM
 sub_doc: functional
 status: confirmed
 pair_artifact: docs/test-design/harness/L14-operational-test-design.md
@@ -10,7 +11,7 @@ v2_import: docs/migration/v2-import-ledger.md
 ---
 
 > **SSoT 参照**: ユビキタス言語 = [L0 概念層 §10 用語集](../../../governance/ut-tdd-agent-harness-concept_v3.1.md#10-用語集) / 業界標準整合 = L0 §11 / Bounded Context = L0 §2.5 9-mode。本 doc は L0 を parent_doc reference とし、用語独自定義は行わない (anti-corruption layer)。
-> **件数確定**: functional は **FR-L1-51 件で確定 (P0: 19 / P1: 24 / P2: 8)** (A-49 ledger で FR-L1-45 doc-reviewer back-propagation 追加、2026-05-28)。内訳: FR-L1-01〜35 は v2 source snapshot reference 設計概念参照 (v2-import-ledger §5.1 A-24 / §6)、FR-L1-37/39/40/41/42/44 は PO directed 新規 6 件 (2026-05-28)、**FR-L1-45 は L3 back-propagation 由来 (A-47 Critical C-02 → A-49 で L1 反映、BR-08 派生 P0)**、**FR-L1-50 は DDD/TDD strictness automation 追加 (PO directed 2026-06-09、IMP-097..101)**、**FR-L1-51 は artifact progress color projection 追加 (PLAN-L7-56 / PLAN-REVERSE-56、2026-06-22)**、**FR-L1-36 は P2 から昇格 (skill evaluation 実装済み、PLAN-L7-53、2026-06-15)**、**FR-L1-43 は P2 から昇格 (PoC success measurement 実装済み、PLAN-L7-53、2026-06-15)**、**FR-L1-38 は P2 から昇格 (model evaluation 実装済み、PLAN-L7-53、2026-06-15)**。
+> **件数確定**: functional は **FR-L1-51 件で確定 (P0: 19 / P1: 24 / P2: 8)** (A-49 ledger で FR-L1-45 doc-reviewer back-propagation 追加、2026-05-28)。内訳: FR-L1-01〜35 は v2 source snapshot reference 設計概念参照 (v2-import-ledger §5.1 A-24 / §6)、FR-L1-37/39/40/41/42/44 は PO directed 新規 6 件 (2026-05-28)、**FR-L1-45 は L3 back-propagation 由来 (A-47 Critical C-02 → A-49 で L1 反映、BR-08 派生 P0)**、**FR-L1-50 は DDD/TDD strictness automation 追加 (PO directed 2026-06-09、IMP-097..101)**、**FR-L1-51 は artifact progress color projection 追加 (PLAN-L7-56 / PLAN-REVERSE-56、2026-06-22)**、**FR-L1-36 は P2 から昇格 (skill evaluation 実装済み、PLAN-L7-53、2026-06-15)**、**FR-L1-43 は P2 から昇格後、S7 (#1379) で PLAN 由来成功率再計算を退役 (2026-12-16)**、**FR-L1-38 は P2 から昇格 (model evaluation 実装済み、PLAN-L7-53、2026-06-15)**。
 > **L3 接続規約**: `next_pair_freeze: L3`。「L3 PLAN が本 sub-doc 全件を `dependencies.requires` に列挙する」規約は、PLAN 撤去（#1078）で退役した。L1 → L3 の降下の確認は #1196 の降下検査へ移る。
 
 # UT-TDD Agent Harness — L1 機能要求 (functional)
@@ -19,7 +20,7 @@ v2_import: docs/migration/v2-import-ledger.md
 
 ## §1 機能一覧
 
-FR-L1-01〜35: v2-import-ledger §6 より転写 (1:1 コピー)。FR-L1-37/39/40/41/42/44: PO directed 新規 6 件 (2026-05-28)。FR-L1-45: L3→L1 back-propagation (A-49、2026-05-28)。FR-L1-46〜49: 内部資産 UT-TDD 化 (BR-22 派生、Recovery PLAN-RECOVERY-01 / A-79、2026-05-29)。FR-L1-50: DDD/TDD strictness automation (PO directed 2026-06-09)。FR-L1-51: artifact progress color projection (PLAN-L7-56 / PLAN-REVERSE-56、2026-06-22)。FR-L1-36: P2 carry から昇格 (PLAN-L7-53 実装済み、2026-06-15)。FR-L1-43: P2 carry から昇格 (PLAN-L7-53 実装済み、2026-06-15)。FR-L1-38: P2 carry から昇格 (PLAN-L7-53 実装済み、2026-06-15)。**計 51 件**:
+FR-L1-01〜35: v2-import-ledger §6 より転写 (1:1 コピー)。FR-L1-37/39/40/41/42/44: PO directed 新規 6 件 (2026-05-28)。FR-L1-45: L3→L1 back-propagation (A-49、2026-05-28)。FR-L1-46〜49: 内部資産 UT-TDD 化 (BR-22 派生、Recovery PLAN-RECOVERY-01 / A-79、2026-05-29)。FR-L1-50: DDD/TDD strictness automation (PO directed 2026-06-09)。FR-L1-51: artifact progress color projection (PLAN-L7-56 / PLAN-REVERSE-56、2026-06-22)。FR-L1-36: P2 carry から昇格 (PLAN-L7-53 実装済み、2026-06-15)。FR-L1-43: P2 carry から昇格後、S7 (#1379) で PLAN 由来成功率再計算を退役 (2026-12-16)。FR-L1-38: P2 carry から昇格 (PLAN-L7-53 実装済み、2026-06-15)。**計 51 件**:
 
 | FR-L1-NN | 機能要求名 (1 行) | 出典 doc | 必要 input | 出力 output | 重要度 | 対応画面 (G1-trace) |
 |---|---|---|---|---|---|---|
@@ -65,7 +66,7 @@ FR-L1-01〜35: v2-import-ledger §6 より転写 (1:1 コピー)。FR-L1-37/39/4
 | **FR-L1-40** | drive 別 state 分離管理 (`.ut-tdd/drive/<drive>/`、skip_sub_doc 機械強制) | PO directed (2026-05-28) | drive 種別 (PLAN frontmatter)、L 層 | drive 別 state 区画、skip_sub_doc 自動検証結果。FR-L1-06 (state 一元管理) の drive 軸 extension | P1 | HM-04 |
 | **FR-L1-41** | drive 自動判定システム (PLAN/コード/依存から drive を自動分類 → orchestration_mode routing) | PO directed (2026-05-28) | PLAN 内容、コードファイル拡張子・パターン | drive 判定結果、orchestration_mode routing 先。FR-L1-08 (mode 自動 routing) の drive 軸拡張 | P1 | HM-03 |
 | **FR-L1-42** | AI プロバイダ間引継ぎ連携 (Claude ↔ Codex のみ、context+PLAN+budget 連携渡し) | PO directed (2026-05-28) | handover/CURRENT.json、mode.yaml、invocation_log、PLAN 位置 | provider-handover パッケージ、fresh セッション起動確認。FR-L1-31 (コンテキスト管理) の provider 拡張 | P1 | HM-03 / PM-05 |
-| **FR-L1-43** | PoC サクセス計測 (confirmed / rejected / pivot 件数から成功率を projection) | BR-21 / PLAN-L7-53 (2026-06-15 P2 carry から昇格) | plan_registry (kind=poc, decision_outcome∈{confirmed,rejected,pivot}) | poc_evaluations projection (poc_success_rate 0.0-1.0、confirmed_count、rejected_count、pivot_count、total_count)。cold-start = 0 行。決定未記録 PoC は分母除外 | P2 | HM-08 |
+| **FR-L1-43** | PoC サクセス計測 (confirmed / rejected / pivot 件数による成功率 projection)。S7 (#1379) で退役したのは、PLAN 由来成功率の再計算のみ。既存の `poc_evaluations` 表・列は保持し、新しい Issue 由来集計は導入しない。 | BR-21 / PLAN-L7-53 (2026-06-15 P2 carry から昇格、PLAN集計のみS7で退役) | 退役済み: `plan_registry` (kind=poc, decision_outcome∈{confirmed,rejected,pivot}) を入力とする再計算 | 退役済み: PLAN 由来 `poc_evaluations` projection (`poc_success_rate`、各件数列)。表・列は保持。 | P2 | HM-08 |
 | **FR-L1-44** | 途中導入 onboarding workflow (既存プロジェクトへの harness baseline 確立) | PO directed (2026-05-28) | 既存コード/docs/PLAN 資産一覧、`.ut-tdd/` 未初期化状態 | `.ut-tdd/` 初期 baseline、既存資産 → state import レポート、onboarding 完了 gate 証跡。FR-L1-14 の前段 context、FR-L1-07 初回 import 引継ぎ、FR-L1-26 段階移行と組合せ | P1 | GD-01 (Onboarding) |
 | **FR-L1-45** | doc-reviewer 必須召喚 (大規模 doc 改定 / gate evidence / pair freeze の品質観点 4 軸チェック、BR-08 派生) | L3 back-propagation (A-47 → A-49) | trigger event (doc 改定 / gate / pair freeze)、doc-reviewer role 定義 | doc-reviewer 召喚記録 `.ut-tdd/audit/doc-reviews/<timestamp>.json`、品質観点 4 軸 (整合/網羅/一貫/明確) チェック結果、未召喚で gate (G1/G3/G7/G11) 通過禁止 (fail-close)、PO bypass = `UT_TDD_DOC_REVIEWER_BYPASS=1` + audit | P0 | PM-03 / HM-05 |
 | **FR-L1-46** | subagent roster の UT-TDD 化 (capability class 化 / model family / guard 統合 / legacy source 前提除去) | A-77 棚卸 (internal-asset-inventory.md) / BR-22 | `.claude/agents/*.md`、guard allowlist | UT-TDD 正本 roster (rename + harden 済)、legacy source 前提残存 0 | P1 | HM-02 |
@@ -262,7 +263,7 @@ BR-* と FR-L1-* の対応表:
 | BR-20 (local DB) | FR-L1-06, FR-L1-51 | V モデル本線 state 一元管理 + artifact progress color projection |
 | BR-20 (ダッシュボード Phase A) | FR-L1-20 | 観測・計測層 (Phase A: local DB + local dashboard) |
 | BR-20 (ダッシュボード Phase B) | FR-L1-20 + L3 forward carry | server sync + telemetry + self-improvement (Phase B、§5 末 carry) |
-| BR-21 (AI 実行成果評価) | FR-L1-36 (昇格済み) / FR-L1-38 (昇格済み) / FR-L1-43 (昇格済み) | スキル評価 (PLAN-L7-53 実装済み) / model 評価 (PLAN-L7-53 実装済み) / PoC サクセス計測 (PLAN-L7-53 実装済み) |
+| BR-21 (AI 実行成果評価) | FR-L1-36 (昇格済み) / FR-L1-38 (昇格済み) / FR-L1-43 (昇格後、S7でPLAN由来集計退役) | スキル評価 (PLAN-L7-53 実装済み) / model 評価 (PLAN-L7-53 実装済み) / PoC PLAN由来サクセス計測は退役。表示受入は OT-40 |
 
 ### carry note: doc-reviewer 召喚機能 (BR-08 下流)
 
@@ -271,7 +272,7 @@ doc-reviewer (pmo-sonnet とは責務分離した doc 品質専用 read-only rev
 ### carry note: AI 実行成果評価 (BR-21 下流)
 
 - **BR-21** (AI 実行成果評価) の業務目標: スキル発火精度・モデル選定適切性・PoC の成否を定量評価し、Learning Engine (FR-L1-19) のフィードバック精度を高める。
-- **FR-L1-36** (スキル評価システム)、**FR-L1-38** (model 評価システム)、**FR-L1-43** (PoC サクセス計測) はすべて PLAN-L7-53 で実装済み (2026-06-15 P2 carry から昇格)。BR-21 の 3 件すべてが実装完了。
+- **FR-L1-36** (スキル評価システム)、**FR-L1-38** (model 評価システム)、**FR-L1-43** (PoC サクセス計測) は PLAN-L7-53 で P2 carry から昇格 (2026-06-15)。FR-L1-43 の PLAN 由来成功率再計算は S7 (#1379) で退役済み。既存 PoC 評価の表示受入は OT-40 に残す。
 - **FR-L1-38 の退役方針は 2026-10-06 に決定** (PLAN-L6-789 / Issue #789)。退役完了後は常時 token 取り込みと `model_evaluations` 生成をやめ、費用の確認は `ut-tdd telemetry scan` の表示専用集計 (DB 書き込みなし) で行う。
 
 ### carry note: ダッシュボード Phase A/B (BR-06 / BR-20 下流)
@@ -301,7 +302,7 @@ doc-reviewer (pmo-sonnet とは責務分離した doc 品質専用 read-only rev
 | guardrail の安全性を証跡化し、越権や silent pass を防ぐ | FR-L1-05 / FR-L1-09 / FR-L1-10 / FR-L1-17 / FR-L1-45 | agent-guard / review_evidence / escalation 境界はあるが、fail-open/fail-close 判定・human signoff・禁止データ非保存を同じ参照構造で並べる L5 契約が不足 | physical-data §9.1 / if-detail Appendix B / L8 IT-GUARDRAIL |
 | skill / roster / command docs を自動化基盤として catalog 化する | FR-L1-12 / FR-L1-33 / FR-L1-46 / FR-L1-47 / FR-L1-48 / FR-L1-49 | skill/roster/command の棚卸しと drift lint は要求済みだが、trigger/role/capability/drift/search を DB projection に入れる粒度が未固定 | module-decomposition Appendix B / internal-processing Appendix B / L8 IT-ASSET-DB |
 | UT 実行履歴を evidence DB 化する (A-122) | FR-L1-02 / FR-L1-06 / FR-L1-17 / FR-L1-18 / FR-L1-20 / FR-L1-50 | `tests_green_at` はあるが、どの UT がどの PLAN / FR / U-* oracle / artifact を証明したか、Bun/vitest/doctor/lint の実行履歴・flake・duration regression を query する要求粒度が不足 | physical-data §9.4 / function-spec `recordTestRunEvidence` / L8 IT-DB |
-| 定量 green profile と定性 review を束ねる (A-122) | FR-L1-05 / FR-L1-17 / FR-L1-18 / FR-L1-20 / FR-L1-45 / FR-L1-50 | `tests_green_at <= reviewed_at` は順序のみ保証し、required command profile / runner / scope / exit code / evidence digest を要求として固定していない | test-before-review §8 `GreenDefinition` / function-spec `evaluateGreenDefinition` |
+| 定量 green profile と定性 review を束ねる (A-122) | FR-L1-05 / FR-L1-17 / FR-L1-18 / FR-L1-20 / FR-L1-45 / FR-L1-50 | `tests_green_at <= reviewed_at` は順序のみ保証し、required command profile / runner / scope / exit code / evidence digest を要求として固定していない | L4 function §3.1 / L6 `function-spec.md` `evaluateGreenDefinition` / concept §2.1.2.1 |
 | DB projection 実装 profile を固定する (A-122) | FR-L1-06 / FR-L1-07 / FR-L1-17 / FR-L1-18 / FR-L1-20 | DB が projection であることは定義済みだが、Bun `bun:sqlite`、schema_version、deterministic rebuild、migration fixture、doctor integration の受入条件が requirements 側に薄い | requirements §6.8.7 / physical-data §9.4 / IMP-110 |
 | CI / hook / OS evidence matrix を残す (A-122) | FR-L1-07 / FR-L1-17 / FR-L1-18 / FR-L1-20 | Windows PowerShell / Bash / Bun / Claude hook / CI の green evidence を同じ profile で比較できず、片側 smoke 欠落が定性レビュー頼みになる | requirements §6.8.7 / GreenDefinition / IMP-114 |
 | 横断 relation graph / impact expansion / 図化を DB projection 化する (A-124) | FR-L1-05 / FR-L1-06 / FR-L1-07 / FR-L1-17 / FR-L1-18 / FR-L1-19 / FR-L1-20 / FR-L1-24 / FR-L1-49 / FR-L1-50 | `module-drift` / `asset-drift` / `change-impact` は局所検査であり、変更ファイルから関連 FR/PLAN/design/test/DB table/diagram を列挙できない。外部ツールを導入しても gate SSoT と DB projection に接続されなければ全体一貫性を保証できない | requirements §6.8.9 / physical-data §9.5 / ADR-002 A-124 addendum / IMP-118..120 |

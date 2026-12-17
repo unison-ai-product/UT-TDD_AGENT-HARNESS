@@ -52,7 +52,7 @@ const closed = `# A-TEST
 | R5 | docs/design/harness/L3-functional/functional-requirements.md#§3 | src/assets/catalog.ts | tests/asset-catalog.test.ts | doctor fr-roadmap-coverage + npm test | \`closed\` |
 | R6 | docs/design/harness/L3-functional/functional-requirements.md#§3 | src/lint/ddd-tdd-rules.ts | tests/ddd-tdd-rules.test.ts | doctor fr-roadmap-coverage + npm test | \`closed\` |
 | R7 | .ut-tdd/audit/A-124-cross-artifact-graph-tooling.md | src/lint/relation-graph.ts | tests/relation-graph.test.ts | doctor fr-roadmap-coverage + npm test | \`closed\` |
-| R8 | .ut-tdd/audit/A-125-mcp-external-verification-profile-scope.md | src/lint/tool-adapter.ts | tests/tool-adapter.test.ts | doctor fr-roadmap-coverage + npm test | \`closed\` |
+| R8 | .ut-tdd/audit/A-125-mcp-external-verification-profile-scope.md | src/lint/readability.ts | tests/readability.test.ts | doctor fr-roadmap-coverage + npm test | \`closed\` |
 | R9 | .ut-tdd/audit/A-126-canonical-document-export.md | src/export/document-export.ts | tests/document-export.test.ts | doctor fr-roadmap-coverage + npm test | \`closed\` |
 
 ## Next
