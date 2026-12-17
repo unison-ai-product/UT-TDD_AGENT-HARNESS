@@ -270,10 +270,10 @@ describe("実 verdict の経路での降格 (projectReviewVerdict)", () => {
       join(import.meta.dirname, "fixtures", "review-output-contract-non-blind.txt"),
       "utf8",
     );
-    expect(Buffer.from(other).equals(Buffer.from(fixture))).toBe(true);
-    expect(Buffer.from(reviewOutputContract("/tmp/verdict.txt")).equals(Buffer.from(fixture))).toBe(
-      true,
-    );
+    expect(Buffer.from(`${other}\n`).equals(Buffer.from(fixture))).toBe(true);
+    expect(
+      Buffer.from(`${reviewOutputContract("/tmp/verdict.txt")}\n`).equals(Buffer.from(fixture)),
+    ).toBe(true);
     expect(other).not.toContain("ATTACK");
   });
 
