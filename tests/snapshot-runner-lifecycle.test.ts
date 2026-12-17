@@ -241,7 +241,7 @@ function snapshotRunnerCompletionFailure(capture: SnapshotRunnerCapture): string
 async function loadSubject(): Promise<LeaseApi> {
   // Non-literal specifier so this file transforms before the production subject exists.
   // No repository path is read here (test-repository-isolation forbids import.meta / cwd roots).
-  const specifier = ["..", "src", "runtime", "snapshot-run-lease.ts"].join("/");
+  const specifier = "../src/runtime/snapshot-run-lease.ts";
   return (await import(/* @vite-ignore */ specifier)) as unknown as LeaseApi;
 }
 

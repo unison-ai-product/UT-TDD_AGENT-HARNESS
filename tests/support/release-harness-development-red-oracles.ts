@@ -39,10 +39,10 @@ export type Mod = {
 };
 
 export const MODULE_PATH = "src/setup/release-harness-development.ts";
-export const MODULE_SPEC = ["..", "..", "src", "setup", "release-harness-development.ts"].join("/");
+export const MODULE_SPEC = "../../src/setup/release-harness-development.ts";
 /** MODULE_SPEC をこの file から解決した path (import の不整合を、module が無い間も検出する)。 */
 export const MODULE_SPEC_RESOLVED = posix.resolve("/repo/tests/support", MODULE_SPEC);
-export const loadModule = () => import(/* @vite-ignore */ MODULE_SPEC);
+export const loadModule = () => import("../../src/setup/release-harness-development.ts");
 const load = () => loadIfPresent<Mod>(MODULE_PATH, loadModule);
 export const HEAVY_TEST_MS = 240_000;
 

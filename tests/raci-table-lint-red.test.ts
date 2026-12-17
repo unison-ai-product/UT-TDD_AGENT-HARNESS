@@ -9,8 +9,8 @@ import { describe, expect, it } from "vitest";
 import { loadIfPresent, moduleLoadState } from "./support/human-free-acceptance-fixtures.ts";
 
 const MODULE_PATH = "src/lint/raci-table.ts";
-const MODULE_SPEC = ["..", "src", "lint", "raci-table.ts"].join("/");
-const loadModule = () => import(/* @vite-ignore */ MODULE_SPEC);
+const MODULE_SPEC = "../src/lint/raci-table.ts";
+const loadModule = () => import("../src/lint/raci-table.ts");
 
 type RaciResult = {
   ok: boolean;
