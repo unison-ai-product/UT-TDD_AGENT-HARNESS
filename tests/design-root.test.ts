@@ -278,6 +278,37 @@ describe("V-model root dual candidate (issue #2237)", () => {
     });
     expect(result.checked_docs).toBe(1);
 
+    // 旧 path 照合: catalog の旧 path の def も対象に数える (写した path だけに絞る実装を殺す)。
+    const withOldPath = analyzeDesignDocCrossIntegrity({
+      defs: [
+        def("FR-1", "dev/docs/test-design/harness/L9-integration/L9-integration-test-design.md"),
+        def("FR-3", "docs/test-design/harness/L8-integration-test-design.md"),
+        def("FR-2", "dev/docs/design/harness/L6-function-design/other.md"),
+      ],
+      relations: [],
+      catalog_entries: [
+        {
+          authoring_source_path: "docs/test-design/harness/L8-integration-test-design.md",
+        } as never,
+      ],
+    });
+    expect(withOldPath.checked_docs).toBe(2);
+
+    // 移動前の不変: 写した path の def が無ければ、旧 path の def だけが対象で結果は変わらない。
+    const preMove = analyzeDesignDocCrossIntegrity({
+      defs: [
+        def("FR-3", "docs/test-design/harness/L8-integration-test-design.md"),
+        def("FR-2", "docs/design/harness/L6-function-design/other.md"),
+      ],
+      relations: [],
+      catalog_entries: [
+        {
+          authoring_source_path: "docs/test-design/harness/L8-integration-test-design.md",
+        } as never,
+      ],
+    });
+    expect(preMove.checked_docs).toBe(1);
+
     const root = fixtureRoot();
     try {
       const header =
@@ -309,6 +340,40 @@ describe("V-model root dual candidate (issue #2237)", () => {
       });
     } finally {
       removeTestTree(root);
+    }
+
+    // 移動前の不変: 旧 path だけが追跡されているなら、旧 path のまま解決する。
+    const preMoveRoot = fixtureRoot();
+    try {
+      const header =
+        "| doc_type_id | layer | sub_doc | category | requirement_class | applicability | default_status | source_doc_family | authoring_source_path | projection_table | profile_controlled | skip_reason_required |";
+      const divider = `|${"---|".repeat(12)}`;
+      const row =
+        "| `DOC-L0-CHARTER` | `L0` | `charter` | `planning` | `core` | `in_scope` | `required` | `vmodel-core` | `docs/design/harness/L0-planning/charter.md` | `spec_defs` | `false` | `false` |";
+      mkdirSync(join(preMoveRoot, "docs/governance"), { recursive: true });
+      mkdirSync(join(preMoveRoot, "docs/design/harness/L0-planning"), { recursive: true });
+      writeFileSync(
+        join(preMoveRoot, "docs/governance/vmodel-document-catalog.md"),
+        `# catalog\n\n${header}\n${divider}\n${row}\n`,
+      );
+      writeFileSync(join(preMoveRoot, "docs/design/harness/L0-planning/charter.md"), "# charter\n");
+      git(preMoveRoot, "init", "--quiet");
+      git(preMoveRoot, "add", "-A");
+      const registry = buildTrackedTargetRegistry(preMoveRoot, []);
+      expect(
+        resolveCanonicalTarget(
+          { kind: "artifact_path", ref: "docs/design/harness/L0-planning/charter.md" },
+          registry,
+        ),
+      ).toEqual({
+        ok: true,
+        value: {
+          kind: "artifact_path",
+          canonicalRefs: ["docs/design/harness/L0-planning/charter.md"],
+        },
+      });
+    } finally {
+      removeTestTree(preMoveRoot);
     }
   });
 
