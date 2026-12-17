@@ -4,8 +4,8 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { buildRestructureCommit } from "../src/restructure/reference-codemod.ts";
 import { writePinnedNodeDependencyBootstrap } from "../src/restructure/pinned-node-dependency-bootstrap.ts";
+import { buildRestructureCommit } from "../src/restructure/reference-codemod.ts";
 import { planReferenceRewrites, rewriteBlob } from "../src/restructure/reference-rewrite.ts";
 import { scanReferences } from "../src/restructure/reference-scan.ts";
 import { headSnapshotRoot } from "./support/workspace-roots.ts";
@@ -330,9 +330,9 @@ describe("restructure codemod orchestration", () => {
       const bootstrapPath = join(root, "pinned-dependencies.mjs");
       writeFileSync(lockfilePath, `${JSON.stringify(lock, null, 2)}\n`, "utf8");
 
-      expect(() => writePinnedNodeDependencyBootstrap({ path: bootstrapPath, lockfilePath })).toThrow(
-        /marked.*(?:lock|version)|(?:lock|version).*marked/i,
-      );
+      expect(() =>
+        writePinnedNodeDependencyBootstrap({ path: bootstrapPath, lockfilePath }),
+      ).toThrow(/marked.*(?:lock|version)|(?:lock|version).*marked/i);
       expect(existsSync(bootstrapPath)).toBe(false);
     } finally {
       rmSync(root, { recursive: true, force: true });

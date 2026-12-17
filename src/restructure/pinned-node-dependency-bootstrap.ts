@@ -34,9 +34,7 @@ export function writePinnedNodeDependencyBootstrap(input: {
       try {
         resolvedUrl = import.meta.resolve(specifier);
       } catch (error) {
-        throw new Error(
-          `pinned dependency is unavailable: ${specifier} (${errorMessage(error)})`,
-        );
+        throw new Error(`pinned dependency is unavailable: ${specifier} (${errorMessage(error)})`);
       }
       if (!resolvedUrl.startsWith("file:"))
         throw new Error(`pinned dependency did not resolve to a local file: ${specifier}`);

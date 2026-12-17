@@ -113,8 +113,12 @@ describe("restructure tree hash uses the pinned codemod commit", { timeout: 240_
       const mismatchedLock = JSON.parse(packageLockText) as {
         packages: Record<string, { dependencies?: Record<string, string>; version?: string }>;
       };
-      mismatchedLock.packages[""]!.dependencies!.marked = "0.0.0";
-      mismatchedLock.packages["node_modules/marked"]!.version = "0.0.0";
+      const mismatchedRootPackage = mismatchedLock.packages[""];
+      const mismatchedMarkedPackage = mismatchedLock.packages["node_modules/marked"];
+      if (!mismatchedRootPackage?.dependencies || !mismatchedMarkedPackage)
+        throw new Error("snapshot lockfile has no direct marked package entry");
+      mismatchedRootPackage.dependencies.marked = "0.0.0";
+      mismatchedMarkedPackage.version = "0.0.0";
       const mismatchedLockText = `${JSON.stringify(mismatchedLock, null, 2)}\n`;
       const mismatchedBaseFiles: Files = {
         ...files,
@@ -186,7 +190,9 @@ describe("restructure tree hash uses the pinned codemod commit", { timeout: 240_
         ],
         { cwd: repo.dir, env: process.env, encoding: "utf8", windowsHide: true },
       );
-      expect(mismatchCommand.status, mismatchCommand.error?.message ?? mismatchCommand.stderr).toBe(2);
+      expect(mismatchCommand.status, mismatchCommand.error?.message ?? mismatchCommand.stderr).toBe(
+        2,
+      );
       const mismatchRecord = JSON.parse(readFileSync(mismatchRecordPath, "utf8")) as Record<
         string,
         unknown
