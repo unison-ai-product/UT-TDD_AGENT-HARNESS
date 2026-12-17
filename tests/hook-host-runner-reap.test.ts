@@ -6,6 +6,8 @@
  * 孫が孤児として残る (#2752 の再現)。この競合の発生そのものは負荷に依存するので、ここでは
  * (1) 子孫の判定を合成の一覧で決定的に検査し、(2) 競合が残す状態 (終了済みの親と、その親を
  * ParentProcessId に持つ生きた孤児) を Windows で作って回収を検査し、(3) 列挙の失敗が fail-close になることを見る。
+ * (4) 一覧の行の解析は、実際の CIM の一覧の形 (System Idle Process の `0,0,<起動時刻>` を含む) で検査し、
+ * Windows では実機の CIM の一覧を取る。(5) runner の elapsedMs は回収の完了までを含む (#2753 r2)。
  */
 import { type ChildProcess, spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -14,11 +16,19 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   newDescendants,
+  type ProcessLister,
   type ProcessRow,
+  parseProcessRow,
   reapProcessTree,
+  runHookUnderHostTimeout,
   startProcessLister,
 } from "../src/acceptance/hook-host-runner.ts";
-import { isAlive } from "./support/human-free-acceptance-fixtures.ts";
+import {
+  type HookFixture,
+  isAlive,
+  makeHookFixture,
+  recordedChildPid,
+} from "./support/human-free-acceptance-fixtures.ts";
 
 const CASE_MS = 60000;
 const SINCE = 1_000_000;
@@ -42,8 +52,10 @@ const row = (pid: number, ppid: number, createdMs = SINCE + pid): ProcessRow => 
 
 const dirs: string[] = [];
 const pids: number[] = [];
+const fixtures: HookFixture[] = [];
 
 afterEach(() => {
+  for (const fixture of fixtures.splice(0)) fixture.cleanup();
   for (const pid of pids.splice(0)) {
     try {
       process.kill(pid);
@@ -91,6 +103,30 @@ describe("Issue #2752: 子孫の判定 (合成の一覧)", () => {
   });
 });
 
+describe("Issue #2752: 一覧の行の解析 (実際の CIM の一覧の形)", () => {
+  it("System Idle Process の `0,0,<起動時刻>` を含む CIM の一覧を、すべて正当な行として読む", () => {
+    // Get-CimInstance Win32_Process の先頭の形 (Idle、System、Registry、smss) と、CRLF の行末。
+    const listing = [
+      "0,0,1797209942426",
+      "4,0,1797209942426",
+      "180,4,1797209939000",
+      "612,4,1797209945123\r",
+    ];
+    expect(listing.map(parseProcessRow)).toEqual([
+      { pid: 0, ppid: 0, createdMs: 1797209942426 },
+      { pid: 4, ppid: 0, createdMs: 1797209942426 },
+      { pid: 180, ppid: 4, createdMs: 1797209939000 },
+      { pid: 612, ppid: 4, createdMs: 1797209945123 },
+    ]);
+  });
+
+  it("形式に合わない行は読まない", () => {
+    for (const line of ["", "END", "1,2", "1,2,3,4", "a,2,3", "-1,2,3", "1,,3", "1.5,2,3"]) {
+      expect(parseProcessRow(line)).toBeUndefined();
+    }
+  });
+});
+
 describe("Issue #2752: 列挙の失敗は fail-close", () => {
   it("一覧を取る shell が無い (ENOENT) と、一覧も回収も reject する", async () => {
     const lister = startProcessLister("ut-tdd-no-such-shell-2752");
@@ -103,9 +139,112 @@ describe("Issue #2752: 列挙の失敗は fail-close", () => {
       lister.close();
     }
   });
+
+  it("一覧を取る process が非 0 で終了すると (CIM のエラーと同じ)、一覧も回収も reject する", async () => {
+    // node は PowerShell の引数 (-NoProfile) を解釈できず、非 0 で終了する。
+    const lister = startProcessLister(process.execPath);
+    try {
+      await expect(lister.list()).rejects.toThrow(/process lister exited/);
+      await expect(reapProcessTree(2 ** 30, Date.now(), lister)).rejects.toThrow(
+        /process lister exited/,
+      );
+    } finally {
+      lister.close();
+    }
+  });
 });
 
 if (process.platform === "win32") {
+  describe("Issue #2752: 実機の CIM の一覧", () => {
+    it(
+      "list() は実際の一覧 (PID 0 の行を含む) で成功し、自分の process を含む",
+      async () => {
+        const lister = startProcessLister();
+        try {
+          const rows = await lister.list();
+          expect(rows.some((r) => r.pid === process.pid)).toBe(true);
+          expect(rows.some((r) => r.pid === 0)).toBe(false);
+        } finally {
+          lister.close();
+        }
+      },
+      CASE_MS,
+    );
+  });
+
+  describe("Issue #2752: runner は回収を確かめてから返す", () => {
+    const LIST_DELAY_MS = 2000;
+    const runFixture = (
+      fixture: HookFixture,
+      startLister: () => ProcessLister,
+      cwd = fixture.root,
+    ) =>
+      runHookUnderHostTimeout(
+        {
+          settingsPath: fixture.settingsPath,
+          event: "PreToolUse",
+          matcher: "Agent|Task",
+          cwd,
+        },
+        { startLister },
+      );
+
+    it(
+      "elapsedMs は子孫の回収の完了までを含む (列挙が遅いと、その遅れが elapsedMs に出る)",
+      async () => {
+        const fixture = makeHookFixture({ timeout: 2, onFailure: "block" });
+        fixtures.push(fixture);
+        const slow = (): ProcessLister => {
+          const real = startProcessLister();
+          return {
+            list: async () => {
+              await new Promise((resolve) => setTimeout(resolve, LIST_DELAY_MS));
+              return real.list();
+            },
+            close: () => real.close(),
+          };
+        };
+        const before = Date.now();
+        const result = await runFixture(fixture, slow);
+        const wall = Date.now() - before;
+        expect(result.timedOut).toBe(true);
+        expect(result.elapsedMs).toBeGreaterThanOrEqual(2000 + LIST_DELAY_MS);
+        expect(wall - result.elapsedMs).toBeLessThan(1000);
+        const pid = recordedChildPid(fixture.pidFile);
+        expect(pid).toBeGreaterThan(0);
+        expect(isAlive(pid as number)).toBe(false);
+      },
+      CASE_MS,
+    );
+
+    it(
+      "回収を確かめられない (一覧の取得元が起動できない) と、runner は判定を返さず reject する",
+      async () => {
+        const fixture = makeHookFixture({ timeout: 2, onFailure: "block" });
+        fixtures.push(fixture);
+        // 回収されない wrapper の cwd が fixture の dir に残ると後始末が EPERM になるので、cwd は外に置く。
+        await expect(
+          runFixture(fixture, () => startProcessLister("ut-tdd-no-such-shell-2752"), tmpdir()),
+        ).rejects.toMatchObject({ code: "ENOENT" });
+        // 回収されなかった wrapper (記録された孫の親) と孫を、この試験の側で終了させる。
+        for (let i = 0; i < 500 && recordedChildPid(fixture.pidFile) === undefined; i++) {
+          await new Promise((resolve) => setTimeout(resolve, 20));
+        }
+        const grandchild = recordedChildPid(fixture.pidFile);
+        if (grandchild !== undefined) {
+          const lister = startProcessLister();
+          try {
+            const wrapper = (await lister.list()).find((r) => r.pid === grandchild)?.ppid;
+            if (wrapper !== undefined && wrapper !== 0) pids.push(wrapper);
+          } finally {
+            lister.close();
+          }
+        }
+      },
+      CASE_MS,
+    );
+  });
+
   describe("Issue #2752: Windows で孤児を回収する", () => {
     it(
       "終了済みの親を持つ孤児を回収し、親が対象でない process は終了させない",

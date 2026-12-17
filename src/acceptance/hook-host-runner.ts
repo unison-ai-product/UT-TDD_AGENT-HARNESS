@@ -106,6 +106,18 @@ export interface ProcessRow {
   createdMs: number;
 }
 
+const PROCESS_ROW = /^(\d+),(\d+),(\d+)$/;
+
+/**
+ * 一覧の 1 行 `pid,親 pid,起動時刻の epoch ms` を読む。形式の検証は値の真偽に依らない
+ * (CIM は System Idle Process を `0,0,<起動時刻>` で返す。PID 0 は正当な行)。形式に合わない行は undefined。
+ */
+export function parseProcessRow(line: string): ProcessRow | undefined {
+  const match = PROCESS_ROW.exec(line.trim());
+  if (!match) return undefined;
+  return { pid: Number(match[1]), ppid: Number(match[2]), createdMs: Number(match[3]) };
+}
+
 /** Windows の process 一覧を、起動済みの 1 つの PowerShell から取る。列挙の失敗は reject (空一覧と区別する)。 */
 export interface ProcessLister {
   list(): Promise<ProcessRow[]>;
@@ -154,9 +166,10 @@ export function startProcessLister(shell = "powershell.exe"): ProcessLister {
         settle();
         continue;
       }
-      const [pid, ppid, createdMs] = line.trim().split(",").map(Number);
-      if (pid && ppid !== undefined && createdMs) pending.rows.push({ pid, ppid, createdMs });
-      else settle(new Error(`unparsable process listing line: ${line}`));
+      const row = parseProcessRow(line);
+      if (!row) settle(new Error(`unparsable process listing line: ${line}`));
+      // PID 0 (System Idle Process) は hook の子孫になりえないので、一覧に入れない。
+      else if (row.pid !== 0) pending.rows.push(row);
     }
   });
   return {
@@ -264,7 +277,15 @@ export async function waitForGroupGone(pid: number | undefined): Promise<void> {
   }
 }
 
-export function runHookUnderHostTimeout(options: HookHostOptions): Promise<HookHostResult> {
+/** 試験用の差し替え。Windows の回収で使う一覧の取得元 (既定は `startProcessLister`)。 */
+export interface HookHostDeps {
+  startLister?: () => ProcessLister;
+}
+
+export function runHookUnderHostTimeout(
+  options: HookHostOptions,
+  deps: HookHostDeps = {},
+): Promise<HookHostResult> {
   const hook = registeredHook(options);
   return new Promise((resolve, reject) => {
     const started = Date.now();
@@ -275,7 +296,8 @@ export function runHookUnderHostTimeout(options: HookHostOptions): Promise<HookH
       windowsHide: true,
       detached: process.platform !== "win32",
     });
-    const lister = process.platform === "win32" ? startProcessLister() : undefined;
+    const lister =
+      process.platform === "win32" ? (deps.startLister ?? startProcessLister)() : undefined;
     let timedOut = false;
     let settled = false;
     const finish = (exitCode: number | null): void => {
