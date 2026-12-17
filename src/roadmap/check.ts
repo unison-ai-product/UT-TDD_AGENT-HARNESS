@@ -85,11 +85,24 @@ function conditionFindings(input: {
   });
 }
 
-/** `depends_on` の循環を、工程 id の昇順の最小の点から始めた経路で 1 回ずつ返す。 */
+/**
+ * 公開のグラフ (`depends_on`) と着手のグラフ (`start_after ?? depends_on`) の循環を、別々に調べる
+ * (L6 §3.4。合わせたグラフでは調べない)。工程 id の昇順の最小の点から始めた経路で 1 回ずつ返す。
+ */
 function cycles(stages: Stage[]): string[][] {
-  const deps = new Map<string, string[]>();
-  for (const s of stages) if (!deps.has(s.id)) deps.set(s.id, s.depends_on);
   const found = new Map<string, string[]>();
+  collectCycles(stages, (s) => s.depends_on, found);
+  collectCycles(stages, (s) => s.start_after ?? s.depends_on, found);
+  return [...found.values()];
+}
+
+function collectCycles(
+  stages: Stage[],
+  edges: (stage: Stage) => string[],
+  found: Map<string, string[]>,
+): void {
+  const deps = new Map<string, string[]>();
+  for (const s of stages) if (!deps.has(s.id)) deps.set(s.id, edges(s));
   const done = new Set<string>();
   const walk = (id: string, stack: string[]): void => {
     const at = stack.indexOf(id);
@@ -105,7 +118,6 @@ function cycles(stages: Stage[]): string[][] {
     done.add(id);
   };
   for (const id of [...deps.keys()].sort()) walk(id, []);
-  return [...found.values()];
 }
 
 /** 意味検査。入力は roadmap と catalog だけ (ネットも command の実行も無い)。同じ入力は同じ順序の出力。 */
@@ -125,15 +137,16 @@ export function checkRoadmap(roadmap: Roadmap, catalog: Catalog): Violation[] {
       });
     else firstIndex.set(stage.id, index);
     const ids = new Set(stages.map((s) => s.id));
-    stage.depends_on.forEach((dep, k) => {
-      if (!ids.has(dep))
-        found.push({
-          ...base,
-          code: "RM-DEP-UNKNOWN",
-          path: `stages[${index}].depends_on[${k}]`,
-          detail: `未定義の工程: ${dep}`,
-        });
-    });
+    for (const field of ["depends_on", "start_after"] as const)
+      (stage[field] ?? []).forEach((dep, k) => {
+        if (!ids.has(dep))
+          found.push({
+            ...base,
+            code: "RM-DEP-UNKNOWN",
+            path: `stages[${index}].${field}[${k}]`,
+            detail: `未定義の工程: ${dep}`,
+          });
+      });
     if (stage.exit.length === 0)
       found.push({
         ...base,

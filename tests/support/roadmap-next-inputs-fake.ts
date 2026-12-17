@@ -28,10 +28,12 @@ export function snapshotText(
   over: { schema_version?: string; fetchedAt?: string; stalls?: string[] | null } = {},
 ): string {
   const { lane: _lane, nowMs: _nowMs, ...rest } = input;
+  // 取得の層は全 Issue に isAc046Target を書く (L6 draft-issue-readiness §3)。
+  const issues = rest.issues.map((i) => ({ isAc046Target: false, ...i }));
   return `${JSON.stringify({
     schema_version: over.schema_version ?? "roadmap-snapshot.v1",
     fetchedAt: over.fetchedAt ?? FETCHED_AT,
-    input: rest,
+    input: { ...rest, issues },
     stalls: over.stalls === undefined ? [] : over.stalls,
   })}\n`;
 }
