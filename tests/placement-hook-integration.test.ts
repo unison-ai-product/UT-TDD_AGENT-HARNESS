@@ -1,7 +1,7 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { runPlacementGuard } from "../src/placement/placement-hook.ts";
 import {
@@ -9,12 +9,14 @@ import {
   resolvePlacementRegistry,
 } from "../src/placement/placement-registry.ts";
 import type { PlacementRegistryPort } from "../src/placement/placement-registry-port.ts";
+import { repoRootFrom } from "./support/repo-layout.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
 /* CANDIDATE-U-PLACEGUARD-006 / 007 の hook 統合 (L7 §2)。判定 I/O は runPlacementGuard を registry 注入つきで呼ぶ。 */
 // 実行 fixture の hook を使う (test file の位置から辿る。live root は読まない)。
+const TEST_PATH = "tests/placement-hook-integration.test.ts";
 const workGuardHook = () =>
-  join(dirname(expect.getState().testPath ?? ""), "..", ".claude", "hooks", "work-guard.ts");
+  join(repoRootFrom(expect.getState().testPath, TEST_PATH), ".claude", "hooks", "work-guard.ts");
 
 const registry: PlacementRegistryPort = {
   classify(path) {

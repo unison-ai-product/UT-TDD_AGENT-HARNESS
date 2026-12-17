@@ -1,5 +1,6 @@
 /** Shared synthetic artifact builders for #2531 CANDIDATE-U-CISHARD-015. */
 import { createHash } from "node:crypto";
+import { importRepoModule } from "./repo-layout.ts";
 
 export type Artifact = { name: string; bytes: Uint8Array };
 export type AggregateName = "node-generation" | "windows-lane" | "windows-shard";
@@ -113,8 +114,9 @@ export async function resolveAggregateSlots(
   artifacts: readonly Artifact[],
   context: unknown,
 ): Promise<Record<string, unknown>> {
-  const implementationPath = "../../src/github/ci-aggregate-attempt-resolution.ts";
-  const implementation = await import(implementationPath);
+  const implementation = (await importRepoModule(
+    "src/github/ci-aggregate-attempt-resolution.ts",
+  )) as { resolveAggregateSlots: (a: readonly Artifact[], c: unknown) => Record<string, unknown> };
   return implementation.resolveAggregateSlots(artifacts, context);
 }
 
