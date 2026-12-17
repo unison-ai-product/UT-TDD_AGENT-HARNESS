@@ -26,6 +26,7 @@ import type {
   TestDesignDocInput,
   TestFileInput,
 } from "../lint/relation-graph.ts";
+import { listDualRootFiles, placedDocId, unionDualRootDocs } from "../shared/dual-root-docs.ts";
 import { normalizePath } from "../shared/source-text.ts";
 import { loadPairDocs } from "../vmodel/lint.ts";
 
@@ -208,8 +209,18 @@ const ROOT_CONFIG_DOCS = [
   "vitest.config.ts",
 ] as const;
 
+// #2237 の移動前は旧配置と新配置で同じ文書を 1 node に数える (文書 ID で照合)。
+const placedIds = new WeakMap<DesignDocInput[], Set<string>>();
+
 function addDesignDocIfAbsent(designDocs: DesignDocInput[], path: string): void {
-  if (designDocs.some((d) => d.path === path)) return;
+  let ids = placedIds.get(designDocs);
+  if (!ids) {
+    ids = new Set(designDocs.map((d) => placedDocId(d.path)));
+    placedIds.set(designDocs, ids);
+  }
+  const id = placedDocId(path);
+  if (ids.has(id)) return;
+  ids.add(id);
   designDocs.push({
     id: path,
     path,
@@ -226,6 +237,43 @@ function loadRegistryFrIds(repoRoot: string): string[] {
   } catch {
     return [];
   }
+}
+
+/** 旧配置と新配置の両 root の md の和集合 (文書 ID で重複を除き、内容の食い違いは例外)。 */
+function dualRootMdDocs(repoRoot: string, oldRel: string): Array<{ path: string }> {
+  const found = listDualRootFiles(repoRoot, oldRel, /\.md$/i).map((path) => ({ path }));
+  return unionDualRootDocs(repoRoot, found);
+}
+
+/** 旧配置 `docs/...` か #2237 の新配置 `dev/docs/...` の下か。 */
+function isUnder(path: string, oldPrefix: string): boolean {
+  return path.startsWith(oldPrefix) || path.startsWith(`dev/${oldPrefix}`);
+}
+
+/**
+ * design の pair_artifact を test-design node の実 path へ解決する。旧新どちらの path で
+ * 書かれていても、文書 ID (placedDocId) で実在の node に結ぶ。解決できなければ参照をそのまま
+ * 返し、stale-edge として検出させる。
+ */
+function pairTarget(
+  pairArtifact: string | null | undefined,
+  testDesignPathById: ReadonlyMap<string, string>,
+): string | undefined {
+  if (!pairArtifact || !isUnder(pairArtifact, "docs/test-design/")) return undefined;
+  return testDesignPathById.get(placedDocId(pairArtifact)) ?? pairArtifact;
+}
+
+/** test-design の md を旧配置 docs/test-design と新配置 dev/docs/test-design から読む (文書 ID から実 path への索引付き)。 */
+function loadTestDesignDocs(repoRoot: string): {
+  testDesignDocs: TestDesignDocInput[];
+  testDesignPathById: Map<string, string>;
+} {
+  const testDesignDocs = dualRootMdDocs(repoRoot, "docs/test-design").map(({ path }) => ({
+    id: path,
+    path,
+  }));
+  const testDesignPathById = new Map(testDesignDocs.map((d) => [placedDocId(d.path), d.path]));
+  return { testDesignDocs, testDesignPathById };
 }
 
 // ---- main loader ------------------------------------------------------------
@@ -267,17 +315,20 @@ export function loadRelationGraphSourceSet(repoRoot: string): RelationGraphSourc
     path: FR_REGISTRY_DOC,
   }));
 
+  // 8 (先行). testDesignDocs: pair の参照先の解決に使う
+  const { testDesignDocs, testDesignPathById } = loadTestDesignDocs(repoRoot);
+
   // 7. designDocs: loadPairDocs → PairDoc を DesignDocInput に写像
   const designDocs: DesignDocInput[] = [];
   try {
     const pairDocs = loadPairDocs(repoRoot);
     for (const d of pairDocs) {
-      if (!d.path.startsWith("docs/design/")) continue;
+      if (!isUnder(d.path, "docs/design/")) continue;
       // pairs edge は design → test-design node。pairArtifact が docs/test-design/ を指す時のみ張る。
       // L2-screen 等の self / wireframe (docs/design 配下の mock) は vmodel 上の正当な group/self pair
       // だが test-design node ではないため、test-design への pairs edge にすると dangling 化する
       // (PLAN-L7-142、loader が vmodel の self/group-pair を盲目変換していた是正)。
-      const pairs = d.pairArtifact?.startsWith("docs/test-design/") ? d.pairArtifact : undefined;
+      const pairs = pairTarget(d.pairArtifact, testDesignPathById);
       designDocs.push({
         id: d.path, // path を安定 ID として使用
         path: d.path,
@@ -328,9 +379,7 @@ export function loadRelationGraphSourceSet(repoRoot: string): RelationGraphSourc
     addDesignDocIfAbsent(designDocs, path);
   }
 
-  const governanceDocs: string[] = [];
-  walkMd(join(repoRoot, "docs", "governance"), repoRoot, governanceDocs);
-  for (const path of governanceDocs) {
+  for (const { path } of dualRootMdDocs(repoRoot, "docs/governance")) {
     addDesignDocIfAbsent(designDocs, path);
   }
 
@@ -394,19 +443,6 @@ export function loadRelationGraphSourceSet(repoRoot: string): RelationGraphSourc
     } catch {
       // fail-open: optional root config may be absent.
     }
-  }
-
-  // 8. testDesignDocs: docs/test-design/**/*.md
-  const testDesignDocs: TestDesignDocInput[] = [];
-  try {
-    const tdDir = join(repoRoot, "docs", "test-design");
-    const paths: string[] = [];
-    walkMd(tdDir, repoRoot, paths);
-    for (const path of paths) {
-      testDesignDocs.push({ id: path, path });
-    }
-  } catch {
-    // fail-open
   }
 
   return {

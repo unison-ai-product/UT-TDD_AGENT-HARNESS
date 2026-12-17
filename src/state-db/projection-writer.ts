@@ -7,7 +7,6 @@ import { parse as parseYaml } from "yaml";
 import type { DocumentExportProjectionRows } from "../export/document-export.ts";
 import {
   buildDocumentExportDataset,
-  type CanonicalDocumentFamily,
   parseCanonicalDocumentStructure,
 } from "../export/document-export.ts";
 import { loadRelationGraphSourceSet } from "../graph/loader.ts";
@@ -59,6 +58,7 @@ import { normalizePath } from "../shared/source-text.ts";
 import { stableId } from "../stable-id.ts";
 import { analyzePairFreeze, loadPairDocs, type PairOrphanReason } from "../vmodel/lint.ts";
 import { deriveArtifactProgressDecision } from "./artifact-progress-decision.ts";
+import { canonicalDocInputs } from "./canonical-doc-inputs.ts";
 import { DESIGN_QUALITY_CHECK_IDS, type DesignQualityCheckId } from "./design-detection.ts";
 import {
   projectFeedbackEvents,
@@ -1322,31 +1322,6 @@ function projectDocumentExportCatalogs(db: HarnessDb): void {
       });
     }
   }
-}
-
-function canonicalDocInputs(repoRoot: string): Array<{
-  family: CanonicalDocumentFamily;
-  path: string;
-  content: string;
-}> {
-  const roots: Array<{ family: CanonicalDocumentFamily; dir: string }> = [
-    { family: "concept", dir: join(repoRoot, "docs", "governance") },
-    { family: "requirements", dir: join(repoRoot, "docs", "design", "harness", "L1-requirements") },
-    { family: "design", dir: join(repoRoot, "docs", "design", "harness") },
-    { family: "adr", dir: join(repoRoot, "docs", "adr") },
-    { family: "test-design", dir: join(repoRoot, "docs", "test-design") },
-  ];
-  const docs: Array<{ family: CanonicalDocumentFamily; path: string; content: string }> = [];
-  const seen = new Set<string>();
-  for (const root of roots) {
-    for (const path of assetFiles(root.dir, /\.md$/i)) {
-      const rel = normalizePath(relative(repoRoot, path));
-      if (seen.has(rel)) continue;
-      seen.add(rel);
-      docs.push({ family: root.family, path: rel, content: readFileSync(path, "utf8") });
-    }
-  }
-  return docs.sort((a, b) => a.path.localeCompare(b.path));
 }
 
 function defaultDocumentExportProjection(repoRoot: string): DocumentExportProjectionRows {
