@@ -65,6 +65,8 @@ const PRODUCTION_CODEMOD_FILES = [
   "src/restructure/reference-scan.ts",
   "src/restructure/reference-candidates.ts",
   "src/restructure/reference-codemod.ts",
+  "src/restructure/occurrence-key.ts",
+  "src/restructure/reference-report-hit.ts",
   "src/restructure/reference-attributes.ts",
   "src/restructure/reference-commit.ts",
   "src/restructure/reference-resolution.ts",

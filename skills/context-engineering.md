@@ -102,8 +102,8 @@ for the task before composing a subagent prompt.
 - Migration snapshots (`docs/archive/`, `vendor source snapshot`) — historical
   only; never needed for forward work.
 - Entire design directories. Pass the relevant Issue and design revision.
-- Session logs or raw `harness.db` dumps — use `ut-tdd metrics skill` /
-  `ut-tdd find <query>` instead.
+- Session logs or raw `harness.db` dumps — use `ut-tdd find <query>` /
+  `ut-tdd feedback list --json` instead.
 - Credentials, API keys, PII — never in prompt context. See safety boundaries in
   `CLAUDE.md`.
 
