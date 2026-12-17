@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { lstatSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   GATE_RUN_EVIDENCE_ROOT,
@@ -14,12 +14,20 @@ export const GATE_RUN_LEGACY_REQUIRED_KEYS = ["gate_run_id", "gate_id", "checked
 /**
  * envelope の無い過去の gate 実行の証跡に envelope を加算する (idempotent、CANDIDATE-U-RSUPG-021)。
  * 対象は root 直下の `.json` で、`schema_id` と `schema_revision` の両方が無く、`schema_version === 1` で、
- * 必須 key の全部が string で、のものだけ。呼ぶのは「更新の FROM が envelope の writer より前」と判定された 1 回の更新だけで、記録の内容では過去かどうかを識別しない (L6 §13)。それ以外は書き換えない。書き換えた file の相対 path を返す。
+ * 必須 key の全部が string で、のものだけ。root・その祖先 (consumer root より下)・各 entry のリンクはたどらず、
+ * root までの各段が通常の directory で entry が通常の file のときだけ書く (列挙が拒否する配置には書かない)。
+ * 呼ぶのは「更新の FROM が envelope の writer より前」と判定された 1 回の更新だけで、記録の内容では過去かどうかを識別しない (L6 §13)。それ以外は書き換えない。書き換えた file の相対 path を返す。
  */
 export function backfillGateRunEnvelopes(consumerRoot: string): string[] {
   const dir = join(consumerRoot, GATE_RUN_EVIDENCE_ROOT);
   let names: string[];
   try {
+    let ancestor = consumerRoot;
+    for (const segment of GATE_RUN_EVIDENCE_ROOT.split("/")) {
+      ancestor = join(ancestor, segment);
+      const stat = lstatSync(ancestor);
+      if (stat.isSymbolicLink() || !stat.isDirectory()) return [];
+    }
     names = readdirSync(dir).filter((n) => n.endsWith(".json"));
   } catch {
     return [];
@@ -28,6 +36,12 @@ export function backfillGateRunEnvelopes(consumerRoot: string): string[] {
   for (const name of names) {
     const path = join(dir, name);
     let value: unknown;
+    try {
+      const stat = lstatSync(path);
+      if (stat.isSymbolicLink() || !stat.isFile()) continue;
+    } catch {
+      continue;
+    }
     try {
       value = JSON.parse(readFileSync(path, "utf8"));
     } catch {
