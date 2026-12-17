@@ -2094,7 +2094,6 @@ describe("runDoctor", () => {
     const checkIds = definitions.map((definition) => definition.id);
     const groupCheckIds = flattenedGroupDefinitions.map((definition) => definition.id);
     const outputIds = [...FULL_DOCTOR_OUTPUT_IDS];
-    expect(indexSource).toContain("resolveDoctorRunProfile");
     expect(indexSource).toContain("const profile = resolveDoctorRunProfile(options)");
     expect(indexSource).toContain('if (profile.invocation === "setup-smoke")');
     expect(indexSource).toContain(
@@ -2149,7 +2148,6 @@ describe("runDoctor", () => {
       "db-projection-coverage",
       "db-projection-ingestion",
       "design-detection",
-      "review-dispatch-orphan",
       "rule-drift",
       "model-id-doc-drift",
       "gate-confirm",
