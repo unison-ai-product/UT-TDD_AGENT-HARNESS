@@ -1,7 +1,7 @@
 ---
 layer: L6
 artifact_type: design_doc
-status: draft
+status: confirmed
 sub_doc: function-spec
 artifact_role: topic_plan_mechanism_retirement
 pair_artifact: docs/test-design/harness/L7-plan-mechanism-retirement-test-design.md
