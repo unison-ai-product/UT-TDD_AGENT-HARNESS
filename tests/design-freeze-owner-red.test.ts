@@ -267,6 +267,14 @@ describe("design freeze owner gate: CLI wiring (実 git repo)", () => {
       const run = designProtectionJson(root, base, head);
       expect(run.status).toBe(1);
     });
+    // (e) git が読めない (存在しない base ref) → fail-close で 1、freezeOwner.ok は false
+    withRepo({ [L3_PATH]: doc("PM (claude)", "draft") }, (root) => {
+      writeRepoFile(root, L3_PATH, doc("PM (claude)", "confirmed"));
+      const head = commit(root, `docs(design): freeze e\n\n${CLAUDE_TRAILER}`);
+      const run = designProtectionJson(root, "no-such-ref-dfrz-e", head);
+      expect(run.status).toBe(1);
+      expect(run.json).toMatchObject({ ok: false, freezeOwner: { ok: false } });
+    });
   });
 
   it("CANDIDATE-U-DFRZ-011: merge-base と head の両端が confirmed でも区間内の freeze 遷移を検査する", () => {
