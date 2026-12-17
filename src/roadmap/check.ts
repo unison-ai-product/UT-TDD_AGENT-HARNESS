@@ -92,17 +92,21 @@ function conditionFindings(input: {
 function cycles(stages: Stage[]): Cycle[] {
   const found = new Map<string, Cycle>();
   collectCycles(
-    stages,
-    "公開のグラフ",
-    (s) => s.depends_on,
-    () => "depends_on",
+    {
+      stages,
+      graph: "公開のグラフ",
+      edges: (s) => s.depends_on,
+      fieldOf: () => "depends_on",
+    },
     found,
   );
   collectCycles(
-    stages,
-    "着手のグラフ",
-    (s) => s.start_after ?? s.depends_on,
-    (s) => (s.start_after === undefined ? "depends_on" : "start_after"),
+    {
+      stages,
+      graph: "着手のグラフ",
+      edges: (s) => s.start_after ?? s.depends_on,
+      fieldOf: (s) => (s.start_after === undefined ? "depends_on" : "start_after"),
+    },
     found,
   );
   return [...found.values()];
@@ -111,13 +115,15 @@ function cycles(stages: Stage[]): Cycle[] {
 /** 循環の経路と、その経路の最初の辺を持つフィールド (診断の path と detail に出す)。 */
 type Cycle = { ring: string[]; field: "depends_on" | "start_after"; graph: string };
 
-function collectCycles(
-  stages: Stage[],
-  graph: string,
-  edges: (stage: Stage) => string[],
-  fieldOf: (stage: Stage) => Cycle["field"],
-  found: Map<string, Cycle>,
-): void {
+type CycleInput = {
+  stages: Stage[];
+  graph: string;
+  edges: (stage: Stage) => string[];
+  fieldOf: (stage: Stage) => Cycle["field"];
+};
+
+function collectCycles(input: CycleInput, found: Map<string, Cycle>): void {
+  const { stages, graph, edges, fieldOf } = input;
   const deps = new Map<string, string[]>();
   const byId = new Map<string, Stage>();
   for (const s of stages)
