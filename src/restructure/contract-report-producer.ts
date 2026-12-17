@@ -67,20 +67,31 @@ function treeFiles(input: ContractTreeInput): Map<string, Buffer> {
 
 /** 報告の `machine_read_md` (分類書 §1 の M、path bytes 順、各 path + LF の SHA-256)。 */
 export function machineReadReport(input: ContractTreeInput): MachineReadReport {
-  const paths = [...machineReadMarkdownPaths(treeFiles(input))].sort(compareUtf8);
+  assertMachineReadSources(input);
+  const treePaths = new Set(
+    input.baseEntries.filter((entry) => entry.mode !== "160000").map((entry) => entry.path),
+  );
+  const paths = [...machineReadMarkdownPaths(treeFiles(input), treePaths)].sort(compareUtf8);
   const body = paths.length === 0 ? Buffer.alloc(0) : `${paths.join("\n")}\n`;
   return { paths, sha256: createHash("sha256").update(body).digest("hex") };
 }
 
-/** M2 の導出に要る blob が欠けた入力では、M を確定できないので no-op を免除に使わない。 */
-function machineReadSourcesComplete(input: ContractTreeInput): boolean {
-  return input.baseEntries.every(
-    (entry) =>
-      !isMachineReadSourcePath(entry.path) ||
-      entry.mode === "160000" ||
-      entry.mode === "120000" ||
-      input.baseBlobs.has(entry.oid),
-  );
+/**
+ * M2 の導出に要る blob が欠けた入力では M を確定できない。報告の machine_read_md も分類も
+ * 作れないので、黙って免除を外すのでなく明示の error で止める (報告も commit も作らない)。
+ */
+function assertMachineReadSources(input: ContractTreeInput): void {
+  const missing = input.baseEntries
+    .filter(
+      (entry) =>
+        isMachineReadSourcePath(entry.path) &&
+        entry.mode !== "160000" &&
+        entry.mode !== "120000" &&
+        !input.baseBlobs.has(entry.oid),
+    )
+    .map((entry) => entry.path);
+  if (missing.length > 0)
+    throw new Error(`machine-read md sources (M2) are not loaded: ${missing.join(", ")}`);
 }
 
 function classifierCandidate(
@@ -135,7 +146,8 @@ export function classifyContractCandidates(
 ): ContractCandidateClassification {
   const noOps = new Map<string, ContractNoOpClass>();
   const pendingReasons = new Map<string, string>();
-  const classify = machineReadSourcesComplete(input) ? input.classify : undefined;
+  assertMachineReadSources(input);
+  const classify = input.classify;
   const occurrenceCounts = new Map<string, number>();
   for (const hit of allHits) {
     const key = occurrenceKey(hit);
@@ -241,7 +253,31 @@ function suffixExclusion(
   const source = input.baseBlobs.get(hit.blob);
   const previous = source && hit.offset > 0 ? source[hit.offset - 1] : undefined;
   if (previous === 0x2f || previous === 0x5c) return "e1";
-  return "e5";
+  return source && inSearchCodeSpan(source, hit) ? "e3" : "e5";
+}
+
+/**
+ * (e3): 出現を含む inline の code span が command・glob・pathspec である (空白・tab か glob の
+ * 記号を含む。例 `git ls-files tests`)。code span は同じ行の同じ長さの backtick の対で取る。
+ */
+function inSearchCodeSpan(source: Buffer, hit: RewriteInputHit): boolean {
+  const lineStart = hit.offset === 0 ? 0 : source.lastIndexOf(10, hit.offset - 1) + 1;
+  const lineEnd = source.indexOf(10, hit.offset);
+  const line = source.subarray(lineStart, lineEnd < 0 ? source.length : lineEnd).toString("latin1");
+  const at = hit.offset - lineStart;
+  const ticks = /`+/g;
+  for (let open = ticks.exec(line); open; open = ticks.exec(line)) {
+    const fence = open[0];
+    const start = open.index + fence.length;
+    let close = line.indexOf(fence, start);
+    while (close >= 0 && (line[close - 1] === "`" || line[close + fence.length] === "`"))
+      close = line.indexOf(fence, close + fence.length);
+    if (close < 0) continue;
+    ticks.lastIndex = close + fence.length;
+    if (at < start || at + (hit.end - hit.offset) > close) continue;
+    return /[ \t*?[\]{}]/.test(line.slice(start, close).trim());
+  }
+  return false;
 }
 
 export interface ContractReportInput extends ContractTreeInput {

@@ -324,7 +324,10 @@ function createTreeClassifier(tree: ContractClassificationTree): TreeClassifier 
   );
   const prepared: PreparedTree = {
     files,
-    machineReadMarkdown: machineReadMarkdownPaths(files),
+    machineReadMarkdown: machineReadMarkdownPaths(
+      files,
+      new Set(tree.entries.filter((entry) => entry.type === "blob").map((entry) => entry.path)),
+    ),
     preparedFiles: new Map(),
   };
 

@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { decodeReport } from "../src/restructure/independent-report-schema.ts";
 import {
@@ -180,21 +181,39 @@ describe("issue #2237 producer classification adapter", () => {
     expect(JSON.stringify(again.report)).toBe(JSON.stringify(result.report));
   });
 
-  it("CANDIDATE-U-RCODEMOD-063: does not exempt no-op occurrences when M2 source blobs are missing", () => {
+  it("CANDIDATE-U-RCODEMOD-063: stops with an explicit error when M2 source blobs are missing", () => {
     const sourceEntry = { mode: "100644", oid: "b".repeat(40), path: "src/reader.ts" };
     const hits = buildInput.hits.filter((hit) => hit.file !== "source.ts");
-    const result = buildRestructureCommit({
-      ...buildInput,
-      baseEntries: [...buildInput.baseEntries, sourceEntry],
-      hits,
-      classifyOccurrence: classifyContractOccurrence,
-    });
 
-    expect(result.ok).toBe(false);
-    expect(result.report.contract_classes.prose_bare.count).toBe(0);
-    expect(result.report.unclassified).toContainEqual(
-      expect.objectContaining({ file: "notes.md", pending_reason: "unresolved" }),
+    expect(() =>
+      buildRestructureCommit({
+        ...buildInput,
+        baseEntries: [...buildInput.baseEntries, sourceEntry],
+        hits,
+        classifyOccurrence: classifyContractOccurrence,
+      }),
+    ).toThrow("machine-read md sources (M2) are not loaded: src/reader.ts");
+  });
+
+  it("CANDIDATE-U-RCODEMOD-063: derives M2 from T0 paths even when the named md has no hits", () => {
+    const reader = Buffer.from('readFileSync("docs/data.md");\n', "utf8");
+    const data = Buffer.from("machine data\n", "utf8");
+    const readerEntry = { mode: "100644", oid: "d".repeat(40), path: "src/reader.ts" };
+    const dataEntry = { mode: "100644", oid: "e".repeat(40), path: "docs/data.md" };
+    const build = (blobs: ReadonlyMap<string, Buffer>) =>
+      buildRestructureCommit({
+        ...buildInput,
+        baseEntries: [...buildInput.baseEntries, readerEntry, dataEntry],
+        baseBlobs: blobs,
+        classifyOccurrence: classifyContractOccurrence,
+      }).report.machine_read_md;
+    const withoutMdBlob = build(new Map([...buildInput.baseBlobs, [readerEntry.oid, reader]]));
+    const withMdBlob = build(
+      new Map([...buildInput.baseBlobs, [readerEntry.oid, reader], [dataEntry.oid, data]]),
     );
+
+    expect(withoutMdBlob.paths).toContain("docs/data.md");
+    expect(withoutMdBlob).toEqual(withMdBlob);
   });
 
   it("reports a duplicated occurrence key as unresolved", () => {
@@ -288,5 +307,96 @@ describe("issue #2237 producer no-op HEAD coordinates", () => {
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
+  });
+});
+
+describe("issue #2237 producer suffix exclusions and classifier loading", () => {
+  let root = "";
+
+  beforeAll(() => {
+    root = mkdtempSync(join(tmpdir(), "ut-tdd-restructure-suffix-e3-"));
+    git(root, ["init", "--quiet"]);
+    git(root, ["config", "user.name", "Fixture"]);
+    git(root, ["config", "user.email", "fixture@example.invalid"]);
+    mkdirSync(join(root, "tests"), { recursive: true });
+    writeFileSync(join(root, "tests", "keep.txt"), "synthetic\n", "utf8");
+    writeFileSync(join(root, "notes.md"), "Run `git ls-files tests` here.\n", "utf8");
+    writeFileSync(join(root, "other.md"), "Call `list(tests)` here.\n", "utf8");
+    git(root, ["add", "tests/keep.txt", "notes.md", "other.md"]);
+    git(root, ["commit", "--quiet", "-m", "suffix exclusion fixture"]);
+  });
+
+  afterAll(() => {
+    if (root) rmSync(root, { recursive: true, force: true });
+  });
+
+  function buildFromRepo(): ReturnType<typeof buildRestructureCommit> {
+    const baseCommit = git(root, ["rev-parse", "HEAD"]).toString("ascii").trim();
+    const baseEntries = git(root, [
+      "ls-tree",
+      "-r",
+      "--format=%(objectmode) %(objectname)\t%(path)",
+      "HEAD",
+    ])
+      .toString("utf8")
+      .trim()
+      .split("\n")
+      .map((line) => {
+        const [meta = "", path = ""] = line.split("\t");
+        const [mode = "", oid = ""] = meta.split(" ");
+        return { mode, oid, path };
+      });
+    const moves = [{ from: "tests", to: "dev/tests", kind: "dir" as const }];
+    const scan = scanReferences({ repo: root, baseCommit, moves });
+    return buildRestructureCommit({
+      repo: root,
+      baseCommit,
+      codemodCommit: baseCommit,
+      moveTablePath: "docs/governance/candidates/v4-roadmap/migration/suffix-e3.json",
+      moveTableSha256: "f".repeat(64),
+      moves,
+      baseEntries,
+      baseBlobs: new Map(
+        baseEntries.map((entry) => [entry.oid, git(root, ["cat-file", "blob", entry.oid])]),
+      ),
+      hits: scan.hits,
+      counts: scan.summary,
+      resolutionTables: [],
+      normalizePath: (path) => path.toLowerCase(),
+      commitMessage: "suffix exclusion fixture",
+      classifyOccurrence: classifyContractOccurrence,
+    });
+  }
+
+  // L7 CANDIDATE-U-RCODEMOD-063: command を含む code span (`git ls-files tests`) は (e3)、
+  // 字句から文脈を決められない code span (`list(tests)`) は (e5) に数える。
+  it("CANDIDATE-U-RCODEMOD-063: counts a command code span as e3 and an undetermined one as e5", () => {
+    const result = buildFromRepo();
+    const suffix = result.report.contract_classes.suffix_stable;
+
+    expect(result.ok).toBe(false);
+    expect(suffix.kept).toBe(0);
+    expect(suffix.upper_bound).toBe(2);
+    expect(suffix.excluded_counts).toMatchObject({ e1: 0, e3: 1, e5: 1 });
+  });
+
+  // L7 CANDIDATE-U-RCODEMOD-061: 分類器を読み込めないときは、分類なしで続けず明示の error で止め、
+  // 報告も commit も作らない (fail-close)。
+  it("CANDIDATE-U-RCODEMOD-061: refuses to run when the contract classifier cannot be loaded", async () => {
+    const scriptUrl = pathToFileURL(join(process.cwd(), "scripts", "codemod-restructure.mjs")).href;
+    const script = (await import(scriptUrl)) as {
+      runCodemodWithClassifierLoad: (args: string[], load: { error?: unknown }) => unknown;
+      ClassifierLoadError: new (...args: never[]) => Error;
+    };
+    const error = Object.assign(new Error("Cannot find package 'marked'"), {
+      code: "ERR_MODULE_NOT_FOUND",
+    });
+    const before = git(root, ["count-objects", "-v"]).toString("utf8");
+
+    expect(() => script.runCodemodWithClassifierLoad([], { error })).toThrow(
+      "contract classifier could not be loaded: ERR_MODULE_NOT_FOUND: Cannot find package 'marked'",
+    );
+    expect(() => script.runCodemodWithClassifierLoad([], {})).toThrow(script.ClassifierLoadError);
+    expect(git(root, ["count-objects", "-v"]).toString("utf8")).toBe(before);
   });
 });

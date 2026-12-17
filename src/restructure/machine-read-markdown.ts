@@ -15,10 +15,17 @@ export function isMachineReadSourcePath(path: string): boolean {
   return MACHINE_READ_SOURCE_ROOTS.some((root) => path.startsWith(root));
 }
 
-/** T0 の tree (path -> bytes) から機械読みの md の集合 M (M1 ∪ M2) を求める。 */
-export function machineReadMarkdownPaths(files: ReadonlyMap<string, Buffer>): Set<string> {
+/**
+ * T0 の tree から機械読みの md の集合 M (M1 ∪ M2) を求める。`sources` は M2 の導出元の
+ * path -> bytes、`treePaths` は T0 の path の集合 (名指しされた md の存在は blob の有無でなく
+ * tree の path で判定する)。
+ */
+export function machineReadMarkdownPaths(
+  sources: ReadonlyMap<string, Buffer>,
+  treePaths: ReadonlySet<string>,
+): Set<string> {
   const result = new Set<string>(MACHINE_READ_MD_M1);
-  for (const [sourcePath, bytes] of files) {
+  for (const [sourcePath, bytes] of sources) {
     if (!isMachineReadSourcePath(sourcePath)) continue;
     let source: string;
     try {
@@ -36,7 +43,7 @@ export function machineReadMarkdownPaths(files: ReadonlyMap<string, Buffer>): Se
         posix.normalize(target) !== target
       )
         continue;
-      if (files.has(target)) result.add(target);
+      if (treePaths.has(target)) result.add(target);
     }
   }
   return result;
