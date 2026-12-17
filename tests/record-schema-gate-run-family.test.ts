@@ -170,6 +170,34 @@ describe("gate-run-evidence family", () => {
     }
   });
 
+  // (i) 現行 writer の出力から envelope を全て削ったもの。内容では過去の記録と区別できないので、直接呼ぶと (a) と同じく補われる。
+  it("CANDIDATE-U-RSUPG-021: (i) direct backfill repairs a stripped current-writer record like (a)", () => {
+    const dir = consumerRoot();
+    const stripped = JSON.parse(JSON.stringify(strippedCurrentWriterOutput()));
+    expect(stripped.schema_id).toBeUndefined();
+    expect(stripped.schema_revision).toBeUndefined();
+    writeFileSync(join(dir, ROOT, "x.json"), `${JSON.stringify(stripped, null, 2)}\n`);
+    const before = inventoryOf(dir);
+    expect(before.records).toEqual([]);
+    expect(before.allRecordPaths).toEqual([`${ROOT}/x.json`]);
+    expect(upgrade(dir).allowStart).toBe(false);
+
+    expect(backfillGateRunEnvelopes(dir)).toEqual([`${ROOT}/x.json`]);
+    const after = readFileSync(join(dir, ROOT, "x.json"), "utf8");
+    expect(JSON.parse(after)).toEqual({
+      schema_id: "gate-run-evidence",
+      schema_revision: 1,
+      ...stripped,
+    });
+    expect(readdirSync(join(dir, ROOT))).toEqual(["x.json"]);
+    expect(inventoryOf(dir).records).toEqual([
+      { path: `${ROOT}/x.json`, schema_id: "gate-run-evidence", schema_revision: 1 },
+    ]);
+    expect(upgrade(dir).allowStart).toBe(true);
+    expect(backfillGateRunEnvelopes(dir)).toEqual([]);
+    expect(readFileSync(join(dir, ROOT, "x.json"), "utf8")).toBe(after);
+  });
+
   it("CANDIDATE-U-RSUPG-021: schema_id without schema_revision is not legacy and blocks", () => {
     const dir = consumerRoot();
     writeFileSync(
