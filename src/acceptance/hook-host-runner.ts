@@ -7,7 +7,7 @@
  * 実行器は host の kill の模型であり、host と同じ挙動かは実 CLI との突き合わせ (L7 017) が要る。
  * settings と hook の script は読むだけで、書き換えない。
  */
-import { execFile, spawn, spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 
 export type HookHostVerdict = "block" | "allow_on_failure" | "allow";
@@ -68,19 +68,14 @@ function registeredHook(options: HookHostOptions): RegisteredHook {
  */
 export const TASKKILL_TIMEOUT_MS = 5000;
 
-/**
- * process tree ごと終了させる。Windows は taskkill、POSIX は process group。
- * 戻り値は終了させた pid (Windows は taskkill の出力から読む)。`reapDescendants` に渡す。
- */
-export function killProcessTree(pid: number): number[] {
+/** process tree ごと終了させる。Windows は taskkill、POSIX は process group。 */
+export function killProcessTree(pid: number): void {
   if (process.platform === "win32") {
-    const result = spawnSync("taskkill", ["/PID", String(pid), "/T", "/F"], {
+    spawnSync("taskkill", ["/PID", String(pid), "/T", "/F"], {
       windowsHide: true,
       timeout: TASKKILL_TIMEOUT_MS,
-      encoding: "utf8",
     });
-    const reported = [...(result.stdout ?? "").matchAll(/PID\s+(\d+)/g)].map((m) => Number(m[1]));
-    return [...new Set([pid, ...reported])];
+    return;
   }
   try {
     process.kill(-pid, "SIGKILL");
@@ -91,37 +86,120 @@ export function killProcessTree(pid: number): number[] {
       // 既に終了している。
     }
   }
-  return [pid];
 }
 
-/** Windows の process 一覧 (pid、親 pid、起動時刻の epoch ms) の上限と、回収を繰り返す回数の上限。 */
+/** 一覧 1 回の上限、回収を繰り返す回数の上限、回収した process の消滅を待つ上限。 */
 export const PROCESS_LIST_TIMEOUT_MS = 20000;
-const REAP_MAX_ROUNDS = 10;
-const PROCESS_LIST_SCRIPT =
-  "Get-CimInstance Win32_Process | ForEach-Object { if ($_.CreationDate) { '{0},{1},{2}' -f $_.ProcessId, $_.ParentProcessId, ([DateTimeOffset]$_.CreationDate).ToUnixTimeMilliseconds() } }";
+const REAP_MAX_ROUNDS = 20;
+const REAP_GONE_TIMEOUT_MS = 5000;
+// stdin に `list` が来るたびに、Win32_Process の一覧 (pid,親 pid,起動時刻の epoch ms) と END を書く。
+// 起動時に CIM を一度呼んで温めておく。CIM の失敗は終了 (非 0) になり、呼び出し側は失敗として扱う。
+const LISTER_SCRIPT = [
+  "$ErrorActionPreference = 'Stop'",
+  "$null = Get-CimInstance Win32_Process -Filter 'ProcessId = 0'",
+  "while ([Console]::In.ReadLine() -eq 'list') { foreach ($p in Get-CimInstance Win32_Process) { if ($p.CreationDate) { [Console]::Out.WriteLine(('{0},{1},{2}' -f $p.ProcessId, $p.ParentProcessId, ([DateTimeOffset]$p.CreationDate).ToUnixTimeMilliseconds())) } }; [Console]::Out.WriteLine('END'); [Console]::Out.Flush() }",
+].join("; ");
 
-interface ProcessRow {
+export interface ProcessRow {
   pid: number;
   ppid: number;
   createdMs: number;
 }
 
-function listProcesses(): Promise<ProcessRow[]> {
-  return new Promise((resolve) => {
-    execFile(
-      "powershell.exe",
-      ["-NoProfile", "-NonInteractive", "-Command", PROCESS_LIST_SCRIPT],
-      { windowsHide: true, timeout: PROCESS_LIST_TIMEOUT_MS, maxBuffer: 16 * 1024 * 1024 },
-      (_error, stdout) => {
-        const rows: ProcessRow[] = [];
-        for (const line of String(stdout ?? "").split(/\r?\n/)) {
-          const [pid, ppid, createdMs] = line.trim().split(",").map(Number);
-          if (pid && ppid !== undefined && createdMs) rows.push({ pid, ppid, createdMs });
-        }
-        resolve(rows);
-      },
-    );
+/** Windows の process 一覧を、起動済みの 1 つの PowerShell から取る。列挙の失敗は reject (空一覧と区別する)。 */
+export interface ProcessLister {
+  list(): Promise<ProcessRow[]>;
+  close(): void;
+}
+
+interface PendingList {
+  rows: ProcessRow[];
+  resolve: (rows: ProcessRow[]) => void;
+  reject: (error: Error) => void;
+  timer: NodeJS.Timeout;
+}
+
+/** hook の起動と同時に起動し、時間切れの時点で PowerShell の起動を待たずに列挙できるようにする。 */
+export function startProcessLister(shell = "powershell.exe"): ProcessLister {
+  const ps = spawn(shell, ["-NoProfile", "-NonInteractive", "-Command", LISTER_SCRIPT], {
+    stdio: ["pipe", "pipe", "ignore"],
+    windowsHide: true,
   });
+  let failure: Error | undefined;
+  let pending: PendingList | undefined;
+  let buffer = "";
+  const settle = (error?: Error): void => {
+    const current = pending;
+    if (!current) return;
+    pending = undefined;
+    clearTimeout(current.timer);
+    if (error) current.reject(error);
+    else if (current.rows.length === 0) current.reject(new Error("process listing was empty"));
+    else current.resolve(current.rows);
+  };
+  const fail = (error: Error): void => {
+    failure ??= error;
+    settle(failure);
+  };
+  ps.on("error", fail);
+  ps.stdin?.on("error", () => undefined);
+  ps.on("exit", (code) => fail(new Error(`process lister exited (code ${code})`)));
+  ps.stdout?.on("data", (chunk: Buffer) => {
+    buffer += chunk.toString("utf8");
+    const lines = buffer.split(/\r?\n/);
+    buffer = lines.pop() ?? "";
+    for (const line of lines) {
+      if (!pending) continue;
+      if (line.trim() === "END") {
+        settle();
+        continue;
+      }
+      const [pid, ppid, createdMs] = line.trim().split(",").map(Number);
+      if (pid && ppid !== undefined && createdMs) pending.rows.push({ pid, ppid, createdMs });
+      else settle(new Error(`unparsable process listing line: ${line}`));
+    }
+  });
+  return {
+    list: () =>
+      new Promise((resolve, reject) => {
+        if (failure) return reject(failure);
+        const timer = setTimeout(
+          () => fail(new Error("process listing timed out")),
+          PROCESS_LIST_TIMEOUT_MS,
+        );
+        pending = { rows: [], resolve, reject, timer };
+        ps.stdin?.write("list\n");
+      }),
+    close: () => {
+      failure ??= new Error("process lister closed");
+      ps.stdin?.end();
+      ps.kill();
+    },
+  };
+}
+
+/**
+ * process 一覧から、`known` (root と回収済みの pid) の子孫で、まだ `known` に無いものを返す。
+ * ParentProcessId を root からたどれる process だけを含め、root の親や兄弟は含めない。
+ * 起動が `sinceMs` (hook の起動) より前の process は、pid の再利用とみなして除き、その子もたどらない。
+ */
+export function newDescendants(
+  rows: readonly ProcessRow[],
+  known: ReadonlySet<number>,
+  sinceMs: number,
+): number[] {
+  const tree = new Set(known);
+  const found: number[] = [];
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const row of rows) {
+      if (tree.has(row.pid) || !tree.has(row.ppid) || row.createdMs < sinceMs) continue;
+      tree.add(row.pid);
+      found.push(row.pid);
+      grew = true;
+    }
+  }
+  return found;
 }
 
 function alive(pid: number): boolean {
@@ -134,38 +212,46 @@ function alive(pid: number): boolean {
 }
 
 /**
- * Windows で、taskkill /T が取りこぼした子孫を回収する。taskkill は tree を列挙してから終了させるため、
- * 列挙の後に (まだ生きていた) 親が起動した子は終了されず、親の終了後は /T でたどれない (負荷時の実測で再現、
- * #2752)。親が終了しても子の ParentProcessId は残るので、終了させた pid を親に持ち、`sinceMs` 以降に
- * 起動した process を終了させ、新しい子孫が出なくなるまで繰り返す。起動時刻の条件は pid の再利用への備え。
- * POSIX は process group の終了 (`waitForGroupGone`) で足りるので、何もしない。
+ * Windows で、時間切れの root と子孫を終了させる (#2752)。taskkill /T は tree を列挙してから終了させるため、
+ * 列挙の後に (まだ生きていた) 親が起動した子は残り、親の終了後は /T でたどれない (負荷時の実測で再現)。
+ * そこで root を終了させてから、CIM の一覧の ParentProcessId で root から子孫をたどって終了させ、
+ * 新しい子孫が出なくなるまで一覧を取り直す。親が終了しても子の ParentProcessId は残るので、終了させた pid を親に持つ子も拾える。
+ * 列挙の失敗・回収の未収束・消滅の未確認は reject する (fail-close)。
  */
-export async function reapDescendants(killed: number[], sinceMs: number): Promise<void> {
-  if (process.platform !== "win32") return;
-  const known = new Set(killed);
-  const reaped: number[] = [];
-  for (let round = 0; round < REAP_MAX_ROUNDS; round++) {
-    const found = (await listProcesses()).filter(
-      (row) => known.has(row.ppid) && !known.has(row.pid) && row.createdMs >= sinceMs - 1000,
-    );
+export async function reapProcessTree(
+  root: number,
+  sinceMs: number,
+  lister: ProcessLister,
+): Promise<void> {
+  // root を先に終了させる。以後に取る一覧には、終了させた process が生前に起動した子がすべて載る。
+  const known = new Set([root]);
+  const killed = [root];
+  const kill = (pid: number): void => {
+    try {
+      process.kill(pid);
+    } catch {
+      // 既に終了している。
+    }
+  };
+  kill(root);
+  for (let round = 0; ; round++) {
+    const found = newDescendants(await lister.list(), known, sinceMs);
     if (found.length === 0) break;
-    for (const row of found) {
-      known.add(row.pid);
-      reaped.push(row.pid);
-      try {
-        process.kill(row.pid);
-      } catch {
-        // 既に終了している。
-      }
+    if (round >= REAP_MAX_ROUNDS) throw new Error("descendants kept spawning while being reaped");
+    for (const pid of found) {
+      known.add(pid);
+      killed.push(pid);
+      kill(pid);
     }
   }
-  // TerminateProcess は非同期なので、回収した process が消えるまで短く待つ。
-  for (let i = 0; i < 250 && reaped.some(alive); i++) {
+  const deadline = Date.now() + REAP_GONE_TIMEOUT_MS;
+  while (killed.some(alive)) {
+    if (Date.now() > deadline) throw new Error("reaped processes did not exit");
     await new Promise((resolve) => setTimeout(resolve, 20));
   }
 }
 
-/** POSIX で、process group (detached で起動した子とその孫) が消えるまで短く待つ。Windows は `reapDescendants` が受け持つ。 */
+/** POSIX で、process group (detached で起動した子とその孫) が消えるまで短く待つ。Windows は `reapProcessTree` が受け持つ。 */
 export async function waitForGroupGone(pid: number | undefined): Promise<void> {
   if (pid === undefined || process.platform === "win32") return;
   for (let i = 0; i < 25; i++) {
@@ -180,7 +266,7 @@ export async function waitForGroupGone(pid: number | undefined): Promise<void> {
 
 export function runHookUnderHostTimeout(options: HookHostOptions): Promise<HookHostResult> {
   const hook = registeredHook(options);
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
     const started = Date.now();
     const child = spawn(hook.command, {
       cwd: options.cwd,
@@ -189,15 +275,14 @@ export function runHookUnderHostTimeout(options: HookHostOptions): Promise<HookH
       windowsHide: true,
       detached: process.platform !== "win32",
     });
+    const lister = process.platform === "win32" ? startProcessLister() : undefined;
     let timedOut = false;
     let settled = false;
-    let killed: number[] = [];
-    let fallback: NodeJS.Timeout | undefined;
-    const finish = (exitCode: number | null, endedAt = Date.now()): void => {
+    const finish = (exitCode: number | null): void => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
-      clearTimeout(fallback);
+      lister?.close();
       const failed = timedOut || exitCode === null || (exitCode !== 0 && exitCode !== 2);
       const verdict: HookHostVerdict =
         exitCode === 2
@@ -207,25 +292,29 @@ export function runHookUnderHostTimeout(options: HookHostOptions): Promise<HookH
               ? "block"
               : "allow_on_failure"
             : "allow";
-      resolve({ verdict, timedOut, elapsedMs: endedAt - started, exitCode });
+      resolve({ verdict, timedOut, elapsedMs: Date.now() - started, exitCode });
+    };
+    const fail = (error: unknown): void => {
+      if (settled) return;
+      settled = true;
+      lister?.close();
+      reject(error instanceof Error ? error : new Error(String(error)));
     };
     const timer = setTimeout(() => {
       timedOut = true;
-      if (child.pid !== undefined) killed = killProcessTree(child.pid);
-      // tree の終了後に exit が来ない場合の保険。
-      fallback = setTimeout(() => finish(null), 2000);
-      fallback.unref();
+      if (child.pid === undefined) return finish(null);
+      // Windows: tree の回収 (子孫の消滅の確認まで) が終わってから結果を返す。elapsed は回収の時間を含む。
+      if (lister) {
+        reapProcessTree(child.pid, started, lister).then(() => finish(null), fail);
+        return;
+      }
+      killProcessTree(child.pid);
+      // tree の終了後に close が来ない場合の保険。
+      setTimeout(() => finish(null), 2000).unref();
     }, hook.timeoutMs);
     child.on("exit", () => {
-      if (!timedOut) return;
-      clearTimeout(fallback);
-      // 孫が残らないよう、process group の終了 (POSIX) を待つ。elapsed はそこで確定し、
-      // taskkill が取りこぼした子孫の回収 (Windows) は、終わってから結果を返すが elapsed に含めない。
-      void waitForGroupGone(child.pid).then(async () => {
-        const endedAt = Date.now();
-        await reapDescendants(killed, started);
-        finish(null, endedAt);
-      });
+      // 孫が残らないよう、process group の終了を短く待ってから結果を返す (POSIX)。
+      if (timedOut && !lister) void waitForGroupGone(child.pid).then(() => finish(null));
     });
     child.on("error", () => finish(null));
     child.on("close", (code) => {
