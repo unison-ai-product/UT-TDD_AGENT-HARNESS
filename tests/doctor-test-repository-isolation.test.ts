@@ -1,3 +1,6 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   analyzeTestRepositoryIsolation,
@@ -61,6 +64,27 @@ describe("doctor test repository isolation", () => {
       },
     });
     expect(result.ok).toBe(true);
+    // #2237: 移動後の新配置 (dev/・product/) の読み取りも repository read として数える。
+    const moved = analyzeTestRepositoryIsolation({
+      files: [
+        {
+          path: "dev/tests/fs.test.ts",
+          source:
+            "readFileSync('dev/docs/governance/README.md', 'utf8'); readFileSync('product/parts/templates/README.md', 'utf8');",
+        },
+      ],
+      contracts: {
+        "dev/tests/fs.test.ts": { mode: "isolated_fixture", calls: 2, reason: "moved layout read" },
+      },
+    });
+    expect(moved.ok).toBe(true);
+    const movedUncounted = analyzeTestRepositoryIsolation({
+      files: [
+        { path: "dev/tests/only.test.ts", source: "readFileSync('dev/src/cli.ts', 'utf8');" },
+      ],
+      contracts: {},
+    });
+    expect(movedUncounted.ok).toBe(true);
   });
 
   it("U-TESTHYGIENE-025: counts composed paths and alternate process references as isolated reads, live root as hard violation", () => {
@@ -420,6 +444,25 @@ describe("doctor test repository isolation", () => {
       contracts: {},
     });
     expect(empty.ok).toBe(false);
+  });
+
+  it("U-TESTHYGIENE-015: scans dev/tests first when the moved layout exists", () => {
+    const root = mkdtempSync(join(tmpdir(), "ut-tdd-triso-layout-"));
+    try {
+      mkdirSync(join(root, "tests"), { recursive: true });
+      writeFileSync(join(root, "tests", "old.test.ts"), "process.cwd();\n");
+      expect(checkTestRepositoryIsolation(root).messages.join("\n")).not.toContain("dev/tests/");
+      mkdirSync(join(root, "dev", "tests"), { recursive: true });
+      writeFileSync(
+        join(root, "dev", "tests", "live.test.ts"),
+        "const root = process.cwd(); const live = process.env.INIT_CWD;\n",
+      );
+      expect(checkTestRepositoryIsolation(root).messages).toContain(
+        "test-repository-isolation - violation: forbidden-live-root-source:dev/tests/live.test.ts",
+      );
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 
   it("U-TESTHYGIENE-015: detects each sink kind with exact mode counts", () => {

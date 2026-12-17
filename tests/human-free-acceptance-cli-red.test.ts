@@ -50,8 +50,7 @@ type CliSession = {
 };
 
 const MODULE_PATH = "src/acceptance/claude-cli-session.ts";
-const MODULE_SPEC = ["..", "src", "acceptance", "claude-cli-session.ts"].join("/");
-const loadModule = () => import(/* @vite-ignore */ MODULE_SPEC);
+const loadModule = () => import("../src/acceptance/claude-cli-session.ts");
 const fakes: Array<ReturnType<typeof makeFakeClaude>> = [];
 
 afterEach(() => {
