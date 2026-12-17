@@ -49,6 +49,7 @@ export interface MoveFixtureOptions {
   }) => string;
   overlayMovedPathReference?: boolean;
   includeProductionCodemod?: boolean;
+  productionEntrySource?: string;
   crlfProbe?: boolean;
 }
 
@@ -64,6 +65,7 @@ const PRODUCTION_CODEMOD_FILES = [
   "src/restructure/resolution-selection.ts",
   "src/restructure/reference-scan.ts",
   "src/restructure/reference-candidates.ts",
+  "src/restructure/reference-contract-classification.ts",
   "src/restructure/reference-codemod.ts",
   "src/restructure/contract-report-aggregation.ts",
   "src/restructure/contract-report-producer.ts",
@@ -97,6 +99,11 @@ export function initializeMoveFixtureRepository({
   if (options.includeProductionCodemod) {
     for (const path of PRODUCTION_CODEMOD_FILES)
       writeRepoFile(root, path, readFileSync(join(process.cwd(), path), "utf8"));
+    writeRepoFile(
+      root,
+      "package-lock.json",
+      readFileSync(join(process.cwd(), "package-lock.json"), "utf8"),
+    );
   }
   if (options.protectedMutation === "mode") git(root, "config", "core.filemode", "false");
   writeRepoFile(root, "docs/design/harness/x.md", "original\n");
@@ -128,6 +135,8 @@ export function initializeMoveFixtureRepository({
     );
     writeRepoFile(root, helperPath, "export const fixture = true;\n");
   }
+  if (options.productionEntrySource)
+    writeRepoFile(root, codemodEntryPath, options.productionEntrySource);
   writeRepoFile(
     root,
     "src/github/design-protection-restructure-move.ts",
