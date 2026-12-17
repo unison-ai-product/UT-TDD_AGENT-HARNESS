@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
+import { importRepoModule } from "./support/repo-layout.ts";
 import {
   CandidatePreconditionFailure,
   verifySnapshotCandidate,
@@ -241,8 +242,7 @@ function snapshotRunnerCompletionFailure(capture: SnapshotRunnerCapture): string
 async function loadSubject(): Promise<LeaseApi> {
   // Non-literal specifier so this file transforms before the production subject exists.
   // No repository path is read here (test-repository-isolation forbids import.meta / cwd roots).
-  const specifier = ["..", "src", "runtime", "snapshot-run-lease.ts"].join("/");
-  return (await import(/* @vite-ignore */ specifier)) as unknown as LeaseApi;
+  return (await importRepoModule("src/runtime/snapshot-run-lease.ts")) as unknown as LeaseApi;
 }
 
 const TMP = join("tmp-root");

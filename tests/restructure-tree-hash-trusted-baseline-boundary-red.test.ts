@@ -1,5 +1,5 @@
 import { describe } from "vitest";
-import { redWithPreparationPair } from "./support/red-pair.ts";
+import { greenOracle } from "./support/red-pair.ts";
 import {
   api,
   type Scenario,
@@ -70,7 +70,22 @@ function trustedInput(
 }
 
 describe("restructure tree hash: trusted baseline boundaries (Red)", () => {
-  redWithPreparationPair(
+  greenOracle(
+    "CANDIDATE-U-RTREEHASH-055: a dirty trusted checkout is rejected before the gate",
+    (t) => {
+      withScenario((s) => {
+        const calls: Record<string, unknown>[] = [];
+        const out = api(t).runVerification(
+          trustedInput(s, s.head(), calls, { beforeStatusCheck: "untracked-file" }),
+        );
+        t.expect(out.exit).toBe(2);
+        t.expect(out.classification).toBe("checkout_dirty");
+        t.expect(calls).toHaveLength(0);
+      });
+    },
+  );
+
+  greenOracle(
     "CANDIDATE-U-RTREEHASH-051(iv): trusted baseline without an injected gate does not fall back",
     (t) => {
       withScenario((s) => {
@@ -97,7 +112,7 @@ describe("restructure tree hash: trusted baseline boundaries (Red)", () => {
     },
   );
 
-  redWithPreparationPair(
+  greenOracle(
     "CANDIDATE-U-RTREEHASH-051(v): trusted gate takes precedence over a legacy codemod port",
     (t) => {
       withScenario((s) => {
@@ -121,7 +136,7 @@ describe("restructure tree hash: trusted baseline boundaries (Red)", () => {
     },
   );
 
-  redWithPreparationPair(
+  greenOracle(
     "CANDIDATE-U-RTREEHASH-054(vi): a trusted baseline ancestor of origin/main is accepted",
     (t) => {
       withScenario((s) => {
@@ -142,7 +157,7 @@ describe("restructure tree hash: trusted baseline boundaries (Red)", () => {
     },
   );
 
-  redWithPreparationPair(
+  greenOracle(
     "CANDIDATE-U-RTREEHASH-057(vi): a commit object cannot be substituted for a tree oid",
     (t) => {
       withScenario((s) => {

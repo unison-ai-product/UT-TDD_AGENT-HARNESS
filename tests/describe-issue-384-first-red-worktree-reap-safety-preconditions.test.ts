@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { importRepoModule } from "./support/repo-layout.ts";
 
 const now = "2026-12-11T12:00:00.000Z";
 
@@ -34,10 +35,10 @@ function isMissingContractModule(error: unknown, suffix: string): boolean {
 }
 
 async function evaluator(): Promise<EvaluateReap | undefined> {
-  const path = "../src/runtime/worktree-retention/domain/index.ts";
+  const path = "src/runtime/worktree-retention/domain/index.ts";
   let mod: { evaluateReap?: EvaluateReap };
   try {
-    mod = (await import(/* @vite-ignore */ path)) as { evaluateReap?: EvaluateReap };
+    mod = (await importRepoModule(path)) as { evaluateReap?: EvaluateReap };
   } catch (error) {
     if (isMissingContractModule(error, "domain/index.ts")) return undefined;
     throw error;

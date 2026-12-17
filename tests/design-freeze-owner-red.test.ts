@@ -4,12 +4,13 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { gitTextRaw as git } from "./support/git.ts";
+import { importRepoModule } from "./support/repo-layout.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
 /*
  * L3 / L4 設計文書の freeze を owner 以外に許さない gate の Red テスト (issue #2479、AC-040 (b))。
  * 契約: docs/design/harness/L6-function-design/design-freeze-owner-gate.md
- * oracle: docs/test-design/harness/L7-design-freeze-owner-gate-test-design.md (CANDIDATE-U-DFRZ-001〜012)
+ * oracle: docs/test-design/harness/L7-design-freeze-owner-gate-test-design.md (U-DFRZ-001〜010、CANDIDATE-U-DFRZ-011〜012)
  *
  * Red の段階では全件 `it.fails` (期待 Red)。モジュールは import せず各 test の中で動的に読むので、
  * 実装が無い間も本ファイルは読み込めて、各 test は契約と違う結果で落ちる。
@@ -24,7 +25,7 @@ const CLAUDE_TRAILER = "Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com
 const CODEX_TRAILER = "Co-Authored-By: Codex <noreply@openai.com>";
 
 // 実装前は module が無い。import 先を変数に置いて型解決を遅らせ、tsc を通したまま各 test を Red にする。
-const FREEZE_MODULE = "../src/github/design-freeze-owner.ts";
+const FREEZE_MODULE = "src/github/design-freeze-owner.ts";
 
 interface FreezeTransition {
   path: string;
@@ -41,7 +42,7 @@ interface FreezeModule {
   };
 }
 
-const freezeModule = () => import(FREEZE_MODULE) as Promise<FreezeModule>;
+const freezeModule = () => importRepoModule<FreezeModule>(FREEZE_MODULE);
 
 const DFRZ_OK = {
   path: L3_PATH,
@@ -115,7 +116,7 @@ function withRepo(files: Record<string, string>, body: (root: string, base: stri
 }
 
 describe("design freeze owner gate: familyOfCommit", () => {
-  it("CANDIDATE-U-DFRZ-001: Claude の trailer は claude (model 名を問わない)", async () => {
+  it("U-DFRZ-001: Claude の trailer は claude (model 名を問わない)", async () => {
     const { familyOfCommit } = await freezeModule();
     expect(
       familyOfCommit("docs: x\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n"),
@@ -125,7 +126,7 @@ describe("design freeze owner gate: familyOfCommit", () => {
     ).toBe("claude");
   });
 
-  it("CANDIDATE-U-DFRZ-002: Codex / OpenAI / GPT の表記はすべて codex", async () => {
+  it("U-DFRZ-002: Codex / OpenAI / GPT の表記はすべて codex", async () => {
     const { familyOfCommit } = await freezeModule();
     for (const name of ["Codex", "OpenAI Codex", "GPT-6"]) {
       expect(
@@ -135,7 +136,7 @@ describe("design freeze owner gate: familyOfCommit", () => {
     }
   });
 
-  it("CANDIDATE-U-DFRZ-003: trailer が無い・両方ある・本文中の行は unknown", async () => {
+  it("U-DFRZ-003: trailer が無い・両方ある・本文中の行は unknown", async () => {
     const { familyOfCommit } = await freezeModule();
     expect(familyOfCommit("docs: x\n\nbody only\n")).toBe("unknown");
     expect(
@@ -152,7 +153,7 @@ describe("design freeze owner gate: familyOfCommit", () => {
 });
 
 describe("design freeze owner gate: ownerFamily", () => {
-  it("CANDIDATE-U-DFRZ-004: 丸括弧の中の語だけを family とする", async () => {
+  it("U-DFRZ-004: 丸括弧の中の語だけを family とする", async () => {
     const { ownerFamily } = await freezeModule();
     expect(ownerFamily("PM (claude)")).toBe("claude");
     expect(ownerFamily("PM (codex)")).toBe("codex");
@@ -162,12 +163,12 @@ describe("design freeze owner gate: ownerFamily", () => {
 });
 
 describe("design freeze owner gate: checkDesignFreezeOwner", () => {
-  it("CANDIDATE-U-DFRZ-005: owner と freeze の family が一致すれば finding なし", async () => {
+  it("U-DFRZ-005: owner と freeze の family が一致すれば finding なし", async () => {
     const { checkDesignFreezeOwner } = await freezeModule();
     expect(checkDesignFreezeOwner({ freezes: [DFRZ_OK] })).toEqual({ ok: true, findings: [] });
   });
 
-  it("CANDIDATE-U-DFRZ-006: owner と違う family の freeze は freezer_not_owner", async () => {
+  it("U-DFRZ-006: owner と違う family の freeze は freezer_not_owner", async () => {
     const { checkDesignFreezeOwner } = await freezeModule();
     const result = checkDesignFreezeOwner({
       freezes: [{ ...DFRZ_OK, ownerText: "PM (codex)" }],
@@ -176,7 +177,7 @@ describe("design freeze owner gate: checkDesignFreezeOwner", () => {
     expect(result.findings).toEqual([{ path: L3_PATH, code: "dfrz.freezer_not_owner" }]);
   });
 
-  it("CANDIDATE-U-DFRZ-007: family が unknown なら family_unknown (通さない)", async () => {
+  it("U-DFRZ-007: family が unknown なら family_unknown (通さない)", async () => {
     const { checkDesignFreezeOwner } = await freezeModule();
     const result = checkDesignFreezeOwner({
       freezes: [
@@ -191,7 +192,7 @@ describe("design freeze owner gate: checkDesignFreezeOwner", () => {
     ]);
   });
 
-  it("CANDIDATE-U-DFRZ-008: owner が 0 名または 2 名なら owner_count_invalid", async () => {
+  it("U-DFRZ-008: owner が 0 名または 2 名なら owner_count_invalid", async () => {
     const { checkDesignFreezeOwner } = await freezeModule();
     const none = checkDesignFreezeOwner({ freezes: [{ ...DFRZ_OK, ownerText: "" }] });
     expect(none.findings).toEqual([{ path: L3_PATH, code: "dfrz.owner_count_invalid" }]);
@@ -201,7 +202,7 @@ describe("design freeze owner gate: checkDesignFreezeOwner", () => {
     expect(two.findings).toEqual([{ path: L3_PATH, code: "dfrz.owner_count_invalid" }]);
   });
 
-  it("CANDIDATE-U-DFRZ-009: 入力順に依らず全違反を path と code の辞書順で返す", async () => {
+  it("U-DFRZ-009: 入力順に依らず全違反を path と code の辞書順で返す", async () => {
     const { checkDesignFreezeOwner } = await freezeModule();
     const violationA = { ...DFRZ_OK, ownerText: "PM (codex)" };
     const violationB = {
@@ -221,7 +222,7 @@ describe("design freeze owner gate: checkDesignFreezeOwner", () => {
 });
 
 describe("design freeze owner gate: CLI wiring (実 git repo)", () => {
-  it("CANDIDATE-U-DFRZ-010: draft→confirmed の freeze は owner と family が一致する時だけ通る。confirmed の編集・L5・改名の扱い", () => {
+  it("U-DFRZ-010: draft→confirmed の freeze は owner と family が一致する時だけ通る。confirmed の編集・L5・改名の扱い", () => {
     // (a) L3 draft→confirmed、family 不一致 → 終了 code 1
     withRepo(
       {
@@ -266,6 +267,14 @@ describe("design freeze owner gate: CLI wiring (実 git repo)", () => {
       const head = commit(root, `docs(design): move and freeze\n\n${CODEX_TRAILER}`);
       const run = designProtectionJson(root, base, head);
       expect(run.status).toBe(1);
+    });
+    // (e) git が読めない (存在しない base ref) → fail-close で 1、freezeOwner.ok は false
+    withRepo({ [L3_PATH]: doc("PM (claude)", "draft") }, (root) => {
+      writeRepoFile(root, L3_PATH, doc("PM (claude)", "confirmed"));
+      const head = commit(root, `docs(design): freeze e\n\n${CLAUDE_TRAILER}`);
+      const run = designProtectionJson(root, "no-such-ref-dfrz-e", head);
+      expect(run.status).toBe(1);
+      expect(run.json).toMatchObject({ ok: false, freezeOwner: { ok: false } });
     });
   });
 

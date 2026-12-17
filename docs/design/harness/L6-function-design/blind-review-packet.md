@@ -60,6 +60,8 @@ blind review は「成果物を仕様と自分で走らせたテストだけで�
 
 `applyAttackDemotion` は、verdict が PASS で引数の `attackTrials` が 0 のとき PASS-WEAK を返す。PASS-WEAK と FLAG は変えない。降格は blind review の lane (`blind-review`) の verdict にだけ適用する。他の lane の既存の挙動は変えない。
 
+反証の記録の要求は packet だけでなく、live の blind 系 role (`blind` で始まる role) に注入する出力契約 (`reviewOutputContract`) にも載せる。契約は、実際に試した反証を結果とともに行頭 `ATTACK:` の行で書くこと、試みなかった PASS は PASS-WEAK になることを伝え、例は字下げして示す (§4.1 と `EXAMPLE_INDENT` と同じ理由で、契約を echo しただけでは反証に数えない)。他の role の契約は byte 単位で変えない。
+
 ### 4.3 reviewer の tier
 
 `reviewerTierAtLeastAuthor` は `MODEL_CAPABILITY_RANK` を使い、reviewer の rank が author の rank 以上のとき true を返す。どちらかの model が rank 表に無ければ false (未知を通さない)。rank は own property の数値だけを認め、継承キー (`toString`、`__proto__` 等) は未知として扱う。引数の順は (authorModel, reviewerModel) である。族をまたぐ比較も同じ表で行う。
@@ -78,7 +80,9 @@ blind review は「成果物を仕様と自分で走らせたテストだけで�
 
 ### 4.4 `attackTrials` の配線の判断
 
-判断: review の経路は `extractAttackTrials` が返す値を唯一の供給源とし、`ReviewReceiptSource.attackTrials` へはこの値をそのまま渡す。`validCrossReviewSource` の閾値 (PASS は 1 以上、PASS-WEAK は 3 以上) は変えない。降格した PASS-WEAK は `attackTrials` が 0 なので、この検査を通らず、closure receipt の根拠にならない。これが降格の効果である。receipt の書き出し側への配線 (verdict file の封筒に `attackTrials` を足す) は custody の封筒の改訂を要するため、本書では行わず、供給源の一本化と検査の結合を oracle で固定する。
+判断: review の経路は `extractAttackTrials` が返す値を唯一の供給源とし、`ReviewReceiptSource.attackTrials` へはこの値をそのまま渡す。`validCrossReviewSource` の閾値 (PASS は 1 以上、PASS-WEAK は 3 以上) は変えない。降格した PASS-WEAK は `attackTrials` が 0 なので、この検査を通らず、closure receipt の根拠にならない。これが降格の効果である。receipt の書き出し側への配線 (verdict file の封筒に `attackTrials` を足す) は custody の封筒の改訂を要するため、本書では行わず、供給源の一本化と検査の結合を oracle で固定する。この `attackTrials` の供給は oracle 契約であり、本番の receipt 書き出し経路へは配線されていない。
+
+降格の適用点: 実 verdict の経路は `projectReviewVerdict` (`src/feedback/review-attestation.ts`) である。ここで `extractVerdict` の直後に、reviewer の `role` が `blind` で始まる (`reviewLaneForRole` が `blind-review` を返す規則と同じ) ときだけ、verdict file の本文に `extractAttackTrials` と `applyAttackDemotion` を適用し、その結果の verdict を receipt に記録する。他の role では適用しない。receipt の形は変えない (`attackTrials` の欄は足さない)。
 
 ## 5. 不変条件
 
@@ -118,6 +122,11 @@ blind review は「成果物を仕様と自分で走らせたテストだけで�
 | CANDIDATE-U-BLPKT-014 | 正本: L7 |
 | CANDIDATE-U-BLPKT-015 | 正本: L7 |
 | CANDIDATE-U-BLPKT-009 | 正本: L7 |
+| CANDIDATE-U-BLPKT-016 | 正本: L7 |
+| CANDIDATE-U-BLPKT-017 | 正本: L7 |
+| CANDIDATE-U-BLPKT-018 | 正本: L7 |
+| CANDIDATE-U-BLPKT-019 | 正本: L7 |
+| CANDIDATE-U-BLPKT-020 | 正本: L7 |
 
 ## 7. 実装順序 (別 PR)
 

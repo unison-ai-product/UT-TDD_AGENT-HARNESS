@@ -14,7 +14,7 @@ owner: PM
 
 ## 1. 位置付け
 
-対になる設計文書は `docs/design/harness/L6-function-design/blind-review-packet.md` の §4 方式、§5 不変条件、§6 単体契約である。共有の `docs/test-design/harness/L7-unit-test-design.md` には索引行を足さない。本書は候補の oracle `CANDIDATE-U-BLPKT-001`〜`015` を記録する。正式 ID `U-BLPKT-*` への昇格は、citing test が main に入った後の docs PR で行う。
+対になる設計文書は `docs/design/harness/L6-function-design/blind-review-packet.md` の §4 方式、§5 不変条件、§6 単体契約である。共有の `docs/test-design/harness/L7-unit-test-design.md` には索引行を足さない。本書は候補の oracle `CANDIDATE-U-BLPKT-001`〜`020` を記録する。正式 ID `U-BLPKT-*` への昇格は、citing test が main に入った後の docs PR で行う。
 
 ## 2. fixture
 
@@ -41,6 +41,11 @@ owner: PM
 | `CANDIDATE-U-BLPKT-013` | family の不一致 | 入力: authorFamily が codex で authorModel が claude の model。期待: `review_author_model_family_mismatch` で拒否する。反例: family を検査しない実装。レベル: unit。 |
 | `CANDIDATE-U-BLPKT-014` | 複数 model の最上位 | 入力: `highestRankModel` に (luna, sol)、(sol, luna)、(opus, fable)、(fable, opus)、(luna, 未知)、(未知, sol)。期待: sol、sol、fable、fable、undefined、undefined。最大の rank が先頭にあるケース ((sol, luna)、(fable, opus)) と末尾にあるケースの両方を持つ。反例: 先頭や最後を返す実装、未知を無視する実装、未知を拒否して末尾を返す実装。レベル: unit。 |
 | `CANDIDATE-U-BLPKT-015` | 利用上限で降格しない | 入力: `runReview` が最初の呼び出しで失敗を返す consume。期待: `runReview` は 1 回だけ呼ばれ、model は選定結果 (fable) のまま、失敗がそのまま返る。opus での再実行は無い。反例: 失敗時に別の model で再試行する実装。レベル: unit。 |
+| `CANDIDATE-U-BLPKT-016` | 実経路での降格 | 入力: `projectReviewVerdict` に blind 系 role (`blind-reviewer`) の attestation と、`VERDICT: PASS` のみで `ATTACK:` 行が無い verdict file を渡す。同じ入力で ATTACK 行が 1 件ある場合も実行する。期待: 前者の receipt の verdict は `PASS-WEAK`、後者は `PASS`。receipt の鍵集合は変わらない。反例: 抽出値をそのまま記録する実装、`attackTrials` を receipt に足す実装。レベル: unit。 |
+| `CANDIDATE-U-BLPKT-017` | blind 以外では降格しない | 入力: role が `blind` で始まらない (`reviewer`) の attestation と、ATTACK 行が無い `VERDICT: PASS` の verdict file。期待: receipt の verdict は `PASS` のまま。blind 系 role でも FLAG は降格で変わらない。反例: 全 role に降格を適用する実装。レベル: unit。 |
+| `CANDIDATE-U-BLPKT-018` | blind role の出力契約 | 入力: `reviewOutputContract` に role `blind-reviewer` と `reviewer` を渡す。期待: blind の契約は行頭 `ATTACK:` の行で実際に試した反証を書く指示と、試みなかった PASS が PASS-WEAK になる旨と、字下げした `ATTACK:` の例を含む。`reviewer` の契約と role を渡さない契約は、どちらも本変更前の非 blind の契約本文を固定した test fixture (`tests/fixtures/review-output-contract-non-blind.txt`、同じ verdict file path を埋め込んだもの) と byte 単位で一致し、`ATTACK` を含まない。比較先を変更後の同じ関数の出力にしない (両方を同時に変える変更を検出するため)。反例: 全 role に指示を足す実装、例を行頭に置く実装、非 blind の契約も一緒に書き換える実装。レベル: unit。 |
+| `CANDIDATE-U-BLPKT-019` | 契約の echo は反証に数えない | 入力: blind の契約の本文と、その後に `VERDICT: PASS` だけを書いた verdict file を `projectReviewVerdict` (role `blind-reviewer`) に渡す。期待: 契約本文の `extractAttackTrials` は 0、receipt の verdict は `PASS-WEAK`。反例: 契約の例を行頭に置き echo で反証 1 件になる実装。レベル: unit。 |
+| `CANDIDATE-U-BLPKT-020` | 契約の例の round-trip | 入力: `reviewOutputContractExample("blind-reviewer")` (dedent 済みの例)。期待: 例は行頭 `ATTACK:` の行を 1 件持つ。例全体の `extractRoleVerdict(..., "blind-reviewer")` は `{ ok: true, value: { verdict: "FLAG", blockingFindings: ["blocking finding summary"] } }` と一致する (2 つの parser の一致だけでは判定しない。両方が失敗する例も通さないため)。例の `ATTACK:` 行に `VERDICT: PASS` を続けたログは `extractRoleVerdict` で ok かつ PASS のまま。反例: parser が受理しない書式 (型の無い `FINDING:` 等) を例に示す実装。レベル: unit。 |
 
 ## 4. 既存テストとの関係
 

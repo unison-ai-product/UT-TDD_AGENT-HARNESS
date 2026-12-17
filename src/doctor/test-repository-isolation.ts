@@ -56,8 +56,9 @@ repositoryReadContracts["tests/privacy-scan-distribution.test.ts"] = {
 
 repositoryReadContracts["tests/design-root.test.ts"] = {
   mode: "head_snapshot",
-  calls: 1,
-  reason: "missing consumer roots preserve the immutable HEAD gate definition fallback bytes",
+  calls: 3,
+  reason:
+    "missing consumer roots preserve the immutable HEAD gate definition fallback bytes; V-model roots and catalog rows resolve in HEAD (CANDIDATE-U-VROOT-004/009)",
 };
 
 repositoryReadContracts["tests/disposition/projection.test.ts"] = {
@@ -112,11 +113,6 @@ repositoryReadContracts["tests/setup-bun-readiness.test.ts"] = {
   mode_calls: { isolated_fixture: 1 },
   reason:
     "Pack readiness runs against a copied clean-consumer fixture rather than the source worktree",
-};
-repositoryReadContracts["tests/bun-final-retirement.test.ts"] = {
-  mode_calls: { isolated_fixture: 4 },
-  reason:
-    "final-retirement admission tests read the exact execution HEAD and construct isolated receipt fixtures",
 };
 repositoryReadContracts["tests/support/workspace-roots.ts"] = {
   mode_calls: { head_snapshot: 1, isolated_fixture: 1 },
@@ -300,8 +296,9 @@ export const MUTATION_TARGET_ARGS: Readonly<Record<string, readonly number[]>> =
   writeFile: [0],
   writeFileSync: [0],
 };
+// #2237: 移動後の新配置 (dev/・product/) も repository read として数える。
 const REPOSITORY_PATH =
-  /^(?:\.?(?:\/|\\))?(?:\.claude|\.codex|\.github|\.ut-tdd|docs|scripts|skills|src|tests)(?:\/|\\)|^(?:AGENTS\.md|CLAUDE\.md|package\.json|tsconfig\.json|vitest\.config\.ts)$/;
+  /^(?:\.?(?:\/|\\))?(?:\.claude|\.codex|\.github|\.ut-tdd|dev|docs|product|scripts|skills|src|tests)(?:\/|\\)|^(?:AGENTS\.md|CLAUDE\.md|package\.json|tsconfig\.json|vitest\.config\.ts)$/;
 
 export function staticPath(
   node: ts.Expression,
