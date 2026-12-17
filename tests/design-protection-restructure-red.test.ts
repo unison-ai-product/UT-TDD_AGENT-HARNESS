@@ -275,7 +275,7 @@ describe("issue #2344 bookkeeping overlay Red oracles", () => {
     const requests: unknown[] = [];
     try {
       assertOverlayFixture(fixture);
-      expect(git(fixture.root, "show", `${fixture.base}:package-lock.json")).toBe(
+      expect(git(fixture.root, "show", `${fixture.base}:package-lock.json`)).toBe(
         readFileSync(join(process.cwd(), "package-lock.json"), "utf8"),
       );
       expect(existsSync(join(fixture.root, "node_modules"))).toBe(false);

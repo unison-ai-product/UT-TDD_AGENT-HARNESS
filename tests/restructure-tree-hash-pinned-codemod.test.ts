@@ -116,19 +116,51 @@ describe("restructure tree hash uses the pinned codemod commit", { timeout: 240_
       mismatchedLock.packages[""]!.dependencies!.marked = "0.0.0";
       mismatchedLock.packages["node_modules/marked"]!.version = "0.0.0";
       const mismatchedLockText = `${JSON.stringify(mismatchedLock, null, 2)}\n`;
-      const mismatchedCodemodFiles: Files = {
-        ...codemodFiles,
+      const mismatchedBaseFiles: Files = {
+        ...files,
         "package-lock.json": { content: mismatchedLockText },
+      };
+      const mismatchedBaseCommit = repo.commit(
+        repo.tree(mismatchedBaseFiles),
+        [],
+        "base with dependency pin that is not installed",
+      );
+      repo.git(["update-ref", "refs/remotes/origin/main", mismatchedBaseCommit]);
+      const mismatchedMoveTableText = `${JSON.stringify(
+        {
+          schema_version: 1,
+          base_commit: mismatchedBaseCommit,
+          moves: [{ from: "src/a.ts", to: "lib/a.ts", kind: "file" }],
+        },
+        null,
+        2,
+      )}\n`;
+      const mismatchedMoveTableSha = sha256(mismatchedMoveTableText);
+      const mismatchedResolutionText = `${JSON.stringify(
+        {
+          schema_version: 1,
+          move_table_sha256: mismatchedMoveTableSha,
+          supersedes: null,
+          resolutions: [],
+        },
+        null,
+        2,
+      )}\n`;
+      const mismatchedCodemodFiles: Files = {
+        ...mismatchedBaseFiles,
+        [moveTablePath]: { content: mismatchedMoveTableText },
+        [resolutionPath]: { content: mismatchedResolutionText },
       };
       const mismatchedCodemodCommit = repo.commit(
         repo.tree(mismatchedCodemodFiles),
-        [baseCommit],
+        [mismatchedBaseCommit],
         "codemod with uninstalled dependency pin",
       );
       const mismatchedExactFiles: Files = {
-        ...exactFiles,
-        "package-lock.json": { content: mismatchedLockText },
+        ...mismatchedBaseFiles,
+        "lib/a.ts": files["src/a.ts"] as Files[string],
       };
+      delete mismatchedExactFiles["src/a.ts"];
       const mismatchedExactHead = repo.commit(
         repo.tree(mismatchedExactFiles),
         [mismatchedCodemodCommit],
@@ -140,11 +172,11 @@ describe("restructure tree hash uses the pinned codemod commit", { timeout: 240_
         [
           join(snapshotRoot, "scripts/verify-restructure-tree.mjs"),
           "--base-commit",
-          baseCommit,
+          mismatchedBaseCommit,
           "--move-table",
           moveTablePath,
           "--move-table-sha256",
-          moveTableSha,
+          mismatchedMoveTableSha,
           "--codemod-commit",
           mismatchedCodemodCommit,
           "--exact-head",
