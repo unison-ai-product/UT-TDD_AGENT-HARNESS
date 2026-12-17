@@ -14,6 +14,7 @@ import { buildFullDoctorCheckDefinitions } from "../src/doctor/check-definitions
 import { nodeDoctorDeps } from "../src/doctor/runtime-state.ts";
 import { guardBootstrapHookArgs } from "../src/lint/project-hook.ts";
 import { buildCleanDistributionPlan, buildPackSyncPlan } from "../src/setup/distribution.ts";
+import { importRepoModule } from "./support/repo-layout.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
 type ChildProcessFunction = (...args: unknown[]) => unknown;
@@ -27,8 +28,7 @@ type WindowsHideModule = {
 };
 
 const root = process.cwd();
-const WINDOWS_HIDE_MODULE: string = "../src/runtime/windows-hide.ts";
-const WINDOWS_HIDE_DOCTOR_MODULE: string = "../src/doctor/windows-hide.ts";
+const WINDOWS_HIDE_MODULE: string = "src/runtime/windows-hide.ts";
 const WRAPPED = Symbol.for("ut-tdd.windowsHide.wrapped");
 const CHILD_PROCESS_FUNCTIONS = [
   "spawn",
@@ -61,8 +61,8 @@ afterEach(() => {
 
 async function loadWindowsHide(): Promise<WindowsHideModule> {
   const [runtime, doctor] = await Promise.all([
-    import(WINDOWS_HIDE_MODULE),
-    import(WINDOWS_HIDE_DOCTOR_MODULE),
+    importRepoModule<WindowsHideModule>(WINDOWS_HIDE_MODULE),
+    importRepoModule<WindowsHideModule>("src/doctor/windows-hide.ts"),
   ]);
   return {
     applyWindowsHideDefault: runtime.applyWindowsHideDefault,
@@ -355,8 +355,8 @@ describe("issue #693 子プロセス windowsHide 既定 (Red)", () => {
 
   describe("U-WHIDE-005", () =>
     it("U-WHIDE-005: 適用と module 再評価の両方で wrapper は一段だけ", async () => {
-      const first = (await import(`${WINDOWS_HIDE_MODULE}?first`)) as WindowsHideModule;
-      const second = (await import(`${WINDOWS_HIDE_MODULE}?second`)) as WindowsHideModule;
+      const first = (await importRepoModule(`${WINDOWS_HIDE_MODULE}?first`)) as WindowsHideModule;
+      const second = (await importRepoModule(`${WINDOWS_HIDE_MODULE}?second`)) as WindowsHideModule;
       const { module } = fakeChildProcess();
       first.applyWindowsHideDefault(module);
       const once = module.spawnSync;

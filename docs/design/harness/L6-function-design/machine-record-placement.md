@@ -75,7 +75,7 @@ ID と digest の参照 (例: `receipt: rv-123 sha256:abc...`) は許容する�
 
 ## 5. projection writer の入力欠落 (AC-037 c)
 
-`rebuildHarnessDb` は、`repoRoot` が存在しないとき、または存在してもどの入力の置き場 (`docs` / `skills` / `src` / `tests` / `.ut-tdd`) も 1 つも無いとき、投影せずに `ok=false` と、`projection_repo_root_missing` または `projection_inputs_absent` を含む `findings` を返す。注入した `relationGraph` / `documentExports` があっても置き場の判定は変えない。置き場が 1 つでも有れば従来どおり投影する (skills だけの pack repo は成功する)。
+`rebuildHarnessDb` は、`repoRoot` が存在しないとき、または存在してもどの入力の置き場 (`docs` / `skills` / `src` / `tests` / `.ut-tdd`、および #2237 の新配置の `dev` / `product`) も 1 つも無いとき、投影せずに `ok=false` と、`projection_repo_root_missing` または `projection_inputs_absent` を含む `findings` を返す。注入した `relationGraph` / `documentExports` があっても置き場の判定は変えない。置き場が 1 つでも有れば従来どおり投影する (skills だけの pack repo は成功する)。新配置の置き場は、移動の前に旧配置と並べて受け付ける。新配置だけを持つ入力 (`dev/` だけ、`product/` だけ) を「入力なし」と誤判定してはならない。
 
 ## 6. worktree の可視性と retire の拒否 (AC-037 a b)
 

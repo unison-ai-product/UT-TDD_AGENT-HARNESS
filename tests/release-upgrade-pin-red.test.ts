@@ -33,7 +33,6 @@ import { headSnapshotRoot } from "./support/workspace-roots.ts";
 const ROOT = headSnapshotRoot();
 const PIN_REL = "tests/fixtures/release-upgrade/canary14-pin.json";
 const MODULE_PATH = "src/setup/release-harness-development.ts";
-const MODULE_SPEC = ["..", "src", "setup", "release-harness-development.ts"].join("/");
 const SHA256 = /^sha256:[0-9a-f]{64}$/;
 const COMMIT_SHA = /^[0-9a-f]{40}$/;
 const ASSET_SUFFIXES = [
@@ -205,7 +204,10 @@ async function observeAll(
 }
 
 async function loadVerifier(): Promise<Verifier> {
-  const mod = await loadIfPresent<Mod>(MODULE_PATH, () => import(/* @vite-ignore */ MODULE_SPEC));
+  const mod = await loadIfPresent<Mod>(
+    MODULE_PATH,
+    () => import("../src/setup/release-harness-development.ts"),
+  );
   expect(mod.verifyReleasePin).toBeTypeOf("function");
   return mod.verifyReleasePin as Verifier;
 }

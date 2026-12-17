@@ -157,6 +157,7 @@ export const FULL_DOCTOR_OUTPUT_IDS = [
   "frontend-design-coverage",
   "handover-prose",
   "advisory-strict-gate-aging",
+  "review-dispatch-orphan",
 ] as const;
 
 export const TOOLCHAIN_DOCTOR_OUTPUT_IDS = ["toolchain-pin", "claude-version-floor"] as const;

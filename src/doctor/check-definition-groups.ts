@@ -1,3 +1,4 @@
+import { checkReviewDispatchOrphans } from "../feedback/review-dispatch-orphan.ts";
 import { acceptanceHumanStepLintResult } from "../lint/acceptance-human-step.ts";
 import { checkAdvisoryGateAging } from "../lint/advisory-strict-gate-aging.ts";
 import { checkCodeSize } from "../lint/code-size-inputs.ts";
@@ -177,6 +178,22 @@ function dependencyAndDbGroup(
   };
 }
 
+function dependencyAndReviewGroups(
+  deps: DoctorDeps,
+  options: DoctorOptions,
+  state: DoctorCheckDefinitionGroupState,
+): DoctorCheckDefinitionGroup[] {
+  return [
+    dependencyAndDbGroup(deps, options, state),
+    {
+      id: "review-dispatch",
+      definitions: [
+        full("review-dispatch-orphan", () => checkReviewDispatchOrphans(deps.repoRoot)),
+      ],
+    },
+  ];
+}
+
 export function buildDoctorCheckDefinitionGroups(
   deps: DoctorDeps,
   options: DoctorOptions = {},
@@ -283,7 +300,7 @@ export function buildDoctorCheckDefinitionGroups(
         ),
       ],
     },
-    dependencyAndDbGroup(deps, options, state),
+    ...dependencyAndReviewGroups(deps, options, state),
     {
       id: "workflow-and-final",
       definitions: [
