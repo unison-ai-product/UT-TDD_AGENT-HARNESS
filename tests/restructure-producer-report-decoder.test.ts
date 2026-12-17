@@ -16,7 +16,7 @@ function git(root: string, args: readonly string[]): Buffer {
 describe("issue #2237 producer-to-decoder report contract", () => {
   let root = "";
   let report!: ReferenceCodemodReport;
-  let decoded: unknown = null;
+  let decoded: unknown;
 
   beforeAll(() => {
     root = mkdtempSync(join(tmpdir(), "ut-tdd-restructure-report-contract-"));
@@ -53,7 +53,7 @@ describe("issue #2237 producer-to-decoder report contract", () => {
         [blobOid, blob],
         [indexOid, indexBlob],
       ]),
-      hits: scan.hits.map((hit) => ({ ...hit, replacement: "" })),
+      hits: scan.hits,
       counts: scan.summary,
       resolutionTables: [],
       normalizePath: (path) => path.toLowerCase(),
@@ -75,9 +75,7 @@ describe("issue #2237 producer-to-decoder report contract", () => {
     );
 
     report = result.report;
-    const decodedValue = decodeReport(report);
-    expect(decodedValue).not.toBeUndefined();
-    decoded = decodedValue;
+    decoded = decodeReport(report);
   });
 
   afterAll(() => {
@@ -86,5 +84,15 @@ describe("issue #2237 producer-to-decoder report contract", () => {
 
   it.fails("#2237 producer report is accepted by the independent decoder", () => {
     expect(decoded).not.toBeNull();
+    expect(decoded).not.toBeUndefined();
+    expect(decoded).toMatchObject({
+      baseCommit: report.base_commit,
+      codemodCommit: report.codemod_commit,
+      treeOid: report.tree_oid,
+      classes: expect.arrayContaining([
+        expect.objectContaining({ name: "literal_anchored" }),
+        expect.objectContaining({ name: "prose_bare" }),
+      ]),
+    });
   });
 });
