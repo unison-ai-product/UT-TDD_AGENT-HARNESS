@@ -2127,6 +2127,7 @@ describe("runDoctor", () => {
       "completion-and-readability",
       "source-trace",
       "dependency-and-db",
+      "review-dispatch",
       "workflow-and-final",
     ]);
     const expectedHardGates = [
@@ -2148,6 +2149,7 @@ describe("runDoctor", () => {
       "db-projection-coverage",
       "db-projection-ingestion",
       "design-detection",
+      "review-dispatch-orphan",
       "rule-drift",
       "model-id-doc-drift",
       "gate-confirm",
