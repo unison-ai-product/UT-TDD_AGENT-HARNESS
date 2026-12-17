@@ -8,11 +8,11 @@ pair_artifact: docs/test-design/harness/L7-roadmap-canonical-test-design.md
 related_l0: docs/governance/ut-tdd-agent-harness-concept_v3.1.md
 next_pair_freeze: L7
 created: 2026-12-01
-updated: 2026-12-15
+updated: 2026-12-16
 issue: 2084
 ---
 
-> **L6 contract marker**: `loadRoadmap(path, io) => LoadResult`、`checkRoadmap(roadmap, catalog) => Violation[]`、`verifyParents(roadmap, resolver) => Promise<ParentCheck>`、`deriveStageMembers(roadmap, source) => StageMembers` は unit-test-granularity contract である (未実装の目標契約。実装は本書の凍結後)。対応 oracle は対の L7 の `CANDIDATE-U-RMAP-001`〜`016`。共有の `function-spec.md` と L7 unit-test index への登録は、本書の凍結後に別 PR で行う。FR-082 (`roadmap next`、#2082) が読む入力の正本は本書が定める。
+> **L6 contract marker**: `loadRoadmap(path, io) => LoadResult`、`checkRoadmap(roadmap, catalog) => Violation[]`、`verifyParents(roadmap, resolver) => Promise<ParentCheck>`、`deriveStageMembers(roadmap, source) => StageMembers` は unit-test-granularity contract である (未実装の目標契約。実装は本書の凍結後)。対応 oracle は対の L7 の `CANDIDATE-U-RMAP-001`〜`019` (`017`〜`019` は §3.4 の 4 条件の改訂で追加)。共有の `function-spec.md` と L7 unit-test index への登録は、本書の凍結後に別 PR で行う。FR-082 (`roadmap next`、#2082) が読む入力の正本は本書が定める。
 
 # ロードマップの正本 — 関数設計 (issue #2084、親 #530、UTV4-FR-081 / UTV4-AC-097)
 
@@ -43,6 +43,7 @@ advisor `claude-fable-5-2` / decision `design` に相談し (2026-12-01)、repo 
 | `command` の扱い | **検査は command を実行しない**。形 (§3.2) だけを見る。file の有無の確認と `package.json` の読み取りは実行ではない | 検査が副作用を持たないようにする |
 | 親 Issue の存在 | CI は照会できないとき fail-close。ローカルは `--offline` を明示したときだけ照会を省略し、別の終了符号で未検証と返す | 未検証を pass 扱いにすると fail-close の意味がなくなる |
 | 現在地 | `ut-tdd roadmap status` の出力。commit しない | 手で保守する表を置かない |
+| 工程間の 4 条件 (2026-12-16 改訂、#1078) | 工程の依存を **着手条件・合流条件・完了条件・公開条件** に分ける (§3.4)。field の追加は任意の `start_after` の 1 つだけとし、`schema_version` は `v1` のまま。`depends_on` は公開条件の先行工程と読み替える。合流条件は正本に持たない | 工程の順序は守りつつ、技術的に始められる作業を完了待ちから外す。advisor の判断で、読み手の無い `merge_after` と schema v2 への再構成は採らない |
 | 共有の読み込み層 | `loadRoadmap` を 1 つだけ置く。`roadmap status` と FR-082 の `roadmap next` が同じ戻り値の型を使う | 型が分かれると、FR-082 との間で入力の解釈がずれる |
 
 ## 3. 正本 file の schema (FR-082 が読む入力)
@@ -57,9 +58,10 @@ Stage = {
   "title":       string               // 自由文はここだけ。Issue 番号 (#N、URL) を含めない
   "parent_issue": integer             // 親 Issue の番号。工程につきちょうど 1 つ。工程をまたいで重複しない
   "lane":        "control" | "claude" | "codex"
-  "depends_on":  string[]             // 他の工程の id。空でよい。循環しない
-  "entry":       Condition[]          // 空でよい
-  "exit":        Condition[]          // 1 件以上
+  "depends_on":  string[]             // 公開条件の先行工程 (§3.4)。他の工程の id。空でよい。循環しない
+  "start_after"?: string[]            // 着手条件の先行工程 (§3.4)。任意。省略時は depends_on と同じ。[] は先行工程なし。循環しない
+  "entry":       Condition[]          // 着手条件の検査。空でよい
+  "exit":        Condition[]          // 完了条件の検査。1 件以上
 }
 Condition = { "kind": "oracle",  "id": string }          // 例: "UTV4-AC-097"、"AT-DIST-003"。catalog.oracleIds に実在 (§3.3)
           | { "kind": "command", "argv": string[] }       // §3.2 の規則に合うこと
@@ -111,10 +113,41 @@ Condition = { "kind": "oracle",  "id": string }          // 例: "UTV4-AC-097"�
 
 その他の工程の出口と親 Issue は、Green の PR が同じ規則で選び、その PR の review で判定する。親 Issue 同士は祖先・子孫の関係にしない (子孫の集計が二重になるため)。v4 全体の親 #530 は、どの工程の `parent_issue` にもしない。
 
+### 3.4 工程間の 4 条件 (2026-12-16 改訂、#1078)
+
+改訂前は、全 11 工程が `depends_on` で直列につながり、`depends_on` の工程が完了するまで次の工程に着手できなかった。実態はこれと合わない (2026-12-16 の実測: ② #958、③ #961、④ #2196、⑤ #1084、⑥ #1005、⑦ #877 の親 Issue はすべて open のまま、④ の再編と ⑤ の縮退は既に進んでいる)。とくに ③ の受入は ④ の再編版を使うのに、④ の着手には ③ の完了が要り、待ち合わせになっていた。そこで、工程の順序は保ったまま、依存を次の 4 つの条件に分ける。
+
+| 条件 | 問うこと | 正本での表し方 | 評価する所 |
+|---|---|---|---|
+| 着手条件 | 技術的に作業を始められるか | `start_after` (省略時は `depends_on`) の各工程の完了と、`entry` の検査 | `roadmap next` の入口の評価 (FR-082 §4.1)。機械で評価する |
+| 合流条件 | 他の変更と競合せずに main へ取り込めるか | **正本に持たない** | PR ごとの CI (`harness-check`、design-protection) と `ut-tdd pr merge`。工程は複数の PR の束なので、「工程の合流」という時点は無い。競合は合流のときに解く |
+| 完了条件 | 必要な保証と受入が成り立ったか | `exit` の検査と、`parent_issue` の close | 工程の完了は `parent_issue` の close で表す (`github-issue-hierarchy.md` §4)。`exit` の oracle は運用での受入 (対の L7 §7) |
+| 公開条件 | 利用者へ安全に配布できるか | `depends_on` の工程と、その `depends_on` を推移的にたどった全工程の完了 | 宣言だけを持つ。リリースの手順がこれを読む gate の配線は後続とする (本改訂では実装しない) |
+
+- **後方互換**: `start_after` を書かない工程は、着手条件の先行工程が `depends_on` と同じになり、改訂前と同じ評価になる。`start_after: []` は「先行工程なし」であり、省略とは意味が違う。
+- **順序の保ち方**: 公開条件は `depends_on` を推移的にたどる。したがって、着手と完了が前後しても、ある工程を公開するときには、それより前の全工程が完了している。完了の順序は制約しない (工程の一部を先に終えてよい)。
+- **完了条件の制約**: 完了条件に、自分の完了を (公開条件を通して) 推移的に前提とする成果物を入れてはならない。入れると待ち合わせになる。例: ③ の完了条件に ⑤ の配布版 (公開物) を入れると、⑤ の公開が ③ の完了を推移的に前提とするので循環する。③ の完了条件に入れてよい ④ の成果物は、**④ の再編が main に合流した後の commit から作った、未公開の Pack (再編版)** だけである。公開した canary を要件にすると、④ の公開が ③ の完了を待つので循環する。
+- **検査 (`checkRoadmap`)**: `start_after` の各要素に `RM-DEP-UNKNOWN` を適用する。循環は、着手のグラフ (`start_after ?? depends_on`) と公開のグラフ (`depends_on`) を **別々に** 調べる (`RM-CYCLE`)。2 つを合わせたグラフでは調べない。`A.start_after = [B]` と `B.depends_on = [A]` は「B の完了 → A の着手 → A の完了 → B の公開」で実行できるので、合わせると偽の循環になる。
+- **表示 (`roadmap status`)**: `start_after` がある工程は、`depends_on` に並べて `start_after` を出す。条件の評価はしない (§6)。
+- 正本は Pack で配らない (`roadmap.json` を読むのは repo の CLI だけである)。したがって、旧版の CLI が未知の key を `RM-SHAPE` で拒否する問題は、schema と data を同じ PR で変えれば起きない。
+
+**工程 ②〜⑦ の値 (2026-12-16 の実態)**。⑧〜⑪ は `start_after` を書かず、改訂前と同じ直列とする。
+
+| 工程 | `depends_on` (公開条件) | `start_after` (着手条件) | 完了条件 (`exit`) | 理由 |
+|---|---|---|---|---|
+| ② | `["S01"]` | 書かない (`S01` を継承) | `AT-RMAP-S02-001` | ① は完了済み。変更なし |
+| ③ | `["S02"]` | `["S01"]` | `AT-RMAP-S03-001` (対の L7 §7 で、④ の再編版を使う経路を足す) | 導入する Pack があれば始められる。② の凍結を待つ技術的な理由は無い |
+| ④ | `["S03"]` | `[]` | 変更なし (`UTV4-AC-079`、`082`、`083`、`AT-RMAP-S04-001`) | 再編は ③ の完了を待たずに始められる。③ の完了前に ④ を公開しないことは公開条件が守る |
+| ⑤ | `["S04"]` | `[]` | 変更なし | 縮退は ④ と並行で進められる。④ の移動との競合は合流のときに解く |
+| ⑥ | `["S05"]` | `[]` | 変更なし | 要件の再整理は先に進められる。凍結 (完了) の公開は ⑤ の後 |
+| ⑦ | `["S06"]` | `[]` | 変更なし | テンプレートとスキルの補強は先に進められる。配布は ⑥ の後 |
+
+data (`roadmap.json`) の変更は、schema が `start_after` を受け付けるようになる実装の PR で同時に行う (strict の schema が未知の key を拒否するため、本書の PR では変えない)。
+
 ## 3.1 契約上の関数シグネチャ
 
 - `loadRoadmap(path, io) => LoadResult`: file を読み、parse と §3 の形の検査 (型・必須・未知の key・文字列だけの条件) までを行う。`LoadResult` は `{kind: "ok", roadmap}`、`{kind: "violations", violations}`、`{kind: "unreadable", reason}` の 3 つを区別する。Issue の割り当てを表す key (`issues` / `children` / `members` / `assigned`) の判定 (`RM-ASSIGN-KEY`) は、一般の未知の key (`RM-SHAPE`) より先に、**この関数が**行う。ネットを触らない。`roadmap status` と FR-082 の `roadmap next` が共有する唯一の読み込み口である。
-- `checkRoadmap(roadmap, catalog) => Violation[]`: 意味検査 (§3.3 の `catalog` 以外の入力は読まない)。工程 id の重複、`depends_on` の未定義と循環、`exit` の欠落、`oracle` の `id` の実在、`command` の形 (§3.2)、`parent_issue` の工程間の重複、Issue 番号の混入 (§3.2 の規則) を調べる。
+- `checkRoadmap(roadmap, catalog) => Violation[]`: 意味検査 (§3.3 の `catalog` 以外の入力は読まない)。工程 id の重複、`depends_on` と `start_after` の未定義と循環 (§3.4 の 2 つのグラフ)、`exit` の欠落、`oracle` の `id` の実在、`command` の形 (§3.2)、`parent_issue` の工程間の重複、Issue 番号の混入 (§3.2 の規則) を調べる。
 - `verifyParents(roadmap, resolver) => Promise<ParentCheck>`: `IssueResolver.lookup(n) => IssueRef | NotFound | Unavailable` を呼び、`parent_issue` が **Issue** として存在することを確かめる (PR は不可、open と closed は問わない)。`ParentCheck` は `{kind: "checked", violations}` と `{kind: "unavailable", unresolved: number[]}` を区別し、`Unavailable` を空の違反として返さない。`unavailable` は CLI で終了符号 3 (`--offline` なら 4) になる (§5)。
 - `collectDeclaredCheckIds(docs) => Set<string>` (新設): `docs/test-design/` の文書の表で宣言された検査の ID (`U|IT|ST|P|M` の ID、`AT-*`、`CANDIDATE-` 接頭辞つきのもの) と、acceptance 台帳の `UTV4-AC-NNN` を集める。呼び出し側が `catalog.oracleIds` を組み立てるために使う。
 - `deriveStageMembers(roadmap, source) => StageMembers`: `SubIssueSource.children(n) => number[] | Unavailable` と `IssueStateSource.state(n) => "open" | "closed" | Unavailable` から、各工程の `parent_issue` の子孫の Issue 番号と状態を導く。本 file は読むだけで書かない。FR-082 と `roadmap status` が使う。
@@ -132,8 +165,8 @@ Condition = { "kind": "oracle",  "id": string }          // 例: "UTV4-AC-097"�
 | `RM-SHAPE` | 型・必須の欠落・未知の key (割り当て key を除く)・`kind` が不明・`argv` が空・文字列だけの条件 |
 | `RM-COND-COMMAND-INVALID` | `command` の `argv` が §3.2 の規則に合わない (文章を包んだだけ、許さない実行体、存在しない file・script・command) |
 | `RM-ID-DUP` | 工程 id の重複 |
-| `RM-DEP-UNKNOWN` | `depends_on` が未定義の工程を指す |
-| `RM-CYCLE` | `depends_on` に循環がある (自己参照を含む)。`detail` に循環の経路を、工程 id の昇順の最小の点から始めて 1 回だけ載せる |
+| `RM-DEP-UNKNOWN` | `depends_on` または `start_after` が未定義の工程を指す |
+| `RM-CYCLE` | 公開のグラフ (`depends_on`) または着手のグラフ (`start_after ?? depends_on`) に循環がある (自己参照を含む。2 つのグラフは別々に調べる、§3.4)。`detail` に循環の経路を、工程 id の昇順の最小の点から始めて 1 回だけ載せる |
 | `RM-EXIT-EMPTY` | `exit` が空 |
 | `RM-COND-UNKNOWN-ORACLE` | `oracle` の `id` が `catalog.oracleIds` に無い |
 | `RM-PARENT-DUP` | `parent_issue` が複数の工程で同じ。工程の出現順で後ろの工程について 1 件ずつ返し、`detail` に先の工程の id を載せる |
@@ -163,7 +196,7 @@ Condition = { "kind": "oracle",  "id": string }          // 例: "UTV4-AC-097"�
 
 ## 6. 現在地: `ut-tdd roadmap status [--json]`
 
-- `loadRoadmap` と `deriveStageMembers` の結果から、工程ごとに、`parent_issue`、`lane`、`depends_on`、`entry` と `exit` の条件の列挙、導いた子孫の Issue の open / closed の件数を、取得時刻つきで出力する。
+- `loadRoadmap` と `deriveStageMembers` の結果から、工程ごとに、`parent_issue`、`lane`、`depends_on`、(あれば) `start_after`、`entry` と `exit` の条件の列挙、導いた子孫の Issue の open / closed の件数を、取得時刻つきで出力する。
 - 出力が本体で、tracked な file には書かない (commit される現在地を作らない)。書くのは、取得に成功したときの gitignore された実行時の保存結果 `.ut-tdd/cache/roadmap-status.json` だけである (下の障害時の動作のため。保存は成功時に **行う**)。
 - 条件を **満たしているかの評価は行わない** (`command` を実行しない。`oracle` の合否の証跡の読み方は定めない)。入口の条件の評価は FR-082 の契約が持つ。FR-081 は、評価に使われる条件の形だけを定める。
 - 取得に成功した結果は、gitignore された実行時の状態 `.ut-tdd/cache/roadmap-status.json` (commit しない。`.gitignore` は `.ut-tdd/cache/*` を除外している) に取得時刻つきで保存する。GitHub を読めないときは、この保存した結果を `stale: true` と取得時刻つきで出し、終了符号は成功とする (session の開始を止めない)。保存した結果が無い初回は、file の内容だけ (`members: null`、`stale: true`、`snapshot: "none"`) を出し、終了符号は成功とする。`status` のこの障害時の動作は本書が定め、FR-082 の障害時の動作とは別の契約である (FR-082 の側は FR-082 の契約が定める)。
