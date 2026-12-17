@@ -1,5 +1,5 @@
 {
-  "src/cli.ts": { "lines": 3579, "functionExcess": 69 },
+  "src/cli.ts": { "lines": 3522, "functionExcess": 69 },
   "src/cli/delegation.ts": { "lines": 516, "functionExcess": 195 },
   "src/cli/distribution.ts": { "lines": 1104, "functionExcess": 307 },
   "src/disposition/adapters/tracked-vmodel-loader.ts": { "lines": null, "functionExcess": 9 },
@@ -18,7 +18,6 @@
   "src/gate/right-arm-static.ts": { "lines": 1431, "functionExcess": 41 },
   "src/gate/static.ts": { "lines": null, "functionExcess": 2 },
   "src/graph/loader.ts": { "lines": null, "functionExcess": 16 },
-  "src/lint/bun-final-retirement.ts": { "lines": 697, "functionExcess": null },
   "src/lint/bun-permanent-ban.ts": { "lines": 761, "functionExcess": null },
   "src/lint/db-projection-coverage.ts": { "lines": 544, "functionExcess": null },
   "src/lint/ddd-tdd-rules.ts": { "lines": 762, "functionExcess": 38 },
