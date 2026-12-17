@@ -2,7 +2,6 @@ import { randomUUID } from "node:crypto";
 import { readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
-  GATE_RUN_ENVELOPE_WRITER_MARKER,
   GATE_RUN_EVIDENCE_ROOT,
   GATE_RUN_EVIDENCE_SCHEMA_ID,
   GATE_RUN_EVIDENCE_SCHEMA_REVISION,
@@ -15,7 +14,7 @@ export const GATE_RUN_LEGACY_REQUIRED_KEYS = ["gate_run_id", "gate_id", "checked
 /**
  * envelope の無い過去の gate 実行の証跡に envelope を加算する (idempotent、CANDIDATE-U-RSUPG-021)。
  * 対象は root 直下の `.json` で、`schema_id` と `schema_revision` の両方が無く、`schema_version === 1` で、
- * 必須 key の全部が string で、`envelope_writer` 標識を持たないものだけ。それ以外は書き換えない。書き換えた file の相対 path を返す。
+ * 必須 key の全部が string で、のものだけ。呼ぶのは「更新の FROM が envelope の writer より前」と判定された 1 回の更新だけで、記録の内容では過去かどうかを識別しない (L6 §13)。それ以外は書き換えない。書き換えた file の相対 path を返す。
  */
 export function backfillGateRunEnvelopes(consumerRoot: string): string[] {
   const dir = join(consumerRoot, GATE_RUN_EVIDENCE_ROOT);
@@ -40,7 +39,6 @@ export function backfillGateRunEnvelopes(consumerRoot: string): string[] {
       record.schema_id !== undefined ||
       record.schema_revision !== undefined ||
       record.schema_version !== 1 ||
-      record[GATE_RUN_ENVELOPE_WRITER_MARKER] !== undefined ||
       !GATE_RUN_LEGACY_REQUIRED_KEYS.every((key) => typeof record[key] === "string")
     )
       continue;

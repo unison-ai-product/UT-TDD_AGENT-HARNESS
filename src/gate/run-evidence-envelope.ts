@@ -8,8 +8,3 @@ export const GATE_RUN_EVIDENCE_SCHEMA_REVISION = 1;
 export const GATE_RUN_EVIDENCE_ROOT = ".ut-tdd/gate_runs";
 /** writer の atomic write の一時ファイルの prefix。記録の列挙はこの prefix を記録として数えない。 */
 export const GATE_RUN_TMP_PREFIX = ".tmp-";
-/**
- * 現行の writer が全ての記録に書く標識。envelope 導入前の記録には無い。標識があって envelope が無い記録は
- * writer の退行であり backfill で補わない (L6 §13)。
- */
-export const GATE_RUN_ENVELOPE_WRITER_MARKER = "envelope_writer";

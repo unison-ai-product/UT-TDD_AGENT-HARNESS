@@ -3,7 +3,6 @@ import { linkSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from "
 import { join, relative, sep } from "node:path";
 import { ensureDir } from "../shared/fs.ts";
 import {
-  GATE_RUN_ENVELOPE_WRITER_MARKER,
   GATE_RUN_EVIDENCE_SCHEMA_ID,
   GATE_RUN_EVIDENCE_SCHEMA_REVISION,
   GATE_RUN_TMP_PREFIX,
@@ -38,7 +37,6 @@ export interface GateRunEvidenceCheck {
 export interface GateRunEvidence {
   schema_id: typeof GATE_RUN_EVIDENCE_SCHEMA_ID;
   schema_revision: typeof GATE_RUN_EVIDENCE_SCHEMA_REVISION;
-  envelope_writer: true;
   schema_version: 1;
   gate_run_id: string;
   gate_id: string;
@@ -110,7 +108,6 @@ export function buildGateRunEvidence(input: GateRunEvidenceInput): GateRunEviden
   return {
     schema_id: GATE_RUN_EVIDENCE_SCHEMA_ID,
     schema_revision: GATE_RUN_EVIDENCE_SCHEMA_REVISION,
-    [GATE_RUN_ENVELOPE_WRITER_MARKER]: true,
     schema_version: 1,
     gate_run_id: `gate-run:${compactSlug(input.gateId)}:${shortHash(runSeed)}`,
     gate_id: input.gateId,

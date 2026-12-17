@@ -13,12 +13,18 @@ import { afterEach, describe, expect, it } from "vitest";
 import { buildGateRunEvidence } from "../src/gate/run-evidence.ts";
 import { backfillGateRunEnvelopes } from "../src/gate/run-evidence-backfill.ts";
 import { GATE_RUN_TMP_PREFIX } from "../src/gate/run-evidence-envelope.ts";
-import { nodeInventoryFs } from "../src/records/create-record-schema-install-hooks.ts";
+import {
+  createRecordSchemaInstallHooks,
+  nodeInventoryFs,
+} from "../src/records/create-record-schema-install-hooks.ts";
 import {
   collectRecordInventory,
+  nodeSnapshotPublishFs,
+  publishRecordSchemaSnapshot,
   RECORD_ROOTS,
   RECORD_SCHEMA_REGISTRY,
 } from "../src/records/record-inventory.ts";
+import { ConsumerRecordSchemaIncompatibilityError } from "../src/records/record-schema-install-error.ts";
 import {
   readRecord,
   type SchemaRegistry,
@@ -72,7 +78,6 @@ describe("gate-run-evidence family", () => {
     expect(evidence.schema_id).toBe("gate-run-evidence");
     expect(evidence.schema_revision).toBe(1);
     expect(evidence.schema_version).toBe(1);
-    expect(evidence.envelope_writer).toBe(true);
     const read = readRecord({
       registry: RECORD_SCHEMA_REGISTRY,
       expectedSchemaId: "gate-run-evidence",
@@ -143,7 +148,6 @@ describe("gate-run-evidence family", () => {
       `{"schema_version":2,"gate_run_id":"a","gate_id":"g","checked_at":"t"}`,
       "{broken",
       `[1]`,
-      JSON.stringify({ ...LEGACY, envelope_writer: true }),
       JSON.stringify({ ...LEGACY, checked_at: "not-a-time" }),
       JSON.stringify(strippedCurrentWriterOutput()),
       `{"schema_version":1,"schema_revision":2}`,
@@ -222,5 +226,66 @@ describe("gate-run-evidence family", () => {
       return; // symlink 作成権限が無い環境では対象外
     }
     expect(inventoryOf(dir).allRecordPaths).toContain(`${ROOT}/${GATE_RUN_TMP_PREFIX}link`);
+  });
+  describe("CANDIDATE-U-RSUPG-021: backfill is gated by the upgrade FROM state", () => {
+    const stripped = () => `${JSON.stringify(strippedCurrentWriterOutput(), null, 2)}\n`;
+    function hooksWith(dir: string, from: "absent" | "with-family" | "without-family") {
+      const runtimeRoot = join(dir, ".ut-tdd", "runtime");
+      if (from !== "absent")
+        publishRecordSchemaSnapshot(
+          {
+            runtimeRoot,
+            operationId: "from",
+            snapshot: {
+              schema: "ut-tdd.record-schema-snapshot.v1",
+              generation_id: "gen-from",
+              registry:
+                from === "with-family"
+                  ? RECORD_SCHEMA_REGISTRY
+                  : { registry_revision: 1, families: [] },
+              record_roots: [ROOT],
+            },
+          },
+          nodeSnapshotPublishFs(process.platform),
+        );
+      return createRecordSchemaInstallHooks({
+        runtimeRoot,
+        consumerRoot: dir,
+        operationId: "op",
+        platform: process.platform,
+        priorGeneration: () => (from === "absent" ? undefined : "gen-from"),
+      });
+    }
+
+    it("FROM already has the writer: an envelope-less record is rejected and never repaired", () => {
+      const dir = consumerRoot();
+      const body = stripped();
+      writeFileSync(join(dir, ROOT, "x.json"), body);
+      expect(() => hooksWith(dir, "with-family").checkRecordSchema()).toThrow(
+        ConsumerRecordSchemaIncompatibilityError,
+      );
+      expect(readFileSync(join(dir, ROOT, "x.json"), "utf8")).toBe(body);
+    });
+
+    it("FROM predates the writer: the same content is backfilled once", () => {
+      for (const from of ["absent", "without-family"] as const) {
+        const dir = consumerRoot();
+        writeFileSync(join(dir, ROOT, "x.json"), stripped());
+        expect(() => hooksWith(dir, from).checkRecordSchema()).not.toThrow();
+        const after = readFileSync(join(dir, ROOT, "x.json"), "utf8");
+        expect(JSON.parse(after).schema_id).toBe("gate-run-evidence");
+        expect(backfillGateRunEnvelopes(dir)).toEqual([]);
+      }
+    });
+
+    it("after the upgrade completed (FROM has the family) a later envelope loss is not repaired", () => {
+      const dir = consumerRoot();
+      writeFileSync(join(dir, ROOT, "x.json"), stripped());
+      hooksWith(dir, "absent").checkRecordSchema();
+      writeFileSync(join(dir, ROOT, "x.json"), stripped());
+      expect(() => hooksWith(dir, "with-family").checkRecordSchema()).toThrow(
+        ConsumerRecordSchemaIncompatibilityError,
+      );
+    });
   });
 });
