@@ -143,13 +143,13 @@ describe("gate-run-evidence family", () => {
     expect(blocked.findings.map((f) => f.reason)).toContain("version-not-readable");
   });
 
+  // 直接呼んだ backfill は記録の内容だけを見る (必須 key が全て string なら補う)。現行 writer の出力から
+  // envelope を削ったものは内容では過去の記録と区別できないので、ここではなく下の FROM の oracle で拒否を検証する。
   it("CANDIDATE-U-RSUPG-021: backfill leaves every other envelope-less or broken .json untouched", () => {
     const bodies = [
       `{"schema_version":2,"gate_run_id":"a","gate_id":"g","checked_at":"t"}`,
       "{broken",
       `[1]`,
-      JSON.stringify({ ...LEGACY, checked_at: "not-a-time" }),
-      JSON.stringify(strippedCurrentWriterOutput()),
       `{"schema_version":1,"schema_revision":2}`,
       `{"schema_version":1,"schema_revision":1}`,
       `{"schema_version":1}`,
@@ -231,6 +231,7 @@ describe("gate-run-evidence family", () => {
     const stripped = () => `${JSON.stringify(strippedCurrentWriterOutput(), null, 2)}\n`;
     function hooksWith(dir: string, from: "absent" | "with-family" | "without-family") {
       const runtimeRoot = join(dir, ".ut-tdd", "runtime");
+      mkdirSync(runtimeRoot, { recursive: true });
       if (from !== "absent")
         publishRecordSchemaSnapshot(
           {
@@ -265,6 +266,7 @@ describe("gate-run-evidence family", () => {
         ConsumerRecordSchemaIncompatibilityError,
       );
       expect(readFileSync(join(dir, ROOT, "x.json"), "utf8")).toBe(body);
+      expect(readdirSync(join(dir, ROOT))).toEqual(["x.json"]);
     });
 
     it("FROM predates the writer: the same content is backfilled once", () => {
@@ -282,10 +284,12 @@ describe("gate-run-evidence family", () => {
       const dir = consumerRoot();
       writeFileSync(join(dir, ROOT, "x.json"), stripped());
       hooksWith(dir, "absent").checkRecordSchema();
-      writeFileSync(join(dir, ROOT, "x.json"), stripped());
+      const body = stripped();
+      writeFileSync(join(dir, ROOT, "x.json"), body);
       expect(() => hooksWith(dir, "with-family").checkRecordSchema()).toThrow(
         ConsumerRecordSchemaIncompatibilityError,
       );
+      expect(readFileSync(join(dir, ROOT, "x.json"), "utf8")).toBe(body);
     });
   });
 });
