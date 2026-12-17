@@ -217,13 +217,17 @@ export interface FetchOptions {
   draftEvidence?: DraftEvidencePorts;
 }
 
-/** AC-046 対象の open Issue に、起草元 evidence の判定を載せる (L6 draft-issue-readiness §3)。 */
+/**
+ * すべての Issue に `isAc046Target` (boolean) を載せ、AC-046 対象の open Issue には起草元 evidence の
+ * 判定も載せる (L6 draft-issue-readiness §3)。snapshot は本文を持たないため、対象の識別を値で残す。
+ */
 export function withDraftReadiness(
   issue: IssueSnapshot,
   body: string,
   ports: DraftEvidencePorts | undefined,
 ): IssueSnapshot {
-  if (issue.state !== "OPEN" || !isAc046Target(issue.labels, body)) return issue;
+  const target = isAc046Target(issue.labels, body);
+  if (issue.state !== "OPEN" || !target) return { ...issue, isAc046Target: target };
   return {
     ...issue,
     isAc046Target: true,

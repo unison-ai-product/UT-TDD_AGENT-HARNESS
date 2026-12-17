@@ -1,7 +1,21 @@
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import {
+  canonicalizeReviewRequest,
+  issueReviewRequest,
+  projectReviewVerdict,
+} from "../src/feedback/review-attestation.ts";
+import {
+  beginReviewAttempt,
+  reviewIdentityDigest,
+} from "../src/feedback/review-verdict-custody.ts";
 import {
   checkReview,
   checkSource,
+  createDraftEvidencePorts,
   type GitRunner,
   type ReviewPorts,
 } from "../src/roadmap/draft-evidence.ts";
@@ -22,6 +36,7 @@ import { withDraftReadiness } from "../src/roadmap/next-fetch.ts";
 import {
   createRoadmapNextPorts,
   loadRoadmapNext,
+  type RoadmapNextPorts,
   serializeRoadmapSnapshot,
 } from "../src/roadmap/next-inputs.ts";
 import { makeInput } from "./support/roadmap-next-red-fixture.ts";
@@ -124,6 +139,77 @@ import { canonicalReviewRevision } from "../src/feedback/review-identity.ts";
 function strict(head: string, family: "claude" | "codex" = "claude") {
   const r = { memoryId: "m", pr: 7, exactHead: head, authorFamily: family, reviewRevision: "" };
   return { ...r, reviewRevision: canonicalReviewRevision(r), requestedAt: "t" };
+}
+
+/**
+ * 実 custody (request / attempt / verdict / receipt と audit の attempt_completed) を作る。
+ * author は codex、reviewer は claude。`unverifiedPass` は同じ key の PASS を別 file に置く。
+ */
+function custodyRoot(verdict: "PASS" | "FLAG", unverifiedPass = false): string {
+  const root = mkdtempSync(join(tmpdir(), "ut-draftready-"));
+  execFileSync("git", ["init", "--quiet"], { cwd: root, stdio: "ignore" });
+  const issued = issueReviewRequest({
+    repoRoot: root,
+    request: canonicalizeReviewRequest({
+      memoryId: "memory:draftready",
+      pr: 7,
+      exactHead: SHA,
+      reviewRevision: "draftready",
+      authorFamily: "codex",
+      requestedAt: "2026-12-01T00:00:00.000Z",
+    }),
+    strict: true,
+  });
+  if (!issued.ok) throw new Error(issued.reason);
+  const req = issued.request;
+  const model = "claude-opus-5-5";
+  const attempt = beginReviewAttempt({ repoRoot: root, request: req, provider: "claude", model });
+  if (!attempt.ok) throw new Error(attempt.reason);
+  const envelope = [
+    "schema_version: ut-tdd.review-verdict/v1",
+    `request_digest: ${reviewIdentityDigest(req)}`,
+    `attempt: ${attempt.attempt}`,
+    `pr: ${req.pr}`,
+    `exact_head: ${req.exactHead}`,
+    `review_revision: ${req.reviewRevision}`,
+    "reviewer_provider: claude",
+    `reviewer_model: ${model}`,
+    `invocation_nonce: ${req.invocationNonce}`,
+    `VERDICT: ${verdict}`,
+    ...(verdict === "FLAG" ? ["FINDING[correctness]: x"] : []),
+  ];
+  writeFileSync(attempt.path, envelope.join("\n"), "utf8");
+  const projected = projectReviewVerdict({
+    repoRoot: root,
+    request: req,
+    verdictFile: attempt.path,
+    attestation: {
+      provider: "claude",
+      role: "blind-reviewer",
+      model,
+      pr: req.pr,
+      head: SHA,
+      reviewRevision: req.reviewRevision,
+      startedAt: "2026-12-01T00:00:00.000Z",
+      completedAt: "2026-12-01T00:01:00.000Z",
+      exitCode: 0,
+      attempt: attempt.attempt,
+      invocationNonce: req.invocationNonce,
+    },
+  });
+  if (!projected.ok) throw new Error(projected.reason);
+  if (unverifiedPass) {
+    const dir = join(root, ".ut-tdd", "review", "receipts");
+    mkdirSync(dir, { recursive: true });
+    const pass = receipt(SHA, {
+      memoryId: req.memoryId,
+      reviewRevision: req.reviewRevision,
+      reviewerFamily: "claude",
+      blockingFindings: [],
+    });
+    writeFileSync(join(dir, "unverified-pass.json"), `${JSON.stringify(pass)}\n`, "utf8");
+  }
+  return root;
 }
 
 describe("AC-046 draft issue readiness (#2477)", () => {
@@ -231,17 +317,25 @@ describe("AC-046 draft issue readiness (#2477)", () => {
         checkReview(reviewPorts([r], receipt(SHA, { reviewRevision: rev, verdict })), ref),
       ).toEqual({ state: "blocked", reason: "review-not-pass" });
     }
-    // custody が検証した receipt は FLAG。同じ key の別 file の PASS は resolver に渡らないため採用されない。
-    const unverifiedPass = receipt(SHA, { reviewRevision: rev });
-    const ports: ReviewPorts = {
-      requests: () => [r] as unknown as ReturnType<ReviewPorts["requests"]>,
-      terminalReceipt: () =>
-        receipt(SHA, { reviewRevision: rev, verdict: "FLAG" }) as unknown as ReturnType<
-          ReviewPorts["terminalReceipt"]
-        >,
-    };
-    expect(unverifiedPass.verdict).toBe("PASS");
-    expect(checkReview(ports, ref)).toEqual({ state: "blocked", reason: "review-not-pass" });
+  });
+
+  it("CANDIDATE-U-DRAFTREADY-006: 実 custody の terminal FLAG と同じ key の検証されていない PASS が並んでも PASS を採用しない", () => {
+    const ref = { path: PATH, revision: SHA };
+    const noGit: GitRunner = () => ({ status: 128, stdout: "" });
+    const mixed = custodyRoot("FLAG", true);
+    const pass = custodyRoot("PASS");
+    try {
+      // 実 resolver (canonical custody) は FLAG を返し、別 file の PASS は採用されない。
+      expect(createDraftEvidencePorts(mixed, noGit).reviewCheck(ref)).toEqual({
+        state: "blocked",
+        reason: "review-not-pass",
+      });
+      // 対照: 同じ組み立ての terminal PASS は ready になる (fixture が resolver を通っている証拠)。
+      expect(createDraftEvidencePorts(pass, noGit).reviewCheck(ref)).toEqual(READY);
+    } finally {
+      rmSync(mixed, { recursive: true, force: true });
+      rmSync(pass, { recursive: true, force: true });
+    }
   });
 
   it("CANDIDATE-U-DRAFTREADY-007: source・pair・main blob・異 family terminal PASS が揃えば ready で、候補に入る", () => {
@@ -288,9 +382,10 @@ describe("AC-046 draft issue readiness (#2477)", () => {
     };
     const issue = makeInput([spec(150)]).issues[0];
     if (!issue) throw new Error("fixture");
-    expect(withDraftReadiness({ ...issue }, "### 上流の設計 revisionx\nmalformed", ports)).toEqual(
-      issue,
-    );
+    expect(withDraftReadiness({ ...issue }, "### 上流の設計 revisionx\nmalformed", ports)).toEqual({
+      ...issue,
+      isAc046Target: false,
+    });
     expect(calls).toEqual([]);
     expect(select(["priority:P0"], undefined, false).candidates).toEqual([150]);
   });
@@ -323,6 +418,44 @@ describe("AC-046 draft issue readiness (#2477)", () => {
     expect(result.source.stale).toBe(true);
     expect(result.excluded).toContainEqual({ number: 150, reason: "draft-evidence" });
     expect(result.candidates).toEqual([]);
+  });
+
+  it("CANDIDATE-U-DRAFTREADY-011: 対象の識別 (isAc046Target) を持たない移行前 cache は使わず、節だけで対象の Issue を候補にしない", async () => {
+    // 移行前の writer は本文も isAc046Target も保存しない。節だけで対象の #150 は label からも識別できない。
+    const input = makeInput([spec(150)]);
+    const { lane: _l, nowMs: _n, ...snapshotInput } = input;
+    const text = `${JSON.stringify({
+      schema_version: "roadmap-snapshot.v1",
+      fetchedAt: "2026-11-30T00:00:00.000Z",
+      input: snapshotInput,
+      stalls: [],
+    })}\n`;
+    const offline: RoadmapNextPorts = {
+      fetchInput: async () => {
+        throw new Error("offline");
+      },
+      readSnapshot: () => text,
+      writeSnapshot: () => {},
+      clock: () => input.nowMs,
+    };
+    const result = await loadRoadmapNext(offline, { lane: "claude", nowMs: input.nowMs });
+    expect(result.outcome).toBe("unavailable");
+    expect(result.candidates).toEqual([]);
+    // 取得の層が書く snapshot は非対象にも false を残すので、同じ Issue の再生は従来どおり候補になる。
+    const issue = input.issues[0];
+    if (!issue) throw new Error("fixture");
+    const current = serializeRoadmapSnapshot({
+      schema_version: "roadmap-snapshot.v1",
+      fetchedAt: "2026-11-30T00:00:00.000Z",
+      input: { ...snapshotInput, issues: [withDraftReadiness(issue, "", undefined)] },
+      stalls: [],
+    });
+    const replayed = await loadRoadmapNext(
+      { ...offline, readSnapshot: () => current },
+      { lane: "claude", nowMs: input.nowMs },
+    );
+    expect(replayed.source.stale).toBe(true);
+    expect(replayed.candidates).toEqual([150]);
   });
 
   it("CANDIDATE-U-DRAFTREADY-011: 移行前 cache (isAc046Target 無し) の forward Issue も readiness 未指定なら除外される", () => {

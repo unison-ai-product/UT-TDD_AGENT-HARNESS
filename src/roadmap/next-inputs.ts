@@ -97,7 +97,8 @@ function isIssue(value: unknown): value is IssueSnapshot {
         isRecord(b) && Number.isInteger(b.number) && (b.state === "OPEN" || b.state === "CLOSED"),
     ) &&
     typeof value.blockedByComplete === "boolean" &&
-    (value.isAc046Target === undefined || typeof value.isAc046Target === "boolean") &&
+    // 本文を持たない snapshot では対象の識別を復元できない。欠落は形の不一致 (cache 無し) にする。
+    typeof value.isAc046Target === "boolean" &&
     (value.draftReadiness === undefined || isReadiness(value.draftReadiness))
   );
 }
