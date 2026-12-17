@@ -2083,16 +2083,15 @@ source-side artifact admissionを、consumer runtime隔離の代替証拠とし�
 | `CAND-NODEBOOT-020` | candidate Q0 commitにF0c aggregate receiptなし/失敗/別revision | merge admission拒否+rejected receipt |
 | `CAND-NODEBOOT-021` | wrapper (`scripts/ut-tdd` / `scripts/ut-tdd.ps1`) へ `dist` 参照を再追加 (変数化・path分割・comment内を含む) | canonical text全文不一致としてfail-close (PLAN-L6-93 §5.2.1)。禁止token列挙ではなく全文照合で落ちるため、comment内の`dist`も同じ規則で落ちる |
 | `CAND-NODEBOOT-022` | wrapperへ分岐・存在判定を再追加 (`if`/`case`/`[ -x ]`/`test`/`Test-Path`/`command -v`/`&&`/`\|\|` 等、形を問わない) | canonical text全文不一致としてfail-close。構文解析もデータフロー追跡も要さない |
-| `CAND-NODEBOOT-023` | sealed build receiptとNode parity receiptの**いずれか一方でも欠けた**状態で`package.json`の`build` scriptを削除 (§5.4) | 2 receiptの論理積でfail-close。片側成立のみの組み合わせも禁止側 |
 | `CAND-NODEBOOT-024` | wrapperへcanonical以外の起動を追加 — `eval ./build/ut-tdd`、変数代入内の `$(./build/ut-tdd)`、backtick、`.`/`source`、`Start-Process`、`Invoke-Expression`、到達不能canonical行を伴う別`exec`、canonical行の欠落・重複・字面変更・順序変更、**canonical shebangより前に置いた別`#!`行**、**PowerShell `#requires -Modules`**、comment行の追加・削除・字句変更 | すべてcanonical text全文不一致としてfail-close。**denylist列挙漏れによる迂回が原理的に生じない**ことと、**comment行が意味的に不活性でない攻撃 (別shebang / `#requires`) も同じ規則で落ちる**ことを、上記の各形を個別caseとして固定する |
 | `CAND-NODEBOOT-025` | 各wrapperのbyte列を**そのfileの**受理4集合 (`C` / `C0` / `CRLF(C)` / `CRLF(C0)`、`C`は`C_posix` または `C_ps1`) の外へ出す — lone CR、NUL、末尾の追加空行、行末trailing whitespace、Unicode正規化差異 (NFC/NFD)、homoglyph、zero-width文字、UTF-8として不正なbyte列 | すべてbyte列不一致としてfail-close (PLAN-L6-93 §5.2.1 比較手順)。**個別規則を持たず4集合への帰属だけで判定する**ことと、終端LFが2個以上を受理しないことを固定する。**BOMはfile別契約なので本caseの刺激に含めない** (POSIXへのBOM混入は030、`.ps1`のBOM変異は029が持つ) |
 | `CAND-NODEBOOT-026` | canonical wrapperと現行main形wrapperを、bare-name (PATH経由)・symlink・相対PATH entry・絶対path・相対pathの各起動形で実行し、Nodeへ渡る`src/cli.ts` pathを比較 | symlink形は両者が**同一path**を選ぶ (等価oracle、PLAN-L6-93 §5.5 実測)。bare-name形・相対PATH entry形は等価性を主張せず、実測値そのものをoracleに固定する |
-| `CAND-NODEBOOT-027` | sealed build receiptとNode parity receiptが**存在するが束縛tupleが不一致**の状態で`build` scriptを削除 — 独立4case: (a) stale (旧`subject_revision`のreceiptを流用)、(b) wrong-revision (2 receiptが別revision)、(c) wrong-generation (同revision別`generation_id`)、(d) wrong-artifact (同generation別`artifact_digest`) | 4caseとも撤去をfail-close (PLAN-L6-93 §5.4)。**存在確認だけのoracleは4case全てを通してしまう**ことを、各caseを個別に落とすことで固定する |
-| `CAND-NODEBOOT-028` | `retirement_subject`が撤去commitのsubject revisionと不一致 (過去に成立した2 receiptを別commitでの撤去へ流用) | 撤去をfail-close。tuple 3要素一致でも4要素目の不一致で落ちることを固定する |
 | `CAND-NODEBOOT-029` | `scripts/ut-tdd.ps1`のBOM変異 — 独立4case: (a) BOM欠落、(b) BOM 2個以上、(c) **BOM 1個だが byte が異なる** (`EF BB BE` / `EF BF BF` 等)、(d) UTF-16 LE/BEへのencoding差し替え | いずれも`C_ps1`由来の受理4集合外としてfail-close (PLAN-L6-93 §5.2.1)。**POSIX側と同一規則を当てる実装は (a) を通す**ため file別canonical byte列であることを固定し、**BOM個数とencoding familyだけを見る実装は (c) を通す**ため byte等価で判定していることを固定する |
 | `CAND-NODEBOOT-030` | `scripts/ut-tdd`へ先頭BOM (`EF BB BF`) を混入 | `C_posix`由来の受理4集合外としてfail-close。shebang破壊を検出規則として固定する (BOM必須を両fileへ一律適用する実装を落とす) |
 | `CAND-NODEBOOT-208` | Q0後の最終撤去で、実行・生成・配布・AI指示のreachable Bun surfaceを1件残す、または検出用retained fixtureをproduction allowlistへ混入する | reachable surfaceを全件inventoryし、1件でも残ればtyped `NonCompliant`/`Indeterminate`で撤去0。`ban_enforcement_guard`はpath+symbol単位のdeny専用を検証し、raw文字列件数では判定しない。retained fixtureは専用rootに隔離され、生成Pack/consumer/runtimeから到達不能であることを実測する |
 
+`CAND-NODEBOOT-023`、`027`、`028` (最終撤去の receipt admission) は、一度限りの承認が完了済み (PR #651) のため
+admission 機構 (`admitFinalBunRetirement`、`audit bun-retirement`) ごと退役した (#1084 / #1122)。恒久 guard の `CAND-NODEBOOT-208` は残す。
 `CAND-NODEBOOT-023`、`027`、`028`、`208` の最終撤去実装とpair evidenceの所有者は
 `PLAN-L7-530-bun-final-retirement`、上位へのgap-only backfillは
 `PLAN-REVERSE-530-bun-final-retirement-backfill`である。`PLAN-L6-93`は023/027/028の
