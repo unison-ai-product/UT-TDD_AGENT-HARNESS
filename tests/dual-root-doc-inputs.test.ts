@@ -67,11 +67,11 @@ const inputIds = (root: string): string[] =>
 
 function graphIds(root: string): { governance: string[]; testDesign: string[] } {
   const set = loadRelationGraphSourceSet(root);
-  const governance = set.designDocs
+  const governance = (set.designDocs ?? [])
     .map((d) => placedDocId(d.path))
     .filter((id) => id.includes("docs/governance/"))
     .sort();
-  const testDesign = set.testDesignDocs.map((d) => placedDocId(d.path)).sort();
+  const testDesign = (set.testDesignDocs ?? []).map((d) => placedDocId(d.path)).sort();
   return { governance, testDesign };
 }
 
@@ -116,7 +116,7 @@ describe("relation graph loader: governance と test-design の dual-root 列挙
 
   it("新 root 優先だけでも旧 root だけでもない (両方の実ファイルが node になる)", () => {
     const set = withTree(AFTER, (root) => loadRelationGraphSourceSet(root));
-    const paths = [...set.designDocs, ...set.testDesignDocs].map((d) => d.path);
+    const paths = [...(set.designDocs ?? []), ...(set.testDesignDocs ?? [])].map((d) => d.path);
     expect(paths).toContain(MIGRATION_LEFTOVER);
     expect(paths).toContain("docs/test-design/harness/proposal-document-coverage-routing.md");
     expect(paths).toContain("dev/docs/governance/README.md");
