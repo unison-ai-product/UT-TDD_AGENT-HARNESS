@@ -50,9 +50,9 @@ describe("pinned Node dependency bootstrap", () => {
       {
         name: "missing package version",
         prepare: (lock: typeof sourceLock, dependency: string) => {
-          const entry = lock.packages[`node_modules/${dependency}`];
-          if (!entry) throw new Error("test lock has no package entry");
-          delete entry.version;
+          const lockedPackage = lock.packages[`node_modules/${dependency}`];
+          if (!lockedPackage) throw new Error("test lock has no package entry");
+          delete lockedPackage.version;
         },
       },
       {
@@ -100,9 +100,9 @@ describe("pinned Node dependency bootstrap", () => {
       {
         name: "package metadata is missing",
         preparePackage: (root: string, dependency: string) => {
-          const entry = join(root, `${dependency}.js`);
-          writeFileSync(entry, "export {};\n", "utf8");
-          return pathToFileURL(entry).href;
+          const fixtureEntryPath = join(root, `${dependency}.js`);
+          writeFileSync(fixtureEntryPath, "export {};\n", "utf8");
+          return pathToFileURL(fixtureEntryPath).href;
         },
       },
       {
