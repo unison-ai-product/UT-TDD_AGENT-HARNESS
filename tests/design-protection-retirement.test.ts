@@ -34,6 +34,10 @@ interface Edit {
   remove?: string[];
   rename?: [string, string][];
   subject?: string;
+  /** seed の後・base の前に積む空 commit の subject (merge-base より前の履歴) */
+  before?: string[];
+  /** 変更 commit の後ろに積む空 commit の subject (head を非 tip にする) */
+  after?: string[];
 }
 
 const STANDARD: Edit = {
@@ -59,6 +63,8 @@ function scenario(edit: Edit): { root: string; base: string; head: string } {
   for (const [path, content] of Object.entries(SEED)) put(root, path, content);
   git(root, "add", "-A");
   git(root, "commit", "--quiet", "-m", "seed");
+  for (const subject of edit.before ?? [])
+    git(root, "commit", "--quiet", "--allow-empty", "-m", subject);
   const base = git(root, "rev-parse", "HEAD").trim();
   for (const path of edit.remove ?? []) rmSync(join(root, path));
   for (const [path, content] of Object.entries(edit.write ?? {})) put(root, path, content);
@@ -68,6 +74,8 @@ function scenario(edit: Edit): { root: string; base: string; head: string } {
   }
   git(root, "add", "-A");
   git(root, "commit", "--quiet", "-m", edit.subject ?? "feat: change");
+  for (const subject of edit.after ?? [])
+    git(root, "commit", "--quiet", "--allow-empty", "-m", subject);
   return { root, base, head: git(root, "rev-parse", "HEAD").trim() };
 }
 
@@ -133,6 +141,57 @@ describe("design-protection retirement contract Red", { timeout: 180_000 }, () =
       } finally {
         cleanup(root);
       }
+    }
+  });
+
+  it("CANDIDATE-U-DPROT-068: 履歴の読み取り範囲 (merge commit / merge-base 前 / 非 tip)", () => {
+    // (a) merge commit の subject だけが宣言の形: 除外されるので BLOCK のまま
+    const merged = scenario({ ...STANDARD, subject: "feat: change" });
+    try {
+      const run = (...args: string[]) => git(merged.root, ...args);
+      run("checkout", "--quiet", "-b", "pr", merged.head);
+      run("checkout", "--quiet", "-b", "main-side", merged.base);
+      run("commit", "--quiet", "--allow-empty", "-m", "chore: base advance");
+      const mainTip = run("rev-parse", "HEAD").trim();
+      run("merge", "--quiet", "--no-ff", "-m", RETIRE_SUBJECT, "pr");
+      const mergeHead = run("rev-parse", "HEAD").trim();
+      expect(run("rev-parse", `${mergeHead}^1`).trim()).toBe(mainTip);
+      const result = checkDesignProtection({
+        baseRef: mainTip,
+        headRef: mergeHead,
+        git: new SystemGitCommandPort(merged.root),
+      });
+      expect(result.ok).toBe(false);
+      expect(result.violations.map((v) => v.code)).toContain("protected-modified");
+      expect(reasons(result)).toEqual([]);
+      expect((result as unknown as { retirement?: unknown }).retirement).toBeUndefined();
+    } finally {
+      cleanup(merged.root);
+    }
+
+    // (b) 宣言が merge-base より前の commit にだけある (間に通常 commit を挟み、merge-base の祖先にのみ存在)。
+    //     (b2) 境界: 宣言が merge-base 自身の commit にある。どちらも除外されて BLOCK のまま
+    for (const before of [[RETIRE_SUBJECT, "chore: spacer"], [RETIRE_SUBJECT]]) {
+      const early = check({ ...STANDARD, subject: "feat: change", before });
+      try {
+        expect(early.result.ok).toBe(false);
+        expect(early.result.violations.map((v) => v.code)).toContain("protected-modified");
+        expect(reasons(early.result)).toEqual([]);
+        expect((early.result as unknown as { retirement?: unknown }).retirement).toBeUndefined();
+      } finally {
+        cleanup(early.root);
+      }
+    }
+
+    // (c) 宣言が範囲内の非 tip の通常 commit にある: 有効なので PASS
+    const nonTip = check({ ...STANDARD, after: ["chore: tip"] });
+    try {
+      expect(nonTip.result).toMatchObject({ ok: true, violations: [] });
+      expect(
+        (nonTip.result as unknown as { retirement: { evaluated: boolean } }).retirement.evaluated,
+      ).toBe(true);
+    } finally {
+      cleanup(nonTip.root);
     }
   });
 
