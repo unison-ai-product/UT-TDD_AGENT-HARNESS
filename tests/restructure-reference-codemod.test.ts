@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -252,6 +252,48 @@ describe("restructure codemod orchestration", () => {
         path: join(root, "pinned-dependencies.mjs"),
         lockfilePath: join(snapshotRoot, "package-lock.json"),
       });
+      expect(existsSync(join(root, "node_modules"))).toBe(false);
+      const dependencyProbe = [
+        "const marked = await import('marked');",
+        "const typescript = await import('typescript');",
+        "console.log(JSON.stringify({",
+        "  markedUrl: import.meta.resolve('marked'),",
+        "  typescriptUrl: import.meta.resolve('typescript'),",
+        "  markedParse: typeof marked.parse,",
+        "  typescriptVersion: typescript.version ?? typescript.default?.version,",
+        "}));",
+      ].join("\n");
+      const dependencyProbeCommand = spawnSync(
+        process.execPath,
+        [...dependencyBootstrap, "--input-type=module", "-e", dependencyProbe],
+        { cwd: root, env: process.env, encoding: "utf8", windowsHide: true },
+      );
+      expect(
+        dependencyProbeCommand.status,
+        dependencyProbeCommand.error?.message ?? dependencyProbeCommand.stderr,
+      ).toBe(0);
+      const dependencyProbeResult = JSON.parse(dependencyProbeCommand.stdout) as {
+        markedUrl: string;
+        typescriptUrl: string;
+        markedParse: string;
+        typescriptVersion: string;
+      };
+      expect(dependencyProbeResult).toMatchObject({
+        markedUrl: import.meta.resolve("marked"),
+        typescriptUrl: import.meta.resolve("typescript"),
+        markedParse: "function",
+        typescriptVersion: expect.any(String),
+      });
+      const cleanChildEnv = { ...process.env };
+      delete cleanChildEnv.NODE_OPTIONS;
+      delete cleanChildEnv.NODE_PATH;
+      const withoutBootstrap = spawnSync(
+        process.execPath,
+        ["--input-type=module", "-e", dependencyProbe],
+        { cwd: root, env: cleanChildEnv, encoding: "utf8", windowsHide: true },
+      );
+      expect(withoutBootstrap.status).not.toBe(0);
+      expect(withoutBootstrap.stderr).toContain("ERR_MODULE_NOT_FOUND");
       const args = [
         ...dependencyBootstrap,
         scriptPath,

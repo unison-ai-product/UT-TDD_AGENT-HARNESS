@@ -1,7 +1,8 @@
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { writePinnedNodeDependencyBootstrap } from "../src/restructure/pinned-node-dependency-bootstrap.ts";
 import type { VerificationResult } from "../src/restructure/tree-hash-types.ts";
 import {
   canonicalJson,
@@ -78,10 +79,15 @@ describe("restructure tree hash uses the pinned codemod commit", { timeout: 240_
       const indexPath = join(repo.dir, ".git", "index");
       const indexBefore = readFileSync(indexPath);
       const recordPath = join(repo.dir, "tree-hash-result.json");
+      const dependencyBootstrap = writePinnedNodeDependencyBootstrap({
+        path: join(repo.dir, ".git", "verifier-pinned-dependencies.mjs"),
+        lockfilePath: join(snapshotRoot, "package-lock.json"),
+      });
       const command = spawnSync(
         process.execPath,
         [
-          join(headSnapshotRoot(), "scripts/verify-restructure-tree.mjs"),
+          ...dependencyBootstrap,
+          join(snapshotRoot, "scripts/verify-restructure-tree.mjs"),
           "--base-commit",
           baseCommit,
           "--move-table",
@@ -97,8 +103,11 @@ describe("restructure tree hash uses the pinned codemod commit", { timeout: 240_
         ],
         { cwd: repo.dir, env: process.env, encoding: "utf8", windowsHide: true },
       );
-      expect(command.status, command.error?.message ?? command.stderr ?? command.stdout).toBe(0);
-      const recordBytes = readFileSync(recordPath, "utf8");
+      const recordBytes = existsSync(recordPath) ? readFileSync(recordPath, "utf8") : "<missing>";
+      expect(
+        command.status,
+        `status=${command.status} error=${command.error?.message ?? ""}\nstderr=${command.stderr}\nstdout=${command.stdout}\nrecord=${recordBytes}`,
+      ).toBe(0);
       const output = JSON.parse(recordBytes) as Record<string, unknown>;
       const verified = output.result as VerificationResult;
       expect(verified.match).toBe(true);
@@ -174,6 +183,7 @@ describe("restructure tree hash uses the pinned codemod commit", { timeout: 240_
       const mismatchCommand = spawnSync(
         process.execPath,
         [
+          ...dependencyBootstrap,
           join(snapshotRoot, "scripts/verify-restructure-tree.mjs"),
           "--base-commit",
           mismatchedBaseCommit,
@@ -190,13 +200,14 @@ describe("restructure tree hash uses the pinned codemod commit", { timeout: 240_
         ],
         { cwd: repo.dir, env: process.env, encoding: "utf8", windowsHide: true },
       );
-      expect(mismatchCommand.status, mismatchCommand.error?.message ?? mismatchCommand.stderr).toBe(
-        2,
-      );
-      const mismatchRecord = JSON.parse(readFileSync(mismatchRecordPath, "utf8")) as Record<
-        string,
-        unknown
-      >;
+      const mismatchRecordBytes = existsSync(mismatchRecordPath)
+        ? readFileSync(mismatchRecordPath, "utf8")
+        : "<missing>";
+      expect(
+        mismatchCommand.status,
+        `status=${mismatchCommand.status} error=${mismatchCommand.error?.message ?? ""}\nstderr=${mismatchCommand.stderr}\nstdout=${mismatchCommand.stdout}\nrecord=${mismatchRecordBytes}`,
+      ).toBe(2);
+      const mismatchRecord = JSON.parse(mismatchRecordBytes) as Record<string, unknown>;
       expect(mismatchRecord).toMatchObject({
         classification: "codemod_stopped",
         ok: false,
