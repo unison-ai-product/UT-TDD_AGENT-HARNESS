@@ -2,7 +2,6 @@
 import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { trustedRestructureExpectedTree } from "../src/github/restructure-tree-hash-adapter.ts";
 import { runVerification } from "../src/restructure/tree-hash.ts";
 import { stableJson } from "../src/restructure/tree-hash-support.ts";
 
@@ -33,7 +32,7 @@ function parse(args) {
   return options;
 }
 
-export function main(args = process.argv.slice(2)) {
+export async function main(args = process.argv.slice(2)) {
   let options;
   try {
     options = parse(args);
@@ -42,6 +41,9 @@ export function main(args = process.argv.slice(2)) {
     process.exitCode = 2;
     return;
   }
+  const trustedExpectedTree = options["--trusted-base"]
+    ? (await import("../src/github/restructure-tree-hash-adapter.ts")).trustedRestructureExpectedTree
+    : undefined;
   const outcome = runVerification({
     repoDir: process.cwd(),
     baseCommit: options["--base-commit"],
@@ -54,7 +56,7 @@ export function main(args = process.argv.slice(2)) {
     ...(options["--trusted-base"]
       ? {
           trustedBase: options["--trusted-base"],
-          trustedExpectedTree: trustedRestructureExpectedTree,
+          trustedExpectedTree,
         }
       : {}),
   });
@@ -72,4 +74,4 @@ export function main(args = process.argv.slice(2)) {
   process.exitCode = outcome.exit;
 }
 
-if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) main();
+if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) await main();
