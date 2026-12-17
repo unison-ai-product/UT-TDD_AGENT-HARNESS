@@ -9,6 +9,7 @@ import { migrate } from "../src/state-db/migration.ts";
 import { SCHEMA_VERSION } from "../src/schema/harness-db.ts";
 import {
   cleanupPlanretV33Fixtures,
+  addDuplicateNullPrimaryKeyScheduleRows,
   createPlanretV33Fixture,
   databaseState,
   ensureSnapshotDirectoryBlocked,
@@ -128,8 +129,15 @@ function expectSchemaFixture(shape: PlanretV33Shape, tables: readonly string[], 
     ).toBe(true);
   }
   const scheduleRows = rows.find((table) => table.table === "schedule_entries")?.rows ?? [];
-  if (scheduleRows.length > 0)
-    expect(scheduleRows[0]).toEqual(scheduleRows[1]);
+  if (scheduleRows.length > 0) {
+    const nonKeyValues = (row: Record<string, unknown>) =>
+      Object.fromEntries(
+        Object.entries(row).filter(
+          ([column]) => column !== "schedule_entry_id" && column !== "schedule_entry_id__storage",
+        ),
+      );
+    expect(nonKeyValues(scheduleRows[0]!)).toEqual(nonKeyValues(scheduleRows[1]!));
+  }
   expect(projectV2Snapshot(created.db)).toEqual({
     github_object_bindings: expect.any(Array),
     github_project_item_projection: expect.any(Array),
@@ -174,6 +182,32 @@ describe("CANDIDATE-U-PLANRET-029 versioned old-table retirement", () => {
     expect(namesFor(fixture.db, "index", PLANRET_V33_INDEXES)).toEqual([]);
     expect(projectV2Snapshot(fixture.db)).toEqual(projectRows);
     expect(snapshotPaths(fixture.root)).toEqual([]);
+  });
+
+  it("precondition: file-backed SQLite fixture preserves two identical rows with NULL TEXT primary keys", () => {
+    const fixture = createPlanretV33Fixture("0321f31c", 32);
+    addDuplicateNullPrimaryKeyScheduleRows(fixture.db);
+    const schedule = retiredTableSnapshot(fixture.db).find((table) => table.table === "schedule_entries");
+    const duplicates = schedule?.rows.filter((row) => row.schedule_entry_id === null) ?? [];
+    expect(duplicates).toHaveLength(2);
+    expect(duplicates[0]).toEqual(duplicates[1]);
+    expect(migrate(fixture.db).toVersion).toBe(SCHEMA_VERSION);
+    expect(snapshotPaths(fixture.root)).toEqual([]);
+  });
+
+  it.fails("CANDIDATE-U-PLANRET-029 snapshot preserves duplicate NULL-primary-key rows as a multiset", () => {
+    const fixture = createPlanretV33Fixture("0321f31c", 32);
+    addDuplicateNullPrimaryKeyScheduleRows(fixture.db);
+    const oldRows = retiredTableSnapshot(fixture.db);
+    const outcome = migrateCapturingError(fixture.db);
+    if (outcome.error) throw outcome.error;
+    expect(outcome.result?.toVersion).toBe(33);
+    const paths = snapshotPaths(fixture.root);
+    expect(paths).toHaveLength(1);
+    const archivedRows = snapshotRetiredRows(paths[0]!, fixture.root).rows;
+    expect(archivedRows).toEqual(oldRows);
+    const schedule = archivedRows.find((table) => table.table === "schedule_entries");
+    expect(schedule?.rows.filter((row) => row.schedule_entry_id === null)).toHaveLength(2);
   });
 
   for (const scenario of shapeCases) {

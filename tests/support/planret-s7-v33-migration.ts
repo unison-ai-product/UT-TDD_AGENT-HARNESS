@@ -132,6 +132,21 @@ function insertRow(db: HarnessDb, table: string, values: Record<string, unknown>
   );
 }
 
+export function addDuplicateNullPrimaryKeyScheduleRows(db: HarnessDb): void {
+  const columns = columnNames(db, "schedule_entries");
+  const quoted = columns.map((column) => `"${column}"`);
+  const source = db
+    .prepare(`SELECT ${quoted.join(", ")} FROM schedule_entries WHERE schedule_entry_id = ?`)
+    .get("SCHEDULE-V33-A");
+  if (!source) throw new Error("PLANRET v33 duplicate-row fixture source is missing");
+  const values = columns.map((column) => (column === "schedule_entry_id" ? null : source[column]));
+  const statement = db.prepare(
+    `INSERT INTO schedule_entries (${quoted.join(", ")}) VALUES (${columns.map(() => "?").join(", ")})`,
+  );
+  statement.run(...values);
+  statement.run(...values);
+}
+
 function seedRetiredTables(db: HarnessDb): void {
   const names = new Set(
     db
