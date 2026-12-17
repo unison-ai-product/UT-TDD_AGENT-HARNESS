@@ -72,8 +72,7 @@ export type Mod = {
 };
 
 export const MODULE_PATH = "src/roadmap/canonical.ts";
-export const MODULE_SPEC = ["..", "..", "src", "roadmap", "canonical.ts"].join("/");
-export const loadModule = () => import(/* @vite-ignore */ MODULE_SPEC);
+export const loadModule = () => import("../../src/roadmap/canonical.ts");
 export const snapshotRoot = headSnapshotRoot();
 export const ROADMAP_PATH = "docs/governance/roadmap.json";
 export const ACCEPTANCE_LEDGER = "docs/governance/candidates/ut-tdd-concept-v4-acceptance.md";

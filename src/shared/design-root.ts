@@ -1,8 +1,21 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { classifyTargetPlacement } from "../restructure/target-placement.ts";
+import {
+  PRODUCTION_ROW_IDS,
+  TARGET_PLACEMENT_ROWS,
+  TRANSITIONAL_PLACEMENT_ROWS,
+} from "../schema/file-placement-table.ts";
 
-const DESIGN_ROOT_CANDIDATES = ["docs/design/harness", "docs/design"] as const;
-const TEST_DESIGN_ROOT_CANDIDATES = ["docs/test-design/harness", "docs/test-design"] as const;
+// 新 harness root を先頭に置く (vmodel-root-dual-candidate.md §2)。移動後に旧 root の残り file だけを選ばない。
+const NEW_HARNESS_DESIGN_ROOT = "dev/docs/design/harness";
+const HARNESS_DESIGN_ROOTS = [NEW_HARNESS_DESIGN_ROOT, "docs/design/harness"] as const;
+const DESIGN_ROOT_CANDIDATES = [...HARNESS_DESIGN_ROOTS, "docs/design"] as const;
+const TEST_DESIGN_ROOT_CANDIDATES = [
+  "dev/docs/test-design/harness",
+  "docs/test-design/harness",
+  "docs/test-design",
+] as const;
 
 export interface VModelRoots {
   designRoot: string;
@@ -37,6 +50,11 @@ export function selectVModelRoots(exists: (path: string) => boolean): VModelRoot
   };
 }
 
+/** harness 分岐の判定 (§3)。前方一致ではなく、harness root の集合との完全一致で決める。 */
+export function isHarnessDesignRoot(designRoot: string): boolean {
+  return (HARNESS_DESIGN_ROOTS as readonly string[]).includes(designRoot);
+}
+
 export function resolveDesignRoot(repoRoot: string = process.cwd()): string {
   return resolveVModelRoots(repoRoot).designRoot;
 }
@@ -52,11 +70,48 @@ function mapRoot(path: string, canonicalRoot: string, resolvedRoot: string): str
   return `${resolvedRoot}/${path.slice(prefix.length)}`;
 }
 
+let placement: ReturnType<typeof classifyTargetPlacement> | undefined;
+
+/**
+ * catalog の path (consumer 向けの名前) を、既存の目標構造の行で移動後の harness の path へ写す (§4.1)。
+ * 移動先がちょうど 1 つのときだけ返す。anchor (`#...`) は外して引き、結果に付け直す。
+ */
+export function placedAuthoringSourcePath(path: string): string | null {
+  const normalized = normalizedPath(path);
+  const hash = normalized.indexOf("#");
+  const file = hash < 0 ? normalized : normalized.slice(0, hash);
+  const anchor = hash < 0 ? "" : normalized.slice(hash);
+  placement ??= classifyTargetPlacement({
+    rows: TARGET_PLACEMENT_ROWS,
+    transitional: TRANSITIONAL_PLACEMENT_ROWS,
+    selectedIds: PRODUCTION_ROW_IDS,
+    isIgnored: () => false,
+  });
+  const suggested = placement.classify(file).suggestedPaths;
+  return suggested.length === 1 ? `${suggested[0]}${anchor}` : null;
+}
+
+/** 空でない path の集合に、それぞれの写した path (§4.1) を足す。完全一致で照合する側が、移動の前後で同じ対象を引くため。 */
+export function withPlacedAuthoringPaths(paths: Iterable<string>): Set<string> {
+  const out = new Set<string>();
+  for (const path of paths) {
+    if (!path) continue;
+    out.add(path);
+    const placed = placedAuthoringSourcePath(path);
+    if (placed) out.add(placed);
+  }
+  return out;
+}
+
 /** Map a catalog's canonical authoring path to the active consumer layout. */
 export function resolveAuthoringSourcePath(repoRoot: string, authoringSourcePath: string): string {
   const path = normalizedPath(authoringSourcePath);
   const roots = resolveVModelRoots(repoRoot);
+  // 新 harness root では、目標構造の行で写す。行の無い path は従来どおり root の付け替えで写す (§4.1)。
+  const placed =
+    roots.designRoot === NEW_HARNESS_DESIGN_ROOT ? placedAuthoringSourcePath(path) : null;
   return (
+    placed ??
     mapRoot(path, "docs/design/harness", roots.designRoot) ??
     mapRoot(path, "docs/test-design/harness", roots.testDesignRoot) ??
     path
@@ -71,5 +126,8 @@ export function resolveAuthoringSourceAbsolutePath(
 }
 
 export function canonicalizeVModelPath(path: string): string {
-  return normalizedPath(path).replace(/^docs\/(design|test-design)\/harness(?=\/|$)/, "docs/$1");
+  return normalizedPath(path).replace(
+    /^(?:dev\/)?docs\/(design|test-design)\/harness(?=\/|$)/,
+    "docs/$1",
+  );
 }

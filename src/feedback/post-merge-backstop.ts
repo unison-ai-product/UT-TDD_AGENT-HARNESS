@@ -160,7 +160,7 @@ function readJsonFiles<T>(repoRoot: string, category: "requests" | "receipts"): 
     .map((name) => JSON.parse(readFileSync(join(directory, name), "utf8")) as T);
 }
 
-function readReviewInputs(repoRoot: string): {
+export function readReviewInputs(repoRoot: string): {
   requests: ReviewRequest[];
   receipts: ReviewReceipt[];
 } {

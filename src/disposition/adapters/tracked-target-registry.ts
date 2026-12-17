@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { runHookReadOnlyGit } from "../../git/hook-read-only-git.ts";
+import { placedAuthoringSourcePath } from "../../shared/design-root.ts";
 import type { TargetRegistry } from "../domain/target-resolver.ts";
 import { parseStrictMarkdownTable } from "./strict-markdown-table.ts";
 
@@ -37,6 +38,13 @@ export function buildTrackedTargetRegistry(
     ],
   });
   if (!parsed.ok) throw new Error(JSON.stringify(parsed.findings));
+  // catalog の path は consumer 向けの名前のまま残る。移動後は写した path への別名にする (vmodel-root-dual-candidate.md §4.1)。
+  for (const row of parsed.rows) {
+    const catalogRef = row.authoring_source_path ?? "";
+    const placed = placedAuthoringSourcePath(catalogRef);
+    if (placed && !tracked.has(catalogRef) && tracked.has(placed))
+      addAlias(pathAliases, catalogRef, placed);
+  }
   return Object.freeze({
     pathAliases: Object.freeze(pathAliases),
     trackedPaths: tracked,

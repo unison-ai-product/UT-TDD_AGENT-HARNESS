@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { BOOKKEEPING_PATHS } from "../../src/github/design-protection-restructure-inputs.ts";
 import type { TestCodemodPort } from "../../src/restructure/tree-hash-types.ts";
 import type { RedContext } from "./red-pair.ts";
+import { importRepoModule } from "./repo-layout.ts";
 
 export type Mode = "100644" | "100755" | "120000" | "160000";
 export interface FileSpec {
@@ -423,13 +424,12 @@ export interface TreeHashApi {
   runVerification(input: Record<string, unknown>): TreeHashOutcome;
 }
 
-const MODULE_PATH = "../../src/restructure/tree-hash.ts";
-const loaded: Record<string, (input: Record<string, unknown>) => unknown> | null = await import(
-  /* @vite-ignore */ MODULE_PATH
-).then(
-  (m) => m as Record<string, (input: Record<string, unknown>) => unknown>,
-  () => null,
-);
+const MODULE_PATH = "src/restructure/tree-hash.ts";
+const loaded: Record<string, (input: Record<string, unknown>) => unknown> | null =
+  await importRepoModule(MODULE_PATH).then(
+    (m) => m as Record<string, (input: Record<string, unknown>) => unknown>,
+    () => null,
+  );
 
 const noop: unknown = new Proxy(() => noop, { get: () => noop, apply: () => noop });
 

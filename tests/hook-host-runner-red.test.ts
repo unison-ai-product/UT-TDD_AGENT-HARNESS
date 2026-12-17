@@ -36,8 +36,7 @@ type Runner = {
 };
 
 const MODULE_PATH = "src/acceptance/hook-host-runner.ts";
-const MODULE_SPEC = ["..", "src", "acceptance", "hook-host-runner.ts"].join("/");
-const loadModule = () => import(/* @vite-ignore */ MODULE_SPEC);
+const loadModule = () => import("../src/acceptance/hook-host-runner.ts");
 const fixtures: HookFixture[] = [];
 
 afterEach(() => {
