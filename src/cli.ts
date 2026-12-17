@@ -39,6 +39,7 @@ import { notifyClaudeFromMemory, parseNoticeKindOption } from "./cli/notify-clau
 import { registerPrMergeCommands } from "./cli/pr-merge.ts";
 import { registerReapCommands } from "./cli/reap.ts";
 import { registerLiveReviewCommands } from "./cli/review-live.ts";
+import { sessionStartRoadmapNext } from "./cli/roadmap-next.ts";
 import { contextSuggest } from "./context/doc-router.ts";
 import {
   DOCTOR_RUN_PROFILE_IDS,
@@ -49,7 +50,6 @@ import { runDoctor, runDoctorMeasured } from "./doctor/index.ts";
 import { writeDoctorResultEnvelopeFile } from "./doctor/result-file.ts";
 import { acquireDoctorLock, doctorLockBlockedMessage } from "./doctor/singleton-lock.ts";
 import { appendDesignDecision, DESIGN_DECISION_LOG_PATH } from "./elicitation/record.ts";
-import { computeSkillMetrics } from "./feedback/engine.ts";
 import { registerForwardWorkflowCommands } from "./forward/adapters/cli-registrar.ts";
 import { evaluateGateReview, loadReviewChecklistIfPresent } from "./gate/review-tier.ts";
 import { formatGateRunEvidenceWarning, writeGateRunEvidence } from "./gate/run-evidence.ts";
@@ -74,16 +74,7 @@ import {
   renderSessionStartDigest,
   selectSessionStartDigest,
 } from "./handover/session-start-digest.ts";
-// Final retirement admission reuses the independent detector through the CLI runtime graph.
-import {
-  admitFinalBunRetirement,
-  type BunRetirementAdmissionReceipt,
-  type BunRetirementF0bReceipt,
-  type BunRetirementF0cReceipt,
-  type BunRetirementQ0Receipt,
-  collectFinalRetirementFindings,
-  collectFinalRetirementSurfaceInventory,
-} from "./lint/bun-final-retirement.ts";
+import { collectFinalRetirementFindings } from "./lint/bun-final-retirement.ts";
 import {
   type NodeBanF0cAggregateBinding,
   type NodeBanTestProbeOutcome,
@@ -1050,6 +1041,7 @@ session
     const deps = nodeDeps(repoRoot, gitHead);
     dispatch(input, deps, HOOK_EVENT_SESSION_START);
     runSessionStartSideEffects({ repoRoot, input, deps });
+    sessionStartRoadmapNext(repoRoot);
     process.stdout.write(`session-log: start ${input.session_id ?? "ut-tdd-cli"}\n`);
   });
 
@@ -1090,10 +1082,7 @@ session
       process.stderr.write("session-log: db refresh skipped (bun-runtime-refused)\n");
       return;
     }
-    const result = runCoalescedStopRefresh({
-      repoRoot,
-      generation: opts.generation,
-    });
+    const result = runCoalescedStopRefresh({ repoRoot, generation: opts.generation });
     const r = result.runs.at(-1);
     if (!result.owned || !r) {
       process.stderr.write("session-log: db refresh skipped (stale-generation)\n");
@@ -1583,28 +1572,6 @@ program
         process.stdout.write(
           `${row.subject_type} ${row.subject_id} ${row.path} (${row.reason}, score=${row.score})\n`,
         );
-      }
-    } finally {
-      db.close();
-    }
-  });
-
-const metrics = program.command("metrics").description("harness.db quality metrics");
-metrics
-  .command("skill")
-  .description("compute skill firing and acceptance metrics")
-  .option("--json", "JSON output")
-  .action((opts: { json?: boolean }) => {
-    const db = openHarnessDb(defaultHarnessDbPath(process.cwd()), { repoRoot: process.cwd() });
-    try {
-      const rows = computeSkillMetrics(db);
-      if (opts.json) process.stdout.write(`${JSON.stringify(rows, null, 2)}\n`);
-      else {
-        for (const row of rows) {
-          process.stdout.write(
-            `${row.plan_id} ${row.skill_id}: firing=${row.firing_rate} acceptance=${row.acceptance_rate}\n`,
-          );
-        }
       }
     } finally {
       db.close();
@@ -2938,55 +2905,6 @@ audit
         process.exitCode = result.receipt.qualification === "qualified" ? 0 : 1;
       } catch (error) {
         process.stderr.write(`node-ban-audit failed: ${String(error)}\n`);
-        process.exitCode = 2;
-      }
-    },
-  );
-
-audit
-  .command("bun-retirement")
-  .description("admit the final Bun retirement from exact F0b/F0c/Q0 receipts")
-  .requiredOption("--f0b <path>", "F0b sealed Node receipt JSON")
-  .requiredOption("--f0c <path>", "F0c aggregate receipt JSON")
-  .requiredOption("--q0 <path>", "Q0 Node-only audit receipt JSON")
-  .requiredOption("--f0c-lane <path...>", "Linux and Windows F0c lane evidence JSON")
-  .requiredOption("--retirement-receipt <path>", "exact final retirement admission receipt JSON")
-  .option("--json", "JSON output")
-  .action(
-    (opts: {
-      f0b: string;
-      f0c: string;
-      q0: string;
-      f0cLane: string[];
-      retirementReceipt: string;
-      json?: boolean;
-    }) => {
-      try {
-        const repoRoot = process.cwd();
-        const readJson = <T>(path: string): T =>
-          JSON.parse(readFileSync(resolve(repoRoot, path), "utf8")) as T;
-        const retirementSubject = fullGitHead(repoRoot);
-        const lanes = opts.f0cLane.map((path) => {
-          const evidence = parseNodeGenerationCiEvidence(readJson<unknown>(path));
-          if (!evidence) throw new Error("invalid F0c lane evidence");
-          return evidence;
-        });
-        const result = admitFinalBunRetirement({
-          repoRoot,
-          f0b: readJson<BunRetirementF0bReceipt>(opts.f0b),
-          f0c: readJson<BunRetirementF0cReceipt>(opts.f0c),
-          q0: readJson<BunRetirementQ0Receipt>(opts.q0),
-          f0cLanes: lanes,
-          retirementSubject,
-          retirementReceipt: readJson<BunRetirementAdmissionReceipt>(opts.retirementReceipt),
-          // The inventory is derived from the exact tracked checkout here;
-          // callers cannot provide a hand-maintained all-clean list.
-          surfaces: collectFinalRetirementSurfaceInventory(repoRoot),
-        });
-        process.stdout.write(`${JSON.stringify(result, null, opts.json ? 2 : 0)}\n`);
-        process.exitCode = 0;
-      } catch (error) {
-        process.stderr.write(`bun-retirement-admission failed: ${String(error)}\n`);
         process.exitCode = 2;
       }
     },
