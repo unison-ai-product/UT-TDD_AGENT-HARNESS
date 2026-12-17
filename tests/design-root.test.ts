@@ -1,14 +1,34 @@
-import { mkdirSync, mkdtempSync, readFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { buildTrackedTargetRegistry } from "../src/disposition/adapters/tracked-target-registry.ts";
+import { resolveCanonicalTarget } from "../src/disposition/domain/target-resolver.ts";
 import { evaluateStaticGate } from "../src/gate/static.ts";
 import { loadGateConfirmDocs } from "../src/lint/gate-confirm.ts";
 import { loadL6CompletionInputs } from "../src/lint/l6-completion.ts";
 import { loadL7CompletionDocs } from "../src/lint/l7-completion.ts";
 import { loadScreenImplPairFreezeInput } from "../src/lint/screen-impl-pair-freeze.ts";
-import { resolveAuthoringSourcePath, resolveVModelRoots } from "../src/shared/design-root.ts";
+import {
+  canonicalizeVModelPath,
+  isHarnessDesignRoot,
+  placedAuthoringSourcePath,
+  resolveAuthoringSourceAbsolutePath,
+  resolveAuthoringSourcePath,
+  resolveDesignRoot,
+  resolveVModelRoots,
+} from "../src/shared/design-root.ts";
+import { analyzeDesignDocCrossIntegrity } from "../src/state-db/spec-ir-projections.ts";
 import { lintVmodel, loadPairDocs } from "../src/vmodel/lint.ts";
+import { gitTextRaw as git } from "./support/git.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 import { headSnapshotRoot } from "./support/workspace-roots.ts";
 
@@ -68,5 +88,245 @@ describe("release consumer design root (PLAN-L7-676 PR-2b)", () => {
     } finally {
       removeTestTree(root);
     }
+  });
+});
+
+type Layout =
+  | "old-harness"
+  | "new-harness"
+  | "new-and-old-harness"
+  | "consumer"
+  | "new-harness-and-consumer";
+
+const LAYOUT_DIRS: Record<Layout, string[]> = {
+  "old-harness": ["docs/design/harness", "docs/test-design/harness"],
+  "new-harness": ["dev/docs/design/harness", "dev/docs/test-design/harness"],
+  "new-and-old-harness": [
+    "docs/design/harness",
+    "docs/test-design/harness",
+    "dev/docs/design/harness",
+    "dev/docs/test-design/harness",
+  ],
+  consumer: ["docs/design", "docs/test-design"],
+  "new-harness-and-consumer": [
+    "dev/docs/design/harness",
+    "dev/docs/test-design/harness",
+    "docs/design",
+    "docs/test-design",
+  ],
+};
+
+function withLayout<T>(layout: Layout, run: (root: string) => T): T {
+  const root = fixtureRoot();
+  try {
+    for (const dir of LAYOUT_DIRS[layout]) mkdirSync(join(root, dir), { recursive: true });
+    return run(root);
+  } finally {
+    removeTestTree(root);
+  }
+}
+
+function countMarkdown(dir: string): number {
+  let count = 0;
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (entry.isDirectory()) count += countMarkdown(join(dir, entry.name));
+    else if (entry.name.endsWith(".md")) count += 1;
+  }
+  return count;
+}
+
+const NEW_ROOTS = {
+  designRoot: "dev/docs/design/harness",
+  testDesignRoot: "dev/docs/test-design/harness",
+};
+const OLD_ROOTS = { designRoot: "docs/design/harness", testDesignRoot: "docs/test-design/harness" };
+const CONSUMER_ROOTS = { designRoot: "docs/design", testDesignRoot: "docs/test-design" };
+
+describe("V-model root dual candidate (issue #2237)", () => {
+  it("CANDIDATE-U-VROOT-001: new harness root wins over the old one and the consumer root", () => {
+    expect(withLayout("old-harness", resolveVModelRoots)).toEqual(OLD_ROOTS);
+    expect(withLayout("new-and-old-harness", resolveVModelRoots)).toEqual(NEW_ROOTS);
+    expect(withLayout("consumer", resolveVModelRoots)).toEqual(CONSUMER_ROOTS);
+    expect(withLayout("new-harness-and-consumer", resolveVModelRoots)).toEqual(NEW_ROOTS);
+  });
+
+  it("CANDIDATE-U-VROOT-002: harness branch is decided by the root set, not by prefix", () => {
+    expect(isHarnessDesignRoot("dev/docs/design/harness")).toBe(true);
+    expect(isHarnessDesignRoot("docs/design/harness")).toBe(true);
+    expect(isHarnessDesignRoot("docs/design")).toBe(false);
+    expect(isHarnessDesignRoot("dev/docs/design")).toBe(false);
+    expect(isHarnessDesignRoot("docs/design/harness/L1-requirements")).toBe(false);
+    // O = 移動前の harness、N = 移動後の harness、C = consumer。N は O と一致し、C と一致しない。
+    const gateResult = (layout: Layout, gate: string) =>
+      withLayout(layout, (root) => {
+        const result = evaluateStaticGate({ gate, repoRoot: root });
+        const rootPath = root.replaceAll("\\", "/");
+        const messages = result.messages.map((message) =>
+          message
+            .replaceAll("\\", "/")
+            .replaceAll(rootPath, "<root>")
+            .replaceAll("dev/docs/", "docs/"),
+        );
+        return { passed: result.passed, messages };
+      });
+    for (const gate of ["G1", "G3", "G9", "G10"]) {
+      const harness = gateResult("new-harness", gate);
+      expect(harness, gate).toEqual(gateResult("old-harness", gate));
+      expect(harness, gate).not.toEqual(gateResult("consumer", gate));
+    }
+  });
+
+  it("CANDIDATE-U-VROOT-003: canonicalizeVModelPath accepts an optional leading dev/", () => {
+    const cases: Array<[string, string]> = [
+      ["dev/docs/design/harness/L1-x/y.md", "docs/design/L1-x/y.md"],
+      ["dev/docs/test-design/harness/L7-unit/z.md", "docs/test-design/L7-unit/z.md"],
+      ["docs/design/harness/L1-x/y.md", "docs/design/L1-x/y.md"],
+      ["docs/design/L1-x/y.md", "docs/design/L1-x/y.md"],
+      ["dev/docs/governance/a.md", "dev/docs/governance/a.md"],
+      ["dev\\docs\\design\\harness\\L1-x\\y.md", "docs/design/L1-x/y.md"],
+    ];
+    for (const [input, expected] of cases) expect(canonicalizeVModelPath(input)).toBe(expected);
+  });
+
+  it("CANDIDATE-U-VROOT-004: the resolved real-repo roots exist and hold at least 150 markdown files", () => {
+    const repoRoot = headSnapshotRoot();
+    const roots = resolveVModelRoots(repoRoot);
+    for (const root of [roots.designRoot, roots.testDesignRoot]) {
+      expect(statSync(join(repoRoot, root)).isDirectory()).toBe(true);
+      expect(countMarkdown(join(repoRoot, root))).toBeGreaterThanOrEqual(150);
+    }
+  });
+
+  it("CANDIDATE-U-VROOT-005: old harness and consumer layouts keep their current results", () => {
+    const resolveAll = (root: string) => [
+      resolveDesignRoot(root),
+      resolveAuthoringSourcePath(root, "docs/design/harness/L6/x.md"),
+      resolveAuthoringSourcePath(root, "docs/test-design/harness/L7/x.md"),
+    ];
+    expect(withLayout("old-harness", resolveAll)).toEqual([
+      "docs/design/harness",
+      "docs/design/harness/L6/x.md",
+      "docs/test-design/harness/L7/x.md",
+    ]);
+    expect(withLayout("consumer", resolveAll)).toEqual([
+      "docs/design",
+      "docs/design/L6/x.md",
+      "docs/test-design/L7/x.md",
+    ]);
+  });
+
+  it("CANDIDATE-U-VROOT-006: catalog paths are placed through the existing target placement rows", () => {
+    const cases: Array<[string, string | null]> = [
+      [
+        "docs/design/harness/L0-planning/charter.md",
+        "dev/docs/design/harness/L0-planning/charter.md",
+      ],
+      [
+        "docs/test-design/harness/L8-integration-test-design.md",
+        "dev/docs/test-design/harness/L9-integration/L9-integration-test-design.md",
+      ],
+      [
+        "docs/test-design/harness/L10-ux-validation-test-design.md",
+        "dev/docs/test-design/harness/L11-ux/L11-ux-validation-test-design.md",
+      ],
+      [
+        "docs/test-design/harness/L14-operational-test-design.md",
+        "dev/docs/test-design/harness/L14-operational/L14-operational-test-design.md",
+      ],
+      [
+        "docs/governance/document-system-map.md#1b",
+        "dev/docs/governance/document-system-map.md#1b",
+      ],
+      ["docs/process/evidence/g11-uat-review-design.md", null],
+      ["dev/docs/design/harness/L0-planning/charter.md", null],
+    ];
+    for (const [input, expected] of cases) expect(placedAuthoringSourcePath(input)).toBe(expected);
+  });
+
+  it("CANDIDATE-U-VROOT-007: catalog resolution uses the placement only under the new harness root", () => {
+    const l8 = "docs/test-design/harness/L8-integration-test-design.md";
+    const l6 = "docs/design/harness/L6/x.md";
+    const resolveBoth = (root: string) => [
+      resolveAuthoringSourcePath(root, l8),
+      resolveAuthoringSourcePath(root, l6),
+    ];
+    expect(withLayout("new-and-old-harness", resolveBoth)).toEqual([
+      "dev/docs/test-design/harness/L9-integration/L9-integration-test-design.md",
+      "dev/docs/design/harness/L6/x.md",
+    ]);
+    expect(withLayout("old-harness", resolveBoth)).toEqual([l8, l6]);
+    expect(withLayout("consumer", resolveBoth)).toEqual([
+      "docs/test-design/L8-integration-test-design.md",
+      "docs/design/L6/x.md",
+    ]);
+  });
+
+  it("CANDIDATE-U-VROOT-008: exact-match consumers accept both the catalog path and its placement", () => {
+    const def = (spec_id: string, source_path: string) =>
+      ({ spec_id, source_path, owner_path: source_path }) as never;
+    const result = analyzeDesignDocCrossIntegrity({
+      defs: [
+        def("FR-1", "dev/docs/test-design/harness/L9-integration/L9-integration-test-design.md"),
+        def("FR-2", "dev/docs/design/harness/L6-function-design/other.md"),
+      ],
+      relations: [],
+      catalog_entries: [
+        {
+          authoring_source_path: "docs/test-design/harness/L8-integration-test-design.md",
+        } as never,
+      ],
+    });
+    expect(result.checked_docs).toBe(1);
+
+    const root = fixtureRoot();
+    try {
+      const header =
+        "| doc_type_id | layer | sub_doc | category | requirement_class | applicability | default_status | source_doc_family | authoring_source_path | projection_table | profile_controlled | skip_reason_required |";
+      const divider = `|${"---|".repeat(12)}`;
+      const row =
+        "| `DOC-L0-CHARTER` | `L0` | `charter` | `planning` | `core` | `in_scope` | `required` | `vmodel-core` | `docs/design/harness/L0-planning/charter.md` | `spec_defs` | `false` | `false` |";
+      mkdirSync(join(root, "docs/governance"), { recursive: true });
+      mkdirSync(join(root, "dev/docs/design/harness/L0-planning"), { recursive: true });
+      writeFileSync(
+        join(root, "docs/governance/vmodel-document-catalog.md"),
+        `# catalog\n\n${header}\n${divider}\n${row}\n`,
+      );
+      writeFileSync(join(root, "dev/docs/design/harness/L0-planning/charter.md"), "# charter\n");
+      git(root, "init", "--quiet");
+      git(root, "add", "-A");
+      const registry = buildTrackedTargetRegistry(root, []);
+      expect(
+        resolveCanonicalTarget(
+          { kind: "artifact_path", ref: "docs/design/harness/L0-planning/charter.md" },
+          registry,
+        ),
+      ).toEqual({
+        ok: true,
+        value: {
+          kind: "artifact_path",
+          canonicalRefs: ["dev/docs/design/harness/L0-planning/charter.md"],
+        },
+      });
+    } finally {
+      removeTestTree(root);
+    }
+  });
+
+  it("CANDIDATE-U-VROOT-009: every real-repo catalog row resolves to an existing file", () => {
+    const repoRoot = headSnapshotRoot();
+    const catalog = readFileSync(
+      resolveAuthoringSourceAbsolutePath(repoRoot, "docs/governance/vmodel-document-catalog.md"),
+      "utf8",
+    );
+    const paths = catalog
+      .split(/\r?\n/)
+      .filter((line) => line.startsWith("| `DOC-"))
+      .map((line) => (line.split("|")[9] ?? "").trim().replaceAll("`", ""));
+    expect(paths.length).toBeGreaterThan(0);
+    const missing = paths.filter((path) => {
+      const absolute = resolveAuthoringSourceAbsolutePath(repoRoot, path).split("#")[0] ?? "";
+      return !existsSync(absolute) || !statSync(absolute).isFile();
+    });
+    expect(missing).toEqual([]);
   });
 });
