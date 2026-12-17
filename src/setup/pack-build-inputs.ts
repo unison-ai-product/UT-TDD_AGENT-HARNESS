@@ -155,9 +155,21 @@ export function selectPackBuildInputs(
   treePaths: readonly string[],
   exists?: (path: string) => boolean,
 ): PackBuildInputSelection {
-  const templateNames = VMODEL_TEMPLATE_C1_NAMES.filter(
-    (path) => path.startsWith(prefix) && path.endsWith(suffix) && !path.startsWith(excludePrefix),
+  const templateNameSet = new Set(
+    VMODEL_TEMPLATE_C1_NAMES.filter(
+      (path) => path.startsWith(prefix) && path.endsWith(suffix) && !path.startsWith(excludePrefix),
+    ),
   );
+  for (const path of treePaths) {
+    const normalized = path.replaceAll("\\", "/");
+    if (
+      normalized.startsWith(prefix) &&
+      normalized.endsWith(suffix) &&
+      !normalized.startsWith(excludePrefix)
+    )
+      templateNameSet.add(normalized);
+  }
+  const templateNames = [...templateNameSet].sort(byPath);
   const resolver = createPackSourceMappingResolver({ treePaths });
   const templates = resolver.resolve(templateNames);
   const fixed = resolver.resolve(PACK_BUILD_INPUT_FILES);
@@ -184,9 +196,10 @@ export function selectPackBuildInputs(
     return {
       ok: false,
       reasons: reasons.sort((a, b) => {
-        const pathA = "path" in a ? a.path : "";
-        const pathB = "path" in b ? b.path : "";
-        return byPath(pathA, pathB) || byPath(a.code, b.code);
+        if ("path" in a && "path" in b) return byPath(a.path, b.path) || byPath(a.code, b.code);
+        if ("path" in a) return -1;
+        if ("path" in b) return 1;
+        return byPath(a.code, b.code);
       }),
     };
   const mappings = [

@@ -95,12 +95,19 @@ describe("U-PKBIN selectPackBuildInputs (pure)", () => {
     const result = selectPackBuildInputs(sourcePaths);
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(result.paths).toEqual(c1Names.sort());
+    const sortedC1Names = [...c1Names].sort();
+    expect(result.paths).toEqual(sortedC1Names);
     expect(result.mappings).toEqual(
-      c1Names
-        .map((c1Name) => ({ sourcePath: forwardPackName(c1Name), c1Name }))
-        .sort((left, right) => left.c1Name.localeCompare(right.c1Name)),
+      sortedC1Names.map((c1Name) => ({ sourcePath: forwardPackName(c1Name), c1Name })),
     );
+  });
+
+  it("selects additional tracked vmodel markdowns outside the static consumer set", () => {
+    const extra = "docs/templates/vmodel/additional-template.md";
+    const result = selectPackBuildInputs([...fullTree(), extra]);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.mappings).toContainEqual({ sourcePath: extra, c1Name: extra });
   });
 
   it("rejects a consumer C1 name when both the legacy and moved source exist", () => {

@@ -308,13 +308,23 @@ describe("U-PKBIN sync-pack / package wiring", () => {
     "U-PKBIN-021: 1件の moved template mapping が欠けたら他の入力を含め Pack repoDir を変更しない",
     ["pack", 75_000],
     () => {
-      const missing = seedBuildInputMappings.find(
-        ({ sourcePath, c1Name }) => sourcePath !== c1Name && c1Name.endsWith("L11-trace-uat.md"),
+      const missing = seedBuildInputMappings.find(({ c1Name }) =>
+        c1Name.endsWith("L11-trace-uat.md"),
       );
       if (!missing) throw new Error("fixture has no moved L11 trace template mapping");
+      const l12C1Name = "docs/templates/vmodel/L12-acceptance-test-design.md";
+      const movedL11 = "product/parts/templates/test-design/L12-trace-uat.md";
+      const movedL12 = "product/parts/templates/test-design/L12-acceptance-test-design.md";
       const source = cloneSource("c021", (root) => {
-        git(root, ["rm", "-q", "--", missing.sourcePath]);
+        for (const sourcePath of [movedL11, movedL12]) {
+          const c1Name = sourcePath === movedL11 ? missing.c1Name : l12C1Name;
+          mkdirSync(dirname(join(root, sourcePath)), { recursive: true });
+          git(root, ["mv", "--", c1Name, sourcePath]);
+        }
+        git(root, ["rm", "-q", "--", movedL11]);
       });
+      expect(existsSync(join(source, movedL12))).toBe(true);
+      expect(existsSync(join(source, movedL11))).toBe(false);
       const packDir = join(scratchRoot, "c021-pack");
       write(packDir, "existing/keep.txt", "unchanged bytes\n");
       write(packDir, missing.c1Name, "existing legacy output\n");
