@@ -56,7 +56,7 @@ gate は「判定（機械 + judge）→ 修正案生成（機械）→ 導入 /
 
 **upstream 設計**:
 - [skill-index.md](./skill-index.md)（索引キー・frontmatter 契約・scoring・配布境界）。
-- [cross-review-enforcement.md](./cross-review-enforcement.md)（`same_model_approval: forbidden` / cross_agent distinctness）。
+- concept §2.1.2.1（review tier 核心ルール）と [review-request-admission.md](./review-request-admission.md)（現在の review request / tier admission 契約）。
 - concept §2.1.2.1（review tier 核心ルール）/ concept §10 用語集。
 
 **再利用実装（新規 similarity/fit を書かない）**:
@@ -168,7 +168,7 @@ candidate（審査対象 skill ファイル）に対し、以下を決定論順�
 |---|---|---|
 | harness-fit 索引整合 | `analyzeSkillAssignments` | 再実装しない。scaffold self-lint / doctor checkSkillAssignment と同一関数 |
 | novelty overlap | `metadataOverlap` / `scanSkillCatalog` | 新規類似度実装なし |
-| judge の cross-provider | `checkCrossAgentModelPair` / `evaluateGateReview` | cross-review-enforcement の再利用 |
+| judge の cross-provider | `checkCrossAgentModelPair` / `evaluateGateReview` | `review-request-admission.md` と concept §2.1.2.1 の現行 tier 契約 |
 | frontier dispatch | `buildAdvisorDecision`（advisor） | 専用 adapter 新設なし |
 | supersede | `analyzePlanSupersession` 型 | plan-supersession 流用 |
 | repair 後生成 | `scaffoldSkill` 生成規則 | 生成規則の再利用 |
@@ -203,5 +203,5 @@ candidate（審査対象 skill ファイル）に対し、以下を決定論順�
 
 - 既存 54 skill の遡及審査 = defer（NEW-only、別 PLAN で漸進、§7.4）。
 - project skill（consumer 側）admission = defer（配布境界、当面 workflow/domain のみ）。
-- provider 次元の厳密判定 = cross-review-enforcement.md §7 の carry を継承（model 文字列比較で代替）。
+- provider 次元の厳密判定 = `checkCrossAgentModelPair` と review-request-admission の current tier contract に従う（model 文字列比較で代替）。
 - judge の質評価ルーブリック詳細（no_objection/flag の境界プロンプト）= add-impl で確定（本 doc は権限境界のみ確定）。
