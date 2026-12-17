@@ -9,7 +9,10 @@ import { projectReviewVerdict } from "../src/feedback/review-attestation.ts";
 import {
   applyAttackDemotion,
   extractAttackTrials,
+  extractRoleVerdict,
   extractVerdict,
+  reviewOutputContract,
+  reviewOutputContractExample,
   type VerdictExtraction,
 } from "../src/feedback/review-verdict-contract.ts";
 import {
@@ -254,6 +257,35 @@ describe("実 verdict の経路での降格 (projectReviewVerdict)", () => {
     expect(project("blind-reviewer", "VERDICT: FLAG\nFINDING[correctness]: 欠陥\n")).toMatchObject({
       ok: true,
       receipt: { verdict: "FLAG" },
+    });
+  });
+  it("CANDIDATE-U-BLPKT-018: blind role の出力契約だけが ATTACK 行を求め、他の role の契約は byte 単位で不変", () => {
+    const blind = reviewOutputContract("/tmp/verdict.txt", undefined, "blind-reviewer");
+    const other = reviewOutputContract("/tmp/verdict.txt", undefined, "reviewer");
+    expect(blind).toContain("行頭に `ATTACK:`");
+    expect(blind).toContain("反証を試みなかった場合、PASS は PASS-WEAK");
+    expect(blind).toContain("    ATTACK: ");
+    expect(other).toBe(reviewOutputContract("/tmp/verdict.txt"));
+    expect(other).not.toContain("ATTACK");
+  });
+
+  it("CANDIDATE-U-BLPKT-019: 契約を echo しただけの verdict file は反証 0 件で、PASS は PASS-WEAK になる", () => {
+    const contract = reviewOutputContract("/tmp/verdict.txt", undefined, "blind-reviewer");
+    expect(extractAttackTrials(contract)).toBe(0);
+    expect(project("blind-reviewer", `${contract}\nVERDICT: PASS\n`)).toMatchObject({
+      ok: true,
+      receipt: { verdict: "PASS-WEAK" },
+    });
+  });
+
+  it("CANDIDATE-U-BLPKT-020: 契約の例を dedent した ATTACK 行は blind の抽出で数えられ、PASS は PASS のまま", () => {
+    const example = reviewOutputContractExample("blind-reviewer");
+    const attacks = example.split("\n").filter((line) => line.startsWith("ATTACK:"));
+    expect(attacks).toHaveLength(1);
+    expect(extractRoleVerdict(example, "blind-reviewer")).toEqual(extractVerdict(example));
+    expect(extractRoleVerdict(`${attacks.join("\n")}\nVERDICT: PASS\n`, "blind-reviewer")).toEqual({
+      ok: true,
+      value: { verdict: "PASS", blockingFindings: [] },
     });
   });
 });

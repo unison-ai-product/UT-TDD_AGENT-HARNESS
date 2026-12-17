@@ -421,7 +421,7 @@ function runtimeCommand(
                 }
               : undefined;
           const taskForAdapter = routing.review_lane
-            ? `${task}${reviewPolicy ? `\n\n${reviewPolicy.section}` : ""}\n\n${reviewOutputContract(verdictFile, metadata)}`
+            ? `${task}${reviewPolicy ? `\n\n${reviewPolicy.section}` : ""}\n\n${reviewOutputContract(verdictFile, metadata, opts.role)}`
             : task;
           const nextPlan = buildAdapterPlan(
             {

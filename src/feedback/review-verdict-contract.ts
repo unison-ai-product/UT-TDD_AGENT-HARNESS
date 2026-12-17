@@ -57,7 +57,10 @@ const EXAMPLE_INDENT = "    ";
 export function reviewOutputContract(
   verdictFilePath?: string,
   metadata?: ReviewVerdictContractMetadata,
+  role?: string,
 ): string {
+  // blind 系 role だけ反証の記録を求める。他の role の契約は 1 byte も変えない (L6 blind-review-packet.md §4.2)。
+  const blind = isBlindReviewRole(role);
   const destination = verdictFilePath
     ? `同じ verdict ブロックを次の path にも書いてください: ${verdictFilePath} (環境変数 ${REVIEW_VERDICT_FILE_ENV} と同値です。環境変数を読めない場合はこの path をそのまま使ってください)。`
     : `同じ verdict ブロックを ${REVIEW_VERDICT_FILE_ENV} が指す path にも書いてください。`;
@@ -83,8 +86,15 @@ export function reviewOutputContract(
     "PASS または PASS-WEAK の場合は `FINDING[correctness]:` を出力しないでください (`FINDING[preference]:` は出力してよい)。",
     destination,
     ...envelope,
+    ...(blind
+      ? [
+          "blind review では、実際に試した反証をその結果とともに、verdict file へ行頭に `ATTACK:` を付けて 1 行ずつ書いてください。反証を試みなかった場合、PASS は PASS-WEAK として記録されます。",
+        ]
+      : []),
     "下記は書式の例です。**実際の出力は行頭に置くこと** (下の例は説明用に字下げしてあります)。",
     EXAMPLE_START,
+    // 字下げした例は echo されても `extractAttackTrials` に数えられない (EXAMPLE_INDENT と同じ理由)。
+    ...(blind ? [`${EXAMPLE_INDENT}ATTACK: tried counter-example -> observed result`] : []),
     `${EXAMPLE_INDENT}VERDICT: FLAG`,
     `${EXAMPLE_INDENT}FINDING[correctness]: blocking finding summary`,
     `${EXAMPLE_INDENT}FINDING[preference]: non-blocking suggestion`,
@@ -101,11 +111,14 @@ export const REVIEW_OUTPUT_CONTRACT = reviewOutputContract();
  * contract 側は echo 対策で字下げしてある (`EXAMPLE_INDENT`) ため、parser へ渡す前に外す。
  * これにより「contract が指示した書式は parser が受理する」round-trip を機械保証できる。
  */
-export function reviewOutputContractExample(): string {
-  const start = REVIEW_OUTPUT_CONTRACT.indexOf(EXAMPLE_START);
-  const end = REVIEW_OUTPUT_CONTRACT.indexOf(EXAMPLE_END);
+export function reviewOutputContractExample(role?: string): string {
+  const contract =
+    role === undefined ? REVIEW_OUTPUT_CONTRACT : reviewOutputContract(undefined, undefined, role);
+  const start = contract.indexOf(EXAMPLE_START);
+  const end = contract.indexOf(EXAMPLE_END);
   if (start < 0 || end < 0 || end <= start) return "";
-  return REVIEW_OUTPUT_CONTRACT.slice(start + EXAMPLE_START.length, end)
+  return contract
+    .slice(start + EXAMPLE_START.length, end)
     .split(/\r?\n/)
     .map((line) => (line.startsWith(EXAMPLE_INDENT) ? line.slice(EXAMPLE_INDENT.length) : line))
     .join("\n")
@@ -180,6 +193,11 @@ export function applyAttackDemotion(
   return { ...extraction, verdict: "PASS-WEAK" };
 }
 
+/** blind review の role か (`blind` で始まる。`delegation-routing.ts` の lane 判定と同じ規則)。 */
+export function isBlindReviewRole(role: string | undefined): boolean {
+  return role?.trim().toLowerCase().startsWith("blind") === true;
+}
+
 /**
  * 実 verdict の経路 (`projectReviewVerdict`) が使う抽出。blind review (role が `blind` で始まる lane) の
  * verdict だけ、反証 0 件の PASS を PASS-WEAK に降格する。他の role は `extractVerdict` と同じ。
@@ -187,6 +205,6 @@ export function applyAttackDemotion(
  */
 export function extractRoleVerdict(logText: string, role: string): Outcome<VerdictExtraction> {
   const extracted = extractVerdict(logText);
-  if (!extracted.ok || !role.trim().toLowerCase().startsWith("blind")) return extracted;
+  if (!extracted.ok || !isBlindReviewRole(role)) return extracted;
   return { ok: true, value: applyAttackDemotion(extracted.value, extractAttackTrials(logText)) };
 }
