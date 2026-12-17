@@ -25,7 +25,9 @@ issue: 2237
 
 対象外:
 
-- consumer へ配る path と file 名の決定。catalog の `authoring_source_path` を consumer の配置へ写す規則 (`resolveAuthoringSourcePath`) は本書で変えない。移動後に層番号が変わる test-design (L8→L9、L9→L10、L10→L11) を consumer にどう出すかは、別の決定とする。
+- consumer へ配る path と file 名の決定。catalog の `authoring_source_path` の列は consumer に届く名前 (L8 など) のまま変えない (2026-12-17、advisor Fable の判断、案 A)。consumer の配置へ写す規則 (`resolveAuthoringSourcePath` の consumer root と旧 harness root での結果) は本書で変えない。変えるのは、新 harness root が選ばれたときに、その列から harness 自身の実 file へ届く経路だけである (§4.1)。
+- 配布 template の source を読む側 (`src/setup/vmodel-template-writer.ts`・`vmodel-template-assets.ts`・`scripts/build-node.mjs`) の両配置対応。別の契約と別の PR で扱う。
+- 設計書保護 gate の保護 path (`PROTECTED_PATH_PREFIXES`)。`design-protection-diff-gate.md` §3.1 と `placement-guard.md` §5 が「切り替えの PR で定数と表を同じ変更で直す」と定めており、移動 PR に手編集を足せない方針と食い違う。これらの契約の改訂として別に扱う。
 - 器の root を直接読むほかの loader (`docs/governance`、`docs/templates/{github,prompts,vmodel}` など)。これらは本書と同じ「新 root 優先、旧 root へ fallback」の型で、別の契約として扱う。
 - 移動後に旧 root の候補を外す片付け。移動の後の別 PR で行う。
 
@@ -60,6 +62,15 @@ issue: 2237
 - 旧 root の path と consumer の path の結果は変えない。
 - `dev/` の後が `docs/(design|test-design)/harness` でない path は変えない (例: `dev/docs/governance/...`)。
 
+### 4.1 catalog の path から harness の実 file へ (決定 5)
+
+catalog (`docs/governance/vmodel-document-catalog.md`) の `authoring_source_path` は consumer に届く名前のまま残る (§1)。移動後の harness では、その path に file が無い。test-design は層 dir の下へ移り、層番号も変わる (例: `docs/test-design/harness/L8-integration-test-design.md` → `dev/docs/test-design/harness/L9-integration/L9-integration-test-design.md`)。接頭辞の付け替えだけでは届かない。
+
+- `src/shared/design-root.ts` に純関数 `placedAuthoringSourcePath(path: string): string | null` を足す。既存の目標構造の行 (`src/schema/file-placement-table.ts` の `TARGET_PLACEMENT_ROWS`・`TRANSITIONAL_PLACEMENT_ROWS`・`PRODUCTION_ROW_IDS`) を、既存の `classifyTargetPlacement` (`src/restructure/target-placement.ts`) の `suggestedPaths` で引く。行がちょうど 1 つの移動先を示すときだけ、その path を返す。`#` 以降の anchor は外して引き、結果に付け直す。移動先が無い path (既に置き場にある `docs/process/` など)、または移動先が 2 つ以上の path には `null` を返す。
+- `resolveAuthoringSourcePath(repoRoot, path)` は、新 harness root (`dev/docs/design/harness`) が選ばれたときだけ、`placedAuthoringSourcePath` の結果を返す。`null` なら、従来どおり root の付け替え (`docs/design/harness` → 選ばれた design root、test-design も同じ) で写す。それ以外 (移動前の source repo と consumer の repo) の結果は現在と変えない。
+- 写しの規則は上の行だけから導く。移動表の JSON、新しい設定、file 名の対応表を足さない。
+- catalog の path と実 file の path を完全一致で比べる箇所は、catalog の path と、その `placedAuthoringSourcePath` の両方を対象に入れる。対象は `analyzeDesignDocCrossIntegrity` (`src/state-db/spec-ir-projections.ts`。一致が 0 件になると検査の対象が 0 件で通る) と、disposition の target 解決の registry (`src/disposition/adapters/tracked-target-registry.ts`。catalog の path が追跡されず、写した path が追跡されているときだけ、catalog の path を写した path への別名として足す)。移動前は写した path が存在しないので、どちらも結果は変わらない。
+
 ## 5. 実 repo の非空保証 (決定 4)
 
 root の候補を足しても、選ばれた root が空なら検査は 0 件で通る。これを防ぐため、実 repo を読む test を 1 本置く。
@@ -67,12 +78,13 @@ root の候補を足しても、選ばれた root が空なら検査は 0 件で
 - `resolveVModelRoots(repoRoot)` が返す 2 つの root について、directory が実在し、配下 (再帰) の `.md` が下限以上あることを確かめる。
 - 下限は design・test-design とも 150 件とする (実測: 2026-12-17 の `origin/main` で、design 208 件、test-design 207 件の `.md`。移動後の新 root は design 207 件)。下限を超えて減らす変更は、この test の改訂を伴う。
 - root の文字列を test に書かない。解決した root を読むので、同じ test が移動の前後で通る。移動後に旧 root (残り 1〜2 件) を選んだ場合は、この test が失敗する。
+- catalog の全行について、`resolveAuthoringSourceAbsolutePath(repoRoot, authoring_source_path)` の `#` より前が、実 repo の file として実在することを確かめる (決定 6)。移動前は旧 path で、移動後は §4.1 の写しで通る。どちらかが壊れると失敗する。
 
 ## 6. 不変条件
 
 - 移動前の source repo と consumer の repo で、`resolveVModelRoots`・`resolveDesignRoot`・harness 分岐・`canonicalizeVModelPath` の結果は変わらない。
 - 候補列と harness root の集合の正本は `src/shared/design-root.ts` だけである。
-- 新しい設定ファイル・環境変数・移動表の読み取りを足さない。
+- 新しい設定ファイル・環境変数・移動表の読み取りを足さない。§4.1 が読むのは既存の目標構造の行 (code の定数) だけである。
 
 ## 7. 関数の契約 (DbC)
 
@@ -81,4 +93,7 @@ root の候補を足しても、選ばれた root が空なら検査は 0 件で
 | root の選択 | `selectVModelRoots(exists: (path: string) => boolean) => VModelRoots` | `exists` は副作用を持たない | design と test-design のそれぞれで、§2 の候補を先頭から試し、最初に `exists` が真の候補を返す。どれも無ければ最後の候補 (consumer root) を返す | 候補列は §2 の 3 件ずつで、新 harness root が先頭 | CANDIDATE-U-VROOT-001、CANDIDATE-U-VROOT-005 |
 | harness 分岐 | `isHarnessDesignRoot(designRoot: string) => boolean` | `designRoot` は `selectVModelRoots` の結果 | `dev/docs/design/harness` と `docs/design/harness` のときだけ真 | 前方一致で判定しない | CANDIDATE-U-VROOT-002 |
 | 正規化 | `canonicalizeVModelPath(path: string) => string` | なし | 先頭の任意の `dev/` と `docs/(design\|test-design)/harness` を外して consumer の形にする。区切りの `\` を `/` にする | それ以外の path は区切りの正規化だけ | CANDIDATE-U-VROOT-003 |
-| 非空保証 | `resolveVModelRoots(repoRoot: string) => VModelRoots` | `repoRoot` は実 repo の snapshot root | 返った root は実在し、配下の `.md` が 150 件以上 | test に root の文字列を書かない | CANDIDATE-U-VROOT-004 |
+| catalog の写し | `placedAuthoringSourcePath(path: string) => string \| null` | なし | §4.1 の行がちょうど 1 つの移動先を示せばその path (anchor を保つ)、それ以外は `null` | 行の定数だけを読む。file system を読まない | CANDIDATE-U-VROOT-006 |
+| catalog の解決 | `resolveAuthoringSourcePath(repoRoot: string, path: string) => string` | なし | 新 harness root のときは §4.1 の写し (`null` なら root の付け替え)。それ以外は現在と同じ | consumer と旧 harness の結果は不変 | CANDIDATE-U-VROOT-005、CANDIDATE-U-VROOT-007 |
+| 完全一致の照合 | `analyzeDesignDocCrossIntegrity`、`buildTrackedTargetRegistry` | なし | catalog の path と写した path の両方を対象にする | 移動前の結果は不変 | CANDIDATE-U-VROOT-008 |
+| 非空保証 | `resolveVModelRoots(repoRoot: string) => VModelRoots` | `repoRoot` は実 repo の snapshot root | 返った root は実在し、配下の `.md` が 150 件以上 | test に root の文字列を書かない | CANDIDATE-U-VROOT-004、CANDIDATE-U-VROOT-009 |
