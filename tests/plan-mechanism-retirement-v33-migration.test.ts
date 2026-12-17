@@ -154,6 +154,27 @@ describe("CANDIDATE-U-PLANRET-029 versioned old-table retirement", () => {
     });
   }
 
+  it("precondition: present retired tables can be empty while Project V2 has rows", () => {
+    const fixture = createPlanretV33Fixture("0321f31c", 32, { seedRetiredRows: false });
+    expect(retiredTableSnapshot(fixture.db)).toHaveLength(PLANRET_V33_TABLES.length);
+    expect(retiredTableSnapshot(fixture.db).every((table) => table.rows.length === 0)).toBe(true);
+    expect(Object.values(projectV2Snapshot(fixture.db)).flat().length).toBeGreaterThan(0);
+    expect(migrate(fixture.db).toVersion).toBe(32);
+    expect(snapshotPaths(fixture.root)).toEqual([]);
+  });
+
+  it.fails("CANDIDATE-U-PLANRET-029 empty retired tables reach v33 without creating a file snapshot", () => {
+    const fixture = createPlanretV33Fixture("0321f31c", 32, { seedRetiredRows: false });
+    const projectRows = projectV2Snapshot(fixture.db);
+    const outcome = migrateCapturingError(fixture.db);
+    if (outcome.error) throw outcome.error;
+    expect(outcome.result?.toVersion).toBe(33);
+    expect(namesFor(fixture.db, "table", PLANRET_V33_TABLES)).toEqual([]);
+    expect(namesFor(fixture.db, "index", PLANRET_V33_INDEXES)).toEqual([]);
+    expect(projectV2Snapshot(fixture.db)).toEqual(projectRows);
+    expect(snapshotPaths(fixture.root)).toEqual([]);
+  });
+
   for (const scenario of shapeCases) {
     it.fails(`CANDIDATE-U-PLANRET-029 ${scenario.shape} reaches v33 with exact schema, retained snapshot, and Project V2 rows`, () => {
       const fixture = createPlanretV33Fixture(scenario.shape);

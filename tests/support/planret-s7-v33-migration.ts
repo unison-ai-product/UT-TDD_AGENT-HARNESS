@@ -346,6 +346,7 @@ function seedProjectV2Tables(db: HarnessDb): void {
 export function createPlanretV33Fixture(
   shape: PlanretV33Shape = "0321f31c",
   versionOverride?: number,
+  options: { seedRetiredRows?: boolean } = {},
 ) {
   const root = mkdtempSync(join(tmpdir(), "planret-v33-"));
   roots.push(root);
@@ -356,7 +357,7 @@ export function createPlanretV33Fixture(
   db.exec("BEGIN");
   try {
     for (const ddl of loaded.ddls) db.exec(ddl);
-    seedRetiredTables(db);
+    if (options.seedRetiredRows !== false) seedRetiredTables(db);
     seedProjectV2Tables(db);
     db.setUserVersion(versionOverride ?? loaded.version);
     db.exec("COMMIT");
