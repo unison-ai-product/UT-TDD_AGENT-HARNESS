@@ -241,6 +241,28 @@ describe("design-protection retirement contract Red", { timeout: 180_000 }, () =
     }
   });
 
+  it("#2764: 複数の退役理由は L6 §5 の code 表順、同 code 内は path の bytes 昇順で並ぶ", () => {
+    const r = check({
+      ...STANDARD,
+      write: {
+        [L7]: STANDARD.write?.[L7] ?? "",
+        [L6]: "# featx\nkeep line\nnew contract line\n",
+        "docs/design/harness/a.md": "a\n",
+        "docs/design/harness/Z.md": "z\n",
+      },
+    });
+    try {
+      expect(r.result.ok).toBe(false);
+      expect(reasons(r.result).map((x) => `${x.code} ${x.path}`)).toEqual([
+        "retire-protected-added docs/design/harness/Z.md",
+        "retire-protected-added docs/design/harness/a.md",
+        `retire-added-line ${L6}`,
+      ]);
+    } finally {
+      cleanup(r.root);
+    }
+  });
+
   it("CANDIDATE-U-DPROT-074: 通常の混在 PR は従来どおり BLOCK", () => {
     const plain = check({
       write: { "src/keep.ts": "export const keep = 2;\n", [L6]: "# featx\nchanged\n" },
