@@ -1,0 +1,353 @@
+import { describe, expect, it } from "vitest";
+import {
+  checkReview,
+  checkSource,
+  type GitRunner,
+  type ReviewPorts,
+} from "../src/roadmap/draft-evidence.ts";
+import {
+  type DraftReadiness,
+  evaluateDraftReadiness,
+  isAc046Target,
+  parseUpstreamRefs,
+  readinessOfBody,
+} from "../src/roadmap/draft-readiness.ts";
+import { buildReport, renderRoadmapNext, selectNext } from "../src/roadmap/next.ts";
+import { withDraftReadiness } from "../src/roadmap/next-fetch.ts";
+import {
+  createRoadmapNextPorts,
+  loadRoadmapNext,
+  serializeRoadmapSnapshot,
+} from "../src/roadmap/next-inputs.ts";
+import { makeInput } from "./support/roadmap-next-red-fixture.ts";
+import { spec } from "./support/roadmap-next-red-harness.ts";
+
+const SHA = "a".repeat(40);
+const SHA2 = "b".repeat(40);
+const PATH = "docs/design/harness/L6-function-design/x.md";
+const PAIR = "docs/test-design/harness/L7-x.md";
+const READY: DraftReadiness = { state: "ready" };
+const body = (...refs: string[]) => `### 上流の設計 revision\n\n${refs.join("\n")}\n\n### 他\nx`;
+const select = (labels: string[], readiness?: DraftReadiness, target = true) => {
+  const input = makeInput([spec(150, { labels: ["lane:claude", ...labels] })]);
+  const issue = input.issues[0];
+  if (issue && target) {
+    issue.isAc046Target = true;
+    if (readiness) issue.draftReadiness = readiness;
+  }
+  return selectNext(input);
+};
+
+/** path ごとの内容を返す fake git。`files` は `<rev>:<path>` -> 内容、`main` は `<path>` -> blob id。 */
+function fakeGit(over: {
+  files?: Record<string, string>;
+  onMain?: boolean | "error";
+  mainBlob?: Record<string, string>;
+  type?: number;
+}): GitRunner {
+  const files = over.files ?? {};
+  return (args) => {
+    const [cmd, a, b] = args;
+    if (cmd === "cat-file" && a === "-t") return { status: over.type ?? 0, stdout: "commit" };
+    if (cmd === "merge-base") {
+      if (over.onMain === "error") return { status: 128, stdout: "" };
+      return { status: over.onMain === false ? 1 : 0, stdout: "" };
+    }
+    if (cmd === "cat-file") return { status: b !== undefined && b in files ? 0 : 128, stdout: "" };
+    if (cmd === "show")
+      return a && a in files
+        ? { status: 0, stdout: files[a] as string }
+        : { status: 128, stdout: "" };
+    if (cmd === "rev-parse" && a?.startsWith("origin/main:")) {
+      const blob = over.mainBlob?.[a.slice("origin/main:".length)];
+      return blob ? { status: 0, stdout: `${blob}\n` } : { status: 128, stdout: "" };
+    }
+    if (cmd === "rev-parse" && a) {
+      const text = files[a];
+      return text === undefined
+        ? { status: 128, stdout: "" }
+        : { status: 0, stdout: `${text.length}\n` };
+    }
+    return { status: 128, stdout: "" };
+  };
+}
+const doc = (status: string, pair?: string) =>
+  `---\nstatus: ${status}\n${pair ? `pair_artifact: ${pair}\n` : ""}---\nbody`;
+const goodFiles = () => ({
+  [`${SHA}:${PATH}`]: doc("confirmed", PAIR),
+  [`${SHA}:${PAIR}`]: doc("confirmed"),
+});
+const goodMain = () => ({ [PATH]: String(doc("confirmed", PAIR).length) });
+
+const request = (head: string, family: "claude" | "codex" = "claude") => {
+  return {
+    memoryId: "m",
+    pr: 7,
+    exactHead: head,
+    reviewRevision: "rv1-x",
+    authorFamily: family,
+    requestedAt: "t",
+  };
+};
+const receipt = (head: string, over: Record<string, unknown> = {}) => ({
+  memoryId: "m",
+  pr: 7,
+  head,
+  reviewRevision: "rv1-x",
+  reviewerFamily: "codex",
+  kind: "verdict",
+  verdict: "PASS",
+  at: "t",
+  ...over,
+});
+function reviewPorts(requests: unknown[], receipts: unknown[], terminal = true): ReviewPorts {
+  return {
+    loadInputs: () => ({ requests, receipts }) as unknown as ReturnType<ReviewPorts["loadInputs"]>,
+    hasTerminal: () => terminal,
+  };
+}
+
+// isStrictReviewRequest は rv1-<digest> を要求するため、正しい identity を持つ request を作る。
+import { canonicalReviewRevision } from "../src/feedback/review-identity.ts";
+
+function strict(head: string, family: "claude" | "codex" = "claude") {
+  const r = { memoryId: "m", pr: 7, exactHead: head, authorFamily: family, reviewRevision: "" };
+  return { ...r, reviewRevision: canonicalReviewRevision(r), requestedAt: "t" };
+}
+
+describe("AC-046 draft issue readiness (#2477)", () => {
+  it("CANDIDATE-U-DRAFTREADY-001: draft label が evidence ready でも draft で除外する", () => {
+    expect(select(["draft", "forward"], READY).excluded).toContainEqual({
+      number: 150,
+      reason: "draft",
+    });
+  });
+
+  it("CANDIDATE-U-DRAFTREADY-002: 欄が無い・空・重複・形式不正は blocked で draft-evidence 除外し、警告を出す", () => {
+    for (const b of [
+      "x",
+      body(),
+      body(`${PATH}@${SHA}`, `${PATH}@${SHA}`),
+      body("nonsense"),
+      body(`${PATH}@${SHA.toUpperCase()}`),
+    ]) {
+      expect(readinessOfBody(b, { sourceCheck: () => READY, reviewCheck: () => READY }).state).toBe(
+        "blocked",
+      );
+    }
+    const result = buildReport(select(["forward"], { state: "blocked", reason: "x" }), {
+      fetchedAt: "t",
+      stale: false,
+      stalls: [],
+    });
+    expect(result.excluded).toEqual([{ number: 150, reason: "draft-evidence" }]);
+    expect(renderRoadmapNext(result, "text").stderr).toContain("warning: draft-evidence #150");
+  });
+
+  it("CANDIDATE-U-DRAFTREADY-003: 許可外・絶対・traversal path と confirmed でない revision は blocked", () => {
+    for (const p of [
+      "src/a.md",
+      "/docs/design/a.md",
+      "docs/design/../a.md",
+      "docs/design/./a.md",
+      "C:/docs/design/a.md",
+    ]) {
+      expect(parseUpstreamRefs(body(`${p}@${SHA}`)).ok).toBe(false);
+    }
+    const files = { [`${SHA}:${PATH}`]: doc("draft") };
+    expect(checkSource(fakeGit({ files }), { path: PATH, revision: SHA })).toEqual({
+      state: "blocked",
+      reason: "source-unconfirmed",
+    });
+    expect(checkSource(fakeGit({}), { path: PATH, revision: SHA }).state).toBe("blocked");
+  });
+
+  it("CANDIDATE-U-DRAFTREADY-004: main 外 revision・pair 欠落/未確定・main blob 不一致は blocked", () => {
+    const ref = { path: PATH, revision: SHA };
+    expect(
+      checkSource(fakeGit({ files: goodFiles(), onMain: false, mainBlob: goodMain() }), ref).state,
+    ).toBe("blocked");
+    expect(
+      checkSource(
+        fakeGit({ files: { [`${SHA}:${PATH}`]: doc("confirmed", PAIR) }, mainBlob: goodMain() }),
+        ref,
+      ).state,
+    ).toBe("blocked");
+    expect(
+      checkSource(
+        fakeGit({
+          files: { ...goodFiles(), [`${SHA}:${PAIR}`]: doc("draft") },
+          mainBlob: goodMain(),
+        }),
+        ref,
+      ).state,
+    ).toBe("blocked");
+    expect(
+      checkSource(fakeGit({ files: goodFiles(), mainBlob: { [PATH]: "other" } }), ref),
+    ).toEqual({ state: "blocked", reason: "source-stale" });
+    expect(
+      checkSource(fakeGit({ files: goodFiles(), onMain: "error", mainBlob: goodMain() }), ref)
+        .state,
+    ).toBe("unknown");
+  });
+
+  it("CANDIDATE-U-DRAFTREADY-005: receipt 無し・terminal でない・別 head の receipt は ready にならない", () => {
+    const ref = { path: PATH, revision: SHA };
+    const r = strict(SHA);
+    expect(checkReview(reviewPorts([], []), ref).state).toBe("blocked");
+    expect(checkReview(reviewPorts([r], []), ref).state).toBe("blocked");
+    expect(
+      checkReview(reviewPorts([r], [receipt(SHA2, { reviewRevision: r.reviewRevision })]), ref)
+        .state,
+    ).toBe("blocked");
+    expect(
+      checkReview(
+        reviewPorts([r], [receipt(SHA, { pr: 8, reviewRevision: r.reviewRevision })]),
+        ref,
+      ).state,
+    ).toBe("blocked");
+    expect(
+      checkReview(
+        reviewPorts([r], [receipt(SHA, { reviewRevision: r.reviewRevision })], false),
+        ref,
+      ).state,
+    ).toBe("blocked");
+    expect(checkReview(reviewPorts([request(SHA)], [receipt(SHA)]), ref).state).toBe("blocked");
+  });
+
+  it("CANDIDATE-U-DRAFTREADY-006: 同 family、FLAG、PASS-WEAK は blocked", () => {
+    const ref = { path: PATH, revision: SHA };
+    const r = strict(SHA);
+    const rev = r.reviewRevision;
+    expect(
+      checkReview(
+        reviewPorts([r], [receipt(SHA, { reviewRevision: rev, reviewerFamily: "claude" })]),
+        ref,
+      ).state,
+    ).toBe("blocked");
+    for (const verdict of ["FLAG", "PASS-WEAK"]) {
+      expect(
+        checkReview(reviewPorts([r], [receipt(SHA, { reviewRevision: rev, verdict })]), ref),
+      ).toEqual({ state: "blocked", reason: "review-not-pass" });
+    }
+  });
+
+  it("CANDIDATE-U-DRAFTREADY-007: source・pair・main blob・異 family terminal PASS が揃えば ready で、候補に入る", () => {
+    const ref = { path: PATH, revision: SHA };
+    const r = strict(SHA);
+    expect(checkSource(fakeGit({ files: goodFiles(), mainBlob: goodMain() }), ref)).toEqual(READY);
+    expect(
+      checkReview(reviewPorts([r], [receipt(SHA, { reviewRevision: r.reviewRevision })]), ref),
+    ).toEqual(READY);
+    expect(select(["forward"], READY).candidates).toEqual([150]);
+  });
+
+  it("CANDIDATE-U-DRAFTREADY-008: 複数参照は全件必須で、1 件でも不正なら Issue 全体を除外する", () => {
+    const b = body(`${PATH}@${SHA}`, `${PAIR}@${SHA2}`);
+    const ports = {
+      sourceCheck: (r: { revision: string }) =>
+        r.revision === SHA ? READY : ({ state: "blocked", reason: "stale" } as const),
+      reviewCheck: () => READY,
+    };
+    expect(readinessOfBody(b, ports)).toEqual({ state: "blocked", reason: "stale" });
+    expect(select(["forward"], readinessOfBody(b, ports)).excluded).toEqual([
+      { number: 150, reason: "draft-evidence" },
+    ]);
+  });
+
+  it("CANDIDATE-U-DRAFTREADY-009: draft が外れた forward Issue は番号つき警告だけを出し、path/revision を出さない", () => {
+    const result = buildReport(
+      select(["forward"], { state: "unknown", reason: `${PATH}@${SHA}` }),
+      { fetchedAt: "t", stale: false, stalls: [] },
+    );
+    const out = renderRoadmapNext(result, "json");
+    expect(out.stderr.filter((l) => l.includes("draft-evidence"))).toEqual([
+      "warning: draft-evidence #150",
+    ]);
+    expect(out.stdout).not.toContain(SHA);
+    expect(select(["forward"]).excluded).toEqual([{ number: 150, reason: "draft-evidence" }]);
+  });
+
+  it("CANDIDATE-U-DRAFTREADY-010: marker が無い Issue は port を呼ばずこの判定で除外されない", () => {
+    const calls: string[] = [];
+    const ports = {
+      sourceCheck: () => calls.push("s") && READY,
+      reviewCheck: () => calls.push("r") && READY,
+    };
+    const issue = makeInput([spec(150)]).issues[0];
+    if (!issue) throw new Error("fixture");
+    expect(withDraftReadiness({ ...issue }, "### 上流の設計 revisionx\nmalformed", ports)).toEqual(
+      issue,
+    );
+    expect(calls).toEqual([]);
+    expect(select(["priority:P0"], undefined, false).candidates).toEqual([150]);
+  });
+
+  it("CANDIDATE-U-DRAFTREADY-011: 取得失敗後の cache の ready は unknown に置き換わり除外される", async () => {
+    const input = makeInput([spec(150)]);
+    const issue = input.issues[0];
+    if (!issue) throw new Error("fixture");
+    issue.isAc046Target = true;
+    issue.draftReadiness = READY;
+    const { lane: _l, nowMs: _n, ...snapshotInput } = input;
+    const text = serializeRoadmapSnapshot({
+      schema_version: "roadmap-snapshot.v1",
+      fetchedAt: "2026-11-30T00:00:00.000Z",
+      input: snapshotInput,
+      stalls: [],
+    });
+    const base = createRoadmapNextPorts("/nonexistent", input.roadmap);
+    const result = await loadRoadmapNext(
+      {
+        ...base,
+        fetchInput: async () => {
+          throw new Error("offline");
+        },
+        readSnapshot: () => text,
+        writeSnapshot: () => {},
+        clock: () => input.nowMs,
+      },
+      { lane: "claude", nowMs: input.nowMs },
+    );
+    expect(result.source.stale).toBe(true);
+    expect(result.excluded).toContainEqual({ number: 150, reason: "draft-evidence" });
+    expect(result.candidates).toEqual([]);
+  });
+
+  it("CANDIDATE-U-DRAFTREADY-012: evaluateDraftReadiness は欠落・不一致・blocked 優先・unknown・ready を固定順で返す", () => {
+    const blocked: DraftReadiness = { state: "blocked", reason: "b" };
+    const unknown: DraftReadiness = { state: "unknown", reason: "u" };
+    expect(evaluateDraftReadiness({ sourceChecks: [], reviewChecks: [] })).toEqual({
+      state: "blocked",
+      reason: "source-reference-missing",
+    });
+    expect(evaluateDraftReadiness({ sourceChecks: [READY], reviewChecks: [] })).toEqual({
+      state: "blocked",
+      reason: "evidence-cardinality-mismatch",
+    });
+    expect(evaluateDraftReadiness({ sourceChecks: [unknown], reviewChecks: [blocked] })).toEqual(
+      blocked,
+    );
+    expect(evaluateDraftReadiness({ sourceChecks: [READY], reviewChecks: [unknown] })).toEqual(
+      unknown,
+    );
+    expect(evaluateDraftReadiness({ sourceChecks: [READY], reviewChecks: [READY] })).toEqual(READY);
+  });
+
+  it("CANDIDATE-U-DRAFTREADY-013: forward label が無くても upstream_design 節が残れば対象で、evidence 欠落は除外される", () => {
+    const b = body(`${PATH}@${SHA}`);
+    expect(isAc046Target([], b)).toBe(true);
+    expect(isAc046Target([], "no section")).toBe(false);
+    const issue = makeInput([spec(150)]).issues[0];
+    if (!issue) throw new Error("fixture");
+    const evaluated = withDraftReadiness({ ...issue }, b, {
+      sourceCheck: () => ({ state: "unknown", reason: "git-unavailable" }),
+      reviewCheck: () => READY,
+    });
+    expect(evaluated.isAc046Target).toBe(true);
+    expect(evaluated.draftReadiness?.state).toBe("unknown");
+    const input = makeInput([spec(150)]);
+    input.issues = [evaluated];
+    expect(selectNext(input).excluded).toEqual([{ number: 150, reason: "draft-evidence" }]);
+  });
+});
