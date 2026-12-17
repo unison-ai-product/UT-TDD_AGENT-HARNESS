@@ -18,7 +18,7 @@ issue: 1882
 oracle の正本である。自動検証の `U-PKBIN-001`〜`011` と `U-PKBIN-013`〜`017` は、
 Red で登録した `it.fails` のテストから引用する。`CANDIDATE-U-PKBIN-012` は L12 受入として control が手動で実行する。
 実装 PR で Red を Green (`it` へ戻す) に切り替える (設計書保護 gate)。
-`CANDIDATE-U-PKBIN-020`〜`022` (§5.2) は契約のみで、実装 PR で Red test と同時に正規 ID へ昇格する。
+`CANDIDATE-U-PKBIN-020`〜`023` (§5.2) は契約のみで、実装 PR で Red test と同時に正規 ID へ昇格する。
 
 ## 2. Oracle と手動受入
 
@@ -48,7 +48,8 @@ fixture は一時 Git repo (tracked は `git ls-tree` で観測) を使う。
 | `U-PKBIN-019` | `U-PKBIN-011` と prefix が一致する登録済み test task を `ctx.task.suite.tasks` から取得 | 登録は 1 件だけで、`timeout` metadata が数値。`timeout === 75_000` を期待する (契約 PR + Red では `it.fails`) | 対象 test が標準 timeout のまま、または対象を特定できない |
 | `CANDIDATE-U-PKBIN-020` | #2234 前方解決: source path の層番号と C1 名の旧層番号が食い違う写像を作る (source `L12-trace-uat.md` と `L12-acceptance-test-design.md`。consumer 名 `L11-trace-uat.md` と `L12-acceptance-test-design.md` から TPR-071・072 を通して解く) | 写像は `L12-trace-uat.md` → `L11-trace-uat.md`、`L12-acceptance-test-design.md` → `L12-acceptance-test-design.md`。bytes は source と同一。全 consumer 名が 1 件ずつ解決され、`missingRequired` 0 と意図しない削除 0 | C1 名を source の接頭辞から逆算する (TPR-071 と TPR-072 が同じ L12 になり、旧 L11 名を作れない) |
 | `CANDIDATE-U-PKBIN-021` | consumer 名のうち 1 件だけ、配置規則を通した source が tree に無い (他は全て在る) | `ok: false`、`pack_build_input_mapping_missing` とその名前。prune も copy も行わず、`repoDir` は変わらない | 欠落した名前を黙って落とし、残りで `ok: true` にする |
-| `CANDIDATE-U-PKBIN-022` | 2 つの source path が同じ C1 名に解決される (他は全て正しい) | `ok: false`、`pack_build_input_mapping_duplicate` と当該の C1 名。写像は返らない | 重複を受理し、後勝ち・先勝ちで 1 件に畳む |
+| `CANDIDATE-U-PKBIN-022` | (多対 1) 2 つの source path が同じ C1 名に解決される (他は全て正しい) | `ok: false`、`pack_build_input_mapping_duplicate` と当該の C1 名。写像は返らない | 重複を受理し、後勝ち・先勝ちで 1 件に畳む |
+| `CANDIDATE-U-PKBIN-023` | (1 対多) 1 つの source path が 2 つの C1 名に解決される。C1 名どうしの重複は無い (他は全て正しい) | `ok: false`、`pack_build_input_mapping_duplicate` と当該の source path。写像は返らない | C1 名の重複だけを検査し、1 つの source が複数の C1 名に出るのを受理する |
 
 ## 2.1 Pack CLI テストの実行上限 (#1956)
 
@@ -67,5 +68,5 @@ Red では Vitest が登録した2件の timeout をテストコンテキスト�
 - 001〜005 は `selectPackBuildInputs` の純粋関数テスト。006〜009 と 011 は `sync-pack` / `package` の fixture テスト、013〜017 は `packCommitEntries` と `auditPackPublication` の unit テスト (一時 Git repo、ネットワークなし、`installDependencies` は注入の spy)。
   010 は静的検査 (grep 相当のテスト)。012 は L12 の受入で、結果は #1879 / #1882 のコメントに記録する (CI の対象にしない)。
 - 007 の bytes 同一の照合は、変換を通る artifact (`package.json` 等) と区別するため、ビルド入力の path だけを対象にする (`pack-exec-mode.md` §4 の bytes を比べない範囲と衝突しない)。
-- 020〜022 は §5.2 の写像の純粋関数テスト (consumer 名と配置規則の fixture、ネットワークなし)。
+- 020〜023 は §5.2 の写像の純粋関数テスト (consumer 名と配置規則の fixture、ネットワークなし)。
 - 全 ID は `Red -> Green` の対象である。`it.fails` 登録の段階では、`pack-build-inputs.ts` が無いことによる import 失敗ではなく、各 oracle の期待の不成立で Red になること (import は stub で解決する)。

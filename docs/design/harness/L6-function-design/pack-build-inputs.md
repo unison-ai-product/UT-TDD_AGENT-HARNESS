@@ -67,7 +67,7 @@ export type PackBuildInputReason =
   | { code: "pack_build_input_template_set_empty" }
   | { code: "pack_build_input_mapping_missing" | "pack_build_input_mapping_duplicate"; path: string }; // §5.2 (#2234)
 export type PackBuildInputSelection =
-  | { ok: true; paths: readonly string[] }
+  | { ok: true; mappings: readonly { sourcePath: string; c1Name: string }[]; paths: readonly string[] } // paths は mappings の c1Name の昇順 (§5.2)
   | { ok: false; reasons: readonly PackBuildInputReason[] };
 export function selectPackBuildInputs(
   treePaths: readonly string[],
@@ -122,7 +122,7 @@ export function selectPackBuildInputs(
   それぞれを `target-placement-registry.md` の TPR の行 (配置規則。vmodel の雛形は TPR-060〜078) に通して `sourcePath` を求め、全ての名前を 1 件ずつ確かめる。
   例: source `L12-trace-uat.md` は C1 の旧 L11 名 `L11-trace-uat.md` に、source `L12-acceptance-test-design.md` は C1 の旧 L12 名 `L12-acceptance-test-design.md` に対応する。
 - **fail-closed**: 次のどれかは写像を作らず `ok: false` とし、書き出し前に止める。理由は `reasons` に全て並べる (§4)。
-  - **重複**: 2 つ以上の `sourcePath` が同じ `c1Name` に解決される、または 1 つの `sourcePath` が 2 つ以上の `c1Name` に解決される (`pack_build_input_mapping_duplicate`)。
+  - **重複**: 2 つ以上の `sourcePath` が同じ `c1Name` に解決される、または 1 つの `sourcePath` が 2 つ以上の `c1Name` に解決される (`pack_build_input_mapping_duplicate`。多対 1 と 1 対多の両方を独立に検査する)。
   - **欠落**: consumer が持つ C1 名のうち、配置規則を通した `sourcePath` が tree に無い、または解決先が無い (`pack_build_input_mapping_missing`)。欠落した名前を黙って落とさない。
 - **不変**: `sourcePath` の bytes は変換しない。C1 名は現行の配布名のまま変えない (名前の変更は本契約の範囲外)。
 - **受入**: 同じ計画 (plan) で、`missingRequired` が 0、意図しない削除 (unintended deletions) が 0 であること。`sync-pack --prune-local` は、`c1Name` の集合を保護集合に入れる (§5)。
@@ -130,7 +130,7 @@ export function selectPackBuildInputs(
 ## 6. 不変条件 (DbC)
 
 - Pre: 入力は tracked path の一覧のみ。選択は読み取りだけで、file を書かない。
-- Post: `ok: true` のとき、返る path は全て tree に在り、固定 3 件とテンプレート 1 件以上を含む。`ok: false` のとき、`reasons` は欠けた全ての固定 file と、必要ならテンプレート空の理由を含む。
+- Post: `ok: true` のとき、`mappings` の `sourcePath` は全て source の tree に在り (§5.2 の移動後の path)、`c1Name` は C1 の出力名で tree の path とは限らない。`paths` は `c1Name` の昇順で、固定 3 件とテンプレート 1 件以上を含む。`ok: false` のとき、`reasons` は欠けた全ての固定 file と、必要ならテンプレート空の理由を含む。
 - Invariant (単一の正本): ビルド入力を**選ぶ**規則 (固定 3 件の一覧とテンプレート規則) は `src/setup/pack-build-inputs.ts` にだけ在る。`sync-pack` / `package` / `tests/support/` は、ビルド入力を選ぶために独自の一覧や規則を持たず、この関数を呼ぶ。入力の**中身を読む**ための既存の参照 (例: `src/runtime/node-bootstrap.ts` の provenance の検証と読込み、`src/setup/vmodel-template-writer.ts` の catalog の読込み) は選択の重複ではないので対象外とする。
 - Invariant (非破壊): ビルド入力の検査が失敗した `sync-pack` は `repoDir` を変えず、`package` は `outDir` に何も書かない。
 - Invariant (artifact と別): `plan.artifactPaths`、release manifest、tar inventory は本契約の前後で変わらない。照合の期待集合だけが §5.1 のとおり広がる。
@@ -138,7 +138,7 @@ export function selectPackBuildInputs(
 
 ## 7. oracle
 
-`CANDIDATE-U-PKBIN-001..017` と、§5.2 の `CANDIDATE-U-PKBIN-020`〜`022` (`docs/test-design/harness/L7-pack-build-inputs-test-design.md`。共有の `L7-unit-test-design.md` には足さない)。012 は L12 の受入
+`CANDIDATE-U-PKBIN-001..017` と、§5.2 の `CANDIDATE-U-PKBIN-020`〜`023` (`docs/test-design/harness/L7-pack-build-inputs-test-design.md`。共有の `L7-unit-test-design.md` には足さない)。012 は L12 の受入
 (新しい clone での再現の実測。再現性の範囲は §7.1) である。013〜017 は §5.1 の期待集合の oracle、020〜022 は §5.2 の写像の oracle である。unit の oracle は path 区切りや実行 bit に依らず、tracked path だけを観測する。
 
 ### 7.1 再現性の定義
