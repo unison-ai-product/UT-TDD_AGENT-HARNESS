@@ -37,7 +37,7 @@ PLAN 機構は撤去の方針である (#1078、凍結は #1166)。`docs/plans` 
 
 ## 3. データの扱い (凍結点 1)
 
-**PO判断の出典**: 2026-12-16 に 2026-10-26 の「コードだけを退役させ、データは残す」を S7 の旧表unionについて改訂した (#1128 [c7760664205](https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/1128#issuecomment-7760664205)、#1078 [c7764611011](https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/1078#issuecomment-7764611011))。手作業、通常の rebuild、台帳その他の表には従来の保全原則を維持し、名前付きv33 migrationだけを明示的な例外とする。S7の旧表unionは、既知shapeごとのDDL/index/dependencyを照合し、各行の保全を確認した後に同じtransaction内で退役する。確認不足・未知形状・未知依存は `user_version` を進めずrollbackする。
+**PO判断の出典**: 2026-12-16 に 2026-10-26 の「コードだけを退役させ、データは残す」を S7 の旧表unionについて改訂した (#1128 [c7760664205](https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/1128#issuecomment-7760664205)、#1078 [c7763579241](https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/1078#issuecomment-7763579241))。手作業、通常の rebuild、台帳その他の表には従来の保全原則を維持し、名前付きv33 migrationだけを明示的な例外とする。S7の旧表unionは、既知shapeごとのDDL/index/dependencyを照合し、旧行を含む場合は復元用 snapshot を検証した後、同じtransaction内で退役する。確認不足・未知形状・未知依存は `user_version` を進めずrollbackする。
 
 | 対象 | 扱い |
 | --- | --- |
@@ -50,7 +50,7 @@ PLAN 機構は撤去の方針である (#1078、凍結は #1166)。`docs/plans` 
 | `poc_evaluations` | 表・列は残す。唯一の入力である PLAN registry と pure projector を退役し、新しい入力 source や Issue 集計へ読み替えない |
 | `workflow_runs` の automation readiness | 表・列と generic workflow row 更新は維持し、新規行の `plan_id` は NULL にする。routine-gate は workflow run ID と phase/gate、対応する passed gate の実行単位で照合し、欠損・failed は blocked を維持する。S7 で plan ごとの finding / gate-run / guardrail-decision 集計を除く。non-routine row は対応する実行証拠が無ければ blocked とし、新しい関連付け source を作らない |
 
-**旧表の行と移行前確認**: 存在する旧8表の行は PLAN 正本 archive `plans-archive-20261102` (`eac0a945`) の元記録と照合し、`github_review_lane_receipts` は存在する場合に既存 review evidence または全列が一致する既存backupと行単位で照合する。migration が参照するarchive/backupの具体的な読取経路・利用可能性・欠落時動作は、#1128/#1078の決定を受けて §3 と §9 で固定するまで未確定とする。`ut-tdd db status --json --table-counts` (#2714) は存在する旧表のrow countを記録するscreeningに限り、行同一性の証明には使わない。確認できない行を削除せず、migration全体を拒否する。手作業のDB編集・新しい保存台帳・推測による補完は行わない。
+**旧表の行と移行前確認**: `ut-tdd db status --json --table-counts` (#2714) は旧表のrow countを記録するscreeningに限り、行同一性の証明には使わない。file-backed harness.db の旧表unionに1行以上ある場合だけ、破壊的DDLより前に専用読取接続から SQLite online backup API で整合したDB全体を `.ut-tdd/archive/plan-retirement-v33/<UTC時刻>-<試行ID>.db` へ一度退避する。排他的な新規作成とし既存pathは上書きせず、衝突時や再試行時は新しい試行IDを使う。Git tag / repository archive / Pack 内ファイルを照合先にせず、このローカル snapshot は Pack でも git なしに読める。snapshotをread-onlyで開き、integrity、旧表ごとの列名・順序・宣言型、全行の値とSQLite storage classのmultiset (重複数を含む) を移行元と照合する。receipt表も同じ全列比較の対象とし、既存review evidenceの所在には依存しない。snapshot作成・再open・照合の失敗は有効なsnapshot無しとしてDROP前に拒否し、再試行は新しいpathを使う。migrationが書込排他を取った直後、最初のDROP前にも同じ照合を行い、snapshot作成後の書込みによる差分を拒否する。旧表が空との事前確認後に非空へ変わっていた場合も、snapshot無しでDROPせず停止し、次の試行でsnapshotを取る。差分時はsnapshotを復元用に残し、main DBを変えない。migration中のDDL / row / `user_version` は一つのtransactionで処理し、途中またはcommit失敗時はすべて開始時のままとし、正常に作成したsnapshotは保持する。成功後もsnapshotは手動復元用に保持し、アプリ読取・rebuild対象・継続書込先にはせず二重管理しない。旧表が全て空またはDBがmemory上ならfile snapshot無しで進める。手作業のDB編集・保存台帳・推測による補完は行わない。
 
 **registry から外したときの既存 DB の表** (S7): 次の 4 点を不変条件とする。
 - 読まない: registry から外した表を参照する SQL を src に残さない (§9 の不変条件、静的に検査する)。読む側は SELECT 自体と、それだけに存在する PLAN 専用の機能を除去する。「表が無ければ空として扱う」「例外を catch して続ける」形で読む経路を残さない。既存の DB に残る古い行を読む経路も消す。対象は SessionStart の PLAN schedule の表示、PLAN 起点の skill 推薦、review 由来の invocation 推定、scope-preview の PLAN 枝である。text 推薦、PLAN に依らない digest、設計投影は維持する。`src/elicitation/context.ts` の現行の PLAN 起点 context surface (無条件の schedule 読み取りと、解決した PLAN に依る推薦・設計カバレッジ) も退役対象とし、空の packet を成功として残さない。独立した elicitation の記録機能は巻き込まない。新規の DB と旧表入りの DB の両方で、同じ非 PLAN の動作になることを検証する (テスト設計 §3 の `CANDIDATE-U-PLANRET-018`)。
@@ -380,7 +380,7 @@ B2はB1 merge後に直ちに実施する。許容pathは旧4 test fileの削除�
 | --- | --- |
 | Pre | `parseIssueUrl` の入力は任意の文字列。他の段は `docs/plans` が無い repo で動く |
 | Post | `parseIssueUrl` は §5.1 の正規表現に一致するときだけ `IssueRef` を返し、`number` は 1 以上。同じ入力に同じ出力を返す (純粋)。ネットワークに触れない |
-| Invariant (データ) | §3の明示承認に従うv33 S7 migrationだけは旧表unionの名前付きshape manifest・保全preflight・dropを行ってよい。その他のPLAN用表・台帳ファイルには `DROP`・`VACUUM`・`DELETE` を書かない。S7の後、srcに旧表union名が現れるのはこのmanifest/preflightに限り、アプリケーションの読書きSQLには現れない。`user_version`は行保全・shape確認に成功したtransaction内でだけ進む |
+| Invariant (データ) | §3の明示承認に従うv33 S7 migrationだけは旧表unionの名前付きshape manifest・ローカルsnapshot照合・dropを行ってよい。その他のPLAN用表・台帳ファイルには `DROP`・`VACUUM`・`DELETE` を書かない。S7の後、srcに旧表union名が現れるのはこのmanifest/preflightに限り、アプリケーションの読書きSQLには現れない。`user_version`はsnapshot照合・shape確認に成功したtransaction内でだけ進む。snapshotは `.ut-tdd/archive/plan-retirement-v33/` に上書きせず保持し、復元専用とする |
 | Invariant (参照) | S7 の後、src・scripts・`.github`・`docs/templates` に、`docs/plans` の実在を確かめるコードと、`PLAN-` で始まる値を必須にする検証が無い。新しい参照は Issue か PR だけを指す。S3〜S6 の中間段では、この条件は各段が退役させた入口の範囲に限る (PLAN admission などは S7 まで残る) |
 | Invariant (外部) | GitHub の Project の item・field を消す API を呼ぶコードを書かない |
 
