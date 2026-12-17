@@ -1,4 +1,5 @@
 import { spawnSync } from "node:child_process";
+import { writeFileSync } from "node:fs";
 import { delimiter, join } from "node:path";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import {
@@ -6,6 +7,7 @@ import {
   type RoadmapNextChild,
   runSessionStartRoadmapNext,
   SESSION_START_ROADMAP_NEXT_TIMEOUT_MS,
+  spawnRoadmapNext,
 } from "../src/cli/roadmap-next.ts";
 import {
   cleanupFakeGh,
@@ -79,6 +81,27 @@ describe("#2097 session start の roadmap next 配線 (L6 §8.4)", () => {
     expect(run("pack/x", next)).toEqual({ out: "", err: "" });
     expect(next).not.toHaveBeenCalled();
   });
+
+  it("CANDIDATE-U-RMNEXT-026: 既定の子 process が 10 秒を超えて終わらないとき、10 秒で打ち切って skipped (timeout) にし session start は続行する", () => {
+    const { dir } = makeProject();
+    dirs.push(dir);
+    const slow = join(dir, "slow.cjs");
+    writeFileSync(slow, "setTimeout(() => {}, 60000);\n");
+    const out: string[] = [];
+    const err: string[] = [];
+    const started = Date.now();
+    runSessionStartRoadmapNext({
+      laneEnv: "claude/worker",
+      roadmapNext: (lane) => spawnRoadmapNext(dir, lane, slow),
+      stdout: (t) => out.push(t),
+      stderr: (t) => err.push(t),
+    });
+    const elapsed = Date.now() - started;
+    expect(elapsed).toBeGreaterThanOrEqual(SESSION_START_ROADMAP_NEXT_TIMEOUT_MS - 500);
+    expect(elapsed).toBeLessThan(SESSION_START_ROADMAP_NEXT_TIMEOUT_MS + 15_000);
+    expect(err.join("")).toBe("roadmap next: skipped (timeout)\n");
+    expect(out.join("")).toBe("");
+  }, 60_000);
 
   it("CANDIDATE-U-RMNEXT-026: 実の session start は roadmap next の失敗でも終了コード 0 で session-log: start を出す", () => {
     const { dir, ghLog } = makeProject();

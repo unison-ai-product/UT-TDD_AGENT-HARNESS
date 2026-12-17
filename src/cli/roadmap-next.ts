@@ -112,17 +112,17 @@ export function runSessionStartRoadmapNext(input: SessionStartRoadmapNextInput):
 }
 
 /** 既定の注入点: 同じ CLI の `roadmap next` を子 process で、10 秒の上限つきで起動する。 */
-export function spawnRoadmapNext(repoRoot: string, lane: string): RoadmapNextChild {
-  const run = spawnSync(
-    process.execPath,
-    [process.argv[1] ?? "", "roadmap", "next", "--lane", lane],
-    {
-      cwd: repoRoot,
-      encoding: "utf8",
-      timeout: SESSION_START_ROADMAP_NEXT_TIMEOUT_MS,
-      windowsHide: true,
-    },
-  );
+export function spawnRoadmapNext(
+  repoRoot: string,
+  lane: string,
+  entry: string = process.argv[1] ?? "",
+): RoadmapNextChild {
+  const run = spawnSync(process.execPath, [entry, "roadmap", "next", "--lane", lane], {
+    cwd: repoRoot,
+    encoding: "utf8",
+    timeout: SESSION_START_ROADMAP_NEXT_TIMEOUT_MS,
+    windowsHide: true,
+  });
   const error = run.error
     ? (run.error as NodeJS.ErrnoException).code === "ETIMEDOUT"
       ? "timeout"
