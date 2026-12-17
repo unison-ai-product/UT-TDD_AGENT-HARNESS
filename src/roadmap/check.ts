@@ -89,20 +89,48 @@ function conditionFindings(input: {
  * 公開のグラフ (`depends_on`) と着手のグラフ (`start_after ?? depends_on`) の循環を、別々に調べる
  * (L6 §3.4。合わせたグラフでは調べない)。工程 id の昇順の最小の点から始めた経路で 1 回ずつ返す。
  */
-function cycles(stages: Stage[]): string[][] {
-  const found = new Map<string, string[]>();
-  collectCycles(stages, (s) => s.depends_on, found);
-  collectCycles(stages, (s) => s.start_after ?? s.depends_on, found);
+function cycles(stages: Stage[]): Cycle[] {
+  const found = new Map<string, Cycle>();
+  collectCycles(
+    {
+      stages,
+      graph: "公開のグラフ",
+      edges: (s) => s.depends_on,
+      fieldOf: () => "depends_on",
+    },
+    found,
+  );
+  collectCycles(
+    {
+      stages,
+      graph: "着手のグラフ",
+      edges: (s) => s.start_after ?? s.depends_on,
+      fieldOf: (s) => (s.start_after === undefined ? "depends_on" : "start_after"),
+    },
+    found,
+  );
   return [...found.values()];
 }
 
-function collectCycles(
-  stages: Stage[],
-  edges: (stage: Stage) => string[],
-  found: Map<string, string[]>,
-): void {
+/** 循環の経路と、その経路の最初の辺を持つフィールド (診断の path と detail に出す)。 */
+type Cycle = { ring: string[]; field: "depends_on" | "start_after"; graph: string };
+
+type CycleInput = {
+  stages: Stage[];
+  graph: string;
+  edges: (stage: Stage) => string[];
+  fieldOf: (stage: Stage) => Cycle["field"];
+};
+
+function collectCycles(input: CycleInput, found: Map<string, Cycle>): void {
+  const { stages, graph, edges, fieldOf } = input;
   const deps = new Map<string, string[]>();
-  for (const s of stages) if (!deps.has(s.id)) deps.set(s.id, edges(s));
+  const byId = new Map<string, Stage>();
+  for (const s of stages)
+    if (!deps.has(s.id)) {
+      deps.set(s.id, edges(s));
+      byId.set(s.id, s);
+    }
   const done = new Set<string>();
   const walk = (id: string, stack: string[]): void => {
     const at = stack.indexOf(id);
@@ -110,7 +138,14 @@ function collectCycles(
       const loop = stack.slice(at);
       const start = loop.indexOf([...loop].sort()[0]);
       const ring = [...loop.slice(start), ...loop.slice(0, start)];
-      found.set(ring.join(","), [...ring, ring[0]]);
+      const first = byId.get(ring[0]);
+      const key = ring.join(",");
+      if (first && !found.has(key))
+        found.set(key, {
+          ring: [...ring, ring[0]],
+          field: fieldOf(first),
+          graph,
+        });
       return;
     }
     if (done.has(id) || !deps.has(id)) return;
@@ -175,14 +210,14 @@ export function checkRoadmap(roadmap: Roadmap, catalog: Catalog): Violation[] {
       ...conditionFindings({ stage, index, field: "exit", catalog }),
     );
   });
-  for (const ring of cycles(stages)) {
+  for (const { ring, field, graph } of cycles(stages)) {
     const index = firstIndex.get(ring[0]) ?? 0;
     found.push({
       code: "RM-CYCLE",
       stage: ring[0],
       index,
-      path: `stages[${index}].depends_on`,
-      detail: `依存の循環: ${ring.join(", ")}`,
+      path: `stages[${index}].${field}`,
+      detail: `依存の循環 (${graph}、${field}): ${ring.join(", ")}`,
     });
   }
   const order = (code: string) => VIOLATION_CODE_ORDER.indexOf(code as never);
