@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
 import { openHarnessDb } from "../src/state-db/index.ts";
+import { specifierFrom } from "./support/repo-layout.ts";
 import { headSnapshotRoot } from "./support/workspace-roots.ts";
 
 type ProjectionTableRows = {
@@ -48,8 +49,8 @@ type ComparatorModule = {
 };
 
 const MODULE_PATH = "src/state-db/projection-rebuild-comparison.ts";
-const MODULE_SPEC = "../src/state-db/projection-rebuild-comparison.ts";
 const TEST_PATH = "tests/projection-rebuild-equivalence-red.test.ts";
+const MODULE_SPEC = specifierFrom(TEST_PATH, MODULE_PATH);
 const TABLE = "ac012_projection_fixture";
 const COLUMNS = ["entry_id", "status", "attempt"];
 type FixtureEntry = { entry_id: string; status: string; attempt: number | string };
