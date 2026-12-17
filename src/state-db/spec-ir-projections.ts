@@ -4,6 +4,7 @@ import { basename, join, relative } from "node:path";
 import { parse as parseYaml } from "yaml";
 import { isValidSubDocForLayer } from "../schema/index.ts";
 import { isSecretLike } from "../secret.ts";
+import { withPlacedAuthoringPaths } from "../shared/design-root.ts";
 import { stableId } from "../stable-id.ts";
 import type { HarnessDb } from "./index.ts";
 
@@ -1543,10 +1544,8 @@ export function analyzeDesignDocCrossIntegrity(input: {
   relations: SpecRelationRow[];
   catalog_entries: DocumentCatalogEntryRow[];
 }): DesignDocCrossIntegrityResult {
-  const catalogDocPaths = new Set(
-    input.catalog_entries
-      .map((entry) => normalizeDocumentPath(entry.authoring_source_path))
-      .filter(Boolean),
+  const catalogDocPaths = withPlacedAuthoringPaths(
+    input.catalog_entries.map((entry) => normalizeDocumentPath(entry.authoring_source_path)),
   );
   const isTargetDoc = (path: string): boolean =>
     catalogDocPaths.size === 0 || catalogDocPaths.has(normalizeDocumentPath(path));

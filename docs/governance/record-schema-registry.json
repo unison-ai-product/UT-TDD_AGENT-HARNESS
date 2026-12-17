@@ -1,4 +1,13 @@
 {
   "registry_revision": 1,
-  "families": []
+  "families": [
+    {
+      "schema_id": "gate-run-evidence",
+      "readable_versions": [
+        1
+      ],
+      "writable_version": 1,
+      "migration_ref": null
+    }
+  ]
 }

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { importRepoModule } from "./support/repo-layout.ts";
 
 type TrackedFile = { path: string; content: string };
 type Ac082Scan = {
@@ -8,8 +9,7 @@ type Ac082Scan = {
 };
 
 async function analyze(files: TrackedFile[]): Promise<Ac082Scan> {
-  const specifier = "../src/lint/ac082-transition.ts";
-  const module = (await import(/* @vite-ignore */ specifier)) as {
+  const module = (await importRepoModule("src/lint/ac082-transition.ts")) as {
     analyzeAc082: (input: { trackedFiles: readonly TrackedFile[] }) => Ac082Scan;
   };
   expect(typeof module.analyzeAc082).toBe("function");

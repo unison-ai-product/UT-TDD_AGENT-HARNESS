@@ -29,7 +29,11 @@ import {
   loadOracleTestTraceInput,
   oracleTestTraceMessages,
 } from "../lint/oracle-test-trace.ts";
-import { resolveDesignRoot, resolveVModelRoots } from "../shared/design-root.ts";
+import {
+  isHarnessDesignRoot,
+  resolveDesignRoot,
+  resolveVModelRoots,
+} from "../shared/design-root.ts";
 import {
   analyzePairFreeze,
   analyzeVerificationGroups,
@@ -315,7 +319,7 @@ export function evaluateStaticGate(input: StaticGateInput): StaticGateResult {
       return { gate: input.gate, applicable: true, ...result };
     }
     if (key === "G9") {
-      if (resolveDesignRoot(repoRoot) === "docs/design/harness") {
+      if (isHarnessDesignRoot(resolveDesignRoot(repoRoot))) {
         const workflow = analyzeG9SystemWorkflow(loadG9SystemWorkflowInput(repoRoot));
         const registry = loadCompiledRightArmRegistry(
           repoRoot,
@@ -337,7 +341,7 @@ export function evaluateStaticGate(input: StaticGateInput): StaticGateResult {
       return { gate: input.gate, applicable: true, ...result };
     }
     if (key === "G10") {
-      if (resolveDesignRoot(repoRoot) === "docs/design/harness") {
+      if (isHarnessDesignRoot(resolveDesignRoot(repoRoot))) {
         const workflow = analyzeG10UxWorkflow(loadG10UxWorkflowInput(repoRoot));
         const registry = loadCompiledRightArmRegistry(
           repoRoot,

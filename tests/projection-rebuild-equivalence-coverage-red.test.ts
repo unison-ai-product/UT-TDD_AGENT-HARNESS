@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
+import { specifierFrom } from "./support/repo-layout.ts";
 import { headSnapshotRoot } from "./support/workspace-roots.ts";
 
 type Rows = {
@@ -43,10 +44,7 @@ const root = headSnapshotRoot();
 async function compare(input: Input): Promise<Result> {
   const path = join(root, MODULE);
   if (!existsSync(path)) throw new Error("Comparator is absent at measured HEAD");
-  const url = new URL(
-    "../src/state-db/projection-rebuild-comparison.ts",
-    pathToFileURL(join(root, TEST_PATH)),
-  );
+  const url = new URL(specifierFrom(TEST_PATH, MODULE), pathToFileURL(join(root, TEST_PATH)));
   const module = (await import(/* @vite-ignore */ url.href)) as {
     compareProjectionRebuildRows?: (input: Input) => Result;
   };

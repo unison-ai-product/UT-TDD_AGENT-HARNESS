@@ -15,6 +15,7 @@ import {
   checkDesignFreezeOwnerGate,
   type DesignFreezeOwnerGateResult,
 } from "./design-freeze-owner.ts";
+import { evaluateRetirement, type RetirementResult } from "./design-protection-retirement.ts";
 
 import {
   type GitChange,
@@ -54,6 +55,7 @@ export interface DesignProtectionResult {
   violations: DesignProtectionViolation[];
   error?: { code: string; detail: string };
   restructure?: RestructureResult;
+  retirement?: RetirementResult;
 }
 
 interface DesignProtectionPaths {
@@ -174,6 +176,22 @@ export function checkDesignProtection(input: {
     restructure: { evaluated: false, reasons: [] },
   };
   if (classification !== "implementation" || violations.length === 0) return result;
+  const retirement = evaluateRetirement({
+    git: input.git,
+    mergeBase: resolveMergeBase(
+      input.git,
+      resolveCommit(input.git, input.baseRef),
+      resolveCommit(input.git, input.headRef),
+    ),
+    headCommit: resolveCommit(input.git, input.headRef),
+    changes,
+    violations,
+    protectedPrefixes: paths.protected,
+  });
+  if (retirement) {
+    result.retirement = retirement.result;
+    if (retirement.ok) return { ...result, ok: true, violations: [] };
+  }
   const pin = input.pin === undefined ? RESTRUCTURE_MOVE_PIN : input.pin;
   if (pin === null) return result;
   const restructure = evaluateRestructureMove({
@@ -235,7 +253,9 @@ export function runDesignProtectionCommand(
     deps.write(
       result.classification === "restructure-move"
         ? "design-protection: PASS (restructure-move)"
-        : "design-protection: PASS",
+        : result.retirement?.evaluated
+          ? "design-protection: PASS (retirement)"
+          : "design-protection: PASS",
     );
     if (result.restructure?.evaluated) {
       deps.write(
@@ -248,7 +268,10 @@ export function runDesignProtectionCommand(
     for (const violation of result.violations) {
       deps.write(`  [${violation.code}] ${violation.path}`);
     }
-    for (const reason of result.restructure?.reasons ?? []) {
+    for (const reason of [
+      ...(result.restructure?.reasons ?? []),
+      ...(result.retirement?.reasons ?? []),
+    ]) {
       deps.write(
         `  [${reason.code}]${reason.path ? ` ${reason.path}` : ""}${reason.detail ? `: ${reason.detail}` : ""}`,
       );

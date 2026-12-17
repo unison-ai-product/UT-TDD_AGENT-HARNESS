@@ -13,7 +13,7 @@ import {
 import { tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-
+import { importRepoModule } from "./support/repo-layout.ts";
 import { runConsumerReapJunctionRed } from "./support/worktree-retention-junction.ts";
 
 const now = "2026-12-11T12:00:00.000Z";
@@ -39,10 +39,10 @@ type ReapWorktree = (input: {
 }) => Promise<void>;
 
 async function reapWorktree(): Promise<ReapWorktree | undefined> {
-  const path = "../src/runtime/worktree-retention/application/index.ts";
+  const path = "src/runtime/worktree-retention/application/index.ts";
   let mod: { reapWorktree?: ReapWorktree };
   try {
-    mod = (await import(/* @vite-ignore */ path)) as { reapWorktree?: ReapWorktree };
+    mod = (await importRepoModule(path)) as { reapWorktree?: ReapWorktree };
   } catch (error) {
     if (isMissingContractModule(error, "application/index.ts")) return undefined;
     throw error;
