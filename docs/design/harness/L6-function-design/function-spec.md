@@ -303,11 +303,8 @@ doctor 配線: `checkL6Completion` (`src/doctor/process-quality.ts`、`l6-comple
 | `governance-enforcement.md` | #1360 | `U-SCRUMREV` / `U-PROP` |
 | `vmodel-pair-freeze.md` | #1360 | `U-VPAIR` / `U-VTRIG` |
 | `review-evidence.md` | #1360 | `U-REVIEW` (旧 PLAN 専用対応、S7 退役) |
-| `cross-review-enforcement.md` | #1360 | `U-XREVIEW` (旧 PLAN 専用対応、S7 退役) |
-| `test-before-review.md` | #1360 | `U-TORDER` (旧 PLAN 専用対応、S7 退役) |
 | `module-drift.md` | #1360 | `U-MDRIFT` / `U-FR-L1-49` / `U-DDDTDD` / `U-FR-L1-50` |
 | `gate-confirm.md` | #1360 | `U-GCONF` |
-| `plan-schedule-lint.md` | #1360 | `U-PLANSCH` (S7 退役) |
 | `fr-unit-coverage.md` | #848 | `U-FR-L1-01..50` |
 
 この表は現時点の PLAN 起点 inventory であり、後から追加された L6 文書 (descent-obligation / skill-index など) の oracle family を網羅しない。これは正式な目標契約上の必須所有者形式を限定しない。後発文書の対応は、正式契約では各文書の所有者 (`plan:` または `issue:`) と選択した L7 文書に束縛される。
