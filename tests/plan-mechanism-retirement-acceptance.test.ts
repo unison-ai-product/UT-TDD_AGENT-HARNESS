@@ -129,7 +129,7 @@ describe("CANDIDATE-U-PLANRET-018(g) 新規 DB と旧表入り DB の非 PLAN �
     const g = runScenarioG();
     expect(g.retiredRowIds.length).toBeGreaterThan(0);
     expect(g.retiredRowIds.every((id) => id.length > 0)).toBe(true);
-    expect(g.migration.toVersion).toBe(32);
+    expect(g.migration.toVersion).toBe(SCHEMA_VERSION);
   });
 
   it("CANDIDATE-U-PLANRET-018(g) text 推薦が新規 DB と旧表入り DB で同じ結果になる", () => {

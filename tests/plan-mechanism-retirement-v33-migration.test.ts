@@ -6,6 +6,7 @@ import {
   openHarnessDb,
 } from "../src/state-db/index.ts";
 import { migrate } from "../src/state-db/migration.ts";
+import { SCHEMA_VERSION } from "../src/schema/harness-db.ts";
 import {
   cleanupPlanretV33Fixtures,
   createPlanretV33Fixture,
@@ -150,7 +151,7 @@ describe("CANDIDATE-U-PLANRET-029 versioned old-table retirement", () => {
       const fixture = createPlanretV33Fixture(scenario.shape);
       const outcome = migrateCapturingError(fixture.db);
       expect(outcome.error).toBeUndefined();
-      expect(outcome.result?.toVersion).toBe(32);
+      expect(outcome.result?.toVersion).toBe(SCHEMA_VERSION);
     });
   }
 
@@ -159,7 +160,7 @@ describe("CANDIDATE-U-PLANRET-029 versioned old-table retirement", () => {
     expect(retiredTableSnapshot(fixture.db)).toHaveLength(PLANRET_V33_TABLES.length);
     expect(retiredTableSnapshot(fixture.db).every((table) => table.rows.length === 0)).toBe(true);
     expect(Object.values(projectV2Snapshot(fixture.db)).flat().length).toBeGreaterThan(0);
-    expect(migrate(fixture.db).toVersion).toBe(32);
+    expect(migrate(fixture.db).toVersion).toBe(SCHEMA_VERSION);
     expect(snapshotPaths(fixture.root)).toEqual([]);
   });
 
