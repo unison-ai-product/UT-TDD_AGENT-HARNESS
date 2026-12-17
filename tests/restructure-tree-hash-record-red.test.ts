@@ -2,6 +2,7 @@ import { describe } from "vitest";
 import { greenOracle, redWithPreparationPair } from "./support/red-pair.ts";
 import {
   api,
+  baseFiles,
   canonicalJson,
   fakeRun,
   lsOf,
@@ -59,7 +60,7 @@ function build(
   });
 }
 
-describe("restructure tree hash: claim scope and record (Red)", () => {
+describe("restructure tree hash: claim scope and record", () => {
   greenOracle("CANDIDATE-U-RTREEHASH-040: a tree match alone is not success", (t) => {
     withScenario(
       (s) => {
@@ -470,7 +471,56 @@ describe("restructure tree hash: claim scope and record (Red)", () => {
           independentChecks: { ...ALL_PASS, "3": "fail" },
         });
         t.expect(failedCheck.record.verdict).toBe("failure");
+
+        // 3 key がそろった同じ入力は success になり、1 つでも欠ければ partial に落ちる。
+        const trustedKeys = {
+          trusted_base: s.codemodCommit,
+          effective_tree: s.expectedTree,
+          overlaid_paths: [MOVE_TABLE_PATH],
+        };
+        const complete = build(t, s, {
+          result: { ...legacy, inputs: { ...legacy.inputs, ...trustedKeys } },
+        });
+        t.expect(complete.record.verdict).toBe("success");
+        for (const key of Object.keys(trustedKeys)) {
+          const { [key]: _omitted, ...rest } = trustedKeys as Record<string, unknown>;
+          const partial = build(t, s, {
+            result: { ...legacy, inputs: { ...legacy.inputs, ...rest } },
+          });
+          t.expect(partial.record.verdict, key).toBe("partial");
+          t.expect(partial.ok, key).toBe(true);
+        }
       });
+    },
+  );
+
+  greenOracle(
+    "CANDIDATE-U-RTREEHASH-061: runVerification without trusted_base records the legacy result keys and stays partial",
+    (t) => {
+      const files = baseFiles();
+      // CRLF blob の file は no-trust 経路の checkout を汚す (tree-red の Red の理由、010 を参照)。
+      // ここでは互換の範囲 (`result` の key と verdict) だけを見るため、CRLF blob を含めない。
+      delete files["scripts/run.ps1"];
+      withScenario(
+        (s) => {
+          const out = api(t).runVerification(verifyInput(s, s.head()));
+          t.expect(out.exit).toBe(0);
+          t.expect(out.verdict).toBe("partial");
+          t.expect(out.result.match).toBe(true);
+          t.expect(Object.keys(out.result.inputs).sort()).toEqual(
+            [
+              "base_commit",
+              "codemod_commit",
+              "exact_head",
+              "move_table",
+              "object_format",
+              "resolution_table",
+            ].sort(),
+          );
+          t.expect(out.result_sha256).toBe(sha256(canonicalJson(out.result)));
+        },
+        { files },
+      );
     },
   );
 });

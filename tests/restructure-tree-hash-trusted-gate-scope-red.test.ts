@@ -253,6 +253,9 @@ greenOracle(
         t.expect(result.actual_tree).toBe(direct.treeOid);
         t.expect(result.inputs.effective_tree).toBe(direct.effectiveTreeOid);
         t.expect(result.inputs.overlaid_paths).toEqual(direct.overlaidPaths);
+        t.expect(result.inputs.base_commit).toBe(fixture.original);
+        t.expect(result.inputs.trusted_base).toBe(fixture.base);
+        t.expect(result.inputs.exact_head).toBe(exactHead);
         for (const observation of verifierObservations) {
           t.expect(observation.repoDir).not.toBe(fixture.root);
           t.expect(observation.treesReadable).toBe(true);
@@ -305,6 +308,8 @@ it("CANDIDATE-U-RTREEHASH-050: retained bookkeeping sidecars are rejected as out
       mismatch: { entries: { path: string; classification: string }[] };
     };
     expect(verified.ok).toBe(false);
+    expect(verified.exit).toBe(1);
+    expect(verified.classification).toBe("tree_mismatch");
     expect(result.match).toBe(false);
     for (const path of [fixture.moveTablePath, fixture.handEditsPath]) {
       expect(result.mismatch.entries).toContainEqual(
