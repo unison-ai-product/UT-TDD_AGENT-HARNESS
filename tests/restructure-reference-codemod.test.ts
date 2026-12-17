@@ -39,11 +39,11 @@ describe("restructure codemod orchestration", () => {
         { from: "docs/guide", to: "docs/manual", kind: "dir" as const },
       ];
       const scan = scanReferences({ repo: root, baseCommit, moves });
-      const plan = planReferenceRewrites(
-        scan.hits.map((hit) => ({ ...hit, replacement: "" })),
+      const plan = planReferenceRewrites({
+        hits: scan.hits.map((hit) => ({ ...hit, replacement: "" })),
         moves,
-        [],
-      );
+        resolutions: [],
+      });
 
       expect(plan.ok).toBe(true);
       if (!plan.ok) throw new Error(JSON.stringify(plan));

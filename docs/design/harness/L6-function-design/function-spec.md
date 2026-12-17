@@ -33,7 +33,6 @@ doctorとL6 descent／closure readerは同じanalyzer判定を共有する。fun
 | `analyzeDbConstraintCoverage` | `(db: DbIntrospectionPort, tables?: TableDef[]) => DbConstraintCoverageResult` | `DbIntrospectionPort`はread-only `prepare().get/all`だけを公開し、lint/query層は具象`HarnessDb`をimportしない。 | typed schemaとSQLite introspectionを照合し、table/NOT NULL/PK/FK/UNIQUE/CHECKの欠落をfindingへ返す。state-dbへの逆依存とmodule cycleを作らない。 |
 | `rebuildHarnessDb` | `(input: RebuildInput, deps: HarnessDbDeps) => RebuildResult` | repo root は読込可能で、DB path は `.ut-tdd/` 配下にある。 | projection tables を truncate し、正規化済み docs/state/log digest を replay して `search_index` と `quality_signals` を再計算する。同一入力では deterministic。 |
 | `stableId` | `(prefix: string, value: string) => string` | prefix は空でない projection namespace、value は raw subject ID または空文字を許容する。 | ASCII safe な value は既存 ID を維持し、正規化で情報が落ちる場合は `--<sha256 12hex>` suffix を付ける。空 value は `unknown` sentinel に正規化する。projection / feedback / skill / workflow の row ID 生成はこの helper を共有し、local regex copy を増やさない。 |
-| `computeSkillMetrics` | `(rows: SkillMetricInput) => QualitySignal[]` | recommendation / invocation rows が与えられ、分母 0 は明示される。 | layer/drive/plan/model ごとに `fired/recommended` と `accepted/fired` を算出する。欠落 row は findings とし、成功を捏造しない。 |
 | `findReference` | `(db: HarnessDb, query: string) => SearchReferenceResult[]`（型は `src/search/index.ts` 正本、#1169 A5-C11 で実装に整合化） | `db` は開いた harness DB で、`search_index` が rebuild 済みである。`query` は空白のみでもよい（trim 後に空なら検索しない）。 | `search_index` の行を token 一致で採点し、`subject_type`、`subject_id`、`path`、`title`、`tokens`、`summary`、`updated_at`、`evidence_path`、`reason`（`exact-id` / `token-match`）、`score` を持つ行を score 降順で返す（`subject_id` が query と完全一致すれば `exact-id`）。空 query と score 0 の行は返さない。read-only とする。 |
 | `emitFeedbackEvents` | `(findings: FindingRow[], signals: QualitySignal[]) => FeedbackEvent[]` | findings / signals は正規化済みである。 | 反復 gap、未解決 blocker、dependency stall、品質 regression pattern を feedback events に集約する。PLAN 変更は自動承認しない。 |
 | `recordGuardrailDecision` | `(decision: GuardrailDecision, deps: HarnessDbDeps) => ProjectionRowRef` | guardrail 名、decision、evidence path が存在する。 | block/allow/human-required を evidence 付きで保存する。`human-required` は projection rebuild で downgrade できない。 |
@@ -68,7 +67,7 @@ human-facing feedback surfaces は stored severity を変えずに、open rows �
 |---|---|---|
 | `gate` | severity が `error` または `fail` | acceptance を block し得るため、`signal_type` で group 化して先に表示する。 |
 | `actionable` | telemetry 以外の `warn` rows | `signal_type` ごとに count と代表 next action を表示する。 |
-| `telemetry` | `info` rows および `artifact_progress_yellow`、`missing-test-oracle-id`、`skill_firing_rate`、`skill_acceptance_rate` などの高頻度 measurement signals | takeover output では row ごとに列挙せず、signal count で要約する。 |
+| `telemetry` | `info` rows および `artifact_progress_yellow`、`missing-test-oracle-id` などの高頻度 measurement signals。現存する `skill_firing_rate` / `skill_acceptance_rate` 行は存在している間だけ telemetry として分類する。rebuild は `quality_signals` を全消去し、rate 行を保持・再生成しない。 | takeover output では row ごとに列挙せず、signal count で要約する。 |
 
 `selectTakeoverFeedback` と text `ut-tdd feedback list` output はこの taxonomy を使う。個別 queue rows が必要な consumers 向けには、`ut-tdd feedback list --json` を raw audit path として残す。
 SessionStart takeover surface は **group-first cap** とする。open rows を `bucket/severity/signal_type` で先に group 化し、gate/actionable group を上位 N 群だけ表示対象にする。単一 `signal_type` が多数行を占有しても他の actionable cluster を不可視にしてはいけない。表示 group の count は group 内の実件数を示し、隠れた group/row は breadcrumb で `ut-tdd feedback list --json` へ誘導する。
@@ -304,11 +303,8 @@ doctor 配線: `checkL6Completion` (`src/doctor/process-quality.ts`、`l6-comple
 | `governance-enforcement.md` | #1360 | `U-SCRUMREV` / `U-PROP` |
 | `vmodel-pair-freeze.md` | #1360 | `U-VPAIR` / `U-VTRIG` |
 | `review-evidence.md` | #1360 | `U-REVIEW` (旧 PLAN 専用対応、S7 退役) |
-| `cross-review-enforcement.md` | #1360 | `U-XREVIEW` (旧 PLAN 専用対応、S7 退役) |
-| `test-before-review.md` | #1360 | `U-TORDER` (旧 PLAN 専用対応、S7 退役) |
 | `module-drift.md` | #1360 | `U-MDRIFT` / `U-FR-L1-49` / `U-DDDTDD` / `U-FR-L1-50` |
 | `gate-confirm.md` | #1360 | `U-GCONF` |
-| `plan-schedule-lint.md` | #1360 | `U-PLANSCH` (S7 退役) |
 | `fr-unit-coverage.md` | #848 | `U-FR-L1-01..50` |
 
 この表は現時点の PLAN 起点 inventory であり、後から追加された L6 文書 (descent-obligation / skill-index など) の oracle family を網羅しない。これは正式な目標契約上の必須所有者形式を限定しない。後発文書の対応は、正式契約では各文書の所有者 (`plan:` または `issue:`) と選択した L7 文書に束縛される。
@@ -554,7 +550,7 @@ BR-21 evaluation hooks は Phase B oriented だが、L4/L5 module boundaries が
 
 | trace | L6 contract landing |
 |---|---|
-| FR-L1-36 | skill evaluation input は Learning Engine aggregation 前に skill metric feedback として normalize する。 |
+| FR-L1-36 | skill evaluation input は Learning Engine aggregation 前に評価 projection へ normalize する。rate feedback は #2040 で退役し、個別評価と skill suggestion は維持する。 |
 | FR-L1-38 | model evaluation input は recommendation updates 前に model/effort quality feedback として normalize する。 |
 | FR-L1-43 | PoC success measurement input は recipe/risk aggregation 前に verification outcome feedback として normalize する。 |
 

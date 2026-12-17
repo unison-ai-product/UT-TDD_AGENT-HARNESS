@@ -443,9 +443,5 @@ describe("issue #2111 Red: 取得の層・実ポート・session 配線 (入口�
   it.fails("CANDIDATE-U-RMNEXT-026: session start continues when roadmap next exits 1 / 2 or exceeds 10 seconds", async () => {
     await pendingAdapter();
   });
-  // 027: FR-005 (二重着手の検査) の実装が src に無い。取得の層は startCheck を port で受け、既定は全件
-  // unknown (L6 §10 Q2、fail-close)。FR-005 の実装 Issue で実 port を繋いだときに body を具体化する。
-  it.fails("CANDIDATE-U-RMNEXT-027: real FR-005 / FR-081 ports feed startStatus and members", async () => {
-    await pendingAdapter();
-  });
+  // 027 は tests/roadmap-next-start-status.test.ts で Green (#2097)。
 });

@@ -59,7 +59,7 @@ Legend: `Closed` means current machine checks cover this edge for the row-level 
 | R5 internal assets | FR-L1-46-49 | L4-L6 carry; asset-drift/catalog slices implemented | L7 asset catalog and asset drift tests exist | The R5 closure evidence row (historically managed as PLAN-L7-50 WBS-L7-50-R5) closes roster/skill/command asset residuals | `closed` |
 | R6 DDD/TDD strictness | FR-L1-50 | L6-L8 add-feature carry; lint slices implemented | DDD/TDD hardening lint and tests exist | The R6 closure evidence row (historically managed as PLAN-L7-50 WBS-L7-50-R6) closes hardening matrix evidence | `closed` |
 | R7 relation graph | A-124 addendum | L6/L7 plans 32/36 and projection support | Relation graph lint and tests exist | The R7 closure evidence row (historically managed as PLAN-L7-50 WBS-L7-50-R7) closes relation graph residual matrix link | `closed` |
-| R8 external verification/MCP | A-125 addendum | L7-33/34 slices implemented | Tool adapter and verification profile tests exist | The R8 closure evidence row (historically managed as PLAN-L7-50 WBS-L7-50-R8) closes must-tool versus insight-only profile gate | `closed` |
+| R8 external verification/MCP | A-125 addendum | L7-33/34 slices implemented | Verification profile tests exist (history: the tool adapter probe was retired in #1084) | The R8 closure evidence row (historically managed as PLAN-L7-50 WBS-L7-50-R8) closes must-tool versus insight-only profile gate | `closed` |
 | R9 document export | A-126 addendum | L7-35 implemented slice | Document export lint and tests exist | The R9 closure evidence row (historically managed as PLAN-L7-50 WBS-L7-50-R9) closes export derivative and non-SSOT guard | `closed` |
 
 ## Residual Feature Closure Evidence
@@ -73,7 +73,7 @@ Legend: `Closed` means current machine checks cover this edge for the row-level 
 | R5 | docs/design/harness/L3-functional/functional-requirements.md#§3 | src/assets/catalog.ts | tests/asset-catalog.test.ts | doctor fr-roadmap-coverage + npm test | `closed` |
 | R6 | docs/design/harness/L3-functional/functional-requirements.md#§3 | src/lint/ddd-tdd-rules.ts | tests/ddd-tdd-rules.test.ts | doctor fr-roadmap-coverage + npm test | `closed` |
 | R7 | .ut-tdd/audit/A-124-cross-artifact-graph-tooling.md | src/lint/relation-graph.ts | tests/relation-graph.test.ts | doctor fr-roadmap-coverage + npm test | `closed` |
-| R8 | .ut-tdd/audit/A-125-mcp-external-verification-profile-scope.md | src/lint/tool-adapter.ts | tests/tool-adapter.test.ts | doctor fr-roadmap-coverage + npm test | `closed` |
+| R8 | .ut-tdd/audit/A-125-mcp-external-verification-profile-scope.md | src/lint/verification-profile.ts | tests/verification-profile.test.ts | doctor fr-roadmap-coverage + npm test | `closed` |
 | R9 | .ut-tdd/audit/A-126-canonical-document-export.md | src/export/document-export.ts | tests/document-export.test.ts | doctor fr-roadmap-coverage + npm test | `closed` |
 
 The `PLAN / WBS` column header is kept for compatibility with `fr-roadmap-coverage`; for a closed row it points to the upstream basis (a design document, or a tracked audit document), not a PLAN (#1169 decision 4). R1-R6 point to the carry declarations in L3 `functional-requirements.md` §3, and R7-R9 point to the A-124 / A-125 / A-126 addenda. Rollback: if a row's evidence is found wrong, set that row back to `scheduled` in the bucket and evidence tables and keep the residual as carry until it is re-closed (history: the former PLAN-L7-50 WBS held the same per-row rollback, e.g. "Revert A-133 row to `scheduled`").

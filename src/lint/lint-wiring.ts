@@ -43,8 +43,6 @@ export const DEFERRED_LINTS: Record<string, string> = {
     "#2476 の record-placement の I/O adapter。doctor への配線は後続 issue で advisory から入れる (L6 machine-record-placement §4)。配線時にこの保留登録を撤去する。",
   "schema-inventory":
     "#1128 AC-036 b の純関数 lint (read-only 検査)。doctor への配線は後続で行う (L6 harness-db-schema-inventory)。配線時にこの保留登録を撤去する。",
-  "tool-adapter":
-    "adapter-probe 純関数ライブラリ (catalog/probe/normalize/planDiagramRefresh)。`ut-tdd adapter` 統合は IMP-033 rule-engine / PLAN-L7-50 R8 で deferred (closed-as-library)。",
   "zero-trust-download":
     "#1741 Red の stub。runtime 配線とこの保留登録の撤去は #1741 Green で行う。",
   "zero-trust-download-inputs":
