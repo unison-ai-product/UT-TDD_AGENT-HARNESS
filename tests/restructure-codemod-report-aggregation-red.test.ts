@@ -9,7 +9,8 @@ import { writePinnedNodeDependencyBootstrap } from "../src/restructure/pinned-no
 import { redWithPreparationPair } from "./support/red-pair.ts";
 import { headSnapshotRoot } from "./support/workspace-roots.ts";
 
-const CODEMOD_SCRIPT = join(headSnapshotRoot(), "scripts/codemod-restructure.mjs");
+const SNAPSHOT_ROOT = headSnapshotRoot();
+const CODEMOD_SCRIPT = join(SNAPSHOT_ROOT, "scripts/codemod-restructure.mjs");
 const MOVE_TABLE_PATH =
   "docs/governance/candidates/v4-roadmap/migration/issue2237-move-table-report-red.json";
 
@@ -86,7 +87,7 @@ function runProducer(fixture: Fixture, date: string): ProducerRun {
     throw new Error("synthetic codemod checkout must not contain node_modules");
   const dependencyBootstrap = writePinnedNodeDependencyBootstrap({
     path: join(fixture.root, `pinned-dependencies-${sha256(date)}.mjs`),
-    lockfilePath: join(headSnapshotRoot(), "package-lock.json"),
+    lockfilePath: join(SNAPSHOT_ROOT, "package-lock.json"),
   });
   const args = [
     ...dependencyBootstrap,
