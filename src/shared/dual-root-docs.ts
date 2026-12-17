@@ -52,8 +52,10 @@ function walk(dir: string, ext: RegExp, acc: string[]): void {
   let entries: Dirent[];
   try {
     entries = readdirSync(dir, { withFileTypes: true });
-  } catch {
-    return;
+  } catch (error) {
+    // root が片方の配置にだけ有る (ENOENT) ときだけ空にする。それ以外 (ENOTDIR・EACCES 等) は伝搬する。
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
+    throw error;
   }
   for (const entry of entries) {
     const full = join(dir, entry.name);

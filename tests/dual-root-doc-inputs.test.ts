@@ -143,6 +143,14 @@ describe("unionDualRootDocs: 両 root の重複", () => {
     });
   });
 
+  it("root が無い (ENOENT) 以外の読み取り例外は握りつぶさず伝搬する (root を file として置く)", () => {
+    const broken = { "docs/governance/README.md": "# Governance\n", "dev/docs/governance": "x" };
+    withTree(broken, (root) => {
+      expect(() => canonicalDocInputs(root)).toThrow(/ENOTDIR/);
+      expect(() => loadRelationGraphSourceSet(root)).toThrow(/ENOTDIR/);
+    });
+  });
+
   it("同じ path の再出現 (L1 を requirements と design の両方で拾う) は衝突にしない", () => {
     const docs = [{ path: "docs/a.md" }, { path: "docs/a.md" }];
     expect(unionDualRootDocs("/unused", docs, () => "x")).toEqual([{ path: "docs/a.md" }]);
