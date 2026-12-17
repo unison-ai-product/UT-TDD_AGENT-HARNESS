@@ -14,7 +14,7 @@ owner: PM
 
 ## 1. 位置付け
 
-対になる設計文書は `docs/design/harness/L6-function-design/blind-review-packet.md` の §4 方式、§5 不変条件、§6 単体契約である。共有の `docs/test-design/harness/L7-unit-test-design.md` には索引行を足さない。本書は候補の oracle `CANDIDATE-U-BLPKT-001`〜`017` を記録する。正式 ID `U-BLPKT-*` への昇格は、citing test が main に入った後の docs PR で行う。
+対になる設計文書は `docs/design/harness/L6-function-design/blind-review-packet.md` の §4 方式、§5 不変条件、§6 単体契約である。共有の `docs/test-design/harness/L7-unit-test-design.md` には索引行を足さない。本書は候補の oracle `CANDIDATE-U-BLPKT-001`〜`020` を記録する。正式 ID `U-BLPKT-*` への昇格は、citing test が main に入った後の docs PR で行う。
 
 ## 2. fixture
 
@@ -43,6 +43,9 @@ owner: PM
 | `CANDIDATE-U-BLPKT-015` | 利用上限で降格しない | 入力: `runReview` が最初の呼び出しで失敗を返す consume。期待: `runReview` は 1 回だけ呼ばれ、model は選定結果 (fable) のまま、失敗がそのまま返る。opus での再実行は無い。反例: 失敗時に別の model で再試行する実装。レベル: unit。 |
 | `CANDIDATE-U-BLPKT-016` | 実経路での降格 | 入力: `projectReviewVerdict` に blind 系 role (`blind-reviewer`) の attestation と、`VERDICT: PASS` のみで `ATTACK:` 行が無い verdict file を渡す。同じ入力で ATTACK 行が 1 件ある場合も実行する。期待: 前者の receipt の verdict は `PASS-WEAK`、後者は `PASS`。receipt の鍵集合は変わらない。反例: 抽出値をそのまま記録する実装、`attackTrials` を receipt に足す実装。レベル: unit。 |
 | `CANDIDATE-U-BLPKT-017` | blind 以外では降格しない | 入力: role が `blind` で始まらない (`reviewer`) の attestation と、ATTACK 行が無い `VERDICT: PASS` の verdict file。期待: receipt の verdict は `PASS` のまま。blind 系 role でも FLAG は降格で変わらない。反例: 全 role に降格を適用する実装。レベル: unit。 |
+| `CANDIDATE-U-BLPKT-018` | blind role の出力契約 | 入力: `reviewOutputContract` に role `blind-reviewer` と `reviewer` を渡す。期待: blind の契約は行頭 `ATTACK:` の行で実際に試した反証を書く指示と、試みなかった PASS が PASS-WEAK になる旨と、字下げした `ATTACK:` の例を含む。`reviewer` の契約は role を渡さない契約と byte 単位で一致し、`ATTACK` を含まない。反例: 全 role に指示を足す実装、例を行頭に置く実装。レベル: unit。 |
+| `CANDIDATE-U-BLPKT-019` | 契約の echo は反証に数えない | 入力: blind の契約の本文と、その後に `VERDICT: PASS` だけを書いた verdict file を `projectReviewVerdict` (role `blind-reviewer`) に渡す。期待: 契約本文の `extractAttackTrials` は 0、receipt の verdict は `PASS-WEAK`。反例: 契約の例を行頭に置き echo で反証 1 件になる実装。レベル: unit。 |
+| `CANDIDATE-U-BLPKT-020` | 契約の例の round-trip | 入力: `reviewOutputContractExample("blind-reviewer")` (dedent 済みの例)。期待: 例は行頭 `ATTACK:` の行を 1 件持ち、例全体の `extractRoleVerdict(..., "blind-reviewer")` は `extractVerdict` と同じ値になる。例の `ATTACK:` 行に `VERDICT: PASS` を続けたログは `extractRoleVerdict` で PASS のまま。反例: parser が受理しない書式を例に示す実装。レベル: unit。 |
 
 ## 4. 既存テストとの関係
 
