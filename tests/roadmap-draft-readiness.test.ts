@@ -12,7 +12,12 @@ import {
   parseUpstreamRefs,
   readinessOfBody,
 } from "../src/roadmap/draft-readiness.ts";
-import { buildReport, renderRoadmapNext, selectNext } from "../src/roadmap/next.ts";
+import {
+  buildReport,
+  type IssueSnapshot,
+  renderRoadmapNext,
+  selectNext,
+} from "../src/roadmap/next.ts";
 import { withDraftReadiness } from "../src/roadmap/next-fetch.ts";
 import {
   createRoadmapNextPorts,
@@ -28,12 +33,18 @@ const PATH = "docs/design/harness/L6-function-design/x.md";
 const PAIR = "docs/test-design/harness/L7-x.md";
 const READY: DraftReadiness = { state: "ready" };
 const body = (...refs: string[]) => `### 上流の設計 revision\n\n${refs.join("\n")}\n\n### 他\nx`;
+const hit = (calls: string[], tag: string): DraftReadiness => {
+  calls.push(tag);
+  return READY;
+};
 const select = (labels: string[], readiness?: DraftReadiness, target = true) => {
   const input = makeInput([spec(150, { labels: ["lane:claude", ...labels] })]);
   const issue = input.issues[0];
   if (issue && target) {
-    issue.isAc046Target = true;
-    if (readiness) issue.draftReadiness = readiness;
+    const extended = issue as typeof issue &
+      Pick<IssueSnapshot, "isAc046Target" | "draftReadiness">;
+    extended.isAc046Target = true;
+    if (readiness) extended.draftReadiness = readiness;
   }
   return selectNext(input);
 };
@@ -271,8 +282,8 @@ describe("AC-046 draft issue readiness (#2477)", () => {
   it("CANDIDATE-U-DRAFTREADY-010: marker が無い Issue は port を呼ばずこの判定で除外されない", () => {
     const calls: string[] = [];
     const ports = {
-      sourceCheck: () => calls.push("s") && READY,
-      reviewCheck: () => calls.push("r") && READY,
+      sourceCheck: () => hit(calls, "s"),
+      reviewCheck: () => hit(calls, "r"),
     };
     const issue = makeInput([spec(150)]).issues[0];
     if (!issue) throw new Error("fixture");
@@ -287,8 +298,7 @@ describe("AC-046 draft issue readiness (#2477)", () => {
     const input = makeInput([spec(150)]);
     const issue = input.issues[0];
     if (!issue) throw new Error("fixture");
-    issue.isAc046Target = true;
-    issue.draftReadiness = READY;
+    Object.assign(issue, { isAc046Target: true, draftReadiness: READY });
     const { lane: _l, nowMs: _n, ...snapshotInput } = input;
     const text = serializeRoadmapSnapshot({
       schema_version: "roadmap-snapshot.v1",
@@ -347,7 +357,7 @@ describe("AC-046 draft issue readiness (#2477)", () => {
     expect(evaluated.isAc046Target).toBe(true);
     expect(evaluated.draftReadiness?.state).toBe("unknown");
     const input = makeInput([spec(150)]);
-    input.issues = [evaluated];
+    input.issues = [evaluated as unknown as (typeof input.issues)[number]];
     expect(selectNext(input).excluded).toEqual([{ number: 150, reason: "draft-evidence" }]);
   });
 });
