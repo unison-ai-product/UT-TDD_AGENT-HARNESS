@@ -60,6 +60,8 @@ blind review は「成果物を仕様と自分で走らせたテストだけで�
 
 `applyAttackDemotion` は、verdict が PASS で引数の `attackTrials` が 0 のとき PASS-WEAK を返す。PASS-WEAK と FLAG は変えない。降格は blind review の lane (`blind-review`) の verdict にだけ適用する。他の lane の既存の挙動は変えない。
 
+反証の記録の要求は packet だけでなく、live の blind 系 role (`blind` で始まる role) に注入する出力契約 (`reviewOutputContract`) にも載せる。契約は、実際に試した反証を結果とともに行頭 `ATTACK:` の行で書くこと、試みなかった PASS は PASS-WEAK になることを伝え、例は字下げして示す (§4.1 と `EXAMPLE_INDENT` と同じ理由で、契約を echo しただけでは反証に数えない)。他の role の契約は byte 単位で変えない。
+
 ### 4.3 reviewer の tier
 
 `reviewerTierAtLeastAuthor` は `MODEL_CAPABILITY_RANK` を使い、reviewer の rank が author の rank 以上のとき true を返す。どちらかの model が rank 表に無ければ false (未知を通さない)。rank は own property の数値だけを認め、継承キー (`toString`、`__proto__` 等) は未知として扱う。引数の順は (authorModel, reviewerModel) である。族をまたぐ比較も同じ表で行う。
@@ -122,6 +124,9 @@ blind review は「成果物を仕様と自分で走らせたテストだけで�
 | CANDIDATE-U-BLPKT-009 | 正本: L7 |
 | CANDIDATE-U-BLPKT-016 | 正本: L7 |
 | CANDIDATE-U-BLPKT-017 | 正本: L7 |
+| CANDIDATE-U-BLPKT-018 | 正本: L7 |
+| CANDIDATE-U-BLPKT-019 | 正本: L7 |
+| CANDIDATE-U-BLPKT-020 | 正本: L7 |
 
 ## 7. 実装順序 (別 PR)
 
