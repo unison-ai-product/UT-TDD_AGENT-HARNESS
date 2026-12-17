@@ -8,6 +8,17 @@ import { loadMoveTableInput, MoveTableInputError } from "../src/restructure/move
 import { normalizeMovePath } from "../src/restructure/move-table-validation.ts";
 import { scanReferences } from "../src/restructure/reference-scan.ts";
 import { buildRestructureCommit } from "../src/restructure/reference-codemod.ts";
+import { isMachineReadSourcePath } from "../src/restructure/machine-read-markdown.ts";
+
+// 契約分類の分類器は marked / typescript を読む。依存が解決できない環境 (node_modules の無い
+// 一時 tree) では分類器を使わず、no-op 分類を停止の免除に使わない (fail-close)。
+const classifyOccurrence = await import("../src/restructure/reference-contract-classification.ts").then(
+  (module) => module.classifyContractOccurrence,
+  (error) => {
+    if (error?.code === "ERR_MODULE_NOT_FOUND") return undefined;
+    throw error;
+  },
+);
 
 class ContractStop extends Error {
   constructor(reason, detail, options) {
@@ -91,6 +102,10 @@ function runCodemodWithInput(args, internalInput = {}) {
     const requiredBlobOids = new Set([
       ...scan.hits.map((hit) => hit.blob),
       ...selectedEntries.map((entry) => entry.blob),
+      // 機械読みの md の集合 M の M2 は、src/・tests/・scripts/・.claude/hooks/ の内容から導く。
+      ...effectiveEntries
+        .filter((entry) => isMachineReadSourcePath(entry.path))
+        .map((entry) => entry.oid),
     ]);
     const baseBlobs = readBlobs(
       repo,
@@ -111,6 +126,7 @@ function runCodemodWithInput(args, internalInput = {}) {
       selection: loaded.selection,
       normalizePath: normalizeMovePath,
       commitMessage: `restructure codemod ${baseCommit}`,
+      ...(classifyOccurrence ? { classifyOccurrence } : {}),
       ...(effectiveTree ? { effectiveTree } : {}),
     });
     return {
