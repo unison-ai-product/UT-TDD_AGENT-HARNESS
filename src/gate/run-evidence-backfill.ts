@@ -11,6 +11,27 @@ import {
 /** envelope 導入前の writer が必ず書いていた key (L6 record-schema-update-gate.md §13)。 */
 export const GATE_RUN_LEGACY_REQUIRED_KEYS = ["gate_run_id", "gate_id", "checked_at"] as const;
 
+/** consumer root から root までの各段が、リンクでない通常の directory か (lstat の失敗は呼び出し側で扱う)。 */
+function rootIsPlainDirectoryChain(consumerRoot: string): boolean {
+  let ancestor = consumerRoot;
+  for (const segment of GATE_RUN_EVIDENCE_ROOT.split("/")) {
+    ancestor = join(ancestor, segment);
+    const stat = lstatSync(ancestor);
+    if (stat.isSymbolicLink() || !stat.isDirectory()) return false;
+  }
+  return true;
+}
+
+/** リンクでない通常の file か。lstat できなければ false。 */
+function isPlainFile(path: string): boolean {
+  try {
+    const stat = lstatSync(path);
+    return !stat.isSymbolicLink() && stat.isFile();
+  } catch {
+    return false;
+  }
+}
+
 /**
  * envelope の無い過去の gate 実行の証跡に envelope を加算する (idempotent、CANDIDATE-U-RSUPG-021)。
  * 対象は root 直下の `.json` で、`schema_id` と `schema_revision` の両方が無く、`schema_version === 1` で、
@@ -22,12 +43,7 @@ export function backfillGateRunEnvelopes(consumerRoot: string): string[] {
   const dir = join(consumerRoot, GATE_RUN_EVIDENCE_ROOT);
   let names: string[];
   try {
-    let ancestor = consumerRoot;
-    for (const segment of GATE_RUN_EVIDENCE_ROOT.split("/")) {
-      ancestor = join(ancestor, segment);
-      const stat = lstatSync(ancestor);
-      if (stat.isSymbolicLink() || !stat.isDirectory()) return [];
-    }
+    if (!rootIsPlainDirectoryChain(consumerRoot)) return [];
     names = readdirSync(dir).filter((n) => n.endsWith(".json"));
   } catch {
     return [];
@@ -35,13 +51,8 @@ export function backfillGateRunEnvelopes(consumerRoot: string): string[] {
   const changed: string[] = [];
   for (const name of names) {
     const path = join(dir, name);
+    if (!isPlainFile(path)) continue;
     let value: unknown;
-    try {
-      const stat = lstatSync(path);
-      if (stat.isSymbolicLink() || !stat.isFile()) continue;
-    } catch {
-      continue;
-    }
     try {
       value = JSON.parse(readFileSync(path, "utf8"));
     } catch {
