@@ -876,7 +876,7 @@ attemptを加算し、retry可能な`pending`を維持する。
 
 #### S7 で registry から外した表
 
-L6「PLAN 機構退役」§3 の9表と対応する索引を、S7 で harness.db の schema registry から外す。対象は `plan_registry`、`schedule_entries`、`activation_entries`、`activation_schedule_reviews`、`execution_readiness_projection`、`roadmap_rollups`、`roadmap_band_coverage`、`roadmap_gate_progress`、`github_review_lane_receipts`。既存 DB の物理表・索引・行は保持し、新規投影からの読み書きは退役する。
+L6「PLAN 機構退役」§3 の旧表・旧索引 union manifest を S7 で schema registry から外し、版付き migration で退役する。既知4 shape (`0321f31c`、`d77dad26f`、`4cc1f8577`、`07aafdf90`) の表/索引数は順に9/11、7/9、4/3、0/0。最後の0/0は既知の正例であり、全shapeに9表や11索引を要求しない。正確な集合はL6 §3に従い、その集合からの追加欠落、未知 schema / index / dependency は migration を拒否し、`user_version` を更新しない。migration経路は既知v30 shapeに加え `user_version` 31/32のDBからも旧表が残る状態を検証する。ファイルDBの旧表unionに行がある場合だけ専用読取接続からSQLite online backup APIで整合した全DB snapshotを `.ut-tdd/archive/plan-retirement-v33/` の新規pathへ作り、read-only再open後、旧表ごとの列名・順序・宣言型・全行値・SQLite storage class・重複数を元DBと照合する。receipt行も同じ全列比較を行い、Git tag/archive/review evidenceに依存しない。path衝突・再試行では新しい試行IDを使って上書きを避け、Packでもgitなしで読める。snapshot作成・再openに失敗した場合は有効なsnapshotなしとして停止しDBは不変、memory DBまたは全旧表が空ならfile snapshotを作らない。migrationは書込排他を取得した後、最初のDROP前に再照合し、snapshot後の書込みずれを拒否する。空確認後に非空へ変わっていた場合も、snapshot無しでDROPせず停止する。途中 / commit失敗時にDBのDDL・行・`user_version` はtransaction開始時のまま、作成済みsnapshotは保持する。成功後のsnapshotは復元専用で、読取・rebuild・継続書込の経路にせず二重管理しない。v30 由来の `vmodel_source_target_edges.target_type` と `vmodel_item_target_edges.target_kind` の小文字 `plan_alias` CHECK drift も既知形状だけを現行 CHECK へ移行する。成功後は旧表・旧索引が 0 件で schema / index / constraint 集合が fresh DB と完全一致する。詳しい oracle は L7 `CANDIDATE-U-PLANRET-029`。
 
 ### Execution Episode / GitHub配送の目標テーブル（後続降下）
 
