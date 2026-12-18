@@ -52,10 +52,8 @@ interface WorkflowRequirement {
   patterns: { pattern: RegExp; message: string }[];
 }
 
-// 論理名 (診断に出す path) は移動前の repo 相対 path のまま保つ。実際に読む path は resolvePlacedDoc で
-// 移動表から引く (#2876)。旧 root が移動後も残るため、論理名をそのまま existsSync に渡すと黙って空になる。
+// 診断に出す論理名 (旧配置の path)。読むときは resolvePlacedDoc で移動後の配置を先に引く (#2876)。
 const DDD_TDD_POLICY_PATH = "docs/governance/ddd-tdd-rules.md";
-const L7_UNIT_TEST_DESIGN_PATH = "docs/test-design/harness/L7-unit-test-design.md";
 const L8_INTEGRATION_TEST_DESIGN_PATH = "docs/test-design/harness/L8-integration-test-design.md";
 
 const REQUIRED_RULE_IDS = [
@@ -139,14 +137,8 @@ function collectDocs(repoRoot: string, relDir: string, scope: DddTddDocScope): D
   return docs.sort((a, b) => a.path.localeCompare(b.path));
 }
 
-/**
- * 論理名の文書を実際に読む絶対 path。移動表で写した新配置の path を先に見て、無ければ旧配置を返す
- * (どちらも無いときは旧配置。読み手の existsSync で欠落として扱う)。
- */
-function resolvePlacedDoc(repoRoot: string, logicalPath: string): string {
-  const placed = join(repoRoot, placedDocId(logicalPath));
-  return existsSync(placed) ? placed : join(repoRoot, logicalPath);
-}
+const resolvePlacedDoc = (root: string, path: string): string =>
+  existsSync(join(root, placedDocId(path))) ? join(root, placedDocId(path)) : join(root, path);
 
 function maybeRead(repoRoot: string, logicalPath: string): string {
   const absPath = resolvePlacedDoc(repoRoot, logicalPath);
@@ -773,7 +765,7 @@ const UNIT_ORACLE_SKELETON = /^(-|—|todo|tbd|placeholder|骨格|n\/a|wip)$/i;
  * 除く残り全セルを連結して評価する (inline `|` で expected が分割されても拾う、QA review Minor 反映)。
  */
 function unitOracleSubstanceViolations(l7Text: string): DddTddViolation[] {
-  const path = L7_UNIT_TEST_DESIGN_PATH;
+  const path = "docs/test-design/harness/L7-unit-test-design.md";
   const violations: DddTddViolation[] = [];
   for (const [index, line] of l7Text.split(/\r?\n/).entries()) {
     // 多セグメント oracle id を許容しつつ末尾 `-NNN` 必須 (`U-ID` ヘッダは末尾数字なしで除外)。

@@ -4,7 +4,7 @@
  * 移動後の path は移動表 (placedDocId) で作り、旧 root の dir は移動後も残る (existsSync が真のまま) 形にする。
  * 診断に出す path は論理名 (旧配置の repo 相対 path) のまま変わらないことも確かめる。
  */
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
@@ -52,7 +52,11 @@ function bothLayouts(files: Record<string, string>): Record<Layout, string> {
   return { old: buildTree("old", files), moved: buildTree("moved", files) };
 }
 
-const snapshotText = (path: string): string => readFileSync(join(snapshotRoot, path), "utf8");
+/** 実 snapshot の文書を論理名 (旧配置の path) で読む。移動後の実体を先に見て、無ければ旧配置を読む。 */
+function snapshotText(path: string): string {
+  const placed = join(snapshotRoot, placedDocId(path));
+  return readFileSync(existsSync(placed) ? placed : join(snapshotRoot, path), "utf8");
+}
 
 const POLICY = "docs/governance/ddd-tdd-rules.md";
 const L8 = "docs/test-design/harness/L8-integration-test-design.md";
