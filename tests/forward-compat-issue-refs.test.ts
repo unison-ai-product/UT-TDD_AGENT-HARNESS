@@ -74,6 +74,23 @@ describe("forward-compat issue-ref lint (AC-111 c)", () => {
       expect(refs("color: #123456;\nbg #00112233 here\n")).toEqual([]);
     });
 
+    it("CANDIDATE-U-FCR-012: 色値の隣の6桁・8桁 Issue 参照は文脈で個別に数える", () => {
+      expect(refs("color: #123456; see #12345678 and issue #123456, color: #123456;\n")).toEqual([
+        bare(1),
+        bare(1),
+      ]);
+    });
+
+    it("CANDIDATE-U-FCR-012: 色値の後にセミコロンがない6桁・8桁参照も数える", () => {
+      expect(
+        refs("color: #123456 see #12345678 and issue #123456, color: red, see #123456\n"),
+      ).toEqual([bare(1), bare(1), bare(1)]);
+    });
+
+    it("CANDIDATE-U-FCR-012: border・fill・色コードラベルの6桁値は色として扱う", () => {
+      expect(refs("border: 1px solid #123456;\nfill: #123456;\n色コード #123456\n")).toEqual([]);
+    });
+
     it("CANDIDATE-U-FCR-012: fence は同じ文字・同じ以上の長さで閉じる (4 個の中の 3 個では閉じない)", () => {
       const text = ["````", "```", "#2319", "```", "````", "#2320", ""].join("\n");
       expect(refs(text)).toEqual([bare(6)]);
