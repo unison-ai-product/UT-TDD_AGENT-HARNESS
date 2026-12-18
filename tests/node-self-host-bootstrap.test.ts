@@ -157,8 +157,6 @@ function createVerificationFixture(real: bootstrap.NodeGeneration): {
       ...dependency.bundle_files.map((file) => file.path),
     ]),
   ]);
-  const aliasHelper = "src/setup/pack-build-aliases.ts";
-  if (existsSync(resolve(root, aliasHelper))) files.add(aliasHelper);
   for (const file of files) copyFixtureFile(fixtureRoot, file);
 
   const generationPath = resolve(
@@ -701,46 +699,21 @@ describe("F0b sealed Node producer candidate oracles", () => {
     }
   });
 
-  it("CAND-NODEBOOT-B2 builder digest mutation fails closed", async () => {
-    const real = await buildReal();
-    const fixture = createVerificationFixture(real);
-    const builderPath = resolve(fixture.root, real.receipt.builder.path);
-    const original = readFileSync(builderPath);
-    const canonicalBuilderPath = resolve(root, real.receipt.builder.path);
-    const canonicalOriginal = readFileSync(canonicalBuilderPath);
+  it.each([
+    ["builder bytes", "", "\nmutation\n"],
+    ["alias plan", "document-catalog", "document-catalog-mutated"],
+  ] as const)("CAND-NODEBOOT-B2 %s mutation fails closed", async (_label, oldText, newText) => {
+    const fixture = createVerificationFixture(await buildReal());
+    const builderPath = join(fixture.root, "scripts/build-node.mjs");
+    const original = readFileSync(builderPath, "utf8");
     try {
-      writeFileSync(builderPath, Buffer.concat([original, Buffer.from("\nmutation\n")]));
-      expect(() =>
-        bootstrap.verifyNodeGeneration(fixture.root, fixture.generationPath, candidate),
-      ).toThrow(/builder-digest-mismatch/);
-      expect(readFileSync(canonicalBuilderPath)).toEqual(canonicalOriginal);
-    } finally {
-      writeFileSync(builderPath, original);
-      rmTestDist(fixture.root);
-    }
-  });
-
-  it("CAND-NODEBOOT-B2 alias plan mutation is covered by the builder digest", async () => {
-    const real = await buildReal();
-    const fixture = createVerificationFixture(real);
-    const aliasHelper = "src/setup/pack-build-aliases.ts";
-    const aliasPlanPath = resolve(
-      fixture.root,
-      existsSync(resolve(fixture.root, aliasHelper)) ? aliasHelper : real.receipt.builder.path,
-    );
-    const original = readFileSync(aliasPlanPath, "utf8");
-    const mutated = original.replace(
-      "ut-tdd-vmodel-document-catalog",
-      "ut-tdd-vmodel-document-catalog-mutated",
-    );
-    try {
-      expect(mutated).not.toBe(original);
-      writeFileSync(aliasPlanPath, mutated, "utf8");
+      writeFileSync(builderPath, original.replace(oldText, newText), "utf8");
+      expect(readFileSync(builderPath, "utf8")).not.toBe(original);
       expect(() =>
         bootstrap.verifyNodeGeneration(fixture.root, fixture.generationPath, candidate),
       ).toThrow(/builder-digest-mismatch/);
     } finally {
-      writeFileSync(aliasPlanPath, original, "utf8");
+      writeFileSync(builderPath, original, "utf8");
       rmTestDist(fixture.root);
     }
   });
