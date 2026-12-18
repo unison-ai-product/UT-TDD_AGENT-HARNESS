@@ -175,6 +175,52 @@ describe("post-move design protection (f): in-prefix and multi-target", () => {
       if (r.ok) expect(sorted(r.implementation)).toEqual(expected);
     }
   });
+
+  it("CANDIDATE-U-PLACEGUARD-040: canonical-root file splits retain exact targets", async () => {
+    const api = await load<{
+      derivePostMovePaths(input: { current: ProtectionPaths; moveTable: MoveTable }): {
+        ok: boolean;
+        protected?: string[];
+        protectedFileTargets?: string[];
+      };
+    }>();
+    const moves = [
+      {
+        from: "docs/test-design/harness/L7-a.md",
+        to: "dev/docs/test-design/harness/L7-unit/L7-a.md",
+        kind: "file" as const,
+      },
+      {
+        from: "docs/test-design/harness/L8-b.md",
+        to: "dev/docs/test-design/harness/L9-integration/L8-b.md",
+        kind: "file" as const,
+      },
+    ];
+    for (const ordered of [moves, [...moves].reverse()]) {
+      const r = api.derivePostMovePaths({ current: CURRENT, moveTable: moveTable(ordered) });
+      expect(r).toMatchObject({ ok: true, protected: ["dev/docs/test-design/"] });
+      expect(r.protectedFileTargets).toEqual(ordered.map((move: { to: string }) => move.to).sort());
+    }
+  });
+
+  it.each([
+    "dev/docs/governance/L8-b.md",
+    "dev/test-design/L8-b.md",
+  ])("CANDIDATE-U-PLACEGUARD-041: rejects unrelated destination root %s", async (badTarget) => {
+    const api = await load();
+    const r = api.derivePostMovePaths({
+      current: CURRENT,
+      moveTable: moveTable([
+        {
+          from: "docs/test-design/harness/L7-a.md",
+          to: "dev/docs/test-design/harness/L7-unit/L7-a.md",
+          kind: "file",
+        },
+        { from: "docs/test-design/harness/L8-b.md", to: badTarget, kind: "file" },
+      ]),
+    });
+    expect(r).toEqual({ ok: false, code: "prefix_split", prefix: "docs/test-design/" });
+  });
 });
 
 describe("post-move design protection (f): readiness", () => {
