@@ -1,4 +1,3 @@
-import { execFileSync } from "node:child_process";
 import type { Command } from "commander";
 import { createGhBackflowPorts, runBackflowCheck } from "../github/backflow-check.ts";
 import { runDesignProtectionCommandWithFreezeGate } from "../github/design-protection.ts";
@@ -26,8 +25,8 @@ export function registerGithubGuardCommands(github: Command): void {
     .description(
       "backflow の重複 path を正の Issue へ 1 件のコメント (event) として集める (UTV4-AC-060 a)",
     )
-    .action(() => {
-      const outcome = runBackflowCheck(createGhBackflowPorts(execFileSync));
+    .action(async () => {
+      const outcome = await runBackflowCheck(createGhBackflowPorts());
       for (const finding of outcome.findings) process.stdout.write(`${finding}\n`);
       process.exitCode = outcome.exitCode;
     });

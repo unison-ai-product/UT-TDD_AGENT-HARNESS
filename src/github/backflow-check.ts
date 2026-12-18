@@ -9,17 +9,17 @@ import {
   type BackflowIssueSnapshot,
   findBackflowDuplicates,
 } from "./backflow-duplicates.ts";
-import { GH_COMMAND_TIMEOUT_MS, ghCommandEnv } from "./gh-command.ts";
+import { runGh } from "./gh-command.ts";
 
 /** gh issue list の --limit。これに達したら一覧が切れている可能性があるため不完全として扱う。 */
 export const BACKFLOW_LIST_LIMIT = 1000;
 
 export interface BackflowCheckPorts {
   /** 読めなければ throw する。 */
-  listBackflowIssues(): BackflowIssueSnapshot[];
+  listBackflowIssues(): Promise<BackflowIssueSnapshot[]>;
   /** 正の Issue の既存コメント本文。読めなければ throw する。 */
-  listIssueComments(number: number): string[];
-  commentOnIssue(number: number, body: string): void;
+  listIssueComments(number: number): Promise<string[]>;
+  commentOnIssue(number: number, body: string): Promise<void>;
 }
 
 export interface BackflowCheckOutcome {
@@ -42,10 +42,10 @@ function duplicateFindings(duplicates: BackflowDuplicate[]): string[] {
   );
 }
 
-export function runBackflowCheck(ports: BackflowCheckPorts): BackflowCheckOutcome {
+export async function runBackflowCheck(ports: BackflowCheckPorts): Promise<BackflowCheckOutcome> {
   let issues: BackflowIssueSnapshot[];
   try {
-    issues = ports.listBackflowIssues();
+    issues = await ports.listBackflowIssues();
   } catch {
     return failed("backflow_issue_list_unreadable");
   }
@@ -66,7 +66,7 @@ export function runBackflowCheck(ports: BackflowCheckPorts): BackflowCheckOutcom
   const existing = new Map<number, string[]>();
   try {
     for (const canonical of byCanonical.keys()) {
-      existing.set(canonical, ports.listIssueComments(canonical));
+      existing.set(canonical, await ports.listIssueComments(canonical));
     }
   } catch {
     return failed("backflow_comments_unreadable");
@@ -79,7 +79,7 @@ export function runBackflowCheck(ports: BackflowCheckPorts): BackflowCheckOutcom
       body.split(/\r?\n/).includes(line),
     );
     if (already) continue;
-    ports.commentOnIssue(canonical, line);
+    await ports.commentOnIssue(canonical, line);
     posted.push(canonical);
   }
 
@@ -87,19 +87,8 @@ export function runBackflowCheck(ports: BackflowCheckPorts): BackflowCheckOutcom
   return { exitCode: findings.length > 0 ? 1 : 0, findings, posted };
 }
 
-type ExecFileSync = (
-  command: string,
-  args: string[],
-  options: { encoding: "utf8"; timeout: number; env: NodeJS.ProcessEnv },
-) => string;
-
-function ghOptions() {
-  return {
-    encoding: "utf8" as const,
-    timeout: GH_COMMAND_TIMEOUT_MS,
-    env: ghCommandEnv(process.env),
-  };
-}
+/** gh を非同期で実行して stdout を返す関数。 */
+export type RunGh = (args: readonly string[]) => Promise<string>;
 
 function toSnapshot(value: unknown): BackflowIssueSnapshot {
   const item = value as {
@@ -131,33 +120,29 @@ function toSnapshot(value: unknown): BackflowIssueSnapshot {
 }
 
 /** `gh` を使う既定の port。取得の失敗は throw し、runBackflowCheck が fail-close に扱う。 */
-export function createGhBackflowPorts(runGh: ExecFileSync): BackflowCheckPorts {
+export function createGhBackflowPorts(run: RunGh = runGh): BackflowCheckPorts {
   return {
-    listBackflowIssues() {
+    async listBackflowIssues() {
       const parsed: unknown = JSON.parse(
-        runGh(
-          "gh",
-          [
-            "issue",
-            "list",
-            "--label",
-            "backflow",
-            "--state",
-            "open",
-            "--limit",
-            String(BACKFLOW_LIST_LIMIT),
-            "--json",
-            "number,state,labels,body",
-          ],
-          ghOptions(),
-        ),
+        await run([
+          "issue",
+          "list",
+          "--label",
+          "backflow",
+          "--state",
+          "open",
+          "--limit",
+          String(BACKFLOW_LIST_LIMIT),
+          "--json",
+          "number,state,labels,body",
+        ]),
       );
       if (!Array.isArray(parsed)) throw new Error("backflow_issue_list_unreadable");
       return parsed.map(toSnapshot);
     },
-    listIssueComments(number) {
+    async listIssueComments(number) {
       const parsed = JSON.parse(
-        runGh("gh", ["issue", "view", String(number), "--json", "comments"], ghOptions()),
+        await run(["issue", "view", String(number), "--json", "comments"]),
       ) as { comments?: unknown } | null;
       if (!Array.isArray(parsed?.comments)) throw new Error("backflow_comments_unreadable");
       return parsed.comments.map((comment) => {
@@ -166,8 +151,8 @@ export function createGhBackflowPorts(runGh: ExecFileSync): BackflowCheckPorts {
         return body;
       });
     },
-    commentOnIssue(number, body) {
-      runGh("gh", ["issue", "comment", String(number), "--body", body], ghOptions());
+    async commentOnIssue(number, body) {
+      await run(["issue", "comment", String(number), "--body", body]);
     },
   };
 }
