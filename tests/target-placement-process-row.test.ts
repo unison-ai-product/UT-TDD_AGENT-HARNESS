@@ -24,11 +24,19 @@ interface PlacementApi {
     | { ok: true; moves: { from: string; to: string; kind: string }[] }
     | { ok: false; code: string; detail: string[] };
 }
+interface PathMappingApi {
+  mapMovedPath(
+    path: string,
+    moves: readonly { from: string; to: string; kind: string }[],
+  ): string | undefined;
+}
 
 const registry = async () =>
   (await importRepoModule("src/schema/file-placement.ts")) as unknown as Registry;
 const api = async () =>
   (await importRepoModule("src/restructure/target-placement.ts")) as unknown as PlacementApi;
+const pathMapping = async () =>
+  (await importRepoModule("src/restructure/reference-rewrite.ts")) as unknown as PathMappingApi;
 const treesOf = (files: readonly string[]): string[] => {
   const trees = new Set<string>();
   for (const file of files) {
@@ -41,7 +49,7 @@ const treesOf = (files: readonly string[]): string[] => {
 
 describe("Issue #2412 process placement row", () => {
   it("CANDIDATE-U-TPREG-028: promotes all docs/process files, including G11 and G13 evidence", async () => {
-    const [fp, placement] = await Promise.all([registry(), api()]);
+    const [fp, placement, mapping] = await Promise.all([registry(), api(), pathMapping()]);
     const row = fp.TARGET_PLACEMENT_ROWS.find((candidate) => candidate.id === "TPR-079");
     expect(row).toMatchObject({
       id: "TPR-079",
@@ -88,11 +96,16 @@ describe("Issue #2412 process placement row", () => {
     });
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(result.moves).toContainEqual({
+    const processMoves = result.moves.filter((move) => move.from === "docs/process");
+    expect(processMoves).toHaveLength(1);
+    expect(processMoves[0]).toEqual({
       from: "docs/process",
       to: "dev/docs/process",
       kind: "dir",
     });
+    expect(processFiles.map((path) => mapping.mapMovedPath(path, result.moves))).toEqual(
+      processFiles.map((path) => `dev/${path}`),
+    );
   });
 
   it("CANDIDATE-U-TPREG-029: rejects an injected TRN-016 overlapping TPR-079", async () => {
