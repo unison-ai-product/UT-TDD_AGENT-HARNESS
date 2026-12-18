@@ -12,7 +12,7 @@ const GROUP_EXPR = `${DOLLAR}{{ github.workflow }}-${DOLLAR}{{ github.head_ref |
 const PR_EVENTS = ["pull_request", "pull_request_target"];
 // merge-hold.yml は status を書く job を PR ごとに直列化する (L6 merge-readiness-required-check §7、I12)。
 // 取り消すと同じ PR のラベルの event が落ちるので、workflow 単位の cancel 規則の代わりに
-// 下の専用の検査 (workflow 単位の定数 group、cancel-in-progress: false) を適用する。
+// 下の専用の検査 (job 単位の concurrency、cancel-in-progress: false) を適用する。
 const SERIALIZED_STATUS_WRITERS = ["merge-hold.yml"];
 
 function listWorkflowFiles(): string[] {
@@ -92,11 +92,13 @@ describe("CI workflow concurrency (superseded run の取り消し)", () => {
 describe("状態を書く workflow の直列化 (merge-hold)", () => {
   it.each(
     SERIALIZED_STATUS_WRITERS,
-  )("%s は定数 group で cancel しない workflow 単位の concurrency を持つ", (file) => {
+  )("%s は job 単位で cancel しない concurrency を持つ", (file) => {
     const wf = parseYaml(readWorkflow(file)) as Workflow & {
-      jobs: Record<string, { concurrency?: unknown }>;
+      jobs: Record<string, { concurrency?: { "cancel-in-progress"?: unknown } }>;
     };
-    expect(wf.concurrency).toEqual({ group: "merge-hold", "cancel-in-progress": false });
-    for (const job of Object.values(wf.jobs)) expect(job.concurrency).toBeUndefined();
+    expect(wf.concurrency).toBeUndefined();
+    const writers = Object.values(wf.jobs).filter((job) => job.concurrency !== undefined);
+    expect(writers.length).toBeGreaterThan(0);
+    for (const job of writers) expect(job.concurrency?.["cancel-in-progress"]).toBe(false);
   });
 });
