@@ -57,6 +57,23 @@ describe("backflow-check の集約 (#2477 AC-060 a)", () => {
     expect(second.findings).toEqual(first.findings);
   });
 
+  it("CANDIDATE-U-LBLCTL-017: 不正な Design path が 1 件でもあれば、有効な重複があってもコメントは 1 件も付けない (L6 §4.1 (2))", () => {
+    const repo: FakeRepo = {
+      issues: [
+        backflow(20, path),
+        backflow(21, path),
+        { number: 23, state: "OPEN", labels: ["backflow"], body: "### Observed state\n\nx" },
+      ],
+      comments: {},
+      posts: [],
+    };
+    const outcome = runBackflowCheck(fakePorts(repo));
+    expect(repo.posts).toEqual([]);
+    expect(outcome.posted).toEqual([]);
+    expect(outcome.exitCode).toBe(1);
+    expect(outcome.findings).toContain("backflow_design_path_invalid:#23");
+  });
+
   it("CANDIDATE-U-LBLCTL-018: 重複のない open の backflow はコメントも finding も出さず exit 0", () => {
     const repo: FakeRepo = {
       issues: [backflow(20, path), backflow(22, "docs/other.md")],
