@@ -230,6 +230,24 @@ describe("ページ送り (merge-hold の最新 status の取りこぼし防止)
     expect(rec.statuses).toHaveLength(0);
   });
 
+  it("49 ページ満杯の後、50 ページ目で終端を確認した全件を返す", async () => {
+    const requested: number[] = [];
+    const pages = [
+      ...Array.from({ length: 49 }, (_, page) =>
+        Array.from({ length: 100 }, (_, i) => ({ context: `page-${page + 1}-${i}` })),
+      ),
+      [{ context: "terminal-page-entry" }],
+    ];
+    const all = await collectPaged((page) => {
+      requested.push(page);
+      return pages[page - 1] ?? [];
+    }, 100);
+
+    expect(requested).toEqual(Array.from({ length: 50 }, (_, i) => i + 1));
+    expect(all).toHaveLength(49 * 100 + 1);
+    expect(all.at(-1)).toEqual({ context: "terminal-page-entry" });
+  });
+
   it("50 ページ目が満杯なら部分 status で判定・投稿しない", async () => {
     const statuses: Array<{ state: string; description: string }> = [];
     const requested: number[] = [];
