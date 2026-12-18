@@ -30,6 +30,7 @@ const SEED: Record<string, string> = {
 const RETIRE_SUBJECT = "refactor(retire): feature-x を退役";
 
 interface Edit {
+  seedExtras?: Record<string, string>;
   write?: Record<string, string>;
   remove?: string[];
   rename?: [string, string][];
@@ -60,7 +61,8 @@ function scenario(edit: Edit): { root: string; base: string; head: string } {
   git(root, "init", "--quiet");
   git(root, "config", "user.email", "test@example.invalid");
   git(root, "config", "user.name", "UT-TDD test");
-  for (const [path, content] of Object.entries(SEED)) put(root, path, content);
+  for (const [path, content] of Object.entries({ ...SEED, ...edit.seedExtras }))
+    put(root, path, content);
   git(root, "add", "-A");
   git(root, "commit", "--quiet", "-m", "seed");
   for (const subject of edit.before ?? [])
@@ -273,6 +275,30 @@ describe("design-protection retirement contract Red", { timeout: 180_000 }, () =
     }
   });
 
+  it("U-DPROT-071b: new-root test ID remains and blocks retirement", () => {
+    const { result, root } = check({
+      ...STANDARD,
+      seedExtras: { "dev/tests/feature-x-extra.test.ts": SEED["tests/feature-x.test.ts"] ?? "" },
+    });
+    try {
+      expect(reasons(result).map((r) => r.code)).toEqual(["retire-id-mismatch"]);
+    } finally {
+      cleanup(root);
+    }
+  });
+
+  it("U-DPROT-072b: new-root design ID remains and blocks retirement", () => {
+    const { result, root } = check({
+      ...STANDARD,
+      seedExtras: { "dev/docs/test-design/harness/L7-featx-extra.md": SEED[L7] ?? "" },
+    });
+    try {
+      expect(reasons(result).map((r) => r.code)).toEqual(["retire-id-mismatch"]);
+    } finally {
+      cleanup(root);
+    }
+  });
+
   it("CANDIDATE-U-DPROT-073: 保護 path への追加・rename・実装の移動出しは BLOCK", () => {
     const cases: [Edit, string][] = [
       [
@@ -371,6 +397,43 @@ describe("design-protection retirement contract Red", { timeout: 180_000 }, () =
     }
   });
 
+  it("U-DPROT-075b: old/new alias blobs must agree and tree read failure blocks", () => {
+    const aliases = [
+      "docs/test-design/harness/L7-featx-alias.md",
+      "dev/docs/test-design/harness/L7-unit/L7-featx-alias.md",
+    ] as const;
+    const identical = check({
+      ...STANDARD,
+      seedExtras: { [aliases[0]]: "U-FEATX-001\n", [aliases[1]]: "U-FEATX-001\n" },
+    });
+    try {
+      expect(reasons(identical.result).map((r) => r.code)).not.toContain("retire-read-failed");
+    } finally {
+      cleanup(identical.root);
+    }
+    const different = check({
+      ...STANDARD,
+      seedExtras: { [aliases[0]]: "U-FEATX-001\n", [aliases[1]]: "U-FEATX-002\n" },
+    });
+    try {
+      expect(reasons(different.result).map((r) => r.code)).toContain("retire-read-failed");
+    } finally {
+      cleanup(different.root);
+    }
+    const failingTree = check(STANDARD, (port) => ({
+      run(args) {
+        if (args[0] === "ls-tree")
+          throw new GitDiffAdapterError("git-command-failed", "tree failed");
+        return port.run(args);
+      },
+    }));
+    try {
+      expect(reasons(failingTree.result).map((r) => r.code)).toContain("retire-read-failed");
+    } finally {
+      cleanup(failingTree.root);
+    }
+  });
+
   it("CANDIDATE-U-DPROT-076: 環境変数で結果が変わらず repo を書かない", () => {
     const s = scenario(STANDARD);
     try {
@@ -404,7 +467,11 @@ describe("design-protection retirement contract Red", { timeout: 180_000 }, () =
       expect(state()).toEqual(before);
       expect(new Set(calls).size).toBeGreaterThan(0);
       for (const name of calls)
-        expect(["log", "diff", "grep", "rev-parse", "merge-base"]).toContain(name);
+        expect(["log", "diff", "grep", "ls-tree", "cat-file", "rev-parse", "merge-base"]).toContain(
+          name,
+        );
+      const treeCalls = calls.filter((name) => name === "ls-tree");
+      expect(treeCalls.length).toBeGreaterThanOrEqual(2);
     } finally {
       cleanup(s.root);
     }

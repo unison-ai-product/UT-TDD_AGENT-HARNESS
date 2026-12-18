@@ -5,7 +5,9 @@ import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 import * as designProtection from "../src/github/design-protection.ts";
+import { SystemGitCommandPort } from "../src/github/git-diff.ts";
 import { analyzeGithubCiPolicy, loadGithubCiPolicyDocs } from "../src/lint/github-ci-policy.ts";
+import { dualRootDirs } from "../src/shared/dual-root-docs.ts";
 import { gitTextRaw as git } from "./support/git.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
@@ -133,6 +135,56 @@ function inventory(root: string, prefixes: readonly string[]): Map<string, strin
 }
 
 describe("design-protection L7 candidate Red (PR #981)", () => {
+  it("U-DPROT-030b: new design creation is allowed; later edit/delete are protected", () => {
+    const { root, base } = initRepo({ "src/a.ts": "one\n" });
+    try {
+      const design = "dev/docs/design/harness/new.md";
+      writeRepoFile(root, "src/a.ts", "two\n");
+      writeRepoFile(root, design, "new design\n");
+      const addCommit = commit(root, "source and add new-root design");
+      const port = new SystemGitCommandPort(root);
+      expect(
+        designProtection.checkDesignProtection({ baseRef: base, headRef: addCommit, git: port }).ok,
+      ).toBe(true);
+
+      const addBase = addCommit;
+      writeRepoFile(root, "src/a.ts", "three\n");
+      writeRepoFile(root, design, "edited design\n");
+      const editCommit = commit(root, "source and edit protected design");
+      expect(
+        designProtection.checkDesignProtection({ baseRef: addBase, headRef: editCommit, git: port })
+          .violations,
+      ).toContainEqual({ code: "protected-modified", path: design });
+
+      const editBase = editCommit;
+      git(root, "rm", design);
+      writeRepoFile(root, "src/a.ts", "four\n");
+      const deleteCommit = commit(root, "source and delete protected design");
+      expect(
+        designProtection.checkDesignProtection({
+          baseRef: editBase,
+          headRef: deleteCommit,
+          git: port,
+        }).violations,
+      ).toContainEqual({ code: "protected-deleted", path: design });
+
+      const standardEdit = designProtection.checkDesignProtection({
+        baseRef: addBase,
+        headRef: editCommit,
+        git: port,
+      });
+      expect(standardEdit.violations).toContainEqual({ code: "protected-modified", path: design });
+      const explicit = designProtection.checkDesignProtection({
+        baseRef: addBase,
+        headRef: editCommit,
+        git: port,
+        paths: { implementation: ["src/"], protected: ["docs/design/", "docs/test-design/"] },
+      });
+      expect(explicit.ok).toBe(true);
+    } finally {
+      removeRepo(root);
+    }
+  });
   it("U-DPROT-016: workflowからstepを消す/skip-ifへ変えるとpolicyが拒否する", () => {
     const baseline = withProtectionStep(
       readFileSync(join(REPO_ROOT, ".github/workflows/harness-check.yml"), "utf8"),
@@ -398,11 +450,40 @@ describe("design-protection L7 candidate Red (PR #981)", () => {
   it("U-DPROT-030: HEAD git ls-filesで各prefixの存在を確認し全src移動を検出", async () => {
     const api = await loadGate();
     const implementationInventory = inventory(REPO_ROOT, api.IMPLEMENTATION_PATH_PREFIXES);
-    const protectedInventory = inventory(REPO_ROOT, api.PROTECTED_PATH_PREFIXES);
+    const protectedCandidates = api.PROTECTED_PATH_PREFIXES.flatMap((prefix) => [
+      prefix,
+      `dev/${prefix}`,
+    ]);
+    const protectedInventory = inventory(REPO_ROOT, protectedCandidates);
     for (const prefix of api.IMPLEMENTATION_PATH_PREFIXES)
       expect(implementationInventory.get(prefix)?.length ?? 0).toBeGreaterThan(0);
-    for (const prefix of api.PROTECTED_PATH_PREFIXES)
-      expect(protectedInventory.get(prefix)?.length ?? 0).toBeGreaterThan(0);
+    for (const prefix of api.PROTECTED_PATH_PREFIXES) {
+      const candidates = [prefix, `dev/${prefix}`];
+      expect(
+        candidates.some((candidate) => (protectedInventory.get(candidate)?.length ?? 0) > 0),
+      ).toBe(true);
+    }
+
+    const [oldDesign, newDesign] = dualRootDirs("docs/design");
+    const presenceCases = [
+      { files: { [`${oldDesign}/x.md`]: "design\n" }, present: true },
+      { files: { [`${newDesign}/x.md`]: "design\n" }, present: true },
+      {
+        files: { [`${oldDesign}/x.md`]: "design\n", [`${newDesign}/x.md`]: "design\n" },
+        present: true,
+      },
+      { files: {}, present: false },
+    ];
+    for (const candidate of presenceCases) {
+      const { root } = initRepo({ "src/a.ts": "seed\n", ...candidate.files });
+      try {
+        const actual = inventory(root, [`${oldDesign}/`, `${newDesign}/`]);
+        const union = [oldDesign, newDesign].flatMap((prefix) => actual.get(`${prefix}/`) ?? []);
+        expect(union.length > 0).toBe(candidate.present);
+      } finally {
+        removeRepo(root);
+      }
+    }
 
     const { root } = initRepo({ "src/a.ts": "source\n", "docs/design/harness/x.md": "design\n" });
     try {
