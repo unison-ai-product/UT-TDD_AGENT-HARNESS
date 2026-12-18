@@ -11,7 +11,7 @@ issue: 2876
 owner: PM
 ---
 
-> **L6 contract marker**: evaluateLayerPairGate(gate, layer, repoRoot) は既存の resolveVModelRoots(repoRoot).testDesignRoot と src/schema/file-placement-table.ts の TPR-033 から、L2 wireframe.md が参照すべき pair_artifact を layout ごとに決める。r2 JSON は照合例であり、runtime input ではない。候補 oracle は対の L7 が定める。
+> **L6 contract marker**: `evaluateLayerPairGate(gate: string, layer: string, repoRoot: string) => StaticGateResult` は既存の `resolveVModelRoots(repoRoot).testDesignRoot` と `src/schema/file-placement-table.ts` の TPR-033 から、L2 `wireframe.md` が参照すべき `pair_artifact` を layout ごとに決める。事前条件・事後条件・不変条件は §4、候補 oracle `CANDIDATE-U-LPGROOT-001`〜`010` は対の L7 が定める。r2 JSON は照合例であり、runtime input ではない。
 
 # Static layer-pair gate の L2 pair root 解決 — 関数設計 (Issue #2876)
 
