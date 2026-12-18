@@ -52,8 +52,8 @@ function rulesOf(findings: ProductManifestFinding[]): string[] {
   return findings.map((f) => f.rule);
 }
 
-describe("U-FCR-015 product manifest の検査 (CANDIDATE-U-FCR-015, AC-111 (d))", () => {
-  it.fails("CANDIDATE-U-FCR-015 (a): tracked に ut-tdd.product.json が無ければ product-manifest-missing", async () => {
+describe("CANDIDATE-U-FCR-015 product manifest の検査 (AC-111 (d))", () => {
+  it("CANDIDATE-U-FCR-015 (a): tracked に ut-tdd.product.json が無ければ product-manifest-missing", async () => {
     const findings = await check({
       files: { paths: ["src/a.ts"], manifestText: null },
       projectIdentity: IDENTITY,
@@ -61,7 +61,7 @@ describe("U-FCR-015 product manifest の検査 (CANDIDATE-U-FCR-015, AC-111 (d))
     expect(rulesOf(findings)).toEqual(["product-manifest-missing"]);
   });
 
-  it.fails("CANDIDATE-U-FCR-015 (b): JSON が壊れていれば product-manifest-invalid (例外を投げない)", async () => {
+  it("CANDIDATE-U-FCR-015 (b): JSON が壊れていれば product-manifest-invalid (例外を投げない)", async () => {
     const findings = await check({
       files: { paths: [MANIFEST_PATH], manifestText: "{" },
       projectIdentity: IDENTITY,
@@ -69,7 +69,7 @@ describe("U-FCR-015 product manifest の検査 (CANDIDATE-U-FCR-015, AC-111 (d))
     expect(rulesOf(findings)).toEqual(["product-manifest-invalid"]);
   });
 
-  it.fails("CANDIDATE-U-FCR-015 (c): schema_version が ut-tdd.product/v1 でなければ product-manifest-invalid", async () => {
+  it("CANDIDATE-U-FCR-015 (c): schema_version が ut-tdd.product/v1 でなければ product-manifest-invalid", async () => {
     const wrong = JSON.stringify({ ...JSON.parse(OK_TEXT), schema_version: "ut-tdd.product/v0" });
     const findings = await check({
       files: { paths: [MANIFEST_PATH], manifestText: wrong },
@@ -78,7 +78,7 @@ describe("U-FCR-015 product manifest の検査 (CANDIDATE-U-FCR-015, AC-111 (d))
     expect(rulesOf(findings)).toEqual(["product-manifest-invalid"]);
   });
 
-  it.fails("CANDIDATE-U-FCR-015 (d): home が自分の repository_identity と違えば product-manifest-home-mismatch", async () => {
+  it("CANDIDATE-U-FCR-015 (d): home が自分の repository_identity と違えば product-manifest-home-mismatch", async () => {
     const other = JSON.stringify({ ...JSON.parse(OK_TEXT), home: "other-owner/other-repo" });
     const findings = await check({
       files: { paths: [MANIFEST_PATH], manifestText: other },
@@ -87,7 +87,7 @@ describe("U-FCR-015 product manifest の検査 (CANDIDATE-U-FCR-015, AC-111 (d))
     expect(rulesOf(findings)).toEqual(["product-manifest-home-mismatch"]);
   });
 
-  it.fails("CANDIDATE-U-FCR-015 (e): 最小の正しい形は finding なし", async () => {
+  it("CANDIDATE-U-FCR-015 (e): 最小の正しい形は finding なし", async () => {
     const findings = await check({
       files: { paths: [MANIFEST_PATH], manifestText: OK_TEXT },
       projectIdentity: IDENTITY,
@@ -96,8 +96,8 @@ describe("U-FCR-015 product manifest の検査 (CANDIDATE-U-FCR-015, AC-111 (d))
   });
 });
 
-describe("U-FCR-016 (d) 実 repo の存在検査 (CANDIDATE-U-FCR-016)", () => {
-  it.fails("CANDIDATE-U-FCR-016 (d): 実 repo に ut-tdd.product.json が tracked で、検査が finding なし", async () => {
+describe("CANDIDATE-U-FCR-016 (d) 実 repo の存在検査", () => {
+  it("CANDIDATE-U-FCR-016 (d): 実 repo に ut-tdd.product.json が tracked で、検査が finding なし", async () => {
     const ls = spawnSync("git", ["ls-files", "--", MANIFEST_PATH], {
       cwd: REPO_ROOT,
       encoding: "utf8",

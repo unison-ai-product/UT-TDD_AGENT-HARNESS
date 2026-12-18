@@ -35,8 +35,8 @@ function okValue(result: OperatorIdResult): string {
   return result.operator_id;
 }
 
-describe("U-FCR-017 deriveOperatorId (CANDIDATE-U-FCR-017, AC-111 (a))", () => {
-  it.fails("CANDIDATE-U-FCR-017 (a): 同じ repo と principal でも salt が違えば値が違う", async () => {
+describe("CANDIDATE-U-FCR-017 deriveOperatorId (AC-111 (a))", () => {
+  it("CANDIDATE-U-FCR-017 (a): 同じ repo と principal でも salt が違えば値が違う", async () => {
     const a = okValue(
       await derive({ salt: SALT_A, repository_identity: REPO, principal: PRINCIPAL }),
     );
@@ -46,7 +46,7 @@ describe("U-FCR-017 deriveOperatorId (CANDIDATE-U-FCR-017, AC-111 (a))", () => {
     expect(a).not.toBe(b);
   });
 
-  it.fails("CANDIDATE-U-FCR-017 (b): 同じ salt でも repository_identity が違えば値が違う", async () => {
+  it("CANDIDATE-U-FCR-017 (b): 同じ salt でも repository_identity が違えば値が違う", async () => {
     const a = okValue(
       await derive({ salt: SALT_A, repository_identity: REPO, principal: PRINCIPAL }),
     );
@@ -56,7 +56,7 @@ describe("U-FCR-017 deriveOperatorId (CANDIDATE-U-FCR-017, AC-111 (a))", () => {
     expect(a).not.toBe(b);
   });
 
-  it.fails("CANDIDATE-U-FCR-017 (c): 固定の salt と入力で既知ベクトル (HMAC-SHA256 の先頭 16 桁) と一致する", async () => {
+  it("CANDIDATE-U-FCR-017 (c): 固定の salt と入力で既知ベクトル (HMAC-SHA256 の先頭 16 桁) と一致する", async () => {
     const value = okValue(
       await derive({ salt: SALT_A, repository_identity: REPO, principal: PRINCIPAL }),
     );
@@ -64,7 +64,7 @@ describe("U-FCR-017 deriveOperatorId (CANDIDATE-U-FCR-017, AC-111 (a))", () => {
     expect(value).toMatch(/^op_[0-9a-f]{16}$/);
   });
 
-  it.fails("CANDIDATE-U-FCR-017 (d): salt を使わない旧式 sha256 の先頭 16 桁とは一致しない", async () => {
+  it("CANDIDATE-U-FCR-017 (d): salt を使わない旧式 sha256 の先頭 16 桁とは一致しない", async () => {
     const legacy = `op_${createHash("sha256")
       .update(`ut-tdd-operator\0${REPO}\0${PRINCIPAL}`, "utf8")
       .digest("hex")
@@ -75,7 +75,7 @@ describe("U-FCR-017 deriveOperatorId (CANDIDATE-U-FCR-017, AC-111 (a))", () => {
     expect(value).not.toBe(legacy);
   });
 
-  it.fails("CANDIDATE-U-FCR-017 (e): salt が無い・空・32 byte でなければ actor_unresolved で止める", async () => {
+  it("CANDIDATE-U-FCR-017 (e): salt が無い・空・32 byte でなければ actor_unresolved で止める", async () => {
     const inputs: unknown[] = [undefined, "", "00".repeat(31), "00".repeat(33)];
     for (const salt of inputs) {
       const result = await derive({ salt, repository_identity: REPO, principal: PRINCIPAL });
@@ -83,7 +83,7 @@ describe("U-FCR-017 deriveOperatorId (CANDIDATE-U-FCR-017, AC-111 (a))", () => {
     }
   });
 
-  it.fails("CANDIDATE-U-FCR-017 (e): 出力に operator_salt の値を含めない", async () => {
+  it("CANDIDATE-U-FCR-017 (e): 出力に operator_salt の値を含めない", async () => {
     const result = await derive({ salt: SALT_A, repository_identity: REPO, principal: PRINCIPAL });
     expect(JSON.stringify(result)).not.toContain(SALT_A);
   });
