@@ -4,7 +4,6 @@
 
 import {
   chmodSync,
-  cpSync,
   existsSync,
   lstatSync,
   mkdirSync,
@@ -21,8 +20,9 @@ import {
   loadImplPlanTraceInput,
 } from "../src/lint/impl-plan-trace.ts";
 import { resolveDesignRoot } from "../src/shared/design-root.ts";
-import { dualRootDirs, listDualRootFiles } from "../src/shared/dual-root-docs.ts";
+import { listDualRootFiles } from "../src/shared/dual-root-docs.ts";
 import { heavyAfterAll, heavyBeforeAll } from "./support/hook-bounds.ts";
+import { copyDesignRootsAndResolveL6 } from "./support/placed-repo-path.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 import { headSnapshotRoot } from "./support/workspace-roots.ts";
 
@@ -230,12 +230,9 @@ describe("Impl-Plan-Trace module ownership candidates (U-IPT-007..011)", () => {
     const mutationSource = join(mutationRoot, "src", mutationModule, "probe.ts");
     mkdirSync(join(mutationSource, ".."), { recursive: true });
     writeFileSync(mutationSource, "export {};\n", "utf8");
-    for (const dir of dualRootDirs("docs/design")) {
-      if (existsSync(join(snapshotRoot, dir)))
-        cpSync(join(snapshotRoot, dir), join(mutationRoot, dir), { recursive: true });
-    }
+    // 設計文書は両 root ごと写し、module-drift.md は写した先で解決した design root の下で確かめる (#2876)。
     expect(
-      existsSync(join(mutationRoot, "docs/design/harness/L6-function-design/module-drift.md")),
+      existsSync(copyDesignRootsAndResolveL6(snapshotRoot, mutationRoot, "module-drift.md")),
     ).toBe(true);
     mutationInput = loadImplPlanTraceInput(mutationRoot);
     expect(mutationInput.srcFiles).toContain(`src/${mutationModule}/probe.ts`);

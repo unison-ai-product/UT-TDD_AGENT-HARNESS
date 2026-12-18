@@ -2,13 +2,21 @@
  * #2876 束 A4: 実 repo を読む test の root 解決の回帰。一時 tree に旧配置と移動後の配置を作り、
  * test が使う読み方が両方で同じ件数・同じ内容を返し、旧 root だけを読む形では件数が減ることを確かめる。
  */
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { resolveVModelRoots } from "../src/shared/design-root.ts";
 import { listDualRootFiles } from "../src/shared/dual-root-docs.ts";
-import { placedRepoPath } from "./support/placed-repo-path.ts";
+import { copyDesignRootsAndResolveL6, placedRepoPath } from "./support/placed-repo-path.ts";
 import { RETIRED_USAGE_ROOTS, scanRetiredUsage } from "./support/team-run-retirement.ts";
 
 const roots: string[] = [];
@@ -133,5 +141,25 @@ describe("#2876 束 A4: 実 repo を読む test の root 解決", () => {
     expect(scanRetiredUsage(moved, [], ["docs", "skills"]).violations).toEqual([]);
     expect(RETIRED_USAGE_ROOTS).toContain("docs");
     expect(RETIRED_USAGE_ROOTS).toContain("skills");
+  });
+
+  it("CANDIDATE-U-RRROOT-005: impl-plan-trace の mutation fixture は移動後の配置でも L6 文書を写して解決する", () => {
+    const moved = tree({
+      "dev/docs/design/harness/L6-function-design/module-drift.md": "m\n",
+      "docs/design/harness/L10-ux/visual-design.md": "left\n",
+    });
+    const legacy = tree({ "docs/design/harness/L6-function-design/module-drift.md": "m\n" });
+    for (const from of [moved, legacy]) {
+      const to = tree({});
+      const resolved = copyDesignRootsAndResolveL6(from, to, "module-drift.md");
+      expect(existsSync(resolved)).toBe(true);
+      expect(readFileSync(resolved, "utf8")).toBe("m\n");
+    }
+    // 旧 path の固定の存在確認は、移動後の配置では失敗する。
+    const to = tree({});
+    copyDesignRootsAndResolveL6(moved, to, "module-drift.md");
+    expect(existsSync(join(to, "docs/design/harness/L6-function-design/module-drift.md"))).toBe(
+      false,
+    );
   });
 });

@@ -1,6 +1,7 @@
-import { existsSync } from "node:fs";
+import { cpSync, existsSync } from "node:fs";
 import { join } from "node:path";
-import { placedAuthoringSourcePath } from "../../src/shared/design-root.ts";
+import { placedAuthoringSourcePath, resolveDesignRoot } from "../../src/shared/design-root.ts";
+import { dualRootDirs } from "../../src/shared/dual-root-docs.ts";
 
 /**
  * 実 repo を読む test 用 (#2876)。移動前の path (`docs/templates/vmodel/L1-requirements.md` など) を、
@@ -10,4 +11,15 @@ import { placedAuthoringSourcePath } from "../../src/shared/design-root.ts";
 export function placedRepoPath(repoRoot: string, legacyPath: string): string {
   const placed = placedAuthoringSourcePath(legacyPath);
   return placed !== null && existsSync(join(repoRoot, placed)) ? placed : legacyPath;
+}
+
+/**
+ * `from` の設計文書を旧配置と移動後 (dualRootDirs) の両 root ごと `to` へ写し、`to` で解決した
+ * design root (resolveDesignRoot) の下の L6 文書の絶対 path を返す (#2876)。無い root は飛ばす。
+ */
+export function copyDesignRootsAndResolveL6(from: string, to: string, l6Doc: string): string {
+  for (const dir of dualRootDirs("docs/design")) {
+    if (existsSync(join(from, dir))) cpSync(join(from, dir), join(to, dir), { recursive: true });
+  }
+  return join(to, resolveDesignRoot(to), "L6-function-design", l6Doc);
 }
