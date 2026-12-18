@@ -20,8 +20,8 @@
 | UTV4-AC-008 | UTV4-FR-005 | R05 | no | 0.3.0 | 未実行 |
 | UTV4-AC-009 | UTV4-FR-005 | R05 | ― | 廃止 | 廃止 (受入候補に行が無い) |
 | UTV4-AC-010 | UTV4-FR-005 | R05 | yes | 0.3.0 | 未実行 |
-| UTV4-AC-011 | UTV4-FR-006 | R03 | yes | 0.3.0 | 未実行 |
-| UTV4-AC-012 | UTV4-FR-006 | R03 | yes | 0.3.0 | 未実行 |
+| UTV4-AC-011 | UTV4-FR-006 | R03 | yes | 0.3.0 | 部分実行証跡: main `67aa70cb9904b452accc7f3d6f52cbd309844b73` の [CI run 49232154754 / Linux job 151474798217](https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/actions/runs/49232154754/job/151474798217) で全回帰 `vitest run` と governance doctor が成功。`tests/record-placement.test.ts:47-127` の `CANDIDATE-U-RECPL-001..007` が対象。#2476 の記録参照。ローカル targeted runner は lock `query_failed` で開始せず。これらは実装テストの実行証跡であり、AC全条件・公開版受入は未判定。受入昇格なし |
+| UTV4-AC-012 | UTV4-FR-006 | R03 | yes | 0.3.0 | 部分実行証跡: main `67aa70cb9904b452accc7f3d6f52cbd309844b73` の [CI run 49232154754 / Linux job 151474798217](https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/actions/runs/49232154754/job/151474798217) で `node src/cli.ts db rebuild --json` step 成功 (#1128/#2045)。ただし前後の索引内容一致と DB-only state 0 件の証跡はなく、AC条件は未検証。CIのrebuild成功だけでは合格としない。受入昇格なし |
 | UTV4-AC-013 | UTV4-FR-007 (撤回) | R07 | no | 対象外 | 未実行 |
 | UTV4-AC-014 | UTV4-FR-008 | R04 | no | 1.0.0 | 未実行 |
 | UTV4-AC-015 | UTV4-FR-008 | R04 | no | 1.0.0 | 未実行 |
@@ -49,7 +49,7 @@
 | UTV4-AC-037 | UTV4-FR-027 | R05 | yes | 0.3.0 | 証跡あり ((a)(c) のみ。main の CI run 49232154754、#2476。(b) は証跡なし。gc が dirty / 未 merge の worktree を回収することの拒否は、worktree-lifecycle の `CANDIDATE-U-WTLIFE-052` (g)、`054` (b)、`060`、`061`、`062` (reap 後の変更と mtime 偽装を実 byte の再検査で拒否) が Green になるまで未達で、順は #2614、reap / branch adapter、`evaluateAutoPurge`。置き換えの経緯は #2470。canary release note の合格記録は未確認で、受入済みではない。非著者判定待ち) |
 | UTV4-AC-038 | UTV4-FR-004 | R05 | yes | 0.3.0 | 契約のみ (L4 の記述だけ) |
 | UTV4-AC-039 | UTV4-FR-028 (先送り) | R07 | no | 対象外 | 未実行 |
-| UTV4-AC-040 | UTV4-FR-029 | R07 | yes | 0.3.0 | 未実行 |
+| UTV4-AC-040 | UTV4-FR-029 | R07 | yes | 0.3.0 | 部分実行証跡: #2512 PR head `87b9cb6b09631b92f5b635ab6fe9c5b1367b4a9e` の [CI run 48496132107 / Linux job 148979383128](https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/actions/runs/48496132107/job/148979383128) で全回帰 `vitest run` 成功。これはPR-head実行であり、merge commit `01eeac44745bf07340f9d13d2ab47050ccf2bc62` は main に含まれる。`tests/design-doc-owner.test.ts:34-202` の `CANDIDATE-U-DOWN-001..019` は owner 数・baseline 等の (a) 関連証跡。(b) の既存freeze gate証跡はowner値とGitHub actorの対応を検証せず、現ACとの適合は未判定。公開版受入・AC全体の合格は主張しない。受入昇格なし |
 | UTV4-AC-041 | UTV4-FR-030 (撤回) | R05 | no | 対象外 | 未実行 |
 | UTV4-AC-042 | UTV4-FR-031 | R05 | no | 0.5.0 | 未実行 |
 | UTV4-AC-043 | UTV4-FR-032 | R05 | yes | 0.3.0 | 実装済み・受入未実行 ((c) の U-RVMG-003 のみ) |
