@@ -1,7 +1,7 @@
 ---
 layer: L6
 artifact_type: design_doc
-status: confirmed
+status: draft
 sub_doc: function-spec
 artifact_role: topic_ci_job_split
 pair_artifact: docs/test-design/harness/L7-ci-job-split-test-design.md
@@ -92,6 +92,24 @@ Linux の job は `classify` / `harness-check-pr-discipline` / `harness-check-st
 | `pull_request` | PR の base sha | `${{ github.event.pull_request.base.sha }}` (env `PR_BASE_SHA`) |
 | `push` | push 前の sha | `${{ github.event.before }}` (env `PUSH_BEFORE_SHA`) |
 | 起点が全 0 (新規ブランチの push など) または解決できない値 | 検査を通さず失敗にする | `autofix --check` は起点を解決できないとき `autofix-range-unavailable` で fail-close し、空範囲として通さない |
+
+**3.2.2 draft 設計書の早期失敗 `l6-completion-early` (#1063、2026-12-18 追記、未実装の目標契約)**
+
+背景: 2026-12-18 の実測で、失敗した 42 run のうち 32 件が `harness-check-linux` の `doctor` で落ちた。うち 18 件は `l6-completion — not ready (… draft_docs=…)`、つまり設計書の frontmatter が `status: draft` のままの head だった。docs PR は review PASS の後に status だけの freeze commit で `confirmed` にする運用なので、freeze 前の head の CI は必ず落ちる。しかし `doctor` は `harness-check-linux` にあり、runner の待ち、install、db rebuild を経た後で初めて落ちる。doctor 失敗 32 件の延べ 6 時間 46 分のうち 5 時間 20 分が、job が始まる前の待ちだった。
+
+決めたこと:
+
+| 項目 | 内容 |
+|---|---|
+| 検査 (`check_id`) | `l6-completion-early` |
+| 内容 | `checkL6Completion(repoRoot)` (`src/doctor/process-quality.ts`) を 1 回呼び、`ok` が `false` なら messages を出力して終了符号 1 で失敗する。判定は doctor の `l6-completion` と同一の関数なので、基準は同じになる。新しい判定は作らない |
+| 呼び出しの形 | `node --input-type=module -e "..."` で `src/doctor/process-quality.ts` から `checkL6Completion` を import して呼ぶ。`doctor` は既存の `--scope` が `full` と `toolchain` の 2 値だけで、`l6-completion` だけを流す経路が無く、全件の doctor は singleton lock と時間のため static に置けない。`--profile source-doc-lane` に足すと doc lane の検査集合が変わるので足さない。新しい subcommand も足さない |
+| 配置 | `harness-check-static` の `install deps (frozen)` の直後、`typecheck` の前 (static の中で最初の検査) |
+| 条件 | `${{ needs.classify.outputs.lane == 'full' }}`。`continue-on-error` は付けない |
+| 範囲外 | doc lane。doc lane は `harness-check-linux` の `doctor` を走らせない (§3 の step 13 は full 専用) ので、doc lane の挙動は変えない。doc lane に draft 判定を足すかは別の判断とする |
+| 残すもの | `harness-check-linux` の `doctor` は変えない。`l6-completion` は doctor でも走り続け、fail-close は弱めない。本検査は早く失敗させるだけの追加である |
+| 効果 | 見込み (未実測): draft 設計書を含む head は、`harness-check-static` の早い段で失敗する。ただし `harness-check-linux` と Windows の job は `needs` で static を待つので、static が失敗した時点で start されない。queue 待ちと db rebuild を払う job が減り、runner が空く。削減量は実測していない。`harness-check-static` 自体は classify だけを needs にし、軽い job である |
+| manifest | §6.1 のとおり、manifest (`tests/fixtures/ci/harness-check-contract.json`) の更新は、実装 PR で、full lane の 2 つの組 (`pull_request` / `push`) に `l6-completion-early` を足して行う。doc lane の組は変えない |
 
 **3.1 step 間のファイルと状態の受け渡し (現行 YAML から洗い出した)**
 
@@ -218,3 +236,4 @@ manifest は、検査 1 件を 1 つのエントリとする配列を、`lane` (
 |---|---|---|
 | 2026-11-25 | #1981 | 新設。`harness-check-linux` を責務ごとの job に分け、検査の契約 manifest を定めた |
 | 2026-12-04 | #2074 | §3 の step 表に 20 `autofix check (FR-084)` と 21 `roadmap check (FR-081)` を足し、§3.2 を新設した。autofix check の配置 (`lint (biome)` の直後)、base sha の起点規則 (PR は base sha、push は `github.event.before`、全 0 は fail-close) を記録した。manifest `tests/fixtures/ci/harness-check-contract.json` の `autofix-check` と `roadmap-check` の追加と対応する |
+| 2026-12-18 | #1063 | §3.2.2 を新設した。draft 設計書の head を `harness-check-static` の早い段で失敗させる full lane 限定の検査 `l6-completion-early` を、manifest の更新を実装 PR に残して定めた。doctor の `l6-completion` は残す |
