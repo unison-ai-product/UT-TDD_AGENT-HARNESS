@@ -11,7 +11,7 @@ issue: 2583
 owner: PM
 ---
 
-# Codex blind-reviewer MCP suppression (Issue #2583)
+# Codex 独立レビュー時の MCP 起動抑制 (Issue #2583)
 
 起動引数を組み立てる境界は `buildProviderInvocation` とする。共通の起動規則は [provider invocation 入力検証](provider-invocation-input-validation.md) に従う。
 
