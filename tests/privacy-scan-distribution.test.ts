@@ -393,8 +393,10 @@ describe("privacy scan candidate oracles (distribution)", () => {
       const result = runDistribution(source, homes[state], json ? [...args, "--json"] : args);
       expect(result.status).toBe(1);
       const outputs = [result.stdout, result.stderr];
-      const written = [...walkFiles(packDir).values(), ...walkFiles(releaseDir).values()];
-      const sourceChanged = changedFiles(sourceBefore, walkFiles(source));
+      const sourceAfter = walkFiles(source);
+      const packAfter = walkFiles(packDir);
+      const written = [...packAfter.values(), ...walkFiles(releaseDir).values()];
+      const sourceChanged = changedFiles(sourceBefore, sourceAfter);
       for (const value of forbidden.slice(1)) {
         for (const text of [...outputs, ...written, ...sourceChanged.values()]) {
           expect(text).not.toContain(value);
@@ -404,7 +406,7 @@ describe("privacy scan candidate oracles (distribution)", () => {
         expect(text).not.toContain(D);
       }
       expect(readFileSync(join(source, "README.md"), "utf8")).toContain(`mentions ${D}`);
-      for (const path of [...walkFiles(source).keys(), ...walkFiles(packDir).keys()]) {
+      for (const path of [...sourceAfter.keys(), ...packAfter.keys()]) {
         expect(path.endsWith("privacy-denylist.txt"), path).toBe(false);
       }
       expect(outputs.join("\n")).toContain(
