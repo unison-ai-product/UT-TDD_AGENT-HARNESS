@@ -79,7 +79,7 @@ export function parseObservedAt(description: string): number | null {
   return Number.isNaN(time) ? null : time;
 }
 
-/** ページ送りで全件を集める。空の page か perPage 未満の page で止まる。 */
+/** ページ送りで全件を集める。上限内に終端を確認できない場合は部分結果を返さない。 */
 export async function collectPaged<T>(
   fetchPage: (page: number) => MaybePromise<T[]>,
   perPage: number,
@@ -89,7 +89,8 @@ export async function collectPaged<T>(
   for (let page = 1; page <= maxPages; page += 1) {
     const entries = await fetchPage(page);
     all.push(...entries);
-    if (entries.length < perPage) break;
+    if (entries.length < perPage) return all;
+    if (page === maxPages) throw new Error("pagination limit reached before terminal page");
   }
   return all;
 }

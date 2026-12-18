@@ -247,7 +247,7 @@ describe("ページ送り (merge-hold の最新 status の取りこぼし防止)
       createCommitStatus: (entry) => void statuses.push(entry),
     };
     await expect(publishHoldStatus({ pr: 9, ports, now: () => T0 })).rejects.toThrow(
-      "commit status pagination limit reached",
+      "pagination limit reached before terminal page",
     );
     expect(requested).toEqual(Array.from({ length: 50 }, (_, i) => i + 1));
     expect(statuses).toHaveLength(0);
