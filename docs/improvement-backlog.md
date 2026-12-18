@@ -8,6 +8,9 @@
 > **status**: `observed` (観測) → `triaged` (分類済) → `implemented` (実装) → `verified` (検証済)
 > **自動化候補**: `lint` / `FR` / `policy` / `doc` / `none` (複数は `/` 区切り)
 
+>
+> **退役境界 (Issue #2040 / PR #2703)**: 旧 PLAN frontmatter `review_evidence` lint / `checkReviewEvidence` への言及は IMP-071 等の当時の実装履歴であり、現行の gate 実装を示さない。現行 review-tier 契約は `src/gate/review-tier.ts` と `skills/review-checklist.yaml` を参照する。
+
 ## §1 backlog
 
 | ID | 観測日 | 文脈 (作業 / A-番号) | 不備・改善 | 自動化候補 | status | 紐付け (実装 lint / FR / A-番号) |

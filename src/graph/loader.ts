@@ -284,7 +284,10 @@ function loadTestDesignDocs(repoRoot: string): {
  *
  * @param repoRoot  absolute path to repo root (process.cwd() 相当)
  */
-export function loadRelationGraphSourceSet(repoRoot: string): RelationGraphSourceSet {
+export function loadRelationGraphSourceSet(
+  repoRoot: string,
+  memoryRoot = repoRoot,
+): RelationGraphSourceSet {
   // 1. sourceFiles: loadImplPlanTraceInput が src/**/*.ts を収集済み
   const implTrace = loadImplPlanTraceInput(repoRoot);
   const srcFiles = implTrace.srcFiles; // repo-relative "/" 正規化済み
@@ -395,11 +398,9 @@ export function loadRelationGraphSourceSet(repoRoot: string): RelationGraphSourc
     addDesignDocIfAbsent(designDocs, path);
   }
 
-  // HARNESS memory は durable な統治入力であり、変更影響を無音で落とさない。
-  // 内容は session-start / DB projection の責務であるため、relation graph には
-  // secret-like 本文を複製せず path-only design node としてだけ登録する。
+  // memory は path-only design node (本文は複製しない)。root は canonical (#2483、P-MEMCUT-006)。
   const memoryDocs: string[] = [];
-  walkMd(join(repoRoot, ".ut-tdd", "memory"), repoRoot, memoryDocs);
+  walkMd(join(memoryRoot, ".ut-tdd", "memory"), memoryRoot, memoryDocs);
   for (const path of memoryDocs) {
     addDesignDocIfAbsent(designDocs, path);
   }

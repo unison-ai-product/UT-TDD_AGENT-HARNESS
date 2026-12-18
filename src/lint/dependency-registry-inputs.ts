@@ -4,6 +4,8 @@
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { DECISION_LEDGER_PATH } from "../shared/decision-ledger.ts";
+import { verifyDependencyDecisions } from "./dependency-decision-provenance.ts";
 import {
   analyzeDependencyRegistry,
   collectDirectDependencies,
@@ -58,6 +60,14 @@ function loadNewDependencies(repoRoot: string): NewDependency[] | string {
   return computeNewDependencies(base, head);
 }
 
+/** 台帳は merge-base 側から読む (PR が自分で足した行を根拠にさせない)。読めなければ null。 */
+function readMergeBaseLedger(repoRoot: string): string | null {
+  const commit = mergeBaseCommit(repoRoot);
+  if (commit === null) return null;
+  const text = showAtCommit(repoRoot, commit, DECISION_LEDGER_PATH);
+  return text === null || text === "absent" ? null : text;
+}
+
 export function formatDependencyRegistry(r: DependencyRegistryResult): {
   messages: string[];
   ok: boolean;
@@ -97,6 +107,10 @@ export function checkDependencyRegistry(repoRoot: string): { messages: string[];
       newDependencies: news,
       registry: reg.registry,
       lockfileLicenses: readLockfileLicenses(repoRoot, news),
+      decisionProvenance: verifyDependencyDecisions(
+        readMergeBaseLedger(repoRoot),
+        reg.registry.entries,
+      ),
     }),
   );
 }

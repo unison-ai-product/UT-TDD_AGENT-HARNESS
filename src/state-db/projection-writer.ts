@@ -47,7 +47,6 @@ import {
   catalogVerificationProfiles,
   recommendVerificationProfiles,
 } from "../lint/verification-profile.ts";
-import { loadMemoryEntries } from "../memory/index.ts";
 import { RepositoryModelEvaluationConfig } from "../projection/adapters/model-evaluation-config.ts";
 import { projectModelEvaluations as projectModelEvaluationsApplication } from "../projection/application/project-model-evaluations.ts";
 import { projectOperationalMetrics as projectOperationalMetricsApplication } from "../projection/application/project-operational-metrics.ts";
@@ -78,6 +77,7 @@ import {
 } from "./gate-run-evidence-projection.ts";
 import { defaultHarnessDbPath, type HarnessDb, openHarnessDb } from "./index.ts";
 import { migrate, rowCounts } from "./migration.ts";
+import { memoryEntryProjectionRows } from "./project-memory-entries.ts";
 import { projectionInputFailure } from "./projection-input-guard.ts";
 import {
   projectRuntimeGuardrailDecisionFromSessionEvent as projectRuntimeGuardrailDecisionFromSessionEventCore,
@@ -107,6 +107,7 @@ export type {
 
 export interface RebuildHarnessDbInput {
   repoRoot?: string;
+  memoryRepoRoot?: string;
   db?: HarnessDb;
   relationGraph?: RelationGraphProjection;
   documentExports?: DocumentExportProjectionRows;
@@ -849,8 +850,11 @@ function projectVerificationEvidence(
   }
 }
 
-function defaultRelationGraphProjection(repoRoot: string): RelationGraphProjection {
-  const sourceSet = loadRelationGraphSourceSet(repoRoot);
+function defaultRelationGraphProjection(
+  repoRoot: string,
+  memoryRepoRoot: string,
+): RelationGraphProjection {
+  const sourceSet = loadRelationGraphSourceSet(repoRoot, memoryRepoRoot);
   return collectRelationGraphProjection({
     ...sourceSet,
     dbTables: HARNESS_DB_TABLES.map((table) => ({
@@ -1573,25 +1577,6 @@ function projectAutomationAssets(repoRoot: string, db: HarnessDb): void {
   }
 }
 
-function projectMemoryEntries(repoRoot: string, db: HarnessDb): void {
-  for (const entry of loadMemoryEntries(repoRoot)) {
-    recordProjectionEvent(db, {
-      table: "memory_entries",
-      id: entry.memory_id,
-      row: {
-        memory_id: entry.memory_id,
-        kind: entry.kind,
-        title: entry.title,
-        body: entry.body,
-        tags: entry.tags.join(","),
-        source_path: normalizePath(entry.source_path),
-        updated_at: entry.updated_at,
-        content_hash: entry.content_hash,
-      },
-    });
-  }
-}
-
 export function projectSkillEvaluations(db: HarnessDb, opts?: { asOf?: string }): void {
   projectSkillEvaluationsCore({
     db,
@@ -1773,6 +1758,7 @@ function projectScreens(repoRoot: string, db: HarnessDb): void {
 
 export function rebuildHarnessDb(input: RebuildHarnessDbInput = {}): RebuildHarnessDbResult {
   const repoRoot = input.repoRoot ?? process.cwd();
+  const memoryRepoRoot = input.memoryRepoRoot ?? repoRoot;
   const missing = projectionInputFailure(
     repoRoot,
     input.db?.path ?? defaultHarnessDbPath(repoRoot),
@@ -1793,7 +1779,7 @@ export function rebuildHarnessDb(input: RebuildHarnessDbInput = {}): RebuildHarn
   try {
     const relationGraph =
       input.relationGraph ??
-      time("load-relation-graph", () => defaultRelationGraphProjection(repoRoot));
+      time("load-relation-graph", () => defaultRelationGraphProjection(repoRoot, memoryRepoRoot));
     const documentExports =
       input.documentExports ??
       time("load-document-exports", () => defaultDocumentExportProjection(repoRoot));
@@ -1815,7 +1801,8 @@ export function rebuildHarnessDb(input: RebuildHarnessDbInput = {}): RebuildHarn
       });
       time("automation-memory", () => {
         projectAutomationAssets(repoRoot, db);
-        projectMemoryEntries(repoRoot, db);
+        for (const e of memoryEntryProjectionRows(memoryRepoRoot))
+          recordProjectionEvent(db, { table: "memory_entries", ...e });
       });
       time("runtime-skill-logs", () => projectRuntimeSkillInvocationsFromSessionLogs(repoRoot, db));
       time("skill-projections", () => {
