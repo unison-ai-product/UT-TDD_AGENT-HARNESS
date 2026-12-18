@@ -1,7 +1,7 @@
 ---
 layer: L6
 artifact_type: design_doc
-status: confirmed
+status: draft
 sub_doc: function-spec
 artifact_role: topic_layer_gate_transition
 pair_artifact: docs/test-design/harness/L7-layer-gate-transition-test-design.md

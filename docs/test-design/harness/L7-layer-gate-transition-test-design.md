@@ -2,7 +2,7 @@
 layer: L7
 executed_at_layer: L7
 artifact_type: test_design
-status: confirmed
+status: draft
 pair_artifact: docs/design/harness/L6-function-design/layer-gate-transition.md
 related_function: src/vmodel-contract/application/contract-compiler.ts
 issue: 2848
