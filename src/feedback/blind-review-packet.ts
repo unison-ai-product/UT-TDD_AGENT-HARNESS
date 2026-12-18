@@ -1,3 +1,4 @@
+import { reviewerAdmissionDenial } from "./review-admission-check.ts";
 import type { Outcome } from "./review-verdict-contract.ts";
 
 /**
@@ -58,4 +59,25 @@ export function buildBlindReviewPacket(input: unknown): Outcome<string> {
       "",
     ].join("\n"),
   };
+}
+
+/**
+ * blind の入口 (AC-063 a)。宛先 reviewer が `reviewerAdmissionDenial` に拒否されるなら、
+ * packet を生成せず reason だけ返す。author が自分の review のために組んだ packet を作らない。
+ */
+export function buildBlindReviewPacketForReviewer(input: {
+  readonly packet: unknown;
+  readonly authorFamily: "codex" | "claude";
+  readonly provider: "codex" | "claude";
+  readonly model: string;
+  readonly authorModel?: string;
+}): Outcome<string> {
+  const denial = reviewerAdmissionDenial({
+    authorFamily: input.authorFamily,
+    provider: input.provider,
+    model: input.model,
+    authorModel: input.authorModel,
+  });
+  if (denial) return { ok: false, reasons: [denial] };
+  return buildBlindReviewPacket(input.packet);
 }

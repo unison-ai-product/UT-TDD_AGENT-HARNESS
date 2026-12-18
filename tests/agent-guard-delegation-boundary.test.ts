@@ -54,6 +54,7 @@ import {
 } from "../src/team/delegation-routing.ts";
 import * as modelPolicy from "../src/team/model-policy.ts";
 import { afterAll, beforeAll, describe, expect, heavyIt, it } from "./support/hook-bounds.ts";
+import { okAttestation } from "./support/review-attestation-namespaces.ts";
 
 // production 定数から独立させるため、旧ソース repo 名はテスト側で実行時に連結する (リテラル禁止)。
 const legacySourceName = ["ai", "dev", "kit", "vscode"].join("-");
@@ -651,14 +652,13 @@ describe("issue #1002 agent-guard と委譲の境界", () => {
           request: issued.request,
           attestation: {
             provider: "claude",
-            role: "blind-reviewer",
             model: "claude-opus-5-5",
             pr: issued.request.pr,
             head: issued.request.exactHead,
             reviewRevision: issued.request.reviewRevision,
             startedAt: "2026-10-15T00:00:00.000Z",
             completedAt: "2026-10-15T00:01:00.000Z",
-            exitCode: 0,
+            ...okAttestation(),
             attempt: attempt.attempt,
             invocationNonce: issued.request.invocationNonce,
           },

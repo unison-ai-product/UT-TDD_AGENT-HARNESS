@@ -14,6 +14,7 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { ensureDir } from "../shared/fs.ts";
+import { type ReviewContextNamespaces, strictReviewerDenial } from "./review-context-namespace.ts";
 import type { ReviewReceipt } from "./review-dispatch.ts";
 import { extractRoleVerdict, type ReviewVerdictName } from "./review-verdict-contract.ts";
 import {
@@ -34,7 +35,7 @@ import {
 
 export { REVIEW_VERDICT_FILE_ENV } from "./review-verdict-contract.ts";
 
-export interface ReviewAttestation {
+export interface ReviewAttestation extends Partial<ReviewContextNamespaces> {
   provider: "codex" | "claude";
   role: string;
   model: string;
@@ -478,10 +479,8 @@ export function projectReviewVerdict(input: {
   if (strictCustody && !isStrictReviewRequest(input.request)) {
     return rejectedVerdict(input, "verdict_identity_mismatch");
   }
-  const expectedProvider = input.request.authorFamily === "codex" ? "claude" : "codex";
-  if (strictCustody && input.attestation.provider !== expectedProvider) {
-    return rejectedVerdict(input, "same_family_reviewer_denied");
-  }
+  const reviewerDenial = strictCustody && strictReviewerDenial(input.request, input.attestation);
+  if (reviewerDenial) return rejectedVerdict(input, reviewerDenial);
   let expectedAttempt: number | undefined;
   if (strictCustody) {
     const match = /[\\/]attempt-([1-9][0-9]*)[\\/]verdict\.txt$/.exec(input.verdictFile);

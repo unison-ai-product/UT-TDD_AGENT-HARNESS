@@ -23,6 +23,7 @@ import { issueReviewRequest, projectReviewVerdict } from "../src/feedback/review
 import { type GhPrMergePorts, runPrMerge } from "../src/feedback/review-merge-gate.ts";
 import type { ClaudeReviewInboxEntry } from "../src/runtime/claude-memory-wake.ts";
 import { ensureTrackedProjectIdentity } from "./support/project-identity-fixture.ts";
+import { okAttestation } from "./support/review-attestation-namespaces.ts";
 import { facts, ports } from "./support/review-merge-gate-fixture.ts";
 
 const head = "a".repeat(40);
@@ -53,14 +54,13 @@ const issued: Extract<ReviewRequestResult, { ok: true }> = {
 };
 const attestation: ReviewAttestation = {
   provider: "claude",
-  role: "blind-reviewer",
   model: "claude-opus-5",
   pr: 218,
   head,
   reviewRevision: "review-d3a-1",
   startedAt: "2026-08-14T00:01:00.000Z",
   completedAt: "2026-08-14T00:02:00.000Z",
-  exitCode: 0,
+  ...okAttestation(),
 };
 const projection: Extract<ReviewVerdictProjectionResult, { ok: true }> = {
   ok: true,

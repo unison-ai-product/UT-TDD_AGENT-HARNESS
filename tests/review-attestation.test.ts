@@ -28,6 +28,7 @@ import {
   beginReviewAttempt,
   REVIEW_VERDICT_SCHEMA_VERSION,
 } from "../src/feedback/review-verdict-custody.ts";
+import { okAttestation } from "./support/review-attestation-namespaces.ts";
 
 const head = "a".repeat(40);
 const otherHead = "b".repeat(40);
@@ -83,14 +84,13 @@ function request(): ReviewAttestationRequest {
 function attestation(overrides: Partial<ReviewAttestation> = {}): ReviewAttestation {
   return {
     provider: "codex",
-    role: "blind-reviewer",
     model: "gpt-6.1-sol",
     pr: 731,
     head,
     reviewRevision: "review-rvatt-1",
     startedAt: "2026-07-31T01:00:00.000Z",
     completedAt: "2026-07-31T01:05:00.000Z",
-    exitCode: 0,
+    ...okAttestation(),
     ...overrides,
   };
 }
