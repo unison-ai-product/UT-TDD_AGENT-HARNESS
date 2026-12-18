@@ -8,13 +8,14 @@ pair_artifact: docs/test-design/harness/L7-layer-gate-transition-test-design.md
 related_l0: docs/governance/ut-tdd-agent-harness-concept_v3.1.md
 next_pair_freeze: L7
 issue: 2848
+owner: PM
 ---
 
-> **L6 contract marker (draft):** `prepareLayerGateTransition(input) => TransitionPlan` separates path-only conversion from layer-number conversion. Pre: canonical v3.1 contract and frozen FR-066 mapping are supplied as parsed data plus the repository placement move table. Post: path phase rewrites only `governance_artifact` paths through the existing planned moves and compiles under the existing normalized-path rules, allowing the repository's placed `dev/docs/` destination; gate IDs, layer IDs, artifacts, approvals, evidence manifests, `pair_layers`, and compiler semantics are unchanged. The later layer phase produces L0-L14 exactly once, derives new L8 from FR-066, and preserves both legacy G11/G12 records at new L12. Invariant: no phase is complete if required evidence/reference is missing; until the pair is frozen and reviewed, transition is refused. L7 candidates `CANDIDATE-U-LGTRANS-001`–`007` define the draft observable boundaries.
+> **L6 契約マーカー (draft):** 既存の `scanReferences` / `planReferenceRewrites` と `compileRightArmContract` の組み合わせで、path-only 移行と層番号切替を別段階として扱う。事前条件: 正本 v3.1 contract、凍結済み FR-066 mapping、repository placement move table がある。事後条件: path 段階では planned move を使って `governance_artifact` の path だけを更新し、正規化 path の制約を保ちつつ配置先 `dev/docs/` を許容する。gate ID、layer ID、artifact、approval、evidence manifest、`pair_layers`、compiler の既存契約は不変。層番号段階では L0-L14 を各1件にし、FR-066 から新 L8 を導き、旧 G11/G12 の両証跡を新 L12 に保つ。不足した証跡・参照があれば完了扱いしない。pair の凍結と非著者 review 前は移行を拒否する。draft の観測境界は L7 `CANDIDATE-U-LGTRANS-001`〜`007`。
 
 # vmodel 層番号切替と gate 証跡保全 — 機能設計 (Issue #2848)
 
-> draft。切替手順と機械的な拒否境界を先行設計する。PO が決めるべき gate の意味、承認主体の変更、証跡の受入条件は本書で補完しない。L6/L7 pair の凍結と非著者 review 前に実装へ進まない。
+> draft。切替手順と機械的な拒否境界を先行設計する。既存契約にある技術的な key/path は設計側で決める。承認権限自体を変える必要が生じた場合に限り、上流判断へ戻す。L6/L7 pair の凍結と非著者 review 前に実装へ進まない。
 
 ## 1. 既存正本と境界
 
@@ -36,7 +37,7 @@ issue: 2848
 
 旧 G11 (UAT review) と旧 G12 (acceptance) は切替時に削除・上書きしない。v3.1 `v31_layers` mapping では旧 L11/G11 と旧 L12/G12 の両方が新 L12 に対応するため、新 L12 の受入では両方の証跡を必須にする。既存 contract が要求する G11 の `end_to_end_trace_review` / `po_uat_decision`、G12 の `deploy_receipt` / `acceptance_results` / `rollback_readiness` と各承認を別々に保持し、既存の approval role `PO/TL` を変更しない。元 gate ID、元 contract version、artifact digest、approval identity/time、差し戻し先を既存 evidence/ref records から辿れることを要件とする。元ファイルの移動後も参照解決できなければ切替を拒否する。T0 と move table による旧 path への逆引きを使い、新たな reversible manifest・署名形式・保管制度は導入しない。
 
-新 L8 の as-built obligation は独立した G8/evidence identity を持ち、旧 G11/G12 artifact を L8 の充足として流用しない。新 L12 では G11・G12 両 legacy evidence family の存在・承認を要求し、片方だけの状態は完了・acceptance と扱わない。旧 gate evidence を L12 に格納/参照する正確な contract schema と 新 L8 approval role は既存正本から決められないため PO 判断点として残す。
+新 L8 の as-built obligation は独立した G8/evidence identity を持ち、旧 G11/G12 artifact を L8 の充足として流用しない。FR-066 が要求する L4-L6 設計全体との対から、具体案は `required_artifacts: [as_built_specification, design_trace]`、`approval_role: TL`、`governance_artifact: dev/docs/design/harness/L8-specification-authoring.md` とする。既存 contract の field schema と設計層 TL 承認に沿う案であり、技術 key の選択を PO に求めない。新 L12 では G11・G12 両 legacy evidence family の存在・承認を要求し、片方だけの状態は完了・acceptance と扱わない。
 
 ## 4. rollback と互換 bridge
 
@@ -44,7 +45,6 @@ issue: 2848
 
 ## 5. 意思決定が必要な点
 
-- 新 L8 の as-built evidence の厳密な artifact key/schema と承認者。G8 は既存 compiler の layer/gate 同一番号規則から導出する。
-- G11/G12 の証跡を新 L12 contract のどの既存 fields/collections に格納・参照するか。両方必須・既存 PO/TL role 維持は本案の契約境界とする。
+- 既存正本は旧 G11/G12 の証跡を新 L12 に格納する形式を定めていない。移行時に両方を必須とする承認権限、または既存 PO/TL を超える承認主体が必要かだけを上流判断候補として残す。
 
 上記が確定するまでは本文は draft のままとし、source、contract YAML、registry YAML は変更しない。
