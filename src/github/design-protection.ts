@@ -11,6 +11,7 @@ export {
 } from "./design-protection-restructure-inputs.ts";
 export { restructureProtectedRegion } from "./design-protection-restructure-move.ts";
 
+import { dualRootDirs } from "../shared/dual-root-docs.ts";
 import {
   checkDesignFreezeOwnerGate,
   type DesignFreezeOwnerGateResult,
@@ -35,6 +36,9 @@ export type {
 export const RESTRUCTURE_MOVE_PIN: RestructureMovePin | null = null;
 export const IMPLEMENTATION_PATH_PREFIXES = ["src/", "scripts/"] as const;
 export const PROTECTED_PATH_PREFIXES = ["docs/design/", "docs/test-design/"] as const;
+const STANDARD_PROTECTED_PATH_PREFIXES = PROTECTED_PATH_PREFIXES.flatMap((prefix) =>
+  dualRootDirs(prefix.replace(/\/$/, "")).map((root) => `${root.replace(/\/$/, "")}/`),
+);
 
 type Classification = "implementation" | "non-implementation";
 
@@ -98,7 +102,7 @@ export function classifyPullRequestChanges(
   changes: readonly GitChange[],
   paths: DesignProtectionPaths = {
     implementation: IMPLEMENTATION_PATH_PREFIXES,
-    protected: PROTECTED_PATH_PREFIXES,
+    protected: STANDARD_PROTECTED_PATH_PREFIXES,
   },
 ): Classification {
   return changes.some((change) =>
@@ -118,7 +122,7 @@ export function checkDesignProtection(input: {
 }): DesignProtectionResult {
   const paths = input.paths ?? {
     implementation: IMPLEMENTATION_PATH_PREFIXES,
-    protected: PROTECTED_PATH_PREFIXES,
+    protected: STANDARD_PROTECTED_PATH_PREFIXES,
   };
   let changes: GitChange[];
   try {

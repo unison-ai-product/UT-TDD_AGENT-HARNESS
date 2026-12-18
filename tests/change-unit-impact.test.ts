@@ -189,11 +189,21 @@ describe("residual document bypass matrix (U-CHGUNIT-008)", () => {
     "src/Notes.Md",
     "src/index.TS",
     "docs/design/x.MD",
+    "dev/docs/design/x.MD",
+    "dev/docs/test-design/example.MD",
+    "dev/docs/notes/example.md",
+    "dev/docs/archive/example.md",
+    "dev/docs/designs/example.md",
+    "dev/docs/design/../example.md",
+    "dev/docs/design/change-unit-2483.md",
+    "Dev/docs/design/x.md",
+    "dev/Docs/design/x.md",
     // 二重拡張子・バックアップ
     "src/notes.md.bak",
     "src/notes.md.ts",
     "src/notes.adoc.json",
     "docs/design/x.md.bak",
+    "dev/docs/design/x.md.bak",
     "docs/governance/x.md.orig",
     // 拡張子なし・隠し file
     "src/NOTES",
@@ -201,6 +211,7 @@ describe("residual document bypass matrix (U-CHGUNIT-008)", () => {
     "scripts/ut-tdd.md",
     "src/change-unit-2483",
     "docs/design/NOTES",
+    "dev/docs/design/NOTES",
     "tests/.notes",
     // 置き場の差異・root・別 directory
     "docs/change-unit-2483.md",
@@ -252,6 +263,11 @@ describe("residual document bypass matrix (U-CHGUNIT-008)", () => {
     expect(
       findResidualChangeDocs([
         "docs/design/harness/L6-function-design/change-unit-impact.md",
+        "dev/docs/design/harness/L6-function-design/change-unit-impact.md",
+        "dev/docs/test-design/harness/b.md",
+        "dev/docs/governance/c.md",
+        "dev/docs/design/example.json",
+        "dev/docs/test-design/example.yml",
         "docs/governance/doc-split-baseline.json",
         "docs/governance/x.mjs",
         "src/change/residual-docs.ts",

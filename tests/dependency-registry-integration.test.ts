@@ -11,14 +11,18 @@ const git = (cwd: string, ...args: string[]) =>
     stdio: "ignore",
   });
 
-function fixture(opts: { withOrigin: boolean; headDeps: Record<string, string> }): string {
+function fixture(opts: {
+  withOrigin: boolean;
+  headDeps: Record<string, string>;
+  entries?: unknown[];
+}): string {
   const root = mkdtempSync(join(tmpdir(), "depreg-"));
   git(root, "init", "-q");
   writeFileSync(join(root, "package.json"), JSON.stringify({ dependencies: { yaml: "2.8.1" } }));
   mkdirSync(join(root, "docs/governance"), { recursive: true });
   writeFileSync(
     join(root, "docs/governance/dependency-registry.json"),
-    JSON.stringify({ schema_version: "dependency-registry.v2", entries: [] }),
+    JSON.stringify({ schema_version: "dependency-registry.v2", entries: opts.entries ?? [] }),
   );
   git(root, "add", "-A");
   git(root, "commit", "-q", "-m", "base");
@@ -45,5 +49,22 @@ describe("checkDependencyRegistry (#871)", () => {
     const u = checkDependencyRegistry(noOrigin);
     expect(u.ok).toBe(false);
     expect(u.messages.join("\n")).toContain("dependency-registry-input-unreadable");
+  });
+
+  it("CANDIDATE-U-DEPREG-014 adapter rejects a registered dependency without a PO ledger record", () => {
+    const entries = [
+      {
+        name: "zod",
+        version: "3.0.0",
+        license: "MIT",
+        purpose: "スキーマ検証",
+        decision: "adopted",
+        decision_record: "V4D-900",
+      },
+    ];
+    const root = fixture({ withOrigin: true, headDeps: { yaml: "2.8.1", zod: "3.0.0" }, entries });
+    const r = checkDependencyRegistry(root);
+    expect(r.ok).toBe(false);
+    expect(r.messages.join("\n")).toContain("dependency-decision-provenance-unverified zod");
   });
 });

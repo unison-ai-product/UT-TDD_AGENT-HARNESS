@@ -33,7 +33,7 @@ function fixtureSource(tableMoves: Array<{ from: string }> | null, existing: str
   return root;
 }
 
-function runUpgradeScript(source: string, work: string) {
+function runUpgradeScript(source: string, work: string, origin?: string) {
   return spawnSync(
     "node",
     [
@@ -42,6 +42,7 @@ function runUpgradeScript(source: string, work: string) {
       source,
       "--work",
       work,
+      ...(origin ? ["--origin", origin] : []),
     ],
     { encoding: "utf8", windowsHide: true },
   );
@@ -135,6 +136,23 @@ describe("restructure upgrade acceptance (#2421)", () => {
     }
   });
 
+  it("CANDIDATE-U-RSTUP-007 single-origin: P0 未達は canary14 指定でも exit 4", () => {
+    const source = fixtureSource(null, []);
+    const work = join(tmpdir(), `rstup-work-single-${process.pid}-${Date.now()}`);
+    try {
+      const run = runUpgradeScript(source, work, "canary14");
+      expect(run.status).toBe(4);
+      const out = JSON.parse(run.stdout.trim().split("\n").pop() ?? "{}");
+      expect(out.origins.map((o: { origin: string; exit: number }) => [o.origin, o.exit])).toEqual([
+        ["canary14", 4],
+      ]);
+      expect(out.acceptance).toBe(false);
+      expect(existsSync(work)).toBe(false);
+    } finally {
+      removeTestTree(source);
+    }
+  });
+
   it("CANDIDATE-U-RSTUP-007b: 既存の work は P0 が未達でも入力エラー exit 2 になる", () => {
     const source = fixtureSource(null, []);
     const work = mkdtempSync(join(tmpdir(), "rstup-existing-work-"));
@@ -148,10 +166,46 @@ describe("restructure upgrade acceptance (#2421)", () => {
   });
 
   it("CANDIDATE-U-RSTUP-006: 2 起点の両方が 0 のときだけ全体が 0", () => {
-    expect(mod.combineOrigins([{ exit: 0 }, { exit: 0 }])).toBe(0);
-    expect(mod.combineOrigins([{ exit: 0 }, { exit: 1 }])).toBe(1);
-    expect(mod.combineOrigins([{ exit: 1 }, { exit: 0 }])).toBe(1);
-    expect(mod.combineOrigins([{ exit: 0 }, { exit: 4 }])).toBe(4);
+    const bothPass = [
+      { origin: "canary14", exit: 0 },
+      { origin: "canary15", exit: 0 },
+    ];
+    expect(mod.combineOrigins(bothPass)).toBe(0);
+    expect(mod.combineOrigins([{ origin: "canary14", exit: 0 }])).toBe(1);
+    expect(mod.combineOrigins([{ origin: "canary15", exit: 0 }])).toBe(1);
+    expect(mod.combineOrigins([{ origin: "canary14", exit: 1 }])).toBe(1);
+    expect(mod.combineOrigins([{ origin: "canary14", exit: 3 }])).toBe(3);
+    expect(mod.combineOrigins([{ origin: "canary14", exit: 4 }])).toBe(4);
+    expect(
+      mod.combineOrigins([
+        { origin: "canary14", exit: 0 },
+        { origin: "canary15", exit: 1 },
+      ]),
+    ).toBe(1);
+    expect(
+      mod.combineOrigins([
+        { origin: "canary14", exit: 1 },
+        { origin: "canary15", exit: 0 },
+      ]),
+    ).toBe(1);
+    expect(
+      mod.combineOrigins([
+        { origin: "canary14", exit: 0 },
+        { origin: "canary15", exit: 4 },
+      ]),
+    ).toBe(4);
+    expect(
+      mod.combineOrigins([
+        { origin: "canary14", exit: 0 },
+        { origin: "canary14", exit: 0 },
+      ]),
+    ).toBe(2);
+    expect(
+      mod.combineOrigins([
+        { origin: "canary14", exit: 0 },
+        { origin: "canary99", exit: 0 },
+      ]),
+    ).toBe(2);
     expect(mod.combineOrigins([])).toBe(2);
   });
 

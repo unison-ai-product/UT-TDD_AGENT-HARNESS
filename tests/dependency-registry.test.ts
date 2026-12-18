@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  dependencyEntryDigest,
+  verifyDependencyDecisions,
+} from "../src/lint/dependency-decision-provenance.ts";
+import {
   analyzeDependencyRegistry,
   collectDirectDependencies,
   computeNewDependencies,
@@ -14,6 +18,7 @@ const entry = (over: Partial<RegistryEntry> = {}): RegistryEntry => ({
   license: "MIT",
   purpose: "スキーマ検証",
   decision: "adopted",
+  decision_record: "V4D-900",
   ...over,
 });
 const reg = (entries: RegistryEntry[]): DependencyRegistry => ({
@@ -32,6 +37,7 @@ const run = (
     newDependencies: news,
     registry: reg(entries),
     lockfileLicenses: lock,
+    decisionProvenance: Object.fromEntries(entries.map((e) => [e.name, true])),
   });
 const zod = [{ name: "zod", spec: "3.0.0" }];
 
@@ -70,7 +76,14 @@ describe("dependency registry (#871)", () => {
   });
 
   it("CANDIDATE-U-DEPREG-004 parse accepts valid registries and rejects malformed ones", () => {
-    const ok = { name: "a", version: "1.2.3", license: "MIT", purpose: "p", decision: "adopted" };
+    const ok = {
+      name: "a",
+      version: "1.2.3",
+      license: "MIT",
+      purpose: "p",
+      decision: "adopted",
+      decision_record: "V4D-900",
+    };
     expect(parseDependencyRegistry(regText([ok]))?.entries).toHaveLength(1);
     expect(parseDependencyRegistry(regText([], "v1"))).toBeNull();
     expect(parseDependencyRegistry(regText([{ ...ok, purpose: "" }]))).toBeNull();
@@ -96,6 +109,7 @@ describe("dependency registry (#871)", () => {
           newDependencies: [],
           registry: unsorted as DependencyRegistry,
           lockfileLicenses: {},
+          decisionProvenance: {},
         }),
       ),
     ).toEqual(["dependency-registry-unsorted"]);
@@ -199,5 +213,61 @@ describe("dependency registry (#871)", () => {
     );
     expect(bad.ok).toBe(false);
     expect(bad.summary).toBe("new=3 registered=0 findings=3");
+  });
+
+  it("CANDIDATE-U-DEPREG-014 decision_record provenance, target and revision binding", () => {
+    const e = entry();
+    const row = (over: Record<string, unknown> = {}) => ({
+      decision_id: "V4D-900",
+      status: "active",
+      verified: true,
+      dependency_decisions: [
+        { name: "zod", version: "3.0.0", target_digest: dependencyEntryDigest(e) },
+      ],
+      ...over,
+    });
+    const verdict = (ledger: unknown[] | string | null, ent: RegistryEntry = e) =>
+      verifyDependencyDecisions(typeof ledger === "string" ? ledger : JSON.stringify(ledger), [
+        ent,
+      ]);
+    const analyze = (prov: Record<string, boolean>) =>
+      analyzeDependencyRegistry({
+        newDependencies: zod,
+        registry: reg([e]),
+        lockfileLicenses: { zod: "MIT" },
+        decisionProvenance: prov,
+      });
+
+    // (a) 対象と revision に束縛された PO の指示 record
+    expect(analyze(verdict([row()])).ok).toBe(true);
+    // (b) PO の指示として確定していない record (AI の解釈・未検証・失効)
+    for (const bad of [{ verified: false }, { status: "superseded" }, { verified: "true" }])
+      expect(rules(analyze(verdict([row(bad)])))).toEqual([
+        "dependency-decision-provenance-unverified",
+      ]);
+    // (c) 台帳に無い識別子 / 台帳が読めない
+    expect(verdict([row({ decision_id: "V4D-901" })]).zod).toBe(false);
+    expect(verdict(null).zod).toBe(false);
+    expect(verdict("{broken").zod).toBe(false);
+    // (d) 空文字の識別子 (台帳行の decision_id も空で、空同士が一致しても拒否する)
+    expect(verdict([row({ decision_id: "" })], entry({ decision_record: "" })).zod).toBe(false);
+    // (e') purpose だけを書き換えた entry は、旧 record では検証済みにならない
+    expect(verdict([row()], entry({ purpose: "別の理由に書き換えた" })).zod).toBe(false);
+    // (e) 別の依存 / 別の版 / 別の revision を名指す record
+    const bound = (d: Record<string, string>) => [
+      row({
+        dependency_decisions: [
+          { name: "zod", version: "3.0.0", target_digest: dependencyEntryDigest(e), ...d },
+        ],
+      }),
+    ];
+    expect(verdict(bound({ name: "yaml" })).zod).toBe(false);
+    expect(verdict(bound({ version: "3.0.1" })).zod).toBe(false);
+    expect(
+      verdict(bound({ target_digest: dependencyEntryDigest(entry({ license: "ISC" })) })).zod,
+    ).toBe(false);
+    expect(verdict([row({ dependency_decisions: undefined })]).zod).toBe(false);
+    // 純粋関数は結果の写像だけを見る。無い名前は未検証
+    expect(rules(analyze({}))).toEqual(["dependency-decision-provenance-unverified"]);
   });
 });
