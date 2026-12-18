@@ -25,7 +25,7 @@ import {
 } from "../src/schema/release-manifest.ts";
 import {
   buildCleanDistributionPlan,
-  cleanDistributionSourcePath,
+  cleanDistributionSourceResolver,
   digestConsumerRuntimeBytes,
   gitAddPathspecCommands,
   materializeReleaseArtifacts,
@@ -202,9 +202,10 @@ function candidate009Hash(bytes: Uint8Array): string {
 function createCleanDistributionFixture(): string {
   const root = mkdtempSync(join(tmpdir(), "ut-tdd-distribution-integrity-"));
   const sourcePaths = walkCandidatePaths(repoRoot);
+  const sourcePathOf = cleanDistributionSourceResolver(sourcePaths);
   const plan = buildCleanDistributionPlan({ paths: sourcePaths, sourceTag: "v0.0.0-test" });
   for (const rel of plan.artifactPaths) {
-    const from = join(repoRoot, cleanDistributionSourcePath(rel, sourcePaths));
+    const from = join(repoRoot, sourcePathOf(rel));
     const to = join(root, rel);
     mkdirSync(dirname(to), { recursive: true });
     if (rel === "package.json") {
@@ -382,8 +383,9 @@ describe("clean distribution local acceptance smoke", () => {
     privacyHome.writeSyntheticPrivacyDenylist(injectedHome);
     try {
       const sourcePaths = walkCandidatePaths(repoRoot);
+      const sourcePathOf = cleanDistributionSourceResolver(sourcePaths);
       for (const rel of plan.artifactPaths) {
-        const from = join(repoRoot, cleanDistributionSourcePath(rel, sourcePaths));
+        const from = join(repoRoot, sourcePathOf(rel));
         const to = join(cleanRoot, rel);
         mkdirSync(dirname(to), { recursive: true });
         if (rel === "package.json") {
