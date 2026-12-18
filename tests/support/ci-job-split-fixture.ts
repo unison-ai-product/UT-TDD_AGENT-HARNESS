@@ -74,6 +74,7 @@ export const expectedJobByStep: Record<string, string> = {
   "privacy scan (email の形、fail-close)": "harness-check-pr-discipline",
   "harness-policy (段 A)": "harness-check-pr-discipline",
   "typecheck (tsc --noEmit)": "harness-check-static",
+  "l6-completion-early": "harness-check-static",
   "db rebuild (deterministic projection)": "harness-check-linux",
   "doctor (governance hard gates)": "harness-check-linux",
   "test — 全回帰 (vitest run)": "harness-check-linux",
@@ -98,6 +99,7 @@ export const expectedJobByStep: Record<string, string> = {
 };
 
 const checkIds: Record<string, string> = {
+  "l6-completion-early": "l6-completion-early",
   "oracle baseline ratchet (required on every PR)": "oracle-baseline-ratchet",
   "classify changed files (doc lane vs full, fail-close)": "classify-changed-files",
   "write Linux harness lane evidence": "write-harness-lane-evidence",
@@ -337,6 +339,13 @@ export function stepPlacementViolations(parsed: Workflow): string[] {
     const actual = found.get(name);
     if (!actual) problems.push(`missing:${name}`);
     else if (actual.jobId !== expectedJob) problems.push(`job:${name}:${actual.jobId}`);
+  }
+  const early = found.get("l6-completion-early");
+  if (early) {
+    const staticSteps = parsed.jobs["harness-check-static"]?.steps ?? [];
+    const installIndex = staticSteps.findIndex((step) => step.name === "install deps (frozen)");
+    if (early.jobId !== "harness-check-static" || early.index !== installIndex + 1)
+      problems.push("l6-completion-early-position");
   }
   const write = found.get("write Linux harness lane evidence");
   const upload = found.get("upload Linux harness lane evidence");

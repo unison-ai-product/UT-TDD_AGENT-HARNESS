@@ -14,6 +14,7 @@ import {
 } from "./github-ci-windows-shard.ts";
 
 const FULL = githubExpression("needs.classify.outputs.lane == 'full'");
+export const EARLY_L6_COMPLETION_COMMAND = `node --input-type=module -e 'import { checkL6Completion } from "./src/doctor/process-quality.ts"; const result = checkL6Completion(process.cwd()); for (const message of result.messages) console.log(message); if (!result.ok) process.exitCode = 1;'`;
 const DOC = githubExpression("needs.classify.outputs.lane == 'doc'");
 const ALWAYS = githubExpression("always()");
 const DOC_DOCTOR = "node src/cli.ts doctor --profile source-doc-lane";
@@ -119,6 +120,7 @@ fi`,
 function sourceStaticSteps(common: readonly object[]): object[] {
   return [
     ...common,
+    run("l6-completion-early", EARLY_L6_COMPLETION_COMMAND, FULL),
     run("typecheck (tsc --noEmit)", "npm run typecheck", FULL),
     run(
       "doc lane checks (readability / rule-drift)",

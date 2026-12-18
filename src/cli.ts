@@ -27,6 +27,7 @@ import { registerDbStatusCommand } from "./cli/db-status.ts";
 import { executeAdapterPlanForCli, registerDelegationCommands } from "./cli/delegation.ts";
 import { registerDistributionCommands } from "./cli/distribution.ts";
 import { registerFeedbackCommands } from "./cli/feedback.ts";
+import { loadGateChecklist, resolveGateModes } from "./cli/gate-support.ts";
 import {
   hookTargetPaths,
   parseHookInput,
@@ -51,7 +52,7 @@ import { writeDoctorResultEnvelopeFile } from "./doctor/result-file.ts";
 import { acquireDoctorLock, doctorLockBlockedMessage } from "./doctor/singleton-lock.ts";
 import { appendDesignDecision, DESIGN_DECISION_LOG_PATH } from "./elicitation/record.ts";
 import { registerForwardWorkflowCommands } from "./forward/adapters/cli-registrar.ts";
-import { evaluateGateReview, loadReviewChecklistIfPresent } from "./gate/review-tier.ts";
+import { evaluateGateReview } from "./gate/review-tier.ts";
 import { formatGateRunEvidenceWarning, writeGateRunEvidence } from "./gate/run-evidence.ts";
 import { evaluateStaticGate } from "./gate/static.ts";
 import { runHookReadOnlyGit } from "./git/hook-read-only-git.ts";
@@ -2415,19 +2416,12 @@ program
         json?: boolean;
       },
     ) => {
-      const mode = opts.mode ?? detectMode().mode;
-      let checklist = null;
-      const checklistMessages: string[] = [];
-      try {
-        checklist = loadReviewChecklistIfPresent(opts.checklist);
-      } catch (e) {
-        checklistMessages.push(
-          `review checklist - violation: could not load checklist (${String(e)})`,
-        );
-      }
+      const { mode, detectedMode } = resolveGateModes(opts.mode, () => detectMode().mode);
+      const { checklist, checklistMessages } = loadGateChecklist(opts.checklist);
       const review = evaluateGateReview({
         gate: id,
         mode,
+        detectedMode,
         reviewKind: opts.reviewKind,
         workerModel: opts.workerModel,
         reviewerModel: opts.reviewerModel,

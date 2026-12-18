@@ -212,9 +212,8 @@ export type ConsumerRuntimeReleaseProducerErrorCode =
   | "consumer_runtime_release_channel_unavailable"
   | "consumer_runtime_release_artifact_source_not_first_parent_ancestor"
   | "consumer_runtime_release_diff_outside_release"
-  | "pack_build_input_missing"
-  | "pack_build_input_untracked"
-  | "pack_build_input_template_set_empty"
+  | `pack_build_input_${"missing" | "untracked" | "template_set_empty"}`
+  | `pack_build_input_mapping_${"missing" | "duplicate"}`
   | "consumer_runtime_release_version_mismatch";
 
 export class ConsumerRuntimeReleaseProducerError extends Error {
@@ -1022,7 +1021,7 @@ export function registerDistributionCommands(program: Command): void {
           repoDir,
           exportPlan,
           sourcePaths,
-          buildInputPaths,
+          buildInputMappings: buildInputs.ok ? buildInputs.mappings : [],
           prunePaths: opts.pruneLocal ? existingBefore : [],
         });
         const unmanagedExistingPaths =
