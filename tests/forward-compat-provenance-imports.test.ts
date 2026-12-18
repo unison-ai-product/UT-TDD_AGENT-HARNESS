@@ -85,7 +85,7 @@ function recordWithSession(sessionId: unknown): RecordInput {
 }
 
 describe("Issue #2319 Red: UTV4-AC-111 (a) — 記録の書き手の欄", () => {
-  it.fails("CANDIDATE-U-FCR-001 正しい記録 (rec-ok) は finding なし", async () => {
+  it("CANDIDATE-U-FCR-001 正しい記録 (rec-ok) は finding なし", async () => {
     const impl = await loadProvenance();
     const result = impl.checkRecordProvenance?.({
       registry: REGISTRY,
@@ -94,7 +94,7 @@ describe("Issue #2319 Red: UTV4-AC-111 (a) — 記録の書き手の欄", () => 
     expect(result).toEqual([]);
   });
 
-  it.fails("CANDIDATE-U-FCR-002 writer が無い記録は record-writer-missing (path 付き)", async () => {
+  it("CANDIDATE-U-FCR-002 writer が無い記録は record-writer-missing (path 付き)", async () => {
     const impl = await loadProvenance();
     const record: RecordInput = {
       path: "memory/rec.json",
@@ -105,7 +105,7 @@ describe("Issue #2319 Red: UTV4-AC-111 (a) — 記録の書き手の欄", () => 
     expect(result).toEqual([{ rule: "record-writer-missing", subject: "memory/rec.json" }]);
   });
 
-  it.fails.each([
+  it.each([
     "operator_id",
     "machine_id",
     "lane.session_id",
@@ -124,7 +124,7 @@ describe("Issue #2319 Red: UTV4-AC-111 (a) — 記録の書き手の欄", () => 
     ]);
   });
 
-  it.fails.each([
+  it.each([
     ["operator_id", "alice"],
     ["machine_id", "not-a-uuid"],
     ["lane.provider", "gemini"],
@@ -143,7 +143,7 @@ describe("Issue #2319 Red: UTV4-AC-111 (a) — 記録の書き手の欄", () => 
     ]);
   });
 
-  it.fails.each([
+  it.each([
     ["空文字", ""],
     ["数値", 123],
     ["null", null],
@@ -164,7 +164,7 @@ describe("Issue #2319 Red: UTV4-AC-111 (a) — 記録の書き手の欄", () => 
     ]);
   });
 
-  it.fails.each([
+  it.each([
     "alice",
     "session-a.1_b",
   ])("CANDIDATE-U-FCR-004 session_id %s は形に合うので受理する", async (value) => {
@@ -176,7 +176,7 @@ describe("Issue #2319 Red: UTV4-AC-111 (a) — 記録の書き手の欄", () => 
     expect(result).toEqual([]);
   });
 
-  it.fails.each([
+  it.each([
     ["someone@example.invalid", "@ を含む"],
     ["C:\\Users\\x\\y", "path 風"],
     ["first last", "空白を含む"],
@@ -192,13 +192,13 @@ describe("Issue #2319 Red: UTV4-AC-111 (a) — 記録の書き手の欄", () => 
     expect(JSON.stringify(result)).not.toContain(value);
   });
 
-  it.fails("CANDIDATE-U-FCR-006 記録 0 件は finding なしで例外を投げない", async () => {
+  it("CANDIDATE-U-FCR-006 記録 0 件は finding なしで例外を投げない", async () => {
     const impl = await loadProvenance();
     expect(() => impl.checkRecordProvenance?.({ registry: REGISTRY, records: [] })).not.toThrow();
     expect(impl.checkRecordProvenance?.({ registry: REGISTRY, records: [] })).toEqual([]);
   });
 
-  it.fails("CANDIDATE-U-FCR-006 schema_revision が無い記録は record-envelope-missing", async () => {
+  it("CANDIDATE-U-FCR-006 schema_revision が無い記録は record-envelope-missing", async () => {
     const impl = await loadProvenance();
     const record: RecordInput = {
       path: "memory/rec.json",
@@ -209,7 +209,7 @@ describe("Issue #2319 Red: UTV4-AC-111 (a) — 記録の書き手の欄", () => 
     expect(result).toEqual([{ rule: "record-envelope-missing", subject: "memory/rec.json" }]);
   });
 
-  it.fails("CANDIDATE-U-FCR-006 登録簿に無い family の記録は本書の finding を出さない", async () => {
+  it("CANDIDATE-U-FCR-006 登録簿に無い family の記録は本書の finding を出さない", async () => {
     const impl = await loadProvenance();
     const record: RecordInput = {
       path: "other/rec.json",
@@ -228,7 +228,7 @@ describe("Issue #2319 Red: UTV4-AC-111 (b) — 保存先の import の限定", (
     allowed_importers: ["src/state/file-store.ts", "src/composition-root.ts"],
   };
 
-  it.fails("CANDIDATE-U-FCR-007 許可された import だけなら finding なし", async () => {
+  it("CANDIDATE-U-FCR-007 許可された import だけなら finding なし", async () => {
     const impl = await loadStorage();
     const result = impl.checkStorageImports?.({
       imports: [
@@ -240,7 +240,7 @@ describe("Issue #2319 Red: UTV4-AC-111 (b) — 保存先の import の限定", (
     expect(result).toEqual([]);
   });
 
-  it.fails("CANDIDATE-U-FCR-008 許可外の src/ と tests/ の import は storage-direct-import (importer の path 付き)、interface の import は通る", async () => {
+  it("CANDIDATE-U-FCR-008 許可外の src/ と tests/ の import は storage-direct-import (importer の path 付き)、interface の import は通る", async () => {
     const impl = await loadStorage();
     const result = impl.checkStorageImports?.({
       imports: [
@@ -256,7 +256,7 @@ describe("Issue #2319 Red: UTV4-AC-111 (b) — 保存先の import の限定", (
     ]);
   });
 
-  it.fails("CANDIDATE-U-FCR-009 implementations が空の config は storage-config-empty で止まる", async () => {
+  it("CANDIDATE-U-FCR-009 implementations が空の config は storage-config-empty で止まる", async () => {
     const impl = await loadStorage();
     const result = impl.checkStorageImports?.({
       imports: [{ from: "src/feature/x.ts", specifier: "src/state/file-store.ts" }],
