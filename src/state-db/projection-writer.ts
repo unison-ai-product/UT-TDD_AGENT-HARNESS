@@ -107,7 +107,6 @@ export type {
 
 export interface RebuildHarnessDbInput {
   repoRoot?: string;
-  /** memory の入力 root (省略時は repoRoot)。linked worktree では canonical root を渡す (#2483)。 */
   memoryRepoRoot?: string;
   db?: HarnessDb;
   relationGraph?: RelationGraphProjection;
@@ -1802,9 +1801,8 @@ export function rebuildHarnessDb(input: RebuildHarnessDbInput = {}): RebuildHarn
       });
       time("automation-memory", () => {
         projectAutomationAssets(repoRoot, db);
-        for (const entry of memoryEntryProjectionRows(memoryRepoRoot)) {
-          recordProjectionEvent(db, { table: "memory_entries", ...entry });
-        }
+        for (const e of memoryEntryProjectionRows(memoryRepoRoot))
+          recordProjectionEvent(db, { table: "memory_entries", ...e });
       });
       time("runtime-skill-logs", () => projectRuntimeSkillInvocationsFromSessionLogs(repoRoot, db));
       time("skill-projections", () => {
