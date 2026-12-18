@@ -261,7 +261,7 @@ describe("U-PKBIN sync-pack / package wiring", () => {
   );
 
   heavyIt(
-    "CANDIDATE-U-PKBIN-020: 移動後 source から既存 C1 名へ bytes を同期し Pack path を保つ",
+    "U-PKBIN-020: 移動後 source から既存 C1 名へ bytes を同期し Pack path を保つ",
     ["pack", 75_000],
     () => {
       const projected = projectedBuildInputMappings();
@@ -313,7 +313,7 @@ describe("U-PKBIN sync-pack / package wiring", () => {
   );
 
   heavyIt(
-    "CANDIDATE-U-PKBIN-021: 1件の moved template mapping が欠けたら他の入力を含め Pack repoDir を変更しない",
+    "U-PKBIN-021: 1件の moved template mapping が欠けたら他の入力を含め Pack repoDir を変更しない",
     ["pack", 75_000],
     () => {
       const missing = seedBuildInputMappings.find(({ c1Name }) =>
