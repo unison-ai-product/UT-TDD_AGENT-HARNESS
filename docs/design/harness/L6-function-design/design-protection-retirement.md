@@ -57,11 +57,12 @@ issue: 1084
 
 oracle ID は `src/lint/oracle-test-trace.ts` の `ORACLE_ID` と同じ形 (`CANDIDATE-` 接頭辞は外して数える) とする。
 
-- `docsGone` = base の `docs/test-design/` に現れ、head の `docs/test-design/` に現れない ID。head 側の退役注記の行に現れるだけの ID は「現れない」に数える。
-- `testsGone` = base の `tests/` に現れ、head の `tests/` に現れない ID。
+- dual-root 期間の test-design roots は `docs/test-design/` と `dev/docs/test-design/`、test roots は `tests/` と `dev/tests/` とする。各 commit の Git tree からその commit に存在する root だけを読む。旧のみ・新のみ・混在を許す。root path が無いことは空の一側として扱うが、指定 commit の tree/blob を読み取れないことは成功や空集合へ読み替えない。
+- `docsGone` = base の旧・新 test-design roots の union に現れ、head の同じ union に現れない ID。head 側の退役注記の行に現れるだけの ID は「現れない」に数える。**配置後 document ID (`placedDocId(path)`)** は `docs/design/harness/L6-function-design/target-placement-registry.md` §3.4 にある `TARGET_PLACEMENT_ROWS` と同じ対応で決める。新 path (`dev/...`) はその path 自身を ID とし、旧 path は対応する `path` row の `target + source suffix`、または `layer-files` row の `target + L<toLayer>- + source filename の残り` を ID とする。`keep` prefix、および row に対応しない旧 path は旧 path 自身を ID とする。たとえば `docs/test-design/harness/L7-featx.md` は TPR-030 により `dev/docs/test-design/harness/L7-unit/L7-featx.md` と同じ ID になる。ID が同じ旧・新 file の bytes は、その revision の `git ls-tree -r -z` が返す blob OID で比較する (同一 OID は同一 bytes)。同一文書の OID が異なる場合は `retire-read-failed` で fail-close する。
+- `testsGone` = base の旧・新 test roots の union に現れ、head の同じ union に現れない ID。別々の文書に同じ oracle ID が記載されていることは文書競合ではない。ID は集合として扱うので重複は一つとなり、同じ ID が2つの設計にあるだけで失敗させない。
 - `docsGone` と `testsGone` が集合として等しく、空でないことを要求する。違えば `retire-id-mismatch` (差の ID を detail に両側の向きで返す)、両方空なら `retire-no-id`。
 
-設計宣言だけを消す (test が残る) PR、test だけを消す (設計 ID が残る) PR、どちらも退役 PR として通らない。ID の存在は `git grep` で base と head の tree を読み、working tree は読まない。
+設計宣言だけを消す (test が残る) PR、test だけを消す (設計 ID が残る) PR、どちらも退役 PR として通らない。各 root の発見と内容読取は base と head の Git tree ごとに行い、working tree や別 revision の内容を代用しない。旧・新 docs roots の列挙と配置後 document ID の算出には上記の TPR 対応を使う。同一文書 alias の OID 比較は指定 revision の tree entry だけで行い、異なる文書に同じ oracle ID があることとは独立に扱う。test ID の走査は旧・新 roots を両方指定した `git grep <commit> -- <paths...>` で行う。
 
 ## 5. 出力
 
@@ -72,7 +73,7 @@ oracle ID は `src/lint/oracle-test-trace.ts` の `ORACLE_ID` と同じ形 (`CAN
 ## 6. 実装方式
 
 - 新しい module `src/github/design-protection-retirement.ts` に純粋寄りの `evaluateRetirement` を置く。`src/github/design-protection.ts` は違反が 1 件以上のときだけこれを呼び、結果を合成する (本体の関数は伸ばさない)。`src/cli.ts` は変えない。
-- git の読み取りは既存の `GitCommandPort` だけを使う (`log`、`diff -U0`、`grep`)。`git grep` の終了 status 1 (一致なし) を空として扱うため、`GitDiffAdapterError` に省略可能な `exitStatus` を足す (既存の code は変えない)。
+- git の読み取りは既存の `GitCommandPort` だけを使う (`log`、`diff -U0`、`grep`、`ls-tree -r -z`、`cat-file blob`)。`git grep` の終了 status 1 (一致なし) を空として扱うため、`GitDiffAdapterError` に省略可能な `exitStatus` を足す (既存の code は変えない)。`ls-tree -r -z <commit> -- <old/new test-design roots>` は revision の tracked path・mode・blob OID を列挙する。alias の一致判定には `ls-tree` の OID を使い、内容比較を行う場合はその OID に対する `git cat-file blob <oid>` だけで revision-bound bytes を読み、working tree や別 revision の内容を使わない。同じ配置後 document ID の alias は bytes が一致するときだけ同じ文書として重複排除し、不一致は読み取りの不整合として fail-close する。
 - 新しい subsystem・台帳・設定ファイルは作らない。
 
 ## 7. 不変条件 (DbC)
