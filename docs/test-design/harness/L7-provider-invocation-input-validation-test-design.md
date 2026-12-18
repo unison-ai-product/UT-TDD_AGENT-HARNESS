@@ -51,7 +51,7 @@ pair L6: `docs/design/harness/L6-function-design/provider-invocation-input-valid
 
 ### 3.1 Candidate boundary oracles: Codex blind-reviewer MCP suppression (#2583)
 
-設定は `UT_TDD_CODEX_REVIEW_DISABLE_MCP`。先頭が ASCII 英数字で残りが ASCII 英数字・ハイフン・アンダースコアのみの単一名を正例とし、末尾改行も不正値とする。不正値・未指定では照会0回。Windows の cmd/bat shim でも既存の引数検査と引用を経て1回だけ照会し、禁止 token の場合は従来の起動拒否を維持する。2秒の上限に達した照会は1回で打ち切り、再試行せず既存 argv でレビューを1回起動する。
+設定は `UT_TDD_CODEX_REVIEW_DISABLE_MCP`。先頭が ASCII 英数字で残りが ASCII 英数字・ハイフン・アンダースコアのみの単一名を正例とし、末尾改行も不正値とする。不正値・未指定では照会0回。Windows の cmd/bat shim でも既存の引数検査と引用を経て1回だけ照会し、禁止 token の場合は従来の起動拒否を維持する。2秒は照会の直接の子への終了要求時点とし、復帰までの上限にはしない。
 
 以下はL6 §3.3の追加候補であり、正式oracleではない。実装・Green結果を示さない。すべて一時fixtureとstubbed child processで検査し、実Codex設定やMCP serverには接続しない。secret sentinelをstdout/stderr、戻り値、throwされたError、logger/audit spyの全出力へ配置し、いずれにも残らないことを確認する。
 
@@ -62,6 +62,8 @@ pair L6: `docs/design/harness/L6-function-design/provider-invocation-input-valid
 | CANDIDATE-U-CMDINPUT-MCP-003 | プロセス境界 / 情報非開示 | probeのstdout/stderrに設定secretとMCP応答secret、失敗stderr/Errorにも同secretを置く。すべてを捨て、固定分類と終了状態だけを診断に許す。secret substringはreturned result、Error message/cause、logger、audit captureに0件。probeは実起動直前に1回で、追加の`mcp list`や重複probeは0回。 |
 | CANDIDATE-U-CMDINPUT-MCP-004 | dry-run / plan-only / spawnable probe | Codex blind-reviewerのdry-run、plan-only、`isProviderCommandSpawnable`を実行し、MCP 照会が0回で、argv/stdin/結果が従来どおり。有効な実行パスでの起動可能性検査では既存の `--version` が1回だけ呼ばれる。 |
 | CANDIDATE-U-CMDINPUT-MCP-005 | 適用範囲 | Claude `blind-reviewer` と通常Codex role（worker含む）はprobe 0回、追加overrideなし。設定値によらずClaude/Codexのstdin、既存sandbox、通常argvを変更しない。通常Codexの実起動は従来どおりCodex executableを1回起動することも確認する。 |
+| CANDIDATE-U-CMDINPUT-MCP-006 | 照会の時間切れ | stub で照会の timeout 指定が 2000 ms、起動が1回であることを検査する。時間切れの復帰を遅らせ、有効に見える途中出力を含めても、復帰前はレビュー起動0回、復帰後は再照会0回、追加 override なしの通常レビュー1回とする。実時間2秒以内の復帰を条件にしない。 |
+| CANDIDATE-U-CMDINPUT-MCP-007 | Windows shim の起動境界 | 空白入りの cmd と bat の両方で照会とレビューを捕捉し、両方の引用・最終 token 検査・shell=false を確認する。禁止 token のある解決先では両起動0回、レビュー専用引数に禁止 token があれば照会失敗後もレビュー起動0回。時間切れ時は直接の子 cmd.exe だけが終了要求先で、孫が残る模擬ケースでも孫の kill・個別待機を追加しない。 |
 
 上記candidateはすべて未実装時の目標で、Red/Greenを主張しない。名称の検査はallowlistではなく、設定由来の単一名・安全なCodex config-key文字集合への制約であり、PC固有名をfixture以外の製品契約に固定しない。候補のいずれかを正式oracleへ昇格する場合は、L6/L7 pairと正式IDを同一改訂で同期する。
 
