@@ -12,7 +12,11 @@ created: 2026-12-18
 issue: 2843
 ---
 
-> **L6 contract marker**: `checkTestDesignNaming(repoRoot, options?)` は既存の doctor check 名と registration を保ち、配置段階を一意に解決してから既存の `loadTestDesignDocs(repoRoot)`・`loadTestDesignLayerSets(repoRoot)`・`analyzeTestDesignNaming(docs, layers, options)` を呼ぶ。`options` は既存 `TestDesignNamingOptions` を転送し、通常実行では省略する。再編④-C/Dの受入では承認T0から導いた `expectedChecked` を一時の呼び出し引数として渡し、これに加えて④-Bの独立 path 多重集合照合が必須である。oracle は対の L7 文書の `CANDIDATE-U-TDNROOT-001`〜`012` が固定する (未昇格候補)。
+> **L6 contract marker**: `checkTestDesignNaming(repoRoot, options?) => { messages: string[]; ok: boolean }` は既存の doctor check 名と registration を保ち、配置段階を一意に解決してから既存の `loadTestDesignDocs(repoRoot)`・`loadTestDesignLayerSets(repoRoot)`・`analyzeTestDesignNaming(docs, layers, options)` を呼ぶ。
+> pre: `repoRoot` は checkout root で、root pair marker が検査可能。`options` は省略または既存 `TestDesignNamingOptions`。
+> post: 一意な配置 pair だけを同じ base root で読み、`{ ok, messages }` を返す。pair 欠落・混在・unreadable・analyzer violation は `ok:false`。
+> invariant: 通常運用で件数を固定せず、registry と docs の間で root fallback しない。④-C/DではT0由来 `expectedChecked` と④-Bの独立 path 多重集合一致の両方が必要。
+> oracle: 対の L7 文書の `CANDIDATE-U-TDNROOT-001`〜`012` が固定する (未昇格候補)。
 
 # doctor `test-design-naming` の配置 root 配線 — 関数設計 (Issue #2843、#2807 / #2833)
 
