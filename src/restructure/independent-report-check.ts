@@ -291,10 +291,10 @@ export function verifyReport(input: CheckPostMoveInput, dir: string): Check8Outc
   sourceSpans(d, trees, add);
   // M は報告の一覧を信用せず T0' から独立に導く。報告の一覧が導出と違えば不正。
   const members = deriveMachineReadMarkdown(dir, trees.source);
-  const reported = new Set(d.mPaths);
-  if (reported.size !== members.size || [...members].some((p) => !reported.has(p))) {
-    add("report_data_invalid");
-  }
+  const ordered = [...members].sort(byBytes);
+  const sameList = d.mPaths.length === ordered.length && ordered.every((p, i) => d.mPaths[i] === p);
+  const digest = sha256Hex(ordered.length === 0 ? Buffer.alloc(0) : `${ordered.join("\n")}\n`);
+  if (!sameList || d.mDigest !== digest) add("report_data_invalid");
   listConsistency(d, resolution, members, add);
   const urls = loadUrlPolicy(dir);
   const noOps = noOpChecks({ report: d, moves, trees, resolution, urls, add });

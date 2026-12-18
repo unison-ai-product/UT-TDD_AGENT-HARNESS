@@ -23,10 +23,20 @@ function setMachineList(report: Record<string, unknown>, paths: readonly string[
   };
 }
 
-function build(policy = "Review tests/a.test.ts before merging.\n") {
+function setMachineListRaw(
+  report: Record<string, unknown>,
+  paths: string[],
+  digest?: string,
+): void {
+  const sorted = [...paths].sort((a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b)));
+  const real = sha256(`${sorted.join("\n")}\n`);
+  report.machine_read_md = { paths, sha256: digest ?? real };
+}
+
+function build(policy = "Review tests/a.test.ts before merging.\n", literal = '"docs/policy.md"') {
   const fixture = makeScenario({
     ...noOpFiles,
-    "src/reader.ts": { content: 'const file = "docs/policy.md";\n' },
+    "src/reader.ts": { content: `const file = ${literal};\n` },
     "docs/policy.md": { content: policy },
   });
   addSidecar(fixture);
@@ -60,6 +70,16 @@ describe("Issue #2237 check 8 derives machine-read md set M from T0 itself", () 
       } finally {
         fixture.repo.cleanup();
       }
+      // backtick の静的文字列で名指しされた md も M2。一覧から落として再ハッシュした報告は不正。
+      const tick = build("Review tests/a.test.ts before merging.\n", "`docs/policy.md`");
+      try {
+        const sources = noOpSources(tick.fixture, "docs/policy.md", "tests/a.test.ts");
+        const report = makeReport(tick.fixture, tick.head, sources);
+        setMachineList(report, M1);
+        assertRejected(t, check6(t, tick.fixture, tick.head, report), "prose_bare_member_in_M");
+      } finally {
+        tick.fixture.repo.cleanup();
+      }
       // 対照: policy に旧 path が無い T0 では、報告の一覧が導出 (M1 + docs/policy.md) と一致すれば許可し、
       // 一覧から docs/policy.md を落とすと不正になる。
       const control = build("Review before merging.\n");
@@ -74,6 +94,22 @@ describe("Issue #2237 check 8 derives machine-read md set M from T0 itself", () 
         const dropped = makeReport(control.fixture, control.head, normal);
         setMachineList(dropped, M1);
         assertRejected(t, check6(t, control.fixture, control.head, dropped), "report_data_invalid");
+        const good = [...M1, "docs/policy.md"].sort((x, y) =>
+          Buffer.compare(Buffer.from(x), Buffer.from(y)),
+        );
+        const reversed = makeReport(control.fixture, control.head, normal);
+        setMachineListRaw(reversed, [...good].reverse(), sha256(`${good.join("\n")}\n`));
+        assertRejected(
+          t,
+          check6(t, control.fixture, control.head, reversed),
+          "report_data_invalid",
+        );
+        const dup = makeReport(control.fixture, control.head, normal);
+        setMachineListRaw(dup, [...good, good[0] as string]);
+        assertRejected(t, check6(t, control.fixture, control.head, dup), "report_data_invalid");
+        const zero = makeReport(control.fixture, control.head, normal);
+        setMachineListRaw(zero, good, "0".repeat(64));
+        assertRejected(t, check6(t, control.fixture, control.head, zero), "report_data_invalid");
       } finally {
         control.fixture.repo.cleanup();
       }
