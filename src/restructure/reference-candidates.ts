@@ -32,7 +32,7 @@ export function vitestMockCandidates(
   const index: CandidateIndex = { moves, files, dirs };
   const sourceMoved = mapMovedPath(file, moves) !== undefined;
   const methods = new Set(["mock", "doMock", "unmock", "doUnmock"]);
-  const visit = (node: ts.Node): void => {
+  const visit = (node: TypeScript.Node): void => {
     if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)) {
       const access = node.expression;
       const first = node.arguments[0];
