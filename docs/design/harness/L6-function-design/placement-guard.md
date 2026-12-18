@@ -1,7 +1,7 @@
 ---
 layer: L6
 artifact_type: design_doc
-status: confirmed
+status: draft
 sub_doc: function-spec
 artifact_role: topic_placement_guard
 pair_artifact: docs/test-design/harness/L7-placement-guard-test-design.md
@@ -12,7 +12,7 @@ issue: 2339
 
 # 置き場の guard・registry のずれの報告・旧 path の不在検査・新 path の設計保護 (Issue #2339)
 
-状態: 2026-12-07 の pair-freeze を基にした改訂提案 (Issue #2339)。本書は UTV4-AC-083 (UTV4-FR-070) のうち、再編の切り替え (版上げと rollback は canary.16 の受入) に依存しない 4 つの部分を定める。(a) 置き場の guard、(b) doctor による registry とのずれの報告、(d) 旧 path の不在検査、(f) 新 path の設計保護。本改訂 (2026-12-18、prefix split と pinned gate の呼出し) は対の L7 とともに非著者 family の review を通り、merge された時点で凍結する。本書は実装済みの API を記述するものではない。(c) 版上げ・(e) rollback・(g) 再編後の構成は本書の範囲外である。
+状態: 2026-12-07 の pair-freeze を基にした改訂提案 (Issue #2339)。本書は UTV4-AC-083 (UTV4-FR-070) のうち、再編の切り替え (版上げと rollback は canary.16 の受入) に依存しない 4 つの部分を定める。(a) 置き場の guard、(b) doctor による registry とのずれの報告、(d) 旧 path の不在検査、(f) 新 path の設計保護。本改訂 (2026-12-18、prefix split と pinned gate の呼出し) は提案中であり、非著者 family review と pair-freeze は未完了である。実装・テスト上の観測は設計の凍結を意味しない。本書は実装済みの API を記述するものではない。(c) 版上げ・(e) rollback・(g) 再編後の構成は本書の範囲外である。
 
 ## 1. 範囲と所有境界
 
@@ -142,4 +142,4 @@ pre・post・invariant・oracle は凍結した契約である。関数名と型
 | `checkOldPathsAbsent(input: { moveTable: MoveTable; tree: TreeReaderPort; excludedPrefixes: readonly string[]; keepOccurrences: readonly { path: string; text: string }[] }) => OldPathAbsenceResult` | `moveTable` は RP §4.1 の検証に合格している。`excludedPrefixes` は呼び出し側が渡す (既定値なし) | `ok` は `absentFailures` と `referenceFailures` が両方空のときだけ真。`referenceFailures` は除外と `keepOccurrences` の外の出現だけで、`from` ごとに path・offset の順に並ぶ | working tree と codemod の走査・書き換えの module を読まない・import しない。除外の既定値を持たない | CANDIDATE-U-PLACEGUARD-017〜024 |
 | `derivePostMovePaths(input: { current: DesignProtectionPaths; moveTable: MoveTable }) => DerivedPostMovePaths` | `moveTable` は検証済み。`current` は `repository-structure.md` の論理 root 値で、prefix は末尾が `/` | 成功なら `sourcePaths` と post-move `implementation` / `protected` の prefix、および許可した file-level split の exact `protectedFileTargets` 集合を返す。その他の写せない prefix は `{ ok: false, code: "prefix_split", prefix }` で失敗し、部分的な値を返さない | `current` を変更しない。同じ入力から同じ結果 | CANDIDATE-U-PLACEGUARD-025〜030、038〜043 |
 | `checkPostMoveProtectionReady(input: { derived: DerivedPostMovePathsSuccess; dualRootPaths: DesignProtectionPaths; transitionalRows: readonly TransitionalPlacementRow[]; structureDoc: string; trackedFiles: readonly string[]; oldPrefixes: readonly string[] }) => PostMoveProtectionReadiness` | `derived` は成功値、`dualRootPaths` は gate と同じ `dualRootDirs` の出力、`transitionalRows` は正本 `TRANSITIONAL_PLACEMENT_ROWS` から得る。tree 入力は trusted expected tree | `ok` は §5 の 1〜5 がすべて成り立つときだけ真。失敗は `{ code: "structure_table_mismatch" \| "prefix_empty" \| "old_prefix_populated" \| "old_prefix_transitional_mismatch" \| "protected_file_membership_mismatch", prefix }` で返す | raw logical roots は §3.1 表と集合一致。新 target candidates は既存 `dualRootDirs` と照合し、transitional residual と moved target は別々の exact set で検証する。working tree を読まない | CANDIDATE-U-PLACEGUARD-031〜035、040〜046 |
-| 組み合わせ (CI `design-protection` → `checkDesignProtection` → pin があるとき `evaluateRestructureMove`。**readiness の要求は本番切替の pin (移動元集合 `(from, kind)` が t0 から展開した本番移動元集合と同一) に限る**。部分移動の pin は従来の old→target 対応と tree 比較のみ、oracle 047〜050) | `evaluateRestructureMove` は trusted expected tree を生成し、検証済み pin の move table を使う | 本番切替の pin では、再編移動を合格させる前に post-move readiness を実行する (部分移動では実行せず従来保護で判定する)。pre-cutover は既存 old→target mapping、cutover 中は dual-root gate、post-cutover は標準 gate の新 root によって保護を続ける。本番切替で failures があれば restructure move を合格にしない | readiness は trusted expected tree の `structureDoc` / tracked file と正本 placement registry rows のみを使う。existing CI gate を省略しない | CANDIDATE-U-PLACEGUARD-044〜046、047〜049 |
+| 組み合わせ (CI `design-protection` → `checkDesignProtection` → pin があるとき `evaluateRestructureMove`; readiness は本番切替 pin または `docs/test-design/` の file を root 外へ移す部分 pin に要求する。oracle 047〜050) | `evaluateRestructureMove` は trusted expected tree を生成し、検証済み pin の move table を使う | 本番切替 pin と test-design root 外移動を含む部分 pin は、再編移動を合格させる前に post-move readiness を実行する。それ以外の部分 pin は従来の old→target 対応と tree 比較を維持する。pre-cutover は既存 old→target mapping、cutover 中は dual-root gate、post-cutover は標準 gate の新 root によって保護を続け、readiness failure があれば対象 pin の restructure move を合格にしない | readiness は trusted expected tree の `structureDoc` / tracked file と正本 placement registry rows のみを使う。既存 CI gate を省略しない。本番切替の判別は trusted t0 から得る固定 production move source set `(from, kind)` で行い、pin の `to` や検査結果から推定しない | CANDIDATE-U-PLACEGUARD-044〜050 |
