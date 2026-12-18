@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   commit,
@@ -9,6 +9,7 @@ import {
   writeRepoFile,
 } from "./design-protection-restructure-fixture.ts";
 import { gitTextRaw as git } from "./git.ts";
+import { productionPlacementInventory } from "./production-placement-inventory.ts";
 
 export interface MoveFixtureOptions {
   protectedMove?: boolean;
@@ -39,6 +40,9 @@ export interface MoveFixtureOptions {
   missingHandEdits?: boolean;
   missingBaseCommit?: boolean;
   implementationMoveOut?: boolean;
+  productionInventory?: boolean;
+  productionMoveTable?: boolean;
+  productionWrongTestDesignTarget?: boolean;
   moveScriptsDirectory?: boolean;
   scriptResidual?: boolean;
   codemodEntrySource?: (context: {
@@ -115,13 +119,14 @@ export function initializeMoveFixtureRepository({
     );
   }
   if (options.protectedMutation === "mode") git(root, "config", "core.filemode", "false");
-  writeRepoFile(root, "docs/design/harness/x.md", "original\n");
+  if (!options.productionInventory) writeRepoFile(root, "docs/design/harness/x.md", "original\n");
   writeRepoFile(
     root,
     "docs/design/harness/L6-function-design/design-protection-diff-gate.md",
     "frozen fixture design\n",
   );
-  writeRepoFile(root, "docs/test-design/harness/y.md", "test design\n");
+  if (!options.productionInventory)
+    writeRepoFile(root, "docs/test-design/harness/y.md", "test design\n");
   if (options.postMoveTestDesign) {
     writeRepoFile(
       root,
@@ -146,8 +151,10 @@ export function initializeMoveFixtureRepository({
       "src/github/design-protection.test.ts",
       'export const move = "docs/templates/p";\n',
     );
-  writeRepoFile(root, "docs/templates/p/template.txt", "template\n");
-  writeRepoFile(root, "docs/templates/v.json", '{"version":1}\n');
+  if (!options.productionInventory) {
+    writeRepoFile(root, "docs/templates/p/template.txt", "template\n");
+    writeRepoFile(root, "docs/templates/v.json", '{"version":1}\n');
+  }
   writeRepoFile(root, "tests/t.test.ts", 'test("original", () => {});\n');
   if (options.crlfProbe) {
     writeRepoFile(root, ".gitattributes", "scripts/crlf-probe.ps1 text eol=crlf\n");
@@ -203,6 +210,11 @@ export function initializeMoveFixtureRepository({
         `original-bulk-${String(index).padStart(3, "0")}\n`,
       );
     }
+  }
+  if (options.productionInventory) {
+    for (const path of productionPlacementInventory().files)
+      if (!existsSync(join(root, path)))
+        writeRepoFile(root, path, `production inventory ${path}\n`);
   }
   const original = commit(root, "fixture O");
   git(root, "update-ref", "refs/remotes/origin/main", original);

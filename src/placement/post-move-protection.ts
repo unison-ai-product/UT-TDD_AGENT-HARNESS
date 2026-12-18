@@ -21,6 +21,7 @@ export type DerivedPostMovePaths =
       ok: true;
       sourcePaths: PostMoveProtectionPaths;
       protectedFileTargets: readonly string[];
+      protectedDirectoryTargets: readonly string[];
     } & PostMoveProtectionPaths)
   | { ok: false; code: "prefix_split"; prefix: string };
 
@@ -87,28 +88,46 @@ export function derivePostMovePaths(input: {
   if (!implementation.ok) return { ok: false, code: "prefix_split", prefix: implementation.prefix };
   const testRoot = "docs/test-design/";
   const hasTestRoot = input.current.protected.includes(testRoot);
+  const testRootPath = testRoot.replace(/\/$/, "");
+  const candidates = dualRootDirs(testRootPath);
   const testMoves = hasTestRoot
-    ? moves.filter(
-        (move) =>
-          move.kind === "file" && move.from.startsWith(testRoot) && !move.to.startsWith(testRoot),
-      )
+    ? moves.filter((move) => {
+        const fromInRoot = move.from === testRootPath || move.from.startsWith(testRoot);
+        const toInRoot = move.to === testRootPath || move.to.startsWith(testRoot);
+        return fromInRoot && !toInRoot;
+      })
     : [];
-  const protectedFileTargets = testMoves.map((move) => move.to).sort();
-  const newTestRoot = `${dualRootDirs(testRoot.replace(/\/$/, ""))[1]}/`;
-  if (protectedFileTargets.some((target) => !target.startsWith(newTestRoot)))
+  const protectedFileTargets = testMoves
+    .filter((move) => move.kind === "file")
+    .map((move) => move.to)
+    .sort();
+  const protectedDirectoryTargets = testMoves
+    .filter((move) => move.kind === "dir")
+    .map((move) => `${move.to.replace(/\/$/, "")}/`)
+    .sort();
+  const newTestRoot = `${candidates[1]}/`;
+  const isInCandidate = (target: string, candidate: string): boolean =>
+    target === `${candidate}/` || target.startsWith(`${candidate}/`);
+  if (
+    protectedFileTargets.some((target) => !isInCandidate(target, candidates[1])) ||
+    protectedDirectoryTargets.some(
+      (target) => !candidates.some((candidate) => isInCandidate(target, candidate)),
+    )
+  )
     return { ok: false, code: "prefix_split", prefix: testRoot };
   const testMoveSet = new Set(testMoves);
   const protectedPaths = mapList(
-    protectedFileTargets.length > 0
+    testMoves.length > 0
       ? input.current.protected.filter((prefix) => prefix !== testRoot)
       : input.current.protected,
-    protectedFileTargets.length > 0 ? moves.filter((move) => !testMoveSet.has(move)) : moves,
+    testMoves.length > 0 ? moves.filter((move) => !testMoveSet.has(move)) : moves,
   );
   if (!protectedPaths.ok) return { ok: false, code: "prefix_split", prefix: protectedPaths.prefix };
   let protectedPrefixes = protectedPaths.prefixes;
   if (protectedFileTargets.length > 0) {
     protectedPrefixes = [...new Set(protectedPrefixes.concat(newTestRoot))].sort();
   }
+  protectedPrefixes = [...new Set([...protectedPrefixes, ...protectedDirectoryTargets])].sort();
   return {
     ok: true,
     sourcePaths: {
@@ -118,6 +137,7 @@ export function derivePostMovePaths(input: {
     implementation: implementation.prefixes,
     protected: protectedPrefixes,
     protectedFileTargets,
+    protectedDirectoryTargets,
   };
 }
 
@@ -143,6 +163,7 @@ export function checkPostMoveProtectionReady(input: {
   oldPrefixes: readonly string[];
   transitionalRows?: readonly { path: string; id?: string }[];
   dualRootPaths?: PostMoveProtectionPaths;
+  protectedMovedFiles?: readonly string[];
 }): PostMoveProtectionReadiness {
   const failures: PostMoveReadinessFailure[] = [];
   const tables = [
@@ -188,6 +209,29 @@ export function checkPostMoveProtectionReady(input: {
       }
     }
   }
+  const sourceProtected =
+    (input.derived as { sourcePaths?: PostMoveProtectionPaths }).sourcePaths?.protected ?? [];
+  const testDesign = sourceProtected.find(
+    (prefix) => prefix.replace(/\/$/, "") === "docs/test-design",
+  );
+  if (testDesign) {
+    const candidates = dualRootDirs(testDesign.replace(/\/$/, "")).map((root) => `${root}/`);
+    const protectedPrefixes = input.derived.protected;
+    const fileTargets = input.derived.protectedFileTargets ?? [];
+    const directoryTargets =
+      (input.derived as { protectedDirectoryTargets?: readonly string[] })
+        .protectedDirectoryTargets ?? [];
+    if (
+      (fileTargets.length > 0 && !protectedPrefixes.includes(candidates[1] as string)) ||
+      fileTargets.some((target) => !candidates.some((candidate) => target.startsWith(candidate))) ||
+      directoryTargets.some(
+        (target) =>
+          !protectedPrefixes.includes(target) ||
+          !candidates.some((candidate) => target === candidate || target.startsWith(candidate)),
+      )
+    )
+      failures.push({ code: "structure_table_mismatch", prefix: testDesign });
+  }
   const derived = [
     ...new Set([...input.derived.implementation, ...input.derived.protected]),
   ].sort();
@@ -212,8 +256,22 @@ export function checkPostMoveProtectionReady(input: {
   if (targets?.length) {
     const prefix = "dev/docs/test-design/";
     const actual = input.trackedFiles.filter((file) => file.startsWith(prefix)).sort();
-    if (actual.join("\0") !== [...targets].sort().join("\0"))
+    const expected = [...(input.protectedMovedFiles ?? targets)].sort();
+    if (actual.join("\0") !== expected.join("\0"))
       failures.push({ code: "protected_file_membership_mismatch", prefix });
+  }
+  if (!targets?.length) {
+    const directoryTargets =
+      (input.derived as { protectedDirectoryTargets?: readonly string[] })
+        .protectedDirectoryTargets ?? [];
+    for (const prefix of directoryTargets) {
+      const actual = input.trackedFiles.filter((file) => file.startsWith(prefix)).sort();
+      const expected = [...(input.protectedMovedFiles ?? [])]
+        .filter((file) => file.startsWith(prefix))
+        .sort();
+      if (actual.join("\0") !== expected.join("\0"))
+        failures.push({ code: "protected_file_membership_mismatch", prefix });
+    }
   }
   return { ok: failures.length === 0, failures };
 }

@@ -21,6 +21,29 @@ function moveSourceKey(move: { from: string; kind: string }): string {
   return JSON.stringify([move.from, move.kind]);
 }
 
+function protectedMovedFiles(
+  moves: ReadinessInput["moves"],
+  trustedBaseFiles: readonly string[],
+): string[] {
+  const root = "docs/test-design";
+  const rootPrefix = `${root}/`;
+  return moves
+    .flatMap((move) => {
+      const from = move.from.replace(/\/$/, "");
+      const to = move.to.replace(/\/$/, "");
+      const fromUnderRoot = from === root || from.startsWith(rootPrefix);
+      const toUnderRoot = to === root || to.startsWith(rootPrefix);
+      if (!fromUnderRoot || toUnderRoot) return [];
+      if (move.kind === "file") return [to];
+      const fromPrefix = `${from}/`;
+      const toPrefix = `${to}/`;
+      return trustedBaseFiles
+        .filter((path) => path.startsWith(fromPrefix))
+        .map((path) => `${toPrefix}${path.slice(fromPrefix.length)}`);
+    })
+    .sort();
+}
+
 export function samePlacementMoveSources(
   actualMoves: readonly { from: string; kind: string }[],
   productionMoves: readonly { from: string; kind: string }[],
@@ -51,8 +74,9 @@ export function postMoveReadinessRequired(input: {
     trackedFiles: input.trustedBaseFiles,
     trackedTrees: input.trustedBaseTrees,
   });
-  // A prepared t0 is already a complete trusted tree. Missing placement sources therefore prove
-  // that this is a partial move; other registry/inventory failures remain fail-closed.
+  // A failed t0 read exits the gate before this point. With trusted paths and their parent trees
+  // restored, source_missing proves at least one required production source is absent from t0,
+  // so no validated pin can have the complete production source set.
   if (!production.ok) return production.code !== "source_missing";
   return samePlacementMoveSources(input.moves, production.moves);
 }
@@ -126,6 +150,7 @@ export function evaluateTrustedPostMoveReadiness(input: ReadinessInput): {
       dualRootPaths,
       transitionalRows,
       structureDoc,
+      protectedMovedFiles: protectedMovedFiles(input.moves, input.trustedBaseFiles),
       trackedFiles: input.expectedTreeEntries
         .filter((candidate) => candidate.type === "blob")
         .map((candidate) => candidate.path),

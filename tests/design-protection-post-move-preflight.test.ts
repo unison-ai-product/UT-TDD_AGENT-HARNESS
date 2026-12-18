@@ -3,12 +3,19 @@ import {
   postMoveReadinessRequired,
   samePlacementMoveSources,
 } from "../src/placement/post-move-protection-preflight.ts";
+import { rowsToMoves } from "../src/restructure/target-placement.ts";
+import {
+  PRODUCTION_ROW_IDS,
+  TARGET_PLACEMENT_ROWS,
+  TRANSITIONAL_PLACEMENT_ROWS,
+} from "../src/schema/file-placement-table.ts";
 import { evaluateMoveFixture } from "./support/design-protection-restructure-fixture.ts";
 import { makeMoveFixture } from "./support/design-protection-restructure-move-fixture.ts";
+import { productionPlacementInventory } from "./support/production-placement-inventory.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
 describe("Issue #2339 post-move protection preflight through production gate", () => {
-  it("CANDIDATE-U-PLACEGUARD-049(a): readable missing production rows identify a partial move", () => {
+  it("CANDIDATE-U-PLACEGUARD-049(a): missing fixed t0 sources prove a partial pin", () => {
     expect(
       postMoveReadinessRequired({
         moves: [{ from: "docs/design/harness/x.md", to: "design/harness/x.md", kind: "file" }],
@@ -31,6 +38,74 @@ describe("Issue #2339 post-move protection preflight through production gate", (
         [{ from: "docs/test-design/a.md", kind: "dir" }],
       ),
     ).toBe(false);
+  });
+
+  it("CANDIDATE-U-PLACEGUARD-048: production t0 expansion selects readiness by source and kind only", () => {
+    const inventory = productionPlacementInventory();
+    const expansion = rowsToMoves({
+      rows: TARGET_PLACEMENT_ROWS,
+      transitional: TRANSITIONAL_PLACEMENT_ROWS,
+      selectedIds: PRODUCTION_ROW_IDS,
+      trackedFiles: inventory.files,
+      trackedTrees: inventory.trees,
+    });
+    expect(expansion.ok).toBe(true);
+    if (!expansion.ok) return;
+    const aliasesInsideLegacyRoot = expansion.moves.map((move, index) =>
+      move.from.startsWith("docs/test-design/")
+        ? { ...move, to: `docs/test-design/alias-${index}.md` }
+        : move,
+    );
+    expect(
+      postMoveReadinessRequired({
+        moves: expansion.moves,
+        trustedBaseFiles: inventory.files,
+        trustedBaseTrees: inventory.trees,
+      }),
+    ).toBe(true);
+    expect(
+      postMoveReadinessRequired({
+        moves: aliasesInsideLegacyRoot,
+        trustedBaseFiles: inventory.files,
+        trustedBaseTrees: inventory.trees,
+      }),
+    ).toBe(true);
+    const partialMoves = aliasesInsideLegacyRoot.filter(
+      (_move, index) =>
+        index !==
+        aliasesInsideLegacyRoot.findIndex((move) => !move.from.startsWith("docs/test-design/")),
+    );
+    expect(
+      postMoveReadinessRequired({
+        moves: partialMoves,
+        trustedBaseFiles: inventory.files,
+        trustedBaseTrees: inventory.trees,
+      }),
+    ).toBe(false);
+  });
+
+  it.each([
+    ["the production destinations", false],
+    ["all test-design destinations aliased inside the legacy root", true],
+  ] as const)("CANDIDATE-U-PLACEGUARD-048: the wired gate validates %s for the full production source pin", async (_label, wrongTestDesignTarget) => {
+    const fixture = makeMoveFixture({
+      productionInventory: true,
+      productionMoveTable: true,
+      productionWrongTestDesignTarget: wrongTestDesignTarget,
+    });
+    try {
+      const result = await evaluateMoveFixture(fixture);
+      expect(result.ok).toBe(!wrongTestDesignTarget);
+      if (wrongTestDesignTarget) {
+        expect(
+          result.restructure?.reasons.some((entry) =>
+            entry.code.startsWith("restructure-readiness-"),
+          ),
+        ).toBe(true);
+      } else expect(result.restructure?.reasons).toEqual([]);
+    } finally {
+      removeTestTree(fixture.root);
+    }
   });
 
   it("CANDIDATE-U-PLACEGUARD-049(b): redundant source rows preserve production identity", () => {

@@ -7,6 +7,7 @@ import {
 
 export { buildTrustedRestructureExpectedTree } from "./design-protection-restructure-expected-tree.ts";
 
+import { treePathsFromFiles } from "../git/tree-paths.ts";
 import { evaluateTrustedPostMoveReadiness } from "../placement/post-move-protection-preflight.ts";
 import {
   BOOKKEEPING_PATHS,
@@ -175,14 +176,13 @@ export function evaluateRestructureMove(input: {
     treeOid: trusted.treeOid,
     headTreeOid,
   };
+  const trustedBaseFiles = [...prepared.t0.keys()];
   const readiness = evaluateTrustedPostMoveReadiness({
     git: input.git,
     paths: input.paths,
     moves: prepared.moves,
-    trustedBaseFiles: [...prepared.t0.keys()],
-    trustedBaseTrees: [...prepared.t0.values()]
-      .filter((entry) => entry.type === "tree")
-      .map((entry) => entry.path),
+    trustedBaseFiles,
+    trustedBaseTrees: treePathsFromFiles(trustedBaseFiles),
     expectedTreeEntries: [...trusted.treeEntries.values()],
   });
   result.reasons = [...compareRestructureTrees(input, prepared, generated), ...readiness.findings];

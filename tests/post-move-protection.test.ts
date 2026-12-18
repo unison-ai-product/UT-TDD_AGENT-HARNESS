@@ -158,14 +158,19 @@ describe("post-move design protection (f): split membership and transition inven
         implementation: string[];
         protected: string[];
         protectedFileTargets?: readonly string[];
+        protectedDirectoryTargets?: readonly string[];
       };
       checkPostMoveProtectionReady(input: {
-        derived: ProtectionPaths & { protectedFileTargets?: readonly string[] };
+        derived: ProtectionPaths & {
+          protectedFileTargets?: readonly string[];
+          protectedDirectoryTargets?: readonly string[];
+        };
         structureDoc: string;
         trackedFiles: readonly string[];
         oldPrefixes: readonly string[];
         transitionalRows?: readonly { path: string }[];
         dualRootPaths?: ProtectionPaths;
+        protectedMovedFiles?: readonly string[];
       }): Readiness;
     }>("post-move-protection");
 
@@ -200,6 +205,56 @@ describe("post-move design protection (f): split membership and transition inven
         code: "protected_file_membership_mismatch",
         prefix: "dev/docs/test-design/",
       });
+  });
+
+  it("CANDIDATE-U-PLACEGUARD-050: validates mixed file and directory targets against dual-root candidates", async () => {
+    const api = await extendedApi();
+    const current = { implementation: ["src/"], protected: ["docs/test-design/"] };
+    const moves = [
+      {
+        from: "docs/test-design/harness/L7-a.md",
+        to: "dev/docs/test-design/harness/L7-unit/L7-a.md",
+        kind: "file" as const,
+      },
+      {
+        from: "docs/test-design/harness/legacy",
+        to: "dev/docs/test-design/harness/L8-unit/legacy",
+        kind: "dir" as const,
+      },
+    ];
+    const derived = api.derivePostMovePaths({ current, moveTable: moveTable(moves) });
+    expect(derived.protected).toEqual([
+      "dev/docs/test-design/",
+      "dev/docs/test-design/harness/L8-unit/legacy/",
+    ]);
+    expect(derived.protectedFileTargets).toEqual([moves[0]?.to]);
+    expect(derived.protectedDirectoryTargets).toEqual([
+      "dev/docs/test-design/harness/L8-unit/legacy/",
+    ]);
+
+    const wrongRoot = api.derivePostMovePaths({
+      current,
+      moveTable: moveTable([moves[0] as (typeof moves)[number], { ...moves[1], to: "misc/td" }]),
+    });
+    expect(wrongRoot).toEqual({ ok: false, code: "prefix_split", prefix: "docs/test-design/" });
+  });
+
+  it("CANDIDATE-U-PLACEGUARD-050: rejects an omitted new dual-root candidate", async () => {
+    const api = await extendedApi();
+    const current = { implementation: ["src/"], protected: ["docs/test-design/"] };
+    const derived = api.derivePostMovePaths({ current, moveTable: moveTable(fileMoves) });
+    const result = api.checkPostMoveProtectionReady({
+      derived,
+      structureDoc: structureDoc(current),
+      oldPrefixes: ["docs/test-design/"],
+      transitionalRows: oldRows.map((path) => ({ path })),
+      dualRootPaths: { implementation: ["src/"], protected: ["docs/test-design/"] },
+      trackedFiles: ["src/a.ts", ...targets, ...oldRows],
+    });
+    expect(result.failures).toContainEqual({
+      code: "structure_table_mismatch",
+      prefix: "dev/docs/test-design/",
+    });
   });
 
   it("CANDIDATE-U-PLACEGUARD-043: rejects missing registered residual and unexpected old residual", async () => {
