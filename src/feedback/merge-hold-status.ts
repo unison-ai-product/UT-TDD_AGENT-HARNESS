@@ -129,6 +129,8 @@ function decideForSha(observation: Observation, pr: number): string[] {
 /** §7 の処理 1〜4。PR の head の `merge-hold` を書く。status は SHA ごとなので判定も SHA 単位 (同じ head の PR を全部見る)。 */
 export function publishHoldStatus(input: {
   pr: number;
+  /** resolve 時点で lock を取った head。指定すると、今の head が違うときは何も書かない (その SHA の分はその SHA 用の job がやる)。 */
+  sha?: string;
   ports: HoldStatusPorts;
   now?: () => string;
 }): HoldStatusResult {
@@ -136,6 +138,9 @@ export function publishHoldStatus(input: {
   const t0 = input.now?.() ?? new Date().toISOString();
   const first = observe(ports, pr);
   const head = first.head;
+  if (input.sha !== undefined && head !== input.sha) {
+    return { pr, head, state: null, reason: "head_moved_skipped", written: false };
+  }
   const denied = decideForSha(first, pr);
   let state: "success" | "failure" = denied.length > 0 ? "failure" : "success";
   let reason = denied.length > 0 ? denied.join(",") : "no hold";

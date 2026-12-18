@@ -179,6 +179,27 @@ describe("同じ head SHA を共有する PR (CANDIDATE-U-MRDY-011 の SHA 単�
   });
 });
 
+describe("lock した SHA だけに書く (CANDIDATE-U-MRDY-011)", () => {
+  it("CANDIDATE-U-MRDY-011 (m) resolve の後に head が更新されたら (X → Y) 何も書かない", () => {
+    const rec = recorder({ reads: [clean] });
+    const result = publishHoldStatus({
+      pr: 9,
+      sha: "b".repeat(40),
+      ports: rec.ports,
+      now: () => T0,
+    });
+    expect(rec.statuses).toHaveLength(0);
+    expect(result.reason).toBe("head_moved_skipped");
+    expect(result.written).toBe(false);
+  });
+
+  it("CANDIDATE-U-MRDY-011 (n) lock した SHA が今の head と同じなら、その SHA に書く", () => {
+    const rec = recorder({ reads: [clean] });
+    publishHoldStatus({ pr: 9, sha: HEAD, ports: rec.ports, now: () => T0 });
+    expect(rec.statuses.map((s) => [s.sha, s.state])).toEqual([[HEAD, "success"]]);
+  });
+});
+
 describe("ページ送り (merge-hold の最新 status の取りこぼし防止)", () => {
   it("CANDIDATE-U-MRDY-011 (l) 2 ページ目にある新しい merge-hold の failure を読んで、古い判定を書かない", () => {
     const pages: CommitStatusEntry[][] = [
@@ -277,6 +298,10 @@ describe("merge-hold.yml の静的検査 (CANDIDATE-U-MRDY-013)", () => {
         if (step.uses !== undefined) expect(step.uses).toMatch(/@[0-9a-f]{40}$/);
       }
     }
+  });
+
+  it("CANDIDATE-U-MRDY-013 write は lock した SHA を --sha で渡す", () => {
+    expect(text).toMatch(/hold-status --pr "\$PR_NUMBER" --sha "\$TARGET_SHA"/);
   });
 
   it("CANDIDATE-U-MRDY-013 write job の concurrency は job 単位 merge-hold-sha-<matrix.target.sha>、cancel しない。workflow 単位は無い", () => {

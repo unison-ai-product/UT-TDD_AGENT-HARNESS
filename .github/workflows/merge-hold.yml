@@ -92,4 +92,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           PR_NUMBER: ${{ matrix.target.pr }}
-        run: node src/cli.ts pr hold-status --pr "$PR_NUMBER"
+          TARGET_SHA: ${{ matrix.target.sha }}
+        run: node src/cli.ts pr hold-status --pr "$PR_NUMBER" --sha "$TARGET_SHA"

@@ -12,9 +12,14 @@ export function registerPrHoldCommands(pr: Command): void {
   pr.command("hold-status")
     .description("write the merge-hold commit status of a PR head")
     .requiredOption("--pr <number>", "PR number")
+    .option("--sha <sha>", "write only to this head SHA (skip when the PR head has moved)")
     .option("--json", "JSON output")
-    .action((options: { pr: string; json?: boolean }) => {
-      const result = publishHoldStatus({ pr: Number(options.pr), ports: createGhHoldPorts() });
+    .action((options: { pr: string; sha?: string; json?: boolean }) => {
+      const result = publishHoldStatus({
+        pr: Number(options.pr),
+        ...(options.sha === undefined ? {} : { sha: options.sha }),
+        ports: createGhHoldPorts(),
+      });
       process.stdout.write(
         options.json
           ? `${JSON.stringify(result)}\n`
