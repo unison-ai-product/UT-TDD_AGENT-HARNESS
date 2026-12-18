@@ -103,3 +103,57 @@ describe("段 B の request に採用した台帳の行を入れる (L6 §12)", 
     expect(prepared.context.section).not.toContain(SOURCE_QUOTE);
   });
 });
+
+/**
+ * #2840: 再実行 / 先行 review の後でも、同じ head の最新 status が success なら段 A は pending に戻さない。
+ * 後発の FLAG / violation (最新が failure / error) や、別 head・status 無しは従来どおり pending。
+ */
+describe("段 A は同じ head の review 済み success を pending で上書きしない (CANDIDATE-U-HPG-039)", () => {
+  const run = async (latest: string | null | "throw") => {
+    const posted: { sha: string; state: string }[] = [];
+    const asked: string[] = [];
+    const blobs = {
+      [`${MB}:${DECISION_LEDGER_PATH}`]: ledger(sha256Hex(PR_HEAD_TEXT)),
+      [`${MB}:${POLICY}`]: "# base\n",
+      [`${MERGE}:${POLICY}`]: MERGE_TEXT,
+      [`${PR_HEAD}:${POLICY}`]: PR_HEAD_TEXT,
+    };
+    const code = await runPolicyStageACommand(
+      ["--base", BASE, "--head", MERGE, "--pr", String(PR), "--pr-head-sha", PR_HEAD],
+      {
+        git: fakeGit(blobs, []),
+        write: () => undefined,
+        status: {
+          async post(input) {
+            posted.push({ sha: input.sha, state: input.state });
+          },
+          async latestState(sha) {
+            asked.push(sha);
+            if (latest === "throw") throw new Error("gh failed");
+            return latest;
+          },
+        },
+      },
+    );
+    return { code, posted, asked };
+  };
+
+  it("最新が success なら再実行しても何も投稿しない (PASS を失わない)", async () => {
+    const r = await run("success");
+    expect(r.code).toBe(0);
+    expect(r.posted).toEqual([]);
+    expect(r.asked).toEqual([PR_HEAD]);
+  });
+
+  it.each([
+    "failure",
+    "error",
+    "pending",
+    null,
+    "throw",
+  ] as const)("最新が %s なら従来どおり pending を投稿する", async (latest) => {
+    const r = await run(latest);
+    expect(r.code).toBe(0);
+    expect(r.posted).toEqual([{ sha: PR_HEAD, state: "pending" }]);
+  });
+});

@@ -38,6 +38,8 @@ export const DEFAULT_POLICY_GUARD_CONFIG: PolicyGuardConfig = {
 
 export interface PolicyStatusPort {
   post(input: { sha: string; state: string; description: string; context: string }): Promise<void>;
+  /** その sha の `context` status のうち最新の state (無ければ null)。読めないときは reject する。 */
+  latestState?(sha: string, context: string): Promise<string | null>;
 }
 
 export interface PolicyStageADeps {
@@ -161,6 +163,25 @@ function evaluate(args: Args, git: GitCommandPort): PolicyStageAResult {
   });
 }
 
+/**
+ * 同じ exact head の最新の `harness-policy` が success (review の PASS 後の投影) なら、再実行の pending で上書きしない (#2840)。
+ * status は投影にすぎず、merge gate は custody の最新 PASS も別に要求する (L6 §7)。後発の FLAG / violation は
+ * finalizeReviewPolicy が failure / error を投稿するので最新 state が success でなくなり、通常どおり pending を付け直す。
+ * 読めないときは従来どおり pending を投稿する (fail-close)。
+ */
+async function keepsReviewedSuccess(
+  status: PolicyStatusPort,
+  sha: string,
+  result: PolicyStageAResult,
+): Promise<boolean> {
+  if (result.state !== "pending" || status.latestState === undefined) return false;
+  try {
+    return (await status.latestState(sha, POLICY_STATUS_CONTEXT)) === "success";
+  } catch {
+    return false;
+  }
+}
+
 /** 0 = 通過 (success / pending)、1 = 違反または実行不能 (fail-close)。 */
 export async function runPolicyStageACommand(
   argv: readonly string[],
@@ -193,6 +214,12 @@ export async function runPolicyStageACommand(
     for (const finding of result.findings)
       deps.write(`  [${finding.id}] ${finding.code} ${finding.path ?? ""} ${finding.detail}`);
   if (deps.status) {
+    if (await keepsReviewedSuccess(deps.status, args.prHeadSha, result)) {
+      deps.write(
+        "harness-policy: 同じ head の最新 status が success のため pending に戻さない (#2840)",
+      );
+      return 0;
+    }
     try {
       await deps.status.post({
         sha: args.prHeadSha,
