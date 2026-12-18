@@ -23,9 +23,9 @@ import {
   deriveReleaseId,
   deriveReleaseRecordDigest,
 } from "../src/schema/release-manifest.ts";
+import { cleanDistributionSourceResolver } from "../src/setup/distribution.ts";
 import {
   buildCleanDistributionPlan,
-  cleanDistributionSourceResolver,
   digestConsumerRuntimeBytes,
   gitAddPathspecCommands,
   materializeReleaseArtifacts,
