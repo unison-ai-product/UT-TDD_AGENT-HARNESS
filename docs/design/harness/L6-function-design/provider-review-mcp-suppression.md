@@ -13,7 +13,8 @@ owner: PM
 
 # Codex blind-reviewer MCP suppression (Issue #2583)
 
-> Draft split from the MCP-specific addition in `provider-invocation-input-validation.md`. The implementation boundary remains `buildProviderInvocation`; see that L6 for shared provider-token rules. Issue #2583 is retained as instructed.
+起動引数を組み立てる境界は `buildProviderInvocation` とする。共通の起動規則は [provider invocation 入力検証](provider-invocation-input-validation.md) に従う。
+
 ## 1. Codex blind-reviewer invocation の MCP 抑制 (#2583)
 
 起動元が任意で指定する環境変数 `UT_TDD_CODEX_REVIEW_DISABLE_MCP` に、単一の server 名を指定する。既定は未指定。値全体が ASCII 英数字で始まり、以降が ASCII 英数字、ハイフン、アンダースコアのいずれかである場合にだけ照会する。前後の空白や末尾改行も許可しない。複数名への分割、補正、候補の自動選択はしない。未指定・不正値の場合は照会せず従来の起動を維持する。
@@ -24,4 +25,4 @@ JSON の name が指定名と完全一致する単一のオブジェクトで、
 
 `mcp get` が非ゼロ終了、JSON不正、name不一致、enabled欠落/non-boolean/false、設定の未指定・未登録・複数候補など、対象が一意に確認できない場合は追加 override をせず従来 argv を維持する。stdout/stderr、設定内容、JSON全文、起動エラー本文はログ・証跡・例外へ転記しない。失敗時に保持してよい診断は固定分類と終了状態のみとする。probe は review の実起動直前に限り、dry-run / plan-only / spawnable probe では MCP 照会用の子プロセスを起動しない。既存の起動可能性検査による `--version` は維持する。
 
-この規則は Codex の `blind-reviewer` provider invocation だけに適用する。通常の Codex delegation、他 role、Claude、既存 sandbox、stdin/prompt、provider の通常 argv、グローバル設定の読み書きには適用しない。設定未指定・曖昧時は安全側の既定 argv を維持し、PC固有の MCP 名を製品設定へ固定しない。照会は1回限りとし、起動から2秒で照会の直接の子プロセスに終了を要求する。§8.1〜8.2 と同様に、2秒以内の復帰は保証しない。Windows の shim 経由では終了要求が cmd.exe にしか届かず、孫プロセスが残る場合がある。孫の強制終了や個別の終了待ちは行わない。照会呼び出しが時間切れで戻った後は出力を破棄し、再試行せず従来の引数でレビューを1回起動する。既存のレビューやテストの制限時間は変更しない。Windows の cmd/bat shim も §3.1 の引用と最終 token 検査を両方の呼び出しに適用する。既存の起動拒否を照会の失敗処理で解除しない。
+この規則は Codex の `blind-reviewer` provider invocation だけに適用する。通常の Codex delegation、他 role、Claude、既存 sandbox、stdin/prompt、provider の通常 argv、グローバル設定の読み書きには適用しない。設定未指定・曖昧時は安全側の既定 argv を維持し、PC固有の MCP 名を製品設定へ固定しない。照会は1回限りとし、起動から2秒で照会の直接の子プロセスに終了を要求する。共通の起動規則 §8.1〜8.2 と同様に、2秒以内の復帰は保証しない。Windows の shim 経由では終了要求が cmd.exe にしか届かず、孫プロセスが残る場合がある。孫の強制終了や個別の終了待ちは行わない。照会呼び出しが時間切れで戻った後は出力を破棄し、再試行せず従来の引数でレビューを1回起動する。既存のレビューやテストの制限時間は変更しない。Windows の cmd/bat shim も共通の起動規則 §3.1 の引用と最終 token 検査を両方の呼び出しに適用する。既存の起動拒否を照会の失敗処理で解除しない。

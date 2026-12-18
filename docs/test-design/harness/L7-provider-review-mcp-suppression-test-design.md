@@ -9,10 +9,11 @@ issue: 2583
 owner: PM
 ---
 
-# L7 test design: provider review MCP suppression (Issue #2583)
+# L7 Codex 独立レビュー時の MCP 起動抑制テスト設計 (Issue #2583)
 
-> Draft test oracles split from `L7-provider-invocation-input-validation-test-design.md`. Candidate IDs and semantics are retained; they do not claim implementation or Green results.
-## 1. Candidate boundary oracles: Codex blind-reviewer MCP suppression (#2583)
+以下の7件はテスト設計候補であり、実装と合格の証跡は含まない。
+
+## 1. 適用範囲と境界条件
 
 設定は `UT_TDD_CODEX_REVIEW_DISABLE_MCP`。先頭が ASCII 英数字で残りが ASCII 英数字・ハイフン・アンダースコアのみの単一名を正例とし、末尾改行も不正値とする。不正値・未指定では照会0回。Windows の cmd/bat shim でも既存の引数検査と引用を経て1回だけ照会し、禁止 token の場合は従来の起動拒否を維持する。2秒は照会の直接の子への終了要求時点とし、復帰までの上限にはしない。
 
