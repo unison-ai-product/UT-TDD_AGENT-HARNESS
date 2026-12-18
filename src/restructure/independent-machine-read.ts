@@ -12,8 +12,8 @@ export const MACHINE_READ_M1: readonly string[] = [
   "docs/governance/README.md",
 ];
 const SOURCE_ROOTS = ["src/", "tests/", "scripts/", ".claude/hooks/"];
-// 引用符 (' ") と、補間 (${) を含まない backtick の静的文字列。
-const LITERAL = /["']([^"'\\\r\n]+\.md)["']|`((?:(?!\$\{)[^`\\\r\n])+\.md)`/g;
+// L6 classification §1 (M2): 引用符 (' ") の文字列全体のみ。template literal は自動にしない形で、producer も同じ。
+const LITERAL = /["']([^"'\\\r\n]+\.md)["']/g;
 
 /** M1 と、(存在判定は #2796 の treePaths と同じく gitlink 以外の全 path。symlink も対象)SOURCE_ROOTS の file に引用符で全体が現れる T0' 上の md path (M2) の和集合を返す。 */
 export function deriveMachineReadMarkdown(
@@ -39,7 +39,7 @@ export function deriveMachineReadMarkdown(
       continue;
     }
     for (let m = LITERAL.exec(text); m; m = LITERAL.exec(text)) {
-      const target = m[1] ?? m[2];
+      const target = m[1];
       if (!target || target.includes("\\") || target.startsWith("/")) continue;
       if (posix.normalize(target) !== target) continue;
       const hit = tree.get(target);

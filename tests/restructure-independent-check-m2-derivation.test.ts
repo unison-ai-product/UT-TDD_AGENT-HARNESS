@@ -70,16 +70,6 @@ describe("Issue #2237 check 8 derives machine-read md set M from T0 itself", () 
       } finally {
         fixture.repo.cleanup();
       }
-      // backtick の静的文字列で名指しされた md も M2。一覧から落として再ハッシュした報告は不正。
-      const tick = build("Review tests/a.test.ts before merging.\n", "`docs/policy.md`");
-      try {
-        const sources = noOpSources(tick.fixture, "docs/policy.md", "tests/a.test.ts");
-        const report = makeReport(tick.fixture, tick.head, sources);
-        setMachineList(report, M1);
-        assertRejected(t, check6(t, tick.fixture, tick.head, report), "prose_bare_member_in_M");
-      } finally {
-        tick.fixture.repo.cleanup();
-      }
       // 対照: policy に旧 path が無い T0 では、報告の一覧が導出 (M1 + docs/policy.md) と一致すれば許可し、
       // 一覧から docs/policy.md を落とすと不正になる。
       const control = build("Review before merging.\n");
