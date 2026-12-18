@@ -22,6 +22,7 @@ export interface RewriteInputHit {
   from: string;
   text: string;
   resolvedPath?: string;
+  resolvedText?: string;
   replacement?: string | Buffer;
 }
 
@@ -156,7 +157,7 @@ export function planReferenceRewrites<Hit extends RewriteInputHit>(
       const isModuleSpecifier = /\.(?:ts|tsx|js|mjs|cjs)$/.test(hit.file);
       const isRelativeSpecifier = relative.startsWith("./") || relative.startsWith("../");
       const replacement = isModuleSpecifier && !isRelativeSpecifier ? `./${relative}` : relative;
-      if (replacement !== hit.text) {
+      if (replacement !== (hit.resolvedText ?? hit.text)) {
         edits.push({
           file: hit.file,
           blob: hit.blob,
