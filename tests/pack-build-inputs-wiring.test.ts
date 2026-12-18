@@ -28,12 +28,12 @@ import {
   fixtureBuildInputMappings,
   projectedBuildInputMappings,
 } from "./support/pack-build-inputs-wiring-oracle.ts";
+import { tagRelease } from "./support/pack-wiring-release.ts";
 import {
   useSyntheticPrivacyHome,
   writeSyntheticPrivacyDenylist,
 } from "./support/privacy-denylist-home.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
-import { tagRelease } from "./support/pack-wiring-release.ts";
 
 // Red (issue #1882): U-PKBIN-006..011 (sync-pack / package の配線)。純粋関数と staging は pack-build-inputs.test.ts。
 
