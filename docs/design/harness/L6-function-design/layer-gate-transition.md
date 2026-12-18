@@ -11,7 +11,11 @@ issue: 2848
 owner: PM
 ---
 
-> **L6 契約マーカー (draft):** 既存の `scanReferences` / `planReferenceRewrites` と `compileRightArmContract` の組み合わせで、path-only 移行と層番号切替を別段階として扱う。事前条件: 正本 v3.1 contract、凍結済み FR-066 mapping、repository placement move table がある。事後条件: path 段階では planned move を使って `governance_artifact` の path だけを更新し、正規化 path の制約を保ちつつ配置先 `dev/docs/` を許容する。gate ID、layer ID、artifact、approval、evidence manifest、`pair_layers`、compiler の既存契約は不変。層番号段階では L0-L14 を各1件にし、FR-066 から新 L8 を導き、旧 G11/G12 の両証跡を新 L12 に保つ。不足した証跡・参照があれば完了扱いしない。pair の凍結と非著者 review 前は移行を拒否する。draft の観測境界は L7 `CANDIDATE-U-LGTRANS-001`〜`007`。
+> **L6 contract marker (draft)**
+>
+> | Function | Signature | pre | post | invariant | oracle |
+> |---|---|---|---|---|---|
+> | `scanReferences` → `planReferenceRewrites` → `compileRightArmContract` | `scanReferences({ repo, baseCommit, moves, effectiveTree? })`; `planReferenceRewrites({ hits, moves, resolutions })`; `compileRightArmContract(raw)` | 凍結済み Git T0、repository placement move table、正本 v3.1 contract、FR-066 mapping がある。未解決の参照 hit がない | 既存 rewrite plan を使い、path 段階では `governance_artifact` だけを move table の配置先へ更新する。正規化 path の規則を保ち `dev/docs/` を許可する。続く番号切替後は L0-L14 が各1件で既存 compiler が受理する。新 L8 は G8、FR-066 の `pair_layers: [L4,L5,L6]`、as-built specification と design trace を持つ | path 段階では gate/layer ID、artifact の意味、approval、evidence manifest、`pair_layers` を変更しない。G11/G12 の両証跡と既存 PO/TL 承認を新 L12 で保ち、片側または参照の欠落時は完了にしない。L8 承認は TL案。既存 v3.1 compiler 出力と `v31_layers` bridge は不変 | `CANDIDATE-U-LGTRANS-001`〜`007` |
 
 # vmodel 層番号切替と gate 証跡保全 — 機能設計 (Issue #2848)
 
@@ -43,8 +47,9 @@ owner: PM
 
 切替前 v3.1 contract と証跡は既存 Git T0/tree history に保持し、切替後 tree から既存 move table の逆引きで切替前 path を復元する。逆引きが非一意、参照先欠落、digest不一致なら rollback-ready としない。新たな manifest / signature / retention store は追加しない。移行後も `v31_layers` bridge は凍結表どおり各 v4 層の旧層対応を保持する。既存 v3.1 `compileRightArmContract` 契約・出力は不変とし、path migration 中の interim contract は通常 compiler の厳格な path check を通す。bridge を gate 要件の新しい正本にしない。
 
-## 5. 意思決定が必要な点
+## 5. 上流判断候補
 
-- 既存正本は旧 G11/G12 の証跡を新 L12 に格納する形式を定めていない。移行時に両方を必須とする承認権限、または既存 PO/TL を超える承認主体が必要かだけを上流判断候補として残す。
+- 現行 `vmodel-contract.yaml` の L8 (integration) は `approval_role: TL` だが、新 as-built L8 の承認主体を直接定めていない。本設計は既存 TL を維持する案とし、承認主体の追加・変更を求めない。権限変更が必要という判断が示された場合に限り上流へ戻す。
+- 正本は旧 G11/G12 の両証跡を新 L12 に格納する具体的な契約形式を定めていない。移行では両方を必須とし、field の表現は既存 schema に沿って設計する。承認権限の追加・変更なしに要件を満たせないと判明した場合のみ、その権限を上流判断候補にする。
 
 上記が確定するまでは本文は draft のままとし、source、contract YAML、registry YAML は変更しない。
