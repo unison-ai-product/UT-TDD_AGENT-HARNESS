@@ -3,7 +3,7 @@
  * tagged-source build inputs (docs/design/harness/L6-function-design/pack-build-inputs.md §5).
  * `distribution.ts` only calls into this module.
  */
-import { cpSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, cpSync, lstatSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { cleanDistributionSourceResolver } from "../setup/distribution.ts";
 import {
@@ -29,6 +29,12 @@ export function copyCleanDistributionArtifact(input: {
       transformCleanDistributionArtifact(input.artifactPath, readFileSync(from, "utf8")),
       "utf8",
     );
+    return;
+  }
+  // 通常ファイルは copyFileSync で直接コピーする。cpSync は 1 ファイルごとに
+  // パス検査 (cpSyncCheckPaths) と chmod を行い、Windows CI では数百件で数十秒かかる。
+  if (lstatSync(from).isFile()) {
+    copyFileSync(from, to);
     return;
   }
   cpSync(from, to, { recursive: true });

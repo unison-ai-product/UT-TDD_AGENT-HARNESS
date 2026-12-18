@@ -1062,7 +1062,8 @@ describe("L7 CLI surface closure", () => {
     } finally {
       removeTestTree(outDir);
     }
-  }, 30_000);
+    // 1,688 ファイルの実コピー + secret scan が oracle の本体。Windows CI の高負荷時に 37.8s 実測のため 60s。
+  }, 60_000);
 
   it("U-DOCSECRET-006: updates a local Pack checkout and prunes non-Pack files only when requested", () => {
     stubSyntheticPrivacyHome();
