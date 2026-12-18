@@ -22,6 +22,7 @@ import {
   parseDocSplitBaseline,
 } from "../src/lint/doc-split.ts";
 import { checkDocSplit, loadDocSplitSources } from "../src/lint/doc-split-inputs.ts";
+import { resolveVModelRoots } from "../src/shared/design-root.ts";
 import { heavyAfterAll, heavyBeforeAll } from "./support/hook-bounds.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 import { headSnapshotRoot } from "./support/workspace-roots.ts";
@@ -193,7 +194,10 @@ heavyBeforeAll(["git", 60000], () => {
 
   const liveBaselinePath = join(authorRoot, BASELINE_PATH);
   if (existsSync(liveBaselinePath)) {
-    liveBaseline = parseDocSplitBaseline(readFileSync(liveBaselinePath, "utf8"));
+    liveBaseline = parseDocSplitBaseline(
+      readFileSync(liveBaselinePath, "utf8"),
+      resolveVModelRoots(authorRoot),
+    );
     if (liveBaseline) {
       const entries = Object.entries(liveBaseline);
       const largest = entries.sort((left, right) => right[1].lines - left[1].lines)[0];
@@ -252,7 +256,10 @@ describe("doc-split live repository and CLI integration candidates", () => {
   it("U-DOCSPLIT-020: records the measured values for every live baseline document", () => {
     const baseline = liveBaselineOrFail();
     for (const [path, expected] of Object.entries(baseline)) {
-      const measured = measureDoc({ path, text: readFileSync(join(authorRoot, path), "utf8") });
+      const measured = measureDoc(
+        { path, text: readFileSync(join(authorRoot, path), "utf8") },
+        resolveVModelRoots(authorRoot),
+      );
       expect(expected).toEqual({
         lines: measured.lines,
         responsibilities: measured.responsibilities,
@@ -265,8 +272,8 @@ describe("doc-split live repository and CLI integration candidates", () => {
     expect(Object.keys(baseline).length).toBeGreaterThan(0);
     const overLimit = Object.entries(baseline).every(([path, expected]) => {
       const text = readFileSync(join(authorRoot, path), "utf8");
-      const measured = measureDoc({ path, text });
-      const docClass = classifyDoc(path);
+      const measured = measureDoc({ path, text }, resolveVModelRoots(authorRoot));
+      const docClass = classifyDoc(path, resolveVModelRoots(authorRoot));
       if (docClass === null) return false;
       const lineLimit = docClass === "layer-doc" ? 1200 : 400;
       const responsibilityLimit = docClass === "l6-topic" ? 16 : docClass === "l7-topic" ? 4 : null;
