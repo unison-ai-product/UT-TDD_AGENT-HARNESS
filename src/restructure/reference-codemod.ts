@@ -1,3 +1,11 @@
+import type { ContractReportAggregation } from "./contract-report-aggregation.ts";
+import {
+  buildContractReport,
+  type ContractCandidateClassification,
+  type ContractOccurrenceClassifier,
+  classifyContractCandidates,
+  type MachineReadReport,
+} from "./contract-report-producer.ts";
 import { occurrenceKey } from "./occurrence-key.ts";
 import { checkMovedAttributes } from "./reference-attributes.ts";
 import { type GitTreeEntry, writeGitBlob, writeGitTreeCommit } from "./reference-commit.ts";
@@ -39,6 +47,11 @@ export interface ReferenceCodemodReport {
   stopped: readonly ReportedCodemodStop[];
   tail_generic: readonly ReferenceReportHit[];
   excluded: readonly ReferenceReportHit[];
+  unclassified_count: number;
+  unclassified: readonly (ReferenceReportHit & { pending_reason: string })[];
+  contract_classes: ContractReportAggregation["contract_classes"];
+  machine_read_md: MachineReadReport;
+  path_demoted: ContractReportAggregation["path_demoted"];
   moved_file_count: number;
   rewritten_file_count: number;
   tree_oid?: string;
@@ -85,6 +98,11 @@ export interface BuildRestructureCommitInput {
   normalizePath: (path: string) => string;
   commitMessage: string;
   effectiveTree?: string;
+  /**
+   * 契約分類の分類器 (`classifyContractOccurrence`)。無いときは no-op 分類を停止の免除に使わない
+   * (fail-close)。分類器は marked / typescript を読むので、producer は静的に import しない。
+   */
+  classifyOccurrence?: ContractOccurrenceClassifier;
 }
 
 const REASON_ORDER: readonly CodemodStop["reason"][] = [
@@ -142,8 +160,15 @@ function orderStops(stops: readonly CodemodStop[]): CodemodStop[] {
     .sort((left, right) => (order.get(left.reason) ?? 0) - (order.get(right.reason) ?? 0));
 }
 
+interface ContractReportFields {
+  aggregation: ContractReportAggregation;
+  machineRead: MachineReadReport;
+  pendingReasons: ReadonlyMap<string, string>;
+}
+
 interface MakeReportInput {
   input: BuildRestructureCommitInput;
+  contract: ContractReportFields;
   appliedEdits?: readonly PlannedRewrite[];
   resolution: {
     status: "selected" | "empty" | "blocked";
@@ -157,8 +182,23 @@ interface MakeReportInput {
   treeOid?: string;
 }
 
+function unclassifiedHits(
+  stops: readonly ReportedCodemodStop[],
+  pendingReasons: ReadonlyMap<string, string>,
+): (ReferenceReportHit & { pending_reason: string })[] {
+  const byKey = new Map<string, ReferenceReportHit>();
+  for (const stop of stops) {
+    if (stop.reason !== "unresolved") continue;
+    for (const hit of stop.hits ?? []) byKey.set(occurrenceKey(hit), hit);
+  }
+  return [...byKey]
+    .map(([key, hit]) => ({ ...hit, pending_reason: pendingReasons.get(key) ?? "unresolved" }))
+    .sort(hitOrder);
+}
+
 function makeReport({
   input,
+  contract,
   appliedEdits = [],
   resolution,
   stops,
@@ -180,6 +220,7 @@ function makeReport({
       ...(hits ? { hits: hits.map(projectUnchangedReferenceHit) } : {}),
     };
   });
+  const unclassified = unclassifiedHits(reportStops, contract.pendingReasons);
   return {
     report_kind: "restructure-codemod",
     base_commit: input.baseCommit,
@@ -199,11 +240,56 @@ function makeReport({
     excluded: reportHits
       .filter((hit) => ["excluded", "excluded_pinned", "excluded_foreign_repo"].includes(hit.kind))
       .sort(hitOrder),
+    unclassified_count: unclassified.length,
+    unclassified,
+    contract_classes: contract.aggregation.contract_classes,
+    machine_read_md: contract.machineRead,
+    path_demoted: contract.aggregation.path_demoted,
     moved_file_count: movedFileCount,
     rewritten_file_count: rewrittenFileCount,
     ...(treeOid ? { tree_oid: treeOid } : {}),
     ...(input.effectiveTree ? { effective_tree: input.effectiveTree } : {}),
   };
+}
+
+function resolutionTableOf(
+  resolution: ReturnType<typeof inspectResolutions<RewriteInputHit>>,
+): MakeReportInput["resolution"] {
+  if (!resolution.ok)
+    return {
+      status: "blocked",
+      path: resolution.tablePath ?? "",
+      sha256: resolution.sha256 ?? "",
+      reason: resolution.reason,
+    };
+  return resolution.tablePath
+    ? { status: "selected", path: resolution.tablePath, sha256: resolution.sha256 ?? "" }
+    : { status: "empty", path: "", sha256: "" };
+}
+
+function writeExactCommit(
+  input: BuildRestructureCommitInput,
+  plannedEntries: readonly TreePlanEntry[],
+): { commitOid: string; treeOid: string } {
+  const targetEntries: GitTreeEntry[] = [];
+  for (const planned of plannedEntries) {
+    if (!planned.bytes) {
+      targetEntries.push({ mode: planned.mode, oid: planned.oid, path: planned.path });
+      continue;
+    }
+    const blob = writeGitBlob(input.repo, planned.bytes);
+    if (!blob.ok) throw new Error(`could not write rewritten blob for ${planned.path}`);
+    targetEntries.push({ mode: planned.mode, oid: blob.oid, path: planned.path });
+  }
+  const commit = writeGitTreeCommit({
+    repo: input.repo,
+    baseCommit: input.baseCommit,
+    baseEntries: input.baseEntries,
+    targetEntries,
+    message: input.commitMessage,
+  });
+  if (!commit.ok) throw new Error("could not write exact tree commit");
+  return { commitOid: commit.commitOid, treeOid: commit.treeOid };
 }
 
 /** Construct the exact codemod tree and commit from one base scan and frozen inputs. */
@@ -219,16 +305,7 @@ export function buildRestructureCommit(
     baseBlobs: input.baseBlobs,
     ...(input.selection ? { selection: input.selection } : {}),
   });
-  const resolutionTable = resolution.ok
-    ? resolution.tablePath
-      ? { status: "selected" as const, path: resolution.tablePath, sha256: resolution.sha256 ?? "" }
-      : { status: "empty" as const, path: "", sha256: "" }
-    : {
-        status: "blocked" as const,
-        path: resolution.tablePath ?? "",
-        sha256: resolution.sha256 ?? "",
-        reason: resolution.reason,
-      };
+  const resolutionTable = resolutionTableOf(resolution);
   const stops: CodemodStop[] = [];
   for (const kind of ["blocked_link", "blocked_binary"] as const) {
     const hits = input.hits.filter((hit) => hit.kind === kind);
@@ -237,15 +314,28 @@ export function buildRestructureCommit(
   if (!resolution.ok) {
     stops.push({ reason: resolution.reason });
   }
-  // no-op 分類 (prose_bare / suffix_stable) は、件数・digest・一覧・HEAD 座標を報告
-  // (contract_classes) に記録できるまで停止の免除に使わない (L6 classification §1)。
-  if (resolution.unresolvedHits.length > 0) {
-    stops.push({ reason: "unresolved", hits: resolution.unresolvedHits });
+  // no-op 分類 (prose_bare / suffix_stable) は、件数・digest・一覧・HEAD 座標を報告の
+  // contract_classes に記録できた出現だけを停止の免除に使う (L6 classification §1)。
+  const contractTree = {
+    moves: input.moves,
+    baseEntries: input.baseEntries,
+    baseBlobs: input.baseBlobs,
+    ...(resolution.ok && input.classifyOccurrence ? { classify: input.classifyOccurrence } : {}),
+  };
+  const classification: ContractCandidateClassification = classifyContractCandidates(
+    resolution.unresolvedHits,
+    input.hits,
+    contractTree,
+  );
+  const isNoOp = (hit: RewriteInputHit): boolean => classification.noOps.has(occurrenceKey(hit));
+  const unclassified = resolution.unresolvedHits.filter((hit) => !isNoOp(hit));
+  if (unclassified.length > 0) {
+    stops.push({ reason: "unresolved", hits: unclassified });
   }
 
   const manualResolutions: readonly RewriteResolution[] = resolution.ok ? resolution.entries : [];
   const rewritePlan = planReferenceRewrites({
-    hits: input.hits,
+    hits: input.hits.filter((hit) => !isNoOp(hit)),
     moves: input.moves,
     resolutions: manualResolutions,
   });
@@ -281,34 +371,35 @@ export function buildRestructureCommit(
     throw new Error(`reference tree planning failed: ${treePlan.reason}`);
   }
 
+  const contractReport = buildContractReport({
+    ...contractTree,
+    classification,
+    unresolvedHits: resolution.unresolvedHits,
+    ...(treePlan.ok ? { targetEntries: treePlan.entries } : {}),
+    edits: plannedEdits,
+  });
+  const unrecorded = resolution.unresolvedHits.filter(
+    (hit) => isNoOp(hit) && !contractReport.recorded.has(occurrenceKey(hit)),
+  );
+  if (unrecorded.length > 0) stops.push({ reason: "unresolved", hits: unrecorded });
+  const contract: ContractReportFields = {
+    aggregation: contractReport.aggregation,
+    machineRead: contractReport.machineRead,
+    pendingReasons: classification.pendingReasons,
+  };
+
   if (stops.length > 0) {
     return {
       ok: false,
-      report: makeReport({ input, resolution: resolutionTable, stops }),
+      report: makeReport({ input, contract, resolution: resolutionTable, stops }),
     };
   }
   if (!treePlan.ok) throw new Error("target tree unavailable after successful preflight");
 
-  const targetEntries: GitTreeEntry[] = [];
-  for (const planned of treePlan.entries as readonly TreePlanEntry[]) {
-    if (!planned.bytes) {
-      targetEntries.push({ mode: planned.mode, oid: planned.oid, path: planned.path });
-      continue;
-    }
-    const blob = writeGitBlob(input.repo, planned.bytes);
-    if (!blob.ok) throw new Error(`could not write rewritten blob for ${planned.path}`);
-    targetEntries.push({ mode: planned.mode, oid: blob.oid, path: planned.path });
-  }
-  const commit = writeGitTreeCommit({
-    repo: input.repo,
-    baseCommit: input.baseCommit,
-    baseEntries: input.baseEntries,
-    targetEntries,
-    message: input.commitMessage,
-  });
-  if (!commit.ok) throw new Error("could not write exact tree commit");
+  const commit = writeExactCommit(input, treePlan.entries);
   const report = makeReport({
     input,
+    contract,
     appliedEdits: plannedEdits,
     resolution: resolutionTable,
     stops: [],

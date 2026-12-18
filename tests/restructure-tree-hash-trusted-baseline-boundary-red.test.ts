@@ -1,11 +1,50 @@
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { describe } from "vitest";
+import { trustedRestructureExpectedTree } from "../src/github/restructure-tree-hash-adapter.ts";
+import { stableJson } from "../src/restructure/tree-hash-support.ts";
 import { greenOracle } from "./support/red-pair.ts";
 import {
   api,
+  MOVE_TABLE_PATH,
   type Scenario,
   scenario,
   verifyInput,
 } from "./support/restructure-tree-hash-fixture.ts";
+import { headSnapshotRoot } from "./support/workspace-roots.ts";
+
+// 検査スクリプトは HEAD snapshot から読む (import.meta の live root 参照は test-repository-isolation が禁じる)。
+function verifyScript(): string {
+  return join(headSnapshotRoot(), "scripts", "verify-restructure-tree.mjs");
+}
+
+// HEAD snapshot には node_modules が無い。bare specifier (yaml 等) だけ実行 root の依存から解決する hook。
+const RESOLVE_HOOK = `export async function resolve(specifier, context, nextResolve) {
+  try {
+    return await nextResolve(specifier, context);
+  } catch (error) {
+    if (error?.code !== "ERR_MODULE_NOT_FOUND" || /^([./]|file:|node:)/.test(specifier)) throw error;
+    return nextResolve(specifier, { ...context, parentURL: process.env.RTREEHASH_DEP_PARENT });
+  }
+}`;
+
+function executionRoot(): string {
+  const root = process.env.UT_TDD_TEST_EXECUTION_ROOT;
+  if (!root) throw new Error("test execution root is required");
+  return root;
+}
+
+function dependencyPreload(dir: string): string {
+  const preload = join(dir, "preload.mjs");
+  writeFileSync(
+    preload,
+    `import { register } from "node:module";\nregister("data:text/javascript," + encodeURIComponent(${JSON.stringify(RESOLVE_HOOK)}));\n`,
+  );
+  return pathToFileURL(preload).href;
+}
 
 function withScenario(body: (s: Scenario) => void): void {
   const s = scenario({ trustedBaseline: true });
@@ -69,7 +108,7 @@ function trustedInput(
   });
 }
 
-describe("restructure tree hash: trusted baseline boundaries (Red)", () => {
+describe("restructure tree hash: trusted baseline boundaries", () => {
   greenOracle(
     "CANDIDATE-U-RTREEHASH-055: a dirty trusted checkout is rejected before the gate",
     (t) => {
@@ -81,6 +120,95 @@ describe("restructure tree hash: trusted baseline boundaries (Red)", () => {
         t.expect(out.exit).toBe(2);
         t.expect(out.classification).toBe("checkout_dirty");
         t.expect(calls).toHaveLength(0);
+      });
+    },
+  );
+
+  greenOracle(
+    "CANDIDATE-U-RTREEHASH-055(ii): an eol-only change to an overridden tracked CRLF file is dirty before the gate",
+    (t) => {
+      withScenario((s) => {
+        const entry = s.repo.ls(s.codemodCommit)["scripts/run.ps1"];
+        if (!entry) throw new Error("CRLF probe file required");
+        // 前提: 対象は CRLF の blob で、trusted checkout が改行設定の override をかける file である
+        // (override が無ければ probe が例外を投げ、`checkout_dirty` にならない)。
+        t.expect(s.repo.catBlob(entry.sha).includes(Buffer.from("\r\n"))).toBe(true);
+        const calls: Record<string, unknown>[] = [];
+        const out = api(t).runVerification(
+          trustedInput(s, s.head(), calls, { beforeStatusCheck: "tracked-crlf-to-lf" }),
+        );
+        t.expect(out.exit).toBe(2);
+        t.expect(out.classification).toBe("checkout_dirty");
+        t.expect(calls).toHaveLength(0);
+      });
+    },
+  );
+
+  greenOracle(
+    "CANDIDATE-U-RTREEHASH-051: the CLI --trusted-base entry reaches the composition-root gate through its dynamic import",
+    (t) => {
+      withScenario((s) => {
+        if (!s.trustedBase) throw new Error("trusted baseline fixture required");
+        const head = s.head();
+        const recordDir = mkdtempSync(join(tmpdir(), "rtreehash-cli-"));
+        try {
+          const recordFile = join(recordDir, "record.json");
+          const child = spawnSync(
+            process.execPath,
+            [
+              "--import",
+              dependencyPreload(recordDir),
+              verifyScript(),
+              "--base-commit",
+              s.base,
+              "--move-table",
+              MOVE_TABLE_PATH,
+              "--move-table-sha256",
+              s.moveTable.sha256,
+              "--codemod-commit",
+              s.codemodCommit,
+              "--exact-head",
+              head,
+              "--trusted-base",
+              s.trustedBase,
+              "--record-file",
+              recordFile,
+            ],
+            {
+              cwd: s.repo.dir,
+              encoding: "utf8",
+              windowsHide: true,
+              env: {
+                ...process.env,
+                RTREEHASH_DEP_PARENT: pathToFileURL(join(executionRoot(), "package.json")).href,
+              },
+            },
+          );
+          // 同じ入力を、静的 import した composition root の gate で in-process に実行した結果と比べる。
+          const direct = api(t).runVerification(
+            verifyInput(s, head, {
+              moveTable: { path: MOVE_TABLE_PATH, sha256: s.moveTable.sha256 },
+              trustedBase: s.trustedBase,
+              trustedExpectedTree: trustedRestructureExpectedTree,
+              testCodemodPort: undefined,
+            }),
+          );
+          const expected = JSON.parse(stableJson(direct.record ?? direct)) as Record<
+            string,
+            unknown
+          >;
+          // gate 固有の理由 (restructure-* の code) で止まり、gate 前の検査 (trusted_base_invalid・
+          // checkout_dirty) や module の解決失敗では止まらない。
+          t.expect(["trusted_base_invalid", "checkout_dirty"]).not.toContain(
+            expected.classification,
+          );
+          t.expect(JSON.stringify(expected.missing)).toMatch(/restructure-/);
+          t.expect(child.status).toBe(direct.exit);
+          t.expect(JSON.parse(readFileSync(recordFile, "utf8"))).toEqual(expected);
+          t.expect(child.stderr).toBe(`restructure-verify: ${direct.classification}\n`);
+        } finally {
+          rmSync(recordDir, { recursive: true, force: true });
+        }
       });
     },
   );
