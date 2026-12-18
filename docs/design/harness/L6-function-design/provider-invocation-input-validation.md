@@ -1,7 +1,7 @@
 ---
 layer: L6
 artifact_type: design_doc
-status: confirmed
+status: draft
 sub_doc: function-spec
 artifact_role: topic_provider_invocation_input_validation
 pair_artifact: docs/test-design/harness/L7-provider-invocation-input-validation-test-design.md
@@ -20,7 +20,7 @@ L6 contract marker: M1は既存の `buildProviderInvocation(input: ProviderInvoc
 
 CLIからprovider invocationを組み立てる前にmodel / reasoning effortを既存schemaで一貫して検証し、Windowsの`cmd.exe`経由で`.cmd` / `.bat`を起動するときは、command文字列へ展開する全tokenを最終境界で検査する。入口検証と最終token検査を独立した2層として維持する。
 
-対象はIssue #1261 M1と、§7のL1 (`git ls-remote`へ渡すremote引数のoption注入拒否) と、§8のL2 (`gh`起動のtimeoutとprompt抑止) に限定する。agent-guard、floor、共有function-specおよび共有L7 unit designの改訂は対象外。M1の対象はschemaの複製や新moduleではなく、既存schemaとprovider invocation choke pointの契約である (L2の置き場は§8.2で別に定める)。
+対象はIssue #1261 M1と、§7のL1 (`git ls-remote`へ渡すremote引数のoption注入拒否) と、§8のL2 (`gh`起動のtimeoutとprompt抑止)、§3.3 の Codex 独立レビュー起動時の MCP 抑制 (#2583) に限定する。agent-guard、floor、共有function-specおよび共有L7 unit designの改訂は対象外。M1の対象はschemaの複製や新moduleではなく、既存schemaとprovider invocation choke pointの契約である (L2の置き場は§8.2で別に定める)。
 
 ## 2. 既存schemaを使うmodel / effort検証
 
@@ -55,6 +55,18 @@ CLIからprovider invocationを組み立てる前にmodel / reasoning effortを�
 - Windowsのnative executableの直接実行には、cmd wrapper専用の拒否規則を広げない。
 - Windows cmd/batで`%`のないtokenは既存quote、`cmd.exe` argv、`shell: false`および`windowsVerbatimArguments`の挙動を維持する。
 - prompt本文は引き続きstdinへ渡す。prompt内の`%`はcommand token検査対象にしない。
+
+### 3.3 Codex blind-reviewer invocation の MCP 抑制 (#2583)
+
+起動元が任意で指定する環境変数 `UT_TDD_CODEX_REVIEW_DISABLE_MCP` に、単一の server 名を指定する。既定は未指定。値全体が ASCII 英数字で始まり、以降が ASCII 英数字、ハイフン、アンダースコアのいずれかである場合にだけ照会する。前後の空白や末尾改行も許可しない。複数名への分割、補正、候補の自動選択はしない。未指定・不正値の場合は照会せず従来の起動を維持する。
+
+Codex provider の `blind-reviewer` role を実起動する場合に限り、review task の実行直前、レビューと同じ Codex の解決条件で `mcp get <name> --json` を1回実行し、ローカル設定で明示された MCP server 名が既存で有効かを確認する。server 名はローカル設定から取得した値だけを使い、任意のCLI入力や task 文字列から組み立てない。照会とレビューはともに既存の `buildProviderInvocation` に引数配列を渡し、`shell: false` を保つ。
+
+JSON の name が指定名と完全一致する単一のオブジェクトで、その `enabled` が boolean `true` の場合に限り、reviewer provider の argv に `-c` と `mcp_servers.<name>.enabled=false` を追加する。名前は設定由来の値であることを確認し、CLI設定 override の一つの引数として渡す。既存設定を変更せず、その invocation にだけ作用させる。既存 binary 解決結果を再利用し、別の `codex` 探索や恒常的な MCP list 呼び出しを追加しない。
+
+`mcp get` が非ゼロ終了、JSON不正、name不一致、enabled欠落/non-boolean/false、設定の未指定・未登録・複数候補など、対象が一意に確認できない場合は追加 override をせず従来 argv を維持する。stdout/stderr、設定内容、JSON全文、起動エラー本文はログ・証跡・例外へ転記しない。失敗時に保持してよい診断は固定分類と終了状態のみとする。probe は review の実起動直前に限り、dry-run / plan-only / spawnable probe では子プロセスを起動しない。
+
+この規則は Codex の `blind-reviewer` provider invocation だけに適用する。通常の Codex delegation、他 role、Claude、既存 sandbox、stdin/prompt、provider の通常 argv、グローバル設定の読み書きには適用しない。設定未指定・曖昧時は安全側の既定 argv を維持し、PC固有の MCP 名を製品設定へ固定しない。照会は1回限りで上限2秒、再試行なしとする。時間切れ時は照会だけを打ち切り、従来の引数でレビューを実行する。既存のレビューやテストの制限時間は変更しない。Windows の cmd/bat shim も §3.1 の引用と最終 token 検査を両方の呼び出しに適用する。既存の起動拒否を照会の失敗処理で解除しない。
 
 ## 4. 呼出経路と失敗境界
 
