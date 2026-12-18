@@ -15,12 +15,6 @@ describe("global setup fence", () => {
         env: { ...process.env, UT_TDD_FENCE_TRIP: "1" },
       },
     );
-    if (process.env.UT_TDD_SNAPSHOT_TIMING === "1") {
-      const stageLines = result.stderr
-        ?.split(/\r?\n/)
-        .filter((line) => /^snapshot-stage \S+ \d+(?:\.\d+)?ms$/.test(line));
-      if (stageLines?.length) process.stderr.write(`${stageLines.join("\n")}\n`);
-    }
     expect(result.status).toBe(1);
     const output = `${result.stdout}\n${result.stderr}`;
     expect(output).toContain("test workspace fence violation");

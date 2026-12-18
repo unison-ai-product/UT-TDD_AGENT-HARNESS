@@ -9,7 +9,7 @@ import {
 } from "./support/git-workspace-fingerprint.ts";
 import { prebuildSharedFixtures } from "./support/pack-consumer-runtime.ts";
 import { SHARED_FIXTURE_ROOT_ENV } from "./support/shared-clean-pack.ts";
-import { needsSharedFixturePrebuild } from "./support/shared-fixture-selection.ts";
+import { shouldPrebuildSharedFixtures } from "./support/shared-fixture-selection.ts";
 
 export default async function setup(project?: TestProject): Promise<() => void> {
   const repoRoot = process.cwd();
@@ -31,15 +31,12 @@ export default async function setup(project?: TestProject): Promise<() => void> 
   process.env[SHARED_FIXTURE_ROOT_ENV] = sharedFixtureRoot;
   // 選択された test file に Pack consumer test がある run だけ先行 build する。選択を取れない場合は
   // build せず、consumer file の hook が ensureSharedFixture で lazy に作る (lock と .ready で 1 回)。
-  if (process.env.UT_TDD_SHARED_FIXTURE_PREBUILD !== "0" && project) {
+  if (shouldPrebuildSharedFixtures(project)) {
     // Vitest calls TestRun.start(specs) before global setup; that stores this run's selected
     // module IDs in pathsSet. getFilepaths() is still empty here because files are collected
     // by workers after global setup. Global setup itself runs once per project, so watch reruns
     // do not mix a later selection into this initial decision.
-    const selectedPaths = project.vitest.state.pathsSet;
-    if (needsSharedFixturePrebuild([...selectedPaths])) {
-      await prebuildSharedFixtures();
-    }
+    await prebuildSharedFixtures();
   }
   return () => {
     rmSync(sharedFixtureRoot, { recursive: true, force: true, maxRetries: 5 });
