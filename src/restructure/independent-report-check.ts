@@ -20,6 +20,7 @@ import {
   type ReportOccurrence,
   type SelectedResolution,
 } from "./independent-check-types.ts";
+import { deriveMachineReadMarkdown } from "./independent-machine-read.ts";
 import { expectedHeadOffsets } from "./independent-offset-map.ts";
 import type { UrlPolicy } from "./independent-raw-scan.ts";
 import { decodeReport } from "./independent-report-schema.ts";
@@ -30,7 +31,6 @@ export interface Check8Outcome {
 }
 
 const NO_OP = ["prose_bare", "suffix_stable"];
-const M1 = ["AGENTS.md", "CLAUDE.md", ".claude/CLAUDE.md", "docs/governance/README.md"];
 
 const byBytes = (a: string, b: string): number => Buffer.compare(Buffer.from(a), Buffer.from(b));
 
@@ -107,12 +107,13 @@ function sourceSpans(d: DecodedReport, trees: Trees, add: (r: Check8FailureReaso
   }
 }
 
-function listConsistency(
-  d: DecodedReport,
-  resolution: SelectedResolution,
-  add: (r: Check8FailureReason) => void,
-): void {
-  const members = new Set([...M1, ...d.mPaths]);
+function listConsistency(input: {
+  report: DecodedReport;
+  resolution: SelectedResolution;
+  members: ReadonlySet<string>;
+  add: (r: Check8FailureReason) => void;
+}): void {
+  const { report: d, resolution, members, add } = input;
   for (const group of d.classes) {
     if (group.name === "prose_bare" && group.occurrences.some((o) => members.has(o.file))) {
       add("prose_bare_member_in_M");
@@ -289,8 +290,14 @@ export function verifyReport(input: CheckPostMoveInput, dir: string): Check8Outc
   if (!moves || !resolution || !trees) return finish(found.add("report_input_identity_mismatch"));
   countAndDigest(d, add);
   sourceSpans(d, trees, add);
-  listConsistency(d, resolution, add);
+  // M は報告の一覧を信用せず T0' から独立に導く。報告の一覧が導出と違えば不正。
+  const members = deriveMachineReadMarkdown(dir, trees.source);
+  const ordered = [...members].sort(byBytes);
+  const sameList = d.mPaths.length === ordered.length && ordered.every((p, i) => d.mPaths[i] === p);
+  const digest = sha256Hex(ordered.length === 0 ? Buffer.alloc(0) : `${ordered.join("\n")}\n`);
+  if (!sameList || d.mDigest !== digest) add("report_data_invalid");
+  listConsistency({ report: d, resolution, members, add });
   const urls = loadUrlPolicy(dir);
   const noOps = noOpChecks({ report: d, moves, trees, resolution, urls, add });
-  return finish(found, { moves, noOps, mPaths: d.mPaths, resolution, urls });
+  return finish(found, { moves, noOps, mPaths: [...members], resolution, urls });
 }

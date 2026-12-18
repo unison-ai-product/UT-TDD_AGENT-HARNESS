@@ -211,5 +211,6 @@ export function decodeReport(data: unknown): DecodedReport | null {
     unclassifiedCount: data.unclassified_count as number,
     classes,
     mPaths: machine.paths as string[],
+    mDigest: machine.sha256 as string,
   };
 }

@@ -361,6 +361,11 @@ export function tableRows(db: HarnessDb, table: string): string[] {
     .sort();
 }
 
+/**
+ * Compare everything except the two v32 rebuild targets. `vmodel_source_target_edges` and
+ * `vmodel_item_target_edges` are rebuilt on purpose (DDL changes, rows are checked separately),
+ * so they are excluded wholesale from the non-target preservation check.
+ */
 export function nonTargetState(state: ReturnType<typeof databaseState>) {
   const migrationTargets = new Set([EDGE_TABLE, SOURCE_EDGE_TABLE]);
   return {

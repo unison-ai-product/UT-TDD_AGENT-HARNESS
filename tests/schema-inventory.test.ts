@@ -84,7 +84,7 @@ describe("inspectHarnessDbSchema (AC-036 / #1128)", () => {
   const retire = (object: string): SchemaTransition => ({
     fromVersion: SCHEMA_VERSION - 1,
     toVersion: SCHEMA_VERSION,
-    migration: "migrate@v32",
+    migration: `migrate@v${SCHEMA_VERSION}`,
     object,
     disposition: "retire",
     dataPreservation: "projection rebuilt from ledger",

@@ -11,7 +11,7 @@ issue: 2483
 owner: PM
 ---
 
-> 状態: confirmed (2026-12-10、Issue #2483)。PR の review PASS を凍結とし、PASS 無しでは merge しない。
+> 改訂履歴: Issue #2483 で 2026-12-10 に confirmed。Issue #2808 で §3(e) の root 拡張を提案中。状態は frontmatter を正とし、review PASS 後に L6/L7 を対で再確認する。
 
 > **L6 contract marker**: 本書は UTV4-AC-102 (UTV4-FR-086) の「要件変更を 1 つの単位 (Issue) として扱い、影響一覧を添付し、一覧に未対応が残る間は閉じさせない」仕組みの契約である。対応 oracle は対の L7 の `U-CHGUNIT-001`〜`008`。
 
@@ -45,11 +45,13 @@ Issue 本文に、次の目印で囲んだ 1 ブロックを置く。ブロッ�
 
 | 区分 | 許可 (これだけ) |
 |---|---|
-| 正本 doc root (`docs/design/` `docs/test-design/` `docs/governance/`) | 拡張子 `md` `json` `yaml` `yml` `mjs` (小文字) |
-| code・test・script・CI (`src/` `tests/` `scripts/` `.github/`) | 拡張子 `ts` `mjs` `cjs` `json` `yaml` `yml` `ps1` `sh` (小文字)、file 名 `.gitkeep`。拡張子の途中に文書形式 (`x.md.ts` 等) を含む file は除く |
-| 拡張子なしの実行 file | 完全一致の 3 本のみ: `scripts/git-hooks/commit-msg` `scripts/git-hooks/pre-push` `scripts/ut-tdd` |
-| 設定 file（固定一覧） | リポジトリ root 相対 path の全体を完全一致で照合する固定一覧のみ (basename のみの一致は不可): `package.json` `package-lock.json` `tsconfig.json` `biome.json` `biome.jsonc` `.gitignore` `.gitattributes` `.editorconfig` `.nvmrc` `vitest.config.ts` |
+| 正本 doc root (`docs/design/` `docs/test-design/` `docs/governance/` `dev/docs/design/` `dev/docs/test-design/` `dev/docs/governance/`) | 拡張子 `md` `json` `yaml` `yml` `mjs` (小文字) |
+| code・test・script・CI (`src/` `tests/` `scripts/` `.github/` `dev/tests/` `dev/scripts/`) | 拡張子 `ts` `mjs` `cjs` `json` `yaml` `yml` `ps1` `sh` (小文字)、file 名 `.gitkeep`。拡張子の途中に文書形式 (`x.md.ts` 等) を含む file は除く。旧 root と新 root の両方を許可するが、path・拡張子・file 名の制限は共通とする |
+| 拡張子なしの実行 file | 完全一致の 6 本のみ: `scripts/git-hooks/commit-msg` `scripts/git-hooks/pre-push` `scripts/ut-tdd` と移動後の `dev/scripts/git-hooks/commit-msg` `dev/scripts/git-hooks/pre-push` `dev/scripts/ut-tdd` |
+| 設定 file（固定一覧） | リポジトリ root 相対 path の全体を完全一致で照合する固定一覧のみ (basename のみの一致は不可): `package.json` `package-lock.json` `tsconfig.json` `biome.json` `biome.jsonc` `.gitignore` `.gitattributes` `.editorconfig` `.nvmrc` `vitest.config.ts` `dev/vitest.config.ts` |
 | 常に残存 (上記の許可より優先) | path の正規化崩れ (`..` や `.` の segment、空 segment、先頭 `/`、`:` や制御文字や `*?"<>|`、segment 末尾の空白や dot)、置き場の大文字小文字違い (`Docs/design/` 等)、変更文書らしい名前 (change/chg と番号の組、例 `change-unit-2483` `2483-change`。置き場・拡張子に関わらず) |
+
+移動後 code root の許可は、移動表から導いた対象 root の集合を使って fixture 検証する。対象 root の一覧が空、または `dev/tests/` / `dev/scripts/` のいずれかが欠ける場合は検査失敗とする。実装の既存判定関数に root 引数を追加せず、設計・試験時に移動表の root 集合と許可 root 表を照合し、移動表から投影した全追跡 file について移動前後の結果を比較する。
 
 閉じた変更は既存の正本へ合流させ、変更ごとの文書を残さない (FR-086)。diff または merge-base を解決できないときは検証不能として閉じさせない (fail-closed)。それ以外は exit 1 で、理由 (`no-impact-block` / `empty-impact-list` / `pending-impact` / `waiver-without-reason` / `malformed-block` / `missing-impact` / `impact-unverifiable` / `residual-change-document`) と該当項目を出す。`--issue` は必須。`gh` の取得失敗 (timeout・非 0 終了) は判定ではないため、理由 `gh-unavailable` を stderr に出して exit 2 で終わり、判定失敗 (exit 1) と区別する (#2608、`CANDIDATE-U-CHGUNIT-009`)。`--body-file` の読込失敗はこの限りでなく例外で終わる。
 3. 判定関数は本文の文字列と、CLI 層が集めた入力 (期待の specId 集合・残存文書の path 一覧) だけを受ける純関数で、GitHub と DB に触れない。I/O は CLI 層だけが持つ。

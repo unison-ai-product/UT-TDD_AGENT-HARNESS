@@ -1062,7 +1062,7 @@ describe("L7 CLI surface closure", () => {
     } finally {
       removeTestTree(outDir);
     }
-  }, 30_000);
+  }, 60_000);
 
   it("U-DOCSECRET-006: updates a local Pack checkout and prunes non-Pack files only when requested", () => {
     stubSyntheticPrivacyHome();

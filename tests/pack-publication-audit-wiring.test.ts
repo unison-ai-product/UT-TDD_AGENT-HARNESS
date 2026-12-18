@@ -30,6 +30,7 @@ import {
 } from "../src/setup/release-artifact-resolver.ts";
 import { materializeReleaseArtifacts } from "../src/setup/release-materializer.ts";
 import { heavyAfterAll, heavyBeforeAll } from "./support/hook-bounds.ts";
+import { fixtureBuildInputMappings } from "./support/pack-build-inputs-wiring-oracle.ts";
 import { fakeGenerationBuilder } from "./support/pack-publication-audit-generation.ts";
 import {
   expectTreeEntry,
@@ -67,11 +68,6 @@ vi.mock("../src/setup/pack-publication-staging.ts", async (importOriginal) => {
 const privacyHome = useSyntheticPrivacyHome();
 const TAG = "v0.2.0-canary.2";
 const SECRET_TEXT = "PKAUD-SECRET-PRIVATE-CONTENT-9f3a";
-const FIXED_BUILD_INPUTS = [
-  "docs/governance/node-toolchain-provenance.json",
-  "docs/governance/vmodel-document-catalog.md",
-  "tsconfig.node.json",
-] as const;
 const ARTIFACT_PATHS = [
   "README.md",
   "LICENSE",
@@ -99,11 +95,6 @@ const ARTIFACT_PATHS = [
   "docs/templates/adapter/.claude/commands/ut-tdd-test.md",
   ...AUTHORING_TEMPLATE_ARTIFACT_PATHS,
 ];
-const TEMPLATES = [
-  "docs/templates/vmodel/L0-charter.md",
-  "docs/templates/vmodel/L1-requirements.md",
-];
-
 // ---------------------------------------------------------------------------
 // fixture: 共有の基底 (C1 の中身、manifest 無し) を 1 回だけ作り、case ごとに local clone する
 // ---------------------------------------------------------------------------
@@ -120,15 +111,16 @@ heavyBeforeAll("pack", async () => {
   mkdirSync(baseRoot);
   const repositoryRoot = resolve(process.cwd());
   const sourcePaths = collectDistributionCandidatePaths(repositoryRoot);
+  const buildInputMappings = fixtureBuildInputMappings(sourcePaths);
   const copy = (path: string, from: string) => {
     mkdirSync(dirname(join(baseRoot, path)), { recursive: true });
     cpSync(from, join(baseRoot, path), { recursive: true });
   };
   for (const path of ARTIFACT_PATHS)
     copy(path, join(repositoryRoot, cleanDistributionSourcePath(path, sourcePaths)));
-  for (const path of [...FIXED_BUILD_INPUTS, ...TEMPLATES])
-    if (!ARTIFACT_PATHS.includes(path)) {
-      copy(path, join(repositoryRoot, path));
+  for (const { sourcePath, c1Name } of buildInputMappings)
+    if (!ARTIFACT_PATHS.includes(c1Name)) {
+      copy(c1Name, join(repositoryRoot, sourcePath));
       buildInputCount += 1;
     }
   rmSync(join(baseRoot, ".github", "workflows", "harness-check.yml"), { force: true });

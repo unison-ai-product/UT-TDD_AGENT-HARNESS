@@ -6,7 +6,7 @@ import {
   parseImpactBlock,
   renderImpactBlock,
 } from "../src/change/change-unit.ts";
-import { findResidualChangeDocs } from "../src/change/residual-docs.ts";
+import { CODE_ROOTS, findResidualChangeDocs } from "../src/change/residual-docs.ts";
 import type { TraceImpactNode, TraceImpactResult } from "../src/trace/impact.ts";
 
 function node(id: string, kind = "design", layer = "L6"): TraceImpactNode {
@@ -189,11 +189,21 @@ describe("residual document bypass matrix (U-CHGUNIT-008)", () => {
     "src/Notes.Md",
     "src/index.TS",
     "docs/design/x.MD",
+    "dev/docs/design/x.MD",
+    "dev/docs/test-design/example.MD",
+    "dev/docs/notes/example.md",
+    "dev/docs/archive/example.md",
+    "dev/docs/designs/example.md",
+    "dev/docs/design/../example.md",
+    "dev/docs/design/change-unit-2483.md",
+    "Dev/docs/design/x.md",
+    "dev/Docs/design/x.md",
     // 二重拡張子・バックアップ
     "src/notes.md.bak",
     "src/notes.md.ts",
     "src/notes.adoc.json",
     "docs/design/x.md.bak",
+    "dev/docs/design/x.md.bak",
     "docs/governance/x.md.orig",
     // 拡張子なし・隠し file
     "src/NOTES",
@@ -201,6 +211,7 @@ describe("residual document bypass matrix (U-CHGUNIT-008)", () => {
     "scripts/ut-tdd.md",
     "src/change-unit-2483",
     "docs/design/NOTES",
+    "dev/docs/design/NOTES",
     "tests/.notes",
     // 置き場の差異・root・別 directory
     "docs/change-unit-2483.md",
@@ -216,6 +227,25 @@ describe("residual document bypass matrix (U-CHGUNIT-008)", () => {
     "tests/chg2483.test.ts",
     // path の正規化崩れ・迂回
     "src/../notes.adoc",
+    "dev/tests/../notes.ts",
+    "dev/scripts/../notes.ts",
+    "dev/tests/notes.md",
+    "dev/scripts/change-unit-2483.ts",
+    // 移動後 root の境界偽装 (許可拡張子を保つ)
+    "dev/release/x.ts",
+    "dev/docs/notes/x.ts",
+    "dev/src/x.ts",
+    "Dev/tests/x.ts",
+    "dev/Tests/x.ts",
+    "dev/test/x.ts",
+    "dev/scripts2/x.mjs",
+    // 移動後の完全一致例外以外は許可しない
+    "dev/scripts/git-hooks/other",
+    "scripts/git-hooks/other",
+    "packages/vitest.config.ts",
+    "dev/packages/vitest.config.ts",
+    "packages/a/.gitignore",
+    "packages/dev/vitest.config.ts",
     "docs/design/../../notes.md",
     "docs/design/./x.md",
     "docs//design/x.md",
@@ -228,6 +258,29 @@ describe("residual document bypass matrix (U-CHGUNIT-008)", () => {
     "src/x.ts::$DATA",
     "src/x\u0000.ts",
   ];
+
+  it("U-CHGUNIT-008 registers both migrated code roots explicitly", () => {
+    expect(CODE_ROOTS).toEqual(expect.arrayContaining(["dev/tests/", "dev/scripts/"]));
+  });
+
+  it.each([
+    "dev/tests/example.test.ts",
+    "dev/tests/example.mjs",
+    "dev/scripts/example.mjs",
+    "dev/docs/design/harness/example.md",
+    "dev/docs/test-design/harness/example.json",
+    "dev/docs/governance/example.yml",
+    "scripts/git-hooks/commit-msg",
+    "scripts/git-hooks/pre-push",
+    "scripts/ut-tdd",
+    "dev/scripts/git-hooks/commit-msg",
+    "dev/scripts/git-hooks/pre-push",
+    "dev/scripts/ut-tdd",
+    "vitest.config.ts",
+    "dev/vitest.config.ts",
+  ])("U-CHGUNIT-008 individually allows %s", (path) => {
+    expect(findResidualChangeDocs([path])).toEqual([]);
+  });
 
   it.each(bypasses)("U-CHGUNIT-008 flags %s and closure fails", (f) => {
     expect(findResidualChangeDocs([f])).toEqual([f]);
@@ -252,6 +305,11 @@ describe("residual document bypass matrix (U-CHGUNIT-008)", () => {
     expect(
       findResidualChangeDocs([
         "docs/design/harness/L6-function-design/change-unit-impact.md",
+        "dev/docs/design/harness/L6-function-design/change-unit-impact.md",
+        "dev/docs/test-design/harness/b.md",
+        "dev/docs/governance/c.md",
+        "dev/docs/design/example.json",
+        "dev/docs/test-design/example.yml",
         "docs/governance/doc-split-baseline.json",
         "docs/governance/x.mjs",
         "src/change/residual-docs.ts",
@@ -262,6 +320,13 @@ describe("residual document bypass matrix (U-CHGUNIT-008)", () => {
         ".github/workflows/ci.yml",
         ".editorconfig",
         "scripts/git-hooks/pre-push",
+        "dev/tests/a.test.ts",
+        "dev/scripts/a.mjs",
+        "dev/scripts/git-hooks/commit-msg",
+        "dev/scripts/git-hooks/pre-push",
+        "dev/scripts/ut-tdd",
+        "vitest.config.ts",
+        "dev/vitest.config.ts",
       ]),
     ).toEqual([]);
   });

@@ -22,6 +22,7 @@ function inventory(db: ReturnType<typeof openHarnessDb>) {
   });
 }
 
+// Compare an older-version DB against the current catalog (the manifest version is the DB's own).
 function legacyCheckInventory(db: ReturnType<typeof openHarnessDb>) {
   return inspectHarnessDbSchema({
     db,

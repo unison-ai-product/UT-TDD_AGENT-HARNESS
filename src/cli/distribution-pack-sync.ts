@@ -3,7 +3,7 @@
  * tagged-source build inputs (docs/design/harness/L6-function-design/pack-build-inputs.md §5).
  * `distribution.ts` only calls into this module.
  */
-import { cpSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, cpSync, lstatSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { cleanDistributionSourceResolver } from "../setup/distribution.ts";
 import {
@@ -12,6 +12,7 @@ import {
   runPackAuthoringSmoke,
   transformCleanDistributionArtifact,
 } from "../setup/index.ts";
+import type { PackBuildInputMapping } from "../setup/pack-build-inputs.ts";
 import { ensureDir } from "../shared/fs.ts";
 
 export function copyCleanDistributionArtifact(input: {
@@ -31,12 +32,19 @@ export function copyCleanDistributionArtifact(input: {
     );
     return;
   }
+  // 通常ファイルは copyFileSync で直接コピーする。cpSync は 1 ファイルごとに
+  // パス検査 (cpSyncCheckPaths) と chmod を行い、Windows CI では数百件で数十秒かかる。
+  if (lstatSync(from).isFile()) {
+    rmSync(to, { force: true }); // 旧 cpSync(force) と同じく dest を置換し、ハードリンク先を書き潰さない
+    copyFileSync(from, to);
+    return;
+  }
   cpSync(from, to, { recursive: true });
 }
 
 /**
- * When `run`, prune (optional) then copy the artifacts and the build inputs into `repoDir`. The build inputs
- * are copied with their bytes unchanged under the same relative path (pack-build-inputs.md §5).
+ * When `run`, prune (optional) then copy the artifacts and build inputs into `repoDir`. Build inputs
+ * keep their C1 names and source bytes (pack-build-inputs.md §5.2).
  */
 export function applyPackSync(input: {
   run: boolean;
@@ -44,7 +52,7 @@ export function applyPackSync(input: {
   repoDir: string;
   exportPlan: CleanDistributionPlan;
   sourcePaths: readonly string[];
-  buildInputPaths: readonly string[];
+  buildInputMappings: readonly PackBuildInputMapping[];
   prunePaths: readonly string[];
 }): {
   prunedPaths: string[];
@@ -77,12 +85,12 @@ export function applyPackSync(input: {
         artifactPath: rel,
       });
     }
-    for (const rel of input.buildInputPaths) {
+    for (const { sourcePath, c1Name } of input.buildInputMappings) {
       copyCleanDistributionArtifact({
         sourceRoot: input.repoRoot,
-        sourcePath: rel,
+        sourcePath,
         targetRoot: input.repoDir,
-        artifactPath: rel,
+        artifactPath: c1Name,
       });
     }
   } catch (error) {

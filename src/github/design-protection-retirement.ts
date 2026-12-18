@@ -1,3 +1,4 @@
+import { placedDocId } from "../shared/dual-root-docs.ts";
 import {
   decodeUtf8,
   type GitChange,
@@ -154,6 +155,8 @@ function addedLines(input: RetirementInput, path: string): string[] {
 }
 
 function idReasons(input: RetirementInput): { removed: string[]; reasons: RetirementReason[] } {
+  validateDualDocAliases(input, input.mergeBase);
+  validateDualDocAliases(input, input.headCommit);
   const docsBase = idsAt(input, {
     commit: input.mergeBase,
     pathspec: "docs/test-design",
@@ -175,6 +178,38 @@ function idReasons(input: RetirementInput): { removed: string[]; reasons: Retire
   if (onlyDocs.length === 0 && onlyTests.length === 0) return { removed: docsGone, reasons: [] };
   const detail = `docs のみ消えた: [${onlyDocs.join(", ")}]; tests のみ消えた: [${onlyTests.join(", ")}]`;
   return { removed: docsGone, reasons: [{ code: "retire-id-mismatch", detail }] };
+}
+
+/** Both physical roots may contain a logical document only when their blob OIDs agree. */
+function validateDualDocAliases(input: RetirementInput, commit: string): void {
+  const output = decodeUtf8(
+    input.git.run([
+      "ls-tree",
+      "-r",
+      "-z",
+      "--full-tree",
+      commit,
+      "--",
+      "docs/test-design",
+      "dev/docs/test-design",
+    ]),
+  );
+  const byId = new Map<string, { oid: string; path: string }>();
+  for (const entry of output.split("\0")) {
+    if (!entry) continue;
+    const tab = entry.indexOf("\t");
+    if (tab < 0) throw new Error("malformed ls-tree entry");
+    const [mode, type, oid] = entry.slice(0, tab).split(" ");
+    const path = entry.slice(tab + 1);
+    if (!/^[0-7]{6}$/.test(mode ?? "") || !/^[0-9a-f]{40}([0-9a-f]{24})?$/.test(oid ?? ""))
+      throw new Error("malformed ls-tree object entry");
+    if (type !== "blob" || (mode !== "100644" && mode !== "100755")) continue;
+    const id = placedDocId(path);
+    const previous = byId.get(id);
+    if (previous && previous.oid !== oid)
+      throw new Error(`dual_root_doc_conflict: ${id} (${previous.path} != ${path})`);
+    byId.set(id, { oid, path });
+  }
 }
 
 function minus(left: readonly string[], right: readonly string[]): string[] {
@@ -205,6 +240,11 @@ function idsAt(input: RetirementInput, scope: IdScope): string[] {
         commit,
         "--",
         pathspec,
+        ...(pathspec === "docs/test-design"
+          ? ["dev/docs/test-design"]
+          : pathspec === "tests"
+            ? ["dev/tests"]
+            : []),
       ]),
     );
   } catch (error) {
