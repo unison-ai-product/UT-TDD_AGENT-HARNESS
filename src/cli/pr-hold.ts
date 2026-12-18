@@ -20,11 +20,16 @@ export function registerPrHoldCommands(pr: Command): void {
     .action(async (options: { pr?: string; allOpen?: boolean; sha?: string; json?: boolean }) => {
       if (options.allOpen === true) {
         const ports = createGhHoldPorts();
-        const targets = await resolveAllOpenTargets({
+        // 一覧の取得が失敗したら投げる (何も投稿せず非 0)。PR 単位の失敗は列挙して続ける。
+        const resolved = await resolveAllOpenTargets({
           listOpenPullRequests: ports.listOpenPullRequests,
           viewPullRequest: ports.viewPullRequest,
         });
-        const all = await publishAllHoldStatuses({ targets, ports });
+        const all = await publishAllHoldStatuses({ targets: resolved.targets, ports });
+        for (const f of resolved.failed) {
+          process.stderr.write(`pr hold-status FAILED (resolve) — pr=#${f.pr} error=${f.error}\n`);
+        }
+        if (resolved.failed.length > 0) process.exitCode = 1;
         for (const r of all.results) {
           process.stdout.write(
             `pr hold-status — pr=#${r.pr} head=${r.head} state=${r.state} reason=${r.reason} written=${r.written}\n`,
@@ -64,7 +69,11 @@ export function registerPrHoldCommands(pr: Command): void {
           listOpenPullRequests: ports.listOpenPullRequests,
           viewPullRequest: ports.viewPullRequest,
         });
-        process.stdout.write(`${JSON.stringify(all)}\n`);
+        process.stdout.write(`${JSON.stringify(all.targets)}\n`);
+        for (const f of all.failed) {
+          process.stderr.write(`pr hold-targets FAILED — pr=#${f.pr} error=${f.error}\n`);
+        }
+        if (all.failed.length > 0) process.exitCode = 1;
         return;
       }
       const numbers =

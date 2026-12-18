@@ -298,7 +298,7 @@ describe("全 open PR への出し直し (CANDIDATE-U-MRDY-020)", () => {
         { number: 8, body: "" },
       ],
     ];
-    const targets = await resolveAllOpenTargets({
+    const { targets } = await resolveAllOpenTargets({
       listOpenPullRequests: (page) => pages[page - 1] ?? [],
       viewPullRequest: (pr) => ({ headRefOid: heads[pr] as string, state: "OPEN" }),
     });
@@ -316,7 +316,7 @@ describe("同じ head を共有する PR の hold は代表 PR でも落とさ�
       reads: [clean],
       sharing: { 10: [{ ...clean, prLabels: ["hold"] }] },
     });
-    const targets = await resolveAllOpenTargets({
+    const { targets } = await resolveAllOpenTargets({
       listOpenPullRequests: (page) =>
         page === 1
           ? [
@@ -354,6 +354,41 @@ describe("全件出しの失敗の分離 (CANDIDATE-U-MRDY-020)", () => {
     expect(all.failed).toEqual([{ pr: 3, sha: "b".repeat(40), error: "gh down" }]);
     expect(all.results.map((r) => r.pr)).toEqual([9]);
     expect(rec.statuses.at(-1)?.state).toBe("success");
+  });
+});
+
+describe("対象の取得の失敗の分離 (CANDIDATE-U-MRDY-020)", () => {
+  it("CANDIDATE-U-MRDY-020 2 件目の PR の head 取得が失敗しても他は対象に残り、失敗は列挙する", async () => {
+    const resolved = await resolveAllOpenTargets({
+      listOpenPullRequests: (page) =>
+        page === 1
+          ? [
+              { number: 3, body: "" },
+              { number: 5, body: "" },
+              { number: 8, body: "", head: { sha: "d".repeat(40) } },
+            ]
+          : [],
+      viewPullRequest: (pr) => {
+        if (pr === 5) throw new Error("gh down");
+        return { headRefOid: "b".repeat(40), state: "OPEN" };
+      },
+    });
+    expect(resolved.targets).toEqual([
+      { pr: 3, sha: "b".repeat(40) },
+      { pr: 8, sha: "d".repeat(40) },
+    ]);
+    expect(resolved.failed).toEqual([{ pr: 5, error: "gh down" }]);
+  });
+
+  it("CANDIDATE-U-MRDY-020 PR 一覧の取得そのものが失敗したら投げる (何も投稿しない)", async () => {
+    await expect(
+      resolveAllOpenTargets({
+        listOpenPullRequests: () => {
+          throw new Error("list down");
+        },
+        viewPullRequest: () => ({ headRefOid: HEAD, state: "OPEN" }),
+      }),
+    ).rejects.toThrow("list down");
   });
 });
 

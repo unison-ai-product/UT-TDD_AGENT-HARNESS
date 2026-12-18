@@ -246,22 +246,31 @@ export interface HoldTarget {
 export async function resolveAllOpenTargets(input: {
   listOpenPullRequests: (page: number) => MaybePromise<OpenPrEntry[]>;
   viewPullRequest: (pr: number) => MaybePromise<HoldPrView>;
-}): Promise<HoldTarget[]> {
-  const numbers: number[] = [];
+}): Promise<{ targets: HoldTarget[]; failed: Array<{ pr: number; error: string }> }> {
+  // 一覧の取得そのものの失敗は呼び出し元へ投げる (何も投稿しない)。
+  const entries: OpenPrEntry[] = [];
   for (let page = 1; ; page += 1) {
-    const entries = await input.listOpenPullRequests(page);
-    if (entries.length === 0) break;
-    numbers.push(...entries.map((entry) => entry.number));
+    const page_ = await input.listOpenPullRequests(page);
+    if (page_.length === 0) break;
+    entries.push(...page_);
   }
   const seen = new Set<string>();
   const targets: HoldTarget[] = [];
-  for (const pr of numbers.sort((a, b) => a - b)) {
-    const sha = (await input.viewPullRequest(pr)).headRefOid;
-    if (seen.has(sha)) continue;
-    seen.add(sha);
-    targets.push({ pr, sha });
+  const failed: Array<{ pr: number; error: string }> = [];
+  for (const entry of entries.sort((a, b) => a.number - b.number)) {
+    try {
+      const sha = entry.head?.sha ?? (await input.viewPullRequest(entry.number)).headRefOid;
+      if (seen.has(sha)) continue;
+      seen.add(sha);
+      targets.push({ pr: entry.number, sha });
+    } catch (error) {
+      failed.push({
+        pr: entry.number,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
   }
-  return targets;
+  return { targets, failed };
 }
 
 export interface PublishAllResult {
@@ -296,6 +305,8 @@ export async function publishAllHoldStatuses(input: {
 export interface OpenPrEntry {
   number: number;
   body: string;
+  /** gh api の pulls 一覧が返す head。あれば PR ごとの `pr view` を省く。 */
+  head?: { sha?: string };
 }
 
 /** `issues` event の対象 PR。open な PR を全ページ読み、Issue を Closes / Refs するものを選ぶ。 */
