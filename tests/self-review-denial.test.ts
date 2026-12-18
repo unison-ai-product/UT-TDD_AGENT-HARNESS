@@ -380,11 +380,14 @@ describe("(c) 委譲の配線 (executeAdapterPlanForCli)", () => {
     const root = tempDir("ut-tdd-srden-wire-");
     execFileSync("git", ["init", "--quiet"], { cwd: root, windowsHide: true, stdio: "ignore" });
     vi.spyOn(process, "cwd").mockReturnValue(root);
-    const { authorHome, reviewerHome } = homes(resolveRepositoryRoot(root));
+    // 委譲の実行側は resolveRepositoryRoot(process.cwd()) を repoRoot に使う。Windows の一時 directory は
+    // 8.3 短縮名 (RUNNER~1 など) を含みうるので、request と attempt も同じ正規化した root で作る。
+    const repoRoot = resolveRepositoryRoot(root);
+    const { authorHome, reviewerHome } = homes(repoRoot);
     process.env.HOME = authorHome;
     process.env.USERPROFILE = authorHome;
     const issued = issueReviewRequest({
-      repoRoot: root,
+      repoRoot,
       request: {
         memoryId: "memory-srden",
         pr: 2480,
@@ -398,7 +401,7 @@ describe("(c) 委譲の配線 (executeAdapterPlanForCli)", () => {
     if (!issued.ok) throw new Error(issued.reason);
     const reviewer = { provider: "codex" as const, model: MODEL_IDS.codex.frontier };
     const attempt = beginReviewAttempt({
-      repoRoot: root,
+      repoRoot,
       request: issued.request,
       ...reviewer,
       now: "2026-12-18T01:00:00.000Z",
@@ -480,7 +483,7 @@ describe("(c) 委譲の配線 (executeAdapterPlanForCli)", () => {
       return { authorHome, reviewerHome };
     });
     expect(allowed.spawned).toBe(1);
-    expect(allowed.result.review?.ok).toBe(true);
+    expect(allowed.result.review?.ok, JSON.stringify(allowed.result.review)).toBe(true);
   });
 
   it("CANDIDATE-U-SRDEN-015: reviewer 側の保存先が解決できなければ子 process を起動せず拒否する", () => {
