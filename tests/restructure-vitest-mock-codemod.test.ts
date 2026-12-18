@@ -19,6 +19,7 @@ describe("Vitest mock lifecycle codemod candidates", () => {
       git(repo, ["config", "user.email", "fixture@example.invalid"]);
       mkdirSync(join(repo, "src"), { recursive: true });
       mkdirSync(join(repo, "tests"), { recursive: true });
+      writeFileSync(join(repo, ".gitattributes"), "tests/design-root.test.ts -text\n");
       for (let index = 0; index < 13; index += 1) {
         writeFileSync(
           join(repo, "src", `mod${index}.ts`),
@@ -67,6 +68,15 @@ describe("Vitest mock lifecycle codemod candidates", () => {
       git(repo, ["add", "."]);
       git(repo, ["commit", "--quiet", "-m", "fixture"]);
       const baseCommit = git(repo, ["rev-parse", "HEAD"]);
+      const crlfBlob = execFileSync("git", [
+        "-C",
+        repo,
+        "cat-file",
+        "blob",
+        `${baseCommit}:tests/design-root.test.ts`,
+      ]);
+      expect(crlfBlob.includes(Buffer.from("\r\n"))).toBe(true);
+      expect(crlfBlob.toString("utf8").replaceAll("\r\n", "").includes("\n")).toBe(false);
       const moves = [
         { from: "src", to: "dev/src", kind: "dir" as const },
         {

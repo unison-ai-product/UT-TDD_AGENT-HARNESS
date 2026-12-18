@@ -1,6 +1,7 @@
 import { Buffer } from "node:buffer";
+import { createRequire } from "node:module";
 import { posix } from "node:path";
-import ts from "typescript";
+import type * as TypeScript from "typescript";
 import type { MoveEntry, ReferenceKind } from "./reference-scan.ts";
 
 export interface Candidate {
@@ -14,6 +15,8 @@ export interface Candidate {
   exclusion?: string;
 }
 
+const requireFromModule = createRequire(import.meta.url);
+
 /** One AST pass per candidate blob; returns direct vi lifecycle relative candidates in UTF-16 offsets. */
 export function vitestMockCandidates(
   text: string,
@@ -23,9 +26,11 @@ export function vitestMockCandidates(
   dirs: ReadonlySet<string>,
 ): Candidate[] {
   if (!text.includes("vi.") || !/\.(?:ts|tsx|js|mjs|cjs)$/.test(file)) return [];
+  const ts = requireFromModule("typescript") as typeof TypeScript;
   const ast = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
   const result: Candidate[] = [];
   const index: CandidateIndex = { moves, files, dirs };
+  const sourceMoved = mapMovedPath(file, moves) !== undefined;
   const methods = new Set(["mock", "doMock", "unmock", "doUnmock"]);
   const visit = (node: ts.Node): void => {
     if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)) {
@@ -42,7 +47,7 @@ export function vitestMockCandidates(
       ) {
         const specStart = first.getStart(ast) + 1;
         const specEnd = first.getEnd() - 1;
-        const resolved = resolveRelativeCandidate(file, first.text, specStart, index);
+        const resolved = resolveRelativeCandidate(file, first.text, specStart, index, sourceMoved);
         if (resolved)
           result.push({
             ...resolved,
@@ -234,13 +239,14 @@ function relativeCandidates(line: string, file: string, index: CandidateIndex): 
     patterns.push(/\brequire\s*\(\s*["']([^"']+)["']\s*\)/dg);
     patterns.push(/\bimport\s*["']([^"']+)["']/dg);
   }
+  const sourceMoved = mapMovedPath(file, index.moves) !== undefined;
   for (const pattern of patterns) {
     for (const match of line.matchAll(pattern)) {
       const captured = match[1] ?? "";
       const wrapper = captured.startsWith("<") && captured.endsWith(">") ? 1 : 0;
       const sourceIndex = (match.indices?.[1]?.[0] ?? 0) + wrapper;
       const raw = wrapper ? captured.slice(1, -1) : captured;
-      const candidate = resolveRelativeCandidate(file, raw, sourceIndex, index);
+      const candidate = resolveRelativeCandidate(file, raw, sourceIndex, index, sourceMoved);
       if (candidate) candidates.push(candidate);
     }
   }
@@ -252,6 +258,7 @@ function resolveRelativeCandidate(
   raw: string,
   start: number,
   index: CandidateIndex,
+  sourceMoved: boolean,
 ): Candidate | undefined {
   const { moves, files, dirs } = index;
   if (
@@ -276,7 +283,7 @@ function resolveRelativeCandidate(
     if (!selected && dirs.has(resolved)) selected = resolved;
   }
   const touchesMove = selected ? mapMovedPath(selected, moves) !== undefined : false;
-  if (mapMovedPath(file, moves) === undefined && !touchesMove) return undefined;
+  if (!sourceMoved && !touchesMove) return undefined;
   const owner = moves.find(
     (move) =>
       (selected && pathIsSameOrUnder(selected, move.from)) || pathIsSameOrUnder(file, move.from),
