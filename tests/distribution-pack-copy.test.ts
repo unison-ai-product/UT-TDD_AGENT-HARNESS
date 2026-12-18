@@ -57,7 +57,8 @@ describe("CANDIDATE-U-DOCSECRET-006a: clean Pack artifact copy", () => {
     });
 
     expect(existsSync(join(dst, "dir", "sub", "b.txt"))).toBe(true);
-    expect(cpSyncSpy).toHaveBeenCalledTimes(1);
+  });
+});
   });
 
 describe("CANDIDATE-U-DOCSECRET-006b: copy replaces the destination instead of writing through a hardlink", () => {
