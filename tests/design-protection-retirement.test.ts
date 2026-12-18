@@ -275,7 +275,7 @@ describe("design-protection retirement contract Red", { timeout: 180_000 }, () =
     }
   });
 
-  it("U-DPROT-071b: new-root test ID remains and blocks retirement", () => {
+  it("CANDIDATE-U-DPROT-071: dual-root new test ID remains and blocks retirement", () => {
     const { result, root } = check({
       ...STANDARD,
       seedExtras: { "dev/tests/feature-x-extra.test.ts": SEED["tests/feature-x.test.ts"] ?? "" },
@@ -287,7 +287,7 @@ describe("design-protection retirement contract Red", { timeout: 180_000 }, () =
     }
   });
 
-  it("U-DPROT-072b: new-root design ID remains and blocks retirement", () => {
+  it("CANDIDATE-U-DPROT-072: dual-root new design ID remains and blocks retirement", () => {
     const { result, root } = check({
       ...STANDARD,
       seedExtras: { "dev/docs/test-design/harness/L7-featx-extra.md": SEED[L7] ?? "" },
@@ -397,7 +397,7 @@ describe("design-protection retirement contract Red", { timeout: 180_000 }, () =
     }
   });
 
-  it("U-DPROT-075b: old/new alias blobs must agree and tree read failure blocks", () => {
+  it("CANDIDATE-U-DPROT-075: dual-root aliases must agree and tree read failure blocks", () => {
     const aliases = [
       "docs/test-design/harness/L7-featx-alias.md",
       "dev/docs/test-design/harness/L7-unit/L7-featx-alias.md",
