@@ -75,6 +75,9 @@ PR の変更 path (`git diff --name-only`、base は merge-base) が次のどれ
 | 対象外 | `success` | 対象外 |
 | 対象で、1・2 のどれかに違反 | `failure` | HP id と理由 |
 | 対象で、1・2 を満たす | `pending` | review の判定待ち |
+| 対象で、1・2 を満たし、同じ exact head の最新 `harness-policy` が既に `success` | (投稿しない) | review の PASS 後の投影を保つ。再実行で `pending` に戻さない |
+
+段 A が見るのは GitHub の commit status であり、review の custody (ローカルの git common dir にあり、CI からは読めない) ではない。同じ exact head の最新 `harness-policy` が `success` なら、CI の再実行でも段 A はそれを `pending` で上書きしない (#2840)。後発の FLAG / violation は finalizeReviewPolicy が `failure` / `error` を投稿するので、最新 state が `success` でなくなり、段 A は通常どおり `pending` を付け直す。別の head、status 無し、`pending` / `failure` / `error`、status を読めない場合は従来どおり `pending` を付ける (fail-close)。status は全ページ (`per_page=100`、最終ページまで) 読み、2 ページ目以降の最新も見落とさない。段 A は `pending` の投稿の直後にもう一度読み、読んだ時点より新しい id の `success` が自分の `pending` の直前の窓にあれば、同じ description / target_url でその `success` を再投稿して最終状態を `success` に戻す (読んでから投稿するまでの間に review が `success` を投稿する競合の補償)。窓の中で `success` の後に `failure` / `error` が続くときは再投稿しない。これらも commit status だけを読み、custody は読まない。この保持は投影を保つだけで、merge gate が custody の最新 PASS を別に要求する点 (§7) は変わらない。
 
 status は commit (head) ごとに付く。新しい head には前の head の status が引き継がれず、段 A が `pending` を付け直す。token が status を書けない場合 (fork PR など) は投稿に失敗し、`harness-policy` が欠落して merge gate が拒否する (fail-close)。
 
