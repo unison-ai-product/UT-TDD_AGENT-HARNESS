@@ -484,7 +484,7 @@ describe("post-move design protection (f): gate with derived paths", () => {
       current: CURRENT,
       moveTable: TABLE,
     }) as ProtectionPaths;
-    const { root } = repo();
+    const { root, base } = repo();
     try {
       const added = change(root, () => {
         w(root, "product/a.ts", "b\n");
@@ -508,7 +508,7 @@ describe("post-move design protection (f): gate with derived paths", () => {
   }, 60_000);
 
   it("CANDIDATE-U-PLACEGUARD-046: standard gate continues protecting the new root after cutover", () => {
-    const { root, base } = repo();
+    const { root } = repo();
     const target = "dev/docs/test-design/harness/L7-unit/a.md";
     try {
       const seeded = change(root, () => w(root, target, "test design\n"));
