@@ -1,8 +1,10 @@
 import type { Command } from "commander";
 import {
   holdPullRequest,
+  publishAllHoldStatuses,
   publishHoldStatus,
   releasePullRequest,
+  resolveAllOpenTargets,
   resolveHoldTargets,
 } from "../feedback/merge-hold-status.ts";
 import { createGhHoldPorts } from "../feedback/merge-hold-status-github.ts";
@@ -11,10 +13,37 @@ import { createGhHoldPorts } from "../feedback/merge-hold-status-github.ts";
 export function registerPrHoldCommands(pr: Command): void {
   pr.command("hold-status")
     .description("write the merge-hold commit status of a PR head")
-    .requiredOption("--pr <number>", "PR number")
+    .option("--pr <number>", "PR number")
+    .option("--all-open", "write the status of every open PR head (failures are isolated per head)")
     .option("--sha <sha>", "write only to this head SHA (skip when the PR head has moved)")
     .option("--json", "JSON output")
-    .action(async (options: { pr: string; sha?: string; json?: boolean }) => {
+    .action(async (options: { pr?: string; allOpen?: boolean; sha?: string; json?: boolean }) => {
+      if (options.allOpen === true) {
+        const ports = createGhHoldPorts();
+        // 一覧の取得が失敗したら投げる (何も投稿せず非 0)。PR 単位の失敗は列挙して続ける。
+        const resolved = await resolveAllOpenTargets({
+          listOpenPullRequests: ports.listOpenPullRequests,
+          viewPullRequest: ports.viewPullRequest,
+        });
+        const all = await publishAllHoldStatuses({ targets: resolved.targets, ports });
+        for (const f of resolved.failed) {
+          process.stderr.write(`pr hold-status FAILED (resolve) — pr=#${f.pr} error=${f.error}\n`);
+        }
+        if (resolved.failed.length > 0) process.exitCode = 1;
+        for (const r of all.results) {
+          process.stdout.write(
+            `pr hold-status — pr=#${r.pr} head=${r.head} state=${r.state} reason=${r.reason} written=${r.written}\n`,
+          );
+        }
+        for (const f of all.failed) {
+          process.stderr.write(
+            `pr hold-status FAILED — pr=#${f.pr} sha=${f.sha} error=${f.error}\n`,
+          );
+        }
+        if (all.failed.length > 0) process.exitCode = 1;
+        return;
+      }
+      if (options.pr === undefined) throw new Error("--pr or --all-open is required");
       const result = await publishHoldStatus({
         pr: Number(options.pr),
         ...(options.sha === undefined ? {} : { sha: options.sha }),
@@ -32,8 +61,21 @@ export function registerPrHoldCommands(pr: Command): void {
     )
     .option("--pr <number>", "PR number")
     .option("--issue <number>", "issue number")
-    .action(async (options: { pr?: string; issue?: string }) => {
+    .option("--all-open", "all open PRs (one per distinct head SHA)")
+    .action(async (options: { pr?: string; issue?: string; allOpen?: boolean }) => {
       const ports = createGhHoldPorts();
+      if (options.allOpen === true) {
+        const all = await resolveAllOpenTargets({
+          listOpenPullRequests: ports.listOpenPullRequests,
+          viewPullRequest: ports.viewPullRequest,
+        });
+        process.stdout.write(`${JSON.stringify(all.targets)}\n`);
+        for (const f of all.failed) {
+          process.stderr.write(`pr hold-targets FAILED — pr=#${f.pr} error=${f.error}\n`);
+        }
+        if (all.failed.length > 0) process.exitCode = 1;
+        return;
+      }
       const numbers =
         options.pr !== undefined
           ? [Number(options.pr)]

@@ -164,12 +164,149 @@ export async function publishHoldStatus(input: {
     state,
     description: describe(reason, t0),
   });
-  return { pr, head, state, reason, written: true };
+  const final = await reconcileFailClosed({
+    pr,
+    head,
+    posted: state,
+    reason,
+    ports,
+    now: input.now,
+  });
+  return { pr, head, state: final.state, reason: final.reason, written: true };
+}
+
+const MAX_RECONCILE_ROUNDS = 3;
+
+/** 再読み取りが失敗したら、success を残さず failure を投稿する (投稿の失敗だけは呼び出し元へ伝える)。 */
+async function reconcileFailClosed(
+  input: Parameters<typeof reconcileAfterPost>[0],
+): Promise<{ state: "success" | "failure"; reason: string }> {
+  try {
+    return await reconcileAfterPost(input);
+  } catch {
+    const at = input.now?.() ?? new Date().toISOString();
+    await input.ports.createCommitStatus({
+      sha: input.head,
+      context: MERGE_HOLD_CONTEXT,
+      state: "failure",
+      description: describe("reconcile_failed", at),
+    });
+    return { state: "failure", reason: "reconcile_failed" };
+  }
+}
+
+/**
+ * Actions 同士は workflow 単位の concurrency で直列化されるが、ローカル CLI (`pr hold` / `release`) とは
+ * 競合しうる。確認と投稿は非原子的なので、並行する書き込みの古い判定が新しい判定の後に投稿されうる。投稿の後に現在の事実と最新の status を読み直し、
+ * 食い違えば現在の事実から導いた status を投稿し直す。最終的な status は常に最新の事実に一致する
+ * (排他ではなく収束。迷うときは failure)。
+ */
+async function reconcileAfterPost(input: {
+  pr: number;
+  head: string;
+  posted: "success" | "failure";
+  reason: string;
+  ports: HoldStatusPorts;
+  now?: () => string;
+}): Promise<{ state: "success" | "failure"; reason: string }> {
+  const { pr, head, ports } = input;
+  let current = { state: input.posted, reason: input.reason };
+  for (let round = 0; round < MAX_RECONCILE_ROUNDS; round += 1) {
+    const observation = await observe(ports, pr);
+    if (observation.head !== head) break;
+    const denied = decideForSha(observation, pr);
+    const desired: "success" | "failure" = denied.length > 0 ? "failure" : "success";
+    const latest = (await ports.listCommitStatuses(head)).find(
+      (s) => s.context === MERGE_HOLD_CONTEXT,
+    );
+    if (latest?.state === desired) break;
+    const reason = denied.length > 0 ? denied.join(",") : "no hold";
+    const at = input.now?.() ?? new Date().toISOString();
+    await ports.createCommitStatus({
+      sha: head,
+      context: MERGE_HOLD_CONTEXT,
+      state: desired,
+      description: describe(`reconciled:${reason}`, at),
+    });
+    current = { state: desired, reason };
+  }
+  return current;
+}
+
+export interface HoldTarget {
+  pr: number;
+  sha: string;
+}
+
+/**
+ * 全 open PR を対象にする。workflow は 1 本ずつ走り、待機中の run は新しい run に置き換えられうるので、
+ * どの run も現在の事実から全 open PR の status を出し直す (落ちた run の分も次の run が補う)。
+ * 同じ head を共有する PR は 1 件にまとめる (判定は SHA 単位で、共有する PR を全部見る)。
+ */
+export async function resolveAllOpenTargets(input: {
+  listOpenPullRequests: (page: number) => MaybePromise<OpenPrEntry[]>;
+  viewPullRequest: (pr: number) => MaybePromise<HoldPrView>;
+}): Promise<{ targets: HoldTarget[]; failed: Array<{ pr: number; error: string }> }> {
+  // 一覧の取得そのものの失敗は呼び出し元へ投げる (何も投稿しない)。
+  const entries: OpenPrEntry[] = [];
+  for (let page = 1; ; page += 1) {
+    const page_ = await input.listOpenPullRequests(page);
+    if (page_.length === 0) break;
+    entries.push(...page_);
+  }
+  const seen = new Set<string>();
+  const targets: HoldTarget[] = [];
+  const failed: Array<{ pr: number; error: string }> = [];
+  for (const entry of entries.sort((a, b) => a.number - b.number)) {
+    try {
+      const sha = entry.head?.sha ?? (await input.viewPullRequest(entry.number)).headRefOid;
+      if (seen.has(sha)) continue;
+      seen.add(sha);
+      targets.push({ pr: entry.number, sha });
+    } catch (error) {
+      failed.push({
+        pr: entry.number,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }
+  return { targets, failed };
+}
+
+export interface PublishAllResult {
+  results: HoldStatusResult[];
+  failed: Array<{ pr: number; sha: string; error: string }>;
+}
+
+/** 全 open PR の status を head ごとに出す。1 つの head の失敗で他を止めず、失敗は最後にまとめて返す。 */
+export async function publishAllHoldStatuses(input: {
+  targets: HoldTarget[];
+  ports: HoldStatusPorts;
+  now?: () => string;
+}): Promise<PublishAllResult> {
+  const out: PublishAllResult = { results: [], failed: [] };
+  for (const target of input.targets) {
+    try {
+      out.results.push(
+        await publishHoldStatus({
+          pr: target.pr,
+          sha: target.sha,
+          ports: input.ports,
+          ...(input.now === undefined ? {} : { now: input.now }),
+        }),
+      );
+    } catch (error) {
+      out.failed.push({ ...target, error: error instanceof Error ? error.message : String(error) });
+    }
+  }
+  return out;
 }
 
 export interface OpenPrEntry {
   number: number;
   body: string;
+  /** gh api の pulls 一覧が返す head。あれば PR ごとの `pr view` を省く。 */
+  head?: { sha?: string };
 }
 
 /** `issues` event の対象 PR。open な PR を全ページ読み、Issue を Closes / Refs するものを選ぶ。 */
