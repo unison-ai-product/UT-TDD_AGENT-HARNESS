@@ -82,7 +82,7 @@ describe("issue #2237 producer-to-decoder report contract", () => {
     if (root) rmSync(root, { recursive: true, force: true });
   });
 
-  it.fails("#2237 producer report is accepted by the independent decoder", () => {
+  it("#2237 producer report is accepted by the independent decoder", () => {
     expect(decoded).not.toBeNull();
     expect(decoded).not.toBeUndefined();
     expect(decoded).toMatchObject({
