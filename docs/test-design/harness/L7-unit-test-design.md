@@ -2,7 +2,7 @@
 layer: L6
 executed_at_layer: L7
 artifact_type: test_design
-status: confirmed
+status: draft
 pair_artifact: docs/design/harness/L6-function-design/
 parent_doc: docs/design/harness/L6-function-design/function-spec.md
 related_l0: docs/governance/ut-tdd-agent-harness-concept_v3.1.md
@@ -11,7 +11,7 @@ related_l6_edge_case: docs/design/harness/L6-function-design/edge-case.md
 next_pair_freeze: L6
 v2_import: docs/migration/v2-import-ledger.md
 created: 2026-05-29
-updated: 2026-07-10
+updated: 2026-12-18
 ---
 
 ## 2026-06-09 L6 pair-scope addendum
@@ -202,7 +202,7 @@ L6 機能設計の各**関数 signature + DbC + edge** が L7 単体テスト (U
 
 ### §1.15 Retired PLAN-only review oracles (S7)
 
-旧 U-REVIEW/U-XREVIEW/U-TORDER は PLAN `review_evidence` の専用検査とともに S7 で退役した。これは現行 review 要件の撤回ではない。review tier の族分離は `src/gate/review-tier.ts` と `tests/gate-review-tier.test.ts`、定量 green 後のレビュー時刻順序は `src/workflow/contracts.ts` `evaluateGreenDefinition` と `tests/workflow-contracts.test.ts` が担う。L4 の駆動モデル順序と concept の review tier 要件を維持する。
+PLAN 専用 oracle family `U-REVIEW` / `U-XREVIEW` / `U-TORDER` / `U-PLANSCH` / `U-PLANLINT` は、Issue #2040 / PR #2703 の既存退役判断に従って退役した。個別 ID の退役一覧は [S7-36 retirement freeze](L7-s7-36-retirement-freeze-test-design.md) に記録する。これは現行 review 要件の撤回ではない。review tier の族分離は `src/gate/review-tier.ts` と `tests/gate-review-tier.test.ts`、定量 green 後のレビュー時刻順序は `src/workflow/contracts.ts` `evaluateGreenDefinition` と `tests/workflow-contracts.test.ts` が担う。PLAN frontmatter の `review_evidence` lint は退役済みで、現行 gate の条件ではない。
 
 ### §1.16 U-MDRIFT (module-drift lint = 設計⊇実在の包含、PLAN-L7-16 / IMP-075)
 
@@ -627,7 +627,7 @@ U-DEPD / U-REGEXP の oracle は `docs/test-design/harness/L7-dependency-drift-t
 - **backfill-pairing.md §2.3 関数 (parseRequires/parseGlossaryTerms/normalizeTerm/parsePlan/analyzeBackfill/backfillMessages) → U-BACKFILL-001〜005** (add-feature 差分、IMP-051。normalizeTerm は parseGlossaryTerms/analyzeBackfill の内部パス経由で被覆。U-BACKFILL-006 の正式宣言は #1358 A4 PR-1 で退役。PLAN コーパス guard の実装と test body は後続 PR（退役 2/2）で物理削除。孤児 0)
 - **vmodel-pair-freeze.md §1-§3 関数 (loadPairDocs/analyzePairFreeze/pairFreezeMessages/lintVmodel) → U-VPAIR-001〜006** (add-feature 差分、PLAN-L7-11/IMP-067。lintVmodel は loadPairDocs→analyzePairFreeze→pairFreezeMessages の orchestration で U-VPAIR-005 実 repo ガードに内包。孤児 0)
 - **vmodel-pair-freeze.md §7 関数 (analyzeVerificationGroups/verificationGroupMessages、loadPairDocs status 拡張) → U-VTRIG-001〜005** (add-feature 差分、PLAN-L7-12/IMP-068。doctor checkVerificationGroups は U-VTRIG-005 実 repo ガードに内包。孤児 0)
-- S7 で退役した旧 PLAN-only review oracle 群と個別 ID の記録は [S7-36 retirement freeze](L7-s7-36-retirement-freeze-test-design.md) を参照する。
+- S7 で退役した PLAN-only oracle family と個別 ID の記録は [S7-36 retirement freeze](L7-s7-36-retirement-freeze-test-design.md) を参照する。#2040 の退役対象 family は `U-PLANSCH` / `U-PLANLINT` を含む。
 - **provider-handover.ts / gate/review-tier.ts / team/launch-policy.ts / runtime/adapter.ts → U-PHOVER-001〜002 / U-GATE-001〜003 / U-TEAMRUN-003 / U-ADAPTER-001** (`team/run.ts` の U-TEAMRUN-001〜002 は #1119 群4 で退役。review 残課題解消差分、2026-06-08。provider handover package、mode-aware judgment gate、hybrid team 分散、runtime adapter dry-run surface。孤児 0)
 - **descent-obligation.md §1-§4 関数 (loadDescentAdjacency/loadTraceKeyedArtifacts/loadDeferLedger/generateObligations/analyzeDescentObligations/descentObligationMessages、doctor checkDescentObligation) → U-DESC-001〜008** (add-design 差分、PLAN-L6-35/FR-L1-03。load×3 は U-DESC-008 実 repo ガードに内包。上流駆動 obligation 生成 + defer ledger + impl-ahead ガードで absence-blind を是正。孤児 0)
 - **孤児 (設計で U 未被覆) = 0** を L7 entry で機械確認

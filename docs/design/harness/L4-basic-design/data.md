@@ -2,7 +2,7 @@
 layer: L4
 owner: PM
 sub_doc: data
-status: confirmed
+status: draft
 pair_artifact: docs/test-design/harness/L9-system-test-design.md
 related_l0: docs/governance/ut-tdd-agent-harness-concept_v3.1.md
 related_br: docs/design/harness/L1-requirements/business-requirements.md
@@ -182,7 +182,7 @@ AI が生成する TypeScript core は、後でリファクタする前提では
 | Plan | Agent 呼び出しの model は明示必須。定義済み型は frontmatter の floor 以上、汎用型は認識できる non-fable model (#1002) | agent-guard |
 | Workflow | 前工程未完了で後工程着手不可 (V-model 順序、D-03=0) | doctor / plan lint |
 | Evaluation | verified 評価は紐付け (実装/A-番号) 必須 | improvement-backlog |
-| Plan | confirmed/completed の design/impl/add-* PLAN は **review 前置証跡 (review_evidence) 必須** (review-skip freeze 禁止) | `doctor checkReviewEvidence` (IMP-071、hard/fail-close) |
+| Plan | confirmed/completed の design/impl/add-* PLAN の review 前置要件は Issue #2040 / PR #2703 で PLAN 専用 `review_evidence` lint とともに退役。現行の review tier / green 順序は `review-tier` と `evaluateGreenDefinition` を参照 | PLAN frontmatter 検査は現行 gate ではない。旧実装・oracle の退役記録は `docs/governance/design-pair-retirements/issue-2040.json` と L7 §1.15 |
 
 ## §7 集約間整合性ルール
 
