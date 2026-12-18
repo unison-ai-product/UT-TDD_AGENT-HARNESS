@@ -71,7 +71,8 @@ jobs:
         target: ${{ fromJSON(needs.resolve.outputs.targets) }}
     concurrency:
       # job 単位の concurrency では matrix context が使えない (使うと startup_failure になる)。
-      # event の対象 (PR 番号 / Issue 番号) ごとに直列化し、matrix 内は max-parallel: 1 で 1 本ずつ走らせる。
+      # event の対象 (PR 番号 / Issue 番号) ごとの group。event をまたぐ排他にはならない。
+      # 最終的な一致は publishHoldStatus の投稿後の reconcile (現在の事実から再投稿) が保証する。
       group: merge-hold-${{ github.event.pull_request.number || github.event.issue.number }}
       cancel-in-progress: false
     steps:

@@ -164,7 +164,55 @@ export async function publishHoldStatus(input: {
     state,
     description: describe(reason, t0),
   });
-  return { pr, head, state, reason, written: true };
+  const final = await reconcileAfterPost({
+    pr,
+    head,
+    posted: state,
+    reason,
+    ports,
+    now: input.now,
+  });
+  return { pr, head, state: final.state, reason: final.reason, written: true };
+}
+
+const MAX_RECONCILE_ROUNDS = 3;
+
+/**
+ * 確認と投稿は非原子的なので、並行する run (PR event と参照 Issue event) の古い判定が
+ * 新しい判定の後に投稿されうる。投稿の後に現在の事実と最新の status を読み直し、
+ * 食い違えば現在の事実から導いた status を投稿し直す。最終的な status は常に最新の事実に一致する
+ * (排他ではなく収束。迷うときは failure)。
+ */
+async function reconcileAfterPost(input: {
+  pr: number;
+  head: string;
+  posted: "success" | "failure";
+  reason: string;
+  ports: HoldStatusPorts;
+  now?: () => string;
+}): Promise<{ state: "success" | "failure"; reason: string }> {
+  const { pr, head, ports } = input;
+  let current = { state: input.posted, reason: input.reason };
+  for (let round = 0; round < MAX_RECONCILE_ROUNDS; round += 1) {
+    const observation = await observe(ports, pr);
+    if (observation.head !== head) break;
+    const denied = decideForSha(observation, pr);
+    const desired: "success" | "failure" = denied.length > 0 ? "failure" : "success";
+    const latest = (await ports.listCommitStatuses(head)).find(
+      (s) => s.context === MERGE_HOLD_CONTEXT,
+    );
+    if (latest?.state === desired) break;
+    const reason = denied.length > 0 ? denied.join(",") : "no hold";
+    const at = input.now?.() ?? new Date().toISOString();
+    await ports.createCommitStatus({
+      sha: head,
+      context: MERGE_HOLD_CONTEXT,
+      state: desired,
+      description: describe(`reconciled:${reason}`, at),
+    });
+    current = { state: desired, reason };
+  }
+  return current;
 }
 
 export interface OpenPrEntry {

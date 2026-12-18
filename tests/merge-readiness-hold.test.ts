@@ -51,7 +51,10 @@ function recorder(input: {
         read += 1;
         return facts;
       },
-      listCommitStatuses: () => input.existing ?? [],
+      listCommitStatuses: () => [
+        ...[...statuses].reverse().map((s) => ({ ...s })),
+        ...(input.existing ?? []),
+      ],
       createCommitStatus: (status) => void statuses.push(status),
     },
   };
@@ -225,6 +228,33 @@ describe("ページ送り (merge-hold の最新 status の取りこぼし防止)
   });
 });
 
+describe("並行 run の逆順投稿の収束 (CANDIDATE-U-MRDY-019)", () => {
+  it("CANDIDATE-U-MRDY-019 古い success → 新しい failure → 古い success の投稿 → reconcile → 最終 failure", async () => {
+    let facts: HoldFacts = clean;
+    const store: Array<{ state: string; description: string }> = [];
+    let statusListCalls = 0;
+    const ports: HoldStatusPorts = {
+      viewPullRequest: () => ({ headRefOid: HEAD, state: "OPEN" }),
+      listOpenPullRequestsWithHead: () => [9],
+      readHoldFacts: () => facts,
+      listCommitStatuses: () => {
+        statusListCalls += 1;
+        const snapshot = [...store].reverse().map((s) => ({ context: "merge-hold", ...s }));
+        if (statusListCalls === 1) {
+          // 古い run の「既存 status 確認」の直後に、新しい run が hold を判定して failure を投稿する。
+          facts = { ...clean, prLabels: ["hold"] };
+          store.push({ state: "failure", description: `hold_pr_label at=${LATER}` });
+        }
+        return snapshot;
+      },
+      createCommitStatus: (s) => void store.push({ state: s.state, description: s.description }),
+    };
+    await publishHoldStatus({ pr: 9, ports, now: () => T0 });
+    expect(store.map((s) => s.state)).toEqual(["failure", "success", "failure"]);
+    expect(store.at(-1)?.state).toBe("failure");
+  });
+});
+
 describe("merge-hold targets (CANDIDATE-U-MRDY-012)", () => {
   it("CANDIDATE-U-MRDY-012 open な PR を全ページ読み、Closes / Refs の PR だけを選ぶ (検索 API は使わない)", async () => {
     const pages = [
@@ -306,9 +336,12 @@ describe("merge-hold.yml の静的検査 (CANDIDATE-U-MRDY-013)", () => {
     expect(text).toMatch(/hold-status --pr "\$PR_NUMBER" --sha "\$TARGET_SHA"/);
   });
 
-  it("CANDIDATE-U-MRDY-013 write job の concurrency は job 単位 merge-hold-sha-<matrix.target.sha>、cancel しない。workflow 単位は無い", async () => {
+  it("CANDIDATE-U-MRDY-013 write job の concurrency は job 単位 merge-hold-<event の PR/Issue 番号>、cancel しない。workflow 単位は無い (排他は主張しない。収束は reconcile)", async () => {
     expect(doc.concurrency).toBeUndefined();
-    expect(doc.jobs.write?.concurrency?.group).toBe(`merge-hold-sha-${"$"}{{ matrix.target.sha }}`);
+    expect(doc.jobs.write?.concurrency?.group).toBe(
+      `merge-hold-${"$"}{{ github.event.pull_request.number || github.event.issue.number }}`,
+    );
+    expect(doc.jobs.write?.concurrency?.group).not.toContain("matrix");
     expect(doc.jobs.write?.concurrency?.["cancel-in-progress"]).toBe(false);
     expect(text).not.toMatch(/merge-hold-(issue|pr)-/);
   });
