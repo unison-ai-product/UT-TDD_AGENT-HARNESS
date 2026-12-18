@@ -1,9 +1,12 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import { loadBunDebtAllowlists } from "../src/lint/runtime-portability.ts";
+import {
+  loadBunDebtAllowlists,
+  resolveBunDebtAllowlistPath,
+} from "../src/lint/runtime-portability.ts";
 import { headSnapshotRoot } from "./support/workspace-roots.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "debt-registry-"));
@@ -89,4 +92,25 @@ describe("bun debt allowlist registry (Issue #2284)", () => {
     const out = execFileSync(process.execPath, [outfile, "--help"], { cwd: dir, encoding: "utf8" });
     expect(out).toContain("ut-tdd");
   }, 120000);
+});
+
+describe("#2876 bun debt allowlist の dual-root 解決", () => {
+  it("CANDIDATE-U-RPORT-DUALROOT-001: 移動前後のどちらの配置でも allowlist を読む", () => {
+    for (const segs of [
+      ["docs", "governance"],
+      ["dev", "docs", "governance"],
+    ]) {
+      const root = mkdtempSync(join(dir, "layout-"));
+      mkdirSync(join(root, "docs", "governance"), { recursive: true });
+      mkdirSync(join(root, ...segs), { recursive: true });
+      const file = join(root, ...segs, "bun-debt-allowlist.json");
+      writeFileSync(file, JSON.stringify(valid()), "utf8");
+      expect(resolveBunDebtAllowlistPath(root)).toBe(file);
+      expect(loadBunDebtAllowlists(resolveBunDebtAllowlistPath(root)).spawn.get("a.ts")).toBe(1);
+    }
+  });
+
+  it("CANDIDATE-U-RPORT-DUALROOT-002: 現状の repo (旧配置) では既存の registry を選ぶ", () => {
+    expect(resolveBunDebtAllowlistPath(join(REAL, "..", "..", ".."))).toBe(REAL);
+  });
 });
