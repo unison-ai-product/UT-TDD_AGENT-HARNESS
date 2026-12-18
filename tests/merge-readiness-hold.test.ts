@@ -11,8 +11,10 @@ import {
   type HoldActionPorts,
   type HoldStatusPorts,
   holdPullRequest,
+  publishAllHoldStatuses,
   publishHoldStatus,
   releasePullRequest,
+  resolveAllOpenTargets,
   resolveHoldTargets,
 } from "../src/feedback/merge-hold-status.ts";
 
@@ -52,7 +54,10 @@ function recorder(input: {
         read += 1;
         return facts;
       },
-      listCommitStatuses: () => input.existing ?? [],
+      listCommitStatuses: () => [
+        ...[...statuses].reverse().map((s) => ({ ...s })),
+        ...(input.existing ?? []),
+      ],
       createCommitStatus: (status) => void statuses.push(status),
     },
   };
@@ -305,6 +310,168 @@ describe("merge-hold async GitHub facts adapter", () => {
   });
 });
 
+describe("並行 run の逆順投稿の収束 (CANDIDATE-U-MRDY-019)", () => {
+  it("CANDIDATE-U-MRDY-019 古い success → 新しい failure → 古い success の投稿 → reconcile → 最終 failure", async () => {
+    let facts: HoldFacts = clean;
+    const store: Array<{ state: string; description: string }> = [];
+    let statusListCalls = 0;
+    const ports: HoldStatusPorts = {
+      viewPullRequest: () => ({ headRefOid: HEAD, state: "OPEN" }),
+      listOpenPullRequestsWithHead: () => [9],
+      readHoldFacts: () => facts,
+      listCommitStatuses: () => {
+        statusListCalls += 1;
+        const snapshot = [...store].reverse().map((s) => ({ context: "merge-hold", ...s }));
+        if (statusListCalls === 1) {
+          // 古い run の「既存 status 確認」の直後に、新しい run が hold を判定して failure を投稿する。
+          facts = { ...clean, prLabels: ["hold"] };
+          store.push({ state: "failure", description: `hold_pr_label at=${LATER}` });
+        }
+        return snapshot;
+      },
+      createCommitStatus: (s) => void store.push({ state: s.state, description: s.description }),
+    };
+    await publishHoldStatus({ pr: 9, ports, now: () => T0 });
+    expect(store.map((s) => s.state)).toEqual(["failure", "success", "failure"]);
+    expect(store.at(-1)?.state).toBe("failure");
+  });
+});
+
+describe("再読み取りの失敗は failure で終える (CANDIDATE-U-MRDY-019)", () => {
+  it("CANDIDATE-U-MRDY-019 success の投稿後の再読み取りが失敗したら failure を投稿し、success を残さない", async () => {
+    const store: string[] = [];
+    let views = 0;
+    const ports: HoldStatusPorts = {
+      viewPullRequest: () => {
+        views += 1;
+        // 判定の 2 回の observe は通し、投稿後の再読み取りで失敗させる。
+        if (views > 2) throw new Error("gh down");
+        return { headRefOid: HEAD, state: "OPEN" };
+      },
+      listOpenPullRequestsWithHead: () => [9],
+      readHoldFacts: () => clean,
+      listCommitStatuses: () => [],
+      createCommitStatus: (s) => void store.push(s.state),
+    };
+    const result = await publishHoldStatus({ pr: 9, ports, now: () => T0 });
+    expect(store).toEqual(["success", "failure"]);
+    expect(result.state).toBe("failure");
+    expect(result.reason).toBe("reconcile_failed");
+  });
+});
+
+describe("全 open PR への出し直し (CANDIDATE-U-MRDY-020)", () => {
+  it("CANDIDATE-U-MRDY-020 1 つの PR の event で走った run でも、全 open PR を head ごとに 1 件で対象にする", async () => {
+    const heads: Record<number, string> = {
+      3: "b".repeat(40),
+      5: HEAD,
+      8: HEAD,
+      9: "c".repeat(40),
+    };
+    const pages = [
+      [
+        { number: 9, body: "" },
+        { number: 3, body: "" },
+      ],
+      [
+        { number: 5, body: "" },
+        { number: 8, body: "" },
+      ],
+    ];
+    const { targets } = await resolveAllOpenTargets({
+      listOpenPullRequests: (page) => pages[page - 1] ?? [],
+      viewPullRequest: (pr) => ({ headRefOid: heads[pr] as string, state: "OPEN" }),
+    });
+    expect(targets).toEqual([
+      { pr: 3, sha: "b".repeat(40) },
+      { pr: 5, sha: HEAD },
+      { pr: 9, sha: "c".repeat(40) },
+    ]);
+  });
+});
+
+describe("同じ head を共有する PR の hold は代表 PR でも落とさない (CANDIDATE-U-MRDY-020)", () => {
+  it("CANDIDATE-U-MRDY-020 同じ head の PR 9 (hold 無し、代表) と PR 10 (hold) で、head には failure が付く", async () => {
+    const rec = recorder({
+      reads: [clean],
+      sharing: { 10: [{ ...clean, prLabels: ["hold"] }] },
+    });
+    const { targets } = await resolveAllOpenTargets({
+      listOpenPullRequests: (page) =>
+        page === 1
+          ? [
+              { number: 9, body: "" },
+              { number: 10, body: "" },
+            ]
+          : [],
+      viewPullRequest: () => ({ headRefOid: HEAD, state: "OPEN" }),
+    });
+    expect(targets).toEqual([{ pr: 9, sha: HEAD }]);
+    await publishHoldStatus({ pr: 9, sha: HEAD, ports: rec.ports, now: () => T0 });
+    expect(rec.statuses.at(-1)?.state).toBe("failure");
+    expect(rec.statuses.at(-1)?.description).toContain("pr#10:hold_pr_label");
+  });
+});
+
+describe("全件出しの失敗の分離 (CANDIDATE-U-MRDY-020)", () => {
+  it("CANDIDATE-U-MRDY-020 1 つの head の失敗で他を止めず、失敗は最後にまとめて返す", async () => {
+    const rec = recorder({ reads: [clean] });
+    const ports: HoldStatusPorts = {
+      ...rec.ports,
+      viewPullRequest: (pr) => {
+        if (pr === 3) throw new Error("gh down");
+        return { headRefOid: HEAD, state: "OPEN" };
+      },
+    };
+    const all = await publishAllHoldStatuses({
+      targets: [
+        { pr: 3, sha: "b".repeat(40) },
+        { pr: 9, sha: HEAD },
+      ],
+      ports,
+      now: () => T0,
+    });
+    expect(all.failed).toEqual([{ pr: 3, sha: "b".repeat(40), error: "gh down" }]);
+    expect(all.results.map((r) => r.pr)).toEqual([9]);
+    expect(rec.statuses.at(-1)?.state).toBe("success");
+  });
+});
+
+describe("対象の取得の失敗の分離 (CANDIDATE-U-MRDY-020)", () => {
+  it("CANDIDATE-U-MRDY-020 2 件目の PR の head 取得が失敗しても他は対象に残り、失敗は列挙する", async () => {
+    const resolved = await resolveAllOpenTargets({
+      listOpenPullRequests: (page) =>
+        page === 1
+          ? [
+              { number: 3, body: "" },
+              { number: 5, body: "" },
+              { number: 8, body: "", head: { sha: "d".repeat(40) } },
+            ]
+          : [],
+      viewPullRequest: (pr) => {
+        if (pr === 5) throw new Error("gh down");
+        return { headRefOid: "b".repeat(40), state: "OPEN" };
+      },
+    });
+    expect(resolved.targets).toEqual([
+      { pr: 3, sha: "b".repeat(40) },
+      { pr: 8, sha: "d".repeat(40) },
+    ]);
+    expect(resolved.failed).toEqual([{ pr: 5, error: "gh down" }]);
+  });
+
+  it("CANDIDATE-U-MRDY-020 PR 一覧の取得そのものが失敗したら投げる (何も投稿しない)", async () => {
+    await expect(
+      resolveAllOpenTargets({
+        listOpenPullRequests: () => {
+          throw new Error("list down");
+        },
+        viewPullRequest: () => ({ headRefOid: HEAD, state: "OPEN" }),
+      }),
+    ).rejects.toThrow("list down");
+  });
+});
+
 describe("merge-hold targets (CANDIDATE-U-MRDY-012)", () => {
   it("CANDIDATE-U-MRDY-012 open な PR を全ページ読み、Closes / Refs の PR だけを選ぶ (検索 API は使わない)", async () => {
     const pages = [
@@ -343,8 +510,10 @@ describe("merge-hold.yml の静的検査 (CANDIDATE-U-MRDY-013)", () => {
     >;
   };
 
-  it("CANDIDATE-U-MRDY-013 trigger は pull_request_target と issues だけ", async () => {
-    expect(Object.keys(doc.on).sort()).toEqual(["issues", "pull_request_target"]);
+  it("CANDIDATE-U-MRDY-013 trigger は pull_request・issues・workflow_dispatch・schedule だけ (pull_request_target は使わない)、fork の PR は動かさない", async () => {
+    expect(Object.keys(doc.on).sort()).toEqual(["issues", "pull_request", "workflow_dispatch"]);
+    expect(text).not.toMatch(/^\s*schedule:/m);
+    expect(text).toContain("github.event.pull_request.head.repo.full_name == github.repository");
   });
 
   it("CANDIDATE-U-MRDY-013 permissions は contents/pull-requests/issues の read と statuses の write だけ", async () => {
@@ -358,16 +527,20 @@ describe("merge-hold.yml の静的検査 (CANDIDATE-U-MRDY-013)", () => {
     for (const block of blocks) {
       for (const [scope, level] of Object.entries(block ?? {})) expect(allowed[scope]).toBe(level);
     }
-    expect(doc.jobs.write?.permissions?.statuses).toBe("write");
+    expect(doc.jobs.publish?.permissions?.statuses).toBe("write");
   });
 
   it("CANDIDATE-U-MRDY-013 PR の head を checkout も参照もせず、secret を使わない", async () => {
-    expect(text).not.toMatch(/github\.event\.pull_request\.head/);
-    expect(text).not.toMatch(/github\.head_ref/);
+    // 参照してよいのは fork 判定の `head.repo.full_name` だけ (checkout の ref や run には使わない)。
+    const withoutGuard = text.replace("github.event.pull_request.head.repo.full_name", "");
+    expect(withoutGuard).not.toMatch(/github\.event\.pull_request\.head/);
+    expect(withoutGuard).not.toMatch(/github\.head_ref/);
     expect(text).not.toMatch(/secrets\./);
     for (const job of Object.values(doc.jobs)) {
       for (const step of job.steps ?? []) {
         if (step.uses?.startsWith("actions/checkout@")) {
+          // ref の省略を許さない (pull_request の既定は merge ref)。既定ブランチと厳密に一致させる。
+          expect(step.with?.ref).toBe(`${"$"}{{ github.event.repository.default_branch }}`);
           expect(JSON.stringify(step.with ?? {})).not.toMatch(/head|refs\/pull/);
         }
       }
@@ -382,15 +555,14 @@ describe("merge-hold.yml の静的検査 (CANDIDATE-U-MRDY-013)", () => {
     }
   });
 
-  it("CANDIDATE-U-MRDY-013 write は lock した SHA を --sha で渡す", async () => {
-    expect(text).toMatch(/hold-status --pr "\$PR_NUMBER" --sha "\$TARGET_SHA"/);
-  });
-
-  it("CANDIDATE-U-MRDY-013 write job の concurrency は job 単位 merge-hold-sha-<matrix.target.sha>、cancel しない。workflow 単位は無い", async () => {
-    expect(doc.concurrency).toBeUndefined();
-    expect(doc.jobs.write?.concurrency?.group).toBe(`merge-hold-sha-${"$"}{{ matrix.target.sha }}`);
-    expect(doc.jobs.write?.concurrency?.["cancel-in-progress"]).toBe(false);
-    expect(text).not.toMatch(/merge-hold-(issue|pr)-/);
+  it("CANDIDATE-U-MRDY-013 workflow 単位の定数 group merge-hold で cancel しない。job 単位の concurrency・max-parallel・matrix は無く、単一 job が --all-open で全件を回す", async () => {
+    expect(doc.concurrency).toEqual({ group: "merge-hold", "cancel-in-progress": false });
+    for (const job of Object.values(doc.jobs)) expect(job.concurrency).toBeUndefined();
+    expect(text).not.toContain("max-parallel");
+    expect(text).not.toContain("matrix");
+    expect(Object.keys(doc.jobs)).toEqual(["publish"]);
+    expect(text).toContain("pr hold-status --all-open");
+    expect(text).not.toMatch(/hold-(status|targets) --(pr|issue)/);
   });
 });
 

@@ -5,13 +5,13 @@ executed_at_layer: L7
 artifact_type: test_design
 pair_artifact: docs/design/harness/L6-function-design/target-placement-registry.md
 status: confirmed
-updated: 2026-12-09
+updated: 2026-12-18
 issue: 2412
 ---
 
 # 目標構造の registry (段階 3) の行と本番移動表の生成器のテスト設計 (Issue #2412)
 
-状態: pair-freeze 済み (r3 は PR #2438 の review r2 PASS)。本改訂 r4 (2026-12-09、Issue #2412・#2419・#2196・#2443)。r4 は対の L6 §7 の AC-082 (a) の対象外に過去の時点の記録の場所を足し、その oracle は `docs/test-design/harness/L7-old-vocabulary-boundary-test-design.md` の CANDIDATE-U-TPREG-023 に置く。本PRはL6/L7 pair revisionとして、AC-082 (b)(c) の4件の oracle contract を追加し、old-vocabulary pair の正式 oracle 昇格と期待Redテストを含める。本書の既存 oracle (§1〜§5) の刺激と期待結果は変えない。対の L6 と組で非著者 family の review を受け、本改訂が `main` に merge された時点で r4 の凍結が成立する (#2363・#2438 と同じく、frontmatter の status は confirmed のまま改訂する)。oracle の刺激と期待結果は凍結の対象だが、実装済み・Green・confirmed oracle とは扱わない。`CANDIDATE-U-TPREG-*` の番号は、Red の PR の最初の commit で `U-TPREG-*` に昇格し、Red を先に記録する。番号は昇格の前後で変えない。
+改訂履歴: r3 は PR #2438 の review r2 PASS で pair-freeze した。r4 (2026-12-09、Issue #2412・#2419・#2196・#2443) は L6 §7 AC-082 (a) の対象外に過去時点の記録 path を追加し、その oracle を `L7-old-vocabulary-boundary-test-design.md` CANDIDATE-U-TPREG-023 に置いた。r5 (2026-12-18、Issue #2412 / #2844) は TPR-079 の実定数登録・本番採用と TRN-016 除去を確かめる CANDIDATE-U-TPREG-028/029 を追加した。r5 では既存 oracle の刺激・期待結果および既存 ID を変更していない。現在の文書状態は frontmatter `status` が正本であり、非著者 review 後に凍結する。Candidate oracle は実装済み・Green・confirmed oracle を意味せず、Red の PR で正式化する場合も ID を維持する。
 
 対になる設計文書は `docs/design/harness/L6-function-design/target-placement-registry.md` (§2 行の形、§3 目標構造の行、§4 経過措置の行、§5 生成器、§6 段階 3 の `classify`、§10 関数契約。AC-082 (a) の旧語は `old-vocabulary-boundary.md` が持つ)。移動表の形式と検証の規則は RP (`docs/design/harness/L4-basic-design/repository-placement.md`) §4.1 と、その対の L9 (CANDIDATE-PLACE-012〜017) が持つ。本書はそれを複製せず、生成した表がそれに合格することだけを確かめる。
 
@@ -66,6 +66,8 @@ issue: 2412
 | `U-A082-004` | 前処理後の tree に、既知の L6 雛形候補のいずれか一方だけを `product/parts/templates/design/` の下に与える。別ケースで既知名以外だけを与える | 既知候補 1 件はその path として返され、件数 finding は無い。既知候補が 0 件なら空集合と `ac082.l6_template_count` finding (actual 0) を返す |
 | CANDIDATE-U-TPREG-013 (入口の出力) | temp の git repository に `old/a/x.md`、`old/y.md`、`keep.json` を commit し、その commit を `base_commit` として、fixture の行 (`old/a/` → `new/a/`、`old/y.md` → `new/y.md`、`keep.json` は tool-root) から表を作る。2 回作る。別に、`source_missing` になる行で作る | 出力のバイト列が `serializeMoveTable` の結果と一致し、`MoveTableSchema` と RP §4.1 の規則 2〜7 (既存の `validateMoveTable`) に合格する。2 回のバイト列が一致し、git blob の sha256 が一致する。`source_missing` のときは出力の file が作られない。(追加) 表を書く path を `old/a/table.json` (move の `from` の下) にすると、規則 7 で失敗し file が作られない。`old/a/` の行に `keep` `old/a/mig/` と経過措置の行 `old/a/mig/` を与え、表を `old/a/mig/table.json` に書くと成功する。repository の HEAD が `base_commit` と違うときは失敗する |
 | CANDIDATE-U-TPREG-014 (実 repo の行) | (i) 実 repo の `TARGET_PLACEMENT_ROWS` に TPR-056 (`SECURITY.md`, `source = target`) があり、`PRODUCTION_ROW_IDS` がその ID を含むことを確かめ、実 repo の `TRANSITIONAL_PLACEMENT_ROWS` とともに `checkTargetPlacementRows` に渡す。(ii) 実 repo の全行と各移動元を含む合成 tree に tracked file `SECURITY.md` を含め、`PRODUCTION_ROW_IDS` で `rowsToMoves` に渡す。(iii) (ii) と同じ tree から `SECURITY.md` を残し、`TARGET_PLACEMENT_ROWS` と `PRODUCTION_ROW_IDS` の双方から TPR-056 を除いて `rowsToMoves` に渡す。(iv) 本番の表の置き場 `docs/governance/candidates/v4-roadmap/migration/issue2234-move-table-production.json` | (i) 行の検査は `ok: true`。(ii) `SECURITY.md` の move は生成されず、他の path の生成結果も従来どおり。TPR-056 は移動を発生させず root に残る。(iii) `ok: false`、`code = coverage_gap`、`detail` に `SECURITY.md`。(iv) move のどの `from` と `to` の下にも無く、経過措置の行のどれかに当たる。(ii) 作った move の `to` のそれぞれが、同じ行から作った段階 3 の `classify` で `placed` になる (RP の CANDIDATE-PLACE-016 と同じ性質を単体で確かめる)。実 repo の HEAD の tree に対する網羅 (`coverage_gap`) は、HEAD が切り替えの後に変わるので Vitest では確かめず、L6 §7 の凍結の順序の 4 で生成器が `base_commit` に対して確かめる |
+| CANDIDATE-U-TPREG-028 (実 repo の process 行) | (i) 実 repo の `TARGET_PLACEMENT_ROWS` に TPR-079 (`docs/process/` → `dev/docs/process/`) があること、`PRODUCTION_ROW_IDS` が `TPR-079` を含むこと、`TRANSITIONAL_PLACEMENT_ROWS` に `docs/process/` の行がないことを検査する。(ii) 実 repo rows と、28 tracked path を含む合成 `docs/process/` fixture を使い `rowsToMoves` を呼ぶ。fixture には `docs/process/evidence/g11-uat-review-design.md` と `g13-post-deploy-verification-design.md` を含め、移動先に既存衝突を置かない | (i) 3 条件を満たす。(ii) `docs/process/` → `dev/docs/process/` の move が1件生成され、合成 fixture の28件すべてが subtree move の対象となる。未実装時の期待 Red は TPR-079 の登録欠落、本番 ID 欠落、または TRN-016 残存である。28件は fixture の件数であり実 repo の件数は固定しない |
+| CANDIDATE-U-TPREG-029 (TRN-016 との併存拒否) | 実 repo の `TARGET_PLACEMENT_ROWS` と `PRODUCTION_ROW_IDS` をコピーし、実 repo の `TRANSITIONAL_PLACEMENT_ROWS` をコピーした後、その transitional copy に TRN-016 (`docs/process/`) を変異注入して `checkTargetPlacementRows` に与える | 戻り値は `{ ok: false, violations }`。`violations` に `{ code: "transitional_overlap", ids: ["TPR-079", "TRN-016"] }` が入り、成功扱いしない |
 
 ## 6. AC-082 (a) の旧語の検査 (移動)
 

@@ -133,10 +133,10 @@ function materializeProducerRoot(root: string, tag: string): void {
   );
   if (!buildInputs.ok)
     throw new Error(`Node build input selection failed: ${JSON.stringify(buildInputs)}`);
-  for (const path of buildInputs.paths) {
-    const destination = join(root, path);
+  for (const { sourcePath, c1Name } of buildInputs.mappings) {
+    const destination = join(root, c1Name);
     mkdirSync(dirname(destination), { recursive: true });
-    cpSync(join(SOURCE_ROOT, path), destination);
+    cpSync(join(SOURCE_ROOT, sourcePath), destination);
   }
 
   mkdirSync(join(root, "releases", "canary"), { recursive: true });

@@ -20,8 +20,8 @@
 | UTV4-AC-008 | UTV4-FR-005 | R05 | no | 0.3.0 | 未実行 |
 | UTV4-AC-009 | UTV4-FR-005 | R05 | ― | 廃止 | 廃止 (受入候補に行が無い) |
 | UTV4-AC-010 | UTV4-FR-005 | R05 | yes | 0.3.0 | 未実行 |
-| UTV4-AC-011 | UTV4-FR-006 | R03 | yes | 0.3.0 | 未実行 |
-| UTV4-AC-012 | UTV4-FR-006 | R03 | yes | 0.3.0 | 未実行 |
+| UTV4-AC-011 | UTV4-FR-006 | R03 | yes | 0.3.0 | 部分実行証跡: main `67aa70cb9904b452accc7f3d6f52cbd309844b73` の [CI run 49232154754 / Linux job 151474798217](https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/actions/runs/49232154754/job/151474798217) で全回帰 `vitest run` と governance doctor が成功。`tests/record-placement.test.ts:47-127` の `CANDIDATE-U-RECPL-001..007` が対象。#2476 の記録参照。ローカル targeted runner は lock `query_failed` で開始せず。これらは実装テストの実行証跡であり、AC全条件・公開版受入は未判定。受入昇格なし |
+| UTV4-AC-012 | UTV4-FR-006 | R03 | yes | 0.3.0 | 部分実行証跡: main `67aa70cb9904b452accc7f3d6f52cbd309844b73` の [CI run 49232154754 / Linux job 151474798217](https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/actions/runs/49232154754/job/151474798217) で `node src/cli.ts db rebuild --json` step 成功 (#1128/#2045)。ただし前後の索引内容一致と DB-only state 0 件の証跡はなく、AC条件は未検証。CIのrebuild成功だけでは合格としない。受入昇格なし |
 | UTV4-AC-013 | UTV4-FR-007 (撤回) | R07 | no | 対象外 | 未実行 |
 | UTV4-AC-014 | UTV4-FR-008 | R04 | no | 1.0.0 | 未実行 |
 | UTV4-AC-015 | UTV4-FR-008 | R04 | no | 1.0.0 | 未実行 |
@@ -43,13 +43,13 @@
 | UTV4-AC-031 | UTV4-FR-022 (撤回) | R09 | no | 対象外 | 未実行 |
 | UTV4-AC-032 | UTV4-FR-023 | R08 | yes | 0.4.0 | 非著者判定済み ((b)(c)。`tests/gate-review-tier.test.ts:125-151` は hybrid の `intra_runtime_subagent` と単一 runtime の `cross_agent` 僭称を拒否。`cross_family` は異族という主張であり、実装上のtier名 `cross_agent` を別名として許す意味ではない。`tests/review-merge-evidence-tier.test.ts:172,194` は実際のfamilyからtierを導出。追加tier不要。main 6ef912a7a / run 49733476257、#2472。公開版の合格は主張しない) |
 | UTV4-AC-033 | UTV4-FR-023 | R08 | yes | 0.4.0 | 部分判定済み ((a)(b)。Claude著証拠 `tests/review-dispatch.test.ts:254`、`tests/review-attestation.test.ts:496`、`tests/review-merge-gate.test.ts:335-461`、`tests/ac-pr-merge-entry-evidence.test.ts:130,150,165-174` をCodexが確認。main 6ef912a7a / run 49733476257、#2472。基盤PR #205はCodex著でClaude側の独立検収対象。公開版合格は主張しない) |
-| UTV4-AC-034 | UTV4-FR-023, UTV4-FR-024 (先送り) | R08 | yes | 0.4.0 | 証跡なし ((b) のみ対象。tests/gate-review-tier.test.ts:123-136 は UTV4-AC-032 (b) の test で、宣言 mode が hybrid の場合だけを見るため AC-034 (b) の証跡ではない (2026-12-18 訂正、#902)。`ut-tdd gate --mode` で検出 hybrid から single-runtime へ下げる経路が未対策。deny 側の契約は docs/design/harness/L6-function-design/provider-stop-fallback-deny.md (draft)。record がある場合の admission は 1.0.0 で実装しない。(a)(c) は 1.0.0 の適用外。受入済みではない) |
+| UTV4-AC-034 | UTV4-FR-023, UTV4-FR-024 (先送り) | R08 | yes | 0.4.0 | CI 実行証跡: [main 12ffd85ad harness-check-linux job 154963151097](https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/actions/runs/50242321519/job/154963151097) で `tests/provider-stop-fallback-deny.test.ts` 4 tests pass。#2834 の CANDIDATE-U-PSFD-001/004 が検出 hybrid から宣言 single-runtime への格下げを判断ゲートおよび CLI 境界で拒否し、002 は対象外入力の既存挙動を保ち、003 は同族 reviewer を拒否する。旧 `tests/gate-review-tier.test.ts:123-136` は引き続き AC-032 (b) のみ。record がある場合の admission は 1.0.0 で実装しない。(a)(c) は 1.0.0 の適用外。受入済みではない |
 | UTV4-AC-035 | UTV4-FR-025 | R09 | no | 0.5.0 | 未実行 |
 | UTV4-AC-036 | UTV4-FR-026 | R09 | yes | 0.5.0 | 未実行 |
 | UTV4-AC-037 | UTV4-FR-027 | R05 | yes | 0.3.0 | 証跡あり ((a)(c) のみ。main の CI run 49232154754、#2476。(b) は証跡なし。gc が dirty / 未 merge の worktree を回収することの拒否は、worktree-lifecycle の `CANDIDATE-U-WTLIFE-052` (g)、`054` (b)、`060`、`061`、`062` (reap 後の変更と mtime 偽装を実 byte の再検査で拒否) が Green になるまで未達で、順は #2614、reap / branch adapter、`evaluateAutoPurge`。置き換えの経緯は #2470。canary release note の合格記録は未確認で、受入済みではない。非著者判定待ち) |
 | UTV4-AC-038 | UTV4-FR-004 | R05 | yes | 0.3.0 | 契約のみ (L4 の記述だけ) |
 | UTV4-AC-039 | UTV4-FR-028 (先送り) | R07 | no | 対象外 | 未実行 |
-| UTV4-AC-040 | UTV4-FR-029 | R07 | yes | 0.3.0 | 未実行 |
+| UTV4-AC-040 | UTV4-FR-029 | R07 | yes | 0.3.0 | 部分実行証跡: #2512 PR head `87b9cb6b09631b92f5b635ab6fe9c5b1367b4a9e` の [CI run 48496132107 / Linux job 148979383128](https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/actions/runs/48496132107/job/148979383128) で全回帰 `vitest run` 成功。これはPR-head実行であり、merge commit `01eeac44745bf07340f9d13d2ab47050ccf2bc62` は main に含まれる。`tests/design-doc-owner.test.ts:34-202` の `CANDIDATE-U-DOWN-001..019` は owner 数・baseline 等の (a) 関連証跡。(b) の既存freeze gate証跡はowner値とGitHub actorの対応を検証せず、現ACとの適合は未判定。公開版受入・AC全体の合格は主張しない。受入昇格なし |
 | UTV4-AC-041 | UTV4-FR-030 (撤回) | R05 | no | 対象外 | 未実行 |
 | UTV4-AC-042 | UTV4-FR-031 | R05 | no | 0.5.0 | 未実行 |
 | UTV4-AC-043 | UTV4-FR-032 | R05 | yes | 0.3.0 | 実装済み・受入未実行 ((c) の U-RVMG-003 のみ) |
@@ -120,6 +120,6 @@
 | UTV4-AC-108 | UTV4-FR-092 | ― | no | 2.0.0 | 未実行 |
 | UTV4-AC-109 | UTV4-FR-093 | ― | no | 2.0.0 | 未実行 |
 | UTV4-AC-110 | UTV4-FR-094 | ― | no | 2.0.0 | 未実行 |
-| UTV4-AC-111 | UTV4-FR-095 | ― | yes | 1.0.0 | 契約のみ (L6 の参照だけ) |
+| UTV4-AC-111 | UTV4-FR-095 | ― | yes | 1.0.0 | 実行証跡: [main 12ffd85ad harness-check-linux job 154963151097](https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/actions/runs/50242321519/job/154963151097) で `forward-compat-provenance-imports` 24、`forward-compat-issue-refs` 13、`forward-compat-product-manifest` 6、`forward-compat-operator-id` 6 tests pass。該当 suite は #2812/#2803/#2818。AC-111 (e) は未証明、AC-095 も未証明。これら5 lint は `DEFERRED_LINTS` として doctor への wiring が deferred (`tests/lint-wiring.test.ts`) のため、この実行は doctor 全体による lint enforcement の証拠ではなく、AC-111 全体の受入も主張しない。 |
 
 元の刺激/oracleはPR #517の固定HEADの候補を参照。追加要求の対応は[要件の対応表](REQUIREMENT_COVERAGE.md)と各workstreamにある。sourceへの参照は[出典](../SOURCES.md)。

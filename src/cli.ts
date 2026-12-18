@@ -27,6 +27,8 @@ import { registerDbStatusCommand } from "./cli/db-status.ts";
 import { executeAdapterPlanForCli, registerDelegationCommands } from "./cli/delegation.ts";
 import { registerDistributionCommands } from "./cli/distribution.ts";
 import { registerFeedbackCommands } from "./cli/feedback.ts";
+import { loadGateChecklist, resolveGateModes } from "./cli/gate-support.ts";
+import { registerGithubGuardCommands } from "./cli/github-guards.ts";
 import {
   hookTargetPaths,
   parseHookInput,
@@ -51,12 +53,11 @@ import { writeDoctorResultEnvelopeFile } from "./doctor/result-file.ts";
 import { acquireDoctorLock, doctorLockBlockedMessage } from "./doctor/singleton-lock.ts";
 import { appendDesignDecision, DESIGN_DECISION_LOG_PATH } from "./elicitation/record.ts";
 import { registerForwardWorkflowCommands } from "./forward/adapters/cli-registrar.ts";
-import { evaluateGateReview, loadReviewChecklistIfPresent } from "./gate/review-tier.ts";
+import { evaluateGateReview } from "./gate/review-tier.ts";
 import { formatGateRunEvidenceWarning, writeGateRunEvidence } from "./gate/run-evidence.ts";
 import { evaluateStaticGate } from "./gate/static.ts";
 import { runHookReadOnlyGit } from "./git/hook-read-only-git.ts";
 import { runChangeLaneClassification, SystemGitDiffNamesPort } from "./github/change-lane.ts";
-import { runDesignProtectionCommandWithFreezeGate } from "./github/design-protection.ts";
 import { GH_COMMAND_TIMEOUT_MS, ghCommandEnv } from "./github/gh-command.ts";
 import { evaluateGithubOpsGuardWithCommitInput } from "./github/guard-commit-range.ts";
 import { collectJobSummary, renderJobSummary } from "./github/job-summary.ts";
@@ -90,7 +91,6 @@ import { materializeSkillAssets } from "./shared/embedded-skills.ts";
 export { collectFinalRetirementFindings };
 
 import { reportSetupProjectIdentity } from "./cli/setup-identity-report.ts";
-import { SystemGitCommandPort } from "./github/git-diff.ts";
 import { PROJECT_IDENTITY_ORIGIN_RECOVERY_COMMANDS } from "./kernel/project-identity.ts";
 import { computeOutstandingWork, outstandingSummaryLine } from "./lint/outstanding.ts";
 import {
@@ -2415,19 +2415,12 @@ program
         json?: boolean;
       },
     ) => {
-      const mode = opts.mode ?? detectMode().mode;
-      let checklist = null;
-      const checklistMessages: string[] = [];
-      try {
-        checklist = loadReviewChecklistIfPresent(opts.checklist);
-      } catch (e) {
-        checklistMessages.push(
-          `review checklist - violation: could not load checklist (${String(e)})`,
-        );
-      }
+      const { mode, detectedMode } = resolveGateModes(opts.mode, () => detectMode().mode);
+      const { checklist, checklistMessages } = loadGateChecklist(opts.checklist);
       const review = evaluateGateReview({
         gate: id,
         mode,
+        detectedMode,
         reviewKind: opts.reviewKind,
         workerModel: opts.workerModel,
         reviewerModel: opts.reviewerModel,
@@ -2951,20 +2944,7 @@ branch
 
 const github = program.command("github").description("GitHub operations guards");
 
-github
-  .command("design-protection")
-  .description("実装 PR による設計書・テスト設計の書き換えをfail-closeで拒否")
-  .requiredOption("--base <ref>", "比較元commit/ref")
-  .requiredOption("--head <ref>", "比較先commit/ref")
-  .option("--json", "JSON output")
-  .action((options: { base: string; head: string; json?: boolean }) => {
-    const argv = ["--base", options.base, "--head", options.head];
-    if (options.json) argv.push("--json");
-    process.exitCode = runDesignProtectionCommandWithFreezeGate(argv, {
-      git: new SystemGitCommandPort(process.cwd()),
-      write: (line) => process.stdout.write(`${line}\n`),
-    });
-  });
+registerGithubGuardCommands(github);
 
 github
   .command("guard")

@@ -35,6 +35,8 @@ export interface TestDesignNamingResult {
 export interface TestDesignLayerSets {
   legacy: Set<string>;
   target: Set<string>;
+  /** 目標配置のcoverage必須層。許可層のうち registry の `v31_layers` が空でない層 (新設の L8 は含まない)。 */
+  targetCoverage: Set<string>;
   unreadable?: boolean;
 }
 
@@ -62,6 +64,7 @@ const LAYER_DIR_PATTERN = /^(L\d+)-[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const UNREADABLE: () => TestDesignLayerSets = () => ({
   legacy: new Set(),
   target: new Set(),
+  targetCoverage: new Set(),
   unreadable: true,
 });
 
@@ -86,18 +89,23 @@ export function testDesignLayerSets(registry: unknown): TestDesignLayerSets {
     retired.add(row.v31_layer);
   }
   const target = new Set<string>();
+  const targetCoverage = new Set<string>();
   const legacy = new Set<string>();
   for (const entry of registry.layers) {
     if (!isRecord(entry) || typeof entry.layer !== "string") return UNREADABLE();
-    const v31 = entry.v31_layers ?? [];
+    const v31 = entry.v31_layers;
+    // 新設層は明示の [] だけで表す。欠落・null は新設層に見せかけた coverage 欠落になるため読めない扱い。
     if (!isStringArray(v31)) return UNREADABLE();
-    if (!NON_TEST_DESIGN_LAYERS.has(entry.layer)) target.add(entry.layer);
+    if (!NON_TEST_DESIGN_LAYERS.has(entry.layer)) {
+      target.add(entry.layer);
+      if (v31.length > 0) targetCoverage.add(entry.layer);
+    }
     for (const l of v31) {
       if (!retired.has(l) && !NON_TEST_DESIGN_LAYERS.has(l)) legacy.add(l);
     }
   }
   if (target.size === 0) return UNREADABLE();
-  return { legacy, target };
+  return { legacy, target, targetCoverage };
 }
 
 export function loadTestDesignLayerSets(repoRoot = process.cwd()): TestDesignLayerSets {
@@ -106,7 +114,7 @@ export function loadTestDesignLayerSets(repoRoot = process.cwd()): TestDesignLay
       YAML.parse(readFileSync(resolve(repoRoot, LAYER_REGISTRY_PATH), "utf8")),
     );
   } catch {
-    return { legacy: new Set(), target: new Set(), unreadable: true };
+    return UNREADABLE();
   }
 }
 
@@ -218,7 +226,7 @@ export function analyzeTestDesignNaming(
       violations.push(doc.loadViolation);
       continue;
     }
-    if (ALLOWED_NON_STANDARD.has(doc.name)) continue;
+    if (doc.placement !== "target" && ALLOWED_NON_STANDARD.has(doc.name)) continue;
     checked += 1;
     if (doc.placement === "target") targetStage = true;
     const m = doc.name.match(NAMING_PATTERN);
@@ -239,7 +247,7 @@ export function analyzeTestDesignNaming(
   }
   if (checked === 0) violations.push("tdn.zero_targets: 検査対象の test-design 文書が 0 件");
   if (!layers.unreadable) {
-    for (const layer of targetStage ? layers.target : layers.legacy) {
+    for (const layer of targetStage ? layers.targetCoverage : layers.legacy) {
       if (!covered.has(layer) && checked > 0) violations.push(`tdn.layer_uncovered:${layer}`);
     }
   }

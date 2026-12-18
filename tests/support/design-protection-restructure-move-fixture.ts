@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { aggregateContractReport } from "../../src/restructure/contract-report-aggregation.ts";
 import type { ReferenceCodemodReport } from "../../src/restructure/reference-codemod.ts";
 import {
@@ -19,6 +19,7 @@ import {
   type MoveFixtureOptions,
 } from "./design-protection-restructure-move-fixture-base.ts";
 import { gitTextRaw as git } from "./git.ts";
+import { productionFixtureMoves } from "./production-placement-inventory.ts";
 import { removeTestTree } from "./temp-tree.ts";
 
 /** 契約分類の無い合成報告の `contract_classes`・`machine_read_md`・`path_demoted` などの空の値。 */
@@ -70,13 +71,13 @@ export function makeMoveFixture(options: MoveFixtureOptions = {}): MoveFixture {
       bookkeeping,
     });
 
-    const moves = [
+    let moves: { from: string; to: string; kind: "file" | "dir" }[] = [
       ...(protectedMove
         ? [
             {
               from: "docs/design/harness/x.md",
               to: options.protectedMoveToArchive ? "docs/archive/x.md" : "design/harness/x.md",
-              kind: "file",
+              kind: "file" as const,
             },
           ]
         : []),
@@ -85,23 +86,44 @@ export function makeMoveFixture(options: MoveFixtureOptions = {}): MoveFixture {
             {
               from: bookkeeping[1],
               to: "docs/archive/design-protection-restructure-move.md",
-              kind: "file",
+              kind: "file" as const,
             },
           ]
         : []),
       ...(options.largeProtectedMove
-        ? [{ from: "docs/design/harness/bulk", to: "design/harness/bulk", kind: "dir" }]
+        ? [{ from: "docs/design/harness/bulk", to: "design/harness/bulk", kind: "dir" as const }]
         : []),
       ...(options.implementationMoveOut
-        ? [{ from: "src/a.ts", to: "product/a.ts", kind: "file" }]
+        ? [{ from: "src/a.ts", to: "product/a.ts", kind: "file" as const }]
+        : []),
+      ...(options.moveScriptsDirectory
+        ? [{ from: "scripts", to: "dev/scripts", kind: "dir" as const }]
         : []),
       ...(!options.implementationMoveOut
         ? [
-            { from: "docs/templates/p", to: "product/parts/templates/prompts", kind: "dir" },
+            {
+              from: "docs/templates/p",
+              to: "product/parts/templates/prompts",
+              kind: "dir" as const,
+            },
             {
               from: "docs/templates/v.json",
               to: "product/parts/templates/state/vmodel.json",
-              kind: "file",
+              kind: "file" as const,
+            },
+          ]
+        : []),
+      ...(options.postMoveTestDesign
+        ? [
+            {
+              from: "docs/test-design/harness/y.md",
+              to:
+                options.postMoveTestDesign === "wrong-root"
+                  ? "dev/docs/governance/y.md"
+                  : options.postMoveTestDesign === "internal-rename"
+                    ? "docs/test-design/harness/L9-unit/y.md"
+                    : "dev/docs/test-design/harness/L7-unit/y.md",
+              kind: "file" as const,
             },
           ]
         : []),
@@ -110,12 +132,18 @@ export function makeMoveFixture(options: MoveFixtureOptions = {}): MoveFixture {
             {
               from: "src/github/design-protection.test.ts",
               to: "src/github/design-protection-smoke.test.ts",
-              kind: "file",
+              kind: "file" as const,
             },
           ]
         : []),
     ];
-    moves.sort((left, right) => left.from.localeCompare(right.from));
+    if (options.productionMoveTable)
+      moves = productionFixtureMoves(
+        root,
+        original,
+        options.productionWrongTestDesignTarget ?? false,
+      );
+    moves.sort((left, right) => Buffer.compare(Buffer.from(left.from), Buffer.from(right.from)));
     const moveTable = `${JSON.stringify(
       {
         schema_version: 1,
@@ -127,6 +155,9 @@ export function makeMoveFixture(options: MoveFixtureOptions = {}): MoveFixture {
     )}\n`;
     const moveTableSha256 = sha256(moveTable);
     const handEditFiles = [
+      ...(options.postMoveTestDesign || options.productionMoveTable
+        ? [{ path: "src/a.ts", reason: "fixture implementation edit" }]
+        : []),
       ...(protectedMove ? [{ path: "tests/t.test.ts", reason: "fixture manual edit" }] : []),
       ...(protectedMove && options.secondManualEdit
         ? [{ path: "tests/u.test.ts", reason: "fixture second manual edit" }]
@@ -172,7 +203,9 @@ export function makeMoveFixture(options: MoveFixtureOptions = {}): MoveFixture {
         ? "Fixture reference: docs/design/harness/x.md\nSecond fixture reference: docs/design/harness/x.md\n"
         : "");
     writeRepoFile(root, bookkeeping[0], repoPlacementContent);
-    const resolutionFile = options.resolutionFile ?? "docs/design/harness/x.md";
+    const resolutionFile =
+      options.resolutionFile ??
+      (options.productionInventory ? bookkeeping[1] : "docs/design/harness/x.md");
     const resolutionUsesOverlayBlob =
       options.overlayMovedPathReference && resolutionFile === bookkeeping[0];
     const resolutionBlob =
@@ -228,39 +261,68 @@ export function makeMoveFixture(options: MoveFixtureOptions = {}): MoveFixture {
     git(root, "checkout", "-b", "expected", original);
     git(root, "checkout", firstBase, "--", ...bookkeeping);
     const effectiveCommit = commit(root, "fixture T0 prime overlay");
-    if (protectedMove || options.largeProtectedMove)
-      mkdirSync(join(root, "design", "harness"), { recursive: true });
-    if (protectedMove && options.protectedMoveToArchive)
-      mkdirSync(join(root, "docs", "archive"), { recursive: true });
-    if (options.moveBookkeepingDesign)
-      mkdirSync(join(root, "docs", "archive"), { recursive: true });
-    if (options.moveBookkeepingDesign)
-      git(root, "mv", bookkeeping[1], "docs/archive/design-protection-restructure-move.md");
-    if (protectedMove)
-      git(
-        root,
-        "mv",
-        "docs/design/harness/x.md",
-        options.protectedMoveToArchive ? "docs/archive/x.md" : "design/harness/x.md",
-      );
-    if (options.largeProtectedMove)
-      git(root, "mv", "docs/design/harness/bulk", "design/harness/bulk");
-    if (options.implementationMoveOut) {
-      mkdirSync(join(root, "product"), { recursive: true });
-      git(root, "mv", "src/a.ts", "product/a.ts");
-    }
-    if (options.moveExtraCodemodSource)
-      git(
-        root,
-        "mv",
-        "src/github/design-protection.test.ts",
-        "src/github/design-protection-smoke.test.ts",
-      );
-    if (!options.implementationMoveOut) {
-      mkdirSync(join(root, "product", "parts", "templates"), { recursive: true });
-      git(root, "mv", "docs/templates/p", "product/parts/templates/prompts");
-      mkdirSync(join(root, "product", "parts", "templates", "state"), { recursive: true });
-      git(root, "mv", "docs/templates/v.json", "product/parts/templates/state/vmodel.json");
+    if (options.productionMoveTable) {
+      for (const move of moves) {
+        mkdirSync(dirname(join(root, move.to)), { recursive: true });
+        git(root, "mv", move.from, move.to);
+      }
+    } else {
+      if (protectedMove || options.largeProtectedMove)
+        mkdirSync(join(root, "design", "harness"), { recursive: true });
+      if (protectedMove && options.protectedMoveToArchive)
+        mkdirSync(join(root, "docs", "archive"), { recursive: true });
+      if (options.moveBookkeepingDesign)
+        mkdirSync(join(root, "docs", "archive"), { recursive: true });
+      if (options.moveBookkeepingDesign)
+        git(root, "mv", bookkeeping[1], "docs/archive/design-protection-restructure-move.md");
+      if (protectedMove)
+        git(
+          root,
+          "mv",
+          "docs/design/harness/x.md",
+          options.protectedMoveToArchive ? "docs/archive/x.md" : "design/harness/x.md",
+        );
+      if (options.largeProtectedMove)
+        git(root, "mv", "docs/design/harness/bulk", "design/harness/bulk");
+      if (options.implementationMoveOut) {
+        mkdirSync(join(root, "product"), { recursive: true });
+        git(root, "mv", "src/a.ts", "product/a.ts");
+      }
+      if (options.moveScriptsDirectory) {
+        mkdirSync(join(root, "dev"), { recursive: true });
+        git(root, "mv", "scripts", "dev/scripts");
+      }
+      if (options.scriptResidual)
+        writeRepoFile(root, "scripts/rogue-extra.sh", "unexpected old scripts residual\n");
+      if (options.moveExtraCodemodSource)
+        git(
+          root,
+          "mv",
+          "src/github/design-protection.test.ts",
+          "src/github/design-protection-smoke.test.ts",
+        );
+      if (!options.implementationMoveOut) {
+        mkdirSync(join(root, "product", "parts", "templates"), { recursive: true });
+        git(root, "mv", "docs/templates/p", "product/parts/templates/prompts");
+        mkdirSync(join(root, "product", "parts", "templates", "state"), { recursive: true });
+        git(root, "mv", "docs/templates/v.json", "product/parts/templates/state/vmodel.json");
+      }
+      if (options.postMoveTestDesign) {
+        const target =
+          options.postMoveTestDesign === "wrong-root"
+            ? "dev/docs/governance/y.md"
+            : options.postMoveTestDesign === "internal-rename"
+              ? "docs/test-design/harness/L9-unit/y.md"
+              : "dev/docs/test-design/harness/L7-unit/y.md";
+        mkdirSync(dirname(join(root, target)), { recursive: true });
+        git(root, "mv", "docs/test-design/harness/y.md", target);
+        if (options.postMoveTestDesign === "extra-target")
+          writeRepoFile(root, "dev/docs/test-design/extra.md", "extra target\n");
+        if (options.postMoveTestDesign === "old-extra")
+          writeRepoFile(root, "docs/test-design/harness/rogue.md", "rogue residual\n");
+        if (options.postMoveTestDesign === "missing-trn")
+          git(root, "rm", "-q", "docs/test-design/harness/resource-kernel-fixture-manifest.yaml");
+      }
     }
     if (protectedMove)
       writeRepoFile(
@@ -315,7 +377,14 @@ export function makeMoveFixture(options: MoveFixtureOptions = {}): MoveFixture {
     }
 
     git(root, "checkout", "-b", "pr");
-    if (protectedMove || options.largeProtectedMove || options.implementationMoveOut) {
+    if (
+      protectedMove ||
+      options.largeProtectedMove ||
+      options.implementationMoveOut ||
+      options.moveScriptsDirectory ||
+      options.postMoveTestDesign ||
+      options.productionMoveTable
+    ) {
       const codemodDiff = execFileSync(
         "git",
         ["-C", root, "diff", "--binary", effectiveCommit, expectedCommit],
@@ -337,6 +406,8 @@ export function makeMoveFixture(options: MoveFixtureOptions = {}): MoveFixture {
           'export const design = "docs/design/harness/x.md";\nexport const userEdit = true;\n',
         );
     }
+    if (options.postMoveTestDesign || options.productionMoveTable)
+      writeRepoFile(root, "src/a.ts", "export const implementationEdit = true;\n");
     if (options.protectedMutation === "byte")
       writeRepoFile(root, "design/harness/x.md", "Original\n");
     if (options.protectedMutation === "mode")
