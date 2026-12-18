@@ -1,0 +1,59 @@
+import type { Command } from "commander";
+import {
+  holdPullRequest,
+  publishHoldStatus,
+  releasePullRequest,
+  resolveHoldTargets,
+} from "../feedback/merge-hold-status.ts";
+import { createGhHoldPorts } from "../feedback/merge-hold-status-github.ts";
+
+/** `ut-tdd pr hold-status | hold-targets | hold | release` (#2793、L6 merge-readiness-required-check §7)。 */
+export function registerPrHoldCommands(pr: Command): void {
+  pr.command("hold-status")
+    .description("write the merge-hold commit status of a PR head")
+    .requiredOption("--pr <number>", "PR number")
+    .option("--json", "JSON output")
+    .action((options: { pr: string; json?: boolean }) => {
+      const result = publishHoldStatus({ pr: Number(options.pr), ports: createGhHoldPorts() });
+      process.stdout.write(
+        options.json
+          ? `${JSON.stringify(result)}\n`
+          : `pr hold-status — pr=#${result.pr} head=${result.head} state=${result.state} reason=${result.reason} written=${result.written}\n`,
+      );
+    });
+  pr.command("hold-targets")
+    .description("print open PRs that reference an issue (Closes / Refs) as a JSON array")
+    .requiredOption("--issue <number>", "issue number")
+    .action((options: { issue: string }) => {
+      const ports = createGhHoldPorts();
+      const targets = resolveHoldTargets({
+        issue: Number(options.issue),
+        listOpenPullRequests: ports.listOpenPullRequests,
+      });
+      process.stdout.write(`${JSON.stringify(targets)}\n`);
+    });
+  pr.command("hold")
+    .description("put a PR on hold (label, disable auto-merge, comment, receipt)")
+    .requiredOption("--pr <number>", "PR number")
+    .requiredOption("--reason <text>", "reason")
+    .action((options: { pr: string; reason: string }) => {
+      const result = holdPullRequest({
+        repoRoot: process.cwd(),
+        pr: Number(options.pr),
+        reason: options.reason,
+        ports: createGhHoldPorts(),
+      });
+      process.stdout.write(`pr hold — pr=#${result.pr} receipt=${result.receiptPath}\n`);
+    });
+  pr.command("release")
+    .description("remove the hold label from a PR")
+    .requiredOption("--pr <number>", "PR number")
+    .action((options: { pr: string }) => {
+      const result = releasePullRequest({
+        repoRoot: process.cwd(),
+        pr: Number(options.pr),
+        ports: createGhHoldPorts(),
+      });
+      process.stdout.write(`pr release — pr=#${result.pr} receipt=${result.receiptPath}\n`);
+    });
+}

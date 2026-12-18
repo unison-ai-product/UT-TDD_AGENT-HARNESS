@@ -29,10 +29,7 @@ interface Recorder {
   ports: HoldStatusPorts;
 }
 
-function recorder(input: {
-  reads: HoldFacts[];
-  existing?: CommitStatusEntry[];
-}): Recorder {
+function recorder(input: { reads: HoldFacts[]; existing?: CommitStatusEntry[] }): Recorder {
   const statuses: Recorder["statuses"] = [];
   let read = 0;
   return {
@@ -104,7 +101,9 @@ describe("merge-hold status (CANDIDATE-U-MRDY-011)", () => {
   it("CANDIDATE-U-MRDY-011 (g) at= が t0 より新しい既存の status があれば書かない (stale_decision_skipped)", () => {
     const rec = recorder({
       reads: [clean],
-      existing: [{ context: "merge-hold", state: "failure", description: `hold_pr_label at=${LATER}` }],
+      existing: [
+        { context: "merge-hold", state: "failure", description: `hold_pr_label at=${LATER}` },
+      ],
     });
     const result = run(rec);
     expect(rec.statuses).toHaveLength(0);
@@ -115,7 +114,9 @@ describe("merge-hold status (CANDIDATE-U-MRDY-011)", () => {
   it("CANDIDATE-U-MRDY-011 (h) at= が t0 より古い既存の status は上書きして success を 1 回書く", () => {
     const rec = recorder({
       reads: [clean],
-      existing: [{ context: "merge-hold", state: "failure", description: `hold_pr_label at=${EARLIER}` }],
+      existing: [
+        { context: "merge-hold", state: "failure", description: `hold_pr_label at=${EARLIER}` },
+      ],
     });
     run(rec);
     expect(rec.statuses).toEqual([
@@ -203,7 +204,7 @@ describe("merge-hold.yml の静的検査 (CANDIDATE-U-MRDY-013)", () => {
 
   it("CANDIDATE-U-MRDY-013 write job の concurrency は job 単位 merge-hold-pr-<matrix.pr>、cancel しない。workflow 単位は無い", () => {
     expect(doc.concurrency).toBeUndefined();
-    expect(doc.jobs.write?.concurrency?.group).toBe("merge-hold-pr-${{ matrix.pr }}");
+    expect(doc.jobs.write?.concurrency?.group).toBe(`merge-hold-pr-${"$"}{{ matrix.pr }}`);
     expect(doc.jobs.write?.concurrency?.["cancel-in-progress"]).toBe(false);
     expect(text).not.toMatch(/merge-hold-issue/);
   });
@@ -227,14 +228,25 @@ describe("pr hold / release (CANDIDATE-U-MRDY-014)", () => {
     const root = mkdtempSync(join(tmpdir(), "mrdy014-"));
     try {
       const { calls, ports } = actions();
-      const held = holdPullRequest({ repoRoot: root, pr: 5, reason: "二回目の review 待ち", ports, now: () => T0 });
+      const held = holdPullRequest({
+        repoRoot: root,
+        pr: 5,
+        reason: "二回目の review 待ち",
+        ports,
+        now: () => T0,
+      });
       expect(calls).toEqual([
         "addLabel:5:hold",
         "disableAutoMerge:5",
         "comment:5:merge hold: 二回目の review 待ち",
       ]);
       const receipt = JSON.parse(readFileSync(held.receiptPath, "utf8"));
-      expect(receipt).toMatchObject({ receiptKind: "hold", pr: 5, action: "hold", reason: "二回目の review 待ち" });
+      expect(receipt).toMatchObject({
+        receiptKind: "hold",
+        pr: 5,
+        action: "hold",
+        reason: "二回目の review 待ち",
+      });
       // review dispatch が読む receipts/ には置かない (未知の kind が invalid_receipt_fields になるため)。
       expect(existsSync(join(root, ".ut-tdd", "review", "receipts"))).toBe(false);
 
