@@ -249,8 +249,10 @@ describe("dependency registry (#871)", () => {
     expect(verdict([row({ decision_id: "V4D-901" })]).zod).toBe(false);
     expect(verdict(null).zod).toBe(false);
     expect(verdict("{broken").zod).toBe(false);
-    // (d) 空文字の識別子
+    // (d) 空文字の識別子 (台帳行の decision_id も空で、空同士が一致しても拒否する)
     expect(verdict([row({ decision_id: "" })], entry({ decision_record: "" })).zod).toBe(false);
+    // (e') purpose だけを書き換えた entry は、旧 record では検証済みにならない
+    expect(verdict([row()], entry({ purpose: "別の理由に書き換えた" })).zod).toBe(false);
     // (e) 別の依存 / 別の版 / 別の revision を名指す record
     const bound = (d: Record<string, string>) => [
       row({

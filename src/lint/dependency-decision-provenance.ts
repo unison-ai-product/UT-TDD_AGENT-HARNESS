@@ -16,9 +16,17 @@ interface DependencyDecision {
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 
-/** entry の revision。採否・license・対象の版のどれが変わっても別の revision になる。 */
+const lf = (v: string): string => v.replace(/\r\n/g, "\n");
+
+/**
+ * entry の revision (L6 §7)。[name, version, license, purpose, decision] をこの順に並べた
+ * JSON 配列の sha256。採否・license・理由・対象の版のどれが変わっても別の revision になる。
+ */
 export function dependencyEntryDigest(e: RegistryEntry): string {
-  return sha256Hex(`${e.name}@${e.version}|${e.license}|${e.decision}`);
+  const license = e.license.trim().replace(/\s+/g, " ");
+  return sha256Hex(
+    JSON.stringify([e.name, e.version, license, e.purpose, e.decision].map((v) => lf(v))),
+  );
 }
 
 function decisionsOf(row: unknown): DependencyDecision[] {
@@ -50,14 +58,19 @@ export function verifyDependencyDecisions(
   const out: Record<string, boolean> = {};
   for (const e of entries) {
     const digest = dependencyEntryDigest(e);
-    out[e.name] = rows.some(
-      (r) =>
-        isRecord(r) &&
-        r.decision_id === e.decision_record &&
-        decisionsOf(r).some(
-          (d) => d.name === e.name && d.version === e.version && d.target_digest === digest,
-        ),
-    );
+    // 空の識別子は、台帳側も空で一致しても拒否する (L7 DEPREG-014 (d))
+    out[e.name] =
+      e.decision_record.trim() !== "" &&
+      rows.some(
+        (r) =>
+          isRecord(r) &&
+          typeof r.decision_id === "string" &&
+          r.decision_id.trim() !== "" &&
+          r.decision_id === e.decision_record &&
+          decisionsOf(r).some(
+            (d) => d.name === e.name && d.version === e.version && d.target_digest === digest,
+          ),
+      );
   }
   return out;
 }
