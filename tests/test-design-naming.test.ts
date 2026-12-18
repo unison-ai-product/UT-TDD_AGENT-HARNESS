@@ -15,7 +15,7 @@ import {
 const LAYERS = loadTestDesignLayerSets(process.cwd());
 /** 小さな fixture 用に、与えた層だけを許可する層集合 (両配置共通)。 */
 function layersOf(...ids: string[]) {
-  return { legacy: new Set(ids), target: new Set(ids) };
+  return { legacy: new Set(ids), target: new Set(ids), targetCoverage: new Set(ids) };
 }
 const LEGACY = ["L7", "L8", "L9", "L10", "L12", "L14"];
 const TARGET = ["L7", "L8", "L9", "L10", "L11", "L12", "L14"];
@@ -263,5 +263,62 @@ describe("test-design 命名検査の再編対応 (CANDIDATE-U-TDNV4, Issue #280
     expect(r.violations).toEqual([]);
     expect(r.checked).toBeGreaterThan(0);
     expect(checkTestDesignNaming(process.cwd()).ok).toBe(true);
+  });
+
+  it("CANDIDATE-U-TDNV4-013: coverage必須層は v31_layers が空でない許可層で L8 を含まず、L8 の有無で変わらない", () => {
+    const required = ["L7", "L9", "L10", "L11", "L12", "L14"];
+    expect([...LAYERS.target].sort()).toEqual([...TARGET].sort());
+    expect([...LAYERS.targetCoverage].sort()).toEqual([...required].sort());
+    expect(LAYERS.targetCoverage.has("L8")).toBe(false);
+    expect(LAYERS.targetCoverage.has("L13")).toBe(false);
+    const withL8 = analyzeRepo(makeRepo({ layers: TARGET, target: true }));
+    expect(withL8.violations).toEqual([]);
+    expect(withL8.checked).toBe(TARGET.length);
+    const noL8 = analyzeRepo(makeRepo({ layers: TARGET, target: true, skip: ["L8"] }));
+    expect(noL8.violations).toEqual([]);
+    expect(noL8.ok).toBe(true);
+    for (const layer of required) {
+      const r = analyzeRepo(makeRepo({ layers: TARGET, target: true, skip: [layer] }));
+      expect(r.ok).toBe(false);
+      expect(r.violations).toContain(`tdn.layer_uncovered:${layer}`);
+    }
+  });
+
+  it("CANDIDATE-U-TDNV4-013: v31_layers の欠落・null は tdn.registry_unreadable で fail-close", () => {
+    const layer = (id: string, v31?: string[] | null) => ({
+      layer: id,
+      ...(v31 === undefined ? {} : { v31_layers: v31 }),
+    });
+    for (const bad of [undefined, null]) {
+      const sets = testDesignLayerSets({
+        layers: [layer("L7", ["L7"]), layer("L11", bad), layer("L8", [])],
+      });
+      expect(sets.unreadable).toBe(true);
+      const r = analyzeTestDesignNaming([{ name: docName("L7"), executedAtLayer: "L7" }], sets);
+      expect(r.ok).toBe(false);
+      expect(r.violations).toContain("tdn.registry_unreadable");
+    }
+  });
+
+  it("CANDIDATE-U-TDNV4-014: L8-as-built の Markdown は全件列挙し非標準名を拒否、YAML は対象外", () => {
+    const root = makeRepo({ layers: TARGET, target: true, skip: ["L8"] });
+    const d = join(root, "docs/test-design/harness/L8-as-built");
+    mkdirSync(d, { recursive: true });
+    writeFileSync(join(d, "L8-as-built-test-design.md"), "---\nexecuted_at_layer: L8\n---\n");
+    writeFileSync(join(d, "as-built-specification.md"), "x");
+    writeFileSync(join(d, "discrepancy-register.yaml"), "a: 1\n");
+    // 明示許可 (README.md) は L8-as-built では免除されない
+    writeFileSync(join(d, "README.md"), "x");
+    const docs = loadTestDesignDocs(root).filter((x) => x.dirLayer === "L8");
+    expect(docs.map((x) => x.name).sort()).toEqual([
+      "L8-as-built-test-design.md",
+      "README.md",
+      "as-built-specification.md",
+    ]);
+    const r = analyzeRepo(root);
+    expect(r.ok).toBe(false);
+    expect(r.checked).toBe(TARGET.length - 1 + 3);
+    expect(r.violations.filter((v) => v.includes("命名標準外"))).toHaveLength(2);
+    expect(r.violations.join(";")).not.toContain("discrepancy-register");
   });
 });

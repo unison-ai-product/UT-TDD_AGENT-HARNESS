@@ -12,7 +12,7 @@ issue: 2412
 
 # 目標構造の registry (段階 3) の行と本番移動表の生成器 (Issue #2412)
 
-状態: pair-freeze 済み (r3 は PR #2438 の review r2 PASS)。本改訂 r4 (2026-12-09、Issue #2412・#2419・#2196)。r4 は §7 の AC-082 (a) の対象外に過去の時点の記録の場所 (`docs/handover/`・`docs/migration/`・`docs/research/`・`docs/improvement-backlog.md`・`docs/governance/candidates/v4-decision-ledger.json` と、その切り替えの後の path) を足し、検査を測る tree を定めた。本PRはL6/L7 pair revisionとして、AC-082 (b)(c) の4件の oracle contract を対で追加し、old-vocabulary pair の正式 oracle 昇格と期待Redテストを含める。既存の §1〜§6・§8 と §7 のその他の中身は変えない。旧語の規則の r4 は `old-vocabulary-boundary.md` (OVB 書) の改訂と組で review を受け、本改訂が `main` に merge された時点で凍結が成立する (frontmatter の status は confirmed のまま改訂する)。本書は実装済みの API を記述するものではない。
+改訂履歴: r3 は PR #2438 の review r2 PASS で pair-freeze した。r4 (2026-12-09、Issue #2412・#2419・#2196) は §7 AC-082 (a) の対象外に過去時点の記録 path を追加し、検査対象 tree を定めた。r5 (2026-12-18、Issue #2412 / #2844) は O-09 の決定を §3.4 の TPR-079 として追加し、§8 O-09 を解決済みにし、L7 §5 に実定数を縛る candidate oracle を追加した。r5 では既存行 ID と他節の契約を変えていない。現在の文書状態は frontmatter `status` が正本である。本書は実装済み API を記述するものではない。
 
 `docs/design/harness/L4-basic-design/repository-placement.md` (以下 RP) §4.1 は、④-1 の本番の移動表を「registry (段階 3 の目標構造のルール) から生成し、review を経て凍結する」と定める。RP §4.2 の「後続」は、段階 3 への差し替えに次の 3 つを含める。本書はこの 3 つの中身と、行から表を作る生成器を定める。
 
@@ -173,6 +173,9 @@ vmodel の層の雛形以外の 3 つは、RP §3.1 の図に置き場が無い�
 | TPR-043 | path | `dev/records/` | なし | 入れる | RP §3.1 |
 | TPR-044 | path | `dev/release/` | なし | 入れる | RP §3.1、§4 の component ルール。中身は §8 の O-01 |
 | TPR-045 | path | `dev/README.md` | なし | 入れる | RP §3.1 |
+| TPR-079 | path | `dev/docs/process/` | `docs/process/` | 入れる | RP §3.5 の設計資料。`docs/process/evidence/g11-uat-review-design.md` と `g13-post-deploy-verification-design.md` を含む。O-09 の決定を本番行へ昇格し、TRN-016 から除外する |
+
+TPR-079 は仮計数でなく、`base_commit` の追跡 tree から通常の subtree 規則で対象 file を導出する。cf0fb9b78 の全追跡 tree を用いたメモリ試算では、実 `TARGET_PLACEMENT_ROWS` と `PRODUCTION_ROW_IDS` に TPR-079 を追加し、実 `TRANSITIONAL_PLACEMENT_ROWS` から TRN-016 を除いた上で `rowsToMoves` を実行・展開した結果、移動行は 336→337、対象 file は 1545→1573 (28 file 増)、移動先衝突は 0。これらは設計時の整合証跡であり、実装時の registry / file 件数を固定値にしない。
 
 - 実測の件数 (base `c3bcc82b9`): `docs/test-design/harness/` の直下の file は、`L7-` 151、`L8-` 1、`L9-` 3、`L10-` 1、`L11-` 0、`L12-` 3、`L13-` 0、`L14-` 2、層番号で始まらないもの 2 (§8 の O-07)。`L11-` と `L13-` は 0 件なので、TPR-034・TPR-036 は表に行を出さない (§5 の規則 5)。
 - TPR-034 と TPR-035、TPR-071 と TPR-072 は同じ dir に入る (v3.1 の L11 と L12 の合流)。名前が衝突すると RP §4.1 の規則 4・5 で表が不合格になる。base `c3bcc82b9` では衝突しない (`L12-trace-uat.md` と `L12-acceptance-test-design.md`) が、本番の `base_commit` の検証で判定する (RP §4.1 の「連鎖・入れ替え・合流」)。
@@ -330,7 +333,7 @@ RP §4.1 の「表に無い path」は、切り替えと同じ commit の列で�
 | O-06 | `docs/templates/ops-controls/` | RP §3.1 に無い | `product/parts/templates/ops-controls/` (RP §3.1 の図の改訂が要る) |
 | O-07 | `docs/test-design/harness/` の層番号で始まらない 2 件 | 層の dir が決まらない | 各 file の frontmatter の層を確かめ、層の dir へ 1 件ずつ行にする |
 | O-08 | `docs/design/harness/L10-ux/` | RP §3.1 の design は L1〜L6 だけで、#1791 の表は左腕に L10 を持たない | #1791 の表を引いて決める。決まるまで動かさない。dir 名に旧番号が残るが、経過措置の行なので AC-082 (a) の対象外 (§7) |
-| O-09 | `docs/process/` | RP §3.5 は右腕の設計を層の dir へ戻すと定めるが、`docs/process/evidence/` の g11・g13 の 2 件は gate の証跡の設計で、行き先が定まらない | `g11-uat-review-design.md` と `g13-post-deploy-verification-design.md` は `docs/process/evidence/` に残し、`docs/process/` の他の file と一緒に `dev/docs/process/` へ動かす (移動表の行になる)。理由: gate の証跡の設計であり、test-design-naming の規則は右腕層 (L11 / L13 は含まれない) の file しか `docs/test-design/` に置けない。層の dir へ移す案は #2454 の CI (doctor の test-design-naming と U-RCDEV-034 の G13 gate) で退けられた。RP §3.5 の記述も本書と矛盾しないよう同時に改訂した (2026-12-09) |
+| O-09 (resolved #2412, 2026-12-18) | `docs/process/` | RP §3.5 は右腕の設計を層の dir へ戻すと定めるが、現行配置の `docs/process/evidence/` にある g11・g13 の 2 件は gate の証跡の設計で、行き先が定まらない | TPR-079 として `docs/process/` 全体を `dev/docs/process/` へ移す。`g11-uat-review-design.md` と `g13-post-deploy-verification-design.md` も同じ subtree move に含め、TRN-016 から除外する。根拠: gate の証跡の設計であり、現行配置では test-design-naming の規則上、右腕の L11 / L13 に相当する `docs/test-design/` 配下へ置けない。移動後は `dev/docs/process/` に置くため、右腕層の naming 規則を適用しない。層の dir へ移す案は #2454 の CI (doctor の test-design-naming と U-RCDEV-034 の G13 gate) で退けられた。RP §3.5 の記述も本書と矛盾しないよう同時に改訂済み (2026-12-09) |
 | O-10 | `docs/memory/`、`docs/handover/`、`docs/migration/`、`docs/reference/`、`docs/research/`、`docs/feedback-log.md`、`docs/improvement-backlog.md` | RP §3.1 に無い。`docs/memory/` は `dev/records/` と役割が重なりうる | `docs/memory/` は中身を確かめて `dev/records/` との関係を決める。残りは `dev/docs/<同じ名前>` |
 | O-11 | `tsconfig.json`、`tsconfig.node.json` | RP §3.1 は `product/` と `dev/` の 2 つを定め、分割は移動では表せない | 前処理で役割を分けてから行にする |
 | O-12 | root の manifest・lock・`.node-version` と `product/` の manifest | RP §3.1 は root と `product/` の両方に置く。npm workspaces の lock は root に 1 つ。`.node-version` を動かすと CI の参照の書き換えが要る | root の 2 つは TPR-050・051 のまま残す。TPR-010〜014 は本番に入れない |
