@@ -93,7 +93,8 @@ export function testDesignLayerSets(registry: unknown): TestDesignLayerSets {
   const legacy = new Set<string>();
   for (const entry of registry.layers) {
     if (!isRecord(entry) || typeof entry.layer !== "string") return UNREADABLE();
-    const v31 = entry.v31_layers ?? [];
+    const v31 = entry.v31_layers;
+    // 新設層は明示の [] だけで表す。欠落・null は新設層に見せかけた coverage 欠落になるため読めない扱い。
     if (!isStringArray(v31)) return UNREADABLE();
     if (!NON_TEST_DESIGN_LAYERS.has(entry.layer)) {
       target.add(entry.layer);

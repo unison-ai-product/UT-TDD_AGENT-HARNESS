@@ -284,6 +284,22 @@ describe("test-design 命名検査の再編対応 (CANDIDATE-U-TDNV4, Issue #280
     }
   });
 
+  it("CANDIDATE-U-TDNV4-013: v31_layers の欠落・null は tdn.registry_unreadable で fail-close", () => {
+    const layer = (id: string, v31?: string[] | null) => ({
+      layer: id,
+      ...(v31 === undefined ? {} : { v31_layers: v31 }),
+    });
+    for (const bad of [undefined, null]) {
+      const sets = testDesignLayerSets({
+        layers: [layer("L7", ["L7"]), layer("L11", bad), layer("L8", [])],
+      });
+      expect(sets.unreadable).toBe(true);
+      const r = analyzeTestDesignNaming([{ name: docName("L7"), executedAtLayer: "L7" }], sets);
+      expect(r.ok).toBe(false);
+      expect(r.violations).toContain("tdn.registry_unreadable");
+    }
+  });
+
   it("CANDIDATE-U-TDNV4-014: L8-as-built の Markdown は全件列挙し非標準名を拒否、YAML は対象外", () => {
     const root = makeRepo({ layers: TARGET, target: true, skip: ["L8"] });
     const d = join(root, "docs/test-design/harness/L8-as-built");
