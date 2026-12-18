@@ -109,7 +109,8 @@ export function astSpecifierCandidates(input: {
   dirs: ReadonlySet<string>;
 }): Candidate[] {
   const { text, file, moves, files, dirs } = input;
-  if (!/\.(?:ts|tsx|js|mjs|cjs)$/.test(file) || !text.includes("./")) return [];
+  // No raw-text pre-filter: the relative test applies to the decoded literal (`\x2e\x2e/` too).
+  if (!/\.(?:ts|tsx|js|mjs|cjs)$/.test(file)) return [];
   const ts = requireFromModule("typescript") as typeof TypeScript;
   const ast = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
   const result: Candidate[] = [];

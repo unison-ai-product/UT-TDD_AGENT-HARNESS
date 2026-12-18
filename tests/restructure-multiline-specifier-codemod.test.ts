@@ -129,4 +129,68 @@ describe("restructure codemod multi-line module specifiers (Issue #2237)", () =>
       rmSync(repo, { recursive: true, force: true });
     }
   });
+
+  it("CANDIDATE-U-RCODEMOD-2237E: escaped relative prefixes are judged on the decoded literal, with or without a raw ./ in the blob", () => {
+    const repo = mkdtempSync(join(tmpdir(), "ut-tdd-escaped-specifier-"));
+    try {
+      git(repo, ["init", "--quiet"]);
+      git(repo, ["config", "user.name", "Fixture"]);
+      git(repo, ["config", "user.email", "fixture@example.invalid"]);
+      const escaped = [
+        'vi.mock("\\x2e\\x2e/src/lib/a.ts");',
+        "import {",
+        "  alpha,",
+        '} from "\\u002e\\u002e/src/lib/a.ts";',
+        'export * from "\\u{2e}\\u{2e}/src/lib/b.ts";',
+        "export const used = alpha;",
+        "",
+      ].join("\n");
+      const sources: Record<string, string> = {
+        "src/lib/a.ts": "export const alpha = 1;\n",
+        "src/lib/b.ts": "export const beta = 2;\n",
+        "tests/escaped-only.test.ts": escaped,
+        "tests/escaped-mixed.test.ts": `${escaped}import { beta } from "../src/lib/b.ts";\n`,
+      };
+      expect(sources["tests/escaped-only.test.ts"]).not.toContain("./");
+      for (const [path, text] of Object.entries(sources)) {
+        mkdirSync(dirname(join(repo, path)), { recursive: true });
+        writeFileSync(join(repo, path), text);
+      }
+      git(repo, ["add", "."]);
+      git(repo, ["commit", "--quiet", "-m", "fixture"]);
+      const baseCommit = git(repo, ["rev-parse", "HEAD"]);
+      const moves = [{ from: "tests", to: "dev/tests", kind: "dir" as const }];
+
+      const scan = scanReferences({ repo, baseCommit, moves });
+      const after = new Map<string, string>();
+      for (const [path, text] of Object.entries(sources))
+        if (!path.startsWith("tests/")) after.set(path, text);
+      for (const [file, expected] of [
+        ["tests/escaped-only.test.ts", 3],
+        ["tests/escaped-mixed.test.ts", 4],
+      ] as const) {
+        const hits = scan.hits.filter((hit) => hit.file === file && hit.kind === "relative");
+        expect(hits.map((hit) => [hit.line, hit.resolvedText ?? hit.text])).toEqual(
+          [
+            [1, "../src/lib/a.ts"],
+            [4, "../src/lib/a.ts"],
+            [5, "../src/lib/b.ts"],
+            [7, "../src/lib/b.ts"],
+          ].slice(0, expected),
+        );
+        const plan = planReferenceRewrites({ hits, moves, resolutions: [] });
+        if (!plan.ok) throw new Error(JSON.stringify(plan));
+        expect(plan.edits).toHaveLength(expected);
+        const rewritten = rewriteBlob(readFileSync(join(repo, file)), plan.edits);
+        if (!rewritten.ok) throw new Error(JSON.stringify(rewritten));
+        const text = rewritten.bytes.toString("utf8");
+        expect(text).toContain('vi.mock("../../src/lib/a.ts");');
+        expect(text).toContain('} from "../../src/lib/a.ts";');
+        after.set(`dev/${file}`, text);
+      }
+      expect(unreachableSpecifiers(after)).toEqual([]);
+    } finally {
+      rmSync(repo, { recursive: true, force: true });
+    }
+  });
 });
