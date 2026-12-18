@@ -198,7 +198,7 @@ describe("U-PKBIN selectPackBuildInputs (pure)", () => {
     });
   });
 
-  it("CANDIDATE-U-PKBIN-021: moved consumer source absence is a mapping_missing reason", () => {
+  it("U-PKBIN-021: moved consumer source absence is a mapping_missing reason", () => {
     const c1Names = ["docs/templates/vmodel/L11-trace-uat.md"];
     const rows = TARGET_PLACEMENT_ROWS.filter((row) => row.id === "TPR-071");
     expect(resolvePackBuildInputMappings({ c1Names, treePaths: [], rows })).toEqual({
@@ -212,7 +212,7 @@ describe("U-PKBIN selectPackBuildInputs (pure)", () => {
     });
   });
 
-  it("CANDIDATE-U-PKBIN-022: two source paths for one C1 name fail as duplicate", () => {
+  it("U-PKBIN-022: two source paths for one C1 name fail as duplicate", () => {
     const c1Name = "old/a.md";
     const rows = [
       { id: "A", placementClass: "dev", form: "path", source: "old/", target: "new-a/" },
@@ -231,7 +231,7 @@ describe("U-PKBIN selectPackBuildInputs (pure)", () => {
     });
   });
 
-  it("CANDIDATE-U-PKBIN-023: one source path for two C1 names fails as duplicate", () => {
+  it("U-PKBIN-023: one source path for two C1 names fails as duplicate", () => {
     const rows = [
       { id: "A", placementClass: "dev", form: "path", source: "old-a/", target: "new/" },
       { id: "B", placementClass: "dev", form: "path", source: "old-b/", target: "new/" },

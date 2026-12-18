@@ -43,7 +43,7 @@
 | UTV4-AC-031 | UTV4-FR-022 (撤回) | R09 | no | 対象外 | 未実行 |
 | UTV4-AC-032 | UTV4-FR-023 | R08 | yes | 0.4.0 | 非著者判定済み ((b)(c)。`tests/gate-review-tier.test.ts:125-151` は hybrid の `intra_runtime_subagent` と単一 runtime の `cross_agent` 僭称を拒否。`cross_family` は異族という主張であり、実装上のtier名 `cross_agent` を別名として許す意味ではない。`tests/review-merge-evidence-tier.test.ts:172,194` は実際のfamilyからtierを導出。追加tier不要。main 6ef912a7a / run 49733476257、#2472。公開版の合格は主張しない) |
 | UTV4-AC-033 | UTV4-FR-023 | R08 | yes | 0.4.0 | 部分判定済み ((a)(b)。Claude著証拠 `tests/review-dispatch.test.ts:254`、`tests/review-attestation.test.ts:496`、`tests/review-merge-gate.test.ts:335-461`、`tests/ac-pr-merge-entry-evidence.test.ts:130,150,165-174` をCodexが確認。main 6ef912a7a / run 49733476257、#2472。基盤PR #205はCodex著でClaude側の独立検収対象。公開版合格は主張しない) |
-| UTV4-AC-034 | UTV4-FR-023, UTV4-FR-024 (先送り) | R08 | yes | 0.4.0 | 証跡なし ((b) のみ対象。tests/gate-review-tier.test.ts:123-136 は UTV4-AC-032 (b) の test で、宣言 mode が hybrid の場合だけを見るため AC-034 (b) の証跡ではない (2026-12-18 訂正、#902)。`ut-tdd gate --mode` で検出 hybrid から single-runtime へ下げる経路が未対策。deny 側の契約は docs/design/harness/L6-function-design/provider-stop-fallback-deny.md (draft)。record がある場合の admission は 1.0.0 で実装しない。(a)(c) は 1.0.0 の適用外。受入済みではない) |
+| UTV4-AC-034 | UTV4-FR-023, UTV4-FR-024 (先送り) | R08 | yes | 0.4.0 | CI 実行証跡: [main 12ffd85ad harness-check-linux job 154963151097](https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/actions/runs/50242321519/job/154963151097) で `tests/provider-stop-fallback-deny.test.ts` 4 tests pass。#2834 の CANDIDATE-U-PSFD-001/004 が検出 hybrid から宣言 single-runtime への格下げを判断ゲートおよび CLI 境界で拒否し、002 は対象外入力の既存挙動を保ち、003 は同族 reviewer を拒否する。旧 `tests/gate-review-tier.test.ts:123-136` は引き続き AC-032 (b) のみ。record がある場合の admission は 1.0.0 で実装しない。(a)(c) は 1.0.0 の適用外。受入済みではない |
 | UTV4-AC-035 | UTV4-FR-025 | R09 | no | 0.5.0 | 未実行 |
 | UTV4-AC-036 | UTV4-FR-026 | R09 | yes | 0.5.0 | 未実行 |
 | UTV4-AC-037 | UTV4-FR-027 | R05 | yes | 0.3.0 | 証跡あり ((a)(c) のみ。main の CI run 49232154754、#2476。(b) は証跡なし。gc が dirty / 未 merge の worktree を回収することの拒否は、worktree-lifecycle の `CANDIDATE-U-WTLIFE-052` (g)、`054` (b)、`060`、`061`、`062` (reap 後の変更と mtime 偽装を実 byte の再検査で拒否) が Green になるまで未達で、順は #2614、reap / branch adapter、`evaluateAutoPurge`。置き換えの経緯は #2470。canary release note の合格記録は未確認で、受入済みではない。非著者判定待ち) |
@@ -120,6 +120,6 @@
 | UTV4-AC-108 | UTV4-FR-092 | ― | no | 2.0.0 | 未実行 |
 | UTV4-AC-109 | UTV4-FR-093 | ― | no | 2.0.0 | 未実行 |
 | UTV4-AC-110 | UTV4-FR-094 | ― | no | 2.0.0 | 未実行 |
-| UTV4-AC-111 | UTV4-FR-095 | ― | yes | 1.0.0 | 契約のみ (L6 の参照だけ) |
+| UTV4-AC-111 | UTV4-FR-095 | ― | yes | 1.0.0 | 実行証跡: [main 12ffd85ad harness-check-linux job 154963151097](https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/actions/runs/50242321519/job/154963151097) で `forward-compat-provenance-imports` 24、`forward-compat-issue-refs` 13、`forward-compat-product-manifest` 6、`forward-compat-operator-id` 6 tests pass。該当 suite は #2812/#2803/#2818。AC-111 (e) は未証明、AC-095 も未証明。これら5 lint は `DEFERRED_LINTS` として doctor への wiring が deferred (`tests/lint-wiring.test.ts`) のため、この実行は doctor 全体による lint enforcement の証拠ではなく、AC-111 全体の受入も主張しない。 |
 
 元の刺激/oracleはPR #517の固定HEADの候補を参照。追加要求の対応は[要件の対応表](REQUIREMENT_COVERAGE.md)と各workstreamにある。sourceへの参照は[出典](../SOURCES.md)。
