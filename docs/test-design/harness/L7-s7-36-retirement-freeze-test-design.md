@@ -106,12 +106,11 @@ Git diff adapter の確定した部分保持: tests/plan-admission-git-diff-adap
 
 ## 3.2 U-PLANSCH / U-PLANLINT の削除済み oracle ID (§3 の152 IDとは別枠)
 
-以下の10 IDは `docs/test-design/harness/L7-unit-test-design.md` に個別 oracle 行として宣言されていた。Issue #1379 / PR #1756 の commit `0e5170f79` が各行を削除した。PLAN-only design family の退役境界は Issue #2040 / PR #2703 に記録されている。ここでは削除前の個別 ID と履歴を記録し、§3 の Issue #1379 による152 ID集合には含めない。これは新しい oracle 宣言ではない。
+以下の10 IDは `docs/test-design/harness/L7-unit-test-design.md` に個別 oracle 行として宣言されていた。Issue #1379 / PR #1756 の commit `0e5170f79` が各行を削除した。PLAN-only design family の退役境界は Issue #2040 / PR #2703 に記録されている。ここでは削除前の個別 ID と履歴を記録し、§3 の Issue #1379 による152 ID集合には含めない。これは新しい oracle 宣言ではない。U-PLANSCH の6 IDをこの節に、U-PLANLINT の4 IDを [PLAN lint library retirement §4](L7-plan-lint-library-retirement-test-design.md#4-u-planlint-旧-oracle-id-の退役履歴) に記録する。
 
 | Family | 退役した個別 ID |
 |---|---|
 | U-PLANSCH | `U-PLANSCH-001`, `U-PLANSCH-002`, `U-PLANSCH-003`, `U-PLANSCH-004`, `U-PLANSCH-005`, `U-PLANSCH-006` |
-| U-PLANLINT | `U-PLANLINT-001`, `U-PLANLINT-002`, `U-PLANLINT-003`, `U-PLANLINT-004` |
 
 ## 4. oracle影響の三状態比較とBのbaseline同期
 
