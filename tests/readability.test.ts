@@ -273,3 +273,34 @@ describe("byte-level integrity guard (PLAN-L7-395: BOM / strict-UTF8 / control /
     }
   });
 });
+
+describe("#2876 system readability の dual-root 走査", () => {
+  const FILES = [
+    ["governance", "a.md"],
+    ["design", "b.md"],
+  ];
+  const countFor = (docsSegs: string[]): string[] => {
+    const root = mkdtempSync(join(tmpdir(), "ut-tdd-readability-dualroot-"));
+    try {
+      mkdirSync(join(root, "docs"), { recursive: true });
+      for (const [sub, name] of FILES) {
+        mkdirSync(join(root, ...docsSegs, sub), { recursive: true });
+        writeFileSync(join(root, ...docsSegs, sub, name), "# ok\n", "utf8");
+      }
+      return loadSystemReadabilityDocs(root).map((doc) => doc.path.replaceAll("\\", "/"));
+    } finally {
+      removeTestTree(root);
+    }
+  };
+
+  it("CANDIDATE-U-READ-DUALROOT-001: 移動後の配置 (dev/docs, product/parts) も旧配置と同じ件数を読む", () => {
+    const before = countFor(["docs"]);
+    const after = countFor(["dev", "docs"]);
+    const parts = countFor(["product", "parts"]);
+    expect(before).toHaveLength(FILES.length);
+    expect(after).toHaveLength(before.length);
+    expect(parts).toHaveLength(before.length);
+    expect(after.every((path) => path.startsWith("dev/docs/"))).toBe(true);
+    expect(parts.every((path) => path.startsWith("product/parts/"))).toBe(true);
+  });
+});

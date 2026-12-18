@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import {
   analyzeSecretScan,
   loadSystemSecretScanArtifacts,
+  SECRET_SCAN_DIRS,
   secretScanMessages,
 } from "../src/lint/secret-scan.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
@@ -74,5 +75,47 @@ describe("docs-wide secret scan", () => {
 
     expect(messages[0]).toContain("secret-scan — violation credential markers");
     expect(messages[0]).toContain("docs/plans/x.md:1:narrow-secret-token");
+  });
+});
+
+describe("#2876 secret scan の範囲が移動で縮まない", () => {
+  it("CANDIDATE-U-DOCSECRET-DUALROOT-001: scan 対象 dir は旧 docs と dev/docs と product/parts を含む", () => {
+    const rels = SECRET_SCAN_DIRS.map((entry) => entry.rel.replaceAll("\\", "/"));
+    const docExt = SECRET_SCAN_DIRS.find((entry) => entry.rel === "docs")?.extensions;
+    expect(docExt).toEqual([".md", ".json", ".yaml", ".yml"]);
+    for (const rel of ["docs", "dev/docs", "product/parts"]) {
+      expect(rels).toContain(rel);
+      const entry = SECRET_SCAN_DIRS.find((e) => e.rel.replaceAll("\\", "/") === rel);
+      expect(entry?.extensions).toEqual(docExt);
+    }
+    for (const rel of [".ut-tdd/audit", ".ut-tdd/handover", ".ut-tdd/logs", ".ut-tdd/memory"]) {
+      expect(rels).toContain(rel);
+    }
+  });
+
+  it("CANDIDATE-U-DOCSECRET-DUALROOT-002: 移動後の配置の漏洩も旧配置と同じ件数で検出する", () => {
+    const leak = `ghp_${"h".repeat(20)}`;
+    const scan = (docsSegs: string[]) => {
+      const root = mkdtempSync(join(tmpdir(), "ut-tdd-secret-dualroot-"));
+      try {
+        mkdirSync(join(root, "docs"), { recursive: true });
+        mkdirSync(join(root, ...docsSegs, "templates"), { recursive: true });
+        writeFileSync(join(root, ...docsSegs, "templates", "leak.md"), leak, "utf8");
+        writeFileSync(join(root, ...docsSegs, "templates", "leak.yaml"), leak, "utf8");
+        return analyzeSecretScan(loadSystemSecretScanArtifacts(root));
+      } finally {
+        removeTestTree(root);
+      }
+    };
+    const before = scan(["docs"]);
+    expect(before.violations).toHaveLength(2);
+    for (const segs of [
+      ["dev", "docs"],
+      ["product", "parts"],
+    ]) {
+      const after = scan(segs);
+      expect(after.checked).toBe(before.checked);
+      expect(after.violations).toHaveLength(before.violations.length);
+    }
   });
 });
