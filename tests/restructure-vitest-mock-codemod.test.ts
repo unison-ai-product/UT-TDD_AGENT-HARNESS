@@ -181,7 +181,7 @@ describe("Vitest mock lifecycle codemod candidates", () => {
       expect(rewritten.ok).toBe(true);
       if (!rewritten.ok) throw new Error(JSON.stringify(rewritten));
       const rewrittenText = rewritten.bytes.toString("utf8");
-      expect(rewrittenText).toContain('vi.mock(import("../src/mod0.ts"))');
+      expect(rewrittenText).not.toContain('vi.mock(import("../src/mod0.ts"))');
       expect(rewrittenText).toContain('vi.mocked("../src/mod0.ts")');
       expect(rewrittenText).toContain('vi.doUnMock("../src/mod0.ts")');
       expect(rewrittenText).toContain('vi.mock("../src/mod0.ts" + ".bak")');
