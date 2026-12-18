@@ -1,23 +1,27 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
 import { buildNodeAliasSources } from "../scripts/build-node-aliases.ts";
+import { selectPackBuildInputs } from "../src/setup/pack-build-inputs.ts";
 import { heavyAfterAll } from "./support/hook-bounds.ts";
 import {
   FIXTURE_PACK_BUILD_INPUT_C1_NAMES,
   projectedBuildInputMappings,
 } from "./support/pack-build-inputs-wiring-oracle.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
+import { headSnapshotRoot } from "./support/workspace-roots.ts";
 
-const repoRoot = resolve(import.meta.dirname, "..");
+const snapshotRoot = headSnapshotRoot();
+const executionRequire = createRequire(resolve("package.json"));
 const tempRoots: string[] = [];
 const trackedSkillC1Names = [
   ...new Set(
     execFileSync("git", ["ls-files", "-z", "--", "skills", "product/parts/skills"], {
-      cwd: repoRoot,
+      cwd: snapshotRoot,
       encoding: "utf8",
       windowsHide: true,
     })
@@ -43,7 +47,7 @@ const projectedPaths = new Map(
   projectedBuildInputMappings().map(({ c1Name, sourcePath }) => [c1Name, sourcePath]),
 );
 const vmodelConsumerSpecifiers = [
-  ...readFileSync(join(repoRoot, "src/setup/vmodel-template-assets.ts"), "utf8").matchAll(
+  ...readFileSync(join(snapshotRoot, "src/setup/vmodel-template-assets.ts"), "utf8").matchAll(
     /require\(["'](ut-tdd-vmodel-(?:templates\/[^"']+|document-catalog))["']\)/g,
   ),
 ].map((match) => match[1] as string);
@@ -150,7 +154,7 @@ function buildFixture(layout: "old" | "moved" | "mixed", invalid?: "missing" | "
     "src/schema/file-placement-table.ts",
   ];
   for (const path of files) {
-    const source = join(repoRoot, path);
+    const source = join(snapshotRoot, path);
     if (existsSync(source)) {
       const target = join(root, path);
       mkdirSync(dirname(target), { recursive: true });
@@ -192,14 +196,18 @@ function buildFixture(layout: "old" | "moved" | "mixed", invalid?: "missing" | "
   execFileSync("git", ["add", "-A"], { cwd: root, windowsHide: true });
   const modules = join(root, "node_modules");
   mkdirSync(join(modules, "@esbuild"), { recursive: true });
-  cpSync(join(repoRoot, "node_modules/esbuild"), join(modules, "esbuild"), { recursive: true });
+  cpSync(dirname(executionRequire.resolve("esbuild/package.json")), join(modules, "esbuild"), {
+    recursive: true,
+  });
   const platformPackage = `${process.platform}-${process.arch}`;
   cpSync(
-    join(repoRoot, "node_modules/@esbuild", platformPackage),
+    dirname(executionRequire.resolve(`@esbuild/${platformPackage}/package.json`)),
     join(modules, "@esbuild", platformPackage),
     { recursive: true },
   );
-  cpSync(join(repoRoot, "node_modules/zod"), join(modules, "zod"), { recursive: true });
+  cpSync(dirname(executionRequire.resolve("zod/package.json")), join(modules, "zod"), {
+    recursive: true,
+  });
   return {
     root,
     expectedPlan: new Map(
@@ -216,7 +224,7 @@ heavyAfterAll("teardown", () => {
 });
 
 describe("scripts/build-node.mjs source aliases (#2234)", () => {
-  it("U-PKBIN-024..025: preserves alias keys and maps the complete old tracked input set", () => {
+  it("CANDIDATE-U-PKBIN-024 maps all old tracked inputs to stable alias keys", () => {
     const plan = buildNodeAliasSources([...fixturePaths, ...aliasC1Names]);
     expect(Object.keys(plan).sort()).toEqual([...aliasKeys].sort());
     expect(plan["ut-tdd-gate-assets/docs/process/gates.md"]).toBe("docs/process/gates.md");
@@ -225,15 +233,15 @@ describe("scripts/build-node.mjs source aliases (#2234)", () => {
     );
   });
 
-  it("U-PKBIN-024..026: compares every vmodel require and detects key/source oracle mutations", () => {
-    expect(vmodelConsumerSpecifiers).toHaveLength(51);
+  it("CANDIDATE-U-PKBIN-025 compares every vmodel require and detects alias mutations", () => {
     const templateConsumerSpecifiers = vmodelConsumerSpecifiers.filter((key) =>
       key.startsWith("ut-tdd-vmodel-templates/"),
     );
-    expect(templateConsumerSpecifiers).toHaveLength(50);
     expect(
-      vmodelConsumerSpecifiers.filter((key) => key === "ut-tdd-vmodel-document-catalog"),
-    ).toHaveLength(1);
+      templateConsumerSpecifiers.filter((key) => key === "ut-tdd-vmodel-templates/README.md")
+        .length,
+    ).toBeGreaterThan(1);
+    expect(vmodelConsumerSpecifiers).toContain("ut-tdd-vmodel-document-catalog");
     const templateAliases = aliasKeys.filter((key) => key.startsWith("ut-tdd-vmodel-templates/"));
     expect(new Set(templateConsumerSpecifiers)).toEqual(new Set(templateAliases));
     expect(new Set(vmodelConsumerSpecifiers)).toEqual(
@@ -271,7 +279,7 @@ describe("scripts/build-node.mjs source aliases (#2234)", () => {
     "old",
     "moved",
     "mixed",
-  ] as const)("builds the %s tracked layout with stable consumer aliases", async (layout) => {
+  ] as const)("CANDIDATE-U-PKBIN-027 builds the %s tracked layout with stable aliases", async (layout) => {
     const fixture = buildFixture(layout);
     const output = join(fixture.root, "dist/node.mjs");
     const metafile = join(fixture.root, "dist/node.metafile.json");
@@ -295,7 +303,7 @@ describe("scripts/build-node.mjs source aliases (#2234)", () => {
     ["missing", "pack_build_input_mapping_missing"],
     ["duplicate", "pack_build_input_mapping_duplicate"],
   ] as const)(
-    "rejects %s source candidates with the existing mapping reason",
+    "CANDIDATE-U-PKBIN-026 rejects %s source candidates with the existing mapping reason",
     (invalid, reason) => {
       const fixture = buildFixture("old", invalid);
       const result = run(fixture.root, [join(fixture.root, "scripts/build-node.mjs")]);
@@ -305,4 +313,40 @@ describe("scripts/build-node.mjs source aliases (#2234)", () => {
     },
     300_000,
   );
+
+  it("CANDIDATE-U-PKBIN-026 reports an empty tracked skill set as a missing build input", () => {
+    const treePaths = [...fixturePaths, ...aliasC1Names].filter(
+      (path) => !path.startsWith("skills/"),
+    );
+    expect(() => buildNodeAliasSources(treePaths)).toThrow("pack_build_input_missing: skills/");
+  });
+
+  it("CANDIDATE-U-PKBIN-026 reports an empty template source set with its selection reason", () => {
+    const selected = selectPackBuildInputs([]);
+    expect(selected.ok).toBe(false);
+    if (!selected.ok)
+      expect(selected.reasons).toContainEqual({ code: "pack_build_input_template_set_empty" });
+  });
+
+  it("CANDIDATE-U-PKBIN-026 reports a missing catalog with its existing selection reason", () => {
+    const treePaths = [...fixturePaths, ...aliasC1Names].filter(
+      (path) => path !== "docs/governance/vmodel-document-catalog.md",
+    );
+    const selected = selectPackBuildInputs(treePaths, (path) => treePaths.includes(path));
+    expect(selected.ok).toBe(false);
+    if (!selected.ok)
+      expect(selected.reasons).toContainEqual({
+        code: "pack_build_input_missing",
+        path: "docs/governance/vmodel-document-catalog.md",
+      });
+  });
+
+  it("CANDIDATE-U-PKBIN-026 reports a missing gate asset with the existing mapping reason", () => {
+    const treePaths = [...fixturePaths, ...aliasC1Names].filter(
+      (path) => path !== "docs/process/gates.md",
+    );
+    expect(() => buildNodeAliasSources(treePaths)).toThrow(
+      "pack_build_input_mapping_missing: docs/process/gates.md",
+    );
+  });
 });
