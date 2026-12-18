@@ -21,6 +21,7 @@ import {
 } from "../src/kernel/github-closure-receipt.ts";
 import { MODEL_IDS } from "../src/team/model-policy.ts";
 import { reviewerTierAtLeastAuthor } from "../src/team/reviewer-tier.ts";
+import { okAttestation } from "./support/review-attestation-namespaces.ts";
 import { headSnapshotRoot } from "./support/workspace-roots.ts";
 
 // 契約: docs/design/harness/L6-function-design/blind-review-packet.md (Issue #2480)
@@ -43,14 +44,13 @@ function attestRequest() {
 function attestAs(role: string) {
   return {
     provider: "codex" as const,
-    role,
     model: MODEL_IDS.codex.frontier,
     pr: 2480,
     head: HEAD,
     reviewRevision: "review-blpkt-1",
     startedAt: "2026-12-17T01:00:00.000Z",
     completedAt: "2026-12-17T01:05:00.000Z",
-    exitCode: 0,
+    ...okAttestation(0, role),
   };
 }
 
