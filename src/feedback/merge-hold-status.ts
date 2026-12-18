@@ -264,6 +264,35 @@ export async function resolveAllOpenTargets(input: {
   return targets;
 }
 
+export interface PublishAllResult {
+  results: HoldStatusResult[];
+  failed: Array<{ pr: number; sha: string; error: string }>;
+}
+
+/** 全 open PR の status を head ごとに出す。1 つの head の失敗で他を止めず、失敗は最後にまとめて返す。 */
+export async function publishAllHoldStatuses(input: {
+  targets: HoldTarget[];
+  ports: HoldStatusPorts;
+  now?: () => string;
+}): Promise<PublishAllResult> {
+  const out: PublishAllResult = { results: [], failed: [] };
+  for (const target of input.targets) {
+    try {
+      out.results.push(
+        await publishHoldStatus({
+          pr: target.pr,
+          sha: target.sha,
+          ports: input.ports,
+          ...(input.now === undefined ? {} : { now: input.now }),
+        }),
+      );
+    } catch (error) {
+      out.failed.push({ ...target, error: error instanceof Error ? error.message : String(error) });
+    }
+  }
+  return out;
+}
+
 export interface OpenPrEntry {
   number: number;
   body: string;
