@@ -1,7 +1,8 @@
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { describe } from "vitest";
 import { trustedRestructureExpectedTree } from "../src/github/restructure-tree-hash-adapter.ts";
 import { stableJson } from "../src/restructure/tree-hash-support.ts";
@@ -18,6 +19,31 @@ import { headSnapshotRoot } from "./support/workspace-roots.ts";
 // 検査スクリプトは HEAD snapshot から読む (import.meta の live root 参照は test-repository-isolation が禁じる)。
 function verifyScript(): string {
   return join(headSnapshotRoot(), "scripts", "verify-restructure-tree.mjs");
+}
+
+// HEAD snapshot には node_modules が無い。bare specifier (yaml 等) だけ実行 root の依存から解決する hook。
+const RESOLVE_HOOK = `export async function resolve(specifier, context, nextResolve) {
+  try {
+    return await nextResolve(specifier, context);
+  } catch (error) {
+    if (error?.code !== "ERR_MODULE_NOT_FOUND" || /^([./]|file:|node:)/.test(specifier)) throw error;
+    return nextResolve(specifier, { ...context, parentURL: process.env.RTREEHASH_DEP_PARENT });
+  }
+}`;
+
+function executionRoot(): string {
+  const root = process.env.UT_TDD_TEST_EXECUTION_ROOT;
+  if (!root) throw new Error("test execution root is required");
+  return root;
+}
+
+function dependencyPreload(dir: string): string {
+  const preload = join(dir, "preload.mjs");
+  writeFileSync(
+    preload,
+    `import { register } from "node:module";\nregister("data:text/javascript," + encodeURIComponent(${JSON.stringify(RESOLVE_HOOK)}));\n`,
+  );
+  return pathToFileURL(preload).href;
 }
 
 function withScenario(body: (s: Scenario) => void): void {
@@ -130,6 +156,8 @@ describe("restructure tree hash: trusted baseline boundaries", () => {
           const child = spawnSync(
             process.execPath,
             [
+              "--import",
+              dependencyPreload(recordDir),
               verifyScript(),
               "--base-commit",
               s.base,
@@ -146,7 +174,15 @@ describe("restructure tree hash: trusted baseline boundaries", () => {
               "--record-file",
               recordFile,
             ],
-            { cwd: s.repo.dir, encoding: "utf8", windowsHide: true },
+            {
+              cwd: s.repo.dir,
+              encoding: "utf8",
+              windowsHide: true,
+              env: {
+                ...process.env,
+                RTREEHASH_DEP_PARENT: pathToFileURL(join(executionRoot(), "package.json")).href,
+              },
+            },
           );
           // 同じ入力を、静的 import した composition root の gate で in-process に実行した結果と比べる。
           const direct = api(t).runVerification(
