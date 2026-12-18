@@ -1,7 +1,7 @@
 ---
 layer: L6
 artifact_type: design_doc
-status: confirmed
+status: draft
 owner: PM
 sub_doc: function-spec
 artifact_role: topic_dependency_registry
@@ -45,6 +45,8 @@ lint はネットワークを使わず、何も取得しない。
 - **entry の同一性**: `name` (npm の package 名)。同じ `name` の entry は 1 件だけ。
 - **必須欄**: `name`、`version` (exact。`1.2.3` の形で、範囲 (`^` / `~` / `>=` / `*`) や tag は不可)、`license` (SPDX の単一 ID または複合式 (`OR` / `AND` / 括弧)。式は空白を 1 つに畳んで比較する)、`purpose` (採用または不採用の理由の文。空文字は不可)、`decision` (`adopted` または `rejected`)、`decision_record` (その決定を表す PO の指示 record の識別子)。
 - **採否の記録**: `decision` は、PO がその場で決めた結果を、エージェントが書く。出どころは `decision_record` が指す PO の指示 record を、既存の出どころ検査 (UTV4-FR-001) へ渡して照合する (§7)。lint は署名・承認の暗号検証を行わない (§1)。`rejected` の entry は、同じ依存を再び提案しないための記録である。
+- **決定台帳との束縛**: `decision_record` は既存の PO 決定台帳 (`docs/governance/candidates/v4-decision-ledger.json`) の行の `decision_id` を指す。台帳は新設せず、行に任意項目 `dependency_decisions` (配列) を足す。1 要素は `{ "name": <依存名>, "version": <exact の版>, "target_digest": <entry の revision> }` で、PO の指示が対象の依存と版、採否の内容 (revision) を名指しする。`target_digest` は、その entry の `name@version|license|decision` (`|` 区切りの 1 つの文字列、`license` は空白を畳んだ式) の UTF-8 の sha256 (小文字の 16 進) である。`purpose` と `decision_record` は含めない (理由の文面の改訂や record の差し替えで、PO の決定そのものは変わらないため)。
+- **照合 (adapter)**: 台帳は merge-base 側から読む (この PR が自分で足した行を根拠にさせない)。次をすべて満たす行があるときだけ、その依存の `decisionProvenance` を true とする。(1) `decision_id` が `decision_record` と一致する、(2) 行が `status: active` かつ `verified: true` (HP-008 と同じ、発注者の言葉の引用として検証済みの行)、(3) `dependency_decisions` に `name`・`version`・`target_digest` がすべて一致する要素がある。台帳が読めない・JSON でない・配列でないときは全件 false (fail-close)。`license` や `decision` の書き換えは `target_digest` を変えるので、別 revision の流用になり拒否される。
 - entry は `name` の code point 昇順で並べる (差分を読みやすくする。並びの乱れは §7 の `dependency-registry-unsorted`)。
 - 登録簿は **全依存の台帳ではない**。既存の依存 (登録簿ができる前から入っているもの) の entry は要らない。新しく増えた直接依存だけが照合の対象である (§3)。baseline (既存違反の台帳) は持たない。
 
