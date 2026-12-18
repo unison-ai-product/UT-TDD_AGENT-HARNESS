@@ -33,7 +33,7 @@ owner: PM
 
 1. 切替前 tree の checksum付き inventory を取得する。旧番号を含む contract、evidence、approval receipt、差し戻し先、テンプレート・skill・source・lint・参照を一覧化し、旧 v3.1 contract が通常 compile に通ることを確認する。
 2. path-only 移行を行う。既存 Git T0/tree と凍結済み move table を使い、`scanReferences` / `planReferenceRewrites` が列挙する既存参照のうち、contract の `governance_artifact` だけを対応する `dev/docs/...` の新 path に更新する。`compileRightArmContract` が要求する path 正規化 (`/` 区切り、dot segment 禁止、repository-relative) は維持し、許可 root に配置規則が定める `dev/docs/` を追加する。他の内容・layer ID・gate ID・approval・artifact reference・evidence manifest は変更しない。変換器を新設しない。path plan/逆引きは既存 Git T0 と移動表の from/to で得て、衝突・欠落・多重対応があれば停止する。
-3. 旧 layer ID の変換は凍結済み FR-066 mapping を用いる明示的な表で行う。曖昧な番号文字列置換は禁止する。新 L8 (仕様書作成/as-built) は v3.1 に同値層がないため新規 obligation として明示し、既存 obligation の単純 rename で作らない。具体案は `layer: L8`, `gate: G8`, `pair_layers: [L4, L5, L6]` (FR-066)、`governance_artifact: dev/docs/design/harness/L8-specification-authoring.md` とし、required artifact は L4-L6 design input を用いた as-built specification とその trace/evidence。新しい governance artifact path は FR-066 の L8 仕様書作成義務から導くが、実際の artifact key/schema と approval role は正本に無いため PO 判断まで確定しない。
+3. 旧 layer ID の変換は凍結済み FR-066 mapping を用いる明示的な表で行う。曖昧な番号文字列置換は禁止する。v3.1 L8/G8 integration obligation は新 L9/G9 へ移し、`integration_manifest` / `integration_results` と既存 `QA/TL` approval を保全する。新 L8 (仕様書作成/as-built) は v3.1 に同値層がないため独立 obligation とする。具体案は `layer: L8`, `gate: G8`, `pair_layers: [L4, L5, L6]` (FR-066)、`governance_artifact: dev/docs/design/harness/L8-specification-authoring.md`、required artifact は L4-L6 design input を用いた as-built specification とその trace/evidence。artifact key は新 L8 の必要物として設計案に含めるが、approval role は承認済み正本に根拠がないため未確定とし、既存権限を変更する必要がある場合だけ上流判断に戻す。
 4. 切替後 contract candidate は既存 compiler に渡す。L0〜L14 が各1件、gate ID が一意、既存 approval と artifact 要件が保持されることを満たさない場合は切替を拒否する。現行 compiler の重複 L8 / 欠落層拒否を切替 gate として維持する。
 5. path-only tree と番号切替 tree の両方を事前に生成・比較する。失敗時は変換前 tree へ戻し、部分適用状態を成功扱いしない。
 
@@ -41,7 +41,7 @@ owner: PM
 
 旧 G11 (UAT review) と旧 G12 (acceptance) は切替時に削除・上書きしない。v3.1 `v31_layers` mapping では旧 L11/G11 と旧 L12/G12 の両方が新 L12 に対応するため、新 L12 の受入では両方の証跡を必須にする。既存 contract が要求する G11 の `end_to_end_trace_review` / `po_uat_decision`、G12 の `deploy_receipt` / `acceptance_results` / `rollback_readiness` と各承認を別々に保持し、既存の approval role `PO/TL` を変更しない。元 gate ID、元 contract version、artifact digest、approval identity/time、差し戻し先を既存 evidence/ref records から辿れることを要件とする。元ファイルの移動後も参照解決できなければ切替を拒否する。T0 と move table による旧 path への逆引きを使い、新たな reversible manifest・署名形式・保管制度は導入しない。
 
-新 L8 の as-built obligation は独立した G8/evidence identity を持ち、旧 G11/G12 artifact を L8 の充足として流用しない。FR-066 が要求する L4-L6 設計全体との対から、具体案は `required_artifacts: [as_built_specification, design_trace]`、`approval_role: TL`、`governance_artifact: dev/docs/design/harness/L8-specification-authoring.md` とする。既存 contract の field schema と設計層 TL 承認に沿う案であり、技術 key の選択を PO に求めない。新 L12 では G11・G12 両 legacy evidence family の存在・承認を要求し、片方だけの状態は完了・acceptance と扱わない。
+新 L8 の as-built obligation は独立した G8/evidence identity を持ち、旧 G8 integration および旧 G11/G12 artifact を L8 の充足として流用しない。FR-066 が要求する L4-L6 設計全体との対から、`required_artifacts: [as_built_specification, design_trace]` と `governance_artifact: dev/docs/design/harness/L8-specification-authoring.md` を設計案とする。現行 contract の旧 L8 integration は `approval_role: QA/TL` であり、新 L9 へそのまま保全する。一方、新 L8 の承認主体を定める根拠は FR-066、vmodel-layer-registry、現行 v3.1 contract のいずれにも無い。従って承認主体は未確定と記し、既存 TL/QA 職責を候補にする場合も承認済み設定とは扱わない。新 L12 では G11・G12 両 legacy evidence family の存在・既存承認を要求し、片方だけの状態は完了・acceptance と扱わない。
 
 ## 4. rollback と互換 bridge
 
@@ -49,7 +49,7 @@ owner: PM
 
 ## 5. 上流判断候補
 
-- 現行 `vmodel-contract.yaml` の L8 (integration) は `approval_role: TL` だが、新 as-built L8 の承認主体を直接定めていない。本設計は既存 TL を維持する案とし、承認主体の追加・変更を求めない。権限変更が必要という判断が示された場合に限り上流へ戻す。
+- 現行 `vmodel-contract.yaml` の L8 (integration) は `approval_role: QA/TL` であり、新 L9 に保全する。新 as-built L8 の承認主体は正本に定義がない。既存 TL/QA 職責を候補として提示できるが、どちらも承認済みの結論ではない。承認権限を確定する必要がある場合のみ上流判断候補とする。
 - 正本は旧 G11/G12 の両証跡を新 L12 に格納する具体的な契約形式を定めていない。移行では両方を必須とし、field の表現は既存 schema に沿って設計する。承認権限の追加・変更なしに要件を満たせないと判明した場合のみ、その権限を上流判断候補にする。
 
 上記が確定するまでは本文は draft のままとし、source、contract YAML、registry YAML は変更しない。
