@@ -47,7 +47,7 @@ issue: 2843
 
 | ID | 入力 / mutation | 期待 | 反例 |
 | --- | --- | --- | --- |
-| `CANDIDATE-U-TDNROOT-001` | `legacy-pair-ok` を既存 doctor check `test-design-naming` に渡す | 配置 resolver は旧 root を選び、`loadTestDesignDocs` と `loadTestDesignLayerSets` の双方に `<root>` が渡る。結果は旧配置の既存 analyzer と一致して `ok:true`。通常実行に件数定数を要求しない | docs は root から読むが registry は別経路、または既存 check の挙動を変える |
+| `CANDIDATE-U-TDNROOT-001` | 現行TRN-016を含むplacement rowsのまま `legacy-pair-ok` を通常doctor check `test-design-naming` に渡す | 配置resolverは旧rootを選び、両loaderに`<root>`が渡る。現行旧配置のanalyzerと一致して `ok:true`。通常実行はT0・凍結move tableを要求せず、固定件数も要求しない | target未準備条件で旧配置を拒否 / T0やmove tableを通常実行に要求 / docsとregistryを別経路で読む |
 | `CANDIDATE-U-TDNROOT-002` | `target-pair-ok` を同じ check に渡す | resolver の target candidate と両 marker が一致し、両 loader に `<root>/dev` を渡す。`checked>0`、registry は target root の bytes、`ok:true` | `repoRoot` のまま読む、docsだけdev/にする、root registryへ戻る |
 | `CANDIDATE-U-TDNROOT-003` | `mixed-both-pairs`。resolver が dev 側を優先する場合も実行 | `ok:false`。ambiguous/mixed root violation。どちらの pair からも読み合わせず、fallback しない | first-existing candidate を選ぶことで一方の完全pairを黙って通す |
 | `CANDIDATE-U-TDNROOT-004` | `legacy-plus-target-partial` の partial marker を各側 (target docsのみ / target registryのみ) で実行 | どちらも `ok:false`。旧 pair への fallback を拒否 | partial target を無視し旧 pair で pass |
@@ -70,7 +70,7 @@ issue: 2843
 ## 5. 範囲と実行
 
 - 001〜008 は resolver / check の root wiring と ordinary behavior。009〜012 は件数照合と別familyの④-B verifier、013〜018は#2339残留保護、019はDとexact-headの段階契約を扱う。
-- T0は承認された受入入力だけを使う。#2811 PR bodyは④-B比較器を別familyに割り当てており未合流。実在するchecker/ownerが確認されるまで④-Bを実行済みと主張せず、④-A/④-C受入を保留する。実装時はT0、凍結move table+digest、#2238 expected-tree識別子、checkpoint、exact HEADを入力し、target-root再帰列挙のpath multisetをcount付きで出力、expectedとのmissing/extra/duplicateを報告する。これはdoctor本体ではない。
+- 通常doctorのoracle 001〜008は現行配置定義とroot pair markerだけを使い、T0・凍結move tableに依存しない。T0は再編受入専用の承認入力である。#2811 PR bodyは④-B比較器を別familyに割り当てており未合流。control c7833363717ではdoctor実装をClaude、④-B比較をCodexに割り当てている。実在するcheckerが合流するまで④-Bを実行済みと主張せず、④-A/④-C受入を保留する。実装時はT0、凍結move table+digest、#2238 expected-tree識別子、checkpoint、exact HEADを入力し、target-root再帰列挙のpath multisetをcount付きで出力、expectedとのmissing/extra/duplicateを報告する。これはdoctor本体ではない。
 - `H_move` のD照合は§9 inspection4の段階限定判定であり、`H_final` のdoctor `ok:true` / D空 / count+residue / ④-B passとは別ゲート。結果のHEAD束縛を検証し、別head間で流用しない。
 - ④-Bが未実行または失敗なら④-C/Dのroot wiring checkがpassでも受入成功にしない。
 - test-design-naming以外の doctor check が引き続き `deps.repoRoot` を受け取ることを wiring regression として観測する。

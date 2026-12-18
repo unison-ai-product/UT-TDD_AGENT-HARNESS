@@ -39,7 +39,7 @@ target 配置は、#2412/#2844 の TPR-079 が本番 target placement rows に�
 | #2339 `placement-guard.md` §5 と `TRANSITIONAL_PLACEMENT_ROWS` | 旧 logical root の残留集合、および `TRN-013` / `TRN-014` の完全一致の正本。本書は path やmembership規則を複製しない |
 | #2237 `restructure-codemod.md` / #2238 期待 tree | 承認 move table、T0、codemod 出力、expected tree / exact tree hash の正本。これらは独立 path 多重集合 verifier の実装ではない |
 | #2238 `restructure-codemod.md` §9 検査4 | exact `H_move` における新規 `test-design-naming` finding と T0 から導く期待違反集合 D の照合。D は④-C/Dで許されるものではなく、その検査段階・exact head に限る |
-| #2811 PR body (未合流) | ④-Bを④-A出口と④-C入口で実行し、比較機構は別 family が定義する提案。本repoに実装済みcheckerは存在しない。#2843はdoctor配線だけを定める。未実装中は④-A/④-C受入を完了扱いしない |
+| #2811 PR body (未合流) | ④-Bを④-A出口と④-C入口で実行し、比較機構は別 family が定義する提案。本repoに実装済みcheckerは存在しない。control c7833363717により#2843 doctor実装はClaude、④-B比較はCodex担当。未実装中は④-A/④-C受入を完了扱いしない |
 
 `check-definition-groups.ts` の `test-design-naming` 登録を維持し、この check だけに選択済み配置 root を渡す。他の定義は引き続き `deps.repoRoot` を使う。
 
@@ -56,7 +56,7 @@ target 配置は、#2412/#2844 の TPR-079 が本番 target placement rows に�
 
 `TRANSITIONAL_PLACEMENT_ROWS` と T0 から期待残留を作り、#2339 `checkPostMoveProtectionReady` の条件4で実体と完全一致を検証する。再編④-C/Dでは、期待残留は承認T0に存在し移動表後も残る登録済み path の多重集合である。旧 root が無いときの実残留は空として比較し、T0 が必要とする TRN path の欠落を検出する。旧 root がある場合も、片方のTRN欠落・余計な残留は `old_prefix_transitional_mismatch` / `old_prefix_populated` により失敗する。
 
-次は全て fail-close とする: TPR-079未実装またはTRN-016現役、旧 registry と target pair の混在、pair 内の registry 欠落、target root の欠落、不明な/類似 basename の旧残留、旧現役文書、保護対象の読取不能、resolver 候補と完全 pair の不一致。旧残留の未知 path や読取不能は通常 doctor 自身が `ok:false` と識別可能な `tdn.root_layout_residual_invalid` / `tdn.root_layout_residual_unreadable` を返す。旧 root が無い target-only と、登録済みTRNだけを残す target-with-residuals は別の状態として判定し、④-C/Dではどちらも T0 期待残留との完全一致が必要。片方の読み込み失敗を他方で補わない。`resolveVModelRoots` の first-existing fallback だけを root の証明として扱わない。
+target pair が配置候補または選択結果となった場合、TPR-079未実装/TRN-016現役、target pair と旧registryの混在、target pair の一部欠落、target root の欠落、不明・類似basenameの旧残留、旧現役文書、保護対象の読取不能、resolver候補と完全pairの不一致はfail-closeとする。旧残留の未知pathや読取不能はdoctor自身が `ok:false` と識別可能な `tdn.root_layout_residual_invalid` / `tdn.root_layout_residual_unreadable` を返す。通常の旧配置は現行TRN-016を含む現行placement rowsに従って選択・検査し、これらtarget-mode条件で拒否しない。通常doctorはT0や凍結move tableを要求せず、配置段階の選択にだけ現行配置定義とpair markerを使う。④-C/D受入時に限り、旧rootの状態がtarget-onlyかTRN付きかを区別し、T0由来の期待残留と完全一致させる。片方の読み込み失敗を他方で補わない。`resolveVModelRoots` の first-existing fallback だけを root の証明として扱わない。
 
 配置解決失敗は `checkTestDesignNaming` の `ok: false` と識別可能な violation message にする。選択後も `loadTestDesignDocs` の `tdn.root_missing`、`loadTestDesignLayerSets` の `tdn.registry_unreadable`、analyzer の `tdn.zero_targets` 等をそのまま失敗として返す。空の読み込みを pass に変換しない。
 
@@ -76,7 +76,7 @@ target 配置は、#2412/#2844 の TPR-079 が本番 target placement rows に�
 
 | Function | pre | post | invariant | oracle |
 | --- | --- | --- | --- | --- |
-| root selection inside `checkTestDesignNaming(repoRoot, options?)` | repoRoot は存在する checkout。target時はTPR-079反映済み/TRN-016退役済み。root pair とTRN残留を配置表・T0に照らす | 旧 pair、target-only、target-with-residuals を一意に区別し、docs/registry を同じ base root から読む。その他は `ok:false` | targetに付随する旧rootは登録済みTRN残留だけ。④-C/Dの残留集合はT0と完全一致し、fallbackしない | 001〜007、013〜019 |
+| root selection inside `checkTestDesignNaming(repoRoot, options?)` | repoRoot は存在する checkout。通常はT0/凍結表不要。target時だけTPR-079反映済み/TRN-016退役済みを確認 | 通常旧pair、target-only、target-with-residuals を一意に区別し、docs/registry を同じbase rootから読む。target前提未達や不正layoutは `ok:false` | targetに付随する旧rootは登録済みTRN残留だけ。④-C/Dの残留集合はT0と完全一致し、通常modeにT0依存を持ち込まない | 001〜007、013〜019 |
 | existing `loadTestDesignDocs` + `loadTestDesignLayerSets` | §3 で一意に選んだ base root | document entries と registry-derived layers を既存形式で返す | 二つの loader は同じ base root を使い、TRN旧残留をtarget docs扱いせず、空・unreadable は fail-close | 001〜007、013〜018 |
 | existing `analyzeTestDesignNaming(docs, layers, options)` | docs/layers は選択済み root 由来。通常は `expectedChecked` 未指定、④-C/D では T0 由来値を指定 | 既存 `{ ok, checked, violations }` | ④-C/D ではcount equality、#2339 residue check、別family④-B verifier passの全てが揃うまで受入不可 | 006〜012、019 |
 
