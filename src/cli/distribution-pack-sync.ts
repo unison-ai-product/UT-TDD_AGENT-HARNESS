@@ -34,6 +34,7 @@ export function copyCleanDistributionArtifact(input: {
   // 通常ファイルは copyFileSync で直接コピーする。cpSync は 1 ファイルごとに
   // パス検査 (cpSyncCheckPaths) と chmod を行い、Windows CI では数百件で数十秒かかる。
   if (lstatSync(from).isFile()) {
+    rmSync(to, { force: true }); // 旧 cpSync(force) と同じく dest を置換し、ハードリンク先を書き潰さない
     copyFileSync(from, to);
     return;
   }
