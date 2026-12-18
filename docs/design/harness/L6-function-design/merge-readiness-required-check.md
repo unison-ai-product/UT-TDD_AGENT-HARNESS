@@ -120,7 +120,7 @@ GitHub はこれを検証できない。status を書く主体が 1 つのアカ
 
 - 族の検査 (`same_family_reviewer_denied`) と model の床の検査は、`evaluateMergeReadiness` の中で custody の receipt に対して行う (親設計 §5、§5.1)。
 - `description` に review revision と receipt id の先頭を載せ、GitHub 上の status から local の custody へ辿れるようにする。
-- 事後照合 (親設計 §10) を `ut-tdd/merge-readiness` の全 reason へ広げる。merge された head に `success` があり、local の `evaluateMergeReadiness` がその head で `success` を再現できなければ、receipt を書かず finding `status_without_custody` を出す。`merge-hold` は次の 2 段で照合する。merge された head の `merge-hold` (`merged_at` 以前で最新のもの) が `success` でなければ finding `merged_without_hold_check` を出す。`success` でも、その status の `created_at` が、`merged_at` 以前の最新のラベルの event (PR と、merge の時点の PR 本文が `Closes` / `Refs` する全 Issue の `labeled` / `unlabeled` / `closed` / `reopened`、Issue の events API の `created_at`) より古ければ、その success は merge の時点の hold を反映していないので finding `merged_with_stale_hold_check` を出す。どちらの finding でも merge result receipt は書かない。
+- 事後照合 (親設計 §10) を `ut-tdd/merge-readiness` の全 reason へ広げる。merge された head に `success` があり、local の `evaluateMergeReadiness` がその head で `success` を再現できなければ、receipt を書かず finding `status_without_custody` を出す。`merge-hold` は次の 2 段で照合する。merge された head の `merge-hold` (`merged_at` 以前で最新のもの) が `success` でなければ finding `merged_without_hold_check` を出す。`success` でも、その判定が事実を読んだ時刻 (description の `at=<t0>`、§7 の処理 1) が、`merged_at` 以前の最新のラベルの event (PR と、merge の時点の PR 本文が `Closes` / `Refs` する全 Issue の `labeled` / `unlabeled` / `closed` / `reopened`、Issue の events API の `created_at`) より古ければ、その success は merge の時点の hold を反映していないので finding `merged_with_stale_hold_check` を出す。status の `created_at` は比べない。読み取りの後、status を書く前にラベルが動いた場合、`created_at` はその event より新しくなり、古い判定を見逃すからである。`at=` を解釈できない `success` も同じ finding にする (fail-close)。`t0` は 2 回の読み取りのうち早い方の開始時刻なので、比べ方は止める側に倒れる。どちらの finding でも merge result receipt は書かない。
 - 名前の予約 (親設計 §11) の対象に `ut-tdd/merge-readiness` を含める。`merge-hold` は §7 の workflow だけが書く名前として予約し、`.github/workflows/merge-hold.yml` 以外の workflow が使えば fail-close する。
 
 **GitHub に証明させたい場合 (本書では採らない)。**
@@ -201,7 +201,7 @@ hold は head の外の状態なので、local の status には入れない。l
 - I10: `merge-hold` の判定の code は既定ブランチの code で、PR の head を checkout も実行もしない。
 - I11: `failure` / `pending` の判定で予約しない。`failure` を書いたときは予約を外す。
 - I12: `merge-hold` の書き込みは、どの event から来ても PR ごとの 1 つの concurrency group で直列に走る。`success` は 2 回の読み取りで事実が一致したときだけ書き、description の `at=` が新しい既存の status を上書きしない。
-- I13: merge された head の `merge-hold` の `success` は、`merged_at` 以前の最新のラベルの event より後に作られたものだけを有効とする。そうでなければ事後照合が `merged_with_stale_hold_check` を出す。
+- I13: merge された head の `merge-hold` の `success` は、観測の時刻 `at=<t0>` が `merged_at` 以前の最新のラベルの event より新しいものだけを有効とする (status の `created_at` では判断しない)。そうでなければ事後照合が `merged_with_stale_hold_check` を出す。
 - 親設計の I3〜I5、I7 はそのまま有効である。I6 は §11 の 4 の範囲だけ緩める。
 
 ## 13. 親設計と既存 Red への影響
