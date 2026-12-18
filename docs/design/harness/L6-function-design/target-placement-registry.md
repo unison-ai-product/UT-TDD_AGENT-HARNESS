@@ -12,7 +12,7 @@ issue: 2412
 
 # 目標構造の registry (段階 3) の行と本番移動表の生成器 (Issue #2412)
 
-状態: pair-freeze 済み (r3 は PR #2438 の review r2 PASS)。r4 (2026-12-09、Issue #2412・#2419・#2196) は §7 AC-082 (a) の対象外に過去時点の記録 path を追加し、検査対象 tree を定めた。本改訂 r5 (2026-12-18、Issue #2412 / #2844) は O-09 の決定を §3.4 の TPR-079 として追加し、§8 O-09 を解決済みにし、L7 §5 に実定数を縛る candidate oracle を追加する。r5 は review 前の draft であり、frontmatter は `status: draft`。既存行 ID・他節の契約は変更しない。本書は実装済み API を記述するものではない。
+状態: r5 draft (r3 は PR #2438 の review r2 PASS で pair-freeze 済み)。r4 (2026-12-09、Issue #2412・#2419・#2196) は §7 AC-082 (a) の対象外に過去時点の記録 path を追加し、検査対象 tree を定めた。本改訂 r5 (2026-12-18、Issue #2412 / #2844) は O-09 の決定を §3.4 の TPR-079 として追加し、§8 O-09 を解決済みにし、L7 §5 に実定数を縛る candidate oracle を追加する。r5 は review 前の draft であり、frontmatter は `status: draft`。既存行 ID・他節の契約は変更しない。本書は実装済み API を記述するものではない。
 
 `docs/design/harness/L4-basic-design/repository-placement.md` (以下 RP) §4.1 は、④-1 の本番の移動表を「registry (段階 3 の目標構造のルール) から生成し、review を経て凍結する」と定める。RP §4.2 の「後続」は、段階 3 への差し替えに次の 3 つを含める。本書はこの 3 つの中身と、行から表を作る生成器を定める。
 
