@@ -1,7 +1,7 @@
 ---
 layer: L6
 artifact_type: design_doc
-status: confirmed
+status: draft
 sub_doc: function-spec
 artifact_role: topic_snapshot_runner_lock_protocol
 parent_doc: docs/design/harness/L6-function-design/snapshot-runner-lock.md
@@ -9,11 +9,11 @@ pair_artifact: docs/test-design/harness/L7-snapshot-runner-lock-test-design.md
 related_l0: docs/governance/ut-tdd-agent-harness-concept_v3.1.md
 next_pair_freeze: L7
 created: 2026-11-16
-updated: 2026-12-07
+updated: 2026-12-18
 issue: 1665
 ---
 
-> **L6 contract marker**: 本書は snapshot runner の排他 (`snapshot-runner-lock.md`、以下「本体」) のうち、**取得・解放の手順とその安全性の論証**、**記録の読み取りと生存の分類と失敗の扱い**の契約である (未実装の目標契約)。純関数 `interpretSnapshotLockRead(read) => SnapshotLockReadResult` と `classifySnapshotLockClaim(record, presence, observed) => ClaimState`、手順 `acquireSnapshotLock(options, deps) => SnapshotLockAcquisition` の型と DbC (I1〜I12) は本体 §11 にある。oracle は本体と同じ `docs/test-design/harness/L7-snapshot-runner-lock-test-design.md` の正式 ID `U-SNAPLOCK-001`〜`032` (022 と 030 は退役) が固定する (本書の規則を主に検証するのは 005〜007、014〜021、023〜025、031、032)。
+> **L6 contract marker**: 本書は snapshot runner の排他 (`snapshot-runner-lock.md`、以下「本体」) のうち、**取得・解放の手順とその安全性の論証**、**記録の読み取りと生存の分類と失敗の扱い**の契約である (未実装の目標契約)。純関数 `interpretSnapshotLockRead(read) => SnapshotLockReadResult` と `classifySnapshotLockClaim(record, presence, observed) => ClaimState`、手順 `acquireSnapshotLock(options, deps) => SnapshotLockAcquisition` の型と DbC (I1〜I12) は本体 §11 にある。oracle は本体と同じ `docs/test-design/harness/L7-snapshot-runner-lock-test-design.md` の正式 ID `U-SNAPLOCK-001`〜`037` (022 と 030 は退役) が固定する (本書の規則を主に検証するのは 005〜007、014〜021、023〜025、031、032、035〜037)。
 
 # snapshot runner の lock の取得の手順と記録の読み取り — 関数設計 (issue #1665)
 
@@ -54,6 +54,14 @@ issue: 1665
    - どの場合も `tmp/<lockId>.json` は消す (消せなくても続ける)。
 5. holder になったら自分の queue entry を消し、hint に自分の世代番号を書いて (§2.4。どちらも失敗しても続ける)、run を始める。
 
+#### `tmp/` だけが無い場合の in-flight repair
+
+初回の `prepare()` は従来どおり `lockDir`、`queue/`、`tmp/` を用意する。待機セッションまたは acquired handle の寿命中に cleanup 等で `tmp/` だけが無くなった場合、既存の `prepare()` が使う `mkdir(tmp/)` 操作を共有して `tmp/` のみを再作成してよい。これは一時領域の補修であり、世代・claim・queue の再構築ではない。
+
+修復を行える条件はすべて満たすこと: `lockDir` と `queue/` が既に存在すること、現在世代の連続性と読み取りが正常であること、waiter 自身の queue claim がその取得の `lockId`・identity と一致して有効であること、release では handle が現在の世代記録の所有者と一致し `released-<g>` がまだ無いこと。既存世代や claim の読み取りが unavailable / malformed、世代が欠落、queue claim や handle の所有権が不一致、または条件を確かめられない場合は `tmp/` を作り直さず、既存の失敗扱いへ進む。修復が失敗した場合も同じである。世代記録、queue dir、lockDir を作成・変更・削除せず、link と release marker の排他規則は変えない。
+
+待機セッションでは、`attempt` の直前にこの条件を確かめる。別の有効な世代が現れている場合は修復せず、通常の walk / wait 判定へ戻る。解放では marker 作成の直前に同じ条件で `tmp/` のみを補修する。release の失敗は引き続き例外を投げず、`release-failed` を出して run の終了コードを変えない。新規 acquisition は既存の full `prepare()` を続けて用いる。
+
 **世代 `n + 1` への link を試してよいのは、同じ取得の中で `gen-<n>.json` を読み、世代 `n` を `free` か `stale` と判定した後だけである** (`n = 0` は `gen-1.json` が無いと読んだ後)。hint の値や一覧から番号を推して link することはしない (I3)。
 
 ### 2.3 安全性の論証 (停止時間と一覧に依らない)
@@ -88,7 +96,7 @@ issue: 1665
 
 ### 2.4 解放・履歴・hint
 
-**解放**: 世代 `g` の holder は、run (cleanup を含む) が終わった後に `released-<g>` を排他的に作る (中身は使わない)。**他の世代の印を作らず、どのファイルも消さず rename もしない**。作るのに失敗したら (`EEXIST` を除く) `snapshot-lock: release-failed reason=<code>` の行を出し、例外を投げず、run の終了コードを変えない。印が無くても、holder が終了すれば記録は `stale` になり、次の者が置き換える。
+**解放**: 世代 `g` の holder は、run (cleanup を含む) が終わった後に `released-<g>` を排他的に作る (中身は使わない)。`tmp/` だけが無い場合は上記 §2.2 の整合条件を満たすときにだけ再作成する。**他の世代の印を作らず、gen / released / queue の記録を消さず rename もしない**。作るのに失敗したら (`EEXIST` を除く) `snapshot-lock: release-failed reason=<code>` の行を出し、例外を投げず、run の終了コードを変えない。印が無くても、holder が終了すれば記録は `stale` になり、次の者が置き換える。
 
 **履歴は消さない**: 整理 (古い世代の削除) を持たない。1 回の run ごとに `gen-<g>.json` (数百 byte) と `released-<g>` (空) の 2 つが増え、上限なく残る。消すと補題 2 が崩れる (消えた番号への古い link が成功し、生きている holder と同時に走る。r1 と r2 の FLAG がこの形だった)。**稼働中の整理を後から足してはならない**。履歴を詰める (compaction) 必要が出たら、全ての runner が止まっていることを前提にした別の契約として扱い、本書の範囲外とする。
 

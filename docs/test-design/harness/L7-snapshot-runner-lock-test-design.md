@@ -5,8 +5,8 @@ executed_at_layer: L7
 artifact_type: test_design
 pair_artifact: docs/design/harness/L6-function-design/
 parent_doc: docs/design/harness/L6-function-design/snapshot-runner-lock.md
-status: confirmed
-updated: 2026-12-07
+status: draft
+updated: 2026-12-18
 issue: 1665
 ---
 
@@ -14,7 +14,7 @@ issue: 1665
 
 ## 1. 位置付け
 
-対になる設計文書は `docs/design/harness/L6-function-design/snapshot-runner-lock.md` (未実装の目標契約) と、そこから取得の手順と記録の読み取りを分けた `docs/design/harness/L6-function-design/snapshot-runner-lock-protocol.md` (以下「手順書」、同じく本書を対に持つ) と、§16 から分けた `docs/design/harness/L6-function-design/vitest-worker-cap.md` (block E の対) である。2 本の設計を 1 本で受けるので、frontmatter の `pair_artifact` は両者の置き場の dir を指し、`parent_doc` で本体を指す (`L7-confirmed-document-placeholder-detection-test-design.md` と同じ形)。本書は設計の §4 lock の範囲と置き場、手順書 §2 世代ファイルによる取得と解放、§6 待ち方と順番、手順書 §3 記録の読み取りと古い claim の判定、§8 入れ子の実行と CI、§9 終了コードと出力、§10 Vitest の一時 dir の衝突、§11 の DbC と §16 の worker 数の上限を検証する oracle を、正式 ID `U-SNAPLOCK-001`〜`034` で宣言する (022 と 030 は r2 で退役。§6)。001〜021、023〜025、029、031、032 は #1712 で候補 ID として Red を入れ、2026-12-02 の PR-A (設計 §14 の改訂) で昇格した。026〜028、033、034 は同じ PR-A で、Red と同時に正式 ID で宣言した (`design-protection-diff-gate.md` §10.2)。共有の `docs/test-design/harness/L7-unit-test-design.md` には索引の行を足さない (同書が doc-split の baseline の行数と責務数の上限に達しており、索引の行は同じ ID を別の説明で再び宣言する重複にもなるため。本書が正本である)。
+対になる設計文書は `docs/design/harness/L6-function-design/snapshot-runner-lock.md` (未実装の目標契約) と、そこから取得の手順と記録の読み取りを分けた `docs/design/harness/L6-function-design/snapshot-runner-lock-protocol.md` (以下「手順書」、同じく本書を対に持つ) と、§16 から分けた `docs/design/harness/L6-function-design/vitest-worker-cap.md` (block E の対) である。2 本の設計を 1 本で受けるので、frontmatter の `pair_artifact` は両者の置き場の dir を指し、`parent_doc` で本体を指す (`L7-confirmed-document-placeholder-detection-test-design.md` と同じ形)。本書は設計の §4 lock の範囲と置き場、手順書 §2 世代ファイルによる取得と解放、§6 待ち方と順番、手順書 §3 記録の読み取りと古い claim の判定、§8 入れ子の実行と CI、§9 終了コードと出力、§10 Vitest の一時 dir の衝突、§11 の DbC と §16 の worker 数の上限を検証する oracle を、正式 ID `U-SNAPLOCK-001`〜`037` で宣言する (022 と 030 は r2 で退役。§6)。001〜021、023〜025、029、031、032 は #1712 で候補 ID として Red を入れ、2026-12-02 の PR-A (設計 §14 の改訂) で昇格した。026〜028、033、034 は同じ PR-A で、Red と同時に正式 ID で宣言した (`design-protection-diff-gate.md` §10.2)。共有の `docs/test-design/harness/L7-unit-test-design.md` には索引の行を足さない (同書が doc-split の baseline の行数と責務数の上限に達しており、索引の行は同じ ID を別の説明で再び宣言する重複にもなるため。本書が正本である)。
 
 進め方は設計保護 gate の三段階に従う。
 
@@ -59,6 +59,8 @@ issue: 1665
 
 ### 3.2 block B (取得と解放の手順)
 
+U-SNAPLOCK-035〜037 は既存 block B と同じ同期 fake I/O を使い、lockDir / queue / tmp の directory state を追加して、step hook から tmp だけを削除する。mkdir と file operation は状態と順序を記録し、親 directory が無い時の ENOENT、補修前後の path を決定的に観測する。これらは fake I/O の契約検証であり、実 OS の掃除や物理 filesystem 測定ではない。既存の `ownSnapshotRootEntries` / U-SNAPLOCK-029 による lock dir 全体の掃除対象除外は維持する。
+
 | ID | 対象 | 入力 | 期待 (設計の節) |
 |---|---|---|---|
 | `U-SNAPLOCK-014` | nested / skip_ci の経路 | 世代 1 (lockId `L1`) が在る lock dir。`resolveMode` の stub が (a) `nested` (b) 常に `skip_ci` | (a) `{ kind: "nested", generation: 1 }` と `snapshot-lock: nested` の行、(b) `{ kind: "skipped_ci" }` と `snapshot-lock: skipped reason=ci` の行。両方とも書き込み系の操作 (mkdir / writeFile / rename / link / unlink) が 0 回、`observeIdentity` の呼び出しが 0 回。(b) は lock dir への操作 (readFile / readdir を含む) が 0 回 (§8、I5) |
@@ -72,6 +74,9 @@ issue: 1665
 | `U-SNAPLOCK-023` | 自分の identity と Windows observer 境界 | `observeIdentity(自分の pid)` が (a) `"query_failed"` (b) null (c) startToken null の identity。Windows boundary fixture が (d) `GetProcessById` 呼び出しの `ArgumentException` (PID 不在) (e) `GetProcessById` access denied (f) 成功した lookup 後の `StartTime` getter failure (g) PowerShell launch error (h) timeout (i) nonzero exit (j) malformed stdout を返す | (a) `{ kind: "unavailable", reason: "query_failed" }`、(b)(c) `{ kind: "unavailable", reason: "identity_unavailable" }` で、いずれも書き込み系の操作が 0 回。(d) は `null`、(e)〜(j) は全て `"query_failed"` とし、presence `true` で分類した結果は全て `live` (K4、U-SNAPLOCK-006)。Windows の実 observer は旧 CIM と byte-for-byte 同じ non-empty token を返し、repeat observation でも一致し、PowerShell の absolute path を使って PATH lookup に依存しない (設計 §14 item 4、手順書 §2.2 手順 1・§3.2 K4、I4) |
 | `U-SNAPLOCK-024` | 待っている間の行 | 時計を注入する。current は世代 1 が live で、130,000 ms 後に `released-1` が現れる。maxWait 600000 | `waiting` 1 行、`still-waiting` 2 行 (60,000 ms と 120,000 ms)、`acquired` 1 行の計 4 行だけ (§9、I10) (c) 同じ設定で、`waiting` 行と `still-waiting` 行の両方に `holder_repo` と `held_ms` の key があり、`still-waiting` 行には `holder_pid` もある。値は実際の holder (世代 1 の記録) のもので、`holder_pid` はその runner.pid、`holder_repo` はその repoRoot。`held_ms` は holder の `acquiredAt` からの経過で、待ち始めの行は `0`、`still-waiting` は `60000`、`120000` (待ち時間 `waited_ms` と同じ値になる設定にしない: holder の `acquiredAt` を待ち始めより前にした別ケースで、`held_ms` が `waited_ms` と holder の経過の差だけ大きいことも見る)。(d) holder の `acquiredAt` が `null` か解釈できない時刻のとき、`held_ms` は空で、`holder_pid` と `holder_repo` は記録の値のまま、例外なく待ちを続ける (§9) |
 | `U-SNAPLOCK-025` | 範囲 | 同じ tmpRoot で repoRoot が違う 2 回の取得。1 回目は取得して解放しない。テストは 1 回目の後に hint を消す (hint の変異が 025 に効かないようにするため)。2 回目は maxWait 0 で、`classify` の stub は 1 回目の記録を `live` とする | 2 回目は busy で、holder の lockId が 1 回目のもの (§4、I8) |
+| `U-SNAPLOCK-035` | 待機中に消えた `tmp/` の限定修復 | lockDir、queue、current generation、および自分の有効な queue claim を用意して待機 session を開始する。初回 prepare 後、`tmp/` だけを削除する fake directory state を step hook で注入し、current generation が free になって attempt に進む。(a) 必要な状態が全て整合、(b) lockDir、queue、current generation、または自分のclaimのいずれかが欠落・不一致 | (a) `tmp/` だけを再作成した後に世代作成へ進み、既存世代とclaimは不変。(b) `tmp/` のmkdir・世代link 0、既存の unavailable 結果で終了する。別のlive generationが現れた場合は修復せずwalkへ戻る (手順書 §2.2) |
+| `U-SNAPLOCK-036` | release直前に消えた `tmp/` の限定修復 | acquired handle と一致する現世代、queue dirを置き、release直前に `tmp/` だけを削除する。(a) handle所有者・世代が一致し `released-g` が無い、(b) 現世代欠落 / handle所有者不一致 / queueまたはlockDir欠落 / released印あり | (a) `tmp/` のみを作り直し、`released-g` を一度作る。gen/queueは不変、release-failed行なし。(b) 補修mkdirをせず、従来のrelease失敗契約で例外を投げず `release-failed` を出す。世代を変更しない (手順書 §2.4、I2、I7) |
+| `U-SNAPLOCK-037` | 次の新規 acquisition の既存 prepare | 前holderが終了し、世代記録は残っているが `tmp/` が無い lock dirから新規 acquisition を行う | 通常の `prepare()` が既存どおり必要なディレクトリを準備し、次世代取得に成功する。in-flight repair helperを通さず、世代とqueueの規則・cleanup対象は変わらない (手順書 §2.2) |
 | `U-SNAPLOCK-031` | 記録の読み取りの境界 (r1 の FLAG 2) | `gen-1.json` (他者の記録) が在り `released-1` は無い。link はどの番号にも成功する (偽の io)。maxWait 0 で (a) `gen-1.json` の readFile が `EACCES` を投げる (b) 同じく `EIO` (c) `gen-1.json` の中身が `"{"`。(d) maxWait 4000、`classify` の stub は `live`。step hook で、2 回目の walk の `gen-1.json` の readFile の直前に `gen-1.json` を偽の fs から消す (e) `gen-1.json` は無く、maxWait 4000 で待っている者 W の `queue/W.json` の readFile が `EACCES` を投げる | (a)(b)(c) unavailable で reason が `EACCES` / `EIO` / `malformed`、`gen-2.json` への link が 0 回、`classify` の stub の呼び出しが 0 回。(d) unavailable で reason `generation_missing`、link が 0 回。(e) unavailable で reason `EACCES`、`gen-1.json` への link が 0 回 (手順書 §3.1、§3.3、I11) |
 | `U-SNAPLOCK-032` | hint は助言に過ぎない | `gen-1`〜`gen-5` と `released-1`〜`released-4` が在り、世代 5 は `classify` の stub で `live`、maxWait 0。hint が (a) `3` (低い) (b) `abc` (c) `50` (大きすぎる) (d) readFile が `EACCES` を投げる (e) 無い。(f) `released-5` も在り、hint は `50` | (a)〜(e) busy で holder は世代 5、link が 0 回、unavailable を返さない。(f) acquired で世代 6、link は `gen-6.json` への 1 回だけ、終了時の hint の中身が `6` (手順書 §2.1、§2.4、I12) |
 
@@ -269,6 +274,8 @@ block E の中で重ならない理由: 033 は純関数だけを呼ぶので、
 
 ## 6. 注記
 
+- U-SNAPLOCK-035〜037 は #2789 の pair amendment で追加する。変異対応は既存 M01〜M79 の表とは独立した focused extension として扱う: M80 (待機中の tmp 欠落を修復しない) は 035、M81 (release 時の tmp 欠落を修復しない) は 036、M82 (新規 acquisition の既存 prepare 挙動を変える) は 037 だけで検出する。FakeLockFs の directory state を使い、過剰な prepare が lockDir / queue / generation を再作成・変更しないことも各 negative case で観測する。
+
 - 退役した候補 (022、030) は正式な oracle として扱わない。
 - U-TESTHYGIENE-050 / 051 の oracle の意味は変えない。観測の範囲を狭める方式は、029 の helper ではなく、`tests/support/private-tmpdir.ts` の `usePrivateTmpdir()` に定める (#1755)。これは `os.tmpdir()` の解決元である `TMPDIR` / `TEMP` / `TMP` を、test ごとの空の一時ルートへ切り替える。旧記述の「029 の helper を使う」は、この方式で置き換える。
 - 方式の理由: 別のテストファイルは別 worker で並行に走り、同じ OS の一時ディレクトリへ `ut-tdd-vitest-*` を作る。`<pid>-<ms>` で決まる runner の snapshot dir も衝突する。専用ルートへ切り替えれば、観測も衝突も自分のテストの中だけで決まる。
@@ -276,7 +283,7 @@ block E の中で重ならない理由: 033 は純関数だけを呼ぶので、
 - candidate の cleanup と `onTestFinished` の順序: `verifySnapshotCandidate` (`tests/support/snapshot-candidate.ts`) は action の前に `usePrivateTmpdir()` を呼ぶ。candidate の `cleanup()` は `verifySnapshotCandidate` の内側で、action の後に呼ぶ。環境変数の復元と専用ルートの削除は `onTestFinished` で行い、test 本体 (`verifySnapshotCandidate` を含む) が終わった後に走る。そのため、cleanup は専用ルートがまだ在る間に走り、復元と削除はその後になる。失敗時にも `onTestFinished` は走る。
 - M78 / M79 (2026-12-07) は U-SNAPLOCK-023 の固定 query failure reason と Windows observer failure boundary を検査する。既存の block E の M71〜M77 より後の番号だが、対象 oracle の block B に追加している。更新後の変異表は pair-freeze 前に機械確認する。
 - 既存の runner の oracle (`tests/vitest-snapshot-runner.test.ts`、`tests/snapshot-runner-argv-candidates.test.ts`、`tests/global-setup-fence.test.ts`、`tests/windows-ci-single-snapshot.test.ts`) の期待値は変えない。CI では `skip_ci`、runner の下では `nested` になり、どちらも子 process を起動しないので、clone より前の spawn の列 (U-SNAPARG の互換の検査) は変わらない。変える必要が出たら設計の改訂へ戻る。
-- 変異の ID (`M01`〜`M79`) は本書の中だけの番号であり、oracle の ID ではない。
+- 変異の ID (`M01`〜`M82`) は本書の中だけの番号であり、oracle の ID ではない。
 - r1b (#1712 の FLAG への契約改訂、2026-11-17): 019 の観測を「queue entry の公開の有無と終了時の有無」へ広げ (M70 を追加)、020 と 016 の境界 (rename の移動元と移動先の数え方、M33 と M45 の (c)) を定め、Red を Red 1 と Red 2 に分けた (§1、設計 §14)。019 の旧観測は、全件 `it.fails` の Red にならない (stub でも成り立つ) ため置き換えた。
 - 候補 ID の 030 / 031 は r1 の review の後に、032 は r2 の review の後に足した。番号は block の順でなく追加の順で、029 (block D) の後に続く。
 - r2 で退役した候補: 022 (整理) と 030 (検証の一覧)。設計から性質ごと無くなったので、表の列からも外した。番号は再利用しない。016 は「既存の世代ファイルを上書きしない」という性質を保ったまま、r2 の FLAG の interleaving (止まっていた取得者の link が、消えない後の番号で `EEXIST` になる) を加えた。020 は、取得の全体で何も消さないことを検査するように広げた。

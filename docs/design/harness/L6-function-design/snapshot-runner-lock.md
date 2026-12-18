@@ -1,18 +1,18 @@
 ---
 layer: L6
 artifact_type: design_doc
-status: confirmed
+status: draft
 sub_doc: function-spec
 artifact_role: topic_snapshot_runner_lock
 pair_artifact: docs/test-design/harness/L7-snapshot-runner-lock-test-design.md
 related_l0: docs/governance/ut-tdd-agent-harness-concept_v3.1.md
 next_pair_freeze: L7
 created: 2026-11-13
-updated: 2026-12-07
+updated: 2026-12-18
 issue: 1665
 ---
 
-> **L6 contract marker**: 本書は snapshot runner (`scripts/run-vitest-snapshot.ts`) の**同時実行の排他**の契約である (未実装の目標契約)。判定は `src/runtime/snapshot-runner-lock.ts` の純関数 (`resolveSnapshotLockMode` / `parseSnapshotLockWaitMs` / `presenceFromKill` / `interpretSnapshotLockRead` / `classifySnapshotLockClaim` / `decideSnapshotLockStep` / `identityProbeDue` / `snapshotStageEnv` / `snapshotLockDir`) が持ち、ファイルの操作と process の観測は port 越しに注入する。取得・解放の手順とその安全性の論証、記録の読み取りと生存の分類と失敗の扱いは `snapshot-runner-lock-protocol.md` (以下「手順書」) に分けた (本書の §5 と §7 はそこを指す)。型と DbC は §11 にまとめる。oracle は `docs/test-design/harness/L7-snapshot-runner-lock-test-design.md` の正式 ID `U-SNAPLOCK-001`〜`034` (022 と 030 は r2 で退役。033 と 034 は §16 の worker 数の上限) が固定する。行番号と実測は 2026-11-13 の `main` (`09ce4e761`)、Windows 11、node v24.22.3 で取った。
+> **L6 contract marker**: 本書は snapshot runner (`scripts/run-vitest-snapshot.ts`) の**同時実行の排他**の契約である (未実装の目標契約)。判定は `src/runtime/snapshot-runner-lock.ts` の純関数 (`resolveSnapshotLockMode` / `parseSnapshotLockWaitMs` / `presenceFromKill` / `interpretSnapshotLockRead` / `classifySnapshotLockClaim` / `decideSnapshotLockStep` / `identityProbeDue` / `snapshotStageEnv` / `snapshotLockDir`) が持ち、ファイルの操作と process の観測は port 越しに注入する。取得・解放の手順とその安全性の論証、記録の読み取りと生存の分類と失敗の扱いは `snapshot-runner-lock-protocol.md` (以下「手順書」) に分けた (本書の §5 と §7 はそこを指す)。型と DbC は §11 にまとめる。oracle は `docs/test-design/harness/L7-snapshot-runner-lock-test-design.md` の正式 ID `U-SNAPLOCK-001`〜`037` (022 と 030 は r2 で退役。033 と 034 は §16 の worker 数の上限) が固定する。行番号と実測は 2026-11-13 の `main` (`09ce4e761`)、Windows 11、node v24.22.3 で取った。
 
 # snapshot runner の同時実行の排他 — 関数設計 (issue #1665)
 
@@ -87,6 +87,7 @@ issue: 1665
   - `hint`: walk を始める世代番号の助言 (手順書 §2.4)。lock の記録ではなく、排他の判定に使わない。
 - 世代ファイルと `released-*` は一度作ったら消さず、rename も書き換えもしない (手順書 §2.4。履歴は上限なく残る)。
 - 記録は必ず `tmp/` に全て書いて閉じてから、link (世代ファイル) か rename (queue entry、名前は自分だけのもの) で公開する。**公開された記録は最初から完全な内容を持つ**ので、読めた内容が壊れているのは、この契約の外の書き込みか媒体の障害である (手順書 §3.1 の「壊れている」を fail-close にする根拠)。
+- 初回の `prepare` 後、待機中または取得者の解放時に `tmp/` だけが無いことを検出した場合は、手順書 §2.2 の整合条件を満たすときに限って `tmp/` を再作成する。`lockDir`、`queue/`、世代記録、queue claim は再作成・置換しない。既存の snapshot-root cleanup 選定は変えず、lock dir 全体を対象にしない。
 - 前提: lock dir の中のファイルを runner 以外 (人の手、他の tool) が消したり書き換えたりしないこと。これを破った場合の排他は保証しない。lock dir は local の fs に在ること (network fs の link の性質は前提にしない)。
 - 限界: user ごとに `os.tmpdir()` が違う構成 (別の OS user、WSL2 と Windows の混在、`TMP` を書き換える sandbox) では lock が分かれる。分かれたことが見えるように、lock の行には必ず `lock=<dir>` を出す (§9)。
 
