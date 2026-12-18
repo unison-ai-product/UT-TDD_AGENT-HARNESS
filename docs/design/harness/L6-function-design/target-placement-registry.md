@@ -175,7 +175,7 @@ vmodel の層の雛形以外の 3 つは、RP §3.1 の図に置き場が無い�
 | TPR-045 | path | `dev/README.md` | なし | 入れる | RP §3.1 |
 | TPR-079 | path | `dev/docs/process/` | `docs/process/` | 入れる | RP §3.5 の設計資料。`docs/process/evidence/g11-uat-review-design.md` と `g13-post-deploy-verification-design.md` を含む。O-09 の決定を本番行へ昇格し、TRN-016 から除外する |
 
-TPR-079 は仮計数でなく、`base_commit` の追跡 tree から通常の subtree 規則で対象 file を導出する。cf0fb9b78 のメモリ試算では移動行が 336→337、対象 file が 1545→1573 (28 file 増)、移動先衝突は 0。これらは設計時の整合証跡であり、実装時の registry / file 件数を固定値にしない。
+TPR-079 は仮計数でなく、`base_commit` の追跡 tree から通常の subtree 規則で対象 file を導出する。cf0fb9b78 の全追跡 tree を用いたメモリ試算では、実 `TARGET_PLACEMENT_ROWS` と `PRODUCTION_ROW_IDS` に TPR-079 を追加し、実 `TRANSITIONAL_PLACEMENT_ROWS` から TRN-016 を除いた上で `rowsToMoves` を実行・展開した結果、移動行は 336→337、対象 file は 1545→1573 (28 file 増)、移動先衝突は 0。これらは設計時の整合証跡であり、実装時の registry / file 件数を固定値にしない。
 
 - 実測の件数 (base `c3bcc82b9`): `docs/test-design/harness/` の直下の file は、`L7-` 151、`L8-` 1、`L9-` 3、`L10-` 1、`L11-` 0、`L12-` 3、`L13-` 0、`L14-` 2、層番号で始まらないもの 2 (§8 の O-07)。`L11-` と `L13-` は 0 件なので、TPR-034・TPR-036 は表に行を出さない (§5 の規則 5)。
 - TPR-034 と TPR-035、TPR-071 と TPR-072 は同じ dir に入る (v3.1 の L11 と L12 の合流)。名前が衝突すると RP §4.1 の規則 4・5 で表が不合格になる。base `c3bcc82b9` では衝突しない (`L12-trace-uat.md` と `L12-acceptance-test-design.md`) が、本番の `base_commit` の検証で判定する (RP §4.1 の「連鎖・入れ替え・合流」)。
