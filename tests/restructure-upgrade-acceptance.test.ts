@@ -40,11 +40,14 @@ function fixtureSource(tableMoves: Array<{ from: string }> | null, existing: str
   return root;
 }
 
+// 実行する script は 1 本なので、execution snapshot の読み取りはここ 1 箇所に集める。
+const upgradeScriptPath = () => join(headSnapshotRoot(), "scripts/at-restructure-upgrade-083.mjs");
+
 function runUpgradeScript(source: string, work: string, origin?: string) {
   return spawnSync(
     "node",
     [
-      join(headSnapshotRoot(), "scripts/at-restructure-upgrade-083.mjs"),
+      upgradeScriptPath(),
       "--source-dir",
       source,
       "--work",
@@ -393,7 +396,7 @@ describe("restructure upgrade acceptance (#2421)", () => {
   });
 
   it("CANDIDATE-U-RSTUP-010: 入力の不足は work を作らず exit 2、更新先の作成失敗も証跡を残す", () => {
-    const script = join(headSnapshotRoot(), "scripts/at-restructure-upgrade-083.mjs");
+    const script = upgradeScriptPath();
     const rehearse = (source: string, work: string, evidence: string) =>
       spawnSync(
         "node",
