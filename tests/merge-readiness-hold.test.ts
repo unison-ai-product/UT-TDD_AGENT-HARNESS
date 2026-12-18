@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { parse as parseYaml } from "yaml";
 import type { HoldFacts } from "../src/feedback/merge-hold.ts";
+import { readGhHoldFacts, readGhHoldFactsAsync } from "../src/feedback/merge-hold-github.ts";
 import {
   type CommitStatusEntry,
   collectPaged,
@@ -222,6 +223,85 @@ describe("ページ送り (merge-hold の最新 status の取りこぼし防止)
     const result = await publishHoldStatus({ pr: 9, ports: rec.ports, now: () => T0 });
     expect(result.reason).toBe("stale_decision_skipped");
     expect(rec.statuses).toHaveLength(0);
+  });
+
+  it("50 ページ目が満杯なら部分 status で判定・投稿しない", async () => {
+    const statuses: Array<{ state: string; description: string }> = [];
+    const requested: number[] = [];
+    const pages = Array.from({ length: 50 }, (_, page) =>
+      Array.from({ length: 100 }, (_, i) => ({
+        context: `other-${page}-${i}`,
+        state: "success",
+        description: "",
+      })),
+    );
+    const ports: HoldStatusPorts = {
+      viewPullRequest: () => ({ headRefOid: HEAD, state: "OPEN" }),
+      readHoldFacts: () => clean,
+      listOpenPullRequestsWithHead: () => [9],
+      listCommitStatuses: (_sha) =>
+        collectPaged((page) => {
+          requested.push(page);
+          return pages[page - 1] ?? [];
+        }, 100),
+      createCommitStatus: (entry) => void statuses.push(entry),
+    };
+    await expect(publishHoldStatus({ pr: 9, ports, now: () => T0 })).rejects.toThrow(
+      "commit status pagination limit reached",
+    );
+    expect(requested).toEqual(Array.from({ length: 50 }, (_, i) => i + 1));
+    expect(statuses).toHaveLength(0);
+  });
+});
+
+describe("merge-hold async GitHub facts adapter", () => {
+  const prJson = JSON.stringify({
+    labels: [{ name: "hold" }],
+    body: "Refs #7",
+    closingIssuesReferences: [],
+  });
+  const issueJson = JSON.stringify({ state: "OPEN", labels: [{ name: "hold" }] });
+
+  it("同期版と同じ事実を返す", async () => {
+    const sync = readGhHoldFacts(9, (_command, args) => (args[0] === "pr" ? prJson : issueJson));
+    const asyncResult = await readGhHoldFactsAsync(9, async (args) =>
+      args[0] === "pr" ? prJson : issueJson,
+    );
+    expect(asyncResult).toEqual(sync);
+    expect(asyncResult).toEqual({
+      prLabels: ["hold"],
+      issues: [{ number: 7, state: "OPEN", labels: ["hold"] }],
+      unreadable: [],
+      labelsReadable: true,
+    });
+  });
+
+  it("非同期 PR 読取の reject と不正 JSON は unreadable にする", async () => {
+    await expect(
+      readGhHoldFactsAsync(9, async () => Promise.reject(new Error("offline"))),
+    ).resolves.toEqual({
+      prLabels: [],
+      issues: [],
+      unreadable: [],
+      labelsReadable: false,
+    });
+    await expect(readGhHoldFactsAsync(9, async () => "{")).resolves.toMatchObject({
+      labelsReadable: false,
+    });
+  });
+
+  it("非同期 Issue 読取の reject と不正 JSON は Issue だけを unreadable にする", async () => {
+    for (const badIssue of [() => Promise.reject(new Error("offline")), () => "{"]) {
+      const facts = await readGhHoldFactsAsync(9, async (args) =>
+        args[0] === "pr" ? prJson : await badIssue(),
+      );
+      expect(facts).toEqual({
+        prLabels: ["hold"],
+        issues: [],
+        unreadable: [7],
+        labelsReadable: true,
+      });
+    }
   });
 });
 
