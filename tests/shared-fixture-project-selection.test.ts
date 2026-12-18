@@ -27,9 +27,7 @@ describe("global setup shared fixture project selection", () => {
 
       expect(shouldPrebuildSharedFixtures(project([nonConsumerPath]), {})).toBe(false);
       expect(shouldPrebuildSharedFixtures(project([consumerPath]), {})).toBe(true);
-      expect(shouldPrebuildSharedFixtures(project([nonConsumerPath, consumerPath]), {})).toBe(
-        true,
-      );
+      expect(shouldPrebuildSharedFixtures(project([nonConsumerPath, consumerPath]), {})).toBe(true);
       expect(shouldPrebuildSharedFixtures(project([]), {})).toBe(false);
     } finally {
       rmSync(fixtureRoot, { recursive: true, force: true });
