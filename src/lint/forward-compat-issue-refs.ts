@@ -26,23 +26,38 @@ export interface IssueRefConfig {
   previousGrandfathered: readonly string[] | null;
 }
 
-const FENCE = /^\s*(```|~~~)/;
-const INLINE_CODE = /`[^`\n]*`/g;
+const FENCE_OPEN = /^ {0,3}(`{3,}|~{3,})/;
+// 複数 backtick の inline code (同じ長さの backtick 列で閉じる)。
+const INLINE_CODE = /(`+)(?!`)[^\n]*?[^`\n]\1(?!`)|(`+)(?!`)\2(?!`)/g;
 const URL = /https?:\/\/\S+/g;
 const ISSUE_REF = /#(\d+)(?![0-9A-Za-z_])/g;
 const QUALIFIER = /[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
+// link 先 `](...#N`: `](` の後に空白と `)` を挟まず `#` に届く。普通の括弧 `(#N)` は含まない。
+const LINK_TARGET = /\]\([^)\s]*$/;
+// 数字だけの 6 桁・8 桁は色コード (L6 §6 の色コード)。3・4 桁は L6 が定めないので Issue 参照のまま扱う。
+const DIGIT_COLOR = /^(?:\d{6}|\d{8})$/;
 
 const blank = (s: string): string => s.replace(/[^\n]/g, " ");
 
+/** 開いている fence。閉じるのは同じ文字で、開きと同じか長い列だけの行 (CommonMark)。 */
+function closesFence(line: string, open: { char: string; length: number }): boolean {
+  const m = /^ {0,3}(`+|~+)\s*$/.exec(line);
+  return m !== null && m[1][0] === open.char && m[1].length >= open.length;
+}
+
 /** 数えない場所 (fenced code、inline code、URL) を同じ長さの空白に置き換える。行番号と列は保つ。 */
 function maskLines(text: string): string[] {
-  let inFence = false;
+  let open: { char: string; length: number } | null = null;
   return text.split(/\r?\n/).map((line) => {
-    if (FENCE.test(line)) {
-      inFence = !inFence;
+    if (open !== null) {
+      if (closesFence(line, open)) open = null;
       return blank(line);
     }
-    if (inFence) return blank(line);
+    const fence = FENCE_OPEN.exec(line);
+    if (fence !== null && !(fence[1][0] === "`" && line.slice(fence[0].length).includes("`"))) {
+      open = { char: fence[1][0], length: fence[1].length };
+      return blank(line);
+    }
     return line.replace(INLINE_CODE, blank).replace(URL, blank);
   });
 }
@@ -52,8 +67,10 @@ function bareRefsIn(doc: IssueRefDoc): IssueRefFinding[] {
   maskLines(doc.text).forEach((line, index) => {
     for (const match of line.matchAll(ISSUE_REF)) {
       const at = match.index ?? 0;
-      if (at > 0 && line[at - 1] === "(") continue; // anchor: [x](#section)
-      if (QUALIFIER.test(line.slice(0, at))) continue; // owner/repo#N は正
+      const before = line.slice(0, at);
+      if (LINK_TARGET.test(before)) continue; // link 先の anchor: [x](#section)
+      if (DIGIT_COLOR.test(match[1])) continue; // 色コード #123456
+      if (QUALIFIER.test(before)) continue; // owner/repo#N は正
       findings.push({ rule: "issue-ref-bare", subject: doc.path, line: index + 1 });
     }
   });

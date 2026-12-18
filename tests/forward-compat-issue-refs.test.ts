@@ -64,4 +64,33 @@ describe("forward-compat issue-ref lint (AC-111 c)", () => {
       { rule: "issue-ref-baseline-grew", subject: DOC, line: 0 },
     ]);
   });
+
+  describe("review r1 FLAG の是正 (L6 §6 の数えない場所と anchor)", () => {
+    const refs = (text: string) =>
+      checkIssueRefs({ docs: [{ path: DOC, text }], config: config() });
+    const bare = (line: number) => ({ rule: "issue-ref-bare", subject: DOC, line });
+
+    it("CANDIDATE-U-FCR-012: 数字だけの 6 桁・8 桁の色コードは数えない", () => {
+      expect(refs("color: #123456;\nbg #00112233 here\n")).toEqual([]);
+    });
+
+    it("CANDIDATE-U-FCR-012: fence は同じ文字・同じ以上の長さで閉じる (4 個の中の 3 個では閉じない)", () => {
+      const text = ["````", "```", "#2319", "```", "````", "#2320", ""].join("\n");
+      expect(refs(text)).toEqual([bare(6)]);
+    });
+
+    it("CANDIDATE-U-FCR-012: 種類の違う fence は閉じず、~~~ の中の ``` も閉じない", () => {
+      const text = ["~~~", "```", "#2319", "```", "~~~", "#2320", ""].join("\n");
+      expect(refs(text)).toEqual([bare(6)]);
+    });
+
+    it("CANDIDATE-U-FCR-011: 括弧だけで囲んだ (#N) は拒否し、link 先の ](...#N) は数えない", () => {
+      expect(refs("See (#2319) for details.\n")).toEqual([bare(1)]);
+      expect(refs("[x](other.md#2319) and [y](#2319)\n")).toEqual([]);
+    });
+
+    it("CANDIDATE-U-FCR-012: 複数 backtick の inline code の中の # は数えない", () => {
+      expect(refs("a ``x ` #2319`` b\n")).toEqual([]);
+    });
+  });
 });
