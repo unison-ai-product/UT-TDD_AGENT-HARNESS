@@ -5,7 +5,7 @@ executed_at_layer: L7
 artifact_type: test_design
 pair_artifact: docs/design/harness/L6-function-design/plan-mechanism-retirement.md
 status: draft
-updated: 2026-11-16
+updated: 2026-12-18
 issue: 1379
 ---
 
@@ -103,6 +103,14 @@ U-TORDER-003, U-TORDER-004, U-TORDER-005, U-XREVIEW-001, U-XREVIEW-002, U-XREVIE
 
 
 Git diff adapter の確定した部分保持: tests/plan-admission-git-diff-adapter.test.ts の readAdmissionGitDiff では、Bで `plan領域からのrename流出を削除としてfail-close対象にする` caseだけを退役する。generic name-status / NUL / path / ref / rename / statusの保証は `tests/design-protection.test.ts` の既存 `U-DPROT-003/004/007/011/012/013/019/021/029/031` で保護し、helper移動後も同じtest/assertionを維持する。`readAdmissionGitDiff` のPLAN path filter、base/head blob読取り（rename両側、modified前後、missing blob / invalid UTF-8）と対応するprivate API/assertionsはhelper抽出中も元のPLAN adapter/testに保持する。後続のPLAN caller/source退役時にprivate API/assertionsとtest全体を一緒に退役し、PLAN blob処理をgeneric `GitChange` へ移さない。
+
+## 3.2 U-PLANSCH / U-PLANLINT の削除済み oracle ID (§3 の152 IDとは別枠)
+
+以下の10 IDは `docs/test-design/harness/L7-unit-test-design.md` に個別 oracle 行として宣言されていた。Issue #1379 / PR #1756 の commit `0e5170f79` が各行を削除した。PLAN-only design family の退役境界は Issue #2040 / PR #2703 に記録されている。ここでは削除前の個別 ID と履歴を記録し、§3 の Issue #1379 による152 ID集合には含めない。これは新しい oracle 宣言ではない。U-PLANSCH の6 IDをこの節に、U-PLANLINT の4 IDを [PLAN lint library retirement §4](L7-plan-lint-library-retirement-test-design.md#4-u-planlint-旧-oracle-id-の退役履歴) に記録する。
+
+| Family | 退役した個別 ID |
+|---|---|
+| U-PLANSCH | `U-PLANSCH-001`, `U-PLANSCH-002`, `U-PLANSCH-003`, `U-PLANSCH-004`, `U-PLANSCH-005`, `U-PLANSCH-006` |
 
 ## 4. oracle影響の三状態比較とBのbaseline同期
 

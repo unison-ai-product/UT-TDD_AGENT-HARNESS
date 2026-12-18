@@ -34,6 +34,7 @@ import {
 import { buildAdapterPlan } from "../src/runtime/adapter.ts";
 import { claudeProjectSlug } from "../src/state-db/token-tracker.ts";
 import { MODEL_IDS } from "../src/team/model-policy.ts";
+import { useFakeProviderBins } from "./support/review-home-fixture.ts";
 
 // 契約: docs/design/harness/L6-function-design/self-review-denial.md (Issue #2480)
 // oracle: docs/test-design/harness/L7-self-review-denial-test-design.md
@@ -375,6 +376,7 @@ describe("(c) 委譲の配線 (executeAdapterPlanForCli)", () => {
 
   /** author は claude、reviewer は codex の strict な review を、差し替えた spawnSync で実行する。 */
   function delegate(homes: (root: string) => { authorHome: string; reviewerHome: string }) {
+    useFakeProviderBins();
     const root = tempDir("ut-tdd-srden-wire-");
     execFileSync("git", ["init", "--quiet"], { cwd: root, windowsHide: true, stdio: "ignore" });
     vi.spyOn(process, "cwd").mockReturnValue(root);

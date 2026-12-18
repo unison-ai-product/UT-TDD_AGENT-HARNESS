@@ -48,3 +48,11 @@ updated: 2026-11-30
 | `CANDIDATE-U-D5-005` | 後続の削除 PR の main で L14 監査、oracle trace、lint-wiring、repository-read roster と設計とテスト設計に残る現在の参照を比較する | 有効な参照がすべて解決し、退役した実行入口や roster 行が残らない。既存の G9 ST-FUNC-01/01b は #1705 の未接合として扱い、履歴の path の存在だけで PASS に変えない |
 
 初回の書面確認は、候補の入力と期待結果が L6 と対応するか、既存テストの path と predicate が一致するかを扱う。後続の L14 証跡の付け替えでは、同じ revision で正例と負例の実行記録を採る。その後に宣言・引用を先に退役し、別 PR のコード削除後にも main の回帰を確認する。
+
+## 4. U-PLANLINT 旧 oracle ID の退役履歴
+
+以下の4 IDは、旧 `docs/test-design/harness/L7-unit-test-design.md` に個別 oracle 行として宣言されていた。Issue #1379 / PR #1756 の commit `0e5170f79` が各行を削除した。PLAN-only design family の退役境界は Issue #2040 / PR #2703 に記録されている。ここで記録する ID は退役履歴であり、新しい oracle 宣言ではない。Issue #1379 の36 file 処分表・152 ID集合には含めない。
+
+| Family | 退役した個別 ID |
+| --- | --- |
+| U-PLANLINT | `U-PLANLINT-001`, `U-PLANLINT-002`, `U-PLANLINT-003`, `U-PLANLINT-004` |

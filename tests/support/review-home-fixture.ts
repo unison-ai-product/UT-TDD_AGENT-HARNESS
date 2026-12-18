@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { onTestFinished } from "vitest";
@@ -24,4 +24,39 @@ export function withReviewHome(repoRoot: string): string {
     rmSync(home, { recursive: true, force: true });
   });
   return repoRoot;
+}
+
+// CI には claude / codex が無い。解決先として存在するファイルを指し、起動は test の spawn 注入が受ける
+// (L6 provider-command-resolution §3)。test の終了時に環境変数を戻す。
+export function useFakeProviderBins(): void {
+  const dir = mkdtempSync(join(tmpdir(), "ut-tdd-fake-bins-"));
+  const fake = join(dir, "provider");
+  writeFileSync(fake, "");
+  const keys = ["UT_TDD_CODEX_BIN", "UT_TDD_CLAUDE_BIN"] as const;
+  const saved = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
+  for (const key of keys) process.env[key] = fake;
+  onTestFinished(() => {
+    for (const key of keys) {
+      if (saved[key] === undefined) delete process.env[key];
+      else process.env[key] = saved[key];
+    }
+    rmSync(dir, { recursive: true, force: true });
+  });
+}
+
+// 隔離した canary の home 一式を作り、home を返す。strict review は private memory の保存先 (claude / codex)
+// が実在することを要求する (#2480 AC-063 c) ので、consumer (`<root>/consumer`) の保存先も作る。
+export function prepareIsolatedHomes(root: string): string {
+  const home = join(root, "home");
+  const slug = claudeProjectSlug(join(realpathSync.native(root), "consumer"));
+  for (const directory of [
+    home,
+    join(root, "appdata"),
+    join(root, "localappdata"),
+    join(root, "codex-home"),
+    join(home, ".claude", "projects", slug, "memory"),
+    join(home, ".codex", "memories"),
+  ])
+    mkdirSync(directory, { recursive: true });
+  return home;
 }
