@@ -21,7 +21,7 @@ describe("global setup shared fixture project selection", () => {
       const nonConsumerPath = join(fixtureRoot, "plain.test.ts");
       writeFileSync(
         consumerPath,
-        ["import { createCleanPack }", "from \"./pack-", "consumer-runtime.ts\";"].join(""),
+        ["import { createCleanPack }", 'from "./pack-', 'consumer-runtime.ts";'].join(""),
       );
       writeFileSync(nonConsumerPath, "export const plainTest = true;");
 
