@@ -64,6 +64,50 @@ const G11_REQUIRED_ARTIFACTS = ["end_to_end_trace_review", "po_uat_decision"];
 const G11_EVIDENCE_FAMILIES = ["TRACE", "UAT"];
 const G12_REQUIRED_ARTIFACTS = ["deploy_receipt", "acceptance_results", "rollback_readiness"];
 const G12_EVIDENCE_FAMILIES = ["AT", "DEPLOY"];
+const L9_REQUIRED_ARTIFACTS = ["integration_manifest", "integration_results"];
+const L9_EVIDENCE_FAMILIES = ["IT"];
+const ISSUE_URL = "https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/";
+
+// 層切替で欠落も上書きも許さない旧 gate の単一値 field (§3)。
+// governance_artifact は move table の行で変わるため path 検査だけに留め、ここには置かない。
+const G11_PRESERVED: Record<string, string> = {
+  approval_role: "PO/TL",
+  defect_routing: "reverse_to_owning_layer",
+  verification_issue: `${ISSUE_URL}1582`,
+  case_id_prefix: "UAT-",
+  evidence_manifest: ".ut-tdd/evidence/g11-uat/engine-swap.json",
+};
+const G12_PRESERVED: Record<string, string> = {
+  exit_criteria: "deployment_verified_and_all_mandatory_acceptance_cases_green",
+  defect_routing: "rollback_or_reverse_to_L3_L7",
+  approval_role: "PO/TL",
+  verification_issue: `${ISSUE_URL}1583`,
+  case_id_prefix: "AT-",
+  evidence_manifest: ".ut-tdd/evidence/g12-acceptance/engine-swap.json",
+};
+/** 旧 L8/G8 integration の移し先である新 L9 (§3)。 */
+const L9_PRESERVED: Record<string, string> = {
+  exit_criteria: "mandatory_integration_cases_green_and_defects_routed",
+  defect_routing: "reverse_to_L5_or_L6",
+  approval_role: "QA/TL",
+  verification_issue: `${ISSUE_URL}1579`,
+  case_id_prefix: "IT-",
+  evidence_manifest: ".ut-tdd/evidence/g8-integration/engine-swap.json",
+};
+
+/** 各 field が存在し、旧 gate の値のまま保たれていることを検査する。置換も欠落も拒否する。 */
+function assertPreserved(
+  source: UnknownRecord,
+  expected: Record<string, string>,
+  label: string,
+): void {
+  for (const [key, value] of Object.entries(expected)) {
+    const actual = requiredString(source, key, label);
+    if (actual !== value) {
+      throw new Error(`${label}.${key} must stay ${value} actual=${actual}`);
+    }
+  }
+}
 
 /** v2 の path は正規 `docs/` と `dev/docs/` だけを許す。traversal・backslash・他 root は拒否する。 */
 export function assertV2GovernancePath(value: string, label: string): void {
@@ -141,6 +185,7 @@ function compileLegacyG11(value: unknown): CompiledLegacyObligation {
   const evidenceFamilies = stringArray(source, "evidence_families", label);
   assertIncludesAll(requiredArtifacts, G11_REQUIRED_ARTIFACTS, `${label}.required_artifacts`);
   assertIncludesAll(evidenceFamilies, G11_EVIDENCE_FAMILIES, `${label}.evidence_families`);
+  assertPreserved(source, G11_PRESERVED, label);
   const governanceArtifact = requiredString(source, "governance_artifact", label);
   const evidenceManifest = requiredString(source, "evidence_manifest", label);
   assertV2GovernancePath(governanceArtifact, `${label}.governance_artifact`);
@@ -187,15 +232,20 @@ function compileFinalL12(
   if (!l3Pairs.includes("L12")) throw new Error("L3.pair_layers must keep reciprocal L12");
   assertIncludesAll(l12.requiredArtifacts, G12_REQUIRED_ARTIFACTS, "L12.required_artifacts");
   assertIncludesAll(l12.evidenceFamilies, G12_EVIDENCE_FAMILIES, "L12.evidence_families");
+  assertPreserved(source, G12_PRESERVED, "L12");
   const legacy = source.legacy_obligations;
   if (!Array.isArray(legacy) || legacy.length !== 1) {
     throw new Error("L12.legacy_obligations must hold exactly one G11 object");
   }
-  const g11 = compileLegacyG11(legacy[0]);
-  if (g11.caseIdPrefix === l12.caseIdPrefix) {
-    throw new Error("L12.legacy_obligations[G11].case_id_prefix must differ from G12");
-  }
-  return { ...l12, legacyObligations: [g11] };
+  const defectRouting = requiredString(source, "defect_routing", "L12");
+  return { ...l12, defectRouting, legacyObligations: [compileLegacyG11(legacy[0])] };
+}
+
+/** 新 L9 は旧 L8/G8 integration の artifact・approval・provenance をそのまま持つ。 */
+function assertFinalL9(layers: unknown[], l9: CompiledVerificationObligation): void {
+  assertIncludesAll(l9.requiredArtifacts, L9_REQUIRED_ARTIFACTS, "L9.required_artifacts");
+  assertIncludesAll(l9.evidenceFamilies, L9_EVIDENCE_FAMILIES, "L9.evidence_families");
+  assertPreserved(record(findLayer(layers, "L9"), "L9"), L9_PRESERVED, "L9");
 }
 
 const finalPairException: PairExceptionCheck = (exception, declaredPairs) => {
@@ -214,6 +264,7 @@ export function compileRightArmContractV2(contract: UnknownRecord): CompiledRigh
   let obligations = compileRightArmObligations(layers, assertV2GovernancePath);
   if (stage === "final") {
     assertFinalL8(layers, obligations[0] as CompiledVerificationObligation);
+    assertFinalL9(layers, obligations[1] as CompiledVerificationObligation);
     obligations = obligations.map((entry) =>
       entry.layer === "L12" ? compileFinalL12(layers, entry) : entry,
     );

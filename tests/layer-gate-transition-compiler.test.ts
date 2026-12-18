@@ -196,6 +196,7 @@ describe("layer-gate-transition compiler v2", () => {
       requiredArtifacts: ["deploy_receipt", "acceptance_results", "rollback_readiness"],
       evidenceFamilies: ["AT", "DEPLOY"],
       approvalRole: "PO/TL",
+      defectRouting: "rollback_or_reverse_to_L3_L7",
     });
     expect(l12?.legacyObligations).toEqual([
       {
@@ -253,6 +254,68 @@ describe("layer-gate-transition compiler v2", () => {
     }
   });
 
+  it("CANDIDATE-U-LGTRANS-004: rejects a replaced G11 value and a missing or replaced G12 top-level field", () => {
+    const g11Replacements: Record<string, unknown> = {
+      approval_role: "worker",
+      defect_routing: "ignore",
+      verification_issue: "https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/9999",
+      case_id_prefix: "XX-",
+      evidence_manifest: ".ut-tdd/evidence/other/engine-swap.json",
+    };
+    for (const [key, value] of Object.entries(g11Replacements)) {
+      const contract = finalV2();
+      g11Of(contract)[key] = value;
+      expect(() => compileRightArmContract(contract), `G11 ${key}`).toThrow(
+        new RegExp(`legacy_obligations\\[G11\\]\\.${key}`),
+      );
+    }
+    const g12Replacements: Record<string, unknown> = {
+      exit_criteria: "anything",
+      defect_routing: "ignore",
+      approval_role: "worker",
+      verification_issue: "https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/9999",
+      case_id_prefix: "XX-",
+      evidence_manifest: ".ut-tdd/evidence/other/engine-swap.json",
+    };
+    for (const [key, value] of Object.entries(g12Replacements)) {
+      const missing = finalV2();
+      delete layer(missing, "L12")[key];
+      expect(() => compileRightArmContract(missing), `G12 missing ${key}`).toThrow(
+        new RegExp(`L12\\.${key}`),
+      );
+      const replaced = finalV2();
+      layer(replaced, "L12")[key] = value;
+      expect(() => compileRightArmContract(replaced), `G12 replaced ${key}`).toThrow(
+        new RegExp(`L12\\.${key}`),
+      );
+    }
+  });
+
+  it("CANDIDATE-U-LGTRANS-002: rejects a missing or replaced old integration field on the new L9", () => {
+    const replacements: Record<string, unknown> = {
+      required_artifacts: ["unrelated"],
+      evidence_families: ["ST"],
+      exit_criteria: "anything",
+      defect_routing: "ignore",
+      approval_role: "worker",
+      verification_issue: "https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/9999",
+      case_id_prefix: "XX-",
+      evidence_manifest: ".ut-tdd/evidence/other/engine-swap.json",
+    };
+    for (const [key, value] of Object.entries(replacements)) {
+      const missing = finalV2();
+      delete layer(missing, "L9")[key];
+      expect(() => compileRightArmContract(missing), `L9 missing ${key}`).toThrow(
+        new RegExp(`L9\\.${key}`),
+      );
+      const replaced = finalV2();
+      layer(replaced, "L9")[key] = value;
+      expect(() => compileRightArmContract(replaced), `L9 replaced ${key}`).toThrow(
+        new RegExp(`L9\\.${key}`),
+      );
+    }
+  });
+
   it("CANDIDATE-U-LGTRANS-006: keeps L3-L12 pair and accepts the legacy G11 L12 exception once", () => {
     const result = compileRightArmContract(finalV2());
     expect(result.obligations.find((entry) => entry.layer === "L12")?.pairLayers).toEqual(["L3"]);
@@ -263,6 +326,7 @@ describe("layer-gate-transition compiler v2", () => {
     const v1Result = compileRightArmContract(v1());
     expect(v1Result.pairExceptions.map((entry) => entry.layer)).toEqual(["L11", "L13"]);
     expect(v1Result.obligations.every((entry) => !("legacyObligations" in entry))).toBe(true);
+    expect(v1Result.obligations.every((entry) => !("defectRouting" in entry))).toBe(true);
   });
 
   it("CANDIDATE-U-LGTRANS-006: rejects a dropped L3-L12 pair, a narrowed exception, or a leftover L11 exception", () => {

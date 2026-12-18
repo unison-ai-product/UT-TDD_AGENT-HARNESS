@@ -40,6 +40,8 @@ export interface CompiledVerificationObligation {
   governanceArtifact: string;
   caseIdPrefix: string;
   evidenceManifest: string;
+  /** schema v2 の最終 topology の L12 (G12 rollback routing) にだけ付く。v1 の出力にはこの key 自体を出さない。 */
+  defectRouting?: string;
   /** schema v2 の最終 topology の L12 にだけ付く。v1 の出力にはこの key 自体を出さない。 */
   legacyObligations?: CompiledLegacyObligation[];
 }
