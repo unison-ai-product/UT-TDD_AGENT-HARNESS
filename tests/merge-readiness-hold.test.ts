@@ -459,6 +459,8 @@ describe("merge-hold.yml の静的検査 (CANDIDATE-U-MRDY-013)", () => {
     for (const job of Object.values(doc.jobs)) {
       for (const step of job.steps ?? []) {
         if (step.uses?.startsWith("actions/checkout@")) {
+          // ref の省略を許さない (pull_request の既定は merge ref)。既定ブランチと厳密に一致させる。
+          expect(step.with?.ref).toBe(`${"$"}{{ github.event.repository.default_branch }}`);
           expect(JSON.stringify(step.with ?? {})).not.toMatch(/head|refs\/pull/);
         }
       }
