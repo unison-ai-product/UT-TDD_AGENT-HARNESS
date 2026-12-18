@@ -131,3 +131,31 @@ export function canonicalizeVModelPath(path: string): string {
     "docs/$1",
   );
 }
+
+/**
+ * 配布 template の C1 名 (consumer に届く名前) から、harness 自身の source file を選ぶ
+ * (template-governance-dual-root.md §3.1)。写した path が実在すればそれを、無ければ C1 名を返す。
+ */
+export function selectTemplateSourcePath(
+  c1Path: string,
+  exists: (path: string) => boolean,
+): string {
+  const placed = placedAuthoringSourcePath(c1Path);
+  return placed !== null && exists(placed) ? placed : c1Path;
+}
+
+export function resolveTemplateSourcePath(repoRoot: string, c1Path: string): string {
+  return selectTemplateSourcePath(c1Path, (path) => existsSync(join(repoRoot, path)));
+}
+
+/**
+ * 旧配置の dir を、path 形の行 (`source === "<oldRel>/"`) がちょうど 1 つあるときだけ、
+ * その移動先の dir へ写す (§4.1)。`skills/` は classifyTargetPlacement では引けないため行を直接引く。
+ */
+export function placedRootDir(oldRel: string): string | null {
+  const source = `${normalizedPath(oldRel).replace(/\/+$/, "")}/`;
+  const targets = TARGET_PLACEMENT_ROWS.filter(
+    (row) => row.form !== "layer-files" && row.source === source,
+  ).map((row) => row.target.replace(/\/+$/, ""));
+  return targets.length === 1 ? (targets[0] as string) : null;
+}
