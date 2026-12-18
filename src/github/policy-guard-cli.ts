@@ -293,7 +293,7 @@ export async function runPolicyStageACommand(
           posted: { state: result.state, description },
         });
       } catch {
-        deps.write("harness-policy: 調停の再投稿に失敗した (pending のまま)");
+        deps.write("harness-policy: warning: 調停の再投稿に失敗した (pending のまま)");
       }
     }
   }
