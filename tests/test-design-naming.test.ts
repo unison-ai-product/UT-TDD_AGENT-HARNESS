@@ -8,10 +8,15 @@ import {
   loadTestDesignDocs,
   loadTestDesignLayerSets,
   type TestDesignDocEntry,
+  testDesignLayerSets,
   testDesignNamingMessages,
 } from "../src/lint/test-design-naming.ts";
 
 const LAYERS = loadTestDesignLayerSets(process.cwd());
+/** 小さな fixture 用に、与えた層だけを許可する層集合 (両配置共通)。 */
+function layersOf(...ids: string[]) {
+  return { legacy: new Set(ids), target: new Set(ids) };
+}
 const LEGACY = ["L7", "L8", "L9", "L10", "L12", "L14"];
 const TARGET = ["L7", "L8", "L9", "L10", "L11", "L12", "L14"];
 const DIR_OF: Record<string, string> = {
@@ -70,7 +75,7 @@ describe("test-design right-arm naming lint (U-TDNAME, PLAN-RECOVERY-09)", () =>
         { name: "README.md", executedAtLayer: null },
         { name: "proposal-document-coverage-routing.md", executedAtLayer: "L7-L14" },
       ],
-      LAYERS,
+      layersOf("L8", "L14"),
       {},
     );
     expect(r.ok).toBe(true);
@@ -83,7 +88,7 @@ describe("test-design right-arm naming lint (U-TDNAME, PLAN-RECOVERY-09)", () =>
         { name: "L1-operational-test-design.md", executedAtLayer: "L14" },
         { name: "L3-acceptance-test-design.md", executedAtLayer: "L12" },
       ],
-      LAYERS,
+      layersOf(),
       {},
     );
     expect(r.ok).toBe(false);
@@ -98,11 +103,12 @@ describe("test-design right-arm naming lint (U-TDNAME, PLAN-RECOVERY-09)", () =>
         { name: "L10-ux-validation-test-design.md", executedAtLayer: "L2" }, // 層不一致
         { name: "L9-system-test-design.md", executedAtLayer: null }, // 欠落
       ],
-      LAYERS,
+      layersOf("L9", "L10"),
       {},
     );
     expect(r.ok).toBe(false);
-    expect(r.violations).toHaveLength(3);
+    // 層の被覆 (tdn.layer_uncovered) は別の oracle。ここは命名・層不一致の 3 件を見る
+    expect(r.violations.filter((v) => !v.startsWith("tdn.layer_uncovered"))).toHaveLength(3);
     expect(testDesignNamingMessages(r)[0]).toContain("violation");
   });
 
@@ -133,7 +139,7 @@ describe("test-design right-arm naming lint (U-TDNAME, PLAN-RECOVERY-09)", () =>
       join(dir, "L8-integration-test-design.md"),
       '---\nexecuted_at_layer: "L8"  # 実施層\n---\n\n例: executed_at_layer: L99 と書く\n',
     );
-    const r = analyzeTestDesignNaming(loadTestDesignDocs(root), LAYERS);
+    const r = analyzeTestDesignNaming(loadTestDesignDocs(root), layersOf("L8"));
     expect(r.ok).toBe(true);
     expect(r.violations).toEqual([]);
   });
@@ -227,6 +233,14 @@ describe("test-design 命名検査の再編対応 (CANDIDATE-U-TDNV4, Issue #280
     const r = checkTestDesignNaming(root);
     expect(r.ok).toBe(false);
     expect(r.messages.join(";")).toContain("tdn.registry_unreadable");
+    // 不正な行を黙って捨てて合格にしない
+    const bad = testDesignLayerSets({
+      layers: [{ layer: "L7", v31_layers: ["L7"] }, { layer: 42 }],
+    });
+    expect(bad.unreadable).toBe(true);
+    const r2 = analyzeTestDesignNaming([{ name: docName("L7"), executedAtLayer: "L7" }], bad);
+    expect(r2.ok).toBe(false);
+    expect(r2.violations).toContain("tdn.registry_unreadable");
   });
 
   it("CANDIDATE-U-TDNV4-011: 許可層に無い L99 は目標・旧配置とも拒否", () => {

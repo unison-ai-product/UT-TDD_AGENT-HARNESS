@@ -59,37 +59,44 @@ const ALLOWED_NON_STANDARD = new Set(["README.md", "proposal-document-coverage-r
 const NAMING_PATTERN = /^(L\d+)-[a-z0-9]+(?:-[a-z0-9]+)*-test-design\.md$/;
 const LAYER_DIR_PATTERN = /^(L\d+)-[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
-function asRecordArray(value: unknown): Record<string, unknown>[] {
-  return Array.isArray(value)
-    ? value.filter((v): v is Record<string, unknown> => typeof v === "object" && v !== null)
-    : [];
+const UNREADABLE: () => TestDesignLayerSets = () => ({
+  legacy: new Set(),
+  target: new Set(),
+  unreadable: true,
+});
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function asStringArray(value: unknown): string[] {
-  return Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : [];
+function isStringArray(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((v) => typeof v === "string");
 }
 
-/** registry (parse 結果、未検証) から許可層を導く。層の一覧は複製しない。 */
+/** registry (parse 結果、未検証) から許可層を導く。層の一覧は複製しない。構造が 1 行でも不正なら unreadable。 */
 export function testDesignLayerSets(registry: unknown): TestDesignLayerSets {
-  const root =
-    typeof registry === "object" && registry !== null
-      ? (registry as Record<string, unknown>)
-      : null;
-  const layers = asRecordArray(root?.layers);
-  if (!root || layers.length === 0) {
-    return { legacy: new Set(), target: new Set(), unreadable: true };
+  if (!isRecord(registry) || !Array.isArray(registry.layers) || registry.layers.length === 0) {
+    return UNREADABLE();
   }
-  const retired = new Set(asRecordArray(root.retired_layers).map((r) => String(r.v31_layer)));
+  const retiredRows = registry.retired_layers ?? [];
+  if (!Array.isArray(retiredRows)) return UNREADABLE();
+  const retired = new Set<string>();
+  for (const row of retiredRows) {
+    if (!isRecord(row) || typeof row.v31_layer !== "string") return UNREADABLE();
+    retired.add(row.v31_layer);
+  }
   const target = new Set<string>();
   const legacy = new Set<string>();
-  for (const entry of layers) {
-    if (typeof entry.layer !== "string") continue;
+  for (const entry of registry.layers) {
+    if (!isRecord(entry) || typeof entry.layer !== "string") return UNREADABLE();
+    const v31 = entry.v31_layers ?? [];
+    if (!isStringArray(v31)) return UNREADABLE();
     if (!NON_TEST_DESIGN_LAYERS.has(entry.layer)) target.add(entry.layer);
-    for (const v31 of asStringArray(entry.v31_layers)) {
-      if (!retired.has(v31) && !NON_TEST_DESIGN_LAYERS.has(v31)) legacy.add(v31);
+    for (const l of v31) {
+      if (!retired.has(l) && !NON_TEST_DESIGN_LAYERS.has(l)) legacy.add(l);
     }
   }
-  if (target.size === 0) return { legacy: new Set(), target: new Set(), unreadable: true };
+  if (target.size === 0) return UNREADABLE();
   return { legacy, target };
 }
 
