@@ -1,7 +1,7 @@
 ---
 layer: L6
 artifact_type: design_doc
-status: confirmed
+status: draft
 owner: PM
 sub_doc: function-spec
 artifact_role: topic_harness_policy_guard
@@ -75,6 +75,9 @@ PR の変更 path (`git diff --name-only`、base は merge-base) が次のどれ
 | 対象外 | `success` | 対象外 |
 | 対象で、1・2 のどれかに違反 | `failure` | HP id と理由 |
 | 対象で、1・2 を満たす | `pending` | review の判定待ち |
+| 対象で、1・2 を満たし、同じ exact head の最新 `harness-policy` が既に `success` | (投稿しない) | review の PASS 後の投影を保つ。再実行で `pending` に戻さない |
+
+段 A が見るのは GitHub の commit status であり、review の custody (ローカルの git common dir にあり、CI からは読めない) ではない。同じ exact head の最新 `harness-policy` が `success` なら、CI の再実行でも段 A はそれを `pending` で上書きしない (#2840)。後発の FLAG / violation は finalizeReviewPolicy が `failure` / `error` を投稿するので、最新 state が `success` でなくなり、段 A は通常どおり `pending` を付け直す。別の head、status 無し、`pending` / `failure` / `error`、status を読めない場合は従来どおり `pending` を付ける (fail-close)。この保持は投影を保つだけで、merge gate が custody の最新 PASS を別に要求する点 (§7) は変わらない。
 
 status は commit (head) ごとに付く。新しい head には前の head の status が引き継がれず、段 A が `pending` を付け直す。token が status を書けない場合 (fork PR など) は投稿に失敗し、`harness-policy` が欠落して merge gate が拒否する (fail-close)。
 
