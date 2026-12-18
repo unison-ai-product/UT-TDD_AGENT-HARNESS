@@ -54,6 +54,7 @@ export interface ReferenceHit {
   text: string;
   context: ReferenceContext;
   resolvedPath?: string;
+  resolvedText?: string;
   exclusion?: string;
 }
 
@@ -155,6 +156,7 @@ function makeHit(entry: TreeEntry, line: LineData, candidate: Candidate): Refere
     text: candidate.text,
     context,
     ...(candidate.resolvedPath ? { resolvedPath: candidate.resolvedPath } : {}),
+    ...(candidate.resolvedText ? { resolvedText: candidate.resolvedText } : {}),
     ...(candidate.exclusion ? { exclusion: candidate.exclusion } : {}),
   };
 }
@@ -301,11 +303,18 @@ export function scanReferences({
       const candidates = findCandidatesForLine(line.text, entry.path, { files: paths, dirs });
       for (const candidate of mockCandidates) {
         if (candidate.start >= charOffset && candidate.end <= charOffset + line.text.length) {
-          candidates.push({
+          const local = {
             ...candidate,
             start: candidate.start - charOffset,
             end: candidate.end - charOffset,
-          });
+          };
+          for (let index = candidates.length - 1; index >= 0; index -= 1) {
+            const existing = candidates[index];
+            if (existing && local.start < existing.end && existing.start < local.end) {
+              candidates.splice(index, 1);
+            }
+          }
+          candidates.push(local);
         }
       }
       for (const candidate of candidates) hits.push(makeHit(entry, line, candidate));

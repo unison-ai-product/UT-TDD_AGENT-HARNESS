@@ -9,6 +9,7 @@ export interface Candidate {
   move: MoveEntry;
   kind: ReferenceKind;
   text: string;
+  resolvedText?: string;
   resolvedPath?: string;
   exclusion?: string;
 }
@@ -42,7 +43,14 @@ export function vitestMockCandidates(
         const specStart = first.getStart(ast) + 1;
         const specEnd = first.getEnd() - 1;
         const resolved = resolveRelativeCandidate(file, first.text, specStart, index);
-        if (resolved) result.push({ ...resolved, start: specStart, end: specEnd, text: first.text });
+        if (resolved)
+          result.push({
+            ...resolved,
+            start: specStart,
+            end: specEnd,
+            text: text.slice(specStart, specEnd),
+            resolvedText: first.text,
+          });
       }
     }
     ts.forEachChild(node, visit);
@@ -213,7 +221,6 @@ export type PreparedCandidateFinder = (
 ) => Candidate[];
 
 function relativeCandidates(line: string, file: string, index: CandidateIndex): Candidate[] {
-  const { moves, files, dirs } = index;
   const candidates: Candidate[] = [];
   const patterns: RegExp[] = [];
   if (file.endsWith(".md")) {
@@ -227,7 +234,6 @@ function relativeCandidates(line: string, file: string, index: CandidateIndex): 
     patterns.push(/\brequire\s*\(\s*["']([^"']+)["']\s*\)/dg);
     patterns.push(/\bimport\s*["']([^"']+)["']/dg);
   }
-  const sourceMoved = mapMovedPath(file, moves) !== undefined;
   for (const pattern of patterns) {
     for (const match of line.matchAll(pattern)) {
       const captured = match[1] ?? "";
@@ -256,11 +262,7 @@ function resolveRelativeCandidate(
     /^[A-Za-z][A-Za-z0-9+.-]*:/.test(raw)
   )
     return undefined;
-  if (
-    /\.(?:ts|tsx|js|mjs|cjs)$/.test(file) &&
-    !raw.startsWith("./") &&
-    !raw.startsWith("../")
-  )
+  if (/\.(?:ts|tsx|js|mjs|cjs)$/.test(file) && !raw.startsWith("./") && !raw.startsWith("../"))
     return undefined;
   const pathPart = raw.split(/[?#]/, 1)[0] ?? "";
   const ending = raw.slice(pathPart.length);
