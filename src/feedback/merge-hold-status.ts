@@ -11,6 +11,9 @@ export const MERGE_HOLD_CONTEXT = "merge-hold";
 export const HOLD_LABEL = "hold";
 const DESCRIPTION_LIMIT = 140;
 
+/** port は同期でも非同期でもよい (実体の gh 実行は非同期、テストの fake は同期)。 */
+export type MaybePromise<T> = T | Promise<T>;
+
 export interface HoldPrView {
   headRefOid: string;
   state: string;
@@ -23,18 +26,18 @@ export interface CommitStatusEntry {
 }
 
 export interface HoldStatusPorts {
-  viewPullRequest: (pr: number) => HoldPrView;
-  readHoldFacts: (pr: number) => HoldFacts;
+  viewPullRequest: (pr: number) => MaybePromise<HoldPrView>;
+  readHoldFacts: (pr: number) => MaybePromise<HoldFacts>;
   /** その SHA を head に持つ open な PR の番号 (status は SHA 単位なので、同じ head を共有する PR を全部見る)。 */
-  listOpenPullRequestsWithHead: (sha: string) => number[];
+  listOpenPullRequestsWithHead: (sha: string) => MaybePromise<number[]>;
   /** 新しい順。 */
-  listCommitStatuses: (sha: string) => CommitStatusEntry[];
+  listCommitStatuses: (sha: string) => MaybePromise<CommitStatusEntry[]>;
   createCommitStatus: (input: {
     sha: string;
     context: string;
     state: "success" | "failure";
     description: string;
-  }) => void;
+  }) => MaybePromise<void>;
 }
 
 export interface HoldStatusResult {
@@ -56,9 +59,9 @@ function normalizeFacts(facts: HoldFacts): string {
   });
 }
 
-function safeReadFacts(ports: HoldStatusPorts, pr: number): HoldFacts {
+async function safeReadFacts(ports: HoldStatusPorts, pr: number): Promise<HoldFacts> {
   try {
-    return ports.readHoldFacts(pr);
+    return await ports.readHoldFacts(pr);
   } catch {
     return { prLabels: [], issues: [], unreadable: [], labelsReadable: false };
   }
@@ -77,14 +80,14 @@ export function parseObservedAt(description: string): number | null {
 }
 
 /** ページ送りで全件を集める。空の page か perPage 未満の page で止まる。 */
-export function collectPaged<T>(
-  fetchPage: (page: number) => T[],
+export async function collectPaged<T>(
+  fetchPage: (page: number) => MaybePromise<T[]>,
   perPage: number,
   maxPages = 50,
-): T[] {
+): Promise<T[]> {
   const all: T[] = [];
   for (let page = 1; page <= maxPages; page += 1) {
-    const entries = fetchPage(page);
+    const entries = await fetchPage(page);
     all.push(...entries);
     if (entries.length < perPage) break;
   }
@@ -97,12 +100,12 @@ interface Observation {
   facts: Map<number, HoldFacts>;
 }
 
-function observe(ports: HoldStatusPorts, pr: number): Observation {
-  const head = ports.viewPullRequest(pr).headRefOid;
-  const numbers = new Set([pr, ...ports.listOpenPullRequestsWithHead(head)]);
+async function observe(ports: HoldStatusPorts, pr: number): Promise<Observation> {
+  const head = (await ports.viewPullRequest(pr)).headRefOid;
+  const numbers = new Set([pr, ...(await ports.listOpenPullRequestsWithHead(head))]);
   const facts = new Map<number, HoldFacts>();
   for (const number of [...numbers].sort((a, b) => a - b)) {
-    facts.set(number, safeReadFacts(ports, number));
+    facts.set(number, await safeReadFacts(ports, number));
   }
   return { head, facts };
 }
@@ -127,16 +130,16 @@ function decideForSha(observation: Observation, pr: number): string[] {
 }
 
 /** §7 の処理 1〜4。PR の head の `merge-hold` を書く。status は SHA ごとなので判定も SHA 単位 (同じ head の PR を全部見る)。 */
-export function publishHoldStatus(input: {
+export async function publishHoldStatus(input: {
   pr: number;
   /** resolve 時点で lock を取った head。指定すると、今の head が違うときは何も書かない (その SHA の分はその SHA 用の job がやる)。 */
   sha?: string;
   ports: HoldStatusPorts;
   now?: () => string;
-}): HoldStatusResult {
+}): Promise<HoldStatusResult> {
   const { pr, ports } = input;
   const t0 = input.now?.() ?? new Date().toISOString();
-  const first = observe(ports, pr);
+  const first = await observe(ports, pr);
   const head = first.head;
   if (input.sha !== undefined && head !== input.sha) {
     return { pr, head, state: null, reason: "head_moved_skipped", written: false };
@@ -144,16 +147,18 @@ export function publishHoldStatus(input: {
   const denied = decideForSha(first, pr);
   let state: "success" | "failure" = denied.length > 0 ? "failure" : "success";
   let reason = denied.length > 0 ? denied.join(",") : "no hold";
-  if (state === "success" && snapshot(observe(ports, pr)) !== snapshot(first)) {
+  if (state === "success" && snapshot(await observe(ports, pr)) !== snapshot(first)) {
     state = "failure";
     reason = "hold_facts_changed";
   }
-  const latest = ports.listCommitStatuses(head).find((s) => s.context === MERGE_HOLD_CONTEXT);
+  const latest = (await ports.listCommitStatuses(head)).find(
+    (s) => s.context === MERGE_HOLD_CONTEXT,
+  );
   const existingAt = latest === undefined ? null : parseObservedAt(latest.description);
   if (existingAt !== null && existingAt > Date.parse(t0)) {
     return { pr, head, state, reason: "stale_decision_skipped", written: false };
   }
-  ports.createCommitStatus({
+  await ports.createCommitStatus({
     sha: head,
     context: MERGE_HOLD_CONTEXT,
     state,
@@ -168,13 +173,13 @@ export interface OpenPrEntry {
 }
 
 /** `issues` event の対象 PR。open な PR を全ページ読み、Issue を Closes / Refs するものを選ぶ。 */
-export function resolveHoldTargets(input: {
+export async function resolveHoldTargets(input: {
   issue: number;
-  listOpenPullRequests: (page: number) => OpenPrEntry[];
-}): number[] {
+  listOpenPullRequests: (page: number) => MaybePromise<OpenPrEntry[]>;
+}): Promise<number[]> {
   const targets: number[] = [];
   for (let page = 1; ; page += 1) {
-    const entries = input.listOpenPullRequests(page);
+    const entries = await input.listOpenPullRequests(page);
     if (entries.length === 0) break;
     for (const entry of entries) {
       if (extractIssueRefs(entry.body ?? "").includes(input.issue)) targets.push(entry.number);
@@ -184,10 +189,10 @@ export function resolveHoldTargets(input: {
 }
 
 export interface HoldActionPorts {
-  addLabel: (pr: number, label: string) => void;
-  removeLabel: (pr: number, label: string) => void;
-  disableAutoMerge: (pr: number) => void;
-  commentPullRequest: (pr: number, body: string) => void;
+  addLabel: (pr: number, label: string) => MaybePromise<void>;
+  removeLabel: (pr: number, label: string) => MaybePromise<void>;
+  disableAutoMerge: (pr: number) => MaybePromise<void>;
+  commentPullRequest: (pr: number, body: string) => MaybePromise<void>;
 }
 
 function writeHoldReceipt(
@@ -203,17 +208,17 @@ function writeHoldReceipt(
 }
 
 /** hold ラベル、予約の同期解除、comment、receipt。 */
-export function holdPullRequest(input: {
+export async function holdPullRequest(input: {
   repoRoot: string;
   pr: number;
   reason: string;
   ports: HoldActionPorts;
   now?: () => string;
-}): { pr: number; receiptPath: string } {
+}): Promise<{ pr: number; receiptPath: string }> {
   const at = input.now?.() ?? new Date().toISOString();
-  input.ports.addLabel(input.pr, HOLD_LABEL);
-  input.ports.disableAutoMerge(input.pr);
-  input.ports.commentPullRequest(input.pr, `merge hold: ${input.reason}`);
+  await input.ports.addLabel(input.pr, HOLD_LABEL);
+  await input.ports.disableAutoMerge(input.pr);
+  await input.ports.commentPullRequest(input.pr, `merge hold: ${input.reason}`);
   const receiptPath = writeHoldReceipt(input.repoRoot, {
     pr: input.pr,
     action: "hold",
@@ -224,14 +229,14 @@ export function holdPullRequest(input: {
 }
 
 /** hold ラベルを外す。merge-readiness の再投稿 (L6 §5) は未実装 (PR-C) なので、ここでは行わない。 */
-export function releasePullRequest(input: {
+export async function releasePullRequest(input: {
   repoRoot: string;
   pr: number;
   ports: HoldActionPorts;
   now?: () => string;
-}): { pr: number; receiptPath: string } {
+}): Promise<{ pr: number; receiptPath: string }> {
   const at = input.now?.() ?? new Date().toISOString();
-  input.ports.removeLabel(input.pr, HOLD_LABEL);
+  await input.ports.removeLabel(input.pr, HOLD_LABEL);
   const receiptPath = writeHoldReceipt(input.repoRoot, {
     pr: input.pr,
     action: "release",

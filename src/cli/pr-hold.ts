@@ -14,8 +14,8 @@ export function registerPrHoldCommands(pr: Command): void {
     .requiredOption("--pr <number>", "PR number")
     .option("--sha <sha>", "write only to this head SHA (skip when the PR head has moved)")
     .option("--json", "JSON output")
-    .action((options: { pr: string; sha?: string; json?: boolean }) => {
-      const result = publishHoldStatus({
+    .action(async (options: { pr: string; sha?: string; json?: boolean }) => {
+      const result = await publishHoldStatus({
         pr: Number(options.pr),
         ...(options.sha === undefined ? {} : { sha: options.sha }),
         ports: createGhHoldPorts(),
@@ -32,27 +32,27 @@ export function registerPrHoldCommands(pr: Command): void {
     )
     .option("--pr <number>", "PR number")
     .option("--issue <number>", "issue number")
-    .action((options: { pr?: string; issue?: string }) => {
+    .action(async (options: { pr?: string; issue?: string }) => {
       const ports = createGhHoldPorts();
       const numbers =
         options.pr !== undefined
           ? [Number(options.pr)]
-          : resolveHoldTargets({
+          : await resolveHoldTargets({
               issue: Number(options.issue),
               listOpenPullRequests: ports.listOpenPullRequests,
             });
-      const targets = numbers.map((number) => ({
-        pr: number,
-        sha: ports.viewPullRequest(number).headRefOid,
-      }));
+      const targets = [];
+      for (const number of numbers) {
+        targets.push({ pr: number, sha: (await ports.viewPullRequest(number)).headRefOid });
+      }
       process.stdout.write(`${JSON.stringify(targets)}\n`);
     });
   pr.command("hold")
     .description("put a PR on hold (label, disable auto-merge, comment, receipt)")
     .requiredOption("--pr <number>", "PR number")
     .requiredOption("--reason <text>", "reason")
-    .action((options: { pr: string; reason: string }) => {
-      const result = holdPullRequest({
+    .action(async (options: { pr: string; reason: string }) => {
+      const result = await holdPullRequest({
         repoRoot: process.cwd(),
         pr: Number(options.pr),
         reason: options.reason,
@@ -63,8 +63,8 @@ export function registerPrHoldCommands(pr: Command): void {
   pr.command("release")
     .description("remove the hold label from a PR")
     .requiredOption("--pr <number>", "PR number")
-    .action((options: { pr: string }) => {
-      const result = releasePullRequest({
+    .action(async (options: { pr: string }) => {
+      const result = await releasePullRequest({
         repoRoot: process.cwd(),
         pr: Number(options.pr),
         ports: createGhHoldPorts(),
