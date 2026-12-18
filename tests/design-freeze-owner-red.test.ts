@@ -15,6 +15,9 @@ import { removeTestTree } from "./support/temp-tree.ts";
  * Red の段階では全件 `it.fails` (期待 Red)。モジュールは import せず各 test の中で動的に読むので、
  * 実装が無い間も本ファイルは読み込めて、各 test は契約と違う結果で落ちる。
  * Green の PR で `it.fails` を `it` に戻した (test は弱めていない)。
+ *
+ * U-DFRZ-010 (b) と CANDIDATE-U-DFRZ-013〜017 (confirmed 文書の本文保護、issue #2784) は
+ * tests/design-freeze-owner-confirmed-body-red.test.ts が引用する。
  */
 
 const CLI_PATH = join(process.cwd(), "src", "cli.ts");
@@ -222,7 +225,7 @@ describe("design freeze owner gate: checkDesignFreezeOwner", () => {
 });
 
 describe("design freeze owner gate: CLI wiring (実 git repo)", () => {
-  it("U-DFRZ-010: draft→confirmed の freeze は owner と family が一致する時だけ通る。confirmed の編集・L5・改名の扱い", () => {
+  it("U-DFRZ-010: draft→confirmed の freeze は owner と family が一致する時だけ通る。L5・改名・fail-close の扱い", () => {
     // (a) L3 draft→confirmed、family 不一致 → 終了 code 1
     withRepo(
       {
@@ -236,20 +239,6 @@ describe("design freeze owner gate: CLI wiring (実 git repo)", () => {
         const run = designProtectionJson(root, base, head);
         expect(run.status).toBe(1);
         expect(run.json).toMatchObject({ ok: false });
-      },
-    );
-    // (b) 既に confirmed の L3 の編集 (status 不変) は freeze ではない → 0
-    withRepo(
-      { "docs/design/harness/L3-functional/b.md": doc("PM (claude)", "confirmed") },
-      (root, base) => {
-        writeRepoFile(
-          root,
-          "docs/design/harness/L3-functional/b.md",
-          `${doc("PM (claude)", "confirmed")}追記\n`,
-        );
-        const head = commit(root, `docs(design): typo\n\n${CODEX_TRAILER}`);
-        const run = designProtectionJson(root, base, head);
-        expect(run.status).toBe(0);
       },
     );
     // (c) L5 の draft→confirmed は対象外 → 0

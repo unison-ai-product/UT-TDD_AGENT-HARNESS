@@ -1,5 +1,10 @@
 import { lstatSync, readdirSync, readFileSync } from "node:fs";
-import { backfillGateRunEnvelopes } from "../gate/run-evidence-backfill.ts";
+import { resolve } from "node:path";
+import {
+  applyGateRunEnvelopeBackfill,
+  type GateRunEnvelopeBackfill,
+  planGateRunEnvelopeBackfill,
+} from "../gate/run-evidence-backfill.ts";
 import { GATE_RUN_EVIDENCE_SCHEMA_ID } from "../gate/run-evidence-envelope.ts";
 import {
   checkRecordSchemaBeforeSwitch,
@@ -32,6 +37,25 @@ function fromPredatesEnvelopeWriter(active: SnapshotRead): boolean {
   );
 }
 
+/** 計画にある file の読み取りだけを計画後の内容に差し替える。存在・種別・列挙は実 fs のまま。読んだ計画を記録する。 */
+function withPlannedContent(
+  fs: InventoryFs,
+  plan: readonly GateRunEnvelopeBackfill[],
+  inspected: Set<GateRunEnvelopeBackfill>,
+): InventoryFs {
+  const byPath = new Map(plan.map((entry) => [entry.path, entry]));
+  return {
+    lstat: (path) => fs.lstat(path),
+    readdir: (path) => fs.readdir(path),
+    readFile(path) {
+      const entry = byPath.get(resolve(path));
+      if (!entry) return fs.readFile(path);
+      inspected.add(entry);
+      return entry.after;
+    },
+  };
+}
+
 export function createRecordSchemaInstallHooks(input: {
   readonly config?: RecordSchemaConfig;
   readonly runtimeRoot: string;
@@ -51,7 +75,12 @@ export function createRecordSchemaInstallHooks(input: {
       const activeSnapshot = generationId
         ? readRecordSchemaSnapshot({ runtimeRoot: input.runtimeRoot, generationId }, fs)
         : { kind: "absent" as const };
-      if (fromPredatesEnvelopeWriter(activeSnapshot)) backfillGateRunEnvelopes(input.consumerRoot);
+      // 検査の前に tree を変えない (L6 §3、record-schema-compat.md §8): backfill は計画だけ作り、
+      // 列挙はその内容を読んだものとして判定する。書くのは許可が記録された後で、列挙が読んだ分だけ。
+      const plan = fromPredatesEnvelopeWriter(activeSnapshot)
+        ? planGateRunEnvelopeBackfill(input.consumerRoot)
+        : [];
+      const inspected = new Set<GateRunEnvelopeBackfill>();
       const barriers = { count: 0 };
       const decision = checkRecordSchemaBeforeSwitch(
         {
@@ -61,10 +90,14 @@ export function createRecordSchemaInstallHooks(input: {
           consumerRoot: input.consumerRoot,
           runtimeRoot: input.runtimeRoot,
         },
-        { fs: nodeInventoryFs(), gate: { proceed: () => (barriers.count += 1) } },
+        {
+          fs: withPlannedContent(nodeInventoryFs(), plan, inspected),
+          gate: { proceed: () => (barriers.count += 1) },
+        },
       );
       if (!decision.allowStart || barriers.count !== 1)
         throw new ConsumerRecordSchemaIncompatibilityError(decision.findings);
+      applyGateRunEnvelopeBackfill(plan.filter((entry) => inspected.has(entry)));
     },
     publishRecordSchemaSnapshot: (bundle) => {
       const snapshot: RecordSchemaSnapshot = {
