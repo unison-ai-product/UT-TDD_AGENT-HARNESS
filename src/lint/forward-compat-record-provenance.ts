@@ -26,6 +26,19 @@ const MACHINE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9
 const SESSION_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 const PROVIDERS = new Set<string>(["claude", "codex"]);
 
+/** code point 昇順の比較 (UTF-16 の比較と違い、surrogate pair を 1 文字として扱う)。 */
+export function compareCodePoints(a: string, b: string): number {
+  const left = [...a];
+  const right = [...b];
+  const length = Math.min(left.length, right.length);
+  for (let i = 0; i < length; i++) {
+    const delta = (left[i] ?? "").codePointAt(0) ?? 0;
+    const other = (right[i] ?? "").codePointAt(0) ?? 0;
+    if (delta !== other) return delta - other;
+  }
+  return left.length - right.length;
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -91,16 +104,4 @@ export function checkRecordProvenance(input: RecordProvenanceInput): RecordProve
   return findings.sort(
     (a, b) => compareCodePoints(a.rule, b.rule) || compareCodePoints(a.subject, b.subject),
   );
-}
-
-function compareCodePoints(a: string, b: string): number {
-  const left = [...a];
-  const right = [...b];
-  const length = Math.min(left.length, right.length);
-  for (let i = 0; i < length; i++) {
-    const delta = (left[i] ?? "").codePointAt(0) ?? 0;
-    const other = (right[i] ?? "").codePointAt(0) ?? 0;
-    if (delta !== other) return delta - other;
-  }
-  return left.length - right.length;
 }

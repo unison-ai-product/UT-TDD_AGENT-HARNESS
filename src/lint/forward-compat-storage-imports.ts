@@ -4,6 +4,8 @@
  * 純関数。file・process・時刻に触れず、入力を書き換えず、例外を投げない。
  */
 
+import { compareCodePoints } from "./forward-compat-record-provenance.ts";
+
 export interface StorageImport {
   /** importer の path */
   from: string;
@@ -37,16 +39,4 @@ export function checkStorageImports(input: StorageImportInput): StorageImportFin
     .filter((item) => impls.has(item.specifier) && !allowedSet.has(item.from))
     .map((item) => ({ rule: "storage-direct-import", subject: item.from }))
     .sort((a, b) => compareCodePoints(a.subject, b.subject));
-}
-
-function compareCodePoints(a: string, b: string): number {
-  const left = [...a];
-  const right = [...b];
-  const length = Math.min(left.length, right.length);
-  for (let i = 0; i < length; i++) {
-    const delta = (left[i] ?? "").codePointAt(0) ?? 0;
-    const other = (right[i] ?? "").codePointAt(0) ?? 0;
-    if (delta !== other) return delta - other;
-  }
-  return left.length - right.length;
 }
