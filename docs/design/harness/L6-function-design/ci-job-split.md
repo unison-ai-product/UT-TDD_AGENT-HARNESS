@@ -108,7 +108,7 @@ Linux の job は `classify` / `harness-check-pr-discipline` / `harness-check-st
 | 条件 | `${{ needs.classify.outputs.lane == 'full' }}`。`continue-on-error` は付けない |
 | 範囲外 | doc lane。doc lane は `harness-check-linux` の `doctor` を走らせない (§3 の step 13 は full 専用) ので、doc lane の挙動は変えない。doc lane に draft 判定を足すかは別の判断とする |
 | 残すもの | `harness-check-linux` の `doctor` は変えない。`l6-completion` は doctor でも走り続け、fail-close は弱めない。本検査は早く失敗させるだけの追加である |
-| 効果 | 見込み (未実測): draft 設計書を含む head は、`harness-check-static` の早い段で失敗する。ただし `harness-check-linux` と Windows の job は `needs` で static を待つので、static が失敗した時点で start されない。queue 待ちと db rebuild を払う job が減り、runner が空く。削減量は実測していない。`harness-check-static` 自体は classify だけを needs にし、軽い job である |
+| 効果 | 見込み (未実測)。効果の範囲は event で異なる。`pull_request`: `harness-check-linux` の job 条件 (workflow 269 行) と `harness-check-windows` の job 条件 (同 381 行) は、`github.event_name != 'pull_request'` でない場合に `harness-check-static` の `success` を求める。static が失敗すれば Linux と Windows の job は起動せず、queue 待ちと db rebuild を払わない。draft 設計書を含む PR の head が対象である。`push` to `main` などの PR 以外の event: 両 job の条件は static の成功を求めないので、static が失敗しても Linux と Windows は起動する。したがって full lane の push では runner を空ける効果は無く、本検査は早い段で失敗を示すだけである。この event 別の差を実装 PR で変えるかは本書の範囲外とする。削減量は実測していない。`harness-check-static` 自体は classify だけを needs にし、軽い job である |
 | manifest | §6.1 のとおり、manifest (`tests/fixtures/ci/harness-check-contract.json`) の更新は、実装 PR で、full lane の 2 つの組 (`pull_request` / `push`) に `l6-completion-early` を足して行う。doc lane の組は変えない |
 
 **3.1 step 間のファイルと状態の受け渡し (現行 YAML から洗い出した)**
