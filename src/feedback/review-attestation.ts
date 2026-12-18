@@ -15,7 +15,7 @@ import {
 import { join } from "node:path";
 import { ensureDir } from "../shared/fs.ts";
 import type { ReviewReceipt } from "./review-dispatch.ts";
-import { extractVerdict, type ReviewVerdictName } from "./review-verdict-contract.ts";
+import { extractRoleVerdict, type ReviewVerdictName } from "./review-verdict-contract.ts";
 import {
   appendReviewCustodyAudit,
   assertReviewVerdictPath,
@@ -528,7 +528,7 @@ export function projectReviewVerdict(input: {
         return rejectedVerdict(input, "verdict_identity_mismatch");
     }
   }
-  const extracted = extractVerdict(verdictText);
+  const extracted = extractRoleVerdict(verdictText, input.attestation.role);
   if (!extracted.ok) return rejectedVerdict(input, extracted.reasons[0] ?? "verdict_invalid");
 
   const receipt: ReviewReceipt = {

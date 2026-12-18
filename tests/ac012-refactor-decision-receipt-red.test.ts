@@ -12,6 +12,7 @@ import {
 } from "../src/state-db/refactor-candidates.ts";
 import { gitChecked, gitTextTrimmed } from "./support/git.ts";
 import { ensureTrackedProjectIdentity } from "./support/project-identity-fixture.ts";
+import { redWithPreparationPair } from "./support/red-pair.ts";
 
 type RejectedReceipt = {
   schema_version: string;
@@ -65,7 +66,10 @@ function requiredFixture(): Fixture {
   return fixture;
 }
 
-describe("#1128 CANDIDATE-U-REFACTOR-DECISION-004 (AC-012 Red)", () => {
+// 部分カバー (#2766): L7-ac012-refactor-candidate-decisions-test-design.md が求める
+// CANDIDATE-U-REFACTOR-DECISION-004 のうち「rejected receipt を空 DB の rebuild で再投影する」
+// 1 ケースのみを扱う。「検出集合に無い決定済み候補の receipt 投影保持」等は未カバー。
+describe("#1128 AC-012 rejected receipt reprojection Red (CANDIDATE-U-REFACTOR-DECISION-004 の部分カバー)", () => {
   beforeAll(() => {
     const repoRoot = mkdtempSync(join(tmpdir(), "ut-tdd-refactor-receipt-rebuild-"));
     try {
@@ -200,23 +204,22 @@ describe("#1128 CANDIDATE-U-REFACTOR-DECISION-004 (AC-012 Red)", () => {
         prepared.receiptRelativePath,
       ]),
     ).toBe(prepared.receiptRelativePath);
-    expect(
-      gitTextTrimmed(prepared.repoRoot, ["status", "--porcelain", "--untracked-files=all"]),
-    ).toBe(prepared.statusAfterRebuild);
     expect(onDisk).toEqual(prepared.receipt);
     expect(onDisk.decision).toBe("rejected");
     expect(onDisk.decision_digest).toBe(`sha256:${expectedDigest}`);
     expect(prepared.rebuildOk).toBe(true);
-    expect(prepared.projectedState).toBeTypeOf("string");
+    // 現行実測値 open を固定する。Red の理由が「open のまま rejected にならない」ことを保証する。
+    expect(prepared.projectedState).toBe("open");
     expect(prepared.statusBeforeRebuild).toBe("");
     expect(prepared.headAfterRebuild).toBe(prepared.headBeforeRebuild);
     expect(prepared.indexedPathsAfterRebuild).toEqual(prepared.indexedPathsBeforeRebuild);
-    expect(["", "?? .ut-tdd/logs/feedback-lifecycle.jsonl"]).toContain(prepared.statusAfterRebuild);
+    expect(prepared.statusAfterRebuild).toBe("?? .ut-tdd/logs/feedback-lifecycle.jsonl");
     gitChecked(prepared.repoRoot, ["diff", "--exit-code", "HEAD", "--"]);
     gitChecked(prepared.repoRoot, ["diff", "--cached", "--exit-code", "HEAD", "--"]);
   });
 
-  it.fails("reprojects a tracked rejected decision into an empty database", () => {
-    expect(requiredFixture().projectedState).toBe("rejected");
+  redWithPreparationPair("reprojects a tracked rejected decision into an empty database", (t) => {
+    const prepared = requiredFixture();
+    t.expect(prepared.projectedState).toBe("rejected");
   });
 });
