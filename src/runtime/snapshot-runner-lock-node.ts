@@ -32,7 +32,7 @@ export function defaultSnapshotLockDeps(
 ): SnapshotLockDeps {
   return {
     io: {
-      mkdir: (path) => void mkdirSync(path, { recursive: true }),
+      mkdir: (path, recursive = true) => void mkdirSync(path, { recursive }),
       writeFile: (path, data) => writeFileSync(path, data),
       rename: (from, to) => renameSync(from, to),
       link: (existing, created) => linkSync(existing, created),

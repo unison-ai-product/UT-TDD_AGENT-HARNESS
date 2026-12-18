@@ -34,8 +34,12 @@ const ISSUE_REF = /#(\d+)(?![0-9A-Za-z_])/g;
 const QUALIFIER = /[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 // link 先 `](...#N`: `](` の後に空白と `)` を挟まず `#` に届く。普通の括弧 `(#N)` は含まない。
 const LINK_TARGET = /\]\([^)\s]*$/;
-// 数字だけの 6 桁・8 桁は色コード (L6 §6 の色コード)。3・4 桁は L6 が定めないので Issue 参照のまま扱う。
+// 数字だけの 6 桁・8 桁は、色値の直前の文脈がある場合だけ色コードとして扱う。
 const DIGIT_COLOR = /^(?:\d{6}|\d{8})$/;
+// CSS の色値は直後だけ、border shorthand は幅と線種だけ、既存の明示ラベルも除外する。
+const COLOR_VALUE_CONTEXT = /(?:\b(?:[a-z-]*color|background|fill)\s*:\s*|\bbg\s+|色コード\s+)$/i;
+const BORDER_COLOR_CONTEXT =
+  /\bborder\s*:\s*(?:(?:\d+(?:\.\d+)?px\s+)?(?:none|hidden|dotted|dashed|solid|double|groove|ridge|inset|outset)\s+|(?:none|hidden|dotted|dashed|solid|double|groove|ridge|inset|outset)\s+\d+(?:\.\d+)?px\s+)$/i;
 
 const blank = (s: string): string => s.replace(/[^\n]/g, " ");
 
@@ -69,7 +73,11 @@ function bareRefsIn(doc: IssueRefDoc): IssueRefFinding[] {
       const at = match.index ?? 0;
       const before = line.slice(0, at);
       if (LINK_TARGET.test(before)) continue; // link 先の anchor: [x](#section)
-      if (DIGIT_COLOR.test(match[1])) continue; // 色コード #123456
+      if (
+        DIGIT_COLOR.test(match[1]) &&
+        (COLOR_VALUE_CONTEXT.test(before) || BORDER_COLOR_CONTEXT.test(before))
+      )
+        continue;
       if (QUALIFIER.test(before)) continue; // owner/repo#N は正
       findings.push({ rule: "issue-ref-bare", subject: doc.path, line: index + 1 });
     }

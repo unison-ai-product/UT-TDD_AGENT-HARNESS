@@ -13,6 +13,7 @@ import { buildCleanDistributionPlan } from "../src/setup/distribution.ts";
 import { selectPackBuildInputs } from "../src/setup/pack-build-inputs.ts";
 import { RELEASE_UPGRADE_SKIP_PREFIXES, releaseUpgradeScope } from "../src/shared/change-lane.ts";
 import { describe, expect, it } from "./support/hook-bounds.ts";
+import { FIXTURE_PACK_BUILD_INPUT_C1_NAMES } from "./support/pack-build-inputs-wiring-oracle.ts";
 import { headSnapshotRoot } from "./support/workspace-roots.ts";
 
 const ROOT = headSnapshotRoot();
@@ -170,21 +171,12 @@ describe("CANDIDATE-U-CIUPG-009: release-upgrade scope (fail-close)", () => {
     expect(plan.excludedPaths).toEqual([...samples].sort());
     const inputs = selectPackBuildInputs(samples);
     expect(inputs.ok).toBe(false);
-    const valid = selectPackBuildInputs([
-      ...samples,
-      "docs/governance/node-toolchain-provenance.json",
-      "tsconfig.node.json",
-      "docs/governance/vmodel-document-catalog.md",
-      "docs/templates/vmodel/x.md",
-    ]);
+    const dynamicTemplate = "docs/templates/vmodel/x.md";
+    const expectedBuildInputs = [...FIXTURE_PACK_BUILD_INPUT_C1_NAMES, dynamicTemplate].sort();
+    const valid = selectPackBuildInputs([...samples, ...expectedBuildInputs]);
     expect(valid.ok).toBe(true);
     const selected = valid.ok ? valid.paths : [];
-    expect(selected).toEqual([
-      "docs/governance/node-toolchain-provenance.json",
-      "docs/governance/vmodel-document-catalog.md",
-      "docs/templates/vmodel/x.md",
-      "tsconfig.node.json",
-    ]);
+    expect(selected).toEqual(expectedBuildInputs);
     expect(selected.filter((path) => samples.includes(path))).toEqual([]);
     expect(RELEASE_UPGRADE_SKIP_PREFIXES).toEqual([
       "docs/design/harness/",

@@ -1,0 +1,8 @@
+{
+  "schema_version": "ut-tdd.product/v1",
+  "home": "unison-ai-product/UT-TDD_AGENT-HARNESS",
+  "product_name": "UT-TDD Agent Harness",
+  "members": ["unison-ai-product/UT-TDD_AGENT-HARNESS"],
+  "contracts": {},
+  "pins": {}
+}

@@ -70,6 +70,7 @@ describe("snapshot runner lock: fixture preconditions", () => {
     }
     const fs = new FakeLockFs();
     fs.seedGen(1, rec("A", { gen: 1 }));
+    fs.io.mkdir(lockPath("tmp"));
     fs.io.writeFile(lockPath("tmp/x.json"), "{}");
     fs.io.link(lockPath("tmp/x.json"), lockPath("gen-2.json"));
     expect(() => fs.io.link(lockPath("tmp/x.json"), lockPath("gen-2.json"))).toThrow("EEXIST");
