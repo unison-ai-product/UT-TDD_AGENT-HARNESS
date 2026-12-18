@@ -252,7 +252,7 @@ describe("scripts/build-node.mjs source aliases (#2234)", () => {
     );
     const gateKey = "ut-tdd-gate-assets/docs/process/gates.md";
     expect(correct).toHaveProperty(gateKey);
-    const wrongAlias = {
+    const wrongAlias: Record<string, string> = {
       ...correct,
       "ut-tdd-gate-assets/docs/process/wrong.md": correct[gateKey],
     };
