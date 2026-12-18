@@ -24,6 +24,12 @@ import { gitTextRaw } from "./support/git.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 import { headSnapshotRoot } from "./support/workspace-roots.ts";
 
+// 実際の build 経路 (#2874) を呼ぶ。scripts は .mjs なので動的 import にする (build-node-aliases.test.ts と同じ形)。
+const builderModuleSpecifier: string = "../scripts/build-node.mjs";
+const { buildNodeAliasSources } = (await import(builderModuleSpecifier)) as {
+  buildNodeAliasSources: (treePaths: readonly string[]) => Record<string, string>;
+};
+
 const CATALOG = "docs/governance/vmodel-document-catalog.md";
 const C1_NAMES = [...VMODEL_TEMPLATE_C1_NAMES, CATALOG];
 // 旧 root の残り file (TRN-011 で移動しない)。移動後も旧 root が実在する状態を作る。
@@ -56,6 +62,11 @@ function movedUnder(oldRoot: string, path: string): string {
   const placed = placedRootDir(oldRoot);
   if (placed === null) throw new Error(`no placed root for ${oldRoot}`);
   return `${placed}${path.slice(oldRoot.length)}`;
+}
+
+/** 追跡 path 全体の写し。skills は dir 単位の行 (§4.1) で写す (classifyTargetPlacement では引けない)。 */
+function movedTrackedPath(path: string): string {
+  return path.startsWith("skills/") ? movedUnder("skills", path) : moved(path);
 }
 
 let snapshotTree: string[] | undefined;
@@ -93,7 +104,9 @@ describe("template-governance dual root (#2876 A5)", () => {
     const oldRoot = tempRoot();
     const newRoot = tempRoot();
     for (const c1 of C1_NAMES) {
-      const text = readFileSync(join(snapshot, c1), "utf8");
+      // 実 repo の配置 (移動の前後) によらず読めるよう、読み取り元は解決した path にする。
+      // fixture に置く名前だけを C1 名 (旧配置) と写した path (移動後の配置) にする。
+      const text = readFileSync(join(snapshot, resolveTemplateSourcePath(snapshot, c1)), "utf8");
       put(oldRoot, c1, text);
       put(newRoot, moved(c1), text);
     }
@@ -114,7 +127,7 @@ describe("template-governance dual root (#2876 A5)", () => {
 
   it("CANDIDATE-U-TGROOT-003: build の入力は旧配置と移動後の tree で C1 名の集合と件数が同じ", () => {
     const tree = snapshotTrackedPaths();
-    const movedTree = tree.map(moved);
+    const movedTree = tree.map(movedTrackedPath);
     const before = resolvePackBuildInputMappings({ c1Names: C1_NAMES, treePaths: tree });
     const after = resolvePackBuildInputMappings({ c1Names: C1_NAMES, treePaths: movedTree });
     if (!before.ok || !after.ok) throw new Error(JSON.stringify({ before, after }));
@@ -124,6 +137,27 @@ describe("template-governance dual root (#2876 A5)", () => {
     expect(after.mappings.filter((m) => m.sourcePath.startsWith("docs/templates/vmodel/"))).toEqual(
       [],
     );
+
+    // 実際の build 経路 (scripts/build-node.mjs の buildNodeAliasSources。#2874 で
+    // createPackSourceMappingResolver を直接呼ぶ形) で、alias の集合が移動の前後で同じこと。
+    const aliasBefore = buildNodeAliasSources(tree);
+    const aliasAfter = buildNodeAliasSources(movedTree);
+    const vmodelKeys = (aliases: Record<string, string>) =>
+      Object.keys(aliases)
+        .filter((key) => key.startsWith("ut-tdd-vmodel-"))
+        .sort();
+    expect(vmodelKeys(aliasBefore)).toHaveLength(C1_NAMES.length);
+    expect(vmodelKeys(aliasAfter)).toEqual(vmodelKeys(aliasBefore));
+    expect(Object.keys(aliasAfter).sort()).toEqual(Object.keys(aliasBefore).sort());
+    for (const key of vmodelKeys(aliasAfter)) {
+      expect(aliasAfter[key]?.startsWith("docs/templates/vmodel/")).toBe(false);
+    }
+
+    // build-node の本文: 旧配置の接頭辞で git ls-files を絞らず、共有 resolver を呼ぶ。
+    const builder = readFileSync(join(headSnapshotRoot(), "scripts/build-node.mjs"), "utf8");
+    expect(builder).toMatch(/^import "\.\.\/src\/runtime\/windows-hide\.ts";/);
+    expect(builder).toContain("createPackSourceMappingResolver");
+    expect(builder).not.toMatch(/"ls-files",[^\]]*"docs\/templates\/vmodel"/);
   });
 
   it("CANDIDATE-U-TGROOT-004: pack の入力は旧配置と移動後の tree で同じ件数、両方あれば止める", () => {
