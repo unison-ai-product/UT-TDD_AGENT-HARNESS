@@ -8,6 +8,7 @@ import * as designProtection from "../src/github/design-protection.ts";
 import { SystemGitCommandPort } from "../src/github/git-diff.ts";
 import { analyzeGithubCiPolicy, loadGithubCiPolicyDocs } from "../src/lint/github-ci-policy.ts";
 import { dualRootDirs } from "../src/shared/dual-root-docs.ts";
+import { inventory } from "./support/design-protection-inventory.ts";
 import { gitTextRaw as git } from "./support/git.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
@@ -125,13 +126,6 @@ function tablePrefixes(content: string, heading: "判定 path" | "保護 path"):
     if (value) rows.push(value);
   }
   return rows.length > 0 ? rows : undefined;
-}
-
-function inventory(root: string, prefixes: readonly string[]): Map<string, string[]> {
-  const tracked = git(root, "ls-files", "-z").split("\0").filter(Boolean);
-  return new Map(
-    prefixes.map((prefix) => [prefix, tracked.filter((path) => path.startsWith(prefix))]),
-  );
 }
 
 describe("design-protection L7 candidate Red (PR #981)", () => {

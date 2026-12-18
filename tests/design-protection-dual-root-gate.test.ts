@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { checkDesignProtection } from "../src/github/design-protection.ts";
 import { SystemGitCommandPort } from "../src/github/git-diff.ts";
 import { dualRootDirs } from "../src/shared/dual-root-docs.ts";
+import { inventory } from "./support/design-protection-inventory.ts";
 import { gitTextRaw as git } from "./support/git.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
@@ -38,10 +39,8 @@ describe("design protection dual-root gate", () => {
       for (const [path, text] of Object.entries(candidate.files)) put(root, path, text);
       commit(root, "seed inventory");
       try {
-        const tracked = git(root, "ls-files", "-z").split("\0").filter(Boolean);
-        const union = tracked.filter(
-          (path) => path.startsWith(`${oldRoot}/`) || path.startsWith(`${newRoot}/`),
-        );
+        const paths = inventory(root, [`${oldRoot}/`, `${newRoot}/`]);
+        const union = [`${oldRoot}/`, `${newRoot}/`].flatMap((prefix) => paths.get(prefix) ?? []);
         expect(union.length > 0).toBe(candidate.expected);
       } finally {
         removeTestTree(root);
