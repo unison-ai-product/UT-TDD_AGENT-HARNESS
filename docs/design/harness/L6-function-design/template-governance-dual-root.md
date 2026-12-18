@@ -76,8 +76,8 @@ issue: 2876
 
 - skills の root: 候補 `[placedRootDir("skills"), "skills", "docs/skills"]` (`null` は除く) を先頭から試し、最初に実在するものを採る。どれも無ければ `docs/skills` (現在と同じ)。
 - prompts の root: 候補 `[placedRootDir("docs/templates/prompts"), "docs/templates/prompts"]` から同じ規則で選ぶ。どれも無ければ旧配置。
-- `loadAssetDriftInput` は選んだ root を読む。asset の `path` は実 file の repo 相対 path にする。`enrolledRootCount` は選んだ root で数える。`empty-docs-skills` の違反の `path` は選んだ skills の root にする。
-- 判定 (`analyzeAssetDrift`) の規則は変えない。
+- `loadAssetDriftInput` は選んだ root を読む。asset の `path` は実 file の repo 相対 path にする。`enrolledRootCount` は選んだ root で数える。`empty-docs-skills` の違反の `path` は選んだ skills の root にする (どの skills root も無いときは `docs/skills`)。
+- 判定 (`analyzeAssetDrift`) の規則は変えない。enrolled root (agent・skills・prompts の root のうち実在するもの) が 0 件なら違反なしで通る既存の規則もそのままである。そのため `empty-docs-skills` は、skills の root が無く agent か prompts の root がある repo で `analyzeAssetDrift(loadAssetDriftInput(repoRoot))` を呼んだときに出る。
 
 ## 5. governance の file (決定 4)
 
@@ -99,5 +99,5 @@ issue: 2876
 | template の書き出し | `writeVModelTemplates` (source 実行) | なし | 旧配置と移動後の配置で、書き出す path と内容が同じ | 書き出し先と C1 名は不変 | CANDIDATE-U-TGROOT-002 |
 | build と pack の入力 | `resolvePackBuildInputMappings` (build-node から呼ぶ)、`selectPackBuildInputs` | `treePaths` は追跡 path | 旧配置と移動後の tree で、C1 名の集合と件数が同じ。移動後の source に `docs/templates/vmodel/` が無い | 選択規則は 1 か所 | CANDIDATE-U-TGROOT-003、CANDIDATE-U-TGROOT-004 |
 | dir の写し | `placedRootDir(oldRel) => string \| null` | なし | path 形の行がちょうど 1 つならその target、それ以外は `null` | 行の定数だけを読む | CANDIDATE-U-TGROOT-005 |
-| asset の root | `loadAssetDriftInput(repoRoot)` | なし | 旧配置と移動後の配置で、件数・root 数・違反が同じ。両方あれば新配置 | 判定規則は不変 | CANDIDATE-U-TGROOT-006、CANDIDATE-U-TGROOT-007 |
+| asset の root | `loadAssetDriftInput(repoRoot)` と `analyzeAssetDrift(loadAssetDriftInput(repoRoot))` | なし | 旧配置と移動後の配置で、件数・root 数・違反が同じ。両方あれば新配置 | 判定規則は不変 | CANDIDATE-U-TGROOT-006、CANDIDATE-U-TGROOT-007 |
 | 実 repo | 上の各関数 | HEAD snapshot root | C1 名が全て実 file に解決し、skill が下限以上ある | root の文字列を test に書かない | CANDIDATE-U-TGROOT-008 |
