@@ -39,7 +39,7 @@ export interface MoveFixtureOptions {
   missingHandEdits?: boolean;
   missingBaseCommit?: boolean;
   implementationMoveOut?: boolean;
-  moveScriptFile?: boolean;
+  moveScriptsDirectory?: boolean;
   scriptResidual?: boolean;
   codemodEntrySource?: (context: {
     expectedTree: string;
@@ -140,7 +140,6 @@ export function initializeMoveFixtureRepository({
     readFileSync(join(process.cwd(), "docs/governance/repository-structure.md"), "utf8"),
   );
   writeRepoFile(root, "src/a.ts", 'export const design = "docs/design/harness/x.md";\n');
-  if (options.moveScriptFile) writeRepoFile(root, "scripts/fixture-extra.sh", "exit 0\n");
   if (options.moveExtraCodemodSource)
     writeRepoFile(
       root,

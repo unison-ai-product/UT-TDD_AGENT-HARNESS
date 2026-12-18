@@ -95,18 +95,23 @@ describe("Issue #2339 post-move protection preflight through production gate", (
     }
   });
 
-  it("CANDIDATE-U-PLACEGUARD-050(d): a residual under moved scripts is rejected", async () => {
+  it.each([
+    ["no old scripts residual", false, true],
+    ["an old scripts residual", true, false],
+  ] as const)("CANDIDATE-U-PLACEGUARD-050(d): %s after the scripts root move", async (_label, scriptResidual, expectedOk) => {
     const fixture = makeMoveFixture({
-      moveScriptFile: true,
+      moveScriptsDirectory: true,
       postMoveTestDesign: "valid",
-      scriptResidual: true,
+      scriptResidual,
     });
     try {
       const result = await evaluateMoveFixture(fixture);
-      expect(result.ok).toBe(false);
-      expect(result.restructure?.reasons.map((entry) => entry.code)).toContain(
-        "restructure-readiness-old_prefix_populated",
-      );
+      expect(result.ok).toBe(expectedOk);
+      if (!expectedOk)
+        expect(result.restructure?.reasons.map((entry) => entry.code)).toContain(
+          "restructure-readiness-old_prefix_populated",
+        );
+      else expect(result.restructure?.reasons).toEqual([]);
     } finally {
       removeTestTree(fixture.root);
     }

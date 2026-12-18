@@ -95,8 +95,8 @@ export function makeMoveFixture(options: MoveFixtureOptions = {}): MoveFixture {
       ...(options.implementationMoveOut
         ? [{ from: "src/a.ts", to: "product/a.ts", kind: "file" }]
         : []),
-      ...(options.moveScriptFile
-        ? [{ from: "scripts/fixture-extra.sh", to: "dev/scripts/fixture-extra.sh", kind: "file" }]
+      ...(options.moveScriptsDirectory
+        ? [{ from: "scripts", to: "dev/scripts", kind: "dir" }]
         : []),
       ...(!options.implementationMoveOut
         ? [
@@ -269,9 +269,9 @@ export function makeMoveFixture(options: MoveFixtureOptions = {}): MoveFixture {
       mkdirSync(join(root, "product"), { recursive: true });
       git(root, "mv", "src/a.ts", "product/a.ts");
     }
-    if (options.moveScriptFile) {
-      mkdirSync(join(root, "dev", "scripts"), { recursive: true });
-      git(root, "mv", "scripts/fixture-extra.sh", "dev/scripts/fixture-extra.sh");
+    if (options.moveScriptsDirectory) {
+      mkdirSync(join(root, "dev"), { recursive: true });
+      git(root, "mv", "scripts", "dev/scripts");
     }
     if (options.scriptResidual)
       writeRepoFile(root, "scripts/rogue-extra.sh", "unexpected old scripts residual\n");
@@ -361,7 +361,7 @@ export function makeMoveFixture(options: MoveFixtureOptions = {}): MoveFixture {
       protectedMove ||
       options.largeProtectedMove ||
       options.implementationMoveOut ||
-      options.moveScriptFile ||
+      options.moveScriptsDirectory ||
       options.postMoveTestDesign
     ) {
       const codemodDiff = execFileSync(
