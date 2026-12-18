@@ -1,4 +1,4 @@
-import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -11,8 +11,19 @@ import {
   testDesignLayerSets,
   testDesignNamingMessages,
 } from "../src/lint/test-design-naming.ts";
+import { resolveVModelRoots } from "../src/shared/design-root.ts";
 
-const LAYERS = loadTestDesignLayerSets(process.cwd());
+/**
+ * 実配置の test-design 文書と registry の base root (#2843)。doctor の root 選択と同じく既存 resolver で
+ * 旧配置 (`<root>/docs`) と目標配置 (`<root>/dev/docs`) を見分け、文書と registry を同じ base から読む。
+ */
+function placedBase(repoRoot: string): string {
+  return resolveVModelRoots(repoRoot).testDesignRoot.startsWith("dev/")
+    ? join(repoRoot, "dev")
+    : repoRoot;
+}
+const REAL_BASE = placedBase(process.cwd());
+const LAYERS = loadTestDesignLayerSets(REAL_BASE);
 /** 小さな fixture 用に、与えた層だけを許可する層集合 (両配置共通)。 */
 function layersOf(...ids: string[]) {
   return { legacy: new Set(ids), target: new Set(ids), targetCoverage: new Set(ids) };
@@ -51,7 +62,7 @@ function makeRepo(opts: {
     const dest = join(root, "docs", "process");
     mkdirSync(dest, { recursive: true });
     cpSync(
-      join(process.cwd(), "docs/process/vmodel-layer-registry.yaml"),
+      join(REAL_BASE, "docs/process/vmodel-layer-registry.yaml"),
       join(dest, "vmodel-layer-registry.yaml"),
     );
   }
@@ -113,7 +124,7 @@ describe("test-design right-arm naming lint (U-TDNAME, PLAN-RECOVERY-09)", () =>
   });
 
   it("U-TDNAME-004: 実 repo 回帰ガード — 全 test-design doc が右腕層命名に準拠", () => {
-    const r = analyzeTestDesignNaming(loadTestDesignDocs(process.cwd()), LAYERS);
+    const r = analyzeTestDesignNaming(loadTestDesignDocs(REAL_BASE), LAYERS);
     expect(r.violations).toEqual([]);
     expect(r.ok).toBe(true);
     expect(r.checked).toBeGreaterThanOrEqual(6); // L7/L8/L9/L10/L12/L14
@@ -258,11 +269,24 @@ describe("test-design 命名検査の再編対応 (CANDIDATE-U-TDNV4, Issue #280
   });
 
   it("CANDIDATE-U-TDNV4-012: 実 repo (旧配置) は合格し全許可層が 1 件以上", () => {
-    const docs: TestDesignDocEntry[] = loadTestDesignDocs(process.cwd());
+    const docs: TestDesignDocEntry[] = loadTestDesignDocs(REAL_BASE);
     const r = analyzeTestDesignNaming(docs, LAYERS);
     expect(r.violations).toEqual([]);
     expect(r.checked).toBeGreaterThan(0);
     expect(checkTestDesignNaming(process.cwd()).ok).toBe(true);
+  });
+
+  it("CANDIDATE-U-TDNV4-015: dev/docs 配置の tree は repo 起点では 0 件、配置解決した base 起点で全件を検査する", () => {
+    const root = makeRepo({ layers: TARGET, target: true });
+    mkdirSync(join(root, "dev"));
+    renameSync(join(root, "docs"), join(root, "dev", "docs"));
+    expect(placedBase(root)).toBe(join(root, "dev"));
+    const legacy = makeRepo({ layers: LEGACY, target: false });
+    expect(placedBase(legacy)).toBe(legacy);
+    expect(analyzeRepo(root).checked).toBe(0);
+    const r = analyzeRepo(placedBase(root));
+    expect(r.violations).toEqual([]);
+    expect(r.checked).toBe(TARGET.length);
   });
 
   it("CANDIDATE-U-TDNV4-013: coverage必須層は v31_layers が空でない許可層で L8 を含まず、L8 の有無で変わらない", () => {
