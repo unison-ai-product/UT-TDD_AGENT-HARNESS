@@ -3,6 +3,7 @@ import {
   lstatSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   realpathSync,
   rmSync,
@@ -177,11 +178,29 @@ describe("shared clean Pack fixture (#2583 A)", () => {
 
 // #2583 A (lazy 化): 先行 build は Pack consumer test を含む run だけが払う。
 describe("shared fixture prebuild selection (#2583 A)", () => {
-  it("CANDIDATE-SHARED-CLEAN-PACK-004: prebuild is requested only when a selected file uses the Pack fixture", () => {
+  it("CANDIDATE-SHARED-CLEAN-PACK-004: prebuild follows the selected file set", () => {
     expect(needsSharedFixturePrebuild(["tests/consumer-worktree-setup-red.test.ts"])).toBe(true);
     expect(needsSharedFixturePrebuild(["tests/shared-clean-pack.test.ts"])).toBe(true);
     expect(needsSharedFixturePrebuild(["tests/ac-pr-merge-entry-evidence.test.ts"])).toBe(false);
     expect(needsSharedFixturePrebuild(["tests/does-not-exist.test.ts"])).toBe(false);
     expect(needsSharedFixturePrebuild([])).toBe(false);
+    expect(
+      needsSharedFixturePrebuild([
+        "tests/ac-pr-merge-entry-evidence.test.ts",
+        "tests/consumer-worktree-setup-red.test.ts",
+      ]),
+    ).toBe(true);
+
+    const fullSuitePaths = listTestFiles("tests");
+    expect(fullSuitePaths.length).toBeGreaterThan(0);
+    expect(needsSharedFixturePrebuild(fullSuitePaths)).toBe(true);
   });
 });
+
+function listTestFiles(directory: string): string[] {
+  return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
+    const path = join(directory, entry.name);
+    if (entry.isDirectory()) return listTestFiles(path);
+    return entry.isFile() && entry.name.endsWith(".test.ts") ? [path] : [];
+  });
+}
