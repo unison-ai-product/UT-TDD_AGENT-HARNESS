@@ -191,6 +191,20 @@ describe("U-RELMAN-011 versioned release materializer", () => {
     }
   });
 
+  it("moved physical L6 source and legacy artifact still resolve as one authoring projection", () => {
+    const artifact = "docs/templates/design/L6-function-spec-template.md";
+    const movedSource = "product/parts/templates/design/L6-function-spec.md";
+    const result = ok(
+      fixture([
+        { path: movedSource, mode: "100644", content: bytes("moved-source") },
+        { path: artifact, mode: "100644", content: bytes("artifact") },
+      ]),
+    );
+    const entry = result.entries.find((candidate) => candidate.path === artifact);
+    expect(Buffer.from(entry?.content ?? []).toString()).toBe("artifact");
+    expect(result.entries.some((candidate) => candidate.path === movedSource)).toBe(false);
+  });
+
   it("invalid plan、missing source、0 artifactをtyped invalidへ倒す", () => {
     const invalidPlan = (paths: string[]) => ({
       ...buildCleanDistributionPlan({ paths }),
