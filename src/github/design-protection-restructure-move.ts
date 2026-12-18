@@ -239,13 +239,13 @@ export function evaluateRestructureMove(input: {
         const readiness = checkPostMoveProtectionReady({
           derived,
           dualRootPaths,
-          transitionalRows: TRANSITIONAL_PLACEMENT_ROWS.flatMap((row) =>
-            row.path.endsWith("/")
-              ? [...prepared.t0.keys()]
-                  .filter((path) => path.startsWith(row.path))
-                  .map((path) => ({ ...row, path }))
-              : [row],
-          ),
+          transitionalRows: TRANSITIONAL_PLACEMENT_ROWS.flatMap((row) => {
+            if (row.path.endsWith("/"))
+              return [...prepared.t0.keys()]
+                .filter((path) => path.startsWith(row.path))
+                .map((path) => ({ ...row, path }));
+            return prepared.t0.has(row.path) ? [row] : [];
+          }),
           structureDoc,
           trackedFiles: treeFiles,
           oldPrefixes,
