@@ -104,3 +104,15 @@ export function unionDualRootDocs<T extends { path: string }>(
   }
   return [...kept.values()];
 }
+
+/** 旧配置の各 root とその新配置の実ファイルを、文書 ID で重複を除いた repo 相対 path で返す。 */
+export function listDualRootDocPaths(
+  repoRoot: string,
+  oldRels: readonly string[],
+  ext: RegExp,
+): string[] {
+  const found = oldRels.flatMap((rel) =>
+    listDualRootFiles(repoRoot, rel, ext).map((path) => ({ path })),
+  );
+  return unionDualRootDocs(repoRoot, found).map(({ path }) => path);
+}
