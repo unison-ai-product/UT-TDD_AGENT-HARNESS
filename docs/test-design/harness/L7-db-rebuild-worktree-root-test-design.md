@@ -5,6 +5,7 @@ executed_at_layer: L7
 artifact_type: test_design
 pair_artifact: docs/design/harness/L6-function-design/db-rebuild-worktree-root.md
 status: confirmed
+owner: PM
 updated: 2026-12-18
 issue: 2483
 ---
