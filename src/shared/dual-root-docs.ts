@@ -64,13 +64,16 @@ function walk(dir: string, ext: RegExp, acc: string[]): void {
   }
 }
 
+/** 1 つの root の下 (再帰) にある実ファイルを、repo 相対 path の昇順で返す。root が無ければ空。 */
+export function listRootFiles(repoRoot: string, rel: string, ext: RegExp): string[] {
+  const found: string[] = [];
+  walk(join(repoRoot, rel), ext, found);
+  return found.map((full) => normalizePath(relative(repoRoot, full))).sort();
+}
+
 /** 旧配置の root とその新配置の両方にある実ファイルを、repo 相対 path で返す (旧 root が先)。 */
 export function listDualRootFiles(repoRoot: string, oldRel: string, ext: RegExp): string[] {
-  return dualRootDirs(oldRel).flatMap((rel) => {
-    const found: string[] = [];
-    walk(join(repoRoot, rel), ext, found);
-    return found.map((full) => normalizePath(relative(repoRoot, full))).sort();
-  });
+  return dualRootDirs(oldRel).flatMap((rel) => listRootFiles(repoRoot, rel, ext));
 }
 
 /**

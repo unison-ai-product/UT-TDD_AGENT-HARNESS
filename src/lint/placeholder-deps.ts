@@ -1,5 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
+import { resolveVModelRoots } from "../shared/design-root.ts";
 import { fmValue, normalizePath } from "./shared.ts";
 
 export interface PlaceholderDepsDoc {
@@ -54,9 +55,10 @@ function walkMarkdown(root: string, repoRoot: string): PlaceholderDepsDoc[] {
 }
 
 export function loadPlaceholderDepsDocs(root = process.cwd()): PlaceholderDepsDoc[] {
+  const roots = resolveVModelRoots(root);
   return [
-    ...walkMarkdown(join(root, "docs", "design", "harness"), root),
-    ...walkMarkdown(join(root, "docs", "test-design", "harness"), root),
+    ...walkMarkdown(join(root, roots.designRoot), root),
+    ...walkMarkdown(join(root, roots.testDesignRoot), root),
   ].sort((a, b) => a.path.localeCompare(b.path));
 }
 
