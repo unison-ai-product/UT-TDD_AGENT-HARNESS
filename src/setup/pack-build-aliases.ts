@@ -3,7 +3,7 @@ import {
   type PackBuildInputMapping,
   type PackBuildInputReason,
   selectPackBuildInputs,
-} from "../src/setup/pack-build-inputs.ts";
+} from "./pack-build-inputs.ts";
 
 const SKILL_SOURCE_ROOT = "skills/";
 const SKILL_TARGET_ROOT = "product/parts/skills/";

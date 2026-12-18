@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
-import { buildNodeAliasSources } from "../scripts/build-node-aliases.ts";
+import { buildNodeAliasSources } from "../src/setup/pack-build-aliases.ts";
 import { selectPackBuildInputs } from "../src/setup/pack-build-inputs.ts";
 import { heavyAfterAll } from "./support/hook-bounds.ts";
 import {
@@ -146,7 +146,7 @@ function buildFixture(layout: "old" | "moved" | "mixed", invalid?: "missing" | "
   tempRoots.push(root);
   const files = [
     "scripts/build-node.mjs",
-    "scripts/build-node-aliases.ts",
+    "src/setup/pack-build-aliases.ts",
     "src/runtime/windows-hide.ts",
     "src/setup/pack-build-inputs.ts",
     "src/setup/vmodel-template-assets.ts",

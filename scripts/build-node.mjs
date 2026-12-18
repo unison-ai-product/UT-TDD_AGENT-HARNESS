@@ -3,7 +3,7 @@ import { build } from "esbuild";
 import { execFileSync } from "node:child_process";
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
-import { buildNodeAliasSources } from "./build-node-aliases.ts";
+import { buildNodeAliasSources } from "../src/setup/pack-build-aliases.ts";
 
 const root = resolve(process.env.UT_TDD_REPO_ROOT ?? process.cwd());
 const output = resolve(process.argv[2] ?? resolve(root, "dist/node-generations/manual/ut-tdd.mjs"));
