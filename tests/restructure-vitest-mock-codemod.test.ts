@@ -143,7 +143,30 @@ describe("Vitest mock lifecycle codemod candidates", () => {
         unicodeCall.text,
       );
 
-      const plan = planReferenceRewrites({ hits: scan.hits, moves, resolutions: [] });
+      const falsePositivePaths = scan.hits.filter(
+        (hit) => hit.file === "tests/design-root.test.ts" && hit.kind === "ambiguous",
+      );
+      expect(falsePositivePaths.map((hit) => [hit.line, hit.from, hit.text])).toEqual(
+        [5, 6, 7, 10, 11, 12, 13].map((line) => [line, "src", "src"]),
+      );
+      const rejectedPlan = planReferenceRewrites({ hits: scan.hits, moves, resolutions: [] });
+      expect(rejectedPlan).toMatchObject({ ok: false, reason: "rewrite_unresolved" });
+      if (rejectedPlan.ok)
+        throw new Error("expected explicit resolution for legacy ambiguous path hits");
+      expect(rejectedPlan.unresolved.map((hit) => [hit.line, hit.from, hit.text])).toEqual(
+        falsePositivePaths.map((hit) => [hit.line, hit.from, hit.text]),
+      );
+
+      const plan = planReferenceRewrites({
+        hits: scan.hits,
+        moves,
+        resolutions: falsePositivePaths.map((hit) => ({
+          file: hit.file,
+          blob: hit.blob,
+          offset: hit.offset,
+          action: "keep" as const,
+        })),
+      });
       expect(plan.ok).toBe(true);
       if (!plan.ok) throw new Error(JSON.stringify(plan));
       expect(plan.edits.filter((edit) => edit.file.startsWith("tests/fixture-"))).toHaveLength(0);
@@ -163,9 +186,20 @@ describe("Vitest mock lifecycle codemod candidates", () => {
       expect(rewrittenText).toContain('vi.doUnMock("../src/mod0.ts")');
       expect(rewrittenText).toContain('vi.mock("../src/mod0.ts" + ".bak")');
       expect(rewrittenText).toContain("vi.mock(packageName)");
+      expect(rewrittenText).toContain('vi.mock(import("../../src/mod0.ts"))');
       expect(rewrittenText).toContain("../../src/mod0.ts");
-      expect(rewrittenText).toContain("../src/mod1.ts");
-      expect(rewrittenText).toContain("../src/mod2.ts");
+      for (const index of [1, 2]) {
+        const path = `tests/fixture-${index}.test.ts`;
+        expect(plan.edits.some((edit) => edit.file === path)).toBe(false);
+        const fixtureBytes = readFileSync(join(repo, path));
+        const fixtureRewrite = rewriteBlob(
+          fixtureBytes,
+          plan.edits.filter((edit) => edit.file === path),
+        );
+        expect(fixtureRewrite.ok).toBe(true);
+        if (!fixtureRewrite.ok) throw new Error(JSON.stringify(fixtureRewrite));
+        expect(fixtureRewrite.bytes).toEqual(fixtureBytes);
+      }
     } finally {
       rmSync(repo, { recursive: true, force: true });
     }
