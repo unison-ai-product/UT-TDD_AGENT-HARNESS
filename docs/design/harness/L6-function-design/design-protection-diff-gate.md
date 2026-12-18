@@ -93,24 +93,24 @@ src も docs も含まない PR も非実装 PR で、この gate の対象外�
 
 ### 3.1 判定 path と保護 path の単一定義点 (issue #913)
 
-判定 path (`src/`、`scripts/`) と保護 path (§4 の `docs/design/`、`docs/test-design/`) の正本は `docs/governance/repository-structure.md` §3.1 の 2 つの表である。
+判定 path (`src/`、`scripts/`) と保護 path (§4) の正本は `docs/governance/repository-structure.md` §3.1 の 2 つの表である。表と `PROTECTED_PATH_PREFIXES` は従来どおり論理 root `docs/design/`・`docs/test-design/` を保つ。dual-root 期間は runtime が `dualRootDirs` により各論理 root を旧 (`docs/...`) と新 (`dev/docs/...`) の2候補へ展開し、両方の path を保護する。各論理 root は旧・新のどちらか少なくとも一方に追跡 file が必要であり、両側に追跡 file があれば両方を保護する。片側が空でも他方に内容があれば有効で、両側とも空なら失敗する。保護判定は追跡 file 数に依存しないため、0件の新 root に追加された file も追加後の変更・削除では保護される。
 
 - 実装は、この 2 つの一覧を `src/github/design-protection.ts` の export 定数 `IMPLEMENTATION_PATH_PREFIXES` と `PROTECTED_PATH_PREFIXES` の 1 か所にだけ置く。分類 (§3) と拒否 (§4) はこの定数だけを読み、関数の中に path の文字列を直接書かない。
 - `classifyPullRequestChanges` と `checkDesignProtection` は、省略可能な引数 `paths: { implementation: readonly string[]; protected: readonly string[] }` を受け取る。省略時は上の 2 定数を使う。CLI は引数を渡さない (定数だけで動く)。この引数はテストで別の構成を与えるためだけにある。
-- 各要素は `/` で終わる repository root からの相対 prefix である。比較は §2 と同じく大文字と小文字を区別する前方一致とする。
+- 各要素は `/` で終わる repository root からの相対 prefix である。CLI が使う標準定数は論理 root のまま維持し、dual-root 期間の標準経路だけで各保護 prefix を `dualRootDirs` により2候補へ展開する。テスト用に明示された `paths` は従来どおり文字どおり使い、暗黙に展開しない。比較は §2 と同じく大文字と小文字を区別する前方一致とする。
 - テストは repository-structure.md §3.1 の 2 つの表を読み、2 定数と集合として一致することを確かめる。表が見つからない、または読めた行が 0 件なら、一致とみなさずに失敗する。
 - 置き場を動かす PR (v4 工程 ④ など) は、repository-structure.md §3.1 の表と 2 定数を同じ変更で直す。片方だけ直すと上のテストが赤になる。移動だけを先に merge しない。
 
 表と定数を両方とも据え置いたまま中身だけを動かす PR は、上の一致テストでは止まらない。次の 2 つで止める。
 
 - **判定 path の外への rename の拒否 (gate)**: rename の `from` が判定 path の配下で、`path` がどの判定 path の配下でもない変更を、違反 `implementation-moved-out` (path = `path`、from = `from`) にする。`from` が判定 path なので、この PR は必ず実装 PR になる。移動先を判定 path に足す PR (表と定数を同時に直した移動 PR) では、移動先が判定 path の配下になるので違反にならない。
-- **置き場が空でないことの確認 (テスト)**: テストは HEAD の `git ls-files` を読み、2 定数の各 prefix の配下に追跡ファイルが 1 件以上あることを確かめる。git が rename と検出しない移動 (削除 + 内容を大きく変えた追加) でも、全部を動かせば元の置き場が空になり赤になる。
+- **置き場が空でないことの確認 (テスト)**: テストは HEAD の `git ls-files` を読み、`IMPLEMENTATION_PATH_PREFIXES` の各 prefix に追跡 file があることと、`PROTECTED_PATH_PREFIXES` の各論理 root pair (旧 root + `dualRootDirs` の新 root) の少なくとも一方に追跡 file があることを確かめる。保護候補は追跡 file 数と独立に両方へ展開する。git が rename と検出しない移動でも、実装 root または論理保護 root pair が両方空になれば赤になる。
 
 一部だけを rename と検出されない形で動かす PR は、どちらでも止まらない。これは既知の制約として §9 に記す。
 
 ## 4. 拒否規則
 
-保護対象は保護 path (`docs/design/` と `docs/test-design/`、§3.1) の配下にある全ファイルである。
+標準経路の保護対象は保護 path (§3.1) の論理 root を `dualRootDirs` で展開した旧・新候補配下の全 file である。追跡 file 数で候補 prefix を外してはならず、旧 root と新 root の両方に file がある間はいずれか一方を保護対象から外してはならない。明示 `paths` の保護 prefix はその値をそのまま適用する。
 実装 PR でだけ、次の規則を適用する。
 
 | 正規化後の変更 | 保護対象との関係 | 判定 |
@@ -205,7 +205,7 @@ workflow と manifest の片方だけを直す PR は、`missing_runtime_leg` �
 |---|---|
 | pre | `baseRef` と `headRef` は空でなく、NUL / LF / CR を含まない (既存 `resolveCommit` の検査そのもの。違反は `git-ref-invalid`)。それ以外の文字 (tab など) は検査せずに `git rev-parse --verify` へ渡し、解決できなければ同じく `git-ref-invalid` になる |
 | post (分類) | 分類は変更 path の集合と判定 path だけで決まる。PLAN kind、branch 名、PR 本文、変更の順序に依存しない |
-| invariant (単一定義点) | 判定 path と保護 path は §3.1 の 2 定数にだけあり、repository-structure.md §3.1 の表と集合として一致する。各 prefix の配下に HEAD の追跡ファイルが 1 件以上ある |
+| invariant (単一定義点・root存在) | 判定 path と保護 path は §3.1 の2定数にだけあり、repository-structure.md §3.1 の表と論理 root の集合として一致する。実装定数の各 prefixに HEAD の追跡 file があり、各論理保護 root pair は旧・新の少なくとも一方に追跡 file がある。dual-root 期間の保護候補は `dualRootDirs` で両方へ展開し、追跡 file 数0の候補も保護対象から外さない |
 | post (移動) | 判定 path の配下から判定 path の外への rename 1 件につき違反 `implementation-moved-out` 1 件 |
 | post (許可) | 非実装 PR では `violations=[]` かつ `ok=true` (入力エラーがなければ) |
 | post (拒否) | 実装 PR で保護対象の既存ファイルを M / D / R した変更 1 件につき違反 1 件。再編移動 PR と判定された PR (§3) だけは違反を返さず `ok=true` |

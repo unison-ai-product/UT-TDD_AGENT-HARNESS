@@ -2,15 +2,9 @@ import { posix } from "node:path";
 import { marked, type Token } from "marked";
 import ts from "typescript";
 import type { TreeEntry } from "./git-tree.ts";
+import { machineReadMarkdownPaths } from "./machine-read-markdown.ts";
 import type { Candidate } from "./reference-candidates.ts";
 
-const MACHINE_READ_MD_M1 = new Set([
-  "CLAUDE.md",
-  "AGENTS.md",
-  ".claude/CLAUDE.md",
-  "docs/governance/README.md",
-]);
-const MACHINE_READ_SOURCE_ROOTS = ["src/", "tests/", "scripts/", ".claude/hooks/"];
 const CANDIDATE_NO_OP_KINDS = new Set(["ambiguous", "tail_distinctive"]);
 
 export interface ContractClassificationContext {
@@ -125,32 +119,6 @@ function treeBlobs(tree: ContractClassificationTree): Map<string, Buffer> {
     if (blob) available.set(entry.path, blob);
   }
   return available;
-}
-
-function machineReadMarkdownPaths(files: ReadonlyMap<string, Buffer>): Set<string> {
-  const result = new Set(MACHINE_READ_MD_M1);
-  for (const [sourcePath, bytes] of files) {
-    if (!MACHINE_READ_SOURCE_ROOTS.some((root) => sourcePath.startsWith(root))) continue;
-    let source: string;
-    try {
-      source = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-    } catch {
-      continue;
-    }
-    const literal = /["']([^"'\\\r\n]+\.md)["']/g;
-    for (let match = literal.exec(source); match; match = literal.exec(source)) {
-      const target = match[1];
-      if (
-        !target ||
-        target.includes("\\") ||
-        target.startsWith("/") ||
-        posix.normalize(target) !== target
-      )
-        continue;
-      if (files.has(target)) result.add(target);
-    }
-  }
-  return result;
 }
 
 function tokenStart(source: string, raw: string, range: TextRange): number {
@@ -356,7 +324,10 @@ function createTreeClassifier(tree: ContractClassificationTree): TreeClassifier 
   );
   const prepared: PreparedTree = {
     files,
-    machineReadMarkdown: machineReadMarkdownPaths(files),
+    machineReadMarkdown: machineReadMarkdownPaths(
+      files,
+      new Set(tree.entries.filter((entry) => entry.type === "blob").map((entry) => entry.path)),
+    ),
     preparedFiles: new Map(),
   };
 

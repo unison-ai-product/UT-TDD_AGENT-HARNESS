@@ -99,6 +99,7 @@ export interface DecodedReport {
   unclassifiedCount: number;
   classes: ReportContractClass[];
   mPaths: string[];
+  mDigest: string;
 }
 
 export interface ResolutionRow {

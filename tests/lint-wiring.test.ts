@@ -93,6 +93,8 @@ describe("loadLintWiringInput (live repo regression fence)", () => {
       "db-constraint-surplus",
       "forward-compat-operator-id",
       "forward-compat-product-manifest",
+      "forward-compat-record-provenance",
+      "forward-compat-storage-imports",
       "forward-convergence",
       // #2476 の純関数 lint と I/O adapter。doctor への配線は後続 issue で行い、そのとき撤去する。
       "record-placement",

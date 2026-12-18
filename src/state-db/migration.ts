@@ -199,7 +199,7 @@ function assertNoUnknownTableDependencies(db: HarnessDb, table: string): void {
   for (const sourceTable of tableNames(db)) {
     if (sourceTable === table) continue;
     const inbound = db
-      .prepare(`PRAGMA foreign_key_list(${sourceTable})`)
+      .prepare(`PRAGMA foreign_key_list("${sourceTable.replaceAll('"', '""')}")`)
       .all()
       .find((foreignKey) => String(foreignKey.table).toLowerCase() === table.toLowerCase());
     if (inbound)
