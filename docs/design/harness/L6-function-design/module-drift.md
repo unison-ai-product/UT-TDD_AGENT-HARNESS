@@ -108,27 +108,16 @@ UTV4-FR-026 の「legacy token の完全 inventory は退役ごとに限る」�
 
 **workflow guard**: PLAN-L6-31 が L7 oracle coverage を持ち、PLAN-L7-32 が TDD Red entry を持つ前に `src/**` relation-graph source を作成した場合、その変更は valid implementation shortcut ではなく Recovery event とする。
 
-### tool adapter probe 追補 (A-124 / PLAN-L6-33)
+### tool adapter のスコープ (IMP-131、PO 2026-06-10) — 未実装の目標契約
 
-この追補は optional graph/diagram development-tool adapters の L6 contract を定義する。core relation graph collector とは分離する。adapters は evidence quality を高められるが、TypeScript/Node collector と DB projection が gate-normalized truth の source であり続ける。
-
-| 関数 | Signature | pre | post | invariant | oracle |
-|---|---|---|---|---|---|
-| `catalogToolAdapters` | catalogToolAdapters(input: ToolAdapterCatalogInput) => ToolAdapterCatalogResult | researched adapter metadata、package refs、executable names、trigger signals、output formats を与える。 | dependency-cruiser、Knip、Madge、Graphviz DOT、Mermaid、D2 の deterministic adapter profile を返す。 | adapter は optional であり、declared/available になるまで disabled とし、authoring source にはできない。 | U-TOOLADAPTER-001..002 |
-| `probeToolAdapter` | probeToolAdapter(input: ToolAdapterProbeInput, deps: ToolAdapterProbeDeps) => ToolAdapterProbeResult | adapter profile、package metadata、executable check、workspace scope を与える。 | install や destructive action を実行せず、package/executable/config/scope の readiness check を返す。 | adapter availability 欠落は silent pass や unrelated check failure ではなく finding とする。 | U-TOOLADAPTER-003..005 |
-| `normalizeToolAdapterRun` | normalizeToolAdapterRun(input: ToolAdapterRunEvidence) => ToolAdapterProjection | raw adapter evidence path、command、exit code、version、scope、parsed output summary を与える。 | normalized `tool_runs`、`dependency_edges`、`diagram_artifacts`、`findings` row を返す。 | raw DOT/JSON/SVG/Mermaid/D2 output は evidence として残す。gate は normalized projection row だけを消費する。 | U-TOOLADAPTER-006..008 |
-| `planDiagramRefresh` | planDiagramRefresh(input: DiagramRefreshInput) => DiagramRefreshPlan | graph snapshot digest、existing diagram artifact、requested format、adapter readiness を与える。 | Mermaid/DOT/D2 diagram artifact に対する refresh/mark-stale/no-op action を返す。 | stale diagram は current review evidence として扱えない。optional renderer 欠落は finding を返す。 | U-TOOLADAPTER-009..010 |
-
-#### tool adapter のスコープ改訂 (IMP-131、PO 2026-06-10) — 未実装の目標契約
-
-上表の `catalogToolAdapters` / `probeToolAdapter` / `normalizeToolAdapterRun` / `planDiagramRefresh` は `src/lint/tool-adapter.ts` の現行実装 (adapter catalog + probe) の契約である。これに対し、PO 決定 (IMP-131、`docs/improvement-backlog.md`) は tool adapter (dependency-cruiser / Knip / Madge / Graphviz DOT / Mermaid / D2) を **gate truth でない insight 系**と位置づけ、harness core の profile catalog としてモデル化せず次の形へ降格する方針である。この降格は未実装であり、以下は**未実装の目標契約**である。
+PO 決定 (IMP-131、`docs/improvement-backlog.md`) は tool adapter (dependency-cruiser / Knip / Madge / Graphviz DOT / Mermaid / D2) を **gate truth でない insight 系**と位置づけ、harness core の profile catalog としてモデル化せず次の形へ降格する方針である。旧 adapter の catalog / probe 実装 (`src/lint/tool-adapter.ts`) は #1084 の断捨離で撤去済みである。この降格は未実装であり、以下は**未実装の目標契約**である (状態: 未実装 (IMP-131))。
 
 - `ut-tdd setup graph-tools [--with <adapter,...>]` の一括セットアップコマンドを置く。冪等で、`--with` で dependency-cruiser / knip / madge / graphviz / mermaid / d2 から選んで導入する。生成する config は git 秘匿の外に置き、§6.8.10 の安全則 (secret・利用者固有の global mount を commit しない) を踏襲する。first slice は dependency-cruiser + Knip + Mermaid とし、Madge / DOT / D2 は conditional とする。
 - layer-context が、関連する V-model 工程で導入手順をアナウンスする。
 - adapter 出力の DB 正規化は、project が setup で opt-in したときだけ薄く配線する。未導入を前提に gate を組まない。adapter ごとの probe / normalize / findings / 優先順位を core に持たない。
 - MCP / verification profile (playwright / testcontainers / github-mcp / msw / mcp-inspector / vitest-browser) は gate を支える検証 (must-tool 系) であり、この降格の対象外として profile と機械着地を維持する (`function-spec.md` の MCP profile config / safety 追補)。
 
-現状との差: 上の setup + announce への置き換えは PO 決定 (IMP-131) で確定済みの目標契約であり、採否は未決ではない。`src/` には `setup graph-tools` がまだ無く (`src/setup/` と `src/cli.ts` に該当なし)、`tool-adapter.ts` の catalog 実装は移行前の実装である。未実装なのは目標契約の実現であり、実現時に catalog 実装を置き換える (証跡: `docs/migration/plan-design-migration-evidence/backflow-s6e.md`)。
+現状との差: 上の setup + announce への置き換えは PO 決定 (IMP-131) で確定済みの目標契約であり、採否は未決ではない。`src/` には `setup graph-tools` がまだ無く (`src/setup/` と `src/cli.ts` に該当なし)、未実装である。実現時に旧 catalog 実装を置き換える必要はない (撤去済み。証跡: `docs/migration/plan-design-migration-evidence/backflow-s6e.md`)。
 
 ### Coding Rules 追補
 

@@ -108,8 +108,25 @@ function structureReasons(input: RetirementInput): RetirementReason[] {
     }
   }
   return reasons.sort(
-    (a, b) => (a.path ?? "").localeCompare(b.path ?? "") || a.code.localeCompare(b.code),
+    (a, b) =>
+      REASON_CODE_ORDER.indexOf(a.code) - REASON_CODE_ORDER.indexOf(b.code) ||
+      compareBytes(a.path ?? "", b.path ?? ""),
   );
+}
+
+/** L6 §5 の理由 code 表の並び。 */
+const REASON_CODE_ORDER: readonly RetirementReasonCode[] = [
+  "retire-unsupported-violation",
+  "retire-protected-added",
+  "retire-protected-renamed",
+  "retire-added-line",
+  "retire-id-mismatch",
+  "retire-no-id",
+  "retire-read-failed",
+];
+
+function compareBytes(a: string, b: string): number {
+  return Buffer.compare(Buffer.from(a, "utf8"), Buffer.from(b, "utf8"));
 }
 
 function addedLines(input: RetirementInput, path: string): string[] {

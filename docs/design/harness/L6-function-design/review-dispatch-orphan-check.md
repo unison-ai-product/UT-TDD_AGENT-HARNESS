@@ -52,7 +52,9 @@ UTV4-AC-022 (e) は「受領の無い依頼」と「依頼に対応しない受�
 
 ## 5. doctor への登録
 
-`src/doctor/check-definition-groups.ts` の `workflow-and-final` 群に `full("review-dispatch-orphan", ...)` を足し、`src/doctor/profiles.ts` の `FULL_DOCTOR_OUTPUT_IDS` に id を足す (`advisory-strict-gate-aging` と同じ形。`full` profile のみ。toolchain と source-doc-lane には入れない)。
+`src/doctor/check-definition-groups.ts` に独立した `review-dispatch` 群を置き、その中に `full("review-dispatch-orphan", ...)` を 1 件登録する。群は `dependencyAndReviewGroups` (`dependency-and-db` 群と本群を返す補助関数) が返し、`buildDoctorCheckDefinitionGroups` はそれを展開する。あわせて `src/doctor/profiles.ts` の `FULL_DOCTOR_OUTPUT_IDS` に id を足す。登録は `full` profile のみで、toolchain と source-doc-lane には入れない。
+
+既存の `workflow-and-final` 群へ足さず独立群にした理由は、`buildDoctorCheckDefinitionGroups` の関数サイズ上限 (#1684) との兼ね合いである。`workflow-and-final` 群と `buildDoctorCheckDefinitionGroups` 本体にこれ以上定義を足さず、補助関数側で群を増やす。群の分け方は profile の絞り込みに影響しない (`full` profile の出力 id は `FULL_DOCTOR_OUTPUT_IDS` が決める)。
 
 ## 6. DbC
 

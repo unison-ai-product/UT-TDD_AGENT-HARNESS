@@ -84,6 +84,9 @@ describe("roadmap の 4 条件 (#1078)", () => {
     expect(startCycle).toHaveLength(1);
     expect(startCycle[0].detail).toContain("S01, S03, S02, S01");
     expect(startCycle[0].detail.split("S01, S03, S02, S01")).toHaveLength(2);
+    // 循環の由来が着手のグラフなので、診断は start_after を指す (#2762)
+    expect(startCycle[0].path).toBe("stages[0].start_after");
+    expect(startCycle[0].detail).toContain("start_after");
 
     expect(
       checked(
@@ -101,6 +104,8 @@ describe("roadmap の 4 条件 (#1078)", () => {
       }),
     ).filter((v) => v.code === "RM-CYCLE");
     expect(publishCycle).toHaveLength(1);
+    expect(publishCycle[0].path).toBe("stages[0].depends_on");
+    expect(publishCycle[0].detail).toContain("depends_on");
   });
 
   it("CANDIDATE-U-RMAP-019: 実 file の 4 条件の値 (L6 §3.4 の工程 ②〜⑦ の表)", () => {

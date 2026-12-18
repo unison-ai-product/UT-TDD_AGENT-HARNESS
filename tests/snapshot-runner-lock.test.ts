@@ -388,6 +388,7 @@ describe("snapshot runner lock: process identity port (design §14 step 4)", () 
         let injectedStartTimeFailure = false;
         let cimToken: string | undefined;
         let injectedStatus: number | null | undefined;
+        let injectedDetail = "";
         const injectedObserver = observeWindowsIdentity(
           process.pid,
           systemRoot,
@@ -406,8 +407,11 @@ describe("snapshot runner lock: process identity port (design §14 step 4)", () 
               "'o', [Globalization.CultureInfo]::InvariantCulture)); ";
             injectedArgs[3] = cimQuery + injectedArgs[3];
             injectedStartTimeFailure = true;
-            const result = spawnSync(executable, injectedArgs, options);
+            // 本番 timeout (15s) は CIM 照会を前置すると Windows CI で超過し得る (#2787)。
+            // 検証用の注入 spawn だけ時間予算を広げる。本番値は変えない。
+            const result = spawnSync(executable, injectedArgs, { ...options, timeout: 40_000 });
             injectedStatus = result.status;
+            injectedDetail = `status=${String(result.status)} signal=${String(result.signal)} error=${result.error?.message ?? "none"}`;
             const output = String(result.stdout ?? "");
             const lines = output.split(/\r?\n/);
             const cimLines = lines.filter((line) => line.startsWith("CIM:"));
@@ -417,7 +421,7 @@ describe("snapshot runner lock: process identity port (design §14 step 4)", () 
           },
         );
         expect(injectedStartTimeFailure).toBe(true);
-        expect(injectedStatus).toBe(1);
+        expect(injectedStatus, injectedDetail).toBe(1);
         expect(injectedObserver).toBe("query_failed");
         expect(classifySnapshotLockClaim(claim("T1"), true, injectedObserver)).toBe("live");
         expect(cimToken).toMatch(/^\d{4}-\d{2}-\d{2}T.*Z$/);
@@ -427,7 +431,7 @@ describe("snapshot runner lock: process identity port (design §14 step 4)", () 
         else process.env.PATH = previousPath;
       }
     },
-    60_000,
+    90_000,
   );
 
   it("parses starttime after the last ')' even when comm contains spaces and parentheses", () => {

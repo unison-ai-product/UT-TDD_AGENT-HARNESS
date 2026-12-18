@@ -395,7 +395,7 @@ process.stdin.on("end", () => {
   }).join("\\n");
   const verdictFile = process.env.UT_TDD_REVIEW_VERDICT_FILE;
   if (!verdictFile) process.exit(2);
-  fs.writeFileSync(verdictFile, fields + "\\nVERDICT: PASS\\n", "utf8");
+  fs.writeFileSync(verdictFile, fields + "\\nATTACK: fixture counter-example attempt\\nVERDICT: PASS\\n", "utf8");
   process.stdout.write("VERDICT: PASS\\n");
 });
 `,
