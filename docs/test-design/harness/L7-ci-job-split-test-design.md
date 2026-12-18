@@ -3,7 +3,7 @@ title: "L7 harness-check の Linux job 分割 テスト設計"
 layer: L7
 executed_at_layer: L7
 artifact_type: test_design
-status: draft
+status: confirmed
 pair_artifact: docs/design/harness/L6-function-design/ci-job-split.md
 created: 2026-11-25
 issue: 1981
