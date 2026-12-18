@@ -1,5 +1,7 @@
 import { Buffer } from "node:buffer";
+import { createRequire } from "node:module";
 import { posix } from "node:path";
+import type * as TypeScript from "typescript";
 import type { MoveEntry, ReferenceKind } from "./reference-scan.ts";
 
 export interface Candidate {
@@ -8,8 +10,84 @@ export interface Candidate {
   move: MoveEntry;
   kind: ReferenceKind;
   text: string;
+  resolvedText?: string;
   resolvedPath?: string;
   exclusion?: string;
+}
+
+const requireFromModule = createRequire(import.meta.url);
+
+/** One AST pass per candidate blob; returns direct vi lifecycle relative candidates in UTF-16 offsets. */
+export function vitestMockCandidates(input: {
+  text: string;
+  file: string;
+  moves: readonly MoveEntry[];
+  files: ReadonlySet<string>;
+  dirs: ReadonlySet<string>;
+}): Candidate[] {
+  const { text, file, moves, files, dirs } = input;
+  if (!text.includes("vi.") || !/\.(?:ts|tsx|js|mjs|cjs)$/.test(file)) return [];
+  const ts = requireFromModule("typescript") as typeof TypeScript;
+  const ast = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
+  const result: Candidate[] = [];
+  const index: CandidateIndex = { moves, files, dirs };
+  const sourceMoved = mapMovedPath(file, moves) !== undefined;
+  const methods = new Set(["mock", "doMock", "unmock", "doUnmock"]);
+  const visit = (node: TypeScript.Node): void => {
+    if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)) {
+      // The AST identifies the first argument; comments after its literal are valid trivia.
+      const access = node.expression;
+      const first = node.arguments[0];
+      if (
+        ts.isIdentifier(access.expression) &&
+        access.expression.text === "vi" &&
+        methods.has(access.name.text) &&
+        first &&
+        ts.isStringLiteral(first) &&
+        (first.text.startsWith("./") || first.text.startsWith("../"))
+      ) {
+        const specStart = first.getStart(ast) + 1;
+        const specEnd = first.getEnd() - 1;
+        const rawSpecifier = text.slice(specStart, specEnd);
+        const pathText = first.text.split(/[?#]/, 1)[0] ?? "";
+        const suffix = first.text.slice(pathText.length);
+        const rawPathLength =
+          suffix.length === 0
+            ? rawSpecifier.length
+            : rawSpecifier.endsWith(suffix) &&
+                rawSpecifier[rawSpecifier.length - suffix.length - 1] !== "\\"
+              ? rawSpecifier.length - suffix.length
+              : undefined;
+        const resolved = resolveRelativeCandidate({
+          file,
+          raw: first.text,
+          start: specStart,
+          index,
+          sourceMoved,
+        });
+        if (resolved && rawPathLength === undefined)
+          result.push({
+            ...resolved,
+            start: specStart,
+            end: specEnd,
+            text: rawSpecifier,
+            kind: "ambiguous",
+            resolvedText: first.text,
+          });
+        else if (resolved && rawPathLength !== undefined)
+          result.push({
+            ...resolved,
+            start: specStart,
+            end: specStart + rawPathLength,
+            text: rawSpecifier.slice(0, rawPathLength),
+            resolvedText: pathText,
+          });
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(ast);
+  return result;
 }
 
 const PATH_CHAR = /^[A-Za-z0-9_.-]$/;
@@ -174,7 +252,6 @@ export type PreparedCandidateFinder = (
 ) => Candidate[];
 
 function relativeCandidates(line: string, file: string, index: CandidateIndex): Candidate[] {
-  const { moves, files, dirs } = index;
   const candidates: Candidate[] = [];
   const patterns: RegExp[] = [];
   if (file.endsWith(".md")) {
@@ -188,66 +265,80 @@ function relativeCandidates(line: string, file: string, index: CandidateIndex): 
     patterns.push(/\brequire\s*\(\s*["']([^"']+)["']\s*\)/dg);
     patterns.push(/\bimport\s*["']([^"']+)["']/dg);
   }
-  const sourceMoved = mapMovedPath(file, moves) !== undefined;
+  const sourceMoved = mapMovedPath(file, index.moves) !== undefined;
   for (const pattern of patterns) {
     for (const match of line.matchAll(pattern)) {
       const captured = match[1] ?? "";
       const wrapper = captured.startsWith("<") && captured.endsWith(">") ? 1 : 0;
-      const raw = wrapper ? captured.slice(1, -1) : captured;
-      if (
-        !raw ||
-        raw.startsWith("/") ||
-        raw.startsWith("#") ||
-        raw.startsWith("//") ||
-        /^[A-Za-z][A-Za-z0-9+.-]*:/.test(raw)
-      )
-        continue;
-      if (/\.(?:ts|tsx|js|mjs|cjs)$/.test(file) && !raw.startsWith("./") && !raw.startsWith("../"))
-        continue;
-      const pathPart = raw.split(/[?#]/, 1)[0] ?? "";
-      const ending = raw.slice(pathPart.length);
       const sourceIndex = (match.indices?.[1]?.[0] ?? 0) + wrapper;
-      const resolved = posix.normalize(posix.join(posix.dirname(file), pathPart));
-      const escapes = resolved === ".." || resolved.startsWith("../");
-      let selected: string | undefined;
-      if (!escapes) {
-        selected = RELATIVE_SUFFIXES.map((suffix) => `${resolved}${suffix}`).find((candidate) =>
-          files.has(candidate),
-        );
-        if (!selected && dirs.has(resolved)) selected = resolved;
-      }
-      const touchesMove = selected ? mapMovedPath(selected, moves) !== undefined : false;
-      if (!sourceMoved && !touchesMove) continue;
-      const owner = moves.find(
-        (move) =>
-          (selected && pathIsSameOrUnder(selected, move.from)) ||
-          pathIsSameOrUnder(file, move.from),
-      );
-      if (!owner) continue;
-      const pathOffset = sourceIndex + (wrapper ? 0 : 0);
-      const pathBytesEnd = pathOffset + raw.length - ending.length;
-      if (escapes || !selected) {
-        candidates.push({
-          start: pathOffset,
-          end: pathBytesEnd,
-          move: owner,
-          kind: "ambiguous",
-          text: raw.slice(0, raw.length - ending.length),
-        });
-      } else {
-        const move = owner;
-        candidates.push({
-          start: pathOffset,
-          end: pathBytesEnd,
-          move,
-          kind: "relative",
-          text: raw.slice(0, raw.length - ending.length),
-          resolvedPath: selected,
-        });
-      }
+      const raw = wrapper ? captured.slice(1, -1) : captured;
+      const candidate = resolveRelativeCandidate({
+        file,
+        raw,
+        start: sourceIndex,
+        index,
+        sourceMoved,
+      });
+      if (candidate) candidates.push(candidate);
     }
   }
   return candidates;
+}
+
+function resolveRelativeCandidate(input: {
+  file: string;
+  raw: string;
+  start: number;
+  index: CandidateIndex;
+  sourceMoved: boolean;
+}): Candidate | undefined {
+  const { file, raw, start, index, sourceMoved } = input;
+  const { moves, files, dirs } = index;
+  if (
+    !raw ||
+    raw.startsWith("/") ||
+    raw.startsWith("#") ||
+    raw.startsWith("//") ||
+    /^[A-Za-z][A-Za-z0-9+.-]*:/.test(raw)
+  )
+    return undefined;
+  if (/\.(?:ts|tsx|js|mjs|cjs)$/.test(file) && !raw.startsWith("./") && !raw.startsWith("../"))
+    return undefined;
+  const pathPart = raw.split(/[?#]/, 1)[0] ?? "";
+  const ending = raw.slice(pathPart.length);
+  const resolved = posix.normalize(posix.join(posix.dirname(file), pathPart));
+  const escapes = resolved === ".." || resolved.startsWith("../");
+  let selected: string | undefined;
+  if (!escapes) {
+    selected = RELATIVE_SUFFIXES.map((suffix) => `${resolved}${suffix}`).find((candidate) =>
+      files.has(candidate),
+    );
+    if (!selected && dirs.has(resolved)) selected = resolved;
+  }
+  const touchesMove = selected ? mapMovedPath(selected, moves) !== undefined : false;
+  if (!sourceMoved && !touchesMove) return undefined;
+  const owner = moves.find(
+    (move) =>
+      (selected && pathIsSameOrUnder(selected, move.from)) || pathIsSameOrUnder(file, move.from),
+  );
+  if (!owner) return undefined;
+  const pathEnd = start + raw.length - ending.length;
+  if (escapes || !selected)
+    return {
+      start,
+      end: pathEnd,
+      move: owner,
+      kind: "ambiguous",
+      text: raw.slice(0, raw.length - ending.length),
+    };
+  return {
+    start,
+    end: pathEnd,
+    move: owner,
+    kind: "relative",
+    text: raw.slice(0, raw.length - ending.length),
+    resolvedPath: selected,
+  };
 }
 
 function segmentCandidates(line: string, moves: readonly MoveEntry[]): Candidate[] {
