@@ -1,9 +1,10 @@
 import {
+  type GitCommandPort,
   SystemGitCommandPort as SystemCommandGitPort,
   type SystemCommandOptions,
 } from "../git/system-command.ts";
 
-export type { SystemCommandOptions } from "../git/system-command.ts";
+export type { GitCommandPort, SystemCommandOptions } from "../git/system-command.ts";
 
 export type GitDiffAdapterErrorCode =
   | "git-command-failed"
@@ -33,10 +34,6 @@ export type GitChange =
   | { kind: "modified"; path: string }
   | { kind: "deleted"; path: string }
   | { kind: "renamed"; from: string; path: string };
-
-export interface GitCommandPort {
-  run(args: readonly string[]): Uint8Array;
-}
 
 export class SystemGitCommandPort extends SystemCommandGitPort implements GitCommandPort {
   override run(args: readonly string[], options: SystemCommandOptions = {}): Uint8Array {
