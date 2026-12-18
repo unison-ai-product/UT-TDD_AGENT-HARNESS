@@ -4,7 +4,7 @@ layer: L7
 executed_at_layer: L7
 artifact_type: test_design
 pair_artifact: docs/design/harness/L6-function-design/placement-guard.md
-status: confirmed
+status: draft
 updated: 2026-12-18
 issue: 2339
 ---
@@ -96,6 +96,9 @@ issue: 2339
 | CANDIDATE-U-PLACEGUARD-044 (f: pin 付き production gate の preflight) | temporary git repo の old tree に `src/a.ts` と protected `docs/test-design/a.md`、O-07 の TRN-013/014 を置く。検証済み pin / move table は `a.md` だけを `dev/docs/test-design/harness/L7-unit/a.md` へ移し、2 transitional paths は旧 root `docs/test-design/` にのみ残す。新 root `dev/docs/test-design/` には移動 targetだけを置く。structure table は論理 root `docs/test-design/` のまま。既存 production chainを呼ぶ | expected tree生成後にderive/readinessを行ったときだけ `restructure-move` を返す。logical root表は不変、新 root candidateは`dualRootDirs`照合、旧root残留はTRN-013/014 exact set、新root membershipは移動target exact setでそれぞれ一致 | readiness省略 / working tree table使用 / pinと異なるmove table / `src/` split先をdocs-root照合で拒否 / transitional fileを新root target集合へ算入 |
 | CANDIDATE-U-PLACEGUARD-045 (f: production preflight fail-close) | 044 の pinned move に (a) 別 root への protected target、(b) `dev/docs/test-design/extra.md` の同居 file、(c) old root に残る追加 tracked file、(d) TRN-013/014 の片方欠落、のいずれかを加え、CI の design-protection chain を呼ぶ | 各場合に restructure move を受理せず `design-protection: BLOCK`。原因は順に `prefix_split`、`protected_file_membership_mismatch`、`old_prefix_populated`、`old_prefix_transitional_mismatch` と追える | readiness failure を無視する / 手作りの祖先prefixで通す / source residualを許す / docs root照合を`src/`分割へ適用する |
 | CANDIDATE-U-PLACEGUARD-046 (f: post-cutover の継続保護) | cutover 後の tree に `dev/docs/test-design/harness/L7-unit/a.md` があり、旧 `docs/test-design/` が空の temporary git repo で、pin の無い次の実装 PR がその file を M にする | 同じ CI design-protection step が `protected-modified` で BLOCK する。新 root の file を編集可能な隙間にしない | pin が無いと新 root を見ない / old root 空を理由に新 root protection を外す |
+| CANDIDATE-U-PLACEGUARD-047 (f: 部分移動は従来保護のまま合格) | temporary git repo で、検証済み pin の移動表が本番移動表と異なる部分移動 (a) `docs/design/harness/x.md` → `design/harness/x.md` (`kind: file`)、(b) `src/a.ts` → `product/a.ts` (`kind: file`) の 2 系統を個別に与える。移動表のとおりに expected tree と一致する移動 PR を、CI の design-protection chain へ渡す | どちらも `restructure-move` として合格する (BLOCK しない)。`derivePostMovePaths` が `prefix_split` を返す入力でも、合否は pin の old→target 対応と tree 比較だけで決まり、readiness の結果を条件にしない。既存の 036〜040、045 の成功例と U-DPROT の既存 test は変更なしで Green のまま | 部分移動に readiness を要求して `prefix_split` で BLOCK する / 部分移動で pin の保護と tree 比較を省略する |
+| CANDIDATE-U-PLACEGUARD-048 (f: 本番切替だけが全 readiness を要求) | 047 の部分移動 (a)(b) と同じ repo 構成で、pin の移動表を本番移動表 (`PRODUCTION_ROW_IDS` から作る表) にして、(i) `prefix_split` を生む target (別 root への protected file) を 1 件混ぜる、(ii) 混ぜない正常な表にする | (i) は `design-protection: BLOCK` (原因 `prefix_split`)。(ii) は readiness 1〜5 を満たして `restructure-move` を返す。同じ `prefix_split` でも、本番切替では拒否、部分移動 (047) では合格となる対比が 1 組の fixture で観測できる | 本番切替で readiness を省略する / 部分移動と本番切替を同じ分岐に入れる |
+| CANDIDATE-U-PLACEGUARD-049 (f: 本番切替の判別は表の同一性で行う) | 本番移動表から 1 行だけ除いた表 (または 1 行足した表) の pin を与える。別に、path の名前だけ本番に似せた部分移動を与える | 表が本番移動表と同一でない pin は部分移動として扱い、047 と同じ従来保護で判定する。本番移動表と同一な pin は必ず本番切替として readiness を要求する。判別できない入力は本番切替として扱い fail-close する | 自己申告の flag で readiness を迂回する / 判別不能を部分移動として通す |
 
 ## 6. 検証実行の境界
 
