@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { parse as parseYaml } from "yaml";
+import { isHarnessDesignRoot, resolveDesignRoot } from "../shared/design-root.ts";
 import { listDualRootDocPaths } from "../shared/dual-root-docs.ts";
 import {
   type ArtifactRole,
@@ -283,9 +284,12 @@ export function loadDeferLedger(root = process.cwd()): DeferEntry[] {
  * 行形式: `| FR-L1-NN | <spec> | <contract> | U-FR-L1-MM |`。
  */
 export function loadFrUnitCoverageOracles(root = process.cwd()): Set<string> {
-  const path = join(root, "docs", "design", "harness", "L6-function-design", "fr-unit-coverage.md");
+  // harness の設計 root は移動後の配置を先に選ぶ (#2876)。旧 root は移動後も残るので、固定 path では
+  // 黙って空になる。consumer の docs/design は従来どおり読まない (harness root のときだけ読む)。
+  const designRoot = resolveDesignRoot(root);
+  const path = join(root, designRoot, "L6-function-design", "fr-unit-coverage.md");
   const oracles = new Set<string>();
-  if (!existsSync(path)) return oracles;
+  if (!isHarnessDesignRoot(designRoot) || !existsSync(path)) return oracles;
   const coverageText = readFileSync(path, "utf8");
   const rows = parseL6FrCoverageRows(coverageText);
   // doctor (l6-fr-coverage) と同じ analyzeL6FrCoverage の判定を使う (別解釈を持たない)。

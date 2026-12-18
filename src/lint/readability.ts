@@ -1,5 +1,6 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
+import { isHarnessDesignRoot, resolveDesignRoot } from "../shared/design-root.ts";
 import { dualRootDirs } from "../shared/dual-root-docs.ts";
 
 export interface ReadabilityDoc {
@@ -193,13 +194,17 @@ function readArtifact(fullPath: string, relPath: string): ReadabilityArtifact {
 }
 
 export function loadL6ReadabilityDocs(repoRoot: string = process.cwd()): ReadabilityArtifact[] {
-  const dir = join(repoRoot, "docs", "design", "harness", "L6-function-design");
-  if (!existsSync(dir)) return [];
+  // harness の設計 root は移動後の配置を先に選ぶ (#2876)。旧 root は移動後も残るので、固定 path では
+  // 黙って空になる。consumer の docs/design は従来どおり読まない (harness root のときだけ読む)。
+  const designRoot = resolveDesignRoot(repoRoot);
+  const l6Dir = join(designRoot, "L6-function-design");
+  const dir = join(repoRoot, l6Dir);
+  if (!isHarnessDesignRoot(designRoot) || !existsSync(dir)) return [];
   return readdirSync(dir)
     .filter((name) => name.endsWith(".md"))
     .sort()
     .map((name) => {
-      const path = join("docs", "design", "harness", "L6-function-design", name);
+      const path = join(l6Dir, name);
       return readArtifact(join(repoRoot, path), path);
     });
 }
