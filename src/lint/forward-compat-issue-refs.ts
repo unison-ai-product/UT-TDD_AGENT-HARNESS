@@ -36,8 +36,9 @@ const QUALIFIER = /[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 const LINK_TARGET = /\]\([^)\s]*$/;
 // 数字だけの 6 桁・8 桁は、色値の直前の文脈がある場合だけ色コードとして扱う。
 const DIGIT_COLOR = /^(?:\d{6}|\d{8})$/;
-// CSS の color/background 値と既存の `bg #...` 表記だけを色値の文脈とする。
-const COLOR_VALUE_CONTEXT = /(?:\b(?:[a-z-]*color|background)\s*:\s*|\bbg\s+)$/i;
+// CSS の明示的な色プロパティ、`bg #...`、および `色コード #...` の値だけを除外する。
+const COLOR_VALUE_CONTEXT =
+  /(?:\b(?:[a-z-]*color|background|border|fill)\s*:\s*[^;{}]*|\bbg\s+|色コード\s+)$/i;
 
 const blank = (s: string): string => s.replace(/[^\n]/g, " ");
 
