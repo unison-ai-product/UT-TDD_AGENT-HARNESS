@@ -3,6 +3,7 @@ import { prepareReviewPolicy } from "../src/cli/review-policy.ts";
 import type { GitCommandPort } from "../src/github/git-diff.ts";
 import { runPolicyStageACommand } from "../src/github/policy-guard-cli.ts";
 import { DECISION_LEDGER_PATH, sha256Hex } from "../src/github/policy-guard-provenance.ts";
+import { createGhPolicyStatusPort } from "../src/github/policy-status-port.ts";
 
 /**
  * 出どころの検査の配線 (UTV4-FR-001、L6 §12)。oracle: CANDIDATE-U-HPG-038 (head の束縛)、
@@ -101,5 +102,153 @@ describe("段 B の request に採用した台帳の行を入れる (L6 §12)", 
     if (prepared.kind !== "section") return;
     expect(prepared.context.section).toContain("該当する行なし");
     expect(prepared.context.section).not.toContain(SOURCE_QUOTE);
+  });
+});
+
+/**
+ * #2840: 同じ head の最新 status が success なら段 A は pending に戻さない。後発の FLAG / violation (failure / error)、
+ * 別 head、status 無しは従来どおり pending。投稿と読み取りの競合は投稿後の調停で review の success を勝たせる。
+ */
+type Row = { id: number; state: string; context: string; description: string; sha: string };
+
+function statusStore(initial: Row[]) {
+  const store = [...initial];
+  let nextId = Math.max(0, ...initial.map((r) => r.id)) + 1;
+  const entry = (r: Row) => ({
+    id: r.id,
+    state: r.state,
+    description: r.description,
+    targetUrl: null,
+    createdAt: "",
+  });
+  const port = {
+    async post(input: { sha: string; state: string; description: string; context: string }) {
+      store.push({ id: nextId++, ...input });
+    },
+    async list(sha: string, context: string) {
+      return store
+        .filter((r) => r.sha === sha && r.context === context)
+        .sort((x, y) => y.id - x.id)
+        .map(entry);
+    },
+  };
+  return { store, port, push: (r: Omit<Row, "id">) => store.push({ id: nextId++, ...r }) };
+}
+
+const stageA = async (status: ReturnType<typeof statusStore>["port"]) => {
+  const blobs = {
+    [`${MB}:${DECISION_LEDGER_PATH}`]: ledger(sha256Hex(PR_HEAD_TEXT)),
+    [`${MB}:${POLICY}`]: "# base\n",
+    [`${MERGE}:${POLICY}`]: MERGE_TEXT,
+    [`${PR_HEAD}:${POLICY}`]: PR_HEAD_TEXT,
+  };
+  return runPolicyStageACommand(
+    ["--base", BASE, "--head", MERGE, "--pr", String(PR), "--pr-head-sha", PR_HEAD],
+    { git: fakeGit(blobs, []), write: () => undefined, status },
+  );
+};
+const row = (state: string, sha = PR_HEAD, description = state): Omit<Row, "id"> => ({
+  state,
+  context: "harness-policy",
+  description,
+  sha,
+});
+const finalStates = (store: Row[], sha = PR_HEAD) =>
+  store.filter((r) => r.sha === sha).map((r) => r.state);
+
+describe("段 A は同じ head の review 済み success を pending で上書きしない (CANDIDATE-U-HPG-039)", () => {
+  it("最新が success なら再実行しても何も投稿しない (PASS を失わない)", async () => {
+    const s = statusStore([{ id: 1, ...row("success", PR_HEAD, "policy 判定 PASS") }]);
+    expect(await stageA(s.port)).toBe(0);
+    expect(finalStates(s.store)).toEqual(["success"]);
+  });
+
+  it.each([
+    [
+      "failure",
+      [
+        { id: 1, ...row("success") },
+        { id: 2, ...row("failure") },
+      ],
+    ],
+    [
+      "error",
+      [
+        { id: 1, ...row("success") },
+        { id: 2, ...row("error") },
+      ],
+    ],
+    ["pending", [{ id: 1, ...row("pending") }]],
+    ["none", []],
+    ["他 head の success", [{ id: 1, ...row("success", "9".repeat(40)) }]],
+  ] as const)("%s なら従来どおり pending を投稿する", async (_name, initial) => {
+    const s = statusStore([...initial]);
+    expect(await stageA(s.port)).toBe(0);
+    expect(finalStates(s.store).at(-1)).toBe("pending");
+  });
+
+  it("status を読めないときは pending を投稿する (fail-close)", async () => {
+    const s = statusStore([]);
+    const port = {
+      ...s.port,
+      async list(): Promise<never> {
+        throw new Error("gh failed");
+      },
+    };
+    expect(await stageA(port)).toBe(0);
+    expect(finalStates(s.store)).toEqual(["pending"]);
+  });
+});
+
+describe("段 A の読み取りと投稿の競合は調停で review の success を勝たせる (CANDIDATE-U-HPG-040)", () => {
+  it("GET=pending → review が success → 段 A が pending → 調停で success が最終になる", async () => {
+    const s = statusStore([{ id: 1, ...row("pending") }]);
+    // 1 回目の読み取りが終わった直後 (投稿前) に review を割り込ませる。
+    const original = s.port.list;
+    let calls = 0;
+    s.port.list = async (sha, context) => {
+      const result = await original(sha, context);
+      calls += 1;
+      if (calls === 1) s.push(row("success", PR_HEAD, "policy 判定 PASS"));
+      return result;
+    };
+    expect(await stageA(s.port)).toBe(0);
+    expect(finalStates(s.store)).toEqual(["pending", "success", "pending", "success"]);
+    expect(s.store.at(-1)?.description).toBe("policy 判定 PASS");
+  });
+
+  it("窓の最新が failure なら success を再投稿しない (violation を保持)", async () => {
+    const s = statusStore([{ id: 1, ...row("pending") }]);
+    const original = s.port.list;
+    let calls = 0;
+    s.port.list = async (sha, context) => {
+      const result = await original(sha, context);
+      calls += 1;
+      if (calls === 1) {
+        s.push(row("success"));
+        s.push(row("failure"));
+      }
+      return result;
+    };
+    await stageA(s.port);
+    expect(finalStates(s.store).at(-1)).toBe("pending");
+  });
+});
+
+describe("gh adapter は全ページから harness-policy を読む (CANDIDATE-U-HPG-041)", () => {
+  it("success が 2 ページ目にあっても最新として見つける", async () => {
+    const other = (id: number) => ({ id, state: "success", context: "ci/other" });
+    const page1 = Array.from({ length: 100 }, (_, i) => other(1000 - i));
+    const page2 = [
+      { id: 7, state: "success", context: "harness-policy", description: "policy 判定 PASS" },
+    ];
+    const calls: string[] = [];
+    const port = createGhPolicyStatusPort("o/r", async (args) => {
+      calls.push(String(args.at(-1)));
+      return JSON.stringify(String(args.at(-1)).endsWith("page=1") ? page1 : page2);
+    });
+    const found = await port.list?.(PR_HEAD, "harness-policy");
+    expect(found?.[0]).toMatchObject({ id: 7, state: "success" });
+    expect(calls).toHaveLength(2);
   });
 });
