@@ -7,10 +7,10 @@ import { checkPairRetirement } from "../src/gate/pair-retirement.ts";
 import { loadDeferLedger, loadTraceKeyedArtifacts } from "../src/lint/descent-obligation.ts";
 import { checkDesignDocOwners } from "../src/lint/design-doc-owner.ts";
 import { loadDesignDocOwnerDocs } from "../src/lint/design-doc-owner-inputs.ts";
-import { loadDesignLanguageDocs } from "../src/lint/design-language.ts";
+import { analyzeDesignLanguage, loadDesignLanguageDocs } from "../src/lint/design-language.ts";
 import { loadImplPlanTraceInput } from "../src/lint/impl-plan-trace.ts";
 import { collectDeclarationSitesUnder } from "../src/lint/oracle-declaration-table.ts";
-import { loadPlacementFiles } from "../src/lint/record-placement-inputs.ts";
+import { checkPlacementAt, loadPlacementFiles } from "../src/lint/record-placement-inputs.ts";
 import { placedDocId } from "../src/shared/dual-root-docs.ts";
 import {
   createPairRetirementGitFixture,
@@ -31,6 +31,10 @@ const WIDGET_DESIGN = [
   "FR-L1-01 を満たす。実装は src/widget.ts。",
   "explicit_l7_defer FR-L1-02 waiting_layer: L7",
   "",
+  "receipt_id: rv-1",
+  "",
+  "This sentence describes the widget behaviour entirely in plain English words.",
+  "",
 ].join("\n");
 const VISUAL_DESIGN = [
   "---",
@@ -47,6 +51,8 @@ const WIDGET_TEST_DESIGN = [
   "| ID | 内容 |",
   "| --- | --- |",
   "| U-DRWFIX-001 | FR-L1-01 の部品を確かめる |",
+  "",
+  "receipt_id: rv-1",
   "",
 ].join("\n");
 const ROUTING_TEST_DESIGN = [
@@ -127,7 +133,7 @@ describe("#2876 A2 dual-root walk", () => {
     expectSameBeforeAndAfter((root) => sorted(buildRepoCatalog(root, []).oracleIds));
   });
 
-  it("CANDIDATE-U-DRWALK-004 design-doc-owner・record-placement・design-language は移動後も同じ文書を読む", () => {
+  it("CANDIDATE-U-DRWALK-004 design-doc-owner・record-placement・design-language は移動後も同じ文書を読み、同じ違反を検出する", () => {
     expectSameBeforeAndAfter((root) =>
       sorted(loadDesignDocOwnerDocs(root).map((d) => placedDocId(d.path))),
     );
@@ -136,6 +142,25 @@ describe("#2876 A2 dual-root walk", () => {
     );
     expectSameBeforeAndAfter((root) =>
       sorted(loadDesignLanguageDocs(root).map((d) => placedDocId(d.path))),
+    );
+    // 列挙だけでなく、後段の分類 (path の正規表現など) を通った違反の検出まで同じであること。
+    const owner = { grandfathered: [], previousGrandfathered: [], baseTreeDocs: [] };
+    expectSameBeforeAndAfter((root) =>
+      sorted(
+        checkDesignDocOwners({ docs: loadDesignDocOwnerDocs(root), config: owner }).findings.map(
+          (f) => `${f.code}:${placedDocId(f.path)}`,
+        ),
+      ),
+    );
+    expectSameBeforeAndAfter((root) =>
+      sorted(checkPlacementAt(root).map((f) => `${f.rule}:${placedDocId(f.path)}:${f.line}`)),
+    );
+    expectSameBeforeAndAfter((root) =>
+      sorted(
+        analyzeDesignLanguage(loadDesignLanguageDocs(root)).violations.map(
+          (v) => `${v.reason}:${placedDocId(v.path)}:${v.line}`,
+        ),
+      ),
     );
   });
 
