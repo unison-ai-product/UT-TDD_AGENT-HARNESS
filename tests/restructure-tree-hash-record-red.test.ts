@@ -472,7 +472,7 @@ describe("restructure tree hash: claim scope and record", () => {
         });
         t.expect(failedCheck.record.verdict).toBe("failure");
 
-        // 3 key がそろった同じ入力は success になり、1 つでも欠ければ partial に落ちる。
+        // 3 key がそろえば success、1 つでも欠ければ partial。
         const trustedKeys = {
           trusted_base: s.codemodCommit,
           effective_tree: s.expectedTree,
@@ -498,8 +498,7 @@ describe("restructure tree hash: claim scope and record", () => {
     "CANDIDATE-U-RTREEHASH-061: runVerification without trusted_base records the legacy result keys and stays partial",
     (t) => {
       const files = baseFiles();
-      // CRLF blob の file は no-trust 経路の checkout を汚す (tree-red の Red の理由、010 を参照)。
-      // ここでは互換の範囲 (`result` の key と verdict) だけを見るため、CRLF blob を含めない。
+      // CRLF blob は no-trust 経路の checkout を汚す (010 を参照)。互換の key と verdict だけを見るため除く。
       delete files["scripts/run.ps1"];
       withScenario(
         (s) => {
@@ -507,16 +506,9 @@ describe("restructure tree hash: claim scope and record", () => {
           t.expect(out.exit).toBe(0);
           t.expect(out.verdict).toBe("partial");
           t.expect(out.result.match).toBe(true);
-          t.expect(Object.keys(out.result.inputs).sort()).toEqual(
-            [
-              "base_commit",
-              "codemod_commit",
-              "exact_head",
-              "move_table",
-              "object_format",
-              "resolution_table",
-            ].sort(),
-          );
+          const keys =
+            "base_commit codemod_commit exact_head move_table object_format resolution_table";
+          t.expect(Object.keys(out.result.inputs).sort().join(" ")).toBe(keys);
           t.expect(out.result_sha256).toBe(sha256(canonicalJson(out.result)));
         },
         { files },
