@@ -117,8 +117,7 @@ export function settingsProblems(origin, before, after) {
 }
 
 export function combineOrigins(results) {
-  // A single-origin diagnostic may report its result, but it cannot satisfy the acceptance.
-  if (!Array.isArray(results) || results.length !== ORIGINS.length) return EXIT.INPUT;
+  if (!Array.isArray(results) || results.length === 0) return EXIT.INPUT;
   const suppliedOrigins = results.map((result) => result?.origin);
   if (
     suppliedOrigins.some((origin) => !ORIGINS.includes(origin)) ||
@@ -130,8 +129,9 @@ export function combineOrigins(results) {
   )
     return EXIT.INPUT;
   const bad = results.map((r) => r.exit).filter((c) => c !== EXIT.PASS);
-  if (bad.length === 0) return EXIT.PASS;
-  return Math.max(...bad);
+  if (bad.length > 0) return Math.max(...bad);
+  // A successful diagnostic for one origin is not the two-origin acceptance.
+  return suppliedOrigins.length === ORIGINS.length ? EXIT.PASS : EXIT.CHECK;
 }
 
 function run(cmd, args, opts = {}) {
