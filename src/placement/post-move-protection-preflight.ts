@@ -1,4 +1,4 @@
-import type { GitCommandPort } from "../github/git-diff.ts";
+import type { GitCommandPort } from "../git/system-command.ts";
 import { rowsToMoves } from "../restructure/target-placement.ts";
 import {
   PRODUCTION_ROW_IDS,
