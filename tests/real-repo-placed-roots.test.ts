@@ -138,7 +138,7 @@ describe("#2876 束 A4: 実 repo を読む test の root 解決", () => {
     expect(scanRetiredUsage(legacy, [record]).violations).toHaveLength(3);
     expect(scanRetiredUsage(moved, [record]).violations).toHaveLength(3);
     // 旧配置の root だけを読むと、移動後は何も見つけない。
-    expect(scanRetiredUsage(moved, [], ["docs", "skills"]).violations).toEqual([]);
+    expect(scanRetiredUsage(moved, [record], ["docs", "skills"]).violations).toEqual([]);
     expect(RETIRED_USAGE_ROOTS).toContain("docs");
     expect(RETIRED_USAGE_ROOTS).toContain("skills");
   });
