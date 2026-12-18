@@ -27,8 +27,8 @@ import { registerDbStatusCommand } from "./cli/db-status.ts";
 import { executeAdapterPlanForCli, registerDelegationCommands } from "./cli/delegation.ts";
 import { registerDistributionCommands } from "./cli/distribution.ts";
 import { registerFeedbackCommands } from "./cli/feedback.ts";
-import { registerGithubGuardCommands } from "./cli/github-guards.ts";
 import { loadGateChecklist, resolveGateModes } from "./cli/gate-support.ts";
+import { registerGithubGuardCommands } from "./cli/github-guards.ts";
 import {
   hookTargetPaths,
   parseHookInput,
