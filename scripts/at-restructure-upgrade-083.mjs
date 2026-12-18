@@ -138,10 +138,10 @@ function run(cmd, args, opts = {}) {
   return { status: r.status, stdout: r.stdout ?? "", stderr: r.stderr ?? "" };
 }
 
-function must(label, cmd, args, opts) {
+function must(label, cmd, args, opts, code = EXIT.CHECK) {
   const r = run(cmd, args, opts);
   if (r.status !== 0) {
-    throw new Stop(EXIT.CHECK, `${label} failed (exit ${r.status}): ${(r.stderr || r.stdout).slice(-1500)}`);
+    throw new Stop(code, `${label} failed (exit ${r.status}): ${(r.stderr || r.stdout).slice(-1500)}`);
   }
   return r.stdout;
 }
@@ -209,22 +209,40 @@ function smoke(consumer) {
   return { exit: r.status, checked: m ? Number(m[1]) : -1, failed: m ? Number(m[2]) : -1 };
 }
 
+// release-upgrade.yml と同じ runbook の step (#2272、L6 契約 6): 使い捨ての Pack clone の package.json version を tag に揃える。
+// 揃えないと distribution package が consumer_runtime_release_version_mismatch で止まる。
+export function alignPackVersion(pack, tag) {
+  const file = join(pack, "package.json");
+  const json = readJson(file);
+  json.version = tag.replace(/^v/, "");
+  writeFileSync(file, `${JSON.stringify(json, null, 2)}\n`);
+}
+
+// sync-pack は source を process.cwd() から読み、Source-Commit も cwd の HEAD になる。cwd は必ず sourceDir にする。
+export function syncPack({ cli, pack, sourceDir, env, tag = CURRENT_TAG }, exec = must) {
+  exec("sync-pack", "node", [cli, "distribution", "sync-pack", "--repo-dir", pack, "--tag", tag, "--prune-local", "--json"], { cwd: sourceDir, env });
+  alignPackVersion(pack, tag);
+}
+
+const ciHomeHelper = (sourceDir) => join(sourceDir, "tests/support/release-upgrade-ci-home.ts");
+const pinFile = (sourceDir, origin) => join(sourceDir, `tests/fixtures/release-upgrade/${origin}-pin.json`);
+
 // Builds the post-restructure 5 assets from the source (same sequence as release-upgrade.yml, CI-only, never published).
 function buildPostAssets(sourceDir, work, log) {
   const home = join(work, "privacy-home");
   mkdirSync(home, { recursive: true });
   const env = { ...process.env, HOME: home, USERPROFILE: home };
-  must("synthetic denylist", "node", [join(sourceDir, "tests/support/release-upgrade-ci-home.ts"), home], { env });
+  must("synthetic denylist", "node", [ciHomeHelper(sourceDir), home], { env }, EXIT.INPUT);
   const pack = join(work, "pack");
   const out = join(work, "post-assets");
   const cli = join(sourceDir, "src/cli.ts");
-  const sourceSha = must("source sha", "git", ["rev-parse", "HEAD"], { cwd: sourceDir }).trim();
-  must("clone pack", "git", ["-c", "core.autocrlf=false", "clone", "--quiet", "https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS-Pack.git", pack]);
+  const sourceSha = must("source sha", "git", ["rev-parse", "HEAD"], { cwd: sourceDir }, EXIT.INPUT).trim();
+  must("clone pack", "git", ["-c", "core.autocrlf=false", "clone", "--quiet", "https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS-Pack.git", pack], undefined, EXIT.INPUT);
   for (const [k, v] of [["core.autocrlf", "false"], ["user.name", "UT-TDD restructure acceptance"], ["user.email", "acceptance@example.invalid"]]) {
     must("git config", "git", ["-C", pack, "config", k, v]);
   }
   const packMain = must("pack main", "git", ["-C", pack, "rev-parse", "HEAD"]).trim();
-  must("sync-pack", "node", [cli, "distribution", "sync-pack", "--repo-dir", pack, "--tag", CURRENT_TAG, "--prune-local", "--json"], { env });
+  syncPack({ cli, pack, sourceDir, env });
   must("add", "git", ["-C", pack, "add", "-A"]);
   must("chmod", "git", ["-C", pack, "update-index", "--chmod=+x", "--", "scripts/ut-tdd", "scripts/git-hooks/pre-push"]);
   must("C1", "git", ["-C", pack, "commit", "--quiet", "-m", `chore: sync clean pack ${CURRENT_TAG}`, "-m", `Source-Commit: ${sourceSha}`]);
@@ -393,6 +411,10 @@ export async function main(argv) {
       results = origins.map((origin) => ({ origin, exit: EXIT.NO_POST, error: pre.present ? `moved sources remain: ${pre.remainingFrom.slice(0, 5).join(", ")}` : "no production move table: post-restructure version does not exist" }));
       exit = combineOrigins(results);
     } else {
+      // 入力の不足は work を作る前に exit 2 で止める (L6 §4: 2 = 取得・入力の誤り)。
+      for (const need of [ciHomeHelper(sourceDir), ...origins.map((o) => pinFile(sourceDir, o))]) {
+        if (!existsSync(need)) throw new Stop(EXIT.INPUT, `missing input in source: ${relative(sourceDir, need)}`);
+      }
       mkdirSync(dirname(work), { recursive: true });
       try {
         mkdirSync(work); // 既存なら EEXIST。存在確認と作成を分けない。
@@ -400,9 +422,16 @@ export async function main(argv) {
         if (error.code === "EEXIST") throw new Stop(EXIT.INPUT, `work directory already exists: ${work}`);
         throw error;
       }
-      post = buildPostAssets(sourceDir, work, log);
-      for (const origin of origins) {
-        results.push(await runOrigin({ origin, work, post, pinPath: join(sourceDir, `tests/fixtures/release-upgrade/${origin}-pin.json`), log }));
+      try {
+        post = buildPostAssets(sourceDir, work, log);
+      } catch (error) {
+        if (!(error instanceof Stop)) throw error;
+        // 更新先の asset が作れなければ、どの起点も版上げへ進まない。証跡は下で残す。
+        log(`post assets: ${error.message}`);
+        results = origins.map((origin) => ({ origin, exit: error.code, error: `post assets: ${error.message}` }));
+      }
+      for (const origin of post ? origins : []) {
+        results.push(await runOrigin({ origin, work, post, pinPath: pinFile(sourceDir, origin), log }));
       }
       exit = combineOrigins(results);
     }
