@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { describe } from "vitest";
 import { trustedRestructureExpectedTree } from "../src/github/restructure-tree-hash-adapter.ts";
 import { stableJson } from "../src/restructure/tree-hash-support.ts";
@@ -13,8 +13,12 @@ import {
   scenario,
   verifyInput,
 } from "./support/restructure-tree-hash-fixture.ts";
+import { headSnapshotRoot } from "./support/workspace-roots.ts";
 
-const VERIFY_SCRIPT = resolve(import.meta.dirname, "..", "scripts", "verify-restructure-tree.mjs");
+// 検査スクリプトは HEAD snapshot から読む (import.meta の live root 参照は test-repository-isolation が禁じる)。
+function verifyScript(): string {
+  return join(headSnapshotRoot(), "scripts", "verify-restructure-tree.mjs");
+}
 
 function withScenario(body: (s: Scenario) => void): void {
   const s = scenario({ trustedBaseline: true });
@@ -126,7 +130,7 @@ describe("restructure tree hash: trusted baseline boundaries", () => {
           const child = spawnSync(
             process.execPath,
             [
-              VERIFY_SCRIPT,
+              verifyScript(),
               "--base-commit",
               s.base,
               "--move-table",
