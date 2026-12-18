@@ -17,7 +17,7 @@ owner: PM
 
 設定は `UT_TDD_CODEX_REVIEW_DISABLE_MCP`。先頭が ASCII 英数字で残りが ASCII 英数字・ハイフン・アンダースコアのみの単一名を正例とし、末尾改行も不正値とする。不正値・未指定では照会0回。Windows の cmd/bat shim でも既存の引数検査と引用を経て1回だけ照会し、禁止 token の場合は従来の起動拒否を維持する。2秒は照会の直接の子への終了要求時点とし、復帰までの上限にはしない。
 
-以下はL6 provider-review-mcp-suppressionの追加候補であり、正式oracleではない。実装・Green結果を示さない。すべて一時fixtureとstubbed child processで検査し、実Codex設定やMCP serverには接続しない。secret sentinelをstdout/stderr、戻り値、throwされたError、logger/audit spyの全出力へ配置し、いずれにも残らないことを確認する。
+対象は [L6 の起動契約](../../design/harness/L6-function-design/provider-review-mcp-suppression.md) とする。すべて一時fixtureとstubbed child processで検査し、実Codex設定やMCP serverには接続しない。secret sentinelをstdout/stderr、戻り値、throwされたError、logger/audit spyの全出力へ配置し、いずれにも残らないことを確認する。
 
 | Candidate ID | Surface | 反証可能な主張 |
 |---|---|---|
