@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { LoadedTreeHashTable } from "./tree-hash-inputs.ts";
 import { cleanGitEnvironment, failed, git } from "./tree-hash-support.ts";
@@ -54,11 +54,9 @@ function preserveRawCrLfBlobs(input: TreeHashInput, run: CleanRun, env: NodeJS.P
     const rules = overrides
       .sort((left, right) => (left < right ? -1 : left > right ? 1 : 0))
       .map((path) => `${JSON.stringify(path)} -text -eol`);
-    writeFileSync(
-      join(run.checkoutPath, ".git", "info", "attributes"),
-      `${rules.join("\n")}\n`,
-      "utf8",
-    );
+    const infoDir = join(run.checkoutPath, ".git", "info");
+    mkdirSync(infoDir, { recursive: true });
+    writeFileSync(join(infoDir, "attributes"), `${rules.join("\n")}\n`, "utf8");
   }
 }
 
@@ -232,6 +230,15 @@ export function runPinnedCodemod(
 export function introduceDirtyCheckoutProbe(run: CleanRun, mode: unknown): void {
   if (mode === "untracked-file")
     writeFileSync(join(run.checkoutPath, "untracked-tree-hash-probe"), "dirty\n");
+  if (mode === "tracked-crlf-to-lf") {
+    // 改行設定の override をかけた追跡 file の CRLF を LF に変え、override が改行だけの変更を隠さないことを試す。
+    const attributes = join(run.checkoutPath, ".git", "info", "attributes");
+    const first = existsSync(attributes) ? readFileSync(attributes, "utf8").split("\n", 1)[0] : "";
+    const quoted = first ? /^(".*") -text -eol$/u.exec(first)?.[1] : undefined;
+    if (!quoted) throw new Error("tracked-crlf-to-lf probe requires a CRLF override");
+    const file = join(run.checkoutPath, (JSON.parse(quoted) as string).slice(1));
+    writeFileSync(file, readFileSync(file).toString("latin1").replaceAll("\r\n", "\n"), "latin1");
+  }
 }
 
 export function cleanupOutcome(run: CleanRun): void {
