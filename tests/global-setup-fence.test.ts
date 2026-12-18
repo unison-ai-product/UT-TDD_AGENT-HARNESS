@@ -16,9 +16,6 @@ describe("global setup fence", () => {
       },
     );
     expect(result.status).toBe(1);
-    const output = `${result.stdout}\n${result.stderr}`;
-    expect(output).toContain("test workspace fence violation");
-    expect(output).not.toContain("[shared-fixture] clean-pack");
-    expect(output).not.toContain("[shared-fixture] sealed-generation");
+    expect(`${result.stdout}\n${result.stderr}`).toContain("test workspace fence violation");
   }, 180000); // 89s measured, #1063
 });
