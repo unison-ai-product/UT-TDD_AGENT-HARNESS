@@ -1,5 +1,6 @@
 import { parse as parseYaml } from "yaml";
 import {
+  EARLY_L6_COMPLETION_COMMAND,
   sourceAggregateStepsMatch,
   sourceLinuxPolicyProblems,
   sourceLinuxStepManifests,
@@ -307,11 +308,13 @@ const WINDOWS_LANE_FULL_ONLY_IF = "$" + "{{ steps.classify.outputs.lane == 'full
 const WINDOWS_LANE_DOC_ONLY_IF = "$" + "{{ steps.classify.outputs.lane == 'doc' }}";
 const DOC_LANE_DOCTOR = "node src/cli.ts doctor --profile source-doc-lane";
 const DB_REBUILD = "node src/cli.ts db rebuild --json";
+const EARLY_L6_COMPLETION_STEP = `l6-completion-early\n${EARLY_L6_COMPLETION_COMMAND}`;
 // 注意: 素朴な部分文字列一致だと "npm run test" が doc lane 専用の
 // "npm run test:doc-lane" を誤って full-only allowlist に混入させる (substring collision)。
 // `\b...\b(?!:)` で script suffix (`:fast` 等) 付き script 名との衝突を避ける。
 const LANE_SKIPPABLE_FULL_ONLY_STEP_MATCHERS: readonly ((text: string) => boolean)[] = [
   (text) => text.includes("npm run typecheck"),
+  (text) => text === EARLY_L6_COMPLETION_STEP,
   (text) => text.includes("db rebuild"),
   (text) => /\bnpm\s+run\s+test\b(?!:)/.test(text),
   (text) => text.includes("npm run test:windows"),

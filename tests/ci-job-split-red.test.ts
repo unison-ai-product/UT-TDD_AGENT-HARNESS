@@ -1,7 +1,7 @@
-import { cpSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   aggregateMutations,
@@ -18,7 +18,6 @@ import {
   expectedJobByStep,
   expectedSplitJobs,
   extractExecutionPlan,
-  findNamedStep,
   linuxJobs,
   manifest,
   mutations,
@@ -27,6 +26,7 @@ import {
   stepPlacementViolations,
   workflow,
 } from "./support/ci-job-split-fixture.ts";
+import { removeTestTree } from "./support/temp-tree.ts";
 
 function assertSplitJobs(): void {
   expect(Object.keys(workflow.jobs)).toEqual(expect.arrayContaining(expectedSplitJobs));
@@ -80,44 +80,62 @@ describe("Issue #1981 Red: harness-check Linux job split", () => {
 
     const root = mkdtempSync(join(tmpdir(), "ut-tdd-l6-early-command-"));
     try {
-      cpSync(join(process.cwd(), "docs"), join(root, "docs"), { recursive: true });
-      const designDir = join(root, "docs", "design", "harness", "L6-function-design");
-      const designFiles = readdirSync(designDir);
-      const candidate = designFiles.find((name) => {
-        if (!name.endsWith(".md")) return false;
-        return /^status:\s*confirmed\s*$/m.test(
-          readFileSync(join(designDir, name), "utf8").split("---")[1] ?? "",
-        );
-      });
-      if (!candidate) throw new Error("L6 design fixture missing");
-      const designPath = join(designDir, candidate);
-      const original = readFileSync(designPath, "utf8");
-      const confirmed = original.replace(/^(status:\s*)draft\s*$/m, "$1confirmed");
-      const draft = confirmed.replace(/^(status:\s*)confirmed\s*$/m, "$1draft");
-      if (draft === confirmed) throw new Error("could not create draft design fixture");
-      writeFileSync(designPath, draft);
-      const command = entry.command.replace("process.cwd()", JSON.stringify(root));
-      const draftResult = spawnSync(process.execPath, ["--input-type=module", "-e", command], {
-        cwd: process.cwd(),
-        encoding: "utf8",
-        windowsHide: true,
-      });
-      expect(draftResult.status).toBe(1);
-      writeFileSync(designPath, confirmed);
-      const confirmedResult = spawnSync(
-        process.execPath,
-        ["--input-type=module", "-e", command],
-        { cwd: process.cwd(), encoding: "utf8", windowsHide: true },
-      );
-      expect(confirmedResult.status).toBe(0);
+      const match = entry.command.match(/^node --input-type=module -e '([\s\S]*)'$/);
+      expect(match?.[1]).toContain("checkL6Completion(process.cwd())");
+      const script = match?.[1];
+      if (!script) throw new Error("early command JavaScript missing");
+      const writeFixture = (path: string, contents: string) => {
+        const absolute = join(root, path);
+        mkdirSync(dirname(absolute), { recursive: true });
+        writeFileSync(absolute, contents, "utf8");
+      };
+      symlinkSync(join(process.cwd(), "src"), join(root, "src"), "junction");
+      symlinkSync(join(process.cwd(), "node_modules"), join(root, "node_modules"), "junction");
+      const status = "confirmed";
+      const l6Path = "docs/design/harness/L6-function-design/L6-fixture.md";
+      const l6 = (docStatus: string) =>
+        `---\nstatus: ${docStatus}\nissue: 1035\npair_artifact: docs/test-design/harness/L7-unit-test-design.md\n---\nL6 contract marker: resolve(input: string) => Result. DbC pre/post. Oracle family U-L6COMP-010.\n`;
+      const l7 = `---\nlayer: L6\nexecuted_at_layer: L7\nartifact_type: test_design\nstatus: confirmed\n---\nL6-fixture.md\n`;
+      const gate = "| Gate | Status | Evidence |\n|---|---|---|\n| G6 | PASS | A-200 |\n";
+      writeFixture(l6Path, l6(status));
+      writeFixture("docs/test-design/harness/L7-unit-test-design.md", l7);
+      writeFixture("docs/governance/gate-design.md", gate);
+      const command = (source: string) =>
+        spawnSync(process.execPath, ["--input-type=module", "-e", source], {
+          cwd: root,
+          encoding: "utf8",
+          windowsHide: true,
+        });
+      writeFixture(l6Path, l6("draft"));
+      const draftResult = command(script);
+      expect(draftResult.status, `${draftResult.stdout}${draftResult.stderr}`).toBe(1);
+      writeFixture(l6Path, l6(status));
+      const confirmedResult = command(script);
+      expect(confirmedResult.status, `${confirmedResult.stdout}${confirmedResult.stderr}`).toBe(0);
       const linux = workflow.jobs["harness-check-linux"]?.if ?? "";
       const windows = workflow.jobs["harness-check-windows"]?.if ?? "";
       expect(linux).toContain("needs.harness-check-static.result == 'success'");
       expect(windows).toContain("needs.harness-check-static.result == 'success'");
-      expect(linux).not.toContain("github.event_name != 'push'");
-      expect(windows).not.toContain("github.event_name != 'push'");
+      for (const condition of [linux, windows]) {
+        expect(condition).toMatch(
+          /github\.event_name != 'pull_request'.*needs\.harness-check-static\.result == 'success'/,
+        );
+        expect(condition.includes("github.event_name != 'pull_request'")).toBe(true);
+        expect(condition.includes("github.event_name == 'pull_request'")).toBe(false);
+      }
+      const moved = structuredClone(workflow);
+      const movedSteps = moved.jobs["harness-check-static"]?.steps ?? [];
+      const earlyIndex = movedSteps.findIndex((step) => step.name === "l6-completion-early");
+      const [earlyStep] = movedSteps.splice(earlyIndex, 1);
+      const typecheckIndex = movedSteps.findIndex(
+        (step) => step.name === "typecheck (tsc --noEmit)",
+      );
+      if (earlyStep) movedSteps.splice(typecheckIndex + 1, 0, earlyStep);
+      expect(stepPlacementViolations(moved)).toContain("l6-completion-early-position");
     } finally {
-      rmSync(root, { recursive: true, force: true });
+      unlinkSync(join(root, "src"));
+      unlinkSync(join(root, "node_modules"));
+      removeTestTree(root);
     }
   });
   it("precondition: YAML, static manifest, Git/Bash fixtures, and current-YAML mutations are valid", () => {
@@ -129,8 +147,8 @@ describe("Issue #1981 Red: harness-check Linux job split", () => {
     // #2074 (FR-084): static job の autofix check も同様に 1 件ずつ足した。
     // #2524: 完了印の write と upload (pr-discipline・static・linux の 3 job × 2 step) を全 lane/event に足した。
     // #2556: pr-discipline job の harness-policy (段 A) を pull_request の full/doc lane に 1 件ずつ足した。
-    expect(manifest.full.pull_request).toHaveLength(26);
-    expect(manifest.full.push).toHaveLength(23);
+    expect(manifest.full.pull_request).toHaveLength(27);
+    expect(manifest.full.push).toHaveLength(24);
     expect(manifest.doc.pull_request).toHaveLength(23);
     expect(manifest.doc.push).toHaveLength(20);
 

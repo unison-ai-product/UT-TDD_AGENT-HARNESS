@@ -340,6 +340,13 @@ export function stepPlacementViolations(parsed: Workflow): string[] {
     if (!actual) problems.push(`missing:${name}`);
     else if (actual.jobId !== expectedJob) problems.push(`job:${name}:${actual.jobId}`);
   }
+  const early = found.get("l6-completion-early");
+  if (early) {
+    const staticSteps = parsed.jobs["harness-check-static"]?.steps ?? [];
+    const installIndex = staticSteps.findIndex((step) => step.name === "install deps (frozen)");
+    if (early.jobId !== "harness-check-static" || early.index !== installIndex + 1)
+      problems.push("l6-completion-early-position");
+  }
   const write = found.get("write Linux harness lane evidence");
   const upload = found.get("upload Linux harness lane evidence");
   if (write && upload && (write.jobId !== upload.jobId || write.index >= upload.index))
