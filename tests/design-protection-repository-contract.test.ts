@@ -445,6 +445,37 @@ describe("design-protection L7 candidate Red (PR #981)", () => {
     expect(
       sorted(tablePrefixes(mutateTableRows(content, "保護 path") ?? "", "保護 path") ?? []),
     ).toEqual(sorted(api.PROTECTED_PATH_PREFIXES));
+
+    const candidates = api.PROTECTED_PATH_PREFIXES.flatMap((prefix) =>
+      dualRootDirs(prefix.replace(/\/$/, "")).map((root) => `${root.replace(/\/$/, "")}/`),
+    );
+    expect(sorted(candidates)).toEqual(
+      sorted(["docs/design/", "docs/test-design/", "dev/docs/design/", "dev/docs/test-design/"]),
+    );
+    for (const protectedPrefix of candidates) {
+      const target = `${protectedPrefix}mutation.md`;
+      const { root, base } = initRepo({ "src/a.ts": "seed\n", [target]: "before\n" });
+      try {
+        const port = new SystemGitCommandPort(root);
+        writeRepoFile(root, "src/a.ts", "modified\n");
+        writeRepoFile(root, target, "after\n");
+        const modified = commit(root, "modify each protected root");
+        expect(
+          designProtection.checkDesignProtection({ baseRef: base, headRef: modified, git: port })
+            .violations,
+        ).toContainEqual({ code: "protected-modified", path: target });
+        git(root, "checkout", "--quiet", "--detach", base);
+        writeRepoFile(root, "src/a.ts", "modified again\n");
+        git(root, "rm", target);
+        const deleted = commit(root, "delete each protected root");
+        expect(
+          designProtection.checkDesignProtection({ baseRef: base, headRef: deleted, git: port })
+            .violations,
+        ).toContainEqual({ code: "protected-deleted", path: target });
+      } finally {
+        removeRepo(root);
+      }
+    }
   });
 
   it("U-DPROT-030: HEAD git ls-filesで各prefixの存在を確認し全src移動を検出", async () => {
