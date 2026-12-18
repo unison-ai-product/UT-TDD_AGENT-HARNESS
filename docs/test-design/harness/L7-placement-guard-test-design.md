@@ -4,14 +4,14 @@ layer: L7
 executed_at_layer: L7
 artifact_type: test_design
 pair_artifact: docs/design/harness/L6-function-design/placement-guard.md
-status: confirmed
-updated: 2026-12-07
+status: draft
+updated: 2026-12-18
 issue: 2339
 ---
 
 # 置き場の guard・ずれの報告・旧 path の不在検査・新 path の設計保護のテスト設計 (Issue #2339)
 
-状態: pair-freeze (2026-12-07、Issue #2339)。対の L6 と組で凍結する。oracle の刺激と期待結果は凍結したが、実装済み・Green・confirmed oracle とは扱わない。`CANDIDATE-U-PLACEGUARD-*` の番号は、Red の PR の最初の commit で `U-PLACEGUARD-*` に昇格し、Red を先に記録する。番号は昇格の前後で変えない (候補の番号と同じ数字を使う)。
+状態: 001〜039 は 2026-12-07 に pair-freeze 済み。今回の改訂候補 040〜046 は提案中で、対の L6 とともに非著者 family の review を通り、merge された時点で凍結する。既存候補・追加候補ともに実装済み・Green・confirmed oracle とは扱わない。`CANDIDATE-U-PLACEGUARD-*` の番号は、Red の PR の最初の commit で `U-PLACEGUARD-*` に昇格し、Red を先に記録する。番号は昇格の前後で変えない (候補の番号と同じ数字を使う)。
 
 対になる設計文書は `docs/design/harness/L6-function-design/placement-guard.md` (§2 (a) 置き場の guard、§3 (b) ずれの報告、§4 (d) 旧 path の不在、§5 (f) 新 path の設計保護、§8 関数契約)。対応する受入は `docs/governance/candidates/ut-tdd-concept-v4-acceptance.md` の UTV4-AC-083 の (a)(b)(d)(f) である。(c) 版上げ・(e) rollback・(g) 再編後の構成は本書の範囲外 (canary.16 の受入) である。
 
@@ -89,6 +89,13 @@ issue: 2339
 | CANDIDATE-U-PLACEGUARD-037 (f: 旧 path の保護の解除と既存 gate の据え置き) | 036 と同じ repository で、同じ `paths` のまま (a) `product/a.ts` と旧 path `docs/design/harness/z.md` (新規) を A、(b) `src/a.ts` の M だけ (旧 prefix の実装 path)。実 repo では `tests/design-protection-repository-contract.test.ts` の U-DPROT-027〜030 を実行する | (a) 旧 path は保護の対象外なので `protected-*` の違反が 0 件 (置き場の誤りは (a) の guard と patrol の責務)。(b) 判定 path の外なので `non-implementation`、`ok = true`。U-DPROT-027〜030 は定数を据え置いたまま Green のまま (本書の実装が定数と判定本体を変えていない) |
 | CANDIDATE-U-PLACEGUARD-038 (f: P の中の改名) | `protected: ["docs/test-design/"]` と、`docs/test-design/harness/L8-a.md` → `docs/test-design/harness/L9-a.md` (`kind: file`)、`docs/test-design/L8` → `docs/test-design/L9` (`kind: dir`) の move | `{ ok: true, protected: ["docs/test-design/"] }` (`prefix_split` にならず、P は変わらない) |
 | CANDIDATE-U-PLACEGUARD-039 (f: 複数の行き先への分割) | `implementation: ["src/"]` と、`src/k` → `product/kernel`、`src/e` → `product/engine`、`src/r` → `dev/release` の `kind: dir` の move | 結果が `product/kernel/`・`product/engine/`・`dev/release/` の 3 つ (集合として一致、P の `src/` は残さない)。部分的な値や `prefix_split` を返さない。move の並びを入れ替えても同じ |
+| CANDIDATE-U-PLACEGUARD-040 (f: canonical root への file-level split) | `protected: ["docs/test-design/"]` と、(a) `docs/test-design/harness/L7-a.md` → `dev/docs/test-design/harness/L7-unit/L7-a.md`、(b) `docs/test-design/harness/L8-b.md` → `dev/docs/test-design/harness/L9-integration/L8-b.md` の `kind: file` moves | `protected` は `dev/docs/test-design/` 1 件となり、`protectedFileTargets` は (a)(b) の exact target 集合となる。`dev/docs/`・`dev/` のような祖先 prefix は返さず、move 順を変えても同じ結果 |
+| CANDIDATE-U-PLACEGUARD-041 (f: 任意の共通祖先・別 root の拒否) | 040 の move の一方を `dev/docs/governance/L8-b.md`、または `dev/test-design/L8-b.md` にする | `{ ok: false, code: "prefix_split", prefix: "docs/test-design/" }`。部分的な `protected` や membership を返さない |
+| CANDIDATE-U-PLACEGUARD-042 (f: co-location / exact membership) | 040 の `derived`、structure table の `dev/docs/test-design/`、`trackedFiles` に移動先 file だけを与える。別 fixture で (a) `dev/docs/test-design/extra.md` を加える、(b) target file 1 件を欠落させる | 完全一致 fixture は `ok=true`。余剰または欠落 fixture は `protected_file_membership_mismatch` (prefix = `dev/docs/test-design/`) で失敗し、保護 prefix を広げて隠さない |
+| CANDIDATE-U-PLACEGUARD-043 (f: file-level split 後の旧 root 残留) | 040 の valid target set と、`trackedFiles` に `docs/test-design/retained.md` を 1 件加え、`oldPrefixes` に `docs/test-design/` を渡す | `old_prefix_populated` (prefix = `docs/test-design/`)。target membership が正しくても旧 root 残留を通さない |
+| CANDIDATE-U-PLACEGUARD-044 (f: pin 付き production gate の preflight) | temporary git repo の old tree に `src/a.ts` と protected `docs/test-design/a.md` を置く。検証済み pin / move table が file を `dev/docs/test-design/harness/L7-unit/a.md` へ移し、trusted expected tree は structure table と target file set を揃える。既存 `runDesignProtectionCommand` → `checkDesignProtection` → `evaluateRestructureMove` の production chain を呼ぶ | `evaluateRestructureMove` は expected tree 生成後に derive/readiness を実行してからだけ `restructure-move` を返す。旧 root は `oldPrefixes` で空、target は正本 root で保護される | readiness を呼ばず pin 経路を合格させる / working tree の文書で expected tree の table を代用する / pin と別の move table を使う |
+| CANDIDATE-U-PLACEGUARD-045 (f: production preflight fail-close) | 044 の pinned move に (a) 別 root への protected target、(b) `dev/docs/test-design/extra.md` の同居 file、(c) old root に残る tracked file、のいずれかを加え、CI の design-protection chain を呼ぶ | 各場合に restructure move を受理せず `design-protection: BLOCK`。原因は順に `prefix_split`、`protected_file_membership_mismatch`、`old_prefix_populated` と追える | readiness failure を無視する / 手作りの `dev/docs/` prefix で通す / source residual を許す |
+| CANDIDATE-U-PLACEGUARD-046 (f: post-cutover の継続保護) | cutover 後の tree に `dev/docs/test-design/harness/L7-unit/a.md` があり、旧 `docs/test-design/` が空の temporary git repo で、pin の無い次の実装 PR がその file を M にする | 同じ CI design-protection step が `protected-modified` で BLOCK する。新 root の file を編集可能な隙間にしない | pin が無いと新 root を見ない / old root 空を理由に新 root protection を外す |
 
 ## 6. 検証実行の境界
 
