@@ -12,7 +12,7 @@ created: 2026-12-18
 issue: 2793
 ---
 
-> **L6 contract marker (draft)**: 本書は、`ut-tdd pr merge` の merge 前の判定のうち exact head だけで決まる部分を、GitHub の commit status `ut-tdd/merge-readiness` として 1 本にまとめ、hold を別の status `merge-hold` として GitHub Actions に持たせる契約である (未実装の目標契約)。判定は純関数 `evaluateMergeReadiness(input) => MergeReadinessDecision` と `evaluateHold` (既存、`src/feedback/merge-hold.ts`) が持つ。本書は confirmed の `review-status-auto-merge.md` (#2373、以下「親設計」) の差分であり、親設計の §4 の context 名、§9、§12 段階 3 の設定内容を置き換える。それ以外の節は親設計のまま有効である。oracle は対の L7 の候補 ID `CANDIDATE-U-MRDY-001`〜`019` が固定する。実測は 2026-12-18 の `origin/main` (`93982a10e`) と GitHub の設定の読み取りで取った。
+> **L6 contract marker (draft)**: 本書は、`ut-tdd pr merge` の merge 前の判定のうち exact head だけで決まる部分を、GitHub の commit status `ut-tdd/merge-readiness` として 1 本にまとめ、hold を別の status `merge-hold` として GitHub Actions に持たせる契約である (未実装の目標契約)。判定は純関数 `evaluateMergeReadiness(input) => MergeReadinessDecision` と `evaluateHold` (既存、`src/feedback/merge-hold.ts`) が持つ。本書は confirmed の `review-status-auto-merge.md` (#2373、以下「親設計」) の差分であり、親設計の §4 の context 名、§9、§12 段階 3 の設定内容を置き換える。それ以外の節は親設計のまま有効である。oracle は対の L7 の候補 ID `CANDIDATE-U-MRDY-001`〜`020` が固定する。実測は 2026-12-18 の `origin/main` (`93982a10e`) と GitHub の設定の読み取りで取った。
 
 # merge の判定を GitHub の required check にし、control session なしで merge する — 機能設計 (Issue #2793)
 
@@ -134,7 +134,8 @@ hold は head の外の状態なので、local の status には入れない。l
 新しい workflow `.github/workflows/merge-hold.yml`:
 
 - **trigger**: `pull_request_target` (`types: [opened, reopened, synchronize, edited, labeled, unlabeled, ready_for_review]`) と `issues` (`types: [labeled, unlabeled, closed, reopened]`)。`edited` は本文の `Closes` / `Refs` の変更を拾う。`harness-check.yml` には足さない (ラベルのたびに全回帰が走り、`cancel-in-progress` で本体の run を止めうるため)。
-- **job の構成と収束**: job `resolve` が対象の PR の組を決め、job `write` が対象の PR ごとの matrix で判定と書き込みをする。`pull_request_target` の event では対象はその PR 1 本。`issues` の event では、open な PR を `gh pr list --state open --json number,body` で全件 (ページ送りを含む) 取り、`readGhHoldFacts` と同じ参照の parser でその Issue を `Closes` / `Refs` する PR を選ぶ。検索 API (index の反映が遅れうる) は使わない。job `write` の concurrency は job 単位の `merge-hold-${{ github.event.pull_request.number || github.event.issue.number }}`、`cancel-in-progress: false` とし、`strategy.max-parallel: 1` を付ける。job 単位の `concurrency.group` では `matrix` context が使えず、使うと workflow が `startup_failure` で起動しない (#2849 で実測)。そのため、当初案の `merge-hold-pr-${{ matrix.pr }}` は採らない。この group は event の対象 (PR の event なら PR 番号、Issue の event なら Issue 番号) ごとの 1 本であり、**排他を与えない**。PR の event と Issue の event は別の group になり、同じ PR へ並行に書きうる。確認と投稿は非原子的なので、古い run A が、新しい run B の `failure` の後に古い `success` を投稿しうる (`at=` guard と 2 回の読み取りだけでは防げない)。そこで直列化ではなく **投稿後の reconcile による収束** で守る。`publishHoldStatus` は各投稿の後に、(1) 現在の事実と `merge-hold` の最新の status を読み直し、(2) 現在の事実から導いた状態と最新の status が食い違えば、現在の事実から導いた status を `reconciled:<理由>` の印を付けて投稿し直す。これを最大 3 回まで繰り返し、読み直した head が対象の head と変わったら中止する (新しい head は別の run が判定する)。迷うとき (事実を読めない、一致しない) は `failure` に倒す (fail-closed)。最後に走る reconcile が最新の事実を反映するので、最終的な status は常に最新の事実に一致する。workflow 単位の concurrency は置かない。`harness-check` の group とは別である。
+- **job の構成と排他**: job `resolve` が対象の PR の組を決め、job `write` が対象ごとの matrix で判定と書き込みをする。対象は event の種類によらず **全 open PR** とし (`ut-tdd pr hold-targets --all-open`)、head の SHA ごとに 1 件へ重複を除く。open な PR は `gh pr list --state open` で全件 (ページ送りを含む) 取る。検索 API (index の反映が遅れうる) は使わない。排他は **workflow 単位の定数 group `merge-hold`、`cancel-in-progress: false`** で与える。これで PR の event と Issue の event を通して run は 1 本ずつしか走らない。job 単位の `concurrency` と `strategy.max-parallel` は置かない。job 単位の `concurrency.group` は `matrix` context を参照できず、参照すると `startup_failure` になる (#2849 で実測) ので、当初案の `merge-hold-pr-${{ matrix.pr }}` と、PR / Issue の番号ごとの group は採らない。定数 group では、待機中の古い run を GitHub が最新の 1 本に置き換える (中間の run は捨てられる)。捨てられた run が担当した PR を取りこぼさないよう、どの run も **全 open PR の `merge-hold` を現在の事実から出し直す**。落ちた run の分は次の run が補う。代償は 2 つある。matrix の上限 256 件が open PR の数の上限になる。run の時間は open PR の数に比例して伸びる。
+- **投稿後の再読 (多層防御)**: `publishHoldStatus` は投稿の後に現在の事実と最新の status を読み直す。再読が失敗し、かつ `success` を投稿した後なら、`failure` (理由 `reconcile_failed`) を投稿し、エラー経路に `success` を残さない。**残るリスク**: 投稿そのものが失敗すると、status は更新されないまま古い値で残りうる。次の run が出し直すまで続く。merge 側の `ut-tdd pr merge` は hold の事実を自分で読み直すので、この古さだけで merge を通すことはない。
 - **permissions**: `contents: read`、`pull-requests: read`、`issues: read`、`statuses: write`。secret は使わない。
 - **code**: 既定ブランチだけを checkout する。PR の head は checkout せず、実行もしない (`pull_request_target` で PR の code を走らせない、という GitHub の推奨に従う)。このため判定の code は PR 自身が書き換えられない。
 - **処理**: `ut-tdd pr hold-status --pr <N>` が次の順で 1 本の PR を処理する。
@@ -200,7 +201,7 @@ hold は head の外の状態なので、local の status には入れない。l
 - I9: `ut-tdd pr merge` は `ut-tdd/merge-readiness` と `merge-hold` の status を判定に使わない。
 - I10: `merge-hold` の判定の code は既定ブランチの code で、PR の head を checkout も実行もしない。
 - I11: `failure` / `pending` の判定で予約しない。`failure` を書いたときは予約を外す。
-- I12: `merge-hold` の書き込みは、concurrency group (排他にならない) ではなく、投稿後の reconcile による収束で守る。`success` は 2 回の読み取りで事実が一致したときだけ書き、description の `at=` が新しい既存の status を上書きしない。さらに投稿の後に現在の事実と最新の status を読み直し、食い違えば現在の事実から導いた status を `reconciled:` の印付きで再投稿する (最大 3 回、head が変われば中止、迷えば `failure`)。古い run の `success` が新しい `failure` の後に投稿されても、最終の status は `failure` に収束する。
+- I12: `merge-hold` の書き込みは、workflow 単位の定数 group `merge-hold` (cancel しない) で全 event を通して 1 本ずつ走り、どの run も全 open PR の status を現在の事実から出し直す。`success` は 2 回の読み取りで事実が一致したときだけ書き、description の `at=` が新しい既存の status を上書きしない。投稿後の再読が失敗したら `failure` (`reconcile_failed`) を投稿し、エラー経路に `success` を残さない。残るリスクは、投稿そのものの失敗で status が古いまま残り、次の run まで続くことである。
 - I13: merge された head の `merge-hold` の `success` は、観測の時刻 `at=<t0>` が `merged_at` 以前の最新のラベルの event より新しいものだけを有効とする (status の `created_at` では判断しない)。そうでなければ事後照合が `merged_with_stale_hold_check` を出す。
 - 親設計の I3〜I5、I7 はそのまま有効である。I6 は §11 の 4 の範囲だけ緩める。
 
@@ -211,4 +212,4 @@ hold は head の外の状態なので、local の status には入れない。l
 
 ## 14. oracle 対応
 
-`CANDIDATE-U-MRDY-001`〜`019` を `docs/test-design/harness/L7-merge-readiness-required-check-test-design.md` に置く。fixture は注入した gh の port と local の review 入力だけを使い、実ネットワークと実 repo の設定は読まない。段階 2〜4 の観測 (実際の GitHub の挙動) は L7 の対象外で、§10 の基準で確かめる。
+`CANDIDATE-U-MRDY-001`〜`020` を `docs/test-design/harness/L7-merge-readiness-required-check-test-design.md` に置く。fixture は注入した gh の port と local の review 入力だけを使い、実ネットワークと実 repo の設定は読まない。段階 2〜4 の観測 (実際の GitHub の挙動) は L7 の対象外で、§10 の基準で確かめる。
