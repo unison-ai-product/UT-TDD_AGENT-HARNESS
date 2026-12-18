@@ -10,6 +10,9 @@ export const CANONICAL_DOC_ROOTS: readonly string[] = [
   "docs/design/",
   "docs/test-design/",
   "docs/governance/",
+  "dev/docs/design/",
+  "dev/docs/test-design/",
+  "dev/docs/governance/",
 ];
 export const CODE_ROOTS: readonly string[] = ["src/", "tests/", "scripts/", ".github/"];
 export const ROOT_CONFIG_FILES: ReadonlySet<string> = new Set([

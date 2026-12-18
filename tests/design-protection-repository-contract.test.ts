@@ -5,7 +5,10 @@ import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 import * as designProtection from "../src/github/design-protection.ts";
+import { SystemGitCommandPort } from "../src/github/git-diff.ts";
 import { analyzeGithubCiPolicy, loadGithubCiPolicyDocs } from "../src/lint/github-ci-policy.ts";
+import { dualRootDirs } from "../src/shared/dual-root-docs.ts";
+import { inventory } from "./support/design-protection-inventory.ts";
 import { gitTextRaw as git } from "./support/git.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
@@ -123,13 +126,6 @@ function tablePrefixes(content: string, heading: "判定 path" | "保護 path"):
     if (value) rows.push(value);
   }
   return rows.length > 0 ? rows : undefined;
-}
-
-function inventory(root: string, prefixes: readonly string[]): Map<string, string[]> {
-  const tracked = git(root, "ls-files", "-z").split("\0").filter(Boolean);
-  return new Map(
-    prefixes.map((prefix) => [prefix, tracked.filter((path) => path.startsWith(prefix))]),
-  );
 }
 
 describe("design-protection L7 candidate Red (PR #981)", () => {
@@ -393,16 +389,65 @@ describe("design-protection L7 candidate Red (PR #981)", () => {
     expect(
       sorted(tablePrefixes(mutateTableRows(content, "保護 path") ?? "", "保護 path") ?? []),
     ).toEqual(sorted(api.PROTECTED_PATH_PREFIXES));
+
+    const candidates = api.PROTECTED_PATH_PREFIXES.flatMap((prefix) =>
+      dualRootDirs(prefix.replace(/\/$/, "")).map((root) => `${root.replace(/\/$/, "")}/`),
+    );
+    expect(sorted(candidates)).toEqual(
+      sorted(["docs/design/", "docs/test-design/", "dev/docs/design/", "dev/docs/test-design/"]),
+    );
+    const files = Object.fromEntries(
+      candidates.map((prefix) => [`${prefix}mutation.md`, "before\n"]),
+    );
+    const targets = candidates.map((prefix) => `${prefix}mutation.md`);
+    const { root, base } = initRepo({ "src/a.ts": "seed\n", ...files });
+    try {
+      const port = new SystemGitCommandPort(root);
+      writeRepoFile(root, "src/a.ts", "modified\n");
+      for (const target of targets) writeRepoFile(root, target, "after\n");
+      const modified = commit(root, "modify all protected roots");
+      const modifiedViolations = designProtection.checkDesignProtection({
+        baseRef: base,
+        headRef: modified,
+        git: port,
+      }).violations;
+      expect(
+        sorted(modifiedViolations.map((violation) => `${violation.code}:${violation.path}`)),
+      ).toEqual(sorted(targets.map((target) => `protected-modified:${target}`)));
+
+      git(root, "checkout", "--quiet", "--detach", base);
+      writeRepoFile(root, "src/a.ts", "modified again\n");
+      for (const target of targets) git(root, "rm", target);
+      const deleted = commit(root, "delete all protected roots");
+      const deletedViolations = designProtection.checkDesignProtection({
+        baseRef: base,
+        headRef: deleted,
+        git: port,
+      }).violations;
+      expect(
+        sorted(deletedViolations.map((violation) => `${violation.code}:${violation.path}`)),
+      ).toEqual(sorted(targets.map((target) => `protected-deleted:${target}`)));
+    } finally {
+      removeRepo(root);
+    }
   });
 
   it("U-DPROT-030: HEAD git ls-filesで各prefixの存在を確認し全src移動を検出", async () => {
     const api = await loadGate();
     const implementationInventory = inventory(REPO_ROOT, api.IMPLEMENTATION_PATH_PREFIXES);
-    const protectedInventory = inventory(REPO_ROOT, api.PROTECTED_PATH_PREFIXES);
+    const protectedCandidates = api.PROTECTED_PATH_PREFIXES.flatMap((prefix) => [
+      prefix,
+      `dev/${prefix}`,
+    ]);
+    const protectedInventory = inventory(REPO_ROOT, protectedCandidates);
     for (const prefix of api.IMPLEMENTATION_PATH_PREFIXES)
       expect(implementationInventory.get(prefix)?.length ?? 0).toBeGreaterThan(0);
-    for (const prefix of api.PROTECTED_PATH_PREFIXES)
-      expect(protectedInventory.get(prefix)?.length ?? 0).toBeGreaterThan(0);
+    for (const prefix of api.PROTECTED_PATH_PREFIXES) {
+      const candidates = [prefix, `dev/${prefix}`];
+      expect(
+        candidates.some((candidate) => (protectedInventory.get(candidate)?.length ?? 0) > 0),
+      ).toBe(true);
+    }
 
     const { root } = initRepo({ "src/a.ts": "source\n", "docs/design/harness/x.md": "design\n" });
     try {

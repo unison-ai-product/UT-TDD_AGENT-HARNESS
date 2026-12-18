@@ -1,6 +1,11 @@
 import { TextDecoder } from "node:util";
 import { listTreeFiles, readBlobs, type TreeEntry } from "./git-tree.ts";
-import { byteCompare, type Candidate, prepareCandidateFinder } from "./reference-candidates.ts";
+import {
+  byteCompare,
+  type Candidate,
+  prepareCandidateFinder,
+  vitestMockCandidates,
+} from "./reference-candidates.ts";
 
 export interface MoveEntry {
   from: string;
@@ -49,6 +54,7 @@ export interface ReferenceHit {
   text: string;
   context: ReferenceContext;
   resolvedPath?: string;
+  resolvedText?: string;
   exclusion?: string;
 }
 
@@ -150,6 +156,7 @@ function makeHit(entry: TreeEntry, line: LineData, candidate: Candidate): Refere
     text: candidate.text,
     context,
     ...(candidate.resolvedPath ? { resolvedPath: candidate.resolvedPath } : {}),
+    ...(candidate.resolvedText ? { resolvedText: candidate.resolvedText } : {}),
     ...(candidate.exclusion ? { exclusion: candidate.exclusion } : {}),
   };
 }
@@ -191,6 +198,29 @@ function matchingOpaqueBytes(
     }
   }
   return hits;
+}
+
+function mergeLineMocks(
+  candidates: Candidate[],
+  mockCandidates: readonly Candidate[],
+  { charOffset, line }: { charOffset: number; line: LineData },
+): void {
+  for (const candidate of mockCandidates) {
+    if (candidate.start >= charOffset && candidate.end <= charOffset + line.text.length) {
+      const local = {
+        ...candidate,
+        start: candidate.start - charOffset,
+        end: candidate.end - charOffset,
+      };
+      for (let index = candidates.length - 1; index >= 0; index -= 1) {
+        const existing = candidates[index];
+        if (existing && local.start < existing.end && existing.start < local.end) {
+          candidates.splice(index, 1);
+        }
+      }
+      candidates.push(local);
+    }
+  }
 }
 
 /** Scan frozen Git objects for move-related references. The worktree and Git filters are never read. */
@@ -290,9 +320,19 @@ export function scanReferences({
     }
     const before = hits.length;
     const lines = lineEntries(blob);
+    const mockCandidates = vitestMockCandidates({
+      text,
+      file: entry.path,
+      moves,
+      files: paths,
+      dirs,
+    });
+    let charOffset = 0;
     for (const line of lines) {
       const candidates = findCandidatesForLine(line.text, entry.path, { files: paths, dirs });
+      mergeLineMocks(candidates, mockCandidates, { charOffset, line });
       for (const candidate of candidates) hits.push(makeHit(entry, line, candidate));
+      charOffset += line.text.length + 1;
     }
     fileSummaries.push({
       file: entry.path,

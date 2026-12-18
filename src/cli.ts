@@ -155,6 +155,7 @@ import { createPostToolUseInput } from "./runtime/post-tool-use-input.ts";
 import {
   isLinkedWorktreeCheckout,
   requireProjectMemoryRoot,
+  resolveDbRebuildRoots,
   resolveProjectMemoryRoot,
 } from "./runtime/project-memory-root.ts";
 import {
@@ -1420,30 +1421,21 @@ db.command("rebuild")
   .description("harness.db schema と deterministic projection を再構築")
   .option("--json", "JSON output")
   .action((opts: { json?: boolean }) => {
-    // Memory projection must come from the canonical project root: a linked worktree cwd
-    // would otherwise project its own legacy .ut-tdd/memory (PLAN-L7-566 PR-2, P-MEMCUT-006).
-    // The process.cwd() fallback below exists for the nested-snapshot-clone case (a real `git
-    // clone` of a snapshot tree, U-TESTHYGIENE-043) where the clone has git topology (it is a
-    // clone, so `git rev-parse` resolves) but no usable project identity of its own. Measured on
-    // Windows CI (run 35216823766): that case yields reason "project_identity_unavailable", not
-    // "git_topology_unavailable" — a nested clone is a git repo, so git-dir/git-common-dir both
-    // resolve fine, only `loadProjectIdentityFromHead` comes back empty. A linked worktree always
-    // has a git-dir distinct from its git-common-dir (`isLinkedWorktreeCheckout`), so gating the
-    // fallback on "not a linked worktree" keeps the P-MEMCUT-006 negatives fail-closed: a linked
-    // worktree with an unresolvable or drifted identity must never fall back to `process.cwd()`
-    // and silently project its own legacy memory. "project_identity_drift" (a resolvable but
-    // *disagreeing* identity) stays fail-closed unconditionally in both topologies — drift is
-    // never the nested-snapshot case, it always means two distinct, resolvable identities.
+    // Memory comes from the canonical root (P-MEMCUT-006); the DB path and every other input come
+    // from the executing worktree, so a linked worktree never writes the primary harness.db (#2483).
+    // The cwd fallback is only for a nested snapshot clone (U-TESTHYGIENE-043: git topology resolves,
+    // project identity does not). A linked worktree with unavailable or drifted identity must stay
+    // fail-closed and never fall back to cwd; "project_identity_drift" is fail-closed in both topologies.
     const projectRoot = resolveProjectMemoryRoot(process.cwd());
-    let dbRebuildRepoRoot: string;
+    let roots: ReturnType<typeof resolveDbRebuildRoots>;
     if (projectRoot.ok) {
-      dbRebuildRepoRoot = projectRoot.canonicalProjectRoot;
+      roots = resolveDbRebuildRoots(projectRoot);
     } else if (
       (projectRoot.reason === "git_topology_unavailable" ||
         projectRoot.reason === "project_identity_unavailable") &&
       !isLinkedWorktreeCheckout(process.cwd())
     ) {
-      dbRebuildRepoRoot = process.cwd();
+      roots = { repoRoot: process.cwd(), memoryRepoRoot: process.cwd() };
     } else {
       process.stderr.write(
         `ut-tdd db rebuild: refusing to project memory (project_memory_root reason=` +
@@ -1453,7 +1445,7 @@ db.command("rebuild")
       process.exitCode = 1;
       return;
     }
-    const r = rebuildHarnessDb({ repoRoot: dbRebuildRepoRoot });
+    const r = rebuildHarnessDb(roots);
     if (opts.json) {
       process.stdout.write(`${JSON.stringify(r, null, 2)}\n`);
       return;

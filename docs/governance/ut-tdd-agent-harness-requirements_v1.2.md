@@ -1338,7 +1338,7 @@ Ledgerを直接上書きせず、remote observation eventだけを追加でき�
 
 補強に使った外部設計 reference: SQLite FTS5 の external/contentless index pattern は再構築可能な検索 projection の参考、OpenTelemetry semantic conventions は traces/logs/metrics/events 命名の参考、W3C PROV entity/activity/agent provenance model は reference graph 思考の参考とする。これらは L5 時点で外部 runtime 依存を追加しない。
 
-L5/L6 降下先: `docs/plans/PLAN-L5-08-harness-db-feedback.md`、`docs/design/harness/L5-detailed-design/physical-data.md` §9 / §9.4、`module-decomposition.md` Appendix B、`internal-processing.md` Appendix B、`if-detail.md` Appendix B、`docs/design/harness/L4-basic-design/function.md` §3.1 (定量検証後のレビュー順序)、`docs/governance/ut-tdd-agent-harness-concept_v3.1.md` §2.1.2.1 (review tier)、`docs/design/harness/L6-function-design/function-spec.md` Harness DB addendum、`docs/test-design/harness/L8-integration-test-design.md` IT-DB/IT-SEARCH/IT-FEEDBACK/IT-AUTOMATION/IT-GUARDRAIL/IT-ASSET-DB。A-122 の Phase 3/4 seed は IMP-107..116。
+L5/L6 降下先: `docs/plans/PLAN-L5-08-harness-db-feedback.md`、`docs/design/harness/L5-detailed-design/physical-data.md` §9 / §9.4、`module-decomposition.md` Appendix B、`internal-processing.md` Appendix B、`if-detail.md` Appendix B、`docs/design/harness/L4-basic-design/function.md` §3.1「駆動入口の外部設計 — 12 行 (11 駆動モデル + Verify 右肺入口)」(定量検証後のレビュー順序)、`docs/governance/ut-tdd-agent-harness-concept_v3.1.md` §2.1.2.1 (review tier)、`docs/design/harness/L6-function-design/function-spec.md` Harness DB addendum、`docs/test-design/harness/L8-integration-test-design.md` IT-DB/IT-SEARCH/IT-FEEDBACK/IT-AUTOMATION/IT-GUARDRAIL/IT-ASSET-DB。A-122 の Phase 3/4 seed は IMP-107..116。
 
 ### §6.8.8 下位 L discovery の Reverse back-propagation (全体一貫性原則、2026-06-09)
 
@@ -2195,17 +2195,13 @@ interrupt / debt / drift-check / readiness と doctor 検出器 (relation-graph 
 
 ## 7.8.7 execution mode × レビューゲート切り分け (gate 崩壊防止、構想書 v3.1 §2.1.2.1)
 
+> **退役境界 (Issue #2040 / PR #2703)**: 本節の PLAN frontmatter `review_evidence`、`checkReviewEvidence`、`tests_green_at` / `green_commands` による機械強制の記述は退役した PLAN 専用 lint の履歴であり、現行 gate の条件ではない。現行の review tier と checklist の根拠は `src/gate/review-tier.ts`、`evaluateGateReview`、`skills/review-checklist.yaml` に置く。定量検証後にレビューする workflow 要件は維持し、その設計上の降下先は `docs/design/harness/L4-basic-design/function.md` の実在する節見出し「§3.1 駆動入口の外部設計 — 12 行 (11 駆動モデル + Verify 右肺入口)」とする。
+
 cross-agent review は別 runtime / 別モデルが前提のため、単一エージェント環境では成立しない。`ut-tdd gate` が execution mode を見ずに判断ゲートを通すと self-review が cross-agent review に化けて崩れる。これを機械的に防ぐ。レビュー強度は 3 ティア (構想書 §2.1.2.1): ① cross-agent (hybrid) / ② 専門サブエージェント (単一エージェント、明文化 checklist 駆動) / ③ naive self-review (判断ゲート通過根拠として不可)。
 
 > **self-review 前置の原則 (MUST、PLAN-L1-01 で確立)**: 判断ゲートに限らず、**AI が人間 (PO 等) に成果物のレビュー・判断・確定を求める前に、single-agent mode では専門サブエージェント self-review (§7.8.7.1 checklist) を先に通すことを必須**とする。self-review を経ない human escalation は手戻り扱い (review を先に実施してから再提示)。これは「③ naive self-review を gate 根拠にしない」と表裏一体で、human の前段に必ず ② を挟むことで、人間が未検証の成果物をレビューさせられる無駄・silent pass・手戻りを防ぐ。PLAN / Sprint のレビュー step は human 提示の前に置く。
 
-> **機械強制 (IMP-071、2026-06-05)**: 本 MUST と下表「記録欠落 → exit 1」は long く **doc-only で機械強制が無く** (plan lint=stub / doctor 非検査)、freeze (status→confirmed) / commit が review 証跡ゼロで素通りした (本 harness 開発で実証 = review 前置スキップで設計を freeze)。機械着地として **PLAN frontmatter `review_evidence`** (reviewer / review_kind = cross_agent\|intra_runtime_subagent\|human / reviewed_at / verdict / scope) を新設し、**doctor `checkReviewEvidence`** (`src/lint/review-evidence.ts`) が「confirmed の design/impl/add-* PLAN なのに review_evidence なし」を hard violation として `runDoctor.ok` に連動させ、CI fail-close へ接続する。**freeze 後の増分設計変更も entry を append** する (review-skip の silent 化を機械で塞ぐ)。導入 = PLAN-L6-12 / L7-13 / REVERSE-12。
->
-> **cross-review semantic 強制 (IMP-076、2026-06-05)**: 上記は review 前置の **presence + review_kind** までを機械強制した。下表「`same_model_approval` を実行時強制」(worker と reviewer の (provider,model) 一致時に承認無効化) の機械着地として、review_evidence entry に **`worker_model` / `reviewer_model`** を追加し、`checkReviewEvidence` が `review_kind=cross_agent` の entry で両 model の同一/欠落を `crossReviewViolations` として fail-close 検出する。単体 runtime (claude-only/codex-only) は相異 model を供給できないため `cross_agent` を僭称できない (self-review が cross-agent に化けるのを静的に防ぐ)。サブエージェント配置 (orchestration_mode cell / worker roster) + checklist 逐条記録は別 scope (defer)。導入 = PLAN-L6-13 / L7-14 / REVERSE-13。
->
-> **定量テスト → 定性レビュー順序 (IMP-077、2026-06-05、全駆動モデル普遍)**: 品質保証二軸 (定量テスト × 定性レビュー、§6) の**順序**を機械強制。**定量検証 (vitest/doctor/lint) green 後に定性レビュー**を行う (未検証成果物をレビューしない)。review_evidence entry に **`tests_green_at`** を追加し、`checkReviewEvidence` が confirmed PLAN の review_evidence について `tests_green_at` 欠落 or `> reviewed_at` を `testBeforeReviewViolations` として fail-close 検出。**9 駆動モデルすべての workflow に適用** (各 mode の verify step が review step の前、concept §2.1.2.1 核心ルール 6)。導入 = PLAN-L6-14 / L7-15 / REVERSE-14。
-
-> **定量 green profile 証跡 (IMP-108、2026-06-23)**: `tests_green_at` は「いつ green だったか」だけを示し、どの command / runner / scope / exit code / evidence が green だったかを機械再現できない。2026-06-23 以降に更新された confirmed/completed の `review_evidence` は **`green_commands[]`** を必須とし、`kind` / `command` / `runner` / `scope` / `exit_code=0` / `evidence_path` / `output_digest=sha256:*` を `checkReviewEvidence` が hard violation (`greenCommandViolations`) として検査する。これにより「green はテスト済みで証跡 ID/パスが紐づいている」状態だけを green と扱い、DB projection の `GreenDefinition` / `test_runs` / `quality_signals` へ接続する。導入 = PLAN-L7-108 / REVERSE-108。
+> **退役履歴 (IMP-071 / IMP-076 / IMP-077 / IMP-108)**: これらの IMP が導入した PLAN frontmatter `review_evidence` schema / `checkReviewEvidence` による presence・model・順序・green profile 検査は、Issue #2040 / PR #2703 の既存退役判断に従い退役した。現行 review tier と checklist の gate 挙動は上記の退役境界と後続の mode 別契約に従い、旧 PLAN lint の検査結果や field を前提にしない。
 
 ### 判定対象ゲートと mode 別挙動
 
