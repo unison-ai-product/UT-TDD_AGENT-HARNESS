@@ -18,13 +18,14 @@ export interface Candidate {
 const requireFromModule = createRequire(import.meta.url);
 
 /** One AST pass per candidate blob; returns direct vi lifecycle relative candidates in UTF-16 offsets. */
-export function vitestMockCandidates(
-  text: string,
-  file: string,
-  moves: readonly MoveEntry[],
-  files: ReadonlySet<string>,
-  dirs: ReadonlySet<string>,
-): Candidate[] {
+export function vitestMockCandidates(input: {
+  text: string;
+  file: string;
+  moves: readonly MoveEntry[];
+  files: ReadonlySet<string>;
+  dirs: ReadonlySet<string>;
+}): Candidate[] {
+  const { text, file, moves, files, dirs } = input;
   if (!text.includes("vi.") || !/\.(?:ts|tsx|js|mjs|cjs)$/.test(file)) return [];
   const ts = requireFromModule("typescript") as typeof TypeScript;
   const ast = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
@@ -47,7 +48,13 @@ export function vitestMockCandidates(
       ) {
         const specStart = first.getStart(ast) + 1;
         const specEnd = first.getEnd() - 1;
-        const resolved = resolveRelativeCandidate(file, first.text, specStart, index, sourceMoved);
+        const resolved = resolveRelativeCandidate({
+          file,
+          raw: first.text,
+          start: specStart,
+          index,
+          sourceMoved,
+        });
         if (resolved)
           result.push({
             ...resolved,
@@ -246,20 +253,27 @@ function relativeCandidates(line: string, file: string, index: CandidateIndex): 
       const wrapper = captured.startsWith("<") && captured.endsWith(">") ? 1 : 0;
       const sourceIndex = (match.indices?.[1]?.[0] ?? 0) + wrapper;
       const raw = wrapper ? captured.slice(1, -1) : captured;
-      const candidate = resolveRelativeCandidate(file, raw, sourceIndex, index, sourceMoved);
+      const candidate = resolveRelativeCandidate({
+        file,
+        raw,
+        start: sourceIndex,
+        index,
+        sourceMoved,
+      });
       if (candidate) candidates.push(candidate);
     }
   }
   return candidates;
 }
 
-function resolveRelativeCandidate(
-  file: string,
-  raw: string,
-  start: number,
-  index: CandidateIndex,
-  sourceMoved: boolean,
-): Candidate | undefined {
+function resolveRelativeCandidate(input: {
+  file: string;
+  raw: string;
+  start: number;
+  index: CandidateIndex;
+  sourceMoved: boolean;
+}): Candidate | undefined {
+  const { file, raw, start, index, sourceMoved } = input;
   const { moves, files, dirs } = index;
   if (
     !raw ||

@@ -297,7 +297,13 @@ export function scanReferences({
     }
     const before = hits.length;
     const lines = lineEntries(blob);
-    const mockCandidates = vitestMockCandidates(text, entry.path, moves, paths, dirs);
+    const mockCandidates = vitestMockCandidates({
+      text,
+      file: entry.path,
+      moves,
+      files: paths,
+      dirs,
+    });
     let charOffset = 0;
     for (const line of lines) {
       const candidates = findCandidatesForLine(line.text, entry.path, { files: paths, dirs });
