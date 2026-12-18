@@ -354,4 +354,5 @@ export const TRANSITIONAL_PLACEMENT_ROWS: readonly TransitionalPlacementRow[] = 
   trn({ id: "TRN-030", path: ".node-version", reason: "O-12: TPR-014 は本番に入れない" }),
   trn({ id: "TRN-031", path: ".jscpd.json", reason: "O-13" }),
   trn({ id: "TRN-032", path: "ut-tdd.project.json", reason: "O-13" }),
+  trn({ id: "TRN-033", path: "ut-tdd.product.json", reason: "O-13" }),
 ]);

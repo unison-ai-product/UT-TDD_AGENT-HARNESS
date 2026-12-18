@@ -132,7 +132,7 @@ advisor unavailableの証跡を添えてPOへ上げる。高影響境界に該�
 - CI is `harness-check`: typecheck, Vitest, Biome lint, and doctor.
 - Review evidence is required before confirmation gates where applicable.
 - merge 後の確認・Green の偽装禁止・「merge しない」指示の優先は docs/governance/operating-rules-review-merge.md §Git Rules (merge 後の確認) (merge するとき)。
-- PR merge は必ず `ut-tdd pr merge --pr <N>` 経由とし、`gh pr merge` の直叩きで迂回しない。
+- PR merge は `ut-tdd` が予約した GitHub の自動 merge、または `ut-tdd pr merge --pr <N>` 経由とし、`gh pr merge` の直叩きで迂回しない。
 - closing review の PASS verdict 受領前に merge しない (例外なし)。
 - Hybrid commit 協調の核心: history を書き換える前に `git log` / `git reflog` を確認する。**他ランタイムの commit を `reset` / `revert` / `checkout` / force で破棄・デグレさせない**。自分の意図ファイルだけを path 明示で stage し (`git add -A` / `git add .` 禁止)、commit 直前に `git status` + `git diff --staged` を確認する。
 - メモリは必ず `ut-tdd memory add` 経由で書く (手書き禁止。docs/governance/operating-rules-review-merge.md §引き継ぎ・検証の基準点 = HEAD)。

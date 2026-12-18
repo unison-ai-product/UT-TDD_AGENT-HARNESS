@@ -341,6 +341,7 @@ class AcquireSession {
       this.store.markTaken(generation);
       return null;
     }
+    if (attempted.kind === "retry") return null;
     this.dropQueue();
     const { lockId } = this.claim.self;
     this.store.writeHint(lockId, generation);

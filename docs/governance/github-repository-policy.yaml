@@ -5,7 +5,9 @@
 # 適用操作は PO の gh 認証で行う別手順 (本 CLI は read-only)。
 #
 # 採択: 段階適用 (PO 2026-07-17、選択肢 1)。
-# - required status check = 集約 `harness-check` 1 本 (PLAN-RECOVERY-15 の aggregate gate)
+# - required status check = 集約 `harness-check` (PLAN-RECOVERY-15 の aggregate gate)
+#   + `ut-tdd/merge-readiness` + `merge-hold` (#2793、PO 承認 2026-12-18。GitHub 側の適用は control が
+#   status の投稿を確認した後に行う)
 # - force push 禁止 / branch 削除禁止 (main)
 # - bypass actor = PO (repository admin) のみ
 # - approval 系 (required approvals / stale approval dismissal / conversation resolution)
@@ -15,6 +17,8 @@ repository: unison-ai-product/UT-TDD_AGENT-HARNESS
 branch: main
 required_status_checks:
   - harness-check
+  - ut-tdd/merge-readiness
+  - merge-hold
 block_force_pushes: true
 block_deletions: true
 require_approvals: false

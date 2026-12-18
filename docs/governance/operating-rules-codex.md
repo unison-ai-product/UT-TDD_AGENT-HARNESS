@@ -197,7 +197,7 @@ Model / effort routing defaults (task-kind ベース、PO rule 2026-07-14):
 ## Git Rules (hybrid 多ランタイム協調) (Codex 規律)
 
 - Conventional Commits を使う。path を明示して stage する (`git add <path>`。`git add -A` / `git add .` は使わない)。
-- PR merge は必ず `ut-tdd pr merge --pr <N>` 経由とし、`gh pr merge` の直叩きで迂回しない。
+- PR merge は `ut-tdd` が予約した GitHub の自動 merge、または `ut-tdd pr merge --pr <N>` 経由とし、`gh pr merge` の直叩きで迂回しない。
 - **history を書き換える前に `git log` / `git reflog` を確認**し、もう一方のランタイム
   (Claude) の commit を `reset` / `revert` / `checkout` / force で破棄・デグレさせない。
   working tree の foreign 変更は既定で「相手ランタイムの正規作業」とみなす。判断不能なら

@@ -92,6 +92,8 @@ describe("loadLintWiringInput (live repo regression fence)", () => {
       // #1128 の純関数 lint (schema-inventory と部品)。doctor への配線は後続で行い、そのとき撤去する。
       "db-constraint-surplus",
       "forward-compat-issue-refs",
+      "forward-compat-operator-id",
+      "forward-compat-product-manifest",
       "forward-compat-record-provenance",
       "forward-compat-storage-imports",
       "forward-convergence",
