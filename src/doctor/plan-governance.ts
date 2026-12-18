@@ -7,6 +7,7 @@ import {
 import {
   analyzeTestDesignNaming,
   loadTestDesignDocs,
+  loadTestDesignLayerSets,
   testDesignNamingMessages,
 } from "../lint/test-design-naming.ts";
 import { analyzePairFreeze, loadPairDocs, pairFreezeMessages } from "../vmodel/lint.ts";
@@ -44,7 +45,10 @@ export function checkTestDesignNaming(repoRoot: string): { messages: string[]; o
     return { messages: ["test-design-naming - violation: repo root could not be read"], ok: false };
   }
   try {
-    const r = analyzeTestDesignNaming(loadTestDesignDocs(repoRoot));
+    const r = analyzeTestDesignNaming(
+      loadTestDesignDocs(repoRoot),
+      loadTestDesignLayerSets(repoRoot),
+    );
     return { messages: testDesignNamingMessages(r), ok: r.ok };
   } catch {
     return {
