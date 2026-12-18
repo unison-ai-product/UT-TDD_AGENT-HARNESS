@@ -44,7 +44,7 @@ function skillRelativeNames(treePaths: readonly string[]): string[] {
         : null;
     if (root && /\.(md|ya?ml)$/i.test(normalized)) names.add(normalized.slice(root.length));
   }
-  if (names.size === 0) throw new Error("tracked skill assets are missing");
+  if (names.size === 0) throw new Error("pack_build_input_missing: skills/");
   return [...names].sort();
 }
 

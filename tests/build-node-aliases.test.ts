@@ -158,12 +158,16 @@ function buildFixture(layout: "old" | "moved" | "mixed", invalid?: "missing" | "
     if (existsSync(source)) {
       const target = join(root, path);
       mkdirSync(dirname(target), { recursive: true });
-      cpSync(source, target);
+      const contents = readFileSync(source);
+      writeFileSync(
+        target,
+        path === "src/schema/file-placement-table.ts"
+          ? injectVirtualProcessRow(contents.toString("utf8"))
+          : contents,
+      );
     }
   }
   writeFixtureFile(root, "package.json", '{"type":"module"}\n');
-  const tablePath = join(root, "src/schema/file-placement-table.ts");
-  writeFileSync(tablePath, injectVirtualProcessRow(readFileSync(tablePath, "utf8")), "utf8");
   verifyVirtualProcessRow(root);
   const imports = aliasKeys.map(
     (key, index) => `import asset${index} from ${JSON.stringify(key)};`,
@@ -193,6 +197,12 @@ function buildFixture(layout: "old" | "moved" | "mixed", invalid?: "missing" | "
         `fixture-source:${sourcePath(c1Name, layout, index)}`,
       );
   }
+  const treePaths = [
+    ...aliasC1Names.map((c1Name, index) => sourcePath(c1Name, layout, index)),
+    ...fixturePaths
+      .filter((c1Name) => !aliasC1Names.includes(c1Name))
+      .map((c1Name, index) => sourcePath(c1Name, layout, index)),
+  ];
   execFileSync("git", ["add", "-A"], { cwd: root, windowsHide: true });
   const modules = join(root, "node_modules");
   mkdirSync(join(modules, "@esbuild"), { recursive: true });
@@ -210,6 +220,7 @@ function buildFixture(layout: "old" | "moved" | "mixed", invalid?: "missing" | "
   });
   return {
     root,
+    treePaths,
     expectedPlan: new Map(
       aliasKeys.map((key, index) => [
         key,
@@ -281,6 +292,10 @@ describe("scripts/build-node.mjs source aliases (#2234)", () => {
     "mixed",
   ] as const)("CANDIDATE-U-PKBIN-027 builds the %s tracked layout with stable aliases", async (layout) => {
     const fixture = buildFixture(layout);
+    const selected = selectPackBuildInputs(fixture.treePaths);
+    expect(selected.ok).toBe(true);
+    if (selected.ok)
+      expect([...selected.paths].sort()).toEqual([...FIXTURE_PACK_BUILD_INPUT_C1_NAMES].sort());
     const output = join(fixture.root, "dist/node.mjs");
     const metafile = join(fixture.root, "dist/node.metafile.json");
     const result = run(fixture.root, [
@@ -322,10 +337,10 @@ describe("scripts/build-node.mjs source aliases (#2234)", () => {
   });
 
   it("CANDIDATE-U-PKBIN-026 reports an empty template source set with its selection reason", () => {
-    const selected = selectPackBuildInputs([]);
-    expect(selected.ok).toBe(false);
-    if (!selected.ok)
-      expect(selected.reasons).toContainEqual({ code: "pack_build_input_template_set_empty" });
+    const treePaths = [...fixturePaths, ...aliasC1Names].filter(
+      (path) => !path.startsWith("docs/templates/vmodel/"),
+    );
+    expect(() => buildNodeAliasSources(treePaths)).toThrow("pack_build_input_template_set_empty");
   });
 
   it("CANDIDATE-U-PKBIN-026 reports a missing catalog with its existing selection reason", () => {
