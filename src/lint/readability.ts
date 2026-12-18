@@ -1,5 +1,6 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
+import { dualRootDirs } from "../shared/dual-root-docs.ts";
 
 export interface ReadabilityDoc {
   path: string;
@@ -248,14 +249,20 @@ function walkMarkdown(dir: string, repoRoot: string, acc: ReadabilityArtifact[])
 // Canonical instruction prose outside docs/ that must also stay mojibake-free.
 const ROOT_READABILITY_DOCS = ["README.md", "CLAUDE.md", "AGENTS.md", join(".claude", "CLAUDE.md")];
 
+// docs/ は移動 (#2237) で dev/docs/ と product/parts/ へ分かれる。旧 root も残すので、移動の前後で
+// 走査範囲が縮まない (#2876)。
+const SYSTEM_READABILITY_DIRS = [...dualRootDirs("docs"), join("product", "parts")];
+
 // System-wide readability band: every active UT-TDD prose surface (full docs/ tree + canonical
 // root instruction docs). vendor source snapshot and legacy local state are intentionally
 // excluded — they are read-only migration material that may legitimately quote source-era
 // encodings, so scanning them would create false positives, not protect active prose.
 export function loadSystemReadabilityDocs(repoRoot: string = process.cwd()): ReadabilityArtifact[] {
   const acc: ReadabilityArtifact[] = [];
-  const docsDir = join(repoRoot, "docs");
-  if (existsSync(docsDir)) walkMarkdown(docsDir, repoRoot, acc);
+  for (const rel of SYSTEM_READABILITY_DIRS) {
+    const dir = join(repoRoot, rel);
+    if (existsSync(dir)) walkMarkdown(dir, repoRoot, acc);
+  }
   for (const rel of ROOT_READABILITY_DOCS) {
     const full = join(repoRoot, rel);
     if (existsSync(full)) acc.push(readArtifact(full, rel));
