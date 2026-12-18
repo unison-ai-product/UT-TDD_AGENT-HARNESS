@@ -1,7 +1,7 @@
 ---
 layer: L6
 artifact_type: design_doc
-status: draft
+status: confirmed
 sub_doc: function-spec
 artifact_role: topic_layer_pair_gate_root_resolution
 pair_artifact: docs/test-design/harness/L7-layer-pair-gate-root-resolution-test-design.md
