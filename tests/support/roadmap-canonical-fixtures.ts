@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect } from "vitest";
 import { parse as parseYaml } from "yaml";
+import { listDualRootFiles, unionDualRootDocs } from "../../src/shared/dual-root-docs.ts";
 import { loadIfPresent } from "./human-free-acceptance-fixtures.ts";
 import { headSnapshotRoot } from "./workspace-roots.ts";
 
@@ -226,19 +227,13 @@ export function snapshotFile(rel: string): string {
   return readFileSync(join(snapshotRoot, rel), "utf8");
 }
 
-export function walkMd(rel: string): string[] {
-  return readdirSync(join(snapshotRoot, rel), { withFileTypes: true }).flatMap((entry) => {
-    const sub = `${rel}/${entry.name}`;
-    if (entry.isDirectory()) return walkMd(sub);
-    return entry.name.endsWith(".md") ? [sub] : [];
-  });
-}
-
+/** test-design は旧配置と移動後 (`dev/docs/test-design`) の両 root を再帰で読み、文書 ID で重複を除く (#2876)。 */
 export function declarationDocs(): { path: string; text: string }[] {
-  return [...walkMd("docs/test-design"), ACCEPTANCE_LEDGER].map((path) => ({
-    path,
-    text: snapshotFile(path),
-  }));
+  const testDesign = listDualRootFiles(snapshotRoot, "docs/test-design", /\.md$/);
+  return unionDualRootDocs(
+    snapshotRoot,
+    [...testDesign, ACCEPTANCE_LEDGER].map((path) => ({ path, text: snapshotFile(path) })),
+  );
 }
 
 export type Workflow = {

@@ -7,12 +7,13 @@
  * 実装 (Green) の PR で `it.fails` を `it` に戻す。実装が無い間は、各 oracle の最初の assertion
  * (関数が存在すること) で赤になる。fixture の健全性は、実装に依存しない通常テストで先に確かめる。
  */
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { SOURCE_DOC_LANE_OUTPUT_IDS, TOOLCHAIN_DOCTOR_OUTPUT_IDS } from "../src/doctor/profiles.ts";
 import { analyzeArtifacts } from "../src/lint/readability.ts";
+import { listDualRootFiles } from "../src/shared/dual-root-docs.ts";
 import { loadIfPresent, moduleLoadState } from "./support/human-free-acceptance-fixtures.ts";
 import { headSnapshotRoot } from "./support/workspace-roots.ts";
 
@@ -28,6 +29,8 @@ const MODULE_PATH = "src/lint/acceptance-human-step.ts";
 const loadModule = () => import("../src/lint/acceptance-human-step.ts");
 const CHECK_ID = "acceptance-human-step";
 const snapshotRoot = headSnapshotRoot();
+/** 実 repo の L12 受入文書。旧配置 (直下) と移動後 (`L12-acceptance/` の下) の両 root を再帰で読む (#2876)。 */
+const realL12Docs = () => listDualRootFiles(snapshotRoot, "docs/test-design", /^L12-.*\.md$/);
 const tempRoots: string[] = [];
 
 afterAll(() => {
@@ -155,9 +158,7 @@ describe("Issue #2067 Red: 受入文書の検査 (AC-101 (c))", () => {
     expect(H2.split("\n").filter((line) => line.includes("未検証 (#2023)"))).toHaveLength(3);
     expect(H3).toContain("人の操作を要しない");
     // 検査の対象外の実在ファイルが、検査の前提 (L12 の glob) を満たす。
-    const l12 = readdirSync(join(snapshotRoot, "docs/test-design/harness")).filter((name) =>
-      /^L12-.*\.md$/.test(name),
-    );
+    const l12 = realL12Docs().map((path) => basename(path));
     expect(l12.length).toBeGreaterThan(0);
     expect(l12).toContain("L12-consumer-runtime-upgrade-acceptance-test-design.md");
   });
@@ -260,8 +261,7 @@ describe("Issue #2067 Red: 受入文書の検査 (AC-101 (c))", () => {
   // 006 は L7 の改訂 (#2105) どおり、HEAD の snapshot を root として checkAcceptanceHumanStep を呼ぶ。
   // L12 の全件を、同じ root の resolver (test・oracle・CI job の実在と引用) で解決する。
   it("CANDIDATE-U-HFACC-006: 実 repo の L12 の受入文書は全件通る (登録の門)", async () => {
-    const dir = join(snapshotRoot, "docs/test-design/harness");
-    expect(readdirSync(dir).filter((name) => /^L12-.*\.md$/.test(name)).length).toBeGreaterThan(0);
+    expect(realL12Docs().length).toBeGreaterThan(0);
     const result = await check(snapshotRoot);
     expect(result.violations).toEqual([]);
   });

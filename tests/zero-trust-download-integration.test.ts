@@ -79,11 +79,20 @@ function makeWritable(path: string): void {
   }
 }
 
+const LIVE_PARTS_ROOTS = [
+  "skills",
+  "docs/templates",
+  "product/parts/skills",
+  "product/parts/templates",
+] as const;
+
 /** 実 repo の実行される面と baseline を temp の git repository へ写す。 */
 function copyLiveRepo(label: string): string {
   const live = headSnapshotRoot();
   const root = scratch(label);
-  for (const path of [".github", "scripts", "skills", "docs/templates", BASELINE_PATH]) {
+  // skills と templates は旧配置と移動先 (`product/parts/...`) の両方を写す。無い方は飛ばす (#2876)。
+  const surfaces = [".github", "scripts", ...LIVE_PARTS_ROOTS, BASELINE_PATH];
+  for (const path of surfaces) {
     if (existsSync(join(live, path)))
       cpSync(join(live, path), join(root, path), { recursive: true });
   }
