@@ -1,7 +1,7 @@
 ---
 layer: L6
 artifact_type: design_doc
-status: confirmed
+status: draft
 owner: PM
 sub_doc: function-spec
 artifact_role: topic_test_design_naming
@@ -12,7 +12,7 @@ created: 2026-12-18
 issue: 2807
 ---
 
-> **L6 contract marker**: `analyzeTestDesignNaming(docs, layers, options) => TestDesignNamingResult` (test-design 文書の file 名・置き場の層 directory・frontmatter `executed_at_layer` を、層 registry から導いた許可層と突き合わせる純関数。`src/lint/test-design-naming.ts` に置く) と、`loadTestDesignDocs(repoRoot)`・`testDesignLayerSets(registry)` は unit-test-granularity contract である (未実装の目標契約。関数名は実装で変えてよいが、契約の意味は変えない)。pre: `docs` は列挙した文書の配列、`layers` は registry から導いた許可層の集合で、どちらも書き換えない。post: 違反は文字列の配列で返し、例外を投げない。invariant: 許可層の一覧を本 file に固定で持たず、対象集合が空・不足のときは成功にしない (fail-close)。oracle は `docs/test-design/harness/L7-test-design-naming-test-design.md` の `CANDIDATE-U-TDNV4-001`〜`012` が固定する (未昇格の候補 ID)。
+> **L6 contract marker**: `analyzeTestDesignNaming(docs, layers, options) => TestDesignNamingResult` (test-design 文書の file 名・置き場の層 directory・frontmatter `executed_at_layer` を、層 registry から導いた許可層とcoverage必須層に突き合わせる純関数。`src/lint/test-design-naming.ts` に置く) と、`loadTestDesignDocs(repoRoot)`・`testDesignLayerSets(registry)` は unit-test-granularity contract である (未実装の目標契約。関数名は実装で変えてよいが、契約の意味は変えない)。pre: `docs` は列挙した文書の配列、`layers` は registry から導いた許可層・coverage必須層の集合で、どちらも書き換えない。post: 違反は文字列の配列で返し、例外を投げない。invariant: 層一覧を本 file に固定で持たず、対象集合が空・不足のときは成功にしない (fail-close)。oracle は `docs/test-design/harness/L7-test-design-naming-test-design.md` の `CANDIDATE-U-TDNV4-001`〜`013` が固定する (未昇格の候補 ID)。
 
 # test-design 命名検査 (`test-design-naming`) の再編対応 — 関数設計 (Issue #2807、親 #2323)
 
@@ -35,11 +35,14 @@ doctor の `test-design-naming` は、test-design 文書が右腕層の命名標
 
 ## 3. 許可層の導出 (registry から)
 
-`testDesignLayerSets(registry)` は registry の `layers` と `retired_layers` から 2 つの集合を導く。固定の層番号の一覧は持たない。
+`testDesignLayerSets(registry)` は registry の `layers` と `retired_layers` から旧配置・目標配置の許可層と目標配置のcoverage必須層を導く。固定の層番号の一覧は持たない。
 
-- **目標配置の許可層** = registry の `layers[].layer` から、test-design を持たない層 (`NON_TEST_DESIGN_LAYERS`、現時点は L13 のみ。gate の証跡の設計であり test-design ではない) を除いた集合。現 registry では L7・L8・L9・L10・L11・L12・L14。
+- **目標配置の許可層** = registry の `layers[].layer` から、test-design を持たない層 (`NON_TEST_DESIGN_LAYERS`、現時点は L13 のみ。gate の証跡の設計であり test-design ではない) を除いた集合。現 registry では L7・L8・L9・L10・L11・L12・L14。L8 は FR-066 の as-built 仕様書作成層で、TPR-038 が `L8-as-built/` を移動元なしの有効な置き場として定めるため許可する。as-built 仕様や discrepancy は test-design 文書ではない。
 - **旧配置の許可層** = registry の `layers[].v31_layers` の和集合から、`retired_layers[].v31_layer` (v3.1 の L11 総合レビュー) と `NON_TEST_DESIGN_LAYERS` を除いた集合。現 registry では L7・L8・L9・L10・L12・L14 で、従来の許可層と一致する。旧配置では L11 を許可しない。
-- registry が読めない・不正なときは、許可層を空にして `tdn.registry_unreadable` を返す。固定の既定値へ黙って戻さない。
+- **目標配置のcoverage必須層** = 目標配置の許可層のうち `registry.layers[]` の対応 entry の `v31_layers` が空でない層。現 registry では L7・L9・L10・L11・L12・L14。L8 は新設層 (`v31_layers: []`) で既存 test-design の移動元も無いため、置き場は許可するが文書の stub や最低件数を要求しない。
+- 旧配置のcoverage必須層は、従来どおり旧配置の許可層全てとする。L8 の非必須扱いは、新設層の directory を持つ目標配置だけに適用する。
+- `tdn.layer_uncovered:<L>` は coverage必須層だけに対して返す。許可層 (L8 を含む) とcoverage必須層を同じ集合として扱わない。
+- registry が読めない・不正なときは、許可層とcoverage必須層を空にして `tdn.registry_unreadable` を返す。固定の既定値へ黙って戻さない。
 
 ## 4. 列挙と配置段階
 
@@ -60,7 +63,7 @@ doctor の `test-design-naming` は、test-design 文書が右腕層の命名標
 | 既存の 3 種 (命名標準外・層が許可集合に無い・`executed_at_layer` 不一致) | 従来の文言と判定を保つ。許可集合だけを §3 の配置段階別の集合に替える |
 | `tdn.dir_layer_mismatch` | 目標配置の文書で、directory の層・file 名の層・`executed_at_layer` の 3 つが 1 つでも食い違う (L10 の file を `L11-ux/` に置く、L11 の file を別の層 directory に置く、metadata 欠落を含む) |
 | `tdn.zero_targets` | `checked` が 0 件。空の directory・誤った `repoRoot`・子 directory を読み落とした列挙で成功にしない |
-| `tdn.layer_uncovered:<L>` | 配置段階の許可層のうち、対象の文書が 1 件も無い層がある。許可層は §3 のとおり registry から導くため、directory の列挙とは独立に「層ごとの最低 1 件」を求められる |
+| `tdn.layer_uncovered:<L>` | 配置段階のcoverage必須層のうち、対象の文書が 1 件も無い層がある。coverage必須層は §3 のとおり許可層と `v31_layers` の両方から導くため、directory の列挙とは独立に「既存対応を持つ層ごとの最低 1 件」を求められる。L8 は許可されるが新設層のため必須 coverage ではない |
 | `tdn.count_mismatch` | 呼び出し側が `options.expectedChecked` を渡したとき、`checked` がそれと一致しない (移動表と `base_commit` から導いた件数との照合に使う。件数だけの一致を合格にはしない) |
 | `tdn.registry_unreadable` / `tdn.root_missing` / `tdn.unknown_dir` | §3、§4 のとおり |
 
@@ -72,17 +75,17 @@ doctor の `test-design-naming` は、test-design 文書が右腕層の命名標
 
 ## 7. 範囲外
 
-- L13 の test-design の置き場 (本改訂の対象外で従来どおり)。G11・G13 の process evidence は test-design でなく、検査対象にしない。
+- L13 の test-design の置き場 (本改訂の対象外で従来どおり)。G11・G13 の process evidence と L8 の as-built 成果物 / discrepancy は test-design でなく、検査対象にしない。
 - 移動の commit で出る違反の集合 D の導出と完全一致の照合 (`restructure-codemod.md` §9 検査 4 が持つ)。
 
 ## 8. 関数契約 (DbC)
 
 | Function | pre | post | invariant | oracle |
 |---|---|---|---|---|
-| `testDesignLayerSets(registry)` | `registry` は YAML の parse 結果 (未検証) | `{ legacy, target }` の許可層。読めない registry は空集合 | 層の一覧を複製せず、入力を書き換えない | 003、004、010 |
-| `loadTestDesignDocs(repoRoot)` | `repoRoot` が repo のルート (再編後は `dev/`) | 旧配置・目標配置の文書を配置段階つきで返す。root 欠落・未知の directory は違反の情報として返す | 例外を投げず、旧配置の列挙結果は従来と同一 | 001、005、009 |
-| `analyzeTestDesignNaming(docs, layers, options)` | §3 の `layers` | `{ ok, checked, violations }`。`ok` は違反が 0 件のときだけ true | 対象 0 件・許可層の欠け・件数不一致を成功にしない | 001〜008、011、012 |
+| `testDesignLayerSets(registry)` | `registry` は YAML の parse 結果 (未検証) | `{ legacy, target, targetCoverage }`。`target` は許可層、`targetCoverage` は `v31_layers` が空でない許可層。読めない registry は各集合を空にする | 層の一覧を複製せず、入力を書き換えない | 003、004、010、013 |
+| `loadTestDesignDocs(repoRoot)` | `repoRoot` が repo のルート (再編後は `dev/`) | 旧配置・目標配置の文書を配置段階つきで返す。root 欠落・未知の directory は違反の情報として返す | 例外を投げず、旧配置の列挙結果は従来と同一 | 001、002、009 |
+| `analyzeTestDesignNaming(docs, layers, options)` | §3 の `layers` は許可層とcoverage必須層を含む | `{ ok, checked, violations }`。`ok` は違反が 0 件のときだけ true | 対象 0 件・coverage必須層の欠け・件数不一致を成功にしない。許可されるL8の文書が無くてもL8 coverage欠落にしない | 001〜009、011〜013 |
 
 ## 9. oracle
 
-oracle は `docs/test-design/harness/L7-test-design-naming-test-design.md` の `CANDIDATE-U-TDNV4-001`〜`012` が正本である。既存の `U-TDNAME-001`〜`005` は、許可層の入力方法以外は変えない。
+oracle は `docs/test-design/harness/L7-test-design-naming-test-design.md` の `CANDIDATE-U-TDNV4-001`〜`013` が正本である。既存の `U-TDNAME-001`〜`005` は、許可層の入力方法以外は変えない。
