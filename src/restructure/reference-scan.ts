@@ -1,11 +1,7 @@
 import { TextDecoder } from "node:util";
+import { astSpecifierCandidates } from "./ast-specifier-candidates.ts";
 import { listTreeFiles, readBlobs, type TreeEntry } from "./git-tree.ts";
-import {
-  astSpecifierCandidates,
-  byteCompare,
-  type Candidate,
-  prepareCandidateFinder,
-} from "./reference-candidates.ts";
+import { byteCompare, type Candidate, prepareCandidateFinder } from "./reference-candidates.ts";
 
 export interface MoveEntry {
   from: string;
