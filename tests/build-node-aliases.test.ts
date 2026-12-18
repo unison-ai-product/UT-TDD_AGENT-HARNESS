@@ -14,13 +14,25 @@ import { removeTestTree } from "./support/temp-tree.ts";
 
 const repoRoot = resolve(import.meta.dirname, "..");
 const tempRoots: string[] = [];
-const trackedSkillC1Names = execFileSync("git", ["ls-files", "-z", "--", "skills"], {
-  cwd: repoRoot,
-  encoding: "utf8",
-  windowsHide: true,
-})
-  .split("\0")
-  .filter((path) => path.startsWith("skills/") && /\.(md|ya?ml)$/i.test(path));
+const trackedSkillC1Names = [
+  ...new Set(
+    execFileSync("git", ["ls-files", "-z", "--", "skills", "product/parts/skills"], {
+      cwd: repoRoot,
+      encoding: "utf8",
+      windowsHide: true,
+    })
+      .split("\0")
+      .filter(
+        (path) =>
+          (path.startsWith("skills/") || path.startsWith("product/parts/skills/")) &&
+          /\.(md|ya?ml)$/i.test(path),
+      )
+      .map((path) =>
+        path.startsWith("skills/") ? path : `skills/${path.slice("product/parts/skills/".length)}`,
+      ),
+  ),
+].sort();
+if (trackedSkillC1Names.length === 0) throw new Error("tracked skill fixture inputs are missing");
 const fixturePaths = [
   "docs/governance/node-toolchain-provenance.json",
   "tsconfig.node.json",
@@ -233,21 +245,23 @@ describe("scripts/build-node.mjs source aliases (#2234)", () => {
     );
     expect(templateAliases.some((key) => key.includes("review-examples/"))).toBe(false);
     const expected = new Map(
-      aliasKeys.map((key, index) => [
-        key,
-        `fixture-source:${sourcePath(aliasC1Names[index] as string, "old", index)}`,
-      ]),
+      aliasKeys.map((key, index) => [key, sourcePath(aliasC1Names[index] as string, "old", index)]),
     );
-    const correct = Object.fromEntries(expected);
+    const correct = Object.fromEntries(
+      [...expected].map(([key, source]) => [key, `fixture-source:${source}`]),
+    );
+    const gateKey = "ut-tdd-gate-assets/docs/process/gates.md";
+    expect(correct).toHaveProperty(gateKey);
     const wrongAlias = {
       ...correct,
-      "ut-tdd-gate-assets/docs/process/wrong.md":
-        correct["ut-tdd-gate-assets/docs/process/gates.md"],
+      "ut-tdd-gate-assets/docs/process/wrong.md": correct[gateKey],
     };
+    delete wrongAlias[gateKey];
     const wrongSource = {
       ...correct,
-      "ut-tdd-gate-assets/docs/process/gates.md": "fixture-source:docs/governance/gate-design.md",
+      [gateKey]: "fixture-source:docs/governance/gate-design.md",
     };
+    expect(wrongSource[gateKey] === correct[gateKey]).toBe(false);
     expect(hasAliasPlan(correct, expected)).toBe(true);
     expect(hasAliasPlan(wrongAlias, expected)).toBe(false);
     expect(hasAliasPlan(wrongSource, expected)).toBe(false);
