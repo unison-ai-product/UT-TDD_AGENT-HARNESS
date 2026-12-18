@@ -2,7 +2,9 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
+import { buildNodeAliasSources } from "../scripts/build-node-aliases.ts";
 import {
   FIXTURE_PACK_BUILD_INPUT_C1_NAMES,
   projectedBuildInputMappings,
@@ -11,6 +13,13 @@ import { removeTestTree } from "./support/temp-tree.ts";
 
 const repoRoot = resolve(import.meta.dirname, "..");
 const tempRoots: string[] = [];
+const trackedSkillC1Names = execFileSync("git", ["ls-files", "-z", "--", "skills"], {
+  cwd: repoRoot,
+  encoding: "utf8",
+  windowsHide: true,
+})
+  .split("\0")
+  .filter((path) => path.startsWith("skills/") && /\.(md|ya?ml)$/i.test(path));
 const fixturePaths = [
   "docs/governance/node-toolchain-provenance.json",
   "tsconfig.node.json",
@@ -20,6 +29,11 @@ const fixturePaths = [
 const projectedPaths = new Map(
   projectedBuildInputMappings().map(({ c1Name, sourcePath }) => [c1Name, sourcePath]),
 );
+const templateConsumerSpecifiers = [
+  ...readFileSync(join(repoRoot, "src/setup/vmodel-template-assets.ts"), "utf8").matchAll(
+    /require\(["'](ut-tdd-vmodel-templates\/[^"']+)["']\)/g,
+  ),
+].map((match) => match[1] as string);
 const aliasC1Names = [
   ...FIXTURE_PACK_BUILD_INPUT_C1_NAMES.filter(
     (path) =>
@@ -31,7 +45,7 @@ const aliasC1Names = [
   "docs/process/vmodel-contract.yaml",
   "docs/governance/oracle-test-trace-baseline.json",
   "docs/governance/bun-debt-allowlist.json",
-  "skills/example.md",
+  ...trackedSkillC1Names,
 ];
 const aliasKeys = aliasC1Names.map((path) =>
   path.startsWith("docs/templates/vmodel/")
@@ -52,8 +66,8 @@ function sourcePath(c1Name: string, layout: "old" | "moved" | "mixed", index: nu
     ? `dev/${c1Name}`
     : c1Name.startsWith("docs/governance/")
       ? `dev/${c1Name}`
-      : c1Name === "skills/example.md"
-        ? "product/parts/skills/example.md"
+      : c1Name.startsWith("skills/")
+        ? `product/parts/skills/${c1Name.slice("skills/".length)}`
         : (projectedPaths.get(c1Name) ?? c1Name);
   return layout === "old" || (layout === "mixed" && index % 2 === 0) ? c1Name : moved;
 }
@@ -62,6 +76,43 @@ function writeFixtureFile(root: string, path: string, content: string): void {
   const target = join(root, path);
   mkdirSync(dirname(target), { recursive: true });
   writeFileSync(target, content, "utf8");
+}
+
+function hasAliasPlan(
+  actual: Record<string, string>,
+  expected: ReadonlyMap<string, string>,
+): boolean {
+  return (
+    Object.keys(actual).length === expected.size &&
+    [...expected].every(([key, source]) => actual[key] === `fixture-source:${source}`)
+  );
+}
+
+function injectVirtualProcessRow(table: string): string {
+  const rowPattern =
+    /export const TARGET_PLACEMENT_ROWS: readonly TargetPlacementRow\[\] = Object\.freeze\(\[\r?\n/;
+  const lineEnding = table.includes("\r\n") ? "\r\n" : "\n";
+  const row = `  pathRow({ id: "TPR-079", cls: "dev", target: "dev/docs/process/", source: "docs/process/" }),${lineEnding}`;
+  const updated = table.includes('id: "TPR-079"')
+    ? table
+    : table.replace(rowPattern, (anchor) => `${anchor}${row}`);
+  return updated.replace(
+    /^\s*trn\(\{ id: "TRN-016", path: "docs\/process\/", reason: "O-09" \}\),\r?\n/gm,
+    "",
+  );
+}
+
+function verifyVirtualProcessRow(root: string): void {
+  const check = [
+    'import { PRODUCTION_ROW_IDS, TARGET_PLACEMENT_ROWS, TRANSITIONAL_PLACEMENT_ROWS } from "./src/schema/file-placement-table.ts";',
+    'const row = TARGET_PLACEMENT_ROWS.find(({ id }) => id === "TPR-079");',
+    'if (!row || !PRODUCTION_ROW_IDS.includes("TPR-079") || row.target !== "dev/docs/process/") process.exit(1);',
+    'if (TRANSITIONAL_PLACEMENT_ROWS.some(({ id }) => id === "TRN-016")) process.exit(1);',
+  ].join("\n");
+  execFileSync(process.execPath, ["--input-type=module", "-e", check], {
+    cwd: root,
+    windowsHide: true,
+  });
 }
 
 function run(root: string, args: string[]): { status: number | null; output: string } {
@@ -93,41 +144,41 @@ function buildFixture(layout: "old" | "moved" | "mixed", invalid?: "missing" | "
       cpSync(source, target);
     }
   }
+  writeFixtureFile(root, "package.json", '{"type":"module"}\n');
   const tablePath = join(root, "src/schema/file-placement-table.ts");
-  const table = readFileSync(tablePath, "utf8");
-  const rowsAnchor =
-    "export const TARGET_PLACEMENT_ROWS: readonly TargetPlacementRow[] = Object.freeze([\n";
-  writeFileSync(
-    tablePath,
-    table.replace(
-      rowsAnchor,
-      `${rowsAnchor}  pathRow({ id: "TPR-079", cls: "dev", target: "dev/docs/process/", source: "docs/process/" }),\n`,
-    ),
-    "utf8",
-  );
+  writeFileSync(tablePath, injectVirtualProcessRow(readFileSync(tablePath, "utf8")), "utf8");
+  verifyVirtualProcessRow(root);
   const imports = aliasKeys.map(
     (key, index) => `import asset${index} from ${JSON.stringify(key)};`,
   );
+  const embedded = aliasKeys.map((key, index) => `${JSON.stringify(key)}:asset${index}`).join(",");
   writeFixtureFile(
     root,
     "src/cli.ts",
-    `${imports.join("\n")}\nexport const embedded = [${aliasKeys.map((_, i) => `asset${i}`).join(",")}];\n`,
+    `${imports.join("\n")}\nexport const embedded = {${embedded}};\n`,
   );
-  writeFixtureFile(root, "package.json", '{"type":"module"}\n');
   execFileSync("git", ["init", "-q", "-b", "main"], { cwd: root, windowsHide: true });
   execFileSync("git", ["add", "-A"], { cwd: root, windowsHide: true });
   for (const [index, c1Name] of aliasC1Names.entries()) {
     if (invalid === "missing" && c1Name === "docs/process/gates.md") continue;
     const path = sourcePath(c1Name, layout, index);
-    writeFixtureFile(root, path, `fixture:${c1Name}\n`);
+    writeFixtureFile(root, path, `fixture-source:${path}\nfixture-name:${c1Name}\n`);
   }
   if (invalid === "duplicate") {
-    writeFixtureFile(root, "docs/process/gates.md", "fixture:duplicate-old-gates\n");
-    writeFixtureFile(root, "dev/docs/process/gates.md", "fixture:duplicate-new-gates\n");
+    writeFixtureFile(root, "docs/process/gates.md", "fixture-source:docs/process/gates.md\n");
+    writeFixtureFile(
+      root,
+      "dev/docs/process/gates.md",
+      "fixture-source:dev/docs/process/gates.md\n",
+    );
   }
   for (const [index, c1Name] of fixturePaths.entries()) {
     if (!aliasC1Names.includes(c1Name))
-      writeFixtureFile(root, sourcePath(c1Name, layout, index), `fixture:${c1Name}\n`);
+      writeFixtureFile(
+        root,
+        sourcePath(c1Name, layout, index),
+        `fixture-source:${sourcePath(c1Name, layout, index)}\nfixture-name:${c1Name}\n`,
+      );
   }
   execFileSync("git", ["add", "-A"], { cwd: root, windowsHide: true });
   const modules = join(root, "node_modules");
@@ -139,9 +190,15 @@ function buildFixture(layout: "old" | "moved" | "mixed", invalid?: "missing" | "
     join(modules, "@esbuild", platformPackage),
     { recursive: true },
   );
+  cpSync(join(repoRoot, "node_modules/zod"), join(modules, "zod"), { recursive: true });
   return {
     root,
-    expectedSources: aliasC1Names.map((name, index) => sourcePath(name, layout, index)),
+    expectedPlan: new Map(
+      aliasKeys.map((key, index) => [
+        key,
+        sourcePath(aliasC1Names[index] as string, layout, index),
+      ]),
+    ),
   };
 }
 
@@ -150,11 +207,50 @@ afterAll(() => {
 });
 
 describe("scripts/build-node.mjs source aliases (#2234)", () => {
+  it("U-PKBIN-024..025: preserves alias keys and maps the complete old tracked input set", () => {
+    const plan = buildNodeAliasSources([...fixturePaths, ...aliasC1Names]);
+    expect(Object.keys(plan).sort()).toEqual([...aliasKeys].sort());
+    expect(plan["ut-tdd-gate-assets/docs/process/gates.md"]).toBe("docs/process/gates.md");
+    expect(plan["ut-tdd-vmodel-document-catalog"]).toBe(
+      "docs/governance/vmodel-document-catalog.md",
+    );
+  });
+
+  it("U-PKBIN-024..026: compares every vmodel require and detects key/source oracle mutations", () => {
+    expect(templateConsumerSpecifiers).toHaveLength(51);
+    const templateAliases = aliasKeys.filter((key) => key.startsWith("ut-tdd-vmodel-templates/"));
+    expect(new Set(templateConsumerSpecifiers)).toEqual(new Set(templateAliases));
+    expect(templateAliases).toContain("ut-tdd-vmodel-templates/README.md");
+    expect(templateAliases.some((key) => key.startsWith("ut-tdd-vmodel-templates/optional/"))).toBe(
+      true,
+    );
+    expect(templateAliases.some((key) => key.includes("review-examples/"))).toBe(false);
+    const expected = new Map(
+      aliasKeys.map((key, index) => [
+        key,
+        `fixture-source:${sourcePath(aliasC1Names[index] as string, "old", index)}`,
+      ]),
+    );
+    const correct = Object.fromEntries(expected);
+    const wrongAlias = {
+      ...correct,
+      "ut-tdd-gate-assets/docs/process/wrong.md":
+        correct["ut-tdd-gate-assets/docs/process/gates.md"],
+    };
+    const wrongSource = {
+      ...correct,
+      "ut-tdd-gate-assets/docs/process/gates.md": "fixture-source:docs/governance/gate-design.md",
+    };
+    expect(hasAliasPlan(correct, expected)).toBe(true);
+    expect(hasAliasPlan(wrongAlias, expected)).toBe(false);
+    expect(hasAliasPlan(wrongSource, expected)).toBe(false);
+  });
+
   it.each([
     "old",
     "moved",
     "mixed",
-  ] as const)("builds the %s tracked layout with stable consumer aliases", (layout) => {
+  ] as const)("builds the %s tracked layout with stable consumer aliases", async (layout) => {
     const fixture = buildFixture(layout);
     const output = join(fixture.root, "dist/node.mjs");
     const metafile = join(fixture.root, "dist/node.metafile.json");
@@ -167,9 +263,11 @@ describe("scripts/build-node.mjs source aliases (#2234)", () => {
     const inputs = Object.keys(
       JSON.parse(readFileSync(metafile, "utf8")).inputs as Record<string, unknown>,
     );
-    for (const expected of fixture.expectedSources) expect(inputs).toContain(expected);
-    const bundle = readFileSync(output, "utf8");
-    for (const c1Name of aliasC1Names) expect(bundle).toContain(`fixture:${c1Name}`);
+    for (const expected of fixture.expectedPlan.values()) expect(inputs).toContain(expected);
+    const bundle = (await import(pathToFileURL(output).href)) as {
+      embedded: Record<string, string>;
+    };
+    expect(hasAliasPlan(bundle.embedded, fixture.expectedPlan)).toBe(true);
   }, 300_000);
 
   it.each([
@@ -178,10 +276,11 @@ describe("scripts/build-node.mjs source aliases (#2234)", () => {
   ] as const)(
     "rejects %s source candidates with the existing mapping reason",
     (invalid, reason) => {
-      const fixture = buildFixture("moved", invalid);
+      const fixture = buildFixture("old", invalid);
       const result = run(fixture.root, [join(fixture.root, "scripts/build-node.mjs")]);
-      expect(result.status).not.toBe(0);
+      expect(result.status === 0).toBe(false);
       expect(result.output).toContain(reason);
+      expect(existsSync(join(fixture.root, "dist/node-generations/manual/ut-tdd.mjs"))).toBe(false);
     },
     300_000,
   );
