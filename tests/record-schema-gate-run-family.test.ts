@@ -3,6 +3,7 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  renameSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -11,7 +12,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { buildGateRunEvidence } from "../src/gate/run-evidence.ts";
-import { backfillGateRunEnvelopes } from "../src/gate/run-evidence-backfill.ts";
+import {
+  applyGateRunEnvelopeBackfill,
+  backfillGateRunEnvelopes,
+  planGateRunEnvelopeBackfill,
+} from "../src/gate/run-evidence-backfill.ts";
 import { GATE_RUN_TMP_PREFIX } from "../src/gate/run-evidence-envelope.ts";
 import {
   createRecordSchemaInstallHooks,
@@ -385,5 +390,25 @@ describe("gate-run-evidence family", () => {
         expect(readFileSync(layout.target, "utf8")).toBe(layout.body);
       });
     }
+
+    it("a root swapped for a link after the plan is not written by the apply", () => {
+      const dir = consumerRoot();
+      const outside = mkdtempSync(join(tmpdir(), "gate-run-outside-"));
+      cleanups.push(outside);
+      const body = stripped();
+      writeFileSync(join(dir, ROOT, "x.json"), body);
+      const plan = planGateRunEnvelopeBackfill(dir);
+      expect(plan).toHaveLength(1);
+      writeFileSync(join(outside, "x.json"), body);
+      renameSync(join(dir, ROOT), join(dir, ".ut-tdd", "gate_runs_moved"));
+      try {
+        symlinkSync(outside, join(dir, ROOT), "junction");
+      } catch {
+        return; // リンク作成権限が無い環境では対象外
+      }
+      expect(applyGateRunEnvelopeBackfill(plan)).toEqual([]);
+      expect(readFileSync(join(outside, "x.json"), "utf8")).toBe(body);
+      expect(readdirSync(outside)).toEqual(["x.json"]);
+    });
   });
 });

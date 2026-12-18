@@ -22,6 +22,16 @@ function rootIsPlainDirectoryChain(consumerRoot: string): boolean {
   return true;
 }
 
+/** 書く直前の再確認用。entry の path から consumer root を逆算し、root までの各段が通常の directory かを見る (lstat の失敗は false)。 */
+function entryChainIsPlain(entryPath: string): boolean {
+  const up = GATE_RUN_EVIDENCE_ROOT.split("/").map(() => "..");
+  try {
+    return rootIsPlainDirectoryChain(resolve(dirname(entryPath), ...up));
+  } catch {
+    return false;
+  }
+}
+
 /** リンクでない通常の file か。lstat できなければ false。 */
 function isPlainFile(path: string): boolean {
   try {
@@ -93,13 +103,18 @@ export function planGateRunEnvelopeBackfill(consumerRoot: string): GateRunEnvelo
 }
 
 /**
- * 計画を atomic に書く (一時ファイル + rename)。書く直前に、entry が通常の file のままで内容が計画時と同じかを
+ * 計画を atomic に書く (一時ファイル + rename)。書く直前に、root までの各段が通常の directory のままで、entry が通常の file のままで内容が計画時と同じかを
  * 確かめ、違えば書かない (計画の後に変わった記録を上書きしない)。書き換えた file の相対 path を返す。
  */
 export function applyGateRunEnvelopeBackfill(plan: readonly GateRunEnvelopeBackfill[]): string[] {
   const changed: string[] = [];
   for (const entry of plan) {
-    if (!isPlainFile(entry.path) || readFileSync(entry.path, "utf8") !== entry.before) continue;
+    if (
+      !entryChainIsPlain(entry.path) ||
+      !isPlainFile(entry.path) ||
+      readFileSync(entry.path, "utf8") !== entry.before
+    )
+      continue;
     const temporary = join(dirname(entry.path), `${GATE_RUN_TMP_PREFIX}${randomUUID()}`);
     writeFileSync(temporary, entry.after, { encoding: "utf8", flag: "wx" });
     try {
