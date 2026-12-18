@@ -16,6 +16,7 @@ import {
   testDesignNamingMessages,
 } from "../lint/test-design-naming.ts";
 import { PRODUCTION_ROW_IDS, TRANSITIONAL_PLACEMENT_ROWS } from "../schema/file-placement-table.ts";
+import { resolveVModelRoots } from "../shared/design-root.ts";
 
 const OLD_DOCS = "docs/test-design/harness";
 const OLD_REGISTRY = "docs/process/vmodel-layer-registry.yaml";
@@ -117,11 +118,13 @@ export function checkTestDesignNamingRoot(
   options: TestDesignNamingRootOptions = {},
 ): CheckResult {
   const { placement: _placement, ...naming } = options;
+  // 配置段階の候補は既存 resolver から得る。候補は証明ではなく、pair の完全検証は後段で行う。
+  const resolverTarget = resolveVModelRoots(repoRoot).testDesignRoot.startsWith(`${TARGET_BASE}/`);
   const targetMarkers = [
     presence(join(repoRoot, TARGET_DOCS), "dir"),
     presence(join(repoRoot, TARGET_REGISTRY), "file"),
   ];
-  if (targetMarkers.some((s) => s !== "absent")) {
+  if (resolverTarget || targetMarkers.some((s) => s !== "absent")) {
     const blocker = targetBlocker(repoRoot, options);
     return blocker ? fail(blocker) : analyze(join(repoRoot, TARGET_BASE), naming);
   }

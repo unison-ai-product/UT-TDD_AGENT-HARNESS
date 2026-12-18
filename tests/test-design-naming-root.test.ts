@@ -215,4 +215,24 @@ describe("doctor test-design-naming root wiring (#2843)", () => {
       "tdn.root_layout_ambiguous",
     );
   });
+
+  it("CANDIDATE-U-TDNROOT-004: target registry が directory (配下に file あり) なら旧 pair へ fallback せず fail", () => {
+    const root = repo();
+    put(root, "dev/docs/process/vmodel-layer-registry.yaml/inner.yaml", REGISTRY);
+    put(root, "dev/docs/test-design/harness/L7-unit/L7-sample-test-design.md", DOC);
+    const r = checkTestDesignNaming(root, { placement: READY });
+    expect(r.ok).toBe(false);
+    expect(text(r)).toContain("tdn.root_layout_incomplete");
+    const withLegacy = repo();
+    legacy(withLegacy);
+    put(withLegacy, "dev/docs/process/vmodel-layer-registry.yaml/inner.yaml", REGISTRY);
+    expect(checkTestDesignNaming(withLegacy, { placement: READY }).ok).toBe(false);
+  });
+
+  it("CANDIDATE-U-TDNROOT-016: 準備済み target pair + 旧 registry 位置が directory でも拒否", () => {
+    const root = repo();
+    target(root);
+    put(root, "docs/process/vmodel-layer-registry.yaml/inner.yaml", REGISTRY);
+    expect(checkTestDesignNaming(root, { placement: READY }).ok).toBe(false);
+  });
 });
