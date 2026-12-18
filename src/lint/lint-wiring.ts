@@ -35,6 +35,8 @@ export const DEFERRED_LINTS: Record<string, string> = {
     "#1358でruntime guard退役。凍結済み合成oracleとL14 evidenceのためlibraryとして残す。完全退役は#1379",
   "db-constraint-surplus":
     "#1128 の純関数 lint (schema-inventory の部品)。doctor への配線は schema-inventory の runtime 配線と同時に行う。配線時にこの保留登録を撤去する。",
+  "forward-compat-issue-refs":
+    "#2319 AC-111 (c) の純関数 lint (checkIssueRefs)。猶予一覧の置き場が L6 forward-compat-reservation §6 で未定のため、doctor への配線は後続 PR で行う。配線時にこの保留登録を撤去する。",
   "forward-compat-record-provenance":
     "#2319 AC-111 の純関数 lint (checkRecordProvenance)。doctor への配線は L6 forward-compat-reservation で未定のため後続 PR で行う。配線時にこの保留登録を撤去する。",
   "forward-compat-storage-imports":
