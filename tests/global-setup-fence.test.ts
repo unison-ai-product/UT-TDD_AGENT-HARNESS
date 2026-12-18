@@ -12,13 +12,7 @@ describe("global setup fence", () => {
         cwd: process.cwd(),
         encoding: "utf8",
         windowsHide: true,
-        env: {
-          ...process.env,
-          UT_TDD_FENCE_TRIP: "1",
-          ...(process.env.UT_TDD_SNAPSHOT_TIMING === "1"
-            ? { UT_TDD_SNAPSHOT_TIMING: "1" }
-            : {}),
-        },
+        env: { ...process.env, UT_TDD_FENCE_TRIP: "1" },
       },
     );
     if (process.env.UT_TDD_SNAPSHOT_TIMING === "1") {
