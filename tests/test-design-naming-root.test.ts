@@ -11,7 +11,12 @@ vi.mock("node:fs", async (importOriginal) => {
   return {
     ...actual,
     statSync: ((path: unknown, ...rest: unknown[]) => {
-      if (injected.suffix && String(path).replaceAll("\\", "/").endsWith(injected.suffix)) {
+      const norm = String(path).replaceAll("\\", "/");
+      // 旧 root の suffix は target (dev/ 配下) に誤一致させない。
+      const hit = injected.suffix?.startsWith("dev/")
+        ? norm.endsWith(injected.suffix)
+        : norm.endsWith(`/${injected.suffix}`) && !norm.includes("/dev/docs/");
+      if (injected.suffix && hit) {
         throw Object.assign(new Error(injected.code), { code: injected.code });
       }
       return (actual.statSync as (...a: unknown[]) => unknown)(path, ...rest);
