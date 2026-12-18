@@ -140,6 +140,106 @@ describe("post-move design protection (f): derive", () => {
   });
 });
 
+describe("post-move design protection (f): split membership and transition inventory", () => {
+  const fileMoves = [
+    {
+      from: "docs/test-design/harness/L7-a.md",
+      to: "dev/docs/test-design/harness/L7-unit/L7-a.md",
+      kind: "file" as const,
+    },
+    {
+      from: "docs/test-design/harness/L8-b.md",
+      to: "dev/docs/test-design/harness/L9-integration/L8-b.md",
+      kind: "file" as const,
+    },
+  ];
+  const targets = fileMoves.map((move) => move.to).sort();
+  const target0 = targets[0] ?? "missing-target.md";
+  const residual0 = "docs/test-design/harness/proposal-document-coverage-routing.md";
+  const residual1 = "docs/test-design/harness/resource-kernel-fixture-manifest.yaml";
+  const oldRows = [residual0, residual1];
+  const extendedApi = () =>
+    loadPlacement<{
+      derivePostMovePaths(input: { current: ProtectionPaths; moveTable: MoveTable }): {
+        implementation: string[];
+        protected: string[];
+        protectedFileTargets?: readonly string[];
+      };
+      checkPostMoveProtectionReady(input: {
+        derived: ProtectionPaths & { protectedFileTargets?: readonly string[] };
+        structureDoc: string;
+        trackedFiles: readonly string[];
+        oldPrefixes: readonly string[];
+        transitionalRows?: readonly { path: string }[];
+        dualRootPaths?: ProtectionPaths;
+      }): Readiness;
+    }>("post-move-protection");
+
+  it("CANDIDATE-U-PLACEGUARD-042: enforces exact target membership and allows registered old residuals", async () => {
+    const api = await extendedApi();
+    const current = { implementation: ["src/"], protected: ["docs/test-design/"] };
+    const derived = api.derivePostMovePaths({
+      current,
+      moveTable: moveTable(fileMoves),
+    });
+    const base = {
+      derived,
+      structureDoc: structureDoc(current),
+      oldPrefixes: ["docs/test-design/"],
+      transitionalRows: oldRows.map((path) => ({ path })),
+      dualRootPaths: {
+        implementation: ["src/"],
+        protected: ["docs/test-design/", "dev/docs/test-design/"],
+      },
+    };
+    expect(
+      api.checkPostMoveProtectionReady({
+        ...base,
+        trackedFiles: ["src/a.ts", ...targets, ...oldRows],
+      }),
+    ).toMatchObject({ ok: true });
+    for (const trackedFiles of [
+      ["src/a.ts", ...targets, ...oldRows, "dev/docs/test-design/extra.md"],
+      ["src/a.ts", target0, residual0, residual1],
+    ])
+      expect(api.checkPostMoveProtectionReady({ ...base, trackedFiles }).failures).toContainEqual({
+        code: "protected_file_membership_mismatch",
+        prefix: "dev/docs/test-design/",
+      });
+  });
+
+  it("CANDIDATE-U-PLACEGUARD-043: rejects missing registered residual and unexpected old residual", async () => {
+    const api = await extendedApi();
+    const current = { implementation: ["src/"], protected: ["docs/test-design/"] };
+    const derived = api.derivePostMovePaths({
+      current,
+      moveTable: moveTable(fileMoves),
+    });
+    const common = {
+      derived,
+      structureDoc: structureDoc(current),
+      oldPrefixes: ["docs/test-design/"],
+      transitionalRows: oldRows.map((path) => ({ path })),
+      dualRootPaths: {
+        implementation: ["src/"],
+        protected: ["docs/test-design/", "dev/docs/test-design/"],
+      },
+    };
+    expect(
+      api.checkPostMoveProtectionReady({
+        ...common,
+        trackedFiles: ["src/a.ts", ...targets, residual0],
+      }).failures,
+    ).toContainEqual({ code: "old_prefix_transitional_mismatch", prefix: "docs/test-design/" });
+    expect(
+      api.checkPostMoveProtectionReady({
+        ...common,
+        trackedFiles: ["src/a.ts", ...targets, ...oldRows, "docs/test-design/retained.md"],
+      }).failures,
+    ).toContainEqual({ code: "old_prefix_populated", prefix: "docs/test-design/" });
+  });
+});
+
 describe("post-move design protection (f): in-prefix and multi-target", () => {
   it("CANDIDATE-U-PLACEGUARD-038: renames inside a prefix keep the prefix", async () => {
     const api = await load();
@@ -177,13 +277,13 @@ describe("post-move design protection (f): in-prefix and multi-target", () => {
   });
 
   it("CANDIDATE-U-PLACEGUARD-040: canonical-root file splits retain exact targets", async () => {
-    const api = await load<{
+    const api = await loadPlacement<{
       derivePostMovePaths(input: { current: ProtectionPaths; moveTable: MoveTable }): {
         ok: boolean;
         protected?: string[];
         protectedFileTargets?: string[];
       };
-    }>();
+    }>("post-move-protection");
     const moves = [
       {
         from: "docs/test-design/harness/L7-a.md",
@@ -197,7 +297,10 @@ describe("post-move design protection (f): in-prefix and multi-target", () => {
       },
     ];
     for (const ordered of [moves, [...moves].reverse()]) {
-      const r = api.derivePostMovePaths({ current: CURRENT, moveTable: moveTable(ordered) });
+      const r = api.derivePostMovePaths({
+        current: { implementation: [], protected: ["docs/test-design/"] },
+        moveTable: moveTable(ordered),
+      });
       expect(r).toMatchObject({ ok: true, protected: ["dev/docs/test-design/"] });
       expect(r.protectedFileTargets).toEqual(ordered.map((move: { to: string }) => move.to).sort());
     }
@@ -209,7 +312,7 @@ describe("post-move design protection (f): in-prefix and multi-target", () => {
   ])("CANDIDATE-U-PLACEGUARD-041: rejects unrelated destination root %s", async (badTarget) => {
     const api = await load();
     const r = api.derivePostMovePaths({
-      current: CURRENT,
+      current: { implementation: [], protected: ["docs/test-design/"] },
       moveTable: moveTable([
         {
           from: "docs/test-design/harness/L7-a.md",
@@ -399,6 +502,27 @@ describe("post-move design protection (f): gate with derived paths", () => {
       });
       expect(b.classification).toBe("non-implementation");
       expect(b.ok).toBe(true);
+    } finally {
+      removeTestTree(root);
+    }
+  }, 60_000);
+
+  it("CANDIDATE-U-PLACEGUARD-046: standard gate continues protecting the new root after cutover", () => {
+    const { root, base } = repo();
+    const target = "dev/docs/test-design/harness/L7-unit/a.md";
+    try {
+      const seeded = change(root, () => w(root, target, "test design\n"));
+      const changed = change(root, () => {
+        w(root, "src/a.ts", "changed source\n");
+        w(root, target, "changed test design\n");
+      });
+      const result = checkDesignProtection({
+        baseRef: seeded,
+        headRef: changed,
+        git: gitPort(root),
+      });
+      expect(result.ok).toBe(false);
+      expect(result.violations).toContainEqual({ code: "protected-modified", path: target });
     } finally {
       removeTestTree(root);
     }
