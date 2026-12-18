@@ -18,7 +18,7 @@ issue: 1882
 oracle の正本である。自動検証の `U-PKBIN-001`〜`011` と `U-PKBIN-013`〜`017` は、
 Red で登録した `it.fails` のテストから引用する。`CANDIDATE-U-PKBIN-012` は L12 受入として control が手動で実行する。
 実装 PR で Red を Green (`it` へ戻す) に切り替える (設計書保護 gate)。
-`CANDIDATE-U-PKBIN-020`〜`023` (§5.2) は契約のみで、実装 PR で Red test と同時に正規 ID へ昇格する。
+`CANDIDATE-U-PKBIN-020`〜`023` (§5.2) と `024`〜`027` (§5.2.1) は契約のみで、実装 PR で Red test と同時に正規 ID へ昇格する。
 
 ## 2. Oracle と手動受入
 
@@ -50,6 +50,10 @@ fixture は一時 Git repo (tracked は `git ls-tree` で観測) を使う。
 | `CANDIDATE-U-PKBIN-021` | consumer 名のうち 1 件だけ、配置規則を通した source が tree に無い (他は全て在る) | `ok: false`、`pack_build_input_mapping_missing` とその名前。prune も copy も行わず、`repoDir` は変わらない | 欠落した名前を黙って落とし、残りで `ok: true` にする |
 | `CANDIDATE-U-PKBIN-022` | (多対 1) 2 つの source path が同じ C1 名に解決される (他は全て正しい) | `ok: false`、`pack_build_input_mapping_duplicate` と当該の C1 名。写像は返らない | 重複を受理し、後勝ち・先勝ちで 1 件に畳む |
 | `CANDIDATE-U-PKBIN-023` | (1 対多) 1 つの source path が 2 つの C1 名に解決される。C1 名どうしの重複は無い (他は全て正しい) | `ok: false`、`pack_build_input_mapping_duplicate` と当該の source path。写像は返らない | C1 名の重複だけを検査し、1 つの source が複数の C1 名に出るのを受理する |
+| `CANDIDATE-U-PKBIN-024` | build-node alias 計画をTPR適用前・適用後・旧新混在のtracked treeで作る。skillsはTPR-001両root以下の`.md`/`.yaml`/`.yml`と実consumer specifier、固定97群はgate 3件・oracle・allowlistのconsumer、vmodel群はcatalogと`vmodel-template-assets.ts`の全requireを与える | 各layoutでconsumer key集合とplanが一致し、各keyは1件。skill keyは`ut-tdd-skills/<root相対名>`、vmodel keyはcatalog名またはconsumerのC1 suffixで不変。現行観測値は非-vmodel 92 skills + 5固定alias = 97、vmodel 49 template + catalog = 50 (51 require箇所中READMEは2回)、全体147だが件数は固定しない | physical rootをkeyに含める / 97群だけを全体扱いする / READMEの重複requireを別keyにする / 92・50・147を契約件数にする / skillsまたはvmodel keyの欠落・余剰を許す |
+| `CANDIDATE-U-PKBIN-025` | 024の移動後・混在treeで固定aliasとvmodelのsource解決を個別確認する。gate-design・oracle・allowlist・vmodel catalogはTPR-020、各templateはTPR-060〜078のC1名からsourceを求める。process 2 assetsは現行path。TPR-077 review-examplesはbuilder対象外、TPR-076 optionalとTPR-078 READMEは対象 | 既存alias keyは全て不変で、各keyは正しいsource 1件だけを指す。層番号が変わるtemplateも古いconsumer C1名をkeyに保ち、物理sourceのみTPRの新pathに解決する。Pack C1名集合は旧layoutと同一 | alias keyと物理sourceを同じ値にする / vmodel sourceを旧pathのままにする / TPR-077をaliasに含める / moved governance/template assetを誤配線する |
+| `CANDIDATE-U-PKBIN-026` | 024/025の完全fixtureから一つだけ独立に変異: skillsまたはvmodel template source setを0件、catalogまたはconsumer必須sourceを欠落、同じC1 keyに旧新sourceを二重配置、1 sourceを複数C1 keyに割当、又はplan sourceを別assetに変更 | 0件・欠落・重複はbuild開始前に明示的失敗。誤配線は独立alias-plan oracleが期待値との不一致を検出する。失敗時に成功用key集合を静かに縮めない | 空集合・欠落・重複を許す / oracleが誤配線を見逃す / runtimeに同じ誤配線検出を重複実装する |
+| `CANDIDATE-U-PKBIN-027` | 024/025の旧・移動後・混在tracked tree各々で`scripts/build-node.mjs`を実行しmetafileとbundleを確認。全alias planも独立期待値と照合する | metafileは実consumer input sourceを示し、bundleから読んだvmodel内容は対応するTPR sourceの期待値と一致する。51 require箇所 (README重複含む) を処理し、全147という現行観測値は固定しない。未使用aliasのmetafile出現は要求しない。alias key/source対応と`selectPackBuildInputs`のC1 `paths` 集合は基準と同じ。欠落・重複入力はbundleを作らず停止する | 未使用aliasのmetafile出現を必須にする / vmodel実consumerを照合しない / mapping unit testだけで実inputを代用する / alias解決でC1選択集合を変える |
 
 ## 2.1 Pack CLI テストの実行上限 (#1956)
 
