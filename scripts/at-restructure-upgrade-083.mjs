@@ -117,7 +117,18 @@ export function settingsProblems(origin, before, after) {
 }
 
 export function combineOrigins(results) {
-  if (results.length === 0) return EXIT.INPUT;
+  // A single-origin diagnostic may report its result, but it cannot satisfy the acceptance.
+  if (!Array.isArray(results) || results.length !== ORIGINS.length) return EXIT.INPUT;
+  const suppliedOrigins = results.map((result) => result?.origin);
+  if (
+    suppliedOrigins.some((origin) => !ORIGINS.includes(origin)) ||
+    new Set(suppliedOrigins).size !== ORIGINS.length ||
+    ORIGINS.some((origin) => !suppliedOrigins.includes(origin)) ||
+    results.some(
+      (result) => !Number.isInteger(result?.exit) || !Object.values(EXIT).includes(result.exit),
+    )
+  )
+    return EXIT.INPUT;
   const bad = results.map((r) => r.exit).filter((c) => c !== EXIT.PASS);
   if (bad.length === 0) return EXIT.PASS;
   return Math.max(...bad);

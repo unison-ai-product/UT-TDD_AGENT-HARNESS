@@ -148,10 +148,43 @@ describe("restructure upgrade acceptance (#2421)", () => {
   });
 
   it("CANDIDATE-U-RSTUP-006: 2 起点の両方が 0 のときだけ全体が 0", () => {
-    expect(mod.combineOrigins([{ exit: 0 }, { exit: 0 }])).toBe(0);
-    expect(mod.combineOrigins([{ exit: 0 }, { exit: 1 }])).toBe(1);
-    expect(mod.combineOrigins([{ exit: 1 }, { exit: 0 }])).toBe(1);
-    expect(mod.combineOrigins([{ exit: 0 }, { exit: 4 }])).toBe(4);
+    const bothPass = [
+      { origin: "canary14", exit: 0 },
+      { origin: "canary15", exit: 0 },
+    ];
+    expect(mod.combineOrigins(bothPass)).toBe(0);
+    expect(mod.combineOrigins([{ origin: "canary14", exit: 0 }])).toBe(2);
+    expect(mod.combineOrigins([{ origin: "canary15", exit: 0 }])).toBe(2);
+    expect(
+      mod.combineOrigins([
+        { origin: "canary14", exit: 0 },
+        { origin: "canary15", exit: 1 },
+      ]),
+    ).toBe(1);
+    expect(
+      mod.combineOrigins([
+        { origin: "canary14", exit: 1 },
+        { origin: "canary15", exit: 0 },
+      ]),
+    ).toBe(1);
+    expect(
+      mod.combineOrigins([
+        { origin: "canary14", exit: 0 },
+        { origin: "canary15", exit: 4 },
+      ]),
+    ).toBe(4);
+    expect(
+      mod.combineOrigins([
+        { origin: "canary14", exit: 0 },
+        { origin: "canary14", exit: 0 },
+      ]),
+    ).toBe(2);
+    expect(
+      mod.combineOrigins([
+        { origin: "canary14", exit: 0 },
+        { origin: "canary99", exit: 0 },
+      ]),
+    ).toBe(2);
     expect(mod.combineOrigins([])).toBe(2);
   });
 
