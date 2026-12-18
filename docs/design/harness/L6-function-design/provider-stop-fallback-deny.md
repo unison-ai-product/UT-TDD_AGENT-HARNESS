@@ -71,7 +71,9 @@ PATH や環境変数を操作して provider CLI を起動不能にすれば、`
 | 対象 | 変更 |
 |---|---|
 | `src/gate/review-tier.ts` | `GateReviewInput` に任意の `detectedMode?: ExecutionMode` を足す。`GateReviewResult` に任意の `deny_reason?: "provider_stop_record_missing"` と `detected_mode?: ExecutionMode` を足す。`evaluateGateReview` は判断ゲートの判定の冒頭 (naive self-review の検査の後) で §3.1 を判定する。 |
-| `src/cli.ts` の `gate` command | `--mode` が指定されたときだけ `detectMode().mode` を `detectedMode` として渡す。未指定のときは渡さない。 |
+| `src/cli.ts` の `gate` command | `--mode` が指定されたときだけ `detectMode().mode` を `detectedMode` として渡す。未指定のときは渡さない。deny のときは既存の不合格と同じく非 0 で終了し、gate run evidence に `status: "failed"` を残す。 |
+
+検出器に新しい注入口は足さない。`detectMode` は provider 実体を `UT_TDD_CLAUDE_BIN` / `UT_TDD_CODEX_BIN` (`src/runtime/adapter.ts`) から解決して `--version` を probe するので、CLI 境界の test はこの既存の上書きで fake provider を指して検出を `hybrid` にする。`detectedMode` は省略可能な入力なので、純関数の oracle だけでは CLI が検出値を渡さない変異を検出できない。CLI 境界の `CANDIDATE-U-PSFD-004` でこれを塞ぐ。
 
 stop record の型、custody event kind、`admitFallbackFromProviderStop` は 1.0.0 では作らない。呼び出し元の無い型や関数を先に置かない (最小実装)。
 
@@ -79,9 +81,9 @@ stop record の型、custody event kind、`admitFallbackFromProviderStop` は 1.
 
 | Function | Signature | pre | post | invariant | oracle |
 |---|---|---|---|---|---|
-| `evaluateGateReview` | `evaluateGateReview(input: GateReviewInput) => GateReviewResult` | `input.gate` と `input.mode` が与えられる。`input.detectedMode` は任意で、CLI は `--mode` 指定時だけ検出値を渡す。 | 判断ゲートで `detectedMode === "hybrid"` かつ `mode` が `claude-only` / `codex-only` なら `passed: false`、`deny_reason: "provider_stop_record_missing"`、`detected_mode: "hybrid"`。それ以外の入力では既存の結果と同じで、`deny_reason` を持たない。 | 1.0.0 では hybrid 検出下の single-runtime 宣言を判断ゲートで pass させない。review kind、checklist、model の入力でこの deny を覆せない。 | `CANDIDATE-U-PSFD-001` 格下げの拒否; `CANDIDATE-U-PSFD-002` 対象外の入力で既存挙動を保つ |
+| `evaluateGateReview` | `evaluateGateReview(input: GateReviewInput) => GateReviewResult` | `input.gate` と `input.mode` が与えられる。`input.detectedMode` は任意で、CLI は `--mode` 指定時だけ検出値を渡す。 | 判断ゲートで `detectedMode === "hybrid"` かつ `mode` が `claude-only` / `codex-only` なら `passed: false`、`deny_reason: "provider_stop_record_missing"`、`detected_mode: "hybrid"`。それ以外の入力では既存の結果と同じで、`deny_reason` を持たない。 | 1.0.0 では hybrid 検出下の single-runtime 宣言を判断ゲートで pass させない。review kind、checklist、model の入力でこの deny を覆せない。 | `CANDIDATE-U-PSFD-001` 格下げの拒否; `CANDIDATE-U-PSFD-002` 対象外の入力で既存挙動を保つ; `CANDIDATE-U-PSFD-004` CLI が検出値を渡し、宣言による格下げを非 0 終了と failed evidence で拒否 |
 | `reviewerAdmissionDenial` | `reviewerAdmissionDenial(input) => string \| undefined` | 既存どおり。 | author と同じ family の reviewer には `same_family_reviewer_denied` を返す (既存の挙動)。 | 利用上限を理由にしても同族 reviewer を受理しない。 | `CANDIDATE-U-PSFD-003` custody 入口の同族拒否 |
 
 ## 7. 後続 (1.0.0 の対象外)
 
-admission 設計の positive 側 (`CANDIDATE-U-PSFA-001`, `003`〜`015`) は、stop event を作れる fixture または producer を要するため、1.0.0 では実装しない。`CANDIDATE-U-PSFA-002` (record が無いと fail-close) の意図は本書の `CANDIDATE-U-PSFD-001` と `003` で満たす。provider ごとの mapper 契約が凍結された後、stop record を gate と custody に渡す経路を admission 設計に沿って追加し、そのとき本書の §3.1 の「常に deny」を「認証済み record があれば admission 設計の判定へ進む」に改める。
+admission 設計の positive 側 (`CANDIDATE-U-PSFA-001`, `003`〜`015`) は、stop event を作れる fixture または producer を要するため、1.0.0 では実装しない。`CANDIDATE-U-PSFA-002` (record が無いと fail-close) の意図は本書の `CANDIDATE-U-PSFD-001`、`003`、`004` で満たす。provider ごとの mapper 契約が凍結された後、stop record を gate と custody に渡す経路を admission 設計に沿って追加し、そのとき本書の §3.1 の「常に deny」を「認証済み record があれば admission 設計の判定へ進む」に改める。
