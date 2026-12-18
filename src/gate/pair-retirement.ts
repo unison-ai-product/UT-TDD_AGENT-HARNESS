@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { canonicalizeVModelPath, selectVModelRoots } from "../shared/design-root.ts";
+import { dualRootDirs } from "../shared/dual-root-docs.ts";
 import { analyzePairFreeze, isDesignSubDoc, type PairDoc, parsePairDoc } from "../vmodel/lint.ts";
 
 export interface PairRetirementCheck {
@@ -48,8 +49,9 @@ function tree(repoRoot: string, commit: string): Map<string, TreeEntry> {
     "--full-tree",
     commit,
     "--",
-    "docs/design",
-    "docs/test-design",
+    // 旧配置と #2237 の新配置 (dev/docs/...) の両 root を pathspec に入れる (design-protection と同じ型)。
+    ...dualRootDirs("docs/design"),
+    ...dualRootDirs("docs/test-design"),
     RETIREMENT_DIRECTORY,
   ]);
   if (!result.ok) throw new Error(`${commit}: ${result.detail}`);

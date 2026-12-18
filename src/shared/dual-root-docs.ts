@@ -6,7 +6,7 @@
  * (移動後の配置での path、placedDocId) で重複を除く。同じ文書 ID が両 root に有り内容が異なるときは
  * どちらも黙って採用せず、例外で止める (fail-closed)。
  */
-import { type Dirent, readdirSync, readFileSync } from "node:fs";
+import { type Dirent, existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import type { TargetPlacementRow } from "../schema/file-placement.ts";
 import { TARGET_PLACEMENT_ROWS } from "../schema/file-placement-table.ts";
@@ -32,6 +32,15 @@ function placeByRow(row: TargetPlacementRow, path: string): string | null {
 /** 旧配置の root (例: `docs/governance`) を、旧 → 新の順に両 root で返す。 */
 export function dualRootDirs(oldRel: string): readonly [string, string] {
   return [oldRel, `${NEW_ROOT_PREFIX}${oldRel}`];
+}
+
+/**
+ * 旧配置の dir (例: `docs/governance`) にある単一 file を、両 root のうち実在するほうで返す
+ * (絶対 path、旧 root が先)。どちらにも無いときは旧 root の path を返し、読み手の ENOENT に任せる。
+ */
+export function resolveDualRootFile(baseDir: string, oldRelDir: string, name: string): string {
+  const candidates = dualRootDirs(oldRelDir).map((rel) => join(baseDir, rel, name));
+  return candidates.find((path) => existsSync(path)) ?? candidates[0];
 }
 
 /**
@@ -64,13 +73,16 @@ function walk(dir: string, ext: RegExp, acc: string[]): void {
   }
 }
 
+/** 1 つの root の下 (再帰) にある実ファイルを、repo 相対 path の昇順で返す。root が無ければ空。 */
+export function listRootFiles(repoRoot: string, rel: string, ext: RegExp): string[] {
+  const found: string[] = [];
+  walk(join(repoRoot, rel), ext, found);
+  return found.map((full) => normalizePath(relative(repoRoot, full))).sort();
+}
+
 /** 旧配置の root とその新配置の両方にある実ファイルを、repo 相対 path で返す (旧 root が先)。 */
 export function listDualRootFiles(repoRoot: string, oldRel: string, ext: RegExp): string[] {
-  return dualRootDirs(oldRel).flatMap((rel) => {
-    const found: string[] = [];
-    walk(join(repoRoot, rel), ext, found);
-    return found.map((full) => normalizePath(relative(repoRoot, full))).sort();
-  });
+  return dualRootDirs(oldRel).flatMap((rel) => listRootFiles(repoRoot, rel, ext));
 }
 
 /**
@@ -100,4 +112,16 @@ export function unionDualRootDocs<T extends { path: string }>(
     throw new Error(`dual_root_doc_conflict: ${conflicts.join(", ")}`);
   }
   return [...kept.values()];
+}
+
+/** 旧配置の各 root とその新配置の実ファイルを、文書 ID で重複を除いた repo 相対 path で返す。 */
+export function listDualRootDocPaths(
+  repoRoot: string,
+  oldRels: readonly string[],
+  ext: RegExp,
+): string[] {
+  const found = oldRels.flatMap((rel) =>
+    listDualRootFiles(repoRoot, rel, ext).map((path) => ({ path })),
+  );
+  return unionDualRootDocs(repoRoot, found).map(({ path }) => path);
 }

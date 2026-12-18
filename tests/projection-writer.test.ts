@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { findReference } from "../src/search/index.ts";
+import { resolveDesignRoot } from "../src/shared/design-root.ts";
 import { stableId } from "../src/stable-id.ts";
 import { deriveArtifactProgressDecision } from "../src/state-db/artifact-progress-decision.ts";
 import {
@@ -40,11 +41,10 @@ import {
 import { projectRuntimeTestRunFromSessionEvent as projectRuntimeTestRunFromSessionEventCore } from "../src/state-db/runtime-projections.ts";
 import { claudeProjectSlug } from "../src/state-db/token-tracker.ts";
 
+const sourceDesignRoot = () => join(process.cwd(), resolveDesignRoot(process.cwd()));
 const hasSourceScreenDocs = () =>
-  existsSync(join(process.cwd(), "docs", "design", "harness", "L2-screen", "screen-list.md")) &&
-  existsSync(
-    join(process.cwd(), "docs", "design", "harness", "L1-requirements", "screen-requirements.md"),
-  );
+  existsSync(join(sourceDesignRoot(), "L2-screen", "screen-list.md")) &&
+  existsSync(join(sourceDesignRoot(), "L1-requirements", "screen-requirements.md"));
 
 describe("SECRET_PATTERN word-boundary anchoring", () => {
   it("does not match 'sk' inside a word but matches a boundary-delimited token", () => {

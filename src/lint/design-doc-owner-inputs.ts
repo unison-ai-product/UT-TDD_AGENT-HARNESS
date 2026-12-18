@@ -1,5 +1,6 @@
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { dualRootDirs, listDualRootDocPaths } from "../shared/dual-root-docs.ts";
 import { boundedGit } from "./bounded-git.ts";
 import { checkDesignDocOwners, type DesignDocOwnerDoc } from "./design-doc-owner.ts";
 import { mergeBaseCommit, showAtCommit } from "./doc-split-inputs.ts";
@@ -7,17 +8,9 @@ import { mergeBaseCommit, showAtCommit } from "./doc-split-inputs.ts";
 export const DESIGN_DOC_OWNER_BASELINE_PATH = "docs/governance/design-doc-owner-baseline.json";
 const ROOTS = ["docs/design", "docs/test-design"] as const;
 
-function collect(repoRoot: string, rel: string, out: string[]): void {
-  for (const e of readdirSync(join(repoRoot, rel), { withFileTypes: true })) {
-    const child = `${rel}/${e.name}`;
-    if (e.isDirectory()) collect(repoRoot, child, out);
-    else if (e.name.endsWith(".md")) out.push(child);
-  }
-}
-
+/** 旧配置と #2237 の新配置 (dev/docs/...) の両 root を読む。文書 ID で重複を除く。 */
 export function loadDesignDocOwnerDocs(repoRoot: string): DesignDocOwnerDoc[] {
-  const paths: string[] = [];
-  for (const root of ROOTS) if (existsSync(join(repoRoot, root))) collect(repoRoot, root, paths);
+  const paths = listDualRootDocPaths(repoRoot, ROOTS, /\.md$/);
   return paths.sort().map((path) => ({ path, text: readFileSync(join(repoRoot, path), "utf8") }));
 }
 
@@ -44,7 +37,7 @@ export function loadDesignDocOwnerBase(repoRoot: string): DesignDocOwnerBase {
   if (text === null) throw new Error("previous baseline unreadable");
   const tree = boundedGit(
     repoRoot,
-    ["ls-tree", "-r", "--name-only", commit, "--", ...ROOTS],
+    ["ls-tree", "-r", "--name-only", commit, "--", ...ROOTS.flatMap((root) => dualRootDirs(root))],
     "ls_tree_owner",
   );
   if (tree === null) throw new Error("merge-base tree unreadable");

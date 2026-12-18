@@ -36,9 +36,9 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { isValidSubDocForLayer, VALID_SUB_DOCS } from "../schema/index.ts";
+import { resolveDesignRoot } from "../shared/design-root.ts";
 import { normalizePath } from "./shared.ts";
 
-export const DESIGN_DOC_ROOT = "docs/design/harness";
 export const DOCUMENT_SYSTEM_MAP_PATH = "docs/governance/document-system-map.md";
 
 /** メタ doc (index / verification-roadmap) は catalog 実体でないため sub_doc 検証対象外 (PLAN-L7-429 cluster B と同じ除外条件)。 */
@@ -156,7 +156,8 @@ function walkMarkdown(root: string): string[] {
 export function loadSubDocSchemaIntegrityInput(
   repoRoot: string = process.cwd(),
 ): SubDocSchemaIntegrityInput {
-  const root = join(repoRoot, ...DESIGN_DOC_ROOT.split("/"));
+  // 設計文書の root は旧配置と新配置 (dev/) から解決する (#2876)。
+  const root = join(repoRoot, resolveDesignRoot(repoRoot));
   const docs = walkMarkdown(root).map((absPath) => {
     const relPath = normalizePath(relative(repoRoot, absPath));
     return parseDesignDocFrontmatter(relPath, readFileSync(absPath, "utf8"));

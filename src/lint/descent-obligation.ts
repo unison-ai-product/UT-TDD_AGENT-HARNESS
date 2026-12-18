@@ -1,6 +1,8 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { parse as parseYaml } from "yaml";
+import { resolveDesignRoot } from "../shared/design-root.ts";
+import { listDualRootDocPaths } from "../shared/dual-root-docs.ts";
 import {
   type ArtifactRole,
   type ArtifactStatus,
@@ -258,31 +260,30 @@ export function loadDescentAdjacency(root = process.cwd()): DescentAdjacency {
   return DEFAULT_DESCENT_ADJACENCY;
 }
 
+/** design / test-design の .md を旧配置と #2237 の新配置の両 root から集め、絶対 path で返す。 */
+const DESIGN_DOC_ROOTS = ["docs/design", "docs/test-design"];
+const dualRootDesignDocs = (root: string): string[] =>
+  listDualRootDocPaths(root, DESIGN_DOC_ROOTS, /\.md$/).map((p) => join(root, p));
+
 export function loadTraceKeyedArtifacts(root = process.cwd()): TraceKeyedArtifact[] {
-  const docRoots = [join(root, "docs", "design"), join(root, "docs", "test-design")];
   const files = [
-    ...docRoots.flatMap((dir) => recursiveFiles(dir, (path) => path.endsWith(".md"))),
+    ...dualRootDesignDocs(root),
     ...recursiveFiles(join(root, "src"), (path) => path.endsWith(".ts")),
   ];
   return files.flatMap((path) => artifactRowsForFile(root, path));
 }
 
 export function loadDeferLedger(root = process.cwd()): DeferEntry[] {
-  const files = [
-    ...recursiveFiles(join(root, "docs", "design"), (path) => path.endsWith(".md")),
-    ...recursiveFiles(join(root, "docs", "test-design"), (path) => path.endsWith(".md")),
-  ];
-  return files.flatMap((path) => deferRowsForFile(root, path));
+  return dualRootDesignDocs(root).flatMap((path) => deferRowsForFile(root, path));
 }
 
 /**
- * fr-unit-coverage.md (L6 FR Unit Coverage Matrix) で U-FR oracle が定義された FR の集合を返す。
- * `l6-fr-coverage` ゲートが「全 FR registry 行が L6 spec + 契約 + U-FR oracle に解決する」ことを
- * enforce する正本なので、ここに含まれる FR は L7 redirect 被覆でも substance-verified とみなす。
- * 行形式: `| FR-L1-NN | <spec> | <contract> | U-FR-L1-MM |`。
+ * 設計 root (移動後の配置を先に選ぶ、#2876) の L6 fr-unit-coverage.md で U-FR oracle が定義された FR の集合。
+ * `l6-fr-coverage` ゲートが「全 FR registry 行が L6 spec + 契約 + U-FR oracle に解決する」ことを enforce
+ * する正本なので、ここの FR は L7 redirect 被覆でも substance-verified とみなす。行形式: `| FR-L1-NN | <spec> | <contract> | U-FR-L1-MM |`。
  */
 export function loadFrUnitCoverageOracles(root = process.cwd()): Set<string> {
-  const path = join(root, "docs", "design", "harness", "L6-function-design", "fr-unit-coverage.md");
+  const path = join(root, resolveDesignRoot(root), "L6-function-design", "fr-unit-coverage.md");
   const oracles = new Set<string>();
   if (!existsSync(path)) return oracles;
   const coverageText = readFileSync(path, "utf8");
