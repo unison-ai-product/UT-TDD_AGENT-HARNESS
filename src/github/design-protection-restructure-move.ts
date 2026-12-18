@@ -180,6 +180,9 @@ export function evaluateRestructureMove(input: {
     paths: input.paths,
     moves: prepared.moves,
     trustedBaseFiles: [...prepared.t0.keys()],
+    trustedBaseTrees: [...prepared.t0.values()]
+      .filter((entry) => entry.type === "tree")
+      .map((entry) => entry.path),
     expectedTreeEntries: [...trusted.treeEntries.values()],
   });
   result.reasons = [...compareRestructureTrees(input, prepared, generated), ...readiness.findings];

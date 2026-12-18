@@ -1,9 +1,62 @@
 import { describe, expect, it } from "vitest";
+import {
+  postMoveReadinessRequired,
+  samePlacementMoveSources,
+} from "../src/placement/post-move-protection-preflight.ts";
 import { evaluateMoveFixture } from "./support/design-protection-restructure-fixture.ts";
 import { makeMoveFixture } from "./support/design-protection-restructure-move-fixture.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
 describe("Issue #2339 post-move protection preflight through production gate", () => {
+  it("CANDIDATE-U-PLACEGUARD-047: a partial source set is distinguished from production", () => {
+    expect(
+      samePlacementMoveSources(
+        [{ from: "docs/design/harness/x.md", kind: "file" }],
+        [
+          { from: "docs/design/harness/x.md", kind: "file" },
+          { from: "src/a.ts", kind: "file" },
+        ],
+      ),
+    ).toBe(false);
+  });
+
+  it("CANDIDATE-U-PLACEGUARD-048: production source identity ignores destination changes", () => {
+    const changedTarget = [
+      { from: "docs/test-design/a.md", to: "dev/docs/governance/a.md", kind: "file" },
+    ];
+    expect(
+      samePlacementMoveSources(changedTarget, [{ from: "docs/test-design/a.md", kind: "file" }]),
+    ).toBe(true);
+    expect(
+      samePlacementMoveSources(
+        [{ from: "docs/test-design/a.md", kind: "file" }],
+        [{ from: "docs/test-design/a.md", kind: "dir" }],
+      ),
+    ).toBe(false);
+  });
+
+  it("CANDIDATE-U-PLACEGUARD-049: unresolvable trusted source inventory fails closed", () => {
+    expect(
+      postMoveReadinessRequired({ moves: [], trustedBaseFiles: [], trustedBaseTrees: [] }),
+    ).toBe(true);
+  });
+
+  it("CANDIDATE-U-PLACEGUARD-050: a test-design subtree leaving its root requires readiness", () => {
+    expect(
+      postMoveReadinessRequired({
+        moves: [
+          {
+            from: "docs/test-design/harness",
+            to: "dev/docs/test-design/harness",
+            kind: "dir",
+          },
+        ],
+        trustedBaseFiles: [],
+        trustedBaseTrees: [],
+      }),
+    ).toBe(true);
+  });
+
   it("CANDIDATE-U-PLACEGUARD-044: valid trusted expected tree is ready before restructure acceptance", async () => {
     const fixture = makeMoveFixture({ postMoveTestDesign: "valid" });
     try {

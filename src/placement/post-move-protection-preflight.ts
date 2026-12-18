@@ -1,5 +1,10 @@
 import type { GitCommandPort } from "../github/git-diff.ts";
-import { TRANSITIONAL_PLACEMENT_ROWS } from "../schema/file-placement-table.ts";
+import { rowsToMoves } from "../restructure/target-placement.ts";
+import {
+  PRODUCTION_ROW_IDS,
+  TARGET_PLACEMENT_ROWS,
+  TRANSITIONAL_PLACEMENT_ROWS,
+} from "../schema/file-placement-table.ts";
 import { dualRootDirs } from "../shared/dual-root-docs.ts";
 import { checkPostMoveProtectionReady, derivePostMovePaths } from "./post-move-protection.ts";
 
@@ -8,12 +13,52 @@ interface ReadinessInput {
   paths: { implementation: readonly string[]; protected: readonly string[] };
   moves: readonly { from: string; to: string; kind: "file" | "dir" }[];
   trustedBaseFiles: readonly string[];
+  trustedBaseTrees: readonly string[];
   expectedTreeEntries: readonly { path: string; type: string; oid: string }[];
+}
+
+function moveSourceKey(move: { from: string; kind: string }): string {
+  return JSON.stringify([move.from, move.kind]);
+}
+
+export function samePlacementMoveSources(
+  actualMoves: readonly { from: string; kind: string }[],
+  productionMoves: readonly { from: string; kind: string }[],
+): boolean {
+  const actual = new Set(actualMoves.map(moveSourceKey));
+  const expected = new Set(productionMoves.map(moveSourceKey));
+  return actual.size === expected.size && [...expected].every((key) => actual.has(key));
+}
+
+export function postMoveReadinessRequired(input: {
+  moves: ReadinessInput["moves"];
+  trustedBaseFiles: readonly string[];
+  trustedBaseTrees: readonly string[];
+}): boolean {
+  if (
+    input.moves.some(
+      (move) =>
+        (move.from === "docs/test-design" || move.from.startsWith("docs/test-design/")) &&
+        move.to !== "docs/test-design" &&
+        !move.to.startsWith("docs/test-design/"),
+    )
+  )
+    return true;
+  const production = rowsToMoves({
+    rows: TARGET_PLACEMENT_ROWS,
+    transitional: TRANSITIONAL_PLACEMENT_ROWS,
+    selectedIds: PRODUCTION_ROW_IDS,
+    trackedFiles: input.trustedBaseFiles,
+    trackedTrees: input.trustedBaseTrees,
+  });
+  if (!production.ok) return true;
+  return !samePlacementMoveSources(input.moves, production.moves);
 }
 
 export function evaluateTrustedPostMoveReadiness(input: ReadinessInput): {
   findings: { code: string; path?: string; detail?: string }[];
 } {
+  if (!postMoveReadinessRequired(input)) return { findings: [] };
   const paired = new Set(input.paths.protected);
   const sourceProtected = input.paths.protected.filter(
     (prefix) => !(prefix.startsWith("dev/") && paired.has(prefix.slice(4))),
@@ -57,7 +102,10 @@ export function evaluateTrustedPostMoveReadiness(input: ReadinessInput): {
         ]),
       ].sort(),
     };
-    const oldPrefixes = sourceProtected.filter((prefix) =>
+    const oldPrefixes = [
+      ...sourceProtected,
+      ...input.paths.implementation.filter((prefix) => prefix !== "src/"),
+    ].filter((prefix) =>
       input.moves.some((move) => {
         const from = move.from.replace(/\/$/, "");
         const root = prefix.replace(/\/$/, "");
