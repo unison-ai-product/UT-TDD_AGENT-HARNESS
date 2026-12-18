@@ -60,7 +60,7 @@ pair L6: `docs/design/harness/L6-function-design/provider-invocation-input-valid
 | CANDIDATE-U-CMDINPUT-MCP-001 | Codex `blind-reviewer` 実 invocation | ローカル設定で明示され、JSON nameと一致し`enabled: true`の既存名を1件与えると、解決済み executableへの `mcp get <name> --json` は1回のみ。argvにはその同名に限り `-c` と `mcp_servers.<name>.enabled=false` を追加し、shellは使わない。生 stdout/stderr/JSON/secret sentinelは戻り値・例外・ログに出ない。 |
 | CANDIDATE-U-CMDINPUT-MCP-002 | 名称入力検証 | 空/未指定、曖昧な複数名、JSON name不一致、未登録、disabled、JSON不正、CLI非ゼロ終了の各ケースでoverrideを付けず従来argvを維持する。nameに先頭ハイフン、`.`、空白、`=`, 引用符、改行、制御文字等が含まれるケースはCLI引数や `-c` 設定keyへ流さず従来argvにする。`NUL` 等spawn不能値もthrow時に元値を露出しない。 |
 | CANDIDATE-U-CMDINPUT-MCP-003 | プロセス境界 / 情報非開示 | probeのstdout/stderrに設定secretとMCP応答secret、失敗stderr/Errorにも同secretを置く。すべてを捨て、固定分類と終了状態だけを診断に許す。secret substringはreturned result、Error message/cause、logger、audit captureに0件。probeは実起動直前に1回で、追加の`mcp list`や重複probeは0回。 |
-| CANDIDATE-U-CMDINPUT-MCP-004 | dry-run / plan-only / spawnable probe | Codex blind-reviewerのdry-run、plan-only、`isProviderCommandSpawnable`を実行しprobe spawn countが0で、argv/stdin/結果が従来どおり。 |
+| CANDIDATE-U-CMDINPUT-MCP-004 | dry-run / plan-only / spawnable probe | Codex blind-reviewerのdry-run、plan-only、`isProviderCommandSpawnable`を実行し、MCP 照会が0回で、argv/stdin/結果が従来どおり。有効な実行パスでの起動可能性検査では既存の `--version` が1回だけ呼ばれる。 |
 | CANDIDATE-U-CMDINPUT-MCP-005 | 適用範囲 | Claude `blind-reviewer` と通常Codex role（worker含む）はprobe 0回、追加overrideなし。設定値によらずClaude/Codexのstdin、既存sandbox、通常argvを変更しない。通常Codexの実起動は従来どおりCodex executableを1回起動することも確認する。 |
 
 上記candidateはすべて未実装時の目標で、Red/Greenを主張しない。名称の検査はallowlistではなく、設定由来の単一名・安全なCodex config-key文字集合への制約であり、PC固有名をfixture以外の製品契約に固定しない。候補のいずれかを正式oracleへ昇格する場合は、L6/L7 pairと正式IDを同一改訂で同期する。
