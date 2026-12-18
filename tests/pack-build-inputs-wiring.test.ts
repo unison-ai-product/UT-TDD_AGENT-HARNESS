@@ -6,6 +6,7 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  renameSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -301,6 +302,68 @@ describe("U-PKBIN sync-pack / package wiring", () => {
       expect(pick(json, "pack", "copiedArtifacts")).toBe(seedArtifactPaths.length);
       expect(pick(json, "pack", "prunedPaths")).toEqual([]);
       expect(pick(json, "pack", "unmanagedExistingPaths")).toEqual([]);
+    },
+  );
+
+  heavyIt(
+    "U-PKBIN-020: 移動後 source から既存 C1 名へ bytes を同期し Pack path を保つ",
+    ["pack", 75_000],
+    () => {
+      const movedMappings = seedBuildInputMappings.filter(
+        ({ sourcePath, c1Name }) => sourcePath !== c1Name,
+      );
+      expect(movedMappings.length).toBeGreaterThan(0);
+      const source = cloneSource("c020", (root) => {
+        for (const { sourcePath, c1Name } of movedMappings) {
+          mkdirSync(dirname(join(root, sourcePath)), { recursive: true });
+          renameSync(join(root, c1Name), join(root, sourcePath));
+        }
+      });
+      for (const { sourcePath, c1Name } of movedMappings) {
+        expect(existsSync(join(source, sourcePath))).toBe(true);
+        expect(existsSync(join(source, c1Name))).toBe(false);
+      }
+
+      const packDir = join(scratchRoot, "c020-pack");
+      git(scratchRoot, [
+        "clone",
+        "--quiet",
+        "--shared",
+        "--no-tags",
+        "-c",
+        "core.autocrlf=false",
+        seedRoot,
+        packDir,
+      ]);
+      const before = walkPackBytes(packDir);
+      const result = runDistribution(source, privacyHome.path, [
+        "sync-pack",
+        "--repo-dir",
+        packDir,
+        "--prune-local",
+        "--json",
+      ]);
+      const json = parseJson(result.stdout);
+      expect(result.status).toBe(0);
+      expect(pick(json, "ok")).toBe(true);
+      expect(pick(json, "export", "missingRequired")).toEqual([]);
+      expect(pick(json, "export", "artifactPaths")).toEqual(seedArtifactPaths);
+      expect(pick(json, "pack", "prunedPaths")).toEqual([]);
+      expect(pick(json, "pack", "unmanagedExistingPaths")).toEqual([]);
+      expect(pick(json, "pack", "copyError")).toBeNull();
+      expect(pick(json, "pack", "buildInputs")).toMatchObject({
+        ok: true,
+        count: seedBuildInputs.length,
+        paths: seedBuildInputs,
+      });
+      for (const { sourcePath, c1Name } of seedBuildInputMappings) {
+        expect(existsSync(join(packDir, c1Name))).toBe(true);
+        expect(
+          readFileSync(join(packDir, c1Name)).equals(readFileSync(join(source, sourcePath))),
+        ).toBe(true);
+      }
+      const after = walkPackBytes(packDir);
+      expect(after).toEqual(before);
     },
   );
 
