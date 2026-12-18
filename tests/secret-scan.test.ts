@@ -107,15 +107,23 @@ describe("#2876 secret scan の範囲が移動で縮まない", () => {
         removeTestTree(root);
       }
     };
-    const before = scan(["docs"]);
-    expect(before.violations).toHaveLength(2);
+    // ghp_ の token は narrow-secret-token と github-token の両方に当たる (U-DOCSECRET-001 と同じ契約)。
+    const summarize = (result: ReturnType<typeof scan>) => ({
+      files: new Set(result.violations.map((v) => v.path)).size,
+      markers: result.violations.map((v) => v.marker).sort(),
+    });
+    const before = summarize(scan(["docs"]));
+    expect(before).toEqual({
+      files: 2,
+      markers: ["github-token", "github-token", "narrow-secret-token", "narrow-secret-token"],
+    });
     for (const segs of [
       ["dev", "docs"],
       ["product", "parts"],
     ]) {
       const after = scan(segs);
-      expect(after.checked).toBe(before.checked);
-      expect(after.violations).toHaveLength(before.violations.length);
+      expect(after.checked).toBe(2);
+      expect(summarize(after)).toEqual(before);
     }
   });
 });
