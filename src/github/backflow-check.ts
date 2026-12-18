@@ -4,7 +4,11 @@
  * 2 件目以降の backflow は、正の Issue への 1 件のコメント (event) として集める。
  */
 
-import { type BackflowIssueSnapshot, findBackflowDuplicates } from "./backflow-duplicates.ts";
+import {
+  type BackflowDuplicate,
+  type BackflowIssueSnapshot,
+  findBackflowDuplicates,
+} from "./backflow-duplicates.ts";
 import { GH_COMMAND_TIMEOUT_MS, ghCommandEnv } from "./gh-command.ts";
 
 /** gh issue list の --limit。これに達したら一覧が切れている可能性があるため不完全として扱う。 */
@@ -32,6 +36,12 @@ function failed(finding: string): BackflowCheckOutcome {
   return { exitCode: 1, findings: [finding], posted: [] };
 }
 
+function duplicateFindings(duplicates: BackflowDuplicate[]): string[] {
+  return duplicates.map(
+    (dup) => `backflow_duplicate:#${dup.duplicate}:canonical=#${dup.canonical}`,
+  );
+}
+
 export function runBackflowCheck(ports: BackflowCheckPorts): BackflowCheckOutcome {
   let issues: BackflowIssueSnapshot[];
   try {
@@ -45,6 +55,11 @@ export function runBackflowCheck(ports: BackflowCheckPorts): BackflowCheckOutcom
   const byCanonical = new Map<number, number[]>();
   for (const dup of duplicates) {
     byCanonical.set(dup.canonical, [...(byCanonical.get(dup.canonical) ?? []), dup.duplicate]);
+  }
+
+  // 不正な path が 1 件でもあれば、コメントは 1 件も付けない (L6 §4.1 (2))。
+  if (invalid.length > 0) {
+    return { exitCode: 1, findings: [...duplicateFindings(duplicates), ...invalid], posted: [] };
   }
 
   // 投稿の前に全コメントを読む。読めないまま一部だけ投稿しない。
@@ -68,10 +83,7 @@ export function runBackflowCheck(ports: BackflowCheckPorts): BackflowCheckOutcom
     posted.push(canonical);
   }
 
-  const findings = [
-    ...duplicates.map((dup) => `backflow_duplicate:#${dup.duplicate}:canonical=#${dup.canonical}`),
-    ...invalid,
-  ];
+  const findings = duplicateFindings(duplicates);
   return { exitCode: findings.length > 0 ? 1 : 0, findings, posted };
 }
 
