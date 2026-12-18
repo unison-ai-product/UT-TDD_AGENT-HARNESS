@@ -1,8 +1,10 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { checkTestDesignNaming } from "../src/doctor/plan-governance.ts";
+import { candidatesForLine } from "../src/restructure/reference-candidates.ts";
+import { planReferenceRewrites } from "../src/restructure/reference-rewrite.ts";
 
 const READY = {
   productionRowIds: ["TPR-079"],
@@ -234,5 +236,46 @@ describe("doctor test-design-naming root wiring (#2843)", () => {
     target(root);
     put(root, "docs/process/vmodel-layer-registry.yaml/inner.yaml", REGISTRY);
     expect(checkTestDesignNaming(root, { placement: READY }).ok).toBe(false);
+  });
+});
+
+describe("CANDIDATE-U-TDN-ROOT-LITERAL: codemod fails closed on post-move literal targets", () => {
+  const source = readFileSync(
+    join(import.meta.dirname, "../src/doctor/test-design-naming-root.ts"),
+    "utf8",
+  );
+  const lineOf = (name: string): string => {
+    const line = source.split("\n").find((l) => l.startsWith(`const ${name} =`));
+    if (!line) throw new Error(`missing ${name}`);
+    return line;
+  };
+  const move = { from: "docs/process", to: "dev/docs/process", kind: "dir" as const };
+  const index = { moves: [move], files: new Set<string>(), dirs: new Set<string>() };
+  const plan = (line: string) => {
+    const hits = candidatesForLine(line, "src/doctor/test-design-naming-root.ts", index).map(
+      (c) => ({
+        file: "src/doctor/test-design-naming-root.ts",
+        blob: "a".repeat(40),
+        offset: c.start,
+        end: c.end,
+        kind: c.kind,
+        from: c.move.from,
+        text: c.text,
+      }),
+    );
+    return { hits, result: planReferenceRewrites({ hits, moves: [move], resolutions: [] }) };
+  };
+
+  it("TARGET_REGISTRY literal is ambiguous and the plan is rewrite_unresolved", () => {
+    const { hits, result } = plan(lineOf("TARGET_REGISTRY"));
+    expect(hits.map((h) => h.kind)).toEqual(["ambiguous"]);
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.reason).toBe("rewrite_unresolved");
+  });
+
+  it("control: the pre-move OLD_REGISTRY literal is a silently rewritten path", () => {
+    const { hits, result } = plan(lineOf("OLD_REGISTRY"));
+    expect(hits.map((h) => h.kind)).toEqual(["path"]);
+    expect(result.ok).toBe(true);
   });
 });
