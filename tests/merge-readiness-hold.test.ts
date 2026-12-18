@@ -10,8 +10,10 @@ import {
   type HoldActionPorts,
   type HoldStatusPorts,
   holdPullRequest,
+  publishAllHoldStatuses,
   publishHoldStatus,
   releasePullRequest,
+  resolveAllOpenTargets,
   resolveHoldTargets,
 } from "../src/feedback/merge-hold-status.ts";
 
@@ -51,7 +53,10 @@ function recorder(input: {
         read += 1;
         return facts;
       },
-      listCommitStatuses: () => input.existing ?? [],
+      listCommitStatuses: () => [
+        ...[...statuses].reverse().map((s) => ({ ...s })),
+        ...(input.existing ?? []),
+      ],
       createCommitStatus: (status) => void statuses.push(status),
     },
   };
@@ -222,6 +227,168 @@ describe("ページ送り (merge-hold の最新 status の取りこぼし防止)
     const result = await publishHoldStatus({ pr: 9, ports: rec.ports, now: () => T0 });
     expect(result.reason).toBe("stale_decision_skipped");
     expect(rec.statuses).toHaveLength(0);
+  });
+});
+
+describe("並行 run の逆順投稿の収束 (CANDIDATE-U-MRDY-019)", () => {
+  it("CANDIDATE-U-MRDY-019 古い success → 新しい failure → 古い success の投稿 → reconcile → 最終 failure", async () => {
+    let facts: HoldFacts = clean;
+    const store: Array<{ state: string; description: string }> = [];
+    let statusListCalls = 0;
+    const ports: HoldStatusPorts = {
+      viewPullRequest: () => ({ headRefOid: HEAD, state: "OPEN" }),
+      listOpenPullRequestsWithHead: () => [9],
+      readHoldFacts: () => facts,
+      listCommitStatuses: () => {
+        statusListCalls += 1;
+        const snapshot = [...store].reverse().map((s) => ({ context: "merge-hold", ...s }));
+        if (statusListCalls === 1) {
+          // 古い run の「既存 status 確認」の直後に、新しい run が hold を判定して failure を投稿する。
+          facts = { ...clean, prLabels: ["hold"] };
+          store.push({ state: "failure", description: `hold_pr_label at=${LATER}` });
+        }
+        return snapshot;
+      },
+      createCommitStatus: (s) => void store.push({ state: s.state, description: s.description }),
+    };
+    await publishHoldStatus({ pr: 9, ports, now: () => T0 });
+    expect(store.map((s) => s.state)).toEqual(["failure", "success", "failure"]);
+    expect(store.at(-1)?.state).toBe("failure");
+  });
+});
+
+describe("再読み取りの失敗は failure で終える (CANDIDATE-U-MRDY-019)", () => {
+  it("CANDIDATE-U-MRDY-019 success の投稿後の再読み取りが失敗したら failure を投稿し、success を残さない", async () => {
+    const store: string[] = [];
+    let views = 0;
+    const ports: HoldStatusPorts = {
+      viewPullRequest: () => {
+        views += 1;
+        // 判定の 2 回の observe は通し、投稿後の再読み取りで失敗させる。
+        if (views > 2) throw new Error("gh down");
+        return { headRefOid: HEAD, state: "OPEN" };
+      },
+      listOpenPullRequestsWithHead: () => [9],
+      readHoldFacts: () => clean,
+      listCommitStatuses: () => [],
+      createCommitStatus: (s) => void store.push(s.state),
+    };
+    const result = await publishHoldStatus({ pr: 9, ports, now: () => T0 });
+    expect(store).toEqual(["success", "failure"]);
+    expect(result.state).toBe("failure");
+    expect(result.reason).toBe("reconcile_failed");
+  });
+});
+
+describe("全 open PR への出し直し (CANDIDATE-U-MRDY-020)", () => {
+  it("CANDIDATE-U-MRDY-020 1 つの PR の event で走った run でも、全 open PR を head ごとに 1 件で対象にする", async () => {
+    const heads: Record<number, string> = {
+      3: "b".repeat(40),
+      5: HEAD,
+      8: HEAD,
+      9: "c".repeat(40),
+    };
+    const pages = [
+      [
+        { number: 9, body: "" },
+        { number: 3, body: "" },
+      ],
+      [
+        { number: 5, body: "" },
+        { number: 8, body: "" },
+      ],
+    ];
+    const { targets } = await resolveAllOpenTargets({
+      listOpenPullRequests: (page) => pages[page - 1] ?? [],
+      viewPullRequest: (pr) => ({ headRefOid: heads[pr] as string, state: "OPEN" }),
+    });
+    expect(targets).toEqual([
+      { pr: 3, sha: "b".repeat(40) },
+      { pr: 5, sha: HEAD },
+      { pr: 9, sha: "c".repeat(40) },
+    ]);
+  });
+});
+
+describe("同じ head を共有する PR の hold は代表 PR でも落とさない (CANDIDATE-U-MRDY-020)", () => {
+  it("CANDIDATE-U-MRDY-020 同じ head の PR 9 (hold 無し、代表) と PR 10 (hold) で、head には failure が付く", async () => {
+    const rec = recorder({
+      reads: [clean],
+      sharing: { 10: [{ ...clean, prLabels: ["hold"] }] },
+    });
+    const { targets } = await resolveAllOpenTargets({
+      listOpenPullRequests: (page) =>
+        page === 1
+          ? [
+              { number: 9, body: "" },
+              { number: 10, body: "" },
+            ]
+          : [],
+      viewPullRequest: () => ({ headRefOid: HEAD, state: "OPEN" }),
+    });
+    expect(targets).toEqual([{ pr: 9, sha: HEAD }]);
+    await publishHoldStatus({ pr: 9, sha: HEAD, ports: rec.ports, now: () => T0 });
+    expect(rec.statuses.at(-1)?.state).toBe("failure");
+    expect(rec.statuses.at(-1)?.description).toContain("pr#10:hold_pr_label");
+  });
+});
+
+describe("全件出しの失敗の分離 (CANDIDATE-U-MRDY-020)", () => {
+  it("CANDIDATE-U-MRDY-020 1 つの head の失敗で他を止めず、失敗は最後にまとめて返す", async () => {
+    const rec = recorder({ reads: [clean] });
+    const ports: HoldStatusPorts = {
+      ...rec.ports,
+      viewPullRequest: (pr) => {
+        if (pr === 3) throw new Error("gh down");
+        return { headRefOid: HEAD, state: "OPEN" };
+      },
+    };
+    const all = await publishAllHoldStatuses({
+      targets: [
+        { pr: 3, sha: "b".repeat(40) },
+        { pr: 9, sha: HEAD },
+      ],
+      ports,
+      now: () => T0,
+    });
+    expect(all.failed).toEqual([{ pr: 3, sha: "b".repeat(40), error: "gh down" }]);
+    expect(all.results.map((r) => r.pr)).toEqual([9]);
+    expect(rec.statuses.at(-1)?.state).toBe("success");
+  });
+});
+
+describe("対象の取得の失敗の分離 (CANDIDATE-U-MRDY-020)", () => {
+  it("CANDIDATE-U-MRDY-020 2 件目の PR の head 取得が失敗しても他は対象に残り、失敗は列挙する", async () => {
+    const resolved = await resolveAllOpenTargets({
+      listOpenPullRequests: (page) =>
+        page === 1
+          ? [
+              { number: 3, body: "" },
+              { number: 5, body: "" },
+              { number: 8, body: "", head: { sha: "d".repeat(40) } },
+            ]
+          : [],
+      viewPullRequest: (pr) => {
+        if (pr === 5) throw new Error("gh down");
+        return { headRefOid: "b".repeat(40), state: "OPEN" };
+      },
+    });
+    expect(resolved.targets).toEqual([
+      { pr: 3, sha: "b".repeat(40) },
+      { pr: 8, sha: "d".repeat(40) },
+    ]);
+    expect(resolved.failed).toEqual([{ pr: 5, error: "gh down" }]);
+  });
+
+  it("CANDIDATE-U-MRDY-020 PR 一覧の取得そのものが失敗したら投げる (何も投稿しない)", async () => {
+    await expect(
+      resolveAllOpenTargets({
+        listOpenPullRequests: () => {
+          throw new Error("list down");
+        },
+        viewPullRequest: () => ({ headRefOid: HEAD, state: "OPEN" }),
+      }),
+    ).rejects.toThrow("list down");
   });
 });
 
