@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -58,5 +58,24 @@ describe("CANDIDATE-U-DOCSECRET-006a: clean Pack artifact copy", () => {
 
     expect(existsSync(join(dst, "dir", "sub", "b.txt"))).toBe(true);
     expect(cpSyncSpy).toHaveBeenCalledTimes(1);
+  });
+
+describe("CANDIDATE-U-DOCSECRET-006b: copy replaces the destination instead of writing through a hardlink", () => {
+  it("does not overwrite the file a hardlinked destination points to", () => {
+    const src = tempRoot();
+    const dst = tempRoot();
+    writeFileSync(join(src, "a.md"), "new", "utf8");
+    writeFileSync(join(dst, "victim.md"), "old", "utf8");
+    linkSync(join(dst, "victim.md"), join(dst, "a.md"));
+
+    copyCleanDistributionArtifact({
+      sourceRoot: src,
+      sourcePath: "a.md",
+      targetRoot: dst,
+      artifactPath: "a.md",
+    });
+
+    expect(readFileSync(join(dst, "a.md"), "utf8")).toBe("new");
+    expect(readFileSync(join(dst, "victim.md"), "utf8")).toBe("old");
   });
 });
