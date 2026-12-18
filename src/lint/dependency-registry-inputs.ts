@@ -4,7 +4,7 @@
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { DECISION_LEDGER_PATH } from "../github/policy-guard-provenance.ts";
+import { DECISION_LEDGER_PATH } from "../shared/decision-ledger.ts";
 import { verifyDependencyDecisions } from "./dependency-decision-provenance.ts";
 import {
   analyzeDependencyRegistry,

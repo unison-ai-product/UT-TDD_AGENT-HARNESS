@@ -8,14 +8,10 @@
  * 純粋関数。network・LLM・secret・書き込みを使わず、1 つでも欠ければ拒否 (fail-close)。
  */
 
-import { createHash } from "node:crypto";
+import { DECISION_LEDGER_PATH, sha256Hex } from "../shared/decision-ledger.ts";
 import type { PoLedgerEvidence, ProvenancePort, ProvenanceVerdict } from "./policy-guard.ts";
 
-export const DECISION_LEDGER_PATH = "docs/governance/candidates/v4-decision-ledger.json";
-
-export function sha256Hex(text: string): string {
-  return createHash("sha256").update(text, "utf8").digest("hex");
-}
+export { DECISION_LEDGER_PATH, sha256Hex };
 
 interface PolicyChange {
   path: string;

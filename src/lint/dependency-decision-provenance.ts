@@ -4,7 +4,7 @@
  * 新しい台帳は作らず、既存の V4 決定台帳 (active かつ verified の PO の指示の行) を使う。
  * 行の任意項目 `dependency_decisions` が、対象 (name@version) と revision (entry の digest) を名指しする。
  */
-import { sha256Hex } from "../github/policy-guard-provenance.ts";
+import { sha256Hex } from "../shared/decision-ledger.ts";
 import type { RegistryEntry } from "./dependency-registry.ts";
 
 interface DependencyDecision {
