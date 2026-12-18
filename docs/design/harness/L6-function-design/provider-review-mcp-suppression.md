@@ -1,7 +1,7 @@
 ---
 layer: L6
 artifact_type: design_doc
-status: draft
+status: confirmed
 sub_doc: function-spec
 artifact_role: topic_provider_review_mcp_suppression
 pair_artifact: docs/test-design/harness/L7-provider-review-mcp-suppression-test-design.md
