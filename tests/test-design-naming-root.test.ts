@@ -186,4 +186,33 @@ describe("doctor test-design-naming root wiring (#2843)", () => {
     );
     expect(text(checkTestDesignNaming(trn))).toContain("tdn.root_layout_target_unready");
   });
+
+  it("CANDIDATE-U-TDNROOT-004: 旧 pair に target の異種型 path (通常 file) があれば fail", () => {
+    const root = repo();
+    legacy(root);
+    put(root, "dev/docs/test-design/harness", "file");
+    expect(checkTestDesignNaming(root, { placement: READY }).ok).toBe(false);
+    const reg = repo();
+    legacy(reg);
+    put(reg, "dev/docs/process/vmodel-layer-registry.yaml/x", "x");
+    expect(checkTestDesignNaming(reg, { placement: READY }).ok).toBe(false);
+  });
+
+  it("CANDIDATE-U-TDNROOT-016: 準備済み target pair に旧 root 位置の通常 file が残れば residual_invalid", () => {
+    const root = repo();
+    target(root);
+    put(root, "docs/test-design/harness", "file");
+    const r = checkTestDesignNaming(root, { placement: READY });
+    expect(r.ok).toBe(false);
+    expect(text(r)).toContain("tdn.root_layout_residual_invalid");
+  });
+
+  it("CANDIDATE-U-TDNROOT-017: 旧 registry 位置が通常 file でない場合も target と混在として拒否", () => {
+    const root = repo();
+    target(root);
+    put(root, "docs/process/vmodel-layer-registry.yaml/x", "x");
+    expect(text(checkTestDesignNaming(root, { placement: READY }))).toContain(
+      "tdn.root_layout_ambiguous",
+    );
+  });
 });

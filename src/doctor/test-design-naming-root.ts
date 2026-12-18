@@ -35,12 +35,12 @@ export interface TestDesignNamingRootOptions extends TestDesignNamingOptions {
 
 export type CheckResult = { messages: string[]; ok: boolean };
 
-type Presence = "present" | "absent" | "unreadable";
+type Presence = "present" | "absent" | "unreadable" | "wrong_type";
 
 function presence(path: string, kind: "dir" | "file"): Presence {
   try {
     const s = statSync(path);
-    return (kind === "dir" ? s.isDirectory() : s.isFile()) ? "present" : "absent";
+    return (kind === "dir" ? s.isDirectory() : s.isFile()) ? "present" : "wrong_type";
   } catch (e) {
     return (e as NodeJS.ErrnoException).code === "ENOENT" ? "absent" : "unreadable";
   }
@@ -68,6 +68,8 @@ function residualViolation(
 ): string | null {
   const state = presence(join(repoRoot, OLD_DOCS), "dir");
   if (state === "unreadable") return "tdn.root_layout_residual_unreadable";
+  if (state === "wrong_type")
+    return `tdn.root_layout_residual_invalid: ${OLD_DOCS} が directory でない`;
   if (state === "absent") return null;
   const allowed = new Set(
     transitional.map((r) => r.path).filter((p) => p.startsWith(`${OLD_DOCS}/`)),
@@ -128,6 +130,8 @@ export function checkTestDesignNamingRoot(
     presence(join(repoRoot, OLD_REGISTRY), "file"),
   ];
   if (legacy.some((s) => s === "unreadable")) return fail("tdn.root_layout_unreadable");
+  if (legacy.some((s) => s === "wrong_type"))
+    return fail("tdn.root_layout_incomplete: 旧 pair の path が想定外の種類");
   if (legacy.every((s) => s === "absent")) {
     return fail("tdn.root_layout_incomplete: 旧・target どちらの pair も無い");
   }
