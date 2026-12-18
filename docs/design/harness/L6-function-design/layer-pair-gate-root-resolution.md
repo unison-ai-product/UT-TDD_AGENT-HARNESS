@@ -1,7 +1,7 @@
 ---
 layer: L6
 artifact_type: design_doc
-status: confirmed
+status: draft
 sub_doc: function-spec
 artifact_role: topic_layer_pair_gate_root_resolution
 pair_artifact: docs/test-design/harness/L7-layer-pair-gate-root-resolution-test-design.md
@@ -38,8 +38,8 @@ L2 wireframe.md の参照先は、resolveVModelRoots(repoRoot).testDesignRoot �
 | 選択された test-design root | wireframe.md の正しい pair_artifact |
 |---|---|
 | dev/docs/test-design/harness | dev/docs/test-design/harness/L11-ux/L11-ux-validation-test-design.md (上記移動表 row の destination) |
-| docs/test-design/harness | docs/test-design/harness/L10-ux-validation-test-design.md |
-| docs/test-design | docs/test-design/L10-ux-validation-test-design.md |
+| 旧ハーネスの `docs/test-design/harness` | docs/test-design/harness/L10-ux-validation-test-design.md |
+| 導入先の `docs/test-design` | docs/test-design/L10-ux-validation-test-design.md |
 
 新 harness では test-design root に旧 filename を単純連結しない。TPR-033 の既存 target mapping を使い、r2 JSON は runtime 入力にしない。旧 harness と consumer では従来どおり選択 root に旧 filename を連結する。
 
