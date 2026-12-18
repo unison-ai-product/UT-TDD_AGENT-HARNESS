@@ -6,7 +6,7 @@ import {
   parseImpactBlock,
   renderImpactBlock,
 } from "../src/change/change-unit.ts";
-import { findResidualChangeDocs } from "../src/change/residual-docs.ts";
+import { CODE_ROOTS, findResidualChangeDocs } from "../src/change/residual-docs.ts";
 import type { TraceImpactNode, TraceImpactResult } from "../src/trace/impact.ts";
 
 function node(id: string, kind = "design", layer = "L6"): TraceImpactNode {
@@ -229,6 +229,8 @@ describe("residual document bypass matrix (U-CHGUNIT-008)", () => {
     "src/../notes.adoc",
     "dev/tests/../notes.ts",
     "dev/scripts/../notes.ts",
+    "dev/tests/notes.md",
+    "dev/scripts/change-unit-2483.ts",
     // 移動後 root の境界偽装 (許可拡張子を保つ)
     "dev/release/x.ts",
     "dev/docs/notes/x.ts",
@@ -239,7 +241,10 @@ describe("residual document bypass matrix (U-CHGUNIT-008)", () => {
     "dev/scripts2/x.mjs",
     // 移動後の完全一致例外以外は許可しない
     "dev/scripts/git-hooks/other",
+    "scripts/git-hooks/other",
+    "packages/vitest.config.ts",
     "dev/packages/vitest.config.ts",
+    "packages/a/.gitignore",
     "packages/dev/vitest.config.ts",
     "docs/design/../../notes.md",
     "docs/design/./x.md",
@@ -253,6 +258,29 @@ describe("residual document bypass matrix (U-CHGUNIT-008)", () => {
     "src/x.ts::$DATA",
     "src/x\u0000.ts",
   ];
+
+  it("U-CHGUNIT-008 registers both migrated code roots explicitly", () => {
+    expect(CODE_ROOTS).toEqual(expect.arrayContaining(["dev/tests/", "dev/scripts/"]));
+  });
+
+  it.each([
+    "dev/tests/example.test.ts",
+    "dev/tests/example.mjs",
+    "dev/scripts/example.mjs",
+    "dev/docs/design/harness/example.md",
+    "dev/docs/test-design/harness/example.json",
+    "dev/docs/governance/example.yml",
+    "scripts/git-hooks/commit-msg",
+    "scripts/git-hooks/pre-push",
+    "scripts/ut-tdd",
+    "dev/scripts/git-hooks/commit-msg",
+    "dev/scripts/git-hooks/pre-push",
+    "dev/scripts/ut-tdd",
+    "vitest.config.ts",
+    "dev/vitest.config.ts",
+  ])("U-CHGUNIT-008 individually allows %s", (path) => {
+    expect(findResidualChangeDocs([path])).toEqual([]);
+  });
 
   it.each(bypasses)("U-CHGUNIT-008 flags %s and closure fails", (f) => {
     expect(findResidualChangeDocs([f])).toEqual([f]);
