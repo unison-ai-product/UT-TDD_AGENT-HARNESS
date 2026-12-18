@@ -77,7 +77,7 @@ import {
 } from "./gate-run-evidence-projection.ts";
 import { defaultHarnessDbPath, type HarnessDb, openHarnessDb } from "./index.ts";
 import { migrate, rowCounts } from "./migration.ts";
-import { projectMemoryEntries } from "./project-memory-entries.ts";
+import { memoryEntryProjectionRows } from "./project-memory-entries.ts";
 import { projectionInputFailure } from "./projection-input-guard.ts";
 import {
   projectRuntimeGuardrailDecisionFromSessionEvent as projectRuntimeGuardrailDecisionFromSessionEventCore,
@@ -1802,7 +1802,9 @@ export function rebuildHarnessDb(input: RebuildHarnessDbInput = {}): RebuildHarn
       });
       time("automation-memory", () => {
         projectAutomationAssets(repoRoot, db);
-        projectMemoryEntries(memoryRepoRoot, db, recordProjectionEvent);
+        for (const entry of memoryEntryProjectionRows(memoryRepoRoot)) {
+          recordProjectionEvent(db, { table: "memory_entries", ...entry });
+        }
       });
       time("runtime-skill-logs", () => projectRuntimeSkillInvocationsFromSessionLogs(repoRoot, db));
       time("skill-projections", () => {
