@@ -25,9 +25,7 @@ issue: 1128
 
 ## 2. 現行 migration に記載された再構築対象
 
-現行 `SCHEMA_VERSION=32` migration source は、次の projection table を drop して現行 DDL で再作成する: `<26` transition の `document_scale_profile_reviews`、`document_scale_profile_entries`、`document_catalog_entries`、`<30` transition の `vmodel_item_target_edges`、および `<31` transition の `document_scale_profile_entries`。これらは現行 catalog に登録されており、schema object の恒久的な退役ではない。transition inventory では「退役」と「再構築」を別 disposition として記録し、再構築の場合は対象 version の期待 schema と再投影後の検証条件を示す。重複して drop される `document_scale_profile_entries` は、適用条件ごとの transition として記録する。この既存コード列挙は完全な旧版 schema manifest や lossless 証明ではない。version ごとの完全な inventory と transition data-preservation 証拠は実装時に埋める必要がある。
-
-`SCHEMA_VERSION=32` の `<32` transition (`rebuildVersion32TargetTables`) は、v30/v31 の旧 CHECK (target kind に退役済みの `plan_alias` を許容) を持つ `vmodel_source_target_edges` と `vmodel_item_target_edges` を、行を保持したまま現行 DDL で rebuild する。対象は既知の v30/v31 旧 DDL と現行 DDL のみで、それ以外の形状は `unsupported legacy schema for v32 migration` で fail-close する。`plan_alias` 行が 1 件でも残る DB は行を保持できないため `cannot preserve retired plan_alias rows ...; rebuild from canonical V-model sources` で拒否し、`user_version` は進めない。復旧経路: 当該 `harness.db` を退避 (rename) し、`ut-tdd db rebuild` で正本の V-model source から投影を再生成する。再生成の対象外の表の行は退避した file 側で確認する。
+現行 `SCHEMA_VERSION=31` migration source は、次の projection table を drop して現行 DDL で再作成する: `<26` transition の `document_scale_profile_reviews`、`document_scale_profile_entries`、`document_catalog_entries`、`<30` transition の `vmodel_item_target_edges`、および `<31` transition の `document_scale_profile_entries`。これらは現行 catalog に登録されており、schema object の恒久的な退役ではない。transition inventory では「退役」と「再構築」を別 disposition として記録し、再構築の場合は対象 version の期待 schema と再投影後の検証条件を示す。重複して drop される `document_scale_profile_entries` は、適用条件ごとの transition として記録する。この既存コード列挙は完全な旧版 schema manifest や lossless 証明ではない。version ごとの完全な inventory と transition data-preservation 証拠は実装時に埋める必要がある。
 
 ## 3. 未達の前提
 
