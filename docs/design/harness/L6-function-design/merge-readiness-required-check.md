@@ -120,7 +120,7 @@ GitHub はこれを検証できない。status を書く主体が 1 つのアカ
 
 - 族の検査 (`same_family_reviewer_denied`) と model の床の検査は、`evaluateMergeReadiness` の中で custody の receipt に対して行う (親設計 §5、§5.1)。
 - `description` に review revision と receipt id の先頭を載せ、GitHub 上の status から local の custody へ辿れるようにする。
-- 事後照合 (親設計 §10) を `ut-tdd/merge-readiness` の全 reason へ広げる。merge された head に `success` があり、local の `evaluateMergeReadiness` がその head で `success` を再現できなければ、receipt を書かず finding `status_without_custody` を出す。merge された head の `merge-hold` が `success` でなければ finding `merged_without_hold_check` を出す。
+- 事後照合 (親設計 §10) を `ut-tdd/merge-readiness` の全 reason へ広げる。merge された head に `success` があり、local の `evaluateMergeReadiness` がその head で `success` を再現できなければ、receipt を書かず finding `status_without_custody` を出す。`merge-hold` は次の 2 段で照合する。merge された head の `merge-hold` (`merged_at` 以前で最新のもの) が `success` でなければ finding `merged_without_hold_check` を出す。`success` でも、その status の `created_at` が、`merged_at` 以前の最新のラベルの event (PR と、merge の時点の PR 本文が `Closes` / `Refs` する全 Issue の `labeled` / `unlabeled` / `closed` / `reopened`、Issue の events API の `created_at`) より古ければ、その success は merge の時点の hold を反映していないので finding `merged_with_stale_hold_check` を出す。どちらの finding でも merge result receipt は書かない。
 - 名前の予約 (親設計 §11) の対象に `ut-tdd/merge-readiness` を含める。`merge-hold` は §7 の workflow だけが書く名前として予約し、`.github/workflows/merge-hold.yml` 以外の workflow が使えば fail-close する。
 
 **GitHub に証明させたい場合 (本書では採らない)。**
@@ -134,10 +134,14 @@ hold は head の外の状態なので、local の status には入れない。l
 新しい workflow `.github/workflows/merge-hold.yml`:
 
 - **trigger**: `pull_request_target` (`types: [opened, reopened, synchronize, edited, labeled, unlabeled, ready_for_review]`) と `issues` (`types: [labeled, unlabeled, closed, reopened]`)。`edited` は本文の `Closes` / `Refs` の変更を拾う。`harness-check.yml` には足さない (ラベルのたびに全回帰が走り、`cancel-in-progress` で本体の run を止めうるため)。
-- **concurrency**: `merge-hold-<PR 番号または Issue 番号>` の group で、`cancel-in-progress: true`。`harness-check` の group と分ける。
+- **job の構成と直列化**: job `resolve` が対象の PR の組を決め、job `write` が対象の PR ごとの matrix で判定と書き込みをする。`pull_request_target` の event では対象はその PR 1 本。`issues` の event では、open な PR を `gh pr list --state open --json number,body` で全件 (ページ送りを含む) 取り、`readGhHoldFacts` と同じ参照の parser でその Issue を `Closes` / `Refs` する PR を選ぶ。検索 API (index の反映が遅れうる) は使わない。job `write` の concurrency は job 単位の `merge-hold-pr-${{ matrix.pr }}`、`cancel-in-progress: false` とする。これで PR の event と Issue の event のどちらから来た書き込みも、同じ PR については 1 本ずつ順に走る。待機中の run は新しい run に置き換えられうるが、新しい run は置き換えた event より後に事実を読むので、最後に走る run が最新のラベルを反映する。workflow 単位の concurrency は置かない。`harness-check` の group とは別である。
 - **permissions**: `contents: read`、`pull-requests: read`、`issues: read`、`statuses: write`。secret は使わない。
 - **code**: 既定ブランチだけを checkout する。PR の head は checkout せず、実行もしない (`pull_request_target` で PR の code を走らせない、という GitHub の推奨に従う)。このため判定の code は PR 自身が書き換えられない。
-- **処理**: `ut-tdd pr hold-status --pr <N>` が、既存の `readGhHoldFacts` と `evaluateHold` で判定し、PR の現在の head に context `merge-hold` の status を書く。通れば `success`、hold なら `failure` (description は `evaluateHold` の reason、例 `hold_pr_label` / `hold_issue:#123`)、事実を読めなければ `failure` (`hold_labels_unreadable`、fail-close)。`issues` の event では、その Issue を `Closes` / `Refs` する open な PR を検索し、1 本ずつ同じ処理をする。
+- **処理**: `ut-tdd pr hold-status --pr <N>` が次の順で 1 本の PR を処理する。
+  1. 読み始めの時刻 `t0` を取り、既存の `readGhHoldFacts` で PR の head・ラベル・参照 Issue とそのラベルを読み、`evaluateHold` で判定する。事実を読めなければ判定は `failure` (`hold_labels_unreadable`、fail-close)。
+  2. 判定が `success` なら、書く直前に同じ事実をもう一度読む。head、PR のラベル、参照 Issue の組、各 Issue のラベルと open / closed のどれかが 1 回目と違えば、判定を `failure` (`hold_facts_changed`) に替える。ラベルが動いた直後は、迷えば止める側に倒す。そのラベルの event が起こした後続の run が、直列化の順で正しい値を書き直す。
+  3. head の `merge-hold` の最新の status を読み、その description の `at=` が `t0` より新しければ何も書かない (`stale_decision_skipped`)。古い判定が新しい判定を上書きしない。
+  4. PR の head に context `merge-hold` の status を書く。`success` なら description は `no hold at=<t0>`、`failure` なら `evaluateHold` の reason (例 `hold_pr_label` / `hold_issue:#123`) か上の reason に ` at=<t0>` を付ける。
 - **`ut-tdd pr hold --pr <N> --reason <text>`**: PR に `hold` ラベルを付け、`gh pr merge <N> --disable-auto` で予約を外し、理由を comment と receipt (`receiptKind: "hold"`) に残す。予約を同期的に外すのは、workflow が `failure` を書くまでの数十秒の窓を閉じるためである。`ut-tdd pr release --pr <N>` はラベルを外し、§5 の手順を実行して予約し直す。
 
 親設計 §9 (draft を停止の表現にし、ラベルを採らない) は本節で置き換える。停止の正本は `hold` ラベル (`label-control-hold-backflow.md` §2) の 1 系統とする。draft は GitHub が merge しない WIP の印として残るが、停止の手段としては使わない。
@@ -161,7 +165,8 @@ hold は head の外の状態なので、local の status には入れない。l
 | status の書き込みに失敗 (network、token の失効) | required が報告待ちのまま、merge されない (fail-close) | `--sweep` が再投稿する。review の結果は変わらない (I4) |
 | 予約に失敗 | status は `success` だが merge されない | `--sweep` が予約し直す |
 | `merge-hold` の workflow が失敗・遅延 | `merge-hold` が無い head は merge されない (fail-close) | workflow の再実行。PR の再ラベルでも起動する |
-| Issue の検索の取りこぼし (`issues` の event) | その PR の `merge-hold` は古い `success` のまま | 次の PR の event で読み直す。`ut-tdd pr merge` と `--sweep` の事後照合で `merged_without_hold_check` を検知する。残る窓は §10 段階 2 で数える |
+| `issues` の event で対象の PR を選び損ねる (open な PR の一覧の取得失敗、event の未配信) | その PR の `merge-hold` は古い `success` のまま | job `resolve` の失敗は run の失敗として見える。次の PR の event で読み直す。merge された場合は `--sweep` の事後照合が `merged_with_stale_hold_check` (§6) を出す。件数は §10 段階 2・4 で数える |
+| 同じ PR の判定が並行・逆順に終わる | 直列化 (§7) で同じ PR の書き込みは並ばない。並んだ場合も、`success` は 2 回目の読み取りで事実が変わらないときだけ書き、`at=` が新しい既存の status は上書きしない | — |
 | 偽装 (同じアカウントで `success` を直接書く) | GitHub は merge する | 事後照合の `status_without_custody` (§6 の族の束縛)。親設計 §3 の水準 |
 | 判定の不一致 (`ut-tdd pr merge` と status) | I8 の違反 | §10 段階 2 の shadow で 0 件を合格条件にする |
 
@@ -172,7 +177,7 @@ hold は head の外の状態なので、local の status には入れない。l
 1. **段階 1 (実装、設定は変えない)**: `evaluateMergeReadiness`、`publishMergeReadiness`、`ut-tdd pr hold-status`、`merge-hold.yml`、名前の予約、事後照合の拡張。required でなく `allow_auto_merge` が false なので、status は書かれるが merge には効かない。`merge-hold.yml` の追加は §11 の 4 の承認の後に入れる。
 2. **段階 2 (shadow)**: pilot が `ut-tdd pr merge` を呼ぶたびに、その head の `ut-tdd/merge-readiness` と `merge-hold` を、`runPrMerge` の結論 (baseline conflict を除く) と突き合わせる。合格の基準は親設計 §12 段階 2 に、hold の付け外しと Issue 側の hold をそれぞれ 1 回以上観測することを足したものとする。
 3. **段階 3 (設定変更、§11 の PO 承認の後)**: 次の順で行う。(1) pilot の merge の呼び出しを外す (event の通知は残す)。(2) required に `ut-tdd/merge-readiness` と `merge-hold` を足す。(3) `allow_auto_merge` を true にする。(4) open な PR に `--sweep` を 1 回かける。(1) を先にするのは、pilot と自動 merge が同じ PR を同時に merge しようとする二重実行を避けるためである。同じ時に CLAUDE.md の Git Rules と `operating-rules-review-merge.md` の「PR merge は必ず `ut-tdd pr merge --pr <N>` 経由」を「`ut-tdd` が予約した GitHub の自動 merge、または `ut-tdd pr merge`」に改める (`gh pr merge` の直叩きの禁止は残す)。
-4. **段階 4 (退役)**: 親設計 §12 段階 4 の条件に、`merged_without_hold_check` が 0 件であること、hold の解除だけで (local の process 無しで) merge された実績が 1 件以上あることを足す。
+4. **段階 4 (退役)**: 親設計 §12 段階 4 の条件に、`merged_without_hold_check` と `merged_with_stale_hold_check` がともに 0 件であること、hold の解除だけで (local の process 無しで) merge された実績が 1 件以上あることを足す。
 5. **rollback** (段階 3 以降いつでも): 次の順で行う。(1) `allow_auto_merge` を false にする。(2) open な PR の予約を `gh pr merge <N> --disable-auto` で全部外す。(3) required から `ut-tdd/merge-readiness` と `merge-hold` を外す。(4) pilot の merge の呼び出しを戻す。`ut-tdd pr merge` は status を読まない (§4) ので、status が壊れていても merge を続けられる。`merge-hold.yml` は required から外れた後は無害で、消さなくてよい。
 
 ## 11. PO の承認が要る GitHub 側の変更
@@ -195,6 +200,8 @@ hold は head の外の状態なので、local の status には入れない。l
 - I9: `ut-tdd pr merge` は `ut-tdd/merge-readiness` と `merge-hold` の status を判定に使わない。
 - I10: `merge-hold` の判定の code は既定ブランチの code で、PR の head を checkout も実行もしない。
 - I11: `failure` / `pending` の判定で予約しない。`failure` を書いたときは予約を外す。
+- I12: `merge-hold` の書き込みは、どの event から来ても PR ごとの 1 つの concurrency group で直列に走る。`success` は 2 回の読み取りで事実が一致したときだけ書き、description の `at=` が新しい既存の status を上書きしない。
+- I13: merge された head の `merge-hold` の `success` は、`merged_at` 以前の最新のラベルの event より後に作られたものだけを有効とする。そうでなければ事後照合が `merged_with_stale_hold_check` を出す。
 - 親設計の I3〜I5、I7 はそのまま有効である。I6 は §11 の 4 の範囲だけ緩める。
 
 ## 13. 親設計と既存 Red への影響
