@@ -452,29 +452,39 @@ describe("design-protection L7 candidate Red (PR #981)", () => {
     expect(sorted(candidates)).toEqual(
       sorted(["docs/design/", "docs/test-design/", "dev/docs/design/", "dev/docs/test-design/"]),
     );
-    for (const protectedPrefix of candidates) {
-      const target = `${protectedPrefix}mutation.md`;
-      const { root, base } = initRepo({ "src/a.ts": "seed\n", [target]: "before\n" });
-      try {
-        const port = new SystemGitCommandPort(root);
-        writeRepoFile(root, "src/a.ts", "modified\n");
-        writeRepoFile(root, target, "after\n");
-        const modified = commit(root, "modify each protected root");
-        expect(
-          designProtection.checkDesignProtection({ baseRef: base, headRef: modified, git: port })
-            .violations,
-        ).toContainEqual({ code: "protected-modified", path: target });
-        git(root, "checkout", "--quiet", "--detach", base);
-        writeRepoFile(root, "src/a.ts", "modified again\n");
-        git(root, "rm", target);
-        const deleted = commit(root, "delete each protected root");
-        expect(
-          designProtection.checkDesignProtection({ baseRef: base, headRef: deleted, git: port })
-            .violations,
-        ).toContainEqual({ code: "protected-deleted", path: target });
-      } finally {
-        removeRepo(root);
-      }
+    const files = Object.fromEntries(
+      candidates.map((prefix) => [`${prefix}mutation.md`, "before\n"]),
+    );
+    const targets = candidates.map((prefix) => `${prefix}mutation.md`);
+    const { root, base } = initRepo({ "src/a.ts": "seed\n", ...files });
+    try {
+      const port = new SystemGitCommandPort(root);
+      writeRepoFile(root, "src/a.ts", "modified\n");
+      for (const target of targets) writeRepoFile(root, target, "after\n");
+      const modified = commit(root, "modify all protected roots");
+      const modifiedViolations = designProtection.checkDesignProtection({
+        baseRef: base,
+        headRef: modified,
+        git: port,
+      }).violations;
+      expect(
+        sorted(modifiedViolations.map((violation) => `${violation.code}:${violation.path}`)),
+      ).toEqual(sorted(targets.map((target) => `protected-modified:${target}`)));
+
+      git(root, "checkout", "--quiet", "--detach", base);
+      writeRepoFile(root, "src/a.ts", "modified again\n");
+      for (const target of targets) git(root, "rm", target);
+      const deleted = commit(root, "delete all protected roots");
+      const deletedViolations = designProtection.checkDesignProtection({
+        baseRef: base,
+        headRef: deleted,
+        git: port,
+      }).violations;
+      expect(
+        sorted(deletedViolations.map((violation) => `${violation.code}:${violation.path}`)),
+      ).toEqual(sorted(targets.map((target) => `protected-deleted:${target}`)));
+    } finally {
+      removeRepo(root);
     }
   });
 
