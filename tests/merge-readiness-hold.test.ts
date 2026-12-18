@@ -309,6 +309,29 @@ describe("全 open PR への出し直し (CANDIDATE-U-MRDY-020)", () => {
   });
 });
 
+describe("同じ head を共有する PR の hold は代表 PR でも落とさない (CANDIDATE-U-MRDY-020)", () => {
+  it("CANDIDATE-U-MRDY-020 同じ head の PR 9 (hold 無し、代表) と PR 10 (hold) で、head には failure が付く", async () => {
+    const rec = recorder({
+      reads: [clean],
+      sharing: { 10: [{ ...clean, prLabels: ["hold"] }] },
+    });
+    const targets = await resolveAllOpenTargets({
+      listOpenPullRequests: (page) =>
+        page === 1
+          ? [
+              { number: 9, body: "" },
+              { number: 10, body: "" },
+            ]
+          : [],
+      viewPullRequest: () => ({ headRefOid: HEAD, state: "OPEN" }),
+    });
+    expect(targets).toEqual([{ pr: 9, sha: HEAD }]);
+    await publishHoldStatus({ pr: 9, sha: HEAD, ports: rec.ports, now: () => T0 });
+    expect(rec.statuses.at(-1)?.state).toBe("failure");
+    expect(rec.statuses.at(-1)?.description).toContain("pr#10:hold_pr_label");
+  });
+});
+
 describe("merge-hold targets (CANDIDATE-U-MRDY-012)", () => {
   it("CANDIDATE-U-MRDY-012 open な PR を全ページ読み、Closes / Refs の PR だけを選ぶ (検索 API は使わない)", async () => {
     const pages = [
