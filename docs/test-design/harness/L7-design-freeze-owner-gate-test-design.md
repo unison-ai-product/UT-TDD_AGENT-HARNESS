@@ -41,9 +41,10 @@ owner: PM
 | `CANDIDATE-U-DFRZ-015` | 一時 git repo で、`confirmed` の L6 文書について、(a) draft に戻して本文を改訂し status 行だけで freeze した枝を、別の commit を積んだ側へ `--no-ff` で merge する (merge の結果は改訂した枝と同じ本文)。(b) 両方の親で同じ本文の `confirmed` 文書を、merge の解決で `confirmed` のまま書き換える。`runDesignProtectionCommand` を実行 | (a) は終了 code 0。(b) は終了 code 1 で `dfrz.confirmed_body_changed` | merge commit を最初の親とだけ比べて (a) を拒む / merge commit を判定から外して (b) を通す |
 | `CANDIDATE-U-DFRZ-016` | 一時 git repo で、`confirmed` の文書について次の commit を積む。(a) `docs/design/harness/L10-ux/x.md` と `docs/test-design/harness/L8-x-test-design.md` の本文を `confirmed` のまま変える。(b) L6 文書を内容を変えずに同じ層の別 path へ改名する。(c) L6 文書を削除する。(d) `confirmed` の L6 文書を新しく追加する。`runDesignProtectionCommand` を実行 | すべて終了 code 0 で本文保護の finding なし | `L1` の接頭辞で `L10` を対象にする / L8 以降を対象にする / 改名だけで本文変更と見る / 追加と削除を本文変更と見る |
 | `CANDIDATE-U-DFRZ-017` | 一時 git repo で、`confirmed` の L6 文書を、`confirmed` のまま本文を変えつつ L5 の path へ改名する commit。`runDesignProtectionCommand` を `--json` で実行 | 終了 code 1。`freezeOwner.findings` に `dfrz.confirmed_body_changed` が 1 件 (path は対象 path のどちらか)。同じ path と code の finding は重複しない | 改名で本文保護を逃がす / 同じ違反を path ごとに重複して出す |
+| `CANDIDATE-U-DFRZ-018` | 一時 git repo で、L6 文書を `draft` で置き、次の commit で本文を変えつつ `status: confirmed` にする (freeze commit が status 行以外も変える)。`runDesignProtectionCommand` を `--json` で実行 | 終了 code 1。`freezeOwner.findings` がちょうど `{ path: 対象 L6 文書, code: dfrz.freeze_not_status_only }` の 1 件 | 純関数 013 (e) だけを見て入口で `freeze_not_status_only` を捨てる配線 (既存の CLI fixture はすべて通ってしまう) |
 
 ## 4. 範囲と実行
 
-- 001〜009 と 013 は純関数の fixture テスト (file も git も使わない)。010〜012 と 014〜017 は一時 repo で、CLI の入口まで通す。
+- 001〜009 と 013 は純関数の fixture テスト (file も git も使わない)。010〜012 と 014〜018 は一時 repo で、CLI の入口まで通す。
 - 実行環境による分岐 (`skipIf` など) は置かない。
 - 各 oracle の「反例」を通す実装は、Red の段階で `it.fails` にしたとき緑になってはならない。

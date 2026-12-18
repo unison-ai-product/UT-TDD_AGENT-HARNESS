@@ -10,7 +10,7 @@ import { removeTestTree } from "./support/temp-tree.ts";
 /*
  * L0〜L7 の confirmed 文書を draft に戻さずに本文改訂する commit を拒む gate の Red テスト (issue #2784)。
  * 契約: docs/design/harness/L6-function-design/design-freeze-owner-gate.md §2.1
- * oracle: docs/test-design/harness/L7-design-freeze-owner-gate-test-design.md (U-DFRZ-010 (b)、CANDIDATE-U-DFRZ-013〜017)
+ * oracle: docs/test-design/harness/L7-design-freeze-owner-gate-test-design.md (U-DFRZ-010 (b)、CANDIDATE-U-DFRZ-013〜018)
  *
  * まだ実装の無い期待は `it.fails` (期待 Red) で置き、今の実装でも成り立つ期待 (正しい改訂手順・正当な merge・範囲外) は
  * `it` で置く。Green の PR で `it.fails` を `it` に戻す (test は弱めない)。
@@ -319,6 +319,19 @@ describe("design freeze owner gate: confirmed 文書の本文保護 (issue #2784
       expect(findings).toHaveLength(1);
       expect(findings[0]?.code).toBe("dfrz.confirmed_body_changed");
       expect([L6_DOC, L5_PATH]).toContain(findings[0]?.path);
+    });
+  });
+
+  it.fails("CANDIDATE-U-DFRZ-018: draft → confirmed の freeze commit が本文も変えると CLI は 1 で freeze_not_status_only", () => {
+    // 純関数 (013 (e)(f)) だけでなく、入口の配線が freeze_not_status_only を捨てると落ちる。
+    withRepo({ [L6_DOC]: bodyDoc("draft", "本文前\n", undefined, "L6") }, (root, base) => {
+      writeRepoFile(root, L6_DOC, bodyDoc("confirmed", "本文改\n", undefined, "L6"));
+      const head = commit(root, `docs(design): freeze with body edit\n\n${CLAUDE_TRAILER}`);
+      const run = designProtectionJson(root, base, head);
+      expect(run.status).toBe(1);
+      expect(freezeFindings(run.json)).toEqual([
+        { path: L6_DOC, code: "dfrz.freeze_not_status_only" },
+      ]);
     });
   });
 });
