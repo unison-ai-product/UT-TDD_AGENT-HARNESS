@@ -12,22 +12,12 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
-import { stringify } from "yaml";
 import { packageConsumerRuntimeRelease } from "../src/cli/distribution.ts";
-import {
-  deriveArtifactInventoryDigest,
-  deriveReleaseId,
-  deriveReleaseRecordDigest,
-} from "../src/schema/release-manifest.ts";
 import {
   buildCleanDistributionPlan,
   cleanDistributionSourceResolver,
   transformCleanDistributionArtifact,
 } from "../src/setup/distribution.ts";
-import {
-  digestConsumerRuntimeBytes,
-  digestMaterializedReleaseEntries,
-} from "../src/setup/index.ts";
 import type { PackBuildInputMapping } from "../src/setup/pack-build-inputs.ts";
 import { heavyAfterAll, heavyBeforeAll, heavyIt } from "./support/hook-bounds.ts";
 import {
@@ -43,6 +33,7 @@ import {
   writeSyntheticPrivacyDenylist,
 } from "./support/privacy-denylist-home.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
+import { tagRelease } from "./support/pack-wiring-release.ts";
 
 // Red (issue #1882): U-PKBIN-006..011 (sync-pack / package の配線)。純粋関数と staging は pack-build-inputs.test.ts。
 
@@ -120,45 +111,6 @@ function cloneSource(label: string, mutate?: (root: string) => void): string {
     git(root, ["commit", "-q", "-m", "case mutation"]);
   }
   return root;
-}
-
-function releaseManifest(artifactSourceCommit: string): Record<string, unknown> {
-  const content = Buffer.from("export const fixture = true;\n", "utf8");
-  const artifacts = [
-    {
-      sourcePath: "src/artifact.ts",
-      destinationPath: "src/artifact.ts",
-      mode: "100644" as const,
-      size: content.length,
-      contentDigest: digestConsumerRuntimeBytes(content),
-    },
-  ];
-  const artifactSetDigest = digestMaterializedReleaseEntries([
-    { path: "src/artifact.ts", mode: "100644", content },
-  ]);
-  const base = {
-    materializerVersion: "1",
-    artifactSourceCommit,
-    artifactSetDigest,
-    artifactInventoryDigest: deriveArtifactInventoryDigest(artifacts),
-    releaseAssetInventoryDigest: `sha256:${"c".repeat(64)}`,
-    artifacts,
-  };
-  const releaseId = deriveReleaseId("1", artifactSourceCommit, artifactSetDigest);
-  return {
-    schema_version: "v2",
-    releases: { [releaseId]: { ...base, releaseRecordDigest: deriveReleaseRecordDigest(base) } },
-    channels: { canary: releaseId, stable: releaseId },
-    channelOrder: ["canary", "stable"],
-  };
-}
-
-function tagRelease(root: string): void {
-  const c1 = git(root, ["rev-parse", "HEAD"]);
-  write(root, "release/manifest.yaml", stringify(releaseManifest(c1)));
-  git(root, ["add", "--", "release/manifest.yaml"]);
-  git(root, ["commit", "-q", "-m", "release manifest"]);
-  git(root, ["tag", TAG]);
 }
 
 function runDistribution(cwd: string, home: string, args: string[]) {
@@ -450,7 +402,7 @@ describe("U-PKBIN sync-pack / package wiring", () => {
     const source = cloneSource("c009", (root) => {
       git(root, ["rm", "-q", "--", "docs/governance/vmodel-document-catalog.md"]);
     });
-    tagRelease(source);
+    tagRelease(source, TAG, git, write);
     const outDir = mkdtempSync(join(tmpdir(), "pkbin-009-out-"));
     let installCalls = 0;
     try {
@@ -487,7 +439,7 @@ describe("U-PKBIN sync-pack / package wiring", () => {
           if (!target) throw new Error("fixture has no template build input");
           write(root, target, `${readFileSync(join(root, target), "utf8")}\nmentions ${term}\n`);
         });
-        tagRelease(source);
+        tagRelease(source, TAG, git, write);
         const packDir = join(scratchRoot, "c011-pack");
         mkdirSync(packDir, { recursive: true });
         const sync = runDistribution(source, home, ["sync-pack", "--repo-dir", packDir, "--json"]);
