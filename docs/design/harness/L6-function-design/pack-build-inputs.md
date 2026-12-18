@@ -1,7 +1,7 @@
 ---
 layer: L6
 artifact_type: design_doc
-status: confirmed
+status: draft
 sub_doc: function-spec
 artifact_role: topic_pack_build_inputs
 pair_artifact: docs/test-design/harness/L7-pack-build-inputs-test-design.md
@@ -129,10 +129,11 @@ export function selectPackBuildInputs(
 
 ### 5.2.1 Node builder の asset alias と source path (#2234)
 
-`scripts/build-node.mjs` は source tree の文書・skill を esbuild の alias として bundle に取り込む。alias の左辺は C1 consumer が要求する識別名、右辺は現在の source tree にある物理 path であり、同じ値として扱わない。再編後も alias の左辺とその集合を維持し、右辺だけを配置表から解決する。
+`scripts/build-node.mjs` は source tree の文書・skill を esbuild の alias として bundle に取り込む。alias の左辺は C1 consumer が要求する識別名、右辺は現在の source tree にある物理 path であり、同じ値として扱わない。再編後も alias の左辺とその集合を維持し、右辺だけを配置表から解決する。TPR 適用前の tree と適用後の tree は、それぞれの物理 source から同じ alias 集合を作る。両方の source が混在し同じ C1 asset へ複数 source が候補になる場合は fail-closed とする。
 
-- **識別名の正本**: gate 文書は `ut-tdd-gate-assets/<C1 path>`、oracle baseline と bun allowlist はそれぞれ既存の単一 alias 名を維持する。skills は TPR-001 の source root `skills/` と target root `product/parts/skills/` の双方から tracked path の相対名を取り、`ut-tdd-skills/<relative-name>` を alias key とする。vmodel catalog は既存 consumer 名 `ut-tdd-vmodel-document-catalog`、各雛形は consumer の C1 名を suffix とする `ut-tdd-vmodel-templates/<C1 name>` を維持する。gate-design、oracle baseline、bun allowlist と vmodel catalog は TPR-020、vmodel 雛形は TPR-060〜078 で source path を解決する。規則の無い `docs/process/gates.md` と `docs/process/vmodel-contract.yaml` は現在の source path を使う。
+- **識別名の正本**: gate 文書は `ut-tdd-gate-assets/<C1 path>`、oracle baseline と bun allowlist はそれぞれ既存の単一 alias 名を維持する。skills は TPR-001 の source root `skills/` と target root `product/parts/skills/` の双方から tracked path の相対名を取り、`ut-tdd-skills/<relative-name>` を alias key とする。vmodel catalog は既存 consumer 名 `ut-tdd-vmodel-document-catalog`、各雛形は consumer の C1 名を suffix とする `ut-tdd-vmodel-templates/<C1 name>` を維持する。gate-design、oracle baseline、bun allowlist と vmodel catalog は TPR-020、vmodel 雛形は TPR-060〜078 で source path を解決する。gate asset の C1 alias 名は `ut-tdd-gate-assets/docs/process/gates.md` と `ut-tdd-gate-assets/docs/process/vmodel-contract.yaml` のまま保つ。TPR-079 適用後、この2 alias の source はそれぞれ `dev/docs/process/gates.md` と `dev/docs/process/vmodel-contract.yaml` に解決する。TPR-079 適用前は現行 `docs/process/` 配下を source とする。
 - **既存 resolver の利用**: §5.2 の source/C1 resolver を共有し、tracked tree と C1 名から `sourcePath` だけを得る。関数名は固定しない。alias key は resolver の結果や物理 source path から生成・変更せず、配置規則は `target-placement-registry.md` の TPR 行を正本とする。skills の相対名取得は TPR-001 の2 root に限る。vmodel alias の source は catalog に TPR-020、雛形に TPR-060〜078 を使い、層番号の変更後も旧 C1 名を alias key に保つ。TPR-077 の `review-examples/` は build-node の対象外だが、TPR-076 の `optional/` と TPR-078 の README は対象となる。
+- **旧・移動後・混在 tree**: 旧配置の tracked tree では既存 source path を使い、TPR-079 適用後の tree では2つの process asset の右辺だけを新 source path へ変える。完全な旧配置・移動後 tree と、各 C1 asset につき旧・新どちらか一方の source だけを持つ部分移動の混在 tree は、同じ alias key / C1 名集合へ写像する。旧 path と新 path の両方に同じ asset がある混在 tree (一つの C1 名に複数 source が候補になる)、どちらかの source が欠けた tree、又は source を別の C1 名へ割り当てた tree は写像を作らず fail-closed とする。TPR-079 の移動先を実装前に検証する fixture は、明示した仮想 tracked path `dev/docs/process/gates.md` と `dev/docs/process/vmodel-contract.yaml` を入力に使う。これは現行 source tree に実ファイルがあるとの主張でも、TPR 実装済みとの前提でもない。
 - **維持する集合**: `selectPackBuildInputs` (§3) が選ぶ catalog と雛形を alias 用に再列挙せず、§5.2 の同じ写像と選択結果を使う。alias 集合は非-vmodel の skills・gate 3 assets・oracle baseline・bun allowlist と、vmodel catalog・雛形を別群として全件解決する。監査時点の観測値は非-vmodel が 92 skills / 97 alias、vmodel が 49 雛形 alias + catalog 1 = 50 alias (consumer の51箇所の require は README を2回参照)、総数147 alias だが、どの件数も契約に固定しない。skills または vmodel 雛形が0件、catalog/必須 source の欠落、同じ論理名への複数 source、又は1 sourceへの複数 C1 名は build 開始前に失敗する。誤配線は独立 alias-plan oracle で検出し、runtime に重複機構を作らない。
 - **layout と Pack 境界**: 旧配置、TPR 適用後、旧・新が混在する tree を扱う。旧 path と移動先に同一論理名の両実体があれば拒否し、一方を優先しない。alias key に物理 root を含めず、キー集合は consumer 名のまま保つ。`sourcePath` だけを §5.2 で解決し、C1 名、`selectPackBuildInputs` の C1 `paths` 集合、artifact path、公開 tar / manifest inventory は変えない。`missingRequired` と意図しない削除は同一 plan で0件とする。
 - **実 build の確認**: 旧・移動後・混在の各 tracked tree で全 alias plan を独立期待集合と比較し、`scripts/build-node.mjs` を実行する。metafile は実 consumer が使った source input と照合し、bundle から vmodel consumer の内容を復号して期待値と照合する。未使用 alias が metafile に出ることは要求しない。source 誤配線は alias-plan oracle の変異で検出し、不正な欠落・重複・0件入力は build を開始せず失敗する。C1 の選択集合にも増減がないことを確かめる。
