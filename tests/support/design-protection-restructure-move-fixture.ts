@@ -105,6 +105,18 @@ export function makeMoveFixture(options: MoveFixtureOptions = {}): MoveFixture {
             },
           ]
         : []),
+      ...(options.postMoveTestDesign
+        ? [
+            {
+              from: "docs/test-design/harness/y.md",
+              to:
+                options.postMoveTestDesign === "wrong-root"
+                  ? "dev/docs/governance/y.md"
+                  : "dev/docs/test-design/harness/L7-unit/y.md",
+              kind: "file",
+            },
+          ]
+        : []),
       ...(options.moveExtraCodemodSource
         ? [
             {
@@ -127,6 +139,9 @@ export function makeMoveFixture(options: MoveFixtureOptions = {}): MoveFixture {
     )}\n`;
     const moveTableSha256 = sha256(moveTable);
     const handEditFiles = [
+      ...(options.postMoveTestDesign
+        ? [{ path: "src/a.ts", reason: "fixture implementation edit" }]
+        : []),
       ...(protectedMove ? [{ path: "tests/t.test.ts", reason: "fixture manual edit" }] : []),
       ...(protectedMove && options.secondManualEdit
         ? [{ path: "tests/u.test.ts", reason: "fixture second manual edit" }]
@@ -262,6 +277,20 @@ export function makeMoveFixture(options: MoveFixtureOptions = {}): MoveFixture {
       mkdirSync(join(root, "product", "parts", "templates", "state"), { recursive: true });
       git(root, "mv", "docs/templates/v.json", "product/parts/templates/state/vmodel.json");
     }
+    if (options.postMoveTestDesign) {
+      const target =
+        options.postMoveTestDesign === "wrong-root"
+          ? "dev/docs/governance/y.md"
+          : "dev/docs/test-design/harness/L7-unit/y.md";
+      mkdirSync(join(root, target, ".."), { recursive: true });
+      git(root, "mv", "docs/test-design/harness/y.md", target);
+      if (options.postMoveTestDesign === "extra-target")
+        writeRepoFile(root, "dev/docs/test-design/extra.md", "extra target\n");
+      if (options.postMoveTestDesign === "old-extra")
+        writeRepoFile(root, "docs/test-design/harness/rogue.md", "rogue residual\n");
+      if (options.postMoveTestDesign === "missing-trn")
+        git(root, "rm", "-q", "docs/test-design/harness/resource-kernel-fixture-manifest.yaml");
+    }
     if (protectedMove)
       writeRepoFile(
         root,
@@ -315,7 +344,12 @@ export function makeMoveFixture(options: MoveFixtureOptions = {}): MoveFixture {
     }
 
     git(root, "checkout", "-b", "pr");
-    if (protectedMove || options.largeProtectedMove || options.implementationMoveOut) {
+    if (
+      protectedMove ||
+      options.largeProtectedMove ||
+      options.implementationMoveOut ||
+      options.postMoveTestDesign
+    ) {
       const codemodDiff = execFileSync(
         "git",
         ["-C", root, "diff", "--binary", effectiveCommit, expectedCommit],
@@ -337,6 +371,8 @@ export function makeMoveFixture(options: MoveFixtureOptions = {}): MoveFixture {
           'export const design = "docs/design/harness/x.md";\nexport const userEdit = true;\n',
         );
     }
+    if (options.postMoveTestDesign)
+      writeRepoFile(root, "src/a.ts", "export const implementationEdit = true;\n");
     if (options.protectedMutation === "byte")
       writeRepoFile(root, "design/harness/x.md", "Original\n");
     if (options.protectedMutation === "mode")

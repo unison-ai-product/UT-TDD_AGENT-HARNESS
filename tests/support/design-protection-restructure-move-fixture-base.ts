@@ -51,6 +51,7 @@ export interface MoveFixtureOptions {
   includeProductionCodemod?: boolean;
   productionEntrySource?: string;
   crlfProbe?: boolean;
+  postMoveTestDesign?: "valid" | "wrong-root" | "extra-target" | "old-extra" | "missing-trn";
 }
 
 const PRODUCTION_CODEMOD_FILES = [
@@ -113,6 +114,23 @@ export function initializeMoveFixtureRepository({
     "frozen fixture design\n",
   );
   writeRepoFile(root, "docs/test-design/harness/y.md", "test design\n");
+  if (options.postMoveTestDesign) {
+    writeRepoFile(
+      root,
+      "docs/test-design/harness/proposal-document-coverage-routing.md",
+      "trn 013\n",
+    );
+    writeRepoFile(
+      root,
+      "docs/test-design/harness/resource-kernel-fixture-manifest.yaml",
+      "trn 014\n",
+    );
+  }
+  writeRepoFile(
+    root,
+    "docs/governance/repository-structure.md",
+    readFileSync(join(process.cwd(), "docs/governance/repository-structure.md"), "utf8"),
+  );
   writeRepoFile(root, "src/a.ts", 'export const design = "docs/design/harness/x.md";\n');
   if (options.moveExtraCodemodSource)
     writeRepoFile(
