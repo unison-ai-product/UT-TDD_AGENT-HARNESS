@@ -11,7 +11,7 @@ issue: 2483
 owner: PM
 ---
 
-> **L6 contract marker**: `ut-tdd db rebuild` を linked worktree の cwd から実行したとき、書き込む harness.db と projection の入力をどの root から取るかの契約である。`resolveDbRebuildRoots(resolved: ProjectMemoryRootResult) => DbRebuildRoots` (`{ repoRoot: string; memoryRepoRoot: string }`) は unit-test-granularity contract である。pre: resolver が ok。post: 表 (§3) の root の組を返す。invariant: linked worktree で `repoRoot` は canonical 配下を指さない。oracle は対の L7 の `CANDIDATE-U-DBROOT-001`〜`005` (昇格後は `U-DBROOT-001`〜`005`)。
+> **L6 contract marker**: `ut-tdd db rebuild` を linked worktree の cwd から実行したとき、書き込む harness.db と projection の入力をどの root から取るかの契約である。`resolveDbRebuildRoots(resolved: ProjectMemoryRootResult) => DbRebuildRoots` (`{ repoRoot: string; memoryRepoRoot: string }`) は unit-test-granularity contract である。pre: resolver が ok。post: 表 (§3) の root の組を返す。invariant: linked worktree で `repoRoot` は canonical 配下を指さない。oracle は対の L7 の `CANDIDATE-U-DBROOT-001`〜`006` (昇格後は `U-DBROOT-001`〜`006`)。
 
 # linked worktree からの `db rebuild` の書き込み先 — 関数設計 (Issue #2483)
 

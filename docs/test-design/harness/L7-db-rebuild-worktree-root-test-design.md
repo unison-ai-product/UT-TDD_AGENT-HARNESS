@@ -26,7 +26,8 @@ issue: 2483
 | CANDIDATE-U-DBROOT-003 | linked worktree だけに legacy memory corpus を置いて rebuild する | worktree の DB の `memory_entries` は canonical corpus と一致し、legacy の token が 0 (P-MEMCUT-006 の維持) |
 | CANDIDATE-U-DBROOT-004 | primary の cwd から rebuild する | primary の harness.db が作られ、linked worktree に DB が無い (従来どおり) |
 | CANDIDATE-U-DBROOT-005 | linked worktree の project identity を drift させて rebuild する | exit 1 で拒否し、どちらの harness.db も新規に作られない |
+| CANDIDATE-U-DBROOT-006 | primary と linked worktree に、memory 以外の入力 (relation graph が読む `docs/` 配下の文書) をそれぞれ別の path で置き (primary だけの文書 P、linked だけの文書 W)、linked worktree から rebuild する | worktree の DB の `graph_nodes` に W の path があり、P の path が無い (memory 以外の入力は `currentWorktreeRoot` から読む。DB の path だけを worktree へ移し、入力を canonical に残す実装を殺す) |
 
-殺す mutant: 001/002 は `rebuildHarnessDb` に `canonicalProjectRoot` を渡す旧実装、003 は memory の root を worktree にする実装、004 は常に `currentWorktreeRoot` を使い primary の挙動を変える実装。
+殺す mutant: 001/002 は `rebuildHarnessDb` に `canonicalProjectRoot` を渡す旧実装、003 は memory の root を worktree にする実装、004 は常に `currentWorktreeRoot` を使い primary の挙動を変える実装、006 は DB の path だけを worktree にして memory 以外の入力を `canonicalProjectRoot` に残す実装。
 
 正式 oracle ID への昇格は、実装 PR が main に入った後の docs PR で行う。
