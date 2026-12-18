@@ -232,12 +232,18 @@ const f = (
   message: string,
 ): DependencyRegistryFinding => ({ rule, name, message });
 
+/** 新規 dependency の照合に使う lockfile license と decision provenance (coding-rule max-source-params のため object にまとめる)。 */
+interface NewDependencyEvidence {
+  readonly lock: Readonly<Record<string, string | null>>;
+  readonly provenance: Readonly<Record<string, boolean>>;
+}
+
 function checkNewDependency(
   dep: NewDependency,
   entry: RegistryEntry,
-  lock: Readonly<Record<string, string | null>>,
-  provenance: Readonly<Record<string, boolean>>,
+  evidence: NewDependencyEvidence,
 ): DependencyRegistryFinding[] {
+  const { lock, provenance } = evidence;
   const out: DependencyRegistryFinding[] = [];
   if (entry.decision === "rejected") {
     out.push(
@@ -345,12 +351,10 @@ export function analyzeDependencyRegistry(
       findings.push(f("dependency-unregistered", dep.name, unregisteredMessage(dep)));
     else if (!duplicated.has(dep.name))
       findings.push(
-        ...checkNewDependency(
-          dep,
-          matches[0] as RegistryEntry,
-          lockfileLicenses,
-          decisionProvenance,
-        ),
+        ...checkNewDependency(dep, matches[0] as RegistryEntry, {
+          lock: lockfileLicenses,
+          provenance: decisionProvenance,
+        }),
       );
   }
   const seen = new Set<string>();
