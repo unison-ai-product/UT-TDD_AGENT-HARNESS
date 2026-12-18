@@ -13,7 +13,7 @@ owner: PM
 
 > **L6 contract marker (draft)**
 >
-> | Function | Signature | pre | post | invariant | oracle |
+> | 関数 | Signature | pre | post | invariant | oracle |
 > |---|---|---|---|---|---|
 > | `scanReferences` → `planReferenceRewrites` → `compileRightArmContract` | `scanReferences({ repo, baseCommit, moves, effectiveTree? }) => ReferenceScan`; `planReferenceRewrites({ hits, moves, resolutions }) => ReferenceRewritePlan`; `compileRightArmContract(raw) => CompiledRightArmRegistry` | 凍結済み Git T0、placement move table、正本 v3.1 contract、FR-066 mapping がある。未解決の reference hit がない | 7 path の移動結果は、実際に使う凍結 move table から導く。現行 production-r2 表では5件移動・G11/G13 の process evidence 2件据置。TPR-079 を含む凍結表では7件すべて移動する。path 段階では `governance_artifact` の配置先だけを更新する。正規化 path 規則を保ち `docs/` と placement で承認された `dev/docs/` を許可する。L0-L14 の v4 contract は migration schema v2 として検査する。新 L8 は G8、FR-066 の `pair_layers: [L4,L5,L6]`、既存 discrepancy register gate を持つ | 既存 schema v1 `compileRightArmContract` input/output は不変。v2 は本文と L7 oracle の通り L8/L9/L11/L12 を検査する。G11/G12 の両証跡は一つの L12 entry 内に保ち、欠落時は拒否。新 L8 の承認主体は Control 決定 `TL/reviewer`。不変条件: `v31_layers` bridge を保つ | `CANDIDATE-U-LGTRANS-001`〜`007` |
 
