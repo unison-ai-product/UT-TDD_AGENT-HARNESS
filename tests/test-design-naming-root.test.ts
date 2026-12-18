@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { checkTestDesignNaming } from "../src/doctor/plan-governance.ts";
 import { candidatesForLine } from "../src/restructure/reference-candidates.ts";
 import { planReferenceRewrites } from "../src/restructure/reference-rewrite.ts";
+import { headSnapshotRoot } from "./support/workspace-roots.ts";
 
 const READY = {
   productionRowIds: ["TPR-079"],
@@ -241,7 +242,7 @@ describe("doctor test-design-naming root wiring (#2843)", () => {
 
 describe("CANDIDATE-U-TDN-ROOT-LITERAL: codemod fails closed on post-move literal targets", () => {
   const source = readFileSync(
-    join(import.meta.dirname, "../src/doctor/test-design-naming-root.ts"),
+    join(headSnapshotRoot(), "src/doctor/test-design-naming-root.ts"),
     "utf8",
   );
   const lineOf = (name: string): string => {
