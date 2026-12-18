@@ -32,6 +32,11 @@ export interface DocSplitInput {
   renames: readonly DocRename[];
   /** 走査した root。`resolveVModelRoots(repoRoot)` の結果を渡す (consumer-doc-split.md §2)。 */
   roots: VModelRoots;
+  /**
+   * 比較元 (merge-base) の root。rename の `from` と比較元 baseline の path はこちらで分類する
+   * (root を移動する変更で旧 path を null にしない、doc-split-gate.md §2 / §5)。省略時は `roots`。
+   */
+  previousRoots?: VModelRoots;
 }
 
 export interface DocMeasure {
@@ -278,10 +283,13 @@ function documentFindings(
 }
 
 /** §6 の 3: 種別を変える rename。対象外からの取り込み (from が null) は除く。 */
-function classChangeFindings(renames: readonly DocRename[], roots: VModelRoots): DocSplitFinding[] {
+function classChangeFindings(
+  renames: readonly DocRename[],
+  roots: { previous: VModelRoots; current: VModelRoots },
+): DocSplitFinding[] {
   return renames.flatMap((rename) => {
-    const from = classifyDoc(rename.from, roots);
-    const to = classifyDoc(rename.to, roots);
+    const from = classifyDoc(rename.from, roots.previous);
+    const to = classifyDoc(rename.to, roots.current);
     if (from === to || (from === null && to !== null)) return [];
     return [docSplitFinding(normalizePath(rename.to), "doc-split-class-changed", `${from}->${to}`)];
   });
@@ -305,7 +313,7 @@ function baselineGrowthFindings(
       return (
         normalizePath(rename.to) === path &&
         Object.hasOwn(previous, from) &&
-        classifyDoc(from, input.roots) === classifyDoc(path, input.roots) &&
+        classifyDoc(from, input.previousRoots ?? input.roots) === classifyDoc(path, input.roots) &&
         !loosens(recorded, previous[from])
       );
     });
@@ -359,7 +367,10 @@ export function analyzeDocSplit(input: DocSplitInput): DocSplitResult {
   const findings = [
     ...unreadable,
     ...documentFindings(measures, input.baseline, { roots, splitOf }),
-    ...classChangeFindings(input.renames, roots),
+    ...classChangeFindings(input.renames, {
+      previous: input.previousRoots ?? roots,
+      current: roots,
+    }),
     ...baselineHistoryFindings(input),
   ].sort(compareDocSplitFindings);
   const count = (kind: string) => findings.filter((item) => item.kind === kind).length;

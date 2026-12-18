@@ -177,3 +177,62 @@ describe("doc-split consumer split message (consumer-doc-split.md §3)", () => {
     expect(result.findings[0].message).not.toContain("入口 docs/design/L2-screen/x/part-1.md");
   });
 });
+
+describe("doc-split across the root move history (#2876)", () => {
+  const LEGACY_L6 = "docs/design/harness/L6-function-design/a.md";
+  const LEGACY_L7 = "docs/test-design/harness/L7-a-test-design.md";
+  const PLACED_L7 = "dev/docs/test-design/harness/L7-unit/L7-a-test-design.md";
+  const BASELINE = "docs/governance/doc-split-baseline.json";
+  const run = (root: string, ...args: string[]) =>
+    execFileSync("git", args, { cwd: root, stdio: "ignore" });
+
+  /** 旧配置を base commit にして origin/main を置き、移動を次の commit にする。 */
+  function moveAfterBase(
+    label: string,
+    base: Record<string, string>,
+    move: (root: string) => void,
+  ): string {
+    const root = join(scratch, label);
+    for (const [path, text] of Object.entries(base)) write(root, path, text);
+    write(root, LEGACY_L7, "| U-A-001 | x |\n");
+    commitWithOrigin(root);
+    mkdirSync(join(root, dirname(PLACED_L7)), { recursive: true });
+    run(root, "mv", LEGACY_L7, PLACED_L7);
+    move(root);
+    run(root, "add", "-A");
+    run(root, "commit", "-m", "move to dev/docs");
+    return root;
+  }
+
+  it("CANDIDATE-U-DSROOT-008: rejects a class change hidden in the root move", () => {
+    const target = "dev/docs/design/harness/L5-detailed-design/a.md";
+    const root = moveAfterBase("move-class-change", { [LEGACY_L6]: headings(17) }, (repo) => {
+      mkdirSync(join(repo, dirname(target)), { recursive: true });
+      run(repo, "mv", LEGACY_L6, target);
+    });
+    const result = checkDocSplit(root);
+    expect(result.ok).toBe(false);
+    const changed = result.findings.filter((item) => item.kind === "doc-split-class-changed");
+    expect(changed.map((item) => [item.path, item.reason])).toEqual([
+      [target, "l6-topic->layer-doc"],
+    ]);
+  });
+
+  it("CANDIDATE-U-DSROOT-009: carries a same-class baseline row across the root move", () => {
+    const target = "dev/docs/design/harness/L6-function-design/a.md";
+    const row = { lines: 401, responsibilities: 0 };
+    const root = moveAfterBase(
+      "move-baseline-carry",
+      { [LEGACY_L6]: lines(401), [BASELINE]: `${JSON.stringify({ [LEGACY_L6]: row })}\n` },
+      (repo) => {
+        mkdirSync(join(repo, dirname(target)), { recursive: true });
+        run(repo, "mv", LEGACY_L6, target);
+        write(repo, BASELINE, `${JSON.stringify({ [target]: row })}\n`);
+      },
+    );
+    const result = checkDocSplit(root);
+    expect(result.findings).toEqual([]);
+    expect(result.ok).toBe(true);
+    expect(result.messages.at(-1)).toBe("checked=2 over=0 stale=0 baseline=1");
+  });
+});

@@ -6,7 +6,7 @@
 
 import { type Dirent, existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { resolveVModelRoots } from "../shared/design-root.ts";
+import { resolveVModelRoots, selectVModelRoots, type VModelRoots } from "../shared/design-root.ts";
 import { boundedGit } from "./bounded-git.ts";
 import {
   analyzeDocSplit,
@@ -75,6 +75,21 @@ export function loadDocSplitSources(repoRoot: string): {
   return { sources, unreadable };
 }
 
+/**
+ * commit の tree での V-model root。resolveVModelRoots と同じ候補と順で、commit に実在する root を選ぶ。
+ * root を移動する変更でも、比較元の path を比較元の root で分類するために使う (doc-split-gate.md §2 / §5、#2876)。
+ * git が読めなければ作業木の root を返す (読み取り失敗は各 loader が unreadable にする)。
+ */
+export function rootsAtCommit(repoRoot: string, commit: string): VModelRoots {
+  let failed = false;
+  const roots = selectVModelRoots((path) => {
+    const listed = boundedGit(repoRoot, ["ls-tree", "--name-only", commit, "--", path], "ls_tree");
+    if (listed === null) failed = true;
+    return (listed ?? "").trim() !== "";
+  });
+  return failed ? resolveVModelRoots(repoRoot) : roots;
+}
+
 export function loadPreviousDocSplitBaseline(
   repoRoot: string,
 ): { kind: "found"; baseline: DocSplitBaseline } | { kind: "absent" } | { kind: "unreadable" } {
@@ -82,7 +97,8 @@ export function loadPreviousDocSplitBaseline(
   if (commit === null) return { kind: "unreadable" };
   const text = showAtCommit(repoRoot, commit, DOC_SPLIT_BASELINE_PATH);
   if (text === "absent") return { kind: "absent" };
-  const baseline = text === null ? null : parseDocSplitBaseline(text, resolveVModelRoots(repoRoot));
+  const baseline =
+    text === null ? null : parseDocSplitBaseline(text, rootsAtCommit(repoRoot, commit));
   return baseline === null ? { kind: "unreadable" } : { kind: "found", baseline };
 }
 
@@ -92,7 +108,7 @@ export function loadMergeBaseMeasures(
 ): { kind: "found"; measures: DocSplitBaseline } | { kind: "unreadable" } {
   const commit = mergeBaseCommit(repoRoot);
   if (commit === null) return { kind: "unreadable" };
-  const roots = resolveVModelRoots(repoRoot);
+  const roots = rootsAtCommit(repoRoot, commit);
   const measures: Record<string, { lines: number; responsibilities: number | null }> = {};
   for (const path of paths) {
     const text = showAtCommit(repoRoot, commit, path);
@@ -112,6 +128,7 @@ export function loadRenamedDocs(
   const output = boundedGit(repoRoot, ["diff", "-M", "--name-status", "-z", commit], "diff");
   if (output === null) return { kind: "unreadable" };
   const roots = resolveVModelRoots(repoRoot);
+  const previousRoots = rootsAtCommit(repoRoot, commit);
   const fields = output.split("\0");
   const renames: DocRename[] = [];
   for (let index = 0; index < fields.length; ) {
@@ -119,7 +136,7 @@ export function loadRenamedDocs(
     if (status === "") break;
     if (status.startsWith("R") || status.startsWith("C")) {
       const [from, to] = [fields[index + 1], fields[index + 2]];
-      const related = classifyDoc(from, roots) !== null || classifyDoc(to, roots) !== null;
+      const related = classifyDoc(from, previousRoots) !== null || classifyDoc(to, roots) !== null;
       if (status.startsWith("R") && related) renames.push({ from, to });
       index += 3;
     } else {
@@ -141,6 +158,11 @@ function loadCurrentBaseline(repoRoot: string): DocSplitBaseline | null {
   } catch {
     return null;
   }
+}
+
+function previousDocSplitRoots(repoRoot: string): VModelRoots {
+  const commit = mergeBaseCommit(repoRoot);
+  return commit === null ? resolveVModelRoots(repoRoot) : rootsAtCommit(repoRoot, commit);
 }
 
 export function checkDocSplit(repoRoot: string): {
@@ -178,6 +200,7 @@ export function checkDocSplit(repoRoot: string): {
     mergeBaseMeasures,
     renames: renamed.kind === "found" ? renamed.renames : [],
     roots: resolveVModelRoots(repoRoot),
+    previousRoots: previousDocSplitRoots(repoRoot),
   });
   const findings = [...result.findings, ...adapterFindings].sort(compareDocSplitFindings);
   const { checked, over, stale } = result.summary;
