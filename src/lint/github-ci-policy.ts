@@ -291,11 +291,7 @@ const SOURCE_LINUX_LEGS = [
   "harness-check-static",
   "harness-check-linux",
 ] as const;
-const AGGREGATE_LEGS = [
-  ...SOURCE_LINUX_LEGS,
-  "harness-check-windows",
-  ...NODE_GENERATION_LEGS,
-] as const;
+const AGGREGATE_LEGS = [...SOURCE_LINUX_LEGS, ...RUNTIME_LEGS] as const;
 
 // PLAN-L7-455 (troubleshoot): doc-only lane 絞り込みが検証弱化にならないことを fail-close 検査する。
 // 正準の lane 条件式のみを許可し (非正準式は即 violation)、"full" 限定でしか skip してよい
@@ -308,6 +304,7 @@ const WINDOWS_LANE_FULL_ONLY_IF = "$" + "{{ steps.classify.outputs.lane == 'full
 const WINDOWS_LANE_DOC_ONLY_IF = "$" + "{{ steps.classify.outputs.lane == 'doc' }}";
 const DOC_LANE_DOCTOR = "node src/cli.ts doctor --profile source-doc-lane";
 const DB_REBUILD = "node src/cli.ts db rebuild --json";
+// Keep the early gate fail-closed: allow only its exact label and command on full-lane skips.
 const EARLY_L6_COMPLETION_STEP = `l6-completion-early\n${EARLY_L6_COMPLETION_COMMAND}`;
 // 注意: 素朴な部分文字列一致だと "npm run test" が doc lane 専用の
 // "npm run test:doc-lane" を誤って full-only allowlist に混入させる (substring collision)。
