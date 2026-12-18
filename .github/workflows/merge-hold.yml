@@ -1,77 +1,40 @@
 # merge-hold: hold ラベルの有無を commit status `merge-hold` として PR の head に書く (#2793)。
 # 契約は docs/design/harness/L6-function-design/merge-readiness-required-check.md §7。
-# pull_request_target / issues で動くので、PR の head は checkout も実行もしない (既定ブランチの code だけ)。
-# secret は使わない。権限は GITHUB_TOKEN の statuses: write だけを足す。
+# public repo では pull_request_target が既定で制限される (startup_failure) ので、pull_request で起動する。
+# pull_request の既定の checkout は merge ref なので、既定ブランチを明示して checkout する (PR の code は実行しない)。
+# fork の PR は read-only token なので job を動かさない。取りこぼしは workflow_dispatch の出し直しと、
+# `ut-tdd pr merge` が merge 前に hold の事実を再読み取りすること (確認できなければ merge を止める) が補う。
+# schedule は置かない (Actions の runner 枠を食うため)。secret は使わない。
 name: merge-hold
 
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, reopened, synchronize, edited, labeled, unlabeled, ready_for_review]
   issues:
     types: [labeled, unlabeled, closed, reopened]
+  workflow_dispatch:
 
 permissions:
   contents: read
   pull-requests: read
   issues: read
 
+# 定数の group で、全 event・全 PR を通して run を 1 本ずつ走らせる (cancel しない)。
+# GitHub は待機中の古い run を新しい run に置き換えるので、どの run も現在の事実から
+# 全 open PR の status を出し直す。
+concurrency:
+  group: merge-hold
+  cancel-in-progress: false
+
 jobs:
-  resolve:
-    runs-on: ubuntu-latest
-    outputs:
-      targets: ${{ steps.targets.outputs.targets }}
-    permissions:
-      contents: read
-      pull-requests: read
-      issues: read
-    steps:
-      - name: checkout (default branch only)
-        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-        with:
-          ref: ${{ github.event.repository.default_branch }}
-
-      - name: setup node
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
-        with:
-          node-version: "24.22.3"
-          cache: npm
-
-      - name: install deps (frozen)
-        run: npm ci --ignore-scripts --no-audit --no-fund
-
-      - name: resolve target PRs
-        id: targets
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          EVENT_NAME: ${{ github.event_name }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          ISSUE_NUMBER: ${{ github.event.issue.number }}
-        run: |
-          if [ "$EVENT_NAME" = "pull_request_target" ]; then
-            targets="$(node src/cli.ts pr hold-targets --pr "$PR_NUMBER")"
-          else
-            targets="$(node src/cli.ts pr hold-targets --issue "$ISSUE_NUMBER")"
-          fi
-          echo "targets=$targets" >> "$GITHUB_OUTPUT"
-
-  write:
-    needs: [resolve]
-    if: needs.resolve.outputs.targets != '[]'
+  publish:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     permissions:
       contents: read
       pull-requests: read
       issues: read
       statuses: write
-    strategy:
-      fail-fast: false
-      matrix:
-        target: ${{ fromJSON(needs.resolve.outputs.targets) }}
-    concurrency:
-      # status は SHA ごとに付くので、同じ head を共有する PR の書き込みも 1 本ずつ順に走らせる。
-      group: merge-hold-sha-${{ matrix.target.sha }}
-      cancel-in-progress: false
     steps:
       - name: checkout (default branch only)
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -87,10 +50,8 @@ jobs:
       - name: install deps (frozen)
         run: npm ci --ignore-scripts --no-audit --no-fund
 
-      - name: write merge-hold status
+      - name: write merge-hold status for all open PRs
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          PR_NUMBER: ${{ matrix.target.pr }}
-          TARGET_SHA: ${{ matrix.target.sha }}
-        run: node src/cli.ts pr hold-status --pr "$PR_NUMBER" --sha "$TARGET_SHA"
+        run: node src/cli.ts pr hold-status --all-open

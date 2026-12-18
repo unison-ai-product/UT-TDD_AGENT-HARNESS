@@ -263,8 +263,10 @@ describe("merge-hold.yml の静的検査 (CANDIDATE-U-MRDY-013)", () => {
     >;
   };
 
-  it("CANDIDATE-U-MRDY-013 trigger は pull_request_target と issues だけ", async () => {
-    expect(Object.keys(doc.on).sort()).toEqual(["issues", "pull_request_target"]);
+  it("CANDIDATE-U-MRDY-013 trigger は pull_request・issues・workflow_dispatch・schedule だけ (pull_request_target は使わない)、fork の PR は動かさない", async () => {
+    expect(Object.keys(doc.on).sort()).toEqual(["issues", "pull_request", "workflow_dispatch"]);
+    expect(text).not.toMatch(/^\s*schedule:/m);
+    expect(text).toContain("github.event.pull_request.head.repo.full_name == github.repository");
   });
 
   it("CANDIDATE-U-MRDY-013 permissions は contents/pull-requests/issues の read と statuses の write だけ", async () => {
@@ -278,12 +280,14 @@ describe("merge-hold.yml の静的検査 (CANDIDATE-U-MRDY-013)", () => {
     for (const block of blocks) {
       for (const [scope, level] of Object.entries(block ?? {})) expect(allowed[scope]).toBe(level);
     }
-    expect(doc.jobs.write?.permissions?.statuses).toBe("write");
+    expect(doc.jobs.publish?.permissions?.statuses).toBe("write");
   });
 
   it("CANDIDATE-U-MRDY-013 PR の head を checkout も参照もせず、secret を使わない", async () => {
-    expect(text).not.toMatch(/github\.event\.pull_request\.head/);
-    expect(text).not.toMatch(/github\.head_ref/);
+    // 参照してよいのは fork 判定の `head.repo.full_name` だけ (checkout の ref や run には使わない)。
+    const withoutGuard = text.replace("github.event.pull_request.head.repo.full_name", "");
+    expect(withoutGuard).not.toMatch(/github\.event\.pull_request\.head/);
+    expect(withoutGuard).not.toMatch(/github\.head_ref/);
     expect(text).not.toMatch(/secrets\./);
     for (const job of Object.values(doc.jobs)) {
       for (const step of job.steps ?? []) {
@@ -302,15 +306,14 @@ describe("merge-hold.yml の静的検査 (CANDIDATE-U-MRDY-013)", () => {
     }
   });
 
-  it("CANDIDATE-U-MRDY-013 write は lock した SHA を --sha で渡す", async () => {
-    expect(text).toMatch(/hold-status --pr "\$PR_NUMBER" --sha "\$TARGET_SHA"/);
-  });
-
-  it("CANDIDATE-U-MRDY-013 write job の concurrency は job 単位 merge-hold-sha-<matrix.target.sha>、cancel しない。workflow 単位は無い", async () => {
-    expect(doc.concurrency).toBeUndefined();
-    expect(doc.jobs.write?.concurrency?.group).toBe(`merge-hold-sha-${"$"}{{ matrix.target.sha }}`);
-    expect(doc.jobs.write?.concurrency?.["cancel-in-progress"]).toBe(false);
-    expect(text).not.toMatch(/merge-hold-(issue|pr)-/);
+  it("CANDIDATE-U-MRDY-013 workflow 単位の定数 group merge-hold で cancel しない。job 単位の concurrency・max-parallel・matrix は無く、単一 job が --all-open で全件を回す", async () => {
+    expect(doc.concurrency).toEqual({ group: "merge-hold", "cancel-in-progress": false });
+    for (const job of Object.values(doc.jobs)) expect(job.concurrency).toBeUndefined();
+    expect(text).not.toContain("max-parallel");
+    expect(text).not.toContain("matrix");
+    expect(Object.keys(doc.jobs)).toEqual(["publish"]);
+    expect(text).toContain("pr hold-status --all-open");
+    expect(text).not.toMatch(/hold-(status|targets) --(pr|issue)/);
   });
 });
 
