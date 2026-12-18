@@ -1,7 +1,7 @@
 ---
 layer: L6
 artifact_type: design_doc
-status: confirmed
+status: draft
 owner: PM
 sub_doc: function-spec
 artifact_role: topic_merge_readiness_required_check
@@ -133,12 +133,15 @@ hold は head の外の状態なので、local の status には入れない。l
 
 新しい workflow `.github/workflows/merge-hold.yml`:
 
-- **trigger**: `pull_request_target` (`types: [opened, reopened, synchronize, edited, labeled, unlabeled, ready_for_review]`) と `issues` (`types: [labeled, unlabeled, closed, reopened]`)。`edited` は本文の `Closes` / `Refs` の変更を拾う。`harness-check.yml` には足さない (ラベルのたびに全回帰が走り、`cancel-in-progress` で本体の run を止めうるため)。
-- **job の構成と排他**: job `resolve` が対象の PR の組を決め、job `write` が対象ごとの matrix で判定と書き込みをする。対象は event の種類によらず **全 open PR** とし (`ut-tdd pr hold-targets --all-open`)、head の SHA ごとに 1 件へ重複を除く。同じ head を複数の open PR が共有するときは、その head の status を **それらの PR の hold の事実の和集合** から決める (どれか 1 本でも hold なら `failure`)。重複除去で hold を落とさない。open な PR は `gh pr list --state open` で全件 (ページ送りを含む) 取る。検索 API (index の反映が遅れうる) は使わない。排他は **workflow 単位の定数 group `merge-hold`、`cancel-in-progress: false`** で与える。これで PR の event と Issue の event を通して run は 1 本ずつしか走らない。job 単位の `concurrency` と `strategy.max-parallel` は置かない。job 単位の `concurrency.group` は `matrix` context を参照できず、参照すると `startup_failure` になる (#2849 で実測) ので、当初案の `merge-hold-pr-${{ matrix.pr }}` と、PR / Issue の番号ごとの group は採らない。定数 group では、待機中の古い run を GitHub が最新の 1 本に置き換える (中間の run は捨てられる)。捨てられた run が担当した PR を取りこぼさないよう、どの run も **全 open PR の `merge-hold` を現在の事実から出し直す**。落ちた run の分は次の run が補う。代償は 2 つある。matrix の上限 256 件が open PR の数の上限になる。run の時間は open PR の数に比例して伸びる。
+- **trigger**: `pull_request` (`types: [opened, reopened, synchronize, edited, labeled, unlabeled, ready_for_review]`、同じリポジトリの PR だけ: job の `if` で `github.event.pull_request.head.repo.full_name == github.repository`)、`issues` (`types: [labeled, unlabeled, closed, reopened]`)、`workflow_dispatch`、低頻度の `schedule`。どの trigger でも対象は `pr hold-targets --all-open` で決める。`edited` は本文の `Closes` / `Refs` の変更を拾う。`harness-check.yml` には足さない (ラベルのたびに全回帰が走り、`cancel-in-progress` で本体の run を止めうるため)。
+- **trigger の選定理由 (実測)**: 当初案の `pull_request_target` は、公開リポジトリでは GitHub が既定で制限する。run 50245594117 の startup の注記は「GitHub restricts `pull_request_target` on public repositories by default. To allow the event trigger, configure an Actions policy.」である。`merge-hold` の run は `pull_request_target` が 39 件中 39 件 `startup_failure`、同じ job 単位の matrix 付き concurrency を持つ `issues` は 2 件中 2 件 success だった。したがって matrix が原因だとする説は否定される (同じ構文の `issues` が成功している)。リポジトリの Actions の設定は変えない。`pull_request` はリポジトリの Actions policy に依らず既定の GitHub で動く (Pack で導入した公開リポジトリでも同じ)。
+- **trigger の契約と限界**: fork の PR は `pull_request` では token の権限が足りず書けないので、`schedule` が補う。conflict のある PR には `pull_request` の run が起きない (そもそも merge できない)。新しい head に `merge-hold` が無い間がありうる (次の run まで)。これは遅れであり、無い status は required check ではない限り merge を止めない。diagnostic の規則: workflow が `startup_failure` になったら、原因を決める前に、その run の annotation の文言を証跡として記録する。
+- **脅威モデル**: 同じリポジトリへ push できる者は、どの方式でも commit status を書ける。本当の guard は、`ut-tdd pr merge` が merge の直前に hold の事実を自分で読み直すことである。`merge-hold` を required check にする (#2835) のは、(1) PR の push で起動した run の success が実際の PR で観測される、(2) merge 経路の自己投稿がある、(3) 全 open PR の出し直しの fan-out が rate limit に収まると測れる、の 3 つが揃うまで見送る。required check の変更そのものが PO の承認を要する。
+- **job の構成と排他**: job `resolve` が対象の PR の組を決め、job `write` が対象ごとの matrix で判定と書き込みをする。対象は event の種類によらず **全 open PR** とし (`ut-tdd pr hold-targets --all-open`)、head の SHA ごとに 1 件へ重複を除く。同じ head を複数の open PR が共有するときは、その head の status を **それらの PR の hold の事実の和集合** から決める (どれか 1 本でも hold なら `failure`)。重複除去で hold を落とさない。open な PR は `gh pr list --state open` で全件 (ページ送りを含む) 取る。検索 API (index の反映が遅れうる) は使わない。排他は **workflow 単位の定数 group `merge-hold`、`cancel-in-progress: false`** で与える。これで PR の event と Issue の event を通して run は 1 本ずつしか走らない。job 単位の `concurrency` と `strategy.max-parallel` は置かない。job 単位の concurrency と `strategy.max-parallel` は置かず、PR / Issue の番号ごとの group も採らない (排他にならない)。定数 group では、待機中の古い run を GitHub が最新の 1 本に置き換える (中間の run は捨てられる)。捨てられた run が担当した PR を取りこぼさないよう、どの run も **全 open PR の `merge-hold` を現在の事実から出し直す**。落ちた run の分は次の run が補う。代償は 2 つある。matrix の上限 256 件が open PR の数の上限になる。run の時間は open PR の数に比例して伸びる。
 - **投稿後の再読 (多層防御)**: `publishHoldStatus` は投稿の後に現在の事実と最新の status を読み直す。再読が失敗し、かつ `success` を投稿した後なら、`failure` (理由 `reconcile_failed`) を投稿し、エラー経路に `success` を残さない。**残るリスク**: 投稿そのものが失敗すると、status は更新されないまま古い値で残りうる。次の run が出し直すまで続く。merge 側の `ut-tdd pr merge` は hold の事実を自分で読み直すので、この古さだけで merge を通すことはない。
 - **残るリスク (TOCTOU、control が許容と決めた)**: 1 回の run の中で、事実を読んだ後に事実が変わりうる (たとえば Issue に `hold` が付く)。その場合、古い事実から `success` が投稿される。窓は、run が事実を読んでから投稿するまでの間である。緩和策は、(1) 次の run (定数 group で最新の待機 1 本) が現在の事実から全 open PR を出し直す、(2) 投稿後の再読が食い違いを見つけて `failure` を再投稿する、(3) `ut-tdd pr merge` 経由の merge は hold の事実を自分で読み直す、の 3 つである。GitHub のネイティブ auto-merge だけは、この窓の間に古い `success` を使いうる唯一の経路である。設計では解消せず、残るリスクとして受け入れる。
 - **permissions**: `contents: read`、`pull-requests: read`、`issues: read`、`statuses: write`。secret は使わない。
-- **code**: 既定ブランチだけを checkout する。PR の head は checkout せず、実行もしない (`pull_request_target` で PR の code を走らせない、という GitHub の推奨に従う)。このため判定の code は PR 自身が書き換えられない。
+- **code**: 既定ブランチだけを checkout する (`ref` は既定ブランチ)。PR の head は checkout せず、実行もしない。このため判定の code は PR 自身が書き換えられない。
 - **処理**: `ut-tdd pr hold-status --pr <N>` が次の順で 1 本の PR を処理する。
   1. 読み始めの時刻 `t0` を取り、既存の `readGhHoldFacts` で PR の head・ラベル・参照 Issue とそのラベルを読み、`evaluateHold` で判定する。事実を読めなければ判定は `failure` (`hold_labels_unreadable`、fail-close)。
   2. 判定が `success` なら、書く直前に同じ事実をもう一度読む。head、PR のラベル、参照 Issue の組、各 Issue のラベルと open / closed のどれかが 1 回目と違えば、判定を `failure` (`hold_facts_changed`) に替える。ラベルが動いた直後は、迷えば止める側に倒す。そのラベルの event が起こした後続の run が、直列化の順で正しい値を書き直す。
@@ -189,7 +192,7 @@ hold は head の外の状態なので、local の status には入れない。l
 1. repo の設定 `allow_auto_merge` を `false` から `true` にする。
 2. branch protection (`main`) の required status checks に `ut-tdd/merge-readiness` と `merge-hold` を足す (`harness-check` は残す。`strict: false` のまま)。
 3. ruleset `main-stage1` (id 19098984) の `required_status_checks` に同じ 2 つを足す (`strict_required_status_checks_policy: false` のまま、bypass actor は足さない)。
-4. 新しい workflow `merge-hold.yml` を入れる。`pull_request_target` と `issues` の trigger を使い、`GITHUB_TOKEN` に `statuses: write` を与える (新しい secret は作らない)。親設計の I6 (workflow の書き込み権限を足さない) を本書は変えるので、この 1 点は承認の対象である。
+4. 新しい workflow `merge-hold.yml` を入れる。`pull_request` (同じリポジトリの PR だけ)・`issues`・`workflow_dispatch`・`schedule` の trigger を使い、`GITHUB_TOKEN` に `statuses: write` を与える (新しい secret は作らない)。親設計の I6 (workflow の書き込み権限を足さない) を本書は変えるので、この 1 点は承認の対象である。
 5. `docs/governance/github-repository-policy.yaml` の `required_status_checks` に同じ 2 つを足す (1〜3 の正本の記述。`ut-tdd github policy diff` が乖離を検出する)。
 6. CLAUDE.md の Git Rules の文の改訂 (§10 段階 3)。PO ルールの文面の変更である。
 
