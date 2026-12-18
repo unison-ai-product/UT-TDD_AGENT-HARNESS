@@ -21,8 +21,8 @@ import { resolveVModelRoots } from "../shared/design-root.ts";
 const OLD_DOCS = "docs/test-design/harness";
 const OLD_REGISTRY = "docs/process/vmodel-layer-registry.yaml";
 const TARGET_BASE = "dev";
-const TARGET_DOCS = `${TARGET_BASE}/${OLD_DOCS}`;
-const TARGET_REGISTRY = `${TARGET_BASE}/${OLD_REGISTRY}`;
+const TARGET_DOCS = "dev/docs/test-design/harness";
+const TARGET_REGISTRY = "dev/docs/process/vmodel-layer-registry.yaml";
 const TARGET_REGISTRY_ROW_ID = "TPR-079";
 const REGISTRY_TRANSITIONAL_ROW_ID = "TRN-016";
 
