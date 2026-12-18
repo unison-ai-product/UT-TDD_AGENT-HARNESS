@@ -7,11 +7,10 @@
  * 実装 (Green) の PR で `it.fails` を `it` に戻す。実装が無い間は、各 oracle の最初の assertion
  * (関数が存在すること) で赤になる。
  */
-import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { headSnapshotRoot } from "./support/workspace-roots.ts";
 
 type ProductManifestFinding = { rule: string; subject: string };
 type ProductManifestInput = {
@@ -23,7 +22,7 @@ type Lint = {
 };
 
 const MANIFEST_PATH = "ut-tdd.product.json";
-const REPO_ROOT = fileURLToPath(new URL("../", import.meta.url));
+const REPO_ROOT = headSnapshotRoot();
 const IDENTITY = "unison-ai-product/UT-TDD_AGENT-HARNESS";
 
 // 合成の最小の正しい形 (L6 §7)。実在の個人名・メールアドレスは含めない。
@@ -98,11 +97,8 @@ describe("CANDIDATE-U-FCR-015 product manifest の検査 (AC-111 (d))", () => {
 
 describe("CANDIDATE-U-FCR-016 (d) 実 repo の存在検査", () => {
   it("CANDIDATE-U-FCR-016 (d): 実 repo に ut-tdd.product.json が tracked で、検査が finding なし", async () => {
-    const ls = spawnSync("git", ["ls-files", "--", MANIFEST_PATH], {
-      cwd: REPO_ROOT,
-      encoding: "utf8",
-    });
-    const paths = ls.stdout.split("\n").filter((line) => line.trim() !== "");
+    // HEAD snapshot は git HEAD の tracked ファイルだけを含むので、存在 = tracked とみなす。
+    const paths = existsSync(join(REPO_ROOT, MANIFEST_PATH)) ? [MANIFEST_PATH] : [];
     const manifestText = existsSync(join(REPO_ROOT, MANIFEST_PATH))
       ? readFileSync(join(REPO_ROOT, MANIFEST_PATH), "utf8")
       : null;
