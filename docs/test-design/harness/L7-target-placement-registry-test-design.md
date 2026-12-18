@@ -11,7 +11,7 @@ issue: 2412
 
 # 目標構造の registry (段階 3) の行と本番移動表の生成器のテスト設計 (Issue #2412)
 
-状態: r5 draft (r3 は PR #2438 の review r2 PASS で pair-freeze 済み)。r4 (2026-12-09、Issue #2412・#2419・#2196・#2443) は L6 §7 AC-082 (a) の対象外に過去時点の記録 path を追加し、その oracle を `L7-old-vocabulary-boundary-test-design.md` CANDIDATE-U-TPREG-023 に置いた。本改訂 r5 (2026-12-18、Issue #2412 / #2844) は TPR-079 の実定数登録・本番採用と TRN-016 除去を確かめる CANDIDATE-U-TPREG-028/029 を追加する。r5 は review 前の draft であり、frontmatter は `status: draft`。既存 oracle の刺激・期待結果および既存 ID は変更しない。非著者 review 後に凍結する。Candidate oracle は実装済み・Green・confirmed oracle を意味せず、Red の PR で正式化する場合も ID を維持する。
+改訂履歴: r3 は PR #2438 の review r2 PASS で pair-freeze した。r4 (2026-12-09、Issue #2412・#2419・#2196・#2443) は L6 §7 AC-082 (a) の対象外に過去時点の記録 path を追加し、その oracle を `L7-old-vocabulary-boundary-test-design.md` CANDIDATE-U-TPREG-023 に置いた。r5 (2026-12-18、Issue #2412 / #2844) は TPR-079 の実定数登録・本番採用と TRN-016 除去を確かめる CANDIDATE-U-TPREG-028/029 を追加した。r5 では既存 oracle の刺激・期待結果および既存 ID を変更していない。現在の文書状態は frontmatter `status` が正本であり、非著者 review 後に凍結する。Candidate oracle は実装済み・Green・confirmed oracle を意味せず、Red の PR で正式化する場合も ID を維持する。
 
 対になる設計文書は `docs/design/harness/L6-function-design/target-placement-registry.md` (§2 行の形、§3 目標構造の行、§4 経過措置の行、§5 生成器、§6 段階 3 の `classify`、§10 関数契約。AC-082 (a) の旧語は `old-vocabulary-boundary.md` が持つ)。移動表の形式と検証の規則は RP (`docs/design/harness/L4-basic-design/repository-placement.md`) §4.1 と、その対の L9 (CANDIDATE-PLACE-012〜017) が持つ。本書はそれを複製せず、生成した表がそれに合格することだけを確かめる。
 
