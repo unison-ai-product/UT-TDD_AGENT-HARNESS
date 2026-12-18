@@ -8,6 +8,7 @@ import { CODE_SIZE_BASELINE_PATH, classifyCodeFile } from "../lint/code-size.ts"
 import { checkCodeSize } from "../lint/code-size-inputs.ts";
 import { classifyDoc } from "../lint/doc-split.ts";
 import { checkDocSplit, DOC_SPLIT_BASELINE_PATH } from "../lint/doc-split-inputs.ts";
+import { resolveVModelRoots } from "../shared/design-root.ts";
 import {
   type BaselinePreview,
   type BaselinePreviewFinding,
@@ -26,20 +27,26 @@ export interface BaselineGate {
   };
 }
 
-export const BASELINE_GATES: readonly Required<BaselineGate>[] = [
-  {
-    name: "doc-split",
-    inScope: (path) => classifyDoc(path) !== null,
-    baselinePath: DOC_SPLIT_BASELINE_PATH,
-    check: checkDocSplit,
-  },
-  {
-    name: "code-size",
-    inScope: (path) => classifyCodeFile(path) !== null,
-    baselinePath: CODE_SIZE_BASELINE_PATH,
-    check: checkCodeSize,
-  },
-];
+/** repoRoot の gate。doc-split の対象は、同じ repoRoot から解決した root で判定する (consumer-doc-split.md §2、#2876)。 */
+export function baselineGates(repoRoot: string): readonly Required<BaselineGate>[] {
+  const roots = resolveVModelRoots(repoRoot);
+  return [
+    {
+      name: "doc-split",
+      inScope: (path) => classifyDoc(path, roots) !== null,
+      baselinePath: DOC_SPLIT_BASELINE_PATH,
+      check: checkDocSplit,
+    },
+    {
+      name: "code-size",
+      inScope: (path) => classifyCodeFile(path) !== null,
+      baselinePath: CODE_SIZE_BASELINE_PATH,
+      check: checkCodeSize,
+    },
+  ];
+}
+
+export const BASELINE_GATES: readonly Required<BaselineGate>[] = baselineGates(process.cwd());
 
 export interface BaselineConflict {
   gate: string;
@@ -138,7 +145,7 @@ export function checkBaselineConflictWithPreview(
   headSha: string,
   options: BaselineConflictOptions = {},
 ): BaselineConflictCheckResult {
-  const { gates = BASELINE_GATES, pr = 0 } = options;
+  const { gates = baselineGates(repoRoot), pr = 0 } = options;
   try {
     emitMergeProgress("fetch", "origin/main");
     git(repoRoot, ["fetch", "-q", "origin", "+refs/heads/main:refs/remotes/origin/main"], {

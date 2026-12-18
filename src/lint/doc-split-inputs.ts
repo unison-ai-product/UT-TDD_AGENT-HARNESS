@@ -6,6 +6,7 @@
 
 import { type Dirent, existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { resolveVModelRoots, selectVModelRoots, type VModelRoots } from "../shared/design-root.ts";
 import { boundedGit } from "./bounded-git.ts";
 import {
   analyzeDocSplit,
@@ -20,7 +21,6 @@ import {
   parseDocSplitBaseline,
 } from "./doc-split.ts";
 
-const SOURCE_ROOTS = ["docs/design/harness", "docs/test-design/harness"] as const;
 export const DOC_SPLIT_BASELINE_PATH = "docs/governance/doc-split-baseline.json";
 
 /** `git merge-base HEAD origin/main` の commit id。解決できなければ null。 */
@@ -45,6 +45,8 @@ export function loadDocSplitSources(repoRoot: string): {
   unreadable: string[];
 } {
   if (!existsSync(repoRoot)) return { sources: [], unreadable: [repoRoot] };
+  // 走査 root は L6 doc-split-gate.md §2 / consumer-doc-split.md §2 のとおり resolveVModelRoots で決める (#2876)。
+  const roots = resolveVModelRoots(repoRoot);
   const sources: DocSplitSource[] = [];
   const unreadable: string[] = [];
   const visit = (relative: string): void => {
@@ -58,7 +60,7 @@ export function loadDocSplitSources(repoRoot: string): {
     for (const entry of [...entries].sort((a, b) => (a.name < b.name ? -1 : 1))) {
       const path = `${relative}/${entry.name}`;
       if (entry.isDirectory()) visit(path);
-      else if (entry.isFile() && classifyDoc(path) !== null) {
+      else if (entry.isFile() && classifyDoc(path, roots) !== null) {
         try {
           sources.push({ path, text: readFileSync(join(repoRoot, path), "utf8") });
         } catch {
@@ -67,10 +69,25 @@ export function loadDocSplitSources(repoRoot: string): {
       }
     }
   };
-  for (const root of SOURCE_ROOTS) {
+  for (const root of new Set([roots.designRoot, roots.testDesignRoot])) {
     if (existsSync(join(repoRoot, root))) visit(root);
   }
   return { sources, unreadable };
+}
+
+/**
+ * commit の tree での V-model root。resolveVModelRoots と同じ候補と順で、commit に実在する root を選ぶ。
+ * root を移動する変更でも、比較元の path を比較元の root で分類するために使う (doc-split-gate.md §2 / §5、#2876)。
+ * git が読めなければ作業木の root を返す (読み取り失敗は各 loader が unreadable にする)。
+ */
+export function rootsAtCommit(repoRoot: string, commit: string): VModelRoots {
+  let failed = false;
+  const roots = selectVModelRoots((path) => {
+    const listed = boundedGit(repoRoot, ["ls-tree", "--name-only", commit, "--", path], "ls_tree");
+    if (listed === null) failed = true;
+    return (listed ?? "").trim() !== "";
+  });
+  return failed ? resolveVModelRoots(repoRoot) : roots;
 }
 
 export function loadPreviousDocSplitBaseline(
@@ -80,7 +97,8 @@ export function loadPreviousDocSplitBaseline(
   if (commit === null) return { kind: "unreadable" };
   const text = showAtCommit(repoRoot, commit, DOC_SPLIT_BASELINE_PATH);
   if (text === "absent") return { kind: "absent" };
-  const baseline = text === null ? null : parseDocSplitBaseline(text);
+  const baseline =
+    text === null ? null : parseDocSplitBaseline(text, rootsAtCommit(repoRoot, commit));
   return baseline === null ? { kind: "unreadable" } : { kind: "found", baseline };
 }
 
@@ -90,12 +108,13 @@ export function loadMergeBaseMeasures(
 ): { kind: "found"; measures: DocSplitBaseline } | { kind: "unreadable" } {
   const commit = mergeBaseCommit(repoRoot);
   if (commit === null) return { kind: "unreadable" };
+  const roots = rootsAtCommit(repoRoot, commit);
   const measures: Record<string, { lines: number; responsibilities: number | null }> = {};
   for (const path of paths) {
     const text = showAtCommit(repoRoot, commit, path);
     if (text === null) return { kind: "unreadable" };
     if (text === "absent") continue;
-    const { lines, responsibilities } = measureDoc({ path, text });
+    const { lines, responsibilities } = measureDoc({ path, text }, roots);
     measures[path] = { lines, responsibilities };
   }
   return { kind: "found", measures };
@@ -108,6 +127,8 @@ export function loadRenamedDocs(
   if (commit === null) return { kind: "unreadable" };
   const output = boundedGit(repoRoot, ["diff", "-M", "--name-status", "-z", commit], "diff");
   if (output === null) return { kind: "unreadable" };
+  const roots = resolveVModelRoots(repoRoot);
+  const previousRoots = rootsAtCommit(repoRoot, commit);
   const fields = output.split("\0");
   const renames: DocRename[] = [];
   for (let index = 0; index < fields.length; ) {
@@ -115,7 +136,7 @@ export function loadRenamedDocs(
     if (status === "") break;
     if (status.startsWith("R") || status.startsWith("C")) {
       const [from, to] = [fields[index + 1], fields[index + 2]];
-      const related = classifyDoc(from) !== null || classifyDoc(to) !== null;
+      const related = classifyDoc(from, previousRoots) !== null || classifyDoc(to, roots) !== null;
       if (status.startsWith("R") && related) renames.push({ from, to });
       index += 3;
     } else {
@@ -133,10 +154,15 @@ function loadCurrentBaseline(repoRoot: string): DocSplitBaseline | null {
   const path = join(repoRoot, DOC_SPLIT_BASELINE_PATH);
   if (!existsSync(path)) return {};
   try {
-    return parseDocSplitBaseline(readFileSync(path, "utf8"));
+    return parseDocSplitBaseline(readFileSync(path, "utf8"), resolveVModelRoots(repoRoot));
   } catch {
     return null;
   }
+}
+
+function previousDocSplitRoots(repoRoot: string): VModelRoots {
+  const commit = mergeBaseCommit(repoRoot);
+  return commit === null ? resolveVModelRoots(repoRoot) : rootsAtCommit(repoRoot, commit);
 }
 
 export function checkDocSplit(repoRoot: string): {
@@ -173,6 +199,8 @@ export function checkDocSplit(repoRoot: string): {
     previousBaseline: previous.kind === "found" ? previous.baseline : null,
     mergeBaseMeasures,
     renames: renamed.kind === "found" ? renamed.renames : [],
+    roots: resolveVModelRoots(repoRoot),
+    previousRoots: previousDocSplitRoots(repoRoot),
   });
   const findings = [...result.findings, ...adapterFindings].sort(compareDocSplitFindings);
   const { checked, over, stale } = result.summary;
