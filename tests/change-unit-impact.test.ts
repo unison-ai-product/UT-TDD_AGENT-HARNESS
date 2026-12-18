@@ -227,6 +227,20 @@ describe("residual document bypass matrix (U-CHGUNIT-008)", () => {
     "tests/chg2483.test.ts",
     // path の正規化崩れ・迂回
     "src/../notes.adoc",
+    "dev/tests/../notes.ts",
+    "dev/scripts/../notes.ts",
+    // 移動後 root の境界偽装 (許可拡張子を保つ)
+    "dev/release/x.ts",
+    "dev/docs/notes/x.ts",
+    "dev/src/x.ts",
+    "Dev/tests/x.ts",
+    "dev/Tests/x.ts",
+    "dev/test/x.ts",
+    "dev/scripts2/x.mjs",
+    // 移動後の完全一致例外以外は許可しない
+    "dev/scripts/git-hooks/other",
+    "dev/packages/vitest.config.ts",
+    "packages/dev/vitest.config.ts",
     "docs/design/../../notes.md",
     "docs/design/./x.md",
     "docs//design/x.md",
@@ -278,6 +292,13 @@ describe("residual document bypass matrix (U-CHGUNIT-008)", () => {
         ".github/workflows/ci.yml",
         ".editorconfig",
         "scripts/git-hooks/pre-push",
+        "dev/tests/a.test.ts",
+        "dev/scripts/a.mjs",
+        "dev/scripts/git-hooks/commit-msg",
+        "dev/scripts/git-hooks/pre-push",
+        "dev/scripts/ut-tdd",
+        "vitest.config.ts",
+        "dev/vitest.config.ts",
       ]),
     ).toEqual([]);
   });
