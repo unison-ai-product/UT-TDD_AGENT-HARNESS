@@ -34,7 +34,7 @@ PO の指示 (2026-12-17):「GitHub に任せておけばいい状態にした�
 - 新しい push・ラベルの変化・後からの FLAG で自動 merge がどう振る舞うか (§8)。
 - 失敗の型 (§9)、導入の順序と pilot への rollback (§10)、PO の承認が要る GitHub 側の変更 (§11)。
 
-非目標: merge queue (親設計 §8.1 のまま)。review の request を出す主体の置き換え (新しい head の review を誰が依頼するかは control と pilot の現行のまま。本書は PASS が出た後の merge だけを扱う)。GitHub App と secret の新設 (§6.3)。consumer repo の経路 (`merge-gate-consumer.md`)。
+非目標: merge queue (親設計 §8.1 のまま)。review の request を出す主体の置き換え (新しい head の review を誰が依頼するかは control と pilot の現行のまま。本書は PASS が出た後の merge だけを扱う)。GitHub App と secret の新設 (§6 の末尾)。consumer repo の経路 (`merge-gate-consumer.md`)。
 
 ## 2. 現状 (実測、2026-12-18)
 
@@ -61,7 +61,7 @@ GitHub の自動 merge は、次の 3 つがすべて `success` になった hea
 - **採用 (B′)**: exact head で決まる判定を 1 本の status にまとめ、head の外の状態 (ラベル、main の先端) は status に入れない。required の数が 3 で固定され、今後 `runPrMerge` に head だけで決まる関門が足されても ruleset を触らずに済む。
 - 不採用 (A): 関門ごとに status を分ける案。関門を足すたびに required が増え、そのたびに PO の承認が要る設定変更になる。
 - 不採用 (C): GitHub Actions が PR に書かれた機械可読の verdict 記録 (comment など) から再判定する案。PR の workflow は PR 自身が書き換えられるので信頼は上がらず (親設計 §3)、verdict の正本 (custody) は local にしか無い。
-- 不採用 (D): 専用の GitHub App と environment secret で書く案。偽装に強いが、新しい資格情報と secret を作る高影響境界である (§6.3)。
+- 不採用 (D): 専用の GitHub App と environment secret で書く案。偽装に強いが、新しい資格情報と secret を作る高影響境界である (§6 の末尾)。
 - `harness-policy` は required にしない。その判定は `ut-tdd/merge-readiness` の中に入る (§4)。
 
 ## 4. `ut-tdd pr merge` の関門の写像
@@ -110,11 +110,11 @@ status の内容 (`description` は 140 文字以内):
 
 ## 6. exact head と族の束縛を GitHub にどこまで示せるか
 
-### 6.1 exact head
+**exact head の束縛。**
 
 commit status は SHA ごとに付く。書く SHA は判定が束縛した head だけで、書く直前の再観測で head が同じときだけ書く (I2 を全判定へ広げる)。新しい push の head には status が無いので、required が「報告待ち」になり GitHub は merge しない。予約は `--match-head-commit` で head に束縛する。GitHub はこの束縛を SHA の一致として自分で検査する。
 
-### 6.2 族と reviewer の model
+**族と reviewer の model の束縛。**
 
 GitHub はこれを検証できない。status を書く主体が 1 つのアカウントで、誰が書いたかで族を区別できないからである (§2)。本書は親設計 §3 の水準 (事故の防止と custody の境界であって、敵対的な runtime に対する security の境界ではない) を変えない。代わりに次で補う。
 
@@ -123,7 +123,7 @@ GitHub はこれを検証できない。status を書く主体が 1 つのアカ
 - 事後照合 (親設計 §10) を `ut-tdd/merge-readiness` の全 reason へ広げる。merge された head に `success` があり、local の `evaluateMergeReadiness` がその head で `success` を再現できなければ、receipt を書かず finding `status_without_custody` を出す。merge された head の `merge-hold` が `success` でなければ finding `merged_without_hold_check` を出す。
 - 名前の予約 (親設計 §11) の対象に `ut-tdd/merge-readiness` を含める。`merge-hold` は §7 の workflow だけが書く名前として予約し、`.github/workflows/merge-hold.yml` 以外の workflow が使えば fail-close する。
 
-### 6.3 GitHub に証明させたい場合 (本書では採らない)
+**GitHub に証明させたい場合 (本書では採らない)。**
 
 族の分離を GitHub 側で強制するには、族ごとに別の主体 (GitHub App 2 つ、または族ごとの machine user) を作り、`ut-tdd/merge-readiness` をその主体だけが書けるようにする必要がある。これは新しい資格情報と secret の作成であり、Safety Boundaries の高影響境界に当たる。本書の範囲外とし、必要になったら別 Issue で PO の承認を得る。
 
@@ -162,7 +162,7 @@ hold は head の外の状態なので、local の status には入れない。l
 | 予約に失敗 | status は `success` だが merge されない | `--sweep` が予約し直す |
 | `merge-hold` の workflow が失敗・遅延 | `merge-hold` が無い head は merge されない (fail-close) | workflow の再実行。PR の再ラベルでも起動する |
 | Issue の検索の取りこぼし (`issues` の event) | その PR の `merge-hold` は古い `success` のまま | 次の PR の event で読み直す。`ut-tdd pr merge` と `--sweep` の事後照合で `merged_without_hold_check` を検知する。残る窓は §10 段階 2 で数える |
-| 偽装 (同じアカウントで `success` を直接書く) | GitHub は merge する | 事後照合の `status_without_custody` (§6.2)。親設計 §3 の水準 |
+| 偽装 (同じアカウントで `success` を直接書く) | GitHub は merge する | 事後照合の `status_without_custody` (§6 の族の束縛)。親設計 §3 の水準 |
 | 判定の不一致 (`ut-tdd pr merge` と status) | I8 の違反 | §10 段階 2 の shadow で 0 件を合格条件にする |
 
 ## 10. 導入の順序と pilot への rollback
