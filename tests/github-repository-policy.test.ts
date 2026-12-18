@@ -21,7 +21,13 @@ function compliantRulesets(): unknown[] {
       rules: [
         {
           type: "required_status_checks",
-          parameters: { required_status_checks: [{ context: "harness-check" }] },
+          parameters: {
+            required_status_checks: [
+              { context: "harness-check" },
+              { context: "ut-tdd/merge-readiness" },
+              { context: "merge-hold" },
+            ],
+          },
         },
         { type: "non_fast_forward" },
         { type: "deletion" },
@@ -35,7 +41,11 @@ describe("github repository policy audit (PLAN-L7-451 W6)", () => {
     const policy = parseRepositoryPolicy(readFileSync(POLICY_PATH, "utf8"));
     expect(policy.repository).toBe("unison-ai-product/UT-TDD_AGENT-HARNESS");
     expect(policy.branch).toBe("main");
-    expect(policy.requiredStatusChecks).toEqual(["harness-check"]);
+    expect(policy.requiredStatusChecks).toEqual([
+      "harness-check",
+      "ut-tdd/merge-readiness",
+      "merge-hold",
+    ]);
     expect(policy.blockForcePushes).toBe(true);
     expect(policy.blockDeletions).toBe(true);
     expect(policy.requireApprovals).toBe(false);
