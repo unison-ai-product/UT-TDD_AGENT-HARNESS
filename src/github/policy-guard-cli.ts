@@ -36,10 +36,25 @@ export const DEFAULT_POLICY_GUARD_CONFIG: PolicyGuardConfig = {
   idPrefix: "HP",
 };
 
+export interface PolicyStatusEntry {
+  /** GitHub の status id (単調増加。投稿順の比較に使う)。 */
+  id: number;
+  state: string;
+  description: string;
+  targetUrl: string | null;
+  createdAt: string;
+}
+
 export interface PolicyStatusPort {
-  post(input: { sha: string; state: string; description: string; context: string }): Promise<void>;
-  /** その sha の `context` status のうち最新の state (無ければ null)。読めないときは reject する。 */
-  latestState?(sha: string, context: string): Promise<string | null>;
+  post(input: {
+    sha: string;
+    state: string;
+    description: string;
+    context: string;
+    targetUrl?: string | null;
+  }): Promise<void>;
+  /** その sha の `context` status を全ページ読み、新しい順に返す。読めないときは reject する。 */
+  list?(sha: string, context: string): Promise<PolicyStatusEntry[]>;
 }
 
 export interface PolicyStageADeps {
@@ -163,23 +178,59 @@ function evaluate(args: Args, git: GitCommandPort): PolicyStageAResult {
   });
 }
 
+async function readStatuses(
+  status: PolicyStatusPort,
+  sha: string,
+): Promise<PolicyStatusEntry[] | null> {
+  if (status.list === undefined) return null;
+  try {
+    return await status.list(sha, POLICY_STATUS_CONTEXT);
+  } catch {
+    return null;
+  }
+}
+
 /**
  * 同じ exact head の最新の `harness-policy` が success (review の PASS 後の投影) なら、再実行の pending で上書きしない (#2840)。
  * status は投影にすぎず、merge gate は custody の最新 PASS も別に要求する (L6 §7)。後発の FLAG / violation は
  * finalizeReviewPolicy が failure / error を投稿するので最新 state が success でなくなり、通常どおり pending を付け直す。
  * 読めないときは従来どおり pending を投稿する (fail-close)。
  */
-async function keepsReviewedSuccess(
-  status: PolicyStatusPort,
-  sha: string,
-  result: PolicyStageAResult,
-): Promise<boolean> {
-  if (result.state !== "pending" || status.latestState === undefined) return false;
-  try {
-    return (await status.latestState(sha, POLICY_STATUS_CONTEXT)) === "success";
-  } catch {
-    return false;
-  }
+function keepsReviewedSuccess(before: PolicyStatusEntry[] | null, result: PolicyStageAResult) {
+  return result.state === "pending" && before !== null && before[0]?.state === "success";
+}
+
+/**
+ * 読んでから投稿するまでの間に review が success を投稿した場合の調停 (#2840)。
+ * 投稿後に読み直し、最新が自分の pending で、その直前の窓 (読んだ時点より後の id) に success があれば、
+ * その success を再投稿して review の verdict を勝たせる。窓の最新が failure / error なら再投稿しない。
+ */
+async function reconcileReviewedSuccess(input: {
+  status: PolicyStatusPort;
+  sha: string;
+  before: PolicyStatusEntry[];
+  posted: { state: string; description: string };
+}): Promise<void> {
+  const after = await readStatuses(input.status, input.sha);
+  if (after === null) return;
+  const baseline = input.before[0]?.id ?? 0;
+  const ours = after[0];
+  if (
+    ours === undefined ||
+    ours.id <= baseline ||
+    ours.state !== input.posted.state ||
+    ours.description !== input.posted.description
+  )
+    return;
+  const raced = after.slice(1).find((entry) => entry.id > baseline);
+  if (raced === undefined || raced.state !== "success") return;
+  await input.status.post({
+    sha: input.sha,
+    state: "success",
+    description: raced.description,
+    context: POLICY_STATUS_CONTEXT,
+    targetUrl: raced.targetUrl,
+  });
 }
 
 /** 0 = 通過 (success / pending)、1 = 違反または実行不能 (fail-close)。 */
@@ -214,22 +265,36 @@ export async function runPolicyStageACommand(
     for (const finding of result.findings)
       deps.write(`  [${finding.id}] ${finding.code} ${finding.path ?? ""} ${finding.detail}`);
   if (deps.status) {
-    if (await keepsReviewedSuccess(deps.status, args.prHeadSha, result)) {
+    const before = await readStatuses(deps.status, args.prHeadSha);
+    if (keepsReviewedSuccess(before, result)) {
       deps.write(
         "harness-policy: 同じ head の最新 status が success のため pending に戻さない (#2840)",
       );
       return 0;
     }
+    const description = result.description.slice(0, 140);
     try {
       await deps.status.post({
         sha: args.prHeadSha,
         state: result.state,
-        description: result.description.slice(0, 140),
+        description,
         context: POLICY_STATUS_CONTEXT,
       });
     } catch {
       deps.write("harness-policy: status を投稿できない (fail-close)");
       return 1;
+    }
+    if (result.state === "pending" && before !== null) {
+      try {
+        await reconcileReviewedSuccess({
+          status: deps.status,
+          sha: args.prHeadSha,
+          before,
+          posted: { state: result.state, description },
+        });
+      } catch {
+        deps.write("harness-policy: 調停の再投稿に失敗した (pending のまま)");
+      }
     }
   }
   return result.state === "failure" ? 1 : 0;
