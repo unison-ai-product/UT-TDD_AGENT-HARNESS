@@ -2,7 +2,7 @@
 layer: L7
 executed_at_layer: L7
 artifact_type: test_design
-status: draft
+status: confirmed
 pair_artifact: docs/design/harness/L6-function-design/provider-review-mcp-suppression.md
 related_function: src/runtime/adapter.ts
 issue: 2583
