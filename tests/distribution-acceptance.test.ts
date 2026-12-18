@@ -343,13 +343,13 @@ describe("clean distribution local acceptance smoke", () => {
   }, 120_000);
 
   it("U-PACKRT-011 / U-SETUP-013 / U-SETUP-014 / AT-DIST-001: clean artifact installs and exposes the same core CLI surfaces", async () => {
-    const sourcePlan = buildCleanDistributionPlan({
-      paths: walkCandidatePaths(repoRoot),
-      sourceTag: "v0.1.0",
-    });
+    const sourcePaths = walkCandidatePaths(repoRoot);
+    const sourceTag = "v0.1.0";
+    const sourcePathOf = cleanDistributionSourceResolver(sourcePaths);
+    const sourcePlan = buildCleanDistributionPlan({ paths: sourcePaths, sourceTag });
     const plan = buildCleanDistributionPlan({
       paths: sourcePlan.artifactPaths,
-      sourceTag: "v0.1.0",
+      sourceTag,
     });
     expect(plan.ok).toBe(true);
     expect(plan.missingRequired).toEqual([]);
@@ -382,8 +382,6 @@ describe("clean distribution local acceptance smoke", () => {
     const injectedHome = mkdtempSync(join(tmpdir(), "ut-tdd-acceptance-home-"));
     privacyHome.writeSyntheticPrivacyDenylist(injectedHome);
     try {
-      const sourcePaths = walkCandidatePaths(repoRoot);
-      const sourcePathOf = cleanDistributionSourceResolver(sourcePaths);
       for (const rel of plan.artifactPaths) {
         const from = join(repoRoot, sourcePathOf(rel));
         const to = join(cleanRoot, rel);
