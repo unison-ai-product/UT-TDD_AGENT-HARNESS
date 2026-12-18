@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { aggregateContractReport } from "../../src/restructure/contract-report-aggregation.ts";
 import type { ReferenceCodemodReport } from "../../src/restructure/reference-codemod.ts";
 import {
   commit,
@@ -19,6 +20,25 @@ import {
 } from "./design-protection-restructure-move-fixture-base.ts";
 import { gitTextRaw as git } from "./git.ts";
 import { removeTestTree } from "./temp-tree.ts";
+
+/** 契約分類の無い合成報告の `contract_classes`・`machine_read_md`・`path_demoted` などの空の値。 */
+const EMPTY_CONTRACT_REPORT_FIELDS = (() => {
+  const aggregation = aggregateContractReport({
+    classObservations: [],
+    pathDemotionReasons: [],
+    suffixCounts: {
+      upperBound: 0,
+      excludedCounts: { out_of_scope_context: 0, e1: 0, e3: 0, e5: 0, basename_changed: 0 },
+    },
+  });
+  return {
+    unclassified_count: 0,
+    unclassified: [],
+    contract_classes: aggregation.contract_classes,
+    machine_read_md: { paths: [], sha256: createHash("sha256").update("").digest("hex") },
+    path_demoted: aggregation.path_demoted,
+  };
+})();
 
 export type { MoveFixture, PoisonedInput } from "./design-protection-restructure-fixture.ts";
 export function makeMoveFixture(options: MoveFixtureOptions = {}): MoveFixture {
@@ -372,6 +392,7 @@ export function makeMoveFixture(options: MoveFixtureOptions = {}): MoveFixture {
       stopped: [],
       tail_generic: [],
       excluded: [],
+      ...EMPTY_CONTRACT_REPORT_FIELDS,
       moved_file_count: options.implementationMoveOut
         ? 1
         : (protectedMove ? 3 : 2) + (options.largeProtectedMove ? 60 : 0),

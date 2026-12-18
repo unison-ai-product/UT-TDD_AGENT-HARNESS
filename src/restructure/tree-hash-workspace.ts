@@ -1,6 +1,10 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import {
+  PinnedNodeDependencyError,
+  writePinnedNodeDependencyBootstrap,
+} from "./pinned-node-dependency-bootstrap.ts";
 import type { LoadedTreeHashTable } from "./tree-hash-inputs.ts";
 import { cleanGitEnvironment, failed, git } from "./tree-hash-support.ts";
 import type { Outcome, TreeHashInput } from "./tree-hash-types.ts";
@@ -182,7 +186,27 @@ export function runPinnedCodemod(
     GIT_COMMITTER_NAME: "ut-tdd tree verification",
     GIT_COMMITTER_EMAIL: "ut-tdd-tree-verification@invalid",
   };
-  const child = spawnSync(process.execPath, args, {
+  let dependencyBootstrap: string[];
+  try {
+    dependencyBootstrap = writePinnedNodeDependencyBootstrap({
+      path: join(run.root, "pinned-node-dependencies.mjs"),
+      lockfilePath: join(run.checkoutPath, "package-lock.json"),
+    });
+  } catch (error) {
+    if (!(error instanceof PinnedNodeDependencyError))
+      return {
+        exit: 1,
+        classification: "codemod_stopped",
+        ok: false,
+        missing: error instanceof Error ? error.message : String(error),
+      };
+    return failed("codemod_stopped", [
+      `codemod dependency resolution stopped before execution: ${
+        error instanceof Error ? error.message : String(error)
+      }`,
+    ]);
+  }
+  const child = spawnSync(process.execPath, [...dependencyBootstrap, ...args], {
     cwd: run.checkoutPath,
     env,
     encoding: "utf8",
