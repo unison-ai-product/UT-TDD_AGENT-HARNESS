@@ -370,8 +370,14 @@ describe("merge-hold.yml の静的検査 (CANDIDATE-U-MRDY-013)", () => {
     >;
   };
 
-  it("CANDIDATE-U-MRDY-013 trigger は pull_request_target と issues だけ", async () => {
-    expect(Object.keys(doc.on).sort()).toEqual(["issues", "pull_request_target"]);
+  it("CANDIDATE-U-MRDY-013 trigger は pull_request・issues・workflow_dispatch・schedule だけ (pull_request_target は使わない)、fork の PR は動かさない", async () => {
+    expect(Object.keys(doc.on).sort()).toEqual([
+      "issues",
+      "pull_request",
+      "schedule",
+      "workflow_dispatch",
+    ]);
+    expect(text).toContain("github.event.pull_request.head.repo.full_name == github.repository");
   });
 
   it("CANDIDATE-U-MRDY-013 permissions は contents/pull-requests/issues の read と statuses の write だけ", async () => {
@@ -389,8 +395,10 @@ describe("merge-hold.yml の静的検査 (CANDIDATE-U-MRDY-013)", () => {
   });
 
   it("CANDIDATE-U-MRDY-013 PR の head を checkout も参照もせず、secret を使わない", async () => {
-    expect(text).not.toMatch(/github\.event\.pull_request\.head/);
-    expect(text).not.toMatch(/github\.head_ref/);
+    // 参照してよいのは fork 判定の `head.repo.full_name` だけ (checkout の ref や run には使わない)。
+    const withoutGuard = text.replace("github.event.pull_request.head.repo.full_name", "");
+    expect(withoutGuard).not.toMatch(/github\.event\.pull_request\.head/);
+    expect(withoutGuard).not.toMatch(/github\.head_ref/);
     expect(text).not.toMatch(/secrets\./);
     for (const job of Object.values(doc.jobs)) {
       for (const step of job.steps ?? []) {

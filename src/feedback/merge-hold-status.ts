@@ -196,8 +196,8 @@ async function reconcileFailClosed(
 }
 
 /**
- * 確認と投稿は非原子的なので、並行する run (PR event と参照 Issue event) の古い判定が
- * 新しい判定の後に投稿されうる。投稿の後に現在の事実と最新の status を読み直し、
+ * Actions 同士は workflow 単位の concurrency で直列化されるが、ローカル CLI (`pr hold` / `release`) とは
+ * 競合しうる。確認と投稿は非原子的なので、並行する書き込みの古い判定が新しい判定の後に投稿されうる。投稿の後に現在の事実と最新の status を読み直し、
  * 食い違えば現在の事実から導いた status を投稿し直す。最終的な status は常に最新の事実に一致する
  * (排他ではなく収束。迷うときは failure)。
  */
