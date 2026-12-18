@@ -12,7 +12,7 @@ issue: 2339
 
 # 置き場の guard・registry のずれの報告・旧 path の不在検査・新 path の設計保護 (Issue #2339)
 
-状態: pair-freeze (2026-12-07、Issue #2339)。本書は UTV4-AC-083 (UTV4-FR-070) のうち、再編の切り替え (版上げと rollback は canary.16 の受入) に依存しない 4 つの部分を定める。(a) 置き場の guard、(b) doctor による registry とのずれの報告、(d) 旧 path の不在検査、(f) 新 path の設計保護。本改訂が非著者 family の review を通って `main` に merge された時点で、対の L7 (`docs/test-design/harness/L7-placement-guard-test-design.md`) と組で凍結する。本書は実装済みの API を記述するものではない。(c) 版上げ・(e) rollback・(g) 再編後の構成は本書の範囲外である。
+状態: 2026-12-07 の pair-freeze を基にした改訂提案 (Issue #2339)。本書は UTV4-AC-083 (UTV4-FR-070) のうち、再編の切り替え (版上げと rollback は canary.16 の受入) に依存しない 4 つの部分を定める。(a) 置き場の guard、(b) doctor による registry とのずれの報告、(d) 旧 path の不在検査、(f) 新 path の設計保護。本改訂 (2026-12-18、prefix split と pinned gate の呼出し) は対の L7 とともに非著者 family の review を通り、merge された時点で凍結する。本書は実装済みの API を記述するものではない。(c) 版上げ・(e) rollback・(g) 再編後の構成は本書の範囲外である。
 
 ## 1. 範囲と所有境界
 
@@ -81,21 +81,24 @@ issue: 2339
 
 ## 5. (f) 新 path の設計保護
 
-設計保護 gate (`docs/design/harness/L6-function-design/design-protection-diff-gate.md`) の判定本体 (`checkDesignProtection`、`classifyPullRequestChanges`) は、すでに `paths = { implementation, protected }` を引数に取れる (U-DPROT-028)。置き場の定数は `IMPLEMENTATION_PATH_PREFIXES` / `PROTECTED_PATH_PREFIXES` の 1 か所で、`docs/governance/repository-structure.md` §3.1 の 2 つの表と集合として一致させる (U-DPROT-027)。本書はこれを **再利用し、複製しない**。足すのは、移動表から移動後の値を導く部分だけである。
+設計保護 gate (`docs/design/harness/L6-function-design/design-protection-diff-gate.md`) の判定本体 (`checkDesignProtection`、`classifyPullRequestChanges`) は、すでに `paths = { implementation, protected }` を引数に取れる (U-DPROT-028)。置き場の定数は `IMPLEMENTATION_PATH_PREFIXES` / `PROTECTED_PATH_PREFIXES` の 1 か所で、`docs/governance/repository-structure.md` §3.1 の 2 つの表にある論理 root と集合として一致させる (U-DPROT-027)。dual-root 中の旧・新 candidate は #2754 の同じ `dualRootDirs` が展開し、本書で別実装を作らない。本書は既存 gate と candidate 展開を **再利用し、複製しない**。足すのは、移動表から移動後の値を導く部分と、切替時の readiness 呼出しだけである。
 
-- `derivePostMovePaths` は、現在の `paths` の各 prefix P (末尾が `/` の dir) を、`from` と `to` の両方を見て、移動表の move で写す。結果は prefix の集合である (1 つの P が複数の prefix に写ってよい)。
+- `derivePostMovePaths` は、現在の `paths` の各 prefix P (末尾が `/` の dir) を、`from` と `to` の両方を見て、移動表の move で写す。通常の結果は prefix の集合である (1 つの P が複数の prefix に写ってよい)。保護 prefix の file-level split を許す場合は、prefix とその下に含める正確な file target 集合を一緒に返し、readiness が集合の過不足を検査する。
   - move の `from + "/"` が P と一致する (P 自体が動く): P を `to + "/"` に置き換える。
   - P が `from + "/"` の下 (`from` の子孫の dir) にある: 子孫の部分を保って `to` の下へ写す。
   - move の `from` が P の下にあり、`to` も P の下 (P の中での改名。例: 層番号の付け替え): P は変えない。
-  - `kind: dir` の move の `from` が P の下で、`to` が P の外: `to + "/"` を結果に足す。複数の move が別々の行き先を持つ (P の分割) ときは、すべての `to + "/"` を足す。P 自体は、P の中に残る move (上の P の中での改名) が 1 件以上あるときだけ結果に残す。表に無い file が P の下に残るか否かは表から分からないので、ここでは判定せず、`checkPostMoveProtectionReady` の条件 3 (旧 prefix が空) が検出する。
+  - `kind: dir` の move の `from` が P の下で、`to` が P の外: `to + "/"` を結果に足す。複数の move が別々の行き先を持つ (P の分割) ときは、すべての `to + "/"` を足す。P 自体は、P の中に残る move (上の P の中での改名) が 1 件以上あるときだけ結果に残す。表に無い file が P の下に残るか否かは表から分からないので、ここでは判定せず、`checkPostMoveProtectionReady` の条件 4 で許可集合と完全照合する。
   - どの move にも触れない: そのまま残す。
-  - `kind: file` の move の `from` が P の下で `to` が P の外: dir の prefix に写せないので `prefix_split` で失敗する (黙って落とさない)。P の中の file の改名は P を変えない。
+  - `kind: file` の move の `from` が P の下で `to` が P の外: 一般の移動先や任意の共通祖先へ拡張せず、保護対象 `docs/test-design/` の全 file target が L4 `repository-placement.md` §4 の既定 root `dev/docs/test-design/` の下にある場合に限り、この root を保護 prefix として返す。同時に、その prefix の保護 membership として全 target file path を返す。1 件でも他 root へ出る場合は `prefix_split` とする。`checkPostMoveProtectionReady` は旧 prefix の追跡 file 集合が登録済みの経過措置 path 集合と完全一致することを検査し、登録済み path は許容しつつ未許可残留を拒否する。別途、移動後の追跡 file のうちこの新 root の下にある集合が target 集合と完全一致することを検査し、欠落・余剰・同居 file を拒否する。これで `dev/docs/` や `dev/` のような祖先 prefix への拡張を許さない。P の中の file の改名は P を変えない。
   - 実の移動表 (層番号の改名が P の中、`src/` が `product/kernel/` `product/engine/` `dev/release/` へ分かれる) をそのまま渡せる。
-- **設計 (保護 path) の編集は、移動後の path で拒否される**: 写した値を `checkDesignProtection` の `paths` に渡すと、実装 PR が新しい保護 path の既存 file を変更・削除・rename したとき `protected-modified` などで拒否される。旧 path (移動で空になった prefix) は保護の対象から外れる。
-- **整合の検査** `checkPostMoveProtectionReady` は、導いた値が次の 3 つを満たすことを確かめる。切り替えの PR は、定数と `repository-structure.md` §3.1 の表を同じ変更で直す (§3.1 の注記)。この検査は、それを忘れた PR を止める。
-  1. 導いた `paths` が、版上げ後の `repository-structure.md` §3.1 の 2 つの表と集合として一致する (表を読めないときは失敗し、空集合同士の一致にしない。U-DPROT-027 と同じ)。
-  2. 導いた各 prefix の下に、版上げ後の tree で追跡された file が 1 件以上ある (U-DPROT-030 と同じ。全部を動かして prefix が空になったことを見逃さない)。
-  3. 移動で空になった旧 prefix の下に、追跡された file が 0 件である (旧 path が保護の対象のまま残らない。(d) の不在と同じ判定を prefix に使う)。
+- **設計 (保護 path) の編集は、移動後の path で拒否される**: 写した値を `checkDesignProtection` の `paths` に渡すと、実装 PR が新しい保護 path の既存 file を変更・削除・rename したとき `protected-modified` などで拒否される。旧 logical root に残る登録済み transitional files は移行中も dual-root candidate として保護し、それ以外の旧 root 残留は readiness で拒否する。
+- **整合の検査** `checkPostMoveProtectionReady` は、導いた値が次の 5 つを満たすことを確かめる。§3.1 の表と定数は論理 root の正本として維持し、新 root は `dualRootDirs` が導く candidate として照合する。
+  1. `derived.sourcePaths` が `repository-structure.md` §3.1 の 2 つの表と集合として一致する (表を読めないときは失敗し、空集合同士の一致にしない。U-DPROT-027 と同じ)。
+  2. `docs/test-design/` の protected target だけは、その論理 root の `dualRootDirs` candidate に含まれることを確かめる。implementation prefix (`src/` など) の分割先はこの docs-root 照合に混ぜず、既存の導出規則で扱う。実装は gate と同じ helper を呼び、dual-root の写像規則を複製しない。
+  3. 導いた各 post-move prefix の下に、版上げ後の trusted expected tree で追跡された対象 file が 1 件以上ある (U-DPROT-030 と同じ)。許可された transitional files はこの target membership に含めず、旧 logical root 側で条件 4 により照合する。
+  4. 旧 logical root の追跡 file 集合が、正本の transitional placement rows から得る許可集合と完全一致する。`docs/test-design/` では O-07 の `TRN-013` / `TRN-014` の両方の正確な path だけを許し、両方が登録中は旧 root も gate の dual-root candidate として保護する。その他の残留は `old_prefix_populated`、許可行と実体の不足・余剰（片方欠落を含む）は `old_prefix_transitional_mismatch` で拒否する。該当 rows が退役した後は許可集合が空になり、旧 prefix も空でなければならない。
+  5. file-level split で導いた `dev/docs/test-design/` の下にある追跡 file 集合が、移動対象の file target 集合と完全一致する。TRN-013/014 はこの新 root target 集合に含めず旧 logical root のみに残す。欠落・余剰・重複・同居 file は `protected_file_membership_mismatch` で拒否する。
+- **本番の呼出し点と保護時期**: 通常の CI `design-protection` step (`node src/cli.ts github design-protection`) が使う `checkDesignProtection` の pin 経路、すなわち `evaluateRestructureMove` は、trusted codemod expected tree を作った後、再編移動を合格させる前に `derivePostMovePaths` と `checkPostMoveProtectionReady` を呼ぶ。`moveTable` は同じ検証済み pin から取り、`trackedFiles` と `structureDoc` はその expected tree から読み、logical roots の candidate set は gate と同じ `dualRootDirs` から得る。許可する残留 rows は同じ tree 状態に対応する `TRANSITIONAL_PLACEMENT_ROWS` から渡す。pre-cutover は現行保護 root と pin による old→target 対応を保持し、readiness が target membership と旧 root の許可残留だけを証明する。切替中は設計保護 gate の dual-root 契約で旧・新 root の双方を保護する。post-cutover も同じ CI step を継続し、新 root が標準 gate の保護対象に残ることを確かめる。readiness 不合格時に pin の移動を合格扱いしない。
 - 現在の `paths` と導いた値が等しい (移動が判定 path と保護 path に触れない) 場合は、変更なしで成功する。
 
 ## 6. 実装の置き場
@@ -120,6 +123,7 @@ issue: 2339
 4. **(d) は除外を呼び出し側に渡す** (§4)。理由: 除外の表は codemod の契約 (`restructure-codemod.md` §4) が持つ。本書に複製すると、2 か所の表が drift する。
 5. **(f) は gate を再利用し、移動表から導く関数だけを足す** (§5)。理由: U-DPROT-027〜030 がすでに単一定義点・別構成の判定・空の prefix の検出を契約している。判定の本体を複製すると、gate と本書で結果が食い違う。
 6. **from と to の両方で分類する** (§5)。理由: 実の移動表は P の中の改名 (層番号) と、P の複数の行き先への分割 (`src/`) を含むので、from だけで失敗にすると実の表を渡せない。dir の prefix に写せない file の流出だけを `prefix_split` で止める。
+7. **test-design の file-level split は正本の root と完全 membership が一致するときだけ許す** (§5)。理由: production r2 move table は `docs/test-design/` の file を複数の層別 directory に移すが、全 target は既定 root `dev/docs/test-design/` の下にあり、root 内へ別用途の file を同居させない。任意の共通祖先へ保護を広げず、完全な file 集合照合で residual と over-protection を拒否する。
 
 ## 8. 関数契約 (DbC)
 
@@ -132,6 +136,6 @@ pre・post・invariant・oracle は凍結した契約である。関数名と型
 | `reportPlacementDrift(input: { trackedFiles: readonly string[]; registry: PlacementRegistryPort }) => PlacementDriftReport` | `trackedFiles` は `git ls-files` 相当で、重複が無い | `findings` は `unplaced` の file だけを `{ kind: "misplaced", path, suggestedPaths }` で、path の辞書順に返す。`registryAvailable` は port が全件で例外なく動いたときだけ真 | `trackedFiles` に無い path を報告しない。同じ入力から同じ結果 | CANDIDATE-U-PLACEGUARD-011〜013 |
 | `checkFilePlacement(input: { trackedFiles: readonly string[]; registry: PlacementRegistryPort }) => LintResult` | 同上 | 常に `ok: true`。ずれが 1 件以上なら、`file-placement - warning: misplaced:<path>` を 1 件ごとと `file-placement - misplaced=<N>` を含む。registry が読めないなら `file-placement - warning: registry-unavailable`。0 件なら `file-placement - OK (misplaced=0)` | doctor の終了コードを変えない (`ok` は決して `false` にならない) | CANDIDATE-U-PLACEGUARD-014〜016 |
 | `checkOldPathsAbsent(input: { moveTable: MoveTable; tree: TreeReaderPort; excludedPrefixes: readonly string[]; keepOccurrences: readonly { path: string; text: string }[] }) => OldPathAbsenceResult` | `moveTable` は RP §4.1 の検証に合格している。`excludedPrefixes` は呼び出し側が渡す (既定値なし) | `ok` は `absentFailures` と `referenceFailures` が両方空のときだけ真。`referenceFailures` は除外と `keepOccurrences` の外の出現だけで、`from` ごとに path・offset の順に並ぶ | working tree と codemod の走査・書き換えの module を読まない・import しない。除外の既定値を持たない | CANDIDATE-U-PLACEGUARD-017〜024 |
-| `derivePostMovePaths(input: { current: DesignProtectionPaths; moveTable: MoveTable }) => DerivedPostMovePaths` | `moveTable` は検証済み。`current` の prefix は末尾が `/` | 成功なら、`implementation` と `protected` の各 prefix を移動表で写した値を返す。写せない prefix があれば `{ ok: false, code: "prefix_split", prefix }` を返し、部分的な値を返さない | `current` を変更しない。移動に触れない prefix は変えない。同じ入力から同じ結果 | CANDIDATE-U-PLACEGUARD-025〜030、038〜039、038〜039 |
-| `checkPostMoveProtectionReady(input: { derived: DesignProtectionPaths; structureDoc: string; trackedFiles: readonly string[]; oldPrefixes: readonly string[] }) => PostMoveProtectionReadiness` | `derived` は `derivePostMovePaths` の成功の値。`trackedFiles` は版上げ後の tree の追跡 file | `ok` は 3 つの条件 (§5 の 1〜3) がすべて成り立つときだけ真。失敗は条件ごとに `{ code: "structure_table_mismatch" \| "prefix_empty" \| "old_prefix_populated", prefix }` で返す | 表が読めないとき空集合として比べない。working tree を読まない | CANDIDATE-U-PLACEGUARD-031〜035 |
-| 組み合わせ (`checkDesignProtection` に `derived` を渡す、既存の関数) | `derived` は `checkPostMoveProtectionReady` に合格している | 新しい保護 path の既存 file を変更・削除・rename する実装 PR は `ok: false` | `src/github/design-protection.ts` の定数と判定本体を変更しない (U-DPROT-027〜030 は据え置き) | CANDIDATE-U-PLACEGUARD-036〜037 |
+| `derivePostMovePaths(input: { current: DesignProtectionPaths; moveTable: MoveTable }) => DerivedPostMovePaths` | `moveTable` は検証済み。`current` は `repository-structure.md` の論理 root 値で、prefix は末尾が `/` | 成功なら `sourcePaths` と post-move `implementation` / `protected` の prefix、および許可した file-level split の exact `protectedFileTargets` 集合を返す。その他の写せない prefix は `{ ok: false, code: "prefix_split", prefix }` で失敗し、部分的な値を返さない | `current` を変更しない。同じ入力から同じ結果 | CANDIDATE-U-PLACEGUARD-025〜030、038〜043 |
+| `checkPostMoveProtectionReady(input: { derived: DerivedPostMovePathsSuccess; dualRootPaths: DesignProtectionPaths; transitionalRows: readonly TransitionalPlacementRow[]; structureDoc: string; trackedFiles: readonly string[]; oldPrefixes: readonly string[] }) => PostMoveProtectionReadiness` | `derived` は成功値、`dualRootPaths` は gate と同じ `dualRootDirs` の出力、`transitionalRows` は正本 `TRANSITIONAL_PLACEMENT_ROWS` から得る。tree 入力は trusted expected tree | `ok` は §5 の 1〜5 がすべて成り立つときだけ真。失敗は `{ code: "structure_table_mismatch" \| "prefix_empty" \| "old_prefix_populated" \| "old_prefix_transitional_mismatch" \| "protected_file_membership_mismatch", prefix }` で返す | raw logical roots は §3.1 表と集合一致。新 target candidates は既存 `dualRootDirs` と照合し、transitional residual と moved target は別々の exact set で検証する。working tree を読まない | CANDIDATE-U-PLACEGUARD-031〜035、040〜046 |
+| 組み合わせ (CI `design-protection` → `checkDesignProtection` → pin があるとき `evaluateRestructureMove`) | `evaluateRestructureMove` は trusted expected tree を生成し、検証済み pin の move table を使う | 再編移動を合格させる前に post-move readiness を実行する。pre-cutover は既存 old→target mapping、cutover 中は dual-root gate、post-cutover は標準 gate の新 root によって保護を続ける。failures があれば restructure move を合格にしない | readiness は trusted expected tree の `structureDoc` / tracked file と正本 placement registry rows のみを使う。existing CI gate を省略しない | CANDIDATE-U-PLACEGUARD-044〜046 |
