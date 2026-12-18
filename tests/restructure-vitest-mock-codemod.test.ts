@@ -42,10 +42,13 @@ describe("Vitest mock lifecycle codemod candidates", () => {
         for (let call = 0; call < callCount; call += 1) {
           const method = methods[methodIndex++];
           const specifier = `../src/mod${fileIndex}.ts`;
-          const rawSpecifier = fileIndex === 0 && call === 0 ? `../src/mod\\u0030.ts` : specifier;
+          const rawSpecifier =
+            fileIndex === 0 && call === 0 ? `../src/mod\\u0030.ts?raw#fragment` : specifier;
           const quote = (methodIndex + fileIndex) % 2 === 0 ? "'" : '"';
           if (call === 0 && fileIndex === 0) {
-            lines.push(`vi.${method} ( ${quote}${rawSpecifier}${quote}, () => ({}) );`);
+            lines.push(
+              `vi.${method} ( ${quote}${rawSpecifier}${quote} /* comment */, () => ({}) );`,
+            );
           } else {
             lines.push(`vi.${method}(${quote}${rawSpecifier}${quote})`);
           }
@@ -61,6 +64,7 @@ describe("Vitest mock lifecycle codemod candidates", () => {
           lines.push('// vi.unmock("../src/mod0.ts")');
           lines.push('const template = `vi.doMock("../src/mod0.ts")`;');
           lines.push('const regex = /vi\\.mock\\("\\.\\.\\/src\\/mod0\\.ts"\\)/;');
+          lines.push("vi.mock('../src/mod0.ts\\x3fraw')");
         }
         const eol = fileIndex === 0 ? "\r\n" : "\n";
         writeFileSync(join(repo, path), Buffer.from(`${lines.join(eol)}${eol}`, "utf8"));
@@ -143,8 +147,15 @@ describe("Vitest mock lifecycle codemod candidates", () => {
         unicodeCall.text,
       );
 
+      const escapedSuffix = scan.hits.find(
+        (hit) =>
+          hit.file === "tests/design-root.test.ts" && hit.line === 14 && hit.kind === "ambiguous",
+      );
+      if (!escapedSuffix) throw new Error("expected escaped query suffix to fail closed");
+      expect(escapedSuffix.text).toContain("\\x3f");
       const falsePositivePaths = scan.hits.filter(
-        (hit) => hit.file === "tests/design-root.test.ts" && hit.kind === "ambiguous",
+        (hit) =>
+          hit.file === "tests/design-root.test.ts" && hit.kind === "ambiguous" && hit.line !== 14,
       );
       expect(falsePositivePaths.map((hit) => [hit.line, hit.from, hit.text])).toEqual(
         [5, 6, 7, 10, 11, 12, 13].map((line) => [line, "src", "src"]),
@@ -154,13 +165,13 @@ describe("Vitest mock lifecycle codemod candidates", () => {
       if (rejectedPlan.ok)
         throw new Error("expected explicit resolution for legacy ambiguous path hits");
       expect(rejectedPlan.unresolved.map((hit) => [hit.line, hit.from, hit.text])).toEqual(
-        falsePositivePaths.map((hit) => [hit.line, hit.from, hit.text]),
+        [...falsePositivePaths, escapedSuffix].map((hit) => [hit.line, hit.from, hit.text]),
       );
 
       const plan = planReferenceRewrites({
         hits: scan.hits,
         moves,
-        resolutions: falsePositivePaths.map((hit) => ({
+        resolutions: [...falsePositivePaths, escapedSuffix].map((hit) => ({
           file: hit.file,
           blob: hit.blob,
           offset: hit.offset,
@@ -186,8 +197,10 @@ describe("Vitest mock lifecycle codemod candidates", () => {
       expect(rewrittenText).toContain('vi.doUnMock("../src/mod0.ts")');
       expect(rewrittenText).toContain('vi.mock("../src/mod0.ts" + ".bak")');
       expect(rewrittenText).toContain("vi.mock(packageName)");
+      expect(rewrittenText).toContain("vi.mock('../src/mod0.ts\\x3fraw')");
       expect(rewrittenText).toContain('vi.mock(import("../../src/mod0.ts"))');
       expect(rewrittenText).toContain("../../src/mod0.ts");
+      expect(rewrittenText).toContain("../../src/mod0.ts?raw#fragment");
       for (const index of [1, 2]) {
         const path = `tests/fixture-${index}.test.ts`;
         expect(plan.edits.some((edit) => edit.file === path)).toBe(false);
@@ -217,7 +230,7 @@ describe("Vitest mock lifecycle codemod candidates", () => {
       const testPath = join(repo, "tests", "unmock.test.ts");
       writeFileSync(
         testPath,
-        `vi.unmock('../src/target.ts')\n// vi.unmock('../src/target.ts')\nconst s = "vi.unmock('../src/target.ts')"\n`,
+        `vi.unmock('../src/target.ts')\n// vi.unmock('../src/target.ts')\nconst s = "vi.unmock('../src/target.ts')"\nvi.mock(\`../src/target.ts?raw#v1\`)\n`,
       );
       git(repo, ["add", "."]);
       git(repo, ["commit", "--quiet", "-m", "fixture"]);
@@ -228,6 +241,11 @@ describe("Vitest mock lifecycle codemod candidates", () => {
         (hit) => hit.file === "tests/unmock.test.ts" && hit.kind === "relative",
       );
       expect(lifecycle).toHaveLength(1);
+      expect(
+        scan.hits.some(
+          (hit) => hit.file === "tests/unmock.test.ts" && hit.line === 4 && hit.kind === "relative",
+        ),
+      ).toBe(false);
       const hit = lifecycle[0];
       if (!hit) throw new Error("expected a vi.unmock reference hit");
       expect(readFileSync(testPath).subarray(hit.offset, hit.end).toString("utf8")).toBe(
@@ -247,7 +265,7 @@ describe("Vitest mock lifecycle codemod candidates", () => {
       mkdirSync(join(repo, "src"), { recursive: true });
       mkdirSync(join(repo, "tests"), { recursive: true });
       writeFileSync(join(repo, "src", "stable.ts"), "export {};\n");
-      writeFileSync(join(repo, "tests", "moving.test.ts"), "vi.mock('../src/stable.ts');\n");
+      writeFileSync(join(repo, "tests", "moving.test.ts"), "vi.mock('../src/stable.ts?raw#v1');\n");
       git(repo, ["add", "."]);
       git(repo, ["commit", "--quiet", "-m", "fixture"]);
       const baseCommit = git(repo, ["rev-parse", "HEAD"]);
@@ -271,7 +289,99 @@ describe("Vitest mock lifecycle codemod candidates", () => {
       const rewritten = rewriteBlob(source, plan.edits);
       expect(rewritten.ok).toBe(true);
       if (!rewritten.ok) throw new Error(JSON.stringify(rewritten));
-      expect(rewritten.bytes.toString("utf8")).toBe("vi.mock('../../../src/stable.ts');\n");
+      expect(rewritten.bytes.toString("utf8")).toBe("vi.mock('../../../src/stable.ts?raw#v1');\n");
+    } finally {
+      rmSync(repo, { recursive: true, force: true });
+    }
+  });
+
+  it("keeps query and hash bytes untouched when a moved mock keeps the same relative path", () => {
+    const repo = mkdtempSync(join(tmpdir(), "ut-tdd-vitest-mock-stable-relative-"));
+    try {
+      git(repo, ["init", "--quiet"]);
+      git(repo, ["config", "user.name", "Fixture"]);
+      git(repo, ["config", "user.email", "fixture@example.invalid"]);
+      mkdirSync(join(repo, "src"), { recursive: true });
+      mkdirSync(join(repo, "tests"), { recursive: true });
+      writeFileSync(join(repo, "src", "stable.ts"), "export {};\n");
+      const source = Buffer.from("vi.mock('../src/stable.ts?raw#v1');\n", "utf8");
+      writeFileSync(join(repo, "tests", "stable.test.ts"), source);
+      git(repo, ["add", "."]);
+      git(repo, ["commit", "--quiet", "-m", "fixture"]);
+      const baseCommit = git(repo, ["rev-parse", "HEAD"]);
+      const moves = [
+        { from: "src", to: "dev/src", kind: "dir" as const },
+        { from: "tests", to: "dev/tests", kind: "dir" as const },
+      ];
+      const scan = scanReferences({ repo, baseCommit, moves });
+      const hits = scan.hits.filter(
+        (hit) => hit.file === "tests/stable.test.ts" && hit.kind === "relative",
+      );
+      expect(hits).toHaveLength(1);
+      const hit = hits[0];
+      if (!hit) throw new Error("expected a relative vi.mock hit");
+      expect(source.subarray(hit.offset, hit.end).toString("utf8")).toBe("../src/stable.ts");
+      const plan = planReferenceRewrites({ hits, moves, resolutions: [] });
+      expect(plan).toEqual({ ok: true, edits: [] });
+      const rewritten = rewriteBlob(source, plan.edits);
+      expect(rewritten.ok).toBe(true);
+      if (!rewritten.ok) throw new Error(JSON.stringify(rewritten));
+      expect(rewritten.bytes).toEqual(source);
+    } finally {
+      rmSync(repo, { recursive: true, force: true });
+    }
+  });
+
+  it("leaves no-substitution template mock specifiers outside the direct string-literal scan", () => {
+    const repo = mkdtempSync(join(tmpdir(), "ut-tdd-vitest-mock-template-scope-"));
+    try {
+      git(repo, ["init", "--quiet"]);
+      git(repo, ["config", "user.name", "Fixture"]);
+      git(repo, ["config", "user.email", "fixture@example.invalid"]);
+      mkdirSync(join(repo, "src"), { recursive: true });
+      mkdirSync(join(repo, "tests"), { recursive: true });
+      writeFileSync(join(repo, "src", "target.ts"), "export {};\n");
+      writeFileSync(
+        join(repo, "tests", "template.test.ts"),
+        "vi.mock(`../src/target.ts?raw#v1`);\n",
+      );
+      git(repo, ["add", "."]);
+      git(repo, ["commit", "--quiet", "-m", "fixture"]);
+      const baseCommit = git(repo, ["rev-parse", "HEAD"]);
+      const moves = [{ from: "src", to: "dev/src", kind: "dir" as const }];
+      const scan = scanReferences({ repo, baseCommit, moves });
+      expect(
+        scan.hits.filter((hit) => hit.file === "tests/template.test.ts" && hit.kind === "relative"),
+      ).toHaveLength(0);
+    } finally {
+      rmSync(repo, { recursive: true, force: true });
+    }
+  });
+
+  it("fails closed when a query delimiter is escaped in the literal source", () => {
+    const repo = mkdtempSync(join(tmpdir(), "ut-tdd-vitest-mock-escaped-suffix-"));
+    try {
+      git(repo, ["init", "--quiet"]);
+      git(repo, ["config", "user.name", "Fixture"]);
+      git(repo, ["config", "user.email", "fixture@example.invalid"]);
+      mkdirSync(join(repo, "src"), { recursive: true });
+      mkdirSync(join(repo, "tests"), { recursive: true });
+      writeFileSync(join(repo, "src", "target.ts"), "export {};\n");
+      const literal = "vi.mock('../src/target.ts\\x3fraw');\n";
+      writeFileSync(join(repo, "tests", "escaped-suffix.test.ts"), literal);
+      git(repo, ["add", "."]);
+      git(repo, ["commit", "--quiet", "-m", "fixture"]);
+      const baseCommit = git(repo, ["rev-parse", "HEAD"]);
+      const moves = [
+        { from: "src", to: "dev/src", kind: "dir" as const },
+        { from: "tests", to: "dev/tests", kind: "dir" as const },
+      ];
+      const scan = scanReferences({ repo, baseCommit, moves });
+      const hits = scan.hits.filter((hit) => hit.file === "tests/escaped-suffix.test.ts");
+      expect(hits.some((hit) => hit.kind === "relative")).toBe(false);
+      expect(hits.some((hit) => hit.kind === "ambiguous")).toBe(true);
+      const plan = planReferenceRewrites({ hits, moves, resolutions: [] });
+      expect(plan).toMatchObject({ ok: false, reason: "rewrite_unresolved" });
     } finally {
       rmSync(repo, { recursive: true, force: true });
     }

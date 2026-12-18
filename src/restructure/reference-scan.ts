@@ -200,6 +200,29 @@ function matchingOpaqueBytes(
   return hits;
 }
 
+function mergeLineMocks(
+  candidates: Candidate[],
+  mockCandidates: readonly Candidate[],
+  { charOffset, line }: { charOffset: number; line: LineData },
+): void {
+  for (const candidate of mockCandidates) {
+    if (candidate.start >= charOffset && candidate.end <= charOffset + line.text.length) {
+      const local = {
+        ...candidate,
+        start: candidate.start - charOffset,
+        end: candidate.end - charOffset,
+      };
+      for (let index = candidates.length - 1; index >= 0; index -= 1) {
+        const existing = candidates[index];
+        if (existing && local.start < existing.end && existing.start < local.end) {
+          candidates.splice(index, 1);
+        }
+      }
+      candidates.push(local);
+    }
+  }
+}
+
 /** Scan frozen Git objects for move-related references. The worktree and Git filters are never read. */
 export function scanReferences({
   repo,
@@ -307,22 +330,7 @@ export function scanReferences({
     let charOffset = 0;
     for (const line of lines) {
       const candidates = findCandidatesForLine(line.text, entry.path, { files: paths, dirs });
-      for (const candidate of mockCandidates) {
-        if (candidate.start >= charOffset && candidate.end <= charOffset + line.text.length) {
-          const local = {
-            ...candidate,
-            start: candidate.start - charOffset,
-            end: candidate.end - charOffset,
-          };
-          for (let index = candidates.length - 1; index >= 0; index -= 1) {
-            const existing = candidates[index];
-            if (existing && local.start < existing.end && existing.start < local.end) {
-              candidates.splice(index, 1);
-            }
-          }
-          candidates.push(local);
-        }
-      }
+      mergeLineMocks(candidates, mockCandidates, { charOffset, line });
       for (const candidate of candidates) hits.push(makeHit(entry, line, candidate));
       charOffset += line.text.length + 1;
     }

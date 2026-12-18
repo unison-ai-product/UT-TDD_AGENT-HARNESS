@@ -35,6 +35,7 @@ export function vitestMockCandidates(input: {
   const methods = new Set(["mock", "doMock", "unmock", "doUnmock"]);
   const visit = (node: TypeScript.Node): void => {
     if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)) {
+      // The AST identifies the first argument; comments after its literal are valid trivia.
       const access = node.expression;
       const first = node.arguments[0];
       if (
@@ -43,11 +44,20 @@ export function vitestMockCandidates(input: {
         methods.has(access.name.text) &&
         first &&
         ts.isStringLiteral(first) &&
-        (first.text.startsWith("./") || first.text.startsWith("../")) &&
-        /^[\s]*[),]/.test(text.slice(first.getEnd(), node.end))
+        (first.text.startsWith("./") || first.text.startsWith("../"))
       ) {
         const specStart = first.getStart(ast) + 1;
         const specEnd = first.getEnd() - 1;
+        const rawSpecifier = text.slice(specStart, specEnd);
+        const pathText = first.text.split(/[?#]/, 1)[0] ?? "";
+        const suffix = first.text.slice(pathText.length);
+        const rawPathLength =
+          suffix.length === 0
+            ? rawSpecifier.length
+            : rawSpecifier.endsWith(suffix) &&
+                rawSpecifier[rawSpecifier.length - suffix.length - 1] !== "\\"
+              ? rawSpecifier.length - suffix.length
+              : undefined;
         const resolved = resolveRelativeCandidate({
           file,
           raw: first.text,
@@ -55,13 +65,22 @@ export function vitestMockCandidates(input: {
           index,
           sourceMoved,
         });
-        if (resolved)
+        if (resolved && rawPathLength === undefined)
           result.push({
             ...resolved,
             start: specStart,
             end: specEnd,
-            text: text.slice(specStart, specEnd),
+            text: rawSpecifier,
+            kind: "ambiguous",
             resolvedText: first.text,
+          });
+        else if (resolved && rawPathLength !== undefined)
+          result.push({
+            ...resolved,
+            start: specStart,
+            end: specStart + rawPathLength,
+            text: rawSpecifier.slice(0, rawPathLength),
+            resolvedText: pathText,
           });
       }
     }
