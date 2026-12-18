@@ -143,7 +143,7 @@ export function makeMoveFixture(options: MoveFixtureOptions = {}): MoveFixture {
         original,
         options.productionWrongTestDesignTarget ?? false,
       );
-    moves.sort((left, right) => left.from.localeCompare(right.from));
+    moves.sort((left, right) => Buffer.compare(Buffer.from(left.from), Buffer.from(right.from)));
     const moveTable = `${JSON.stringify(
       {
         schema_version: 1,
