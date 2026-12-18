@@ -51,7 +51,7 @@ export interface SnapshotLockModeInput {
 }
 
 export interface SnapshotLockIo {
-  mkdir(path: string): void;
+  mkdir(path: string, recursive?: boolean): void;
   writeFile(path: string, data: string): void;
   rename(from: string, to: string): void;
   link(existing: string, created: string): void;

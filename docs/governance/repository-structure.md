@@ -21,6 +21,7 @@ UT-TDD-agent-harness/
 ├── SECURITY.md                   # 脆弱性の報告方針 (GitHub private vulnerability reporting。Pack 配布物には含めない)
 ├── package.json                  # sealed Node identity (npm scripts + engines pin)
 ├── package-lock.json             # reviewed npm dependency graph (tracked)
+├── ut-tdd.product.json           # forward-compat の product manifest。home repository を宣言する
 ├── .node-version                 # reviewed Node runtime exact pin
 ├── tsconfig.json                 # TypeScript strict
 ├── vitest.config.ts              # Vitest coverage reporter config (G7 coverage-summary evidence)
