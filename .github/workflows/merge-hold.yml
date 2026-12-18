@@ -15,6 +15,13 @@ permissions:
   pull-requests: read
   issues: read
 
+# 定数の group で、全 event・全 PR を通して run を 1 本ずつ走らせる (cancel しない)。
+# GitHub は待機中の古い run を新しい run に置き換えるので、どの run も現在の事実から
+# 全 open PR の status を出し直す (resolve の --all-open)。落ちた run の分は次の run が補う。
+concurrency:
+  group: merge-hold
+  cancel-in-progress: false
+
 jobs:
   resolve:
     runs-on: ubuntu-latest
@@ -44,15 +51,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          EVENT_NAME: ${{ github.event_name }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          ISSUE_NUMBER: ${{ github.event.issue.number }}
         run: |
-          if [ "$EVENT_NAME" = "pull_request_target" ]; then
-            targets="$(node src/cli.ts pr hold-targets --pr "$PR_NUMBER")"
-          else
-            targets="$(node src/cli.ts pr hold-targets --issue "$ISSUE_NUMBER")"
-          fi
+          targets="$(node src/cli.ts pr hold-targets --all-open)"
           echo "targets=$targets" >> "$GITHUB_OUTPUT"
 
   write:
@@ -66,15 +66,8 @@ jobs:
       statuses: write
     strategy:
       fail-fast: false
-      max-parallel: 1
       matrix:
         target: ${{ fromJSON(needs.resolve.outputs.targets) }}
-    concurrency:
-      # job 単位の concurrency では matrix context が使えない (使うと startup_failure になる)。
-      # event の対象 (PR 番号 / Issue 番号) ごとの group。event をまたぐ排他にはならない。
-      # 最終的な一致は publishHoldStatus の投稿後の reconcile (現在の事実から再投稿) が保証する。
-      group: merge-hold-${{ github.event.pull_request.number || github.event.issue.number }}
-      cancel-in-progress: false
     steps:
       - name: checkout (default branch only)
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5

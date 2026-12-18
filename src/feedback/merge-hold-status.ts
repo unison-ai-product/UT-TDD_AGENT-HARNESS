@@ -164,7 +164,7 @@ export async function publishHoldStatus(input: {
     state,
     description: describe(reason, t0),
   });
-  const final = await reconcileAfterPost({
+  const final = await reconcileFailClosed({
     pr,
     head,
     posted: state,
@@ -176,6 +176,24 @@ export async function publishHoldStatus(input: {
 }
 
 const MAX_RECONCILE_ROUNDS = 3;
+
+/** 再読み取りが失敗したら、success を残さず failure を投稿する (投稿の失敗だけは呼び出し元へ伝える)。 */
+async function reconcileFailClosed(
+  input: Parameters<typeof reconcileAfterPost>[0],
+): Promise<{ state: "success" | "failure"; reason: string }> {
+  try {
+    return await reconcileAfterPost(input);
+  } catch {
+    const at = input.now?.() ?? new Date().toISOString();
+    await input.ports.createCommitStatus({
+      sha: input.head,
+      context: MERGE_HOLD_CONTEXT,
+      state: "failure",
+      description: describe("reconcile_failed", at),
+    });
+    return { state: "failure", reason: "reconcile_failed" };
+  }
+}
 
 /**
  * 確認と投稿は非原子的なので、並行する run (PR event と参照 Issue event) の古い判定が
@@ -213,6 +231,37 @@ async function reconcileAfterPost(input: {
     current = { state: desired, reason };
   }
   return current;
+}
+
+export interface HoldTarget {
+  pr: number;
+  sha: string;
+}
+
+/**
+ * 全 open PR を対象にする。workflow は 1 本ずつ走り、待機中の run は新しい run に置き換えられうるので、
+ * どの run も現在の事実から全 open PR の status を出し直す (落ちた run の分も次の run が補う)。
+ * 同じ head を共有する PR は 1 件にまとめる (判定は SHA 単位で、共有する PR を全部見る)。
+ */
+export async function resolveAllOpenTargets(input: {
+  listOpenPullRequests: (page: number) => MaybePromise<OpenPrEntry[]>;
+  viewPullRequest: (pr: number) => MaybePromise<HoldPrView>;
+}): Promise<HoldTarget[]> {
+  const numbers: number[] = [];
+  for (let page = 1; ; page += 1) {
+    const entries = await input.listOpenPullRequests(page);
+    if (entries.length === 0) break;
+    numbers.push(...entries.map((entry) => entry.number));
+  }
+  const seen = new Set<string>();
+  const targets: HoldTarget[] = [];
+  for (const pr of numbers.sort((a, b) => a - b)) {
+    const sha = (await input.viewPullRequest(pr)).headRefOid;
+    if (seen.has(sha)) continue;
+    seen.add(sha);
+    targets.push({ pr, sha });
+  }
+  return targets;
 }
 
 export interface OpenPrEntry {

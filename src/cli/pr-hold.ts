@@ -3,6 +3,7 @@ import {
   holdPullRequest,
   publishHoldStatus,
   releasePullRequest,
+  resolveAllOpenTargets,
   resolveHoldTargets,
 } from "../feedback/merge-hold-status.ts";
 import { createGhHoldPorts } from "../feedback/merge-hold-status-github.ts";
@@ -32,8 +33,17 @@ export function registerPrHoldCommands(pr: Command): void {
     )
     .option("--pr <number>", "PR number")
     .option("--issue <number>", "issue number")
-    .action(async (options: { pr?: string; issue?: string }) => {
+    .option("--all-open", "all open PRs (one per distinct head SHA)")
+    .action(async (options: { pr?: string; issue?: string; allOpen?: boolean }) => {
       const ports = createGhHoldPorts();
+      if (options.allOpen === true) {
+        const all = await resolveAllOpenTargets({
+          listOpenPullRequests: ports.listOpenPullRequests,
+          viewPullRequest: ports.viewPullRequest,
+        });
+        process.stdout.write(`${JSON.stringify(all)}\n`);
+        return;
+      }
       const numbers =
         options.pr !== undefined
           ? [Number(options.pr)]
