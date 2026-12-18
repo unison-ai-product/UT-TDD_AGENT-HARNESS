@@ -108,12 +108,7 @@ export function derivePostMovePaths(input: {
   const newTestRoot = `${candidates[1]}/`;
   const isInCandidate = (target: string, candidate: string): boolean =>
     target === `${candidate}/` || target.startsWith(`${candidate}/`);
-  if (
-    protectedFileTargets.some((target) => !isInCandidate(target, candidates[1])) ||
-    protectedDirectoryTargets.some(
-      (target) => !candidates.some((candidate) => isInCandidate(target, candidate)),
-    )
-  )
+  if (protectedFileTargets.some((target) => !isInCandidate(target, candidates[1])))
     return { ok: false, code: "prefix_split", prefix: testRoot };
   const testMoveSet = new Set(testMoves);
   const protectedPaths = mapList(

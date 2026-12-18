@@ -77,7 +77,7 @@ export function makeMoveFixture(options: MoveFixtureOptions = {}): MoveFixture {
             {
               from: "docs/design/harness/x.md",
               to: options.protectedMoveToArchive ? "docs/archive/x.md" : "design/harness/x.md",
-              kind: "file",
+              kind: "file" as const,
             },
           ]
         : []),
@@ -86,26 +86,30 @@ export function makeMoveFixture(options: MoveFixtureOptions = {}): MoveFixture {
             {
               from: bookkeeping[1],
               to: "docs/archive/design-protection-restructure-move.md",
-              kind: "file",
+              kind: "file" as const,
             },
           ]
         : []),
       ...(options.largeProtectedMove
-        ? [{ from: "docs/design/harness/bulk", to: "design/harness/bulk", kind: "dir" }]
+        ? [{ from: "docs/design/harness/bulk", to: "design/harness/bulk", kind: "dir" as const }]
         : []),
       ...(options.implementationMoveOut
-        ? [{ from: "src/a.ts", to: "product/a.ts", kind: "file" }]
+        ? [{ from: "src/a.ts", to: "product/a.ts", kind: "file" as const }]
         : []),
       ...(options.moveScriptsDirectory
-        ? [{ from: "scripts", to: "dev/scripts", kind: "dir" }]
+        ? [{ from: "scripts", to: "dev/scripts", kind: "dir" as const }]
         : []),
       ...(!options.implementationMoveOut
         ? [
-            { from: "docs/templates/p", to: "product/parts/templates/prompts", kind: "dir" },
+            {
+              from: "docs/templates/p",
+              to: "product/parts/templates/prompts",
+              kind: "dir" as const,
+            },
             {
               from: "docs/templates/v.json",
               to: "product/parts/templates/state/vmodel.json",
-              kind: "file",
+              kind: "file" as const,
             },
           ]
         : []),
@@ -119,7 +123,7 @@ export function makeMoveFixture(options: MoveFixtureOptions = {}): MoveFixture {
                   : options.postMoveTestDesign === "internal-rename"
                     ? "docs/test-design/harness/L9-unit/y.md"
                     : "dev/docs/test-design/harness/L7-unit/y.md",
-              kind: "file",
+              kind: "file" as const,
             },
           ]
         : []),
@@ -128,7 +132,7 @@ export function makeMoveFixture(options: MoveFixtureOptions = {}): MoveFixture {
             {
               from: "src/github/design-protection.test.ts",
               to: "src/github/design-protection-smoke.test.ts",
-              kind: "file",
+              kind: "file" as const,
             },
           ]
         : []),
@@ -320,8 +324,6 @@ export function makeMoveFixture(options: MoveFixtureOptions = {}): MoveFixture {
           git(root, "rm", "-q", "docs/test-design/harness/resource-kernel-fixture-manifest.yaml");
       }
     }
-    if (options.postMoveTestDesign || options.productionMoveTable)
-      writeRepoFile(root, "src/a.ts", "export const implementationEdit = true;\n");
     if (protectedMove)
       writeRepoFile(
         root,
@@ -380,7 +382,8 @@ export function makeMoveFixture(options: MoveFixtureOptions = {}): MoveFixture {
       options.largeProtectedMove ||
       options.implementationMoveOut ||
       options.moveScriptsDirectory ||
-      options.postMoveTestDesign
+      options.postMoveTestDesign ||
+      options.productionMoveTable
     ) {
       const codemodDiff = execFileSync(
         "git",
@@ -403,7 +406,7 @@ export function makeMoveFixture(options: MoveFixtureOptions = {}): MoveFixture {
           'export const design = "docs/design/harness/x.md";\nexport const userEdit = true;\n',
         );
     }
-    if (options.postMoveTestDesign)
+    if (options.postMoveTestDesign || options.productionMoveTable)
       writeRepoFile(root, "src/a.ts", "export const implementationEdit = true;\n");
     if (options.protectedMutation === "byte")
       writeRepoFile(root, "design/harness/x.md", "Original\n");

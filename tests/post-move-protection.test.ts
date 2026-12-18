@@ -236,7 +236,22 @@ describe("post-move design protection (f): split membership and transition inven
       current,
       moveTable: moveTable([moves[0] as (typeof moves)[number], { ...moves[1], to: "misc/td" }]),
     });
-    expect(wrongRoot).toEqual({ ok: false, code: "prefix_split", prefix: "docs/test-design/" });
+    expect(wrongRoot.protectedDirectoryTargets).toEqual(["misc/td/"]);
+    const wrongRootReadiness = api.checkPostMoveProtectionReady({
+      derived: wrongRoot,
+      structureDoc: structureDoc(current),
+      oldPrefixes: ["docs/test-design/"],
+      transitionalRows: oldRows.map((path) => ({ path })),
+      dualRootPaths: {
+        implementation: ["src/"],
+        protected: ["docs/test-design/", "dev/docs/test-design/"],
+      },
+      trackedFiles: ["src/a.ts", moves[0]?.to ?? "", "misc/td/legacy/a.md", ...oldRows],
+    });
+    expect(wrongRootReadiness.failures).toContainEqual({
+      code: "structure_table_mismatch",
+      prefix: "docs/test-design/",
+    });
   });
 
   it("CANDIDATE-U-PLACEGUARD-050: rejects an omitted new dual-root candidate", async () => {
