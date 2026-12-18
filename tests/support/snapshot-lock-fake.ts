@@ -86,8 +86,16 @@ export class FakeLockFs {
   removeDir(name: string): void {
     const path = lockPath(name).replace(/\/$/, "");
     this.directories.delete(path);
-    for (const dir of [...this.directories]) if (dir.startsWith(`${path}/`)) this.directories.delete(dir);
-    for (const file of [...this.files.keys()]) if (file.startsWith(`${path}/`)) this.files.delete(file);
+    for (const dir of [...this.directories])
+      if (dir.startsWith(`${path}/`)) this.directories.delete(dir);
+    for (const file of [...this.files.keys()])
+      if (file.startsWith(`${path}/`)) this.files.delete(file);
+  }
+  removeLockDir(): void {
+    for (const dir of [...this.directories])
+      if (dir === LOCK_DIR || dir.startsWith(`${LOCK_DIR}/`)) this.directories.delete(dir);
+    for (const file of [...this.files.keys()])
+      if (file.startsWith(`${LOCK_DIR}/`)) this.files.delete(file);
   }
   seedGen(generation: number, record: SnapshotLockRecord): void {
     this.seed(lockPath(`gen-${generation}.json`), JSON.stringify(record));
