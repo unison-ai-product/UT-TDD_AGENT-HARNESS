@@ -22,14 +22,24 @@ export function registerPrHoldCommands(pr: Command): void {
       );
     });
   pr.command("hold-targets")
-    .description("print open PRs that reference an issue (Closes / Refs) as a JSON array")
-    .requiredOption("--issue <number>", "issue number")
-    .action((options: { issue: string }) => {
+    .description(
+      "print the PRs to write merge-hold for, as a JSON array of {pr, sha} (--pr N, or --issue N for open PRs that reference it)",
+    )
+    .option("--pr <number>", "PR number")
+    .option("--issue <number>", "issue number")
+    .action((options: { pr?: string; issue?: string }) => {
       const ports = createGhHoldPorts();
-      const targets = resolveHoldTargets({
-        issue: Number(options.issue),
-        listOpenPullRequests: ports.listOpenPullRequests,
-      });
+      const numbers =
+        options.pr !== undefined
+          ? [Number(options.pr)]
+          : resolveHoldTargets({
+              issue: Number(options.issue),
+              listOpenPullRequests: ports.listOpenPullRequests,
+            });
+      const targets = numbers.map((number) => ({
+        pr: number,
+        sha: ports.viewPullRequest(number).headRefOid,
+      }));
       process.stdout.write(`${JSON.stringify(targets)}\n`);
     });
   pr.command("hold")

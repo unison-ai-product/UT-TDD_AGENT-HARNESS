@@ -25,6 +25,8 @@ export interface CommitStatusEntry {
 export interface HoldStatusPorts {
   viewPullRequest: (pr: number) => HoldPrView;
   readHoldFacts: (pr: number) => HoldFacts;
+  /** その SHA を head に持つ open な PR の番号 (status は SHA 単位なので、同じ head を共有する PR を全部見る)。 */
+  listOpenPullRequestsWithHead: (sha: string) => number[];
   /** 新しい順。 */
   listCommitStatuses: (sha: string) => CommitStatusEntry[];
   createCommitStatus: (input: {
@@ -74,7 +76,57 @@ export function parseObservedAt(description: string): number | null {
   return Number.isNaN(time) ? null : time;
 }
 
-/** §7 の処理 1〜4。1 本の PR の `merge-hold` を書く。 */
+/** ページ送りで全件を集める。空の page か perPage 未満の page で止まる。 */
+export function collectPaged<T>(
+  fetchPage: (page: number) => T[],
+  perPage: number,
+  maxPages = 50,
+): T[] {
+  const all: T[] = [];
+  for (let page = 1; page <= maxPages; page += 1) {
+    const entries = fetchPage(page);
+    all.push(...entries);
+    if (entries.length < perPage) break;
+  }
+  return all;
+}
+
+interface Observation {
+  head: string;
+  /** PR 番号 → 事実。対象は `pr` と、同じ head を共有する open な PR。 */
+  facts: Map<number, HoldFacts>;
+}
+
+function observe(ports: HoldStatusPorts, pr: number): Observation {
+  const head = ports.viewPullRequest(pr).headRefOid;
+  const numbers = new Set([pr, ...ports.listOpenPullRequestsWithHead(head)]);
+  const facts = new Map<number, HoldFacts>();
+  for (const number of [...numbers].sort((a, b) => a - b)) {
+    facts.set(number, safeReadFacts(ports, number));
+  }
+  return { head, facts };
+}
+
+function snapshot(observation: Observation): string {
+  return JSON.stringify([
+    observation.head,
+    [...observation.facts].map(([number, facts]) => [number, normalizeFacts(facts)]),
+  ]);
+}
+
+/** SHA 単位の判定。同じ head の PR のどれか 1 つでも hold なら failure (自分の理由はそのまま、他の PR は `pr#N:` を付ける)。 */
+function decideForSha(observation: Observation, pr: number): string[] {
+  const reasons: string[] = [];
+  for (const [number, facts] of observation.facts) {
+    const decision = evaluateHold(facts);
+    for (const reason of decision.reasons) {
+      reasons.push(number === pr ? reason : `pr#${number}:${reason}`);
+    }
+  }
+  return reasons;
+}
+
+/** §7 の処理 1〜4。PR の head の `merge-hold` を書く。status は SHA ごとなので判定も SHA 単位 (同じ head の PR を全部見る)。 */
 export function publishHoldStatus(input: {
   pr: number;
   ports: HoldStatusPorts;
@@ -82,18 +134,14 @@ export function publishHoldStatus(input: {
 }): HoldStatusResult {
   const { pr, ports } = input;
   const t0 = input.now?.() ?? new Date().toISOString();
-  const head = ports.viewPullRequest(pr).headRefOid;
-  const first = safeReadFacts(ports, pr);
-  const decision = evaluateHold(first);
-  let state: "success" | "failure" = decision.deny ? "failure" : "success";
-  let reason = decision.deny ? decision.reasons.join(",") : "no hold";
-  if (state === "success") {
-    const second = safeReadFacts(ports, pr);
-    const headAgain = ports.viewPullRequest(pr).headRefOid;
-    if (headAgain !== head || normalizeFacts(first) !== normalizeFacts(second)) {
-      state = "failure";
-      reason = "hold_facts_changed";
-    }
+  const first = observe(ports, pr);
+  const head = first.head;
+  const denied = decideForSha(first, pr);
+  let state: "success" | "failure" = denied.length > 0 ? "failure" : "success";
+  let reason = denied.length > 0 ? denied.join(",") : "no hold";
+  if (state === "success" && snapshot(observe(ports, pr)) !== snapshot(first)) {
+    state = "failure";
+    reason = "hold_facts_changed";
   }
   const latest = ports.listCommitStatuses(head).find((s) => s.context === MERGE_HOLD_CONTEXT);
   const existingAt = latest === undefined ? null : parseObservedAt(latest.description);

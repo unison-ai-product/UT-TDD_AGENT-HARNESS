@@ -1,11 +1,12 @@
 import { execFileSync } from "node:child_process";
 import { GH_COMMAND_TIMEOUT_MS, ghCommandEnv } from "../github/gh-command.ts";
 import { readGhHoldFacts } from "./merge-hold-github.ts";
-import type {
-  CommitStatusEntry,
-  HoldActionPorts,
-  HoldStatusPorts,
-  OpenPrEntry,
+import {
+  type CommitStatusEntry,
+  collectPaged,
+  type HoldActionPorts,
+  type HoldStatusPorts,
+  type OpenPrEntry,
 } from "./merge-hold-status.ts";
 
 function gh(args: string[]): string {
@@ -23,8 +24,25 @@ export function createGhHoldPorts(): HoldStatusPorts &
     viewPullRequest: (pr) =>
       JSON.parse(gh(["pr", "view", String(pr), "--json", "headRefOid,state"])),
     readHoldFacts: (pr) => readGhHoldFacts(pr, execFileSync as never),
+    // 新しい順。対象 context の最新を見落とさないよう、ページ送りで全件を読む。
     listCommitStatuses: (sha): CommitStatusEntry[] =>
-      JSON.parse(gh(["api", `repos/{owner}/{repo}/commits/${sha}/statuses?per_page=100`])),
+      collectPaged<CommitStatusEntry>(
+        (page) =>
+          JSON.parse(
+            gh(["api", `repos/{owner}/{repo}/commits/${sha}/statuses?per_page=100&page=${page}`]),
+          ),
+        100,
+      ),
+    listOpenPullRequestsWithHead: (sha) =>
+      collectPaged<{ number: number; head?: { sha?: string } }>(
+        (page) =>
+          JSON.parse(
+            gh(["api", `repos/{owner}/{repo}/pulls?state=open&per_page=100&page=${page}`]),
+          ),
+        100,
+      )
+        .filter((entry) => entry.head?.sha === sha)
+        .map((entry) => entry.number),
     createCommitStatus: ({ sha, context, state, description }) => {
       gh([
         "api",

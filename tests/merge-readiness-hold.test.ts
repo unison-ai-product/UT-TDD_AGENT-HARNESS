@@ -6,6 +6,7 @@ import { parse as parseYaml } from "yaml";
 import type { HoldFacts } from "../src/feedback/merge-hold.ts";
 import {
   type CommitStatusEntry,
+  collectPaged,
   type HoldActionPorts,
   type HoldStatusPorts,
   holdPullRequest,
@@ -29,14 +30,23 @@ interface Recorder {
   ports: HoldStatusPorts;
 }
 
-function recorder(input: { reads: HoldFacts[]; existing?: CommitStatusEntry[] }): Recorder {
+function recorder(input: {
+  reads: HoldFacts[];
+  existing?: CommitStatusEntry[];
+  sharing?: Record<number, HoldFacts[]>;
+}): Recorder {
   const statuses: Recorder["statuses"] = [];
   let read = 0;
+  const sharedReads: Record<number, number> = {};
   return {
     statuses,
     ports: {
       viewPullRequest: () => ({ headRefOid: HEAD, state: "OPEN" }),
-      readHoldFacts: () => {
+      listOpenPullRequestsWithHead: () => [9, ...Object.keys(input.sharing ?? {}).map(Number)],
+      readHoldFacts: (pr) => {
+        const own = input.sharing?.[pr];
+        if (own !== undefined)
+          return own[Math.min(sharedReads[pr] ?? 0, own.length - 1)] as HoldFacts;
         const facts = input.reads[Math.min(read, input.reads.length - 1)] as HoldFacts;
         read += 1;
         return facts;
@@ -125,6 +135,73 @@ describe("merge-hold status (CANDIDATE-U-MRDY-011)", () => {
   });
 });
 
+describe("同じ head SHA を共有する PR (CANDIDATE-U-MRDY-011 の SHA 単位の判定)", () => {
+  const run = (rec: Recorder, pr = 9) => publishHoldStatus({ pr, ports: rec.ports, now: () => T0 });
+
+  it("CANDIDATE-U-MRDY-011 (i) 同じ SHA の PR B が hold なら、hold の無い PR A の判定も failure", () => {
+    // PR 9 (A) は hold 無し、PR 10 (B) は hold あり。どちらの event から走っても failure になる。
+    const rec = recorder({
+      reads: [clean],
+      sharing: { 10: [{ ...clean, prLabels: ["hold"] }] },
+    });
+    run(rec);
+    expect(rec.statuses).toHaveLength(1);
+    expect(rec.statuses[0]?.state).toBe("failure");
+    expect(rec.statuses[0]?.description).toBe(`pr#10:hold_pr_label at=${T0}`);
+  });
+
+  it("CANDIDATE-U-MRDY-011 (j) 同じ SHA のどの PR にも hold が無ければ success", () => {
+    const rec = recorder({ reads: [clean], sharing: { 10: [clean] } });
+    run(rec);
+    expect(rec.statuses.map((s) => s.state)).toEqual(["success"]);
+  });
+
+  it("CANDIDATE-U-MRDY-011 (k) 同じ SHA の PR の hold が 2 回の読み取りの間に付いたら hold_facts_changed", () => {
+    const rec = recorder({
+      reads: [clean],
+      sharing: { 10: [clean, { ...clean, prLabels: ["hold"] }] },
+    });
+    // 読み取り回数は PR ごとに数える。2 回目の観測で PR 10 の事実が変わる。
+    const original = rec.ports.readHoldFacts;
+    const counts: Record<number, number> = {};
+    rec.ports.readHoldFacts = (pr) => {
+      counts[pr] = (counts[pr] ?? 0) + 1;
+      return pr === 10
+        ? counts[pr] === 1
+          ? clean
+          : { ...clean, prLabels: ["hold"] }
+        : original(pr);
+    };
+    run(rec);
+    expect(rec.statuses.map((s) => [s.state, s.description])).toEqual([
+      ["failure", `hold_facts_changed at=${T0}`],
+    ]);
+  });
+});
+
+describe("ページ送り (merge-hold の最新 status の取りこぼし防止)", () => {
+  it("CANDIDATE-U-MRDY-011 (l) 2 ページ目にある新しい merge-hold の failure を読んで、古い判定を書かない", () => {
+    const pages: CommitStatusEntry[][] = [
+      Array.from({ length: 100 }, (_, i) => ({
+        context: `other-${i}`,
+        state: "success",
+        description: "",
+      })),
+      [{ context: "merge-hold", state: "failure", description: `hold_pr_label at=${LATER}` }],
+    ];
+    const asked: number[] = [];
+    const all = collectPaged((page) => {
+      asked.push(page);
+      return pages[page - 1] ?? [];
+    }, 100);
+    expect(asked).toEqual([1, 2]);
+    const rec = recorder({ reads: [clean], existing: all });
+    const result = publishHoldStatus({ pr: 9, ports: rec.ports, now: () => T0 });
+    expect(result.reason).toBe("stale_decision_skipped");
+    expect(rec.statuses).toHaveLength(0);
+  });
+});
+
 describe("merge-hold targets (CANDIDATE-U-MRDY-012)", () => {
   it("CANDIDATE-U-MRDY-012 open な PR を全ページ読み、Closes / Refs の PR だけを選ぶ (検索 API は使わない)", () => {
     const pages = [
@@ -202,11 +279,11 @@ describe("merge-hold.yml の静的検査 (CANDIDATE-U-MRDY-013)", () => {
     }
   });
 
-  it("CANDIDATE-U-MRDY-013 write job の concurrency は job 単位 merge-hold-pr-<matrix.pr>、cancel しない。workflow 単位は無い", () => {
+  it("CANDIDATE-U-MRDY-013 write job の concurrency は job 単位 merge-hold-sha-<matrix.target.sha>、cancel しない。workflow 単位は無い", () => {
     expect(doc.concurrency).toBeUndefined();
-    expect(doc.jobs.write?.concurrency?.group).toBe(`merge-hold-pr-${"$"}{{ matrix.pr }}`);
+    expect(doc.jobs.write?.concurrency?.group).toBe(`merge-hold-sha-${"$"}{{ matrix.target.sha }}`);
     expect(doc.jobs.write?.concurrency?.["cancel-in-progress"]).toBe(false);
-    expect(text).not.toMatch(/merge-hold-issue/);
+    expect(text).not.toMatch(/merge-hold-(issue|pr)-/);
   });
 });
 
