@@ -1,0 +1,249 @@
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { parse as parseYaml } from "yaml";
+import type { HoldFacts } from "../src/feedback/merge-hold.ts";
+import {
+  type CommitStatusEntry,
+  type HoldActionPorts,
+  type HoldStatusPorts,
+  holdPullRequest,
+  publishHoldStatus,
+  releasePullRequest,
+  resolveHoldTargets,
+} from "../src/feedback/merge-hold-status.ts";
+
+// Issue #2793 / L7-merge-readiness-required-check-test-design (CANDIDATE-U-MRDY-011〜014、PR-B: merge-hold 部分)。
+// gh は port で注入し、実ネットワークは使わない。
+
+const HEAD = "a".repeat(40);
+const T0 = "2026-12-18T05:00:00.000Z";
+const EARLIER = "2026-12-18T04:00:00.000Z";
+const LATER = "2026-12-18T06:00:00.000Z";
+
+const clean: HoldFacts = { prLabels: [], issues: [], unreadable: [], labelsReadable: true };
+
+interface Recorder {
+  statuses: Array<{ sha: string; context: string; state: string; description: string }>;
+  ports: HoldStatusPorts;
+}
+
+function recorder(input: {
+  reads: HoldFacts[];
+  existing?: CommitStatusEntry[];
+}): Recorder {
+  const statuses: Recorder["statuses"] = [];
+  let read = 0;
+  return {
+    statuses,
+    ports: {
+      viewPullRequest: () => ({ headRefOid: HEAD, state: "OPEN" }),
+      readHoldFacts: () => {
+        const facts = input.reads[Math.min(read, input.reads.length - 1)] as HoldFacts;
+        read += 1;
+        return facts;
+      },
+      listCommitStatuses: () => input.existing ?? [],
+      createCommitStatus: (status) => void statuses.push(status),
+    },
+  };
+}
+
+const issue7 = (state: "OPEN" | "CLOSED", labels: string[]): HoldFacts => ({
+  ...clean,
+  issues: [{ number: 7, state, labels }],
+});
+
+describe("merge-hold status (CANDIDATE-U-MRDY-011)", () => {
+  const run = (rec: Recorder) => publishHoldStatus({ pr: 9, ports: rec.ports, now: () => T0 });
+
+  it("CANDIDATE-U-MRDY-011 (a) ラベル無しは success", () => {
+    const rec = recorder({ reads: [clean] });
+    run(rec);
+    expect(rec.statuses).toEqual([
+      { sha: HEAD, context: "merge-hold", state: "success", description: `no hold at=${T0}` },
+    ]);
+  });
+
+  it("CANDIDATE-U-MRDY-011 (b) PR の hold ラベルは failure hold_pr_label", () => {
+    const rec = recorder({ reads: [{ ...clean, prLabels: ["hold"] }] });
+    run(rec);
+    expect(rec.statuses).toHaveLength(1);
+    expect(rec.statuses[0]?.state).toBe("failure");
+    expect(rec.statuses[0]?.description).toBe(`hold_pr_label at=${T0}`);
+  });
+
+  it("CANDIDATE-U-MRDY-011 (c) open な参照 Issue の hold は failure hold_issue:#7", () => {
+    const rec = recorder({ reads: [issue7("OPEN", ["hold"])] });
+    run(rec);
+    expect(rec.statuses[0]?.state).toBe("failure");
+    expect(rec.statuses[0]?.description).toBe(`hold_issue:#7 at=${T0}`);
+  });
+
+  it("CANDIDATE-U-MRDY-011 (d) closed な参照 Issue の hold は success", () => {
+    const rec = recorder({ reads: [issue7("CLOSED", ["hold"])] });
+    run(rec);
+    expect(rec.statuses[0]?.state).toBe("success");
+  });
+
+  it("CANDIDATE-U-MRDY-011 (e) Issue のラベルを読めなければ failure hold_labels_unreadable", () => {
+    const rec = recorder({ reads: [{ ...clean, unreadable: [7] }] });
+    run(rec);
+    expect(rec.statuses[0]?.state).toBe("failure");
+    expect(rec.statuses[0]?.description).toBe(`hold_labels_unreadable at=${T0}`);
+  });
+
+  it("CANDIDATE-U-MRDY-011 (f) 1 回目と 2 回目で hold が変わったら failure hold_facts_changed、success は 0 回", () => {
+    const rec = recorder({ reads: [clean, issue7("OPEN", ["hold"])] });
+    run(rec);
+    expect(rec.statuses.map((s) => s.state)).toEqual(["failure"]);
+    expect(rec.statuses[0]?.description).toBe(`hold_facts_changed at=${T0}`);
+  });
+
+  it("CANDIDATE-U-MRDY-011 (g) at= が t0 より新しい既存の status があれば書かない (stale_decision_skipped)", () => {
+    const rec = recorder({
+      reads: [clean],
+      existing: [{ context: "merge-hold", state: "failure", description: `hold_pr_label at=${LATER}` }],
+    });
+    const result = run(rec);
+    expect(rec.statuses).toHaveLength(0);
+    expect(result.reason).toBe("stale_decision_skipped");
+    expect(result.written).toBe(false);
+  });
+
+  it("CANDIDATE-U-MRDY-011 (h) at= が t0 より古い既存の status は上書きして success を 1 回書く", () => {
+    const rec = recorder({
+      reads: [clean],
+      existing: [{ context: "merge-hold", state: "failure", description: `hold_pr_label at=${EARLIER}` }],
+    });
+    run(rec);
+    expect(rec.statuses).toEqual([
+      { sha: HEAD, context: "merge-hold", state: "success", description: `no hold at=${T0}` },
+    ]);
+  });
+});
+
+describe("merge-hold targets (CANDIDATE-U-MRDY-012)", () => {
+  it("CANDIDATE-U-MRDY-012 open な PR を全ページ読み、Closes / Refs の PR だけを選ぶ (検索 API は使わない)", () => {
+    const pages = [
+      [
+        { number: 11, body: "Closes #7" },
+        { number: 12, body: "Refs #8" },
+      ],
+      [{ number: 13, body: "説明\n\nRefs #7" }],
+    ];
+    const asked: number[] = [];
+    const targets = resolveHoldTargets({
+      issue: 7,
+      listOpenPullRequests: (page) => {
+        asked.push(page);
+        return pages[page - 1] ?? [];
+      },
+    });
+    expect(targets).toEqual([11, 13]);
+    expect(asked).toEqual([1, 2, 3]);
+  });
+});
+
+describe("merge-hold.yml の静的検査 (CANDIDATE-U-MRDY-013)", () => {
+  const text = readFileSync(join(".github", "workflows", "merge-hold.yml"), "utf8");
+  const doc = parseYaml(text) as {
+    on: Record<string, unknown>;
+    permissions?: Record<string, string>;
+    concurrency?: unknown;
+    jobs: Record<
+      string,
+      {
+        permissions?: Record<string, string>;
+        concurrency?: { group?: string; "cancel-in-progress"?: boolean };
+        steps?: Array<{ uses?: string; with?: Record<string, unknown> }>;
+      }
+    >;
+  };
+
+  it("CANDIDATE-U-MRDY-013 trigger は pull_request_target と issues だけ", () => {
+    expect(Object.keys(doc.on).sort()).toEqual(["issues", "pull_request_target"]);
+  });
+
+  it("CANDIDATE-U-MRDY-013 permissions は contents/pull-requests/issues の read と statuses の write だけ", () => {
+    const blocks = [doc.permissions, ...Object.values(doc.jobs).map((job) => job.permissions)];
+    const allowed: Record<string, string> = {
+      contents: "read",
+      "pull-requests": "read",
+      issues: "read",
+      statuses: "write",
+    };
+    for (const block of blocks) {
+      for (const [scope, level] of Object.entries(block ?? {})) expect(allowed[scope]).toBe(level);
+    }
+    expect(doc.jobs.write?.permissions?.statuses).toBe("write");
+  });
+
+  it("CANDIDATE-U-MRDY-013 PR の head を checkout も参照もせず、secret を使わない", () => {
+    expect(text).not.toMatch(/github\.event\.pull_request\.head/);
+    expect(text).not.toMatch(/github\.head_ref/);
+    expect(text).not.toMatch(/secrets\./);
+    for (const job of Object.values(doc.jobs)) {
+      for (const step of job.steps ?? []) {
+        if (step.uses?.startsWith("actions/checkout@")) {
+          expect(JSON.stringify(step.with ?? {})).not.toMatch(/head|refs\/pull/);
+        }
+      }
+    }
+  });
+
+  it("CANDIDATE-U-MRDY-013 action は full SHA で pin する", () => {
+    for (const job of Object.values(doc.jobs)) {
+      for (const step of job.steps ?? []) {
+        if (step.uses !== undefined) expect(step.uses).toMatch(/@[0-9a-f]{40}$/);
+      }
+    }
+  });
+
+  it("CANDIDATE-U-MRDY-013 write job の concurrency は job 単位 merge-hold-pr-<matrix.pr>、cancel しない。workflow 単位は無い", () => {
+    expect(doc.concurrency).toBeUndefined();
+    expect(doc.jobs.write?.concurrency?.group).toBe("merge-hold-pr-${{ matrix.pr }}");
+    expect(doc.jobs.write?.concurrency?.["cancel-in-progress"]).toBe(false);
+    expect(text).not.toMatch(/merge-hold-issue/);
+  });
+});
+
+describe("pr hold / release (CANDIDATE-U-MRDY-014)", () => {
+  function actions(): { calls: string[]; ports: HoldActionPorts } {
+    const calls: string[] = [];
+    return {
+      calls,
+      ports: {
+        addLabel: (pr, label) => void calls.push(`addLabel:${pr}:${label}`),
+        removeLabel: (pr, label) => void calls.push(`removeLabel:${pr}:${label}`),
+        disableAutoMerge: (pr) => void calls.push(`disableAutoMerge:${pr}`),
+        commentPullRequest: (pr, body) => void calls.push(`comment:${pr}:${body}`),
+      },
+    };
+  }
+
+  it("CANDIDATE-U-MRDY-014 hold はラベルと予約解除の両方、comment と receipt に理由を残す。release はラベルを外す", () => {
+    const root = mkdtempSync(join(tmpdir(), "mrdy014-"));
+    try {
+      const { calls, ports } = actions();
+      const held = holdPullRequest({ repoRoot: root, pr: 5, reason: "二回目の review 待ち", ports, now: () => T0 });
+      expect(calls).toEqual([
+        "addLabel:5:hold",
+        "disableAutoMerge:5",
+        "comment:5:merge hold: 二回目の review 待ち",
+      ]);
+      const receipt = JSON.parse(readFileSync(held.receiptPath, "utf8"));
+      expect(receipt).toMatchObject({ receiptKind: "hold", pr: 5, action: "hold", reason: "二回目の review 待ち" });
+      // review dispatch が読む receipts/ には置かない (未知の kind が invalid_receipt_fields になるため)。
+      expect(existsSync(join(root, ".ut-tdd", "review", "receipts"))).toBe(false);
+
+      calls.length = 0;
+      releasePullRequest({ repoRoot: root, pr: 5, ports, now: () => LATER });
+      expect(calls).toEqual(["removeLabel:5:hold"]);
+      expect(readdirSync(join(root, ".ut-tdd", "review", "hold-receipts"))).toHaveLength(2);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
