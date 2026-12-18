@@ -1,6 +1,11 @@
 import { TextDecoder } from "node:util";
 import { listTreeFiles, readBlobs, type TreeEntry } from "./git-tree.ts";
-import { byteCompare, type Candidate, prepareCandidateFinder } from "./reference-candidates.ts";
+import {
+  byteCompare,
+  type Candidate,
+  prepareCandidateFinder,
+  vitestMockCandidates,
+} from "./reference-candidates.ts";
 
 export interface MoveEntry {
   from: string;
@@ -290,9 +295,21 @@ export function scanReferences({
     }
     const before = hits.length;
     const lines = lineEntries(blob);
+    const mockCandidates = vitestMockCandidates(text, entry.path, moves, paths, dirs);
+    let charOffset = 0;
     for (const line of lines) {
       const candidates = findCandidatesForLine(line.text, entry.path, { files: paths, dirs });
+      for (const candidate of mockCandidates) {
+        if (candidate.start >= charOffset && candidate.end <= charOffset + line.text.length) {
+          candidates.push({
+            ...candidate,
+            start: candidate.start - charOffset,
+            end: candidate.end - charOffset,
+          });
+        }
+      }
       for (const candidate of candidates) hits.push(makeHit(entry, line, candidate));
+      charOffset += line.text.length + 1;
     }
     fileSummaries.push({
       file: entry.path,
