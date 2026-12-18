@@ -121,8 +121,7 @@ export function combineOrigins(results) {
   const suppliedOrigins = results.map((result) => result?.origin);
   if (
     suppliedOrigins.some((origin) => !ORIGINS.includes(origin)) ||
-    new Set(suppliedOrigins).size !== ORIGINS.length ||
-    ORIGINS.some((origin) => !suppliedOrigins.includes(origin)) ||
+    new Set(suppliedOrigins).size !== suppliedOrigins.length ||
     results.some(
       (result) => !Number.isInteger(result?.exit) || !Object.values(EXIT).includes(result.exit),
     )
