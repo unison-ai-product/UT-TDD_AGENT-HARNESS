@@ -8,6 +8,12 @@ import {
 export { buildTrustedRestructureExpectedTree } from "./design-protection-restructure-expected-tree.ts";
 
 import {
+  checkPostMoveProtectionReady,
+  derivePostMovePaths,
+} from "../placement/post-move-protection.ts";
+import { TRANSITIONAL_PLACEMENT_ROWS } from "../schema/file-placement-table.ts";
+import { dualRootDirs } from "../shared/dual-root-docs.ts";
+import {
   BOOKKEEPING_PATHS,
   changedPaths,
   deriveGatePaths,
@@ -174,7 +180,92 @@ export function evaluateRestructureMove(input: {
     treeOid: trusted.treeOid,
     headTreeOid,
   };
-  result.reasons = compareRestructureTrees(input, prepared, generated);
+  const protectedSet = new Set(input.paths.protected);
+  const sourceProtected = input.paths.protected.filter(
+    (prefix) => !(prefix.startsWith("dev/") && protectedSet.has(prefix.slice("dev/".length))),
+  );
+  const sourcePaths = {
+    implementation: [...input.paths.implementation],
+    protected: sourceProtected,
+  };
+  const derived = derivePostMovePaths({
+    current: sourcePaths,
+    moveTable: { moves: prepared.moves },
+  });
+  const readinessFindings: { code: string; path?: string; detail?: string }[] = [];
+  if (!derived.ok) {
+    readinessFindings.push({
+      code: "restructure-readiness-failed",
+      path: derived.prefix,
+      detail: derived.code,
+    });
+  } else {
+    const treeFiles = [...trusted.treeEntries.values()]
+      .filter((entry) => entry.type === "blob")
+      .map((entry) => entry.path)
+      .sort();
+    const structurePath = dualRootDirs("docs/governance")
+      .map((root) => `${root}/repository-structure.md`)
+      .find((path) => trusted.treeEntries.has(path));
+    if (!structurePath) {
+      readinessFindings.push({
+        code: "restructure-readiness-failed",
+        path: "repository-structure.md",
+        detail: "missing from expected tree",
+      });
+    } else {
+      try {
+        const structureEntry = trusted.treeEntries.get(structurePath);
+        if (!structureEntry) throw new Error("structure entry missing");
+        const structureDoc = decodeUtf8(input.git.run(["cat-file", "blob", structureEntry.oid]));
+        const dualRootPaths = {
+          implementation: [...input.paths.implementation],
+          protected: [
+            ...new Set([
+              ...input.paths.protected,
+              ...sourceProtected.flatMap((prefix) =>
+                dualRootDirs(prefix.replace(/\/$/, "")).map((root) => `${root}/`),
+              ),
+            ]),
+          ].sort(),
+        };
+        const oldPrefixes = sourceProtected.filter((prefix) =>
+          prepared.moves.some((move) => {
+            const from = move.from.replace(/\/$/, "");
+            const root = prefix.replace(/\/$/, "");
+            return from === root || from.startsWith(`${root}/`) || root.startsWith(`${from}/`);
+          }),
+        );
+        const readiness = checkPostMoveProtectionReady({
+          derived,
+          dualRootPaths,
+          transitionalRows: TRANSITIONAL_PLACEMENT_ROWS.flatMap((row) =>
+            row.path.endsWith("/")
+              ? [...prepared.t0.keys()]
+                  .filter((path) => path.startsWith(row.path))
+                  .map((path) => ({ ...row, path }))
+              : [row],
+          ),
+          structureDoc,
+          trackedFiles: treeFiles,
+          oldPrefixes,
+        });
+        if (!readiness.ok)
+          readinessFindings.push(
+            ...readiness.failures.map((failure) => ({
+              code: `restructure-readiness-${failure.code}`,
+              path: failure.prefix,
+            })),
+          );
+      } catch (error) {
+        readinessFindings.push({
+          code: "restructure-readiness-failed",
+          detail: errorMessage(error),
+        });
+      }
+    }
+  }
+  result.reasons = [...compareRestructureTrees(input, prepared, generated), ...readinessFindings];
   return { ok: result.reasons.length === 0, result };
 }
 

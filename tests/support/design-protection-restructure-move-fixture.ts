@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { aggregateContractReport } from "../../src/restructure/contract-report-aggregation.ts";
 import type { ReferenceCodemodReport } from "../../src/restructure/reference-codemod.ts";
 import {
@@ -282,7 +282,7 @@ export function makeMoveFixture(options: MoveFixtureOptions = {}): MoveFixture {
         options.postMoveTestDesign === "wrong-root"
           ? "dev/docs/governance/y.md"
           : "dev/docs/test-design/harness/L7-unit/y.md";
-      mkdirSync(join(root, target, ".."), { recursive: true });
+      mkdirSync(dirname(join(root, target)), { recursive: true });
       git(root, "mv", "docs/test-design/harness/y.md", target);
       if (options.postMoveTestDesign === "extra-target")
         writeRepoFile(root, "dev/docs/test-design/extra.md", "extra target\n");
