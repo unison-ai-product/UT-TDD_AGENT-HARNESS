@@ -11,7 +11,7 @@ issue: 2483
 owner: PM
 ---
 
-> 状態: draft (Issue #2808 による §3(e) root 拡張を提案中)。既存契約は 2026-12-10 に Issue #2483 で confirmed。今回の変更は review PASS 後に両文書を再確認し、frontmatter とこの状態行を confirmed に戻す。
+> 改訂履歴: Issue #2483 で 2026-12-10 に confirmed。Issue #2808 で §3(e) の root 拡張を提案中。状態は frontmatter を正とし、review PASS 後に L6/L7 を対で再確認する。
 
 > **L6 contract marker**: 本書は UTV4-AC-102 (UTV4-FR-086) の「要件変更を 1 つの単位 (Issue) として扱い、影響一覧を添付し、一覧に未対応が残る間は閉じさせない」仕組みの契約である。対応 oracle は対の L7 の `U-CHGUNIT-001`〜`008`。
 

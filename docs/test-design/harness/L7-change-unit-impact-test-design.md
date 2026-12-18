@@ -8,7 +8,7 @@ issue: 2483
 owner: PM
 ---
 
-> 状態: draft (Issue #2808 による U-CHGUNIT-008 拡張を提案中)。既存契約は 2026-12-10 に Issue #2483 で confirmed。review PASS 後に L6 と対で再確認し、frontmatter とこの状態行を confirmed に戻す。
+> 改訂履歴: Issue #2483 で 2026-12-10 に confirmed。Issue #2808 で U-CHGUNIT-008 の root 拡張を提案中。状態は frontmatter を正とし、review PASS 後に L6/L7 を対で再確認する。
 
 # 要件変更の単位と閉じる前の検査 テスト設計 (Issue #2483)
 
