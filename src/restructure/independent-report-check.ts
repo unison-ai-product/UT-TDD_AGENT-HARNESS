@@ -107,12 +107,13 @@ function sourceSpans(d: DecodedReport, trees: Trees, add: (r: Check8FailureReaso
   }
 }
 
-function listConsistency(
-  d: DecodedReport,
-  resolution: SelectedResolution,
-  members: ReadonlySet<string>,
-  add: (r: Check8FailureReason) => void,
-): void {
+function listConsistency(input: {
+  report: DecodedReport;
+  resolution: SelectedResolution;
+  members: ReadonlySet<string>;
+  add: (r: Check8FailureReason) => void;
+}): void {
+  const { report: d, resolution, members, add } = input;
   for (const group of d.classes) {
     if (group.name === "prose_bare" && group.occurrences.some((o) => members.has(o.file))) {
       add("prose_bare_member_in_M");
@@ -295,7 +296,7 @@ export function verifyReport(input: CheckPostMoveInput, dir: string): Check8Outc
   const sameList = d.mPaths.length === ordered.length && ordered.every((p, i) => d.mPaths[i] === p);
   const digest = sha256Hex(ordered.length === 0 ? Buffer.alloc(0) : `${ordered.join("\n")}\n`);
   if (!sameList || d.mDigest !== digest) add("report_data_invalid");
-  listConsistency(d, resolution, members, add);
+  listConsistency({ report: d, resolution, members, add });
   const urls = loadUrlPolicy(dir);
   const noOps = noOpChecks({ report: d, moves, trees, resolution, urls, add });
   return finish(found, { moves, noOps, mPaths: [...members], resolution, urls });
