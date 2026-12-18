@@ -484,7 +484,7 @@ describe("post-move design protection (f): gate with derived paths", () => {
       current: CURRENT,
       moveTable: TABLE,
     }) as ProtectionPaths;
-    const { root, base } = repo();
+    const { root } = repo();
     try {
       const added = change(root, () => {
         w(root, "product/a.ts", "b\n");
