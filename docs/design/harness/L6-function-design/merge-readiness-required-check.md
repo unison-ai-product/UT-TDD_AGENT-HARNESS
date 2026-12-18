@@ -1,7 +1,7 @@
 ---
 layer: L6
 artifact_type: design_doc
-status: confirmed
+status: draft
 owner: PM
 sub_doc: function-spec
 artifact_role: topic_merge_readiness_required_check
@@ -134,7 +134,7 @@ hold は head の外の状態なので、local の status には入れない。l
 新しい workflow `.github/workflows/merge-hold.yml`:
 
 - **trigger**: `pull_request_target` (`types: [opened, reopened, synchronize, edited, labeled, unlabeled, ready_for_review]`) と `issues` (`types: [labeled, unlabeled, closed, reopened]`)。`edited` は本文の `Closes` / `Refs` の変更を拾う。`harness-check.yml` には足さない (ラベルのたびに全回帰が走り、`cancel-in-progress` で本体の run を止めうるため)。
-- **job の構成と直列化**: job `resolve` が対象の PR の組を決め、job `write` が対象の PR ごとの matrix で判定と書き込みをする。`pull_request_target` の event では対象はその PR 1 本。`issues` の event では、open な PR を `gh pr list --state open --json number,body` で全件 (ページ送りを含む) 取り、`readGhHoldFacts` と同じ参照の parser でその Issue を `Closes` / `Refs` する PR を選ぶ。検索 API (index の反映が遅れうる) は使わない。job `write` の concurrency は job 単位の `merge-hold-pr-${{ matrix.pr }}`、`cancel-in-progress: false` とする。これで PR の event と Issue の event のどちらから来た書き込みも、同じ PR については 1 本ずつ順に走る。待機中の run は新しい run に置き換えられうるが、新しい run は置き換えた event より後に事実を読むので、最後に走る run が最新のラベルを反映する。workflow 単位の concurrency は置かない。`harness-check` の group とは別である。
+- **job の構成と直列化**: job `resolve` が対象の PR の組を決め、job `write` が対象の PR ごとの matrix で判定と書き込みをする。`pull_request_target` の event では対象はその PR 1 本。`issues` の event では、open な PR を `gh pr list --state open --json number,body` で全件 (ページ送りを含む) 取り、`readGhHoldFacts` と同じ参照の parser でその Issue を `Closes` / `Refs` する PR を選ぶ。検索 API (index の反映が遅れうる) は使わない。job `write` の concurrency は job 単位の `merge-hold-${{ github.event.pull_request.number || github.event.issue.number }}`、`cancel-in-progress: false` とし、`strategy.max-parallel: 1` を付ける。job 単位の `concurrency.group` では `matrix` context が使えず、使うと workflow が `startup_failure` で起動しない (#2849 で実測)。そのため、当初案の `merge-hold-pr-${{ matrix.pr }}` は採らない。group は event の対象 (PR の event なら PR 番号、Issue の event なら Issue 番号) ごとの 1 本になり、同じ event の中で複数の PR を書く matrix は `max-parallel: 1` で 1 本ずつ順に走る。待機中の run は新しい run に置き換えられうるが、新しい run は置き換えた event より後に事実を読むので、最後に走る run が最新のラベルを反映する。残る穴は、PR の event と Issue の event が別の group になり、同じ PR へ並行に書きうることである。この競合は concurrency では直列化せず、I12 の 2 回の読み取りの一致と、description の `at=` が新しい既存の status を上書きしない guard で守る (後から終わった古い判定が新しい status を巻き戻さない)。workflow 単位の concurrency は置かない。`harness-check` の group とは別である。
 - **permissions**: `contents: read`、`pull-requests: read`、`issues: read`、`statuses: write`。secret は使わない。
 - **code**: 既定ブランチだけを checkout する。PR の head は checkout せず、実行もしない (`pull_request_target` で PR の code を走らせない、という GitHub の推奨に従う)。このため判定の code は PR 自身が書き換えられない。
 - **処理**: `ut-tdd pr hold-status --pr <N>` が次の順で 1 本の PR を処理する。
@@ -200,7 +200,7 @@ hold は head の外の状態なので、local の status には入れない。l
 - I9: `ut-tdd pr merge` は `ut-tdd/merge-readiness` と `merge-hold` の status を判定に使わない。
 - I10: `merge-hold` の判定の code は既定ブランチの code で、PR の head を checkout も実行もしない。
 - I11: `failure` / `pending` の判定で予約しない。`failure` を書いたときは予約を外す。
-- I12: `merge-hold` の書き込みは、どの event から来ても PR ごとの 1 つの concurrency group で直列に走る。`success` は 2 回の読み取りで事実が一致したときだけ書き、description の `at=` が新しい既存の status を上書きしない。
+- I12: `merge-hold` の書き込みは、同じ event の対象については concurrency group と `max-parallel: 1` で直列に走る。PR の event と Issue の event の間の並行書き込みは group では直列化されないので、次の 2 つで守る。`success` は 2 回の読み取りで事実が一致したときだけ書き、description の `at=` が新しい既存の status を上書きしない。
 - I13: merge された head の `merge-hold` の `success` は、観測の時刻 `at=<t0>` が `merged_at` 以前の最新のラベルの event より新しいものだけを有効とする (status の `created_at` では判断しない)。そうでなければ事後照合が `merged_with_stale_hold_check` を出す。
 - 親設計の I3〜I5、I7 はそのまま有効である。I6 は §11 の 4 の範囲だけ緩める。
 
