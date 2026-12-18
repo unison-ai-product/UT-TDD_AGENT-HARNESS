@@ -34,7 +34,10 @@ import {
   registeredPackTests,
   walkPackBytes,
 } from "./support/pack-build-inputs-wiring-assertions.ts";
-import { fixtureBuildInputMappings } from "./support/pack-build-inputs-wiring-oracle.ts";
+import {
+  fixtureBuildInputMappings,
+  projectedBuildInputMappings,
+} from "./support/pack-build-inputs-wiring-oracle.ts";
 import {
   useSyntheticPrivacyHome,
   writeSyntheticPrivacyDenylist,
@@ -309,9 +312,8 @@ describe("U-PKBIN sync-pack / package wiring", () => {
     "U-PKBIN-020: 移動後 source から既存 C1 名へ bytes を同期し Pack path を保つ",
     ["pack", 75_000],
     () => {
-      const movedMappings = seedBuildInputMappings.filter(
-        ({ sourcePath, c1Name }) => sourcePath !== c1Name,
-      );
+      const projected = projectedBuildInputMappings();
+      const movedMappings = projected.filter(({ sourcePath, c1Name }) => sourcePath !== c1Name);
       expect(movedMappings.length).toBeGreaterThan(0);
       const source = cloneSource("c020", (root) => {
         for (const { sourcePath, c1Name } of movedMappings) {
@@ -325,17 +327,8 @@ describe("U-PKBIN sync-pack / package wiring", () => {
       }
 
       const packDir = join(scratchRoot, "c020-pack");
-      git(scratchRoot, [
-        "clone",
-        "--quiet",
-        "--shared",
-        "--no-tags",
-        "-c",
-        "core.autocrlf=false",
-        seedRoot,
-        packDir,
-      ]);
-      const before = walkPackBytes(packDir);
+      mkdirSync(packDir, { recursive: true });
+      const before = walkPackBytes(seedRoot);
       const result = runDistribution(source, privacyHome.path, [
         "sync-pack",
         "--repo-dir",
@@ -356,7 +349,7 @@ describe("U-PKBIN sync-pack / package wiring", () => {
         count: seedBuildInputs.length,
         paths: seedBuildInputs,
       });
-      for (const { sourcePath, c1Name } of seedBuildInputMappings) {
+      for (const { sourcePath, c1Name } of projected) {
         expect(existsSync(join(packDir, c1Name))).toBe(true);
         expect(
           readFileSync(join(packDir, c1Name)).equals(readFileSync(join(source, sourcePath))),

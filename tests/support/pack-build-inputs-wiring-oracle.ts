@@ -65,8 +65,7 @@ export const FIXTURE_PACK_BUILD_INPUT_C1_NAMES = [
 ].sort();
 const FIXTURE_SELECTED_PLACEMENT_IDS = new Set(PRODUCTION_ROW_IDS);
 
-export function fixtureBuildInputMappings(sourcePaths: readonly string[]): PackBuildInputMapping[] {
-  const tree = new Set(sourcePaths);
+function fixtureMappings(tree: ReadonlySet<string> | undefined): PackBuildInputMapping[] {
   return FIXTURE_PACK_BUILD_INPUT_C1_NAMES.map((c1Name) => {
     const candidates = new Set([c1Name]);
     for (const row of TARGET_PLACEMENT_ROWS) {
@@ -89,9 +88,22 @@ export function fixtureBuildInputMappings(sourcePaths: readonly string[]): PackB
         candidates.add(row.target);
       }
     }
+    if (!tree) {
+      const targets = [...candidates].filter((path) => path !== c1Name);
+      if (targets.length > 1) throw new Error(`ambiguous placement for ${c1Name}`);
+      return { c1Name, sourcePath: targets[0] ?? c1Name };
+    }
     const present = [...candidates].filter((candidate) => tree.has(candidate));
     if (present.length !== 1)
       throw new Error(`fixture expected one source for ${c1Name}: ${JSON.stringify(present)}`);
     return { c1Name, sourcePath: present[0] as string };
   });
+}
+
+export function fixtureBuildInputMappings(sourcePaths: readonly string[]): PackBuildInputMapping[] {
+  return fixtureMappings(new Set(sourcePaths));
+}
+
+export function projectedBuildInputMappings(): PackBuildInputMapping[] {
+  return fixtureMappings(undefined);
 }
