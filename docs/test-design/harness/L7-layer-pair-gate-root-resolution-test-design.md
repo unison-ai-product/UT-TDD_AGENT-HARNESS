@@ -7,6 +7,7 @@ pair_artifact: docs/design/harness/L6-function-design/layer-pair-gate-root-resol
 status: draft
 updated: 2026-12-18
 issue: 2876
+owner: PM
 ---
 
 # Static layer-pair gate の L2 pair root 解決テスト設計 (Issue #2876)
@@ -16,9 +17,9 @@ issue: 2876
 ## 1. 共通の検証方法
 
 - 各 root layout は他の候補を含まない一時 repo に構成する。L2 fixture は confirmed の wireframe 1 本を含み、pair 側も confirmed で正しい逆参照を持つ。
-- root 解決 fixture の正本は resolveVModelRoots。期待 path は L6 §3.1 と本番移動表の既存 file row から照合する。
+- root 解決 fixture の正本は resolveVModelRoots と src/schema/file-placement-table.ts の TPR-033。r2 JSON は path の照合例だけに使い、runtime が読む入力とはしない。
 - public-path 候補は evaluateStaticGate({ gate: "G2", repoRoot }) を実際に呼び、applicable=true、成功/失敗、mock=missing の有無を別々に assert する。
-- analyzeLayerPairGate の直接候補では "L2" string 入力と { layer: "L2", l10PairPath } object 入力を別々に呼ぶ。既存 string API の旧 harness 固定 path 互換性を残す。
+- analyzeLayerPairGate の直接候補では "L2" string 入力と { layer: "L2", l10PairPath } object 入力を別々に呼ぶ。既存 string API の旧 harness literal は #2237 keep として自動置換せず、互換性を残す。
 
 ## 2. 候補 oracle
 

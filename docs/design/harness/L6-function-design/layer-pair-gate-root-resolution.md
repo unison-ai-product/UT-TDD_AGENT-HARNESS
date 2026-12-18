@@ -11,7 +11,7 @@ issue: 2876
 owner: PM
 ---
 
-> **L6 contract marker (draft)**: evaluateLayerPairGate(gate, layer, repoRoot) は既存の resolveVModelRoots(repoRoot).testDesignRoot と本番移動表の L10-ux-validation-test-design.md の行から、L2 wireframe.md が参照すべき pair_artifact を layout ごとに決める。候補 oracle は対の L7 が定める。
+> **L6 contract marker**: evaluateLayerPairGate(gate, layer, repoRoot) は既存の resolveVModelRoots(repoRoot).testDesignRoot と src/schema/file-placement-table.ts の TPR-033 から、L2 wireframe.md が参照すべき pair_artifact を layout ごとに決める。r2 JSON は照合例であり、runtime input ではない。候補 oracle は対の L7 が定める。
 
 # Static layer-pair gate の L2 pair root 解決 — 関数設計 (Issue #2876)
 
@@ -24,9 +24,10 @@ src/gate/static.ts の evaluateLayerPairGate が L2 の wireframe.md に要求�
 ## 2. 根拠となる既存データと入口
 
 - src/shared/design-root.ts の resolveVModelRoots(repoRoot) が testDesignRoot を選ぶ。両 harness root が存在する場合は dev/docs/test-design/harness を優先し、次に docs/test-design/harness、consumer root の docs/test-design を選ぶ。
-- 本番移動表 docs/governance/candidates/v4-roadmap/migration/issue2234-move-table-production-r2.json の既存 file row は docs/test-design/harness/L10-ux-validation-test-design.md を dev/docs/test-design/harness/L11-ux/L11-ux-validation-test-design.md へ移す。新しい移動規則や row は作らない。
+- 新 harness の path を決める実行時の正本は src/schema/file-placement-table.ts の既存 TPR-033 (cls=dev、target=dev/docs/test-design/harness/L11-ux/、sourceDir=TEST_DESIGN、from=10、to=11) である。TPR-033 の target と filename mapping に従い、L2 wireframe の pair_artifact を決める。新しい行や別の移動規則は作らない。
+- docs/governance/candidates/v4-roadmap/migration/issue2234-move-table-production-r2.json は同じ from/to を照合するための例に限る。runtime は開発用の移動表 JSON を読まず、依存もしない。Pack に同 JSON が含まれない consumer でも、同梱済みの schema 行と既存 resolver だけで判定できる。
 - public entry は evaluateStaticGate({ gate: "G2", repoRoot }) → evaluateLayerPairGate("G2", "L2", repoRoot)。evaluateLayerPairGate は既存の resolveVModelRoots を使い、読み取った PairDoc に対して analyzeLayerPairGate を呼ぶ。
-- analyzeLayerPairGate(docs, gate, "L2") の既存 string API は、旧 harness の docs/test-design/harness/L10-ux-validation-test-design.md を使う後方互換入力として維持する。layout-aware な判定は object 入力の l10PairPath を通す。
+- analyzeLayerPairGate(docs, gate, "L2") の既存 string API は、旧 harness の literal docs/test-design/harness/L10-ux-validation-test-design.md を使う後方互換入力として維持する。切替時にこの literal を自動置換しないことは Issue #2237 の keep 判定であり、codemod も書き換えない。layout-aware な判定は object 入力の l10PairPath を通す。
 
 ## 3. 契約
 
@@ -40,7 +41,7 @@ L2 wireframe.md の参照先は、resolveVModelRoots(repoRoot).testDesignRoot �
 | docs/test-design/harness | docs/test-design/harness/L10-ux-validation-test-design.md |
 | docs/test-design | docs/test-design/L10-ux-validation-test-design.md |
 
-新 harness では test-design root に旧 filename を単純連結しない。表にない推測 path を作らず、既存 row の destination を使う。旧 harness と consumer では従来どおり選択 root に旧 filename を連結する。
+新 harness では test-design root に旧 filename を単純連結しない。TPR-033 の既存 target mapping を使い、r2 JSON は runtime 入力にしない。旧 harness と consumer では従来どおり選択 root に旧 filename を連結する。
 
 ### 3.2 不変条件
 
