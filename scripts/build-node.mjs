@@ -1,3 +1,4 @@
+import "../src/runtime/windows-hide.ts";
 import { build } from "esbuild";
 import { execFileSync } from "node:child_process";
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
@@ -103,7 +104,6 @@ function invokedAsMain(moduleUrl, entryPath) {
 }
 
 async function main() {
-  await import("../src/runtime/windows-hide.ts");
   const root = resolve(process.env.UT_TDD_REPO_ROOT ?? process.cwd());
   const output = resolve(process.argv[2] ?? resolve(root, "dist/node-generations/manual/ut-tdd.mjs"));
   const metafile = resolve(process.argv[3] ?? `${output}.metafile.json`);
