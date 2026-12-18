@@ -2424,6 +2424,7 @@ program
       },
     ) => {
       const mode = opts.mode ?? detectMode().mode;
+      const detectedMode = opts.mode ? detectMode().mode : undefined;
       let checklist = null;
       const checklistMessages: string[] = [];
       try {
@@ -2436,6 +2437,7 @@ program
       const review = evaluateGateReview({
         gate: id,
         mode,
+        detectedMode,
         reviewKind: opts.reviewKind,
         workerModel: opts.workerModel,
         reviewerModel: opts.reviewerModel,
