@@ -20,6 +20,8 @@ import {
   IMPL_PLAN_TRACE_BASELINE,
   loadImplPlanTraceInput,
 } from "../src/lint/impl-plan-trace.ts";
+import { resolveDesignRoot } from "../src/shared/design-root.ts";
+import { dualRootDirs, listDualRootFiles } from "../src/shared/dual-root-docs.ts";
 import { heavyAfterAll, heavyBeforeAll } from "./support/hook-bounds.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 import { headSnapshotRoot } from "./support/workspace-roots.ts";
@@ -210,7 +212,13 @@ describe("Impl-Plan-Trace module ownership candidates (U-IPT-007..011)", () => {
     const snapshotRoot = headSnapshotRoot();
     detachedRepoInput = loadImplPlanTraceInput(snapshotRoot);
     expect(detachedRepoInput.srcFiles.length).toBeGreaterThan(0);
-    expect(existsSync(join(snapshotRoot, "docs/design"))).toBe(true);
+    // 設計文書は旧配置と移動後の両 root を読む。解決した design root の下に実文書が在ることを確かめる (#2876)。
+    const designRoot = resolveDesignRoot(snapshotRoot);
+    expect(
+      listDualRootFiles(snapshotRoot, "docs/design", /\.md$/).filter((path) =>
+        path.startsWith(`${designRoot}/`),
+      ).length,
+    ).toBeGreaterThan(0);
     expect(detachedRepoInput.tracedPaths.size).toBeGreaterThan(0);
 
     mutationRoot = mkdtempSync(join(tmpdir(), "impl-plan-trace-module-mutation-"));
@@ -222,9 +230,10 @@ describe("Impl-Plan-Trace module ownership candidates (U-IPT-007..011)", () => {
     const mutationSource = join(mutationRoot, "src", mutationModule, "probe.ts");
     mkdirSync(join(mutationSource, ".."), { recursive: true });
     writeFileSync(mutationSource, "export {};\n", "utf8");
-    cpSync(join(snapshotRoot, "docs", "design"), join(mutationRoot, "docs", "design"), {
-      recursive: true,
-    });
+    for (const dir of dualRootDirs("docs/design")) {
+      if (existsSync(join(snapshotRoot, dir)))
+        cpSync(join(snapshotRoot, dir), join(mutationRoot, dir), { recursive: true });
+    }
     expect(
       existsSync(join(mutationRoot, "docs/design/harness/L6-function-design/module-drift.md")),
     ).toBe(true);

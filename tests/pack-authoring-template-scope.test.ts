@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
@@ -14,6 +14,7 @@ import {
   validateAuthoringArtifactSet,
   validateAuthoringTemplateInventory,
 } from "../src/setup/index.ts";
+import { placedRepoPath } from "./support/placed-repo-path.ts";
 
 // team 定義の projection は #1119 群4 で退役した。旧 path は inventory のどの面にも現れてはならない。
 const retiredTeamSource = ".ut-tdd/teams/example-review-team.yaml";
@@ -29,6 +30,8 @@ function trackedSourcePaths(): string[] {
   return execFileSync("git", ["ls-files", "-z"]).toString("utf8").split("\0").filter(Boolean);
 }
 
+const TEMPLATE_ROOTS = ["docs/templates", "product/parts/templates"] as const;
+
 const planRetirementInputs = (() => {
   const root = process.cwd();
   const walkFiles = (directory: string): string[] =>
@@ -36,20 +39,25 @@ const planRetirementInputs = (() => {
       const path = `${directory}/${entry.name}`;
       return entry.isDirectory() ? walkFiles(path) : entry.isFile() ? [path] : [];
     });
-  const templatePaths = walkFiles("docs/templates");
+  // 旧配置 (`docs/templates`) と移動先 (`product/parts/templates`) の両方を読む。§6 の slot は旧配置の名前から
+  // 既存の目標構造の写しで実在する方を引く (#2876)。
+  const templatePaths = TEMPLATE_ROOTS.filter((dir) => existsSync(join(root, dir))).flatMap(
+    walkFiles,
+  );
+  const placed = (legacyPath: string) => placedRepoPath(root, legacyPath);
+  const vmodelReadme = placed("docs/templates/vmodel/README.md");
   const templateBytes = templatePaths.map((path) => ({
     path,
     bytes: readFileSync(join(root, path), "utf8"),
   }));
-  const vmodelIndex =
-    templateBytes.find(({ path }) => path === "docs/templates/vmodel/README.md")?.bytes ?? "";
+  const vmodelIndex = templateBytes.find(({ path }) => path === vmodelReadme)?.bytes ?? "";
   const slotPaths = [...vmodelIndex.matchAll(/^\|\s*`DOC-[^`]+`\s*\|\s*`([^`]+\.md)`/gm)].map(
-    ([, path]) => `docs/templates/vmodel/${path}`,
+    ([, path]) => placed(`docs/templates/vmodel/${path}`),
   );
   const optionalPaths = [
     ...vmodelIndex.matchAll(/^\|\s*\d{3}\s*\|.*`optional\/([^`]+\.md)`\s*\|/gm),
-  ].map(([, path]) => `docs/templates/vmodel/optional/${path}`);
-  const section6Paths = ["docs/templates/vmodel/README.md", ...slotPaths, ...optionalPaths];
+  ].map(([, path]) => placed(`docs/templates/vmodel/optional/${path}`));
+  const section6Paths = [vmodelReadme, ...slotPaths, ...optionalPaths];
   const frontmatter = new Map<string, string | null>(
     templateBytes
       .filter(({ path }) => path.endsWith(".md"))
@@ -70,7 +78,8 @@ const planRetirementInputs = (() => {
     mirror,
     inventory: readFileSync(join(root, "src", "setup", "authoring-template-inventory.ts"), "utf8"),
     canary: readFileSync(join(root, "scripts", "pack-canary-acceptance.mjs"), "utf8"),
-    vmodelState: readFileSync(join(root, "docs", "templates", "state", "vmodel.json"), "utf8"),
+    vmodelReadme,
+    vmodelState: readFileSync(join(root, placed("docs/templates/state/vmodel.json")), "utf8"),
   };
 })();
 
@@ -302,7 +311,7 @@ describe("Issue #482 canonical Pack authoring inventory", () => {
     expect(optionalPaths).toHaveLength(27);
     expect(section6Paths).toHaveLength(49);
     expect(new Set(section6Paths).size).toBe(49);
-    expect(section6Paths[0]).toBe("docs/templates/vmodel/README.md");
+    expect(section6Paths[0]).toBe(planRetirementInputs.vmodelReadme);
     const availablePaths = new Set(templateBytes.map(({ path }) => path));
     expect(section6Paths.filter((path) => !availablePaths.has(path))).toEqual([]);
     expect(section6Paths.filter((path) => !frontmatter.get(path)?.trim())).toEqual([]);

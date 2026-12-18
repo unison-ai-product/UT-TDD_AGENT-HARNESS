@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { findReference } from "../src/search/index.ts";
+import { resolveDesignRoot } from "../src/shared/design-root.ts";
 import { stableId } from "../src/stable-id.ts";
 import { deriveArtifactProgressDecision } from "../src/state-db/artifact-progress-decision.ts";
 import {
@@ -41,9 +42,8 @@ import { projectRuntimeTestRunFromSessionEvent as projectRuntimeTestRunFromSessi
 import { claudeProjectSlug } from "../src/state-db/token-tracker.ts";
 
 const hasSourceScreenDocs = () =>
-  existsSync(join(process.cwd(), "docs", "design", "harness", "L2-screen", "screen-list.md")) &&
-  existsSync(
-    join(process.cwd(), "docs", "design", "harness", "L1-requirements", "screen-requirements.md"),
+  ["L2-screen/screen-list.md", "L1-requirements/screen-requirements.md"].every((doc) =>
+    existsSync(join(process.cwd(), resolveDesignRoot(process.cwd()), doc)),
   );
 
 describe("SECRET_PATTERN word-boundary anchoring", () => {
