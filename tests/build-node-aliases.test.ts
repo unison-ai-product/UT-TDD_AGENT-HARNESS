@@ -3,8 +3,9 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { afterAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { buildNodeAliasSources } from "../scripts/build-node-aliases.ts";
+import { heavyAfterAll } from "./support/hook-bounds.ts";
 import {
   FIXTURE_PACK_BUILD_INPUT_C1_NAMES,
   projectedBuildInputMappings,
@@ -29,9 +30,9 @@ const fixturePaths = [
 const projectedPaths = new Map(
   projectedBuildInputMappings().map(({ c1Name, sourcePath }) => [c1Name, sourcePath]),
 );
-const templateConsumerSpecifiers = [
+const vmodelConsumerSpecifiers = [
   ...readFileSync(join(repoRoot, "src/setup/vmodel-template-assets.ts"), "utf8").matchAll(
-    /require\(["'](ut-tdd-vmodel-templates\/[^"']+)["']\)/g,
+    /require\(["'](ut-tdd-vmodel-(?:templates\/[^"']+|document-catalog))["']\)/g,
   ),
 ].map((match) => match[1] as string);
 const aliasC1Names = [
@@ -162,22 +163,18 @@ function buildFixture(layout: "old" | "moved" | "mixed", invalid?: "missing" | "
   for (const [index, c1Name] of aliasC1Names.entries()) {
     if (invalid === "missing" && c1Name === "docs/process/gates.md") continue;
     const path = sourcePath(c1Name, layout, index);
-    writeFixtureFile(root, path, `fixture-source:${path}\nfixture-name:${c1Name}\n`);
+    writeFixtureFile(root, path, `fixture-source:${path}`);
   }
   if (invalid === "duplicate") {
-    writeFixtureFile(root, "docs/process/gates.md", "fixture-source:docs/process/gates.md\n");
-    writeFixtureFile(
-      root,
-      "dev/docs/process/gates.md",
-      "fixture-source:dev/docs/process/gates.md\n",
-    );
+    writeFixtureFile(root, "docs/process/gates.md", "fixture-source:docs/process/gates.md");
+    writeFixtureFile(root, "dev/docs/process/gates.md", "fixture-source:dev/docs/process/gates.md");
   }
   for (const [index, c1Name] of fixturePaths.entries()) {
     if (!aliasC1Names.includes(c1Name))
       writeFixtureFile(
         root,
         sourcePath(c1Name, layout, index),
-        `fixture-source:${sourcePath(c1Name, layout, index)}\nfixture-name:${c1Name}\n`,
+        `fixture-source:${sourcePath(c1Name, layout, index)}`,
       );
   }
   execFileSync("git", ["add", "-A"], { cwd: root, windowsHide: true });
@@ -202,7 +199,7 @@ function buildFixture(layout: "old" | "moved" | "mixed", invalid?: "missing" | "
   };
 }
 
-afterAll(() => {
+heavyAfterAll("teardown", () => {
   for (const root of tempRoots) removeTestTree(root);
 });
 
@@ -217,9 +214,19 @@ describe("scripts/build-node.mjs source aliases (#2234)", () => {
   });
 
   it("U-PKBIN-024..026: compares every vmodel require and detects key/source oracle mutations", () => {
-    expect(templateConsumerSpecifiers).toHaveLength(51);
+    expect(vmodelConsumerSpecifiers).toHaveLength(51);
+    const templateConsumerSpecifiers = vmodelConsumerSpecifiers.filter((key) =>
+      key.startsWith("ut-tdd-vmodel-templates/"),
+    );
+    expect(templateConsumerSpecifiers).toHaveLength(50);
+    expect(
+      vmodelConsumerSpecifiers.filter((key) => key === "ut-tdd-vmodel-document-catalog"),
+    ).toHaveLength(1);
     const templateAliases = aliasKeys.filter((key) => key.startsWith("ut-tdd-vmodel-templates/"));
     expect(new Set(templateConsumerSpecifiers)).toEqual(new Set(templateAliases));
+    expect(new Set(vmodelConsumerSpecifiers)).toEqual(
+      new Set(aliasKeys.filter((key) => key.startsWith("ut-tdd-vmodel-"))),
+    );
     expect(templateAliases).toContain("ut-tdd-vmodel-templates/README.md");
     expect(templateAliases.some((key) => key.startsWith("ut-tdd-vmodel-templates/optional/"))).toBe(
       true,
