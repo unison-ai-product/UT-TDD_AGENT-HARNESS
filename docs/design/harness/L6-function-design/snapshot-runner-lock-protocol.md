@@ -58,9 +58,9 @@ issue: 1665
 
 初回の `prepare()` は従来どおり `lockDir`、`queue/`、`tmp/` を用意する。待機セッションまたは acquired handle の寿命中に cleanup 等で `tmp/` だけが無くなった場合、既存の `prepare()` が使う `mkdir(tmp/)` 操作を共有して `tmp/` のみを再作成してよい。これは一時領域の補修であり、世代・claim・queue の再構築ではない。
 
-修復を行える条件はすべて満たすこと: `lockDir` と `queue/` が既に存在すること、現在世代の連続性と読み取りが正常であること、waiter 自身の queue claim がその取得の `lockId`・identity と一致して有効であること、release では handle が現在の世代記録の所有者と一致し `released-<g>` がまだ無いこと。既存世代や claim の読み取りが unavailable / malformed、世代が欠落、queue claim や handle の所有権が不一致、または条件を確かめられない場合は `tmp/` を作り直さず、既存の失敗扱いへ進む。修復が失敗した場合も同じである。世代記録、queue dir、lockDir を作成・変更・削除せず、link と release marker の排他規則は変えない。
+修復を行える条件はすべて満たすこと: `lockDir` と `queue/` が既に存在すること、現在世代の連続性と読み取りが正常であること、waiter 自身の queue claim がその取得の `lockId`・identity と一致して有効であること、かつ待機者が次世代を試す直前の世代が `free` または `stale` であること。release では handle の `lockId`・世代が現在世代記録の所有者と一致し、`released-<g>` がまだ無いこと。既存世代や claim の読み取りが unavailable / malformed、世代が欠落、queue claim や handle の所有権が不一致、または条件を確かめられない場合は `tmp/` を作り直さず、既存の失敗扱いへ進む。修復が失敗した場合も同じである。世代記録、queue dir、lockDir を作成・変更・削除せず、link と release marker の排他規則は変えない。
 
-待機セッションでは、`attempt` の直前にこの条件を確かめる。別の有効な世代が現れている場合は修復せず、通常の walk / wait 判定へ戻る。解放では marker 作成の直前に同じ条件で `tmp/` のみを補修する。release の失敗は引き続き例外を投げず、`release-failed` を出して run の終了コードを変えない。新規 acquisition は既存の full `prepare()` を続けて用いる。
+待機セッションでは、`attempt` の直前にこの条件を確かめる。別の有効な世代が現れている場合は修復せず、通常の walk / wait 判定へ戻る。解放では marker 作成の直前に同じ条件を確かめる。`released-<g>` が既にある場合は既解放として既存の `EEXIST` の no-op 契約を保ち、`tmp/` を修復しない。marker が無く、所有者等の条件を満たす場合だけ `tmp/` を補修する。release の失敗は引き続き例外を投げず、`release-failed` を出して run の終了コードを変えない。新規 acquisition は既存の full `prepare()` を続けて用いる。
 
 **世代 `n + 1` への link を試してよいのは、同じ取得の中で `gen-<n>.json` を読み、世代 `n` を `free` か `stale` と判定した後だけである** (`n = 0` は `gen-1.json` が無いと読んだ後)。hint の値や一覧から番号を推して link することはしない (I3)。
 
