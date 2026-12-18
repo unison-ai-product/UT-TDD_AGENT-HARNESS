@@ -323,6 +323,7 @@ describe("Vitest mock lifecycle codemod candidates", () => {
       expect(source.subarray(hit.offset, hit.end).toString("utf8")).toBe("../src/stable.ts");
       const plan = planReferenceRewrites({ hits, moves, resolutions: [] });
       expect(plan).toEqual({ ok: true, edits: [] });
+      if (!plan.ok) throw new Error(JSON.stringify(plan));
       const rewritten = rewriteBlob(source, plan.edits);
       expect(rewritten.ok).toBe(true);
       if (!rewritten.ok) throw new Error(JSON.stringify(rewritten));
