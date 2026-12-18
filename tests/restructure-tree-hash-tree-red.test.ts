@@ -49,6 +49,34 @@ describe("restructure tree hash: tree computation (Red)", () => {
     });
   });
 
+  // 010 と record-red の 045 など、no-trust 経路の Red は既定 fixture の CRLF blob (`scripts/run.ps1`) が
+  // trusted でない checkout を汚すことで成り立つ。改行設定の override は trusted baseline だけにかかる
+  // (#2765)。この oracle はその理由を固定する。no-trust 経路で CRLF を扱う実装が入ったらこの oracle が
+  // 失敗するので、そのときに 010・045 の Red を Green へ移す。
+  greenOracle(
+    "CANDIDATE-U-RTREEHASH-010 (Red の理由): the no-trust checkout is dirty only because of the CRLF blob",
+    (t) => {
+      withScenario((s) => {
+        const run = api(t).runVerification(verifyInput(s, s.head()));
+        t.expect(run.exit).toBe(2);
+        t.expect(run.classification).toBe("checkout_dirty");
+        t.expect(run.result).toBeUndefined();
+      });
+      const files = baseFiles();
+      delete files["scripts/run.ps1"];
+      withScenario(
+        (s) => {
+          const run = api(t).runVerification(verifyInput(s, s.head()));
+          t.expect(run.exit).toBe(0);
+          t.expect(run.result.expected_tree).toBe(s.expectedTree);
+          t.expect(run.result.actual_tree).toBe(s.expectedTree);
+          t.expect(run.result.match).toBe(true);
+        },
+        { files },
+      );
+    },
+  );
+
   redWithPreparationPair(
     "CANDIDATE-U-RTREEHASH-011: untracked and ignored files never affect the result",
     (t) => {

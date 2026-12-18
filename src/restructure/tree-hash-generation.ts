@@ -37,14 +37,7 @@ function trustedGateFailure(
     return failed("table_invalid", missing, 1);
   if (codes.has("restructure-input-missing") || codes.has("restructure-hand-edits-missing"))
     return failed("input_missing", missing);
-  if (codes.has("restructure-codemod-failed"))
-    return {
-      exit: 4,
-      classification: "codemod_stopped",
-      codemodClassification: missing,
-      ok: false,
-      missing: [],
-    };
+  // restructure-codemod-failed と未知の code は、どちらも codemod_stopped (exit 4) にする。
   return {
     exit: 4,
     classification: "codemod_stopped",
