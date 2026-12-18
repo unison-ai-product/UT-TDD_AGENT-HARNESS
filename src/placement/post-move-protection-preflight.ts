@@ -51,8 +51,10 @@ export function postMoveReadinessRequired(input: {
     trackedFiles: input.trustedBaseFiles,
     trackedTrees: input.trustedBaseTrees,
   });
-  if (!production.ok) return true;
-  return !samePlacementMoveSources(input.moves, production.moves);
+  // A prepared t0 is already a complete trusted tree. Missing placement sources therefore prove
+  // that this is a partial move; other registry/inventory failures remain fail-closed.
+  if (!production.ok) return production.code !== "source_missing";
+  return samePlacementMoveSources(input.moves, production.moves);
 }
 
 export function evaluateTrustedPostMoveReadiness(input: ReadinessInput): {

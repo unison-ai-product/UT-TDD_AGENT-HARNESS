@@ -95,6 +95,9 @@ export function makeMoveFixture(options: MoveFixtureOptions = {}): MoveFixture {
       ...(options.implementationMoveOut
         ? [{ from: "src/a.ts", to: "product/a.ts", kind: "file" }]
         : []),
+      ...(options.moveScriptFile
+        ? [{ from: "scripts/fixture-extra.sh", to: "dev/scripts/fixture-extra.sh", kind: "file" }]
+        : []),
       ...(!options.implementationMoveOut
         ? [
             { from: "docs/templates/p", to: "product/parts/templates/prompts", kind: "dir" },
@@ -112,7 +115,9 @@ export function makeMoveFixture(options: MoveFixtureOptions = {}): MoveFixture {
               to:
                 options.postMoveTestDesign === "wrong-root"
                   ? "dev/docs/governance/y.md"
-                  : "dev/docs/test-design/harness/L7-unit/y.md",
+                  : options.postMoveTestDesign === "internal-rename"
+                    ? "docs/test-design/harness/L9-unit/y.md"
+                    : "dev/docs/test-design/harness/L7-unit/y.md",
               kind: "file",
             },
           ]
@@ -264,6 +269,12 @@ export function makeMoveFixture(options: MoveFixtureOptions = {}): MoveFixture {
       mkdirSync(join(root, "product"), { recursive: true });
       git(root, "mv", "src/a.ts", "product/a.ts");
     }
+    if (options.moveScriptFile) {
+      mkdirSync(join(root, "dev", "scripts"), { recursive: true });
+      git(root, "mv", "scripts/fixture-extra.sh", "dev/scripts/fixture-extra.sh");
+    }
+    if (options.scriptResidual)
+      writeRepoFile(root, "scripts/rogue-extra.sh", "unexpected old scripts residual\n");
     if (options.moveExtraCodemodSource)
       git(
         root,
@@ -281,7 +292,9 @@ export function makeMoveFixture(options: MoveFixtureOptions = {}): MoveFixture {
       const target =
         options.postMoveTestDesign === "wrong-root"
           ? "dev/docs/governance/y.md"
-          : "dev/docs/test-design/harness/L7-unit/y.md";
+          : options.postMoveTestDesign === "internal-rename"
+            ? "docs/test-design/harness/L9-unit/y.md"
+            : "dev/docs/test-design/harness/L7-unit/y.md";
       mkdirSync(dirname(join(root, target)), { recursive: true });
       git(root, "mv", "docs/test-design/harness/y.md", target);
       if (options.postMoveTestDesign === "extra-target")
@@ -348,6 +361,7 @@ export function makeMoveFixture(options: MoveFixtureOptions = {}): MoveFixture {
       protectedMove ||
       options.largeProtectedMove ||
       options.implementationMoveOut ||
+      options.moveScriptFile ||
       options.postMoveTestDesign
     ) {
       const codemodDiff = execFileSync(
