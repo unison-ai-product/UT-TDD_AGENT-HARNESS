@@ -1,0 +1,65 @@
+---
+layer: L6
+artifact_type: design_doc
+status: draft
+sub_doc: function-spec
+artifact_role: topic_layer_pair_gate_root_resolution
+pair_artifact: docs/test-design/harness/L7-layer-pair-gate-root-resolution-test-design.md
+related_l0: docs/governance/ut-tdd-agent-harness-concept_v3.1.md
+next_pair_freeze: L7
+issue: 2876
+owner: PM
+---
+
+> **L6 contract marker (draft)**: evaluateLayerPairGate(gate, layer, repoRoot) は既存の resolveVModelRoots(repoRoot).testDesignRoot と本番移動表の L10-ux-validation-test-design.md の行から、L2 wireframe.md が参照すべき pair_artifact を layout ごとに決める。候補 oracle は対の L7 が定める。
+
+# Static layer-pair gate の L2 pair root 解決 — 関数設計 (Issue #2876)
+
+## 1. 目的と境界
+
+src/gate/static.ts の evaluateLayerPairGate が L2 の wireframe.md に要求する pair_artifact を、既存の V-model root 解決と凍結済み本番移動表に従って判定する。現在の旧 harness 用固定 path のままでは、移動後 harness の wireframe が正しい移動先を参照しても G2 が mock=missing になる。
+
+変更対象は L2 wireframe.md の pair path 解決だけである。resolveVModelRoots の優先順位、analyzePairFreeze の双方向照合、G2 の集約形式、他の layer の pair 判定は変えない。L2 から右腕層への層番号の移行や意味変更は本契約に含めず、Issue #2848 に委ねる。
+
+## 2. 根拠となる既存データと入口
+
+- src/shared/design-root.ts の resolveVModelRoots(repoRoot) が testDesignRoot を選ぶ。両 harness root が存在する場合は dev/docs/test-design/harness を優先し、次に docs/test-design/harness、consumer root の docs/test-design を選ぶ。
+- 本番移動表 docs/governance/candidates/v4-roadmap/migration/issue2234-move-table-production-r2.json の既存 file row は docs/test-design/harness/L10-ux-validation-test-design.md を dev/docs/test-design/harness/L11-ux/L11-ux-validation-test-design.md へ移す。新しい移動規則や row は作らない。
+- public entry は evaluateStaticGate({ gate: "G2", repoRoot }) → evaluateLayerPairGate("G2", "L2", repoRoot)。evaluateLayerPairGate は既存の resolveVModelRoots を使い、読み取った PairDoc に対して analyzeLayerPairGate を呼ぶ。
+- analyzeLayerPairGate(docs, gate, "L2") の既存 string API は、旧 harness の docs/test-design/harness/L10-ux-validation-test-design.md を使う後方互換入力として維持する。layout-aware な判定は object 入力の l10PairPath を通す。
+
+## 3. 契約
+
+### 3.1 正しい参照先
+
+L2 wireframe.md の参照先は、resolveVModelRoots(repoRoot).testDesignRoot が選んだ layout に従う。
+
+| 選択された test-design root | wireframe.md の正しい pair_artifact |
+|---|---|
+| dev/docs/test-design/harness | dev/docs/test-design/harness/L11-ux/L11-ux-validation-test-design.md (上記移動表 row の destination) |
+| docs/test-design/harness | docs/test-design/harness/L10-ux-validation-test-design.md |
+| docs/test-design | docs/test-design/L10-ux-validation-test-design.md |
+
+新 harness では test-design root に旧 filename を単純連結しない。表にない推測 path を作らず、既存 row の destination を使う。旧 harness と consumer では従来どおり選択 root に旧 filename を連結する。
+
+### 3.2 不変条件
+
+- L2 に wireframe.md が無い、または選択 layout に対応する pair_artifact が無ければ既存どおり G2 は失敗し mock=missing を報告する。別 layout の参照で代替しない。
+- L2 以外の layer では l10PairPath による wireframe 判定を行わない。
+- 選択 root、pair の双方向 validity、orphan、draft / confirmed 件数、message 形式は既存契約を維持する。
+- public gate の applicable、passed と message は既存の evaluateStaticGate 契約のまま。path 解決以外の gate の出力を変えない。
+- 層番号・右腕対応の移行は本契約から導かない。既存 move row の destination を参照することと、層番号変更の承認は別の判断である。
+
+## 4. 事前条件・事後条件
+
+| 区分 | 条件 |
+|---|---|
+| Pre | repoRoot が読み取り可能で、resolveVModelRoots(repoRoot) が既存規則に従い root を返す。移動表 row は既存の正本として利用可能。 |
+| Post | 選択 root に対応する期待 path だけを L2 wireframe の pair_artifact と照合し、その layout の完全一致だけを受理する。 |
+| Invariant | 旧 string API、G2 public entry、全ての非L2 layer、および既存の pair-freeze 結果を維持する。 |
+
+## 5. 例外と失敗
+
+- 新 harness root が選択されたのに移動先 path の pair が欠ける場合は失敗する。旧 root の pair が存在していても fallback しない。
+- pair path の親 directory または filename が違う場合は失敗する。dev/dev の重複、dev/docs/test-design/L11-ux/...、docs/test-design/harness/L11-ux/... のような別 layout の合成は認めない。
+- root 自体の選択や file 読み取り失敗の意味は既存 resolver / loader の契約を維持し、本契約で新しい成功 fallback を設けない。
