@@ -69,4 +69,42 @@ describe("H_move evidence path resolver", () => {
       valid.repo.cleanup();
     }
   });
+
+  it("requires both UX token and accessibility evidence, resolving each only from its old path", () => {
+    const tokenOld = "docs/design/ui/tokens.yaml";
+    const a11yOld = "docs/design/ui/ui-standard.md";
+    const rows = [
+      { from: tokenOld, to: "dev/docs/design/ui/tokens.yaml", kind: "file" as const },
+      { from: a11yOld, to: "dev/docs/design/ui/ui-standard.md", kind: "file" as const },
+    ];
+    const both = check(rows, [
+      "dev/docs/design/ui/tokens.yaml",
+      "dev/docs/design/ui/ui-standard.md",
+    ]);
+    try {
+      const exists = createHMoveEvidencePathResolver(both.input);
+      expect(exists(tokenOld)).toBe(true);
+      expect(exists(a11yOld)).toBe(true);
+      expect(exists("dev/docs/design/ui/tokens.yaml")).toBe(false);
+      expect(exists("dev/docs/design/ui/ui-standard.md")).toBe(false);
+    } finally {
+      both.repo.cleanup();
+    }
+    const tokenOnly = check(rows, ["dev/docs/design/ui/tokens.yaml"]);
+    try {
+      const exists = createHMoveEvidencePathResolver(tokenOnly.input);
+      expect(exists(tokenOld)).toBe(true);
+      expect(exists(a11yOld)).toBe(false);
+    } finally {
+      tokenOnly.repo.cleanup();
+    }
+    const a11yOnly = check(rows, ["dev/docs/design/ui/ui-standard.md"]);
+    try {
+      const exists = createHMoveEvidencePathResolver(a11yOnly.input);
+      expect(exists(tokenOld)).toBe(false);
+      expect(exists(a11yOld)).toBe(true);
+    } finally {
+      a11yOnly.repo.cleanup();
+    }
+  });
 });

@@ -72,6 +72,7 @@ export function createHMoveEvidencePathResolver(
       return false;
     }
     if (!destination) return false;
+    if (path.startsWith("dev/docs/") || path.startsWith("dev/tests/")) return false;
     return paths.has(destination);
   };
 }
