@@ -26,5 +26,8 @@ issue: 1128
 | `CANDIDATE-U-SCHEMA-INVENTORY-004` | current catalog から旧 object が消えたが transition record がない、または transition にある退役・再構築の disposition が現物と食い違う | 未承認退役または未承認再構築 finding。current schema だけから承認を推定しない |
 | `CANDIDATE-U-SCHEMA-INVENTORY-005` | 対象 object と data preservation を列挙した有効な version transition | 対象 version でのみ認定し、無関係な欠落は依然 fail |
 | `CANDIDATE-U-SCHEMA-INVENTORY-006` | missing/ambiguous transition、unknown/future user_version、corrupt manifest | fail-close。fixture DB の schema/data/user_version delta は 0 |
+| `CANDIDATE-U-SCHEMA-INVENTORY-007` | `checkSchemaInventory` に (i) 現行 version の temp DB から現行 manifest に残る table (例: `artifact_registry`) を DROP、(ii) 前 version manifest にだけ在る object で transition 無し (現物は現行 DB に無い) | (i) ok=false (`table_missing`。`retirement_unapproved` ではない: 現物欠落と版間退役を区別する)。(ii) ok=false (`retirement_unapproved`)。(ii) に有効な transition を足すと ok=true、無関係な object の transition では ok=false のまま |
+| `CANDIDATE-U-SCHEMA-INVENTORY-008` | (a) DB 無し、(b) 履歴 manifest のある旧 version DB (現物欠落あり/なし)、(c) 旧 version だが当該 manifest 無し、(d) `user_version` が現行より新しい (履歴 JSON に同 version の manifest があっても)、(e) 履歴 manifest に現行 version の空 manifest が含まれる、(f) transition JSON 破損 | (a) ok=true。(b) 現物欠落ありは ok=false (migration 前に報告)、なしは ok=true。(c) ok=false (`unknown_version`、無検査 pass にしない)。(d) ok=false。(e) ok=false (現行は常に正本定義で検査し、空 manifest で空 DB を通さない)。(f) ok=false |
+| `CANDIDATE-U-SCHEMA-INVENTORY-009` | doctor の check 登録と DEFERRED_LINTS | `schema-inventory` が doctor の check 定義に配線され、`DEFERRED_LINTS` に残っていない (`db-constraint-surplus` も到達可能になり撤去)。check 実行前後で DB の schema と `user_version` が不変 |
 
 全候補は temp/in-memory fixture のみを使い、Doctor が migration/DDL/DML を実行しないことを確認する。候補 ID は Red test と実装を揃える後続 PR で正式 ID へ昇格する。
