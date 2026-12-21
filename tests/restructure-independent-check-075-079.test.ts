@@ -179,7 +179,7 @@ describe("Issue #2238 independent Check 6 public contract", () => {
     (t) => {
       const files = { "docs/paths.md": { content: "tests tests tests\n" } };
       withScenario((fixture) => {
-        const source = bytesAt(fixture, "docs/paths.md");
+        bytesAt(fixture, "docs/paths.md");
         const sourceBlob = fixture.repo.ls(fixture.base)["docs/paths.md"]?.sha;
         if (!sourceBlob || source.toString("utf8") !== "tests tests tests\n")
           throw new Error("078 source fixture is malformed");
@@ -252,7 +252,7 @@ describe("Issue #2238 independent Check 6 public contract", () => {
         "tests/a.test.ts": { content: "export const a = 1;\n" },
       };
       withScenario((fixture) => {
-        const source = bytesAt(fixture, "docs/paths.md");
+        bytesAt(fixture, "docs/paths.md");
         const noOpOffset = Buffer.byteLength("[a](../tests/a.test.ts)\nkeep ");
         const noOps = [{ file: "docs/paths.md", offset: noOpOffset, text: "tests/a.test.ts" }];
         const rewrittenPrefix = "[a](../dev/tests/a.test.ts)\nkeep ";
