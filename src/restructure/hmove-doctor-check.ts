@@ -1,5 +1,3 @@
-import { testDesignLayerSets } from "./test-design-naming.ts";
-
 export type HMoveNamingTuple =
   | { kind: "test-design-naming"; targetPath: string; sourcePath: string }
   | { kind: "tdn.layer_uncovered"; targetLayer: string };
@@ -12,6 +10,11 @@ export interface HMoveMapping {
 export interface HMoveT0File {
   path: string;
   content: string;
+}
+export interface HMoveTestDesignLayerSets {
+  target: ReadonlySet<string>;
+  targetCoverage: ReadonlySet<string>;
+  unreadable?: boolean;
 }
 
 const ROOT = "docs/test-design/harness/";
@@ -100,9 +103,9 @@ function sameMultiset(left: readonly HMoveFinding[], right: readonly HMoveFindin
 export function deriveHMoveNamingD(input: {
   t0Files: readonly HMoveT0File[];
   moves: readonly HMoveMapping[];
-  registry: unknown;
+  layers: HMoveTestDesignLayerSets;
 }): { ok: true; findings: HMoveNamingTuple[] } | { ok: false; code: string } {
-  const layers = testDesignLayerSets(input.registry);
+  const layers = input.layers;
   if (layers.unreadable) return { ok: false, code: "registry_unreadable" };
   const targetDocs = new Map<
     string,

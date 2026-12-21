@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { testDesignLayerSets } from "../src/lint/test-design-naming.ts";
 
 type Move = { from: string; to: string; kind: "file" | "dir" };
 type NamingTuple =
@@ -9,7 +10,7 @@ interface Api {
   deriveHMoveNamingD(input: {
     t0Files: readonly { path: string; content: string }[];
     moves: readonly Move[];
-    registry: unknown;
+    layers: ReturnType<typeof testDesignLayerSets>;
   }): { ok: true; findings: NamingTuple[] } | { ok: false; code: string };
   compareHMoveDoctorFindings(input: {
     phase: "H_move" | "H_partial" | "H_final";
@@ -18,7 +19,8 @@ interface Api {
     headFindings: readonly Finding[];
   }): { ok: boolean; code?: string; newFindings: Finding[] };
 }
-const load = async () => (await import("../src/lint/hmove-doctor-check.ts")) as unknown as Api;
+const load = async () =>
+  (await import("../src/restructure/hmove-doctor-check.ts")) as unknown as Api;
 
 const md = (layer: string) => `---\nexecuted_at_layer: ${layer}\n---\n`;
 const registry = {
@@ -76,7 +78,11 @@ const D: NamingTuple[] = [
 describe("H_move test-design doctor exception derivation", () => {
   it("derives file tuples and only fully uncovered required target layers from T0", async () => {
     const api = await load();
-    const r = api.deriveHMoveNamingD({ t0Files: files, moves, registry });
+    const r = api.deriveHMoveNamingD({
+      t0Files: files,
+      moves,
+      layers: testDesignLayerSets(registry),
+    });
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     expect(r.findings).toHaveLength(D.length);
@@ -99,7 +105,7 @@ describe("H_move test-design doctor exception derivation", () => {
           kind: "dir",
         },
       ],
-      registry,
+      layers: testDesignLayerSets(registry),
     });
     expect(withValidL10.ok).toBe(true);
     if (withValidL10.ok) {
