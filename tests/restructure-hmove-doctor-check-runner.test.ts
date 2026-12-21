@@ -1,0 +1,249 @@
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { buildDoctorResult } from "../src/doctor/result.ts";
+import { checkHMoveDoctorNaming } from "../src/restructure/hmove-doctor-check-runner.ts";
+import type { IsolatedDoctorPort } from "../src/restructure/isolated-doctor-port.ts";
+import { createIsolatedDoctorPort } from "../src/restructure/isolated-doctor-port.ts";
+import {
+  createIsolatedDoctorRunner,
+  type IsolatedDoctorProcess,
+} from "../src/restructure/isolated-doctor-runner.ts";
+
+const file = {
+  path: "docs/test-design/harness/L9-old/L10-system-test-design.md",
+  content: "---\nexecuted_at_layer: L9\n---\n",
+};
+const move = {
+  from: "docs/test-design/harness/L9-old",
+  to: "dev/docs/test-design/harness/L10-system",
+  kind: "dir" as const,
+};
+const layers = { target: new Set(["L10"]), targetCoverage: new Set(["L10"]) };
+const formatDoctor = (checkMessages: string[]) =>
+  buildDoctorResult({
+    leadingMessages: ["doctor: mode=fixture", "doctor: handover — OK"],
+    checks: [
+      {
+        ok: checkMessages.every((message) => message.includes(" - OK")),
+        messages: checkMessages,
+      },
+    ],
+  }).messages;
+const baselineOk = formatDoctor(["test-design-naming - OK (checked=1, 右腕層命名標準 準拠)"]);
+const namingAndUncovered = formatDoctor([
+  "test-design-naming - violation: L10-system-test-design.md: layer mismatch; tdn.layer_uncovered:L10",
+]);
+
+function fakePort(
+  base: readonly string[],
+  head: readonly string[],
+  headExitCode?: number,
+): IsolatedDoctorPort {
+  let call = 0;
+  return {
+    async run({ commit }) {
+      const messages = commit === "a".repeat(40) ? base : head;
+      call += 1;
+      const exitCode =
+        commit === "a".repeat(40)
+          ? 0
+          : (headExitCode ?? (messages.some((m) => m.includes(" - violation:")) ? 1 : 0));
+      return {
+        ok: true,
+        run: {
+          checkout: { path: `C:/tmp/checkout-${call}`, commit, treeOid: "b".repeat(40) },
+          ok: exitCode === 0,
+          exitCode,
+          rawMessages: messages,
+        },
+      };
+    },
+  };
+}
+
+describe("H_move doctor check runner wiring", () => {
+  it("derives D independently and compares base/head adapted doctor output", async () => {
+    const result = await checkHMoveDoctorNaming({
+      port: fakePort(baselineOk, namingAndUncovered),
+      repoRoot: "C:/repo",
+      baseCommit: "a".repeat(40),
+      headCommit: "c".repeat(40),
+      phase: "H_move",
+      t0Files: [file],
+      moves: [move],
+      layers,
+    });
+    expect(result.ok).toBe(true);
+  });
+
+  it("rejects extra findings and unparseable output instead of trusting caller assertions", async () => {
+    const extra = await checkHMoveDoctorNaming({
+      port: fakePort(baselineOk, [...namingAndUncovered, "pair-freeze - violation: missing ref"]),
+      repoRoot: "C:/repo",
+      baseCommit: "a".repeat(40),
+      headCommit: "c".repeat(40),
+      phase: "H_move",
+      t0Files: [file],
+      moves: [move],
+      layers,
+    });
+    expect(extra.ok).toBe(false);
+    const malformed = await checkHMoveDoctorNaming({
+      port: fakePort(baselineOk, ["unstructured output"]),
+      repoRoot: "C:/repo",
+      baseCommit: "a".repeat(40),
+      headCommit: "c".repeat(40),
+      phase: "H_move",
+      t0Files: [file],
+      moves: [move],
+      layers,
+    });
+    expect(malformed).toMatchObject({ ok: false, code: "unparseable_doctor_output" });
+    for (const [lines, code] of [
+      [[], "empty_doctor_output"],
+      [["test-design-naming - OKoops"], "unparseable_doctor_output"],
+      [["test-design-naming - violation: "], "unparseable_doctor_output"],
+    ] as const) {
+      const invalid = await checkHMoveDoctorNaming({
+        port: fakePort(baselineOk, lines),
+        repoRoot: "C:/repo",
+        baseCommit: "a".repeat(40),
+        headCommit: "c".repeat(40),
+        phase: "H_move",
+        t0Files: [file],
+        moves: [move],
+        layers,
+      });
+      expect(invalid).toMatchObject({ ok: false, code });
+    }
+    const okOnlyExitOne = await checkHMoveDoctorNaming({
+      port: fakePort(baselineOk, ["test-design-naming - OK (checked=1)"], 1),
+      repoRoot: "C:/repo",
+      baseCommit: "a".repeat(40),
+      headCommit: "c".repeat(40),
+      phase: "H_move",
+      t0Files: [file],
+      moves: [move],
+      layers,
+    });
+    expect(okOnlyExitOne).toMatchObject({ ok: false, code: "unparseable_doctor_output" });
+    const headerOnlyFailure = await checkHMoveDoctorNaming({
+      port: fakePort(baselineOk, formatDoctor([]), 1),
+      repoRoot: "C:/repo",
+      baseCommit: "a".repeat(40),
+      headCommit: "c".repeat(40),
+      phase: "H_move",
+      t0Files: [file],
+      moves: [move],
+      layers,
+    });
+    expect(headerOnlyFailure).toMatchObject({ ok: false, code: "unparseable_doctor_output" });
+    const nonNaming = await checkHMoveDoctorNaming({
+      port: fakePort(
+        baselineOk,
+        formatDoctor([
+          "coding-rules — violation 1 (src/feedback/baseline-preview.ts:149:max-source-params)",
+        ]),
+      ),
+      repoRoot: "C:/repo",
+      baseCommit: "a".repeat(40),
+      headCommit: "c".repeat(40),
+      phase: "H_move",
+      t0Files: [file],
+      moves: [move],
+      layers,
+    });
+    expect(nonNaming.ok).toBe(false);
+    if (!nonNaming.ok) {
+      expect(nonNaming.newFindings).toContainEqual({
+        kind: "other",
+        code: "coding-rules: 1 (src/feedback/baseline-preview.ts:149:max-source-params)",
+      });
+    }
+  });
+
+  it("passes formatter output through runner, port, adapter and D comparison", async () => {
+    const repoRoot = mkdtempSync(join(tmpdir(), "hmove-doctor-wire-"));
+    execFileSync("git", ["init", "-q"], { cwd: repoRoot });
+    writeFileSync(join(repoRoot, "fixture.txt"), "base\n");
+    execFileSync("git", ["add", "fixture.txt"], { cwd: repoRoot });
+    execFileSync(
+      "git",
+      [
+        "-c",
+        "user.name=fixture",
+        "-c",
+        "user.email=fixture@example.invalid",
+        "commit",
+        "-qm",
+        "base",
+      ],
+      { cwd: repoRoot },
+    );
+    const baseCommit = execFileSync("git", ["rev-parse", "HEAD"], {
+      cwd: repoRoot,
+      encoding: "utf8",
+    }).trim();
+    writeFileSync(join(repoRoot, "fixture.txt"), "head\n");
+    execFileSync(
+      "git",
+      [
+        "-c",
+        "user.name=fixture",
+        "-c",
+        "user.email=fixture@example.invalid",
+        "commit",
+        "-qam",
+        "head",
+      ],
+      { cwd: repoRoot },
+    );
+    const headCommit = execFileSync("git", ["rev-parse", "HEAD"], {
+      cwd: repoRoot,
+      encoding: "utf8",
+    }).trim();
+    let doctorInvocation = 0;
+    const fakeProcess: IsolatedDoctorProcess = ({ command, args, cwd }) => {
+      if (command === "git" && args[0] === "rev-parse") {
+        return {
+          status: 0,
+          stdout: args[1] === "--show-toplevel" ? `${cwd}\n` : ".git\n",
+          stderr: "",
+          signal: null,
+        };
+      }
+      if (command === "npm" || args.some((arg) => arg.includes("npm ci"))) {
+        return { status: 0, stdout: "", stderr: "", signal: null };
+      }
+      doctorInvocation += 1;
+      const checkMessages =
+        doctorInvocation === 1
+          ? ["test-design-naming - OK (checked=1, 右腕層命名標準 準拠)"]
+          : [
+              "test-design-naming - violation: L10-system-test-design.md: layer mismatch; tdn.layer_uncovered:L10",
+            ];
+      const stdout = `${formatDoctor(checkMessages).join("\n")}\n`;
+      return { status: doctorInvocation === 1 ? 0 : 1, stdout, stderr: "", signal: null };
+    };
+    try {
+      const port = createIsolatedDoctorPort({ runner: createIsolatedDoctorRunner(fakeProcess) });
+      const result = await checkHMoveDoctorNaming({
+        port,
+        repoRoot,
+        baseCommit,
+        headCommit,
+        phase: "H_move",
+        t0Files: [file],
+        moves: [move],
+        layers,
+      });
+      expect(result.ok).toBe(true);
+      expect(doctorInvocation).toBe(2);
+    } finally {
+      rmSync(repoRoot, { recursive: true, force: true });
+    }
+  }, 120_000);
+});
