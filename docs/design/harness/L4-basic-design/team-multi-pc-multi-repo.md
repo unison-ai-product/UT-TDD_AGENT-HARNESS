@@ -201,7 +201,7 @@ git の ref による排他 (§4.2 の review request の一意性が使う方�
 | 仕組み | 今の置き場 | 判定 | 昇格先 |
 |---|---|---|---|
 | `worktree-remove-guard.mjs` (#661: `node_modules` の junction 作成と、`node_modules` が残る worktree の削除を拒否) | `~/.claude/hooks/`、`.claude/settings.local.json` から登録 | 昇格する | repo の Claude hook (`PreToolUse(Bash\|PowerShell)`) と Codex hook。実体は `ut-tdd` CLI の hook として `src/` に置く |
-| `wt-remove.sh` (junction を外してから worktree を消す) | `<home>/.claude/scripts/` | 昇格する | `ut-tdd` の worktree 削除の操作 (既存の worktree lifecycle 設計へ足す) |
+| `wt-remove.sh` (junction を外してから worktree を消す) | ホームの `.claude` 配下の `scripts` ディレクトリ | 昇格する | `ut-tdd` の worktree 削除の操作 (既存の worktree lifecycle 設計へ足す) |
 | `wake-cursor-agent.ps1` (Cursor の agent を起こす) | `~/.claude/settings.json` の Stop hook | 昇格しない | 個人の editor 連携。repo の起床は既存の `claude-memory-wake` と §4.3 が担う |
 | `agent-inbox-check.mjs` (`~/.agent-inbox` の返事を表示) | `~/.claude/hooks/` | 昇格しない | 個人の inbox。PC をまたぐ返事は §4.3 の宛先付き通知に置き換える |
 

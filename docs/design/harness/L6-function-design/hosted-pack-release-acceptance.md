@@ -40,7 +40,7 @@ workflow の正本は `docs/templates/github/common/pack-release-acceptance.yml`
 
 ### 共通 build 入口と照合証跡 (#1897)
 
-canonical workflow の canary tag `push` と `workflow_dispatch` は、どちらも同じ `node source root: `scripts/hosted-pack-build.mjs` --input <run-input.json>` を呼ぶ。sourceRoot は検証済み sourceSha の checkout、packRoot は指定 tag の検証済み Pack C2 checkout に固定する。呼び出し側は U-HPR-024 の C1/C2・Source-Commit・source checkout の照合を先に完了する。入力 JSON は信頼済み job が作り、`eventName` (`push` または `workflow_dispatch`)、`runId`、`runAttempt`、`tag`、`sourceSha`、`packC1Sha`、`packC2Sha`、`sourceRoot`、`packRoot`、`evidenceDir`、`outDir` を渡す。`runId` は run を識別する文字列、`runAttempt` は正の整数とする。evidenceDir は当該 run と attempt に隔離された directory とする。
+canonical workflow の canary tag `push` と `workflow_dispatch` は、どちらも同じ `node <buildScript> --input <run-input.json>`（`<buildScript>` は `<sourceRoot>` 基準の `scripts/hosted-pack-build.mjs` を解決したパス） を呼ぶ。sourceRoot は検証済み sourceSha の checkout、packRoot は指定 tag の検証済み Pack C2 checkout に固定する。呼び出し側は U-HPR-024 の C1/C2・Source-Commit・source checkout の照合を先に完了する。入力 JSON は信頼済み job が作り、`eventName` (`push` または `workflow_dispatch`)、`runId`、`runAttempt`、`tag`、`sourceSha`、`packC1Sha`、`packC2Sha`、`sourceRoot`、`packRoot`、`evidenceDir`、`outDir` を渡す。`runId` は run を識別する文字列、`runAttempt` は正の整数とする。evidenceDir は当該 run と attempt に隔離された directory とする。
 
 同じ script は `runHostedPackBuild(input, ports)` を export し、CLI と注入可能な test の双方がその関数を呼ぶ。ports は、固定された両 repository の committed tree を読む `checkPackBuildInputBinding` 用 Git reader、当該 run/attempt の証跡を保存する `writeEvidence` と読み戻す `readEvidence`、および `runPackage` とする。関数は次の順序を守る。
 
