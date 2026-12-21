@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import type { Command } from "commander";
 import { GH_COMMAND_TIMEOUT_MS, ghCommandEnv } from "../github/gh-command.ts";
@@ -13,6 +13,7 @@ import {
   runRoadmapStatus,
   type SubIssueSource,
 } from "../roadmap/canonical.ts";
+import { listDualRootDocPaths } from "../shared/dual-root-docs.ts";
 import { registerRoadmapNextCommand } from "./roadmap-next.ts";
 
 const ACCEPTANCE_LEDGER = "docs/governance/candidates/ut-tdd-concept-v4-acceptance.md";
@@ -99,15 +100,6 @@ export function createGhSubIssueSource(): SubIssueSource {
   };
 }
 
-function markdownFiles(dir: string): string[] {
-  if (!existsSync(dir)) return [];
-  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
-    const full = join(dir, entry.name);
-    if (entry.isDirectory()) return markdownFiles(full);
-    return entry.name.endsWith(".md") ? [full] : [];
-  });
-}
-
 /** repo の中にある通常の file か (repo の外を指す path とディレクトリは false)。 */
 function isRepoFile(root: string, path: string): boolean {
   const rel = relative(resolve(root), resolve(root, path));
@@ -121,7 +113,11 @@ function isRepoFile(root: string, path: string): boolean {
 
 /** repo から catalog を組み立てる (宣言された検査 ID・CLI の command 名・file の有無・npm scripts)。 */
 export function buildRepoCatalog(root: string, cliCommands: string[]): Catalog {
-  const docs = [join(root, ACCEPTANCE_LEDGER), ...markdownFiles(join(root, "docs/test-design"))]
+  // test-design は旧配置と #2237 の新配置 (dev/docs/...) の両 root を読む。文書 ID で重複を除く。
+  const testDesignDocs = listDualRootDocPaths(root, ["docs/test-design"], /\.md$/).map((rel) =>
+    join(root, rel),
+  );
+  const docs = [join(root, ACCEPTANCE_LEDGER), ...testDesignDocs]
     .filter((file) => existsSync(file))
     .map((file) => ({ path: file, text: readFileSync(file, "utf8") }));
   const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as {

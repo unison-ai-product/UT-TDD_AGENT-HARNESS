@@ -4,8 +4,9 @@
  * `oracle-test-trace` の宣言収集 (docs/test-design) と、二重定義の検査 (docs/design の mirror 行、
  * Issue #1038 AC2) が同じ列の読み方を使うために切り出した。収集を二重に実装しない。
  */
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { listDualRootDocPaths } from "../shared/dual-root-docs.ts";
 
 /**
  * oracle ID パターン (`U-RELGRAPH-001` / `ST-DATA-01` / `U-RVGHA-D3C-001` 等)。
@@ -254,6 +255,8 @@ function selectCanonicalDeclarationSites(
   return selected;
 }
 
+const DECLARATION_ROOTS = { design: "docs/design", "test-design": "docs/test-design" } as const;
+
 /** `docs/<subdir>` 配下の .md から宣言行を provenance 付きで集める。 */
 export function collectDeclarationSitesUnder(
   repoRoot: string,
@@ -261,23 +264,11 @@ export function collectDeclarationSitesUnder(
   options: OracleTableReadOptions = {},
 ): OracleTableSite[] {
   const sites: RawOracleDeclarationSite[] = [];
-  const walk = (dir: string): void => {
-    let entries: string[];
-    try {
-      entries = readdirSync(dir);
-    } catch {
-      return;
-    }
-    for (const entry of entries) {
-      const full = join(dir, entry);
-      if (statSync(full).isDirectory()) {
-        walk(full);
-      } else if (entry.endsWith(".md")) {
-        const relativePath = full.slice(repoRoot.length + 1).replaceAll("\\", "/");
-        sites.push(...collectDeclarationSitesFromFile(full, relativePath, options));
-      }
-    }
-  };
-  walk(join(repoRoot, "docs", subdir));
+  // 旧配置と #2237 の新配置 (dev/docs/...) の両 root を読む。文書 ID で重複を除く。
+  for (const relativePath of listDualRootDocPaths(repoRoot, [DECLARATION_ROOTS[subdir]], /\.md$/)) {
+    sites.push(
+      ...collectDeclarationSitesFromFile(join(repoRoot, relativePath), relativePath, options),
+    );
+  }
   return selectCanonicalDeclarationSites(sites);
 }
