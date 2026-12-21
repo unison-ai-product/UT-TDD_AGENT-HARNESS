@@ -218,16 +218,22 @@ function hasAllowedEvidencePrefix(path: string): boolean {
   return ALLOWED_EVIDENCE_PREFIXES.some((prefix) => normalized.startsWith(prefix));
 }
 
+interface ValidateManifestOptions {
+  evidencePathExists?: (path: string) => boolean;
+  expected?: G8EvidenceManifestExpectation;
+}
+
 function validateManifest(
   manifest: G8IntegrationEvidenceManifest,
   repoRoot: string | undefined,
-  evidencePathExists?: (path: string) => boolean,
-  expected: G8EvidenceManifestExpectation = {
+  options: ValidateManifestOptions = {},
+): string[] {
+  const { evidencePathExists } = options;
+  const expected = options.expected ?? {
     gate: "G8",
     schemaVersion: EVIDENCE_MANIFEST_SCHEMA,
     doctorCheck: "g8-integration-workflow",
-  },
-): string[] {
+  };
   const violations: string[] = [];
   if (manifest.schema_version !== expected.schemaVersion) {
     violations.push(`${manifest.manifest_path}: invalid schema_version`);
@@ -329,7 +335,7 @@ export function validateG8IntegrationEvidenceManifest(
   repoRoot: string,
   expected: G8EvidenceManifestExpectation,
 ): string[] {
-  return validateManifest(manifest, repoRoot, undefined, expected);
+  return validateManifest(manifest, repoRoot, { expected });
 }
 
 export function analyzeG8IntegrationWorkflow(
@@ -374,7 +380,11 @@ export function analyzeG8IntegrationWorkflow(
     }
   }
   for (const manifest of input.evidenceManifests) {
-    violations.push(...validateManifest(manifest, input.repoRoot, input.evidencePathExists));
+    violations.push(
+      ...validateManifest(manifest, input.repoRoot, {
+        evidencePathExists: input.evidencePathExists,
+      }),
+    );
   }
 
   return {
