@@ -2383,5 +2383,24 @@
         "target_digest": "1c9bf9a758843f728c02e954f88c6bb175a3bf14bf9ea9d2c93ee1c7f20e86d2"
       }
     ]
+  },
+  {
+    "decision_id": "V4D-119",
+    "source": {
+      "kind": "doc",
+      "path": "docs/design/harness/L6-function-design/merge-gate-consumer.md",
+      "section": "§6"
+    },
+    "date": "2026-12-21",
+    "summary_ja": "UTV4-FR-032 の merge 条件 (a) を「candidate HEAD が main の上にあり衝突が 0」から「candidate が最新 main に対し衝突が 0。衝突がある、または mergeability を確定できない candidate は拒否」へ改訂する。base が先行しているだけで MERGEABLE の candidate は拒否しない (運用規律 operating-rules-review-merge.md の「rebase は CONFLICTING のときだけ」と main strict=false に一致させる)。AC-043 (a) は CANDIDATE-U-MGCONS-009 と CANDIDATE-U-RVMG-047〜049 で検証し、L7 の CANDIDATE-U-MGCONS-015・016 は欠番にする。",
+    "status": "active",
+    "superseded_by": null,
+    "notes_ja": "決定者は control と advisor (claude-fable-5-2)。PO の指示ではない。意味的な衝突は merge 後の main CI が検出する。CANDIDATE-U-MGCONS-009 は src に未実装で、実装までは AC-043 (a) は未達。",
+    "high_impact": false,
+    "maps_to": [
+      "UTV4-BR-016",
+      "UTV4-BR-004"
+    ],
+    "verified": false
   }
 ]
