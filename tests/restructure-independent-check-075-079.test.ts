@@ -242,6 +242,47 @@ describe("Issue #2238 independent Check 6 public contract", () => {
     },
   );
 
+  greenOracle(
+    "CANDIDATE-U-RCODEMOD-079: account for relative Markdown rewrite before a no-op path",
+    (t) => {
+      const files = {
+        "docs/paths.md": {
+          content: "[a](../tests/a.test.ts)\nkeep tests/a.test.ts\n",
+        },
+        "tests/a.test.ts": { content: "export const a = 1;\n" },
+      };
+      withScenario((fixture) => {
+        bytesAt(fixture, "docs/paths.md");
+        const noOpOffset = Buffer.byteLength("[a](../tests/a.test.ts)\nkeep ");
+        const rewrittenPrefix = "[a](../dev/tests/a.test.ts)\nkeep ";
+        const noOps = [
+          {
+            file: "docs/paths.md",
+            offset: noOpOffset,
+            headOffset: Buffer.byteLength(rewrittenPrefix),
+            text: "tests/a.test.ts",
+          },
+        ];
+        const headText = `${rewrittenPrefix}tests/a.test.ts\n`;
+        const head = makeHead(fixture, {
+          ...fixture.expectedFiles,
+          "docs/paths.md": { content: headText },
+          "dev/tests/a.test.ts": { content: "export const a = 1;\n" },
+        });
+        const report = makeReport(fixture, head, noOps, { rewrittenFileCount: 1 });
+        assertAdmitted(t, check6(t, fixture, head, report));
+
+        const forged = cloneReport(report);
+        const entry = contractRows(forged)[0];
+        if (!entry) throw new Error("relative-offset no-op entry is missing");
+        entry.head_offset = noOpOffset;
+        entry.head_end = noOpOffset + Buffer.byteLength("tests/a.test.ts");
+        rehashContractClass(forged, "prose_bare");
+        assertRejected(t, check6(t, fixture, head, forged), "no_op_head_span_bytes_mismatch");
+      }, files);
+    },
+  );
+
   greenOracle("CANDIDATE-U-RCODEMOD-079: admit the correct one-to-one no-op mapping", (t) => {
     withScenario(
       (fixture) => {
@@ -273,6 +314,112 @@ describe("Issue #2238 independent Check 6 public contract", () => {
         assertAdmitted(t, check6(t, fixture, head, report));
       },
       { "docs/paths.md": { content: "tests tests tests\n" } },
+    );
+  });
+
+  greenOracle("remap relative import after only the importing file moves", (t) => {
+    const sourceFile = "tests/tracked-canonical.test.ts";
+    const importPrefix =
+      'import {\n  tracked,\n} from\n  "../src/lint/tracked-canonical.ts";\nvi.mock("../src/lint/tracked-canonical.ts");\n// keep ';
+    const rewrittenPrefix =
+      'import {\n  tracked,\n} from\n  "../../src/lint/tracked-canonical.ts";\nvi.mock("../../src/lint/tracked-canonical.ts");\n// keep ';
+    withScenario(
+      (fixture) => {
+        const noOpOffset = Buffer.byteLength(importPrefix);
+        const headOffset = Buffer.byteLength(rewrittenPrefix);
+        const headContent = `${rewrittenPrefix}tests/a.test.ts\n`;
+        const head = makeHead(fixture, {
+          ...fixture.expectedFiles,
+          "dev/tests/tracked-canonical.test.ts": { content: headContent },
+        });
+        const report = makeReport(fixture, head, [
+          {
+            file: sourceFile,
+            offset: noOpOffset,
+            headOffset,
+            text: "tests/a.test.ts",
+          },
+        ]);
+        assertAdmitted(t, check6(t, fixture, head, report));
+        t.expect(headContent).toContain("../../src/lint/tracked-canonical.ts");
+      },
+      {
+        [sourceFile]: { content: `${importPrefix}tests/a.test.ts\n` },
+        "src/lint/tracked-canonical.ts": { content: "export const tracked = true;\n" },
+      },
+    );
+  });
+
+  greenOracle("remap same-folder Markdown link after both linked files move", (t) => {
+    const sourceFile = "docs/test-design/harness/L7-plan-mechanism-retirement-test-design.md";
+    const targetFile = "docs/test-design/harness/L7-s7-36-retirement-freeze-test-design.md";
+    const destination = "docs/test-design/harness/L7-unit";
+    const sourceContent =
+      "[related](./L7-s7-36-retirement-freeze-test-design.md)\nkeep tests/a.test.ts\n";
+    const headContent =
+      "[related](L7-s7-36-retirement-freeze-test-design.md)\nkeep tests/a.test.ts\n";
+    const sourcePrefix = "[related](./L7-s7-36-retirement-freeze-test-design.md)\nkeep ";
+    const headPrefix = "[related](L7-s7-36-retirement-freeze-test-design.md)\nkeep ";
+    withScenario(
+      (fixture) => {
+        const head = makeHead(fixture, {
+          ...fixture.expectedFiles,
+          [`${destination}/L7-plan-mechanism-retirement-test-design.md`]: { content: headContent },
+        });
+        const report = makeReport(fixture, head, [
+          {
+            file: sourceFile,
+            offset: Buffer.byteLength(sourcePrefix),
+            headOffset: Buffer.byteLength(headPrefix),
+            text: "tests/a.test.ts",
+          },
+        ]);
+        assertAdmitted(t, check6(t, fixture, head, report));
+      },
+      {
+        [sourceFile]: { content: sourceContent },
+        [targetFile]: { content: "target\n" },
+        "tests/a.test.ts": { content: "test\n" },
+      },
+      undefined,
+      [
+        {
+          from: sourceFile,
+          to: `${destination}/L7-plan-mechanism-retirement-test-design.md`,
+          kind: "file",
+        },
+        {
+          from: targetFile,
+          to: `${destination}/L7-s7-36-retirement-freeze-test-design.md`,
+          kind: "file",
+        },
+        { from: "tests", to: "dev/tests", kind: "dir" },
+      ],
+    );
+  });
+
+  greenOracle("preserve relative Markdown spelling when neither endpoint moves", (t) => {
+    const sourceFile = "docs/paths.md";
+    const content = "[keep](./ADR-keep.md)\nkeep tests/a.test.ts\n";
+    const noOpPrefix = "[keep](./ADR-keep.md)\nkeep ";
+    withScenario(
+      (fixture) => {
+        const head = makeHead(fixture);
+        const report = makeReport(fixture, head, [
+          {
+            file: sourceFile,
+            offset: Buffer.byteLength(noOpPrefix),
+            headOffset: Buffer.byteLength(noOpPrefix),
+            text: "tests/a.test.ts",
+          },
+        ]);
+        assertAdmitted(t, check6(t, fixture, head, report));
+      },
+      {
+        [sourceFile]: { content },
+        "docs/ADR-keep.md": { content: "unmoved target\n" },
+        "tests/a.test.ts": { content: "test\n" },
+      },
     );
   });
 });

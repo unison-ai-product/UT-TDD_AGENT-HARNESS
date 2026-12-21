@@ -15,6 +15,7 @@ import {
 import {
   type Files,
   type GitRepo,
+  type Move,
   type Scenario,
   scenario,
 } from "./restructure-tree-hash-fixture.ts";
@@ -120,11 +121,12 @@ export function makeScenario(
   files: Files,
   rewrites: Record<string, string> = {},
   repo?: GitRepo,
+  moves: Move[] = [{ from: "tests", to: "dev/tests", kind: "dir" }],
 ): Scenario {
   return scenario({
     ...(repo ? { repo } : {}),
     files: fixtureFiles(files),
-    moves: [{ from: "tests", to: "dev/tests", kind: "dir" }],
+    moves,
     rewrites,
   });
 }
@@ -228,8 +230,9 @@ export function withScenario(
   body: (fixture: Scenario) => void,
   files: Files,
   rewrites?: Record<string, string>,
+  moves?: Move[],
 ): void {
-  const fixture = makeScenario(files, rewrites);
+  const fixture = makeScenario(files, rewrites, undefined, moves);
   try {
     body(fixture);
   } finally {
