@@ -210,7 +210,11 @@ describe("doctor test-design-naming root wiring (#2843)", () => {
     expect(text(checkTestDesignNaming(trn, { placement: UNREADY_TPR }))).toContain(
       "tdn.root_layout_target_unready",
     );
-    expect(text(checkTestDesignNaming(trn))).toContain("tdn.root_layout_target_unready");
+    const defaultReady = repo();
+    target(defaultReady);
+    const ordinary = checkTestDesignNaming(defaultReady);
+    expect(ordinary.ok).toBe(true);
+    expect(text(ordinary)).toContain("checked=1");
   });
 
   it("CANDIDATE-U-TDNROOT-004: 旧 pair に target の異種型 path (通常 file) があれば fail", () => {

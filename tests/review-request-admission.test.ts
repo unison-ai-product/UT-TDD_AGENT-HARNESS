@@ -24,6 +24,7 @@ import {
   readReviewCustodyAudit,
 } from "../src/feedback/review-verdict-custody.ts";
 import { noHoldFacts, noPolicyFacts, openPrFacts } from "./fixtures/merge-ports.ts";
+import { useFakeProviderBins, withReviewHome } from "./support/review-home-fixture.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
 // issue #1600: review request は入口の検査をすべて終えてから custody へ書く。
@@ -109,6 +110,9 @@ beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), "ut-tdd-rvadm-"));
   // custody の audit は git common dir を通して読むため、tmp repo は git repo にする。
   execFileSync("git", ["init", "-q"], { cwd: root, windowsHide: true });
+  // strict review は private memory の保存先 (一時 home) と reviewer の解決先 (fake) を要する。実環境に依存させない。
+  withReviewHome(root);
+  useFakeProviderBins();
 });
 
 afterEach(() => {

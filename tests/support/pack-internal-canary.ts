@@ -38,6 +38,7 @@ import { materializeReleaseArtifacts } from "../../src/setup/release-materialize
 import { cleanArtifactForTag } from "./artifact-package-version.ts";
 import { readCanaryProducerResult } from "./pack-canary-producer-result.ts";
 import { writeSyntheticPrivacyDenylist } from "./privacy-denylist-home.ts";
+import { prepareIsolatedHomes } from "./review-home-fixture.ts";
 import { removeTestTree } from "./temp-tree.ts";
 
 export const CANARY_FIXTURE_TAG = "v0.0.0-canary.0";
@@ -313,14 +314,7 @@ export function runNode(
 }
 
 export function isolatedCanaryEnv(root: string): NodeJS.ProcessEnv {
-  const home = join(root, "home");
-  for (const directory of [
-    home,
-    join(root, "appdata"),
-    join(root, "localappdata"),
-    join(root, "codex-home"),
-  ])
-    mkdirSync(directory, { recursive: true });
+  const home = prepareIsolatedHomes(root);
   const pathSeparator = process.platform === "win32" ? ";" : ":";
   const basePath = process.env.PATH?.split(pathSeparator).filter((item) => item.length > 0) ?? [];
   return {

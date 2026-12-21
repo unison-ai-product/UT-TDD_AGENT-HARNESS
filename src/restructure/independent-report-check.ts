@@ -182,7 +182,16 @@ function mappingProven(input: {
     const entries = noOps.filter((o) => o.file === file);
     if (!source || !head) return false;
     const rows = resolution.rows.filter((r) => r.file === file);
-    const expected = expectedHeadOffsets({ source, head, moves, rows, noOps: entries, urls });
+    const expected = expectedHeadOffsets({
+      sourceFile: file,
+      sourcePaths: new Set(trees.source.keys()),
+      source,
+      head,
+      moves,
+      rows,
+      noOps: entries,
+      urls,
+    });
     if (!expected || entries.some((o) => expected.get(o.offset) !== o.head?.offset)) return false;
   }
   return true;

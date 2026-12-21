@@ -24,3 +24,20 @@ issue: 1128
 | `inspectHarnessDbSchema` | `(input, deps) => SchemaInventoryResult` | DB snapshot、当該 version の canonical manifest、および migration transition inventory を読み取り可能な入力として受け取る。 | schema version/digest と schema 差異・退役・再構築の構造化 finding を返す。同一 snapshot と manifest では同一結果。 | read-only。DDL/DML、migration 実行、`user_version` 変更を行わない。 | [CANDIDATE-U-SCHEMA-INVENTORY-001〜006](../../../test-design/harness/L7-harness-db-schema-inventory-test-design.md) |
 
 この関数は DB row の出所、保持、再構築可能性を判定しない。AC-012 の table ownership / decision receipt 契約と合成せず、schema inventory と migration による退役・再構築の照合のみを担当する。本関数の実装には migration より前の read-only 呼出位置と過去 version manifests の整備が必要である。
+
+## 2. Doctor 配線 (`schema-inventory` check)
+
+`checkSchemaInventory(repoRoot) => { messages, ok }` は `inspectHarnessDbSchema` を doctor の check として呼ぶ I/O adapter である (`src/lint/schema-inventory-inputs.ts`)。純関数は変えない。
+
+- **入力**: `<repoRoot>/.ut-tdd/harness.db` を read-only 接続 (`readOnly: true`) で開く。現行 manifest は `SCHEMA_VERSION` の `HARNESS_DB_TABLES` / `HARNESS_DB_INDEXES` から作る。前 version までの manifest は tracked の `docs/governance/harness-db-schema-manifests.json` (配列。無ければ空) から読み、現行 manifest と合わせて純関数へ渡す (前 version にあって現行に無い object が transition 無しなら `retirement_unapproved`)。transition inventory は tracked の `docs/governance/harness-db-schema-transitions.json` (無ければ空配列) を読む。DB は開くだけで DDL/DML/`user_version` 変更をしない。
+- **DB が無い**: 退役させる object が存在しないので pass (メッセージに「DB 無し」と出す)。
+- **`user_version` が現行より古い**: 当該 version の manifest (tracked の履歴 manifests) と DB 現物を、migration による自動修復の前に照合する。現物の欠落は `table_missing` / `index_missing` 等で fail する。当該 version の manifest が無く検査できない場合は `unknown_version` で fail-close し、無検査で pass にしない。
+- **`user_version` が現行と同じ**: 現行 manifest (`HARNESS_DB_TABLES` / `HARNESS_DB_INDEXES` の正本) と DB 現物を照合する。現行 manifest に残る object の現物欠落 (例: `artifact_registry` の DROP) は `table_missing` で fail する。`retirement_unapproved` は現物欠落ではなく、前 version の manifest にあって現行 manifest から消えた object に transition 記録が無い場合の finding であり、現行 manifest だけからは生成されない。
+- **履歴 manifests の検証**: 履歴に現行 version 以上の version、または同一 version の重複が含まれる場合は fail-close する (履歴で現行の正本定義を上書きさせない。現行 version の検査は常に正本定義で行う)。
+- **`user_version` が現行 (`SCHEMA_VERSION`) より新しい**: 履歴 JSON の内容に依存せず `unknown_version` で fail-close する (L6 §1 の未来 version 契約)。
+- **manifest が壊れている、DB や transition が読めない**: fail-close (`unknown_version` / `manifest_corrupt` / 読取不能)。例外を握りつぶして pass にしない。
+- `lint-wiring` の `DEFERRED_LINTS` から `schema-inventory` を撤去する。`db-constraint-surplus` は `schema-inventory` が import する部品で、配線により到達可能になるため、同時に保留登録を撤去する (残すと staleDeferred 違反)。
+
+| Function | Signature | pre | post | invariant | oracle |
+|---|---|---|---|---|---|
+| `checkSchemaInventory` | `(repoRoot) => { messages, ok }` | repo root が存在する。 | 上記の分岐に従い ok と finding 付きメッセージを返す。 | read-only。DB を変更しない。読取失敗は ok=false。 | [CANDIDATE-U-SCHEMA-INVENTORY-007〜009](../../../test-design/harness/L7-harness-db-schema-inventory-test-design.md) |
