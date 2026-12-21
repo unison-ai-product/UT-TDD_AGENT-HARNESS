@@ -3,7 +3,7 @@ layer: L6
 artifact_type: design_doc
 sub_doc: function-spec
 artifact_role: topic_harness_db_schema_inventory
-status: confirmed
+status: draft
 owner: PM
 pair_artifact: docs/test-design/harness/L7-harness-db-schema-inventory-test-design.md
 related_l0: docs/governance/ut-tdd-agent-harness-concept_v3.1.md
@@ -31,9 +31,11 @@ issue: 1128
 
 - **入力**: `<repoRoot>/.ut-tdd/harness.db` を read-only 接続 (`readOnly: true`) で開く。現行 manifest は `SCHEMA_VERSION` の `HARNESS_DB_TABLES` / `HARNESS_DB_INDEXES` から作る。前 version までの manifest は tracked の `docs/governance/harness-db-schema-manifests.json` (配列。無ければ空) から読み、現行 manifest と合わせて純関数へ渡す (前 version にあって現行に無い object が transition 無しなら `retirement_unapproved`)。transition inventory は tracked の `docs/governance/harness-db-schema-transitions.json` (無ければ空配列) を読む。DB は開くだけで DDL/DML/`user_version` 変更をしない。
 - **DB が無い**: 退役させる object が存在しないので pass (メッセージに「DB 無し」と出す)。
-- **`user_version` が現行より古い**: migration 前の DB である。manifest 比較はせず pass とし、「migration 未適用」と advisory メッセージを出す (migration が正規の移行手段であり、移行前に退役は起き得ない)。
-- **`user_version` が現行と同じ**: 純関数の finding をそのまま fail にする。transition 記録の無い table/index の消失 (migration を伴わない schema drop) は `retirement_unapproved` で fail-close する。
-- **`user_version` が現行より新しい、manifest が壊れている、DB や transition が読めない**: fail-close (`unknown_version` / `manifest_corrupt` / 読取不能)。例外を握りつぶして pass にしない。
+- **`user_version` が現行より古い**: 当該 version の manifest (tracked の履歴 manifests) と DB 現物を、migration による自動修復の前に照合する。現物の欠落は `table_missing` / `index_missing` 等で fail する。当該 version の manifest が無く検査できない場合は `unknown_version` で fail-close し、無検査で pass にしない。
+- **`user_version` が現行と同じ**: 現行 manifest (`HARNESS_DB_TABLES` / `HARNESS_DB_INDEXES` の正本) と DB 現物を照合する。現行 manifest に残る object の現物欠落 (例: `artifact_registry` の DROP) は `table_missing` で fail する。`retirement_unapproved` は現物欠落ではなく、前 version の manifest にあって現行 manifest から消えた object に transition 記録が無い場合の finding であり、現行 manifest だけからは生成されない。
+- **履歴 manifests の検証**: 履歴に現行 version 以上の version、または同一 version の重複が含まれる場合は fail-close する (履歴で現行の正本定義を上書きさせない。現行 version の検査は常に正本定義で行う)。
+- **`user_version` が現行 (`SCHEMA_VERSION`) より新しい**: 履歴 JSON の内容に依存せず `unknown_version` で fail-close する (L6 §1 の未来 version 契約)。
+- **manifest が壊れている、DB や transition が読めない**: fail-close (`unknown_version` / `manifest_corrupt` / 読取不能)。例外を握りつぶして pass にしない。
 - `lint-wiring` の `DEFERRED_LINTS` から `schema-inventory` を撤去する。`db-constraint-surplus` は `schema-inventory` が import する部品で、配線により到達可能になるため、同時に保留登録を撤去する (残すと staleDeferred 違反)。
 
 | Function | Signature | pre | post | invariant | oracle |
