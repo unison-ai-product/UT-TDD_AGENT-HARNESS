@@ -47,12 +47,10 @@ function fixture(
     tableBase?: string;
     duplicateFrom?: string;
     hContractPath?: string;
-    extraT0?: boolean;
   } = {},
 ) {
   const repo = GitRepo.init();
   const t0 = repo.commit(repo.tree({ [contractPath]: { content: sourceBytes } }), []);
-  if (options.extraT0) repo.commit(repo.tree({ [contractPath]: { content: sourceBytes } }), [t0]);
   const parsed = JSON.parse(tableBytes.toString("utf8")) as Record<string, unknown>;
   parsed.base_commit = options.tableBase ?? t0;
   if (options.duplicateFrom) {
@@ -115,8 +113,8 @@ describe("verifyHMoveContractInput with production-r2 governance artifact moves"
   });
 
   it.each([
-    ["pre-move bytes", "contract_path_mismatch"],
-    ["double-transformed bytes", "contract_bytes_mismatch"],
+    ["pre-move bytes", "contract_transform_mismatch"],
+    ["double-transformed bytes", "contract_transform_mismatch"],
     ["old H_move commit", "h_move_tree_mismatch"],
     ["wrong table digest", "move_table_digest_mismatch"],
     ["wrong tree digest", "h_move_tree_digest_invalid"],
@@ -169,15 +167,15 @@ describe("verifyHMoveContractInput with production-r2 governance artifact moves"
     ["contractPath names another path", "contract_path_mismatch"],
   ] as const)("rejects %s", (label, expectedCode) => {
     const moveFrom = "docs/test-design/harness/L8-integration-test-design.md";
-    const rowDeleted = Buffer.from(
-      expectedText.replace(
-        /^\s*governance_artifact:\s*dev\/docs\/test-design\/harness\/L8-integration-test-design\.md\s*\r?\n/m,
-        "",
-      ),
-      "utf8",
-    );
-    const candidateBytes =
-      label === "duplicate governance move row deletes one reference" ? rowDeleted : expectedBytes;
+    let candidateBytes = expectedBytes;
+    if (label === "duplicate governance move row deletes one reference") {
+      const lines = expectedText.split(/(?<=\n)/);
+      const retained = lines.filter(
+        (line) => line.trim() !== `governance_artifact: ${movePath(moveFrom)}`,
+      );
+      expect(retained).toHaveLength(lines.length - 1);
+      candidateBytes = Buffer.from(retained.join(""), "utf8");
+    }
     const f = fixture(candidateBytes, {
       ...(label === "table base_commit differs from T0" ? { tableBase: "0".repeat(40) } : {}),
       ...(label === "duplicate governance move row deletes one reference"
