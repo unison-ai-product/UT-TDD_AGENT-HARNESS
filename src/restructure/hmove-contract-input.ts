@@ -145,13 +145,14 @@ export function verifyHMoveContractInput(
       return fail("move_table_invalid");
     moves.push({ from: row.from, to: row.to, kind: row.kind });
   }
-  const sourceAtT0 = blob(input.repoRoot, input.t0Commit, "docs/process/vmodel-contract.yaml");
+  const oldContractPath = "docs/process/vmodel-contract.yaml";
+  const derivedPath = movePath(oldContractPath, moves);
+  if (!derivedPath || input.contractPath !== derivedPath) return fail("contract_path_mismatch");
+  const sourceAtT0 = blob(input.repoRoot, input.t0Commit, oldContractPath);
   const sourceAtHead = blob(input.repoRoot, input.hMoveCommit, input.contractPath);
   if (!sourceAtT0 || !sourceAtHead) return fail("contract_path_or_transform_invalid");
   if (!sourceAtHead.equals(Buffer.from(input.sourceBytes))) return fail("contract_bytes_mismatch");
   const transformedOriginal = transformContract(sourceAtT0, moves);
-  const derivedPath = "docs/process/vmodel-contract.yaml";
-  if (input.contractPath !== derivedPath) return fail("contract_path_mismatch");
   if (!transformedOriginal?.equals(Buffer.from(input.sourceBytes)))
     return fail("contract_transform_mismatch");
   return {

@@ -7,6 +7,7 @@ import { GitRepo } from "./support/restructure-tree-hash-fixture.ts";
 const tablePath =
   "docs/governance/candidates/v4-roadmap/migration/issue2234-move-table-production-r2.json";
 const contractPath = "docs/process/vmodel-contract.yaml";
+const movedContractPath = movePath(contractPath);
 const tableBytes = readFileSync(tablePath);
 const sourceBytes = readFileSync(contractPath);
 const moveTable = JSON.parse(tableBytes.toString("utf8")) as {
@@ -53,7 +54,10 @@ function fixture(contract: Buffer) {
     "C: bind production-r2 moves to T0",
   );
   const hMove = repo.commit(
-    repo.tree({ [tablePath]: { content: fixtureTable }, [contractPath]: { content: contract } }),
+    repo.tree({
+      [tablePath]: { content: fixtureTable },
+      [movedContractPath]: { content: contract },
+    }),
     [t0],
     "H_move: transform governance artifact references",
   );
@@ -76,7 +80,7 @@ describe("verifyHMoveContractInput with production-r2 governance artifact moves"
         moveTableDigest: f.fixtureDigest,
         hMoveCommit: f.hMove,
         hMoveTreeDigest: f.treeDigest,
-        contractPath,
+        contractPath: movedContractPath,
         sourceBytes: expectedBytes,
       });
       expect(result.ok).toBe(true);
@@ -115,7 +119,7 @@ describe("verifyHMoveContractInput with production-r2 governance artifact moves"
         moveTableDigest: f.fixtureDigest,
         hMoveCommit: mutation === "old H_move commit" ? f.t0 : f.hMove,
         hMoveTreeDigest: f.treeDigest,
-        contractPath,
+        contractPath: mutation === "pre-move bytes" ? contractPath : movedContractPath,
         sourceBytes:
           mutation === "double-transformed bytes"
             ? doubled
