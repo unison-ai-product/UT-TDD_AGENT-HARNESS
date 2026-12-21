@@ -4,7 +4,6 @@ import { TextDecoder } from "node:util";
 
 export interface HMoveContractCheckInput {
   t0Commit: string;
-  codemodCommit: string;
   moveTableDigest: string;
   hMoveTreeDigest: string;
   contractPath: string;
