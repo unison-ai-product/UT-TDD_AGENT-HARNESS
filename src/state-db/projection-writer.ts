@@ -52,6 +52,7 @@ import { projectModelEvaluations as projectModelEvaluationsApplication } from ".
 import { projectOperationalMetrics as projectOperationalMetricsApplication } from "../projection/application/project-operational-metrics.ts";
 import type { ProjectionEvent } from "../projection/contracts/projection-store.ts";
 import { HARNESS_DB_TABLES } from "../schema/harness-db.ts";
+import { resolveDesignRoot } from "../shared/design-root.ts";
 import { materializeSkillAssets, resolveSkillFiles } from "../shared/embedded-skills.ts";
 import { normalizePath } from "../shared/source-text.ts";
 import { stableId } from "../stable-id.ts";
@@ -1701,7 +1702,8 @@ function parseScreenTraceRows(content: string): Array<{
  * src/web に render が在る画面のみ implemented とし、宣言外は not-implemented を維持する。
  */
 function projectScreens(repoRoot: string, db: HarnessDb): void {
-  const screenListPath = join(repoRoot, "docs", "design", "harness", "L2-screen", "screen-list.md");
+  const designRoot = resolveDesignRoot(repoRoot);
+  const screenListPath = join(repoRoot, designRoot, "L2-screen", "screen-list.md");
   if (!existsSync(screenListPath)) return;
   const listContent = readFileSync(screenListPath, "utf8");
   const indexedAt =
@@ -1729,14 +1731,7 @@ function projectScreens(repoRoot: string, db: HarnessDb): void {
       },
     });
   }
-  const screenReqPath = join(
-    repoRoot,
-    "docs",
-    "design",
-    "harness",
-    "L1-requirements",
-    "screen-requirements.md",
-  );
+  const screenReqPath = join(repoRoot, designRoot, "L1-requirements", "screen-requirements.md");
   if (!existsSync(screenReqPath)) return;
   const reqContent = readFileSync(screenReqPath, "utf8");
   for (const trace of parseScreenTraceRows(reqContent)) {

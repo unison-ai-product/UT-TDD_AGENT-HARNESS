@@ -8,6 +8,7 @@ import {
   primaryKeyColumnsOf,
   type TableDef,
 } from "../schema/harness-db.ts";
+import { resolveDesignRoot } from "../shared/design-root.ts";
 
 /** lintがstate-db実装へ逆依存しないためのSQLite introspection port。 */
 export interface DbIntrospectionPort {
@@ -534,9 +535,7 @@ export function analyzeDbConstraintCoverage(
 export function loadDbProjectionRequirements(repoRoot: string): DbProjectionRequirements {
   const path = join(
     repoRoot,
-    "docs",
-    "design",
-    "harness",
+    resolveDesignRoot(repoRoot),
     "L5-detailed-design",
     "physical-data.md",
   );
