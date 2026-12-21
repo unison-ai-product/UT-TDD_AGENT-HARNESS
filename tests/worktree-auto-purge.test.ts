@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { importRepoModule } from "./support/repo-layout.ts";
 
-// issue #384 / #2470 (UTV4-AC-037 (b)): 自動 purge と branch reap の純粋判定の Red。
+// issue #384 / #2470 (UTV4-AC-037 (b)): 自動 purge と branch reap の純粋判定の Green (Red は #2903)。
 // 契約は L7 worktree-lifecycle-test-design.md の CANDIDATE-U-WTLIFE-052(g)/054(b)/060/061/062。
 // 副作用 adapter (git / FS / CLI) はここでは扱わない。
 
@@ -82,7 +82,7 @@ const cleanFacts = (days: number, extra: Partial<TrashFacts> = {}): TrashFacts =
 });
 
 describe("issue #384 Red: worktree auto purge and branch reap pure decisions", () => {
-  it.fails("CANDIDATE-U-WTLIFE-052 (g) merged_clean false is never auto purged, even after 14+ days", async () => {
+  it("CANDIDATE-U-WTLIFE-052 (g) merged_clean false is never auto purged, even after 14+ days", async () => {
     const evaluate = await purge();
     expect(typeof evaluate).toBe("function");
     if (!evaluate) return;
@@ -101,7 +101,7 @@ describe("issue #384 Red: worktree auto purge and branch reap pure decisions", (
     expect(evaluate(cleanFacts(13.9), now)).toEqual({ allow: false, reason: "not_due" });
   });
 
-  it.fails("CANDIDATE-U-WTLIFE-054 (b) merged_clean false branch is kept; (a)(c) delete by update-ref only", async () => {
+  it("CANDIDATE-U-WTLIFE-054 (b) merged_clean false branch is kept; (a)(c) delete by update-ref only", async () => {
     const decide = await branchReap();
     expect(typeof decide).toBe("function");
     if (!decide) return;
@@ -120,7 +120,7 @@ describe("issue #384 Red: worktree auto purge and branch reap pure decisions", (
     });
   });
 
-  it.fails("CANDIDATE-U-WTLIFE-060 assume-unchanged hidden change makes merged_clean false despite empty status", async () => {
+  it("CANDIDATE-U-WTLIFE-060 assume-unchanged hidden change makes merged_clean false despite empty status", async () => {
     const derive_ = await derive();
     expect(typeof derive_).toBe("function");
     if (!derive_) return;
@@ -143,7 +143,7 @@ describe("issue #384 Red: worktree auto purge and branch reap pure decisions", (
     });
   });
 
-  it.fails("CANDIDATE-U-WTLIFE-061 skip-worktree (including sparse-like S) makes merged_clean false", async () => {
+  it("CANDIDATE-U-WTLIFE-061 skip-worktree (including sparse-like S) makes merged_clean false", async () => {
     const derive_ = await derive();
     expect(typeof derive_).toBe("function");
     if (!derive_) return;
@@ -179,7 +179,7 @@ describe("issue #384 Red: worktree auto purge and branch reap pure decisions", (
     });
   });
 
-  it.fails("CANDIDATE-U-WTLIFE-062 post-reap changes and mtime forgery are caught by byte re-check", async () => {
+  it("CANDIDATE-U-WTLIFE-062 post-reap changes and mtime forgery are caught by byte re-check", async () => {
     const evaluate = await purge();
     expect(typeof evaluate).toBe("function");
     if (!evaluate) return;
