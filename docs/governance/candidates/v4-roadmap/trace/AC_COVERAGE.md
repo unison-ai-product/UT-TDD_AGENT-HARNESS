@@ -69,7 +69,7 @@
 | UTV4-AC-057 | UTV4-FR-045 (先送り) | R09 | no | 対象外 | 未実行 |
 | UTV4-AC-058 | UTV4-FR-046 (先送り) | R07 | no | 対象外 | 未実行 |
 | UTV4-AC-059 | UTV4-FR-047 (撤回) | R04 | no | 対象外 | 未実行 |
-| UTV4-AC-060 | UTV4-FR-048 | R07 | yes | 0.4.0 | 部分判定済み (Codex lane 2026-12-18 W8、main 1dec5c11d、#2477 コメント https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/2477#issuecomment-7826983409)。(b) PASS: `src/github/merge-hold.ts` 系と `tests/merge-hold.test.ts:94–256` で PR 自身・closing/Refs の open Issue・読取不能を含めて判定。(a) は保留: Issue 記載の必須欄と重複検出 (`backflow-duplicates.ts:18–58`、テスト 258–340) は実装済みだが、2件目を 1 件へ event として集約する立証が未了。公開版の実機受入は別) |
+| UTV4-AC-060 | UTV4-FR-048 | R07 | yes | 0.4.0 | 非著者判定済み (Codex lane 2026-12-18 W8 (b)、2026-12-21 (a)、main 1172830c9、#2477 コメント https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/2477#issuecomment-7899219777 (a)、同 #2477 コメント https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/2477#issuecomment-7826983409 (b))。(a)(b) とも PASS。(b) は `src/github/merge-hold.ts` 系と `tests/merge-hold.test.ts:94–256` で PR 自身・closing/Refs の open Issue・読取不能を含めて判定。(a) は #2832 (merge 136fbb2d1、main の祖先) の `runBackflowCheck` を隔離環境で再現し、2件目を #20 へ 1 件の backflow-duplicate event として集約、再実行で追加投稿 0。実 GitHub 上の自動閉鎖や公開版実機受入は判定範囲外 |
 | UTV4-AC-061 | UTV4-FR-049 | R08 | no | 0.4.0 | 未実行 |
 | UTV4-AC-062 | UTV4-FR-050 | R08 | yes | 0.4.0 | 非著者判定済み (Codex lane 2026-12-18、main 1dec5c11d、#2472 コメント https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/2472#issuecomment-7827040844)。(a) は適合: verdict なしの依頼は merge を呼ばず deny receipt を残す (`tests/ac-pr-merge-entry-evidence.test.ts:176`、`tests/review-merge-gate.test.ts:465` U-RVMG-003)。呼出者の識別までは主張しない。(b)(c) は撤回済み。公開版合格は主張しない) |
 | UTV4-AC-063 | UTV4-FR-051 | R08 | yes | 0.4.0 | 未実行 |
