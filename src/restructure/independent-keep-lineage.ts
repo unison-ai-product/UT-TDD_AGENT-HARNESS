@@ -31,12 +31,13 @@ function equalsAt(bytes: Buffer | undefined, offset: number, text: string): bool
 }
 
 /** keep の source tuple (T0′ 上) と exact head の対応 span を検証する。証明できなければ null。 */
-export function proveKeep(
-  row: ResolutionRow,
-  trees: KeepTrees,
-  admitted: AdmittedReport,
-  mappedOffsets?: Map<number, number> | null,
-): KeepLineage | null {
+export function proveKeep(input: {
+  row: ResolutionRow;
+  trees: KeepTrees;
+  admitted: AdmittedReport;
+  mappedOffsets?: Map<number, number> | null;
+}): KeepLineage | null {
+  const { row, trees, admitted, mappedOffsets } = input;
   const entry = trees.source.get(row.file);
   const source = trees.blobs.get(row.blob);
   if (!entry || entry.oid !== row.blob || !source || !equalsAt(source, row.offset, row.text)) {

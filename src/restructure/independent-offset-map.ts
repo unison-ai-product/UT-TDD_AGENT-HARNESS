@@ -36,7 +36,9 @@ function collectEdits(input: {
     edits.push({ offset: r.offset, length: len(r.text), expect, order: 0 });
   }
   const relativeEdits =
-    sourceFile && sourcePaths ? relativeSpecifierEdits(source, sourceFile, sourcePaths, moves) : [];
+    sourceFile && sourcePaths
+      ? relativeSpecifierEdits({ source, sourceFile, sourcePaths, moves })
+      : [];
   for (const edit of relativeEdits) edits.push({ ...edit, order: 1 });
   for (const hit of scanOldPaths(source, moves, urls)) {
     const move = moves[hit.move];
@@ -44,7 +46,13 @@ function collectEdits(input: {
     if (
       sourceFile &&
       sourcePaths &&
-      !rawRelativeTargetExists(source, hit.offset, hit.end, sourceFile, sourcePaths)
+      !rawRelativeTargetExists({
+        source,
+        offset: hit.offset,
+        end: hit.end,
+        sourceFile,
+        sourcePaths,
+      })
     )
       continue;
     if (
@@ -66,13 +74,14 @@ function collectEdits(input: {
 
 const PATH_BYTE = /^[A-Za-z0-9._/-]$/;
 
-function rawRelativeTargetExists(
-  source: Buffer,
-  offset: number,
-  end: number,
-  sourceFile: string,
-  sourcePaths: ReadonlySet<string>,
-): boolean {
+function rawRelativeTargetExists(input: {
+  source: Buffer;
+  offset: number;
+  end: number;
+  sourceFile: string;
+  sourcePaths: ReadonlySet<string>;
+}): boolean {
+  const { source, offset, end, sourceFile, sourcePaths } = input;
   let start = offset;
   while (start > 0 && PATH_BYTE.test(String.fromCharCode(source[start - 1] ?? 0))) start -= 1;
   const raw = source.subarray(start, end).toString("utf8");
@@ -96,12 +105,13 @@ function relativeTarget(
 }
 
 /** Resolve relative Markdown/import specifiers from source tree bytes, then map both endpoints. */
-function relativeSpecifierEdits(
-  source: Buffer,
-  sourceFile: string,
-  sourcePaths: ReadonlySet<string>,
-  moves: readonly MoveEntry[],
-): Array<{ offset: number; length: number; expect: Buffer }> {
+function relativeSpecifierEdits(input: {
+  source: Buffer;
+  sourceFile: string;
+  sourcePaths: ReadonlySet<string>;
+  moves: readonly MoveEntry[];
+}): Array<{ offset: number; length: number; expect: Buffer }> {
+  const { source, sourceFile, sourcePaths, moves } = input;
   const text = source.toString("utf8");
   const isMarkdown = /\.mdx?$/i.test(sourceFile);
   const isCode = /\.(?:[cm]?[jt]sx?)$/i.test(sourceFile);

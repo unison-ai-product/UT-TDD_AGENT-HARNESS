@@ -160,7 +160,12 @@ function proveKeeps(input: HeadScanInput, reasons: Set<Check6FailureReason>): Ke
   }
   const proven: KeepLineage[] = [];
   for (const row of rows) {
-    const lineage = proveKeep(row, trees, input.admitted, offsetsByFile.get(row.file) ?? null);
+    const lineage = proveKeep({
+      row,
+      trees,
+      admitted: input.admitted,
+      mappedOffsets: offsetsByFile.get(row.file) ?? null,
+    });
     if (lineage) proven.push(lineage);
     else reasons.add("keep_source_head_lineage_mismatch");
   }
