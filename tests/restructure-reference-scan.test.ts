@@ -90,7 +90,7 @@ describe("read-only Git tree path scanner", () => {
     const scan = scanReferences({ repo, baseCommit: commit, moves });
 
     expect(scan.base_commit).toBe(commit);
-    expect(scan.summary.path).toBe(8);
+    expect(scan.summary.path).toBe(9);
     expect(scan.summary.relative).toBe(2);
     expect(
       scan.hits.filter((hit) => hit.kind === "relative").map((hit) => hit.resolvedPath),
@@ -491,6 +491,10 @@ describe("same-repository URL refs are pinned only at full SHA length (L6 §5 / 
 
   it.each(["main", "v1", "abc1234"])("treats mutable ref %s as a path occurrence", (ref) => {
     expect(kinds(url(ref))).toEqual(["path"]);
+  });
+
+  it("treats a 40-character non-hex ref as mutable", () => {
+    expect(kinds(url("z".repeat(40)))).toEqual(["path"]);
   });
 
   it("excludes exactly a 40-hex SHA and keeps an adjacent bare occurrence", () => {
