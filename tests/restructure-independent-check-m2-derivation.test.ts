@@ -11,6 +11,7 @@ import {
   makeScenario,
   noOpFiles,
   noOpSources,
+  rootedTestPath,
 } from "./support/restructure-independent-check-red-helpers.ts";
 
 const M1 = [".claude/CLAUDE.md", "AGENTS.md", "CLAUDE.md", "docs/governance/README.md"];
@@ -33,7 +34,10 @@ function setMachineListRaw(
   report.machine_read_md = { paths, sha256: digest ?? real };
 }
 
-function build(policy = "Review tests/a.test.ts before merging.\n", literal = '"docs/policy.md"') {
+function build(
+  policy = `Review ${rootedTestPath} before merging.\n`,
+  literal = '"docs/policy.md"',
+) {
   const fixture = makeScenario({
     ...noOpFiles,
     "src/reader.ts": { content: `const file = ${literal};\n` },
@@ -50,7 +54,7 @@ describe("Issue #2237 check 8 derives machine-read md set M from T0 itself", () 
     (t) => {
       const { fixture, head } = build();
       try {
-        const sources = noOpSources(fixture, "docs/policy.md", "tests/a.test.ts");
+        const sources = noOpSources(fixture, "docs/policy.md", rootedTestPath);
         t.expect(sources.length).toBe(1);
 
         // M2 欠落 (M1 のみ) + 再ハッシュ: docs/policy.md の裸の参照は prose_bare にできない。
@@ -75,8 +79,8 @@ describe("Issue #2237 check 8 derives machine-read md set M from T0 itself", () 
       const control = build("Review before merging.\n");
       try {
         const normal = [
-          ...noOpSources(control.fixture, "tests/a.test.ts", "tests/a.test.ts"),
-          ...noOpSources(control.fixture, "docs/paths.md", "tests/a.test.ts"),
+          ...noOpSources(control.fixture, rootedTestPath, rootedTestPath),
+          ...noOpSources(control.fixture, "docs/paths.md", rootedTestPath),
         ];
         const ok = makeReport(control.fixture, control.head, normal);
         setMachineList(ok, [...M1, "docs/policy.md"]);

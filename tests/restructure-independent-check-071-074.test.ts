@@ -24,11 +24,10 @@ import {
   makeScenario,
   noOpFiles,
   noOpSources,
+  rootedTestPath,
   withScenario,
 } from "./support/restructure-independent-check-red-helpers.ts";
 import { GitRepo, type Move, scenario } from "./support/restructure-tree-hash-fixture.ts";
-
-const rootedTestPath = ["tests", "a.test.ts"].join("/");
 
 function canonicalRealpath(path: string): string {
   const realpath = process.platform === "win32" ? realpathSync.native : realpathSync;
@@ -145,11 +144,11 @@ describe("Issue #2238 independent Check 6 public contract", () => {
           throw new Error("checkout is not exact H");
         const sources = [
           ...noOpSources(fixture, rootedTestPath, rootedTestPath),
-          ...noOpSources(fixture, "docs/paths.md", "tests/a.test.ts"),
+          ...noOpSources(fixture, "docs/paths.md", rootedTestPath),
           {
             file: "docs/rooted-paths.md",
             offset: Buffer.byteLength(canonicalRoot) + 1,
-            text: "tests/a.test.ts",
+            text: rootedTestPath,
           },
         ];
         const report = makeReport(fixture, head, sources);
@@ -239,11 +238,11 @@ describe("Issue #2238 independent Check 6 public contract", () => {
             fileIdentityNonzero: true,
             fileIdentityMatches: true,
           });
-        const confusableRootCandidate = `${canonicalRoot}2/tests/a.test.ts`;
+        const confusableRootCandidate = `${canonicalRoot}2/${rootedTestPath}`;
         t.expect(
           scanOldPaths(
             Buffer.from(`${canonicalRoot}/unrelated/a.test.ts`),
-            [{ from: "tests/a.test.ts", to: "dev/tests/a.test.ts", kind: "file" }],
+            [{ from: rootedTestPath, to: `dev/${rootedTestPath}`, kind: "file" }],
             FAIL_CLOSED_URLS,
           ),
         ).toEqual([]);
@@ -325,16 +324,14 @@ describe("Issue #2238 independent Check 6 public contract", () => {
   greenOracle(
     "CANDIDATE-U-RCODEMOD-072: allow only an exact HEAD no-op span admitted by Check 8",
     (t) => {
-      const source = "tests/prefix.ts\n// keep tests/a.test.ts as prose\n";
-      const target = "dev/tests/prefix.ts\n// keep tests/a.test.ts as prose\n";
+      const source = `tests/prefix.ts\n// keep ${rootedTestPath} as prose\n`;
+      const target = `dev/tests/prefix.ts\n// keep ${rootedTestPath} as prose\n`;
       withScenario(
         (fixture) => {
           addSidecar(fixture);
           const head = makeHead(fixture);
-          const sourceOffset = Buffer.byteLength(
-            source.slice(0, source.indexOf("tests/a.test.ts")),
-          );
-          const headOffset = Buffer.byteLength(target.slice(0, target.indexOf("tests/a.test.ts")));
+          const sourceOffset = Buffer.byteLength(source.slice(0, source.indexOf(rootedTestPath)));
+          const headOffset = Buffer.byteLength(target.slice(0, target.indexOf(rootedTestPath)));
           if (sourceOffset === headOffset)
             throw new Error("preceding replacement must shift the no-op span");
           const report = makeReport(
@@ -342,9 +339,9 @@ describe("Issue #2238 independent Check 6 public contract", () => {
             head,
             [
               {
-                file: "tests/a.test.ts",
+                file: rootedTestPath,
                 offset: sourceOffset,
-                text: "tests/a.test.ts",
+                text: rootedTestPath,
                 headOffset,
               },
             ],
@@ -354,15 +351,15 @@ describe("Issue #2238 independent Check 6 public contract", () => {
           assertAdmitted(t, result);
           t.expect(contractRows(report)[0]).toMatchObject({
             head_offset: headOffset,
-            head_end: headOffset + Buffer.byteLength("tests/a.test.ts"),
+            head_end: headOffset + Buffer.byteLength(rootedTestPath),
           });
           t.expect(JSON.stringify(result.checks?.["6"]?.evidence)).toContain("head_offset");
         },
         {
-          "tests/a.test.ts": { content: source },
-          "docs/paths.md": { content: "destination suffix dev/tests/a.test.ts is not a hit\n" },
+          [rootedTestPath]: { content: source },
+          "docs/paths.md": { content: `destination suffix dev/${rootedTestPath} is not a hit\n` },
         },
-        { "dev/tests/a.test.ts": target },
+        { [`dev/${rootedTestPath}`]: target },
       );
     },
   );
@@ -371,11 +368,11 @@ describe("Issue #2238 independent Check 6 public contract", () => {
     "CANDIDATE-U-RCODEMOD-073: isolate no-op span, mapping, class, and schema failures",
     (t) => {
       // 全 case は 1 つの fixture repo を共有し、検査 6 を 1 回の子 process で実行する。
-      const singleFiles = { "docs/paths.md": { content: "tests/a.test.ts\n" } };
+      const singleFiles = { "docs/paths.md": { content: `${rootedTestPath}\n` } };
       withScenario((fixture) => {
         addSidecar(fixture);
         const head = makeHead(fixture);
-        const source = noOpSources(fixture, "docs/paths.md", "tests/a.test.ts");
+        const source = noOpSources(fixture, "docs/paths.md", rootedTestPath);
         const good = makeReport(fixture, head, source);
 
         const shifted = cloneReport(good);
@@ -386,8 +383,8 @@ describe("Issue #2238 independent Check 6 public contract", () => {
 
         const alternateFiles = {
           ...fixture.expectedFiles,
-          "docs/other.md": { content: "tests/a.test.ts\n" },
-          "docs/paths.md": { content: "dev/tests/a.test.ts\n" },
+          "docs/other.md": { content: `${rootedTestPath}\n` },
+          "docs/paths.md": { content: `dev/${rootedTestPath}\n` },
         };
         const alternateHead = makeHead(fixture, alternateFiles);
         const firstSource = source[0];
@@ -400,28 +397,28 @@ describe("Issue #2238 independent Check 6 public contract", () => {
         );
 
         const widenedFixture = makeScenario(
-          { "docs/paths.md": { content: "tests/a.test.ts \n" } },
+          { "docs/paths.md": { content: `${rootedTestPath} \n` } },
           {},
           fixture.repo,
         );
         addSidecar(widenedFixture);
         const widenedHead = makeHead(widenedFixture);
-        const widenedSource = noOpSources(widenedFixture, "docs/paths.md", "tests/a.test.ts ");
+        const widenedSource = noOpSources(widenedFixture, "docs/paths.md", `${rootedTestPath} `);
         const widenedReport = makeReport(widenedFixture, widenedHead, widenedSource);
 
         const duplicateFixture = makeScenario(
-          { "docs/paths.md": { content: "tests/a.test.ts; tests/a.test.ts\n" } },
+          { "docs/paths.md": { content: `${rootedTestPath}; ${rootedTestPath}\n` } },
           {},
           fixture.repo,
         );
         addSidecar(duplicateFixture);
         const duplicateHead = makeHead(duplicateFixture);
-        const duplicateSources = noOpSources(duplicateFixture, "docs/paths.md", "tests/a.test.ts");
+        const duplicateSources = noOpSources(duplicateFixture, "docs/paths.md", rootedTestPath);
         const duplicate = makeReport(duplicateFixture, duplicateHead, duplicateSources);
         const duplicateEntry = contractRows(duplicate)[1] as Record<string, unknown>;
         duplicateEntry.head_offset = contractRows(duplicate)[0]?.head_offset;
         duplicateEntry.head_end =
-          Number(duplicateEntry.head_offset) + Buffer.byteLength("tests/a.test.ts");
+          Number(duplicateEntry.head_offset) + Buffer.byteLength(rootedTestPath);
         rehashContractClass(duplicate, "prose_bare");
         const omitted = makeReport(duplicateFixture, duplicateHead, duplicateSources.slice(0, 1));
 
