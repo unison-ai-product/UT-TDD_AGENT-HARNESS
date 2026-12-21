@@ -1,7 +1,7 @@
 ---
 layer: L6
 artifact_type: design_doc
-status: confirmed
+status: draft
 sub_doc: function-spec
 artifact_role: topic_consumer_doc_split
 pair_artifact: docs/test-design/harness/L7-consumer-doc-split-test-design.md
@@ -65,10 +65,10 @@ doc-split は `docs/design/harness` と `docs/test-design/harness` だけを走�
 `docs/governance/doc-split-baseline.json` が作業木に無いとき、`loadCurrentBaseline` (`src/lint/doc-split-inputs.ts:141`) は空の baseline `{}` を返す (`:143`)。これを正規の動作として固定する。
 
 - 全文書は baseline に無い文書として、`DOC_SPLIT_LIMITS` の class の上限で直接判定する (`new-doc-over-limit`)。baseline のファイルは不要で、作らせない。
-- baseline のファイルが作業木に無いときは、git の入力 (`previousBaseline`、`mergeBaseMeasures`) の読み取り失敗を、merge-base を持たない repo に限り `doc-split-baseline-base-unreadable` にしない (次の「baseline の削除で迂回できない」が優先する)。`origin/main` や merge-base を持たない consumer の repo で、検査が常に落ちるのを防ぐためである。`previousBaseline = null`、`mergeBaseMeasures = null` を渡す。baseline が空なので、baseline 由来の finding (`doc-split-baseline-grown`・`doc-split-initial-baseline-*`・`doc-split-stale-baseline`) は出ない。
+- baseline のファイルが作業木に無いときは、git の入力 (`previousBaseline`、`mergeBaseMeasures`) の読み取り失敗を `doc-split-baseline-base-unreadable` にするかどうかを、次の「緩和の条件」の 1 つだけで決める。`origin/main` や merge-base を持たない consumer の repo で、検査が常に落ちるのを防ぐためである。緩和するときは `previousBaseline = null`、`mergeBaseMeasures = null` を渡す。baseline が空なので、baseline 由来の finding (`doc-split-baseline-grown`・`doc-split-initial-baseline-*`・`doc-split-stale-baseline`) は出ない。
 - `renames` (`doc-split-class-changed`) は、merge-base を解決できるときだけ従来どおり読む。解決できないときは空で、finding にしない。
-- **baseline の削除で迂回できない**: 上の緩和は、baseline のファイルが作業木に無く、かつ merge-base にも無いと git が確かめられたときだけである。merge-base を解決でき、そこに baseline のファイルがあるのに作業木で消えているときは、緩和せず `doc-split-baseline-base-unreadable` (reason `baseline-deleted`) で fail-close する。baseline を消すだけで上限を外せてはならないからである。merge-base に baseline があるかを git が確かめられない (読み取りの失敗、解決できない merge-base) ときも、作業木に baseline が無いだけでは緩和せず fail-close とする。緩和するのは、`origin/main` が無いなど merge-base 自体を持たない repo (git の履歴が無い consumer) だけである。
-- baseline のファイルが作業木にあるとき (本体、または consumer が自分で置いたとき) は、`doc-split-gate.md` §5 の規則がそのまま働く。consumer でも、`previousBaseline` と `mergeBaseMeasures` の比較元を読めなければ `doc-split-baseline-base-unreadable` で fail-close し、空の baseline や `null` に落として通さない。`origin/main` が無い、または merge-base を解決できないときは、従来どおり `doc-split-baseline-base-unreadable` で fail-close する (git の読み取り失敗を許すのは、baseline のファイルが作業木に無く、かつ merge-base 自体を持たないときだけである)。読めない・解釈できないときの `doc-split-input-unreadable` も変えない。
+- **緩和の条件 (これが唯一の条件)**: baseline のファイルが作業木に無く、かつ次のどちらかのときだけ緩和する。(i) merge-base 自体を持たない (`origin/main` が無い、履歴が無い、merge-base を解決できない) repo。(ii) merge-base を解決でき、git の成功した読み取りで、merge-base にも baseline のファイルが無いと確かめられた repo。上記以外は緩和せず `doc-split-baseline-base-unreadable` で fail-close する。具体的には、merge-base を解決でき、そこに baseline のファイルがあるのに作業木で消えているとき (reason `baseline-deleted`。baseline を消すだけで上限を外せてはならない) と、merge-base に baseline があるかを git が確かめられないとき (読み取りの失敗) である。
+- baseline のファイルが作業木にあるとき (本体、または consumer が自分で置いたとき) は、`doc-split-gate.md` §5 の規則がそのまま働く。consumer でも、`previousBaseline` と `mergeBaseMeasures` の比較元を読めなければ `doc-split-baseline-base-unreadable` で fail-close し、空の baseline や `null` に落として通さない。`origin/main` が無い、または merge-base を解決できないときは、従来どおり `doc-split-baseline-base-unreadable` で fail-close する (git の読み取り失敗を許すのは、上の「緩和の条件」を満たすときだけである)。読めない・解釈できないときの `doc-split-input-unreadable` も変えない。
 - 走査対象が 1 本も無いときの `doc-split-input-unreadable` (`no-sources`) も従来どおり。
 
 ## 5. 閾値は上書きできない (決定 2)
@@ -114,4 +114,4 @@ consumer 向けの分割の目安と書き方は、Pack に同梱済みの `docs
 - pre: 入力は repo root と、そこから解決した `roots` である。読み取りだけを行いファイルを書かない (§9)。
 - post: 本体では現行と同じ結果になる。consumer では `roots` 配下の `.md` が測られ、baseline が無くても例外にならず `ok` が決まる (§9)。
 - invariant: 閾値を変える入力は存在せず、baseline の有無で上限が緩まない (§7)。
-- oracle: CANDIDATE-U-CDSPLIT-001〜013 が上記を固定する。
+- oracle: CANDIDATE-U-CDSPLIT-001〜014 が上記を固定する。

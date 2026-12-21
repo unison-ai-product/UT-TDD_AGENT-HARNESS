@@ -4,7 +4,7 @@ layer: L7
 executed_at_layer: L7
 artifact_type: test_design
 pair_artifact: docs/design/harness/L6-function-design/consumer-doc-split.md
-status: confirmed
+status: draft
 updated: 2026-11-04
 issue: 1531
 ---
@@ -25,9 +25,9 @@ issue: 1531
 - consumer の fixture は `docs/design/L2-screen/x.md` のような `docs/design/` 直下の層ディレクトリと、`docs/test-design/` を置く。`docs/design/harness` は置かない。
 - 本体の fixture は `docs/design/harness/L6-function-design/x.md` と `docs/test-design/harness/` を置く。
 - 長い文書は、行数だけを `limit + 1` 行にした本文を生成して作る (内容は 1 行 1 語でよい)。
-- git を使う行は 006・007・010・013 だけで、どれも temp repo を `git init` して使う。`origin/main` の有無は行ごとに次のとおり決める (設計 §4 の「baseline のファイルが無いときだけ git の読み取り失敗を許す」に揃える)。
+- git を使う行は 006・007・010・013・014 だけで、どれも temp repo を `git init` して使う。`origin/main` の有無は行ごとに次のとおり決める (設計 §4 の「baseline のファイルが無いときだけ git の読み取り失敗を許す」に揃える)。
   - 006: baseline のファイルを置かず、`origin/main` を持たせない。
-  - 013: 行ごとに指定した形で `origin/main` と baseline を置く (a は base commit に baseline、作業木で削除)。
+  - 013・014: 行ごとに指定した形で `origin/main` と baseline を置く (013 (a) は base commit に baseline、作業木で削除)。
   - 007 (b) の正常例・縮小例と 010: base commit を作り、`git update-ref refs/remotes/origin/main <base commit>` で `origin/main` をそこへ置く。HEAD は base commit かその子孫にし、`git merge-base HEAD origin/main` が base commit を返すようにする。
   - 007 (c) の負例: baseline のファイルを置いたまま、(c1) `origin/main` を持たせない、(c2) `origin/main` を HEAD と共通の祖先を持たない孤立 commit (`git checkout --orphan` で作る) に置き、merge-base を解決できなくする。
 - 1 つの行は規則を 1 本だけ殺すように、入力の書き方を 1 つだけ変える。
@@ -47,13 +47,14 @@ issue: 1531
 | `CANDIDATE-U-CDSPLIT-009` | 回帰 | `DOC_SPLIT_LIMITS` と `checkDocSplit` の公開入口を検査する。(a) `DOC_SPLIT_LIMITS` が `l6-topic` 400/16、`l7-topic` 400/4、`layer-doc` 1200/null である。(b) `checkDocSplit` を `UT_TDD_DOC_SPLIT_*` 風の環境変数と、consumer の fixture に置いた閾値を示す設定ファイルを付けて流す | (a) 値が正本と一致する。(b) 結果が環境変数・設定ファイルなしの場合と同一で、上限を変える経路が無い | 環境変数や設定ファイルで閾値を上書きできる / 定数を可変にする |
 | `CANDIDATE-U-CDSPLIT-010` | Red | consumer の fixture で、上限 +1 行の文書の移動 (`git mv`) を伴う変更を、(a) `docs/design/L2-screen/a.md` から `docs/design/L2-screen/a/part.md` (同じ種別)、(b) `docs/design/L6-function-design/a.md` から `docs/design/L2-screen/a.md` (種別が変わる) の 2 通りで流す。`origin/main` は fixture の base commit に置く | (a) は `doc-split-class-changed` が出ない、(b) は `doc-split-class-changed` が出る (consumer の root を基準に種別が決まる) | consumer の path の種別を `null` と判定して種別変更を見逃す / 同じ種別の移動を拒否する |
 | `CANDIDATE-U-CDSPLIT-011` | Red | consumer の fixture で、`docs/test-design/L7-unit/x.md` (`layer-doc`) を上限 +1 行にして流す。あわせて `docs/design/L2-screen/y.md` (`layer-doc`) を上限 +1 行にして流す | test-design 側の 2 行目に `分ける先: docs/test-design/L7-unit/` と `dir の集合参照` が含まれ、`docs/test-design/L7-x` のような `<testDesignRoot>` 直下の path は含まれない。設計側の 2 行目には字面のとおり `<名前>.md` が含まれる | 分ける先の dir を示さない / `<testDesignRoot>` 直下へ移す指示を出す / `layer-doc` の `<名前>` を埋めて決め打ちする |
-| `CANDIDATE-U-CDSPLIT-012` | Red | consumer の fixture で、`docs/design/L6-function-design/t.md` に責務 17 個 (名前は後ろの 2 個が `Foo Bar` と `日本語 責務`) を置いて流す。責務の名前が記号だけで kebab-case が空になる文書も流す | 2 行目の子の path が `docs/design/L6-function-design/t/<kebab(先頭の選択名)>.md` で小文字のハイフン区切り。記号だけの名前は `topic`。選んだ名前が 2 個以上のとき、残りの責務も 1 つずつ別の兄弟ファイルを指す。入口の basename (`t`) と同じ子の名は出ない | 名前を kebab にしない / 空の名前を許す / 入口と同名の子を案内する |
-| `CANDIDATE-U-CDSPLIT-013` | 回帰 | consumer の fixture で、base commit に baseline のファイルを置き、`origin/main` をそこへ置く。(a) 作業木で baseline のファイルを削除し、上限 +1 行の文書を置く。(b) baseline のファイルを置いたまま、`origin/main` なし。(c) baseline のファイルを置いたまま、`origin/main` が孤立 commit (merge-base 無し)。(d) baseline のファイルが作業木にも merge-base にも無く、`origin/main` は有効。(e) baseline のファイルが無く、`origin/main` も無い (006 と同じ) | (a) `doc-split-baseline-base-unreadable` (`baseline-deleted`) で `ok=false`。(b)・(c) は `doc-split-baseline-base-unreadable` で `ok=false`。(d) は baseline 由来の finding が出ず、上限だけで判定される。(e) は 006 と同じ結果。どの経路も `previousBaseline` を空に落として通さない | baseline を消すだけで上限を外せる / consumer では base を読めなくても通す / (d)・(e) まで拒否して consumer が常に落ちる |
+| `CANDIDATE-U-CDSPLIT-012` | Red | consumer の fixture で、`docs/design/L6-function-design/t.md` に責務 19 個 (超過 3 個。選ばれる後ろの 3 個の名前は順に `Foo Bar`、`日本語 責務`、`T`。先頭の 16 個は `A1`〜`A16`) を置いて流す。別の文書 `docs/design/L6-function-design/u.md` は、責務 17 個で選ばれる 1 個の名前が記号だけ (`???`) にする | `t.md`: 2 行目が選んだ 3 個すべてを列挙し、子の path が先頭の選択名から `docs/design/L6-function-design/t/foo-bar.md` (小文字のハイフン区切り) になる。残りの 2 個 (`日本語 責務`、`T`) は 1 個ずつ別の兄弟ファイル (`t/日本語-責務.md`、`t/t.md`) を指し、1 つの子に束ねない。入口の basename `t` と同名になる `t/t.md` は出さず、別名 (`t/t-part.md`) に替える。`u.md`: 子の名前は `topic` | 名前を kebab にしない / 空の名前を許す / 複数の責務を 1 つの子へ束ねる / 先頭以外の選択名を落とす / 入口と同名の子を案内する |
+| `CANDIDATE-U-CDSPLIT-013` | Red | consumer の fixture で、base commit に baseline のファイルを置き、`origin/main` をそこへ置く。(a) 作業木で baseline のファイルを削除し、上限 +1 行の文書を置く。(d) baseline のファイルが作業木にも merge-base にも無く、`origin/main` は有効で、上限内の文書だけ置く。(f) baseline のファイルが作業木に無く、merge-base に baseline があるかを git が確かめられない (`origin/main` の tree を壊す) | (a) `doc-split-baseline-base-unreadable` (`baseline-deleted`) で `ok=false`。(d) は baseline 由来の finding が出ず `ok=true` (緩和の条件 ii)。(f) は `doc-split-baseline-base-unreadable` で `ok=false`。どの経路も `previousBaseline` を空に落として通さない | baseline を消すだけで上限を外せる / 確かめられない base を緩和する / (d) まで拒否して consumer が常に落ちる |
+| `CANDIDATE-U-CDSPLIT-014` | 回帰 | consumer の fixture で、(b) baseline のファイルを置いたまま `origin/main` なし。(c) baseline のファイルを置いたまま `origin/main` が孤立 commit (merge-base 無し)。(e) baseline のファイルが無く `origin/main` も無い (006 と同じ) | (b)・(c) は `doc-split-baseline-base-unreadable` で `ok=false` (現行どおり)。(e) は 006 と同じ結果 (緩和の条件 i)。現行の main で通る | consumer では base を読めなくても通す / merge-base の無い repo で常に落とす |
 
 ## 4. 昇格と引用の方針
 
-- Red の行 (001・002・004・006・008・010・011・012) は、実装 PR の前の Red PR が候補 ID をテスト名に引用し、`it.fails` で入れる。
-- 回帰の行 (003・005・007・009・013) は振る舞いを足さない行で、現行の main で通る。Red PR は `it` として入れてよい (`it.fails` にしない)。
+- Red の行 (001・002・004・006・008・010・011・012・013) は、実装 PR の前の Red PR が候補 ID をテスト名に引用し、`it.fails` で入れる。
+- 回帰の行 (003・005・007・009・014) は振る舞いを足さない行で、現行の main で通る。Red PR は `it` として入れてよい (`it.fails` にしない)。
 - 009 の (a) は `src/lint/doc-split.ts` の定数を読む静的な検査で、(b) は temp repo の fixture を使う。
-- 候補 ID は、Red PR がテスト名に引用し、src を含まない昇格 PR で `U-CDSPLIT-001`〜`013` へ 1:1 で昇格する。
+- 候補 ID は、Red PR がテスト名に引用し、src を含まない昇格 PR で `U-CDSPLIT-001`〜`014` へ 1:1 で昇格する。
 - どの行も temp repo だけを使い、実 repo を読まない (§2)。そのため `src/doctor/test-repository-isolation.ts` への登録は要らない。
