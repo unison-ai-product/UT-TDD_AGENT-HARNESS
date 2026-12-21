@@ -32,14 +32,21 @@ export type HMoveDoctorCheckResult =
 function parseMessages(lines: readonly string[]) {
   const findings: Array<{ check: string; message: string }> = [];
   for (const line of lines) {
-    const match = /^([a-z][a-z0-9-]*) - violation: (.+)$/.exec(line);
-    if (!match) {
-      if (/^[a-z][a-z0-9-]* - OK(?:\s|$)/.test(line)) continue;
-      return { ok: false as const, code: "unparseable_doctor_output", detail: line };
+    const checkLine = /^([a-z][a-z0-9-]*) - (OK|violation):?\s*(.*)$/.exec(line);
+    if (checkLine) {
+      if (checkLine[2] === "OK") continue;
+      for (const message of checkLine[3].split("; ").filter(Boolean)) {
+        findings.push({ check: checkLine[1], message });
+      }
+      continue;
     }
-    for (const message of match[2].split("; ")) {
-      findings.push({ check: match[1], message });
+    const runtimeOk = /^doctor: [a-z][a-z0-9-]* — OK(?:\s|$)/.test(line);
+    if (runtimeOk) continue;
+    if (line.startsWith("doctor:")) {
+      findings.push({ check: "doctor-runtime", message: line });
+      continue;
     }
+    return { ok: false as const, code: "unparseable_doctor_output", detail: line };
   }
   return { ok: true as const, findings };
 }

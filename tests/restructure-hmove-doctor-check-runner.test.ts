@@ -1,6 +1,12 @@
+import { execFileSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
 import { checkHMoveDoctorNaming } from "../src/restructure/hmove-doctor-check-runner.ts";
 import type { IsolatedDoctorPort } from "../src/restructure/isolated-doctor-port.ts";
+import { createIsolatedDoctorPort } from "../src/restructure/isolated-doctor-port.ts";
+import {
+  createIsolatedDoctorRunner,
+  type IsolatedDoctorProcess,
+} from "../src/restructure/isolated-doctor-runner.ts";
 
 const file = {
   path: "docs/test-design/harness/L9-old/L10-system-test-design.md",
@@ -73,5 +79,50 @@ describe("H_move doctor check runner wiring", () => {
       layers,
     });
     expect(malformed).toMatchObject({ ok: false, code: "unparseable_doctor_output" });
+  });
+
+  it("passes formatter output through runner, port, adapter and D comparison", async () => {
+    const repoRoot = process.cwd();
+    const headCommit = execFileSync("git", ["rev-parse", "HEAD"], {
+      cwd: repoRoot,
+      encoding: "utf8",
+    }).trim();
+    const baseCommit = execFileSync("git", ["rev-parse", "HEAD^"], {
+      cwd: repoRoot,
+      encoding: "utf8",
+    }).trim();
+    let doctorInvocation = 0;
+    const fakeProcess: IsolatedDoctorProcess = (command, args, cwd) => {
+      if (command === "git" && args[0] === "rev-parse") {
+        return {
+          status: 0,
+          stdout: args[1] === "--show-toplevel" ? `${cwd}\n` : ".git\n",
+          stderr: "",
+          signal: null,
+        };
+      }
+      if (command === "npm" || args.some((arg) => arg.includes("npm ci"))) {
+        return { status: 0, stdout: "", stderr: "", signal: null };
+      }
+      doctorInvocation += 1;
+      const stdout =
+        doctorInvocation === 1
+          ? "test-design-naming - OK (checked=1, 右腕層命名標準 準拠)\n"
+          : "test-design-naming - violation: L10-system-test-design.md: layer mismatch; tdn.layer_uncovered:L10\n";
+      return { status: doctorInvocation === 1 ? 0 : 1, stdout, stderr: "", signal: null };
+    };
+    const port = createIsolatedDoctorPort({ runner: createIsolatedDoctorRunner(fakeProcess) });
+    const result = await checkHMoveDoctorNaming({
+      port,
+      repoRoot,
+      baseCommit,
+      headCommit,
+      phase: "H_move",
+      t0Files: [file],
+      moves: [move],
+      layers,
+    });
+    expect(result.ok).toBe(true);
+    expect(doctorInvocation).toBe(2);
   });
 });
