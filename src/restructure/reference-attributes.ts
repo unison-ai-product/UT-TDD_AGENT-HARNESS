@@ -83,6 +83,7 @@ export function readBaseTreeAttributes(input: {
     throw new Error("git check-attr path list contains an invalid path");
   }
   if (paths.length === 0) return new Map();
+  const gitPaths = [...paths].sort();
 
   let temporaryRoot: string | undefined;
   try {
@@ -119,10 +120,17 @@ export function readBaseTreeAttributes(input: {
       {
         cwd: input.repo,
         env: isolatedEnv,
-        input: Buffer.concat(paths.map((path) => Buffer.from(`${path}\0`, "utf8"))),
+        input: Buffer.concat(gitPaths.map((path) => Buffer.from(`${path}\0`, "utf8"))),
       },
     );
-    return parseBaseTreeAttributeOutput(output, paths);
+    const sortedAttributes = parseBaseTreeAttributeOutput(output, gitPaths);
+    return new Map(
+      paths.map((path) => {
+        const values = sortedAttributes.get(path);
+        if (!values) throw new Error("git check-attr result omitted a requested path");
+        return [path, values] as const;
+      }),
+    );
   } finally {
     if (temporaryRoot) removeTemporaryRoot(temporaryRoot);
   }

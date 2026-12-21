@@ -160,6 +160,13 @@ describe("base-tree attribute isolation", () => {
         mkdirSync(join(root, ".git", "info"), { recursive: true });
         writeFileSync(join(root, ".git", "info", "attributes"), "x.md eol=crlf\n", "utf8");
 
+        const requestedOrder = readBaseTreeAttributes({
+          repo: root,
+          baseCommit,
+          paths: ["y.ps1", "x.ps1", "y.ps1"],
+        });
+        expect([...requestedOrder.keys()]).toEqual(["y.ps1", "x.ps1"]);
+
         const committedChange = checkMovedAttributes({
           repo: root,
           baseCommit,
