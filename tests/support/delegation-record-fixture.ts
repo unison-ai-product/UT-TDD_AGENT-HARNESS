@@ -28,3 +28,5 @@ export function prepareReviewFixtureRoot(root: string, identity: string): string
   seedAuthorDelegationRecord(root, { provider: "claude", model: "claude-opus-5-5", head });
   return root;
 }
+
+export { withReviewHome } from "./review-home-fixture.ts";

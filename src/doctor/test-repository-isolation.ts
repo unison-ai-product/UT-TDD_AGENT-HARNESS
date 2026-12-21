@@ -13,7 +13,8 @@ export interface RepositoryReadContract {
 const repositoryReadContracts: Record<string, RepositoryReadContract> = {};
 
 repositoryReadContracts["tests/impl-plan-trace.test.ts"] = {
-  mode_calls: { head_snapshot: 1, isolated_fixture: 1 },
+  // #2876: 写した設計文書の存在確認は解決した design root で行うため、静的 path の isolated read は無い。
+  mode_calls: { head_snapshot: 1 },
   reason:
     "the immutable HEAD supplies the real trace input and copied design bytes for the isolated mutation fixture",
 };

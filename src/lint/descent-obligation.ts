@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { parse as parseYaml } from "yaml";
+import { listDualRootDocPaths } from "../shared/dual-root-docs.ts";
 import {
   type ArtifactRole,
   type ArtifactStatus,
@@ -258,21 +259,21 @@ export function loadDescentAdjacency(root = process.cwd()): DescentAdjacency {
   return DEFAULT_DESCENT_ADJACENCY;
 }
 
+/** design / test-design の .md を旧配置と #2237 の新配置の両 root から集め、絶対 path で返す。 */
+const DESIGN_DOC_ROOTS = ["docs/design", "docs/test-design"];
+const dualRootDesignDocs = (root: string): string[] =>
+  listDualRootDocPaths(root, DESIGN_DOC_ROOTS, /\.md$/).map((p) => join(root, p));
+
 export function loadTraceKeyedArtifacts(root = process.cwd()): TraceKeyedArtifact[] {
-  const docRoots = [join(root, "docs", "design"), join(root, "docs", "test-design")];
   const files = [
-    ...docRoots.flatMap((dir) => recursiveFiles(dir, (path) => path.endsWith(".md"))),
+    ...dualRootDesignDocs(root),
     ...recursiveFiles(join(root, "src"), (path) => path.endsWith(".ts")),
   ];
   return files.flatMap((path) => artifactRowsForFile(root, path));
 }
 
 export function loadDeferLedger(root = process.cwd()): DeferEntry[] {
-  const files = [
-    ...recursiveFiles(join(root, "docs", "design"), (path) => path.endsWith(".md")),
-    ...recursiveFiles(join(root, "docs", "test-design"), (path) => path.endsWith(".md")),
-  ];
-  return files.flatMap((path) => deferRowsForFile(root, path));
+  return dualRootDesignDocs(root).flatMap((path) => deferRowsForFile(root, path));
 }
 
 /**

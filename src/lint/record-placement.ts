@@ -25,7 +25,8 @@ export interface PlacementFinding {
 }
 
 const RECORD_PATH = /^\.ut-tdd\/review\/(?:requests|receipts)\/[^/]+$/;
-const DESIGN_DOC_PATH = /^docs\/(?:design|test-design)\/.+\.md$/;
+// #2237 の移動後の配置 (dev/docs/...) も同じ設計文書として扱う。
+const DESIGN_DOC_PATH = /^(?:dev\/)?docs\/(?:design|test-design)\/.+\.md$/;
 const RECORD_KEY_LINE = /^\s*(?:receipt_id|record_id)\s*:/;
 const JSON_FENCE_OPEN = /^\s*```json\b/;
 const FENCE_CLOSE = /^\s*```\s*$/;

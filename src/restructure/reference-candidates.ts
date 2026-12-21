@@ -1,7 +1,5 @@
 import { Buffer } from "node:buffer";
-import { createRequire } from "node:module";
 import { posix } from "node:path";
-import type * as TypeScript from "typescript";
 import type { MoveEntry, ReferenceKind } from "./reference-scan.ts";
 
 export interface Candidate {
@@ -13,81 +11,6 @@ export interface Candidate {
   resolvedText?: string;
   resolvedPath?: string;
   exclusion?: string;
-}
-
-const requireFromModule = createRequire(import.meta.url);
-
-/** One AST pass per candidate blob; returns direct vi lifecycle relative candidates in UTF-16 offsets. */
-export function vitestMockCandidates(input: {
-  text: string;
-  file: string;
-  moves: readonly MoveEntry[];
-  files: ReadonlySet<string>;
-  dirs: ReadonlySet<string>;
-}): Candidate[] {
-  const { text, file, moves, files, dirs } = input;
-  if (!text.includes("vi.") || !/\.(?:ts|tsx|js|mjs|cjs)$/.test(file)) return [];
-  const ts = requireFromModule("typescript") as typeof TypeScript;
-  const ast = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
-  const result: Candidate[] = [];
-  const index: CandidateIndex = { moves, files, dirs };
-  const sourceMoved = mapMovedPath(file, moves) !== undefined;
-  const methods = new Set(["mock", "doMock", "unmock", "doUnmock"]);
-  const visit = (node: TypeScript.Node): void => {
-    if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)) {
-      // The AST identifies the first argument; comments after its literal are valid trivia.
-      const access = node.expression;
-      const first = node.arguments[0];
-      if (
-        ts.isIdentifier(access.expression) &&
-        access.expression.text === "vi" &&
-        methods.has(access.name.text) &&
-        first &&
-        ts.isStringLiteral(first) &&
-        (first.text.startsWith("./") || first.text.startsWith("../"))
-      ) {
-        const specStart = first.getStart(ast) + 1;
-        const specEnd = first.getEnd() - 1;
-        const rawSpecifier = text.slice(specStart, specEnd);
-        const pathText = first.text.split(/[?#]/, 1)[0] ?? "";
-        const suffix = first.text.slice(pathText.length);
-        const rawPathLength =
-          suffix.length === 0
-            ? rawSpecifier.length
-            : rawSpecifier.endsWith(suffix) &&
-                rawSpecifier[rawSpecifier.length - suffix.length - 1] !== "\\"
-              ? rawSpecifier.length - suffix.length
-              : undefined;
-        const resolved = resolveRelativeCandidate({
-          file,
-          raw: first.text,
-          start: specStart,
-          index,
-          sourceMoved,
-        });
-        if (resolved && rawPathLength === undefined)
-          result.push({
-            ...resolved,
-            start: specStart,
-            end: specEnd,
-            text: rawSpecifier,
-            kind: "ambiguous",
-            resolvedText: first.text,
-          });
-        else if (resolved && rawPathLength !== undefined)
-          result.push({
-            ...resolved,
-            start: specStart,
-            end: specStart + rawPathLength,
-            text: rawSpecifier.slice(0, rawPathLength),
-            resolvedText: pathText,
-          });
-      }
-    }
-    ts.forEachChild(node, visit);
-  };
-  visit(ast);
-  return result;
 }
 
 const PATH_CHAR = /^[A-Za-z0-9_.-]$/;
@@ -114,7 +37,7 @@ function pathIsSameOrUnder(path: string, root: string): boolean {
   return path === root || path.startsWith(`${root}/`);
 }
 
-function mapMovedPath(path: string, moves: readonly MoveEntry[]): string | undefined {
+export function mapMovedPath(path: string, moves: readonly MoveEntry[]): string | undefined {
   const move = moves.find((item) => pathIsSameOrUnder(path, item.from));
   if (!move) return undefined;
   return move.kind === "file" ? move.to : `${move.to}${path.slice(move.from.length)}`;
@@ -194,7 +117,7 @@ function urlSpans(line: string): { start: number; end: number; kind: UrlKind }[]
   return spans;
 }
 
-interface CandidateIndex {
+export interface CandidateIndex {
   moves: readonly MoveEntry[];
   files: ReadonlySet<string>;
   dirs: ReadonlySet<string>;
@@ -285,7 +208,7 @@ function relativeCandidates(line: string, file: string, index: CandidateIndex): 
   return candidates;
 }
 
-function resolveRelativeCandidate(input: {
+export function resolveRelativeCandidate(input: {
   file: string;
   raw: string;
   start: number;

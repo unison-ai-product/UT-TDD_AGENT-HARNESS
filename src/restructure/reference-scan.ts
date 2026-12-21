@@ -1,11 +1,7 @@
 import { TextDecoder } from "node:util";
+import { astSpecifierCandidates } from "./ast-specifier-candidates.ts";
 import { listTreeFiles, readBlobs, type TreeEntry } from "./git-tree.ts";
-import {
-  byteCompare,
-  type Candidate,
-  prepareCandidateFinder,
-  vitestMockCandidates,
-} from "./reference-candidates.ts";
+import { byteCompare, type Candidate, prepareCandidateFinder } from "./reference-candidates.ts";
 
 export interface MoveEntry {
   from: string;
@@ -320,7 +316,7 @@ export function scanReferences({
     }
     const before = hits.length;
     const lines = lineEntries(blob);
-    const mockCandidates = vitestMockCandidates({
+    const astCandidates = astSpecifierCandidates({
       text,
       file: entry.path,
       moves,
@@ -330,7 +326,7 @@ export function scanReferences({
     let charOffset = 0;
     for (const line of lines) {
       const candidates = findCandidatesForLine(line.text, entry.path, { files: paths, dirs });
-      mergeLineMocks(candidates, mockCandidates, { charOffset, line });
+      mergeLineMocks(candidates, astCandidates, { charOffset, line });
       for (const candidate of candidates) hits.push(makeHit(entry, line, candidate));
       charOffset += line.text.length + 1;
     }

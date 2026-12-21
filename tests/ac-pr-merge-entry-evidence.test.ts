@@ -35,6 +35,7 @@ import {
   beginReviewAttempt,
   hasTerminalReviewReceipt,
 } from "../src/feedback/review-verdict-custody.ts";
+import { okAttestation } from "./support/review-attestation-namespaces.ts";
 
 const head = "a".repeat(40);
 const now = "2026-08-07T01:00:00.000Z";
@@ -218,14 +219,13 @@ describe("UTV4 AC trace on moved tests (code-size split)", () => {
         request: issued.request,
         attestation: {
           provider: "claude",
-          role: "blind-reviewer",
           model: "claude-opus-5-5",
           pr: issued.request.pr,
           head: issued.request.exactHead,
           reviewRevision: issued.request.reviewRevision,
           startedAt: "2026-10-15T00:00:00.000Z",
           completedAt: "2026-10-15T00:01:00.000Z",
-          exitCode: 0,
+          ...okAttestation(),
           attempt: attempt.attempt,
           invocationNonce: issued.request.invocationNonce,
         },

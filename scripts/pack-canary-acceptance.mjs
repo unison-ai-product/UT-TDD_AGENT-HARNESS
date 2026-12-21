@@ -890,6 +890,9 @@ function verifySmoke(parsed, { now, run }) {
   const isolatedHome = join(auditRoot, "home");
   const binDir = join(auditRoot, "bin");
   mkdirSync(isolatedHome, { recursive: true });
+  // strict review は private memory の保存先 (claude / codex) が実在することを要求する (#2480 AC-063 c)。
+  mkdirSync(join(isolatedHome, ".claude", "projects", consumerRoot.replace(/[\\/:]/g, "-"), "memory"), { recursive: true });
+  mkdirSync(join(isolatedHome, ".codex", "memories"), { recursive: true });
   mkdirSync(binDir, { recursive: true });
   const forbidden = parsed.removedPaths.map((path) => resolve(path));
   const accessLog = join(auditRoot, "forbidden-access.jsonl");
