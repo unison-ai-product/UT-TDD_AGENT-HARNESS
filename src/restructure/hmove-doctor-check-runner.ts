@@ -35,9 +35,10 @@ function parseMessages(lines: readonly string[]) {
     return { ok: false as const, code: "empty_doctor_output", detail: "no doctor messages" };
   }
   for (const line of lines) {
-    const okLine = /^[a-z][a-z0-9-]* - OK(?: \(.+\))?$/.test(line);
+    const checkMessage = line.startsWith("doctor: ") ? line.slice("doctor: ".length) : line;
+    const okLine = /^[a-z][a-z0-9-]* - OK(?: \(.+\))?$/.test(checkMessage);
     if (okLine) continue;
-    const checkLine = /^([a-z][a-z0-9-]*) - violation: (.+)$/.exec(line);
+    const checkLine = /^([a-z][a-z0-9-]*) - violation: (.+)$/.exec(checkMessage);
     if (checkLine) {
       const items = checkLine[2].split("; ");
       if (items.some((message) => message.trim().length === 0)) {
@@ -49,9 +50,8 @@ function parseMessages(lines: readonly string[]) {
       continue;
     }
     const runtimeOk = /^doctor: [a-z][a-z0-9-]* — OK(?:\s|$)/.test(line);
-    if (runtimeOk) continue;
-    if (line.startsWith("doctor:")) {
-      findings.push({ check: "doctor-runtime", message: line });
+    if (runtimeOk || line.startsWith("doctor:")) {
+      findings.push({ check: "doctor-leading", message: line });
       continue;
     }
     return { ok: false as const, code: "unparseable_doctor_output", detail: line };
@@ -64,7 +64,7 @@ async function runHead(port: IsolatedDoctorPort, repoRoot: string, commit: strin
   if (!result.ok) return { ok: false as const, code: result.code, detail: result.detail };
   const parsed = parseMessages(result.run.rawMessages);
   if (!parsed.ok) return parsed;
-  if (!result.run.ok && parsed.findings.length === 0) {
+  if (!result.run.ok && !parsed.findings.some((finding) => finding.check !== "doctor-leading")) {
     return {
       ok: false as const,
       code: "unparseable_doctor_output",

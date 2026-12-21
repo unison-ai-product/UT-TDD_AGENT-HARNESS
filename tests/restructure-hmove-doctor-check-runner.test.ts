@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { buildDoctorResult } from "../src/doctor/result.ts";
 import { checkHMoveDoctorNaming } from "../src/restructure/hmove-doctor-check-runner.ts";
 import type { IsolatedDoctorPort } from "../src/restructure/isolated-doctor-port.ts";
 import { createIsolatedDoctorPort } from "../src/restructure/isolated-doctor-port.ts";
@@ -21,10 +22,20 @@ const move = {
   kind: "dir" as const,
 };
 const layers = { target: new Set(["L10"]), targetCoverage: new Set(["L10"]) };
-const baselineOk = ["test-design-naming - OK (checked=1, 右腕層命名標準 準拠)"];
-const namingAndUncovered = [
+const formatDoctor = (checkMessages: string[]) =>
+  buildDoctorResult({
+    leadingMessages: ["doctor: mode=fixture", "doctor: handover — OK"],
+    checks: [
+      {
+        ok: checkMessages.every((message) => message.includes(" - OK")),
+        messages: checkMessages,
+      },
+    ],
+  }).messages;
+const baselineOk = formatDoctor(["test-design-naming - OK (checked=1, 右腕層命名標準 準拠)"]);
+const namingAndUncovered = formatDoctor([
   "test-design-naming - violation: L10-system-test-design.md: layer mismatch; tdn.layer_uncovered:L10",
-];
+]);
 
 function fakePort(base: string[], head: string[], headExitCode?: number): IsolatedDoctorPort {
   let call = 0;
@@ -115,6 +126,17 @@ describe("H_move doctor check runner wiring", () => {
       layers,
     });
     expect(okOnlyExitOne).toMatchObject({ ok: false, code: "unparseable_doctor_output" });
+    const headerOnlyFailure = await checkHMoveDoctorNaming({
+      port: fakePort(baselineOk, formatDoctor([]), 1),
+      repoRoot: "C:/repo",
+      baseCommit: "a".repeat(40),
+      headCommit: "c".repeat(40),
+      phase: "H_move",
+      t0Files: [file],
+      moves: [move],
+      layers,
+    });
+    expect(headerOnlyFailure).toMatchObject({ ok: false, code: "unparseable_doctor_output" });
   });
 
   it("passes formatter output through runner, port, adapter and D comparison", async () => {
@@ -149,10 +171,13 @@ describe("H_move doctor check runner wiring", () => {
         return { status: 0, stdout: "", stderr: "", signal: null };
       }
       doctorInvocation += 1;
-      const stdout =
+      const checkMessages =
         doctorInvocation === 1
-          ? "test-design-naming - OK (checked=1, 右腕層命名標準 準拠)\n"
-          : "test-design-naming - violation: L10-system-test-design.md: layer mismatch; tdn.layer_uncovered:L10\n";
+          ? ["test-design-naming - OK (checked=1, 右腕層命名標準 準拠)"]
+          : [
+              "test-design-naming - violation: L10-system-test-design.md: layer mismatch; tdn.layer_uncovered:L10",
+            ];
+      const stdout = `${formatDoctor(checkMessages).join("\n")}\n`;
       return { status: doctorInvocation === 1 ? 0 : 1, stdout, stderr: "", signal: null };
     };
     try {
