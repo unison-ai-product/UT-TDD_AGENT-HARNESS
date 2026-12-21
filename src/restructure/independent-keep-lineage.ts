@@ -35,6 +35,7 @@ export function proveKeep(
   row: ResolutionRow,
   trees: KeepTrees,
   admitted: AdmittedReport,
+  mappedOffsets?: Map<number, number> | null,
 ): KeepLineage | null {
   const entry = trees.source.get(row.file);
   const source = trees.blobs.get(row.blob);
@@ -45,19 +46,20 @@ export function proveKeep(
   const headEntry = trees.head.get(headFile);
   const sameRows = admitted.resolution.rows.filter((r) => r.file === row.file);
   const noOps = admitted.noOps.filter((o) => o.file === row.file);
-  const expected = headEntry
-    ? expectedHeadOffsets({
-        sourceFile: row.file,
-        sourcePaths: new Set(trees.source.keys()),
-        source,
-        head: trees.blobs.get(headEntry.oid) ?? Buffer.alloc(0),
-        moves: admitted.moves,
-        rows: sameRows,
-        noOps,
-        anchors: [row.offset],
-        urls: admitted.urls,
-      })
-    : null;
+  const expected =
+    mappedOffsets === undefined && headEntry
+      ? expectedHeadOffsets({
+          sourceFile: row.file,
+          sourcePaths: new Set(trees.source.keys()),
+          source,
+          head: trees.blobs.get(headEntry.oid) ?? Buffer.alloc(0),
+          moves: admitted.moves,
+          rows: sameRows,
+          noOps,
+          anchors: [row.offset],
+          urls: admitted.urls,
+        })
+      : mappedOffsets;
   const headOffset = expected?.get(row.offset);
   if (headOffset === undefined) return null;
   const delta = headOffset - row.offset;

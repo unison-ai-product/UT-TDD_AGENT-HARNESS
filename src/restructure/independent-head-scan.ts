@@ -6,6 +6,7 @@ import type {
   ReportOccurrence,
 } from "./independent-check-types.ts";
 import { type KeepLineage, proveKeep } from "./independent-keep-lineage.ts";
+import { expectedHeadOffsets } from "./independent-offset-map.ts";
 import { type RawHit, scanOldPaths } from "./independent-raw-scan.ts";
 
 // §4 の除外 (閉じたリスト)。
@@ -133,9 +134,33 @@ function proveKeeps(input: HeadScanInput, reasons: Set<Check6FailureReason>): Ke
     head: input.head,
     blobs: blobsByOid(input.dir, oids),
   };
+  const offsetsByFile = new Map<string, Map<number, number> | null>();
+  for (const file of new Set(rows.map((row) => row.file))) {
+    const fileRows = input.admitted.resolution.rows.filter((row) => row.file === file);
+    const first = fileRows[0];
+    const headEntry = input.head.get(destinationOf(file, input.admitted.moves));
+    const source = first ? trees.blobs.get(first.blob) : undefined;
+    const head = headEntry ? trees.blobs.get(headEntry.oid) : undefined;
+    offsetsByFile.set(
+      file,
+      source && head
+        ? expectedHeadOffsets({
+            sourceFile: file,
+            sourcePaths: new Set(input.source.keys()),
+            source,
+            head,
+            moves: input.admitted.moves,
+            rows: fileRows,
+            noOps: input.admitted.noOps.filter((entry) => entry.file === file),
+            anchors: rows.filter((row) => row.file === file).map((row) => row.offset),
+            urls: input.admitted.urls,
+          })
+        : null,
+    );
+  }
   const proven: KeepLineage[] = [];
   for (const row of rows) {
-    const lineage = proveKeep(row, trees, input.admitted);
+    const lineage = proveKeep(row, trees, input.admitted, offsetsByFile.get(row.file) ?? null);
     if (lineage) proven.push(lineage);
     else reasons.add("keep_source_head_lineage_mismatch");
   }

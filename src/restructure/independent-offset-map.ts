@@ -1,4 +1,5 @@
 import path from "node:path";
+import { destinationOf } from "./independent-check-inputs.ts";
 import type { MoveEntry, ReportOccurrence, ResolutionRow } from "./independent-check-types.ts";
 import { scanOldPaths, type UrlPolicy } from "./independent-raw-scan.ts";
 
