@@ -95,12 +95,16 @@ export function createIsolatedDoctorRunner(
         `isolated doctor failed to start: ${doctor.error ?? doctor.signal ?? "unknown"}`,
       );
     }
-    const messages = [...doctor.stdout.split(/\r?\n/), ...doctor.stderr.split(/\r?\n/)].filter(
-      Boolean,
-    );
-    if (doctor.status !== 0 && messages.length === 0) {
-      throw new Error(`isolated doctor exited ${doctor.status} without diagnostics`);
+    const stdoutMessages = doctor.stdout.split(/\r?\n/).filter(Boolean);
+    const stderrMessages = doctor.stderr.split(/\r?\n/).filter(Boolean);
+    if (
+      doctor.status !== 0 &&
+      stdoutMessages.length === 0 &&
+      !stderrMessages.every((message) => message.startsWith("doctor:"))
+    ) {
+      throw new Error(`isolated doctor exited ${doctor.status} without doctor diagnostics`);
     }
+    const messages = [...stdoutMessages, ...stderrMessages];
     return { ok: doctor.status === 0, exitCode: doctor.status, messages };
   };
 }

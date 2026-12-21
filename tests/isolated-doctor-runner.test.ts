@@ -28,17 +28,21 @@ describe("isolated doctor runner", () => {
       if (args.some((arg) => arg.includes("ci"))) {
         return { status: 0, stdout: "", stderr: "", signal: null };
       }
-      return { status: 1, stdout: "", stderr: "doctor: naming violation\n", signal: null };
+      return { status: 1, stdout: "test-design-naming - violation\n", stderr: "", signal: null };
     };
     try {
       const result = await createIsolatedDoctorRunner(run)({ checkoutPath: root });
       expect(result.ok).toBe(false);
       expect(result.exitCode).toBe(1);
-      expect(result.messages).toContain("doctor: naming violation");
+      expect(result.messages).toContain("test-design-naming - violation");
       expect([calls[2]?.command, ...(calls[2]?.args ?? [])].join(" ")).toContain(
         "npm ci --ignore-scripts --no-audit --no-fund --prefer-offline",
       );
-      expect(calls[3]?.args.slice(1)).toEqual([join(root, "src", "cli.ts"), "doctor"]);
+      expect(calls[3]).toEqual({
+        command: process.execPath,
+        args: [join(root, "src", "cli.ts"), "doctor"],
+        cwd: root,
+      });
     } finally {
       rmSync(parent, { recursive: true, force: true });
     }
@@ -66,6 +70,62 @@ describe("isolated doctor runner", () => {
       await expect(createIsolatedDoctorRunner(run)({ checkoutPath: root })).rejects.toThrow(
         "isolated npm ci failed",
       );
+    } finally {
+      rmSync(parent, { recursive: true, force: true });
+    }
+  });
+
+  it("rejects a failed git root check even when it prints a plausible path", async () => {
+    const parent = mkdtempSync(join(tmpdir(), "doctor-runner-"));
+    const root = join(parent, "checkout");
+    mkdirSync(join(root, ".git"), { recursive: true });
+    const run: IsolatedDoctorProcess = (_command, args) => ({
+      status: args[0] === "rev-parse" ? 1 : 0,
+      stdout: `${root}\n`,
+      stderr: "",
+      signal: null,
+    });
+    try {
+      await expect(createIsolatedDoctorRunner(run)({ checkoutPath: root })).rejects.toThrow(
+        "git root check failed",
+      );
+    } finally {
+      rmSync(parent, { recursive: true, force: true });
+    }
+  });
+
+  it("rejects a shared git common-dir and a Node startup error", async () => {
+    const parent = mkdtempSync(join(tmpdir(), "doctor-runner-"));
+    const root = join(parent, "checkout");
+    const other = join(parent, "other");
+    mkdirSync(join(root, ".git"), { recursive: true });
+    mkdirSync(join(other, ".git"), { recursive: true });
+    const shared: IsolatedDoctorProcess = (_command, args) => ({
+      status: 0,
+      stdout: args[1] === "--show-toplevel" ? `${root}\n` : `${other}/.git\n`,
+      stderr: "",
+      signal: null,
+    });
+    const startupFailure: IsolatedDoctorProcess = (_command, args) => {
+      if (args[0] === "rev-parse") {
+        return {
+          status: 0,
+          stdout: args[1] === "--show-toplevel" ? `${root}\n` : ".git\n",
+          stderr: "",
+          signal: null,
+        };
+      }
+      return args.some((arg) => arg.includes("ci"))
+        ? { status: 0, stdout: "", stderr: "", signal: null }
+        : { status: 1, stdout: "", stderr: "node: bad option\n", signal: null };
+    };
+    try {
+      await expect(createIsolatedDoctorRunner(shared)({ checkoutPath: root })).rejects.toThrow(
+        "canonical isolated Git root",
+      );
+      await expect(
+        createIsolatedDoctorRunner(startupFailure)({ checkoutPath: root }),
+      ).rejects.toThrow("without doctor diagnostics");
     } finally {
       rmSync(parent, { recursive: true, force: true });
     }
