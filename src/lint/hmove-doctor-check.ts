@@ -1,4 +1,4 @@
-import { testDesignLayerSets } from "../lint/test-design-naming.ts";
+import { testDesignLayerSets } from "./test-design-naming.ts";
 
 export type HMoveNamingTuple =
   | { kind: "test-design-naming"; targetPath: string; sourcePath: string }

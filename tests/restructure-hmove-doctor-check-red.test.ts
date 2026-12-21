@@ -18,8 +18,7 @@ interface Api {
     headFindings: readonly Finding[];
   }): { ok: boolean; code?: string; newFindings: Finding[] };
 }
-const load = async () =>
-  (await import("../src/restructure/hmove-doctor-check.ts")) as unknown as Api;
+const load = async () => (await import("../src/lint/hmove-doctor-check.ts")) as unknown as Api;
 
 const md = (layer: string) => `---\nexecuted_at_layer: ${layer}\n---\n`;
 const registry = {
