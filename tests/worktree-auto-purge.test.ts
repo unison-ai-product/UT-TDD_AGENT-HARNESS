@@ -21,6 +21,7 @@ interface TrashFacts {
   lease: { state: "absent" } | { state: "valid"; pidAlive: boolean } | { state: "invalid" };
   stored: Evidence;
   current: Evidence;
+  flagsAppearedAfterReap: boolean;
 }
 type PurgeResult = { allow: true } | { allow: false; reason: string; needsConfirmation?: boolean };
 type EvaluateAutoPurge = (facts: TrashFacts, now: string) => PurgeResult;
@@ -28,6 +29,7 @@ type DeriveMergedClean = (input: {
   headInOriginMain: boolean;
   statusPorcelain: string;
   lsFilesV: string;
+  contentEqualsHead: boolean;
 }) => { mergedClean: boolean; dirtyFileCount: number };
 type DecideBranchReap = (input: {
   branch: string;
@@ -78,6 +80,7 @@ const cleanFacts = (days: number, extra: Partial<TrashFacts> = {}): TrashFacts =
   lease: { state: "absent" },
   stored: evidence,
   current: evidence,
+  flagsAppearedAfterReap: false,
   ...extra,
 });
 
@@ -126,16 +129,22 @@ describe("issue #384 Red: worktree auto purge and branch reap pure decisions", (
     if (!derive_) return;
     const hidden = derive_({
       headInOriginMain: true,
+      contentEqualsHead: true,
       statusPorcelain: "",
       lsFilesV: "H a.txt\nh b.txt\nH c.txt\n",
     });
     expect(hidden).toEqual({ mergedClean: false, dirtyFileCount: 1 });
-    expect(derive_({ headInOriginMain: true, statusPorcelain: "", lsFilesV: "H a.txt\n" })).toEqual(
-      {
-        mergedClean: true,
-        dirtyFileCount: 0,
-      },
-    );
+    expect(
+      derive_({
+        headInOriginMain: true,
+        contentEqualsHead: true,
+        statusPorcelain: "",
+        lsFilesV: "H a.txt\n",
+      }),
+    ).toEqual({
+      mergedClean: true,
+      dirtyFileCount: 0,
+    });
     const evaluate = await purge();
     expect(evaluate?.(cleanFacts(15, { mergedClean: hidden.mergedClean }), now)).toMatchObject({
       allow: false,
@@ -150,29 +159,50 @@ describe("issue #384 Red: worktree auto purge and branch reap pure decisions", (
     expect(
       derive_({
         headInOriginMain: true,
+        contentEqualsHead: true,
         statusPorcelain: "",
         lsFilesV: "H a.txt\nS sparse/b.txt\n",
       }),
     ).toEqual({ mergedClean: false, dirtyFileCount: 1 });
     expect(
-      derive_({ headInOriginMain: true, statusPorcelain: "", lsFilesV: "s both.txt\n" }),
+      derive_({
+        headInOriginMain: true,
+        contentEqualsHead: true,
+        statusPorcelain: "",
+        lsFilesV: "s both.txt\n",
+      }),
     ).toEqual({
       mergedClean: false,
       dirtyFileCount: 1,
     });
     // 未知の tag は安全側 (隠れた変更) に倒す。status が dirty / HEAD 未 merge も偽。
     expect(
-      derive_({ headInOriginMain: true, statusPorcelain: "", lsFilesV: "? x.txt\n" }),
+      derive_({
+        headInOriginMain: true,
+        contentEqualsHead: true,
+        statusPorcelain: "",
+        lsFilesV: "? x.txt\n",
+      }),
     ).toMatchObject({
       mergedClean: false,
     });
     expect(
-      derive_({ headInOriginMain: false, statusPorcelain: "", lsFilesV: "H a\n" }),
+      derive_({
+        headInOriginMain: false,
+        contentEqualsHead: true,
+        statusPorcelain: "",
+        lsFilesV: "H a\n",
+      }),
     ).toMatchObject({
       mergedClean: false,
     });
     expect(
-      derive_({ headInOriginMain: true, statusPorcelain: " M a\n", lsFilesV: "H a\n" }),
+      derive_({
+        headInOriginMain: true,
+        contentEqualsHead: true,
+        statusPorcelain: " M a\n",
+        lsFilesV: "H a\n",
+      }),
     ).toMatchObject({
       mergedClean: false,
       dirtyFileCount: 1,
@@ -208,6 +238,29 @@ describe("issue #384 Red: worktree auto purge and branch reap pure decisions", (
     });
     expect(evaluate(cleanFacts(15, { latestMtime: "unreadable" }), now)).toMatchObject({
       allow: false,
+    });
+  });
+
+  it("CANDIDATE-U-WTLIFE-060 byte / index tree / non-ignored set not equal to HEAD (or unobservable) is never merged_clean", async () => {
+    const derive_ = await derive();
+    if (!derive_) return;
+    expect(
+      derive_({
+        headInOriginMain: true,
+        contentEqualsHead: false,
+        statusPorcelain: "",
+        lsFilesV: "H a.txt\n",
+      }),
+    ).toEqual({ mergedClean: false, dirtyFileCount: 0 });
+  });
+
+  it("CANDIDATE-U-WTLIFE-062 flags appearing after reap are denied although digests and index tree are unchanged", async () => {
+    const evaluate = await purge();
+    if (!evaluate) return;
+    expect(evaluate(cleanFacts(15, { flagsAppearedAfterReap: true }), now)).toEqual({
+      allow: false,
+      reason: "content_changed",
+      needsConfirmation: true,
     });
   });
 });
