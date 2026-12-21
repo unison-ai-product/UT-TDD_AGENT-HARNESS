@@ -28,6 +28,8 @@ import {
 } from "./support/restructure-independent-check-red-helpers.ts";
 import { GitRepo, type Move, scenario } from "./support/restructure-tree-hash-fixture.ts";
 
+const rootedTestPath = ["tests", "a.test.ts"].join("/");
+
 function canonicalRealpath(path: string): string {
   const realpath = process.platform === "win32" ? realpathSync.native : realpathSync;
   return realpath(path).replaceAll("\\", "/").replace(/\/$/, "");
@@ -125,7 +127,7 @@ describe("Issue #2238 independent Check 6 public contract", () => {
             fileIdentityNonzero: true,
             fileIdentityMatches: true,
           });
-        const rooted = `${canonicalRoot}/${["tests", "a.test.ts"].join("/")}`;
+        const rooted = `${canonicalRoot}/${rootedTestPath}`;
         const files = fixtureFiles({
           ...noOpFiles,
           "docs/rooted-paths.md": { content: `${rooted}\n` },
@@ -142,7 +144,7 @@ describe("Issue #2238 independent Check 6 public contract", () => {
         if (fixture.repo.git(["rev-parse", "HEAD"]) !== head)
           throw new Error("checkout is not exact H");
         const sources = [
-          ...noOpSources(fixture, "tests/a.test.ts", "tests/a.test.ts"),
+          ...noOpSources(fixture, rootedTestPath, rootedTestPath),
           ...noOpSources(fixture, "docs/paths.md", "tests/a.test.ts"),
           {
             file: "docs/rooted-paths.md",
@@ -287,7 +289,7 @@ describe("Issue #2238 independent Check 6 public contract", () => {
         repo: driveRepo,
         files: fixtureFiles({
           ...noOpFiles,
-          "docs/drive-root.md": { content: `${["C:", "tests", "a.test.ts"].join("/")}\n` },
+          "docs/drive-root.md": { content: `${["C:", rootedTestPath].join("/")}\n` },
         }),
         moves: [{ from: "tests", to: "dev/tests", kind: "dir" }],
         rewrites: {},
