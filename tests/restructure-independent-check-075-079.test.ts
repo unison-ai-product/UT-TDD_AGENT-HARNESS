@@ -254,8 +254,15 @@ describe("Issue #2238 independent Check 6 public contract", () => {
       withScenario((fixture) => {
         bytesAt(fixture, "docs/paths.md");
         const noOpOffset = Buffer.byteLength("[a](../tests/a.test.ts)\nkeep ");
-        const noOps = [{ file: "docs/paths.md", offset: noOpOffset, text: "tests/a.test.ts" }];
         const rewrittenPrefix = "[a](../dev/tests/a.test.ts)\nkeep ";
+        const noOps = [
+          {
+            file: "docs/paths.md",
+            offset: noOpOffset,
+            headOffset: Buffer.byteLength(rewrittenPrefix),
+            text: "tests/a.test.ts",
+          },
+        ];
         const headText = `${rewrittenPrefix}tests/a.test.ts\n`;
         const head = makeHead(fixture, {
           ...fixture.expectedFiles,
