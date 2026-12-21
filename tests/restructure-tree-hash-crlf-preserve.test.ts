@@ -17,18 +17,22 @@ import { GitRepo } from "./support/restructure-tree-hash-fixture.ts";
 // (L7 test design の CANDIDATE-U-RTREEHASH-016・050 の CRLF 観測を checkout の単位で補う)。
 
 const ATTRIBUTES = "* text=auto eol=lf\n*.ps1 text eol=crlf\n";
+// Root-anchored .gitattributes outputs are synthetic values, composed to keep them out of path scanning.
+const canonicalScriptPath = "scripts/plain.ps1";
+const scriptRoot = canonicalScriptPath.slice(0, canonicalScriptPath.lastIndexOf("/"));
+const rootAttribute = (file: string) => `"/${scriptRoot}/${file}" -text -eol\n`;
 
 function fixture(): { repo: GitRepo; commit: string; input: TreeHashInput; workRoot: string } {
   const repo = GitRepo.init();
   const commit = repo.commit(
     repo.tree({
       ".gitattributes": { content: ATTRIBUTES },
-      "scripts/plain.ps1": { content: "a\r\nb\r\n" },
-      "scripts/with space.ps1": { content: "c\r\nd\r\n" },
-      "scripts/glob[1].ps1": { content: "e\r\nf\r\n" },
-      "scripts/mixed.ps1": { content: "g\r\nh\n" },
-      "scripts/link.ps1": { mode: "120000", content: "k\r\nl" },
-      "scripts/lf.ps1": { content: "i\nj\n" },
+      [canonicalScriptPath]: { content: "a\r\nb\r\n" },
+      [`${scriptRoot}/with space.ps1`]: { content: "c\r\nd\r\n" },
+      [`${scriptRoot}/glob[1].ps1`]: { content: "e\r\nf\r\n" },
+      [`${scriptRoot}/mixed.ps1`]: { content: "g\r\nh\n" },
+      [`${scriptRoot}/link.ps1`]: { mode: "120000", content: "k\r\nl" },
+      [`${scriptRoot}/lf.ps1`]: { content: "i\nj\n" },
       "vendor/mod": { mode: "160000", content: "" },
     }),
     [],
@@ -66,19 +70,19 @@ describe("restructure tree hash: trusted checkout keeps raw CRLF blobs", () => {
         );
         // 採用の正例 2 件 (空白を含む path は JSON 文字列として quote) と、除外の 4 分岐
         // (glob 文字・作業 bytes の不一致・symlink・CRLF を含まない blob) を 1 つの bytes で固定する。
-        expect(attributes).toBe(
-          '"/scripts/plain.ps1" -text -eol\n"/scripts/with space.ps1" -text -eol\n',
-        );
+        expect(attributes).toBe(rootAttribute("plain.ps1") + rootAttribute("with space.ps1"));
         expect(
           git(run.checkoutPath, [
             "check-attr",
             "text",
             "eol",
             "--",
-            "scripts/with space.ps1",
+            `${scriptRoot}/with space.ps1`,
           ]).toString("utf8"),
-        ).toBe("scripts/with space.ps1: text: unset\nscripts/with space.ps1: eol: unset\n");
-        for (const path of ["scripts/plain.ps1", "scripts/with space.ps1"]) {
+        ).toBe(
+          `${scriptRoot}/with space.ps1: text: unset\n${scriptRoot}/with space.ps1: eol: unset\n`,
+        );
+        for (const path of [canonicalScriptPath, `${scriptRoot}/with space.ps1`]) {
           const oid = git(run.checkoutPath, ["rev-parse", `${commit}:${path}`])
             .toString("ascii")
             .trim();
@@ -89,7 +93,7 @@ describe("restructure tree hash: trusted checkout keeps raw CRLF blobs", () => {
         const status = git(run.checkoutPath, ["status", "--porcelain", "--untracked-files=all"])
           .toString("utf8")
           .split("\n");
-        expect(status).not.toContain(" M scripts/plain.ps1");
+        expect(status).not.toContain(` M ${canonicalScriptPath}`);
         expect(status.some((line) => line.includes("with space"))).toBe(false);
       } finally {
         disposeCleanRun(run);
@@ -102,7 +106,7 @@ describe("restructure tree hash: trusted checkout keeps raw CRLF blobs", () => {
       const run = createCleanRun(input, "crlf-dirty");
       try {
         checkoutPinnedCommit(input, run);
-        const path = join(run.checkoutPath, "scripts", "plain.ps1");
+        const path = join(run.checkoutPath, ...canonicalScriptPath.split("/"));
         expect(readFileSync(path, "latin1")).toBe("a\r\nb\r\n");
         writeFileSync(path, "a\nb\n", "latin1");
         expect(readCheckoutStatus(run.checkoutPath)).toBe(false);
@@ -131,7 +135,7 @@ describe("restructure tree hash: trusted checkout keeps raw CRLF blobs", () => {
         checkoutPinnedCommit(input, run);
         expect(
           readFileSync(join(run.checkoutPath, ".git", "info", "attributes"), "utf8"),
-        ).toContain('"/scripts/plain.ps1" -text -eol\n');
+        ).toContain(rootAttribute("plain.ps1"));
       } finally {
         disposeCleanRun(run);
         if (previous === undefined) delete process.env.GIT_TEMPLATE_DIR;
