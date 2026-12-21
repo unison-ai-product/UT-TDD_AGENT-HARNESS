@@ -13,7 +13,7 @@ const moveTable = JSON.parse(tableBytes.toString("utf8")) as {
   base_commit: string;
   moves: Array<{ from: string; to: string; kind: string }>;
 };
-const tableDigest = `sha256:${createHash("sha256").update(tableBytes).digest("hex")}`;
+const _tableDigest = `sha256:${createHash("sha256").update(tableBytes).digest("hex")}`;
 
 function movePath(path: string): string {
   const move = moveTable.moves
@@ -42,17 +42,23 @@ const transformedRefs = [...expectedText.matchAll(/^\s*governance_artifact:\s*(\
 
 function fixture(contract: Buffer) {
   const repo = GitRepo.init();
-  const t0 = repo.commit(
-    repo.tree({ [tablePath]: { content: tableBytes }, [contractPath]: { content: sourceBytes } }),
-    [],
+  const t0 = repo.commit(repo.tree({ [contractPath]: { content: sourceBytes } }), []);
+  const parsed = JSON.parse(tableBytes.toString("utf8")) as Record<string, unknown>;
+  parsed.base_commit = t0;
+  const fixtureTable = Buffer.from(`${JSON.stringify(parsed, null, 2)}\n`, "utf8");
+  const fixtureDigest = `sha256:${createHash("sha256").update(fixtureTable).digest("hex")}`;
+  const codemodCommit = repo.commit(
+    repo.tree({ [tablePath]: { content: fixtureTable }, [contractPath]: { content: sourceBytes } }),
+    [t0],
+    "C: bind production-r2 moves to T0",
   );
   const hMove = repo.commit(
-    repo.tree({ [tablePath]: { content: tableBytes }, [contractPath]: { content: contract } }),
+    repo.tree({ [tablePath]: { content: fixtureTable }, [contractPath]: { content: contract } }),
     [t0],
     "H_move: transform governance artifact references",
   );
   const treeDigest = repo.git(["rev-parse", `${hMove}^{tree}`]);
-  return { repo, t0, hMove, treeDigest };
+  return { repo, t0, codemodCommit, hMove, treeDigest, fixtureDigest };
 }
 
 describe("verifyHMoveContractInput with production-r2 governance artifact moves", () => {
@@ -65,8 +71,9 @@ describe("verifyHMoveContractInput with production-r2 governance artifact moves"
       const result = verifyHMoveContractInput({
         repoRoot: f.repo.dir,
         t0Commit: f.t0,
+        codemodCommit: f.codemodCommit,
         moveTablePath: tablePath,
-        moveTableDigest: tableDigest,
+        moveTableDigest: f.fixtureDigest,
         hMoveCommit: f.hMove,
         hMoveTreeDigest: f.treeDigest,
         contractPath,
@@ -103,8 +110,9 @@ describe("verifyHMoveContractInput with production-r2 governance artifact moves"
       const input = {
         repoRoot: f.repo.dir,
         t0Commit: f.t0,
+        codemodCommit: f.codemodCommit,
         moveTablePath: tablePath,
-        moveTableDigest: tableDigest,
+        moveTableDigest: f.fixtureDigest,
         hMoveCommit: mutation === "old H_move commit" ? f.t0 : f.hMove,
         hMoveTreeDigest: f.treeDigest,
         contractPath,

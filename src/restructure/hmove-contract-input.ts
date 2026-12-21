@@ -4,6 +4,7 @@ import { TextDecoder } from "node:util";
 
 export interface HMoveContractCheckInput {
   t0Commit: string;
+  codemodCommit: string;
   moveTableDigest: string;
   hMoveTreeDigest: string;
   contractPath: string;
@@ -13,6 +14,7 @@ export interface HMoveContractCheckInput {
 export interface VerifyHMoveContractInput {
   repoRoot: string;
   t0Commit: string;
+  codemodCommit: string;
   moveTablePath: string;
   moveTableDigest: string;
   hMoveCommit: string;
@@ -60,7 +62,8 @@ function movePath(path: string, moves: readonly Move[]): string | null {
       (move) => path === move.from || (move.kind === "dir" && path.startsWith(`${move.from}/`)),
     )
     .sort((a, b) => b.from.length - a.from.length);
-  if (matches.length > 1 && matches[0]?.from.length === matches[1]?.from.length) return null;
+  if (matches.length > 1 && matches[0]?.from.length === matches[1]?.from.length)
+    throw new Error("ambiguous move row");
   const move = matches[0];
   return move ? `${move.to}${path.slice(move.from.length)}` : path;
 }
@@ -77,8 +80,13 @@ function transformContract(bytes: Buffer, moves: readonly Move[]): Buffer | null
   const result = lines.map((line) => {
     const match = /^(\s*governance_artifact:\s*)([^\s#]+)(\s*(?:#.*)?(?:\r?\n)?)$/.exec(line);
     if (!match) return line;
-    const path = movePath(match[2] as string, moves);
-    if (path === null) return line;
+    let path: string | null;
+    try {
+      path = movePath(match[2] as string, moves);
+    } catch {
+      return null;
+    }
+    if (path === null) return null;
     if (path !== match[2]) changed = true;
     return `${match[1]}${path}${match[3]}`;
   });
@@ -90,14 +98,24 @@ export function verifyHMoveContractInput(
   input: VerifyHMoveContractInput,
 ): VerifyHMoveContractInputResult {
   const fail = (code: string): VerifyHMoveContractInputResult => ({ ok: false, code });
-  if (!OID.test(input.t0Commit) || !OID.test(input.hMoveCommit)) return fail("commit_oid_invalid");
+  if (!OID.test(input.t0Commit) || !OID.test(input.codemodCommit) || !OID.test(input.hMoveCommit))
+    return fail("commit_oid_invalid");
   if (!SHA256.test(input.moveTableDigest)) return fail("move_table_digest_invalid");
   if (!OID.test(input.hMoveTreeDigest)) return fail("h_move_tree_digest_invalid");
   const t0Tree = treeOid(input.repoRoot, input.t0Commit);
   const hTree = treeOid(input.repoRoot, input.hMoveCommit);
   if (!t0Tree || !hTree) return fail("commit_unavailable");
   if (hTree !== input.hMoveTreeDigest) return fail("h_move_tree_mismatch");
-  const tableBytes = blob(input.repoRoot, input.t0Commit, input.moveTablePath);
+  try {
+    if (
+      git(input.repoRoot, "rev-parse", `${input.hMoveCommit}^`).toString("ascii").trim() !==
+      input.t0Commit
+    )
+      return fail("h_move_parent_mismatch");
+  } catch {
+    return fail("h_move_parent_mismatch");
+  }
+  const tableBytes = blob(input.repoRoot, input.codemodCommit, input.moveTablePath);
   if (!tableBytes) return fail("move_table_unavailable");
   const actualTableDigest = `sha256:${createHash("sha256").update(tableBytes).digest("hex")}`;
   if (actualTableDigest !== input.moveTableDigest) return fail("move_table_digest_mismatch");
@@ -127,11 +145,13 @@ export function verifyHMoveContractInput(
       return fail("move_table_invalid");
     moves.push({ from: row.from, to: row.to, kind: row.kind });
   }
-  const sourceAtT0 = blob(input.repoRoot, input.t0Commit, input.contractPath);
+  const sourceAtT0 = blob(input.repoRoot, input.t0Commit, "docs/process/vmodel-contract.yaml");
   const sourceAtHead = blob(input.repoRoot, input.hMoveCommit, input.contractPath);
   if (!sourceAtT0 || !sourceAtHead) return fail("contract_path_or_transform_invalid");
   if (!sourceAtHead.equals(Buffer.from(input.sourceBytes))) return fail("contract_bytes_mismatch");
   const transformedOriginal = transformContract(sourceAtT0, moves);
+  const derivedPath = "docs/process/vmodel-contract.yaml";
+  if (input.contractPath !== derivedPath) return fail("contract_path_mismatch");
   if (!transformedOriginal?.equals(Buffer.from(input.sourceBytes)))
     return fail("contract_transform_mismatch");
   return {
