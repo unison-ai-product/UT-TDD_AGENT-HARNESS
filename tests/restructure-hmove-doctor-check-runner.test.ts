@@ -137,6 +137,28 @@ describe("H_move doctor check runner wiring", () => {
       layers,
     });
     expect(headerOnlyFailure).toMatchObject({ ok: false, code: "unparseable_doctor_output" });
+    const nonNaming = await checkHMoveDoctorNaming({
+      port: fakePort(
+        baselineOk,
+        formatDoctor([
+          "coding-rules — violation 1 (src/feedback/baseline-preview.ts:149:max-source-params)",
+        ]),
+      ),
+      repoRoot: "C:/repo",
+      baseCommit: "a".repeat(40),
+      headCommit: "c".repeat(40),
+      phase: "H_move",
+      t0Files: [file],
+      moves: [move],
+      layers,
+    });
+    expect(nonNaming.ok).toBe(false);
+    if (!nonNaming.ok) {
+      expect(nonNaming.newFindings).toContainEqual({
+        kind: "other",
+        code: "coding-rules:1 (src/feedback/baseline-preview.ts:149:max-source-params)",
+      });
+    }
   });
 
   it("passes formatter output through runner, port, adapter and D comparison", async () => {

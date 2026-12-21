@@ -36,9 +36,10 @@ function parseMessages(lines: readonly string[]) {
   }
   for (const line of lines) {
     const checkMessage = line.startsWith("doctor: ") ? line.slice("doctor: ".length) : line;
-    const okLine = /^[a-z][a-z0-9-]* - OK(?: \(.+\))?$/.test(checkMessage);
-    if (okLine) continue;
-    const checkLine = /^([a-z][a-z0-9-]*) - violation: (.+)$/.exec(checkMessage);
+    if (/^mode=/.test(checkMessage)) continue;
+    const okLine = /^[a-z][a-z0-9-]* (?:-|—) OK(?: \(.+\))?$/.test(checkMessage);
+    if (okLine || /^doctor: [a-z][a-z0-9-]* — OK(?:\s|$)/.test(line)) continue;
+    const checkLine = /^([a-z][a-z0-9-]*) (?:-|—) violation(?::\s*|\s+)(.+)$/.exec(checkMessage);
     if (checkLine) {
       const items = checkLine[2].split("; ");
       if (items.some((message) => message.trim().length === 0)) {

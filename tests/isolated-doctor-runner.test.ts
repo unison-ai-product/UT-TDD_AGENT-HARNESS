@@ -30,7 +30,7 @@ describe("isolated doctor runner", () => {
       }
       return {
         status: 1,
-        stdout: "test-design-naming - violation: sample.md: invalid\n",
+        stdout: "doctor: coding-rules — violation 1 (src/example.ts:4:test-rule)\n",
         stderr: "",
         signal: null,
       };
@@ -39,7 +39,9 @@ describe("isolated doctor runner", () => {
       const result = await createIsolatedDoctorRunner(run)({ checkoutPath: root });
       expect(result.ok).toBe(false);
       expect(result.exitCode).toBe(1);
-      expect(result.messages).toContain("test-design-naming - violation: sample.md: invalid");
+      expect(result.messages).toContain(
+        "doctor: coding-rules — violation 1 (src/example.ts:4:test-rule)",
+      );
       expect([calls[2]?.command, ...(calls[2]?.args ?? [])].join(" ")).toContain(
         "npm ci --ignore-scripts --no-audit --no-fund --prefer-offline",
       );
