@@ -20,7 +20,8 @@ import { headSnapshotRoot } from "./support/workspace-roots.ts";
 
 const SHA = "a".repeat(40);
 const expr = (body: string): string => ["$", "{{ ", body, " }}"].join("");
-const testRootSegment = ["te", "sts"].join("");
+// Synthetic absolute report paths retain their original value without embedding an absolute path literal.
+const testRootSegment = "tests";
 const absolutePosix = (...segments: string[]) => `/${segments.join("/")}`;
 const absoluteWindows = (...segments: string[]) => segments.join("\\");
 const TRACKED = [

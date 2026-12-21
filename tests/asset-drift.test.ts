@@ -13,12 +13,8 @@ import { removeTestTree } from "./support/temp-tree.ts";
 
 // production 定数から独立させるため、旧ソース repo 名はテスト側で実行時に連結する (リテラル禁止)。
 const legacySourceName = ["ai", "dev", "kit", "vscode"].join("-");
-const skillMapPath = [
-  "~",
-  legacySourceName,
-  ["ski", "lls"].join(""),
-  ["SKILL_", "MAP.md"].join(""),
-].join("/");
+// 監査対象の絶対パスは値を保ったまま、実在する repo path と誤認されないよう組み立てる。
+const skillMapPath = ["~", legacySourceName, "skills", "SKILL_MAP.md"].join("/");
 
 const agent = (id: string, text = "---\nmodel: claude-sonnet-4-6\n---\nbody"): AssetDoc => ({
   path: `.claude/agents/${id}.md`,

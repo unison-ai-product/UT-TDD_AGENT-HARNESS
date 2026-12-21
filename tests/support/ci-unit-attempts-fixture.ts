@@ -14,7 +14,8 @@ import type {
 export const SHA = "a".repeat(40);
 export const OTHER_SHA = "b".repeat(40);
 export const RUN_ID = 100;
-const testRootSegment = ["te", "sts"].join("");
+// Synthetic absolute Vitest report names preserve their value without a path-shaped source literal.
+const testRootSegment = "tests";
 export const current = (run_attempt = 3, lane = "full"): AttemptCurrent => ({
   head_sha: SHA,
   run_id: RUN_ID,

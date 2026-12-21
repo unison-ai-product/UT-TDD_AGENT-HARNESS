@@ -17,7 +17,8 @@ import { GitRepo } from "./support/restructure-tree-hash-fixture.ts";
 // (L7 test design の CANDIDATE-U-RTREEHASH-016・050 の CRLF 観測を checkout の単位で補う)。
 
 const ATTRIBUTES = "* text=auto eol=lf\n*.ps1 text eol=crlf\n";
-const scriptRoot = ["scr", "ipts"].join("");
+// Root-anchored .gitattributes outputs are synthetic values, composed to keep them out of path scanning.
+const scriptRoot = "scripts";
 const rootAttribute = (file: string) => `"/${scriptRoot}/${file}" -text -eol\n`;
 
 function fixture(): { repo: GitRepo; commit: string; input: TreeHashInput; workRoot: string } {
