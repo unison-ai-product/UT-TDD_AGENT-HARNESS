@@ -5,6 +5,7 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   rmSync,
   statSync,
   utimesSync,
@@ -178,7 +179,7 @@ async function reapDirtyFixtureAndInspect() {
       fixture.primary,
       git(fixture.primary, "rev-parse", "--git-common-dir"),
     );
-    expect(targetCommonDir).toBe(primaryCommonDir);
+    expect(realpathSync.native(targetCommonDir)).toBe(realpathSync.native(primaryCommonDir));
     const listedWorktrees = git(fixture.primary, "worktree", "list", "--porcelain")
       .split(/\r?\n/u)
       .filter((line) => line.startsWith("worktree "))
