@@ -107,6 +107,20 @@ describe("verifyHMoveContractInput with production-r2 governance artifact moves"
         sourceBytes: expectedBytes,
       });
       expect(result.ok).toBe(true);
+      if (result.ok) {
+        expect(Object.keys(result.hMoveCheck).sort()).toEqual([
+          "contractPath",
+          "hMoveTreeDigest",
+          "moveTableDigest",
+          "sourceBytes",
+          "t0Commit",
+        ]);
+        expect(Object.keys(result.hMoveContext).sort()).toEqual([
+          "moveTableBytes",
+          "moveTablePath",
+          "repoRoot",
+        ]);
+      }
     } finally {
       f.repo.cleanup();
     }
@@ -208,6 +222,33 @@ describe("verifyHMoveContractInput with production-r2 governance artifact moves"
         sourceBytes: candidateBytes,
       };
       expect(verifyHMoveContractInput(input)).toEqual({ ok: false, code: expectedCode });
+    } finally {
+      f.repo.cleanup();
+    }
+  });
+
+  it.each([
+    ["relative repository root", "repoRoot"],
+    ["move-table traversal", "moveTablePath"],
+    ["contract-path traversal", "contractPath"],
+  ] as const)("rejects %s context", (_label, field) => {
+    const f = fixture(expectedBytes);
+    try {
+      const input = {
+        repoRoot: f.repo.dir,
+        t0Commit: f.t0,
+        codemodCommit: f.codemodCommit,
+        moveTablePath: tablePath,
+        moveTableDigest: f.fixtureDigest,
+        hMoveCommit: f.hMove,
+        hMoveTreeDigest: f.treeDigest,
+        contractPath: movedContractPath,
+        sourceBytes: expectedBytes,
+      };
+      if (field === "repoRoot") input.repoRoot = "relative-repo";
+      if (field === "moveTablePath") input.moveTablePath = "../moves.json";
+      if (field === "contractPath") input.contractPath = "../contract.yaml";
+      expect(verifyHMoveContractInput(input)).toEqual({ ok: false, code: "context_invalid" });
     } finally {
       f.repo.cleanup();
     }

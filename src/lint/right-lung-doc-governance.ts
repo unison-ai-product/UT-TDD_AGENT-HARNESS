@@ -1,6 +1,10 @@
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import {
+  type HMoveContractCheckInput,
+  hMoveContractSourceText,
+} from "../restructure/hmove-contract-input.ts";
+import {
   loadCompiledRightArmRegistry,
   VMODEL_CONTRACT_PATH,
 } from "../vmodel-contract/adapters/yaml-contract-loader.ts";
@@ -44,8 +48,12 @@ const REQUIRED_WORKFLOW_MARKERS = [
 
 function loadRightLungDocDefinitions(
   repoRoot: string,
+  hMoveCheck?: HMoveContractCheckInput,
 ): Omit<RightLungDocGovernanceDoc, "content">[] {
-  return loadCompiledRightArmRegistry(repoRoot).obligations.map((entry) => ({
+  return loadCompiledRightArmRegistry(
+    repoRoot,
+    hMoveContractSourceText(hMoveCheck),
+  ).obligations.map((entry) => ({
     layer: entry.layer,
     gate: entry.gate,
     idPrefix: entry.caseIdPrefix,
@@ -53,10 +61,14 @@ function loadRightLungDocDefinitions(
   }));
 }
 
-export function canLoadRightLungDocGovernanceInput(repoRoot = process.cwd()): boolean {
-  if (!existsSync(resolve(repoRoot, VMODEL_CONTRACT_PATH))) return false;
+export function canLoadRightLungDocGovernanceInput(
+  repoRoot = process.cwd(),
+  hMoveCheck?: HMoveContractCheckInput,
+): boolean {
+  const contractPath = hMoveCheck?.contractPath ?? VMODEL_CONTRACT_PATH;
+  if (!existsSync(resolve(repoRoot, contractPath))) return false;
   try {
-    return loadRightLungDocDefinitions(repoRoot).every((doc) =>
+    return loadRightLungDocDefinitions(repoRoot, hMoveCheck).every((doc) =>
       existsSync(resolve(repoRoot, doc.path)),
     );
   } catch {
@@ -66,8 +78,9 @@ export function canLoadRightLungDocGovernanceInput(repoRoot = process.cwd()): bo
 
 export function loadRightLungDocGovernanceInput(
   repoRoot = process.cwd(),
+  hMoveCheck?: HMoveContractCheckInput,
 ): RightLungDocGovernanceInput {
-  const definitions = loadRightLungDocDefinitions(repoRoot);
+  const definitions = loadRightLungDocDefinitions(repoRoot, hMoveCheck);
   return {
     docs: definitions.map((doc) => ({
       ...doc,

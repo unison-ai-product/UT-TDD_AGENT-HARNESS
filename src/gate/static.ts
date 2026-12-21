@@ -30,6 +30,12 @@ import {
   oracleTestTraceMessages,
 } from "../lint/oracle-test-trace.ts";
 import {
+  createHMoveEvidencePathResolver,
+  type HMoveContractCheckInput,
+  type HMoveEvidenceContext,
+  hMoveContractSourceText,
+} from "../restructure/hmove-contract-input.ts";
+import {
   isHarnessDesignRoot,
   resolveDesignRoot,
   resolveVModelRoots,
@@ -64,6 +70,8 @@ export interface StaticGateInput {
   repoRoot?: string;
   coverageSummaryPath?: string;
   coverageThreshold?: number;
+  hMoveCheck?: HMoveContractCheckInput;
+  hMoveContext?: HMoveEvidenceContext;
 }
 
 export interface StaticGateResult {
@@ -269,9 +277,113 @@ function evaluateG7(input: StaticGateInput, repoRoot: string): StaticGateResult 
   };
 }
 
+function evaluateHarnessEvidenceGate(
+  input: StaticGateInput,
+  key: string,
+  repoRoot: string,
+): StaticGateResult | undefined {
+  if (key === "G8" && canLoadG8IntegrationWorkflowInput(repoRoot)) {
+    const workflowInput = loadG8IntegrationWorkflowInput(repoRoot);
+    if (input.hMoveCheck && input.hMoveContext)
+      workflowInput.evidencePathExists = createHMoveEvidencePathResolver(
+        input.hMoveCheck,
+        input.hMoveContext,
+      );
+    const workflow = analyzeG8IntegrationWorkflow(workflowInput);
+    const registry = loadCompiledRightArmRegistry(
+      repoRoot,
+      input.hMoveCheck
+        ? hMoveContractSourceText(input.hMoveCheck)
+        : readGateAssetText(repoRoot, VMODEL_CONTRACT_PATH),
+    );
+    const obligation = registry.obligations.find((entry) => entry.gate === key);
+    if (!obligation) throw new Error(`contract has no obligation for ${key}`);
+    return {
+      gate: input.gate,
+      applicable: true,
+      passed: workflow.ok,
+      messages: [
+        ...g8IntegrationWorkflowMessages(workflow),
+        `未判定 (review): ${obligation.approvalRole}`,
+      ],
+    };
+  }
+  if (key === "G9" && isHarnessDesignRoot(resolveDesignRoot(repoRoot))) {
+    const workflowInput = loadG9SystemWorkflowInput(repoRoot);
+    if (input.hMoveCheck && input.hMoveContext)
+      workflowInput.evidencePathExists = createHMoveEvidencePathResolver(
+        input.hMoveCheck,
+        input.hMoveContext,
+      );
+    const workflow = analyzeG9SystemWorkflow(workflowInput);
+    const registry = loadCompiledRightArmRegistry(
+      repoRoot,
+      input.hMoveCheck
+        ? hMoveContractSourceText(input.hMoveCheck)
+        : readGateAssetText(repoRoot, VMODEL_CONTRACT_PATH),
+    );
+    const obligation = registry.obligations.find((entry) => entry.gate === key);
+    if (!obligation) throw new Error(`contract has no obligation for ${key}`);
+    return {
+      gate: input.gate,
+      applicable: true,
+      passed: workflow.ok,
+      messages: [
+        ...g9SystemWorkflowMessages(workflow),
+        `未判定 (review): ${obligation.approvalRole}`,
+      ],
+    };
+  }
+  if (key === "G10" && isHarnessDesignRoot(resolveDesignRoot(repoRoot))) {
+    const workflowInput = loadG10UxWorkflowInput(repoRoot);
+    if (input.hMoveCheck && input.hMoveContext)
+      workflowInput.evidencePathExists = createHMoveEvidencePathResolver(
+        input.hMoveCheck,
+        input.hMoveContext,
+      );
+    const workflow = analyzeG10UxWorkflow(workflowInput);
+    const registry = loadCompiledRightArmRegistry(
+      repoRoot,
+      input.hMoveCheck
+        ? hMoveContractSourceText(input.hMoveCheck)
+        : readGateAssetText(repoRoot, VMODEL_CONTRACT_PATH),
+    );
+    const obligation = registry.obligations.find((entry) => entry.gate === key);
+    if (!obligation) throw new Error(`contract has no obligation for ${key}`);
+    return {
+      gate: input.gate,
+      applicable: true,
+      passed: workflow.ok,
+      messages: [...g10UxWorkflowMessages(workflow), `未判定 (review): ${obligation.approvalRole}`],
+    };
+  }
+  if (key === "G8" || key === "G9" || key === "G10") {
+    const result = evaluateRightArmStaticGate(key, repoRoot, input.hMoveCheck);
+    return { gate: input.gate, applicable: true, ...result };
+  }
+  return undefined;
+}
+
 export function evaluateStaticGate(input: StaticGateInput): StaticGateResult {
   const repoRoot = input.repoRoot ?? process.cwd();
   const key = gateKey(input.gate);
+
+  if (input.hMoveCheck && !["G8", "G9", "G10"].includes(key)) {
+    return {
+      gate: input.gate,
+      applicable: true,
+      passed: false,
+      messages: ["static gate - violation: hMoveCheck is only valid for G8, G9, or G10"],
+    };
+  }
+  if (Boolean(input.hMoveCheck) !== Boolean(input.hMoveContext)) {
+    return {
+      gate: input.gate,
+      applicable: true,
+      passed: false,
+      messages: ["static gate - violation: hMoveCheck and hMoveContext must be provided together"],
+    };
+  }
 
   try {
     if (
@@ -301,74 +413,10 @@ export function evaluateStaticGate(input: StaticGateInput): StaticGateResult {
     if (key === "G5") return evaluateLayerPairGate(input.gate, "L5", repoRoot);
     if (key === "G6") return evaluateLayerPairGate(input.gate, "L6", repoRoot);
     if (key === "G7") return evaluateG7(input, repoRoot);
-    if (key === "G8") {
-      if (canLoadG8IntegrationWorkflowInput(repoRoot)) {
-        const workflow = analyzeG8IntegrationWorkflow(loadG8IntegrationWorkflowInput(repoRoot));
-        const registry = loadCompiledRightArmRegistry(
-          repoRoot,
-          readGateAssetText(repoRoot, VMODEL_CONTRACT_PATH),
-        );
-        const obligation = registry.obligations.find((entry) => entry.gate === key);
-        if (!obligation) throw new Error(`contract has no obligation for ${key}`);
-        return {
-          gate: input.gate,
-          applicable: true,
-          passed: workflow.ok,
-          messages: [
-            ...g8IntegrationWorkflowMessages(workflow),
-            `未判定 (review): ${obligation.approvalRole}`,
-          ],
-        };
-      }
-      const result = evaluateRightArmStaticGate(key, repoRoot);
-      return { gate: input.gate, applicable: true, ...result };
-    }
-    if (key === "G9") {
-      if (isHarnessDesignRoot(resolveDesignRoot(repoRoot))) {
-        const workflow = analyzeG9SystemWorkflow(loadG9SystemWorkflowInput(repoRoot));
-        const registry = loadCompiledRightArmRegistry(
-          repoRoot,
-          readGateAssetText(repoRoot, VMODEL_CONTRACT_PATH),
-        );
-        const obligation = registry.obligations.find((entry) => entry.gate === key);
-        if (!obligation) throw new Error(`contract has no obligation for ${key}`);
-        return {
-          gate: input.gate,
-          applicable: true,
-          passed: workflow.ok,
-          messages: [
-            ...g9SystemWorkflowMessages(workflow),
-            `未判定 (review): ${obligation.approvalRole}`,
-          ],
-        };
-      }
-      const result = evaluateRightArmStaticGate(key, repoRoot);
-      return { gate: input.gate, applicable: true, ...result };
-    }
-    if (key === "G10") {
-      if (isHarnessDesignRoot(resolveDesignRoot(repoRoot))) {
-        const workflow = analyzeG10UxWorkflow(loadG10UxWorkflowInput(repoRoot));
-        const registry = loadCompiledRightArmRegistry(
-          repoRoot,
-          readGateAssetText(repoRoot, VMODEL_CONTRACT_PATH),
-        );
-        const obligation = registry.obligations.find((entry) => entry.gate === key);
-        if (!obligation) throw new Error(`contract has no obligation for ${key}`);
-        return {
-          gate: input.gate,
-          applicable: true,
-          passed: workflow.ok,
-          messages: [
-            ...g10UxWorkflowMessages(workflow),
-            `未判定 (review): ${obligation.approvalRole}`,
-          ],
-        };
-      }
-      const result = evaluateRightArmStaticGate(key, repoRoot);
-      return { gate: input.gate, applicable: true, ...result };
-    }
+    const workflowGate = evaluateHarnessEvidenceGate(input, key, repoRoot);
+    if (workflowGate) return workflowGate;
     if (key === "G11" || key === "G12" || key === "G13" || key === "G14") {
-      const result = evaluateRightArmStaticGate(key, repoRoot);
+      const result = evaluateRightArmStaticGate(key, repoRoot, input.hMoveCheck);
       return { gate: input.gate, applicable: true, ...result };
     }
   } catch (e) {

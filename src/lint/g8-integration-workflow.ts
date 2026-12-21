@@ -3,6 +3,7 @@ import { isAbsolute, relative, resolve } from "node:path";
 
 export interface G8IntegrationWorkflowInput {
   repoRoot?: string;
+  evidencePathExists?: (path: string) => boolean;
   l8TestDesign: string;
   gatesMd: string;
   evidenceManifests: G8IntegrationEvidenceManifest[];
@@ -200,12 +201,16 @@ function normalizedPath(path: string): string {
   return path.replace(/\\/g, "/");
 }
 
-function pathExistsInsideRepo(repoRoot: string | undefined, path: string): boolean {
+function pathExistsInsideRepo(
+  repoRoot: string | undefined,
+  path: string,
+  evidencePathExists?: (path: string) => boolean,
+): boolean {
   if (!repoRoot || !path || isAbsolute(path)) return false;
   const resolved = resolve(repoRoot, path);
   const rel = relative(repoRoot, resolved);
   if (rel.startsWith("..") || isAbsolute(rel)) return false;
-  return existsSync(resolved);
+  return evidencePathExists ? evidencePathExists(path) : existsSync(resolved);
 }
 
 function hasAllowedEvidencePrefix(path: string): boolean {
@@ -213,15 +218,22 @@ function hasAllowedEvidencePrefix(path: string): boolean {
   return ALLOWED_EVIDENCE_PREFIXES.some((prefix) => normalized.startsWith(prefix));
 }
 
+interface ValidateManifestOptions {
+  evidencePathExists?: (path: string) => boolean;
+  expected?: G8EvidenceManifestExpectation;
+}
+
 function validateManifest(
   manifest: G8IntegrationEvidenceManifest,
   repoRoot: string | undefined,
-  expected: G8EvidenceManifestExpectation = {
+  options: ValidateManifestOptions = {},
+): string[] {
+  const { evidencePathExists } = options;
+  const expected = options.expected ?? {
     gate: "G8",
     schemaVersion: EVIDENCE_MANIFEST_SCHEMA,
     doctorCheck: "g8-integration-workflow",
-  },
-): string[] {
+  };
   const violations: string[] = [];
   if (manifest.schema_version !== expected.schemaVersion) {
     violations.push(`${manifest.manifest_path}: invalid schema_version`);
@@ -251,7 +263,7 @@ function validateManifest(
         `${manifest.manifest_path}: command ${command.command_id} has invalid digest`,
       );
     }
-    if (!pathExistsInsideRepo(repoRoot, command.evidence_path)) {
+    if (!pathExistsInsideRepo(repoRoot, command.evidence_path, evidencePathExists)) {
       violations.push(
         `${manifest.manifest_path}: command ${command.command_id} evidence_path missing`,
       );
@@ -281,7 +293,7 @@ function validateManifest(
       );
     }
     for (const evidencePath of coverage.evidence_paths) {
-      if (!pathExistsInsideRepo(repoRoot, evidencePath)) {
+      if (!pathExistsInsideRepo(repoRoot, evidencePath, evidencePathExists)) {
         violations.push(
           `${manifest.manifest_path}: coverage ${mandatoryItId} path missing: ${evidencePath}`,
         );
@@ -323,7 +335,7 @@ export function validateG8IntegrationEvidenceManifest(
   repoRoot: string,
   expected: G8EvidenceManifestExpectation,
 ): string[] {
-  return validateManifest(manifest, repoRoot, expected);
+  return validateManifest(manifest, repoRoot, { expected });
 }
 
 export function analyzeG8IntegrationWorkflow(
@@ -368,7 +380,11 @@ export function analyzeG8IntegrationWorkflow(
     }
   }
   for (const manifest of input.evidenceManifests) {
-    violations.push(...validateManifest(manifest, input.repoRoot));
+    violations.push(
+      ...validateManifest(manifest, input.repoRoot, {
+        evidencePathExists: input.evidencePathExists,
+      }),
+    );
   }
 
   return {

@@ -3,6 +3,7 @@ import { isAbsolute, relative, resolve } from "node:path";
 
 export interface G10UxWorkflowInput {
   repoRoot?: string;
+  evidencePathExists?: (path: string) => boolean;
   l10Design: string;
   gatesMd: string;
   evidenceManifests: G10UxEvidenceManifest[];
@@ -189,12 +190,16 @@ function normalizedPath(path: string): string {
   return path.replace(/\\/g, "/");
 }
 
-function pathExistsInsideRepo(repoRoot: string | undefined, path: string): boolean {
+function pathExistsInsideRepo(
+  repoRoot: string | undefined,
+  path: string,
+  evidencePathExists?: (path: string) => boolean,
+): boolean {
   if (!repoRoot || !path || isAbsolute(path)) return false;
   const resolved = resolve(repoRoot, path);
   const rel = relative(repoRoot, resolved);
   if (rel.startsWith("..") || isAbsolute(rel)) return false;
-  return existsSync(resolved);
+  return evidencePathExists ? evidencePathExists(path) : existsSync(resolved);
 }
 
 function hasAllowedEvidencePrefix(path: string): boolean {
@@ -202,7 +207,11 @@ function hasAllowedEvidencePrefix(path: string): boolean {
   return ALLOWED_EVIDENCE_PREFIXES.some((prefix) => normalized.startsWith(prefix));
 }
 
-function validateManifest(manifest: G10UxEvidenceManifest, repoRoot: string | undefined): string[] {
+function validateManifest(
+  manifest: G10UxEvidenceManifest,
+  repoRoot: string | undefined,
+  evidencePathExists?: (path: string) => boolean,
+): string[] {
   const violations: string[] = [];
   if (manifest.schema_version !== EVIDENCE_MANIFEST_SCHEMA) {
     violations.push(`${manifest.manifest_path}: invalid schema_version`);
@@ -232,7 +241,7 @@ function validateManifest(manifest: G10UxEvidenceManifest, repoRoot: string | un
         `${manifest.manifest_path}: command ${command.command_id} has invalid digest`,
       );
     }
-    if (!pathExistsInsideRepo(repoRoot, command.evidence_path)) {
+    if (!pathExistsInsideRepo(repoRoot, command.evidence_path, evidencePathExists)) {
       violations.push(
         `${manifest.manifest_path}: command ${command.command_id} evidence_path missing`,
       );
@@ -262,7 +271,7 @@ function validateManifest(manifest: G10UxEvidenceManifest, repoRoot: string | un
       );
     }
     for (const evidencePath of coverage.evidence_paths) {
-      if (!pathExistsInsideRepo(repoRoot, evidencePath)) {
+      if (!pathExistsInsideRepo(repoRoot, evidencePath, evidencePathExists)) {
         violations.push(
           `${manifest.manifest_path}: coverage ${mandatoryUxvId} path missing: ${evidencePath}`,
         );
@@ -339,7 +348,7 @@ export function analyzeG10UxWorkflow(input: G10UxWorkflowInput): G10UxWorkflowRe
     }
   }
   for (const manifest of input.evidenceManifests) {
-    violations.push(...validateManifest(manifest, input.repoRoot));
+    violations.push(...validateManifest(manifest, input.repoRoot, input.evidencePathExists));
   }
 
   return {
