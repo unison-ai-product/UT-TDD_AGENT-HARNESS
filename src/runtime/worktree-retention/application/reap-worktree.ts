@@ -52,7 +52,9 @@ interface Observation {
 function observe(t: ValidatedTarget, indexFile: string, headOid: string): Observation {
   const opts = { cwd: t.target };
   const headInOriginMain = gitTest(["merge-base", "--is-ancestor", headOid, "origin/main"], opts);
-  const statusPorcelain = git(["status", "--porcelain", "--untracked-files=all"], opts);
+  // 観測で実 index を書き換えない (status の opportunistic refresh を止める)。
+  const statusOpts = { cwd: t.target, env: { GIT_OPTIONAL_LOCKS: "0" } };
+  const statusPorcelain = git(["status", "--porcelain", "--untracked-files=all"], statusOpts);
   const lsFilesV = git(["ls-files", "-v"], opts);
   const byteCheck = checkBytesAgainstHead({
     commonDir: t.commonDir,
