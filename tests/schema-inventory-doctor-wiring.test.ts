@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -9,17 +9,18 @@ import { checkSchemaInventory } from "../src/lint/schema-inventory-inputs.ts";
 import { HARNESS_DB_INDEXES, HARNESS_DB_TABLES, SCHEMA_VERSION } from "../src/schema/harness-db.ts";
 import { openHarnessDb } from "../src/state-db/index.ts";
 import { migrate } from "../src/state-db/migration.ts";
+import { removeTestTree } from "./support/temp-tree.ts";
 
 const roots: string[] = [];
 afterEach(() => {
-  for (const r of roots.splice(0)) rmSync(r, { recursive: true, force: true });
+  for (const r of roots.splice(0)) removeTestTree(r);
 });
 
 function repoWithDb(mutate?: (db: ReturnType<typeof openHarnessDb>) => void) {
   const root = mkdtempSync(join(tmpdir(), "schema-inv-wiring-"));
   roots.push(root);
   mkdirSync(join(root, ".ut-tdd"), { recursive: true });
-  const db = openHarnessDb(join(root, ".ut-tdd", "harness.db"));
+  const db = openHarnessDb(join(root, ".ut-tdd", "harness.db"), { repoRoot: root });
   migrate(db);
   mutate?.(db);
   db.close();

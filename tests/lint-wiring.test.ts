@@ -34,17 +34,17 @@ describe("analyzeLintWiring (pure)", () => {
 
   it("an unreachable module that is DEFERRED-listed = tolerated (ok)", () => {
     // Deferred pure policies are classified separately from unreachable dead rules.
-    const r = analyzeLintWiring(input(["alpha", "schema-inventory"], ["alpha"]));
+    const r = analyzeLintWiring(input(["alpha", "record-placement"], ["alpha"]));
     expect(r.ok).toBe(true);
-    expect(r.deferred).toEqual(["schema-inventory"]);
+    expect(r.deferred).toEqual(["record-placement"]);
     expect(r.unwired).toEqual([]);
-    expect(lintWiringMessages(r)[0]).toContain("schema-inventory");
+    expect(lintWiringMessages(r)[0]).toContain("record-placement");
   });
 
   it("a DEFERRED module that is actually reachable = stale declaration = violation", () => {
-    const r = analyzeLintWiring(input(["schema-inventory"], ["schema-inventory"]));
+    const r = analyzeLintWiring(input(["record-placement"], ["record-placement"]));
     expect(r.ok).toBe(false);
-    expect(r.staleDeferred).toEqual(["schema-inventory"]);
+    expect(r.staleDeferred).toEqual(["record-placement"]);
     expect(lintWiringMessages(r)[0]).toContain("stale-deferred");
   });
 
@@ -89,8 +89,6 @@ describe("loadLintWiringInput (live repo regression fence)", () => {
     expect(r.staleDeferred).toEqual([]);
     expect(r.deferred).toEqual([
       "backfill-pairing",
-      // #1128 の純関数 lint (schema-inventory と部品)。doctor への配線は後続で行い、そのとき撤去する。
-      "db-constraint-surplus",
       "forward-compat-issue-refs",
       "forward-compat-operator-id",
       "forward-compat-product-manifest",
@@ -100,7 +98,6 @@ describe("loadLintWiringInput (live repo regression fence)", () => {
       // #2476 の純関数 lint と I/O adapter。doctor への配線は後続 issue で行い、そのとき撤去する。
       "record-placement",
       "record-placement-inputs",
-      "schema-inventory",
       // #1741 Red の stub だけの保留登録 (#1282 の consumer-trace と同じ扱い)。Green で配線して撤去する。
       "zero-trust-download",
       "zero-trust-download-inputs",
