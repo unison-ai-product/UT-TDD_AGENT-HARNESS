@@ -26,8 +26,8 @@ issue: 1128
 | `CANDIDATE-U-SCHEMA-INVENTORY-004` | current catalog から旧 object が消えたが transition record がない、または transition にある退役・再構築の disposition が現物と食い違う | 未承認退役または未承認再構築 finding。current schema だけから承認を推定しない |
 | `CANDIDATE-U-SCHEMA-INVENTORY-005` | 対象 object と data preservation を列挙した有効な version transition | 対象 version でのみ認定し、無関係な欠落は依然 fail |
 | `CANDIDATE-U-SCHEMA-INVENTORY-006` | missing/ambiguous transition、unknown/future user_version、corrupt manifest | fail-close。fixture DB の schema/data/user_version delta は 0 |
-| `CANDIDATE-U-SCHEMA-INVENTORY-007` | 現行 version の temp DB から table を DROP し、transition 記録は無い (`checkSchemaInventory`) | ok=false。メッセージに `retirement_unapproved` と object 名。同じ DB に有効な transition を足すと ok=true。無関係な object の transition では ok=false のまま |
+| `CANDIDATE-U-SCHEMA-INVENTORY-007` | `checkSchemaInventory` に (i) 現行 version の temp DB から table を DROP、(ii) 前 version manifest にだけ在る object で transition 無し | (i) ok=false (`table_missing`)。(ii) ok=false (`retirement_unapproved`)。(ii) に有効な transition を足すと ok=true、無関係な object の transition では ok=false のまま |
 | `CANDIDATE-U-SCHEMA-INVENTORY-008` | DB 無し / `user_version` が現行より古い / 新しい / transition JSON が壊れている | DB 無しと古い版は ok=true (advisory メッセージ)。新しい版と壊れた JSON は ok=false (fail-open にしない) |
-| `CANDIDATE-U-SCHEMA-INVENTORY-009` | doctor の check 登録と DEFERRED_LINTS | `schema-inventory` が doctor の check 定義に配線され、`DEFERRED_LINTS` に残っていない。`db-constraint-surplus` は残る。check 実行前後で DB の schema と `user_version` が不変 |
+| `CANDIDATE-U-SCHEMA-INVENTORY-009` | doctor の check 登録と DEFERRED_LINTS | `schema-inventory` が doctor の check 定義に配線され、`DEFERRED_LINTS` に残っていない (`db-constraint-surplus` も到達可能になり撤去)。check 実行前後で DB の schema と `user_version` が不変 |
 
 全候補は temp/in-memory fixture のみを使い、Doctor が migration/DDL/DML を実行しないことを確認する。候補 ID は Red test と実装を揃える後続 PR で正式 ID へ昇格する。

@@ -29,12 +29,12 @@ issue: 1128
 
 `checkSchemaInventory(repoRoot) => { messages, ok }` は `inspectHarnessDbSchema` を doctor の check として呼ぶ I/O adapter である (`src/lint/schema-inventory-inputs.ts`)。純関数は変えない。
 
-- **入力**: `<repoRoot>/.ut-tdd/harness.db` を read-only 接続 (`readOnly: true`) で開く。manifest は現行 `SCHEMA_VERSION` の `HARNESS_DB_TABLES` / `HARNESS_DB_INDEXES` から作る。transition inventory は tracked の `docs/governance/harness-db-schema-transitions.json` (無ければ空配列) を読む。DB は開くだけで DDL/DML/`user_version` 変更をしない。
+- **入力**: `<repoRoot>/.ut-tdd/harness.db` を read-only 接続 (`readOnly: true`) で開く。現行 manifest は `SCHEMA_VERSION` の `HARNESS_DB_TABLES` / `HARNESS_DB_INDEXES` から作る。前 version までの manifest は tracked の `docs/governance/harness-db-schema-manifests.json` (配列。無ければ空) から読み、現行 manifest と合わせて純関数へ渡す (前 version にあって現行に無い object が transition 無しなら `retirement_unapproved`)。transition inventory は tracked の `docs/governance/harness-db-schema-transitions.json` (無ければ空配列) を読む。DB は開くだけで DDL/DML/`user_version` 変更をしない。
 - **DB が無い**: 退役させる object が存在しないので pass (メッセージに「DB 無し」と出す)。
 - **`user_version` が現行より古い**: migration 前の DB である。manifest 比較はせず pass とし、「migration 未適用」と advisory メッセージを出す (migration が正規の移行手段であり、移行前に退役は起き得ない)。
 - **`user_version` が現行と同じ**: 純関数の finding をそのまま fail にする。transition 記録の無い table/index の消失 (migration を伴わない schema drop) は `retirement_unapproved` で fail-close する。
 - **`user_version` が現行より新しい、manifest が壊れている、DB や transition が読めない**: fail-close (`unknown_version` / `manifest_corrupt` / 読取不能)。例外を握りつぶして pass にしない。
-- `lint-wiring` の `DEFERRED_LINTS` から `schema-inventory` を撤去する。`db-constraint-surplus` は本契約に含めず、保留登録を維持する。
+- `lint-wiring` の `DEFERRED_LINTS` から `schema-inventory` を撤去する。`db-constraint-surplus` は `schema-inventory` が import する部品で、配線により到達可能になるため、同時に保留登録を撤去する (残すと staleDeferred 違反)。
 
 | Function | Signature | pre | post | invariant | oracle |
 |---|---|---|---|---|---|
