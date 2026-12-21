@@ -171,7 +171,7 @@ function checkoutPreview(input: {
   git(
     previewPath,
     ["-c", "core.sparseCheckout=true", "-c", "core.sparseCheckoutCone=false", "checkout", "-q"],
-    { step: "preview_checkout", timeout: GIT_TIMEOUT_MS.worktreeAdd },
+    { step: "preview_checkout", timeout: GIT_TIMEOUT_MS.local },
   );
 }
 
