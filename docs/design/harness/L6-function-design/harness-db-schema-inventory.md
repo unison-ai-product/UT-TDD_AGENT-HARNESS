@@ -24,3 +24,18 @@ issue: 1128
 | `inspectHarnessDbSchema` | `(input, deps) => SchemaInventoryResult` | DB snapshot、当該 version の canonical manifest、および migration transition inventory を読み取り可能な入力として受け取る。 | schema version/digest と schema 差異・退役・再構築の構造化 finding を返す。同一 snapshot と manifest では同一結果。 | read-only。DDL/DML、migration 実行、`user_version` 変更を行わない。 | [CANDIDATE-U-SCHEMA-INVENTORY-001〜006](../../../test-design/harness/L7-harness-db-schema-inventory-test-design.md) |
 
 この関数は DB row の出所、保持、再構築可能性を判定しない。AC-012 の table ownership / decision receipt 契約と合成せず、schema inventory と migration による退役・再構築の照合のみを担当する。本関数の実装には migration より前の read-only 呼出位置と過去 version manifests の整備が必要である。
+
+## 2. Doctor 配線 (`schema-inventory` check)
+
+`checkSchemaInventory(repoRoot) => { messages, ok }` は `inspectHarnessDbSchema` を doctor の check として呼ぶ I/O adapter である (`src/lint/schema-inventory-inputs.ts`)。純関数は変えない。
+
+- **入力**: `<repoRoot>/.ut-tdd/harness.db` を read-only 接続 (`readOnly: true`) で開く。manifest は現行 `SCHEMA_VERSION` の `HARNESS_DB_TABLES` / `HARNESS_DB_INDEXES` から作る。transition inventory は tracked の `docs/governance/harness-db-schema-transitions.json` (無ければ空配列) を読む。DB は開くだけで DDL/DML/`user_version` 変更をしない。
+- **DB が無い**: 退役させる object が存在しないので pass (メッセージに「DB 無し」と出す)。
+- **`user_version` が現行より古い**: migration 前の DB である。manifest 比較はせず pass とし、「migration 未適用」と advisory メッセージを出す (migration が正規の移行手段であり、移行前に退役は起き得ない)。
+- **`user_version` が現行と同じ**: 純関数の finding をそのまま fail にする。transition 記録の無い table/index の消失 (migration を伴わない schema drop) は `retirement_unapproved` で fail-close する。
+- **`user_version` が現行より新しい、manifest が壊れている、DB や transition が読めない**: fail-close (`unknown_version` / `manifest_corrupt` / 読取不能)。例外を握りつぶして pass にしない。
+- `lint-wiring` の `DEFERRED_LINTS` から `schema-inventory` を撤去する。`db-constraint-surplus` は本契約に含めず、保留登録を維持する。
+
+| Function | Signature | pre | post | invariant | oracle |
+|---|---|---|---|---|---|
+| `checkSchemaInventory` | `(repoRoot) => { messages, ok }` | repo root が存在する。 | 上記の分岐に従い ok と finding 付きメッセージを返す。 | read-only。DB を変更しない。読取失敗は ok=false。 | [CANDIDATE-U-SCHEMA-INVENTORY-007〜009](../../../test-design/harness/L7-harness-db-schema-inventory-test-design.md) |
