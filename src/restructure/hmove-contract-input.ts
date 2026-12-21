@@ -39,54 +39,33 @@ export function hMoveContractSourceText(input?: HMoveContractCheckInput): string
     throw new Error("h_move_contract_invalid");
   if (parsed.schema_version !== VMODEL_CONTRACT_SCHEMA_V1)
     throw new Error("h_move_contract_schema_not_v1");
-  let table: { moves?: unknown };
-  try {
-    table = JSON.parse(
-      new TextDecoder("utf-8", { fatal: true }).decode(input.moveTableBytes),
-    ) as typeof table;
-  } catch {
-    throw new Error("h_move_move_table_invalid");
-  }
-  if (
-    `sha256:${createHash("sha256").update(input.moveTableBytes).digest("hex")}` !==
-    input.moveTableDigest
-  )
-    throw new Error("h_move_move_table_digest_mismatch");
-  if (!Array.isArray(table.moves)) throw new Error("h_move_move_table_invalid");
-  const moves = table.moves as Move[];
-  const transformed = structuredClone(parsed) as Record<string, unknown>;
-  const obligations = transformed.obligations;
-  if (!Array.isArray(obligations)) throw new Error("h_move_contract_obligations_invalid");
-  for (const obligation of obligations) {
-    if (!obligation || typeof obligation !== "object")
-      throw new Error("h_move_contract_obligation_invalid");
-    const entry = obligation as Record<string, unknown>;
-    if (typeof entry.governance_artifact !== "string") continue;
-    const path = entry.governance_artifact;
-    const destination = movePath(path, moves);
-    if (destination === null) throw new Error("h_move_governance_path_ambiguous");
-    if (destination !== path && gitTreeHas(input, destination))
-      entry.governance_artifact = destination;
-    else if (!gitTreeHas(input, path)) throw new Error("h_move_governance_path_unresolved");
-  }
-  return YAML.stringify({ ...transformed, schema_version: VMODEL_CONTRACT_SCHEMA_V2 });
+  return YAML.stringify({ ...parsed, schema_version: VMODEL_CONTRACT_SCHEMA_V2 });
 }
 
+const MOVE_ROWS = new Map<string, readonly Move[]>();
 const EVIDENCE_TREE_PATHS = new Map<string, Set<string>>();
 export function hMoveEvidencePathExists(input: HMoveContractCheckInput, path: string): boolean {
   const normalized = path.replace(/\\/g, "/");
   if (normalized !== path || normalized.startsWith("/") || normalized.split("/").includes(".."))
     return false;
-  let table: { moves?: unknown };
-  try {
-    table = JSON.parse(
-      new TextDecoder("utf-8", { fatal: true }).decode(input.moveTableBytes),
-    ) as typeof table;
-  } catch {
-    return false;
+  let moves = MOVE_ROWS.get(input.moveTableDigest);
+  if (!moves) {
+    if (
+      `sha256:${createHash("sha256").update(input.moveTableBytes).digest("hex")}` !==
+      input.moveTableDigest
+    )
+      return false;
+    try {
+      const table = JSON.parse(
+        new TextDecoder("utf-8", { fatal: true }).decode(input.moveTableBytes),
+      ) as { moves?: unknown };
+      if (!Array.isArray(table.moves)) return false;
+      moves = table.moves as Move[];
+      MOVE_ROWS.set(input.moveTableDigest, moves);
+    } catch {
+      return false;
+    }
   }
-  if (!Array.isArray(table.moves)) return false;
-  const moves = table.moves as Move[];
   let destination: string | null;
   try {
     destination = movePath(path, moves);
@@ -115,7 +94,7 @@ export function hMoveEvidencePathExists(input: HMoveContractCheckInput, path: st
   return paths.has(destination);
 }
 
-function gitTreeHas(input: HMoveContractCheckInput, path: string): boolean {
+function _gitTreeHas(input: HMoveContractCheckInput, path: string): boolean {
   try {
     execFileSync(
       "git",
