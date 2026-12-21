@@ -62,7 +62,7 @@ issue: 2421
 
 | 手順 | oracle |
 |---|---|
-| 1 前提の確認 | `CANDIDATE-U-RSTUP-001`、`CANDIDATE-U-RSTUP-007`、`CANDIDATE-U-RSTUP-009` |
+| 1 前提の確認 | `CANDIDATE-U-RSTUP-001`、`CANDIDATE-U-RSTUP-007`、`CANDIDATE-U-RSTUP-011` |
 | 2 起点の導入 | `CANDIDATE-U-RSTUP-002` |
 | 3〜5 種まき・版上げ・更新の検査 | `CANDIDATE-U-RSTUP-003`、`CANDIDATE-U-RSTUP-004` |
 | 6〜7 rollback と検査 | `CANDIDATE-U-RSTUP-005` |
