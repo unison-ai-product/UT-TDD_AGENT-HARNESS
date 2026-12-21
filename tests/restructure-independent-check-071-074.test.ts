@@ -125,7 +125,7 @@ describe("Issue #2238 independent Check 6 public contract", () => {
             fileIdentityNonzero: true,
             fileIdentityMatches: true,
           });
-        const rooted = `${canonicalRoot}/tests/a.test.ts`;
+        const rooted = `${canonicalRoot}/${["tests", "a.test.ts"].join("/")}`;
         const files = fixtureFiles({
           ...noOpFiles,
           "docs/rooted-paths.md": { content: `${rooted}\n` },
@@ -287,7 +287,7 @@ describe("Issue #2238 independent Check 6 public contract", () => {
         repo: driveRepo,
         files: fixtureFiles({
           ...noOpFiles,
-          "docs/drive-root.md": { content: "C:/tests/a.test.ts\n" },
+          "docs/drive-root.md": { content: `${["C:", "tests", "a.test.ts"].join("/")}\n` },
         }),
         moves: [{ from: "tests", to: "dev/tests", kind: "dir" }],
         rewrites: {},
