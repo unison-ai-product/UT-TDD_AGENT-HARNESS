@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import YAML from "yaml";
@@ -31,10 +32,15 @@ verification_design: environment, data reality, measurement, evaluation, and pro
 describe("right-lung doc governance lint", () => {
   it("keeps ordinary contract loading on v1 and creates only an in-memory v2 copy for H_move", () => {
     const bytes = readFileSync("docs/process/vmodel-contract.yaml");
+    const moveTableBytes = new TextEncoder().encode(JSON.stringify({ moves: [] }));
+    const moveTableDigest = `sha256:${createHash("sha256").update(moveTableBytes).digest("hex")}`;
     const ordinary = hMoveContractSourceText();
     const transitional = hMoveContractSourceText({
+      repoRoot: process.cwd(),
       t0Commit: "a".repeat(40),
-      moveTableDigest: `sha256:${"b".repeat(64)}`,
+      moveTableDigest,
+      moveTablePath: "fixture.json",
+      moveTableBytes,
       hMoveTreeDigest: "c".repeat(40),
       contractPath: "dev/docs/process/vmodel-contract.yaml",
       sourceBytes: bytes,
@@ -51,8 +57,11 @@ describe("right-lung doc governance lint", () => {
     );
     expect(() =>
       hMoveContractSourceText({
+        repoRoot: process.cwd(),
         t0Commit: "a".repeat(40),
-        moveTableDigest: `sha256:${"b".repeat(64)}`,
+        moveTableDigest,
+        moveTablePath: "fixture.json",
+        moveTableBytes,
         hMoveTreeDigest: "c".repeat(40),
         contractPath: "dev/docs/process/vmodel-contract.yaml",
         sourceBytes: new TextEncoder().encode("schema_version: 1\nobligations: []\n"),
@@ -60,8 +69,11 @@ describe("right-lung doc governance lint", () => {
     ).toThrow("h_move_contract_schema_not_v1");
     expect(() =>
       hMoveContractSourceText({
+        repoRoot: process.cwd(),
         t0Commit: "a".repeat(40),
-        moveTableDigest: `sha256:${"b".repeat(64)}`,
+        moveTableDigest,
+        moveTablePath: "fixture.json",
+        moveTableBytes,
         hMoveTreeDigest: "c".repeat(40),
         contractPath: "dev/docs/process/vmodel-contract.yaml",
         sourceBytes: new TextEncoder().encode("schema_version: ut-tdd.vmodel-contract/v2\n"),

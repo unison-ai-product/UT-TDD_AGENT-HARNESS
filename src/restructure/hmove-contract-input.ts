@@ -6,8 +6,11 @@ import { VMODEL_CONTRACT_SCHEMA_V1 } from "../vmodel-contract/application/contra
 import { VMODEL_CONTRACT_SCHEMA_V2 } from "../vmodel-contract/application/contract-compiler-v2.ts";
 
 export interface HMoveContractCheckInput {
+  repoRoot: string;
   t0Commit: string;
   moveTableDigest: string;
+  moveTablePath: string;
+  moveTableBytes: Uint8Array;
   hMoveTreeDigest: string;
   contractPath: string;
   sourceBytes: Uint8Array;
@@ -36,7 +39,53 @@ export function hMoveContractSourceText(input?: HMoveContractCheckInput): string
     throw new Error("h_move_contract_invalid");
   if (parsed.schema_version !== VMODEL_CONTRACT_SCHEMA_V1)
     throw new Error("h_move_contract_schema_not_v1");
-  return YAML.stringify({ ...parsed, schema_version: VMODEL_CONTRACT_SCHEMA_V2 });
+  let table: { moves?: unknown };
+  try {
+    table = JSON.parse(
+      new TextDecoder("utf-8", { fatal: true }).decode(input.moveTableBytes),
+    ) as typeof table;
+  } catch {
+    throw new Error("h_move_move_table_invalid");
+  }
+  if (
+    `sha256:${createHash("sha256").update(input.moveTableBytes).digest("hex")}` !==
+    input.moveTableDigest
+  )
+    throw new Error("h_move_move_table_digest_mismatch");
+  if (!Array.isArray(table.moves)) throw new Error("h_move_move_table_invalid");
+  const moves = table.moves as Move[];
+  const transformed = structuredClone(parsed) as Record<string, unknown>;
+  const obligations = transformed.obligations;
+  if (!Array.isArray(obligations)) throw new Error("h_move_contract_obligations_invalid");
+  for (const obligation of obligations) {
+    if (!obligation || typeof obligation !== "object")
+      throw new Error("h_move_contract_obligation_invalid");
+    const entry = obligation as Record<string, unknown>;
+    if (typeof entry.governance_artifact !== "string") continue;
+    const path = entry.governance_artifact;
+    const destination = movePath(path, moves);
+    if (destination === null) throw new Error("h_move_governance_path_ambiguous");
+    if (destination !== path && gitTreeHas(input, destination))
+      entry.governance_artifact = destination;
+    else if (!gitTreeHas(input, path)) throw new Error("h_move_governance_path_unresolved");
+  }
+  return YAML.stringify({ ...transformed, schema_version: VMODEL_CONTRACT_SCHEMA_V2 });
+}
+
+function gitTreeHas(input: HMoveContractCheckInput, path: string): boolean {
+  try {
+    execFileSync(
+      "git",
+      ["-C", input.repoRoot, "cat-file", "-e", `${input.hMoveTreeDigest}:${path}`],
+      {
+        stdio: "ignore",
+        windowsHide: true,
+      },
+    );
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 type Move = { from: string; to: string; kind: "file" | "dir" };
@@ -180,8 +229,11 @@ export function verifyHMoveContractInput(
   return {
     ok: true,
     hMoveCheck: {
+      repoRoot: input.repoRoot,
       t0Commit: input.t0Commit,
       moveTableDigest: actualTableDigest,
+      moveTablePath: input.moveTablePath,
+      moveTableBytes: Uint8Array.from(tableBytes),
       hMoveTreeDigest: hTree,
       contractPath: input.contractPath,
       sourceBytes: Uint8Array.from(input.sourceBytes),
