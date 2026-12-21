@@ -1,6 +1,8 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { TextDecoder } from "node:util";
+import YAML from "yaml";
+import { VMODEL_CONTRACT_SCHEMA_V2 } from "../vmodel-contract/application/contract-compiler-v2.ts";
 
 export interface HMoveContractCheckInput {
   t0Commit: string;
@@ -25,6 +27,14 @@ export interface VerifyHMoveContractInput {
 export type VerifyHMoveContractInputResult =
   | { ok: true; hMoveCheck: HMoveContractCheckInput }
   | { ok: false; code: string };
+
+export function hMoveContractSourceText(input?: HMoveContractCheckInput): string | undefined {
+  if (!input) return undefined;
+  const parsed = YAML.parse(new TextDecoder("utf-8", { fatal: true }).decode(input.sourceBytes));
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed))
+    throw new Error("h_move_contract_invalid");
+  return YAML.stringify({ ...parsed, schema_version: VMODEL_CONTRACT_SCHEMA_V2 });
+}
 
 type Move = { from: string; to: string; kind: "file" | "dir" };
 const OID = /^[0-9a-f]{40}$/;

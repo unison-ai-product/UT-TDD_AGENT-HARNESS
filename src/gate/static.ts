@@ -30,6 +30,10 @@ import {
   oracleTestTraceMessages,
 } from "../lint/oracle-test-trace.ts";
 import {
+  type HMoveContractCheckInput,
+  hMoveContractSourceText,
+} from "../restructure/hmove-contract-input.ts";
+import {
   isHarnessDesignRoot,
   resolveDesignRoot,
   resolveVModelRoots,
@@ -64,6 +68,7 @@ export interface StaticGateInput {
   repoRoot?: string;
   coverageSummaryPath?: string;
   coverageThreshold?: number;
+  hMoveCheck?: HMoveContractCheckInput;
 }
 
 export interface StaticGateResult {
@@ -273,6 +278,15 @@ export function evaluateStaticGate(input: StaticGateInput): StaticGateResult {
   const repoRoot = input.repoRoot ?? process.cwd();
   const key = gateKey(input.gate);
 
+  if (input.hMoveCheck && !["G8", "G9", "G10"].includes(key)) {
+    return {
+      gate: input.gate,
+      applicable: true,
+      passed: false,
+      messages: ["static gate - violation: hMoveCheck is only valid for G8, G9, or G10"],
+    };
+  }
+
   try {
     if (
       ["G1", "G1-TRACE", "G2", "G3", "G3-TRACE", "G4", "G5", "G6", "G7"].includes(key) &&
@@ -306,7 +320,9 @@ export function evaluateStaticGate(input: StaticGateInput): StaticGateResult {
         const workflow = analyzeG8IntegrationWorkflow(loadG8IntegrationWorkflowInput(repoRoot));
         const registry = loadCompiledRightArmRegistry(
           repoRoot,
-          readGateAssetText(repoRoot, VMODEL_CONTRACT_PATH),
+          input.hMoveCheck
+            ? hMoveContractSourceText(input.hMoveCheck)
+            : readGateAssetText(repoRoot, VMODEL_CONTRACT_PATH),
         );
         const obligation = registry.obligations.find((entry) => entry.gate === key);
         if (!obligation) throw new Error(`contract has no obligation for ${key}`);
@@ -320,7 +336,7 @@ export function evaluateStaticGate(input: StaticGateInput): StaticGateResult {
           ],
         };
       }
-      const result = evaluateRightArmStaticGate(key, repoRoot);
+      const result = evaluateRightArmStaticGate(key, repoRoot, input.hMoveCheck);
       return { gate: input.gate, applicable: true, ...result };
     }
     if (key === "G9") {
@@ -328,7 +344,9 @@ export function evaluateStaticGate(input: StaticGateInput): StaticGateResult {
         const workflow = analyzeG9SystemWorkflow(loadG9SystemWorkflowInput(repoRoot));
         const registry = loadCompiledRightArmRegistry(
           repoRoot,
-          readGateAssetText(repoRoot, VMODEL_CONTRACT_PATH),
+          input.hMoveCheck
+            ? hMoveContractSourceText(input.hMoveCheck)
+            : readGateAssetText(repoRoot, VMODEL_CONTRACT_PATH),
         );
         const obligation = registry.obligations.find((entry) => entry.gate === key);
         if (!obligation) throw new Error(`contract has no obligation for ${key}`);
@@ -342,7 +360,7 @@ export function evaluateStaticGate(input: StaticGateInput): StaticGateResult {
           ],
         };
       }
-      const result = evaluateRightArmStaticGate(key, repoRoot);
+      const result = evaluateRightArmStaticGate(key, repoRoot, input.hMoveCheck);
       return { gate: input.gate, applicable: true, ...result };
     }
     if (key === "G10") {
@@ -350,7 +368,9 @@ export function evaluateStaticGate(input: StaticGateInput): StaticGateResult {
         const workflow = analyzeG10UxWorkflow(loadG10UxWorkflowInput(repoRoot));
         const registry = loadCompiledRightArmRegistry(
           repoRoot,
-          readGateAssetText(repoRoot, VMODEL_CONTRACT_PATH),
+          input.hMoveCheck
+            ? hMoveContractSourceText(input.hMoveCheck)
+            : readGateAssetText(repoRoot, VMODEL_CONTRACT_PATH),
         );
         const obligation = registry.obligations.find((entry) => entry.gate === key);
         if (!obligation) throw new Error(`contract has no obligation for ${key}`);
@@ -364,11 +384,11 @@ export function evaluateStaticGate(input: StaticGateInput): StaticGateResult {
           ],
         };
       }
-      const result = evaluateRightArmStaticGate(key, repoRoot);
+      const result = evaluateRightArmStaticGate(key, repoRoot, input.hMoveCheck);
       return { gate: input.gate, applicable: true, ...result };
     }
     if (key === "G11" || key === "G12" || key === "G13" || key === "G14") {
-      const result = evaluateRightArmStaticGate(key, repoRoot);
+      const result = evaluateRightArmStaticGate(key, repoRoot, input.hMoveCheck);
       return { gate: input.gate, applicable: true, ...result };
     }
   } catch (e) {

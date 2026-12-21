@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
+import YAML from "yaml";
 import {
   analyzeRightLungDocGovernance,
   loadRightLungDocGovernanceInput,
 } from "../src/lint/right-lung-doc-governance.ts";
+import { hMoveContractSourceText } from "../src/restructure/hmove-contract-input.ts";
+import { VMODEL_CONTRACT_SCHEMA_V2 } from "../src/vmodel-contract/application/contract-compiler-v2.ts";
 
 const completeDoc = `
 ## §6 G12-WORKFLOW
@@ -23,6 +26,24 @@ verification_design: environment, data reality, measurement, evaluation, and pro
 `;
 
 describe("right-lung doc governance lint", () => {
+  it("keeps ordinary contract loading on v1 and creates only an in-memory v2 copy for H_move", () => {
+    const bytes = new TextEncoder().encode("schema_version: 1\nobligations: []\n");
+    const ordinary = hMoveContractSourceText();
+    const transitional = hMoveContractSourceText({
+      t0Commit: "a".repeat(40),
+      moveTableDigest: `sha256:${"b".repeat(64)}`,
+      hMoveTreeDigest: "c".repeat(40),
+      contractPath: "dev/docs/process/vmodel-contract.yaml",
+      sourceBytes: bytes,
+    });
+    expect(ordinary).toBeUndefined();
+    expect(YAML.parse(transitional as string)).toEqual({
+      schema_version: VMODEL_CONTRACT_SCHEMA_V2,
+      obligations: [],
+    });
+    expect(new TextDecoder().decode(bytes)).toContain("schema_version: 1");
+  });
+
   it("U-RLG-001: accepts all right-lung workflow markers and test-case ID family", () => {
     const result = analyzeRightLungDocGovernance({
       docs: [{ layer: "L12", gate: "G12", idPrefix: "AT-", path: "x.md", content: completeDoc }],

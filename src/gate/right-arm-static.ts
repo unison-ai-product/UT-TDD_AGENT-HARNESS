@@ -7,6 +7,10 @@ import {
 } from "../lint/g8-integration-workflow.ts";
 import { readGateAssetText } from "../lint/gate-confirm.ts";
 import { fmValue, REQUIRED_L2_SCREEN_COLUMNS, tableCells } from "../lint/shared.ts";
+import {
+  type HMoveContractCheckInput,
+  hMoveContractSourceText,
+} from "../restructure/hmove-contract-input.ts";
 import { resolveAuthoringSourceAbsolutePath, resolveDesignRoot } from "../shared/design-root.ts";
 import { parseIssueUrl } from "../shared/issue-ref.ts";
 import { designLayerFromPath, loadPairDocs } from "../vmodel/lint.ts";
@@ -1317,6 +1321,7 @@ function checkManifest({
 export function evaluateRightArmStaticGate(
   gate: string,
   repoRoot: string,
+  hMoveCheck?: HMoveContractCheckInput,
 ): {
   passed: boolean;
   messages: string[];
@@ -1338,7 +1343,9 @@ export function evaluateRightArmStaticGate(
   }
   const registry = loadCompiledRightArmRegistry(
     repoRoot,
-    readGateAssetText(repoRoot, VMODEL_CONTRACT_PATH),
+    hMoveCheck
+      ? hMoveContractSourceText(hMoveCheck)
+      : readGateAssetText(repoRoot, VMODEL_CONTRACT_PATH),
   );
   const obligation = registry.obligations.find((entry) => entry.gate === key);
   if (!obligation) {
