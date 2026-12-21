@@ -4,7 +4,7 @@ import { resolveRepositoryRoot } from "../feedback/repository-root.ts";
 import {
   canonicalizeReviewRequest,
   issueReviewRequest,
-  projectReviewVerdict,
+  type projectReviewVerdict,
   REVIEW_VERDICT_FILE_ENV,
   type ReviewAttestationRequest,
   resolveReviewAuthorFamily,
@@ -13,8 +13,6 @@ import { findSplitReviewRequest } from "../feedback/review-request-split.ts";
 import { reviewOutputContract } from "../feedback/review-verdict-contract.ts";
 import {
   beginReviewAttempt,
-  cleanupReviewAttempt,
-  isStrictReviewRequest,
   reviewIdentityDigest,
   reviewVerdictPath,
 } from "../feedback/review-verdict-custody.ts";
@@ -51,6 +49,7 @@ import {
   reviewIdentityDeclared,
   reviewIdentityDenial,
 } from "./review-admission.ts";
+import { namespaceRefusal, projectDelegatedReview } from "./review-delegation-projection.ts";
 import {
   createGhReviewPolicyPorts,
   finalizeReviewPolicy,
@@ -132,7 +131,11 @@ export function executeAdapterPlanForCli(
   input: AdapterExecutionInput,
   depsInput: AdapterExecutionDeps,
 ): AdapterExecutionResult {
-  return launchRefusal(input.runtime) ?? runAdapterPlan(plan, input, depsInput);
+  return (
+    launchRefusal(input.runtime) ??
+    namespaceRefusal(plan, input) ??
+    runAdapterPlan(plan, input, depsInput)
+  );
 }
 
 function runAdapterPlan(
@@ -161,53 +164,29 @@ function runAdapterPlan(
   });
   const runSpawnSync: AdapterSpawnSync =
     depsInput.spawnSync ?? ((command, args, options) => spawnSync(command, args, options));
+  const childEnv = adapterExecutionEnv(plan.provider, plan.env);
   const child = runSpawnSync(invocation.command, invocation.args, {
     input: plan.stdin,
     stdio:
       plan.stdin === undefined
         ? ["inherit", input.jsonOut ? 2 : "inherit", "inherit"]
         : ["pipe", input.jsonOut ? 2 : "inherit", "inherit"],
-    env: adapterExecutionEnv(plan.provider, plan.env),
+    env: childEnv,
     shell: invocation.shell ?? false,
     windowsVerbatimArguments: invocation.windowsVerbatimArguments ?? false,
     ...childSpawnBound(input.runtime),
   });
-  let reviewResult: ReturnType<typeof projectReviewVerdict> | undefined;
-  if (input.review) {
-    try {
-      reviewResult = projectReviewVerdict({
+  const reviewResult = input.review
+    ? projectDelegatedReview({
+        plan,
+        review: input.review,
+        reviewRole: reviewRole ?? "reviewer",
         repoRoot,
-        request: input.review.request,
-        attestation: {
-          provider: plan.provider,
-          role: reviewRole ?? "reviewer",
-          model: plan.model ?? "unknown",
-          pr: input.review.request.pr,
-          head: input.review.request.exactHead,
-          reviewRevision: input.review.request.reviewRevision,
-          startedAt: input.review.startedAt,
-          completedAt: now(),
-          exitCode: child.status ?? 1,
-          attempt: input.review.attempt,
-          invocationNonce: input.review.request.invocationNonce,
-        },
-        verdictFile: input.review.verdictFile,
-      });
-      if (reviewResult.ok && isStrictReviewRequest(input.review.request)) {
-        cleanupReviewAttempt({
-          repoRoot,
-          requestDigest: reviewIdentityDigest(input.review.request),
-          attempt: input.review.attempt,
-          verdictPath: input.review.verdictFile,
-          receiptDigest: reviewResult.digest,
-          exactHead: input.review.request.exactHead,
-          now: now(),
-        });
-      }
-    } catch {
-      reviewResult = { ok: false, reason: "review_custody_cleanup_failed" };
-    }
-  }
+        childEnv,
+        childStatus: child.status ?? 1,
+        now,
+      })
+    : undefined;
   if (reviewResult?.ok && input.review?.policy) {
     // verdict を記録した後に限る。記録の無い review は status を投稿しない (pending のまま review をやり直す)。
     finalizeReviewPolicy({

@@ -19,6 +19,7 @@ import { issueReviewRequest } from "../src/feedback/review-attestation.ts";
 import { reviewIdentityDigest } from "../src/feedback/review-identity.ts";
 import type { ClaudeReviewInboxEntry } from "../src/runtime/claude-memory-wake.ts";
 import { ensureTrackedProjectIdentity } from "./support/project-identity-fixture.ts";
+import { withReviewHome } from "./support/review-home-fixture.ts";
 
 // 契約: docs/design/harness/L6-function-design/live-review-author-model.md (Issue #2480)
 // oracle: docs/test-design/harness/L7-live-review-author-model-test-design.md (CANDIDATE-U-RVAUM-007, 008)
@@ -126,7 +127,7 @@ describe("live review author model end to end (CANDIDATE-U-RVAUM-007/008)", () =
     process.env.UT_TDD_CLAUDE_BIN = stub;
     try {
       const result = consumeLiveReview({
-        repoRoot: root,
+        repoRoot: withReviewHome(root),
         envelope,
         ports: {
           providerAvailable: () => true,

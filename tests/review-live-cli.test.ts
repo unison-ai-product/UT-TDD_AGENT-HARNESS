@@ -25,7 +25,7 @@ import {
 } from "../src/feedback/review-attestation.ts";
 import type { ClaudeReviewInboxEntry } from "../src/runtime/claude-memory-wake.ts";
 import { resolveProjectMemoryRoot } from "../src/runtime/project-memory-root.ts";
-import { prepareReviewFixtureRoot } from "./support/delegation-record-fixture.ts";
+import { prepareReviewFixtureRoot, withReviewHome } from "./support/delegation-record-fixture.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
 const head = "a".repeat(40);
@@ -485,7 +485,7 @@ process.stdin.on("end", () => {
     process.env.UT_TDD_CLAUDE_BIN = stub;
     try {
       const result = executeLiveReviewDelegation({
-        repoRoot: root,
+        repoRoot: withReviewHome(root),
         cliPath: join(process.cwd(), "src", "cli.ts"),
         provider: "claude",
         args: [
@@ -574,7 +574,7 @@ process.stdin.on("end", () => {
     process.env.UT_TDD_CLAUDE_BIN = stub;
     try {
       const result = executeLiveReviewDelegation({
-        repoRoot: root,
+        repoRoot: withReviewHome(root),
         cliPath: join(process.cwd(), "src", "cli.ts"),
         provider: "claude",
         args: [
@@ -697,7 +697,7 @@ process.stdin.on("end", () => {
       providerAvailable: () => true,
       runReview: ({ repoRoot, provider, args }) =>
         executeLiveReviewDelegation({
-          repoRoot,
+          repoRoot: withReviewHome(repoRoot),
           provider,
           args,
           cliPath: executionCliPath,
