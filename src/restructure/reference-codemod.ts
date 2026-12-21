@@ -8,7 +8,7 @@ import {
 } from "./contract-report-producer.ts";
 import { occurrenceKey } from "./occurrence-key.ts";
 import { checkMovedAttributes } from "./reference-attributes.ts";
-import { type GitTreeEntry, writeGitBlob, writeGitTreeCommit } from "./reference-commit.ts";
+import { type GitTreeEntry, writeGitBlobs, writeGitTreeCommit } from "./reference-commit.ts";
 import {
   projectReferenceHit,
   projectUnchangedReferenceHit,
@@ -272,14 +272,21 @@ function writeExactCommit(
   plannedEntries: readonly TreePlanEntry[],
 ): { commitOid: string; treeOid: string } {
   const targetEntries: GitTreeEntry[] = [];
+  const rewritten = plannedEntries.filter((planned) => planned.bytes !== undefined);
+  const written = writeGitBlobs({
+    repo: input.repo,
+    blobs: rewritten.map((planned) => planned.bytes as Buffer),
+  });
+  if (!written.ok) throw new Error("could not write rewritten blobs");
+  let writtenIndex = 0;
   for (const planned of plannedEntries) {
     if (!planned.bytes) {
       targetEntries.push({ mode: planned.mode, oid: planned.oid, path: planned.path });
       continue;
     }
-    const blob = writeGitBlob(input.repo, planned.bytes);
-    if (!blob.ok) throw new Error(`could not write rewritten blob for ${planned.path}`);
-    targetEntries.push({ mode: planned.mode, oid: blob.oid, path: planned.path });
+    const oid = written.oids[writtenIndex++];
+    if (!oid) throw new Error(`missing rewritten blob object id for ${planned.path}`);
+    targetEntries.push({ mode: planned.mode, oid, path: planned.path });
   }
   const commit = writeGitTreeCommit({
     repo: input.repo,
