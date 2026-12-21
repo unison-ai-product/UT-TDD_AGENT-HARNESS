@@ -131,12 +131,14 @@ describe("read-only Git tree path scanner", () => {
       scan.fileSummaries.find((file) => file.file === "docs/archive/old.bin")?.disposition,
     ).toBe("excluded");
 
+    const entriesByPath = new Map(listTreeFiles(repo, commit).map((entry) => [entry.path, entry]));
+    const blobsByOid = readBlobs(repo, [...entriesByPath.values()]);
     for (const hit of scan.hits) {
       expect(hit.end).toBeGreaterThan(hit.offset);
       if (hit.line > 0) {
-        const entry = listTreeFiles(repo, commit).find((candidate) => candidate.path === hit.file);
+        const entry = entriesByPath.get(hit.file);
         expect(entry).toBeDefined();
-        const content = readBlobs(repo, [entry as NonNullable<typeof entry>]).get(entry?.oid ?? "");
+        const content = entry ? blobsByOid.get(entry.oid) : undefined;
         expect(content?.subarray(hit.offset, hit.end).toString("utf8")).toBe(hit.text);
       }
     }
