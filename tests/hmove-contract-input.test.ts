@@ -58,8 +58,18 @@ function fixture(
   if (options.duplicateFrom) {
     const rows = parsed.moves as Array<Record<string, unknown>>;
     const row = rows.find((entry) => entry.from === options.duplicateFrom);
-    if (!row) throw new Error(`missing move row ${options.duplicateFrom}`);
-    rows.push({ ...row });
+    if (row) {
+      rows.push({ ...row });
+    } else {
+      rows.push(
+        { from: options.duplicateFrom, to: "dev/docs/process/vmodel-contract.yaml", kind: "file" },
+        {
+          from: options.duplicateFrom,
+          to: "dev/docs/process/vmodel-contract-alt.yaml",
+          kind: "file",
+        },
+      );
+    }
   }
   const fixtureTable = Buffer.from(`${JSON.stringify(parsed, null, 2)}\n`, "utf8");
   const fixtureDigest = `sha256:${createHash("sha256").update(fixtureTable).digest("hex")}`;
@@ -159,7 +169,16 @@ describe("verifyHMoveContractInput with production-r2 governance artifact moves"
     ["contractPath names another path", "contract_path_mismatch"],
   ] as const)("rejects %s", (label, expectedCode) => {
     const moveFrom = "docs/test-design/harness/L8-integration-test-design.md";
-    const f = fixture(expectedBytes, {
+    const rowDeleted = Buffer.from(
+      expectedText.replace(
+        /^\s*governance_artifact:\s*dev\/docs\/test-design\/harness\/L8-integration-test-design\.md\s*\r?\n/m,
+        "",
+      ),
+      "utf8",
+    );
+    const candidateBytes =
+      label === "duplicate governance move row deletes one reference" ? rowDeleted : expectedBytes;
+    const f = fixture(candidateBytes, {
       ...(label === "table base_commit differs from T0" ? { tableBase: "0".repeat(40) } : {}),
       ...(label === "duplicate governance move row deletes one reference"
         ? { duplicateFrom: moveFrom }
@@ -170,7 +189,6 @@ describe("verifyHMoveContractInput with production-r2 governance artifact moves"
       ...(label === "ambiguous contract path move rows"
         ? { hContractPath: "docs/process/vmodel-contract.yaml" }
         : {}),
-      ...(label === "T0 names a different commit" ? { extraT0: true } : {}),
     });
     try {
       const differentTree = f.repo.commit(f.repo.tree({ "other.txt": { content: "other\n" } }), []);
@@ -189,7 +207,7 @@ describe("verifyHMoveContractInput with production-r2 governance artifact moves"
           label === "contractPath names another path"
             ? "docs/process/other-contract.yaml"
             : movedContractPath,
-        sourceBytes: expectedBytes,
+        sourceBytes: candidateBytes,
       };
       expect(verifyHMoveContractInput(input)).toEqual({ ok: false, code: expectedCode });
     } finally {
