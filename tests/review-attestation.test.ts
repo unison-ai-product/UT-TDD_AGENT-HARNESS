@@ -515,7 +515,7 @@ describe("review attestation (U-RVATT)", () => {
         prs: [{ pr: 731, headSha: head, state: "OPEN", checksGreen: true }],
         now: "2026-07-31T01:10:00.000Z",
       });
-      expect(dispatch.entries[0].state).not.toBe("merge_ready");
+      expect(dispatch.entries[0].reasons).toContain("same_family_reviewer");
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
