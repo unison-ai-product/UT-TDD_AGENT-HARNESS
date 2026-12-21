@@ -7,7 +7,6 @@ import { GitRepo } from "./support/restructure-tree-hash-fixture.ts";
 const tablePath =
   "docs/governance/candidates/v4-roadmap/migration/issue2234-move-table-production-r2.json";
 const contractPath = "docs/process/vmodel-contract.yaml";
-const movedContractPath = movePath(contractPath);
 const tableBytes = readFileSync(tablePath);
 const sourceBytes = readFileSync(contractPath);
 const moveTable = JSON.parse(tableBytes.toString("utf8")) as {
@@ -15,6 +14,7 @@ const moveTable = JSON.parse(tableBytes.toString("utf8")) as {
   moves: Array<{ from: string; to: string; kind: string }>;
 };
 const _tableDigest = `sha256:${createHash("sha256").update(tableBytes).digest("hex")}`;
+const movedContractPath = movePath(contractPath);
 
 function movePath(path: string): string {
   const move = moveTable.moves
