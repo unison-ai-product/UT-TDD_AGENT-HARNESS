@@ -32,6 +32,7 @@ import {
 import {
   createHMoveEvidencePathResolver,
   type HMoveContractCheckInput,
+  type HMoveEvidenceContext,
   hMoveContractSourceText,
 } from "../restructure/hmove-contract-input.ts";
 import {
@@ -70,6 +71,7 @@ export interface StaticGateInput {
   coverageSummaryPath?: string;
   coverageThreshold?: number;
   hMoveCheck?: HMoveContractCheckInput;
+  hMoveContext?: HMoveEvidenceContext;
 }
 
 export interface StaticGateResult {
@@ -282,8 +284,11 @@ function evaluateHarnessEvidenceGate(
 ): StaticGateResult | undefined {
   if (key === "G8" && canLoadG8IntegrationWorkflowInput(repoRoot)) {
     const workflowInput = loadG8IntegrationWorkflowInput(repoRoot);
-    if (input.hMoveCheck)
-      workflowInput.evidencePathExists = createHMoveEvidencePathResolver(input.hMoveCheck);
+    if (input.hMoveCheck && input.hMoveContext)
+      workflowInput.evidencePathExists = createHMoveEvidencePathResolver(
+        input.hMoveCheck,
+        input.hMoveContext,
+      );
     const workflow = analyzeG8IntegrationWorkflow(workflowInput);
     const registry = loadCompiledRightArmRegistry(
       repoRoot,
@@ -305,8 +310,11 @@ function evaluateHarnessEvidenceGate(
   }
   if (key === "G9" && isHarnessDesignRoot(resolveDesignRoot(repoRoot))) {
     const workflowInput = loadG9SystemWorkflowInput(repoRoot);
-    if (input.hMoveCheck)
-      workflowInput.evidencePathExists = createHMoveEvidencePathResolver(input.hMoveCheck);
+    if (input.hMoveCheck && input.hMoveContext)
+      workflowInput.evidencePathExists = createHMoveEvidencePathResolver(
+        input.hMoveCheck,
+        input.hMoveContext,
+      );
     const workflow = analyzeG9SystemWorkflow(workflowInput);
     const registry = loadCompiledRightArmRegistry(
       repoRoot,
@@ -328,8 +336,11 @@ function evaluateHarnessEvidenceGate(
   }
   if (key === "G10" && isHarnessDesignRoot(resolveDesignRoot(repoRoot))) {
     const workflowInput = loadG10UxWorkflowInput(repoRoot);
-    if (input.hMoveCheck)
-      workflowInput.evidencePathExists = createHMoveEvidencePathResolver(input.hMoveCheck);
+    if (input.hMoveCheck && input.hMoveContext)
+      workflowInput.evidencePathExists = createHMoveEvidencePathResolver(
+        input.hMoveCheck,
+        input.hMoveContext,
+      );
     const workflow = analyzeG10UxWorkflow(workflowInput);
     const registry = loadCompiledRightArmRegistry(
       repoRoot,
@@ -363,6 +374,14 @@ export function evaluateStaticGate(input: StaticGateInput): StaticGateResult {
       applicable: true,
       passed: false,
       messages: ["static gate - violation: hMoveCheck is only valid for G8, G9, or G10"],
+    };
+  }
+  if (Boolean(input.hMoveCheck) !== Boolean(input.hMoveContext)) {
+    return {
+      gate: input.gate,
+      applicable: true,
+      passed: false,
+      messages: ["static gate - violation: hMoveCheck and hMoveContext must be provided together"],
     };
   }
 

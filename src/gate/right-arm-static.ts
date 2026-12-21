@@ -1353,7 +1353,7 @@ function validateRightArmCases(input: {
     G13: parseG13CaseRows,
     G14: parseG14CaseRows,
   } as Record<string, typeof parseG8CaseRows>;
-  const rows = parser(content, violations);
+  const rows = parser[key](content, violations);
   const caseIds = new Set(rows.map((row) => row.id));
   checkCaseIds({ rows, prefix: obligation.caseIdPrefix, content, violations });
   const pairDocs = key === "G11" || key === "G12" ? loadPairDocs(repoRoot) : undefined;

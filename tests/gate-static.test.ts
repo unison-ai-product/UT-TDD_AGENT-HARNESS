@@ -243,15 +243,13 @@ describe("static gates", () => {
     const result = evaluateStaticGate({
       gate: "G2",
       hMoveCheck: {
-        repoRoot: process.cwd(),
         t0Commit: "a".repeat(40),
         moveTableDigest: `sha256:${createHash("sha256").update(moveTableBytes).digest("hex")}`,
-        moveTablePath,
-        moveTableBytes,
         hMoveTreeDigest: "c".repeat(40),
         contractPath: "dev/docs/process/vmodel-contract.yaml",
         sourceBytes: new TextEncoder().encode("schema_version: 1\n"),
       },
+      hMoveContext: { repoRoot: process.cwd(), moveTablePath, moveTableBytes },
     });
     expect(result.passed).toBe(false);
     expect(result.messages.join("\n")).toContain("hMoveCheck is only valid for G8, G9, or G10");
