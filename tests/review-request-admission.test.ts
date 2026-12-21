@@ -23,7 +23,7 @@ import {
   beginReviewAttempt,
   readReviewCustodyAudit,
 } from "../src/feedback/review-verdict-custody.ts";
-import { noHoldFacts, noPolicyFacts, openPrFacts } from "./fixtures/merge-ports.ts";
+import { noHoldFacts, noPocFacts, noPolicyFacts, openPrFacts } from "./fixtures/merge-ports.ts";
 import { useFakeProviderBins, withReviewHome } from "./support/review-home-fixture.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
@@ -226,6 +226,7 @@ function gate(head = HEAD) {
       readAdmission: () => ({ author: "alice", admitter: "bob" }),
       readHoldFacts: noHoldFacts,
       readPolicyFacts: noPolicyFacts,
+      readPocAdmissionFacts: noPocFacts,
       getPullRequest: () => openPrFacts(PR, head),
       mergePullRequest: () => undefined,
       checkBaselineConflict: () => null,
