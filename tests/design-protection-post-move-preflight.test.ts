@@ -9,10 +9,14 @@ import {
   TARGET_PLACEMENT_ROWS,
   TRANSITIONAL_PLACEMENT_ROWS,
 } from "../src/schema/file-placement-table.ts";
+import { dualRootDirs } from "../src/shared/dual-root-docs.ts";
 import { evaluateMoveFixture } from "./support/design-protection-restructure-fixture.ts";
 import { makeMoveFixture } from "./support/design-protection-restructure-move-fixture.ts";
 import { productionPlacementInventory } from "./support/production-placement-inventory.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
+
+/** t0 から展開した本番移動元集合と同じ (from, kind) を持つ検証済み pin。 */
+const PRODUCTION_PIN = { productionInventory: true, productionMoveTable: true } as const;
 
 describe("Issue #2339 post-move protection preflight through production gate", () => {
   it("CANDIDATE-U-PLACEGUARD-049(a): missing fixed t0 sources prove a partial pin", () => {
@@ -82,30 +86,6 @@ describe("Issue #2339 post-move protection preflight through production gate", (
         trustedBaseTrees: inventory.trees,
       }),
     ).toBe(false);
-  });
-
-  it.each([
-    ["the production destinations", false],
-    ["all test-design destinations aliased inside the legacy root", true],
-  ] as const)("CANDIDATE-U-PLACEGUARD-048: the wired gate validates %s for the full production source pin", async (_label, wrongTestDesignTarget) => {
-    const fixture = makeMoveFixture({
-      productionInventory: true,
-      productionMoveTable: true,
-      productionWrongTestDesignTarget: wrongTestDesignTarget,
-    });
-    try {
-      const result = await evaluateMoveFixture(fixture);
-      expect(result.ok).toBe(!wrongTestDesignTarget);
-      if (wrongTestDesignTarget) {
-        expect(
-          result.restructure?.reasons.some((entry) =>
-            entry.code.startsWith("restructure-readiness-"),
-          ),
-        ).toBe(true);
-      } else expect(result.restructure?.reasons).toEqual([]);
-    } finally {
-      removeTestTree(fixture.root);
-    }
   });
 
   it("CANDIDATE-U-PLACEGUARD-049(b): redundant source rows preserve production identity", () => {
@@ -192,7 +172,18 @@ describe("Issue #2339 post-move protection preflight through production gate", (
     }
   });
 
-  it("CANDIDATE-U-PLACEGUARD-044: valid trusted expected tree is ready before restructure acceptance", async () => {
+  it("CANDIDATE-U-PLACEGUARD-044: the full production source pin is ready before restructure acceptance", async () => {
+    const fixture = makeMoveFixture(PRODUCTION_PIN);
+    try {
+      const result = await evaluateMoveFixture(fixture);
+      expect(result).toMatchObject({ ok: true, classification: "restructure-move" });
+      expect(result.restructure?.reasons).toEqual([]);
+    } finally {
+      removeTestTree(fixture.root);
+    }
+  });
+
+  it("CANDIDATE-U-PLACEGUARD-050(a): the gate accepts a partial pin whose test-design file stays under the new root", async () => {
     const fixture = makeMoveFixture({ postMoveTestDesign: "valid" });
     try {
       const result = await evaluateMoveFixture(fixture);
@@ -203,13 +194,27 @@ describe("Issue #2339 post-move protection preflight through production gate", (
     }
   });
 
+  it("CANDIDATE-U-PLACEGUARD-045(a): one production destination moved to another root fails with prefix_split detail", async () => {
+    const fixture = makeMoveFixture({ ...PRODUCTION_PIN, postMoveTestDesign: "wrong-root" });
+    try {
+      const result = await evaluateMoveFixture(fixture);
+      expect(result.ok).toBe(false);
+      expect(result.restructure?.reasons).toContainEqual({
+        code: "restructure-readiness-failed",
+        path: `${dualRootDirs("docs/test-design")[0]}/`,
+        detail: "prefix_split",
+      });
+    } finally {
+      removeTestTree(fixture.root);
+    }
+  });
+
   it.each([
-    ["wrong-root", "restructure-readiness-failed"],
-    ["extra-target", "restructure-readiness-protected_file_membership_mismatch"],
-    ["old-extra", "restructure-readiness-old_prefix_populated"],
-    ["missing-trn", "restructure-readiness-old_prefix_transitional_mismatch"],
-  ] as const)("CANDIDATE-U-PLACEGUARD-045: fail-closes readiness mutation %s", async (mutation, reason) => {
-    const fixture = makeMoveFixture({ postMoveTestDesign: mutation });
+    ["(b)", "extra-target", "restructure-readiness-protected_file_membership_mismatch"],
+    ["(c)", "old-extra", "restructure-readiness-old_prefix_populated"],
+    ["(d)", "missing-trn", "restructure-readiness-old_prefix_transitional_mismatch"],
+  ] as const)("CANDIDATE-U-PLACEGUARD-045%s: the production source pin fail-closes readiness mutation %s", async (_case, mutation, reason) => {
+    const fixture = makeMoveFixture({ ...PRODUCTION_PIN, postMoveTestDesign: mutation });
     try {
       const result = await evaluateMoveFixture(fixture);
       expect(result.ok).toBe(false);
