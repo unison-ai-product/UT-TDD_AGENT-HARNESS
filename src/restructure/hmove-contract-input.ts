@@ -72,6 +72,49 @@ export function hMoveContractSourceText(input?: HMoveContractCheckInput): string
   return YAML.stringify({ ...transformed, schema_version: VMODEL_CONTRACT_SCHEMA_V2 });
 }
 
+const EVIDENCE_TREE_PATHS = new Map<string, Set<string>>();
+export function hMoveEvidencePathExists(input: HMoveContractCheckInput, path: string): boolean {
+  const normalized = path.replace(/\\/g, "/");
+  if (normalized !== path || normalized.startsWith("/") || normalized.split("/").includes(".."))
+    return false;
+  let table: { moves?: unknown };
+  try {
+    table = JSON.parse(
+      new TextDecoder("utf-8", { fatal: true }).decode(input.moveTableBytes),
+    ) as typeof table;
+  } catch {
+    return false;
+  }
+  if (!Array.isArray(table.moves)) return false;
+  const moves = table.moves as Move[];
+  let destination: string | null;
+  try {
+    destination = movePath(path, moves);
+  } catch {
+    return false;
+  }
+  if (!destination) return false;
+  let paths = EVIDENCE_TREE_PATHS.get(input.hMoveTreeDigest);
+  if (!paths) {
+    try {
+      const output = execFileSync(
+        "git",
+        ["-C", input.repoRoot, "ls-tree", "-r", "--name-only", input.hMoveTreeDigest],
+        {
+          encoding: "utf8",
+          maxBuffer: 16 * 1024 * 1024,
+          windowsHide: true,
+        },
+      );
+      paths = new Set(output.split(/\r?\n/).filter(Boolean));
+      EVIDENCE_TREE_PATHS.set(input.hMoveTreeDigest, paths);
+    } catch {
+      return false;
+    }
+  }
+  return paths.has(destination);
+}
+
 function gitTreeHas(input: HMoveContractCheckInput, path: string): boolean {
   try {
     execFileSync(
