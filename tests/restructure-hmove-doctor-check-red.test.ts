@@ -131,7 +131,21 @@ describe("H_move test-design doctor exception derivation", () => {
         phase: "H_move",
         expectedD: D,
         t0Findings: [existing, existing],
-        headFindings: [...D, existing],
+        headFindings: [...D, existing, existing],
+      }).ok,
+    ).toBe(true);
+
+    const outsideD: NamingTuple = {
+      kind: "test-design-naming",
+      sourcePath: "docs/test-design/harness/L8-origin/L8-test-design.md",
+      targetPath: "dev/docs/test-design/harness/L8-as-built/L8-test-design.md",
+    };
+    expect(
+      api.compareHMoveDoctorFindings({
+        phase: "H_move",
+        expectedD: D,
+        t0Findings: [outsideD, outsideD],
+        headFindings: [outsideD],
       }).ok,
     ).toBe(true);
 
@@ -160,6 +174,10 @@ describe("H_move test-design doctor exception derivation", () => {
     for (const [t0Findings, headFindings] of [
       [[], [...D, D[0]]],
       [[existing], [existing, existing]],
+      [
+        [existing, existing],
+        [...D, existing],
+      ],
     ] as const) {
       expect(
         api.compareHMoveDoctorFindings({
