@@ -29,6 +29,7 @@ import {
   REAP_AUDIT_REL,
   readProcessRegistry,
 } from "../runtime/process-registry.ts";
+import { registerWorktreeCommands } from "./worktree-prune.ts";
 
 export interface ReapCommandDeps extends ApplyReapDeps {
   platform: NodeJS.Platform;
@@ -240,6 +241,8 @@ export function nodeReapDeps(mainRoot: string, repoPaths: string[]): ReapCommand
 
 /** `ut-tdd reap` の登録。src/cli.ts から呼ぶ。 */
 export function registerReapCommands(program: Command): void {
+  // 回収系の入口 (`worktree prune`) は cli.ts を太らせずにここから登録する。
+  registerWorktreeCommands(program);
   program
     .command("reap")
     .description(

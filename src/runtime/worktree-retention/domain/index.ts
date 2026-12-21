@@ -157,3 +157,7 @@ export function evaluateReap(
   // not part of this evaluator's input. Unknown is therefore never promoted.
   return { allow: true, mergedClean: false };
 }
+
+export * from "./auto-purge.ts";
+export * from "./branch-reap.ts";
+export * from "./plan-run.ts";

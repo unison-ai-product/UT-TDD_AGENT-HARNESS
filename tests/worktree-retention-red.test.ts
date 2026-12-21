@@ -5,6 +5,7 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   rmSync,
   statSync,
   utimesSync,
@@ -178,12 +179,12 @@ async function reapDirtyFixtureAndInspect() {
       fixture.primary,
       git(fixture.primary, "rev-parse", "--git-common-dir"),
     );
-    expect(targetCommonDir).toBe(primaryCommonDir);
+    expect(realpathSync.native(targetCommonDir)).toBe(realpathSync.native(primaryCommonDir));
     const listedWorktrees = git(fixture.primary, "worktree", "list", "--porcelain")
       .split(/\r?\n/u)
       .filter((line) => line.startsWith("worktree "))
-      .map((line) => resolve(line.slice("worktree ".length)));
-    expect(listedWorktrees).toContain(resolve(fixture.target));
+      .map((line) => realpathSync.native(resolve(line.slice("worktree ".length))));
+    expect(listedWorktrees).toContain(realpathSync.native(resolve(fixture.target)));
     const headBefore = git(fixture.target, "rev-parse", "HEAD");
     const stagedBOid = git(fixture.target, "rev-parse", ":partial.txt");
     expect(git(fixture.target, "show", ":partial.txt")).toBe("B staged");
@@ -264,11 +265,11 @@ async function reapDirtyFixtureAndInspect() {
 }
 
 describe("issue #384 first Red: worktree reap safety preconditions", () => {
-  it.fails("CANDIDATE-U-WTLIFE-042 reap-side subset: records meta, preserves bytes, and protects staged B from GC", async () => {
+  it("CANDIDATE-U-WTLIFE-042 reap-side subset: records meta, preserves bytes, and protects staged B from GC", async () => {
     await reapDirtyFixtureAndInspect();
   });
 
-  it.skipIf(process.platform !== "win32").fails(
+  it.skipIf(process.platform !== "win32")(
     "CANDIDATE-U-WTLIFE-005 #661 S5 reap-side subset: consumer preserves the real junction target when moving the worktree",
     async () => runConsumerReapJunctionRed(await reapWorktree()),
   );
