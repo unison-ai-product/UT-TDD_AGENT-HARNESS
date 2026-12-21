@@ -179,7 +179,7 @@ describe("Issue #2238 independent Check 6 public contract", () => {
     (t) => {
       const files = { "docs/paths.md": { content: "tests tests tests\n" } };
       withScenario((fixture) => {
-        bytesAt(fixture, "docs/paths.md");
+        const source = bytesAt(fixture, "docs/paths.md");
         const sourceBlob = fixture.repo.ls(fixture.base)["docs/paths.md"]?.sha;
         if (!sourceBlob || source.toString("utf8") !== "tests tests tests\n")
           throw new Error("078 source fixture is malformed");
