@@ -160,7 +160,7 @@ describe("H_move doctor check runner wiring", () => {
     if (!nonNaming.ok) {
       expect(nonNaming.newFindings).toContainEqual({
         kind: "other",
-        code: "coding-rules:1 (src/feedback/baseline-preview.ts:149:max-source-params)",
+        code: "coding-rules: 1 (src/feedback/baseline-preview.ts:149:max-source-params)",
       });
     }
   });
