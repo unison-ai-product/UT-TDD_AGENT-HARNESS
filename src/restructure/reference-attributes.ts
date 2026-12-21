@@ -123,14 +123,7 @@ export function readBaseTreeAttributes(input: {
         input: Buffer.concat(gitPaths.map((path) => Buffer.from(`${path}\0`, "utf8"))),
       },
     );
-    const sortedAttributes = parseBaseTreeAttributeOutput(output, gitPaths);
-    return new Map(
-      paths.map((path) => {
-        const values = sortedAttributes.get(path);
-        if (!values) throw new Error("git check-attr result omitted a requested path");
-        return [path, values] as const;
-      }),
-    );
+    return parseBaseTreeAttributeOutput(output, paths);
   } finally {
     if (temporaryRoot) removeTemporaryRoot(temporaryRoot);
   }
