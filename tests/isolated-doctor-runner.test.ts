@@ -8,28 +8,23 @@ import {
 } from "../src/restructure/isolated-doctor-runner.ts";
 
 describe("isolated doctor runner", () => {
-  it("installs in the canonical clone and preserves ordinary doctor findings", async () => {
+  it.each([
+    "GIT_INDEX_FILE",
+    "git_index_file",
+    "Git_Index_File",
+  ] as const)("drops inherited %s and preserves ordinary doctor findings", async (gitIndexKey) => {
     const parent = mkdtempSync(join(tmpdir(), "doctor-runner-"));
     const root = join(parent, "checkout");
     mkdirSync(join(root, ".git"), { recursive: true });
     const calls: Array<{ command: string; args: readonly string[]; cwd: string }> = [];
-    const gitEnvKeys = [
-      "GIT_INDEX_FILE",
-      "git_index_file",
-      "Git_Index_File",
-      "GIT_DIR",
-      "GIT_WORK_TREE",
-    ];
+    const gitEnvKeys = [gitIndexKey, "GIT_DIR", "GIT_WORK_TREE"];
     const inheritedGitEnv = new Map(gitEnvKeys.map((key) => [key, process.env[key]]));
     for (const key of gitEnvKeys) process.env[key] = join(parent, key);
     const run: IsolatedDoctorProcess = (command, args, cwd, env) => {
       calls.push({ command, args, cwd });
       expect(env.NODE_OPTIONS).toBeUndefined();
-      expect(env.GIT_DIR).toBeUndefined();
-      expect(env.GIT_INDEX_FILE).toBeUndefined();
-      expect(env.GIT_WORK_TREE).toBeUndefined();
-      expect(env.git_index_file).toBeUndefined();
-      expect(env.Git_Index_File).toBeUndefined();
+      const childKeys = Object.keys(env).map((key) => key.toLowerCase());
+      for (const key of gitEnvKeys) expect(childKeys).not.toContain(key.toLowerCase());
       if (args[0] === "rev-parse") {
         return {
           status: 0,
