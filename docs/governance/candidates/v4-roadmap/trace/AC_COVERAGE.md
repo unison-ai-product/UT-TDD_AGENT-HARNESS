@@ -12,14 +12,14 @@
 |---|---|---|---|---|---|
 | UTV4-AC-001 | UTV4-FR-001 | R05 | yes | 0.3.0 | 未実行 |
 | UTV4-AC-002 | UTV4-FR-002 | R05 | no | 0.3.0 | 未実行 |
-| UTV4-AC-003 | UTV4-FR-002 | R05 | yes | 0.3.0 | 未実行 |
+| UTV4-AC-003 | UTV4-FR-002 | R05 | yes | 0.3.0 | 証跡あり・非著者判定待ち。tests/raci-table-lint-red.test.ts:90,98,108 (CANDIDATE-U-RACI-003/004/005: A が 0 個・複数の行の拒否と A 1 個の受理。it で有効)。main CI [harness-check-linux](https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/actions/runs/50708809560/job/156474873380) 成功 (run 50708809560、head 648194cbf)。受入昇格なし |
 | UTV4-AC-004 | UTV4-FR-003 | R05 | no | 0.3.0 | 未実行 |
 | UTV4-AC-005 | UTV4-FR-003 | R05 | no | 0.3.0 | 未実行 |
 | UTV4-AC-006 | UTV4-FR-004 | R05 | no | 0.3.0 | 未実行 |
 | UTV4-AC-007 | UTV4-FR-005 | R05 | no | 0.3.0 | 未実行 |
 | UTV4-AC-008 | UTV4-FR-005 | R05 | no | 0.3.0 | 未実行 |
 | UTV4-AC-009 | UTV4-FR-005 | R05 | ― | 廃止 | 廃止 (受入候補に行が無い) |
-| UTV4-AC-010 | UTV4-FR-005 | R05 | yes | 0.3.0 | 未実行 |
+| UTV4-AC-010 | UTV4-FR-005 | R05 | yes | 0.3.0 | 証跡あり・非著者判定待ち ((a)(b))。tests/review-request-split-guard.test.ts:186-482 (CANDIDATE-U-RVSPLIT-001〜011、004 が (b))、tests/review-request-split-roots-timeout.test.ts:17。main CI [harness-check-linux](https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/actions/runs/50708809560/job/156474873380) 成功 (run 50708809560、head 648194cbf)。受入昇格なし |
 | UTV4-AC-011 | UTV4-FR-006 | R03 | yes | 0.3.0 | 部分実行証跡: main `67aa70cb9904b452accc7f3d6f52cbd309844b73` の [CI run 49232154754 / Linux job 151474798217](https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/actions/runs/49232154754/job/151474798217) で全回帰 `vitest run` と governance doctor が成功。`tests/record-placement.test.ts:47-127` の `CANDIDATE-U-RECPL-001..007` が対象。#2476 の記録参照。ローカル targeted runner は lock `query_failed` で開始せず。これらは実装テストの実行証跡であり、AC全条件・公開版受入は未判定。受入昇格なし |
 | UTV4-AC-012 | UTV4-FR-006 | R03 | yes | 0.3.0 | 部分実行証跡: main `67aa70cb9904b452accc7f3d6f52cbd309844b73` の [CI run 49232154754 / Linux job 151474798217](https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/actions/runs/49232154754/job/151474798217) で `node src/cli.ts db rebuild --json` step 成功 (#1128/#2045)。ただし前後の索引内容一致と DB-only state 0 件の証跡はなく、AC条件は未検証。CIのrebuild成功だけでは合格としない。受入昇格なし |
 | UTV4-AC-013 | UTV4-FR-007 (撤回) | R07 | no | 対象外 | 未実行 |
@@ -65,7 +65,7 @@
 | UTV4-AC-053 | UTV4-FR-041 (撤回) | R03 | no | 対象外 | 未実行 |
 | UTV4-AC-054 | UTV4-FR-042 (先送り) | R09 | no | 対象外 | 未実行 |
 | UTV4-AC-055 | UTV4-FR-043 (先送り) | R09 | no | 対象外 | 未実行 |
-| UTV4-AC-056 | UTV4-FR-044 | R09 | yes | 0.5.0 | 未実行 |
+| UTV4-AC-056 | UTV4-FR-044 | R09 | yes | 0.5.0 | 証跡あり・非著者判定待ち ((a) のみ)。tests/ac-023-056-evidence.test.ts:73-107 (台帳の行なしの deny 条件昇格を failure にする 2 件)。main CI [harness-check-linux](https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/actions/runs/50708809560/job/156474873380) 成功 (run 50708809560、head 648194cbf)。受入昇格なし |
 | UTV4-AC-057 | UTV4-FR-045 (先送り) | R09 | no | 対象外 | 未実行 |
 | UTV4-AC-058 | UTV4-FR-046 (先送り) | R07 | no | 対象外 | 未実行 |
 | UTV4-AC-059 | UTV4-FR-047 (撤回) | R04 | no | 対象外 | 未実行 |
@@ -75,8 +75,8 @@
 | UTV4-AC-063 | UTV4-FR-051 | R08 | yes | 0.4.0 | 未実行 |
 | UTV4-AC-064 | UTV4-FR-052 | R05 | no | 0.5.0 | 未実行 |
 | UTV4-AC-065 | UTV4-FR-053 (先送り) | R09 | no | 対象外 | 未実行 |
-| UTV4-AC-066 | UTV4-FR-054 | R05 | yes | 0.3.0 | 未実行 |
-| UTV4-AC-067 | UTV4-FR-055 | R05 | yes | 0.4.0 | 未実行 |
+| UTV4-AC-066 | UTV4-FR-054 | R05 | yes | 0.3.0 | 証跡あり・非著者判定待ち ((a)(d)(e))。tests/review-merge-gate-admission.test.ts:50-90 (CANDIDATE-U-RVMG-ADM-001〜004、(a)(e))、tests/review-request-admission.test.ts:244,449 ((d) 同 family の reviewer・provider を deny)。main CI [harness-check-linux](https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/actions/runs/50708809560/job/156474873380) 成功 (run 50708809560、head 648194cbf)。受入昇格なし |
+| UTV4-AC-067 | UTV4-FR-055 | R05 | yes | 0.4.0 | 証跡あり・非著者判定待ち ((b) のみ)。tests/review-merge-evidence-tier.test.ts:87-153 (CANDIDATE-U-RVMG-TIER-001/002/006 ほか: 異族 cross_agent、同族 intra_runtime_subagent、tier 導出不能の拒否)。merge 証跡への ReviewKind 束縛は未カバー (同ファイル:137 に記載)。main CI [harness-check-linux](https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/actions/runs/50708809560/job/156474873380) 成功 (run 50708809560、head 648194cbf)。受入昇格なし |
 | UTV4-AC-068 | UTV4-FR-056 (先送り) | R07 | no | 対象外 | 未実行 |
 | UTV4-AC-069 | UTV4-FR-057 (先送り) | R07 | no | 対象外 | 未実行 |
 | UTV4-AC-070 | UTV4-FR-056 (先送り) | R07 | no | 対象外 | 未実行 |
@@ -101,13 +101,13 @@
 | UTV4-AC-089 | UTV4-FR-076 (撤回) | ― | no | 対象外 | 未実行 |
 | UTV4-AC-090 | UTV4-FR-006, UTV4-FR-007 (撤回), UTV4-FR-013 | ― | no | 0.4.0 | 未実行 |
 | UTV4-AC-091 | UTV4-FR-019 | ― | yes | 0.4.0 | 証跡あり ((a) のみ。tests/work-guard.test.ts:260-333 (evaluateProviderMemoryWrite、hook spawn)、:337-404 (r1、CLI 経路)。test は読んだだけで未実行。受入済みではない。非著者判定待ち) |
-| UTV4-AC-092 | UTV4-FR-077 | ― | yes | 0.4.0 | 未実行 |
-| UTV4-AC-093 | UTV4-FR-077, UTV4-FR-078 | ― | yes | 0.4.0 | 未実行 |
-| UTV4-AC-094 | UTV4-FR-078 | ― | yes | 0.4.0 | 未実行 |
+| UTV4-AC-092 | UTV4-FR-077 | ― | yes | 0.4.0 | 証跡あり・非著者判定待ち ((a)(b))。tests/redteam-mechanism.test.ts:90-102 (CANDIDATE-U-REDTEAM-002 threat_without_scenario、003 surface_uncovered)。main CI [harness-check-linux](https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/actions/runs/50708809560/job/156474873380) 成功 (run 50708809560、head 648194cbf)。受入昇格なし |
+| UTV4-AC-093 | UTV4-FR-077, UTV4-FR-078 | ― | yes | 0.4.0 | 証跡あり・非著者判定待ち。tests/redteam-mechanism.test.ts:159-182 (CANDIDATE-U-REDTEAM-006 同族の攻撃役は拒否・別族は受理。172 は製品 staging の場合)。main CI [harness-check-linux](https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/actions/runs/50708809560/job/156474873380) 成功 (run 50708809560、head 648194cbf)。受入昇格なし |
+| UTV4-AC-094 | UTV4-FR-078 | ― | yes | 0.4.0 | 証跡あり・非著者判定待ち ((b) のみ)。tests/redteam-mechanism.test.ts:195-204 (CANDIDATE-U-REDTEAM-008 本番を対象にしない)。(a)(c) は本確認では証跡を見つけず。main CI [harness-check-linux](https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/actions/runs/50708809560/job/156474873380) 成功 (run 50708809560、head 648194cbf)。受入昇格なし |
 | UTV4-AC-095 | UTV4-FR-079 | ― | yes | 0.3.0 | 実装済み・受入未実行 (判定の単体検証まで。canary.15 は部分合格) |
 | UTV4-AC-096 | UTV4-FR-080 | ― | no | 0.3.0 | 未実行 |
 | UTV4-AC-097 | UTV4-FR-081 | ― | yes | 0.3.0 | 受入済み (canary.14、#2153) |
-| UTV4-AC-098 | UTV4-FR-082 | ― | yes | 0.3.0 | 実装済み・受入未実行 (`it.fails` が 2 件残る。canary.15 は部分合格) |
+| UTV4-AC-098 | UTV4-FR-082 | ― | yes | 0.3.0 | 証跡あり・非著者判定待ち ((a)〜(d) の一部)。tests/roadmap-next-red-select.test.ts:103-199 (CANDIDATE-U-RMNEXT-001〜004、it で有効)。roadmap-next 系 test の it.fails は 0 件 (2026-12-21 確認)。main CI [harness-check-linux](https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/actions/runs/50708809560/job/156474873380) 成功 (run 50708809560、head 648194cbf)。受入昇格なし |
 | UTV4-AC-099 | UTV4-FR-083 | ― | yes | 0.3.0 | 証跡あり ((a)〜(g) と解消。tests/stall-detection-red.test.ts:44-57,99-119,144-163,211-236、tests/stall-detection-lane-red.test.ts:37-125。session 開始 digest と `roadmap next` に配線済み。main の CI run 49232154754、#2073。lane の既定しきい値 30 分は #1465 の確定待ち。受入済みではない。非著者判定待ち) |
 | UTV4-AC-100 | UTV4-FR-084 | ― | yes | 0.3.0 | 受入済み (canary.14 の純関数・CLI・pre-push、canary.15 の CI step #2224) |
 | UTV4-AC-101 | UTV4-FR-085 | ― | yes | 0.3.0 | 一部受入済み ((b)(c): canary.14。(a) 物理 E4 は未検証) |
