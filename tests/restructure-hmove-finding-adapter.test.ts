@@ -40,9 +40,12 @@ describe("CANDIDATE-U-RCODEMOD-094 H_move finding adapter", () => {
           sourcePath: "docs/test-design/harness/L9-origin/L10-system-test-design.md",
         },
         { kind: "tdn.layer_uncovered", targetLayer: "L10" },
-        { kind: "other", code: "tdn.count_mismatch" },
-        { kind: "other", code: "pair-freeze" },
-        { kind: "compiler", code: "layer-gate-transition" },
+        {
+          kind: "other",
+          code: "test-design-naming: tdn.count_mismatch: checked=1 が期待 2 と不一致",
+        },
+        { kind: "other", code: "pair-freeze: ref missing" },
+        { kind: "compiler", code: "layer-gate-transition: x" },
       ],
     });
   });
@@ -97,5 +100,25 @@ describe("CANDIDATE-U-RCODEMOD-094 H_move finding adapter", () => {
     expect(compareHMoveDoctorFindings({ ...input, headFindings: bad.findings }).code).toBe(
       "non_naming_finding",
     );
+  });
+
+  it("回帰: T0 の a.md 参照不実在が解消し head に b.md が出ても相殺されず H_final は失敗する", () => {
+    const t0 = adaptHMoveDoctorFindings(
+      [{ check: "pair-freeze", message: "a.md reference missing" }],
+      candidates,
+    );
+    const head = adaptHMoveDoctorFindings(
+      [{ check: "pair-freeze", message: "b.md reference missing" }],
+      candidates,
+    );
+    if (!t0.ok || !head.ok) throw new Error("adapter rejected");
+    const r = compareHMoveDoctorFindings({
+      phase: "H_final",
+      expectedD: [],
+      t0Findings: t0.findings,
+      headFindings: head.findings,
+    });
+    expect(r.ok).toBe(false);
+    expect(r.newFindings).toHaveLength(1);
   });
 });

@@ -27,6 +27,11 @@ const LAYER_UNCOVERED = /^tdn\.layer_uncovered:(L\d+)$/;
 const TDN_CODE = /^(tdn\.[a-z_]+)(?::|$)/;
 const BASENAME_FINDING = /^([^/\\:\s]+\.md):\s/;
 
+/** 非 naming finding の同一性。検査名だけに潰すと別の違反が相殺されるため、正規化した message を含める。 */
+function identity(code: string, message: string): string {
+  return `${code}: ${message.trim().replace(/\s+/g, " ")}`;
+}
+
 function basenameOf(path: string): string {
   return path.slice(path.lastIndexOf("/") + 1);
 }
@@ -64,11 +69,11 @@ export function adaptHMoveDoctorFindings(
   const findings: HMoveFinding[] = [];
   for (const item of raw) {
     if (HMOVE_COMPILER_CHECKS.has(item.check)) {
-      findings.push({ kind: "compiler", code: item.check });
+      findings.push({ kind: "compiler", code: identity(item.check, item.message) });
       continue;
     }
     if (item.check !== NAMING_CHECK) {
-      findings.push({ kind: "other", code: item.check });
+      findings.push({ kind: "other", code: identity(item.check, item.message) });
       continue;
     }
     const layer = item.message.match(LAYER_UNCOVERED);
@@ -85,7 +90,7 @@ export function adaptHMoveDoctorFindings(
     }
     const tdn = item.message.match(TDN_CODE);
     if (!tdn) return { ok: false, code: "unparseable_naming_finding", subject: item.message };
-    findings.push({ kind: "other", code: tdn[1] });
+    findings.push({ kind: "other", code: identity(item.check, item.message) });
   }
   return { ok: true, findings };
 }
