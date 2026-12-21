@@ -7,6 +7,7 @@ import * as consumerTrace from "../src/lint/consumer-trace.ts";
 import { lintG3Trace } from "../src/lint/g3-trace.ts";
 import { writeFixtureDoc } from "./support/consumer-g1-screen-fixtures.ts";
 import { createTraceGateFixture } from "./support/g1-g3-trace-fixture.ts";
+import { placedRepoPath } from "./support/placed-repo-path.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 import { headSnapshotRoot } from "./support/workspace-roots.ts";
 
@@ -133,7 +134,10 @@ function readBase(): Map<string, string> {
     TEMPLATE_SLOTS.map(({ path, template, heading, rows }) => [
       path,
       addRows(
-        readFileSync(join(snapshot, "docs/templates/vmodel", template), "utf8"),
+        readFileSync(
+          join(snapshot, placedRepoPath(snapshot, `docs/templates/vmodel/${template}`)),
+          "utf8",
+        ),
         heading,
         rows,
       ),

@@ -42,7 +42,6 @@ export interface MoveFixtureOptions {
   implementationMoveOut?: boolean;
   productionInventory?: boolean;
   productionMoveTable?: boolean;
-  productionWrongTestDesignTarget?: boolean;
   moveScriptsDirectory?: boolean;
   scriptResidual?: boolean;
   codemodEntrySource?: (context: {

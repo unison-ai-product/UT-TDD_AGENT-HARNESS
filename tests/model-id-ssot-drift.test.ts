@@ -8,6 +8,7 @@ import {
   GENERIC_SUBAGENT_TYPES,
 } from "../src/runtime/agent-guard-policy.ts";
 import { BUILTIN_GITHUB_TEMPLATES } from "../src/setup/templates.ts";
+import { resolveDesignRoot } from "../src/shared/design-root.ts";
 import { MODEL_IDS } from "../src/team/model-policy.ts";
 
 // PLAN-L7-256: real-repo regression for model ID SSoT drift.
@@ -93,11 +94,10 @@ describe("U-MODELID-SSOT: model ID single source of truth", () => {
   });
 
   it("(g) L6 function-spec.md model routing addendum carries no stale model-id literal", () => {
+    // L6 の root は旧配置と移動後の両方を既存 resolver で解決する (#2876)。
     const docPath = join(
       repoRoot,
-      "docs",
-      "design",
-      "harness",
+      resolveDesignRoot(repoRoot),
       "L6-function-design",
       "function-spec.md",
     );

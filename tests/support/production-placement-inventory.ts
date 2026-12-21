@@ -5,6 +5,7 @@ import {
   TARGET_PLACEMENT_ROWS,
   TRANSITIONAL_PLACEMENT_ROWS,
 } from "../../src/schema/file-placement-table.ts";
+import { dualRootDirs } from "../../src/shared/dual-root-docs.ts";
 import { gitTextRaw as git } from "./git.ts";
 
 export function productionFixtureMoves(
@@ -24,13 +25,19 @@ export function productionFixtureMoves(
     trackedTrees: treePathsFromFiles(trackedFiles),
   });
   if (!production.ok) throw new Error(`production fixture inventory: ${production.code}`);
-  return wrongTestDesignTarget
-    ? production.moves.map((move, index) =>
-        move.from.startsWith("docs/test-design/")
-          ? { ...move, to: `docs/test-design/alias-${index}.md` }
-          : move,
-      )
-    : production.moves;
+  if (!wrongTestDesignTarget) return production.moves;
+  // 移動元 (from, kind) は本番と同一のまま、test-design の 1 件の移動先だけを別 root へ向ける。
+  const [testDesignRoot, newTestDesignRoot] = dualRootDirs("docs/test-design");
+  const [, newGovernanceRoot] = dualRootDirs("docs/governance");
+  const index = production.moves.findIndex(
+    (move) => move.kind === "file" && move.from.startsWith(`${testDesignRoot}/`),
+  );
+  if (index < 0) throw new Error("production fixture inventory: no test-design file move");
+  return production.moves.map((move, at) =>
+    at === index
+      ? { ...move, to: move.to.replace(`${newTestDesignRoot}/`, `${newGovernanceRoot}/`) }
+      : move,
+  );
 }
 
 export function productionPlacementInventory(): { files: string[]; trees: string[] } {

@@ -1,11 +1,34 @@
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { checkTestDesignNaming } from "../src/doctor/plan-governance.ts";
 import { candidatesForLine } from "../src/restructure/reference-candidates.ts";
 import { planReferenceRewrites } from "../src/restructure/reference-rewrite.ts";
 import { headSnapshotRoot } from "./support/workspace-roots.ts";
+
+// statSync を path 末尾一致で失敗させる (presence() の ENOENT 以外 = unreadable の回帰用)。
+const injected = vi.hoisted(() => ({ suffix: null as string | null, code: "EACCES" }));
+vi.mock("node:fs", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("node:fs")>();
+  return {
+    ...actual,
+    statSync: ((path: unknown, ...rest: unknown[]) => {
+      const norm = String(path).replaceAll("\\", "/");
+      // 旧 root の suffix は target (dev/ 配下) に誤一致させない。
+      const hit = injected.suffix?.startsWith("dev/")
+        ? norm.endsWith(injected.suffix)
+        : norm.endsWith(`/${injected.suffix}`) && !norm.includes("/dev/docs/");
+      if (injected.suffix && hit) {
+        throw Object.assign(new Error(injected.code), { code: injected.code });
+      }
+      return (actual.statSync as (...a: unknown[]) => unknown)(path, ...rest);
+    }) as typeof actual.statSync,
+  };
+});
+afterEach(() => {
+  injected.suffix = null;
+});
 
 const READY = {
   productionRowIds: ["TPR-079"],
@@ -237,6 +260,42 @@ describe("doctor test-design-naming root wiring (#2843)", () => {
     target(root);
     put(root, "docs/process/vmodel-layer-registry.yaml/inner.yaml", REGISTRY);
     expect(checkTestDesignNaming(root, { placement: READY }).ok).toBe(false);
+  });
+
+  it.each([
+    "EACCES",
+    "EIO",
+    "ENOTDIR",
+  ])("CANDIDATE-U-TDNROOT-020: stat が %s (ENOENT 以外) なら absent 扱いせず unreadable で fail し旧 pair へ fallback しない", (code) => {
+    injected.code = code;
+    // target docs が読めない: 旧 pair が健全でも fallback せず root_layout_unreadable。
+    const t = repo();
+    legacy(t);
+    injected.suffix = "dev/docs/test-design/harness";
+    const rt = checkTestDesignNaming(t, { placement: READY });
+    expect(rt.ok).toBe(false);
+    expect(text(rt)).toContain("tdn.root_layout_unreadable");
+    // target registry が読めない場合も同様。
+    const g = repo();
+    legacy(g);
+    injected.suffix = "dev/docs/process/vmodel-layer-registry.yaml";
+    const rg = checkTestDesignNaming(g, { placement: READY });
+    expect(rg.ok).toBe(false);
+    expect(text(rg)).toContain("tdn.root_layout_unreadable");
+    // target 無しで旧 pair 側が読めない: 空扱いにせず unreadable。
+    const l = repo();
+    legacy(l);
+    injected.suffix = "docs/test-design/harness";
+    const rl = checkTestDesignNaming(l, { placement: READY });
+    expect(rl.ok).toBe(false);
+    expect(text(rl)).toContain("tdn.root_layout_unreadable");
+    // target 選択後の旧 root 残留 dir が読めない: residual_unreadable。
+    const r = repo();
+    target(r);
+    injected.suffix = "docs/test-design/harness";
+    const rr = checkTestDesignNaming(r, { placement: READY });
+    expect(rr.ok).toBe(false);
+    expect(text(rr)).toContain("tdn.root_layout_residual_unreadable");
   });
 });
 

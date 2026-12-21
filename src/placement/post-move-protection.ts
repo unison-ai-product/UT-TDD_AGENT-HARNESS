@@ -111,8 +111,12 @@ export function derivePostMovePaths(input: {
   if (protectedFileTargets.some((target) => !isInCandidate(target, candidates[1])))
     return { ok: false, code: "prefix_split", prefix: testRoot };
   const testMoveSet = new Set(testMoves);
+  // P の中の改名 (from・to とも root 内) が 1 件でもあれば、root 外への move と併存しても P を残す (L6 §5、051)。
+  const keepTestRoot = moves.some(
+    (move) => under(move.from, testRootPath) && under(move.to, testRootPath),
+  );
   const protectedPaths = mapList(
-    testMoves.length > 0
+    testMoves.length > 0 && !keepTestRoot
       ? input.current.protected.filter((prefix) => prefix !== testRoot)
       : input.current.protected,
     testMoves.length > 0 ? moves.filter((move) => !testMoveSet.has(move)) : moves,
