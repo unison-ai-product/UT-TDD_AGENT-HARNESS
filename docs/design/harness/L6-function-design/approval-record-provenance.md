@@ -1,7 +1,7 @@
 ---
 layer: L6
 artifact_type: design_doc
-status: confirmed
+status: draft
 owner: PM
 sub_doc: function-spec
 artifact_role: topic_approval_record_provenance
@@ -28,7 +28,7 @@ UTV4-AC-001 (v4 受入候補) は、「AI が memory・session summary・自分�
 
 ## 3. 最小の変更
 
-1. **純粋関数 `checkApprovalProvenance` を `src/cli/issue.ts` の同ファイル内に置く** (新しい module・hook・台帳・記録形式は作らない)。入力は `{ approvedBy, decisionId, queueId, queueContentDigest, ledgerRows }` (`queueContentDigest` は呼び出し側が `issue_queue` の現在の行から §4 の 3 の式で計算する)。`ledgerRows` は `git show origin/main:docs/governance/candidates/v4-decision-ledger.json` の本文を parse したもので、merge 済み (= 通常の PR と review を経た) 行だけを数える。作業ツリーの行や、自分の branch にだけ commit した行は数えない (AI が手元で行を足して通す迂回を防ぐ。2619 の「base 側の台帳」と同じ向き)。
+1. **純粋関数 `checkApprovalProvenance` を `src/cli/issue.ts` の同ファイル内に置く** (新しい module・hook・台帳・記録形式は作らない)。入力は `{ approvedBy, decisionId, queueId, queueContentDigest, ledgerRows }` (`queueContentDigest` は呼び出し側が `issue_queue` の現在の行から §4 の 3 の式で計算する)。`ledgerRows` は `git show origin/main:docs/governance/candidates/v4-decision-ledger.json` で読む `DECISION_LEDGER_PATH` (`src/shared/decision-ledger.ts`) の本文を parse したもので、merge 済み (= 通常の PR と review を経た) 行だけを数える。作業ツリーの行や、自分の branch にだけ commit した行は数えない (AI が手元で行を足して通す迂回を防ぐ。2619 の「base 側の台帳」と同じ向き)。
 2. **`issue mark-created` に `--decision <V4D-id>` を足し、必須にする。** action は UPDATE の前に `checkApprovalProvenance` を呼び、拒否なら exit 1 で `issue_queue` を更新しない。`--approved-by` は表示用の印に降格し、根拠にしない。
 3. 拒否の記録は、stderr の finding (`approval-provenance-denied` と理由コード) とする。既存の hook 監査 (`post-tool-use`) が Bash 呼び出しを記録するため、新しい監査経路は足さない。
 
