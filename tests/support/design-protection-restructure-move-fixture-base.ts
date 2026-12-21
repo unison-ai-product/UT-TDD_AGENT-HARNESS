@@ -77,6 +77,7 @@ const PRODUCTION_CODEMOD_FILES = [
   "src/restructure/resolution-selection.ts",
   "src/restructure/reference-scan.ts",
   "src/restructure/reference-candidates.ts",
+  "src/restructure/ast-specifier-candidates.ts",
   "src/restructure/reference-contract-classification.ts",
   "src/restructure/reference-codemod.ts",
   "src/restructure/contract-report-aggregation.ts",
