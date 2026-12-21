@@ -37,6 +37,7 @@ describe("exact tree commit writer", () => {
     const tempRoot = join(parent, "safe temporary files");
     mkdirSync(tempRoot);
     try {
+      mkdirSync(root);
       git(root, ["init", "--quiet"]);
       const blobs = [
         Buffer.from([0xef, 0xbb, 0xbf, ...Buffer.from("first\r\n", "utf8")]),
