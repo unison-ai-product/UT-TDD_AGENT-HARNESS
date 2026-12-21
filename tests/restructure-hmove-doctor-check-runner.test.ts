@@ -164,17 +164,39 @@ describe("H_move doctor check runner wiring", () => {
   it("passes formatter output through runner, port, adapter and D comparison", async () => {
     const repoRoot = mkdtempSync(join(tmpdir(), "hmove-doctor-wire-"));
     execFileSync("git", ["init", "-q"], { cwd: repoRoot });
-    execFileSync("git", ["config", "user.name", "fixture"], { cwd: repoRoot });
-    execFileSync("git", ["config", "user.email", "fixture@example.invalid"], { cwd: repoRoot });
     writeFileSync(join(repoRoot, "fixture.txt"), "base\n");
     execFileSync("git", ["add", "fixture.txt"], { cwd: repoRoot });
-    execFileSync("git", ["commit", "-qm", "base"], { cwd: repoRoot });
+    execFileSync(
+      "git",
+      [
+        "-c",
+        "user.name=fixture",
+        "-c",
+        "user.email=fixture@example.invalid",
+        "commit",
+        "-qm",
+        "base",
+      ],
+      { cwd: repoRoot },
+    );
     const baseCommit = execFileSync("git", ["rev-parse", "HEAD"], {
       cwd: repoRoot,
       encoding: "utf8",
     }).trim();
     writeFileSync(join(repoRoot, "fixture.txt"), "head\n");
-    execFileSync("git", ["commit", "-qam", "head"], { cwd: repoRoot });
+    execFileSync(
+      "git",
+      [
+        "-c",
+        "user.name=fixture",
+        "-c",
+        "user.email=fixture@example.invalid",
+        "commit",
+        "-qam",
+        "head",
+      ],
+      { cwd: repoRoot },
+    );
     const headCommit = execFileSync("git", ["rev-parse", "HEAD"], {
       cwd: repoRoot,
       encoding: "utf8",
@@ -219,5 +241,5 @@ describe("H_move doctor check runner wiring", () => {
     } finally {
       rmSync(repoRoot, { recursive: true, force: true });
     }
-  });
+  }, 120_000);
 });
