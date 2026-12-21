@@ -145,7 +145,7 @@ describe("H_move test-design doctor exception derivation", () => {
         phase: "H_move",
         expectedD: D,
         t0Findings: [outsideD, outsideD],
-        headFindings: [outsideD],
+        headFindings: [...D, outsideD],
       }).ok,
     ).toBe(true);
 
