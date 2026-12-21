@@ -6,7 +6,14 @@
  */
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "./support/hook-bounds.ts";
@@ -33,11 +40,14 @@ function fixtureSource(tableMoves: Array<{ from: string }> | null, existing: str
   return root;
 }
 
+// 実行する script は 1 本なので、execution snapshot の読み取りはここ 1 箇所に集める。
+const upgradeScriptPath = () => join(headSnapshotRoot(), "scripts/at-restructure-upgrade-083.mjs");
+
 function runUpgradeScript(source: string, work: string, origin?: string) {
   return spawnSync(
     "node",
     [
-      join(headSnapshotRoot(), "scripts/at-restructure-upgrade-083.mjs"),
+      upgradeScriptPath(),
       "--source-dir",
       source,
       "--work",
@@ -335,5 +345,105 @@ describe("restructure upgrade acceptance (#2421)", () => {
       "005-origin-works-again",
     ]);
     expect(rollback({ status: 1 })).toEqual(["005-origin-works-again"]);
+  });
+  it("CANDIDATE-U-RSTUP-009: sync-pack は sourceDir を cwd に実行し、その後 Pack の version を tag に揃える", () => {
+    const pack = mkdtempSync(join(tmpdir(), "rstup-pack-"));
+    const source = mkdtempSync(join(tmpdir(), "rstup-sync-src-"));
+    try {
+      writeFileSync(
+        join(pack, "package.json"),
+        `${JSON.stringify({ name: "ut-tdd-pack", version: "0.1.0", private: true }, null, 2)}\n`,
+      );
+      const calls: Array<{ label: string; args: string[]; opts: { cwd?: string; env?: unknown } }> =
+        [];
+      const env = { HOME: "h" };
+      // sync-pack が version を書き戻しても、揃える処理はその後に走る。
+      const exec = (label: string, _cmd: string, args: string[], opts: { cwd?: string }) => {
+        calls.push({ label, args, opts });
+        writeFileSync(
+          join(pack, "package.json"),
+          `${JSON.stringify({ name: "ut-tdd-pack", version: "0.1.5", private: true }, null, 2)}\n`,
+        );
+        return "";
+      };
+      mod.syncPack({ cli: "cli.ts", pack, sourceDir: source, env, tag: "v0.2.0-canary.99" }, exec);
+      expect(calls).toHaveLength(1);
+      expect(calls[0].label).toBe("sync-pack");
+      expect(calls[0].opts.cwd).toBe(source);
+      expect(calls[0].opts.env).toBe(env);
+      expect(calls[0].args).toEqual([
+        "cli.ts",
+        "distribution",
+        "sync-pack",
+        "--repo-dir",
+        pack,
+        "--tag",
+        "v0.2.0-canary.99",
+        "--prune-local",
+        "--json",
+      ]);
+      const text = readFileSync(join(pack, "package.json"), "utf8");
+      expect(JSON.parse(text)).toEqual({
+        name: "ut-tdd-pack",
+        version: "0.2.0-canary.99",
+        private: true,
+      });
+      expect(text.endsWith("}\n")).toBe(true);
+    } finally {
+      removeTestTree(pack);
+      removeTestTree(source);
+    }
+  });
+
+  it("CANDIDATE-U-RSTUP-010: 入力の不足は work を作らず exit 2、更新先の作成失敗も証跡を残す", () => {
+    const script = upgradeScriptPath();
+    const rehearse = (source: string, work: string, evidence: string) =>
+      spawnSync(
+        "node",
+        [
+          script,
+          "--source-dir",
+          source,
+          "--work",
+          work,
+          "--evidence",
+          evidence,
+          "--rehearse-without-restructure",
+        ],
+        { encoding: "utf8", windowsHide: true },
+      );
+    // (a) helper も pin も無い source: 入力の誤りで exit 2、work を作らない。
+    const bare = fixtureSource(null, []);
+    // (b) 入力は揃うが git の checkout でない source: 更新先の作成が入力の誤りで止まり、証跡が残る。
+    const notRepo = fixtureSource(null, [
+      "tests/support/release-upgrade-ci-home.ts",
+      "tests/fixtures/release-upgrade/canary14-pin.json",
+      "tests/fixtures/release-upgrade/canary15-pin.json",
+    ]);
+    writeFileSync(join(notRepo, "tests/support/release-upgrade-ci-home.ts"), "");
+    const out = mkdtempSync(join(tmpdir(), "rstup-out-"));
+    try {
+      const workA = join(out, "work-a");
+      const a = rehearse(bare, workA, join(out, "a.json"));
+      expect(a.status).toBe(2);
+      expect(existsSync(workA)).toBe(false);
+
+      const evidenceB = join(out, "b.json");
+      const b = rehearse(notRepo, join(out, "work-b"), evidenceB);
+      expect(b.status).toBe(2);
+      const evidence = JSON.parse(readFileSync(evidenceB, "utf8"));
+      expect(evidence.exit).toBe(2);
+      expect(evidence.acceptance).toBe(false);
+      expect(evidence.post).toBeUndefined();
+      expect(
+        evidence.results.map((r: { origin: string; exit: number }) => [r.origin, r.exit]),
+      ).toEqual([
+        ["canary14", 2],
+        ["canary15", 2],
+      ]);
+      expect(evidence.results[0].error).toMatch(/^post assets: source sha failed/);
+    } finally {
+      for (const r of [bare, notRepo, out]) removeTestTree(r);
+    }
   });
 });

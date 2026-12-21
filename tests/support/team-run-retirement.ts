@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import ts from "typescript";
+import { dualRootDirs } from "../../src/shared/dual-root-docs.ts";
 
 // team run 退役 (#1119 群4) の判定。L6 `team-run-retirement.md` §5 の契約シグネチャ。
 // `schema/team.ts` から消えた export 名と、消えたファイルへの参照だけを判定する。
@@ -119,11 +120,21 @@ export function assertTeamRunRetired(repoRoot: string): {
   return { unknownSubcommand, danglingRefs, leftoverExports };
 }
 
+/**
+ * 既定の走査 root。文書は旧配置と移動後 (dualRootDirs)、skills と templates は旧配置と移動先
+ * (`product/parts`) の両方を見る。無い root は飛ばす (#2876)。
+ */
+export const RETIRED_USAGE_ROOTS: readonly string[] = [
+  ...dualRootDirs("docs"),
+  "skills",
+  "product/parts",
+];
+
 /** `roots` 配下の text file から退役した `ut-tdd team run` の使用記述を数える。除外は path 完全一致だけ。 */
 export function scanRetiredUsage(
   repoRoot: string,
   allowedPaths: readonly string[],
-  roots: readonly string[] = ["docs", "skills"],
+  roots: readonly string[] = RETIRED_USAGE_ROOTS,
 ): { violations: string[] } {
   const allowed = new Set(allowedPaths);
   const violations: string[] = [];
