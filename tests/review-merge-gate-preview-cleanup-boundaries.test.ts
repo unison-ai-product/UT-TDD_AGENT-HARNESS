@@ -280,6 +280,7 @@ describe.sequential("review merge gate preview cleanup boundaries (U-RVMG-052)",
     // merge は呼び出しごとに baselineGates(repoRoot) で gate を作るため、gate 実体ではなく
     // gate が束ねる check 関数 (code-size 本体) を差し替える。
     vi.spyOn(codeSizeModule, "checkCodeSize").mockReturnValue({
+      messages: [`${TARGET}:code-size-required:injected_denial`],
       ok: false,
       findings: [{ path: TARGET, kind: "code-size-required", reason: "injected_denial" }],
     });
