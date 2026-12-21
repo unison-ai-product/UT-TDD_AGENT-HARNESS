@@ -2,15 +2,8 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import {
-  analyzeLayerPairGate,
-  evaluateStaticGate,
-} from "../src/gate/static.ts";
-import {
-  analyzePairFreeze,
-  loadPairDocs,
-  type PairDoc,
-} from "../src/vmodel/lint.ts";
+import { analyzeLayerPairGate, evaluateStaticGate } from "../src/gate/static.ts";
+import { analyzePairFreeze, loadPairDocs, type PairDoc } from "../src/vmodel/lint.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
 type PairLayout = "old-harness" | "new-harness" | "consumer";
@@ -78,10 +71,7 @@ function createRoot(
     if (options.includeL4) {
       const design = `${paths.designRoot}/L4-basic-design/function.md`;
       const pair = `${paths.testDesignRoot}/L12-acceptance-test-design.md`;
-      write(
-        design,
-        `---\nlayer: L4\nstatus: confirmed\npair_artifact: ${pair}\n---\nL4 fixture\n`,
-      );
+      write(design, `---\nlayer: L4\nstatus: confirmed\npair_artifact: ${pair}\n---\nL4 fixture\n`);
       write(
         pair,
         `---\nlayer: L4\nstatus: confirmed\npair_artifact: ${paths.designRoot}/L4-basic-design/\n---\nL4 test fixture\n`,
@@ -175,46 +165,47 @@ describe("static G2 pair root resolution", () => {
     }
   });
 
-  it.each(["old-harness", "new-harness", "consumer"] as const)(
-    "CANDIDATE-U-LPGROOT-007 distinguishes missing/wrong strings and missing targets in %s",
-    (layout) => {
-      const missingField = createRoot(layout, { wireframePair: null });
-      const wrongField = createRoot(layout, { wireframePair: "docs/test-design/wrong.md" });
-      const missingTarget = createRoot(layout, { includePair: false });
-      try {
-        for (const root of [missingField, wrongField]) {
-          const result = evaluateStaticGate({ gate: "G2", repoRoot: root });
-          expect(result).toMatchObject({ applicable: true, passed: false });
-          expect(result.messages.join("\n")).toContain("mock=missing");
-          expect(
-            analyzeLayerPairGate(loadPairDocs(root), "G2", {
-              layer: "L2",
-              l10PairPath: layouts[layout].expectedPair,
-            }).mockMissing,
-          ).toBe(true);
-        }
-
-        const result = evaluateStaticGate({ gate: "G2", repoRoot: missingTarget });
+  it.each([
+    "old-harness",
+    "new-harness",
+    "consumer",
+  ] as const)("CANDIDATE-U-LPGROOT-007 distinguishes missing/wrong strings and missing targets in %s", (layout) => {
+    const missingField = createRoot(layout, { wireframePair: null });
+    const wrongField = createRoot(layout, { wireframePair: "docs/test-design/wrong.md" });
+    const missingTarget = createRoot(layout, { includePair: false });
+    try {
+      for (const root of [missingField, wrongField]) {
+        const result = evaluateStaticGate({ gate: "G2", repoRoot: root });
         expect(result).toMatchObject({ applicable: true, passed: false });
-        expect(result.messages.join("\n")).toContain("orphan paths:");
-        expect(result.messages.join("\n")).not.toContain("mock=missing");
-        const docs = loadPairDocs(missingTarget);
-        expect(analyzePairFreeze(docs).orphans).toContainEqual(
-          expect.objectContaining({ reason: "ref-unresolved" }),
-        );
+        expect(result.messages.join("\n")).toContain("mock=missing");
         expect(
-          analyzeLayerPairGate(docs, "G2", {
+          analyzeLayerPairGate(loadPairDocs(root), "G2", {
             layer: "L2",
             l10PairPath: layouts[layout].expectedPair,
           }).mockMissing,
-        ).toBe(false);
-      } finally {
-        removeTestTree(missingField);
-        removeTestTree(wrongField);
-        removeTestTree(missingTarget);
+        ).toBe(true);
       }
-    },
-  );
+
+      const result = evaluateStaticGate({ gate: "G2", repoRoot: missingTarget });
+      expect(result).toMatchObject({ applicable: true, passed: false });
+      expect(result.messages.join("\n")).toContain("orphan paths:");
+      expect(result.messages.join("\n")).not.toContain("mock=missing");
+      const docs = loadPairDocs(missingTarget);
+      expect(analyzePairFreeze(docs).orphans).toContainEqual(
+        expect.objectContaining({ reason: "ref-unresolved" }),
+      );
+      expect(
+        analyzeLayerPairGate(docs, "G2", {
+          layer: "L2",
+          l10PairPath: layouts[layout].expectedPair,
+        }).mockMissing,
+      ).toBe(false);
+    } finally {
+      removeTestTree(missingField);
+      removeTestTree(wrongField);
+      removeTestTree(missingTarget);
+    }
+  });
 
   it("CANDIDATE-U-LPGROOT-008 preserves the legacy string API and uses explicit object paths", () => {
     const docs = [
