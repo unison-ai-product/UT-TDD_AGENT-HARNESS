@@ -1,5 +1,6 @@
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
@@ -155,6 +156,24 @@ describe("issue #384 slice 3: worktree retention git/FS adapter", () => {
         purged: false,
         reason: "content_changed",
       });
+      // 内容を戻したうえで、reap 後に assume-unchanged が現れた場合 (digest / index tree は不変) も拒否する。
+      rmSync(join(entry.path, "new.txt"));
+      utimesSync(file, past, past);
+      const env = {
+        ...process.env,
+        GIT_DIR: f.commonDir,
+        GIT_WORK_TREE: entry.path,
+        GIT_INDEX_FILE: adminIndex,
+      };
+      execFileSync("git", ["update-index", "--assume-unchanged", "a.txt"], {
+        cwd: entry.path,
+        env,
+      });
+      expect(purge(f, entry.id, at, 15)).toMatchObject({
+        purged: false,
+        reason: "content_changed",
+      });
+      expect(existsSync(entry.path)).toBe(true);
     }),
   );
 

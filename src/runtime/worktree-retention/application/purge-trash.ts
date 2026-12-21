@@ -5,7 +5,7 @@
 import { existsSync, lstatSync, realpathSync, rmSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { evaluateAutoPurge, type PurgeDenyReason, type TrashFacts } from "../domain/auto-purge.ts";
-import { computeContentEvidence } from "../infrastructure/content-evidence.ts";
+import { computeContentEvidence, flagsPresent } from "../infrastructure/content-evidence.ts";
 import { gitLine, gitRaw } from "../infrastructure/git-exec.ts";
 import {
   appendAudit,
@@ -82,20 +82,24 @@ function observeFacts(
   };
   // 実 byte を再計算する (mtime は偽装できるので必ず通す)。index は byte コピーに write-tree する。
   let current = stored;
+  // flag は digest / index tree に出ないので別に観測する。観測できなければ true (fail-close)。
+  let flagsAppearedAfterReap = true;
   if (meta.merged_clean) {
-    current = computeContentEvidence({
+    const evidenceInput = {
       commonDir,
       workTree: paths.entry,
       indexFile: join(paths.admin, "index"),
       headOid: meta.head_oid,
-    });
+    };
+    flagsAppearedAfterReap = flagsPresent(evidenceInput);
+    current = computeContentEvidence(evidenceInput);
     // index_ref_oid^{tree} とも等しいこと。
     const refTree = gitRaw(["rev-parse", `${meta.index_ref_oid}^{tree}`], { cwd: commonDir });
     if (refTree.status !== 0 || refTree.stdout.trim() !== stored.indexTreeOid) {
       current = { ...current, indexTreeOid: `ref-tree-mismatch:${refTree.stdout.trim()}` };
     }
   }
-  return { ...base, current };
+  return { ...base, current, flagsAppearedAfterReap };
 }
 
 export function autoPurgeEntry(input: PurgeInput): PurgeOutcome {

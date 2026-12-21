@@ -54,12 +54,18 @@ function observe(t: ValidatedTarget, indexFile: string, headOid: string): Observ
   const headInOriginMain = gitTest(["merge-base", "--is-ancestor", headOid, "origin/main"], opts);
   const statusPorcelain = git(["status", "--porcelain", "--untracked-files=all"], opts);
   const lsFilesV = git(["ls-files", "-v"], opts);
-  const derived = deriveMergedClean({ headInOriginMain, statusPorcelain, lsFilesV });
   const byteCheck = checkBytesAgainstHead({
     commonDir: t.commonDir,
     workTree: t.target,
     indexFile,
     headOid,
+  });
+  // 実 byte・index tree・非 ignored 集合が HEAD と一致したか (L6 §6.2(4))。観測できなければ false。
+  const derived = deriveMergedClean({
+    headInOriginMain,
+    statusPorcelain,
+    lsFilesV,
+    contentEqualsHead: byteCheck.matchesHead,
   });
   const unmerged = Number(gitLine(["rev-list", "--count", `origin/main..${headOid}`], opts));
   return {
@@ -72,7 +78,12 @@ function observe(t: ValidatedTarget, indexFile: string, headOid: string): Observ
 }
 
 /** 実 index の byte コピーに write-tree し、保護 ref を create-only で作る。失敗は回収拒否。 */
-function createIndexRef(t: ValidatedTarget, indexFile: string, entryId: string, headOid: string) {
+function createIndexRef(
+  t: ValidatedTarget,
+  indexFile: string,
+  entry: { readonly entryId: string; readonly headOid: string },
+) {
+  const { entryId, headOid } = entry;
   try {
     return withIndexCopy(indexFile, (copy) => {
       const env = { ...FIXTURE_IDENTITY, GIT_INDEX_FILE: copy };
@@ -169,7 +180,7 @@ export async function reapWorktree(input: ReapWorktreeInput): Promise<void> {
       indexFile,
       headOid,
     });
-    const ref = createIndexRef(t, indexFile, entryId, headOid);
+    const ref = createIndexRef(t, indexFile, { entryId, headOid });
     refOid = ref.commit;
     const trashPath = moveToTrash(t, entryId, trash);
     const meta: TrashMeta = {
@@ -190,7 +201,7 @@ export async function reapWorktree(input: ReapWorktreeInput): Promise<void> {
       dirty_file_count: obs.dirtyFileCount,
       unmerged_commit_count: obs.unmergedCommitCount,
     };
-    finishAfterMove(t, input, trashPath, trash, meta, obs, nodeModulesBefore);
+    finishAfterMove(t, input, { trashPath, trash, meta, obs, nodeModulesBefore });
   } catch (error) {
     if (!(error instanceof PostMoveError)) {
       // rename 前の失敗は何も変えない: junction を戻し、作った保護 ref を expected-oid つきで消す。
@@ -207,12 +218,15 @@ class PostMoveError extends Error {}
 function finishAfterMove(
   t: ValidatedTarget,
   input: ReapWorktreeInput,
-  trashPath: string,
-  trash: string,
-  meta: TrashMeta,
-  obs: Observation,
-  nodeModulesBefore: boolean,
+  moved: {
+    readonly trashPath: string;
+    readonly trash: string;
+    readonly meta: TrashMeta;
+    readonly obs: Observation;
+    readonly nodeModulesBefore: boolean;
+  },
 ): void {
+  const { trashPath, trash, meta, obs, nodeModulesBefore } = moved;
   const audit = (result: string, reason?: string) =>
     appendAudit(t.primary, {
       at: input.now,

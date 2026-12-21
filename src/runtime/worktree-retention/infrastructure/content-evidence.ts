@@ -148,3 +148,19 @@ export function checkBytesAgainstHead(input: EvidenceInput): ByteCheck {
     return { matchesHead: mismatch.size === 0 && treeOk, mismatchPaths: [...mismatch].sort() };
   });
 }
+
+/**
+ * index に assume-unchanged / skip-worktree の flag が 1 件でもあるか (L6 §6.3(c))。
+ * `ls-files -v` の先頭 tag が `H` (通常) 以外 (小文字 = assume-unchanged、`S` = skip-worktree) なら true。
+ * 観測できない (git 失敗) ときは true (fail-close)。実 index には触れず、コピーだけを読む。
+ */
+export function flagsPresent(input: EvidenceInput): boolean {
+  try {
+    return withIndexCopy(input.indexFile, (copy) => {
+      const out = git(["ls-files", "-v", "-z"], { cwd: input.workTree, env: env(input, copy) });
+      return splitZ(out).some((entry) => entry[0] !== "H" || entry[1] !== " ");
+    });
+  } catch {
+    return true;
+  }
+}
