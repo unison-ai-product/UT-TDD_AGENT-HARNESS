@@ -235,6 +235,21 @@ const doc = (
 ): PairDoc => ({ path, layer, pairArtifact, status });
 
 describe("static gates", () => {
+  it("rejects hMoveCheck outside G8/G9/G10", () => {
+    const result = evaluateStaticGate({
+      gate: "G2",
+      hMoveCheck: {
+        t0Commit: "a".repeat(40),
+        moveTableDigest: `sha256:${"b".repeat(64)}`,
+        hMoveTreeDigest: "c".repeat(40),
+        contractPath: "dev/docs/process/vmodel-contract.yaml",
+        sourceBytes: new TextEncoder().encode("schema_version: 1\n"),
+      },
+    });
+    expect(result.passed).toBe(false);
+    expect(result.messages.join("\n")).toContain("hMoveCheck is only valid for G8, G9, or G10");
+  });
+
   it("wires G1 to deterministic pair + trace lint", () => {
     const result = evaluateStaticGate({ gate: "G1", repoRoot: process.cwd() });
     expect(result.applicable).toBe(true);
@@ -264,13 +279,13 @@ describe("static gates", () => {
         const result = evaluateStaticGate({ gate, repoRoot: root });
         const messages = result.messages.join("\n");
         expect(result.applicable).toBe(true);
-        expect(messages).toContain(gate.toLowerCase() + "-pair - OK");
+        expect(messages).toContain(`${gate.toLowerCase()}-pair - OK`);
         if (omitted === undefined) {
           expect(result.passed).toBe(true);
           expect(messages).toContain(traceMessage);
         } else {
           expect(result.passed).toBe(false);
-          expect(messages).toContain("required doc not created: " + missingPath);
+          expect(messages).toContain(`required doc not created: ${missingPath}`);
         }
       } finally {
         removeTestTree(root);

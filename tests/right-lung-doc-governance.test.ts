@@ -42,6 +42,15 @@ describe("right-lung doc governance lint", () => {
       obligations: [],
     });
     expect(new TextDecoder().decode(bytes)).toContain("schema_version: 1");
+    expect(() =>
+      hMoveContractSourceText({
+        t0Commit: "a".repeat(40),
+        moveTableDigest: `sha256:${"b".repeat(64)}`,
+        hMoveTreeDigest: "c".repeat(40),
+        contractPath: "dev/docs/process/vmodel-contract.yaml",
+        sourceBytes: new TextEncoder().encode("schema_version: 2\nobligations: []\n"),
+      }),
+    ).toThrow("h_move_contract_schema_not_v1");
   });
 
   it("U-RLG-001: accepts all right-lung workflow markers and test-case ID family", () => {
