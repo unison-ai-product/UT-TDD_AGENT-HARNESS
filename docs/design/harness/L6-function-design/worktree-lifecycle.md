@@ -1,7 +1,7 @@
 ---
 layer: L6
 artifact_type: design_doc
-status: confirmed
+status: draft
 sub_doc: function-spec
 artifact_role: topic_worktree_retention_lifecycle
 pair_artifact: docs/test-design/harness/L7-worktree-lifecycle-test-design.md
@@ -37,7 +37,7 @@ issue: 1069
 
 - `src/cli/pr-merge.ts:13-33` の `pr merge` は `runPrMerge` を呼んで結果を出すだけで、merge 後の後片付けが無い。`gh pr merge` は `src/feedback/review-merge-gate.ts:521` の `mergePullRequest` port が実行する。後処理の差し込み位置は、`registerPrMergeCommands` の action 内で、`runPrMerge` が `ok` を返したあとである。
 - doctor の check 登録は `src/doctor/index.ts:148,175` (`worktree-topology-advisory` と同じ場所)。SessionStart の digest は `src/handover/session-start-digest.ts:295,346` で、`escalationLines` を受ける。
-- 手運用の `~/.claude/scripts/wt-remove-batch.sh` (PO 2026-10-13) は、1 回 20 本、C:/dev 直下・登録済み・main checkout 以外・未コミット 0・HEAD が origin/main に含まれる、を確かめ、`logs/HEAD` の更新が 360 分以内なら止まり、`node_modules` が junction なら外してから remove し、直後に main の `node_modules` の存在を確かめる。本書はこれを機械に移す。
+- 手運用の `home directory: `.claude/scripts/`wt-remove-batch.sh` (PO 2026-10-13) は、1 回 20 本、C:/dev 直下・登録済み・main checkout 以外・未コミット 0・HEAD が origin/main に含まれる、を確かめ、`logs/HEAD` の更新が 360 分以内なら止まり、`node_modules` が junction なら外してから remove し、直後に main の `node_modules` の存在を確かめる。本書はこれを機械に移す。
 - `.ut-tdd/state/*` は gitignore (`.gitkeep` のみ追跡)。
 
 事故の教訓:
