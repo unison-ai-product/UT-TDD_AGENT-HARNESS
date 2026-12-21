@@ -32,8 +32,8 @@ issue: 2843
 
 | fixture | 内容 |
 | --- | --- |
-| `legacy-pair-ok` | `<root>/docs/test-design/harness/` と `<root>/docs/process/vmodel-layer-registry.yaml` のみ存在。複数の正常 doc を含む |
-| `target-pair-ok` | TPR-079実装後のtarget registry pathと `<root>/dev/docs/test-design/harness/` のみ存在。現行proposal pathは `<root>/dev/docs/process/vmodel-layer-registry.yaml`。各 doc bytes は legacy fixture と同一 |
+| `legacy-pair-ok` | `<root>/docs/test-design/harness/` と `<root>` 基準の `docs` 配下の `process/vmodel-layer-registry.yaml` のみ存在。複数の正常 doc を含む |
+| `target-pair-ok` | TPR-079実装後のtarget registry pathと `<root>/dev/docs/test-design/harness/` のみ存在。現行proposal pathは `<root>` 基準の `dev/docs` 配下の `process/vmodel-layer-registry.yaml`。各 doc bytes は legacy fixture と同一 |
 | `legacy-docs-no-registry` / `legacy-registry-no-docs` | 旧 pair の必須要素をそれぞれ一方だけ欠く |
 | `target-docs-no-registry` / `target-registry-no-docs` | 目標 pair の必須要素をそれぞれ一方だけ欠く |
 | `mixed-both-pairs` | 旧と target の両 pair が存在し、双方に正常 doc と registry がある |

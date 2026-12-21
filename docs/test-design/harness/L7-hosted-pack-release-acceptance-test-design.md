@@ -112,7 +112,7 @@ PASS かつ同一 tag/Pack C2/source SHA に束縛される場合のみ run を�
 
 ### U-HPR-025 の workflow 結合入口と観測
 
-`v*-canary.*` tag push と `workflow_dispatch` の双方で、正本 `docs/templates/github/common/pack-release-acceptance.yml` を構造として読み、build の同一 step path を解決する。その step は pin 済み source の `node <sourceRoot>/scripts/hosted-pack-build.mjs --input <run-input.json>` を呼ぶ。script は `runHostedPackBuild(input, ports)` を export し、CLI と結合 test は同じ関数を使う。入力は `eventName`、`runId`、`runAttempt`、`tag`、`sourceSha`、`packC1Sha`、`packC2Sha`、`sourceRoot`、`packRoot`、`evidenceDir`、`outDir` とする。test 専用の別 orchestrator で workflow の成功を代行しない。
+`v*-canary.*` tag push と `workflow_dispatch` の双方で、正本 `docs/templates/github/common/pack-release-acceptance.yml` を構造として読み、build の同一 step path を解決する。その step は pin 済み source の `node <buildScript> --input <run-input.json>` (`<buildScript>` は `<sourceRoot>` 基準の `scripts/hosted-pack-build.mjs` を解決したパス) を呼ぶ。script は `runHostedPackBuild(input, ports)` を export し、CLI と結合 test は同じ関数を使う。入力は `eventName`、`runId`、`runAttempt`、`tag`、`sourceSha`、`packC1Sha`、`packC2Sha`、`sourceRoot`、`packRoot`、`evidenceDir`、`outDir` とする。test 専用の別 orchestrator で workflow の成功を代行しない。
 
 既存の committed Git checker で source と Pack C1 を照合し、`writeEvidence` と `readEvidence` で当該 run・attempt 専用の `<evidenceDir>/build-input-binding.json` を今回新規に保存して読み戻す。記録は `schema_version: ut-tdd.hosted-build-input-binding/v1`、`eventName`、`runId`、`runAttempt`、`tag`、`sourceSha`、`packC1Sha`、`packC2Sha`、`count`、`paths`（各行の `path`、`sourceOid`、`packC1Oid`、`matches`）、全体の `ok` を含む。両 SHA と全 subject、対象件数、一意な全 path の両 OID・一致判定、全体判定を意味として照合し、JSON の key 順には依存しない。当該 attempt の保存 leaf が既存なら拒否し、排他的に新規作成する。前 attempt への fallback、別 run・attempt の記録や不完全な読み戻しを使わない。schema・subject・各行は鍵順に依存せず照合する。
 
