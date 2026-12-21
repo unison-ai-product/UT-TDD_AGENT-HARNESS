@@ -30,7 +30,7 @@ describe("isolated doctor runner", () => {
       }
       return {
         status: 1,
-        stdout: "doctor: test-design-naming - violation\n",
+        stdout: "test-design-naming - violation: sample.md: invalid\n",
         stderr: "",
         signal: null,
       };
@@ -39,7 +39,7 @@ describe("isolated doctor runner", () => {
       const result = await createIsolatedDoctorRunner(run)({ checkoutPath: root });
       expect(result.ok).toBe(false);
       expect(result.exitCode).toBe(1);
-      expect(result.messages).toContain("doctor: test-design-naming - violation");
+      expect(result.messages).toContain("test-design-naming - violation: sample.md: invalid");
       expect([calls[2]?.command, ...(calls[2]?.args ?? [])].join(" ")).toContain(
         "npm ci --ignore-scripts --no-audit --no-fund --prefer-offline",
       );
@@ -142,6 +142,24 @@ describe("isolated doctor runner", () => {
         ? { status: 0, stdout: "", stderr: "", signal: null }
         : { status: 1, stdout: "", stderr: "", signal: null };
     };
+    const okOnlyFailure: IsolatedDoctorProcess = (_command, args) => {
+      if (args[0] === "rev-parse") {
+        return {
+          status: 0,
+          stdout: args[1] === "--show-toplevel" ? `${root}\n` : ".git\n",
+          stderr: "",
+          signal: null,
+        };
+      }
+      return args.some((arg) => arg.includes("ci"))
+        ? { status: 0, stdout: "", stderr: "", signal: null }
+        : {
+            status: 1,
+            stdout: "test-design-naming - OK (checked=2)\n",
+            stderr: "",
+            signal: null,
+          };
+    };
     try {
       await expect(createIsolatedDoctorRunner(shared)({ checkoutPath: root })).rejects.toThrow(
         "canonical isolated Git root",
@@ -151,6 +169,9 @@ describe("isolated doctor runner", () => {
       ).rejects.toThrow("without doctor diagnostics");
       await expect(
         createIsolatedDoctorRunner(emptyFailure)({ checkoutPath: root }),
+      ).rejects.toThrow("without doctor diagnostics");
+      await expect(
+        createIsolatedDoctorRunner(okOnlyFailure)({ checkoutPath: root }),
       ).rejects.toThrow("without doctor diagnostics");
     } finally {
       rmSync(parent, { recursive: true, force: true });

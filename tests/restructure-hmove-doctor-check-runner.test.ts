@@ -21,22 +21,27 @@ const move = {
   kind: "dir" as const,
 };
 const layers = { target: new Set(["L10"]), targetCoverage: new Set(["L10"]) };
+const baselineOk = ["test-design-naming - OK (checked=1, 右腕層命名標準 準拠)"];
 const namingAndUncovered = [
   "test-design-naming - violation: L10-system-test-design.md: layer mismatch; tdn.layer_uncovered:L10",
 ];
 
-function fakePort(base: string[], head: string[]): IsolatedDoctorPort {
+function fakePort(base: string[], head: string[], headExitCode?: number): IsolatedDoctorPort {
   let call = 0;
   return {
     async run({ commit }) {
       const messages = commit === "a".repeat(40) ? base : head;
       call += 1;
+      const exitCode =
+        commit === "a".repeat(40)
+          ? 0
+          : (headExitCode ?? (messages.some((m) => m.includes(" - violation:")) ? 1 : 0));
       return {
         ok: true,
         run: {
           checkout: { path: `C:/tmp/checkout-${call}`, commit, treeOid: "b".repeat(40) },
-          ok: messages.length === 0,
-          exitCode: messages.length === 0 ? 0 : 1,
+          ok: exitCode === 0,
+          exitCode,
           rawMessages: messages,
         },
       };
@@ -47,7 +52,7 @@ function fakePort(base: string[], head: string[]): IsolatedDoctorPort {
 describe("H_move doctor check runner wiring", () => {
   it("derives D independently and compares base/head adapted doctor output", async () => {
     const result = await checkHMoveDoctorNaming({
-      port: fakePort([], namingAndUncovered),
+      port: fakePort(baselineOk, namingAndUncovered),
       repoRoot: "C:/repo",
       baseCommit: "a".repeat(40),
       headCommit: "c".repeat(40),
@@ -61,7 +66,7 @@ describe("H_move doctor check runner wiring", () => {
 
   it("rejects extra findings and unparseable output instead of trusting caller assertions", async () => {
     const extra = await checkHMoveDoctorNaming({
-      port: fakePort([], [...namingAndUncovered, "pair-freeze - violation: missing ref"]),
+      port: fakePort(baselineOk, [...namingAndUncovered, "pair-freeze - violation: missing ref"]),
       repoRoot: "C:/repo",
       baseCommit: "a".repeat(40),
       headCommit: "c".repeat(40),
@@ -72,7 +77,7 @@ describe("H_move doctor check runner wiring", () => {
     });
     expect(extra.ok).toBe(false);
     const malformed = await checkHMoveDoctorNaming({
-      port: fakePort([], ["unstructured output"]),
+      port: fakePort(baselineOk, ["unstructured output"]),
       repoRoot: "C:/repo",
       baseCommit: "a".repeat(40),
       headCommit: "c".repeat(40),
@@ -82,13 +87,13 @@ describe("H_move doctor check runner wiring", () => {
       layers,
     });
     expect(malformed).toMatchObject({ ok: false, code: "unparseable_doctor_output" });
-    for (const lines of [
-      [],
-      ["test-design-naming - OKoops"],
-      ["test-design-naming - violation: "],
-    ]) {
+    for (const [lines, code] of [
+      [[], "empty_doctor_output"],
+      [["test-design-naming - OKoops"], "unparseable_doctor_output"],
+      [["test-design-naming - violation: "], "unparseable_doctor_output"],
+    ] as const) {
       const invalid = await checkHMoveDoctorNaming({
-        port: fakePort([], lines),
+        port: fakePort(baselineOk, lines),
         repoRoot: "C:/repo",
         baseCommit: "a".repeat(40),
         headCommit: "c".repeat(40),
@@ -97,8 +102,19 @@ describe("H_move doctor check runner wiring", () => {
         moves: [move],
         layers,
       });
-      expect(invalid.ok).toBe(false);
+      expect(invalid).toMatchObject({ ok: false, code });
     }
+    const okOnlyExitOne = await checkHMoveDoctorNaming({
+      port: fakePort(baselineOk, ["test-design-naming - OK (checked=1)"], 1),
+      repoRoot: "C:/repo",
+      baseCommit: "a".repeat(40),
+      headCommit: "c".repeat(40),
+      phase: "H_move",
+      t0Files: [file],
+      moves: [move],
+      layers,
+    });
+    expect(okOnlyExitOne).toMatchObject({ ok: false, code: "unparseable_doctor_output" });
   });
 
   it("passes formatter output through runner, port, adapter and D comparison", async () => {
