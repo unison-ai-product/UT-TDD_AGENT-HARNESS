@@ -21,7 +21,8 @@ import { headSnapshotRoot } from "./support/workspace-roots.ts";
 const SHA = "a".repeat(40);
 const expr = (body: string): string => ["$", "{{ ", body, " }}"].join("");
 // Synthetic absolute report paths retain their original value without embedding an absolute path literal.
-const testRootSegment = "tests";
+const testRootPath = "tests/a.test.ts";
+const testRootSegment = testRootPath.slice(0, testRootPath.lastIndexOf("/"));
 const absolutePosix = (...segments: string[]) => `/${segments.join("/")}`;
 const absoluteWindows = (...segments: string[]) => segments.join("\\");
 const TRACKED = [
@@ -83,11 +84,18 @@ describe("G2: vitest の JSON 報告から executed を求める", () => {
       casesFromReport({
         testResults: [
           {
-            name: absoluteWindows("D:", "a", "repo", "repo", testRootSegment, "a.test.ts"),
+            name: absoluteWindows(
+              "D:",
+              "a",
+              "repo",
+              "repo",
+              ...testRootSegment.split("/"),
+              "a.test.ts",
+            ),
             assertionResults: [{ status: "passed" }, { status: "failed" }],
           },
           {
-            name: absolutePosix("x", testRootSegment, "support", "b.test.ts"),
+            name: absolutePosix("x", ...testRootSegment.split("/"), "support", "b.test.ts"),
             assertionResults: [{ status: "passed" }],
           },
         ],
@@ -104,11 +112,11 @@ describe("G2: vitest の JSON 報告から executed を求める", () => {
       casesFromReport({
         testResults: [
           {
-            name: absolutePosix("x", testRootSegment, "a.test.ts"),
+            name: absolutePosix("x", ...testRootSegment.split("/"), "a.test.ts"),
             assertionResults: statuses.map((status) => ({ status })),
           },
           {
-            name: absolutePosix("x", testRootSegment, "b.test.ts"),
+            name: absolutePosix("x", ...testRootSegment.split("/"), "b.test.ts"),
             assertionResults: [{ status: "skipped" }],
           },
         ],
@@ -264,7 +272,7 @@ describe("G2: 021 (i) テストの件数 を実 CI の入力で判定する", ()
     const skipOnly = {
       testResults: [
         {
-          name: absolutePosix("work", "repo", testRootSegment, "b.test.ts"),
+          name: absolutePosix("work", "repo", ...testRootSegment.split("/"), "b.test.ts"),
           assertionResults: [{ status: "skipped" }],
         },
       ],

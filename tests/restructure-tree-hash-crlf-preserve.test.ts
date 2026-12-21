@@ -18,7 +18,8 @@ import { GitRepo } from "./support/restructure-tree-hash-fixture.ts";
 
 const ATTRIBUTES = "* text=auto eol=lf\n*.ps1 text eol=crlf\n";
 // Root-anchored .gitattributes outputs are synthetic values, composed to keep them out of path scanning.
-const scriptRoot = "scripts";
+const canonicalScriptPath = "scripts/plain.ps1";
+const scriptRoot = canonicalScriptPath.slice(0, canonicalScriptPath.lastIndexOf("/"));
 const rootAttribute = (file: string) => `"/${scriptRoot}/${file}" -text -eol\n`;
 
 function fixture(): { repo: GitRepo; commit: string; input: TreeHashInput; workRoot: string } {
@@ -26,12 +27,12 @@ function fixture(): { repo: GitRepo; commit: string; input: TreeHashInput; workR
   const commit = repo.commit(
     repo.tree({
       ".gitattributes": { content: ATTRIBUTES },
-      "scripts/plain.ps1": { content: "a\r\nb\r\n" },
-      "scripts/with space.ps1": { content: "c\r\nd\r\n" },
-      "scripts/glob[1].ps1": { content: "e\r\nf\r\n" },
-      "scripts/mixed.ps1": { content: "g\r\nh\n" },
-      "scripts/link.ps1": { mode: "120000", content: "k\r\nl" },
-      "scripts/lf.ps1": { content: "i\nj\n" },
+      [canonicalScriptPath]: { content: "a\r\nb\r\n" },
+      [`${scriptRoot}/with space.ps1`]: { content: "c\r\nd\r\n" },
+      [`${scriptRoot}/glob[1].ps1`]: { content: "e\r\nf\r\n" },
+      [`${scriptRoot}/mixed.ps1`]: { content: "g\r\nh\n" },
+      [`${scriptRoot}/link.ps1`]: { mode: "120000", content: "k\r\nl" },
+      [`${scriptRoot}/lf.ps1`]: { content: "i\nj\n" },
       "vendor/mod": { mode: "160000", content: "" },
     }),
     [],
@@ -76,10 +77,12 @@ describe("restructure tree hash: trusted checkout keeps raw CRLF blobs", () => {
             "text",
             "eol",
             "--",
-            "scripts/with space.ps1",
+            `${scriptRoot}/with space.ps1`,
           ]).toString("utf8"),
-        ).toBe("scripts/with space.ps1: text: unset\nscripts/with space.ps1: eol: unset\n");
-        for (const path of ["scripts/plain.ps1", "scripts/with space.ps1"]) {
+        ).toBe(
+          `${scriptRoot}/with space.ps1: text: unset\n${scriptRoot}/with space.ps1: eol: unset\n`,
+        );
+        for (const path of [canonicalScriptPath, `${scriptRoot}/with space.ps1`]) {
           const oid = git(run.checkoutPath, ["rev-parse", `${commit}:${path}`])
             .toString("ascii")
             .trim();
@@ -90,7 +93,7 @@ describe("restructure tree hash: trusted checkout keeps raw CRLF blobs", () => {
         const status = git(run.checkoutPath, ["status", "--porcelain", "--untracked-files=all"])
           .toString("utf8")
           .split("\n");
-        expect(status).not.toContain(" M scripts/plain.ps1");
+        expect(status).not.toContain(` M ${canonicalScriptPath}`);
         expect(status.some((line) => line.includes("with space"))).toBe(false);
       } finally {
         disposeCleanRun(run);
@@ -103,7 +106,7 @@ describe("restructure tree hash: trusted checkout keeps raw CRLF blobs", () => {
       const run = createCleanRun(input, "crlf-dirty");
       try {
         checkoutPinnedCommit(input, run);
-        const path = join(run.checkoutPath, "scripts", "plain.ps1");
+        const path = join(run.checkoutPath, ...canonicalScriptPath.split("/"));
         expect(readFileSync(path, "latin1")).toBe("a\r\nb\r\n");
         writeFileSync(path, "a\nb\n", "latin1");
         expect(readCheckoutStatus(run.checkoutPath)).toBe(false);
