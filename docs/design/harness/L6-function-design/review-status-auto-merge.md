@@ -17,7 +17,7 @@ issue: 2373
 
 ## 1. 目的と範囲
 
-いま merge は、control の PC で動く ホームの `.claude` 配下の `scripts` ディレクトリにある `ut-control/pilot.sh` が 120 秒ごとに `ut-tdd pr merge --pr <N>` を呼んで行う。review の verdict はローカルの `.ut-tdd/review/` (requests / receipts / verdicts) にしかなく、GitHub はそれを知らない。そのため control のセッションが止まると merge も止まる (2026-12-07 の閉店時に、review も CI も通った PR が 6 本残った)。
+いま merge は、control の PC で動くホームの `.claude` 配下のスクリプト置き場にある `ut-control/pilot.sh` が 120 秒ごとに `ut-tdd pr merge --pr <N>` を呼んで行う。review の verdict はローカルの `.ut-tdd/review/` (requests / receipts / verdicts) にしかなく、GitHub はそれを知らない。そのため control のセッションが止まると merge も止まる (2026-12-07 の閉店時に、review も CI も通った PR が 6 本残った)。
 
 本書は次を定める。
 
