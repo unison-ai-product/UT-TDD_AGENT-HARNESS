@@ -1,0 +1,177 @@
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { TextDecoder } from "node:util";
+
+export interface HMoveContractCheckInput {
+  t0Commit: string;
+  moveTableDigest: string;
+  hMoveTreeDigest: string;
+  contractPath: string;
+  sourceBytes: Uint8Array;
+}
+
+export interface VerifyHMoveContractInput {
+  repoRoot: string;
+  t0Commit: string;
+  codemodCommit: string;
+  moveTablePath: string;
+  moveTableDigest: string;
+  hMoveCommit: string;
+  hMoveTreeDigest: string;
+  contractPath: string;
+  sourceBytes: Uint8Array;
+}
+
+export type VerifyHMoveContractInputResult =
+  | { ok: true; hMoveCheck: HMoveContractCheckInput }
+  | { ok: false; code: string };
+
+type Move = { from: string; to: string; kind: "file" | "dir" };
+const OID = /^[0-9a-f]{40}$/;
+const SHA256 = /^sha256:[0-9a-f]{64}$/;
+
+function git(repoRoot: string, ...args: string[]): Buffer {
+  return execFileSync("git", ["-C", repoRoot, ...args], {
+    encoding: "buffer",
+    maxBuffer: 64 * 1024 * 1024,
+    windowsHide: true,
+    stdio: ["ignore", "pipe", "ignore"],
+  });
+}
+
+function treeOid(repoRoot: string, commit: string): string | null {
+  try {
+    return git(repoRoot, "rev-parse", "--verify", `${commit}^{tree}`).toString("ascii").trim();
+  } catch {
+    return null;
+  }
+}
+
+function blob(repoRoot: string, commit: string, path: string): Buffer | null {
+  try {
+    return git(repoRoot, "show", `${commit}:${path}`);
+  } catch {
+    return null;
+  }
+}
+
+function movePath(path: string, moves: readonly Move[]): string | null {
+  const matches = moves
+    .filter(
+      (move) => path === move.from || (move.kind === "dir" && path.startsWith(`${move.from}/`)),
+    )
+    .sort((a, b) => b.from.length - a.from.length);
+  if (matches.length > 1 && matches[0]?.from.length === matches[1]?.from.length)
+    throw new Error("ambiguous move row");
+  const move = matches[0];
+  return move ? `${move.to}${path.slice(move.from.length)}` : path;
+}
+
+function transformContract(bytes: Buffer, moves: readonly Move[]): Buffer | null {
+  let text: string;
+  try {
+    text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    return null;
+  }
+  const lines = text.split(/(?<=\n)/);
+  let changed = false;
+  let ambiguous = false;
+  const result = lines.map((line) => {
+    const match = /^(\s*governance_artifact:\s*)([^\s#]+)(\s*(?:#.*)?(?:\r?\n)?)$/.exec(line);
+    if (!match) return line;
+    let path: string | null;
+    try {
+      path = movePath(match[2] as string, moves);
+    } catch {
+      ambiguous = true;
+      return null;
+    }
+    if (path === null) return null;
+    if (path !== match[2]) changed = true;
+    return `${match[1]}${path}${match[3]}`;
+  });
+  if (ambiguous) return null;
+  if (!changed) return null;
+  return Buffer.from(result.join(""), "utf8");
+}
+
+export function verifyHMoveContractInput(
+  input: VerifyHMoveContractInput,
+): VerifyHMoveContractInputResult {
+  const fail = (code: string): VerifyHMoveContractInputResult => ({ ok: false, code });
+  if (!OID.test(input.t0Commit) || !OID.test(input.codemodCommit) || !OID.test(input.hMoveCommit))
+    return fail("commit_oid_invalid");
+  if (!SHA256.test(input.moveTableDigest)) return fail("move_table_digest_invalid");
+  if (!OID.test(input.hMoveTreeDigest)) return fail("h_move_tree_digest_invalid");
+  const t0Tree = treeOid(input.repoRoot, input.t0Commit);
+  const hTree = treeOid(input.repoRoot, input.hMoveCommit);
+  if (!t0Tree || !hTree) return fail("commit_unavailable");
+  if (hTree !== input.hMoveTreeDigest) return fail("h_move_tree_mismatch");
+  try {
+    const parents = git(input.repoRoot, "rev-list", "--parents", "-n", "1", input.hMoveCommit)
+      .toString("ascii")
+      .trim()
+      .split(/\s+/)
+      .slice(1);
+    if (parents.length !== 1 || parents[0] !== input.t0Commit)
+      return fail("h_move_parent_mismatch");
+  } catch {
+    return fail("h_move_parent_mismatch");
+  }
+  const tableBytes = blob(input.repoRoot, input.codemodCommit, input.moveTablePath);
+  if (!tableBytes) return fail("move_table_unavailable");
+  const actualTableDigest = `sha256:${createHash("sha256").update(tableBytes).digest("hex")}`;
+  if (actualTableDigest !== input.moveTableDigest) return fail("move_table_digest_mismatch");
+  let table: { schema_version?: unknown; base_commit?: unknown; moves?: unknown };
+  try {
+    table = JSON.parse(
+      new TextDecoder("utf-8", { fatal: true }).decode(tableBytes),
+    ) as typeof table;
+  } catch {
+    return fail("move_table_invalid");
+  }
+  if (
+    table.schema_version !== 1 ||
+    table.base_commit !== input.t0Commit ||
+    !Array.isArray(table.moves)
+  )
+    return fail("move_table_t0_mismatch");
+  const moves: Move[] = [];
+  for (const raw of table.moves) {
+    if (!raw || typeof raw !== "object") return fail("move_table_invalid");
+    const row = raw as Record<string, unknown>;
+    if (
+      typeof row.from !== "string" ||
+      typeof row.to !== "string" ||
+      (row.kind !== "file" && row.kind !== "dir")
+    )
+      return fail("move_table_invalid");
+    moves.push({ from: row.from, to: row.to, kind: row.kind });
+  }
+  const oldContractPath = "docs/process/vmodel-contract.yaml";
+  let derivedPath: string | null;
+  try {
+    derivedPath = movePath(oldContractPath, moves);
+  } catch {
+    return fail("contract_path_mismatch");
+  }
+  if (!derivedPath || input.contractPath !== derivedPath) return fail("contract_path_mismatch");
+  const sourceAtT0 = blob(input.repoRoot, input.t0Commit, oldContractPath);
+  const sourceAtHead = blob(input.repoRoot, input.hMoveCommit, input.contractPath);
+  if (!sourceAtT0 || !sourceAtHead) return fail("contract_path_or_transform_invalid");
+  if (!sourceAtHead.equals(Buffer.from(input.sourceBytes))) return fail("contract_bytes_mismatch");
+  const transformedOriginal = transformContract(sourceAtT0, moves);
+  if (!transformedOriginal?.equals(Buffer.from(input.sourceBytes)))
+    return fail("contract_transform_mismatch");
+  return {
+    ok: true,
+    hMoveCheck: {
+      t0Commit: input.t0Commit,
+      moveTableDigest: actualTableDigest,
+      hMoveTreeDigest: hTree,
+      contractPath: input.contractPath,
+      sourceBytes: Uint8Array.from(input.sourceBytes),
+    },
+  };
+}

@@ -61,13 +61,13 @@ export interface IsolatedDoctorPortOptions {
 const OID = /^[0-9a-f]{40}$/;
 
 /**
- * 親プロセスの GIT_* (GIT_INDEX_FILE / GIT_DIR / GIT_WORK_TREE など) を全部落とした env。
+ * 親プロセスの GIT_* (GIT_INDEX_FILE / GIT_DIR / GIT_WORK_TREE など) を全部落とした env (Windows の環境変数は大文字小文字を区別しないため、判定も区別しない)。
  * 継承すると clone の checkout が実 repo の index を書き換えるため、port の git は必ずこれを使う。
  */
 function sanitizedGitEnv(): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {};
   for (const [key, value] of Object.entries(process.env)) {
-    if (value === undefined || key.startsWith("GIT_")) continue;
+    if (value === undefined || key.toUpperCase().startsWith("GIT_")) continue;
     env[key] = value;
   }
   env.GIT_TERMINAL_PROMPT = "0";

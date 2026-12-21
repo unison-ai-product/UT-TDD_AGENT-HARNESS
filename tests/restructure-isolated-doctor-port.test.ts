@@ -131,7 +131,11 @@ describe("CANDIDATE-U-RCODEMOD-045 isolated doctor port", () => {
     expect(r).toMatchObject({ ok: false, code: "checkout_not_isolated" });
   });
 
-  it("keeps the live repo index byte-identical even when GIT_INDEX_FILE is inherited", async () => {
+  it.each([
+    "GIT_INDEX_FILE",
+    "git_index_file",
+    "Git_Index_File",
+  ])("keeps the live repo index byte-identical even when %s is inherited", async (envKey) => {
     const dir = mkdtempSync(join(tmpdir(), "u045-env-"));
     try {
       const repo = join(dir, "repo");
@@ -147,15 +151,15 @@ describe("CANDIDATE-U-RCODEMOD-045 isolated doctor port", () => {
       git(repo, "commit", "-q", "-am", "two");
       const realIndex = join(repo, ".git", "index");
       const indexBefore = readFileSync(realIndex);
-      const saved = process.env.GIT_INDEX_FILE;
-      process.env.GIT_INDEX_FILE = realIndex;
+      const saved = process.env[envKey];
+      process.env[envKey] = realIndex;
       try {
         const runner: DoctorRunner = async () => ({ ok: true, exitCode: 0, messages: [] });
         const r = await createIsolatedDoctorPort({ runner }).run({ repoRoot: repo, commit: older });
         expect(r).toMatchObject({ ok: true });
       } finally {
-        if (saved === undefined) delete process.env.GIT_INDEX_FILE;
-        else process.env.GIT_INDEX_FILE = saved;
+        if (saved === undefined) delete process.env[envKey];
+        else process.env[envKey] = saved;
       }
       expect(readFileSync(realIndex).equals(indexBefore)).toBe(true);
     } finally {

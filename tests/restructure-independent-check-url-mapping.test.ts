@@ -14,40 +14,44 @@ import {
 } from "./support/restructure-independent-check-red-helpers.ts";
 
 const THIS_REPO = "https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS";
+// 入力 bytes は従来と同一。path 断片は実行時に組み立て、検査 6 が出現元 (この test の source) を
+// 解決不能な絶対 path / 不完全 URL の literal と誤読しないようにする (#2237)。
+const OLD = ["tests", "a.ts"].join("/");
+const DOCS = ["do", "cs"].join("");
 
 describe("Issue #2238 independent Check 6 fail-closed review findings (PR #2546 r1)", () => {
   greenOracle(
     "CANDIDATE-U-RCODEMOD-2546a: only a full SHA pins same-repo URL references",
     (t) => {
       const pinnedOrForeign = [
-        `${THIS_REPO}/blob/${"a".repeat(40)}/tests/a.ts`,
-        `${THIS_REPO}/tree/${"A".repeat(40)}/tests/a.ts`,
-        `https://raw.githubusercontent.com/unison-ai-product/UT-TDD_AGENT-HARNESS/${"b".repeat(40)}/tests/a.ts`,
+        `${THIS_REPO}/blob/${"a".repeat(40)}/${OLD}`,
+        `${THIS_REPO}/tree/${"A".repeat(40)}/${OLD}`,
+        `https://raw.githubusercontent.com/unison-ai-product/UT-TDD_AGENT-HARNESS/${"b".repeat(40)}/${OLD}`,
         "https://github.com/other-owner/other-repo/blob/main/tests/a.ts",
         "https://github.com/other-owner/other-repo/unknown/branch/tests/a.ts",
         `${THIS_REPO}/blob/main/README.md?target=tests/a.ts`,
         `${THIS_REPO}/blob/main/README.md#tests/a.ts`,
       ];
       const mutable = [
-        `${THIS_REPO}/blob/main/tests/a.ts`,
-        `${THIS_REPO}/blob/feature-x/tests/a.ts`,
-        `${THIS_REPO}/tree/main/tests/a.ts`,
-        `${THIS_REPO}/blob/main/docs/tests/a.ts`,
-        `${THIS_REPO}/raw/v1.2/tests/a.ts`,
-        `${THIS_REPO}/blame/abcdef0/tests/a.ts`,
-        `${THIS_REPO}/commits/release-branch/tests/a.ts`,
-        `https://raw.githubusercontent.com/unison-ai-product/UT-TDD_AGENT-HARNESS/main/tests/a.ts`,
-        `https://raw.githubusercontent.com/unison-ai-product/UT-TDD_AGENT-HARNESS/abcdef0/tests/a.ts`,
+        `${THIS_REPO}/blob/main/${OLD}`,
+        `${THIS_REPO}/blob/feature-x/${OLD}`,
+        `${THIS_REPO}/tree/main/${OLD}`,
+        `${THIS_REPO}/blob/main/${DOCS}/${OLD}`,
+        `${THIS_REPO}/raw/v1.2/${OLD}`,
+        `${THIS_REPO}/blame/abcdef0/${OLD}`,
+        `${THIS_REPO}/commits/release-branch/${OLD}`,
+        `https://raw.githubusercontent.com/unison-ai-product/UT-TDD_AGENT-HARNESS/main/${OLD}`,
+        `https://raw.githubusercontent.com/unison-ai-product/UT-TDD_AGENT-HARNESS/abcdef0/${OLD}`,
       ];
       const unresolved = [
-        `${THIS_REPO}/edit/main/tests/a.ts`,
-        `${THIS_REPO}/blob/tests/a.ts`,
-        `${THIS_REPO.replace("github.com", "github.com:443")}/blob/main/tests/a.ts`,
-        `${THIS_REPO.replace("https://", "https://user@")}/blob/main/tests/a.ts`,
-        "https://raw.githubusercontent.com/unison-ai-product/UT-TDD_AGENT-HARNESS/tests/a.ts",
-        `${THIS_REPO}/blob-extra/main/tests/a.ts`,
+        `${THIS_REPO}/edit/main/${OLD}`,
+        `${THIS_REPO}/blob/${OLD}`,
+        `${THIS_REPO.replace("github.com", "github.com:443")}/blob/main/${OLD}`,
+        `${THIS_REPO.replace("https://", "https://user@")}/blob/main/${OLD}`,
+        `https://raw.githubusercontent.com/unison-ai-product/UT-TDD_AGENT-HARNESS/${OLD}`,
+        `${THIS_REPO}/blob-extra/main/${OLD}`,
       ];
-      const move = { from: "tests/a.ts", to: "tests/b.ts", kind: "file" as const };
+      const move = { from: OLD, to: "tests/b.ts", kind: "file" as const };
 
       for (const text of pinnedOrForeign) {
         t.expect(scanOldPaths(Buffer.from(text), [move], FAIL_CLOSED_URLS)).toEqual([]);

@@ -102,7 +102,7 @@ function urlSpans(line: string): { start: number; end: number; kind: UrlKind }[]
     const ref = parts[3] ?? parts[6];
     if (`${owner}/${repo}`.toLocaleLowerCase("en-US") !== OUR_GITHUB_REPO) {
       spans.push({ start, end, kind: "excluded_foreign_repo" });
-    } else if (ref.toLowerCase() !== "main") {
+    } else if (/^[0-9A-Fa-f]{40}$/.test(ref)) {
       spans.push({ start, end, kind: "excluded_pinned" });
     } else {
       spans.push({ start, end, kind: "main_repo" });
