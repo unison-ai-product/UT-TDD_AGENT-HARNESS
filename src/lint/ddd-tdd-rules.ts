@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import ts from "typescript";
 import { resolveVModelRoots } from "../shared/design-root.ts";
-import { listRootFiles } from "../shared/dual-root-docs.ts";
+import { listRootFiles, placedDocId } from "../shared/dual-root-docs.ts";
 import { importedSourceModule, lineOf, normalizePath, sourceModule } from "./shared.ts";
 
 export type DddTddDocScope = "source" | "test";
@@ -52,6 +52,10 @@ interface WorkflowRequirement {
   patterns: { pattern: RegExp; message: string }[];
 }
 
+// 診断に出す論理名 (旧配置の path)。読むときは resolvePlacedDoc で移動後の配置を先に引く (#2876)。
+const DDD_TDD_POLICY_PATH = "docs/governance/ddd-tdd-rules.md";
+const L8_INTEGRATION_TEST_DESIGN_PATH = "docs/test-design/harness/L8-integration-test-design.md";
+
 const REQUIRED_RULE_IDS = [
   "domain-boundary",
   "invariant-test-trace",
@@ -62,7 +66,7 @@ const REQUIRED_RULE_IDS = [
 
 const REQUIRED_WORKFLOW_DOCS: WorkflowRequirement[] = [
   {
-    path: normalizePath(join("docs", "governance", "ddd-tdd-rules.md")),
+    path: DDD_TDD_POLICY_PATH,
     patterns: [
       { pattern: /Workflow Placement/, message: "DDD/TDD SSoT must define workflow placement." },
       { pattern: /Forward L6/, message: "DDD/TDD SSoT must anchor Forward L6 timing." },
@@ -71,7 +75,7 @@ const REQUIRED_WORKFLOW_DOCS: WorkflowRequirement[] = [
     ],
   },
   {
-    path: normalizePath(join("docs", "process", "forward", "L00-L06-design-phase.md")),
+    path: "docs/process/forward/L00-L06-design-phase.md",
     patterns: [
       { pattern: /DDD-TDD-WORKFLOW/, message: "Forward workflow must carry DDD/TDD anchor." },
       {
@@ -81,7 +85,7 @@ const REQUIRED_WORKFLOW_DOCS: WorkflowRequirement[] = [
     ],
   },
   {
-    path: normalizePath(join("docs", "process", "modes", "add-feature.md")),
+    path: "docs/process/modes/add-feature.md",
     patterns: [
       {
         pattern: /DDD-TDD-WORKFLOW/,
@@ -96,7 +100,7 @@ const REQUIRED_WORKFLOW_DOCS: WorkflowRequirement[] = [
     ],
   },
   {
-    path: normalizePath(join("docs", "process", "modes", "README.md")),
+    path: "docs/process/modes/README.md",
     patterns: [
       { pattern: /DDD-TDD-WORKFLOW/, message: "Mode index must carry DDD/TDD anchor." },
       {
@@ -133,8 +137,11 @@ function collectDocs(repoRoot: string, relDir: string, scope: DddTddDocScope): D
   return docs.sort((a, b) => a.path.localeCompare(b.path));
 }
 
-function maybeRead(repoRoot: string, relPath: string): string {
-  const absPath = join(repoRoot, relPath);
+const resolvePlacedDoc = (root: string, path: string): string =>
+  existsSync(join(root, placedDocId(path))) ? join(root, placedDocId(path)) : join(root, path);
+
+function maybeRead(repoRoot: string, logicalPath: string): string {
+  const absPath = resolvePlacedDoc(repoRoot, logicalPath);
   return existsSync(absPath) ? readFileSync(absPath, "utf8") : "";
 }
 
@@ -148,8 +155,8 @@ function collectL7Text(repoRoot: string): string {
 }
 
 export function loadDddTddPolicy(repoRoot: string = process.cwd()): DddTddPolicy | null {
-  const path = normalizePath(join("docs", "governance", "ddd-tdd-rules.md"));
-  const absPath = join(repoRoot, path);
+  const path = DDD_TDD_POLICY_PATH;
+  const absPath = resolvePlacedDoc(repoRoot, path);
   if (!existsSync(absPath)) return null;
   const text = readFileSync(absPath, "utf8");
   const ruleIds = [...text.matchAll(/^\s*-\s+id:\s*([a-z0-9-]+)\s*$/gm)].map((m) => m[1]);
@@ -158,7 +165,7 @@ export function loadDddTddPolicy(repoRoot: string = process.cwd()): DddTddPolicy
 
 export function loadDddTddWorkflowDocs(repoRoot: string = process.cwd()): DddTddWorkflowDoc[] {
   return REQUIRED_WORKFLOW_DOCS.map((requirement) => {
-    const absPath = join(repoRoot, requirement.path);
+    const absPath = resolvePlacedDoc(repoRoot, requirement.path);
     const exists = existsSync(absPath);
     return {
       path: requirement.path,
@@ -174,10 +181,7 @@ export function loadDddTddInputs(repoRoot: string = process.cwd()): DddTddInputs
     workflowDocs: loadDddTddWorkflowDocs(repoRoot),
     docs: [...collectDocs(repoRoot, "src", "source"), ...collectDocs(repoRoot, "tests", "test")],
     l7Text: collectL7Text(repoRoot),
-    l8Text: maybeRead(
-      repoRoot,
-      normalizePath(join("docs", "test-design", "harness", "L8-integration-test-design.md")),
-    ),
+    l8Text: maybeRead(repoRoot, L8_INTEGRATION_TEST_DESIGN_PATH),
   };
 }
 
@@ -185,7 +189,7 @@ function policyViolations(policy: DddTddPolicy | null): DddTddViolation[] {
   if (!policy) {
     return [
       {
-        path: normalizePath(join("docs", "governance", "ddd-tdd-rules.md")),
+        path: DDD_TDD_POLICY_PATH,
         line: 1,
         rule: "ddd-tdd-policy-missing",
         message: "DDD/TDD SSoT document is missing.",
@@ -713,9 +717,7 @@ function integrationGwtViolations(l8Text: string): DddTddViolation[] {
   if (!headerMatch) {
     return [
       {
-        path: normalizePath(
-          join("docs", "test-design", "harness", "L8-integration-test-design.md"),
-        ),
+        path: L8_INTEGRATION_TEST_DESIGN_PATH,
         line: 1,
         rule: "integration-gwt",
         message: "L8 integration test design must define an IT-ID/Given/When/Then table.",
@@ -727,7 +729,7 @@ function integrationGwtViolations(l8Text: string): DddTddViolation[] {
   const violations: DddTddViolation[] = [];
   if (rows.length === 0) {
     violations.push({
-      path: normalizePath(join("docs", "test-design", "harness", "L8-integration-test-design.md")),
+      path: L8_INTEGRATION_TEST_DESIGN_PATH,
       line: l8Text.slice(0, headerMatch.index).split(/\r?\n/).length,
       rule: "integration-gwt",
       message: "L8 GWT table has no IT-* rows.",
@@ -740,7 +742,7 @@ function integrationGwtViolations(l8Text: string): DddTddViolation[] {
       .map((cell) => cell.trim());
     if (cells[1] && cells[2] && cells[3]) continue;
     violations.push({
-      path: normalizePath(join("docs", "test-design", "harness", "L8-integration-test-design.md")),
+      path: L8_INTEGRATION_TEST_DESIGN_PATH,
       line: l8Text.slice(0, l8Text.indexOf(row)).split(/\r?\n/).length,
       rule: "integration-gwt",
       message: `${cells[0] ?? "IT row"} must have non-empty Given, When, and Then cells.`,
@@ -763,7 +765,7 @@ const UNIT_ORACLE_SKELETON = /^(-|—|todo|tbd|placeholder|骨格|n\/a|wip)$/i;
  * 除く残り全セルを連結して評価する (inline `|` で expected が分割されても拾う、QA review Minor 反映)。
  */
 function unitOracleSubstanceViolations(l7Text: string): DddTddViolation[] {
-  const path = normalizePath(join("docs", "test-design", "harness", "L7-unit-test-design.md"));
+  const path = "docs/test-design/harness/L7-unit-test-design.md";
   const violations: DddTddViolation[] = [];
   for (const [index, line] of l7Text.split(/\r?\n/).entries()) {
     // 多セグメント oracle id を許容しつつ末尾 `-NNN` 必須 (`U-ID` ヘッダは末尾数字なしで除外)。

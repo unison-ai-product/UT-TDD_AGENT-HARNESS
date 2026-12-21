@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { parse as parseYaml } from "yaml";
+import { resolveDesignRoot } from "../shared/design-root.ts";
 import { listDualRootDocPaths } from "../shared/dual-root-docs.ts";
 import {
   type ArtifactRole,
@@ -277,13 +278,12 @@ export function loadDeferLedger(root = process.cwd()): DeferEntry[] {
 }
 
 /**
- * fr-unit-coverage.md (L6 FR Unit Coverage Matrix) で U-FR oracle が定義された FR の集合を返す。
- * `l6-fr-coverage` ゲートが「全 FR registry 行が L6 spec + 契約 + U-FR oracle に解決する」ことを
- * enforce する正本なので、ここに含まれる FR は L7 redirect 被覆でも substance-verified とみなす。
- * 行形式: `| FR-L1-NN | <spec> | <contract> | U-FR-L1-MM |`。
+ * 設計 root (移動後の配置を先に選ぶ、#2876) の L6 fr-unit-coverage.md で U-FR oracle が定義された FR の集合。
+ * `l6-fr-coverage` ゲートが「全 FR registry 行が L6 spec + 契約 + U-FR oracle に解決する」ことを enforce
+ * する正本なので、ここの FR は L7 redirect 被覆でも substance-verified とみなす。行形式: `| FR-L1-NN | <spec> | <contract> | U-FR-L1-MM |`。
  */
 export function loadFrUnitCoverageOracles(root = process.cwd()): Set<string> {
-  const path = join(root, "docs", "design", "harness", "L6-function-design", "fr-unit-coverage.md");
+  const path = join(root, resolveDesignRoot(root), "L6-function-design", "fr-unit-coverage.md");
   const oracles = new Set<string>();
   if (!existsSync(path)) return oracles;
   const coverageText = readFileSync(path, "utf8");
