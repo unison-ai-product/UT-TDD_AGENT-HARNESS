@@ -1,7 +1,7 @@
 ---
 layer: L6
 artifact_type: design_doc
-status: confirmed
+status: draft
 sub_doc: function-spec
 artifact_role: topic_cli_version_identity
 pair_artifact: docs/test-design/harness/L7-release-version-identity-test-design.md
@@ -40,7 +40,7 @@ DbC pre は無し (**never throws**)、post は表示が「識別済みの versi
   (launcher の再計算は `renderConsumerNodeWrapper` 内)。`validIdentity` (`src/setup/consumer-node-runtime.ts:364`) は key の完全一致を
   要求しないので、field を足しても旧 identity は引き続き valid である。
 - build は `__UT_TDD_BUNDLED__ = true` を define する (`scripts/build-node.mjs:71`)。source 実行では未定義。
-- source の `package.json` の version は `0.2.0-canary.1` (`package.json:3`)。これと公開した release tag のずれは本書の範囲外で、
+- source の `package.json` の version は SemVer として valid な値 (`parsePackageSemver`、`src/setup/package-semver.ts` で検証。特定の `0.2.0-canary.N` 系列を前提にしない。#2924 の `0.3.0-canary` bump を許容する)。`package.json` version、`package-lock.json` の top-level `.version` と `.packages[""].version`、git tag (対象時)、CLI `--version` は exact 一致を要求する (`U-RELVER-001`)。これと公開した release tag のずれは本書の範囲外で、
   #2272 が所有する (契約 6)。
 
 ## 契約

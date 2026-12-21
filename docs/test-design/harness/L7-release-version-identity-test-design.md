@@ -4,7 +4,7 @@ layer: L7
 executed_at_layer: L7
 pair_artifact: docs/design/harness/L6-function-design/
 parent_doc: docs/design/harness/L6-function-design/cli-version-identity.md
-status: confirmed
+status: draft
 plan_id: PLAN-L7-523-release-version-identity
 ---
 
@@ -24,7 +24,7 @@ RELVER candidate 007/008は未実装の負系候補として正規oracleへ昇�
 
 | Candidate | 独立変異・入力 | 期待結果 |
 | --- | --- | --- |
-| `U-RELVER-001` | root `package.json.version`、`package-lock.json` top-level `.version`、同 `.packages[""].version` を別々に読む | 三者が`0.2.0-canary.1`でexact一致し、CLI `--version`もexact一致。version定数の別実装0 |
+| `U-RELVER-001` | root `package.json.version`、`package-lock.json` top-level `.version`、同 `.packages[""].version` を別々に読む | version は既存 `parsePackageSemver` (`src/setup/package-semver.ts`、`src/setup/update-check.ts` から re-export) で SemVer として valid (非null)。`package.json.version`、`package-lock.json` top-level `.version`、`.packages[""].version`、git tag (対象時、`v<version>`) と CLI `--version` が exact 一致する。特定の version 値 (`0.2.0-canary.N` 等) を固定しない。version定数の別実装0 |
 | `U-RELVER-002` | 新package parserへ`0.2.0-canary.1`、numeric/non-numeric prerelease、stableを個別入力 | canonical package prereleaseをparseしSemVer precedenceどおり。stableは同core prereleaseより高い |
 | `U-RELVER-003` | package parserへleading `v`、空identifier、空白、不正leading zero、巨大numeric version | parse失敗をtyped/fail-open advisoryとして保持し、trim/coerceしない。既存stable tag parserは変更しない |
 | `U-RELVER-004` | sealed entriesのpackage欠落/重複、invalid JSON、version欠落/non-string | seal前typed deny、全remote write 0 |
