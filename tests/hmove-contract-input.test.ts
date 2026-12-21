@@ -41,11 +41,26 @@ const transformedRefs = [...expectedText.matchAll(/^\s*governance_artifact:\s*(\
   (m) => m[1],
 );
 
-function fixture(contract: Buffer) {
+function fixture(
+  contract: Buffer,
+  options: {
+    tableBase?: string;
+    duplicateFrom?: string;
+    hContractPath?: string;
+    extraT0?: boolean;
+  } = {},
+) {
   const repo = GitRepo.init();
   const t0 = repo.commit(repo.tree({ [contractPath]: { content: sourceBytes } }), []);
+  if (options.extraT0) repo.commit(repo.tree({ [contractPath]: { content: sourceBytes } }), [t0]);
   const parsed = JSON.parse(tableBytes.toString("utf8")) as Record<string, unknown>;
-  parsed.base_commit = t0;
+  parsed.base_commit = options.tableBase ?? t0;
+  if (options.duplicateFrom) {
+    const rows = parsed.moves as Array<Record<string, unknown>>;
+    const row = rows.find((entry) => entry.from === options.duplicateFrom);
+    if (!row) throw new Error(`missing move row ${options.duplicateFrom}`);
+    rows.push({ ...row });
+  }
   const fixtureTable = Buffer.from(`${JSON.stringify(parsed, null, 2)}\n`, "utf8");
   const fixtureDigest = `sha256:${createHash("sha256").update(fixtureTable).digest("hex")}`;
   const codemodCommit = repo.commit(
@@ -56,7 +71,7 @@ function fixture(contract: Buffer) {
   const hMove = repo.commit(
     repo.tree({
       [tablePath]: { content: fixtureTable },
-      [movedContractPath]: { content: contract },
+      [options.hContractPath ?? movedContractPath]: { content: contract },
     }),
     [t0],
     "H_move: transform governance artifact references",
@@ -129,6 +144,53 @@ describe("verifyHMoveContractInput with production-r2 governance artifact moves"
       };
       if (mutation === "wrong table digest") input.moveTableDigest = `sha256:${"0".repeat(64)}`;
       if (mutation === "wrong tree digest") input.hMoveTreeDigest = `sha1:${"0".repeat(40)}`;
+      expect(verifyHMoveContractInput(input)).toEqual({ ok: false, code: expectedCode });
+    } finally {
+      f.repo.cleanup();
+    }
+  });
+
+  it.each([
+    ["table base_commit differs from T0", "move_table_t0_mismatch"],
+    ["duplicate governance move row deletes one reference", "contract_transform_mismatch"],
+    ["ambiguous contract path move rows", "contract_path_mismatch"],
+    ["T0 names a different commit", "h_move_parent_mismatch"],
+    ["tree digest names another real tree", "h_move_tree_mismatch"],
+    ["contractPath names another path", "contract_path_mismatch"],
+  ] as const)("rejects %s", (label, expectedCode) => {
+    const moveFrom = "docs/test-design/harness/L8-integration-test-design.md";
+    const f = fixture(expectedBytes, {
+      ...(label === "table base_commit differs from T0" ? { tableBase: "0".repeat(40) } : {}),
+      ...(label === "duplicate governance move row deletes one reference"
+        ? { duplicateFrom: moveFrom }
+        : {}),
+      ...(label === "ambiguous contract path move rows"
+        ? { duplicateFrom: "docs/process/vmodel-contract.yaml" }
+        : {}),
+      ...(label === "ambiguous contract path move rows"
+        ? { hContractPath: "docs/process/vmodel-contract.yaml" }
+        : {}),
+      ...(label === "T0 names a different commit" ? { extraT0: true } : {}),
+    });
+    try {
+      const differentTree = f.repo.commit(f.repo.tree({ "other.txt": { content: "other\n" } }), []);
+      const input = {
+        repoRoot: f.repo.dir,
+        t0Commit: label === "T0 names a different commit" ? differentTree : f.t0,
+        codemodCommit: f.codemodCommit,
+        moveTablePath: tablePath,
+        moveTableDigest: f.fixtureDigest,
+        hMoveCommit: f.hMove,
+        hMoveTreeDigest:
+          label === "tree digest names another real tree"
+            ? f.repo.git(["rev-parse", `${differentTree}^{tree}`])
+            : f.treeDigest,
+        contractPath:
+          label === "contractPath names another path"
+            ? "docs/process/other-contract.yaml"
+            : movedContractPath,
+        sourceBytes: expectedBytes,
+      };
       expect(verifyHMoveContractInput(input)).toEqual({ ok: false, code: expectedCode });
     } finally {
       f.repo.cleanup();
