@@ -206,7 +206,11 @@ heavyBeforeAll(["git", 60000], () => {
         .sort((left, right) => right[1].lines - left[1].lines)[0];
       if (largest)
         largestBaselineFixture = copyLiveDocsWithBaseline("largest-baseline", largest[0]);
-      if (largestL7)
+      // 最大文書が L7 なら 2 つの fixture は同じ path に 1 行足した同一内容になる。checkDocSplit は
+      // fixture を読むだけなので 1 つを共有し、Windows で 60s を超えていた複製と git commit を半減する (#1809)。
+      if (largestL7 && largestBaselineFixture?.path === largestL7[0])
+        largestL7BaselineFixture = largestBaselineFixture;
+      else if (largestL7)
         largestL7BaselineFixture = copyLiveDocsWithBaseline("largest-l7-baseline", largestL7[0]);
     }
   }

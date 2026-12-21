@@ -138,11 +138,7 @@ export function makeMoveFixture(options: MoveFixtureOptions = {}): MoveFixture {
         : []),
     ];
     if (options.productionMoveTable)
-      moves = productionFixtureMoves(
-        root,
-        original,
-        options.productionWrongTestDesignTarget ?? false,
-      );
+      moves = productionFixtureMoves(root, original, options.postMoveTestDesign === "wrong-root");
     moves.sort((left, right) => Buffer.compare(Buffer.from(left.from), Buffer.from(right.from)));
     const moveTable = `${JSON.stringify(
       {
@@ -316,14 +312,14 @@ export function makeMoveFixture(options: MoveFixtureOptions = {}): MoveFixture {
               : "dev/docs/test-design/harness/L7-unit/y.md";
         mkdirSync(dirname(join(root, target)), { recursive: true });
         git(root, "mv", "docs/test-design/harness/y.md", target);
-        if (options.postMoveTestDesign === "extra-target")
-          writeRepoFile(root, "dev/docs/test-design/extra.md", "extra target\n");
-        if (options.postMoveTestDesign === "old-extra")
-          writeRepoFile(root, "docs/test-design/harness/rogue.md", "rogue residual\n");
-        if (options.postMoveTestDesign === "missing-trn")
-          git(root, "rm", "-q", "docs/test-design/harness/resource-kernel-fixture-manifest.yaml");
       }
     }
+    if (options.postMoveTestDesign === "extra-target")
+      writeRepoFile(root, "dev/docs/test-design/extra.md", "extra target\n");
+    if (options.postMoveTestDesign === "old-extra")
+      writeRepoFile(root, "docs/test-design/harness/rogue.md", "rogue residual\n");
+    if (options.postMoveTestDesign === "missing-trn")
+      git(root, "rm", "-q", "docs/test-design/harness/resource-kernel-fixture-manifest.yaml");
     if (protectedMove)
       writeRepoFile(
         root,
