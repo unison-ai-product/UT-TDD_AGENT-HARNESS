@@ -90,7 +90,7 @@ describe("read-only Git tree path scanner", () => {
     const scan = scanReferences({ repo, baseCommit: commit, moves });
 
     expect(scan.base_commit).toBe(commit);
-    expect(scan.summary.path).toBe(8);
+    expect(scan.summary.path).toBe(9);
     expect(scan.summary.relative).toBe(2);
     expect(
       scan.hits.filter((hit) => hit.kind === "relative").map((hit) => hit.resolvedPath),
@@ -107,7 +107,7 @@ describe("read-only Git tree path scanner", () => {
       "docs/archive/old.md",
       "docs/archive/path-link",
     ]);
-    expect(scan.summary.excluded_pinned).toBe(1);
+    expect(scan.summary.excluded_pinned).toBe(0);
     expect(scan.summary.excluded_foreign_repo).toBe(1);
     expect(scan.summary.blocked_binary).toBe(2);
     expect(scan.summary.blocked_link).toBe(1);
@@ -123,20 +123,22 @@ describe("read-only Git tree path scanner", () => {
       ),
     ).toBe(false);
     const sameLine = scan.hits.filter((hit) => hit.file === "docs/reference.md" && hit.line === 2);
-    expect(sameLine.map((hit) => hit.kind)).toContain("excluded_pinned");
     expect(sameLine.map((hit) => hit.kind)).toContain("path");
+    expect(sameLine.filter((hit) => hit.kind === "path")).toHaveLength(2);
     const spans = scan.hits.map((hit) => `${hit.file}:${hit.offset}:${hit.end}`);
     expect(new Set(spans).size).toBe(spans.length);
     expect(
       scan.fileSummaries.find((file) => file.file === "docs/archive/old.bin")?.disposition,
     ).toBe("excluded");
 
+    const entriesByPath = new Map(listTreeFiles(repo, commit).map((entry) => [entry.path, entry]));
+    const blobsByOid = readBlobs(repo, [...entriesByPath.values()]);
     for (const hit of scan.hits) {
       expect(hit.end).toBeGreaterThan(hit.offset);
       if (hit.line > 0) {
-        const entry = listTreeFiles(repo, commit).find((candidate) => candidate.path === hit.file);
+        const entry = entriesByPath.get(hit.file);
         expect(entry).toBeDefined();
-        const content = readBlobs(repo, [entry as NonNullable<typeof entry>]).get(entry?.oid ?? "");
+        const content = entry ? blobsByOid.get(entry.oid) : undefined;
         expect(content?.subarray(hit.offset, hit.end).toString("utf8")).toBe(hit.text);
       }
     }
@@ -474,5 +476,36 @@ describe("segment_split は区切りを持つ移動元だけに適用する (L6 
         text: basename,
       },
     ]);
+  });
+});
+
+describe("same-repository URL refs are pinned only at full SHA length (L6 §5 / L7 085, 089)", () => {
+  const move = {
+    from: "docs/templates/prompts",
+    to: "product/templates/prompts",
+    kind: "dir" as const,
+  };
+  const index = { moves: [move], files: new Set<string>(), dirs: new Set<string>() };
+  const url = (ref: string) =>
+    `https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/blob/${ref}/docs/templates/prompts/quickstart.md`;
+  const kinds = (line: string) =>
+    candidatesForLine(line, "README.md", index).map((hit) => hit.kind);
+
+  it.each(["main", "v1", "abc1234"])("treats mutable ref %s as a path occurrence", (ref) => {
+    expect(kinds(url(ref))).toEqual(["path"]);
+  });
+
+  it("treats a 40-character non-hex ref as mutable", () => {
+    expect(kinds(url("z".repeat(40)))).toEqual(["path"]);
+  });
+
+  it("excludes exactly a 40-hex SHA and keeps an adjacent bare occurrence", () => {
+    const line = `${url("0123456789abcdef0123456789abcdef01234567")}; docs/templates/prompts/quickstart.md`;
+    expect(kinds(line)).toEqual(["excluded_pinned", "path"]);
+  });
+
+  it("keeps a foreign repository excluded regardless of ref", () => {
+    const line = "https://github.com/example/other/blob/main/docs/templates/prompts/quickstart.md";
+    expect(kinds(line)).toEqual(["excluded_foreign_repo"]);
   });
 });
