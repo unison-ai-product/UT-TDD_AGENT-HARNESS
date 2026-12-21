@@ -1318,102 +1318,52 @@ function checkManifest({
   return { mandatoryIds, deferredIds };
 }
 
-export function evaluateRightArmStaticGate(
-  gate: string,
+function loadRightArmSlot(
+  key: string,
   repoRoot: string,
-  hMoveCheck?: HMoveContractCheckInput,
-): {
-  passed: boolean;
-  messages: string[];
-} {
-  const key = gate.trim().toUpperCase();
-  if (
-    key !== "G8" &&
-    key !== "G9" &&
-    key !== "G10" &&
-    key !== "G11" &&
-    key !== "G12" &&
-    key !== "G13" &&
-    key !== "G14"
-  ) {
-    return {
-      passed: false,
-      messages: [`right-arm-static - violation: no evaluator for ${key}`],
-    };
-  }
-  const registry = loadCompiledRightArmRegistry(
-    repoRoot,
-    hMoveCheck
-      ? hMoveContractSourceText(hMoveCheck)
-      : readGateAssetText(repoRoot, VMODEL_CONTRACT_PATH),
-  );
-  const obligation = registry.obligations.find((entry) => entry.gate === key);
-  if (!obligation) {
-    return {
-      passed: false,
-      messages: [`right-arm-static - violation: contract has no obligation for ${key}`],
-    };
-  }
-  const violations: string[] = [];
-  let g11Ids: Set<string> | undefined;
-  const slot =
-    key === "G11"
-      ? g11SlotContent(repoRoot, obligation)
-      : key === "G12"
-        ? g12SlotContent(repoRoot, obligation)
-        : key === "G13"
-          ? g13SlotContent(repoRoot, obligation)
-          : key === "G14"
-            ? g14SlotContent(repoRoot)
-            : key === "G10"
-              ? g10SlotContent(repoRoot, obligation)
-              : key === "G9"
-                ? g9SlotContent(repoRoot, obligation)
-                : g8SlotContent(repoRoot, obligation);
-  const slotDocTypeId =
-    key === "G11"
-      ? "DOC-L11-TRACE-UAT"
-      : key === "G12"
-        ? "DOC-L12-ACCEPTANCE"
-        : key === "G13"
-          ? "DOC-L13-PRODUCTION-OBSERVATION"
-          : key === "G14"
-            ? G14_STATIC_SLOT.docTypeId
-            : key === "G10"
-              ? "DOC-L10-UX-VALIDATION"
-              : key === "G9"
-                ? "DOC-L9-SYSTEM-TEST-DESIGN"
-                : "DOC-L8-INTEGRATION-TEST-DESIGN";
-  if (!slot) violations.push(`missing slot ${slotDocTypeId}`);
-  const content = slot ?? "";
-  const rows =
-    key === "G11"
-      ? parseG11CaseRows(content, violations)
-      : key === "G12"
-        ? parseG12CaseRows(content, violations)
-        : key === "G13"
-          ? parseG13CaseRows(content, violations)
-          : key === "G14"
-            ? parseG14CaseRows(content, violations)
-            : key === "G10"
-              ? parseG10CaseRows(content, violations)
-              : key === "G9"
-                ? parseG9CaseRows(content, violations)
-                : parseG8CaseRows(content, violations);
+  obligation: CompiledVerificationObligation,
+): [string, string] {
+  const definitions = {
+    G8: [() => g8SlotContent(repoRoot, obligation), "DOC-L8-INTEGRATION-TEST-DESIGN"],
+    G9: [() => g9SlotContent(repoRoot, obligation), "DOC-L9-SYSTEM-TEST-DESIGN"],
+    G10: [() => g10SlotContent(repoRoot, obligation), "DOC-L10-UX-VALIDATION"],
+    G11: [() => g11SlotContent(repoRoot, obligation), "DOC-L11-TRACE-UAT"],
+    G12: [() => g12SlotContent(repoRoot, obligation), "DOC-L12-ACCEPTANCE"],
+    G13: [() => g13SlotContent(repoRoot, obligation), "DOC-L13-PRODUCTION-OBSERVATION"],
+    G14: [() => g14SlotContent(repoRoot), G14_STATIC_SLOT.docTypeId],
+  } as const;
+  const [readSlot, docTypeId] = definitions[key as keyof typeof definitions] ?? definitions.G8;
+  return [readSlot() ?? "", docTypeId];
+}
+
+function validateRightArmCases(input: {
+  key: string;
+  repoRoot: string;
+  obligation: CompiledVerificationObligation;
+  content: string;
+  violations: string[];
+}): [Set<string>, Set<string> | undefined] {
+  const { key, repoRoot, obligation, content, violations } = input;
+  const parser = {
+    G8: parseG8CaseRows,
+    G9: parseG9CaseRows,
+    G10: parseG10CaseRows,
+    G11: parseG11CaseRows,
+    G12: parseG12CaseRows,
+    G13: parseG13CaseRows,
+    G14: parseG14CaseRows,
+  } as Record<string, typeof parseG8CaseRows>;
+  const rows = parser(content, violations);
   const caseIds = new Set(rows.map((row) => row.id));
-  checkCaseIds({
-    rows,
-    prefix: obligation.caseIdPrefix,
-    content,
-    violations,
-  });
+  checkCaseIds({ rows, prefix: obligation.caseIdPrefix, content, violations });
   const pairDocs = key === "G11" || key === "G12" ? loadPairDocs(repoRoot) : undefined;
   const pairIds =
     key === "G13" ? new Set<string>() : pairLayerIds(repoRoot, obligation.pairLayers, pairDocs);
+  let g11Ids: Set<string> | undefined;
   if (key === "G11") {
     const texts = g11L3Texts(repoRoot, pairDocs);
-    g11Ids = g11RequirementIds(texts);
     const citationIds = g11CitationIds(texts);
+    g11Ids = g11RequirementIds(texts);
     for (const id of citationIds) pairIds.add(id);
     const definedIds = allDesignIds(repoRoot);
     for (const id of citationIds) definedIds.add(id);
@@ -1437,11 +1387,10 @@ export function evaluateRightArmStaticGate(
     checkG14CaseTraces({ rows, pairIds, definedIds, l0CharterIds, violations });
     checkG9Families(rows, obligation.evidenceFamilies, violations);
   } else if (key === "G10") {
-    if (fmValue(content, "status") === "skipped") {
+    if (fmValue(content, "status") === "skipped")
       violations.push(
         "skipped slot DOC-L10-UX-VALIDATION: no consumer profile-selection authority (VMC-005)",
       );
-    }
     checkCaseTraces(rows, l2ScreenIds(repoRoot), violations);
   } else if (key === "G9") {
     checkG9CaseTraces({ rows, pairIds, definedIds: allDesignIds(repoRoot), violations });
@@ -1449,10 +1398,34 @@ export function evaluateRightArmStaticGate(
   } else {
     checkCaseTraces(rows, pairIds, violations);
   }
+  return [caseIds, g11Ids];
+}
+
+function validateRightArmEvidence(input: {
+  key: string;
+  repoRoot: string;
+  obligation: CompiledVerificationObligation;
+  caseIds: ReadonlySet<string>;
+  g11RequirementIds: ReadonlySet<string> | undefined;
+  violations: string[];
+}): number {
+  const { key, repoRoot, obligation, caseIds, g11RequirementIds, violations } = input;
   const evidenceDirectory = dirname(obligation.evidenceManifest).replaceAll("\\", "/");
   const files = manifestFiles(repoRoot, evidenceDirectory);
   if (files.length === 0) violations.push(`evidence manifest missing under ${evidenceDirectory}`);
   const evidenced = new Set<string>();
+  const deferCaseIdField =
+    (
+      {
+        G8: "it_id",
+        G9: "st_id",
+        G10: "uxv_id",
+        G11: "uat_id",
+        G12: "at_id",
+        G13: "smoke_id",
+        G14: "ot_id",
+      } as const
+    )[key as "G8" | "G9" | "G10" | "G11" | "G12" | "G13" | "G14"] ?? "it_id";
   for (const file of files) {
     const manifestResult = checkManifest({
       repoRoot,
@@ -1460,33 +1433,56 @@ export function evaluateRightArmStaticGate(
       evidenceDirectory,
       obligation,
       caseIds,
-      g11RequirementIds: g11Ids,
-      deferCaseIdField:
-        key === "G11"
-          ? "uat_id"
-          : key === "G12"
-            ? "at_id"
-            : key === "G13"
-              ? "smoke_id"
-              : key === "G14"
-                ? "ot_id"
-                : key === "G10"
-                  ? "uxv_id"
-                  : key === "G9"
-                    ? "st_id"
-                    : "it_id",
+      g11RequirementIds,
+      deferCaseIdField,
       violations,
     });
     for (const id of [...manifestResult.mandatoryIds, ...manifestResult.deferredIds])
       evidenced.add(id);
   }
-  for (const id of caseIds) {
-    if (!evidenced.has(id)) violations.push(`missing row evidence ${id}`);
-  }
+  for (const id of caseIds) if (!evidenced.has(id)) violations.push(`missing row evidence ${id}`);
+  return files.length;
+}
+
+export function evaluateRightArmStaticGate(
+  gate: string,
+  repoRoot: string,
+  hMoveCheck?: HMoveContractCheckInput,
+): {
+  passed: boolean;
+  messages: string[];
+} {
+  const key = gate.trim().toUpperCase();
+  if (!new Set(["G8", "G9", "G10", "G11", "G12", "G13", "G14"]).has(key))
+    return { passed: false, messages: [`right-arm-static - violation: no evaluator for ${key}`] };
+  const registry = loadCompiledRightArmRegistry(
+    repoRoot,
+    hMoveCheck
+      ? hMoveContractSourceText(hMoveCheck)
+      : readGateAssetText(repoRoot, VMODEL_CONTRACT_PATH),
+  );
+  const obligation = registry.obligations.find((entry) => entry.gate === key);
+  if (!obligation)
+    return {
+      passed: false,
+      messages: [`right-arm-static - violation: contract has no obligation for ${key}`],
+    };
+  const violations: string[] = [];
+  const slot = loadRightArmSlot(key, repoRoot, obligation);
+  if (!slot[0]) violations.push(`missing slot ${slot[1]}`);
+  const cases = validateRightArmCases({ key, repoRoot, obligation, content: slot[0], violations });
+  const manifestCount = validateRightArmEvidence({
+    key,
+    repoRoot,
+    obligation,
+    caseIds: cases[0],
+    g11RequirementIds: cases[1],
+    violations,
+  });
   const messages =
     violations.length > 0
       ? [`right-arm-static - violation: ${violations.join("; ")}`]
-      : [`right-arm-static - OK (${key}, cases=${caseIds.size}, manifests=${files.length})`];
+      : [`right-arm-static - OK (${key}, cases=${cases[0].size}, manifests=${manifestCount})`];
   messages.push(`未判定 (review): ${obligation.approvalRole}`);
   return { passed: violations.length === 0, messages };
 }
