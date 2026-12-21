@@ -55,7 +55,8 @@ doc-split は `docs/design/harness` と `docs/test-design/harness` だけを走�
   - `layer-doc` は責務の名前を持たない (`doc-split-gate.md` §3) ので、2 行目の先頭は `責務ごとに、入口 <入口> を残したまま ...` とする。
 
 - 分ける責務の名前の選び方 (出現順の後ろから `max(1, 超過個数)` 個) は `doc-split-gate.md` §6 のまま。
-- consumer の test-design 側の文書には、「責務ごとのファイルに分け、`pair_artifact` を dir の集合参照にする」と書く。`design-split-family.md` §4 のとおり、rule 3 は dir 集合参照を既に受け付けるので、子の `split_of` は求めない。
+- **`<名前>` の規則 (子のファイル名)**: `l6-topic` / `l7-topic` では、選んだ責務の名前の先頭 1 個を `doc-split-gate.md` §6 と同じ kebab-case にしたものを `<名前>` として文面に出す (空になれば `topic`)。2 個以上選んだときは、残りの責務も同じ規則で 1 つずつ別の兄弟ファイルにする。`layer-doc` は責務の名前を持たないので、文面には字面のとおり `<名前>` を出し、分割する担当が決める。決めるときの制約は次のとおり (指示であり、検査は #1530 が持つ)。(1) 小文字の英数字とハイフンだけの kebab-case。(2) 同じ `<子の dir>` の中で一意。(3) 入口の basename と同じにしない。
+- consumer の test-design 側の文書には、「責務ごとのファイルに分け、`pair_artifact` を dir の集合参照にする」と書く。分ける先の dir は、超過した文書を置いている dir (たとえば `docs/test-design/L7-unit/`) とし、文面の末尾に `分ける先: <その dir>/` を足す。新しい dir を作らず、`<testDesignRoot>` 直下へ移さない。dir の集合参照は、その dir を 1 つの集合として `pair_artifact` に書く形で、子ファイルの名前は `<名前>` の規則 (上) に従う。`design-split-family.md` §4 のとおり、rule 3 は dir 集合参照を既に受け付けるので、子の `split_of` は求めない。
 - 子 (`split_of` を持つ文書) は個別に測る。走査は再帰的で (`doc-split-gate.md` §2)、`measureDoc` は 1 文書の本文だけを測る。入口の行数・責務の数に子を足さない。子が上限を超えれば、子が `new-doc-over-limit` になり、2 行目は上の「子」の場合の文面になる。
 - 分割後の文書が pair と trace の束縛から外れないことは、#1530 の実装が担う。本書は是正の文面でその形を指すだけで、検査を足さない。
 
@@ -64,9 +65,10 @@ doc-split は `docs/design/harness` と `docs/test-design/harness` だけを走�
 `docs/governance/doc-split-baseline.json` が作業木に無いとき、`loadCurrentBaseline` (`src/lint/doc-split-inputs.ts:141`) は空の baseline `{}` を返す (`:143`)。これを正規の動作として固定する。
 
 - 全文書は baseline に無い文書として、`DOC_SPLIT_LIMITS` の class の上限で直接判定する (`new-doc-over-limit`)。baseline のファイルは不要で、作らせない。
-- baseline のファイルが作業木に無いときは、git の入力 (`previousBaseline`、`mergeBaseMeasures`) の読み取り失敗を `doc-split-baseline-base-unreadable` にしない。`origin/main` や merge-base を持たない consumer の repo で、検査が常に落ちるのを防ぐためである。`previousBaseline = null`、`mergeBaseMeasures = null` を渡す。baseline が空なので、baseline 由来の finding (`doc-split-baseline-grown`・`doc-split-initial-baseline-*`・`doc-split-stale-baseline`) は出ない。
+- baseline のファイルが作業木に無いときは、git の入力 (`previousBaseline`、`mergeBaseMeasures`) の読み取り失敗を `doc-split-baseline-base-unreadable` にするかどうかを、次の「緩和の条件」の 1 つだけで決める。`origin/main` や merge-base を持たない consumer の repo で、検査が常に落ちるのを防ぐためである。緩和するときは `previousBaseline = null`、`mergeBaseMeasures = null` を渡す。baseline が空なので、baseline 由来の finding (`doc-split-baseline-grown`・`doc-split-initial-baseline-*`・`doc-split-stale-baseline`) は出ない。
 - `renames` (`doc-split-class-changed`) は、merge-base を解決できるときだけ従来どおり読む。解決できないときは空で、finding にしない。
-- baseline のファイルが作業木にあるとき (本体、または consumer が自分で置いたとき) は、`doc-split-gate.md` §5 の規則がそのまま働く。`origin/main` が無い、または merge-base を解決できないときは、従来どおり `doc-split-baseline-base-unreadable` で fail-close する (git の読み取り失敗を許すのは、baseline のファイルが無いときだけである)。読めない・解釈できないときの `doc-split-input-unreadable` も変えない。
+- **緩和の条件 (これが唯一の条件)**: baseline のファイルが作業木に無く、かつ次のどちらかのときだけ緩和する。(i) merge-base 自体を持たない (`origin/main` が無い、履歴が無い、merge-base を解決できない) repo。(ii) merge-base を解決でき、git の成功した読み取りで、merge-base にも baseline のファイルが無いと確かめられた repo。上記以外は緩和せず `doc-split-baseline-base-unreadable` で fail-close する。具体的には、merge-base を解決でき、そこに baseline のファイルがあるのに作業木で消えているとき (reason `baseline-deleted`。baseline を消すだけで上限を外せてはならない) と、merge-base に baseline があるかを git が確かめられないとき (読み取りの失敗) である。
+- baseline のファイルが作業木にあるとき (本体、または consumer が自分で置いたとき) は、`doc-split-gate.md` §5 の規則がそのまま働く。consumer でも、`previousBaseline` と `mergeBaseMeasures` の比較元を読めなければ `doc-split-baseline-base-unreadable` で fail-close し、空の baseline や `null` に落として通さない。`origin/main` が無い、または merge-base を解決できないときは、従来どおり `doc-split-baseline-base-unreadable` で fail-close する (git の読み取り失敗を許すのは、上の「緩和の条件」を満たすときだけである)。読めない・解釈できないときの `doc-split-input-unreadable` も変えない。
 - 走査対象が 1 本も無いときの `doc-split-input-unreadable` (`no-sources`) も従来どおり。
 
 ## 5. 閾値は上書きできない (決定 2)
@@ -112,4 +114,4 @@ consumer 向けの分割の目安と書き方は、Pack に同梱済みの `docs
 - pre: 入力は repo root と、そこから解決した `roots` である。読み取りだけを行いファイルを書かない (§9)。
 - post: 本体では現行と同じ結果になる。consumer では `roots` 配下の `.md` が測られ、baseline が無くても例外にならず `ok` が決まる (§9)。
 - invariant: 閾値を変える入力は存在せず、baseline の有無で上限が緩まない (§7)。
-- oracle: CANDIDATE-U-CDSPLIT-001〜010 が上記を固定する。
+- oracle: CANDIDATE-U-CDSPLIT-001〜014 が上記を固定する。
