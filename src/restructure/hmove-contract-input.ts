@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { TextDecoder } from "node:util";
 import YAML from "yaml";
+import { VMODEL_CONTRACT_SCHEMA_V1 } from "../vmodel-contract/application/contract-compiler.ts";
 import { VMODEL_CONTRACT_SCHEMA_V2 } from "../vmodel-contract/application/contract-compiler-v2.ts";
 
 export interface HMoveContractCheckInput {
@@ -33,7 +34,8 @@ export function hMoveContractSourceText(input?: HMoveContractCheckInput): string
   const parsed = YAML.parse(new TextDecoder("utf-8", { fatal: true }).decode(input.sourceBytes));
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed))
     throw new Error("h_move_contract_invalid");
-  if (parsed.schema_version !== 1) throw new Error("h_move_contract_schema_not_v1");
+  if (parsed.schema_version !== VMODEL_CONTRACT_SCHEMA_V1)
+    throw new Error("h_move_contract_schema_not_v1");
   return YAML.stringify({ ...parsed, schema_version: VMODEL_CONTRACT_SCHEMA_V2 });
 }
 

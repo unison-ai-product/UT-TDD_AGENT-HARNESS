@@ -14,6 +14,8 @@ import {
 } from "./contract-compiler-core.ts";
 import { compileRightArmContractV2, VMODEL_CONTRACT_SCHEMA_V2 } from "./contract-compiler-v2.ts";
 
+export const VMODEL_CONTRACT_SCHEMA_V1 = "ut-tdd.vmodel-contract/v1";
+
 export {
   type CompiledLegacyObligation,
   type CompiledPairException,

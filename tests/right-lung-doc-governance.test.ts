@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import YAML from "yaml";
 import {
@@ -5,6 +6,8 @@ import {
   loadRightLungDocGovernanceInput,
 } from "../src/lint/right-lung-doc-governance.ts";
 import { hMoveContractSourceText } from "../src/restructure/hmove-contract-input.ts";
+import { loadCompiledRightArmRegistry } from "../src/vmodel-contract/adapters/yaml-contract-loader.ts";
+import { VMODEL_CONTRACT_SCHEMA_V1 } from "../src/vmodel-contract/application/contract-compiler.ts";
 import { VMODEL_CONTRACT_SCHEMA_V2 } from "../src/vmodel-contract/application/contract-compiler-v2.ts";
 
 const completeDoc = `
@@ -27,7 +30,7 @@ verification_design: environment, data reality, measurement, evaluation, and pro
 
 describe("right-lung doc governance lint", () => {
   it("keeps ordinary contract loading on v1 and creates only an in-memory v2 copy for H_move", () => {
-    const bytes = new TextEncoder().encode("schema_version: 1\nobligations: []\n");
+    const bytes = readFileSync("docs/process/vmodel-contract.yaml");
     const ordinary = hMoveContractSourceText();
     const transitional = hMoveContractSourceText({
       t0Commit: "a".repeat(40),
@@ -37,18 +40,31 @@ describe("right-lung doc governance lint", () => {
       sourceBytes: bytes,
     });
     expect(ordinary).toBeUndefined();
-    expect(YAML.parse(transitional as string)).toEqual({
+    expect(YAML.parse(transitional as string)).toMatchObject({
       schema_version: VMODEL_CONTRACT_SCHEMA_V2,
-      obligations: [],
     });
-    expect(new TextDecoder().decode(bytes)).toContain("schema_version: 1");
+    expect(
+      loadCompiledRightArmRegistry(process.cwd(), transitional).obligations.length,
+    ).toBeGreaterThan(0);
+    expect(new TextDecoder().decode(bytes)).toContain(
+      `schema_version: ${VMODEL_CONTRACT_SCHEMA_V1}`,
+    );
     expect(() =>
       hMoveContractSourceText({
         t0Commit: "a".repeat(40),
         moveTableDigest: `sha256:${"b".repeat(64)}`,
         hMoveTreeDigest: "c".repeat(40),
         contractPath: "dev/docs/process/vmodel-contract.yaml",
-        sourceBytes: new TextEncoder().encode("schema_version: 2\nobligations: []\n"),
+        sourceBytes: new TextEncoder().encode("schema_version: 1\nobligations: []\n"),
+      }),
+    ).toThrow("h_move_contract_schema_not_v1");
+    expect(() =>
+      hMoveContractSourceText({
+        t0Commit: "a".repeat(40),
+        moveTableDigest: `sha256:${"b".repeat(64)}`,
+        hMoveTreeDigest: "c".repeat(40),
+        contractPath: "dev/docs/process/vmodel-contract.yaml",
+        sourceBytes: new TextEncoder().encode("schema_version: ut-tdd.vmodel-contract/v2\n"),
       }),
     ).toThrow("h_move_contract_schema_not_v1");
   });
