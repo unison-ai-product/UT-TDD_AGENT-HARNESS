@@ -4,7 +4,6 @@ import { isAbsolute, relative, resolve } from "node:path";
 export interface G8IntegrationWorkflowInput {
   repoRoot?: string;
   evidencePathExists?: (path: string) => boolean;
-  evidencePathPrefixAllowed?: (path: string) => boolean;
   l8TestDesign: string;
   gatesMd: string;
   evidenceManifests: G8IntegrationEvidenceManifest[];
@@ -206,7 +205,6 @@ function pathExistsInsideRepo(
   repoRoot: string | undefined,
   path: string,
   evidencePathExists?: (path: string) => boolean,
-  _evidencePathPrefixAllowed?: (path: string) => boolean,
 ): boolean {
   if (!repoRoot || !path || isAbsolute(path)) return false;
   const resolved = resolve(repoRoot, path);
@@ -224,7 +222,6 @@ function validateManifest(
   manifest: G8IntegrationEvidenceManifest,
   repoRoot: string | undefined,
   evidencePathExists?: (path: string) => boolean,
-  evidencePathPrefixAllowed?: (path: string) => boolean,
   expected: G8EvidenceManifestExpectation = {
     gate: "G8",
     schemaVersion: EVIDENCE_MANIFEST_SCHEMA,
@@ -265,12 +262,7 @@ function validateManifest(
         `${manifest.manifest_path}: command ${command.command_id} evidence_path missing`,
       );
     }
-    if (
-      !(
-        evidencePathPrefixAllowed?.(command.evidence_path) ??
-        hasAllowedEvidencePrefix(command.evidence_path)
-      )
-    ) {
+    if (!hasAllowedEvidencePrefix(command.evidence_path)) {
       violations.push(
         `${manifest.manifest_path}: command ${command.command_id} evidence_path prefix not allowed`,
       );
@@ -300,7 +292,7 @@ function validateManifest(
           `${manifest.manifest_path}: coverage ${mandatoryItId} path missing: ${evidencePath}`,
         );
       }
-      if (!(evidencePathPrefixAllowed?.(evidencePath) ?? hasAllowedEvidencePrefix(evidencePath))) {
+      if (!hasAllowedEvidencePrefix(evidencePath)) {
         violations.push(
           `${manifest.manifest_path}: coverage ${mandatoryItId} path prefix not allowed: ${evidencePath}`,
         );
@@ -382,14 +374,7 @@ export function analyzeG8IntegrationWorkflow(
     }
   }
   for (const manifest of input.evidenceManifests) {
-    violations.push(
-      ...validateManifest(
-        manifest,
-        input.repoRoot,
-        input.evidencePathExists,
-        input.evidencePathPrefixAllowed,
-      ),
-    );
+    violations.push(...validateManifest(manifest, input.repoRoot, input.evidencePathExists));
   }
 
   return {

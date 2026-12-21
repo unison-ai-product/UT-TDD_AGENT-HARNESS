@@ -1,9 +1,6 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import {
-  createHMoveEvidencePathResolver,
-  hMoveEvidencePathHasLegacyPrefix,
-} from "../src/restructure/hmove-contract-input.ts";
+import { createHMoveEvidencePathResolver } from "../src/restructure/hmove-contract-input.ts";
 import { GitRepo } from "./support/restructure-tree-hash-fixture.ts";
 
 function check(rows: Array<{ from: string; to: string; kind: "file" | "dir" }>, files: string[]) {
@@ -40,10 +37,9 @@ describe("H_move evidence path resolver", () => {
     try {
       const exists = createHMoveEvidencePathResolver(f.input);
       expect(exists("tests/legacy.json")).toBe(true);
+      expect(exists("dev/tests/legacy.json")).toBe(false);
+      expect(exists("dev/tests/direct.json")).toBe(false);
       expect(exists("docs/tokens.yaml")).toBe(true);
-      expect(hMoveEvidencePathHasLegacyPrefix(both.input, "dev/tests/legacy.json")).toBe(true);
-      expect(hMoveEvidencePathHasLegacyPrefix(both.input, "dev/tests/direct.json")).toBe(false);
-      expect(hMoveEvidencePathHasLegacyPrefix(both.input, "dev/docs/direct.json")).toBe(false);
       expect(exists("../escape.json")).toBe(false);
       expect(exists("outside/file.json")).toBe(false);
     } finally {
