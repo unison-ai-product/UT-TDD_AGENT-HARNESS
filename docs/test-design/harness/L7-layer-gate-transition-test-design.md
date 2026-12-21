@@ -2,7 +2,7 @@
 layer: L7
 executed_at_layer: L7
 artifact_type: test_design
-status: confirmed
+status: draft
 pair_artifact: docs/design/harness/L6-function-design/layer-gate-transition.md
 related_function: src/vmodel-contract/application/contract-compiler.ts
 issue: 2848
@@ -31,4 +31,4 @@ L6 の対: `docs/design/harness/L6-function-design/layer-gate-transition.md`。�
 
 ## 対象範囲と上流判断候補
 
-fixture は正本 YAML のコピーと合成証跡を使う。candidate 001/007/008/009 は H_move の純粋な contract compiler と、`loadCompiledRightArmRegistry` を呼ぶ実 doctor/gate 経路の両方を検査し、片方だけの成功を認めない。repository の contract/registry を変更せず、H_move 実物や codemod report に入力 copy を書き戻さない。候補001〜009は L6/L7 凍結まで draft とする。#2323 が H_move と後続段階の4段階表を所有し、本書はその表を参照して path-only compiler 入力だけを検査する。H_move は schema v1 のまま保ち、中間 v2 contract は検証時にだけ YAML の copy から memory 上で作る。schema v1 は既存 output と `docs/` strict path を維持し、v2 は表に基づく path-only topology と最終 topology をそれぞれ扱う。H_move の実経路は契約YAMLの path を凍結表から選び、T0由来期待値と比較し、保存済みpathを二度変換しない。G8 は既存 compiler の `G${layer number}` 規則、discrepancy register の `ok` は既存 FR-067/AC-080 から導く。旧 L8/G8 integration (`QA/TL`) は新 L9 に保全し、G11/G12 の両証跡は一つの L12 entry で保持する。新 L8 は control が決めた A=tl / `approval_role: TL/reviewer` を使う。#2845 の L8固有 as-built 文書非必須と #2339 の exact frozen head 保護を守る。compiler 必須 `governance_artifact` は既存 #2481 L7 正本を参照し、新しい文書は追加しない。as-built generation、別台帳、署名は要求しない。
+fixture は正本 YAML のコピーと合成証跡を使う。candidate 001/007/008/009 は H_move の純粋な contract compiler と、`loadCompiledRightArmRegistry` を呼ぶ実 doctor/gate 経路の両方を検査し、片方だけの成功を認めない。repository の contract/registry を変更せず、H_move 実物や codemod report に入力 copy を書き戻さない。008/009では旧証跡3点を既存sidecarの `tests/` 許可prefixごとに個別keepし、原本不変を確認する。元prefix・一意な実移動先のH_move tree内実在と、移動先直接指定拒否を実表で検査し、tokens.yaml/ui-standard.md個別欠落、不正context、経路欠落の負例を含める。5つの実呼出点を観測し右腕経路G10も含め、通常経路v1維持と純関数だけの成功拒否を確認する。候補001〜009は L6/L7 凍結まで draft とする。#2323 が H_move と後続段階の4段階表を所有し、本書はその表を参照して path-only compiler 入力だけを検査する。H_move は schema v1 のまま保ち、中間 v2 contract は検証時にだけ YAML の copy から memory 上で作る。schema v1 は既存 output と `docs/` strict path を維持し、v2 は表に基づく path-only topology と最終 topology をそれぞれ扱う。H_move の実経路は契約YAMLの path を凍結表から選び、T0由来期待値と比較し、保存済みpathを二度変換しない。G8 は既存 compiler の `G${layer number}` 規則、discrepancy register の `ok` は既存 FR-067/AC-080 から導く。旧 L8/G8 integration (`QA/TL`) は新 L9 に保全し、G11/G12 の両証跡は一つの L12 entry で保持する。新 L8 は control が決めた A=tl / `approval_role: TL/reviewer` を使う。#2845 の L8固有 as-built 文書非必須と #2339 の exact frozen head 保護を守る。compiler 必須 `governance_artifact` は既存 #2481 L7 正本を参照し、新しい文書は追加しない。as-built generation、別台帳、署名は要求しない。
