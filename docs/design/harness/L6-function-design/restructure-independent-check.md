@@ -1,7 +1,7 @@
 ---
 layer: L6
 artifact_type: design_doc
-status: confirmed
+status: draft
 sub_doc: function-spec
 artifact_role: topic_restructure_independent_check
 pair_artifact: docs/test-design/harness/L7-restructure-codemod-test-design.md
@@ -91,6 +91,16 @@ URL を filesystem absolute spelling の判定より先に構文分類する。�
 raw scan が candidate movable old full path を含むと認めた URL 以外の absolute spelling は、trusted root で検証した canonical root の直後に `/` または `\\` の path separator がある境界一致の場合に限り、その root 相対 path として扱う。該当 candidate が root 自身だけ、root の文字列だけを接頭辞として持つ境界不一致、root 外、または absolute path として一意に解析できない場合は、old path suffix として無視せず `absolute_path_unresolved` で fail-close する。candidate を含まない unrelated absolute path はこの規則の対象外。trusted root の欠落・不一致も §9.6 のとおり candidate absolute path を解決しない。
 
 検査 6 は absolute path を含む文字列から repo 外部の情報を探さない。URL の same-repo / pinned / foreign 分類は §5 が所有し、URL を root-relative filesystem path に読み替えない。
+
+### 6.1 導入先の CODEOWNERS のルート指定（#2237・#2238）
+
+検査6は filesystem path を正規化する前に、導入先リポジトリの QA 担当を指定するパターンだけを次の条件で識別する。対象は T0 の `docs/templates/github/team/CODEOWNERS` と `src/setup/templates.ts` のみ。検査器が T0 と有効 tree と exact H の blob を直接読み、凍結した移動表から各元ファイルの H 側のパスを一意に導く。非移動なら元パスを使う。変換器の分類結果や keep の申告を根拠にしない。
+
+1. どの tree にも両方の対象がない fixture では通常の §6 を使う。一方でも対象がある場合は両経路を照合する。ファイルや指定行が消えた場合も検出するため、raw hit の有無にかかわらず照合する。
+2. パターンは区切り文字 `/`、ディレクトリ名 `tests`、区切り文字 `/` をこの順に連結したものに限る。CODEOWNERS 側は行頭のパターン、1個以上の空白またはタブ、`{{QA_TEAM}}` だけからなる行。TS 側は `"team/CODEOWNERS"` のテンプレート配列内で、パターンと `{{QA_TEAM}}` を半角空白1個で結んだ二重引用符の文字列要素1個だけの行（行頭の字下げと末尾のカンマを許す）。コメントや別の配列は対象外。
+3. 各経路にこの指定が1回だけあり、T0・有効 tree・H でその行の bytes（行末の改行を除く）が一致すること。検査対象から区別できるのは各 H blob 内の当該パターンの byte 範囲に一致する出現だけである。同じ行や同じファイルの他の出現をまとめて許可しない。
+
+経路の不一致、非一意な導出、指定の欠落・重複・改変は `absolute_path_unresolved` で検査6を失敗させる。別用途の同じ文字列と一般の絶対パスには従来の §6 を適用する。検査8の判定と配布するテンプレートの内容は変えない。
 
 ## 7. 対の L7
 
