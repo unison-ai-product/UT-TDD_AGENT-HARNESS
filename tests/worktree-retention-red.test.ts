@@ -264,11 +264,11 @@ async function reapDirtyFixtureAndInspect() {
 }
 
 describe("issue #384 first Red: worktree reap safety preconditions", () => {
-  it.fails("CANDIDATE-U-WTLIFE-042 reap-side subset: records meta, preserves bytes, and protects staged B from GC", async () => {
+  it("CANDIDATE-U-WTLIFE-042 reap-side subset: records meta, preserves bytes, and protects staged B from GC", async () => {
     await reapDirtyFixtureAndInspect();
   });
 
-  it.skipIf(process.platform !== "win32").fails(
+  it.skipIf(process.platform !== "win32")(
     "CANDIDATE-U-WTLIFE-005 #661 S5 reap-side subset: consumer preserves the real junction target when moving the worktree",
     async () => runConsumerReapJunctionRed(await reapWorktree()),
   );
