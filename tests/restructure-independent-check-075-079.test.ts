@@ -320,9 +320,9 @@ describe("Issue #2238 independent Check 6 public contract", () => {
   greenOracle("remap relative import after only the importing file moves", (t) => {
     const sourceFile = "tests/tracked-canonical.test.ts";
     const importPrefix =
-      'import {\n  tracked,\n} from\n  "../src/lint/tracked-canonical.ts";\n// keep ';
+      'import {\n  tracked,\n} from\n  "../src/lint/tracked-canonical.ts";\nvi.mock("../src/lint/tracked-canonical.ts");\n// keep ';
     const rewrittenPrefix =
-      'import {\n  tracked,\n} from\n  "../../src/lint/tracked-canonical.ts";\n// keep ';
+      'import {\n  tracked,\n} from\n  "../../src/lint/tracked-canonical.ts";\nvi.mock("../../src/lint/tracked-canonical.ts");\n// keep ';
     withScenario(
       (fixture) => {
         const noOpOffset = Buffer.byteLength(importPrefix);
@@ -347,6 +347,54 @@ describe("Issue #2238 independent Check 6 public contract", () => {
         [sourceFile]: { content: `${importPrefix}tests/a.test.ts\n` },
         "src/lint/tracked-canonical.ts": { content: "export const tracked = true;\n" },
       },
+    );
+  });
+
+  greenOracle("remap same-folder Markdown link after both linked files move", (t) => {
+    const sourceFile = "docs/test-design/harness/L7-plan-mechanism-retirement-test-design.md";
+    const targetFile = "docs/test-design/harness/L7-s7-36-retirement-freeze-test-design.md";
+    const destination = "docs/test-design/harness/L7-unit";
+    const sourceContent =
+      "[related](./L7-s7-36-retirement-freeze-test-design.md)\nkeep tests/a.test.ts\n";
+    const headContent =
+      "[related](L7-s7-36-retirement-freeze-test-design.md)\nkeep tests/a.test.ts\n";
+    const sourcePrefix = "[related](./L7-s7-36-retirement-freeze-test-design.md)\nkeep ";
+    const headPrefix = "[related](L7-s7-36-retirement-freeze-test-design.md)\nkeep ";
+    withScenario(
+      (fixture) => {
+        const head = makeHead(fixture, {
+          ...fixture.expectedFiles,
+          [`${destination}/L7-plan-mechanism-retirement-test-design.md`]: { content: headContent },
+        });
+        const report = makeReport(fixture, head, [
+          {
+            file: sourceFile,
+            offset: Buffer.byteLength(sourcePrefix),
+            headOffset: Buffer.byteLength(headPrefix),
+            text: "tests/a.test.ts",
+          },
+        ]);
+        assertAdmitted(t, check6(t, fixture, head, report));
+      },
+      {
+        [sourceFile]: { content: sourceContent },
+        [targetFile]: { content: "target\n" },
+        "tests/a.test.ts": { content: "test\n" },
+      },
+      undefined,
+      [
+        {
+          from: sourceFile,
+          to: `${destination}/L7-plan-mechanism-retirement-test-design.md`,
+          kind: "file",
+        },
+        {
+          from: targetFile,
+          to: `${destination}/L7-s7-36-retirement-freeze-test-design.md`,
+          kind: "file",
+        },
+        { from: "tests", to: "dev/tests", kind: "dir" },
+      ],
     );
   });
 });

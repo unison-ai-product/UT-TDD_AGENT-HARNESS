@@ -106,23 +106,34 @@ function relativeSpecifierEdits(
   const isMarkdown = /\.mdx?$/i.test(sourceFile);
   const isCode = /\.(?:[cm]?[jt]sx?)$/i.test(sourceFile);
   if (!isMarkdown && !isCode) return [];
-  const expression = /(?:\.\.\/|\.\/)(?:[A-Za-z0-9._-]+\/)*[A-Za-z0-9._-]+(?:\.[A-Za-z0-9._-]+)?/g;
+  const expression = isMarkdown
+    ? /\]\(\s*<?([^\s?#)>]+)(?:[?#][^\s)>]*)?>?\s*\)/g
+    : /(?:\.\.\/|\.\/)(?:[A-Za-z0-9._-]+\/)*[A-Za-z0-9._-]+(?:\.[A-Za-z0-9._-]+)?/g;
   const edits: Array<{ offset: number; length: number; expect: Buffer }> = [];
   for (const match of text.matchAll(expression)) {
-    const relative = match[0];
-    const index = match.index ?? 0;
-    const before = text.slice(Math.max(0, index - 120), index);
-    const isMarkdownLink = isMarkdown && /\]\(\s*<?$/.test(before);
+    const relative = isMarkdown ? match[1] : match[0];
+    if (!relative || relative.startsWith("/") || relative.startsWith("#") || relative.includes(":"))
+      continue;
+    const matchIndex = match.index ?? 0;
+    const index = isMarkdown ? matchIndex + match[0].indexOf(relative) : matchIndex;
     const isModuleSpecifier =
-      isCode && /(?:\bfrom\s*|\bimport\s*\(\s*|\brequire\s*\(\s*|\bimport\s*)["']?$/.test(before);
-    if (!isMarkdownLink && !isModuleSpecifier) continue;
+      isCode &&
+      /(?:\bfrom\s*|\bimport\s*\(\s*|\brequire\s*\(\s*|\b(?:vi|jest)\.mock\s*\(\s*|\bimport\s*)["']?$/.test(
+        text.slice(Math.max(0, index - 120), index),
+      );
+    if (!isMarkdown && !isModuleSpecifier) continue;
     const target = relativeTarget(relative, sourceFile, sourcePaths);
     if (!target) continue;
     const newFile = destinationOf(sourceFile, moves);
     const newTarget = destinationOf(target, moves);
     let rewritten = path.posix.relative(path.posix.dirname(newFile), newTarget);
-    if (!rewritten.startsWith(".")) rewritten = `./${rewritten}`;
-    if (relative.startsWith("./") && !rewritten.startsWith("./") && !rewritten.startsWith("../")) {
+    if (isCode && !rewritten.startsWith(".")) rewritten = `./${rewritten}`;
+    if (
+      isCode &&
+      relative.startsWith("./") &&
+      !rewritten.startsWith("./") &&
+      !rewritten.startsWith("../")
+    ) {
       rewritten = `./${rewritten}`;
     }
     if (rewritten === relative) continue;
