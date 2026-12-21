@@ -8,14 +8,14 @@
  * Red の `it.fails` は Green で `it` に戻した。fixture の健全性は末尾の通常テストで確かめる。
  */
 import type { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { runPrMerge } from "../src/feedback/review-merge-gate.ts";
 import type { GhPrMergePorts } from "../src/feedback/review-merge-github.ts";
 import { loadIfPresent } from "./support/human-free-acceptance-fixtures.ts";
-import { now, ports, receipt, seedReview } from "./support/review-merge-gate-fixture.ts";
+import { now, ports, seedReview } from "./support/review-merge-gate-fixture.ts";
 
 type Issue = { number: number; state: "open" | "closed"; labels: string[]; body: string };
 type Facts = { headRef: string; baseRef: string; ledgerText: string; linkedIssues: Issue[] };
@@ -314,6 +314,16 @@ describe("PoC admission adapter readPocAdmissionFacts (UTV4-AC-027 (a)(b))", () 
 });
 
 // ---- runPrMerge への組み込み (L6 §6): 018〜020 ----
+// 全 receipt (merge_intent / merge_result) を読む。018 は intent の不在と result の decision / reason を直接検査する。
+function allReceipts(root: string): Array<Record<string, unknown>> {
+  const dir = join(root, ".ut-tdd", "logs");
+  return readdirSync(dir)
+    .filter((name) => name.endsWith(".jsonl"))
+    .flatMap((name) => readFileSync(join(dir, name), "utf8").split("\n"))
+    .filter((line) => line.trim() !== "")
+    .map((line) => JSON.parse(line) as Record<string, unknown>);
+}
+
 function gate(admit: () => Facts) {
   const root = mkdtempSync(join(tmpdir(), "ut-tdd-pocadm-"));
   const merges: number[] = [];
@@ -344,7 +354,12 @@ describe("PoC admission in runPrMerge (UTV4-AC-027 (a)(b))", () => {
       expect(result.decision).toBe("deny");
       expect(result.reason).toContain("poc_adoption_missing");
       expect(g.merges).toEqual([]);
-      expect(JSON.stringify(receipt(g.root))).toContain("poc_adoption_missing");
+      const receipts = allReceipts(g.root);
+      expect(receipts.some((r) => r.receiptKind === "merge_intent")).toBe(false);
+      const results = receipts.filter((r) => r.receiptKind === "merge_result");
+      expect(results).toHaveLength(1);
+      expect(results[0]?.decision).toBe("deny");
+      expect(String(results[0]?.reason)).toContain("poc_adoption_missing");
     } finally {
       g.cleanup();
     }
@@ -390,9 +405,13 @@ describe("PoC admission in runPrMerge (UTV4-AC-027 (a)(b))", () => {
       seedReview(g.root, "FLAG");
       const r = runPrMerge({ repoRoot: g.root, pr: 465, now: () => now, ports: g.port });
       expect(g.admissions).toEqual([465]);
-      const tokens = r.reason.split(",");
-      expect(tokens).toContain("poc_adoption_missing");
-      expect(tokens).toEqual([...tokens].sort());
+      // review の token (FLAG) と admission の reason の和集合、昇順、`,` 区切り。
+      expect(r.reason.split(",")).toEqual([
+        "blocking_finding:finding",
+        "flagged",
+        "poc_adoption_missing",
+        "state:verdict",
+      ]);
       expect(g.merges).toEqual([]);
     } finally {
       g.cleanup();
