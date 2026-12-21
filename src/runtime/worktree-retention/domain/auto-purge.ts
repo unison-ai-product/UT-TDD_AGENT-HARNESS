@@ -24,6 +24,8 @@ export interface TrashFacts {
   readonly stored: ContentEvidence;
   /** trash の中でいま再計算した値。 */
   readonly current: ContentEvidence;
+  /** reap 後に assume-unchanged / skip-worktree の flag が現れたか (L6 §6.3(c))。観測できなければ true。 */
+  readonly flagsAppearedAfterReap: boolean;
 }
 
 export type PurgeDenyReason =
@@ -68,6 +70,8 @@ export function evaluateAutoPurge(facts: TrashFacts, now: string): PurgeResult {
 
   // mtime は偽装できるので、実 byte の再検査を必ず通す。
   if (!sameEvidence(facts.stored, facts.current)) return deny("content_changed", true);
+  // flag だけの変更は digest / index tree を変えないので、現在の flag 状態を別に拒否する (L6 §6.3(c))。
+  if (facts.flagsAppearedAfterReap !== false) return deny("content_changed", true);
   return { allow: true };
 }
 
@@ -91,10 +95,13 @@ export function deriveMergedClean(input: {
   readonly headInOriginMain: boolean;
   readonly statusPorcelain: string;
   readonly lsFilesV: string;
+  /** 実 byte・index tree・非 ignored 集合が HEAD と一致したかの観測結果 (L6 §6.2(4))。観測不能は false。 */
+  readonly contentEqualsHead: boolean;
 }): { mergedClean: boolean; dirtyFileCount: number } {
   const dirty = new Set([...statusPaths(input.statusPorcelain), ...hiddenPaths(input.lsFilesV)]);
   return {
-    mergedClean: input.headInOriginMain === true && dirty.size === 0,
+    mergedClean:
+      input.headInOriginMain === true && input.contentEqualsHead === true && dirty.size === 0,
     dirtyFileCount: dirty.size,
   };
 }
