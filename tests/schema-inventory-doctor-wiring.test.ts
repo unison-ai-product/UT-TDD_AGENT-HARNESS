@@ -79,19 +79,72 @@ describe("schema-inventory doctor wiring (AC-036 b / #1128)", () => {
     expect(checkSchemaInventory(root).ok).toBe(false);
   });
 
-  it("CANDIDATE-U-SCHEMA-INVENTORY-008: no DB / older pass advisory; newer version and corrupt transitions fail", () => {
+  it("CANDIDATE-U-SCHEMA-INVENTORY-008: no DB passes; newer version and corrupt transitions fail", () => {
     const empty = mkdtempSync(join(tmpdir(), "schema-inv-wiring-"));
     roots.push(empty);
     expect(checkSchemaInventory(empty).ok).toBe(true);
-    const older = repoWithDb((db) => db.exec(`PRAGMA user_version = ${SCHEMA_VERSION - 1}`));
-    const olderResult = checkSchemaInventory(older);
-    expect(olderResult.ok).toBe(true);
-    expect(olderResult.messages.join("\n")).toContain("advisory");
     const newer = repoWithDb((db) => db.exec(`PRAGMA user_version = ${SCHEMA_VERSION + 1}`));
     expect(checkSchemaInventory(newer).ok).toBe(false);
     const corrupt = repoWithDb();
     writeRaw(corrupt, TRANSITIONS, "{not json");
     expect(checkSchemaInventory(corrupt).ok).toBe(false);
+  });
+
+  const asVersion = (v: number) => (db: ReturnType<typeof openHarnessDb>) =>
+    db.exec(`PRAGMA user_version = ${v}`);
+  const currentShape = (version: number) => ({
+    version,
+    tables: HARNESS_DB_TABLES,
+    indexes: HARNESS_DB_INDEXES,
+  });
+
+  it("CANDIDATE-U-SCHEMA-INVENTORY-008: older DB is checked against its own manifest, never passed unchecked", () => {
+    const prev = SCHEMA_VERSION - 1;
+    const noManifest = repoWithDb(asVersion(prev));
+    expect(checkSchemaInventory(noManifest).ok).toBe(false);
+    expect(checkSchemaInventory(noManifest).messages.join("\n")).toContain("unknown_version");
+    const intact = repoWithDb(asVersion(prev));
+    writeJson(intact, MANIFESTS, [currentShape(prev)]);
+    expect(checkSchemaInventory(intact).ok).toBe(true);
+    const dropped = repoWithDb((db) => {
+      dropOne(db);
+      asVersion(prev)(db);
+    });
+    writeJson(dropped, MANIFESTS, [currentShape(prev)]);
+    const r = checkSchemaInventory(dropped);
+    expect(r.ok).toBe(false);
+    expect(r.messages.join("\n")).toContain("table_missing");
+  });
+
+  it("CANDIDATE-U-SCHEMA-INVENTORY-008: dropping a current-manifest table is table_missing, not retirement_unapproved", () => {
+    const r = checkSchemaInventory(
+      repoWithDb((db) => {
+        db.exec("PRAGMA foreign_keys = OFF");
+        db.exec("DROP TABLE artifact_registry");
+      }),
+    );
+    expect(r.ok).toBe(false);
+    expect(r.messages.join("\n")).toContain("table_missing");
+    expect(r.messages.join("\n")).not.toContain("retirement_unapproved");
+  });
+
+  it("CANDIDATE-U-SCHEMA-INVENTORY-008: a same-version history manifest cannot shadow the canonical definitions", () => {
+    const root = repoWithDb((db) => {
+      db.exec("PRAGMA foreign_keys = OFF");
+      for (const t of HARNESS_DB_TABLES) db.exec(`DROP TABLE IF EXISTS ${t.name}`);
+    });
+    writeJson(root, MANIFESTS, [{ version: SCHEMA_VERSION, tables: [], indexes: [] }]);
+    expect(checkSchemaInventory(root).ok).toBe(false);
+    const dup = repoWithDb();
+    writeJson(dup, MANIFESTS, [currentShape(SCHEMA_VERSION - 1), currentShape(SCHEMA_VERSION - 1)]);
+    expect(checkSchemaInventory(dup).ok).toBe(false);
+  });
+
+  it("CANDIDATE-U-SCHEMA-INVENTORY-008: a future user_version fails even when a future manifest exists in history", () => {
+    const future = SCHEMA_VERSION + 1;
+    const root = repoWithDb(asVersion(future));
+    writeJson(root, MANIFESTS, [currentShape(future)]);
+    expect(checkSchemaInventory(root).ok).toBe(false);
   });
 
   it("CANDIDATE-U-SCHEMA-INVENTORY-009: wired into doctor, no longer deferred, DB untouched", () => {

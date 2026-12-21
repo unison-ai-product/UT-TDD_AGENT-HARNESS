@@ -53,13 +53,14 @@ export function checkSchemaInventory(repoRoot: string): { messages: string[]; ok
     const past = loadJsonArray<SchemaManifest>(repoRoot, MANIFESTS_PATH);
     db = openReadOnly(dbPath);
     const userVersion = Number(db.prepare("PRAGMA user_version").get()?.user_version ?? -1);
-    if (userVersion >= 0 && userVersion < SCHEMA_VERSION) {
-      return {
-        messages: [
-          `schema-inventory - OK (advisory: migration 未適用 v${userVersion} < v${SCHEMA_VERSION})`,
-        ],
-        ok: true,
-      };
+    if (userVersion > SCHEMA_VERSION) {
+      return fail(`unknown_version: user_version ${userVersion} is newer than v${SCHEMA_VERSION}`);
+    }
+    if (past.some((m) => !(m.version < SCHEMA_VERSION))) {
+      return fail("history manifests must be older than the current version (no same/future)");
+    }
+    if (new Set(past.map((m) => m.version)).size !== past.length) {
+      return fail("history manifests contain duplicate versions");
     }
     const current: SchemaManifest = {
       version: SCHEMA_VERSION,
