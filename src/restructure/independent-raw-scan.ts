@@ -173,6 +173,18 @@ export function scanOldPaths(
       const url = classifyUrl(urlPrefix(bytes, found), policy);
       if (url === "pinned" || url === "foreign" || url === "non_path") continue;
       const end = spanEnd(bytes, found + needle.length, found + needle.length);
+      const movedPrefix = move.to.replace(/\/$/, "");
+      const oldPath = move.from;
+      if (movedPrefix.length > oldPath.length) {
+        const prefix = Buffer.from(movedPrefix.slice(0, -oldPath.length), "utf8");
+        const prefixStart = found - prefix.length;
+        if (
+          prefixStart >= 0 &&
+          bytes.subarray(prefixStart, found).equals(prefix) &&
+          (prefixStart === 0 || !isPathByte(bytes[prefixStart - 1]))
+        )
+          continue;
+      }
       const known = hits.get(found);
       if (known && known.end - known.offset >= end - found) continue;
       const hit: RawHit = {

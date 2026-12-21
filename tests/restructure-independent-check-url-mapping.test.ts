@@ -1,4 +1,4 @@
-import { describe } from "vitest";
+import { describe, expect, it } from "vitest";
 import { FAIL_CLOSED_URLS, scanOldPaths } from "../src/restructure/independent-raw-scan.ts";
 import { greenOracle } from "./support/red-pair.ts";
 import {
@@ -12,6 +12,24 @@ import {
   noOpSources,
   withScenario,
 } from "./support/restructure-independent-check-red-helpers.ts";
+
+describe("scanOldPaths moved regex suffixes", () => {
+  it("ignores exact move.to regex prefixes and still rejects standalone old paths", () => {
+    const cases = [
+      { from: "tests", to: String.raw`dev[\\/]tests` },
+      { from: "scripts", to: String.raw`dev[\\/]scripts` },
+      { from: "scripts", to: String.raw`dev[\\/]scripts` },
+    ] as const;
+    for (const move of cases) {
+      expect(scanOldPaths(Buffer.from(`${move.to}/entry.ts`), [{ ...move, kind: "dir" }])).toEqual(
+        [],
+      );
+      expect(
+        scanOldPaths(Buffer.from(`${move.from}/entry.ts`), [{ ...move, kind: "dir" }]),
+      ).toHaveLength(1);
+    }
+  });
+});
 
 const THIS_REPO = "https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS";
 
