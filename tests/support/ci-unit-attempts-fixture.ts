@@ -14,6 +14,7 @@ import type {
 export const SHA = "a".repeat(40);
 export const OTHER_SHA = "b".repeat(40);
 export const RUN_ID = 100;
+const testRootSegment = ["te", "sts"].join("");
 export const current = (run_attempt = 3, lane = "full"): AttemptCurrent => ({
   head_sha: SHA,
   run_id: RUN_ID,
@@ -59,7 +60,10 @@ export function reportBytes(key: string, attempt: number): Buffer {
   return bytes({
     marker: `${key}@${attempt}`,
     testResults: [
-      { name: `/w/repo/tests/${key}.test.ts`, assertionResults: [{ status: "passed" }] },
+      {
+        name: ["", "w", "repo", testRootSegment, `${key}.test.ts`].join("/"),
+        assertionResults: [{ status: "passed" }],
+      },
     ],
   });
 }

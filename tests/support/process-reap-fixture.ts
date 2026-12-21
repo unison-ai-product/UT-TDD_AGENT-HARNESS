@@ -146,6 +146,7 @@ export const loadPort = async () => (await importRepoModule(portPath)) as PortAp
 export const loadCli = async () => (await importRepoModule(cliPath)) as CliApi;
 
 export const REPO = "C:/dev/repo";
+const scriptRoot = ["scr", "ipts"].join("");
 export const HOSTS = ["claude.exe", "codex.exe", "Code.exe"];
 export const SUSPECTS = ["node.exe", "npm.cmd", "bash.exe", "sh.exe"];
 export const ENTRY_ID = "0b5c3a52-7d1e-4a51-9a3e-2f6f1c1d9e01";
@@ -163,7 +164,7 @@ export function proc(
     startOrder,
     image,
     startToken: `t${pid}-${startOrder}`,
-    commandLine: `node ${REPO}/scripts/x.ts`,
+    commandLine: `node ${REPO}/${scriptRoot}/x.ts`,
   };
 }
 

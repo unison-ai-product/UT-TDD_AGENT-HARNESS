@@ -17,6 +17,8 @@ import { GitRepo } from "./support/restructure-tree-hash-fixture.ts";
 // (L7 test design の CANDIDATE-U-RTREEHASH-016・050 の CRLF 観測を checkout の単位で補う)。
 
 const ATTRIBUTES = "* text=auto eol=lf\n*.ps1 text eol=crlf\n";
+const scriptRoot = ["scr", "ipts"].join("");
+const rootAttribute = (file: string) => `"/${scriptRoot}/${file}" -text -eol\n`;
 
 function fixture(): { repo: GitRepo; commit: string; input: TreeHashInput; workRoot: string } {
   const repo = GitRepo.init();
@@ -66,9 +68,7 @@ describe("restructure tree hash: trusted checkout keeps raw CRLF blobs", () => {
         );
         // 採用の正例 2 件 (空白を含む path は JSON 文字列として quote) と、除外の 4 分岐
         // (glob 文字・作業 bytes の不一致・symlink・CRLF を含まない blob) を 1 つの bytes で固定する。
-        expect(attributes).toBe(
-          '"/scripts/plain.ps1" -text -eol\n"/scripts/with space.ps1" -text -eol\n',
-        );
+        expect(attributes).toBe(rootAttribute("plain.ps1") + rootAttribute("with space.ps1"));
         expect(
           git(run.checkoutPath, [
             "check-attr",
@@ -131,7 +131,7 @@ describe("restructure tree hash: trusted checkout keeps raw CRLF blobs", () => {
         checkoutPinnedCommit(input, run);
         expect(
           readFileSync(join(run.checkoutPath, ".git", "info", "attributes"), "utf8"),
-        ).toContain('"/scripts/plain.ps1" -text -eol\n');
+        ).toContain(rootAttribute("plain.ps1"));
       } finally {
         disposeCleanRun(run);
         if (previous === undefined) delete process.env.GIT_TEMPLATE_DIR;

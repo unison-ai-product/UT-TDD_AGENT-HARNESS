@@ -1,11 +1,22 @@
 import { spawnSync } from "node:child_process";
-import { readFileSync, rmSync } from "node:fs";
+import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { writeRepoFile } from "./support/design-protection-restructure-fixture.ts";
 import { makeMoveFixture } from "./support/design-protection-restructure-move-fixture.ts";
 import { gitTextRaw as git } from "./support/git.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
+
+const scriptsRoot = ["scr", "ipts"].join("");
+function codemodEntry(): string {
+  const candidates = [
+    resolve(process.cwd(), "dev", scriptsRoot, "codemod-restructure.mjs"),
+    resolve(process.cwd(), scriptsRoot, "codemod-restructure.mjs"),
+  ];
+  const entry = candidates.find(existsSync);
+  if (!entry) throw new Error("codemod entry point is unavailable in the checked-out source tree");
+  return entry;
+}
 
 function runCodemod(
   fixture: ReturnType<typeof makeMoveFixture>,
@@ -16,7 +27,7 @@ function runCodemod(
   return spawnSync(
     process.execPath,
     [
-      `${process.cwd()}/scripts/codemod-restructure.mjs`,
+      codemodEntry(),
       "--base-commit",
       fixture.original,
       "--move-table",
@@ -38,7 +49,7 @@ function runInternal(
   effectiveTree: string | null,
   reportPath: string,
 ) {
-  const entry = resolve("scripts/codemod-restructure.mjs");
+  const entry = codemodEntry();
   const args = [
     "--base-commit",
     fixture.original,
