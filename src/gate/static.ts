@@ -34,6 +34,7 @@ import {
   resolveDesignRoot,
   resolveVModelRoots,
 } from "../shared/design-root.ts";
+import { placedDocId } from "../shared/dual-root-docs.ts";
 import {
   analyzePairFreeze,
   analyzeVerificationGroups,
@@ -162,9 +163,13 @@ export function analyzeLayerPairGate(
 
 function evaluateLayerPairGate(gate: string, layer: string, repoRoot: string): StaticGateResult {
   const testDesignRoot = resolveVModelRoots(repoRoot).testDesignRoot;
+  const l10PairPath =
+    layer === "L2" && testDesignRoot === "dev/docs/test-design/harness"
+      ? placedDocId("docs/test-design/harness/L10-ux-validation-test-design.md")
+      : `${testDesignRoot}/L10-ux-validation-test-design.md`;
   const result = analyzeLayerPairGate(loadPairDocs(repoRoot), gate, {
     layer,
-    l10PairPath: `${testDesignRoot}/L10-ux-validation-test-design.md`,
+    l10PairPath,
   });
   return { gate, applicable: true, passed: result.ok, messages: result.messages };
 }
