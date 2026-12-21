@@ -90,12 +90,12 @@ describe("verifyHMoveContractInput with production-r2 governance artifact moves"
   });
 
   it.each([
-    "pre-move bytes",
-    "double-transformed bytes",
-    "old H_move commit",
-    "wrong table digest",
-    "wrong tree digest",
-  ])("rejects %s", (mutation) => {
+    ["pre-move bytes", "contract_path_mismatch"],
+    ["double-transformed bytes", "contract_bytes_mismatch"],
+    ["old H_move commit", "h_move_tree_mismatch"],
+    ["wrong table digest", "move_table_digest_mismatch"],
+    ["wrong tree digest", "h_move_tree_digest_invalid"],
+  ] as const)("rejects %s with its specific code", (mutation, expectedCode) => {
     const doubled = Buffer.from(
       expectedText.replace(
         /dev\/docs\/test-design\/harness\//g,
@@ -129,7 +129,7 @@ describe("verifyHMoveContractInput with production-r2 governance artifact moves"
       };
       if (mutation === "wrong table digest") input.moveTableDigest = `sha256:${"0".repeat(64)}`;
       if (mutation === "wrong tree digest") input.hMoveTreeDigest = `sha1:${"0".repeat(40)}`;
-      expect(verifyHMoveContractInput(input).ok).toBe(false);
+      expect(verifyHMoveContractInput(input)).toEqual({ ok: false, code: expectedCode });
     } finally {
       f.repo.cleanup();
     }

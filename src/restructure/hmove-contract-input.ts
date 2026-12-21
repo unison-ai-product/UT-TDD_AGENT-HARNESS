@@ -76,6 +76,7 @@ function transformContract(bytes: Buffer, moves: readonly Move[]): Buffer | null
   }
   const lines = text.split(/(?<=\n)/);
   let changed = false;
+  let ambiguous = false;
   const result = lines.map((line) => {
     const match = /^(\s*governance_artifact:\s*)([^\s#]+)(\s*(?:#.*)?(?:\r?\n)?)$/.exec(line);
     if (!match) return line;
@@ -83,12 +84,14 @@ function transformContract(bytes: Buffer, moves: readonly Move[]): Buffer | null
     try {
       path = movePath(match[2] as string, moves);
     } catch {
+      ambiguous = true;
       return null;
     }
     if (path === null) return null;
     if (path !== match[2]) changed = true;
     return `${match[1]}${path}${match[3]}`;
   });
+  if (ambiguous) return null;
   if (!changed) return null;
   return Buffer.from(result.join(""), "utf8");
 }
@@ -106,10 +109,12 @@ export function verifyHMoveContractInput(
   if (!t0Tree || !hTree) return fail("commit_unavailable");
   if (hTree !== input.hMoveTreeDigest) return fail("h_move_tree_mismatch");
   try {
-    if (
-      git(input.repoRoot, "rev-parse", `${input.hMoveCommit}^`).toString("ascii").trim() !==
-      input.t0Commit
-    )
+    const parents = git(input.repoRoot, "rev-list", "--parents", "-n", "1", input.hMoveCommit)
+      .toString("ascii")
+      .trim()
+      .split(/\s+/)
+      .slice(1);
+    if (parents.length !== 1 || parents[0] !== input.t0Commit)
       return fail("h_move_parent_mismatch");
   } catch {
     return fail("h_move_parent_mismatch");
@@ -145,7 +150,12 @@ export function verifyHMoveContractInput(
     moves.push({ from: row.from, to: row.to, kind: row.kind });
   }
   const oldContractPath = "docs/process/vmodel-contract.yaml";
-  const derivedPath = movePath(oldContractPath, moves);
+  let derivedPath: string | null;
+  try {
+    derivedPath = movePath(oldContractPath, moves);
+  } catch {
+    return fail("contract_path_mismatch");
+  }
   if (!derivedPath || input.contractPath !== derivedPath) return fail("contract_path_mismatch");
   const sourceAtT0 = blob(input.repoRoot, input.t0Commit, oldContractPath);
   const sourceAtHead = blob(input.repoRoot, input.hMoveCommit, input.contractPath);
