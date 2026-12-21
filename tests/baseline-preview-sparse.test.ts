@@ -53,6 +53,7 @@ beforeEach(() => {
   work = join(sandbox, "work");
   mkdirSync(work);
   git("init", "-q", "-b", "main");
+  git("config", "core.autocrlf", "false");
   write("a/x.txt", "x0\n");
   write("b/y.txt", "y0\n");
   write("c/z.txt", "z0\n");
