@@ -7,7 +7,6 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
-  statSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -25,13 +24,20 @@ const git = (cwd: string, ...a: string[]) =>
 function digestTree(root: string): string {
   const h = createHash("sha256");
   const walk = (dir: string) => {
-    for (const name of readdirSync(dir).sort()) {
-      const p = join(dir, name);
+    const entries = readdirSync(dir, { withFileTypes: true }).sort((a, b) =>
+      a.name < b.name ? -1 : a.name > b.name ? 1 : 0,
+    );
+    for (const e of entries) {
+      const p = join(dir, e.name);
       const rel = p.slice(root.length);
-      if (statSync(p).isDirectory()) {
+      if (e.isDirectory()) {
         h.update(`d:${rel}\n`);
         walk(p);
-      } else h.update(`f:${rel}:${readFileSync(p).toString("base64")}\n`);
+      } else if (e.isFile()) {
+        h.update(`f:${rel}:${readFileSync(p).toString("base64")}\n`);
+      } else {
+        throw new Error(`digestTree: non-regular entry rejected: ${rel}`);
+      }
     }
   };
   walk(root);
@@ -123,5 +129,37 @@ describe("CANDIDATE-U-RCODEMOD-045 isolated doctor port", () => {
     }).run({ repoRoot: work, commit: head });
     rmSync(inside, { recursive: true, force: true });
     expect(r).toMatchObject({ ok: false, code: "checkout_not_isolated" });
+  });
+
+  it("keeps the live repo index byte-identical even when GIT_INDEX_FILE is inherited", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "u045-env-"));
+    try {
+      const repo = join(dir, "repo");
+      mkdirSync(repo);
+      git(repo, "init", "-q");
+      git(repo, "config", "user.name", "t");
+      git(repo, "config", "user.email", "t@example.invalid");
+      writeFileSync(join(repo, "a.md"), "one\n");
+      git(repo, "add", "a.md");
+      git(repo, "commit", "-q", "-m", "one");
+      const older = git(repo, "rev-parse", "HEAD");
+      writeFileSync(join(repo, "a.md"), "two\n");
+      git(repo, "commit", "-q", "-am", "two");
+      const realIndex = join(repo, ".git", "index");
+      const indexBefore = readFileSync(realIndex);
+      const saved = process.env.GIT_INDEX_FILE;
+      process.env.GIT_INDEX_FILE = realIndex;
+      try {
+        const runner: DoctorRunner = async () => ({ ok: true, exitCode: 0, messages: [] });
+        const r = await createIsolatedDoctorPort({ runner }).run({ repoRoot: repo, commit: older });
+        expect(r).toMatchObject({ ok: true });
+      } finally {
+        if (saved === undefined) delete process.env.GIT_INDEX_FILE;
+        else process.env.GIT_INDEX_FILE = saved;
+      }
+      expect(readFileSync(realIndex).equals(indexBefore)).toBe(true);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
