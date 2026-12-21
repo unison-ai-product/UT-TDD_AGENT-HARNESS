@@ -243,35 +243,36 @@ describe("Issue #2238 independent Check 6 public contract", () => {
   );
 
   greenOracle(
-    "CANDIDATE-U-RCODEMOD-079: independently account for relative edits before no-op spans",
+    "CANDIDATE-U-RCODEMOD-079: account for relative Markdown rewrite before a no-op path",
     (t) => {
-      const original = {
-        "docs/readers/ref.md": {
-          content: "[guide](../docs/guide.md)\nkeep tests/a.test.ts\nexport { x } from './tests/b.test.ts';\n",
+      const files = {
+        "docs/paths.md": {
+          content: "[a](../tests/a.test.ts)\nkeep tests/a.test.ts\n",
         },
+        "tests/a.test.ts": { content: "export const a = 1;\n" },
       };
       withScenario((fixture) => {
-        const source = bytesAt(fixture, "docs/readers/ref.md");
-        const sourceBlob = fixture.repo.ls(fixture.base)["docs/readers/ref.md"]?.sha;
-        if (!sourceBlob) throw new Error("relative-offset fixture source blob is missing");
-        const first = Buffer.byteLength("[guide](../docs/guide.md)\nkeep ");
-        const second = source.indexOf(Buffer.from("tests/b.test.ts"));
-        if (second < 0) throw new Error("relative-offset fixture second no-op is missing");
-        const noOps = [
-          { file: "docs/readers/ref.md", offset: first, text: "tests/a.test.ts" },
-          { file: "docs/readers/ref.md", offset: second, text: "tests/b.test.ts" },
-        ];
-        const sourceText = source.toString("utf8");
-        const expected = sourceText
-          .replace("../docs/guide.md", "../docs/guide.md")
-          .replace("./tests/b.test.ts", "../tests/b.test.ts");
+        const source = bytesAt(fixture, "docs/paths.md");
+        const noOpOffset = Buffer.byteLength("[a](../tests/a.test.ts)\nkeep ");
+        const noOps = [{ file: "docs/paths.md", offset: noOpOffset, text: "tests/a.test.ts" }];
+        const rewrittenPrefix = "[a](../dev/tests/a.test.ts)\nkeep ";
+        const headText = `${rewrittenPrefix}tests/a.test.ts\n`;
         const head = makeHead(fixture, {
           ...fixture.expectedFiles,
-          "dev/docs/readers/ref.md": { content: expected },
+          "docs/paths.md": { content: headText },
+          "dev/tests/a.test.ts": { content: "export const a = 1;\n" },
         });
         const report = makeReport(fixture, head, noOps, { rewrittenFileCount: 1 });
-        assertRejected(t, check6(t, fixture, head, report), "no_op_head_mapping_not_one_to_one");
-      }, original);
+        assertAdmitted(t, check6(t, fixture, head, report));
+
+        const forged = cloneReport(report);
+        const entry = contractRows(forged)[0];
+        if (!entry) throw new Error("relative-offset no-op entry is missing");
+        entry.head_offset = noOpOffset;
+        entry.head_end = noOpOffset + Buffer.byteLength("tests/a.test.ts");
+        rehashContractClass(forged, "prose_bare");
+        assertRejected(t, check6(t, fixture, head, forged), "no_op_head_span_bytes_mismatch");
+      }, files);
     },
   );
 
