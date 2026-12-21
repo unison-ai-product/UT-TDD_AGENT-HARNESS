@@ -45,88 +45,94 @@ describe("Issue #2470 Red: release 計画・事前検査・実行 (AC-078 c,d)",
     );
   });
 
+  const SRC = "src/github/acceptance-test-carry.ts";
+  /** 前回 release (head-1) で PASS し、依存・入力・環境・宣言が候補 head と一致する再利用可能な計画。 */
+  const reusablePlan = (atId: string, over: Obj = {}): Obj => ({
+    currentBase: "base-2",
+    candidateHead: "head-2",
+    changedPaths: ["docs/unrelated.md"],
+    declarations: [declaration(atId)],
+    priorAcceptedHead: "head-1",
+    priorAccepted: {
+      head: "head-1",
+      declarationDigest: "sha256:decl-1",
+      dependencyFingerprints: { [SRC]: "sha256:dep-1" },
+      inputFingerprint: "sha256:in-1",
+      environmentFingerprint: "sha256:env-1",
+      result: "PASS",
+      binding: "strong",
+    },
+    candidateFingerprints: {
+      dependencyFingerprints: { [SRC]: "sha256:dep-1" },
+      inputFingerprint: "sha256:in-1",
+      environmentFingerprint: "sha256:env-1",
+      declarationDigest: "sha256:decl-1",
+    },
+    ...over,
+  });
+  const freshGraph = { head: "head-2", edges: [] };
+  const carried = (atId: string) => expect.objectContaining({ atId, disposition: "carry" });
+
   it.fails("CANDIDATE-U-ATCARRY-006 (AC-078 c): 変更集合と交わらず、exact prior_accepted_head の PASS と全依存 fingerprint が一致する AT だけ carry", async () => {
-    const plan = {
-      currentBase: "base-2",
-      candidateHead: "head-2",
-      changedPaths: ["docs/unrelated.md"],
-      declarations: [declaration("AT-C2")],
-      priorAccepted: {
-        head: "head-1",
-        declarationDigest: "sha256:decl-1",
-        dependencyFingerprints: { "src/github/acceptance-test-carry.ts": "sha256:dep-1" },
-        inputFingerprint: "sha256:in-1",
-        environmentFingerprint: "sha256:env-1",
-        result: "PASS",
-        binding: "strong",
-      },
-      candidateFingerprints: {
-        dependencyFingerprints: { "src/github/acceptance-test-carry.ts": "sha256:dep-1" },
-        inputFingerprint: "sha256:in-1",
-        environmentFingerprint: "sha256:env-1",
-        declarationDigest: "sha256:decl-1",
-      },
-    };
-    const graph = { head: "head-2", edges: [] };
-    const out = await call("deriveAcceptanceRunPlan", plan, graph);
-    expect(out.dispositions).toContainEqual(
-      expect.objectContaining({ atId: "AT-C2", disposition: "carry" }),
-    );
-    expect(out.executorCalls).toBe(0);
+    const out = await call("deriveAcceptanceRunPlan", reusablePlan("AT-C2"), freshGraph);
+    expect(out.dispositions).toContainEqual(carried("AT-C2"));
   });
 
-  it.fails("CANDIDATE-U-ATCARRY-007 (AC-078 c): PASS-WEAK・古い prior head・証跡欠落・別 digest/fingerprint・範囲不明のいずれでも carry しない", async () => {
-    const base = {
-      currentBase: "base-2",
-      candidateHead: "head-2",
-      changedPaths: ["docs/unrelated.md"],
-      declarations: [declaration("AT-C7")],
-      priorAccepted: {
-        head: "head-1",
-        declarationDigest: "sha256:decl-1",
-        dependencyFingerprints: { "src/github/acceptance-test-carry.ts": "sha256:dep-1" },
-        inputFingerprint: "sha256:in-1",
-        environmentFingerprint: "sha256:env-1",
-        result: "PASS",
-        binding: "strong",
-      },
-      candidateFingerprints: {
-        dependencyFingerprints: { "src/github/acceptance-test-carry.ts": "sha256:dep-1" },
-        inputFingerprint: "sha256:in-1",
-        environmentFingerprint: "sha256:env-1",
-        declarationDigest: "sha256:decl-1",
-      },
-    };
-    const variants: Obj[] = [
-      { priorAccepted: { ...base.priorAccepted, result: "PASS-WEAK", binding: "weak" } },
-      { priorAccepted: { ...base.priorAccepted, head: "head-0" } },
-      { priorAccepted: undefined },
-      {
-        candidateFingerprints: { ...base.candidateFingerprints, declarationDigest: "sha256:other" },
-      },
-      {
-        candidateFingerprints: { ...base.candidateFingerprints, inputFingerprint: "sha256:other" },
-      },
-      {
-        candidateFingerprints: {
-          ...base.candidateFingerprints,
-          environmentFingerprint: "sha256:other",
-        },
-      },
-      { candidateFingerprints: { ...base.candidateFingerprints, dependencyFingerprints: {} } },
-      { currentBase: undefined },
-      { changedPaths: undefined },
+  it.fails("CANDIDATE-U-ATCARRY-007 (AC-078 c): PASS-WEAK・前回 head 不一致・証跡欠落・別 digest/fingerprint・範囲不明・graph 不整合のいずれでも carry せず、finding は release を incomplete にする", async () => {
+    const positive = await call("deriveAcceptanceRunPlan", reusablePlan("AT-C7"), freshGraph);
+    expect(positive.dispositions).toContainEqual(carried("AT-C7"));
+    const prior = reusablePlan("AT-C7").priorAccepted as Obj;
+    const cf = reusablePlan("AT-C7").candidateFingerprints as Obj;
+    const variants: Array<[string, Obj, Obj]> = [
+      [
+        "PASS-WEAK",
+        { priorAccepted: { ...prior, result: "PASS-WEAK", binding: "weak" } },
+        freshGraph,
+      ],
+      ["束縛 head 不一致", { priorAccepted: { ...prior, head: "head-0" } }, freshGraph],
+      ["前回 head (独立入力) 不一致", { priorAcceptedHead: "head-0" }, freshGraph],
+      ["PASS 証跡欠落", { priorAccepted: undefined }, freshGraph],
+      [
+        "宣言 digest 不一致",
+        { candidateFingerprints: { ...cf, declarationDigest: "sha256:other" } },
+        freshGraph,
+      ],
+      [
+        "入力 fingerprint 不一致",
+        { candidateFingerprints: { ...cf, inputFingerprint: "sha256:other" } },
+        freshGraph,
+      ],
+      [
+        "環境 fingerprint 不一致",
+        { candidateFingerprints: { ...cf, environmentFingerprint: "sha256:other" } },
+        freshGraph,
+      ],
+      [
+        "依存 fingerprint 欠落",
+        { candidateFingerprints: { ...cf, dependencyFingerprints: {} } },
+        freshGraph,
+      ],
+      ["currentBase 欠落", { currentBase: undefined }, freshGraph],
+      ["changedPaths 不明", { changedPaths: undefined }, freshGraph],
+      ["candidateHead 欠落", { candidateHead: undefined }, freshGraph],
+      ["graph head 不一致", {}, { head: "head-x", edges: [] }],
+      ["stale graph (candidate 未満)", {}, { head: "head-1", edges: [] }],
     ];
-    for (const variant of variants) {
-      const out = await call(
-        "deriveAcceptanceRunPlan",
-        { ...base, ...variant },
-        { head: "head-2", edges: [] },
-      );
-      expect(out.dispositions).not.toContainEqual(
-        expect.objectContaining({ atId: "AT-C7", disposition: "carry" }),
-      );
+    for (const [label, over, graph] of variants) {
+      const out = await call("deriveAcceptanceRunPlan", reusablePlan("AT-C7", over), graph);
+      expect(out.dispositions, label).not.toContainEqual(carried("AT-C7"));
     }
+    const exec = await call(
+      "executeAcceptancePlan",
+      {
+        dispositions: positive.dispositions,
+        findings: [{ code: "baseline_declaration_missing", atId: "AT-R1" }],
+      },
+      { "AT-C7": { status: "ready" } },
+      { "unit-test": () => undefined },
+      [declaration("AT-C7")],
+    );
+    expect(exec.complete).toBe(false);
   });
 
   it.fails("CANDIDATE-U-ATCARRY-008 (AC-078 c): dependency_completeness unknown は宣言欠落と別の finding で carry 不可。非正規 path は別に invalid", async () => {
@@ -224,7 +230,7 @@ describe("Issue #2470 Red: release 計画・事前検査・実行 (AC-078 c,d)",
     expect(out.sideEffects).toEqual([]);
   });
 
-  it.fails("CANDIDATE-U-ATCARRY-012 (AC-078 a,c,d): legacy・有効 carry 対象・前提欠落の必須 AT を同時に渡すと、3 件を個別に分類して報告する", async () => {
+  it.fails("CANDIDATE-U-ATCARRY-012 (AC-078 a,c,d): legacy・有効 carry 対象・前提欠落の必須 AT を同時に渡すと、3 件を個別に分類して報告し、実行器を呼ばない", async () => {
     const legacy = { path: L12_MAIN, id: "AT-S1", digest: "sha256:old", text: "| **AT-S1** |" };
     const carryAt = declaration("AT-S2");
     const requiredAt = declaration("AT-S3", { environment: { requires: ["credential"] } });
@@ -240,27 +246,31 @@ describe("Issue #2470 Red: release 計画・事前検査・実行 (AC-078 c,d)",
     expect(reader.findings).toContainEqual(
       expect.objectContaining({ atId: "AT-S1", code: "legacy_unclassified" }),
     );
-    const pre = await call("preflightAcceptanceEnvironment", requiredAt, [
-      { key: "credential", value: "missing" },
-    ]);
-    expect(pre.status).toBe("blocked");
-    const out = await call(
+    const derived = await call(
       "deriveAcceptanceRunPlan",
-      {
-        currentBase: "b",
-        candidateHead: "h",
-        changedPaths: [],
-        declarations: [carryAt, requiredAt],
-        priorAccepted: null,
-      },
-      { head: "h", edges: [] },
+      reusablePlan("AT-S2", { declarations: [carryAt, requiredAt] }),
+      freshGraph,
     );
-    expect(out.dispositions).toContainEqual(
-      expect.objectContaining({ atId: "AT-S2", disposition: "carry" }),
-    );
-    expect(out.dispositions).toContainEqual(
+    expect(derived.dispositions).toContainEqual(carried("AT-S2"));
+    expect(derived.dispositions).toContainEqual(
       expect.objectContaining({ atId: "AT-S3", disposition: "required" }),
     );
+    const blocked = await call("preflightAcceptanceEnvironment", requiredAt, [
+      { key: "credential", value: "missing" },
+    ]);
+    expect(blocked.status).toBe("blocked");
+    const calls: string[] = [];
+    const out = await call(
+      "executeAcceptancePlan",
+      { dispositions: derived.dispositions, findings: reader.findings },
+      { "AT-S2": { status: "ready" }, "AT-S3": blocked },
+      { "unit-test": (id: unknown) => calls.push(String(id)) },
+      [carryAt, requiredAt],
+    );
+    expect(calls).toEqual([]);
+    expect(out.complete).toBe(false);
+    expect(out.carriedAtIds).toContain("AT-S2");
+    expect(out.blockedAtIds).toContain("AT-S3");
   });
 
   it.fails("CANDIDATE-U-ATCARRY-013 (AC-078 c,d): mandatory_when が不成立の有効 AT は not_applicable、executor 0 回、carry にも数えず、他の判定を妨げない", async () => {

@@ -8,6 +8,7 @@ import { describe, expect, it } from "vitest";
 import {
   call,
   declaration,
+  EXPECTED_L12_DECLARATIONS,
   headBaseline,
   L12_CONSUMER,
   L12_MAIN,
@@ -15,6 +16,7 @@ import {
   loadModule,
   MODULE_PATH,
   type Obj,
+  syntheticL12Fixture,
 } from "./support/acceptance-test-carry-fixtures.ts";
 import { moduleLoadState } from "./support/human-free-acceptance-fixtures.ts";
 
@@ -74,25 +76,26 @@ describe("Issue #2470 Red: reader / 文書抽出 (AC-078 a,c)", () => {
   });
 
   it.fails("CANDIDATE-U-ATCARRY-002 (AC-078 a,c): legacy 行を個別に legacy_unclassified として deny し、新宣言は 1 回だけ現れる", async () => {
-    const docs = [L12_MAIN, L12_CONSUMER, L12_PACK].map((path) => ({
-      path,
-      text: "| **AT-L1** |\n",
-    }));
-    const inventory = await call(
-      "classifyAcceptanceSource",
-      docs.map((d) => ({ ...d, graphIds: [] })),
-    );
+    const docs = [
+      {
+        path: L12_MAIN,
+        text: "| **AT-L1** | 旧 |\n| **AT-NEW-1** | 新しい有効宣言 |",
+        graphIds: [],
+      },
+      { path: L12_CONSUMER, text: "| `AT-L1` | 旧 |", graphIds: [] },
+      { path: L12_PACK, text: "| `AT-L1` | 旧 |", graphIds: [] },
+    ];
+    const inventory = await call("classifyAcceptanceSource", docs);
+    expect((inventory.declaredAtIds as string[]).filter((id) => id === "AT-NEW-1")).toHaveLength(1);
     const result = await call("readAcceptanceSource", inventory, headBaseline, {
       expected_ats: ["AT-L1", "AT-NEW-1"],
       executed_ats: ["AT-NEW-1"],
     });
     const legacy = (result.findings as Obj[]).filter((f) => f.code === "legacy_unclassified");
-    expect(legacy.map((f) => f.atId)).toEqual(["AT-L1"]);
-    expect(legacy[0]).toHaveProperty("reason");
-    expect((result.declaredAtIds as string[]).filter((id) => id === "AT-NEW-1")).toHaveLength(1);
+    expect(new Set(legacy.map((f) => f.atId))).toEqual(new Set(["AT-L1"]));
+    expect(legacy.every((f) => typeof f.reason === "string")).toBe(true);
     expect(result.acceptedAtIds).not.toContain("AT-L1");
   });
-
   it.fails("CANDIDATE-U-ATCARRY-003 (AC-078 a): 基準 tree の行 digest に一致する歴史行は legacy として可視、digest が変わった同 ID 行は無効", async () => {
     const historic = {
       path: L12_MAIN,
@@ -151,7 +154,12 @@ describe("Issue #2470 Red: reader / 文書抽出 (AC-078 a,c)", () => {
     const empty = await call("classifyAcceptanceSource", [
       { path: L12_MAIN, text: "本文のみ", graphIds: [] },
     ]);
-    expect((empty.declaredAtIds as unknown[]).length).toBeGreaterThan(0);
+    expect(empty.declaredAtIds).toEqual([]);
+    const emptyResult = await call("readAcceptanceSource", empty, headBaseline, {
+      expected_ats: [],
+      executed_ats: [],
+    });
+    expect(emptyResult.complete).toBe(false);
   });
 
   it.fails("CANDIDATE-U-ATCARRY-014 (AC-078 c): 基準 tree の宣言行が消えたら baseline_declaration_missing を ID と文書 path つきで返し、release を incomplete にする", async () => {
@@ -237,20 +245,27 @@ describe("Issue #2470 Red: reader / 文書抽出 (AC-078 a,c)", () => {
     expect(empty.complete).toBe(false);
   });
 
-  it.fails("CANDIDATE-U-ATCARRY-017 (AC-078 c): 本文の AT 参照・例・AT-NFR/AT-ENGINE/AT-CANARY-UPGRADE-007 は宣言に数えず、宣言 127 件の母集団を崩さない", async () => {
-    const body = [
-      "| **AT-R1** | 宣言 |",
-      "本文で AT-ID と AT-NFR-01 と AT-ENGINE-02 と AT-CANARY-UPGRADE-007 を参照する。",
-      "例: `AT-CANARY-UPGRADE-007` は前回の例。",
-    ].join("\n");
-    const out = await call("classifyAcceptanceSource", [
-      { path: L12_MAIN, text: body, graphIds: ["AT-R1", "AT-NFR-01"] },
-    ]);
-    expect(out.declaredAtIds).toEqual(["AT-R1"]);
-    expect(out.referenceIds).toEqual(
-      expect.arrayContaining(["AT-NFR-01", "AT-ENGINE-02", "AT-CANARY-UPGRADE-007"]),
+  it.fails("CANDIDATE-U-ATCARRY-017 (AC-078 c): 固定 3 文書 (127 宣言・graph 143) を分類し、本文の参照・例は宣言に数えず、重複 0 件", async () => {
+    const fx = syntheticL12Fixture();
+    expect(fx.graphUnion).toHaveLength(143);
+    const out = await call("classifyAcceptanceSource", fx.documents);
+    const declared = out.declaredAtIds as string[];
+    expect(declared).toHaveLength(EXPECTED_L12_DECLARATIONS);
+    expect(new Set(declared).size).toBe(EXPECTED_L12_DECLARATIONS);
+    expect(new Set(declared)).toEqual(new Set(fx.declaredIds));
+    expect(declared).not.toContain("AT-ID");
+    const refs = out.referenceIds as string[];
+    expect(refs).toEqual(
+      expect.arrayContaining([
+        "AT-ID",
+        "AT-ENGINE-01",
+        "AT-NFR-01",
+        "AT-CANARY-UPGRADE-007",
+        "AT-CANARY-UPGRADE-005",
+      ]),
     );
-    expect(out.referenceIds).not.toContain("AT-ID");
+    const all = new Set([...declared, ...refs, ...(out.unresolvedAtIds as string[])]);
+    expect(all.size).toBe(143);
   });
 
   it.fails("CANDIDATE-U-ATCARRY-018 (AC-078 c): 宣言位置の不正・壊れた ID は unresolved に残し、本文参照と混ぜない。正しい consumer checklist の新 ID は宣言候補にする", async () => {

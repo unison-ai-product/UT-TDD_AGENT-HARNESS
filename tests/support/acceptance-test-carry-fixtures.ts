@@ -53,3 +53,60 @@ export const headBaseline = {
 };
 
 export const EXPECTED_L12_DECLARATIONS = 127;
+
+/**
+ * 90d9e935 の 3 L12 文書と同じ件数 (主表 118・consumer 表 2・pack 表 2・個別手順 5 = 127 宣言、
+ * 参照のみ 16、graph 和 143) を持つ合成 fixture。凍結本文は含めない (件数だけを再現する)。
+ */
+export function syntheticL12Fixture(): {
+  documents: { path: string; text: string; graphIds: string[] }[];
+  declaredIds: string[];
+  graphUnion: string[];
+} {
+  const pad = (n: number) => String(n).padStart(3, "0");
+  const mainIds = Array.from({ length: 118 }, (_, i) => `AT-M-${pad(i + 1)}`);
+  const consumerIds = ["AT-C-001", "AT-C-002"];
+  const packIds = ["AT-P-001", "AT-P-002"];
+  const checklistIds = ["001", "002", "003", "004", "005"].map((n) => `AT-CANARY-UPGRADE-${n}`);
+  const refOnly = [
+    "AT-ID",
+    "AT-ENGINE-01",
+    "AT-ENGINE-02",
+    "AT-CANARY-UPGRADE-007",
+    ...Array.from({ length: 12 }, (_, i) => `AT-NFR-${String(i + 1).padStart(2, "0")}`),
+  ];
+  const declaredIds = [...mainIds, ...consumerIds, ...packIds, ...checklistIds];
+  const graphUnion = [...declaredIds, ...refOnly];
+  const main = [
+    `本文の参照: ${refOnly.join(" ")}`,
+    ...mainIds.map((id) => `| **${id}** | 宣言 |`),
+  ].join("\n");
+  const consumer = [
+    ...consumerIds.map((id) => `| \`${id}\` | 宣言 |`),
+    "## 未検証の確認",
+    ...checklistIds.map((id) => `- \`${id}\` (対象: consumer) 確認`),
+    "- `AT-CANARY-UPGRADE-005` の (3) 計測",
+  ].join("\n");
+  const pack = packIds.map((id) => `| \`${id}\` | 宣言 |`).join("\n");
+  return {
+    documents: [
+      {
+        path: "docs/test-design/harness/L12-acceptance-test-design.md",
+        text: main,
+        graphIds: graphUnion,
+      },
+      {
+        path: "docs/test-design/harness/L12-consumer-runtime-upgrade-acceptance-test-design.md",
+        text: consumer,
+        graphIds: [],
+      },
+      {
+        path: "docs/test-design/harness/L12-pack-internal-canary-test-design.md",
+        text: pack,
+        graphIds: [],
+      },
+    ],
+    declaredIds,
+    graphUnion,
+  };
+}
