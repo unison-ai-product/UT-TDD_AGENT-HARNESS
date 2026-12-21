@@ -33,6 +33,7 @@ import {
   createHMoveEvidencePathResolver,
   type HMoveContractCheckInput,
   hMoveContractSourceText,
+  hMoveEvidencePathHasLegacyPrefix,
 } from "../restructure/hmove-contract-input.ts";
 import {
   isHarnessDesignRoot,
@@ -321,6 +322,9 @@ export function evaluateStaticGate(input: StaticGateInput): StaticGateResult {
         const workflowInput = loadG8IntegrationWorkflowInput(repoRoot);
         if (input.hMoveCheck)
           workflowInput.evidencePathExists = createHMoveEvidencePathResolver(input.hMoveCheck);
+        if (input.hMoveCheck)
+          workflowInput.evidencePathPrefixAllowed = (path) =>
+            hMoveEvidencePathHasLegacyPrefix(input.hMoveCheck as HMoveContractCheckInput, path);
         const workflow = analyzeG8IntegrationWorkflow(workflowInput);
         const registry = loadCompiledRightArmRegistry(
           repoRoot,
@@ -348,6 +352,9 @@ export function evaluateStaticGate(input: StaticGateInput): StaticGateResult {
         const workflowInput = loadG9SystemWorkflowInput(repoRoot);
         if (input.hMoveCheck)
           workflowInput.evidencePathExists = createHMoveEvidencePathResolver(input.hMoveCheck);
+        if (input.hMoveCheck)
+          workflowInput.evidencePathPrefixAllowed = (path) =>
+            hMoveEvidencePathHasLegacyPrefix(input.hMoveCheck as HMoveContractCheckInput, path);
         const workflow = analyzeG9SystemWorkflow(workflowInput);
         const registry = loadCompiledRightArmRegistry(
           repoRoot,
@@ -375,6 +382,9 @@ export function evaluateStaticGate(input: StaticGateInput): StaticGateResult {
         const workflowInput = loadG10UxWorkflowInput(repoRoot);
         if (input.hMoveCheck)
           workflowInput.evidencePathExists = createHMoveEvidencePathResolver(input.hMoveCheck);
+        if (input.hMoveCheck)
+          workflowInput.evidencePathPrefixAllowed = (path) =>
+            hMoveEvidencePathHasLegacyPrefix(input.hMoveCheck as HMoveContractCheckInput, path);
         const workflow = analyzeG10UxWorkflow(workflowInput);
         const registry = loadCompiledRightArmRegistry(
           repoRoot,

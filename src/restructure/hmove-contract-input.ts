@@ -72,9 +72,33 @@ export function createHMoveEvidencePathResolver(
       return false;
     }
     if (!destination) return false;
-    if (path.startsWith("dev/docs/") || path.startsWith("dev/tests/")) return false;
     return paths.has(destination);
   };
+}
+
+export function hMoveEvidencePathHasLegacyPrefix(
+  input: HMoveContractCheckInput,
+  path: string,
+): boolean {
+  const allowed = [".ut-tdd/evidence/", "docs/", "src/", "tests/"];
+  if (allowed.some((prefix) => path.startsWith(prefix))) return true;
+  let table: { moves?: unknown };
+  try {
+    table = JSON.parse(
+      new TextDecoder("utf-8", { fatal: true }).decode(input.moveTableBytes),
+    ) as typeof table;
+  } catch {
+    return false;
+  }
+  if (!Array.isArray(table.moves)) return false;
+  const matches = (table.moves as Move[])
+    .filter((move) => path === move.to || (move.kind === "dir" && path.startsWith(`${move.to}/`)))
+    .sort((a, b) => b.to.length - a.to.length);
+  if (!matches[0] || (matches.length > 1 && matches[0].to.length === matches[1]?.to.length))
+    return false;
+  const move = matches[0];
+  const source = `${move.from}${path.slice(move.to.length)}`;
+  return allowed.some((prefix) => source.startsWith(prefix));
 }
 
 type Move = { from: string; to: string; kind: "file" | "dir" };
