@@ -22,13 +22,18 @@ import {
   parseDocSplitBaseline,
 } from "../src/lint/doc-split.ts";
 import { checkDocSplit, loadDocSplitSources } from "../src/lint/doc-split-inputs.ts";
+import { resolveVModelRoots } from "../src/shared/design-root.ts";
 import { heavyAfterAll, heavyBeforeAll } from "./support/hook-bounds.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 import { headSnapshotRoot } from "./support/workspace-roots.ts";
 
 const BASELINE_PATH = "docs/governance/doc-split-baseline.json";
 const L6_ROOT = "docs/design/harness/L6-function-design/";
-const L7_ROOT = "docs/test-design/harness/";
+
+/** baseline の key が実 repo の test-design root (旧配置か移動後) の下か (#2876)。 */
+function isLiveL7Path(path: string): boolean {
+  return path.startsWith(`${resolveVModelRoots(authorRoot).testDesignRoot}/`);
+}
 
 interface BaselineFixture {
   root: string;
@@ -112,18 +117,15 @@ function makeInitialBaselineFixture(kind: "grown" | "new-entry"): string {
 function copyLiveDocsWithBaseline(label: string, mutationPath?: string): BaselineFixture {
   const root = join(scratchRoot, label);
   mkdirSync(root, { recursive: true });
-  const l6Target = join(root, "docs/design/harness");
-  const l7Target = join(root, "docs/test-design/harness");
+  // 実 repo の V-model root は src と同じ解決 (resolveVModelRoots) で選び、同じ相対 path へ写す (#2876)。
+  const { designRoot, testDesignRoot } = resolveVModelRoots(authorRoot);
   const baselineTarget = join(root, BASELINE_PATH);
-  mkdirSync(dirname(l6Target), { recursive: true });
-  mkdirSync(dirname(l7Target), { recursive: true });
   mkdirSync(dirname(baselineTarget), { recursive: true });
-  cpSync(join(authorRoot, "docs/design/harness"), l6Target, {
-    recursive: true,
-  });
-  cpSync(join(authorRoot, "docs/test-design/harness"), l7Target, {
-    recursive: true,
-  });
+  for (const vmodelRoot of [designRoot, testDesignRoot]) {
+    const target = join(root, vmodelRoot);
+    mkdirSync(dirname(target), { recursive: true });
+    cpSync(join(authorRoot, vmodelRoot), target, { recursive: true });
+  }
   copyFileSync(join(authorRoot, BASELINE_PATH), baselineTarget);
   initializeGit(root);
   commitAll(root, "copy the live repository doc-split baseline");
@@ -198,7 +200,7 @@ heavyBeforeAll(["git", 60000], () => {
       const entries = Object.entries(liveBaseline);
       const largest = entries.sort((left, right) => right[1].lines - left[1].lines)[0];
       const largestL7 = entries
-        .filter(([path]) => path.startsWith(L7_ROOT))
+        .filter(([path]) => isLiveL7Path(path))
         .sort((left, right) => right[1].lines - left[1].lines)[0];
       if (largest)
         largestBaselineFixture = copyLiveDocsWithBaseline("largest-baseline", largest[0]);
@@ -238,9 +240,11 @@ describe("doc-split live repository and CLI integration candidates", () => {
 
   it("U-DOCSPLIT-020: reports the live checked/over/stale/baseline summary", () => {
     const result = checkDocSplit(authorRoot);
+    // 期待件数は src の読み込みに依らず、L6 の走査対象 (resolveVModelRoots の 2 root) を直接数える (#2876)。
+    const { designRoot, testDesignRoot } = resolveVModelRoots(authorRoot);
     const expectedChecked =
-      countMarkdownFiles(join(authorRoot, "docs/design/harness")) +
-      countMarkdownFiles(join(authorRoot, "docs/test-design/harness"));
+      countMarkdownFiles(join(authorRoot, designRoot)) +
+      countMarkdownFiles(join(authorRoot, testDesignRoot));
     const expectedBaseline = Object.keys(liveBaseline ?? {}).length;
     expect(result.messages).toContain(
       `checked=${expectedChecked} over=0 stale=0 baseline=${expectedBaseline}`,
@@ -304,7 +308,7 @@ describe("doc-split live repository and CLI integration candidates", () => {
       expect(liveBaseline).toBeNull();
       return;
     }
-    const hasL7Entry = Object.keys(liveBaseline).some((path) => path.startsWith(L7_ROOT));
+    const hasL7Entry = Object.keys(liveBaseline).some((path) => isLiveL7Path(path));
     expect(largestL7BaselineFixture !== null).toBe(hasL7Entry);
     if (!hasL7Entry || !largestL7BaselineFixture) return;
     const result = checkDocSplit(largestL7BaselineFixture.root);
