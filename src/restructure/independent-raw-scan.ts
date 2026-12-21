@@ -175,8 +175,9 @@ export function scanOldPaths(
       const end = spanEnd(bytes, found + needle.length, found + needle.length);
       const movedPrefix = move.to.replace(/\/$/, "");
       const oldPath = move.from;
-      if (movedPrefix.length > oldPath.length) {
-        const prefix = Buffer.from(movedPrefix.slice(0, -oldPath.length), "utf8");
+      if (movedPrefix.endsWith(`/${oldPath}`)) {
+        const prefixText = movedPrefix.slice(0, -oldPath.length).replace(/\//g, String.raw`[\\/]`);
+        const prefix = Buffer.from(prefixText, "utf8");
         const prefixStart = found - prefix.length;
         if (
           prefixStart >= 0 &&
