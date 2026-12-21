@@ -29,6 +29,7 @@ import {
   reviewIdentityDigest,
   reviewVerdictPath,
 } from "../src/feedback/review-verdict-custody.ts";
+import { okAttestation } from "./support/review-attestation-namespaces.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
 // Fault injection for the custody ordering oracles (-009 / -016 / -017 / -022(b)).
@@ -903,14 +904,13 @@ function attestation(
 ): ReviewAttestation {
   return {
     provider: "claude",
-    role: "blind-reviewer",
     model,
     pr: request.pr,
     head: request.exactHead,
     reviewRevision: request.reviewRevision,
     startedAt: "2026-09-14T12:00:00.000Z",
     completedAt: "2026-09-14T12:01:00.000Z",
-    exitCode,
+    ...okAttestation(exitCode),
     attempt,
     invocationNonce: request.invocationNonce,
   };

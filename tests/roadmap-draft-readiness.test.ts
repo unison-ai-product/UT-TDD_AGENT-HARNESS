@@ -135,6 +135,7 @@ function reviewPorts(requests: unknown[], terminal: unknown | undefined): Review
 
 // isStrictReviewRequest は rv1-<digest> を要求するため、正しい identity を持つ request を作る。
 import { canonicalReviewRevision } from "../src/feedback/review-identity.ts";
+import { okAttestation } from "./support/review-attestation-namespaces.ts";
 
 function strict(head: string, family: "claude" | "codex" = "claude") {
   const r = { memoryId: "m", pr: 7, exactHead: head, authorFamily: family, reviewRevision: "" };
@@ -187,14 +188,13 @@ function custodyRoot(verdict: "PASS" | "FLAG", unverifiedPass = false): string {
     verdictFile: attempt.path,
     attestation: {
       provider: "claude",
-      role: "blind-reviewer",
       model,
       pr: req.pr,
       head: SHA,
       reviewRevision: req.reviewRevision,
       startedAt: "2026-12-01T00:00:00.000Z",
       completedAt: "2026-12-01T00:01:00.000Z",
-      exitCode: 0,
+      ...okAttestation(),
       attempt: attempt.attempt,
       invocationNonce: req.invocationNonce,
     },

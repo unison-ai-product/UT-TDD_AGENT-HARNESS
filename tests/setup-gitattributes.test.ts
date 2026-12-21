@@ -7,18 +7,18 @@ import { describe, expect, it } from "vitest";
 import { buildCleanDistributionPlan, emitSetup, planSetup } from "../src/setup/index.ts";
 import { nodeSetupDeps } from "../src/setup/node-setup-deps.ts";
 import { BUILTIN_GITHUB_TEMPLATES } from "../src/setup/templates.ts";
+import { placedAuthoringSourcePath } from "../src/shared/design-root.ts";
 
 describe("setup .gitattributes distribution", () => {
   it("U-SETUP-004b3: emits stable builtin bytes and honors consumer overrides", () => {
-    const templatePath = join(
-      process.cwd(),
-      "docs",
-      "templates",
-      "github",
-      "common",
-      ".gitattributes",
-    );
-    expect(existsSync(templatePath)).toBe(false);
+    // disk の template は旧配置にも移動先 (目標構造の写し) にも無い (#2876)。
+    const legacyTemplate = "docs/templates/github/common/.gitattributes";
+    for (const path of [
+      legacyTemplate,
+      placedAuthoringSourcePath(legacyTemplate) ?? legacyTemplate,
+    ]) {
+      expect(existsSync(join(process.cwd(), path))).toBe(false);
+    }
     const builtin = BUILTIN_GITHUB_TEMPLATES["common/.gitattributes"];
     const repo = mkdtempSync(join(tmpdir(), "ut-tdd-setup-gitattributes-"));
     try {

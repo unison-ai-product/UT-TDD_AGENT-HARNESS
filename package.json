@@ -45,7 +45,7 @@
   "dependencies": {
     "commander": "^12.1.0",
     "entities": "^8.1.0",
-    "marked": "18.4.1",
+    "marked": "18.4.2",
     "semver": "^7.8.6",
     "typescript": "5.9.3",
     "yaml": "^2.9.1",
@@ -57,7 +57,7 @@
     "@types/semver": "^7.8.0",
     "@vitest/coverage-v8": "4.1.12",
     "esbuild": "0.28.2",
-    "jscpd": "5.4.3",
+    "jscpd": "5.4.4",
     "vitest": "4.1.12"
   }
 }

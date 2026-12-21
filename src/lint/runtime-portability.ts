@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { resolveDualRootFile } from "../shared/dual-root-docs.ts";
 import { LEGACY_SOURCE_REPO } from "./personal-path.ts";
 import { ALLOWED_NODE_SCRIPTS } from "./runtime-portability-script-policy.ts";
 import { normalizePath } from "./shared.ts";
@@ -104,14 +105,12 @@ const BUN_GLOBAL_PATTERN = new RegExp(
 // 文字列 key 形は検出対象外 (検出語彙除外との trade-off、限界の明示)。
 // 許容 debt (path 完全一致 → pin 行数) の正本は docs/governance/bun-debt-allowlist.json (shrink-only)。
 // 収載 entry の理由 (検出語彙 fixture / 本 lint 自身 / distribution の posix probe) は #134 の帰属注記に従う。
-const BUN_DEBT_ALLOWLIST_PATH = join(
-  dirname(fileURLToPath(import.meta.url)),
-  "..",
-  "..",
-  "docs",
-  "governance",
-  "bun-debt-allowlist.json",
-);
+// 移動 (#2237) の前後どちらの配置でも読めるよう、governance の両 root から実在するほうを選ぶ (#2876)。
+export function resolveBunDebtAllowlistPath(
+  repoRoot: string = join(dirname(fileURLToPath(import.meta.url)), "..", ".."),
+): string {
+  return resolveDualRootFile(repoRoot, "docs/governance", "bun-debt-allowlist.json");
+}
 declare const __UT_TDD_BUNDLED__: boolean;
 const bundled = typeof __UT_TDD_BUNDLED__ !== "undefined" && __UT_TDD_BUNDLED__ === true;
 // 単一 bundle (scripts/build-node.mjs) では import.meta.url が dist 配下を指すため、registry は
@@ -125,7 +124,7 @@ export function loadBunDebtAllowlists(
   const text =
     registryPath === undefined && EMBEDDED_BUN_DEBT_ALLOWLIST !== null
       ? EMBEDDED_BUN_DEBT_ALLOWLIST
-      : readFileSync(registryPath ?? BUN_DEBT_ALLOWLIST_PATH, "utf8");
+      : readFileSync(registryPath ?? resolveBunDebtAllowlistPath(), "utf8");
   const raw = JSON.parse(text) as {
     schema_version?: unknown;
     rules?: Record<string, unknown>;

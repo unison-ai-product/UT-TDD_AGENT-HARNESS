@@ -237,7 +237,17 @@ describe("V-model root dual candidate (issue #2237)", () => {
         "docs/governance/document-system-map.md#1b",
         "dev/docs/governance/document-system-map.md#1b",
       ],
-      ["docs/process/evidence/g11-uat-review-design.md", null],
+      ["docs/adr/ADR-001-ut-tdd-harness-redesign-and-language.md", null],
+      [
+        "docs/process/evidence/g11-uat-review-design.md",
+        "dev/docs/process/evidence/g11-uat-review-design.md",
+      ],
+      [
+        "docs/process/evidence/g13-post-deploy-verification-design.md",
+        "dev/docs/process/evidence/g13-post-deploy-verification-design.md",
+      ],
+      ["dev/docs/process/evidence/g11-uat-review-design.md", null],
+      ["dev/docs/process/evidence/g13-post-deploy-verification-design.md", null],
       ["dev/docs/design/harness/L0-planning/charter.md", null],
     ];
     for (const [input, expected] of cases) expect(placedAuthoringSourcePath(input)).toBe(expected);
@@ -246,18 +256,30 @@ describe("V-model root dual candidate (issue #2237)", () => {
   it("CANDIDATE-U-VROOT-007: catalog resolution uses the placement only under the new harness root", () => {
     const l8 = "docs/test-design/harness/L8-integration-test-design.md";
     const l6 = "docs/design/harness/L6/x.md";
+    const g11 = "docs/process/evidence/g11-uat-review-design.md";
+    const g13 = "docs/process/evidence/g13-post-deploy-verification-design.md";
+    const adr = "docs/adr/ADR-001-ut-tdd-harness-redesign-and-language.md";
     const resolveBoth = (root: string) => [
       resolveAuthoringSourcePath(root, l8),
       resolveAuthoringSourcePath(root, l6),
+      resolveAuthoringSourcePath(root, g11),
+      resolveAuthoringSourcePath(root, g13),
+      resolveAuthoringSourcePath(root, adr),
     ];
     expect(withLayout("new-and-old-harness", resolveBoth)).toEqual([
       "dev/docs/test-design/harness/L9-integration/L9-integration-test-design.md",
       "dev/docs/design/harness/L6/x.md",
+      "dev/docs/process/evidence/g11-uat-review-design.md",
+      "dev/docs/process/evidence/g13-post-deploy-verification-design.md",
+      adr,
     ]);
-    expect(withLayout("old-harness", resolveBoth)).toEqual([l8, l6]);
+    expect(withLayout("old-harness", resolveBoth)).toEqual([l8, l6, g11, g13, adr]);
     expect(withLayout("consumer", resolveBoth)).toEqual([
       "docs/test-design/L8-integration-test-design.md",
       "docs/design/L6/x.md",
+      g11,
+      g13,
+      adr,
     ]);
   });
 
