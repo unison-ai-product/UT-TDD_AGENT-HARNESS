@@ -19,3 +19,8 @@ export function pocAdmissionReasons(
     return [`poc_admission_unavailable:${detail}`];
   }
 }
+
+/** review の reason と PoC admission の reason の和集合を昇順・`,` 区切りで返す (L7 CANDIDATE-U-POCADM-020)。 */
+export function unionReasons(poc: readonly string[], reasons: readonly string[]): string {
+  return [...new Set([...reasons, ...poc])].sort().join(",");
+}

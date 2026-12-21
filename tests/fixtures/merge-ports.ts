@@ -29,3 +29,10 @@ export const noPocFacts = () => ({
 
 /** 対象外 (policy 文書・設計書に触れない) PR の事実 (#2556)。pr merge の fake ports が必須の readPolicyFacts に使う。 */
 export const noPolicyFacts = () => ({ changedPaths: [] as string[], statuses: [] });
+
+/** hold / policy / PoC admission の 3 つの必須 port を「対象外」で束ねる (pr merge の fake ports に展開する)。 */
+export const noGuardFacts = {
+  readHoldFacts: noHoldFacts,
+  readPolicyFacts: noPolicyFacts,
+  readPocAdmissionFacts: noPocFacts,
+};
