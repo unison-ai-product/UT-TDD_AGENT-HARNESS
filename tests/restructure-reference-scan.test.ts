@@ -107,7 +107,7 @@ describe("read-only Git tree path scanner", () => {
       "docs/archive/old.md",
       "docs/archive/path-link",
     ]);
-    expect(scan.summary.excluded_pinned).toBe(1);
+    expect(scan.summary.excluded_pinned).toBe(0);
     expect(scan.summary.excluded_foreign_repo).toBe(1);
     expect(scan.summary.blocked_binary).toBe(2);
     expect(scan.summary.blocked_link).toBe(1);
@@ -123,8 +123,8 @@ describe("read-only Git tree path scanner", () => {
       ),
     ).toBe(false);
     const sameLine = scan.hits.filter((hit) => hit.file === "docs/reference.md" && hit.line === 2);
-    expect(sameLine.map((hit) => hit.kind)).toContain("excluded_pinned");
     expect(sameLine.map((hit) => hit.kind)).toContain("path");
+    expect(sameLine.filter((hit) => hit.kind === "path")).toHaveLength(2);
     const spans = scan.hits.map((hit) => `${hit.file}:${hit.offset}:${hit.end}`);
     expect(new Set(spans).size).toBe(spans.length);
     expect(
