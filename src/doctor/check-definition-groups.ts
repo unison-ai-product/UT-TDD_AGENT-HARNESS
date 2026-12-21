@@ -9,6 +9,7 @@ import { checkErasableSyntax } from "../lint/erasable-syntax.ts";
 import { checkImportSpecifiers } from "../lint/import-specifier.ts";
 import type { LintResult } from "../lint/lint-result.ts";
 import { checkRaciTableRepo } from "../lint/raci-table-inputs.ts";
+import { checkSchemaInventory } from "../lint/schema-inventory-inputs.ts";
 import { checkTestRepositoryIsolation } from "./analyze-test-repository-isolation.ts";
 import { checkClaudeVersionFloor } from "./claude-version-floor-check.ts";
 import {
@@ -242,6 +243,7 @@ export function buildDoctorCheckDefinitionGroups(
         full("rule-automation-closure", () => checkRuleAutomationClosure(deps.repoRoot)),
         full("drive-model-passage", () => checkDriveModelPassage(deps.repoRoot)),
         full("db-currency", () => checkDbCurrency(deps.repoRoot)),
+        full("schema-inventory", () => checkSchemaInventory(deps.repoRoot)),
         full("gate-run-coverage", () => checkGateRunCoverage(deps.repoRoot)),
         full("fr-roadmap-coverage", () => checkFrRoadmapCoverage(deps.repoRoot)),
         full("telemetry-closure", () => checkTelemetryClosure(deps.repoRoot)),
