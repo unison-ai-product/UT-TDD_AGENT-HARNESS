@@ -17,6 +17,11 @@ const TEST_DESIGN_ROOT_CANDIDATES = [
   "docs/test-design",
 ] as const;
 
+/** resolveVModelRoots が存在を調べる root の全候補 (doc-split の preview が sparse 展開に使う)。 */
+export const V_MODEL_ROOT_CANDIDATES: readonly string[] = [
+  ...new Set([...DESIGN_ROOT_CANDIDATES, ...TEST_DESIGN_ROOT_CANDIDATES]),
+];
+
 export interface VModelRoots {
   designRoot: string;
   testDesignRoot: string;

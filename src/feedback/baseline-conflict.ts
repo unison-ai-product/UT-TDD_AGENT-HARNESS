@@ -5,10 +5,10 @@
  */
 import { execFileSync } from "node:child_process";
 import { CODE_SIZE_BASELINE_PATH, classifyCodeFile } from "../lint/code-size.ts";
-import { checkCodeSize } from "../lint/code-size-inputs.ts";
+import { CODE_SIZE_SOURCE_ROOTS, checkCodeSize } from "../lint/code-size-inputs.ts";
 import { classifyDoc } from "../lint/doc-split.ts";
 import { checkDocSplit, DOC_SPLIT_BASELINE_PATH } from "../lint/doc-split-inputs.ts";
-import { resolveVModelRoots } from "../shared/design-root.ts";
+import { resolveVModelRoots, V_MODEL_ROOT_CANDIDATES } from "../shared/design-root.ts";
 import {
   type BaselinePreview,
   type BaselinePreviewFinding,
@@ -21,6 +21,8 @@ export interface BaselineGate {
   name: string;
   inScope: (path: string) => boolean;
   baselinePath: string;
+  /** `check` が作業木から読む path (dir は末尾 `/`)。preview はこれだけを展開する。 */
+  sparsePaths?: readonly string[];
   check?: (repoRoot: string) => {
     ok: boolean;
     findings: readonly BaselinePreviewFinding[];
@@ -35,12 +37,14 @@ export function baselineGates(repoRoot: string): readonly Required<BaselineGate>
       name: "doc-split",
       inScope: (path) => classifyDoc(path, roots) !== null,
       baselinePath: DOC_SPLIT_BASELINE_PATH,
+      sparsePaths: [...V_MODEL_ROOT_CANDIDATES.map((root) => `${root}/`), DOC_SPLIT_BASELINE_PATH],
       check: checkDocSplit,
     },
     {
       name: "code-size",
       inScope: (path) => classifyCodeFile(path) !== null,
       baselinePath: CODE_SIZE_BASELINE_PATH,
+      sparsePaths: [...CODE_SIZE_SOURCE_ROOTS.map((root) => `${root}/`), CODE_SIZE_BASELINE_PATH],
       check: checkCodeSize,
     },
   ];
@@ -168,7 +172,7 @@ export function checkBaselineConflictWithPreview(
       if (gate.check === undefined) {
         return { reason: "baseline_conflict_unknown:baseline_gate_check_missing", preview: null };
       }
-      previewGates.push({ name: gate.name, check: gate.check });
+      previewGates.push({ name: gate.name, check: gate.check, sparsePaths: gate.sparsePaths });
     }
     const recomputed = recomputeBaselinePreview({
       repoRoot,

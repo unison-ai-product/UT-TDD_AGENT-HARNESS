@@ -23,7 +23,8 @@ import {
 } from "./code-size.ts";
 import { codeSizeMessages } from "./code-size-messages.ts";
 
-const SOURCE_ROOTS = ["src", "tests"] as const;
+/** gate が走査する root。preview の sparse 展開 (baseline-conflict.ts) が同じ定数を使う。 */
+export const CODE_SIZE_SOURCE_ROOTS = ["src", "tests"] as const;
 
 /** `git merge-base HEAD origin/main` の commit id。解決できなければ null。 */
 function mergeBaseCommit(repoRoot: string): string | null {
@@ -66,7 +67,7 @@ export function loadCodeSizeSources(repoRoot: string): {
       }
     }
   };
-  for (const root of SOURCE_ROOTS) {
+  for (const root of CODE_SIZE_SOURCE_ROOTS) {
     if (existsSync(join(repoRoot, root))) visit(root);
   }
   return { sources, unreadable };
