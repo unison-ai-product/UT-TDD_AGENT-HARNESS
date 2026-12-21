@@ -476,3 +476,25 @@ describe("segment_split は区切りを持つ移動元だけに適用する (L6 
     ]);
   });
 });
+
+describe("same-repository URL refs are pinned only at full SHA length (L6 §5 / L7 085, 089)", () => {
+  const move = { from: "docs/templates/prompts", to: "product/templates/prompts", kind: "dir" as const };
+  const index = { moves: [move], files: new Set<string>(), dirs: new Set<string>() };
+  const url = (ref: string) =>
+    `https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/blob/${ref}/docs/templates/prompts/quickstart.md`;
+  const kinds = (line: string) => candidatesForLine(line, "README.md", index).map((hit) => hit.kind);
+
+  it.each(["main", "v1", "abc1234"])("treats mutable ref %s as a path occurrence", (ref) => {
+    expect(kinds(url(ref))).toEqual(["path"]);
+  });
+
+  it("excludes exactly a 40-hex SHA and keeps an adjacent bare occurrence", () => {
+    const line = `${url("0123456789abcdef0123456789abcdef01234567")}; docs/templates/prompts/quickstart.md`;
+    expect(kinds(line)).toEqual(["path"]);
+  });
+
+  it("keeps a foreign repository excluded regardless of ref", () => {
+    const line = "https://github.com/example/other/blob/main/docs/templates/prompts/quickstart.md";
+    expect(kinds(line)).toEqual([]);
+  });
+});
