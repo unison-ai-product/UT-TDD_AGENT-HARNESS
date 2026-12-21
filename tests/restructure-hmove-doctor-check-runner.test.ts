@@ -1,4 +1,7 @@
 import { execFileSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { checkHMoveDoctorNaming } from "../src/restructure/hmove-doctor-check-runner.ts";
 import type { IsolatedDoctorPort } from "../src/restructure/isolated-doctor-port.ts";
@@ -79,15 +82,40 @@ describe("H_move doctor check runner wiring", () => {
       layers,
     });
     expect(malformed).toMatchObject({ ok: false, code: "unparseable_doctor_output" });
+    for (const lines of [
+      [],
+      ["test-design-naming - OKoops"],
+      ["test-design-naming - violation: "],
+    ]) {
+      const invalid = await checkHMoveDoctorNaming({
+        port: fakePort([], lines),
+        repoRoot: "C:/repo",
+        baseCommit: "a".repeat(40),
+        headCommit: "c".repeat(40),
+        phase: "H_move",
+        t0Files: [file],
+        moves: [move],
+        layers,
+      });
+      expect(invalid.ok).toBe(false);
+    }
   });
 
   it("passes formatter output through runner, port, adapter and D comparison", async () => {
-    const repoRoot = process.cwd();
-    const headCommit = execFileSync("git", ["rev-parse", "HEAD"], {
+    const repoRoot = mkdtempSync(join(tmpdir(), "hmove-doctor-wire-"));
+    execFileSync("git", ["init", "-q"], { cwd: repoRoot });
+    execFileSync("git", ["config", "user.name", "fixture"], { cwd: repoRoot });
+    execFileSync("git", ["config", "user.email", "fixture@example.invalid"], { cwd: repoRoot });
+    writeFileSync(join(repoRoot, "fixture.txt"), "base\n");
+    execFileSync("git", ["add", "fixture.txt"], { cwd: repoRoot });
+    execFileSync("git", ["commit", "-qm", "base"], { cwd: repoRoot });
+    const baseCommit = execFileSync("git", ["rev-parse", "HEAD"], {
       cwd: repoRoot,
       encoding: "utf8",
     }).trim();
-    const baseCommit = execFileSync("git", ["rev-parse", "HEAD^"], {
+    writeFileSync(join(repoRoot, "fixture.txt"), "head\n");
+    execFileSync("git", ["commit", "-qam", "head"], { cwd: repoRoot });
+    const headCommit = execFileSync("git", ["rev-parse", "HEAD"], {
       cwd: repoRoot,
       encoding: "utf8",
     }).trim();
@@ -111,18 +139,22 @@ describe("H_move doctor check runner wiring", () => {
           : "test-design-naming - violation: L10-system-test-design.md: layer mismatch; tdn.layer_uncovered:L10\n";
       return { status: doctorInvocation === 1 ? 0 : 1, stdout, stderr: "", signal: null };
     };
-    const port = createIsolatedDoctorPort({ runner: createIsolatedDoctorRunner(fakeProcess) });
-    const result = await checkHMoveDoctorNaming({
-      port,
-      repoRoot,
-      baseCommit,
-      headCommit,
-      phase: "H_move",
-      t0Files: [file],
-      moves: [move],
-      layers,
-    });
-    expect(result.ok).toBe(true);
-    expect(doctorInvocation).toBe(2);
+    try {
+      const port = createIsolatedDoctorPort({ runner: createIsolatedDoctorRunner(fakeProcess) });
+      const result = await checkHMoveDoctorNaming({
+        port,
+        repoRoot,
+        baseCommit,
+        headCommit,
+        phase: "H_move",
+        t0Files: [file],
+        moves: [move],
+        layers,
+      });
+      expect(result.ok).toBe(true);
+      expect(doctorInvocation).toBe(2);
+    } finally {
+      rmSync(repoRoot, { recursive: true, force: true });
+    }
   });
 });

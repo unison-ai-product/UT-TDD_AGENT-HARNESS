@@ -97,8 +97,9 @@ export function createIsolatedDoctorRunner(
     }
     const stdoutMessages = doctor.stdout.split(/\r?\n/).filter(Boolean);
     const stderrMessages = doctor.stderr.split(/\r?\n/).filter(Boolean);
-    const hasDoctorDiagnostic = [...stdoutMessages, ...stderrMessages].some((message) =>
-      message.startsWith("doctor:"),
+    const hasDoctorDiagnostic = [...stdoutMessages, ...stderrMessages].some(
+      (message) =>
+        message.startsWith("doctor:") || /^[a-z][a-z0-9-]* - violation: .+$/.test(message),
     );
     if (doctor.status !== 0 && !hasDoctorDiagnostic) {
       throw new Error(`isolated doctor exited ${doctor.status} without doctor diagnostics`);

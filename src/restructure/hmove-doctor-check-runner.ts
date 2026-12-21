@@ -31,11 +31,19 @@ export type HMoveDoctorCheckResult =
 
 function parseMessages(lines: readonly string[]) {
   const findings: Array<{ check: string; message: string }> = [];
+  if (lines.length === 0) {
+    return { ok: false as const, code: "empty_doctor_output", detail: "no doctor messages" };
+  }
   for (const line of lines) {
-    const checkLine = /^([a-z][a-z0-9-]*) - (OK|violation):?\s*(.*)$/.exec(line);
+    const okLine = /^[a-z][a-z0-9-]* - OK(?: \(.+\))?$/.test(line);
+    if (okLine) continue;
+    const checkLine = /^([a-z][a-z0-9-]*) - violation: (.+)$/.exec(line);
     if (checkLine) {
-      if (checkLine[2] === "OK") continue;
-      for (const message of checkLine[3].split("; ").filter(Boolean)) {
+      const items = checkLine[2].split("; ");
+      if (items.some((message) => message.trim().length === 0)) {
+        return { ok: false as const, code: "unparseable_doctor_output", detail: line };
+      }
+      for (const message of items) {
         findings.push({ check: checkLine[1], message });
       }
       continue;
@@ -56,6 +64,13 @@ async function runHead(port: IsolatedDoctorPort, repoRoot: string, commit: strin
   if (!result.ok) return { ok: false as const, code: result.code, detail: result.detail };
   const parsed = parseMessages(result.run.rawMessages);
   if (!parsed.ok) return parsed;
+  if (!result.run.ok && parsed.findings.length === 0) {
+    return {
+      ok: false as const,
+      code: "unparseable_doctor_output",
+      detail: "nonzero doctor result contains no findings",
+    };
+  }
   return { ok: true as const, findings: parsed.findings };
 }
 
