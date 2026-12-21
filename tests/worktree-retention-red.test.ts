@@ -183,8 +183,8 @@ async function reapDirtyFixtureAndInspect() {
     const listedWorktrees = git(fixture.primary, "worktree", "list", "--porcelain")
       .split(/\r?\n/u)
       .filter((line) => line.startsWith("worktree "))
-      .map((line) => resolve(line.slice("worktree ".length)));
-    expect(listedWorktrees).toContain(resolve(fixture.target));
+      .map((line) => realpathSync.native(resolve(line.slice("worktree ".length))));
+    expect(listedWorktrees).toContain(realpathSync.native(resolve(fixture.target)));
     const headBefore = git(fixture.target, "rev-parse", "HEAD");
     const stagedBOid = git(fixture.target, "rev-parse", ":partial.txt");
     expect(git(fixture.target, "show", ":partial.txt")).toBe("B staged");
