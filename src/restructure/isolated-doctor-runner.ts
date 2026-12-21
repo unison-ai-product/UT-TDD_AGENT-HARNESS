@@ -14,12 +14,13 @@ interface ProcessResult {
   error?: Error;
   signal: NodeJS.Signals | null;
 }
-export type IsolatedDoctorProcess = (
-  command: string,
-  args: readonly string[],
-  cwd: string,
-  env: NodeJS.ProcessEnv,
-) => ProcessResult;
+export interface IsolatedDoctorProcessRequest {
+  command: string;
+  args: readonly string[];
+  cwd: string;
+  env: NodeJS.ProcessEnv;
+}
+export type IsolatedDoctorProcess = (request: IsolatedDoctorProcessRequest) => ProcessResult;
 
 function cleanEnv(): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {};
@@ -30,7 +31,7 @@ function cleanEnv(): NodeJS.ProcessEnv {
   return env;
 }
 
-const realProcess: IsolatedDoctorProcess = (command, args, cwd, env) => {
+const realProcess: IsolatedDoctorProcess = ({ command, args, cwd, env }) => {
   const result = spawnSync(command, [...args], {
     cwd,
     env,
@@ -64,11 +65,11 @@ export function createIsolatedDoctorRunner(
     const root = realpathSync(checkoutPath);
     const env = cleanEnv();
     const gitRootText = commandOutput(
-      runProcess("git", ["rev-parse", "--show-toplevel"], root, env),
+      runProcess({ command: "git", args: ["rev-parse", "--show-toplevel"], cwd: root, env }),
       "git root check",
     ).trim();
     const commonText = commandOutput(
-      runProcess("git", ["rev-parse", "--git-common-dir"], root, env),
+      runProcess({ command: "git", args: ["rev-parse", "--git-common-dir"], cwd: root, env }),
       "git common-dir check",
     ).trim();
     const canonicalRoot = realpathSync(gitRootText);
@@ -83,13 +84,18 @@ export function createIsolatedDoctorRunner(
         : "npm";
     const npmInvocation =
       process.platform === "win32" ? ["/d", "/s", "/c", `npm ${npmArgs.join(" ")}`] : npmArgs;
-    const install = runProcess(npmCommand, npmInvocation, root, env);
+    const install = runProcess({ command: npmCommand, args: npmInvocation, cwd: root, env });
     if (install.error || install.signal !== null || install.status !== 0) {
       throw new Error(
         `isolated npm ci failed: ${install.error ?? install.signal ?? install.stderr}`,
       );
     }
-    const doctor = runProcess(process.execPath, [join(root, "src", "cli.ts"), "doctor"], root, env);
+    const doctor = runProcess({
+      command: process.execPath,
+      args: [join(root, "src", "cli.ts"), "doctor"],
+      cwd: root,
+      env,
+    });
     if (doctor.error || doctor.signal !== null || doctor.status === null) {
       throw new Error(
         `isolated doctor failed to start: ${doctor.error ?? doctor.signal ?? "unknown"}`,

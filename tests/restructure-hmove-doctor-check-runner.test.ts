@@ -206,7 +206,7 @@ describe("H_move doctor check runner wiring", () => {
       encoding: "utf8",
     }).trim();
     let doctorInvocation = 0;
-    const fakeProcess: IsolatedDoctorProcess = (command, args, cwd) => {
+    const fakeProcess: IsolatedDoctorProcess = ({ command, args, cwd }) => {
       if (command === "git" && args[0] === "rev-parse") {
         return {
           status: 0,

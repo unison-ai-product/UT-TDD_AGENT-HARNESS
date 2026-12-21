@@ -20,7 +20,7 @@ describe("isolated doctor runner", () => {
     const gitEnvKeys = [gitIndexKey, "GIT_DIR", "GIT_WORK_TREE"];
     const inheritedGitEnv = new Map(gitEnvKeys.map((key) => [key, process.env[key]]));
     for (const key of gitEnvKeys) process.env[key] = join(parent, key);
-    const run: IsolatedDoctorProcess = (command, args, cwd, env) => {
+    const run: IsolatedDoctorProcess = ({ command, args, cwd, env }) => {
       calls.push({ command, args, cwd });
       expect(env.NODE_OPTIONS).toBeUndefined();
       const childKeys = Object.keys(env).map((key) => key.toLowerCase());
@@ -71,7 +71,7 @@ describe("isolated doctor runner", () => {
     const parent = mkdtempSync(join(tmpdir(), "doctor-runner-"));
     const root = join(parent, "checkout");
     mkdirSync(join(root, ".git"), { recursive: true });
-    const run: IsolatedDoctorProcess = (_command, args) => {
+    const run: IsolatedDoctorProcess = ({ args }) => {
       if (args[0] === "rev-parse") {
         return {
           status: 0,
@@ -98,7 +98,7 @@ describe("isolated doctor runner", () => {
     const parent = mkdtempSync(join(tmpdir(), "doctor-runner-"));
     const root = join(parent, "checkout");
     mkdirSync(join(root, ".git"), { recursive: true });
-    const run: IsolatedDoctorProcess = (_command, args) => ({
+    const run: IsolatedDoctorProcess = ({ args }) => ({
       status: args[0] === "rev-parse" ? 1 : 0,
       stdout: `${root}\n`,
       stderr: "",
@@ -119,13 +119,13 @@ describe("isolated doctor runner", () => {
     const other = join(parent, "other");
     mkdirSync(join(root, ".git"), { recursive: true });
     mkdirSync(join(other, ".git"), { recursive: true });
-    const shared: IsolatedDoctorProcess = (_command, args) => ({
+    const shared: IsolatedDoctorProcess = ({ args }) => ({
       status: 0,
       stdout: args[1] === "--show-toplevel" ? `${root}\n` : `${other}/.git\n`,
       stderr: "",
       signal: null,
     });
-    const startupFailure: IsolatedDoctorProcess = (_command, args) => {
+    const startupFailure: IsolatedDoctorProcess = ({ args }) => {
       if (args[0] === "rev-parse") {
         return {
           status: 0,
@@ -143,7 +143,7 @@ describe("isolated doctor runner", () => {
             signal: null,
           };
     };
-    const emptyFailure: IsolatedDoctorProcess = (_command, args) => {
+    const emptyFailure: IsolatedDoctorProcess = ({ args }) => {
       if (args[0] === "rev-parse") {
         return {
           status: 0,
@@ -156,7 +156,7 @@ describe("isolated doctor runner", () => {
         ? { status: 0, stdout: "", stderr: "", signal: null }
         : { status: 1, stdout: "", stderr: "", signal: null };
     };
-    const okOnlyFailure: IsolatedDoctorProcess = (_command, args) => {
+    const okOnlyFailure: IsolatedDoctorProcess = ({ args }) => {
       if (args[0] === "rev-parse") {
         return {
           status: 0,
