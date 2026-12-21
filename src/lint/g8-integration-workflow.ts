@@ -329,7 +329,7 @@ export function validateG8IntegrationEvidenceManifest(
   repoRoot: string,
   expected: G8EvidenceManifestExpectation,
 ): string[] {
-  return validateManifest(manifest, repoRoot, undefined, undefined, expected);
+  return validateManifest(manifest, repoRoot, undefined, expected);
 }
 
 export function analyzeG8IntegrationWorkflow(
