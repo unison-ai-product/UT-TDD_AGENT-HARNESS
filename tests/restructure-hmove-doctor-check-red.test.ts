@@ -83,9 +83,39 @@ describe("H_move test-design doctor exception derivation", () => {
     expect(r.findings).toHaveLength(D.length);
     for (const tuple of D) expect(r.findings).toContainEqual(tuple);
     expect(r.findings).not.toContainEqual({ kind: "tdn.layer_uncovered", targetLayer: "L7" });
+
+    const withValidL10 = api.deriveHMoveNamingD({
+      t0Files: [
+        ...files,
+        {
+          path: "docs/test-design/harness/L10-valid/L10-valid-test-design.md",
+          content: md("L10"),
+        },
+      ],
+      moves: [
+        ...moves,
+        {
+          from: "docs/test-design/harness/L10-valid",
+          to: "dev/docs/test-design/harness/L10-system",
+          kind: "dir",
+        },
+      ],
+      registry,
+    });
+    expect(withValidL10.ok).toBe(true);
+    if (withValidL10.ok) {
+      expect(withValidL10.findings).not.toContainEqual({
+        kind: "tdn.layer_uncovered",
+        targetLayer: "L10",
+      });
+      expect(withValidL10.findings).toContainEqual({
+        kind: "tdn.layer_uncovered",
+        targetLayer: "L11",
+      });
+    }
   });
 
-  it("accepts exact H_move D after subtracting one existing T0 tuple; rejects multiset mutations", async () => {
+  it("accepts exact H_move D after tuple-count subtraction; rejects multiset mutations", async () => {
     const api = await load();
     const existing = D[0] as NamingTuple;
     const exact = api.compareHMoveDoctorFindings({
@@ -95,6 +125,15 @@ describe("H_move test-design doctor exception derivation", () => {
       headFindings: [...D, existing],
     });
     expect(exact.ok).toBe(true);
+
+    expect(
+      api.compareHMoveDoctorFindings({
+        phase: "H_move",
+        expectedD: D,
+        t0Findings: [existing, existing],
+        headFindings: [...D, existing],
+      }).ok,
+    ).toBe(true);
 
     for (const headFindings of [
       D.slice(1),
@@ -113,6 +152,20 @@ describe("H_move test-design doctor exception derivation", () => {
           phase: "H_move",
           expectedD: D,
           t0Findings: [],
+          headFindings,
+        }).ok,
+      ).toBe(false);
+    }
+
+    for (const [t0Findings, headFindings] of [
+      [[], [...D, D[0]]],
+      [[existing], [existing, existing]],
+    ] as const) {
+      expect(
+        api.compareHMoveDoctorFindings({
+          phase: "H_move",
+          expectedD: D,
+          t0Findings,
           headFindings,
         }).ok,
       ).toBe(false);
