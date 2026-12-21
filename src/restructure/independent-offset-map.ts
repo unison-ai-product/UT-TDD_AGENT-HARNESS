@@ -34,20 +34,29 @@ function collectEdits(input: {
     const expect = r.action === "replace" ? Buffer.from(r.replacement ?? "", "utf8") : null;
     edits.push({ offset: r.offset, length: len(r.text), expect, order: 0 });
   }
+  const relativeEdits =
+    sourceFile && sourcePaths ? relativeSpecifierEdits(source, sourceFile, sourcePaths, moves) : [];
+  for (const edit of relativeEdits) edits.push({ ...edit, order: 1 });
   for (const hit of scanOldPaths(source, moves, urls)) {
     const move = moves[hit.move];
     if (!move || hit.absolutePrefix !== undefined) continue;
     if (
       sourceFile &&
       sourcePaths &&
-      !relativeTargetExists(source, hit.offset, hit.end, sourceFile, sourcePaths)
+      !rawRelativeTargetExists(source, hit.offset, hit.end, sourceFile, sourcePaths)
+    )
+      continue;
+    if (
+      relativeEdits.some(
+        (edit) => hit.offset >= edit.offset && hit.offset < edit.offset + edit.length,
+      )
     )
       continue;
     edits.push({
       offset: hit.offset,
       length: len(move.from),
       expect: Buffer.from(move.to, "utf8"),
-      order: 1,
+      order: 2,
       optional: true,
     });
   }
@@ -56,8 +65,7 @@ function collectEdits(input: {
 
 const PATH_BYTE = /^[A-Za-z0-9._/-]$/;
 
-/** Relative import/link paths count as automatic edits only when the source tree proves their target. */
-function relativeTargetExists(
+function rawRelativeTargetExists(
   source: Buffer,
   offset: number,
   end: number,
@@ -67,14 +75,64 @@ function relativeTargetExists(
   let start = offset;
   while (start > 0 && PATH_BYTE.test(String.fromCharCode(source[start - 1] ?? 0))) start -= 1;
   const raw = source.subarray(start, end).toString("utf8");
-  if (!raw.startsWith("./") && !raw.startsWith("../")) return true;
-  const target = path.posix.normalize(path.posix.join(path.posix.dirname(sourceFile), raw));
+  return !raw.startsWith("./") && !raw.startsWith("../")
+    ? true
+    : relativeTarget(raw, sourceFile, sourcePaths) !== null;
+}
+
+function relativeTarget(
+  relative: string,
+  sourceFile: string,
+  sourcePaths: ReadonlySet<string>,
+): string | null {
+  const target = path.posix.normalize(path.posix.join(path.posix.dirname(sourceFile), relative));
   const candidates = [
     target,
     ...[".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"].map((suffix) => `${target}${suffix}`),
     ...["index.ts", "index.tsx", "index.js", "index.jsx"].map((name) => `${target}/${name}`),
   ];
-  return candidates.some((candidate) => sourcePaths.has(candidate));
+  return candidates.find((candidate) => sourcePaths.has(candidate)) ?? null;
+}
+
+/** Resolve relative Markdown/import specifiers from source tree bytes, then map both endpoints. */
+function relativeSpecifierEdits(
+  source: Buffer,
+  sourceFile: string,
+  sourcePaths: ReadonlySet<string>,
+  moves: readonly MoveEntry[],
+): Array<{ offset: number; length: number; expect: Buffer }> {
+  const text = source.toString("utf8");
+  const isMarkdown = /\.mdx?$/i.test(sourceFile);
+  const isCode = /\.(?:[cm]?[jt]sx?)$/i.test(sourceFile);
+  if (!isMarkdown && !isCode) return [];
+  const expression = /(?:\.\.\/|\.\/)(?:[A-Za-z0-9._-]+\/)*[A-Za-z0-9._-]+(?:\.[A-Za-z0-9._-]+)?/g;
+  const edits: Array<{ offset: number; length: number; expect: Buffer }> = [];
+  for (const match of text.matchAll(expression)) {
+    const relative = match[0];
+    const index = match.index ?? 0;
+    const before = text.slice(Math.max(0, index - 120), index);
+    const isMarkdownLink = isMarkdown && /\]\(\s*<?$/.test(before);
+    const isModuleSpecifier =
+      isCode && /(?:\bfrom\s*|\bimport\s*\(\s*|\brequire\s*\(\s*|\bimport\s*)["']?$/.test(before);
+    if (!isMarkdownLink && !isModuleSpecifier) continue;
+    const target = relativeTarget(relative, sourceFile, sourcePaths);
+    if (!target) continue;
+    const newFile = destinationOf(sourceFile, moves);
+    const newTarget = destinationOf(target, moves);
+    let rewritten = path.posix.relative(path.posix.dirname(newFile), newTarget);
+    if (!rewritten.startsWith(".")) rewritten = `./${rewritten}`;
+    if (relative.startsWith("./") && !rewritten.startsWith("./") && !rewritten.startsWith("../")) {
+      rewritten = `./${rewritten}`;
+    }
+    if (rewritten === relative) continue;
+    const offset = Buffer.byteLength(text.slice(0, index));
+    edits.push({
+      offset,
+      length: Buffer.byteLength(relative),
+      expect: Buffer.from(rewritten, "utf8"),
+    });
+  }
+  return edits;
 }
 
 /**

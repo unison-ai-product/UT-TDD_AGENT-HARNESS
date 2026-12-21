@@ -316,4 +316,37 @@ describe("Issue #2238 independent Check 6 public contract", () => {
       { "docs/paths.md": { content: "tests tests tests\n" } },
     );
   });
+
+  greenOracle("remap relative import after only the importing file moves", (t) => {
+    const sourceFile = "tests/tracked-canonical.test.ts";
+    const importPrefix =
+      'import {\n  tracked,\n} from\n  "../src/lint/tracked-canonical.ts";\n// keep ';
+    const rewrittenPrefix =
+      'import {\n  tracked,\n} from\n  "../../src/lint/tracked-canonical.ts";\n// keep ';
+    withScenario(
+      (fixture) => {
+        const noOpOffset = Buffer.byteLength(importPrefix);
+        const headOffset = Buffer.byteLength(rewrittenPrefix);
+        const headContent = `${rewrittenPrefix}tests/a.test.ts\n`;
+        const head = makeHead(fixture, {
+          ...fixture.expectedFiles,
+          "dev/tests/tracked-canonical.test.ts": { content: headContent },
+        });
+        const report = makeReport(fixture, head, [
+          {
+            file: sourceFile,
+            offset: noOpOffset,
+            headOffset,
+            text: "tests/a.test.ts",
+          },
+        ]);
+        assertAdmitted(t, check6(t, fixture, head, report));
+        t.expect(headContent).toContain("../../src/lint/tracked-canonical.ts");
+      },
+      {
+        [sourceFile]: { content: `${importPrefix}tests/a.test.ts\n` },
+        "src/lint/tracked-canonical.ts": { content: "export const tracked = true;\n" },
+      },
+    );
+  });
 });
