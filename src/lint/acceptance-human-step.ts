@@ -10,6 +10,8 @@
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { resolveVModelRoots } from "../shared/design-root.ts";
+import { listRootFiles } from "../shared/dual-root-docs.ts";
 import type { LintResult } from "./lint-result.ts";
 
 export interface AcceptanceDoc {
@@ -263,11 +265,12 @@ function listDir(dir: string, pattern: RegExp): string[] {
     : [];
 }
 
+/** test-design root の下を再帰で読む。移動後は `L12-acceptance/` などの層 dir の下に入る (#2876)。 */
 function readDocs(repoRoot: string, pattern: RegExp): AcceptanceDoc[] {
-  const rel = "docs/test-design/harness";
-  return listDir(join(repoRoot, rel), pattern).map((name) => ({
-    path: `${rel}/${name}`,
-    text: readFileSync(join(repoRoot, rel, name), "utf8"),
+  const { testDesignRoot } = resolveVModelRoots(repoRoot);
+  return listRootFiles(repoRoot, testDesignRoot, pattern).map((path) => ({
+    path,
+    text: readFileSync(join(repoRoot, path), "utf8"),
   }));
 }
 

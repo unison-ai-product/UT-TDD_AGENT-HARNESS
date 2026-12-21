@@ -1,6 +1,8 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import ts from "typescript";
+import { resolveVModelRoots } from "../shared/design-root.ts";
+import { listRootFiles } from "../shared/dual-root-docs.ts";
 import { importedSourceModule, lineOf, normalizePath, sourceModule } from "./shared.ts";
 
 export type DddTddDocScope = "source" | "test";
@@ -136,14 +138,12 @@ function maybeRead(repoRoot: string, relPath: string): string {
   return existsSync(absPath) ? readFileSync(absPath, "utf8") : "";
 }
 
+/** test-design root の下の L7 文書を再帰で読む。移動後は `L7-unit/` などの層 dir の下に入る (#2876)。 */
 function collectL7Text(repoRoot: string): string {
-  const dir = join(repoRoot, "docs", "test-design", "harness");
-  if (!existsSync(dir)) return "";
-  return readdirSync(dir, { withFileTypes: true })
-    .filter((entry) => entry.isFile() && /^L7-.*\.md$/.test(entry.name))
-    .map((entry) => entry.name)
-    .sort()
-    .map((name) => readFileSync(join(dir, name), "utf8"))
+  const { testDesignRoot } = resolveVModelRoots(repoRoot);
+  return listRootFiles(repoRoot, testDesignRoot, /^L7-.*\.md$/)
+    .sort((a, b) => basename(a).localeCompare(basename(b)) || a.localeCompare(b))
+    .map((path) => readFileSync(join(repoRoot, path), "utf8"))
     .join("\n");
 }
 

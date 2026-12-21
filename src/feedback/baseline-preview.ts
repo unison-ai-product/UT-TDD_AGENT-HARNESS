@@ -146,13 +146,14 @@ export function previewSparsePatterns(gates: readonly PreviewGate[]): string[] |
 }
 
 /** 合成 commit を previewPath へ展開する。sparse なら gate が読む path だけを作業木に出す。 */
-function checkoutPreview(
-  repoRoot: string,
-  previewPath: string,
-  commitSha: string,
-  patterns: readonly string[] | null,
-  onRegistered: () => void,
-): void {
+function checkoutPreview(input: {
+  repoRoot: string;
+  previewPath: string;
+  commitSha: string;
+  patterns: readonly string[] | null;
+  onRegistered: () => void;
+}): void {
+  const { repoRoot, previewPath, commitSha, patterns, onRegistered } = input;
   const addArgs = ["worktree", "add", "-q", "--detach"];
   const limit = { step: "worktree_add", timeout: GIT_TIMEOUT_MS.worktreeAdd };
   if (patterns === null) {
@@ -344,15 +345,15 @@ function calculateBaselinePreview(
     state.candidatePreview = preview;
     state.previewPath = ownedPreviewPath(input.repoRoot, input.pr);
     emitMergeProgress("preview-checkout", state.previewPath);
-    checkoutPreview(
-      input.repoRoot,
-      state.previewPath,
+    checkoutPreview({
+      repoRoot: input.repoRoot,
+      previewPath: state.previewPath,
       commitSha,
-      previewSparsePatterns(input.gates),
-      () => {
+      patterns: previewSparsePatterns(input.gates),
+      onRegistered: () => {
         state.registered = true;
       },
-    );
+    });
     emitMergeProgress("gate-check", input.gates.map((gate) => gate.name).join(","));
     return { preview, reason: evaluatePreviewGates(state.previewPath, input.gates, preview) };
   } catch (error) {

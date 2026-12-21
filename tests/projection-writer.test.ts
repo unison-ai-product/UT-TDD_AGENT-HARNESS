@@ -41,10 +41,10 @@ import {
 import { projectRuntimeTestRunFromSessionEvent as projectRuntimeTestRunFromSessionEventCore } from "../src/state-db/runtime-projections.ts";
 import { claudeProjectSlug } from "../src/state-db/token-tracker.ts";
 
+const sourceDesignRoot = () => join(process.cwd(), resolveDesignRoot(process.cwd()));
 const hasSourceScreenDocs = () =>
-  ["L2-screen/screen-list.md", "L1-requirements/screen-requirements.md"].every((doc) =>
-    existsSync(join(process.cwd(), resolveDesignRoot(process.cwd()), doc)),
-  );
+  existsSync(join(sourceDesignRoot(), "L2-screen", "screen-list.md")) &&
+  existsSync(join(sourceDesignRoot(), "L1-requirements", "screen-requirements.md"));
 
 describe("SECRET_PATTERN word-boundary anchoring", () => {
   it("does not match 'sk' inside a word but matches a boundary-delimited token", () => {
