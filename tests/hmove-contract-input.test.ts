@@ -5,39 +5,51 @@ import { GitRepo } from "./support/restructure-tree-hash-fixture.ts";
 import { verifyHMoveContractInput } from "../src/restructure/hmove-contract-input.ts";
 
 const tablePath = "docs/governance/candidates/v4-roadmap/migration/issue2234-move-table-production-r2.json";
-const oldPath = "docs/process/vmodel-contract.yaml";
+const contractPath = "docs/process/vmodel-contract.yaml";
 const tableBytes = readFileSync(tablePath);
-const oldBytes = readFileSync(oldPath);
+const sourceBytes = readFileSync(contractPath);
 const moveTable = JSON.parse(tableBytes.toString("utf8")) as {
   base_commit: string;
   moves: Array<{ from: string; to: string; kind: string }>;
 };
-const contractMove = moveTable.moves
-  .filter((move) => oldPath === move.from || (move.kind === "dir" && oldPath.startsWith(`${move.from}/`)))
-  .sort((a, b) => b.from.length - a.from.length)[0];
-if (!contractMove) throw new Error("production-r2 does not move the contract path");
-const newPath = `${contractMove.to}${oldPath.slice(contractMove.from.length)}`;
 const tableDigest = `sha256:${createHash("sha256").update(tableBytes).digest("hex")}`;
 
-function fixture() {
+function movePath(path: string): string {
+  const move = moveTable.moves
+    .filter((row) => path === row.from || (row.kind === "dir" && path.startsWith(`${row.from}/`)))
+    .sort((a, b) => b.from.length - a.from.length)[0];
+  return move ? `${move.to}${path.slice(move.from.length)}` : path;
+}
+
+function movedContractBytes(): Buffer {
+  const text = sourceBytes.toString("utf8");
+  const moved = text.replace(/^(\s*governance_artifact:\s*)(\S+)(\s*)$/gm, (_line, prefix: string, path: string, suffix: string) => {
+    const target = movePath(path);
+    return target === path ? `${prefix}${path}${suffix}` : `${prefix}${target}${suffix}`;
+  });
+  return Buffer.from(moved, "utf8");
+}
+
+const expectedBytes = movedContractBytes();
+const expectedText = expectedBytes.toString("utf8");
+const transformedRefs = [...expectedText.matchAll(/^\s*governance_artifact:\s*(\S+)/gm)].map((m) => m[1]);
+
+function fixture(contract: Buffer) {
   const repo = GitRepo.init();
-  const t0Tree = repo.tree({
-    [tablePath]: { content: tableBytes },
-    [oldPath]: { content: oldBytes },
-  });
-  const t0 = repo.commit(t0Tree, []);
-  const hTree = repo.tree({
-    [tablePath]: { content: tableBytes },
-    [newPath]: { content: oldBytes },
-  });
-  const hMove = repo.commit(hTree, [t0], "H_move: apply production-r2 contract move");
+  const t0 = repo.commit(repo.tree({ [tablePath]: { content: tableBytes }, [contractPath]: { content: sourceBytes } }), []);
+  const hMove = repo.commit(
+    repo.tree({ [tablePath]: { content: tableBytes }, [contractPath]: { content: contract } }),
+    [t0],
+    "H_move: transform governance artifact references",
+  );
   const treeDigest = repo.git(["rev-parse", `${hMove}^{tree}`]);
   return { repo, t0, hMove, treeDigest };
 }
 
-describe("verifyHMoveContractInput with an actual move from production-r2", () => {
-  it("accepts the moved contract bytes at the table-derived path in H_move", () => {
-    const f = fixture();
+describe("verifyHMoveContractInput with production-r2 governance artifact moves", () => {
+  it("accepts the once-transformed contract bytes at the unchanged contract path", () => {
+    expect(transformedRefs.filter((path) => path.startsWith("dev/docs/test-design/harness/")).length).toBe(5);
+    const f = fixture(expectedBytes);
     try {
       const result = verifyHMoveContractInput({
         repoRoot: f.repo.dir,
@@ -46,38 +58,34 @@ describe("verifyHMoveContractInput with an actual move from production-r2", () =
         moveTableDigest: tableDigest,
         hMoveCommit: f.hMove,
         hMoveTreeDigest: f.treeDigest,
-        contractPath: newPath,
-        sourceBytes: oldBytes,
+        contractPath,
+        sourceBytes: expectedBytes,
       });
       expect(result.ok).toBe(true);
-      if (result.ok) expect(result.hMoveCheck.contractPath).toBe(newPath);
     } finally {
       f.repo.cleanup();
     }
   });
 
-  it.each(["source path", "double-moved path", "altered bytes", "wrong table digest", "wrong tree digest"]) (
+  it.each(["pre-move bytes", "double-transformed bytes", "old H_move commit", "wrong table digest", "wrong tree digest"]) (
     "rejects %s",
     (mutation) => {
-      const f = fixture();
+      const doubled = Buffer.from(expectedText.replace(/dev\/docs\/test-design\/harness\//g, "dev/dev/docs/test-design/harness/"), "utf8");
+      const f = fixture(mutation === "double-transformed bytes" ? doubled : mutation === "pre-move bytes" ? sourceBytes : expectedBytes);
       try {
         const input = {
           repoRoot: f.repo.dir,
           t0Commit: f.t0,
           moveTablePath: tablePath,
           moveTableDigest: tableDigest,
-          hMoveCommit: f.hMove,
+          hMoveCommit: mutation === "old H_move commit" ? f.t0 : f.hMove,
           hMoveTreeDigest: f.treeDigest,
-          contractPath: newPath,
-          sourceBytes: oldBytes,
+          contractPath,
+          sourceBytes: mutation === "double-transformed bytes" ? doubled : mutation === "pre-move bytes" ? sourceBytes : expectedBytes,
         };
-        if (mutation === "source path") input.contractPath = oldPath;
-        if (mutation === "double-moved path") input.contractPath = `dev/${newPath}`;
-        if (mutation === "altered bytes") input.sourceBytes = Buffer.concat([oldBytes, Buffer.from("\n")]);
         if (mutation === "wrong table digest") input.moveTableDigest = `sha256:${"0".repeat(64)}`;
         if (mutation === "wrong tree digest") input.hMoveTreeDigest = `sha1:${"0".repeat(40)}`;
-        const result = verifyHMoveContractInput(input);
-        expect(result.ok).toBe(false);
+        expect(verifyHMoveContractInput(input).ok).toBe(false);
       } finally {
         f.repo.cleanup();
       }
