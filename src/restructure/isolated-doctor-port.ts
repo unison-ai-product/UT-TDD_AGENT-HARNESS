@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { isAbsolute, join, relative } from "node:path";
+import { isAbsolute, join, relative, resolve } from "node:path";
 
 /**
  * U-RCODEMOD-045 (CANDIDATE): 検査 4 の doctor を、実 repo ではなく隔離した一時 checkout で実行する port。
@@ -60,8 +60,24 @@ export interface IsolatedDoctorPortOptions {
 
 const OID = /^[0-9a-f]{40}$/;
 
+/**
+ * 親プロセスの GIT_* (GIT_INDEX_FILE / GIT_DIR / GIT_WORK_TREE など) を全部落とした env。
+ * 継承すると clone の checkout が実 repo の index を書き換えるため、port の git は必ずこれを使う。
+ */
+function sanitizedGitEnv(): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = {};
+  for (const [key, value] of Object.entries(process.env)) {
+    if (value === undefined || key.startsWith("GIT_")) continue;
+    env[key] = value;
+  }
+  env.GIT_TERMINAL_PROMPT = "0";
+  return env;
+}
+
 function git(cwd: string, ...args: string[]): string {
   return execFileSync("git", ["-C", cwd, ...args], {
+    cwd,
+    env: sanitizedGitEnv(),
     encoding: "utf8",
     windowsHide: true,
     stdio: ["ignore", "pipe", "pipe"],
@@ -112,6 +128,17 @@ export function createIsolatedDoctorPort(options: IsolatedDoctorPortOptions): Is
           git(parent, "clone", "--shared", "--no-checkout", "--quiet", repoReal, checkoutPath);
         } catch (error) {
           return { ok: false, code: "clone_failed", detail: String(error) };
+        }
+        try {
+          // clone の common dir が checkout 内にあり、実 repo の .git を指さないことを checkout 前に確かめる。
+          const commonDir = realpathSync(
+            resolve(checkoutPath, git(checkoutPath, "rev-parse", "--git-common-dir")),
+          );
+          if (!within(realpathSync(checkoutPath), commonDir) || overlaps(commonDir, repoReal)) {
+            return { ok: false, code: "checkout_not_isolated" };
+          }
+        } catch (error) {
+          return { ok: false, code: "checkout_not_isolated", detail: String(error) };
         }
         try {
           git(checkoutPath, "checkout", "--quiet", "--detach", input.commit);
