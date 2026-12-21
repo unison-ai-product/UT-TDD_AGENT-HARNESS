@@ -13,20 +13,23 @@ describe("isolated doctor runner", () => {
     const root = join(parent, "checkout");
     mkdirSync(join(root, ".git"), { recursive: true });
     const calls: Array<{ command: string; args: readonly string[]; cwd: string }> = [];
-    const inheritedGitEnv = {
-      GIT_INDEX_FILE: process.env.GIT_INDEX_FILE,
-      GIT_DIR: process.env.GIT_DIR,
-      GIT_WORK_TREE: process.env.GIT_WORK_TREE,
-    };
-    process.env.GIT_INDEX_FILE = join(parent, "shared-index");
-    process.env.GIT_DIR = join(parent, "shared-git");
-    process.env.GIT_WORK_TREE = join(parent, "shared-worktree");
+    const gitEnvKeys = [
+      "GIT_INDEX_FILE",
+      "git_index_file",
+      "Git_Index_File",
+      "GIT_DIR",
+      "GIT_WORK_TREE",
+    ];
+    const inheritedGitEnv = new Map(gitEnvKeys.map((key) => [key, process.env[key]]));
+    for (const key of gitEnvKeys) process.env[key] = join(parent, key);
     const run: IsolatedDoctorProcess = (command, args, cwd, env) => {
       calls.push({ command, args, cwd });
       expect(env.NODE_OPTIONS).toBeUndefined();
       expect(env.GIT_DIR).toBeUndefined();
       expect(env.GIT_INDEX_FILE).toBeUndefined();
       expect(env.GIT_WORK_TREE).toBeUndefined();
+      expect(env.git_index_file).toBeUndefined();
+      expect(env.Git_Index_File).toBeUndefined();
       if (args[0] === "rev-parse") {
         return {
           status: 0,
@@ -61,7 +64,7 @@ describe("isolated doctor runner", () => {
         cwd: root,
       });
     } finally {
-      for (const [key, value] of Object.entries(inheritedGitEnv)) {
+      for (const [key, value] of inheritedGitEnv) {
         if (value === undefined) delete process.env[key];
         else process.env[key] = value;
       }
