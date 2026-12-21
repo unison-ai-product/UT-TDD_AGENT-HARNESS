@@ -3,8 +3,10 @@ import { createHash } from "node:crypto";
 import { isAbsolute, relative, resolve, sep } from "node:path";
 import { TextDecoder } from "node:util";
 import YAML from "yaml";
-import { VMODEL_CONTRACT_SCHEMA_V1 } from "../vmodel-contract/application/contract-compiler.ts";
-import { VMODEL_CONTRACT_SCHEMA_V2 } from "../vmodel-contract/application/contract-compiler-v2.ts";
+
+// Keep restructure independent of the vmodel-contract top-level module to avoid the shared-root cycle.
+const H_MOVE_SOURCE_SCHEMA = "ut-tdd.vmodel-contract/v1";
+const H_MOVE_COMPILER_SCHEMA = "ut-tdd.vmodel-contract/v2";
 
 export interface HMoveContractCheckInput {
   t0Commit: string;
@@ -88,9 +90,9 @@ export function hMoveContractSourceText(input?: HMoveContractCheckInput): string
   const parsed = YAML.parse(new TextDecoder("utf-8", { fatal: true }).decode(input.sourceBytes));
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed))
     throw new Error("h_move_contract_invalid");
-  if (parsed.schema_version !== VMODEL_CONTRACT_SCHEMA_V1)
+  if (parsed.schema_version !== H_MOVE_SOURCE_SCHEMA)
     throw new Error("h_move_contract_schema_not_v1");
-  return YAML.stringify({ ...parsed, schema_version: VMODEL_CONTRACT_SCHEMA_V2 });
+  return YAML.stringify({ ...parsed, schema_version: H_MOVE_COMPILER_SCHEMA });
 }
 
 export function createHMoveEvidencePathResolver(
