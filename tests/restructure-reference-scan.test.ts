@@ -439,6 +439,32 @@ describe("segment_split は区切りを持つ移動元だけに適用する (L6 
     expect(reads.every((count) => count > 1)).toBe(true);
   });
 
+  it("引用 segment の先頭リテラル事前判定後も regex 特殊文字と重複順を保つ", () => {
+    const moves = [
+      { from: "src/[special](x)?/guide.md", to: "dev/guide.md", kind: "dir" as const },
+      { from: "src/[special](x)?/guide.md", to: "archive/guide.md", kind: "dir" as const },
+      { from: "docs/templates/prompts", to: "dev/prompts", kind: "dir" as const },
+    ];
+    const index = { moves, files: new Set<string>(), dirs: new Set<string>() };
+    const prepared = prepareCandidateFinder(moves);
+    const line = `join(root, "src", "[special](x)?", "guide.md")`;
+    const result = prepared(line, "README.md", index);
+
+    expect(result).toEqual(candidatesForLine(line, "README.md", index));
+    expect(result.filter((candidate) => candidate.kind === "segment_split")).toEqual([
+      {
+        start: 11,
+        end: 45,
+        move: moves[0],
+        kind: "segment_split",
+        text: `"src", "[special](x)?", "guide.md"`,
+      },
+    ]);
+    expect(prepared(`join(root, "docs", "templates", "prompts")`, "README.md", index)).toEqual(
+      candidatesForLine(`join(root, "docs", "templates", "prompts")`, "README.md", index),
+    );
+  });
+
   it("basename を含まない拡張子省略の relative 候補は事前判定後も残す", () => {
     const moves = [
       { from: "src/modules/guide.ts", to: "dev/modules/guide.ts", kind: "file" as const },

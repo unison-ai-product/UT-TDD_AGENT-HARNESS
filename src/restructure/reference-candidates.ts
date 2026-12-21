@@ -130,6 +130,7 @@ interface CandidateFileIndex {
 
 interface PreparedSegmentCandidate {
   move: MoveEntry;
+  quotedFirstSegment?: string;
   quotedPattern?: RegExp;
   escapedVariants: readonly string[];
 }
@@ -280,6 +281,7 @@ function prepareSegmentCandidates(moves: readonly MoveEntry[]): PreparedSegmentC
     const escapedSource = move.from.replaceAll("\\", "\\\\");
     return {
       move,
+      quotedFirstSegment: pieces[0],
       quotedPattern: new RegExp(quoted, "g"),
       escapedVariants: [
         escapedSource.replaceAll("/", "\\/"),
@@ -294,8 +296,13 @@ function preparedSegmentCandidates(
   options: { quoted: boolean; escaped: boolean } = { quoted: true, escaped: true },
 ): Candidate[] {
   const candidates: Candidate[] = [];
-  for (const { move, quotedPattern, escapedVariants } of prepared) {
-    if (options.quoted && quotedPattern) {
+  for (const { move, quotedFirstSegment, quotedPattern, escapedVariants } of prepared) {
+    if (
+      options.quoted &&
+      quotedPattern &&
+      quotedFirstSegment !== undefined &&
+      line.includes(quotedFirstSegment)
+    ) {
       for (const match of line.matchAll(quotedPattern)) {
         const start = match.index ?? 0;
         candidates.push({
