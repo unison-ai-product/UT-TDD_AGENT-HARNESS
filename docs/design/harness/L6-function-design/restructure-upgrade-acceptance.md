@@ -1,7 +1,7 @@
 ---
 layer: L6
 artifact_type: design_doc
-status: confirmed
+status: draft
 sub_doc: function-spec
 artifact_role: topic_restructure_upgrade_acceptance
 pair_artifact: docs/test-design/harness/L7-restructure-upgrade-acceptance-test-design.md
@@ -39,7 +39,7 @@ issue: 2421
 
 ## 3. 手順と判定
 
-1. **前提の確認 (P0)**: 更新先の source に、本番の移動表 (`docs/governance/candidates/v4-roadmap/migration/issue*-move-table-production*.json`) があり、その `moves[].from` のどれもが source の tree に存在しないこと。満たさなければ「再編後の版が無い」として **exit 4** で止め、以降の手順を実行しない。再編の前の main ではこの exit 4 が期待どおりの Red である。
+1. **前提の確認 (P0)**: 更新先の source に、本番の移動表 (`docs/governance/candidates/v4-roadmap/migration/issue*-move-table-production*.json`) があり、その `moves[].from` のどれもが source の tree に存在しないこと。さらに、その移動表が正本 (T0 で再生成した移動表) と digest が一致すること (旧表だけの source は、`from` が全て消えていても不合格)。満たさなければ「再編後の版が無い」として **exit 4** で止め、以降の手順を実行しない。再編の前の main ではこの exit 4 が期待どおりの Red である。
 2. **起点の導入**: 起点の asset を pin と照合し (不一致は exit 3、取得物の不在は exit 2)、使い捨て consumer に起点の launcher で `setup --solo` を実行する。起点の `status` と `doctor --setup-smoke` が通ることを確かめる。
 3. **記録と設定の種まき**: consumer に、(a) 追跡される記録の file (`.ut-tdd/` の runtime 以外の記録と、consumer 自身の file) を最低 1 件ずつ、(b) `.claude/settings.json` の利用者の設定 (起点が書いた hook 以外の key) を 1 件置き、前の状態として相対 path・mode・sha256 の一覧と、`active.json` と `settings.json` の bytes を保存する。
 4. **版上げ**: 同じ consumer root で、削除も clone のやり直しもせず、更新先の asset で `setup --solo` を再実行する。
@@ -62,7 +62,7 @@ issue: 2421
 
 | 手順 | oracle |
 |---|---|
-| 1 前提の確認 | `CANDIDATE-U-RSTUP-001`、`CANDIDATE-U-RSTUP-007` |
+| 1 前提の確認 | `CANDIDATE-U-RSTUP-001`、`CANDIDATE-U-RSTUP-007`、`CANDIDATE-U-RSTUP-009` |
 | 2 起点の導入 | `CANDIDATE-U-RSTUP-002` |
 | 3〜5 種まき・版上げ・更新の検査 | `CANDIDATE-U-RSTUP-003`、`CANDIDATE-U-RSTUP-004` |
 | 6〜7 rollback と検査 | `CANDIDATE-U-RSTUP-005` |

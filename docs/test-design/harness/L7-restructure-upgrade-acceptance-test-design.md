@@ -2,7 +2,7 @@
 layer: L6
 executed_at_layer: L7
 artifact_type: test_design
-status: confirmed
+status: draft
 pair_artifact: docs/design/harness/L6-function-design/restructure-upgrade-acceptance.md
 issue: 2421
 ---
@@ -24,6 +24,7 @@ issue: 2421
 | CANDIDATE-U-RSTUP-005 | rollback (AC-083 (e)) | 旧 pointer の復元の後、`active.json` が起点を指し、`settings.json` が更新前と `cmp` で一致し、記録の一覧が更新前と一致し、起点の launcher で `status` が exit 0、`doctor --setup-smoke` が `failed=0` で `checked` が起点と同数。反例: `settings.json` が戻らない、記録が戻らない、smoke の件数が減る **否定の注入 (判定関数 `judgeRollback`)**: (n1) 戻した `active.json` が起点の identity と違う、(n2) 戻した `settings.json` が更新前と 1 byte 違う、(n3) 記録の file が 1 件欠ける、または 1 byte 違う、(n4) smoke の `checked` が起点より少ない、(n5) `failed` が 1、(n6) `status` が非 0。いずれも exit 1。比較を削除した変異は n1〜n3 のどれかで検出される。 |
 | CANDIDATE-U-RSTUP-006 | 2 起点の両方 | canary.14 と canary.15 の両方が 0 のときだけ全体が合格。片方が 1 でも不合格で、どちらの起点かを証跡に残す。同じ作業場所を 2 起点で使い回さない。反例: 片方だけ実行して合格にする |
 | CANDIDATE-U-RSTUP-007 | 再編前の main で Red | 再編前の現 main の source に対する実行は、起点によらず exit 4 で、起点の導入を始めない (再編後の版が無い)。12/10 の切り替えの後に、同じコマンドが exit 0 になる |
+| CANDIDATE-U-RSTUP-009 | 旧表のみの source (P0 の負例) | 本番の移動表が旧表 (r1 282 件または r2 323 件) だけで、正本 (T0 で再生成した移動表) と digest が一致しない source では、旧表の `from` が tree から全て消えていても P0 は exit 4 で止まり、起点の導入も版上げも始めない。正本の digest と一致する表を持つ source では P0 が通る (陽性対照)。反例: 旧表の `from` が全て無いことだけで P0 が通る、正本で動くべき 45 ファイルが tree に残るのに通る。**否定の注入 (`checkRestructurePrecondition`)**: 339 行の正本の移動で残るべき file を fixture の tree に置き、旧表だけを与える。digest 照合を消す変異は必ず検出される |
 | CANDIDATE-U-RSTUP-008 | pin 入力の検証 | pin の repository / tag / asset 名 / sha256 が定めた形でなければ exit 2 で止まり、work に何も作らない。ダウンロードした bytes は書く前にメモリ上で sha256 を照合し、不一致なら exit 3 で、その asset を disk に書かない。反例: `../` を含む asset 名で work の外へ書く、不一致の bytes が disk に残る |
 
 ## 2. 検査の置き場
