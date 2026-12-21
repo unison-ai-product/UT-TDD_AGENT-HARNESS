@@ -94,6 +94,7 @@ export const FULL_DOCTOR_OUTPUT_IDS = [
   "rule-automation-closure",
   "drive-model-passage",
   "db-currency",
+  "schema-inventory",
   "gate-run-coverage",
   "fr-roadmap-coverage",
   "telemetry-closure",

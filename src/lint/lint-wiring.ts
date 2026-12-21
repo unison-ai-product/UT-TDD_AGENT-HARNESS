@@ -33,8 +33,6 @@ export const RUNTIME_ENTRYPOINTS = ["src/cli.ts"] as const;
 export const DEFERRED_LINTS: Record<string, string> = {
   "backfill-pairing":
     "#1358でruntime guard退役。凍結済み合成oracleとL14 evidenceのためlibraryとして残す。完全退役は#1379",
-  "db-constraint-surplus":
-    "#1128 の純関数 lint (schema-inventory の部品)。doctor への配線は schema-inventory の runtime 配線と同時に行う。配線時にこの保留登録を撤去する。",
   "forward-compat-issue-refs":
     "#2319 AC-111 (c) の純関数 lint (checkIssueRefs)。猶予一覧の置き場が L6 forward-compat-reservation §6 で未定のため、doctor への配線は後続 PR で行う。配線時にこの保留登録を撤去する。",
   "forward-compat-operator-id":
@@ -51,8 +49,6 @@ export const DEFERRED_LINTS: Record<string, string> = {
     "#2476 の純関数 lint。doctor への配線は後続 issue で advisory から入れる (L6 machine-record-placement §4)。配線時にこの保留登録を撤去する。",
   "record-placement-inputs":
     "#2476 の record-placement の I/O adapter。doctor への配線は後続 issue で advisory から入れる (L6 machine-record-placement §4)。配線時にこの保留登録を撤去する。",
-  "schema-inventory":
-    "#1128 AC-036 b の純関数 lint (read-only 検査)。doctor への配線は後続で行う (L6 harness-db-schema-inventory)。配線時にこの保留登録を撤去する。",
   "zero-trust-download":
     "#1741 Red の stub。runtime 配線とこの保留登録の撤去は #1741 Green で行う。",
   "zero-trust-download-inputs":
