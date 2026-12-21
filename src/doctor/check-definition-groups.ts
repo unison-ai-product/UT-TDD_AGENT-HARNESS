@@ -195,6 +195,39 @@ function dependencyAndReviewGroups(
   ];
 }
 
+function rulesAndProcessGroup(deps: DoctorDeps): DoctorCheckDefinitionGroup {
+  return {
+    id: "rules-and-process",
+    definitions: [
+      full("coding-rules", () => checkCodingRules(deps.repoRoot)),
+      full("design-language", () => checkDesignLanguage(deps.repoRoot)),
+      full("design-doc-owner", () => checkDesignDocOwnerRepo(deps.repoRoot)),
+      full("raci-table", () => checkRaciTableRepo(deps.repoRoot)),
+      full("dependency-registry", () => checkDependencyRegistry(deps.repoRoot)),
+      full("ddd-tdd-rules", () => checkDddTddRules(deps.repoRoot)),
+      full("runtime-portability", () => checkRuntimePortability(deps.repoRoot)),
+      full("import-specifier", () => checkImportSpecifiers(deps.repoRoot)),
+      full("erasable-syntax", () => checkErasableSyntax(deps.repoRoot)),
+      full("rule-drift", () => checkRuleDrift(deps.repoRoot)),
+      full("model-id-doc-drift", () => checkModelIdDocDrift(deps.repoRoot)),
+      full("gate-confirm", () => checkGateConfirm(deps.repoRoot)),
+      full("gate-id-format", () => checkGateIdFormat(deps.repoRoot)),
+      full("placeholder-deps", () => checkPlaceholderDeps(deps.repoRoot)),
+      full("g1-trace", () => checkTraceGate(deps.repoRoot, "G1-trace")),
+      full("g3-trace", () => checkTraceGate(deps.repoRoot, "G3-trace")),
+      full("rule-automation-closure", () => checkRuleAutomationClosure(deps.repoRoot)),
+      full("drive-model-passage", () => checkDriveModelPassage(deps.repoRoot)),
+      full("db-currency", () => checkDbCurrency(deps.repoRoot)),
+      full("schema-inventory", () => checkSchemaInventory(deps.repoRoot)),
+      full("gate-run-coverage", () => checkGateRunCoverage(deps.repoRoot)),
+      full("fr-roadmap-coverage", () => checkFrRoadmapCoverage(deps.repoRoot)),
+      full("telemetry-closure", () => checkTelemetryClosure(deps.repoRoot)),
+      full("cycle-p4-verification", () => checkCycleP4Verification(deps.repoRoot)),
+      full("l14-close-audit", () => checkL14CloseAudit(deps.repoRoot)),
+    ],
+  };
+}
+
 export function buildDoctorCheckDefinitionGroups(
   deps: DoctorDeps,
   options: DoctorOptions = {},
@@ -221,36 +254,7 @@ export function buildDoctorCheckDefinitionGroups(
         full("branch-kind-check", () => checkBranchKind(deps.repoRoot)),
       ],
     },
-    {
-      id: "rules-and-process",
-      definitions: [
-        full("coding-rules", () => checkCodingRules(deps.repoRoot)),
-        full("design-language", () => checkDesignLanguage(deps.repoRoot)),
-        full("design-doc-owner", () => checkDesignDocOwnerRepo(deps.repoRoot)),
-        full("raci-table", () => checkRaciTableRepo(deps.repoRoot)),
-        full("dependency-registry", () => checkDependencyRegistry(deps.repoRoot)),
-        full("ddd-tdd-rules", () => checkDddTddRules(deps.repoRoot)),
-        full("runtime-portability", () => checkRuntimePortability(deps.repoRoot)),
-        full("import-specifier", () => checkImportSpecifiers(deps.repoRoot)),
-        full("erasable-syntax", () => checkErasableSyntax(deps.repoRoot)),
-        full("rule-drift", () => checkRuleDrift(deps.repoRoot)),
-        full("model-id-doc-drift", () => checkModelIdDocDrift(deps.repoRoot)),
-        full("gate-confirm", () => checkGateConfirm(deps.repoRoot)),
-        full("gate-id-format", () => checkGateIdFormat(deps.repoRoot)),
-        full("placeholder-deps", () => checkPlaceholderDeps(deps.repoRoot)),
-        full("g1-trace", () => checkTraceGate(deps.repoRoot, "G1-trace")),
-        full("g3-trace", () => checkTraceGate(deps.repoRoot, "G3-trace")),
-        full("rule-automation-closure", () => checkRuleAutomationClosure(deps.repoRoot)),
-        full("drive-model-passage", () => checkDriveModelPassage(deps.repoRoot)),
-        full("db-currency", () => checkDbCurrency(deps.repoRoot)),
-        full("schema-inventory", () => checkSchemaInventory(deps.repoRoot)),
-        full("gate-run-coverage", () => checkGateRunCoverage(deps.repoRoot)),
-        full("fr-roadmap-coverage", () => checkFrRoadmapCoverage(deps.repoRoot)),
-        full("telemetry-closure", () => checkTelemetryClosure(deps.repoRoot)),
-        full("cycle-p4-verification", () => checkCycleP4Verification(deps.repoRoot)),
-        full("l14-close-audit", () => checkL14CloseAudit(deps.repoRoot)),
-      ],
-    },
+    rulesAndProcessGroup(deps),
     {
       id: "runtime-surface",
       definitions: [
