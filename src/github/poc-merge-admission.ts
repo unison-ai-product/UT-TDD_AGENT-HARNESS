@@ -6,12 +6,16 @@
  * 判定は純粋関数。入力の取得は adapter (`readPocAdmissionFacts`) に閉じ込め、
  * 取得失敗・型不一致・台帳の欠落はすべて throw する (読めたことにして通さない)。
  */
-import type { execFileSync } from "node:child_process";
 import { DECISION_LEDGER_PATH } from "../shared/decision-ledger.ts";
 import { GH_COMMAND_TIMEOUT_MS, ghCommandEnv } from "./gh-command.ts";
 import { normalizeBranchRef } from "./ops-guard.ts";
 
-type ExecFileSync = typeof execFileSync;
+/** merge-hold-github.ts と同じ構造的な port 型 (child_process へ直接依存しない)。 */
+type ExecFileSync = (
+  command: string,
+  args: string[],
+  options: { encoding: "utf8"; timeout: number; env: NodeJS.ProcessEnv },
+) => string;
 
 export interface LinkedIssue {
   number: number;
