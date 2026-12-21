@@ -110,11 +110,11 @@ export function createHMoveEvidencePathResolver(
   ) as { moves?: unknown };
   if (!Array.isArray(table.moves)) throw new Error("h_move_move_table_invalid");
   const moves = table.moves as Move[];
-  const output = execFileSync(
-    "git",
-    ["-C", context.repoRoot, "ls-tree", "-rz", "--name-only", input.hMoveTreeDigest],
-    { encoding: "buffer", maxBuffer: 32 * 1024 * 1024, windowsHide: true },
-  ) as Buffer;
+  const output = git(
+    context.repoRoot,
+    ["ls-tree", "-rz", "--name-only", input.hMoveTreeDigest],
+    32 * 1024 * 1024,
+  );
   const paths = new Set(output.toString("utf8").split("\0").filter(Boolean));
   return (path: string): boolean => {
     const normalized = path.replace(/\\/g, "/");
@@ -135,10 +135,10 @@ type Move = { from: string; to: string; kind: "file" | "dir" };
 const OID = /^[0-9a-f]{40}$/;
 const SHA256 = /^sha256:[0-9a-f]{64}$/;
 
-function git(repoRoot: string, ...args: string[]): Buffer {
+function git(repoRoot: string, args: readonly string[], maxBuffer = 64 * 1024 * 1024): Buffer {
   return execFileSync("git", ["-C", repoRoot, ...args], {
     encoding: "buffer",
-    maxBuffer: 64 * 1024 * 1024,
+    maxBuffer,
     windowsHide: true,
     stdio: ["ignore", "pipe", "ignore"],
   });
@@ -146,7 +146,9 @@ function git(repoRoot: string, ...args: string[]): Buffer {
 
 function treeOid(repoRoot: string, commit: string): string | null {
   try {
-    return git(repoRoot, "rev-parse", "--verify", `${commit}^{tree}`).toString("ascii").trim();
+    return git(repoRoot, ["rev-parse", "--verify", `${commit}^{tree}`])
+      .toString("ascii")
+      .trim();
   } catch {
     return null;
   }
@@ -154,7 +156,7 @@ function treeOid(repoRoot: string, commit: string): string | null {
 
 function blob(repoRoot: string, commit: string, path: string): Buffer | null {
   try {
-    return git(repoRoot, "show", `${commit}:${path}`);
+    return git(repoRoot, ["show", `${commit}:${path}`]);
   } catch {
     return null;
   }
@@ -225,7 +227,7 @@ export function verifyHMoveContractInput(
   if (!t0Tree || !hTree) return fail("commit_unavailable");
   if (hTree !== input.hMoveTreeDigest) return fail("h_move_tree_mismatch");
   try {
-    const parents = git(input.repoRoot, "rev-list", "--parents", "-n", "1", input.hMoveCommit)
+    const parents = git(input.repoRoot, ["rev-list", "--parents", "-n", "1", input.hMoveCommit])
       .toString("ascii")
       .trim()
       .split(/\s+/)
