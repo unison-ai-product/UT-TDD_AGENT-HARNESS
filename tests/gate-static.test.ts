@@ -1,4 +1,5 @@
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -236,11 +237,17 @@ const doc = (
 
 describe("static gates", () => {
   it("rejects hMoveCheck outside G8/G9/G10", () => {
+    const moveTablePath =
+      "docs/governance/candidates/v4-roadmap/migration/issue2234-move-table-production-r2.json";
+    const moveTableBytes = readFileSync(moveTablePath);
     const result = evaluateStaticGate({
       gate: "G2",
       hMoveCheck: {
+        repoRoot: process.cwd(),
         t0Commit: "a".repeat(40),
-        moveTableDigest: `sha256:${"b".repeat(64)}`,
+        moveTableDigest: `sha256:${createHash("sha256").update(moveTableBytes).digest("hex")}`,
+        moveTablePath,
+        moveTableBytes,
         hMoveTreeDigest: "c".repeat(40),
         contractPath: "dev/docs/process/vmodel-contract.yaml",
         sourceBytes: new TextEncoder().encode("schema_version: 1\n"),
