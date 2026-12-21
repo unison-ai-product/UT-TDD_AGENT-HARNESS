@@ -242,6 +242,39 @@ describe("Issue #2238 independent Check 6 public contract", () => {
     },
   );
 
+  greenOracle(
+    "CANDIDATE-U-RCODEMOD-079: independently account for relative edits before no-op spans",
+    (t) => {
+      const original = {
+        "docs/readers/ref.md": {
+          content: "[guide](../docs/guide.md)\nkeep tests/a.test.ts\nexport { x } from './tests/b.test.ts';\n",
+        },
+      };
+      withScenario((fixture) => {
+        const source = bytesAt(fixture, "docs/readers/ref.md");
+        const sourceBlob = fixture.repo.ls(fixture.base)["docs/readers/ref.md"]?.sha;
+        if (!sourceBlob) throw new Error("relative-offset fixture source blob is missing");
+        const first = Buffer.byteLength("[guide](../docs/guide.md)\nkeep ");
+        const second = source.indexOf(Buffer.from("tests/b.test.ts"));
+        if (second < 0) throw new Error("relative-offset fixture second no-op is missing");
+        const noOps = [
+          { file: "docs/readers/ref.md", offset: first, text: "tests/a.test.ts" },
+          { file: "docs/readers/ref.md", offset: second, text: "tests/b.test.ts" },
+        ];
+        const sourceText = source.toString("utf8");
+        const expected = sourceText
+          .replace("../docs/guide.md", "../docs/guide.md")
+          .replace("./tests/b.test.ts", "../tests/b.test.ts");
+        const head = makeHead(fixture, {
+          ...fixture.expectedFiles,
+          "dev/docs/readers/ref.md": { content: expected },
+        });
+        const report = makeReport(fixture, head, noOps, { rewrittenFileCount: 1 });
+        assertRejected(t, check6(t, fixture, head, report), "no_op_head_mapping_not_one_to_one");
+      }, original);
+    },
+  );
+
   greenOracle("CANDIDATE-U-RCODEMOD-079: admit the correct one-to-one no-op mapping", (t) => {
     withScenario(
       (fixture) => {
