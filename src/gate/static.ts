@@ -30,9 +30,9 @@ import {
   oracleTestTraceMessages,
 } from "../lint/oracle-test-trace.ts";
 import {
+  createHMoveEvidencePathResolver,
   type HMoveContractCheckInput,
   hMoveContractSourceText,
-  hMoveEvidencePathExists,
 } from "../restructure/hmove-contract-input.ts";
 import {
   isHarnessDesignRoot,
@@ -320,8 +320,7 @@ export function evaluateStaticGate(input: StaticGateInput): StaticGateResult {
       if (canLoadG8IntegrationWorkflowInput(repoRoot)) {
         const workflowInput = loadG8IntegrationWorkflowInput(repoRoot);
         if (input.hMoveCheck)
-          workflowInput.evidencePathExists = (path) =>
-            hMoveEvidencePathExists(input.hMoveCheck as HMoveContractCheckInput, path);
+          workflowInput.evidencePathExists = createHMoveEvidencePathResolver(input.hMoveCheck);
         const workflow = analyzeG8IntegrationWorkflow(workflowInput);
         const registry = loadCompiledRightArmRegistry(
           repoRoot,
@@ -348,8 +347,7 @@ export function evaluateStaticGate(input: StaticGateInput): StaticGateResult {
       if (isHarnessDesignRoot(resolveDesignRoot(repoRoot))) {
         const workflowInput = loadG9SystemWorkflowInput(repoRoot);
         if (input.hMoveCheck)
-          workflowInput.evidencePathExists = (path) =>
-            hMoveEvidencePathExists(input.hMoveCheck as HMoveContractCheckInput, path);
+          workflowInput.evidencePathExists = createHMoveEvidencePathResolver(input.hMoveCheck);
         const workflow = analyzeG9SystemWorkflow(workflowInput);
         const registry = loadCompiledRightArmRegistry(
           repoRoot,
@@ -376,8 +374,7 @@ export function evaluateStaticGate(input: StaticGateInput): StaticGateResult {
       if (isHarnessDesignRoot(resolveDesignRoot(repoRoot))) {
         const workflowInput = loadG10UxWorkflowInput(repoRoot);
         if (input.hMoveCheck)
-          workflowInput.evidencePathExists = (path) =>
-            hMoveEvidencePathExists(input.hMoveCheck as HMoveContractCheckInput, path);
+          workflowInput.evidencePathExists = createHMoveEvidencePathResolver(input.hMoveCheck);
         const workflow = analyzeG10UxWorkflow(workflowInput);
         const registry = loadCompiledRightArmRegistry(
           repoRoot,

@@ -42,72 +42,38 @@ export function hMoveContractSourceText(input?: HMoveContractCheckInput): string
   return YAML.stringify({ ...parsed, schema_version: VMODEL_CONTRACT_SCHEMA_V2 });
 }
 
-const MOVE_ROWS = new Map<string, readonly Move[]>();
-const EVIDENCE_TREE_PATHS = new Map<string, Set<string>>();
-export function hMoveEvidencePathExists(input: HMoveContractCheckInput, path: string): boolean {
-  const normalized = path.replace(/\\/g, "/");
-  if (normalized !== path || normalized.startsWith("/") || normalized.split("/").includes(".."))
-    return false;
-  let moves = MOVE_ROWS.get(input.moveTableDigest);
-  if (!moves) {
-    if (
-      `sha256:${createHash("sha256").update(input.moveTableBytes).digest("hex")}` !==
-      input.moveTableDigest
-    )
+export function createHMoveEvidencePathResolver(
+  input: HMoveContractCheckInput,
+): (path: string) => boolean {
+  if (
+    `sha256:${createHash("sha256").update(input.moveTableBytes).digest("hex")}` !==
+    input.moveTableDigest
+  )
+    throw new Error("h_move_move_table_digest_mismatch");
+  const table = JSON.parse(
+    new TextDecoder("utf-8", { fatal: true }).decode(input.moveTableBytes),
+  ) as { moves?: unknown };
+  if (!Array.isArray(table.moves)) throw new Error("h_move_move_table_invalid");
+  const moves = table.moves as Move[];
+  const output = execFileSync(
+    "git",
+    ["-C", input.repoRoot, "ls-tree", "-rz", "--name-only", input.hMoveTreeDigest],
+    { encoding: "buffer", maxBuffer: 32 * 1024 * 1024, windowsHide: true },
+  ) as Buffer;
+  const paths = new Set(output.toString("utf8").split("\0").filter(Boolean));
+  return (path: string): boolean => {
+    const normalized = path.replace(/\\/g, "/");
+    if (normalized !== path || normalized.startsWith("/") || normalized.split("/").includes(".."))
       return false;
+    let destination: string | null;
     try {
-      const table = JSON.parse(
-        new TextDecoder("utf-8", { fatal: true }).decode(input.moveTableBytes),
-      ) as { moves?: unknown };
-      if (!Array.isArray(table.moves)) return false;
-      moves = table.moves as Move[];
-      MOVE_ROWS.set(input.moveTableDigest, moves);
+      destination = movePath(path, moves);
     } catch {
       return false;
     }
-  }
-  let destination: string | null;
-  try {
-    destination = movePath(path, moves);
-  } catch {
-    return false;
-  }
-  if (!destination) return false;
-  let paths = EVIDENCE_TREE_PATHS.get(input.hMoveTreeDigest);
-  if (!paths) {
-    try {
-      const output = execFileSync(
-        "git",
-        ["-C", input.repoRoot, "ls-tree", "-r", "--name-only", input.hMoveTreeDigest],
-        {
-          encoding: "utf8",
-          maxBuffer: 16 * 1024 * 1024,
-          windowsHide: true,
-        },
-      );
-      paths = new Set(output.split(/\r?\n/).filter(Boolean));
-      EVIDENCE_TREE_PATHS.set(input.hMoveTreeDigest, paths);
-    } catch {
-      return false;
-    }
-  }
-  return paths.has(destination);
-}
-
-function _gitTreeHas(input: HMoveContractCheckInput, path: string): boolean {
-  try {
-    execFileSync(
-      "git",
-      ["-C", input.repoRoot, "cat-file", "-e", `${input.hMoveTreeDigest}:${path}`],
-      {
-        stdio: "ignore",
-        windowsHide: true,
-      },
-    );
-    return true;
-  } catch {
-    return false;
-  }
+    if (!destination) return false;
+    return paths.has(destination);
+  };
 }
 
 type Move = { from: string; to: string; kind: "file" | "dir" };
