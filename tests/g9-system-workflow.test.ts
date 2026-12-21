@@ -233,6 +233,35 @@ describe("g9-system-workflow lint", () => {
     expect(g9SystemWorkflowMessages(result)[0]).toContain("OK");
   });
 
+  it("uses the injected H_move evidence resolver without weakening prefix checks", () => {
+    const base = {
+      repoRoot: process.cwd(),
+      l9TestDesign: `${workflowBlock}\n${stRows}`,
+      gatesMd: gateBlock,
+      evidenceManifests: [fullRowManifest],
+    };
+    expect(analyzeG9SystemWorkflow({ ...base, evidencePathExists: () => true }).ok).toBe(true);
+    const denied = analyzeG9SystemWorkflow({ ...base, evidencePathExists: () => false });
+    expect(denied.ok).toBe(false);
+    expect(denied.violations.some((item) => item.includes("evidence_path missing"))).toBe(true);
+    expect(
+      denied.violations.some((item) => item.includes("coverage") && item.includes("path missing")),
+    ).toBe(true);
+    const badPrefix = {
+      ...fullRowManifest,
+      commands: fullRowManifest.commands.map((command) => ({
+        ...command,
+        evidence_path: "outside/evidence.json",
+      })),
+    };
+    const prefixResult = analyzeG9SystemWorkflow({
+      ...base,
+      evidenceManifests: [badPrefix],
+      evidencePathExists: () => true,
+    });
+    expect(prefixResult.violations.some((item) => item.includes("prefix not allowed"))).toBe(true);
+  });
+
   it("allows GitHub Actions workflow paths as CI-boundary evidence", () => {
     const result = analyzeG9SystemWorkflow({
       repoRoot: process.cwd(),

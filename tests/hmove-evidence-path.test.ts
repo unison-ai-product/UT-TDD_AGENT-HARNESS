@@ -1,0 +1,72 @@
+import { createHash } from "node:crypto";
+import { describe, expect, it } from "vitest";
+import { createHMoveEvidencePathResolver } from "../src/restructure/hmove-contract-input.ts";
+import { GitRepo } from "./support/restructure-tree-hash-fixture.ts";
+
+function check(rows: Array<{ from: string; to: string; kind: "file" | "dir" }>, files: string[]) {
+  const repo = GitRepo.init();
+  const table = Buffer.from(JSON.stringify({ schema_version: 1, moves: rows }), "utf8");
+  const digest = `sha256:${createHash("sha256").update(table).digest("hex")}`;
+  const tree = repo.tree(
+    Object.fromEntries(files.map((path) => [path, { content: "evidence\n" }])),
+  );
+  const commit = repo.commit(tree, []);
+  return {
+    repo,
+    digest,
+    input: {
+      repoRoot: repo.dir,
+      t0Commit: "a".repeat(40),
+      moveTableDigest: digest,
+      moveTablePath: "moves.json",
+      moveTableBytes: table,
+      hMoveTreeDigest: tree,
+      contractPath: "docs/process/vmodel-contract.yaml",
+      sourceBytes: new TextEncoder().encode("schema_version: v1\n"),
+    },
+    commit,
+  };
+}
+
+describe("H_move evidence path resolver", () => {
+  it("accepts a moved legacy tests path and an unmoved current path", () => {
+    const f = check(
+      [{ from: "tests/legacy.json", to: "dev/tests/legacy.json", kind: "file" }],
+      ["dev/tests/legacy.json", "docs/tokens.yaml"],
+    );
+    try {
+      const exists = createHMoveEvidencePathResolver(f.input);
+      expect(exists("tests/legacy.json")).toBe(true);
+      expect(exists("docs/tokens.yaml")).toBe(true);
+      expect(exists("../escape.json")).toBe(false);
+      expect(exists("outside/file.json")).toBe(false);
+    } finally {
+      f.repo.cleanup();
+    }
+  });
+
+  it("rejects altered table bytes, ambiguous moves, and missing move destinations", () => {
+    const valid = check([{ from: "docs/old.json", to: "dev/docs/new.json", kind: "file" }], []);
+    try {
+      const altered = { ...valid.input, moveTableBytes: Buffer.from("{}") };
+      expect(() => createHMoveEvidencePathResolver(altered)).toThrow(
+        "h_move_move_table_digest_mismatch",
+      );
+      const ambiguous = check(
+        [
+          { from: "docs/old.json", to: "dev/docs/new.json", kind: "file" },
+          { from: "docs/old.json", to: "dev/docs/other.json", kind: "file" },
+        ],
+        [],
+      );
+      try {
+        expect(createHMoveEvidencePathResolver(ambiguous.input)("docs/old.json")).toBe(false);
+      } finally {
+        ambiguous.repo.cleanup();
+      }
+      expect(createHMoveEvidencePathResolver(valid.input)("docs/old.json")).toBe(false);
+    } finally {
+      valid.repo.cleanup();
+    }
+  });
+});
