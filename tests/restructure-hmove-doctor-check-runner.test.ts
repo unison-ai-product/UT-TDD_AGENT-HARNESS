@@ -37,7 +37,11 @@ const namingAndUncovered = formatDoctor([
   "test-design-naming - violation: L10-system-test-design.md: layer mismatch; tdn.layer_uncovered:L10",
 ]);
 
-function fakePort(base: string[], head: string[], headExitCode?: number): IsolatedDoctorPort {
+function fakePort(
+  base: readonly string[],
+  head: readonly string[],
+  headExitCode?: number,
+): IsolatedDoctorPort {
   let call = 0;
   return {
     async run({ commit }) {
