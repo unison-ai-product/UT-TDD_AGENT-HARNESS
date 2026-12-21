@@ -1,7 +1,7 @@
 ---
 layer: L6
 artifact_type: design_doc
-status: confirmed
+status: draft
 owner: PM
 sub_doc: function-spec
 artifact_role: topic_poc_merge_admission
@@ -12,7 +12,7 @@ created: 2026-12-15
 issue: 2470
 ---
 
-> **L6 contract marker**: `evaluatePocMergeAdmission(facts: PocAdmissionFacts) => PocAdmissionDecision`、`isPocAdopted(ledgerText: string, pocIssue: number) => boolean`、`readPocAdmissionFacts(pr: number, runGh: ExecFileSync) => PocAdmissionFacts` は unit-test 粒度の contract である。DbC は §8 にまとめる。oracle は `docs/test-design/harness/L7-poc-merge-admission-test-design.md` の `CANDIDATE-U-POCADM-001`〜`024` が固定する。本書は契約だけであり、実装は別の実装 PR (Red → Green → Refactor) で入れる。
+> **L6 contract marker**: `evaluatePocMergeAdmission(facts: PocAdmissionFacts) => PocAdmissionDecision`、`isPocAdopted(ledgerText: string, pocIssue: number) => boolean`、`readPocAdmissionFacts(pr: number, runGh: ExecFileSync) => PocAdmissionFacts` は unit-test 粒度の contract である。DbC は §8 にまとめる。oracle は `docs/test-design/harness/L7-poc-merge-admission-test-design.md` の `CANDIDATE-U-POCADM-001`〜`029` が固定する。本書は契約だけであり、実装は別の実装 PR (Red → Green → Refactor) で入れる。
 
 # PoC の成果物を main へ merge する条件 - 機能設計 (Issue #2470、AC-027 / FR-018)
 
@@ -43,6 +43,8 @@ PR が PoC admission の対象になるのは、次のどちらかのときで�
 
 `headRef`、`baseRef`、`ledgerText: string`、`linkedIssues: LinkedIssue[]`。`LinkedIssue` は `number`、`state` (`open` / `closed`)、`labels: string[]`、`body: string`。`ledgerText` は base 側 (`origin/<baseRef>`) の `docs/governance/candidates/v4-decision-ledger.json` の本文で、`readPocAdmissionFacts` が `git show origin/<baseRef>:<path>` で読む。PR 自身が head で足した行は base に無いので数えない。`linkedIssues` は PR 本文が指す Issue を重複なしで全件並べたもので、`readPocAdmissionFacts` が `gh issue view <n> --json number,state,labels,body` で 1 件ずつ読む。台帳は `ExecFileSync` で `git show` を呼んで読む。
 
+**台帳の不在と取得失敗の区別 (#2470、control 裁定 #2868 c7909675046)**: `PocAdmissionFacts` に `ledgerAbsent: boolean` を足す。台帳ファイルが base 側に「存在しない」と確定したときだけ `true` (このとき `ledgerText` は空文字、`linkedIssues` は読まず空配列)。台帳を持たない Pack consumer の repo では PoC 採択の記録がそもそも無いので、PoC 対象外として扱う。不在の確定は `git show` の失敗文言に頼らず、先に `git ls-tree origin/<baseRef> -- <path>` を呼んで行う。終了コード 0 で出力が空なら不在、出力が 1 行以上なら存在する (その後 `git show` で読む)。`origin/<baseRef>` の解決失敗などで `git ls-tree` が非 0 で終わるときは不在ではなく取得失敗である (`git cat-file -e <ref>:<path>` は path 不在と ref 不正がともに 128 で区別できないため使わない)。
+
 ## 4. 採用の記録 (出どころの検査)
 
 採用は **PO の指示の出どころを機械で照合できる記録**でだけ認める (HP-005、policy §5: product scope の判断は PO の指示が根拠)。Issue 本文の `結論: 採用` や `根拠:`、Issue の closed 状態は AI でも書けるので、採用の根拠にしない。
@@ -67,7 +69,7 @@ reason が 0 件なら `{ target: true, ok: true, reasons: [] }`。reasons は�
 
 ## 6. `runPrMerge` への組み込み
 
-1. `getPullRequest` と hold の判定は既存のまま。その直後に `readPocAdmissionFacts(pr)` (`GhPrMergePorts.readPocAdmissionFacts`、必須の port。省略は型で許さない) を呼ぶ。throw したら `poc_admission_unavailable:<detail>` で deny する。「分からない」を対象外にしない。
+1. `getPullRequest` と hold の判定は既存のまま。その直後に `readPocAdmissionFacts(pr)` (`GhPrMergePorts.readPocAdmissionFacts`、必須の port。省略は型で許さない) を呼ぶ。throw したら `poc_admission_unavailable:<detail>` で deny する。「分からない」を対象外にしない。ただし §3 のとおり台帳の不在が確定した (`ledgerAbsent: true`) 場合は「分からない」ではなく「採択記録が無い」と分かっているので、`evaluatePocMergeAdmission` は `{ target: false, ok: true, reasons: [] }` を返し、通常の review gate・merge に進む (PoC 対象外の PR と同じ扱い。`poc/*` head の既存 guard `poc-no-main-merge` は別経路のまま変えない)。台帳が存在するのに読めない・空・JSON/型が不正、`git ls-tree` / `git show` の不在以外の失敗と timeout、`gh` の失敗は従来どおり fail-close (`poc_admission_unavailable:<detail>`、または `isPocAdopted` の `false`) である。
 2. `evaluatePocMergeAdmission` が deny なら、review gate の結果に関わらず merge port を呼ばず、`merge_result` receipt (`decision: "deny"`) に reasons を記録する。review gate の reason がある場合は両方の和集合 (昇順、`,` 区切り)。
 3. ok のときだけ、既存の review gate・merge に進む。既存の判定と reason (`U-RVMG-*`) は変えない。
 
@@ -83,12 +85,12 @@ reason が 0 件なら `{ target: true, ok: true, reasons: [] }`。reasons は�
 | | post | §4 の規則で boolean を返す。読めない・形が合わない入力は `false`。 |
 | | invariant | Issue 本文・state を読まない。他の PoC Issue 番号の行を流用しない。純粋関数。 |
 | `evaluatePocMergeAdmission(facts)` | pre | `facts.linkedIssues` は番号の重複が無い。 |
-| | post-1 | §2 に当たらなければ `{ target: false, ok: true, reasons: [] }`。 |
+| | post-1 | §2 に当たらない、または `facts.ledgerAbsent` が `true` なら `{ target: false, ok: true, reasons: [] }`。 |
 | | post-2 | 対象で §5 の reason があれば `ok: false` と reasons (昇順、重複なし)。 |
 | | post-3 | 対象で reason が無ければ `{ target: true, ok: true, reasons: [] }`。 |
 | | invariant | 他の PR の facts や網羅できない入力を安全側 (ok) に倒さない。純粋関数。 |
 | `readPocAdmissionFacts(pr, runGh)` | pre | `pr` は正の整数。 |
-| | post | PR 本文の参照を全件読み `LinkedIssue[]` にし、base 側の台帳の本文を `ledgerText` に入れる。Issue・台帳の取得失敗・型不一致は throw する (一部だけ読んで返さない)。 |
+| | post | PR 本文の参照を全件読み `LinkedIssue[]` にし、base 側の台帳の本文を `ledgerText` に入れる。台帳の不在が §3 の方法で確定したときだけ `ledgerAbsent: true` の facts を返す。Issue・台帳の取得失敗 (不在以外の git エラー・timeout・空文字を含む)・型不一致は throw する (一部だけ読んで返さない)。 |
 | `runPrMerge` (変更分) | post | §6 の順に動く。`readPocAdmissionFacts` の throw は deny。 |
 
 ## 9. 関数 signature
@@ -96,7 +98,7 @@ reason が 0 件なら `{ target: true, ok: true, reasons: [] }`。reasons は�
 ```ts
 // src/github/poc-merge-admission.ts (新しい source module)
 export interface LinkedIssue { number: number; state: "open" | "closed"; labels: string[]; body: string }
-export interface PocAdmissionFacts { headRef: string; baseRef: string; ledgerText: string; linkedIssues: LinkedIssue[] }
+export interface PocAdmissionFacts { headRef: string; baseRef: string; ledgerText: string; ledgerAbsent: boolean; linkedIssues: LinkedIssue[] }
 export interface PocAdmissionDecision { target: boolean; ok: boolean; reasons: string[] }
 export function isPocAdopted(ledgerText: string, pocIssue: number): boolean;
 export function evaluatePocMergeAdmission(facts: PocAdmissionFacts): PocAdmissionDecision;
