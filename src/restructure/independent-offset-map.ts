@@ -126,6 +126,7 @@ function relativeSpecifierEdits(
     if (!target) continue;
     const newFile = destinationOf(sourceFile, moves);
     const newTarget = destinationOf(target, moves);
+    if (newFile === sourceFile && newTarget === target) continue;
     let rewritten = path.posix.relative(path.posix.dirname(newFile), newTarget);
     if (isCode && !rewritten.startsWith(".")) rewritten = `./${rewritten}`;
     if (

@@ -397,4 +397,29 @@ describe("Issue #2238 independent Check 6 public contract", () => {
       ],
     );
   });
+
+  greenOracle("preserve relative Markdown spelling when neither endpoint moves", (t) => {
+    const sourceFile = "docs/paths.md";
+    const content = "[keep](./ADR-keep.md)\nkeep tests/a.test.ts\n";
+    const noOpPrefix = "[keep](./ADR-keep.md)\nkeep ";
+    withScenario(
+      (fixture) => {
+        const head = makeHead(fixture);
+        const report = makeReport(fixture, head, [
+          {
+            file: sourceFile,
+            offset: Buffer.byteLength(noOpPrefix),
+            headOffset: Buffer.byteLength(noOpPrefix),
+            text: "tests/a.test.ts",
+          },
+        ]);
+        assertAdmitted(t, check6(t, fixture, head, report));
+      },
+      {
+        [sourceFile]: { content },
+        "docs/ADR-keep.md": { content: "unmoved target\n" },
+        "tests/a.test.ts": { content: "test\n" },
+      },
+    );
+  });
 });
