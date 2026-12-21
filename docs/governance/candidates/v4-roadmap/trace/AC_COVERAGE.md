@@ -31,8 +31,8 @@
 | UTV4-AC-019 | UTV4-FR-010 | R09 | no | 0.5.0 | 未実行 |
 | UTV4-AC-020 | UTV4-FR-011 (先送り) | R09 | no | 対象外 | 未実行 |
 | UTV4-AC-021 | UTV4-FR-012 (先送り) | R05 | no | 対象外 | 未実行 |
-| UTV4-AC-022 | UTV4-FR-013, UTV4-FR-023 | R08 | yes | 0.4.0 | 部分判定済み ((a)(c)(d) は main 6ef912a7a 上のClaude著証拠をCodexが確認。run 49733476257の対象7ファイル159件成功。基盤PR #205はCodex著でClaude側の独立検収対象。(e) は未充足: `stall-detection-red.test.ts:43` の閾値超過 `review-unanswered` は doctor finding / orphan を証明しない。#2472 判定記録を参照。公開版合格は主張しない) |
-| UTV4-AC-023 | UTV4-FR-014 | R00 | yes | 0.3.0 | 非著者判定済み (main 6ef912a7a / run 49733476257、Claude著証拠 `tests/ac-pr-merge-entry-evidence.test.ts:243` をCodexが確認、#2472。公開版合格は主張しない) |
+| UTV4-AC-022 | UTV4-FR-013, UTV4-FR-023 | R08 | yes | 0.4.0 | 非著者判定済み (Codex lane 2026-12-18、main 1dec5c11d、#2472 コメント https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/2472#issuecomment-7827040844)。1.0.0 hybrid 対象の (a)(c)(d)(e) は適合。同family・旧HEADのPASS拒否は `tests/review-dispatch.test.ts:828` (U-RVDISP-036)、同familyのmerge拒否と別family対照は `tests/ac-pr-merge-entry-evidence.test.ts`、孤立依頼・受領は `tests/review-dispatch-orphan.test.ts` 001–003 (doctor finding の確認)、(e) stall は `tests/stall-detection-red.test.ts:43`。警告をmerge許可に使わない。(b) は 1.0.0 適用外。判定範囲は main 1dec5c11d の実行証跡で、公開版の合格は主張しない) |
+| UTV4-AC-023 | UTV4-FR-014 | R00 | yes | 0.3.0 | 非著者判定済み (Codex lane 2026-12-18、main 1dec5c11d、#2472 コメント https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/2472#issuecomment-7827040844)。`tests/ac-pr-merge-entry-evidence.test.ts:243` の負例 (旧green と現行 failure を同時に与え `ok === false`) で適合。公開版合格は主張しない) |
 | UTV4-AC-024 | UTV4-FR-015 | R07 | no | 0.5.0 | 未実行 |
 | UTV4-AC-025 | UTV4-FR-016 (撤回) | R07 | no | 対象外 | 未実行 |
 | UTV4-AC-026 | UTV4-FR-017 | R07 | no | 0.5.0 | 未実行 |
@@ -41,8 +41,8 @@
 | UTV4-AC-029 | UTV4-FR-020 (撤回) | R09 | no | 対象外 | 未実行 |
 | UTV4-AC-030 | UTV4-FR-021 (撤回) | R09 | no | 対象外 | 未実行 |
 | UTV4-AC-031 | UTV4-FR-022 (撤回) | R09 | no | 対象外 | 未実行 |
-| UTV4-AC-032 | UTV4-FR-023 | R08 | yes | 0.4.0 | 非著者判定済み ((b)(c)。`tests/gate-review-tier.test.ts:125-151` は hybrid の `intra_runtime_subagent` と単一 runtime の `cross_agent` 僭称を拒否。`cross_family` は異族という主張であり、実装上のtier名 `cross_agent` を別名として許す意味ではない。`tests/review-merge-evidence-tier.test.ts:172,194` は実際のfamilyからtierを導出。追加tier不要。main 6ef912a7a / run 49733476257、#2472。公開版の合格は主張しない) |
-| UTV4-AC-033 | UTV4-FR-023 | R08 | yes | 0.4.0 | 部分判定済み ((a)(b)。Claude著証拠 `tests/review-dispatch.test.ts:254`、`tests/review-attestation.test.ts:496`、`tests/review-merge-gate.test.ts:335-461`、`tests/ac-pr-merge-entry-evidence.test.ts:130,150,165-174` をCodexが確認。main 6ef912a7a / run 49733476257、#2472。基盤PR #205はCodex著でClaude側の独立検収対象。公開版合格は主張しない) |
+| UTV4-AC-032 | UTV4-FR-023 | R08 | yes | 0.4.0 | 非著者判定済み (Codex lane 2026-12-18、main 1dec5c11d、#2472 コメント https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/2472#issuecomment-7827040844)。(b)(c) は適合: hybrid の `intra_runtime_subagent` と単一 runtime の `cross_agent` 僭称を `tests/gate-review-tier.test.ts:123` 以降で拒否、`tests/review-merge-evidence-tier.test.ts:172,194` で実 family から tier を導出。`cross_family` と `cross_agent` の別名扱いは不要。(a) は 1.0.0 適用外。公開版の合格は主張しない) |
+| UTV4-AC-033 | UTV4-FR-023 | R08 | yes | 0.4.0 | 非著者判定済み (Codex lane 2026-12-18、main 1dec5c11d、#2472 コメント https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/2472#issuecomment-7827040844)。(a)(b) は適合: `tests/review-dispatch.test.ts:254` (U-RVDISP-007)、`tests/review-attestation.test.ts:496` (U-RVATT-014)、`tests/review-merge-gate.test.ts:335` (U-RVMG-014)、`tests/ac-pr-merge-entry-evidence.test.ts:150–175` で同族・orphan_receipt・CI 非green の拒否を確認。CI 非greenでは PASS でも合流不可。公開版合格は主張しない) |
 | UTV4-AC-034 | UTV4-FR-023, UTV4-FR-024 (先送り) | R08 | yes | 0.4.0 | CI 実行証跡: [main 12ffd85ad harness-check-linux job 154963151097](https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/actions/runs/50242321519/job/154963151097) で `tests/provider-stop-fallback-deny.test.ts` 4 tests pass。#2834 の CANDIDATE-U-PSFD-001/004 が検出 hybrid から宣言 single-runtime への格下げを判断ゲートおよび CLI 境界で拒否し、002 は対象外入力の既存挙動を保ち、003 は同族 reviewer を拒否する。旧 `tests/gate-review-tier.test.ts:123-136` は引き続き AC-032 (b) のみ。record がある場合の admission は 1.0.0 で実装しない。(a)(c) は 1.0.0 の適用外。受入済みではない |
 | UTV4-AC-035 | UTV4-FR-025 | R09 | no | 0.5.0 | 未実行 |
 | UTV4-AC-036 | UTV4-FR-026 | R09 | yes | 0.5.0 | 未実行 |
@@ -55,10 +55,10 @@
 | UTV4-AC-043 | UTV4-FR-032 | R05 | yes | 0.3.0 | 実装済み・受入未実行 ((c) の U-RVMG-003 のみ) |
 | UTV4-AC-044 | UTV4-FR-033 | R05 | no | 2.0.0 | 未実行 |
 | UTV4-AC-045 | UTV4-FR-034 | R05 | no | 2.0.0 | 未実行 |
-| UTV4-AC-046 | UTV4-FR-035 | R07 | yes | 0.3.0 | 未実行 |
+| UTV4-AC-046 | UTV4-FR-035 | R07 | yes | 0.3.0 | 非著者判定済み (Codex lane 2026-12-18 W8、main 1dec5c11d、#2477 コメント https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/2477#issuecomment-7826983409)。(b)(c)(e) PASS: (b) `src/roadmap/next.ts:160–167` と `tests/roadmap-next-red-select.test.ts:328–404` でラベル完全一致の除外、(c) フォーム必須欄 `tests/merge-hold.test.ts:285–312` と draft-readiness `tests/roadmap-draft-readiness.test.ts:225–343`、(e) 着手拒否 `src/roadmap/draft-evidence.ts:35–145` と `tests/` 同 353–468 行。(e) の label 解除は control 判断 (2026-12-15) で開始 gate による fail-closed を採用。(a)(d) は本判定の対象外。公開版の実機受入は別) |
 | UTV4-AC-047 | UTV4-FR-036 (撤回) | R05 | no | 対象外 | 未実行 |
 | UTV4-AC-048 | UTV4-FR-008 | R04 | no | 1.0.0 | 未実行 |
-| UTV4-AC-049 | UTV4-FR-037 | R05 | yes | 0.4.0 | 証跡あり ((b) のみ。tests/merge-hold.test.ts:95-105 (U-LBLCTL-001)、:119、:137、:141。(d) は repo 内に検査が無く対象外。test は読んだだけで未実行。受入済みではない。非著者判定待ち) |
+| UTV4-AC-049 | UTV4-FR-037 | R05 | yes | 0.4.0 | 非著者判定済み (Codex lane 2026-12-18 W8、main 1dec5c11d、#2477 コメント https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/2477#issuecomment-7826983409)。(b) PASS: `src/github/merge-hold.ts:40–66`、`tests/merge-hold.test.ts:94–256`。(d) は保護の別件として #2471 の改訂 bundle へ移管 (control 判断、#2477)、本 AC の対象外。公開版の実機受入は別) |
 | UTV4-AC-050 | UTV4-FR-038 (先送り) | R09 | no | 対象外 | 未実行 |
 | UTV4-AC-051 | UTV4-FR-039 (先送り) | R07 | no | 対象外 | 未実行 |
 | UTV4-AC-052 | UTV4-FR-040 (先送り) | R09 | no | 対象外 | 未実行 |
@@ -69,9 +69,9 @@
 | UTV4-AC-057 | UTV4-FR-045 (先送り) | R09 | no | 対象外 | 未実行 |
 | UTV4-AC-058 | UTV4-FR-046 (先送り) | R07 | no | 対象外 | 未実行 |
 | UTV4-AC-059 | UTV4-FR-047 (撤回) | R04 | no | 対象外 | 未実行 |
-| UTV4-AC-060 | UTV4-FR-048 | R07 | yes | 0.4.0 | 未実行 |
+| UTV4-AC-060 | UTV4-FR-048 | R07 | yes | 0.4.0 | 部分判定済み (Codex lane 2026-12-18 W8、main 1dec5c11d、#2477 コメント https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/2477#issuecomment-7826983409)。(b) PASS: `src/github/merge-hold.ts` 系と `tests/merge-hold.test.ts:94–256` で PR 自身・closing/Refs の open Issue・読取不能を含めて判定。(a) は保留: Issue 記載の必須欄と重複検出 (`backflow-duplicates.ts:18–58`、テスト 258–340) は実装済みだが、2件目を 1 件へ event として集約する立証が未了。公開版の実機受入は別) |
 | UTV4-AC-061 | UTV4-FR-049 | R08 | no | 0.4.0 | 未実行 |
-| UTV4-AC-062 | UTV4-FR-050 | R08 | yes | 0.4.0 | 部分判定済み ((a)のみ。verdictの無い依頼をdeny receiptで拒否しmerge 0。`tests/review-merge-gate.test.ts:465` (U-RVMG-003)、`tests/ac-pr-merge-entry-evidence.test.ts:176`。呼び出し元識別までは主張しない。main 6ef912a7a / run 49733476257、#2472。基盤PR #299はCodex著でClaude側の独立検収対象。公開版合格は主張しない) |
+| UTV4-AC-062 | UTV4-FR-050 | R08 | yes | 0.4.0 | 非著者判定済み (Codex lane 2026-12-18、main 1dec5c11d、#2472 コメント https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/2472#issuecomment-7827040844)。(a) は適合: verdict なしの依頼は merge を呼ばず deny receipt を残す (`tests/ac-pr-merge-entry-evidence.test.ts:176`、`tests/review-merge-gate.test.ts:465` U-RVMG-003)。呼出者の識別までは主張しない。(b)(c) は撤回済み。公開版合格は主張しない) |
 | UTV4-AC-063 | UTV4-FR-051 | R08 | yes | 0.4.0 | 未実行 |
 | UTV4-AC-064 | UTV4-FR-052 | R05 | no | 0.5.0 | 未実行 |
 | UTV4-AC-065 | UTV4-FR-053 (先送り) | R09 | no | 対象外 | 未実行 |
