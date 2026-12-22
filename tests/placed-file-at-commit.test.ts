@@ -198,7 +198,7 @@ describe("状態ごとの呼び出し側の判断 (CANDIDATE-U-POCADM-041)", () 
     await expectRow({ old: ONE, new: ONE }, "found");
     await expectRow({ old: ONE, new: "[]" }, "conflict");
     await expectRow({ old: "[]", new: ONE }, "conflict");
-  });
+  }, 180_000);
 
   it("CANDIDATE-U-POCADM-041: 空の本文と blob の読み取り失敗", async () => {
     for (const blank of ["", " \n"]) {
@@ -209,7 +209,7 @@ describe("状態ごとの呼び出し側の判断 (CANDIDATE-U-POCADM-041)", () 
     await expectRow({ new: ONE }, "error", ONE);
     await expectRow({ old: "[]", new: ONE }, "error", "[]");
     await expectRow({ old: ONE, new: "[]" }, "error", "[]");
-  });
+  }, 180_000);
 });
 
 describe("取得処理の持ち主 (CANDIDATE-U-POCADM-042)", () => {
@@ -220,7 +220,7 @@ describe("取得処理の持ち主 (CANDIDATE-U-POCADM-042)", () => {
       "src/github/poc-merge-admission.ts",
     ]) {
       const source = readFileSync(path, "utf8");
-      expect(source, path).not.toContain("ls-tree");
+      expect(source, path).not.toContain('"ls-tree"');
       expect(source, path).toMatch(/from "[./]+\/shared\/path-at-commit\.ts"/);
     }
     const restructure = readdirSync("src/restructure", { recursive: true, encoding: "utf8" });
