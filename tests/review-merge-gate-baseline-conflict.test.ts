@@ -4,6 +4,7 @@
  * oracle: docs/test-design/harness/L7-unit-test-design.md の CANDIDATE-U-RVMG-047〜049。
  * 実装 PR (Green) が `it.fails` を `it` に戻す。fixture は一時ディレクトリの git repo (bare origin + 2 clone)。
  */
+
 import { execFileSync } from "node:child_process";
 import {
   appendFileSync,
@@ -23,6 +24,7 @@ import { describe, expect, it } from "vitest";
 import { registerPrMergeCommands } from "../src/cli/pr-merge.ts";
 import { BASELINE_GATES, evaluateBaselineConflict } from "../src/feedback/baseline-conflict.ts";
 import { type GhPrMergePorts, runPrMerge } from "../src/feedback/review-merge-gate.ts";
+import { noPocFacts } from "./fixtures/merge-ports.ts";
 import { heavyAfterAll, heavyBeforeAll } from "./support/hook-bounds.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
@@ -248,6 +250,7 @@ function countingPorts(headSha: string): { ports: GhPrMergePorts; merges: () => 
       readAdmission: () => ({ author: "alice", admitter: "bob" }),
       readHoldFacts: () => ({ prLabels: [], issues: [], unreadable: [], labelsReadable: true }),
       readPolicyFacts: () => ({ changedPaths: [], statuses: [] }),
+      readPocAdmissionFacts: noPocFacts,
       getPullRequest: () => ({
         pr: 465,
         headSha,
