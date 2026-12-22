@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   linuxStartTimeFromStat,
   observeLinuxIdentity,
@@ -33,6 +33,14 @@ import {
   stubDecide,
   stubInterpretRead,
 } from "./support/snapshot-lock-fake.ts";
+import { spawnSyncTrace, traceSpawnSync } from "./support/spawn-sync-trace.ts";
+
+// 実 process の観測経路はそのまま使い、spawnSync の結果だけを記録する (query_failed の原因の区別、#2321)。
+vi.mock("node:child_process", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("node:child_process")>();
+  const { traceSpawnSync: trace } = await import("./support/spawn-sync-trace.ts");
+  return { ...actual, spawnSync: trace(actual.spawnSync) };
+});
 
 const T1 = "2026-11-16T09:00:00.000Z";
 const T2 = "2026-11-16T09:00:05.000Z";
@@ -359,10 +367,36 @@ describe("snapshot runner lock: process identity port (design §14 step 4)", () 
     expect(script).not.toContain("Get-CimInstance");
   });
 
+  it("spawnSync trace separates timeout, nonzero exit and launch failure without changing results", () => {
+    const failure = (code: string) => Object.assign(new Error(code), { code });
+    const base = { pid: 1, output: [], stderr: "", signal: null };
+    const results = [
+      { ...base, status: null, signal: "SIGTERM", stdout: "", error: failure("ETIMEDOUT") },
+      { ...base, status: 1, stdout: "FAIL\n" },
+      { ...base, status: null, stdout: null, error: failure("ENOENT") },
+    ];
+    const options = { timeout: 15_000 };
+    const before = spawnSyncTrace.length;
+    for (const result of results) {
+      const spawn = vi.fn((..._args: unknown[]) => result);
+      expect(traceSpawnSync(spawn)("C:\\x\\powershell.exe", ["-Command"], options)).toBe(result);
+      expect(spawn).toHaveBeenCalledWith("C:\\x\\powershell.exe", ["-Command"], options);
+    }
+    const lines = spawnSyncTrace.slice(before);
+    expect(lines.map((line) => line.replace(/ elapsed=\d+ms/, ""))).toEqual([
+      "powershell.exe status=null signal=SIGTERM code=ETIMEDOUT stdout=empty limit=15000ms",
+      "powershell.exe status=1 signal=null code=none stdout=FAIL limit=15000ms",
+      "powershell.exe status=null signal=null code=ENOENT stdout=empty limit=15000ms",
+    ]);
+    expect(lines.every((line) => / elapsed=\d+ms /.test(line))).toBe(true);
+  });
+
   it.skipIf(process.platform !== "win32")(
     "matches the CIM UTC token for a live PID repeatedly with PATH empty",
     async () => {
       const previousPath = process.env.PATH;
+      const traceStart = spawnSyncTrace.length;
+      const observed = () => spawnSyncTrace.slice(traceStart).join(" | ");
       try {
         process.env.PATH = "";
         const initial = observeProcessIdentity(process.pid, "win32");
@@ -375,12 +409,13 @@ describe("snapshot runner lock: process identity port (design §14 step 4)", () 
           first = observeProcessIdentity(process.pid, "win32");
           const retryResult =
             first === "query_failed" ? "query_failed" : first === null ? "null" : "identity";
-          console.info(`live PID identity retry result: ${retryResult}`);
+          console.info(`live PID identity retry result: ${retryResult} [${observed()}]`);
         }
         const second = observeProcessIdentity(process.pid, "win32");
-        expect(first).not.toBeNull();
-        expect(first).not.toBe("query_failed");
-        expect(second).toEqual(first);
+        expect(observed()).toContain("powershell.exe status=");
+        expect(first, observed()).not.toBeNull();
+        expect(first, observed()).not.toBe("query_failed");
+        expect(second, observed()).toEqual(first);
         if (typeof first !== "object" || first === null)
           throw new Error("missing process identity");
 
