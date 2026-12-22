@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import ts from "typescript";
+import { dualRootDirs, placedDocId, unionDualRootDocs } from "../shared/dual-root-docs.ts";
 import { importedSourceModule, lineOf, normalizePath, sourceModule } from "./shared.ts";
 
 export type CodingRulesScope = "source" | "test";
@@ -285,14 +286,29 @@ export function loadCodingRulePolicy(repoRoot: string = process.cwd()): CodingRu
 }
 
 export function loadCodingWorkflowDocs(repoRoot: string = process.cwd()): CodingWorkflowDoc[] {
+  const docs = REQUIRED_WORKFLOW_DOCS.flatMap((requirement) => {
+    const logicalPath = requirement.path.replace(/^dev\//, "");
+    const oldRoot = logicalPath.startsWith("docs/process/") ? "docs/process" : "docs/governance";
+    const roots = dualRootDirs(oldRoot);
+    const suffix = logicalPath.slice(`${oldRoot}/`.length);
+    const candidates = roots.map((root) => {
+      const path = normalizePath(join(root, suffix));
+      const absPath = join(repoRoot, path);
+      const exists = existsSync(absPath);
+      return { path, text: exists ? readFileSync(absPath, "utf8") : "", exists };
+    });
+    const present = candidates.filter((candidate) => candidate.exists);
+    return present;
+  });
+  const unique = new Map(
+    unionDualRootDocs(
+      repoRoot,
+      docs.filter((doc) => doc.exists),
+    ).map((doc) => [placedDocId(doc.path), doc]),
+  );
   return REQUIRED_WORKFLOW_DOCS.map((requirement) => {
-    const absPath = join(repoRoot, requirement.path);
-    const exists = existsSync(absPath);
-    return {
-      path: requirement.path,
-      text: exists ? readFileSync(absPath, "utf8") : "",
-      exists,
-    };
+    const id = placedDocId(requirement.path.replace(/^dev\//, ""));
+    return unique.get(id) ?? { path: requirement.path, text: "", exists: false };
   });
 }
 
@@ -332,10 +348,10 @@ function policyViolations(policy: CodingRulesPolicy | null): CodingRuleViolation
 }
 
 function workflowViolations(docs: CodingWorkflowDoc[]): CodingRuleViolation[] {
-  const byPath = new Map(docs.map((doc) => [doc.path, doc]));
+  const byPath = new Map(docs.map((doc) => [placedDocId(doc.path), doc]));
   const violations: CodingRuleViolation[] = [];
   for (const requirement of REQUIRED_WORKFLOW_DOCS) {
-    const doc = byPath.get(requirement.path);
+    const doc = byPath.get(placedDocId(requirement.path));
     if (!doc?.exists) {
       violations.push({
         path: requirement.path,

@@ -1,11 +1,38 @@
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   analyzeGateIdFormat,
   gateIdFormatMessages,
   loadGateIdFormatInput,
 } from "../src/lint/gate-id-format.ts";
+import { removeTestTree } from "./support/temp-tree.ts";
 
 describe("gate id format lint", () => {
+  it("reads either process root without double-counting matching dual-root copies", () => {
+    const root = mkdtempSync(join(tmpdir(), "gate-id-dual-root-"));
+    try {
+      const processText = "| gate | desc |\n|---|---|\n| G1 | first |\n| G14 | last |\n";
+      const gateDesign = join(root, "docs", "governance", "gate-design.md");
+      mkdirSync(join(gateDesign, ".."), { recursive: true });
+      writeFileSync(gateDesign, "# Gate design\n");
+      const newProcess = join(root, "dev", "docs", "process", "gates.md");
+      mkdirSync(join(newProcess, ".."), { recursive: true });
+      writeFileSync(newProcess, processText);
+      const movedOnly = analyzeGateIdFormat(loadGateIdFormatInput(root));
+      expect(movedOnly.checked).toBe(2);
+      expect(movedOnly.ok).toBe(true);
+      const oldProcess = join(root, "docs", "process", "gates.md");
+      mkdirSync(join(oldProcess, ".."), { recursive: true });
+      writeFileSync(oldProcess, processText);
+      expect(analyzeGateIdFormat(loadGateIdFormatInput(root)).checked).toBe(2);
+      writeFileSync(oldProcess, `${processText}| G15 | conflicting |\n`);
+      expect(() => loadGateIdFormatInput(root)).toThrow(/dual_root_doc_conflict/);
+    } finally {
+      removeTestTree(root);
+    }
+  });
   it("U-GID-001: accepts canonical forward gate ids and split shorthand rows", () => {
     const result = analyzeGateIdFormat({
       markdownDocs: [

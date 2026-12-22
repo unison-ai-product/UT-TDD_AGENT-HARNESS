@@ -16,6 +16,7 @@
  */
 import { type Dirent, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
+import { isHarnessSourceCheckout } from "../git/hooks-path.ts";
 import { loadFrDocs, parseFrRows } from "../lint/fr-registry-audit.ts";
 import { loadImplPlanTraceInput } from "../lint/impl-plan-trace.ts";
 import type {
@@ -227,6 +228,17 @@ function addDesignDocIfAbsent(designDocs: DesignDocInput[], path: string): void 
   });
 }
 
+function loadProcessDocPaths(repoRoot: string): string[] {
+  const docs = unionDualRootDocs(
+    repoRoot,
+    listDualRootFiles(repoRoot, "docs/process", /\.md$/).map((path) => ({ path })),
+  );
+  if (docs.length === 0 && isHarnessSourceCheckout(repoRoot)) {
+    throw new Error("relation-graph: no process documents found in either docs/process root");
+  }
+  return docs.map((doc) => doc.path);
+}
+
 /**
  * FR-L1 レジストリ (SSoT) の登録 FR id 集合を fail-open で読む。
  * relation graph の requirement node 供給に使う (PLAN-L7-32 loader の被覆欠落是正、PLAN-L7-142)。
@@ -342,9 +354,7 @@ export function loadRelationGraphSourceSet(
     // fail-open
   }
 
-  const processDocs: string[] = [];
-  walkMd(join(repoRoot, "docs", "process"), repoRoot, processDocs);
-  for (const path of processDocs) {
+  for (const path of loadProcessDocPaths(repoRoot)) {
     addDesignDocIfAbsent(designDocs, path);
   }
 
