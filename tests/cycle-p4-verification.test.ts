@@ -6,6 +6,7 @@ import {
   analyzeCycleP4Verification,
   cycleP4VerificationMessages,
 } from "../src/lint/cycle-p4-verification.ts";
+import { citedPathsOf, OLD_TESTS, withCitedTree } from "./support/cited-evidence-tree.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
 const legacyRuntimeName = ["HE", "LIX"].join("");
@@ -98,5 +99,69 @@ describe("cycle-p4-verification lint", () => {
     } finally {
       removeTestTree(repo);
     }
+  });
+
+  const requirement = "Cycle P4 L7 DB integration";
+  /** 先頭の行の証跡を `evidence` に替えた記録を、引用先を `placement` に置いた tree で検査する。 */
+  const analyzeCited = (
+    placement: "old" | "new",
+    { omit = [], extra = [], evidence }: { omit?: string[]; extra?: string[]; evidence?: string },
+  ) => {
+    const head = `| ${requirement} | L7-DB | db rows | `;
+    const content = evidence ? compliant.replace(head, `${head}${evidence}, `) : compliant;
+    const cited = [...citedPathsOf(compliant), ...extra];
+    return withCitedTree({ cited, placement, omit }, (root) =>
+      analyzeCycleP4Verification([{ file: "A.md", content }], root),
+    );
+  };
+  const missingFirstRow = [{ file: "A.md", requirement, reason: "missing_evidence_path" }];
+
+  it("CANDIDATE-U-LGTRANS-011: a record citing old paths passes in both placements", () => {
+    const old = analyzeCited("old", {});
+    expect(old.violations).toEqual([]);
+    expect(analyzeCited("new", {})).toEqual(old);
+  });
+
+  it("CANDIDATE-U-LGTRANS-011: a citation missing from both placements is reported", () => {
+    const { violations } = analyzeCited("new", {
+      omit: ["docs/design/harness/L3-functional/roadmap.md"],
+    });
+    expect(violations).toEqual([
+      {
+        file: "A.md",
+        requirement: "Source isolation current vocabulary",
+        reason: "missing_evidence_path",
+      },
+    ]);
+  });
+
+  describe.each(["old", "new"] as const)("in the %s placement", (placement) => {
+    const db = ".ut-tdd/harness.db";
+    const evidence = `\`${db}\``;
+    const stateDir = ".ut-tdd/audit/A.md";
+    const writer = "src/state-db/projection-writer.ts";
+
+    it("CANDIDATE-U-LGTRANS-012: an old citation is never dropped", () => {
+      const missing = `${OLD_TESTS}not-there.test.ts`;
+      const cell = `\`src/doctor/roadmap-verification.ts\`, \`${missing}\``;
+      const { violations, rows } = analyzeCited(placement, { evidence: cell });
+      expect(violations).toEqual(missingFirstRow);
+      expect(rows[0]?.evidencePaths).toContain(missing);
+    });
+
+    it("CANDIDATE-U-LGTRANS-013: a rebuildable harness.db counts as existing", () => {
+      const result = analyzeCited(placement, { evidence, extra: [stateDir, writer] });
+      expect(result.violations).toEqual([]);
+      expect(result.rows[0]?.evidencePaths).toContain(db);
+    });
+
+    it.each([
+      ["the projection writer", [stateDir], evidence],
+      ["the state directory", [writer], evidence],
+      ["another state file", [stateDir, writer], "`.ut-tdd/other.db`"],
+    ])("CANDIDATE-U-LGTRANS-013: missing %s is reported", (_label, extra, cell) => {
+      const { violations } = analyzeCited(placement, { evidence: cell, extra });
+      expect(violations).toEqual(missingFirstRow);
+    });
   });
 });

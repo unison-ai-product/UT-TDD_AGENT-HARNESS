@@ -14,6 +14,7 @@ import { reviewInputRoots } from "./review-input-roots.ts";
 import {
   type AdmissionIdentity,
   createGhPrMergePorts,
+  draftConflictDenyReasons,
   type GhPrMergePorts,
   type MergeGateFacts,
 } from "./review-merge-github.ts";
@@ -231,6 +232,7 @@ export function evaluateMergeGate(input: {
       diagnostic.includes(receiptIdentity) || diagnostic.endsWith(observationIdentity),
   );
   if (input.policy && !input.policy.ok) reasons.push(...input.policy.reasons);
+  reasons.push(...draftConflictDenyReasons(input.facts));
   if (entriesForHead.length === 0) {
     reasons.push("no_request_for_current_head");
     return {

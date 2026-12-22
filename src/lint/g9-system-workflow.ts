@@ -1,5 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { isAbsolute, relative, resolve } from "node:path";
+import { resolve } from "node:path";
+import { pathExistsInsideRepo } from "./shared.ts";
 
 export interface G9SystemWorkflowInput {
   repoRoot?: string;
@@ -196,18 +197,6 @@ export function loadG9SystemEvidenceManifests(
 
 function normalizedPath(path: string): string {
   return path.replace(/\\/g, "/");
-}
-
-function pathExistsInsideRepo(
-  repoRoot: string | undefined,
-  path: string,
-  evidencePathExists?: (path: string) => boolean,
-): boolean {
-  if (!repoRoot || !path || isAbsolute(path)) return false;
-  const resolved = resolve(repoRoot, path);
-  const rel = relative(repoRoot, resolved);
-  if (rel.startsWith("..") || isAbsolute(rel)) return false;
-  return evidencePathExists ? evidencePathExists(path) : existsSync(resolved);
 }
 
 function hasAllowedEvidencePrefix(path: string): boolean {
