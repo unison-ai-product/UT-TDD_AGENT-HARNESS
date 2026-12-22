@@ -172,6 +172,14 @@ describe("CANDIDATE-U-MIGMET-008 分割・決定性・窓", () => {
       [r.lead_time.all, r.lead_time.docs, r.lead_time.non_docs].map((s) => s.pr_open_to_merge_h.n),
     ).toEqual([2, 1, 1]);
   });
+  it("classifies only the old and placed docs roots as docs-only", () => {
+    const movedDocs = pr(3, { files: ["dev/docs/design/harness/L6-x.md"] });
+    const mixed = pr(4, { files: ["dev/docs/a.md", "dev/tests/a.test.ts"] });
+    const nearby = pr(5, { files: ["dev/docsish/a.md"] });
+    const result = rows(snap([movedDocs, mixed, nearby]));
+
+    expect(result.perPr.map((row) => row.kind)).toEqual(["docs", "non_docs", "non_docs"]);
+  });
   it("同じ入力から bit 単位で同じ JSON を返す", () => {
     const s = snap([pr(2), pr(1)]);
     expect(JSON.stringify(rows(s))).toBe(JSON.stringify(rows(s)));

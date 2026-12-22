@@ -16,12 +16,12 @@ import {
 } from "../src/team/model-policy.ts";
 
 describe("team model policy", () => {
-  it("pins the approved provider model IDs rather than only routing aliases", () => {
+  it("pins Claude family aliases and the approved Codex model IDs", () => {
     expect(MODEL_IDS.claude).toEqual({
-      fable: "claude-fable-5-2",
-      opus: "claude-opus-5-5",
-      sonnet: "claude-sonnet-5-5",
-      haiku: "claude-haiku-5-5",
+      fable: "fable",
+      opus: "opus",
+      sonnet: "sonnet",
+      haiku: "haiku",
     });
     expect(MODEL_IDS.codex).toEqual({
       frontier: "gpt-6.1-sol",

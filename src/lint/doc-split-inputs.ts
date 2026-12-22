@@ -7,7 +7,7 @@
 import { type Dirent, existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { resolveVModelRoots, selectVModelRoots, type VModelRoots } from "../shared/design-root.ts";
-import { boundedGit } from "./bounded-git.ts";
+import { boundedGit, fileAtCommit, mergeBaseCommit, showAtCommit } from "./bounded-git.ts";
 import {
   analyzeDocSplit,
   classifyDoc,
@@ -22,23 +22,6 @@ import {
 } from "./doc-split.ts";
 
 export const DOC_SPLIT_BASELINE_PATH = "docs/governance/doc-split-baseline.json";
-
-/** `git merge-base HEAD origin/main` の commit id。解決できなければ null。 */
-export function mergeBaseCommit(repoRoot: string): string | null {
-  return boundedGit(repoRoot, ["merge-base", "HEAD", "origin/main"], "merge_base")?.trim() || null;
-}
-
-/** merge-base の commit にある path の内容。無ければ "absent"、git が失敗したら null。 */
-export function showAtCommit(
-  repoRoot: string,
-  commit: string,
-  path: string,
-): string | "absent" | null {
-  const listed = boundedGit(repoRoot, ["ls-tree", "--name-only", commit, "--", path], "ls_tree");
-  if (listed === null) return null;
-  if (listed.trim() === "") return "absent";
-  return boundedGit(repoRoot, ["show", `${commit}:${path}`], "show");
-}
 
 export function loadDocSplitSources(repoRoot: string): {
   sources: DocSplitSource[];
@@ -111,10 +94,11 @@ export function loadMergeBaseMeasures(
   const roots = rootsAtCommit(repoRoot, commit);
   const measures: Record<string, { lines: number; responsibilities: number | null }> = {};
   for (const path of paths) {
-    const text = showAtCommit(repoRoot, commit, path);
-    if (text === null) return { kind: "unreadable" };
-    if (text === "absent") continue;
-    const { lines, responsibilities } = measureDoc({ path, text }, roots);
+    const file = fileAtCommit(repoRoot, commit, path);
+    if (file === null) return { kind: "unreadable" };
+    if (file === "absent") continue;
+    // 種別は比較元の path と比較元の root で決める。
+    const { lines, responsibilities } = measureDoc(file, roots);
     measures[path] = { lines, responsibilities };
   }
   return { kind: "found", measures };
