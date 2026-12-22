@@ -1,13 +1,12 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { TARGET_PLACEMENT_ROWS } from "../schema/file-placement-table.ts";
-import { dualRootDirs } from "../shared/dual-root-docs.ts";
 import { ensureDir } from "../shared/fs.ts";
 import { loadChangedFiles } from "./change-impact.ts";
 import { normalizePath } from "./shared.ts";
 import { PROFILE_RUNNERS, PROFILES, SIGNAL_TO_PROFILE } from "./verification-profile-catalog.ts";
 import { planExternalProfileActivation } from "./verification-profile-safety.ts";
+import { signalForPath } from "./verification-profile-signals.ts";
 import {
   type McpInspectResult,
   type SaveVerificationEvidenceInput,
@@ -338,56 +337,6 @@ export function inspectMcpProfile(
 
 function uniqueSorted<T extends string>(values: T[]): T[] {
   return [...new Set(values)].sort();
-}
-
-const MOVED_TARGETS = TARGET_PLACEMENT_ROWS.map((row) => row.target).filter((target) =>
-  target.startsWith("dev/"),
-);
-
-/**
- * 種類の判定に使う path の形。移動表の dev/ 行に当たる path は旧配置の形に戻し、旧・新の両方で
- * 照合する。両方で照合するので、下の pattern が移動で新配置の表記に書き換わっても結果は変わらない。
- * 結果に載せる path (changedFiles・reasons・edges) は元のまま。
- */
-function classificationPaths(path: string): readonly string[] {
-  const p = normalizePath(path);
-  const moved = MOVED_TARGETS.some((target) => p.startsWith(target));
-  return dualRootDirs(moved ? p.slice("dev/".length) : p);
-}
-
-function signalForPath(path: string): VerificationSignal[] {
-  const forms = classificationPaths(path);
-  const has = (pattern: RegExp): boolean => forms.some((form) => pattern.test(form));
-  const signals: VerificationSignal[] = [];
-  if (has(/^src\/.+\.(ts|tsx)$/) || has(/^tests\/.+\.test\.ts$/)) {
-    signals.push("source_change");
-  }
-  if (
-    has(/^src\/web\//) ||
-    has(/^src\/.+\.(tsx)$/) ||
-    has(/^docs\/design\/harness\/.+(ui|frontend|browser|a11y|visual)/i)
-  ) {
-    signals.push("ui_flow");
-  }
-  if (
-    has(/(^|\/)(db|database|migration|migrations|schema)(\/|\.|-)/i) ||
-    has(/^docs\/design\/harness\/L5-detailed-design\/physical-data\.md$/)
-  ) {
-    signals.push("db_integration");
-  }
-  if (has(/(^|\/)(api|contract|openapi|external-api)(\/|\.|-)/i)) {
-    signals.push("api_mock_gap");
-  }
-  if (has(/(^|\/)(mcp|plugin|plugins)(\/|\.|-)/i) || has(/\.vscode\/mcp\.json$/)) {
-    signals.push("mcp_profile_changed");
-  }
-  if (has(/^\.github\//) || has(/^docs\/process\//)) {
-    signals.push("external_issue", "workflow_policy");
-  }
-  if (has(/^docs\/(governance|design|adr|process)\//) || has(/^\.ut-tdd\/audit\//)) {
-    signals.push("doc_backprop");
-  }
-  return uniqueSorted(signals);
 }
 
 export function recommendVerificationProfiles(
