@@ -4,7 +4,7 @@
  * Artifacts are rendered (§5.3) before the first write; build inputs keep their source bytes.
  * `distribution.ts` only calls into this module.
  */
-import { copyFileSync, cpSync, lstatSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, cpSync, lstatSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { type PackAuthoringSmokeResult, runPackAuthoringSmoke } from "../setup/index.ts";
 import type { PackBuildInputMapping } from "../setup/pack-build-inputs.ts";
@@ -13,7 +13,7 @@ import {
   type PackArtifactPair,
   type PackReferenceReason,
 } from "../setup/pack-reference-projection.ts";
-import { ensureDir } from "../shared/fs.ts";
+import { ensureDir, readRegularFileSync } from "../shared/fs.ts";
 
 export function copyCleanDistributionArtifact(input: {
   sourceRoot: string;
@@ -48,12 +48,14 @@ function renderArtifacts(input: {
   const reasons: PackReferenceReason[] = [];
   for (const pair of input.copyPlan) {
     if (!renderer.renders(pair.artifactPath)) continue;
-    const from = join(input.repoRoot, ...pair.sourcePath.split("/"));
-    if (!lstatSync(from).isFile()) continue;
-    const bytes = readFileSync(from);
-    const rendered = renderer.render(pair, bytes);
+    const file = readRegularFileSync(join(input.repoRoot, ...pair.sourcePath.split("/")), {
+      rejectSymlink: true,
+    });
+    if (file.kind === "absent") throw new Error(`Pack source is missing: ${pair.sourcePath}`);
+    if (file.kind !== "file") continue;
+    const rendered = renderer.render(pair, file.bytes);
     if (!rendered.ok) reasons.push(...rendered.reasons);
-    else if (rendered.bytes !== bytes) contents.set(pair.artifactPath, rendered.bytes);
+    else if (rendered.bytes !== file.bytes) contents.set(pair.artifactPath, rendered.bytes);
   }
   return { contents, reasons };
 }

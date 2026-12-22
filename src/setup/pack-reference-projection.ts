@@ -134,9 +134,9 @@ function mapRelativeTarget(layout: Layout, target: string, allowDirectory: boole
 function relativeEdit(
   layout: Layout,
   pair: PackArtifactPair,
-  span: { start: number; raw: string; allowDirectory: boolean },
+  span: { text: string; allowDirectory: boolean },
 ): Edit | PackReferenceCode | null {
-  const path = span.raw.split(/[?#]/, 1)[0] ?? "";
+  const path = span.text.split(/[?#]/, 1)[0] ?? "";
   const slash = path.endsWith("/") ? "/" : "";
   const from = posix.dirname(pair.sourcePath);
   const target = posix.join(from, path).replace(/\/$/, "");
@@ -147,7 +147,7 @@ function relativeEdit(
   const next = posix.relative(posix.dirname(pair.artifactPath), mapped.path);
   if (next === posix.relative(from, target)) return null;
   const text = `${next.startsWith("..") ? "" : "./"}${next}${slash}`;
-  return { start: span.start, end: span.start + path.length, text };
+  return { start: 0, end: path.length, text };
 }
 
 /** Repo-root references: file, directory, or a glob whose fixed prefix is a directory. */
@@ -223,6 +223,33 @@ function jsonStrings(
 
 type Outcome = Edit | PackReferenceCode | null;
 
+/**
+ * Moves edits of a decoded literal value into the source text. A literal written with escapes has no
+ * per-character mapping to its value, so its whole content is written again with the same quotes.
+ */
+function placeOutcomes(
+  content: string,
+  literal: { readonly start: number; readonly end: number; readonly text: string },
+  outcomes: readonly Outcome[],
+): Outcome[] {
+  const { start, end, text } = literal;
+  if (content.slice(start, end) === text)
+    return outcomes.map((item) =>
+      item === null || typeof item === "string"
+        ? item
+        : { start: start + item.start, end: start + item.end, text: item.text },
+    );
+  const edits = outcomes.filter((item) => item !== null && typeof item !== "string");
+  const codes = outcomes.filter((item) => typeof item === "string");
+  if (edits.length === 0) return codes;
+  const quote = content[end] ?? "";
+  const escaped = JSON.stringify(applyEdits(text, edits)).slice(1, -1);
+  const written = quote === '"' ? escaped : escaped.replaceAll(quote, `\\${quote}`);
+  // `${` starts a substitution only between backticks.
+  const safe = quote === "`" ? written.replaceAll("${", "\\${") : written;
+  return [...codes, { start, end, text: safe }];
+}
+
 function codeOutcomes(
   ts: typeof TypeScript,
   layout: Layout,
@@ -231,15 +258,16 @@ function codeOutcomes(
 ): Outcome[] {
   const ast = ts.createSourceFile(pair.artifactPath, content, ts.ScriptTarget.Latest, true);
   const outcomes: Outcome[] = [];
-  const relative = (literal: TypeScript.StringLiteralLike, allowDirectory: boolean): void => {
-    const start = literal.getStart(ast) + 1;
-    const raw = content.slice(start, literal.getEnd() - 1);
-    outcomes.push(
-      raw === literal.text
-        ? relativeEdit(layout, pair, { start, raw, allowDirectory })
-        : "pack_reference_unresolved",
-    );
+  const place = (literal: TypeScript.StringLiteralLike, outcome: Outcome): void => {
+    const span = {
+      start: literal.getStart(ast) + 1,
+      end: literal.getEnd() - 1,
+      text: literal.text,
+    };
+    outcomes.push(...placeOutcomes(content, span, [outcome]));
   };
+  const relative = (literal: TypeScript.StringLiteralLike, allowDirectory: boolean): void =>
+    place(literal, relativeEdit(layout, pair, { text: literal.text, allowDirectory }));
   const visit = (node: TypeScript.Node): void => {
     const specifier = relativeSpecifierLiteral(ts, node);
     if (specifier) relative(specifier.literal, false);
@@ -247,7 +275,7 @@ function codeOutcomes(
     if (url) relative(url, true);
     if (pair.artifactPath === "vitest.config.ts")
       for (const literal of vitestStrings(ts, node))
-        outcomes.push(rootEdit(layout, literal.getStart(ast) + 1, literal.text));
+        place(literal, rootEdit(layout, 0, literal.text));
     ts.forEachChild(node, visit);
   };
   visit(ast);
@@ -263,11 +291,12 @@ function jsonOutcomes(
   const ast = ts.parseJsonText(artifactPath, content);
   const outcomes: Outcome[] = [];
   for (const literal of jsonStrings(ts, ast, JSON_REFERENCE_KEYS[artifactPath] ?? [])) {
-    const start = literal.getStart(ast) + 1;
-    const raw = content.slice(start, literal.getEnd() - 1);
+    const { text } = literal;
     // Only `scripts` values are command lines; the other keys hold one path per string.
-    const words = artifactPath === "package.json" ? raw.matchAll(/\S+/g) : raw.matchAll(/^.+$/g);
-    for (const word of words) outcomes.push(rootEdit(layout, start + word.index, word[0]));
+    const words = artifactPath === "package.json" ? text.matchAll(/\S+/g) : text.matchAll(/^.+$/g);
+    const found = [...words].map((word) => rootEdit(layout, word.index, word[0]));
+    const span = { start: literal.getStart(ast) + 1, end: literal.getEnd() - 1, text };
+    outcomes.push(...placeOutcomes(content, span, found));
   }
   return outcomes;
 }
