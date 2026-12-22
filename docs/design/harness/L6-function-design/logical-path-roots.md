@@ -12,7 +12,7 @@ created: 2026-12-22
 issue: 2868
 ---
 
-> **L6 contract marker**: `logicalRootDirs(repoRoot: string, root: LogicalRoot) => string[]` は unit-test 粒度の contract である。DbC は §7。oracle は `docs/test-design/harness/L7-logical-path-roots-test-design.md` の `CANDIDATE-U-LOGPATH-001`〜`049` が固定する (欠番あり)。本書は契約だけであり、実装は別の実装 PR で入れる。
+> **L6 contract marker**: `logicalRootDirs(repoRoot: string, root: LogicalRoot) => string[]` は unit-test 粒度の contract である。DbC は §7。oracle は `docs/test-design/harness/L7-logical-path-roots-test-design.md` の `CANDIDATE-U-LOGPATH-001`〜`046` が固定する (欠番あり)。本書は契約だけであり、実装は別の実装 PR で入れる。
 
 # 本体と導入先で同じ code が path を引く規則 - 機能設計 (Issue #2868)
 
@@ -64,6 +64,7 @@ issue: 2868
 - 種別、baseline の行、merge-base の実測は、論理名で照合する。`tests/x.test.ts` から `dev/tests/x.test.ts` への移動は種別の変更でも新規 file でもなく、baseline の行をそのまま引き継ぐ。
 - `code-size-baseline.json` の key は論理名でも移動先の path でも読む。同じ論理名の行が 2 つあれば、解釈できない baseline として扱う。
 - 移動と同時に行の値を引き上げた場合は、移動が無い場合と同じく `code-size-baseline-grown` にする。
+- merge-base に baseline が旧・新の両方ある場合は、§5.6 に従い `code-size-baseline-base-unreadable` にする。
 
 ### 5.2 oracle の引用 (`oracle-test-citation-trace.md` §4)
 
@@ -82,12 +83,30 @@ issue: 2868
 - `core.hooksPath` に書く値は、§4 の「書き込む・設定する」で決めた root に `git-hooks` を続けた path とする。両方にあるときは設定せず、理由を付けて `skipped` を返す。
 - `skill new` の出力先は、導入先では `skills/`、本体では実在する root とする。
 
+### 5.6 過去の commit から比較元を読む
+
+縮小だけを許す検査は、過去の commit (merge-base、または merge commit の第一親) の baseline を比較元にする。その commit に旧・新の両方があるとき、一方を選ぶと引き上げを見逃す。例えば旧が 600 行、新が 800 行を許し、移動後の baseline と実測が 700 行なら、新を選んだ検査は縮小と判定する。
+
+- `pathAtCommit` (`src/shared/path-at-commit.ts`) は、渡した path が commit にあっても、そこで探索を終えない。文書 ID が同じ path を旧・新の両方から集め、2 つ以上あれば、内容が同じでも `path_at_commit_ambiguous` で始まる例外にする。1 つならその path、無ければ null を返す。移動しない path の結果は変わらない。
+- 呼び出し側は、この例外を「比較元が無い」に変えない。比較元を読めない場合の、今までの失敗として扱う。
+
+| 検査 | 両方あるときの結果 |
+|---|---|
+| code-size、doc-split、privacy-scan、design-doc-owner | 比較元を `unreadable` とし、それぞれの base-unreadable の違反にする |
+| oracle の引用の baseline (第一親と merge commit の両方) | `git_object_read_failed` |
+| redteam の baseline | 検査を失敗させる。作業木の baseline で代用しない |
+| dependency-registry の決定台帳 | 今までの「読めない」と同じく、採用の根拠が無いものとして扱う。新しい依存があれば違反になる |
+
+- code-size が merge-base の file を測り直すときは、対象の `tests/` の file も旧・新の両方を調べる。同じ論理名が両方にあれば、実測を `unreadable` とする。
+- **設計書保護**: 比較元の file を 1 つ選んで読む処理は無い。機能退役の判定 (`design-protection-retirement.md`) は旧・新の両方から ID を集め、同じ文書の内容が違えば失敗する。変更は要らない。
+- **対の退役記録** (`src/gate/pair-retirement.ts`): 記録が新しく足されたかは、実際の path ではなく文書 ID で決める。旧から新への移動だけの記録を、新しい宣言として数えない。merge-base か head の tree に同じ記録が旧・新の両方あれば、例外にする。
+
 ## 6. 実装の分割
 
 | 群 | 対象 | 候補 ID |
 |---|---|---|
 | 0 | `src/shared/logical-roots.ts` (新規)、`src/shared/dual-root-docs.ts` の `dualRootDirs` | `CANDIDATE-U-LOGPATH-001`〜`009` |
-| 1 | 検査 (code-size、oracle、autofix、baseline の読み取り、設計書保護、退役記録、quality、task classify の実在確認) | `CANDIDATE-U-LOGPATH-010`〜`024` |
+| 1 | 検査 (code-size、oracle、autofix、作業木と過去の commit の baseline の読み取り、設計書保護、退役記録、quality、task classify の実在確認) | `CANDIDATE-U-LOGPATH-010`〜`029` |
 | 2 | DB と relation graph | `CANDIDATE-U-LOGPATH-030`〜`035` |
 | 3 | CLI、regenerate、roadmap、skill の出力先、hook の位置 | `CANDIDATE-U-LOGPATH-040`〜`046` |
 
@@ -104,6 +123,7 @@ issue: 2868
 | `singleLogicalRoot(repoRoot, root)` | post | 導入先では `root`。本体では実在する 1 つ。両方にあれば `logical_root_ambiguous`、どちらも無ければ `logical_root_missing` で始まる例外。 |
 | `toLogicalPath(path, harness)` | post | `harness` が真なら、移動先の root の下の path を論理名に戻す。偽、または当たらない path はそのまま返す。 |
 | | invariant | 2 回適用しても結果が変わらない。`dev/` を無条件に外さない。 |
+| `pathAtCommit(git, commit, path)` (変更分) | post | commit に文書 ID が同じ path が 2 つ以上あれば、`path` 自身があっても例外 (§5.6)。 |
 | `dualRootDirs(rel)` | post | `rel` が旧の形でも新の形でも、同じ `[旧, 新]` を返す。 |
 
 どの関数も読み取りだけを行う。

@@ -72,6 +72,11 @@ test は `tests/logical-roots.test.ts` に置く。
 | `CANDIDATE-U-LOGPATH-022` | `audit quality` を、tests を除く指定で H新、C、C偶 に | H新 は `dev/tests/`、C は `tests/` を除く。C偶 の `dev/tests/` は除かない | 判定を固定する |
 | `CANDIDATE-U-LOGPATH-023` | task classify の全文書 path を H旧、H新 で確かめる。負例として、H新 から 1 件消す | H旧、H新 は違反 0 件。負例は `missing-required-doc` が 1 件 | 移動先へ写さない。写した path を確かめずに合格にする |
 | `CANDIDATE-U-LOGPATH-024` | code-size と oracle の違反の案内を、本体と導入先で出す | 示す path は、その repo で実在する配置になる | 案内の path を固定する |
+| `CANDIDATE-U-LOGPATH-025` | 負例: commit の旧・新の両方に同じ文書を置き、(a) 同じ内容、(b) 違う内容にする。`pathAtCommit` に旧の path と新の path をそれぞれ渡す | 4 通りとも `path_at_commit_ambiguous`。正例として、片方だけの commit はその path、どちらにも無い commit は null | 渡した path があれば、すぐ返す。同じ内容なら許す |
+| `CANDIDATE-U-LOGPATH-026` | 負例: merge-base の同じ file の baseline が (a) 旧 600・新 800、(b) 旧 800・新 600。作業木は移動後で、baseline も実測も 700 行 | どちらも `code-size-baseline-base-unreadable` で失敗する。正例として、merge-base が旧の 700 だけなら違反 0 件、旧の 600 だけなら `code-size-baseline-grown` | 新を優先する ((a) を通す)。旧を優先する ((b) を通す) |
+| `CANDIDATE-U-LOGPATH-027` | 負例: merge-base の旧・新の両方に、(a) doc-split、privacy-scan、design-doc-owner の baseline、(b) 同じ論理名の `tests/` の file を置く | (a) はそれぞれ比較元を読めない違反、(b) は merge-base の実測が `unreadable`。「無し」とは扱わない。(c) 決定台帳を両方に置き、台帳が採用を認めた新しい依存を足した差分は違反になる | 例外を「無し」に変える。`tests/` では片方だけを測る |
+| `CANDIDATE-U-LOGPATH-028` | 負例: (a) 第一親、(b) merge commit の旧・新の両方に oracle の baseline を置く。(c) base の旧・新の両方に redteam の baseline を置く | (a) と (b) は `git_object_read_failed`。(c) は検査が失敗し、作業木の baseline を使わない | 渡した path を優先する。初回の導入とみなす |
+| `CANDIDATE-U-LOGPATH-029` | 対の退役記録を (a) 旧から新へ移すだけの差分、(b) 移動と同時に別の記録を足す差分、(c) merge-base の旧・新の両方に置いた tree、(d) head の両方に置いた tree | (a) は新しい宣言が 0 件、(b) は足した 1 件だけ、(c) と (d) は例外 | 実際の path で新規かどうかを決める |
 
 ### 3.3 群 2: DB と relation graph
 
