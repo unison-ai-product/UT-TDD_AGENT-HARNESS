@@ -62,9 +62,13 @@ export function placedDocId(path: string): string {
  * 旧 → 新の順に返す (末尾は `/`)。新配置の dir は移動表の layer-files の行から引く。
  * 行がちょうど 1 つに決まらないときは、片方の配置を黙って落とさず例外で止める。
  */
-export function layerFileDirs(oldRel: string, layer: number): readonly [string, string] {
+export function layerFileDirs(
+  oldRel: string,
+  layer: number,
+  rows: readonly TargetPlacementRow[] = DEV_DOC_ROWS,
+): readonly [string, string] {
   const sourceDir = `${oldRel}/`;
-  const targets = DEV_DOC_ROWS.flatMap((row) =>
+  const targets = rows.flatMap((row) =>
     row.form === "layer-files" && row.sourceDir === sourceDir && row.fromLayer === layer
       ? [row.target]
       : [],

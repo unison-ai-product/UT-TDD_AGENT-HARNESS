@@ -4,6 +4,7 @@ import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { checkL6Completion } from "../src/doctor/process-quality.ts";
 import { analyzeL6Completion, loadL6CompletionInputs } from "../src/lint/l6-completion.ts";
+import { TARGET_PLACEMENT_ROWS } from "../src/schema/file-placement-table.ts";
 import { dualRootDirs, layerFileDirs } from "../src/shared/dual-root-docs.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
@@ -189,6 +190,25 @@ describe("L6 completion reads L7 test designs in the old and the new placement",
     expect(layerFileDirs(OLD_ROOT, 7)).toEqual([`${OLD_ROOT}/`, `${NEW_L7}/`]);
     expect(() => layerFileDirs(OLD_ROOT, 99)).toThrow(/layer_file_dir_unresolved/);
     expect(() => layerFileDirs("no/such/dir", 7)).toThrow(/layer_file_dir_unresolved/);
+
+    const row = TARGET_PLACEMENT_ROWS.find(
+      (candidate) =>
+        candidate.form === "layer-files" &&
+        candidate.sourceDir === `${OLD_ROOT}/` &&
+        candidate.fromLayer === 7,
+    );
+    if (!row) throw new Error("fixture precondition: the L7 placement row must exist");
+    const other = { ...row, target: `${NEW_ROOT}/L7-other/` };
+    for (const rows of [
+      [row, other],
+      [other, row],
+    ]) {
+      expect(() => layerFileDirs(OLD_ROOT, 7, rows)).toThrow(/layer_file_dir_unresolved/);
+    }
+    // 対照: どちらの行も単独なら解決する。例外の原因が複数一致だけであることを確かめる。
+    for (const single of [row, other]) {
+      expect(layerFileDirs(OLD_ROOT, 7, [single])).toEqual([`${OLD_ROOT}/`, single.target]);
+    }
   });
 
   it("CANDIDATE-U-VROOT-015: the consumer layout is still read directly under its root", () => {
