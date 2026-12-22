@@ -48,6 +48,26 @@ const UNKNOWN_OPTION_CASES: readonly UnknownOptionCase[] = [
 
 const SUPPORTED_ARGUMENT_CASES: readonly SupportedArgumentCase[] = [
   {
+    name: "bare -c after -t without a value stays a test-name bare value",
+    key: "value-bare-c",
+    args: ["-t", "-c"],
+  },
+  {
+    name: "-t equals value -c stays intact",
+    key: "value-equals-c",
+    args: ["-t=-c"],
+  },
+  {
+    name: "bare -c before another option stays a test-name bare value",
+    key: "value-c-before-reporter",
+    args: ["-t", "-c", "--reporter=dot"],
+  },
+  {
+    name: "--no-c is not --no-config",
+    key: "value-no-c",
+    args: ["-t", "--no-c"],
+  },
+  {
     name: "-t with a space-separated value",
     key: "test-name-short-space",
     args: ["-t", "name pattern"],
@@ -476,6 +496,41 @@ describe("snapshot runner argv candidates (#1469)", () => {
       expect(outputOf(probe)).toMatch(/(?:^|[\s`"'])--(?=$|[\s`"'])/m);
     });
   }
+
+  it("CANDIDATE-U-SNAPARG-007 rejects explicit config options before clone, including duplicate config", () => {
+    const cases = [
+      ["--config", "vitest.config.ts"],
+      ["--config=vitest.config.ts"],
+      ["-c", "vitest.config.ts"],
+      ["-c=vitest.config.ts"],
+      ["--config=a.ts", "--config=b.ts"],
+    ];
+    for (const [index, args] of cases.entries()) {
+      const probe = runRunnerProbe(args, `config-override-${index}`);
+      expectNoForbiddenSnapshotStages(probe.calls, "CANDIDATE-U-SNAPARG-007");
+      expect(probe.result.status).toBeGreaterThan(0);
+      expect(outputOf(probe)).toMatch(/unknown snapshot runner option/i);
+    }
+  });
+
+  it("CANDIDATE-U-SNAPARG-008 rejects config-changing values after value options before clone", () => {
+    const cases = [
+      ["-t", "--config=other.ts"],
+      ["-t", "--config", "other.ts"],
+      ["-t", "-c=other.ts"],
+      ["-t", "-c", "other.ts"],
+      ["--reporter", "--no-config"],
+      ["--reporter", "-no-config"],
+      ["-t", "--no-config"],
+      ["-t", "-no-config"],
+    ];
+    for (const [index, args] of cases.entries()) {
+      const probe = runRunnerProbe(args, `config-value-${index}`);
+      expectNoForbiddenSnapshotStages(probe.calls, "CANDIDATE-U-SNAPARG-008");
+      expect(probe.result.status).toBeGreaterThan(0);
+      expect(outputOf(probe)).toMatch(/unknown snapshot runner option/i);
+    }
+  });
 
   for (const testCase of WATCH_BATCH_REJECTION_CASES) {
     it(`keeps ${testCase.name} batch-only before clone or Vitest`, () => {

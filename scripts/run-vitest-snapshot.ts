@@ -319,8 +319,6 @@ export function assertSnapshotFingerprint(root: string, expectedFingerprint: str
 export function assertBatchVitestArgs(args: readonly string[]): void {
   if (args.some((arg) => arg === "-w" || arg === "--watch" || arg.startsWith("--watch=")))
     throw new Error("vitest snapshot runner is batch-only; watch mode would observe a stale snapshot");
-  if (args.some((arg) => arg === "--config" || arg.startsWith("--config=") || arg === "-c" || arg.startsWith("-c=")))
-    throw new Error("vitest config is controlled by the snapshot runner");
 }
 
 const SNAPSHOT_VALUE_OPTIONS = [
@@ -344,10 +342,50 @@ export type SnapshotRunnerArgs =
   | { kind: "unknown-option"; args: readonly string[]; token: string; message: string }
   | { kind: "run"; args: readonly string[] };
 
+function unknownSnapshotOption(
+  args: readonly string[],
+  token: string,
+  optionName = token.startsWith("--") ? token.split("=")[0] : token,
+): SnapshotRunnerArgs {
+  return {
+    kind: "unknown-option",
+    args,
+    token: optionName,
+    message:
+      `Unknown snapshot runner option ${JSON.stringify(token)}. ` +
+      `Allowed options: ${SNAPSHOT_ALLOWED_OPTIONS}. ` +
+      "To pass other Vitest arguments, use -- as a standalone token before them.",
+  };
+}
+
 export function parseSnapshotRunnerArgs(args: readonly string[]): SnapshotRunnerArgs {
   assertBatchVitestArgs(args);
   const separatorIndex = args.indexOf("--");
   const wrapperArgs = separatorIndex < 0 ? args : args.slice(0, separatorIndex);
+
+  for (let index = 0; index < wrapperArgs.length; index += 1) {
+    const token = wrapperArgs[index];
+    if (!token) continue;
+    if (SNAPSHOT_VALUE_OPTIONS.includes(token as (typeof SNAPSHOT_VALUE_OPTIONS)[number])) {
+      const value = wrapperArgs[index + 1];
+      if (value && (/^(--config(?:=|$)|-c(?:=|$))/.test(value) || /^-+no-config$/.test(value))) {
+        if (value === "-c" && (!wrapperArgs[index + 2] || wrapperArgs[index + 2]?.startsWith("-"))) {
+          index += 1;
+          continue;
+        }
+        return unknownSnapshotOption(args, value);
+      }
+      index += 1;
+      continue;
+    }
+    const configSpelling =
+      token === "--config" || token.startsWith("--config=") || token.startsWith("-c=") || token === "-c";
+    const noConfigSpelling = /^-+no-config$/.test(token ?? "");
+    if (noConfigSpelling) {
+      return unknownSnapshotOption(args, token);
+    }
+    if (configSpelling) return unknownSnapshotOption(args, token);
+  }
 
   for (let index = 0; index < wrapperArgs.length; index += 1) {
     const token = wrapperArgs[index];
@@ -367,15 +405,7 @@ export function parseSnapshotRunnerArgs(args: readonly string[]): SnapshotRunner
     }
 
     const optionName = token.startsWith("--") ? token.split("=")[0] : token;
-    return {
-      kind: "unknown-option",
-      args,
-      token: optionName,
-      message:
-        `Unknown snapshot runner option ${JSON.stringify(token)}. ` +
-        `Allowed options: ${SNAPSHOT_ALLOWED_OPTIONS}. ` +
-        "To pass other Vitest arguments, use -- as a standalone token before them.",
-    };
+    return unknownSnapshotOption(args, token, optionName);
   }
 
   if (separatorIndex >= 0) {

@@ -2,7 +2,10 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { buildSnapshotVitestArgs } from "../scripts/run-vitest-snapshot.ts";
+import {
+  buildSnapshotVitestArgs,
+  parseSnapshotRunnerArgs,
+} from "../scripts/run-vitest-snapshot.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
 const roots: string[] = [];
@@ -16,7 +19,7 @@ const fixture = () => {
 };
 
 describe("snapshot runner Vitest config execution arguments", () => {
-  it("passes an explicit config path while preserving test and reporter arguments", () => {
+  it("CANDIDATE-U-SNAPARG-006: passes one explicit config path before preserving user arguments", () => {
     const root = fixture();
     writeFileSync(join(root, "vitest.config.ts"), "export default {};");
     expect(buildSnapshotVitestArgs(root, ["tests/a.test.ts", "--reporter=dot"])).toEqual([
@@ -29,7 +32,7 @@ describe("snapshot runner Vitest config execution arguments", () => {
     ]);
   });
 
-  it("accepts the new-only config, identical coexisting configs, and rejects conflicts", () => {
+  it("CANDIDATE-U-SNAPARG-006: resolves new-only, identical coexistence, and conflicts", () => {
     const newOnly = fixture();
     mkdirSync(join(newOnly, "dev"));
     writeFileSync(join(newOnly, "dev", "vitest.config.ts"), "export default {};\n");
@@ -48,22 +51,46 @@ describe("snapshot runner Vitest config execution arguments", () => {
     expect(() => buildSnapshotVitestArgs(conflicting, [])).toThrow("configs conflict");
   });
 
-  it("rejects missing config before producing any Vitest invocation", () => {
+  it("CANDIDATE-U-SNAPARG-006: rejects missing config before producing a Vitest invocation", () => {
     expect(() => buildSnapshotVitestArgs(fixture(), [])).toThrow("config is missing");
   });
 
-  it("rejects every config override spelling, including -c=value", () => {
-    const root = fixture();
-    writeFileSync(join(root, "vitest.config.ts"), "export default {};");
+  it("CANDIDATE-U-SNAPARG-007: rejects explicit config overrides only before the separator", () => {
     for (const args of [
       ["--config", "other.ts"],
       ["--config=other.ts"],
       ["-c", "other.ts"],
       ["-c=other.ts"],
+      ["--config=a.ts", "--config=b.ts"],
+      ["--", "--config", "other.ts"],
+      ["--", "-c=other.ts"],
+      ["--", "--no-config"],
+      ["--", "--reporter", "--no-config"],
     ]) {
-      expect(() => buildSnapshotVitestArgs(root, args)).toThrow(
-        "controlled by the snapshot runner",
-      );
+      expect(parseSnapshotRunnerArgs(args).kind).toBe(args[0] === "--" ? "run" : "unknown-option");
+    }
+  });
+
+  it("CANDIDATE-U-SNAPARG-008: checks config-changing values in value positions without rejecting bare values", () => {
+    for (const args of [
+      ["-t", "--config=other.ts"],
+      ["-t", "--config", "other.ts"],
+      ["-t", "-c=other.ts"],
+      ["-t", "-c", "other.ts"],
+      ["--reporter", "--no-config"],
+      ["--reporter", "-no-config"],
+      ["-t", "--no-config"],
+      ["-t", "-no-config"],
+    ]) {
+      expect(parseSnapshotRunnerArgs(args).kind).toBe("unknown-option");
+    }
+    for (const args of [
+      ["-t", "-c"],
+      ["-t", "-c", "--reporter=dot"],
+      ["-t=-c"],
+      ["-t", "--no-c"],
+    ]) {
+      expect(parseSnapshotRunnerArgs(args).kind).toBe("run");
     }
   });
 });
