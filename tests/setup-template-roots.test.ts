@@ -28,7 +28,7 @@ describe("TPR-003 setup template roots", () => {
       const source = loadTemplates(repo);
       expect(source["common/harness-check.yml"]).toBe("new-conflict\n");
       expect(source["team/CODEOWNERS"]).toBe("old-only\n");
-      expect(source["common/pack-harness-check.yml"]).toBeDefined();
+      expect(source["common/recovery.md"]).toBeDefined();
       expect(source["adapter/AGENTS.md"]).toBe("adapter-custom\n");
 
       const consumer = mkdtempSync(join(tmpdir(), "ut-tdd-pack-template-dual-"));
@@ -47,7 +47,7 @@ describe("TPR-003 setup template roots", () => {
         );
         const pack = loadTemplates(consumer);
         expect(pack["common/harness-check.yml"]).toBe("consumer-custom\n");
-        expect(pack["common/pack-harness-check.yml"]).toBeDefined();
+        expect(pack["common/recovery.md"]).toBeDefined();
       } finally {
         rmSync(consumer, { recursive: true, force: true });
       }

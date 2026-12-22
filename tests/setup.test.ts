@@ -30,7 +30,6 @@ import {
   transformCleanDistributionArtifact,
 } from "../src/setup/index.ts";
 import { COMMON_FILES, type TemplateSet } from "../src/setup/templates.ts";
-import { placedRootDir } from "../src/shared/design-root.ts";
 import { mockDeps } from "./support/setup-test-helpers.ts";
 
 const codeownersPath = join("/repo", ".github", "CODEOWNERS");
@@ -344,56 +343,6 @@ describe("setup solo/team (PLAN-L7-03 add-impl / U-SETUP)", () => {
 
       expect(deps.files.get(wrapperPath)).not.toBe("PREEXISTING-CONSUMER-CONTENT");
       expect(written).toContain(join(".ut-tdd", "bin", "ut-tdd.mjs"));
-    } finally {
-      rmSync(repo, { recursive: true, force: true });
-    }
-  });
-
-  it("TPR-003: source templates merge per key with moved precedence; Pack ignores product tree", () => {
-    const repo = mkdtempSync(join(tmpdir(), "ut-tdd-setup-dual-template-"));
-    try {
-      mkdirSync(join(repo, "docs", "templates", "github", "common"), { recursive: true });
-      mkdirSync(join(repo, "docs", "templates", "github", "team"), { recursive: true });
-      mkdirSync(join(repo, "docs", "templates", "adapter"), { recursive: true });
-      writeFileSync(
-        join(repo, "package.json"),
-        JSON.stringify({ utTdd: { artifactProfile: "source" } }),
-      );
-      const oldRoot = join(repo, "docs", "templates", "github");
-      const movedRel = placedRootDir("docs/templates/github");
-      expect(movedRel).not.toBeNull();
-      const movedRoot = join(repo, movedRel as string);
-      mkdirSync(join(movedRoot, "common"), { recursive: true });
-      writeFileSync(join(oldRoot, "common", "harness-check.yml"), "old-conflict\n");
-      writeFileSync(join(movedRoot, "common", "harness-check.yml"), "new-conflict\n");
-      writeFileSync(join(oldRoot, "team", "CODEOWNERS"), "old-only\n");
-      writeFileSync(join(repo, "docs", "templates", "adapter", "AGENTS.md"), "adapter-custom\n");
-      const source = loadTemplates(repo);
-      expect(source["common/harness-check.yml"]).toBe("new-conflict\n");
-      expect(source["team/CODEOWNERS"]).toBe("old-only\n");
-      expect(source["common/pack-harness-check.yml"]).toBeDefined();
-      expect(source["adapter/AGENTS.md"]).toBe("adapter-custom\n");
-
-      const consumer = mkdtempSync(join(tmpdir(), "ut-tdd-pack-template-dual-"));
-      try {
-        mkdirSync(join(consumer, "product", "parts", "templates", "github", "common"), {
-          recursive: true,
-        });
-        mkdirSync(join(consumer, "docs", "templates", "github", "common"), { recursive: true });
-        writeFileSync(
-          join(consumer, "product", "parts", "templates", "github", "common", "harness-check.yml"),
-          "fake-product\n",
-        );
-        writeFileSync(
-          join(consumer, "docs", "templates", "github", "common", "harness-check.yml"),
-          "consumer-custom\n",
-        );
-        const pack = loadTemplates(consumer);
-        expect(pack["common/harness-check.yml"]).toBe("consumer-custom\n");
-        expect(pack["common/pack-harness-check.yml"]).toBeDefined();
-      } finally {
-        rmSync(consumer, { recursive: true, force: true });
-      }
     } finally {
       rmSync(repo, { recursive: true, force: true });
     }
