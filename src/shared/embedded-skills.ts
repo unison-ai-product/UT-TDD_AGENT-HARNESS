@@ -1,6 +1,8 @@
 import { randomBytes } from "node:crypto";
 import { existsSync, lstatSync, mkdirSync, readdirSync, renameSync, rmSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { isHarnessSourceCheckout } from "../git/hooks-path.ts";
+import { placedRootDir } from "./design-root.ts";
 import { readRegularFileSync, writeFileIfAbsentSync } from "./fs.ts";
 
 export interface EmbeddedSkillAsset {
@@ -371,11 +373,15 @@ export function resolveSkillFiles(
   assets: readonly EmbeddedSkillAsset[] = embeddedSkillAssets(),
 ): ResolvedSkillFile[] {
   const root = resolve(repoRoot);
-  const consumerRootName = existsSync(join(root, "skills"))
-    ? "skills"
-    : assets.length === 0 && existsSync(join(root, "docs", "skills"))
-      ? join("docs", "skills")
-      : undefined;
+  const placedSkillsRoot = isHarnessSourceCheckout(root) ? placedRootDir("skills") : null;
+  const consumerRootName =
+    placedSkillsRoot !== null && skillFiles(join(root, placedSkillsRoot)).length > 0
+      ? placedSkillsRoot
+      : existsSync(join(root, "skills"))
+        ? "skills"
+        : assets.length === 0 && existsSync(join(root, "docs", "skills"))
+          ? join("docs", "skills")
+          : undefined;
   const consumerRoot = consumerRootName ? join(root, consumerRootName) : undefined;
   const consumer = new Map<string, string>();
   for (const path of skillFiles(consumerRoot ?? ""))

@@ -1,3 +1,5 @@
+import { canonicalizeVModelPath } from "../shared/design-root.ts";
+
 /**
  * AC-046 下書き Issue の開始可否 (L6 `draft-issue-readiness.md`、#2477)。
  * 純粋関数だけを置く。GitHub・Git・filesystem・review custody を読まない。
@@ -27,7 +29,8 @@ const REF_PATTERN = /^([^@\s]+)@([0-9a-f]{40})$/;
 const PATH_ROOTS = ["docs/design/", "docs/test-design/"];
 
 function validPath(path: string): boolean {
-  if (!PATH_ROOTS.some((root) => path.startsWith(root))) return false;
+  const canonical = canonicalizeVModelPath(path);
+  if (!PATH_ROOTS.some((root) => canonical.startsWith(root))) return false;
   if (path.startsWith("/") || /^[A-Za-z]:/.test(path) || path.includes("\\")) return false;
   return path.split("/").every((seg) => seg !== "" && seg !== "." && seg !== "..");
 }

@@ -1,3 +1,4 @@
+import { dualRootDirs } from "../shared/dual-root-docs.ts";
 import { summarize } from "./migration-metrics-aggregate.ts";
 import { resolveIssue } from "./migration-metrics-issue.ts";
 import { computeRemoval } from "./migration-metrics-removal.ts";
@@ -32,7 +33,11 @@ interface Acc {
 }
 
 function isDocsOnly(pr: PrSnapshot): boolean {
-  return pr.files.length > 0 && pr.files.every((f) => f.startsWith("docs/"));
+  const roots = dualRootDirs("docs");
+  return (
+    pr.files.length > 0 &&
+    pr.files.every((file) => roots.some((root) => file.startsWith(`${root}/`)))
+  );
 }
 
 function reworkOf(pr: PrSnapshot, receipts: ReceiptRef[] | null, acc: Acc): void {
