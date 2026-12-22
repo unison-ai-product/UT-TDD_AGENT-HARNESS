@@ -358,8 +358,8 @@ describe("review verdict contract (U-RVCON)", () => {
   });
 });
 
-describe("refactor judgement extraction candidates", () => {
-  it.fails("CANDIDATE-U-REFACTORGATE-048: PASS の次行から commit-ok を抽出する", () => {
+describe("refactor judgement extraction oracles", () => {
+  it.fails("U-REFACTORGATE-048: PASS の次行から commit-ok を抽出する", () => {
     expect(extractVerdict("VERDICT: PASS\nREFACTOR: commit-ok")).toEqual({
       ok: true,
       value: { verdict: "PASS", blockingFindings: [], refactorJudgement: "commit-ok" },
@@ -371,14 +371,14 @@ describe("refactor judgement extraction candidates", () => {
     ["not-applicable", "VERDICT: PASS\nREFACTOR: not-applicable"],
     ["commit-tests-changed", "VERDICT: PASS\nREFACTOR: commit-tests-changed"],
     ["none-rejected", "VERDICT: FLAG\nFINDING[correctness]: unresolved\nREFACTOR: none-rejected"],
-  ])("CANDIDATE-U-REFACTORGATE-049: %s を抽出する", (judgement, log) => {
+  ])("U-REFACTORGATE-049: %s を抽出する", (judgement, log) => {
     expect(extractVerdict(log)).toMatchObject({
       ok: true,
       value: { refactorJudgement: judgement },
     });
   });
 
-  it("CANDIDATE-U-REFACTORGATE-050: REFACTOR 行なしは既存 verdict を保ち key を持たない", () => {
+  it("U-REFACTORGATE-050: REFACTOR 行なしは既存 verdict を保ち key を持たない", () => {
     const result = extractVerdict("VERDICT: PASS");
     expect(result).toEqual({ ok: true, value: { verdict: "PASS", blockingFindings: [] } });
     expect(result.ok && Object.hasOwn(result.value, "refactorJudgement")).toBe(false);
@@ -388,38 +388,38 @@ describe("refactor judgement extraction candidates", () => {
     "ok",
     "Commit-OK",
     "",
-  ])("CANDIDATE-U-REFACTORGATE-051: 不正な値 %j は unknown として拒否する", (judgement) => {
+  ])("U-REFACTORGATE-051: 不正な値 %j は unknown として拒否する", (judgement) => {
     expect(extractVerdict(`VERDICT: PASS\nREFACTOR: ${judgement}`)).toEqual(
       failure("refactor_judgement_unknown"),
     );
   });
 
-  it.fails("CANDIDATE-U-REFACTORGATE-052: 異なる判定値の重複は ambiguous", () => {
+  it.fails("U-REFACTORGATE-052: 異なる判定値の重複は ambiguous", () => {
     expect(extractVerdict("VERDICT: PASS\nREFACTOR: commit-ok\nREFACTOR: none-ok")).toEqual(
       failure("refactor_judgement_ambiguous"),
     );
   });
 
-  it.fails("CANDIDATE-U-REFACTORGATE-052: 同じ判定値の再掲は冪等", () => {
+  it.fails("U-REFACTORGATE-052: 同じ判定値の再掲は冪等", () => {
     expect(extractVerdict("VERDICT: PASS\nREFACTOR: none-ok\nREFACTOR: none-ok")).toEqual({
       ok: true,
       value: { verdict: "PASS", blockingFindings: [], refactorJudgement: "none-ok" },
     });
   });
 
-  it("CANDIDATE-U-REFACTORGATE-053: 最後の VERDICT より前の echo は無視する", () => {
+  it("U-REFACTORGATE-053: 最後の VERDICT より前の echo は無視する", () => {
     const result = extractVerdict("REFACTOR: none-rejected\nVERDICT: PASS");
     expect(result).toEqual({ ok: true, value: { verdict: "PASS", blockingFindings: [] } });
     expect(result.ok && Object.hasOwn(result.value, "refactorJudgement")).toBe(false);
   });
 
-  it("CANDIDATE-U-REFACTORGATE-054: 字下げされた REFACTOR 行は候補にしない", () => {
+  it("U-REFACTORGATE-054: 字下げされた REFACTOR 行は候補にしない", () => {
     const result = extractVerdict("VERDICT: PASS\n    REFACTOR: none-ok");
     expect(result).toEqual({ ok: true, value: { verdict: "PASS", blockingFindings: [] } });
     expect(result.ok && Object.hasOwn(result.value, "refactorJudgement")).toBe(false);
   });
 
-  it.fails("CANDIDATE-U-REFACTORGATE-055: 出力契約は判定欄を指示し、既存 example round-trip を保つ", () => {
+  it.fails("U-REFACTORGATE-055: 出力契約は判定欄を指示し、既存 example round-trip を保つ", () => {
     expect(REVIEW_OUTPUT_CONTRACT).toContain("REFACTOR:");
     for (const judgement of [
       "commit-ok",
