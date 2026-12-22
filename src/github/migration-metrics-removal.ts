@@ -20,8 +20,8 @@ export function codeUnitOf(path: string): CodeUnit | null {
 /** design topic (L6 topic 文書、L7 文書) か。 */
 export function isDesignTopic(path: string): boolean {
   if (!path.endsWith(".md")) return false;
-  if (/^docs\/design\/.*\/L6-function-design\/[^/]+\.md$/.test(path)) return true;
-  return /^docs\/test-design\/.*\/L7-[^/]+\.md$/.test(path);
+  if (/^(?:dev\/)?docs\/design\/.*\/L6-function-design\/[^/]+\.md$/.test(path)) return true;
+  return /^(?:dev\/)?docs\/test-design\/.*\/L7-[^/]+\.md$/.test(path);
 }
 
 /** 文字列規則 (正規表現) による登録名の抽出。AST は使わない。 */

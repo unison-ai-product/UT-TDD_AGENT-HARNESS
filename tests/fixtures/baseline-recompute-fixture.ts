@@ -28,6 +28,7 @@ import {
   recordForm,
 } from "../../src/lint/code-size.ts";
 import { checkCodeSize } from "../../src/lint/code-size-inputs.ts";
+import { noPocFacts } from "./merge-ports.ts";
 
 export const NOW = "2026-11-05T11:00:00.000Z";
 export const TARGET = "src/alpha.ts";
@@ -680,6 +681,7 @@ export function runMerge(
     readAdmission: () => ({ author: "alice", admitter: "bob" }),
     readHoldFacts: () => ({ prLabels: [], issues: [], unreadable: [], labelsReadable: true }),
     readPolicyFacts: () => ({ changedPaths: [], statuses: [] }),
+    readPocAdmissionFacts: noPocFacts,
     getPullRequest: () => ({
       pr: 1559,
       headSha: fixture.headSha,

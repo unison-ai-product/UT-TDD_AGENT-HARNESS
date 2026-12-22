@@ -1,7 +1,7 @@
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { GhPrMergePorts, MergeGateFacts } from "../../src/feedback/review-merge-gate.ts";
-import { noHoldFacts, noPolicyFacts } from "../fixtures/merge-ports.ts";
+import { noHoldFacts, noPocFacts, noPolicyFacts } from "../fixtures/merge-ports.ts";
 
 export const head = "a".repeat(40);
 export const otherHead = "b".repeat(40);
@@ -155,6 +155,7 @@ export function ports(
     readAdmission: () => ({ author: "alice", admitter: "bob" }),
     readHoldFacts: noHoldFacts,
     readPolicyFacts: noPolicyFacts,
+    readPocAdmissionFacts: noPocFacts,
     getPullRequest: input.getFacts ?? (() => facts()),
     mergePullRequest: input.merge ?? (() => undefined),
     checkBaselineConflict: () => null,

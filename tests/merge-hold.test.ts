@@ -15,6 +15,7 @@ import {
   findBackflowDuplicates,
 } from "../src/github/backflow-duplicates.ts";
 import { lintIssueForm } from "../src/github/issue-form-lint.ts";
+import { noPocFacts } from "./fixtures/merge-ports.ts";
 
 const head = "a".repeat(40);
 const now = "2026-08-07T01:00:00.000Z";
@@ -79,6 +80,7 @@ function runMerge(readHoldFacts: GhPrMergePorts["readHoldFacts"] | undefined): {
       checkBaselineConflict: () => null,
       readHoldFacts: readHoldFacts as GhPrMergePorts["readHoldFacts"],
       readPolicyFacts: () => ({ changedPaths: [], statuses: [] }),
+      readPocAdmissionFacts: noPocFacts,
     };
     const result = runPrMerge({ repoRoot: root, pr: 465, now: () => now, ports });
     return { reason: result.reason, ok: result.ok, merges };

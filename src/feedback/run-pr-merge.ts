@@ -5,6 +5,7 @@ import type { PolicyGateDecision } from "../github/policy-guard-review.ts";
 import { checkBaselineConflictWithPreview } from "./baseline-conflict.ts";
 import { checkEvidenceMark, deriveEvidenceTier, type EvidenceTier } from "./merge-evidence-tier.ts";
 import { holdDenyReason } from "./merge-hold.ts";
+import { pocAdmissionReasons, unionReasons } from "./poc-admission-gate.ts";
 import { evaluatePolicyGateForPr } from "./policy-gate-facts.ts";
 import { emitMergeProgress } from "./pr-merge-progress.ts";
 import { resolveRepositoryRoot } from "./repository-root.ts";
@@ -127,16 +128,18 @@ export function runPrMerge(input: {
   const holdReason = holdDenyReason(input.ports.readHoldFacts, input.pr);
   if (holdReason !== null) return deny(holdReason, { headSha: facts.headSha });
 
+  const poc = pocAdmissionReasons(input.ports.readPocAdmissionFacts, input.pr); // #2470: review と独立に評価
   emitMergeProgress("review-inputs");
   let decision: MergeGateDecision;
   try {
     decision = evaluateDecision({ ...input, repoRoot, facts, now: timestamp });
   } catch (error) {
-    return deny(`review_input_failed:${errorMessage(error)}`, { headSha: facts.headSha });
+    return deny(unionReasons(poc, [`review_input_failed:${errorMessage(error)}`]), {
+      headSha: facts.headSha,
+    });
   }
-  if (!decision.ok) {
-    return deny(decision.reasons.join(",") || "merge_not_ready", decision);
-  }
+  if (!decision.ok) return deny(unionReasons(poc, decision.reasons) || "merge_not_ready", decision);
+  if (poc.length > 0) return deny(unionReasons(poc, []), decision);
 
   if (decision.headSha === null || decision.verdict === null || decision.authorizedEntry === null) {
     return deny("merge_authorization_incomplete", {

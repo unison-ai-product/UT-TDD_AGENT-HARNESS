@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { GH_COMMAND_TIMEOUT_MS, ghCommandEnv } from "../github/gh-command.ts";
+import { type PocAdmissionFacts, readPocAdmissionFacts } from "../github/poc-merge-admission.ts";
 import type { HoldFacts } from "./merge-hold.ts";
 import { readGhHoldFacts } from "./merge-hold-github.ts";
 import { type PolicyPrFacts, readGhPolicyFacts } from "./policy-gate-facts.ts";
@@ -45,6 +46,8 @@ export interface GhPrMergePorts {
   readHoldFacts: (pr: number) => HoldFacts;
   /** Harness Policy Guard 段 B (#2556) の事実: PR の変更 path と、merge する head の status。 */
   readPolicyFacts: (pr: number, headSha: string) => PolicyPrFacts;
+  /** PoC admission (#2470、AC-027 (a)(b)) の事実。必須。省略は型で許さず、実行時も deny する。 */
+  readPocAdmissionFacts: (pr: number) => PocAdmissionFacts;
 }
 
 export interface AdmissionIdentity {
@@ -332,5 +335,6 @@ export function createGhPrMergePorts(
     readAdmission: (pr) => readGhAdmission(pr, runGh),
     readHoldFacts: (pr) => readGhHoldFacts(pr, runGh),
     readPolicyFacts: (pr, headSha) => readGhPolicyFacts(pr, headSha, runGh),
+    readPocAdmissionFacts: (pr) => readPocAdmissionFacts(pr, runGh),
   };
 }
