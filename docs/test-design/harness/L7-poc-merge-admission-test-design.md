@@ -14,14 +14,14 @@ issue: 2470
 
 ## 1. 位置付け
 
-対になる設計文書は `docs/design/harness/L6-function-design/poc-merge-admission.md` である。本書はその §2 対象の判定、§3 台帳の不在と取得失敗の区別、台帳の配置、§4 採用の記録 (台帳の照合)、§5 判定、§6 `runPrMerge` への組み込みを検証する oracle を定義する。
+対になる設計文書は `docs/design/harness/L6-function-design/poc-merge-admission.md` である。本書はその §2 対象の判定、§3 台帳の不在と取得失敗の区別、台帳の配置 (共通 reader と呼び出し側の判断を含む)、§4 採用の記録 (台帳の照合)、§5 判定、§6 `runPrMerge` への組み込みを検証する oracle を定義する。
 
 この pair-freeze では候補 ID (`CANDIDATE-U-POCADM-*`) だけを宣言する。実装は設計書保護 gate の順序で入れる: Red のテスト (`it.fails`) を候補 ID で引用して入れ、正式 ID `U-POCADM-*` への昇格を src/ を含まない PR で入れ、実装 PR で Green にして Refactor を続ける。
 
 ## 2. fixture
 
 - `isPocAdopted` と `evaluatePocMergeAdmission` は純粋関数なので、台帳の本文 (JSON 文字列) と `PocAdmissionFacts` を直接組んで渡す。実 repo も GitHub も使わない。
-- adapter (`readPocAdmissionFacts`) は `execFileSync` を fake にして `gh pr view` / `gh issue view` / `git show` の応答 (文字列) と例外を返させ、呼ばれた引数も記録する。
+- adapter (`readPocAdmissionFacts`) は `execFileSync` を fake にして `gh pr view` / `gh issue view` / `git cat-file blob` の応答 (文字列) と例外を返させ、呼ばれた引数も記録する。
 - `runPrMerge` の行は既存の `tests/review-merge-gate.test.ts` と同じ isolated fixture を使い、fake の `GhPrMergePorts` に `readPocAdmissionFacts` を足す。merge port が呼ばれた回数と `.ut-tdd/logs/review-merge-gate.jsonl` の receipt を観測する。
 - 既定値: `headRef` = `feat/x`、`baseRef` = `main`、`linkedIssues` は PoC Issue (#10、`poc`、`closed`。台帳に `poc_issue: 10` を名指しする行がある。Issue 本文の `## 判定` 節は人間向けで、判定に使わない) と production Issue (#11、ラベルなし、本文に行頭 `PoC: #10`) の 2 件。行ごとに 1 点だけ変える。
 
@@ -64,18 +64,18 @@ issue: 2470
 | `CANDIDATE-U-POCADM-015` | PR 本文が `Closes #11` と `Refs #10`、`Refs #10` を重複して書く | `gh issue view` は 10 と 11 を 1 回ずつ。`linkedIssues` は 2 件 | 重複を除かない / 参照を 1 件で止める |
 | `CANDIDATE-U-POCADM-016` | `gh issue view #10` が `HTTP 404` で throw (11 は成功) | `readPocAdmissionFacts` が throw する。一部だけを返さない | 読めた分だけで返す |
 | `CANDIDATE-U-POCADM-017` | 応答の `labels` が配列でない / `state` が `open` / `closed` 以外 (別ケース) | 各ケース `invalid_response` で throw | 型検査を削除する |
-| `CANDIDATE-U-POCADM-023` | `git show origin/main:<台帳 path>` が throw / 空文字 (別ケース) | `readPocAdmissionFacts` が throw する。台帳なしを「採用なし」で通さず、`runPrMerge` では `poc_admission_unavailable:<detail>` | 台帳の失敗を握りつぶす |
-| `CANDIDATE-U-POCADM-024` | 台帳を head 側 (PR のブランチ) から読む fake と base 側から読む fake を用意。採用の行は head 側にだけある | `git show` の引数は `origin/<baseRef>:` で始まる。head 側にだけある行では `poc_adoption_missing` | 台帳を作業 tree / head から読み、PR 自身が足した行で通る |
+| `CANDIDATE-U-POCADM-023` | `git cat-file blob origin/main:<台帳 path>` が throw / 空文字 (別ケース) | `readPocAdmissionFacts` が throw する。台帳なしを「採用なし」で通さず、`runPrMerge` では `poc_admission_unavailable:<detail>` | 台帳の失敗を握りつぶす |
+| `CANDIDATE-U-POCADM-024` | 台帳を head 側 (PR のブランチ) から読む fake と base 側から読む fake を用意。採用の行は head 側にだけある | `git cat-file blob` の object は `origin/<baseRef>:` で始まる。head 側にだけある行では `poc_adoption_missing` | 台帳を作業 tree / head から読み、PR 自身が足した行で通る |
 
 ### 3.3a 台帳の不在と取得失敗の区別 (L6 §3 / §6 / §8、裁定 #2868 c7909675046)
 
-fake `execFileSync` は `git ls-tree --full-tree origin/<baseRef> -- <台帳の旧・新の path>` の応答 (出力と終了コード) も返す。
+fake `execFileSync` は `git ls-tree -z --full-tree origin/<baseRef> -- <台帳の旧・新の path>` の応答 (出力と終了コード) も返す。
 
 | ID | 入力 | 期待 | 落とす mutation |
 |---|---|---|---|
-| `CANDIDATE-U-POCADM-025` | 正例 (台帳不在): 旧・新の 2 path を渡した `git ls-tree` が終了コード 0・出力空。`gh` で読む PR 本文の参照は何でもよい | `readPocAdmissionFacts` は throw せず `ledgerAbsent: true`、`ledgerText` 空、`linkedIssues` 空を返す。`git show` は呼ばれない。`evaluatePocMergeAdmission` は `{ target: false, ok: true, reasons: [] }`。`runPrMerge` は deny せず通常の review gate・merge に進み MERGED | 不在でも fail-close する (Pack consumer の全 merge が deny される) |
-| `CANDIDATE-U-POCADM-026` | 負例 (台帳あり型不正): `git ls-tree` が出力 1 行、`git show` が JSON でない文字列 / 配列でない JSON (`{}`) を返す。それぞれ PoC Issue を参照する PR と参照しない PR (別ケース) | 各ケース `readPocAdmissionFacts` が throw し、`runPrMerge` は DENY `poc_admission_unavailable:<detail>`、merge port 0 回。`ledgerAbsent: true` の facts も `ledgerAbsent: false` の facts も返さない | 型不正を不在と同じに扱う / 型を確かめず facts を返し、PoC を参照しない PR を通す |
-| `CANDIDATE-U-POCADM-027` | 負例 (不在以外の git 失敗): `git ls-tree` が非 0 (`fatal: not a valid object name origin/main` 等) / `git ls-tree` は存在を返すが `git show` が非 0 / timeout / 空文字 (別ケース) | 各ケース `readPocAdmissionFacts` が throw し、`runPrMerge` は DENY `poc_admission_unavailable:<detail>`、merge port 0 回。`ledgerAbsent: true` を返さない | 不在以外の git エラーまで不在扱いにする (文言一致の緩い判定、終了コードの無視) |
+| `CANDIDATE-U-POCADM-025` | 正例 (台帳不在): 旧・新の 2 path を渡した `git ls-tree` が終了コード 0・出力空。`gh` で読む PR 本文の参照は何でもよい | `readPocAdmissionFacts` は throw せず `ledgerAbsent: true`、`ledgerText` 空、`linkedIssues` 空を返す。`git cat-file blob` は呼ばれない。`evaluatePocMergeAdmission` は `{ target: false, ok: true, reasons: [] }`。`runPrMerge` は deny せず通常の review gate・merge に進み MERGED | 不在でも fail-close する (Pack consumer の全 merge が deny される) |
+| `CANDIDATE-U-POCADM-026` | 負例 (台帳あり型不正): `git ls-tree` が出力 1 件、`git cat-file blob` が JSON でない文字列 / 配列でない JSON (`{}`) を返す。それぞれ PoC Issue を参照する PR と参照しない PR (別ケース) | 各ケース `readPocAdmissionFacts` が throw し、`runPrMerge` は DENY `poc_admission_unavailable:<detail>`、merge port 0 回。`ledgerAbsent: true` の facts も `ledgerAbsent: false` の facts も返さない | 型不正を不在と同じに扱う / 型を確かめず facts を返し、PoC を参照しない PR を通す |
+| `CANDIDATE-U-POCADM-027` | 負例 (不在以外の git 失敗): `git ls-tree` が非 0 (`fatal: not a valid object name origin/main` 等) / `git ls-tree` は存在を返すが `git cat-file blob` が非 0 / timeout / 空文字 (別ケース) | 各ケース `readPocAdmissionFacts` が throw し、`runPrMerge` は DENY `poc_admission_unavailable:<detail>`、merge port 0 回。`ledgerAbsent: true` を返さない | 不在以外の git エラーまで不在扱いにする (文言一致の緩い判定、終了コードの無視) |
 | `CANDIDATE-U-POCADM-028` | 負例 (gh 失敗): 台帳が存在し読める。`gh issue view` / `gh pr view` が throw (別ケース) | `readPocAdmissionFacts` が throw し、`runPrMerge` は DENY `poc_admission_unavailable:<detail>` | gh 失敗を握りつぶして対象外にする |
 | `CANDIDATE-U-POCADM-029` | 台帳が不在だが head が `poc/x`、base が `main` | admission は `target: false` で通るが、既存の `poc-no-main-merge` guard の判定は変わらない (本変更で緩めない) | 台帳不在に乗じて `poc/*` → `main` の既存 guard を迂回する |
 
@@ -100,8 +100,29 @@ fake の `gh issue view` は `url` も返す (Issue は `/issues/<n>`、PR は `
 | `CANDIDATE-U-POCADM-035` | 正例 (移動後の採用済み): 新 path だけに台帳があり、#10 を採用する行がある。#10 は `CLOSED`、production Issue #11 も参照する | `{ target: true, ok: true, reasons: [] }`、`runPrMerge` は MERGED | 新 path にある台帳を常に拒否する |
 | `CANDIDATE-U-POCADM-036` | 正例 (consumer): どちらの path にも台帳が無い。同名の file を `docs/v4-decision-ledger.json` に置く | `ledgerAbsent: true`、`{ target: false, ok: true, reasons: [] }`、`runPrMerge` は通常の review gate へ進み MERGED | 両方に無いときも取得失敗にする。file 名だけで台帳を探す |
 | `CANDIDATE-U-POCADM-037` | 両方の path に台帳がある。(a) 内容が違い、採用の行は旧側だけ、(b) 内容が違い、採用の行は新側だけ、(c) 内容が同じで採用の行がある。どれも #10 は `CLOSED` で production Issue #11 も参照する | (a)・(b) は `ledger_placement_conflict` で throw し、`runPrMerge` は DENY `poc_admission_unavailable:<detail>`、merge port 0 回。(c) は `ok: true` | どちらかの配置を優先して読む ((a) か (b) が通る)。両方にあるだけで拒否する |
-| `CANDIDATE-U-POCADM-038` | 負例 (git の取得失敗): 台帳は新 path だけにある。(a) `origin/main` の ref が無い、(b) `git ls-tree` は成功し、`git show` だけが失敗する (`git show` の呼び出しだけを throw に差し替える) | 各ケース throw し、`runPrMerge` は DENY `poc_admission_unavailable:<detail>`、merge port 0 回。`ledgerAbsent: true` を返さない | git の失敗を「その配置には無い」と読み替えて不在にする |
+| `CANDIDATE-U-POCADM-038` | 負例 (git の取得失敗): 台帳は新 path だけにある。(a) `origin/main` の ref が無い、(b) `git ls-tree` は成功し、`git cat-file blob` だけが失敗する (`git cat-file blob` の呼び出しだけを throw に差し替える) | 各ケース throw し、`runPrMerge` は DENY `poc_admission_unavailable:<detail>`、merge port 0 回。`ledgerAbsent: true` を返さない | git の失敗を「その配置には無い」と読み替えて不在にする |
 | `CANDIDATE-U-POCADM-039` | 負例 (読めない一覧): fake の `git ls-tree` が終了コード 0 で、(a) 形の合わない行、(b) 探していない path の行、(c) `tree` の行、(d) 正しい 1 行と形の合わない 1 行を返す | 各ケース throw し、`ledgerAbsent: true` を返さない | 読めない行を読み飛ばし、残りが空なら不在にする |
+
+### 3.3d 共通 reader の状態と、呼び出し側の判断 (L6 §3、#2470・#2868)
+
+040・041 は 3.3c と同じく一時の git repo を使う。041 の台帳は 1 つの本文に、段 A・段 B が採用する `policy_changes` の行と、#10 を採用する `poc_adoptions` の行を持つ。PoC 側の PR は #10 (`CLOSED`) と production Issue #11 を参照する。3 つの呼び出し側に同じ commit を読ませ、状態ごとに表の 3 列をすべて確かめる。
+
+| ID | 入力 | 期待 | 落とす mutation |
+|---|---|---|---|
+| `CANDIDATE-U-POCADM-040` | `readPlacedFile` に、(a) どちらにも無い、(b) 旧だけ、(c) 新だけ、(d) 両方で同じ本文、(e) 両方で違う本文、(f) 本文が空、(g) commit が無い、を渡す | (a) `absent`、(b)・(c) `found` と有る方の path・本文、(d) `found` と先の path、(e) `conflict` と両方の path (本文なし)、(f)・(g) throw。(b)〜(e) は旧 path を渡しても新 path を渡しても状態が同じ | 不一致を `absent` や `found` にする。空や git の失敗を `absent` にする |
+| `CANDIDATE-U-POCADM-041` | 下の状態ごとの判定表の各行 | 表のとおり。`conflict` を `absent` に変えた変異では、ポリシーの 2 列は変わらず、PoC の列だけが `{ target: false, ok: true }` に変わって失敗する | `conflict` を `absent` に変える。呼び出し側が `found` 以外をまとめて対象外にする |
+| `CANDIDATE-U-POCADM-042` | `policy-guard-cli.ts`、`review-policy.ts`、`poc-merge-admission.ts` と、`src/restructure/` の全 source を静的に読む | 前の 3 つは `ls-tree` を自分で呼ばず、`path-at-commit.ts` を import する。`src/restructure/` の source は `path-at-commit.ts` を import しない | 呼び出し側に取得処理を複製する。独立照合を共通 reader に依存させる |
+
+041 の判定表:
+
+| 台帳の状態 | 段 A | 段 B の request | PoC |
+|---|---|---|---|
+| どちらにも無い | `provenance_rejected` | 台帳の行なし (「該当する行なし」) | `ledgerAbsent: true`、`{ target: false, ok: true, reasons: [] }` |
+| 旧だけ / 新だけ (別ケース) | finding なし | 採用した行が入る | `{ target: true, ok: true, reasons: [] }` |
+| 両方で同じ本文 | finding なし | 採用した行が入る | `{ target: true, ok: true, reasons: [] }` |
+| 両方で違う本文 (採用の行は旧側だけ / 新側だけの別ケース) | `provenance_rejected` | 台帳の行なし (「該当する行なし」) | `ledger_placement_conflict` で throw、`runPrMerge` は DENY、merge port 0 回 |
+| 本文が空 | `provenance_rejected` | `unavailable` | throw、`runPrMerge` は DENY、merge port 0 回 |
+| 台帳の blob の読み取りだけが失敗する | `provenance_rejected` | `unavailable` | throw、`runPrMerge` は DENY、merge port 0 回 |
 
 ### 3.4 `runPrMerge` への組み込み (L6 §6)
 
@@ -114,3 +135,5 @@ fake の `gh issue view` は `url` も返す (Issue は `/issues/<n>`、PR は `
 ## 4. 既存 oracle との関係
 
 `tests/github-ops-guard.test.ts` の `poc-no-main-merge` の行と `U-RVMG-*` は変えない。`runPrMerge` の fake port に `readPocAdmissionFacts` を足す必要があるため、既存テストの fixture は「対象でない」facts を返す既定の fake を持つ。これは fixture の追加であって oracle の改訂ではない。
+
+ポリシー側の既存の oracle (`CANDIDATE-U-HPG-002`・`005`〜`007`・`038`) の期待は変えない。これらの test の fake git は `ls-tree` に渡された path のうち最後の 1 つだけに応答するので、実装 PR で渡されたすべての path に応答させる。PoC 側の fake は `git show` の代わりに `git cat-file blob` に応答させる。どちらも fake の応答の更新であり、期待は弱めない。
