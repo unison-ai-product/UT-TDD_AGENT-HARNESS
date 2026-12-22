@@ -70,15 +70,18 @@ export const ledgerProvenancePort: ProvenancePort = {
   },
 };
 
-/** 段 B の request に足す節。段 A が採用した台帳の行 (source と summary) を、変更の本文と一緒に reviewer へ渡す。 */
+/** 段 B の request に足す節。段 A が採用した台帳の行と、行の原文と変更する対象の対応を確かめる指示 (L6 §12) を reviewer へ渡す。 */
 export function buildLedgerRowSection(
   evidence: PoLedgerEvidence,
   context: ProvenanceContext,
+  idPrefix: string,
 ): string {
   const found = findAdoptedRow(evidence, context);
   return [
     "### PO の指示の台帳の行 (段 A が採用した行)",
-    "source が指す原文と summary_ja (要約) を PO の指示の出どころとして扱う。変更の本文がその指示に対応するかを判定すること。",
+    "PO の指示の出どころは、source が指す発話の原文 (po_chat の行は quotes と context) である。summary_ja は要約であり、原文に数えない。",
+    `行の原文と、変更する対象の対応を確かめること。確かめられなければ \`POLICY: VIOLATION ${idPrefix}-008\` と書くこと。`,
+    "path の一覧と digest の一致は変更の内容を示すだけで、対応の根拠にならない。再編の実施・順序や置き場所の構成だけを決めた行も、それだけでは根拠にならない。",
     "```json",
     found.ok ? JSON.stringify(found.row, null, 2) : `該当する行なし (${found.reason})`,
     "```",

@@ -92,6 +92,7 @@ function ledgerRowSections(input: {
         policyPath: config.policyPath,
         paths: [...new Set(paths)].filter((p) => isPolicyTargetPath(p, config)),
       },
+      config.idPrefix,
     ),
   ];
 }
