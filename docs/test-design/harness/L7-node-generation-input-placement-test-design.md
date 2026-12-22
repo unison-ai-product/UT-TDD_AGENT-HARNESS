@@ -2,7 +2,7 @@
 layer: L7
 executed_at_layer: L7
 artifact_type: test_design
-status: draft
+status: confirmed
 owner: QA
 sub_doc: unit-test-design
 artifact_role: topic_node_generation_input_placement_test_design
