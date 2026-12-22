@@ -62,7 +62,13 @@ function removedRules(movedTests: ReadonlyMap<string, string> | undefined, now =
   const result = lintThreatScenarioMap({
     threats: [{ id: "T1" }],
     scenarios: [
-      { id: "S1", threatIds: ["T1"], surface: "guard", defenseRef: "src/g.ts", regressionTest: now },
+      {
+        id: "S1",
+        threatIds: ["T1"],
+        surface: "guard",
+        defenseRef: "src/g.ts",
+        regressionTest: now,
+      },
     ],
     testPaths: new Set([now]),
     trustedBaseline: {

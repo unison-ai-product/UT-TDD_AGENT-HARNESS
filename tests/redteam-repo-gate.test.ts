@@ -38,6 +38,7 @@ function port(f: Fake = {}): RepoGatePort {
     ...f.working,
   };
   return {
+    renamedPaths: () => [],
     diffNames(from) {
       if (f.throws) throw new Error("git failed");
       return from === R ? (f.sinceRecord ?? []) : (f.changed ?? []);

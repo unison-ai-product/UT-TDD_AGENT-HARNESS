@@ -22,10 +22,21 @@ export function createGitRepoGatePort(
       return false;
     }
   };
+  const mergeBase = (from: string, to: string): string => git(["merge-base", from, to]).trim();
   return {
     diffNames(from, to) {
-      const base = git(["merge-base", from, to]).trim();
-      return lines(git(["diff", "--name-only", `${base}..${to}`]));
+      return lines(git(["diff", "--name-only", `${mergeBase(from, to)}..${to}`]));
+    },
+    renamedPaths(from, to) {
+      const range = `${mergeBase(from, to)}..${to}`;
+      const fields = git(["diff", "-M", "--diff-filter=R", "--name-status", "-z", range]).split(
+        "\0",
+      );
+      // R の行は `R<類似度>`・旧 path・新 path の 3 欄。
+      return Array.from({ length: Math.floor(fields.length / 3) }, (_, i) => ({
+        from: fields[i * 3 + 1] as string,
+        to: fields[i * 3 + 2] as string,
+      }));
     },
     commitExists: (ref) => ok(["cat-file", "-e", `${ref}^{commit}`]),
     showAtRef(ref, path) {

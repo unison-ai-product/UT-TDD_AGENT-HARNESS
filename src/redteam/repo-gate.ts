@@ -1,6 +1,8 @@
 // レッドチームの gate を実際の PR の経路 (`ut-tdd github guard`) へ接続する (UTV4-AC-092 / 094、Issue #2482)。
 // repo の実体の読み取りは RepoGatePort に閉じ込め、判定は contract.ts / release-gate.ts の純粋関数で行う。
 // 失敗はすべて finding にする (fail-close。例外を投げない)。
+
+import { placedAuthoringSourcePath } from "../shared/design-root.ts";
 import {
   type AttackRecord,
   type Finding,
@@ -21,6 +23,8 @@ const AUDIT_PREFIX = ".ut-tdd/audit/redteam/";
 export interface RepoGatePort {
   /** from..to の変更 path。失敗は throw。 */
   diffNames(from: string, to: string): readonly string[];
+  /** diffNames と同じ比較元からの、git が改名と判定した組。失敗は throw。 */
+  renamedPaths(from: string, to: string): readonly { from: string; to: string }[];
   commitExists(ref: string): boolean;
   /** ref 時点の file の本文。file が無ければ undefined。git の失敗は throw。 */
   showAtRef(ref: string, path: string): string | undefined;
@@ -128,6 +132,20 @@ function rerunIds(git: RepoGatePort, records: readonly AttackRecord[], headRef: 
   return [...ids];
 }
 
+/** 改名の組のうち、移動表の写しにも一致するもの (§11)。片方だけの条件では対応にしない。 */
+export function movedRegressionTests(
+  git: RepoGatePort,
+  baseRef: string,
+  headRef: string,
+): ReadonlyMap<string, string> {
+  return new Map(
+    git
+      .renamedPaths(baseRef, headRef)
+      .filter(({ from, to }) => placedAuthoringSourcePath(from) === to)
+      .map(({ from, to }) => [from, to]),
+  );
+}
+
 function evaluate(git: RepoGatePort, baseRef: string, headRef: string): Finding[] {
   const findings: Finding[] = [];
   const testPaths = new Set(
@@ -140,6 +158,7 @@ function evaluate(git: RepoGatePort, baseRef: string, headRef: string): Finding[
       testPaths,
       trustedBaseline: loadBaseline(git, baseRef),
       surfacePaths: SURFACE_PATHS,
+      movedTests: movedRegressionTests(git, baseRef, headRef),
     }).findings,
   );
   const { records, resolutions } = loadRecords(git, findings);
