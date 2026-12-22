@@ -69,6 +69,48 @@ describe("Pack artifact reference projection", () => {
     expect(parsed.scripts.test).toBe("npm run test:pack");
   });
 
+  it("CANDIDATE-U-PKBIN-028 (regression): escape を含む文字列も、復号した参照先で計算し直す", () => {
+    // String.raw keeps the escapes in the artifact text; both spellings are valid references.
+    const slash = String.raw`\u002f`;
+    const cases = [
+      ["vitest.config.ts", `export default { test: { include: ["dev${slash}${T}/**/*.ts"] } };\n`],
+      [
+        "vitest.config.ts",
+        `export default { test: { include: ['dev${slash}${T}/it\\'s/*.ts'] } };\n`,
+      ],
+      ["tsconfig.json", `{ "include": ["dev${slash}${T}/**/*.ts"] }\n`],
+      ["biome.json", `{ "files": { "includes": ["!dev${slash}${T}/**"] } }\n`],
+    ] as const;
+    const expected = [
+      `export default { test: { include: ["${T}/**/*.ts"] } };\n`,
+      `export default { test: { include: ['${T}/it\\'s/*.ts'] } };\n`,
+      `{ "include": ["${T}/**/*.ts"] }\n`,
+      `{ "files": { "includes": ["!${T}/**"] } }\n`,
+    ];
+    const renderer = createPackArtifactRenderer({
+      treePaths: [...movedTree, `dev/${T}/it's/pkref.ts`],
+      pairs: [
+        ...movedPairs,
+        { sourcePath: `dev/${T}/it's/pkref.ts`, artifactPath: `${T}/it's/pkref.ts` },
+      ],
+    });
+    const rendered = cases.map(([path, text]) => {
+      const result = renderer.render({ sourcePath: path, artifactPath: path }, bytes(text));
+      return result.ok ? textOf(result.bytes) : result.reasons;
+    });
+    expect(rendered).toEqual(expected);
+    expect(renderOne(`import "../..${slash}src/pkref-a.ts?raw";\n`)).toBe(
+      'import "../src/pkref-a.ts?raw";\n',
+    );
+    const pkg = renderer.render(
+      { sourcePath: "package.json", artifactPath: "package.json" },
+      bytes(`{"scripts":{"check":"node dev${slash}${S}/pkref-run.mjs \\"a b\\" \${HOME}"}}\n`),
+    );
+    expect(pkg.ok && JSON.parse(textOf(pkg.bytes)).scripts.check).toBe(
+      `node ${S}/pkref-run.mjs "a b" \${HOME}`,
+    );
+  });
+
   it("CANDIDATE-U-PKBIN-029: 旧配置と C1 の再入力は構文解析せず bytes をそのまま返す", () => {
     const loadTypeScript = vi.fn(() => {
       throw new Error("the parser must not be loaded");
@@ -173,10 +215,12 @@ describe("Pack artifact reference projection", () => {
   });
 
   it("CANDIDATE-U-PKBIN-038: 参照先の照合は省略・誤配線・対応の入れ替えを検出する", () => {
+    // The JSON settings hold no module references, and the swapped mapping rejects their directories.
+    const files = PACK_REFERENCE_FIXTURE.filter((file) => !file.source.endsWith(".json"));
     const render = (pairs: readonly PackArtifactPair[]): Map<string, string> => {
       const renderer = createPackArtifactRenderer({ treePaths: movedTree, pairs });
       return new Map(
-        PACK_REFERENCE_FIXTURE.map((file) => {
+        files.map((file) => {
           const pair = { sourcePath: file.source, artifactPath: file.c1 };
           const result = renderer.render(pair, bytes(file.before));
           if (!result.ok) throw new Error(JSON.stringify(result.reasons));
@@ -185,7 +229,7 @@ describe("Pack artifact reference projection", () => {
       );
     };
     const expected = referenceTargets(
-      new Map(PACK_REFERENCE_FIXTURE.map((file) => [file.c1, file.after ?? file.before])),
+      new Map(files.map((file) => [file.c1, file.after ?? file.before])),
     );
     const unresolved = (lines: readonly string[]): string[] =>
       lines.filter((line) => line.includes("-> unresolved"));
