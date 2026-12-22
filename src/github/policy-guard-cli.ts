@@ -16,9 +16,10 @@ import {
   validateCommitRef,
 } from "./git-diff.ts";
 import {
-  BASELINE_PATH,
   type BaselineSnapshot,
+  baselineBasePaths,
   checkPolicyStageA,
+  isBaselinePath,
   type PoLedgerEvidence,
   type PolicyGuardConfig,
   type PolicyStageAResult,
@@ -122,6 +123,18 @@ function readBlob(git: GitCommandPort, commit: string, path: string): string | n
   );
 }
 
+function readFirstBlob(
+  git: GitCommandPort,
+  commit: string,
+  paths: readonly string[],
+): string | null {
+  for (const path of paths) {
+    const text = readBlob(git, commit, path);
+    if (text !== null) return text;
+  }
+  return null;
+}
+
 function snapshotsFor(
   git: GitCommandPort,
   commits: { mergeBase: string; head: string },
@@ -129,7 +142,7 @@ function snapshotsFor(
 ): BaselineSnapshot[] {
   return paths.map((path) => ({
     path,
-    base: readBlob(git, commits.mergeBase, path),
+    base: readFirstBlob(git, commits.mergeBase, baselineBasePaths(path)),
     head: readBlob(git, commits.head, path),
   }));
 }
@@ -163,7 +176,7 @@ function evaluate(args: Args, git: GitCommandPort): PolicyStageAResult {
   const paths = [
     ...new Set(changes.flatMap((c) => (c.kind === "renamed" ? [c.from, c.path] : [c.path]))),
   ];
-  const baselinePaths = paths.filter((path) => BASELINE_PATH.test(path));
+  const baselinePaths = paths.filter(isBaselinePath);
   return checkPolicyStageA({
     config: args.config,
     changes,

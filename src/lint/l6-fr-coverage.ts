@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { dualRootDirs, resolveDualRootFile } from "../shared/dual-root-docs.ts";
 import { loadFrDocs, parseFrRows } from "./fr-registry-audit.ts";
 import { hasDbcTable } from "./shared.ts";
 
@@ -55,8 +56,11 @@ function markdownCells(row: string): string[] {
     .map((cell) => cell.trim());
 }
 
+/** L6 spec を読んでよい root。旧配置 (docs/) と、再編後の新配置 (dev/docs/) (#2868)。 */
+const SPEC_ROOTS = dualRootDirs("docs/");
+
 function readSpecText(repoRoot: string | undefined, specPath: string): string | null {
-  if (!repoRoot || !specPath.startsWith("docs/")) return null;
+  if (!repoRoot || !SPEC_ROOTS.some((root) => specPath.startsWith(root))) return null;
   const path = join(repoRoot, specPath);
   if (!existsSync(path)) return null;
   return readFileSync(path, "utf8");
@@ -126,7 +130,9 @@ function loadRegistryStates(repoRoot: string | undefined): Map<string, RegistryS
 }
 
 const ISSUE_REF_RE = /^#[1-9][0-9]*$/;
-const REF_DOC_RE = /^(docs\/design\/|docs\/adr\/)[^#]*\.md$/;
+const REF_DOC_ROOTS = [...dualRootDirs("docs/design/"), "docs/adr/"];
+const isRefDocPath = (rel: string): boolean =>
+  REF_DOC_ROOTS.some((root) => rel.startsWith(root)) && /^[^#]*\.md$/.test(rel);
 
 /**
  * CommonMark の fenced code block を行ごとに追跡する。開きの文字と長さを保持し、同じ文字で
@@ -173,7 +179,7 @@ function resolveRetirementRef(repoRoot: string, rawRef: string): boolean {
   if (hash < 0) return false;
   const rel = ref.slice(0, hash + 3);
   const heading = ref.slice(hash + 4);
-  if (!REF_DOC_RE.test(rel) || rel.includes("..") || rel.includes("\\") || heading === "") {
+  if (!isRefDocPath(rel) || rel.includes("..") || rel.includes("\\") || heading === "") {
     return false;
   }
   const abs = join(repoRoot, rel);
@@ -335,7 +341,7 @@ export function analyzeL6FrCoverage(docs: L6FrCoverageDocs): L6FrCoverageResult 
     }
 
     const specText = readSpecText(docs.repoRoot, row.l6_spec);
-    if (docs.repoRoot && row.l6_spec.startsWith("docs/") && specText === null) {
+    if (docs.repoRoot && row.l6_spec && specText === null) {
       missingSpecFiles.push({ fr_id: row.fr_id, l6_spec: row.l6_spec });
     }
     if (specText !== null) {
@@ -391,7 +397,11 @@ export function loadL6FrCoverageDocs(repoRoot: string = process.cwd()): L6FrCove
   return {
     frIds: parseFrRows(loadFrDocs().l1Functional).map((r) => r.id),
     coverageText: readFileSync(
-      join(repoRoot, "docs", "design", "harness", "L6-function-design", "fr-unit-coverage.md"),
+      resolveDualRootFile(
+        repoRoot,
+        "docs/design/harness/L6-function-design",
+        "fr-unit-coverage.md",
+      ),
       "utf8",
     ),
     repoRoot,
