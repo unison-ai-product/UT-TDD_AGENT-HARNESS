@@ -1,0 +1,139 @@
+---
+layer: L6
+artifact_type: design_doc
+status: draft
+sub_doc: function-spec
+artifact_role: topic_codex_gui_lane_model_currency
+pair_artifact: docs/test-design/harness/L7-codex-gui-lane-model-currency-test-design.md
+related_l0: docs/governance/ut-tdd-agent-harness-concept_v3.1.md
+next_pair_freeze: L7
+created: 2026-12-22
+issue: 2939
+owner: PM
+---
+
+> **L6 contract marker**: `buildCodexLaneNotice(input) => string | undefined`、`evaluateCodexSpawn(input, latest) => GuardDecision` は unit-test-granularity contract である (未実装の目標契約。関数名は実装で変えてよい)。oracle は `docs/test-design/harness/L7-codex-gui-lane-model-currency-test-design.md` の `CANDIDATE-U-CXGUI-001`〜`012` が固定する。
+
+# Codex GUI lane のモデルを最新世代に保つ - 機能設計 (Issue #2939)
+
+## 1. 目的と範囲
+
+runtime 間のやりとりの基本経路は GUI lane である (PO ルール 2026-10-08、`docs/governance/operating-rules-delegation-routing.md`)。`ut-tdd codex --execute` は補助で、#907 が閉じるまでの closing review と局所の穴埋めに使う。
+
+本書は、基本経路である Codex の GUI lane で、root のモデル、subagent のモデル、effort を PO 指示 (2026-12-22: 例外なく常に最新の世代、effort の基準は middle) に保つ契約を定める。系列の表、最新世代の求め方、補助の CLI 委譲は `codex-model-series-resolution.md` (以下「解決の設計」) が持つ。
+
+## 2. 実測 (2026-12-22、この PC)
+
+### 2.1 GUI lane の現在の使われ方
+
+rollout (`~/.codex/sessions`) の `turn_context` と `spawn_agent` の引数から集計した。
+
+| 対象 | 結果 |
+|---|---|
+| この repo の root lane の最新の turn | `gpt-6.3-astra` / `medium` |
+| もう 1 本の root lane の最新の turn | `gpt-6.3-astra` / `low` |
+| もう 1 本の root lane の 12-03 からの全 turn | `gpt-6.2-sol` / `low` が 1591、`gpt-6.3-astra` / `low` が 91、`gpt-6.2-astra` / `low` が 2。Astra への切り替えは最近である |
+| 12 月に始まり、直近 3 日に動いた subagent の turn | すべて `gpt-6-luna`。`medium` が 293、`high` が 75 |
+| 12-20 以降の `spawn_agent` 28 件 | すべて `model: gpt-6-luna`、`fork_turns: none`。effort は `high` が 14、指定なしが 14 |
+| 新しい thread の既定 (`~/.codex/config.toml`) | `gpt-6.3-astra` / `medium` |
+| 運用ルールの文書 | 指揮は Terra 6.1、Astra 6 は常用しない、Sol 6.1 は `low`、Luna は `high`。実際の使われ方とも、新しい PO 指示とも合わない |
+
+### 2.2 hook の実入力
+
+GUI に同梱の engine 0.179.0 を `codex exec` で動かし、一時 directory の hook で stdin を採った。GUI の画面からの起動では採っていない。
+
+| 確認したこと | 結果 |
+|---|---|
+| `spawn_agent` の `tool_name` | `collaborationspawn_agent` |
+| 現行の matcher `spawn_agent\|spawn_agents_on_csv` | **一致しない。** この engine では既存の agent-guard が発火しない |
+| matcher に `collaborationspawn_agent` を加えた一覧 | 発火する |
+| `tool_input` | `task_name`、`fork_turns`、`model`、`reasoning_effort`、暗号化された `message`。`subagent_type` は無い |
+| PreToolUse の終了コード 2 | 起動は拒否され、stderr の文が呼び出し元のモデルに返る |
+| SessionStart、UserPromptSubmit の入力 | root の `model` と `transcript_path` がある。effort は無い |
+| transcript の最後の `turn_context` | その時点の `effort` がある (SessionStart でも読めた) |
+| SessionStart、UserPromptSubmit の stdout | モデルの文脈に入り、モデルが引用できた |
+
+matcher だけを直すと、既存の判定 (G5) は Claude の系列しか知らないので、Luna の起動をすべて拒否する。matcher と判定は同じ PR で直す。
+
+## 3. 決める主体と、harness にできること
+
+| 対象 | 決める主体 | harness の動作 |
+|---|---|---|
+| 動いている root lane のモデルと effort | GUI の選択欄を操作する人 | 検出して知らせる。**切り替えられない** |
+| 新しい thread の既定 | `~/.codex/config.toml` (利用者の全体設定) | 読んで知らせる。書き換えない |
+| subagent のモデル | `spawn_agent` の引数を書く lane | 最新の ID を知らせ、古い世代と指定なしを拒否する |
+| hook の信頼 | Codex で承認する人 | 承認できない。承認までの間、変更した hook は動かない |
+
+どのモデルを指揮に使うかは、harness は判定しない。選ばれた系列の中で、最新かどうかだけを見る。
+
+## 4. root lane への知らせ
+
+### 4.1 時点
+
+既存の SessionStart (`session start`) に加え、UserPromptSubmit でも出す。GUI の lane は、11 月に始めた thread が今も動いているように長く続くので、SessionStart だけでは世代の交代に気づけない。UserPromptSubmit の Codex への配線は `lane-addressed-notification-ledger.md` (#1970) も予定しており、1 つの入口を共用する。
+
+対象は、transcript の `session_meta` が GUI (`originator: codex_vscode`) で、subagent ではない thread だけとする。補助の CLI 実行には出さない。
+
+### 4.2 内容
+
+- 4 系列の最新の ID と、「subagent には `model` にこの ID、`reasoning_effort` に `medium`、`fork_turns` に `none` を渡す」という 1 文。
+- root の model が同じ系列の最新より古いとき、現在の ID と最新の ID、GUI の選択欄で切り替えるという案内。
+- 直近の turn の effort が `medium` でないとき、その値と基準。引き上げとして `high` を使うことはあるので、誤りとは書かない。
+- SessionStart では、`config.toml` の既定が古い世代、または `medium` 以外のときも、同じ形で知らせる。
+- 知らせがあるときは、次の返答の冒頭で PO に 1 回伝えるよう求める。
+
+同じ session で前回と同じ内容なら出さない。model、effort、最新の ID のどれかが変われば出し直す。effort は直近の turn の値なので、切り替えた直後は 1 turn 遅れる。transcript は大きいもので 1 GB を超えるので、末尾の 4 MB だけを読み、`turn_context` が無ければ effort には触れない。
+
+### 4.3 失敗したとき
+
+最新の ID を求められないときは、「最新を確かめられない」と理由を出す。古い ID を最新として出さない。知らせの処理の失敗で session は止めない。
+
+## 5. subagent の起動の検査
+
+### 5.1 対象
+
+`.codex/hooks.json`、配布用テンプレート、`codex-hook-adapter` の必須 matcher を `collaborationspawn_agent|spawn_agent|spawn_agents_on_csv` に揃える。`AGENT_TOOL_NAMES` にも `collaborationspawn_agent` を足す。
+
+`collaborationspawn_agent` と `spawn_agent` は、Claude の型と系列の規則 (G3〜G6) ではなく、次の規則で判定する。`agent-guard-delegation-boundary.md` §8.8 の「同じ判定を共有する」を、この 2 つの名前についてだけ置き換える。`spawn_agents_on_csv` は実入力を採れていないので、判定を変えない。
+
+### 5.2 判定
+
+| 条件 | 結果 |
+|---|---|
+| `model` が無い | 拒否。root のモデルを引き継ぎ、worker が Luna でなくなるため |
+| `model` が世代付き ID の形でない、または系列の表に無い | 拒否 |
+| 同じ系列の最新より版が古い | 拒否 |
+| 最新と同じ、または新しい | 許可 |
+| 最新を求められない | 許可し、確かめられなかったことを stderr に出す |
+
+- 拒否の文には、その系列の最新の ID (`model` が無いときは Luna の最新) と `fork_turns: "none"` を入れる。lane はそのまま直して起動し直せる。
+- 最後の行を許可にするのは、一覧を取れないだけで GUI lane の作業を止めないためである。
+- effort は判定しない。指定なしの Luna は、実測で `medium` で動いている。
+- 既存の迂回 (`UT_TDD_ALLOW_RAW_AGENT=1`) は、ここでも同じ意味で使う。
+- `message` は暗号化されているので、依頼の内容は検査できない。
+
+### 5.3 最新の ID の出どころ
+
+解決の設計 §4 の関数を GUI の経路で使う。取得元は、VS Code の拡張機能のうち最も新しい版に同梱された `codex` とする。知らせと検査は保存済みの結果を読み、1 時間より古いか無いときだけ取得し直す。hook の中での取得は 15 秒で打ち切る。
+
+## 6. 運用ルールの文書
+
+- モデルは系列名 (Astra / Sol / Terra / Luna) だけで書き、世代付き ID を書かない。対象は解決の設計 §8 の検査と同じとする。
+- effort は「全モデルで middle、浅ければ high、その次は上位モデル」に改める。
+- 「Codex のモデルを確かめる・変えるときは GUI lane の選択欄が基本で、CLI の `--model` は補助である」と明記する。
+- 指揮の系列の割当は、§8 の判断が出るまで変えない。
+
+## 7. 単体契約 (unit contract)
+
+| 対象 | 事前条件 (pre) | 事後条件 (post) | 不変条件 (invariant) |
+|---|---|---|---|
+| `buildCodexLaneNotice` | root の model、effort、既定の設定、系列ごとの最新、前回の内容 | §4.2 の文、または前回と同じなら undefined | 純粋関数。切り替えたとは書かない |
+| `evaluateCodexSpawn` | `tool_input` と、系列ごとの最新または不明 | §5.2 の結果と文 | 純粋関数。別の系列を勧めない |
+
+oracle の `CANDIDATE-U-CXGUI-001`〜`012` の正本は L7 とする。
+
+## 8. 未決の点
+
+- **GUI lane の指揮の系列 (PO の判断)**: 文書は Terra を指揮、Astra を「常用しない」とするが、実測では 2 本とも Astra で動いている。役割の表を実際に合わせるかは PO が決める。本書はどちらにも変えない。
+- GUI の画面から起動した thread での hook の発火と `tool_name` は、hook を変えて承認した後に 1 回確かめる。
+- `spawn_agents_on_csv` の実入力は採れていない。

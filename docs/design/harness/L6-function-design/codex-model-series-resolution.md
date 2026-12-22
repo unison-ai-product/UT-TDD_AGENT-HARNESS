@@ -20,7 +20,9 @@ owner: PM
 
 PO 指示 (2026-12-22): すべてのモデル指定を、例外なく常に最新の世代へ解決する。effort の基準は、両 family の全モデルで middle とする。
 
-本書は、Codex (GPT 系) のモデルをコード内では **系列** (`astra` / `sol` / `terra` / `luna`) で持ち、起動の直前に最新世代の model ID へ解決する契約と、両 family の effort の基準を定める。
+runtime 間のやりとりの基本経路は GUI lane である (PO ルール 2026-10-08)。GUI lane の root と subagent のモデルを最新に保つ契約は `codex-gui-lane-model-currency.md` (以下「GUI の設計」) が持つ。本書は、GUI と補助の CLI 委譲の両方が使う共通の部品と、CLI 委譲での使い方を定める。
+
+本書は、Codex (GPT 系) のモデルをコード内では **系列** (`astra` / `sol` / `terra` / `luna`) で持ち、最新世代の model ID へ解決する契約と、両 family の effort の基準を定める。
 
 範囲外:
 
@@ -29,7 +31,7 @@ PO 指示 (2026-12-22): すべてのモデル指定を、例外なく常に最�
 
 本書は、`function-spec.md` の「2026-07-01 model / effort routing 追補」のうち effort の既定値と、同書の advisor 節の effort `low` を置き換える。
 
-## 2. 実測 (2026-12-22、codex-cli 0.166.0、ChatGPT アカウント)
+## 2. 実測 (2026-12-22、npm の codex-cli 0.166.0、ChatGPT アカウント)
 
 | 確認したこと | 結果 |
 |---|---|
@@ -40,6 +42,7 @@ PO 指示 (2026-12-22): すべてのモデル指定を、例外なく常に最�
 | `codex debug models` | 一覧を JSON で返す公開のサブコマンド。約 3〜6 秒 |
 | app-server の `model/list` | 同じ一覧を返す。約 3〜7 秒。experimental で、初期化のやりとりが要る |
 | 更新できないときの `codex debug models` | exit 0 で stderr も空のまま、CLI に同梱の古い一覧を返す (Sol の最新が `gpt-6.1-sol` になる)。`--bundled` の出力と同一だった |
+| engine ごとの一覧 | 更新できたときは、npm の 0.166.0 と、GUI に同梱の 0.179.0-alpha.5.1 と 0.179.0 で同じだった。同梱の一覧は違い、npm は Sol 6.1 と Astra 6、GUI は Sol 6.2 と Astra 6.3 が最新である |
 | `~/.codex/models_cache.json` | `fetched_at`、`client_version`、`models` を持つ。同じ PC の別版の Codex (0.179.0) も同じ file を書き換える |
 
 終了コードだけでは、最新の一覧を取れたかどうかを判定できない。§4.2 の鮮度の判定はこのために置く。
@@ -71,7 +74,7 @@ PO 指示 (2026-12-22): すべてのモデル指定を、例外なく常に最�
 | `worker` / `luna` / `spark` / `mini` / `codex` | `luna` |
 | `escalation` (Sol でも浅いときの相談先) | `astra` |
 
-- Terra には委譲の役割を割り当てない。現行の運用ルールどおり GUI lane の指揮で使い、委譲経路では `--model terra` の明示で選べる。
+- Terra には委譲の役割を割り当てない。委譲経路では `--model terra` の明示で選べる。GUI lane の指揮の系列は、この表では決めない (GUI の設計 §8)。
 - 選択箇所 (worker、review の 3 面、plan agent、advisor、escalation、proposal lane、tier-router、配布用テンプレート) は、すべてこの表を参照する。
 
 **3.3 ID の解析と版の比較**
@@ -84,6 +87,7 @@ PO 指示 (2026-12-22): すべてのモデル指定を、例外なく常に最�
 
 ### 4.1 時点と受け渡し
 
+- GUI の経路では、知らせと subagent の検査が使う (GUI の設計 §4、§5)。以下は CLI の経路の契約である。
 - 解決するのは、`--execute` で Codex を起動する直前の 1 回だけとする。委譲 CLI、advisor、`task route` が同じ関数を使う。
 - 委譲 CLI は、routing の直後、review の受理検査より前に解決する。以後の受理検査、attempt、verdict の metadata、委譲の予約と記録、audit、provider の引数は、すべて同じ解決後の ID を使う。
 - `consumeLiveReview` は系列名を `--model` で渡し、自分では解決しない。解決は受け取った委譲 CLI が行う。
@@ -93,14 +97,14 @@ PO 指示 (2026-12-22): すべてのモデル指定を、例外なく常に最�
 
 ### 4.2 一覧の取得と鮮度
 
-取得元は `codex debug models` とする。起動に使うものと同じ実行ファイル、環境変数、`CODEX_HOME` で呼び、30 秒で打ち切る。
+取得元は、**その経路で使う engine** の `codex debug models` とする。CLI の経路は起動に使う実行ファイル、GUI の経路は拡張機能に同梱の `codex` で呼び、環境変数と `CODEX_HOME` も揃える。CLI の経路では 30 秒で打ち切る。
 
 次の 2 つをどちらも満たす出力だけを `refreshed` とする。
 
 1. `models_cache.json` の `fetched_at` が、呼び出しの終了時刻から見て 10 分以内である。
 2. その `models` の ID と `visibility` の組の集合が、出力のものと一致する。
 
-それ以外はすべて `unverified` とする。cache は鮮度の証拠にだけ使い、モデルを選ぶ材料にはしない。cache の形式が変わっても、`unverified` になるだけで委譲は止まらない。
+それ以外はすべて `unverified` とする。cache は鮮度の証拠にだけ使い、モデルを選ぶ材料にはしない。cache の形式が変わっても、`unverified` になるだけで、保存済みの結果で続けられる。
 
 ### 4.3 選び方
 
@@ -110,29 +114,30 @@ PO 指示 (2026-12-22): すべてのモデル指定を、例外なく常に最�
 |---|---|
 | `refreshed` で候補がある | その最大を使い、最後の解決結果として保存する |
 | `refreshed` で候補が無い | `codex_model_series_not_listed` で止める。提供側が系列を外したと分かっているので、古い記録へは戻らない |
-| `unverified` | 今回の出力の最大と、最後の解決結果のうち、版が大きいほうを使って続ける。今回の出力で非表示または提供終了になっている ID は、最後の解決結果であっても使わない。保存済みの記録は書き換えない |
-| `unverified` で、どちらにも候補が無い | `codex_model_list_unavailable` で止める |
+| `unverified` で、最後の解決結果がある | 今回の出力の最大と、最後の解決結果のうち、版が大きいほうを使って続ける。古い一覧の `hide` や欠落を理由に、最後の解決結果を外さない。保存済みの記録は書き換えない |
+| `unverified` で、選んだ ID の提供終了日が過ぎている | `codex_model_latest_unavailable` で止める。下の版へは進まない |
+| `unverified` で、最後の解決結果が無い | `codex_model_list_unavailable` で止める。同梱の一覧は古いことがあり、最新だと示せないためである |
 
 - どの場合も、別の系列には替えない。
 - `unverified` で続けるときは、stderr に、使う ID と、最後に `refreshed` で解決した時刻を出す。
-- 同梱の一覧は CLI が持つものであり、このリポジトリのコードに世代は固定されない。
 
 ### 4.4 最後の解決結果
 
-- 置き場は `<git common dir>/ut-tdd-runtime/codex-model-resolution.json` とし、全 worktree で共有する。中身は系列ごとの `{ model, resolvedAt }` である。
-- 一時 file からの rename で置き換える。並行して書いても、どちらも `refreshed` の結果なので後勝ちでよい。
+- 置き場は `<git common dir>/ut-tdd-runtime/codex-models/<gui または cli>/<series>.json` とし、全 worktree で共有する。系列ごとに別の file にするので、Sol と Luna を並行して更新しても、互いの記録を消さない。
+- 中身は `{ model, retirementAt, fetchedAt, resolvedAt }` とする。一時 file からの rename で置き換え、保存済みの `fetchedAt` のほうが新しければ書かない。
 - 読めない、または形が不正なら、無いものとして扱う。書き込みに失敗しても委譲は止めない。
 
 ### 4.5 明示の `--model`
 
-- 系列名なら §4.3 で解決する。
-- 世代付き ID は、worker ではそのまま使う。§4.3 で止まったときの逃げ道にもなる。
-- 判断ゲート role では、世代付き ID は既存の下限を満たし、かつ同じ系列の解決結果以上の版でなければならない。古ければ `reviewer_model_not_latest`、解決できなければ §4.3 の reason で拒否する。旧世代を系列として有効に扱う §5 の規則が、新しい review の下限を下げないようにするためである。
+- 系列名でも世代付き ID でも、系列に直して §4.3 で解決する。worker も判断ゲート role も同じで、例外は置かない。`--model gpt-6.1-sol` は Sol の最新で起動する。
+- 指定と解決後の ID が違うときは、両方を stderr と audit に出す。
+- 系列の表に無い ID は `codex_model_series_unknown` で拒否する。
+- 判断ゲート role の下限は、系列の rank で従来どおり判定する。
 
 ### 4.6 記録
 
 - 委譲の記録、review の attempt と receipt、advisor の出力には、解決後の ID を残す。系列名は残さない。
-- audit の行と、advisor の出力には、出どころ (`refreshed` / `unverified` / `explicit`) も出す。委譲の記録と receipt の schema は変えない。
+- audit の行と、advisor の出力には、出どころ (`refreshed` / `unverified`) も出す。委譲の記録と receipt の schema は変えない。
 
 ## 5. 過去の世代付き ID
 
@@ -186,7 +191,7 @@ DbC は次のとおりとする。
 |---|---|---|---|
 | `parseCodexModelId` | 任意の文字列 | 形と系列が合えば系列と版、合わなければ undefined | 純粋関数。継承キーを系列として通さない |
 | `selectLatestCodexModel` | 一覧の項目、系列、現在時刻 | 候補の最大の版の ID、無ければ undefined | 非表示、提供終了、別系列を返さない |
-| `resolveCodexModel` | 系列、一覧の取得・cache・保存・時計の port | ID と出どころ、または §4.3 の reason | 1 回の起動で 1 回だけ呼ぶ。別系列へ替えない |
+| `resolveCodexModel` | 系列、経路 (GUI / CLI)、一覧の取得・cache・保存・時計の port | ID と出どころ、または §4.3 の reason | 1 回の起動で 1 回だけ呼ぶ。別系列へ替えず、既知の最新より古い版を返さない |
 
 oracle の `CANDIDATE-U-CXSER-001`〜`020` の正本は L7 とする。
 
@@ -195,13 +200,18 @@ oracle の `CANDIDATE-U-CXSER-001`〜`020` の正本は L7 とする。
 `ut-tdd advisor --decision design --current-model claude-opus-5-6 --execute` → `claude-fable-5-2` (2026-12-22、exit 0)。
 
 - 当初の案は「出力が同梱の一覧と違えば最新」と判定していた。advisor は、古い cache も同梱とは違うので、世代が後退し、誤った停止も起きると反証した。cache の `fetched_at` を実測で確かめ、§4.2 の判定に替えた。
-- 最新と確かめられないときに同じ系列で続けることは、review を含めて妥当とされた。条件は、出どころを記録に残すことである (§4.6)。
+- 最新と確かめられないときに同じ系列の既知の最大の版で続けることは、review を含めて妥当とされた。条件は、出どころを記録に残すことである (§4.6)。
+- 既知の版が無いときに同梱の一覧で続ける案は、r1 の review の後に外した。PO の指示は例外を認めず、同梱の一覧は最新だと示せないためである。
 - 指摘のうち、保存先の worktree 間の共有、並行書き込み、打ち切り時間、版の組での比較、系列内だけの比較を採った。
 - 「提供終了の ID が黙って別の ID に置き換わらないか」という未検証の前提は、一覧から外れた旧 ID を起動して確かめた (§2)。2 件ともエラーになった。`gpt-5.6-sol` の提供終了は 2026-12-23 なので、その ID では確かめていない。
 - 連続して `unverified` になった回数を doctor で見せる案は採らない。stderr に最後の `refreshed` の時刻を出せば気づける。
 
+この相談は CLI の経路だけを前提にしていた。GUI の設計は相談の対象に含まれていない。
+
 実装順序 (別 PR、#733 の後に積む):
 
 1. L7 の oracle を引用する Red。
-2. 系列の module と解決の関数、起動経路への接続。
-3. effort のラダー、drift 検査の対象、運用ルールの文書と配布用テンプレート。
+2. 系列の module と解決の関数。
+3. GUI lane の知らせと subagent の検査 (GUI の設計)。
+4. CLI の起動経路への接続。
+5. effort のラダー、drift 検査の対象、運用ルールの文書と配布用テンプレート。
