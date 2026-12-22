@@ -7,8 +7,9 @@ import { mapMovedPath } from "../src/restructure/reference-candidates.ts";
 import type { MoveEntry } from "../src/restructure/reference-scan.ts";
 import { PRODUCTION_MOVE_TABLE_PATH } from "../src/schema/file-placement-table.ts";
 import { placedDocId } from "../src/shared/dual-root-docs.ts";
+import { headSnapshotRoot } from "./support/workspace-roots.ts";
 
-const repoRoot = join(import.meta.dirname, "..");
+const repoRoot = headSnapshotRoot();
 const table = JSON.parse(readFileSync(join(repoRoot, PRODUCTION_MOVE_TABLE_PATH), "utf8")) as {
   moves: MoveEntry[];
 };
