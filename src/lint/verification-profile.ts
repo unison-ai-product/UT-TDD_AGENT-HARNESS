@@ -25,7 +25,6 @@ import {
   type VerificationProfileRunResult,
   type VerificationRecommendation,
   type VerificationRecommendationResult,
-  type VerificationSignal,
 } from "./verification-profile-types.ts";
 
 export type {
