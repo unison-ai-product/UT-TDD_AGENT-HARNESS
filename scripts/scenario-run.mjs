@@ -218,18 +218,16 @@ function exactHead(repoRoot) {
 }
 
 function parseArgs(argv) {
-  const options = {};
+  const usage = "usage: --manifest <json> --evidence <existing absolute dir outside the repo>";
+  const options = new Map();
   for (let index = 0; index < argv.length; index += 2) {
-    const [flag, value] = [argv[index], argv[index + 1]];
-    if (!["--manifest", "--evidence"].includes(flag) || !value || options[flag]) {
-      reject("usage: --manifest <json> --evidence <existing absolute dir outside the repo>");
-    }
-    options[flag] = value;
+    const flag = argv[index];
+    if (!["--manifest", "--evidence"].includes(flag) || options.has(flag)) reject(usage);
+    options.set(flag, argv[index + 1]);
   }
-  if (!options["--manifest"] || !options["--evidence"]) {
-    reject("usage: --manifest <json> --evidence <existing absolute dir outside the repo>");
-  }
-  return { manifestPath: options["--manifest"], evidenceRoot: options["--evidence"] };
+  const [manifestPath, evidenceRoot] = [options.get("--manifest"), options.get("--evidence")];
+  if (!manifestPath || !evidenceRoot) reject(usage);
+  return { manifestPath, evidenceRoot };
 }
 
 export function main(argv, cwd = process.cwd()) {

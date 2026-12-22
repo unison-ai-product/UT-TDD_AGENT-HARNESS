@@ -19,8 +19,8 @@ import { gitChecked, gitTextTrimmed } from "./support/git.ts";
 import { afterAll, describe, expect, it } from "./support/hook-bounds.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
-const moduleName = "../scripts/scenario-run.mjs";
-const mod = await import(moduleName);
+// @ts-expect-error 型宣言の無い .mjs。literal の import にして、再編の変換が相対参照として扱えるようにする。
+const mod = await import("../scripts/scenario-run.mjs");
 
 const HEAD = "0123456789abcdef0123456789abcdef01234567";
 const NOW = "2026-12-22T03:04:05.678Z";
