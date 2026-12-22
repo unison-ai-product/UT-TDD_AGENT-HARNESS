@@ -57,6 +57,24 @@ export function placedDocId(path: string): string {
   return path;
 }
 
+/**
+ * 旧配置の dir (例: `docs/test-design/harness`) の直下にある `L<layer>-*` の文書の置き場を、
+ * 旧 → 新の順に返す (末尾は `/`)。新配置の dir は移動表の layer-files の行から引く。
+ * 行がちょうど 1 つに決まらないときは、片方の配置を黙って落とさず例外で止める。
+ */
+export function layerFileDirs(oldRel: string, layer: number): readonly [string, string] {
+  const sourceDir = `${oldRel}/`;
+  const targets = DEV_DOC_ROWS.flatMap((row) =>
+    row.form === "layer-files" && row.sourceDir === sourceDir && row.fromLayer === layer
+      ? [row.target]
+      : [],
+  );
+  if (targets.length !== 1) {
+    throw new Error(`layer_file_dir_unresolved: ${sourceDir} L${layer} (rows=${targets.length})`);
+  }
+  return [sourceDir, targets[0] as string];
+}
+
 function walk(dir: string, ext: RegExp, acc: string[]): void {
   let entries: Dirent[];
   try {
