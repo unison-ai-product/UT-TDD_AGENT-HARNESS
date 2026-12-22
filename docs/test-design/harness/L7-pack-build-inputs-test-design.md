@@ -4,8 +4,8 @@ layer: L7
 executed_at_layer: L7
 artifact_type: test_design
 pair_artifact: docs/design/harness/L6-function-design/pack-build-inputs.md
-status: confirmed
-updated: 2026-12-17
+status: draft
+updated: 2026-12-22
 issue: 1882
 ---
 
@@ -18,7 +18,7 @@ issue: 1882
 oracle の正本である。自動検証の `U-PKBIN-001`〜`011` と `U-PKBIN-013`〜`017` は、
 Red で登録した `it.fails` のテストから引用する。`CANDIDATE-U-PKBIN-012` は L12 受入として control が手動で実行する。
 実装 PR で Red を Green (`it` へ戻す) に切り替える (設計書保護 gate)。
-`CANDIDATE-U-PKBIN-024`〜`027` (§5.2.1) は契約のみで、実装 PR で Red test と同時に正規 ID へ昇格する。
+`CANDIDATE-U-PKBIN-024`〜`027` (§5.2.1) と `028`〜`038` (§5.3) は契約のみで、実装 PR で Red test と同時に正規 ID へ昇格する。
 
 ## 2. Oracle と手動受入
 
@@ -54,6 +54,17 @@ fixture は一時 Git repo (tracked は `git ls-tree` で観測) を使う。
 | `CANDIDATE-U-PKBIN-025` | 024の完全な旧配置・移動後・一意に解決できる混在treeでaliasごとにsourceを確認する。gate-design・oracle・allowlist・vmodel catalogはTPR-020、vmodel templateはTPR-060〜078、`docs/process/gates.md`と`docs/process/vmodel-contract.yaml`はTPR-079から解決する | 旧配置ではprocess assetのsourceが各`docs/process/` path、移動後は対応する`dev/docs/process/` path。混在treeでも各C1名のsourceは一つだけである。どのlayoutもC1 alias keyを維持し、aliasごとに正しいsourceを1件だけ指す。TPR-077 review-examplesはbuilder対象外、TPR-076 optionalとTPR-078 READMEは対象。source bytesは各layoutの選択済みsourceと一致し、Pack C1名集合は同一 | alias keyと物理sourceを同じ値にする / TPR-079後もprocess sourceを旧pathのままにする / 一意な混在treeを拒否する / TPR-077をaliasに含める / moved governance/template assetを誤配線する |
 | `CANDIDATE-U-PKBIN-026` | 024/025の完全fixtureから一つだけ独立に変異する。**runtime入力変異**はskillsまたはvmodel template source setを0件、catalog・gate・TPR-079 process consumer sourceの欠落、同じC1 alias keyの旧新source重複、又は1 sourceから複数C1名への解決。**oracle-only変異**は一意で欠落のないtracked treeに対し、期待alias keyと違う配布名を割り当てるか、sourceを別assetへ誤配線したplanを与える。TPR-079移動先は仮想tracked pathとして与える | runtime入力変異は既存 `pack_build_input_template_set_empty` / `pack_build_input_missing` / `pack_build_input_mapping_missing` / `pack_build_input_mapping_duplicate` 理由でbuild開始前に失敗する。oracle-only変異ではruntimeが有効な一意写像を返してもよく、独立alias-plan oracleが期待するalias key / source path組との不一致を失敗として検出する。仮想source pathはTPR-079適用後の期待pathとしてだけ使う。失敗時にkey集合を静かに縮めない | 空集合・欠落・重複を許す / alias名を物理sourceから生成する / oracleが誤配線を見逃す / runtimeに同じ誤名・誤配線検査を重複実装する |
 | `CANDIDATE-U-PKBIN-027` | 024/025の旧配置・移動後・一意に解決できる混在tracked tree各々で`scripts/build-node.mjs`を実行しmetafileとbundleを確認する。曖昧な旧新source重複や欠落のtreeはruntime拒否を確かめる。誤名・誤配線は別に実行可能なplanを独立alias-plan oracleと比較する。TPR-079後の2つのprocess inputは仮想source pathで与える | metafileは実consumer input sourceを示し、bundleから読んだprocess/vmodel内容は対応するTPR sourceの期待値と一致する。移動後もgate aliasのC1名は変更しない。一意に解決できる混在treeはbuildできる。runtimeは重複・欠落を既存理由コードで停止し、誤名・誤配線はoracle比較が検出する。51 require箇所 (README重複含む) を処理し、全147という現行観測値は固定しない。未使用aliasのmetafile出現は要求しない。alias key/source対応と`selectPackBuildInputs`のC1 `paths` 集合は基準と同じ | 未使用aliasのmetafile出現を必須にする / vmodel実consumerを照合しない / mapping unit testだけで実inputを代用する / alias解決でC1選択集合を変える / oracle-onlyの誤名・誤配線をruntime拒否に重複実装する |
+| `CANDIDATE-U-PKBIN-028` | 移動後の配置の小さな tree。L6 §5.3 の表の参照の形を 1 つずつ持つ file と設定 4 種。期待する C1 の bytes は手で書いた fixture とし、本番の対応関数から作らない | 投影の結果が fixture と byte 一致する。コメント、表に無い文字列、文書は変わらない | 形を 1 つ対象から外す / file 全体を文字列置換する |
+| `CANDIDATE-U-PKBIN-029` | 旧配置の tree と、028 の結果をそのまま source にした tree (C1 の再入力) | どちらも全 artifact の bytes が入力と同じ。構文解析の seam の呼び出しは 0 回 | 無変更の判定を外し、投影を 2 回適用する |
+| `CANDIDATE-U-PKBIN-030` | 参照先が source の tree に無い (他は正しい)。`node_modules/` への相対指定は別の正例として置く | `pack_reference_unresolved` と参照元の path。`node_modules/` は拒否せず、C1 の位置から計算し直す | 未解決の参照を元の文字列のまま通す |
+| `CANDIDATE-U-PKBIN-031` | (a) 1 つの指定が 2 つの実在 file に解決される。(b) glob の directory の下に、別の接頭辞の C1 名が混じる | どちらも `pack_reference_ambiguous`。先勝ちにしない | 候補の先頭を採る |
+| `CANDIDATE-U-PKBIN-032` | 参照先が、(a) 配置の行で動いた配布対象外の file、(b) 動いていない配布対象外の file | (a) は `pack_reference_not_distributed`。(b) は拒否せず、同じ path への相対指定になる | (a) を同じ path とみなして通す / (b) も拒否する |
+| `CANDIDATE-U-PKBIN-033` | 030〜032 の拒否を `sync-pack --prune-local`、`sync-stage`、materializer で起こす。出力先には既存 file と、prune の対象になる file を置く | sync の 2 経路は exit 1 で、出力先の path・mode・bytes が実行前と同じ。materializer は `invalid_artifact` で entry を返さない | 判定を prune や copy の後に置く |
+| `CANDIDATE-U-PKBIN-034` | 移動後の配置の同じ commit を、`sync-pack`、`sync-stage`、Git の blob を読む materializer に渡す | 3 つの artifact の path・mode・bytes が一致する。materializer が出力から外す file (`release/` と v2 の 2 path) は、名前を列挙して比較から除く。mode は source の Git の mode を期待値とし、sync は L6 `pack-exec-mode.md` の `git update-index` の後の index で比べる | 1 経路だけ投影を呼ばない |
+| `CANDIDATE-U-PKBIN-035` | 移動後の source から C1 を作り、`c2-manifest` で C2 を作って `package` を実行する。ビルド入力は source の blob と比べる | C1 と C2 の差は `release/` の下だけ。C1 を source に materialize した bytes は C1 の blob と同じ。`package` が成功し、ビルド入力の bytes は変わらない | ビルド入力も投影する / C1 で再び変換する |
+| `CANDIDATE-U-PKBIN-036` | 保存済みの v1 と v2 の release record の replay fixture (既存) | `artifactSetDigest` が実装の前後で同じ。期待値は保存済みの値で、再計算しない | 旧配置の入力でも bytes を変える |
+| `CANDIDATE-U-PKBIN-037` | 仮に移動した repo 全体の Pack と、再編前の main から作った Pack。参照先の照合には、投影の実装を呼ばない別の resolver (TypeScript の module 解決) を使う | 参照元と形ごとに、解決先の C1 名が再編前の Pack と全件一致する。未解決の集合も (参照元、指定) の組で一致する。`scripts/` と設定 4 種は、手書きで列挙した参照以外の行を除き byte 一致する | 下の 038 の変異 |
+| `CANDIDATE-U-PKBIN-038` | 037 の Pack を 1 か所ずつ変える: (a) 投影を 1 か所省く、(b) 参照を別の実在 file へ向ける、(c) 対応表で 2 つの file の C1 名を入れ替える | 037 の照合が 3 つとも不一致にする。未解決の件数が変わらない (b) と (c) も検出する | 照合を件数や実在だけにする |
 
 ## 2.1 Pack CLI テストの実行上限 (#1956)
 
@@ -73,4 +84,5 @@ Red では Vitest が登録した2件の timeout をテストコンテキスト�
   010 は静的検査 (grep 相当のテスト)。012 は L12 の受入で、結果は #1879 / #1882 のコメントに記録する (CI の対象にしない)。
 - 007 の bytes 同一の照合は、変換を通る artifact (`package.json` 等) と区別するため、ビルド入力の path だけを対象にする (`pack-exec-mode.md` §4 の bytes を比べない範囲と衝突しない)。
 - 020〜023 は §5.2 の写像の純粋関数テスト (consumer 名と配置規則の fixture、ネットワークなし)。
+- 028〜038 は §5.3 の契約で、実装 PR で Red test と同時に引用する。028〜033 と 036 は小さな fixture、034 と 035 は一時 Git repo を使う。037 と 038 の repo 全体の比較は、工程 ④-C のリハーサルで仮の移動 tree に対して 1 回行い、CI では同じ照合を縮小した fixture で行う。
 - 全 ID は `Red -> Green` の対象である。`it.fails` 登録の段階では、`pack-build-inputs.ts` が無いことによる import 失敗ではなく、各 oracle の期待の不成立で Red になること (import は stub で解決する)。
