@@ -20,6 +20,7 @@ import {
   LEDGER_PATH,
   ledger,
   load,
+  oidOf,
   poc,
   prod,
   row,
@@ -201,7 +202,7 @@ describe("PoC admission adapter readPocAdmissionFacts (UTV4-AC-027 (a)(b))", () 
     expect(() => m.readPocAdmissionFacts(465, badState.runGh)).toThrow("invalid_response");
   });
 
-  it("CANDIDATE-U-POCADM-023: 台帳の git show が失敗・空文字なら throw する (採用なしとして通さない)", async () => {
+  it("CANDIDATE-U-POCADM-023: 台帳の git cat-file が失敗・空文字なら throw する (採用なしとして通さない)", async () => {
     const m = await load();
     const failing = ghFake({
       body: "Refs #10",
@@ -228,10 +229,11 @@ describe("PoC admission adapter readPocAdmissionFacts (UTV4-AC-027 (a)(b))", () 
       ledgerByRef: { "origin/main": "[]", "feat/x": ADOPTED },
     });
     const f = m.readPocAdmissionFacts(465, gh.runGh);
-    const showArgs = gh.calls.filter((c) => c[1] === "show").map((c) => c[2] ?? "");
-    expect(showArgs.length).toBeGreaterThan(0);
-    for (const arg of showArgs) expect(arg.startsWith("origin/main:")).toBe(true);
-    expect(showArgs.some((arg) => arg.includes(LEDGER_PATH))).toBe(true);
+    const lists = gh.calls.filter((c) => c[1] === "ls-tree");
+    expect(lists.map((c) => c[4])).toEqual(["origin/main"]);
+    expect(lists[0]).toContain(LEDGER_PATH);
+    const reads = gh.calls.filter((c) => c[1] === "cat-file").map((c) => c[3]);
+    expect(reads).toEqual([oidOf("origin/main")]);
     expect(m.evaluatePocMergeAdmission(f).reasons).toContain("poc_adoption_missing");
   });
 });
@@ -339,7 +341,11 @@ describe("PoC admission fixture", () => {
     });
     gh.run("gh", ["pr", "view", "465"]);
     expect(gh.calls[0]).toEqual(["gh", "pr", "view", "465"]);
-    expect(gh.run("git", ["show", `origin/main:${LEDGER_PATH}`])).toBe(ADOPTED);
-    expect(gh.run("git", ["show", `feat/x:${LEDGER_PATH}`])).toBe("");
+    const read = (ref: string) => {
+      gh.run("git", ["ls-tree", "-z", "--full-tree", ref, "--", LEDGER_PATH]);
+      return gh.run("git", ["cat-file", "blob", oidOf(ref)]);
+    };
+    expect(read("origin/main")).toBe(ADOPTED);
+    expect(read("feat/x")).toBe("");
   });
 });
