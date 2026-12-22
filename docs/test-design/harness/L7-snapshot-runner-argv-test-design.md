@@ -3,8 +3,8 @@ title: "L7 snapshot runner argv test design"
 layer: L7
 executed_at_layer: L7
 artifact_type: test_design
-status: confirmed
-updated: 2026-10-30
+status: draft
+updated: 2026-12-22
 pair_artifact: docs/design/harness/L6-function-design/snapshot-runner-argv.md
 issue: 1469
 ---
@@ -27,6 +27,11 @@ runner の起動境界を子プロセス fixture と spawn preload の注入で�
 | `U-SNAPARG-002` | `-z` と `--not-a-vitest-option` をそれぞれ単独で起動 | exit は非 `0`。未知 option の診断・当該 token・clone/install/DB rebuild/Vitest の spawn 0 件、許可 option の一覧、独立 token としての `--` の説明を3つの独立した assertion 群で確認する | 未知 option の透過、diagnostic 欠落、一覧の欠落、separator の案内欠落、clone/install/DB rebuild/Vitest のいずれかを起動してから未知 option で失敗 |
 | `U-SNAPARG-003` | `--minWorkers=1` と `--minWorkers 1` を `parseSnapshotRunnerArgs` に渡す | どちらも `kind: "unknown-option"` で `token` は `--minWorkers`。Vitest 4 で削除された option を受理しない (Red: 実装が受理している間は `it.fails`) | 削除済み option の受理、Vitest 側での `Unknown option` 失敗 |
 | `U-SNAPARG-004` | runner が報告する許可 option の一覧の各 option を、固定版 Vitest の実際の CLI 定義 (stub なし) で解析する | 全 option が `checkUnknownOptions` を通る。値取り option は値つき、`--browser` は bare で検査する。Vitest 4.1.12 では `--minWorkers` が残る間に赤くなる | 固定版の Vitest が拒否する option を許可集合に残す退行 |
+| `U-SNAPARG-006` | 実行 snapshot に config が root のみ、dev のみ、両方同一 bytes、両方不一致、両方欠落の各 fixture を作り、`buildSnapshotVitestArgs` を呼ぶ | 片側ならその絶対 path、同一なら root の絶対 path を選び、`run`, `--config`, path を user argv より前に 1 組だけ置く。不一致・欠落は clone 後、Vitest 前に throw し、cleanup を維持して Vitest argv を作らない | config の消失、相対 path、dev のみを見落とす、同一 config の不要拒否、不一致や欠落の fail-open |
+| `U-SNAPARG-007` | 利用者 argv の separator 前に `--config <v>`, `--config=<v>`, `-c <v>`, `-c=<v>` を個別投入して clone 呼出し境界を観測する。重複の `--config=a --config=b` と `-c=a -c=b` も別ケースにする。同じ単一指定 token 群を separator 後にも投入して固定 parser を観測する。固定 Vitest CLI に重複 config を直接渡し、option cardinality も記録する | separator 前の単一・重複指定は clone より前に拒否し、重複の後勝ちを許さない。固定 parser も config を単一値として扱い、重複を last-wins として受け入れない。separator 後は入力 token を同順で保持し、固定 parser の config は runner 選択値のまま | 利用者による config すり替え、重複 option の後勝ち、separator passthrough の破壊、tail による config 無効化 |
+| `U-SNAPARG-008` | 固定 Vitest 4.1.12 parser と runner argv 境界で `-t --no-config`, `-t -no-config`, `-t=-c`, `-t -c` を個別に観測する | `--no-config` / `-no-config` が値位置でも config=false にする2例は runner が clone 前に拒否する。`-t=-c` は入力 token を保つ。`-t -c` は bare `-c` が override ではなく、config を変えず `-t=true` になる実測を固定する。`-c` を文字列値と断定せず余計な値拒否を要求しない | 値 skip による config=false の漏れ、equals token の分割、bare `-c` を値と誤認した追加拒否 |
+
+`U-SNAPARG-006` と `U-SNAPARG-008` は `tests/snapshot-vitest-config-execution.test.ts` に結び付け、config path 選択、user argv 注入順、固定 parser の `config` 値を独立に assert する。`U-SNAPARG-007` は同ファイルで config option の argv を検査し、separator 前の拒否と clone 未起動は `tests/snapshot-runner-argv-candidates.test.ts` の spawn fixture で assert する。snapshot config の欠落・不一致後に Vitest を起動しないことと cleanup は config execution fixture で確認する。
 
 ## 4. 既存互換テスト (candidate ではなく通常 `it`)
 

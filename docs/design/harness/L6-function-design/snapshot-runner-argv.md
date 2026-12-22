@@ -1,7 +1,8 @@
 ---
 layer: L6
 artifact_type: design_doc
-status: confirmed
+status: draft
+updated: 2026-12-22
 sub_doc: function-spec
 artifact_role: topic_snapshot_runner_argv
 pair_artifact: docs/test-design/harness/L7-snapshot-runner-argv-test-design.md
@@ -10,7 +11,7 @@ next_pair_freeze: L7
 issue: 1469
 ---
 
-> **L6 contract marker**: `parseSnapshotRunnerArgs(args: readonly string[]) => SnapshotRunnerArgs` は snapshot runner (`scripts/run-vitest-snapshot.ts`) の argv 境界に関する unit-test-granularity contract である。正式 oracle は `U-SNAPARG-001` / `U-SNAPARG-002`。oracle の詳細と既存互換軸は `docs/test-design/harness/L7-snapshot-runner-argv-test-design.md` が固定する。
+> **L6 contract marker**: `parseSnapshotRunnerArgs(args: readonly string[]) => SnapshotRunnerArgs` と `buildSnapshotVitestArgs(snapshotRoot: string, args: readonly string[]) => string[]` は snapshot runner (`scripts/run-vitest-snapshot.ts`) の argv 境界に関する unit-test-granularity contract である。正式 oracle は `U-SNAPARG-001` / `U-SNAPARG-002` / `U-SNAPARG-006`〜`U-SNAPARG-008`。oracle の詳細と既存互換軸は `docs/test-design/harness/L7-snapshot-runner-argv-test-design.md` が固定する。
 
 > **状態**: 本書は issue #1469 の**未実装の目標契約**である。既存 runner が一部の境界を既に実装していることは、契約全体が実装済みであることを意味しない。実装はこの契約と L7 の Red を固定した後に行う。方式変更が必要なら実装を止め、本書と対になる L7 を同時に改訂する。
 
@@ -48,6 +49,12 @@ runner の help として `--help` または `-h` を指定したときは、usa
 ### 2.3 test path と separator
 
 - `-` で始まらない argv token は test path として扱い、token をそのまま Vitest に渡す。
+- runner は Vitest config を runner 管理値として 1 組だけ注入する。`run` の直後、利用者の argv より前に `--config`, `<absolute-config-path>` を置く。
+- config は実行 snapshot 内の `<snapshotRoot>/vitest.config.ts` と `<snapshotRoot>/dev/vitest.config.ts` から解決する。片側だけ存在すればその絶対 path を使う。両方あれば bytes が一致するときだけ root 側を使い、不一致は拒否する。両方無いときも拒否する。欠落・不一致は clone 完了後、Vitest 起動前に拒否し、既存 cleanup を通す。
+- 最初の `--` より前の利用者 argv にある `--config <value>`、`--config=<value>`、`-c <value>`、`-c=<value>` は clone 前に拒否する。`--config=value` などの重複も後勝ちで選ばず拒否する。runner が注入する config はこの検査対象外で、利用者 argv は separator 後も含めてそのまま維持する。
+- 固定 Vitest 4.1.12 では separator より後ろの `--config`、`-c`、`--no-config` は config を変えず positionals として扱われるため passthrough を維持する。
+- 値取り option の次 token を wrapper が値として読み飛ばす場合も、Vitest 4.1.12 が boolean option として解釈する値は確認する。特に `-t --no-config` と `-t -no-config` は `config=false` を起こすため、`/^-+no-config$/` に一致する値 token を clone 前に拒否する。
+- `-c <value>` は config override として separator 前に拒否する。`-t=-c` は単一 token の test-name 値として保持する。対照的に `-t -c` は値無しの `-c` が testNamePattern の値として消費されず、固定 parser で config を変えず `-t` を `true` にする。この形の bare `-c` は config override と判定せず、実 parser の config 状態を検査する。`-c` を test-name の文字列値と断定せず、不要な値拒否を加えない。
 - 出力先を指定する `--outputFile` は最初の `--` より前に置く。後ろに置いた token はそのまま渡り、固定 Vitest では位置引数として扱われ、出力先は設定されない。
 - 最初の `--` と、それより後ろの全 token は wrapper の allowlist 判定対象外とし、`--` 自体を含めて順序・内容を変えず Vitest に渡す。これは allowlist に無い Vitest option を指定する明示的な escape hatch である。
 
@@ -56,6 +63,8 @@ runner の help として `--help` または `-h` を指定したときは、usa
 snapshot runner は batch-only であり、`-w`、`--watch`、`--watch=<value>` は通常の許可 option ではない。既存の拒否を維持し、watch 要求を受けた場合は batch-only を示して非 `0` で終了し、clone と Vitest を開始しない。
 
 この拒否は最初の `--` より後ろにも適用する。§2.3 の透過は未知 option の allowlist 判定だけを省くものであり、既存の batch-only 安全条件 (`assertBatchVitestArgs`) がそれに優先する。`-- --watch`、`-- -w`、`-- --watch=<value>` も clone 前に非 `0` で拒否する。
+
+Vitest config の選択・上書き規則はこの watch 拒否を置き換えない。separator 後を透過する場合も、watch の batch-only 拒否は従来どおり適用する。
 
 ### 2.5 未知 option
 
@@ -74,3 +83,7 @@ snapshot runner は batch-only であり、`-w`、`--watch`、`--watch=<value>` 
 | I3 | 許可 option の値・位置、positional test path、separator passthrough は入力 argv の token を損なわない |
 | I4 | watch は snapshot と整合しないため、batch-only 拒否を維持する |
 | I5 | 受理集合の option はすべて、固定した Vitest 版の実際の CLI 定義が受け付ける (§2.1)。削除済みの `--minWorkers` は受理せず §2.5 で拒否する |
+| I6 | Vitest の実行 config は runner が選んだ絶対 path で固定し、利用者 argv の先行 option で上書きできない |
+| I7 | config の利用者 override と値位置から生じる `no-config` は clone 前に拒否する。snapshot config の欠落・不一致は clone 後、Vitest 前に拒否する。separator tail は固定版 parser で config を変えない場合に限り透過する |
+
+config の選択、注入位置、上書き拒否と parser 相互作用の oracle は L7 `U-SNAPARG-006`〜`U-SNAPARG-008` で固定する。実行時 config 解決を扱う `tests/snapshot-vitest-config-execution.test.ts` と対にする。
