@@ -4,8 +4,8 @@ layer: L7
 executed_at_layer: L7
 artifact_type: test_design
 pair_artifact: docs/design/harness/L6-function-design/doc-split-gate.md
-status: confirmed
-updated: 2026-10-26
+status: draft
+updated: 2026-12-22
 ---
 
 # 設計文書の肥大検査 (doc-split gate) テスト設計 (issue #1032)
@@ -16,7 +16,7 @@ updated: 2026-10-26
 本書はその §2 対象と種別、§3 測る量、§4 閾値、§5 baseline、§5.1 baseline の縮小追従、§6 判定規則と finding、§7 関数、§8.1 配線、§8.3 読み先の直し、§9 不変条件を検証する oracle を定義する。
 共有の `docs/test-design/harness/L7-unit-test-design.md` は肥大の当事者なので、索引行を足さない。本書が詳細の正本である。
 
-この pair-freeze では候補 ID (`CANDIDATE-U-DOCSPLIT-*`) を宣言した。`U-DOCSPLIT-026` を先に正式昇格し、`U-DOCSPLIT-001`〜`025` は設計書保護 gate §10.3 の三段階の (2) の昇格 PR で 1:1 に正式昇格した。#2284 (#2280 D) で `CANDIDATE-U-DOCSPLIT-027`〜`030` を候補として足した (L6 §5.1)。
+この pair-freeze では候補 ID (`CANDIDATE-U-DOCSPLIT-*`) を宣言した。`U-DOCSPLIT-026` を先に正式昇格し、`U-DOCSPLIT-001`〜`025` は設計書保護 gate §10.3 の三段階の (2) の昇格 PR で 1:1 に正式昇格した。#2284 (#2280 D) で `CANDIDATE-U-DOCSPLIT-027`〜`030` を候補として足した (L6 §5.1)。#2868 で `CANDIDATE-U-DOCSPLIT-031` を候補として足した (L6 §2)。
 (1) 020 と 021 は実 repo を読むので、`repositoryReadContracts` の登録行 (src の変更はそれだけ) と、候補 ID を引用する Red (`it.fails`) を入れる。
 (2) src/ を含まない PR で、`U-DOCSPLIT-*` への 1:1 の昇格とテスト名の引用の書き換えを同時に入れる。
 (3) 実装 PR が `it.fails` を `it` に戻して Green にする。実装 PR は本書に触れない (src を含む PR は `docs/test-design/` の M / D / R を拒否される)。
@@ -27,7 +27,7 @@ updated: 2026-10-26
 - `measureDoc` / `classifyDoc` / `analyzeDocSplit` の行は、path と内容の組、baseline、比較元 baseline、rename の列を直接渡す純粋関数の入力で作る。実 repo のファイルは読まない (020 と 021 を除く)。
 - 行数の境界は、`"x\n".repeat(n)` のような生成した内容で作る。1 行の差で結果が変わる境界値を各上限で使う。
 - 1 つの行は規則を 1 本だけ殺すように、入力の書き方を 1 つだけ変える。
-- 014 と 024 は temp directory に実 git repository を作り、比較元の取得と rename の検出だけを確かめる。
+- 014 と 024 と 031 は temp directory に実 git repository を作り、比較元の取得と rename の検出だけを確かめる。
 - 020 と 021 は実 repo の走査であり、開発 repo を読むテストとして `test-repository-isolation` の登録が要る (上の (1))。
 - 025 と 026 は既存の `l6-fr-coverage` / `l6-completion` の関数へ fixture (temp の repo か文字列) を渡す。実 repo は読まない。
 
@@ -65,6 +65,7 @@ updated: 2026-10-26
 | `CANDIDATE-U-DOCSPLIT-028` | 同じ入力形で、(a) 実測が baseline を超える (`lines` が 500 に対し 501)、(b) `responsibilities` が 20 に対し 21、(c) `lines` は縮み (450) `responsibilities` は増える (21) 行、(c2) 逆向きの混在で `lines` は増え (501) `responsibilities` は縮む (18) 行、(d) baseline に無い新規文書が上限超過、(e) rename の `from` に当たる行 (`big.md` を `sub/big.md` へ rename、旧 path は `sources` に無い)、(f) 種別が変わる rename (`big.md` を `docs/design/harness/L5-detailed-design/big.md` へ rename) | どれも baseline の値を変えず、行も足さない。(a)(b)(c)(c2)(e)(f) の path は `untouched` に載り、(c) は縮んだ `lines`、(c2) は縮んだ `responsibilities` も書かず、行は `{ 500, 20 }` のまま残る。(d) は baseline に現れず、その path が `untouched` に載る (baseline が空で新規 `new.md` が 401 行だけの入力でも `untouched` は空にならない)。(e) は旧 path の行を残し、旧 path と `sub/big.md` の両方が `untouched` に載る。sync 後の `analyzeDocSplit` は (e) で旧 path の `doc-split-stale-baseline` (`missing-file`) を出し、`sub/big.md` が上限超過なら `new-doc-over-limit` も出す (どちらも `untouched` 内)。(f) は `doc-split-class-changed` が残る。それ以外の stale は 0 件。縮小できる別の行が同居していれば、そちらだけが縮む | 増加を黙って書く (generator が歯止めを消す) / 片方の値の増加を、もう片方の縮小で相殺して書く / 新規文書を baseline に載せる / rename の行を消して新 path を違反にする / 種別を変える rename を sync が黙って通す / 1 行の増加で他の縮小を止める |
 | `CANDIDATE-U-DOCSPLIT-029` | (a) 027 の結果へもう一度かける、(b) 入力の `sources` と baseline のキーの順序を入れ替えて 2 回かける、(c) 結果を JSON 文字列にして `parseDocSplitBaseline` へ戻す、(d) 結果のキー順、(e) `sync` が書く JSON 文字列を、実 repo の `docs/governance/doc-split-baseline.json` と同じ書式 (1 文書 1 行、path の昇順) と文字列で比べる | (a) `changes` が空で baseline が同じ、(b) 結果が同じ、(c) 元の baseline と等しく復元できる、(d) path の昇順、(e) 変更の無い baseline を `sync` した出力が現行ファイルと 1 文字も違わない | 冪等でない / 入力順に依存する / 書式が `parseDocSplitBaseline` と食い違う / 並びが決定的でない / 現行書式と違い、並行 PR の衝突を増やす |
 | `CANDIDATE-U-DOCSPLIT-030` | temp の実 git repository で `ut-tdd doc-split sync` を、(a) 縮小だけがある状態、(b) `--dry-run`、(c) 増加の行が混ざる状態、(d) 何も変わらない状態、(e) baseline に行が無い新規文書が上限を超えるだけの状態で実行し、実行前後の変更ファイルを比べる。続けて stale の finding のメッセージを読む | (a) baseline だけが書き換わり exit 0、(b) 何も書かず変更の一覧を出す、(c) 縮小分は書き、増加の行は触れず exit 1、(d) 書かず exit 0、(e) 書かず `untouched` にその path を出して exit 1。stale のメッセージの末尾は `run: ut-tdd doc-split sync`。いずれも `.ut-tdd/` と harness.db は変わらない | baseline 以外を書く / dry-run で書く / 増加や新規超過があっても exit 0 / 新規超過を `untouched` に載せない / 指示を出さない / state を書く |
+| `CANDIDATE-U-DOCSPLIT-031` | temp の実 git repository で、merge-base の commit に `docs/design/harness/L6-function-design/big.md` (500 行 / 見出し 20 個) と、その実測値の baseline を置く。移動先は同じ文書 ID の `dev/docs/design/harness/L6-function-design/big.md` とし、過半の行を書き換えて `git diff -M` が R 行を出さない内容にする (fixture はこの前提を `--name-status` で確かめる)。baseline の行は新 path へ付け替える。(a) 行数と責務の数は同じ、(b) 501 行に増やして baseline も 501 にする、(c) 移動元を残したまま新 path を足す (複製)、(d) 移動先を文書 ID が一致しない名前 (`L6-function-design/other.md`) にする、(e) (a) に上限超過の新規文書を足す | (a) `loadRenamedDocs` は旧 path から新 path の組を返し、`checkDocSplit` の finding は 0 件。(b) `doc-split-baseline-grown`。(c) 組を返さず、`ok=false`。(d) 組を返さず、`doc-split-baseline-grown`。(e) 新規文書に `doc-split-baseline-grown` は関係せず、`new-doc-over-limit` が出る | 書き換えの多い移動を別の文書と扱う / 文書 ID の一致で値の増加まで引き継ぐ / 削除の無い追加を移動と扱う / 削除と追加を文書 ID を見ずに組にする / 引き継ぎが新規の上限超過まで通す |
 
 026 の候補収集は、U-VMSRC-009 と同じ読取・宣言抽出処理に temp repo を渡して観測する。fixture 用の別 collector だけを検証してはならない。900 は temp 内の例示値であり、新しい oracle の宣言ではない。先頭セルは ID だけの plain form と ASCII / 全角括弧注記付きの各形を、quoted と bare のそれぞれについて単独で収集する。見出しも説明付き quoted / bare のそれぞれを単独で収集し、各 fixture の結果にその ID が含まれることを正の対照とする。先頭セルの `参照:` は宣言とせず、コードフェンスの扱いは設計文書 §3 に合わせる。
 
@@ -74,6 +75,7 @@ updated: 2026-10-26
 
 - `U-DOCSPLIT-001`〜`025` は、src/ を含まない昇格 PR で候補 ID から正式 ID へ 1:1 に昇格し、先頭セルの書き直しと Red のテスト名の引用の書き換えを同時に入れた (§1、L6 §8.2 の手順 3)。`U-DOCSPLIT-026` はそれより前の改訂で正式宣言した。026 の既存テスト対応は、Red の `tests/vmodel-source-assets.test.ts:323`、対象外文書等の ID を宣言として収集しない通常テスト `tests/vmodel-source-assets.test.ts:553`、alternate L7 pair の受入 `tests/l6-completion.test.ts:348`、split L7 文書の DDD oracle を読む通常テスト `tests/ddd-tdd-rules.test.ts:172` である。これらは本文からの静的参照であり、新しい oracle 宣言ではない。025 は引き続き `l6-fr-coverage` / `l6-completion` / `U-VMSRC-009` の読み先の直し (L6 §8.2 の手順 1) と同じ PR で、既存関数への fixture のテストとして扱う (実 repo は読まない)。026 の一意性は宣言箇所だけに掛け、本文・他セル・明示的な参照を数えず、重複宣言は同一ファイル内も含めて fail-close する。これは §3 の `l7-topic` 責務数 (表の全セルにある ID family 数) を変更しない。
 - `CANDIDATE-U-DOCSPLIT-027`〜`030` は #2284 (#2280 D) で足した候補で、Red PR で実装と同時に使い、昇格 PR で `U-DOCSPLIT-027`〜`030` へ 1:1 に昇格する (L6 §5.1)。030 は temp の実 git repository だけを使い、実 repo は読まない。
+- `CANDIDATE-U-DOCSPLIT-031` は #2868 で足した候補で、設計の合流後の実装 PR が引用する。temp の実 git repository だけを使う。昇格は src/ を含まない PR で行う。
 - 014 の `found` / `absent` / `unreadable` の 3 値は `loadPreviousDocSplitBaseline` の戻り値の型 (L6 §7) と 1:1 に対応する。
 - 020 は baseline の文書数や特定の値を期待値に持たない (L6 §5: 初期値は Green の base commit で実測して記録する)。分割 PR で文書が上限の内側に入ると baseline の行が消えるが、020 の期待値 (「記録が実測と一致し、各行が上限超え」) は変わらないので、020 は改訂不要である。baseline の初期値を本文の数値で検証する oracle は置かない: 数値が古くなる原因を作らないためである。fixture による成長・縮小・古さの検証は 008〜013 が担う。baseline が `docs/governance/` にあるのは、分割 PR が `src/` を含まず設計書保護 gate (§4) に当たらないようにするためである。
 
