@@ -78,7 +78,7 @@ L7 の文書は、移動表の行 TPR-030 で `docs/test-design/harness/` の直
 
 - **置き場は 2 形だけ**: 旧配置 `docs/test-design/harness/` の直下と、新配置 `dev/docs/test-design/harness/L7-unit/` の直下の `L7-*.md` とする。再帰はしない。別の層の dir、新 root の直下、これらの下位の dir にある file は、L7 の対として認めない。
 - **3 点を同じ集合で決める**: 実 file の列挙、L7 文書の適格性の path 条件、`pair_artifact` の path 条件は、同じ 2 形を使う。frontmatter の条件と逆参照の規則は変えない。
-- **導出**: `src/shared/dual-root-docs.ts` の `layerFileDirs(oldRel, layer)` が、新配置の dir を移動表の行 (`TARGET_PLACEMENT_ROWS` の layer-files の行) から引く。行がちょうど 1 つに決まらなければ例外にし、片方の配置を黙って落とさない。
+- **導出**: `src/shared/dual-root-docs.ts` の `layerFileDirs(oldRel, layer)` が、新配置の dir を移動表の行 (`TARGET_PLACEMENT_ROWS` の layer-files の行) から引く。当たる行が 0 件でも 2 件以上でも例外にし、片方の配置を黙って落とさず、複数の候補から一つを勝手に選ばない。照合する行は第 3 引数で渡せる (省略時は `TARGET_PLACEMENT_ROWS` の `dev/docs/` の行)。本番の呼び出しは省略する。
 - **列挙する範囲**: 2 形のうち実在する dir を全て読む。どちらも無ければ、解決した test-design root の直下を読む (consumer の現在の結果を変えない)。
 - **0 件と欠落**: L7 が 0 件のとき、または対の文書が無いときは not-ready とする。旧配置の path を指したままの `pair_artifact` も、そこに file が無ければ対なしとする。
 - **新旧の両方に同じ文書がある場合**: 既存の `unionDualRootDocs` の契約に従う。文書 ID (`placedDocId`) が同じで内容が違えば例外 (`dual_root_doc_conflict`) とし、doctor は violation にする。内容が同じなら同じ文書とみなして許し、`pair_artifact` がどちらの path を指しても対とする。`unionDualRootDocs` は移動の前後を区別しないので、この検査も区別しない。
@@ -112,6 +112,6 @@ root の候補を足しても、選ばれた root が空なら検査は 0 件で
 | catalog の解決 | `resolveAuthoringSourcePath(repoRoot: string, path: string) => string` | なし | 新 harness root のときは §4.1 の写し (`null` なら root の付け替え)。それ以外は現在と同じ | consumer と旧 harness の結果は不変 | CANDIDATE-U-VROOT-005、CANDIDATE-U-VROOT-007 |
 | 完全一致の照合 | `analyzeDesignDocCrossIntegrity`、`buildTrackedTargetRegistry` | なし | catalog の path と写した path の両方を対象にする | 移動前の結果は不変 | CANDIDATE-U-VROOT-008 |
 | 非空保証 | `resolveVModelRoots(repoRoot: string) => VModelRoots` | `repoRoot` は実 repo の snapshot root | 返った root は実在し、配下の `.md` が 150 件以上 | test に root の文字列を書かない | CANDIDATE-U-VROOT-004、CANDIDATE-U-VROOT-009 |
-| 層の文書の置き場 | `layerFileDirs(oldRel: string, layer: number) => readonly [string, string]` | `oldRel` は旧配置の dir | 旧 → 新の順の dir (末尾は `/`)。行がちょうど 1 つでなければ例外 | 行の定数だけを読む。file system を読まない | CANDIDATE-U-VROOT-014 |
+| 層の文書の置き場 | `layerFileDirs(oldRel: string, layer: number, rows?: readonly TargetPlacementRow[]) => readonly [string, string]` | `oldRel` は旧配置の dir | 旧 → 新の順の dir (末尾は `/`)。行がちょうど 1 つでなければ例外 | 行の定数だけを読む。file system を読まない | CANDIDATE-U-VROOT-014 |
 | L7 の読み取り | `loadL6CompletionInputs(repoRoot: string) => L6CompletionInputs` | `repoRoot` は repo のルート | `l7Docs` は §4.2 の置き場の `L7-*.md` 全件。同じ文書 ID で内容が違えば例外 | 再帰しない。移動前と consumer の結果は不変 | CANDIDATE-U-VROOT-010、011、013、015 |
 | L7 の対の判定 | `analyzeL6Completion(inputs: L6CompletionInputs) => L6CompletionResult` | `l7Docs` は上の結果 | §4.2 の置き場に無い path を対と認めない。L7 が 0 件なら not-ready | frontmatter と逆参照の規則は不変 | CANDIDATE-U-VROOT-010〜013 |
