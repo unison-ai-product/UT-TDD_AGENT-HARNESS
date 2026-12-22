@@ -10,7 +10,7 @@ related_l0: docs/governance/harness-policy.md
 issue: 2556
 ---
 
-> **L6 contract marker**: `checkPolicyStageA(input: PolicyStageAInput) => PolicyStageAResult`、`extractPolicyJudgement(logText: string) => Outcome<PolicyJudgement>`、`evaluatePolicyGate(input: PolicyGateInput) => PolicyGateDecision` は unit-test-granularity contracts である。再編の移動を扱う `readProvenMoves(git, { mergeBase, head }, pin) => ReadonlyMap<string, string>` と `projectBaselineMoves(baseText, moves) => string` も同じである (§5「再編の移動」。未実装の目標契約)。DbC は §8。oracle は対の L7 (`CANDIDATE-U-HPG-001〜052` と live 受入 `CANDIDATE-ST-HPG-001 / 002`) が固定する。
+> **L6 contract marker**: `checkPolicyStageA(input: PolicyStageAInput) => PolicyStageAResult`、`extractPolicyJudgement(logText: string) => Outcome<PolicyJudgement>`、`evaluatePolicyGate(input: PolicyGateInput) => PolicyGateDecision` は unit-test-granularity contracts である。再編の移動を扱う `readProvenMoves(git, { mergeBase, head }, pin) => ReadonlyMap<string, string>` と `projectBaselineMoves(baseText, moves) => string` も同じである (§5「再編の移動」。未実装の目標契約)。DbC は §8。oracle は対の L7 (`CANDIDATE-U-HPG-001〜055` と live 受入 `CANDIDATE-ST-HPG-001 / 002 / 003`) が固定する。
 
 # Harness Policy Guard — 関数設計 (issue #2556)
 
@@ -129,7 +129,7 @@ status は commit (head) ごとに付く。新しい head には前の head の 
 
 status projection は、現在の exact head に束縛された最新の順序確定済み custody receipt が `POLICY: PASS` の場合にだけ `success` にできる。同じ head の有効な再審による最新 PASS は、その head の policy hold を解消する。新 head は旧 head の PASS / violation を継承しない。最新 receipt が欠落・無効・順序不明なら、古い PASS を選んで success にしない。
 
-**判定が意味を持つ範囲**: 上の処理は、request に変更の本文と指示が入っていて、reviewer が実際に判定したときだけ意味を持つ。unit の oracle が証明するのは配線 (request の中身、抽出、状態の遷移、gate の拒否) だけである。policy guard 対象内の意味判定は固定コーパスを実際の reviewer に通す live 受入 oracle (`CANDIDATE-ST-HPG-001`) で、対象外の設計 PR を通常 review が止めることは独立の live oracle (`CANDIDATE-ST-HPG-002`) で確認する。
+**判定が意味を持つ範囲**: 上の処理は、request に変更の本文と指示が入っていて、reviewer が実際に判定したときだけ意味を持つ。unit の oracle が証明するのは配線 (request の中身、抽出、状態の遷移、gate の拒否) だけである。policy guard 対象内の意味判定は固定コーパスを実際の reviewer に通す live 受入 oracle (`CANDIDATE-ST-HPG-001`) で、対象外の設計 PR を通常 review が止めることは独立の live oracle (`CANDIDATE-ST-HPG-002`) で、行の原文と対象の対応が無い移動を拒否することは `CANDIDATE-ST-HPG-003` で確認する。
 
 **重大度と回復**: `POLICY:` の機械文法は既存の `POLICY: PASS` / `POLICY: VIOLATION HP-...` を維持し、重大度は既存 finding の `correctness` / `preference` と P1 / P2、`VERDICT: FLAG` / `PASS-WEAK` に載せる。critical/high の correctness finding は FLAG で保留し PR を開いたままにする。medium の preference は P2 / PASS-WEAK と follow-up issue、low は記録のみとする。critical/high は検査無効化・fail-close解除・認可迂回・人手ゲート追加・証跡偽装 (critical)、または検出力/独立性/証跡を代替なしに下げる場合 (high)。対象 PR の現在の exact head で、最新の完了 custody audit event が有効な admission 済み非著者 family receipt と `POLICY: PASS` を示すなら、その head の policy hold は解消する。最新性は既存 audit JSONL の追記順だけから決め、欠落・不整合・無効な最新 event や順序不明がある場合に古い PASS を選ばない。旧 head の記録は現在 head に作用しない。通常 review の correctness finding は別責務の既存 `evaluateMergeGate` が引き続き blocking する。引用・tuple・新しい verdict 行書式・台帳は追加しない。コード指摘を本文指摘として扱わず、弱い設計選好だけで correctness violation にしない。
 
@@ -213,19 +213,23 @@ L7 の追加候補 `CANDIDATE-U-HPG-031〜037` は、本書で定義した回復
 2. その要素の `target_digest` が、PR の head 時点の `policyPath` (head 側の blob) の sha256 と一致する (revision の束縛。指示は変更後の本文そのものを名指しするので、同じ PR で本文が変わった後の head、別の変更への流用はできない: AC-001 (d))。
 3. 変更する対象 path が、その行に名指しされた path の範囲内である。
 
-発話が変更の内容に対応するか (意味) は、本書 §6 の `POLICY:` 行が既存の review の中で判定する。追加の呼び出し・人の操作は足さない。判定に使う台帳の行は、段 B の request に変更の本文と一緒に入れる (§6 の既存の入口)。
+発話が変更の内容に対応するか (意味) は、本書 §6 の `POLICY:` 行が既存の review の中で判定する。request には、`policyPath` を変える PR のとき、行の原文と変更する対象との対応を確かめ、確かめられなければ `POLICY: VIOLATION HP-008` と書く指示を入れる。追加の呼び出し・人の操作は足さない。判定に使う台帳の行は、段 B の request に変更の本文と一緒に入れる (§6 の既存の入口)。
 
 **再編の一括移動 PR の行** (#2868)。再編の移動 PR も `policyPath` を改名するので、上の 1〜3 をそのまま満たす行を要する。検査は変えず、行を機械で作る。
 
-- **根拠**: 行は、再編そのものを指示した既存の PO 決定の行 (V4D-110、工程 ④) に `policy_changes` を足す。新しい PO の発話も、PO の作業も求めない。足してよいのは、`policyPath` の差分が移動表による参照 path の書き換えだけのときに限る。不変条件の文面が 1 字でも変わるなら、V4D-110 は根拠にならず、その改訂を指示した別の PO 決定を要する。
+- **根拠**: 使える行は、上の出どころの要件をそのまま満たすものだけである。PO の発話の原文があり、その発話と、変更する対象 (ポリシー文書の移動と、本文の参照 path の書き換え) との対応を確かめられることを要する。再編の実施や順序だけを指示した決定 (V4D-110 など) と、置き場所の構成だけを決めた決定は、それだけでは根拠にならない。機械で作る path の一覧と digest は変更の内容を示すもので、PO の意思は示さない。対応は、行を足す PR の review と段 B が確かめる。確かめられなければ、行を足す PR は FLAG、移動 PR の段 B は `POLICY: VIOLATION HP-008` とする。使える決定が無い間は、移動 PR を進めない。不変条件の文面が変わる場合は、その改訂を指示した決定を別に要する。
 - **`policy_changes` の要素**: 1 つの行に、移動 PR が変える対象 path (§4) をすべて入れる。移動する文書の旧 path と新 path の両方、および移動しないが参照が書き換わる対象 path (`CLAUDE.md` など) を含む。複数の行に分けない (3 は 1 つの行の範囲で照合する)。`target_digest` は、その path の移動後の本文の sha256 とする。旧 path の要素には、移動先の本文の値を書く。
 - **digest が縛る範囲**: 段 A が照合する digest は `policyPath` の本文だけである。ほかの対象 path は、行が名前を許すだけで、本文は縛らない。本文は、設計書保護 gate の期待 tree との一致 (`design-protection-restructure-move.md` §5・§6)、baseline の比較 (§5)、段 B の review が見る。このため、対象 path を手編集の一覧 (同書 §4) に載せない。
+- **承認の記録を変えない**: 決定台帳の全行について、`policy_changes` の (`decision_id`, `pr`, `path`, `target_digest`) の多重集合が、移動の前後で一致しなければならない。対象は新しく足す行だけではない。合流済みの PR を承認した既存の行 (V4D-118 など) の path が書き換わると、過去の承認の記録が変わる。
+  - このため、全行の `policy_changes[].path` の出現は、旧 path も新 path も書き換えない。`T0` の台帳から出現の位置ごとに解決表の `keep` を機械で生成する (`restructure-codemod.md` §6)。path の名前で一括して残さない。
+  - 変換器の成功は、この一致の証拠にならない。新 path だけを `keep` にすると、旧 path が新 path へ書き換わって重複し、変換は成功するのに名指しした path が減る。新しい行だけを `keep` にすると、既存の行が変わる。
+  - 台帳のほかの項目 (`out_of_scope_reason` など) に出る path は、この契約の対象ではない。一律に `keep` にせず、変換器の通常の規則で扱う。
 - **順序**: 台帳は merge-base 側から読まれ、台帳自身も移動表の対象なので、行は移動表の `base_commit` (`T0`) に含まれていなければならない。`T0` の後に台帳を変えると `restructure-base-advanced` になる。
   1. 移動 PR を、中身の変更が無い commit で先に draft で作り、PR 番号を確保する。以後は同じ PR と branch を使い、作り直さない (番号が変わると行が無効になる)。
   2. `T0` の候補で変換器を実行し、変わる対象 path の集合と、移動後の本文の digest を求める。その値で台帳の行を足す PR を、通常の非著者 review を通して合流する。PR には、再計算の手順と、`policyPath` の差分の全文を載せる。
-  3. 合流後の `main` を `T0` にし、変換器をもう一度実行する。変わる対象 path がすべて行に入り、`policyPath` の digest が一致することを確かめる。行にだけ有る path は妨げにならない。
-  4. 欠けた path が有る、または digest が違えば、2 へ戻って行を作り直し、`T0` を取り直す。古い行を残したまま進めない。
+  3. 合流後の `main` を `T0` にし、その台帳から `keep` を生成し直して、変換器をもう一度実行する。変わる対象 path がすべて行に入り、`policyPath` の digest が一致し、変換の前後で上の多重集合が一致することを確かめる。行にだけ有る path は妨げにならない。
+  4. 欠けた path が有る、または digest が違えば、2 へ戻って行を作り直し、`T0` を取り直す。多重集合だけが違えば、解決表を直して 3 をやり直す。古い行を残したまま進めない。
   5. 一致したら、移動表の凍結と pin の手順 (同書 §4) に進み、変換器の出力を 1 の branch へ merge commit で取り込む (force push をしない)。
 - 件数は `T0` で変わるので、本書にも台帳の要約にも固定値を書かない。
 
-**実装 PR がすること**: (1) `ProvenancePort.verify` の入力を、base の台帳の本文と、head 側の `policyPath` の sha256 に置き換え、`PoInstructionRecord` の `origin` / `quote` / `headSha` を削除する (自己申告の項目は使わない)。(2) `policy-guard-cli.ts` が base の台帳を `git show` で読み、port に渡す。(3) `v4-ledger-check.mjs` に `policy_changes` の形の検査を足す。hook・台帳・保管場所の新設はしない。
+**実装 PR がすること**: (1) `ProvenancePort.verify` の入力を、base の台帳の本文と、head 側の `policyPath` の sha256 に置き換え、`PoInstructionRecord` の `origin` / `quote` / `headSha` を削除する (自己申告の項目は使わない)。(2) `policy-guard-cli.ts` が base の台帳を `git show` で読み、port に渡す。(3) `v4-ledger-check.mjs` に `policy_changes` の形の検査と、移動の前後の 2 つの台帳を受け取って多重集合を比べる検査 (不一致なら失敗) を足す。hook・台帳・保管場所の新設はしない。
