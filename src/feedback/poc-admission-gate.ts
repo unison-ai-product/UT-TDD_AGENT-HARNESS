@@ -16,7 +16,8 @@ export function pocAdmissionReasons(
     return evaluatePocMergeAdmission(readFacts(pr)).reasons;
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);
-    return [`poc_admission_unavailable:${detail}`];
+    // reason は `,` 区切りで連結するので、detail 内の `,` は別の reason に見えないよう置き換える。
+    return [`poc_admission_unavailable:${detail.replaceAll(",", ";")}`];
   }
 }
 

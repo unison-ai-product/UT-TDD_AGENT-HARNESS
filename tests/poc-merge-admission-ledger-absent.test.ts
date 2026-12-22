@@ -92,6 +92,18 @@ describe("PoC 台帳の不在と取得失敗の区別 (UTV4-AC-027 (a)(b))", () 
     const m = await load();
     expectUnavailable(m, ghFake({ ...PRESENT, prError: "HTTP 502" }), "pr view");
     expectUnavailable(m, ghFake({ ...PRESENT, issueError: { 10: "HTTP 502" } }), "issue view");
+    // 例外 message の `,` で reason が 2 つに割れない。
+    const prError = "Command failed: gh pr view 465 --json headRefName,baseRefName,body";
+    const g = gate(() => m.readPocAdmissionFacts(465, ghFake({ ...PRESENT, prError }).runGh));
+    try {
+      seedReview(g.root, "PASS");
+      const r = runPrMerge({ repoRoot: g.root, pr: 465, now: () => now, ports: g.port });
+      expect(r.reason.split(",")).toEqual([
+        "poc_admission_unavailable:Command failed: gh pr view 465 --json headRefName;baseRefName;body",
+      ]);
+    } finally {
+      g.cleanup();
+    }
   });
 
   it("CANDIDATE-U-POCADM-029: 台帳が不在の poc/x -> main は admission の対象外だが、poc-no-main-merge guard は拒否する", async () => {
