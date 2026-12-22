@@ -16,7 +16,7 @@ owner: PM
 > | 関数 | Signature | pre | post | invariant | oracle |
 > |---|---|---|---|---|---|
 > | `scanReferences` → `planReferenceRewrites` → `evaluateStaticGate` / `evaluateRightArmStaticGate` → `loadCompiledRightArmRegistry` → `compileRightArmContract` | `scanReferences({ repo, baseCommit, moves, effectiveTree? }) => ReferenceScan`; `planReferenceRewrites({ hits, moves, resolutions }) => ReferenceRewritePlan`; `evaluateStaticGate(input: StaticGateInput & { hMoveCheck?: HMoveContractCheckInput; hMoveContext?: HMoveEvidenceContext }) => StaticGateResult`; `evaluateRightArmStaticGate(gate, repoRoot, hMoveCheck?) => { passed: boolean; messages: string[] }`; `loadCompiledRightArmRegistry(repoRoot = process.cwd(), sourceText?: string) => CompiledRightArmRegistry`; `compileRightArmContract(raw) => CompiledRightArmRegistry` | 凍結済み Git T0、#2323 が参照する placement move table、正本 v1 contract、FR-066 mapping がある。未解決の reference hit がない | H_move の移動対象・書換先・契約YAMLの読取pathは凍結 move table の実 `from` / `to` のみから導く。H_move は schema v1 のまま保持する。schema v2 の path-only compiler 入力は H_move 契約の一時 copy で作り、schema marker 以外の値を変えない。最終層切替入力は schema v2 とし L0-L14 と G11/G12 の統合を検査する | v1 `compileRightArmContract` の入力/出力と `docs/` path 検査は不変。v2 は正規 `docs/` / `dev/docs/` と、path-only旧 topology / 最終 layer topology を各段階で検査する。H_move の doctor/gate 経路も表で契約YAML pathを選び、保存済みpathを一度だけ読み、T0から独立導出した期待値と比較する。G11/G12 両証跡と L3-L12 正本 pair を保つ | `CANDIDATE-U-LGTRANS-001`〜`009` |
-> | 記録が引用した path の実在 | `citedPathExists(repoRoot: string, citedPath: string) => boolean` | `citedPath` は記録の原文の repo 相対 path | `resolveTemplateSourcePath` が返す path が実在すれば真。新旧どちらの配置にも無ければ偽 | 写しは既存の目標構造の行だけから導く。記録の本文を変えない。移動前の結果は不変 | `CANDIDATE-U-LGTRANS-010`〜`012` |
+> | 記録が引用した path の実在 | `citedPathExists(repoRoot: string, citedPath: string) => boolean` | `citedPath` は記録の原文の repo 相対 path | `resolveTemplateSourcePath` が返す path が実在すれば真。新旧どちらの配置にも無ければ偽 | 写しは既存の目標構造の行だけから導く。記録の本文を変えない。移動前の結果は不変 | `CANDIDATE-U-LGTRANS-010`〜`013` |
 
 # vmodel 層番号切替と gate 証跡保全 — 機能設計 (Issue #2848)
 
@@ -47,7 +47,8 @@ owner: PM
 
 - **解決**: `src/shared/design-root.ts` の `citedPathExists(repoRoot, citedPath)` だけを使う。中身は既存の `resolveTemplateSourcePath` (`template-governance-dual-root.md` §2・§3.1: 写した path が実在すればそれ、無ければ元の path) と実在確認である。検査ごとに独自の写しや判定を足さない。
 - **使う検査**: `fr-roadmap-coverage`、`cycle-p4-verification`、`l14-close-audit`、`g8-integration-workflow`、`g9-system-workflow`、`g10-ux-workflow` の 6 つ。`validateG8IntegrationEvidenceManifest` を通る G11〜G14 の証跡も同じ規則になる。
-- **失敗の条件**: どちらの配置にも無い path は、従来どおり各検査の違反にする。G8/G9/G10 の repo 外 path の拒否は、写す前の元の path で判定する。
+- **適用しない例外**: `cycle-p4-verification` が引用する `.ut-tdd/harness.db` は、git で追跡しない再構築可能な生成物なので、本規則の対象にしない。現在の `pathExists` の判定をそのまま保つ。`.ut-tdd/` と `src/state-db/projection-writer.ts` の両方が実在すれば、DB file が無くても実在扱いとし、どちらかが無ければ `missing_evidence_path` とする。例外はこの検査のこの 1 path だけで、`citedPathExists` には入れない。
+- **失敗の条件**: 上の例外を除き、どちらの配置にも無い path は、従来どおり各検査の違反にする。G8/G9/G10 の repo 外 path の拒否は、写す前の元の path で判定する。
 - **変えないもの**: 許可 prefix は元の path で判定し、移動先 (`dev/docs/` など) の直接記述は許可しない。`evidencePathExists` が渡された検査4では、上の凍結表の resolver だけを使い、本規則を使わない。
 - **変換指示で済むもの (実装しない)**: 記録の原文と比べる文字列は、解決表で `keep` にする。対象は、G8/G9/G10 の許可 prefix の `"tests/"` 3 出現 (上記)、`cycle-p4-verification` と `l14-close-audit` が引用を拾う条件の `"tests/"` 各 1 出現、`l14-close-audit` の `REQUIRED_EVIDENCE_BY_ITEM` にある移動対象の path である。拾う条件を書き換えると、旧 path の引用は違反にならず、黙って照合から外れる。
 
