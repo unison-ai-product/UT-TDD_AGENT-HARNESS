@@ -8,6 +8,11 @@ import { removeTestTree } from "./temp-tree.ts";
 /** blind-review の委譲が diff と oracle を読める一時 repo (`origin/main` の ref を持つ)。 */
 export const BLIND_ORACLE_PATH = "docs/design/blind-oracle.md";
 export const BLIND_TASK = JSON.stringify({ oraclePaths: [BLIND_ORACLE_PATH] });
+/** provider judgment の合成が HEAD から読む project identity。 */
+export const PROJECT_IDENTITY_FILES = {
+  "ut-tdd.project.json":
+    '{"schema_version":"ut-tdd.project/v1","repository_identity":"acme/widget"}\n',
+};
 
 export function git(repo: string, ...args: string[]): string {
   return execFileSync(

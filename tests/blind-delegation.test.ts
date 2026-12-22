@@ -13,6 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { registerDelegationCommands } from "../src/cli/delegation.ts";
 import { deriveRereviewTarget } from "../src/feedback/blind-rereview.ts";
 import { consumeLiveReview } from "../src/feedback/live-review-projection.ts";
+import { composeProviderJudgment } from "../src/feedback/provider-judgment-composition.ts";
 import { resolveRepositoryRoot } from "../src/feedback/repository-root.ts";
 import { issueReviewRequest } from "../src/feedback/review-attestation.ts";
 import {
@@ -30,6 +31,7 @@ import {
   commitFiles,
   git,
   initBlindReviewRepo,
+  PROJECT_IDENTITY_FILES,
 } from "./support/blind-review-repo.ts";
 import { useFakeProviderBins } from "./support/review-home-fixture.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
@@ -434,6 +436,26 @@ describe("(b) 再検対象は custody から導く", () => {
     expect(derive()).toEqual({ kind: "rereview", previousHead: h2, findings: ["latest"] });
     appendReviewCustodyAudit(root, event("6", h1, "unused", { blockingFindings: [] }));
     expect(derive()).toEqual({ kind: "initial" });
+  });
+
+  it("CANDIDATE-U-SRDEN-022: 再検用の欄を持つ completed を provider judgment も読み、欄の型と PR の不一致は拒否する", async () => {
+    const { root, head } = repository({ base: PROJECT_IDENTITY_FILES });
+    git(root, "remote", "add", "origin", "https://github.com/acme/widget.git");
+    run(root, blindArgs(head, BLIND_TASK), FLAG_A);
+    const path = reviewCustodyAuditPath(root);
+    const audit = readFileSync(path, "utf8");
+    const completed = audit.split("\n").find((line) => line.includes('"attempt_completed"'));
+    const { requestDigest, pr, blockingFindings } = JSON.parse(completed ?? "{}");
+    expect({ pr, blockingFindings }).toEqual({ pr: 2480, blockingFindings: ["指摘A"] });
+    const compose = () => composeProviderJudgment({ repoRoot: root, requestDigest, attempt: 1 });
+    await expect(compose()).resolves.toMatchObject({ ok: true });
+    writeFileSync(path, audit.replace('"pr":2480', '"pr":9999'), "utf8");
+    await expect(compose()).resolves.toEqual({ ok: false, reason: "identity_mismatch" });
+    writeFileSync(path, audit.replace('["指摘A"]', "[1]"), "utf8");
+    await expect(compose()).resolves.toEqual({
+      ok: false,
+      reason: "invocation_fact_schema_invalid",
+    });
   });
 
   it("CANDIDATE-U-SRDEN-023: 無関係な B は preference なら通り、接頭辞の無い correctness は receipt なし", () => {
