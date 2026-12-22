@@ -73,6 +73,11 @@ describe("change-impact lint", () => {
       missingTest: true,
       ok: false,
     });
+
+    const movedTestDesignOnly = analyzeChangeImpact({
+      changedFiles: ["src/lint/foo.ts", "dev/docs/test-design/harness/L7-x.md"],
+    });
+    expect(movedTestDesignOnly.hasTestUpdate).toBe(true);
   });
 
   it("ignores documentation-only changes", () => {

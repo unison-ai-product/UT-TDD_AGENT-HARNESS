@@ -11,6 +11,8 @@ describe("resolveSkillFiles root placement", () => {
     const oldRoot = mkdtempSync(join(tmpdir(), "ut-skills-old-root-"));
     const sourceRoot = mkdtempSync(join(tmpdir(), "ut-skills-source-root-"));
     const packRoot = mkdtempSync(join(tmpdir(), "ut-skills-pack-root-"));
+    const missingPackageRoot = mkdtempSync(join(tmpdir(), "ut-skills-missing-package-"));
+    const missingProfileRoot = mkdtempSync(join(tmpdir(), "ut-skills-missing-profile-"));
     const placedRoot = placedRootDir("skills");
     if (!placedRoot) throw new Error("skills placement root is unavailable");
 
@@ -31,6 +33,12 @@ describe("resolveSkillFiles root placement", () => {
       writeFileSync(join(packRoot, "package.json"), '{"utTdd":{"artifactProfile":"pack"}}', "utf8");
       writeFileSync(join(packRoot, placedRoot, "not-consumer.md"), "ignored", "utf8");
 
+      mkdirSync(join(missingPackageRoot, placedRoot), { recursive: true });
+      writeFileSync(join(missingPackageRoot, placedRoot, "not-consumer.md"), "ignored", "utf8");
+      mkdirSync(join(missingProfileRoot, placedRoot), { recursive: true });
+      writeFileSync(join(missingProfileRoot, "package.json"), '{"name":"consumer"}', "utf8");
+      writeFileSync(join(missingProfileRoot, placedRoot, "not-consumer.md"), "ignored", "utf8");
+
       expect(resolveSkillFiles(oldRoot, []).map((file) => file.absolutePath)).toEqual([
         join(oldRoot, "skills", "legacy.md"),
       ]);
@@ -38,10 +46,14 @@ describe("resolveSkillFiles root placement", () => {
         join(sourceRoot, placedRoot, "moved.md"),
       ]);
       expect(resolveSkillFiles(packRoot, [])).toEqual([]);
+      expect(resolveSkillFiles(missingPackageRoot, [])).toEqual([]);
+      expect(resolveSkillFiles(missingProfileRoot, [])).toEqual([]);
     } finally {
       removeTestTree(oldRoot);
       removeTestTree(sourceRoot);
       removeTestTree(packRoot);
+      removeTestTree(missingPackageRoot);
+      removeTestTree(missingProfileRoot);
     }
   });
 });
