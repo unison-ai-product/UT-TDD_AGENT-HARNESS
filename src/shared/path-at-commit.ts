@@ -20,7 +20,7 @@ export function pathAtCommit(git: GitRead, commit: string, path: string): string
     git(["ls-tree", "-r", "-z", "--name-only", "--full-tree", commit, "--", ...specs])
       .split("\0")
       .filter((entry) => entry !== "");
-  if (list(path).includes(path)) return path;
+  if (list(path).length > 0) return path;
   const id = placedDocId(path);
   if (!id.startsWith(DOC_ID_PREFIX)) return null;
   const same = list(...dualRootDirs("docs")).filter((entry) => placedDocId(entry) === id);
