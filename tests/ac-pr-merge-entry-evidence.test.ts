@@ -7,6 +7,7 @@
  *   型付き理由で deny する。(b): CI が green でない HEAD への PASS では merge しない。
  * - UTV4-AC-062 (a): verdict の無い merge は deny する (既存 U-RVMG-003 を引用、ここでは merge 未実行も確かめる)。
  */
+
 import { execFileSync } from "node:child_process";
 import {
   existsSync,
@@ -35,6 +36,7 @@ import {
   beginReviewAttempt,
   hasTerminalReviewReceipt,
 } from "../src/feedback/review-verdict-custody.ts";
+import { noPocFacts } from "./fixtures/merge-ports.ts";
 import { okAttestation } from "./support/review-attestation-namespaces.ts";
 
 const head = "a".repeat(40);
@@ -99,6 +101,7 @@ function run(root: string, getFacts: () => MergeGateFacts = () => facts()) {
     readAdmission: () => ({ author: "alice", admitter: "bob" }),
     readHoldFacts: () => ({ prLabels: [], issues: [], unreadable: [], labelsReadable: true }),
     readPolicyFacts: () => ({ changedPaths: [], statuses: [] }),
+    readPocAdmissionFacts: noPocFacts,
     getPullRequest: getFacts,
     mergePullRequest: () => {
       merged = true;

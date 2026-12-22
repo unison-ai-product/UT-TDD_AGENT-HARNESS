@@ -1,11 +1,29 @@
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   createIsolatedDoctorRunner,
   type IsolatedDoctorProcess,
 } from "../src/restructure/isolated-doctor-runner.ts";
+
+const NPM_CI_ARGS = ["ci", "--ignore-scripts", "--no-audit", "--no-fund", "--prefer-offline"];
+
+// 引数の部分一致で判定しない。doctor 呼び出しの引数には mkdtemp の乱数名を含む path が入る。
+function isNpmCi({ command, args }: { command: string; args: readonly string[] }): boolean {
+  const windows = process.platform === "win32";
+  const expected = windows ? ["/d", "/s", "/c", `npm ${NPM_CI_ARGS.join(" ")}`] : NPM_CI_ARGS;
+  return (
+    (windows ? basename(command).toLowerCase() === "cmd.exe" : command === "npm") &&
+    args.length === expected.length &&
+    expected.every((value, index) => args[index] === value)
+  );
+}
+
+// 名前に "ci" を含む dir で全ケースを走らせ、path の部分一致による誤判定を毎回検出する。
+function makeParent(): string {
+  return mkdtempSync(join(tmpdir(), "doctor-runner-ci-"));
+}
 
 describe("isolated doctor runner", () => {
   it.each([
@@ -13,7 +31,7 @@ describe("isolated doctor runner", () => {
     "git_index_file",
     "Git_Index_File",
   ] as const)("drops inherited %s and preserves ordinary doctor findings", async (gitIndexKey) => {
-    const parent = mkdtempSync(join(tmpdir(), "doctor-runner-"));
+    const parent = makeParent();
     const root = join(parent, "checkout");
     mkdirSync(join(root, ".git"), { recursive: true });
     const calls: Array<{ command: string; args: readonly string[]; cwd: string }> = [];
@@ -33,7 +51,7 @@ describe("isolated doctor runner", () => {
           signal: null,
         };
       }
-      if (args.some((arg) => arg.includes("ci"))) {
+      if (isNpmCi({ command, args })) {
         return { status: 0, stdout: "", stderr: "", signal: null };
       }
       return {
@@ -68,10 +86,10 @@ describe("isolated doctor runner", () => {
   });
 
   it("distinguishes dependency installation failure from a doctor result", async () => {
-    const parent = mkdtempSync(join(tmpdir(), "doctor-runner-"));
+    const parent = makeParent();
     const root = join(parent, "checkout");
     mkdirSync(join(root, ".git"), { recursive: true });
-    const run: IsolatedDoctorProcess = ({ args }) => {
+    const run: IsolatedDoctorProcess = ({ command, args }) => {
       if (args[0] === "rev-parse") {
         return {
           status: 0,
@@ -80,7 +98,7 @@ describe("isolated doctor runner", () => {
           signal: null,
         };
       }
-      if (!args.some((arg) => arg.includes("ci"))) {
+      if (!isNpmCi({ command, args })) {
         return { status: 1, stdout: "", stderr: "", signal: null };
       }
       return { status: 2, stdout: "", stderr: "offline\n", signal: null };
@@ -95,7 +113,7 @@ describe("isolated doctor runner", () => {
   });
 
   it("rejects a failed git root check even when it prints a plausible path", async () => {
-    const parent = mkdtempSync(join(tmpdir(), "doctor-runner-"));
+    const parent = makeParent();
     const root = join(parent, "checkout");
     mkdirSync(join(root, ".git"), { recursive: true });
     const run: IsolatedDoctorProcess = ({ args }) => ({
@@ -114,7 +132,7 @@ describe("isolated doctor runner", () => {
   });
 
   it("rejects a shared git common-dir and a Node startup error", async () => {
-    const parent = mkdtempSync(join(tmpdir(), "doctor-runner-"));
+    const parent = makeParent();
     const root = join(parent, "checkout");
     const other = join(parent, "other");
     mkdirSync(join(root, ".git"), { recursive: true });
@@ -125,7 +143,7 @@ describe("isolated doctor runner", () => {
       stderr: "",
       signal: null,
     });
-    const startupFailure: IsolatedDoctorProcess = ({ args }) => {
+    const startupFailure: IsolatedDoctorProcess = ({ command, args }) => {
       if (args[0] === "rev-parse") {
         return {
           status: 0,
@@ -134,7 +152,7 @@ describe("isolated doctor runner", () => {
           signal: null,
         };
       }
-      return args.some((arg) => arg.includes("ci"))
+      return isNpmCi({ command, args })
         ? { status: 0, stdout: "", stderr: "", signal: null }
         : {
             status: 1,
@@ -143,7 +161,7 @@ describe("isolated doctor runner", () => {
             signal: null,
           };
     };
-    const emptyFailure: IsolatedDoctorProcess = ({ args }) => {
+    const emptyFailure: IsolatedDoctorProcess = ({ command, args }) => {
       if (args[0] === "rev-parse") {
         return {
           status: 0,
@@ -152,11 +170,11 @@ describe("isolated doctor runner", () => {
           signal: null,
         };
       }
-      return args.some((arg) => arg.includes("ci"))
+      return isNpmCi({ command, args })
         ? { status: 0, stdout: "", stderr: "", signal: null }
         : { status: 1, stdout: "", stderr: "", signal: null };
     };
-    const okOnlyFailure: IsolatedDoctorProcess = ({ args }) => {
+    const okOnlyFailure: IsolatedDoctorProcess = ({ command, args }) => {
       if (args[0] === "rev-parse") {
         return {
           status: 0,
@@ -165,7 +183,7 @@ describe("isolated doctor runner", () => {
           signal: null,
         };
       }
-      return args.some((arg) => arg.includes("ci"))
+      return isNpmCi({ command, args })
         ? { status: 0, stdout: "", stderr: "", signal: null }
         : {
             status: 1,
