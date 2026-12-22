@@ -12,7 +12,7 @@ issue: 2939
 owner: PM
 ---
 
-> **L6 contract marker**: `buildCodexLaneNotice(input) => string | undefined`、`evaluateCodexSpawn(input, latest) => GuardDecision` は unit-test-granularity contract である (未実装の目標契約。関数名は実装で変えてよい)。oracle は `docs/test-design/harness/L7-codex-gui-lane-model-currency-test-design.md` の `CANDIDATE-U-CXGUI-001`〜`012` が固定する。
+> **L6 contract marker**: `buildCodexLaneNotice(input) => string | undefined`、`evaluateCodexSpawn(input, latest) => GuardDecision` は unit-test-granularity contract である (未実装の目標契約。関数名は実装で変えてよい)。oracle は `docs/test-design/harness/L7-codex-gui-lane-model-currency-test-design.md` の `CANDIDATE-U-CXGUI-001`〜`016` が固定する。
 
 # Codex GUI lane のモデルを最新世代に保つ - 機能設計 (Issue #2939)
 
@@ -50,6 +50,8 @@ GUI に同梱の engine 0.179.0 を `codex exec` で動かし、一時 directory
 | `tool_input` | `task_name`、`fork_turns`、`model`、`reasoning_effort`、暗号化された `message`。`subagent_type` は無い |
 | PreToolUse の終了コード 2 | 起動は拒否され、stderr の文が呼び出し元のモデルに返る |
 | SessionStart、UserPromptSubmit の入力 | root の `model` と `transcript_path` がある。effort は無い |
+| 一覧に無い ID (`gpt-9-luna`、`gpt-5.5`) での `spawn_agent` | engine が `Unknown model` で拒否し、subagent は起動しない。別のモデルへの置き換えは起きない |
+| `spawn_agents_on_csv` | GUI の 0.179.0 と npm の 0.166.0 の実行ファイルに、この名前は無い |
 | transcript の最後の `turn_context` | その時点の `effort` がある (SessionStart でも読めた) |
 | SessionStart、UserPromptSubmit の stdout | モデルの文脈に入り、モデルが引用できた |
 
@@ -66,11 +68,13 @@ matcher だけを直すと、既存の判定 (G5) は Claude の系列しか知�
 
 どのモデルを指揮に使うかは、harness は判定しない。選ばれた系列の中で、最新かどうかだけを見る。
 
-## 4. root lane への知らせ
+## 4. root lane への知らせと記録の用意
 
 ### 4.1 時点
 
 既存の SessionStart (`session start`) に加え、UserPromptSubmit でも出す。GUI の lane は、11 月に始めた thread が今も動いているように長く続くので、SessionStart だけでは世代の交代に気づけない。UserPromptSubmit の Codex への配線は `lane-addressed-notification-ledger.md` (#1970) も予定しており、1 つの入口を共用する。
+
+知らせの前に、4 系列の最新の記録が無いか 1 時間より古ければ、一覧を 1 回取得して 4 系列分をまとめて保存する。これにより、最初の subagent を起動する前に、比較に使う記録がある状態になる。取得は SessionStart では 30 秒、UserPromptSubmit では 15 秒で打ち切る。取得に失敗したら、次の取得は 5 分後以降の prompt まで待つ。
 
 対象は、transcript の `session_meta` が GUI (`originator: codex_vscode`) で、subagent ではない thread だけとする。補助の CLI 実行には出さない。
 
@@ -86,7 +90,7 @@ matcher だけを直すと、既存の判定 (G5) は Claude の系列しか知�
 
 ### 4.3 失敗したとき
 
-最新の ID を求められないときは、「最新を確かめられない」と理由を出す。古い ID を最新として出さない。知らせの処理の失敗で session は止めない。
+最新の ID を求められないときは、「最新を確かめられない」と理由を出す。古い ID を最新として出さない。知らせと取得の失敗で、session や prompt は止めない。subagent の起動を通すかどうかは §5 だけが決める。このとき知らせには、subagent の起動が拒否されうることと、直し方 (§5.2) も書く。
 
 ## 5. subagent の起動の検査
 
@@ -94,27 +98,48 @@ matcher だけを直すと、既存の判定 (G5) は Claude の系列しか知�
 
 `.codex/hooks.json`、配布用テンプレート、`codex-hook-adapter` の必須 matcher を `collaborationspawn_agent|spawn_agent|spawn_agents_on_csv` に揃える。`AGENT_TOOL_NAMES` にも `collaborationspawn_agent` を足す。
 
-`collaborationspawn_agent` と `spawn_agent` は、Claude の型と系列の規則 (G3〜G6) ではなく、次の規則で判定する。`agent-guard-delegation-boundary.md` §8.8 の「同じ判定を共有する」を、この 2 つの名前についてだけ置き換える。`spawn_agents_on_csv` は実入力を採れていないので、判定を変えない。
+`collaborationspawn_agent` と `spawn_agent` は、Claude の型と系列の規則 (G3〜G6) ではなく、次の規則で判定する。`agent-guard-delegation-boundary.md` §8.8 の「同じ判定を共有する」を、この 2 つの名前についてだけ置き換える。`spawn_agents_on_csv` は現在の engine に無く、実入力も採れないので、判定を変えない。既存の判定は `model` の無いものと Codex の ID を拒否するので、旧世代が通ることはない。
 
 ### 5.2 判定
+
+最新が分からないことを理由に許可する経路は置かない。上から順に当てはめる。
 
 | 条件 | 結果 |
 |---|---|
 | `model` が無い | 拒否。root のモデルを引き継ぎ、worker が Luna でなくなるため |
 | `model` が世代付き ID の形でない、または系列の表に無い | 拒否 |
-| 同じ系列の最新より版が古い | 拒否 |
-| 最新と同じ、または新しい | 許可 |
-| 最新を求められない | 許可し、確かめられなかったことを stderr に出す |
+| その系列の既知の最新が得られない (下記) | 拒否 |
+| 既知の最新より版が古い | 拒否 |
+| 既知の最新と同じ | 許可。既知の最新が `unverified` なら、記録の経過時間を stderr に出す |
+| 既知の最新より新しい | 一覧を取得し直す。`refreshed` なら、その最新と一致するときだけ許可する。`unverified` なら警告して許可する。版は後退せず、実在しない ID は engine が拒否する (§2.2) |
 
-- 拒否の文には、その系列の最新の ID (`model` が無いときは Luna の最新) と `fork_turns: "none"` を入れる。lane はそのまま直して起動し直せる。
-- 最後の行を許可にするのは、一覧を取れないだけで GUI lane の作業を止めないためである。
+既知の最新が得られないのは、解決の設計 §4.3 が止める場合である。GUI でも同じ理由で止め、迂回しない。
+
+| 理由 | 拒否の文に入れる直し方 |
+|---|---|
+| `codex_model_list_unavailable`: 記録が無く、取得もできない | 通信と Codex のログインを確かめて、起動し直す。検査が取得をもう一度試みる |
+| `codex_model_record_expired`: 取得できず、記録が 7 日より古い | 同上 |
+| `codex_model_series_not_listed`: 提供側が系列を外した | 起動し直しても直らない。役割の割当の変更が要るので、control lane に知らせる |
+| `codex_model_latest_unavailable`: 既知の最新の提供が終わっている | 一覧を取得し直せれば直る。続くときは control lane に知らせる |
+
+- 版の拒否の文には、その系列の最新の ID (`model` が無いときは Luna の最新) と `fork_turns: "none"` を入れる。lane はそのまま直して起動し直せる。
+- 検査の中の例外と、内部の時間切れは、終了コード 2 で拒否する。hook の制限 (60 秒) で打ち切られたときに Codex が起動を止めるかは確かめられていないので、それより前に必ず結果を返す。
 - effort は判定しない。指定なしの Luna は、実測で `medium` で動いている。
-- 既存の迂回 (`UT_TDD_ALLOW_RAW_AGENT=1`) は、ここでも同じ意味で使う。
+- 既存の迂回 (`UT_TDD_ALLOW_RAW_AGENT=1`) は、理由を残して人が使う手段として、ここでも同じ意味で残す。
 - `message` は暗号化されているので、依頼の内容は検査できない。
 
-### 5.3 最新の ID の出どころ
+### 5.3 既知の最新の出どころ
 
-解決の設計 §4 の関数を GUI の経路で使う。取得元は、VS Code の拡張機能のうち最も新しい版に同梱された `codex` とする。知らせと検査は保存済みの結果を読み、1 時間より古いか無いときだけ取得し直す。hook の中での取得は 15 秒で打ち切る。
+解決の設計 §4 の関数を GUI の経路で使う。取得元は、VS Code の拡張機能のうち最も新しい版に同梱された `codex` とする。検査は次の順で既知の最新を決める。
+
+1. GUI の記録が 1 時間以内なら、取得せずに使う。ふだんはここで決まる。
+2. 記録が古いか無いときは、15 秒で一覧を取得する。取得できれば、その結果を使う。
+3. 取得できず、GUI の記録が 7 日以内なら、それと比べて続ける。
+4. GUI の記録が無いか期限切れのときだけ、7 日以内の CLI の経路の記録を `unverified` として使う。更新できた一覧は両方の engine で同じだったためである。GUI の記録としては保存しない。
+
+- 取得は 1 回の検査で 1 回だけとし、§5.2 の取得し直しでも、この検査で済ませた結果を使い回す。
+- 並行した起動が同時に取得しても、保存は解決の設計 §4.4 に従うので壊れない。
+- 指定された ID は、記録には保存しない。
 
 ## 6. 運用ルールの文書
 
@@ -128,12 +153,14 @@ matcher だけを直すと、既存の判定 (G5) は Claude の系列しか知�
 | 対象 | 事前条件 (pre) | 事後条件 (post) | 不変条件 (invariant) |
 |---|---|---|---|
 | `buildCodexLaneNotice` | root の model、effort、既定の設定、系列ごとの最新、前回の内容 | §4.2 の文、または前回と同じなら undefined | 純粋関数。切り替えたとは書かない |
-| `evaluateCodexSpawn` | `tool_input` と、系列ごとの最新または不明 | §5.2 の結果と文 | 純粋関数。別の系列を勧めない |
+| `evaluateCodexSpawn` | `tool_input` と、既知の最新または得られない理由 | §5.2 の結果と文 | 純粋関数。得られないときは必ず拒否する。別の系列を勧めない |
 
-oracle の `CANDIDATE-U-CXGUI-001`〜`012` の正本は L7 とする。
+oracle の `CANDIDATE-U-CXGUI-001`〜`016` の正本は L7 とする。
 
 ## 8. 未決の点
 
 - **GUI lane の指揮の系列 (PO の判断)**: 文書は Terra を指揮、Astra を「常用しない」とするが、実測では 2 本とも Astra で動いている。役割の表を実際に合わせるかは PO が決める。本書はどちらにも変えない。
 - GUI の画面から起動した thread での hook の発火と `tool_name` は、hook を変えて承認した後に 1 回確かめる。
-- `spawn_agents_on_csv` の実入力は採れていない。
+- 記録の期限の 7 日は、設計上の値で実測の根拠は無い。止まりすぎるなら見直す。
+
+`ut-tdd advisor --decision design --current-model claude-opus-5-6 --execute` → `claude-fable-5-2` (2026-12-22、exit 0) に §5 の案を相談した。骨格は妥当とされ、記録の期限、CLI の記録を使う順序、指定された ID を保存しないこと、取得の使い回しを採った。「実在しない ID が別のモデルに置き換わらないか」は、起動して確かめた (§2.2)。

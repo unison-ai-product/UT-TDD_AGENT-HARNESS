@@ -93,7 +93,7 @@ runtime 間のやりとりの基本経路は GUI lane である (PO ルール 20
 - `consumeLiveReview` は系列名を `--model` で渡し、自分では解決しない。解決は受け取った委譲 CLI が行う。
 - advisor の fallback は、fallback を起動するときに解決する。
 - dry-run は Codex を呼ばない。系列名と「未解決」の表示を返す。
-- `buildAdapterPlan` は、`execute` が真で Codex の model が系列名のままなら `available: false` (`codex_model_unresolved`) を返す。解決を通らない起動経路をここで止める。
+- `buildAdapterPlan` は、`execute` が真の Codex の起動で、§4.3 の解決結果を受け取っていなければ `available: false` (`codex_model_unresolved`) を返す。model が系列名のとき、世代付き ID のとき、指定なしのとき (Codex の既定で動いてしまう) のどれも同じである。解決を通らない起動経路をここで止める。
 
 ### 4.2 一覧の取得と鮮度
 
@@ -116,14 +116,17 @@ runtime 間のやりとりの基本経路は GUI lane である (PO ルール 20
 | `refreshed` で候補が無い | `codex_model_series_not_listed` で止める。提供側が系列を外したと分かっているので、古い記録へは戻らない |
 | `unverified` で、最後の解決結果がある | 今回の出力の最大と、最後の解決結果のうち、版が大きいほうを使って続ける。古い一覧の `hide` や欠落を理由に、最後の解決結果を外さない。保存済みの記録は書き換えない |
 | `unverified` で、選んだ ID の提供終了日が過ぎている | `codex_model_latest_unavailable` で止める。下の版へは進まない |
+| `unverified` で、最後の解決結果が 7 日より古い | `codex_model_record_expired` で止める。長く確かめられていない記録を、最新として使い続けないためである |
 | `unverified` で、最後の解決結果が無い | `codex_model_list_unavailable` で止める。同梱の一覧は古いことがあり、最新だと示せないためである |
 
+- 止める条件は、続ける条件より先に当てはめる。GUI の経路も同じ表に従う。最新が分からないことを理由に、指定の ID をそのまま通す経路は無い。
 - どの場合も、別の系列には替えない。
 - `unverified` で続けるときは、stderr に、使う ID と、最後に `refreshed` で解決した時刻を出す。
 
 ### 4.4 最後の解決結果
 
 - 置き場は `<git common dir>/ut-tdd-runtime/codex-models/<gui または cli>/<series>.json` とし、全 worktree で共有する。系列ごとに別の file にするので、Sol と Luna を並行して更新しても、互いの記録を消さない。
+- 保存するのは `refreshed` の結果だけとし、1 回の取得で全系列分を保存する。その一覧に候補が無い系列は、`model` を `null` にして保存する。後で取得できないときも `codex_model_series_not_listed` で止まり、古い ID へ戻らない。指定された ID や `unverified` の結果は保存しない。
 - 中身は `{ model, retirementAt, fetchedAt, resolvedAt }` とする。一時 file からの rename で置き換え、保存済みの `fetchedAt` のほうが新しければ書かない。
 - 読めない、または形が不正なら、無いものとして扱う。書き込みに失敗しても委譲は止めない。
 
