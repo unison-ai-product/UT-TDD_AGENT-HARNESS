@@ -19,8 +19,8 @@ import { gitChecked, gitTextTrimmed } from "./support/git.ts";
 import { afterAll, describe, expect, it } from "./support/hook-bounds.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
-const moduleUrl = new URL("../scripts/scenario-run.mjs", import.meta.url).href;
-const mod = await import(moduleUrl);
+const moduleName = "../scripts/scenario-run.mjs";
+const mod = await import(moduleName);
 
 const HEAD = "0123456789abcdef0123456789abcdef01234567";
 const NOW = "2026-12-22T03:04:05.678Z";
