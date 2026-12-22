@@ -1,5 +1,6 @@
 import type { AdapterProvider } from "../runtime/adapter.ts";
 import { recommendModelEffort } from "../workflow/contracts.ts";
+import { canonicalModelId } from "./canonical-model-id.ts";
 
 const CODEX_WORKER_MODEL_ID = "gpt-6-luna";
 
@@ -14,11 +15,11 @@ const CODEX_WORKER_MODEL_ID = "gpt-6-luna";
  */
 export const MODEL_IDS = {
   claude: {
-    /** Claude 5.2 世代フロンティア (advisor 一次相談先、PO 2026-10 更新)。 */
-    fable: "claude-fable-5-2",
-    opus: "claude-opus-5-5",
-    sonnet: "claude-sonnet-5-5",
-    haiku: "claude-haiku-5-5",
+    /** フロンティア (advisor 一次相談先)。Claude は世代を固定せず alias を指定する (#733)。 */
+    fable: "fable",
+    opus: "opus",
+    sonnet: "sonnet",
+    haiku: "haiku",
   },
   codex: {
     /** T0 フロンティア (検証/設計/相談の最上位帯)。 */
@@ -80,7 +81,7 @@ export function advisorHeavyUseRecommended(input: {
   >;
   const expected = expectation[input.phase];
   if (!expected) return false;
-  const currentRank = MODEL_CAPABILITY_RANK[input.currentModel];
+  const currentRank = MODEL_CAPABILITY_RANK[canonicalModelId(input.currentModel)];
   const expectedRank = MODEL_CAPABILITY_RANK[expected];
   if (currentRank === undefined || expectedRank === undefined) return true;
   return currentRank < expectedRank;
@@ -103,13 +104,12 @@ export const REVIEW_LANE_MODELS: Record<ReviewLane, { claude: string; codex: str
 /**
  * 判断ゲート role の model 下限 (L6 agent-guard-delegation-boundary §5.1)。
  * provider ごとの下限は REVIEW_LANE_MODELS の各 lane の model の rank の最小値。
- * rank 表に無い model、provider と異なる族の model は下限未満として扱う (未知を通さない)。
- * delegation routing と review custody の入口が同じ関数を使う。
+ * rank 表に無い model、異なる族の model は下限未満 (未知を通さない)。routing と review custody の入口が共有する。
  */
 export function isReviewFloorModel(provider: "claude" | "codex", model: string): boolean {
   const ids: readonly string[] = Object.values(MODEL_IDS[provider]);
-  if (!ids.includes(model)) return false;
-  const rank = MODEL_CAPABILITY_RANK[model];
+  if (!ids.includes(canonicalModelId(model))) return false;
+  const rank = MODEL_CAPABILITY_RANK[canonicalModelId(model)];
   if (rank === undefined) return false;
   const floor = Math.min(
     ...REVIEW_LANES.map((lane) => MODEL_CAPABILITY_RANK[REVIEW_LANE_MODELS[lane][provider]]),
@@ -182,7 +182,7 @@ export function escalateShallowResponse(input: {
   model: string;
   currentEffort: ReasoningEffort;
 }): { model: string; effort: ReasoningEffort } | null {
-  const ladder = MODEL_EFFORT_LADDER[input.model];
+  const ladder = MODEL_EFFORT_LADDER[canonicalModelId(input.model)];
   if (!ladder) return null;
   if (ladder.shallow && input.currentEffort === ladder.base) {
     return { model: input.model, effort: ladder.shallow };
@@ -506,7 +506,7 @@ function policyEffort(input: {
   // UI/UX は xhigh (PO 指示 2026-07-08、ラダー未改定の task-kind 例外)。
   if (input.intent === "uiux") return "xhigh";
   // モデル別 effort 基準ラダー (PO 指示 2026-07-14) が最優先の既定。
-  const ladder = MODEL_EFFORT_LADDER[input.model];
+  const ladder = MODEL_EFFORT_LADDER[canonicalModelId(input.model)];
   if (ladder) return ladder.base;
   // ラダー外 (haiku / local / custom) は従来既定。
   if (input.intent === "review") return "high";
