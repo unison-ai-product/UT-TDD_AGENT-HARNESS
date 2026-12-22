@@ -158,4 +158,30 @@ describe("文書 ID による引き継ぎ (CANDIDATE-U-DOCSPLIT-031)", () => {
   it("CANDIDATE-U-DOCSPLIT-031: (g) 同じ ID の追加が 2 件なら引き継がない", () => {
     relayer({ [L11]: 1300 }, [L12, L12_NEW]);
   });
+
+  it("CANDIDATE-U-DOCSPLIT-031: (h) R の組を維持したまま D と A の組も返す", () => {
+    const other = "dev/docs/test-design/harness/L12-acceptance/L12-other.md";
+    repo(
+      () => {
+        mkdirSync(dirname(join(root, other)), { recursive: true });
+        git("mv", L11, other);
+        git("rm", "--quiet", L12);
+        write(L12_NEW, doc(1250, "dev/docs"));
+        write(BASELINE, layerRows({ [other]: 1300, [L12_NEW]: 1250 }));
+      },
+      () => {
+        write(L11, doc(1300, "eleven"));
+        write(L12, doc(1250, "twelve"));
+        write(BASELINE, layerRows({ [L11]: 1300, [L12]: 1250 }));
+      },
+    );
+    expect(loadRenamedDocs(root)).toEqual({
+      kind: "found",
+      renames: [
+        { from: L11, to: other },
+        { from: L12, to: L12_NEW },
+      ],
+    });
+    expect(messages()).toEqual({ ok: true, text: "checked=2 over=0 stale=0 baseline=2" });
+  });
 });
