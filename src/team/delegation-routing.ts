@@ -1,6 +1,7 @@
 import { CODEX_WORKSPACE_WRITE_ROLES } from "../runtime/agent-guard-policy.ts";
 import { READ_ONLY_DELEGATION_ROLES } from "../runtime/review-guard.ts";
 import { modelOverrideSchema, reasoningEffortSchema } from "../schema/team.ts";
+import { canonicalModelId } from "./canonical-model-id.ts";
 import {
   isReviewFloorModel,
   MODEL_EFFORT_LADDER,
@@ -81,7 +82,7 @@ function reviewLaneForRole(role: string): ReviewLane {
 }
 
 function ladderBaseEffort(model: string, fallback: string): string {
-  return MODEL_EFFORT_LADDER[model]?.base ?? fallback;
+  return MODEL_EFFORT_LADDER[canonicalModelId(model)]?.base ?? fallback;
 }
 
 export function resolveDelegationRouting(input: DelegationRoutingInput): DelegationRouting {

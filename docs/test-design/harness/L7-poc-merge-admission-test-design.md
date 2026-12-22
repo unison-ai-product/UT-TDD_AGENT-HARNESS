@@ -79,6 +79,17 @@ fake `execFileSync` は `git ls-tree origin/<baseRef> -- <台帳 path>` の応�
 | `CANDIDATE-U-POCADM-028` | 負例 (gh 失敗): 台帳が存在し読める。`gh issue view` / `gh pr view` が throw (別ケース) | `readPocAdmissionFacts` が throw し、`runPrMerge` は DENY `poc_admission_unavailable:<detail>` | gh 失敗を握りつぶして対象外にする |
 | `CANDIDATE-U-POCADM-029` | 台帳が不在だが head が `poc/x`、base が `main` | admission は `target: false` で通るが、既存の `poc-no-main-merge` guard の判定は変わらない (本変更で緩めない) | 台帳不在に乗じて `poc/*` → `main` の既存 guard を迂回する |
 
+### 3.3b 参照先が PR のとき (L6 §3、#2470)
+
+fake の `gh issue view` は `url` も返す (Issue は `/issues/<n>`、PR は `/pull/<n>`)。台帳は存在し読める。
+
+| ID | 入力 | 期待 | 落とす mutation |
+|---|---|---|---|
+| `CANDIDATE-U-POCADM-030` | 正例 (合流済み PR): 本文が `Refs #20`、#20 は `/pull/20`・`MERGED`・`poc` ラベルなし。別ケースで PoC Issue #10 と、本文に行頭 `PoC: #10` を持つ合流済み PR #20 だけを参照する | 前者は `linkedIssues` 空、`{ target: false, ok: true }`、`runPrMerge` は MERGED。後者は `poc_production_issue_missing` (PR は production 側の Issue に数えない) | `MERGED` を型不正にする / PR を production 側の Issue に数える |
+| `CANDIDATE-U-POCADM-031` | 正例 (open / closed の PR): `poc` ラベルなしの `/pull/<n>`、`OPEN` と `CLOSED` (別ケース) | 合流済みと同じく除く | PR を state だけで Issue と区別する |
+| `CANDIDATE-U-POCADM-032` | 負例 (`poc` ラベルの PR): `/pull/20`、`poc`、`OPEN` / `CLOSED` / `MERGED` (別ケース)。台帳に `poc_issue: 20` の行があり、production 側の Issue もある | 各ケース DENY `poc_adoption_missing`、merge port 0 回 | PR を一律に除く / ラベル付き PR を採用済みにできる |
+| `CANDIDATE-U-POCADM-033` | 負例 (確定できない応答): PR の未知の state (`DRAFT`)、Issue の `MERGED`、`url` の欠落、`/discussions/<n>`、番号の違う `url`、`gh issue view` の throw (別ケース) | 各ケース `readPocAdmissionFacts` が throw し、`runPrMerge` は DENY `poc_admission_unavailable:<detail>` | 読めない参照を除いて通す / `url` を見ずに state が `MERGED` なら除く |
+
 ### 3.4 `runPrMerge` への組み込み (L6 §6)
 
 | ID | 入力 | 期待 | 落とす mutation |

@@ -951,6 +951,8 @@ function verifySmoke(parsed, { now, run }) {
     // Seed only this closed smoke with the exact installed consumer commit.
     runProductGit(run, auditRoot, ["init", "--bare", "--quiet", offlineOrigin], 30_000);
     runProductGit(run, offlineOrigin, ["fetch", "--no-tags", consumerRoot, `${evidence.consumer_head}:refs/heads/main`], 30_000);
+    // PoC admission (#2470) reads the ledger at origin/main before any fetch: give the clone-like tracking ref.
+    runProductGit(run, consumerRoot, ["update-ref", "refs/remotes/origin/main", evidence.consumer_head], 30_000);
     runCli("doctor-setup-smoke", ["doctor", "--setup-smoke"]);
     runCli("doctor-consumer-profile", ["doctor", "--profile", "consumer-setup-smoke"]);
     const authoringDocument = readFileSync(join(consumerRoot, "docs", "design", "canary-function-spec.md"));
@@ -1183,6 +1185,7 @@ if(executable==="gh" || executable==="gh.exe"){
   if(exact("api","user","--jq",".login"))record("canary-operator\\n");
   if(exact("pr","view","418","--json","headRefOid,state,statusCheckRollup"))record(JSON.stringify({headRefOid:head,state:"OPEN",statusCheckRollup:[{__typename:"CheckRun",conclusion:"SUCCESS"}]})+"\\n");
   if(exact("pr","view","418","--json","labels,body,closingIssuesReferences"))record(JSON.stringify({labels:[],body:"",closingIssuesReferences:[]})+"\\n");
+  if(exact("pr","view","418","--json","headRefName,baseRefName,body"))record(JSON.stringify({headRefName:"feat/canary-418",baseRefName:"main",body:""})+"\\n");
   // Harness Policy Guard 段 B の事実: 変更 path 無し (対象外) と status 無し。
   if(exact("api","--paginate","repos/{owner}/{repo}/pulls/418/files","--jq",".[] | .filename, (.previous_filename // empty)"))record();
   if(exact("api","repos/{owner}/{repo}/commits/"+head+"/status","--jq","[.statuses[] | {context, state}]"))record("[]\\n");

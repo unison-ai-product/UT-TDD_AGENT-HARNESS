@@ -1,0 +1,177 @@
+/**
+ * PoC の成果物を main へ merge する条件 (issue #2470、UTV4-FR-018 / UTV4-AC-027 (a)(b))。
+ * 契約: docs/design/harness/L6-function-design/poc-merge-admission.md。
+ * oracle: CANDIDATE-U-POCADM-001〜029。
+ *
+ * 判定は純粋関数。入力の取得は adapter (`readPocAdmissionFacts`) に閉じ込め、
+ * 取得失敗・型不一致はすべて throw する (読めたことにして通さない)。base 側に台帳ファイルが無いと
+ * `git ls-tree` で確定したときだけは `ledgerAbsent: true` (PoC 対象外) とする。
+ */
+import { DECISION_LEDGER_PATH } from "../shared/decision-ledger.ts";
+import { GH_COMMAND_TIMEOUT_MS, ghCommandEnv } from "./gh-command.ts";
+import { normalizeBranchRef } from "./ops-guard.ts";
+
+/** merge-hold-github.ts と同じ構造的な port 型 (child_process へ直接依存しない)。 */
+type ExecFileSync = (
+  command: string,
+  args: string[],
+  options: { encoding: "utf8"; timeout: number; env: NodeJS.ProcessEnv },
+) => string;
+
+export interface LinkedIssue {
+  number: number;
+  state: "open" | "closed";
+  labels: string[];
+  body: string;
+}
+
+export interface PocAdmissionFacts {
+  headRef: string;
+  baseRef: string;
+  ledgerText: string;
+  /** base 側に台帳ファイルが存在しないと確定したときだけ true (L6 §3)。 */
+  ledgerAbsent: boolean;
+  linkedIssues: LinkedIssue[];
+}
+
+export interface PocAdmissionDecision {
+  target: boolean;
+  ok: boolean;
+  reasons: string[];
+}
+
+const POC_LABEL = "poc";
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+function parseLedgerRows(ledgerText: string): unknown[] {
+  try {
+    const rows: unknown = JSON.parse(ledgerText);
+    return Array.isArray(rows) ? rows : [];
+  } catch {
+    return [];
+  }
+}
+
+function namesPoc(row: unknown, pocIssue: number): boolean {
+  if (!isRecord(row) || row.status !== "active" || row.verified !== true) return false;
+  if (!Array.isArray(row.poc_adoptions)) return false;
+  return row.poc_adoptions.some((entry) => isRecord(entry) && entry.poc_issue === pocIssue);
+}
+
+/** L6 §4: 台帳に active かつ verified の行があり、その poc_adoptions が pocIssue を名指しするときだけ true。 */
+export function isPocAdopted(ledgerText: string, pocIssue: number): boolean {
+  if (typeof ledgerText !== "string" || !Number.isInteger(pocIssue) || pocIssue <= 0) return false;
+  return parseLedgerRows(ledgerText).some((row) => namesPoc(row, pocIssue));
+}
+
+function hasProductionIssue(issues: readonly LinkedIssue[], pocIssue: number): boolean {
+  const line = new RegExp(`^PoC: #${pocIssue}(?!\\d)`, "m");
+  return issues.some((issue) => !issue.labels.includes(POC_LABEL) && line.test(issue.body));
+}
+
+/** L6 §2 / §5: 対象の判定と reason の収集。reasons は重複なしの昇順。 */
+export function evaluatePocMergeAdmission(facts: PocAdmissionFacts): PocAdmissionDecision {
+  if (facts.ledgerAbsent) return { target: false, ok: true, reasons: [] };
+  const pocIssues = facts.linkedIssues.filter((issue) => issue.labels.includes(POC_LABEL));
+  const headToMain =
+    normalizeBranchRef(facts.headRef).split("/", 1)[0] === "poc" &&
+    normalizeBranchRef(facts.baseRef) === "main";
+  if (!headToMain && pocIssues.length === 0) return { target: false, ok: true, reasons: [] };
+
+  const reasons = new Set<string>();
+  if (headToMain) reasons.add("poc_head_to_main");
+  if (pocIssues.length === 0) reasons.add("poc_adoption_missing");
+  for (const issue of pocIssues) {
+    if (issue.state !== "closed" || !isPocAdopted(facts.ledgerText, issue.number)) {
+      reasons.add("poc_adoption_missing");
+    }
+    if (!hasProductionIssue(facts.linkedIssues, issue.number)) {
+      reasons.add("poc_production_issue_missing");
+    }
+  }
+  const sorted = [...reasons].sort();
+  return { target: true, ok: sorted.length === 0, reasons: sorted };
+}
+
+const REF_PATTERN =
+  /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?|refs?|related)\s*:?\s+#(\d+)((?:\s*(?:,|\band\b|\/)\s*#\d+)*)/gi;
+
+function referencedIssues(body: string): number[] {
+  const found = new Set<number>();
+  for (const match of body.matchAll(REF_PATTERN)) {
+    found.add(Number(match[1]));
+    for (const extra of (match[2] ?? "").matchAll(/#(\d+)/g)) found.add(Number(extra[1]));
+  }
+  return [...found].sort((a, b) => a - b);
+}
+
+function run(runGh: ExecFileSync, file: string, args: string[]): string {
+  return String(
+    runGh(file, args, {
+      encoding: "utf8",
+      timeout: GH_COMMAND_TIMEOUT_MS,
+      env: ghCommandEnv(process.env),
+    }),
+  );
+}
+
+function parseIssue(raw: string, number: number): LinkedIssue {
+  const parsed: unknown = JSON.parse(raw);
+  if (!isRecord(parsed) || !Array.isArray(parsed.labels) || typeof parsed.body !== "string") {
+    throw new Error(`invalid_response: issue #${number}`);
+  }
+  const state = typeof parsed.state === "string" ? parsed.state.toLowerCase() : "";
+  const labels = parsed.labels.map((label) => (isRecord(label) ? label.name : undefined));
+  if (
+    parsed.number !== number ||
+    (state !== "open" && state !== "closed") ||
+    !labels.every((name): name is string => typeof name === "string")
+  ) {
+    throw new Error(`invalid_response: issue #${number}`);
+  }
+  return { number, state, labels, body: parsed.body };
+}
+
+/**
+ * L6 §3: base 側の台帳の本文。ファイルが存在しないと確定したときだけ null。
+ * 不在は `git ls-tree` の終了コード 0・出力空で決める (`--full-tree`: 下位 directory から呼んでも
+ * repo root 起点で照合し、存在する台帳を不在と誤らない)。git の失敗・空・型不正は throw する。
+ */
+function readBaseLedger(runGh: ExecFileSync, baseRef: string): string | null {
+  const ref = `origin/${baseRef}`;
+  const entry = run(runGh, "git", ["ls-tree", "--full-tree", ref, "--", DECISION_LEDGER_PATH]);
+  if (entry.trim() === "") return null;
+  const text = run(runGh, "git", ["show", `${ref}:${DECISION_LEDGER_PATH}`]);
+  if (text.trim() === "") throw new Error("ledger_unreadable");
+  if (!Array.isArray(JSON.parse(text))) throw new Error("invalid_response: ledger");
+  return text;
+}
+
+/** L6 §3 / §8: PR と base 側の台帳、参照 Issue を読む。1 件でも読めなければ throw する。 */
+export function readPocAdmissionFacts(pr: number, runGh: ExecFileSync): PocAdmissionFacts {
+  const view: unknown = JSON.parse(
+    run(runGh, "gh", ["pr", "view", String(pr), "--json", "headRefName,baseRefName,body"]),
+  );
+  if (
+    !isRecord(view) ||
+    typeof view.headRefName !== "string" ||
+    typeof view.baseRefName !== "string" ||
+    typeof view.body !== "string"
+  ) {
+    throw new Error("invalid_response: pr view");
+  }
+  const refs = { headRef: view.headRefName, baseRef: view.baseRefName };
+  const ledgerText = readBaseLedger(runGh, normalizeBranchRef(view.baseRefName));
+  if (ledgerText === null) {
+    return { ...refs, ledgerText: "", ledgerAbsent: true, linkedIssues: [] };
+  }
+  const linkedIssues = referencedIssues(view.body).map((number) =>
+    parseIssue(
+      run(runGh, "gh", ["issue", "view", String(number), "--json", "number,state,labels,body"]),
+      number,
+    ),
+  );
+  return { ...refs, ledgerText, ledgerAbsent: false, linkedIssues };
+}
