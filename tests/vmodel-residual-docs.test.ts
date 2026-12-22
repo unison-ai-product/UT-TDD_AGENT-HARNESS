@@ -181,7 +181,9 @@ describe("旧 root に残す登録済みの文書を対象に含める (vmodel-r
       (root) => loadSubDocSectionStructureInput(root).plans.map((d) => d.planId),
     ],
   ];
-  it.each(readers)("CANDIDATE-U-VROOT-019: %s は移動の前後で同じ文書を読む", (_name, docs, read) => {
+  it.each(
+    readers,
+  )("CANDIDATE-U-VROOT-019: %s は移動の前後で同じ文書を読む", (_name, docs, read) => {
     const read1 = (root: string): string[] =>
       ids(
         read(root).map((path) =>
@@ -218,7 +220,8 @@ describe("旧 root に残す登録済みの文書を対象に含める (vmodel-r
 
   it("CANDIDATE-U-VROOT-021: next_pair_freeze の到達は、残置文書の dir も含めて先頭の層 dir で決める", () => {
     const list = "---\nlayer: L2\nstatus: confirmed\nnext_pair_freeze: L10\n---\n# list\n";
-    const reached = (root: string): boolean => loadScreenImplPairFreezeInput(root).pairFreezeReached;
+    const reached = (root: string): boolean =>
+      loadScreenImplPairFreezeInput(root).pairFreezeReached;
     for (const build of [treeO, treeN]) {
       expect(reached(build({ [SCREEN_LIST]: list, [VISUAL]: doc("L10", "confirmed") }))).toBe(true);
       expect(reached(build({ [SCREEN_LIST]: list }))).toBe(false);
