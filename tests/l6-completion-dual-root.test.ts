@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { checkL6Completion } from "../src/doctor/process-quality.ts";
 import { analyzeL6Completion, loadL6CompletionInputs } from "../src/lint/l6-completion.ts";
-import { dualRootDirs } from "../src/shared/dual-root-docs.ts";
+import { dualRootDirs, layerFileDirs } from "../src/shared/dual-root-docs.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
 // 配置の dir は断片から組み立てる。再編の codemod が path の literal を書き換えても、新旧の両方を固定するため。
@@ -183,5 +183,18 @@ describe("L6 completion reads L7 test designs in the old and the new placement",
       expect(() => loadL6CompletionInputs(root)).toThrow(/dual_root_doc_conflict/);
       expect(checkL6Completion(root).ok).toBe(false);
     });
+  });
+
+  it("CANDIDATE-U-VROOT-014: the L7 directories come from the placement rows or fail", () => {
+    expect(layerFileDirs(OLD_ROOT, 7)).toEqual([`${OLD_ROOT}/`, `${NEW_L7}/`]);
+    expect(() => layerFileDirs(OLD_ROOT, 99)).toThrow(/layer_file_dir_unresolved/);
+    expect(() => layerFileDirs("no/such/dir", 7)).toThrow(/layer_file_dir_unresolved/);
+  });
+
+  it("CANDIDATE-U-VROOT-015: the consumer layout is still read directly under its root", () => {
+    const consumerL7 = ["docs", "test-design"].join("/");
+    const consumerL6 = `${["docs", "design"].join("/")}/L6-function-design`;
+    const { l7Paths: read } = evaluate(layout(consumerL6, consumerL7));
+    expect(read).toEqual(l7Paths(consumerL7));
   });
 });
