@@ -59,11 +59,13 @@ const DEFAULT_SKILL_ROOTS = ["skills", "docs/skills"] as const;
 
 function defaultSkillRoot(repoRoot: string): string {
   const placedSkillsRoot = isHarnessSourceCheckout(repoRoot) ? placedRootDir("skills") : null;
-  return (
-    [placedSkillsRoot, ...DEFAULT_SKILL_ROOTS].find(
-      (root): root is string => root !== null && existsSync(join(repoRoot, root)),
-    ) ?? "docs/skills"
-  );
+  const placedSkillsAreResolved =
+    placedSkillsRoot !== null &&
+    resolveSkillFiles(repoRoot).some((entry) =>
+      normalizeRel(relative(repoRoot, entry.absolutePath)).startsWith(`${placedSkillsRoot}/`),
+    );
+  if (placedSkillsRoot !== null && placedSkillsAreResolved) return placedSkillsRoot;
+  return DEFAULT_SKILL_ROOTS.find((root) => existsSync(join(repoRoot, root))) ?? "docs/skills";
 }
 
 function assetSources(repoRoot: string): AssetSource[] {
@@ -179,11 +181,9 @@ export function scanSkillCatalog(
 
   const primaryFiles = input.root
     ? assetFiles(join(repoRoot, roots[0] ?? "")).filter((path) => /\.md$/i.test(path))
-    : isHarnessSourceCheckout(repoRoot) && root === placedRootDir("skills")
-      ? assetFiles(join(repoRoot, root)).filter((path) => /\.md$/i.test(path))
-      : resolveSkillFiles(repoRoot)
-          .map((entry) => entry.absolutePath)
-          .filter((path) => /\.md$/i.test(path));
+    : resolveSkillFiles(repoRoot)
+        .map((entry) => entry.absolutePath)
+        .filter((path) => /\.md$/i.test(path));
   for (const path of primaryFiles) {
     const entry = skillCatalogEntry(repoRoot, path);
     if ("kind" in entry) findings.push(entry);
@@ -300,9 +300,7 @@ export function catalogAutomationAssets(input: CatalogAutomationAssetsInput): As
   for (const source of sources) {
     const files =
       source.type === "skill"
-        ? isHarnessSourceCheckout(repoRoot) && source.root === placedRootDir("skills")
-          ? assetFiles(join(repoRoot, source.root))
-          : resolveSkillFiles(repoRoot).map((entry) => entry.absolutePath)
+        ? resolveSkillFiles(repoRoot).map((entry) => entry.absolutePath)
         : assetFiles(join(repoRoot, source.root));
     for (const path of files) {
       const rel = normalizeRel(relative(repoRoot, path));
