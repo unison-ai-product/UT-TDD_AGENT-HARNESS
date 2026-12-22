@@ -4,7 +4,7 @@ layer: L7
 executed_at_layer: L7
 artifact_type: test_design
 pair_artifact: docs/design/harness/L6-function-design/claude-model-alias.md
-status: draft
+status: confirmed
 updated: 2026-12-22
 issue: 733
 owner: PM
