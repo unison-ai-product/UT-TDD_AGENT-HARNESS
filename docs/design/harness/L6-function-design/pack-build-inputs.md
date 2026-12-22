@@ -1,7 +1,7 @@
 ---
 layer: L6
 artifact_type: design_doc
-status: draft
+status: confirmed
 sub_doc: function-spec
 artifact_role: topic_pack_build_inputs
 pair_artifact: docs/test-design/harness/L7-pack-build-inputs-test-design.md
