@@ -7,6 +7,7 @@ import {
   l14CloseAuditMessages,
   loadL14CloseAuditDocs,
 } from "../src/lint/l14-close-audit.ts";
+import { citedPathsOf, OLD_TESTS, withCitedTree } from "./support/cited-evidence-tree.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
 const compliant = `# A-TEST
@@ -219,5 +220,37 @@ describe("l14-close-audit", () => {
     } finally {
       removeTestTree(root);
     }
+  });
+
+  const analyzeCited = (placement: "old" | "new", omit: string[] = [], content = compliant) =>
+    withCitedTree({ cited: citedPathsOf(compliant), placement, omit }, (root) =>
+      analyzeL14CloseAudit([{ file: "A.md", content }], root),
+    );
+
+  it("CANDIDATE-U-LGTRANS-011: a record citing old paths passes in both placements", () => {
+    const old = analyzeCited("old");
+    expect(old.violations).toEqual([]);
+    expect(analyzeCited("new")).toEqual(old);
+  });
+
+  it("CANDIDATE-U-LGTRANS-011: a citation missing from both placements is reported", () => {
+    expect(analyzeCited("new", [`${OLD_TESTS}forward-convergence.test.ts`]).violations).toEqual([
+      { file: "A.md", item: "drive-model-bookbinding", reason: "missing_evidence_path" },
+    ]);
+  });
+
+  it.each([
+    "old",
+    "new",
+  ] as const)("CANDIDATE-U-LGTRANS-012: an old citation is never dropped in the %s placement", (placement) => {
+    const missing = `${OLD_TESTS}not-there.test.ts`;
+    const cells = "| l11-uat-boundary | L11 UAT boundary is explicit. | ";
+    const content = compliant.replace(cells, `${cells}\`package.json\`, \`${missing}\`, `);
+    const result = analyzeCited(placement, [], content);
+    expect(result.violations).toEqual([
+      { file: "A.md", item: "l11-uat-boundary", reason: "missing_evidence_path" },
+    ]);
+    const row = result.rows.find((entry) => entry.item === "l11-uat-boundary");
+    expect(row?.evidencePaths).toContain(missing);
   });
 });
