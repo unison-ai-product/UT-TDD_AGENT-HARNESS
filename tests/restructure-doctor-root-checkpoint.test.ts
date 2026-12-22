@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { describe } from "vitest";
 import { comparePathMultisets } from "../src/restructure/doctor-test-design-naming-root-checkpoint.ts";
+import { checkOldPrefixReadiness } from "../src/schema/old-prefix-readiness.ts";
 import { greenOracle, type RedContext } from "./support/red-pair.ts";
 import { importRepoModule } from "./support/repo-layout.ts";
 import { type Files, GitRepo } from "./support/restructure-tree-hash-fixture.ts";
@@ -44,10 +45,13 @@ function files(paths: readonly string[]): Files {
   return Object.fromEntries(paths.map((path) => [path, { content: `${path}\n` }]));
 }
 
-function fixture(sourcePaths = [`${OLD_ROOT}/L9-old/L10-sample-test-design.md`]) {
+function fixture(
+  sourcePaths = [`${OLD_ROOT}/L9-old/L10-sample-test-design.md`],
+  extraT0Files: string[] = [],
+) {
   const repo = GitRepo.init();
   const oldResidual = `${OLD_ROOT}/resource-kernel-fixture-manifest.yaml`;
-  const baseFiles = files([...sourcePaths, oldResidual]);
+  const baseFiles = files([...sourcePaths, oldResidual, ...extraT0Files]);
   const base = repo.commit(repo.tree(baseFiles), [], "approved T0");
   const moves = sourcePaths.map((from) => ({
     from,
@@ -134,6 +138,106 @@ describe("④-B exact-head naming root path multiset", () => {
     }
   });
 
+  greenOracle("CANDIDATE-U-TDNROOT-019: match false alone fails", (t) => {
+    const s = fixture();
+    try {
+      const verification = { ...s.verification, match: false };
+      const result = api(t).verify({ ...input(s), verification }) as {
+        ok?: boolean;
+        missing?: unknown[];
+        extra?: unknown[];
+        duplicates?: unknown[];
+        readinessFailures?: unknown[];
+      };
+      t.expect(result.ok).toBe(false);
+      t.expect(result.missing).toEqual([]);
+      t.expect(result.extra).toEqual([]);
+      t.expect(result.duplicates).toEqual([]);
+      t.expect(result.readinessFailures).toEqual([]);
+    } finally {
+      s.repo.cleanup();
+    }
+  });
+
+  greenOracle("CANDIDATE-U-TDNROOT-019: rerun_diff alone fails", (t) => {
+    const s = fixture();
+    try {
+      const verification = { ...s.verification, rerun_diff: 1 };
+      const result = api(t).verify({ ...input(s), verification }) as {
+        ok?: boolean;
+        missing?: unknown[];
+        extra?: unknown[];
+        duplicates?: unknown[];
+        readinessFailures?: unknown[];
+      };
+      t.expect(result.ok).toBe(false);
+      t.expect(result.missing).toEqual([]);
+      t.expect(result.extra).toEqual([]);
+      t.expect(result.duplicates).toEqual([]);
+      t.expect(result.readinessFailures).toEqual([]);
+    } finally {
+      s.repo.cleanup();
+    }
+  });
+
+  greenOracle(
+    "CANDIDATE-U-TDNROOT-019: unregistered T0 residual takes fail-closed fallback",
+    (t) => {
+      const unregistered = `${OLD_ROOT}/unregistered-t0.yaml`;
+      const s = fixture(undefined, [unregistered]);
+      try {
+        const tree = s.repo.tree(files([...s.targetPaths, s.oldResidual]));
+        const head = s.repo.commit(tree, [s.codemodCommit], "remove unregistered T0 residual");
+        const result = api(t).verify({
+          ...input(s),
+          exactHead: head,
+          verification: s.verificationFor(head, tree, tree),
+        }) as {
+          ok?: boolean;
+          readinessFailures?: unknown[];
+          missing?: unknown[];
+          extra?: unknown[];
+        };
+        t.expect(result.ok).toBe(false);
+        t.expect(result.missing).toEqual([]);
+        t.expect(result.extra).toEqual([]);
+        t.expect(result.readinessFailures).toEqual([
+          { code: "old_prefix_transitional_mismatch", prefix: `${OLD_ROOT}/` },
+        ]);
+      } finally {
+        s.repo.cleanup();
+      }
+    },
+  );
+
+  greenOracle(
+    "CANDIDATE-U-PLACEGUARD-034: old-prefix helper rejects unregistered and missing paths",
+    (t) => {
+      const prefix = `${OLD_ROOT}/`;
+      const trn = `${prefix}registered.yaml`;
+      t.expect(
+        checkOldPrefixReadiness({
+          trackedFiles: [`${prefix}unknown.yaml`],
+          oldPrefixes: [prefix],
+          transitionalRows: [{ path: trn }],
+        }),
+      ).toEqual([{ code: "old_prefix_populated", prefix }]);
+      t.expect(
+        checkOldPrefixReadiness({
+          trackedFiles: [],
+          oldPrefixes: [prefix],
+          transitionalRows: [{ path: trn }],
+        }),
+      ).toEqual([{ code: "old_prefix_transitional_mismatch", prefix }]);
+    },
+  );
+
+  greenOracle("CANDIDATE-U-PLACEGUARD-035: empty old-prefix set passes", (t) => {
+    t.expect(
+      checkOldPrefixReadiness({ trackedFiles: [], oldPrefixes: [], transitionalRows: [] }),
+    ).toEqual([]);
+  });
+
   greenOracle("CANDIDATE-U-TDNROOT-019: 4C-entry passes at its own exact HEAD", (t) => {
     const s = fixture();
     const entryHead = s.repo.commit(
@@ -181,10 +285,18 @@ describe("④-B exact-head naming root path multiset", () => {
           ...input(s),
           exactHead: head,
           verification: s.verificationFor(head, tree, tree),
-        }) as { ok?: boolean; missing?: unknown[]; extra?: unknown[] };
+        }) as {
+          ok?: boolean;
+          missing?: unknown[];
+          extra?: unknown[];
+          duplicates?: unknown[];
+          readinessFailures?: unknown[];
+        };
         t.expect(result.ok).toBe(false);
         t.expect(result.missing).toEqual([{ path: s.targetPaths[0], count: 1 }]);
         t.expect(result.extra).toEqual([]);
+        t.expect(result.duplicates).toEqual([]);
+        t.expect(result.readinessFailures).toEqual([]);
       } finally {
         s.repo.cleanup();
       }
@@ -216,10 +328,19 @@ describe("④-B exact-head naming root path multiset", () => {
         ...input(s),
         exactHead: head,
         verification: s.verificationFor(head, tree, tree),
-      }) as { ok?: boolean; missing?: unknown[]; extra?: unknown[] };
+      }) as {
+        ok?: boolean;
+        missing?: unknown[];
+        extra?: unknown[];
+        duplicates?: unknown[];
+        readinessFailures?: unknown[];
+      };
       t.expect(result.ok).toBe(false);
       t.expect(result.missing).toEqual([]);
       t.expect(result.extra).toEqual([{ path: extra, count: 1 }]);
+      t.expect(result.missing).toEqual([]);
+      t.expect(result.duplicates).toEqual([]);
+      t.expect(result.readinessFailures).toEqual([]);
     } finally {
       s.repo.cleanup();
     }
@@ -237,10 +358,18 @@ describe("④-B exact-head naming root path multiset", () => {
           ...input(s),
           exactHead: head,
           verification: s.verificationFor(head, tree, tree),
-        }) as { ok?: boolean; missing?: unknown[]; extra?: unknown[] };
+        }) as {
+          ok?: boolean;
+          missing?: unknown[];
+          extra?: unknown[];
+          duplicates?: unknown[];
+          readinessFailures?: unknown[];
+        };
         t.expect(result.ok).toBe(false);
         t.expect(result.missing).toEqual([{ path: s.targetPaths[0], count: 1 }]);
         t.expect(result.extra).toEqual([{ path: replacement, count: 1 }]);
+        t.expect(result.duplicates).toEqual([]);
+        t.expect(result.readinessFailures).toEqual([]);
       } finally {
         s.repo.cleanup();
       }
