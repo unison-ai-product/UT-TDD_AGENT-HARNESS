@@ -18,7 +18,9 @@ issue: 1882
 oracle の正本である。自動検証の `U-PKBIN-001`〜`011` と `U-PKBIN-013`〜`017` は、
 Red で登録した `it.fails` のテストから引用する。`CANDIDATE-U-PKBIN-012` は L12 受入として control が手動で実行する。
 実装 PR で Red を Green (`it` へ戻す) に切り替える (設計書保護 gate)。
-`CANDIDATE-U-PKBIN-024`〜`027` (§5.2.1) と `028`〜`038` (§5.3) は契約のみで、実装 PR で Red test と同時に正規 ID へ昇格する。
+`CANDIDATE-U-PKBIN-024`〜`027` (§5.2.1) と `028`〜`038` (§5.3) は契約のみである。順序は、候補 ID を引く Red test → 実装 → 正規 ID への昇格とする。
+Red と実装は同じ実装 PR の別 commit に置き、昇格は `src/` を含まない別の PR で行う。候補 ID は `oracle-test-trace` の引用の対象外なので、昇格を待たずに実装を合流できる。
+同じ文書の `020`〜`023` がこの順の前例である (実装 #2828 の後に、本書とテストだけの昇格 #2854)。
 
 ## 2. Oracle と手動受入
 
@@ -57,11 +59,11 @@ fixture は一時 Git repo (tracked は `git ls-tree` で観測) を使う。
 | `CANDIDATE-U-PKBIN-028` | 移動後の配置の小さな tree。L6 §5.3 の表の参照の形を 1 つずつ持つ file と設定 4 種。期待する C1 の bytes は手で書いた fixture とし、本番の対応関数から作らない | 投影の結果が fixture と byte 一致する。コメント、表に無い文字列、文書は変わらない | 形を 1 つ対象から外す / file 全体を文字列置換する |
 | `CANDIDATE-U-PKBIN-029` | 旧配置の tree と、028 の結果をそのまま source にした tree (C1 の再入力) | どちらも全 artifact の bytes が入力と同じ。構文解析の seam の呼び出しは 0 回 | 無変更の判定を外し、投影を 2 回適用する |
 | `CANDIDATE-U-PKBIN-030` | 参照先が source の tree に無い (他は正しい)。`node_modules/` への相対指定は別の正例として置く | `pack_reference_unresolved` と参照元の path。`node_modules/` は拒否せず、C1 の位置から計算し直す | 未解決の参照を元の文字列のまま通す |
-| `CANDIDATE-U-PKBIN-031` | (a) 1 つの指定が 2 つの実在 file に解決される。(b) glob の directory の下に、別の接頭辞の C1 名が混じる | どちらも `pack_reference_ambiguous`。先勝ちにしない | 候補の先頭を採る |
+| `CANDIDATE-U-PKBIN-031` | (a) 指定どおりの path が無く、補った候補が 2 つの実在 file になる。指定どおりの path がある tree は、同名の候補が別に在っても通る正例として置く。(b) glob の directory の下に、別の接頭辞の C1 名が混じる | どちらも `pack_reference_ambiguous`。先勝ちにしない | 候補の先頭を採る |
 | `CANDIDATE-U-PKBIN-032` | 参照先が、(a) 配置の行で動いた配布対象外の file、(b) 動いていない配布対象外の file | (a) は `pack_reference_not_distributed`。(b) は拒否せず、同じ path への相対指定になる | (a) を同じ path とみなして通す / (b) も拒否する |
-| `CANDIDATE-U-PKBIN-033` | 030〜032 の拒否を `sync-pack --prune-local`、`sync-stage`、materializer で起こす。出力先には既存 file と、prune の対象になる file を置く | sync の 2 経路は exit 1 で、出力先の path・mode・bytes が実行前と同じ。materializer は `invalid_artifact` で entry を返さない | 判定を prune や copy の後に置く |
-| `CANDIDATE-U-PKBIN-034` | 移動後の配置の同じ commit を、`sync-pack`、`sync-stage`、Git の blob を読む materializer に渡す | 3 つの artifact の path・mode・bytes が一致する。materializer が出力から外す file (`release/` と v2 の 2 path) は、名前を列挙して比較から除く。mode は source の Git の mode を期待値とし、sync は L6 `pack-exec-mode.md` の `git update-index` の後の index で比べる | 1 経路だけ投影を呼ばない |
-| `CANDIDATE-U-PKBIN-035` | 移動後の source から C1 を作り、`c2-manifest` で C2 を作って `package` を実行する。ビルド入力は source の blob と比べる | C1 と C2 の差は `release/` の下だけ。C1 を source に materialize した bytes は C1 の blob と同じ。`package` が成功し、ビルド入力の bytes は変わらない | ビルド入力も投影する / C1 で再び変換する |
+| `CANDIDATE-U-PKBIN-033` | 030〜032 の拒否を `sync-pack --prune-local`、`sync-stage`、materializer で起こす。出力先には既存 file と、prune の対象になる file を置く | sync の 2 経路は exit 1 で、出力先に元からある file の path・mode・bytes が実行前と同じ。増えてよいのは `sync-stage` の実行記録だけ。materializer は `invalid_artifact` で entry を返さない | 判定を prune や copy の後に置く |
+| `CANDIDATE-U-PKBIN-034` | 移動後の配置の同じ commit を、`sync-pack`、`sync-stage`、Git の blob を読む materializer に渡す | 3 つの artifact の path・mode・bytes が一致する。materializer が出力から外す file は、名前を列挙して比較から除く。対象は `release/manifest.yaml` と、v2 で `release-materializer-v2.md` §3 の source または destination の条件に当たった artifact だけで、条件に当たらない file を除かない。mode は source の Git の mode を期待値とし、sync は L6 `pack-exec-mode.md` の `git update-index` の後の index で比べる | 1 経路だけ投影を呼ばない |
+| `CANDIDATE-U-PKBIN-035` | 移動後の source から C1 を作り、`c2-manifest` で C2 を作って `package` を実行する。ビルド入力専用の entry (artifact と path が重ならないもの) は source の blob と比べる | C1 と C2 の差は `release/` の下だけ。C1 を source に materialize した bytes は C1 の blob と同じ。`package` が成功し、ビルド入力専用の entry の bytes は変わらない。重なる path は artifact の bytes とする。`package` の成功までの確認は、node-bootstrap の両配置対応と統合した後に行う | ビルド入力も投影する / C1 で再び変換する |
 | `CANDIDATE-U-PKBIN-036` | 保存済みの v1 と v2 の release record の replay fixture (既存) | `artifactSetDigest` が実装の前後で同じ。期待値は保存済みの値で、再計算しない | 旧配置の入力でも bytes を変える |
 | `CANDIDATE-U-PKBIN-037` | 仮に移動した repo 全体の Pack と、再編前の main から作った Pack。参照先の照合には、投影の実装を呼ばない別の resolver (TypeScript の module 解決) を使う | 参照元と形ごとに、解決先の C1 名が再編前の Pack と全件一致する。未解決の集合も (参照元、指定) の組で一致する。`scripts/` と設定 4 種は、手書きで列挙した参照以外の行を除き byte 一致する | 下の 038 の変異 |
 | `CANDIDATE-U-PKBIN-038` | 037 の Pack を 1 か所ずつ変える: (a) 投影を 1 か所省く、(b) 参照を別の実在 file へ向ける、(c) 対応表で 2 つの file の C1 名を入れ替える | 037 の照合が 3 つとも不一致にする。未解決の件数が変わらない (b) と (c) も検出する | 照合を件数や実在だけにする |

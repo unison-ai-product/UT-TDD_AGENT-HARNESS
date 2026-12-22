@@ -161,22 +161,22 @@ export function selectPackBuildInputs(
 **計算の仕方**
 
 1. artifact ごとの source path と C1 名の組を、書き出し前に確定する (既存の `cleanDistributionSourceResolver` の結果)。
-2. 参照先を、**source の配置で** 実在する path に解決する。拡張子の省略と `/index` は、既存の module 解決と同じ候補で調べる。
+2. 参照先を、**source の配置で** 実在する path に解決する。指定どおりの path があればそれに決める。無いときだけ、拡張子の省略と `/index` を既存の module 解決と同じ候補で調べる。
 3. 参照先の C1 名を 1 の組から引き、参照元の C1 名の directory (repo root 基準の参照では root) からの相対 path を書く。拡張子の有無、`?` / `#` 以降、引用符は元のまま保つ。
 4. directory と glob は、glob 記号より前の directory を対象にする。その下の全 artifact が同じ接頭辞の置き換えで C1 名になるときだけ、その置き換えを使う。
 5. 参照先が配布対象外でも、その path が配置の行で動いていなければ C1 名は同じ path とする。追跡しない `node_modules/` も同じ扱いとする。
 6. 計算の結果が指す先が変わらない参照は、元の文字列を 1 byte も変えない。
 
-**書き出し前に止める条件**。理由コードと、参照元の path だけを全件返す。`sync-pack` / `sync-stage` は prune と copy の前に判定し、出力先を一切変えない。materializer は `invalid_artifact` を返し、entry を返さない。
+**書き出し前に止める条件**。理由コードと、参照元の path だけを全件返す。`sync-pack` / `sync-stage` は prune と copy の前に判定し、artifact もビルド入力も書かず、出力先に元からある file を変えない (`sync-stage` が出力先に残す実行記録は、今までどおり書く)。materializer は `invalid_artifact` を返し、entry を返さない。
 
 | 理由コード | 条件 |
 | --- | --- |
 | `pack_reference_unresolved` | 相対指定、または配置の行の移動先で始まる repo root 基準の参照が、source の path に解決できない |
-| `pack_reference_ambiguous` | 参照先の候補が 2 つ以上ある、または directory の下の C1 名が 1 つの置き換えにそろわない |
+| `pack_reference_ambiguous` | 指定どおりの path が無く、補った候補が 2 つ以上ある、または directory の下の C1 名が 1 つの置き換えにそろわない |
 | `pack_reference_not_distributed` | 参照先が配置の行で動いた path で、配布対象に入っていない |
 
 **配線**: 投影は純粋関数 1 つに置き、既存の `package.json` の変換 (`transformCleanDistributionArtifact`) と合成する。順序は投影が先、既存の変換が後とする。
-`sync-pack`、`sync-stage`、`materializeReleaseArtifacts` の 3 経路が同じ合成を呼ぶ。現在の `package.json` だけに限った呼び出し条件は広げる。ビルド入力の copy は別の無変換の経路に分ける。
+`sync-pack`、`sync-stage`、`materializeReleaseArtifacts` の 3 経路が同じ合成を呼ぶ。現在の `package.json` だけに限った呼び出し条件は広げる。ビルド入力専用の file の copy は別の無変換の経路に分ける。artifact と path が重なる file は、今までどおり artifact の bytes を出す。
 symlink と、上の表に無い file は、文字列として読み直さずに copy する。
 
 **無変更と `materializerVersion`**: 全 artifact について、配置の行による source path と C1 名の差が 1 件も無い入力では、投影は本文を構文解析せず、bytes をそのまま返す。
