@@ -2,106 +2,29 @@
  * issue #2470 (UTV4-FR-018 / UTV4-AC-027 (a)(b)) Red tests。
  * 契約: docs/design/harness/L6-function-design/poc-merge-admission.md
  * test-design: docs/test-design/harness/L7-poc-merge-admission-test-design.md の
- * `CANDIDATE-U-POCADM-001`〜`024` (AC-027 (c) は #2471 で撤回済みのため含めない)。
+ * `CANDIDATE-U-POCADM-001`〜`024` (AC-027 (c) は #2471 で撤回済みのため含めない。025〜029 は poc-merge-admission-ledger-absent.test.ts)。
  *
  * 実装 module は `src/github/poc-merge-admission.ts`、`runPrMerge` への組み込みは `src/feedback/run-pr-merge.ts`。
  * Red の `it.fails` は Green で `it` に戻した。fixture の健全性は末尾の通常テストで確かめる。
  */
-import type { execFileSync } from "node:child_process";
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { runPrMerge } from "../src/feedback/review-merge-gate.ts";
-import type { GhPrMergePorts } from "../src/feedback/review-merge-github.ts";
-import { loadIfPresent } from "./support/human-free-acceptance-fixtures.ts";
-import { now, ports, seedReview } from "./support/review-merge-gate-fixture.ts";
-
-type Issue = { number: number; state: "open" | "closed"; labels: string[]; body: string };
-type Facts = { headRef: string; baseRef: string; ledgerText: string; linkedIssues: Issue[] };
-type Decision = { target: boolean; ok: boolean; reasons: string[] };
-type Mod = {
-  isPocAdopted: (ledgerText: string, pocIssue: number) => boolean;
-  evaluatePocMergeAdmission: (facts: Facts) => Decision;
-  readPocAdmissionFacts: (pr: number, runGh: typeof execFileSync) => Facts;
-};
-
-const MODULE_PATH = "src/github/poc-merge-admission.ts";
-const LOAD_PATH = "../src/github/poc-merge-admission.ts";
-const LEDGER_PATH = "docs/governance/candidates/v4-decision-ledger.json";
-
-async function load(): Promise<Mod> {
-  const mod = await loadIfPresent<Mod>(MODULE_PATH, () => import(LOAD_PATH));
-  expect(mod.isPocAdopted).toBeTypeOf("function");
-  expect(mod.evaluatePocMergeAdmission).toBeTypeOf("function");
-  expect(mod.readPocAdmissionFacts).toBeTypeOf("function");
-  return mod as Mod;
-}
-
-// ---- fixture ----
-const row = (over: Record<string, unknown> = {}) => ({
-  decision_id: "V4D-900",
-  source: { kind: "po", ref: "fixture" },
-  status: "active",
-  verified: true,
-  poc_adoptions: [{ poc_issue: 10 }],
-  ...over,
-});
-const ledger = (...rows: unknown[]) => JSON.stringify(rows);
-const ADOPTED = ledger(row());
-const poc = (number: number, state: "open" | "closed" = "closed", body = ""): Issue => ({
-  number,
-  state,
-  labels: ["poc"],
-  body,
-});
-const prod = (number: number, body = "PoC: #10"): Issue => ({
-  number,
-  state: "open",
-  labels: [],
-  body,
-});
-const facts = (over: Partial<Facts> = {}): Facts => ({
-  headRef: "feat/x",
-  baseRef: "main",
-  ledgerText: ADOPTED,
-  linkedIssues: [poc(10), prod(11)],
-  ...over,
-});
-
-type Call = [string, ...string[]];
-function ghFake(o: {
-  body?: string;
-  issues?: Record<number, Record<string, unknown>>;
-  issueError?: Record<number, string>;
-  ledgerByRef?: Record<string, string>;
-  ledgerError?: string;
-}) {
-  const calls: Call[] = [];
-  const run = (file: string, args: string[]): string => {
-    calls.push([file, ...args]);
-    if (file === "gh" && args[0] === "pr")
-      return JSON.stringify({ headRefName: "feat/x", baseRefName: "main", body: o.body ?? "" });
-    if (file === "gh" && args[0] === "issue") {
-      const n = Number(args[2]);
-      if (o.issueError?.[n]) throw new Error(o.issueError[n]);
-      return JSON.stringify(o.issues?.[n] ?? {});
-    }
-    if (file === "git" && args[0] === "show") {
-      if (o.ledgerError) throw new Error(o.ledgerError);
-      const ref = (args[1] ?? "").split(":")[0] ?? "";
-      return o.ledgerByRef?.[ref] ?? "";
-    }
-    throw new Error(`unexpected call: ${file} ${args.join(" ")}`);
-  };
-  return { runGh: run as unknown as typeof execFileSync, run, calls };
-}
-const issueJson = (number: number, state: string, labels: string[], body: string) => ({
-  number,
-  state,
-  labels: labels.map((name) => ({ name })),
-  body,
-});
+import {
+  ADOPTED,
+  facts,
+  gate,
+  ghFake,
+  issueJson,
+  LEDGER_PATH,
+  ledger,
+  load,
+  poc,
+  prod,
+  row,
+} from "./support/poc-admission-fixture.ts";
+import { now, seedReview } from "./support/review-merge-gate-fixture.ts";
 
 // ---- 採用の記録 (L6 §4): 001〜005 ----
 describe("PoC 採用の記録 isPocAdopted (UTV4-AC-027 (a))", () => {
@@ -305,7 +228,7 @@ describe("PoC admission adapter readPocAdmissionFacts (UTV4-AC-027 (a)(b))", () 
       ledgerByRef: { "origin/main": "[]", "feat/x": ADOPTED },
     });
     const f = m.readPocAdmissionFacts(465, gh.runGh);
-    const showArgs = gh.calls.filter((c) => c[0] === "git").map((c) => c[2] ?? "");
+    const showArgs = gh.calls.filter((c) => c[1] === "show").map((c) => c[2] ?? "");
     expect(showArgs.length).toBeGreaterThan(0);
     for (const arg of showArgs) expect(arg.startsWith("origin/main:")).toBe(true);
     expect(showArgs.some((arg) => arg.includes(LEDGER_PATH))).toBe(true);
@@ -322,25 +245,6 @@ function allReceipts(root: string): Array<Record<string, unknown>> {
     .flatMap((name) => readFileSync(join(dir, name), "utf8").split("\n"))
     .filter((line) => line.trim() !== "")
     .map((line) => JSON.parse(line) as Record<string, unknown>);
-}
-
-function gate(admit: () => Facts) {
-  const root = mkdtempSync(join(tmpdir(), "ut-tdd-pocadm-"));
-  const merges: number[] = [];
-  const admissions: number[] = [];
-  const port = Object.assign(ports({ merge: () => void merges.push(1) }), {
-    readPocAdmissionFacts: (pr: number) => {
-      admissions.push(pr);
-      return admit();
-    },
-  }) as GhPrMergePorts;
-  return {
-    root,
-    merges,
-    admissions,
-    port,
-    cleanup: () => rmSync(root, { recursive: true, force: true }),
-  };
 }
 
 describe("PoC admission in runPrMerge (UTV4-AC-027 (a)(b))", () => {

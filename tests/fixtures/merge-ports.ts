@@ -19,6 +19,7 @@ export const noPocFacts = () => ({
   headRef: "feat/x",
   baseRef: "main",
   ledgerText: "[]",
+  ledgerAbsent: false,
   linkedIssues: [] as {
     number: number;
     state: "open" | "closed";

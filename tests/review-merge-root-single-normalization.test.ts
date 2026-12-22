@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { type MergeGateFacts, runPrMerge } from "../src/feedback/review-merge-gate.ts";
+import { noPocFacts } from "./fixtures/merge-ports.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
 const head = "a".repeat(40);
@@ -76,12 +77,7 @@ describe("review merge custody root normalization", () => {
           readAdmission: () => ({ author: "alice", admitter: "bob" }),
           readHoldFacts: () => ({ prLabels: [], issues: [], unreadable: [], labelsReadable: true }),
           readPolicyFacts: () => ({ changedPaths: [], statuses: [] }),
-          readPocAdmissionFacts: () => ({
-            headRef: "feat/x",
-            baseRef: "main",
-            ledgerText: "[]",
-            linkedIssues: [],
-          }),
+          readPocAdmissionFacts: noPocFacts,
           getPullRequest: () => facts(),
           mergePullRequest: () => undefined,
           checkBaselineConflict: () => null,

@@ -9,7 +9,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   AUTHORING_TEMPLATE_ARTIFACT_PATHS,
@@ -260,22 +260,7 @@ describe("#418 Pack-only internal canary boundary (PR-1 / first layer)", () => {
       sh(fixture.consumerRoot, "config", "user.email", "test@example.invalid");
       sh(fixture.consumerRoot, "config", "user.name", "UT canary consumer");
       sh(fixture.consumerRoot, "remote", "add", "origin", originRepo);
-      // PoC admission (#2470) は base 側 (origin/main) の PO 決定台帳を読む。consumer の main に空の台帳を置く。
-      const ledger = join(
-        fixture.consumerRoot,
-        "docs",
-        "governance",
-        "candidates",
-        "v4-decision-ledger.json",
-      );
-      mkdirSync(dirname(ledger), { recursive: true });
-      writeFileSync(ledger, "[]\n", "utf8");
-      sh(
-        fixture.consumerRoot,
-        "add",
-        "README.md",
-        "docs/governance/candidates/v4-decision-ledger.json",
-      );
+      sh(fixture.consumerRoot, "add", "README.md");
       sh(fixture.consumerRoot, "commit", "--quiet", "-m", "consumer fixture");
       sh(fixture.consumerRoot, "push", "--quiet", "origin", "HEAD:main");
 
