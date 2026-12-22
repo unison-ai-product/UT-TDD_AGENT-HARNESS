@@ -836,7 +836,7 @@ describe("D2-B PR merge gate", () => {
 });
 
 describe("refactor judgement merge integration candidates", () => {
-  it.fails("CANDIDATE-U-REFACTORGATE-073: 対象で判定欄なしなら intent を書かず merge しない", () => {
+  it.fails("U-REFACTORGATE-073: 対象で判定欄なしなら intent を書かず merge しない", () => {
     const root = mkdtempSync(join(tmpdir(), "ut-tdd-rvmg-refactor-deny-"));
     let merges = 0;
     try {
@@ -867,7 +867,7 @@ describe("refactor judgement merge integration candidates", () => {
     }
   });
 
-  it.fails("CANDIDATE-U-REFACTORGATE-074: review deny と判定欄 deny の reason を併記する", () => {
+  it.fails("U-REFACTORGATE-074: review deny と判定欄 deny の reason を併記する", () => {
     const root = mkdtempSync(join(tmpdir(), "ut-tdd-rvmg-refactor-both-"));
     let merges = 0;
     try {
@@ -890,7 +890,7 @@ describe("refactor judgement merge integration candidates", () => {
     }
   });
 
-  it("CANDIDATE-U-REFACTORGATE-075: docs-only PR is not blocked by missing judgement", () => {
+  it("U-REFACTORGATE-075: docs-only PR is not blocked by missing judgement", () => {
     const root = mkdtempSync(join(tmpdir(), "ut-tdd-rvmg-refactor-docs-"));
     let merges = 0;
     try {
@@ -911,7 +911,7 @@ describe("refactor judgement merge integration candidates", () => {
     }
   });
 
-  it("CANDIDATE-U-REFACTORGATE-075: 対象PRのcommit-okはmergeできる", () => {
+  it("U-REFACTORGATE-075: 対象PRのcommit-okはmergeできる", () => {
     const root = mkdtempSync(join(tmpdir(), "ut-tdd-rvmg-refactor-commit-ok-"));
     let merges = 0;
     try {
@@ -932,7 +932,7 @@ describe("refactor judgement merge integration candidates", () => {
     }
   });
 
-  it.fails("CANDIDATE-U-REFACTORGATE-076: changes 取得失敗はfail-closeでdenyする", () => {
+  it.fails("U-REFACTORGATE-076: changes 取得失敗はfail-closeでdenyする", () => {
     const root = mkdtempSync(join(tmpdir(), "ut-tdd-rvmg-refactor-unavailable-"));
     let merges = 0;
     try {
@@ -959,7 +959,7 @@ describe("refactor judgement merge integration candidates", () => {
     }
   });
 
-  it("CANDIDATE-U-REFACTORGATE-076: facts取得失敗時はchanges adapterを呼ばない", () => {
+  it("U-REFACTORGATE-076: facts取得失敗時はchanges adapterを呼ばない", () => {
     const root = mkdtempSync(join(tmpdir(), "ut-tdd-rvmg-refactor-facts-failed-"));
     let changesCalls = 0;
     try {
@@ -984,7 +984,7 @@ describe("refactor judgement merge integration candidates", () => {
     }
   });
 
-  it.fails("CANDIDATE-U-REFACTORGATE-077: CLI は判定欄 deny を固定形式で出力する", async () => {
+  it.fails("U-REFACTORGATE-077: CLI は判定欄 deny を固定形式で出力する", async () => {
     const root = mkdtempSync(join(tmpdir(), "ut-tdd-rvmg-refactor-cli-"));
     const priorExitCode = process.exitCode;
     let stdout = "";
@@ -1014,7 +1014,7 @@ describe("refactor judgement merge integration candidates", () => {
     }
   });
 
-  it.fails("CANDIDATE-U-REFACTORGATE-078: 新 HEAD の entry だけを使い旧 receipt を保持する", () => {
+  it.fails("U-REFACTORGATE-078: 新 HEAD の entry だけを使い旧 receipt を保持する", () => {
     const root = mkdtempSync(join(tmpdir(), "ut-tdd-rvmg-refactor-head-"));
     const nextHead = "c".repeat(40);
     try {

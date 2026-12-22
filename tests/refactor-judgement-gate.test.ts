@@ -25,8 +25,8 @@ function gateEntry(overrides: Record<string, unknown> = {}): ReviewDispatchEntry
   } as ReviewDispatchEntry;
 }
 
-describe("refactor judgement gate candidates", () => {
-  it("CANDIDATE-U-REFACTORGATE-062: docs/tests-only changes are not target", () => {
+describe("refactor judgement gate oracles", () => {
+  it("U-REFACTORGATE-062: docs/tests-only changes are not target", () => {
     expect(
       evaluateRefactorJudgementGate([{ kind: "modified", path: "docs/guide.md" }], [gateEntry()]),
     ).toEqual({ target: false, ok: true, reasons: [] });
@@ -44,7 +44,7 @@ describe("refactor judgement gate candidates", () => {
   it.fails.each([
     { change: { kind: "modified" as const, path: "scripts/b.mjs" } },
     { change: { kind: "renamed" as const, from: "src/old.ts", path: "lib/new.ts" } },
-  ])("CANDIDATE-U-REFACTORGATE-063: $change は実装対象", ({ change }) => {
+  ])("U-REFACTORGATE-063: $change は実装対象", ({ change }) => {
     expect(evaluateRefactorJudgementGate([change], [gateEntry()])).toEqual({
       target: true,
       ok: false,
@@ -52,7 +52,7 @@ describe("refactor judgement gate candidates", () => {
     });
   });
 
-  it.fails("CANDIDATE-U-REFACTORGATE-064: adapter は PR files を paginate して PlanChange へ写す", () => {
+  it.fails("U-REFACTORGATE-064: adapter は PR files を paginate して PlanChange へ写す", () => {
     const files = [
       { filename: "src/a.ts", status: "added" },
       { filename: "src/b.ts", status: "removed" },
@@ -76,7 +76,7 @@ describe("refactor judgement gate candidates", () => {
     expect(observed[1]).toContain("--paginate");
   });
 
-  it.fails("CANDIDATE-U-REFACTORGATE-065: 3000 件で打ち切り一覧を拒否する", () => {
+  it.fails("U-REFACTORGATE-065: 3000 件で打ち切り一覧を拒否する", () => {
     const list = (count: number) =>
       JSON.stringify(
         Array.from({ length: count }, (_, index) => ({
@@ -89,7 +89,7 @@ describe("refactor judgement gate candidates", () => {
     );
   });
 
-  it.fails("CANDIDATE-U-REFACTORGATE-065: 2999 件は完全一覧として受理する", () => {
+  it.fails("U-REFACTORGATE-065: 2999 件は完全一覧として受理する", () => {
     const list = (count: number) =>
       JSON.stringify(
         Array.from({ length: count }, (_, index) => ({
@@ -108,7 +108,7 @@ describe("refactor judgement gate candidates", () => {
     JSON.stringify([{ filename: "lib/a.ts", status: "renamed" }]),
     JSON.stringify([{ filename: "lib/a.ts", previous_filename: 2, status: "renamed" }]),
     JSON.stringify([{ filename: "lib/a.ts", previous_filename: "", status: "renamed" }]),
-  ])("CANDIDATE-U-REFACTORGATE-066: 不正 response %j は invalid_response", (response) => {
+  ])("U-REFACTORGATE-066: 不正 response %j は invalid_response", (response) => {
     expect(() => readPullRequestChanges(465, (() => response) as never)).toThrow(
       "invalid_response",
     );
@@ -118,7 +118,7 @@ describe("refactor judgement gate candidates", () => {
     "commit-ok",
     "none-ok",
     "not-applicable",
-  ])("CANDIDATE-U-REFACTORGATE-067: %s は対象変更を許可する", (refactorJudgement) => {
+  ])("U-REFACTORGATE-067: %s は対象変更を許可する", (refactorJudgement) => {
     expect(
       evaluateRefactorJudgementGate(
         [{ kind: "modified", path: "src/a.ts" }],
@@ -127,7 +127,7 @@ describe("refactor judgement gate candidates", () => {
     ).toEqual({ target: true, ok: true, reasons: [] });
   });
 
-  it.fails("CANDIDATE-U-REFACTORGATE-068: 判定欄なしは対象変更を拒否する", () => {
+  it.fails("U-REFACTORGATE-068: 判定欄なしは対象変更を拒否する", () => {
     expect(
       evaluateRefactorJudgementGate([{ kind: "modified", path: "src/a.ts" }], [gateEntry()]),
     ).toEqual({ target: true, ok: false, reasons: ["refactor_judgement_missing"] });
@@ -136,7 +136,7 @@ describe("refactor judgement gate candidates", () => {
   it.fails.each([
     "commit-tests-changed",
     "none-rejected",
-  ])("CANDIDATE-U-REFACTORGATE-069: %s は PASS verdict でも拒否する", (refactorJudgement) => {
+  ])("U-REFACTORGATE-069: %s は PASS verdict でも拒否する", (refactorJudgement) => {
     expect(
       evaluateRefactorJudgementGate(
         [{ kind: "modified", path: "src/a.ts" }],
@@ -149,7 +149,7 @@ describe("refactor judgement gate candidates", () => {
     });
   });
 
-  it.fails("CANDIDATE-U-REFACTORGATE-070: exact HEAD の全 verdict entry を検査する", () => {
+  it.fails("U-REFACTORGATE-070: exact HEAD の全 verdict entry を検査する", () => {
     expect(
       evaluateRefactorJudgementGate(
         [{ kind: "modified", path: "src/a.ts" }],
@@ -161,7 +161,7 @@ describe("refactor judgement gate candidates", () => {
     ).toEqual({ target: true, ok: false, reasons: ["refactor_judgement_missing"] });
   });
 
-  it.fails("CANDIDATE-U-REFACTORGATE-071: verdict の無い entry は review gate に任せる", () => {
+  it.fails("U-REFACTORGATE-071: verdict の無い entry は review gate に任せる", () => {
     expect(
       evaluateRefactorJudgementGate(
         [{ kind: "modified", path: "src/a.ts" }],
@@ -170,7 +170,7 @@ describe("refactor judgement gate candidates", () => {
     ).toEqual({ target: true, ok: true, reasons: [] });
   });
 
-  it.fails("CANDIDATE-U-REFACTORGATE-072: 複数拒否理由を一意・昇順にする", () => {
+  it.fails("U-REFACTORGATE-072: 複数拒否理由を一意・昇順にする", () => {
     expect(
       evaluateRefactorJudgementGate(
         [{ kind: "modified", path: "src/a.ts" }],
