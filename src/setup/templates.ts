@@ -1,6 +1,7 @@
 import { join } from "node:path";
 // Hook 配線の単一定義源: 生成 settings.json / hooks.json の command は project-hook lint の
 // wrapper 正規形から構築する (gate 要求と setup 生成物の再乖離防止、PLAN-RECOVERY-06)。
+import { CODEX_AGENT_MATCHER } from "../lint/codex-hook-adapter-policy.ts";
 import { codexCommandString } from "../lint/hook-invocation.ts";
 import * as projectHooks from "../lint/project-hook.ts";
 import { CLAUDE_CODE_VERSION_FLOOR } from "../runtime/claude-version-floor.ts";
@@ -258,7 +259,7 @@ export const BUILTIN_GITHUB_TEMPLATES: TemplateSet = {
     '  "hooks": {',
     '    "PreToolUse": [',
     "      {",
-    '        "matcher": "spawn_agent|spawn_agents_on_csv",',
+    `        "matcher": ${JSON.stringify(CODEX_AGENT_MATCHER)},`,
     '        "hooks": [',
     "          {",
     '            "type": "command",',

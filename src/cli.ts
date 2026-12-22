@@ -23,6 +23,7 @@ import { parse as parseYaml } from "yaml";
 import { catalogAutomationAssets } from "./assets/catalog.ts";
 import { loadBranchAudit, renderBranchAudit } from "./audit/branches.ts";
 import { renderQualityAudit, runQualityAudit } from "./audit/quality.ts";
+import { registerCodexLaneHooks } from "./cli/codex-lane-hooks.ts";
 import { registerDbStatusCommand } from "./cli/db-status.ts";
 import { executeAdapterPlanForCli, registerDelegationCommands } from "./cli/delegation.ts";
 import { registerDistributionCommands } from "./cli/distribution.ts";
@@ -120,10 +121,8 @@ import {
   writeMemory,
 } from "./memory/service.ts";
 import type { AdapterProvider } from "./runtime/adapter.ts";
-import { type AgentGuardInput, evaluateAgentGuard } from "./runtime/agent-guard.ts";
 import {
   nodeAgentSlotsDeps,
-  recordGuardFire,
   releaseOldestGuardSlot,
   sweepStaleGuardSlots,
 } from "./runtime/agent-slots.ts";
@@ -143,6 +142,7 @@ import {
 } from "./runtime/claude-memory-wake.ts";
 import { appendStatusPiggyback, statusSessionStartBlock } from "./runtime/claude-status-notice.ts";
 import { emitClaudeVersionWarning } from "./runtime/claude-version-warning.ts";
+import { codexLaneNoticeForHook } from "./runtime/codex-model/lane-notice.ts";
 import { detectMode, nextActionForMode } from "./runtime/detect.ts";
 import { beginE4GuardReceipt } from "./runtime/e4-guard-receipt.ts";
 import { scanDanglingStops } from "./runtime/forced-stop.ts";
@@ -1043,6 +1043,7 @@ session
     dispatch(input, deps, HOOK_EVENT_SESSION_START);
     runSessionStartSideEffects({ repoRoot, input, deps });
     sessionStartRoadmapNext(repoRoot);
+    process.stdout.write(codexLaneNoticeForHook(repoRoot, HOOK_EVENT_SESSION_START, input));
     process.stdout.write(`session-log: start ${input.session_id ?? "ut-tdd-cli"}\n`);
   });
 
@@ -1162,37 +1163,7 @@ hook
     },
   );
 
-hook
-  .command("agent-guard")
-  .description(
-    "PreToolUse(Agent|Task): enforce generic subagent types and explicit non-fable model; exits: 0=pass, 1=error, 2=blocked",
-  )
-  .action(() => {
-    const repoRoot = requireRuntimeRepoRoot();
-    const finishReceipt = beginE4GuardReceipt("agent-guard");
-    const input = parseHookInput<AgentGuardInput>(readStdin());
-    if (!input) {
-      process.stderr.write("[ut-tdd-guard] BLOCK: malformed hook JSON (fail-close)\n");
-      process.exitCode = 2;
-      return;
-    }
-    const decision = evaluateAgentGuard(input, {
-      allowRaw: process.env.UT_TDD_ALLOW_RAW_AGENT === "1",
-    });
-    if (decision.message) process.stderr.write(`${decision.message}\n`);
-    if (decision.code === 0 && input.tool_input?.subagent_type) {
-      try {
-        recordGuardFire(
-          { agentKind: input.tool_input.subagent_type },
-          nodeAgentSlotsDeps(repoRoot),
-        );
-      } catch {
-        // Slot telemetry is advisory; guard enforcement already passed.
-      }
-    }
-    finishReceipt?.(input, decision.code, decision.message);
-    process.exitCode = decision.code;
-  });
+registerCodexLaneHooks(hook, { readStdin, readHookInput });
 
 hook
   .command("work-guard")

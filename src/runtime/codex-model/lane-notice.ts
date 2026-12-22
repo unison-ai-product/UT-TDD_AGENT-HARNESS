@@ -1,0 +1,282 @@
+/**
+ * Codex の GUI root lane へ、最新の ID と旧世代・基準外の effort を知らせる (Issue #2939)。
+ * 契約: docs/design/harness/L6-function-design/codex-gui-lane-model-currency.md §4
+ *
+ * 動いている lane のモデルは切り替えない。利用者の設定も書き換えない。知らせの失敗で
+ * session や prompt を止めない。
+ */
+import { createHash } from "node:crypto";
+import {
+  closeSync,
+  fstatSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  readSync,
+  writeFileSync,
+} from "node:fs";
+import { dirname, join } from "node:path";
+import {
+  CODEX_MODEL_SERIES_NAMES,
+  compareCodexModelVersion,
+  parseCodexModelId,
+} from "../../shared/codex-model-series.ts";
+import {
+  createGuiCodexModelLookup,
+  type GuiCodexModelPorts,
+  nodeGuiCodexModelPorts,
+} from "./gui-lookup.ts";
+import { codexHomeOf } from "./node-ports.ts";
+import type { CodexModelResolution } from "./resolution.ts";
+import { CODEX_MODEL_REMEDY } from "./spawn-check.ts";
+
+export type CodexLaneEvent = "SessionStart" | "UserPromptSubmit";
+
+const BASE_EFFORT = "medium";
+/** session_meta は base instructions を含むので 1 行が長い。 */
+const TRANSCRIPT_HEAD_BYTES = 1024 * 1024;
+const TRANSCRIPT_TAIL_BYTES = 4 * 1024 * 1024;
+const FETCH_RETRY_MS = 5 * 60_000;
+const FETCH_TIMEOUT_MS: Readonly<Record<CodexLaneEvent, number>> = {
+  SessionStart: 30_000,
+  UserPromptSubmit: 15_000,
+};
+
+export interface CodexLaneSetting {
+  readonly model?: string;
+  readonly effort?: string;
+}
+
+export interface CodexLaneNoticeInput {
+  readonly root: CodexLaneSetting;
+  /** `config.toml` の既定。SessionStart のときだけ渡す。 */
+  readonly defaults?: CodexLaneSetting;
+  readonly latest: readonly CodexModelResolution[];
+  /** この session で前回出した内容。 */
+  readonly previousKey?: string;
+}
+
+/** 出し直しの判定に使う値。model、effort、最新の ID のどれかが変われば変わる。 */
+export function codexLaneNoticeKey(input: Pick<CodexLaneNoticeInput, "root" | "latest">): string {
+  const latest = input.latest.map((entry) => [entry.series, entry.ok ? entry.model : entry.reason]);
+  return createHash("sha256")
+    .update(JSON.stringify([input.root.model ?? null, input.root.effort ?? null, latest]))
+    .digest("hex");
+}
+
+function newerThan(
+  model: string | undefined,
+  latest: readonly CodexModelResolution[],
+): string | undefined {
+  const current = parseCodexModelId(model ?? "");
+  const entry = latest.find((candidate) => candidate.series === current?.series);
+  if (!current || !entry?.ok) return undefined;
+  const known = parseCodexModelId(entry.model);
+  return known && compareCodexModelVersion(current.version, known.version) < 0
+    ? entry.model
+    : undefined;
+}
+
+function settingWarnings(
+  label: string,
+  setting: CodexLaneSetting,
+  latest: readonly CodexModelResolution[],
+): string[] {
+  const warnings: string[] = [];
+  const newer = newerThan(setting.model, latest);
+  if (newer) {
+    warnings.push(
+      `${label}のモデルは古い世代の ${setting.model} です。最新は ${newer} です。Codex の GUI の選択欄で切り替えてください。`,
+    );
+  }
+  if (setting.effort !== undefined && setting.effort !== BASE_EFFORT) {
+    warnings.push(
+      `${label}の effort は ${setting.effort} です。基準は ${BASE_EFFORT} です (浅いときの high への引き上げは可)。`,
+    );
+  }
+  return warnings;
+}
+
+/** root lane へ出す文。前回と同じ内容なら undefined (L6 §4.2)。 */
+export function buildCodexLaneNotice(input: CodexLaneNoticeInput): string | undefined {
+  if (codexLaneNoticeKey(input) === input.previousKey) return undefined;
+  const known = input.latest.flatMap((entry) =>
+    entry.ok ? [`${entry.series}=${entry.model}`] : [],
+  );
+  const lines = ["[ut-tdd codex-lane]"];
+  if (known.length > 0) {
+    lines.push(
+      `Codex の最新の ID: ${known.join("、")}`,
+      `subagent には \`model\` にこの ID、\`reasoning_effort\` に \`${BASE_EFFORT}\`、\`fork_turns\` に \`none\` を渡す。`,
+    );
+  }
+  const warnings = [
+    ...settingWarnings("この lane", input.root, input.latest),
+    ...settingWarnings("新しい thread の既定", input.defaults ?? {}, input.latest),
+    ...input.latest.flatMap((entry) =>
+      entry.ok
+        ? []
+        : [
+            `${entry.series} の最新を確かめられません (${entry.reason})。この系列の subagent の起動は拒否されることがあります。${CODEX_MODEL_REMEDY[entry.reason]}`,
+          ],
+    ),
+  ];
+  if (warnings.length > 0) {
+    lines.push(
+      ...warnings.map((warning) => `- ${warning}`),
+      "上の知らせを、次の返答の冒頭で PO に 1 回伝えること。",
+    );
+  }
+  return `${lines.join("\n")}\n`;
+}
+
+function readSlice(path: string, bytes: number, from: "head" | "tail"): string {
+  const fd = openSync(path, "r");
+  try {
+    const size = fstatSync(fd).size;
+    const length = Math.min(size, bytes);
+    const buffer = Buffer.alloc(length);
+    const read = readSync(fd, buffer, 0, length, from === "head" ? 0 : size - length);
+    return buffer.subarray(0, read).toString("utf8");
+  } finally {
+    closeSync(fd);
+  }
+}
+
+function parseLine(
+  line: string,
+): { type?: unknown; payload?: Record<string, unknown> } | undefined {
+  try {
+    return JSON.parse(line) as { type?: unknown; payload?: Record<string, unknown> };
+  } catch {
+    return undefined;
+  }
+}
+
+/** transcript の `session_meta` が GUI の root thread か。subagent と CLI の実行は対象外。 */
+export function isCodexGuiRootTranscript(path: string | undefined): boolean {
+  if (!path) return false;
+  try {
+    const first = parseLine(readSlice(path, TRANSCRIPT_HEAD_BYTES, "head").split("\n", 1)[0] ?? "");
+    const meta = first?.type === "session_meta" ? first.payload : undefined;
+    if (meta?.originator !== "codex_vscode" || meta.thread_source === "subagent") return false;
+    return !(typeof meta.source === "object" && meta.source !== null && "subagent" in meta.source);
+  } catch {
+    return false;
+  }
+}
+
+/** 末尾 4 MB の最後の `turn_context` の effort。無ければ undefined。 */
+export function lastTranscriptEffort(path: string): string | undefined {
+  const lines = readSlice(path, TRANSCRIPT_TAIL_BYTES, "tail").split("\n");
+  for (const line of lines.reverse()) {
+    if (!line.includes('"turn_context"')) continue;
+    const entry = parseLine(line);
+    if (entry?.type !== "turn_context") continue;
+    return typeof entry.payload?.effort === "string" ? entry.payload.effort : undefined;
+  }
+  return undefined;
+}
+
+/** `config.toml` の最上位 (最初の table より前) の既定だけを読む。 */
+export function readCodexConfigDefaults(text: string): CodexLaneSetting {
+  const top = text.split(/^\s*\[/m, 1)[0] ?? "";
+  const value = (key: string) =>
+    new RegExp(`^\\s*${key}\\s*=\\s*["']([^"']*)["']`, "m").exec(top)?.[1];
+  const model = value("model");
+  const effort = value("model_reasoning_effort");
+  return { ...(model ? { model } : {}), ...(effort ? { effort } : {}) };
+}
+
+function readTextOrUndefined(path: string): string | undefined {
+  try {
+    return readFileSync(path, "utf8");
+  } catch {
+    return undefined;
+  }
+}
+
+function writeState(path: string, text: string): void {
+  try {
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, text, "utf8");
+  } catch {
+    // 状態を残せなければ次回もう一度出るだけで、session は止めない。
+  }
+}
+
+export interface CodexLaneNoticeRun {
+  readonly event: CodexLaneEvent;
+  readonly sessionId: string;
+  readonly transcriptPath?: string;
+  readonly model?: string;
+  readonly stateDir: string;
+  readonly configPath: string;
+  readonly ports: GuiCodexModelPorts;
+}
+
+/** 記録を用意し、出す文を返す。対象外の thread と、前回と同じ内容では空文字。 */
+export function runCodexLaneNotice(run: CodexLaneNoticeRun): string {
+  if (!run.transcriptPath || !isCodexGuiRootTranscript(run.transcriptPath)) return "";
+  const failurePath = join(run.stateDir, "last-fetch-failure");
+  const failedAt = Date.parse(readTextOrUndefined(failurePath)?.trim() ?? "");
+  const waiting =
+    run.event === "UserPromptSubmit" && run.ports.now().getTime() - failedAt < FETCH_RETRY_MS;
+  const lookup = createGuiCodexModelLookup(
+    waiting ? { ...run.ports, fetchList: () => undefined } : run.ports,
+  );
+  const latest = CODEX_MODEL_SERIES_NAMES.map((series) => lookup.latest(series));
+  if (!waiting && lookup.fetchFailed()) {
+    writeState(failurePath, `${run.ports.now().toISOString()}\n`);
+  }
+  const effort = lastTranscriptEffort(run.transcriptPath);
+  const root = {
+    ...(run.model ? { model: run.model } : {}),
+    ...(effort ? { effort } : {}),
+  };
+  const sessionKey = createHash("sha256").update(run.sessionId).digest("hex");
+  const seenPath = join(run.stateDir, `${sessionKey}.seen`);
+  const previousKey = readTextOrUndefined(seenPath)?.trim();
+  const defaults =
+    run.event === "SessionStart"
+      ? readCodexConfigDefaults(readTextOrUndefined(run.configPath) ?? "")
+      : undefined;
+  const notice = buildCodexLaneNotice({
+    root,
+    latest,
+    ...(defaults ? { defaults } : {}),
+    ...(previousKey ? { previousKey } : {}),
+  });
+  if (notice === undefined) return "";
+  writeState(seenPath, `${codexLaneNoticeKey({ root, latest })}\n`);
+  return notice;
+}
+
+/** hook の入口が使う本番の配線。どの失敗でも空文字を返す。 */
+export function codexLaneNoticeForHook(
+  repoRoot: string,
+  event: CodexLaneEvent,
+  input: {
+    readonly session_id?: string;
+    readonly transcript_path?: string;
+    readonly model?: unknown;
+  },
+): string {
+  try {
+    if (!isCodexGuiRootTranscript(input.transcript_path)) return "";
+    return runCodexLaneNotice({
+      event,
+      sessionId: input.session_id ?? "ut-tdd-cli",
+      ...(input.transcript_path ? { transcriptPath: input.transcript_path } : {}),
+      ...(typeof input.model === "string" ? { model: input.model } : {}),
+      stateDir: join(repoRoot, ".ut-tdd", "state", "codex-lane-notice"),
+      configPath: join(codexHomeOf(process.env), "config.toml"),
+      ports: nodeGuiCodexModelPorts(repoRoot, { timeoutMs: FETCH_TIMEOUT_MS[event] }),
+    });
+  } catch (error) {
+    process.stderr.write(
+      `codex-lane-notice: skipped (${error instanceof Error ? error.message : String(error)})\n`,
+    );
+    return "";
+  }
+}
