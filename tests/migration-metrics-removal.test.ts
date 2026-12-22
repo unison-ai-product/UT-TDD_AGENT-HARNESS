@@ -137,3 +137,35 @@ describe("CANDIDATE-U-MIGMET-007 撤去数と移設", () => {
     expect([r.moved, r.removed.doctor_check, r.added.doctor_check]).toEqual([1, 0, 0]);
   });
 });
+
+describe("CANDIDATE-U-MIGMET-007 撤去数と移設", () => {
+  const check = (status: "A" | "D" | "R", path: string, oldPath?: string) =>
+    computeRemoval([pr(1, { removal: { entries: [{ status, path, ...(oldPath ? { oldPath } : {}) }], before: {}, after: {} } })]);
+
+  it("counts L6/L7 adds independently; a single add fails the freeze condition", () => {
+    for (const path of [
+      "dev/docs/design/harness/L6-function-design/new.md",
+      "dev/docs/test-design/harness/L7-unit/L7-new.md",
+    ]) {
+      const r = check("A", path);
+      expect(r.added.design_topic).toBe(1);
+      expect(r.removed.design_topic).toBe(0);
+      expect(r.meets_freeze_condition).toBe(false);
+    }
+  });
+
+  it("counts L6/L7 deletes independently and preserves rename exclusion", () => {
+    for (const path of [
+      "dev/docs/design/harness/L6-function-design/old.md",
+      "dev/docs/test-design/harness/L7-unit/L7-old.md",
+    ]) {
+      const deleted = check("D", path);
+      expect(deleted.removed.design_topic).toBe(1);
+      expect(deleted.meets_freeze_condition).toBe(true);
+      const renamed = check("R", path, path.includes("L7-") ? "docs/test-design/harness/L7-old.md" : "docs/design/harness/L6-function-design/old.md");
+      expect(renamed.added.design_topic).toBe(0);
+      expect(renamed.removed.design_topic).toBe(0);
+      expect(renamed.meets_freeze_condition).toBe(true);
+    }
+  });
+});
