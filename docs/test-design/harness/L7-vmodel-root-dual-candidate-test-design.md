@@ -4,7 +4,7 @@ layer: L7
 executed_at_layer: L7
 artifact_type: test_design
 pair_artifact: docs/design/harness/L6-function-design/vmodel-root-dual-candidate.md
-status: confirmed
+status: draft
 owner: PM
 updated: 2026-12-22
 issue: 2876
@@ -14,15 +14,16 @@ issue: 2876
 
 ## 1. 位置付け
 
-対になる設計文書は `docs/design/harness/L6-function-design/vmodel-root-dual-candidate.md` である (未実装の目標契約)。本書はその §2 候補列、§3 harness 分岐の判定、§4 path の正規化、§4.1 catalog の path の写し、§4.2 L7 test-design の置き場 (#2876)、§5 実 repo の非空保証、§6 不変条件を検証する oracle を定義する。
+対になる設計文書は `docs/design/harness/L6-function-design/vmodel-root-dual-candidate.md` である (未実装の目標契約)。本書はその §2 候補列、§3 harness 分岐の判定、§4 path の正規化、§4.1 catalog の path の写し、§4.2 L7 test-design の置き場 (#2876)、§4.3 旧 root の残置文書 (#2876)、§5 実 repo の非空保証、§6 不変条件を検証する oracle を定義する。
 
-この pair-freeze では候補 ID (`CANDIDATE-U-VROOT-*`) だけを宣言する。正式 ID への昇格は、引用する test が `main` に入った後の docs PR で行う。test は、001〜009 を既存の `tests/design-root.test.ts` に、010〜015 を `tests/l6-completion-dual-root.test.ts` に置く。
+この pair-freeze では候補 ID (`CANDIDATE-U-VROOT-*`) だけを宣言する。正式 ID への昇格は、引用する test が `main` に入った後の docs PR で行う。test は、001〜009 を既存の `tests/design-root.test.ts` に、010〜015 を `tests/l6-completion-dual-root.test.ts` に、016〜021 を `tests/vmodel-residual-docs.test.ts` に置く。
 
 ## 2. fixture
 
 - 001〜003 は temp directory を repo root として使う。実 repo の file は読まない。
 - 004 と 009 だけが実 repo を読む。`tests/design-root.test.ts` の既存の読み取り契約 (`src/doctor/test-repository-isolation.ts` の `head_snapshot`) の範囲で、HEAD の snapshot root を読む。読み取りの回数を増やす場合は、同じ PR で契約の回数を実測値に合わせる。
 - 010〜013 は temp directory に、L6 文書 2 件とその対の L7 文書 2 件を置く。旧配置は L6 が `docs/design/harness/L6-function-design/`、L7 が `docs/test-design/harness/`、新配置は L6 が `dev/docs/design/harness/L6-function-design/`、L7 が `dev/docs/test-design/harness/L7-unit/` である。特に書かない限り、文書は全て confirmed で G6 は PASS とし、判定は `checkL6Completion` の `ok` で見る。
+- 016〜021 も temp directory だけを使う。移動後の fixture N は、新 root に L1〜L6 の設計文書と L7 の test-design を置き、旧 root に登録済みの残置 2 件 (`docs/design/harness/L10-ux/visual-design.md`、`docs/test-design/harness/proposal-document-coverage-routing.md`) を置く。移動前の fixture O は、同じ文書を全て旧配置に置く。件数だけでなく、`placedDocId` で写した path の集合を比べる。経過措置の行が消えたときは、この fixture と期待を同じ PR で直す。
 
 ## 3. oracle
 
@@ -43,3 +44,9 @@ issue: 2876
 | CANDIDATE-U-VROOT-013 | 新旧の併存 (§4.2) | (1) L7 を 1 件ずつ新旧の配置に分け、`pair_artifact` はそれぞれの実在する path を指す。(2) 新配置の L7 1 件と同じ内容の写しを旧配置にも置く。(3) (2) の写しの内容だけを変える | (1) 2 件とも読み、`ok` は真。(2) `ok` は真。(3) `loadL6CompletionInputs` が `dual_root_doc_conflict` を投げ、`ok` は偽 | 片方の配置だけを読む。内容の違いを無視して一方を選ぶ。例外を握りつぶして pass にする |
 | CANDIDATE-U-VROOT-014 | 置き場の導出 (§4.2) | (1) `layerFileDirs` に `docs/test-design/harness` と 7 を渡す。(2) 同じ dir と行の無い層 99、(3) 行の無い dir と 7 を渡す。(4) 第 3 引数に、`sourceDir` と `fromLayer` が同じで `target` だけが違う layer-files の行 2 件を渡し、その dir と層で呼ぶ。行の順を入れ替えた場合も呼ぶ。対照として、2 件のそれぞれを 1 件だけ渡して呼ぶ | (1) は `docs/test-design/harness/` と `dev/docs/test-design/harness/L7-unit/` をこの順で返す。(2) と (3) は `layer_file_dir_unresolved` を投げる。(4) は 2 件ならどちらの順でも `layer_file_dir_unresolved` を投げ、1 件だけなら渡した行の `target` を返す | 行が無いとき旧配置だけを返す (移動後に黙って 0 件になる)。`find` などで最初か最後の行を選び、複数一致を通す |
 | CANDIDATE-U-VROOT-015 | consumer の不変 (§4.2、§6) | `docs/design/L6-function-design/` と `docs/test-design/` の直下だけに L6 と L7 を置いた temp repo で `loadL6CompletionInputs` を呼ぶ | `l7Docs` の path が `docs/test-design/L7-*.md` の全件と一致する (現在の結果と同じ) | harness の 2 形だけを読み、consumer の L7 を 0 件にする |
+| CANDIDATE-U-VROOT-016 | 対象の判定 (§4.3) | `isVModelDocPath` に、新 design root とともに (1) 新 root の下の path、(2) `docs/design/harness/L10-ux/visual-design.md`、(3) `docs/design/harness/L10-ux/sub/x.md`、(4) `docs/design/harness/L5-detailed-design/leftover.md`、(5) `docs/design/harness/README.md`、(6) `docs/design/harness/L10-ux-copy/x.md`、(7) `docs/test-design/harness/proposal-document-coverage-routing.md` を渡す。新 test-design root とともに (7)、(8) `docs/test-design/harness/proposal-document-coverage-routing-copy.md`、(9) `docs/test-design/harness/sub/L7-x-test-design.md` を渡す。旧 design root とともに (2) と (4)、consumer root `docs/design` とともに `docs/design/L10-ux/x.md` を渡す | 新 design root では (1)〜(3) だけ真。新 test-design root では (7) だけ真。旧 root と consumer root では、root の下の path なので全て真 | 移動先の行に当たらない文書を全て足す ((5)・(9) が真になる)。行の path を境界なしの前方一致で当てる ((6)・(8) が真になる)。design と test-design を区別しない (design root で (7) が真になる) |
+| CANDIDATE-U-VROOT-017 | 列挙 (§4.3) | N に、取り残し `docs/design/harness/L5-detailed-design/leftover.md`、行に当たらない `docs/design/harness/README.md` と `docs/test-design/harness/sub/L7-x-test-design.md`、harness の外の `docs/design/stray.md`、残置の `docs/test-design/harness/resource-kernel-fixture-manifest.yaml` を足し、design と test-design の root で `listVModelDocPaths` を呼ぶ | 新 root の全件と残置 `.md` 2 件に完全一致し、足した 5 件は含まない。残置は旧 root の path のまま返り、結果は昇順 | 新旧の和集合をそのまま返す。残置の path を `dev/` 付きに書き換える。`.yaml` を含める |
+| CANDIDATE-U-VROOT-018 | 旧配置と consumer の不変、root ごとの判定 (§4.3、§6) | (a) O、(b) `docs/design`・`docs/test-design` だけの consumer (`docs/design/L10-ux/x.md` を含む)、(c) design だけ新 root、test-design は旧 root、(d) root の dir が無い repo で、解決した 2 つの root について `listVModelDocPaths` を呼ぶ | (a)・(b) は root 配下の `.md` 全件に一致する。(c) は design に残置 1 件が加わり、test-design は旧 root の全件で重複が無い。(d) は空 | 残置の追加を常に行い、(c) の test-design で重複させる。片方の root の結果で両方の扱いを決める |
+| CANDIDATE-U-VROOT-019 | 読み手の対象 (§4.3) | O と N で、§4.3 の「使う箇所」の 7 つの読み手を 1 つずつ呼ぶ。`sub-doc-section-structure` が対象にする `sub_doc` を、残置の設計文書の frontmatter に書く | 7 つそれぞれで、`placedDocId` で写した path の集合が O と N で一致し、読む root に対応する残置文書を含む。assertion は読み手ごとに分ける | どれか 1 つの読み手に、選ばれた root だけを走査する処理を残す。件数だけを比べ、別の文書との入れ替わりを見逃す |
+| CANDIDATE-U-VROOT-020 | doc-split の種別と判定 (§4.3) | N の残置 2 件をそれぞれ `layer-doc` の上限 +1 行にして `checkDocSplit` を呼ぶ。`baselineGates` の doc-split の `inScope` に、残置 2 件と `docs/design/harness/L6-function-design/x.md` を渡す | 残置 2 件とも `doc-split-required` の `new-doc-over-limit` になる。`inScope` は残置 2 件だけ真 | 列挙にだけ足し、`classifyDoc` が残置を null にして判定から落とす。旧 root の L6 の path を対象に戻す |
+| CANDIDATE-U-VROOT-021 | 層の到達判定 (§4.3) | O と N の `screen-list.md` を `next_pair_freeze: L10` とし、`L10-ux/visual-design.md` の `status` を (1) `confirmed`、(2) `placeholder` にして `loadScreenImplPairFreezeInput` を呼ぶ。(3) N で、残置は `placeholder` のまま、新 root の `L6-function-design/L10-x.md` を `confirmed` にする | `pairFreezeReached` は O と N とも (1) で真、(2) で偽。(3) は偽 | 新 root の直下だけを見る (N の (1) が偽)。先頭の dir ではなく path の途中の `L10-` で照合する ((3) が真) |

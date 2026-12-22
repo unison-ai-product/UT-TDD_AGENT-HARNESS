@@ -1,7 +1,7 @@
 ---
 layer: L6
 artifact_type: design_doc
-status: confirmed
+status: draft
 owner: PM
 sub_doc: function-spec
 artifact_role: topic_vmodel_root_dual_candidate
@@ -11,7 +11,7 @@ next_pair_freeze: L7
 issue: 2876
 ---
 
-> **L6 contract marker**: issue #2237 工程④ (移動) の前に、V-model の root 解決を移動前と移動後の両方の配置で正しく動かす契約である。`src/shared/design-root.ts` の候補列と、harness 分岐の判定と、path の正規化と、`l6-completion` が読む L7 test-design の置き場 (§4.2、#2876) を定める。oracle (CANDIDATE-U-VROOT-001〜) は `docs/test-design/harness/L7-vmodel-root-dual-candidate-test-design.md` が固定する。実装は本書の凍結後に別 PR で行う (設計の PR と code の PR を分ける)。
+> **L6 contract marker**: issue #2237 工程④ (移動) の前に、V-model の root 解決を移動前と移動後の両方の配置で正しく動かす契約である。`src/shared/design-root.ts` の候補列と、harness 分岐の判定と、path の正規化と、`l6-completion` が読む L7 test-design の置き場 (§4.2、#2876) と、root 全体を読む検査が旧 root の残置文書を含める規則 (§4.3、#2876) を定める。oracle (CANDIDATE-U-VROOT-001〜) は `docs/test-design/harness/L7-vmodel-root-dual-candidate-test-design.md` が固定する。実装は本書の凍結後に別 PR で行う (設計の PR と code の PR を分ける)。
 
 # V-model root の新旧両配置対応 — 関数設計 (issue #2237)
 
@@ -85,6 +85,19 @@ L7 の文書は、移動表の行 TPR-030 で `docs/test-design/harness/` の直
 - **正式な変換の後の重複**: 内容が同じでも、旧 root に残った現役文書は許さない。これは本検査ではなく、旧 root の残留を登録済みの集合と照合する既存の検査が拒否する (`doctor-test-design-naming-root.md` §3 の `tdn.root_layout_residual_invalid` と、#2339 `checkPostMoveProtectionReady` の条件 4)。規則をここに複製しない。
 - **前提 (L6 の側)**: 変換は全件を一度に移す。L6 文書は §2 で選んだ 1 つの design root だけから読むので、L6 が新旧に分かれて残ると、旧側は本検査の対象から外れる。分かれた状態は本検査では検出せず、④-C の前後の件数と文書集合の比較 (`restructure-codemod.md` §9 検査 3) で検出する。
 
+### 4.3 旧 root に残す文書を、root 全体を読む検査の対象に含める (決定 8、#2876)
+
+移動先が未決の文書は、経過措置の行 (`TRANSITIONAL_PLACEMENT_ROWS`、`target-placement-registry.md` §4) によって旧 root に残る。`.md` は `docs/design/harness/L10-ux/visual-design.md` (TRN-015) と `docs/test-design/harness/proposal-document-coverage-routing.md` (TRN-013) の 2 件である。新 root だけを読むと、この 2 件は検査から黙って落ちる (実測: 移動前の main `11f103672` で 438 件、その仮変換で 436 件)。移動表の漏れではないので、行は足さない。移動指示の解決表でも直らない。root は文字列の参照ではなく、実在の判定で選ばれるためである。
+
+- **対象の判定**: `src/shared/design-root.ts` に純関数 `isVModelDocPath(path, root)` を足す。`root` の下の path なら真を返す。`root` が新 harness root のときだけ、対応する旧 harness root の下にあり、経過措置の行に当たる path も真とする。行の `path` が `/` で終わればその配下、そうでなければ完全一致で当てる。
+- **登録済みだけを足す**: 移動先の行に当たらないだけの文書は足さない。旧 root に取り残された移動対象と、どの行にも当たらない文書は、これまでどおり読まない。その残留は、残留を登録済みの集合と照合する既存の検査が拒否する (`doctor-test-design-naming-root.md` §3、`placement-guard.md` の条件 4)。経過措置の行が消えれば、code を変えずに対象から外れる。
+- **root ごとに決める**: design と test-design は別々に解決されるので、それぞれの root で判定する。
+- **列挙**: 同じ file に `listVModelDocPaths(repoRoot, root)` を足す。`isVModelDocPath` が真になる実在の `.md` を再帰で集め、repo 相対 path の昇順で返す。残置文書は旧 root の path のまま返し、新 root の path に書き換えない。`.yaml` の残置 (TRN-014) は、固定の path で読む別の検査が扱うので含めない。
+- **使う箇所**: root 全体を再帰で読む次の読み手は、個別の走査をやめて `listVModelDocPaths` を呼ぶ。`loadGateConfirmDocs`、`loadPairDocs`、`loadDocSplitSources`、`loadSpecIrSources`、`loadPlaceholderDepsDocs`、`loadSubDocSchemaIntegrityInput`、`loadSubDocSectionStructureInput`。
+- **種別**: doc-split の `classifyDoc` は、対象かどうかを `isVModelDocPath` で決める。残置文書は `layer-doc` になる。`l6-topic` の dir の条件は選ばれた root だけで判定する。`baseline-conflict.ts` の対象の判定は `classifyDoc` を使うので、同じ集合になる。
+- **層の到達判定**: `screen-impl-pair-freeze.ts` の `next_pair_freeze` は、root の直下の `L<n>-*` を見る。今の値は `L10` なので、移動後は `L10-ux/` を見つけられず、文書が `confirmed` になっても到達と判定しない。`listVModelDocPaths` の path を、属する root からの相対 path にして先頭の dir を照合する。
+- **変えないもの**: `resolveVModelRoots` が root を 1 つずつ返す契約 (§2) と、特定の層だけを読む検査 (§4.2 を含む)。
+
 ## 5. 実 repo の非空保証 (決定 4)
 
 root の候補を足しても、選ばれた root が空なら検査は 0 件で通る。これを防ぐため、実 repo を読む test を 1 本置く。
@@ -99,7 +112,8 @@ root の候補を足しても、選ばれた root が空なら検査は 0 件で
 - 移動前の source repo と consumer の repo で、`resolveVModelRoots`・`resolveDesignRoot`・harness 分岐・`canonicalizeVModelPath` の結果は変わらない。
 - 候補列と harness root の集合の正本は `src/shared/design-root.ts` だけである。
 - 移動前の source repo と consumer の repo で、`l6-completion` が読む L7 の集合と判定の結果は変わらない (§4.2)。
-- 新しい設定ファイル・環境変数・移動表の読み取りを足さない。§4.1 と §4.2 が読むのは既存の目標構造の行 (code の定数) だけである。
+- 移動前の source repo と consumer の repo で、§4.3 の読み手が読む文書の集合と判定の結果は変わらない。
+- 新しい設定ファイル・環境変数・移動表の読み取りを足さない。§4.1〜§4.3 が読むのは既存の目標構造の行 (code の定数) だけである。
 
 ## 7. 関数の契約 (DbC)
 
@@ -114,4 +128,6 @@ root の候補を足しても、選ばれた root が空なら検査は 0 件で
 | 非空保証 | `resolveVModelRoots(repoRoot: string) => VModelRoots` | `repoRoot` は実 repo の snapshot root | 返った root は実在し、配下の `.md` が 150 件以上 | test に root の文字列を書かない | CANDIDATE-U-VROOT-004、CANDIDATE-U-VROOT-009 |
 | 層の文書の置き場 | `layerFileDirs(oldRel: string, layer: number, rows?: readonly TargetPlacementRow[]) => readonly [string, string]` | `oldRel` は旧配置の dir | 旧 → 新の順の dir (末尾は `/`)。行がちょうど 1 つでなければ例外 | 行の定数だけを読む。file system を読まない | CANDIDATE-U-VROOT-014 |
 | L7 の読み取り | `loadL6CompletionInputs(repoRoot: string) => L6CompletionInputs` | `repoRoot` は repo のルート | `l7Docs` は §4.2 の置き場の `L7-*.md` 全件。同じ文書 ID で内容が違えば例外 | 再帰しない。移動前と consumer の結果は不変 | CANDIDATE-U-VROOT-010、011、013、015 |
+| 対象の判定 | `isVModelDocPath(path: string, root: string) => boolean` | `root` は `resolveVModelRoots` の結果の 1 つ | §4.3 の条件のときだけ真 | 行の定数だけを読む。file system を読まない | CANDIDATE-U-VROOT-016 |
+| 文書の列挙 | `listVModelDocPaths(repoRoot: string, root: string) => string[]` | `repoRoot` は repo のルート | `isVModelDocPath` が真の実在の `.md` 全件を昇順で返す | root が無ければ空。ENOENT 以外の読み取り失敗は投げる。旧 harness root と consumer root では root 配下の全件と同じ | CANDIDATE-U-VROOT-017、018、019 |
 | L7 の対の判定 | `analyzeL6Completion(inputs: L6CompletionInputs) => L6CompletionResult` | `l7Docs` は上の結果 | §4.2 の置き場に無い path を対と認めない。L7 が 0 件なら not-ready | frontmatter と逆参照の規則は不変 | CANDIDATE-U-VROOT-010〜013 |
