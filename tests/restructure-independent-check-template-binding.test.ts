@@ -134,6 +134,31 @@ describe("Issue #2238 independent Check 6 template binding", () => {
               `${templates}\nconst OTHER = ["${DESIGNATION} {{QA_TEAM}}"]\n`,
             ),
           (files) => {
+            const row = `    "${DESIGNATION} {{QA_TEAM}}",\n`;
+            setText(files, setupTarget, templates.replace(row, `${row}${row}`));
+          },
+          (files) => setText(files, setupTarget, templates.replace("{{QA_TEAM}}", "{{TL_TEAM}}")),
+          (files) =>
+            setText(
+              files,
+              setupTarget,
+              templates.replace(DESIGNATION, `/${TEST_DIRECTORY.slice(0, -1)}/`),
+            ),
+          (files) =>
+            setText(
+              files,
+              setupTarget,
+              templates.replace(`${DESIGNATION} {{QA_TEAM}}`, `${DESIGNATION}  {{QA_TEAM}}`),
+            ),
+          (files) => {
+            const row = `    "${DESIGNATION} {{QA_TEAM}}",\n`;
+            setText(
+              files,
+              setupTarget,
+              `${templates.replace(row, "")}\nconst OTHER = [\n${row}]\n`,
+            );
+          },
+          (files) => {
             files[["docs", "another-file.md"].join("/")] = {
               content: `${DESIGNATION} {{QA_TEAM}}\n`,
             };
