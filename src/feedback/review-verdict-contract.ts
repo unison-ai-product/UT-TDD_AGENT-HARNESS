@@ -1,9 +1,28 @@
 export type ReviewVerdictName = "PASS" | "PASS-WEAK" | "FLAG";
+export type RefactorJudgement =
+  | "commit-ok"
+  | "none-ok"
+  | "not-applicable"
+  | "commit-tests-changed"
+  | "none-rejected";
+
+const REFACTOR_JUDGEMENTS: readonly RefactorJudgement[] = [
+  "commit-ok",
+  "none-ok",
+  "not-applicable",
+  "commit-tests-changed",
+  "none-rejected",
+];
+
+export function isRefactorJudgement(value: unknown): value is RefactorJudgement {
+  return typeof value === "string" && REFACTOR_JUDGEMENTS.includes(value as RefactorJudgement);
+}
 
 export interface VerdictExtraction {
   verdict: ReviewVerdictName;
   /** correctness の finding だけ。preference は blocking に数えず、ここへ入れない。 */
   blockingFindings: string[];
+  refactorJudgement?: RefactorJudgement;
 }
 
 export type Outcome<T> = { ok: true; value: T } | { ok: false; reasons: string[] };
@@ -84,6 +103,9 @@ export function reviewOutputContract(
     "finding は行頭に型付きで 1 行ずつ出力してください。型は `FINDING[correctness]:` (正しさ・契約・安全性の欠陥。blocking) と `FINDING[preference]:` (好み・命名・書き方の提案。blocking に数えない) の 2 種だけです。型の無い finding は拒否されます。",
     "FLAG の場合は、`FINDING[correctness]:` を 1 件以上出力してください。",
     "PASS または PASS-WEAK の場合は `FINDING[correctness]:` を出力しないでください (`FINDING[preference]:` は出力してよい)。",
+    "最終の行頭 `VERDICT:` を出力した後に、行頭で `REFACTOR:` を 1 件出力してください。値は `commit-ok`、`none-ok`、`not-applicable`、`commit-tests-changed`、`none-rejected` のいずれかです。",
+    "`src/` または `scripts/` を変更する PR では Refactor の有無、「Refactor なし」の理由、および Refactor commit の `tests/` と `docs/test-design/` の内容差分を確認して値を選んでください。それ以外の PR は `not-applicable` としてください。",
+    "「Refactor なし」を認める条件は `docs/governance/coding-rules.md` の「量・分割・Refactor の目安」に従ってください。",
     destination,
     ...envelope,
     ...(blind
@@ -169,9 +191,28 @@ export function extractVerdict(logText: string): Outcome<VerdictExtraction> {
     return failure("findings_on_pass");
   }
 
+  const refactorLine = /^REFACTOR:[ \t]*(.*)$/;
+  const refactorValues = lines
+    .slice(lastVerdictLine + 1)
+    .flatMap((line) => {
+      const match = refactorLine.exec(line);
+      return match ? [match[1].trim()] : [];
+    });
+  const uniqueRefactorValues = new Set(refactorValues);
+  if (refactorValues.some((value) => !isRefactorJudgement(value))) {
+    return failure("refactor_judgement_unknown");
+  }
+  if (uniqueRefactorValues.size > 1) return failure("refactor_judgement_ambiguous");
+
   return {
     ok: true,
-    value: { verdict: verdict as ReviewVerdictName, blockingFindings },
+    value: {
+      verdict: verdict as ReviewVerdictName,
+      blockingFindings,
+      ...(refactorValues.length > 0
+        ? { refactorJudgement: refactorValues[0] as RefactorJudgement }
+        : {}),
+    },
   };
 }
 

@@ -6,6 +6,7 @@
  */
 
 import { parseZonedTimestamp, receiptMatchesRequestIdentity } from "./review-receipt-match.ts";
+import { isRefactorJudgement, type RefactorJudgement } from "./review-verdict-contract.ts";
 
 export type ReviewDispatchState =
   | "requested"
@@ -38,6 +39,7 @@ export interface ReviewReceipt {
   kind: ReviewReceiptKind;
   verdict?: ReviewVerdict;
   blockingFindings?: string[];
+  refactorJudgement?: RefactorJudgement;
   at: string;
 }
 
@@ -64,6 +66,7 @@ export interface ReviewDispatchEntry {
   authorFamily: ReviewerFamily;
   reviewerFamily?: ReviewerFamily;
   verdict?: ReviewVerdict;
+  refactorJudgement?: RefactorJudgement;
   state: ReviewDispatchState;
   breaches: SlaBreach[];
   ageMinutes: number | null;
@@ -124,6 +127,7 @@ function compareReceipts(left: ReviewReceipt, right: ReviewReceipt): number {
     compareText(left.memoryId, right.memoryId) ||
     compareText(left.reviewRevision, right.reviewRevision) ||
     compareText(left.verdict ?? "", right.verdict ?? "") ||
+    compareText(left.refactorJudgement ?? "", right.refactorJudgement ?? "") ||
     compareText(
       (left.blockingFindings ?? []).join("\u0000"),
       (right.blockingFindings ?? []).join("\u0000"),
@@ -164,6 +168,7 @@ function receiptContentKey(receipt: ReviewReceipt): string {
     receipt.reviewerFamily,
     receipt.kind,
     receipt.verdict ?? null,
+    receipt.refactorJudgement ?? null,
     receipt.blockingFindings ?? null,
     timestampContentKey(receipt.at),
   ]);
@@ -265,7 +270,8 @@ function validateReceipt(receipt: ReviewReceipt, nowMs: number): string[] {
 
   const hasVerdict = hasOwn(receipt, "verdict");
   const hasBlockingFindings = hasOwn(receipt, "blockingFindings");
-  if (receipt.kind !== "verdict" && (hasVerdict || hasBlockingFindings)) {
+  const hasRefactorJudgement = hasOwn(receipt, "refactorJudgement");
+  if (receipt.kind !== "verdict" && (hasVerdict || hasBlockingFindings || hasRefactorJudgement)) {
     reasons.add("unexpected_verdict_fields");
   }
   if (receipt.kind === "verdict") {
@@ -285,6 +291,9 @@ function validateReceipt(receipt: ReviewReceipt, nowMs: number): string[] {
       (!Array.isArray(receipt.blockingFindings) || receipt.blockingFindings.length > 0)
     ) {
       reasons.add("blocking_findings_on_pass");
+    }
+    if (hasRefactorJudgement && !isRefactorJudgement(receipt.refactorJudgement)) {
+      reasons.add("invalid_refactor_judgement");
     }
   }
   return [...reasons];
@@ -483,6 +492,9 @@ function analyzeRequest(
       authorFamily: request.authorFamily,
       reviewerFamily: verdictReceipt?.reviewerFamily ?? acceptedCandidates.at(-1)?.reviewerFamily,
       verdict: verdictReceipt?.verdict,
+      ...(verdictReceipt?.refactorJudgement !== undefined
+        ? { refactorJudgement: verdictReceipt.refactorJudgement }
+        : {}),
       state,
       breaches,
       ageMinutes,

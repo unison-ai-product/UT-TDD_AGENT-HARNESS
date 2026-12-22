@@ -539,6 +539,9 @@ export function projectReviewVerdict(input: {
     kind: "verdict",
     verdict: extracted.value.verdict as ReviewVerdictName,
     blockingFindings: extracted.value.blockingFindings,
+    ...(extracted.value.refactorJudgement !== undefined
+      ? { refactorJudgement: extracted.value.refactorJudgement }
+      : {}),
     at: input.attestation.completedAt,
   };
   if (strictCustody) {
