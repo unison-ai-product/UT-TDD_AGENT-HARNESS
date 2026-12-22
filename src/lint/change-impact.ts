@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { runHookReadOnlyGit } from "../git/hook-read-only-git.ts";
+import { dualRootDirs } from "../shared/dual-root-docs.ts";
 import type { DependencyDriftResult } from "./dependency-drift.ts";
 
 export interface ChangeImpactInput {
@@ -72,12 +73,26 @@ function isSource(path: string): boolean {
   return /^src\/.+\.(ts|tsx)$/.test(path);
 }
 
+const DESIGN_ROOTS = dualRootDirs("docs/design/harness");
+const TEST_DESIGN_ROOTS = dualRootDirs("docs/test-design/harness");
+const TEST_ROOTS = dualRootDirs("tests");
+
+function underRoot(path: string, roots: readonly string[]): boolean {
+  return roots.some((root) => path.startsWith(`${root}/`));
+}
+
 function isDesignUpdate(path: string): boolean {
-  return /^docs\/design\/harness\/.+\.md$/.test(path) || /^docs\/plans\/PLAN-.+\.md$/.test(path);
+  return (
+    (underRoot(path, DESIGN_ROOTS) && path.endsWith(".md")) ||
+    /^docs\/plans\/PLAN-.+\.md$/.test(path)
+  );
 }
 
 function isTestUpdate(path: string): boolean {
-  return /^tests\/.+\.test\.ts$/.test(path) || /^docs\/test-design\/harness\/.+\.md$/.test(path);
+  return (
+    (underRoot(path, TEST_ROOTS) && path.endsWith(".test.ts")) ||
+    (underRoot(path, TEST_DESIGN_ROOTS) && path.endsWith(".md"))
+  );
 }
 
 function sourceModule(path: string): string | null {

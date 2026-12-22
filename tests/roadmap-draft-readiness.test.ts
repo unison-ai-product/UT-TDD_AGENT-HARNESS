@@ -261,6 +261,14 @@ describe("AC-046 draft issue readiness (#2477)", () => {
     expect(checkSource(fakeGit({}), { path: PATH, revision: SHA }).state).toBe("blocked");
   });
 
+  it("accepts moved harness design refs while retaining path boundaries", () => {
+    const moved = "dev/docs/design/harness/L6-function-design/x.md";
+    const movedPair = "dev/docs/test-design/harness/L7-x.md";
+    expect(parseUpstreamRefs(body(`${moved}@${SHA}`, `${movedPair}@${SHA}`)).ok).toBe(true);
+    expect(parseUpstreamRefs(body(`dev/docs/design-other/x.md@${SHA}`)).ok).toBe(false);
+    expect(parseUpstreamRefs(body(`dev/docs/governance/x.md@${SHA}`)).ok).toBe(false);
+  });
+
   it("CANDIDATE-U-DRAFTREADY-004: main 外 revision・pair 欠落/未確定・main blob 不一致は blocked", () => {
     const ref = { path: PATH, revision: SHA };
     expect(

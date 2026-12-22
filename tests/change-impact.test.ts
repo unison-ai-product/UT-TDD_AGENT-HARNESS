@@ -39,6 +39,38 @@ describe("change-impact lint", () => {
     expect(changeImpactMessages(result)[0]).toContain("OK");
   });
 
+  it("recognizes moved harness design and test roots without treating other dev paths as artifacts", () => {
+    const moved = analyzeChangeImpact({
+      changedFiles: [
+        "src/lint/foo.ts",
+        "dev/docs/design/harness/L6-function-design/foo.md",
+        "dev/tests/foo.test.ts",
+      ],
+    });
+    expect(moved).toMatchObject({
+      hasDesignUpdate: true,
+      hasTestUpdate: true,
+      missingDesign: false,
+      missingTest: false,
+      ok: true,
+    });
+
+    const nonTarget = analyzeChangeImpact({
+      changedFiles: [
+        "src/lint/foo.ts",
+        "dev/docs/design-other/foo.md",
+        "dev/testsExtra/foo.test.ts",
+      ],
+    });
+    expect(nonTarget).toMatchObject({
+      hasDesignUpdate: false,
+      hasTestUpdate: false,
+      missingDesign: true,
+      missingTest: true,
+      ok: false,
+    });
+  });
+
   it("ignores documentation-only changes", () => {
     const result = analyzeChangeImpact({
       changedFiles: ["docs/design/harness/L6-function-design/foo.md"],
