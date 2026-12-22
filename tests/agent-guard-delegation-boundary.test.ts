@@ -7,7 +7,6 @@
  */
 import { execFileSync, spawnSync } from "node:child_process";
 import {
-  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -53,7 +52,16 @@ import {
   resolveDelegationRouting,
 } from "../src/team/delegation-routing.ts";
 import * as modelPolicy from "../src/team/model-policy.ts";
-import { afterAll, beforeAll, describe, expect, heavyIt, it } from "./support/hook-bounds.ts";
+import { createAgentGuardHookRepo } from "./support/agent-guard-hook-repo.ts";
+import {
+  afterAll,
+  beforeAll,
+  describe,
+  expect,
+  heavyBeforeAll,
+  heavyIt,
+  it,
+} from "./support/hook-bounds.ts";
 import { okAttestation } from "./support/review-attestation-namespaces.ts";
 
 // production 定数から独立させるため、旧ソース repo 名はテスト側で実行時に連結する (リテラル禁止)。
@@ -282,18 +290,9 @@ describe("issue #1002 agent-guard と委譲の境界", () => {
 
   describe("hook shim は定義ファイルの有無に依存しない", () => {
     let repo = "";
-    beforeAll(() => {
-      repo = mkdtempSync(join(tmpdir(), "agbound-016-"));
-      mkdirSync(join(repo, ".claude", "hooks"), { recursive: true });
-      cpSync(
-        join(root, ".claude", "hooks", "agent-guard.ts"),
-        join(repo, ".claude", "hooks", "agent-guard.ts"),
-      );
-      cpSync(join(root, "src"), join(repo, "src"), { recursive: true });
-      cpSync(join(root, "node_modules", "zod"), join(repo, "node_modules", "zod"), {
-        recursive: true,
-      });
-      writeFileSync(join(repo, "package.json"), '{"type":"module"}\n', "utf8");
+    // 上限は Vitest の既定と同じ 10 秒のまま。所要時間を [hook-timing] に残す。
+    heavyBeforeAll(["git", 10_000], () => {
+      repo = createAgentGuardHookRepo(root, "agbound-016-");
     });
     afterAll(() => {
       if (repo) rmSync(repo, { recursive: true, force: true });
@@ -762,17 +761,7 @@ describe("issue #1002 現行 main で既に成立する境界 (回帰 oracle)", 
   describe("U-AGBOUND-017 発火記録", () => {
     const box = { repo: "" };
     beforeAll(() => {
-      box.repo = mkdtempSync(join(tmpdir(), "agbound-017-"));
-      mkdirSync(join(box.repo, ".claude", "hooks"), { recursive: true });
-      cpSync(
-        join(root, ".claude", "hooks", "agent-guard.ts"),
-        join(box.repo, ".claude", "hooks", "agent-guard.ts"),
-      );
-      cpSync(join(root, "src"), join(box.repo, "src"), { recursive: true });
-      cpSync(join(root, "node_modules", "zod"), join(box.repo, "node_modules", "zod"), {
-        recursive: true,
-      });
-      writeFileSync(join(box.repo, "package.json"), '{"type":"module"}\n', "utf8");
+      box.repo = createAgentGuardHookRepo(root, "agbound-017-");
     }, 120_000);
     afterAll(() => {
       if (box.repo) rmSync(box.repo, { recursive: true, force: true });
