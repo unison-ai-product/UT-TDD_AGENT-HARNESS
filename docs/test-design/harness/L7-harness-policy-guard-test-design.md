@@ -3,7 +3,7 @@ title: "L7 Harness Policy Guard test design"
 layer: L7
 executed_at_layer: L7
 artifact_type: test_design
-status: confirmed
+status: draft
 owner: PM
 pair_artifact: docs/design/harness/L6-function-design/harness-policy-guard.md
 issue: 2556
@@ -41,6 +41,20 @@ issue: 2556
 | CANDIDATE-U-HPG-009 | `checkPolicyStageA` | 出どころ検査の port が使えない (未実装・例外) 状態で `policyPath` を変更 → `failure` (fail-close。不変の状態) |
 | CANDIDATE-U-HPG-010 | `checkPolicyStageA` | 設定を別 path・別接頭辞 (`PP`) にした fixture で、その path を変更 → 001 と同じ finding (id は `PP-` の接頭辞の政策に対する違反として報告)。既定の path は対象でなくなる。guard の本体に `harness-policy.md` の文字列が埋め込まれていない (静的検査) |
 
+再編の移動 (L6 §5「再編の移動」、§12「再編の一括移動 PR の行」、#2868) の oracle。fixture は一時の git repo に merge-base (移動表・pin・RP の行・許可した pin の一覧を持つ) と head を作り、実装の入口 `runPolicyStageACommand` から実行する。042 と 043 は、head の内容を 1 か所ずつ変えた負例が同じ fixture で落ちることを対で確かめる。実 repo の件数は期待値にしない。
+
+| ID | 関数 | oracle |
+|---|---|---|
+| CANDIDATE-U-HPG-042 | `runPolicyStageACommand` | 正例。移動表どおりに file が動き、baseline の key (`code-size` 型) と文字列値 (`design-doc-owner` 型) の path だけが新しい名前に変わる。baseline 自体も移動する → HP-002 の finding なし。同じ fixture で pin を `null` にすると HP-002 (今の挙動のまま) |
+| CANDIDATE-U-HPG-043 | `runPolicyStageACommand` | **移動に見せかけた許容量の増加**。042 の head で、(a) 移した key の数値を 1 増やす、(b) 新しい entry を 1 件足す、(c) 移した entry を 1 件消して別の entry を 1 件足す (件数は同じ)、(d) 旧 path の entry を残したまま新 path の entry も置く → それぞれ HP-002。反例: 新 path の entry を無条件に許す実装 |
+| CANDIDATE-U-HPG-044 | `runPolicyStageACommand` | **移動表に無い rename**。file と baseline の path を同時に改名し、git は類似度 100% の rename と判定するが、merge-base の移動表に行が無い → HP-002。移動先が移動表と違う名前のときも同じ。反例: git の rename 検出や配置の定数を証拠にする実装 |
+| CANDIDATE-U-HPG-045 | `readProvenMoves` | **PR が用意した移動表**。head だけに有る移動表・pin・許可した pin の一覧・RP の行に改名を足す → `M` に入らず HP-002。merge-base の移動表の digest が pin と違う、許可した一覧の行が無い、RP の行が無い場合も、それぞれ `M` は空 |
+| CANDIDATE-U-HPG-046 | `readProvenMoves` | **1 対 1 でない移動**。(a) 旧 path が head に残る (copy)、(b) 新 path が head に無い (削除)、(c) 新 path が merge-base に既に有る、(d) 移動表に有るがこの PR では動いていない → その組は `M` に入らず、baseline の path だけを変えた分は HP-002。成立している他の組は `M` に残る |
+| CANDIDATE-U-HPG-047 | `projectBaselineMoves` | 移動先の名前が base 側の baseline に既に有る → 1 件も写さない。旧 path を部分文字列として含む key、dir、glob は写さない。数値・真偽値は変わらない。同じ入力は同じ結果で、`moves` の順序に依らない |
+| CANDIDATE-U-HPG-048 | `runPolicyStageACommand` | **移動と同時の本文変更**。ポリシー文書を移動表どおりに移し、台帳の行は対象 path をすべて名指しする。(a) 本文が行の `target_digest` と一致 → HP-008 の finding なし、(b) 参照 path の書き換えに加えて本文を 1 字変える → HP-008、(c) 行が無い → HP-008 (pin が有効でも、移動だけを理由に通さない) |
+| CANDIDATE-U-HPG-049 | `runPolicyStageACommand` | **一括移動の行の範囲**。変わる対象 path のうち 1 つでも行に無い → HP-008。欠ける path が (a) 移動する文書の旧 path、(b) 新 path、(c) 移動しないが参照が書き換わる `CLAUDE.md` のどれでも落ちる。全 path を 2 つの行に分けた台帳も HP-008。行に余分な path が有るだけなら通る |
+| CANDIDATE-U-HPG-050 | `runPolicyStageACommand` | 一括移動の行が、(a) 別の PR 番号、(b) `superseded`、(c) `verified: false`、(d) head の台帳にだけ有る → それぞれ HP-008 |
+
 ## 4. request の生成と判定の抽出の oracle
 
 | ID | 関数 | oracle |
@@ -48,6 +62,8 @@ issue: 2556
 | CANDIDATE-U-HPG-011 | `buildPolicyReviewSection` + request 生成の実経路 | 対象の PR の review request の本文に、ポリシー文書の digest が含まれる。**変異**: digest を落とすと赤になる |
 | CANDIDATE-U-HPG-012 | 同上 | request の本文に、変更された対象 path の本文が含まれる。**変異**: 本文を落とす (空にする) と赤になる |
 | CANDIDATE-U-HPG-013 | 同上 | request の本文に、判定を最初に行い、抵触なら早期終了する指示が含まれ、`POLICY:` 行の形式の例 (字下げ) がある。**変異**: 指示を落とすと赤になる。対象外の PR の request には、この節が入らない |
+| CANDIDATE-U-HPG-051 | 同上 | 再編の移動 PR の request に、`M` に入る対象 path の旧・新の組と、変わった行がすべて含まれ、変わらない本文は含まれない。差分が空の移動も組が載る。**変異**: 差分の 1 行を落とすと赤、組を 1 つ落とすと赤 |
+| CANDIDATE-U-HPG-052 | 同上 | `M` に入らない対象 path (移動表に無い rename、新設、移動しない文書) と `policyPath` は全文が入る。pin が `null` なら全件が全文。反例: 移動に見える path をすべて差分だけにする実装 |
 | CANDIDATE-U-HPG-014 | `extractPolicyJudgement` | `POLICY:` 行が無い → `policy_judgement_absent` (PASS と読まない)。`PASS` と `VIOLATION` の両方 → `policy_judgement_ambiguous`。id の無い `VIOLATION`、固定 `POLICY_TEXT` fixture の許可集合 `{HP-001, HP-002, HP-008}` に対する同じ HP 文法の `HP-009` → `policy_judgement_unknown`。このfixtureは実 policy と独立なので、#2618 が実 policy に HP-009 を追加した後も維持する。字下げされた模範行は候補にならない。単一 custody receipt 内の `VIOLATION` と `VERDICT: PASS` の組み合わせ → `policy_judgement_ambiguous` |
 | CANDIDATE-U-HPG-015 | 判定の処理 | **#2474 型の verdict fixture** (`POLICY: VIOLATION HP-001`、`POLICY-TEXT`、`VERDICT: FLAG`) → 抽出は成功し、status は `failure` (説明に HP-001)、merge は保留、PR は開いたまま。この oracle は配線だけを見る (意味の判定は ST-HPG-001) |
 | CANDIDATE-U-HPG-016 | 判定の処理 | baseline を引き上げる仕様を想定した verdict (`VIOLATION HP-002`) → `failure` と FLAG 保留。PR は開いたまま |
