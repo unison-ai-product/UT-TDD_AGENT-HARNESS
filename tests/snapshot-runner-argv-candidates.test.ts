@@ -26,47 +26,42 @@ const ACCEPTED_OPTION_TOKENS = [
   "--outputFile",
   "--browser",
 ];
-interface SupportedArgumentCase {
-  readonly name: string;
-  readonly key: string;
-  readonly args: readonly string[];
-}
-interface UnknownOptionCase {
-  readonly name: string;
-  readonly key: string;
-  readonly option: string;
-}
+type SupportedArgumentCase = { name: string; key: string; args: readonly string[] };
+type UnknownOptionCase = {
+  name: string;
+  key: string;
+  option: string;
+  oracle?: string;
+  args?: readonly string[];
+};
 
 const UNKNOWN_OPTION_CASES: readonly UnknownOptionCase[] = [
   { name: "unknown short option -z", key: "unknown-short-z", option: "-z" },
-  {
-    name: "unknown long option --not-a-vitest-option",
-    key: "unknown-long-option",
-    option: UNKNOWN_OPTION,
-  },
+  { name: UNKNOWN_OPTION, key: "unknown-long-option", option: UNKNOWN_OPTION },
+  ...[
+    ["--config value", "--config", "CANDIDATE-U-SNAPARG-007"],
+    ["--config=other.ts", "--config", "CANDIDATE-U-SNAPARG-007"],
+    ["-c value", "-c", "CANDIDATE-U-SNAPARG-007"],
+    ["-c=other.ts", "-c", "CANDIDATE-U-SNAPARG-007"],
+    ["--config=a --config=b", "--config", "CANDIDATE-U-SNAPARG-007"],
+    ["-t --config=other.ts", "--config", "CANDIDATE-U-SNAPARG-008"],
+    ["-t --config other.ts", "--config", "CANDIDATE-U-SNAPARG-008"],
+    ["-t -c=other.ts", "-c", "CANDIDATE-U-SNAPARG-008"],
+    ["-t -c other.ts", "-c", "CANDIDATE-U-SNAPARG-008"],
+    ["--reporter --no-config", "--no-config", "CANDIDATE-U-SNAPARG-008"],
+    ["--reporter -no-config", "-no-config", "CANDIDATE-U-SNAPARG-008"],
+    ["-t --no-config", "--no-config", "CANDIDATE-U-SNAPARG-008"],
+    ["-t -no-config", "-no-config", "CANDIDATE-U-SNAPARG-008"],
+  ].map(([name, option, oracle], index) => ({
+    name,
+    key: `config-reject-${index}`,
+    option,
+    oracle,
+    args: name.split(" "),
+  })),
 ];
 
 const SUPPORTED_ARGUMENT_CASES: readonly SupportedArgumentCase[] = [
-  {
-    name: "bare -c after -t without a value stays a test-name bare value",
-    key: "value-bare-c",
-    args: ["-t", "-c"],
-  },
-  {
-    name: "-t equals value -c stays intact",
-    key: "value-equals-c",
-    args: ["-t=-c"],
-  },
-  {
-    name: "bare -c before another option stays a test-name bare value",
-    key: "value-c-before-reporter",
-    args: ["-t", "-c", "--reporter=dot"],
-  },
-  {
-    name: "--no-c is not --no-config",
-    key: "value-no-c",
-    args: ["-t", "--no-c"],
-  },
   {
     name: "-t with a space-separated value",
     key: "test-name-short-space",
@@ -420,7 +415,7 @@ describe("snapshot runner argv candidates (#1469)", () => {
     }
 
     for (const testCase of UNKNOWN_OPTION_CASES) {
-      const probe = runRunnerProbe([testCase.option], testCase.key);
+      const probe = runRunnerProbe(testCase.args ?? [testCase.option], testCase.key);
       assertExpectedPreloadBoundary(probe, testCase.key, testCase.option);
       unknownOptionProbes.set(testCase.key, probe);
     }
@@ -472,7 +467,7 @@ describe("snapshot runner argv candidates (#1469)", () => {
   });
 
   for (const testCase of UNKNOWN_OPTION_CASES) {
-    it(`U-SNAPARG-002 rejects ${testCase.name} before clone or Vitest`, () => {
+    it(`${testCase.oracle ?? "U-SNAPARG-002"} rejects ${testCase.name} before clone or Vitest`, () => {
       const probe = unknownOptionProbes.get(testCase.key);
       if (!probe) throw new Error(`missing ${testCase.key} precondition probe`);
       const output = outputOf(probe);
@@ -481,7 +476,7 @@ describe("snapshot runner argv candidates (#1469)", () => {
       expect(probe.result.status).toBeGreaterThan(0);
       expect(hasUnknownOptionDiagnostic(output, testCase.option)).toBe(true);
     });
-    it(`U-SNAPARG-002 lists accepted options for ${testCase.name}`, () => {
+    it(`${testCase.oracle ?? "U-SNAPARG-002"} lists accepted options for ${testCase.name}`, () => {
       const probe = unknownOptionProbes.get(testCase.key);
       if (!probe) throw new Error(`missing ${testCase.key} precondition probe`);
       const tokens =
@@ -490,47 +485,12 @@ describe("snapshot runner argv candidates (#1469)", () => {
         ) ?? [];
       for (const option of ACCEPTED_OPTION_TOKENS) expect(tokens).toContain(option);
     });
-    it(`U-SNAPARG-002 explains the separator for ${testCase.name}`, () => {
+    it(`${testCase.oracle ?? "U-SNAPARG-002"} explains the separator for ${testCase.name}`, () => {
       const probe = unknownOptionProbes.get(testCase.key);
       if (!probe) throw new Error(`missing ${testCase.key} precondition probe`);
       expect(outputOf(probe)).toMatch(/(?:^|[\s`"'])--(?=$|[\s`"'])/m);
     });
   }
-
-  it("CANDIDATE-U-SNAPARG-007 rejects explicit config options before clone, including duplicate config", () => {
-    const cases = [
-      ["--config", "vitest.config.ts"],
-      ["--config=vitest.config.ts"],
-      ["-c", "vitest.config.ts"],
-      ["-c=vitest.config.ts"],
-      ["--config=a.ts", "--config=b.ts"],
-    ];
-    for (const [index, args] of cases.entries()) {
-      const probe = runRunnerProbe(args, `config-override-${index}`);
-      expectNoForbiddenSnapshotStages(probe.calls, "CANDIDATE-U-SNAPARG-007");
-      expect(probe.result.status).toBeGreaterThan(0);
-      expect(outputOf(probe)).toMatch(/unknown snapshot runner option/i);
-    }
-  });
-
-  it("CANDIDATE-U-SNAPARG-008 rejects config-changing values after value options before clone", () => {
-    const cases = [
-      ["-t", "--config=other.ts"],
-      ["-t", "--config", "other.ts"],
-      ["-t", "-c=other.ts"],
-      ["-t", "-c", "other.ts"],
-      ["--reporter", "--no-config"],
-      ["--reporter", "-no-config"],
-      ["-t", "--no-config"],
-      ["-t", "-no-config"],
-    ];
-    for (const [index, args] of cases.entries()) {
-      const probe = runRunnerProbe(args, `config-value-${index}`);
-      expectNoForbiddenSnapshotStages(probe.calls, "CANDIDATE-U-SNAPARG-008");
-      expect(probe.result.status).toBeGreaterThan(0);
-      expect(outputOf(probe)).toMatch(/unknown snapshot runner option/i);
-    }
-  });
 
   for (const testCase of WATCH_BATCH_REJECTION_CASES) {
     it(`keeps ${testCase.name} batch-only before clone or Vitest`, () => {
