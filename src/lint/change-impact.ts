@@ -77,21 +77,25 @@ const DESIGN_ROOTS = dualRootDirs("docs/design/harness");
 const TEST_DESIGN_ROOTS = dualRootDirs("docs/test-design/harness");
 const TEST_ROOTS = dualRootDirs("tests");
 
-function underRoot(path: string, roots: readonly string[]): boolean {
-  return roots.some((root) => path.startsWith(`${root}/`));
+function hasFileNameBeforeSuffix(path: string, roots: readonly string[], suffix: string): boolean {
+  return roots.some(
+    (root) =>
+      path.startsWith(`${root}/`) &&
+      path.length > root.length + 1 + suffix.length &&
+      path.endsWith(suffix),
+  );
 }
 
 function isDesignUpdate(path: string): boolean {
   return (
-    (underRoot(path, DESIGN_ROOTS) && path.endsWith(".md")) ||
-    /^docs\/plans\/PLAN-.+\.md$/.test(path)
+    hasFileNameBeforeSuffix(path, DESIGN_ROOTS, ".md") || /^docs\/plans\/PLAN-.+\.md$/.test(path)
   );
 }
 
 function isTestUpdate(path: string): boolean {
   return (
-    (underRoot(path, TEST_ROOTS) && path.endsWith(".test.ts")) ||
-    (underRoot(path, TEST_DESIGN_ROOTS) && path.endsWith(".md"))
+    hasFileNameBeforeSuffix(path, TEST_ROOTS, ".test.ts") ||
+    hasFileNameBeforeSuffix(path, TEST_DESIGN_ROOTS, ".md")
   );
 }
 

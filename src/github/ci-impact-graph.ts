@@ -31,7 +31,12 @@ const TEST_UNITS: Unit[] = [
 const AT_UNITS: Unit[] = ["harness-check-linux"];
 
 function isTestFile(path: string): boolean {
-  return TEST_ROOTS.some((root) => path.startsWith(`${root}/`) && path.endsWith(".test.ts"));
+  return TEST_ROOTS.some(
+    (root) =>
+      path.startsWith(`${root}/`) &&
+      path.length > root.length + 1 + ".test.ts".length &&
+      path.endsWith(".test.ts"),
+  );
 }
 
 export function isAcceptanceTestDesignPath(path: string): boolean {

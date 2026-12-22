@@ -60,6 +60,10 @@ describe("change-impact lint", () => {
         "src/lint/foo.ts",
         "dev/docs/design-other/foo.md",
         "dev/testsExtra/foo.test.ts",
+        "docs/design/harness/.md",
+        "dev/docs/design/harness/.md",
+        "tests/.test.ts",
+        "dev/tests/.test.ts",
       ],
     });
     expect(nonTarget).toMatchObject({

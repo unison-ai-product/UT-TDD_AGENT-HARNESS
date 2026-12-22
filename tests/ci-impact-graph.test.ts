@@ -78,6 +78,8 @@ describe("canary.13 G1: 影響グラフ (L6 ci-unit-selection §11.2・§11.3)",
       "dev/scripts/moved.ts": "export const moved = true;",
       "dev/scriptsExtra/not-script.ts": "export const ignored = true;",
       "dev/testsExtra/not-a-test.test.ts": "export const x = 1;",
+      "tests/.test.ts": "export const ignored = true;",
+      "dev/tests/.test.ts": "export const ignored = true;",
       "dev/docs/test-design/harness/L12-acceptance/L12-moved.md": "AT-MOVED-001",
       "dev/docs/test-design/harness/L11-not-acceptance.md": "AT-IGNORED-001",
     };
@@ -92,6 +94,8 @@ describe("canary.13 G1: 影響グラフ (L6 ci-unit-selection §11.2・§11.3)",
       "dev/scripts/moved.ts",
     );
     expect(moved.tests.map((test) => test.path)).not.toContain("dev/testsExtra/not-a-test.test.ts");
+    expect(moved.tests.map((test) => test.path)).not.toContain("tests/.test.ts");
+    expect(moved.tests.map((test) => test.path)).not.toContain("dev/tests/.test.ts");
     expect(moved.ats.map((at) => at.id)).toContain("AT-MOVED-001");
     expect(moved.ats.map((at) => at.id)).not.toContain("AT-IGNORED-001");
   });
