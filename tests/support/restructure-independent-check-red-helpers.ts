@@ -1,6 +1,8 @@
+import { randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
+import { writePinnedNodeDependencyBootstrap } from "../../src/restructure/pinned-node-dependency-bootstrap.ts";
 import type { RedContext } from "./red-pair.ts";
 import {
   buildSuccessfulReport,
@@ -89,13 +91,30 @@ export function check6Batch(
     ...(options.trustedRepoRoot ? { trustedRepoRoot: options.trustedRepoRoot } : {}),
     ...(!options.omitReportData ? { reportData } : {}),
   }));
-  const output = execFileSync(process.execPath, ["--input-type=module", "-e", checkerRunner], {
-    cwd: fixtureRoot,
-    input: JSON.stringify({ modulePath: checkerPath, inputs }),
-    encoding: "utf8",
-    windowsHide: true,
+  const dependencyBootstrapPath = join(
+    fixtureRoot,
+    ".git",
+    `pinned-node-dependencies-${randomUUID()}.mjs`,
+  );
+  const dependencyBootstrap = writePinnedNodeDependencyBootstrap({
+    path: dependencyBootstrapPath,
+    lockfilePath: join(headSnapshotRoot(), "package-lock.json"),
   });
-  return JSON.parse(output) as CheckResult[];
+  try {
+    const output = execFileSync(
+      process.execPath,
+      [...dependencyBootstrap, "--input-type=module", "-e", checkerRunner],
+      {
+        cwd: fixtureRoot,
+        input: JSON.stringify({ modulePath: checkerPath, inputs }),
+        encoding: "utf8",
+        windowsHide: true,
+      },
+    );
+    return JSON.parse(output) as CheckResult[];
+  } finally {
+    unlinkSync(dependencyBootstrapPath);
+  }
 }
 
 export function check6(
