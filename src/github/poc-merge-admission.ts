@@ -125,15 +125,20 @@ function referenceKind(url: unknown, number: number): "issues" | "pull" | null {
   return match[1] === "pull" ? "pull" : "issues";
 }
 
-/**
- * L6 §3: 参照 1 件。`poc` ラベルの無い PR は null (判定から外す)。`poc` ラベルの PR は採用済みに
- * なり得ない PoC 参照 (`open`) として残す。確定できない応答は throw する。
- */
-function parseReference(raw: string, number: number): LinkedIssue | null {
-  const invalid = () => new Error(`invalid_response: issue #${number}`);
+interface Reference {
+  kind: "issues" | "pull";
+  state: string;
+  labels: string[];
+  body: string;
+}
+
+const invalidReference = (number: number) => new Error(`invalid_response: issue #${number}`);
+
+/** `gh issue view` の応答の形を確かめる。形や種類を確定できない応答は throw する。 */
+function readReference(raw: string, number: number): Reference {
   const parsed: unknown = JSON.parse(raw);
   if (!isRecord(parsed) || !Array.isArray(parsed.labels) || typeof parsed.body !== "string") {
-    throw invalid();
+    throw invalidReference(number);
   }
   const state = typeof parsed.state === "string" ? parsed.state.toLowerCase() : "";
   const labels = parsed.labels.map((label) => (isRecord(label) ? label.name : undefined));
@@ -143,14 +148,23 @@ function parseReference(raw: string, number: number): LinkedIssue | null {
     kind === null ||
     !labels.every((name): name is string => typeof name === "string")
   ) {
-    throw invalid();
+    throw invalidReference(number);
   }
+  return { kind, state, labels, body: parsed.body };
+}
+
+/**
+ * L6 §3: 参照 1 件。`poc` ラベルの無い PR は null (判定から外す)。`poc` ラベルの PR は採用済みに
+ * なり得ない PoC 参照 (`open`) として残す。表に無い state は throw する。
+ */
+function parseReference(raw: string, number: number): LinkedIssue | null {
+  const { kind, state, labels, body } = readReference(raw, number);
   if (state === "open" || state === "closed") {
-    if (kind === "issues") return { number, state, labels, body: parsed.body };
+    if (kind === "issues") return { number, state, labels, body };
   } else if (kind !== "pull" || state !== "merged") {
-    throw invalid();
+    throw invalidReference(number);
   }
-  return labels.includes(POC_LABEL) ? { number, state: "open", labels, body: parsed.body } : null;
+  return labels.includes(POC_LABEL) ? { number, state: "open", labels, body } : null;
 }
 
 /**
