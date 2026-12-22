@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { prepareReviewPolicy } from "../src/cli/review-policy.ts";
 import type { GitCommandPort } from "../src/github/git-diff.ts";
@@ -51,6 +52,15 @@ const blobs: Record<string, string> = {
   [`${HEAD}:${ENTRY}`]: "dev/docs\n",
 };
 
+/** 実 git と同じく、一覧は 40 桁の object id を返し、本文は object id と `<commit>:<path>` のどちらでも引ける。 */
+const oidOf = (spec: string): string => createHash("sha1").update(spec).digest("hex");
+const objects = new Map(
+  Object.entries(blobs).flatMap(([spec, text]): [string, string][] => [
+    [spec, text],
+    [oidOf(spec), text],
+  ]),
+);
+
 const git = (diff: string): GitCommandPort => {
   const enc = (value: string) => new TextEncoder().encode(value);
   return {
@@ -60,9 +70,13 @@ const git = (diff: string): GitCommandPort => {
         return enc(`${last.replace(/\^\{commit\}$/u, "").replace("origin/main", BASE)}\n`);
       if (args[0] === "merge-base") return enc(`${MB}\n`);
       if (args[0] === "diff") return enc(diff);
-      if (args[0] === "ls-tree")
-        return enc(`${String(args[3])}:${last}` in blobs ? `100644 blob x\t${last}\0` : "");
-      if (args[0] === "cat-file") return enc(blobs[last] ?? "");
+      if (args[0] === "ls-tree") {
+        const commit = String(args[3]);
+        const found = args.slice(args.indexOf("--") + 1).filter((p) => `${commit}:${p}` in blobs);
+        return enc(found.map((p) => `100644 blob ${oidOf(`${commit}:${p}`)}\t${p}\0`).join(""));
+      }
+      const text = args[0] === "cat-file" ? objects.get(last) : undefined;
+      if (text !== undefined) return enc(text);
       throw new Error(`unexpected git ${args.join(" ")}`);
     },
   };
