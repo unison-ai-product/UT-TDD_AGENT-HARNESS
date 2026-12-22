@@ -9,7 +9,7 @@ related_l0: docs/governance/ut-tdd-agent-harness-concept_v3.1.md
 issue: 1882
 ---
 
-> **L6 contract marker**: `selectPackBuildInputs(treePaths, exists?) => PackBuildInputSelection` (tagged source の Git tree の path 一覧から Pack のビルド入力を選ぶ純粋関数。`src/setup/pack-build-inputs.ts` に置く) は unit-test-granularity contract である (未実装の目標契約。関数名は実装で変えてよいが、契約の意味は変えない)。pre: `treePaths` は `git ls-tree -r` 相当の tracked path (index を読まない)。post: 固定の 3 file と V-model テンプレート (§3) が全て tree に在るときだけ `ok: true` とその path の昇順の一覧を返し、1 件でも欠ければ書き出し前に止める理由コード (§4) を返す。invariant: ビルド入力の選択規則は repo 全体でこの 1 関数だけが持ち、`sync-pack` / `package` / テストの補助は同じ関数を呼ぶ。oracle は `docs/test-design/harness/L7-pack-build-inputs-test-design.md` の `CANDIDATE-U-PKBIN-001`〜`017` と `020`〜`027` が固定する (正式 ID `U-PKBIN-*` への昇格は、src を含まない昇格 PR で行う)。
+> **L6 contract marker**: `selectPackBuildInputs(treePaths, exists?) => PackBuildInputSelection` (tagged source の Git tree の path 一覧から Pack のビルド入力を選ぶ純粋関数。`src/setup/pack-build-inputs.ts` に置く) は unit-test-granularity contract である (未実装の目標契約。関数名は実装で変えてよいが、契約の意味は変えない)。pre: `treePaths` は `git ls-tree -r` 相当の tracked path (index を読まない)。post: 固定の 3 file と V-model テンプレート (§3) が全て tree に在るときだけ `ok: true` とその path の昇順の一覧を返し、1 件でも欠ければ書き出し前に止める理由コード (§4) を返す。invariant: ビルド入力の選択規則は repo 全体でこの 1 関数だけが持ち、`sync-pack` / `package` / テストの補助は同じ関数を呼ぶ。oracle は `docs/test-design/harness/L7-pack-build-inputs-test-design.md` の `CANDIDATE-U-PKBIN-001`〜`017` と `020`〜`038` が固定する (正式 ID `U-PKBIN-*` への昇格は、src を含まない昇格 PR で行う)。
 
 # Pack のビルド入力の一覧と検査 (Issue #1882)
 
@@ -99,6 +99,7 @@ export function selectPackBuildInputs(
 - **ビルド入力の entry**: path は `selectPackBuildInputs` の `paths` (§3 と同じ単一の正本。照合側に独自の一覧を持たない)。mode は `100644` 固定。bytes は**固定した source commit** の同じ path の blob と一致する
   (変換しない。§5 の `sync-pack` が bytes を変えずに copy するのと対)。entry の種別は artifact / control manifest とは別の `build-input` とする。
   artifact と同じ path のときは artifact の entry だけを期待し、`build-input` の entry は足さない。
+- **artifact の entry**: 期待 bytes は、materializer が §5.3 の参照の投影を含む変換を適用した結果とする。path、mode、全 entry の照合は変えない。
 - **責務**: 期待集合を作るのは `packCommitEntries` (`src/setup/pack-publication-staging.ts`) である。呼び出し側が、固定した source commit の `git ls-tree -r` を `selectPackBuildInputs` に通し、
   その `paths` の blob を `git cat-file` で読んだ `{ path, bytes }` の列を渡す。`packCommitEntries` は選択をしない (選択の正本は 1 つ)。`ok: false` (§4) のときは、期待集合を作らず公開を止める。
   期待集合の外の entry を 1 件でも観測すれば、従来どおり拒否する。
@@ -139,19 +140,67 @@ export function selectPackBuildInputs(
 - **実 build の確認**: 旧・移動後・混在の各 tracked tree で全 alias plan を独立期待集合と比較し、`scripts/build-node.mjs` を実行する。metafile は実 consumer が使った source input と照合し、bundle から vmodel consumer の内容を復号して期待値と照合する。未使用 alias が metafile に出ることは要求しない。source 誤配線は alias-plan oracle の変異で検出し、不正な欠落・重複・0件入力は build を開始せず失敗する。C1 の選択集合にも増減がないことを確かめる。
 - **実装順序**: #2234 の source/C1 写像が使える状態になってから、build-node の alias source 解決を実装する。後続の設計先行実装で alias 側だけを先に出さない。
 
+### 5.3 artifact の中の参照の投影 (#2234)
+
+再編後は、source の `dev/tests/x.test.ts` を C1 の `tests/x.test.ts` として配る。名前だけを旧名に保って bytes をそのまま copy すると、
+`../../src/y.ts` のような参照が Pack の外を指し、Pack の型検査・テスト・build が動かない。そのため artifact に限り、次に列挙した参照だけを C1 の配置に合わせて計算し直す。
+ビルド入力は対象外で、§5 のとおり bytes を変えない。
+
+**対象の参照**
+
+| 対象 file (C1 名) | 参照の位置 | 基準 |
+| --- | --- | --- |
+| `.ts` `.tsx` `.js` `.mjs` `.cjs` | 構文木で特定した相対指定: `import` / `export ... from` / `import()` / 型の `import("...")` / `require()` / `vi.mock`・`doMock`・`unmock`・`doUnmock` の第 1 引数、`new URL("...", import.meta.url)` の第 1 引数 | その file の directory |
+| `tsconfig.json` | `include` の各要素 | repo root |
+| `biome.json` | `files.includes` の各要素 (先頭の `!` は保つ) | repo root |
+| `vitest.config.ts` | `test` の `include`・`setupFiles`・`globalSetup` の文字列 | repo root |
+| `package.json` | `scripts` の値を空白で区切った語 | repo root |
+
+コメント、上の表に無い文字列、文書は変えない。file 全体への文字列置換や、移動表の新 path から旧 path への逆算はしない (§5.2 の前方解決と同じ理由)。
+
+**計算の仕方**
+
+1. artifact ごとの source path と C1 名の組を、書き出し前に確定する (既存の `cleanDistributionSourceResolver` の結果)。
+2. 参照先を、**source の配置で** 実在する path に解決する。指定どおりの path があればそれに決める。無いときだけ、拡張子の省略と `/index` を既存の module 解決と同じ候補で調べる。
+3. 参照先の C1 名を 1 の組から引き、参照元の C1 名の directory (repo root 基準の参照では root) からの相対 path を書く。拡張子の有無、`?` / `#` 以降、引用符は元のまま保つ。
+4. directory と glob は、glob 記号より前の directory を対象にする。その下の全 artifact が同じ接頭辞の置き換えで C1 名になるときだけ、その置き換えを使う。
+5. 参照先が配布対象外でも、その path が配置の行で動いていなければ C1 名は同じ path とする。追跡しない `node_modules/` も同じ扱いとする。
+6. 計算の結果が指す先が変わらない参照は、元の文字列を 1 byte も変えない。
+
+**書き出し前に止める条件**。理由コードと、参照元の path だけを全件返す。`sync-pack` / `sync-stage` は prune と copy の前に判定し、artifact もビルド入力も書かず、出力先に元からある file を変えない (`sync-stage` が出力先に残す実行記録は、今までどおり書く)。materializer は `invalid_artifact` を返し、entry を返さない。
+
+| 理由コード | 条件 |
+| --- | --- |
+| `pack_reference_unresolved` | 相対指定、または配置の行の移動先で始まる repo root 基準の参照が、source の path に解決できない |
+| `pack_reference_ambiguous` | 指定どおりの path が無く、補った候補が 2 つ以上ある、または directory の下の C1 名が 1 つの置き換えにそろわない |
+| `pack_reference_not_distributed` | 参照先が配置の行で動いた path で、配布対象に入っていない |
+
+**配線**: 投影は純粋関数 1 つに置き、既存の `package.json` の変換 (`transformCleanDistributionArtifact`) と合成する。順序は投影が先、既存の変換が後とする。
+`sync-pack`、`sync-stage`、`materializeReleaseArtifacts` の 3 経路が同じ合成を呼ぶ。現在の `package.json` だけに限った呼び出し条件は広げる。ビルド入力専用の file の copy は別の無変換の経路に分ける。artifact と path が重なる file は、今までどおり artifact の bytes を出す。
+symlink と、上の表に無い file は、文字列として読み直さずに copy する。
+
+**無変更と `materializerVersion`**: 全 artifact について、配置の行による source path と C1 名の差が 1 件も無い入力では、投影は本文を構文解析せず、bytes をそのまま返す。
+旧配置の source と、Pack の C1 はこれに当たる。したがって C1 から materialize し直しても二重に変換しない。
+保存済みの release の source は Pack の C1 commit なので、v1 / v2 の replay の結果と digest は変わらず、新しい `materializerVersion` は要らない。
+この前提が崩れる release record (移動後の配置を source に持つ record) が見つかったときは、実装を止めて version を分ける。
+
+**範囲外**: `join(process.cwd(), "dev/tests/...")` のように文字列で組み立てる path と、テストの期待値に書いた path は投影しない。Pack でも動く必要があるものは、両配置を引く共通関数に寄せるか、移動の解決表で維持する。
+node-bootstrap が provenance と builder を探す位置は、別の契約改訂で扱う。
+
 ## 6. 不変条件 (DbC)
 
 - Pre: 入力は tracked path の一覧のみ。選択は読み取りだけで、file を書かない。
 - Post: `ok: true` のとき、`mappings` の `sourcePath` は全て source の tree に在り (§5.2 の移動後の path)、`c1Name` は C1 の出力名で tree の path とは限らない。`paths` は `c1Name` の昇順で、固定 3 件とテンプレート 1 件以上を含む。`ok: false` のとき、`reasons` は欠けた全ての固定 file と、必要ならテンプレート空の理由を含む。
 - Invariant (単一の正本): ビルド入力を**選ぶ**規則 (固定 3 件の一覧とテンプレート規則) は `src/setup/pack-build-inputs.ts` にだけ在る。`sync-pack` / `package` / `tests/support/` は、ビルド入力を選ぶために独自の一覧や規則を持たず、この関数を呼ぶ。入力の**中身を読む**ための既存の参照 (例: `src/runtime/node-bootstrap.ts` の provenance の検証と読込み、`src/setup/vmodel-template-writer.ts` の catalog の読込み) は選択の重複ではないので対象外とする。
 - Invariant (非破壊): ビルド入力の検査が失敗した `sync-pack` は `repoDir` を変えず、`package` は `outDir` に何も書かない。
+- Invariant (投影の範囲): §5.3 の投影が変えるのは表に列挙した参照の文字列だけで、artifact の path の集合、mode、行数は変わらない。
 - Invariant (artifact と別): `plan.artifactPaths`、release manifest、tar inventory は本契約の前後で変わらない。照合の期待集合だけが §5.1 のとおり広がる。
 - Invariant (出力の語彙): 出力は理由コード、path、件数だけ。`nextCommands` は引き続き `git add` / `commit` / `push` を実行しない (`localGitMutationExecuted: false`)。
 
 ## 7. oracle
 
-`CANDIDATE-U-PKBIN-001..017` と、§5.2 の `CANDIDATE-U-PKBIN-020`〜`023`、§5.2.1 の `CANDIDATE-U-PKBIN-024`〜`027` (`docs/test-design/harness/L7-pack-build-inputs-test-design.md`。共有の `L7-unit-test-design.md` には足さない)。012 は L12 の受入
-(新しい clone での再現の実測。再現性の範囲は §7.1) である。013〜017 は §5.1 の期待集合の oracle、020〜023 は §5.2 の写像の oracle、024〜027 は §5.2.1 の alias 計画と build の oracle である。unit の oracle は path 区切りや実行 bit に依らず、tracked path だけを観測する。
+`CANDIDATE-U-PKBIN-001..017` と、§5.2 の `CANDIDATE-U-PKBIN-020`〜`023`、§5.2.1 の `CANDIDATE-U-PKBIN-024`〜`027`、§5.3 の `CANDIDATE-U-PKBIN-028`〜`038` (`docs/test-design/harness/L7-pack-build-inputs-test-design.md`。共有の `L7-unit-test-design.md` には足さない)。012 は L12 の受入
+(新しい clone での再現の実測。再現性の範囲は §7.1) である。013〜017 は §5.1 の期待集合の oracle、020〜023 は §5.2 の写像の oracle、024〜027 は §5.2.1 の alias 計画と build の oracle、028〜038 は §5.3 の参照の投影の oracle である。unit の oracle は path 区切りや実行 bit に依らず、tracked path だけを観測する。
 
 ### 7.1 再現性の定義
 

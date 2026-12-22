@@ -11,7 +11,7 @@ created: 2026-10-23
 issue: 1300
 ---
 
-> **L6 contract marker**: `extractVerdict(logText: string) => Outcome<VerdictExtraction>` (`refactorJudgement` を足す)、`evaluateRefactorJudgementGate(changes: PlanChange[], entries: ReviewDispatchEntry[]) => RefactorJudgementGateDecision`、`readPullRequestChanges(pr: number, runGh: ExecFileSync) => PlanChange[]` は unit-test 粒度の contract である。DbC は §10 にまとめる。oracle は `docs/test-design/harness/L7-merge-gate-refactor-stage-test-design.md` の `CANDIDATE-U-REFACTORGATE-048`〜`078` が固定する (正式 ID `U-REFACTORGATE-*` への昇格は設計書保護 gate の順序で入れる)。本書は契約だけであり、実装は Codex lane の実装チケット (Red → 昇格 → Green → Refactor) で別に入れる。
+> **L6 contract marker**: `extractVerdict(logText: string) => Outcome<VerdictExtraction>` (`refactorJudgement` を足す)、`evaluateRefactorJudgementGate(changes: PlanChange[], entries: ReviewDispatchEntry[]) => RefactorJudgementGateDecision`、`readPullRequestChanges(pr: number, runGh: ExecFileSync) => PlanChange[]` は unit-test 粒度の contract である。DbC は §10 にまとめる。oracle は `docs/test-design/harness/L7-merge-gate-refactor-stage-test-design.md` の `U-REFACTORGATE-048`〜`078` が固定する。本書は契約だけであり、実装は Codex lane の実装チケット (Red → 昇格 → Green → Refactor) で別に入れる。
 
 # merge gate の Refactor 判定欄 - 機能設計 (Issue #1300)
 
@@ -210,4 +210,4 @@ export function readPullRequestChanges(pr: number, runGh: ExecFileSync): PlanCha
 
 ## 12. oracle 対応
 
-`CANDIDATE-U-REFACTORGATE-048`〜`078` を `docs/test-design/harness/L7-merge-gate-refactor-stage-test-design.md` に置く (`001`〜`047` は案 A とともに撤回し、番号は再利用しない)。実テストは `tests/review-verdict-contract.test.ts` (抽出と出力契約)、`tests/review-attestation.test.ts` (receipt への写し)、`tests/review-dispatch.test.ts` (receipt の検証と entry への写し)、`tests/refactor-judgement-gate.test.ts` (gate と adapter)、`tests/review-merge-gate.test.ts` (`runPrMerge` への組み込み) に置く。
+`U-REFACTORGATE-048`〜`078` を `docs/test-design/harness/L7-merge-gate-refactor-stage-test-design.md` に置く (`001`〜`047` は案 A とともに撤回し、番号は再利用しない)。実テストは `tests/review-verdict-contract.test.ts` (抽出と出力契約)、`tests/review-attestation.test.ts` (receipt への写し)、`tests/review-dispatch.test.ts` (receipt の検証と entry への写し)、`tests/refactor-judgement-gate.test.ts` (gate と adapter)、`tests/review-merge-gate.test.ts` (`runPrMerge` への組み込み) に置く。
