@@ -206,12 +206,16 @@ describe("写すのは完全一致だけ (CANDIDATE-U-HPG-047)", () => {
 });
 
 describe("移動だけを理由にポリシー文書の改変を通さない (CANDIDATE-U-HPG-048)", () => {
-  it("本文が行の digest と一致すれば通り、1 字違えば HP-008、行が無くても HP-008", async () => {
-    expect((await stageA(make())).ids).toEqual([]);
-    expect((await stageA(make({ head: { [moved(POLICY)]: `${POLICY_HEAD}x` } }))).ids).toEqual([
-      "HP-008",
-    ]);
-    expect((await stageA(make({ ledger: [] }))).ids).toEqual(["HP-008"]);
+  it.each([
+    ["本文が行の digest と一致する", {}, []],
+    [
+      "参照の書き換えに加えて 1 字変える",
+      { head: { [moved(POLICY)]: `${POLICY_HEAD}x` } },
+      ["HP-008"],
+    ],
+    ["行が無い", { ledger: [] }, ["HP-008"]],
+  ] as [string, MoveScenario, string[]][])("%s", async (_name, scenario, ids) => {
+    expect((await stageA(make(scenario))).ids).toEqual(ids);
   });
 });
 
@@ -225,17 +229,18 @@ describe("一括移動の行は、変わる対象 path をすべて名指しす�
     expect((await stageA(make({ ledger }))).ids).toEqual(["HP-008"]);
   });
 
-  it("全 path を 2 つの行に分ける → HP-008。余分な path が有るだけなら通る", async () => {
+  it("全 path を 2 つの行に分ける → HP-008", async () => {
     const half = Math.ceil(TARGET_PATHS.length / 2);
     const ledger = [
       policyRow([...new Set([POLICY, ...TARGET_PATHS.slice(0, half)])]),
       policyRow([...new Set([POLICY, ...TARGET_PATHS.slice(half)])], { decision_id: "V4D-901" }),
     ];
     expect((await stageA(make({ ledger }))).ids).toEqual(["HP-008"]);
-    expect(
-      (await stageA(make({ ledger: [policyRow([...TARGET_PATHS, "docs/governance/extra.md"])] })))
-        .ids,
-    ).toEqual([]);
+  });
+
+  it("余分な path が有るだけなら通る", async () => {
+    const ledger = [policyRow([...TARGET_PATHS, "docs/governance/extra.md"])];
+    expect((await stageA(make({ ledger }))).ids).toEqual([]);
   });
 });
 
