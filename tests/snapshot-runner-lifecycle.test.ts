@@ -111,6 +111,7 @@ function createGitSourceFixture(): GitSourceFixture | null {
   try {
     root = mkdtempSync(join(tmpdir(), "ut-tdd-snapshot-source-red-"));
     if (!gitOk(root, ["init"])) return null;
+    writeFileSync(join(root, "vitest.config.ts"), "export default {};\n");
     writeFileSync(join(root, ".gitattributes"), "staged.txt -text\nunstaged.txt -text\n");
     writeFileSync(join(root, ".gitignore"), "ignored.txt\n");
     writeFileSync(join(root, "staged.txt"), "base staged\n");
@@ -549,6 +550,7 @@ describe("snapshot runner lifecycle L7 candidate Red (issue #1129 / #1415)", () 
         try {
           mkdirSync(pack);
           writeFileSync(join(pack, "package.json"), "{}\n");
+          writeFileSync(join(pack, "vitest.config.ts"), "export default {};\n");
         } catch (error) {
           rejectCandidatePrecondition(`Pack fixture setup threw: ${String(error)}`);
         }

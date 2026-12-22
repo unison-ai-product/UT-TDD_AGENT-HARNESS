@@ -588,7 +588,6 @@ export function runSnapshotStages(
     sealedReferenceFingerprint = measureSnapshotStage("fingerprint-reference", () =>
       snapshotContentFingerprint(referenceRoot),
     );
-    const vitestConfig = resolveSnapshotVitestConfig(snapshotRoot);
     measureSnapshotStage("vitest", () =>
       run(node, buildSnapshotVitestArgs(snapshotRoot, args), snapshotRoot, {
         ...stageEnv,

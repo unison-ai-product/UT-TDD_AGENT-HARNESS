@@ -189,6 +189,7 @@ function runChild(args: string[], logPath: string, envOverrides: NodeJS.ProcessE
 interface RunnerProbe {
   readonly result: SpawnSyncReturns<string>;
   readonly calls: SpawnCall[];
+  readonly repoRoot?: string;
 }
 
 function outputOf(probe: RunnerProbe): string {
@@ -217,6 +218,7 @@ function runFakeRunnerProbe(args: readonly string[], name: string): RunnerProbe 
   const repoRoot = mkdtempSync(join(tmpdir(), `ut-tdd-argv-${name}-`));
   fakeRunnerRoots.push(repoRoot);
   const logPath = join(repoRoot, "spawn-calls.jsonl");
+  writeFileSync(join(repoRoot, "vitest.config.ts"), "export default {};\n");
   const result = runChild(
     [
       "--input-type=module",
@@ -235,7 +237,7 @@ function runFakeRunnerProbe(args: readonly string[], name: string): RunnerProbe 
   expect(result.error, `${name} child process error`).toBeUndefined();
   expect(result.status, `${name} child exit status`).not.toBeNull();
   expect(result.signal, `${name} child signal`).toBeNull();
-  return { result, calls: readSpawnCalls(logPath) };
+  return { result, calls: readSpawnCalls(logPath), repoRoot };
 }
 
 function assertExpectedPreloadBoundary(probe: RunnerProbe, name: string, option: string): void {
@@ -272,7 +274,14 @@ function assertFakeVitestInvocation(probe: RunnerProbe, expectedArgs: readonly s
   // The only forbidden-boundary request is the observed fake Vitest argv. Clone
   // requests are refused by the preload and would add another match.
   expect(forbiddenCloneOrVitestCount(probe.calls)).toBe(1);
-  expect(vitestRequests[0]?.args.slice(1)).toEqual(["run", ...expectedArgs]);
+  const actual = vitestRequests[0]?.args.slice(1) ?? [];
+  expect(probe.repoRoot).toBeDefined();
+  expect(actual.slice(0, 3)).toEqual([
+    "run",
+    "--config",
+    join(probe.repoRoot as string, "vitest.config.ts"),
+  ]);
+  expect(actual.slice(3)).toEqual(expectedArgs);
 }
 
 const helpProbes = new Map<string, RunnerProbe>();

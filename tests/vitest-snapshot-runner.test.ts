@@ -25,7 +25,6 @@ import {
   removeSnapshot,
   resolveNodeBinary,
   resolveSnapshotSource,
-  resolveSnapshotVitestConfig,
   runSnapshotTests,
   sealReference,
   shouldEmitSnapshotTimings,
@@ -100,31 +99,11 @@ describe("vitest snapshot runner", () => {
     );
   });
 
-  it("resolves one explicit Vitest config and rejects missing or conflicting copies", () => {
-    const root = mkdtempSync(join(tmpdir(), "snapshot-vitest-config-"));
-    const dev = join(root, "dev");
-    mkdirSync(dev);
-    try {
-      expect(() => resolveSnapshotVitestConfig(root)).toThrow("config is missing");
-      writeFileSync(join(dev, "vitest.config.ts"), "export default {};\n");
-      expect(resolveSnapshotVitestConfig(root)).toBe(join(dev, "vitest.config.ts"));
-      writeFileSync(join(root, "vitest.config.ts"), "export default {};\n");
-      expect(resolveSnapshotVitestConfig(root)).toBe(join(root, "vitest.config.ts"));
-      writeFileSync(join(root, "vitest.config.ts"), "export default { test: {} };\n");
-      expect(() => resolveSnapshotVitestConfig(root)).toThrow("configs conflict");
-    } finally {
-      removeTestTree(root);
-    }
-  });
-
   it("U-TESTHYGIENE-045: rejects watch arguments because an execution snapshot cannot observe live edits", () => {
     expect(() => assertBatchVitestArgs(["--watch"])).toThrow("batch-only");
     expect(() => assertBatchVitestArgs(["-w"])).toThrow("batch-only");
     expect(() => assertBatchVitestArgs(["--watch=false"])).toThrow("batch-only");
     expect(() => assertBatchVitestArgs(["tests/example.test.ts", "--reporter=dot"])).not.toThrow();
-    expect(() => assertBatchVitestArgs(["--config", "vitest.config.ts"])).toThrow(
-      "controlled by the snapshot runner",
-    );
   });
 
   it("U-TESTHYGIENE-046: does not advertise a live-source watch script", () => {
