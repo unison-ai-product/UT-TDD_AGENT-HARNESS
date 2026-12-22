@@ -319,7 +319,7 @@ export function assertSnapshotFingerprint(root: string, expectedFingerprint: str
 export function assertBatchVitestArgs(args: readonly string[]): void {
   if (args.some((arg) => arg === "-w" || arg === "--watch" || arg.startsWith("--watch=")))
     throw new Error("vitest snapshot runner is batch-only; watch mode would observe a stale snapshot");
-  if (args.some((arg) => arg === "--config" || arg.startsWith("--config=") || arg === "-c"))
+  if (args.some((arg) => arg === "--config" || arg.startsWith("--config=") || arg === "-c" || arg.startsWith("-c=")))
     throw new Error("vitest config is controlled by the snapshot runner");
 }
 
@@ -590,7 +590,7 @@ export function runSnapshotStages(
     );
     const vitestConfig = resolveSnapshotVitestConfig(snapshotRoot);
     measureSnapshotStage("vitest", () =>
-      run(node, [join("node_modules", "vitest", "vitest.mjs"), "run", "--config", vitestConfig, ...args], snapshotRoot, {
+      run(node, buildSnapshotVitestArgs(snapshotRoot, args), snapshotRoot, {
         ...stageEnv,
         INIT_CWD: snapshotRoot,
         UT_TDD_TEST_EXECUTION_ROOT: snapshotRoot,
@@ -617,6 +617,12 @@ export function resolveSnapshotVitestConfig(snapshotRoot: string): string {
     throw new Error("snapshot Vitest configs conflict");
   }
   return oldExists ? oldConfig : newConfig;
+}
+
+export function buildSnapshotVitestArgs(snapshotRoot: string, args: readonly string[]): string[] {
+  assertBatchVitestArgs(args);
+  const config = resolveSnapshotVitestConfig(snapshotRoot);
+  return [join("node_modules", "vitest", "vitest.mjs"), "run", "--config", config, ...args];
 }
 
 /** reference の照合と後片付け。どちらかが失敗すれば最初の失敗に重ねて投げる。 */
