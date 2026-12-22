@@ -7,7 +7,6 @@ import {
   loadGithubCiPolicyDocs,
   resolveGithubCiRuntimeProfile,
 } from "../src/lint/load-github-ci-policy-docs.ts";
-import { placedAuthoringSourcePath } from "../src/shared/design-root.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
 const workflow = "name: fixture\njobs: {}\n";
@@ -64,9 +63,15 @@ describe("GitHub CI policy document loader", () => {
     const repo = makeWorkflowTree();
     try {
       const oldPath = "docs/templates/github/common/harness-check.yml";
-      const movedPath = placedAuthoringSourcePath(oldPath);
-      expect(movedPath).not.toBeNull();
-      const moved = join(repo, movedPath as string);
+      const moved = join(
+        repo,
+        "product",
+        "parts",
+        "templates",
+        "github",
+        "common",
+        "harness-check.yml",
+      );
       mkdirSync(join(moved, ".."), { recursive: true });
       writeFileSync(moved, "MOVED-SOURCE\n");
       writeFileSync(join(repo, oldPath), "OLD-SOURCE\n");
