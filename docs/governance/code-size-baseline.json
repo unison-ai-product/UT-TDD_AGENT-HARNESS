@@ -27,7 +27,6 @@
   "src/lint/relation-graph.ts": { "lines": 613, "functionExcess": null },
   "src/lint/resource-kernel-pair-mapping.ts": { "lines": null, "functionExcess": 31 },
   "src/lint/runtime-portability.ts": { "lines": 539, "functionExcess": 45 },
-  "src/lint/verification-profile.ts": { "lines": 512, "functionExcess": null },
   "src/memory/service.ts": { "lines": 1141, "functionExcess": 226 },
   "src/runtime/claude-memory-wake.ts": { "lines": 1507, "functionExcess": 97 },
   "src/runtime/claude-wake-generation-upgrade.ts": { "lines": 504, "functionExcess": null },
