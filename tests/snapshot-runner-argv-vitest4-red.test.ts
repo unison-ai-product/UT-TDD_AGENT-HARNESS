@@ -119,6 +119,8 @@ console.log(JSON.stringify(values));
       "fixed.ts",
       "fixed.ts",
       "fixed.ts",
+      "fixed.ts",
+      "fixed.ts",
     ]);
   });
 
