@@ -123,12 +123,7 @@ export function verifyTestDesignNamingRootCheckpoint(input: Input) {
       v.rerun_expected_tree === v.expected_tree &&
       v.rerun_diff === 0;
     return {
-      ok:
-        treeStable &&
-        !duplicates.length &&
-        !missing.length &&
-        !extra.length &&
-        readinessFailures.length === 0,
+      ok: treeStable && compared.ok && readinessFailures.length === 0,
       expected,
       actual,
       residual,
@@ -165,6 +160,10 @@ export function comparePathMultisets(
   const expected = multiset([...expectedPaths]);
   const actual = multiset([...actualPaths]);
   return {
+    ok:
+      ![...expected, ...actual].some((x) => x.count > 1) &&
+      delta(expected, actual).length === 0 &&
+      delta(actual, expected).length === 0,
     expected,
     actual,
     duplicates: [...expected, ...actual].filter((x) => x.count > 1),

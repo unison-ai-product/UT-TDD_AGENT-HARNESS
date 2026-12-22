@@ -62,17 +62,21 @@ function fixture(sourcePaths = [`${OLD_ROOT}/L9-old/L10-sample-test-design.md`])
   const targetPaths = moves.map((move) => move.to);
   const expectedTree = repo.tree(files([...targetPaths, oldResidual]));
   const head = repo.commit(expectedTree, [codemodCommit], "checkpoint head");
-  const verificationFor = (exactHead: string, actualTree: string) => ({
+  const verificationFor = (
+    exactHead: string,
+    actualTree: string,
+    verifiedTree: string = expectedTree,
+  ) => ({
     inputs: {
       base_commit: base,
       move_table: { path: MOVE_TABLE_PATH, sha256: sha256(tableBytes) },
       codemod_commit: codemodCommit,
       exact_head: exactHead,
     },
-    expected_tree: expectedTree,
+    expected_tree: verifiedTree,
     actual_tree: actualTree,
-    match: expectedTree === actualTree,
-    rerun_expected_tree: expectedTree,
+    match: verifiedTree === actualTree,
+    rerun_expected_tree: verifiedTree,
     rerun_diff: 0,
     mismatch: { counts: {}, entries: [] },
   });
@@ -179,7 +183,11 @@ describe("④-B exact-head naming root path multiset", () => {
         const result = api(t).verify({
           ...input(s),
           exactHead: head,
-          verification: s.verificationFor(head, s.repo.tree(files([s.oldResidual]))),
+          verification: s.verificationFor(
+            head,
+            s.repo.tree(files([s.oldResidual])),
+            s.repo.tree(files([s.oldResidual])),
+          ),
         }) as { ok?: boolean; missing?: unknown[]; extra?: unknown[] };
         t.expect(result.ok).toBe(false);
         t.expect(result.missing).toEqual([{ path: s.targetPaths[0], count: 1 }]);
@@ -200,6 +208,18 @@ describe("④-B exact-head naming root path multiset", () => {
     },
   );
 
+  greenOracle("CANDIDATE-U-TDNROOT-012(c): duplicate-only comparator result fails", (t) => {
+    const path = `${TARGET_ROOT}/L10-new/L10-sample-test-design.md`;
+    const result = comparePathMultisets([path, path], [path, path]);
+    t.expect(result.missing).toEqual([]);
+    t.expect(result.extra).toEqual([]);
+    t.expect(result.duplicates).toEqual([
+      { path, count: 2 },
+      { path, count: 2 },
+    ]);
+    t.expect(result.ok).toBe(false);
+  });
+
   greenOracle("CANDIDATE-U-TDNROOT-010: an extra document fails with its path count", (t) => {
     const s = fixture();
     try {
@@ -209,7 +229,7 @@ describe("④-B exact-head naming root path multiset", () => {
       const result = api(t).verify({
         ...input(s),
         exactHead: head,
-        verification: s.verificationFor(head, tree),
+        verification: s.verificationFor(head, tree, tree),
       }) as { ok?: boolean; missing?: unknown[]; extra?: unknown[] };
       t.expect(result.ok).toBe(false);
       t.expect(result.missing).toEqual([]);
@@ -230,7 +250,7 @@ describe("④-B exact-head naming root path multiset", () => {
         const result = api(t).verify({
           ...input(s),
           exactHead: head,
-          verification: s.verificationFor(head, tree),
+          verification: s.verificationFor(head, tree, tree),
         }) as { ok?: boolean; missing?: unknown[]; extra?: unknown[] };
         t.expect(result.ok).toBe(false);
         t.expect(result.missing).toEqual([{ path: s.targetPaths[0], count: 1 }]);
@@ -272,7 +292,7 @@ describe("④-B exact-head naming root path multiset", () => {
       const result = api(t).verify({
         ...input(s),
         exactHead: head,
-        verification: s.verificationFor(head, tree),
+        verification: s.verificationFor(head, tree, tree),
       }) as { ok?: boolean; missing?: unknown[]; extra?: unknown[]; readinessFailures?: unknown[] };
       t.expect(result.ok).toBe(false);
       t.expect(result.missing).toEqual([]);
@@ -294,7 +314,7 @@ describe("④-B exact-head naming root path multiset", () => {
       const result = api(t).verify({
         ...input(s),
         exactHead: head,
-        verification: s.verificationFor(head, tree),
+        verification: s.verificationFor(head, tree, tree),
       }) as { ok?: boolean; missing?: unknown[]; extra?: unknown[]; readinessFailures?: unknown[] };
       t.expect(result.ok).toBe(false);
       t.expect(result.missing).toEqual([]);
@@ -448,7 +468,7 @@ describe("④-B exact-head naming root path multiset", () => {
         const result = api(t).verify({
           ...input(s),
           exactHead: head,
-          verification: s.verificationFor(head, tree),
+          verification: s.verificationFor(head, tree, tree),
         }) as { ok?: boolean; missing?: unknown[]; extra?: unknown[] };
         t.expect(result.ok).toBe(false);
         t.expect(result.missing).toEqual([{ path: s.targetPaths[0], count: 1 }]);
