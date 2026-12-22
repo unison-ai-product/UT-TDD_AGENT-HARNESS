@@ -103,7 +103,7 @@ function input(s: ReturnType<typeof fixture>, checkpoint: "4A-exit" | "4C-entry"
   };
 }
 
-describe("④-B exact-head naming root path multiset (Red)", () => {
+describe("④-B exact-head naming root path multiset", () => {
   // 012(c) is covered in Green by injecting a duplicate into the internal comparator; no public input is added.
   greenOracle("CANDIDATE-U-TDNROOT-019: 4A-exit binds the approved exact HEAD and passes", (t) => {
     const s = fixture();
@@ -263,6 +263,49 @@ describe("④-B exact-head naming root path multiset (Red)", () => {
       }
     },
   );
+
+  greenOracle("CANDIDATE-U-TDNROOT-014: missing T0 TRN residual fails readiness alone", (t) => {
+    const s = fixture();
+    try {
+      const tree = s.repo.tree(files(s.targetPaths));
+      const head = s.repo.commit(tree, [s.codemodCommit], "missing transitional residual");
+      const result = api(t).verify({
+        ...input(s),
+        exactHead: head,
+        verification: s.verificationFor(head, tree),
+      }) as { ok?: boolean; missing?: unknown[]; extra?: unknown[]; readinessFailures?: unknown[] };
+      t.expect(result.ok).toBe(false);
+      t.expect(result.missing).toEqual([]);
+      t.expect(result.extra).toEqual([]);
+      t.expect(result.readinessFailures).toEqual([
+        { code: "old_prefix_transitional_mismatch", prefix: `${OLD_ROOT}/` },
+      ]);
+    } finally {
+      s.repo.cleanup();
+    }
+  });
+
+  greenOracle("CANDIDATE-U-TDNROOT-016: unregistered old-root file fails readiness alone", (t) => {
+    const s = fixture();
+    try {
+      const unregistered = `${OLD_ROOT}/unregistered-fixture.yaml`;
+      const tree = s.repo.tree(files([...s.targetPaths, s.oldResidual, unregistered]));
+      const head = s.repo.commit(tree, [s.codemodCommit], "unregistered old-root file");
+      const result = api(t).verify({
+        ...input(s),
+        exactHead: head,
+        verification: s.verificationFor(head, tree),
+      }) as { ok?: boolean; missing?: unknown[]; extra?: unknown[]; readinessFailures?: unknown[] };
+      t.expect(result.ok).toBe(false);
+      t.expect(result.missing).toEqual([]);
+      t.expect(result.extra).toEqual([]);
+      t.expect(result.readinessFailures).toEqual([
+        { code: "old_prefix_populated", prefix: `${OLD_ROOT}/` },
+      ]);
+    } finally {
+      s.repo.cleanup();
+    }
+  });
 
   greenOracle("CANDIDATE-U-TDNROOT-019: an existing unapproved T0 binding fails", (t) => {
     const s = fixture();

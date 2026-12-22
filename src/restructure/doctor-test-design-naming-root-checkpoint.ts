@@ -18,6 +18,7 @@ type Input = {
 type Count = { path: string; count: number };
 const OLD = "docs/test-design/harness/";
 const TARGET = "dev/docs/test-design/harness/";
+// This checkpoint compares only files rooted under OLD and TARGET. Other roots are out of scope.
 const oid = /^[0-9a-f]{40}$/;
 function git(root: string, ...args: string[]): string {
   return execFileSync("git", ["-C", root, ...args], {
@@ -29,7 +30,7 @@ function multiset(paths: string[]): Count[] {
   const counts = new Map<string, number>();
   for (const path of paths) counts.set(path, (counts.get(path) ?? 0) + 1);
   return [...counts]
-    .sort(([a], [b]) => a.localeCompare(b))
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
     .map(([path, count]) => ({ path, count }));
 }
 function delta(expected: Count[], actual: Count[]): Count[] {
@@ -102,7 +103,7 @@ export function verifyTestDesignNamingRootCheckpoint(input: Input) {
       tracked(input.repoRoot, input.exactHead, TARGET),
     );
     const { expected, actual, missing, extra } = compared;
-    const duplicates = [...expected, ...actual].filter((entry) => entry.count > 1);
+    const duplicates = compared.duplicates;
     const residual = multiset(tracked(input.repoRoot, input.exactHead, OLD));
     const expectedTrn = sources
       .filter((path) =>
@@ -166,7 +167,7 @@ export function comparePathMultisets(
   return {
     expected,
     actual,
-    duplicates: actual.filter((x) => x.count > 1),
+    duplicates: [...expected, ...actual].filter((x) => x.count > 1),
     missing: delta(expected, actual),
     extra: delta(actual, expected),
   };
