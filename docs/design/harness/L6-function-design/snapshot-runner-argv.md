@@ -1,7 +1,7 @@
 ---
 layer: L6
 artifact_type: design_doc
-status: confirmed
+status: draft
 updated: 2026-12-22
 sub_doc: function-spec
 artifact_role: topic_snapshot_runner_argv
@@ -11,7 +11,7 @@ next_pair_freeze: L7
 issue: 1469
 ---
 
-> **L6 contract marker**: `parseSnapshotRunnerArgs(args: readonly string[]) => SnapshotRunnerArgs` と `buildSnapshotVitestArgs(snapshotRoot: string, args: readonly string[]) => string[]` は snapshot runner (`scripts/run-vitest-snapshot.ts`) の argv 境界に関する unit-test-granularity contract である。正式 oracle は `U-SNAPARG-001` / `U-SNAPARG-002` / `U-SNAPARG-006`〜`U-SNAPARG-008`。oracle の詳細と既存互換軸は `docs/test-design/harness/L7-snapshot-runner-argv-test-design.md` が固定する。
+> **L6 contract marker**: `parseSnapshotRunnerArgs(args: readonly string[]) => SnapshotRunnerArgs` と `buildSnapshotVitestArgs(snapshotRoot: string, args: readonly string[]) => string[]` は snapshot runner (`scripts/run-vitest-snapshot.ts`) の argv 境界に関する unit-test-granularity contract である。正式 oracle は `U-SNAPARG-001` / `U-SNAPARG-002`。未実装の config 契約は L7 の `CANDIDATE-U-SNAPARG-006`〜`CANDIDATE-U-SNAPARG-008` で管理する。oracle の詳細と既存互換軸は `docs/test-design/harness/L7-snapshot-runner-argv-test-design.md` が固定する。
 
 > **状態**: 本書は issue #1469 の**未実装の目標契約**である。既存 runner が一部の境界を既に実装していることは、契約全体が実装済みであることを意味しない。実装はこの契約と L7 の Red を固定した後に行う。方式変更が必要なら実装を止め、本書と対になる L7 を同時に改訂する。
 
@@ -87,4 +87,4 @@ Vitest config の選択・上書き規則はこの watch 拒否を置き換え�
 | I6 | Vitest の実行 config は runner が選んだ絶対 path で固定し、利用者 argv の先行 option で上書きできない |
 | I7 | config の利用者 override と値位置から生じる `no-config` は clone 前に拒否する。snapshot config の欠落・不一致は clone 後、Vitest 前に拒否する。separator tail は固定版 parser で config を変えない場合に限り透過する |
 
-config の選択、注入位置、上書き拒否と parser 相互作用の oracle は L7 `U-SNAPARG-006`〜`U-SNAPARG-008` で固定する。実行時 config 解決を扱う `tests/snapshot-vitest-config-execution.test.ts` と対にする。
+config の選択、注入位置、上書き拒否と parser 相互作用の未実装候補は L7 `CANDIDATE-U-SNAPARG-006`〜`CANDIDATE-U-SNAPARG-008` で固定する。実行時 config 解決を扱う `tests/snapshot-vitest-config-execution.test.ts` と対にする。
