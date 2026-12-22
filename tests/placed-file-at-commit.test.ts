@@ -190,26 +190,29 @@ async function expectRow(l: Ledgers, expected: Expected, fail?: string) {
   expect(result.merges, label).toBe(0);
 }
 
-describe("状態ごとの呼び出し側の判断 (CANDIDATE-U-POCADM-041)", () => {
-  it("CANDIDATE-U-POCADM-041: 不在・確定・不一致", async () => {
-    await expectRow({}, "absent");
-    await expectRow({ old: ONE }, "found");
-    await expectRow({ new: ONE }, "found");
-    await expectRow({ old: ONE, new: ONE }, "found");
-    await expectRow({ old: ONE, new: "[]" }, "conflict");
-    await expectRow({ old: "[]", new: ONE }, "conflict");
-  }, 180_000);
+type Row = [string, Ledgers, Expected, string?];
+const ROWS: Row[] = [
+  ["どちらにも無い", {}, "absent"],
+  ["旧だけ", { old: ONE }, "found"],
+  ["新だけ", { new: ONE }, "found"],
+  ["両方で同じ本文", { old: ONE, new: ONE }, "found"],
+  ["両方で違う本文 (採用の行は旧側)", { old: ONE, new: "[]" }, "conflict"],
+  ["両方で違う本文 (採用の行は新側)", { old: "[]", new: ONE }, "conflict"],
+  ["空", { old: "" }, "error"],
+  ["空白だけ", { old: " \n" }, "error"],
+  ["旧側だけが空", { old: "", new: ONE }, "error"],
+  ["新側だけが空", { old: ONE, new: "" }, "error"],
+  ["旧側だけが空白", { old: " \n", new: ONE }, "error"],
+  ["新側だけが空白", { old: ONE, new: " \n" }, "error"],
+  ["blob の読み取りが失敗", { new: ONE }, "error", ONE],
+  ["旧側の読み取りが失敗", { old: "[]", new: ONE }, "error", "[]"],
+  ["新側の読み取りが失敗", { old: ONE, new: "[]" }, "error", "[]"],
+];
 
-  it("CANDIDATE-U-POCADM-041: 空の本文と blob の読み取り失敗", async () => {
-    for (const blank of ["", " \n"]) {
-      await expectRow({ old: blank }, "error");
-      await expectRow({ old: blank, new: ONE }, "error");
-      await expectRow({ old: ONE, new: blank }, "error");
-    }
-    await expectRow({ new: ONE }, "error", ONE);
-    await expectRow({ old: "[]", new: ONE }, "error", "[]");
-    await expectRow({ old: ONE, new: "[]" }, "error", "[]");
-  }, 180_000);
+describe("状態ごとの呼び出し側の判断 (CANDIDATE-U-POCADM-041)", () => {
+  it.each(ROWS)("CANDIDATE-U-POCADM-041: %s", async (_name, ledgers, expected, fail) => {
+    await expectRow(ledgers, expected, fail);
+  });
 });
 
 describe("取得処理の持ち主 (CANDIDATE-U-POCADM-042)", () => {
