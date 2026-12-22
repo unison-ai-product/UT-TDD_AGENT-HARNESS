@@ -1,13 +1,13 @@
 import { createHash } from "node:crypto";
 import type { RedContext } from "./red-pair.ts";
-import { importRepoModule } from "./support/repo-layout.ts";
-import { type Files, GitRepo } from "./support/restructure-tree-hash-fixture.ts";
+import { importRepoModule } from "./repo-layout.ts";
+import { type Files, GitRepo } from "./restructure-tree-hash-fixture.ts";
 
 const MODULE_PATH = "src/restructure/doctor-test-design-naming-root-checkpoint.ts";
 // Synthetic fixture paths stay outside restructure-codemod's literal-reference scan.
 export const OLD_ROOT = ["docs", "test" + "-design", "harness"].join("/");
 export const TARGET_ROOT = ["dev", "docs", "test" + "-design", "harness"].join("/");
-const MOVE_TABLE_PATH = [
+export const MOVE_TABLE_PATH = [
   "docs",
   "governance",
   "candidates",
@@ -34,11 +34,11 @@ export function api(t: RedContext) {
   };
 }
 
-function sha256(bytes: Buffer): string {
+export function sha256(bytes: Buffer): string {
   return createHash("sha256").update(bytes).digest("hex");
 }
 
-function files(paths: readonly string[]): Files {
+export function files(paths: readonly string[]): Files {
   return Object.fromEntries(paths.map((path) => [path, { content: `${path}\n` }]));
 }
 

@@ -2,6 +2,7 @@ import { checkOldPrefixReadiness } from "../src/schema/old-prefix-readiness.ts";
 import { greenOracle } from "./support/red-pair.ts";
 import {
   api,
+  files,
   fixture,
   input,
   OLD_ROOT,

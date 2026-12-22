@@ -3,9 +3,12 @@ import { comparePathMultisets } from "../src/restructure/doctor-test-design-nami
 import { greenOracle } from "./support/red-pair.ts";
 import {
   api,
+  files,
   fixture,
   input,
+  MOVE_TABLE_PATH,
   OLD_ROOT,
+  sha256,
   TARGET_ROOT,
 } from "./support/restructure-doctor-root-checkpoint-fixture.ts";
 
