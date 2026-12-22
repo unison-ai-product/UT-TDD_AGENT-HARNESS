@@ -51,7 +51,7 @@ function movedAfter(change: () => void): ReadonlyMap<string, string> {
   change();
   git("add", "-A");
   git("commit", "--quiet", "-m", "change");
-  return movedRegressionTests(createGitRepoGatePort(root), "base", "HEAD");
+  return movedRegressionTests(createGitRepoGatePort(root), { base: "base", head: "HEAD" }, [OLD]);
 }
 
 const remove = (): void => {
@@ -84,7 +84,7 @@ function removedRules(movedTests: ReadonlyMap<string, string> | undefined, now =
 const removed = [{ rule: "regression_test_removed", subject: "S1", detail: OLD }];
 
 describe("再編で動いた回帰 test (CANDIDATE-U-REDTEAM-028)", () => {
-  it("CANDIDATE-U-REDTEAM-028: (a) 一部を書き換えた移動表どおりの移動は同じ test", () => {
+  it("CANDIDATE-U-REDTEAM-028: (a) path の書き換えだけの移動表どおりの移動は同じ test", () => {
     const moved = movedAfter(() => {
       remove();
       write(NEW, suite("../../"));
@@ -129,5 +129,21 @@ describe("再編で動いた回帰 test (CANDIDATE-U-REDTEAM-028)", () => {
 
   it("CANDIDATE-U-REDTEAM-028: (g) 対応の表を渡さなければ path の完全一致だけ", () => {
     expect(removedRules(undefined)).toEqual(removed);
+  });
+
+  it.each([
+    [
+      "(h) assertion を常に成功する stub に差し替える",
+      `const expect = () => ({ toBe() {} });\n${suite("../../")}`,
+    ],
+    ["(i) test を skip にする", suite("../../").replaceAll('it("', 'it.skip("')],
+    ["(j) 一部の test を削る", suite("../../").split("\n").slice(0, -2).join("\n")],
+    ["(k) 参照先を別の file に向ける", suite("../../dev/")],
+  ])("CANDIDATE-U-REDTEAM-028: %s移動は不合格", (_name, text) => {
+    const moved = movedAfter(() => {
+      remove();
+      write(NEW, text);
+    });
+    expect(removedRules(moved)).toEqual(removed);
   });
 });
