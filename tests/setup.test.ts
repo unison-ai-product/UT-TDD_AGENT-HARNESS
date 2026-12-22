@@ -30,11 +30,14 @@ import {
   transformCleanDistributionArtifact,
 } from "../src/setup/index.ts";
 import { COMMON_FILES, type TemplateSet } from "../src/setup/templates.ts";
+import { resolveTemplateSourcePath } from "../src/shared/design-root.ts";
 import { mockDeps } from "./support/setup-test-helpers.ts";
 
 const codeownersPath = join("/repo", ".github", "CODEOWNERS");
 const statePath = join("/repo", ".ut-tdd", "state", "setup.json");
 const govJson = (name: string) => `docs/governance/${name}.json`;
+// Pack の配布名 (C1 名)。source の配置が動いても変わらないので、移動の書き換えに掛からない形で組む (#2876)。
+const C1_DOCS = "docs";
 
 const AUTHORING_TEMPLATE_SOURCES = [
   "docs/templates/vmodel/L6-function-spec.md",
@@ -930,7 +933,13 @@ describe("setup solo/team (PLAN-L7-03 add-impl / U-SETUP)", () => {
     const transformed = transformCleanDistributionArtifact(
       ".github/workflows/harness-check.yml",
       readFileSync(
-        join(process.cwd(), "docs", "templates", "github", "common", "pack-harness-check.yml"),
+        join(
+          process.cwd(),
+          resolveTemplateSourcePath(
+            process.cwd(),
+            `${C1_DOCS}/templates/github/common/pack-harness-check.yml`,
+          ),
+        ),
         "utf8",
       ),
     );
@@ -945,12 +954,12 @@ describe("setup solo/team (PLAN-L7-03 add-impl / U-SETUP)", () => {
       paths: walkRepoCandidatePaths(process.cwd()),
     });
     const dogfoodGovernanceDocs = [
-      "docs/governance/conditional-backfill-decision-audit-2026-06-22.md",
-      "docs/governance/forward-convergence-legacy-debt-audit.md",
-      "docs/governance/reverse-fullback-backprop-audit-2026-06-22.md",
-      "docs/governance/runtime-parity-l0-l3-design-audit-2026-06-02.md",
-      "docs/governance/ut-tdd-agent-harness-extraction-plan_v0.1.md",
-    ];
+      "conditional-backfill-decision-audit-2026-06-22",
+      "forward-convergence-legacy-debt-audit",
+      "reverse-fullback-backprop-audit-2026-06-22",
+      "runtime-parity-l0-l3-design-audit-2026-06-02",
+      "ut-tdd-agent-harness-extraction-plan_v0.1",
+    ].map((name) => `${C1_DOCS}/governance/${name}.md`);
     const nonPackPrefixes = [
       "docs/adr/",
       "docs/design/",
@@ -963,13 +972,16 @@ describe("setup solo/team (PLAN-L7-03 add-impl / U-SETUP)", () => {
     expect(plan.ok).toBe(true);
     expect(plan.cleanRepo).toBe("unison-ai-product/UT-TDD_AGENT-HARNESS-Pack");
     const sourcePaths = walkRepoCandidatePaths(process.cwd());
-    expect(sourcePaths).not.toContain("docs/templates/github/common/.gitattributes");
-    expect(plan.artifactPaths).not.toContain("docs/templates/github/common/.gitattributes");
+    const duplicateTemplate = `${C1_DOCS}/templates/github/common/.gitattributes`;
+    expect(sourcePaths).not.toContain(duplicateTemplate);
+    expect(sourcePaths).not.toContain(resolveTemplateSourcePath(process.cwd(), duplicateTemplate));
+    expect(plan.artifactPaths).not.toContain(duplicateTemplate);
     expect(plan.artifactPaths).toContain("src/setup/templates.ts");
     expect(plan.artifactPaths).toContain(".gitattributes");
     for (const path of dogfoodGovernanceDocs) {
       expect(plan.artifactPaths).not.toContain(path);
-      if (sourcePaths.includes(path)) expect(plan.excludedPaths).toContain(path);
+      const sourcePath = resolveTemplateSourcePath(process.cwd(), path);
+      if (sourcePaths.includes(sourcePath)) expect(plan.excludedPaths).toContain(sourcePath);
     }
     expect(
       plan.artifactPaths.filter(
