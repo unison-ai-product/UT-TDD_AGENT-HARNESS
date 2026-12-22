@@ -1,7 +1,7 @@
 ---
 layer: L6
 artifact_type: design_doc
-status: draft
+status: confirmed
 sub_doc: function-spec
 artifact_role: topic_code_size_gate
 pair_artifact: docs/test-design/harness/L7-code-size-gate-test-design.md
