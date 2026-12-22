@@ -33,6 +33,34 @@ describe("gate id format lint", () => {
       removeTestTree(root);
     }
   });
+  it.each([
+    { missing: "gates.md", present: "gate-design.md" },
+    { missing: "gate-design.md", present: "gates.md" },
+  ])("rejects missing $missing even when $present exists", ({ missing, present }) => {
+    const root = mkdtempSync(join(tmpdir(), "gate-id-missing-doc-"));
+    try {
+      const processText = "| gate | desc |\n|---|---|\n| G1 | first |\n";
+      const write = (rel: string, text: string): void => {
+        const path = join(root, rel);
+        mkdirSync(join(path, ".."), { recursive: true });
+        writeFileSync(path, text, "utf8");
+      };
+      if (present === "gates.md") {
+        write("docs/process/gates.md", processText);
+        write("dev/docs/process/gates.md", processText);
+      } else {
+        write("docs/governance/gate-design.md", "# Gate design\n");
+        write("dev/docs/governance/gate-design.md", "# Gate design\n");
+      }
+      expect(() => loadGateIdFormatInput(root)).toThrow(
+        missing === "gates.md"
+          ? /process gates document is missing from both roots/
+          : /gate-design document is missing from both roots/,
+      );
+    } finally {
+      removeTestTree(root);
+    }
+  });
   it("U-GID-001: accepts canonical forward gate ids and split shorthand rows", () => {
     const result = analyzeGateIdFormat({
       markdownDocs: [
