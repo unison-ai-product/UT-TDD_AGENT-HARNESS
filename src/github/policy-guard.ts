@@ -9,6 +9,8 @@
  * 人間の操作 (承認・ack・ラベル操作・専用アカウント・PR 本文の宣言) を表す入力は持たない (HP-001)。
  */
 
+import { posix } from "node:path";
+import { dualRootDirs, placedDocId } from "../shared/dual-root-docs.ts";
 import type { GitChange } from "./git-diff.ts";
 import { detectBaselineRaise } from "./policy-guard-baseline.ts";
 
@@ -37,7 +39,10 @@ export interface ProvenancePort {
   ): ProvenanceVerdict;
 }
 
-/** baseline file の merge-base 時点と head 時点の内容。無い・削除は null。 */
+/**
+ * baseline file の merge-base 時点と head 時点の内容。無い・削除は null。
+ * root の移動 (#2868) では、base は移動元の内容。
+ */
 export interface BaselineSnapshot {
   path: string;
   base: string | null;
@@ -72,9 +77,10 @@ export interface PolicyStageAResult {
 
 /**
  * 対象 path の定義 (L6 §4)。段 A・request の生成・merge gate が同じ定数を読む。
+ * 再編 (#2868) の前後で対象が変わらないよう、旧配置 (docs/) と新配置 (dev/docs/) の両方を見る。
  * 通常の設計文書 (docs/design/**) は対象外 (PO 判断 2026-12-15: ポリシー違反は harness 自身の規則の変更でだけ生じる)。
  */
-export const POLICY_TARGET_PREFIXES = ["docs/governance/candidates/"] as const;
+export const POLICY_TARGET_PREFIXES = dualRootDirs("docs/governance/candidates/");
 export const POLICY_TARGET_EXACT = [
   "CLAUDE.md",
   ".claude/CLAUDE.md",
@@ -88,16 +94,31 @@ export const POLICY_TARGET_EXACT = [
  */
 export const BASELINE_RATCHET_EXEMPT = ["docs/governance/redteam-baseline.json"] as const;
 
-export const BASELINE_PATH = /^docs\/governance\/[^/]+-baseline\.json$/u;
-const GOVERNANCE_JSON = /^docs\/governance\/[^/]+\.json$/u;
+const GOVERNANCE_DIRS = dualRootDirs("docs/governance");
+
+/** 統制文書の dir (旧・新どちらの root でも) の直下にある file か。 */
+const isDirectGovernanceFile = (path: string): boolean =>
+  GOVERNANCE_DIRS.includes(posix.dirname(path));
+
+export const isBaselinePath = (path: string): boolean =>
+  isDirectGovernanceFile(path) && /.-baseline\.json$/u.test(path);
+
+/** 移動の前後で同じ文書か (文書 ID で比べる)。 */
+const isSameDoc = (left: string, right: string): boolean =>
+  placedDocId(left) === placedDocId(right);
 
 export function isPolicyTargetPath(path: string, config: PolicyGuardConfig): boolean {
-  if (path === config.policyPath) return true;
-  if ((POLICY_TARGET_EXACT as readonly string[]).includes(path)) return true;
+  if (isPolicyDocument(path, config)) return true;
+  if (POLICY_TARGET_EXACT.some((exact) => isSameDoc(path, exact))) return true;
   if (POLICY_TARGET_PREFIXES.some((prefix) => path.startsWith(prefix))) return true;
-  if (path.startsWith("docs/governance/") && path.endsWith(".md")) return true;
-  return GOVERNANCE_JSON.test(path);
+  if (GOVERNANCE_DIRS.some((dir) => path.startsWith(`${dir}/`)) && path.endsWith(".md"))
+    return true;
+  return isDirectGovernanceFile(path) && path.endsWith(".json");
 }
+
+/** 設定の policyPath と同じ文書か (旧・新どちらの配置でも)。 */
+export const isPolicyDocument = (path: string, config: PolicyGuardConfig): boolean =>
+  isSameDoc(path, config.policyPath);
 
 function changedPaths(changes: readonly GitChange[]): string[] {
   return changes.flatMap((change) =>
@@ -145,8 +166,8 @@ function baselineFindings(input: PolicyStageAInput, paths: readonly string[]): P
     ...new Set(
       paths.filter(
         (path) =>
-          BASELINE_PATH.test(path) &&
-          !(BASELINE_RATCHET_EXEMPT as readonly string[]).includes(path),
+          isBaselinePath(path) &&
+          !BASELINE_RATCHET_EXEMPT.some((exempt) => isSameDoc(path, exempt)),
       ),
     ),
   ].sort();
@@ -181,7 +202,8 @@ export function checkPolicyStageA(input: PolicyStageAInput): PolicyStageAResult 
   if (!paths.some((path) => isPolicyTargetPath(path, input.config)))
     return { targeted: false, state: "success", description: "対象外", findings: [] };
   const findings: PolicyFinding[] = [];
-  if (paths.includes(input.config.policyPath)) findings.push(...provenanceFindings(input));
+  if (paths.some((path) => isPolicyDocument(path, input.config)))
+    findings.push(...provenanceFindings(input));
   findings.push(...baselineFindings(input, paths));
   if (findings.length === 0)
     return { targeted: true, state: "pending", description: "review の判定待ち", findings };

@@ -69,7 +69,7 @@ export function normalCases(guard, root) {
     tool_input: { subagent_type: type, description: "d", prompt: "p", ...extra },
   });
   return [
-    ["allow", 0, agent("general-purpose", { model: "claude-sonnet-5-5" })],
+    ["allow", 0, agent("general-purpose", { model: "sonnet" })],
     ["deny", 2, agent("at-005b-not-allowlisted-type", {})],
   ];
 }

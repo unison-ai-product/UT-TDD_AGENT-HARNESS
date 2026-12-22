@@ -1,5 +1,6 @@
 import { parse as parseYaml } from "yaml";
 import { frontmatterOf, namesIn } from "../lint/design-doc-owner.ts";
+import { dualRootDirs, placedDocId } from "../shared/dual-root-docs.ts";
 import {
   decodeUtf8,
   type GitCommandPort,
@@ -47,7 +48,12 @@ export interface DesignFreezeOwnerGateResult extends DesignFreezeOwnerResult {
   error?: { code: string; detail: string };
 }
 
-const SCOPED_PATH = /^docs\/design\/harness\/L[34]-[^/]+\/.+\.md$/;
+/** 旧配置 (docs/) と、再編後の新配置 (dev/docs/) の両方 (#2868)。 */
+const HARNESS_DESIGN_ROOTS = dualRootDirs("docs/design/harness/");
+const isScopedPath = (path: string): boolean =>
+  HARNESS_DESIGN_ROOTS.some(
+    (root) => path.startsWith(root) && /^L[34]-[^/]+\/.+\.md$/.test(path.slice(root.length)),
+  );
 const ZERO_OID = /^0+$/;
 
 export function familyOfCommit(message: string): DesignFreezeFamily {
@@ -138,14 +144,20 @@ interface RawChange {
 function freezesInCommit(git: GitCommandPort, commit: string): DesignFreezeTransition[] {
   // -m: merge commit は各 parent との差分を別々に出す (無指定だと空になり検査を素通りする)。
   const raw = git.run(["diff-tree", "-m", "--root", "--no-commit-id", "-r", "-M", "-z", commit]);
+  const changes = parseRawChanges(splitNul(raw));
+  // 本文が大きく変わった移動は rename にならず削除と追加に分かれる。移動元の status と比べるため、文書 ID で対にする。
+  const deletedShas = new Map(
+    changes.filter((c) => c.status === "D").map((c) => [placedDocId(c.from), c.oldSha]),
+  );
   const transitions: DesignFreezeTransition[] = [];
   const seenPaths = new Set<string>();
   let message: string | undefined;
-  for (const change of parseRawChanges(splitNul(raw))) {
-    const scopedPath = [change.from, change.to].find((path) => SCOPED_PATH.test(path));
+  for (const change of changes) {
+    const scopedPath = [change.from, change.to].find(isScopedPath);
     if (scopedPath === undefined || change.status === "D" || seenPaths.has(scopedPath)) continue;
     const after = blobTextOf(git, change.newSha);
-    const before = blobTextOf(git, change.oldSha);
+    const movedFrom = change.status === "A" ? deletedShas.get(placedDocId(change.to)) : undefined;
+    const before = blobTextOf(git, movedFrom ?? change.oldSha);
     if (statusOf(after) !== "confirmed" || statusOf(before) === "confirmed") continue;
     seenPaths.add(scopedPath);
     message ??= decodeUtf8(git.run(["log", "-1", "--format=%B", commit]));

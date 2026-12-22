@@ -6,7 +6,7 @@
 
 import { type Dirent, existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { boundedGit } from "./bounded-git.ts";
+import { boundedGit, mergeBaseCommit, showAtCommit } from "./bounded-git.ts";
 import {
   analyzeCodeSize,
   CODE_SIZE_BASELINE_PATH,
@@ -25,19 +25,6 @@ import { codeSizeMessages } from "./code-size-messages.ts";
 
 /** gate が走査する root。preview の sparse 展開 (baseline-conflict.ts) が同じ定数を使う。 */
 export const CODE_SIZE_SOURCE_ROOTS = ["src", "tests"] as const;
-
-/** `git merge-base HEAD origin/main` の commit id。解決できなければ null。 */
-function mergeBaseCommit(repoRoot: string): string | null {
-  return boundedGit(repoRoot, ["merge-base", "HEAD", "origin/main"], "merge_base")?.trim() || null;
-}
-
-/** merge-base の commit にある path の内容。無ければ "absent"、git が失敗したら null。 */
-function showAtCommit(repoRoot: string, commit: string, path: string): string | "absent" | null {
-  const listed = boundedGit(repoRoot, ["ls-tree", "--name-only", commit, "--", path], "ls_tree");
-  if (listed === null) return null;
-  if (listed.trim() === "") return "absent";
-  return boundedGit(repoRoot, ["show", `${commit}:${path}`], "show");
-}
 
 export function loadCodeSizeSources(repoRoot: string): {
   sources: CodeSizeSource[];

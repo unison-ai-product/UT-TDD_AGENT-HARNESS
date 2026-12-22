@@ -137,9 +137,9 @@ Model / effort routing defaults (task-kind ベース、PO rule 2026-07-14):
   GUI lane の指揮 = Terra (`gpt-6.1-terra`。フロントエンド・UI と設計の判断だけ Sol に相談する);
   超局所の難所の相談だけ = Astra (`gpt-6-astra`、常用しない)。指揮モデル別の振る舞いは
   `AGENTS.md` §Codex / Claude Code Harness の「あなたが○○なら」の表。
-- Claude (PO 2026-11-11): 手を動かす作業の主力 = Haiku (`claude-haiku-5-5`);
-  難所 (自明でない実装・設計ドキュメント起草) = Sonnet (`claude-sonnet-5-5`);
-  判断と検証・UI デザインの判断・レビュー = Opus (`claude-opus-5-5`);
+- Claude (PO 2026-11-11): 手を動かす作業の主力 = Haiku (`haiku`);
+  難所 (自明でない実装・設計ドキュメント起草) = Sonnet (`sonnet`);
+  判断と検証・UI デザインの判断・レビュー = Opus (`opus`);
   PO 前のエスカレーションと大規模設計の相談 = Fable。詳細は `CLAUDE.md` §Model / Effort Routing。
 - 並列の軽量レーンは Luna の subagent と Claude Haiku が担う (手を動かす層。closing の権限を持たない。正本: `CLAUDE.md` §Model / Effort Routing の 2 層)。
 - Effort はモデル別基準ラダー (PO rule 2026-07-28) が既定: Sol/Fable = `low`、
@@ -150,7 +150,7 @@ Model / effort routing defaults (task-kind ベース、PO rule 2026-07-14):
   「xhigh 以上はモデルを上げたほうがいい」)。ラダー外 (haiku 等) は従来既定
   (Claude `high` / GPT `middle`)。明示 `--effort xhigh` は有効で、UI/UX は
   task-kind 例外 (PO rule 2026-07-08)。
-- 設計・実装のレビューは、最上位の reviewer モデル (GPT frontier の `gpt-6.1-sol`、または Claude Opus の `claude-opus-5-5` かそれ以上) で行い、明示の frontier gate の背後に置く。
+- 設計・実装のレビューは、最上位の reviewer モデル (GPT frontier の `gpt-6.1-sol`、または Claude Opus の `opus` かそれ以上) で行い、明示の frontier gate の背後に置く。
 - 正規委譲経路 (`ut-tdd codex/claude --role <role>`) は上記 routing を機械強制する
   (PLAN-L7-255、`src/team/delegation-routing.ts`): 未登録 role は fail-close、
   判断ゲート role (reviewer / blind-reviewer / qa / tl 等) は族内 frontier reviewer tier
@@ -159,7 +159,7 @@ Model / effort routing defaults (task-kind ベース、PO rule 2026-07-14):
 - advisor (PO rule 2026-07-29、2026-07-14 の行列を supersede): **技術判断**
   (実装方式 / トラブルシューティング) は `gpt-6.1-sol` 一次 (fallback Fable)、
   **設計・進行判断** (設計方式 / レーン選択 / 優先順位 / 段取り) と
-  **デザイン/UI 判断** は `claude-fable-5-2` 一次 (次点 `gpt-6.1-sol`)。
+  **デザイン/UI 判断** は `fable` 一次 (次点 `gpt-6.1-sol`)。
   判断種別は `--decision design|progress|implementation|troubleshooting|uiux`
   で明示でき、省略時は task 文から推論する (進行語は technical 語より優先)。
   迷う場合は `ut-tdd advisor --task "..." --current-model <model>` を使い、
