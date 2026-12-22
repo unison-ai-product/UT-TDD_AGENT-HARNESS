@@ -1,9 +1,8 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { dualRootDirs, listDualRootDocPaths } from "../shared/dual-root-docs.ts";
-import { boundedGit } from "./bounded-git.ts";
+import { boundedGit, mergeBaseCommit, showAtCommit } from "./bounded-git.ts";
 import { checkDesignDocOwners, type DesignDocOwnerDoc } from "./design-doc-owner.ts";
-import { mergeBaseCommit, showAtCommit } from "./doc-split-inputs.ts";
 
 export const DESIGN_DOC_OWNER_BASELINE_PATH = "docs/governance/design-doc-owner-baseline.json";
 const ROOTS = ["docs/design", "docs/test-design"] as const;
