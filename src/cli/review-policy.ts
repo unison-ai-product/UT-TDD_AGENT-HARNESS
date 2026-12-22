@@ -174,7 +174,7 @@ export function prepareReviewPolicy(input: {
     // PR 自身が変えたポリシー文書で自分を判定させないため、ポリシー文書は merge-base の版を読む。
     const policyText = readUniquePlacement(input.git, mergeBase, config.policyPath);
     if (policyText === null) return { kind: "unavailable", reason: "policy_document_unreadable" };
-    const pin = input.pin === undefined ? RESTRUCTURE_MOVE_PIN : input.pin;
+    const { pin = RESTRUCTURE_MOVE_PIN } = input;
     const changedTexts = readChangedTexts(
       input.git,
       { mergeBase, head: headCommit },

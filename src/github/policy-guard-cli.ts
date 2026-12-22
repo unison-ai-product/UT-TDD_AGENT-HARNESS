@@ -199,8 +199,7 @@ function ledgerEvidence(
 
 function evaluate(
   args: Args,
-  git: GitCommandPort,
-  pin: RestructureMovePin | null,
+  { git, pin = RESTRUCTURE_MOVE_PIN }: PolicyStageADeps,
 ): PolicyStageAResult {
   validateCommitRef(args.base);
   validateCommitRef(args.head);
@@ -288,7 +287,7 @@ export async function runPolicyStageACommand(
   const args = parseArgs(argv);
   let result: PolicyStageAResult;
   try {
-    result = evaluate(args, deps.git, deps.pin === undefined ? RESTRUCTURE_MOVE_PIN : deps.pin);
+    result = evaluate(args, deps);
   } catch (error) {
     result = {
       targeted: true,
