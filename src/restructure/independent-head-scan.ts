@@ -8,6 +8,10 @@ import type {
 import { type KeepLineage, proveKeep } from "./independent-keep-lineage.ts";
 import { expectedHeadOffsets } from "./independent-offset-map.ts";
 import { type RawHit, scanOldPaths } from "./independent-raw-scan.ts";
+import {
+  bindTemplateDesignations,
+  type TemplateBindingOccurrence,
+} from "./independent-template-binding.ts";
 
 // §4 の除外 (閉じたリスト)。
 const EXCLUDED_PREFIXES = [
@@ -98,10 +102,18 @@ function scanFile(input: {
   keeps: readonly KeepLineage[];
   reasons: Set<Check6FailureReason>;
   members: ReadonlySet<string>;
+  templateBindings: readonly TemplateBindingOccurrence[];
 }): number {
-  const { path, bytes, scan, keeps, reasons, members } = input;
+  const { path, bytes, scan, keeps, reasons, members, templateBindings } = input;
   const hits: RawHit[] = [];
   for (const hit of scanOldPaths(bytes, scan.admitted.moves, scan.admitted.urls)) {
+    if (
+      templateBindings.some(
+        (binding) =>
+          binding.file === path && binding.offset === hit.offset && binding.end === hit.end,
+      )
+    )
+      continue;
     if (hit.urlUnresolved) {
       reasons.add("url_occurrence_unresolved");
       continue;
@@ -176,6 +188,14 @@ function proveKeeps(input: HeadScanInput, reasons: Set<Check6FailureReason>): Ke
 export function scanHead(input: HeadScanInput): HeadScanResult {
   const reasons = new Set<Check6FailureReason>();
   const lineage: Record<string, unknown>[] = [];
+  const templateBindings = bindTemplateDesignations({
+    dir: input.dir,
+    t0: input.t0,
+    source: input.source,
+    head: input.head,
+    moves: input.admitted.moves,
+  });
+  if (templateBindings.active && !templateBindings.valid) reasons.add("absolute_path_unresolved");
   const keeps = proveKeeps(input, reasons);
   const targets: [string, TreeEntry][] = [];
   for (const [path, entry] of input.head) {
@@ -195,7 +215,16 @@ export function scanHead(input: HeadScanInput): HeadScanResult {
   let leftover = 0;
   for (const [path, entry] of targets) {
     const bytes = blobs.get(entry.oid);
-    if (bytes) leftover += scanFile({ path, bytes, scan: input, keeps, reasons, members });
+    if (bytes)
+      leftover += scanFile({
+        path,
+        bytes,
+        scan: input,
+        keeps,
+        reasons,
+        members,
+        templateBindings: templateBindings.occurrences,
+      });
   }
   return {
     reasons,

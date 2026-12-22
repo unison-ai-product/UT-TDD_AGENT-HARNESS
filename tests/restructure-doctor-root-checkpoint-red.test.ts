@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { describe } from "vitest";
-import { type RedContext, redWithPreparationPair } from "./support/red-pair.ts";
+import { comparePathMultisets } from "../src/restructure/doctor-test-design-naming-root-checkpoint.ts";
+import { greenOracle, type RedContext } from "./support/red-pair.ts";
 import { importRepoModule } from "./support/repo-layout.ts";
 import { type Files, GitRepo } from "./support/restructure-tree-hash-fixture.ts";
 
@@ -61,17 +62,21 @@ function fixture(sourcePaths = [`${OLD_ROOT}/L9-old/L10-sample-test-design.md`])
   const targetPaths = moves.map((move) => move.to);
   const expectedTree = repo.tree(files([...targetPaths, oldResidual]));
   const head = repo.commit(expectedTree, [codemodCommit], "checkpoint head");
-  const verificationFor = (exactHead: string, actualTree: string) => ({
+  const verificationFor = (
+    exactHead: string,
+    actualTree: string,
+    verifiedTree: string = expectedTree,
+  ) => ({
     inputs: {
       base_commit: base,
       move_table: { path: MOVE_TABLE_PATH, sha256: sha256(tableBytes) },
       codemod_commit: codemodCommit,
       exact_head: exactHead,
     },
-    expected_tree: expectedTree,
+    expected_tree: verifiedTree,
     actual_tree: actualTree,
-    match: expectedTree === actualTree,
-    rerun_expected_tree: expectedTree,
+    match: verifiedTree === actualTree,
+    rerun_expected_tree: verifiedTree,
     rerun_diff: 0,
     mismatch: { counts: {}, entries: [] },
   });
@@ -102,37 +107,34 @@ function input(s: ReturnType<typeof fixture>, checkpoint: "4A-exit" | "4C-entry"
   };
 }
 
-describe("④-B exact-head naming root path multiset (Red)", () => {
+describe("④-B exact-head naming root path multiset", () => {
   // 012(c) is covered in Green by injecting a duplicate into the internal comparator; no public input is added.
-  redWithPreparationPair(
-    "CANDIDATE-U-TDNROOT-019: 4A-exit binds the approved exact HEAD and passes",
-    (t) => {
-      const s = fixture();
-      try {
-        const result = api(t).verify(input(s)) as {
-          ok?: boolean;
-          expected?: unknown[];
-          actual?: unknown[];
-          binding?: Record<string, unknown>;
-        };
-        t.expect(result.ok).toBe(true);
-        const expected = [{ path: s.targetPaths[0], count: 1 }];
-        t.expect(result.expected).toEqual(expected);
-        t.expect(result.actual).toEqual(expected);
-        t.expect(result.binding).toEqual({
-          checkpoint: "4A-exit",
-          exactHead: s.head,
-          t0Commit: s.base,
-          moveTableSha256: s.tableSha256,
-          expectedTree: s.expectedTree,
-        });
-      } finally {
-        s.repo.cleanup();
-      }
-    },
-  );
+  greenOracle("CANDIDATE-U-TDNROOT-019: 4A-exit binds the approved exact HEAD and passes", (t) => {
+    const s = fixture();
+    try {
+      const result = api(t).verify(input(s)) as {
+        ok?: boolean;
+        expected?: unknown[];
+        actual?: unknown[];
+        binding?: Record<string, unknown>;
+      };
+      t.expect(result.ok).toBe(true);
+      const expected = [{ path: s.targetPaths[0], count: 1 }];
+      t.expect(result.expected).toEqual(expected);
+      t.expect(result.actual).toEqual(expected);
+      t.expect(result.binding).toEqual({
+        checkpoint: "4A-exit",
+        exactHead: s.head,
+        t0Commit: s.base,
+        moveTableSha256: s.tableSha256,
+        expectedTree: s.expectedTree,
+      });
+    } finally {
+      s.repo.cleanup();
+    }
+  });
 
-  redWithPreparationPair("CANDIDATE-U-TDNROOT-019: 4C-entry passes at its own exact HEAD", (t) => {
+  greenOracle("CANDIDATE-U-TDNROOT-019: 4C-entry passes at its own exact HEAD", (t) => {
     const s = fixture();
     const entryHead = s.repo.commit(
       s.repo.tree(files([...s.targetPaths, s.oldResidual])),
@@ -144,8 +146,23 @@ describe("④-B exact-head naming root path multiset (Red)", () => {
         ...input(s, "4C-entry"),
         exactHead: entryHead,
         verification: s.verificationFor(entryHead, s.expectedTree),
-      }) as { ok?: boolean; binding?: Record<string, unknown> };
+      }) as {
+        ok?: boolean;
+        binding?: Record<string, unknown>;
+        expected?: unknown[];
+        actual?: unknown[];
+      };
       t.expect(result.ok).toBe(true);
+      const expected = [{ path: s.targetPaths[0], count: 1 }];
+      t.expect(result.expected).toEqual(expected);
+      t.expect(result.actual).toEqual(expected);
+      t.expect(result.binding).toEqual({
+        checkpoint: "4C-entry",
+        exactHead: entryHead,
+        t0Commit: s.base,
+        moveTableSha256: s.tableSha256,
+        expectedTree: s.expectedTree,
+      });
       t.expect(result.binding?.checkpoint).toBe("4C-entry");
       t.expect(result.binding?.exactHead).toBe(entryHead);
     } finally {
@@ -153,20 +170,17 @@ describe("④-B exact-head naming root path multiset (Red)", () => {
     }
   });
 
-  redWithPreparationPair(
+  greenOracle(
     "CANDIDATE-U-TDNROOT-010: a missing expected document fails with its path count",
     (t) => {
       const s = fixture();
       try {
-        const head = s.repo.commit(
-          s.repo.tree(files([s.oldResidual])),
-          [s.codemodCommit],
-          "missing expected path",
-        );
+        const tree = s.repo.tree(files([s.oldResidual]));
+        const head = s.repo.commit(tree, [s.codemodCommit], "missing expected path");
         const result = api(t).verify({
           ...input(s),
           exactHead: head,
-          verification: s.verificationFor(head, s.repo.tree(files([s.oldResidual]))),
+          verification: s.verificationFor(head, tree, tree),
         }) as { ok?: boolean; missing?: unknown[]; extra?: unknown[] };
         t.expect(result.ok).toBe(false);
         t.expect(result.missing).toEqual([{ path: s.targetPaths[0], count: 1 }]);
@@ -177,29 +191,41 @@ describe("④-B exact-head naming root path multiset (Red)", () => {
     },
   );
 
-  redWithPreparationPair(
-    "CANDIDATE-U-TDNROOT-010: an extra document fails with its path count",
-    (t) => {
-      const s = fixture();
-      try {
-        const extra = `${TARGET_ROOT}/L10-new/L10-extra-test-design.md`;
-        const tree = s.repo.tree(files([...s.targetPaths, extra, s.oldResidual]));
-        const head = s.repo.commit(tree, [s.codemodCommit], "extra unexpected path");
-        const result = api(t).verify({
-          ...input(s),
-          exactHead: head,
-          verification: s.verificationFor(head, tree),
-        }) as { ok?: boolean; missing?: unknown[]; extra?: unknown[] };
-        t.expect(result.ok).toBe(false);
-        t.expect(result.missing).toEqual([]);
-        t.expect(result.extra).toEqual([{ path: extra, count: 1 }]);
-      } finally {
-        s.repo.cleanup();
-      }
-    },
-  );
+  greenOracle("CANDIDATE-U-TDNROOT-012(c): duplicate traversal entries are detected", (t) => {
+    const path = `${TARGET_ROOT}/L10-new/L10-sample-test-design.md`;
+    const repeatedActual = comparePathMultisets([path], [path, path]);
+    t.expect(repeatedActual.duplicates).toEqual([{ path, count: 2 }]);
+    t.expect(repeatedActual.extra).toEqual([{ path, count: 1 }]);
+    const repeatedExpected = comparePathMultisets([path, path], [path, path]);
+    t.expect(repeatedExpected.missing).toEqual([]);
+    t.expect(repeatedExpected.extra).toEqual([]);
+    t.expect(repeatedExpected.duplicates).toEqual([
+      { path, count: 2 },
+      { path, count: 2 },
+    ]);
+    t.expect(repeatedExpected.ok).toBe(false);
+  });
 
-  redWithPreparationPair(
+  greenOracle("CANDIDATE-U-TDNROOT-010: an extra document fails with its path count", (t) => {
+    const s = fixture();
+    try {
+      const extra = `${TARGET_ROOT}/L10-new/L10-extra-test-design.md`;
+      const tree = s.repo.tree(files([...s.targetPaths, extra, s.oldResidual]));
+      const head = s.repo.commit(tree, [s.codemodCommit], "extra unexpected path");
+      const result = api(t).verify({
+        ...input(s),
+        exactHead: head,
+        verification: s.verificationFor(head, tree, tree),
+      }) as { ok?: boolean; missing?: unknown[]; extra?: unknown[] };
+      t.expect(result.ok).toBe(false);
+      t.expect(result.missing).toEqual([]);
+      t.expect(result.extra).toEqual([{ path: extra, count: 1 }]);
+    } finally {
+      s.repo.cleanup();
+    }
+  });
+
+  greenOracle(
     "CANDIDATE-U-TDNROOT-011: same-count path substitution reports missing and extra",
     (t) => {
       const s = fixture();
@@ -210,7 +236,7 @@ describe("④-B exact-head naming root path multiset (Red)", () => {
         const result = api(t).verify({
           ...input(s),
           exactHead: head,
-          verification: s.verificationFor(head, tree),
+          verification: s.verificationFor(head, tree, tree),
         }) as { ok?: boolean; missing?: unknown[]; extra?: unknown[] };
         t.expect(result.ok).toBe(false);
         t.expect(result.missing).toEqual([{ path: s.targetPaths[0], count: 1 }]);
@@ -221,7 +247,7 @@ describe("④-B exact-head naming root path multiset (Red)", () => {
     },
   );
 
-  redWithPreparationPair(
+  greenOracle(
     "CANDIDATE-U-TDNROOT-019: old-root residual multiset is separate and readiness is enforced",
     (t) => {
       const s = fixture();
@@ -244,39 +270,76 @@ describe("④-B exact-head naming root path multiset (Red)", () => {
     },
   );
 
-  redWithPreparationPair(
-    "CANDIDATE-U-TDNROOT-019: an existing unapproved T0 binding fails",
-    (t) => {
-      const s = fixture();
-      try {
-        const result = api(t).verify({ ...input(s), t0Commit: s.codemodCommit }) as {
-          ok?: boolean;
-        };
-        t.expect(result.ok).toBe(false);
-      } finally {
-        s.repo.cleanup();
-      }
-    },
-  );
+  greenOracle("CANDIDATE-U-TDNROOT-014: missing T0 TRN residual fails readiness alone", (t) => {
+    const s = fixture();
+    try {
+      const tree = s.repo.tree(files(s.targetPaths));
+      const head = s.repo.commit(tree, [s.codemodCommit], "missing transitional residual");
+      const result = api(t).verify({
+        ...input(s),
+        exactHead: head,
+        verification: s.verificationFor(head, tree, tree),
+      }) as { ok?: boolean; missing?: unknown[]; extra?: unknown[]; readinessFailures?: unknown[] };
+      t.expect(result.ok).toBe(false);
+      t.expect(result.missing).toEqual([]);
+      t.expect(result.extra).toEqual([]);
+      t.expect(result.readinessFailures).toEqual([
+        { code: "old_prefix_transitional_mismatch", prefix: `${OLD_ROOT}/` },
+      ]);
+    } finally {
+      s.repo.cleanup();
+    }
+  });
 
-  redWithPreparationPair(
-    "CANDIDATE-U-TDNROOT-019: unreadable exact HEAD fails independently",
-    (t) => {
-      const s = fixture();
-      try {
-        const unreadable = "f".repeat(40);
-        const verification = s.verificationFor(unreadable, s.expectedTree);
-        const result = api(t).verify({ ...input(s), exactHead: unreadable, verification }) as {
-          ok?: boolean;
-        };
-        t.expect(result.ok).toBe(false);
-      } finally {
-        s.repo.cleanup();
-      }
-    },
-  );
+  greenOracle("CANDIDATE-U-TDNROOT-016: unregistered old-root file fails readiness alone", (t) => {
+    const s = fixture();
+    try {
+      const unregistered = `${OLD_ROOT}/unregistered-fixture.yaml`;
+      const tree = s.repo.tree(files([...s.targetPaths, s.oldResidual, unregistered]));
+      const head = s.repo.commit(tree, [s.codemodCommit], "unregistered old-root file");
+      const result = api(t).verify({
+        ...input(s),
+        exactHead: head,
+        verification: s.verificationFor(head, tree, tree),
+      }) as { ok?: boolean; missing?: unknown[]; extra?: unknown[]; readinessFailures?: unknown[] };
+      t.expect(result.ok).toBe(false);
+      t.expect(result.missing).toEqual([]);
+      t.expect(result.extra).toEqual([]);
+      t.expect(result.readinessFailures).toEqual([
+        { code: "old_prefix_populated", prefix: `${OLD_ROOT}/` },
+      ]);
+    } finally {
+      s.repo.cleanup();
+    }
+  });
 
-  redWithPreparationPair("CANDIDATE-U-TDNROOT-019: move table digest mismatch fails", (t) => {
+  greenOracle("CANDIDATE-U-TDNROOT-019: an existing unapproved T0 binding fails", (t) => {
+    const s = fixture();
+    try {
+      const result = api(t).verify({ ...input(s), t0Commit: s.codemodCommit }) as {
+        ok?: boolean;
+      };
+      t.expect(result.ok).toBe(false);
+    } finally {
+      s.repo.cleanup();
+    }
+  });
+
+  greenOracle("CANDIDATE-U-TDNROOT-019: unreadable exact HEAD fails independently", (t) => {
+    const s = fixture();
+    try {
+      const unreadable = "f".repeat(40);
+      const verification = s.verificationFor(unreadable, s.expectedTree);
+      const result = api(t).verify({ ...input(s), exactHead: unreadable, verification }) as {
+        ok?: boolean;
+      };
+      t.expect(result.ok).toBe(false);
+    } finally {
+      s.repo.cleanup();
+    }
+  });
+
+  greenOracle("CANDIDATE-U-TDNROOT-019: move table digest mismatch fails", (t) => {
     const s = fixture();
     try {
       const result = api(t).verify({
@@ -289,7 +352,7 @@ describe("④-B exact-head naming root path multiset (Red)", () => {
     }
   });
 
-  redWithPreparationPair("CANDIDATE-U-TDNROOT-019: expected tree mismatch fails", (t) => {
+  greenOracle("CANDIDATE-U-TDNROOT-019: expected tree mismatch fails", (t) => {
     const s = fixture();
     try {
       const result = api(t).verify({
@@ -302,7 +365,7 @@ describe("④-B exact-head naming root path multiset (Red)", () => {
     }
   });
 
-  redWithPreparationPair("CANDIDATE-U-TDNROOT-019: invalid checkpoint fails", (t) => {
+  greenOracle("CANDIDATE-U-TDNROOT-019: invalid checkpoint fails", (t) => {
     const s = fixture();
     try {
       const result = api(t).verify({ ...input(s), checkpoint: "4A" }) as { ok?: boolean };
@@ -312,21 +375,18 @@ describe("④-B exact-head naming root path multiset (Red)", () => {
     }
   });
 
-  redWithPreparationPair(
-    "CANDIDATE-U-TDNROOT-019: evidence from another exact HEAD cannot be reused",
-    (t) => {
-      const s = fixture();
-      try {
-        const laterHead = s.repo.commit(s.expectedTree, [s.codemodCommit], "later exact head");
-        const result = api(t).verify({ ...input(s), exactHead: laterHead }) as { ok?: boolean };
-        t.expect(result.ok).toBe(false);
-      } finally {
-        s.repo.cleanup();
-      }
-    },
-  );
+  greenOracle("CANDIDATE-U-TDNROOT-019: evidence from another exact HEAD cannot be reused", (t) => {
+    const s = fixture();
+    try {
+      const laterHead = s.repo.commit(s.expectedTree, [s.codemodCommit], "later exact head");
+      const result = api(t).verify({ ...input(s), exactHead: laterHead }) as { ok?: boolean };
+      t.expect(result.ok).toBe(false);
+    } finally {
+      s.repo.cleanup();
+    }
+  });
 
-  redWithPreparationPair("CANDIDATE-U-TDNROOT-012(a): empty expected and actual sets fail", (t) => {
+  greenOracle("CANDIDATE-U-TDNROOT-012(a): empty expected and actual sets fail", (t) => {
     const s = fixture([]);
     try {
       const result = api(t).verify(input(s)) as { ok?: boolean };
@@ -336,7 +396,7 @@ describe("④-B exact-head naming root path multiset (Red)", () => {
     }
   });
 
-  redWithPreparationPair(
+  greenOracle(
     "CANDIDATE-U-TDNROOT-012(b): two sources mapped to one target fail as duplicate",
     (t) => {
       const first = `${OLD_ROOT}/L9-old/L10-first-test-design.md`;
@@ -383,7 +443,7 @@ describe("④-B exact-head naming root path multiset (Red)", () => {
     },
   );
 
-  redWithPreparationPair(
+  greenOracle(
     "CANDIDATE-U-TDNROOT-012(d): equal totals with a missing and extra path fail",
     (t) => {
       const s = fixture();
@@ -394,7 +454,7 @@ describe("④-B exact-head naming root path multiset (Red)", () => {
         const result = api(t).verify({
           ...input(s),
           exactHead: head,
-          verification: s.verificationFor(head, tree),
+          verification: s.verificationFor(head, tree, tree),
         }) as { ok?: boolean; missing?: unknown[]; extra?: unknown[] };
         t.expect(result.ok).toBe(false);
         t.expect(result.missing).toEqual([{ path: s.targetPaths[0], count: 1 }]);
