@@ -16,7 +16,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { performance } from "node:perf_hooks";
-import { dirname, join, relative, win32 } from "node:path";
+import { dirname, join, relative, resolve, win32 } from "node:path";
 import { resolveDefaultBranchRef } from "../src/git/default-branch.ts";
 import {
   acquireSnapshotLock,
@@ -637,8 +637,9 @@ export function runSnapshotStages(
 
 /** Pick exactly one snapshot config; duplicate paths must have identical bytes. */
 export function resolveSnapshotVitestConfig(snapshotRoot: string): string {
-  const oldConfig = join(snapshotRoot, "vitest.config.ts");
-  const newConfig = join(snapshotRoot, "dev", "vitest.config.ts");
+  const root = resolve(snapshotRoot);
+  const oldConfig = join(root, "vitest.config.ts");
+  const newConfig = join(root, "dev", "vitest.config.ts");
   const oldExists = existsSync(oldConfig);
   const newExists = existsSync(newConfig);
   if (!oldExists && !newExists) throw new Error("snapshot Vitest config is missing");

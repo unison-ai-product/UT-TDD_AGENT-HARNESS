@@ -1,6 +1,6 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   buildSnapshotVitestArgs,
@@ -30,6 +30,16 @@ describe("snapshot runner Vitest config execution arguments", () => {
       "tests/a.test.ts",
       "--reporter=dot",
     ]);
+  });
+
+  it("CANDIDATE-U-SNAPARG-006: resolves a relative snapshot root to an absolute config path", () => {
+    const absoluteRoot = mkdtempSync(join(process.cwd(), ".snapshot-config-relative-"));
+    roots.push(absoluteRoot);
+    writeFileSync(join(absoluteRoot, "vitest.config.ts"), "export default {};\n");
+    const relativeRoot = relative(process.cwd(), absoluteRoot);
+    expect(buildSnapshotVitestArgs(relativeRoot, [])[3]).toBe(
+      resolve(absoluteRoot, "vitest.config.ts"),
+    );
   });
 
   it("CANDIDATE-U-SNAPARG-006: resolves new-only, identical coexistence, and conflicts", () => {
