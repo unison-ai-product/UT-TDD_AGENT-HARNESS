@@ -4,6 +4,7 @@ import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { checkL6Completion } from "../src/doctor/process-quality.ts";
 import { analyzeL6Completion, loadL6CompletionInputs } from "../src/lint/l6-completion.ts";
+import { dualRootDirs } from "../src/shared/dual-root-docs.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
 // 配置の dir は断片から組み立てる。再編の codemod が path の literal を書き換えても、新旧の両方を固定するため。
@@ -12,6 +13,7 @@ const NEW_ROOT = ["dev", OLD_ROOT].join("/");
 const NEW_L7 = `${NEW_ROOT}/L7-unit`;
 const OLD_L6 = ["docs", "design", "harness", "L6-function-design"].join("/");
 const NEW_L6 = ["dev", OLD_L6].join("/");
+const GOVERNANCE = ["docs", "governance"].join("/");
 const NAMES = ["alpha", "beta"] as const;
 
 type Files = Record<string, string>;
@@ -41,10 +43,13 @@ const l7Text = (name: string): string =>
 
 /** L6 2 件と、その対の L7 2 件を指定の dir に置いた tree。pairDir は L6 が指す dir。 */
 function layout(l6Dir: string, l7Dir: string, pairDir = l7Dir): Files {
-  const files: Files = {
-    [["docs", "governance", "gate-design.md"].join("/")]:
+  // gate 文書の読み先は本 test の対象外。どちらの配置を読む実装でも条件が同じになるよう、両方に置く。
+  const files: Files = Object.fromEntries(
+    dualRootDirs(GOVERNANCE).map((dir) => [
+      `${dir}/gate-design.md`,
       "| Gate | Status | Evidence |\n|---|---|---|\n| G6 | PASS | fixture |\n",
-  };
+    ]),
+  );
   for (const name of NAMES) {
     files[`${l6Dir}/${name}.md`] = l6Text(name, pairDir);
     files[`${l7Dir}/L7-${name}-test-design.md`] = l7Text(name);
@@ -112,7 +117,7 @@ describe("L6 completion reads L7 test designs in the old and the new placement",
     const files = layout(l6Dir, l7Dir);
     for (const path of l7Paths(l7Dir)) delete files[path];
     // root は残り、対象の文書だけが 0 件の状態を作る。
-    files[`${l7Dir}/README.md`] = "no test design here\n";
+    files[`${l7Dir}/notes.md`] = "no test design here\n";
     const { l7Paths: read, result, check } = evaluate(files);
     expect(read).toEqual([]);
     expect(result.missingDocPairArtifacts).toEqual(l6Paths(l6Dir));
