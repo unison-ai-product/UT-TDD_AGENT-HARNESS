@@ -30,7 +30,7 @@ doc-split は `docs/design/harness` と `docs/test-design/harness` だけを走�
 
 `resolveVModelRoots(repoRoot)` (`src/shared/design-root.ts:26`) は `{ designRoot, testDesignRoot }` を返す。候補は `docs/design/harness` → `docs/design` の順 (`:4`)、`docs/test-design/harness` → `docs/test-design` の順 (`:5`) で、最初に実在した root を採る (`:12`)。本体では `docs/design/harness` と `docs/test-design/harness` が実在するので、従来の root と同一になる。consumer は `docs/design` と `docs/test-design` になる。
 
-- `loadDocSplitSources` の走査 root を、固定値 `SOURCE_ROOTS` から `resolveVModelRoots(repoRoot)` の 2 つに替える。
+- `loadDocSplitSources` の走査 root を、固定値 `SOURCE_ROOTS` から `resolveVModelRoots(repoRoot)` の 2 つに替える。本体の新 harness root で加える残置文書は `vmodel-root-dual-candidate.md` §4.3 が定め、consumer の走査は変わらない。
 - `classifyDoc` は、解決した root を引数に取る形 (`classifyDoc(path, roots)`) に替える。種別の規則は `doc-split-gate.md` §2 のまま、root の接頭辞だけを `roots` から作る。`l6-topic` は `<designRoot>/L6-function-design/` 配下、`l7-topic` は `<testDesignRoot>/` 配下で `L7-` で始まる `.md`、それ以外の対象は `layer-doc` とする。path だけから `docs/design/` 直下を対象にしない (本体で `docs/design/` 直下の `.md` が新たに対象へ入るのを防ぐ)。
 - `classifyDoc` の呼び出し元 (`src/lint/doc-split-inputs.ts` の `loadDocSplitSources` と `loadRenamedDocs`、`src/feedback/baseline-conflict.ts:20`) は、同じ `repoRoot` から解決した `roots` を渡す。
 - 純粋関数 `analyzeDocSplit` は repo を読まない (`doc-split-gate.md` §9)。解決済みの `roots` を入力として受け取る。
