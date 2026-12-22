@@ -175,19 +175,12 @@ describe("④-B exact-head naming root path multiset", () => {
     (t) => {
       const s = fixture();
       try {
-        const head = s.repo.commit(
-          s.repo.tree(files([s.oldResidual])),
-          [s.codemodCommit],
-          "missing expected path",
-        );
+        const tree = s.repo.tree(files([s.oldResidual]));
+        const head = s.repo.commit(tree, [s.codemodCommit], "missing expected path");
         const result = api(t).verify({
           ...input(s),
           exactHead: head,
-          verification: s.verificationFor(
-            head,
-            s.repo.tree(files([s.oldResidual])),
-            s.repo.tree(files([s.oldResidual])),
-          ),
+          verification: s.verificationFor(head, tree, tree),
         }) as { ok?: boolean; missing?: unknown[]; extra?: unknown[] };
         t.expect(result.ok).toBe(false);
         t.expect(result.missing).toEqual([{ path: s.targetPaths[0], count: 1 }]);
@@ -198,26 +191,19 @@ describe("④-B exact-head naming root path multiset", () => {
     },
   );
 
-  greenOracle(
-    "CANDIDATE-U-TDNROOT-012(c): internal comparator preserves injected duplicate traversal path",
-    (t) => {
-      const path = `${TARGET_ROOT}/L10-new/L10-sample-test-design.md`;
-      const result = comparePathMultisets([path], [path, path]);
-      t.expect(result.duplicates).toEqual([{ path, count: 2 }]);
-      t.expect(result.extra).toEqual([{ path, count: 1 }]);
-    },
-  );
-
-  greenOracle("CANDIDATE-U-TDNROOT-012(c): duplicate-only comparator result fails", (t) => {
+  greenOracle("CANDIDATE-U-TDNROOT-012(c): duplicate traversal entries are detected", (t) => {
     const path = `${TARGET_ROOT}/L10-new/L10-sample-test-design.md`;
-    const result = comparePathMultisets([path, path], [path, path]);
-    t.expect(result.missing).toEqual([]);
-    t.expect(result.extra).toEqual([]);
-    t.expect(result.duplicates).toEqual([
+    const repeatedActual = comparePathMultisets([path], [path, path]);
+    t.expect(repeatedActual.duplicates).toEqual([{ path, count: 2 }]);
+    t.expect(repeatedActual.extra).toEqual([{ path, count: 1 }]);
+    const repeatedExpected = comparePathMultisets([path, path], [path, path]);
+    t.expect(repeatedExpected.missing).toEqual([]);
+    t.expect(repeatedExpected.extra).toEqual([]);
+    t.expect(repeatedExpected.duplicates).toEqual([
       { path, count: 2 },
       { path, count: 2 },
     ]);
-    t.expect(result.ok).toBe(false);
+    t.expect(repeatedExpected.ok).toBe(false);
   });
 
   greenOracle("CANDIDATE-U-TDNROOT-010: an extra document fails with its path count", (t) => {

@@ -159,15 +159,15 @@ export function comparePathMultisets(
 ) {
   const expected = multiset([...expectedPaths]);
   const actual = multiset([...actualPaths]);
+  const duplicates = [...expected, ...actual].filter((x) => x.count > 1);
+  const missing = delta(expected, actual);
+  const extra = delta(actual, expected);
   return {
-    ok:
-      ![...expected, ...actual].some((x) => x.count > 1) &&
-      delta(expected, actual).length === 0 &&
-      delta(actual, expected).length === 0,
+    ok: !duplicates.length && !missing.length && !extra.length,
     expected,
     actual,
-    duplicates: [...expected, ...actual].filter((x) => x.count > 1),
-    missing: delta(expected, actual),
-    extra: delta(actual, expected),
+    duplicates,
+    missing,
+    extra,
   };
 }
