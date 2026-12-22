@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { parsePackageSemver } from "../src/setup/package-semver.ts";
 
 const packageJson = JSON.parse(readFileSync("package.json", "utf8")) as { version: string };
 const packageLock = JSON.parse(readFileSync("package-lock.json", "utf8")) as {
@@ -21,8 +22,7 @@ interface VersionIdentity {
 function versionIdentityViolations(identity: VersionIdentity): string[] {
   const { packageVersion, tag } = identity;
   const violations: string[] = [];
-  if (typeof packageVersion !== "string" || !/^0\.2\.0-canary\.[1-9][0-9]*$/.test(packageVersion))
-    violations.push("semver");
+  if (parsePackageSemver(packageVersion) === null) violations.push("semver");
   if (identity.lockVersion !== packageVersion) violations.push("lock");
   if (identity.lockRootVersion !== packageVersion) violations.push("lock-root");
   if (identity.cliVersion !== packageVersion) violations.push("cli");
