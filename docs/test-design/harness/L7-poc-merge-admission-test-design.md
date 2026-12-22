@@ -109,7 +109,7 @@ fake の `gh issue view` は `url` も返す (Issue は `/issues/<n>`、PR は `
 
 | ID | 入力 | 期待 | 落とす mutation |
 |---|---|---|---|
-| `CANDIDATE-U-POCADM-040` | `readPlacedFile` に、(a) どちらにも無い、(b) 旧だけ、(c) 新だけ、(d) 両方で同じ本文、(e) 両方で違う本文、(f) 本文が空、(g) commit が無い、を渡す | (a) `absent`、(b)・(c) `found` と有る方の path・本文、(d) `found` と先の path、(e) `conflict` と両方の path (本文なし)、(f)・(g) throw。(b)〜(e) は旧 path を渡しても新 path を渡しても状態が同じ | 不一致を `absent` や `found` にする。空や git の失敗を `absent` にする |
+| `CANDIDATE-U-POCADM-040` | `readPlacedFile` に、(a) どちらにも無い、(b) 旧だけ、(c) 新だけ、(d) 両方で同じ本文、(e) 両方で違う本文、(f) 本文が空 / 空白と改行だけ (それぞれ 1 つの配置だけに有る場合と、両方に有って旧側だけ・新側だけがそうである場合の別ケース)、(g) commit が無い、(h) 両方に違う本文が有り、旧側だけ / 新側だけの `git cat-file blob <oid>` が失敗する (別ケース)、を渡す | (a) `absent`、(b)・(c) `found` と有る方の path・本文、(d) `found` と先の path、(e) `conflict` と両方の path (本文なし)、(f)・(g)・(h) は全ケース throw。(b)〜(e) は旧 path を渡しても新 path を渡しても状態が同じ | 不一致を `absent` や `found` にする。空や git の失敗を `absent` にする。空の配置や読めない配置を除き、残りの 1 つで `found` にする |
 | `CANDIDATE-U-POCADM-041` | 下の状態ごとの判定表の各行 | 表のとおり。`conflict` を `absent` に変えた変異では、ポリシーの 2 列は変わらず、PoC の列だけが `{ target: false, ok: true }` に変わって失敗する | `conflict` を `absent` に変える。呼び出し側が `found` 以外をまとめて対象外にする |
 | `CANDIDATE-U-POCADM-042` | `policy-guard-cli.ts`、`review-policy.ts`、`poc-merge-admission.ts` と、`src/restructure/` の全 source を静的に読む | 前の 3 つは `ls-tree` を自分で呼ばず、`path-at-commit.ts` を import する。`src/restructure/` の source は `path-at-commit.ts` を import しない | 呼び出し側に取得処理を複製する。独立照合を共通 reader に依存させる |
 | `CANDIDATE-U-POCADM-043` | git の呼び出しを記録し、台帳を (a) 新だけ、(b) 両方に置いて読む。(c)・(d) 負例 (一覧の分割): 最初の `git ls-tree` が返った直後に `origin/main` を別の commit へ動かす。(c) は新だけ → 旧だけ、(d) は旧だけ → 新だけ。採用の行は無く、#10 は `OPEN` とする | 全ケースで `git ls-tree` は厳密に 1 回で、`--` の後ろに旧・新の 2 path を同時に渡す。(c)・(d) は `absent` にならず、一覧の時点の配置と本文で `found`。PoC は `ledgerAbsent: false` で `poc_adoption_missing` を含み、`runPrMerge` は DENY、merge port 0 回 | 配置ごとに一覧を呼ぶ ((c) は旧→新の順、(d) は新→旧の順に呼ぶ変異が両方不在と誤認し、PoC を対象外で通す) |
@@ -123,8 +123,8 @@ fake の `gh issue view` は `url` も返す (Issue は `/issues/<n>`、PR は `
 | 旧だけ / 新だけ (別ケース) | finding なし | 採用した行が入る | `{ target: true, ok: true, reasons: [] }` |
 | 両方で同じ本文 | finding なし | 採用した行が入る | `{ target: true, ok: true, reasons: [] }` |
 | 両方で違う本文 (採用の行は旧側だけ / 新側だけの別ケース) | `provenance_rejected` | 台帳の行なし (「該当する行なし」) | `ledger_placement_conflict` で throw、`runPrMerge` は DENY、merge port 0 回 |
-| 本文が空 | `provenance_rejected` | `unavailable` | throw、`runPrMerge` は DENY、merge port 0 回 |
-| 台帳の blob の読み取りだけが失敗する | `provenance_rejected` | `unavailable` | throw、`runPrMerge` は DENY、merge port 0 回 |
+| 本文が空 / 空白だけ / 両方に有って片方だけが空 (旧側・新側の別ケース。もう片方には採用の行がある) | `provenance_rejected` | `unavailable` | throw、`runPrMerge` は DENY、merge port 0 回 |
+| 台帳の blob の読み取りだけが失敗する / 両方に有って片方の読み取りだけが失敗する (旧側・新側の別ケース。もう片方には採用の行がある) | `provenance_rejected` | `unavailable` | throw、`runPrMerge` は DENY、merge port 0 回 |
 
 ### 3.4 `runPrMerge` への組み込み (L6 §6)
 
