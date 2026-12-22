@@ -10,7 +10,7 @@ related_l0: docs/governance/harness-policy.md
 issue: 2556
 ---
 
-> **L6 contract marker**: `checkPolicyStageA(input: PolicyStageAInput) => PolicyStageAResult`、`extractPolicyJudgement(logText: string) => Outcome<PolicyJudgement>`、`evaluatePolicyGate(input: PolicyGateInput) => PolicyGateDecision` は unit-test-granularity contracts である。再編の移動を扱う `readProvenMoves(git, { mergeBase, head }, pin) => ReadonlyMap<string, string>` と `projectBaselineMoves(baseText, moves) => string` も同じである (§5「再編の移動」。未実装の目標契約)。DbC は §8。oracle は対の L7 (`CANDIDATE-U-HPG-001〜055` と live 受入 `CANDIDATE-ST-HPG-001 / 002 / 003`) が固定する。
+> **L6 contract marker**: `checkPolicyStageA(input: PolicyStageAInput) => PolicyStageAResult`、`extractPolicyJudgement(logText: string) => Outcome<PolicyJudgement>`、`evaluatePolicyGate(input: PolicyGateInput) => PolicyGateDecision` は unit-test-granularity contracts である。再編の移動を扱う `readProvenMoves(git, { mergeBase, head }, pin) => ReadonlyMap<string, string>` と `projectBaselineMoves(baseText, moves) => string` も同じである (§5「再編の移動」。未実装の目標契約)。DbC は §8。oracle は対の L7 (`CANDIDATE-U-HPG-001〜057` と live 受入 `CANDIDATE-ST-HPG-001 / 002 / 003`) が固定する。
 
 # Harness Policy Guard — 関数設計 (issue #2556)
 
@@ -224,12 +224,21 @@ L7 の追加候補 `CANDIDATE-U-HPG-031〜037` は、本書で定義した回復
   - このため、全行の `policy_changes[].path` の出現は、旧 path も新 path も書き換えない。`T0` の台帳から出現の位置ごとに解決表の `keep` を機械で生成する (`restructure-codemod.md` §6)。path の名前で一括して残さない。
   - 変換器の成功は、この一致の証拠にならない。新 path だけを `keep` にすると、旧 path が新 path へ書き換わって重複し、変換は成功するのに名指しした path が減る。新しい行だけを `keep` にすると、既存の行が変わる。
   - 台帳のほかの項目 (`out_of_scope_reason` など) に出る path は、この契約の対象ではない。一律に `keep` にせず、変換器の通常の規則で扱う。
-- **順序**: 台帳は merge-base 側から読まれ、台帳自身も移動表の対象なので、行は移動表の `base_commit` (`T0`) に含まれていなければならない。`T0` の後に台帳を変えると `restructure-base-advanced` になる。
+- **順序**: 移動 PR を先に作って番号を確保し、台帳の行を別の PR で `main` へ合流し、その後に移動 PR が `main` を取り込む。台帳は merge-base 側から読まれ、台帳自身も移動表の対象なので、行は移動表の `base_commit` (`T0`) に含まれていなければならない。`T0` の後に台帳を変えると `restructure-base-advanced` になる。
   1. 移動 PR を、中身の変更が無い commit で先に draft で作り、PR 番号を確保する。以後は同じ PR と branch を使い、作り直さない (番号が変わると行が無効になる)。
-  2. `T0` の候補で変換器を実行し、変わる対象 path の集合と、移動後の本文の digest を求める。その値で台帳の行を足す PR を、通常の非著者 review を通して合流する。PR には、再計算の手順と、`policyPath` の差分の全文を載せる。
+  2. `T0` の候補で変換器を実行し、変わる対象 path の集合と、移動後の本文の digest を求める。`policyPath` の `target_digest` は、変換器の出力 commit で移動先に有る blob の本文の sha256 である。working tree の file や、移動前の本文からは計算しない。その値で、別の PR として台帳の行を足す PR を、通常の非著者 review を通して合流する。PR には、再計算の手順と、`policyPath` の差分の全文を載せる。
   3. 合流後の `main` を `T0` にし、その台帳から `keep` を生成し直して、変換器をもう一度実行する。変わる対象 path がすべて行に入り、`policyPath` の digest が一致し、変換の前後で上の多重集合が一致することを確かめる。行にだけ有る path は妨げにならない。
   4. 欠けた path が有る、または digest が違えば、2 へ戻って行を作り直し、`T0` を取り直す。多重集合だけが違えば、解決表を直して 3 をやり直す。古い行を残したまま進めない。
-  5. 一致したら、移動表の凍結と pin の手順 (同書 §4) に進み、変換器の出力を 1 の branch へ merge commit で取り込む (force push をしない)。
+  5. 一致したら、移動表の凍結と pin の手順 (同書 §4) に進む。その合流後の `main` と変換器の出力を、1 の branch へ merge commit で取り込む (force push をしない)。これで merge-base は、台帳の行・移動表・pin をすべて含む commit になる。
+  6. 段 A は、評価のたびに head の `policyPath` (移動後は移動先) の blob の本文から `policyHeadDigest` を計算し、merge-base の台帳の行の `target_digest` と比べる。`policyHeadDigest` は保存も転記もしない。2 と 3 の値と違えば HP-008 で落ちるので、head の側を合わせず、2 へ戻る。
 - 件数は `T0` で変わるので、本書にも台帳の要約にも固定値を書かない。
 
-**実装 PR がすること**: (1) `ProvenancePort.verify` の入力を、base の台帳の本文と、head 側の `policyPath` の sha256 に置き換え、`PoInstructionRecord` の `origin` / `quote` / `headSha` を削除する (自己申告の項目は使わない)。(2) `policy-guard-cli.ts` が base の台帳を `git show` で読み、port に渡す。(3) `v4-ledger-check.mjs` に `policy_changes` の形の検査と、移動の前後の 2 つの台帳を受け取って多重集合を比べる検査 (不一致なら失敗) を足す。hook・台帳・保管場所の新設はしない。
+**`v4-ledger-check.mjs` の基点** (#2868)。今の script は、自分の dir から 3 階層上を repo root とみなす。`dev/docs/governance/candidates/` へ移ると root が `dev/` になり、変換器が既定 path を `dev/` 付きへ書き換えると `dev/dev/` を読む。次を契約とする。
+
+- **repo root**: script の dir から上へたどり、`.git` (dir または file) を持つ最も近い dir とする。階層の数、dir の名前 (`dev` など)、cwd からは決めない。
+- **既定の 4 file** (引数なし): script と同じ dir から file 名で引く。4 file と script は一緒に移るので、実体の移動だけで成り立つ。script に書く既定 path は repo root からの全体の path のままとし、そこから file 名だけを使う。変換器が書き換えても、書き換えなくても同じ file を指すので、`keep` を要しない。裸の file 名を書くと、変換器が止める分類 (`tail_distinctive`) になる。
+- **引数**: 相対 path は repo root から、絶対 path はそのまま解決する。同じ file を指すなら、引数なし・相対・絶対の 3 経路は、旧・新どちらの配置でも同じ終了コードと同じ出力になる。移動の前後の台帳を比べる検査の引数も同じ規則で解決する。
+- **root が見つからないとき**: 相対の引数は失敗とし、推測で補わない。引数なしと絶対 path は root を使わないので、そのまま動く。
+- 依存の無い単独の script のままにし、repo の module を import しない。
+
+**実装 PR がすること**: (1) `ProvenancePort.verify` の入力を、base の台帳の本文と、head 側の `policyPath` の sha256 に置き換え、`PoInstructionRecord` の `origin` / `quote` / `headSha` を削除する (自己申告の項目は使わない)。(2) `policy-guard-cli.ts` が base の台帳を `git show` で読み、port に渡す。(3) `v4-ledger-check.mjs` に `policy_changes` の形の検査と、移動の前後の 2 つの台帳を受け取って多重集合を比べる検査 (不一致なら失敗) を足し、同じ PR で上の「基点」の契約に直す。hook・台帳・保管場所の新設はしない。

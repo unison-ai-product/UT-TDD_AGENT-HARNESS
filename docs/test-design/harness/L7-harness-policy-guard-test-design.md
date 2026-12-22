@@ -55,6 +55,8 @@ issue: 2556
 | CANDIDATE-U-HPG-049 | `runPolicyStageACommand` | **一括移動の行の範囲**。変わる対象 path のうち 1 つでも行に無い → HP-008。欠ける path が (a) 移動する文書の旧 path、(b) 新 path、(c) 移動しないが参照が書き換わる `CLAUDE.md` のどれでも落ちる。全 path を 2 つの行に分けた台帳も HP-008。行に余分な path が有るだけなら通る |
 | CANDIDATE-U-HPG-050 | `runPolicyStageACommand` | 一括移動の行が、(a) 別の PR 番号、(b) `superseded`、(c) `verified: false`、(d) head の台帳にだけ有る → それぞれ HP-008 |
 | CANDIDATE-U-HPG-055 | 決定台帳の移動前後の比較 (`v4-ledger-check.mjs`) と、解決表・変換器の実経路 | **承認の記録の不変** (L6 §12)。fixture の台帳は、合流済みの PR を承認した既存の行と、移動の旧・新 path を載せた新しい行を持ち、両方に同じ path が出る。全行の `policy_changes[].path` を出現の位置ごとに `keep` → (`decision_id`, `pr`, `path`, `target_digest`) の多重集合が一致し、合格。負例はどれも**変換器は成功するが比較は失敗**: (a) 新 path だけ `keep` (旧 path が新 path に変わって重複し、名指しした path が減る)、(b) 新しい行だけ `keep` (既存の行が変わる)、(c) 既存の行の path が 1 件だけ書き換わる。比較だけの負例: `pr`・`target_digest`・`decision_id` の 1 つが違う、同じ組の重複の数だけが違う → 失敗。`out_of_scope_reason` の path だけが書き換わる → 合格。反例: 変換器の成功を合格と読む実装、新しい行だけを比べる実装、重複を除いた集合で比べる実装 |
+| CANDIDATE-U-HPG-056 | `v4-ledger-check.mjs` を子 process で実行 | **基点の 3 経路 × 2 配置** (L6 §12)。`.git` を持つ一時の repo に、script と 4 file を旧配置 (`docs/governance/candidates/`) と新配置 (`dev/docs/governance/candidates/`) で置く。それぞれ引数なし・repo root からの相対引数・絶対引数で実行 → 6 通りの終了コードと出力がすべて同じ。新配置は、既定 path の文字列を変換器の規則で書き換えた script と、書き換えない script の両方で行う。repo の外の cwd、`.git` が file の worktree、repo の dir 名が `dev` の場合も同じ。台帳に誤りを 1 件入れると、どの経路も同じ失敗になる (常に成功する実装を落とす) |
+| CANDIDATE-U-HPG-057 | 同上 | **二重参照の負例**。新配置で既定 path が `dev/` 付きに書き換わった script が `dev/dev/` を読まない。反例: 3 階層上を root とする今の実装は、同じ fixture の引数なしと相対引数で失敗する (先に Red を確かめる)。`.git` がどこにも無い dir では、相対引数は失敗し、引数なしと絶対引数は成功する。反例: root が無いときに cwd や階層の数で補う実装。既定 path の行を変換器の走査にかけると `path` になり、止める分類は 0 件。反例: 裸の file 名を書く実装 |
 
 ## 4. request の生成と判定の抽出の oracle
 
