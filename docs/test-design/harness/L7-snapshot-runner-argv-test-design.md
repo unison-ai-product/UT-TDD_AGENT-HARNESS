@@ -3,7 +3,7 @@ title: "L7 snapshot runner argv test design"
 layer: L7
 executed_at_layer: L7
 artifact_type: test_design
-status: draft
+status: confirmed
 updated: 2026-12-22
 pair_artifact: docs/design/harness/L6-function-design/snapshot-runner-argv.md
 issue: 1469
