@@ -1,7 +1,7 @@
 ---
 layer: L6
 artifact_type: design_doc
-status: draft
+status: confirmed
 sub_doc: function-spec
 artifact_role: topic_codex_model_series_resolution
 pair_artifact: docs/test-design/harness/L7-codex-model-series-resolution-test-design.md
