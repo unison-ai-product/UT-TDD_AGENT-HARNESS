@@ -1,5 +1,5 @@
-import { randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { existsSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
 import { writePinnedNodeDependencyBootstrap } from "../../src/restructure/pinned-node-dependency-bootstrap.ts";
