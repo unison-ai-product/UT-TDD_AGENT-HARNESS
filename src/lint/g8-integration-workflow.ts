@@ -1,5 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { isAbsolute, relative, resolve } from "node:path";
+import { citedPathExists } from "../shared/design-root.ts";
 
 export interface G8IntegrationWorkflowInput {
   repoRoot?: string;
@@ -210,7 +211,7 @@ function pathExistsInsideRepo(
   const resolved = resolve(repoRoot, path);
   const rel = relative(repoRoot, resolved);
   if (rel.startsWith("..") || isAbsolute(rel)) return false;
-  return evidencePathExists ? evidencePathExists(path) : existsSync(resolved);
+  return evidencePathExists ? evidencePathExists(path) : citedPathExists(repoRoot, path);
 }
 
 function hasAllowedEvidencePrefix(path: string): boolean {
