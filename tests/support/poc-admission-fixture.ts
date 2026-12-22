@@ -105,11 +105,19 @@ export function ghFake(o: {
   };
   return { runGh: run as unknown as typeof execFileSync, run, calls };
 }
+export const refUrl = (kind: "issues" | "pull", number: number) =>
+  `https://github.com/example/repo/${kind}/${number}`;
 export const issueJson = (number: number, state: string, labels: string[], body: string) => ({
   number,
   state,
   labels: labels.map((name) => ({ name })),
   body,
+  url: refUrl("issues", number),
+});
+/** `gh issue view` は PR 番号にも応答し、url が /pull/<n> になる。 */
+export const pullJson = (number: number, state: string, labels: string[], body: string) => ({
+  ...issueJson(number, state, labels, body),
+  url: refUrl("pull", number),
 });
 
 export function gate(admit: () => Facts) {
