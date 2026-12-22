@@ -250,12 +250,12 @@ function placeOutcomes(
   return [...codes, { start, end, text: safe }];
 }
 
-function codeOutcomes(
-  ts: typeof TypeScript,
-  layout: Layout,
-  pair: PackArtifactPair,
-  content: string,
-): Outcome[] {
+interface Parsing {
+  readonly ts: typeof TypeScript;
+  readonly layout: Layout;
+}
+
+function codeOutcomes({ ts, layout }: Parsing, pair: PackArtifactPair, content: string): Outcome[] {
   const ast = ts.createSourceFile(pair.artifactPath, content, ts.ScriptTarget.Latest, true);
   const outcomes: Outcome[] = [];
   const place = (literal: TypeScript.StringLiteralLike, outcome: Outcome): void => {
@@ -282,12 +282,7 @@ function codeOutcomes(
   return outcomes;
 }
 
-function jsonOutcomes(
-  ts: typeof TypeScript,
-  layout: Layout,
-  artifactPath: string,
-  content: string,
-): Outcome[] {
+function jsonOutcomes({ ts, layout }: Parsing, artifactPath: string, content: string): Outcome[] {
   const ast = ts.parseJsonText(artifactPath, content);
   const outcomes: Outcome[] = [];
   for (const literal of jsonStrings(ts, ast, JSON_REFERENCE_KEYS[artifactPath] ?? [])) {
@@ -330,10 +325,10 @@ export function createPackArtifactRenderer(input: {
       const source = decoder.decode(bytes);
       let content = source;
       if (layout !== null && hasReferences(pair.artifactPath)) {
-        const ts = loadTypeScript();
+        const parsing = { ts: loadTypeScript(), layout };
         const outcomes = CODE_FILE.test(pair.artifactPath)
-          ? codeOutcomes(ts, layout, pair, source)
-          : jsonOutcomes(ts, layout, pair.artifactPath, source);
+          ? codeOutcomes(parsing, pair, source)
+          : jsonOutcomes(parsing, pair.artifactPath, source);
         const codes = new Set(outcomes.filter((item) => typeof item === "string"));
         if (codes.size > 0)
           return {
