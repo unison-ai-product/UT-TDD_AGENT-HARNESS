@@ -7,6 +7,11 @@ import { existsSync, readFileSync } from "node:fs";
 import { basename, dirname, isAbsolute, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+const stop = (msg) => {
+  console.error(`FAIL ${msg}`);
+  process.exit(1);
+};
+
 const here = dirname(fileURLToPath(import.meta.url));
 const findRoot = (dir) => {
   if (existsSync(resolve(dir, ".git"))) return dir;
@@ -15,15 +20,23 @@ const findRoot = (dir) => {
 const resolveArg = (arg) => {
   if (isAbsolute(arg)) return arg;
   const root = findRoot(here);
-  if (root === null) {
-    console.error(`FAIL .git が無く repo root を決められないので、相対の引数を解決できない: ${arg}`);
-    process.exit(1);
-  }
+  if (root === null) stop(`.git が無く repo root を決められないので、相対の引数を解決できない: ${arg}`);
   return resolve(root, arg);
 };
 // 既定の file は script と一緒に移るので、同じ dir から file 名で引く。全体の path で書くのは、再編の変換器が
 // 裸の file 名を「止める分類」にするため。dir の部分は使わないので、書き換わっても結果は変わらない。
 const inputPath = (arg, defaultPath) => (arg === undefined ? resolve(here, basename(defaultPath)) : resolveArg(arg));
+
+const loadLedger = (path, at = "") => {
+  let rows;
+  try {
+    rows = JSON.parse(readFileSync(path, "utf8"));
+  } catch (e) {
+    stop(`ledger JSON を読めない: ${e.message}`);
+  }
+  if (!Array.isArray(rows)) stop(`ledger の最上位は配列であること${at}`);
+  return rows;
+};
 
 const validPolicyChange = (c) =>
   c && typeof c === "object" && typeof c.path === "string" && c.path !== "" &&
@@ -31,29 +44,15 @@ const validPolicyChange = (c) =>
 
 // 移動の前後の台帳で、全行の (decision_id, pr, path, target_digest) の多重集合を比べる。
 const comparePolicyChanges = (args) => {
-  const stop = (msg) => {
-    console.error(`FAIL ${msg}`);
-    process.exit(1);
-  };
   if (args.length !== 2) stop("--compare-policy-changes には移動の前と後の台帳を 2 つ渡すこと");
-  const read = (path) => {
-    try {
-      return JSON.parse(readFileSync(path, "utf8"));
-    } catch (e) {
-      return stop(`ledger JSON を読めない: ${e.message}`);
-    }
-  };
-  const tuplesOf = (arg) => {
-    const rows = read(resolveArg(arg));
-    if (!Array.isArray(rows)) stop(`ledger の最上位は配列であること: ${arg}`);
-    return rows.flatMap((d) => {
+  const tuplesOf = (arg) =>
+    loadLedger(resolveArg(arg), `: ${arg}`).flatMap((d) => {
       if (typeof d?.decision_id !== "string") stop(`decision_id の無い行がある: ${arg}`);
       if (d.policy_changes === undefined) return [];
       if (!Array.isArray(d.policy_changes) || !d.policy_changes.every(validPolicyChange))
         stop(`${d.decision_id}: policy_changes の形が不正: ${arg}`);
       return d.policy_changes.map((c) => JSON.stringify([d.decision_id, c.pr, c.path, c.target_digest]));
     });
-  };
   const [before, after] = args.map(tuplesOf);
   const surplus = new Map();
   for (const t of after) surplus.set(t, (surplus.get(t) ?? 0) + 1);
@@ -78,17 +77,7 @@ const errors = [];
 const fail = (msg) => errors.push(msg);
 
 // 1. ledger JSON が正しいこと
-let ledger;
-try {
-  ledger = JSON.parse(readFileSync(ledgerPath, "utf8"));
-} catch (e) {
-  console.error(`FAIL ledger JSON を読めない: ${e.message}`);
-  process.exit(1);
-}
-if (!Array.isArray(ledger)) {
-  console.error("FAIL ledger の最上位は配列であること");
-  process.exit(1);
-}
+const ledger = loadLedger(ledgerPath);
 
 const ID_RE = /^V4D-\d{3}$/;
 const ids = new Set();

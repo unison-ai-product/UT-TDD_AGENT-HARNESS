@@ -79,7 +79,7 @@ export function buildLedgerRowSection(
   const found = findAdoptedRow(evidence, context);
   return [
     "### PO の指示の台帳の行 (段 A が採用した行)",
-    "PO の指示の出どころは、source が指す発話の原文 (po_chat の行は quotes と context) である。summary_ja は要約であり、原文に数えない。",
+    "PO の指示の出どころは、source が指す発話の原文 (po_chat の行は、写した発話とその直前の発言) である。summary_ja は要約であり、原文に数えない。",
     `行の原文と、変更する対象の対応を確かめること。確かめられなければ \`POLICY: VIOLATION ${idPrefix}-008\` と書くこと。`,
     "path の一覧と digest の一致は変更の内容を示すだけで、対応の根拠にならない。再編の実施・順序や置き場所の構成だけを決めた行も、それだけでは根拠にならない。",
     "```json",
