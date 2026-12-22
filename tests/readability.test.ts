@@ -14,7 +14,7 @@ import {
   readabilityMessages,
   runtimeReadabilityMessages,
 } from "../src/lint/readability.ts";
-import { resolveTemplateSourcePath } from "../src/shared/design-root.ts";
+import { c1Gov, placed } from "./support/placed-repo-path.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
 describe("readability lint (freeze doc mojibake guard)", () => {
@@ -48,11 +48,7 @@ describe("readability lint (freeze doc mojibake guard)", () => {
     if (existsSync(join(process.cwd(), "docs", "plans"))) {
       expect(paths).toContain("docs/plans/PLAN-M-00-verify-cutover.md");
     }
-    // source の移動後は写した path、Pack では配布名 (C1 名) のまま読む (#2876)。
-    const readmeName = "README";
-    expect(paths).toContain(
-      resolveTemplateSourcePath(process.cwd(), `docs/governance/${readmeName}.md`),
-    );
+    expect(paths).toContain(placed(c1Gov("README")));
     if (existsSync(join(process.cwd(), "CLAUDE.md"))) {
       expect(paths).toContain("CLAUDE.md");
     }

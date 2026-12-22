@@ -30,14 +30,12 @@ import {
   transformCleanDistributionArtifact,
 } from "../src/setup/index.ts";
 import { COMMON_FILES, type TemplateSet } from "../src/setup/templates.ts";
-import { resolveTemplateSourcePath } from "../src/shared/design-root.ts";
+import { bothPlacements, c1Github, c1Gov, placed } from "./support/placed-repo-path.ts";
 import { mockDeps } from "./support/setup-test-helpers.ts";
 
 const codeownersPath = join("/repo", ".github", "CODEOWNERS");
 const statePath = join("/repo", ".ut-tdd", "state", "setup.json");
 const govJson = (name: string) => `docs/governance/${name}.json`;
-// Pack の配布名 (C1 名)。source の配置が動いても変わらないので、移動の書き換えに掛からない形で組む (#2876)。
-const C1_DOCS = "docs";
 
 const AUTHORING_TEMPLATE_SOURCES = [
   "docs/templates/vmodel/L6-function-spec.md",
@@ -932,16 +930,7 @@ describe("setup solo/team (PLAN-L7-03 add-impl / U-SETUP)", () => {
   it("U-SETUP-011e: clean Pack workflow reuses the package test:pack script", () => {
     const transformed = transformCleanDistributionArtifact(
       ".github/workflows/harness-check.yml",
-      readFileSync(
-        join(
-          process.cwd(),
-          resolveTemplateSourcePath(
-            process.cwd(),
-            `${C1_DOCS}/templates/github/common/pack-harness-check.yml`,
-          ),
-        ),
-        "utf8",
-      ),
+      readFileSync(placed(c1Github("common/pack-harness-check.yml")), "utf8"),
     );
 
     expect(transformed).toContain("run: npm run test:pack");
@@ -959,7 +948,7 @@ describe("setup solo/team (PLAN-L7-03 add-impl / U-SETUP)", () => {
       "reverse-fullback-backprop-audit-2026-06-22",
       "runtime-parity-l0-l3-design-audit-2026-06-02",
       "ut-tdd-agent-harness-extraction-plan_v0.1",
-    ].map((name) => `${C1_DOCS}/governance/${name}.md`);
+    ].map((name) => c1Gov(name));
     const nonPackPrefixes = [
       "docs/adr/",
       "docs/design/",
@@ -972,16 +961,15 @@ describe("setup solo/team (PLAN-L7-03 add-impl / U-SETUP)", () => {
     expect(plan.ok).toBe(true);
     expect(plan.cleanRepo).toBe("unison-ai-product/UT-TDD_AGENT-HARNESS-Pack");
     const sourcePaths = walkRepoCandidatePaths(process.cwd());
-    const duplicateTemplate = `${C1_DOCS}/templates/github/common/.gitattributes`;
-    expect(sourcePaths).not.toContain(duplicateTemplate);
-    expect(sourcePaths).not.toContain(resolveTemplateSourcePath(process.cwd(), duplicateTemplate));
+    const duplicateTemplate = c1Github("common/.gitattributes");
+    expect(bothPlacements(duplicateTemplate).filter((p) => sourcePaths.includes(p))).toEqual([]);
     expect(plan.artifactPaths).not.toContain(duplicateTemplate);
     expect(plan.artifactPaths).toContain("src/setup/templates.ts");
     expect(plan.artifactPaths).toContain(".gitattributes");
     for (const path of dogfoodGovernanceDocs) {
       expect(plan.artifactPaths).not.toContain(path);
-      const sourcePath = resolveTemplateSourcePath(process.cwd(), path);
-      if (sourcePaths.includes(sourcePath)) expect(plan.excludedPaths).toContain(sourcePath);
+      for (const at of bothPlacements(path))
+        if (sourcePaths.includes(at)) expect(plan.excludedPaths).toContain(at);
     }
     expect(
       plan.artifactPaths.filter(

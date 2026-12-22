@@ -37,14 +37,12 @@ import {
   resolveReleaseArtifacts,
 } from "../src/setup/release-artifact-resolver.ts";
 import { VMODEL_TEMPLATE_C1_NAMES } from "../src/setup/vmodel-template-assets.ts";
-import { resolveTemplateSourcePath, selectTemplateSourcePath } from "../src/shared/design-root.ts";
 import { cleanArtifactForTag } from "./support/artifact-package-version.ts";
+import { c1GovJson, placed } from "./support/placed-repo-path.ts";
 import * as privacyHome from "./support/privacy-denylist-home.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
 const repoRoot = process.cwd();
-// Pack の配布名 (C1 名)。source の配置が動いても変わらないので、移動の書き換えに掛からない形で組む (#2876)。
-const govJson = (name: string) => `docs/governance/${name}.json`;
 
 function walkCandidatePaths(root: string): string[] {
   const ignored = new Set([".git", "node_modules", "dist"]);
@@ -391,10 +389,9 @@ describe("clean distribution local acceptance smoke", () => {
       // Node generation の sealed receipt は、clean Pack の出荷集合からは除外される
       // governance provenance を source checkout 側で照合する。tagged source fixture
       // にはその既存 artifact だけを追加し、tar の clean artifact 集合には入れない。
-      const provenance = govJson("node-toolchain-provenance");
-      const provenancePath = join(cleanRoot, provenance);
-      mkdirSync(dirname(provenancePath), { recursive: true });
-      cpSync(join(repoRoot, resolveTemplateSourcePath(repoRoot, provenance)), provenancePath);
+      const provenance = c1GovJson("node-toolchain-provenance");
+      mkdirSync(dirname(join(cleanRoot, provenance)), { recursive: true });
+      cpSync(join(repoRoot, placed(provenance)), join(cleanRoot, provenance));
       cpSync(join(repoRoot, "tsconfig.node.json"), join(cleanRoot, "tsconfig.node.json"));
       for (const path of vmodelBuildInputs) {
         const destination = join(cleanRoot, path);
@@ -855,11 +852,7 @@ describe("U-OIDBASE-009 packaged default baseline authority", () => {
         tarPaths.filter((path) => path === "docs/governance/oracle-test-trace-baseline.json"),
       ).toHaveLength(1);
 
-      const sourceBaseline = rawTree.get(
-        selectTemplateSourcePath(govJson("oracle-test-trace-baseline"), (path) =>
-          rawTree.has(path),
-        ),
-      );
+      const sourceBaseline = rawTree.get(placed(c1GovJson("oracle-test-trace-baseline")));
       if (!sourceBaseline) throw new Error("OIDBASE-009 HEAD baseline JSON is missing");
       const baselineArtifact = publicationEntries.find(
         (entry) => entry.destinationPath === "docs/governance/oracle-test-trace-baseline.json",
