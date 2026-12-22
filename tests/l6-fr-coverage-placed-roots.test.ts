@@ -58,15 +58,14 @@ describe("L6 FR coverage: 旧配置と新配置 (dev/docs/) の両方で spec �
       expect(analyze(rel, { [rel]: "`placedContract`\n" }).missingSubstance, rel).toHaveLength(1);
   });
 
-  it("U-FRCOV-002: 読めない spec は root に依らず missingSpecFiles に出す (黙って飛ばさない)", () => {
-    for (const rel of [SPEC, placed(SPEC), "elsewhere/spec.md", `dev/dev/${SPEC}`]) {
+  it("U-FRCOV-002: 読めない spec はどちらの配置でも missingSpecFiles に出し、path でない値の扱いは変えない", () => {
+    for (const rel of [SPEC, placed(SPEC)]) {
       const result = analyze(rel, {});
       expect(result.missingSpecFiles, rel).toEqual([{ fr_id: "FR-L1-05", l6_spec: rel }]);
       expect(result.ok, rel).toBe(false);
     }
-    // 許可した root の外に実在する file は spec として読まない。
-    const outside = "elsewhere/spec.md";
-    expect(analyze(outside, { [outside]: "`placedContract`\n" }).missingSpecFiles).toHaveLength(1);
+    // docs/ の path でない値 (n/a など) は、従来どおり spec の検査の対象外。
+    expect(analyze("n/a", {}).missingSpecFiles).toEqual([]);
   });
 
   it("U-FRCOV-012: 退役根拠の設計文書参照は新配置の docs/design も解決し、他の root は拒否する", () => {

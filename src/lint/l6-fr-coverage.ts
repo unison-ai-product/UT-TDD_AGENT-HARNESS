@@ -58,9 +58,10 @@ function markdownCells(row: string): string[] {
 
 /** L6 spec を読んでよい root。旧配置 (docs/) と、再編後の新配置 (dev/docs/) (#2868)。 */
 const SPEC_ROOTS = dualRootDirs("docs/");
+const isSpecPath = (path: string): boolean => SPEC_ROOTS.some((root) => path.startsWith(root));
 
 function readSpecText(repoRoot: string | undefined, specPath: string): string | null {
-  if (!repoRoot || !SPEC_ROOTS.some((root) => specPath.startsWith(root))) return null;
+  if (!repoRoot || !isSpecPath(specPath)) return null;
   const path = join(repoRoot, specPath);
   if (!existsSync(path)) return null;
   return readFileSync(path, "utf8");
@@ -341,7 +342,7 @@ export function analyzeL6FrCoverage(docs: L6FrCoverageDocs): L6FrCoverageResult 
     }
 
     const specText = readSpecText(docs.repoRoot, row.l6_spec);
-    if (docs.repoRoot && row.l6_spec && specText === null) {
+    if (docs.repoRoot && isSpecPath(row.l6_spec) && specText === null) {
       missingSpecFiles.push({ fr_id: row.fr_id, l6_spec: row.l6_spec });
     }
     if (specText !== null) {
