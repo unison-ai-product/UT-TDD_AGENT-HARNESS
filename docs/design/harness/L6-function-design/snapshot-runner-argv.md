@@ -21,7 +21,7 @@ issue: 1469
 
 `scripts/run-vitest-snapshot.ts` は、commit 済み snapshot に対する batch 実行の入口である。Vitest の任意の option 定義を動的に参照すると、Vitest の更新で runner の受理範囲まで変わる。本契約では repo 内の実利用に必要な option だけを明示し、help・許可 option・test path・separator・未知 option の境界を clone より前に判定する。
 
-範囲は runner の argv 判定と Vitest への argv 受け渡しに限る。snapshot の作成、Vitest 自身の option 意味論、install / DB rebuild の動作変更は含めない。
+範囲は runner の argv 判定、実行 snapshot 内の Vitest config の探索・bytes 比較、および Vitest への argv 受け渡しに限る。snapshot の作成、Vitest 自身の他の option 意味論、install / DB rebuild の動作変更は含めない。
 
 ## 2. 正規契約
 
@@ -51,10 +51,11 @@ runner の help として `--help` または `-h` を指定したときは、usa
 - `-` で始まらない argv token は test path として扱い、token をそのまま Vitest に渡す。
 - runner は Vitest config を runner 管理値として 1 組だけ注入する。`run` の直後、利用者の argv より前に `--config`, `<absolute-config-path>` を置く。
 - config は実行 snapshot 内の `<snapshotRoot>/vitest.config.ts` と `<snapshotRoot>/dev/vitest.config.ts` から解決する。片側だけ存在すればその絶対 path を使う。両方あれば bytes が一致するときだけ root 側を使い、不一致は拒否する。両方無いときも拒否する。欠落・不一致は clone 完了後、Vitest 起動前に拒否し、既存 cleanup を通す。
-- 最初の `--` より前の利用者 argv にある `--config <value>`、`--config=<value>`、`-c <value>`、`-c=<value>` は clone 前に拒否する。`--config=value` などの重複も後勝ちで選ばず拒否する。runner が注入する config はこの検査対象外で、利用者 argv は separator 後も含めてそのまま維持する。
+- 最初の `--` より前の利用者 argv にある `--config <value>`、`--config=<value>`、`-c <value>`、`-c=<value>` は、値取り option の値位置 (`-t` の直後を含む) にあっても clone 前に拒否する。`--config=value` などの重複も後勝ちで選ばず拒否する。runner が注入する config はこの検査対象外で、利用者 argv は separator 後も含めてそのまま維持する。
 - 固定 Vitest 4.1.12 では separator より後ろの `--config`、`-c`、`--no-config` は config を変えず positionals として扱われるため passthrough を維持する。
-- 値取り option の次 token を wrapper が値として読み飛ばす場合も、Vitest 4.1.12 が boolean option として解釈する値は確認する。特に `-t --no-config` と `-t -no-config` は `config=false` を起こすため、`/^-+no-config$/` に一致する値 token を clone 前に拒否する。
-- `-c <value>` は config override として separator 前に拒否する。`-t=-c` は単一 token の test-name 値として保持する。対照的に `-t -c` は値無しの `-c` が testNamePattern の値として消費されず、固定 parser で config を変えず `-t` を `true` にする。この形の bare `-c` は config override と判定せず、実 parser の config 状態を検査する。`-c` を test-name の文字列値と断定せず、不要な値拒否を加えない。
+- 値取り option の次 token を wrapper が値として読み飛ばす場合も、Vitest 4.1.12 が config を変更する値を確認する。`-t --no-config` と `-t -no-config` は生 parser の `options.config` を文字列 `"false"` にするため、`/^-+no-config$/` に一致する値 token を clone 前に拒否する。対照的に `-t --no-c` は config を変えず、過剰拒否しない。
+- `-t=-c` は単一 token の test-name 値として保持する。`-t -c` は後続値が無い、または次 token が `-` で始まるときは上書きではなく、生 parser は config を維持して `-t` を `true` にするため拒否しない。`-t -c <value>` は値位置でも明示的な上書き構文なので clone 前に拒否する。生 parser は `-c <value>` と `-c=<value>` だけでは config を変えないが、runner は利用者の明示上書き構文を一貫して拒否する。
+- 固定 parser に `-t -c <value>` を直接与えると config は維持されるが、testNamePattern は `true` となり `<value>` は testNamePattern にも positionals にも残らない。`-t=-c` のような値保持とは異なる。runner は生 parser と解釈が異なっても、値位置を含む明示 `-c <value>` を clone 前に拒否する。
 - 出力先を指定する `--outputFile` は最初の `--` より前に置く。後ろに置いた token はそのまま渡り、固定 Vitest では位置引数として扱われ、出力先は設定されない。
 - 最初の `--` と、それより後ろの全 token は wrapper の allowlist 判定対象外とし、`--` 自体を含めて順序・内容を変えず Vitest に渡す。これは allowlist に無い Vitest option を指定する明示的な escape hatch である。
 
