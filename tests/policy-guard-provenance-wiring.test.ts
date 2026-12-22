@@ -77,6 +77,56 @@ describe("段 A の配線: digest は PR head の blob から取る (CANDIDATE-U
   });
 });
 
+describe("段 A の配線: baseline を新配置へ移す変更も merge-base の移動元と比べる (#2868)", () => {
+  const OLD = "docs/governance/code-size-baseline.json";
+  const NEW = `dev/${OLD}`;
+  const run = async (diff: string, blobs: Record<string, string>) => {
+    const lines: string[] = [];
+    const git = fakeGit(blobs, []);
+    const code = await runPolicyStageACommand(
+      ["--base", BASE, "--head", MERGE, "--pr", String(PR), "--pr-head-sha", PR_HEAD, "--json"],
+      {
+        git: {
+          run: (args) => (args[0] === "diff" ? new TextEncoder().encode(diff) : git.run(args)),
+        },
+        write: (line) => lines.push(line),
+        status: null,
+      },
+    );
+    const result = JSON.parse(lines.join("\n")) as { findings: { code: string; path?: string }[] };
+    return { code, findings: result.findings.map((f) => `${f.code}:${f.path}`) };
+  };
+  const renamed = `R090\0${OLD}\0${NEW}\0`;
+  // 内容が大きく変わり git が rename と見なさない場合。
+  const split = `D\0${OLD}\0A\0${NEW}\0`;
+  const base = { [`${MB}:${OLD}`]: '{"a":1,"b":2}' };
+
+  it("CANDIDATE-U-HPG-005: 移動と同時の引き上げは failure (rename でも削除と追加でも)", async () => {
+    for (const diff of [renamed, split]) {
+      const result = await run(diff, { ...base, [`${MERGE}:${NEW}`]: '{"a":9,"b":2}' });
+      expect(result).toEqual({ code: 1, findings: [`baseline_raised:${NEW}`] });
+    }
+  });
+
+  it("CANDIDATE-U-HPG-007: 内容を変えない移動と、減らす移動は引き上げにならない", async () => {
+    for (const diff of [renamed, split])
+      for (const head of ['{"a":1,"b":2}', '{"a":1}'])
+        expect(await run(diff, { ...base, [`${MERGE}:${NEW}`]: head })).toEqual({
+          code: 0,
+          findings: [],
+        });
+  });
+
+  it("CANDIDATE-U-HPG-006: 移動元が無い新配置の baseline は許容の新設として failure", async () => {
+    const other = "dev/docs/governance/other-baseline.json";
+    const result = await run(`R100\0${OLD}\0${other}\0`, {
+      ...base,
+      [`${MERGE}:${other}`]: '{"a":1,"b":2}',
+    });
+    expect(result).toEqual({ code: 1, findings: [`baseline_raised:${other}`] });
+  });
+});
+
 describe("段 B の request に採用した台帳の行を入れる (L6 §12)", () => {
   const prepare = (digest: string) => {
     const blobs = {
