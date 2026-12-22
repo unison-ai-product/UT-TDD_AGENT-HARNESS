@@ -61,6 +61,12 @@ const HUMAN_PHRASE = new RegExp(
     "押す|クリック|選択|入力|承認|開く",
   ].join("|"),
 );
+
+/** 人の操作を前提にする語を含むか。文書以外の入力 (実証シナリオの step) にも同じ語彙を使う (#2470)。 */
+export function hasHumanStepPhrase(text: string): boolean {
+  return HUMAN_PHRASE.test(text);
+}
+
 const COMMAND = /^(?:ut-tdd|claude -p|vitest|node)(?:\s|$)/;
 const FILE_PATH = /^[\w./-]+\.(?:ts|tsx|js|mjs|cjs)$/;
 const TEST_FILE = /^tests\/.+\.test\.[cm]?[jt]sx?$/;

@@ -30,15 +30,20 @@
  */
 import "../../src/runtime/windows-hide.ts";
 import { spawnSync } from "node:child_process";
+import { dualRootDirs } from "../../src/shared/dual-root-docs.ts";
 import { analyzeSecretScan, secretScanMessages, type SecretScanArtifact } from "../../src/lint/secret-scan.ts";
 
-/** pre-push が検査する変更ファイルの対象 prefix (PO 採択案 A、3 パターン限定を撤廃)。 */
-export const WIDENED_SCAN_PREFIXES = [
-  "docs/",
+/**
+ * pre-push が検査する変更ファイルの対象 prefix (PO 採択案 A、3 パターン限定を撤廃)。
+ * 再編 (#2868) で docs/ は dev/docs/ と product/parts/templates/ へ分かれる。旧 root も残す。
+ */
+export const WIDENED_SCAN_PREFIXES: readonly string[] = [
+  ...dualRootDirs("docs/"),
+  "product/parts/templates/",
   ".ut-tdd/audit/",
   ".ut-tdd/logs/",
   ".ut-tdd/memory/",
-] as const;
+];
 
 export function isWidenedScanSurface(path: string): boolean {
   const normalized = path.replaceAll("\\", "/");

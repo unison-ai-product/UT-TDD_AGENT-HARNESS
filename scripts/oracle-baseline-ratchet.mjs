@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { checkOracleBaselineRatchet } from "../src/lint/oracle-test-trace.ts";
+import { pathAtCommit } from "../src/shared/path-at-commit.ts";
 
 const repoRoot = process.env.GITHUB_WORKSPACE;
 const baselinePath = "docs/governance/oracle-test-trace-baseline.json";
@@ -53,9 +54,11 @@ const git = {
       return { ok: false, reason: "git_first_parent_read_failed" };
     }
   },
-  readTextAt(commitSha, path) {
-    if (!oracleTraceGitPaths.has(path)) return { ok: false, reason: "git_object_read_failed" };
+  readTextAt(commitSha, requestedPath) {
+    if (!oracleTraceGitPaths.has(requestedPath)) return { ok: false, reason: "git_object_read_failed" };
     try {
+      // 再編の PR の first parent では、同じ baseline が旧配置の path にある。
+      const path = pathAtCommit(gitText, commitSha, requestedPath) ?? requestedPath;
       const records = gitText(["ls-tree", "-z", "--full-tree", commitSha, "--", path])
         .split("\0")
         .filter(Boolean);
