@@ -2,15 +2,52 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { loadGithubCiPolicyDocs } from "../src/lint/load-github-ci-policy-docs.ts";
 import { loadTemplates } from "../src/setup/node-setup-deps.ts";
 import { BUILTIN_GITHUB_TEMPLATES } from "../src/setup/templates.ts";
 
 describe("TPR-003 setup template roots", () => {
-  it("CANDIDATE-U-TGROOT-009: merges source roots per key and ignores Pack product paths", () => {
+  it.each([
+    {
+      layout: "old-only",
+      putOldA: true,
+      putOldB: true,
+      putNewA: false,
+      putNewB: false,
+      expectedA: "old-A",
+      expectedB: "old-B",
+    },
+    {
+      layout: "new-only",
+      putOldA: false,
+      putOldB: false,
+      putNewA: true,
+      putNewB: true,
+      expectedA: "new-A",
+      expectedB: "new-B",
+    },
+    {
+      layout: "split",
+      putOldA: true,
+      putOldB: false,
+      putNewA: false,
+      putNewB: true,
+      expectedA: "old-A",
+      expectedB: "new-B",
+    },
+    {
+      layout: "both",
+      putOldA: true,
+      putOldB: true,
+      putNewA: true,
+      putNewB: true,
+      expectedA: "new-A",
+      expectedB: "new-B",
+    },
+  ] as const)("CANDIDATE-U-TGROOT-009: $layout preserves required template roles and contents", (fixture) => {
     const repo = mkdtempSync(join(tmpdir(), "ut-tdd-setup-dual-template-"));
     try {
       mkdirSync(join(repo, "docs", "templates", "github", "common"), { recursive: true });
-      mkdirSync(join(repo, "docs", "templates", "github", "team"), { recursive: true });
       mkdirSync(join(repo, "docs", "templates", "adapter"), { recursive: true });
       writeFileSync(
         join(repo, "package.json"),
@@ -18,16 +55,40 @@ describe("TPR-003 setup template roots", () => {
       );
       const oldRoot = join(repo, "docs", "templates", "github");
       const movedRoot = join(repo, "product", "parts", "templates", "github");
-      mkdirSync(join(movedRoot, "common"), { recursive: true });
-      writeFileSync(join(oldRoot, "common", "harness-check.yml"), "old-conflict\n");
-      writeFileSync(join(movedRoot, "common", "harness-check.yml"), "new-conflict\n");
-      writeFileSync(join(oldRoot, "team", "CODEOWNERS"), "old-only\n");
+      if (fixture.putOldA || fixture.putOldB)
+        mkdirSync(join(oldRoot, "common"), { recursive: true });
+      if (fixture.putNewA || fixture.putNewB)
+        mkdirSync(join(movedRoot, "common"), { recursive: true });
+      if (fixture.putOldA) writeFileSync(join(oldRoot, "common", "harness-check.yml"), "old-A\n");
+      if (fixture.putOldB)
+        writeFileSync(join(oldRoot, "common", "pack-harness-check.yml"), "old-B\n");
+      if (fixture.putNewA) writeFileSync(join(movedRoot, "common", "harness-check.yml"), "new-A\n");
+      if (fixture.putNewB)
+        writeFileSync(join(movedRoot, "common", "pack-harness-check.yml"), "new-B\n");
       writeFileSync(join(repo, "docs", "templates", "adapter", "AGENTS.md"), "adapter-custom\n");
       const source = loadTemplates(repo);
-      expect(source["common/harness-check.yml"]).toBe("new-conflict\n");
-      expect(source["team/CODEOWNERS"]).toBe("old-only\n");
-      expect(source["common/recovery.md"]).toBe(BUILTIN_GITHUB_TEMPLATES["common/recovery.md"]);
+      expect(source["common/harness-check.yml"]).toBe(`${fixture.expectedA}\n`);
+      expect(source["common/pack-harness-check.yml"]).toBe(`${fixture.expectedB}\n`);
+      expect(BUILTIN_GITHUB_TEMPLATES["common/pack-harness-check.yml"]).toBeUndefined();
       expect(source["adapter/AGENTS.md"]).toBe("adapter-custom\n");
+
+      const docs = loadGithubCiPolicyDocs({ repoRoot: repo, runtimeProfile: "source" });
+      expect(
+        docs.map(({ file, role, profile, content }) => [file, role, profile, content]),
+      ).toEqual([
+        [
+          "docs/templates/github/common/harness-check.yml",
+          "source_template",
+          "source",
+          `${fixture.expectedA}\n`,
+        ],
+        [
+          "docs/templates/github/common/pack-harness-check.yml",
+          "pack_template",
+          "pack",
+          `${fixture.expectedB}\n`,
+        ],
+      ]);
 
       const consumer = mkdtempSync(join(tmpdir(), "ut-tdd-pack-template-dual-"));
       try {
