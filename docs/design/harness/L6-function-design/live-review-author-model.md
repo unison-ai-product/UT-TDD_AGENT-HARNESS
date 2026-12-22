@@ -1,7 +1,7 @@
 ---
 layer: L6
 artifact_type: design_doc
-status: confirmed
+status: draft
 sub_doc: function-spec
 artifact_role: topic_live_review_author_model
 pair_artifact: docs/test-design/harness/L7-live-review-author-model-test-design.md
@@ -50,7 +50,7 @@ reviewer の tier は author 以上でなければならない (UTV4-AC-063 e)�
 `live-dispatch` は `--author-model <model>` を受ける。default は持たない。
 
 - 不在 (空白のみを含む) は `review_author_model_required` で拒否する。request は書かない。
-- `authorModelDenial(authorFamily, authorModel)` が拒否した場合は、その reason で拒否する。`authorModel` が `MODEL_IDS[authorFamily]` に無ければ、他の family の model なら `review_author_model_family_mismatch`、どの family にも無ければ `review_author_model_unknown` とする。rank 表の継承キー (`toString` 等) は unknown として扱う。
+- `authorModelDenial(authorFamily, authorModel)` が拒否した場合は、その reason で拒否する。`authorModel` を `canonicalModelId` で写した値 (`claude-model-alias.md` §3) が `MODEL_IDS[authorFamily]` に無ければ、他の family の model なら `review_author_model_family_mismatch`、どの family にも無ければ `review_author_model_unknown` とする。rank 表の継承キー (`toString` 等) は unknown として扱う。
 - 通った値を request の `authorModel` に入れる。
 
 ### 3.4 consume の検査
