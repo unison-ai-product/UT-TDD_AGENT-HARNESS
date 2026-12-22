@@ -1,6 +1,6 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { buildFullDoctorCheckDefinitions } from "../src/doctor/check-definitions.ts";
 import { FULL_DOCTOR_OUTPUT_IDS } from "../src/doctor/profiles.ts";
@@ -27,12 +27,13 @@ function repoWithDb(mutate?: (db: ReturnType<typeof openHarnessDb>) => void) {
   return root;
 }
 
-const TRANSITIONS = "harness-db-schema-transitions.json";
-const MANIFESTS = "harness-db-schema-manifests.json";
+const TRANSITIONS = "docs/governance/harness-db-schema-transitions.json";
+const MANIFESTS = "docs/governance/harness-db-schema-manifests.json";
 
 function writeRaw(root: string, name: string, body: string) {
-  mkdirSync(join(root, "docs", "governance"), { recursive: true });
-  writeFileSync(join(root, "docs", "governance", name), body);
+  const path = join(root, name);
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, body);
 }
 const writeJson = (root: string, name: string, value: unknown) =>
   writeRaw(root, name, JSON.stringify(value));
