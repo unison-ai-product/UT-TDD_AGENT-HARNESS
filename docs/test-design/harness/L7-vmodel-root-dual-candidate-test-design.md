@@ -4,24 +4,25 @@ layer: L7
 executed_at_layer: L7
 artifact_type: test_design
 pair_artifact: docs/design/harness/L6-function-design/vmodel-root-dual-candidate.md
-status: confirmed
+status: draft
 owner: PM
-updated: 2026-12-18
-issue: 2237
+updated: 2026-12-22
+issue: 2876
 ---
 
 # V-model root の新旧両配置対応 テスト設計 (issue #2237)
 
 ## 1. 位置付け
 
-対になる設計文書は `docs/design/harness/L6-function-design/vmodel-root-dual-candidate.md` である (未実装の目標契約)。本書はその §2 候補列、§3 harness 分岐の判定、§4 path の正規化、§4.1 catalog の path の写し、§5 実 repo の非空保証、§6 不変条件を検証する oracle を定義する。
+対になる設計文書は `docs/design/harness/L6-function-design/vmodel-root-dual-candidate.md` である (未実装の目標契約)。本書はその §2 候補列、§3 harness 分岐の判定、§4 path の正規化、§4.1 catalog の path の写し、§4.2 L7 test-design の置き場 (#2876)、§5 実 repo の非空保証、§6 不変条件を検証する oracle を定義する。
 
-この pair-freeze では候補 ID (`CANDIDATE-U-VROOT-*`) だけを宣言する。正式 ID への昇格は、引用する test が `main` に入った後の docs PR で行う。test は既存の `tests/design-root.test.ts` に足す。
+この pair-freeze では候補 ID (`CANDIDATE-U-VROOT-*`) だけを宣言する。正式 ID への昇格は、引用する test が `main` に入った後の docs PR で行う。test は、001〜009 を既存の `tests/design-root.test.ts` に、010〜015 を `tests/l6-completion-dual-root.test.ts` に置く。
 
 ## 2. fixture
 
 - 001〜003 は temp directory を repo root として使う。実 repo の file は読まない。
 - 004 と 009 だけが実 repo を読む。`tests/design-root.test.ts` の既存の読み取り契約 (`src/doctor/test-repository-isolation.ts` の `head_snapshot`) の範囲で、HEAD の snapshot root を読む。読み取りの回数を増やす場合は、同じ PR で契約の回数を実測値に合わせる。
+- 010〜013 は temp directory に、L6 文書 2 件とその対の L7 文書 2 件を置く。旧配置は L6 が `docs/design/harness/L6-function-design/`、L7 が `docs/test-design/harness/`、新配置は L6 が `dev/docs/design/harness/L6-function-design/`、L7 が `dev/docs/test-design/harness/L7-unit/` である。特に書かない限り、文書は全て confirmed で G6 は PASS とし、判定は `checkL6Completion` の `ok` で見る。
 
 ## 3. oracle
 
@@ -36,3 +37,9 @@ issue: 2237
 | CANDIDATE-U-VROOT-007 | catalog の解決 (§4.1) | 001 (b) の temp repo で `resolveAuthoringSourcePath(root, "docs/test-design/harness/L8-integration-test-design.md")`、`resolveAuthoringSourcePath(root, "docs/design/harness/L6/x.md")`、`resolveAuthoringSourcePath(root, "docs/process/evidence/g11-uat-review-design.md")` を呼ぶ。001 (a)・(c) でも3つの入力を呼ぶ | (b) は `dev/docs/test-design/harness/L9-integration/L9-integration-test-design.md`、`dev/docs/design/harness/L6/x.md`、`dev/docs/process/evidence/g11-uat-review-design.md`。(a) は3入力ともそのまま。(c) は `docs/test-design/L8-integration-test-design.md`、`docs/design/L6/x.md`、process path は入力のまま (現在と同じ) | 新 root で接頭辞だけを付け替える。旧 harness root や consumer root でも registry の写しを適用する ((a)・(c) の process path が変わる) |
 | CANDIDATE-U-VROOT-008 | 完全一致の照合 (§4.1) | (1) `analyzeDesignDocCrossIntegrity` に、catalog の行 `docs/test-design/harness/L8-integration-test-design.md` と、def 2 件 (`dev/docs/test-design/harness/L9-integration/L9-integration-test-design.md` と、catalog に無い `dev/docs/design/harness/L6-function-design/other.md`) を渡す。(2) temp の git repo に catalog と `dev/docs/design/harness/L0-planning/charter.md` だけを追跡させて `buildTrackedTargetRegistry` を作り、`resolveCanonicalTarget({ kind: "artifact_path", ref: "docs/design/harness/L0-planning/charter.md" })` を呼ぶ(3) 旧 path 照合: (1) の def に catalog の旧 path `docs/test-design/harness/L8-integration-test-design.md` の def を 1 件足して呼ぶ。(4) 移動前の不変: 写した path の def を持たず、旧 path の def (catalog の行と一致するもの 1 件、catalog に無いもの 1 件) だけを渡して呼ぶ。(5) 移動前の不変: temp の git repo に catalog と旧 path `docs/design/harness/L0-planning/charter.md` だけを追跡させ、(2) と同じ入力で `resolveCanonicalTarget` を呼ぶ | (1) `checked_docs` が 1 (写した path の def だけが対象に入る)。(2) `dev/docs/design/harness/L0-planning/charter.md` に解決する。(3) `checked_docs` が 2 (旧 path の def も対象に数える)。(4) `checked_docs` が 1 (旧 path の def が従来どおり数えられ、結果が変わらない)。(5) 旧 path `docs/design/harness/L0-planning/charter.md` のまま解決する (写した path への別名にならない) | 照合を catalog の path だけで行う ((1) の対象が 0 件で通る、(2) が `target-existence-missing`)。写した path だけで照合し旧 path を削る ((3)・(4) の `checked_docs` が減る)。移動前でも常に写した path へ別名を張る ((5) が `dev/` 付きに解決する) |
 | CANDIDATE-U-VROOT-009 | 実 repo の catalog (§5) | 実 repo の HEAD snapshot root で catalog の全行を読み、`resolveAuthoringSourceAbsolutePath` の `#` より前を確かめる | 全行が file として実在する。行数は 1 以上 | 写しが実 file に届かない行を作る (移動後に catalog の行が黙って外れる)。行を 0 件しか読まない |
+| CANDIDATE-U-VROOT-010 | L7 の全件読み取り (§4.2) | (a) 旧配置、(b) 新配置 | どちらも `l7Docs` の path が置いた 2 件と完全一致し、対なし・逆参照なしが空で `ok` が真 | 新 root の直下だけを読む ((b) が 0 件)。列挙だけを直し、適格性か `pair_artifact` の path 条件を旧配置に固定したまま残す ((b) で対なしが 2 件) |
+| CANDIDATE-U-VROOT-011 | 欠落と 0 件 (§4.2) | 旧配置と新配置のそれぞれで、(1) L7 を 1 件だけ消す、(2) L7 を全て消し、dir は対象外の file を置いて残す | (1) 消した文書を対とする L6 だけが対なし・逆参照なしに入り、`ok` は偽。(2) `l7Docs` が空、L6 全件が対なしに入り、`freezeInputReady` と `ok` が偽 | L7 が 0 件のとき対の検査を飛ばして ready にする。欠落した対を黙って対象から外す |
+| CANDIDATE-U-VROOT-012 | 置き場の限定 (§4.2) | (1) L6 は新配置とし、L7 と `pair_artifact` を、別の層の dir (`dev/docs/test-design/harness/L8-as-built/`)、新 root の直下、`L7-unit/` の下位の dir、旧 root の `L7-unit/` のそれぞれに置く。`checkL6Completion` のほかに、同じ文書を `l7Docs` として `analyzeL6Completion` へ直接渡す。(2) L7 は新配置に置き、`pair_artifact` は旧配置の path のままにする | (1) どの置き場でも、両方の呼び方で L6 全件が対なしに入り、`ok` は偽。(2) L7 は 2 件読めるが、L6 全件が対なしに入り、`ok` は偽 | 無制限に再帰する。path を前方一致や basename だけで認める (直接渡した場合に通る)。旧 path の参照を新 path へ黙って読み替える |
+| CANDIDATE-U-VROOT-013 | 新旧の併存 (§4.2) | (1) L7 を 1 件ずつ新旧の配置に分け、`pair_artifact` はそれぞれの実在する path を指す。(2) 新配置の L7 1 件と同じ内容の写しを旧配置にも置く。(3) (2) の写しの内容だけを変える | (1) 2 件とも読み、`ok` は真。(2) `ok` は真。(3) `loadL6CompletionInputs` が `dual_root_doc_conflict` を投げ、`ok` は偽 | 片方の配置だけを読む。内容の違いを無視して一方を選ぶ。例外を握りつぶして pass にする |
+| CANDIDATE-U-VROOT-014 | 置き場の導出 (§4.2) | `layerFileDirs` に `docs/test-design/harness` と 7、同じ dir と行の無い層 99、行の無い dir と 7 を渡す | 最初は `docs/test-design/harness/` と `dev/docs/test-design/harness/L7-unit/` をこの順で返す。後の 2 つは `layer_file_dir_unresolved` を投げる | 行が無いとき旧配置だけを返す (移動後に黙って 0 件になる) |
+| CANDIDATE-U-VROOT-015 | consumer の不変 (§4.2、§6) | `docs/design/L6-function-design/` と `docs/test-design/` の直下だけに L6 と L7 を置いた temp repo で `loadL6CompletionInputs` を呼ぶ | `l7Docs` の path が `docs/test-design/L7-*.md` の全件と一致する (現在の結果と同じ) | harness の 2 形だけを読み、consumer の L7 を 0 件にする |

@@ -1,17 +1,17 @@
 ---
 layer: L6
 artifact_type: design_doc
-status: confirmed
+status: draft
 owner: PM
 sub_doc: function-spec
 artifact_role: topic_vmodel_root_dual_candidate
 pair_artifact: docs/test-design/harness/L7-vmodel-root-dual-candidate-test-design.md
 related_l0: docs/governance/ut-tdd-agent-harness-concept_v3.1.md
 next_pair_freeze: L7
-issue: 2237
+issue: 2876
 ---
 
-> **L6 contract marker**: issue #2237 工程④ (移動) の前に、V-model の root 解決を移動前と移動後の両方の配置で正しく動かす契約である。`src/shared/design-root.ts` の候補列と、harness 分岐の判定と、path の正規化を定める。oracle (CANDIDATE-U-VROOT-001〜) は `docs/test-design/harness/L7-vmodel-root-dual-candidate-test-design.md` が固定する。実装は本書の凍結後に別 PR で行う (設計の PR と code の PR を分ける)。
+> **L6 contract marker**: issue #2237 工程④ (移動) の前に、V-model の root 解決を移動前と移動後の両方の配置で正しく動かす契約である。`src/shared/design-root.ts` の候補列と、harness 分岐の判定と、path の正規化と、`l6-completion` が読む L7 test-design の置き場 (§4.2、#2876) を定める。oracle (CANDIDATE-U-VROOT-001〜) は `docs/test-design/harness/L7-vmodel-root-dual-candidate-test-design.md` が固定する。実装は本書の凍結後に別 PR で行う (設計の PR と code の PR を分ける)。
 
 # V-model root の新旧両配置対応 — 関数設計 (issue #2237)
 
@@ -72,6 +72,19 @@ catalog (`docs/governance/vmodel-document-catalog.md`) の `authoring_source_pat
 - 写しの規則は上の行だけから導く。移動表の JSON、新しい設定、file 名の対応表を足さない。
 - catalog の path と実 file の path を完全一致で比べる箇所は、catalog の path と、その `placedAuthoringSourcePath` の両方を対象に入れる。対象は `analyzeDesignDocCrossIntegrity` (`src/state-db/spec-ir-projections.ts`。一致が 0 件になると検査の対象が 0 件で通る) と、disposition の target 解決の registry (`src/disposition/adapters/tracked-target-registry.ts`。catalog の path が追跡されず、写した path が追跡されているときだけ、catalog の path を写した path への別名として足す)。移動前は写した path が存在しないので、どちらも結果は変わらない。
 
+### 4.2 `l6-completion` が読む L7 test-design の置き場 (決定 7、#2876)
+
+L7 の文書は、移動表の行 TPR-030 で `docs/test-design/harness/` の直下から `dev/docs/test-design/harness/L7-unit/` へ移る。root を付け替えて直下を読むだけでは 1 件も読めない (実測: 209 件 → 0 件)。codemod もこの列挙と判定を書き換えない。
+
+- **置き場は 2 形だけ**: 旧配置 `docs/test-design/harness/` の直下と、新配置 `dev/docs/test-design/harness/L7-unit/` の直下の `L7-*.md` とする。再帰はしない。別の層の dir、新 root の直下、これらの下位の dir にある file は、L7 の対として認めない。
+- **3 点を同じ集合で決める**: 実 file の列挙、L7 文書の適格性の path 条件、`pair_artifact` の path 条件は、同じ 2 形を使う。frontmatter の条件と逆参照の規則は変えない。
+- **導出**: `src/shared/dual-root-docs.ts` の `layerFileDirs(oldRel, layer)` が、新配置の dir を移動表の行 (`TARGET_PLACEMENT_ROWS` の layer-files の行) から引く。行がちょうど 1 つに決まらなければ例外にし、片方の配置を黙って落とさない。
+- **列挙する範囲**: 2 形のうち実在する dir を全て読む。どちらも無ければ、解決した test-design root の直下を読む (consumer の現在の結果を変えない)。
+- **0 件と欠落**: L7 が 0 件のとき、または対の文書が無いときは not-ready とする。旧配置の path を指したままの `pair_artifact` も、そこに file が無ければ対なしとする。
+- **新旧の両方に同じ文書がある場合**: 既存の `unionDualRootDocs` の契約に従う。文書 ID (`placedDocId`) が同じで内容が違えば例外 (`dual_root_doc_conflict`) とし、doctor は violation にする。内容が同じなら同じ文書とみなして許し、`pair_artifact` がどちらの path を指しても対とする。`unionDualRootDocs` は移動の前後を区別しないので、この検査も区別しない。
+- **正式な変換の後の重複**: 内容が同じでも、旧 root に残った現役文書は許さない。これは本検査ではなく、旧 root の残留を登録済みの集合と照合する既存の検査が拒否する (`doctor-test-design-naming-root.md` §3 の `tdn.root_layout_residual_invalid` と、#2339 `checkPostMoveProtectionReady` の条件 4)。規則をここに複製しない。
+- **前提 (L6 の側)**: 変換は全件を一度に移す。L6 文書は §2 で選んだ 1 つの design root だけから読むので、L6 が新旧に分かれて残ると、旧側は本検査の対象から外れる。分かれた状態は本検査では検出せず、④-C の前後の件数と文書集合の比較 (`restructure-codemod.md` §9 検査 3) で検出する。
+
 ## 5. 実 repo の非空保証 (決定 4)
 
 root の候補を足しても、選ばれた root が空なら検査は 0 件で通る。これを防ぐため、実 repo を読む test を 1 本置く。
@@ -85,7 +98,8 @@ root の候補を足しても、選ばれた root が空なら検査は 0 件で
 
 - 移動前の source repo と consumer の repo で、`resolveVModelRoots`・`resolveDesignRoot`・harness 分岐・`canonicalizeVModelPath` の結果は変わらない。
 - 候補列と harness root の集合の正本は `src/shared/design-root.ts` だけである。
-- 新しい設定ファイル・環境変数・移動表の読み取りを足さない。§4.1 が読むのは既存の目標構造の行 (code の定数) だけである。
+- 移動前の source repo と consumer の repo で、`l6-completion` が読む L7 の集合と判定の結果は変わらない (§4.2)。
+- 新しい設定ファイル・環境変数・移動表の読み取りを足さない。§4.1 と §4.2 が読むのは既存の目標構造の行 (code の定数) だけである。
 
 ## 7. 関数の契約 (DbC)
 
@@ -98,3 +112,6 @@ root の候補を足しても、選ばれた root が空なら検査は 0 件で
 | catalog の解決 | `resolveAuthoringSourcePath(repoRoot: string, path: string) => string` | なし | 新 harness root のときは §4.1 の写し (`null` なら root の付け替え)。それ以外は現在と同じ | consumer と旧 harness の結果は不変 | CANDIDATE-U-VROOT-005、CANDIDATE-U-VROOT-007 |
 | 完全一致の照合 | `analyzeDesignDocCrossIntegrity`、`buildTrackedTargetRegistry` | なし | catalog の path と写した path の両方を対象にする | 移動前の結果は不変 | CANDIDATE-U-VROOT-008 |
 | 非空保証 | `resolveVModelRoots(repoRoot: string) => VModelRoots` | `repoRoot` は実 repo の snapshot root | 返った root は実在し、配下の `.md` が 150 件以上 | test に root の文字列を書かない | CANDIDATE-U-VROOT-004、CANDIDATE-U-VROOT-009 |
+| 層の文書の置き場 | `layerFileDirs(oldRel: string, layer: number) => readonly [string, string]` | `oldRel` は旧配置の dir | 旧 → 新の順の dir (末尾は `/`)。行がちょうど 1 つでなければ例外 | 行の定数だけを読む。file system を読まない | CANDIDATE-U-VROOT-014 |
+| L7 の読み取り | `loadL6CompletionInputs(repoRoot: string) => L6CompletionInputs` | `repoRoot` は repo のルート | `l7Docs` は §4.2 の置き場の `L7-*.md` 全件。同じ文書 ID で内容が違えば例外 | 再帰しない。移動前と consumer の結果は不変 | CANDIDATE-U-VROOT-010、011、013、015 |
+| L7 の対の判定 | `analyzeL6Completion(inputs: L6CompletionInputs) => L6CompletionResult` | `l7Docs` は上の結果 | §4.2 の置き場に無い path を対と認めない。L7 が 0 件なら not-ready | frontmatter と逆参照の規則は不変 | CANDIDATE-U-VROOT-010〜013 |
