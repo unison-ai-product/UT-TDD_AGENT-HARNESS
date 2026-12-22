@@ -24,10 +24,10 @@ function agent(tool_input: AgentGuardInput["tool_input"]): AgentGuardInput {
 describe("normalizeModelFamily", () => {
   it("uses the approved Claude model IDs in the guard catalog", () => {
     expect(CLAUDE_MODEL_FAMILY_CATALOG).toEqual({
-      haiku: "claude-haiku-5-5",
-      sonnet: "claude-sonnet-5-5",
-      opus: "claude-opus-5-5",
-      fable: "claude-fable-5-2",
+      haiku: "haiku",
+      sonnet: "sonnet",
+      opus: "opus",
+      fable: "fable",
     });
   });
 

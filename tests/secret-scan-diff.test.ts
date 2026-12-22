@@ -82,6 +82,21 @@ describe("isWidenedScanSurface (PLAN-L7-260 §4 対象拡大)", () => {
     expect(isWidenedScanSurface(".ut-tdd/memory/foo.md")).toBe(true);
   });
 
+  it("U-DOCSECRET-007: 再編で docs/ から移った先 (dev/docs/・product/parts/templates/) も検査し、他は拾わない (#2868)", () => {
+    expect(isWidenedScanSurface("dev/docs/governance/README.md")).toBe(true);
+    expect(isWidenedScanSurface("dev\\docs\\governance\\README.md")).toBe(true);
+    expect(isWidenedScanSurface("product/parts/templates/github/ISSUE_TEMPLATE/a.yml")).toBe(true);
+    for (const path of [
+      "dev/tests/a.test.ts",
+      "dev/scripts/a.mjs",
+      "dev/dev/docs/a.md",
+      "dev/docs-old/a.md",
+      "product/parts/skills/a/SKILL.md",
+      "product/engine/docs/a.md",
+    ])
+      expect(isWidenedScanSurface(path), path).toBe(false);
+  });
+
   it("excludes surfaces outside the widened set (e.g. src/, .ut-tdd/handover/)", () => {
     expect(isWidenedScanSurface("src/cli.ts")).toBe(false);
     expect(isWidenedScanSurface(".ut-tdd/handover/CURRENT.json")).toBe(false);
