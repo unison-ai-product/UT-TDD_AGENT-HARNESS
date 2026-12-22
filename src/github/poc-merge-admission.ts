@@ -1,7 +1,7 @@
 /**
  * PoC の成果物を main へ merge する条件 (issue #2470、UTV4-FR-018 / UTV4-AC-027 (a)(b))。
  * 契約: docs/design/harness/L6-function-design/poc-merge-admission.md。
- * oracle: CANDIDATE-U-POCADM-001〜029。
+ * oracle: CANDIDATE-U-POCADM-001〜033。
  *
  * 判定は純粋関数。入力の取得は adapter (`readPocAdmissionFacts`) に閉じ込め、
  * 取得失敗・型不一致はすべて throw する (読めたことにして通さない)。base 側に台帳ファイルが無いと
@@ -117,21 +117,40 @@ function run(runGh: ExecFileSync, file: string, args: string[]): string {
   );
 }
 
-function parseIssue(raw: string, number: number): LinkedIssue {
+/** L6 §3: 種類は url だけで確定する。確定できなければ null。 */
+function referenceKind(url: unknown, number: number): "issues" | "pull" | null {
+  if (typeof url !== "string") return null;
+  const match = /^https:\/\/[^/]+\/[^/]+\/[^/]+\/(issues|pull)\/(\d+)$/.exec(url);
+  if (match === null || Number(match[2]) !== number) return null;
+  return match[1] === "pull" ? "pull" : "issues";
+}
+
+/**
+ * L6 §3: 参照 1 件。`poc` ラベルの無い PR は null (判定から外す)。`poc` ラベルの PR は採用済みに
+ * なり得ない PoC 参照 (`open`) として残す。確定できない応答は throw する。
+ */
+function parseReference(raw: string, number: number): LinkedIssue | null {
+  const invalid = () => new Error(`invalid_response: issue #${number}`);
   const parsed: unknown = JSON.parse(raw);
   if (!isRecord(parsed) || !Array.isArray(parsed.labels) || typeof parsed.body !== "string") {
-    throw new Error(`invalid_response: issue #${number}`);
+    throw invalid();
   }
   const state = typeof parsed.state === "string" ? parsed.state.toLowerCase() : "";
   const labels = parsed.labels.map((label) => (isRecord(label) ? label.name : undefined));
+  const kind = referenceKind(parsed.url, number);
   if (
     parsed.number !== number ||
-    (state !== "open" && state !== "closed") ||
+    kind === null ||
     !labels.every((name): name is string => typeof name === "string")
   ) {
-    throw new Error(`invalid_response: issue #${number}`);
+    throw invalid();
   }
-  return { number, state, labels, body: parsed.body };
+  if (state === "open" || state === "closed") {
+    if (kind === "issues") return { number, state, labels, body: parsed.body };
+  } else if (kind !== "pull" || state !== "merged") {
+    throw invalid();
+  }
+  return labels.includes(POC_LABEL) ? { number, state: "open", labels, body: parsed.body } : null;
 }
 
 /**
@@ -167,11 +186,10 @@ export function readPocAdmissionFacts(pr: number, runGh: ExecFileSync): PocAdmis
   if (ledgerText === null) {
     return { ...refs, ledgerText: "", ledgerAbsent: true, linkedIssues: [] };
   }
-  const linkedIssues = referencedIssues(view.body).map((number) =>
-    parseIssue(
-      run(runGh, "gh", ["issue", "view", String(number), "--json", "number,state,labels,body"]),
-      number,
-    ),
-  );
+  const linkedIssues = referencedIssues(view.body).flatMap((number) => {
+    const fields = "number,state,labels,body,url";
+    const raw = run(runGh, "gh", ["issue", "view", String(number), "--json", fields]);
+    return parseReference(raw, number) ?? [];
+  });
   return { ...refs, ledgerText, ledgerAbsent: false, linkedIssues };
 }
