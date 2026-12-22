@@ -12,7 +12,7 @@ created: 2026-12-22
 issue: 2868
 ---
 
-> **L6 contract marker**: `selectGenerationInput(repoRoot: string, name: GenerationInputName) => GenerationInputSelection` は unit-test 粒度の contract である。DbC は §5。oracle は `docs/test-design/harness/L7-node-generation-input-placement-test-design.md` の `CANDIDATE-U-NGINP-001`〜`005` が固定する。本書は契約だけであり、実装は別の実装 PR で入れる。
+> **L6 contract marker**: `selectGenerationInput(repoRoot: string, name: GenerationInputName) => GenerationInputSelection` は unit-test 粒度の contract である。DbC は §5。oracle は `docs/test-design/harness/L7-node-generation-input-placement-test-design.md` の `CANDIDATE-U-NGINP-001`〜`006` が固定する。本書は契約だけであり、実装は別の実装 PR で入れる。
 
 # Node generation の入力を旧・新の配置から一意に選ぶ - 機能設計 (Issue #2868)
 
@@ -76,7 +76,7 @@ digest の不一致や repo の外を指す path など、既存の code は変�
 | `selectGenerationInput(repoRoot, name)` | pre | `repoRoot` は repo のルート。 |
 | | post | §2 の表のとおり、選んだ repo 相対 path か、`missing` / `ambiguous` を返す。 |
 | | invariant | 読み取りだけを行う。一方の配置を優先しない。 |
-| `buildNodeGeneration` (変更分) | post | receipt の `builder.path` は選んだ path と一致する。選べないときは compile を呼ばず、generation も lease も残さない。 |
+| `buildNodeGeneration` (変更分) | post | 子プロセスで実行する builder と receipt の `builder.path` は、どちらも選んだ path と一致する。選べないときは compile を呼ばず、generation も lease も残さない。 |
 | `verifyNodeGeneration` (変更分) | post | 選べないとき、または `builder.path` が選んだ path と違うときは拒否する。 |
 | | invariant | 旧配置だけの repo で作った既存の receipt は、同じ repo でこれまでどおり通る。 |
 
