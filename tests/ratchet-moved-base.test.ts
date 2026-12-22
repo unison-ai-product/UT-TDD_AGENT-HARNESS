@@ -1,7 +1,7 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { fileAtCommit, showAtCommit } from "../src/lint/bounded-git.ts";
 import { CODE_SIZE_BASELINE_PATH } from "../src/lint/code-size.ts";
@@ -18,7 +18,6 @@ import { BASELINE_PATH as REDTEAM_BASELINE_PATH } from "../src/redteam/repo-gate
 import { placedDocId } from "../src/shared/dual-root-docs.ts";
 import { pathAtCommit } from "../src/shared/path-at-commit.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
-import { headSnapshotRoot } from "./support/workspace-roots.ts";
 
 // #2876: 文書を移動する変更で、merge-base の基準値を「無い」と取り違えない。一時の git repo だけを使い、実 repo は読まない。
 // 検査が使う基準の path (定数) は再編の変換で変わる。HEAD は定数の path、比較元は反対側の配置に置くので、
@@ -228,8 +227,8 @@ describe("privacy-scan と redteam の基準", () => {
 });
 
 describe("oracle-baseline-ratchet", () => {
-  // 実行する script だけを HEAD の snapshot から取り、比較する commit は一時の repo に置く。
-  const script = join(headSnapshotRoot(), "scripts/oracle-baseline-ratchet.mjs");
+  // script は依存 (typescript) を解決できる実行用 snapshot から起動し、比較する commit は一時の repo に置く。
+  const script = resolve("scripts/oracle-baseline-ratchet.mjs");
   const path = `${HEAD_PREFIX}docs/governance/oracle-test-trace-baseline.json`;
   const baseline = (legacy: string[]) =>
     `${JSON.stringify({ schemaVersion: 2, legacy, widened: [], citations: [] })}\n`;
