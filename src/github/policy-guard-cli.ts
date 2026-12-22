@@ -8,6 +8,7 @@
  * 台帳が読めない・該当する行が無い場合、ポリシー文書の変更は拒否する (fail-close)。
  */
 
+import { dualRootPlacements } from "../shared/dual-root-docs.ts";
 import { readDesignProtectionChanges, resolveMergeBase } from "./design-protection.ts";
 import {
   type GitCommandPort,
@@ -17,7 +18,6 @@ import {
 } from "./git-diff.ts";
 import {
   type BaselineSnapshot,
-  baselineBasePaths,
   checkPolicyStageA,
   isBaselinePath,
   type PoLedgerEvidence,
@@ -123,16 +123,30 @@ function readBlob(git: GitCommandPort, commit: string, path: string): string | n
   );
 }
 
-function readFirstBlob(
-  git: GitCommandPort,
-  commit: string,
-  paths: readonly string[],
-): string | null {
-  for (const path of paths) {
-    const text = readBlob(git, commit, path);
+/** 旧・新の配置のうち、渡した path を先頭に、最初に有るものの内容。どちらにも無ければ null。 */
+function readFirstPlacement(git: GitCommandPort, commit: string, path: string): string | null {
+  for (const placement of dualRootPlacements(path)) {
+    const text = readBlob(git, commit, placement);
     if (text !== null) return text;
   }
   return null;
+}
+
+/**
+ * 出どころの検査に使う文書を、旧・新の配置から 1 つに決めて読む。両方に有って内容が異なるときは、
+ * どちらも採用せず null (拒否)。どちらにも無いときも null。
+ */
+export function readUniquePlacement(
+  git: GitCommandPort,
+  commit: string,
+  path: string,
+): string | null {
+  const texts = new Set(
+    dualRootPlacements(path)
+      .map((placement) => readBlob(git, commit, placement))
+      .filter((text) => text !== null),
+  );
+  return texts.size === 1 ? ([...texts][0] ?? null) : null;
 }
 
 function snapshotsFor(
@@ -142,12 +156,15 @@ function snapshotsFor(
 ): BaselineSnapshot[] {
   return paths.map((path) => ({
     path,
-    base: readFirstBlob(git, commits.mergeBase, baselineBasePaths(path)),
+    base: readFirstPlacement(git, commits.mergeBase, path),
     head: readBlob(git, commits.head, path),
   }));
 }
 
-/** merge-base 側の決定台帳と、head 側の policyPath の digest。読めなければ null (fail-close)。 */
+/**
+ * merge-base 側の決定台帳と、head 側のポリシー文書の digest。どちらも旧・新の配置から 1 つに決める。
+ * 読めない・決められないときは null (fail-close)。
+ */
 function ledgerEvidence(
   git: GitCommandPort,
   commits: { mergeBase: string; head: string },
@@ -155,7 +172,7 @@ function ledgerEvidence(
 ): PoLedgerEvidence {
   const read = (commit: string, path: string): string | null => {
     try {
-      return readBlob(git, commit, path);
+      return readUniquePlacement(git, commit, path);
     } catch {
       return null;
     }

@@ -41,7 +41,7 @@ export interface ProvenancePort {
 
 /**
  * baseline file の merge-base 時点と head 時点の内容。無い・削除は null。
- * root の移動 (#2868) では、base は移動元 (`baselineBasePaths`) の内容。
+ * root の移動 (#2868) では、base は移動元の内容。
  */
 export interface BaselineSnapshot {
   path: string;
@@ -108,7 +108,7 @@ const isSameDoc = (left: string, right: string): boolean =>
   placedDocId(left) === placedDocId(right);
 
 export function isPolicyTargetPath(path: string, config: PolicyGuardConfig): boolean {
-  if (isSameDoc(path, config.policyPath)) return true;
+  if (isPolicyDocument(path, config)) return true;
   if (POLICY_TARGET_EXACT.some((exact) => isSameDoc(path, exact))) return true;
   if (POLICY_TARGET_PREFIXES.some((prefix) => path.startsWith(prefix))) return true;
   if (GOVERNANCE_DIRS.some((dir) => path.startsWith(`${dir}/`)) && path.endsWith(".md"))
@@ -116,13 +116,9 @@ export function isPolicyTargetPath(path: string, config: PolicyGuardConfig): boo
   return isDirectGovernanceFile(path) && path.endsWith(".json");
 }
 
-/**
- * baseline の比較元にする merge-base 側の path (先頭から順に、最初に有るもの)。自分自身、もう一方の root の
- * 同名 file の順。root の移動と同時に許容を引き上げても、比較元を失わない。別名への変更は含めない。
- */
-export function baselineBasePaths(path: string): string[] {
-  return [...new Set([path, ...GOVERNANCE_DIRS.map((dir) => `${dir}/${posix.basename(path)}`)])];
-}
+/** 設定の policyPath と同じ文書か (旧・新どちらの配置でも)。 */
+export const isPolicyDocument = (path: string, config: PolicyGuardConfig): boolean =>
+  isSameDoc(path, config.policyPath);
 
 function changedPaths(changes: readonly GitChange[]): string[] {
   return changes.flatMap((change) =>
@@ -206,7 +202,7 @@ export function checkPolicyStageA(input: PolicyStageAInput): PolicyStageAResult 
   if (!paths.some((path) => isPolicyTargetPath(path, input.config)))
     return { targeted: false, state: "success", description: "対象外", findings: [] };
   const findings: PolicyFinding[] = [];
-  if (paths.some((path) => isSameDoc(path, input.config.policyPath)))
+  if (paths.some((path) => isPolicyDocument(path, input.config)))
     findings.push(...provenanceFindings(input));
   findings.push(...baselineFindings(input, paths));
   if (findings.length === 0)
