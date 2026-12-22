@@ -22,10 +22,10 @@ export interface PolicyJudgement {
   quotes: string[];
 }
 
-export interface ChangedPolicyText {
-  path: string;
-  text: string;
-}
+/** 変更された対象 path の本文。移動が証明できた path は、旧 path と変わった行だけを持つ (L6 §6)。 */
+export type ChangedPolicyText =
+  | { path: string; text: string }
+  | { path: string; from: string; diff: string };
 
 /** ポリシー文書の見出し (`### HP-001 ...`) から、存在する id の集合を読み取る。 */
 export function parsePolicyIds(policyText: string, config: PolicyGuardConfig): string[] {
@@ -46,6 +46,15 @@ export function policyDigest(policyText: string): string {
   return createHash("sha256").update(policyText, "utf8").digest("hex");
 }
 
+function changedBody(item: ChangedPolicyText): string {
+  if ("text" in item)
+    return [`### 変更された対象 path: ${item.path}`, "```text", item.text, "```"].join("\n");
+  const heading = `### 移動した対象 path: ${item.from} → ${item.path}`;
+  return item.diff === ""
+    ? `${heading}\n本文の変更なし`
+    : [heading, "```diff", item.diff, "```"].join("\n");
+}
+
 /**
  * 字下げされた書式例は、reviewer へ echo されても `extractPolicyJudgement` の候補にならない
  * (`review-verdict-contract.ts` の EXAMPLE_INDENT と同じ理由)。
@@ -56,9 +65,7 @@ export function buildPolicyReviewSection(
   changedTexts: readonly ChangedPolicyText[],
 ): string {
   const prefix = config.idPrefix;
-  const bodies = changedTexts.map((item) =>
-    [`### 変更された対象 path: ${item.path}`, "```text", item.text, "```"].join("\n"),
-  );
+  const bodies = changedTexts.map(changedBody);
   return [
     "## ポリシー判定 (最初に行うこと)",
     `ポリシー文書: ${config.policyPath} (sha256: ${policyDigest(policyText)})`,
