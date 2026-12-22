@@ -9,6 +9,7 @@
  */
 
 import { dualRootPlacements } from "../shared/dual-root-docs.ts";
+import { type GitRead, readBlobAtCommit, readPlacedFile } from "../shared/path-at-commit.ts";
 import { readDesignProtectionChanges, resolveMergeBase } from "./design-protection.ts";
 import {
   type GitCommandPort,
@@ -113,14 +114,14 @@ function parseArgs(argv: readonly string[]): Args {
   };
 }
 
+/** 共通 reader に渡す git。不正な UTF-8 は失敗にする。 */
+export const textGit =
+  (git: GitCommandPort): GitRead =>
+  (args) =>
+    new TextDecoder("utf-8", { fatal: true }).decode(git.run(args));
+
 function readBlob(git: GitCommandPort, commit: string, path: string): string | null {
-  const listing = new TextDecoder().decode(
-    git.run(["ls-tree", "-z", "--full-tree", commit, "--", path]),
-  );
-  if (listing === "") return null;
-  return new TextDecoder("utf-8", { fatal: true }).decode(
-    git.run(["cat-file", "blob", `${commit}:${path}`]),
-  );
+  return readBlobAtCommit(textGit(git), commit, path);
 }
 
 /** 旧・新の配置のうち、渡した path を先頭に、最初に有るものの内容。どちらにも無ければ null。 */
@@ -134,19 +135,15 @@ function readFirstPlacement(git: GitCommandPort, commit: string, path: string): 
 
 /**
  * 出どころの検査に使う文書を、旧・新の配置から 1 つに決めて読む。両方に有って内容が異なるときは、
- * どちらも採用せず null (拒否)。どちらにも無いときも null。
+ * どちらも採用せず null (拒否)。どちらにも無いときも null。git の失敗と空の本文は throw する。
  */
 export function readUniquePlacement(
   git: GitCommandPort,
   commit: string,
   path: string,
 ): string | null {
-  const texts = new Set(
-    dualRootPlacements(path)
-      .map((placement) => readBlob(git, commit, placement))
-      .filter((text) => text !== null),
-  );
-  return texts.size === 1 ? ([...texts][0] ?? null) : null;
+  const placed = readPlacedFile(textGit(git), commit, path);
+  return placed.state === "found" ? placed.text : null;
 }
 
 function snapshotsFor(
