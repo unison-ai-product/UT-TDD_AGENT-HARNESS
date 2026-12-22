@@ -5,6 +5,7 @@ import "../src/runtime/windows-hide.ts";
 // Usage: node scripts/scenario-run.mjs --manifest <json> --evidence <既存の絶対 path、repo の外>
 // Exit: 0 全 step が想定の終了コード、1 不一致あり、2 入力不正 (証跡を書かない)。
 import { execFileSync, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { closeSync, mkdirSync, openSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { arch, platform, release } from "node:os";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
@@ -74,10 +75,16 @@ export function loadScenarioManifest(raw) {
   }
 }
 
-/** 識別子は制限せず、path の 1 要素に使うときだけ符号化して、証跡 root の外へ出ないようにする。 */
-function fileName(text) {
-  const encode = (char) => `%${char.charCodeAt(0).toString(16).padStart(4, "0")}`;
-  return text.replace(/[^A-Za-z0-9_.-]/g, encode);
+const PLAIN_NAME = /^[A-Za-z0-9_.-]{1,64}$/;
+const PLAIN_AC = /^AC-[0-9]{1,32}$/;
+
+/**
+ * 識別子は制限せず、path の 1 要素に使うときだけ名前を作る。通常の形はそのまま、それ以外は sha256 にする。
+ * 大小の区別・予約名・長さは file system で違うので、名前だけで区別する AC は通常の形を狭く取る。
+ */
+function fileName(text, plain = PLAIN_NAME) {
+  if (plain.test(text)) return text;
+  return `sha256-${createHash("sha256").update(JSON.stringify(text)).digest("hex")}`;
 }
 
 const observationId = (index, stepId) => `${String(index + 1).padStart(2, "0")}-${stepId}`;
@@ -178,7 +185,7 @@ function runVerified(manifest, ports) {
   const executed = manifest.steps.map((step, index) => ({
     id: step.id,
     expectExit: step.expectExit,
-    ...executeStep(step, join(runDir, "steps", fileName(observationId(index, step.id))), ports),
+    ...executeStep(step, join(runDir, "steps", observationId(index, fileName(step.id))), ports),
   }));
   const observations = collectObservations(executed);
   writeNew(
@@ -186,7 +193,7 @@ function runVerified(manifest, ports) {
     observations.map((entry) => `${JSON.stringify(entry)}\n`).join(""),
   );
   for (const sheet of projectAcSheets(manifest, observations)) {
-    writeNew(join(runDir, "ac", `${fileName(sheet.ac)}.json`), toJson(sheet));
+    writeNew(join(runDir, "ac", `${fileName(sheet.ac, PLAIN_AC)}.json`), toJson(sheet));
   }
   const environment = { node: process.version, os: `${platform()} ${release()} ${arch()}` };
   const steps = executed.map((entry) => entry.record);
