@@ -13,6 +13,7 @@ import { BUILTIN_GITHUB_TEMPLATES } from "../src/setup/templates.ts";
 import { resolveDesignRoot } from "../src/shared/design-root.ts";
 import { buildAdvisorDecision } from "../src/team/advisor-policy.ts";
 import { authorModelDenial } from "../src/team/author-model.ts";
+import { canonicalModelId } from "../src/team/canonical-model-id.ts";
 import {
   advisorHeavyUseRecommended,
   escalateShallowResponse,
@@ -162,8 +163,8 @@ describe("U-MODELID-SSOT: model ID single source of truth", () => {
     const files = [
       ...["src", "scripts", "docs/templates/adapter", ".claude/hooks"].flatMap(under),
       ...["CLAUDE.md", "AGENTS.md", ".claude/CLAUDE.md", ".claude/settings.json"],
-      ...["claude", "codex", "delegation-routing"].map(
-        (name) => `docs/governance/operating-rules-${name}.md`,
+      ...under("docs/governance").filter((path) =>
+        /^docs\/governance\/operating-rules-[^/]+\.md$/.test(path),
       ),
     ].filter((path) => !excluded.has(path) && existsSync(join(repoRoot, path)));
     expect(files).toContain("src/team/model-policy.ts");
@@ -203,6 +204,13 @@ describe("U-MODELID-SSOT: model ID single source of truth", () => {
       expect(isReviewFloorModel("claude", id), id).toBe(false);
       expect(authorModelDenial("claude", id), id).toBe("review_author_model_unknown");
     }
+    for (const id of ["gpt-6.1-sol", "gpt-6-luna"]) {
+      expect(canonicalModelId(id), id).toBe(id);
+      expect(authorModelDenial("codex", id), id).toBeUndefined();
+      expect(authorModelDenial("claude", id), id).toBe("review_author_model_family_mismatch");
+    }
+    expect(isReviewFloorModel("codex", "gpt-6.1-sol")).toBe(true);
+    expect(isReviewFloorModel("codex", "gpt-6-luna")).toBe(false);
   });
 
   it("CANDIDATE-U-MODELALIAS-004: fable の alias は provider 判定・team schema・advisor で使える", () => {

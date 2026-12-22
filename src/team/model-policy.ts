@@ -454,9 +454,9 @@ function modelForProvider(input: {
     return { model: cheap ? MODEL_IDS.claude.haiku : MODEL_IDS.claude.sonnet, source: "policy" };
   if (input.intent === "research") return { model: MODEL_IDS.claude.haiku, source: "policy" };
   const engine = input.engine.toLowerCase();
-  if (engine.includes("opus")) return { model: MODEL_IDS.claude.opus, source: "engine" };
-  if (engine.includes("haiku")) return { model: MODEL_IDS.claude.haiku, source: "engine" };
-  if (engine.includes("sonnet")) return { model: MODEL_IDS.claude.sonnet, source: "engine" };
+  if (/opus/.test(engine)) return { model: MODEL_IDS.claude.opus, source: "engine" };
+  if (/haiku/.test(engine)) return { model: MODEL_IDS.claude.haiku, source: "engine" };
+  if (/sonnet/.test(engine)) return { model: MODEL_IDS.claude.sonnet, source: "engine" };
   if (input.modelFamily === "frontier") return { model: MODEL_IDS.claude.opus, source: "policy" };
   if (input.modelFamily === "codex") return { model: MODEL_IDS.claude.sonnet, source: "policy" };
   return { model: MODEL_IDS.claude.haiku, source: "policy" };
