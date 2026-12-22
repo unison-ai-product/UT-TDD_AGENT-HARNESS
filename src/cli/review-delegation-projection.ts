@@ -84,6 +84,7 @@ export function projectDelegatedReview(input: {
         ...namespaces,
       },
       verdictFile: review.verdictFile,
+      rereviewFindingCount: review.rereviewFindingCount,
     });
     if (result.ok && isStrictReviewRequest(review.request)) {
       cleanupReviewAttempt({

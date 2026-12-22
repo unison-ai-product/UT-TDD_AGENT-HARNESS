@@ -9,6 +9,7 @@ type ClaudeReviewEnvelopeEntry = ClaudeReviewInboxEntry | ClaudeProviderReviewIn
 
 import { authorModelDenial } from "../team/author-model.ts";
 import { selectReviewerModel } from "../team/reviewer-tier.ts";
+import { blindOracleTask } from "./blind-delegation.ts";
 import type {
   ReviewAttestation,
   ReviewAttestationRequest,
@@ -208,13 +209,18 @@ export function consumeLiveReview(input: {
     memoryPath: input.envelope.memoryPath,
   });
   if (!memoryPath) return { ok: false, reason: "invalid_review_envelope" };
+  // 依頼の本文は渡さない。oracle の path の行だけを task にする (L6 self-review-denial §4.1.1)。
+  const requestFile = readRegularFileSync(resolve(input.repoRoot, memoryPath));
+  if (requestFile.kind !== "file") return { ok: false, reason: "invalid_review_envelope" };
+  const task = blindOracleTask(requestFile.bytes.toString("utf8"));
+  if (!task) return { ok: false, reason: "blind_oracle_missing" };
   const projection = input.ports.runReview({
     provider: reviewer,
     args: [
       "--role",
       "blind-reviewer",
-      "--task-file",
-      memoryPath,
+      "--task",
+      task,
       `--review-pr=${request.pr}`,
       "--review-head",
       request.exactHead,

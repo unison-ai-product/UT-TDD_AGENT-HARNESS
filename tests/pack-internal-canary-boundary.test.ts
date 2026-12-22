@@ -17,6 +17,7 @@ import {
   validateAuthoringArtifactSet,
 } from "../src/setup/index.ts";
 import { gatedDispatch } from "./helpers/canary-delegation-record.ts";
+import { seedCanaryBaseline } from "./support/blind-review-repo.ts";
 import {
   CANARY_ASSET_NAMES,
   CANARY_FIXTURE_TAG,
@@ -145,8 +146,6 @@ function registeredWorkGuardCommands(root: string): RegisteredCommands {
   };
 }
 
-const BLIND_ORACLE = "docs/governance/canary-review-oracle.md";
-
 describe("#418 Pack-only internal canary boundary (PR-1 / first layer)", () => {
   it("U-ST-PACKCANARY-001: denied/source-only/absolute inputs never reach clean inventory", () => {
     const plan = buildCleanDistributionPlan({
@@ -250,8 +249,7 @@ describe("#418 Pack-only internal canary boundary (PR-1 / first layer)", () => {
     try {
       fixture = await createCanaryFixture();
       const setupEnv = isolatedCanaryEnv(fixture.root);
-      const readme = join(fixture.consumerRoot, "README.md");
-      writeFileSync(readme, "# Isolated consumer fixture\n", "utf8");
+      const baseline = seedCanaryBaseline(fixture.consumerRoot);
       // origin は実在するローカルの bare repo にし、その origin を network URL にする (identity の 1 hop 解決。§6.2 の fetch を実際に成功させる)。
       const originRepo = join(fixture.root, "canary-origin.git");
       const sh = (cwd: string, ...args: string[]) =>
@@ -262,10 +260,7 @@ describe("#418 Pack-only internal canary boundary (PR-1 / first layer)", () => {
       sh(fixture.consumerRoot, "config", "user.email", "test@example.invalid");
       sh(fixture.consumerRoot, "config", "user.name", "UT canary consumer");
       sh(fixture.consumerRoot, "remote", "add", "origin", originRepo);
-      // blind review の oracle は merge-base (origin/main) の版から読む (#2480 AC-063 b)。
-      mkdirSync(join(fixture.consumerRoot, "docs", "governance"), { recursive: true });
-      writeFileSync(join(fixture.consumerRoot, BLIND_ORACLE), "# Canary review oracle\n", "utf8");
-      sh(fixture.consumerRoot, "add", "README.md", BLIND_ORACLE);
+      sh(fixture.consumerRoot, "add", ...baseline);
       sh(fixture.consumerRoot, "commit", "--quiet", "-m", "consumer fixture");
       sh(fixture.consumerRoot, "push", "--quiet", "origin", "HEAD:main");
 
@@ -444,7 +439,7 @@ describe("#418 Pack-only internal canary boundary (PR-1 / first layer)", () => {
         "--kind",
         "feedback",
         "--body",
-        `blind-oracle: ${BLIND_ORACLE}`,
+        "blind-oracle: docs/governance/canary-review-oracle.md",
         "--tags",
         "canary,review",
         "--operation-id",
