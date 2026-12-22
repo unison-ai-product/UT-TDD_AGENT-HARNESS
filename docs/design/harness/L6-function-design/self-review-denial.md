@@ -12,7 +12,7 @@ issue: 2480
 owner: PM
 ---
 
-> **L6 contract marker**: `buildBlindReviewPacketForReviewer(input) => Outcome<string>`、`reviewMemoryNamespaceDenial(input) => string | undefined`、`resolvePrivateMemoryStore(input) => { ok, store } | { ok: false }` は unit-test-granularity contract である (未実装の目標契約。関数名は実装で変えてよい)。本書は UTV4-AC-063 のうち (a) author が自分の review 用に組んだ packet の拒否と、(c) author と reviewer が private memory の保存先 (store) を共有する場合の attestation 拒否を凍結する。oracle は `docs/test-design/harness/L7-self-review-denial-test-design.md` の `CANDIDATE-U-SRDEN-001`〜`015` が固定する。`blind-review-packet.md` (b)(d)(e) の設計は変えない。
+> **L6 contract marker**: `buildBlindReviewPacketForReviewer(input) => Outcome<string>`、`reviewMemoryNamespaceDenial(input) => string | undefined`、`resolvePrivateMemoryStore(input) => { ok, store } | { ok: false }` は unit-test-granularity contract である (未実装の目標契約。関数名は実装で変えてよい)。本書は UTV4-AC-063 のうち (a) author が自分の review 用に組んだ packet の拒否と、(c) author と reviewer が private memory の保存先 (store) を共有する場合の attestation 拒否を凍結する。oracle は `docs/test-design/harness/L7-self-review-denial-test-design.md` の `CANDIDATE-U-SRDEN-001`〜`025` が固定する。`blind-review-packet.md` (b)(d)(e) の設計は変えない。
 
 # author 自身の review の拒否 (packet と review memory namespace) - 機能設計 (Issue #2480)
 
@@ -59,6 +59,53 @@ owner: PM
 3. 判定を再実装しない。同 family (`same_family_reviewer_denied`)、model の下限 (`reviewer_model_below_floor`)、tier (`reviewer_tier_below_author`) は `reviewerAdmissionDenial` の結果をそのまま使い、入口と custody の入口で判定が分岐しない。
 
 これで「author が自分の review のために組んだ packet」は、author と同 family の reviewer 宛てでは生成されない。single-provider (反対 family の reviewer が居ない) では宛先が同 family になるので、同じ規則で止まる。
+
+**本番の委譲入口での packet 組み立て (§4.1.1、改訂、未実装)**
+
+§4.1 の入口と `blind-review-packet.md` の builder は、本番の呼び出し元が無い (origin/main で呼び出しは test だけ)。`src/cli/delegation.ts` は blind-review lane でも `--task` / `--task-file` の自由文を出力契約と連結して子 process へ渡すので、(b) は本番で成立していない。次の契約で閉じる。
+
+1. 対象は lane が `blind-review` の委譲すべてである (`claude` / `codex` の両方、dry-run を含む)。他の lane (`reviewer` 等) の task の扱いは変えない。
+2. review の識別 (`--review-pr` / `--review-head` / `--review-revision`) が無い blind の委譲は `blind_review_identity_required` で拒否する。
+3. 呼び出し元の task は JSON で、鍵は `oraclePaths` (空でない path の配列) だけである。JSON でない task、他の鍵を持つ task は `blind_packet_free_field` で拒否し、reason には鍵の名前だけを出す。
+4. oracle の path は `docs/design/`、`docs/test-design/`、`docs/governance/` 配下の `.md` に限り、本文は CLI が **merge-base(`origin/main`, review head)** の版から読む。呼び出し元は本文を指定できない。対象外の path、`..` を含む path、merge-base に無い path、空の配列は `blind_oracle_unavailable` で拒否する。
+5. diff は CLI が同じ merge-base から review head までを git で取得する。取得できない場合は `blind_diff_unavailable` で拒否する。exact head は `--review-head` の値である。
+6. CLI は 3 項目を `buildBlindReviewPacketForReviewer` へ渡し、戻りの本文を task にする。子 process へ渡すのはこの本文と、CLI 自身が足す review policy の節、再検対象の節 (§4.1.2) と出力契約だけである。呼び出し元の task の文字列は渡さない。
+7. 1〜6 の拒否は、review request の発行、attempt の開始、子 process の起動より前に行う。
+
+diff と oracle は呼び出し元から受け取らず CLI が組むので、照合ではなく生成で一致を保証する。
+
+**再検対象を custody から導く (§4.1.2、改訂、未実装)**
+
+同じ `oraclePaths` の packet だけでは、reviewer は前回指摘の未是正と無関係な既存欠陥を区別できず、`operating-rules-review-merge.md` §FLAG 後の限定是正と merge の項 7 を実行できない。再検対象は呼び出し元から受け取らず、CLI が前回の review の記録から導く。
+
+1. 記録: strict の `attempt_completed` の audit event (git common dir の `review-custody.jsonl`。linked worktree で共有し、review worktree を消しても残る) に、任意の欄 `pr` と `blockingFindings` を足す。identity digest と receipt の形は変えない。
+2. 導出: 同じ `pr` で、`exactHead` が今回と違う completed (superseded と conflict を除く) のうち、追記順で最後の 1 件を前回とする。前回の `blockingFindings` が 1 件以上なら再検で、それが対象である。前回が無いか、指摘が 0 件なら通常の review とする。
+3. 再検では、CLI が packet (3 項目、変更なし) の外に「再検対象」の節を足す。内容は、番号 (`prev-1`、`prev-2`、…) を付けた前回の指摘、前回の head、前回の head から今回の head までの git 差分と、次の指示だけである。前回の verdict、`ATTACK:` 行、review の散文、著者の claim は入れない。
+4. 指示: `FINDING[correctness]:` にできるのは、未是正の前回指摘 (本文の先頭を `prev-N:` にする) と、是正差分が起こした回帰 (`regression:`) だけである。新しく見つけた無関係な指摘は `FINDING[preference]:` (non-blocking) で書き、別 Issue へ回す。
+5. 検査: 再検の verdict で、どちらの接頭辞も無い、または存在しない番号を指す `FINDING[correctness]:` があれば、`rereview_finding_unscoped` で拒否し、receipt を書かない。`POLICY: VIOLATION` を含む verdict は policy の早期終了なので、この検査の対象外とする。
+6. audit が読めない、または前回の head の object が手元に無い場合は `blind_rereview_unavailable` とし、子 process を起動しない。
+
+限界: 欄の追加より前の completed には指摘が無いので、通常の review になる。記録は clone 単位で、別の端末の review は導けない。`regression:` の当否は機械では判定しない。前回の head の後に `origin/main` を merge すると、是正差分に main の変更も入る。同じ文書の項 4 は「前回 verdict を除いて」packet を組むと定めるので、非著者の指摘の列だけは再検対象として渡すことを、実装 PR の後続の docs で同項に書き足す。
+
+既存の呼び出し元:
+
+この契約では自由文の task が拒否される。実装 PR は次を同時に扱う。
+
+- `review live-consume` (`consumeLiveReview`) は、review 依頼 memory の本文を `--task-file` に渡している。改修後は、本文の行頭 `blind-oracle: <path>` の path だけを取り出し、`{"oraclePaths":[...]}` を task にする。本文の他の行は渡さない。該当行が無ければ `blind_oracle_missing` を返し、委譲を起動しない。memory の識別 (`--review-memory-id`) は変えない。依頼を書く側は `blind-oracle:` 行を足す。
+- control の review 補助 script (repo 外の `rv.sh`。`--role blind-reviewer --task-file` に PR 本文と追記を渡す) は、実装 PR の merge **より前に**、実行する CLI が本契約を持つかで task の形を切り替える (持つ場合は `oraclePaths` の JSON、持たない場合は従来の自由文)。script は実行する CLI を `origin/main` に追従させるので、切り替えが無いと merge の直後から review が起動しない。
+- 観点の指示は blind lane では渡せない。指示つきの review は `--role reviewer` で行い、AC-063 の blind review の証拠には数えない。
+- `operating-rules-codex.md` の blind review role の節は `--task "<packet>"` を案内しているので、実装 PR の後続の docs で本契約に合わせる。
+
+自由文を拒否した後も動くもの:
+
+- docs だけの PR: 対応する test oracle は要らない。oracle は文書の path であり、改訂する文書の merge-base の版、上位の設計、または受入正本 `docs/governance/candidates/ut-tdd-concept-v4-acceptance.md` を指定する (上の 4。受入正本は merge-base に常にある)。
+- harness-policy の `POLICY:` 判定: 指示は呼び出し元の task ではなく、CLI の `reviewPolicyForCli` (`src/cli/review-policy.ts` の `prepareReviewPolicy`) が merge-base の policy 文書から節として作る (上の 6)。status の投稿条件は変わらない。
+
+限界:
+
+- path の選択は呼び出し元にある。本文は merge-base の版に固定するので claim は混入しないが、弱い oracle を選ぶことは検出しない。
+- 変更で新設する設計文書は oracle にできない (diff には入る)。上位の設計か受入正本を oracle に指定する。
+- reviewer が worktree の外 (PR 本文など) を自分で読むことは、この入口では止めない。
 
 ### 4.2 (c) namespace の導出 (実際の保存先に束ねる)
 
@@ -108,6 +155,7 @@ author か reviewer のどちらかの store が解決不能なら、共有で�
 3. 業務用 memory の識別子は reviewer の private な context の識別子にならない。
 4. namespace の欄は identity digest に入らず、既存の receipt の digest と reason を変えない。
 5. 新しいアカウント、署名鍵、設定項目、CLI の option を足さない。
+6. blind の子 process が受ける本文に、呼び出し元の自由文は入らない (§4.1.1)。
 
 ## 6. 単体契約 (unit contract)
 
@@ -115,6 +163,7 @@ author か reviewer のどちらかの store が解決不能なら、共有で�
 |---|---|---|---|
 | `buildBlindReviewPacketForReviewer` | packet の入力、author の family、宛先の provider と model | 拒否のとき ok=false で packet 本文を持たない。許可のとき `buildBlindReviewPacket` と同じ結果 | 判定は `reviewerAdmissionDenial` の結果と一致する。拒否のとき `buildBlindReviewPacket` を呼ばない |
 | `resolvePrivateMemoryStore` | family、home、repoRoot | 実在する保存先の正規化 path か、解決不能 | 同じ実体は同じ値。不在・未対応 family は解決不能 |
+| blind lane の委譲入口 (§4.1.1) | lane が blind-review | 許可のとき task は CLI が組んだ packet。拒否のとき request・attempt・子 process が無い | 呼び出し元の文字列は子 process へ渡らない。値を reason に含めない |
 | `reviewMemoryNamespaceDenial` | 業務用 memory の識別子、2 つの namespace と解決の可否 | §4.3 の順で reason か undefined | 純粋関数。値を reason に含めない。解決不能は拒否 |
 | `projectReviewVerdict` (strict) | attestation に namespace | 共有・解決不能なら拒否、receipt なし | 同 family の拒否が先 |
 
@@ -137,6 +186,16 @@ author か reviewer のどちらかの store が解決不能なら、共有で�
 | CANDIDATE-U-SRDEN-013 | 正本: L7 |
 | CANDIDATE-U-SRDEN-014 | 正本: L7 |
 | CANDIDATE-U-SRDEN-015 | 正本: L7 |
+| CANDIDATE-U-SRDEN-016 | 正本: L7 |
+| CANDIDATE-U-SRDEN-017 | 正本: L7 |
+| CANDIDATE-U-SRDEN-018 | 正本: L7 |
+| CANDIDATE-U-SRDEN-019 | 正本: L7 |
+| CANDIDATE-U-SRDEN-020 | 正本: L7 |
+| CANDIDATE-U-SRDEN-021 | 正本: L7 |
+| CANDIDATE-U-SRDEN-022 | 正本: L7 |
+| CANDIDATE-U-SRDEN-023 | 正本: L7 |
+| CANDIDATE-U-SRDEN-024 | 正本: L7 |
+| CANDIDATE-U-SRDEN-025 | 正本: L7 |
 
 ## 7. 実装順序 (別 PR)
 
