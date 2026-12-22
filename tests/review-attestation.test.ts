@@ -12,7 +12,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { Command } from "commander";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
 import { isOutsideRepo, registerDelegationCommands } from "../src/cli/delegation.ts";
 import {
   issueReviewRequest,
@@ -28,7 +28,9 @@ import {
   beginReviewAttempt,
   REVIEW_VERDICT_SCHEMA_VERSION,
 } from "../src/feedback/review-verdict-custody.ts";
+import { BLIND_TASK, initBlindReviewRepo } from "./support/blind-review-repo.ts";
 import { okAttestation } from "./support/review-attestation-namespaces.ts";
+import { removeTestTree } from "./support/temp-tree.ts";
 
 const head = "a".repeat(40);
 const otherHead = "b".repeat(40);
@@ -188,6 +190,21 @@ function runDelegation(args: string[]): Promise<{ stdout: string; stderr: string
       process.stdout.write = writeStdout;
       process.stderr.write = writeStderr;
     });
+}
+
+/** blind の dry-run は diff と oracle を読める repo を要するので、task と head を差し替えて実行する。 */
+async function runBlindDelegation(args: string[]): Promise<{ stdout: string; stderr: string }> {
+  const repo = mkdtempSync(join(tmpdir(), "ut-tdd-rvatt-blind-"));
+  const blindHead = initBlindReviewRepo(repo);
+  const cwd = vi.spyOn(process, "cwd").mockReturnValue(repo);
+  onTestFinished(() => removeTestTree(repo));
+  try {
+    return await runDelegation(
+      args.map((arg) => (arg === head ? blindHead : arg === "review slice" ? BLIND_TASK : arg)),
+    );
+  } finally {
+    cwd.mockRestore();
+  }
 }
 
 describe("review attestation (U-RVATT)", () => {
@@ -431,7 +448,7 @@ describe("review attestation (U-RVATT)", () => {
   // これは D3a で踏んだ producer/consumer 乖離と同型なので、単一の定数を根拠にした
   // round-trip フェンスを張る。
   it("U-RVATT-010: review_lane 委譲は consumer-derived repo-local path だけを子へ渡す", async () => {
-    const reviewer = await runDelegation([
+    const reviewer = await runBlindDelegation([
       "codex",
       "--role",
       "blind-reviewer",
@@ -447,7 +464,7 @@ describe("review attestation (U-RVATT)", () => {
       "claude",
     ]);
     const worker = await runDelegation(["codex", "--role", "be-api", "--task", "implement slice"]);
-    const claudeReviewer = await runDelegation([
+    const claudeReviewer = await runBlindDelegation([
       "claude",
       "--role",
       "blind-reviewer",
@@ -609,7 +626,7 @@ describe("review attestation (U-RVATT)", () => {
   });
 
   it("U-RVATT-016: dry-run は注入用 temp dir を残さない", async () => {
-    const delegated = await runDelegation([
+    const delegated = await runBlindDelegation([
       "codex",
       "--role",
       "blind-reviewer",
@@ -743,7 +760,7 @@ describe("review attestation (U-RVATT)", () => {
   });
 
   it("U-RVATT-012: 注入された path をそのまま読み戻して receipt を作れる", async () => {
-    const delegated = await runDelegation([
+    const delegated = await runBlindDelegation([
       "codex",
       "--role",
       "blind-reviewer",

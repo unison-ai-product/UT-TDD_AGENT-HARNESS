@@ -25,13 +25,16 @@ import {
 } from "../src/feedback/review-attestation.ts";
 import type { ClaudeReviewInboxEntry } from "../src/runtime/claude-memory-wake.ts";
 import { resolveProjectMemoryRoot } from "../src/runtime/project-memory-root.ts";
+import { BLIND_ORACLE_PATH, BLIND_TASK, initBlindReviewRepo } from "./support/blind-review-repo.ts";
 import { prepareReviewFixtureRoot, withReviewHome } from "./support/delegation-record-fixture.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
 const head = "a".repeat(40);
 const roots: string[] = [];
 
-function fixture(): {
+/** `blind` は実際の委譲 CLI まで通す test 用で、diff と oracle を読める repo と実在の head を作る。 */
+function fixture(options: { blind?: boolean } = {}): {
+  head: string;
   root: string;
   envelopePath: string;
   memoryPath: string;
@@ -39,6 +42,7 @@ function fixture(): {
 } {
   const root = mkdtempSync(join(tmpdir(), "ut-review-live-cli-"));
   roots.push(prepareReviewFixtureRoot(root, "fixture/review-live-cli"));
+  const exactHead = options.blind ? initBlindReviewRepo(root) : head;
   const memoryDirectory = join(root, ".ut-tdd", "memory");
   mkdirSync(memoryDirectory, { recursive: true });
   const memoryPath = join(memoryDirectory, "feedback-d3a.md");
@@ -52,14 +56,14 @@ function fixture(): {
       "tags: []",
       "updated_at: 2026-08-14T00:00:00.000Z",
       "---",
-      "review task",
+      `blind-oracle: ${BLIND_ORACLE_PATH}`,
     ].join("\n"),
     "utf8",
   );
   const request = {
     memoryId: "memory:d3a",
     pr: 319,
-    exactHead: head,
+    exactHead,
     reviewRevision: "review-d3a-cli",
     authorFamily: "codex" as const,
     authorModel: "gpt-6-luna", // live consume は authorModel 必須 (#2480)。live-dispatch と同じ model
@@ -88,7 +92,7 @@ function fixture(): {
   };
   const envelopePath = join(root, "envelope.json");
   writeFileSync(envelopePath, JSON.stringify(envelope), "utf8");
-  return { root, envelopePath, memoryPath, envelope };
+  return { head: exactHead, root, envelopePath, memoryPath, envelope };
 }
 
 function wakeInboxRoot(root: string): string {
@@ -381,7 +385,7 @@ describe("review live CLI composition", () => {
   });
 
   it("U-RVATT-027 executes canonical task resolution and delegated-review argv before publishing", async () => {
-    const { root, envelopePath, memoryPath, envelope } = fixture();
+    const { root, envelopePath, envelope } = fixture();
     const projection: Extract<ReviewVerdictProjectionResult, { ok: true }> = {
       ok: true,
       path: join(root, ".ut-tdd", "review", "receipts", "receipt.json"),
@@ -439,16 +443,13 @@ describe("review live CLI composition", () => {
       ]),
     });
     expect(realpathSync.native(call?.repoRoot as string)).toBe(realpathSync.native(root));
-    const taskFileIndex = call?.args.indexOf("--task-file") ?? -1;
-    expect(taskFileIndex).toBeGreaterThanOrEqual(0);
-    expect(realpathSync.native(call?.args[taskFileIndex + 1] as string)).toBe(
-      realpathSync.native(memoryPath),
-    );
+    expect(call?.args).not.toContain("--task-file");
+    expect(call?.args[(call?.args.indexOf("--task") ?? -1) + 1]).toBe(BLIND_TASK);
     expect(publishReceipt).toHaveBeenCalledWith(call?.repoRoot, projection);
   });
 
   it("U-RVATT-036 obtains receipt provider/model/role/time/exit facts through the real delegation CLI", () => {
-    const { root, memoryPath } = fixture();
+    const { root, head } = fixture({ blind: true });
     const binRoot = mkdtempSync(join(tmpdir(), "ut-review-provider-"));
     roots.push(binRoot);
     const helper = join(binRoot, "write-verdict.cjs");
@@ -491,8 +492,8 @@ process.stdin.on("end", () => {
         args: [
           "--role",
           "blind-reviewer",
-          "--task-file",
-          memoryPath,
+          "--task",
+          BLIND_TASK,
           "--review-pr=319",
           "--review-author-model=gpt-6-luna",
           "--review-head",
@@ -529,7 +530,7 @@ process.stdin.on("end", () => {
     // UT_TDD_REVIEW_VERDICT_FILE の値を解決できず (permission が env / printenv / echo $VAR を
     // 拒否)、verdict file 0 → receipt 0 → wrapper deny という恒久 fail が起きた。
     // stub は env を参照せず literal path だけで書く。env 名だけ渡す実装へ戻ると receipt が立たない (RED)。
-    const { root, memoryPath } = fixture();
+    const { root, head } = fixture({ blind: true });
     const binRoot = mkdtempSync(join(tmpdir(), "ut-review-provider-noenv-"));
     roots.push(binRoot);
     const helper = join(binRoot, "write-verdict.cjs");
@@ -580,8 +581,8 @@ process.stdin.on("end", () => {
         args: [
           "--role",
           "blind-reviewer",
-          "--task-file",
-          memoryPath,
+          "--task",
+          BLIND_TASK,
           "--review-pr=319",
           "--review-author-model=gpt-6-luna",
           "--review-head",
@@ -610,8 +611,7 @@ process.stdin.on("end", () => {
     ["parent", ["review", "--json", "live-consume"]],
     ["child", ["review", "live-consume", "--json"]],
   ] as const)("U-RVATT-036 returns consumer deny JSON through the real CLI when --json is on the %s command", (_position, commandArgs) => {
-    const { root, envelopePath } = fixture();
-    execFileSync("git", ["init", "-q"], { cwd: root });
+    const { root, envelopePath } = fixture({ blind: true });
     const binRoot = mkdtempSync(join(tmpdir(), "ut-review-deny-provider-"));
     roots.push(binRoot);
     const stub = join(binRoot, process.platform === "win32" ? "claude.cmd" : "claude");
@@ -649,8 +649,7 @@ process.stdin.on("end", () => {
   });
 
   it("U-RVATT-036 surfaces a nonzero delegation's typed verdict rejection reason on stderr", async () => {
-    const { root, envelopePath } = fixture();
-    execFileSync("git", ["init", "-q"], { cwd: root });
+    const { root, envelopePath } = fixture({ blind: true });
     const binRoot = mkdtempSync(join(tmpdir(), "ut-review-rejected-provider-"));
     roots.push(binRoot);
     const helper = join(binRoot, "write-rejected-verdict.cjs");

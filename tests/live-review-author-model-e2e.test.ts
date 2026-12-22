@@ -18,13 +18,13 @@ import {
 import { issueReviewRequest } from "../src/feedback/review-attestation.ts";
 import { reviewIdentityDigest } from "../src/feedback/review-identity.ts";
 import type { ClaudeReviewInboxEntry } from "../src/runtime/claude-memory-wake.ts";
+import { BLIND_ORACLE_PATH, initBlindReviewRepo } from "./support/blind-review-repo.ts";
 import { ensureTrackedProjectIdentity } from "./support/project-identity-fixture.ts";
 import { withReviewHome } from "./support/review-home-fixture.ts";
 
 // 契約: docs/design/harness/L6-function-design/live-review-author-model.md (Issue #2480)
 // oracle: docs/test-design/harness/L7-live-review-author-model-test-design.md (CANDIDATE-U-RVAUM-007, 008)
 
-const head = "d".repeat(40);
 const roots: string[] = [];
 afterAll(() => {
   for (const root of roots) rmSync(root, { recursive: true, force: true });
@@ -34,6 +34,7 @@ function fixture(request: LiveReviewCanonicalRequest) {
   const root = mkdtempSync(join(tmpdir(), "ut-rvaum-e2e-"));
   roots.push(root);
   ensureTrackedProjectIdentity(root, "fixture/rvaum-e2e");
+  const exactHead = initBlindReviewRepo(root);
   const memoryPath = join(root, ".ut-tdd", "memory", "feedback-rvaum.md");
   mkdirSync(join(root, ".ut-tdd", "memory"), { recursive: true });
   writeFileSync(
@@ -46,12 +47,16 @@ function fixture(request: LiveReviewCanonicalRequest) {
       "tags: []",
       "updated_at: 2026-12-10T00:00:00.000Z",
       "---",
-      "review task",
+      `blind-oracle: ${BLIND_ORACLE_PATH}`,
     ].join("\n"),
     "utf8",
   );
   // live-dispatch と同じく strict で発行する (rv1- の revision が authorModel を含む v2 digest から導かれる)。
-  const issued = issueReviewRequest({ repoRoot: root, request, strict: true });
+  const issued = issueReviewRequest({
+    repoRoot: root,
+    request: { ...request, exactHead },
+    strict: true,
+  });
   if (!issued.ok) throw new Error(issued.reason);
   const envelope: ClaudeReviewInboxEntry = {
     schemaVersion: "ut-tdd.claude-inbox/v3",
@@ -67,11 +72,11 @@ function fixture(request: LiveReviewCanonicalRequest) {
     requestPath: relative(root, issued.path),
     memoryPath: relative(root, memoryPath),
     pr: request.pr,
-    exactHead: request.exactHead,
+    exactHead,
     reviewRevision: issued.request.reviewRevision,
     authorFamily: request.authorFamily,
   };
-  return { root, memoryPath, envelope };
+  return { root, memoryPath, envelope, head: exactHead };
 }
 
 function stubProvider(provider: "claude" | "codex"): string {
@@ -115,13 +120,13 @@ describe("live review author model end to end (CANDIDATE-U-RVAUM-007/008)", () =
     const request: LiveReviewCanonicalRequest = {
       memoryId: "memory:rvaum-e2e",
       pr: 303,
-      exactHead: head,
+      exactHead: "d".repeat(40),
       reviewRevision: "review-rvaum-e2e-1",
       authorFamily: "codex",
       authorModel: "gpt-6-luna",
       requestedAt: "2026-12-10T00:00:00.000Z",
     };
-    const { root, memoryPath, envelope } = fixture(request);
+    const { root, memoryPath, envelope, head } = fixture(request);
     const stub = stubProvider("claude");
     const previous = process.env.UT_TDD_CLAUDE_BIN;
     process.env.UT_TDD_CLAUDE_BIN = stub;
@@ -173,7 +178,7 @@ describe("live review author model end to end (CANDIDATE-U-RVAUM-007/008)", () =
     const request: LiveReviewCanonicalRequest = {
       memoryId: "memory:rvaum-e2e",
       pr: 304,
-      exactHead: head,
+      exactHead: "d".repeat(40),
       reviewRevision: "review-rvaum-e2e-2",
       authorFamily: "codex",
       authorModel: "gpt-6.1-sol",

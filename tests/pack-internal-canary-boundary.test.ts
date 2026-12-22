@@ -145,6 +145,8 @@ function registeredWorkGuardCommands(root: string): RegisteredCommands {
   };
 }
 
+const BLIND_ORACLE = "docs/governance/canary-review-oracle.md";
+
 describe("#418 Pack-only internal canary boundary (PR-1 / first layer)", () => {
   it("U-ST-PACKCANARY-001: denied/source-only/absolute inputs never reach clean inventory", () => {
     const plan = buildCleanDistributionPlan({
@@ -260,7 +262,10 @@ describe("#418 Pack-only internal canary boundary (PR-1 / first layer)", () => {
       sh(fixture.consumerRoot, "config", "user.email", "test@example.invalid");
       sh(fixture.consumerRoot, "config", "user.name", "UT canary consumer");
       sh(fixture.consumerRoot, "remote", "add", "origin", originRepo);
-      sh(fixture.consumerRoot, "add", "README.md");
+      // blind review の oracle は merge-base (origin/main) の版から読む (#2480 AC-063 b)。
+      mkdirSync(join(fixture.consumerRoot, "docs", "governance"), { recursive: true });
+      writeFileSync(join(fixture.consumerRoot, BLIND_ORACLE), "# Canary review oracle\n", "utf8");
+      sh(fixture.consumerRoot, "add", "README.md", BLIND_ORACLE);
       sh(fixture.consumerRoot, "commit", "--quiet", "-m", "consumer fixture");
       sh(fixture.consumerRoot, "push", "--quiet", "origin", "HEAD:main");
 
@@ -439,7 +444,7 @@ describe("#418 Pack-only internal canary boundary (PR-1 / first layer)", () => {
         "--kind",
         "feedback",
         "--body",
-        "Review the isolated canary consumer fixture.",
+        `blind-oracle: ${BLIND_ORACLE}`,
         "--tags",
         "canary,review",
         "--operation-id",

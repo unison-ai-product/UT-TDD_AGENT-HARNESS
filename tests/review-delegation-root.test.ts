@@ -14,6 +14,7 @@ import {
   executeLiveReviewDelegation,
   resolveLiveReviewDelegationEntrypoint,
 } from "../src/cli/review-live.ts";
+import { BLIND_ORACLE_PATH, BLIND_TASK, commitFiles } from "./support/blind-review-repo.ts";
 import { withReviewHome } from "./support/review-home-fixture.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
@@ -237,10 +238,10 @@ describe("review delegation repository-root custody", () => {
       git(root, ["config", "user.name", "UT-TDD test"]);
       git(root, ["add", "README.md"]);
       git(root, ["commit", "--quiet", "-m", "fixture"]);
+      commitFiles(root, { [BLIND_ORACLE_PATH]: "# oracle\n" }, "oracle");
+      git(root, ["update-ref", "refs/remotes/origin/main", "HEAD"]);
+      commitFiles(root, { "src/a.ts": "export {};\n" }, "head");
 
-      const taskPath = join(root, ".ut-tdd", "memory", "review.md");
-      mkdirSync(dirname(taskPath), { recursive: true });
-      writeFileSync(taskPath, "Review the exact HEAD and emit the required verdict.\n", "utf8");
       const claudeBin = createClaudeStub(root);
       process.env.UT_TDD_CLAUDE_BIN = claudeBin;
       const head = git(root, ["rev-parse", "HEAD"]);
@@ -251,8 +252,8 @@ describe("review delegation repository-root custody", () => {
         args: [
           "--role",
           "blind-reviewer",
-          "--task-file",
-          taskPath,
+          "--task",
+          BLIND_TASK,
           "--review-pr",
           "396",
           "--review-author-model",
