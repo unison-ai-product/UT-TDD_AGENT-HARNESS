@@ -89,8 +89,9 @@ export function verifyTestDesignNamingRootCheckpoint(input: Input) {
     if (
       resolvedHead !== input.exactHead ||
       git(input.repoRoot, "rev-parse", `${input.codemodCommit}^{commit}`) !== input.codemodCommit ||
-      git(input.repoRoot, "merge-base", "--is-ancestor", input.codemodCommit, input.exactHead) !==
-        ""
+      git(input.repoRoot, "merge-base", "--is-ancestor", input.t0Commit, input.codemodCommit) !==
+        "" ||
+      git(input.repoRoot, "merge-base", "--is-ancestor", input.t0Commit, input.exactHead) !== ""
     )
       throw new Error("commit binding invalid");
     if (git(input.repoRoot, "rev-parse", `${input.exactHead}^{tree}`) !== v.actual_tree)
