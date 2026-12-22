@@ -192,12 +192,10 @@ export function extractVerdict(logText: string): Outcome<VerdictExtraction> {
   }
 
   const refactorLine = /^REFACTOR:[ \t]*(.*)$/;
-  const refactorValues = lines
-    .slice(lastVerdictLine + 1)
-    .flatMap((line) => {
-      const match = refactorLine.exec(line);
-      return match ? [match[1].trim()] : [];
-    });
+  const refactorValues = lines.slice(lastVerdictLine + 1).flatMap((line) => {
+    const match = refactorLine.exec(line);
+    return match ? [match[1].trim()] : [];
+  });
   const uniqueRefactorValues = new Set(refactorValues);
   if (refactorValues.some((value) => !isRefactorJudgement(value))) {
     return failure("refactor_judgement_unknown");
