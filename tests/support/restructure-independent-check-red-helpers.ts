@@ -26,8 +26,8 @@ import { headSnapshotRoot, workspaceRead } from "./workspace-roots.ts";
 // Check for the expected missing API before starting the fixture worker. If the file
 // exists, execute it with the fixture repository as process cwd so Node workers do not
 // share or mutate Vitest's live cwd; real loader failures propagate from the child.
-const getCheckerPath = () =>
-  join(headSnapshotRoot(), "src", "restructure", "independent-reference-check.ts");
+const getCheckerPath = (snapshotRoot: string) =>
+  join(snapshotRoot, "src", "restructure", "independent-reference-check.ts");
 const checkerRunner = `
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
@@ -67,7 +67,8 @@ export function check6Batch(
   fixture: CheckReportFixture,
   cases: readonly Check6Case[],
 ): CheckResult[] {
-  const checkerPath = getCheckerPath();
+  const snapshotRoot = headSnapshotRoot();
+  const checkerPath = getCheckerPath(snapshotRoot);
   if (cases.some((c) => c.fixture && c.fixture.repo.dir !== fixture.repo.dir))
     throw new Error("check6Batch cases must share one fixture repository");
   const fixtureRoot = workspaceRead({
@@ -98,7 +99,7 @@ export function check6Batch(
   );
   const dependencyBootstrap = writePinnedNodeDependencyBootstrap({
     path: dependencyBootstrapPath,
-    lockfilePath: join(headSnapshotRoot(), "package-lock.json"),
+    lockfilePath: join(snapshotRoot, "package-lock.json"),
   });
   try {
     const output = execFileSync(
