@@ -5,8 +5,8 @@ executed_at_layer: L7
 artifact_type: test_design
 pair_artifact: docs/design/harness/L6-function-design/redteam-mechanism.md
 parent_doc: docs/design/harness/L6-function-design/redteam-mechanism.md
-status: confirmed
-updated: 2026-12-10
+status: draft
+updated: 2026-12-22
 issue: 2482
 owner: PM
 ---
@@ -15,7 +15,7 @@ owner: PM
 
 ## 1. 位置付け
 
-対になる設計文書は `docs/design/harness/L6-function-design/redteam-mechanism.md` (§3 対応表の検査、§4 攻撃の記録、§5 リリースの gate、§6 PR の再実行、§7 L7 の欄、§11 実経路への接続)。oracle は `CANDIDATE-U-REDTEAM-001`〜`023`。citing test が `main` に入った後の docs PR で正式 ID `U-REDTEAM-*` へ昇格し、番号は変えない。fixture は、無害で明らかに合成の値だけを使う (実在の攻撃手順・認証情報・脆弱性の悪用コードを置かない)。
+対になる設計文書は `docs/design/harness/L6-function-design/redteam-mechanism.md` (§3 対応表の検査、§4 攻撃の記録、§5 リリースの gate、§6 PR の再実行、§7 L7 の欄、§11 実経路への接続)。oracle は `CANDIDATE-U-REDTEAM-001`〜`023`、`028`。citing test が `main` に入った後の docs PR で正式 ID `U-REDTEAM-*` へ昇格し、番号は変えない。fixture は、無害で明らかに合成の値だけを使う (実在の攻撃手順・認証情報・脆弱性の悪用コードを置かない)。
 
 ## 2. fixture の共通の約束
 
@@ -54,3 +54,4 @@ owner: PM
 | CANDIDATE-U-REDTEAM-025 | `emitGuardWithRedTeam`。`artifactProfile` が `source` の repo で、登録簿の file と baseline が無い。gate は評価され、`baseline_missing` で終了コード 1。 |
 | CANDIDATE-U-REDTEAM-026 | `emitGuardWithRedTeam`。consumer repo で、既存の guard の結果が失敗 (`ok` が偽)。出力の `redteam` は `not_applicable` のままで、終了コードは非 0 (not_applicable が既存 guard の失敗を打ち消さない)。 |
 | CANDIDATE-U-REDTEAM-027 | `emitGuardWithRedTeam`。`artifactProfile` が `source` の repo で、baseline の file を残したまま登録簿の file だけを消す。gate は `not_applicable` にならず評価され、失敗して終了コード 1 (登録簿が無いことを理由に適用外へ倒す実装を止める)。 |
+| CANDIDATE-U-REDTEAM-028 | 再編で動いた回帰 test の対応 (機構書 §11)。temp の実 git repository で、base の `tests/redteam-scenarios.test.ts` を head で (a) 一部の行を書き換えて `dev/tests/redteam-scenarios.test.ts` へ移す、(b) 削除する、(c) 中身を空にして移す、(d) 旧 file を消し、別の内容の file を移動先に置く、(e) 旧 file を残したまま移動先へ複製する、(f) 移動表と違う path (`dev/tests/other.test.ts`) へ移す。各状態で port の `renamedPaths` から `movedTests` を作り、baseline が旧 path、登録簿が新 path の fixture で `lintThreatScenarioMap` を呼ぶ。(g) `movedTests` を渡さず (a) の path の組で呼ぶ | (a) `regression_test_removed` は出ない。(b)〜(g) は `regression_test_removed` が出る (detail は baseline の path) |
