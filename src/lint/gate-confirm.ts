@@ -1,7 +1,7 @@
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { resolveVModelRoots } from "../shared/design-root.ts";
+import { listVModelDocPaths, resolveVModelRoots } from "../shared/design-root.ts";
 import { fmValue } from "./shared.ts";
 
 declare const __UT_TDD_BUNDLED__: boolean;
@@ -125,30 +125,15 @@ export function parseConfirmDoc(
   };
 }
 
-function walkMarkdown(dir: string): string[] {
-  if (!existsSync(dir)) return [];
-  const out: string[] = [];
-  for (const entry of readdirSync(dir)) {
-    const p = join(dir, entry);
-    const s = statSync(p);
-    if (s.isDirectory()) out.push(...walkMarkdown(p));
-    else if (entry.endsWith(".md")) out.push(p);
-  }
-  return out;
-}
-
 export function loadGateConfirmDocs(repoRoot: string = process.cwd()): GateConfirmDocs {
   const gateText = readGateAssetText(repoRoot, "docs/governance/gate-design.md");
   const roots = resolveVModelRoots(repoRoot);
-  const designRoot = join(repoRoot, roots.designRoot);
-  const testRoot = join(repoRoot, roots.testDesignRoot);
-  const docs: ConfirmDoc[] = [];
-  for (const p of walkMarkdown(designRoot)) {
-    docs.push(parseConfirmDoc(p, readFileSync(p, "utf8"), "design"));
-  }
-  for (const p of walkMarkdown(testRoot)) {
-    docs.push(parseConfirmDoc(p, readFileSync(p, "utf8"), "test-design"));
-  }
+  const load = (root: string, kind: ConfirmDoc["kind"]): ConfirmDoc[] =>
+    listVModelDocPaths(repoRoot, root).map((path) => {
+      const file = join(repoRoot, path);
+      return parseConfirmDoc(file, readFileSync(file, "utf8"), kind);
+    });
+  const docs = [...load(roots.designRoot, "design"), ...load(roots.testDesignRoot, "test-design")];
   return { gateText, docs };
 }
 

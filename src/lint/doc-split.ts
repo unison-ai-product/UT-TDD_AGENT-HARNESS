@@ -5,7 +5,7 @@
  * root は呼び出し側が `resolveVModelRoots` で解決して渡す (consumer-doc-split.md §2、#2876)。
  */
 
-import { isHarnessDesignRoot, type VModelRoots } from "../shared/design-root.ts";
+import { isHarnessDesignRoot, isVModelDocPath, type VModelRoots } from "../shared/design-root.ts";
 import { fmValue } from "./shared.ts";
 
 export type DocClass = "l6-topic" | "l7-topic" | "layer-doc";
@@ -86,16 +86,19 @@ const normalizePath = (path: string): string => path.replaceAll("\\", "/");
 const under = (path: string, root: string): boolean =>
   path.startsWith(`${normalizePath(root).replace(/\/+$/, "")}/`);
 
-/** 種別の規則は doc-split-gate.md §2。root の接頭辞だけを `roots` から作る (consumer-doc-split.md §2)。 */
+/**
+ * 種別の規則は doc-split-gate.md §2。root の接頭辞だけを `roots` から作る (consumer-doc-split.md §2)。
+ * 旧 root に残る登録済みの文書も対象に含める (vmodel-root-dual-candidate.md §4.3)。
+ */
 export function classifyDoc(path: string, roots: VModelRoots): DocClass | null {
   const normalized = normalizePath(path);
   if (!normalized.endsWith(".md")) return null;
   if (under(normalized, `${roots.designRoot}/${L6_DIR}`)) return "l6-topic";
-  if (under(normalized, roots.testDesignRoot)) {
+  if (isVModelDocPath(normalized, roots.testDesignRoot)) {
     const name = normalized.slice(normalized.lastIndexOf("/") + 1);
     return name.startsWith("L7-") ? "l7-topic" : "layer-doc";
   }
-  return under(normalized, roots.designRoot) ? "layer-doc" : null;
+  return isVModelDocPath(normalized, roots.designRoot) ? "layer-doc" : null;
 }
 
 /** フェンスの外にある行だけを返す (行頭が 3 個のバッククォートの行で開閉する)。 */

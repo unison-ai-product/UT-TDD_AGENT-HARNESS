@@ -4,9 +4,14 @@
  * 読み取りだけを行い、harness.db にも `.ut-tdd/` にも書かない。読めない入力は fail-close の finding にする。
  */
 
-import { type Dirent, existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { resolveVModelRoots, selectVModelRoots, type VModelRoots } from "../shared/design-root.ts";
+import {
+  listVModelDocPaths,
+  resolveVModelRoots,
+  selectVModelRoots,
+  type VModelRoots,
+} from "../shared/design-root.ts";
 import { boundedGit, fileAtCommit, mergeBaseCommit, showAtCommit } from "./bounded-git.ts";
 import {
   analyzeDocSplit,
@@ -32,28 +37,21 @@ export function loadDocSplitSources(repoRoot: string): {
   const roots = resolveVModelRoots(repoRoot);
   const sources: DocSplitSource[] = [];
   const unreadable: string[] = [];
-  const visit = (relative: string): void => {
-    let entries: Dirent[];
+  for (const root of new Set([roots.designRoot, roots.testDesignRoot])) {
+    let paths: string[];
     try {
-      entries = readdirSync(join(repoRoot, relative), { withFileTypes: true });
+      paths = listVModelDocPaths(repoRoot, root);
     } catch {
-      unreadable.push(relative);
-      return;
+      unreadable.push(root);
+      continue;
     }
-    for (const entry of [...entries].sort((a, b) => (a.name < b.name ? -1 : 1))) {
-      const path = `${relative}/${entry.name}`;
-      if (entry.isDirectory()) visit(path);
-      else if (entry.isFile() && classifyDoc(path, roots) !== null) {
-        try {
-          sources.push({ path, text: readFileSync(join(repoRoot, path), "utf8") });
-        } catch {
-          unreadable.push(path);
-        }
+    for (const path of paths) {
+      try {
+        sources.push({ path, text: readFileSync(join(repoRoot, path), "utf8") });
+      } catch {
+        unreadable.push(path);
       }
     }
-  };
-  for (const root of new Set([roots.designRoot, roots.testDesignRoot])) {
-    if (existsSync(join(repoRoot, root))) visit(root);
   }
   return { sources, unreadable };
 }

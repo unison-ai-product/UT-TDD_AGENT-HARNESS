@@ -1,10 +1,14 @@
 import { createHash } from "node:crypto";
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { basename, join, relative } from "node:path";
 import { parse as parseYaml } from "yaml";
 import { isValidSubDocForLayer } from "../schema/index.ts";
 import { isSecretLike } from "../secret.ts";
-import { resolveVModelRoots, withPlacedAuthoringPaths } from "../shared/design-root.ts";
+import {
+  listVModelDocPaths,
+  resolveVModelRoots,
+  withPlacedAuthoringPaths,
+} from "../shared/design-root.ts";
 import { dualRootDirs } from "../shared/dual-root-docs.ts";
 import { stableId } from "../stable-id.ts";
 import type { HarnessDb } from "./index.ts";
@@ -387,20 +391,6 @@ function sourceKind(path: string): SpecIrSourceKind | null {
   return null;
 }
 
-function walkMarkdown(root: string): string[] {
-  if (!existsSync(root)) return [];
-  const entries = readdirSync(root)
-    .map((name) => join(root, name))
-    .sort();
-  const files: string[] = [];
-  for (const entry of entries) {
-    const stat = statSync(entry);
-    if (stat.isDirectory()) files.push(...walkMarkdown(entry));
-    if (stat.isFile() && entry.endsWith(".md")) files.push(entry);
-  }
-  return files;
-}
-
 const GOVERNANCE_SPEC_SOURCES = [
   "docs/governance/vmodel-document-catalog.md",
   "docs/governance/vmodel-document-scale-profiles.md",
@@ -419,8 +409,9 @@ export function loadSpecIrSources(repoRoot: string): SpecIrSource[] {
   const roots = resolveVModelRoots(repoRoot);
   const canonicalSourcePaths = [
     ...GOVERNANCE_SPEC_SOURCES.flatMap((path) => firstPlacedFile(repoRoot, dualRootDirs(path))),
-    ...walkMarkdown(join(repoRoot, roots.designRoot)),
-    ...walkMarkdown(join(repoRoot, roots.testDesignRoot)),
+    ...[roots.designRoot, roots.testDesignRoot]
+      .flatMap((root) => listVModelDocPaths(repoRoot, root))
+      .map((path) => join(repoRoot, path)),
   ];
   const readSource = (absolutePath: string): SpecIrSource[] => {
     const path = normalizePath(relative(repoRoot, absolutePath));
