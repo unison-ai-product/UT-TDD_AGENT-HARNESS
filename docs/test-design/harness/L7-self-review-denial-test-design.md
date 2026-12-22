@@ -14,7 +14,7 @@ owner: PM
 
 ## 1. 位置付け
 
-対になる設計文書は `docs/design/harness/L6-function-design/self-review-denial.md` の §4 方式、§5 不変条件、§6 単体契約である。共有の `docs/test-design/harness/L7-unit-test-design.md` には索引行を足さない。本書は候補の oracle `CANDIDATE-U-SRDEN-001`〜`021` を記録する。正式 ID `U-SRDEN-*` への昇格は、citing test が main に入った後の docs PR で行う。
+対になる設計文書は `docs/design/harness/L6-function-design/self-review-denial.md` の §4 方式、§5 不変条件、§6 単体契約である。共有の `docs/test-design/harness/L7-unit-test-design.md` には索引行を足さない。本書は候補の oracle `CANDIDATE-U-SRDEN-001`〜`025` を記録する。正式 ID `U-SRDEN-*` への昇格は、citing test が main に入った後の docs PR で行う。
 
 ## 2. fixture
 
@@ -48,6 +48,10 @@ owner: PM
 | `CANDIDATE-U-SRDEN-019` | (b) oracle と diff が取れなければ拒否する | 入力: 空の配列、`docs/` の対象外の path、`..` を含む path、merge-base に無い path (head で新設した文書)、手元に無い head。期待: 順に前の 4 件が `blind_oracle_unavailable`、最後が `blind_diff_unavailable` で、起動 0 回。反例: 読めない oracle を空にして起動する実装。レベル: unit。 |
 | `CANDIDATE-U-SRDEN-020` | (b) 識別の無い blind 委譲と対照 | 入力: review 識別の無い `--role blind-reviewer`、および `--role reviewer` の自由文。期待: 前者は `blind_review_identity_required` で起動 0 回。後者は従来どおり自由文が渡る。反例: 識別を外すと自由文が通る実装、全 lane を拒否する実装。レベル: unit。 |
 | `CANDIDATE-U-SRDEN-021` | (b) live 経路は oracle の path だけを渡す | 入力: `consumeLiveReview` に、claim の行と `blind-oracle:` の行を持つ依頼 memory、および `blind-oracle:` の行が無い memory。期待: 前者の `runReview` の task は `oraclePaths` の JSON だけで claim を含まない。後者は `blind_oracle_missing` で `runReview` は 0 回。反例: memory の file をそのまま `--task-file` に渡す現状の実装。レベル: unit。 |
+| `CANDIDATE-U-SRDEN-022` | (b) 再検対象は custody から導く | 入力: head H1 で指摘 A の FLAG を `projectReviewVerdict` で記録し、その worktree を消してから、別の linked worktree の本番入口で H2 を review する。H1 の verdict は `ATTACK:` 行と固有の散文を持つ。期待: 子の stdin の再検対象の節は `prev-1` の A、H1、H1 から H2 の差分を持ち、`ATTACK:` の内容と散文を含まない。packet の 3 項目は初回と同じ形である。反例: 呼び出し元の task から指摘を受ける実装、worktree 内の receipt だけを読む実装。レベル: unit。 |
+| `CANDIDATE-U-SRDEN-023` | (b) A は是正済み、無関係な B は non-blocking | 入力: 022 の再検で (a) `VERDICT: PASS` と `FINDING[preference]:` の B (既存欠陥)、(b) `VERDICT: FLAG` と接頭辞の無い `FINDING[correctness]:` の B。期待: (a) は receipt が PASS か PASS-WEAK で `blockingFindings` は空。(b) は `rereview_finding_unscoped` で receipt なし。反例: B を blocking の receipt にする実装。レベル: unit。 |
+| `CANDIDATE-U-SRDEN-024` | (b) 未是正と回帰は blocking のまま | 入力: 再検で `prev-1:` の FLAG、`regression:` の FLAG、`prev-9:` の FLAG、`POLICY: VIOLATION` を持つ接頭辞なしの FLAG。期待: 順に receipt は FLAG、FLAG、`rereview_finding_unscoped`、FLAG。反例: 再検の FLAG を全部落とす実装、policy の早期終了を拒否する実装。レベル: unit。 |
+| `CANDIDATE-U-SRDEN-025` | (b) 前回の記録が導けない場合 | 入力: (a) 壊れた行を持つ audit、(b) 前回の head の object が無い repo、(c) 記録が無い PR、他の PR の FLAG だけがある audit。期待: (a)(b) は `blind_rereview_unavailable` で起動 0 回。(c) は再検対象の節なしで起動し、接頭辞の検査をしない。反例: 読めない audit を初回扱いにする実装、他の PR の指摘を混ぜる実装。レベル: unit。 |
 
 ## 4. 既存テストとの関係
 
