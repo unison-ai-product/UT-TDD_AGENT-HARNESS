@@ -20,8 +20,12 @@ import {
   validateCommitRef,
 } from "../github/git-diff.ts";
 import type { PolicyGuardConfig } from "../github/policy-guard.ts";
-import { isPolicyTargetPath } from "../github/policy-guard.ts";
-import { DEFAULT_POLICY_GUARD_CONFIG, POLICY_STATUS_CONTEXT } from "../github/policy-guard-cli.ts";
+import { isPolicyDocument, isPolicyTargetPath } from "../github/policy-guard.ts";
+import {
+  DEFAULT_POLICY_GUARD_CONFIG,
+  POLICY_STATUS_CONTEXT,
+  readUniquePlacement,
+} from "../github/policy-guard-cli.ts";
 import {
   buildLedgerRowSection,
   DECISION_LEDGER_PATH,
@@ -75,12 +79,12 @@ function ledgerRowSections(input: {
   config: PolicyGuardConfig;
 }): string[] {
   const { git, commits, pr, paths, config } = input;
-  if (!paths.includes(config.policyPath)) return [];
-  const policy = readBlob(git, commits.head, config.policyPath);
+  if (!paths.some((path) => isPolicyDocument(path, config))) return [];
+  const policy = readUniquePlacement(git, commits.head, config.policyPath);
   return [
     buildLedgerRowSection(
       {
-        ledgerText: readBlob(git, commits.mergeBase, DECISION_LEDGER_PATH),
+        ledgerText: readUniquePlacement(git, commits.mergeBase, DECISION_LEDGER_PATH),
         policyHeadDigest: policy === null ? null : sha256Hex(policy),
       },
       {
@@ -114,7 +118,7 @@ export function prepareReviewPolicy(input: {
     const headCommit = resolveCommit(input.git, input.head);
     const mergeBase = resolveMergeBase(input.git, resolveCommit(input.git, baseRef), headCommit);
     // PR 自身が変えたポリシー文書で自分を判定させないため、ポリシー文書は merge-base の版を読む。
-    const policyText = readBlob(input.git, mergeBase, config.policyPath);
+    const policyText = readUniquePlacement(input.git, mergeBase, config.policyPath);
     if (policyText === null) return { kind: "unavailable", reason: "policy_document_unreadable" };
     const changedTexts: ChangedPolicyText[] = [];
     for (const path of paths.sort()) {

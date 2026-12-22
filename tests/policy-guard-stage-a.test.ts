@@ -229,6 +229,58 @@ describe("段 A: baseline の引き上げ (HP-002)", () => {
   });
 });
 
+describe("段 A: 再編後の配置 (dev/docs/) でも検査対象が減らない (#2868)", () => {
+  const relocated = (path: string) => `dev/${path}`;
+
+  it("CANDIDATE-U-HPG-008: 新配置の統制文書・候補・guard 自身の設計も対象、対象外の path は拾わない", () => {
+    for (const path of [
+      "docs/governance/candidates/v4-roadmap/a.json",
+      "docs/governance/operating-rules-general.md",
+      "docs/governance/dependency-registry.json",
+      "docs/design/harness/L6-function-design/harness-policy-guard.md",
+    ]) {
+      for (const placed of [path, relocated(path)])
+        expect(checkPolicyStageA(input({ changes: [modified(placed)] })).targeted, placed).toBe(
+          true,
+        );
+    }
+    // 移動表の keep で旧配置に残る file も対象のまま。
+    const kept = "docs/governance/candidates/v4-roadmap/migration/a.json";
+    expect(checkPolicyStageA(input({ changes: [modified(kept)] })).targeted).toBe(true);
+    for (const path of [
+      "dev/docs/design/harness/L6-function-design/x.md",
+      "dev/docs/test-design/harness/L7-unit/x.md",
+      "dev/CLAUDE.md",
+      "dev/dev/docs/governance/x.md",
+      "product/docs/governance/x.md",
+      "dev/tests/docs/governance/x.md",
+    ])
+      expect(checkPolicyStageA(input({ changes: [modified(path)] })).targeted, path).toBe(false);
+  });
+
+  it("CANDIDATE-U-HPG-009: 新配置のポリシー文書の変更も HP-008 (設定が旧・新どちらの path でも)", () => {
+    for (const policyPath of [DEFAULT.policyPath, relocated(DEFAULT.policyPath)])
+      for (const path of [DEFAULT.policyPath, relocated(DEFAULT.policyPath)]) {
+        const config = { ...DEFAULT, policyPath };
+        const result = checkPolicyStageA(input({ config, changes: [modified(path)] }));
+        expect(ids(result), `${policyPath} <- ${path}`).toEqual(["HP-008"]);
+      }
+  });
+
+  it("CANDIDATE-U-HPG-005: 新配置の baseline の引き上げも failure、redteam の台帳は除外のまま", () => {
+    const raise = (path: string) =>
+      checkPolicyStageA(
+        input({ changes: [modified(path)], baselines: [baseline(path, { a: 1 }, { a: 2 })] }),
+      );
+    expect(ids(raise("dev/docs/governance/code-size-baseline.json"))).toEqual(["HP-002"]);
+    for (const path of [
+      "docs/governance/redteam-baseline.json",
+      "dev/docs/governance/redteam-baseline.json",
+    ])
+      expect(raise(path), path).toMatchObject({ targeted: true, state: "pending" });
+  });
+});
+
 describe("段 A: 対象判定と設定", () => {
   it("CANDIDATE-U-HPG-008: src と test-design だけの PR は対象外で success、対象で違反なしは pending", () => {
     const outside = checkPolicyStageA(

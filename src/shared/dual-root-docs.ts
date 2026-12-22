@@ -57,6 +57,16 @@ export function placedDocId(path: string): string {
   return path;
 }
 
+/**
+ * 同じ文書 ID を持つ旧・新の path を、渡した path を先頭にして返す (dev/ を付け外しする移動だけ)。
+ * 移動しない path は自分自身だけになる。
+ */
+export function dualRootPlacements(path: string): string[] {
+  const id = placedDocId(path);
+  const oldForm = id.startsWith(NEW_ROOT_PREFIX) ? id.slice(NEW_ROOT_PREFIX.length) : id;
+  return [...new Set([path, ...dualRootDirs(oldForm)])].filter((form) => placedDocId(form) === id);
+}
+
 function walk(dir: string, ext: RegExp, acc: string[]): void {
   let entries: Dirent[];
   try {

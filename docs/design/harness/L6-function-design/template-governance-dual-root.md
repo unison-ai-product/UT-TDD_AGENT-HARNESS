@@ -9,6 +9,7 @@ pair_artifact: docs/test-design/harness/L7-template-governance-dual-root-test-de
 related_l0: docs/governance/ut-tdd-agent-harness-concept_v3.1.md
 next_pair_freeze: L7
 issue: 2876
+updated: 2026-12-22
 ---
 
 > **L6 contract marker**: issue #2876 の束 A5 の契約である。配布 template の source、asset-drift が読む skills・prompts の root、governance の file を、#2237 工程④ (移動) の前後の両方の配置で同じ件数・同じ結果で読むための規則を定める。`vmodel-root-dual-candidate.md` §1 が「別の契約」として対象外にした部分を本書が持つ。oracle (CANDIDATE-U-TGROOT-001〜) は `docs/test-design/harness/L7-template-governance-dual-root-test-design.md` が固定する。実装は本書の凍結後に別 PR で行う (設計の PR と code の PR を分ける)。
@@ -23,6 +24,7 @@ issue: 2876
 | --- | --- | --- |
 | `docs/templates/vmodel/L<n>-*.md` | `product/parts/templates/design/` と `product/parts/templates/test-design/` (層番号の振り直しあり。例: `L8-integration-test-design.md` → `test-design/L9-integration-test-design.md`) | TPR-060〜074 (layer-files) |
 | `docs/templates/vmodel/README.md`・`optional/`・`review-examples/` | `product/parts/templates/README.md`・`optional/`・`review-examples/` | TPR-076〜078 |
+| `docs/templates/github/` | `product/parts/templates/github/` | TPR-003 |
 | `skills/` | `product/parts/skills/` | TPR-001 |
 | `docs/templates/prompts/` | `product/parts/templates/prompts/` | TPR-004 |
 | `docs/governance/` | `dev/docs/governance/` (`candidates/v4-roadmap/migration/` は keep で残る) | TPR-020 |
@@ -51,6 +53,18 @@ issue: 2876
 - 例外: `pack-build-inputs.ts` は両方に実在するとき `pack_build_input_mapping_duplicate` で止める (`pack-build-inputs.md` の既存の契約)。release の入力は一意でなければならないため、本書はこれを変えない。
 
 ## 3. 配布 template の source (決定 2)
+
+### 3.0 GitHub CI policy と setup template の source root (TPR-003)
+
+`docs/templates/github/` は product placement table で `product/parts/templates/github/` に移動する。`docs/templates/adapter/` は TRN-011 で旧位置に残る。source checkout の読み手は旧 root の存在だけで探索を終えず、次の規則で file ごとに入力を解決する。
+
+- CI policy の GitHub template 候補には source・Pack の両 profile とも C1 path `docs/templates/github/...` を含める。`runtimeProfile === "source"` のときだけ `resolveTemplateSourcePath` を使って配置表の新 root を候補にし、Pack profile では C1 候補を維持して `product/parts/...` を候補に加えない。runtime workflow と source-only attestation workflow の条件は変えない。
+- `loadTemplates` は存在する `BUILTIN_GITHUB_TEMPLATES` を基底とする。`isHarnessSourceCheckout(repoRoot)` が真のときだけ、GitHub templates の root を `placedRootDir("docs/templates/github")` で解決する。同一 key が新旧両配置にある場合は新配置の内容を選び、新配置だけ・旧配置だけの key もそれぞれ採る。root の走査順は契約しない。adapter templates は TRN-011 の旧 root を維持する。非 source checkout では配置表上の source root を探索しない。実在する consumer 独自 docs template は同一 key の builtin を上書きする。
+- source の `GithubWorkflowDoc.file` は C1 の論理識別子を維持する。新配置から内容を読んだ場合も `docs/templates/github/...` を返す。これは診断・違反報告 path と既存 consumer contract の識別子であり、実ファイル所在は解決関数の内部で使う。
+- 新 root に無い key は旧 root、双方に無ければ存在する builtin が供給する。loader は template 欠落で新しい拒否を行わない。必要な移行対象集合の減少は、L7 の独立期待値との比較で検出する。
+- 旧 root に無関係な file だけが残り、新 root から必要 key が欠落しても loader は拒否しない。欠落検出はテストが独立に固定した期待 key・content・role/profile と比較して行い、builtin へのすり替わりも同じ比較で検出する。導入先の出力 path は変更しない。
+
+この規則は #2876 の配置移行を source checkout の template 読込へ適用する。L7 `CANDIDATE-U-TGROOT-009` が旧/新混在、完全移行、template 減少、Pack consumer 偽 product tree を対照する。
 
 ### 3.1 file 単位の解決
 
@@ -101,3 +115,4 @@ issue: 2876
 | dir の写し | `placedRootDir(oldRel) => string \| null` | なし | path 形の行がちょうど 1 つならその target、それ以外は `null` | 行の定数だけを読む | CANDIDATE-U-TGROOT-005 |
 | asset の root | `loadAssetDriftInput(repoRoot)` と `analyzeAssetDrift(loadAssetDriftInput(repoRoot))` | なし | 旧配置と移動後の配置で、件数・root 数・違反が同じ。両方あれば新配置 | 判定規則は不変 | CANDIDATE-U-TGROOT-006、CANDIDATE-U-TGROOT-007 |
 | 実 repo | 上の各関数 | HEAD snapshot root | C1 名が全て実 file に解決し、skill が下限以上ある | root の文字列を test に書かない | CANDIDATE-U-TGROOT-008 |
+| GitHub/setup template source root | `loadGithubCiPolicyDocs`、`loadTemplates` | source と Pack consumer の repo root | role/profile/key と C1 診断識別子を保つ。source は新配置を優先し、file 単位で旧配置へ fallback。Pack は偽 product tree を無視し、builtin / consumer docs の優先を保つ | 旧 template だけ/新だけ/双方/欠落と Pack の配置を分けて選択 | CANDIDATE-U-TGROOT-009 |
