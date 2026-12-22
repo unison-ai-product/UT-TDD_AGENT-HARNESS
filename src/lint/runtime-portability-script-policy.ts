@@ -21,6 +21,8 @@ export const ALLOWED_NODE_SCRIPTS = new Set([
   ...["005", "005b"].map((id) => `scripts/at-canary-upgrade-${id}.mjs`),
   // UTV4-AC-083 restructure upgrade acceptance (#2421): standalone Node script run by tests/restructure-upgrade-acceptance.test.ts.
   "scripts/at-restructure-upgrade-083.mjs",
+  // 共通の実証シナリオ ランナー (#2470): 受入の証跡を取る standalone の Node script。
+  "scripts/scenario-run.mjs",
   "scripts/ci-unit-selection.mjs",
   // 6 単位の各ジョブの完了印を書く (#2524、L6 ci-unit-selection §13)。
   "scripts/ci-unit-done.mjs",

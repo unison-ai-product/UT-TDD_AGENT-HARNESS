@@ -1,3 +1,4 @@
+import { canonicalModelId } from "./canonical-model-id.ts";
 import { MODEL_IDS } from "./model-policy.ts";
 
 type Family = "codex" | "claude";
@@ -9,9 +10,10 @@ type Family = "codex" | "claude";
 export function authorModelDenial(authorFamily: Family, authorModel: unknown): string | undefined {
   if (typeof authorModel !== "string" || !authorModel.trim()) return "review_author_model_required";
   const idsOf = (family: Family): readonly string[] => Object.values(MODEL_IDS[family]);
-  if (idsOf(authorFamily).includes(authorModel)) return undefined;
+  const id = canonicalModelId(authorModel);
+  if (idsOf(authorFamily).includes(id)) return undefined;
   const other: Family = authorFamily === "codex" ? "claude" : "codex";
-  return idsOf(other).includes(authorModel)
+  return idsOf(other).includes(id)
     ? "review_author_model_family_mismatch"
     : "review_author_model_unknown";
 }

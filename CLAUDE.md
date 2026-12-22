@@ -68,7 +68,7 @@ ADR-001 に従い、UT-TDD の実装言語は TypeScript/Node とする。旧 W1
 「PO 判断必須」「PO 承認待ち」「PO が決める」と記載して作業を止める前に、必ず
 `ut-tdd advisor --decision <kind> --current-model <current-model> --execute --task "<判断内容>"`
 で第三者判断を得る。設計・進行・優先順位・UI/UX は
-`claude-fable-5-2`、実装方式・技術的トラブルシュートは `gpt-6.1-sol` へrouteする
+`fable`、実装方式・技術的トラブルシュートは `gpt-6.1-sol` へrouteする
 (正規の `--decision design|progress|uiux|implementation|troubleshooting` を使う)。
 advisor結果は前提をrepo実測で検証し、下記の高影響境界に該当せず、既存の層・責務・契約から
 一意に決まるなら、AIランタイムが技術判断として決定・記録して作業を継続する。advisor相談を

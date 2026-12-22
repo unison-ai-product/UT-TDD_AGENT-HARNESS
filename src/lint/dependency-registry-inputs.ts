@@ -5,6 +5,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { DECISION_LEDGER_PATH } from "../shared/decision-ledger.ts";
+import { mergeBaseCommit, showAtCommit } from "./bounded-git.ts";
 import { verifyDependencyDecisions } from "./dependency-decision-provenance.ts";
 import {
   analyzeDependencyRegistry,
@@ -14,7 +15,6 @@ import {
   inspectDependencyRegistry,
   type NewDependency,
 } from "./dependency-registry.ts";
-import { mergeBaseCommit, showAtCommit } from "./doc-split-inputs.ts";
 
 export const DEPENDENCY_REGISTRY_PATH = "docs/governance/dependency-registry.json";
 

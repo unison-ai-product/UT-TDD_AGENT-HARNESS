@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { catalogAutomationAssets, scanSkillCatalog } from "../src/assets/catalog.ts";
+import { placedRootDir } from "../src/shared/design-root.ts";
 import { defaultHarnessDbPath, openHarnessDb } from "../src/state-db/index.ts";
 import { migrate, rowCounts } from "../src/state-db/migration.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
@@ -189,6 +190,64 @@ describe("IT-ASSET-04: in-memory skill catalog scan", () => {
       ]);
       expect(existsSync(join(repo, ".ut-tdd"))).toBe(false);
     } finally {
+      removeTestTree(repo);
+    }
+  });
+
+  it("reads actual skills from the placed product root for both catalogs", () => {
+    const repo = mkdtempSync(join(tmpdir(), "ut-placed-skill-catalog-"));
+    const placedRoot = placedRootDir("skills");
+    if (!placedRoot) throw new Error("skills placement root is unavailable");
+    const db = openHarnessDb(":memory:");
+    try {
+      migrate(db);
+      mkdirSync(join(repo, "skills"), { recursive: true });
+      mkdirSync(join(repo, placedRoot), { recursive: true });
+      writeFileSync(join(repo, "package.json"), '{"utTdd":{"artifactProfile":"source"}}', "utf8");
+      writeFileSync(
+        join(repo, placedRoot, "testing.md"),
+        "---\nname: testing\nskill_type: testing\ncategory: domain\n---\n# Testing\n",
+        "utf8",
+      );
+
+      const scan = scanSkillCatalog({ repoRoot: repo });
+      const catalog = catalogAutomationAssets({ repoRoot: repo, db });
+
+      expect(scan.scannedRoots).toEqual([placedRoot]);
+      expect(scan.entries.map((entry) => entry.path)).toEqual([`${placedRoot}/testing.md`]);
+      expect(scan.findings).toEqual([]);
+      expect(catalog.assets).toContain("skill:testing");
+      expect(catalog.findings).toEqual([]);
+    } finally {
+      db.close();
+      removeTestTree(repo);
+    }
+  });
+
+  it("ignores a product-shaped skills directory in a pack checkout", () => {
+    const repo = mkdtempSync(join(tmpdir(), "ut-pack-skill-catalog-"));
+    const placedRoot = placedRootDir("skills");
+    if (!placedRoot) throw new Error("skills placement root is unavailable");
+    const db = openHarnessDb(":memory:");
+    try {
+      migrate(db);
+      mkdirSync(join(repo, placedRoot), { recursive: true });
+      writeFileSync(join(repo, "package.json"), '{"utTdd":{"artifactProfile":"pack"}}', "utf8");
+      writeFileSync(
+        join(repo, placedRoot, "testing.md"),
+        "---\nname: testing\nskill_type: testing\ncategory: domain\n---\n# Testing\n",
+        "utf8",
+      );
+
+      const scan = scanSkillCatalog({ repoRoot: repo });
+      const catalog = catalogAutomationAssets({ repoRoot: repo, db });
+
+      expect(scan.scannedRoots).toEqual(["docs/skills"]);
+      expect(scan.entries).toEqual([]);
+      expect(scan.findings.map((finding) => finding.kind)).toContain("empty-catalog");
+      expect(catalog.assets).not.toContain("skill:testing");
+    } finally {
+      db.close();
       removeTestTree(repo);
     }
   });
