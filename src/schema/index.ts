@@ -283,7 +283,8 @@ export function modelProviderFromId(modelId: string | undefined): ModelProvider 
     normalized.startsWith("anthropic") ||
     normalized.includes("sonnet") ||
     normalized.includes("opus") ||
-    normalized.includes("haiku")
+    normalized.includes("haiku") ||
+    normalized === "fable"
   ) {
     return "claude";
   }

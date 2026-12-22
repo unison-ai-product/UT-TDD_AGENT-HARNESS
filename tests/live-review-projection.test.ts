@@ -301,7 +301,7 @@ describe("live review projection (U-RVATT-023..026)", () => {
           "--review-author-family",
           "codex",
           "--review-author-model=gpt-6-luna",
-          "--model=claude-opus-5-5",
+          "--model=opus",
           "--review-memory-id",
           "memory:d3a",
           "--execute",
