@@ -7,6 +7,7 @@ import {
   loadGithubCiPolicyDocs,
   resolveGithubCiRuntimeProfile,
 } from "../src/lint/load-github-ci-policy-docs.ts";
+import { placedAuthoringSourcePath } from "../src/shared/design-root.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
 const workflow = "name: fixture\njobs: {}\n";
@@ -54,6 +55,31 @@ describe("GitHub CI policy document loader", () => {
         ["setup-builtin:common/harness-check.yml", "setup_builtin", "source"],
       ]);
       expect(docs.every((doc) => doc.content === workflow)).toBe(true);
+    } finally {
+      removeTestTree(repo);
+    }
+  });
+
+  it("keeps C1 file identifiers while source reads moved template contents and Pack ignores product paths", () => {
+    const repo = makeWorkflowTree();
+    try {
+      const oldPath = "docs/templates/github/common/harness-check.yml";
+      const movedPath = placedAuthoringSourcePath(oldPath);
+      expect(movedPath).not.toBeNull();
+      const moved = join(repo, movedPath as string);
+      mkdirSync(join(moved, ".."), { recursive: true });
+      writeFileSync(moved, "MOVED-SOURCE\n");
+      writeFileSync(join(repo, oldPath), "OLD-SOURCE\n");
+      const source = loadGithubCiPolicyDocs({ repoRoot: repo, runtimeProfile: "source" });
+      expect(source.find((doc) => doc.role === "source_template")).toMatchObject({
+        file: oldPath,
+        content: "MOVED-SOURCE\n",
+      });
+      const pack = loadGithubCiPolicyDocs({ repoRoot: repo, runtimeProfile: "pack" });
+      expect(pack.find((doc) => doc.role === "source_template")).toMatchObject({
+        file: oldPath,
+        content: "OLD-SOURCE\n",
+      });
     } finally {
       removeTestTree(repo);
     }

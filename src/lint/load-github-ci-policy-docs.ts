@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { resolveTemplateSourcePath } from "../shared/design-root.ts";
 
 export interface GithubWorkflowDoc {
   file: string;
@@ -34,8 +35,12 @@ export function loadGithubCiPolicyDocs(input: LoadGithubCiPolicyDocsInput): Gith
     relativeFile: string,
     role: GithubWorkflowDoc["role"],
     profile: GithubWorkflowDoc["profile"],
+    resolveSourcePlacement = false,
   ) => {
-    const absoluteFile = join(repoRoot, relativeFile);
+    const sourceFile = resolveSourcePlacement
+      ? resolveTemplateSourcePath(repoRoot, relativeFile)
+      : relativeFile;
+    const absoluteFile = join(repoRoot, sourceFile);
     if (!existsSync(absoluteFile)) return;
     candidates.push({
       file: relativeFile.replaceAll("\\", "/"),
@@ -51,11 +56,13 @@ export function loadGithubCiPolicyDocs(input: LoadGithubCiPolicyDocsInput): Gith
     join("docs", "templates", "github", "common", "harness-check.yml"),
     "source_template",
     "source",
+    input.runtimeProfile === "source",
   );
   addCandidate(
     join("docs", "templates", "github", "common", "pack-harness-check.yml"),
     "pack_template",
     "pack",
+    input.runtimeProfile === "source",
   );
   if (input.setupBuiltinWorkflow !== undefined) {
     candidates.push({
