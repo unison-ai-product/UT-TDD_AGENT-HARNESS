@@ -71,14 +71,14 @@ AcCondition = {
 ### 4.1 manifest の読み込み (`loadScenarioManifest`)
 
 - manifest は `tests/fixtures/scenarios/<scenario>.json` に置く素の JSON (新しい schema 機構は足さず、型の検査は関数内で行う)。
-- 拒否する入力: step の `id` 重複 (`scenario_step_duplicate`)、`observes` が存在しない step を指す (`scenario_observes_unknown_step`)、`observes` が空で `inapplicable` も無い (`scenario_condition_unobserved`)、`cmd` が空 (`scenario_step_empty`)。
+- 拒否する入力: step の `id` 重複 (`scenario_step_duplicate`)、`acs` の `(ac, condition)` の組の重複 (`scenario_condition_duplicate`。統合せず拒否する。§4.3 の投影で片方の `observes` が消えるため)、`observes` が存在しない step を指す (`scenario_observes_unknown_step`)、`observes` が空で `inapplicable` も無い (`scenario_condition_unobserved`)、`cmd` が空 (`scenario_step_empty`)。
 - `cmd` の各要素は `acceptance-human-step` と同じ語彙の検査を通す。人手の操作を前提にする語を含む場合は `scenario_human_step` で拒否する。
 - 未知の鍵は拒否する (`scenario_unknown_key`)。
 
 ### 4.2 実行 (`runScenario`)
 
 - run-id は `<scenario>-<UTC yyyymmddThhmmss>-<main の短縮 SHA>`。main の SHA は実行時の exact HEAD で、取れなければ `EXIT.INPUT` で止める (版を特定できない実行は証跡にしない)。
-- 生ログ root は `--evidence <abs>` で受け、`validateEvidenceRoot` を通す。root の下に `<run-id>/` を新規に作り、既存なら `EXIT.INPUT` (上書きしない)。
+- 生ログ root は `--evidence <abs>` で受け、`validateEvidenceRoot` を通す。同関数は repo 内の絶対パスも受け付けるため、ランナーは続けて、返った canonical root が repo root (realpath) と同じか配下なら `EXIT.INPUT` で止め、何も書かない。root の下に `<run-id>/` を新規に作り、既存なら `EXIT.INPUT` (上書きしない)。
 - 書くもの:
   - `run.json`: run-id、SHA、`node -v`、OS、scenario、各 step の開始・終了時刻。
   - `steps/<NN>-<id>.stdout|stderr|exit`: 生出力と終了コード。
@@ -113,8 +113,8 @@ AcCondition = {
 
 | 対象 | 事前条件 (pre) | 事後条件 (post) | 不変条件 (invariant) |
 |---|---|---|---|
-| `loadScenarioManifest` | 任意の JSON 値 | ok のとき step の id は一意で、全 `observes` が既存 step を指す。拒否のとき reason は §4.1 の語彙 | 値を reason に含めない。入力を破壊しない |
-| `runScenario` | 検証済み manifest、`validateEvidenceRoot` を通る root、取得できた SHA | run-id 配下に `run.json`、step ごとの 3 ファイル、`observations.jsonl` を書く。全 step を宣言順に 1 回ずつ実行する | 既存の run-id dir を上書きしない。step 失敗で後続を止めない |
+| `loadScenarioManifest` | 任意の JSON 値 | ok のとき step の id と `(ac, condition)` の組はそれぞれ一意で、全 `observes` が既存 step を指す。拒否のとき reason は §4.1 の語彙 | 値を reason に含めない。入力を破壊しない |
+| `runScenario` | 検証済み manifest、`validateEvidenceRoot` を通り repo 外にある root、取得できた SHA | run-id 配下に `run.json`、step ごとの 3 ファイル、`observations.jsonl` を書く。全 step を宣言順に 1 回ずつ実行する | 既存の run-id dir を上書きしない。step 失敗で後続を止めない |
 | `collectObservations` | step の実行結果 | step 1 件につき観測 1 行。`matched` は終了コードの一致のみ | 意味づけをしない (stdout の内容を解釈しない) |
 | `projectAcSheets` | manifest と観測 | AC ごとにシートを返す。`verdict` は `NOT-RUN` または `N/A` のみ | `PASS` / `FAIL` を返さない。AC をまたいで verdict を共有しない |
 
