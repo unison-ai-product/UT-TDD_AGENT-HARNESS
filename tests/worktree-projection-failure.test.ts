@@ -19,6 +19,8 @@ const ports = {
     evaluatedHeadSha: head,
     state: "OPEN" as const,
     checksGreen: true,
+    isDraft: false,
+    mergeable: "MERGEABLE" as const,
   }),
   mergePullRequest: () => undefined,
   checkBaselineConflict: () => null,

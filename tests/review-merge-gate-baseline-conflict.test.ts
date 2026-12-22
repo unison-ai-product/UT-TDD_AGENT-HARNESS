@@ -254,6 +254,8 @@ function countingPorts(headSha: string): { ports: GhPrMergePorts; merges: () => 
         evaluatedHeadSha: headSha,
         state: "OPEN",
         checksGreen: true,
+        isDraft: false,
+        mergeable: "MERGEABLE",
       }),
       mergePullRequest: () => {
         merged += 1;

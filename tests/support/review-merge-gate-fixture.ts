@@ -7,6 +7,14 @@ export const head = "a".repeat(40);
 export const otherHead = "b".repeat(40);
 export const now = "2026-08-07T01:00:00.000Z";
 
+/** draft でも競合でもない open な PR の `gh pr view` 応答の共通部分。 */
+export const openGhView = {
+  headRefOid: head,
+  state: "OPEN",
+  isDraft: false,
+  mergeable: "MERGEABLE",
+};
+
 export function facts(overrides: Partial<MergeGateFacts> = {}): MergeGateFacts {
   return {
     pr: 465,
@@ -14,6 +22,8 @@ export function facts(overrides: Partial<MergeGateFacts> = {}): MergeGateFacts {
     evaluatedHeadSha: head,
     state: "OPEN",
     checksGreen: true,
+    isDraft: false,
+    mergeable: "MERGEABLE",
     ...overrides,
   };
 }

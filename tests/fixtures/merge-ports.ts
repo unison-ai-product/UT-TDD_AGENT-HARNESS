@@ -11,7 +11,15 @@ export const noHoldFacts = (): HoldFacts => ({
 
 /** open で checks green の PR の観測。 */
 export function openPrFacts(pr: number, head: string): MergeGateFacts {
-  return { pr, headSha: head, evaluatedHeadSha: head, state: "OPEN", checksGreen: true };
+  return {
+    pr,
+    headSha: head,
+    evaluatedHeadSha: head,
+    state: "OPEN",
+    checksGreen: true,
+    isDraft: false,
+    mergeable: "MERGEABLE",
+  };
 }
 
 /** 対象外 (policy 文書・設計書に触れない) PR の事実 (#2556)。pr merge の fake ports が必須の readPolicyFacts に使う。 */

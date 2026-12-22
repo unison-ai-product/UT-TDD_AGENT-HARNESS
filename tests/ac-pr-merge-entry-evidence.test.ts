@@ -46,6 +46,8 @@ const facts = (overrides: Partial<MergeGateFacts> = {}): MergeGateFacts => ({
   evaluatedHeadSha: head,
   state: "OPEN",
   checksGreen: true,
+  isDraft: false,
+  mergeable: "MERGEABLE",
   ...overrides,
 });
 
