@@ -10,11 +10,15 @@
  *
  * 純関数 (analyzePairFreeze) + I/O loader (loadPairDocs) を分離 (backfill-pairing と同方針)。
  */
-import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { join, relative, sep } from "node:path";
+import { readFileSync } from "node:fs";
+import { join, sep } from "node:path";
 import type { LintResult } from "../lint/lint-result.ts";
 import { fmValue } from "../lint/shared.ts";
-import { canonicalizeVModelPath, resolveVModelRoots } from "../shared/design-root.ts";
+import {
+  canonicalizeVModelPath,
+  listVModelDocPaths,
+  resolveVModelRoots,
+} from "../shared/design-root.ts";
 
 export interface PairDoc {
   /** repo 相対 path (forward slash 正規化)。 */
@@ -187,31 +191,12 @@ export function analyzePairFreeze(docs: PairDoc[]): PairFreezeResult {
   return { orphans, pairs, ok: orphans.length === 0 };
 }
 
-/** dir を再帰し .md の (repo 相対 path, 本文) を集める。 */
-function walkMd(dir: string, repoRoot: string): { rel: string; content: string }[] {
-  if (!existsSync(dir)) return [];
-  const out: { rel: string; content: string }[] = [];
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    const full = join(dir, entry.name);
-    if (entry.isDirectory()) {
-      out.push(...walkMd(full, repoRoot));
-    } else if (entry.name.endsWith(".md")) {
-      out.push({ rel: toPosix(relative(repoRoot, full)), content: readFileSync(full, "utf8") });
-    }
-  }
-  return out;
-}
-
 /** docs/design/harness/** + docs/test-design/harness/** の全 .md frontmatter を読む。 */
 export function loadPairDocs(repoRoot: string = process.cwd()): PairDoc[] {
-  const docs: PairDoc[] = [];
   const roots = resolveVModelRoots(repoRoot);
-  for (const base of [roots.designRoot, roots.testDesignRoot]) {
-    for (const { rel, content } of walkMd(join(repoRoot, base), repoRoot)) {
-      docs.push(parsePairDoc(rel, content));
-    }
-  }
-  return docs;
+  return [roots.designRoot, roots.testDesignRoot]
+    .flatMap((root) => listVModelDocPaths(repoRoot, root))
+    .map((path) => parsePairDoc(path, readFileSync(join(repoRoot, path), "utf8")));
 }
 
 /** doctor / CLI 向けの 1 行サマリ群 (ok は呼び出し側で gate 判定に使う)。 */

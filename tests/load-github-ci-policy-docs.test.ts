@@ -59,6 +59,37 @@ describe("GitHub CI policy document loader", () => {
     }
   });
 
+  it("keeps C1 file identifiers while source reads moved template contents and Pack ignores product paths", () => {
+    const repo = makeWorkflowTree();
+    try {
+      const oldPath = "docs/templates/github/common/harness-check.yml";
+      const moved = join(
+        repo,
+        "product",
+        "parts",
+        "templates",
+        "github",
+        "common",
+        "harness-check.yml",
+      );
+      mkdirSync(join(moved, ".."), { recursive: true });
+      writeFileSync(moved, "MOVED-SOURCE\n");
+      writeFileSync(join(repo, oldPath), "OLD-SOURCE\n");
+      const source = loadGithubCiPolicyDocs({ repoRoot: repo, runtimeProfile: "source" });
+      expect(source.find((doc) => doc.role === "source_template")).toMatchObject({
+        file: oldPath,
+        content: "MOVED-SOURCE\n",
+      });
+      const pack = loadGithubCiPolicyDocs({ repoRoot: repo, runtimeProfile: "pack" });
+      expect(pack.find((doc) => doc.role === "source_template")).toMatchObject({
+        file: oldPath,
+        content: "OLD-SOURCE\n",
+      });
+    } finally {
+      removeTestTree(repo);
+    }
+  });
+
   it("omits source attestation and setup builtin from a Pack load", () => {
     const repo = makeWorkflowTree();
     try {

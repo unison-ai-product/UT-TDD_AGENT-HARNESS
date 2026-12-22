@@ -62,7 +62,7 @@ export function fixture(
   const codemodCommit = repo.commit(repo.tree(codemodFiles), [base], "freeze move table");
   const targetPaths = moves.map((move) => move.to);
   const expectedTree = repo.tree(files([...targetPaths, oldResidual]));
-  const head = repo.commit(expectedTree, [codemodCommit], "checkpoint head");
+  const head = repo.commit(expectedTree, [base], "checkpoint head sibling of codemod");
   const verificationFor = (
     exactHead: string,
     actualTree: string,
@@ -84,6 +84,7 @@ export function fixture(
   return {
     repo,
     base,
+    codemodFiles,
     codemodCommit,
     head,
     oldResidual,
