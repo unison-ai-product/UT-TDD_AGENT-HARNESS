@@ -33,11 +33,13 @@ export function loadGithubCiPolicyDocs(input: LoadGithubCiPolicyDocsInput): Gith
   const candidates: GithubWorkflowDoc[] = [];
   const addCandidate = (
     relativeFile: string,
-    role: GithubWorkflowDoc["role"],
-    profile: GithubWorkflowDoc["profile"],
-    resolveSourcePlacement = false,
+    options: {
+      role: GithubWorkflowDoc["role"];
+      profile: GithubWorkflowDoc["profile"];
+      resolveSourcePlacement?: boolean;
+    },
   ) => {
-    const sourceFile = resolveSourcePlacement
+    const sourceFile = options.resolveSourcePlacement
       ? resolveTemplateSourcePath(repoRoot, relativeFile)
       : relativeFile;
     const absoluteFile = join(repoRoot, sourceFile);
@@ -45,25 +47,26 @@ export function loadGithubCiPolicyDocs(input: LoadGithubCiPolicyDocsInput): Gith
     candidates.push({
       file: relativeFile.replaceAll("\\", "/"),
       content: readFileSync(absoluteFile, "utf8"),
-      profile,
-      role,
+      profile: options.profile,
+      role: options.role,
     });
   };
-  addCandidate(join(".github", "workflows", "harness-check.yml"), "runtime", input.runtimeProfile);
+  addCandidate(join(".github", "workflows", "harness-check.yml"), {
+    role: "runtime",
+    profile: input.runtimeProfile,
+  });
   if (input.runtimeProfile === "source")
-    addCandidate(ATTESTATION_WORKFLOW_FILE, "attestation_runtime", "source");
-  addCandidate(
-    join("docs", "templates", "github", "common", "harness-check.yml"),
-    "source_template",
-    "source",
-    input.runtimeProfile === "source",
-  );
-  addCandidate(
-    join("docs", "templates", "github", "common", "pack-harness-check.yml"),
-    "pack_template",
-    "pack",
-    input.runtimeProfile === "source",
-  );
+    addCandidate(ATTESTATION_WORKFLOW_FILE, { role: "attestation_runtime", profile: "source" });
+  addCandidate(join("docs", "templates", "github", "common", "harness-check.yml"), {
+    role: "source_template",
+    profile: "source",
+    resolveSourcePlacement: input.runtimeProfile === "source",
+  });
+  addCandidate(join("docs", "templates", "github", "common", "pack-harness-check.yml"), {
+    role: "pack_template",
+    profile: "pack",
+    resolveSourcePlacement: input.runtimeProfile === "source",
+  });
   if (input.setupBuiltinWorkflow !== undefined) {
     candidates.push({
       file: "setup-builtin:common/harness-check.yml",

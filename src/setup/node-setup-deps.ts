@@ -42,14 +42,20 @@ function nodeConfirm(message: string): boolean {
 /** docs/templates/github/{common,team}/ 配下を TemplateSet (相対名→内容) に読み込む。 */
 export function loadTemplates(repoRoot: string): TemplateSet {
   const set: TemplateSet = { ...BUILTIN_GITHUB_TEMPLATES };
-  const walk = (root: string, dir: string, target: TemplateSet, prefix = ""): void => {
-    if (!existsSync(dir)) return;
-    for (const entry of readdirSync(dir, { withFileTypes: true })) {
-      const abs = join(dir, entry.name);
-      if (entry.isDirectory()) walk(root, abs, target, prefix);
-      else
-        target[`${prefix}${relative(root, abs).split(sep).join("/")}`] = readFileSync(abs, "utf8");
-    }
+  const makeWalker = (root: string) => {
+    const walk = (dir: string, target: TemplateSet, prefix = ""): void => {
+      if (!existsSync(dir)) return;
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const abs = join(dir, entry.name);
+        if (entry.isDirectory()) walk(abs, target, prefix);
+        else
+          target[`${prefix}${relative(root, abs).split(sep).join("/")}`] = readFileSync(
+            abs,
+            "utf8",
+          );
+      }
+    };
+    return walk;
   };
   const oldGithubRoot = join(repoRoot, "docs", "templates", "github");
   if (isHarnessSourceCheckout(repoRoot)) {
@@ -57,16 +63,16 @@ export function loadTemplates(repoRoot: string): TemplateSet {
     const newGithubRoot = movedRoot ? join(repoRoot, movedRoot) : oldGithubRoot;
     const newEntries: TemplateSet = {};
     const oldEntries: TemplateSet = {};
-    walk(newGithubRoot, newGithubRoot, newEntries);
+    makeWalker(newGithubRoot)(newGithubRoot, newEntries);
     if (newGithubRoot !== oldGithubRoot) {
-      walk(oldGithubRoot, oldGithubRoot, oldEntries);
+      makeWalker(oldGithubRoot)(oldGithubRoot, oldEntries);
       Object.assign(set, oldEntries, newEntries);
     } else Object.assign(set, newEntries);
   } else {
-    walk(oldGithubRoot, oldGithubRoot, set);
+    makeWalker(oldGithubRoot)(oldGithubRoot, set);
   }
   const adapterRoot = join(repoRoot, "docs", "templates", "adapter");
-  walk(adapterRoot, adapterRoot, set, "adapter/");
+  makeWalker(adapterRoot)(adapterRoot, set, "adapter/");
   return set;
 }
 
