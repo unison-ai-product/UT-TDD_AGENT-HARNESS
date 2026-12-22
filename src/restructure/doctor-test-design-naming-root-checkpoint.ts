@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { TRANSITIONAL_PLACEMENT_ROWS } from "../schema/file-placement-table.ts";
-import { checkOldPrefixReadiness } from "../shared/old-prefix-readiness.ts";
+import { checkOldPrefixReadiness } from "../schema/old-prefix-readiness.ts";
 import { destinationOf, readMoveTable } from "./independent-check-inputs.ts";
 import type { VerificationResult } from "./tree-hash-types.ts";
 

@@ -1,5 +1,5 @@
+import { checkOldPrefixReadiness } from "../schema/old-prefix-readiness.ts";
 import { dualRootDirs } from "../shared/dual-root-docs.ts";
-import { checkOldPrefixReadiness } from "../shared/old-prefix-readiness.ts";
 
 /*
  * (f) 新 path の設計保護 (Issue #2339、L6 placement-guard §5)。
