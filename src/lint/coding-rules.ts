@@ -276,38 +276,45 @@ export function loadCodingRuleDocs(repoRoot: string = process.cwd()): CodingRule
   return [...collectTsDocs(repoRoot, "src", "source"), ...collectTsDocs(repoRoot, "tests", "test")];
 }
 
+function loadDualRootMarkdown(
+  repoRoot: string,
+  path: string,
+  oldRoot: string,
+): { path: string; text: string } | null {
+  const roots = dualRootDirs(oldRoot);
+  const matchingRoot = roots.find((root) => path === root || path.startsWith(`${root}/`));
+  const suffix = matchingRoot ? path.slice(matchingRoot.length).replace(/^\//, "") : path;
+  const docs = roots.flatMap((root) => {
+    const candidatePath = normalizePath(join(root, suffix));
+    const absPath = join(repoRoot, candidatePath);
+    return existsSync(absPath)
+      ? [{ path: candidatePath, text: readFileSync(absPath, "utf8") }]
+      : [];
+  });
+  return unionDualRootDocs(repoRoot, docs)[0] ?? null;
+}
+
 export function loadCodingRulePolicy(repoRoot: string = process.cwd()): CodingRulesPolicy | null {
-  const path = normalizePath(join("docs", "governance", "coding-rules.md"));
-  const absPath = join(repoRoot, path);
-  if (!existsSync(absPath)) return null;
-  const text = readFileSync(absPath, "utf8");
+  const doc = loadDualRootMarkdown(
+    repoRoot,
+    normalizePath(join("docs", "governance", "coding-rules.md")),
+    "docs/governance",
+  );
+  if (!doc) return null;
+  const { path, text } = doc;
   const ruleIds = [...text.matchAll(/^\s*-\s+id:\s*([a-z0-9-]+)\s*$/gm)].map((m) => m[1]);
   return { path, ruleIds };
 }
 
 export function loadCodingWorkflowDocs(repoRoot: string = process.cwd()): CodingWorkflowDoc[] {
   const docs = REQUIRED_WORKFLOW_DOCS.flatMap((requirement) => {
-    const logicalPath = requirement.path.replace(/^dev\//, "");
-    const oldRoot = logicalPath.startsWith("docs/process/") ? "docs/process" : "docs/governance";
-    const roots = dualRootDirs(oldRoot);
-    const suffix = logicalPath.slice(`${oldRoot}/`.length);
-    const candidates = roots.map((root) => {
-      const path = normalizePath(join(root, suffix));
-      const absPath = join(repoRoot, path);
-      const exists = existsSync(absPath);
-      return { path, text: exists ? readFileSync(absPath, "utf8") : "", exists };
-    });
-    const present = candidates.filter((candidate) => candidate.exists);
-    return present;
+    const oldRoot = requirement.path.includes("/process/") ? "docs/process" : "docs/governance";
+    const doc = loadDualRootMarkdown(repoRoot, requirement.path, oldRoot);
+    return doc ? [{ ...doc, exists: true }] : [];
   });
-  const unique = new Map(
-    unionDualRootDocs(
-      repoRoot,
-      docs.filter((doc) => doc.exists),
-    ).map((doc) => [placedDocId(doc.path), doc]),
-  );
+  const unique = new Map(docs.map((doc) => [placedDocId(doc.path), doc]));
   return REQUIRED_WORKFLOW_DOCS.map((requirement) => {
-    const id = placedDocId(requirement.path.replace(/^dev\//, ""));
+    const id = placedDocId(requirement.path);
     return unique.get(id) ?? { path: requirement.path, text: "", exists: false };
   });
 }
