@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
-import { checkPostMoveProtectionReady } from "../placement/post-move-protection.ts";
 import { TRANSITIONAL_PLACEMENT_ROWS } from "../schema/file-placement-table.ts";
+import { checkOldPrefixReadiness } from "../shared/old-prefix-readiness.ts";
 import { destinationOf, readMoveTable } from "./independent-check-inputs.ts";
 import type { VerificationResult } from "./tree-hash-types.ts";
 
@@ -47,14 +47,11 @@ function tracked(root: string, commit: string, prefix: string): string[] {
 function oldPrefixReady(root: string, head: string, expected: string[]) {
   // Invoke #2339 condition 4 only. Other readiness conditions are supplied by the already-run readiness gate.
   const files = git(root, "ls-tree", "-r", "--name-only", "-z", head).split("\0").filter(Boolean);
-  const result = checkPostMoveProtectionReady({
-    derived: { implementation: [], protected: [] },
-    structureDoc: "",
+  return checkOldPrefixReadiness({
     trackedFiles: files,
     oldPrefixes: [OLD],
     transitionalRows: expected.map((path) => ({ path })),
   });
-  return result.failures.filter((failure) => failure.code.startsWith("old_prefix_"));
 }
 /** Independent exact-HEAD multiset acceptance oracle for the ④-B checkpoint. */
 export function verifyTestDesignNamingRootCheckpoint(input: Input) {

@@ -1,4 +1,5 @@
 import { dualRootDirs } from "../shared/dual-root-docs.ts";
+import { checkOldPrefixReadiness } from "../shared/old-prefix-readiness.ts";
 
 /*
  * (f) 新 path の設計保護 (Issue #2339、L6 placement-guard §5)。
@@ -239,18 +240,13 @@ export function checkPostMoveProtectionReady(input: {
       failures.push({ code: "prefix_empty", prefix });
     }
   }
-  for (const old of input.oldPrefixes) {
-    const prefix = old.endsWith("/") ? old : `${old}/`;
-    const actual = input.trackedFiles.filter((file) => file.startsWith(prefix)).sort();
-    const permitted = (input.transitionalRows ?? [])
-      .filter((row) => row.path.startsWith(prefix))
-      .map((row) => row.path)
-      .sort();
-    if (actual.some((path) => !permitted.includes(path)))
-      failures.push({ code: "old_prefix_populated", prefix });
-    else if (actual.join("\0") !== permitted.join("\0"))
-      failures.push({ code: "old_prefix_transitional_mismatch", prefix });
-  }
+  failures.push(
+    ...checkOldPrefixReadiness({
+      trackedFiles: input.trackedFiles,
+      oldPrefixes: input.oldPrefixes,
+      transitionalRows: input.transitionalRows ?? [],
+    }),
+  );
   const targets = input.derived.protectedFileTargets;
   if (targets?.length) {
     const prefix = "dev/docs/test-design/";
