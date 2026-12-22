@@ -92,6 +92,16 @@ raw scan が candidate movable old full path を含むと認めた URL 以外の
 
 検査 6 は absolute path を含む文字列から repo 外部の情報を探さない。URL の same-repo / pinned / foreign 分類は §5 が所有し、URL を root-relative filesystem path に読み替えない。
 
+### 6.1 導入先の CODEOWNERS のルート指定（#2237・#2238）
+
+検査6は filesystem path を正規化する前に、導入先リポジトリの QA 担当を指定するパターンだけを次の条件で識別する。対象は T0 の `docs/templates/github/team/CODEOWNERS` と `src/setup/templates.ts` のみ。検査器が T0 と`T0'` と exact H の blob を直接読み、凍結した移動表から各元ファイルの H 側のパスを一意に導く。非移動なら元パスを使う。変換器の分類結果や keep の申告を根拠にしない。
+
+1. どの tree にも両方の対象がない fixture では通常の §6 を使う。一方でも対象がある場合は両経路を照合する。ファイルや指定行が消えた場合も検出するため、raw hit の有無にかかわらず照合する。
+2. パターンは区切り文字 `/`、ディレクトリ名 `tests`、区切り文字 `/` をこの順に連結したものに限る。CODEOWNERS 側は行頭のパターン、1個以上の空白またはタブ、`{{QA_TEAM}}` だけからなる行。TS 側は `"team/CODEOWNERS"` のテンプレート配列内で、パターンと `{{QA_TEAM}}` を半角空白1個で結んだ二重引用符の文字列要素1個だけの行（行頭の字下げと末尾のカンマを許す）。コメントや別の配列は対象外。
+3. 各経路にこの指定が1回だけあり、T0・`T0'`・H でその行の bytes（行末の改行を除く）が一致すること。各 H blob 内の当該パターンの byte 範囲に一致する出現だけは bytes を保ち、§6 と §4.2 のどちらでも残存に数えない。同じ行や同じファイルの他の出現をまとめて許可しない。
+
+経路の不一致、非一意な導出、指定の欠落・重複・改変は `absolute_path_unresolved` で検査6を失敗させる。別用途の同じ文字列と一般の絶対パスには従来の §6 を適用する。検査8の判定と配布するテンプレートの内容は変えない。
+
 ## 7. 対の L7
 
 `L7-restructure-codemod-test-design.md` §6 の候補 083〜089 が、本書の座標写像、失敗時の fail-close、URL/path 分類、slice result の完全性を固定する。これらはテスト設計の oracle であり、この docs-only clarification PR による実装変更・人の acknowledgement は求めない。

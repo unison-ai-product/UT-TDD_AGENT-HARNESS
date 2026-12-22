@@ -16,7 +16,7 @@ function runCodemod(
   return spawnSync(
     process.execPath,
     [
-      `${process.cwd()}/scripts/codemod-restructure.mjs`,
+      resolve("scripts/codemod-restructure.mjs"),
       "--base-commit",
       fixture.original,
       "--move-table",

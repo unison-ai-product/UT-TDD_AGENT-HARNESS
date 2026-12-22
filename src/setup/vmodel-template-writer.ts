@@ -1,7 +1,11 @@
 import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { parseStrictMarkdownTable } from "../disposition/adapters/strict-markdown-table.ts";
-import { resolveAuthoringSourcePath, resolveDesignRoot } from "../shared/design-root.ts";
+import {
+  resolveAuthoringSourcePath,
+  resolveDesignRoot,
+  resolveTemplateSourcePath,
+} from "../shared/design-root.ts";
 import { writeFileIfAbsentSync } from "../shared/fs.ts";
 import {
   embeddedVModelDocumentCatalog,
@@ -75,9 +79,14 @@ function strictRows(input: {
   return result.rows;
 }
 
+/** source 実行では C1 名を移動後の配置へ写してから読む (template-governance-dual-root.md §3.2)。 */
+function readTemplateSourceFile(repoRoot: string, c1Path: string): string {
+  return readFileSync(join(repoRoot, resolveTemplateSourcePath(repoRoot, c1Path)), "utf8");
+}
+
 function readSourceText(repoRoot: string, path: string): string {
   const assets = embeddedVModelTemplateAssets();
-  if (assets.length === 0) return readFileSync(join(repoRoot, path), "utf8");
+  if (assets.length === 0) return readTemplateSourceFile(repoRoot, path);
   const embedded = new Map<string, string>(
     assets.map((asset): [string, string] => [asset.path, asset.content]),
   );
@@ -87,13 +96,11 @@ function readSourceText(repoRoot: string, path: string): string {
 }
 
 function readPortIndex(repoRoot: string): string {
-  return embeddedVModelTemplatePortIndex() ?? readFileSync(join(repoRoot, PORT_INDEX_PATH), "utf8");
+  return embeddedVModelTemplatePortIndex() ?? readTemplateSourceFile(repoRoot, PORT_INDEX_PATH);
 }
 
 function readDocumentCatalog(repoRoot: string): string {
-  return (
-    embeddedVModelDocumentCatalog() ?? readFileSync(join(repoRoot, DOCUMENT_CATALOG_PATH), "utf8")
-  );
+  return embeddedVModelDocumentCatalog() ?? readTemplateSourceFile(repoRoot, DOCUMENT_CATALOG_PATH);
 }
 
 function validateRelativePath(path: string, subject: string): string {

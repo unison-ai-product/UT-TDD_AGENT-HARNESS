@@ -1,8 +1,15 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import YAML from "yaml";
 import {
   analyzeRightLungDocGovernance,
   loadRightLungDocGovernanceInput,
 } from "../src/lint/right-lung-doc-governance.ts";
+import { hMoveContractSourceText } from "../src/restructure/hmove-contract-input.ts";
+import { loadCompiledRightArmRegistry } from "../src/vmodel-contract/adapters/yaml-contract-loader.ts";
+import { VMODEL_CONTRACT_SCHEMA_V1 } from "../src/vmodel-contract/application/contract-compiler.ts";
+import { VMODEL_CONTRACT_SCHEMA_V2 } from "../src/vmodel-contract/application/contract-compiler-v2.ts";
+import { createHMoveStaticRouteFixture } from "./support/hmove-static-route-fixture.ts";
 
 const completeDoc = `
 ## §6 G12-WORKFLOW
@@ -23,6 +30,43 @@ verification_design: environment, data reality, measurement, evaluation, and pro
 `;
 
 describe("right-lung doc governance lint", () => {
+  it("keeps ordinary contract loading on v1 and creates only an in-memory v2 copy for H_move", () => {
+    const bytes = readFileSync("docs/process/vmodel-contract.yaml");
+    const ordinary = hMoveContractSourceText();
+    const fixture = createHMoveStaticRouteFixture({ repoRoot: process.cwd() });
+    try {
+      const transitional = hMoveContractSourceText(fixture.hMoveCheck);
+      expect(ordinary).toBeUndefined();
+      expect(YAML.parse(transitional as string)).toMatchObject({
+        schema_version: VMODEL_CONTRACT_SCHEMA_V2,
+      });
+      expect(
+        loadCompiledRightArmRegistry(process.cwd(), transitional).obligations.length,
+      ).toBeGreaterThan(0);
+      expect(new TextDecoder().decode(bytes)).toContain(
+        `schema_version: ${VMODEL_CONTRACT_SCHEMA_V1}`,
+      );
+    } finally {
+      fixture.cleanup();
+    }
+    for (const schema of ["1", VMODEL_CONTRACT_SCHEMA_V2]) {
+      const wrongSchema = createHMoveStaticRouteFixture({
+        repoRoot: process.cwd(),
+        contractSource: Buffer.from(
+          `schema_version: ${schema}\ngovernance_artifact: docs/route-contract-reference.md\n`,
+          "utf8",
+        ),
+      });
+      try {
+        expect(() => hMoveContractSourceText(wrongSchema.hMoveCheck)).toThrow(
+          "h_move_contract_schema_not_v1",
+        );
+      } finally {
+        wrongSchema.cleanup();
+      }
+    }
+  });
+
   it("U-RLG-001: accepts all right-lung workflow markers and test-case ID family", () => {
     const result = analyzeRightLungDocGovernance({
       docs: [{ layer: "L12", gate: "G12", idPrefix: "AT-", path: "x.md", content: completeDoc }],

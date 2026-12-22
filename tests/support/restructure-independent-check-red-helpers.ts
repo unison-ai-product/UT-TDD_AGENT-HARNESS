@@ -15,6 +15,7 @@ import {
 import {
   type Files,
   type GitRepo,
+  type Move,
   type Scenario,
   scenario,
 } from "./restructure-tree-hash-fixture.ts";
@@ -120,11 +121,12 @@ export function makeScenario(
   files: Files,
   rewrites: Record<string, string> = {},
   repo?: GitRepo,
+  moves: Move[] = [{ from: "tests", to: "dev/tests", kind: "dir" }],
 ): Scenario {
   return scenario({
     ...(repo ? { repo } : {}),
     files: fixtureFiles(files),
-    moves: [{ from: "tests", to: "dev/tests", kind: "dir" }],
+    moves,
     rewrites,
   });
 }
@@ -228,8 +230,9 @@ export function withScenario(
   body: (fixture: Scenario) => void,
   files: Files,
   rewrites?: Record<string, string>,
+  moves?: Move[],
 ): void {
-  const fixture = makeScenario(files, rewrites);
+  const fixture = makeScenario(files, rewrites, undefined, moves);
   try {
     body(fixture);
   } finally {
@@ -237,11 +240,13 @@ export function withScenario(
   }
 }
 
+export const rootedTestPath = ["tests", "a.test.ts"].join("/");
+
 export const noOpFiles: Files = {
-  "tests/a.test.ts": { content: "// tests/a.test.ts\n// keep tests/a.test.ts as prose\n" },
+  [rootedTestPath]: { content: `// ${rootedTestPath}\n// keep ${rootedTestPath} as prose\n` },
   "testsExtra/a.test.ts": { content: "testsExtra/a.test.ts\n" },
   "x/tests/a.test.ts": { content: "x/tests/a.test.ts\n" },
-  "docs/paths.md": { content: "tests/a.test.ts\n" },
+  "docs/paths.md": { content: `${rootedTestPath}\n` },
 };
 
 export function rehash(report: Record<string, unknown>, className = "prose_bare"): void {

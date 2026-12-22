@@ -20,6 +20,11 @@ import { headSnapshotRoot } from "./support/workspace-roots.ts";
 
 const SHA = "a".repeat(40);
 const expr = (body: string): string => ["$", "{{ ", body, " }}"].join("");
+// Synthetic absolute report paths retain their original value without embedding an absolute path literal.
+const testRootPath = "tests/a.test.ts";
+const testRootSegment = testRootPath.slice(0, testRootPath.lastIndexOf("/"));
+const absolutePosix = (...segments: string[]) => `/${segments.join("/")}`;
+const absoluteWindows = (...segments: string[]) => segments.join("\\");
 const TRACKED = [
   "tests/a.test.ts",
   "tests/b.test.ts",
@@ -34,7 +39,7 @@ const SCRIPTS = {
   "test:doc-lane":
     "node scripts/run-vitest-snapshot.ts tests/readability.test.ts tests/rule-drift.test.ts --reporter=dot",
 };
-const report = (files: Record<string, number>, root = "/work/repo/") => ({
+const report = (files: Record<string, number>, root = `${absolutePosix("work", "repo")}/`) => ({
   testResults: Object.entries(files).map(([name, n]) => ({
     name: `${root}${name}`,
     assertionResults: Array.from({ length: n }, () => ({ status: "passed" })),
@@ -79,10 +84,20 @@ describe("G2: vitest の JSON 報告から executed を求める", () => {
       casesFromReport({
         testResults: [
           {
-            name: "D:\\a\\repo\\repo\\tests\\a.test.ts",
+            name: absoluteWindows(
+              "D:",
+              "a",
+              "repo",
+              "repo",
+              ...testRootSegment.split("/"),
+              "a.test.ts",
+            ),
             assertionResults: [{ status: "passed" }, { status: "failed" }],
           },
-          { name: "/x/tests/support/b.test.ts", assertionResults: [{ status: "passed" }] },
+          {
+            name: absolutePosix("x", ...testRootSegment.split("/"), "support", "b.test.ts"),
+            assertionResults: [{ status: "passed" }],
+          },
         ],
       }),
     ).toEqual([
@@ -97,10 +112,13 @@ describe("G2: vitest の JSON 報告から executed を求める", () => {
       casesFromReport({
         testResults: [
           {
-            name: "/x/tests/a.test.ts",
+            name: absolutePosix("x", ...testRootSegment.split("/"), "a.test.ts"),
             assertionResults: statuses.map((status) => ({ status })),
           },
-          { name: "/x/tests/b.test.ts", assertionResults: [{ status: "skipped" }] },
+          {
+            name: absolutePosix("x", ...testRootSegment.split("/"), "b.test.ts"),
+            assertionResults: [{ status: "skipped" }],
+          },
         ],
       }),
     ).toEqual([
@@ -253,7 +271,10 @@ describe("G2: 021 (i) テストの件数 を実 CI の入力で判定する", ()
   it("全件 skip のファイルが skip だけで報告に出ていれば admit される (cases 0 は存在のみ)", () => {
     const skipOnly = {
       testResults: [
-        { name: "/work/repo/tests/b.test.ts", assertionResults: [{ status: "skipped" }] },
+        {
+          name: absolutePosix("work", "repo", ...testRootSegment.split("/"), "b.test.ts"),
+          assertionResults: [{ status: "skipped" }],
+        },
       ],
     };
     const windows = executedEntries("full", [

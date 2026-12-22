@@ -49,8 +49,8 @@ target 配置は、#2412/#2844 の TPR-079 が本番 target placement rows に�
 
 | 段階 | test-design root | registry |
 | --- | --- | --- |
-| 旧配置 | `<repoRoot>/docs/test-design/harness/` | `<repoRoot>/docs/process/vmodel-layer-registry.yaml` |
-| 目標配置 (TPR-079実装後) | `<repoRoot>/dev/docs/test-design/harness/` | TPR-079 の target path (現在の案: `<repoRoot>/dev/docs/process/vmodel-layer-registry.yaml`) |
+| 旧配置 | `<repoRoot>/docs/test-design/harness/` | `<repoRoot>` 基準の `docs` 配下の `process/vmodel-layer-registry.yaml` |
+| 目標配置 (TPR-079実装後) | `<repoRoot>/dev/docs/test-design/harness/` | TPR-079 の target path (現在の案: `<repoRoot>` 基準の `dev/docs` 配下の `process/vmodel-layer-registry.yaml`) |
 
 旧配置の選択は、旧 pair の directory と registry file が両方あり、target側に marker が無い場合に限る。target pair は TPR-079 が有効で TRN-016 が退役済みのときだけ候補にする。再編中は旧 `docs/test-design/harness/` directory が残っていても、それだけで旧配置の marker とみなさない。旧 registry は TPR-079 の移動元として扱い、旧 root の registry は target mode と混ぜない。旧 test-design root の実 file が active `TRANSITIONAL_PLACEMENT_ROWS` のうち当該 root 配下にある正確な path だけで構成される場合、その root は target 配置に付随する経過措置残留として許す。現行 O-07 rows は `TRN-013` と `TRN-014`。この残留は旧配置の文書として読まず、target の `checked` / coverage に加えない。
 

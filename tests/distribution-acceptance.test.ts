@@ -30,11 +30,13 @@ import {
   gitAddPathspecCommands,
   materializeReleaseArtifacts,
 } from "../src/setup/index.ts";
+import { resolvePackBuildInputMappings } from "../src/setup/pack-build-inputs.ts";
 import { derivePackPublicationAssets } from "../src/setup/pack-publication-assets.ts";
 import {
   createLocalGitObjectReader,
   resolveReleaseArtifacts,
 } from "../src/setup/release-artifact-resolver.ts";
+import { VMODEL_TEMPLATE_C1_NAMES } from "../src/setup/vmodel-template-assets.ts";
 import { cleanArtifactForTag } from "./support/artifact-package-version.ts";
 import * as privacyHome from "./support/privacy-denylist-home.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
@@ -357,26 +359,17 @@ describe("clean distribution local acceptance smoke", () => {
 
     // PLAN-L7-628: the producer builds from tagged source, independently of
     // the unchanged clean tarball. PR-2c adds tracked text-loader build inputs.
-    const vmodelBuildInputs = execFileSync(
-      "git",
-      [
-        "ls-files",
-        "-z",
-        "--",
-        "docs/templates/vmodel",
-        "docs/governance/vmodel-document-catalog.md",
-      ],
-      { cwd: repoRoot, encoding: "utf8" },
-    )
-      .split("\0")
-      .filter(
-        (path) =>
-          path === "docs/governance/vmodel-document-catalog.md" ||
-          (path.startsWith("docs/templates/vmodel/") &&
-            path.endsWith(".md") &&
-            !path.startsWith("docs/templates/vmodel/review-examples/")),
-      );
-    expect(vmodelBuildInputs.length).toBeGreaterThan(0);
+    // build-node と同じ選択規則: C1 名を追跡 path へ写す (template-governance-dual-root.md §3.2)。
+    // 移動の前後で、C1 名から実 source (旧配置か product/parts/templates) を引く。
+    const vmodelBuildMappings = resolvePackBuildInputMappings({
+      c1Names: [...VMODEL_TEMPLATE_C1_NAMES, "docs/governance/vmodel-document-catalog.md"],
+      treePaths: execFileSync("git", ["ls-files", "-z"], { cwd: repoRoot, encoding: "utf8" })
+        .split("\0")
+        .filter(Boolean),
+    });
+    if (!vmodelBuildMappings.ok) throw new Error(JSON.stringify(vmodelBuildMappings.reasons));
+    const vmodelBuildInputs = vmodelBuildMappings.mappings.map(({ sourcePath }) => sourcePath);
+    expect(vmodelBuildInputs.length).toBe(VMODEL_TEMPLATE_C1_NAMES.length + 1);
 
     const cleanRoot = mkdtempSync(join(tmpdir(), "ut-tdd-clean-acceptance-"));
     const injectedHome = mkdtempSync(join(tmpdir(), "ut-tdd-acceptance-home-"));
