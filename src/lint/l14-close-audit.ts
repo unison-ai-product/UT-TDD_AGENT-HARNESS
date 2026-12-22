@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { citedPathExists } from "../shared/design-root.ts";
 
 export type L14CloseAuditStatus =
   | "closed"
@@ -247,10 +248,6 @@ function evidencePaths(text: string): string[] {
   return paths;
 }
 
-function pathExists(repoRoot: string, path: string): boolean {
-  return existsSync(join(repoRoot, path));
-}
-
 function hasAllMarkers(text: string, markers: string[]): boolean {
   const normalized = text.toLowerCase();
   return markers.every((marker) => normalized.includes(marker.toLowerCase()));
@@ -304,7 +301,7 @@ export function analyzeL14CloseAudit(
         continue;
       }
       const paths = evidencePaths(evidence);
-      if (paths.length === 0 || paths.some((path) => !pathExists(repoRoot, path))) {
+      if (paths.length === 0 || paths.some((path) => !citedPathExists(repoRoot, path))) {
         violations.push({ file: doc.file, item, reason: "missing_evidence_path" });
       }
       const requiredPaths =

@@ -4,6 +4,7 @@ import {
   g8IntegrationWorkflowMessages,
   loadG8IntegrationWorkflowInput,
 } from "../src/lint/g8-integration-workflow.ts";
+import { registerCitedManifestOracles } from "./support/cited-manifest-oracles.ts";
 
 const workflowBlock = [
   "## G8-WORKFLOW",
@@ -258,5 +259,30 @@ describe("g8-integration-workflow lint", () => {
 
     expect(result.ok).toBe(true);
     expect(result.itCaseCount).toBeGreaterThanOrEqual(10);
+  });
+
+  registerCitedManifestOracles({
+    gate: "G8",
+    cited: [
+      ...new Set([
+        ...validManifest.commands.map((command) => command.evidence_path),
+        ...validManifest.coverage.flatMap((entry) => entry.evidence_paths),
+      ]),
+    ],
+    analyze: (repoRoot, commandPath) =>
+      analyzeG8IntegrationWorkflow({
+        repoRoot,
+        l8TestDesign: `${workflowBlock}\n${itRows}`,
+        gatesMd: gateBlock,
+        evidenceManifests: [
+          {
+            ...validManifest,
+            commands: validManifest.commands.map((command) => ({
+              ...command,
+              evidence_path: commandPath,
+            })),
+          },
+        ],
+      }),
   });
 });

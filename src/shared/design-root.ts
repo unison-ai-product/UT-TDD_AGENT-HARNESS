@@ -154,6 +154,14 @@ export function resolveTemplateSourcePath(repoRoot: string, c1Path: string): str
 }
 
 /**
+ * 移動しない記録 (`.ut-tdd/audit/`・`.ut-tdd/evidence/`) が引用する旧 path の実在 (layer-gate-transition.md §2)。
+ * 新旧どちらかの配置に有れば真、どちらにも無ければ偽。
+ */
+export function citedPathExists(repoRoot: string, citedPath: string): boolean {
+  return existsSync(join(repoRoot, resolveTemplateSourcePath(repoRoot, citedPath)));
+}
+
+/**
  * 旧配置の dir を、path 形の行 (`source === "<oldRel>/"`) がちょうど 1 つあるときだけ、
  * その移動先の dir へ写す (§4.1)。`skills/` は classifyTargetPlacement では引けないため行を直接引く。
  */

@@ -4,6 +4,7 @@ import {
   g10UxWorkflowMessages,
   loadG10UxWorkflowInput,
 } from "../src/lint/g10-ux-workflow.ts";
+import { registerCitedManifestOracles } from "./support/cited-manifest-oracles.ts";
 
 const workflowBlock = [
   "## G10-WORKFLOW",
@@ -219,5 +220,30 @@ describe("g10-ux-workflow lint", () => {
 
     expect(result.ok).toBe(true);
     expect(result.uxvCaseCount).toBeGreaterThanOrEqual(5);
+  });
+
+  registerCitedManifestOracles({
+    gate: "G10",
+    cited: [
+      ...new Set([
+        ...validManifest.commands.map((command) => command.evidence_path),
+        ...validManifest.coverage.flatMap((entry) => entry.evidence_paths),
+      ]),
+    ],
+    analyze: (repoRoot, commandPath) =>
+      analyzeG10UxWorkflow({
+        repoRoot,
+        l10Design: `${workflowBlock}\n${uxvRows}`,
+        gatesMd: gateBlock,
+        evidenceManifests: [
+          {
+            ...validManifest,
+            commands: validManifest.commands.map((command) => ({
+              ...command,
+              evidence_path: commandPath,
+            })),
+          },
+        ],
+      }),
   });
 });
