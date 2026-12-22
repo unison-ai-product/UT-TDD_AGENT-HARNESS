@@ -6,13 +6,15 @@ import {
   TARGET_PLACEMENT_ROWS,
   TRANSITIONAL_PLACEMENT_ROWS,
 } from "../schema/file-placement-table.ts";
+import { dualRootDirs, listRootFiles } from "./dual-root-docs.ts";
 
 // 新 harness root を先頭に置く (vmodel-root-dual-candidate.md §2)。移動後に旧 root の残り file だけを選ばない。
 const NEW_HARNESS_DESIGN_ROOT = "dev/docs/design/harness";
 const HARNESS_DESIGN_ROOTS = [NEW_HARNESS_DESIGN_ROOT, "docs/design/harness"] as const;
 const DESIGN_ROOT_CANDIDATES = [...HARNESS_DESIGN_ROOTS, "docs/design"] as const;
+const NEW_HARNESS_TEST_DESIGN_ROOT = "dev/docs/test-design/harness";
 const TEST_DESIGN_ROOT_CANDIDATES = [
-  "dev/docs/test-design/harness",
+  NEW_HARNESS_TEST_DESIGN_ROOT,
   "docs/test-design/harness",
   "docs/test-design",
 ] as const;
@@ -58,6 +60,38 @@ export function selectVModelRoots(exists: (path: string) => boolean): VModelRoot
 /** harness 分岐の判定 (§3)。前方一致ではなく、harness root の集合との完全一致で決める。 */
 export function isHarnessDesignRoot(designRoot: string): boolean {
   return (HARNESS_DESIGN_ROOTS as readonly string[]).includes(designRoot);
+}
+
+/** 新 harness root に対応する旧 harness root。それ以外の root では null。 */
+function oldHarnessRoot(root: string): string | null {
+  if (root !== NEW_HARNESS_DESIGN_ROOT && root !== NEW_HARNESS_TEST_DESIGN_ROOT) return null;
+  return root.slice("dev/".length);
+}
+
+const isUnder = (path: string, root: string): boolean => path.startsWith(`${root}/`);
+
+/**
+ * path が、選ばれた V-model root の検査対象か (§4.3)。root の下の path に加え、新 harness root のときだけ、
+ * 移動先が未決で旧 root に残る文書 (TRANSITIONAL_PLACEMENT_ROWS に当たる path) も対象にする。
+ */
+export function isVModelDocPath(path: string, root: string): boolean {
+  const normalized = normalizedPath(path);
+  const base = normalizedPath(root).replace(/\/+$/, "");
+  if (isUnder(normalized, base)) return true;
+  const oldRoot = oldHarnessRoot(base);
+  if (oldRoot === null || !isUnder(normalized, oldRoot)) return false;
+  return TRANSITIONAL_PLACEMENT_ROWS.some((row) =>
+    row.path.endsWith("/") ? normalized.startsWith(row.path) : normalized === row.path,
+  );
+}
+
+/** isVModelDocPath が真の実在の `.md` を、repo 相対 path の昇順で返す (§4.3)。残置文書は旧 root の path のまま返す。 */
+export function listVModelDocPaths(repoRoot: string, root: string): string[] {
+  const oldRoot = oldHarnessRoot(root);
+  return (oldRoot === null ? [root] : dualRootDirs(oldRoot))
+    .flatMap((rel) => listRootFiles(repoRoot, rel, /\.md$/))
+    .filter((path) => isVModelDocPath(path, root))
+    .sort();
 }
 
 export function resolveDesignRoot(repoRoot: string = process.cwd()): string {
