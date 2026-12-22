@@ -1,6 +1,8 @@
 import { execFileSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { existsSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
+import { writePinnedNodeDependencyBootstrap } from "../../src/restructure/pinned-node-dependency-bootstrap.ts";
 import type { RedContext } from "./red-pair.ts";
 import {
   buildSuccessfulReport,
@@ -24,8 +26,8 @@ import { headSnapshotRoot, workspaceRead } from "./workspace-roots.ts";
 // Check for the expected missing API before starting the fixture worker. If the file
 // exists, execute it with the fixture repository as process cwd so Node workers do not
 // share or mutate Vitest's live cwd; real loader failures propagate from the child.
-const getCheckerPath = () =>
-  join(headSnapshotRoot(), "src", "restructure", "independent-reference-check.ts");
+const getCheckerPath = (snapshotRoot: string) =>
+  join(snapshotRoot, "src", "restructure", "independent-reference-check.ts");
 const checkerRunner = `
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
@@ -65,7 +67,8 @@ export function check6Batch(
   fixture: CheckReportFixture,
   cases: readonly Check6Case[],
 ): CheckResult[] {
-  const checkerPath = getCheckerPath();
+  const snapshotRoot = headSnapshotRoot();
+  const checkerPath = getCheckerPath(snapshotRoot);
   if (cases.some((c) => c.fixture && c.fixture.repo.dir !== fixture.repo.dir))
     throw new Error("check6Batch cases must share one fixture repository");
   const fixtureRoot = workspaceRead({
@@ -89,13 +92,30 @@ export function check6Batch(
     ...(options.trustedRepoRoot ? { trustedRepoRoot: options.trustedRepoRoot } : {}),
     ...(!options.omitReportData ? { reportData } : {}),
   }));
-  const output = execFileSync(process.execPath, ["--input-type=module", "-e", checkerRunner], {
-    cwd: fixtureRoot,
-    input: JSON.stringify({ modulePath: checkerPath, inputs }),
-    encoding: "utf8",
-    windowsHide: true,
+  const dependencyBootstrapPath = join(
+    fixtureRoot,
+    ".git",
+    `pinned-node-dependencies-${randomUUID()}.mjs`,
+  );
+  const dependencyBootstrap = writePinnedNodeDependencyBootstrap({
+    path: dependencyBootstrapPath,
+    lockfilePath: join(snapshotRoot, "package-lock.json"),
   });
-  return JSON.parse(output) as CheckResult[];
+  try {
+    const output = execFileSync(
+      process.execPath,
+      [...dependencyBootstrap, "--input-type=module", "-e", checkerRunner],
+      {
+        cwd: fixtureRoot,
+        input: JSON.stringify({ modulePath: checkerPath, inputs }),
+        encoding: "utf8",
+        windowsHide: true,
+      },
+    );
+    return JSON.parse(output) as CheckResult[];
+  } finally {
+    unlinkSync(dependencyBootstrapPath);
+  }
 }
 
 export function check6(
