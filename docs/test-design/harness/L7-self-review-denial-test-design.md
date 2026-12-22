@@ -4,8 +4,8 @@ layer: L7
 executed_at_layer: L7
 artifact_type: test_design
 pair_artifact: docs/design/harness/L6-function-design/self-review-denial.md
-status: confirmed
-updated: 2026-12-18
+status: draft
+updated: 2026-12-22
 issue: 2480
 owner: PM
 ---
@@ -14,12 +14,13 @@ owner: PM
 
 ## 1. 位置付け
 
-対になる設計文書は `docs/design/harness/L6-function-design/self-review-denial.md` の §4 方式、§5 不変条件、§6 単体契約である。共有の `docs/test-design/harness/L7-unit-test-design.md` には索引行を足さない。本書は候補の oracle `CANDIDATE-U-SRDEN-001`〜`015` を記録する。正式 ID `U-SRDEN-*` への昇格は、citing test が main に入った後の docs PR で行う。
+対になる設計文書は `docs/design/harness/L6-function-design/self-review-denial.md` の §4 方式、§5 不変条件、§6 単体契約である。共有の `docs/test-design/harness/L7-unit-test-design.md` には索引行を足さない。本書は候補の oracle `CANDIDATE-U-SRDEN-001`〜`021` を記録する。正式 ID `U-SRDEN-*` への昇格は、citing test が main に入った後の docs PR で行う。
 
 ## 2. fixture
 
 - 純粋関数と `projectReviewVerdict` の test。実 provider CLI・実ネットワークは使わない。`projectReviewVerdict` は一時 repo の root と、既存 test (`tests/review-attestation.test.ts`) と同じ strict request (`rv1-` の revision) の組み立てを使う。
 - 保存先の導出 (005、014、015) は一時 directory を home に見立て、`<home>/.claude/projects/<slug>/memory` と `<home>/.codex/memories` を test 内で作る。
+- 本番入口 (016〜020) は委譲 command (`src/cli/delegation.ts` に登録する command) を引数列で呼び、`spawnSync` を差し替える。diff と oracle は一時 git repo (`origin/main` の ref を持つ) で作る。
 - 委譲の配線 (012) は `executeAdapterPlanForCli` に `spawnSync` の差し替えを渡し、実 provider は起動しない。環境は test 内で設定して元へ戻す。
 
 ## 3. oracle
@@ -41,6 +42,12 @@ owner: PM
 | `CANDIDATE-U-SRDEN-013` | (b) 自己評価の余分な鍵 | 入力: `buildBlindReviewPacket` に `{ diff, oracle, exactHead }` に加えて `selfAssessment`、`confidence`、`summary`、`testsPass` のいずれか 1 つずつを持たせた入力 (各鍵の値は検出できる固有の文字列)。期待: いずれも `blind_packet_free_field` と `unexpected_key:<鍵>` で拒否され、reason に値が出ない。反例: 既知の名前だけを許可リストから外す実装、値を含める実装。レベル: unit。 |
 | `CANDIDATE-U-SRDEN-014` | (c) 負例: 導出した reviewer の namespace が author と一致 | 入力: author と reviewer の双方を `resolvePrivateMemoryStore` で導出する (手入力しない)。同じ home と repoRoot で family だけ違う場合は別の store (`.claude` と `.codex`)。同じ family で同じ home の場合、symlink 越しの別名の home の場合は同じ store。その導出結果を `reviewMemoryNamespaceDenial` に渡す。期待: 同じ store のものは `review_memory_namespace_shared`、別の store のものは undefined。反例: 手で同値にしたときだけ拒否する実装、別名 path を別物と見る実装。レベル: unit。 |
 | `CANDIDATE-U-SRDEN-015` | (c) 解決不能は拒否 (導出を通した経路) | 入力: reviewer 側の home に保存先が無い (project dir 不在) 構成で `executeAdapterPlanForCli` を呼ぶ。未対応 family の reviewer も同様。期待: `review.reason` が `review_memory_namespace_unresolvable`、receipt なし、reviewer の子 process は起動前に拒否される。反例: 解決できないとき namespace を空のまま通す実装。レベル: unit。 |
+| `CANDIDATE-U-SRDEN-016` | (b) 本番入口で自由文を拒否する | 入力: `claude` / `codex` の委譲 command に `--role blind-reviewer`、正しい review 識別、claim を含む自由文の `--task` と `--task-file` (それぞれ)、`--execute`。期待: `blind_packet_free_field` で終了 code は非 0、`spawnSync` の呼び出しは 0 回、review request と attempt の file は作られず、出力に claim の文字列が出ない。反例: 自由文を黙って捨てて起動する実装、request を書いてから拒否する実装、builder だけを直接呼んで検査する test で通る未配線。レベル: unit。 |
+| `CANDIDATE-U-SRDEN-017` | (b) 余分な鍵の拒否 | 入力: 016 と同じ入口に `oraclePaths` と `summary` (固有の文字列) を持つ JSON。期待: `blind_packet_free_field` と `unexpected_key:summary`、値は出ず、起動 0 回。反例: 未知の鍵を無視する実装。レベル: unit。 |
+| `CANDIDATE-U-SRDEN-018` | (b) 子 process の本文は CLI が組んだ packet だけ | 入力: 一時 repo で head 側が oracle の文書に自己評価の行を足した変更と、正しい `oraclePaths`。期待: 起動は 1 回で、stdin の oracle 節は merge-base の本文と一致して足した行を含まず、diff 節は merge-base から head の差分で、呼び出し元の task の JSON 文字列は含まれない。反例: oracle を head か作業 tree から読む実装、呼び出し元の task を連結する実装。レベル: unit。 |
+| `CANDIDATE-U-SRDEN-019` | (b) oracle と diff が取れなければ拒否する | 入力: 空の配列、`docs/` の対象外の path、`..` を含む path、merge-base に無い path (head で新設した文書)、手元に無い head。期待: 順に前の 4 件が `blind_oracle_unavailable`、最後が `blind_diff_unavailable` で、起動 0 回。反例: 読めない oracle を空にして起動する実装。レベル: unit。 |
+| `CANDIDATE-U-SRDEN-020` | (b) 識別の無い blind 委譲と対照 | 入力: review 識別の無い `--role blind-reviewer`、および `--role reviewer` の自由文。期待: 前者は `blind_review_identity_required` で起動 0 回。後者は従来どおり自由文が渡る。反例: 識別を外すと自由文が通る実装、全 lane を拒否する実装。レベル: unit。 |
+| `CANDIDATE-U-SRDEN-021` | (b) live 経路は oracle の path だけを渡す | 入力: `consumeLiveReview` に、claim の行と `blind-oracle:` の行を持つ依頼 memory、および `blind-oracle:` の行が無い memory。期待: 前者の `runReview` の task は `oraclePaths` の JSON だけで claim を含まない。後者は `blind_oracle_missing` で `runReview` は 0 回。反例: memory の file をそのまま `--task-file` に渡す現状の実装。レベル: unit。 |
 
 ## 4. 既存テストとの関係
 
@@ -48,4 +55,5 @@ owner: PM
 |---|---|
 | `tests/blind-review-packet.test.ts` | `buildBlindReviewPacket` の既存 case は不変。013 は同じ拒否の負例を足す |
 | `tests/review-request-admission.test.ts` (`reviewerAdmissionDenial` の既存 case) | 入口が結果を再利用するので、004 が一致を固定する。既存 case は変えない |
+| `tests/live-review-*` / blind 委譲の既存 case | 自由文の task を渡す case は、実装 PR で `oraclePaths` の形へ更新する (021 と 016 が拒否を固定する) |
 | `tests/review-attestation.test.ts` | strict の既存 fixture は namespace の欄が無いと拒否されるようになるので、解決できる namespace を持つ形へ更新する (実装 PR)。欄が無い形の拒否は 011 (b) が固定する |
