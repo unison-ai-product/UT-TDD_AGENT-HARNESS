@@ -197,14 +197,13 @@ async function runSnapshotRunnerWithStageStubs(
   vi.resetModules();
   const stdoutWrite = vi.spyOn(process.stdout, "write");
   const stderrWrite = vi.spyOn(process.stderr, "write");
-  stdoutWrite.mockImplementation(((chunk: unknown) => {
-    stdout.push(String(chunk));
-    return true;
-  }) as never);
-  stderrWrite.mockImplementation(((chunk: unknown) => {
-    stderr.push(String(chunk));
-    return true;
-  }) as never);
+  const captureWrite = (target: string[]) =>
+    ((chunk: unknown) => {
+      target.push(String(chunk));
+      return true;
+    }) as never;
+  stdoutWrite.mockImplementation(captureWrite(stdout));
+  stderrWrite.mockImplementation(captureWrite(stderr));
   let runnerError: string | null = null;
   try {
     const { runSnapshotTests } = await import("../scripts/run-vitest-snapshot.ts");
@@ -212,8 +211,7 @@ async function runSnapshotRunnerWithStageStubs(
   } catch (error) {
     runnerError = String(error);
   } finally {
-    stdoutWrite.mockRestore();
-    stderrWrite.mockRestore();
+    for (const write of [stdoutWrite, stderrWrite]) write.mockRestore();
     vi.doUnmock("node:child_process");
     vi.resetModules();
   }

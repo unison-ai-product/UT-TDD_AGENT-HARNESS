@@ -1,4 +1,4 @@
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -27,6 +27,25 @@ describe("snapshot runner Vitest config execution arguments", () => {
       "tests/a.test.ts",
       "--reporter=dot",
     ]);
+  });
+
+  it("accepts the new-only config, identical coexisting configs, and rejects conflicts", () => {
+    const newOnly = fixture();
+    mkdirSync(join(newOnly, "dev"));
+    writeFileSync(join(newOnly, "dev", "vitest.config.ts"), "export default {};\n");
+    expect(buildSnapshotVitestArgs(newOnly, [])[3]).toBe(join(newOnly, "dev", "vitest.config.ts"));
+
+    const identical = fixture();
+    mkdirSync(join(identical, "dev"));
+    writeFileSync(join(identical, "vitest.config.ts"), "export default {};\n");
+    writeFileSync(join(identical, "dev", "vitest.config.ts"), "export default {};\n");
+    expect(buildSnapshotVitestArgs(identical, [])[3]).toBe(join(identical, "vitest.config.ts"));
+
+    const conflicting = fixture();
+    mkdirSync(join(conflicting, "dev"));
+    writeFileSync(join(conflicting, "vitest.config.ts"), "export default {};\n");
+    writeFileSync(join(conflicting, "dev", "vitest.config.ts"), "export default { test: {} };\n");
+    expect(() => buildSnapshotVitestArgs(conflicting, [])).toThrow("configs conflict");
   });
 
   it("rejects missing config before producing any Vitest invocation", () => {
