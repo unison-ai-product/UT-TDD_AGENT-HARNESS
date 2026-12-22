@@ -218,7 +218,7 @@ function hasUnknownOptionDiagnostic(output: string, option: string): boolean {
   );
 }
 
-function runRunnerProbe(args: string[], name: string): RunnerProbe {
+function runRunnerProbe(args: readonly string[], name: string): RunnerProbe {
   const logPath = join(fixtureRoot, `${name}.jsonl`);
   const result = runChild([RUNNER, ...args], logPath);
   // Process startup / timeout / signal failures are setup failures, never candidate Red.
