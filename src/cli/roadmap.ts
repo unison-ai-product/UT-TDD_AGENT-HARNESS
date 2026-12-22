@@ -16,7 +16,7 @@ import {
 import { listDualRootDocPaths } from "../shared/dual-root-docs.ts";
 import { registerRoadmapNextCommand } from "./roadmap-next.ts";
 
-const ACCEPTANCE_LEDGER = "docs/governance/candidates/ut-tdd-concept-v4-acceptance.md";
+const ACCEPTANCE_LEDGER = "dev/docs/governance/candidates/ut-tdd-concept-v4-acceptance.md";
 const STATUS_CACHE = ".ut-tdd/cache/roadmap-status.json";
 
 type GhResult = { ok: boolean; notFound: boolean; stdout: string };

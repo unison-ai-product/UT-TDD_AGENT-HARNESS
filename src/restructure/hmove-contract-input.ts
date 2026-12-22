@@ -267,7 +267,7 @@ export function verifyHMoveContractInput(
       return fail("move_table_invalid");
     moves.push({ from: row.from, to: row.to, kind: row.kind });
   }
-  const oldContractPath = "docs/process/vmodel-contract.yaml";
+  const oldContractPath = "dev/docs/process/vmodel-contract.yaml";
   let derivedPath: string | null;
   try {
     derivedPath = movePath(oldContractPath, moves);

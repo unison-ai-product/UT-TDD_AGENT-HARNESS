@@ -5,7 +5,7 @@
 import { z } from "zod";
 
 export const ROADMAP_SCHEMA_VERSION = "ut-tdd.roadmap/v1";
-export const ROADMAP_RELATIVE_PATH = "docs/governance/roadmap.json";
+export const ROADMAP_RELATIVE_PATH = "dev/docs/governance/roadmap.json";
 export const ASSIGNMENT_KEYS = ["issues", "children", "members", "assigned"] as const;
 
 const oracleCondition = z.object({ kind: z.literal("oracle"), id: z.string().min(1) }).strict();

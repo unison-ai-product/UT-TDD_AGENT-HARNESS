@@ -67,7 +67,7 @@ function shouldScan(path: string, includeDocs: boolean, includeTests: boolean): 
   const normalized = norm(path);
   if (EXCLUDED_PREFIXES.some((prefix) => normalized.startsWith(prefix))) return false;
   if (!includeDocs && normalized.startsWith("docs/")) return false;
-  if (!includeTests && normalized.startsWith("tests/")) return false;
+  if (!includeTests && normalized.startsWith("dev/tests/")) return false;
   if (!CODE_EXTENSIONS.has(extOf(normalized))) return false;
   return true;
 }

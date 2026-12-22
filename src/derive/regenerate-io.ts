@@ -21,7 +21,7 @@ import type {
   RegisteredEntry,
 } from "./regenerate.ts";
 
-export const REGISTRY_PATH = "docs/governance/derived-registry.json";
+export const REGISTRY_PATH = "dev/docs/governance/derived-registry.json";
 const HEAD_LINES = 5;
 
 function isInside(path: string): boolean {
@@ -109,7 +109,7 @@ function trackedMarkdown(root: string): { path: string; head: string }[] {
 }
 
 function commandSurface(root: string, cli: CommandSurface["cli"]): CommandSurface {
-  const scripts = listFiles(root, "scripts", /\.(mjs|cjs|js|ts|sh|ps1)$/).flatMap((path) => {
+  const scripts = listFiles(root, "dev/scripts", /\.(mjs|cjs|js|ts|sh|ps1)$/).flatMap((path) => {
     const text = readText(root, path);
     return text === null ? [] : [{ path, text }];
   });

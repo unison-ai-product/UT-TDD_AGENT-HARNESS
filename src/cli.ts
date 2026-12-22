@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * UT-TDD Agent Harness CLI (TypeScript core, ADR-001).
- * 薄い OS 別 entrypoint (scripts/ut-tdd, ut-tdd.ps1) が本 core を呼ぶ。
+ * 薄い OS 別 entrypoint (dev/scripts/ut-tdd, ut-tdd.ps1) が本 core を呼ぶ。
  * status / doctor / vmodel lint / gate / runtime adapter を集約する。
  */
 import "./runtime/windows-hide.ts";
@@ -3108,7 +3108,7 @@ const githubPolicy = github
   .command("policy")
   .description("repository policy 監査 — authoring source と GitHub 現物の照合 (read-only)");
 
-const REPOSITORY_POLICY_PATH = "docs/governance/github-repository-policy.yaml";
+const REPOSITORY_POLICY_PATH = "dev/docs/governance/github-repository-policy.yaml";
 
 function fetchRulesetsViaGh(repository: string): unknown[] {
   const list = JSON.parse(
@@ -3186,7 +3186,7 @@ program
   .option("--apply-branch-protection", "branch protection を対話下で適用 (既定は emit-only)")
   .option(
     "--enable-git-hooks",
-    "core.hooksPath=scripts/git-hooks を明示的に設定 (tracked hook を持つ repo のみ)",
+    "core.hooksPath=dev/scripts/git-hooks を明示的に設定 (tracked hook を持つ repo のみ)",
   )
   .option("--tl-team <slug>", "CODEOWNERS の TL team slug")
   .option("--qa-team <slug>", "CODEOWNERS の QA team slug")
@@ -3401,7 +3401,7 @@ program
       for (const notice of r.notices ?? []) process.stdout.write(`${notice}\n`);
       if (r.phase === "0-B" && r.branchProtection.reason === "emit-only") {
         process.stdout.write(
-          "  → scripts/setup-branch-protection.sh を生成。admin 権限の人間が実行してください (本番 merge ゲート変更)\n",
+          "  → dev/scripts/setup-branch-protection.sh を生成。admin 権限の人間が実行してください (本番 merge ゲート変更)\n",
         );
       }
       reportSetupProjectIdentity(r.projectIdentity);

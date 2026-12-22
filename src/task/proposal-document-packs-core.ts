@@ -18,28 +18,28 @@ export const DOCUMENT_PACKS_CORE: DocumentPack[] = [
     designDocs: [
       doc(
         "screen-requirements",
-        "docs/design/harness/L1-requirements/screen-requirements.md",
+        "dev/docs/design/harness/L1-requirements/screen-requirements.md",
         "screen proposal",
       ),
-      doc("screen-list", "docs/design/harness/L2-screen/screen-list.md", "screen inventory"),
-      doc("screen-flow", "docs/design/harness/L2-screen/screen-flow.md", "screen transition flow"),
+      doc("screen-list", "dev/docs/design/harness/L2-screen/screen-list.md", "screen inventory"),
+      doc("screen-flow", "dev/docs/design/harness/L2-screen/screen-flow.md", "screen transition flow"),
       doc(
         "screen-detail",
-        "docs/design/harness/L2-screen/screen-detail.md",
+        "dev/docs/design/harness/L2-screen/screen-detail.md",
         "screen behavior/detail",
       ),
-      doc("wireframe", "docs/design/harness/L2-screen/wireframe.md", "layout expectation"),
-      doc("ui-element", "docs/design/harness/L2-screen/ui-element.md", "UI element contract"),
+      doc("wireframe", "dev/docs/design/harness/L2-screen/wireframe.md", "layout expectation"),
+      doc("ui-element", "dev/docs/design/harness/L2-screen/ui-element.md", "UI element contract"),
     ],
     testDocs: [
       doc(
         "acceptance-test-design",
-        "docs/test-design/harness/L12-acceptance-test-design.md",
+        "dev/docs/test-design/harness/L12-acceptance/L12-acceptance-test-design.md",
         "user-visible screen behavior",
       ),
       doc(
         "integration-test-design",
-        "docs/test-design/harness/L8-integration-test-design.md",
+        "dev/docs/test-design/harness/L9-integration/L9-integration-test-design.md",
         "screen integration path",
       ),
     ],
@@ -59,24 +59,24 @@ export const DOCUMENT_PACKS_CORE: DocumentPack[] = [
     designDocs: [
       doc(
         "business-requirements",
-        "docs/design/harness/L1-requirements/business-requirements.md",
+        "dev/docs/design/harness/L1-requirements/business-requirements.md",
         "business flow",
       ),
       doc(
         "business-flow",
-        "docs/design/harness/L2-screen/business-flow.md",
+        "dev/docs/design/harness/L2-screen/business-flow.md",
         "business operation flow",
       ),
       doc(
         "business-detail",
-        "docs/design/harness/L3-functional/business-detail.md",
+        "dev/docs/design/harness/L3-functional/business-detail.md",
         "business rule detail",
       ),
     ],
     testDocs: [
       doc(
         "acceptance-test-design",
-        "docs/test-design/harness/L12-acceptance-test-design.md",
+        "dev/docs/test-design/harness/L12-acceptance/L12-acceptance-test-design.md",
         "business acceptance",
       ),
     ],
@@ -88,20 +88,20 @@ export const DOCUMENT_PACKS_CORE: DocumentPack[] = [
     level: "G3",
     keywords: ["frontend", "visual", "token", "a11y", "accessibility", "vrt", "ux"],
     designDocs: [
-      doc("nfr", "docs/design/harness/L1-requirements/nfr.md", "frontend quality requirement"),
-      doc("nfr-grade", "docs/design/harness/L3-functional/nfr-grade.md", "quality grade"),
-      doc("screen-detail", "docs/design/harness/L2-screen/screen-detail.md", "frontend behavior"),
-      doc("ui-element", "docs/design/harness/L2-screen/ui-element.md", "frontend components"),
+      doc("nfr", "dev/docs/design/harness/L1-requirements/nfr.md", "frontend quality requirement"),
+      doc("nfr-grade", "dev/docs/design/harness/L3-functional/nfr-grade.md", "quality grade"),
+      doc("screen-detail", "dev/docs/design/harness/L2-screen/screen-detail.md", "frontend behavior"),
+      doc("ui-element", "dev/docs/design/harness/L2-screen/ui-element.md", "frontend components"),
     ],
     testDocs: [
       doc(
         "acceptance-test-design",
-        "docs/test-design/harness/L12-acceptance-test-design.md",
+        "dev/docs/test-design/harness/L12-acceptance/L12-acceptance-test-design.md",
         "UX acceptance",
       ),
       doc(
         "system-test-design",
-        "docs/test-design/harness/L9-system-test-design.md",
+        "dev/docs/test-design/harness/L10-system/L10-system-test-design.md",
         "visual/system checks",
       ),
     ],
@@ -130,24 +130,24 @@ export const DOCUMENT_PACKS_CORE: DocumentPack[] = [
     designDocs: [
       doc(
         "screen-requirements",
-        "docs/design/harness/L1-requirements/screen-requirements.md",
+        "dev/docs/design/harness/L1-requirements/screen-requirements.md",
         "UX research target",
       ),
-      doc("business-flow", "docs/design/harness/L2-screen/business-flow.md", "user journey flow"),
-      doc("screen-flow", "docs/design/harness/L2-screen/screen-flow.md", "user task flow"),
-      doc("screen-detail", "docs/design/harness/L2-screen/screen-detail.md", "usability scenario"),
-      doc("wireframe", "docs/design/harness/L2-screen/wireframe.md", "prototype/wireframe"),
-      doc("nfr-grade", "docs/design/harness/L3-functional/nfr-grade.md", "usability quality grade"),
+      doc("business-flow", "dev/docs/design/harness/L2-screen/business-flow.md", "user journey flow"),
+      doc("screen-flow", "dev/docs/design/harness/L2-screen/screen-flow.md", "user task flow"),
+      doc("screen-detail", "dev/docs/design/harness/L2-screen/screen-detail.md", "usability scenario"),
+      doc("wireframe", "dev/docs/design/harness/L2-screen/wireframe.md", "prototype/wireframe"),
+      doc("nfr-grade", "dev/docs/design/harness/L3-functional/nfr-grade.md", "usability quality grade"),
     ],
     testDocs: [
       doc(
         "acceptance-test-design",
-        "docs/test-design/harness/L12-acceptance-test-design.md",
+        "dev/docs/test-design/harness/L12-acceptance/L12-acceptance-test-design.md",
         "UX acceptance task",
       ),
       doc(
         "system-test-design",
-        "docs/test-design/harness/L9-system-test-design.md",
+        "dev/docs/test-design/harness/L10-system/L10-system-test-design.md",
         "usability/system validation",
       ),
     ],
@@ -175,20 +175,20 @@ export const DOCUMENT_PACKS_CORE: DocumentPack[] = [
     designDocs: [
       doc(
         "external-if",
-        "docs/design/harness/L4-basic-design/external-if.md",
+        "dev/docs/design/harness/L4-basic-design/external-if.md",
         "external/interface contract",
       ),
-      doc("if-detail", "docs/design/harness/L5-detailed-design/if-detail.md", "interface detail"),
+      doc("if-detail", "dev/docs/design/harness/L5-detailed-design/if-detail.md", "interface detail"),
     ],
     testDocs: [
       doc(
         "integration-test-design",
-        "docs/test-design/harness/L8-integration-test-design.md",
+        "dev/docs/test-design/harness/L9-integration/L9-integration-test-design.md",
         "contract/integration path",
       ),
       doc(
         "system-test-design",
-        "docs/test-design/harness/L9-system-test-design.md",
+        "dev/docs/test-design/harness/L10-system/L10-system-test-design.md",
         "external behavior",
       ),
     ],
@@ -210,22 +210,22 @@ export const DOCUMENT_PACKS_CORE: DocumentPack[] = [
       "\u79fb\u884c",
     ],
     designDocs: [
-      doc("data", "docs/design/harness/L4-basic-design/data.md", "data model"),
+      doc("data", "dev/docs/design/harness/L4-basic-design/data.md", "data model"),
       doc(
         "physical-data",
-        "docs/design/harness/L5-detailed-design/physical-data.md",
+        "dev/docs/design/harness/L5-detailed-design/physical-data.md",
         "physical data design",
       ),
     ],
     testDocs: [
       doc(
         "unit-test-design",
-        "docs/test-design/harness/L7-unit-test-design.md",
+        "dev/docs/test-design/harness/L7-unit/L7-unit-test-design.md",
         "data unit oracle",
       ),
       doc(
         "integration-test-design",
-        "docs/test-design/harness/L8-integration-test-design.md",
+        "dev/docs/test-design/harness/L9-integration/L9-integration-test-design.md",
         "migration/data integration",
       ),
     ],
@@ -252,36 +252,36 @@ export const DOCUMENT_PACKS_CORE: DocumentPack[] = [
     designDocs: [
       doc(
         "functional-requirements",
-        "docs/design/harness/L3-functional/functional-requirements.md",
+        "dev/docs/design/harness/L3-functional/functional-requirements.md",
         "batch/report function",
       ),
-      doc("function", "docs/design/harness/L4-basic-design/function.md", "batch/report behavior"),
-      doc("data", "docs/design/harness/L4-basic-design/data.md", "batch/report data flow"),
+      doc("function", "dev/docs/design/harness/L4-basic-design/function.md", "batch/report behavior"),
+      doc("data", "dev/docs/design/harness/L4-basic-design/data.md", "batch/report data flow"),
       doc(
         "internal-processing",
-        "docs/design/harness/L5-detailed-design/internal-processing.md",
+        "dev/docs/design/harness/L5-detailed-design/internal-processing.md",
         "batch/report internal processing",
       ),
       doc(
         "physical-data",
-        "docs/design/harness/L5-detailed-design/physical-data.md",
+        "dev/docs/design/harness/L5-detailed-design/physical-data.md",
         "batch/report storage boundary",
       ),
     ],
     testDocs: [
       doc(
         "unit-test-design",
-        "docs/test-design/harness/L7-unit-test-design.md",
+        "dev/docs/test-design/harness/L7-unit/L7-unit-test-design.md",
         "batch/report unit oracle",
       ),
       doc(
         "integration-test-design",
-        "docs/test-design/harness/L8-integration-test-design.md",
+        "dev/docs/test-design/harness/L9-integration/L9-integration-test-design.md",
         "batch/report integration",
       ),
       doc(
         "system-test-design",
-        "docs/test-design/harness/L9-system-test-design.md",
+        "dev/docs/test-design/harness/L10-system/L10-system-test-design.md",
         "batch/report operational behavior",
       ),
     ],
@@ -306,31 +306,31 @@ export const DOCUMENT_PACKS_CORE: DocumentPack[] = [
     designDocs: [
       doc(
         "functional-requirements",
-        "docs/design/harness/L3-functional/functional-requirements.md",
+        "dev/docs/design/harness/L3-functional/functional-requirements.md",
         "report/output requirement",
       ),
-      doc("function", "docs/design/harness/L4-basic-design/function.md", "report/output behavior"),
-      doc("data", "docs/design/harness/L4-basic-design/data.md", "report/output data source"),
+      doc("function", "dev/docs/design/harness/L4-basic-design/function.md", "report/output behavior"),
+      doc("data", "dev/docs/design/harness/L4-basic-design/data.md", "report/output data source"),
       doc(
         "internal-processing",
-        "docs/design/harness/L5-detailed-design/internal-processing.md",
+        "dev/docs/design/harness/L5-detailed-design/internal-processing.md",
         "report/output generation flow",
       ),
       doc(
         "physical-data",
-        "docs/design/harness/L5-detailed-design/physical-data.md",
+        "dev/docs/design/harness/L5-detailed-design/physical-data.md",
         "report/output data format",
       ),
     ],
     testDocs: [
       doc(
         "unit-test-design",
-        "docs/test-design/harness/L7-unit-test-design.md",
+        "dev/docs/test-design/harness/L7-unit/L7-unit-test-design.md",
         "report/output unit oracle",
       ),
       doc(
         "system-test-design",
-        "docs/test-design/harness/L9-system-test-design.md",
+        "dev/docs/test-design/harness/L10-system/L10-system-test-design.md",
         "report/output validation",
       ),
     ],
@@ -362,32 +362,32 @@ export const DOCUMENT_PACKS_CORE: DocumentPack[] = [
     designDocs: [
       doc(
         "architecture",
-        "docs/design/harness/L4-basic-design/architecture.md",
+        "dev/docs/design/harness/L4-basic-design/architecture.md",
         "async/job architecture",
       ),
-      doc("function", "docs/design/harness/L4-basic-design/function.md", "async/job behavior"),
-      doc("external-if", "docs/design/harness/L4-basic-design/external-if.md", "async boundary"),
+      doc("function", "dev/docs/design/harness/L4-basic-design/function.md", "async/job behavior"),
+      doc("external-if", "dev/docs/design/harness/L4-basic-design/external-if.md", "async boundary"),
       doc(
         "internal-processing",
-        "docs/design/harness/L5-detailed-design/internal-processing.md",
+        "dev/docs/design/harness/L5-detailed-design/internal-processing.md",
         "async/job processing",
       ),
-      doc("if-detail", "docs/design/harness/L5-detailed-design/if-detail.md", "message contract"),
+      doc("if-detail", "dev/docs/design/harness/L5-detailed-design/if-detail.md", "message contract"),
     ],
     testDocs: [
       doc(
         "unit-test-design",
-        "docs/test-design/harness/L7-unit-test-design.md",
+        "dev/docs/test-design/harness/L7-unit/L7-unit-test-design.md",
         "async unit oracle",
       ),
       doc(
         "integration-test-design",
-        "docs/test-design/harness/L8-integration-test-design.md",
+        "dev/docs/test-design/harness/L9-integration/L9-integration-test-design.md",
         "async integration",
       ),
       doc(
         "system-test-design",
-        "docs/test-design/harness/L9-system-test-design.md",
+        "dev/docs/test-design/harness/L10-system/L10-system-test-design.md",
         "async operational behavior",
       ),
     ],
@@ -418,31 +418,31 @@ export const DOCUMENT_PACKS_CORE: DocumentPack[] = [
     designDocs: [
       doc(
         "functional-requirements",
-        "docs/design/harness/L3-functional/functional-requirements.md",
+        "dev/docs/design/harness/L3-functional/functional-requirements.md",
         "notification requirement",
       ),
       doc(
         "external-if",
-        "docs/design/harness/L4-basic-design/external-if.md",
+        "dev/docs/design/harness/L4-basic-design/external-if.md",
         "notification channel",
       ),
       doc(
         "internal-processing",
-        "docs/design/harness/L5-detailed-design/internal-processing.md",
+        "dev/docs/design/harness/L5-detailed-design/internal-processing.md",
         "notification processing",
       ),
-      doc("if-detail", "docs/design/harness/L5-detailed-design/if-detail.md", "message payload"),
-      doc("nfr", "docs/design/harness/L1-requirements/nfr.md", "notification privacy/availability"),
+      doc("if-detail", "dev/docs/design/harness/L5-detailed-design/if-detail.md", "message payload"),
+      doc("nfr", "dev/docs/design/harness/L1-requirements/nfr.md", "notification privacy/availability"),
     ],
     testDocs: [
       doc(
         "unit-test-design",
-        "docs/test-design/harness/L7-unit-test-design.md",
+        "dev/docs/test-design/harness/L7-unit/L7-unit-test-design.md",
         "message rendering oracle",
       ),
       doc(
         "integration-test-design",
-        "docs/test-design/harness/L8-integration-test-design.md",
+        "dev/docs/test-design/harness/L9-integration/L9-integration-test-design.md",
         "notification integration",
       ),
     ],

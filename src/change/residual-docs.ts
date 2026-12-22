@@ -16,8 +16,8 @@ export const CANONICAL_DOC_ROOTS: readonly string[] = [
 ];
 export const CODE_ROOTS: readonly string[] = [
   "src/",
-  "tests/",
-  "scripts/",
+  "dev/tests/",
+  "dev/scripts/",
   ".github/",
   "dev/tests/",
   "dev/scripts/",
@@ -37,9 +37,9 @@ export const ROOT_CONFIG_FILES: ReadonlySet<string> = new Set([
 ]);
 /** 拡張子を持たないが非文書と確認済みの実行 file (完全一致のみ)。 */
 const EXACT_CODE_FILES: ReadonlySet<string> = new Set([
-  "scripts/git-hooks/commit-msg",
-  "scripts/git-hooks/pre-push",
-  "scripts/ut-tdd",
+  "dev/scripts/git-hooks/commit-msg",
+  "dev/scripts/git-hooks/pre-push",
+  "dev/scripts/ut-tdd",
   "dev/scripts/git-hooks/commit-msg",
   "dev/scripts/git-hooks/pre-push",
   "dev/scripts/ut-tdd",

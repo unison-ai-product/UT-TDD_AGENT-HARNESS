@@ -15,15 +15,15 @@ import type { HarnessDb } from "./index.ts";
 import { upsertRow } from "./index.ts";
 
 const catalogPaths = [
-  "docs/governance/vmodel-source-manifest.md",
-  "docs/governance/vmodel-document-disposition-catalog.md",
-  "docs/governance/vmodel-semantic-item-catalog.md",
-  "docs/governance/vmodel-source-target-edges.md",
-  "docs/governance/vmodel-item-target-ledger.md",
+  "dev/docs/governance/vmodel-source-manifest.md",
+  "dev/docs/governance/vmodel-document-disposition-catalog.md",
+  "dev/docs/governance/vmodel-semantic-item-catalog.md",
+  "dev/docs/governance/vmodel-source-target-edges.md",
+  "dev/docs/governance/vmodel-item-target-ledger.md",
 ] as const;
 const profilePaths = [
-  "docs/governance/vmodel-document-scale-profiles.md",
-  "docs/governance/vmodel-document-catalog.md",
+  "dev/docs/governance/vmodel-document-scale-profiles.md",
+  "dev/docs/governance/vmodel-document-catalog.md",
 ] as const;
 
 export interface VmodelProjectionDeps {
@@ -62,7 +62,7 @@ export function projectVmodelAuthoring(
         subject_id: finding.subjectId,
         source: "vmodel-item-target",
         status: "open",
-        evidence_path: "docs/governance/vmodel-item-target-ledger.md",
+        evidence_path: "dev/docs/governance/vmodel-item-target-ledger.md",
       },
     });
   }

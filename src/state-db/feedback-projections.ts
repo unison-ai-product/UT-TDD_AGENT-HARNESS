@@ -179,11 +179,11 @@ interface RefactorCandidateLifecycleRecord {
 }
 
 const RIGHT_LUNG_TEST_DESIGN_PATHS = new Set([
-  "docs/test-design/harness/L8-integration-test-design.md",
-  "docs/test-design/harness/L9-system-test-design.md",
-  "docs/test-design/harness/L10-ux-validation-test-design.md",
-  "docs/test-design/harness/L12-acceptance-test-design.md",
-  "docs/test-design/harness/L14-operational-test-design.md",
+  "dev/docs/test-design/harness/L9-integration/L9-integration-test-design.md",
+  "dev/docs/test-design/harness/L10-system/L10-system-test-design.md",
+  "dev/docs/test-design/harness/L11-ux/L11-ux-validation-test-design.md",
+  "dev/docs/test-design/harness/L12-acceptance/L12-acceptance-test-design.md",
+  "dev/docs/test-design/harness/L14-operational/L14-operational-test-design.md",
 ]);
 
 const REFACTOR_DEFECT_ROUTING_TERMS = [

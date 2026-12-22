@@ -257,25 +257,25 @@ export interface ForwardFreezeContractResult {
 }
 
 const REQUIRED_L2_PROTOTYPE_DOCS = [
-  "docs/design/harness/L2-screen/business-flow.md",
-  "docs/design/harness/L2-screen/screen-detail.md",
-  "docs/design/harness/L2-screen/screen-flow.md",
-  "docs/design/harness/L2-screen/screen-list.md",
-  "docs/design/harness/L2-screen/ui-element.md",
-  "docs/design/harness/L2-screen/wireframe.md",
+  "dev/docs/design/harness/L2-screen/business-flow.md",
+  "dev/docs/design/harness/L2-screen/screen-detail.md",
+  "dev/docs/design/harness/L2-screen/screen-flow.md",
+  "dev/docs/design/harness/L2-screen/screen-list.md",
+  "dev/docs/design/harness/L2-screen/ui-element.md",
+  "dev/docs/design/harness/L2-screen/wireframe.md",
 ] as const;
 
 const REQUIRED_L5_VERIFICATION_DOCS = [
-  "docs/design/harness/L5-detailed-design/if-detail.md",
-  "docs/design/harness/L5-detailed-design/internal-processing.md",
-  "docs/design/harness/L5-detailed-design/module-decomposition.md",
-  "docs/design/harness/L5-detailed-design/physical-data.md",
-  "docs/design/harness/L5-detailed-design/ui-detail.md",
+  "dev/docs/design/harness/L5-detailed-design/if-detail.md",
+  "dev/docs/design/harness/L5-detailed-design/internal-processing.md",
+  "dev/docs/design/harness/L5-detailed-design/module-decomposition.md",
+  "dev/docs/design/harness/L5-detailed-design/physical-data.md",
+  "dev/docs/design/harness/L5-detailed-design/ui-detail.md",
 ] as const;
 
-const L2_TEST_DESIGN = "docs/test-design/harness/L10-ux-validation-test-design.md";
-const L5_TEST_DESIGN = "docs/test-design/harness/L8-integration-test-design.md";
-const L5_DESIGN_DIR = "docs/design/harness/L5-detailed-design/";
+const L2_TEST_DESIGN = "dev/docs/test-design/harness/L11-ux/L11-ux-validation-test-design.md";
+const L5_TEST_DESIGN = "dev/docs/test-design/harness/L9-integration/L9-integration-test-design.md";
+const L5_DESIGN_DIR = "dev/docs/design/harness/L5-detailed-design/";
 
 function normalizedStatus(doc: PairDoc | undefined): string {
   return stripInlineComment(doc?.status ?? "").toLowerCase();
@@ -463,8 +463,8 @@ export interface RefactorQaReleaseContractResult {
   violations: RefactorQaReleaseContractViolation[];
 }
 
-const REFACTOR_QA_AUTHORING_SOURCE = "docs/governance/vmodel-refactor-qa-release-gates.md";
-const REFACTOR_PROCESS_DOC = "docs/process/modes/refactor.md";
+const REFACTOR_QA_AUTHORING_SOURCE = "dev/docs/governance/vmodel-refactor-qa-release-gates.md";
+const REFACTOR_PROCESS_DOC = "dev/docs/process/modes/refactor.md";
 const WORKFLOW_CONTRACTS_SOURCE = "src/workflow/contracts.ts";
 
 const REFACTOR_QA_AUTHORING_MARKERS = [

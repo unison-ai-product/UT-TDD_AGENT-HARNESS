@@ -1,6 +1,6 @@
 /**
  * The filesystem part of `distribution sync-pack` / `stage`: copy of Pack artifacts and of the
- * tagged-source build inputs (docs/design/harness/L6-function-design/pack-build-inputs.md §5).
+ * tagged-source build inputs (dev/docs/design/harness/L6-function-design/pack-build-inputs.md §5).
  * `distribution.ts` only calls into this module.
  */
 import { copyFileSync, cpSync, lstatSync, readFileSync, rmSync, writeFileSync } from "node:fs";

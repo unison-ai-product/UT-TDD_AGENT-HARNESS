@@ -197,7 +197,7 @@ export function citedPathExists(repoRoot: string, citedPath: string): boolean {
 
 /**
  * 旧配置の dir を、path 形の行 (`source === "<oldRel>/"`) がちょうど 1 つあるときだけ、
- * その移動先の dir へ写す (§4.1)。`skills/` は classifyTargetPlacement では引けないため行を直接引く。
+ * その移動先の dir へ写す (§4.1)。`product/parts/skills/` は classifyTargetPlacement では引けないため行を直接引く。
  */
 export function placedRootDir(oldRel: string): string | null {
   const source = `${normalizedPath(oldRel).replace(/\/+$/, "")}/`;

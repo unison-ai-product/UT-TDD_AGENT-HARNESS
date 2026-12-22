@@ -1412,7 +1412,7 @@ function importedSourcePaths(content: string): string[] {
 
 function projectTestCaseCatalog(repoRoot: string, db: HarnessDb): void {
   const indexedAt = nowIso();
-  for (const path of assetFiles(join(repoRoot, "tests"), /\.test\.ts$/i)) {
+  for (const path of assetFiles(join(repoRoot, "dev/tests"), /\.test\.ts$/i)) {
     const rel = normalizePath(relative(repoRoot, path));
     const content = readFileSync(path, "utf8");
     const sources = importedSourcePaths(content);

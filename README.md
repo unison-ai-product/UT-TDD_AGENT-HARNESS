@@ -276,7 +276,7 @@ flowchart LR
 
 ## 🔧 開発者向け: ハーネス自体を開発するとき
 
-ここから先は、ハーネス自体を開発・検証する人向けです。source 開発 repo の checkout 上では、`node src/cli.ts <command>` または `scripts/ut-tdd <command>` で直接実行します。
+ここから先は、ハーネス自体を開発・検証する人向けです。source 開発 repo の checkout 上では、`node src/cli.ts <command>` または `dev/scripts/ut-tdd <command>` で直接実行します。
 
 ### コマンド早見表 (source 開発者向け)
 
@@ -287,7 +287,7 @@ flowchart LR
 | `ut-tdd distribution sync-pack --repo-dir <Pack checkout>` | 既存 Pack checkout へ clean artifact set だけを同期 (余剰ファイルは `--prune-local` 明示時のみ削除) |
 | `ut-tdd distribution package --out .ut-tdd/release` | clean 配布 tarball / sha256 / manifest をローカル生成 (署名・公開は外部承認が必要) |
 
-Pack 反映は source 開発 repo から直接 push しません。`sync-pack` は Pack checkout へファイルをコピーし、`git status` / `commit` / `push` の次コマンドを表示するだけです。`docs/plans`、`docs/design`、`docs/test-design`、`.ut-tdd`、dogfood 監査 doc、runtime DB、開発 UI は Pack artifact に入りません。`docs/skills/*` は Pack では root `skills/*` に写像されます。
+Pack 反映は source 開発 repo から直接 push しません。`sync-pack` は Pack checkout へファイルをコピーし、`git status` / `commit` / `push` の次コマンドを表示するだけです。`docs/plans`、`docs/design`、`docs/test-design`、`.ut-tdd`、dogfood 監査 doc、runtime DB、開発 UI は Pack artifact に入りません。`docs/skills/*` は Pack では root `product/parts/skills/*` に写像されます。
 
 <details>
 <summary><b>ハーネス自体を開発・検証するとき (Pack checkout)</b></summary>
@@ -309,7 +309,7 @@ node src/cli.ts doctor --setup-smoke
 ブランチ保護は既定では出力するだけです。適用するときは、人間 / 管理者が明示的に次を実行します:
 
 ```sh
-scripts/setup-branch-protection.sh
+dev/scripts/setup-branch-protection.sh
 ```
 
 full `doctor` (フラグなし) は、対象 repository に UT-TDD の設計 doc / PLAN / test-design がそろった後のガバナンス検証です。
@@ -323,10 +323,10 @@ full `doctor` (フラグなし) は、対象 repository に UT-TDD の設計 doc
 <br>
 
 ```sh
-scripts/ut-tdd doctor
-scripts/ut-tdd db rebuild --json
-scripts/ut-tdd telemetry scan --json
-scripts/ut-tdd team suggest --task "production security schema migration" --mode hybrid --json
+dev/scripts/ut-tdd doctor
+dev/scripts/ut-tdd db rebuild --json
+dev/scripts/ut-tdd telemetry scan --json
+dev/scripts/ut-tdd team suggest --task "production security schema migration" --mode hybrid --json
 ```
 
 </details>
@@ -368,7 +368,7 @@ members:
 タスクの出所が自由記述テキストのときは、委譲の前に `team suggest` を使います:
 
 ```sh
-scripts/ut-tdd team suggest --task "subagent runtime adapter refactor" --json
+dev/scripts/ut-tdd team suggest --task "subagent runtime adapter refactor" --json
 ```
 
 ポリシーは決定論的です:
@@ -440,7 +440,7 @@ npm run test:db
 npm run test:cli
 npm run test
 npm run test:node-fallback
-scripts/ut-tdd doctor
+dev/scripts/ut-tdd doctor
 ```
 
 **ヒント**: plan やドキュメントの変更後に `.ut-tdd/harness.db` が古くなっている場合、`doctor` は失敗する想定です。

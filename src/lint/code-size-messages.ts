@@ -31,10 +31,10 @@ function splitGuidance(measure: CodeMeasure, over: number): string {
   if (!selected.length) return "分ける宣言が無い";
   const list = selected.map((item) => `${item.name} (${item.lines} 行)`).join(", ");
   const topic = topicOf(selected[0]?.name ?? "split");
-  if (measure.codeClass === "tests") return `宣言 ${list} を tests/${topic}.test.ts へ分ける`;
+  if (measure.codeClass === "tests") return `宣言 ${list} を dev/tests/${topic}.test.ts へ分ける`;
   const segments = measure.path.split("/");
   const module = segments.slice(1, -1).join("/") || (segments.at(-1) ?? "").replace(/\.\w+$/, "");
-  return `宣言 ${list} を src/${module}/${topic}.ts へ移し、対のテストを tests/${topic}.test.ts へ分ける`;
+  return `宣言 ${list} を src/${module}/${topic}.ts へ移し、対のテストを dev/tests/${topic}.test.ts へ分ける`;
 }
 
 export function codeSizeMessages(input: CodeSizeInput, result: CodeSizeResult): string[] {

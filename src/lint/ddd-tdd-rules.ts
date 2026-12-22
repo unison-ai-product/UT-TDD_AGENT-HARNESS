@@ -53,8 +53,8 @@ interface WorkflowRequirement {
 }
 
 // 診断に出す論理名 (旧配置の path)。読むときは resolvePlacedDoc で移動後の配置を先に引く (#2876)。
-const DDD_TDD_POLICY_PATH = "docs/governance/ddd-tdd-rules.md";
-const L8_INTEGRATION_TEST_DESIGN_PATH = "docs/test-design/harness/L8-integration-test-design.md";
+const DDD_TDD_POLICY_PATH = "dev/docs/governance/ddd-tdd-rules.md";
+const L8_INTEGRATION_TEST_DESIGN_PATH = "dev/docs/test-design/harness/L9-integration/L9-integration-test-design.md";
 
 const REQUIRED_RULE_IDS = [
   "domain-boundary",
@@ -75,7 +75,7 @@ const REQUIRED_WORKFLOW_DOCS: WorkflowRequirement[] = [
     ],
   },
   {
-    path: "docs/process/forward/L00-L06-design-phase.md",
+    path: "dev/docs/process/forward/L00-L06-design-phase.md",
     patterns: [
       { pattern: /DDD-TDD-WORKFLOW/, message: "Forward workflow must carry DDD/TDD anchor." },
       {
@@ -85,7 +85,7 @@ const REQUIRED_WORKFLOW_DOCS: WorkflowRequirement[] = [
     ],
   },
   {
-    path: "docs/process/modes/add-feature.md",
+    path: "dev/docs/process/modes/add-feature.md",
     patterns: [
       {
         pattern: /DDD-TDD-WORKFLOW/,
@@ -100,7 +100,7 @@ const REQUIRED_WORKFLOW_DOCS: WorkflowRequirement[] = [
     ],
   },
   {
-    path: "docs/process/modes/README.md",
+    path: "dev/docs/process/modes/README.md",
     patterns: [
       { pattern: /DDD-TDD-WORKFLOW/, message: "Mode index must carry DDD/TDD anchor." },
       {
@@ -179,7 +179,7 @@ export function loadDddTddInputs(repoRoot: string = process.cwd()): DddTddInputs
   return {
     policy: loadDddTddPolicy(repoRoot),
     workflowDocs: loadDddTddWorkflowDocs(repoRoot),
-    docs: [...collectDocs(repoRoot, "src", "source"), ...collectDocs(repoRoot, "tests", "test")],
+    docs: [...collectDocs(repoRoot, "src", "source"), ...collectDocs(repoRoot, "dev/tests", "test")],
     l7Text: collectL7Text(repoRoot),
     l8Text: maybeRead(repoRoot, L8_INTEGRATION_TEST_DESIGN_PATH),
   };
@@ -765,7 +765,7 @@ const UNIT_ORACLE_SKELETON = /^(-|—|todo|tbd|placeholder|骨格|n\/a|wip)$/i;
  * 除く残り全セルを連結して評価する (inline `|` で expected が分割されても拾う、QA review Minor 反映)。
  */
 function unitOracleSubstanceViolations(l7Text: string): DddTddViolation[] {
-  const path = "docs/test-design/harness/L7-unit-test-design.md";
+  const path = "dev/docs/test-design/harness/L7-unit/L7-unit-test-design.md";
   const violations: DddTddViolation[] = [];
   for (const [index, line] of l7Text.split(/\r?\n/).entries()) {
     // 多セグメント oracle id を許容しつつ末尾 `-NNN` 必須 (`U-ID` ヘッダは末尾数字なしで除外)。

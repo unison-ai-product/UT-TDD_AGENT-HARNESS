@@ -32,9 +32,9 @@ export function loadG1TraceDocs(repoRoot: string = process.cwd()): G1TraceDocs {
     return readFileSync(absolute, "utf8");
   };
   return {
-    business: readRequired("docs/design/harness/L1-requirements/business-requirements.md"),
-    functional: readRequired("docs/design/harness/L1-requirements/functional-requirements.md"),
-    screen: readRequired("docs/design/harness/L1-requirements/screen-requirements.md"),
+    business: readRequired("dev/docs/design/harness/L1-requirements/business-requirements.md"),
+    functional: readRequired("dev/docs/design/harness/L1-requirements/functional-requirements.md"),
+    screen: readRequired("dev/docs/design/harness/L1-requirements/screen-requirements.md"),
   };
 }
 

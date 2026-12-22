@@ -20,7 +20,7 @@ function walkRuntimeFiles(repoRoot: string): string[] {
       else acc.push(childRel);
     }
   };
-  for (const prefix of ["src", ".claude/hooks", "scripts"]) descend(prefix);
+  for (const prefix of ["src", ".claude/hooks", "dev/scripts"]) descend(prefix);
   return acc;
 }
 
@@ -49,8 +49,8 @@ export function loadRuntimePortabilityDocs(
         path === "package-lock.json" ||
         path.startsWith("src/") ||
         path.startsWith(".claude/hooks/") ||
-        path.startsWith("scripts/") ||
-        path.startsWith("tests/"),
+        path.startsWith("dev/scripts/") ||
+        path.startsWith("dev/tests/"),
     )
     .filter((path) => !path.startsWith("src/web/") || path.endsWith(".gitkeep"))
     .filter((path) => existsSync(join(repoRoot, path)))

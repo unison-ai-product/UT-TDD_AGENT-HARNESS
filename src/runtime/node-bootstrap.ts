@@ -391,7 +391,7 @@ export function verifyNodeGeneration(
     throw new NodeBootstrapError("node-bootstrap-tsconfig-digest-mismatch");
   const provenance = contained(
     repoRoot,
-    "docs/governance/node-toolchain-provenance.json",
+    "dev/docs/governance/node-toolchain-provenance.json",
     "node-bootstrap-provenance-path-escape",
   );
   if (hashFile(provenance) !== receipt.toolchain_provenance_sha256)
@@ -723,12 +723,12 @@ export async function buildNodeGeneration(
     throw new NodeBootstrapError("node-bootstrap-npm-path-invalid");
   const provenance = contained(
     root,
-    "docs/governance/node-toolchain-provenance.json",
+    "dev/docs/governance/node-toolchain-provenance.json",
     "node-bootstrap-provenance-missing",
   );
   const lock = contained(root, "package-lock.json", "node-bootstrap-lock-missing");
   const tsconfig = contained(root, "tsconfig.node.json", "node-bootstrap-tsconfig-missing");
-  const builder = contained(root, "scripts/build-node.mjs", "node-bootstrap-builder-missing");
+  const builder = contained(root, "dev/scripts/build-node.mjs", "node-bootstrap-builder-missing");
   assertToolchainProvenance(provenance, hashFile(nodePath), hashFile(npmPath));
   const outputRoot = resolve(request.outputRoot ?? root);
   const generations = resolve(outputRoot, NODE_GENERATIONS);
@@ -798,7 +798,7 @@ export async function buildNodeGeneration(
       package_lock_sha256: hashFile(lock),
       tsconfig_node: { path: "tsconfig.node.json", sha256: hashFile(tsconfig) },
       builder: {
-        path: "scripts/build-node.mjs",
+        path: "dev/scripts/build-node.mjs",
         policy: "compiled-esm-only" as const,
         sha256: hashFile(builder),
       },

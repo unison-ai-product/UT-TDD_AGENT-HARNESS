@@ -6,7 +6,7 @@ import {
   compileRightArmContract,
 } from "../application/contract-compiler.ts";
 
-export const VMODEL_CONTRACT_PATH = "docs/process/vmodel-contract.yaml";
+export const VMODEL_CONTRACT_PATH = "dev/docs/process/vmodel-contract.yaml";
 
 export function loadCompiledRightArmRegistry(
   repoRoot = process.cwd(),

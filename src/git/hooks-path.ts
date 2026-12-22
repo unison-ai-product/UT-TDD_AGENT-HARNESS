@@ -3,7 +3,7 @@ import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { isAbsolute, join, relative, resolve } from "node:path";
 
 /** repo が tracked の git hook を置く場所 (FR-084)。`core.hooksPath` はここを指す。 */
-export const TRACKED_HOOKS_PATH = "scripts/git-hooks";
+export const TRACKED_HOOKS_PATH = "dev/scripts/git-hooks";
 
 /** `git config --get core.hooksPath` の値。未設定なら null。 */
 export type HooksPathReader = (repoRoot: string) => string | null;
@@ -28,7 +28,7 @@ function normalize(value: string): string {
     .replace(/\/+$/, "");
 }
 
-/** 設定値が repo の tracked hook directory を指すか。相対 (`scripts/git-hooks`) と、同じ場所を指す絶対 path を受理する。 */
+/** 設定値が repo の tracked hook directory を指すか。相対 (`dev/scripts/git-hooks`) と、同じ場所を指す絶対 path を受理する。 */
 export function pointsAtTrackedHooks(configured: string | null, repoRoot: string): boolean {
   if (configured === null) return false;
   if (normalize(configured) === TRACKED_HOOKS_PATH) return true;

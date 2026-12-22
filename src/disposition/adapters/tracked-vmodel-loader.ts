@@ -10,11 +10,11 @@ export type AuthoringBundle = Readonly<Record<string, Uint8Array>>;
 type Row = Readonly<Record<string, string>>;
 
 const paths = {
-  manifest: "docs/governance/vmodel-source-manifest.md",
-  dispositions: "docs/governance/vmodel-document-disposition-catalog.md",
-  semantics: "docs/governance/vmodel-semantic-item-catalog.md",
-  sourceTargets: "docs/governance/vmodel-source-target-edges.md",
-  itemTargets: "docs/governance/vmodel-item-target-ledger.md",
+  manifest: "dev/docs/governance/vmodel-source-manifest.md",
+  dispositions: "dev/docs/governance/vmodel-document-disposition-catalog.md",
+  semantics: "dev/docs/governance/vmodel-semantic-item-catalog.md",
+  sourceTargets: "dev/docs/governance/vmodel-source-target-edges.md",
+  itemTargets: "dev/docs/governance/vmodel-item-target-ledger.md",
 } as const;
 
 function table(input: {

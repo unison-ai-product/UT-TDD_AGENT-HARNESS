@@ -1,6 +1,6 @@
 /**
  * baseline を持つ gate の並行 PR 競合を merge 前に止める (Issue #1423)。
- * 契約: docs/design/harness/L6-function-design/merge-gate-check-run-selection.md §6。
+ * 契約: dev/docs/design/harness/L6-function-design/merge-gate-check-run-selection.md §6。
  * 純粋関数 `evaluateBaselineConflict` と、git を読む adapter `checkBaselineConflict` に分ける。
  */
 import { execFileSync } from "node:child_process";

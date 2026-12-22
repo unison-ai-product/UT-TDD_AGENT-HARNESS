@@ -14,24 +14,24 @@ interface EmbeddedGateAsset {
 }
 
 export type GateAssetPath =
-  | "docs/governance/gate-design.md"
-  | "docs/process/gates.md"
-  | "docs/process/vmodel-contract.yaml";
+  | "dev/docs/governance/gate-design.md"
+  | "dev/docs/process/gates.md"
+  | "dev/docs/process/vmodel-contract.yaml";
 
 // Literal require paths are esbuild text-loader inputs and are included in the
 // authoritative bundle receipt. Source execution keeps this index empty.
 const EMBEDDED_GATE_ASSETS: readonly EmbeddedGateAsset[] = bundled
   ? [
       {
-        path: "docs/governance/gate-design.md",
+        path: "dev/docs/governance/gate-design.md",
         content: require("ut-tdd-gate-assets/docs/governance/gate-design.md") as string,
       },
       {
-        path: "docs/process/gates.md",
+        path: "dev/docs/process/gates.md",
         content: require("ut-tdd-gate-assets/docs/process/gates.md") as string,
       },
       {
-        path: "docs/process/vmodel-contract.yaml",
+        path: "dev/docs/process/vmodel-contract.yaml",
         content: require("ut-tdd-gate-assets/docs/process/vmodel-contract.yaml") as string,
       },
     ]
@@ -126,7 +126,7 @@ export function parseConfirmDoc(
 }
 
 export function loadGateConfirmDocs(repoRoot: string = process.cwd()): GateConfirmDocs {
-  const gateText = readGateAssetText(repoRoot, "docs/governance/gate-design.md");
+  const gateText = readGateAssetText(repoRoot, "dev/docs/governance/gate-design.md");
   const roots = resolveVModelRoots(repoRoot);
   const load = (root: string, kind: ConfirmDoc["kind"]): ConfirmDoc[] =>
     listVModelDocPaths(repoRoot, root).map((path) => {

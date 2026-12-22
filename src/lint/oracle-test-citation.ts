@@ -233,7 +233,7 @@ function collectCitationSites(
       }
     }
   };
-  walk(join(repoRoot, "tests"));
+  walk(join(repoRoot, "dev/tests"));
   return sites;
 }
 

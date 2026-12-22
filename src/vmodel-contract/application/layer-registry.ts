@@ -1,4 +1,4 @@
-// L6: docs/design/harness/L6-function-design/vmodel-layer-registry.md (#2338, UTV4-FR-066 / AC-079)。
+// L6: dev/docs/design/harness/L6-function-design/vmodel-layer-registry.md (#2338, UTV4-FR-066 / AC-079)。
 // v4 の層の registry と v3.1 の契約を突き合わせる純関数。file を読まず、入力を書き換えない。
 
 export interface LayerRegistryResult {

@@ -25,11 +25,11 @@ export interface RuntimePortabilityResult {
 }
 
 const ALLOWED_SCRIPT_WRAPPERS = new Set([
-  "scripts/ut-tdd",
-  "scripts/ut-tdd.ps1",
-  "scripts/run-vitest-snapshot.ts",
+  "dev/scripts/ut-tdd",
+  "dev/scripts/ut-tdd.ps1",
+  "dev/scripts/run-vitest-snapshot.ts",
 ]);
-const VITEST_ENTRYPOINT = /\b(?:vitest\s+run|scripts[\\/]run-vitest-snapshot\.ts)\b/;
+const VITEST_ENTRYPOINT = /\b(?:vitest\s+run|dev[\\/]scripts[\\/]run-vitest-snapshot\.ts)\b/;
 
 function usesVitestEntrypoint(
   script: string | undefined,
@@ -45,10 +45,10 @@ function usesVitestEntrypoint(
 // git client-side hook entrypoints (PLAN-L7-260 §4, PLAN-L7-424 Step 2 が想定する置き場)。
 // Core scanner logic stays in src/lint/secret-scan.ts, enforced by the two narrow git-hook rules below.
 const ALLOWED_GIT_HOOK_ENTRYPOINTS = new Set(
-  ["commit-msg", "pre-push", "secret-scan-diff.ts"].map((name) => `scripts/git-hooks/${name}`),
+  ["commit-msg", "pre-push", "secret-scan-diff.ts"].map((name) => `dev/scripts/git-hooks/${name}`),
 );
-const GIT_HOOK_SCANNER_PATH = "scripts/git-hooks/secret-scan-diff.ts";
-const GIT_HOOK_DISPATCHER_PATH = "scripts/git-hooks/pre-push";
+const GIT_HOOK_SCANNER_PATH = "dev/scripts/git-hooks/secret-scan-diff.ts";
+const GIT_HOOK_DISPATCHER_PATH = "dev/scripts/git-hooks/pre-push";
 const CORE_FILE_PATTERN = /\.(?:ts|gitkeep)$/;
 const HOOK_FILE_PATTERN = /\.ts$/;
 const DISALLOWED_RUNTIME_FILE_PATTERN = /\.(?:py|sh|bash|js|mjs|cjs)$/;
@@ -103,7 +103,7 @@ const BUN_GLOBAL_PATTERN = new RegExp(
 // することをレビュー規律とする (サイト同一性の機械追跡は AST 化とセットで Issue #134 後続)。
 // また quote lookbehind の副作用で `globalThis["Bun"]` / `process.versions["bun"]` の
 // 文字列 key 形は検出対象外 (検出語彙除外との trade-off、限界の明示)。
-// 許容 debt (path 完全一致 → pin 行数) の正本は docs/governance/bun-debt-allowlist.json (shrink-only)。
+// 許容 debt (path 完全一致 → pin 行数) の正本は dev/docs/governance/bun-debt-allowlist.json (shrink-only)。
 // 収載 entry の理由 (検出語彙 fixture / 本 lint 自身 / distribution の posix probe) は #134 の帰属注記に従う。
 // 移動 (#2237) の前後どちらの配置でも読めるよう、governance の両 root から実在するほうを選ぶ (#2876)。
 export function resolveBunDebtAllowlistPath(
@@ -113,7 +113,7 @@ export function resolveBunDebtAllowlistPath(
 }
 declare const __UT_TDD_BUNDLED__: boolean;
 const bundled = typeof __UT_TDD_BUNDLED__ !== "undefined" && __UT_TDD_BUNDLED__ === true;
-// 単一 bundle (scripts/build-node.mjs) では import.meta.url が dist 配下を指すため、registry は
+// 単一 bundle (dev/scripts/build-node.mjs) では import.meta.url が dist 配下を指すため、registry は
 // builder の alias で bundle へ埋め込む (oracle-test-trace baseline と同じ方式)。
 const EMBEDDED_BUN_DEBT_ALLOWLIST = bundled
   ? (require("ut-tdd-bun-debt-allowlist") as string)
@@ -224,7 +224,7 @@ function packageViolations(doc: RuntimePortabilityDoc | undefined): RuntimePorta
       message: "Node runtime contract must declare the Node engine (PLAN-L7-462 step 3).",
     });
   }
-  if (!/\bnode\s+scripts[\\/]build-node\.mjs\b/.test(pkg.scripts?.build ?? "")) {
+  if (!/\bnode\s+dev[\\/]scripts[\\/]build-node\.mjs\b/.test(pkg.scripts?.build ?? "")) {
     violations.push({
       path,
       line: 1,
@@ -260,8 +260,8 @@ function packageViolations(doc: RuntimePortabilityDoc | undefined): RuntimePorta
   }
   if (
     !usesVitestEntrypoint(pkg.scripts?.["test:fast"], pkg.scripts) ||
-    !pkg.scripts?.["test:fast"]?.includes("--exclude tests/projection-writer.test.ts") ||
-    !pkg.scripts?.["test:fast"]?.includes("--exclude tests/cli-surface.test.ts")
+    !pkg.scripts?.["test:fast"]?.includes("--exclude dev/tests/projection-writer.test.ts") ||
+    !pkg.scripts?.["test:fast"]?.includes("--exclude dev/tests/cli-surface.test.ts")
   ) {
     violations.push({
       path,
@@ -273,8 +273,8 @@ function packageViolations(doc: RuntimePortabilityDoc | undefined): RuntimePorta
   }
   if (
     !usesVitestEntrypoint(pkg.scripts?.["test:db"], pkg.scripts) ||
-    !pkg.scripts?.["test:db"]?.includes("tests/db-projection-ingestion.test.ts") ||
-    !pkg.scripts?.["test:db"]?.includes("tests/projection-writer.test.ts")
+    !pkg.scripts?.["test:db"]?.includes("dev/tests/db-projection-ingestion.test.ts") ||
+    !pkg.scripts?.["test:db"]?.includes("dev/tests/projection-writer.test.ts")
   ) {
     violations.push({
       path,
@@ -285,8 +285,8 @@ function packageViolations(doc: RuntimePortabilityDoc | undefined): RuntimePorta
   }
   if (
     !usesVitestEntrypoint(pkg.scripts?.["test:cli"], pkg.scripts) ||
-    !pkg.scripts?.["test:cli"]?.includes("tests/cli-surface.test.ts") ||
-    !pkg.scripts?.["test:cli"]?.includes("tests/runtime-hook-entrypoints.test.ts")
+    !pkg.scripts?.["test:cli"]?.includes("dev/tests/cli-surface.test.ts") ||
+    !pkg.scripts?.["test:cli"]?.includes("dev/tests/runtime-hook-entrypoints.test.ts")
   ) {
     violations.push({
       path,
@@ -297,8 +297,8 @@ function packageViolations(doc: RuntimePortabilityDoc | undefined): RuntimePorta
   }
   if (
     !usesVitestEntrypoint(pkg.scripts?.["test:node-fallback"], pkg.scripts) ||
-    !pkg.scripts?.["test:node-fallback"]?.includes("tests/state-db.test.ts") ||
-    !pkg.scripts?.["test:node-fallback"]?.includes("tests/runtime-portability.test.ts")
+    !pkg.scripts?.["test:node-fallback"]?.includes("dev/tests/state-db.test.ts") ||
+    !pkg.scripts?.["test:node-fallback"]?.includes("dev/tests/runtime-portability.test.ts")
   ) {
     violations.push({
       path,
@@ -381,7 +381,7 @@ function analyzeRuntimeDoc(doc: RuntimePortabilityDoc): RuntimePortabilityViolat
     });
   }
   if (
-    path.startsWith("scripts/") &&
+    path.startsWith("dev/scripts/") &&
     !ALLOWED_SCRIPT_WRAPPERS.has(path) &&
     !ALLOWED_NODE_SCRIPTS.has(path) &&
     !ALLOWED_GIT_HOOK_ENTRYPOINTS.has(path)
@@ -391,7 +391,7 @@ function analyzeRuntimeDoc(doc: RuntimePortabilityDoc): RuntimePortabilityViolat
       line: 1,
       rule: "script-wrapper-unapproved",
       message:
-        "Only approved Node build/CI and Pack acceptance scripts, thin ut-tdd POSIX/PowerShell wrappers, and tracked git-hooks entrypoints are allowed under scripts/.",
+        "Only approved Node build/CI and Pack acceptance dev/scripts, thin ut-tdd POSIX/PowerShell wrappers, and tracked git-hooks entrypoints are allowed under dev/scripts/.",
     });
   }
   if (path === GIT_HOOK_DISPATCHER_PATH) {
@@ -421,7 +421,7 @@ function analyzeRuntimeDoc(doc: RuntimePortabilityDoc): RuntimePortabilityViolat
       message: `${GIT_HOOK_SCANNER_PATH} must reuse src/lint/secret-scan.ts detection logic, not reimplement it.`,
     });
   }
-  if (ALLOWED_SCRIPT_WRAPPERS.has(path) && path !== "scripts/run-vitest-snapshot.ts") {
+  if (ALLOWED_SCRIPT_WRAPPERS.has(path) && path !== "dev/scripts/run-vitest-snapshot.ts") {
     const lines = scriptNonCommentLines(doc.text);
     if (
       lines.length > 12 ||
@@ -459,11 +459,11 @@ function analyzeRuntimeDoc(doc: RuntimePortabilityDoc): RuntimePortabilityViolat
   if (
     path.startsWith("src/") ||
     path.startsWith(".claude/hooks/") ||
-    path.startsWith("scripts/") ||
-    path.startsWith("tests/")
+    path.startsWith("dev/scripts/") ||
+    path.startsWith("dev/tests/")
   ) {
     // 行単位で全件数える (exit criteria のカウンタ用途、B-4)。scope は shell wrapper
-    // (scripts/ut-tdd 等の非 .ts) と tests/ を含む — tests 側 launcher の bun 再流入も
+    // (dev/scripts/ut-tdd 等の非 .ts) と dev/tests/ を含む — tests 側 launcher の bun 再流入も
     // fail-close する (freeze の fixture 例外は上の allowlist に path 完全一致で帰属)。
     const bunRules: readonly [RegExp, Map<string, number>, string, string][] = [
       [
@@ -500,7 +500,7 @@ function analyzeRuntimeDoc(doc: RuntimePortabilityDoc): RuntimePortabilityViolat
       }
     }
   }
-  if (!path.startsWith("tests/") && LOCAL_ABSOLUTE_PATH_PATTERN.test(doc.text)) {
+  if (!path.startsWith("dev/tests/") && LOCAL_ABSOLUTE_PATH_PATTERN.test(doc.text)) {
     violations.push({
       path,
       line: lineOf(doc.text, LOCAL_ABSOLUTE_PATH_PATTERN),
@@ -509,7 +509,7 @@ function analyzeRuntimeDoc(doc: RuntimePortabilityDoc): RuntimePortabilityViolat
     });
   }
   if (
-    (path.startsWith("src/") || path.startsWith(".claude/hooks/") || path.startsWith("scripts/")) &&
+    (path.startsWith("src/") || path.startsWith(".claude/hooks/") || path.startsWith("dev/scripts/")) &&
     LEGACY_RUNTIME_MARKER_PATTERN.test(doc.text)
   ) {
     violations.push({

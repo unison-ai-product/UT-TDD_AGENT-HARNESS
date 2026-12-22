@@ -146,7 +146,7 @@ export function analyzeL6Completion(inputs: L6CompletionInputs): L6CompletionRes
   const hasExplicitL7Docs = inputs.l7Docs !== undefined;
   const l7Docs = inputs.l7Docs ?? [
     {
-      path: "docs/test-design/harness/L7-unit-test-design.md",
+      path: "dev/docs/test-design/harness/L7-unit/L7-unit-test-design.md",
       text: inputs.l7Text,
     },
   ];
@@ -286,8 +286,8 @@ export function loadL6CompletionInputs(repoRoot: string): L6CompletionInputs {
     l6Plans: [],
     l7Text,
     l7Docs,
-    gateText: existsSync(join(repoRoot, "docs", "governance", "gate-design.md"))
-      ? readFileSync(join(repoRoot, "docs", "governance", "gate-design.md"), "utf8")
+    gateText: existsSync(join(repoRoot, "dev", "docs", "governance", "gate-design.md"))
+      ? readFileSync(join(repoRoot, "dev", "docs", "governance", "gate-design.md"), "utf8")
       : "",
   };
 }
@@ -297,7 +297,7 @@ export function canLoadL6CompletionInputs(repoRoot: string): boolean {
   return (
     existsSync(join(repoRoot, roots.designRoot, "L6-function-design")) &&
     existsSync(join(repoRoot, roots.testDesignRoot)) &&
-    existsSync(join(repoRoot, "docs", "governance", "gate-design.md"))
+    existsSync(join(repoRoot, "dev", "docs", "governance", "gate-design.md"))
   );
 }
 

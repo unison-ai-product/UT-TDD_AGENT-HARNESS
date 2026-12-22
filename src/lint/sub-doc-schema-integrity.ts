@@ -4,7 +4,7 @@
  * fail-close で 3 者突合する (PLAN-L7-245)。
  *
  * 背景 (A-174 F-5 latent-defect / 2026-07-13 spec-ir triage cluster A、22 件中 18 件):
- * `docs/design/harness/L6-function-design/` 配下 18 件が sub_doc 未宣言、または schema 外の
+ * `dev/docs/design/harness/L6-function-design/` 配下 18 件が sub_doc 未宣言、または schema 外の
  * bespoke 値 (`skill-index` / `function-spec-addendum` / `context` / `graph` / `memory` / `secret` /
  * `skill-admission` 等) を独自宣言していた。内容を確認すると全件が既存 function-spec doc
  * (gate-confirm.md / plan-schedule-lint.md 等、残存する契約文書) と同型の
@@ -17,7 +17,7 @@
  * `artifact_role: topic_<name>` (L2 の `artifact_role: supplemental_*` 系 frontmatter と同型の
  * non-schema free-form メタデータ) で保持する。方式 a (`VALID_SUB_DOCS.L6` へ 18 件を正式登録) を
  * 採らない理由: (1) 登録すると既存 `sub-doc-catalog-drift` gate (schema ↔ 要件 v1.2 §G.1 mirror、
- * `tests/sub-doc-catalog-drift.test.ts` U-SDCD-007 real-repo regression) が要件側未同期で即座に
+ * `dev/tests/sub-doc-catalog-drift.test.ts` U-SDCD-007 real-repo regression) が要件側未同期で即座に
  * fail-close する — 要件 v1.2 の更新は本 PLAN の許諾編集面の外。(2) 18 件は実装機構ごとに 1 file の
  * 単体契約 doc であり、per-topic の enumerable catalog (L4 §1b 型) ではなく、既存 6 件と同じ
  * many-docs-per-one-schema-value の慣行に合わせる方が schema の無制限増殖を防ぐ。
@@ -38,7 +38,7 @@ import { join } from "node:path";
 import { isValidSubDocForLayer, VALID_SUB_DOCS } from "../schema/index.ts";
 import { listVModelDocPaths, resolveDesignRoot } from "../shared/design-root.ts";
 
-export const DOCUMENT_SYSTEM_MAP_PATH = "docs/governance/document-system-map.md";
+export const DOCUMENT_SYSTEM_MAP_PATH = "dev/docs/governance/document-system-map.md";
 
 /** メタ doc (index / verification-roadmap) は catalog 実体でないため sub_doc 検証対象外 (PLAN-L7-429 cluster B と同じ除外条件)。 */
 const META_DOC_TYPES = new Set(["index", "verification-roadmap"]);

@@ -99,7 +99,7 @@ export function loadGateIdFormatInput(repoRoot = process.cwd()): GateIdFormatInp
         return existsSync(fullPath) ? { file, content: readFileSync(fullPath, "utf8") } : null;
       })
       .filter((doc): doc is GateIdFormatMarkdownDoc => doc !== null),
-    ...dualRootDirs("docs/process")
+    ...dualRootDirs("dev/docs/process")
       .map((root) => {
         const file = `${root}/gates.md`;
         const fullPath = join(repoRoot, file);

@@ -1,6 +1,6 @@
 /**
  * schema-inventory の doctor 配線 I/O adapter (issue #1128, AC-036 b)。
- * 契約: docs/design/harness/L6-function-design/harness-db-schema-inventory.md §2。
+ * 契約: dev/docs/design/harness/L6-function-design/harness-db-schema-inventory.md §2。
  * DB は read-only で開く。読めない対象は pass にせず fail-close する。
  */
 import { existsSync, readFileSync } from "node:fs";

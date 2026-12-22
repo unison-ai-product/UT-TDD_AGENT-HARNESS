@@ -34,7 +34,7 @@ export type {
   RestructureResult,
 } from "./design-protection-restructure-move.ts";
 export const RESTRUCTURE_MOVE_PIN: RestructureMovePin | null = null;
-export const IMPLEMENTATION_PATH_PREFIXES = ["src/", "scripts/"] as const;
+export const IMPLEMENTATION_PATH_PREFIXES = ["src/", "dev/scripts/"] as const;
 export const PROTECTED_PATH_PREFIXES = ["docs/design/", "docs/test-design/"] as const;
 const STANDARD_PROTECTED_PATH_PREFIXES = PROTECTED_PATH_PREFIXES.flatMap((prefix) =>
   dualRootDirs(prefix.replace(/\/$/, "")).map((root) => `${root.replace(/\/$/, "")}/`),

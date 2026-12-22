@@ -1,6 +1,6 @@
 /**
  * Privacy scan (issue #1391): pure judgement over already-loaded units.
- * Contract: docs/design/harness/L6-function-design/privacy-scan.md (§3 email shape and
+ * Contract: dev/docs/design/harness/L6-function-design/privacy-scan.md (§3 email shape and
  * exclusions, §4 denylist, §6 baseline, §7 findings, §8 closed output vocabulary).
  * No filesystem, git, or environment access lives here (see privacy-scan-inputs.ts).
  */
@@ -68,7 +68,7 @@ export interface PrivacyScanResult {
   summary: PrivacyScanSummary;
 }
 
-export const PRIVACY_SCAN_BASELINE_PATH = "docs/governance/privacy-scan-baseline.json";
+export const PRIVACY_SCAN_BASELINE_PATH = "dev/docs/governance/privacy-scan-baseline.json";
 
 /** L6 §3: local part, `@`, two or more labels with an alphabetic TLD, not inside a longer token. */
 const EMAIL_PATTERN =

@@ -424,17 +424,17 @@ export function classifyProposalDocumentCoverage(
     levels.push("G4");
     escalators.push("risk_flags");
     addUniqueDocs(designDocs, [
-      doc("nfr", "docs/design/harness/L1-requirements/nfr.md", "risk-sensitive proposal"),
+      doc("nfr", "dev/docs/design/harness/L1-requirements/nfr.md", "risk-sensitive proposal"),
       doc(
         "technical-requirements",
-        "docs/design/harness/L1-requirements/technical-requirements.md",
+        "dev/docs/design/harness/L1-requirements/technical-requirements.md",
         "risk-sensitive technical boundary",
       ),
     ]);
     addUniqueDocs(testDocs, [
       doc(
         "system-test-design",
-        "docs/test-design/harness/L9-system-test-design.md",
+        "dev/docs/test-design/harness/L10-system/L10-system-test-design.md",
         "risk-sensitive system behavior",
       ),
     ]);

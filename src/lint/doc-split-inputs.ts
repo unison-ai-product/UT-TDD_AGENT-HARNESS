@@ -1,6 +1,6 @@
 /**
  * doc-split gate の I/O adapter (issue #1032)。
- * 契約: docs/design/harness/L6-function-design/doc-split-gate.md §5 / §7 / §8.1。
+ * 契約: dev/docs/design/harness/L6-function-design/doc-split-gate.md §5 / §7 / §8.1。
  * 読み取りだけを行い、harness.db にも `.ut-tdd/` にも書かない。読めない入力は fail-close の finding にする。
  */
 
@@ -26,7 +26,7 @@ import {
   parseDocSplitBaseline,
 } from "./doc-split.ts";
 
-export const DOC_SPLIT_BASELINE_PATH = "docs/governance/doc-split-baseline.json";
+export const DOC_SPLIT_BASELINE_PATH = "dev/docs/governance/doc-split-baseline.json";
 
 export function loadDocSplitSources(repoRoot: string): {
   sources: DocSplitSource[];

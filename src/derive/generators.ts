@@ -19,7 +19,7 @@ const registryIndex: Generator = (sources) => {
   return [
     "# 派生物の一覧",
     "",
-    "登録簿 `docs/governance/derived-registry.json` から作る派生物です。手で編集せず、`ut-tdd regenerate` で再生成します。",
+    "登録簿 `dev/docs/governance/derived-registry.json` から作る派生物です。手で編集せず、`ut-tdd regenerate` で再生成します。",
     "",
     "| id | 出力 | 生成元 | generator |",
     "|---|---|---|---|",

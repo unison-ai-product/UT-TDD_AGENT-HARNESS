@@ -45,7 +45,7 @@ export interface ReleaseMaterializerDependencies {
 }
 
 const CONTROL_MANIFEST = "release/manifest.yaml";
-const PACK_RELEASE_ACCEPTANCE_SOURCE = "docs/templates/github/common/pack-release-acceptance.yml";
+const PACK_RELEASE_ACCEPTANCE_SOURCE = "product/parts/templates/github/common/pack-release-acceptance.yml";
 const PACK_RELEASE_ACCEPTANCE_DESTINATION = ".github/workflows/release-acceptance.yml";
 const MODES = new Set<ReleaseEntryMode>(["100644", "100755", "120000"]);
 const decoder = new TextDecoder("utf-8", { fatal: true });

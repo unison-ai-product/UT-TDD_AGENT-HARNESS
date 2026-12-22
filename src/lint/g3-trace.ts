@@ -36,11 +36,11 @@ export function loadDocs(repoRoot: string = ROOT): DocSource {
     return readFileSync(absolute, "utf-8");
   };
   return {
-    l1Functional: readRequired("docs/design/harness/L1-requirements/functional-requirements.md"),
-    l3Functional: readRequired("docs/design/harness/L3-functional/functional-requirements.md"),
-    l3BusinessDetail: readRequired("docs/design/harness/L3-functional/business-detail.md"),
-    l3NfrGrade: readRequired("docs/design/harness/L3-functional/nfr-grade.md"),
-    l12AcceptanceTest: readRequired("docs/test-design/harness/L12-acceptance-test-design.md"),
+    l1Functional: readRequired("dev/docs/design/harness/L1-requirements/functional-requirements.md"),
+    l3Functional: readRequired("dev/docs/design/harness/L3-functional/functional-requirements.md"),
+    l3BusinessDetail: readRequired("dev/docs/design/harness/L3-functional/business-detail.md"),
+    l3NfrGrade: readRequired("dev/docs/design/harness/L3-functional/nfr-grade.md"),
+    l12AcceptanceTest: readRequired("dev/docs/test-design/harness/L12-acceptance/L12-acceptance-test-design.md"),
   };
 }
 

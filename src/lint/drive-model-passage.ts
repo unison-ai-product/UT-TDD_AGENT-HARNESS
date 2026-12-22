@@ -136,7 +136,7 @@ export function analyzeDriveModelPassage(docs: DriveModelPassageDoc[]): DriveMod
 export function loadDriveModelPassageDocs(
   repoRoot: string = process.cwd(),
 ): DriveModelPassageDoc[] {
-  const file = "docs/design/harness/L3-functional/upstream-schedule-reconciliation.md";
+  const file = "dev/docs/design/harness/L3-functional/upstream-schedule-reconciliation.md";
   const target = join(repoRoot, ...file.split("/"));
   if (!existsSync(target)) return [];
   return [

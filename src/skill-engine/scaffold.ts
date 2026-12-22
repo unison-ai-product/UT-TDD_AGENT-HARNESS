@@ -42,7 +42,7 @@ export interface ScaffoldSkillResult {
   findings: string[];
 }
 
-const PRODUCT_SKILL_ROOT = "skills";
+const PRODUCT_SKILL_ROOT = "product/parts/skills";
 const DEFAULT_PROJECT_SKILL_ROOT = ".ut-tdd/skills";
 
 function slugify(value: string): string {

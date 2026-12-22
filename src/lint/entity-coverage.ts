@@ -20,7 +20,7 @@ export interface EntityCoverageResult {
 // A-120 I-5: repoRoot 注入可 (default = __filename 由来 ROOT で挙動保存、test fixture 注入を許可)。
 export function loadBusiness(repoRoot: string = ROOT): string {
   return readFileSync(
-    resolve(repoRoot, "docs/design/harness/L1-requirements/business-requirements.md"),
+    resolve(repoRoot, "dev/docs/design/harness/L1-requirements/business-requirements.md"),
     "utf-8",
   );
 }

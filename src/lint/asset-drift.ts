@@ -103,7 +103,7 @@ export function loadAssetDriftInput(repoRoot: string): AssetDriftInput {
   const agentMemoryRoot = join(repoRoot, ".claude", "agent-memory");
   const skillRootRel = selectAssetRoot(repoRoot, ["skills", "docs/skills"]);
   const skillRoot = join(repoRoot, skillRootRel);
-  const promptRootRel = selectAssetRoot(repoRoot, ["docs/templates/prompts"]);
+  const promptRootRel = selectAssetRoot(repoRoot, ["product/parts/templates/prompts"]);
   const promptRoot = join(repoRoot, promptRootRel);
   const skillDocs = loadAssetFiles(repoRoot, skillRootRel, "skill");
   const extraSkillFiles = hasNonGitkeepFile(skillRoot) ? 1 : 0;

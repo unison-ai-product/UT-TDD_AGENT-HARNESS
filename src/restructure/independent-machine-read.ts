@@ -9,9 +9,9 @@ export const MACHINE_READ_M1: readonly string[] = [
   ".claude/CLAUDE.md",
   "AGENTS.md",
   "CLAUDE.md",
-  "docs/governance/README.md",
+  "dev/docs/governance/README.md",
 ];
-const SOURCE_ROOTS = ["src/", "tests/", "scripts/", ".claude/hooks/"];
+const SOURCE_ROOTS = ["src/", "dev/tests/", "dev/scripts/", ".claude/hooks/"];
 // L6 classification §1 (M2): 引用符 (' ") の文字列全体のみ。template literal は自動にしない形で、producer も同じ。
 const LITERAL = /["']([^"'\\\r\n]+\.md)["']/g;
 

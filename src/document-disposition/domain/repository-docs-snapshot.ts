@@ -119,7 +119,7 @@ function matchesZone(path: string, zone: RepositoryDocumentZone): boolean {
       path.endsWith(".md")
     );
   }
-  if (zone === "skills") return path.startsWith("skills/") && path.endsWith(".md");
+  if (zone === "skills") return path.startsWith("product/parts/skills/") && path.endsWith(".md");
   return path.startsWith(".github/") && path.endsWith(".md");
 }
 

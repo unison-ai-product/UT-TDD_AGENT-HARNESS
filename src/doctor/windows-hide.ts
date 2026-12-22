@@ -10,7 +10,7 @@ export type WindowsHideResult = { ok: boolean; messages: string[] };
 const WRAPPER_PATH = "src/runtime/windows-hide.ts";
 const STATIC_ENTRIES = ["src/cli.ts"];
 const SOURCE_EXTENSIONS = new Set([".ts", ".mts", ".mjs", ".cjs", ".js"]);
-const SCAN_ROOTS = ["src", "scripts", ".claude/hooks", "tests"];
+const SCAN_ROOTS = ["src", "dev/scripts", ".claude/hooks", "dev/tests"];
 
 function slash(path: string): string {
   return path.replaceAll("\\", "/");
@@ -148,7 +148,7 @@ function windowsHideFalseLines(source: WindowsHideSource): { line: number; expla
 export function analyzeWindowsHide(input: WindowsHideInput): WindowsHideResult {
   const sources = input.sources.filter((source) => isSourcePath(source.path));
   const byPath = new Map(sources.map((source) => [slash(source.path), source]));
-  const config = input.sources.find((source) => slash(source.path) === "vitest.config.ts");
+  const config = input.sources.find((source) => slash(source.path) === "dev/vitest.config.ts");
   const messages: string[] = [];
   const configuredSetupEntries = setupEntries(config);
   const entries = [...new Set([...STATIC_ENTRIES, ...input.entries, ...configuredSetupEntries])]
@@ -157,7 +157,7 @@ export function analyzeWindowsHide(input: WindowsHideInput): WindowsHideResult {
 
   if (config && configuredSetupEntries.length === 0) {
     messages.push(
-      "vitest.config.ts:1: windows-hide-entry-missing: test setupFiles must include a wrapper entry",
+      "dev/vitest.config.ts:1: windows-hide-entry-missing: test setupFiles must include a wrapper entry",
     );
   }
 
@@ -210,7 +210,7 @@ export function loadWindowsHideInput(repoRoot: string): WindowsHideInput {
   const paths = [
     ...STATIC_ENTRIES,
     ...SCAN_ROOTS.flatMap((directory) => walk(repoRoot, directory)),
-    "vitest.config.ts",
+    "dev/vitest.config.ts",
   ];
   const uniquePaths = [...new Set(paths)].sort();
   const sources = uniquePaths.flatMap((path) => {
@@ -227,8 +227,8 @@ export function loadWindowsHideInput(repoRoot: string): WindowsHideInput {
   const scriptEntries = sources
     .filter(
       (source) =>
-        source.path.startsWith("scripts/") &&
-        source.path !== "scripts/pack-canary-acceptance.mjs" &&
+        source.path.startsWith("dev/scripts/") &&
+        source.path !== "dev/scripts/pack-canary-acceptance.mjs" &&
         importsChildProcess(source),
     )
     .map((source) => source.path);
@@ -238,7 +238,7 @@ export function loadWindowsHideInput(repoRoot: string): WindowsHideInput {
       ...STATIC_ENTRIES,
       ...hookEntries,
       ...scriptEntries,
-      ...setupEntries(byPath.get("vitest.config.ts")),
+      ...setupEntries(byPath.get("dev/vitest.config.ts")),
     ],
   };
 }

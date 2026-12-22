@@ -5,10 +5,10 @@ const MACHINE_READ_MD_M1 = [
   "CLAUDE.md",
   "AGENTS.md",
   ".claude/CLAUDE.md",
-  "docs/governance/README.md",
+  "dev/docs/governance/README.md",
 ] as const;
 /** M2 の導出元 (この下の file が引用符の中で名指しする md を M に入れる)。 */
-export const MACHINE_READ_SOURCE_ROOTS = ["src/", "tests/", "scripts/", ".claude/hooks/"] as const;
+export const MACHINE_READ_SOURCE_ROOTS = ["src/", "dev/tests/", "dev/scripts/", ".claude/hooks/"] as const;
 
 /** M2 の導出に blob の bytes が要る path か。 */
 export function isMachineReadSourcePath(path: string): boolean {

@@ -1,6 +1,6 @@
 /**
  * 落とす前の自動修正の I/O adapter (UTV4-FR-084 / AC-100)。
- * 契約: docs/design/harness/L6-function-design/autofix-before-fail.md (§4 処理の流れ)。
+ * 契約: dev/docs/design/harness/L6-function-design/autofix-before-fail.md (§4 処理の流れ)。
  * git は読み取りだけ (stage、commit、stash、checkout、reset をしない)。書くのは対象 file とその退避だけ。
  */
 import { spawnSync } from "node:child_process";
@@ -48,7 +48,7 @@ interface Range {
 
 const ZERO_SHA = /^0+$/;
 const BACKUP_NAME = /^(.+)\.autofix-orig\.([0-9a-f]{12})\.[A-Za-z0-9]+$/;
-const DEFAULT_INCLUDES = ["src/**/*.ts", "tests/**/*.ts"];
+const DEFAULT_INCLUDES = ["src/**/*.ts", "dev/tests/**/*.ts"];
 const sha256 = (bytes: Buffer): string => createHash("sha256").update(bytes).digest("hex");
 const _rand = (): string => randomBytes(4).toString("hex");
 

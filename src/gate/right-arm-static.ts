@@ -126,7 +126,7 @@ const REQUIRED_G13_CASE_COLUMNS = ["ケースID", "観測内容", "合否基準"
 const G13_CASE_HEADING = "### harness 追補: G13 検証ケース";
 export const G14_STATIC_SLOT = {
   docTypeId: "DOC-L14-OPERATIONAL-TEST",
-  harnessPath: "docs/test-design/harness/L14-operational-test-design.md",
+  harnessPath: "dev/docs/test-design/harness/L14-operational/L14-operational-test-design.md",
 } as const;
 const G14_CASE_HEADING = "### harness 追補: G14 検証ケース";
 const REQUIRED_G14_CASE_COLUMNS = [
@@ -1374,7 +1374,7 @@ function validateRightArmCases(input: {
   } else if (key === "G13") {
     const l12Path = resolveAuthoringSourceAbsolutePath(
       repoRoot,
-      "docs/test-design/harness/L12-acceptance-test-design.md",
+      "dev/docs/test-design/harness/L12-acceptance/L12-acceptance-test-design.md",
     );
     const atIds = existsSync(l12Path)
       ? extractAtIds(readFileSync(l12Path, "utf8"))

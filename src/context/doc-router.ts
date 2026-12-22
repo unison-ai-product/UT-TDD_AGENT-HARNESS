@@ -87,8 +87,8 @@ export function loadDocIndex(repoRoot: string, path: string): DocIndex | null {
  * (A-181 CE-1)。extraction-plan / ADR は Tier 2 (明示参照のみ) なので索引ルーティング対象外。
  */
 export const ROUTABLE_DOCS = [
-  "docs/governance/ut-tdd-agent-harness-concept_v3.1.md",
-  "docs/governance/ut-tdd-agent-harness-requirements_v1.2.md",
+  "dev/docs/governance/ut-tdd-agent-harness-concept_v3.1.md",
+  "dev/docs/governance/ut-tdd-agent-harness-requirements_v1.2.md",
 ] as const;
 
 /**

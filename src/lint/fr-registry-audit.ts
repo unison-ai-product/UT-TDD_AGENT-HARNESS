@@ -32,15 +32,15 @@ export interface FrDocSource {
 export function loadFrDocs(repoRoot: string = ROOT): FrDocSource {
   return {
     l1Functional: readFileSync(
-      resolve(repoRoot, "docs/design/harness/L1-requirements/functional-requirements.md"),
+      resolve(repoRoot, "dev/docs/design/harness/L1-requirements/functional-requirements.md"),
       "utf-8",
     ),
     l3Functional: readFileSync(
-      resolve(repoRoot, "docs/design/harness/L3-functional/functional-requirements.md"),
+      resolve(repoRoot, "dev/docs/design/harness/L3-functional/functional-requirements.md"),
       "utf-8",
     ),
     screen: readFileSync(
-      resolve(repoRoot, "docs/design/harness/L1-requirements/screen-requirements.md"),
+      resolve(repoRoot, "dev/docs/design/harness/L1-requirements/screen-requirements.md"),
       "utf-8",
     ),
   };

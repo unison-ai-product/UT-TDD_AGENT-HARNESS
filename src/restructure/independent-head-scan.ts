@@ -209,7 +209,7 @@ export function scanHead(input: HeadScanInput): HeadScanResult {
     targets.map(([, e]) => e.oid),
   );
   const members = new Set(input.admitted.mPaths);
-  for (const m of ["AGENTS.md", "CLAUDE.md", ".claude/CLAUDE.md", "docs/governance/README.md"]) {
+  for (const m of ["AGENTS.md", "CLAUDE.md", ".claude/CLAUDE.md", "dev/docs/governance/README.md"]) {
     members.add(m);
   }
   let leftover = 0;

@@ -48,7 +48,7 @@ export function inspectPackAuthoringEntries(
     try {
       const text = decoder.decode(entry.content);
       if (text.includes("\r")) errors.push(`line-ending:${path}`);
-      if (path === "docs/templates/state/vmodel.json") JSON.parse(text);
+      if (path === "product/parts/templates/state/vmodel.json") JSON.parse(text);
     } catch {
       errors.push(`parse:${path}`);
     }

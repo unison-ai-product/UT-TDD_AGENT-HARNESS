@@ -62,14 +62,14 @@ export const BASELINE_DOCUMENT_PACK: DocumentPack = {
   designDocs: [
     doc(
       "functional-requirements",
-      "docs/design/harness/L3-functional/functional-requirements.md",
+      "dev/docs/design/harness/L3-functional/functional-requirements.md",
       "baseline proposal coverage",
     ),
   ],
   testDocs: [
     doc(
       "unit-test-design",
-      "docs/test-design/harness/L7-unit-test-design.md",
+      "dev/docs/test-design/harness/L7-unit/L7-unit-test-design.md",
       "baseline oracle coverage",
     ),
   ],

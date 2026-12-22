@@ -6,7 +6,7 @@
  *   - sourceFiles:                loadImplPlanTraceInput (src/lint/impl-plan-trace.ts)
  *   - designDocs / pairArtifact: loadPairDocs (src/vmodel/lint.ts)
  *   - testDesignDocs:            docs/test-design/** walk
- *   - tests:                     tests/**\/*.ts walk
+ *   - tests:                     dev/tests/**\/*.ts walk
  *
  * dbTable node は projection-writer 経由 (rebuildHarnessDb input.relationGraph) で別途供給。
  * CLI loader は doc/source graph に集中し、DB table node はここでは省略 (空配列)。
@@ -112,12 +112,12 @@ function walkAdapterTemplateFiles(dir: string, repoRoot: string, acc: string[]):
 }
 
 /**
- * tests/**\/*.ts を走査し、各テストファイルの import 文を解析して
+ * dev/tests/**\/*.ts を走査し、各テストファイルの import 文を解析して
  * "covered src path → test path" の逆引き map を構築する。
  *
  * 解析戦略 (ADR-002「source import graph」):
  *  1. import/require で `../src/...` 形式を静的に正規表現マッチ。
- *  2. マッチ失敗の補助として tests/foo.test.ts → src 配下の foo.ts の basename 一致も使用。
+ *  2. マッチ失敗の補助として dev/tests/foo.test.ts → src 配下の foo.ts の basename 一致も使用。
  */
 function buildCoveredByMap(
   testFiles: string[],
@@ -159,7 +159,7 @@ function buildCoveredByMap(
       }
     }
 
-    // 2. basename 一致補助: tests/foo.test.ts → src/**/foo.ts
+    // 2. basename 一致補助: dev/tests/foo.test.ts → src/**/foo.ts
     const testBase =
       testPath
         .split("/")
@@ -181,13 +181,13 @@ function buildCoveredByMap(
 }
 
 /** requirement node の provenance path (FR-L1 SSoT)。change-impact 突合の基準。 */
-const FR_REGISTRY_DOC = "docs/design/harness/L1-requirements/functional-requirements.md";
+const FR_REGISTRY_DOC = "dev/docs/design/harness/L1-requirements/functional-requirements.md";
 
 const REFERENCE_DOCS = ["docs/reference/ai-agent-harness-directory-reference.md"] as const;
 const GOVERNANCE_DOCS = [
-  "docs/governance/README.md",
-  "docs/governance/document-system-map.md",
-  "docs/governance/repository-structure.md",
+  "dev/docs/governance/README.md",
+  "dev/docs/governance/document-system-map.md",
+  "dev/docs/governance/repository-structure.md",
 ] as const;
 const ROOT_CANONICAL_DOCS = ["README.md", "AGENTS.md", "CLAUDE.md", ".claude/CLAUDE.md"] as const;
 /**
@@ -204,10 +204,10 @@ const ROOT_CONFIG_DOCS = [
   ".gitattributes",
   "biome.json",
   "package.json",
-  "scripts/ut-tdd",
-  "scripts/ut-tdd.ps1",
+  "dev/scripts/ut-tdd",
+  "dev/scripts/ut-tdd.ps1",
   "tsconfig.json",
-  "vitest.config.ts",
+  "dev/vitest.config.ts",
 ] as const;
 
 // #2237 の移動前は旧配置と新配置で同じ文書を 1 node に数える (文書 ID で照合)。
@@ -231,10 +231,10 @@ function addDesignDocIfAbsent(designDocs: DesignDocInput[], path: string): void 
 function loadProcessDocPaths(repoRoot: string): string[] {
   const docs = unionDualRootDocs(
     repoRoot,
-    listDualRootFiles(repoRoot, "docs/process", /\.md$/).map((path) => ({ path })),
+    listDualRootFiles(repoRoot, "dev/docs/process", /\.md$/).map((path) => ({ path })),
   );
   if (docs.length === 0 && isHarnessSourceCheckout(repoRoot)) {
-    throw new Error("relation-graph: no process documents found in either docs/process root");
+    throw new Error("relation-graph: no process documents found in either dev/docs/process root");
   }
   return docs.map((doc) => doc.path);
 }
@@ -304,10 +304,10 @@ export function loadRelationGraphSourceSet(
   const implTrace = loadImplPlanTraceInput(repoRoot);
   const srcFiles = implTrace.srcFiles; // repo-relative "/" 正規化済み
 
-  // 2. tests: tests/**/*.ts 走査
+  // 2. tests: dev/tests/**/*.ts 走査
   const testPaths: string[] = [];
   try {
-    walkTs(join(repoRoot, "tests"), repoRoot, testPaths);
+    walkTs(join(repoRoot, "dev/tests"), repoRoot, testPaths);
   } catch {
     // fail-open
   }
@@ -371,7 +371,7 @@ export function loadRelationGraphSourceSet(
   }
 
   const skillDocs: string[] = [];
-  walkMd(join(repoRoot, "skills"), repoRoot, skillDocs);
+  walkMd(join(repoRoot, "product/parts/skills"), repoRoot, skillDocs);
   for (const path of skillDocs) {
     addDesignDocIfAbsent(designDocs, path);
   }

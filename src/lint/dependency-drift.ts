@@ -85,7 +85,7 @@ const DEFAULT_DISALLOWED: Record<string, Set<string>> = {
   ]),
 };
 
-function collectTsDocs(repoRoot: string, relDir: "src" | "tests"): DependencyDoc[] {
+function collectTsDocs(repoRoot: string, relDir: "src" | "dev/tests"): DependencyDoc[] {
   const root = join(repoRoot, relDir);
   if (!existsSync(root)) return [];
   const docs: DependencyDoc[] = [];
@@ -108,7 +108,7 @@ function collectTsDocs(repoRoot: string, relDir: "src" | "tests"): DependencyDoc
 export function loadDependencyDriftInput(repoRoot: string = process.cwd()): DependencyDriftInput {
   return {
     sourceDocs: collectTsDocs(repoRoot, "src"),
-    testDocs: collectTsDocs(repoRoot, "tests"),
+    testDocs: collectTsDocs(repoRoot, "dev/tests"),
   };
 }
 

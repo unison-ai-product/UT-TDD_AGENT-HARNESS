@@ -65,7 +65,7 @@ const OWNER_RE =
   /\b(doctor|db|projection|roadmap|handover|telemetry|fr-roadmap|test-design|verification|skill|source-isolation|migration)\b/i;
 const EVIDENCE_PATH_RE = /`([^`]+)`/g;
 const CURRENT_OPERATIONAL_FILES = [
-  "docs/design/harness/L3-functional/roadmap.md",
+  "dev/docs/design/harness/L3-functional/roadmap.md",
   ".ut-tdd/audit/A-136-cycle-p4-verification-audit.md",
   "src/doctor/roadmap-verification.ts",
 ] as const;

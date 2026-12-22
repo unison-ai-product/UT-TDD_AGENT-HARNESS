@@ -1,6 +1,6 @@
 /**
  * 受入文書の検査 `acceptance-human-step` (FR-085 / AC-101 (c))。
- * 契約: docs/design/harness/L6-function-design/human-free-acceptance.md §7
+ * 契約: dev/docs/design/harness/L6-function-design/human-free-acceptance.md §7
  *
  * L12 の受入文書に、人の操作を前提にする手順を書けないようにする。構造検査 (AT の行の各段が
  * 実行できる参照を持ち、機械の検証手段が解決でき、参照先が AT ID を引用する) を主とし、
@@ -43,7 +43,7 @@ export interface VerifierResolver {
   fileCites(path: string, atId: string): boolean;
   /** oracle ID・AT ID を表の 1 列目で定義している行 (L7・L12 の文書)。参照しているだけの行は含めない。 */
   definitionLines(id: string): string[];
-  /** その AT ID を、tests/ か L7 の文書が引用しているか (command の対応付け)。 */
+  /** その AT ID を、dev/tests/ か L7 の文書が引用しているか (command の対応付け)。 */
   citedByTestsOrDesign(atId: string): boolean;
   jobExists(name: string): boolean;
 }
@@ -69,7 +69,7 @@ export function hasHumanStepPhrase(text: string): boolean {
 
 const COMMAND = /^(?:ut-tdd|claude -p|vitest|node)(?:\s|$)/;
 const FILE_PATH = /^[\w./-]+\.(?:ts|tsx|js|mjs|cjs)$/;
-const TEST_FILE = /^tests\/.+\.test\.[cm]?[jt]sx?$/;
+const TEST_FILE = /^dev\/tests\/.+\.test\.[cm]?[jt]sx?$/;
 const ID_REF = /^(?:CANDIDATE-)?U-[A-Z0-9-]+$|^AT-[A-Za-z0-9-]+$/;
 const AT_ID_CELL = /^AT-[A-Za-z0-9-]+$/;
 const REASON = /#\d+|再現できない|再現不能/;
@@ -311,7 +311,7 @@ function collectTestFiles(dir: string, found: string[]): string[] {
 
 function citedAtIds(repoRoot: string, designLines: string[]): Set<string> {
   const ids = new Set<string>();
-  const texts = collectTestFiles(join(repoRoot, "tests"), []).map((file) =>
+  const texts = collectTestFiles(join(repoRoot, "dev/tests"), []).map((file) =>
     readFileSync(file, "utf8"),
   );
   for (const text of [...texts, designLines.join("\n")]) {

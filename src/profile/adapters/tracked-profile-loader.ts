@@ -14,8 +14,8 @@ import {
 export type ProfileAuthoringBundle = Record<string, Uint8Array>;
 type Row = Readonly<Record<string, string>>;
 
-const profilePath = "docs/governance/vmodel-document-scale-profiles.md";
-const catalogPath = "docs/governance/vmodel-document-catalog.md";
+const profilePath = "dev/docs/governance/vmodel-document-scale-profiles.md";
+const catalogPath = "dev/docs/governance/vmodel-document-catalog.md";
 
 const profileHeaders = [
   "profile_id",

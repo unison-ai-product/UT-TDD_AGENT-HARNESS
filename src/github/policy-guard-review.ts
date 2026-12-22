@@ -1,6 +1,6 @@
 /**
  * Harness Policy Guard 段 B: review の呼び出しの中での判定と merge gate (issue #2556)。
- * 契約: docs/design/harness/L6-function-design/harness-policy-guard.md §6 / §7 / §8。
+ * 契約: dev/docs/design/harness/L6-function-design/harness-policy-guard.md §6 / §7 / §8。
  * oracle: CANDIDATE-U-HPG-011〜023。
  *
  * 純粋関数だけを持つ。network・LLM・git を使わない。新しい verdict の種類も request の種類も作らず、

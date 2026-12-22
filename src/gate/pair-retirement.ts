@@ -11,7 +11,7 @@ export interface PairRetirementCheck {
 type TreeEntry = { path: string; oid: string; mode: string; type: string };
 type GitResult = { ok: true; stdout: Buffer } | { ok: false; detail: string };
 
-const RETIREMENT_DIRECTORY = "docs/governance/design-pair-retirements/";
+const RETIREMENT_DIRECTORY = "dev/docs/governance/design-pair-retirements/";
 
 function git(repoRoot: string, args: string[], input?: Buffer): GitResult {
   const result = spawnSync("git", ["-C", repoRoot, ...args], {
@@ -140,7 +140,7 @@ function parseDeclarations(input: {
   const declarationError = (entry: TreeEntry, message: string) =>
     new Error(`${entry.path} at ${head}: ${message} (compared ${mergeBase}..${head})`);
   for (const entry of added) {
-    const issue = /^docs\/governance\/design-pair-retirements\/issue-([1-9]\d*)\.json$/u.exec(
+    const issue = /^dev\/docs\/governance\/design-pair-retirements\/issue-([1-9]\d*)\.json$/u.exec(
       entry.path,
     );
     if (!issue) throw declarationError(entry, "invalid retirement declaration path");

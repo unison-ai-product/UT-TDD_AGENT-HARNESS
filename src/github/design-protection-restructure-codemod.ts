@@ -28,8 +28,8 @@ export function createTreeHashVerifierCodemodPort(git: GitCommandPort): Restruct
 }
 
 const OVERLAY_PATHS = [
-  "docs/design/harness/L4-basic-design/repository-placement.md",
-  "docs/design/harness/L6-function-design/design-protection-restructure-move.md",
+  "dev/docs/design/harness/L4-basic-design/repository-placement.md",
+  "dev/docs/design/harness/L6-function-design/design-protection-restructure-move.md",
   "src/github/design-protection.ts",
 ] as const;
 
@@ -79,7 +79,7 @@ function runIsolatedCodemod({
     });
     if (!effectiveTreeOid) return fail(1, "could not write effective tree");
     const dependencyBootstrap =
-      request.codemodEntryPath === "scripts/codemod-restructure-internal.mjs"
+      request.codemodEntryPath === "dev/scripts/codemod-restructure-internal.mjs"
         ? writePinnedNodeDependencyBootstrap({
             path: join(tempRoot, "pinned-node-dependencies.mjs"),
             lockfilePath: join(repo, "package-lock.json"),
@@ -208,10 +208,10 @@ function readTrustedInputs(
   request: Parameters<RestructureCodemodPort["buildExpectedTree"]>[0],
 ): { ok: true; baseCommit: string } | { ok: false; exitCode: number; stopReasons: string[] } {
   if (
-    !request.codemodEntryPath.startsWith("scripts/") ||
-    request.codemodEntryPath === "scripts/codemod-restructure.mjs"
+    !request.codemodEntryPath.startsWith("dev/scripts/") ||
+    request.codemodEntryPath === "dev/scripts/codemod-restructure.mjs"
   )
-    return fail(2, "pinned codemod entry must be a separate script under scripts/");
+    return fail(2, "pinned codemod entry must be a separate script under dev/scripts/");
   const tree = readTree(git, request.codemodCommit);
   const entry = tree.get(request.codemodEntryPath);
   if (!entry || entry.type !== "blob" || !["100644", "100755"].includes(entry.mode))

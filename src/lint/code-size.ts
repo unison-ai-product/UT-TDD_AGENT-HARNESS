@@ -1,6 +1,6 @@
 /**
  * code-size gate の純粋関数 (issue #1310)。
- * 契約: docs/design/harness/L6-function-design/code-size-gate.md §3 / §5 / §6 / §7 / §8。
+ * 契約: dev/docs/design/harness/L6-function-design/code-size-gate.md §3 / §5 / §6 / §7 / §8。
  * ファイルも git も読まない (構文木は渡された文字列から作る)。I/O は code-size-inputs.ts が担う。
  */
 
@@ -85,7 +85,7 @@ export const CODE_SIZE_LIMITS = {
   tests: { lines: 500 },
 } as const;
 
-export const CODE_SIZE_BASELINE_PATH = "docs/governance/code-size-baseline.json";
+export const CODE_SIZE_BASELINE_PATH = "dev/docs/governance/code-size-baseline.json";
 
 const FUNCTION_LIMIT = CODE_SIZE_LIMITS.src.functionLines;
 const REQUIRED = "code-size-required";
@@ -103,9 +103,9 @@ export function classifyCodeFile(path: string): CodeClass | null {
   if (normalized.split("/").some((segment) => segment === "node_modules" || segment === "dist")) {
     return null;
   }
-  if (normalized.startsWith("tests/fixtures/")) return null;
+  if (normalized.startsWith("dev/tests/fixtures/")) return null;
   if (normalized.startsWith("src/")) return "src";
-  if (normalized.startsWith("tests/")) return "tests";
+  if (normalized.startsWith("dev/tests/")) return "tests";
   return null;
 }
 

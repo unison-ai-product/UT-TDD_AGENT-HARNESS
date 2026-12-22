@@ -364,13 +364,13 @@ function readOptional(repoRoot: string, path: string): string | null {
 }
 
 function loadWorkflowDocuments(repoRoot: string): GithubWorkflowDoc[] {
-  const paths = trackedFiles(repoRoot, [".github/workflows", "docs/templates/github"])
+  const paths = trackedFiles(repoRoot, [".github/workflows", "product/parts/templates/github"])
     .filter((path) => /\.(?:yml|yaml)$/i.test(path))
     .filter(
-      (path) => path.startsWith(".github/workflows/") || path.startsWith("docs/templates/github/"),
+      (path) => path.startsWith(".github/workflows/") || path.startsWith("product/parts/templates/github/"),
     );
   return [...new Set(paths)].sort().map((file) => {
-    const pack = file.startsWith("docs/templates/github/");
+    const pack = file.startsWith("product/parts/templates/github/");
     return {
       file,
       content: readFileSync(resolve(repoRoot, file), "utf8"),
@@ -407,7 +407,7 @@ export function loadNodeBanDocuments(repoRoot: string = process.cwd()): NodeBanD
       packageLock: readOptional(repoRoot, "package-lock.json"),
       nodeVersion: readOptional(repoRoot, ".node-version"),
     },
-    debtBaseline: readOptional(repoRoot, "docs/governance/bun-migration-debt.yaml"),
+    debtBaseline: readOptional(repoRoot, "dev/docs/governance/bun-migration-debt.yaml"),
   };
 }
 

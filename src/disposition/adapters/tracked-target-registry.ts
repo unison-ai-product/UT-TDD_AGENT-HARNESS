@@ -19,7 +19,7 @@ export function buildTrackedTargetRegistry(
       paths.filter((path) => path.startsWith(family) && path !== family),
     ]),
   );
-  const catalogPath = "docs/governance/vmodel-document-catalog.md";
+  const catalogPath = "dev/docs/governance/vmodel-document-catalog.md";
   const parsed = parseStrictMarkdownTable(readFileSync(join(repoRoot, catalogPath)), {
     subjectId: catalogPath,
     expectedHeaders: [

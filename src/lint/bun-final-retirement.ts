@@ -53,11 +53,11 @@ const INSTRUCTION_PATHS = new Set([
 // mirrors the distribution boundary rather than a list of individual "clean"
 // Bun entries.
 const PACK_DOCUMENT_PREFIXES = [
-  "docs/process/",
+  "dev/docs/process/",
   "docs/reference/",
   "docs/skills/",
   "docs/templates/adapter/",
-  "docs/templates/github/",
+  "product/parts/templates/github/",
 ];
 
 const COMPATIBILITY_PATHS = new Set([
@@ -149,9 +149,9 @@ function hasRetainedFixtureEvidence(path: string, line: string): boolean {
     return NON_EXECUTABLE_ARTIFACT.test(path);
   if (path.startsWith("vendor/") || path.includes("/fixtures/") || path.includes("/fixture/"))
     return NON_EXECUTABLE_ARTIFACT.test(path) || TEST_ORACLE_EVIDENCE.test(line);
-  if (path.startsWith("tests/") && /\.(?:test|spec)\.[cm]?[jt]sx?$/iu.test(path))
+  if (path.startsWith("dev/tests/") && /\.(?:test|spec)\.[cm]?[jt]sx?$/iu.test(path))
     return line.trim().length > 0 && (TEST_ORACLE_EVIDENCE.test(line) || /\bBun\b/iu.test(line));
-  if (path.startsWith("tests/support/")) return line.trim().length > 0;
+  if (path.startsWith("dev/tests/support/")) return line.trim().length > 0;
   return false;
 }
 
@@ -216,13 +216,13 @@ export function classifyTrackedSurface(
       path === "bun.lock" ||
       path === "bun.lockb" ||
       /(?:^|\/)(?:bun|bunx)(?:\.(?:cmd|exe|bat))?$/iu.test(path) ||
-      /^(?:\.github|\.claude\/hooks|bin|scripts|src\/setup)\//iu.test(path)
+      /^(?:\.github|\.claude\/hooks|bin|dev\/scripts|src\/setup)\//iu.test(path)
     )
       return "reachable_production";
     return "indeterminate";
   }
   const fixturePath =
-    path.startsWith("tests/") ||
+    path.startsWith("dev/tests/") ||
     path.startsWith("vendor/") ||
     path.startsWith(".ut-tdd/") ||
     path.includes("/fixtures/") ||
@@ -273,7 +273,7 @@ export function classifyTrackedSurface(
       ? "reachable_production"
       : "ban_enforcement_guard";
   }
-  if (path.startsWith("skills/")) {
+  if (path.startsWith("product/parts/skills/")) {
     return ACTIVE_INSTRUCTION.test(line) && !RETIRED_POLICY.test(line)
       ? "reachable_production"
       : "retained_fixture";
@@ -297,7 +297,7 @@ export function classifyTrackedSurface(
   if (
     path.startsWith(".github/") ||
     path.startsWith(".claude/hooks/") ||
-    path.startsWith("scripts/") ||
+    path.startsWith("dev/scripts/") ||
     path.startsWith("src/setup/")
   )
     return "reachable_production";

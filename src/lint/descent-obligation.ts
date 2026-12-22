@@ -192,7 +192,7 @@ function artifactRowsForFile(repoRoot: string, path: string): TraceKeyedArtifact
   const content = readFileSync(path, "utf8");
   const metadata = frontmatter(content);
   const rel = normalizePath(relative(repoRoot, path));
-  const isTest = rel.startsWith("tests/");
+  const isTest = rel.startsWith("dev/tests/");
   const isSource = rel.startsWith("src/");
   const layer = isTest || isSource ? "L7" : inferDocLayer(rel);
   if (!layer) return [];

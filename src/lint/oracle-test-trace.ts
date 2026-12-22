@@ -1,9 +1,9 @@
 /**
  * oracle 宣言 ⇔ 実テスト citation の突合 (IMP-128、PLAN-REVERSE-41 塊B、FR-L1-18 descent)。
  *
- * l6-fr-coverage は FR→oracle ID の接続のみで、その oracle に対応する**実テストが tests/ に
+ * l6-fr-coverage は FR→oracle ID の接続のみで、その oracle に対応する**実テストが dev/tests/ に
  * 実在するか**を見ない (coverage≠substance の穴、[[feedback_coverage_not_substance]])。本 lint は
- * test-design で宣言された oracle ID が tests/ 内に citation を持つことを検査する。
+ * test-design で宣言された oracle ID が dev/tests/ 内に citation を持つことを検査する。
  *
  * forward-citation 規律: NEW oracle は tests に ID 明記必須 (未 citation = fail-close)。既存の
  * 未 citation 89 件は baseline (known-debt、縮小のみ可)。素朴 ID マッチは「テスト実在・ID 未記載」
@@ -52,7 +52,7 @@ export { collectOracleCitationSites, ORACLE_ID, ORACLE_ID_DUPLICATE_BASELINE };
 export interface OracleTestTraceInput {
   /** test-design doc で宣言された oracle ID。 */
   declared: string[];
-  /** tests/ 内で citation された oracle ID。 */
+  /** dev/tests/ 内で citation された oracle ID。 */
   referenced: Set<string>;
   /** known-debt allowlist (既存未 citation、2026-06-10 凍結の 89 件)。 */
   baseline: ReadonlySet<string>;
@@ -70,7 +70,7 @@ export interface OracleTestTraceInput {
   layerMirror?: OracleLayerMirrorInput;
 }
 
-const BASELINE_JSON_PATH = "docs/governance/oracle-test-trace-baseline.json" as const;
+const BASELINE_JSON_PATH = "dev/docs/governance/oracle-test-trace-baseline.json" as const;
 
 export type OracleTraceFailureReason =
   | "authority_read_failed"
@@ -555,7 +555,7 @@ export function collectOracleIds(repoRoot: string): {
   const declarationSites = collectOracleDeclarationSites(repoRoot);
   const declared = new Set(declarationSites.map((site) => site.id));
   const referenced = new Set<string>();
-  collectIds(join(repoRoot, "tests"), ".ts", referenced);
+  collectIds(join(repoRoot, "dev/tests"), ".ts", referenced);
   return {
     declared,
     referenced,
@@ -600,7 +600,7 @@ export function loadOracleTestTraceInput(
  */
 const ORPHAN_REMEDIATION =
   "未実装 oracle は `CANDIDATE-*` で宣言し、実装 PR で Red test と同時に正規 ID へ昇格する " +
-  "(正本: docs/test-design/harness/L7-unit-test-design.md の CANDIDATE 節)。";
+  "(正本: dev/docs/test-design/harness/L7-unit/L7-unit-test-design.md の CANDIDATE 節)。";
 
 export function oracleTestTraceMessages(r: OracleTestTraceResult): string[] {
   const messages: string[] = [];
