@@ -91,7 +91,7 @@
   "tests/release-consumer-gates.test.ts": { "lines": 2944, "functionExcess": null },
   "tests/release-consumer-vmodel-template.test.ts": { "lines": 633, "functionExcess": null },
   "tests/release-manifest.test.ts": { "lines": 549, "functionExcess": null },
-  "tests/release-promotion-rollback-gate.test.ts": { "lines": 1222, "functionExcess": null },
+  "tests/release-promotion-rollback-gate.test.ts": { "lines": 1217, "functionExcess": null },
   "tests/resource-kernel-pair-mapping.test.ts": { "lines": 640, "functionExcess": null },
   "tests/review-attestation.test.ts": { "lines": 795, "functionExcess": null },
   "tests/review-custody.test.ts": { "lines": 943, "functionExcess": null },

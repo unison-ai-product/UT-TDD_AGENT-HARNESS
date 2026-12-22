@@ -32,6 +32,7 @@ import {
   type RollbackSelectionInput,
   selectRollbackCandidate,
 } from "../src/setup/release-promotion-rollback-gate.ts";
+import { openPrFacts } from "./fixtures/merge-ports.ts";
 
 const commit = (character: string): string => character.repeat(40);
 const digest = (character: string): string => `sha256:${character.repeat(64)}`;
@@ -390,13 +391,7 @@ const review = {
       reviewerFamily: "claude",
     },
   },
-  facts: {
-    pr: 363,
-    headSha: current.artifactSourceCommit,
-    state: "OPEN",
-    checksGreen: true,
-    evaluatedHeadSha: current.artifactSourceCommit,
-  },
+  facts: openPrFacts(363, current.artifactSourceCommit),
   claimBlind,
   specBlind,
 } as ReviewGateEvidence & { readonly request: ReviewRequest };

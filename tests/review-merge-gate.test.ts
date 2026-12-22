@@ -16,6 +16,7 @@ import {
   facts,
   head,
   now,
+  openGhView,
   otherHead,
   ports,
   receipt,
@@ -621,10 +622,9 @@ describe("D2-B PR merge gate", () => {
 
   it("U-RVMG-010: 空または conclusion 欠落の statusCheckRollup は checksGreen=false とする", () => {
     const outputs = [
-      JSON.stringify({ headRefOid: head, state: "OPEN", statusCheckRollup: [] }),
+      JSON.stringify({ ...openGhView, statusCheckRollup: [] }),
       JSON.stringify({
-        headRefOid: head,
-        state: "OPEN",
+        ...openGhView,
         statusCheckRollup: [{ status: "COMPLETED" }],
       }),
     ];
@@ -638,7 +638,7 @@ describe("D2-B PR merge gate", () => {
   });
 
   const rollupFacts = (statusCheckRollup: unknown[]) => {
-    const output = JSON.stringify({ headRefOid: head, state: "OPEN", statusCheckRollup });
+    const output = JSON.stringify({ ...openGhView, statusCheckRollup });
     const exec = ((..._args: unknown[]) => output) as never;
     return createGhPrMergePorts({ execFileSync: exec }).getPullRequest(465);
   };
@@ -766,8 +766,8 @@ describe("D2-B PR merge gate", () => {
 
   it("U-RVMG-011: adapter の第二観測と gh merge は exact HEAD に束縛される", () => {
     const snapshots = [
-      JSON.stringify({ headRefOid: head, state: "OPEN", statusCheckRollup: [] }),
-      JSON.stringify({ headRefOid: otherHead, state: "OPEN", statusCheckRollup: [] }),
+      JSON.stringify({ ...openGhView, statusCheckRollup: [] }),
+      JSON.stringify({ ...openGhView, headRefOid: otherHead, statusCheckRollup: [] }),
     ];
     let observed = 0;
     const exec = ((..._args: unknown[]) => snapshots[observed++]) as never;

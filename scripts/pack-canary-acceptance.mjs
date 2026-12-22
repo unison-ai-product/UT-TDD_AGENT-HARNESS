@@ -1178,6 +1178,7 @@ if(executable==="gh" || executable==="gh.exe"){
   if(exact("pr","view","418","--json","author"))record(JSON.stringify({author:{login:"canary-operator"}})+"\\n");
   if(exact("api","user","--jq",".login"))record("canary-operator\\n");
   if(exact("pr","view","418","--json","headRefOid,state,statusCheckRollup"))record(JSON.stringify({headRefOid:head,state:"OPEN",statusCheckRollup:[{__typename:"CheckRun",conclusion:"SUCCESS"}]})+"\\n");
+  if(exact("pr","view","418","--json","headRefOid,state,statusCheckRollup,isDraft,mergeable"))record(JSON.stringify({headRefOid:head,state:"OPEN",isDraft:false,mergeable:"MERGEABLE",statusCheckRollup:[{__typename:"CheckRun",conclusion:"SUCCESS"}]})+"\\n");
   if(exact("pr","view","418","--json","labels,body,closingIssuesReferences"))record(JSON.stringify({labels:[],body:"",closingIssuesReferences:[]})+"\\n");
   if(exact("pr","view","418","--json","headRefName,baseRefName,body"))record(JSON.stringify({headRefName:"feat/canary-418",baseRefName:"main",body:""})+"\\n");
   // Harness Policy Guard 段 B の事実: 変更 path 無し (対象外) と status 無し。

@@ -241,7 +241,15 @@ describe("merge gate (CANDIDATE-U-HPG-018〜023)", () => {
       pr: 7,
       requests: [],
       receipts: [],
-      facts: { pr: 7, headSha: HEAD, evaluatedHeadSha: HEAD, state: "OPEN", checksGreen: true },
+      facts: {
+        pr: 7,
+        headSha: HEAD,
+        evaluatedHeadSha: HEAD,
+        state: "OPEN",
+        checksGreen: true,
+        isDraft: false,
+        mergeable: "MERGEABLE",
+      },
       now: "2026-12-14T00:00:00.000Z",
       policy: { ok: false, reasons: ["policy_status_unbacked"] },
     });
