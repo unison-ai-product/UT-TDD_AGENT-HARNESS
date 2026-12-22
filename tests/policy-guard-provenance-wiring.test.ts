@@ -77,6 +77,160 @@ describe("段 A の配線: digest は PR head の blob から取る (CANDIDATE-U
   });
 });
 
+describe("段 A の配線: baseline を新配置へ移す変更も merge-base の移動元と比べる (#2868)", () => {
+  const OLD = "docs/governance/code-size-baseline.json";
+  const NEW = `dev/${OLD}`;
+  const run = async (diff: string, blobs: Record<string, string>) => {
+    const lines: string[] = [];
+    const git = fakeGit(blobs, []);
+    const code = await runPolicyStageACommand(
+      ["--base", BASE, "--head", MERGE, "--pr", String(PR), "--pr-head-sha", PR_HEAD, "--json"],
+      {
+        git: {
+          run: (args) => (args[0] === "diff" ? new TextEncoder().encode(diff) : git.run(args)),
+        },
+        write: (line) => lines.push(line),
+        status: null,
+      },
+    );
+    const result = JSON.parse(lines.join("\n")) as { findings: { code: string; path?: string }[] };
+    return { code, findings: result.findings.map((f) => `${f.code}:${f.path}`) };
+  };
+  const renamed = `R090\0${OLD}\0${NEW}\0`;
+  // 内容が大きく変わり git が rename と見なさない場合。
+  const split = `D\0${OLD}\0A\0${NEW}\0`;
+  const base = { [`${MB}:${OLD}`]: '{"a":1,"b":2}' };
+
+  it("CANDIDATE-U-HPG-005: 移動と同時の引き上げは failure (rename でも削除と追加でも)", async () => {
+    for (const diff of [renamed, split]) {
+      const result = await run(diff, { ...base, [`${MERGE}:${NEW}`]: '{"a":9,"b":2}' });
+      expect(result).toEqual({ code: 1, findings: [`baseline_raised:${NEW}`] });
+    }
+  });
+
+  it("CANDIDATE-U-HPG-007: 内容を変えない移動と、減らす移動は引き上げにならない", async () => {
+    for (const diff of [renamed, split])
+      for (const head of ['{"a":1,"b":2}', '{"a":1}'])
+        expect(await run(diff, { ...base, [`${MERGE}:${NEW}`]: head })).toEqual({
+          code: 0,
+          findings: [],
+        });
+  });
+
+  it("CANDIDATE-U-HPG-006: 移動元が無い新配置の baseline は許容の新設として failure", async () => {
+    const other = "dev/docs/governance/other-baseline.json";
+    const result = await run(`R100\0${OLD}\0${other}\0`, {
+      ...base,
+      [`${MERGE}:${other}`]: '{"a":1,"b":2}',
+    });
+    expect(result).toEqual({ code: 1, findings: [`baseline_raised:${other}`] });
+  });
+});
+
+describe("出どころの検査は、旧・新の配置を通じて実際に変わった本文と台帳に束縛する (#2868)", () => {
+  const PLACED_POLICY = `dev/${POLICY}`;
+  const PLACED_LEDGER = `dev/${DECISION_LEDGER_PATH}`;
+  const OLD_TEXT = "# policy (旧配置に残る本文)\n";
+  const NEW_TEXT = "# policy (新配置の変更後の本文)\n### HP-001 x\n";
+  const config = (policyPath: string) => ({ policyPath, idPrefix: "HP" });
+  /** 両方の path と、指定した digest を名指しする台帳。 */
+  const bothPathsLedger = (digest: string) => {
+    const [row] = JSON.parse(ledger(digest)) as { policy_changes: Record<string, unknown>[] }[];
+    const change = row?.policy_changes[0];
+    return JSON.stringify([
+      { ...row, policy_changes: [change, { ...change, path: PLACED_POLICY }] },
+    ]);
+  };
+  const withDiff = (diff: string, blobs: Record<string, string>): GitCommandPort => {
+    const git = fakeGit(blobs, []);
+    return {
+      run: (args) => (args[0] === "diff" ? new TextEncoder().encode(diff) : git.run(args)),
+    };
+  };
+  const stageA = async (policyPath: string, diff: string, blobs: Record<string, string>) => {
+    const lines: string[] = [];
+    await runPolicyStageACommand(
+      [
+        ...["--base", BASE, "--head", MERGE, "--pr", String(PR), "--pr-head-sha", PR_HEAD],
+        ...["--policy-path", policyPath, "--json"],
+      ],
+      { git: withDiff(diff, blobs), write: (line) => lines.push(line), status: null },
+    );
+    const result = JSON.parse(lines.join("\n")) as { findings: { code: string }[] };
+    return result.findings.map((f) => f.code);
+  };
+
+  it("CANDIDATE-U-HPG-038: 両配置の本文が異なれば、どちらの digest を書いた台帳でも拒否する", async () => {
+    for (const policyPath of [POLICY, PLACED_POLICY])
+      for (const digest of [sha256Hex(OLD_TEXT), sha256Hex(NEW_TEXT)])
+        expect(
+          await stageA(policyPath, `M\0${PLACED_POLICY}\0`, {
+            [`${MB}:${DECISION_LEDGER_PATH}`]: bothPathsLedger(digest),
+            [`${PR_HEAD}:${POLICY}`]: OLD_TEXT,
+            [`${PR_HEAD}:${PLACED_POLICY}`]: NEW_TEXT,
+          }),
+        ).toEqual(["provenance_rejected"]);
+  });
+
+  it("CANDIDATE-U-HPG-038: 移動では、移動後の本文の digest と一致する行だけが通る", async () => {
+    const move = `R090\0${POLICY}\0${PLACED_POLICY}\0`;
+    for (const [digest, expected] of [
+      [sha256Hex(NEW_TEXT), []],
+      [sha256Hex(OLD_TEXT), ["provenance_rejected"]],
+    ] as const)
+      expect(
+        await stageA(POLICY, move, {
+          [`${MB}:${DECISION_LEDGER_PATH}`]: bothPathsLedger(digest),
+          [`${PR_HEAD}:${PLACED_POLICY}`]: NEW_TEXT,
+        }),
+      ).toEqual(expected);
+  });
+
+  it("CANDIDATE-U-HPG-002: merge-base の台帳は新配置からも読み、無い・両配置で異なるときは拒否する", async () => {
+    const valid = bothPathsLedger(sha256Hex(NEW_TEXT));
+    const run = (ledgers: Record<string, string>) =>
+      stageA(PLACED_POLICY, `M\0${PLACED_POLICY}\0`, {
+        ...ledgers,
+        [`${PR_HEAD}:${PLACED_POLICY}`]: NEW_TEXT,
+      });
+    expect(await run({ [`${MB}:${PLACED_LEDGER}`]: valid })).toEqual([]);
+    expect(await run({ [`${MB}:${DECISION_LEDGER_PATH}`]: valid })).toEqual([]);
+    expect(await run({})).toEqual(["provenance_rejected"]);
+    // PR 自身が足した台帳 (head 側) は数えない。
+    expect(await run({ [`${PR_HEAD}:${PLACED_LEDGER}`]: valid })).toEqual(["provenance_rejected"]);
+    expect(
+      await run({
+        [`${MB}:${PLACED_LEDGER}`]: valid,
+        [`${MB}:${DECISION_LEDGER_PATH}`]: "[]",
+      }),
+    ).toEqual(["provenance_rejected"]);
+  });
+
+  it("CANDIDATE-U-HPG-002: 段 B の request にも、新配置の台帳から採用した同じ行を入れる", () => {
+    const prepare = (head: Record<string, string>) => {
+      const prepared = prepareReviewPolicy({
+        git: withDiff(`M\0${PLACED_POLICY}\0`, {
+          [`${MB}:${PLACED_LEDGER}`]: bothPathsLedger(sha256Hex(NEW_TEXT)),
+          [`${MB}:${PLACED_POLICY}`]: "# base\n### HP-001 x\n",
+          ...head,
+        }),
+        pr: PR,
+        head: PR_HEAD,
+        config: config(PLACED_POLICY),
+      });
+      if (prepared.kind !== "section") throw new Error(`unexpected ${prepared.kind}`);
+      return prepared.context.section;
+    };
+    expect(prepare({ [`${PR_HEAD}:${PLACED_POLICY}`]: NEW_TEXT })).toContain("V4D-900");
+    const conflicting = prepare({
+      [`${PR_HEAD}:${PLACED_POLICY}`]: NEW_TEXT,
+      [`${PR_HEAD}:${POLICY}`]: OLD_TEXT,
+    });
+    expect(conflicting).not.toContain("V4D-900");
+    expect(conflicting).toContain("該当する行なし");
+  });
+});
+
 describe("段 B の request に採用した台帳の行を入れる (L6 §12)", () => {
   const prepare = (digest: string) => {
     const blobs = {
