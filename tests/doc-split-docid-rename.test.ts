@@ -184,4 +184,30 @@ describe("文書 ID による引き継ぎ (CANDIDATE-U-DOCSPLIT-031)", () => {
     });
     expect(messages()).toEqual({ ok: true, text: "checked=2 over=0 stale=0 baseline=2" });
   });
+
+  it("CANDIDATE-U-DOCSPLIT-031: (f)+(h) R の組があっても 1 対 1 でない ID は組にしない", () => {
+    const rows = (topic: string, layers: Record<string, number>): string =>
+      `${JSON.stringify({
+        ...JSON.parse(baseline(topic, 500)),
+        ...JSON.parse(layerRows(layers)),
+      })}\n`;
+    repo(
+      () => {
+        mkdirSync(dirname(join(root, NEW)), { recursive: true });
+        git("mv", OLD, NEW);
+        git("rm", "--quiet", L11, L12);
+        write(L12_NEW, doc(1300, "dev/docs"));
+        write(BASELINE, rows(NEW, { [L12_NEW]: 1300 }));
+      },
+      () => {
+        write(OLD, doc(500, "docs"));
+        write(L11, doc(1300, "eleven"));
+        write(L12, doc(1250, "twelve"));
+        write(BASELINE, rows(OLD, { [L11]: 1300, [L12]: 1250 }));
+      },
+    );
+    expect(loadRenamedDocs(root)).toEqual({ kind: "found", renames: [{ from: OLD, to: NEW }] });
+    expect(messages().ok).toBe(false);
+    expect(messages().text).toContain(`${L12_NEW}:doc-split-baseline-grown`);
+  });
 });
