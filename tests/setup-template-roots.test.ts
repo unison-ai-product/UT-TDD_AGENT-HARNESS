@@ -47,7 +47,6 @@ describe("TPR-003 setup template roots", () => {
   ] as const)("CANDIDATE-U-TGROOT-009: $layout preserves required template roles and contents", (fixture) => {
     const repo = mkdtempSync(join(tmpdir(), "ut-tdd-setup-dual-template-"));
     try {
-      mkdirSync(join(repo, "docs", "templates", "github", "common"), { recursive: true });
       mkdirSync(join(repo, "docs", "templates", "adapter"), { recursive: true });
       writeFileSync(
         join(repo, "package.json"),
@@ -89,29 +88,37 @@ describe("TPR-003 setup template roots", () => {
           `${fixture.expectedB}\n`,
         ],
       ]);
-
-      const consumer = mkdtempSync(join(tmpdir(), "ut-tdd-pack-template-dual-"));
-      try {
-        mkdirSync(join(consumer, "product", "parts", "templates", "github", "common"), {
-          recursive: true,
-        });
-        mkdirSync(join(consumer, "docs", "templates", "github", "common"), { recursive: true });
-        writeFileSync(
-          join(consumer, "product", "parts", "templates", "github", "common", "harness-check.yml"),
-          "fake-product\n",
-        );
-        writeFileSync(
-          join(consumer, "docs", "templates", "github", "common", "harness-check.yml"),
-          "consumer-custom\n",
-        );
-        const pack = loadTemplates(consumer);
-        expect(pack["common/harness-check.yml"]).toBe("consumer-custom\n");
-        expect(pack["common/recovery.md"]).toBe(BUILTIN_GITHUB_TEMPLATES["common/recovery.md"]);
-      } finally {
-        rmSync(consumer, { recursive: true, force: true });
-      }
     } finally {
       rmSync(repo, { recursive: true, force: true });
+    }
+  });
+
+  it("CANDIDATE-U-TGROOT-009: Pack consumer keeps custom docs and adapter, ignores fake product tree", () => {
+    const consumer = mkdtempSync(join(tmpdir(), "ut-tdd-pack-template-dual-"));
+    try {
+      mkdirSync(join(consumer, "product", "parts", "templates", "github", "common"), {
+        recursive: true,
+      });
+      mkdirSync(join(consumer, "docs", "templates", "github", "common"), { recursive: true });
+      mkdirSync(join(consumer, "docs", "templates", "adapter"), { recursive: true });
+      writeFileSync(
+        join(consumer, "product", "parts", "templates", "github", "common", "harness-check.yml"),
+        "fake-product\n",
+      );
+      writeFileSync(
+        join(consumer, "docs", "templates", "github", "common", "harness-check.yml"),
+        "consumer-custom\n",
+      );
+      writeFileSync(
+        join(consumer, "docs", "templates", "adapter", "AGENTS.md"),
+        "adapter-custom\n",
+      );
+      const pack = loadTemplates(consumer);
+      expect(pack["common/harness-check.yml"]).toBe("consumer-custom\n");
+      expect(pack["adapter/AGENTS.md"]).toBe("adapter-custom\n");
+      expect(pack["common/recovery.md"]).toBe(BUILTIN_GITHUB_TEMPLATES["common/recovery.md"]);
+    } finally {
+      rmSync(consumer, { recursive: true, force: true });
     }
   });
 
