@@ -8,6 +8,7 @@ import {
   existsSync,
   lstatSync,
   mkdirSync,
+  readFileSync,
   readdirSync,
   readlinkSync,
   realpathSync,
@@ -318,6 +319,8 @@ export function assertSnapshotFingerprint(root: string, expectedFingerprint: str
 export function assertBatchVitestArgs(args: readonly string[]): void {
   if (args.some((arg) => arg === "-w" || arg === "--watch" || arg.startsWith("--watch=")))
     throw new Error("vitest snapshot runner is batch-only; watch mode would observe a stale snapshot");
+  if (args.some((arg) => arg === "--config" || arg.startsWith("--config=") || arg === "-c"))
+    throw new Error("vitest config is controlled by the snapshot runner");
 }
 
 const SNAPSHOT_VALUE_OPTIONS = [
@@ -585,8 +588,9 @@ export function runSnapshotStages(
     sealedReferenceFingerprint = measureSnapshotStage("fingerprint-reference", () =>
       snapshotContentFingerprint(referenceRoot),
     );
+    const vitestConfig = resolveSnapshotVitestConfig(snapshotRoot);
     measureSnapshotStage("vitest", () =>
-      run(node, [join("node_modules", "vitest", "vitest.mjs"), "run", ...args], snapshotRoot, {
+      run(node, [join("node_modules", "vitest", "vitest.mjs"), "run", "--config", vitestConfig, ...args], snapshotRoot, {
         ...stageEnv,
         INIT_CWD: snapshotRoot,
         UT_TDD_TEST_EXECUTION_ROOT: snapshotRoot,
@@ -600,6 +604,19 @@ export function runSnapshotStages(
     primaryError = error;
   }
   finishSnapshotRun(roots, primaryError, sealedReferenceFingerprint);
+}
+
+/** Pick exactly one snapshot config; duplicate paths must have identical bytes. */
+export function resolveSnapshotVitestConfig(snapshotRoot: string): string {
+  const oldConfig = join(snapshotRoot, "vitest.config.ts");
+  const newConfig = join(snapshotRoot, "dev", "vitest.config.ts");
+  const oldExists = existsSync(oldConfig);
+  const newExists = existsSync(newConfig);
+  if (!oldExists && !newExists) throw new Error("snapshot Vitest config is missing");
+  if (oldExists && newExists && !readFileSync(oldConfig).equals(readFileSync(newConfig))) {
+    throw new Error("snapshot Vitest configs conflict");
+  }
+  return oldExists ? oldConfig : newConfig;
 }
 
 /** reference の照合と後片付け。どちらかが失敗すれば最初の失敗に重ねて投げる。 */
