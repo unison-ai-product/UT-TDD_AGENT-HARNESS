@@ -256,6 +256,30 @@ describe("scenario-run execution (issue #2470)", () => {
     expect(run.os).toContain(process.platform);
   });
 
+  it("CANDIDATE-U-SCNRUN-008: 大小だけが違う AC も、大小を区別しない file system で衝突しない", () => {
+    const acs = ["AC-010", "AC-X", "ac-x", "Ac-X", "CON", "\ud800", "\ud801", "長".repeat(300)];
+    const { result } = runLoaded(
+      manifest(
+        [step("S1"), step("s1"), step("x".repeat(300))],
+        acs.map((ac) => cond(ac, "a", ["S1"])),
+      ),
+    );
+    expect(result.exit).toBe(0);
+    const names = readdirSync(join(result.runDir, "ac"));
+    expect(names).toContain("AC-010.json");
+    expect(names).not.toContain("CON.json");
+    expect(new Set(names.map((name) => name.toLowerCase())).size).toBe(acs.length);
+    const sheets = names.map((name) =>
+      JSON.parse(readFileSync(join(result.runDir, "ac", name), "utf8")),
+    );
+    expect(sheets.map((sheet) => sheet.ac).sort()).toEqual([...acs].sort());
+    expect(existsSync(join(result.runDir, "run.json"))).toBe(true);
+    const steps = readdirSync(join(result.runDir, "steps"));
+    expect(steps).toContain("01-S1.exit");
+    expect(steps).toContain("02-s1.exit");
+    expect(steps.length).toBe(9);
+  });
+
   it("CANDIDATE-U-SCNRUN-009: 失敗や起動不能でも後続を 1 回ずつ実行し、EXIT.CHECK を返す", () => {
     const trace = join(tempDir("trace"), "trace.txt");
     const append = (mark: string) =>
