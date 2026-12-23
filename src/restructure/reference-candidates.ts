@@ -15,7 +15,7 @@ export interface Candidate {
 
 const PATH_CHAR = /^[A-Za-z0-9_.-]$/;
 const OUR_GITHUB_REPO = "unison-ai-product/ut-tdd_agent-harness";
-const RELATIVE_SUFFIXES = [
+export const RELATIVE_SUFFIXES = [
   "",
   ".ts",
   ".tsx",
