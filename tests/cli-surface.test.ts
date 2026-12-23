@@ -30,18 +30,18 @@ import { digestMaterializedReleaseEntries } from "../src/setup/release-materiali
 import { defaultHarnessDbPath, openHarnessDb, upsertRow } from "../src/state-db/index.ts";
 import { migrate } from "../src/state-db/migration.ts";
 import { MODEL_IDS } from "../src/team/model-policy.ts";
+import { codexModelListStub } from "./support/codex-model-list-stub.ts";
+import { writeFakeProvider } from "./support/fake-provider.ts";
 import { describe, expect, heavyIt, it } from "./support/hook-bounds.ts";
 import { stubSyntheticPrivacyHome } from "./support/privacy-denylist-home.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
 const repoRoot = process.cwd();
 const cliPath = join(repoRoot, "src", "cli.ts");
-const legacyEnvPrefix = ["HE", "LIX"].join("");
-
+const _legacyEnvPrefix = ["HE", "LIX"].join("");
 function runCli(args: string[], env?: NodeJS.ProcessEnv) {
   return runCliIn(repoRoot, args, env);
 }
-
 function runCliIn(cwd: string, args: string[], env: NodeJS.ProcessEnv = process.env) {
   // PLAN-L7-462 step 2: CLI 実発火 oracle は node 直 spawn (cmd.exe/bun 経由なし)。
   return spawnSync("node", [cliPath, ...args], {
@@ -52,7 +52,6 @@ function runCliIn(cwd: string, args: string[], env: NodeJS.ProcessEnv = process.
     maxBuffer: 64 * 1024 * 1024,
   });
 }
-
 function parseCliJson(run: ReturnType<typeof runCliIn>) {
   // maxBuffer 超過は status=null + error=ENOBUFS で現れる。status だけを見ると
   // 「expected null to be +0」になり原因が読めないので、先に error を突く。
@@ -61,7 +60,6 @@ function parseCliJson(run: ReturnType<typeof runCliIn>) {
   expect(run.stdout.trim(), `stderr:\n${run.stderr}`).not.toBe("");
   return JSON.parse(run.stdout);
 }
-
 function seedScopePreviewDb(root: string): void {
   mkdirSync(join(root, ".ut-tdd"), { recursive: true });
   const db = openHarnessDb(defaultHarnessDbPath(root), { repoRoot: root });
@@ -94,44 +92,6 @@ function seedScopePreviewDb(root: string): void {
   } finally {
     db.close();
   }
-}
-
-function writeFakeProvider(binDir: string, name: "codex" | "claude"): string {
-  const rawEnv = [legacyEnvPrefix, "ALLOW", "RAW", name.toUpperCase()].join("_");
-  const reasonEnv = [legacyEnvPrefix, "RAW", name.toUpperCase(), "REASON"].join("_");
-  if (process.platform === "win32") {
-    const path = join(binDir, `${name}.cmd`);
-    writeFileSync(
-      path,
-      [
-        "@echo off",
-        `echo noisy-${name}`,
-        'set "OUTPUT_DIR=%CD%"',
-        'if defined UT_TDD_TEST_PROVIDER_OUTPUT_DIR set "OUTPUT_DIR=%UT_TDD_TEST_PROVIDER_OUTPUT_DIR%"',
-        `echo raw=%${rawEnv}% > "%OUTPUT_DIR%\\${name}-env.txt"`,
-        `echo reason=%${reasonEnv}% >> "%OUTPUT_DIR%\\${name}-env.txt"`,
-        `echo effort=%CLAUDE_CODE_EFFORT_LEVEL% >> "%OUTPUT_DIR%\\${name}-env.txt"`,
-        `echo args=%* >> "%OUTPUT_DIR%\\${name}-env.txt"`,
-        "exit /b 0",
-        "",
-      ].join("\r\n"),
-    );
-    return path;
-  }
-  const path = join(binDir, name);
-  writeFileSync(
-    path,
-    [
-      "#!/bin/sh",
-      `echo noisy-${name}`,
-      ['output_dir="$', '{UT_TDD_TEST_PROVIDER_OUTPUT_DIR:-$PWD}"'].join(""),
-      `printf "raw=%s\\nreason=%s\\neffort=%s\\nargs=%s\\n" "$${rawEnv}" "$${reasonEnv}" "$CLAUDE_CODE_EFFORT_LEVEL" "$*" > "$output_dir/${name}-env.txt"`,
-      "exit 0",
-      "",
-    ].join("\n"),
-  );
-  chmodSync(path, 0o755);
-  return path;
 }
 
 function writeFakeUtTdd(binDir: string): string {
@@ -745,6 +705,7 @@ describe("L7 CLI surface closure", () => {
           PATH: testPath,
           Path: testPath,
           UT_TDD_CODEX_BIN: fakeCodex,
+          ...codexModelListStub(binDir).env,
         },
       );
       const payload = JSON.parse(run.stdout);
@@ -753,11 +714,11 @@ describe("L7 CLI surface closure", () => {
       expect(run.stdout).not.toContain("noisy-codex");
       expect(payload).toMatchObject({
         provider: "codex",
-        model: MODEL_IDS.codex.frontier,
+        model: "gpt-6.2-sol",
         effort: "low",
         adapterPlan: {
           provider: "codex",
-          model: MODEL_IDS.codex.frontier,
+          model: "gpt-6.2-sol",
           dry_run: false,
           executed: true,
           exit_code: 0,
@@ -1605,6 +1566,7 @@ describe("L7 CLI surface closure", () => {
         Path: testPath,
         UT_TDD_CODEX_BIN: fakeCodex,
         UT_TDD_CLAUDE_BIN: fakeClaude,
+        ...codexModelListStub(binDir).env,
       };
       const run = runCliIn(
         root,
