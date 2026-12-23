@@ -1,13 +1,14 @@
 /**
  * PoC の成果物を main へ merge する条件 (issue #2470、UTV4-FR-018 / UTV4-AC-027 (a)(b))。
  * 契約: docs/design/harness/L6-function-design/poc-merge-admission.md。
- * oracle: CANDIDATE-U-POCADM-001〜033。
+ * oracle: CANDIDATE-U-POCADM-001〜044。
  *
  * 判定は純粋関数。入力の取得は adapter (`readPocAdmissionFacts`) に閉じ込め、
  * 取得失敗・型不一致はすべて throw する (読めたことにして通さない)。base 側に台帳ファイルが無いと
- * `git ls-tree` で確定したときだけは `ledgerAbsent: true` (PoC 対象外) とする。
+ * 旧・新の両配置について `git ls-tree` で確定したときだけは `ledgerAbsent: true` (PoC 対象外) とする。
  */
 import { DECISION_LEDGER_PATH } from "../shared/decision-ledger.ts";
+import { type GitRead, readPlacedFile } from "../shared/path-at-commit.ts";
 import { GH_COMMAND_TIMEOUT_MS, ghCommandEnv } from "./gh-command.ts";
 import { normalizeBranchRef } from "./ops-guard.ts";
 
@@ -168,18 +169,17 @@ function parseReference(raw: string, number: number): LinkedIssue | null {
 }
 
 /**
- * L6 §3: base 側の台帳の本文。ファイルが存在しないと確定したときだけ null。
- * 不在は `git ls-tree` の終了コード 0・出力空で決める (`--full-tree`: 下位 directory から呼んでも
- * repo root 起点で照合し、存在する台帳を不在と誤らない)。git の失敗・空・型不正は throw する。
+ * L6 §3: base 側の台帳の本文。旧・新のどちらの配置にも無いと確定したときだけ null。
+ * 両配置の不一致・git の失敗・空・型不正は throw する。
  */
 function readBaseLedger(runGh: ExecFileSync, baseRef: string): string | null {
-  const ref = `origin/${baseRef}`;
-  const entry = run(runGh, "git", ["ls-tree", "--full-tree", ref, "--", DECISION_LEDGER_PATH]);
-  if (entry.trim() === "") return null;
-  const text = run(runGh, "git", ["show", `${ref}:${DECISION_LEDGER_PATH}`]);
-  if (text.trim() === "") throw new Error("ledger_unreadable");
-  if (!Array.isArray(JSON.parse(text))) throw new Error("invalid_response: ledger");
-  return text;
+  const git: GitRead = (args) => run(runGh, "git", [...args]);
+  const ledger = readPlacedFile(git, `origin/${baseRef}`, DECISION_LEDGER_PATH);
+  if (ledger.state === "absent") return null;
+  if (ledger.state === "conflict")
+    throw new Error(`ledger_placement_conflict: ${ledger.paths.join(" ")}`);
+  if (!Array.isArray(JSON.parse(ledger.text))) throw new Error("invalid_response: ledger");
+  return ledger.text;
 }
 
 /** L6 §3 / §8: PR と base 側の台帳、参照 Issue を読む。1 件でも読めなければ throw する。 */

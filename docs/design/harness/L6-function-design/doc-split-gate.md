@@ -27,7 +27,7 @@ issue: 1032
   - `l6-topic`: `docs/design/harness/L6-function-design/` 配下の `.md` (深さを問わない)。
   - `l7-topic`: `docs/test-design/harness/` 配下 (深さを問わない) で、ファイル名が `L7-` で始まる `.md`。
   - `layer-doc`: 上記以外の対象文書 (L1〜L5 の設計、L8 以降の test-design)。層ごとに 1 本の目録的な文書なので、責務の数は制限せず行数だけを制限する。
-- **path の変更で種別を変えさせない**: 種別を変える rename・移動 (`L6-function-design/x.md` を L5 の dir へ、`L7-x-test-design.md` を `L7-` の無い名前へ、topic を走査対象の外へ) は `doc-split-class-changed` で fail-close する (§6)。同じ種別の中の rename・移動 (子ディレクトリへの移動を含む) は許し、その文書の baseline の行は旧 path から新 path へ引き継ぐ (§5)。rename の検出は `git diff -M --name-status` による (§7 `loadRenamedDocs`)。rename と検出されない形 (削除 + 別内容の追加) は別の文書であり、新規文書として種別の上限で評価される。
+- **path の変更で種別を変えさせない**: 種別を変える rename・移動 (`L6-function-design/x.md` を L5 の dir へ、`L7-x-test-design.md` を `L7-` の無い名前へ、topic を走査対象の外へ) は `doc-split-class-changed` で fail-close する (§6)。同じ種別の中の rename・移動 (子ディレクトリへの移動を含む) は許し、その文書の baseline の行は旧 path から新 path へ引き継ぐ (§5)。rename の検出は、`git diff -M --name-status` の R 行と、文書 ID の一致による (§7 `loadRenamedDocs`、#2868)。再編は文書内の path を書き換えるので、同じ文書が git の類似度の閾値を下回り「削除 + 追加」になることがある。同じ diff の削除 (`D`) の path と追加 (`A`) の path で、文書 ID (`src/shared/dual-root-docs.ts` の `placedDocId`) が一致する組は、rename と同じに扱う。組にするのは、その文書 ID を持つ削除がちょうど 1 件、追加がちょうど 1 件のときだけである。どちらかが 2 件以上の文書 ID は、どの組も改名と扱わない (移動表は `L11-` と `L12-` の旧文書を同じ ID へ写すので (TPR-034・TPR-035)、複数の旧文書のうち値の大きい行だけを引き継げてしまう)。git が R 行にした path は R 行のとおりに扱い、文書 ID の組の候補にも件数にも数えない。類似度の閾値は下げない。移動元が残っている複製 (削除の行が無い) と、文書 ID が一致せず git も rename と検出しない削除と追加は別の文書であり、新規文書として種別の上限で評価される。組にした後の条件 (種別が同じ、値を増やさない) は git が検出した rename と同じである (§5、§6)。
 
 ## 3. 測る量
 
@@ -134,7 +134,7 @@ path は `/` 区切りに正規化する。内容は CRLF を LF に直してか
 | `loadDocSplitSources` | `(repoRoot: string) => { sources: DocSplitSource[]; unreadable: string[] }` | adapter。走査対象の `.md` を読む。読めない path は `unreadable` に積む |
 | `loadPreviousDocSplitBaseline` | `(repoRoot: string) => { kind: "found"; baseline: DocSplitBaseline } \| { kind: "absent" } \| { kind: "unreadable" }` | adapter。§5 の merge-base 経路 |
 | `loadMergeBaseMeasures` | `(repoRoot: string, paths: readonly string[]) => { kind: "found"; measures: DocSplitBaseline } \| { kind: "unreadable" }` | adapter。`git merge-base HEAD origin/main` の commit id を解決し、baseline の各 path を `git show <merge-base>:<path>` で読んで §3 の測り方で測る (作業木は読まない)。commit id を解決できなければ `unreadable` |
-| `loadRenamedDocs` | `(repoRoot: string) => { kind: "found"; renames: DocRename[] } \| { kind: "unreadable" }` | adapter。merge-base と作業木の `git diff -M --name-status` の R 行から、走査対象に関係する (`from` か `to` が対象 path の) rename を集める |
+| `loadRenamedDocs` | `(repoRoot: string) => { kind: "found"; renames: DocRename[] } \| { kind: "unreadable" }` | adapter。merge-base と作業木の `git diff -M --name-status` の R 行と、D 行と A 行で `placedDocId` が 1 対 1 に一致する組 (§2) から、走査対象に関係する (`from` か `to` が対象 path の) rename を集める |
 | `checkDocSplit` | `(repoRoot: string) => { messages: string[]; ok: boolean }` | adapter の合成。doctor と CLI が共有する |
 | `shrinkDocSplitBaseline` | `(input: DocSplitInput) => { baseline: DocSplitBaseline; changes: ShrinkChange[]; untouched: string[] }` | §5.1 の規則で縮めた baseline、変えた行の記録 (`path`、`shrunk` か `removed`)、触れなかった行の path を返す。純粋。値を増やさない。行を足さない。入力順に依存しない。`previousBaseline` と `mergeBaseMeasures` は読まない。oracle は `CANDIDATE-U-DOCSPLIT-027`〜`030` |
 

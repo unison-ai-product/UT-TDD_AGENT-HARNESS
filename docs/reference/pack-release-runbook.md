@@ -111,7 +111,7 @@ echo "$SRC" | grep -Eq '^[0-9a-f]{40}$' || { echo "STOP: Source-Commit が読め
 git -C "$SRC_DIR" cat-file -e "$SRC^{commit}" || { echo "STOP: source commit が無い"; exit 1; }
 [ "$SRC" = "$(git -C "$SRC_DIR" rev-parse HEAD)" ] || { echo "STOP: source の HEAD が Source-Commit と違う"; exit 1; }
 
-# 3. ビルド入力の path の一覧を作る (Pack 側も source 側も同じ相対 path。pack-build-inputs.md §5)
+# 3. ビルド入力の「Pack での名前」と「source での path」の対応を作る (Pack は旧名を保つため、source の配置によって 2 つの path が違う。pack-build-inputs.md §5.2)
 node --input-type=module -e '
 import { execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
@@ -120,17 +120,17 @@ const { selectPackBuildInputs } = await import(pathToFileURL(dir + "/src/setup/p
 const tree = execFileSync("git", ["-C", dir, "ls-tree", "-r", "--name-only", sha], { encoding: "utf8" }).split("\n").filter(Boolean);
 const s = selectPackBuildInputs(tree);
 if (!s.ok) { console.error(JSON.stringify(s.reasons)); process.exit(1); }
-console.log(s.paths.join("\n"));
+console.log(s.mappings.map((m) => m.c1Name + "\t" + m.sourcePath).join("\n"));
 ' "$SRC_DIR" "$SRC" > "$WORK/build-inputs.txt" || { echo "STOP: 一覧が作れない"; exit 1; }
 wc -l < "$WORK/build-inputs.txt"   # 件数を控える
 
-# 4. path ごとに、C1 の blob の OID と source commit の blob の OID を比べ、全行を記録する
-while IFS= read -r p; do
-  p=${p%$'\r'}
+# 4. 対応ごとに、C1 の blob の OID と source commit の blob の OID を比べ、全行を記録する
+while IFS=$'\t' read -r p src_path; do
+  src_path=${src_path%$'\r'}
   c1_oid=$(git -C "$PACK_DIR" rev-parse "$C1:$p" 2>/dev/null) || c1_oid=MISSING
-  src_oid=$(git -C "$SRC_DIR" rev-parse "$SRC:$p" 2>/dev/null) || src_oid=MISSING
+  src_oid=$(git -C "$SRC_DIR" rev-parse "$SRC:$src_path" 2>/dev/null) || src_oid=MISSING
   if [ "$c1_oid" = MISSING ] || [ "$c1_oid" != "$src_oid" ]; then s=MISMATCH; else s=ok; fi
-  echo "$s $p $c1_oid $src_oid"
+  echo "$s $p $src_path $c1_oid $src_oid"
 done < "$WORK/build-inputs.txt" > "$WORK/build-input-oids.txt"
 if grep -q '^MISMATCH' "$WORK/build-input-oids.txt"; then echo "STOP"; grep '^MISMATCH' "$WORK/build-input-oids.txt"; else echo "OK"; fi
 ```
@@ -143,7 +143,7 @@ if grep -q '^MISMATCH' "$WORK/build-input-oids.txt"; then echo "STOP"; grep '^MI
 - `Source-Commit` の trailer が無い、または 40 桁でない。
 - `Source-Commit` の commit が source の checkout に無い、または source の HEAD と違う。
 - 一覧が作れない (`pack_build_input_*` の理由コードが出る)。
-- C1 に無い path が 1 件でもある (`MISSING`)。
+- C1 または source に無い path が 1 件でもある (`MISSING`)。
 - OID が 1 件でも一致しない (`MISMATCH`)。
 
 止めたときは、C1 を作り直します (ビルド入力を直接書き換えず、`sync-pack` の出力をそのまま `git add` します)。原因が分からなければ #1897 に報告します。
@@ -151,7 +151,7 @@ if grep -q '^MISMATCH' "$WORK/build-input-oids.txt"; then echo "STOP"; grep '^MI
 **証跡**: 次を公開 Issue のコメントに残します (件数は §7 の release note にも書きます)。
 - `Source-Commit` の SHA と C1 の SHA。
 - 一覧の件数。
-- path ごとの 2 つの OID の組 (`build-input-oids.txt` の全行) と、最後に `OK` と出たこと。
+- 対応ごとの 2 つの path と 2 つの OID の組 (`build-input-oids.txt` の全行) と、最後に `OK` と出たこと。
 
 この手順は、コマンドによる検査が入るまでの暫定です。入ったら本節の「[未自動 #1897]」を取り除き、コマンドの使い方に置き換えます。
 
@@ -181,6 +181,8 @@ node <source の clone の絶対 path>/src/cli.ts distribution package --tag <v0
    - Node / npm の install path が異なる別 PC: `tar.gz`、`tar.gz.sha256`、`ut-tdd.mjs` の 3 つが一致すれば合格です。`consumer-runtime.json` と `consumer.sha256` は一致しません (receipt に Node / npm の絶対 path と、それを含む `generation_id` が入るため。契約は `pack-build-inputs.md` §7.1)。差が path だけであることは、receipt を base64 から戻し、`node.path`、`npm.cli_path`、`generation_id`、`receipt_digest` 以外が一致することで示します。
    - [未自動] path に依らない byte 同一は保証しません。別 Issue で扱います。
 4. 結果 (SHA と 5 つの sha256) を、公開 Issue のコメントに残します。
+
+**過去の版を再現するときは、その版の `Source-Commit` の checkout にある CLI を使います。** 配布する file の一覧は版ごとに変わるため、今の main の CLI では `invalid_distribution_plan` や digest の不一致になります。公開物の破損を示すものではありません。
 
 ## 7. 公開する (prerelease)
 

@@ -38,6 +38,7 @@ import {
 } from "../src/setup/release-artifact-resolver.ts";
 import { VMODEL_TEMPLATE_C1_NAMES } from "../src/setup/vmodel-template-assets.ts";
 import { cleanArtifactForTag } from "./support/artifact-package-version.ts";
+import { c1GovJson, placed } from "./support/placed-repo-path.ts";
 import * as privacyHome from "./support/privacy-denylist-home.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
@@ -388,10 +389,9 @@ describe("clean distribution local acceptance smoke", () => {
       // Node generation の sealed receipt は、clean Pack の出荷集合からは除外される
       // governance provenance を source checkout 側で照合する。tagged source fixture
       // にはその既存 artifact だけを追加し、tar の clean artifact 集合には入れない。
-      const provenance = "docs/governance/node-toolchain-provenance.json";
-      const provenancePath = join(cleanRoot, provenance);
-      mkdirSync(dirname(provenancePath), { recursive: true });
-      cpSync(join(repoRoot, provenance), provenancePath);
+      const provenance = c1GovJson("node-toolchain-provenance");
+      mkdirSync(dirname(join(cleanRoot, provenance)), { recursive: true });
+      cpSync(join(repoRoot, placed(provenance)), join(cleanRoot, provenance));
       cpSync(join(repoRoot, "tsconfig.node.json"), join(cleanRoot, "tsconfig.node.json"));
       for (const path of vmodelBuildInputs) {
         const destination = join(cleanRoot, path);
@@ -852,7 +852,7 @@ describe("U-OIDBASE-009 packaged default baseline authority", () => {
         tarPaths.filter((path) => path === "docs/governance/oracle-test-trace-baseline.json"),
       ).toHaveLength(1);
 
-      const sourceBaseline = rawTree.get("docs/governance/oracle-test-trace-baseline.json");
+      const sourceBaseline = rawTree.get(placed(c1GovJson("oracle-test-trace-baseline")));
       if (!sourceBaseline) throw new Error("OIDBASE-009 HEAD baseline JSON is missing");
       const baselineArtifact = publicationEntries.find(
         (entry) => entry.destinationPath === "docs/governance/oracle-test-trace-baseline.json",
