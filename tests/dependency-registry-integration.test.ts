@@ -1,10 +1,13 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { FULL_DOCTOR_OUTPUT_IDS } from "../src/doctor/profiles.ts";
-import { checkDependencyRegistry } from "../src/lint/dependency-registry-inputs.ts";
+import {
+  checkDependencyRegistry,
+  DEPENDENCY_REGISTRY_PATH,
+} from "../src/lint/dependency-registry-inputs.ts";
 
 const git = (cwd: string, ...args: string[]) =>
   execFileSync("git", ["-C", cwd, "-c", "user.name=t", "-c", "user.email=t@t", ...args], {
@@ -19,9 +22,10 @@ function fixture(opts: {
   const root = mkdtempSync(join(tmpdir(), "depreg-"));
   git(root, "init", "-q");
   writeFileSync(join(root, "package.json"), JSON.stringify({ dependencies: { yaml: "2.8.1" } }));
-  mkdirSync(join(root, "docs/governance"), { recursive: true });
+  const registry = join(root, DEPENDENCY_REGISTRY_PATH);
+  mkdirSync(dirname(registry), { recursive: true });
   writeFileSync(
-    join(root, "docs/governance/dependency-registry.json"),
+    registry,
     JSON.stringify({ schema_version: "dependency-registry.v2", entries: opts.entries ?? [] }),
   );
   git(root, "add", "-A");

@@ -18,13 +18,14 @@ import {
 import { analyzeToolchainPin, type ToolchainPinDocs } from "./toolchain-pin.ts";
 
 const nodeBanAuditSchemaVersion = "bun-permanent-ban.v1" as const;
-const nodeBanCandidateIdSchema = z.enum([
+export const NODE_BAN_CANDIDATE_IDS = [
   "CAND-NODEBOOT-020",
   "CAND-NODEBOOT-201",
   "CAND-NODEBOOT-202",
   "CAND-NODEBOOT-203",
   "CAND-NODEBOOT-204",
-]);
+] as const;
+const nodeBanCandidateIdSchema = z.enum(NODE_BAN_CANDIDATE_IDS);
 const nodeBanDigestSchema = z.string().regex(/^sha256:[0-9a-f]{64}$/);
 const nodeBanRevisionSchema = z.string().regex(/^[0-9a-f]{40}$/);
 const nodeBanF0cAggregateSchema = z
@@ -149,14 +150,6 @@ export type NodeBanProcessClassifier = (
   shell: boolean,
 ) => string;
 export type NodeBanAuditReceipt = z.infer<typeof nodeBanAuditReceiptSchema>;
-
-export const NODE_BAN_CANDIDATE_IDS = [
-  "CAND-NODEBOOT-020",
-  "CAND-NODEBOOT-201",
-  "CAND-NODEBOOT-202",
-  "CAND-NODEBOOT-203",
-  "CAND-NODEBOOT-204",
-] as const satisfies readonly NodeBanCandidateId[];
 
 const NODE_BAN_RUNTIME_SCOPES: readonly NodeBanRuntimeScope[] = [
   "status",
@@ -363,14 +356,15 @@ function readOptional(repoRoot: string, path: string): string | null {
   return existsSync(absolute) ? readFileSync(absolute, "utf8") : null;
 }
 
+const PACK_TEMPLATE_ROOT = "docs/templates/github";
+
 function loadWorkflowDocuments(repoRoot: string): GithubWorkflowDoc[] {
-  const paths = trackedFiles(repoRoot, [".github/workflows", "docs/templates/github"])
+  const roots = [".github/workflows", PACK_TEMPLATE_ROOT];
+  const paths = trackedFiles(repoRoot, roots)
     .filter((path) => /\.(?:yml|yaml)$/i.test(path))
-    .filter(
-      (path) => path.startsWith(".github/workflows/") || path.startsWith("docs/templates/github/"),
-    );
+    .filter((path) => roots.some((root) => path.startsWith(`${root}/`)));
   return [...new Set(paths)].sort().map((file) => {
-    const pack = file.startsWith("docs/templates/github/");
+    const pack = file.startsWith(`${PACK_TEMPLATE_ROOT}/`);
     return {
       file,
       content: readFileSync(resolve(repoRoot, file), "utf8"),

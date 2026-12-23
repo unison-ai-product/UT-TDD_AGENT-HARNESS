@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -22,11 +22,20 @@ const canonicalScriptPath = "scripts/plain.ps1";
 const scriptRoot = canonicalScriptPath.slice(0, canonicalScriptPath.lastIndexOf("/"));
 const rootAttribute = (file: string) => `"/${scriptRoot}/${file}" -text -eol\n`;
 
-function fixture(): { repo: GitRepo; commit: string; input: TreeHashInput; workRoot: string } {
+// 最後に checkout される file に 2 秒の smudge を挟むと、index は必ず他の file より後の秒に書かれる。
+// git は秒単位の stat だけで「変更なし」とみなすため、stat に頼る選び方はここで *.ps1 を取りこぼす。
+const SLOW_LAST_FILE = "zz-slow.txt";
+const SLOW_ATTRIBUTES = `${ATTRIBUTES}${SLOW_LAST_FILE} filter=slow\n`;
+const SLOW_FILTER_CONFIG = '[filter "slow"]\n\tsmudge = sleep 2 && cat\n';
+
+function fixture(
+  attributes = ATTRIBUTES,
+  extra: Parameters<GitRepo["tree"]>[0] = {},
+): { repo: GitRepo; commit: string; input: TreeHashInput; workRoot: string } {
   const repo = GitRepo.init();
   const commit = repo.commit(
     repo.tree({
-      ".gitattributes": { content: ATTRIBUTES },
+      ".gitattributes": { content: attributes },
       [canonicalScriptPath]: { content: "a\r\nb\r\n" },
       [`${scriptRoot}/with space.ps1`]: { content: "c\r\nd\r\n" },
       [`${scriptRoot}/glob[1].ps1`]: { content: "e\r\nf\r\n" },
@@ -34,6 +43,7 @@ function fixture(): { repo: GitRepo; commit: string; input: TreeHashInput; workR
       [`${scriptRoot}/link.ps1`]: { mode: "120000", content: "k\r\nl" },
       [`${scriptRoot}/lf.ps1`]: { content: "i\nj\n" },
       "vendor/mod": { mode: "160000", content: "" },
+      ...extra,
     }),
     [],
   );
@@ -48,8 +58,10 @@ function fixture(): { repo: GitRepo; commit: string; input: TreeHashInput; workR
   return { repo, commit, input, workRoot };
 }
 
-function withFixture(body: (f: ReturnType<typeof fixture>) => void): void {
-  const f = fixture();
+function withFixture(
+  body: (f: ReturnType<typeof fixture>) => void,
+  f: ReturnType<typeof fixture> = fixture(),
+): void {
   try {
     body(f);
   } finally {
@@ -99,6 +111,33 @@ describe("restructure tree hash: trusted checkout keeps raw CRLF blobs", () => {
         disposeCleanRun(run);
       }
     });
+  });
+
+  it("selects the same files when the index is written in a later second than the files", () => {
+    withFixture(
+      ({ input }) => {
+        const run = createCleanRun(input, "crlf-later-index");
+        try {
+          writeFileSync(run.emptyGitConfig, SLOW_FILTER_CONFIG, "utf8");
+          checkoutPinnedCommit(input, run);
+          // 前提: 対象の file が index より前の秒に書かれている。
+          const second = (...path: string[]) =>
+            Math.floor(statSync(join(run.checkoutPath, ...path)).mtimeMs / 1000);
+          expect(second(...canonicalScriptPath.split("/"))).toBeLessThan(second(".git", "index"));
+
+          // text=auto の CRLF blob (auto.txt) は git が改行を変換しないので、対象にしない。
+          expect(readFileSync(join(run.checkoutPath, ".git", "info", "attributes"), "utf8")).toBe(
+            rootAttribute("plain.ps1") + rootAttribute("with space.ps1"),
+          );
+        } finally {
+          disposeCleanRun(run);
+        }
+      },
+      fixture(SLOW_ATTRIBUTES, {
+        "auto.txt": { content: "m\r\nn\r\n" },
+        [SLOW_LAST_FILE]: { content: "slow\n" },
+      }),
+    );
   });
 
   it("an eol-only change to an overridden tracked file is still dirty", () => {

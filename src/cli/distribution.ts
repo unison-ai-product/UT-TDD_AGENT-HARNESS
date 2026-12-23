@@ -35,7 +35,6 @@ import {
   canonicalJson,
   DEFAULT_PACK_REPO,
   gitAddPathspecCommands,
-  type PackAuthoringSmokeResult,
   releaseArtifactFileNames,
   runPackAuthoringSmoke,
   validateConsumerRuntimeRelease,
@@ -52,7 +51,7 @@ import {
 import { attestReleaseChannel } from "../setup/release-channel-adapter.ts";
 import { materializeReleaseArtifacts } from "../setup/release-materializer.ts";
 import { ensureDir } from "../shared/fs.ts";
-import { applyPackSync, copyCleanDistributionArtifact } from "./distribution-pack-sync.ts";
+import { applyPackSync } from "./distribution-pack-sync.ts";
 import * as privacy from "./distribution-privacy.ts";
 import { readTaggedSourceProductId } from "./distribution-source-package.ts";
 import { emitSyncPlan, type SyncPlanOptions } from "./distribution-sync-plan.ts";
@@ -884,35 +883,18 @@ export function registerDistributionCommands(program: Command): void {
           (path) =>
             !plannedArtifacts.has(path) && !path.startsWith(".git/") && path !== PACK_SYNC_MANIFEST,
         );
-        let copyError: string | null = null;
-        let authoringSmoke: PackAuthoringSmokeResult = {
-          ok: false,
-          checked: [],
-          errors: ["not-run"],
-        };
-        if (exportPlan.ok && secretScan.ok) {
-          try {
-            for (const { sourcePath, artifactPath } of sync.copyPlan) {
-              copyCleanDistributionArtifact({
-                sourceRoot: repoRoot,
-                sourcePath,
-                targetRoot: outDir,
-                artifactPath,
-              });
-            }
-          } catch (error) {
-            copyError = error instanceof Error ? error.message : String(error);
-          }
-          if (copyError === null) authoringSmoke = runPackAuthoringSmoke(outDir);
-        }
+        const { copied, referenceReasons, copyError, authoringSmoke } = applyPackSync({
+          run: exportPlan.ok && secretScan.ok,
+          repoRoot,
+          repoDir: outDir,
+          copyPlan: sync.copyPlan,
+          sourcePaths,
+          buildInputMappings: [],
+          prunePaths: [],
+        });
         const manifest = join(outDir, PACK_SYNC_MANIFEST);
         const output = {
-          ok:
-            exportPlan.ok &&
-            secretScan.ok &&
-            copyError === null &&
-            authoringSmoke.ok &&
-            unmanagedExistingPaths.length === 0,
+          ok: copied && authoringSmoke.ok && unmanagedExistingPaths.length === 0,
           export: exportPlan,
           secretScan: {
             ok: secretScan.ok,
@@ -924,11 +906,9 @@ export function registerDistributionCommands(program: Command): void {
           stage: {
             outDir,
             manifest,
-            copiedArtifacts:
-              copyError === null && exportPlan.ok && secretScan.ok
-                ? exportPlan.artifactPaths.length
-                : 0,
+            copiedArtifacts: copied ? exportPlan.artifactPaths.length : 0,
             unmanagedExistingPaths,
+            referenceReasons,
             copyError,
             destructiveRemoteMutation: false,
             actualRemoteMutationRequiresPoApproval: true,
@@ -1015,15 +995,17 @@ export function registerDistributionCommands(program: Command): void {
         const existingBefore = repoExists
           ? collectFilesystemCandidatePaths(repoDir).filter((path) => !plannedArtifacts.has(path))
           : [];
-        const { prunedPaths, pruneError, copyError, authoringSmoke } = applyPackSync({
+        const applied = applyPackSync({
           run: repoExists && exportPlan.ok && scansOk,
           repoRoot,
           repoDir,
-          exportPlan,
+          copyPlan: sync.copyPlan,
           sourcePaths,
           buildInputMappings: buildInputs.ok ? buildInputs.mappings : [],
           prunePaths: opts.pruneLocal ? existingBefore : [],
         });
+        const { copied, referenceReasons, prunedPaths, pruneError, copyError, authoringSmoke } =
+          applied;
         const unmanagedExistingPaths =
           repoExists && pruneError === null
             ? collectFilesystemCandidatePaths(repoDir).filter((path) => !plannedArtifacts.has(path))
@@ -1035,14 +1017,7 @@ export function registerDistributionCommands(program: Command): void {
           `${exportPlan.sourceTag.replace(/[^A-Za-z0-9._-]+/g, "-")}.sync-pack.json`,
         );
         const raw = {
-          ok:
-            repoExists &&
-            exportPlan.ok &&
-            scansOk &&
-            pruneError === null &&
-            copyError === null &&
-            authoringSmoke.ok &&
-            unmanagedExistingPaths.length === 0,
+          ok: copied && authoringSmoke.ok && unmanagedExistingPaths.length === 0,
           export: shown.plan,
           secretScan: privacy.secretScanJson(secretScan, privacyScan),
           authoringSmoke,
@@ -1054,13 +1029,11 @@ export function registerDistributionCommands(program: Command): void {
             buildInputs: buildInputs.ok
               ? { ok: true, count: buildInputs.paths.length, paths: buildInputs.paths }
               : buildInputs,
-            copiedArtifacts:
-              repoExists && exportPlan.ok && scansOk && pruneError === null && copyError === null
-                ? exportPlan.artifactPaths.length
-                : 0,
+            copiedArtifacts: copied ? exportPlan.artifactPaths.length : 0,
             pruneLocal: Boolean(opts.pruneLocal),
             prunedPaths,
             unmanagedExistingPaths,
+            referenceReasons,
             pruneError,
             copyError,
             localGitMutationExecuted: false,

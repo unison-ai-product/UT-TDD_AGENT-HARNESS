@@ -9,7 +9,7 @@
  */
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { SOURCE_DOC_LANE_OUTPUT_IDS, TOOLCHAIN_DOCTOR_OUTPUT_IDS } from "../src/doctor/profiles.ts";
 import { analyzeArtifacts } from "../src/lint/readability.ts";
@@ -106,7 +106,7 @@ const CITED_004 = ["AT-R2", "AT-R3", "AT-R4", "AT-R9", "AT-R10", "AT-R12", "AT-R
 function buildRepo004(): { root: string; doc: string } {
   const root = mkdtempSync(join(tmpdir(), "hfacc-004-"));
   tempRoots.push(root);
-  mkdirSync(join(root, "tests"), { recursive: true });
+  mkdirSync(dirname(join(root, "tests/ok.test.ts")), { recursive: true });
   mkdirSync(join(root, ".github/workflows"), { recursive: true });
   mkdirSync(join(root, "docs/test-design/harness"), { recursive: true });
   writeFileSync(

@@ -1,14 +1,18 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { analyzeDddTddRules, loadDddTddInputs } from "../src/lint/ddd-tdd-rules.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
+// fixture の置き場は file の path から導く。再編の変換がこの文字列を書き換えても、読み書きが同じ配置に揃う。
+const POLICY_PATH = "docs/governance/ddd-tdd-rules.md";
+const L7_UNIT_PATH = "docs/test-design/harness/L7-unit-test-design.md";
+
 function createDddTddSplitL7Fixture(): string {
   const root = mkdtempSync(join(tmpdir(), "ddd-tdd-split-l7-"));
-  const governance = join(root, "docs", "governance");
-  const harness = join(root, "docs", "test-design", "harness");
+  const governance = join(root, dirname(POLICY_PATH));
+  const harness = join(root, dirname(L7_UNIT_PATH));
   mkdirSync(governance, { recursive: true });
   mkdirSync(harness, { recursive: true });
   writeFileSync(
@@ -41,7 +45,7 @@ function createDddTddSplitL7Fixture(): string {
 
 function createRedFirstRetirementFixture(includePlan: boolean): { root: string; planPath: string } {
   const root = createDddTddSplitL7Fixture();
-  const policyPath = join(root, "docs", "governance", "ddd-tdd-rules.md");
+  const policyPath = join(root, POLICY_PATH);
   writeFileSync(
     policyPath,
     readFileSync(policyPath, "utf8").replace("- id: red-first-evidence\n", ""),
