@@ -139,9 +139,12 @@ const documentKey = (path: string): string => canonicalizeVModelPath(placedDocId
 
 /** 旧・新に同じ key の文書が 2 つあると、片方が対の喪失を隠すので止める (logical-path-roots.md §5.7)。 */
 function assertUniqueDocuments(entries: Map<string, TreeEntry>, commit: string): void {
+  // 対象は旧・新の設計とテスト設計の下だけ。退役記録の置き場の Markdown は数えない。
+  const roots = [...dualRootDirs("docs/design"), ...dualRootDirs("docs/test-design")];
   const seen = new Map<string, string>();
   for (const { path, type } of entries.values()) {
     if (type === "tree" || !path.endsWith(".md")) continue;
+    if (!roots.some((root) => path.startsWith(`${root}/`))) continue;
     const key = documentKey(path);
     const other = seen.get(key);
     if (other) throw new Error(`pair_document_ambiguous: ${other}, ${path} at ${commit}`);
