@@ -2,7 +2,9 @@
  * 委譲の入力検証 schema (model / effort / difficulty / intent)。`adapter` と `delegation-routing` が使う。
  * team 定義 (`.ut-tdd/teams/*.yaml`) の schema は #1119 群4 で退役した。
  */
+
 import { z } from "zod";
+import { isCodexSeriesAlias } from "./index.ts";
 
 export const taskDifficultySchema = z.enum([
   "trivial",
@@ -36,6 +38,7 @@ export const modelOverrideSchema = z
   .refine(
     (model) =>
       /^(?:gpt|claude|codex)-[A-Za-z0-9][A-Za-z0-9._-]*$/.test(model) ||
+      isCodexSeriesAlias(model) ||
       ["haiku", "sonnet", "opus", "fable", "local"].includes(model),
     {
       message:

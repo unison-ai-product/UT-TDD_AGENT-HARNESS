@@ -31,6 +31,8 @@ export interface AdapterIntent {
   model?: string;
   effort?: string;
   execute?: boolean;
+  /** codex の起動直前に解決した世代付き ID。execute では必須 (#2939)。 */
+  resolvedModel?: string;
   contextInjection?: AdapterContextInjection;
 }
 
@@ -382,7 +384,11 @@ function invalidInputDiagnostic(intent: AdapterIntent): string | undefined {
 }
 
 export function buildAdapterPlan(intent: AdapterIntent, mode: ExecutionMode): AdapterPlan {
-  const invalid = invalidInputDiagnostic(intent);
+  const unresolved =
+    intent.provider === "codex" && intent.execute && !intent.resolvedModel
+      ? "codex_model_unresolved"
+      : undefined;
+  const invalid = invalidInputDiagnostic(intent) ?? unresolved;
   if (invalid) {
     return {
       provider: intent.provider,
@@ -401,6 +407,7 @@ export function buildAdapterPlan(intent: AdapterIntent, mode: ExecutionMode): Ad
   const available = providerAvailable(intent.provider, mode);
   const isCodex = intent.provider === "codex";
   const providerEffort = normalizeProviderEffort(intent.provider, intent.effort);
+  const model = (isCodex ? intent.resolvedModel : undefined) ?? intent.model;
   // Current contract: both providers receive task text via stdin. Args carry only
   // fixed flags, model/effort metadata, and provider-specific stdin sentinels.
   // Codex uses `codex exec -`; Claude uses `claude --print --input-format text`.
@@ -409,7 +416,7 @@ export function buildAdapterPlan(intent: AdapterIntent, mode: ExecutionMode): Ad
     ? [
         CODEX_STDIN_ARGS[0],
         ...(CODEX_WORKSPACE_WRITE_ROLES.has(intent.role) ? ["--sandbox", "workspace-write"] : []),
-        ...(intent.model ? [CODEX_MODEL_FLAG, intent.model] : []),
+        ...(model ? [CODEX_MODEL_FLAG, model] : []),
         // effort を argv へ貫通 (A-183 PY-2 是正、実機裏取り 2026-07-16:
         // codex-cli 0.144.1 で `-c model_reasoning_effort=low` および `=xhigh`
         // (mini ladder base) の受理を確認)
@@ -432,7 +439,7 @@ export function buildAdapterPlan(intent: AdapterIntent, mode: ExecutionMode): Ad
       : {}),
     dry_run: !intent.execute,
     plan_id: intent.planId,
-    model: intent.model,
+    model,
     effort: providerEffort,
     context_injection: intent.contextInjection,
     messages: available
