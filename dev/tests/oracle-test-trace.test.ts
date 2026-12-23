@@ -21,6 +21,7 @@ import {
   type OracleTraceAuthority,
   type OracleTraceGitPath,
 } from "../../src/lint/oracle-test-trace.ts";
+import { logicalName } from "../../src/shared/logical-scan.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
 /** test-design fixture を作り、規定パターンでの宣言収集だけを隔離検証する。 */
@@ -31,10 +32,13 @@ function declarationFixture(markdown: string): string {
   return root;
 }
 
+/** 本体の印が無い root は論理名だけを読む (#2868)。fixture の path も論理名で書く。 */
+const SAMPLE_TEST = logicalName("dev/tests/sample.test.ts");
+
 /** tests fixture を作り、label と本文/fixture の分類を隔離検証する。 */
 function citationFixture(source: string): string {
   const root = mkdtempSync(join(tmpdir(), "ut-tdd-citation-"));
-  const sample = join(root, "dev/tests/sample.test.ts");
+  const sample = join(root, SAMPLE_TEST);
   mkdirSync(dirname(sample), { recursive: true });
   writeFileSync(sample, source, "utf8");
   return root;
@@ -697,9 +701,9 @@ describe("oracle baseline authority decode (U-OIDBASE-002/003)", () => {
       cwdTwo = mkdtempSync(join(tmpdir(), "ut-tdd-oidbase-cwd-two-"));
       const subjectJsonPath = join(subjectRoot, RATC_JSON_PATH);
       const [subjectTest, cwdOneTest, cwdTwoTest] = [
-        join(subjectRoot, "dev/tests/subject.test.ts"),
-        join(cwdOne, "dev/tests/cwd.test.ts"),
-        join(cwdTwo, "dev/tests/cwd.test.ts"),
+        join(subjectRoot, logicalName("dev/tests/subject.test.ts")),
+        join(cwdOne, logicalName("dev/tests/cwd.test.ts")),
+        join(cwdTwo, logicalName("dev/tests/cwd.test.ts")),
       ];
       const subjectDesignPath = join(subjectRoot, "docs", "test-design", "L7.md");
       for (const file of [
@@ -1763,7 +1767,7 @@ describe("逆向き test-label citation (Issue #259 / U-OIDGATE-008..015)", () =
     expect(collectOracleCitationSites(root)).toEqual([
       {
         id: "U-ZZCITE-001",
-        path: "dev/tests/sample.test.ts",
+        path: SAMPLE_TEST,
         line: 1,
         kind: "static-test-label",
       },
