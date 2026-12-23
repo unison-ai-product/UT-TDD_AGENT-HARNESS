@@ -11,11 +11,11 @@ issue: 2876
 owner: PM
 ---
 
-> **L6 contract marker（v1 と v2 を明示する。v1 と H_move のパス移動のみの挙動は維持する。最終版 v2 のゲート判定は 014〜021 で検証する）**
+> **L6 contract marker（v1 と v2 を明示する。v1 と H_move のパス移動のみの挙動は維持する。最終版 v2 のゲート判定は 014〜021、左腕の pair_layers は 022 で検証する）**
 >
 > | 関数 | Signature | pre | post | invariant | oracle |
 > |---|---|---|---|---|---|
-> | `scanReferences` → `planReferenceRewrites` → `evaluateStaticGate` / `evaluateRightArmStaticGate` → `loadCompiledRightArmRegistry` → `compileRightArmContract` | `scanReferences({ repo, baseCommit, moves, effectiveTree? }) => ReferenceScan`; `planReferenceRewrites({ hits, moves, resolutions }) => ReferenceRewritePlan`; `evaluateStaticGate(input: StaticGateInput & { hMoveCheck?: HMoveContractCheckInput; hMoveContext?: HMoveEvidenceContext }) => StaticGateResult`; `evaluateRightArmStaticGate(gate, repoRoot, hMoveCheck?) => { passed: boolean; messages: string[] }`; `loadCompiledRightArmRegistry(repoRoot = process.cwd(), sourceText?: string) => CompiledRightArmRegistry`; `compileRightArmContract(raw) => CompiledRightArmRegistry` | 凍結済み Git T0、#2323 が参照する placement move table、正本 v1 contract、FR-066 mapping がある。未解決の reference hit がない | H_move の移動対象・書換先・契約YAMLの読取pathは凍結 move table の実 `from` / `to` のみから導く。H_move は schema v1 のまま保持する。schema v2 の path-only compiler 入力は H_move 契約の一時 copy で作り、schema marker 以外の値を変えない。最終層切替入力は schema v2 とし L0-L14 と G11/G12 の統合を検査する | full vmodel contract は `schema_version` が正確に `ut-tdd.vmodel-contract/v1` または `ut-tdd.vmodel-contract/v2` の場合だけ dispatch する。欠落・空・null・未知 marker は拒否し、v1 branch へ fallback しない。v1 `compileRightArmContract` の入力/出力と `docs/` path 検査は不変。v2 は正規 `docs/` / `dev/docs/` と、path-only旧 topology / 最終 layer topology を各段階で検査する。H_move の doctor/gate 経路も表で契約YAML pathを選び、保存済みpathを一度だけ読み、T0から独立導出した期待値と比較する。新 G8 discrepancy register、新 G9 integration、新 G10 system、新 G11 UX の個別必須条件と、旧 G11/G12 両証跡・L3-L12 正本 pair を保つ。#3026 で旧 G8/G9/G10 manifest の original `gate` identity は維持し、runtime gate dispatch の新 G9/G10/G11 と別フィールドとして扱う | `CANDIDATE-U-LGTRANS-001`〜`009`、`014`〜`021` |
+> | `scanReferences` → `planReferenceRewrites` → `evaluateStaticGate` / `evaluateRightArmStaticGate` → `loadCompiledRightArmRegistry` → `compileRightArmContract` | `scanReferences({ repo, baseCommit, moves, effectiveTree? }) => ReferenceScan`; `planReferenceRewrites({ hits, moves, resolutions }) => ReferenceRewritePlan`; `evaluateStaticGate(input: StaticGateInput & { hMoveCheck?: HMoveContractCheckInput; hMoveContext?: HMoveEvidenceContext }) => StaticGateResult`; `evaluateRightArmStaticGate(gate, repoRoot, hMoveCheck?) => { passed: boolean; messages: string[] }`; `loadCompiledRightArmRegistry(repoRoot = process.cwd(), sourceText?: string) => CompiledRightArmRegistry`; `compileRightArmContract(raw) => CompiledRightArmRegistry` | 凍結済み Git T0、#2323 が参照する placement move table、正本 v1 contract、FR-066 mapping がある。未解決の reference hit がない | H_move の移動対象・書換先・契約YAMLの読取pathは凍結 move table の実 `from` / `to` のみから導く。H_move は schema v1 のまま保持する。schema v2 の path-only compiler 入力は H_move 契約の一時 copy で作り、schema marker 以外の値を変えない。最終層切替入力は schema v2 とし L0-L14 と G11/G12 の統合を検査する | full vmodel contract は `schema_version` が正確に `ut-tdd.vmodel-contract/v1` または `ut-tdd.vmodel-contract/v2` の場合だけ dispatch する。欠落・空・null・未知 marker は拒否し、v1 branch へ fallback しない。v1 `compileRightArmContract` の入力/出力と `docs/` path 検査は不変。v2 は正規 `docs/` / `dev/docs/` と、path-only旧 topology / 最終 layer topology を各段階で検査する。H_move の doctor/gate 経路も表で契約YAML pathを選び、保存済みpathを一度だけ読み、T0から独立導出した期待値と比較する。新 G8 discrepancy register、新 G9 integration、新 G10 system、新 G11 UX の個別必須条件と、旧 G11/G12 両証跡・L3-L12 正本 pair を保つ。#3026 で旧 G8/G9/G10 manifest の original `gate` identity は維持し、runtime gate dispatch の新 G9/G10/G11 と別フィールドとして扱う | `CANDIDATE-U-LGTRANS-001`〜`009`、`014`〜`022` |
 > | 記録が引用した path の実在 | `citedPathExists(repoRoot: string, citedPath: string) => boolean` | `citedPath` は記録の原文の repo 相対 path | `resolveTemplateSourcePath` が返す path が実在すれば真。新旧どちらの配置にも無ければ偽 | 写しは既存の目標構造の行だけから導く。記録の本文を変えない。移動前の結果は不変 | `CANDIDATE-U-LGTRANS-010`〜`013` |
 
 # vmodel 層番号切替と gate 証跡保全 — 機能設計 (Issue #2848)
@@ -86,6 +86,19 @@ Final v2 の source evidence identity は runtime dispatch identity と別に保
 旧 G11 (UAT review) と旧 G12 (acceptance) は切替時に削除・上書きしない。FR-066 bridge では両方が新 L12 に合流するが compiler の L12 entry は各単一値 field を1つしか持てない。二重化を避ける具体案は、新 schema v2 の L12 entry に `legacy_obligations` をネストし、既存 G12 の top-level field は維持し、旧 G11 を1 objectで保持すること。旧 G11 object には `source_gate: G11`, `source_layer: L11`, `verification_issue: #1582`, `governance_artifact: docs/process/evidence/g11-uat-review-design.md`, `evidence_manifest: .ut-tdd/evidence/g11-uat/engine-swap.json`, `case_id_prefix: UAT-`, `required_artifacts: [end_to_end_trace_review, po_uat_decision]`, `evidence_families: [TRACE, UAT]`, `approval_role: PO/TL`, `defect_routing: reverse_to_owning_layer` を残す。G12 top-level は既存 #1583、L12 governance artifact、G12 manifest、`AT-`、`[deploy_receipt, acceptance_results, rollback_readiness]`、`[AT, DEPLOY]`、`PO/TL`、rollback routing を保つ。単一の新 L12 gate では両方の artifact/approval/evidence family が必須であり、どちらか欠けたら通さない。新規の別台帳ではなく正本 contract の1 entry内で保持する。
 
 pair reciprocity exception も v2 で明示的に移す。旧 G12/L12 の正本 `pair_layers: [L3]` と、左腕 L3 の reciprocal `[L12]` は新 L12 contract にそのまま保つ。registry の `pairs: []` は FR-066 が明記した formal pairs だけの表であり、contract の pair_layers 正本ではない。v3.1 の L11 exception は新 L12 の cross-layer trace/UAT aggregation に対応するため `pair_reciprocity_exceptions: [L12, L13]` とし、L12 exception の `allowed_pair_layers: [L1,L3,L4,L5,L6,L7]` と理由を保つ。これは旧 G11 由来の exception 範囲であって L12 formal `pair_layers` ではない。v2 compiler は既存 v1 の strict equality・L11/L13 固定を維持しつつ、v2 では L12 exception の allowed set が L12 contract pair_layers `[L3]` と異なることだけを legacy G11 cross-layer exception として認める。L13 exception は現行どおり。既存 v1 input/output は不変。
+
+### 左腕 L2・L4・L5・L6 の pair_layers
+
+右腕の層番号を振り直すと、左腕の相手の番号も変わる。最終 schema v2 の contract では、左腕の `pair_layers` を次のとおり移す。`pair_reciprocity_exceptions` の L12・L13 を除く全層で、`pair_layers` は相互に一致しなければならない。この一致は例外の追加で代えない。
+
+| 左腕 | v1 | v2 | 根拠 |
+|---|---|---|---|
+| L2 | `[L10]` | `[L11]` | registry の `left_arm_pairs` に L2 の行は無いので導出する。v1 の L2 の相手は L10 (UX 検証) であり、§3 のとおり旧 G10/UX は新 G11 になる。registry の L11 も `v31_layers: [L10]` を持つ |
+| L4 | `[L9]` | `[L8, L10]` | registry の `left_arm_pairs` の L4 `[L10, L8]`。旧 L9 (system) は新 L10、L8 は §3 の新 L8 の `[L4, L5, L6]` との相互 |
+| L5 | `[L8]` | `[L8, L9]` | registry の `left_arm_pairs` の L5 `[L9, L8]`。旧 L8 (integration) は新 L9、L8 は新 L8 との相互 |
+| L6 | `[L7]` | `[L7, L8]` | registry の `left_arm_pairs` の L6 `[L8]` を追加する。L7 との正本の pair は L7 側の `[L6]` と相互なので保つ |
+
+右腕は、旧 L8・L9・L10 の `pair_layers` がそのまま新 L9 `[L5]`・L10 `[L4]`・L11 `[L2]` へ移る。L3・L12 の正本 pair は変えない。v1 の contract と v1 compiler の入力・出力は変えない。
 
 ## 4. rollback と互換 bridge
 
