@@ -26,6 +26,7 @@ import {
   stepPlacementViolations,
   workflow,
 } from "./support/ci-job-split-fixture.ts";
+import { c1Gov } from "./support/placed-repo-path.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
 function assertSplitJobs(): void {
@@ -99,7 +100,7 @@ describe("Issue #1981 Red: harness-check Linux job split", () => {
       const gate = "| Gate | Status | Evidence |\n|---|---|---|\n| G6 | PASS | A-200 |\n";
       writeFixture(l6Path, l6(status));
       writeFixture("dev/docs/test-design/harness/L7-unit/L7-unit-test-design.md", l7);
-      writeFixture("dev/docs/governance/gate-design.md", gate);
+      writeFixture(c1Gov("gate-design"), gate);
       const command = (source: string) =>
         spawnSync(process.execPath, ["--input-type=module", "-e", source], {
           cwd: root,

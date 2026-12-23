@@ -1,4 +1,4 @@
-import { cpSync, lstatSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import {
   cleanDistributionSourceResolver,
@@ -6,6 +6,7 @@ import {
 } from "../../../src/setup/distribution.ts";
 import { selectPackBuildInputs } from "../../../src/setup/pack-build-inputs.ts";
 import { createPackArtifactRenderer } from "../../../src/setup/pack-reference-projection.ts";
+import { readRegularFileSync } from "../../../src/shared/fs.ts";
 
 /**
  * Copies Pack artifact paths of `sourceRoot` into a fixture repository (the layout `sync-pack`
@@ -37,14 +38,14 @@ export function copyPackFiles(
     const from = join(sourceRoot, ...pair.sourcePath.split("/"));
     const to = join(targetRoot, ...pair.artifactPath.split("/"));
     mkdirSync(dirname(to), { recursive: true });
-    if (!renderer.renders(pair.artifactPath) || !lstatSync(from).isFile()) {
-      cpSync(from, to, { recursive: true });
-      continue;
-    }
-    const rendered = renderer.render(pair, readFileSync(from));
+    cpSync(from, to, { recursive: true });
+    if (!renderer.renders(pair.artifactPath)) continue;
+    const file = readRegularFileSync(from, { rejectSymlink: true });
+    if (file.kind !== "file") continue;
+    const rendered = renderer.render(pair, file.bytes);
     if (!rendered.ok)
       throw new Error(`fixture Pack references: ${JSON.stringify(rendered.reasons)}`);
-    writeFileSync(to, rendered.bytes, { mode: lstatSync(from).mode });
+    writeFileSync(to, rendered.bytes);
   }
 }
 

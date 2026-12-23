@@ -13,7 +13,7 @@ export function delegatedCleanupContract(
   source: string,
 ): { ownerPath: string; rootEnv: string } | null {
   const match = source.match(
-    /^\s*\/\/\s*ut-tdd:cleanup-owner=(tests\/[a-z0-9./-]+\.test\.ts);root-env=([A-Z][A-Z0-9_]*)\s*$/m,
+    /^\s*\/\/\s*ut-tdd:cleanup-owner=((?:dev\/)?tests\/[a-z0-9./-]+\.test\.ts);root-env=([A-Z][A-Z0-9_]*)\s*$/m,
   );
   return match ? { ownerPath: match[1], rootEnv: match[2] } : null;
 }
