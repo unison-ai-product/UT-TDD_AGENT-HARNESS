@@ -68,3 +68,42 @@ export function isReceiptAcceptedForRequest(
     receiptAt <= nowMs
   );
 }
+
+function timestampContentKey(value: string): string {
+  const instant = parseZonedTimestamp(value);
+  return instant == null ? `invalid:${value}` : `instant:${instant}`;
+}
+
+export function requestContentKey(request: ReviewRequest): string {
+  return JSON.stringify([
+    request.memoryId,
+    request.pr,
+    request.exactHead,
+    request.reviewRevision,
+    request.authorFamily,
+  ]);
+}
+
+export function receiptContentKey(receipt: ReviewReceipt): string {
+  return JSON.stringify([
+    receipt.memoryId,
+    receipt.pr,
+    receipt.head,
+    receipt.reviewRevision,
+    receipt.reviewerFamily,
+    receipt.kind,
+    receipt.verdict ?? null,
+    receipt.refactorJudgement ?? null,
+    receipt.blockingFindings ?? null,
+    timestampContentKey(receipt.at),
+  ]);
+}
+
+export function dispatchVerdictFields(verdictReceipt: ReviewReceipt | undefined) {
+  return {
+    verdict: verdictReceipt?.verdict,
+    ...(verdictReceipt?.refactorJudgement !== undefined
+      ? { refactorJudgement: verdictReceipt.refactorJudgement }
+      : {}),
+  };
+}
