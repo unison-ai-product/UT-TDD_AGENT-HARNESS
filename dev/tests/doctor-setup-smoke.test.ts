@@ -1,5 +1,9 @@
-import { join } from "node:path";
+import { execFileSync, spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { runReviewDoctor } from "../../src/doctor/index.ts";
 import {
   checkSetupSmoke,
   collectHookCommands,
@@ -7,6 +11,7 @@ import {
 } from "../../src/doctor/setup-smoke.ts";
 import { CODEX_GIT_ROOT_PREFIX } from "../../src/lint/hook-invocation.ts";
 import { guardBootstrapHookArgs } from "../../src/lint/project-hook.ts";
+import { removeTestTree } from "./support/temp-tree.ts";
 
 // PLAN-L7-668 §3: Codex の command は `node "$(git rev-parse --show-toplevel)/<script>" [args]`
 // の 1 文字列 (args field は無い)。
@@ -62,18 +67,20 @@ function claudeHooksJson(
   });
 }
 
+const setupSmokeFiles: Readonly<Record<string, string>> = {
+  ".ut-tdd/bin/ut-tdd.mjs": "#!/usr/bin/env node\nspawnSync(process.execPath, args);\n",
+  "AGENTS.md": "# Agents\n",
+  "CLAUDE.md": "# Claude\n",
+  ".claude/CLAUDE.md": "# Claude runtime\n",
+  ".claude/settings.json": claudeHooksJson(claudeCommands),
+  ".codex/config.toml": "[features]\nhooks = true\n",
+  ".codex/hooks.json": codexHooksJson(codexCommands),
+};
+
 function setupSmokeDeps(overrides: Record<string, string | null> = {}): SetupSmokeDeps {
   const root = "/repo";
   const files = new Map<string, string>(
-    Object.entries({
-      ".ut-tdd/bin/ut-tdd.mjs": "#!/usr/bin/env node\nspawnSync(process.execPath, args);\n",
-      "AGENTS.md": "# Agents\n",
-      "CLAUDE.md": "# Claude\n",
-      ".claude/CLAUDE.md": "# Claude runtime\n",
-      ".claude/settings.json": claudeHooksJson(claudeCommands),
-      ".codex/config.toml": "[features]\nhooks = true\n",
-      ".codex/hooks.json": codexHooksJson(codexCommands),
-    }).map(([relativePath, text]) => [join(root, relativePath), text]),
+    Object.entries(setupSmokeFiles).map(([relativePath, text]) => [join(root, relativePath), text]),
   );
   for (const [relativePath, text] of Object.entries(overrides)) {
     const path = join(root, relativePath);
@@ -213,5 +220,56 @@ describe("doctor setup-smoke direct checks", () => {
 
     expect(result.ok).toBe(false);
     expect(result.messages.join("\n")).toContain("missing codex-hook:node");
+  });
+});
+
+describe("review doctor profile", () => {
+  function withRepo(files: Readonly<Record<string, string>>, body: (root: string) => void): void {
+    const root = mkdtempSync(join(tmpdir(), "ut-tdd-review-doctor-"));
+    try {
+      execFileSync("git", ["init", "-q"], { cwd: root });
+      for (const [path, text] of Object.entries(files)) {
+        mkdirSync(dirname(join(root, path)), { recursive: true });
+        writeFileSync(join(root, path), text, "utf8");
+      }
+      body(root);
+    } finally {
+      removeTestTree(root);
+    }
+  }
+  const review = (root: string, mode: string) =>
+    spawnSync(process.execPath, [join(process.cwd(), "src/cli.ts"), "review", mode], {
+      cwd: root,
+      encoding: "utf8",
+      windowsHide: true,
+    });
+
+  it.each([
+    "--staged",
+    "--uncommitted",
+  ])("review %s in a consumer uses the setup-smoke checks and names the failed one", (mode) => {
+    withRepo(setupSmokeFiles, (root) => {
+      const passed = review(root, mode);
+      expect(passed.status, passed.stdout + passed.stderr).toBe(0);
+      expect(passed.stdout).toContain("doctor: setup-smoke - OK");
+
+      rmSync(join(root, "AGENTS.md"));
+      const failed = review(root, mode);
+      expect(failed.status).toBe(1);
+      expect(failed.stdout).toContain("doctor: setup-smoke - missing AGENTS.md");
+    });
+  });
+
+  it("keeps the default doctor and the text output in the harness source checkout", () => {
+    const pkg = JSON.stringify({ utTdd: { artifactProfile: "source" } });
+    withRepo({ "package.json": pkg }, (root) => {
+      const calls: unknown[][] = [];
+      const result = runReviewDoctor(root, (...args) => {
+        calls.push(args);
+        return { ok: false, messages: ["doctor: x - violation"] };
+      });
+      expect(calls).toEqual([[]]);
+      expect(result).toEqual({ ok: false, messages: ["doctor: x - violation"], text: "" });
+    });
   });
 });

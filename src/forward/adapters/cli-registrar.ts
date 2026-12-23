@@ -15,8 +15,10 @@ export function registerForwardWorkflowCommands(
   program: Command,
   deps: ForwardWorkflowCliDeps = {},
 ): void {
+  // 台帳の実装が渡されない間は必ず失敗するので、ヘルプに出さない。
+  const unavailable = !deps.application && !deps.createApplication;
   const workflow = program
-    .command("workflow")
+    .command("workflow", { hidden: unavailable })
     .description("append-only Forward FSM workflow query and transition");
   workflow
     .command("status")
@@ -54,6 +56,14 @@ export function registerForwardWorkflowCommands(
         evidence: [],
       });
     });
+  // 直接 --help を開いた利用者にも、使えないことと代わりの照会方法を示す。
+  if (unavailable) {
+    for (const command of [workflow, ...workflow.commands]) {
+      command.description(
+        "Forward の台帳は未実装のため使えません。Issue の現在地は gh issue view <number> で確認してください。",
+      );
+    }
+  }
 }
 
 function render(
@@ -71,7 +81,11 @@ function render(
   if (!application) {
     const unavailable = forwardUnavailableEnvelope(command, input);
     process.stdout.write(`${JSON.stringify(unavailable)}\n`);
-    process.stderr.write("workflow: forward-ledger-unavailable\n");
+    process.stderr.write(
+      "workflow: forward-ledger-unavailable\n" +
+        "  Forward の台帳は未実装のため、このコマンドはまだ使えません (初期化の手順もありません)。\n" +
+        `  Issue の現在地は GitHub で確認してください: gh issue view ${input.subjectId}\n`,
+    );
     process.exitCode = 3;
     return;
   }

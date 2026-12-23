@@ -21,6 +21,7 @@ import {
 } from "../shared/design-root.ts";
 import { logicalName, readOptionalDoc } from "../shared/logical-scan.ts";
 import { executionLayerViolation } from "./integration-execution-layers.ts";
+import { resolveVModelLintScope } from "./lint-scope.ts";
 
 export interface PairDoc {
   /** repo 相対 path (forward slash 正規化)。 */
@@ -121,9 +122,12 @@ function isValidAdditiveRevision(doc: PairDoc, docsByPath: Map<string, PairDoc>)
 
 /**
  * 設計層 pair freeze を分析 (純関数、I/O なし)。
- * @param docs design + test-design の全 PairDoc
+ * @param docs design + test-design の全 PairDoc (参照解決の材料)。targets = そのうち検査する文書
  */
-export function analyzePairFreeze(docs: PairDoc[]): PairFreezeResult {
+export function analyzePairFreeze(
+  docs: readonly PairDoc[],
+  targets: readonly PairDoc[] = docs,
+): PairFreezeResult {
   const byPath = new Map(docs.map((d) => [canonicalizeVModelPath(d.path), d]));
   const orphans: PairOrphan[] = [];
   const invalidRevisionPaths = new Set(
@@ -133,7 +137,7 @@ export function analyzePairFreeze(docs: PairDoc[]): PairFreezeResult {
   );
   for (const path of invalidRevisionPaths) {
     const doc = byPath.get(canonicalizeVModelPath(path));
-    if (!doc) continue;
+    if (!doc || !targets.includes(doc)) continue;
     orphans.push({
       path,
       reason: "revision-base-invalid",
@@ -142,7 +146,7 @@ export function analyzePairFreeze(docs: PairDoc[]): PairFreezeResult {
   }
   let pairs = 0;
 
-  for (const d of docs) {
+  for (const d of targets) {
     if (!isDesignSubDoc(d)) continue;
     if (invalidRevisionPaths.has(d.path)) continue;
     const pa = d.pairArtifact;
@@ -580,19 +584,15 @@ export function refactorQaReleaseContractMessages(
   ];
 }
 
-export function lintVmodel(_path?: string, repoRoot: string = process.cwd()): VModelLintResult {
+export function lintVmodel(path?: string, repoRoot: string = process.cwd()): VModelLintResult {
   const docs = loadPairDocs(repoRoot);
-  const result = analyzePairFreeze(docs);
-  const documentCount = docs.length;
-  const status = documentCount === 0 ? "not-created" : "checked";
+  const { documentCount, targets, header } = resolveVModelLintScope(docs, path, repoRoot);
+  const result = analyzePairFreeze(docs, targets);
   return {
     ok: result.ok,
-    messages:
-      status === "not-created"
-        ? ["vmodel — 未作成 (文書 0 件)"]
-        : [`vmodel — 文書 ${documentCount} 件`, ...pairFreezeMessages(result)],
+    messages: documentCount === 0 ? [header] : [header, ...pairFreezeMessages(result)],
     documentCount,
-    status,
+    status: documentCount === 0 ? "not-created" : "checked",
   };
 }
 
