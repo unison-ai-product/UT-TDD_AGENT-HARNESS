@@ -118,11 +118,13 @@ function evidencePaths(text: string): string[] {
   for (const match of text.matchAll(EVIDENCE_PATH_RE)) {
     const value = match[1]?.trim();
     if (!value) continue;
+    // 移動後の置き場 (dev/…) の引用も落とさない。落とすと実在の確認を受けない。
+    const name = logicalName(value);
     if (
-      value.startsWith(".ut-tdd/") ||
-      value.startsWith("docs/") ||
-      value.startsWith("src/") ||
-      value.startsWith("tests/") ||
+      name.startsWith(".ut-tdd/") ||
+      name.startsWith("docs/") ||
+      name.startsWith("src/") ||
+      name.startsWith("tests/") ||
       value === ".ut-tdd/harness.db"
     ) {
       paths.push(value);
