@@ -134,7 +134,50 @@ interface PendingList {
   rows: ProcessRow[];
   resolve: (rows: ProcessRow[]) => void;
   reject: (error: Error) => void;
-  timer: NodeJS.Timeout;
+}
+
+/** 一覧 1 回の待ち時間。`start` から数え、準備が終わった時点で一覧の上限に数え直す。timer は常に 1 つ。 */
+export interface ListingDeadline {
+  start(): void;
+  stop(): void;
+  /** 準備中の行を読む。準備が終わる前の行なら true (一覧の行ではない)。 */
+  readPreparation(line: string): boolean;
+}
+
+/** 取得元の段階を追い、上限を超えたら段階を示した Error を `onTimeout` に渡す。 */
+export function createListingDeadline(
+  limits: typeof PROCESS_LIST_LIMITS,
+  onTimeout: (error: Error) => void,
+): ListingDeadline {
+  const startedAt = Date.now();
+  let phase: "shell start" | "first CIM query" | "listing" = "shell start";
+  let timer: NodeJS.Timeout | undefined;
+  const stop = (): void => {
+    clearTimeout(timer);
+    timer = undefined;
+  };
+  const start = (): void => {
+    stop();
+    const limitMs = phase === "listing" ? limits.listMs : limits.prepareMs;
+    timer = setTimeout(() => {
+      const detail = `phase: ${phase}, limit ${limitMs}ms, ${Date.now() - startedAt}ms since start`;
+      onTimeout(new Error(`process listing timed out (${detail})`));
+    }, limitMs);
+  };
+  return {
+    start,
+    stop,
+    readPreparation: (line) => {
+      if (phase === "listing") return false;
+      if (line.trim() === "STARTED") phase = "first CIM query";
+      if (line.trim() === "READY") {
+        phase = "listing";
+        // 準備を待っていた一覧は、ここから一覧の上限で数え直す。
+        if (timer) start();
+      }
+      return true;
+    },
+  };
 }
 
 /** hook の起動と同時に起動し、時間切れの時点で PowerShell の起動を待たずに列挙できるようにする。 */
@@ -142,7 +185,6 @@ export function startProcessLister(
   shell = "powershell.exe",
   limits = PROCESS_LIST_LIMITS,
 ): ProcessLister {
-  const startedAt = Date.now();
   const ps = spawn(shell, ["-NoProfile", "-NonInteractive", "-Command", LISTER_SCRIPT], {
     stdio: ["pipe", "pipe", "ignore"],
     windowsHide: true,
@@ -150,24 +192,11 @@ export function startProcessLister(
   let failure: Error | undefined;
   let pending: PendingList | undefined;
   let buffer = "";
-  // 取得元の段階。時間切れの文言に出し、起動・CIM の最初の応答・一覧のどこで止まったかを分ける。
-  let phase: "shell start" | "first CIM query" | "listing" = "shell start";
-  const arm = (): NodeJS.Timeout => {
-    const limitMs = phase === "listing" ? limits.listMs : limits.prepareMs;
-    return setTimeout(() => {
-      const sinceStart = Date.now() - startedAt;
-      fail(
-        new Error(
-          `process listing timed out (phase: ${phase}, limit ${limitMs}ms, ${sinceStart}ms since start)`,
-        ),
-      );
-    }, limitMs);
-  };
   const settle = (error?: Error): void => {
     const current = pending;
     if (!current) return;
     pending = undefined;
-    clearTimeout(current.timer);
+    deadline.stop();
     if (error) current.reject(error);
     else if (current.rows.length === 0) current.reject(new Error("process listing was empty"));
     else current.resolve(current.rows);
@@ -176,6 +205,7 @@ export function startProcessLister(
     failure ??= error;
     settle(failure);
   };
+  const deadline = createListingDeadline(limits, fail);
   ps.on("error", fail);
   ps.stdin?.on("error", () => undefined);
   ps.on("exit", (code) => fail(new Error(`process lister exited (code ${code})`)));
@@ -184,18 +214,7 @@ export function startProcessLister(
     const lines = buffer.split(/\r?\n/);
     buffer = lines.pop() ?? "";
     for (const line of lines) {
-      if (phase !== "listing") {
-        if (line.trim() === "STARTED") phase = "first CIM query";
-        if (line.trim() !== "READY") continue;
-        phase = "listing";
-        // 準備を待っていた一覧は、ここから一覧の上限で数え直す。
-        if (pending) {
-          clearTimeout(pending.timer);
-          pending.timer = arm();
-        }
-        continue;
-      }
-      if (!pending) continue;
+      if (deadline.readPreparation(line) || !pending) continue;
       if (line.trim() === "END") {
         settle();
         continue;
@@ -210,7 +229,8 @@ export function startProcessLister(
     list: () =>
       new Promise((resolve, reject) => {
         if (failure) return reject(failure);
-        pending = { rows: [], resolve, reject, timer: arm() };
+        pending = { rows: [], resolve, reject };
+        deadline.start();
         ps.stdin?.write("list\n");
       }),
     close: () => {
