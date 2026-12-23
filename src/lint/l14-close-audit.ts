@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { citedPathExists } from "../shared/design-root.ts";
+import { logicalName } from "../shared/logical-scan.ts";
 
 export type L14CloseAuditStatus =
   | "closed"
@@ -228,14 +229,16 @@ function evidencePaths(text: string): string[] {
   for (const match of text.matchAll(EVIDENCE_PATH_RE)) {
     const value = match[1]?.trim();
     if (!value) continue;
+    // 移動後の置き場 (dev/…) の引用も落とさない。落とすと実在の確認を受けない。
+    const name = logicalName(value);
     if (
-      value.startsWith(".ut-tdd/") ||
-      value.startsWith(".claude/") ||
-      value.startsWith(".codex/") ||
-      value.startsWith("docs/") ||
-      value.startsWith("src/") ||
-      value.startsWith("tests/") ||
-      value.startsWith(".github/") ||
+      name.startsWith(".ut-tdd/") ||
+      name.startsWith(".claude/") ||
+      name.startsWith(".codex/") ||
+      name.startsWith("docs/") ||
+      name.startsWith("src/") ||
+      name.startsWith("tests/") ||
+      name.startsWith(".github/") ||
       value === "package.json" ||
       value === "LICENSE" ||
       value === "README.md" ||
@@ -306,7 +309,9 @@ export function analyzeL14CloseAudit(
       }
       const requiredPaths =
         REQUIRED_EVIDENCE_BY_ITEM[item as (typeof EXPECTED_ITEMS)[number]] ?? [];
-      if (requiredPaths.some((path) => !paths.includes(path))) {
+      // 記録が移動後の path を引用しても、同じ必須の証跡として数える。
+      const citedNames = paths.map(logicalName);
+      if (requiredPaths.some((path) => !citedNames.includes(logicalName(path)))) {
         violations.push({ file: doc.file, item, reason: "missing_required_evidence_path" });
       }
       const requiredBoundary =

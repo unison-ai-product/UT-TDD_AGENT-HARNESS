@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { citedPathExists } from "../shared/design-root.ts";
+import { logicalName, readOptionalDoc } from "../shared/logical-scan.ts";
 
 export type CycleP4VerificationStatus = "closed" | "human_required" | "out_of_scope";
 
@@ -117,11 +118,13 @@ function evidencePaths(text: string): string[] {
   for (const match of text.matchAll(EVIDENCE_PATH_RE)) {
     const value = match[1]?.trim();
     if (!value) continue;
+    // 移動後の置き場 (dev/…) の引用も落とさない。落とすと実在の確認を受けない。
+    const name = logicalName(value);
     if (
-      value.startsWith(".ut-tdd/") ||
-      value.startsWith("docs/") ||
-      value.startsWith("src/") ||
-      value.startsWith("tests/") ||
+      name.startsWith(".ut-tdd/") ||
+      name.startsWith("docs/") ||
+      name.startsWith("src/") ||
+      name.startsWith("tests/") ||
       value === ".ut-tdd/harness.db"
     ) {
       paths.push(value);
@@ -220,11 +223,10 @@ export function analyzeCycleP4Verification(
   }
 
   for (const file of CURRENT_OPERATIONAL_FILES) {
-    const target = join(repoRoot, file);
-    if (!existsSync(target)) continue;
-    const content = readFileSync(target, "utf8");
+    const content = readOptionalDoc(repoRoot, file);
+    if (content === null) continue;
     if (FORBIDDEN_LEGACY_SOURCE_RE.test(content)) {
-      violations.push({ file, reason: "forbidden_legacy_source_term" });
+      violations.push({ file: logicalName(file), reason: "forbidden_legacy_source_term" });
     }
   }
 
