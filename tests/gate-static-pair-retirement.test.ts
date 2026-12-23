@@ -13,12 +13,15 @@ describe("design-pair retirement", () => {
   const designB = "docs/design/harness/L2-screen/b.md";
   const designC = "docs/design/harness/L3-functional/c.md";
   const testC = "docs/test-design/harness/L7-pair/c.md";
+  // 設計の root は designA から導く。再編の変換が designA を書き換えても fixture が 1 つの配置に揃う。
+  const designRoot = designA.slice(0, designA.indexOf("L1-requirements"));
+  const replacement = `${designRoot}L4-architecture/replacement.md`;
 
   function sharedPairFiles() {
     return {
       [designA]: designDoc("L1", shared),
       [designB]: designDoc("L2", shared),
-      [shared]: testDesignDoc(`docs/design/harness/`),
+      [shared]: testDesignDoc(designRoot),
     };
   }
 
@@ -60,17 +63,15 @@ describe("design-pair retirement", () => {
     const headFiles: Record<string, string | undefined> = {
       ...baseFiles,
       [designA]: undefined,
-      "docs/design/harness/L4-architecture/replacement.md": designDoc("L4", shared),
+      [replacement]: designDoc("L4", shared),
     };
     const fixture = createPairRetirementGitFixture(baseFiles, headFiles);
     try {
       expect(fixture.baseCommit).not.toBe(fixture.headCommit);
       expect(fixture.readAt(fixture.baseCommit, designA)).toContain(shared);
       expect(fixture.readAt(fixture.headCommit, designA)).toBeNull();
-      expect(
-        fixture.readAt(fixture.headCommit, "docs/design/harness/L4-architecture/replacement.md"),
-      ).toContain(shared);
-      expect(fixture.readAt(fixture.baseCommit, shared)).toContain("docs/design/harness/");
+      expect(fixture.readAt(fixture.headCommit, replacement)).toContain(shared);
+      expect(fixture.readAt(fixture.baseCommit, shared)).toContain(designRoot);
 
       const baseRoot = fixture.materialize(fixture.baseCommit);
       const headRoot = fixture.materialize(fixture.headCommit);
@@ -106,7 +107,7 @@ describe("design-pair retirement", () => {
     const headFiles = {
       ...baseFiles,
       [designA]: undefined,
-      "docs/design/harness/L4-architecture/replacement.md": designDoc("L4", shared),
+      [replacement]: designDoc("L4", shared),
     };
     const fixture = createPairRetirementGitFixture(baseFiles, headFiles);
     try {
