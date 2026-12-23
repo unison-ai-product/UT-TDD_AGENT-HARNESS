@@ -70,17 +70,21 @@ po-directive-superseded: by=<#N または V4D-NNN>
 
 | 項目 | 内容 |
 | --- | --- |
-| `number` / `title` / `state` / `stateReason` / `createdAt` / `labels` | Issue の値 |
+| `number` / `title` / `state` / `stateReason` / `createdAt` / `closedAt` / `labels` | Issue の値。`closedAt` は最後に閉じた時刻で、開いている Issue では `null` |
 | `reopenedAt` | 最後に reopen した時刻。無ければ `null` |
 | `marks` | §3 の結果。証拠の印は `onMain` と `containsMerged` (`true` / `false` / `null` = 確かめられない) を持つ |
 | `prs` | 本文の `extractIssueRefs` がこの Issue を含む PR。`number`、`state`、`isDraft`、`createdAt`、`mergedAt`、`mergeCommit`、`lastCommitAt` |
 | `commitRefs` | この Issue を参照した commit の時刻 (`ReferencedEvent`) |
 
-`onMain` は、`main` の commit が `refs/remotes/origin/main` の祖先か同じかである。`containsMerged` は、証拠のコメントより前に merge された `prs` のうち最後のものの `mergeCommit` を、`main` の commit が含むかである。該当する PR が無ければ `true` とする。
+`onMain` は、`main` の commit が `refs/remotes/origin/main` の祖先か同じかである。`containsMerged` は、`closedAt` までに merge された `prs` (開いている Issue では merge 済みの全部) のうち最後のものの `mergeCommit` を、`main` の commit が含むかである。該当する PR が無ければ `true` とする。
+
+merge が証拠のコメントより後でも除かない。除くと、古い main の証拠を書いた後に実装を merge し、証拠を足さずに閉じたものが正常になるためである。閉じた後の merge は、その close の判定に使わない。
+
+`reopenedAt` より前の印は、Issue が開いていても閉じていても §4.2 と §4.3 の判定に使わない。一度閉じた Issue の証拠・取り下げ・停止は、reopen で効力を失う。
 
 ### 4.2 閉じた Issue
 
-reopen より前の印は使わない。印が複数あれば最新の 1 件で判定する。
+印が複数あれば最新の 1 件で判定する。
 
 | `stateReason` | 正常の条件 | 満たさないときの finding |
 | --- | --- | --- |
