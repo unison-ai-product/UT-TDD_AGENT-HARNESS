@@ -226,6 +226,7 @@ type Outcome = Edit | PackReferenceCode | null;
 /**
  * Moves edits of a decoded literal value into the source text. A literal written with escapes has no
  * per-character mapping to its value, so its whole content is written again with the same quotes.
+ * Line continuations add nothing to the value; they move to the end so the line count is kept.
  */
 function placeOutcomes(
   content: string,
@@ -247,7 +248,10 @@ function placeOutcomes(
   const written = quote === '"' ? escaped : escaped.replaceAll(quote, `\\${quote}`);
   // `${` starts a substitution only between backticks.
   const safe = quote === "`" ? written.replaceAll("${", "\\${") : written;
-  return [...codes, { start, end, text: safe }];
+  // Every escape is matched as a pair, so an escaped backslash never starts a continuation.
+  const escapes = content.slice(start, end).match(/\\(?:\r\n|[\s\S])/g) ?? [];
+  const continuations = escapes.filter((item) => /[\r\n\u2028\u2029]/.test(item)).join("");
+  return [...codes, { start, end, text: `${safe}${continuations}` }];
 }
 
 interface Parsing {
