@@ -23,6 +23,7 @@ import {
   type CodexSandbox,
   createCodexSandbox,
   DAY_MS,
+  HOUR_MS,
   LIST_A,
   LIST_B,
   memoryPorts,
@@ -187,6 +188,52 @@ describe("hook の command を通した検査 (Issue #2939)", () => {
     expect(big.status, big.stderr).toBe(0);
     expect(big.stdout).toContain("[ut-tdd codex-lane]");
     expect(big.stdout).not.toContain("effort は");
+  }, 180_000);
+
+  it("CANDIDATE-U-CXGUI-011: cache を読めないときは取得の失敗として扱い、記録で続ける", () => {
+    reset();
+    box.setEngine({ refreshed: false, models: LIST_A });
+    // 存在の確認は通り、読み取りだけが例外になる形。
+    mkdirSync(join(box.codexHome, "models_cache.json"));
+    for (const series of ["astra", "sol", "terra", "luna"] as const) {
+      seed("gui", series, LATEST[series], 3 * DAY_MS);
+    }
+    const allowed = spawnAgent(LATEST.luna);
+    expect(allowed.status, allowed.stderr).toBe(0);
+    expect(allowed.stderr).toContain("72 時間前");
+    const path = transcript("unreadable.jsonl", sessionMeta(GUI_ROOT) + turnContext("medium"));
+    const notice = prompt(lane("unreadable", path));
+    expect(notice.status, notice.stderr).toBe(0);
+    expect(notice.stdout).toContain("codex_model_list_unavailable");
+    expect(notice.stdout).toContain(LATEST.luna);
+    // 失敗が記録され、直後の prompt では取得し直さない。
+    const calls = box.calls().length;
+    expect(prompt(lane("unreadable-2", path)).stdout).toContain("codex_model_list_unavailable");
+    expect(box.calls()).toHaveLength(calls);
+  }, 180_000);
+
+  it("CANDIDATE-U-CXGUI-009: 専用の入口は、同じ session では内容が変わったときだけ出す", () => {
+    reset();
+    box.setEngine({ refreshed: true, models: LIST_A });
+    const path = transcript("sequence.jsonl", sessionMeta(GUI_ROOT) + turnContext("medium"));
+    const next = () => {
+      const result = prompt(lane("sequence", path));
+      expect(result.status, result.stderr).toBe(0);
+      return result.stdout;
+    };
+    expect(next()).toContain(`astra=${LATEST.astra}`);
+    expect(next()).toBe("");
+    expect(box.calls()).toHaveLength(1);
+    // 記録が 1 時間より古くなり、一覧に新しい世代が出る。新しい記録は古い記録で上書きできないので、先に消す。
+    rmSync(recordDirectory(), { recursive: true });
+    seed("gui", "astra", LATEST.astra, 2 * HOUR_MS);
+    const newer = "gpt-6.4-astra";
+    box.setEngine({ refreshed: true, models: [{ slug: newer, visibility: "list" }, ...LIST_A] });
+    const changed = next();
+    expect(changed).toContain(`astra=${newer}`);
+    expect(changed).toContain(`古い世代の ${LATEST.astra}`);
+    expect(next()).toBe("");
+    expect(box.calls()).toHaveLength(2);
   }, 180_000);
 
   it("CANDIDATE-U-CXGUI-011: 読めない標準入力と処理の例外でも、入力を止めず何も出さない", () => {

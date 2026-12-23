@@ -83,7 +83,8 @@ export function evaluateCodexSpawn(
       ? { code: 0 }
       : block(`model=${requested} は提供中の一覧にありません。${useInstead(latest)}`);
   }
-  const checked = `最後に確かめたのは ${ageText(latest.resolvedAt, now)} (${latest.model})`;
+  // 時刻は一覧を確かめた時刻で、ID を確かめた時刻とは限らない (知らせと同じ意味にする)。
+  const checked = `一覧を最後に確かめたのは ${ageText(latest.resolvedAt, now)}、今わかる最も新しい ID は ${latest.model} (最新かは未確認) です`;
   return {
     code: 0,
     message: `${PREFIX} WARN: Codex の一覧を更新できません。${checked}。model=${requested} で続けます。`,

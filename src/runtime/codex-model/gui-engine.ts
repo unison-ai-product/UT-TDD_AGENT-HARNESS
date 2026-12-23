@@ -68,8 +68,7 @@ export function guiListInvocation(env: NodeJS.ProcessEnv): CodexListInvocation |
   return command === undefined ? undefined : { command, args: [...CODEX_LIST_ARGS] };
 }
 
-/** 一覧を 1 回取得する。非 0 終了と時間切れは undefined。 */
-export function runCodexModelList(
+function runCodexModelList(
   invocation: CodexListInvocation,
   input: { readonly env: NodeJS.ProcessEnv; readonly timeoutMs: number },
 ): CodexModelListOutput | undefined {
@@ -89,4 +88,17 @@ export function runCodexModelList(
   const cachePath = join(codexHomeOf(input.env), "models_cache.json");
   const cacheText = existsSync(cachePath) ? readFileSync(cachePath, "utf8") : undefined;
   return { stdout: run.stdout, cacheText, endedAt };
+}
+
+/** 一覧を 1 回取得する。非 0 終了、時間切れ、cache の読み取りの失敗を含め、取れなければ undefined (例外を出さない)。 */
+export function fetchCodexModelListWith(
+  resolveInvocation: () => CodexListInvocation | undefined,
+  input: { readonly env: NodeJS.ProcessEnv; readonly timeoutMs: number },
+): CodexModelListOutput | undefined {
+  try {
+    const invocation = resolveInvocation();
+    return invocation && runCodexModelList(invocation, input);
+  } catch {
+    return undefined;
+  }
 }

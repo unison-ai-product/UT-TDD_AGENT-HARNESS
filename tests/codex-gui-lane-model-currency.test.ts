@@ -105,6 +105,19 @@ describe("Codex GUI lane の subagent の検査 (Issue #2939)", () => {
     expect(unknown.message).toContain("WARN");
   });
 
+  it("CANDIDATE-U-CXGUI-006: 未確認の一覧で選んだ新しい ID を、確かめた ID として書かない", () => {
+    const newer = "gpt-6.2-luna";
+    const ports = memoryPorts({
+      outputs: [bundledOutput([...LIST_A, { slug: newer, visibility: "list" }])],
+      gui: freshRecords(3 * DAY_MS),
+    });
+    const decision = check(newer, ports);
+    expect(decision.code).toBe(0);
+    expect(decision.message).toContain("一覧を最後に確かめたのは 72 時間前");
+    expect(decision.message).toContain(`${newer} (最新かは未確認)`);
+    expect(decision.message).not.toContain(`72 時間前 (${newer})`);
+  });
+
   it("CANDIDATE-U-CXGUI-007: Claude の道具と spawn_agents_on_csv の判定は変わらない", () => {
     const codexSpawn = () => {
       throw new Error("Codex の規則を Claude の道具に当ててはならない");

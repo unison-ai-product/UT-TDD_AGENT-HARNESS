@@ -7,9 +7,9 @@ import { buildProviderInvocation, type ProviderInvocation } from "../adapter.ts"
 import {
   CODEX_LIST_ARGS,
   codexHomeOf,
+  fetchCodexModelListWith,
   guiListInvocation,
   resolveGuiCodexCommand,
-  runCodexModelList,
 } from "./gui-engine.ts";
 import {
   type CodexModelRoute,
@@ -41,13 +41,7 @@ function listInvocation(input: FetchCodexModelListInput): ProviderInvocation | u
 export function fetchCodexModelList(
   input: FetchCodexModelListInput,
 ): CodexModelListOutput | undefined {
-  try {
-    const invocation = listInvocation(input);
-    if (!invocation) return undefined;
-    return runCodexModelList(invocation, input);
-  } catch {
-    return undefined;
-  }
+  return fetchCodexModelListWith(() => listInvocation(input), input);
 }
 
 /** CLI の経路の本番 port。 */
