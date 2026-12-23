@@ -15,27 +15,25 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { describe, expect, it } from "./support/hook-bounds.ts";
+import { changeFirstGuard, type GuardSettings } from "./support/restructure-upgrade-assertions.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 import { headSnapshotRoot } from "./support/workspace-roots.ts";
 
 const moduleName = "../scripts/at-restructure-upgrade-083.mjs";
 const mod = await import(moduleName);
-const TABLE_DIR = "docs/governance/candidates/v4-roadmap/migration";
+const { guardBootstrapHookArgs, hookTimeoutSeconds, previousGuardBootstrapHookArgs } = await import(
+  "../../src/lint/project-hook.ts"
+);
 
-function fixtureSource(tableMoves: Array<{ from: string }> | null, existing: string[]): string {
+// 7d91b6521 identified the removed empty-source fixture; reconstruct it here for source-only cases.
+function fixtureSource(existing: string[]): string {
   const root = mkdtempSync(join(tmpdir(), "rstup-src-"));
-  mkdirSync(join(root, TABLE_DIR), { recursive: true });
-  if (tableMoves) {
-    writeFileSync(
-      join(root, TABLE_DIR, "issue2196-move-table-production-test.json"),
-      JSON.stringify({ schema_version: 1, base_commit: "x", moves: tableMoves }),
-    );
-  }
   for (const rel of existing) {
-    mkdirSync(join(root, rel, ".."), { recursive: true });
-    writeFileSync(join(root, rel), "x");
+    const path = join(root, rel);
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, "x");
   }
   return root;
 }
@@ -60,23 +58,6 @@ function runUpgradeScript(source: string, work: string, origin?: string) {
 }
 
 describe("restructure upgrade acceptance (#2421)", () => {
-  it("CANDIDATE-U-RSTUP-001: P0 は表が無い、または移動元が残る source を通さない", () => {
-    const none = fixtureSource(null, []);
-    const remaining = fixtureSource([{ from: "docs/templates/old.md" }], ["docs/templates/old.md"]);
-    const done = fixtureSource([{ from: "docs/templates/old.md" }], []);
-    try {
-      expect(mod.checkRestructurePrecondition(none)).toMatchObject({ present: false, ok: false });
-      expect(mod.checkRestructurePrecondition(remaining)).toMatchObject({
-        present: true,
-        ok: false,
-        remainingFrom: ["docs/templates/old.md"],
-      });
-      expect(mod.checkRestructurePrecondition(done)).toMatchObject({ present: true, ok: true });
-    } finally {
-      for (const r of [none, remaining, done]) removeTestTree(r);
-    }
-  });
-
   it("CANDIDATE-U-RSTUP-008: pin の形が不正、または digest 不一致なら disk に書かずに止まる", async () => {
     const good = Buffer.from("asset-bytes");
     const digest = `sha256:${createHash("sha256").update(good).digest("hex")}`;
@@ -125,8 +106,9 @@ describe("restructure upgrade acceptance (#2421)", () => {
   });
 
   it("CANDIDATE-U-RSTUP-007: 再編前の source は起点によらず exit 4 で、work を作らない", () => {
-    const source = fixtureSource(null, []);
-    const work = join(tmpdir(), `rstup-work-${process.pid}-${Date.now()}`);
+    const source = fixtureSource([]);
+    const workParent = mkdtempSync(join(tmpdir(), "rstup-work-"));
+    const work = join(workParent, "work");
     try {
       const run = runUpgradeScript(source, work);
       expect(run.status).toBe(4);
@@ -144,12 +126,14 @@ describe("restructure upgrade acceptance (#2421)", () => {
       ).toBe(0);
     } finally {
       removeTestTree(source);
+      removeTestTree(workParent);
     }
   });
 
   it("CANDIDATE-U-RSTUP-007 single-origin: P0 未達は canary14 指定でも exit 4", () => {
-    const source = fixtureSource(null, []);
-    const work = join(tmpdir(), `rstup-work-single-${process.pid}-${Date.now()}`);
+    const source = fixtureSource([]);
+    const workParent = mkdtempSync(join(tmpdir(), "rstup-work-single-"));
+    const work = join(workParent, "work");
     try {
       const run = runUpgradeScript(source, work, "canary14");
       expect(run.status).toBe(4);
@@ -161,11 +145,12 @@ describe("restructure upgrade acceptance (#2421)", () => {
       expect(existsSync(work)).toBe(false);
     } finally {
       removeTestTree(source);
+      removeTestTree(workParent);
     }
   });
 
   it("CANDIDATE-U-RSTUP-007b: 既存の work は P0 が未達でも入力エラー exit 2 になる", () => {
-    const source = fixtureSource(null, []);
+    const source = fixtureSource([]);
     const work = mkdtempSync(join(tmpdir(), "rstup-existing-work-"));
     try {
       const run = runUpgradeScript(source, work);
@@ -229,7 +214,36 @@ describe("restructure upgrade acceptance (#2421)", () => {
     settings: {
       acceptanceSeed: "kept",
       permissions: { allow: ["a"] },
-      hooks: { PreToolUse: [{ matcher: "Edit", hooks: [{ command: "old" }] }] },
+      hooks: {
+        PreToolUse: [
+          {
+            matcher: "Agent|Task",
+            hooks: [
+              {
+                type: "command",
+                command: "node",
+                args: [...guardBootstrapHookArgs("agent-guard")],
+                timeout: hookTimeoutSeconds("agent-guard"),
+                onFailure: "block",
+                statusMessage: "agent-guard: generic subagent type and model check",
+              },
+            ],
+          },
+          {
+            matcher: "Edit|Write|MultiEdit",
+            hooks: [
+              {
+                type: "command",
+                command: "node",
+                args: [...guardBootstrapHookArgs("work-guard")],
+                timeout: hookTimeoutSeconds("work-guard"),
+                onFailure: "block",
+                statusMessage: "work-guard: foreign edit protection",
+              },
+            ],
+          },
+        ],
+      },
     },
     settingsText: '{"acceptanceSeed":"kept"}',
     esm: "sha256:origin",
@@ -257,19 +271,43 @@ describe("restructure upgrade acceptance (#2421)", () => {
     );
   const rollback = (over: Record<string, unknown>) =>
     failedIds(mod.judgeRollback({ before: baseState(), after: baseState(over) }));
-
   it("CANDIDATE-U-RSTUP-003: 版上げの判定は記録と設定の欠落を捕まえる (n1〜n6) と陽性対照", () => {
-    // 陽性対照: 記録の追加、canary.14 起点での guard 登録の移行は通る。
+    // 陽性対照: 記録の追加、canary.14 の既定設定不変は通る。
     const records = baseState().records;
     expect(
       upgrade("canary15", { records: new Map([...records, ["docs/c.md", "644 cc"]]) }),
     ).toEqual([]);
-    const guardMigrated = {
-      acceptanceSeed: "kept",
-      permissions: { allow: ["a"] },
-      hooks: { PreToolUse: [{ matcher: "Edit", hooks: [{ command: "new" }] }] },
-    };
-    expect(upgrade("canary14", { settings: guardMigrated })).toEqual([]);
+    expect(upgrade("canary14", {})).toEqual([]);
+    const priorSettings = baseState().settings as GuardSettings;
+    priorSettings.hooks.PreToolUse = [
+      {
+        matcher: "Agent|Task",
+        hooks: [
+          {
+            type: "command",
+            command: "node",
+            args: [...previousGuardBootstrapHookArgs("agent-guard")],
+            timeout: 60,
+            onFailure: "block",
+            statusMessage: "agent-guard: generic subagent type and model check",
+          },
+        ],
+      },
+      {
+        matcher: "Edit|Write|MultiEdit",
+        hooks: [
+          {
+            type: "command",
+            command: "node",
+            args: [...previousGuardBootstrapHookArgs("work-guard")],
+            timeout: 60,
+            onFailure: "block",
+            statusMessage: "work-guard: foreign edit protection",
+          },
+        ],
+      },
+    ];
+    expect(upgrade("canary14", {}, { before: baseState({ settings: priorSettings }) })).toEqual([]);
     // n1 削除、n2 1 byte 違い、n3 mode 違い
     expect(upgrade("canary15", { records: new Map([["docs/a.md", "644 aa"]]) })).toEqual([
       "003-records-kept",
@@ -291,14 +329,29 @@ describe("restructure upgrade acceptance (#2421)", () => {
       }),
     ).toEqual(["003-records-kept"]);
     // n4 利用者の key の消失、n5 許可外の key の変更、n6 canary.15 起点での hook 登録の変更
-    const base = baseState().settings;
+    const base = baseState().settings as GuardSettings;
+    expect(upgrade("canary14", { settings: { ...base, acceptanceSeed: undefined } })).toEqual([
+      "003-settings-kept",
+    ]);
+    expect(upgrade("canary14", { settings: { ...base, permissions: { allow: [] } } })).toEqual([
+      "003-settings-kept",
+    ]);
+    expect(upgrade("canary15", { settings: { ...base, acceptanceSeed: "changed" } })).toEqual([
+      "003-settings-kept",
+    ]);
+    expect(upgrade("canary15", { settings: { ...base, unexpectedSetting: true } })).toEqual([
+      "003-settings-kept",
+    ]);
     expect(
-      upgrade("canary14", { settings: { ...guardMigrated, acceptanceSeed: undefined } }),
+      upgrade("canary14", {
+        settings: changeFirstGuard(base, "command", "sh"),
+      }),
     ).toEqual(["003-settings-kept"]);
     expect(
-      upgrade("canary14", { settings: { ...guardMigrated, permissions: { allow: [] } } }),
+      upgrade("canary14", {
+        settings: changeFirstGuard(base, "args", ["node", "evil"]),
+      }),
     ).toEqual(["003-settings-kept"]);
-    expect(upgrade("canary15", { settings: guardMigrated })).toEqual(["003-settings-kept"]);
     expect(base.acceptanceSeed).toBe("kept");
   });
 
@@ -331,6 +384,10 @@ describe("restructure upgrade acceptance (#2421)", () => {
     expect(rollback({ esm: "sha256:post" })).toEqual(["005-active-is-origin"]);
     expect(rollback({ settingsText: '{"acceptanceSeed":"kept" }' })).toEqual(["005-settings-cmp"]);
     expect(rollback({ records: new Map([["docs/a.md", "644 aa"]]) })).toEqual(["005-records-kept"]);
+    const originalRecords = baseState().records;
+    expect(
+      rollback({ records: new Map([...originalRecords, ["docs/extra.md", "644 cc"]]) }),
+    ).toEqual(["005-records-kept"]);
     expect(
       rollback({
         records: new Map([
@@ -414,9 +471,9 @@ describe("restructure upgrade acceptance (#2421)", () => {
         { encoding: "utf8", windowsHide: true },
       );
     // (a) helper も pin も無い source: 入力の誤りで exit 2、work を作らない。
-    const bare = fixtureSource(null, []);
+    const bare = fixtureSource([]);
     // (b) 入力は揃うが git の checkout でない source: 更新先の作成が入力の誤りで止まり、証跡が残る。
-    const notRepo = fixtureSource(null, [
+    const notRepo = fixtureSource([
       "dev/tests/support/release-upgrade-ci-home.ts",
       "dev/tests/fixtures/release-upgrade/canary14-pin.json",
       "dev/tests/fixtures/release-upgrade/canary15-pin.json",
