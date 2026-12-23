@@ -187,9 +187,10 @@ describe("code-size の照合", () => {
   });
 
   it("CANDIDATE-U-LOGPATH-024 code-size の案内は実在する配置を示す", () => {
+    const long = Array.from({ length: 600 }, (_, i) => `const v${i} = ${i};\n`).join("");
     for (const [files, path] of [
-      [harness({ [test.moved]: lines(600) }), test.moved],
-      [{ [test.old]: lines(600) }, test.old],
+      [harness({ [test.moved]: long }), test.moved],
+      [{ [test.old]: long }, test.old],
     ]) {
       const messages = checkCodeSize(repo(files as Files).root).messages.join("\n");
       expect(messages).toContain(`${path}:code-size-required`);
@@ -205,7 +206,7 @@ describe("code-size の照合", () => {
       staleDuplicateBaseline: [],
       undeclaredCitations: [],
       staleCitationBaseline: [],
-      layerMirror: { ok: true },
+      layerMirror: { ok: true, violations: [], staleBaseline: [] },
       ok: false,
     } as unknown as Parameters<typeof oracleTestTraceMessages>[0];
     for (const [root, path] of [
