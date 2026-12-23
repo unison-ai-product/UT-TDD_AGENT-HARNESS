@@ -13,11 +13,15 @@
  * 2 桁番号・ST/P/M prefix・多 segment 名が丸ごと視野外だった。拡張で可視化された既存債務
  * 344 件は `ORACLE_TEST_TRACE_WIDENED_BASELINE` へ ratchet した (既存 89 とは別集合)。
  */
-import { readdirSync, readFileSync, statSync } from "node:fs";
+
+import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
+import { isHarnessSourceCheckout } from "../git/hooks-path.ts";
+import { resolveUniqueDualRootDoc } from "../shared/dual-root-docs.ts";
 import { readRegularFileSync } from "../shared/fs.ts";
+import { listLogicalRootFiles } from "../shared/logical-roots.ts";
 import {
   collectDeclarationSitesUnder,
   normalizeDescription,
@@ -524,18 +528,11 @@ function analyzeDeclarationUniqueness(
   return { duplicates, staleDuplicateBaseline };
 }
 
-function collectIds(dir: string, ext: string, acc: Set<string>): void {
-  let entries: string[];
-  try {
-    entries = readdirSync(dir);
-  } catch {
-    return;
-  }
-  for (const e of entries) {
-    const full = join(dir, e);
-    const file = e.endsWith(ext) ? readRegularFileSync(full) : undefined;
-    if (file?.kind === "file") for (const id of oracleMatches(file.bytes.toString())) acc.add(id);
-    else if (statSync(full).isDirectory()) collectIds(full, ext, acc);
+/** tests の file にある oracle ID を集める。走査の失敗は空の集合にせず、例外のまま返す。 */
+function collectTestIds(repoRoot: string, acc: Set<string>): void {
+  for (const path of listLogicalRootFiles(repoRoot, "tests", /\.ts$/)) {
+    const file = readRegularFileSync(join(repoRoot, path));
+    if (file.kind === "file") for (const id of oracleMatches(file.bytes.toString())) acc.add(id);
   }
 }
 
@@ -556,7 +553,7 @@ export function collectOracleIds(repoRoot: string): {
   const declarationSites = collectOracleDeclarationSites(repoRoot);
   const declared = new Set(declarationSites.map((site) => site.id));
   const referenced = new Set<string>();
-  collectIds(join(repoRoot, "tests"), ".ts", referenced);
+  collectTestIds(repoRoot, referenced);
   return {
     declared,
     referenced,
@@ -599,15 +596,29 @@ export function loadOracleTestTraceInput(
  * (#234 / #237 / #226) が両ランタイム独立に同じ壁へ突っ込んだ。ゲートが直し方を言えば
  * doc の発見に依存しない。
  */
-const ORPHAN_REMEDIATION =
-  "未実装 oracle は `CANDIDATE-*` で宣言し、実装 PR で Red test と同時に正規 ID へ昇格する " +
-  "(正本: docs/test-design/harness/L7-unit-test-design.md の CANDIDATE 節)。";
+const ORPHAN_SOURCE_PATH = "docs/test-design/harness/L7-unit-test-design.md";
 
-export function oracleTestTraceMessages(r: OracleTestTraceResult): string[] {
+/** 案内に出す正本の path。本体で移動していれば実在する配置にする。 */
+function orphanRemediation(repoRoot: string | undefined): string {
+  let path: string = ORPHAN_SOURCE_PATH;
+  if (repoRoot !== undefined && isHarnessSourceCheckout(repoRoot)) {
+    try {
+      path = resolveUniqueDualRootDoc(repoRoot, ORPHAN_SOURCE_PATH) ?? ORPHAN_SOURCE_PATH;
+    } catch {
+      // 両方にあるときは、案内だけは定数の path で出す (違反の判定は変えない)。
+    }
+  }
+  return (
+    "未実装 oracle は `CANDIDATE-*` で宣言し、実装 PR で Red test と同時に正規 ID へ昇格する " +
+    `(正本: ${path} の CANDIDATE 節)。`
+  );
+}
+
+export function oracleTestTraceMessages(r: OracleTestTraceResult, repoRoot?: string): string[] {
   const messages: string[] = [];
   if (r.orphans.length > 0) {
     messages.push(
-      `oracle-test-trace — ⚠ tests 未 citation の宣言 oracle ${r.orphans.length} 件 (baseline 外): ${r.orphans.join(", ")}。${ORPHAN_REMEDIATION}`,
+      `oracle-test-trace — ⚠ tests 未 citation の宣言 oracle ${r.orphans.length} 件 (baseline 外): ${r.orphans.join(", ")}。${orphanRemediation(repoRoot)}`,
     );
   }
   if (r.duplicates.length > 0) {

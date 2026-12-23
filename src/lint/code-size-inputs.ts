@@ -8,6 +8,7 @@ import { type Dirent, existsSync, readdirSync, readFileSync, writeFileSync } fro
 import { join } from "node:path";
 import { isHarnessSourceCheckout } from "../git/hooks-path.ts";
 import { dualRootDirs } from "../shared/dual-root-docs.ts";
+import { logicalRootDirs, toLogicalPath } from "../shared/logical-roots.ts";
 import { boundedGit, mergeBaseCommit, showAtCommit } from "./bounded-git.ts";
 import {
   analyzeCodeSize,
@@ -23,16 +24,36 @@ import {
   type ShrinkChange,
   shrinkCodeSizeBaseline,
 } from "./code-size.ts";
+import { codeSizeBaselinePath, codeSizeTestsRoot, logicalBaseline } from "./code-size-layout.ts";
 import { codeSizeMessages } from "./code-size-messages.ts";
 
 /** gate が走査する root。preview の sparse 展開 (baseline-conflict.ts) が同じ定数を使う。 */
 export const CODE_SIZE_SOURCE_ROOTS = ["src", "tests"] as const;
 
+/** 走査する dir。本体の tests は旧・新の実在する root で、どちらも無ければ unreadable に積む。 */
+function codeSizeScanDirs(repoRoot: string, harness: boolean, unreadable: string[]): string[] {
+  const dirs = CODE_SIZE_SOURCE_ROOTS.filter(
+    (root) => !(harness && root === "tests") && existsSync(join(repoRoot, root)),
+  ) as string[];
+  if (!harness) return dirs;
+  try {
+    return [...dirs, ...logicalRootDirs(repoRoot, "tests")];
+  } catch (error) {
+    if (!(error instanceof Error && error.message.startsWith("logical_root_missing:"))) throw error;
+    unreadable.push("tests");
+    return dirs;
+  }
+}
+
+/** sources の path は論理名。`actualPaths` は論理名から実際の path を引く (表示に使う)。 */
 export function loadCodeSizeSources(repoRoot: string): {
   sources: CodeSizeSource[];
   unreadable: string[];
+  actualPaths: Map<string, string>;
 } {
-  if (!existsSync(repoRoot)) return { sources: [], unreadable: [repoRoot] };
+  const actualPaths = new Map<string, string>();
+  if (!existsSync(repoRoot)) return { sources: [], unreadable: [repoRoot], actualPaths };
+  const harness = isHarnessSourceCheckout(repoRoot);
   const sources: CodeSizeSource[] = [];
   const unreadable: string[] = [];
   const visit = (relative: string): void => {
@@ -47,19 +68,25 @@ export function loadCodeSizeSources(repoRoot: string): {
       const path = `${relative}/${entry.name}`;
       if (entry.isDirectory()) {
         if (entry.name !== "node_modules" && entry.name !== "dist") visit(path);
-      } else if (entry.isFile() && classifyCodeFile(path) !== null) {
+      } else if (entry.isFile()) {
+        const logical = toLogicalPath(path, harness);
+        if (classifyCodeFile(logical) === null) continue;
+        // 同じ論理名が旧・新の両方にあるときは、片方を黙って数えない。
+        if (actualPaths.has(logical)) unreadable.push(path);
+        actualPaths.set(logical, path);
         try {
-          sources.push({ path, text: readFileSync(join(repoRoot, path), "utf8") });
+          sources.push({ path: logical, text: readFileSync(join(repoRoot, path), "utf8") });
         } catch {
           unreadable.push(path);
         }
       }
     }
   };
-  for (const root of CODE_SIZE_SOURCE_ROOTS) {
-    if (existsSync(join(repoRoot, root))) visit(root);
-  }
-  return { sources, unreadable };
+  for (const dir of codeSizeScanDirs(repoRoot, harness, unreadable)) visit(dir);
+  // 本体で tests が 0 件なら、移動で対象が消えたことを合格にしない。
+  const noTests = harness && !sources.some((source) => source.path.startsWith("tests/"));
+  if (noTests && !unreadable.includes("tests")) unreadable.push("tests");
+  return { sources, unreadable, actualPaths };
 }
 
 export function loadPreviousCodeSizeBaseline(
@@ -69,8 +96,9 @@ export function loadPreviousCodeSizeBaseline(
   if (commit === null) return { kind: "unreadable" };
   const text = showAtCommit(repoRoot, commit, CODE_SIZE_BASELINE_PATH);
   if (text === "absent") return { kind: "absent" };
-  const baseline = text === null ? null : parseCodeSizeBaseline(text);
-  return baseline === null ? { kind: "unreadable" } : { kind: "found", baseline };
+  const parsed = text === null ? null : parseCodeSizeBaseline(text);
+  const logical = parsed && logicalBaseline(parsed, isHarnessSourceCheckout(repoRoot));
+  return logical ? { kind: "found", baseline: logical.baseline } : { kind: "unreadable" };
 }
 
 /**
@@ -126,12 +154,15 @@ export function loadRenamedCodeFiles(
   const output = boundedGit(repoRoot, ["diff", "-M", "--name-status", "-z", commit], "diff");
   if (output === null) return { kind: "unreadable" };
   const fields = output.split("\0");
+  const harness = isHarnessSourceCheckout(repoRoot);
   const renames: CodeRename[] = [];
   for (let index = 0; index < fields.length; ) {
     const status = fields[index];
     if (status === "" || status === undefined) break;
     if (status.startsWith("R") || status.startsWith("C")) {
-      const [from, to] = [fields[index + 1] ?? "", fields[index + 2] ?? ""];
+      const [from, to] = [fields[index + 1], fields[index + 2]].map((field) =>
+        toLogicalPath(field ?? "", harness),
+      ) as [string, string];
       const related = classifyCodeFile(from) !== null || classifyCodeFile(to) !== null;
       if (status.startsWith("R") && related) renames.push({ from, to });
       index += 3;
@@ -142,15 +173,36 @@ export function loadRenamedCodeFiles(
   return { kind: "found", renames };
 }
 
-/** 作業木の baseline。ファイルが無ければ空、読めない・解釈できなければ null。 */
-function loadCurrentBaseline(repoRoot: string): CodeSizeBaseline | null {
-  const path = join(repoRoot, CODE_SIZE_BASELINE_PATH);
-  if (!existsSync(path)) return {};
+/**
+ * 作業木の baseline。key は論理名で返し、`keys` は書かれていた key を引く。
+ * ファイルが無ければ空、読めない・解釈できない・旧新の両方にあるときは null。
+ */
+function loadCurrentBaseline(repoRoot: string): ReturnType<typeof logicalBaseline> {
   try {
-    return parseCodeSizeBaseline(readFileSync(path, "utf8"));
+    const path = join(repoRoot, codeSizeBaselinePath(repoRoot));
+    if (!existsSync(path)) return { baseline: {}, keys: new Map() };
+    const parsed = parseCodeSizeBaseline(readFileSync(path, "utf8"));
+    return parsed && logicalBaseline(parsed, isHarnessSourceCheckout(repoRoot));
   } catch {
     return null;
   }
+}
+
+/** finding と案内に出す path。走査した file、baseline の key の順に実際の path を引く。 */
+function shownPaths(
+  repoRoot: string,
+  actualPaths: Map<string, string>,
+  keys: Map<string, string>,
+): (path: string) => string {
+  let baselinePath = CODE_SIZE_BASELINE_PATH;
+  try {
+    baselinePath = codeSizeBaselinePath(repoRoot);
+  } catch {
+    // 両方にあることは baseline の読み取りが違反にする。表示は定数の path のままにする。
+  }
+  return (path) =>
+    actualPaths.get(path) ??
+    (path === CODE_SIZE_BASELINE_PATH ? baselinePath : (keys.get(path) ?? path));
 }
 
 export function syncCodeSizeBaseline(
@@ -165,6 +217,7 @@ export function syncCodeSizeBaseline(
   const loaded = loadCodeSizeSources(repoRoot);
   const baseline = loadCurrentBaseline(repoRoot);
   const renamed = loadRenamedCodeFiles(repoRoot);
+  const shown = shownPaths(repoRoot, loaded.actualPaths, baseline?.keys ?? new Map());
   if (loaded.unreadable.length || baseline === null || renamed.kind === "unreadable") {
     return {
       ok: false,
@@ -183,23 +236,26 @@ export function syncCodeSizeBaseline(
   }
   const result = shrinkCodeSizeBaseline({
     sources: loaded.sources,
-    baseline,
+    baseline: baseline.baseline,
     previousBaseline: null,
     mergeBaseMeasures: null,
     renames: renamed.renames,
   });
   const messages = [
-    ...result.changes.map(({ path, kind }) => `${path}:${kind}`),
-    ...result.untouched.map((path) => `${path}:untouched`),
+    ...result.changes.map(({ path, kind }) => `${shown(path)}:${kind}`),
+    ...result.untouched.map((path) => `${shown(path)}:untouched`),
   ];
   if (!dryRun && result.changes.length > 0) {
-    const entries = Object.entries(result.baseline);
+    // 行の key は書かれていた形のまま残す。
+    const entries = Object.entries(result.baseline).map(
+      ([path, row]) => [baseline.keys.get(path) ?? path, row] as const,
+    );
     const rows = entries.map(
       ([path, row], index) =>
         `  ${JSON.stringify(path)}: { "lines": ${JSON.stringify(row.lines)}, "functionExcess": ${JSON.stringify(row.functionExcess)} }${index < entries.length - 1 ? "," : ""}`,
     );
     writeFileSync(
-      join(repoRoot, CODE_SIZE_BASELINE_PATH),
+      join(repoRoot, codeSizeBaselinePath(repoRoot)),
       rows.length ? `{\n${rows.join("\n")}\n}\n` : "{}\n",
       "utf8",
     );
@@ -228,6 +284,7 @@ export function checkCodeSize(repoRoot: string): {
     ok = false;
   }
   const current = loadCurrentBaseline(repoRoot);
+  const shown = shownPaths(repoRoot, loaded.actualPaths, current?.keys ?? new Map());
   if (current === null) {
     messages.push(`${CODE_SIZE_BASELINE_PATH}:code-size-baseline-base-unreadable:working-tree`);
     adapterFindings.push({
@@ -251,7 +308,7 @@ export function checkCodeSize(repoRoot: string): {
     });
     ok = false;
   } else {
-    const measured = loadCodeSizeMergeBaseMeasures(repoRoot, Object.keys(current ?? {}));
+    const measured = loadCodeSizeMergeBaseMeasures(repoRoot, Object.keys(current?.baseline ?? {}));
     mergeBaseMeasures = measured.kind === "found" ? measured.measures : null;
   }
   const renamed = loadRenamedCodeFiles(repoRoot);
@@ -266,12 +323,15 @@ export function checkCodeSize(repoRoot: string): {
   }
   const input = {
     sources: loaded.sources,
-    baseline: current ?? {},
+    baseline: current?.baseline ?? {},
     previousBaseline,
     mergeBaseMeasures,
     renames: renamed.kind === "found" ? renamed.renames : [],
   };
   const result = analyzeCodeSize(input);
-  messages.push(...codeSizeMessages(input, result));
-  return { messages, ok: ok && result.ok, findings: [...result.findings, ...adapterFindings] };
+  messages.push(
+    ...codeSizeMessages(input, result, { shown, testsRoot: codeSizeTestsRoot(repoRoot) }),
+  );
+  const findings = result.findings.map((item) => ({ ...item, path: shown(item.path) }));
+  return { messages, ok: ok && result.ok, findings: [...findings, ...adapterFindings] };
 }

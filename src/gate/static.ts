@@ -258,7 +258,7 @@ function evaluateG7(input: StaticGateInput, repoRoot: string): StaticGateResult 
     ...pairFreezeMessages(pair),
     ...(l0l7 ? verificationGroupMessages([l0l7]) : ["g7-static - violation: L0-L7 group missing"]),
     ...implPlanTraceMessages(impl),
-    ...oracleTestTraceMessages(oracle),
+    ...oracleTestTraceMessages(oracle, repoRoot),
     coverage.message,
   ];
   const passed = pair.ok && Boolean(l0l7?.frozen) && impl.ok && oracle.ok && coverage.ok;

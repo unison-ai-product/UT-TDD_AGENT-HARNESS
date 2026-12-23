@@ -3,12 +3,16 @@
  * 契約: docs/design/harness/L6-function-design/merge-gate-check-run-selection.md §6。
  * 純粋関数 `evaluateBaselineConflict` と、git を読む adapter `checkBaselineConflict` に分ける。
  */
+
 import { execFileSync } from "node:child_process";
+import { isHarnessSourceCheckout } from "../git/hooks-path.ts";
 import { CODE_SIZE_BASELINE_PATH, classifyCodeFile } from "../lint/code-size.ts";
 import { CODE_SIZE_SOURCE_ROOTS, checkCodeSize } from "../lint/code-size-inputs.ts";
 import { classifyDoc } from "../lint/doc-split.ts";
 import { checkDocSplit, DOC_SPLIT_BASELINE_PATH } from "../lint/doc-split-inputs.ts";
 import { resolveVModelRoots, V_MODEL_ROOT_CANDIDATES } from "../shared/design-root.ts";
+import { dualRootDirs, dualRootPlacements } from "../shared/dual-root-docs.ts";
+import { toLogicalPath } from "../shared/logical-roots.ts";
 import {
   type BaselinePreview,
   type BaselinePreviewFinding,
@@ -32,19 +36,30 @@ export interface BaselineGate {
 /** repoRoot の gate。doc-split の対象は、同じ repoRoot から解決した root で判定する (consumer-doc-split.md §2、#2876)。 */
 export function baselineGates(repoRoot: string): readonly Required<BaselineGate>[] {
   const roots = resolveVModelRoots(repoRoot);
+  const harness = isHarnessSourceCheckout(repoRoot);
   return [
     {
       name: "doc-split",
       inScope: (path) => classifyDoc(path, roots) !== null,
       baselinePath: DOC_SPLIT_BASELINE_PATH,
-      sparsePaths: [...V_MODEL_ROOT_CANDIDATES.map((root) => `${root}/`), DOC_SPLIT_BASELINE_PATH],
+      sparsePaths: [
+        ...V_MODEL_ROOT_CANDIDATES.map((root) => `${root}/`),
+        ...dualRootPlacements(DOC_SPLIT_BASELINE_PATH),
+        "package.json",
+      ],
       check: checkDocSplit,
     },
     {
       name: "code-size",
-      inScope: (path) => classifyCodeFile(path) !== null,
+      inScope: (path) => classifyCodeFile(toLogicalPath(path, harness)) !== null,
       baselinePath: CODE_SIZE_BASELINE_PATH,
-      sparsePaths: [...CODE_SIZE_SOURCE_ROOTS.map((root) => `${root}/`), CODE_SIZE_BASELINE_PATH],
+      // package.json は本体の印。展開に無いと、preview の gate が移動先の tests を見ない。
+      sparsePaths: [
+        ...CODE_SIZE_SOURCE_ROOTS.map((root) => `${root}/`),
+        ...dualRootDirs("tests").map((root) => `${root}/`),
+        ...dualRootPlacements(CODE_SIZE_BASELINE_PATH),
+        "package.json",
+      ].filter((path, index, all) => all.indexOf(path) === index),
       check: checkCodeSize,
     },
   ];
