@@ -450,8 +450,10 @@ function createDocsGitFixture(fixtureOptions: { ensureTracked?: string }): strin
       filter: (source) => source !== plansRoot && !source.startsWith(`${plansRoot}${sep}`),
     });
   }
-  // 本体の印。これが無いと、移動後の配置の fixture は導入先として扱われ、dev/docs を読まない。
+  // 本体の印と、本体に必ずある test の root。印が無い fixture は導入先として扱われ、dev/docs を読まない。
   cpSync(join(repoRoot, "package.json"), join(root, "package.json"));
+  mkdirSync(join(root, "tests"));
+  writeFileSync(join(root, "tests", "keep.test.ts"), "export {};\n", "utf8");
   const makeDirectoriesWritable = (directory: string): void => {
     chmodSync(directory, 0o755);
     for (const entry of readdirSync(directory, { withFileTypes: true })) {
@@ -492,7 +494,7 @@ function createDocsGitFixture(fixtureOptions: { ensureTracked?: string }): strin
   writeFileSync(join(root, ".gitignore"), "/.ut-tdd/logs/feedback-lifecycle.jsonl\n", "utf8");
   execFileSync(
     "git",
-    ["-c", "core.autocrlf=false", "add", "package.json", ...documentRoots, ".gitignore"],
+    ["-c", "core.autocrlf=false", "add", "package.json", "tests", ...documentRoots, ".gitignore"],
     {
       cwd: root,
       stdio: "ignore",
