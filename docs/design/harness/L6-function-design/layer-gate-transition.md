@@ -11,7 +11,7 @@ issue: 2876
 owner: PM
 ---
 
-> **L6 contract marker (draft; explicit v1/v2 markers; v1 and H_move path-only behavior remain unchanged; final-v2 gate oracles 014–021)**
+> **L6 contract marker（v1 と v2 を明示する。v1 と H_move のパス移動のみの挙動は維持する。最終版 v2 のゲート判定は 014〜021 で検証する）**
 >
 > | 関数 | Signature | pre | post | invariant | oracle |
 > |---|---|---|---|---|---|
@@ -36,7 +36,7 @@ owner: PM
 
 v2 では、宣言された `forward_workflow.pair_reciprocity_exceptions` と `pair_reciprocity_exception_contracts` に含まれる層が一致し、その集合が path-only `[L11,L13]` または final `[L12,L13]` のどちらかでなければならない。宣言と実体の不一致、未知の集合、path-only input への final 専用 `legacy_obligations` の追加は fail-close する。compiler は role から stage を推論せず、v1 へ fallback しない。
 
-### Final stage gate dispatch
+### 最終段階のゲート判定の振り分け
 
 Gate consumer は compiler が検証した contract stage から evaluator を選ぶ。compiler は raw v2 layer の role/topology と gate mapping を検証し、runtime dispatch は compiled registry の `contractRevision` と `pairExceptions` から stage を復元する。`CompiledVerificationObligation` に role は無いので、runtime は compiled obligation role を参照せず、gate ID を stage ごとの固定対応表へ照合する。v1 と v2 path-only は既存の gate dispatch を保つ。final v2 は次の対応だけを許す: G8 → 既存 `checkDiscrepancyRegister` を使う新 L8 register gate; G9 → 既存 G8 integration workflow; G10 → 既存 G9 system workflow; G11 → 既存 G10 UX workflow; G12 → 既存 G12 deploy/acceptance validator と nested legacy G11 UAT validator の両方。各 gate の必須証跡は独立して評価する。
 
