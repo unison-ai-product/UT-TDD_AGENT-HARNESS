@@ -1,5 +1,5 @@
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { relative } from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import YAML from "yaml";
 import { loadCompiledRightArmRegistry } from "../src/vmodel-contract/adapters/yaml-contract-loader.ts";
@@ -8,21 +8,10 @@ import {
   RIGHT_ARM_LAYERS,
   VMODEL_CONTRACT_SCHEMA_V2,
 } from "../src/vmodel-contract/application/contract-compiler.ts";
+import { type Contract, type Layer, v1 } from "./support/layer-gate-transition-fixtures.ts";
 
 // layer-gate-transition L7 の CANDIDATE-U-LGTRANS 候補のうち、compiler v2 の version dispatch 部分を検査する。
 // fixture は正本 v1 契約のコピーからメモリ上で作り、repository の契約は書き換えない。
-
-type Layer = Record<string, unknown>;
-type Contract = {
-  schema_version: string;
-  layers: Layer[];
-  forward_workflow: {
-    pair_reciprocity_exceptions: string[];
-    pair_reciprocity_exception_contracts: Layer[];
-  };
-};
-
-const V1_TEXT = readFileSync(resolve(process.cwd(), "docs/process/vmodel-contract.yaml"), "utf8");
 
 // production-r2 表で test-design 5件が移る先 (L6 §2 step 3 の測定値)。G11/G13 evidence 2件は据置。
 const R2_MOVES: Record<string, string> = {
@@ -33,8 +22,11 @@ const R2_MOVES: Record<string, string> = {
   L14: "dev/docs/test-design/harness/L14-operational/L14-vmodel-engine-swap-operational-test-design.md",
 };
 
-function v1(): Contract {
-  return YAML.parse(V1_TEXT) as Contract;
+function movedTestLayout(): boolean {
+  const path = relative(process.cwd(), fileURLToPath(import.meta.url)).replaceAll("\\", "/");
+  if (path.startsWith("tests/")) return false;
+  if (path.startsWith("dev/tests/")) return true;
+  throw new Error(`test file is outside the trusted TPR-040 paths: ${path}`);
 }
 
 function layer(contract: Contract, id: string): Layer {
@@ -366,6 +358,13 @@ describe("layer-gate-transition compiler v2", () => {
   });
 
   it("CANDIDATE-U-LGTRANS-007: v1 keeps docs/ only while v2 path-only accepts table-derived dev/docs/", () => {
+    const frozenV1 = v1();
+    const v1Result = compileRightArmContract(frozenV1);
+    expect(v1Result.contractRevision).toBe("ut-tdd.vmodel-contract/v1");
+    expect(
+      v1Result.obligations.every((entry) => entry.governanceArtifact.startsWith("docs/")),
+    ).toBe(true);
+
     const moved = pathOnlyV2();
     const asV1 = pathOnlyV2();
     asV1.schema_version = "ut-tdd.vmodel-contract/v1";
@@ -384,6 +383,12 @@ describe("layer-gate-transition compiler v2", () => {
       L13: "docs/process/evidence/g13-post-deploy-verification-design.md",
     });
     expect(result.pairExceptions.map((entry) => entry.layer)).toEqual(["L11", "L13"]);
+    expect(loadCompiledRightArmRegistry(process.cwd()).contractRevision).toBe(
+      movedTestLayout() ? VMODEL_CONTRACT_SCHEMA_V2 : "ut-tdd.vmodel-contract/v1",
+    );
+    expect(
+      loadCompiledRightArmRegistry(process.cwd(), YAML.stringify(frozenV1)).contractRevision,
+    ).toBe("ut-tdd.vmodel-contract/v1");
   });
 
   it("CANDIDATE-U-LGTRANS-007: v2 rejects traversal, backslash and unallowed roots", () => {
@@ -433,7 +438,7 @@ describe("layer-gate-transition compiler v2", () => {
       R2_MOVES.L8,
     );
     expect(loadCompiledRightArmRegistry(process.cwd()).contractRevision).toBe(
-      "ut-tdd.vmodel-contract/v1",
+      movedTestLayout() ? VMODEL_CONTRACT_SCHEMA_V2 : "ut-tdd.vmodel-contract/v1",
     );
   });
 });
