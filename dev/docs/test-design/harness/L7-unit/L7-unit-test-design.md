@@ -2,7 +2,7 @@
 layer: L6
 executed_at_layer: L7
 artifact_type: test_design
-status: confirmed
+status: draft
 pair_artifact: dev/docs/design/harness/L6-function-design/
 parent_doc: dev/docs/design/harness/L6-function-design/function-spec.md
 related_l0: dev/docs/governance/ut-tdd-agent-harness-concept_v3.1.md
@@ -1603,38 +1603,31 @@ dev/docs/test-design/harness/L7-unit/L7-claude-inbox-explicit-ack-test-design.md
 CLI実配送（publish→hook stderr→exit 2）を固定する。
 `U-MEMWAKE-001`は配送後inbox除去も固定する。
 
-### Issue #454 liveness / deferred routing candidate oracle (PLAN-L6-103)
+### Issue #454 SessionStart 受信登録 test-design oracle (PLAN-L6-103)
 
-これは docs-only pair-freeze の候補台帳であり、実装前のため `CANDIDATE-*` を正規 `U-*` として扱わない。
-対象は現行 `resolveLiveClaudeWorkspace` の4値互換API、後続 route composition、`waitForClaudeMemory`、
-canonical request writer、live publish/deferred queue の composition である。現行 U-MEMWAKE-007 の stale deny
-は維持し、stale→deferred は新しい candidate のみで検証する。各負例は一軸ずつ変異し、別の guard が先に落ちる
-偽の網羅を避ける。routing deny では canonical request を一件保持し、0件を期待するのは downstream write
-(live wake / inbox / deferred queue) だけとする。
+本 oracle は #454 の現行契約を固定する。既存 `noticeKind=status` 契約は変更しない。failure routingでは
+canonical request が先に一件永続化され、宛先を特定できない場合も request が残る。age-only reject、foreign
+project/workspaceへの配達、旧 Stop waiter の新generationによるclaim、actionの二重claimを許さない。
 
 | ID | fixture / mutation | falsifiable oracle |
 | --- | --- | --- |
-| `CANDIDATE-MEMWAKE-LIVENESS-001` | generation、workspace ID、session identity、schema を検証済み markerへ固定し、fake/monotonic clock を15分超進めて heartbeat を反復する。heartbeat を止めた対照も実行する | 検証済み marker の renew 後は route=`live` のまま、停止対照だけが stale になる。未検証 markerをtouchして live にする変異は RED |
-| `CANDIDATE-MEMWAKE-LIVENESS-002` | schema-compatible な marker を一つだけ stale にし、canonical request persistence を成功させる | route は `deferred`、target は元 marker と同じ `workspaceId`、canonical request は一件保持、固定 queue は一件。別 IDへの再解決、`published`丸めは RED |
-| `CANDIDATE-MEMWAKE-LIVENESS-003` | stale marker を二つ配置する（workspace ID は別々） | ambiguous typed deny、canonical request は一件保持、live/inbox/deferred の downstream write は全て0 |
-| `CANDIDATE-MEMWAKE-LIVENESS-004` | marker JSONを破損、または inbox schemaを非互換にする（各一軸） | typed deny、canonical request は一件保持、live/inbox/deferred の downstream write は0。wildcard/global broadcast、PID/current-worktree inference は観測されない |
-| `CANDIDATE-MEMWAKE-LIVENESS-005` | 同じ canonical request の operation/content を直列と並列で retry する | exclusive-create により request は一件、同一 key の live/deferred delivery は各一件へ収束し、異内容同一 operation は conflict・既存 bytes 不変 |
-| `CANDIDATE-MEMWAKE-LIVENESS-006` | canonical request writer を失敗させたまま live/deferred publish を呼ぶ | request persists before publish が成立し、publish/queue write は0。request再mintやPR-comment fallbackは RED |
-| `CANDIDATE-MEMWAKE-LIVENESS-007` | 同一 workspace に fresh/stale marker、または別 workspace に fresh/stale markerを混在 | 同一 workspace は fresh wins=`live`、別 workspace は `ambiguous`。incompatible 混在は typed incompatible deny |
-| `CANDIDATE-MEMWAKE-LIVENESS-008` | deferred queue の key/path/schema/target を一軸ずつ変異し、fresh session で promotion/retry | `runtimeRoot/deferred/<idempotencyKey>.json` の exact schema/identity の一件だけ inboxへ昇格。duplicate/replay/conflict/期限切れは inbox write 0、queue は保持 |
-| `CANDIDATE-MEMWAKE-LIVENESS-009` | queue初回作成後、およびinbox作成済み/promoted marker未作成の停止後にfake clockを進め、同一identityをretryする。対照mutationはretry時刻で各timestampを再mintする | durable queueの`createdAt`を再利用し`eligibleAfter=createdAt+PT0S`、durable inboxの`createdAt`を`promotedAt`へ再利用するため、queue/marker canonical bytesは不変で各一件へ収束。後刻timestampでconflictするmutationはRED |
+| `CANDIDATE-MEMWAKE-LIVENESS-010` | valid workspace markerを登録後、marker ageだけを15分超へ進めてwake routing。inbox backlog ageも同時に超過 | `resolveLiveClaudeWorkspace` / `resolveLiveClaudeTarget` はageだけでrejectしない。wake routingは継続し、backlog warningは既存表示のまま。marker滞留をactive-session countへ読み替えない |
+| `CANDIDATE-MEMWAKE-LIVENESS-011` | session SのStop waiterを開始し、同一workspaceで`source: clear`のsession TのSessionStart registrationを完了してからSを再開する。加えてTの登録完了後に遅れてSのStopを開始 | Tのgenerationがauthorityとなり、既存waiter/遅延StopのSはどちらも`superseded`。Sによるclaim/writeとT generationの置換は0 |
+| `CANDIDATE-MEMWAKE-LIVENESS-012` | action Aをinboxへ発行。Sが未claimのままTへ交代し、TのStop waiterを開始。比較でAを先にclaimまたはterminal化 | 未claim AはTが既存CASで一度だけ受領しinboxは既存規約どおりterminal/除去。claim済み・terminal AはTへ再配送されず二重claim 0 |
+| `CANDIDATE-MEMWAKE-LIVENESS-013` | active marker無しでreview dispatchと`memory add --notice-kind action`を各実行。local project/workspace identityの解決可否を独立に変異し、後続SessionStartでclaim | 解決可能なら両方とも同一workspace lane targetでinboxに一件保持し、新sessionが既存claim CASで一度受領。解決不能ならpublish 0。review canonical requestはwriter成功時に一件保持 |
+| `CANDIDATE-MEMWAKE-LIVENESS-014` | 15分超のlocal markerとforeign workspace markerを混在させ、implicit actionを実経路で発行。foreign project consumerとlocal consumerのclaimを試し、foreign marker retire後にlocalで再実行 | implicit action targetはlocal project root由来laneのみ。foreign consumerのclaim 0。local session登録がforeign marker conflictで失敗する間も同一workspace inbox entryを保持。foreign marker retire後、local sessionが同じentryを一度だけ受領 |
+| `CANDIDATE-MEMWAKE-LIVENESS-015` | explicit session target、project ID / workspace ID / generation / authority / inbox target をそれぞれ1軸変異し、同じinboxに他session宛entryの後で自session宛entryを提示。statusとactionは別fixture | explicit target mismatchとforeign identityはretarget/broadcast/claim 0。mismatchは監査logへ記録してそのentryを未変更のままskipし、後続の自宛entryは既存CASで一度だけclaim。callerへtyped mismatchは返さない。statusは既存session別seenとsession間再提示の #1062 契約のまま、actionをclaimしない |
+| `CANDIDATE-MEMWAKE-LIVENESS-016` | GUI session `gui` をhook input `session_id` 付きの `session start --session override` action で登録し、その後内部委譲 session `delegated` の start side effects を実行する。別fixtureではhook inputの `session_id` を欠落させ、CLI option `--session cli-only` だけを渡す | wake targetはhook input由来の `gui` のまま (override/委譲で置換しない)。`delegated` / `cli-only` のgenerationは作られない。session ID欠落時はfallback CLI IDも登録しない |
+| `CANDIDATE-MEMWAKE-LIVENESS-017` | 既存Stop waiter Sを開始してからreplacement session Tを登録し、Tがlane actionをclaimする。source restart順序も個別fixtureで実行する: A=`S start → S Stop → T startup → T Stop → S Stop`; B=`S start → T startup → T Stop → S Stop → T Stop`; C=`S start → T clear → S resume → U startup → U Stop → S Stop`; D=`S start → T startup → S Stop`。さらに窓closeを (1)`T startup → Tを使わずに窓をclose → S Stop`、(2)`T startup → T Stop開始 → Stop hook完了前に窓をclose → S Stop` とする。compactは `S start → T compact → S Stop` と、T自身の同一session compactを分ける | 既存waiter Sは`superseded`のまま、replacement Tは既存lane actionを一度claim。A/B/C/Dおよび両窓close順序の最後のSまたはT Stopは再登録可。source `compact` も許可し、同一session IDのcompactはself handoffとして旧session置換に数えない。判定は数値epoch最大の非self handoffだけを使い、完了marker/Stop完了条件を要求しない。全成功pathのaction重複防止は既存claim CASで確認する |
+| `CANDIDATE-MEMWAKE-LIVENESS-018` | `source` を `clear`、空文字、未知値、欠落、専用internal Stop印と同一の外部文字列にそれぞれ変異し、startup sessionを置き換えてから旧sessionのStopを実行。legacy handoff (`initiator` fieldなし) も2例用意し、sourceを `startup` とinternal Stop印にする | `initiator: session-start` のsourceが `startup`、`resume`、`compact` のいずれでもない場合は旧Stopを`superseded`として拒否し、claim/write 0。同じ文字列でも外部sourceをStop起因と扱わない。legacy `source: startup` は許可し、legacy internal Stop印はunknownとして拒否する |
+| `CANDIDATE-MEMWAKE-LIVENESS-019` | `S → other → S` のSessionStart再有効化後、Sのcurrent generation marker/authorityと数値epochがより古い同名superseded marker/handoffを共存させる。suffixが同じ別session名とepoch lexical順逆転も個別注入 | 有効なS current marker/authorityは旧superseded記録より優先。判定はsession ID完全一致と数値epoch最大の**非自己handoff**に限り、別session誤一致や古いclear handoff累積で再有効化を拒否しない |
 
-deferred queue は `runtimeRoot=<git-common-dir>/ut-tdd-runtime/claude-memory-wake`、schema
-`ut-tdd.claude-deferred/v1`、purpose=`review`、idempotency key
-`sha256(JCS([requestDigest,targetWorkspaceId]))`、`deferred/promoted/` の
-`ut-tdd.claude-deferred-promotion/v1` marker、SessionStart/Stop の fresh session promotion、7日 retention/GC を
-固定契約とする。`targetGeneration` は stale観測の証拠であり新sessionのgenerationとの一致条件ではない。
-inboxの既存globへ混ぜない。時刻identityは初回durable queueの`createdAt`と固定`PT0S`導出の`eligibleAfter`、
-および初回durable inboxの`createdAt`を再利用する`promotedAt`に限定する。retry clockからの再mintは許可しない。
-
-実装 PR では各 candidate にテスト path、時計注入、spy の write count、対象 HEAD/revision と digest を citation し、
-反証可能な実測を得たものだけ `U-*` へ昇格する。#424 root migration、#493 custody、#494 frontmatter reader、#444
-terminal GC はこの candidate 集合へ追加しない。
+各oracleを実際のtest fileへ対応させる。`010`、`011`、`012`、`014`、`015`、`017`は
+`dev/tests/claude-memory-wake-liveness.test.ts`、`015`は `dev/tests/claude-memory-wake.test.ts`、`017`、`019`は `dev/tests/claude-memory-wake-generation-liveness.test.ts` にも対応する。
+`011`、`016`、`017`、`018`は
+`dev/tests/claude-wake-session-start.test.ts`、`013`は `dev/tests/review-live-cli.test.ts` と
+`dev/tests/claude-status-notice.test.ts` に対応する。test-only portだけの代替、age定数の変更、global broadcast、
+別workspace推測は受け入れない。
 
 ## D3b review attestation / verdict transport oracle (2026-07-31)
 
