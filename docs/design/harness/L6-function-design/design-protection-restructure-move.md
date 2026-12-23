@@ -1,7 +1,7 @@
 ---
 layer: L6
 artifact_type: design_doc
-status: confirmed
+status: draft
 sub_doc: function-spec
 artifact_role: topic_design_protection_restructure_move
 pair_artifact: docs/test-design/harness/L7-unit-test-design.md
@@ -24,6 +24,7 @@ issue: 2344
 | 2026-12-09 | 記帳の path の閉じた一覧を足し、期待 tree の対象を「`T0` に記帳の path だけ `TB` の blob を重ねた tree」に改訂 (§3・§4・§7・§8・§9)。confirmed の本書への in-place の改訂で、本書の `status` は confirmed のまま | 契約が循環していた (Codex lane の指摘、#1078 の stage4-2344-table-freeze-order)。移動表は `base_commit` (`T0`) の SHA を持つので、凍結の PR (RP §4.1 の digest の行)、pin の行の契約 PR (本書 §4)、定数の実装 PR (`src/github/design-protection.ts`) は必ず `T0` より後になる。前の 2 つは保護の範囲、3 つ目は gate の module なので §7 の `T0` = `TB` を満たせず、切り替えの PR は必ず `restructure-base-advanced` になり、誰も通れなかった。advisor (`claude-fable-5-2`、decision=design、2026-12-09) の判断で案 X を採る (#2344 の comment 7545307092)。案 Y (記帳を保護の外へ移す) は pin が人の書き換えられる入口になるので、案 Z (codemod の対象を `TB` にする) は §7 の凍結の意味が変わるので採らない。人が開けられる入口は増えない (path 固定の閉じた一覧、入力は `B` だけ)。gate の module の一覧に `design-protection-restructure-move.ts` と `design-protection-restructure-codemod.ts` を足す (Codex lane の依頼、#1078) |
 | 2026-12-09 | 「有効にする順序」の (5) を改訂し、凍結の PR (移動表と RP の digest の行) と pin の行の契約 PR を 1 本の文書 PR にまとめてよいとした。(b) 凍結の後・pin の行の前を、必須の工程から省略してよい中間の状態に改めた。定数の実装 PR は後の別 PR のまま (§3・§4・§7・§8 と照合の規則は変えない) | 3 本の PR を直列に進めると review と CI の周回が 1 つ余る (#2196 の工程 ④、#2344)。実装の lane (Codex) が、表が先行する `T0` の SHA に束縛され、RP の行と pin の行が同じ表の path と digest を参照し、定数の PR が後なら、文書を同時に入れても §3・§7 の重ね合わせや循環の条件に抵触しないと判断した。fail-close の性質は変わらない: 一覧 0 行からの定数の変更は照合に失敗し、定数が有効になる入口は (c) から (d) だけである。対の L7 (CANDIDATE-U-DPROT-066) を同時に改訂する |
 | 2026-12-10 | gate の module の閉じた一覧に `src/github/design-protection-restructure-expected-tree.ts` を加える | この module は `B` に固定した入力から期待 tree `TE` を作る。head 側の変更で gate 自身の期待値を変えられないよう、他の gate module と同じく手編集を禁じ、§6 で `TH` と `TE` の完全一致を求める (#1078 comment 7573111811)。対の L7 CANDIDATE-U-DPROT-061 にも追加する |
+| 2026-12-23 | 移動後の配置で、許可した pin の一覧の行と定数を照合する方法を追加 (§4・§9) | Issue #2868。codemod は定数の `codemodEntryPath` を保持し (codemod 契約 §5)、本書の行は通常の参照として移動先の名前へ書き換える。そのため移動 PR の head と merge の後の `main` では 2 つが必ず食い違い、照合のテストが落ちる。codemod の出力と gate の評価は変えず、照合の側だけを定める |
 
 ## 1. 範囲と所有境界
 
@@ -93,6 +94,12 @@ interface RestructureMovePin {
 
 - 解決表は codemod の commit (= `B`) の tree から codemod 自身が選ぶ (codemod 契約 §6)。解決表の `replace` は保護対象の文書に任意の bytes を入れられるので、gate は codemod の報告が記録する解決表の sha256 (codemod 契約 §8) が `resolutionsSha256` と一致することを確かめる。違えば `restructure-digest-mismatch` とする。
 - 本書の下の「許可した pin の一覧」が pin の正本である。定数は `null` か、一覧のどれか 1 行と全 field が一致する値だけをとる。テスト (CANDIDATE-U-DPROT-041) が本書の一覧を読み、定数と照合する。一覧が読めない、または行が 2 行以上あれば、一致とみなさずに失敗する (一回限り、#2344 の条件 6)。実 repo の定数・一覧・RP 現行行の lifecycle は CANDIDATE-U-DPROT-066 に従う。
+- **移動後の配置での照合**: codemod は、定数の `codemodEntryPath` を移動前の名前のまま保持し (codemod 契約 §5)、一覧の行の同じ値を移動先の名前へ書き換える。そこで、本書が移動後の配置にある tree では、定数の `codemodEntryPath` を移動表で正方向に写した値を期待値とし、一覧の行と全 field の完全一致で比べる。写すのはこの 1 field だけで、ほかの 5 field の期待値は定数の値そのものとする。
+  - **配置の判別**: 本書が、移動表の移動前の path だけにあれば移動前、移動先の path だけにあれば移動後とする。一覧の行の値は判別に使わない。両方にある、またはどちらにも無い tree は失敗とする。定数が `null` のときは比べる行が無いので、判別も移動表の読み取りもしない。
+  - **移動前の配置** (`T0`・`B`): 写さずに、定数と行の全 field の完全一致を求める。
+  - **信頼する移動表**: 同じ tree で定数の `moveTablePath` にある blob とし、その sha256 が定数の `moveTableSha256` と一致しなければならない。移動先の名前を固定の文字列で組み立てる方法は使わない。
+  - **失敗とするもの**: 移動後の配置で行に移動前の名前が残っている、移動表が読めない、digest が違う、定数の `codemodEntryPath` に対応する move が無い、2 つ以上の対応があり移動先が 1 つに決まらない。どれも一致とみなさない。
+  - これは一覧と定数を照合するテストの規則である。gate の評価は `B` の一覧だけを読む (§3) ので変わらない。期待 tree、三者の一致、理由 code も変えない。
 - 現時点の一覧は 0 行で、定数は `null` である。したがって `main` では本書の分類は発火しない。④-1 の本番の表が RP §4.1 の「凍結した表の一覧」に載った後に、(1) 本書の一覧に 1 行を足す契約 PR (src を含まない。凍結の PR と同じ文書 PR にまとめてよい)、(2) 定数をその値にする実装 PR、の順で有効にする (上の「有効にする順序」。3 つの PR が触るのは記帳の path だけである)。#2323 のリハーサルでは、使い捨ての branch の `B` にだけ、例示の表 (digest `5326d96660f1bd51c36f330e5ea7e2d68ee38525c2932c4033fa17b6261be0ca`) の行と定数を置く。`main` には置かない。
 - 切り替えの PR の merge 後は、(1) 定数を `null` に戻し、本書の評価の実装を削除する実装 PR、(2) 本書の一覧の行を消し、本書と本体の再編移動 PR の節を廃止する契約 PR、で分類そのものを削除する (#2344 の条件 6)。削除までの間も、§7 の main の先行の検査で、同じ pin は 2 度目の PR に当たらない。
 
@@ -220,7 +227,7 @@ interface RestructureMovePin {
 | 保護の範囲 | `restructureProtectedRegion(input: { protectedPrefixes: readonly string[]; moves: readonly RestructureMove[]; t0: TreeMap; tb: TreeMap; th: TreeMap; te: TreeMap }) => { base: ReadonlySet<string>; head: ReadonlySet<string> }` | 移動表は RP §4.1 規則 1〜7 に合格済み | §5 の `R_base` と `R_head` を返す | 純粋関数。tree の列挙の順に依存しない | U-DPROT-036、050 |
 | 実施層の振り直しの対象 | `executedLayerRenumbers(input: { moves: readonly RestructureMove[]; head: ReadonlySet<string>; te: TreeMap }) => ReadonlyMap<string, { from: string; to: string }>` | `head` は `restructureProtectedRegion` の `R_head` | §5 の対象の path から、旧い層と新しい層への写像を返す | 純粋関数。`TH` を受け取らない。移動表の順に依存しない | CANDIDATE-U-DPROT-077、081、082、085 |
 | 実施層の振り直しの照合 | `matchesRenumberedEntry(input: { bytes: Uint8Array; head: TreeEntry; expected: TreeEntry; layers: { from: string; to: string } }) => boolean` | `bytes` は `head` の blob、`expected` は `TE` の entry | mode が同じ通常の blob で、`bytes` の値の行の形が §5 どおりで値が `layers.to` であり、値を `layers.from` へ戻した bytes の blob の oid が `expected.oid` と等しいときだけ `true` | 純粋関数。git の object を書かない | CANDIDATE-U-DPROT-077〜080、083、084 |
-| pin の照合 | `allowedRestructurePins(l6Text: string) => RestructureMovePin[] \| null` | 本書の「許可した pin の一覧」の表 | 表が読めれば行の一覧 (0 行を含む) を、読めなければ `null` を返す。テストは `RESTRUCTURE_MOVE_PIN` が `null` か一覧の 1 行と一致し、一覧が 1 行以下であることを確かめる | 純粋関数 | CANDIDATE-U-DPROT-041 |
+| pin の照合 | `allowedRestructurePins(l6Text: string) => RestructureMovePin[] \| null` | 本書の「許可した pin の一覧」の表 | 表が読めれば行の一覧 (0 行を含む) を、読めなければ `null` を返す。テストは `RESTRUCTURE_MOVE_PIN` が `null` か一覧の 1 行と一致し (移動後の配置では §4「移動後の配置での照合」による)、一覧が 1 行以下であることを確かめる | 純粋関数 | CANDIDATE-U-DPROT-041 |
 | 本体の入口の拡張 | `checkDesignProtection(input: DesignProtectionInput) => DesignProtectionResult` | 本体 §8 の pre。`input.pin` を省略したときは `RESTRUCTURE_MOVE_PIN`、`input.codemod` を省略したときは system の port を使う | §2 の 3 条件が揃うときだけ評価し、それ以外は本体の結果に `restructure: { evaluated: false, reasons: [] }` を足しただけの結果を返す | 非実装 PR、違反 0 件の実装 PR、pin が `null` のときは codemod の port を 1 回も呼ばない | U-DPROT-033、046、047、049 |
 
 - 期待 tree の生成の request (`RestructureCodemodPort.buildExpectedTree`) には、§3 の有効 tree を渡す内部入力 `effectiveTree: { path, mode, oid }[]` (gate の port が受け取る重ね合わせの一覧。port は、これを一時の object dir に書いた tree の oid を、codemod 契約 §2.1 の内部入力 `effectiveTree` として渡す。記帳の path について `TB` の entry を、path の bytes の昇順で) を足す。`codemodCommit`・`moveTablePath`・`moveTableSha256` と、移動表の `base_commit` (論理 base) は変えず、port は `base_commit` の検査を `T0` で行ったうえで、`effectiveTree` を一時の object dir に書いて codemod の内部入力にする。評価 (`evaluateRestructureMove`) の pre・post・invariant は変えない。追加 oracle CANDIDATE-U-DPROT-054〜060・CANDIDATE-U-DPROT-062〜066 は専用文書 §6.4 にあり、§9 の oracle 欄に対応する。U-DPROT-061 は #2494 の gate-module scope 追加後に昇格する。

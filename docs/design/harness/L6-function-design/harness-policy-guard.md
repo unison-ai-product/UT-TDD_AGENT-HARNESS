@@ -1,7 +1,7 @@
 ---
 layer: L6
 artifact_type: design_doc
-status: confirmed
+status: draft
 owner: PM
 sub_doc: function-spec
 artifact_role: topic_harness_policy_guard
@@ -219,7 +219,10 @@ L7 の追加候補 `CANDIDATE-U-HPG-031〜037` は、本書で定義した回復
 
 - **根拠**: 使える行は、上の出どころの要件をそのまま満たすものだけである。PO の発話の原文があり、その発話と、変更する対象 (ポリシー文書の移動と、本文の参照 path の書き換え) との対応を確かめられることを要する。再編の実施や順序だけを指示した決定 (V4D-110 など) と、置き場所の構成だけを決めた決定は、それだけでは根拠にならない。機械で作る path の一覧と digest は変更の内容を示すもので、PO の意思は示さない。対応は、行を足す PR の review と段 B が確かめる。確かめられなければ、行を足す PR は FLAG、移動 PR の段 B は `POLICY: VIOLATION HP-008` とする。使える決定が無い間は、移動 PR を進めない。不変条件の文面が変わる場合は、その改訂を指示した決定を別に要する。
 - **`policy_changes` の要素**: 1 つの行に、移動 PR が変える対象 path (§4) をすべて入れる。移動する文書の旧 path と新 path の両方、および移動しないが参照が書き換わる対象 path (`CLAUDE.md` など) を含む。複数の行に分けない (3 は 1 つの行の範囲で照合する)。この一括移動 PR の行では、全要素の `target_digest` に `policyPath` の移動後の本文の sha256 を記録する。`path` 自身の本文 digest ではない。旧 path の要素にも同じ `policyPath` digest を書く。これは変更の対象 path 一覧と、段 A が照合する policy 本文の revision を同じ行で示すためである。
-- **digest が縛る範囲**: 一括移動 PR の行で段 A が照合する digest は `policyPath` の本文だけであり、全要素に同じその値を置く。ほかの対象 path は行が名前を許すだけで、それぞれの本文を digest で縛らない (台帳自身を含む)。本文は、設計書保護 gate の期待 tree との一致 (`design-protection-restructure-move.md` §5・§6)、baseline の比較 (§5)、段 B の review が見る。この特例は一括移動 PR の行だけに適用し、通常の行 (V4D-118 など) の `target_digest` の意味と段 A の照合は変えない。このため、対象 path を手編集の一覧 (同書 §4) に載せない。
+- **digest が縛る範囲**: 一括移動 PR の行で段 A が照合する digest は `policyPath` の本文だけであり、全要素に同じその値を置く。ほかの対象 path は行が名前を許すだけで、それぞれの本文を digest で縛らない (台帳自身を含む)。本文は、設計書保護 gate の期待 tree との一致 (`design-protection-restructure-move.md` §5・§6)、baseline の比較 (§5)、段 B の review が見る。この特例は一括移動 PR の行だけに適用し、通常の行 (V4D-118 など) の `target_digest` の意味と段 A の照合は変えない。このため、対象 path を手編集の一覧 (同書 §4) に載せない。例外は、導出台帳 `docs/governance/DERIVED_REGISTRY.md` の移動先の path 1 つだけとする。
+  - **例外の理由**: この file は人が書く文書ではなく、`ut-tdd regenerate` が登録簿と生成元から決定的に作る。移動で生成元の path と digest が変わるので、変換器の出力のままでは古くなる。
+  - **例外の条件**: 移動 PR の head で、この file の bytes が同じ head での再生成の結果と完全に一致すること。CI の既存の `regenerate --check` が確かめる。一致しなければ、この例外は使えない。手で直した内容は、1 字でも認めない。
+  - **広げない**: ほかの対象 path は、再生成できる file や baseline であっても、この例外に含めない。足すときは本節を改訂する。`target_digest` の照合と、行に旧 path と新 path を載せる規則は、この file にも変えずに当てる。
 - **承認の記録を変えない**: 決定台帳の全行について、`policy_changes` の (`decision_id`, `pr`, `path`, `target_digest`) の多重集合が、移動の前後で一致しなければならない。対象は新しく足す行だけではない。合流済みの PR を承認した既存の行 (V4D-118 など) の path が書き換わると、過去の承認の記録が変わる。
   - このため、全行の `policy_changes[].path` の出現は、旧 path も新 path も書き換えない。`T0` の台帳から出現の位置ごとに解決表の `keep` を機械で生成する (`restructure-codemod.md` §6)。path の名前で一括して残さない。
   - 変換器の成功は、この一致の証拠にならない。新 path だけを `keep` にすると、旧 path が新 path へ書き換わって重複し、変換は成功するのに名指しした path が減る。新しい行だけを `keep` にすると、既存の行が変わる。

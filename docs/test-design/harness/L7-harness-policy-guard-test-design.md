@@ -3,7 +3,7 @@ title: "L7 Harness Policy Guard test design"
 layer: L7
 executed_at_layer: L7
 artifact_type: test_design
-status: confirmed
+status: draft
 owner: PM
 pair_artifact: docs/design/harness/L6-function-design/harness-policy-guard.md
 issue: 2556
@@ -42,6 +42,8 @@ issue: 2556
 | CANDIDATE-U-HPG-010 | `checkPolicyStageA` | 設定を別 path・別接頭辞 (`PP`) にした fixture で、その path を変更 → 001 と同じ finding (id は `PP-` の接頭辞の政策に対する違反として報告)。既定の path は対象でなくなる。guard の本体に `harness-policy.md` の文字列が埋め込まれていない (静的検査) |
 
 再編の移動 (L6 §5「再編の移動」、§12「再編の一括移動 PR の行」、#2868) の oracle。fixture は一時の git repo に merge-base (移動表・pin・RP の行・許可した pin の一覧を持つ) と head を作り、実装の入口 `runPolicyStageACommand` から実行する。042 と 043 は、head の内容を 1 か所ずつ変えた負例が同じ fixture で落ちることを対で確かめる。実 repo の件数は期待値にしない。
+
+手編集の一覧に載せてよい導出台帳 1 つの例外 (L6 §12「digest が縛る範囲」) には、新しい unit oracle を足さない。再生成の結果との一致は、既存の CI の `regenerate --check` と、その oracle (`docs/test-design/harness/L7-derived-regeneration-test-design.md`) が確かめる。例外がほかの対象 path に広がっていないことは、移動 PR の review が一覧と照合する。
 
 | ID | 関数 | oracle |
 |---|---|---|
