@@ -109,7 +109,7 @@ const loaders: [string, (root: string) => string[], string[]][] = [
   [
     "runtime-portability",
     (root) => loadRuntimePortabilityDocs(root).map((doc) => doc.path),
-    [TOOL, SHELL],
+    [SETUP, TEST, TOOL, SHELL],
   ],
   [
     "dependency-drift",

@@ -9,7 +9,7 @@ import { normalizePath } from "./shared.ts";
 
 /**
  * git が無い環境 (zip / tarball 配布、`.git` 不在) 用の filesystem fallback。
- * git ls-files と同じ走査面 (root の3ファイル + src/.claude/hooks/scripts 配下) を列挙する。
+ * git ls-files と同じ走査面 (root の3ファイル + src/.claude/hooks/scripts/tests 配下) を列挙する。
  * 既知 prefix のみ降下するので node_modules / dist / .git を走査しない。
  */
 function walkRuntimeFiles(repoRoot: string): string[] {
@@ -17,13 +17,34 @@ function walkRuntimeFiles(repoRoot: string): string[] {
     "package.json",
     "tsconfig.json",
     "package-lock.json",
-    ...["src", ".claude/hooks", "scripts"].flatMap((scope) => listScopeFiles(repoRoot, scope, /./)),
+    ...["src", ".claude/hooks", "scripts", "tests"].flatMap((scope) =>
+      listScopeFiles(repoRoot, scope, /./),
+    ),
   ];
+}
+
+/**
+ * 本体の検査対象の停止条件 (logical-path-roots.md §4)。移動で対象が消えたことと、
+ * 旧・新の両方に同じ論理名があることを合格にしない。内容が同じでも重複は例外。
+ */
+function assertHarnessRoots(docs: { path: string; logical: string }[]): void {
+  const byLogical = new Map<string, string>();
+  for (const { path, logical } of docs) {
+    const first = byLogical.get(logical);
+    if (first !== undefined)
+      throw new Error(`logical_root_duplicate: ${logical} (${first}, ${path})`);
+    byLogical.set(logical, path);
+  }
+  for (const prefix of ["scripts/", "tests/"].map(logicalName)) {
+    if (!docs.some(({ logical }) => logical.startsWith(prefix)))
+      throw new Error(`logical_root_empty: ${prefix}`);
+  }
 }
 
 export function loadRuntimePortabilityDocs(
   repoRoot: string = process.cwd(),
 ): RuntimePortabilityDoc[] {
+  const harness = isHarnessSourceCheckout(repoRoot);
   let files: string[] = [];
   try {
     files = execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard"], {
@@ -37,7 +58,6 @@ export function loadRuntimePortabilityDocs(
     // 縮退させない = 配布物でも src/scripts/hooks を被覆する)。
     files = walkRuntimeFiles(repoRoot);
   }
-  const harness = isHarnessSourceCheckout(repoRoot);
   const scanned = ["src/", ".claude/hooks/", "scripts/", "tests/"].map(logicalName);
   const docs = files
     .map(normalizePath)
@@ -51,10 +71,7 @@ export function loadRuntimePortabilityDocs(
     )
     .filter(({ path }) => !path.startsWith("src/web/") || path.endsWith(".gitkeep"))
     .filter(({ path }) => existsSync(join(repoRoot, path)));
-  // 本体で scripts が 0 件なら、移動で対象が消えたことを合格にしない。
-  const scripts = logicalName("scripts/");
-  if (harness && !docs.some(({ logical }) => logical.startsWith(scripts)))
-    throw new Error(`logical_root_empty: ${scripts}`);
+  if (harness) assertHarnessRoots(docs);
   return docs
     .map(({ path, logical }) => ({
       path,
