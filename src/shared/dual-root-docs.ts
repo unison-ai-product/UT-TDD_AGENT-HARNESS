@@ -8,6 +8,7 @@
  */
 import { type Dirent, existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
+import { isHarnessSourceCheckout } from "../git/hooks-path.ts";
 import type { TargetPlacementRow } from "../schema/file-placement.ts";
 import { TARGET_PLACEMENT_ROWS } from "../schema/file-placement-table.ts";
 import { normalizePath } from "./source-text.ts";
@@ -69,6 +70,25 @@ export function dualRootPlacements(path: string): string[] {
   const id = placedDocId(path);
   const oldForm = id.startsWith(NEW_ROOT_PREFIX) ? id.slice(NEW_ROOT_PREFIX.length) : id;
   return [...new Set([path, ...dualRootDirs(oldForm)])].filter((form) => placedDocId(form) === id);
+}
+
+/**
+ * `dev/docs/` へ移る文書 1 つの置き場を、旧・新のうち実在するほうの repo 相対 path で返す。どちらにも
+ * 無ければ null。両方にあれば、内容が同じでも例外で止める (gate-asset-override-placement.md §2)。
+ */
+export function resolveUniqueDualRootDoc(repoRoot: string, path: string): string | null {
+  const found = dualRootPlacements(path).filter((form) => existsSync(join(repoRoot, form)));
+  if (found.length > 1) throw new Error(`dual_root_file_ambiguous: ${found.join(", ")}`);
+  return found[0] ?? null;
+}
+
+/**
+ * repo が持つ gate asset の path。本体の source は旧・新の 1 か所、導入先は配布名の上書きだけを見る
+ * (gate-asset-override-placement.md §2)。無ければ null。
+ */
+export function resolveGateAssetOverride(repoRoot: string, c1Path: string): string | null {
+  if (isHarnessSourceCheckout(repoRoot)) return resolveUniqueDualRootDoc(repoRoot, c1Path);
+  return existsSync(join(repoRoot, c1Path)) ? c1Path : null;
 }
 
 /**
