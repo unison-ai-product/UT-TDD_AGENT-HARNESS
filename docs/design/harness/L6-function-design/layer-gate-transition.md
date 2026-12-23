@@ -87,6 +87,19 @@ Final v2 の source evidence identity は runtime dispatch identity と別に保
 
 pair reciprocity exception も v2 で明示的に移す。旧 G12/L12 の正本 `pair_layers: [L3]` と、左腕 L3 の reciprocal `[L12]` は新 L12 contract にそのまま保つ。registry の `pairs: []` は FR-066 が明記した formal pairs だけの表であり、contract の pair_layers 正本ではない。v3.1 の L11 exception は新 L12 の cross-layer trace/UAT aggregation に対応するため `pair_reciprocity_exceptions: [L12, L13]` とし、L12 exception の `allowed_pair_layers: [L1,L3,L4,L5,L6,L7]` と理由を保つ。これは旧 G11 由来の exception 範囲であって L12 formal `pair_layers` ではない。v2 compiler は既存 v1 の strict equality・L11/L13 固定を維持しつつ、v2 では L12 exception の allowed set が L12 contract pair_layers `[L3]` と異なることだけを legacy G11 cross-layer exception として認める。L13 exception は現行どおり。既存 v1 input/output は不変。
 
+### 左腕 L2・L4・L5・L6 の pair_layers
+
+右腕の層番号を振り直すと、左腕の相手の番号も変わる。最終 schema v2 の contract では、左腕の `pair_layers` を次のとおり移す。`pair_reciprocity_exceptions` の L12・L13 を除く全層で、`pair_layers` は相互に一致しなければならない。この一致は例外の追加で代えない。
+
+| 左腕 | v1 | v2 | 根拠 |
+|---|---|---|---|
+| L2 | `[L10]` | `[L11]` | registry の `left_arm_pairs` に L2 の行は無いので導出する。v1 の L2 の相手は L10 (UX 検証) であり、§3 のとおり旧 G10/UX は新 G11 になる。registry の L11 も `v31_layers: [L10]` を持つ |
+| L4 | `[L9]` | `[L8, L10]` | registry の `left_arm_pairs` の L4 `[L10, L8]`。旧 L9 (system) は新 L10、L8 は §3 の新 L8 の `[L4, L5, L6]` との相互 |
+| L5 | `[L8]` | `[L8, L9]` | registry の `left_arm_pairs` の L5 `[L9, L8]`。旧 L8 (integration) は新 L9、L8 は新 L8 との相互 |
+| L6 | `[L7]` | `[L7, L8]` | registry の `left_arm_pairs` の L6 `[L8]` を追加する。L7 との正本の pair は L7 側の `[L6]` と相互なので保つ |
+
+右腕は、旧 L8・L9・L10 の `pair_layers` がそのまま新 L9 `[L5]`・L10 `[L4]`・L11 `[L2]` へ移る。L3・L12 の正本 pair は変えない。v1 の contract と v1 compiler の入力・出力は変えない。
+
 ## 4. rollback と互換 bridge
 
 切替前 v3.1 contract と証跡は既存 Git T0/tree history に保持し、切替後 tree から既存 move table の逆引きで切替前 path を復元する。逆引きが非一意、参照先欠落、digest不一致なら rollback-ready としない。新たな manifest / signature / retention store は追加しない。移行後も `v31_layers` bridge は凍結表どおり各 v4 層の旧層対応を保持する。v1 `compileRightArmContract` の入力/出力と厳格な path check は不変である。H_move の path-only 契約は v1 として通常 compile せず、§2 の一時 v2 input でだけ検査する。新しい保存 bridge や永続的な変換状態を設けない。
