@@ -30,7 +30,7 @@
   "src/memory/service.ts": { "lines": 1141, "functionExcess": 226 },
   "src/runtime/claude-memory-wake.ts": { "lines": 1507, "functionExcess": 97 },
   "src/runtime/claude-wake-generation-upgrade.ts": { "lines": 504, "functionExcess": null },
-  "src/runtime/node-bootstrap.ts": { "lines": 825, "functionExcess": 17 },
+  "src/runtime/node-bootstrap.ts": { "lines": 809, "functionExcess": 13 },
   "src/runtime/node-slice-admission.ts": { "lines": 695, "functionExcess": 22 },
   "src/runtime/worktree-lifecycle/application/service.ts": { "lines": 615, "functionExcess": 11 },
   "src/setup/consumer-node-runtime.ts": { "lines": 1140, "functionExcess": 126 },

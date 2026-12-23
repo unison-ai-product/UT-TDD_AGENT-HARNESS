@@ -49,9 +49,18 @@ describe("PoC 台帳の不在と取得失敗の区別 (UTV4-AC-027 (a)(b))", () 
       ledgerAbsent: true,
       linkedIssues: [],
     });
-    expect(gh.calls.filter((c) => c[1] === "show" || c[1] === "issue")).toEqual([]);
+    expect(gh.calls.filter((c) => c[1] === "cat-file" || c[1] === "issue")).toEqual([]);
     expect(gh.calls.filter((c) => c[1] === "ls-tree")).toEqual([
-      ["git", "ls-tree", "--full-tree", "origin/main", "--", LEDGER_PATH],
+      [
+        "git",
+        "ls-tree",
+        "-z",
+        "--full-tree",
+        "origin/main",
+        "--",
+        LEDGER_PATH,
+        `dev/${LEDGER_PATH}`,
+      ],
     ]);
     expect(m.evaluatePocMergeAdmission(f)).toEqual({ target: false, ok: true, reasons: [] });
     const g = gate(() => m.readPocAdmissionFacts(465, gh.runGh));
@@ -75,7 +84,7 @@ describe("PoC 台帳の不在と取得失敗の区別 (UTV4-AC-027 (a)(b))", () 
     }
   });
 
-  it("CANDIDATE-U-POCADM-027: ls-tree の失敗、台帳ありでの git show の失敗・timeout・空文字は不在扱いにせず DENY", async () => {
+  it("CANDIDATE-U-POCADM-027: ls-tree の失敗、台帳ありでの git cat-file の失敗・timeout・空文字は不在扱いにせず DENY", async () => {
     const m = await load();
     const cases = {
       lsTreeError: { lsTree: { error: "fatal: Not a valid object name origin/main" } },
