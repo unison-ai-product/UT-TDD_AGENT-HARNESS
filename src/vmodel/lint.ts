@@ -19,6 +19,7 @@ import {
   listVModelDocPaths,
   resolveVModelRoots,
 } from "../shared/design-root.ts";
+import { executionLayerViolation } from "./integration-execution-layers.ts";
 
 export interface PairDoc {
   /** repo 相対 path (forward slash 正規化)。 */
@@ -277,15 +278,6 @@ const L2_TEST_DESIGN = "docs/test-design/harness/L10-ux-validation-test-design.m
 const L5_TEST_DESIGN = "docs/test-design/harness/L8-integration-test-design.md";
 const L5_DESIGN_DIR = "docs/design/harness/L5-detailed-design/";
 
-/**
- * 結合テスト設計の `executed_at_layer` に許す値。旧配置 (L8-*) では L8 だけ。
- * 移動後 (L9-*) は、値を振り直す前の L8 も許す。残った L8 は `test-design-naming` が拒む。
- */
-export function integrationExecutionLayers(testDesignPath: string): ReadonlySet<string> {
-  const fileLayer = /^L\d+/.exec(basename(testDesignPath))?.[0];
-  return new Set(["L8", ...(fileLayer ? [fileLayer] : [])]);
-}
-
 function normalizedStatus(doc: PairDoc | undefined): string {
   return stripInlineComment(doc?.status ?? "").toLowerCase();
 }
@@ -374,7 +366,6 @@ export function analyzeForwardFreezeContracts(docs: PairDoc[]): ForwardFreezeCon
   }
 
   const l8 = byPath.get(L5_TEST_DESIGN);
-  const allowedLayers = integrationExecutionLayers(L5_TEST_DESIGN);
   if (!l8) {
     violations.push({
       path: L5_TEST_DESIGN,
@@ -396,13 +387,9 @@ export function analyzeForwardFreezeContracts(docs: PairDoc[]): ForwardFreezeCon
         detail: l8.pairArtifact ?? "missing pair_artifact",
       });
     }
-    if (!allowedLayers.has(fmValue(l8.content ?? "", "executed_at_layer") ?? "")) {
-      violations.push({
-        path: L5_TEST_DESIGN,
-        reason: "l8-execution-layer-mismatch",
-        detail: fmValue(l8.content ?? "", "executed_at_layer") ?? "missing executed_at_layer",
-      });
-    }
+    const layer = fmValue(l8.content ?? "", "executed_at_layer");
+    const layerViolation = executionLayerViolation(L5_TEST_DESIGN, layer);
+    if (layerViolation) violations.push(layerViolation);
     for (const path of REQUIRED_L5_VERIFICATION_DOCS) {
       const name = basename(path);
       if (!(l8.content ?? "").includes(name)) {

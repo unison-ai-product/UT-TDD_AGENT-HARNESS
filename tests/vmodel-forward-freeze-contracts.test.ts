@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { integrationExecutionLayers } from "../src/vmodel/integration-execution-layers.ts";
 import {
   analyzeForwardFreezeContracts,
   forwardFreezeContractMessages,
-  integrationExecutionLayers,
   loadPairDocs,
   type PairDoc,
 } from "../src/vmodel/lint.ts";
