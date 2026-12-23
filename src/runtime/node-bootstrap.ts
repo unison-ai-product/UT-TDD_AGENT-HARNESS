@@ -18,8 +18,10 @@ import {
 } from "node:fs";
 import { builtinModules } from "node:module";
 import { basename, dirname, isAbsolute, relative, resolve, sep } from "node:path";
+import { releaseDirectoryLock } from "../shared/directory-lock.ts";
 import { contained, NodeBootstrapError } from "./node-bootstrap-path.ts";
 import { type GenerationInputName, selectGenerationInput } from "./node-generation-inputs.ts";
+import { acquireNodePublishLease } from "./node-publish-lease.ts";
 
 export { NodeBootstrapError };
 export const REVIEWED_NODE_VERSION = "v24.22.3";
@@ -718,11 +720,7 @@ export async function buildNodeGeneration(
   const generations = resolve(outputRoot, NODE_GENERATIONS);
   const lease = resolve(outputRoot, NODE_LEASE);
   mkdirSync(generations, { recursive: true });
-  try {
-    mkdirSync(lease, { recursive: false });
-  } catch {
-    throw new NodeBootstrapError("publish-lease-busy");
-  }
+  acquireNodePublishLease(lease);
   let crashed = false;
   const barrier = (name: string) => {
     try {
@@ -734,6 +732,7 @@ export async function buildNodeGeneration(
   };
   const staging = resolve(generations, `.staging-${candidate}`);
   try {
+    rmSync(staging, { recursive: true, force: true });
     mkdirSync(staging, { recursive: false });
     const compiled = resolve(staging, "ut-tdd.mjs");
     const meta: BuildMetadata = request.compile
@@ -810,11 +809,11 @@ export async function buildNodeGeneration(
     chmodTree(finalPath);
     barrier("generation-published");
     const result = verifyNodeGeneration(root, finalPath, candidate);
-    rmSync(lease, { recursive: true, force: true });
+    releaseDirectoryLock(lease);
     return result;
   } catch (error) {
     rmSync(staging, { recursive: true, force: true });
-    if (!crashed) rmSync(lease, { recursive: true, force: true });
+    if (!crashed) releaseDirectoryLock(lease);
     throw error;
   }
 }
