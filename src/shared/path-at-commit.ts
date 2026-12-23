@@ -21,9 +21,13 @@ export function pathAtCommit(git: GitRead, commit: string, path: string): string
     git(["ls-tree", "-r", "-z", "--name-only", "--full-tree", commit, "--", ...specs])
       .split("\0")
       .filter((entry) => entry !== "");
+  const exact = list(path).length > 0;
   const id = placedDocId(path);
-  if (!id.startsWith(DOC_ID_PREFIX)) return list(path).length > 0 ? path : null;
-  const same = list(...dualRootDirs("docs")).filter((entry) => placedDocId(entry) === id);
+  if (!id.startsWith(DOC_ID_PREFIX)) return exact ? path : null;
+  const others = list(...dualRootDirs("docs")).filter(
+    (entry) => entry !== path && placedDocId(entry) === id,
+  );
+  const same = exact ? [path, ...others] : others;
   if (same.length > 1) throw new Error(`path_at_commit_ambiguous: ${same.join(", ")}`);
   return same[0] ?? null;
 }
