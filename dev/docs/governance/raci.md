@@ -3,7 +3,7 @@ title: "工程 × 役割の責任分担表 (RACI)"
 status: confirmed
 owner: PM
 issue: 770
-updated: 2026-12-11
+updated: 2026-12-23
 ---
 
 # 工程 × 役割の責任分担表 (RACI)
@@ -16,6 +16,7 @@ UTV4-FR-002 / UTV4-AC-003 (Issue #770) の表である。表の読み方と検�
 - 列は harness の既存 role (po / pm / tl / se / aim / qa / uiux) と、AI の役割 (control = control lane、worker、reviewer) である。
 - reviewer は、成果物を書いていない family の AI である。G1 / G3 / G4 の review を担い、運用チーム (ops) の review 参加は置かない。ops の review に当たる確認は reviewer が行う (人の手を増やさない。ops の役割がメンバー registry に実在した時に C 列へ足す)。
 - 発注者 / 受託者と契約形態の列は持たない。
+- 本表は責任の分担を示し、gate の承認条件を置き換えない。承認役は `vmodel-contract.yaml` の `approval_role` による (例: G12 は両方の義務の承認役が PO/TL)。
 
 ## 表
 
@@ -28,7 +29,9 @@ UTV4-FR-002 / UTV4-AC-003 (Issue #770) の表である。表の読み方と検�
 | G4 基本設計の確定 | I | C | A | R | I | C | C | R | I | C |
 | G5-G6 詳細・関数設計 | I | I | A | R | I | C | C | R | R | C |
 | G7 実装 (TDD) | I | I | C | A | I | C | I | R | R | C |
-| G8-G9 結合・総合テスト | I | I | A | R | I | R | I | R | R | C |
-| G10 UX 磨き | I | I | C | R | I | C | A | R | R | C |
-| G11 総合レビューと受入 | A | R | C | I | I | R | C | R | I | C |
-| G12-G14 リリースと運用 | A | R | C | R | R | C | I | R | R | C |
+| G8 設計差分の突合 | I | I | A | R | I | I | I | R | R | C |
+| G9 結合テスト | I | I | A | R | I | R | I | R | R | C |
+| G10 システムテスト | I | I | A | R | I | R | I | R | R | C |
+| G11 UX 検証 | I | I | C | R | I | C | A | R | R | C |
+| G12 受入とデプロイ (UAT を含む) | A | R | C | R | R | R | C | R | R | C |
+| G13-G14 デプロイ後検証と運用 | A | R | C | R | R | C | I | R | R | C |
