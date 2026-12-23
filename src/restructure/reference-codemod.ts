@@ -7,6 +7,7 @@ import {
   type MachineReadReport,
 } from "./contract-report-producer.ts";
 import { occurrenceKey } from "./occurrence-key.ts";
+import { excludePinnedCodemodEntryHits } from "./pinned-codemod-entry.ts";
 import { checkMovedAttributes } from "./reference-attributes.ts";
 import { type GitTreeEntry, writeGitBlobs, writeGitTreeCommit } from "./reference-commit.ts";
 import {
@@ -129,6 +130,29 @@ function hitOrder(left: RewriteInputHit, right: RewriteInputHit): number {
     compareUtf8(left.from, right.from) ||
     compareUtf8(left.kind, right.kind)
   );
+}
+
+function countsAfterPinnedEntryExclusion({
+  counts,
+  originalHits,
+  retainedHits,
+  excludedCount,
+}: {
+  counts: BuildRestructureCommitInput["counts"];
+  originalHits: readonly RewriteInputHit[];
+  retainedHits: readonly RewriteInputHit[];
+  excludedCount: number;
+}): BuildRestructureCommitInput["counts"] {
+  const adjusted = { ...counts };
+  for (const [key, value] of Object.entries(counts)) {
+    if (key === "excluded_pinned") continue;
+    const delta =
+      originalHits.filter((hit) => hit.kind === key).length -
+      retainedHits.filter((hit) => hit.kind === key).length;
+    if (delta > 0) adjusted[key] = Math.max(0, value - delta);
+  }
+  if (excludedCount > 0) adjusted.excluded_pinned = (adjusted.excluded_pinned ?? 0) + excludedCount;
+  return adjusted;
 }
 
 function orderStops(stops: readonly CodemodStop[]): CodemodStop[] {
@@ -304,10 +328,23 @@ export function buildRestructureCommit(
   input: BuildRestructureCommitInput,
 ): BuildRestructureCommitResult {
   const baseFileBlobs = new Map(input.baseEntries.map((entry) => [entry.path, entry.oid]));
+  const pinResult = excludePinnedCodemodEntryHits({
+    entries: input.baseEntries,
+    blobs: input.baseBlobs,
+    hits: input.hits,
+  });
+  const hits = pinResult.hits;
+  const counts = countsAfterPinnedEntryExclusion({
+    counts: input.counts,
+    originalHits: input.hits,
+    retainedHits: hits,
+    excludedCount: pinResult.excludedCount,
+  });
+  const reportInput = { ...input, hits, counts };
   const resolution = inspectResolutions<RewriteInputHit>({
     moveTableSha256: input.moveTableSha256,
     tables: input.resolutionTables,
-    hits: input.hits,
+    hits,
     baseFileBlobs,
     baseBlobs: input.baseBlobs,
     ...(input.selection ? { selection: input.selection } : {}),
@@ -315,8 +352,8 @@ export function buildRestructureCommit(
   const resolutionTable = resolutionTableOf(resolution);
   const stops: CodemodStop[] = [];
   for (const kind of ["blocked_link", "blocked_binary"] as const) {
-    const hits = input.hits.filter((hit) => hit.kind === kind);
-    if (hits.length > 0) stops.push({ reason: kind, hits });
+    const blocked = hits.filter((hit) => hit.kind === kind);
+    if (blocked.length > 0) stops.push({ reason: kind, hits: blocked });
   }
   if (!resolution.ok) {
     stops.push({ reason: resolution.reason });
@@ -331,7 +368,7 @@ export function buildRestructureCommit(
   };
   const classification: ContractCandidateClassification = classifyContractCandidates(
     resolution.unresolvedHits,
-    input.hits,
+    hits,
     contractTree,
   );
   const isNoOp = (hit: RewriteInputHit): boolean => classification.noOps.has(occurrenceKey(hit));
@@ -342,7 +379,7 @@ export function buildRestructureCommit(
 
   const manualResolutions: readonly RewriteResolution[] = resolution.ok ? resolution.entries : [];
   const rewritePlan = planReferenceRewrites({
-    hits: input.hits.filter((hit) => !isNoOp(hit)),
+    hits: hits.filter((hit) => !isNoOp(hit)),
     moves: input.moves,
     resolutions: manualResolutions,
   });
@@ -398,14 +435,14 @@ export function buildRestructureCommit(
   if (stops.length > 0) {
     return {
       ok: false,
-      report: makeReport({ input, contract, resolution: resolutionTable, stops }),
+      report: makeReport({ input: reportInput, contract, resolution: resolutionTable, stops }),
     };
   }
   if (!treePlan.ok) throw new Error("target tree unavailable after successful preflight");
 
   const commit = writeExactCommit(input, treePlan.entries);
   const report = makeReport({
-    input,
+    input: reportInput,
     contract,
     appliedEdits: plannedEdits,
     resolution: resolutionTable,
