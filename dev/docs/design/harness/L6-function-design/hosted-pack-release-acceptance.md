@@ -129,7 +129,7 @@ tag が指すべき commit は、既存の定めどおり承認済みの exact C
 - 次のいずれかで公開を止める (fail-close)。PR または tag の取得が失敗する、または facts が欠落する (`facts_unavailable`)。PR が merged でない (`pr_not_merged`)。PR の base が `main` でない (`base_not_main`)。PR の head SHA が不正である (`head_sha_invalid`)。tag が解決できない (`tag_unresolved`)。tag の指す commit が PR の head (C2) でない (`tag_not_pr_head`)。C2 の親が 1 つでない (`pr_head_not_single_parent`)。C2 が `main` から到達できない (`pr_head_not_on_main`)。例外は取得失敗と同じく拒否し、握りつぶして成功扱いにしない。
 - 到達可否は merge 方式で決まる。merge commit 方式と fast-forward は PR の head を履歴に残すので C2 は `main` から到達でき、通る。squash と rebase は head を別 commit に書き換えるので C2 は `main` から到達できず、`pr_head_not_on_main` で拒否する。
 - 成功時と失敗時のいずれも、PR 番号、merge commit SHA、head SHA (C2)、tag、tag の解決先 SHA を証跡として返す。公開を行う側はこの証跡を公開記録に残す。
-- 配線: `distribution release-plan` が出力する手順の `gh release create` の直前に、本検査の呼び出し (`distribution pack-merge-gate`) を置く。失敗時の終了コードは 1 とする。本検査は Release の作成や tag の書き込みを行わない。`gh release create` の直叩きまでは阻止しない。公開の入口への強制は後続の課題とする。
+- 配線: `distribution release-plan` が出力する手順の `gh release create` の直前に、本検査の呼び出し (`distribution pack-merge-gate`) を置く。prerelease の tag (`vX.Y.Z-<識別子>`) では `gh release create` に `--prerelease --latest=false` を付ける。安定版 (`v0.3.0`) と build metadata だけの版 (`v0.3.0+build.1`) には付けない。失敗時の終了コードは 1 とする。本検査は Release の作成や tag の書き込みを行わない。`gh release create` の直叩きまでは阻止しない。公開の入口への強制は後続の課題とする。
 - 既存の「最終 gate」(受入時の Pack C2 との一致) と「Pack PR の exact C2 の承認」(C2 の唯一の親が C1) を置き換えず、両方と同時に成立させる追加の必須条件である。
 
 対象 tag に Release が無い場合は、受け入れ済みの asset で prerelease を作成し、既存 release を置き換えたり書き換えたりしない。同じ tag の release がすでにある場合は immutable として扱う。tag、canonical release URL、asset 5 点すべての bytes と digest、manifest、外部 anchor が受け入れ済み候補と完全一致した場合だけ冪等 retry を認める。不一致があれば削除、上書き、二重公開を行わず失敗する。
