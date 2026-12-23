@@ -149,6 +149,14 @@ describe("Pack artifact reference projection", () => {
     );
   });
 
+  it("CANDIDATE-U-PKBIN-028 (regression): 行継続を含む参照を書き換えても行数を保つ", () => {
+    for (const eol of ["\n", "\r\n"]) {
+      const source = `import "../../src/\\${eol}pkref-a.ts";\nexport const next = 1;\n`;
+      const expected = `import "../src/pkref-a.ts\\${eol}";\nexport const next = 1;\n`;
+      expect(renderOne(source)).toBe(expected);
+    }
+  });
+
   it("CANDIDATE-U-PKBIN-031: 候補や接頭辞が 1 つに決まらない参照を止める", () => {
     const twins = { tree: ["src/pkref-twin.ts", "src/pkref-twin.js"] };
     const source = 'import "../../src/pkref-twin";\n';
