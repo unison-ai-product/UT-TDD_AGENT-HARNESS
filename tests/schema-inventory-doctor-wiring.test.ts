@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -6,7 +6,12 @@ import { buildFullDoctorCheckDefinitions } from "../src/doctor/check-definitions
 import { FULL_DOCTOR_OUTPUT_IDS } from "../src/doctor/profiles.ts";
 import { DEFERRED_LINTS } from "../src/lint/lint-wiring.ts";
 import { checkSchemaInventory } from "../src/lint/schema-inventory-inputs.ts";
-import { HARNESS_DB_INDEXES, HARNESS_DB_TABLES, SCHEMA_VERSION } from "../src/schema/harness-db.ts";
+import {
+  createTableSql,
+  HARNESS_DB_INDEXES,
+  HARNESS_DB_TABLES,
+  SCHEMA_VERSION,
+} from "../src/schema/harness-db.ts";
 import { openHarnessDb } from "../src/state-db/index.ts";
 import { migrate } from "../src/state-db/migration.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
@@ -147,6 +152,97 @@ describe("schema-inventory doctor wiring (AC-036 b / #1128)", () => {
     const root = repoWithDb(asVersion(future));
     writeJson(root, MANIFESTS, [currentShape(future)]);
     expect(checkSchemaInventory(root).ok).toBe(false);
+  });
+
+  it("#1128 regression: tracked v31 schema and migration rebuild targets match", () => {
+    const trackedManifests = readFileSync(join(process.cwd(), MANIFESTS), "utf8");
+    const trackedTransitions = readFileSync(join(process.cwd(), TRANSITIONS), "utf8");
+    const manifests = JSON.parse(trackedManifests) as Array<{
+      version: number;
+      tables: typeof HARNESS_DB_TABLES;
+      indexes: typeof HARNESS_DB_INDEXES;
+    }>;
+    const v31 = manifests.find((entry) => entry.version === 31);
+    expect(v31).toBeDefined();
+    expect(v31?.tables).toEqual(HARNESS_DB_TABLES);
+    expect(v31?.indexes).toEqual(HARNESS_DB_INDEXES);
+
+    const manifestRoot = repoWithDb((db) => db.setUserVersion(31));
+    writeRaw(manifestRoot, MANIFESTS, trackedManifests);
+    writeRaw(manifestRoot, TRANSITIONS, trackedTransitions);
+    expect(checkSchemaInventory(manifestRoot).ok).toBe(true);
+
+    const root = repoWithDb();
+    const db = openHarnessDb(join(root, ".ut-tdd", "harness.db"), { repoRoot: root });
+    const targets = ["vmodel_source_target_edges", "vmodel_item_target_edges"];
+    try {
+      for (const name of targets) {
+        const definition = HARNESS_DB_TABLES.find((table) => table.name === name);
+        if (!definition) throw new Error(`missing fixture definition: ${name}`);
+        db.exec(`DROP TABLE ${name}`);
+        db.exec(
+          createTableSql(definition).replace(
+            "IN ('artifact_family', 'artifact_path', 'target_slot')",
+            "IN ('plan_alias', 'artifact_family', 'artifact_path', 'target_slot')",
+          ),
+        );
+      }
+      db.setUserVersion(31);
+      const beforeSql = new Map(
+        targets.map((name) => [
+          name,
+          String(
+            db.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name=?").get(name)
+              ?.sql ?? "",
+          ),
+        ]),
+      );
+      migrate(db);
+      const rebuilt = targets
+        .filter(
+          (name) =>
+            beforeSql.get(name)?.includes("'plan_alias'") &&
+            !String(
+              db.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name=?").get(name)
+                ?.sql ?? "",
+            ).includes("'plan_alias'"),
+        )
+        .sort();
+      expect(rebuilt).toEqual([...targets].sort());
+      for (const name of targets) {
+        const actualSql = String(
+          db.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name=?").get(name)
+            ?.sql ?? "",
+        );
+        const definition = HARNESS_DB_TABLES.find((table) => table.name === name);
+        if (!definition || actualSql.length === 0)
+          throw new Error(`missing migrated table: ${name}`);
+        const normalize = (sql: string) =>
+          sql
+            .replace(/IF NOT EXISTS/i, "")
+            .replaceAll('"', "")
+            .replaceAll("`", "")
+            .replace(/\s+/g, " ")
+            .trim();
+        expect(normalize(actualSql)).toBe(normalize(createTableSql(definition)));
+      }
+      const transitions = JSON.parse(trackedTransitions) as Array<{
+        fromVersion: number;
+        toVersion: number;
+        disposition: string;
+        object: string;
+      }>;
+      const declared = transitions
+        .filter(
+          (entry) =>
+            entry.fromVersion === 31 && entry.toVersion === 32 && entry.disposition === "rebuild",
+        )
+        .map((entry) => entry.object)
+        .sort();
+      expect(rebuilt).toEqual(declared);
+    } finally {
+      db.close();
+    }
   });
 
   it("CANDIDATE-U-SCHEMA-INVENTORY-009: wired into doctor, no longer deferred, DB untouched", () => {
