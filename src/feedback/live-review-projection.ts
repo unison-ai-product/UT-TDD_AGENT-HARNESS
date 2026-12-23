@@ -8,7 +8,7 @@ import { readRegularFileSync } from "../shared/fs.ts";
 type ClaudeReviewEnvelopeEntry = ClaudeReviewInboxEntry | ClaudeProviderReviewInboxEntry;
 
 import { authorModelDenial } from "../team/author-model.ts";
-import { selectReviewerModel } from "../team/reviewer-tier.ts";
+import { REVIEW_LANE_MODELS } from "../team/model-policy.ts";
 import type {
   ReviewAttestation,
   ReviewAttestationRequest,
@@ -194,12 +194,11 @@ export function consumeLiveReview(input: {
   if (!request) return { ok: false, reason: "invalid_review_envelope" };
   const reviewer = oppositeReviewProvider(request.authorFamily);
   if (!reviewer) return { ok: false, reason: "unknown_author_family" };
-  // 旧 request (authorModel なし) と family 不一致は provider を起動せず止める (再投入させる)。
+  // 申告された author model が別の family か未知なら、provider を起動せず止める。
   const modelDenial = authorModelDenial(request.authorFamily, request.authorModel);
   if (modelDenial) return { ok: false, reason: modelDenial };
-  // author 以上で最小の reviewer model を選び、--model で渡す。利用上限で止まっても降格しない。
-  const reviewerModel = selectReviewerModel(request.authorFamily, request.authorModel ?? "");
-  if (!reviewerModel) return { ok: false, reason: "reviewer_model_unselectable" };
+  // reviewer の model は family だけで決まる。利用上限で止まっても別の model へ替えない。
+  const reviewerModel = REVIEW_LANE_MODELS["blind-review"][reviewer];
   if (!input.ports.providerAvailable(reviewer)) {
     return { ok: false, reason: "opposite_provider_unavailable" };
   }
@@ -221,7 +220,9 @@ export function consumeLiveReview(input: {
       `--review-revision=${request.reviewRevision}`,
       "--review-author-family",
       request.authorFamily,
-      `--review-author-model=${request.authorModel}`,
+      ...(request.authorModel === undefined
+        ? []
+        : [`--review-author-model=${request.authorModel}`]),
       `--model=${reviewerModel}`,
       "--review-memory-id",
       request.memoryId,

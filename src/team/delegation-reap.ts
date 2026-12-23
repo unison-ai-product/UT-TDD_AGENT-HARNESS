@@ -1,28 +1,19 @@
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { hostname } from "node:os";
 import { join } from "node:path";
-import { codexModelSeriesOf } from "../shared/codex-model-series.ts";
 import {
-  type AuthorModelDerivation,
   DELEGATION_REAP_REASON_UNCONFIRMED,
   DELEGATION_REAPED_SCHEMA,
-  DELEGATION_RECORD_REASONS,
   type DelegationReaped,
   type DelegationReservation,
   delegationRecordDir,
-  deriveAuthorModel,
-  gitText,
   parseDelegationReservation,
 } from "./delegation-record.ts";
 
 /**
- * 委譲の予約の回収 (reap、§3.2.1) と、`live-dispatch` の author model 解決 (#2522)。
+ * 委譲の予約の回収 (reap、§3.2.1、#2522)。
  * 導出 (`deriveAuthorModel`) 自体は file を書かない。回収は書く側の入口で行う。
  */
-
-type Family = "codex" | "claude";
-
-const HEX40 = /^[0-9a-f]{40}$/;
 
 /** 既定の生存判定。EPERM は生きている扱い。 */
 export function processAlive(pid: number): boolean {
@@ -84,34 +75,4 @@ export function reapDelegationRecords(input: {
       // 回収に失敗した予約は未回収のまま fail-close を保つ。
     }
   }
-}
-
-/** 現在の HEAD (40 hex)。読めなければ null。 */
-export function currentHead(repoRoot: string): string | null {
-  const head = gitText(repoRoot, ["rev-parse", "HEAD"]);
-  return head !== null && HEX40.test(head) ? head : null;
-}
-
-/**
- * `live-dispatch` の author model。回収を行ってから導出する。導出値が正本で、申告値 (任意) は照合にだけ使う。
- * 申告値が導出値と違えば拒否する。
- */
-export function resolveDispatchAuthorModel(input: {
-  readonly repoRoot: string;
-  readonly authorFamily: Family;
-  readonly exactHead: string;
-  readonly declared?: string;
-}): AuthorModelDerivation {
-  reapDelegationRecords({
-    repoRoot: input.repoRoot,
-    headNow: currentHead(input.repoRoot),
-    now: new Date(),
-  });
-  const derived = deriveAuthorModel(input);
-  if (!derived.ok) return derived;
-  const seriesKey = (model: string) => codexModelSeriesOf(model) ?? model;
-  if (input.declared !== undefined && seriesKey(input.declared) !== seriesKey(derived.model)) {
-    return { ok: false, reason: DELEGATION_RECORD_REASONS.mismatch };
-  }
-  return derived;
 }

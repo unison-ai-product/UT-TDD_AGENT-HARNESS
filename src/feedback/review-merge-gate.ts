@@ -18,7 +18,8 @@ import {
   type GhPrMergePorts,
   type MergeGateFacts,
 } from "./review-merge-github.ts";
-import { canonicalJson } from "./review-verdict-custody.ts";
+import { withoutReplacedRequests } from "./review-request-split.ts";
+import { canonicalJson, readRetainedReviews } from "./review-verdict-custody.ts";
 
 export type { GhPrMergePorts, MergeGateFacts };
 export { createGhPrMergePorts };
@@ -39,6 +40,8 @@ export interface MergeGateDecision {
   state: string | null;
   reasons: string[];
   authorizedEntry: AuthorizedReviewEntry | null;
+  /** current exact HEAD の全 review entry。Issue #1337 の gate が同じ集合を評価する。 */
+  entriesForHead: ReviewDispatchEntry[];
 }
 
 export interface MergeExecutionReceipt {
@@ -132,8 +135,9 @@ function errorCode(error: unknown): unknown {
 function readReviewFiles<T>(
   roots: readonly string[],
   category: (typeof REVIEW_INPUT_CATEGORIES)[number],
+  retained: readonly T[],
 ): T[] {
-  const values = new Map<string, T>();
+  const values = new Map<string, T>(retained.map((value) => [canonicalJson(value), value]));
   for (const root of roots) {
     const directory = join(root, ".ut-tdd", "review", category);
     if (!existsSync(directory)) continue;
@@ -149,15 +153,24 @@ function readReviewFiles<T>(
     .map(([, value]) => value);
 }
 
+/** 全 worktree の request / receipt と、畳んだ worktree の分を補う audit の控えを読む。 */
 export function loadReviewInputs(repoRoot: string): {
   requests: ReviewRequest[];
   receipts: ReviewReceipt[];
 } {
   const roots = reviewInputRoots(repoRoot);
-  return {
-    requests: readReviewFiles<ReviewRequest>(roots, "requests"),
-    receipts: readReviewFiles<ReviewReceipt>(roots, "receipts"),
-  };
+  const retained = readRetainedReviews(repoRoot);
+  const receipts = readReviewFiles<ReviewReceipt>(
+    roots,
+    "receipts",
+    retained.map(({ receipt }) => JSON.parse(receipt) as ReviewReceipt),
+  );
+  const requests = readReviewFiles<ReviewRequest>(
+    roots,
+    "requests",
+    retained.map(({ request }) => request as ReviewRequest),
+  );
+  return { requests: withoutReplacedRequests(roots, requests, receipts), receipts };
 }
 
 /**
@@ -184,6 +197,7 @@ export function evaluateMergeGate(input: {
       state: null,
       reasons: ["pr_mismatch"],
       authorizedEntry: null,
+      entriesForHead: [],
     };
   }
   if (headSha !== input.facts.evaluatedHeadSha) {
@@ -195,6 +209,7 @@ export function evaluateMergeGate(input: {
       state: "breach",
       reasons: ["head_mismatch"],
       authorizedEntry: null,
+      entriesForHead: [],
     };
   }
 
@@ -243,6 +258,7 @@ export function evaluateMergeGate(input: {
       state: "breach",
       reasons,
       authorizedEntry: null,
+      entriesForHead,
     };
   }
   if (entriesForHead.some((candidate) => candidate.verdict == null)) {
@@ -269,6 +285,7 @@ export function evaluateMergeGate(input: {
       state: entry.state,
       reasons: [...new Set(reasons)].sort(),
       authorizedEntry,
+      entriesForHead,
     };
   }
   return {
@@ -279,6 +296,7 @@ export function evaluateMergeGate(input: {
     state: entry.state,
     reasons: [],
     authorizedEntry,
+    entriesForHead,
   };
 }
 

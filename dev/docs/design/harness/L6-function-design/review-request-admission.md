@@ -22,7 +22,7 @@ review の委譲を入口の検査で拒否したときに、verdict の無い r
 範囲外:
 
 - request を任意に取り下げる CLI。gate の迂回になるので作らない (§6)。
-- すでに残っている verdict の無い request の扱い。新しい HEAD で review をやり直す現行の回避を変えない (§7)。
+- すでに残っている verdict の無い request の扱い (§7)。
 - merge gate (`src/feedback/review-merge-gate.ts`) の判定規則。pending を数える規則は変えない。
 - 新しい設定項目、環境変数、差し替え口。
 
@@ -124,7 +124,7 @@ review identity の宣言 (`--review-*` のいずれかを渡した呼び出し)
 
 受理の検査のあとに失敗した場合 (reviewer の起動の失敗、timeout、provider の非 0 終了、verdict の不備、custody の audit の読み取り不能) は、従来どおり request が残り、その HEAD の merge を止める。
 
-これは gate を弱めないための意図した挙動である。検査を通った request は「この HEAD は review 中である」という事実を表し、その review が完了していない間に merge を許すと、review の素通りになる。reviewer の起動の失敗や timeout は、同じ identity (同じ request の digest) の再実行 (attempt の追加、`beginReviewAttempt` の retry 経路) で閉じられる。族分離の拒否が再実行で閉じられなかったのは、誤った `authorFamily` が digest に入っていて、別の request になっていたからであり、書く前の検査で止める (§4.1)。
+これは gate を弱めないための意図した挙動である。検査を通った request は「この HEAD は review 中である」という事実を表し、その review が完了していない間に merge を許すと、review の素通りになる。reviewer の起動の失敗や timeout や、親 process の停止で結果が残らなかった審査は、同じ identity (同じ request の digest) の再実行 (attempt の追加、`beginReviewAttempt` の retry 経路) で閉じられる (`review-verdict-rejection-recovery.md` §4.5)。族分離の拒否が再実行で閉じられなかったのは、誤った `authorFamily` が digest に入っていて、別の request になっていたからであり、書く前の検査で止める (§4.1)。
 
 ## 6. 取り下げの CLI を作らない
 
@@ -132,7 +132,7 @@ request を任意に取り下げる経路は設けない。取り下げが誤用
 
 ## 7. すでに残っている request
 
-過去に残った verdict の無い request は変えない。新しい HEAD で review をやり直す現行の回避を維持する。本書の変更は、これから書く request の受理順序だけに効く。
+過去に残った verdict の無い request の file は変えない。同じ head のまま、同じ identity の再実行か、同じ `memoryId` の正しい依頼の PASS で閉じる (`review-verdict-rejection-recovery.md` §4.5、§4.7)。本書の変更は、これから書く request の受理順序だけに効く。
 
 ## 8. 不変条件
 

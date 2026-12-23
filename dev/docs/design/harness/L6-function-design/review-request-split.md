@@ -25,7 +25,7 @@ PR #417 の closing review で、同じ `(pr, exactHead, reviewRevision)` に対
 - 同一 identity の timestamp だけが違う replay (Issue #412、PR #417 で PASS 済み)。再実装しない。
 - live Claude workspace への wake の配送 (Issue #416)。配送は変えない。
 - request identity の弱体化。memoryId を無視する方式は採らない。別 memoryId は別 request のままである。
-- merge gate の判定規則 (pending を数える規則)。
+- merge gate の判定規則 (pending を数える規則)。同じ memoryId の誤った依頼の置き換えは `review-verdict-rejection-recovery.md` §4.7 が定める。
 
 ## 2. 検査の関数契約
 
@@ -36,7 +36,7 @@ PR #417 の closing review で、同じ `(pr, exactHead, reviewRevision)` に対
 1. 探索対象は `reviewInputRoots(repoRoot)` が返す全 root の `.ut-tdd/review/requests/*.json` である。
 2. 同じ `pr` かつ同じ `exactHead` の request のうち、`memoryId` が入力と同じものは対象にしない (同じ memoryId の再入力は既存 request の再利用経路であり、拒否しない)。
 3. `memoryId` が異なる request について、終端かどうかを custody で判定する。request ファイルから `ReviewCustodyRequest` (`memoryId` / `pr` / `exactHead` / `reviewRevision` / `authorFamily` と任意の `invocationNonce`) を復元し、いずれかの root で `hasTerminalReviewReceipt(root, request)` (`review-verdict-custody.ts`) が真なら「終端」とする。それ以外はすべて「非終端」とする。非終端が 1 件でもあれば `review_request_split:non_terminal_other_memory_for_head:memoryId=<既存>` で拒否する。
-4. receipt ファイルの存在だけでは終端としない。`hasTerminalReviewReceipt` は attempt_completed の audit 事象、receipt の digest、supersede / conflict の不在を検証するので、空の receipt (`{}`)、対応する audit 事象の無い孤立 receipt、digest が一致しない receipt は非終端であり、拒否の対象のままである。終端の別 memoryId の request、別 PR、別 HEAD の request は対象にしない。
+4. receipt ファイルの存在だけでは終端としない。`hasTerminalReviewReceipt` は attempt_completed の audit 事象、receipt の digest、supersede / conflict の不在を検証するので、空の receipt (`{}`)、対応する audit 事象の無い孤立 receipt、digest が一致しない receipt は非終端であり、拒否の対象のままである。receipt file が無い root では audit の控え (`review-verdict-rejection-recovery.md` §4.6) で判定する。終端の別 memoryId の request、別 PR、別 HEAD の request は対象にしない。
 5. request ファイルが JSON として読めない、JSON のトップレベルがオブジェクトでない、または同じ PR / exactHead の request で `memoryId` が文字列でない、あるいは `ReviewCustodyRequest` を復元できないとき、判定できないので `review_request_split_unreadable:<file>` で fail-close する。新しい request の mint、provider 起動、wake は行わない。
 6. `reviewInputRoots` が失敗したら (§2.2.3)、例外を伝播せず `review_request_split_roots_failed:<git_timeout:worktree_list | review_input_worktree_enumeration_failed>` で fail-close する。新しい request の mint、provider 起動、wake は行わない。
 
