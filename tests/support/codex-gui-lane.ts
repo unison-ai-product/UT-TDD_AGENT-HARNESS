@@ -1,7 +1,6 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { afterAll } from "vitest";
 import type { GuiCodexModelPorts } from "../../src/runtime/codex-model/gui-lookup.ts";
 import type { CodexModelResolution } from "../../src/runtime/codex-model/resolution.ts";
@@ -9,7 +8,7 @@ import { checkCodexSpawn } from "../../src/runtime/codex-model/spawn-check.ts";
 import type { CodexModelSeries } from "../../src/shared/codex-model-series.ts";
 import { NOW, type RecordTable, recordOf } from "./codex-model-fixture.ts";
 
-export const REPO = fileURLToPath(new URL("../..", import.meta.url));
+export const REPO = process.cwd();
 export const MATCHER = "collaborationspawn_agent|spawn_agent|spawn_agents_on_csv";
 export const LATEST: Readonly<Record<CodexModelSeries, string>> = {
   astra: "gpt-6.3-astra",
