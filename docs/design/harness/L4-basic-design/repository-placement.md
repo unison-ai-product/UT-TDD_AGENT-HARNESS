@@ -296,6 +296,7 @@ Green の要件は次のとおりとする。
 
 | 版 (表の file) | digest (git blob の sha256) | `base_commit` | 用途 | 凍結 |
 |---|---|---|---|---|
+| `docs/governance/candidates/v4-roadmap/migration/issue2234-move-table-pinrehearsal.json` | `c54f064314853dd274d27dc5d61e57456a91f87febcb2e5b79fda1f50b02eda7` | `1071bb6f5362b79fe2ebea94d5f1a2a5549f7de6` | 予行 | 予行 |
 | `docs/governance/candidates/v4-roadmap/migration/issue2196-move-table-rehearsal-canary15.json` | `5326d96660f1bd51c36f330e5ea7e2d68ee38525c2932c4033fa17b6261be0ca` | `0394be4a254cbdc4ce10d9463a26455aac07b34a` | 工程 ④ の凍結の入口条件である再編のリハーサル (README の版2.14) の入力 | 2026-12-07 (merge は PR #2244、`5d0df3841a6163d904aa4b8af219dc6695d26264`。一覧への記載は Issue #2234) |
 | `docs/governance/candidates/v4-roadmap/migration/issue2234-move-table-production.json` | `44820481b00f2cc16aeb3ca978b1c2123e0deac03664a2584b7ceaa45af2fc74` | `95e88314e9cb43cc5a4c6c8020008a455ac74439` | ④-1 の切り替えで使う本番の移動表 (Issue #2234 の受入条件 3。生成は Issue #2412、L6 target-placement-registry §7 の凍結の順序 4〜5) | 本 PR が非著者 family の review を通って `main` に merge された時点で成立する |
 | `docs/governance/candidates/v4-roadmap/migration/issue2234-move-table-production-r2.json` | `c7ff1d68e1ec3df7b22808b01cb31b9887dfbd47eeb427950c48e61be18f86af` | `0329f8153bb06b2f3463038fb5bc7a695ed49fed` | ④-1 の本番移動表候補。#2655 merge後の registry 59 production rows から生成 (323 moves: 302 files、21 dirs)。従来の282 movesの表は保持 | レビュー前の候補。本PRが非著者 family review を通って `main` に merge された時点で凍結成立 |
