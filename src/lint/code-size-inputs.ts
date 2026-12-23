@@ -167,7 +167,8 @@ export function loadRenamedCodeFiles(
         toLogicalPath(field ?? "", harness),
       ) as [string, string];
       const related = classifyCodeFile(from) !== null || classifyCodeFile(to) !== null;
-      if (status.startsWith("R") && related) renames.push({ from, to });
+      // 論理名が同じ rename は配置の移動だけなので、rename として扱わない (logical-path-roots.md §5.1)。
+      if (status.startsWith("R") && related && from !== to) renames.push({ from, to });
       index += 3;
     } else {
       index += 2;
