@@ -1,7 +1,7 @@
 ---
 layer: L6
 artifact_type: design_doc
-status: confirmed
+status: draft
 sub_doc: function-spec
 artifact_role: topic_vmodel_layer_registry
 pair_artifact: docs/test-design/harness/L7-vmodel-layer-registry-test-design.md
@@ -55,7 +55,7 @@ retired_layers:
 - 層名の期待値: L7 単体テスト、L8 仕様書作成 (as-built)、L9 結合テスト、L10 システムテスト、L11 UX 検証、L12 受入 (UAT を含む)、L13 デプロイ後検証、L14 運用検証。
 - `v31_layers` の期待値 (凍結表): L7 → [L7]、L8 → []、L9 → [L8]、L10 → [L9]、L11 → [L10]、L12 → [L11, L12]、L13 → [L13]、L14 → [L14]。各要素は `vmodel-contract.yaml` の層に実在すること。
 - 凍結する対は 3 つだけ: L5 ↔ L9、L4 ↔ L10、L8 ↔ {L4, L5, L6}。L6 ↔ L7 など FR-066 が明記しない対は宣言してはならない (凍結表の「今回は確定せず、工程 ⑥」)。
-- `split_into` の層の集合は、`vmodel-contract.yaml` の v3.1 L11 の `pair_layers` (L1・L3・L4・L5・L6・L7) と一致する。`review_gate` は、契約のその層の `gate` と同じ値である (新しい gate id を作らない)。
+- `split_into` の層の集合と gate は契約 compiler の schema/version に従う。schema v1 と path-only schema v2 は、契約 L11 の `pair_layers` (L1・L3・L4・L5・L6・L7) を分割先集合として使う。最終 schema v2 は、L12 の `legacy_obligations` に `source_gate: G11` かつ `source_layer: L11` の obligation がある場合に限り、同じ L12 の `pair_reciprocity_exception_contracts.allowed_pair_layers` (L1・L3・L4・L5・L6・L7) を分割先集合として使う。片方の source marker が欠ける、別値である、または exception 集合が凍結集合と一致しない入力は拒否する。どの版でも各 split target の `review_gate` はその契約層の `gate` と一致する (新しい gate id を作らない)。この例外集合は L12 formal `pair_layers` ではなく、`layer-gate-transition.md` §3 の旧 G11 由来の証跡保持である。
 
 ## 4. 検査と finding
 
@@ -72,7 +72,7 @@ retired_layers:
 | `lr.pair_missing:<A>-<B>` / `lr.pair_unexpected:<A>-<B>` | 凍結した 3 つの対の欠落、凍結外の対の宣言 |
 | `lr.pair_not_reciprocal:<A>-<B>` | 片側だけが対を宣言している (右腕の `pairs` と `left_arm_pairs` の突き合わせ) |
 | `lr.general_review_remains:<L>` | v4 の層に総合レビューの層・名称が残っている、または `retired_layers` に v3.1 の L11 の記載が無い |
-| `lr.review_gate_missing:<L>` / `lr.review_gate_unknown:<L>` / `lr.review_gate_mismatch:<L>` | 分割先の層の欠落、契約の L11 の対象外の層、契約の gate と違う `review_gate` |
+| `lr.review_gate_missing:<L>` / `lr.review_gate_unknown:<L>` / `lr.review_gate_mismatch:<L>` | 分割先の層の欠落、版ごとの正本集合に無い層、契約の gate と違う `review_gate` |
 
 finding は `code:` の文字列で辞書順に返す。メッセージは「何が、どの値で、どの値を期待したか」を 1 行で書く (例 `lr.name_mismatch:L10 actual=総合テスト expected=システムテスト`)。
 
@@ -92,7 +92,7 @@ finding は `code:` の文字列で辞書順に返す。メッセージは「何
 
 | Function | Signature | pre | post | invariant | oracle |
 |---|---|---|---|---|---|
-| `checkLayerRegistry` | `checkLayerRegistry(input: { registry: unknown, contract: unknown }) => LayerRegistryResult` | 2 つとも YAML の parse 結果 (未検証) | `{ ok: boolean, findings: string[] }`。`ok` は finding が 0 件のときだけ true。finding は §4 の閉じた一覧で辞書順 | 例外を投げず、入力を書き換えず、file を読まない。同じ入力は同じ出力 | U-LRG-001〜019、021、022 |
+| `checkLayerRegistry` | `checkLayerRegistry(input: { registry: unknown, contract: unknown }) => LayerRegistryResult` | 2 つとも YAML の parse 結果 (未検証) | `{ ok: boolean, findings: string[] }`。`ok` は finding が 0 件のときだけ true。finding は §4 の閉じた一覧で辞書順 | 例外を投げず、入力を書き換えず、file を読まない。同じ入力は同じ出力 | U-LRG-001〜019、021、022、024〜030 |
 | `loadLayerRegistryInputs` | `loadLayerRegistryInputs(repoRoot: string) => { registry: unknown, contract: unknown }` | `repoRoot` が repo のルート | §5 の 2 file を読んで parse した値を返す。読めなければ `LayerRegistryUnreadable` を投げる | この 2 file 以外を読まない | U-LRG-020、022、023 |
 | `checkLayerRegistryDoctor` | `checkLayerRegistryDoctor(repoRoot: string) => { messages: string[], ok: boolean }` | なし | §5 の形式で報告する。loader の失敗は `ok: false` | pass を既定にしない (fail-close) | U-LRG-020 |
 
