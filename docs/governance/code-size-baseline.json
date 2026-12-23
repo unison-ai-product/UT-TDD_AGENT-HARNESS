@@ -44,7 +44,7 @@
   "src/state-db/stop-refresh-coordinator.ts": { "lines": 602, "functionExcess": null },
   "src/state-db/token-tracker.ts": { "lines": 638, "functionExcess": null },
   "src/team/model-policy.ts": { "lines": 551, "functionExcess": null },
-  "src/vmodel/lint.ts": { "lines": 693, "functionExcess": null },
+  "src/vmodel/lint.ts": { "lines": 690, "functionExcess": null },
   "src/workflow/contracts.ts": { "lines": 502, "functionExcess": null },
   "src/workflow/routing-contracts.ts": { "lines": 612, "functionExcess": 15 },
   "tests/agent-guard-delegation-boundary.test.ts": { "lines": 775, "functionExcess": null },
