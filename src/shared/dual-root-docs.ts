@@ -30,8 +30,12 @@ function placeByRow(row: TargetPlacementRow, path: string): string | null {
   return `${row.target}${path.slice(row.source.length)}`;
 }
 
-/** 旧配置の root (例: `docs/governance`) を、旧 → 新の順に両 root で返す。 */
-export function dualRootDirs(oldRel: string): readonly [string, string] {
+/**
+ * 旧配置の root (例: `docs/governance`) を、旧 → 新の順に両 root で返す。再編の変換で新の形に
+ * 書き換わった値を渡しても同じ組を返す (logical-path-roots.md §4)。
+ */
+export function dualRootDirs(rel: string): readonly [string, string] {
+  const oldRel = rel.startsWith(NEW_ROOT_PREFIX) ? rel.slice(NEW_ROOT_PREFIX.length) : rel;
   return [oldRel, `${NEW_ROOT_PREFIX}${oldRel}`];
 }
 
