@@ -1,7 +1,8 @@
 import { readdirSync, readFileSync } from "node:fs";
-import { join, relative } from "node:path";
+import { join, posix, relative } from "node:path";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
+import { delegatedCleanupContract, worker } from "./support/delegated-cleanup-fixtures.ts";
 
 function createsPersistedHarnessDb(path: string, source: string): boolean {
   const file = ts.createSourceFile(path, source, ts.ScriptTarget.ES2022, true, ts.ScriptKind.TS);
@@ -197,7 +198,9 @@ function hasLiveCleanupCall(path: string, source: string): boolean {
     if (
       !ts.isImportDeclaration(statement) ||
       !ts.isStringLiteralLike(statement.moduleSpecifier) ||
-      !/(?:^|\/)support\/temp-tree(?:\.ts)?$/.test(statement.moduleSpecifier.text) ||
+      !/(?:^|\/)support\/temp-tree(?:\.ts)?$/.test(
+        posix.join(posix.dirname(path), statement.moduleSpecifier.text),
+      ) ||
       !statement.importClause?.namedBindings ||
       !ts.isNamedImports(statement.importClause.namedBindings)
     )
@@ -264,13 +267,6 @@ function hasLiveCleanupCall(path: string, source: string): boolean {
   };
   visit(file);
   return found;
-}
-
-function delegatedCleanupContract(source: string): { ownerPath: string; rootEnv: string } | null {
-  const match = source.match(
-    /^\s*\/\/\s*ut-tdd:cleanup-owner=(tests\/[a-z0-9./-]+\.test\.ts);root-env=([A-Z][A-Z0-9_]*)\s*$/m,
-  );
-  return match ? { ownerPath: match[1], rootEnv: match[2] } : null;
 }
 
 function hasDelegatedCleanupBinding(
@@ -512,32 +508,31 @@ describe("persistent harness DB cleanup contract", () => {
         "// ut-tdd:cleanup-owner=../outside.test.ts;root-env=UT_TDD_REPO\nopenHarnessDb(path);",
       ),
     ).toBeNull();
-    const owner =
-      "const repo = 'tmp'; const worker = join('tests', 'db-worker.ts'); spawn(node, [runner, worker], { env: { UT_TDD_REPO: repo } }); removeTestTree(repo);";
+    const owner = `const repo = 'tmp'; const worker = ${worker.join}; spawn(node, [runner, worker], { env: { UT_TDD_REPO: repo } }); removeTestTree(repo);`;
     expect(
-      hasDelegatedCleanupBinding("tests/owner.test.ts", owner, "tests/db-worker.ts", "UT_TDD_REPO"),
+      hasDelegatedCleanupBinding("tests/owner.test.ts", owner, worker.path, "UT_TDD_REPO"),
     ).toBe(true);
     expect(
       hasDelegatedCleanupBinding(
         "tests/owner.test.ts",
-        owner.replace("join('tests', 'db-worker.ts')", "join('tests', 'evil', 'db-worker.ts')"),
-        "tests/db-worker.ts",
+        owner.replace(worker.join, worker.nestedEvilJoin),
+        worker.path,
         "UT_TDD_REPO",
       ),
     ).toBe(false);
     expect(
       hasDelegatedCleanupBinding(
         "tests/owner.test.ts",
-        "const repo = 'tmp'; { const worker = join('tests', 'db-worker.ts'); } { const worker = join('tests', 'evil.ts'); spawn(node, [runner, worker], { env: { UT_TDD_REPO: repo } }); } removeTestTree(repo);",
-        "tests/db-worker.ts",
+        `const repo = 'tmp'; { const worker = ${worker.join}; } { const worker = ${worker.evilJoin}; spawn(node, [runner, worker], { env: { UT_TDD_REPO: repo } }); } removeTestTree(repo);`,
+        worker.path,
         "UT_TDD_REPO",
       ),
     ).toBe(false);
     expect(
       hasDelegatedCleanupBinding(
         "tests/owner.test.ts",
-        "const repo = 'tmp'; const worker = join('tests', 'db-worker.ts'); { const repo = 'other'; spawn(node, [runner, worker], { env: { UT_TDD_REPO: repo } }); } removeTestTree(repo);",
-        "tests/db-worker.ts",
+        `const repo = 'tmp'; const worker = ${worker.join}; { const repo = 'other'; spawn(node, [runner, worker], { env: { UT_TDD_REPO: repo } }); } removeTestTree(repo);`,
+        worker.path,
         "UT_TDD_REPO",
       ),
     ).toBe(false);
@@ -545,10 +540,10 @@ describe("persistent harness DB cleanup contract", () => {
       hasDelegatedCleanupBinding(
         "tests/owner.test.ts",
         owner.replace(
-          "const worker = join('tests', 'db-worker.ts');",
-          "let worker = join('tests', 'db-worker.ts'); worker = join('tests', 'evil.ts');",
+          `const worker = ${worker.join};`,
+          `let worker = ${worker.join}; worker = ${worker.evilJoin};`,
         ),
-        "tests/db-worker.ts",
+        worker.path,
         "UT_TDD_REPO",
       ),
     ).toBe(false);
@@ -559,7 +554,7 @@ describe("persistent harness DB cleanup contract", () => {
           .replace("UT_TDD_REPO: repo", "UT_TDD_REPO: root")
           .replace("const worker =", "let root = repo; const worker =")
           .replace("removeTestTree(repo)", "root = otherRoot; removeTestTree(root)"),
-        "tests/db-worker.ts",
+        worker.path,
         "UT_TDD_REPO",
       ),
     ).toBe(false);
@@ -567,7 +562,7 @@ describe("persistent harness DB cleanup contract", () => {
       hasDelegatedCleanupBinding(
         "tests/owner.test.ts",
         owner.replace("removeTestTree(repo)", "removeTestTree(otherRoot)"),
-        "tests/db-worker.ts",
+        worker.path,
         "UT_TDD_REPO",
       ),
     ).toBe(false);
@@ -575,7 +570,7 @@ describe("persistent harness DB cleanup contract", () => {
       hasDelegatedCleanupBinding(
         "tests/owner.test.ts",
         owner.replace("removeTestTree(repo)", "if (false) removeTestTree(repo)"),
-        "tests/db-worker.ts",
+        worker.path,
         "UT_TDD_REPO",
       ),
     ).toBe(false);
