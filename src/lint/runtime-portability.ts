@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { resolveDualRootFile } from "../shared/dual-root-docs.ts";
+import { logicalName } from "../shared/logical-scan.ts";
 import { LEGACY_SOURCE_REPO } from "./personal-path.ts";
 import { ALLOWED_NODE_SCRIPTS } from "./runtime-portability-script-policy.ts";
 import { normalizePath } from "./shared.ts";
@@ -9,6 +10,8 @@ import { normalizePath } from "./shared.ts";
 export interface RuntimePortabilityDoc {
   path: string;
   text: string;
+  /** 本体で移動先の path を読んだときの論理名。規則はこの名前で当て、違反には path を出す。 */
+  logicalPath?: string;
 }
 
 export interface RuntimePortabilityViolation {
@@ -24,11 +27,14 @@ export interface RuntimePortabilityResult {
   ok: boolean;
 }
 
-const ALLOWED_SCRIPT_WRAPPERS = new Set([
-  "scripts/ut-tdd",
-  "scripts/ut-tdd.ps1",
-  "scripts/run-vitest-snapshot.ts",
-]);
+// 走査した path の論理名と照合するので、定数の path も論理名にそろえる (logical-scan.ts)。
+const SCRIPTS_DIR = logicalName("scripts/");
+const TESTS_DIR = logicalName("tests/");
+const VITEST_SNAPSHOT_RUNNER = logicalName("scripts/run-vitest-snapshot.ts");
+const ALLOWED_SCRIPT_WRAPPERS = new Set(
+  ["scripts/ut-tdd", "scripts/ut-tdd.ps1", VITEST_SNAPSHOT_RUNNER].map(logicalName),
+);
+const APPROVED_NODE_SCRIPTS = new Set([...ALLOWED_NODE_SCRIPTS].map(logicalName));
 const VITEST_ENTRYPOINT = /\b(?:vitest\s+run|scripts[\\/]run-vitest-snapshot\.ts)\b/;
 
 function usesVitestEntrypoint(
@@ -45,10 +51,12 @@ function usesVitestEntrypoint(
 // git client-side hook entrypoints (PLAN-L7-260 §4, PLAN-L7-424 Step 2 が想定する置き場)。
 // Core scanner logic stays in src/lint/secret-scan.ts, enforced by the two narrow git-hook rules below.
 const ALLOWED_GIT_HOOK_ENTRYPOINTS = new Set(
-  ["commit-msg", "pre-push", "secret-scan-diff.ts"].map((name) => `scripts/git-hooks/${name}`),
+  ["commit-msg", "pre-push", "secret-scan-diff.ts"].map((name) =>
+    logicalName(`scripts/git-hooks/${name}`),
+  ),
 );
-const GIT_HOOK_SCANNER_PATH = "scripts/git-hooks/secret-scan-diff.ts";
-const GIT_HOOK_DISPATCHER_PATH = "scripts/git-hooks/pre-push";
+const GIT_HOOK_SCANNER_PATH = logicalName("scripts/git-hooks/secret-scan-diff.ts");
+const GIT_HOOK_DISPATCHER_PATH = logicalName("scripts/git-hooks/pre-push");
 const CORE_FILE_PATTERN = /\.(?:ts|gitkeep)$/;
 const HOOK_FILE_PATTERN = /\.ts$/;
 const DISALLOWED_RUNTIME_FILE_PATTERN = /\.(?:py|sh|bash|js|mjs|cjs)$/;
@@ -342,7 +350,7 @@ function reportGitHookEntrypoint(path: string, text: string, report: ReportViola
   }
 }
 
-function reportBunUsage(path: string, text: string, report: ReportViolation): void {
+function reportBunUsage(doc: RuntimePortabilityDoc, path: string, report: ReportViolation): void {
   // 行単位で全件数える (exit criteria のカウンタ用途、B-4)。scope は shell wrapper
   // (scripts/ut-tdd 等の非 .ts) と tests/ を含む — tests 側 launcher の bun 再流入も
   // fail-close する (freeze の fixture 例外は上の allowlist に path 完全一致で帰属)。
@@ -366,10 +374,11 @@ function reportBunUsage(path: string, text: string, report: ReportViolation): vo
       "New Bun global API references are fail-closed; Node is the runtime authority (PLAN-L7-462 step 3, Issue #134).",
     ],
   ];
-  const lines = text.split(/\r?\n/);
+  const lines = doc.text.split(/\r?\n/);
   for (const [pattern, allowlist, rule, message] of bunRules) {
     // pin (許容 debt 行数) を超えた行だけを違反にする。非収載 path は pin=0 で全行 fail-close。
-    const pinned = allowlist.get(path) ?? 0;
+    // 許容の表は再編の変換で path が変わりうるので、実際の path と論理名の両方で引く。
+    const pinned = allowlist.get(normalizePath(doc.path)) ?? allowlist.get(path) ?? 0;
     let seen = 0;
     for (let i = 0; i < lines.length; i += 1) {
       if (pattern.test(lines[i])) {
@@ -383,8 +392,8 @@ function reportBunUsage(path: string, text: string, report: ReportViolation): vo
 }
 
 function analyzeRuntimeDoc(doc: RuntimePortabilityDoc): RuntimePortabilityViolation[] {
-  const path = normalizePath(doc.path);
-  const { violations, report } = violationReport(path);
+  const path = doc.logicalPath ?? normalizePath(doc.path);
+  const { violations, report } = violationReport(normalizePath(doc.path));
   if (path.startsWith("src/") && !CORE_FILE_PATTERN.test(path)) {
     report(
       "core-non-typescript-file",
@@ -404,9 +413,9 @@ function analyzeRuntimeDoc(doc: RuntimePortabilityDoc): RuntimePortabilityViolat
     );
   }
   if (
-    path.startsWith("scripts/") &&
+    path.startsWith(SCRIPTS_DIR) &&
     !ALLOWED_SCRIPT_WRAPPERS.has(path) &&
-    !ALLOWED_NODE_SCRIPTS.has(path) &&
+    !APPROVED_NODE_SCRIPTS.has(path) &&
     !ALLOWED_GIT_HOOK_ENTRYPOINTS.has(path)
   ) {
     report(
@@ -415,7 +424,7 @@ function analyzeRuntimeDoc(doc: RuntimePortabilityDoc): RuntimePortabilityViolat
     );
   }
   reportGitHookEntrypoint(path, doc.text, report);
-  if (ALLOWED_SCRIPT_WRAPPERS.has(path) && path !== "scripts/run-vitest-snapshot.ts") {
+  if (ALLOWED_SCRIPT_WRAPPERS.has(path) && path !== VITEST_SNAPSHOT_RUNNER) {
     const lines = scriptNonCommentLines(doc.text);
     if (
       lines.length > 12 ||
@@ -449,12 +458,12 @@ function analyzeRuntimeDoc(doc: RuntimePortabilityDoc): RuntimePortabilityViolat
   if (
     path.startsWith("src/") ||
     path.startsWith(".claude/hooks/") ||
-    path.startsWith("scripts/") ||
-    path.startsWith("tests/")
+    path.startsWith(SCRIPTS_DIR) ||
+    path.startsWith(TESTS_DIR)
   ) {
-    reportBunUsage(path, doc.text, report);
+    reportBunUsage(doc, path, report);
   }
-  if (!path.startsWith("tests/") && LOCAL_ABSOLUTE_PATH_PATTERN.test(doc.text)) {
+  if (!path.startsWith(TESTS_DIR) && LOCAL_ABSOLUTE_PATH_PATTERN.test(doc.text)) {
     report(
       "local-absolute-path",
       "Current runtime surfaces must not embed user-local absolute paths.",
@@ -462,7 +471,9 @@ function analyzeRuntimeDoc(doc: RuntimePortabilityDoc): RuntimePortabilityViolat
     );
   }
   if (
-    (path.startsWith("src/") || path.startsWith(".claude/hooks/") || path.startsWith("scripts/")) &&
+    (path.startsWith("src/") ||
+      path.startsWith(".claude/hooks/") ||
+      path.startsWith(SCRIPTS_DIR)) &&
     LEGACY_RUNTIME_MARKER_PATTERN.test(doc.text)
   ) {
     report(

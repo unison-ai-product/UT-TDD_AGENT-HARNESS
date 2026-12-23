@@ -13,9 +13,11 @@
  *
  * 純関数 (analyzeImportSpecifiers) + I/O loader (loadImportSpecifierInput) を分離 (lint 共通様式)。
  */
-import { readdirSync, readFileSync, statSync } from "node:fs";
+
+import { readFileSync, statSync } from "node:fs";
 import { join, posix } from "node:path";
 import ts from "typescript";
+import { listScopeFiles } from "../shared/logical-scan.ts";
 
 export const IMPORT_SPECIFIER_SCOPES = ["src", "tests", "scripts", ".claude/hooks"] as const;
 
@@ -147,24 +149,9 @@ export function analyzeImportSpecifiers(input: ImportSpecifierInput): ImportSpec
   return { checked: input.docs.length, specifiers, violations, ok: violations.length === 0 };
 }
 
-function walk(root: string, dir: string, out: string[]): void {
-  for (const entry of readdirSync(join(root, dir))) {
-    const rel = `${dir}/${entry}`;
-    const stat = statSync(join(root, rel));
-    if (stat.isDirectory()) walk(root, rel, out);
-    else out.push(rel);
-  }
-}
-
 export function loadImportSpecifierInput(repoRoot: string): ImportSpecifierInput {
-  const all: string[] = [];
-  for (const scope of IMPORT_SPECIFIER_SCOPES) {
-    try {
-      walk(repoRoot, scope, all);
-    } catch {
-      // scope が無い checkout (Pack 等) は skip (fail-open ではなく対象不在)。
-    }
-  }
+  // scope が無い checkout (Pack 等) は対象なし。本体の tests・scripts が無ければ例外になる。
+  const all = IMPORT_SPECIFIER_SCOPES.flatMap((scope) => listScopeFiles(repoRoot, scope, /./));
   const files = new Set(all);
   const docs = all
     .filter((p) => p.endsWith(".ts"))
