@@ -4,7 +4,11 @@ import { fileURLToPath } from "node:url";
 import { resolveDualRootFile } from "../shared/dual-root-docs.ts";
 import { logicalCommand, logicalName } from "../shared/logical-scan.ts";
 import { LEGACY_SOURCE_REPO } from "./personal-path.ts";
-import { ALLOWED_NODE_SCRIPTS } from "./runtime-portability-script-policy.ts";
+import {
+  ALLOWED_NODE_SCRIPTS,
+  runsNodeBuilder,
+  runsVitest,
+} from "./runtime-portability-script-policy.ts";
 import { normalizePath } from "./shared.ts";
 
 export interface RuntimePortabilityDoc {
@@ -35,19 +39,6 @@ const ALLOWED_SCRIPT_WRAPPERS = new Set(
   ["scripts/ut-tdd", "scripts/ut-tdd.ps1", VITEST_SNAPSHOT_RUNNER].map(logicalName),
 );
 const APPROVED_NODE_SCRIPTS = new Set([...ALLOWED_NODE_SCRIPTS].map(logicalName));
-const NODE_BUILDER = logicalName("scripts/build-node.mjs");
-
-function runsVitest(script: string): boolean {
-  const command = logicalCommand(script);
-  return /\bvitest\s+run\b/.test(command) || command.includes(VITEST_SNAPSHOT_RUNNER);
-}
-
-function runsNodeBuilder(script: string): boolean {
-  return [...logicalCommand(script).matchAll(/\bnode\s+(\S+)/g)].some(
-    ([, path]) => path === NODE_BUILDER,
-  );
-}
-
 function usesVitestEntrypoint(
   script: string | undefined,
   scripts: Record<string, string> | undefined,

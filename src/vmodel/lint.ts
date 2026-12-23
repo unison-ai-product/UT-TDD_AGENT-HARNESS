@@ -19,6 +19,7 @@ import {
   listVModelDocPaths,
   resolveVModelRoots,
 } from "../shared/design-root.ts";
+import { logicalName, readOptionalDoc } from "../shared/logical-scan.ts";
 
 export interface PairDoc {
   /** repo 相対 path (forward slash 正規化)。 */
@@ -263,7 +264,7 @@ const REQUIRED_L2_PROTOTYPE_DOCS = [
   "docs/design/harness/L2-screen/screen-list.md",
   "docs/design/harness/L2-screen/ui-element.md",
   "docs/design/harness/L2-screen/wireframe.md",
-] as const;
+].map(logicalName);
 
 const REQUIRED_L5_VERIFICATION_DOCS = [
   "docs/design/harness/L5-detailed-design/if-detail.md",
@@ -271,11 +272,11 @@ const REQUIRED_L5_VERIFICATION_DOCS = [
   "docs/design/harness/L5-detailed-design/module-decomposition.md",
   "docs/design/harness/L5-detailed-design/physical-data.md",
   "docs/design/harness/L5-detailed-design/ui-detail.md",
-] as const;
+].map(logicalName);
 
-const L2_TEST_DESIGN = "docs/test-design/harness/L10-ux-validation-test-design.md";
-const L5_TEST_DESIGN = "docs/test-design/harness/L8-integration-test-design.md";
-const L5_DESIGN_DIR = "docs/design/harness/L5-detailed-design/";
+const L2_TEST_DESIGN = logicalName("docs/test-design/harness/L10-ux-validation-test-design.md");
+const L5_TEST_DESIGN = logicalName("docs/test-design/harness/L8-integration-test-design.md");
+const L5_DESIGN_DIR = logicalName("docs/design/harness/L5-detailed-design/");
 
 function normalizedStatus(doc: PairDoc | undefined): string {
   return stripInlineComment(doc?.status ?? "").toLowerCase();
@@ -296,7 +297,8 @@ function hasGwtTable(doc: PairDoc | undefined): boolean {
 }
 
 export function analyzeForwardFreezeContracts(docs: PairDoc[]): ForwardFreezeContractResult {
-  const byPath = new Map(docs.map((d) => [d.path, d]));
+  // frontmatter の path も定数も論理名にそろえて照合する。
+  const byPath = new Map(docs.map((d) => [logicalName(d.path), d]));
   const violations: ForwardFreezeContractViolation[] = [];
 
   for (const path of REQUIRED_L2_PROTOTYPE_DOCS) {
@@ -312,7 +314,7 @@ export function analyzeForwardFreezeContracts(docs: PairDoc[]): ForwardFreezeCon
         detail: doc.status ?? "missing status",
       });
     }
-    if (doc.pairArtifact !== L2_TEST_DESIGN) {
+    if (logicalName(doc.pairArtifact ?? "") !== L2_TEST_DESIGN) {
       violations.push({
         path,
         reason: "l2-pair-mismatch",
@@ -348,7 +350,7 @@ export function analyzeForwardFreezeContracts(docs: PairDoc[]): ForwardFreezeCon
         detail: doc.status ?? "missing status",
       });
     }
-    if (doc.pairArtifact !== L5_TEST_DESIGN) {
+    if (logicalName(doc.pairArtifact ?? "") !== L5_TEST_DESIGN) {
       violations.push({
         path,
         reason: "l5-pair-mismatch",
@@ -379,7 +381,7 @@ export function analyzeForwardFreezeContracts(docs: PairDoc[]): ForwardFreezeCon
         detail: l8.status ?? "missing status",
       });
     }
-    if (l8.pairArtifact !== L5_DESIGN_DIR) {
+    if (logicalName(l8.pairArtifact ?? "") !== L5_DESIGN_DIR) {
       violations.push({
         path: L5_TEST_DESIGN,
         reason: "l8-pair-mismatch",
@@ -512,13 +514,7 @@ function missingMarkers(content: string | null, markers: readonly string[]): str
 export function loadRefactorQaReleaseContractInput(
   repoRoot: string = process.cwd(),
 ): RefactorQaReleaseContractInput {
-  const read = (path: string): string | null => {
-    try {
-      return readFileSync(join(repoRoot, path), "utf8");
-    } catch {
-      return null;
-    }
-  };
+  const read = (path: string): string | null => readOptionalDoc(repoRoot, path);
   return {
     authoringSource: read(REFACTOR_QA_AUTHORING_SOURCE),
     refactorProcess: read(REFACTOR_PROCESS_DOC),

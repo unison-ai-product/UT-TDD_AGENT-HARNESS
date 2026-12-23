@@ -1,5 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { logicalDocFile, logicalDocPath } from "../shared/logical-scan.ts";
 import { pathExistsInsideRepo } from "./shared.ts";
 
 export interface G8IntegrationWorkflowInput {
@@ -99,10 +100,16 @@ export function loadG8IntegrationWorkflowInput(
   return {
     repoRoot,
     l8TestDesign: readFileSync(
-      resolve(repoRoot, "docs/test-design/harness/L8-integration-test-design.md"),
+      resolve(
+        repoRoot,
+        logicalDocPath(repoRoot, "docs/test-design/harness/L8-integration-test-design.md"),
+      ),
       "utf8",
     ),
-    gatesMd: readFileSync(resolve(repoRoot, "docs/process/gates.md"), "utf8"),
+    gatesMd: readFileSync(
+      resolve(repoRoot, logicalDocPath(repoRoot, "docs/process/gates.md")),
+      "utf8",
+    ),
     evidenceManifests: loadG8IntegrationEvidenceManifests(repoRoot),
   };
 }
@@ -399,7 +406,7 @@ export function g8IntegrationWorkflowMessages(result: G8IntegrationWorkflowResul
 
 export function canLoadG8IntegrationWorkflowInput(repoRoot: string): boolean {
   return (
-    existsSync(resolve(repoRoot, "docs/test-design/harness/L8-integration-test-design.md")) &&
-    existsSync(resolve(repoRoot, "docs/process/gates.md"))
+    logicalDocFile(repoRoot, "docs/test-design/harness/L8-integration-test-design.md") !== null &&
+    logicalDocFile(repoRoot, "docs/process/gates.md") !== null
   );
 }
