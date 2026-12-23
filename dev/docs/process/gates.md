@@ -11,6 +11,12 @@ PLAN-REVERSE-130-right-arm-gate-planning. `right-arm-gate-planning` is the
 doctor hard gate that prevents the G8-G14 carry from returning to an unplanned
 state.
 
+層番号切替 (#2848) 後の読み方: 以下の G8-WORKFLOW / G9-WORKFLOW / G10-WORKFLOW の節に書く
+G8 / G9 / G10 は、証跡 manifest が持つ元の gate ID (切替前の番号) である。切替後に実行する gate は、
+順に G9 (結合テスト) / G10 (システムテスト) / G11 (UX 検証) になる。manifest の `gate` 値と証跡の置き場は
+書き換えない (`dev/docs/design/harness/L6-function-design/layer-gate-transition.md` §3)。切替後の G8 は
+設計差分の突合で、これらの workflow の結果では代替しない。
+
 G8-WORKFLOW minimum mechanization (PLAN-L8 ascent): G8 is no longer closed by
 IT-* row presence alone. A passing G8 slice requires an integration evidence
 manifest, selected IT-* coverage, executable test procedures, and explicit
@@ -70,19 +76,19 @@ granularity is `docs/design/harness/L10-ux/visual-design.md` §6 G10-WORKFLOW.
 | **G1** | L1 完了 | 3 sub-gate 全通過: G1-content (5 sub-doc 揃い) / G1-pair (L1↔L14 OT ペア孤児 0) / G1-trace (BR/UX→画面 trace) | block → 当該 sub-gate へ戻る (fail-close、§2.2) |
 | **G2** | L2 完了 | ワイヤーモック / 画面要求凍結 | block → L2 修正 |
 | **G3** | L3 完了 | FR+AC ⇔ 受入テスト設計 ペア凍結 / AC 不在 → fail | block → L3 修正 |
-| **G4** | L4 完了 | アーキ/ADR ⇔ 総合テスト設計 ペア凍結 | block → L4 修正 |
+| **G4** | L4 完了 | アーキ/ADR ⇔ システムテスト設計 ペア凍結 | block → L4 修正 |
 | **G5** | L5 完了 | D-API/D-DB/D-CONTRACT ⇔ 結合テスト設計 凍結 (API/Schema Freeze) | block → L5 修正 |
 | **G6** | L6 完了 | 関数 signature + WBS ⇔ 単体テスト設計 凍結 | block → L6 修正 |
 | **G7** | L7 完了 | 4 artifact trace freeze: ① 4 artifact 揃い / ② 必須 8 directed edge 全充足 / ③ coverage ≥ 80% — **3 条件いずれか欠落 → exit 1** (§2.2 R-C3 fix) | exit 1 → L7 差分修正 |
-| **G8** | L8 完了 | 結合テスト品質 (概念定義、機械化は将来 PLAN) | block → L8 修正 |
-| **G9** | L9 完了 | 総合テスト品質 (概念定義、機械化は将来 PLAN) | block → L9 修正 |
-| **G10** | L10 完了 | UX 磨き品質 + G10-WORKFLOW evidence manifest | block → L10 修正 |
-| **G11** | L11 完了 | 総合レビュー + UAT (概念定義) | block → L11 修正 |
-| **G12** | L12 完了 | デプロイ + 受入テスト通過 | block → L12 修正 |
+| **G8** | L8 完了 | 設計差分の突合 (discrepancy register の照合が `ok`) | block → 実装修正 / 設計の追補 / 設計判断へ上げる |
+| **G9** | L9 完了 | 結合テスト品質 + G8-WORKFLOW evidence manifest (元の gate ID は G8) | block → L9 修正 |
+| **G10** | L10 完了 | システムテスト品質 + G9-WORKFLOW evidence manifest (元の gate ID は G9) | block → L10 修正 |
+| **G11** | L11 完了 | UX 検証品質 + G10-WORKFLOW evidence manifest (元の gate ID は G10) | block → L11 修正 |
+| **G12** | L12 完了 | 受入テスト・デプロイ確認と、全体のトレース確認・UAT (旧 G11 の義務) の両方 | block → L12 修正 |
 | **G13** | L13 完了 | デプロイ後検証 (概念定義) | block → L13 修正 |
 | **G14** | L14 完了 | 運用検証 (概念定義) | block → L14 修正 |
 
-注: G8-G10 は minimum workflow lint + evidence manifest で機械化済み。G11-G14 の機械検証条件はまだ概念定義に留まる。残機械化は将来の個別 PLAN で詳細設計する (§2.2 末尾)。全 Reverse は confirmed 化済 (2026-06-04) で、G8-G14 機械化 route は `right-arm-gate-planning` で PLAN 参照を維持する。G1-G7 は §2.2 段階 A/B で機械化済み (または計画済み)。
+注: G8 は discrepancy register の照合、G9-G11 は minimum workflow lint + evidence manifest (元の gate ID は G8-G10) で機械化済み。G12-G14 の判定条件は `dev/docs/process/vmodel-contract.yaml` を正本とする。残機械化は将来の個別 PLAN で詳細設計する (§2.2 末尾)。全 Reverse は confirmed 化済 (2026-06-04) で、G8-G14 機械化 route は `right-arm-gate-planning` で PLAN 参照を維持する。G1-G7 は §2.2 段階 A/B で機械化済み (または計画済み)。
 
 > **正規式モデル (PLAN-RECOVERY-02、2026-06-04、非破壊)**: 各 gate の V-pair は対応する検証本質を凍結/検証する — L6 単体 / L5 結合 / L4 総合 / L3 本番受入 / L2 実データ検証 / L1 運用 / **L0 価値検証 (G0.5 + L14→L0 feedback、従来ペア無しの穴埋め)**。右腕 = データ実在性エスカレーション (合成→本番→運用→価値)。番号・既存ゲートは据え置き。正本 = gate-design.md / concept §2.3 / overview §4。
 
@@ -112,7 +118,7 @@ G7 は L7 実装完了の唯一の exit gate。以下 3 条件をすべて満た
 | **prod Incident** (`env=prod`) | オンコール + `tl` + `pm` の三者 | `env=prod` または `regression_prod` signal |
 | **config_drift Retrofit** | `tl` 単独 (環境影響限定) | `config_drift` signal の Retrofit 起動時 |
 | **L0 G0.5** (frontier-reviewer adversarial) | `frontier-reviewer` (別 runtime) | `hybrid` mode 時。`standalone`/`claude-only` 時は subagent self-review で代替 (§7.8.2) |
-| **L12 リリース承認** | `po` サインオフ必須 | デプロイ + 受入完了後の本番リリース |
+| **L12 リリース承認** | `po` サインオフ必須 | 受入とデプロイの完了後の本番リリース |
 
 ---
 
