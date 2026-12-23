@@ -2,7 +2,7 @@
 layer: L7
 executed_at_layer: L7
 artifact_type: test_design
-status: confirmed
+status: draft
 pair_artifact: docs/design/harness/L6-function-design/layer-gate-transition.md
 related_function: src/vmodel-contract/application/contract-compiler.ts
 issue: 2876
@@ -32,6 +32,7 @@ L6 の対: `docs/design/harness/L6-function-design/layer-gate-transition.md`。�
 | CANDIDATE-U-LGTRANS-011 | 6 検査のそれぞれに、旧 path を引用する記録を与える。(a) 引用先が旧配置にある、(b) 移動後の配置にある、(c) (b) から引用先 1 件だけを消す。G8/G9/G10 には、(d) 移動先 `dev/tests/...` を直接書いた記録と、(e) 元の path は repo 外に出るが、写した path は repo 内の実在 file になる `tests/../../a` も与える | (a) と (b) は違反 0 件で、読み取った引用の件数も同じ。(c) は消した引用についての既存の違反が出る。(d) は許可 prefix の違反、(e) は path 欠落の違反 | 6 検査のどれか 1 つで写しを使わない。写せれば実在しなくても通す。移動先の直接記述を許す。repo 外の判定を写した後の path だけで行う |
 | CANDIDATE-U-LGTRANS-012 | `cycle-p4-verification` と `l14-close-audit` に、1 行の中で実在する path と、どちらの配置にも無い旧 path の `tests/` の引用を並べた記録を与える。旧 path は、codemod が書き換えない形 (断片の結合) で test に書く | `missing_evidence_path` の違反が出て、`evidencePaths` に旧 path の引用が残る。移動後の tree でも同じ結果になる | 拾う条件の `"tests/"` が書き換わり、旧 path の引用が黙って照合から外れる (実在する path が残るので違反が出ない) |
 | CANDIDATE-U-LGTRANS-013 | `cycle-p4-verification` に、`.ut-tdd/harness.db` を引用する記録を与える。どの場合も DB file は置かない。旧配置と移動後の配置のそれぞれで、(a) `.ut-tdd/` と `src/state-db/projection-writer.ts` がある、(b) `projection-writer.ts` だけが無い、(c) `.ut-tdd/` だけが無い (記録は引数で渡す)。(d) (a) の tree で、`.ut-tdd/` の下の別の無い file を引用する | (a) は違反 0 件で、`evidencePaths` に DB の path が残る。(b)・(c)・(d) は `missing_evidence_path` | DB の判定も共通処理へ置き換え、再構築できる clean checkout で落ちる。再構築の条件を見ずに DB を常に実在扱いにする。例外を `.ut-tdd/` の他の path へ広げる |
+| CANDIDATE-U-LGTRANS-014 | 最終 v2 contract として `b1e21c4e8:dev/docs/process/vmodel-contract.yaml` を layer mapping 後の oracle に使う。v1 正本と H_move path-only 入力は不変比較する。新 G8 に register 判定を与え、integration 結果だけの入力も与える。新 G11 に UX manifest/results を与え、旧 trace/UAT 証跡だけの入力も与える。G12 の legacy G11 obligation から旧 G11 文書、manifest、`end_to_end_trace_review`、`po_uat_decision` を各々単独で除く | v1 と path-only は従来出力のまま。final v2 は新 G8 register `ok` でのみ通過し、integration-only は拒否。新 G11 は UX 証跡で通過し、trace/UAT-only は拒否。各 G12 欠落変異はすべて拒否し、旧 G11 obligation は G12 経由でのみ保全される | path-only v2 を final v2 として扱う、結合結果で新 G8 を通す、旧 G11 trace/UAT で新 G11 を通す、文書/manifest/artifact のいずれかを省略して G12 を通す |
 
 
 ## 対象範囲と上流判断候補

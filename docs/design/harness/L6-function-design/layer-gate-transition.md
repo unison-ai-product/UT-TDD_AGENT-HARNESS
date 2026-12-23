@@ -1,7 +1,7 @@
 ---
 layer: L6
 artifact_type: design_doc
-status: confirmed
+status: draft
 sub_doc: function-spec
 artifact_role: topic_layer_gate_transition
 pair_artifact: docs/test-design/harness/L7-layer-gate-transition-test-design.md
@@ -11,7 +11,7 @@ issue: 2876
 owner: PM
 ---
 
-> **L6 contract marker (draft)**
+> **L6 contract marker (draft; v1 and H_move path-only behavior remain unchanged)**
 >
 > | 関数 | Signature | pre | post | invariant | oracle |
 > |---|---|---|---|---|---|
@@ -58,7 +58,7 @@ owner: PM
 2. H_move を作る前に schema v2 対応を実装し、`compileRightArmContract` に version dispatch を追加する。この先行 compiler 実装中も正本 contract は v1 のまま通常 compile を通し、v1 branch の入力、出力、`docs/` のみの path 検査、L11/L13 例外を一切変えない。v2 branch は schema v2 の path-only旧 topology と最終 layer topology を扱う。切替前に両方の入力形と拒否境界を確かめ、対応完了まで H_move を作らない。
 3. #2323 が所有する四段階表に従って H_move を作る。H_move は凍結 move table と T0 から codemod が作る exact tree であり、実際の表に載る path `from` / `to` だけを機械的に適用する。現在の production-r2 表の7参照は test-design 5件移動・G11/G13 evidence 2件据置、TPR-079 を含む後続表では同じ7参照すべてが移動する。実際の件数・path は表の行から計算し、固定一覧や別の mapping に置き換えない。層番号、gate、契約 schema、approval、evidence は変更せず、H_move の `schema_version` は v1 のままにする。H_move の doctor/gate経路は契約YAML自体の path も凍結表の行から選ぶ。表の適用後に値をもう一度写し替えてはならず、T0 と表から独立に導いた期待値と H_move の保存値が一度の変換後に一致することを比較する。中間 path-only compiler 検査は、H_move tree の契約YAMLを表から特定した実pathで一度だけ読み、parseした一時 copy の `schema_version` だけ v2 にする。この copy を YAML text として既存 `loadCompiledRightArmRegistry(repoRoot, sourceText?)` の `sourceText` 引数へ渡し、doctor/gateの実経路から `compileRightArmContract` まで通す。他の契約値は H_move の読み取り結果を保ち、`governance_artifact` 等の path は実表の `from` / `to` に一致した値であることだけを照合する。この copy は検証用の純粋な入力であり、H_move の tree・codemod report・commit に書き戻さない。schema v1 の H_move を v1 compiler で通ったと主張しない。実経路が旧固定 `docs/process/vmodel-contract.yaml` を読む、pathを二度書き替える、または純関数だけ通って doctor/gate が落ちる場合は拒否する。
    production-r2 の現測定値は test-design 5件の移動先が `dev/docs/test-design/harness/L9-integration/L9-integration-test-design.md`、`dev/docs/test-design/harness/L10-system/L10-system-test-design.md`、`dev/docs/test-design/harness/L11-ux/L11-ux-validation-test-design.md`、`dev/docs/test-design/harness/L12-acceptance/L12-acceptance-test-design.md`、`dev/docs/test-design/harness/L14-operational/L14-vmodel-engine-swap-operational-test-design.md` で、G11/G13 evidence 2件は `docs/process/evidence/...` 据置である。これは r2 表だけの測定値で、後続表の期待値はその表自身の行から導く。
-4. H_move の検証完了後、#2323 の後続段階で層番号と契約を一度に切り替える。最終 schema v2 は新 L8 obligation、旧 L8/G8 integration→新 L9、旧 G11/G12→新 L12 の二証跡、L12 exception topology を検査する。L12 の top-level `pair_layers: [L3]` と L3 reciprocal `[L12]` は保持し、旧 G11 の `allowed_pair_layers` は別の legacy exception としてのみ許す。現行 `compileRightArmContract` はこの最終 topology をまだ受理しないので、v2 branch がその分岐を実装・検証するまでは最終 schema を有効化しない。G8 exit criterion は既存 discrepancy register の `ok` に結び付け、FR-067 の release 前照合を使う。RACI の現行 G8-G9 統合行は新 G8 discrepancy review と G9 integration に切り直し、G8 の A=tl を保つ。新しい変換器や状態保存の橋渡し機構は追加しない。
+4. H_move の検証完了後、#2323 の後続段階で層番号と契約を一度に切り替える。最終 schema v2 は新 L8 obligation、旧 L8/G8 integration→新 L9、旧 G9/G10/G11→新 G10/G11/G12、旧 G11/G12→新 L12 の二証跡、L12 exception topology を検査する。新 G8 の `discrepancy_register` は結合結果だけで代替できず、register `ok` と FR-067 release 前照合を要する。新 G11 は旧 G11 の trace/UAT 証跡だけでは通らず、新 G11 固有の UX artifact/evidence が必須である。L12 top-level `pair_layers: [L3]` と L3 reciprocal `[L12]` は保持し、旧 G11 の `allowed_pair_layers` は別の legacy exception としてのみ許す。旧 G11 の trace/UAT obligation は G12 の `legacy_obligations` から参照され、旧 G11 文書・manifest・各必須 artifact の欠落を G12 で拒否する。現行 `compileRightArmContract` が最終 topology を受理するのは v2 branch のみとし、v1 および H_move path-only の入力/出力・`docs/` 制約は変更しない。RACI の現行 G8-G9 統合行は新 G8 discrepancy review と G9 integration に切り直し、G8 の A=tl を保つ。新しい変換器や状態保存の橋渡し機構は追加しない。
 5. #2323 の四段階表に従い、H_move と層番号切替後 tree の両方を同じ T0・凍結表から生成して比較する。中間 v2 object はメモリ上だけで検査し、commit対象 tree には含めない。失敗時は変換前 tree へ戻し、部分適用状態を成功扱いしない。
 
 ## 3. 旧 G11/G12 と新 L12 の証跡保持
