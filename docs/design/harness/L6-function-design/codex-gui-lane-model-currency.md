@@ -1,7 +1,7 @@
 ---
 layer: L6
 artifact_type: design_doc
-status: confirmed
+status: draft
 sub_doc: function-spec
 artifact_role: topic_codex_gui_lane_model_currency
 pair_artifact: docs/test-design/harness/L7-codex-gui-lane-model-currency-test-design.md
@@ -90,6 +90,8 @@ hook の配線の範囲は次のとおりとする。
 2026-12-23 にこの PC で測ると、`hook user-prompt-submit` は対象外の thread で何も出さないときでも 1 回 8.8〜10.5 秒かかった (ほかの重い処理と並行中。同じ時の `node -e 0` は 0.65〜0.89 秒)。
 
 その間に残る影響は、配布先で動き続ける root lane が、自分のモデルが古くなったことを次の SessionStart まで知らされないことである。既知の最新より古い subagent の起動は、配布先でも §5 の検査が拒否する。この影響を残すのは配線までの間だけで、配布先を恒久の対象外とはしない。
+
+この repo の UserPromptSubmit は、CLI 全体を読み込まない専用の入口から動かす。入口は、対象の thread かどうかを先に確かめ、対象のときだけ知らせの処理を読み込む。標準入力が空のとき、JSON として読めないとき、処理が例外を出したときも、終了コード 0 で終わり、入力を止めない。対象外で何も出さないときに増える時間は、同じ条件で測った `node` の起動だけの時間の 2 倍以内を目標とする。
 
 配布先への配線 (#3073) は、次をすべて満たしてから行う。
 
@@ -188,7 +190,7 @@ oracle の `CANDIDATE-U-CXGUI-001`〜`016` の正本は L7 とする。
 
 - **GUI lane の指揮の系列 (PO の判断)**: 文書は Terra を指揮、Astra を「常用しない」とするが、実測では 2 本とも Astra で動いている。役割の表を実際に合わせるかは PO が決める。本書はどちらにも変えない。
 - GUI の画面から起動した thread での hook の発火と `tool_name` は、hook を変えて承認した後に 1 回確かめる。
-- この repo の UserPromptSubmit も、§4.1 の実測のとおり入力のたびに待ちが出る。hook の入口を軽くするか、頻度を下げるかを、所要時間を測って決める (#3073)。
+- この repo の UserPromptSubmit は、§4.1 の専用の入口で待ちを減らす。配布先で同じ入口を使えるかは、起動経路が違うので #3073 で測って決める。
 - 記録の期限の 7 日は、設計上の値で実測の根拠は無い。止まりすぎるなら見直す。
 
 `ut-tdd advisor --decision design --current-model claude-opus-5-6 --execute` → `claude-fable-5-2` (2026-12-22、exit 0) に §5 の案を相談した。骨格は妥当とされ、記録の期限、CLI の記録を使う順序、指定された ID を保存しないこと、取得の使い回しを採った。「実在しない ID が別のモデルに置き換わらないか」は、起動して確かめた (§2.2)。

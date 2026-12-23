@@ -4,7 +4,7 @@ layer: L7
 executed_at_layer: L7
 artifact_type: test_design
 pair_artifact: docs/design/harness/L6-function-design/codex-gui-lane-model-currency.md
-status: confirmed
+status: draft
 updated: 2026-12-22
 issue: 2939
 owner: PM
@@ -35,7 +35,7 @@ owner: PM
 | `CANDIDATE-U-CXGUI-008` | root の知らせ | 入力: root が (a) `gpt-6.2-astra` / `medium`、(b) `gpt-6.3-astra` / `low`、(c) `gpt-6.3-astra` / `medium`。期待: (a) は旧世代と選択欄の案内、(b) は基準外の effort、(c) は 4 系列の最新の ID だけ。どの文も、切り替えたとは書かない。反例: 系列の選び方を誤りとして出す実装。レベル: unit。 |
 | `CANDIDATE-U-CXGUI-009` | 繰り返しと変化 | 入力: 同じ session で UserPromptSubmit を 3 回。3 回目の前に Astra の最新が `gpt-6.4-astra` に変わる。期待: 1 回目に出て、2 回目は出ず、3 回目に旧世代の知らせが出る。対象はこの repo の配線とする。配布先の UserPromptSubmit は #3073 で扱い、それまでは `U-CGENI-010` の 0 件に従う。反例: 毎回出す実装、SessionStart でしか比べない実装。レベル: integration。 |
 | `CANDIDATE-U-CXGUI-010` | 対象の thread | 入力: `session_meta` が GUI の root、GUI の subagent、`codex_exec`。期待: 知らせは GUI の root だけに出る。反例: review の実行に知らせを混ぜる実装。レベル: unit。 |
-| `CANDIDATE-U-CXGUI-011` | 失敗と大きな transcript | 入力: (a) 記録が無く、最新を求められない、(b) 一覧を更新できず、記録は 3 日前、(c) (b) で、更新できなかった一覧にだけ記録より新しい ID がある、(d) transcript が無い、(e) 末尾 4 MB に `turn_context` が無い 10 MB の transcript。期待: hook は終了コード 0。(a) は「確かめられない」と出て ID は出ない。(b) と (c) は理由、直し方、「最新かは未確認」を添えた ID、一覧を最後に確かめた時刻が出る。(b) は、ID が同じでも、確かめられた状態から変わったときと、確かめ直せたときに出し直す。(c) は、時刻をその ID を確かめた時刻とは書かない。(d) と (e) は effort に触れない。反例: 全文を読む実装、古い ID や未確認の ID を最新として出す実装、記録の時刻を別の ID の確認時刻として出す実装。レベル: integration。 |
+| `CANDIDATE-U-CXGUI-011` | 失敗と大きな transcript | 入力: (a) 記録が無く、最新を求められない、(b) 一覧を更新できず、記録は 3 日前、(c) (b) で、記録の Astra は `gpt-6.3-astra`、更新できなかった一覧にだけ新しい `gpt-6.4-astra` がある、(d) transcript が無い、(e) 末尾 4 MB に `turn_context` が無い 10 MB の transcript、(f) 空の標準入力、JSON として読めない標準入力、処理の中の例外。期待: hook は終了コード 0。(a) は「確かめられない」と出て ID は出ない。(b) と (c) は理由、直し方、「最新かは未確認」を添えた ID、一覧を最後に確かめた時刻が出る。(b) は、ID が同じでも、確かめられた状態から変わったときと、確かめ直せたときに出し直す。(c) は、Astra の ID が `gpt-6.4-astra` で、記録の `gpt-6.3-astra` は今わかる ID として出ない。添える時刻は、記録を最後に `refreshed` で解決した 3 日前の時刻 (記録の `resolvedAt`) と一致し、`gpt-6.4-astra` を確かめた時刻とは書かない。(d) と (e) は effort に触れない。(f) は何も標準出力に出さない。反例: 記録の古い ID に固定し、未確認の表示と時刻だけを合わせる実装、 全文を読む実装、古い ID や未確認の ID を最新として出す実装、記録の時刻を別の ID の確認時刻として出す実装。レベル: integration。 |
 | `CANDIDATE-U-CXGUI-012` | 既定の設定と取得元 | 入力: 古い世代と `low` を既定に持つ `config.toml` で SessionStart。拡張機能の directory に 2 つの版を置く。期待: 既定についての知らせが出て、`config.toml` の bytes は変わらない。新しいほうの同梱 `codex` で一覧を取る。保存済みの結果が 1 時間以内なら取得は 0 回。反例: 利用者の設定を書き換える実装、npm の CLI の一覧を GUI に使う実装。レベル: integration。 |
 | `CANDIDATE-U-CXGUI-013` | 比べるものが無い | 入力: GUI と CLI の記録がどちらも無く、一覧の取得が (a) 時間切れ、(b) 非 0 終了、(c) 同梱の古い一覧だけを返す。それぞれに `gpt-5.6-luna` と `gpt-6-luna` を渡す。期待: すべて終了コード 2、理由は `codex_model_list_unavailable` で、直し方が出る。取得できるようになった後の `gpt-6-luna` は通る。反例: 最新が不明なら通す実装 (r2 の指摘)。レベル: integration。 |
 | `CANDIDATE-U-CXGUI-014` | 系列の削除、提供終了、期限切れ | 入力: (a) 最新の一覧から luna が消え、記録には `gpt-6-luna` がある。その検査の後、取得できない状態でもう一度渡す。(b) 取得できず、記録の提供終了日が過ぎている。(c) 取得できず、記録が 7 日より古い。それぞれに `gpt-6-luna` と `gpt-5.6-luna` を渡す。期待: すべて終了コード 2 で、順に `codex_model_series_not_listed`、`codex_model_latest_unavailable`、`codex_model_record_expired` と、その直し方が出る。反例: 解決の失敗を「不明」として通す実装、古い記録へ戻る実装。レベル: integration。 |
