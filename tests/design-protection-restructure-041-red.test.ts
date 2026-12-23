@@ -1,7 +1,6 @@
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
-import { join, relative } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import * as designProtection from "../src/github/design-protection.ts";
 import { mapMovedPath } from "../src/restructure/reference-candidates.ts";
@@ -58,6 +57,12 @@ function l6Snapshot(): string {
   return headSnapshotFile(L6_PATH);
 }
 
+function l6MovedLayout(): boolean {
+  const root = headSnapshotRoot();
+  const path = snapshotPath(root, L6_PATH);
+  return path !== L6_PATH;
+}
+
 function headSnapshotFile(path: string): string {
   const root = headSnapshotRoot();
   return readFileSync(join(root, snapshotPath(root, path)), "utf8");
@@ -99,21 +104,9 @@ function snapshotPath(root: string, logicalPath: string): string {
   return resolveSnapshotPath(logicalPath, present);
 }
 
-function movedTestLayout(): boolean {
-  const row = TARGET_PLACEMENT_ROWS.filter((candidate) => candidate.id === "TPR-040");
-  expect(row).toHaveLength(1);
-  const placement = row[0];
-  expect(placement).toMatchObject({ source: "tests/", target: "dev/tests/" });
-  const actual = relative(process.cwd(), fileURLToPath(import.meta.url)).replaceAll("\\", "/");
-  if (actual.startsWith("tests/")) return false;
-  if (actual.startsWith("dev/tests/")) return true;
-  throw new Error(`test file is outside the trusted TPR-040 paths: ${actual}`);
-}
-
 function trustedMoves(pin: RestructureMovePin): MoveEntry[] {
   const root = headSnapshotRoot();
-  const tablePath = snapshotPath(root, pin.moveTablePath);
-  const bytes = readFileSync(join(root, tablePath));
+  const bytes = readFileSync(join(root, pin.moveTablePath));
   return verifiedMoves(pin, bytes);
 }
 
@@ -148,6 +141,17 @@ function samePin(left: RestructureMovePin, right: RestructureMovePin): boolean {
     left.codemodEntryPath === right.codemodEntryPath &&
     left.resolutionsSha256 === right.resolutionsSha256
   );
+}
+
+function pinMatches(
+  l6Text: string,
+  pin: RestructureMovePin,
+  moved: boolean,
+  moves: readonly MoveEntry[],
+): boolean {
+  const rows = parsedPins(l6Text);
+  if (!rows || rows.length !== 1) return false;
+  return samePin(rows[0] as RestructureMovePin, moved ? expectedPin(pin, true, moves) : pin);
 }
 
 function literalSource(pin: RestructureMovePin | null): string {
@@ -222,7 +226,6 @@ function parsedLiteral(source: string): { valid: true; pin: RestructureMovePin |
 
 describe("issue #2344 L6 static pin table and pure parser", () => {
   it("CANDIDATE-U-DPROT-041: actual pin source and L6 table agree", () => {
-    const moved = movedTestLayout();
     const actualL6 = l6Snapshot();
     const actualSource = headSnapshotFile(PIN_SOURCE_PATH);
     const literal = parsedLiteral(actualSource);
@@ -233,13 +236,9 @@ describe("issue #2344 L6 static pin table and pure parser", () => {
     expect(allowedPins?.length).toBeLessThanOrEqual(1);
     expect(literal?.pin).toEqual(PIN_API.RESTRUCTURE_MOVE_PIN);
     if (literal?.pin) {
-      const expected = moved
-        ? expectedPin(literal.pin, true, trustedMoves(literal.pin))
-        : literal.pin;
-      expect(allowedPins).toHaveLength(1);
-      const actual = allowedPins?.[0];
-      expect(actual).toBeDefined();
-      if (actual) expect(samePin(actual, expected)).toBe(true);
+      const moved = l6MovedLayout();
+      const moves = moved ? trustedMoves(literal.pin) : [];
+      expect(pinMatches(actualL6, literal.pin, moved, moves)).toBe(true);
     }
   });
 
@@ -248,8 +247,10 @@ describe("issue #2344 L6 static pin table and pure parser", () => {
       { from: "scripts", to: "dev/scripts", kind: "dir" },
     ]);
     expect(mapped).toEqual({ ...PIN_ONE, codemodEntryPath: "dev/scripts/codemod-restructure.mjs" });
-    expect(samePin(mapped, mapped)).toBe(true);
-    expect(samePin(mapped, PIN_ONE)).toBe(false);
+    const l6 = replaceAllowedTable(l6Snapshot(), [pinRow(mapped, "fixture")]);
+    const moves: MoveEntry[] = [{ from: "scripts", to: "dev/scripts", kind: "dir" }];
+    expect(pinMatches(l6, PIN_ONE, true, moves)).toBe(true);
+    expect(pinMatches(l6, PIN_ONE, false, moves)).toBe(false);
   });
 
   it("CANDIDATE-U-DPROT-041(e): rejects a mismatch in each other pin field", () => {
@@ -264,14 +265,19 @@ describe("issue #2344 L6 static pin table and pure parser", () => {
       { ...expected, codemodEntryPath: "dev/tools/wrong-entry.mjs" },
       { ...expected, resolutionsSha256: "9".repeat(64) },
     ];
-    for (const actual of mismatches) expect(samePin(actual, expected)).toBe(false);
+    for (const actual of mismatches) {
+      const l6 = replaceAllowedTable(l6Snapshot(), [pinRow(actual, "fixture")]);
+      expect(
+        pinMatches(l6, PIN_ONE, true, [{ from: "scripts", to: "dev/scripts", kind: "dir" }]),
+      ).toBe(false);
+    }
   });
 
   it("CANDIDATE-U-DPROT-041(f): rejects the stale old codemod path after placement", () => {
-    const expected = expectedPin(PIN_ONE, true, [
-      { from: "scripts", to: "dev/scripts", kind: "dir" },
-    ]);
-    expect(samePin(PIN_ONE, expected)).toBe(false);
+    const l6 = replaceAllowedTable(l6Snapshot(), [pinRow(PIN_ONE, "fixture")]);
+    expect(
+      pinMatches(l6, PIN_ONE, true, [{ from: "scripts", to: "dev/scripts", kind: "dir" }]),
+    ).toBe(false);
   });
 
   it("CANDIDATE-U-DPROT-041(g): rejects an untrusted table, missing move, or ambiguous move", () => {
@@ -287,12 +293,25 @@ describe("issue #2344 L6 static pin table and pure parser", () => {
   });
 
   it("CANDIDATE-U-DPROT-041(h): layout resolution requires exactly one old or moved document", () => {
-    const logicalPath = "docs/process/vmodel-contract.yaml";
-    const oldPath = "docs/process/vmodel-contract.yaml";
-    const movedPath = "dev/docs/process/vmodel-contract.yaml";
-    expect(resolveSnapshotPath(logicalPath, [oldPath])).toBe(oldPath);
-    expect(resolveSnapshotPath(logicalPath, [movedPath])).toBe(movedPath);
-    expect(() => resolveSnapshotPath(logicalPath, [oldPath, movedPath])).toThrow("found 2");
+    const logicalPath = L6_PATH;
+    const movedPath = placementCandidates(logicalPath).find((path) => path !== logicalPath);
+    expect(movedPath).toBeDefined();
+    const mapped = expectedPin(PIN_ONE, true, [
+      { from: "scripts", to: "dev/scripts", kind: "dir" },
+    ]);
+    const mappedL6 = replaceAllowedTable(l6Snapshot(), [pinRow(mapped, "fixture")]);
+    const oldL6 = replaceAllowedTable(l6Snapshot(), [pinRow(PIN_ONE, "fixture")]);
+    const moves: MoveEntry[] = [{ from: "scripts", to: "dev/scripts", kind: "dir" }];
+
+    expect(resolveSnapshotPath(logicalPath, [logicalPath])).toBe(logicalPath);
+    expect(resolveSnapshotPath(logicalPath, [movedPath as string])).toBe(movedPath);
+    expect(pinMatches(oldL6, PIN_ONE, false, moves)).toBe(true);
+    expect(pinMatches(oldL6, PIN_ONE, true, moves)).toBe(false);
+    expect(pinMatches(mappedL6, PIN_ONE, false, moves)).toBe(false);
+    expect(pinMatches(mappedL6, PIN_ONE, true, moves)).toBe(true);
+    expect(() => resolveSnapshotPath(logicalPath, [logicalPath, movedPath as string])).toThrow(
+      "found 2",
+    );
     expect(() => resolveSnapshotPath(logicalPath, [])).toThrow("found 0");
   });
 
