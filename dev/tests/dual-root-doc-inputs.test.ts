@@ -205,7 +205,18 @@ describe("実 repo の入力: 本番の移動表で模擬移動しても文書 I
       .split("\n")
       .filter(Boolean);
     // 移動後の checkout でも同じ模擬移動ができるように、移動表へは移動前の名前を渡す。
-    const tracked = actual.map(logicalName);
+    const pathRows = [...TARGET_PLACEMENT_ROWS, ...TRANSITIONAL_PLACEMENT_ROWS]
+      .filter((row) => row.form === "path" && typeof row.source === "string")
+      .sort((a, b) => b.target.length - a.target.length);
+    const restore = (path: string): string => {
+      const named = logicalName(path);
+      if (named !== path) return named;
+      const row = pathRows.find((r) =>
+        r.target.endsWith("/") ? path.startsWith(r.target) : path === r.target,
+      );
+      return row ? `${row.source}${path.slice(row.target.length)}` : path;
+    };
+    const tracked = actual.map(restore);
     const trees = new Set<string>();
     for (const file of tracked) {
       const parts = file.split("/");
@@ -232,7 +243,7 @@ describe("実 repo の入力: 本番の移動表で模擬移動しても文書 I
     const files: Record<string, string> = {};
     for (const doc of before) {
       // 文書 ID は本番の移動表の移動先と一致する。
-      const target = moved(logicalName(doc.path));
+      const target = moved(restore(doc.path));
       expect(placedDocId(doc.path)).toBe(target);
       files[target] = readFileSync(join(repo, doc.path), "utf8");
     }
