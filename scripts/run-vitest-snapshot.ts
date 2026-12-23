@@ -217,20 +217,57 @@ export function injectDefaultBranchRef(
   run("git", ["symbolic-ref", "refs/remotes/origin/HEAD", target], snapshotRoot);
 }
 
+/**
+ * 一時 directory の削除の再試行。Node は i 回目の前に i * retryDelay 待つので、上限は約 11 秒。
+ * 50ms (約 3 秒) では、directory を cwd に持つ process の終了が遅い場合に間に合わない (#2868)。
+ * 成功する削除は待たない。上限を超えたら従来どおり失敗させる。
+ */
+const SNAPSHOT_REMOVE_OPTIONS = {
+  recursive: true,
+  force: true,
+  maxRetries: 10,
+  retryDelay: 200,
+} as const;
+
 export function removeSnapshot(snapshotRoot: string, remove = rmSync): void {
   const failures: unknown[] = [];
   try {
-    remove(snapshotRoot, {
-      recursive: true,
-      force: true,
-      maxRetries: 10,
-      retryDelay: 50,
-    });
+    remove(snapshotRoot, SNAPSHOT_REMOVE_OPTIONS);
   } catch (error) {
     failures.push(error);
   }
   if (failures.length > 0)
     throw new AggregateError(failures, "vitest snapshot cleanup failed");
+}
+
+type ProcessListRunner = (
+  command: string,
+  args: string[],
+  options: { encoding: "utf8"; timeout: number; windowsHide: true },
+) => { status: number | null; stdout: string | null };
+
+/**
+ * cleanup の失敗時に、directory を掴んでいる可能性のある node process を log に残す (#2868)。
+ * 診断だけで process は止めない。取れなくても元の失敗は変えない。
+ */
+export function describeNodeProcesses(
+  platform: NodeJS.Platform = process.platform,
+  list: ProcessListRunner = spawnSync,
+): string[] {
+  if (platform !== "win32") return [];
+  const script =
+    "Get-CimInstance Win32_Process | Where-Object Name -eq 'node.exe' | " +
+    "ForEach-Object { 'pid={0} ppid={1} {2}' -f $_.ProcessId, $_.ParentProcessId, $_.CommandLine }";
+  const result = list("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script], {
+    encoding: "utf8",
+    timeout: 15_000,
+    windowsHide: true,
+  });
+  if (result.status !== 0) return ["node process list is unavailable"];
+  return (result.stdout ?? "")
+    .split(/\r?\n/)
+    .filter((line) => line.length > 0)
+    .map((line) => line.slice(0, 300));
 }
 
 export function createSnapshot(
@@ -673,20 +710,20 @@ function finishSnapshotRun(
         : verifyError;
     }
   }
-  measureSnapshotStage("cleanup", () =>
-    finishSnapshotCleanup(primaryError, [
-      () => unsealReference(referenceRoot),
-      () => removeSnapshot(referenceRoot),
-      () => removeSnapshot(snapshotRoot),
-      () =>
-        rmSync(cacheRoot, {
-          recursive: true,
-          force: true,
-          maxRetries: 10,
-          retryDelay: 50,
-        }),
-    ]),
-  );
+  try {
+    measureSnapshotStage("cleanup", () =>
+      finishSnapshotCleanup(primaryError, [
+        () => unsealReference(referenceRoot),
+        () => removeSnapshot(referenceRoot),
+        () => removeSnapshot(snapshotRoot),
+        () => rmSync(cacheRoot, SNAPSHOT_REMOVE_OPTIONS),
+      ]),
+    );
+  } catch (cleanupError) {
+    for (const line of describeNodeProcesses())
+      process.stderr.write(`snapshot-cleanup-holder ${line}\n`);
+    throw cleanupError;
+  }
   if (primaryError) throw primaryError;
 }
 
