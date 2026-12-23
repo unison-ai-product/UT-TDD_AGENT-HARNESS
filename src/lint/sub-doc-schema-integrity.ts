@@ -37,6 +37,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { isValidSubDocForLayer, VALID_SUB_DOCS } from "../schema/index.ts";
 import { listVModelDocPaths, resolveDesignRoot } from "../shared/design-root.ts";
+import { logicalDocPath } from "../shared/logical-scan.ts";
 
 export const DOCUMENT_SYSTEM_MAP_PATH = "docs/governance/document-system-map.md";
 
@@ -139,7 +140,10 @@ export function loadSubDocSchemaIntegrityInput(
   );
   let mapDocText = "";
   try {
-    mapDocText = readFileSync(join(repoRoot, DOCUMENT_SYSTEM_MAP_PATH), "utf8");
+    mapDocText = readFileSync(
+      join(repoRoot, logicalDocPath(repoRoot, DOCUMENT_SYSTEM_MAP_PATH)),
+      "utf8",
+    );
   } catch {
     mapDocText = "";
   }

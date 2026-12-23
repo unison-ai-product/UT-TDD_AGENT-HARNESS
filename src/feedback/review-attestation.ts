@@ -16,7 +16,7 @@ import { join } from "node:path";
 import { ensureDir } from "../shared/fs.ts";
 import { type ReviewContextNamespaces, strictReviewerDenial } from "./review-context-namespace.ts";
 import type { ReviewReceipt } from "./review-dispatch.ts";
-import { extractRoleVerdict, type ReviewVerdictName } from "./review-verdict-contract.ts";
+import { extractRoleVerdict } from "./review-verdict-contract.ts";
 import {
   appendReviewCustodyAudit,
   assertReviewVerdictPath,
@@ -537,8 +537,7 @@ export function projectReviewVerdict(input: {
     reviewRevision: input.attestation.reviewRevision,
     reviewerFamily: input.attestation.provider,
     kind: "verdict",
-    verdict: extracted.value.verdict as ReviewVerdictName,
-    blockingFindings: extracted.value.blockingFindings,
+    ...extracted.value,
     at: input.attestation.completedAt,
   };
   if (strictCustody) {
