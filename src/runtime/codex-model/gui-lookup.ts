@@ -5,7 +5,7 @@
  * 知らせと subagent の検査が共有する。取得は 1 つの lookup につき 1 回だけで、結果を使い回す。
  */
 import type { CodexModelSeries } from "../../shared/codex-model-series.ts";
-import { fetchCodexModelList } from "./node-ports.ts";
+import { guiListInvocation, runCodexModelList } from "./gui-engine.ts";
 import { codexModelRecordRoot, createCodexModelRecordStore } from "./record-store.ts";
 import {
   CODEX_MODEL_REASONS,
@@ -89,7 +89,10 @@ export function nodeGuiCodexModelPorts(
   const gui = createCodexModelRecordStore(root, "gui");
   const env = options.env ?? process.env;
   return {
-    fetchList: () => fetchCodexModelList({ route: "gui", env, timeoutMs: options.timeoutMs }),
+    fetchList: () => {
+      const invocation = guiListInvocation(env);
+      return invocation && runCodexModelList(invocation, { env, timeoutMs: options.timeoutMs });
+    },
     readRecord: gui.read,
     writeRecord: gui.write,
     readCliRecord: createCodexModelRecordStore(root, "cli").read,
