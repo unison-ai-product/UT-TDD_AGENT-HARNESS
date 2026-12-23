@@ -28,7 +28,6 @@ import {
 import { detectMode } from "../runtime/detect.ts";
 import { requireProjectMemoryRoot } from "../runtime/project-memory-root.ts";
 import { resolveRuntimeSessionId } from "../skill-engine/recommend.ts";
-import { resolveDispatchAuthorModel } from "../team/delegation-reap.ts";
 
 export interface LiveReviewCommandDeps {
   readonly repoRoot: () => string;
@@ -75,6 +74,7 @@ interface ReviewSubjectCommandResult {
 // Keep this transport guard aligned with typed custody rejections, including
 // provider-failure results; it is not a second source for the custody contract.
 const REVIEW_VERDICT_REJECTION_REASONS = new Set([
+  "attempt_outcome_indeterminate",
   "verdict_file_missing",
   "invalid_review_attestation",
   "review_identity_mismatch",
@@ -329,10 +329,7 @@ export function registerLiveReviewCommands(
     .requiredOption("--head <sha>", "exact pull request HEAD")
     .requiredOption("--revision <id>", "review revision identity")
     .requiredOption("--author-family <family>", "author family (codex|claude)")
-    .option(
-      "--author-model <model>",
-      "optional cross-check; the author model is derived from the delegation record",
-    )
+    .option("--author-model <model>", "author model (optional; recorded for audit)")
     .option("--operation-id <id>", "stable wake operation identity")
     .option("--json", "JSON output")
     .action(
@@ -364,13 +361,6 @@ export function registerLiveReviewCommands(
             memoryId: opts.memoryId,
           });
           if (!memory) throw new Error("review_memory_identity_mismatch");
-          const author = resolveDispatchAuthorModel({
-            repoRoot,
-            authorFamily: opts.authorFamily as "codex" | "claude",
-            exactHead: opts.head,
-            declared: opts.authorModel,
-          });
-          if (!author.ok) throw new Error(author.reason);
           const requestedAt = new Date().toISOString();
           const result = dispatchLiveReview({
             repoRoot,
@@ -381,7 +371,7 @@ export function registerLiveReviewCommands(
               exactHead: opts.head,
               reviewRevision: opts.revision,
               authorFamily: opts.authorFamily as "codex" | "claude",
-              authorModel: author.model,
+              authorModel: opts.authorModel,
               requestedAt,
             },
             ports: {

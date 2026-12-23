@@ -44,8 +44,9 @@ VS Code session と Codex の GUI root lane) で、Issue / PR コメントと HA
   落ちるのを避けられる。2026-10-13 に 4 本並列で全 receipt を確認)。
 - **review request は control lane だけが出す** (#700、2026-09-25)。同じ exact head に control lane と
   Codex lane の request が重なると、verdict の無い request が 1 件でも残る限り merge gate
-  (`src/feedback/review-merge-gate.ts`) が merge を拒否し、request を取り下げる正規の手段が無いため
-  2 件とも review しないと merge できない。Codex lane は是正を push したら PR コメントで報告して止まる。
+  (`src/feedback/review-merge-gate.ts`) が merge を拒否する。`memoryId` が違う request は両方の review が
+  要る。途中で止まった review は同じ引数の再実行で、著者 family を誤った request は同じ
+  `--review-memory-id` の正しい request の PASS で、同じ head のまま閉じる。Codex lane は是正を push したら PR コメントで報告して止まる。
   1 つの作業は、control lane が発注した 1 本だけを進める (同じ PR の並行再起票も同じ原因で詰まる)。
 - レーンの中の並列 (Luna の subagent、Claude の Agent tool) は手を動かす層の話であり、closing の権限を持たない。本節は制限しない。上限は
   §Shared Guard Discipline の 8 のまま。

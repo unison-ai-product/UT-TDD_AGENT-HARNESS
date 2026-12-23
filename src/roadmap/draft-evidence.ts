@@ -4,15 +4,12 @@
  * 読み取りに失敗したものは unknown (開始不可) とし、新しい ledger や write 経路は作らない。
  */
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import type { ReviewReceipt, ReviewRequest } from "../feedback/review-dispatch.ts";
 import { loadReviewInputs } from "../feedback/review-merge-gate.ts";
 import {
-  hasTerminalReviewReceipt,
   isStrictReviewRequest,
   type ReviewCustodyRequest,
-  reviewIdentityDigest,
+  terminalReviewReceipt,
 } from "../feedback/review-verdict-custody.ts";
 import type { DraftEvidencePorts, DraftReadiness, UpstreamRef } from "./draft-readiness.ts";
 
@@ -128,15 +125,8 @@ export function createDraftEvidencePorts(repoRoot: string, git?: GitRunner): Dra
   const review: ReviewPorts = {
     requests: () => loadReviewInputs(repoRoot).requests,
     terminalReceipt: (request) => {
-      if (!hasTerminalReviewReceipt(repoRoot, request)) return undefined;
-      const path = join(
-        repoRoot,
-        ".ut-tdd",
-        "review",
-        "receipts",
-        `${reviewIdentityDigest(request)}.json`,
-      );
-      return JSON.parse(readFileSync(path, "utf8")) as ReviewReceipt;
+      const receipt = terminalReviewReceipt(repoRoot, request);
+      return receipt === undefined ? undefined : (JSON.parse(receipt) as ReviewReceipt);
     },
   };
   return {

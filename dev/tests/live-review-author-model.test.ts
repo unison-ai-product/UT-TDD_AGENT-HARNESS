@@ -77,13 +77,19 @@ function consumePorts(runReview: () => never) {
 }
 
 describe("live review author model (CANDIDATE-U-RVAUM)", () => {
-  it("CANDIDATE-U-RVAUM-001: authorModel が不在・空白なら request を書かず拒否する", () => {
-    for (const authorModel of [undefined, "", "   "]) {
-      const ports = dispatchPorts();
+  it("CANDIDATE-U-RVAUM-001: authorModel の不在は request を発行し、空白は発行せず拒否する", () => {
+    const { authorModel: _omit, ...undeclared } = live;
+    const ports = dispatchPorts();
+    expect(dispatchLiveReview({ repoRoot: "repo", request: undeclared, ports }).ok).toBe(true);
+    const issue = vi.mocked(ports.issueRequest);
+    expect(issue).toHaveBeenCalledTimes(1);
+    expect(issue.mock.calls[0]?.[0].request.authorModel).toBeUndefined();
+    for (const authorModel of ["", "   "]) {
+      const blank = dispatchPorts();
       expect(
-        dispatchLiveReview({ repoRoot: "repo", request: { ...live, authorModel }, ports }),
+        dispatchLiveReview({ repoRoot: "repo", request: { ...live, authorModel }, ports: blank }),
       ).toEqual({ ok: false, reason: "review_author_model_required" });
-      expect(ports.issueRequest).not.toHaveBeenCalled();
+      expect(blank.issueRequest).not.toHaveBeenCalled();
     }
   });
 
@@ -159,7 +165,7 @@ describe("live review author model (CANDIDATE-U-RVAUM)", () => {
     }
   });
 
-  it("CANDIDATE-U-RVAUM-004: authorModel の無い旧 request は provider を起動せず止まる", () => {
+  it("CANDIDATE-U-RVAUM-004: authorModel の無い request は --review-author-model を渡さずに進む", () => {
     const root = mkdtempSync(join(tmpdir(), "rvaum-004-"));
     try {
       const memoryPath = join(root, ".ut-tdd", "memory", "feedback-rvaum.md");
@@ -169,15 +175,17 @@ describe("live review author model (CANDIDATE-U-RVAUM)", () => {
       const issued = issueReviewRequest({ repoRoot: root, request: legacy });
       expect(issued.ok).toBe(true);
       if (!issued.ok) return;
-      const runReview = vi.fn() as unknown as () => never;
+      const runReview = vi.fn(() => ({ ok: false as const, reason: "stop" }));
       expect(
         consumeLiveReview({
           repoRoot: root,
           envelope: envelopeFor(root, memoryPath, issued.digest, issued.path),
-          ports: consumePorts(runReview),
+          ports: consumePorts(runReview as unknown as () => never),
         }),
-      ).toEqual({ ok: false, reason: "review_author_model_required" });
-      expect(runReview).not.toHaveBeenCalled();
+      ).toEqual({ ok: false, reason: "stop" });
+      expect(runReview).toHaveBeenCalledTimes(1);
+      const args = (runReview.mock.calls[0] as unknown as [{ args: string[] }])[0].args;
+      expect(args.filter((arg) => arg.startsWith("--review-author-model"))).toEqual([]);
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
