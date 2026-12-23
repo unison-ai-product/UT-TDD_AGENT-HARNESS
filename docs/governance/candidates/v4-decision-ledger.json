@@ -2383,5 +2383,40 @@
         "target_digest": "1c9bf9a758843f728c02e954f88c6bb175a3bf14bf9ea9d2c93ee1c7f20e86d2"
       }
     ]
+  },
+  {
+    "decision_id": "V4D-119",
+    "source": {
+      "kind": "po_chat",
+      "lane": "control",
+      "transcript": {
+        "runtime": "claude-code",
+        "path": "C:/Users/micro/.claude/projects/c--dev-UT-TDD-agent-harness/46291895-81be-4a51-8b5c-f576a3a4ff2c.jsonl",
+        "session_id": "46291895-81be-4a51-8b5c-f576a3a4ff2c"
+      },
+      "quotes": [
+        {
+          "uuid": "cb9cc4b2-bbd6-4198-b84c-aac3b696b90a",
+          "timestamp": "2026-12-22T07:52:06.330Z",
+          "text": "ええんちゃう？それエスカレーション案件じゃなくね？",
+          "text_sha256": "24217315ab4b4c1e0da48d174a9f94add6be56dc4a9d1422f16fccbea020980c",
+          "context": {
+            "role": "assistant",
+            "uuid": "8982906e-e52e-4a93-abed-d1e38710fab9",
+            "timestamp": "2026-12-22T07:51:29.412Z",
+            "text": "**#2967 が 16:48 に合流して、今日は29件**になったよ。再編で動かさずに残す文書の設計だから、続けて実装を始めてもらってる。\n\n- **#2968**: review も CI も通って、あとはマージ係の順番待ち。\n- **#2945**: main を取り込み直して、CI と短い再 review を実行中。Windows の不安定なテスト自体はまだ直ってないから、同じ理由でまた落ちる可能性はあるよ。直す PR は別の担当が作ってる。\n- **#2969**: 差し戻しの指摘は直し終わった。Codex の正解表と照らして足りなかった例を2つ足してから、もう一回 review に出す。\n- **#2970**: 関数の整理を続けてるところ。\n- **#2959・#2966**: CI 待ち。\n\nルール文書の移動は、まだ返事待ちだよ。これが決まらないと④-C に入れないの。\n\n再編で、`docs/governance/` のルール文書を `dev/docs/governance/` へ移して、`CLAUDE.md`・`.claude/CLAUDE.md`・`AGENTS.md` を含む参照先のパスを書き換えていい？",
+            "text_sha256": "5ba3277a14bc68045b4130b70bdebac8ff045610bb0808c6d32a707a0e56bb1b"
+          }
+        }
+      ]
+    },
+    "date": "2026-12-22",
+    "summary_ja": "#2868 c7942159590。工程④で docs/governance/ の規律文書を dev/docs/governance/ へ移し、CLAUDE.md・.claude/CLAUDE.md・AGENTS.md を含む参照先を追従させる。規律の内容変更は含まない。",
+    "status": "active",
+    "superseded_by": null,
+    "out_of_scope_reason": "既存規律の配置と参照先の変更のみで、L1要求の追加なし。",
+    "high_impact": false,
+    "maps_to": [],
+    "verified": false
   }
 ]
