@@ -20,11 +20,6 @@ function git(root: string, args: readonly string[]): Buffer {
   return execFileSync("git", ["-C", root, ...args], { stdio: "pipe" });
 }
 
-function replaceUnique(text: string, from: string, to: string): string {
-  expect(text.split(from)).toHaveLength(2);
-  return text.replace(from, to);
-}
-
 describe("H_move production codemod pin preservation", () => {
   it("null T0 plus B pin preserves the pin and rewrites ordinary H_move references", async () => {
     const fixture = makeMoveFixture({
@@ -118,22 +113,9 @@ describe("H_move production codemod pin preservation", () => {
         "show",
         `${fixture.base}:${repositoryStructurePath}`,
       );
-      const expectedStructure = [
-        [
-          "├── scripts/                      # ★ 薄い wrapper のみ",
-          "├── dev/scripts/                   # ★ 薄い wrapper のみ",
-        ],
-        [
-          "| OS entrypoint | `scripts/` | **薄い wrapper のみ**。",
-          "| OS entrypoint | `dev/scripts/` | **薄い wrapper のみ**。",
-        ],
-        ["| `scripts/` | §2 の OS entrypoint |", "| `dev/scripts/` | §2 の OS entrypoint |"],
-        [
-          "`docs/` (archive 含む) `scripts/` `package.json`",
-          "`docs/` (archive 含む) `dev/scripts/` `package.json`",
-        ],
-        ["OS 差は `scripts/` の薄い wrapper", "OS 差は `dev/scripts/` の薄い wrapper"],
-      ].reduce((text, [from, to]) => replaceUnique(text, from, to), baseStructure);
+      expect(baseStructure.match(/scripts(?=\/)/g)).toHaveLength(5);
+      const expectedStructure = baseStructure.replace(/scripts(?=\/)/g, "dev/scripts");
+      expect(expectedStructure).not.toContain("dev/dev/scripts");
       expect(fixtureGit(fixture.root, "show", `${expectedTree}:${repositoryStructurePath}`)).toBe(
         expectedStructure,
       );

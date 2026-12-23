@@ -104,20 +104,29 @@ export function pinnedEntryReportMatches(input: {
   reportPins: readonly (ReportOccurrence & { kind: string; replacement: string })[];
 }): boolean {
   const pin = activeLiteral(input.sourceBytes);
-  if (!pin) return true;
-  const move = movedPrefix(pin.value, input.moves);
-  if (!move) return true;
-  const expected = input.reportPins.filter(
+  const sourcePinRows = input.reportPins.filter(
+    (item) => item.file === FILE && item.blob === input.sourceEntry.oid,
+  );
+  const candidates = sourcePinRows.filter((item) =>
+    input.moves.some((move) => {
+      const marker = Buffer.from(move.kind === "file" ? move.from : `${move.from}/`, "utf8");
+      const startsAt = item.offset;
+      const hasMarker = input.sourceBytes
+        .subarray(startsAt, startsAt + marker.length)
+        .equals(marker);
+      return item.text === move.from && item.replacement === move.from && hasMarker;
+    }),
+  );
+  const move = pin ? movedPrefix(pin.value, input.moves) : undefined;
+  if (!pin || !move) return candidates.length === 0;
+  const expected = candidates.filter(
     (item) =>
-      item.file === FILE &&
-      item.blob === input.sourceEntry.oid &&
       item.offset === pin.start &&
       item.end === pin.start + Buffer.byteLength(move.from, "utf8") &&
       item.text === move.from &&
-      item.kind === "excluded_pinned" &&
-      item.replacement === move.from,
+      item.kind === "excluded_pinned",
   );
-  return expected.length === 1;
+  return candidates.length === 1 && expected.length === 1;
 }
 
 /** Independently proves the one active pin literal stayed byte-identical from source through HEAD. */
