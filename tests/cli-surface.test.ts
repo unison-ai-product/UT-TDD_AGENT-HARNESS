@@ -528,13 +528,13 @@ describe("L7 CLI surface closure", () => {
       const payload = parseCliJson(run);
       expect(payload.dry_run).toBe(true);
       expect(payload.model).toBe(MODEL_IDS.codex.spark);
-      // PLAN-L7-255: the shared Luna model's high ladder default is injected when effort is omitted.
+      // PLAN-L7-255: the shared Luna model's middle ladder default is injected when effort is omitted.
       expect(payload.args).toEqual([
         "exec",
         "-m",
         MODEL_IDS.codex.spark,
         "-c",
-        "model_reasoning_effort=high",
+        "model_reasoning_effort=medium",
         "-",
       ]);
     } finally {
@@ -661,7 +661,7 @@ describe("L7 CLI surface closure", () => {
     expect(payload).toMatchObject({
       provider: "claude",
       model: MODEL_IDS.claude.fable,
-      effort: "low",
+      effort: "middle",
       consultation_mode: "consult",
       decision_kind: "design",
       current_model_lower_than_advisor: true,
@@ -715,7 +715,7 @@ describe("L7 CLI surface closure", () => {
       expect(payload).toMatchObject({
         provider: "codex",
         model: "gpt-6.2-sol",
-        effort: "low",
+        effort: "middle",
         adapterPlan: {
           provider: "codex",
           model: "gpt-6.2-sol",

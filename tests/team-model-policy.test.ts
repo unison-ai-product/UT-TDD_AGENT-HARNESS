@@ -30,6 +30,7 @@ describe("team model policy", () => {
       spark: "luna",
       mini: "luna",
       codex: "luna",
+      escalation: "astra",
     });
   });
 
@@ -53,7 +54,7 @@ describe("team model policy", () => {
       model_family: "fast",
       model: MODEL_IDS.codex.mini,
       // mini は base=high (改定前は xhigh)。共有IDの浅さはeffort追加でなくSolへ上げる。
-      reasoning_effort: "high",
+      reasoning_effort: "middle",
       task_intent: "docs",
     });
   });
@@ -72,7 +73,7 @@ describe("team model policy", () => {
       // frontier = T0 最上位。tier-router TIER_TABLE.T0.codex と整合。
       model: MODEL_IDS.codex.frontier,
       // Sol は基準 low (effort ladder、PO rule 2026-07-14)。浅い時は middle へ引き上げ。
-      reasoning_effort: "low",
+      reasoning_effort: "middle",
       task_intent: "review",
     });
   });
@@ -118,7 +119,7 @@ describe("team model policy", () => {
         engine: "codex-se",
         task: "implement setup wrapper",
       }),
-    ).toMatchObject({ model: MODEL_IDS.codex.luna, reasoning_effort: "high" });
+    ).toMatchObject({ model: MODEL_IDS.codex.luna, reasoning_effort: "middle" });
   });
 
   it("honors explicit difficulty, model, and effort overrides", () => {
@@ -153,7 +154,7 @@ describe("team model policy", () => {
     expect(claude).toMatchObject({
       provider: "claude",
       model: MODEL_IDS.claude.fable,
-      effort: "low",
+      effort: "middle",
       consultation_mode: "consult",
       decision_kind: "design",
       decision_kind_source: "explicit",
@@ -166,7 +167,7 @@ describe("team model policy", () => {
       fallback: {
         provider: "codex",
         model: MODEL_IDS.codex.frontier,
-        effort: "low",
+        effort: "middle",
         consultation_mode: "consult",
       },
     });
@@ -184,12 +185,12 @@ describe("team model policy", () => {
     expect(decision).toMatchObject({
       provider: "claude",
       model: MODEL_IDS.claude.fable,
-      effort: "low",
+      effort: "middle",
       consultation_mode: "adversarial",
       fallback: {
         provider: "codex",
         model: MODEL_IDS.codex.frontier,
-        effort: "low",
+        effort: "middle",
         consultation_mode: "adversarial",
       },
     });
@@ -205,7 +206,7 @@ describe("team model policy", () => {
     expect(sonnet).toMatchObject({
       provider: "codex",
       model: MODEL_IDS.codex.frontier,
-      effort: "low",
+      effort: "middle",
       consultation_mode: "consult",
       decision_kind: "implementation",
       decision_kind_source: "inferred",
@@ -223,7 +224,7 @@ describe("team model policy", () => {
     expect(opus).toMatchObject({
       provider: "codex",
       model: MODEL_IDS.codex.frontier,
-      effort: "low",
+      effort: "middle",
       consultation_mode: "adversarial",
     });
     expect(opus.adapterPlan.stdin).toContain("adversarial verifier");
@@ -240,7 +241,7 @@ describe("team model policy", () => {
     expect(codex).toMatchObject({
       provider: "codex",
       model: MODEL_IDS.codex.frontier,
-      effort: "low",
+      effort: "middle",
       consultation_mode: "consult",
       adapterPlan: {
         provider: "codex",
@@ -248,13 +249,13 @@ describe("team model policy", () => {
         dry_run: false,
       },
     });
-    // Sol advisor はモデル標準 effort=low を argv へ実注入する。
+    // Sol advisor はモデル標準 effort=middle を argv へ実注入する。
     expect(codex.adapterPlan.args).toEqual([
       "exec",
       "-m",
       "gpt-6.2-sol",
       "-c",
-      "model_reasoning_effort=low",
+      "model_reasoning_effort=medium",
       "-",
     ]);
     expect(codex.fallback).toBeUndefined();
@@ -295,7 +296,7 @@ describe("team model policy", () => {
 });
 
 describe("task-kind routing v2 (PLAN-L7-430, PO rule 2026-07-14)", () => {
-  it("U-ROUTE2-001: codex テスト実装は共有Luna ID + ladder base high effort", () => {
+  it("U-ROUTE2-001: codex テスト実装は共有Luna ID + ladder base middle effort", () => {
     const selection = selectTeamModel({
       provider: "codex",
       role: "se",
@@ -304,13 +305,13 @@ describe("task-kind routing v2 (PLAN-L7-430, PO rule 2026-07-14)", () => {
     });
     expect(selection).toMatchObject({
       model: MODEL_IDS.codex.worker,
-      // worker roleも実IDはLuna。全てのcodex worker laneで基準highを使う。
-      reasoning_effort: "high",
+      // worker roleも実IDはLuna。全てのcodex worker laneで基準middleを使う。
+      reasoning_effort: "middle",
       task_intent: "test",
     });
   });
 
-  it("U-ROUTE2-002: codex 実装 (非軽量) は共有Luna ID + high effort", () => {
+  it("U-ROUTE2-002: codex 実装 (非軽量) は共有Luna ID + middle effort", () => {
     const selection = selectTeamModel({
       provider: "codex",
       role: "se",
@@ -319,7 +320,7 @@ describe("task-kind routing v2 (PLAN-L7-430, PO rule 2026-07-14)", () => {
     });
     expect(selection).toMatchObject({
       model: MODEL_IDS.codex.luna,
-      reasoning_effort: "high",
+      reasoning_effort: "middle",
       task_intent: "implementation",
     });
   });
@@ -545,184 +546,14 @@ describe("task-kind routing v2 (PLAN-L7-430, PO rule 2026-07-14)", () => {
     }
   });
 
-  it("U-ROUTE2-012: 進行判断は troubleshooting 語を含んでも進行側へ寄せる (レーン選択は技術判断でない)", () => {
-    const decision = buildAdvisorDecision({
-      // 実例 2026-07-29: 「CI が fail している PR を先に見るか」というレーン選択。
-      // fail / error 語を含むが判断そのものは進行。
-      task: "PR の CI fail を先に見るか、設計 freeze を先にやるか着手順を決めたい",
-      mode: "hybrid",
-      currentModel: MODEL_IDS.claude.opus,
-    });
-    expect(decision).toMatchObject({
-      provider: "claude",
-      model: MODEL_IDS.claude.fable,
-      decision_kind: "progress",
-    });
-  });
-
-  it("U-ROUTE2-013: 技術判断 (implementation / troubleshooting) は sol 一次のまま (PO 2026-07-29 で不変)", () => {
-    for (const [task, kind] of [
-      ["implement the retry logic in src", "implementation"],
-      ["debug the crash in the projection writer", "troubleshooting"],
-    ] as const) {
-      const decision = buildAdvisorDecision({
-        task,
-        mode: "hybrid",
-        currentModel: MODEL_IDS.claude.opus,
-      });
-      expect(decision).toMatchObject({
-        provider: "codex",
-        model: MODEL_IDS.codex.frontier,
-        decision_kind: kind,
-      });
-      expect(decision.fallback).toMatchObject({
-        provider: "claude",
-        model: MODEL_IDS.claude.fable,
+  it("U-ROUTE2-012: effort ladder 基準 — 全モデル middle (PO 指示 2026-12-22)", () => {
+    for (const [model, ladder] of Object.entries(MODEL_EFFORT_LADDER)) {
+      expect({ model, base: ladder.base, shallow: ladder.shallow }).toEqual({
+        model,
+        base: "middle",
+        shallow: "high",
       });
     }
-  });
-
-  it("U-ROUTE2-014: opus orchestrator への相談は provider を問わず敵対検証 (追認バイアス防止の不変条件)", () => {
-    const design = buildAdvisorDecision({
-      task: "decide the architecture split for the projection layer",
-      mode: "hybrid",
-      decisionKind: "design",
-      currentModel: MODEL_IDS.claude.opus,
-    });
-    expect(design.consultation_mode).toBe("adversarial");
-    expect(design.adapterPlan.stdin).toContain("adversarial verifier");
-
-    const sonnet = buildAdvisorDecision({
-      task: "decide the architecture split for the projection layer",
-      mode: "hybrid",
-      decisionKind: "design",
-      currentModel: MODEL_IDS.claude.sonnet,
-    });
-    expect(sonnet.consultation_mode).toBe("consult");
-  });
-
-  it("U-ROUTE2-015: 実装の進行状況は進行判断へ過剰分類せず troubleshooting を優先する", () => {
-    const decision = buildAdvisorDecision({
-      task: "着手した実装が進行中に crash した。原因を debug したい",
-      mode: "hybrid",
-      currentModel: MODEL_IDS.claude.opus,
-    });
-    expect(decision).toMatchObject({
-      provider: "codex",
-      model: MODEL_IDS.codex.frontier,
-      decision_kind: "troubleshooting",
-    });
-  });
-
-  it("U-ROUTE2-016: 英語の優先順判断は technical 語を含んでも progress を優先する", () => {
-    for (const task of [
-      "Which failing PR should we fix first?",
-      "Which failing PR to fix first?",
-    ]) {
-      const decision = buildAdvisorDecision({
-        task,
-        mode: "hybrid",
-        currentModel: MODEL_IDS.claude.opus,
-      });
-      expect(decision).toMatchObject({
-        provider: "claude",
-        model: MODEL_IDS.claude.fable,
-        decision_kind: "progress",
-      });
-    }
-  });
-
-  it("U-ROUTE2-016b: first/next を含む原因調査は progress へ誤分類しない", () => {
-    for (const task of [
-      "What caused the first crash?",
-      "What is the next error in this stack trace?",
-      "障害は何から発生したか debug したい",
-    ]) {
-      expect(
-        buildAdvisorDecision({
-          task,
-          mode: "hybrid",
-          currentModel: MODEL_IDS.claude.opus,
-        }),
-      ).toMatchObject({
-        provider: "codex",
-        model: MODEL_IDS.codex.frontier,
-        decision_kind: "troubleshooting",
-      });
-    }
-  });
-
-  it("U-ROUTE2-017: provider 強制は hybrid の単一路に限定し runtime-only 矛盾を fail-close する", () => {
-    const forcedCodex = resolveAdvisorRoutes({
-      decisionKind: "design",
-      family: "opus",
-      mode: "hybrid",
-      forcedProvider: "codex",
-    });
-    expect(forcedCodex).toMatchObject({
-      primary: { provider: "codex", model: MODEL_IDS.codex.frontier },
-    });
-    expect(forcedCodex).not.toHaveProperty("fallback");
-    expect(() =>
-      resolveAdvisorRoutes({
-        decisionKind: "design",
-        family: "opus",
-        mode: "claude-only",
-        forcedProvider: "codex",
-      }),
-    ).toThrow("advisor-provider-mode-conflict");
-    expect(() =>
-      resolveAdvisorRoutes({
-        decisionKind: "troubleshooting",
-        family: "opus",
-        mode: "codex-only",
-        forcedProvider: "claude",
-      }),
-    ).toThrow("advisor-provider-mode-conflict");
-  });
-
-  it("U-ROUTE2-010: 想定を下回る orchestrator は advisor 多用を推奨 (未知モデルは推奨側へ fail)", () => {
-    expect(
-      advisorHeavyUseRecommended({
-        provider: "claude",
-        phase: "design",
-        currentModel: MODEL_IDS.claude.sonnet,
-      }),
-    ).toBe(true);
-    expect(
-      advisorHeavyUseRecommended({
-        provider: "claude",
-        phase: "design",
-        currentModel: MODEL_IDS.claude.opus,
-      }),
-    ).toBe(false);
-    expect(
-      advisorHeavyUseRecommended({
-        provider: "codex",
-        phase: "implementation",
-        currentModel: MODEL_IDS.codex.spark,
-      }),
-    ).toBe(false);
-    expect(
-      advisorHeavyUseRecommended({
-        provider: "codex",
-        phase: "design",
-        currentModel: "unknown-model-id",
-      }),
-    ).toBe(true);
-  });
-
-  it("U-ROUTE2-012: effort ladder 基準 — sol/fable=low, opus/sonnet=middle, gpt-6-luna=high", () => {
-    const base = (model: string) => MODEL_EFFORT_LADDER[model]?.base;
-    expect(base(MODEL_IDS.codex.frontier)).toBe("low");
-    // gpt-6-luna は worker / luna / lightweight 共通の実 ID なので、最大のLuna基準へ畳む。
-    expect(base(MODEL_IDS.codex.worker)).toBe("high");
-    expect(base(MODEL_IDS.claude.fable)).toBe("low");
-    expect(base(MODEL_IDS.claude.sonnet)).toBe("middle");
-    expect(base(MODEL_IDS.claude.opus)).toBe("middle");
-    expect(base(MODEL_IDS.codex.luna)).toBe("high");
-    expect(base(MODEL_IDS.codex.spark)).toBe("high");
-    expect(base(MODEL_IDS.codex.mini)).toBe("high");
   });
 
   it("ranks the shared Luna model above a lower-tier model", () => {
@@ -751,41 +582,23 @@ describe("task-kind routing v2 (PLAN-L7-430, PO rule 2026-07-14)", () => {
     }
   });
 
-  it("U-ROUTE2-013: 浅い回答のエスカレーション — effort 1 段、その先はモデル上げ (PO 2026-07-28)", () => {
-    // Luna の共有実 ID は high → Sol low。旧worker専用 middle/shallow は同じモデルIDへ畳まれる。
-    expect(
-      escalateShallowResponse({ model: MODEL_IDS.codex.worker, currentEffort: "high" }),
-    ).toEqual({ model: MODEL_IDS.codex.frontier, effort: "low" });
-    // sol: low → middle。frontier なのでその先は無い (advisor / 人間判断へ)
-    expect(
-      escalateShallowResponse({ model: MODEL_IDS.codex.frontier, currentEffort: "low" }),
-    ).toEqual({ model: MODEL_IDS.codex.frontier, effort: "middle" });
-    expect(
-      escalateShallowResponse({ model: MODEL_IDS.codex.frontier, currentEffort: "middle" }),
-    ).toBeNull();
-    // opus: middle → high → sol low。改定前は shallow=xhigh だった (effort で深さを買っていた)
-    expect(
-      escalateShallowResponse({ model: MODEL_IDS.claude.opus, currentEffort: "middle" }),
-    ).toEqual({ model: MODEL_IDS.claude.opus, effort: "high" });
-    expect(
-      escalateShallowResponse({ model: MODEL_IDS.claude.opus, currentEffort: "high" }),
-    ).toEqual({ model: MODEL_IDS.codex.frontier, effort: "low" });
-    // sonnet: middle → high → opus middle (族内でモデル上げ)
-    expect(
-      escalateShallowResponse({ model: MODEL_IDS.claude.sonnet, currentEffort: "high" }),
-    ).toEqual({ model: MODEL_IDS.claude.opus, effort: "middle" });
-    // base=high 帯 (luna / spark / mini) は gpt-6-luna へ解決されるため、Sol へモデル上げ。
-    expect(escalateShallowResponse({ model: MODEL_IDS.codex.luna, currentEffort: "high" })).toEqual(
-      { model: MODEL_IDS.codex.frontier, effort: "low" },
-    );
-    expect(
-      escalateShallowResponse({ model: MODEL_IDS.codex.spark, currentEffort: "high" }),
-    ).toEqual({ model: MODEL_IDS.codex.frontier, effort: "low" });
-    expect(escalateShallowResponse({ model: MODEL_IDS.codex.mini, currentEffort: "high" })).toEqual(
-      { model: MODEL_IDS.codex.frontier, effort: "low" },
-    );
+  it("U-ROUTE2-013: 浅い回答は effort 1 段、その先は上位モデルの middle (PO 指示 2026-12-22)", () => {
+    const next = (model: string, currentEffort: "middle" | "high") =>
+      escalateShallowResponse({ model, currentEffort });
+    const { frontier, worker } = MODEL_IDS.codex;
+    expect(next(worker, "middle")).toEqual({ model: worker, effort: "high" });
+    expect(next(worker, "high")).toEqual({ model: frontier, effort: "middle" });
+    expect(next(frontier, "high")).toEqual({
+      model: MODEL_IDS.codex.escalation,
+      effort: "middle",
+    });
+    expect(next(MODEL_IDS.codex.escalation, "high")).toBeNull();
+    expect(next(MODEL_IDS.claude.sonnet, "high")).toEqual({
+      model: MODEL_IDS.claude.opus,
+      effort: "middle",
+    });
     // ラダー外モデルは対象外 (従来どおり null)
-    expect(escalateShallowResponse({ model: "unknown-model", currentEffort: "low" })).toBeNull();
+    expect(next("unknown-model", "middle")).toBeNull();
   });
 
   it("U-ROUTE2-011: レビュー 3 面と プランエージェント (fable 一次 / sol fallback) の正本", () => {

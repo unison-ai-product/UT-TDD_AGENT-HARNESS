@@ -2532,7 +2532,7 @@ task
   .option("--text-file <path>", TASK_FILE_OPTION_DESCRIPTION)
   .option("--files <list>", "comma-separated affected file paths")
   .option("--primary <provider>", "override primary provider (claude|codex)")
-  .option("--allow-frontier", "explicitly authorize T0 (opus/gpt-5.5)")
+  .option("--allow-frontier", "explicitly authorize T0 (opus/sol)")
   .option("--execute", "bridge the decision to the provider adapter plan (dry-run command)")
   .option("--mode <mode>", MODE_OVERRIDE_OPTION_DESCRIPTION)
   .option("--json", "JSON output")
