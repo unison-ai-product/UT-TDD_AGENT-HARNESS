@@ -82,6 +82,7 @@ const PRODUCTION_CODEMOD_FILES = [
   "src/restructure/ast-specifier-candidates.ts",
   "src/restructure/reference-contract-classification.ts",
   "src/restructure/reference-codemod.ts",
+  "src/restructure/pinned-codemod-entry.ts",
   "src/restructure/contract-report-aggregation.ts",
   "src/restructure/contract-report-producer.ts",
   "src/restructure/machine-read-markdown.ts",

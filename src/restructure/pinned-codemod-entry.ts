@@ -107,20 +107,22 @@ export function excludePinnedCodemodEntryHits(input: {
   if (!span) return { hits: input.hits, excludedCount: 0 };
   const start = Buffer.byteLength(source.slice(0, span.start), "utf8");
   const end = Buffer.byteLength(source.slice(0, span.end), "utf8");
-  let excludedCount = 0;
-  const hits = input.hits.map((hit) => {
-    if (
-      hit.file !== PIN_FILE ||
-      hit.blob !== pin.oid ||
-      hit.offset !== start ||
-      hit.text !== hit.from ||
-      hit.end !== start + Buffer.byteLength(hit.from, "utf8") ||
-      !(span.value === hit.from || span.value.startsWith(`${hit.from}/`)) ||
-      hit.end > end
-    )
-      return hit;
-    excludedCount += 1;
-    return { ...hit, kind: "excluded_pinned" };
-  });
-  return { hits, excludedCount };
+  const overlapping = input.hits.filter(
+    (hit) => hit.file === PIN_FILE && hit.blob === pin.oid && hit.offset < end && hit.end > start,
+  );
+  if (overlapping.length !== 1) return { hits: input.hits, excludedCount: 0 };
+  const candidate = overlapping[0];
+  if (
+    !candidate ||
+    candidate.offset !== start ||
+    candidate.text !== candidate.from ||
+    candidate.end !== start + Buffer.byteLength(candidate.from, "utf8") ||
+    !(span.value === candidate.from || span.value.startsWith(`${candidate.from}/`)) ||
+    candidate.end > end
+  )
+    return { hits: input.hits, excludedCount: 0 };
+  return {
+    hits: input.hits.map((hit) => (hit === candidate ? { ...hit, kind: "excluded_pinned" } : hit)),
+    excludedCount: 1,
+  };
 }

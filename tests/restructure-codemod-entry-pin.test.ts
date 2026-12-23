@@ -295,7 +295,7 @@ describe("malformed active pin shapes", () => {
     ].join("\n");
     const malformed = [
       valid.replace("export const", "export let"),
-      valid.replace(`"${oldEntry}"`, `'${oldEntry}'`),
+      valid.replace(`"codemodEntryPath": "${oldEntry}"`, `"codemodEntryPath": '${oldEntry}'`),
       valid.replace('  "codemodEntryPath":', '  ["codemodEntryPath"]:'),
       valid.replace(`  "handEditsPath": "docs/edits.json",\n`, ""),
       valid.replace("export const RESTRUCTURE_MOVE_PIN", "const RESTRUCTURE_MOVE_PIN"),
@@ -354,6 +354,37 @@ describe("malformed active pin shapes", () => {
         }),
       ).toBeNull();
     }
+    const activeOffset = Buffer.byteLength(
+      valid.slice(0, valid.indexOf(oldEntry, valid.indexOf("codemodEntryPath"))),
+      "utf8",
+    );
+    const firstHit = {
+      file: path,
+      blob: oid,
+      offset: activeOffset,
+      end: activeOffset + Buffer.byteLength("scripts", "utf8"),
+      kind: "path",
+      from: "scripts",
+      text: "scripts",
+    };
+    const secondHit = {
+      ...firstHit,
+      offset: activeOffset + Buffer.byteLength("scripts/", "utf8"),
+      end: activeOffset + Buffer.byteLength("scripts/codemod", "utf8"),
+      from: "codemod",
+      text: "codemod",
+    };
+    const overlapOid = "d".repeat(40);
+    expect(
+      excludePinnedCodemodEntryHits({
+        entries: [{ ...entry, oid: overlapOid }],
+        blobs: new Map([[overlapOid, Buffer.from(valid, "utf8")]]),
+        hits: [
+          { ...firstHit, blob: overlapOid },
+          { ...secondHit, blob: overlapOid },
+        ],
+      }).excludedCount,
+    ).toBe(0);
   });
 });
 
@@ -361,7 +392,6 @@ describe("H_move production codemod pin preservation", () => {
   it("null T0 plus B pin keeps the three bookkeeping blobs in H_move", async () => {
     const fixture = makeMoveFixture({
       protectedMove: true,
-      overlayMovedPathReference: true,
       moveScriptsDirectory: true,
       includeProductionCodemod: true,
     });
