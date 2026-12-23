@@ -211,7 +211,11 @@ export function checkDesignProtection(input: {
     git: input.git,
     baseRef: input.baseRef,
     headRef: input.headRef,
-    paths,
+    // 再編移動の検証は、移動後の判定 path を移動表から導く。既定の dev/scripts を混ぜず、定数のまま渡す。
+    paths: input.paths ?? {
+      implementation: IMPLEMENTATION_PATH_PREFIXES,
+      protected: STANDARD_PROTECTED_PATH_PREFIXES,
+    },
     pin,
     violations,
     codemod: input.codemod,
