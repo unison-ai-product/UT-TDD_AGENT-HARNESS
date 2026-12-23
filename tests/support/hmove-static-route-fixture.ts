@@ -7,12 +7,13 @@ import {
   verifyHMoveContractInput,
 } from "../../src/restructure/hmove-contract-input.ts";
 import { dualRootDirs } from "../../src/shared/dual-root-docs.ts";
-import { GitRepo } from "../support/restructure-tree-hash-fixture.ts";
 import { gitTextRaw } from "./git.ts";
+import { GitRepo } from "./restructure-tree-hash-fixture.ts";
 import { headSnapshotRoot } from "./workspace-roots.ts";
 
 const TABLE_PATH =
   "docs/governance/candidates/v4-roadmap/migration/issue2234-move-table-production-r2.json";
+// 移動前の契約の path。移動後の名前に書き換わっても、旧配置を引く。
 const CONTRACT_PATH = dualRootDirs("docs/process/vmodel-contract.yaml")[0];
 
 /**
