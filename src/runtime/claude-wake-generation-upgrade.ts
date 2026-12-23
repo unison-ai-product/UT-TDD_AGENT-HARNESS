@@ -9,11 +9,17 @@ import {
   writeFileSync,
 } from "node:fs";
 import { basename, join } from "node:path";
+import {
+  canReactivateClaudeWakeSessionFromFiles,
+  inspectClaudeWakeGenerationFiles,
+  validateClaudeWakeClaimAgainstCurrent,
+} from "./claude-wake-generation-inspection.ts";
 
 export const CLAUDE_WAKE_GENERATION_SCHEMA = "ut-tdd.claude-wake-generation/v1" as const;
 export const CLAUDE_WAKE_CAPABILITY_SCHEMA = "ut-tdd.claude-wake-capability/v1" as const;
 export const CLAUDE_WAKE_AUTHORITY_SCHEMA = "ut-tdd.claude-wake-authority/v1" as const;
 export const CLAUDE_WAKE_RESTART_HANDOFF_SCHEMA = "ut-tdd.claude-wake-restart-handoff/v1" as const;
+export const CLAUDE_WAKE_INTERNAL_STOP_SOURCE = "__ut_tdd_claude_stop__" as const;
 const CLAUDE_INBOX_SCHEMA = "ut-tdd.claude-inbox/v3" as const;
 const SHA256 = /^sha256:[a-f0-9]{64}$/;
 const SHA40 = /^[a-f0-9]{40}$/;
@@ -335,69 +341,42 @@ export function inspectClaudeWakeGeneration(
   readonly authorityEpoch: number;
   readonly authority: ClaudeWakeAuthority;
 }> {
-  const markerPaths = existsSync(root)
-    ? readdirSync(root).filter((name) => name.endsWith(".generation"))
-    : [];
-  if (markerPaths.length !== 1) {
-    return {
-      ok: false,
-      reason: markerPaths.length > 1 ? "multiple_active_generations" : "generation_marker_invalid",
-    };
-  }
-  const markerPath = join(root, markerPaths[0]);
-  const markerBytes = readFileSync(markerPath, "utf8");
-  const marker = parseClaudeWakeGeneration(markerBytes);
-  if (!marker) return { ok: false, reason: "generation_marker_invalid" };
-  if (marker.workspaceId !== workspaceId)
-    return { ok: false, reason: "foreign_workspace_generation" };
+  return inspectClaudeWakeGenerationFiles(root, workspaceId, {
+    parseGeneration: parseClaudeWakeGeneration,
+    parseCapability: parseClaudeWakeCapability,
+    parseAuthority,
+    resolveRequiredCapability: resolveRequiredClaudeWakeCapability,
+    capabilityPath,
+    authorityPath,
+    sha256,
+  });
+}
 
-  const sessionId = basename(markerPath, ".generation");
-  const profileFile = capabilityPath(root, sessionId);
-  if (!existsSync(profileFile)) return { ok: false, reason: "capability_profile_missing" };
-  const profileBytes = readFileSync(profileFile, "utf8");
-  const profile = parseClaudeWakeCapability(profileBytes);
-  if (!profile) return { ok: false, reason: "capability_profile_invalid" };
-  if (
-    profile.generation !== marker.generation ||
-    profile.workspaceId !== marker.workspaceId ||
-    profile.markerDigest !== sha256(markerBytes)
-  ) {
-    return { ok: false, reason: "capability_identity_mismatch" };
-  }
-  const required = resolveRequiredClaudeWakeCapability();
-  if (profile.policyDigest !== required.requiredPolicyDigest) {
-    return { ok: false, reason: "capability_policy_mismatch" };
-  }
-  if (profile.capabilityRevision < required.minimumCompatibleRevision) {
-    return { ok: false, reason: "capability_revision_unsupported" };
-  }
-
-  const recordPath = authorityPath(root, workspaceId);
-  if (!existsSync(recordPath)) return { ok: false, reason: "authority_record_missing" };
-  const authority = parseAuthority(readFileSync(recordPath, "utf8"));
-  if (!authority) return { ok: false, reason: "authority_record_invalid" };
-  if (
-    authority.workspaceId !== workspaceId ||
-    authority.sessionId !== sessionId ||
-    authority.generation !== marker.generation ||
-    authority.authorityEpoch !== profile.authorityEpoch ||
-    authority.markerDigest !== profile.markerDigest ||
-    authority.profileDigest !== sha256(profileBytes) ||
-    authority.runtimeSourceRevision !== profile.runtimeSourceRevision
-  ) {
-    return { ok: false, reason: "authority_identity_mismatch" };
-  }
-  return {
-    ok: true,
-    generation: marker.generation,
-    authorityEpoch: authority.authorityEpoch,
-    authority,
-  };
+/** A current own authority wins; otherwise only the latest numeric non-self handoff may reactivate. */
+export function canReactivateClaudeWakeSession(
+  root: string,
+  sessionId: string,
+  workspaceId: string,
+): boolean {
+  return canReactivateClaudeWakeSessionFromFiles({
+    root,
+    sessionId,
+    workspaceId,
+    dependencies: {
+      inspect: inspectClaudeWakeGeneration,
+      parseRecord,
+      safeName,
+      handoffSchema: CLAUDE_WAKE_RESTART_HANDOFF_SCHEMA,
+      internalStopSource: CLAUDE_WAKE_INTERNAL_STOP_SOURCE,
+    },
+  });
 }
 
 export function activateClaudeWakeGeneration(input: {
   readonly root: string;
   readonly sessionId: string;
+  readonly source?: string;
+  readonly initiator?: "session-start" | "stop";
   readonly workspaceId: string;
   readonly generation: string;
   readonly runtimeSourceRevision: string;
@@ -493,6 +472,8 @@ export function activateClaudeWakeGeneration(input: {
       workspaceId: input.workspaceId,
       previousSessionId: previousSession,
       replacementSessionId: authority.sessionId,
+      source: input.source,
+      initiator: input.initiator,
       authorityEpoch: epoch,
     } as const;
     atomicWrite(
@@ -518,19 +499,11 @@ export function validateClaudeWakeClaimAuthority(
   expected: ClaudeWakeAuthority,
   leaseToken: string,
 ): Result<Record<never, never>> {
-  const current = inspectClaudeWakeGeneration(root, expected.workspaceId);
-  if (!current.ok) return current;
-  if (
-    current.authority.authorityEpoch !== expected.authorityEpoch ||
-    current.authority.generation !== expected.generation ||
-    current.authority.sessionId !== expected.sessionId ||
-    current.authority.markerDigest !== expected.markerDigest ||
-    current.authority.profileDigest !== expected.profileDigest
-  ) {
-    return { ok: false, reason: "claim_authority_revoked" };
-  }
-  if (current.authority.leaseTokenDigest !== sha256(leaseToken)) {
-    return { ok: false, reason: "claim_lease_token_mismatch" };
-  }
-  return { ok: true };
+  return validateClaudeWakeClaimAgainstCurrent({
+    root,
+    expected,
+    leaseToken,
+    inspect: inspectClaudeWakeGeneration,
+    sha256,
+  });
 }

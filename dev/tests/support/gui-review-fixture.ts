@@ -122,7 +122,6 @@ export async function cli(root: string, args: readonly string[], currentHead = H
       head === currentHead ? { ok: true } : { ok: false, reason: "pull_request_head_mismatch" },
     runReview,
     publishReceipt,
-    resolveWakeTarget: () => ({ ok: true, workspaceId: "f".repeat(64), sessionId: CLAUDE_ID }),
   });
   const out = vi.spyOn(process.stdout, "write").mockImplementation((chunk) => {
     stdout += String(chunk);

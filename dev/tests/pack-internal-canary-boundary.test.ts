@@ -479,8 +479,8 @@ describe("#418 Pack-only internal canary boundary (PR-1 / first layer)", () => {
         "--author-family=codex",
         "--author-model=gpt-6-luna",
       ]);
-      expect(dispatched.status).toBe(1);
-      expect(dispatched.stdout.trim()).toBe("review live-dispatch: no_live_claude_workspace");
+      expect(dispatched.status).toBe(0);
+      expect(dispatched.stdout.trim()).toBe("review live-dispatch: published");
       const requestDir = join(fixture.consumerRoot, ".ut-tdd", "review", "requests");
       const requestFiles = readdirSync(requestDir).filter((name) =>
         /^[a-f0-9]{64}\.json$/.test(name),

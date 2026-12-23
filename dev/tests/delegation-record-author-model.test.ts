@@ -362,7 +362,6 @@ describe("live-dispatch の author model (CLI 入口, #2522)", () => {
       repoRoot: () => root,
       providerAvailable: () => true,
       validateReviewSubject: () => ({ ok: true }),
-      resolveWakeTarget: () => ({ ok: true, workspaceId: "ws-amrec", sessionId: "claude-session" }),
     });
     const originalWrite = process.stdout.write;
     const originalErr = process.stderr.write;
@@ -404,18 +403,18 @@ describe("live-dispatch の author model (CLI 入口, #2522)", () => {
   }
 
   it("CANDIDATE-U-AMREC-010: record が無くても request を作り、申告があればその値を残す", async () => {
-    // request は発行されるが、CI には live Claude workspace が無いので wake で止まる (exit 1)。
+    // live workspace が無くても lane 宛て request は publish できる。
     const undeclared = liveFixture(false, "gpt-6.1-sol");
-    expect(await dispatch(undeclared, [])).toBe(1);
+    expect(await dispatch(undeclared, [])).toBe(0);
     expect(storedAuthorModel(undeclared)).toBeUndefined();
     const astra = liveFixture(false, "gpt-6.1-sol");
-    expect(await dispatch(astra, ["--author-model=gpt-6.3-astra"])).toBe(1);
+    expect(await dispatch(astra, ["--author-model=gpt-6.3-astra"])).toBe(0);
     expect(storedAuthorModel(astra)).toBe("gpt-6.3-astra");
   });
 
   it("CANDIDATE-U-AMREC-009: 申告値は record と照合しない", async () => {
     const root = liveFixture(true, "gpt-6.1-sol");
-    expect(await dispatch(root, ["--author-model=gpt-6-luna"])).toBe(1);
+    expect(await dispatch(root, ["--author-model=gpt-6-luna"])).toBe(0);
     expect(storedAuthorModel(root)).toBe("gpt-6-luna");
   });
 });
