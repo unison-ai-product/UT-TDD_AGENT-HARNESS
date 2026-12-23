@@ -10,6 +10,7 @@ import {
   pointsAtTrackedHooks,
   readCoreHooksPath,
   TRACKED_HOOKS_PATH,
+  trackedHooksPath,
 } from "../src/git/hooks-path.ts";
 
 function withTempRepo(run: (root: string) => void, withHooksDir = true): void {
@@ -73,6 +74,38 @@ function setLocal(root: string, value: string): void {
 }
 
 describe("CANDIDATE-U-AUTOFIX-030 ensureTrackedHooksPath (setup は信頼済みの harness checkout で未設定のときだけ書く)", () => {
+  it("CANDIDATE-U-LOGPATH-045: 新配置の追跡済み hook を設定し再実行しても変わらない", () => {
+    withTempRepo((root) => {
+      writeFileSync(
+        join(root, "package.json"),
+        JSON.stringify({ utTdd: { artifactProfile: "source" } }),
+      );
+      mkdirSync(join(root, "dev/scripts/git-hooks"), { recursive: true });
+      const hook = "dev/scripts/git-hooks/pre-push";
+      writeFileSync(join(root, hook), "#!/bin/sh\n");
+      expect(spawnSync("git", ["add", hook], { cwd: root }).status).toBe(0);
+      expect(ensureTrackedHooksPath(root).status).toBe("set");
+      expect(readCoreHooksPath(root)).toBe("dev/scripts/git-hooks");
+      expect(ensureTrackedHooksPath(root).status).toBe("already");
+    }, false);
+  });
+  it("CANDIDATE-U-LOGPATH-046: hook path は logical scripts root を使い、両rootなら設定を見送る", () => {
+    withTempRepo((root) => {
+      writeFileSync(
+        join(root, "package.json"),
+        JSON.stringify({ utTdd: { artifactProfile: "source" } }),
+      );
+      mkdirSync(join(root, "scripts", "git-hooks"), { recursive: true });
+      mkdirSync(join(root, "dev", "scripts", "git-hooks"), { recursive: true });
+      expect(() => trackedHooksPath(root)).toThrow(/logical_root_ambiguous/);
+      setLocal(root, "custom/hooks");
+      expect(ensureTrackedHooksPath(root, { explicit: true })).toMatchObject({
+        status: "skipped",
+        reason: expect.stringContaining("logical_root_ambiguous"),
+      });
+      expect(readCoreHooksPath(root)).toBe("custom/hooks");
+    });
+  });
   it("tracked の hook directory を持つ repo で未設定なら local config に書き、2 回目は already", () => {
     withTempRepo((root) => {
       trackHook(root);
