@@ -150,6 +150,8 @@ export function initializeMoveFixtureRepository({
       "trn 014\n",
     );
   }
+  // 判定 path の表の行 (行頭が path の cell) だけを移動前の名前へ戻す。
+  const movedScriptsRow = /^(\| `)dev\/(scripts\/`)/m;
   const structure = readFileSync(
     join(process.cwd(), "docs/governance/repository-structure.md"),
     "utf8",
@@ -158,7 +160,7 @@ export function initializeMoveFixtureRepository({
     root,
     at("docs/governance/repository-structure.md"),
     // 移動後の実 repo の判定 path の表は `dev/scripts/` になる。移動前の fixture では戻す。
-    options.preMove ? structure.replace(/`dev\/(scripts\/)`/, "`$1`") : structure,
+    options.preMove ? structure.replace(movedScriptsRow, "$1$2") : structure,
   );
   writeRepoFile(root, "src/a.ts", 'export const design = "docs/design/harness/x.md";\n');
   if (options.moveExtraCodemodSource)
