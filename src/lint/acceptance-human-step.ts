@@ -8,10 +8,14 @@
  * 人の操作の記述を許し、各項目に `未検証` と理由を求める。
  * 散文から人の操作を完全に検出することはできないので、保証は構造検査の範囲までである (L6 §7.3)。
  */
+
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { isHarnessSourceCheckout } from "../git/hooks-path.ts";
 import { resolveVModelRoots } from "../shared/design-root.ts";
 import { listRootFiles } from "../shared/dual-root-docs.ts";
+import { toLogicalPath } from "../shared/logical-roots.ts";
+import { listScopeFiles } from "../shared/logical-scan.ts";
 import type { LintResult } from "./lint-result.ts";
 
 export interface AcceptanceDoc {
@@ -46,6 +50,8 @@ export interface VerifierResolver {
   /** その AT ID を、tests/ か L7 の文書が引用しているか (command の対応付け)。 */
   citedByTestsOrDesign(atId: string): boolean;
   jobExists(name: string): boolean;
+  /** 参照の path を、テスト file の形の判定に使う論理名にする。 */
+  logicalPath(path: string): string;
 }
 
 const EXCEPTION_HEADING = "## 未検証の確認";
@@ -141,7 +147,7 @@ interface RefOutcome {
 function resolveRef(ref: string, atId: string, resolver: VerifierResolver): RefOutcome {
   if (COMMAND.test(ref)) return { resolved: true, bound: resolver.citedByTestsOrDesign(atId) };
   if (FILE_PATH.test(ref)) {
-    const exists = TEST_FILE.test(ref) && resolver.fileExists(ref);
+    const exists = TEST_FILE.test(resolver.logicalPath(ref)) && resolver.fileExists(ref);
     return { resolved: exists, bound: exists && resolver.fileCites(ref, atId) };
   }
   if (ID_REF.test(ref)) {
@@ -299,20 +305,10 @@ function firstCell(line: string): string {
   return isTableRow(line) ? (splitCells(line)[0] ?? "").replaceAll("`", "").trim() : "";
 }
 
-function collectTestFiles(dir: string, found: string[]): string[] {
-  if (!existsSync(dir)) return found;
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    const full = join(dir, entry.name);
-    if (entry.isDirectory()) collectTestFiles(full, found);
-    else if (/\.[cm]?[jt]sx?$/.test(entry.name)) found.push(full);
-  }
-  return found;
-}
-
 function citedAtIds(repoRoot: string, designLines: string[]): Set<string> {
   const ids = new Set<string>();
-  const texts = collectTestFiles(join(repoRoot, "tests"), []).map((file) =>
-    readFileSync(file, "utf8"),
+  const texts = listScopeFiles(repoRoot, "tests", /\.[cm]?[jt]sx?$/).map((file) =>
+    readFileSync(join(repoRoot, file), "utf8"),
   );
   for (const text of [...texts, designLines.join("\n")]) {
     for (const match of text.matchAll(/AT-[A-Za-z0-9-]+/g)) ids.add(match[0].replace(/-+$/, ""));
@@ -325,7 +321,9 @@ function buildResolver(repoRoot: string): VerifierResolver {
   const designLines = readDocs(repoRoot, /^L7-.*\.md$/).flatMap((doc) => doc.text.split("\n"));
   const jobs = ciJobs(repoRoot);
   let cited: Set<string> | undefined;
+  const harness = isHarnessSourceCheckout(repoRoot);
   return {
+    logicalPath: (path) => toLogicalPath(path, harness),
     fileExists: (path) => existsSync(join(repoRoot, path)),
     fileCites: (path, atId) => {
       const full = join(repoRoot, path);

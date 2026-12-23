@@ -11,9 +11,9 @@
  * bun には同 API が無いため、bun 実行時は node を **1 回だけ** spawn して全ファイルを
  * 一括判定する (逐次 spawn は 634 ファイルで分単位になるため禁止)。
  */
+
 import { spawnSync } from "node:child_process";
-import { readdirSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { listScopeFiles } from "../shared/logical-scan.ts";
 
 export const ERASABLE_SYNTAX_SCOPES = ["src", "tests", "scripts", ".claude/hooks"] as const;
 
@@ -28,24 +28,9 @@ export interface ErasableSyntaxResult {
   ok: boolean;
 }
 
-function walk(root: string, dir: string, out: string[]): void {
-  for (const entry of readdirSync(join(root, dir))) {
-    const rel = `${dir}/${entry}`;
-    if (statSync(join(root, rel)).isDirectory()) walk(root, rel, out);
-    else if (rel.endsWith(".ts")) out.push(rel);
-  }
-}
-
 export function listErasableSyntaxTargets(repoRoot: string): string[] {
-  const all: string[] = [];
-  for (const scope of ERASABLE_SYNTAX_SCOPES) {
-    try {
-      walk(repoRoot, scope, all);
-    } catch {
-      // scope が無い checkout (Pack 等) は対象不在として skip。
-    }
-  }
-  return all;
+  // scope が無い checkout (Pack 等) は対象なし。本体の tests・scripts が無ければ例外になる。
+  return ERASABLE_SYNTAX_SCOPES.flatMap((scope) => listScopeFiles(repoRoot, scope, /\.ts$/));
 }
 
 /** node 側で全ファイルを strip 判定する one-shot スクリプト (stdin = path 一覧、stdout = JSON)。 */
