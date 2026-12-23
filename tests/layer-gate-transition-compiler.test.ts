@@ -1,7 +1,6 @@
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, relative } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import YAML from "yaml";
 import { loadCompiledRightArmRegistry } from "../src/vmodel-contract/adapters/yaml-contract-loader.ts";
@@ -25,12 +24,16 @@ import {
   R2_MOVES,
   v1,
 } from "./support/layer-gate-transition-fixtures.ts";
+import { headSnapshotRoot } from "./support/workspace-roots.ts";
+
+const SNAPSHOT_ROOT = headSnapshotRoot();
 
 function movedTestLayout(): boolean {
-  const path = relative(process.cwd(), fileURLToPath(import.meta.url)).replaceAll("\\", "/");
-  if (path.startsWith("tests/")) return false;
-  if (path.startsWith("dev/tests/")) return true;
-  throw new Error(`test file is outside the trusted TPR-040 paths: ${path}`);
+  const oldPath = existsSync(join(SNAPSHOT_ROOT, "docs/process/vmodel-contract.yaml"));
+  const movedPath = existsSync(join(SNAPSHOT_ROOT, "dev/docs/process/vmodel-contract.yaml"));
+  if (oldPath === movedPath)
+    throw new Error("expected exactly one live vmodel contract placement in the HEAD snapshot");
+  return movedPath;
 }
 
 describe("layer-gate-transition compiler v2", () => {
@@ -443,12 +446,12 @@ describe("layer-gate-transition compiler v2", () => {
 
   it("CANDIDATE-U-LGTRANS-007: the v2 memory copy reaches the compiler through the loader sourceText", () => {
     const moved = pathOnlyV2();
-    const result = loadCompiledRightArmRegistry(process.cwd(), YAML.stringify(moved));
+    const result = loadCompiledRightArmRegistry(SNAPSHOT_ROOT, YAML.stringify(moved));
     expect(result.contractRevision).toBe(VMODEL_CONTRACT_SCHEMA_V2);
     expect(result.obligations.find((entry) => entry.layer === "L8")?.governanceArtifact).toBe(
       R2_MOVES.L8,
     );
-    expect(loadCompiledRightArmRegistry(process.cwd()).contractRevision).toBe(
+    expect(loadCompiledRightArmRegistry(SNAPSHOT_ROOT).contractRevision).toBe(
       movedTestLayout() ? VMODEL_CONTRACT_SCHEMA_V2 : "ut-tdd.vmodel-contract/v1",
     );
   });

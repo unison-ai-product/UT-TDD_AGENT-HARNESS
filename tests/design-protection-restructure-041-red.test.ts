@@ -8,6 +8,8 @@ import type { MoveEntry } from "../src/restructure/reference-scan.ts";
 import { parseMoveTable, TARGET_PLACEMENT_ROWS } from "../src/schema/file-placement.ts";
 import { headSnapshotRoot } from "./support/workspace-roots.ts";
 
+const SNAPSHOT_ROOT = headSnapshotRoot();
+
 interface RestructureMovePin {
   moveTablePath: string;
   moveTableSha256: string;
@@ -58,14 +60,12 @@ function l6Snapshot(): string {
 }
 
 function l6MovedLayout(): boolean {
-  const root = headSnapshotRoot();
-  const path = snapshotPath(root, L6_PATH);
+  const path = snapshotPath(SNAPSHOT_ROOT, L6_PATH);
   return path !== L6_PATH;
 }
 
 function headSnapshotFile(path: string): string {
-  const root = headSnapshotRoot();
-  return readFileSync(join(root, snapshotPath(root, path)), "utf8");
+  return readFileSync(join(SNAPSHOT_ROOT, snapshotPath(SNAPSHOT_ROOT, path)), "utf8");
 }
 
 function placementCandidates(logicalPath: string): string[] {
@@ -105,8 +105,7 @@ function snapshotPath(root: string, logicalPath: string): string {
 }
 
 function trustedMoves(pin: RestructureMovePin): MoveEntry[] {
-  const root = headSnapshotRoot();
-  const bytes = readFileSync(join(root, pin.moveTablePath));
+  const bytes = readFileSync(join(SNAPSHOT_ROOT, pin.moveTablePath));
   return verifiedMoves(pin, bytes);
 }
 

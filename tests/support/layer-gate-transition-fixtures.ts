@@ -8,10 +8,10 @@ export type Contract = {
   };
 };
 
-import { readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import YAML from "yaml";
+import { headSnapshotRoot } from "./workspace-roots.ts";
 
 // production-r2 表で test-design 5件が移る先 (L6 §2 step 3 の測定値)。G11/G13 evidence 2件は据置。
 export const R2_MOVES: Record<string, string> = {
@@ -23,7 +23,14 @@ export const R2_MOVES: Record<string, string> = {
 };
 
 export function v1(): Contract {
-  const path = join(dirname(fileURLToPath(import.meta.url)), "../fixtures/vmodel-contract-v1.yaml");
+  const root = headSnapshotRoot();
+  const oldPath = join(root, "tests/fixtures/vmodel-contract-v1.yaml");
+  const movedPath = join(root, "dev/tests/fixtures/vmodel-contract-v1.yaml");
+  const oldExists = existsSync(oldPath);
+  const movedExists = existsSync(movedPath);
+  if (oldExists === movedExists)
+    throw new Error("expected exactly one frozen v1 fixture placement in the HEAD snapshot");
+  const path = movedExists ? movedPath : oldPath;
   const contract: unknown = YAML.parse(readFileSync(path, "utf8"));
   if (!contract || typeof contract !== "object") throw new Error("v1 source contract unavailable");
   return contract as Contract;
