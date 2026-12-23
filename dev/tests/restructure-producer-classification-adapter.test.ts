@@ -175,7 +175,7 @@ describe("issue #2237 producer classification adapter", () => {
       ".claude/CLAUDE.md",
       "AGENTS.md",
       "CLAUDE.md",
-      "dev/docs/governance/README.md",
+      "docs/governance/README.md",
     ]);
     expect(decodeReport(result.report)).not.toBeNull();
     expect(JSON.stringify(again.report)).toBe(JSON.stringify(result.report));
@@ -322,7 +322,7 @@ describe("issue #2237 producer suffix exclusions and classifier loading", () => 
     writeFileSync(join(root, "tests", "keep.txt"), "synthetic\n", "utf8");
     writeFileSync(join(root, "notes.md"), "Run `git ls-files tests` here.\n", "utf8");
     writeFileSync(join(root, "other.md"), "Call `list(tests)` here.\n", "utf8");
-    git(root, ["add", "dev/tests/keep.txt", "notes.md", "other.md"]);
+    git(root, ["add", "tests/keep.txt", "notes.md", "other.md"]);
     git(root, ["commit", "--quiet", "-m", "suffix exclusion fixture"]);
   });
 

@@ -38,7 +38,7 @@ function commit(root: string, message: string): string {
 
 const moves: readonly MarkdownLinkMove[] = [
   { from: "docs/guide.md", to: "dev/guide.md", kind: "file" },
-  { from: "dev/docs/archive/plans", to: "dev/docs/archive/plans", kind: "dir" },
+  { from: "docs/archive/plans", to: "dev/docs/archive/plans", kind: "dir" },
 ];
 
 afterEach(() => {
@@ -124,7 +124,7 @@ describe("independent Markdown relative link check", () => {
     put(root, "docs/target.md", "target\n");
     put(root, "docs/files/with space.md", "space\n");
     put(root, "docs/directory/index.md", "directory\n");
-    put(root, "dev/docs/archive/plans/old.md", "[archived missing](lost.md)\n");
+    put(root, "docs/archive/plans/old.md", "[archived missing](lost.md)\n");
     const baseCommit = commit(root, "base");
 
     put(
@@ -132,7 +132,7 @@ describe("independent Markdown relative link check", () => {
       "dev/guide.md",
       [
         "[old missing](../docs/missing.md)",
-        "[archive missing](dev/docs/archive/plans/missing.md)",
+        "[archive missing](docs/archive/plans/missing.md)",
         "[query and fragment](../docs/target.md?raw=1#section)",
         "[space](../docs/files/with%20space.md#part)",
         "[directory](../docs/directory/)",
@@ -165,7 +165,7 @@ describe("independent Markdown relative link check", () => {
       ].join("\n"),
     );
     rmSync(join(root, "docs/guide.md"));
-    rmSync(join(root, "dev/docs/archive/plans/old.md"));
+    rmSync(join(root, "docs/archive/plans/old.md"));
     put(root, "dev/docs/archive/plans/old.md", "[archived missing](lost.md)\n");
     put(root, "dev/docs/archive/plans/new-file.md", "[new archive path](new-target.md)\n");
     const head = commit(root, "head");
@@ -174,7 +174,7 @@ describe("independent Markdown relative link check", () => {
     expect(result.ok).toBe(false);
     expect(result.baselineBroken).toEqual([
       { sourcePath: "docs/guide.md", targetPath: "docs/Target.md" },
-      { sourcePath: "docs/guide.md", targetPath: "dev/docs/archive/plans/missing.md" },
+      { sourcePath: "docs/guide.md", targetPath: "docs/archive/plans/missing.md" },
       { sourcePath: "docs/guide.md", targetPath: "docs/comment-adjacent-missing.md" },
       { sourcePath: "docs/guide.md", targetPath: "docs/definition-missing.md" },
       { sourcePath: "docs/guide.md", targetPath: "docs/list-missing.md" },
@@ -187,7 +187,7 @@ describe("independent Markdown relative link check", () => {
         targetPath: "dev/docs/archive/plans/new-target.md",
       },
       { sourcePath: "docs/guide.md", targetPath: "docs/Target.md" },
-      { sourcePath: "docs/guide.md", targetPath: "dev/docs/archive/plans/missing.md" },
+      { sourcePath: "docs/guide.md", targetPath: "docs/archive/plans/missing.md" },
       { sourcePath: "docs/guide.md", targetPath: "docs/comment-adjacent-missing.md" },
       { sourcePath: "docs/guide.md", targetPath: "docs/definition-missing.md" },
       { sourcePath: "docs/guide.md", targetPath: "docs/list-missing.md" },
@@ -206,15 +206,15 @@ describe("independent Markdown relative link check", () => {
 
   it("returns byte-stable diagnostics for repeated runs and maps moved archive exclusions only by source identity", () => {
     const root = makeRepo();
-    put(root, "dev/docs/archive/plans/old.md", "[old](missing.md)\n");
+    put(root, "docs/archive/plans/old.md", "[old](missing.md)\n");
     const baseCommit = commit(root, "base");
-    rmSync(join(root, "dev/docs/archive/plans/old.md"));
+    rmSync(join(root, "docs/archive/plans/old.md"));
     put(root, "dev/docs/archive/plans/old.md", "[old](missing.md)\n");
-    put(root, "dev/docs/archive/plans/new-root.md", "[new root](missing.md)\n");
+    put(root, "docs/archive/plans/new-root.md", "[new root](missing.md)\n");
     put(root, "dev/docs/archive/plans/new-moved-root.md", "[new destination](missing.md)\n");
     const head = commit(root, "head");
     const archiveMove = [
-      { from: "dev/docs/archive/plans", to: "dev/docs/archive/plans", kind: "dir" },
+      { from: "docs/archive/plans", to: "dev/docs/archive/plans", kind: "dir" },
     ] as const;
     const first = checkMarkdownLinkDiff({ repoRoot: root, baseCommit, head, moves: archiveMove });
     const second = checkMarkdownLinkDiff({ repoRoot: root, baseCommit, head, moves: archiveMove });

@@ -174,16 +174,16 @@ describe("Issue #2237 producer report aggregation (Red)", () => {
     (t) => {
       const fixture = makeFixture(
         {
-          "dev/tests/unit.test.ts": "export {};\n",
+          "tests/unit.test.ts": "export {};\n",
           "vitest.config.ts": "export default {};\n",
-          "src/config.ts": 'const testFile = "dev/tests/unit.test.ts";\n',
+          "src/config.ts": 'const testFile = "tests/unit.test.ts";\n',
           "src/reader.ts": 'const guide = "docs/guide.md";\n',
           "docs/guide.md": "Guide content.\n",
           "notes.md": "Mention tests in prose; vitest.config.ts remains a name.\n",
           "CLAUDE.md": "Policy index.\n",
           "AGENTS.md": "Codex policy.\n",
           ".claude/CLAUDE.md": "Runtime policy.\n",
-          "dev/docs/governance/README.md": "Canonical documents.\n",
+          "docs/governance/README.md": "Canonical documents.\n",
         },
         [
           { from: "tests", to: "dev/checks", kind: "dir" },
@@ -249,7 +249,7 @@ describe("Issue #2237 producer report aggregation (Red)", () => {
           ".claude/CLAUDE.md",
           "AGENTS.md",
           "CLAUDE.md",
-          "dev/docs/governance/README.md",
+          "docs/governance/README.md",
           "docs/guide.md",
         ];
         t.expect(machine.paths).toEqual(expectedMachinePaths);

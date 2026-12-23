@@ -12,7 +12,7 @@ import { createGitRepoGatePort } from "../../src/redteam/git-port.ts";
 import { movedRegressionTests } from "../../src/redteam/repo-gate.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
-const OLD = "dev/tests/redteam-scenarios.test.ts";
+const OLD = "tests/redteam-scenarios.test.ts";
 const NEW = `dev/${OLD}`;
 const OTHER = "dev/tests/other.test.ts";
 

@@ -64,7 +64,7 @@ describe("one-move codemod toolchain fixture", () => {
         "utf8",
       );
       const fixtureBiomeConfig = {
-        files: { includes: ["src/**/*.js", "dev/tests/**/*.js"] },
+        files: { includes: ["src/**/*.js", "tests/**/*.js"] },
         formatter: { enabled: true, indentStyle: "space", indentWidth: 2, lineWidth: 100 },
         linter: { enabled: true, rules: { recommended: true } },
         javascript: { formatter: { quoteStyle: "double", semicolons: "always" } },
@@ -134,7 +134,7 @@ describe("one-move codemod toolchain fixture", () => {
           "--moduleResolution",
           "NodeNext",
           "src/new/answer.js",
-          "dev/tests/smoke.js",
+          "tests/smoke.js",
         ],
         join(output, "fixture"),
       );
@@ -142,7 +142,7 @@ describe("one-move codemod toolchain fixture", () => {
       const biomeRoot = join(output, "fixture");
       runNodeCli(
         "@biomejs/biome/bin/biome",
-        ["check", "src/new/answer.js", "dev/tests/smoke.js", "dev/tests/smoke.test.js"],
+        ["check", "src/new/answer.js", "tests/smoke.js", "tests/smoke.test.js"],
         biomeRoot,
       );
 

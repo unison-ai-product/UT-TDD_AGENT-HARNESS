@@ -66,7 +66,7 @@ describe("restructure codemod multi-line module specifiers (Issue #2237)", () =>
         "src/lib/c.ts": "export const delta = 4;\n",
         "src/lib/d.ts": "export const epsilon = 5;\n",
         "src/lib/e.ts": "export const zeta = 6;\n",
-        "dev/tests/consumer.test.ts": CONSUMER,
+        "tests/consumer.test.ts": CONSUMER,
       };
       for (const [path, text] of Object.entries(sources)) {
         mkdirSync(dirname(join(repo, path)), { recursive: true });
@@ -79,7 +79,7 @@ describe("restructure codemod multi-line module specifiers (Issue #2237)", () =>
 
       const scan = scanReferences({ repo, baseCommit, moves });
       const relative = scan.hits.filter(
-        (hit) => hit.file === "dev/tests/consumer.test.ts" && hit.kind === "relative",
+        (hit) => hit.file === "tests/consumer.test.ts" && hit.kind === "relative",
       );
       expect(relative.map((hit) => [hit.line, hit.text])).toEqual([
         [4, "../src/lib/a.ts"],
@@ -89,14 +89,14 @@ describe("restructure codemod multi-line module specifiers (Issue #2237)", () =>
         [14, "../src/lib/d.ts"],
         [17, "../src/lib/e.ts"],
       ]);
-      const bytes = readFileSync(join(repo, "dev/tests/consumer.test.ts"));
+      const bytes = readFileSync(join(repo, "tests/consumer.test.ts"));
       for (const hit of relative) {
         expect(bytes.subarray(hit.offset, hit.end).toString("utf8")).toBe(hit.text);
         expect(hit).not.toHaveProperty("resolvedText");
       }
 
       const others = scan.hits.filter(
-        (hit) => hit.file === "dev/tests/consumer.test.ts" && hit.kind !== "relative",
+        (hit) => hit.file === "tests/consumer.test.ts" && hit.kind !== "relative",
       );
       const plan = planReferenceRewrites({
         hits: scan.hits,
@@ -115,7 +115,7 @@ describe("restructure codemod multi-line module specifiers (Issue #2237)", () =>
 
       const after = new Map<string, string>();
       for (const [path, text] of Object.entries(sources))
-        if (!path.startsWith("dev/tests/")) after.set(path, text);
+        if (!path.startsWith("tests/")) after.set(path, text);
       after.set("dev/tests/consumer.test.ts", rewritten.bytes.toString("utf8"));
       expect(unreachableSpecifiers(after)).toEqual([]);
       expect(rewritten.bytes.toString("utf8")).toContain(
@@ -148,10 +148,10 @@ describe("restructure codemod multi-line module specifiers (Issue #2237)", () =>
       const sources: Record<string, string> = {
         "src/lib/a.ts": "export const alpha = 1;\n",
         "src/lib/b.ts": "export const beta = 2;\n",
-        "dev/tests/escaped-only.test.ts": escaped,
-        "dev/tests/escaped-mixed.test.ts": `${escaped}import { beta } from "../src/lib/b.ts";\n`,
+        "tests/escaped-only.test.ts": escaped,
+        "tests/escaped-mixed.test.ts": `${escaped}import { beta } from "../src/lib/b.ts";\n`,
       };
-      expect(sources["dev/tests/escaped-only.test.ts"]).not.toContain("./");
+      expect(sources["tests/escaped-only.test.ts"]).not.toContain("./");
       for (const [path, text] of Object.entries(sources)) {
         mkdirSync(dirname(join(repo, path)), { recursive: true });
         writeFileSync(join(repo, path), text);
@@ -164,10 +164,10 @@ describe("restructure codemod multi-line module specifiers (Issue #2237)", () =>
       const scan = scanReferences({ repo, baseCommit, moves });
       const after = new Map<string, string>();
       for (const [path, text] of Object.entries(sources))
-        if (!path.startsWith("dev/tests/")) after.set(path, text);
+        if (!path.startsWith("tests/")) after.set(path, text);
       for (const [file, expected] of [
-        ["dev/tests/escaped-only.test.ts", 3],
-        ["dev/tests/escaped-mixed.test.ts", 4],
+        ["tests/escaped-only.test.ts", 3],
+        ["tests/escaped-mixed.test.ts", 4],
       ] as const) {
         const hits = scan.hits.filter((hit) => hit.file === file && hit.kind === "relative");
         expect(hits.map((hit) => [hit.line, hit.resolvedText ?? hit.text])).toEqual(

@@ -19,7 +19,7 @@ describe("Vitest mock lifecycle codemod candidates", () => {
       git(repo, ["config", "user.email", "fixture@example.invalid"]);
       mkdirSync(join(repo, "src"), { recursive: true });
       mkdirSync(join(repo, "tests"), { recursive: true });
-      writeFileSync(join(repo, ".gitattributes"), "dev/tests/design-root.test.ts -text\n");
+      writeFileSync(join(repo, ".gitattributes"), "tests/design-root.test.ts -text\n");
       for (let index = 0; index < 13; index += 1) {
         writeFileSync(
           join(repo, "src", `mod${index}.ts`),
@@ -35,7 +35,7 @@ describe("Vitest mock lifecycle codemod candidates", () => {
       const testPaths: string[] = [];
       for (let fileIndex = 0; fileIndex < 13; fileIndex += 1) {
         const name = fileIndex === 0 ? "design-root.test.ts" : `fixture-${fileIndex}.test.ts`;
-        const path = `dev/tests/${name}`;
+        const path = `tests/${name}`;
         testPaths.push(path);
         const callCount = fileIndex < 7 ? 2 : 1;
         const lines: string[] = fileIndex === 0 ? ["// 日本語 prefix before AST offsets"] : [];
@@ -77,22 +77,22 @@ describe("Vitest mock lifecycle codemod candidates", () => {
         repo,
         "cat-file",
         "blob",
-        `${baseCommit}:dev/tests/design-root.test.ts`,
+        `${baseCommit}:tests/design-root.test.ts`,
       ]);
       expect(crlfBlob.includes(Buffer.from("\r\n"))).toBe(true);
       expect(crlfBlob.toString("utf8").replaceAll("\r\n", "").includes("\n")).toBe(false);
       const moves = [
         { from: "src", to: "dev/src", kind: "dir" as const },
         {
-          from: "dev/tests/design-root.test.ts",
+          from: "tests/design-root.test.ts",
           to: "dev/tests/nested/design-root.test.ts",
           kind: "file" as const,
         },
         ...testPaths
-          .filter((path) => path !== "dev/tests/design-root.test.ts")
+          .filter((path) => path !== "tests/design-root.test.ts")
           .map((from) => ({
             from,
-            to: `dev/tests/${from.slice("dev/tests/".length)}`,
+            to: `dev/tests/${from.slice("tests/".length)}`,
             kind: "file" as const,
           })),
       ];
@@ -124,16 +124,14 @@ describe("Vitest mock lifecycle codemod candidates", () => {
       expect(lifecycleCounts).toEqual({ mock: 14, doMock: 3, doUnmock: 3 });
       expect(
         relative.filter(
-          (hit) => hit.file.startsWith("dev/tests/") && hit.text.startsWith("../src/mod"),
+          (hit) => hit.file.startsWith("tests/") && hit.text.startsWith("../src/mod"),
         ),
       ).toHaveLength(21);
-      expect(relative.filter((hit) => hit.file === "dev/tests/design-root.test.ts")).toHaveLength(
-        3,
-      );
-      const crlfBytes = readFileSync(join(repo, "dev/tests/design-root.test.ts"));
+      expect(relative.filter((hit) => hit.file === "tests/design-root.test.ts")).toHaveLength(3);
+      const crlfBytes = readFileSync(join(repo, "tests/design-root.test.ts"));
       const escapedCall = scan.hits.find(
         (hit) =>
-          hit.file === "dev/tests/design-root.test.ts" &&
+          hit.file === "tests/design-root.test.ts" &&
           hit.resolvedText === "../src/mod0.ts" &&
           hit.text.includes("\\u0030"),
       );
@@ -142,7 +140,7 @@ describe("Vitest mock lifecycle codemod candidates", () => {
         escapedCall.text,
       );
       const unicodeCall = scan.hits.find(
-        (hit) => hit.file === "dev/tests/design-root.test.ts" && hit.text.includes("mod0"),
+        (hit) => hit.file === "tests/design-root.test.ts" && hit.text.includes("mod0"),
       );
       if (!unicodeCall) throw new Error("expected a moved mock literal");
       expect(crlfBytes.subarray(unicodeCall.offset, unicodeCall.end).toString("utf8")).toBe(
@@ -151,17 +149,13 @@ describe("Vitest mock lifecycle codemod candidates", () => {
 
       const escapedSuffix = scan.hits.find(
         (hit) =>
-          hit.file === "dev/tests/design-root.test.ts" &&
-          hit.line === 14 &&
-          hit.kind === "ambiguous",
+          hit.file === "tests/design-root.test.ts" && hit.line === 14 && hit.kind === "ambiguous",
       );
       if (!escapedSuffix) throw new Error("expected escaped query suffix to fail closed");
       expect(escapedSuffix.text).toContain("\\x3f");
       const falsePositivePaths = scan.hits.filter(
         (hit) =>
-          hit.file === "dev/tests/design-root.test.ts" &&
-          hit.kind === "ambiguous" &&
-          hit.line !== 14,
+          hit.file === "tests/design-root.test.ts" && hit.kind === "ambiguous" && hit.line !== 14,
       );
       expect(falsePositivePaths.map((hit) => [hit.line, hit.from, hit.text])).toEqual(
         [5, 6, 7, 10, 11, 12, 13].map((line) => [line, "src", "src"]),
@@ -186,16 +180,14 @@ describe("Vitest mock lifecycle codemod candidates", () => {
       });
       expect(plan.ok).toBe(true);
       if (!plan.ok) throw new Error(JSON.stringify(plan));
-      expect(plan.edits.filter((edit) => edit.file.startsWith("dev/tests/fixture-"))).toHaveLength(
-        0,
+      expect(plan.edits.filter((edit) => edit.file.startsWith("tests/fixture-"))).toHaveLength(0);
+      expect(plan.edits.filter((edit) => edit.file === "tests/design-root.test.ts")).toHaveLength(
+        3,
       );
-      expect(
-        plan.edits.filter((edit) => edit.file === "dev/tests/design-root.test.ts"),
-      ).toHaveLength(3);
-      const designBytes = readFileSync(join(repo, "dev/tests/design-root.test.ts"));
+      const designBytes = readFileSync(join(repo, "tests/design-root.test.ts"));
       const rewritten = rewriteBlob(
         designBytes,
-        plan.edits.filter((edit) => edit.file === "dev/tests/design-root.test.ts"),
+        plan.edits.filter((edit) => edit.file === "tests/design-root.test.ts"),
       );
       expect(rewritten.ok).toBe(true);
       if (!rewritten.ok) throw new Error(JSON.stringify(rewritten));
@@ -210,7 +202,7 @@ describe("Vitest mock lifecycle codemod candidates", () => {
       expect(rewrittenText).toContain("../../src/mod0.ts");
       expect(rewrittenText).toContain("../../src/mod0.ts?raw#fragment");
       for (const index of [1, 2]) {
-        const path = `dev/tests/fixture-${index}.test.ts`;
+        const path = `tests/fixture-${index}.test.ts`;
         expect(plan.edits.some((edit) => edit.file === path)).toBe(false);
         const fixtureBytes = readFileSync(join(repo, path));
         const fixtureRewrite = rewriteBlob(
@@ -246,13 +238,12 @@ describe("Vitest mock lifecycle codemod candidates", () => {
       const moves = [{ from: "src/target.ts", to: "product/target.ts", kind: "file" as const }];
       const scan = scanReferences({ repo, baseCommit, moves });
       const lifecycle = scan.hits.filter(
-        (hit) => hit.file === "dev/tests/unmock.test.ts" && hit.kind === "relative",
+        (hit) => hit.file === "tests/unmock.test.ts" && hit.kind === "relative",
       );
       expect(lifecycle).toHaveLength(1);
       expect(
         scan.hits.some(
-          (hit) =>
-            hit.file === "dev/tests/unmock.test.ts" && hit.line === 4 && hit.kind === "relative",
+          (hit) => hit.file === "tests/unmock.test.ts" && hit.line === 4 && hit.kind === "relative",
         ),
       ).toBe(false);
       const hit = lifecycle[0];
@@ -280,14 +271,14 @@ describe("Vitest mock lifecycle codemod candidates", () => {
       const baseCommit = git(repo, ["rev-parse", "HEAD"]);
       const moves = [
         {
-          from: "dev/tests/moving.test.ts",
+          from: "tests/moving.test.ts",
           to: "dev/tests/nested/moving.test.ts",
           kind: "file" as const,
         },
       ];
       const scan = scanReferences({ repo, baseCommit, moves });
       const hits = scan.hits.filter(
-        (hit) => hit.file === "dev/tests/moving.test.ts" && hit.kind === "relative",
+        (hit) => hit.file === "tests/moving.test.ts" && hit.kind === "relative",
       );
       expect(hits).toHaveLength(1);
       const plan = planReferenceRewrites({ hits, moves, resolutions: [] });
@@ -324,7 +315,7 @@ describe("Vitest mock lifecycle codemod candidates", () => {
       ];
       const scan = scanReferences({ repo, baseCommit, moves });
       const hits = scan.hits.filter(
-        (hit) => hit.file === "dev/tests/stable.test.ts" && hit.kind === "relative",
+        (hit) => hit.file === "tests/stable.test.ts" && hit.kind === "relative",
       );
       expect(hits).toHaveLength(1);
       const hit = hits[0];
@@ -361,9 +352,7 @@ describe("Vitest mock lifecycle codemod candidates", () => {
       const moves = [{ from: "src", to: "dev/src", kind: "dir" as const }];
       const scan = scanReferences({ repo, baseCommit, moves });
       expect(
-        scan.hits.filter(
-          (hit) => hit.file === "dev/tests/template.test.ts" && hit.kind === "relative",
-        ),
+        scan.hits.filter((hit) => hit.file === "tests/template.test.ts" && hit.kind === "relative"),
       ).toHaveLength(0);
     } finally {
       rmSync(repo, { recursive: true, force: true });
@@ -389,7 +378,7 @@ describe("Vitest mock lifecycle codemod candidates", () => {
         { from: "tests", to: "dev/tests", kind: "dir" as const },
       ];
       const scan = scanReferences({ repo, baseCommit, moves });
-      const hits = scan.hits.filter((hit) => hit.file === "dev/tests/escaped-suffix.test.ts");
+      const hits = scan.hits.filter((hit) => hit.file === "tests/escaped-suffix.test.ts");
       expect(hits.some((hit) => hit.kind === "relative")).toBe(false);
       expect(hits.some((hit) => hit.kind === "ambiguous")).toBe(true);
       const plan = planReferenceRewrites({ hits, moves, resolutions: [] });
