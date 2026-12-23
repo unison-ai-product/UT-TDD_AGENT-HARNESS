@@ -3,8 +3,8 @@ import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { Command } from "commander";
 import { describe, expect, it, vi } from "vitest";
+import { createGitHubStatusResolver } from "../src/cli/memory-github-status.ts";
 import { registerMemoryRetireCommand, runMemoryRetire } from "../src/cli/memory-retire.ts";
-import { createGitHubStatusResolver } from "../src/memory/github-status.ts";
 import { readMemory } from "../src/memory/service.ts";
 import { openHarnessDb } from "../src/state-db/index.ts";
 import { createMemoryArchiveDbPort } from "../src/state-db/memory-archive-db.ts";
@@ -18,6 +18,7 @@ import {
   seedMemory,
   tempRepo,
 } from "./support/memory-episode-fixture.ts";
+import { removeTestTree } from "./support/temp-tree.ts";
 
 const pull = `https://github.com/${REPO}/pull/11`;
 const closed = () => ({ state: "closed" as const });
@@ -63,6 +64,7 @@ describe("ut-tdd memory retire (#963)", () => {
       expect(result.entries.map((entry) => entry.memory_id)).toEqual([kept.memoryId]);
     } finally {
       db.close();
+      removeTestTree(root);
     }
   });
 

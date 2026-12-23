@@ -17,6 +17,8 @@ import { requireRuntimeRepoRoot } from "../runtime/repo-root.ts";
 import { defaultHarnessDbPath } from "../state-db/index.ts";
 import { createMemoryArchiveDbPort } from "../state-db/memory-archive-db.ts";
 
+import { createGitHubStatusResolver } from "./memory-github-status.ts";
+
 export interface MemoryRetireDeps {
   /** DB を持つ project root。既定は canonical root で、それ以外を返すと何もせずに失敗する。 */
   dbProjectRoot?: (canonicalProjectRoot: string) => string;
@@ -37,7 +39,7 @@ export function runMemoryRetire(
   input: { cwd: string; nowISO: string; archive: boolean; includeInferred: boolean },
   deps: MemoryRetireDeps = {},
 ): RetireMemoryEpisodesResult | RetireMemoryEpisodesFailure {
-  const { canonicalProjectRoot } = requireProjectMemoryRoot(input.cwd);
+  const { canonicalProjectRoot, projectId } = requireProjectMemoryRoot(input.cwd);
   const dbRoot = (deps.dbProjectRoot ?? ((root) => root))(canonicalProjectRoot);
   if (!sameRoot(dirname(dirname(defaultHarnessDbPath(dbRoot))), canonicalProjectRoot)) {
     return { ok: false, reason: "memory_archive_io_failed" };
@@ -51,7 +53,7 @@ export function runMemoryRetire(
     },
     {
       db: (deps.createDbPort ?? createMemoryArchiveDbPort)(dbRoot),
-      ...(deps.resolveGitHubStatus ? { resolveGitHubStatus: deps.resolveGitHubStatus } : {}),
+      resolveGitHubStatus: deps.resolveGitHubStatus ?? createGitHubStatusResolver(projectId),
     },
   );
 }

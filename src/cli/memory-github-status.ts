@@ -1,9 +1,11 @@
-/** `memory retire` の既定の GitHub 照会 (memory.md §4.2)。照会に失敗したら、すべて `unknown` として返す。 */
+/**
+ * `memory retire` の GitHub 照会 (memory.md §4.2)。照会に失敗したら、すべて `unknown` として返す。
+ * memory から `src/github/` を import すると module が循環するので、CLI が作って注入する。
+ */
 import { execFileSync } from "node:child_process";
-import { parseBoundGitHubUrl } from "./parse-bound-git-hub-url.ts";
-
-export type MemoryEpisodeState = "open" | "closed" | "unknown";
-export type GitHubStatusResolver = (input: { url: string }) => { state: MemoryEpisodeState };
+import { GH_COMMAND_TIMEOUT_MS, ghCommandEnv } from "../github/gh-command.ts";
+import type { GitHubStatusResolver, MemoryEpisodeState } from "../memory/episode-classification.ts";
+import { parseBoundGitHubUrl } from "../memory/parse-bound-git-hub-url.ts";
 
 /** PR と issue は番号を共有し、REST の issues 一覧は両方を返す。 */
 function listStatesWithGh(repositoryIdentity: string): string {
@@ -19,10 +21,10 @@ function listStatesWithGh(repositoryIdentity: string): string {
     {
       encoding: "utf8",
       windowsHide: true,
-      timeout: 180_000,
+      timeout: GH_COMMAND_TIMEOUT_MS,
       maxBuffer: 64 * 1024 * 1024,
       stdio: ["ignore", "pipe", "ignore"],
-      env: { ...process.env, GH_PROMPT_DISABLED: "1" },
+      env: ghCommandEnv(process.env),
     },
   );
 }

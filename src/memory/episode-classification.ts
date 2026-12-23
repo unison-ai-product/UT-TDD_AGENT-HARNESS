@@ -15,7 +15,6 @@ import {
   type MemoryEpisodeArchiveEvent,
   memorySourcePath,
 } from "./episode-manifest.ts";
-import type { GitHubStatusResolver, MemoryEpisodeState } from "./github-status.ts";
 import {
   type MemoryEntry,
   memoryFileNameFor,
@@ -24,6 +23,8 @@ import {
 } from "./index.ts";
 import { parseBoundGitHubUrl } from "./parse-bound-git-hub-url.ts";
 
+export type MemoryEpisodeState = "open" | "closed" | "unknown";
+export type GitHubStatusResolver = (input: { url: string }) => { state: MemoryEpisodeState };
 type LifecycleSource = "declared" | "inferred";
 type ClosedEvidence = MemoryEpisodeArchiveEvent["selection_basis"]["closed_evidence"];
 

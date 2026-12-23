@@ -9,6 +9,7 @@ import { loadProjectIdentityFromHead } from "../kernel/project-identity.ts";
 import { ensureDir, pathExistsNoFollow, readRegularFileSync } from "../shared/fs.ts";
 import {
   classifyMemoryDirectory,
+  type GitHubStatusResolver,
   type MemoryEpisodeCounts,
   type RetirableEpisode,
 } from "./episode-classification.ts";
@@ -28,7 +29,6 @@ import {
   memorySourcePath,
   readEpisodeManifestText,
 } from "./episode-manifest.ts";
-import { createGitHubStatusResolver, type GitHubStatusResolver } from "./github-status.ts";
 
 export type MemoryArchiveCheckpointPoint =
   | "beforeIntentAppend"
@@ -227,8 +227,8 @@ function runRetirement(
   const { total, counts, retirable, tracked } = classifyMemoryDirectory({
     repoRoot,
     repositoryIdentity,
-    resolveGitHubStatus:
-      ports.resolveGitHubStatus ?? createGitHubStatusResolver(repositoryIdentity),
+    // 注入が無ければ unknown。merge commit で決まらない対象は移さない側に倒す。
+    resolveGitHubStatus: ports.resolveGitHubStatus ?? (() => ({ state: "unknown" })),
   });
 
   // 全件の検査を終えるまで、ファイル・manifest・DB のどれにも書かない。
