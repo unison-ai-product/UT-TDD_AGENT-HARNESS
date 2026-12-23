@@ -71,7 +71,11 @@ async function startParent(): Promise<{ parent: ChildProcess; grandchild: number
   dirs.push(dir);
   writeFileSync(join(dir, "parent.mjs"), PARENT);
   const pidFile = join(dir, "grandchild.pid");
-  const parent = spawn(process.execPath, [join(dir, "parent.mjs"), pidFile], { stdio: "ignore" });
+  // 孫は親の cwd を引き継ぐ。取り残しても snapshot を掴まない場所で起動する (#2868)。
+  const parent = spawn(process.execPath, [join(dir, "parent.mjs"), pidFile], {
+    cwd: tmpdir(),
+    stdio: "ignore",
+  });
   pids.push(parent.pid as number);
   for (let i = 0; i < 1500 && !existsSync(pidFile); i++) {
     await new Promise((resolve) => setTimeout(resolve, 20));

@@ -2373,14 +2373,1036 @@
     "verified": true,
     "policy_changes": [
       {
-        "path": "docs/governance/harness-policy.md",
+        "path": "dev/docs/governance/harness-policy.md",
         "pr": 2618,
         "target_digest": "11705dfe36d4d552d7b2fd12ddfb8456784f6fb53dec59ede850c0967b89ef01"
       },
       {
-        "path": "docs/governance/README.md",
+        "path": "dev/docs/governance/README.md",
         "pr": 2618,
         "target_digest": "1c9bf9a758843f728c02e954f88c6bb175a3bf14bf9ea9d2c93ee1c7f20e86d2"
+      }
+    ]
+  },
+  {
+    "decision_id": "V4D-119",
+    "source": {
+      "kind": "po_chat",
+      "lane": "control",
+      "transcript": {
+        "runtime": "claude-code",
+        "path": "~/.claude/projects/c--dev-UT-TDD-agent-harness/46291895-81be-4a51-8b5c-f576a3a4ff2c.jsonl",
+        "session_id": "46291895-81be-4a51-8b5c-f576a3a4ff2c"
+      },
+      "quotes": [
+        {
+          "uuid": "cb9cc4b2-bbd6-4198-b84c-aac3b696b90a",
+          "timestamp": "2026-12-22T07:52:06.330Z",
+          "text": "ええんちゃう？それエスカレーション案件じゃなくね？",
+          "text_sha256": "24217315ab4b4c1e0da48d174a9f94add6be56dc4a9d1422f16fccbea020980c",
+          "context": {
+            "role": "assistant",
+            "uuid": "8982906e-e52e-4a93-abed-d1e38710fab9",
+            "timestamp": "2026-12-22T07:51:29.412Z",
+            "text": "**#2967 が 16:48 に合流して、今日は29件**になったよ。再編で動かさずに残す文書の設計だから、続けて実装を始めてもらってる。\n\n- **#2968**: review も CI も通って、あとはマージ係の順番待ち。\n- **#2945**: main を取り込み直して、CI と短い再 review を実行中。Windows の不安定なテスト自体はまだ直ってないから、同じ理由でまた落ちる可能性はあるよ。直す PR は別の担当が作ってる。\n- **#2969**: 差し戻しの指摘は直し終わった。Codex の正解表と照らして足りなかった例を2つ足してから、もう一回 review に出す。\n- **#2970**: 関数の整理を続けてるところ。\n- **#2959・#2966**: CI 待ち。\n\nルール文書の移動は、まだ返事待ちだよ。これが決まらないと④-C に入れないの。\n\n再編で、`docs/governance/` のルール文書を `dev/docs/governance/` へ移して、`CLAUDE.md`・`.claude/CLAUDE.md`・`AGENTS.md` を含む参照先のパスを書き換えていい？",
+            "text_sha256": "5ba3277a14bc68045b4130b70bdebac8ff045610bb0808c6d32a707a0e56bb1b"
+          }
+        }
+      ]
+    },
+    "date": "2026-12-22",
+    "summary_ja": "#2868 c7942159590。工程④で docs/governance/ の規律文書を dev/docs/governance/ へ移し、CLAUDE.md・.claude/CLAUDE.md・AGENTS.md を含む参照先を追従させる。規律の内容変更は含まない。",
+    "status": "active",
+    "superseded_by": null,
+    "out_of_scope_reason": "既存規律の配置と参照先の変更のみで、L1要求の追加なし。",
+    "high_impact": false,
+    "maps_to": [],
+    "verified": true,
+    "policy_changes": [
+      {
+        "path": ".claude/CLAUDE.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "AGENTS.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "CLAUDE.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/design/harness/L6-function-design/harness-policy-guard.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/DERIVED_REGISTRY.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/README.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/ai-dev-team-concept_v1.1.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/ai-dev-team-operations_v1.1.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/audit-framework.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/audit-lens-catalog.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/bun-debt-allowlist.json",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/candidates/ut-tdd-concept-v4-acceptance.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/candidates/ut-tdd-concept-v4-requests.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/candidates/ut-tdd-concept-v4-requirements.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/candidates/ut-tdd-concept-v4.0.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/candidates/v4-decision-ledger.json",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/candidates/v4-ledger-check.mjs",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/candidates/v4-roadmap/00_VERSION_STRATEGY.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/candidates/v4-roadmap/02_CURRENT_BASELINE.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/candidates/v4-roadmap/CHANGELOG.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/candidates/v4-roadmap/INTAKE_MANIFEST.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/candidates/v4-roadmap/README.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/candidates/v4-roadmap/SOURCES.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/candidates/v4-roadmap/VALIDATION.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/candidates/v4-roadmap/execution/04_ISSUE_INTAKE.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/candidates/v4-roadmap/releases/R00_0.2.0-canary.1.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/candidates/v4-roadmap/releases/R01_0.2.0-canary.2.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/candidates/v4-roadmap/releases/R02_0.2.0.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/candidates/v4-roadmap/releases/R03_0.3.0.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/candidates/v4-roadmap/releases/R04_0.4.0.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/candidates/v4-roadmap/releases/R05_0.5.0.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/candidates/v4-roadmap/releases/R06_0.6.0.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/candidates/v4-roadmap/releases/R07_0.7.0.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/candidates/v4-roadmap/releases/R08_0.8.0.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/candidates/v4-roadmap/releases/R09_0.9.0.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/candidates/v4-roadmap/releases/R10_1.0.0.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/candidates/v4-roadmap/trace/AC_COVERAGE.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/candidates/v4-roadmap/trace/REQUIREMENT_COVERAGE.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/candidates/v4-roadmap/workstreams/02_CI_AND_COST.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/candidates/v4-roadmap/workstreams/03_SECURITY.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/candidates/v4-roadmap/workstreams/04_GOVERNANCE.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/candidates/v4-roadmap/workstreams/05_CONTEXT_AND_INCIDENT_LEARNING.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/candidates/v4-roadmap/workstreams/06_RESTRUCTURE_AND_REVERSE_REFACTOR.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/candidates/v4-roadmap/workstreams/2235_PATH_IMPACT_MEASUREMENT.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/code-size-baseline.json",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/coding-rules.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/conditional-backfill-decision-audit-2026-06-22.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/ddd-tdd-rules.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/dependency-registry.json",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/derived-registry.json",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/design-decision-elicitation.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/design-doc-implementation-readiness.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/design-doc-owner-baseline.json",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/doc-split-baseline.json",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/document-system-map.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/forward-convergence-legacy-debt-audit.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/gate-design.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/github-issue-hierarchy.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/harness-db-schema-manifests.json",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/harness-db-schema-transitions.json",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/harness-policy.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/harness-v2-quality-uplift-strategy.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/memory-curation-ledger-2026-09.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/node-toolchain-provenance.json",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/operating-rules-claude.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/operating-rules-codex.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/operating-rules-delegation-routing.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/operating-rules-general.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/operating-rules-review-merge.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/oracle-test-trace-baseline.json",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/plan-admission-receipts.json",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/privacy-scan-baseline.json",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/raci.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/record-schema-registry.json",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/recovery-workflow.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/redteam-baseline.json",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/repository-structure.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/reverse-fullback-backprop-audit-2026-06-22.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/roadmap.json",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/route-mode-kind-debt-audit-2026-07-02.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/runtime-parity-l0-l3-design-audit-2026-06-02.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/scope-integrity-and-evasion-taxonomy.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/ut-tdd-agent-harness-concept_v3.1.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/ut-tdd-agent-harness-extraction-plan_v0.1.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/ut-tdd-agent-harness-requirements_v1.2.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/version-up-route-debt-2026-07-10.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/vmodel-activation-profiles.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/vmodel-agent-contracts.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/vmodel-document-catalog.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/vmodel-document-disposition-catalog.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/vmodel-document-scale-profiles.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/vmodel-item-target-ledger.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/vmodel-refactor-qa-release-gates.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/vmodel-role-contracts.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/vmodel-semantic-item-catalog.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/vmodel-semantic-item-self-assessment.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/vmodel-source-manifest.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/vmodel-source-target-edges.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/vmodel-typed-spec-definitions.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/vmodel-upgrade-schedule.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/design/harness/L6-function-design/harness-policy-guard.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/DERIVED_REGISTRY.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/README.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/ai-dev-team-concept_v1.1.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/ai-dev-team-operations_v1.1.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/audit-framework.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/audit-lens-catalog.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/bun-debt-allowlist.json",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/candidates/ut-tdd-concept-v4-acceptance.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/candidates/ut-tdd-concept-v4-requests.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/candidates/ut-tdd-concept-v4-requirements.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/candidates/ut-tdd-concept-v4.0.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/candidates/v4-decision-ledger.json",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/candidates/v4-ledger-check.mjs",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/candidates/v4-roadmap/00_VERSION_STRATEGY.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/candidates/v4-roadmap/02_CURRENT_BASELINE.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/candidates/v4-roadmap/CHANGELOG.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/candidates/v4-roadmap/INTAKE_MANIFEST.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/candidates/v4-roadmap/README.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/candidates/v4-roadmap/SOURCES.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/candidates/v4-roadmap/VALIDATION.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/candidates/v4-roadmap/execution/04_ISSUE_INTAKE.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/candidates/v4-roadmap/releases/R00_0.2.0-canary.1.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/candidates/v4-roadmap/releases/R01_0.2.0-canary.2.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/candidates/v4-roadmap/releases/R02_0.2.0.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/candidates/v4-roadmap/releases/R03_0.3.0.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/candidates/v4-roadmap/releases/R04_0.4.0.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/candidates/v4-roadmap/releases/R05_0.5.0.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/candidates/v4-roadmap/releases/R06_0.6.0.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/candidates/v4-roadmap/releases/R07_0.7.0.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/candidates/v4-roadmap/releases/R08_0.8.0.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/candidates/v4-roadmap/releases/R09_0.9.0.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/candidates/v4-roadmap/releases/R10_1.0.0.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/candidates/v4-roadmap/trace/AC_COVERAGE.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/candidates/v4-roadmap/trace/REQUIREMENT_COVERAGE.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/candidates/v4-roadmap/workstreams/02_CI_AND_COST.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/candidates/v4-roadmap/workstreams/03_SECURITY.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/candidates/v4-roadmap/workstreams/04_GOVERNANCE.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/candidates/v4-roadmap/workstreams/05_CONTEXT_AND_INCIDENT_LEARNING.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/candidates/v4-roadmap/workstreams/06_RESTRUCTURE_AND_REVERSE_REFACTOR.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/candidates/v4-roadmap/workstreams/2235_PATH_IMPACT_MEASUREMENT.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/code-size-baseline.json",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/coding-rules.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/conditional-backfill-decision-audit-2026-06-22.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/ddd-tdd-rules.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/dependency-registry.json",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/derived-registry.json",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/design-decision-elicitation.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/design-doc-implementation-readiness.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/design-doc-owner-baseline.json",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/doc-split-baseline.json",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/document-system-map.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/forward-convergence-legacy-debt-audit.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/gate-design.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/github-issue-hierarchy.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/harness-db-schema-manifests.json",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/harness-db-schema-transitions.json",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/harness-policy.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/harness-v2-quality-uplift-strategy.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/memory-curation-ledger-2026-09.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/node-toolchain-provenance.json",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/operating-rules-claude.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/operating-rules-codex.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/operating-rules-delegation-routing.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/operating-rules-general.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/operating-rules-review-merge.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/oracle-test-trace-baseline.json",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/plan-admission-receipts.json",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/privacy-scan-baseline.json",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/raci.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/record-schema-registry.json",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/recovery-workflow.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/redteam-baseline.json",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/repository-structure.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/reverse-fullback-backprop-audit-2026-06-22.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/roadmap.json",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/route-mode-kind-debt-audit-2026-07-02.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/runtime-parity-l0-l3-design-audit-2026-06-02.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/scope-integrity-and-evasion-taxonomy.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/ut-tdd-agent-harness-concept_v3.1.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/ut-tdd-agent-harness-extraction-plan_v0.1.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/ut-tdd-agent-harness-requirements_v1.2.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/version-up-route-debt-2026-07-10.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/vmodel-activation-profiles.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/vmodel-agent-contracts.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/vmodel-document-catalog.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/vmodel-document-disposition-catalog.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/vmodel-document-scale-profiles.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/vmodel-item-target-ledger.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/vmodel-refactor-qa-release-gates.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/vmodel-role-contracts.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/vmodel-semantic-item-catalog.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/vmodel-semantic-item-self-assessment.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/vmodel-source-manifest.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/vmodel-source-target-edges.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/vmodel-typed-spec-definitions.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
+      },
+      {
+        "path": "dev/docs/governance/vmodel-upgrade-schedule.md",
+        "pr": 2975,
+        "target_digest": "48e69da7c0961244fb0b274c879f97a2982257c694a113965aea99f111648c02"
       }
     ]
   }

@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { citedPathExists } from "../shared/design-root.ts";
+import { citationExists, citedEvidence } from "../shared/evidence-citations.ts";
 import { logicalName } from "../shared/logical-scan.ts";
 
 export type L14CloseAuditStatus =
@@ -36,6 +36,7 @@ export interface L14CloseAuditViolation {
     | "missing_expected_item"
     | "unknown_status"
     | "missing_evidence_path"
+    | "unresolvable_evidence_path"
     | "missing_required_evidence_path"
     | "missing_boundary_marker"
     | "partial_without_gap"
@@ -51,7 +52,6 @@ export interface L14CloseAuditResult {
 
 const SECTION_RE = /^##\s+L14 Close System Foundation Audit Matrix\s*$/m;
 const NEXT_SECTION_RE = /^##\s+/m;
-const EVIDENCE_PATH_RE = /`([^`]+)`/g;
 const VALID_STATUSES = new Set<L14CloseAuditStatus>([
   "closed",
   "partial",
@@ -59,6 +59,9 @@ const VALID_STATUSES = new Set<L14CloseAuditStatus>([
   "external_required",
   "parked_future",
 ]);
+
+/** `/` を含まなくても証跡として数える file。 */
+const BARE_EVIDENCE_FILES = ["package.json", "LICENSE", "README.md", "AGENTS.md", "CLAUDE.md"];
 
 const EXPECTED_ITEMS = [
   "workflow-definition",
@@ -224,31 +227,6 @@ function normalizeStatus(raw: string): L14CloseAuditStatus | null {
     : null;
 }
 
-function evidencePaths(text: string): string[] {
-  const paths: string[] = [];
-  for (const match of text.matchAll(EVIDENCE_PATH_RE)) {
-    const value = match[1]?.trim();
-    if (!value) continue;
-    if (
-      value.startsWith(".ut-tdd/") ||
-      value.startsWith(".claude/") ||
-      value.startsWith(".codex/") ||
-      value.startsWith("docs/") ||
-      value.startsWith("src/") ||
-      value.startsWith("tests/") ||
-      value.startsWith(".github/") ||
-      value === "package.json" ||
-      value === "LICENSE" ||
-      value === "README.md" ||
-      value === "AGENTS.md" ||
-      value === "CLAUDE.md"
-    ) {
-      paths.push(value);
-    }
-  }
-  return paths;
-}
-
 function hasAllMarkers(text: string, markers: string[]): boolean {
   const normalized = text.toLowerCase();
   return markers.every((marker) => normalized.includes(marker.toLowerCase()));
@@ -301,8 +279,11 @@ export function analyzeL14CloseAudit(
         violations.push({ file: doc.file, item, reason: "unknown_status" });
         continue;
       }
-      const paths = evidencePaths(evidence);
-      if (paths.length === 0 || paths.some((path) => !citedPathExists(repoRoot, path))) {
+      const { paths, unresolvable } = citedEvidence(evidence, BARE_EVIDENCE_FILES);
+      if (unresolvable.length > 0) {
+        violations.push({ file: doc.file, item, reason: "unresolvable_evidence_path" });
+      }
+      if (paths.length === 0 || paths.some((path) => !citationExists(repoRoot, path))) {
         violations.push({ file: doc.file, item, reason: "missing_evidence_path" });
       }
       const requiredPaths =

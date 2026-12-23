@@ -85,8 +85,7 @@ describe("段 A の配線: digest は PR head の blob から取る (CANDIDATE-U
 });
 
 describe("段 A の配線: baseline を新配置へ移す変更も merge-base の移動元と比べる (#2868)", () => {
-  const OLD = "docs/governance/code-size-baseline.json";
-  const NEW = `dev/${OLD}`;
+  const [OLD, NEW] = dualRootDirs("docs/governance/code-size-baseline.json");
   const run = async (diff: string, blobs: Record<string, string>) => {
     const lines: string[] = [];
     const git = fakeGit(blobs, []);
@@ -135,7 +134,7 @@ describe("段 A の配線: baseline を新配置へ移す変更も merge-base �
 });
 
 describe("出どころの検査は、旧・新の配置を通じて実際に変わった本文と台帳に束縛する (#2868)", () => {
-  const PLACED_POLICY = `dev/${POLICY}`;
+  const [OLD_POLICY, PLACED_POLICY] = dualRootDirs(POLICY);
   // 定数は再編で新配置の名前に変わる。旧・新の組は定数の今の形によらず決める。
   const [OLD_LEDGER, PLACED_LEDGER] = dualRootDirs(DECISION_LEDGER_PATH);
   const OLD_TEXT = "# policy (旧配置に残る本文)\n";
@@ -146,7 +145,13 @@ describe("出どころの検査は、旧・新の配置を通じて実際に変�
     const [row] = JSON.parse(ledger(digest)) as { policy_changes: Record<string, unknown>[] }[];
     const change = row?.policy_changes[0];
     return JSON.stringify([
-      { ...row, policy_changes: [change, { ...change, path: PLACED_POLICY }] },
+      {
+        ...row,
+        policy_changes: [
+          { ...change, path: OLD_POLICY },
+          { ...change, path: PLACED_POLICY },
+        ],
+      },
     ]);
   };
   const withDiff = (diff: string, blobs: Record<string, string>): GitCommandPort => {
@@ -169,25 +174,25 @@ describe("出どころの検査は、旧・新の配置を通じて実際に変�
   };
 
   it("CANDIDATE-U-HPG-038: 両配置の本文が異なれば、どちらの digest を書いた台帳でも拒否する", async () => {
-    for (const policyPath of [POLICY, PLACED_POLICY])
+    for (const policyPath of [OLD_POLICY, PLACED_POLICY])
       for (const digest of [sha256Hex(OLD_TEXT), sha256Hex(NEW_TEXT)])
         expect(
           await stageA(policyPath, `M\0${PLACED_POLICY}\0`, {
             [`${MB}:${OLD_LEDGER}`]: bothPathsLedger(digest),
-            [`${PR_HEAD}:${POLICY}`]: OLD_TEXT,
+            [`${PR_HEAD}:${OLD_POLICY}`]: OLD_TEXT,
             [`${PR_HEAD}:${PLACED_POLICY}`]: NEW_TEXT,
           }),
         ).toEqual(["provenance_rejected"]);
   });
 
   it("CANDIDATE-U-HPG-038: 移動では、移動後の本文の digest と一致する行だけが通る", async () => {
-    const move = `R090\0${POLICY}\0${PLACED_POLICY}\0`;
+    const move = `R090\0${OLD_POLICY}\0${PLACED_POLICY}\0`;
     for (const [digest, expected] of [
       [sha256Hex(NEW_TEXT), []],
       [sha256Hex(OLD_TEXT), ["provenance_rejected"]],
     ] as const)
       expect(
-        await stageA(POLICY, move, {
+        await stageA(OLD_POLICY, move, {
           [`${MB}:${OLD_LEDGER}`]: bothPathsLedger(digest),
           [`${PR_HEAD}:${PLACED_POLICY}`]: NEW_TEXT,
         }),
@@ -232,7 +237,7 @@ describe("出どころの検査は、旧・新の配置を通じて実際に変�
     expect(prepare({ [`${PR_HEAD}:${PLACED_POLICY}`]: NEW_TEXT })).toContain("V4D-900");
     const conflicting = prepare({
       [`${PR_HEAD}:${PLACED_POLICY}`]: NEW_TEXT,
-      [`${PR_HEAD}:${POLICY}`]: OLD_TEXT,
+      [`${PR_HEAD}:${OLD_POLICY}`]: OLD_TEXT,
     });
     expect(conflicting).not.toContain("V4D-900");
     expect(conflicting).toContain("該当する行なし");

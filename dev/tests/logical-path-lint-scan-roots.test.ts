@@ -243,4 +243,29 @@ describe("走査の root を定数で持つ検査", () => {
       ).toEqual([]);
     }
   });
+
+  it("runtime-portability は runner の path の終端まで照合する", () => {
+    const rules = (test: string): string[] =>
+      analyzeRuntimePortability([
+        { path: "package.json", text: JSON.stringify({ scripts: { test } }) },
+      ]).violations.map((violation) => violation.rule);
+    for (const prefix of ["", DEV]) {
+      const runner = `${prefix}${at("scripts", "run-vitest-snapshot.ts")}`;
+      const lanes = at("tests", "state-db.test.ts");
+      for (const test of [
+        `node ${runner}`,
+        `node ${runner} ${lanes}`,
+        `node "${runner}" && echo`,
+      ]) {
+        expect(rules(test), test).not.toContain("package-missing-vitest-full-suite");
+      }
+      for (const test of [
+        `node ${runner}DISABLED ${lanes}`,
+        `node ${runner}.bak`,
+        `node my${runner} ${lanes}`,
+      ]) {
+        expect(rules(test), test).toContain("package-missing-vitest-full-suite");
+      }
+    }
+  });
 });

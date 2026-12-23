@@ -39,7 +39,9 @@ export function layerOf(contract: RightLungContract, id: string): Entry {
 }
 
 export function v1Contract(): RightLungContract {
-  return YAML.parse(readFileSync(resolve(process.cwd(), CONTRACT_PATH), "utf8"));
+  return YAML.parse(
+    readFileSync(resolve(process.cwd(), "dev/tests/fixtures/vmodel-contract-v1.yaml"), "utf8"),
+  );
 }
 
 /** 正本の v1 契約を、v2 の最終構成 (layer-gate-transition.md §3) にメモリ上で組み替える。 */

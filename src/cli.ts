@@ -37,6 +37,7 @@ import {
 import { registerGuardrailCommands } from "./cli/guardrail.ts";
 import { registerIssueCommands } from "./cli/issue.ts";
 import { registerLintGateCommands } from "./cli/lint-gates.ts";
+import { registerMemoryRetireCommand } from "./cli/memory-retire.ts";
 import { notifyClaudeFromMemory, parseNoticeKindOption } from "./cli/notify-claude.ts";
 import { registerPrMergeCommands } from "./cli/pr-merge.ts";
 import { registerReapCommands } from "./cli/reap.ts";
@@ -92,6 +93,7 @@ import { materializeSkillAssets } from "./shared/embedded-skills.ts";
 
 export { collectFinalRetirementFindings };
 
+import { placedDocumentCoverage } from "./cli/placed-document-coverage.ts";
 import { reportSetupProjectIdentity } from "./cli/setup-identity-report.ts";
 import { PROJECT_IDENTITY_ORIGIN_RECOVERY_COMMANDS } from "./kernel/project-identity.ts";
 import { computeOutstandingWork, outstandingSummaryLine } from "./lint/outstanding.ts";
@@ -228,7 +230,7 @@ import {
   spawnDetachedStopRefresh,
 } from "./state-db/stop-refresh.ts";
 import { loadRuntimeSessionUsage, summarizeRunUsage } from "./state-db/token-tracker.ts";
-import { classifyProposalDocumentCoverage, classifyTask } from "./task/classify.ts";
+import { classifyTask } from "./task/classify.ts";
 import {
   type Provider,
   type RouterRole,
@@ -2506,7 +2508,7 @@ task
       if (opts.designDocs) {
         const result = {
           task: classifyTask({ text, affected_files }),
-          document_coverage: classifyProposalDocumentCoverage({ text, affected_files }),
+          document_coverage: placedDocumentCoverage({ text, affected_files }),
         };
         if (opts.json) {
           process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
@@ -2678,9 +2680,8 @@ team
       json?: boolean;
     }) => {
       const mode = opts.mode ?? detectMode().mode;
-      const coverage = opts.designDocs
-        ? classifyProposalDocumentCoverage({ text: opts.task })
-        : undefined;
+      // 文書の path は、移動 (#2868) の前後とも実在する置き場で出す。
+      const coverage = opts.designDocs ? placedDocumentCoverage({ text: opts.task }) : undefined;
       const result = recommendTeamLaunch({
         task: opts.task,
         mode,
@@ -3451,16 +3452,16 @@ memory
     },
   );
 
+type MemoryQueryCliOptions = { query?: string; limit: string };
+const queryMemoryFromCwd = (opts: MemoryQueryCliOptions) =>
+  readMemoryThroughService(process.cwd(), { query: opts.query, limit: Number(opts.limit) });
 memory
   .command("list")
   .description("list shared memory entries (source=.ut-tdd/memory files, harness.db=index)")
   .option("--query <text>", "filter by text")
   .option("--limit <n>", "maximum rows", "20")
-  .action((opts: { query?: string; limit?: string }) => {
-    const result = readMemoryThroughService(process.cwd(), {
-      query: opts.query,
-      limit: Number(opts.limit ?? 20),
-    });
+  .action((opts: MemoryQueryCliOptions) => {
+    const result = queryMemoryFromCwd(opts);
     process.stdout.write(renderMemoryList(result.entries));
     process.stderr.write(renderMemoryHealth(result));
   });
@@ -3470,15 +3471,14 @@ memory
   .description("render shared memory context (source=.ut-tdd/memory files, harness.db=index)")
   .option("--query <text>", "filter by text")
   .option("--limit <n>", "maximum rows", "5")
-  .action((opts: { query?: string; limit?: string }) => {
-    const result = readMemoryThroughService(process.cwd(), {
-      query: opts.query,
-      limit: Number(opts.limit ?? 5),
-    });
+  .action((opts: MemoryQueryCliOptions) => {
+    const result = queryMemoryFromCwd(opts);
     const block = renderMemorySurface(result.entries);
     process.stdout.write(block || "memory: no entries\n");
     process.stderr.write(renderMemoryHealth(result));
   });
+
+registerMemoryRetireCommand(memory);
 
 const elicit = program.command("elicit").description("append design-decision adoption records");
 elicit

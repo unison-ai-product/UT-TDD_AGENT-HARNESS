@@ -300,9 +300,7 @@ describe("setup solo/team (PLAN-L7-03 add-impl / U-SETUP)", () => {
   // test:pack 更新 (例: 3dd979f の toolchain-pin 追加) が定数へ伝播し忘れると、次の sync-pack が
   // Pack 側の既存 script を黙って退行させる (実発生 2026-07-03)。両者の一致を fail-close で固定。
   it("U-SETUP-017: PACK_SAFE_TEST_SCRIPT stays in sync with source test:pack", () => {
-    const pkg = JSON.parse(readFileSync(join(process.cwd(), "package.json"), "utf8")) as {
-      scripts: Record<string, string>;
-    };
+    const pkg = JSON.parse(readFileSync(join(process.cwd(), "package.json"), "utf8"));
     // Pack は論理名の配置。本体の script は置き場の名前なので、論理名に戻して比べる。
     expect(logicalCommand(pkg.scripts["test:pack"] ?? "")).toBe(PACK_SAFE_TEST_SCRIPT);
   });

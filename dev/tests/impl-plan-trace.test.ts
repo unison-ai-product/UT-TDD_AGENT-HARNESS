@@ -20,7 +20,7 @@ import {
   loadImplPlanTraceInput,
 } from "../../src/lint/impl-plan-trace.ts";
 import { resolveDesignRoot } from "../../src/shared/design-root.ts";
-import { listDualRootFiles } from "../../src/shared/dual-root-docs.ts";
+import { dualRootDirs, listDualRootFiles } from "../../src/shared/dual-root-docs.ts";
 import { heavyAfterAll, heavyBeforeAll } from "./support/hook-bounds.ts";
 import { copyDesignRootsAndResolveL6 } from "./support/placed-repo-path.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
@@ -240,7 +240,8 @@ describe("Impl-Plan-Trace module ownership candidates (U-IPT-007..011)", () => {
       removeTestTree(root);
     }
     if (mutationRoot) {
-      makeOwnerWritableTree(join(mutationRoot, "docs", "design"));
+      // 写した先は旧・新どちらの root にもなり得る。無い root は makeOwnerWritableTree が飛ばす (#2868)。
+      for (const dir of dualRootDirs("docs/design")) makeOwnerWritableTree(join(mutationRoot, dir));
       removeTestTree(mutationRoot);
     }
   });

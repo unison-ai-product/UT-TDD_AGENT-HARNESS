@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { citedPathExists } from "../shared/design-root.ts";
+import { citationExists, citedEvidence } from "../shared/evidence-citations.ts";
 import { logicalName, readOptionalDoc } from "../shared/logical-scan.ts";
 
 export type CycleP4VerificationStatus = "closed" | "human_required" | "out_of_scope";
@@ -32,6 +32,7 @@ export interface CycleP4VerificationViolation {
     | "unknown_status"
     | "unknown_owner"
     | "missing_evidence_path"
+    | "unresolvable_evidence_path"
     | "forbidden_legacy_source_term";
 }
 
@@ -64,7 +65,6 @@ const EXPECTED_REQUIREMENTS = [
 ] as const;
 const OWNER_RE =
   /\b(doctor|db|projection|roadmap|handover|telemetry|fr-roadmap|test-design|verification|skill|source-isolation|migration)\b/i;
-const EVIDENCE_PATH_RE = /`([^`]+)`/g;
 const CURRENT_OPERATIONAL_FILES = [
   "dev/docs/design/harness/L3-functional/roadmap.md",
   ".ut-tdd/audit/A-136-cycle-p4-verification-audit.md",
@@ -113,24 +113,6 @@ function normalizeStatus(raw: string): CycleP4VerificationStatus | null {
     : null;
 }
 
-function evidencePaths(text: string): string[] {
-  const paths: string[] = [];
-  for (const match of text.matchAll(EVIDENCE_PATH_RE)) {
-    const value = match[1]?.trim();
-    if (!value) continue;
-    if (
-      value.startsWith(".ut-tdd/") ||
-      value.startsWith("docs/") ||
-      value.startsWith("src/") ||
-      value.startsWith("tests/") ||
-      value === ".ut-tdd/harness.db"
-    ) {
-      paths.push(value);
-    }
-  }
-  return paths;
-}
-
 function pathExists(repoRoot: string, path: string): boolean {
   if (path === ".ut-tdd/harness.db") {
     return (
@@ -138,7 +120,7 @@ function pathExists(repoRoot: string, path: string): boolean {
       existsSync(join(repoRoot, "src", "state-db", "projection-writer.ts"))
     );
   }
-  return citedPathExists(repoRoot, path);
+  return citationExists(repoRoot, path);
 }
 
 export function analyzeCycleP4Verification(
@@ -196,7 +178,10 @@ export function analyzeCycleP4Verification(
         violations.push({ file: doc.file, requirement, reason: "unknown_status" });
         continue;
       }
-      const paths = evidencePaths(currentEvidence);
+      const { paths, unresolvable } = citedEvidence(currentEvidence, []);
+      if (unresolvable.length > 0) {
+        violations.push({ file: doc.file, requirement, reason: "unresolvable_evidence_path" });
+      }
       if (paths.length === 0 || paths.some((p) => !pathExists(repoRoot, p))) {
         violations.push({ file: doc.file, requirement, reason: "missing_evidence_path" });
       }
