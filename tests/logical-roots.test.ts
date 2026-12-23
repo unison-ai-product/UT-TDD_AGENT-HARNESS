@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { loadRelationGraphSourceSet } from "../src/graph/loader.ts";
 import { loadCodingWorkflowDocs } from "../src/lint/coding-rules.ts";
 import { loadGateIdFormatInput } from "../src/lint/gate-id-format.ts";
+import { signalForPath } from "../src/lint/verification-profile-signals.ts";
 import { dualRootDirs } from "../src/shared/dual-root-docs.ts";
 import {
   type LogicalRoot,
@@ -168,6 +169,14 @@ describe("logical roots (Issue #2868)", () => {
       expect(toLogicalPath(path, true)).toBe(path);
       expect(toLogicalPath(path, false)).toBe(path);
     }
+  });
+
+  it("CANDIDATE-U-LOGPATH-007: 移動表に無い dev/ の下を、移動前の path として分類しない", () => {
+    for (const path of ["dev/src/a.ts", "dev/src/web/a.tsx", `dev/.github/a.yml`]) {
+      expect(signalForPath(path), path).toEqual([]);
+    }
+    expect(signalForPath("src/a.ts")).toEqual(["source_change"]);
+    expect(signalForPath(`dev/${TESTS}/a.test.ts`)).toEqual(["source_change"]);
   });
 
   it("CANDIDATE-U-LOGPATH-008: dualRootDirs は旧の形でも新の形でも同じ組を返す", () => {
