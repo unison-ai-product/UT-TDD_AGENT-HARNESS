@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { beforeAll, describe, expect } from "vitest";
@@ -85,6 +85,8 @@ function createMovedSource(label: string, broken: boolean): string {
   for (const file of PACK_REFERENCE_FIXTURE) write(root, file.source, file.before);
   write(root, "package.json", PACK_REFERENCE_PACKAGE_JSON.source);
   if (broken) write(root, PACK_REFERENCE_BROKEN.source, PACK_REFERENCE_BROKEN.before);
+  // Where core.filemode is true the checkout must carry the bit too: the copies take it from disk.
+  chmodSync(join(root, "dev", EXECUTABLE), 0o755);
   git(root, ["add", "-A"]);
   git(root, ["update-index", "--chmod=+x", `dev/${EXECUTABLE}`]);
   git(root, ["commit", "-q", "-m", "moved source"]);
