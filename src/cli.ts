@@ -57,7 +57,7 @@ import {
   DOCTOR_RUN_PROFILES,
   type DoctorRunProfileId,
 } from "./doctor/check-registry.ts";
-import { runDoctor, runDoctorMeasured } from "./doctor/index.ts";
+import { runDoctorMeasured, runReviewDoctor } from "./doctor/index.ts";
 import { writeDoctorResultEnvelopeFile } from "./doctor/result-file.ts";
 import { acquireDoctorLock, doctorLockBlockedMessage } from "./doctor/singleton-lock.ts";
 import { appendDesignDecision, DESIGN_DECISION_LOG_PATH } from "./elicitation/record.ts";
@@ -101,7 +101,6 @@ import { materializeSkillAssets } from "./shared/embedded-skills.ts";
 export { collectFinalRetirementFindings };
 
 import { reportSetupProjectIdentity } from "./cli/setup-identity-report.ts";
-import { PROJECT_IDENTITY_ORIGIN_RECOVERY_COMMANDS } from "./kernel/project-identity.ts";
 import { computeOutstandingWork, outstandingSummaryLine } from "./lint/outstanding.ts";
 import {
   analyzeRelationImpact,
@@ -1711,9 +1710,9 @@ const review = program
         process.exitCode = 2;
         return;
       }
-      let doctor: ReturnType<typeof runDoctor>;
+      let doctor: ReturnType<typeof runReviewDoctor>;
       try {
-        doctor = runDoctor();
+        doctor = runReviewDoctor(process.cwd());
       } finally {
         lock.release();
       }
@@ -1730,7 +1729,7 @@ const review = program
         process.stdout.write(`${JSON.stringify(stagedOutput, null, 2)}\n`);
       } else {
         process.stdout.write(
-          `review staged: ${ok ? "ok" : "failed"} staged=${summary.staged.length} doctor=${doctor.ok ? "ok" : "failed"}\n`,
+          `review staged: ${ok ? "ok" : "failed"} staged=${summary.staged.length} doctor=${doctor.ok ? "ok" : "failed"}\n${doctor.text}`,
         );
         for (const path of summary.staged) process.stdout.write(`  + ${path}\n`);
       }
@@ -1761,9 +1760,9 @@ const review = program
       process.exitCode = 2;
       return;
     }
-    let doctor: ReturnType<typeof runDoctor>;
+    let doctor: ReturnType<typeof runReviewDoctor>;
     try {
-      doctor = runDoctor();
+      doctor = runReviewDoctor(process.cwd());
     } finally {
       lock.release();
     }
@@ -1785,7 +1784,7 @@ const review = program
       process.stdout.write(`${JSON.stringify(output, null, 2)}\n`);
     } else {
       process.stdout.write(
-        `review uncommitted: ${doctor.ok ? "ok" : "failed"} changed=${changedFiles.length} recommendations=${output.verificationRecommendations.length}\n`,
+        `review uncommitted: ${doctor.ok ? "ok" : "failed"} changed=${changedFiles.length} recommendations=${output.verificationRecommendations.length}\n${doctor.text}`,
       );
       for (const rec of output.verificationRecommendations) {
         process.stdout.write(`  - ${rec.profile}: ${rec.signals.join(", ")} -> ${rec.command}\n`);
@@ -3131,6 +3130,7 @@ program
   )
   .option("--consumer-runtime-release <path>", "offline Pack consumer runtime Release directory")
   .option("--worktree <path>", "install the main runtime pin into a linked worktree")
+  .option("--update", "with --worktree, switch an existing worktree runtime to the main pin")
   .option(
     "--expected-consumer-digest <digest>",
     "external sha256 anchor for the Release checksum asset",
@@ -3149,6 +3149,7 @@ program
       consumerRuntimeRelease?: string;
       expectedConsumerDigest?: string;
       worktree?: string;
+      update?: boolean;
     }) => {
       const teamCount = [opts.tlTeam, opts.qaTeam, opts.poTeam].filter(Boolean).length;
       if (invalidSetupMode({ ...opts, teamCount })) return;
@@ -3203,14 +3204,7 @@ program
             `branch-protection: ${r.branchProtection.applied ? "applied" : `skipped (${r.branchProtection.reason})`}\n`,
           );
           for (const notice of r.notices ?? []) process.stdout.write(`${notice}\n`);
-          if (r.projectIdentity && !r.projectIdentity.ok) {
-            process.stderr.write(
-              `identity: denied (${r.projectIdentity.error.ruleId}): ${r.projectIdentity.error.message}\n`,
-            );
-            for (const command of PROJECT_IDENTITY_ORIGIN_RECOVERY_COMMANDS)
-              process.stderr.write(`recovery: ${command}\n`);
-            process.exitCode = 2;
-          }
+          if (!r.projectIdentity?.ok) reportSetupProjectIdentity(r.projectIdentity);
           return;
         } catch (error) {
           process.stderr.write(`--consumer-runtime-release invalid: ${String(error)}\n`);

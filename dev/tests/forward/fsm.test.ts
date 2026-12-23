@@ -437,6 +437,12 @@ describe("Forward FSM", () => {
       });
       expect(envelope.digest).toBe(`sha256:${"0".repeat(64)}`);
       expect([process.exitCode, envelope.subjectId]).toEqual([3, "344"]);
+      expect(stderr.mock.calls.flat().join("")).toContain("gh issue view 344");
+      expect(program.helpInformation()).not.toContain("workflow");
+      expect(program.commands[0]?.description()).toContain("gh issue view <number>");
+      const wired = new Command();
+      registerForwardWorkflowCommands(wired, { application: createApp() });
+      expect(wired.helpInformation()).toContain("workflow");
     } finally {
       stdout.mockRestore();
       stderr.mockRestore();

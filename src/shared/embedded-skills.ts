@@ -417,10 +417,11 @@ export function resolveSkillFiles(
   return [...resolved.values()].sort((a, b) => a.path.localeCompare(b.path));
 }
 
-export function ensureSkillAssetsIgnored(existing: string | null): string {
+/** setup が書く `.ut-tdd/` (runtime と状態) を ignore する。CI の新しい checkout でも差分に出さないため。 */
+export function ensureRuntimeStateIgnored(existing: string | null): string {
   const start = "# UT-TDD:skill-assets:start";
   const end = "# UT-TDD:skill-assets:end";
-  const managed = `${start}\n.ut-tdd/assets/\n${end}`;
+  const managed = `${start}\n.ut-tdd/\n${end}`;
   if (existing === null || existing.trim() === "") return `${managed}\n`;
   const startAt = existing.indexOf(start);
   const endAt = existing.indexOf(end);
