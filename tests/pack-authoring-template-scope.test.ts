@@ -23,7 +23,10 @@ const retiredTeamArtifact = "docs/templates/team/example-review-team.yaml";
 const authoringEntries = AUTHORING_TEMPLATE_ARTIFACT_PATHS.map((path) => ({
   path,
   mode: "100644" as const,
-  content: readFileSync(join(process.cwd(), ...(authoringSourcePath(path) ?? path).split("/"))),
+  // 配布名の path は移動の前後で変わらないので、実 file は置き場を引いて読む。
+  content: readFileSync(
+    join(process.cwd(), placedRepoPath(process.cwd(), authoringSourcePath(path) ?? path)),
+  ),
 }));
 
 function trackedSourcePaths(): string[] {
@@ -77,7 +80,7 @@ const planRetirementInputs = (() => {
     templateAndMirrorBytes: [...templateBytes, { path: "src/setup/templates.ts", bytes: mirror }],
     mirror,
     inventory: readFileSync(join(root, "src", "setup", "authoring-template-inventory.ts"), "utf8"),
-    canary: readFileSync(join(root, "scripts", "pack-canary-acceptance.mjs"), "utf8"),
+    canary: readFileSync(join(root, "scripts/pack-canary-acceptance.mjs"), "utf8"),
     vmodelReadme,
     vmodelState: readFileSync(join(root, placed("docs/templates/state/vmodel.json")), "utf8"),
   };
@@ -162,7 +165,9 @@ describe("Issue #482 canonical Pack authoring inventory", () => {
     const sourceEntries: ReleaseSourceEntry[] = AUTHORING_TEMPLATE_ARTIFACT_PATHS.map((path) => ({
       path: authoringSourcePath(path) ?? path,
       mode: "100644",
-      content: readFileSync(join(process.cwd(), ...(authoringSourcePath(path) ?? path).split("/"))),
+      content: readFileSync(
+        join(process.cwd(), placedRepoPath(process.cwd(), authoringSourcePath(path) ?? path)),
+      ),
     }));
     const result = materializeReleaseArtifacts(
       { materializerVersion: "1", entries: sourceEntries },
