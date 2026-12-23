@@ -1,10 +1,11 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import YAML from "yaml";
 import { checkL8DiscrepancyGateDoctor } from "../src/doctor/process-quality.ts";
 import { FULL_DOCTOR_OUTPUT_IDS } from "../src/doctor/profiles.ts";
+import { logicalName } from "../src/shared/logical-scan.ts";
 import {
   DiscrepancyRegisterUnreadable,
   loadDiscrepancyRegister,
@@ -172,7 +173,8 @@ describe("L8 discrepancy register (loader and doctor)", () => {
     expect(loadDiscrepancyRegister(repoWith(good))).toEqual(dsrOk());
     // 他の file (docs/process 配下の別名) だけがある repo では読めない扱いになる (path 固定)。
     const other = repoWith();
-    writeFileSync(join(other, "docs", "process", "other.yaml"), good);
+    const dir = dirname(logicalName("docs/process/l8-discrepancy-register.yaml"));
+    writeFileSync(join(other, dir, "other.yaml"), good);
     expect(() => loadDiscrepancyRegister(other)).toThrow(DiscrepancyRegisterUnreadable);
     expect(() => loadDiscrepancyRegister(repoWith())).toThrow(DiscrepancyRegisterUnreadable);
     expect(() => loadDiscrepancyRegister(repoWith(": : [unclosed"))).toThrow(
