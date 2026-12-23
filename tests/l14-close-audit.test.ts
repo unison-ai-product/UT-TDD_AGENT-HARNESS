@@ -284,4 +284,34 @@ describe("l14-close-audit", () => {
       { file: "A.md", item: "l11-uat-boundary", reason: "missing_evidence_path" },
     ]);
   });
+
+  /** l11 の行の正常な引用に、`cited` を混ぜた記録。 */
+  const mixed = (cited: string) => {
+    const cells = "| l11-uat-boundary | L11 UAT boundary is explicit. | ";
+    return compliant.replace(cells, `${cells}\`package.json\`, \`${cited}\`, `);
+  };
+  const l11 = (reason: string) => [{ file: "A.md", item: "l11-uat-boundary", reason }];
+
+  it.each([
+    "./tests/not-there.test.ts",
+    "./dev/tests/not-there.test.ts",
+  ])("CANDIDATE-U-LGTRANS-012: a missing citation written as %s is not dropped", (cited) => {
+    expect(analyzeCited("new", [], mixed(cited)).violations).toEqual(l11("missing_evidence_path"));
+  });
+
+  it.each([
+    "../outside/x.ts",
+    "/abs/x.ts",
+    "C:/abs/x.ts",
+    "vendor/x.ts",
+  ])("CANDIDATE-U-LGTRANS-012: an uninterpretable citation %s is a violation", (cited) => {
+    expect(analyzeCited("new", [], mixed(cited)).violations).toEqual(
+      l11("unresolvable_evidence_path"),
+    );
+  });
+
+  it("CANDIDATE-U-LGTRANS-012: a ./ citation of an existing file and a command pass", () => {
+    const content = mixed("./src/doctor/index.ts`, `bun run test");
+    expect(analyzeCited("new", [], content).violations).toEqual([]);
+  });
 });

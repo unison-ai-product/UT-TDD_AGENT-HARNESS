@@ -198,4 +198,36 @@ describe("cycle-p4-verification lint", () => {
     const { violations } = analyzeCited("new", { evidence: "`dev/tests/not-there.test.ts`" });
     expect(violations).toEqual(missingFirstRow);
   });
+
+  const firstRow = (reason: string) => [{ file: "A.md", requirement, reason }];
+
+  it.each([
+    "./tests/not-there.test.ts",
+    "./dev/tests/not-there.test.ts",
+    "skills/not-there.yaml",
+  ])("CANDIDATE-U-LGTRANS-012: a missing citation written as %s is not dropped", (cited) => {
+    const { violations } = analyzeCited("new", { evidence: `\`${cited}\`` });
+    expect(violations).toEqual(firstRow("missing_evidence_path"));
+  });
+
+  it.each([
+    "../outside/x.ts",
+    "/abs/x.ts",
+    "C:/abs/x.ts",
+    "vendor/x.ts",
+  ])("CANDIDATE-U-LGTRANS-012: an uninterpretable citation %s is a violation", (cited) => {
+    const { violations } = analyzeCited("new", { evidence: `\`${cited}\`` });
+    expect(violations).toEqual(firstRow("unresolvable_evidence_path"));
+  });
+
+  it("CANDIDATE-U-LGTRANS-012: a skills citation is found at the moved place", () => {
+    const head = `| ${requirement} | L7-DB | db rows | `;
+    const content = compliant.replace(head, `${head}\`skills/moved.yaml\`, `);
+    withCitedTree({ cited: citedPathsOf(compliant), placement: "new" }, (root) => {
+      const moved = join(root, "product", "parts", "skills", "moved.yaml");
+      mkdirSync(dirname(moved), { recursive: true });
+      writeFileSync(moved, "fixture\n");
+      expect(analyzeCycleP4Verification([{ file: "A.md", content }], root).violations).toEqual([]);
+    });
+  });
 });
