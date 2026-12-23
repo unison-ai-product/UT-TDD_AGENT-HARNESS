@@ -50,8 +50,27 @@ issue: 930
 | ID | 対象 | 入力・期待・反例 |
 |---|---|---|
 | `U-RTUPD-012` | 正規の旧 guard 登録の移行 | 公開 canary.7 が生成した設定の stock 2件を持つ main を版上げすると、現行の bootstrap と `onFailure: "block"` に切り替わる。runtime がない cwd で生成引数を Node に渡すと exit 2 になる。対象の matcher object (guard の2つと、canary.7 の記録 hook の2つ。記録 hook の移行は [L7 recording-hook-timeout-upgrade-migration](L7-recording-hook-timeout-upgrade-migration-test-design.md) の `CANDIDATE-U-RECHOOKMIG-011` が固定する) を除く全 bytes は fixture と一致する。launcher の bytes は版上げの前後で一致する。反例は古い直接起動が残る、利用者設定が再整形される、runtime 不在でも処理を止められない。 |
-| `U-RTUPD-013` | 同版再実行による回復と冪等性 | 現行版が有効で対象の旧設定が残る main で、同じ Release の setup を流すと `already-installed` で設定だけを移行する。bundle・pointer・history は byte 同一。すでに移行済み、または対象が存在しない状態で再実行した場合は設定の書き込みを行わない。反例は設定が移行できない、history が増える、移行済みの設定が再保存される。 |
+| `U-RTUPD-013` | 同版再実行による回復と冪等性 | 現行版が有効で対象の旧設定が残る main で、同じ Release の setup を流すと `already-installed` で設定だけを移行する。bundle・pointer・history は byte 同一。すでに移行済み、または harness の hook はあるが移行の対象が存在しない状態で再実行した場合は設定の書き込みを行わない。harness の hook が 1 つも無い設定には、利用者の hook を残して harness の hook を 1 度だけ追記し、次の再実行では書き込まない (L6 §3.3)。反例は設定が移行できない、history が増える、移行済みの設定が再保存される。 |
 | `U-RTUPD-014` | 設定の置換と切替後の失敗 | 版上げ中に設定を移動先とする rename へ失敗を注入する。設定への直接書き込みは0回。設定は元の bytes と mode のままで、一時ファイルを片付ける。active pointer は版 B を指し、`consumer_runtime_indeterminate` で非0を返す。同版再実行でも設定の置換に失敗すれば同じ符号となる。障害を除き版 B を再実行すると `013` の結果になる。pointer の公開前に失敗する `002` では設定を含む tree 全体が元のまま。 |
+
+### 中断・破損からの復旧の oracle (L6 §4.1)
+
+テストは `dev/tests/directory-lock.test.ts` (001・002)、`dev/tests/consumer-runtime-recovery.test.ts` (003〜008) と `dev/tests/consumer-setup-concurrency.test.ts` (009・010) に置く。
+
+| ID | 対象 | 入力・期待・反例 |
+|---|---|---|
+| `CANDIDATE-U-RTRECOV-001` | 死んだ持ち主の lock の引き継ぎ | 入力: 終了した pid の記録が 1 件、または引き継いだ側も終了して 2 件ある lock。期待: 取得でき、取得中は 2 本目を拒否し、解放で directory が消える。反例: 1 回しか引き継げない |
+| `CANDIDATE-U-RTRECOV-002` | 確かめられない lock を残す | 入力: 生きた pid、別の host、壊れた記録、記録の無い lock。期待: busy で拒否し、lock の中身は不変。記録が無いときは確認と削除の案内を出す。反例: 記録の無い lock を奪う |
+| `CANDIDATE-U-RTRECOV-003` | 中断した版上げの再実行 | 入力: 死んだ持ち主の lock、書きかけの staging、pointer の一時ファイル、書き込み可能な `active.json`。期待: 同じ Release の再実行が成功し、残骸が無く、history は 2 件。反例: 残骸で `consumer_runtime_permission` になる |
+| `CANDIDATE-U-RTRECOV-004` | 取れない lock では何も変えない | 入力: 生きた持ち主、または記録の無い lock。期待: `consumer_runtime_lock_busy` に path が入り、tree は実行前と同一。反例: 復元処理が持ち主の書き込みを消す |
+| `CANDIDATE-U-RTRECOV-005` | 移動した導入先の作り直し | 入力: 導入後に directory を改名し、同じ Release を流す。期待: 成功し、新しい attempt の bundle と sequence 0 の history になり、旧 bundle は byte 同一。2 回目は `already-installed`。反例: 元の path へ書く |
+| `CANDIDATE-U-RTRECOV-006` | 複製先の作り直し | 入力: 導入済みの directory を複製し、複製先で流す。期待: 複製先だけが変わり、元の tree は不変 |
+| `CANDIDATE-U-RTRECOV-007` | 確かめられない runtime は作り直さない | 入力: manifest が読めない、または別の product。期待: 従来の符号で拒否し、tree は不変 |
+| `CANDIDATE-U-RTRECOV-008` | 記録の版の検査を通す | 入力: 置き換えられる世代の snapshot を壊してから移動する。期待: 記録の版の不整合で拒否し、tree は不変。反例: 世代を不明として検査を素通りする |
+| `CANDIDATE-U-RTRECOV-009` | 並んだ setup の後の側は何も消さない | 入力: 後の setup が復元用の写しを取った後、lock を取る前に、別の setup が同じ導入先で完了する。後の setup は (1) pointer の照合、(2) lock を取る前の検証、(3) 照合の後の lock の解放、で失敗する。期待: (1)(2) は `consumer_runtime_identity_mismatch`、(3) は `consumer_runtime_indeterminate` で終わり、どれも先の setup が書いた `active.json`、launcher、`AGENTS.md` が残る。反例: 古い写しへ戻して file を消す |
+| `CANDIDATE-U-RTRECOV-010` | 初回導入での hook の移行 | 入力: canary.7 が生成した `.claude/settings.json` と `.codex/hooks.json` を持ち、runtime の無い導入先で setup を 1 回流す。期待: 両 file の記録 hook の timeout が現行の予算になり、`written` に両 file が 1 回ずつ並び、`doctor --setup-smoke` が通る。`--setup-smoke` は timeout を見ないので、値を直接比べる。反例: 2 回目の setup まで赤のまま、記録 hook の移行だけが抜ける |
+| `CANDIDATE-U-RTRECOV-011` | 遅れた setup は残した旧 bundle を消さない | 入力: 版 A の初回導入の setup が写しを取った後、別の setup が版 A の導入と版 B への版上げを終える。期待: 遅れた setup は `consumer_runtime_identity_mismatch` で終わり、`active.json` は版 B のまま、版 A の旧 bundle は byte 同一で残る。反例: 残骸の片付けが旧 bundle を消す |
+| `CANDIDATE-U-RTRECOV-012` | 初回導入での移行の失敗と再実行 | 入力: `010` の導入先で、`.claude/settings.json` を移動先とする rename に `EPERM` を投げる。期待: `consumer_runtime_indeterminate` で終わり、設定は元の bytes、active pointer は公開済みのまま。障害を除いた同じ Release の再実行は `already-installed` で移行を完了する |
 
 ## 4. 実測の結果と前提
 
