@@ -12,9 +12,7 @@ import { logicalName } from "../../src/shared/logical-scan.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
 // Exercise source/test and design/test-design relationships through the repository loader.
-// 一時 repo は導入先の形なので、論理名で置く。
 const FR_L1_DOC = logicalName("dev/docs/design/harness/L1-requirements/functional-requirements.md");
-const FR_L3_DOC = logicalName("dev/docs/design/harness/L3-functional/functional-requirements.md");
 
 function buildRepo(root: string): void {
   mkdirSync(join(root, "docs", "adr"), { recursive: true });
@@ -25,9 +23,8 @@ function buildRepo(root: string): void {
   mkdirSync(join(root, "docs", "test-design", "harness"), { recursive: true });
   mkdirSync(join(root, ".claude", "agents"), { recursive: true });
   mkdirSync(join(root, ".codex"), { recursive: true });
-  mkdirSync(join(root, ".ut-tdd", "evidence", "g8-integration"), { recursive: true });
-  mkdirSync(join(root, ".ut-tdd", "evidence", "g9-system"), { recursive: true });
-  mkdirSync(join(root, ".ut-tdd", "evidence", "g10-ux"), { recursive: true });
+  for (const gate of ["g8-integration", "g9-system", "g10-ux"])
+    mkdirSync(join(root, ".ut-tdd", "evidence", gate), { recursive: true });
   mkdirSync(join(root, ".ut-tdd", "audit"), { recursive: true });
   mkdirSync(join(root, ".ut-tdd", "review"), { recursive: true });
   mkdirSync(join(root, ".ut-tdd", "memory"), { recursive: true });
@@ -531,9 +528,8 @@ describe("loadRelationGraphSourceSet", () => {
     try {
       buildRepo(root);
       const l1 = join(root, dirname(FR_L1_DOC));
-      const l3 = join(root, dirname(FR_L3_DOC));
-      mkdirSync(l1, { recursive: true });
-      mkdirSync(l3, { recursive: true });
+      const l3 = join(l1, "..", "L3-functional");
+      for (const dir of [l1, l3]) mkdirSync(dir, { recursive: true });
       writeFileSync(
         join(l1, "functional-requirements.md"),
         ["## §1 機能一覧", "| **FR-L1-99** | Widget |", "### §1.1"].join("\n"),
