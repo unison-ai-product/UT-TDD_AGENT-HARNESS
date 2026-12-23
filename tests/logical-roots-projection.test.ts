@@ -7,13 +7,11 @@ import { buildTrackedTargetRegistry } from "../src/disposition/adapters/tracked-
 import { resolveCanonicalTarget } from "../src/disposition/domain/target-resolver.ts";
 import { loadRelationGraphSourceSet } from "../src/graph/loader.ts";
 import { artifactRowsForFile } from "../src/lint/descent-obligation.ts";
-import {
-  isRightLungTestDesignEvidence,
-  projectVerificationDefectRoutingRefactorCandidates,
-} from "../src/state-db/feedback-projections.ts";
+import { projectVerificationDefectRoutingRefactorCandidates } from "../src/state-db/feedback-projections.ts";
 import { type HarnessDb, openHarnessDb, upsertRow } from "../src/state-db/index.ts";
 import { migrate } from "../src/state-db/migration.ts";
 import { projectTestCaseCatalog } from "../src/state-db/projection-writer.ts";
+import { isRightLungTestDesignEvidence } from "../src/state-db/right-lung-evidence.ts";
 import { hasVmodelAuthoring, projectVmodelAuthoring } from "../src/state-db/vmodel-projections.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 

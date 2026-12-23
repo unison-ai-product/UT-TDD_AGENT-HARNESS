@@ -49,8 +49,9 @@ export function buildTrackedTargetRegistry(
   });
   if (!parsed.ok) throw new Error(JSON.stringify(parsed.findings));
   // catalog の path は consumer 向けの名前のまま残る。移動後は写した path への別名にする (vmodel-root-dual-candidate.md §4.1)。
+  // 移動先への別名は本体だけに作る。導入先は配布名だけを引く (logical-path-roots.md §4)。
   const catalogRefs = parsed.rows.map((row) => row.authoring_source_path ?? "");
-  for (const catalogRef of new Set([...catalogRefs, ...pathRefs])) {
+  for (const catalogRef of harness ? new Set([...catalogRefs, ...pathRefs]) : []) {
     const placed = placedAuthoringSourcePath(catalogRef);
     if (placed && !tracked.has(catalogRef) && tracked.has(placed))
       addAlias(pathAliases, catalogRef, placed);

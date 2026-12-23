@@ -1843,7 +1843,7 @@ export function rebuildHarnessDb(input: RebuildHarnessDbInput = {}): RebuildHarn
       time("spec-ir", () => projectSpecIr(repoRoot, db, projectionDeps));
       time("feedback", () => {
         projectFeedbackLifecycle(repoRoot, db, projectionDeps);
-        projectVerificationDefectRoutingRefactorCandidates(db, projectionDeps);
+        projectVerificationDefectRoutingRefactorCandidates(repoRoot, db, projectionDeps);
         projectFeedbackEvents(db, projectionDeps);
         reconcileFeedbackLifecycle(repoRoot, db, projectionDeps);
         projectTroubleEvents(db, projectionDeps);
