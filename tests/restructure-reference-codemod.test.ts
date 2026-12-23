@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { writePinnedNodeDependencyBootstrap } from "../src/restructure/pinned-node-dependency-bootstrap.ts";
 import { buildRestructureCommit } from "../src/restructure/reference-codemod.ts";
@@ -20,6 +20,159 @@ function git(root: string, args: readonly string[], input?: Buffer): Buffer {
 }
 
 describe("restructure codemod orchestration", () => {
+  it("CANDIDATE-U-RCODEMOD-099: preserves only the active pin entry field", () => {
+    const root = mkdtempSync(join(tmpdir(), "ut-tdd-restructure-pin-entry-"));
+    try {
+      git(root, ["init", "--quiet"]);
+      git(root, ["config", "user.name", "Fixture"]);
+      git(root, ["config", "user.email", "fixture@example.invalid"]);
+      const pinPath = "src/github/design-protection.ts";
+      const otherPath = "src/github/other.ts";
+      const oldEntry = "scripts/codemod-restructure.mjs";
+      const newEntry = "dev/scripts/codemod-restructure.mjs";
+      const pinSource = [
+        "export const RESTRUCTURE_MOVE_PIN: Pin | null = {",
+        '  "moveTablePath": "docs/governance/fixture-moves.json",',
+        `  "moveTableSha256": "${"a".repeat(64)}",`,
+        '  "handEditsPath": "docs/governance/fixture-edits.json",',
+        `  "handEditsSha256": "${"b".repeat(64)}",`,
+        `  "codemodEntryPath": "${oldEntry}",`,
+        '  "resolutionsSha256": null,',
+        "};",
+        `const OTHER_PIN = { codemodEntryPath: "${oldEntry}" };`,
+        `const ordinaryReference = "${oldEntry}";`,
+        "",
+      ].join("\n");
+      mkdirSync(dirname(join(root, pinPath)), { recursive: true });
+      mkdirSync(dirname(join(root, otherPath)), { recursive: true });
+      mkdirSync(dirname(join(root, oldEntry)), { recursive: true });
+      writeFileSync(join(root, pinPath), pinSource, "utf8");
+      writeFileSync(
+        join(root, otherPath),
+        `const OTHER_PIN = { codemodEntryPath: "${oldEntry}" };\nconst otherReference = "${oldEntry}";\n`,
+        "utf8",
+      );
+      writeFileSync(join(root, oldEntry), "export const fixture = true;\n", "utf8");
+      git(root, ["add", "."]);
+      git(root, ["commit", "--quiet", "-m", "fixture base"]);
+
+      const baseCommit = git(root, ["rev-parse", "HEAD"]).toString("ascii").trim();
+      const paths = [pinPath, otherPath, oldEntry];
+      const entries = paths.map((path) => ({
+        mode: "100644",
+        oid: git(root, ["rev-parse", `${baseCommit}:${path}`]).toString("ascii").trim(),
+        path,
+      }));
+      const baseBlobs = new Map(
+        entries.map((entry) => [entry.oid, git(root, ["cat-file", "blob", entry.oid])]),
+      );
+      const moves = [{ from: "scripts", to: "dev/scripts", kind: "dir" as const }];
+      const scan = scanReferences({ repo: root, baseCommit, moves });
+      const result = buildRestructureCommit({
+        repo: root,
+        baseCommit,
+        codemodCommit: baseCommit,
+        moveTablePath: "docs/governance/fixture-moves.json",
+        moveTableSha256: "a".repeat(64),
+        moves,
+        baseEntries: entries,
+        baseBlobs,
+        hits: scan.hits,
+        counts: scan.summary,
+        resolutionTables: [],
+        normalizePath: (path) => path.toLowerCase(),
+        commitMessage: "pin entry preservation",
+      });
+
+      expect(result.ok).toBe(true);
+      if (!result.ok) throw new Error(JSON.stringify(result.report));
+      expect(result.report.excluded).toEqual([
+        expect.objectContaining({
+          file: pinPath,
+          text: oldEntry,
+          replacement: oldEntry,
+          kind: "excluded_pinned",
+        }),
+      ]);
+      expect(git(root, ["show", `${result.commitOid}:${pinPath}`]).toString("utf8")).toContain(
+        `RESTRUCTURE_MOVE_PIN: Pin | null = { codemodEntryPath: "${oldEntry}" }`,
+      );
+      expect(git(root, ["show", `${result.commitOid}:${pinPath}`]).toString("utf8")).toContain(
+        `OTHER_PIN = { codemodEntryPath: "${newEntry}" }`,
+      );
+      expect(git(root, ["show", `${result.commitOid}:${pinPath}`]).toString("utf8")).toContain(
+        `ordinaryReference = "${newEntry}"`,
+      );
+      expect(git(root, ["show", `${result.commitOid}:${otherPath}`]).toString("utf8")).toContain(
+        `OTHER_PIN = { codemodEntryPath: "${newEntry}" }`,
+      );
+      expect(git(root, ["show", `${result.commitOid}:${otherPath}`]).toString("utf8")).toContain(
+        `otherReference = "${newEntry}"`,
+      );
+      expect(git(root, ["cat-file", "-e", `${result.commitOid}:${newEntry}`])).toBeDefined();
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("CANDIDATE-U-RCODEMOD-100: a null pin leaves ordinary entry references rewriteable", () => {
+    const root = mkdtempSync(join(tmpdir(), "ut-tdd-restructure-null-pin-"));
+    try {
+      git(root, ["init", "--quiet"]);
+      git(root, ["config", "user.name", "Fixture"]);
+      git(root, ["config", "user.email", "fixture@example.invalid"]);
+      const pinPath = "src/github/design-protection.ts";
+      const oldEntry = "scripts/codemod-restructure.mjs";
+      mkdirSync(dirname(join(root, pinPath)), { recursive: true });
+      mkdirSync(dirname(join(root, oldEntry)), { recursive: true });
+      writeFileSync(
+        join(root, pinPath),
+        `export const RESTRUCTURE_MOVE_PIN: Pin | null = null;\nconst ordinary = "${oldEntry}";\n`,
+        "utf8",
+      );
+      writeFileSync(join(root, oldEntry), "export const fixture = true;\n", "utf8");
+      git(root, ["add", "."]);
+      git(root, ["commit", "--quiet", "-m", "fixture null pin"]);
+
+      const baseCommit = git(root, ["rev-parse", "HEAD"]).toString("ascii").trim();
+      const paths = [pinPath, oldEntry];
+      const entries = paths.map((path) => ({
+        mode: "100644",
+        oid: git(root, ["rev-parse", `${baseCommit}:${path}`]).toString("ascii").trim(),
+        path,
+      }));
+      const baseBlobs = new Map(
+        entries.map((entry) => [entry.oid, git(root, ["cat-file", "blob", entry.oid])]),
+      );
+      const moves = [{ from: "scripts", to: "dev/scripts", kind: "dir" as const }];
+      const scan = scanReferences({ repo: root, baseCommit, moves });
+      const result = buildRestructureCommit({
+        repo: root,
+        baseCommit,
+        codemodCommit: baseCommit,
+        moveTablePath: "docs/governance/fixture-moves.json",
+        moveTableSha256: "b".repeat(64),
+        moves,
+        baseEntries: entries,
+        baseBlobs,
+        hits: scan.hits,
+        counts: scan.summary,
+        resolutionTables: [],
+        normalizePath: (path) => path.toLowerCase(),
+        commitMessage: "null pin ordinary rewrite",
+      });
+
+      expect(result.ok).toBe(true);
+      if (!result.ok) throw new Error(JSON.stringify(result.report));
+      expect(result.report.excluded).toEqual([]);
+      expect(git(root, ["show", `${result.commitOid}:${pinPath}`]).toString("utf8")).toContain(
+        `ordinary = "dev/scripts/codemod-restructure.mjs"`,
+      );
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it("keeps same-directory TS imports relative while recomputing Markdown links", () => {
     const root = mkdtempSync(join(tmpdir(), "ut-tdd-restructure-relative-same-dir-"));
     try {
