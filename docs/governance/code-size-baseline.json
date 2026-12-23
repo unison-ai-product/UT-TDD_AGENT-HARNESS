@@ -51,7 +51,7 @@
   "tests/claude-memory-wake.test.ts": { "lines": 947, "functionExcess": null },
   "tests/claude-wake-generation-upgrade.test.ts": { "lines": 503, "functionExcess": null },
   "tests/cli-surface.test.ts": { "lines": 1491, "functionExcess": null },
-  "tests/codex-hook-adapter.test.ts": { "lines": 666, "functionExcess": null },
+  "tests/codex-hook-adapter.test.ts": { "lines": 663, "functionExcess": null },
   "tests/consumer-local-runtime-admission.test.ts": { "lines": 887, "functionExcess": null },
   "tests/consumer-node-runtime-closure-red.test.ts": { "lines": 899, "functionExcess": null },
   "tests/consumer-node-runtime-physical.test.ts": { "lines": 816, "functionExcess": null },
