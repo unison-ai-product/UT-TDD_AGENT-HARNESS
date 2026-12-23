@@ -195,8 +195,17 @@ describe("logical roots (Issue #2868)", () => {
       `${PROCESS}/modes/add-feature.md`,
       `${PROCESS}/modes/README.md`,
     ];
+    // relation graph は本体で tests・skills・scripts の root を必須にするので置いておく。
+    const surface: Files = {
+      [`${TESTS}/a.test.ts`]: "a\n",
+      [`${SKILLS}/a.md`]: "# skill\n",
+      [`${SCRIPTS}/ut-tdd`]: "#!/bin/sh\n",
+    };
     const fixture = (prefix: string): string =>
-      repo("harness", Object.fromEntries(docs.map((path) => [`${prefix}${path}`, "# doc\n"])));
+      repo("harness", {
+        ...surface,
+        ...Object.fromEntries(docs.map((path) => [`${prefix}${path}`, "# doc\n"])),
+      });
     const counts = (root: string) => ({
       gateIdFormat: loadGateIdFormatInput(root).markdownDocs.length,
       codingRules: loadCodingWorkflowDocs(root).filter((doc) => doc.exists).length,
