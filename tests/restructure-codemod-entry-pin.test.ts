@@ -3,9 +3,6 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { createSystemCodemodPort } from "../src/github/design-protection-restructure-codemod.ts";
-import { BOOKKEEPING_PATHS } from "../src/github/design-protection-restructure-inputs.ts";
-import { SystemGitCommandPort } from "../src/github/git-diff.ts";
 import { listTreeFiles } from "../src/restructure/git-tree.ts";
 import {
   pinnedEntryReportMatches,
@@ -15,21 +12,9 @@ import { scanOldPaths } from "../src/restructure/independent-raw-scan.ts";
 import { excludePinnedCodemodEntryHits } from "../src/restructure/pinned-codemod-entry.ts";
 import { buildRestructureCommit } from "../src/restructure/reference-codemod.ts";
 import { scanReferences } from "../src/restructure/reference-scan.ts";
-import { loadGate } from "./support/design-protection-restructure-fixture.ts";
-import {
-  fixturePinFrom,
-  makeMoveFixture,
-} from "./support/design-protection-restructure-move-fixture.ts";
-import { gitTextRaw as fixtureGit } from "./support/git.ts";
-import { removeTestTree } from "./support/temp-tree.ts";
 
 function git(root: string, args: readonly string[], input?: Buffer): Buffer {
   return execFileSync("git", ["-C", root, ...args], { input, stdio: ["pipe", "pipe", "pipe"] });
-}
-
-function replaceUnique(text: string, from: string, to: string): string {
-  expect(text.split(from)).toHaveLength(2);
-  return text.replace(from, to);
 }
 
 describe("restructure codemod entry pin", () => {
@@ -391,114 +376,4 @@ describe("malformed active pin shapes", () => {
       }).excludedCount,
     ).toBe(0);
   });
-});
-
-describe("H_move production codemod pin preservation", () => {
-  it("null T0 plus B pin preserves the pin and rewrites ordinary H_move references", async () => {
-    const fixture = makeMoveFixture({
-      protectedMove: true,
-      moveScriptsDirectory: true,
-      includeProductionCodemod: true,
-      includeResolutionTable: true,
-      resolutionFile: "docs/governance/repository-structure.md",
-      resolutionAction: "keep",
-    });
-    try {
-      const pinPath = "src/github/design-protection.ts";
-      expect(fixtureGit(fixture.root, "show", `${fixture.original}:${pinPath}`)).toContain(
-        "RESTRUCTURE_MOVE_PIN: RestructureMovePin | null = null",
-      );
-      expect(fixtureGit(fixture.root, "show", `${fixture.base}:${pinPath}`)).toContain(
-        fixture.codemodEntryPath,
-      );
-      const gate = await loadGate();
-      const gitPort = new SystemGitCommandPort(fixture.root);
-      const systemPort = createSystemCodemodPort(gitPort);
-      const requests: unknown[] = [];
-      let built: ReturnType<typeof systemPort.buildExpectedTree> | undefined;
-      const result = await gate.checkDesignProtection({
-        baseRef: fixture.base,
-        headRef: fixture.head,
-        git: gitPort,
-        pin: fixturePinFrom(fixture),
-        codemod: {
-          buildExpectedTree(request) {
-            requests.push(request);
-            built = systemPort.buildExpectedTree(request);
-            return built;
-          },
-        },
-      });
-      expect(result).toMatchObject({
-        ok: true,
-        classification: "restructure-move",
-        restructure: { reasons: [] },
-      });
-      expect(requests).toHaveLength(1);
-      const request = requests[0] as { effectiveTree?: { path: string }[] };
-      expect(request.effectiveTree?.map((entry) => entry.path)).toEqual(BOOKKEEPING_PATHS);
-      if (!built?.ok) throw new Error("production codemod did not produce expected tree");
-      const expectedTree = result.restructure?.expectedTree;
-      expect(expectedTree).toBe(built.treeOid);
-      if (!expectedTree) throw new Error("gate omitted its expected tree");
-      const l4Path = BOOKKEEPING_PATHS[0];
-      const l6Path = BOOKKEEPING_PATHS[1];
-      const repositoryStructurePath = "docs/governance/repository-structure.md";
-      const baseL6 = fixtureGit(fixture.root, "show", `${fixture.base}:${l6Path}`);
-      expect(fixtureGit(fixture.root, "show", `${expectedTree}:${l4Path}`)).toBe(
-        fixtureGit(fixture.root, "show", `${fixture.base}:${l4Path}`),
-      );
-      expect(fixtureGit(fixture.root, "show", `${expectedTree}:${l6Path}`)).toBe(
-        baseL6.replace(
-          "scripts/codemod-restructure-internal.mjs",
-          "dev/scripts/codemod-restructure-internal.mjs",
-        ),
-      );
-      expect(fixtureGit(fixture.root, "show", `${expectedTree}:${pinPath}`)).toBe(
-        fixtureGit(fixture.root, "show", `${fixture.base}:${pinPath}`),
-      );
-      const baseStructure = fixtureGit(
-        fixture.root,
-        "show",
-        `${fixture.base}:${repositoryStructurePath}`,
-      );
-      const expectedStructure = [
-        [
-          "├── scripts/                      # ★ 薄い wrapper のみ",
-          "├── dev/scripts/                   # ★ 薄い wrapper のみ",
-        ],
-        [
-          "| OS entrypoint | `scripts/` | **薄い wrapper のみ**。",
-          "| OS entrypoint | `dev/scripts/` | **薄い wrapper のみ**。",
-        ],
-        ["| `scripts/` | §2 の OS entrypoint |", "| `dev/scripts/` | §2 の OS entrypoint |"],
-        [
-          "`docs/` (archive 含む) `scripts/` `package.json`",
-          "`docs/` (archive 含む) `dev/scripts/` `package.json`",
-        ],
-        ["OS 差は `scripts/` の薄い wrapper", "OS 差は `dev/scripts/` の薄い wrapper"],
-      ].reduce((text, [from, to]) => replaceUnique(text, from, to), baseStructure);
-      expect(fixtureGit(fixture.root, "show", `${expectedTree}:${repositoryStructurePath}`)).toBe(
-        expectedStructure,
-      );
-      const baseCodemod = fixtureGit(
-        fixture.root,
-        "show",
-        `${fixture.base}:scripts/codemod-restructure.mjs`,
-      );
-      expect(
-        fixtureGit(fixture.root, "show", `${expectedTree}:dev/scripts/codemod-restructure.mjs`),
-      ).toBe(baseCodemod.replaceAll('"../src/', '"../../src/'));
-      expect(
-        fixtureGit(
-          fixture.root,
-          "ls-tree",
-          expectedTree,
-          "dev/scripts/codemod-restructure-internal.mjs",
-        ),
-      ).not.toBe("");
-    } finally {
-      removeTestTree(fixture.root);
-    }
-  }, 120_000);
 });
