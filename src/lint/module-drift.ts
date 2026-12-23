@@ -18,6 +18,7 @@
  */
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { logicalDocPath } from "../shared/logical-scan.ts";
 
 /** architecture §3.1 building block 表の見出し (対象セクションの開始マーカ、単一正本)。 */
 const SECTION_START = /^#{2,}\s*§?3\.1\b/m;
@@ -69,7 +70,7 @@ export function scanActualModules(srcDir: string): string[] {
 /** 設計列挙 (architecture §3.1) と実在 (`src/`) を読み込む。 */
 export function loadModuleDocs(repoRoot: string): ModuleDocs {
   const architectureText = readFileSync(
-    join(repoRoot, "docs", "design", "harness", "L4-basic-design", "architecture.md"),
+    join(repoRoot, logicalDocPath(repoRoot, "docs/design/harness/L4-basic-design/architecture.md")),
     "utf8",
   );
   return {

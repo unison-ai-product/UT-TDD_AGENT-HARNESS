@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { dualRootDirs, resolveDualRootFile } from "../shared/dual-root-docs.ts";
+import { logicalDocFile, logicalName } from "../shared/logical-scan.ts";
 import { loadFrDocs, parseFrRows } from "./fr-registry-audit.ts";
 import { hasDbcTable } from "./shared.ts";
 
@@ -119,8 +120,9 @@ function stripMark(cell: string): string {
 /** FR registry 行の末尾任意列 (fr_state / retirement_ref)。列なし = 空 = active。 */
 function loadRegistryStates(repoRoot: string | undefined): Map<string, RegistryState> {
   const states = new Map<string, RegistryState>();
-  const path = repoRoot ? join(repoRoot, REGISTRY_REL) : "";
-  if (!path || !existsSync(path)) return states;
+  const registry = repoRoot ? logicalDocFile(repoRoot, REGISTRY_REL) : null;
+  if (!repoRoot || !registry) return states;
+  const path = join(repoRoot, registry);
   for (const line of readFileSync(path, "utf8").split(/\r?\n/)) {
     const id = line.match(/^\|\s*\*\*(FR-L1-\d{2})\*\*\s*\|/)?.[1];
     if (!id || states.has(id)) continue;
@@ -209,8 +211,9 @@ function unwrapCode(cell: string): string {
  * fenced code block 内は表として数えない。見出し・ヘッダ名には依存しない。
  */
 function declarationRows(repoRoot: string, oracle: string): string[][] {
-  const path = join(repoRoot, L7_UNIT_REL);
-  if (!existsSync(path)) return [];
+  const declarations = logicalDocFile(repoRoot, L7_UNIT_REL);
+  if (!declarations) return [];
+  const path = join(repoRoot, declarations);
   const lines = readFileSync(path, "utf8").split(/\r?\n/);
   const rows: string[][] = [];
   const inFence = fenceTracker();
@@ -248,7 +251,7 @@ function testPathTokens(cells: string[]): string[] {
     .slice(1)
     .flatMap((c) => c.split(/[\s,;、`()（）]+/))
     .map((t) => t.replace(/:\d+$/, ""))
-    .filter((t) => t.startsWith("tests/") && t.endsWith(".ts"));
+    .filter((t) => logicalName(t).startsWith(logicalName("tests/")) && t.endsWith(".ts"));
 }
 
 /** 退役行の oracle 証拠 (宣言行 + 対象 FR 集合 + 実 test 引用) を検証し、欠落キーを返す。 */

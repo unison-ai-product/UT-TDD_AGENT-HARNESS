@@ -23,7 +23,6 @@ import {
   deriveReleaseId,
   deriveReleaseRecordDigest,
 } from "../src/schema/release-manifest.ts";
-import { cleanDistributionSourceResolver } from "../src/setup/distribution.ts";
 import {
   buildCleanDistributionPlan,
   digestConsumerRuntimeBytes,
@@ -38,6 +37,7 @@ import {
 } from "../src/setup/release-artifact-resolver.ts";
 import { VMODEL_TEMPLATE_C1_NAMES } from "../src/setup/vmodel-template-assets.ts";
 import { cleanArtifactForTag } from "./support/artifact-package-version.ts";
+import { copyPackFiles } from "./support/pack-build-input-fixture.ts";
 import { c1GovJson, placed } from "./support/placed-repo-path.ts";
 import * as privacyHome from "./support/privacy-denylist-home.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
@@ -205,18 +205,10 @@ function candidate009Hash(bytes: Uint8Array): string {
 function createCleanDistributionFixture(): string {
   const root = mkdtempSync(join(tmpdir(), "ut-tdd-distribution-integrity-"));
   const sourcePaths = walkCandidatePaths(repoRoot);
-  const sourcePathOf = cleanDistributionSourceResolver(sourcePaths);
   const plan = buildCleanDistributionPlan({ paths: sourcePaths, sourceTag: "v0.0.0-test" });
-  for (const rel of plan.artifactPaths) {
-    const from = join(repoRoot, sourcePathOf(rel));
-    const to = join(root, rel);
-    mkdirSync(dirname(to), { recursive: true });
-    if (rel === "package.json") {
-      writeFileSync(to, cleanArtifactForTag(rel, readFileSync(from, "utf8"), "v0.0.0-test"));
-    } else {
-      cpSync(from, to, { recursive: true });
-    }
-  }
+  copyPackFiles(repoRoot, root, plan.artifactPaths, sourcePaths, (path, text) =>
+    cleanArtifactForTag(path, text, "v0.0.0-test"),
+  );
   return root;
 }
 
@@ -348,7 +340,6 @@ describe("clean distribution local acceptance smoke", () => {
   it("U-PACKRT-011 / U-SETUP-013 / U-SETUP-014 / AT-DIST-001: clean artifact installs and exposes the same core CLI surfaces", async () => {
     const sourcePaths = walkCandidatePaths(repoRoot);
     const sourceTag = "v0.1.0";
-    const sourcePathOf = cleanDistributionSourceResolver(sourcePaths);
     const sourcePlan = buildCleanDistributionPlan({ paths: sourcePaths, sourceTag });
     const plan = buildCleanDistributionPlan({
       paths: sourcePlan.artifactPaths,
@@ -376,16 +367,9 @@ describe("clean distribution local acceptance smoke", () => {
     const injectedHome = mkdtempSync(join(tmpdir(), "ut-tdd-acceptance-home-"));
     privacyHome.writeSyntheticPrivacyDenylist(injectedHome);
     try {
-      for (const rel of plan.artifactPaths) {
-        const from = join(repoRoot, sourcePathOf(rel));
-        const to = join(cleanRoot, rel);
-        mkdirSync(dirname(to), { recursive: true });
-        if (rel === "package.json") {
-          writeFileSync(to, cleanArtifactForTag(rel, readFileSync(from, "utf8"), "v0.0.0-accept"));
-        } else {
-          cpSync(from, to, { recursive: true });
-        }
-      }
+      copyPackFiles(repoRoot, cleanRoot, plan.artifactPaths, sourcePaths, (path, text) =>
+        cleanArtifactForTag(path, text, "v0.0.0-accept"),
+      );
       // Node generation の sealed receipt は、clean Pack の出荷集合からは除外される
       // governance provenance を source checkout 側で照合する。tagged source fixture
       // にはその既存 artifact だけを追加し、tar の clean artifact 集合には入れない。

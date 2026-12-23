@@ -44,6 +44,7 @@ import {
 import { registerGuardrailCommands } from "./cli/guardrail.ts";
 import { registerIssueCommands } from "./cli/issue.ts";
 import { registerLintGateCommands } from "./cli/lint-gates.ts";
+import { registerMemoryRetireCommand } from "./cli/memory-retire.ts";
 import { notifyClaudeFromMemory, parseNoticeKindOption } from "./cli/notify-claude.ts";
 import { registerPrMergeCommands } from "./cli/pr-merge.ts";
 import { registerReapCommands } from "./cli/reap.ts";
@@ -3411,16 +3412,16 @@ memory
     },
   );
 
+type MemoryQueryCliOptions = { query?: string; limit: string };
+const queryMemoryFromCwd = (opts: MemoryQueryCliOptions) =>
+  readMemoryThroughService(process.cwd(), { query: opts.query, limit: Number(opts.limit) });
 memory
   .command("list")
   .description("list shared memory entries (source=.ut-tdd/memory files, harness.db=index)")
   .option("--query <text>", "filter by text")
   .option("--limit <n>", "maximum rows", "20")
-  .action((opts: { query?: string; limit?: string }) => {
-    const result = readMemoryThroughService(process.cwd(), {
-      query: opts.query,
-      limit: Number(opts.limit ?? 20),
-    });
+  .action((opts: MemoryQueryCliOptions) => {
+    const result = queryMemoryFromCwd(opts);
     process.stdout.write(renderMemoryList(result.entries));
     process.stderr.write(renderMemoryHealth(result));
   });
@@ -3430,15 +3431,14 @@ memory
   .description("render shared memory context (source=.ut-tdd/memory files, harness.db=index)")
   .option("--query <text>", "filter by text")
   .option("--limit <n>", "maximum rows", "5")
-  .action((opts: { query?: string; limit?: string }) => {
-    const result = readMemoryThroughService(process.cwd(), {
-      query: opts.query,
-      limit: Number(opts.limit ?? 5),
-    });
+  .action((opts: MemoryQueryCliOptions) => {
+    const result = queryMemoryFromCwd(opts);
     const block = renderMemorySurface(result.entries);
     process.stdout.write(block || "memory: no entries\n");
     process.stderr.write(renderMemoryHealth(result));
   });
+
+registerMemoryRetireCommand(memory);
 
 const elicit = program.command("elicit").description("append design-decision adoption records");
 elicit
