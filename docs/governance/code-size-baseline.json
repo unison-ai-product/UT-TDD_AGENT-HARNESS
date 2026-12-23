@@ -15,7 +15,7 @@
   "src/feedback/review-dispatch.ts": { "lines": 556, "functionExcess": 21 },
   "src/feedback/review-verdict-custody.ts": { "lines": 635, "functionExcess": 6 },
   "src/forward/application/forward-workflow.ts": { "lines": null, "functionExcess": 7 },
-  "src/gate/right-arm-static.ts": { "lines": 1431, "functionExcess": null },
+  "src/gate/right-arm-static.ts": { "lines": 1203, "functionExcess": null },
   "src/graph/loader.ts": { "lines": null, "functionExcess": 1 },
   "src/lint/bun-permanent-ban.ts": { "lines": 752, "functionExcess": null },
   "src/lint/db-projection-coverage.ts": { "lines": 543, "functionExcess": null },
