@@ -324,6 +324,16 @@ describe("vmodel layer registry Red candidates (pure)", () => {
     );
   });
 
+  it("U-LRG-026: final v2 rejects a missing legacy obligation", async () => {
+    const input = finalV2Input();
+    v2Layer(input, "L12").legacy_obligations = [];
+    const r = await runInput(input);
+    expect(r.ok).toBe(false);
+    expect(r.findings).toContain(
+      "lr.schema_invalid:contract L12.legacy_obligations must hold exactly one G11 object",
+    );
+  });
+
   it.each([
     ["source_gate", "G12"],
     ["source_layer", "L12"],
@@ -353,13 +363,16 @@ describe("vmodel layer registry Red candidates (pure)", () => {
     const contract = v2Contract(input);
     contract.schema_version = "ut-tdd.vmodel-contract/v2";
     contract.forward_workflow = {
-      pair_reciprocity_exceptions: ["L12", "L13"],
-      pair_reciprocity_exception_contracts: [{ layer: "L13", allowed_pair_layers: ["L13"] }],
+      pair_reciprocity_exceptions: ["L11", "L14"],
+      pair_reciprocity_exception_contracts: [
+        { layer: "L11", allowed_pair_layers: ["L1", "L3", "L4", "L5", "L6", "L7"] },
+        { layer: "L14", allowed_pair_layers: ["L14"] },
+      ],
     };
     const r = await runInput(input);
     expect(r.ok).toBe(false);
     expect(r.findings).toContain(
-      "lr.schema_invalid:contract must have exactly one L12 pair exception",
+      "lr.schema_invalid:contract v2 stage must declare L11,L13 or L12,L13 exceptions",
     );
 
     const malformedEntry = finalV2Input();
@@ -370,6 +383,20 @@ describe("vmodel layer registry Red candidates (pure)", () => {
     expect(malformedResult.ok).toBe(false);
     expect(malformedResult.findings).toContain(
       "lr.schema_invalid:contract.forward_workflow.pair_reciprocity_exception_contracts entries must be mappings",
+    );
+  });
+
+  it("U-LRG-028: final v2 rejects a missing L12 exception record", async () => {
+    const input = finalV2Input();
+    v2Contract(input).forward_workflow.pair_reciprocity_exception_contracts = v2Contract(
+      input,
+    ).forward_workflow.pair_reciprocity_exception_contracts.filter(
+      (entry) => entry.layer !== "L12",
+    );
+    const r = await runInput(input);
+    expect(r.ok).toBe(false);
+    expect(r.findings).toContain(
+      "lr.schema_invalid:contract.forward_workflow pair exception declarations must match contracts",
     );
   });
 
@@ -442,6 +469,7 @@ describe("vmodel layer registry Red candidates (pure)", () => {
     if (stage === "path-only-v2") {
       v2Contract(input).schema_version = "ut-tdd.vmodel-contract/v2";
       v2Contract(input).forward_workflow = {
+        pair_reciprocity_exceptions: ["L11", "L13"],
         pair_reciprocity_exception_contracts: [
           { layer: "L11", allowed_pair_layers: ["L1", "L3", "L4", "L5", "L6", "L7"] },
           { layer: "L13", allowed_pair_layers: ["L13"] },
