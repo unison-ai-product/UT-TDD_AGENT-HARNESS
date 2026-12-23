@@ -27,7 +27,11 @@ import {
   nodeGuiCodexModelPorts,
 } from "./gui-lookup.ts";
 import { codexHomeOf } from "./node-ports.ts";
-import type { CodexModelResolution } from "./resolution.ts";
+import {
+  CODEX_MODEL_REASONS,
+  type CodexModelReason,
+  type CodexModelResolution,
+} from "./resolution.ts";
 import { CODEX_MODEL_REMEDY } from "./spawn-check.ts";
 
 export type CodexLaneEvent = "SessionStart" | "UserPromptSubmit";
@@ -56,25 +60,27 @@ export interface CodexLaneNoticeInput {
   readonly previousKey?: string;
 }
 
-/** 出し直しの判定に使う値。model、effort、最新の ID のどれかが変われば変わる。 */
+/** 出し直しの判定に使う値。model、effort、最新の ID、それを確かめられたかのどれかが変われば変わる。 */
 export function codexLaneNoticeKey(input: Pick<CodexLaneNoticeInput, "root" | "latest">): string {
-  const latest = input.latest.map((entry) => [entry.series, entry.ok ? entry.model : entry.reason]);
+  const latest = input.latest.map((entry) =>
+    entry.ok ? [entry.series, entry.model, entry.source] : [entry.series, entry.reason],
+  );
   return createHash("sha256")
     .update(JSON.stringify([input.root.model ?? null, input.root.effort ?? null, latest]))
     .digest("hex");
 }
 
+type KnownModel = Extract<CodexModelResolution, { ok: true }>;
+
 function newerThan(
   model: string | undefined,
   latest: readonly CodexModelResolution[],
-): string | undefined {
+): KnownModel | undefined {
   const current = parseCodexModelId(model ?? "");
   const entry = latest.find((candidate) => candidate.series === current?.series);
   if (!current || !entry?.ok) return undefined;
   const known = parseCodexModelId(entry.model);
-  return known && compareCodexModelVersion(current.version, known.version) < 0
-    ? entry.model
-    : undefined;
+  return known && compareCodexModelVersion(current.version, known.version) < 0 ? entry : undefined;
 }
 
 function settingWarnings(
@@ -86,7 +92,7 @@ function settingWarnings(
   const newer = newerThan(setting.model, latest);
   if (newer) {
     warnings.push(
-      `${label}のモデルは古い世代の ${setting.model} です。最新は ${newer} です。Codex の GUI の選択欄で切り替えてください。`,
+      `${label}のモデルは古い世代の ${setting.model} です。${newer.source === "refreshed" ? "最新は" : "最後に確かめた ID は"} ${newer.model} です。Codex の GUI の選択欄で切り替えてください。`,
     );
   }
   if (setting.effort !== undefined && setting.effort !== BASE_EFFORT) {
@@ -97,29 +103,49 @@ function settingWarnings(
   return warnings;
 }
 
+/** 知っている ID の行。今回確かめられなかった ID は、最新と書かず、確かめた時刻を添える (L6 §4.3)。 */
+function knownModelLines(known: readonly KnownModel[]): string[] {
+  if (known.length === 0) return [];
+  const ids = (source: KnownModel["source"], text: (entry: KnownModel) => string) =>
+    known
+      .filter((entry) => entry.source === source)
+      .map(text)
+      .join("、");
+  const current = ids("refreshed", (entry) => `${entry.series}=${entry.model}`);
+  const stale = ids(
+    "unverified",
+    (entry) => `${entry.series}=${entry.model} (${entry.resolvedAt})`,
+  );
+  return [
+    ...(current ? [`Codex の最新の ID: ${current}`] : []),
+    ...(stale ? [`最後に確かめた ID と時刻 (今も最新かは未確認): ${stale}`] : []),
+    `subagent には \`model\` にこの ID、\`reasoning_effort\` に \`${BASE_EFFORT}\`、\`fork_turns\` に \`none\` を渡す。`,
+  ];
+}
+
+/** 最新を確かめられない系列を、理由ごとに 1 行にまとめる。 */
+function unknownLatestWarnings(latest: readonly CodexModelResolution[]): string[] {
+  const byReason = new Map<CodexModelReason, string[]>();
+  for (const entry of latest) {
+    if (entry.ok && entry.source === "refreshed") continue;
+    const reason = entry.ok ? CODEX_MODEL_REASONS.listUnavailable : entry.reason;
+    byReason.set(reason, [...(byReason.get(reason) ?? []), entry.series]);
+  }
+  return [...byReason].map(
+    ([reason, series]) =>
+      `${series.join("、")} の最新を確かめられません (${reason})。この系列の subagent の起動は拒否されることがあります。${CODEX_MODEL_REMEDY[reason]}`,
+  );
+}
+
 /** root lane へ出す文。前回と同じ内容なら undefined (L6 §4.2)。 */
 export function buildCodexLaneNotice(input: CodexLaneNoticeInput): string | undefined {
   if (codexLaneNoticeKey(input) === input.previousKey) return undefined;
-  const known = input.latest.flatMap((entry) =>
-    entry.ok ? [`${entry.series}=${entry.model}`] : [],
-  );
-  const lines = ["[ut-tdd codex-lane]"];
-  if (known.length > 0) {
-    lines.push(
-      `Codex の最新の ID: ${known.join("、")}`,
-      `subagent には \`model\` にこの ID、\`reasoning_effort\` に \`${BASE_EFFORT}\`、\`fork_turns\` に \`none\` を渡す。`,
-    );
-  }
+  const known = input.latest.filter((entry): entry is KnownModel => entry.ok);
+  const lines = ["[ut-tdd codex-lane]", ...knownModelLines(known)];
   const warnings = [
     ...settingWarnings("この lane", input.root, input.latest),
     ...settingWarnings("新しい thread の既定", input.defaults ?? {}, input.latest),
-    ...input.latest.flatMap((entry) =>
-      entry.ok
-        ? []
-        : [
-            `${entry.series} の最新を確かめられません (${entry.reason})。この系列の subagent の起動は拒否されることがあります。${CODEX_MODEL_REMEDY[entry.reason]}`,
-          ],
-    ),
+    ...unknownLatestWarnings(input.latest),
   ];
   if (warnings.length > 0) {
     lines.push(
