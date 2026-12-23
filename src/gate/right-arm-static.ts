@@ -1,13 +1,11 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { basename, dirname, join, relative, resolve } from "node:path";
 import { extractAcIds, extractAtIds, extractL3FrIds, extractL3NfrIds } from "../lint/g3-trace.ts";
 import {
   parseG8IntegrationEvidenceManifest,
   validateG8IntegrationEvidenceManifest,
 } from "../lint/g8-integration-workflow.ts";
 import { readGateAssetText } from "../lint/gate-confirm.ts";
-import { loadDiscrepancyRegister } from "../vmodel-contract/adapters/discrepancy-register-loader.ts";
-import { checkDiscrepancyRegister } from "../vmodel-contract/application/discrepancy-register.ts";
 import { fmValue, REQUIRED_L2_SCREEN_COLUMNS, tableCells } from "../lint/shared.ts";
 import {
   type HMoveContractCheckInput,
@@ -16,11 +14,20 @@ import {
 import { resolveAuthoringSourceAbsolutePath, resolveDesignRoot } from "../shared/design-root.ts";
 import { parseIssueUrl } from "../shared/issue-ref.ts";
 import { designLayerFromPath, loadPairDocs } from "../vmodel/lint.ts";
+import { loadDiscrepancyRegister } from "../vmodel-contract/adapters/discrepancy-register-loader.ts";
 import {
   loadCompiledRightArmRegistry,
   VMODEL_CONTRACT_PATH,
 } from "../vmodel-contract/adapters/yaml-contract-loader.ts";
 import type { CompiledVerificationObligation } from "../vmodel-contract/application/contract-compiler.ts";
+import { checkDiscrepancyRegister } from "../vmodel-contract/application/discrepancy-register.ts";
+import {
+  checkG12Artifacts,
+  checkG13Artifacts,
+  checkG14Artifacts,
+  resolveRepoFile,
+  validateG11Artifacts,
+} from "./right-arm-static-evidence.ts";
 
 interface CaseRow {
   id: string;
@@ -549,7 +556,7 @@ function g11L3Texts(
   return texts;
 }
 
-function g11RequirementIds(texts: ReturnType<typeof g11L3Texts>): Set<string> {
+function extractG11RequirementIds(texts: ReturnType<typeof g11L3Texts>): Set<string> {
   const { functional, nfrGrade } = texts;
   return new Set([...extractL3FrIds(functional), ...extractL3NfrIds(nfrGrade)]);
 }
@@ -789,16 +796,6 @@ function manifestPath(repoRoot: string, absolutePath: string): string {
   return relative(repoRoot, absolutePath).replaceAll("\\", "/");
 }
 
-function resolveRepoFile(repoRoot: string, path: unknown): string | null {
-  const value = stringValue(path);
-  if (!value || value.includes("\\") || isAbsolute(value)) return null;
-  const absolutePath = resolve(repoRoot, value);
-  const rel = relative(repoRoot, absolutePath);
-  if (!rel || rel === ".." || rel.startsWith(`..${process.platform === "win32" ? "\\" : "/"}`))
-    return null;
-  return absolutePath;
-}
-
 function parseG9EvidenceManifest(path: string, raw: unknown) {
   if (!isRecord(raw)) return parseG8IntegrationEvidenceManifest(path, raw);
   const commands = Array.isArray(raw.commands)
@@ -917,323 +914,6 @@ function parseG14EvidenceManifest(path: string, raw: unknown) {
     commands,
     coverage,
   });
-}
-
-interface ReadArtifactObjectInput {
-  repoRoot: string;
-  manifestPath: string;
-  artifacts: JsonRecord;
-  key: string;
-  violations: string[];
-}
-
-function readArtifactObject({
-  repoRoot,
-  manifestPath,
-  artifacts,
-  key,
-  violations,
-}: ReadArtifactObjectInput): JsonRecord | null {
-  const absolutePath = resolveRepoFile(repoRoot, artifacts[key]);
-  if (!absolutePath || !existsSync(absolutePath)) return null;
-  try {
-    const parsed: unknown = JSON.parse(readFileSync(absolutePath, "utf8"));
-    if (isRecord(parsed)) return parsed;
-  } catch {
-    // Report the same closed artifact-shape diagnostic for unreadable and non-object JSON.
-  }
-  violations.push(`${manifestPath}: invalid artifact ${key}: JSON object required`);
-  return null;
-}
-
-function validateG11Artifacts({
-  repoRoot,
-  manifestPath,
-  artifacts,
-  requirementIds,
-  violations,
-}: {
-  repoRoot: string;
-  manifestPath: string;
-  artifacts: JsonRecord;
-  requirementIds: ReadonlySet<string>;
-  violations: string[];
-}): void {
-  const traceReview = readArtifactObject({
-    repoRoot,
-    manifestPath,
-    key: "end_to_end_trace_review",
-    artifacts,
-    violations,
-  });
-  if (requirementIds.size === 0) {
-    violations.push("no requirement ids defined in DOC-L3-FUNCTIONAL");
-  }
-  if (traceReview) {
-    const entries = Array.isArray(traceReview.requirements) ? traceReview.requirements : [];
-    const seen = new Set<string>();
-    for (const entry of entries) {
-      if (!isRecord(entry)) {
-        violations.push(`${manifestPath}: invalid trace review requirement entry`);
-        continue;
-      }
-      const requirementId = entry.requirement_id;
-      if (typeof requirementId !== "string" || !requirementId) {
-        violations.push(`${manifestPath}: invalid trace review requirement_id`);
-        continue;
-      }
-      const keys = Object.keys(entry);
-      if (
-        keys.length !== 2 ||
-        !Object.hasOwn(entry, "requirement_id") ||
-        !Object.hasOwn(entry, "status")
-      ) {
-        violations.push(`${manifestPath}: invalid trace review requirement ${requirementId}`);
-      }
-      if (!requirementIds.has(requirementId)) {
-        violations.push(
-          `${manifestPath}: trace review references undefined requirement ${requirementId}`,
-        );
-      }
-      if (seen.has(requirementId)) {
-        violations.push(`${manifestPath}: duplicate trace requirement ${requirementId}`);
-      }
-      seen.add(requirementId);
-      const status = entry.status;
-      if (status !== "traced" && status !== "blocked") {
-        violations.push(
-          `${manifestPath}: invalid trace status ${requirementId}: ${String(status)}`,
-        );
-      } else if (status === "blocked") {
-        violations.push(`${manifestPath}: blocked requirement ${requirementId}`);
-      }
-    }
-    for (const requirementId of requirementIds) {
-      if (!seen.has(requirementId)) {
-        violations.push(`${manifestPath}: untraced requirement ${requirementId}`);
-      }
-    }
-  }
-
-  const decision = readArtifactObject({
-    repoRoot,
-    manifestPath,
-    key: "po_uat_decision",
-    artifacts,
-    violations,
-  });
-  if (!decision) return;
-  if (decision.decision !== "accept" && decision.decision !== "reject") {
-    violations.push(
-      `${manifestPath}: invalid po_uat_decision.decision ${String(decision.decision)}`,
-    );
-  } else if (decision.decision === "reject") {
-    violations.push(`${manifestPath}: po_uat_decision.decision is reject`);
-  }
-  if (typeof decision.decided_by_role !== "string" || !decision.decided_by_role.trim()) {
-    violations.push(`${manifestPath}: po_uat_decision.decided_by_role is required`);
-  }
-  if (typeof decision.revision !== "string" || !/^[0-9a-f]{40}$/i.test(decision.revision)) {
-    violations.push(`${manifestPath}: invalid po_uat_decision.revision`);
-  }
-}
-
-interface CheckG12ArtifactsInput {
-  repoRoot: string;
-  manifestPath: string;
-  artifacts: JsonRecord;
-  violations: string[];
-}
-
-function checkG12Artifacts({
-  repoRoot,
-  manifestPath,
-  artifacts,
-  violations,
-}: CheckG12ArtifactsInput): void {
-  const deployReceipt = readArtifactObject({
-    repoRoot,
-    manifestPath,
-    artifacts,
-    key: "deploy_receipt",
-    violations,
-  });
-  if (deployReceipt) {
-    if (
-      typeof deployReceipt.revision !== "string" ||
-      !/^[0-9a-fA-F]{40}$/.test(deployReceipt.revision)
-    ) {
-      violations.push(`${manifestPath}: invalid deploy_receipt.revision`);
-    }
-    if (!stringValue(deployReceipt.environment)) {
-      violations.push(`${manifestPath}: deploy_receipt.environment is required`);
-    }
-  }
-  const rollbackReadiness = readArtifactObject({
-    repoRoot,
-    manifestPath,
-    artifacts,
-    key: "rollback_readiness",
-    violations,
-  });
-  if (rollbackReadiness) {
-    if (!stringValue(rollbackReadiness.rollback_command)) {
-      violations.push(`${manifestPath}: rollback_readiness.rollback_command is required`);
-    }
-    const verifiedAt = stringValue(rollbackReadiness.verified_at);
-    const hasTimezone =
-      /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{3})?)?(?:Z|[+-]\d{2}:\d{2})$/.test(
-        verifiedAt,
-      );
-    if (!hasTimezone || !Number.isFinite(Date.parse(verifiedAt))) {
-      violations.push(`${manifestPath}: invalid rollback_readiness.verified_at`);
-    }
-  }
-}
-
-function checkG13Artifacts({
-  repoRoot,
-  manifestPath,
-  artifacts,
-  violations,
-}: CheckG12ArtifactsInput): void {
-  const observation = readArtifactObject({
-    repoRoot,
-    manifestPath,
-    artifacts,
-    key: "sli_slo_observation",
-    violations,
-  });
-  if (observation) {
-    const parseTimestamp = (value: unknown): number | null => {
-      const timestamp = stringValue(value);
-      if (
-        !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})$/.test(
-          timestamp,
-        )
-      ) {
-        return null;
-      }
-      const parsed = Date.parse(timestamp);
-      return Number.isFinite(parsed) ? parsed : null;
-    };
-    const windowStart = parseTimestamp(observation.window_start);
-    const windowEnd = parseTimestamp(observation.window_end);
-    if (windowStart === null) {
-      violations.push(`${manifestPath}: invalid sli_slo_observation.window_start`);
-    }
-    if (windowEnd === null) {
-      violations.push(`${manifestPath}: invalid sli_slo_observation.window_end`);
-    } else if (windowStart !== null && windowEnd <= windowStart) {
-      violations.push(`${manifestPath}: sli_slo_observation window is not closed`);
-    }
-    if (!Array.isArray(observation.slos) || observation.slos.length === 0) {
-      violations.push(`${manifestPath}: sli_slo_observation.slos is required`);
-    } else {
-      const seenSloIds = new Set<string>();
-      for (const [index, entry] of observation.slos.entries()) {
-        if (!isRecord(entry)) {
-          violations.push(`${manifestPath}: invalid sli_slo_observation.slo`);
-          continue;
-        }
-        const sloId = stringValue(entry.slo_id);
-        if (!sloId) {
-          violations.push(`${manifestPath}: sli_slo_observation.slos[${index}].slo_id is required`);
-        } else if (seenSloIds.has(sloId)) {
-          violations.push(`${manifestPath}: duplicate slo ${sloId}`);
-        }
-        seenSloIds.add(sloId);
-        if (
-          !(typeof entry.target === "string" && entry.target.trim()) &&
-          !(typeof entry.target === "number" && Number.isFinite(entry.target))
-        ) {
-          violations.push(
-            `${manifestPath}: sli_slo_observation.slos[${sloId || "<empty>"}].target is required`,
-          );
-        }
-        const observed = entry.observed;
-        if (
-          (typeof observed !== "string" && typeof observed !== "number") ||
-          (typeof observed === "string" && !observed.trim()) ||
-          (typeof observed === "number" && !Number.isFinite(observed))
-        ) {
-          violations.push(
-            `${manifestPath}: sli_slo_observation.slos[${sloId || "<empty>"}].observed is required`,
-          );
-        }
-      }
-    }
-  }
-
-  const rollbackDecision = readArtifactObject({
-    repoRoot,
-    manifestPath,
-    artifacts,
-    key: "rollback_decision",
-    violations,
-  });
-  if (
-    rollbackDecision &&
-    rollbackDecision.decision !== "keep" &&
-    rollbackDecision.decision !== "rollback"
-  ) {
-    violations.push(
-      `${manifestPath}: invalid rollback_decision.decision ${String(rollbackDecision.decision)}`,
-    );
-  }
-}
-
-function checkG14Artifacts({
-  repoRoot,
-  manifestPath,
-  artifacts,
-  violations,
-}: CheckG12ArtifactsInput): void {
-  const feedback = readArtifactObject({
-    repoRoot,
-    manifestPath,
-    artifacts,
-    key: "improvement_feedback",
-    violations,
-  });
-  if (!feedback) return;
-  const noImprovement = feedback.no_improvement;
-  if (noImprovement !== undefined && typeof noImprovement !== "boolean") {
-    violations.push(`${manifestPath}: improvement_feedback.no_improvement must be boolean`);
-  }
-  if (!Array.isArray(feedback.items)) {
-    violations.push(`${manifestPath}: improvement_feedback.items is required`);
-    return;
-  }
-  if (feedback.items.length === 0) {
-    if (noImprovement !== true)
-      violations.push(`${manifestPath}: improvement_feedback.items is required`);
-    return;
-  }
-  if (noImprovement === true) {
-    violations.push(`${manifestPath}: improvement_feedback declares no_improvement with items`);
-  }
-  for (const [index, item] of feedback.items.entries()) {
-    if (!isRecord(item)) {
-      violations.push(`${manifestPath}: improvement_feedback.items[${index}].summary is required`);
-      continue;
-    }
-    if (!stringValue(item.summary)) {
-      violations.push(`${manifestPath}: improvement_feedback.items[${index}].summary is required`);
-    }
-    const routedTo = typeof item.routed_to === "string" ? item.routed_to : "";
-    if (!routedTo.trim()) {
-      violations.push(
-        `${manifestPath}: improvement_feedback.items[${index}].routed_to is required`,
-      );
-      continue;
-    }
-    if (!parseIssueUrl(routedTo)) {
-      violations.push(
-        `${manifestPath}: improvement_feedback.items[${index}] routed_to ${routedTo} is not an Issue URL`,
-      );
-    }
-  }
 }
 
 function checkManifest({
@@ -1370,7 +1050,7 @@ function validateRightArmCases(input: {
   if (key === "G11") {
     const texts = g11L3Texts(repoRoot, pairDocs);
     const citationIds = g11CitationIds(texts);
-    g11Ids = g11RequirementIds(texts);
+    g11Ids = extractG11RequirementIds(texts);
     for (const id of citationIds) pairIds.add(id);
     const definedIds = allDesignIds(repoRoot);
     for (const id of citationIds) definedIds.add(id);
@@ -1451,7 +1131,8 @@ function validateRightArmEvidence(input: {
   for (const id of caseIds) if (!evidenced.has(id)) violations.push(`missing row evidence ${id}`);
   for (const legacy of obligation.legacyObligations ?? []) {
     const legacyDoc = resolveAuthoringSourceAbsolutePath(repoRoot, legacy.governanceArtifact);
-    if (!existsSync(legacyDoc)) violations.push(`legacy G11 governance artifact missing ${legacy.governanceArtifact}`);
+    if (!existsSync(legacyDoc))
+      violations.push(`legacy G11 governance artifact missing ${legacy.governanceArtifact}`);
     const legacyDirectory = dirname(legacy.evidenceManifest).replaceAll("\\", "/");
     const legacyFiles = manifestFiles(repoRoot, legacyDirectory).filter(
       (file) => manifestPath(repoRoot, file) === legacy.evidenceManifest,
@@ -1461,16 +1142,42 @@ function validateRightArmEvidence(input: {
       continue;
     }
     try {
-      const parsed: unknown = JSON.parse(readFileSync(legacyFiles[0] as string, "utf8"));
-      if (!isRecord(parsed) || parsed.gate !== legacy.sourceGate) {
-        violations.push(`${legacy.evidenceManifest}: legacy source gate must be ${legacy.sourceGate}`);
-      }
-      const artifacts = isRecord(parsed) && isRecord(parsed.artifacts) ? parsed.artifacts : {};
-      for (const artifactKey of legacy.requiredArtifacts) {
-        const artifactPath = resolveRepoFile(repoRoot, artifacts[artifactKey]);
-        if (!artifactPath || !existsSync(artifactPath)) {
-          violations.push(`${legacy.evidenceManifest}: missing legacy G11 artifact ${artifactKey}`);
-        }
+      const legacyObligation: CompiledVerificationObligation = {
+        ruleId: "legacy:G11",
+        issueUrl: legacy.issueUrl,
+        layer: legacy.sourceLayer,
+        gate: legacy.sourceGate,
+        pairLayers: [],
+        requiredArtifacts: legacy.requiredArtifacts,
+        evidenceFamilies: legacy.evidenceFamilies,
+        approvalRole: legacy.approvalRole,
+        governanceArtifact: legacy.governanceArtifact,
+        caseIdPrefix: legacy.caseIdPrefix,
+        evidenceManifest: legacy.evidenceManifest,
+      };
+      const [legacySlot] = loadRightArmSlot(legacy.sourceGate, repoRoot, legacyObligation);
+      if (!legacySlot) violations.push("missing slot DOC-L11-TRACE-UAT");
+      const legacyCases = validateRightArmCases({
+        key: legacy.sourceGate,
+        repoRoot,
+        obligation: legacyObligation,
+        content: legacySlot,
+        violations,
+      });
+      const legacyResult = checkManifest({
+        repoRoot,
+        absolutePath: legacyFiles[0] as string,
+        evidenceDirectory: legacyDirectory,
+        obligation: legacyObligation,
+        caseIds: legacyCases[0],
+        g11RequirementIds: legacyCases[1],
+        deferCaseIdField: "uat_id",
+        sourceGate: legacy.sourceGate,
+        violations,
+      });
+      const evidencedLegacy = new Set([...legacyResult.mandatoryIds, ...legacyResult.deferredIds]);
+      for (const id of legacyCases[0]) {
+        if (!evidencedLegacy.has(id)) violations.push(`missing row evidence ${id}`);
       }
     } catch {
       violations.push(`${legacy.evidenceManifest}: invalid legacy G11 JSON`);
@@ -1509,7 +1216,13 @@ export function evaluateRightArmStaticGate(
     };
   }
   const sourceGate =
-    finalV2 && key === "G9" ? "G8" : finalV2 && key === "G10" ? "G9" : finalV2 && key === "G11" ? "G10" : key;
+    finalV2 && key === "G9"
+      ? "G8"
+      : finalV2 && key === "G10"
+        ? "G9"
+        : finalV2 && key === "G11"
+          ? "G10"
+          : key;
   const obligation = registry.obligations.find((entry) => entry.gate === key);
   if (!obligation)
     return {

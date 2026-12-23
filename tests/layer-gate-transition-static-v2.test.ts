@@ -4,6 +4,9 @@ const state = vi.hoisted(() => ({
   register: { schema_version: "ut-tdd.l8-discrepancy-register/v1", discrepancies: [] as unknown[] },
   finalStage: true,
   slotPassed: true,
+  consumerRoot: false,
+  workflowCalls: 0,
+  rightArmCalls: [] as string[],
 }));
 
 vi.mock("../src/vmodel-contract/adapters/yaml-contract-loader.ts", () => ({
@@ -20,21 +23,37 @@ vi.mock("../src/vmodel-contract/adapters/discrepancy-register-loader.ts", () => 
 vi.mock("../src/lint/g8-integration-workflow.ts", () => ({
   canLoadG8IntegrationWorkflowInput: () => true,
   loadG8IntegrationWorkflowInput: () => ({ repoRoot: process.cwd() }),
-  analyzeG8IntegrationWorkflow: () => ({ ok: true }),
+  analyzeG8IntegrationWorkflow: () => {
+    state.workflowCalls += 1;
+    return { ok: true };
+  },
   g8IntegrationWorkflowMessages: () => ["integration-workflow"],
 }));
 vi.mock("../src/lint/g9-system-workflow.ts", () => ({
   loadG9SystemWorkflowInput: () => ({ repoRoot: process.cwd() }),
-  analyzeG9SystemWorkflow: () => ({ ok: true }),
+  analyzeG9SystemWorkflow: () => {
+    state.workflowCalls += 1;
+    return { ok: true };
+  },
   g9SystemWorkflowMessages: () => ["system-workflow"],
 }));
 vi.mock("../src/lint/g10-ux-workflow.ts", () => ({
   loadG10UxWorkflowInput: () => ({ repoRoot: process.cwd() }),
-  analyzeG10UxWorkflow: () => ({ ok: true }),
+  analyzeG10UxWorkflow: () => {
+    state.workflowCalls += 1;
+    return { ok: true };
+  },
   g10UxWorkflowMessages: () => ["ux-workflow"],
 }));
 vi.mock("../src/gate/right-arm-static.ts", () => ({
-  evaluateRightArmStaticGate: () => ({ passed: state.slotPassed, messages: ["right-arm-slot"] }),
+  evaluateRightArmStaticGate: (gate: string) => {
+    state.rightArmCalls.push(gate);
+    return { passed: state.slotPassed, messages: ["right-arm-slot"] };
+  },
+}));
+vi.mock("../src/shared/design-root.ts", () => ({
+  resolveDesignRoot: () => (state.consumerRoot ? "docs/design" : "docs/design/harness"),
+  isHarnessDesignRoot: (root: string) => root === "docs/design/harness",
 }));
 
 import { evaluateStaticGate } from "../src/gate/static.ts";
@@ -45,6 +64,9 @@ describe("layer-gate-transition final v2 static dispatch", () => {
     state.register = dsrOk();
     state.finalStage = true;
     state.slotPassed = true;
+    state.consumerRoot = false;
+    state.workflowCalls = 0;
+    state.rightArmCalls = [];
   });
 
   it("CANDIDATE-U-LGTRANS-007: path-only v2 keeps old G8 integration dispatch", () => {
@@ -63,6 +85,26 @@ describe("layer-gate-transition final v2 static dispatch", () => {
     const invalid = evaluateStaticGate({ gate: "G8", repoRoot: process.cwd() });
     expect(invalid.passed).toBe(false);
     expect(invalid.messages.join("\n")).toContain("dr.schema_invalid");
+  });
+
+  it("CANDIDATE-U-LGTRANS-017–019: old-placement consumers run right-arm checks without harness loaders", () => {
+    state.consumerRoot = true;
+    const result = evaluateStaticGate({ gate: "G9", repoRoot: process.cwd() });
+    expect(result.passed).toBe(true);
+    expect(result.messages).toContain("right-arm-slot");
+    expect(result.messages).not.toContain("integration-workflow");
+    expect(state.workflowCalls).toBe(0);
+    expect(state.rightArmCalls).toEqual(["G9"]);
+  });
+
+  it("CANDIDATE-U-LGTRANS-015: consumer G8 still fails when the discrepancy register is invalid", () => {
+    state.consumerRoot = true;
+    state.register = { ...dsrOk(), schema_version: "invalid" };
+    const result = evaluateStaticGate({ gate: "G8", repoRoot: process.cwd() });
+    expect(result.passed).toBe(false);
+    expect(result.messages.join("\n")).toContain("dr.schema_invalid");
+    expect(state.workflowCalls).toBe(0);
+    expect(state.rightArmCalls).toEqual([]);
   });
 
   it.each([
