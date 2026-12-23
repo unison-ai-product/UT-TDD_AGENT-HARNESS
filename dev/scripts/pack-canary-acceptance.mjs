@@ -974,7 +974,13 @@ function verifySmoke(parsed, { now, run }) {
         request.memoryId !== memoryReceipt.memory_id || request.authorFamily !== "codex" ||
         !/^rv1-[a-f0-9]{64}$/.test(request.reviewRevision))
       throw new Error("canary-review-request-identity-invalid");
-    const pending = runCli("pr-merge-gate-pending", ["pr", "merge", "--pr", "418", "--json"], { status: 1 });
+    // merge gate は判定の前に既定ブランチを fetch して設定を読む (L6 merge-gate-consumer §3)。network へは出さない。
+    const envOverride = {
+      GIT_CONFIG_COUNT: "1",
+      GIT_CONFIG_KEY_0: `url.${pathToFileURL(offlineOrigin).href}.insteadOf`,
+      GIT_CONFIG_VALUE_0: CANARY_CONSUMER_ORIGIN,
+    };
+    const pending = runCli("pr-merge-gate-pending", ["pr", "merge", "--pr", "418", "--json"], { status: 1, envOverride });
     const pendingDecision = JSON.parse(pending.child.stdout);
     if (pendingDecision.ok !== false || pendingDecision.decision !== "deny" ||
         pendingDecision.headSha !== evidence.consumer_head ||
@@ -990,13 +996,7 @@ function verifySmoke(parsed, { now, run }) {
         receipt.verdict !== "PASS" || !Array.isArray(receipt.blockingFindings) ||
         receipt.blockingFindings.length !== 0 || !existsSync(reviewProviders.claudeMarker))
       throw new Error("canary-review-receipt-invalid");
-    const merge = runCli("pr-merge-gate-closed-stub", ["pr", "merge", "--pr", "418", "--json"], {
-      envOverride: {
-        GIT_CONFIG_COUNT: "1",
-        GIT_CONFIG_KEY_0: `url.${pathToFileURL(offlineOrigin).href}.insteadOf`,
-        GIT_CONFIG_VALUE_0: CANARY_CONSUMER_ORIGIN,
-      },
-    });
+    const merge = runCli("pr-merge-gate-closed-stub", ["pr", "merge", "--pr", "418", "--json"], { envOverride });
     const mergeDecision = JSON.parse(merge.child.stdout);
     if (mergeDecision.ok !== true || mergeDecision.decision !== "merge" ||
         mergeDecision.headSha !== evidence.consumer_head || mergeDecision.verdict !== "PASS" ||
@@ -1153,17 +1153,21 @@ if(executable==="gh" || executable==="gh.exe"){
   const head=${JSON.stringify(head)};
   if(argv[0]===path.resolve(process.cwd(),"pr"))argv[0]="pr";
   if(argv[0]===path.resolve(process.cwd(),"api"))argv[0]="api";
+  if(argv[0]===path.resolve(process.cwd(),"repo"))argv[0]="repo";
   const record=(response="",code=0)=>{fs.appendFileSync(trace,JSON.stringify(argv)+"\\n");if(response)fs.writeSync(1,response);process.exit(code);};
   const exact=(...expected)=>argv.length===expected.length && expected.every((v,i)=>argv[i]===v);
   if(exact("pr","view","418","--json","headRefOid","--jq",".headRefOid"))record(head+"\\n");
   if(exact("pr","view","418","--json","author"))record(JSON.stringify({author:{login:"canary-operator"}})+"\\n");
   if(exact("api","user","--jq",".login"))record("canary-operator\\n");
+  if(exact("repo","view","--json","defaultBranchRef,mergeCommitAllowed,squashMergeAllowed,rebaseMergeAllowed"))record(JSON.stringify({defaultBranchRef:{name:"main"},mergeCommitAllowed:true})+"\\n");
   if(exact("pr","view","418","--json","headRefOid,state,statusCheckRollup"))record(JSON.stringify({headRefOid:head,state:"OPEN",statusCheckRollup:[{__typename:"CheckRun",conclusion:"SUCCESS"}]})+"\\n");
   if(exact("pr","view","418","--json","headRefOid,state,statusCheckRollup,isDraft,mergeable"))record(JSON.stringify({headRefOid:head,state:"OPEN",isDraft:false,mergeable:"MERGEABLE",statusCheckRollup:[{__typename:"CheckRun",conclusion:"SUCCESS"}]})+"\\n");
   if(exact("pr","view","418","--json","labels,body,closingIssuesReferences"))record(JSON.stringify({labels:[],body:"",closingIssuesReferences:[]})+"\\n");
   if(exact("pr","view","418","--json","headRefName,baseRefName,body"))record(JSON.stringify({headRefName:"feat/canary-418",baseRefName:"main",body:""})+"\\n");
   // Harness Policy Guard 段 B の事実: 変更 path 無し (対象外) と status 無し。
   if(exact("api","--paginate","repos/{owner}/{repo}/pulls/418/files","--jq",".[] | .filename, (.previous_filename // empty)"))record();
+  // #1337 refactor gate: readPullRequestChanges sees an empty file list, so this Pack PR is non-target.
+  if(exact("api","repos/{owner}/{repo}/pulls/418/files","--paginate","--jq","[.[] | {filename, previous_filename, status}] | @json"))record("[]\\n");
   if(exact("api","repos/{owner}/{repo}/commits/"+head+"/status","--jq","[.statuses[] | {context, state}]"))record("[]\\n");
   if(argv.length===5 && argv[0]==="pr" && argv[1]==="comment" && argv[2]==="418" && argv[3]==="--body" && new RegExp("^PR #418 exact HEAD "+head+" のcanonical review receipt。\\\\nverdict=PASS blocking=0\\\\nreviewRevision=rv1-[a-f0-9]{64}\\\\nreviewerFamily=claude\\\\nreceiptDigest=[a-f0-9]{64}$").test(argv[4]))record();
   if(exact("pr","merge","418","--merge","--match-head-commit",head))record();

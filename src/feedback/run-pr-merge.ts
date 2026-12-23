@@ -1,14 +1,20 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { isHarnessSourceCheckout } from "../git/harness-source-checkout.ts";
 import { DEFAULT_POLICY_GUARD_CONFIG } from "../github/policy-guard-cli.ts";
 import type { PolicyGateDecision } from "../github/policy-guard-review.ts";
 import { resolveLogicalRootDoc } from "../shared/dual-root-docs.ts";
-import { checkBaselineConflictWithPreview } from "./baseline-conflict.ts";
+import {
+  type BaselineConflictCheckResult,
+  checkBaselineConflictWithPreview,
+} from "./baseline-conflict.ts";
 import { checkEvidenceMark, deriveEvidenceTier, type EvidenceTier } from "./merge-evidence-tier.ts";
+import type { MergeGateConfig } from "./merge-gate-config.ts";
 import { holdDenyReason } from "./merge-hold.ts";
 import { pocAdmissionReasons, unionReasons } from "./poc-admission-gate.ts";
 import { evaluatePolicyGateForPr } from "./policy-gate-facts.ts";
 import { emitMergeProgress } from "./pr-merge-progress.ts";
+import { evaluateRefactorJudgementGate } from "./refactor-judgement-gate.ts";
 import { resolveRepositoryRoot } from "./repository-root.ts";
 import {
   type AdmissionMark,
@@ -74,6 +80,27 @@ function evaluateDecision(input: {
   return evaluateMergeGate({ ...loadReviewInputs(repoRoot), pr, facts, now, policy });
 }
 
+/** 導入先の設定と PR の事実を読む。どちらも読めなければ拒否の理由を返す。 */
+function readGateFacts(
+  ports: GhPrMergePorts,
+  pr: number,
+  repoRoot: string,
+):
+  | { ok: true; config: MergeGateConfig | undefined; facts: MergeGateFacts }
+  | { ok: false; reason: string } {
+  let config: MergeGateConfig | undefined;
+  try {
+    config = ports.readGateConfig?.(repoRoot);
+  } catch (error) {
+    return { ok: false, reason: `merge_gate_config_invalid:${errorMessage(error)}` };
+  }
+  try {
+    return { ok: true, config, facts: ports.getPullRequest(pr, config?.requiredChecks) };
+  } catch (error) {
+    return { ok: false, reason: `gh_fetch_failed:${errorMessage(error)}` };
+  }
+}
+
 /** admission の印と evidence tier を導き、どちらかで deny するなら理由を返す (Issue #2473)。 */
 function admissionAndTier(
   ports: GhPrMergePorts,
@@ -88,6 +115,65 @@ function admissionAndTier(
   return { denied, admission, evidenceTier };
 }
 
+function readRefactorChanges(
+  ports: GhPrMergePorts,
+  pr: number,
+): {
+  changes: ReturnType<GhPrMergePorts["getPullRequestChanges"]>;
+  failure: string | null;
+} {
+  try {
+    return { changes: ports.getPullRequestChanges(pr), failure: null };
+  } catch (error) {
+    const detail = errorMessage(error);
+    return {
+      changes: [],
+      failure: ["invalid_response", "file_list_truncated"].includes(detail)
+        ? `refactor_target_unavailable:${detail}`
+        : `refactor_target_unavailable:gh_failed:${detail}`,
+    };
+  }
+}
+
+function readSourceRefactorChanges(
+  repoRoot: string,
+  ports: GhPrMergePorts,
+  pr: number,
+): ReturnType<typeof readRefactorChanges> | null {
+  return isHarnessSourceCheckout(repoRoot) ? readRefactorChanges(ports, pr) : null;
+}
+
+function evaluateRefactorChanges(
+  changes: ReturnType<typeof readRefactorChanges> | null,
+  entries: MergeGateDecision["entriesForHead"],
+) {
+  if (changes === null) return { target: false, ok: true, reasons: [] };
+  return changes.failure === null
+    ? evaluateRefactorJudgementGate(changes.changes, entries)
+    : { target: true, ok: false, reasons: [changes.failure] };
+}
+
+function denyPrMerge(input: {
+  pr: number;
+  repoRoot: string;
+  timestamp: string;
+  reason: string;
+  from?: Partial<Pick<MergeGateDecision, "headSha" | "verdict" | "authorizedEntry">> & {
+    preview?: MergeResultPreview;
+  };
+}): PrMergeResult {
+  const { pr, repoRoot, timestamp, reason, from = {} } = input;
+  const { headSha = null, verdict = null, authorizedEntry = null, preview } = from;
+  const result = { ok: false, pr, headSha, verdict, decision: "deny", reason } as const;
+  return makeResult({
+    result,
+    repoRoot,
+    timestamp,
+    authorizedEntry,
+    ...(preview === undefined ? {} : { preview }),
+  });
+}
+
 export function runPrMerge(input: {
   repoRoot: string;
   pr: number;
@@ -98,20 +184,10 @@ export function runPrMerge(input: {
   let repoRoot = input.repoRoot;
   const deny = (
     reason: string,
-    from: Partial<Pick<MergeGateDecision, "headSha" | "verdict" | "authorizedEntry">> & {
+    from?: Partial<Pick<MergeGateDecision, "headSha" | "verdict" | "authorizedEntry">> & {
       preview?: MergeResultPreview;
-    } = {},
-  ): PrMergeResult => {
-    const { headSha = null, verdict = null, authorizedEntry = null, preview } = from;
-    const result = { ok: false, pr: input.pr, headSha, verdict, decision: "deny", reason } as const;
-    return makeResult({
-      result,
-      repoRoot,
-      timestamp,
-      authorizedEntry,
-      ...(preview === undefined ? {} : { preview }),
-    });
-  };
+    },
+  ): PrMergeResult => denyPrMerge({ pr: input.pr, repoRoot, timestamp, reason, from });
   try {
     repoRoot = resolveRepositoryRoot(input.repoRoot);
   } catch (error) {
@@ -122,12 +198,11 @@ export function runPrMerge(input: {
   }
 
   emitMergeProgress("facts", `pr=#${input.pr}`);
-  let facts: MergeGateFacts;
-  try {
-    facts = input.ports.getPullRequest(input.pr);
-  } catch (error) {
-    return deny(`gh_fetch_failed:${errorMessage(error)}`);
-  }
+  const gateFacts = readGateFacts(input.ports, input.pr, repoRoot);
+  if (!gateFacts.ok) return deny(gateFacts.reason);
+  const { config, facts } = gateFacts;
+
+  const refactorChanges = readSourceRefactorChanges(repoRoot, input.ports, input.pr);
 
   const holdReason = holdDenyReason(input.ports.readHoldFacts, input.pr);
   if (holdReason !== null) return deny(holdReason, { headSha: facts.headSha });
@@ -142,8 +217,11 @@ export function runPrMerge(input: {
       headSha: facts.headSha,
     });
   }
-  if (!decision.ok) return deny(unionReasons(poc, decision.reasons) || "merge_not_ready", decision);
-  if (poc.length > 0) return deny(unionReasons(poc, []), decision);
+  const refactorDecision = evaluateRefactorChanges(refactorChanges, decision.entriesForHead);
+  const allDenyReasons = unionReasons(poc, [...decision.reasons, ...refactorDecision.reasons]);
+  if (!decision.ok || !refactorDecision.ok || poc.length > 0) {
+    return deny(allDenyReasons || "merge_not_ready", decision);
+  }
 
   if (decision.headSha === null || decision.verdict === null || decision.authorizedEntry === null) {
     return deny("merge_authorization_incomplete", {
@@ -153,9 +231,12 @@ export function runPrMerge(input: {
   }
 
   emitMergeProgress("baseline", `head=${decision.headSha}`);
-  const baselineCheck = input.ports.checkBaselineConflict
+  const baselineCheck: BaselineConflictCheckResult = input.ports.checkBaselineConflict
     ? { reason: input.ports.checkBaselineConflict(repoRoot, decision.headSha), preview: null }
-    : checkBaselineConflictWithPreview(repoRoot, decision.headSha, { pr: input.pr });
+    : checkBaselineConflictWithPreview(repoRoot, decision.headSha, {
+        pr: input.pr,
+        defaultBranch: config?.defaultBranch,
+      });
   if (baselineCheck.reason !== null) {
     return deny(baselineCheck.reason, {
       ...decision,
@@ -185,7 +266,7 @@ export function runPrMerge(input: {
   }
 
   emitMergeProgress("merge", `pr=#${input.pr}`);
-  const attempt = attemptMerge(input.ports, input.pr, decision.headSha);
+  const attempt = attemptMerge(input.ports, [input.pr, decision.headSha, config?.mergeMethod]);
   if (!attempt.ok) {
     return makeResult({
       result: {
@@ -213,6 +294,7 @@ export function runPrMerge(input: {
       verdict: decision.verdict,
       decision: "merge",
       reason: attempt.reason,
+      ...(baselineCheck.notApplicable ? { baseline: "not_applicable" } : {}),
     },
     repoRoot,
     timestamp,

@@ -3,6 +3,7 @@ import { join } from "node:path";
 import type { PolicyGateDecision } from "../github/policy-guard-review.ts";
 import type { BaselinePreview } from "./baseline-preview.ts";
 import type { EvidenceTier } from "./merge-evidence-tier.ts";
+import type { MergeMethod } from "./merge-gate-config.ts";
 import {
   analyzeReviewDispatch,
   type ReviewDispatchEntry,
@@ -13,6 +14,7 @@ import {
 import { reviewInputRoots } from "./review-input-roots.ts";
 import {
   type AdmissionIdentity,
+  ciDenyReasons,
   createGhPrMergePorts,
   draftConflictDenyReasons,
   type GhPrMergePorts,
@@ -40,6 +42,8 @@ export interface MergeGateDecision {
   state: string | null;
   reasons: string[];
   authorizedEntry: AuthorizedReviewEntry | null;
+  /** current exact HEAD の全 review entry。Issue #1337 の gate が同じ集合を評価する。 */
+  entriesForHead: ReviewDispatchEntry[];
 }
 
 export interface MergeExecutionReceipt {
@@ -115,6 +119,8 @@ export interface PrMergeResult {
   decision: MergeExecutionReceipt["decision"];
   reason: string;
   receiptPath: string | null;
+  /** baseline を持つ gate が無い repo で、並行 PR の競合を判定しなかった印 (競合なしの確認とは別)。 */
+  baseline?: "not_applicable";
 }
 
 const REVIEW_LOG_PATH = join(".ut-tdd", "logs", "review-merge-gate.jsonl");
@@ -195,6 +201,7 @@ export function evaluateMergeGate(input: {
       state: null,
       reasons: ["pr_mismatch"],
       authorizedEntry: null,
+      entriesForHead: [],
     };
   }
   if (headSha !== input.facts.evaluatedHeadSha) {
@@ -206,6 +213,7 @@ export function evaluateMergeGate(input: {
       state: "breach",
       reasons: ["head_mismatch"],
       authorizedEntry: null,
+      entriesForHead: [],
     };
   }
 
@@ -243,7 +251,7 @@ export function evaluateMergeGate(input: {
       diagnostic.includes(receiptIdentity) || diagnostic.endsWith(observationIdentity),
   );
   if (input.policy && !input.policy.ok) reasons.push(...input.policy.reasons);
-  reasons.push(...draftConflictDenyReasons(input.facts));
+  reasons.push(...draftConflictDenyReasons(input.facts), ...ciDenyReasons(input.facts));
   if (entriesForHead.length === 0) {
     reasons.push("no_request_for_current_head");
     return {
@@ -254,6 +262,7 @@ export function evaluateMergeGate(input: {
       state: "breach",
       reasons,
       authorizedEntry: null,
+      entriesForHead,
     };
   }
   if (entriesForHead.some((candidate) => candidate.verdict == null)) {
@@ -280,6 +289,7 @@ export function evaluateMergeGate(input: {
       state: entry.state,
       reasons: [...new Set(reasons)].sort(),
       authorizedEntry,
+      entriesForHead,
     };
   }
   return {
@@ -290,6 +300,7 @@ export function evaluateMergeGate(input: {
     state: entry.state,
     reasons: [],
     authorizedEntry,
+    entriesForHead,
   };
 }
 
@@ -369,18 +380,19 @@ export function buildMergedPreview(
 
 export function attemptMerge(
   ports: GhPrMergePorts,
-  pr: number,
-  headSha: string,
+  [pr, headSha, method]: [pr: number, headSha: string, method: MergeMethod | undefined],
 ): { ok: boolean; reason: string } {
+  const target: Parameters<GhPrMergePorts["mergePullRequest"]> =
+    method === undefined || method === "merge" ? [pr, headSha] : [pr, headSha, method];
   try {
-    ports.mergePullRequest(pr, headSha);
+    ports.mergePullRequest(...target);
     return { ok: true, reason: "merge_ready" };
   } catch (error) {
     const failure = `gh_merge_failed:${errorMessage(error)}`;
     if (!ports.reconcileMerge) return { ok: false, reason: failure };
 
     try {
-      const reconciliation = ports.reconcileMerge(pr, headSha);
+      const reconciliation = ports.reconcileMerge(...target);
       if (!reconciliation.ok) return { ok: false, reason: `${failure},${reconciliation.reason}` };
     } catch (reconcileError) {
       return { ok: false, reason: `${failure},reconcile_failed:${errorMessage(reconcileError)}` };

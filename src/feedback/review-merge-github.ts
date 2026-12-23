@@ -1,10 +1,18 @@
 import { execFileSync } from "node:child_process";
 import { GH_COMMAND_TIMEOUT_MS, ghCommandEnv } from "../github/gh-command.ts";
+import type { GitChange } from "../github/git-diff.ts";
 import { type PocAdmissionFacts, readPocAdmissionFacts } from "../github/poc-merge-admission.ts";
+import { type CiState, evaluateCiState } from "./merge-gate-ci.ts";
+import {
+  type MergeGateConfig,
+  type MergeMethod,
+  readMergeGateConfig,
+} from "./merge-gate-config.ts";
 import type { HoldFacts } from "./merge-hold.ts";
 import { readGhHoldFacts } from "./merge-hold-github.ts";
 import { type PolicyPrFacts, readGhPolicyFacts } from "./policy-gate-facts.ts";
 import { GIT_TIMEOUT_MS, rethrowGitTimeout } from "./pr-merge-progress.ts";
+import { readPullRequestChanges } from "./refactor-judgement-gate.ts";
 import type { PrObservation } from "./review-dispatch.ts";
 
 export interface MergeGateFacts extends PrObservation {
@@ -13,6 +21,8 @@ export interface MergeGateFacts extends PrObservation {
   /** L6 merge-gate-consumer §4: draft と競合は review の判定と独立に deny する。 */
   isDraft: boolean;
   mergeable: Mergeability;
+  /** checksGreen の内訳。判定は checksGreen が持ち、これは拒否の理由だけに使う (L6 merge-gate-consumer §2)。 */
+  ciState?: CiState;
 }
 
 const MERGEABILITIES = ["MERGEABLE", "CONFLICTING", "UNKNOWN"] as const;
@@ -34,10 +44,19 @@ export function draftConflictDenyReasons(facts: MergeGateFacts): string[] {
   ];
 }
 
+/** green でない CI 状態を、拒否の理由にする。 */
+export function ciDenyReasons({ ciState }: MergeGateFacts): string[] {
+  return ciState === undefined || ciState === "green" ? [] : [`ci_${ciState}`];
+}
+
 export interface GhPrMergePorts {
-  getPullRequest: (pr: number) => MergeGateFacts;
-  mergePullRequest: (pr: number, headSha: string) => void;
-  reconcileMerge?: (pr: number, approvedHead: string) => MergeReconciliation;
+  getPullRequest: (pr: number, requiredChecks?: readonly string[] | null) => MergeGateFacts;
+  getPullRequestChanges: (pr: number) => GitChange[];
+  /** 既定ブランチと必須 check。省略時は全 check を判定し、main と比べる (緩む方向の既定は無い)。 */
+  readGateConfig?: (repoRoot: string) => MergeGateConfig;
+  /** 方式を省略したときは merge。 */
+  mergePullRequest: (pr: number, headSha: string, method?: MergeMethod) => void;
+  reconcileMerge?: (pr: number, approvedHead: string, method?: MergeMethod) => MergeReconciliation;
   checkBaselineConflict?: (repoRoot: string, headSha: string) => string | null;
   readMergeCommitTree?: (pr: number) => string | null;
   /** PR の author と、この merge を実行する admitter の GitHub login。取得できない値は null。 */
@@ -67,104 +86,11 @@ interface GhPrView {
 
 type ExecFileSync = typeof execFileSync;
 
-interface RollupEntry {
-  __typename?: unknown;
-  workflowName?: unknown;
-  name?: unknown;
-  context?: unknown;
-  conclusion?: unknown;
-  state?: unknown;
-  detailsUrl?: unknown;
-  startedAt?: unknown;
-}
-
-function checkRunId(entry: RollupEntry): string | undefined {
-  if (typeof entry.detailsUrl !== "string") return undefined;
-  // L6 §2: GitHub Actions job URL だけを URL の構造として解析する。
-  let url: URL;
-  try {
-    url = new URL(entry.detailsUrl);
-  } catch {
-    return undefined;
-  }
-  if (
-    url.protocol !== "https:" ||
-    url.hostname !== "github.com" ||
-    url.port !== "" ||
-    url.username !== "" ||
-    url.password !== "" ||
-    url.search !== "" ||
-    url.hash !== ""
-  ) {
-    return undefined;
-  }
-  if (entry.detailsUrl !== `https://github.com${url.pathname}` || url.pathname.includes("%")) {
-    return undefined;
-  }
-  return /^\/[^/]+\/[^/]+\/actions\/runs\/(\d+)\/job\/\d+$/.exec(url.pathname)?.[1];
-}
-
-/** 同じ check 名の重複から最新 run だけを選ぶ。順序を決められなければ undefined。 */
-function pickLatestRunEntry(group: RollupEntry[]): RollupEntry | undefined {
-  const startedByRun = new Map<string, { time: number; entries: RollupEntry[] }>();
-  for (const entry of group) {
-    const runId = checkRunId(entry);
-    const time = typeof entry.startedAt === "string" ? Date.parse(entry.startedAt) : Number.NaN;
-    if (
-      entry.__typename !== "CheckRun" ||
-      typeof entry.workflowName !== "string" ||
-      entry.workflowName === "" ||
-      runId === undefined ||
-      Number.isNaN(time)
-    ) {
-      return undefined;
-    }
-    const current = startedByRun.get(runId);
-    if (current) {
-      current.time = Math.min(current.time, time);
-      current.entries.push(entry);
-    } else {
-      startedByRun.set(runId, { time, entries: [entry] });
-    }
-  }
-  if (startedByRun.size < 2) return undefined;
-  const runs = [...startedByRun.values()].sort((a, b) => b.time - a.time);
-  const [latest, next] = runs;
-  if (latest === undefined || next === undefined) return undefined;
-  if (latest.time === next.time || latest.entries.length !== 1) return undefined;
-  return latest.entries[0];
-}
-
-// CheckRun は conclusion、commit status (StatusContext) は state で判定する。どちらでもない entry (未知の __typename を含む) は非 green (#2598)。
-function isGreenEntry(entry: RollupEntry): boolean {
-  if (entry.__typename === "StatusContext") return entry.state === "SUCCESS";
-  if (entry.__typename === "CheckRun") return entry.conclusion === "SUCCESS";
-  return false;
-}
-
-function evaluateChecksGreen(rollup: unknown[]): boolean {
-  if (rollup.length === 0) return false;
-  const groups = new Map<string, RollupEntry[]>();
-  for (const raw of rollup) {
-    if (raw === null || typeof raw !== "object") return false;
-    const entry = raw as RollupEntry;
-    const name = typeof entry.name === "string" ? entry.name : entry.context;
-    const key = JSON.stringify([
-      typeof entry.workflowName === "string" ? entry.workflowName : "",
-      typeof name === "string" ? name : "",
-    ]);
-    const group = groups.get(key);
-    if (group) group.push(entry);
-    else groups.set(key, [entry]);
-  }
-  for (const group of groups.values()) {
-    const selected = group.length === 1 ? group[0] : pickLatestRunEntry(group);
-    if (!selected || !isGreenEntry(selected)) return false;
-  }
-  return true;
-}
-
-function readGhView(pr: number, runGh: ExecFileSync): Omit<MergeGateFacts, "evaluatedHeadSha"> {
+function readGhView(
+  pr: number,
+  runGh: ExecFileSync,
+  requiredChecks: readonly string[] | null,
+): Omit<MergeGateFacts, "evaluatedHeadSha"> {
   const raw = runGh(
     "gh",
     ["pr", "view", String(pr), "--json", "headRefOid,state,statusCheckRollup,isDraft,mergeable"],
@@ -180,23 +106,30 @@ function readGhView(pr: number, runGh: ExecFileSync): Omit<MergeGateFacts, "eval
   ) {
     throw new Error("gh PR facts invalid");
   }
+  const ciState = evaluateCiState(parsed.statusCheckRollup, requiredChecks);
   return {
     pr,
     headSha: parsed.headRefOid,
     state: parsed.state as MergeGateFacts["state"],
-    checksGreen: evaluateChecksGreen(parsed.statusCheckRollup),
+    checksGreen: ciState === "green",
+    ciState,
     isDraft: parsed.isDraft,
     mergeable: parsed.mergeable,
   };
 }
 
-function readGhFacts(pr: number, runGh: ExecFileSync): MergeGateFacts {
-  const observed = readGhView(pr, runGh);
-  const evaluated = readGhView(pr, runGh);
+function readGhFacts(
+  pr: number,
+  runGh: ExecFileSync,
+  requiredChecks: readonly string[] | null = null,
+): MergeGateFacts {
+  const observed = readGhView(pr, runGh, requiredChecks);
+  const evaluated = readGhView(pr, runGh, requiredChecks);
   return {
     ...observed,
     state: evaluated.state,
     checksGreen: evaluated.checksGreen,
+    ciState: evaluated.ciState,
     isDraft: evaluated.isDraft,
     mergeable: evaluated.mergeable,
     evaluatedHeadSha: evaluated.headSha,
@@ -207,19 +140,32 @@ function isFullOid(value: unknown): value is string {
   return typeof value === "string" && /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/i.test(value);
 }
 
+const sameOid = (value: unknown, expected: string): boolean =>
+  isFullOid(value) && value.toLowerCase() === expected.toLowerCase();
+
 function reconcileGhMerge(
   pr: number,
-  approvedHead: string,
+  approved: { head: string; method: MergeMethod },
   runGh: ExecFileSync,
 ): MergeReconciliation {
+  // squash / rebase では承認済み head が合流 commit の親にならないので、PR の head で確かめる。
+  const byParent = approved.method === "merge";
   const options = {
     encoding: "utf8" as const,
     timeout: GH_COMMAND_TIMEOUT_MS,
     env: ghCommandEnv(process.env),
   };
   const view = JSON.parse(
-    runGh("gh", ["pr", "view", String(pr), "--json", "state,mergeCommit"], options),
-  ) as { state?: unknown; mergeCommit?: { oid?: unknown } | null } | null;
+    runGh(
+      "gh",
+      ["pr", "view", String(pr), "--json", `state,mergeCommit${byParent ? "" : ",headRefOid"}`],
+      options,
+    ),
+  ) as {
+    state?: unknown;
+    mergeCommit?: { oid?: unknown } | null;
+    headRefOid?: unknown;
+  } | null;
 
   if (view?.state === "OPEN" || view?.state === "CLOSED") {
     return { ok: false, reason: `pr_state_${view.state}` };
@@ -233,14 +179,17 @@ function reconcileGhMerge(
   const commit = JSON.parse(
     runGh("gh", ["api", `repos/{owner}/{repo}/git/commits/${oid}`], options),
   ) as { sha?: unknown; parents?: unknown } | null;
-  if (!isFullOid(commit?.sha) || commit.sha.toLowerCase() !== oid.toLowerCase()) {
-    return { ok: false, reason: "merge_commit_oid_mismatch" };
+  if (!sameOid(commit?.sha, oid)) return { ok: false, reason: "merge_commit_oid_mismatch" };
+  if (!byParent) {
+    return sameOid(view.headRefOid, approved.head)
+      ? { ok: true }
+      : { ok: false, reason: "approved_head_not_merged" };
   }
-  if (!Array.isArray(commit.parents)) return { ok: false, reason: "merge_commit_parents_invalid" };
+  if (!Array.isArray(commit?.parents)) return { ok: false, reason: "merge_commit_parents_invalid" };
 
   const parents = commit.parents.map((parent: { sha?: unknown } | null) => parent?.sha);
   if (!parents.every(isFullOid)) return { ok: false, reason: "merge_commit_parents_invalid" };
-  if (!parents.some((parent) => parent.toLowerCase() === approvedHead.toLowerCase())) {
+  if (!parents.some((parent) => sameOid(parent, approved.head))) {
     return { ok: false, reason: "approved_head_not_direct_parent" };
   }
   return { ok: true };
@@ -322,15 +271,17 @@ export function createGhPrMergePorts(
 ): GhPrMergePorts {
   const runGh = dependencies.execFileSync ?? execFileSync;
   return {
-    getPullRequest: (pr) => readGhFacts(pr, runGh),
-    mergePullRequest: (pr, headSha) => {
-      runGh("gh", ["pr", "merge", String(pr), "--merge", "--match-head-commit", headSha], {
+    getPullRequest: (pr, requiredChecks) => readGhFacts(pr, runGh, requiredChecks),
+    getPullRequestChanges: (pr) => readPullRequestChanges(pr, runGh),
+    readGateConfig: (repoRoot) => readMergeGateConfig(repoRoot, runGh),
+    mergePullRequest: (pr, headSha, method = "merge") => {
+      runGh("gh", ["pr", "merge", String(pr), `--${method}`, "--match-head-commit", headSha], {
         stdio: "inherit",
         timeout: GH_COMMAND_TIMEOUT_MS,
         env: ghCommandEnv(process.env),
       });
     },
-    reconcileMerge: (pr, approvedHead) => reconcileGhMerge(pr, approvedHead, runGh),
+    reconcileMerge: (pr, head, method = "merge") => reconcileGhMerge(pr, { head, method }, runGh),
     readMergeCommitTree: (pr) => readGhMergeCommitTree(pr, runGh),
     readAdmission: (pr) => readGhAdmission(pr, runGh),
     readHoldFacts: (pr) => readGhHoldFacts(pr, runGh),
