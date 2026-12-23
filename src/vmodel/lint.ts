@@ -275,12 +275,8 @@ const REQUIRED_L5_VERIFICATION_DOCS = [
   "dev/docs/design/harness/L5-detailed-design/ui-detail.md",
 ].map(logicalName);
 
-const L2_TEST_DESIGN = logicalName(
-  "dev/docs/test-design/harness/L11-ux/L11-ux-validation-test-design.md",
-);
-const L5_TEST_DESIGN = logicalName(
-  "dev/docs/test-design/harness/L9-integration/L9-integration-test-design.md",
-);
+const L2_TEST_DESIGN = logicalName("docs/test-design/harness/L10-ux-validation-test-design.md");
+const L5_TEST_DESIGN = logicalName("docs/test-design/harness/L8-integration-test-design.md");
 const L5_DESIGN_DIR = logicalName("dev/docs/design/harness/L5-detailed-design/");
 
 function normalizedStatus(doc: PairDoc | undefined): string {
@@ -394,7 +390,7 @@ export function analyzeForwardFreezeContracts(docs: PairDoc[]): ForwardFreezeCon
       });
     }
     const layer = fmValue(l8.content ?? "", "executed_at_layer");
-    const layerViolation = executionLayerViolation(L5_TEST_DESIGN, layer);
+    const layerViolation = executionLayerViolation(l8.path, layer);
     if (layerViolation) violations.push(layerViolation);
     for (const path of REQUIRED_L5_VERIFICATION_DOCS) {
       const name = basename(path);

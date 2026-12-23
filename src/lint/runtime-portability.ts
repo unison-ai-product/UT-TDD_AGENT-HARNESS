@@ -212,10 +212,7 @@ function violationReport(path: string) {
 const REQUIRED_TEST_LANES = [
   {
     script: "test:fast",
-    includes: [
-      "--exclude dev/tests/projection-writer.test.ts",
-      "--exclude dev/tests/cli-surface.test.ts",
-    ],
+    includes: ["--exclude tests/projection-writer.test.ts", "--exclude tests/cli-surface.test.ts"],
     rule: "package-missing-fast-test-lane",
     message:
       "Fast local verification must have a named Vitest script excluding heavy DB/CLI lanes.",
