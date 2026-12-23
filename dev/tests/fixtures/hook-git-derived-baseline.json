@@ -41,6 +41,7 @@
   "src/roadmap/draft-evidence.ts": {"gitLiterals":1,"offPathSymbols":["binding:node:child_process"]},
   "src/roadmap/next-inputs.ts": {"gitLiterals":0,"offPathSymbols":["binding:node:child_process","nonliteral:spawnSync:unresolved"]},
   "src/runtime/adapter.ts": {"gitLiterals":0,"offPathSymbols":["binding:node:child_process","nonliteral:spawnSync:unresolved"]},
+  "src/runtime/codex-model/node-ports.ts": {"gitLiterals":0,"offPathSymbols":["binding:node:child_process","shell:spawnSync:unresolved"]},
   "src/runtime/node-bootstrap.ts": {"gitLiterals":4,"offPathSymbols":["binding:node:child_process","nonliteral:execFileSync:unresolved","nonliteral:execFileSync:unresolved"]},
   "src/runtime/process-identity.ts": {"gitLiterals":0,"offPathSymbols":["binding:node:child_process","nonliteral:spawnSync:unresolved"]},
   "src/runtime/process-port.ts": {"gitLiterals":0,"offPathSymbols":["binding:node:child_process","shell:spawnSync:powershell.exe"]},

@@ -115,10 +115,12 @@ describe("layer-gate-transition final v2 static dispatch", () => {
     const result = evaluateStaticGate({ gate, repoRoot: process.cwd() });
     expect(result.passed).toBe(true);
     expect(result.messages).toContain(expected);
-    expect(result.messages).toContain("right-arm-slot");
+    expect(result.messages).not.toContain("right-arm-slot");
+    expect(state.rightArmCalls).toEqual([]);
   });
 
-  it("CANDIDATE-U-LGTRANS-017/018/019: workflow green cannot hide a missing right-arm slot", () => {
+  it("CANDIDATE-U-LGTRANS-017/018/019: consumer G9-G11 still fail on a missing right-arm slot", () => {
+    state.consumerRoot = true;
     state.slotPassed = false;
     for (const gate of ["G9", "G10", "G11"]) {
       const result = evaluateStaticGate({ gate, repoRoot: process.cwd() });

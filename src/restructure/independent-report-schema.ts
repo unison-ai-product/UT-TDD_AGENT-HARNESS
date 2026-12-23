@@ -195,6 +195,17 @@ export function decodeReport(data: unknown): DecodedReport | null {
   if (!classes) return null;
   const resolution = data.resolution_table as Obj;
   const machine = data.machine_read_md as Obj;
+  const excludedPinned = (data.excluded as Obj[])
+    .filter((hit) => hit.kind === "excluded_pinned")
+    .map((hit) => ({
+      file: hit.file as string,
+      blob: hit.blob as string,
+      offset: hit.offset as number,
+      end: hit.end as number,
+      text: hit.text as string,
+      kind: hit.kind as string,
+      replacement: hit.replacement as string,
+    }));
   return {
     baseCommit: data.base_commit,
     moveTablePath: data.move_table_path,
@@ -212,5 +223,6 @@ export function decodeReport(data: unknown): DecodedReport | null {
     classes,
     mPaths: machine.paths as string[],
     mDigest: machine.sha256 as string,
+    excludedPinned,
   };
 }

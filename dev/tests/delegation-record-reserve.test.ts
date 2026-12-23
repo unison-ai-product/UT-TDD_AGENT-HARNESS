@@ -18,7 +18,6 @@ import {
   delegationRecordDir,
   deriveAuthorModel,
 } from "../../src/team/delegation-record.ts";
-import { MODEL_IDS } from "../../src/team/model-policy.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
 // 契約: dev/docs/design/harness/L6-function-design/author-model-delegation-record.md §3.1 / §4.4 (Issue #2522)
@@ -86,7 +85,14 @@ describe("delegation record reserve and commit (#2522)", () => {
       writeFileSync(delegationRecordDir(root), "blocker", "utf8");
       const spawnSync = vi.fn(() => ({ status: 0, signal: null }));
       const plan = buildAdapterPlan(
-        { provider: "codex", role: "se", task: "probe", model: "gpt-6.1-sol", execute: true },
+        {
+          provider: "codex",
+          role: "se",
+          task: "probe",
+          model: "gpt-6.1-sol",
+          resolvedModel: "gpt-6.1-sol",
+          execute: true,
+        },
         "codex-only",
       );
       const result = executeAdapterPlanForCli(
@@ -129,7 +135,14 @@ describe("delegation record reserve and commit (#2522)", () => {
     const moved = `${directory}-moved`;
     try {
       const plan = buildAdapterPlan(
-        { provider: "codex", role: "se", task: "probe", model: "gpt-6.1-sol", execute: true },
+        {
+          provider: "codex",
+          role: "se",
+          task: "probe",
+          model: "gpt-6.1-sol",
+          resolvedModel: "gpt-6.1-sol",
+          execute: true,
+        },
         "codex-only",
       );
       const spawnSync = vi.fn(() => {
@@ -169,7 +182,7 @@ describe("delegation record reserve and commit (#2522)", () => {
       // 予約は model を持つ候補になる (§3.2 手順 3)。他に record が無ければ予約の model を導出する。
       expect(deriveAuthorModel({ repoRoot: root, authorFamily: "codex", exactHead: H1 })).toEqual({
         ok: true,
-        model: MODEL_IDS.codex.frontier,
+        model: "gpt-6.1-sol",
       });
     } finally {
       stderr.mockRestore();

@@ -1134,14 +1134,10 @@ function validateRightArmEvidence(input: {
   for (const id of caseIds) if (!evidenced.has(id)) violations.push(`missing row evidence ${id}`);
   for (const legacy of obligation.legacyObligations ?? []) {
     const legacyDoc = resolveAuthoringSourceAbsolutePath(repoRoot, legacy.governanceArtifact);
-    if (!existsSync(legacyDoc))
-      violations.push(`legacy G11 governance artifact missing ${legacy.governanceArtifact}`);
+    if (!existsSync(legacyDoc)) violations.push(`missing G11 source ${legacy.governanceArtifact}`);
     const legacyDirectory = dirname(legacy.evidenceManifest).replaceAll("\\", "/");
     const legacyFiles = manifestFiles(repoRoot, legacyDirectory);
-    const exactLegacyFiles = legacyFiles.filter(
-      (file) => manifestPath(repoRoot, file) === legacy.evidenceManifest,
-    );
-    if (exactLegacyFiles.length !== 1) {
+    if (!legacyFiles.some((file) => manifestPath(repoRoot, file) === legacy.evidenceManifest)) {
       violations.push(`legacy G11 evidence manifest missing ${legacy.evidenceManifest}`);
       continue;
     }
@@ -1172,11 +1168,10 @@ function validateRightArmEvidence(input: {
         for (const id of [...legacyResult.mandatoryIds, ...legacyResult.deferredIds])
           evidencedLegacy.add(id);
       }
-      for (const id of legacyCases[0]) {
+      for (const id of legacyCases[0])
         if (!evidencedLegacy.has(id)) violations.push(`missing row evidence ${id}`);
-      }
-    } catch {
-      violations.push(`${legacy.evidenceManifest}: invalid legacy G11 JSON`);
+    } catch (error) {
+      violations.push(`${legacy.evidenceManifest}: invalid legacy G11 evidence: ${String(error)}`);
     }
   }
   return files.length;

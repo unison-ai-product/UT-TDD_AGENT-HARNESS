@@ -28,6 +28,7 @@ export function copyPackFiles(
   const sourcePathOf = cleanDistributionSourceResolver(sourcePaths);
   const pairOf = (path: string) => ({ artifactPath: path, sourcePath: sourcePathOf(path) });
   const pairs = artifactPaths.map(pairOf);
+  // References resolve against the whole Pack, as in sync-pack, even when only a part is copied.
   const plan = buildCleanDistributionPlan({ paths: sourcePaths, sourceTag: "fixture" });
   const packPairs = [...new Set([...plan.artifactPaths, ...artifactPaths])].map(pairOf);
   const keep = (_path: string, text: string): string => text;

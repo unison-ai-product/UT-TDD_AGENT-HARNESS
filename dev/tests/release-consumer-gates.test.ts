@@ -21,12 +21,9 @@ import {
 import { loadGateConfirmDocs, parseGateStatuses } from "../../src/lint/gate-confirm.ts";
 import { buildNodeGeneration } from "../../src/runtime/node-bootstrap.ts";
 import type { PairDoc } from "../../src/vmodel/lint.ts";
-import {
-  loadCompiledRightArmRegistry,
-  VMODEL_CONTRACT_PATH,
-} from "../../src/vmodel-contract/adapters/yaml-contract-loader.ts";
 import { describe, expect, heavyAfterAll, it } from "./support/hook-bounds.ts";
 import * as placement from "./support/placed-repo-path.ts";
+import { rightArmGate, rightArmObligation } from "./support/right-arm-gate.ts";
 
 const CONSUMER_TEMPLATE_SLOTS = [
   [
@@ -358,15 +355,7 @@ type ConsumerG9Manifest = {
   artifacts: Record<string, string>;
 };
 
-function g9ContractObligation() {
-  const repositoryRoot = process.cwd();
-  const contract = placement.readPlaced(repositoryRoot, VMODEL_CONTRACT_PATH);
-  const obligation = loadCompiledRightArmRegistry(repositoryRoot, contract).obligations.find(
-    (entry) => entry.gate === "G9",
-  );
-  if (!obligation) throw new Error("consumer G9 fixture requires the contract G9 obligation");
-  return obligation;
-}
+const g9ContractObligation = () => rightArmObligation("ST-");
 
 function consumerG9Manifest(evidenceDirectory: string): ConsumerG9Manifest {
   const commandId = "cmd-consumer-system";
@@ -736,9 +725,19 @@ function consumerG11Decision(): ConsumerG11Decision {
   };
 }
 
-function writeConsumerG11Fixture(root: string): void {
-  const repositoryRoot = process.cwd();
+/** 切替後の契約では UAT の証跡も新 L12 の gate が必須にする。同じ gate なら、相手の証跡も正しい形で置く (#2868)。 */
+function writeL12Fixture(root: string, ...[own, other]: ((root: string) => void)[]): void {
   writeConsumerGateFixture(root);
+  own?.(root);
+  if (rightArmGate("UAT-") === rightArmGate("AT-")) other?.(root);
+}
+const writeConsumerG11Fixture = (root: string) =>
+  writeL12Fixture(root, writeG11Evidence, writeG12Evidence);
+const writeConsumerG12Fixture = (root: string) =>
+  writeL12Fixture(root, writeG12Evidence, writeG11Evidence);
+
+function writeG11Evidence(root: string): void {
+  const repositoryRoot = process.cwd();
   const l11Template = readFileSync(
     join(repositoryRoot, "product/parts/templates/test-design/L12-trace-uat.md"),
     "utf8",
@@ -767,7 +766,7 @@ function writeConsumerG11Fixture(root: string): void {
   );
   writeFixtureDoc(
     root,
-    ".ut-tdd/evidence/g11-uat/ok.json",
+    ".ut-tdd/evidence/g11-uat/engine-swap.json",
     `${JSON.stringify(consumerG11Manifest(), null, 2)}\n`,
   );
 }
@@ -776,7 +775,7 @@ function updateConsumerG11Manifest(
   root: string,
   mutate: (manifest: ConsumerG11Manifest) => void,
 ): void {
-  const path = join(root, ".ut-tdd", "evidence", "g11-uat", "ok.json");
+  const path = join(root, ".ut-tdd", "evidence", "g11-uat", "engine-swap.json");
   const manifest = JSON.parse(readFileSync(path, "utf8")) as ConsumerG11Manifest;
   mutate(manifest);
   writeFileSync(path, `${JSON.stringify(manifest, null, 2)}\n`, "utf8");
@@ -899,8 +898,7 @@ function consumerG12Manifest(): ConsumerG12Manifest {
   };
 }
 
-function writeConsumerG12Fixture(root: string): void {
-  writeConsumerGateFixture(root);
+function writeG12Evidence(root: string): void {
   const caseTablePath = join(root, "docs/test-design/L12-acceptance-test-design.md");
   const caseRows = [
     "| AT-FR-01-01 | 受入 | Consumer function の受入 | 手順どおり実行する | 合格 | AC-FR-01-01 |",
@@ -1409,7 +1407,7 @@ describe("PR-GR consumer G8 predicates", () => {
     const root = fixtureRoot();
     writeConsumerG8Fixture(root);
 
-    const result = evaluateStaticGate({ gate: "G8", repoRoot: root });
+    const result = evaluateStaticGate({ gate: rightArmGate("IT-"), repoRoot: root });
     const messages = result.messages.join("\n");
 
     expect(result).toMatchObject({ applicable: true, passed: true });
@@ -1426,7 +1424,7 @@ describe("PR-GR consumer G8 predicates", () => {
       "evidence_manifest: .ut-tdd/evidence/g8-consumer-override/engine-swap.json",
     );
 
-    const result = evaluateStaticGate({ gate: "G8", repoRoot: root });
+    const result = evaluateStaticGate({ gate: rightArmGate("IT-"), repoRoot: root });
 
     expect(result.applicable).toBe(true);
     expect(result.passed).toBe(true);
@@ -1439,7 +1437,7 @@ describe("PR-GR consumer G8 predicates", () => {
     const path = join(root, "docs/test-design/L8-integration-test-design.md");
     writeFileSync(path, readFileSync(path, "utf8").replace("期待結果", "結果"), "utf8");
 
-    const result = evaluateStaticGate({ gate: "G8", repoRoot: root });
+    const result = evaluateStaticGate({ gate: rightArmGate("IT-"), repoRoot: root });
     const messages = result.messages.join("\n");
 
     expect(result.applicable).toBe(true);
@@ -1457,7 +1455,7 @@ describe("PR-GR consumer G8 predicates", () => {
       "utf8",
     );
 
-    const result = evaluateStaticGate({ gate: "G8", repoRoot: root });
+    const result = evaluateStaticGate({ gate: rightArmGate("IT-"), repoRoot: root });
 
     expect(result.passed).toBe(false);
     expect(result.messages.join("\n")).toContain("duplicate case id");
@@ -1476,7 +1474,7 @@ describe("PR-GR consumer G8 predicates", () => {
       "utf8",
     );
 
-    const result = evaluateStaticGate({ gate: "G8", repoRoot: root });
+    const result = evaluateStaticGate({ gate: rightArmGate("IT-"), repoRoot: root });
 
     expect(result.passed).toBe(false);
     expect(result.messages.join("\n")).toContain("trace target missing");
@@ -1492,7 +1490,7 @@ describe("PR-GR consumer G8 predicates", () => {
       "utf8",
     );
 
-    const result = evaluateStaticGate({ gate: "G8", repoRoot: root });
+    const result = evaluateStaticGate({ gate: rightArmGate("IT-"), repoRoot: root });
 
     expect(result.passed).toBe(false);
     expect(result.messages.join("\n")).toContain("untraced case IT-CONSUMER-01");
@@ -1505,7 +1503,7 @@ describe("PR-GR consumer G8 predicates", () => {
       firstConsumerCommand(manifest).exit_code = 1;
     });
 
-    const result = evaluateStaticGate({ gate: "G8", repoRoot: root });
+    const result = evaluateStaticGate({ gate: rightArmGate("IT-"), repoRoot: root });
 
     expect(result.passed).toBe(false);
     expect(result.messages.join("\n")).toContain("exit_code is non-zero");
@@ -1518,7 +1516,7 @@ describe("PR-GR consumer G8 predicates", () => {
       firstConsumerCommand(manifest).output_digest = "sha256:xyz";
     });
 
-    const result = evaluateStaticGate({ gate: "G8", repoRoot: root });
+    const result = evaluateStaticGate({ gate: rightArmGate("IT-"), repoRoot: root });
 
     expect(result.passed).toBe(false);
     expect(result.messages.join("\n")).toContain("invalid digest");
@@ -1531,7 +1529,7 @@ describe("PR-GR consumer G8 predicates", () => {
       firstConsumerCommand(manifest).evidence_path = ".external/command-output.txt";
     });
 
-    const result = evaluateStaticGate({ gate: "G8", repoRoot: root });
+    const result = evaluateStaticGate({ gate: rightArmGate("IT-"), repoRoot: root });
 
     expect(result.passed).toBe(false);
     expect(result.messages.join("\n")).toContain("evidence_path missing");
@@ -1544,7 +1542,7 @@ describe("PR-GR consumer G8 predicates", () => {
       manifest.schema_version = "g9-system-evidence-v1";
     });
 
-    const result = evaluateStaticGate({ gate: "G8", repoRoot: root });
+    const result = evaluateStaticGate({ gate: rightArmGate("IT-"), repoRoot: root });
 
     expect(result.passed).toBe(false);
     expect(result.messages.join("\n")).toContain("invalid schema_version");
@@ -1563,7 +1561,7 @@ describe("PR-GR consumer G8 predicates", () => {
       manifest.coverage = manifest.coverage.filter((entry) => entry.it_id !== missingId);
     });
 
-    const result = evaluateStaticGate({ gate: "G8", repoRoot: root });
+    const result = evaluateStaticGate({ gate: rightArmGate("IT-"), repoRoot: root });
 
     expect(result.passed).toBe(false);
     expect(result.messages.join("\n")).toContain("missing row evidence IT-CONSUMER-06");
@@ -1576,7 +1574,7 @@ describe("PR-GR consumer G8 predicates", () => {
       delete manifest.artifacts.integration_results;
     });
 
-    const result = evaluateStaticGate({ gate: "G8", repoRoot: root });
+    const result = evaluateStaticGate({ gate: rightArmGate("IT-"), repoRoot: root });
 
     expect(result.passed).toBe(false);
     expect(result.messages.join("\n")).toContain("missing artifact integration_results");
@@ -1630,7 +1628,7 @@ describe("PR-GR consumer G8 predicates", () => {
       writeConsumerG8Fixture(root);
       updateConsumerG8Manifest(root, mutation.mutate);
 
-      const result = evaluateStaticGate({ gate: "G8", repoRoot: root });
+      const result = evaluateStaticGate({ gate: rightArmGate("IT-"), repoRoot: root });
 
       expect(result.passed, mutation.name).toBe(false);
       expect(result.messages.join("\n"), mutation.name).toContain(mutation.expected);
@@ -1640,16 +1638,21 @@ describe("PR-GR consumer G8 predicates", () => {
   it("U-RCDEV-029: keeps harness G8 family checks on the public gate path", () => {
     const root = fixtureRoot();
     const repositoryRoot = process.cwd();
-    const harnessResult = evaluateStaticGate({ gate: "G8", repoRoot: repositoryRoot });
+    const harnessResult = evaluateStaticGate({
+      gate: rightArmGate("IT-"),
+      repoRoot: repositoryRoot,
+    });
     expect(harnessResult.passed).toBe(true);
     expect(harnessResult.messages).toContain("未判定 (review): QA/TL");
-    const l8Design = "dev/docs/test-design/harness/L9-integration/L9-integration-test-design.md";
-    writeFixtureDoc(root, l8Design, readFileSync(join(repositoryRoot, l8Design), "utf8"));
-    writeFixtureDoc(
-      root,
-      "dev/docs/process/gates.md",
-      readFileSync(join(repositoryRoot, "dev/docs/process/gates.md"), "utf8"),
-    );
+    // 導入先の形の fixture なので、置く先は論理名のままにする (移動の書き換えに掛けない)。
+    const logicalDocs = [
+      placement.c1HarnessTestDesign("L8-integration-test-design.md"),
+      `docs/${"process"}/gates.md`,
+    ];
+    for (const path of logicalDocs)
+      writeFixtureDoc(root, path, placement.readPlaced(repositoryRoot, path));
+    // 切替後の契約は、設計の root で harness の配置と判定する。
+    writeFixtureDoc(root, placement.c1HarnessDesign("README.md"), "");
     const sourceManifestPath = join(
       repositoryRoot,
       ".ut-tdd/evidence/g8-integration/20260626-it-module-state-minimum.json",
@@ -1676,16 +1679,15 @@ describe("PR-GR consumer G8 predicates", () => {
       ...manifest.commands.map((command) => command.evidence_path),
       ...manifest.coverage.flatMap((entry) => entry.evidence_paths),
     ]);
-    for (const path of evidencePaths) {
-      writeFixtureDoc(root, path, readFileSync(join(repositoryRoot, path), "utf8"));
-    }
+    for (const path of evidencePaths)
+      writeFixtureDoc(root, path, placement.readPlaced(repositoryRoot, path));
     writeFixtureDoc(
       root,
       ".ut-tdd/evidence/g8-integration/consumer-family-negative.json",
       `${JSON.stringify(manifest, null, 2)}\n`,
     );
 
-    const result = evaluateStaticGate({ gate: "G8", repoRoot: root });
+    const result = evaluateStaticGate({ gate: rightArmGate("IT-"), repoRoot: root });
     const messages = result.messages.join("\n");
 
     expect(result.applicable).toBe(true);
@@ -1702,7 +1704,7 @@ describe("PR-GR consumer G8 predicates", () => {
         "    approval_role: TL",
       ),
     );
-    const changedRole = evaluateStaticGate({ gate: "G8", repoRoot: root });
+    const changedRole = evaluateStaticGate({ gate: rightArmGate("IT-"), repoRoot: root });
     expect(changedRole.passed).toBe(false);
     expect(changedRole.messages).toContain("未判定 (review): TL");
     expect(changedRole.messages).not.toContain("未判定 (review): QA/TL");
@@ -1715,7 +1717,7 @@ describe("PR-G9 consumer G9 predicates", () => {
     const obligation = g9ContractObligation();
     writeConsumerG9Fixture(root);
 
-    const result = evaluateStaticGate({ gate: "G9", repoRoot: root });
+    const result = evaluateStaticGate({ gate: rightArmGate("ST-"), repoRoot: root });
     const messages = result.messages.join("\n");
 
     expect(obligation.evidenceFamilies).toEqual(
@@ -1743,7 +1745,7 @@ describe("PR-G9 consumer G9 predicates", () => {
           .filter((line) => line !== heading)
           .join("\n"),
       );
-      const result = evaluateStaticGate({ gate: "G9", repoRoot: root });
+      const result = evaluateStaticGate({ gate: rightArmGate("ST-"), repoRoot: root });
       if (result.passed || !result.messages.join("\n").includes(`missing section ${heading}`)) {
         acceptedMissingHeadings.push(heading);
       }
@@ -1756,7 +1758,7 @@ describe("PR-G9 consumer G9 predicates", () => {
     writeConsumerG9Fixture(root);
     updateConsumerG9Design(root, (content) => content.replace("期待結果", "結果"));
 
-    const result = evaluateStaticGate({ gate: "G9", repoRoot: root });
+    const result = evaluateStaticGate({ gate: rightArmGate("ST-"), repoRoot: root });
 
     expect(result.applicable).toBe(true);
     expect(result.passed).toBe(false);
@@ -1768,7 +1770,7 @@ describe("PR-G9 consumer G9 predicates", () => {
     writeConsumerG9Fixture(root);
     updateConsumerG9Design(root, (content) => content.replace("ST-CONSUMER-02", "ST-CONSUMER-01"));
 
-    const result = evaluateStaticGate({ gate: "G9", repoRoot: root });
+    const result = evaluateStaticGate({ gate: rightArmGate("ST-"), repoRoot: root });
 
     expect(result.applicable).toBe(true);
     expect(result.passed).toBe(false);
@@ -1782,7 +1784,7 @@ describe("PR-G9 consumer G9 predicates", () => {
       content.replace("DOC-L4-ARCHITECTURE", "DOC-L5-MODULE"),
     );
 
-    const result = evaluateStaticGate({ gate: "G9", repoRoot: root });
+    const result = evaluateStaticGate({ gate: rightArmGate("ST-"), repoRoot: root });
 
     expect(result.applicable).toBe(true);
     expect(result.passed).toBe(false);
@@ -1811,7 +1813,7 @@ describe("PR-G9 consumer G9 predicates", () => {
       ];
     });
 
-    const result = evaluateStaticGate({ gate: "G9", repoRoot: root });
+    const result = evaluateStaticGate({ gate: rightArmGate("ST-"), repoRoot: root });
 
     expect(result.applicable).toBe(true);
     expect(result.passed).toBe(false);
@@ -1831,7 +1833,7 @@ describe("PR-G9 consumer G9 predicates", () => {
       ];
     });
 
-    const result = evaluateStaticGate({ gate: "G9", repoRoot: root });
+    const result = evaluateStaticGate({ gate: rightArmGate("ST-"), repoRoot: root });
 
     expect(result.applicable).toBe(true);
     expect(result.passed).toBe(true);
@@ -1845,7 +1847,7 @@ describe("PR-G9 consumer G9 predicates", () => {
       delete manifest.artifacts.system_manifest;
     });
 
-    const result = evaluateStaticGate({ gate: "G9", repoRoot: root });
+    const result = evaluateStaticGate({ gate: rightArmGate("ST-"), repoRoot: root });
 
     expect(result.applicable).toBe(true);
     expect(result.passed).toBe(false);
@@ -1863,7 +1865,7 @@ describe("PR-G9 consumer G9 predicates", () => {
       content.replaceAll(`| ${securityFamily} |`, "| ST |"),
     );
 
-    const result = evaluateStaticGate({ gate: "G9", repoRoot: root });
+    const result = evaluateStaticGate({ gate: rightArmGate("ST-"), repoRoot: root });
     const messages = result.messages.join("\n");
 
     expect(result.applicable).toBe(true);
@@ -1885,7 +1887,7 @@ describe("PR-G9 consumer G9 predicates", () => {
       ),
     );
 
-    const result = evaluateStaticGate({ gate: "G9", repoRoot: root });
+    const result = evaluateStaticGate({ gate: rightArmGate("ST-"), repoRoot: root });
     const messages = result.messages.join("\n");
 
     expect(result.applicable).toBe(true);
@@ -1900,7 +1902,7 @@ describe("PR-G9 consumer G9 predicates", () => {
       manifest.exit_criteria.failed_mandatory_count = 1;
     });
 
-    const result = evaluateStaticGate({ gate: "G9", repoRoot: root });
+    const result = evaluateStaticGate({ gate: rightArmGate("ST-"), repoRoot: root });
 
     expect(result.applicable).toBe(true);
     expect(result.passed).toBe(false);
@@ -1954,7 +1956,7 @@ describe("PR-G9 consumer G9 predicates", () => {
       writeConsumerG9Fixture(root);
       updateConsumerG9Manifest(root, mutation.mutate);
 
-      const result = evaluateStaticGate({ gate: "G9", repoRoot: root });
+      const result = evaluateStaticGate({ gate: rightArmGate("ST-"), repoRoot: root });
 
       expect(result.applicable, mutation.name).toBe(true);
       expect(result.passed, mutation.name).toBe(false);
@@ -1965,7 +1967,7 @@ describe("PR-G9 consumer G9 predicates", () => {
   it("U-RCDEV-030: preserves the existing harness G9 workflow result on the public gate path", () => {
     const repositoryRoot = process.cwd();
     const workflow = checkG9SystemWorkflow(repositoryRoot);
-    const result = evaluateStaticGate({ gate: "G9", repoRoot: repositoryRoot });
+    const result = evaluateStaticGate({ gate: rightArmGate("ST-"), repoRoot: repositoryRoot });
     const workflowMessages = result.messages.filter((message) =>
       message.startsWith("g9-system-workflow"),
     );
@@ -1982,12 +1984,12 @@ describe("PR-G10 consumer G10 predicates", () => {
     const root = fixtureRoot();
     writeConsumerG10Fixture(root);
     updateConsumerG10Design(root, (content) => content.replace("| SC-001 |", "| SC-001, SC-002 |"));
-    const valid = evaluateStaticGate({ gate: "G10", repoRoot: root });
+    const valid = evaluateStaticGate({ gate: rightArmGate("UXV-"), repoRoot: root });
     expect(valid.applicable).toBe(true);
     expect(valid.passed).toBe(true);
 
     updateConsumerG10Design(root, (content) => content.replace("| SC-001, SC-002 |", "| |"));
-    const invalid = evaluateStaticGate({ gate: "G10", repoRoot: root });
+    const invalid = evaluateStaticGate({ gate: rightArmGate("UXV-"), repoRoot: root });
     expect(invalid.applicable).toBe(true);
     expect(invalid.passed).toBe(false);
     expect(invalid.messages.join("\n")).toContain("untraced case UXV-VISUAL-01");
@@ -1997,7 +1999,7 @@ describe("PR-G10 consumer G10 predicates", () => {
     const root = fixtureRoot();
     writeConsumerG10Fixture(root);
 
-    const result = evaluateStaticGate({ gate: "G10", repoRoot: root });
+    const result = evaluateStaticGate({ gate: rightArmGate("UXV-"), repoRoot: root });
 
     expect(result.applicable).toBe(true);
     expect(result.passed).toBe(true);
@@ -2021,7 +2023,7 @@ describe("PR-G10 consumer G10 predicates", () => {
           .filter((line) => line !== heading)
           .join("\n"),
       );
-      const result = evaluateStaticGate({ gate: "G10", repoRoot: root });
+      const result = evaluateStaticGate({ gate: rightArmGate("UXV-"), repoRoot: root });
       if (result.passed || !result.messages.join("\n").includes(`missing section ${heading}`)) {
         acceptedMissingHeadings.push(heading);
       }
@@ -2031,7 +2033,7 @@ describe("PR-G10 consumer G10 predicates", () => {
     const root = fixtureRoot();
     writeConsumerG10Fixture(root);
     updateConsumerG10Design(root, (content) => content.replace("対象画面", "画面"));
-    const result = evaluateStaticGate({ gate: "G10", repoRoot: root });
+    const result = evaluateStaticGate({ gate: rightArmGate("UXV-"), repoRoot: root });
     expect(result.applicable).toBe(true);
     expect(result.passed).toBe(false);
     expect(result.messages.join("\n")).toContain("missing section");
@@ -2042,7 +2044,7 @@ describe("PR-G10 consumer G10 predicates", () => {
     writeConsumerG10Fixture(root);
     updateConsumerG10Design(root, (content) => content.replace("UXV-TOKEN-01", "UXV-VISUAL-01"));
 
-    const result = evaluateStaticGate({ gate: "G10", repoRoot: root });
+    const result = evaluateStaticGate({ gate: rightArmGate("UXV-"), repoRoot: root });
 
     expect(result.applicable).toBe(true);
     expect(result.passed).toBe(false);
@@ -2054,7 +2056,7 @@ describe("PR-G10 consumer G10 predicates", () => {
     writeConsumerG10Fixture(root);
     updateConsumerG10Design(root, (content) => content.replace("| SC-001 |", "| DOC-L2-OTHER |"));
 
-    const result = evaluateStaticGate({ gate: "G10", repoRoot: root });
+    const result = evaluateStaticGate({ gate: rightArmGate("UXV-"), repoRoot: root });
 
     expect(result.applicable).toBe(true);
     expect(result.passed).toBe(false);
@@ -2070,7 +2072,7 @@ describe("PR-G10 consumer G10 predicates", () => {
       "---\ndoc_type_id: DOC-L2-SCREEN\nlayer: L2\nstatus: confirmed\npair_artifact: docs/test-design/L10-ux-validation-test-design.md\nplan: docs/plans/PLAN-CONSUMER-01.md\n---\n# DOC-L2-SCREEN\n\n#### 第4章 画面一覧\n\n| 画面ID | 画面名称 | 概要 | 関連機能 | ロール |\n|---|---|---|---|---|\n",
     );
 
-    const result = evaluateStaticGate({ gate: "G10", repoRoot: root });
+    const result = evaluateStaticGate({ gate: rightArmGate("UXV-"), repoRoot: root });
 
     expect(result.applicable).toBe(true);
     expect(result.passed).toBe(false);
@@ -2090,7 +2092,7 @@ describe("PR-G10 consumer G10 predicates", () => {
       manifest.coverage = manifest.coverage.filter((entry) => entry.uxv_id !== missingId);
     });
 
-    const result = evaluateStaticGate({ gate: "G10", repoRoot: root });
+    const result = evaluateStaticGate({ gate: rightArmGate("UXV-"), repoRoot: root });
 
     expect(result.applicable).toBe(true);
     expect(result.passed).toBe(false);
@@ -2104,7 +2106,7 @@ describe("PR-G10 consumer G10 predicates", () => {
       delete manifest.artifacts.browser_visual_a11y_results;
     });
 
-    const result = evaluateStaticGate({ gate: "G10", repoRoot: root });
+    const result = evaluateStaticGate({ gate: rightArmGate("UXV-"), repoRoot: root });
 
     expect(result.applicable).toBe(true);
     expect(result.passed).toBe(false);
@@ -2138,7 +2140,7 @@ describe("PR-G10 consumer G10 predicates", () => {
         });
       }
 
-      const result = evaluateStaticGate({ gate: "G10", repoRoot: root });
+      const result = evaluateStaticGate({ gate: rightArmGate("UXV-"), repoRoot: root });
       const messages = result.messages.join("\n");
 
       expect(result.applicable, variation.name).toBe(true);
@@ -2200,7 +2202,7 @@ describe("PR-G10 consumer G10 predicates", () => {
       writeConsumerG10Fixture(root);
       updateConsumerG10Manifest(root, mutation.mutate);
 
-      const result = evaluateStaticGate({ gate: "G10", repoRoot: root });
+      const result = evaluateStaticGate({ gate: rightArmGate("UXV-"), repoRoot: root });
 
       expect(result.applicable, mutation.name).toBe(true);
       expect(result.passed, mutation.name).toBe(false);
@@ -2211,7 +2213,7 @@ describe("PR-G10 consumer G10 predicates", () => {
   it("U-RCDEV-031: preserves the existing harness G10 workflow result on the public gate path", () => {
     const repositoryRoot = process.cwd();
     const workflow = checkG10UxWorkflow(repositoryRoot);
-    const result = evaluateStaticGate({ gate: "G10", repoRoot: repositoryRoot });
+    const result = evaluateStaticGate({ gate: rightArmGate("UXV-"), repoRoot: repositoryRoot });
     const workflowMessages = result.messages.filter((message) =>
       message.startsWith("g10-ux-workflow"),
     );
@@ -2498,15 +2500,14 @@ describe("PR-G12 consumer G12 predicates", () => {
   });
 });
 describe("PR-G11 consumer G11 predicates", () => {
-  function evaluateG11(root: string) {
-    return evaluateStaticGate({ gate: "G11", repoRoot: root });
-  }
+  const evaluateG11 = (repoRoot: string) =>
+    evaluateStaticGate({ gate: rightArmGate("UAT-"), repoRoot });
 
   it("U-RCDEV-032: accepts the complete consumer UAT contract and exposes the PO/TL review decision", () => {
     const root = fixtureRoot();
     writeConsumerG11Fixture(root);
 
-    const result = evaluateStaticGate({ gate: "G11", repoRoot: root });
+    const result = evaluateStaticGate({ gate: rightArmGate("UAT-"), repoRoot: root });
 
     expect(result.applicable).toBe(true);
     expect(result.passed).toBe(true);
@@ -2518,7 +2519,7 @@ describe("PR-G11 consumer G11 predicates", () => {
     writeConsumerG11Fixture(root);
     updateConsumerG11Design(root, (content) => content.replace("| ケースID |", "| ケース |"));
 
-    const result = evaluateStaticGate({ gate: "G11", repoRoot: root });
+    const result = evaluateStaticGate({ gate: rightArmGate("UAT-"), repoRoot: root });
     const messages = result.messages.join("\n");
 
     expect(result.applicable).toBe(true);
@@ -2546,7 +2547,7 @@ describe("PR-G11 consumer G11 predicates", () => {
     updateConsumerG11Design(pairMiss, (content) =>
       content.replace("| FR-01 | PO シナリオ", "| DOC-L7-UNIT-TEST-DESIGN | PO シナリオ"),
     );
-    const pairMissResult = evaluateStaticGate({ gate: "G11", repoRoot: pairMiss });
+    const pairMissResult = evaluateStaticGate({ gate: rightArmGate("UAT-"), repoRoot: pairMiss });
     const pairMissMessages = pairMissResult.messages.join("\n");
     expect(pairMissResult.applicable).toBe(true);
     expect(pairMissResult.passed).toBe(false);
@@ -2829,7 +2830,7 @@ describe("PR-G11 consumer G11 predicates", () => {
       writeConsumerG11Fixture(root);
       updateConsumerG11Manifest(root, mutation.mutate);
 
-      const result = evaluateStaticGate({ gate: "G11", repoRoot: root });
+      const result = evaluateStaticGate({ gate: rightArmGate("UAT-"), repoRoot: root });
       const messages = result.messages.join("\n");
       expect(result.applicable, mutation.name).toBe(true);
       expect(result.passed, mutation.name).toBe(false);
@@ -2864,7 +2865,7 @@ describe("PR-G13 consumer G13 predicates", () => {
     const flatPath = join(root, "docs/test-design/L12-acceptance-test-design.md");
     writeFixtureDoc(
       root,
-      "dev/docs/test-design/harness/L12-acceptance/L12-acceptance-test-design.md",
+      placement.c1HarnessTestDesign("L12-acceptance-test-design.md"),
       readFileSync(flatPath, "utf8"),
     );
     rmSync(flatPath);

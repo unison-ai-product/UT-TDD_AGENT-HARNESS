@@ -23,6 +23,12 @@ import { parse as parseYaml } from "yaml";
 import { catalogAutomationAssets } from "./assets/catalog.ts";
 import { loadBranchAudit, renderBranchAudit } from "./audit/branches.ts";
 import { renderQualityAudit, runQualityAudit } from "./audit/quality.ts";
+import {
+  advisorFallbackDecision,
+  advisorPrimaryDecision,
+  taskRoutePlan,
+  writeAdvisorDryRun,
+} from "./cli/codex-launch.ts";
 import { registerDbStatusCommand } from "./cli/db-status.ts";
 import { executeAdapterPlanForCli, registerDelegationCommands } from "./cli/delegation.ts";
 import { registerDistributionCommands } from "./cli/distribution.ts";
@@ -93,7 +99,6 @@ import { materializeSkillAssets } from "./shared/embedded-skills.ts";
 
 export { collectFinalRetirementFindings };
 
-import { placedDocumentCoverage } from "./cli/placed-document-coverage.ts";
 import { reportSetupProjectIdentity } from "./cli/setup-identity-report.ts";
 import { PROJECT_IDENTITY_ORIGIN_RECOVERY_COMMANDS } from "./kernel/project-identity.ts";
 import { computeOutstandingWork, outstandingSummaryLine } from "./lint/outstanding.ts";
@@ -230,19 +235,9 @@ import {
   spawnDetachedStopRefresh,
 } from "./state-db/stop-refresh.ts";
 import { loadRuntimeSessionUsage, summarizeRunUsage } from "./state-db/token-tracker.ts";
-import { classifyTask } from "./task/classify.ts";
-import {
-  type Provider,
-  type RouterRole,
-  roster,
-  route,
-  routeToAdapterPlan,
-} from "./task/tier-router.ts";
-import {
-  ADVISOR_DECISION_KINDS,
-  type AdvisorDecisionKind,
-  buildAdvisorDecision,
-} from "./team/advisor-policy.ts";
+import { classifyProposalDocumentCoverage, classifyTask } from "./task/classify.ts";
+import { type Provider, type RouterRole, roster, route } from "./task/tier-router.ts";
+import { ADVISOR_DECISION_KINDS, type AdvisorDecisionKind } from "./team/advisor-policy.ts";
 import { recommendTeamLaunch } from "./team/launch-policy.ts";
 import { analyzeTraceImpact } from "./trace/impact.ts";
 import { formatVmodelInjection, resolveVmodelInjection } from "./vmodel/injection.ts";
@@ -2259,7 +2254,7 @@ program
         return;
       }
       const mode = opts.mode ?? detectMode().mode;
-      const decision = buildAdvisorDecision({
+      const advisorInput = {
         task,
         mode,
         provider: opts.provider as AdapterProvider | undefined,
@@ -2267,7 +2262,12 @@ program
         currentModel: opts.currentModel,
         reason: opts.reason,
         execute: Boolean(opts.execute),
-      });
+      };
+      let decision = advisorPrimaryDecision(advisorInput);
+      if (!decision) {
+        process.exitCode = 1;
+        return;
+      }
       if (!decision.adapterPlan.available) {
         if (opts.json) process.stdout.write(`${JSON.stringify(decision, null, 2)}\n`);
         else process.stderr.write(`${decision.adapterPlan.messages.join("\n")}\n`);
@@ -2277,18 +2277,7 @@ program
       if (!opts.execute) {
         if (opts.json) process.stdout.write(`${JSON.stringify(decision, null, 2)}\n`);
         else {
-          process.stdout.write(
-            `advisor: provider=${decision.provider} model=${decision.model} effort=${decision.effort} mode=${decision.consultation_mode} decision=${decision.decision_kind} intent=${decision.task_intent} lower=${decision.current_model_lower_than_advisor} dry-run\n`,
-          );
-          process.stdout.write(`  - ${decision.reason}\n`);
-          process.stdout.write(
-            `  - dispatch: command=${decision.adapterPlan.command} args=[${decision.adapterPlan.args.join(" ")}]\n`,
-          );
-          if (decision.fallback) {
-            process.stdout.write(
-              `  - fallback on response error: provider=${decision.fallback.provider} model=${decision.fallback.model} effort=${decision.fallback.effort} mode=${decision.fallback.consultation_mode}\n`,
-            );
-          }
+          writeAdvisorDryRun(decision);
         }
         return;
       }
@@ -2304,6 +2293,9 @@ program
       // 一次相談先のレスポンスエラーは advisor 全体を落とさず fallback へ切替える
       // (advisor-tool の advisor_tool_result_error と同じ fail-soft 思想)。
       let fallbackExecution: ReturnType<typeof executeAdapterPlanForCli> | undefined;
+      if ((execution.exit_code ?? 1) !== 0) {
+        decision = advisorFallbackDecision(decision, advisorInput);
+      }
       if ((execution.exit_code ?? 1) !== 0 && decision.fallback?.adapterPlan.available) {
         process.stderr.write(
           `advisor: primary provider=${decision.provider} failed (exit=${execution.exit_code ?? "null"}); falling back to provider=${decision.fallback.provider} model=${decision.fallback.model} mode=${decision.fallback.consultation_mode}\n`,
@@ -2508,7 +2500,7 @@ task
       if (opts.designDocs) {
         const result = {
           task: classifyTask({ text, affected_files }),
-          document_coverage: placedDocumentCoverage({ text, affected_files }),
+          document_coverage: classifyProposalDocumentCoverage({ text, affected_files }),
         };
         if (opts.json) {
           process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
@@ -2618,11 +2610,7 @@ task
           auth: { explicit: Boolean(opts.allowFrontier) },
         },
       );
-      const adapterPlan = opts.execute
-        ? routeToAdapterPlan(decision, text, {
-            mode: detection.mode,
-          })
-        : null;
+      const adapterPlan = opts.execute ? taskRoutePlan(decision, text, detection.mode) : null;
       if (opts.json) {
         process.stdout.write(`${JSON.stringify({ decision, adapterPlan }, null, 2)}\n`);
         return;
@@ -2680,8 +2668,9 @@ team
       json?: boolean;
     }) => {
       const mode = opts.mode ?? detectMode().mode;
-      // 文書の path は、移動 (#2868) の前後とも実在する置き場で出す。
-      const coverage = opts.designDocs ? placedDocumentCoverage({ text: opts.task }) : undefined;
+      const coverage = opts.designDocs
+        ? classifyProposalDocumentCoverage({ text: opts.task })
+        : undefined;
       const result = recommendTeamLaunch({
         task: opts.task,
         mode,

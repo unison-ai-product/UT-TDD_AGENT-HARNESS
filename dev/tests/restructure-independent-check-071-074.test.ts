@@ -305,6 +305,7 @@ describe("Issue #2238 independent Check 6 public contract", () => {
             urls: FAIL_CLOSED_URLS,
             moves: [{ from: "tests", to: "dev/tests", kind: "dir" }],
             noOps: [],
+            reportPins: [],
             mPaths: [],
             resolution: { status: "empty", path: "", sha256: "", rows: [] },
           },

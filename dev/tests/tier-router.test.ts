@@ -60,7 +60,7 @@ describe("U-TIER: cost-tiered provider router", () => {
     expect(r).toHaveLength(5);
     for (const binding of r) {
       expect(Object.values(MODEL_IDS.claude)).toContain(binding.claude);
-      expect(binding.codex).toMatch(/^gpt-/);
+      expect(Object.values(MODEL_IDS.codex)).toContain(binding.codex);
       expect(binding.archetype).toBe(ROLE_ARCHETYPE[binding.role]);
     }
     for (const tier of ["T0", "T1", "T2"] as const) {
