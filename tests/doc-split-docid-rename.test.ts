@@ -8,12 +8,14 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { checkDocSplit, loadRenamedDocs } from "../src/lint/doc-split-inputs.ts";
+import { c1GovJson, c1HarnessDesign } from "./support/placed-repo-path.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
-const OLD = "docs/design/harness/L6-function-design/big.md";
+// 移動前の名前。本体の配置が動いても、fixture の移動の起点はこの path のまま (#2868)。
+const OLD = c1HarnessDesign("L6-function-design/big.md");
 const NEW = `dev/${OLD}`;
 const OTHER = "dev/docs/design/harness/L6-function-design/other.md";
-const BASELINE = "docs/governance/doc-split-baseline.json";
+const BASELINE = c1GovJson("doc-split-baseline");
 const L11 = "docs/test-design/harness/L11-big.md";
 const L12 = "docs/test-design/harness/L12-big.md";
 const L12_NEW = "dev/docs/test-design/harness/L12-acceptance/L12-big.md";

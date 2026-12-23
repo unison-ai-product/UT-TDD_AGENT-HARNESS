@@ -24,6 +24,7 @@ import {
   readReviewCustodyAudit,
 } from "../src/feedback/review-verdict-custody.ts";
 import { noGuardFacts, openPrFacts } from "./fixtures/merge-ports.ts";
+import { LIST_A, memoryPorts, refreshedOutput } from "./support/codex-model-fixture.ts";
 import { useFakeProviderBins, withReviewHome } from "./support/review-home-fixture.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
@@ -137,6 +138,7 @@ function runCli(
     taskFileOptionDescription: "read task text from file",
     writeHandoverWarnings: () => {},
     now: () => NOW,
+    codexModelPorts: memoryPorts({ outputs: [refreshedOutput(LIST_A)] }),
     spawnSync: (_command, args, options) => {
       spawnCalls += 1;
       return spawn({
@@ -146,8 +148,7 @@ function runCli(
       });
     },
   });
-  const stderr: string[] = [];
-  const stdout: string[] = [];
+  const [stderr, stdout]: string[][] = [[], []];
   const cwd = vi.spyOn(process, "cwd").mockReturnValue(root);
   const errSpy = vi.spyOn(process.stderr, "write").mockImplementation((chunk) => {
     stderr.push(String(chunk));
