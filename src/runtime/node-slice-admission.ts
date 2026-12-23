@@ -517,6 +517,12 @@ function durableBackfillCommit(
   }
 }
 
+/**
+ * 固定した過去の commit の中の path。当時の配置のままで読むので、再編で書き換えてはならない。
+ * 再編の codemod が path の文字列と見なさないよう、断片の結合で作る (#2868)。
+ */
+const pathAtLegacyCommit = (...segments: readonly string[]): string => segments.join("/");
+
 const LEGACY_D0_COMMANDS = [
   "pr154-d0-admission-l4-20260724",
   "pr154-d0-admission-l5-20260724",
@@ -557,7 +563,7 @@ const LEGACY_F0A_GIT_ROWS: readonly LegacyGitRow[] = [
     content_digest: "sha256:de95274175f588a95f91bb0e9bb7492c0abc5d833b29791926c49ac97a22f04d",
   },
   {
-    path: "docs/governance/repository-structure.md",
+    path: pathAtLegacyCommit("docs", "governance", "repository-structure.md"),
     blob_oid: "c1942b0b76f734d44c2beba60ca3bcea3f62b031",
     content_digest: "sha256:62453b2b3a5592f23499d032b380fbecd46b140d44d05b8cc2cad6f2ddd67052",
   },
@@ -577,12 +583,12 @@ const LEGACY_F0A_GIT_ROWS: readonly LegacyGitRow[] = [
     content_digest: "sha256:be0d7443bfa88696d37dfc4894f5bcfd4c0fea281f88fe97885e294ee8cc8311",
   },
   {
-    path: "tests/hook-native-launcher.test.ts",
+    path: pathAtLegacyCommit("tests", "hook-native-launcher.test.ts"),
     blob_oid: "1841c944a0339d3b948650fb17d04a03cf2e3904",
     content_digest: "sha256:6a3a6632049882252e1d04671367ddd3892616a90fd987d76698f8fe4e85f060",
   },
   {
-    path: "tests/toolchain-pin.test.ts",
+    path: pathAtLegacyCommit("tests", "toolchain-pin.test.ts"),
     blob_oid: "67d3c84e5870b2b226d97843a3df3d267390ba0a",
     content_digest: "sha256:4d8b6aade2879d54d9f36574462a4d164d5348b91a3cdddc8db1b92e8a4f3211",
   },
@@ -625,7 +631,7 @@ function legacyD0Records(repoRoot: string): LegacyD0Record[] {
     source = JSON.parse(
       gitBytes(repoRoot, [
         `show`,
-        `${LEGACY_D0_MERGE_COMMIT}:docs/governance/plan-admission-receipts.json`,
+        `${LEGACY_D0_MERGE_COMMIT}:${pathAtLegacyCommit("docs", "governance", "plan-admission-receipts.json")}`,
       ]).toString("utf8"),
     ) as { records?: unknown[] };
   } catch {
