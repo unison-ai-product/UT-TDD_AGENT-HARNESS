@@ -78,12 +78,12 @@ head_end    = head_offset + UTF-8 byte length(source.text)
 
 ### 4.3 再編 pin の唯一の旧 path hit
 
-`src/github/design-protection.ts` の `RESTRUCTURE_MOVE_PIN.codemodEntryPath` に含まれる旧 path hit は、検査 8 の no-op list や変換器 report を根拠にしない。検査 6 は T0、T0' (effective tree があればそれ、なければ T0)、H の Git blob bytes を独立に読み、3 tree すべてで次の条件を満たすときだけ、raw scan が見つけた 1 hit を残存許可の対象にする。T0 の pin が `null` なら許可しない。
+`src/github/design-protection.ts` の `RESTRUCTURE_MOVE_PIN.codemodEntryPath` に含まれる旧 path hit は、検査 8 の no-op list や変換器 report を根拠にしない。pin の source tree は有効入力 `T0'` (§2.1) であり、gate が B から作り §4 で許可した exact bookkeeping path だけを重ねたと検証した tree に限る。pin path が §4 の許可対象でない場合は T0 の値を使い、手で作った tree や未許可 overlay は source として受理しない。検査 6 は T0' と H の Git blob bytes を独立に読み、両方で次の条件を満たすときだけ raw scan の 1 hit を残存許可の対象にする。したがって T0 の pin が `null` でも、§4 で許可された `B` の blob が T0' に反映されて active pin を与える場合は判定対象になる。T0' が T0 のままなら null pin は許可しない。
 
-1. T0、T0'、H の `src/github/design-protection.ts` に `RESTRUCTURE_MOVE_PIN` variable declaration がちょうど 1 件あり、その declaration に属する `codemodEntryPath` property がちょうど 1 件ある。各 property value は既存 parser が認識する double-quoted string literal で、expression / identifier / single-quoted string / template literal ではない。
-2. T0、T0'、H の literal contents の UTF-8 bytes が同一で、path 全体が移動表の file `from` と等しいか、`kind: dir` の `from` に `/` boundary で続く子孫 path である。
-3. 独立 checker 自身の構文読取りから各 tree の literal content byte span を導き、3 tree で declaration 名、property 名、literal value を照合する。H の raw old-path occurrence はその literal value の先頭にある 1 span だけで、head file/blob/offset/end/text と T0 source file/blob/offset/end/text の対応が一意である。`scripts` → `dev/scripts` の場合は preserved literal 全体が `scripts/codemod-restructure-internal.mjs`、許可する raw hit は literal contents 先頭の `scripts` prefix である。
-4. T0/T0'/H の pin property / literal が、上記から外れて欠落・重複・不正・値不一致になった場合、または H の別位置 / 別 file にもう 1 つ旧 path hit が残る場合は、特例を広げず `unpermitted_old_path_occurrence` で検査 6 を fail にする。
+1. T0' と H の `src/github/design-protection.ts` に `RESTRUCTURE_MOVE_PIN` variable declaration がちょうど 1 件あり、その declaration に属する `codemodEntryPath` property がちょうど 1 件ある。各 property value は既存 parser が認識する double-quoted string literal で、expression / identifier / single-quoted string / template literal ではない。
+2. T0' と H の literal contents の UTF-8 bytes が同一で、path 全体が移動表の file `from` と等しいか、`kind: dir` の `from` に `/` boundary で続く子孫 path である。
+3. 独立 checker 自身の構文読取りから各 tree の literal content byte span を導き、T0' と H で declaration 名、property 名、literal value を照合する。H の raw old-path occurrence はその literal value の先頭にある 1 span だけで、head file/blob/offset/end/text と T0' source file/blob/offset/end/text の対応が一意である。`scripts` → `dev/scripts` の場合は preserved literal 全体が `scripts/codemod-restructure-internal.mjs`、許可する raw hit は literal contents 先頭の `scripts` prefix である。
+4. T0' / H の pin property / literal が、上記から外れて欠落・重複・不正・値不一致になった場合、または H の別位置 / 別 file にもう 1 つ旧 path hit が残る場合は、特例を広げず `unpermitted_old_path_occurrence` で検査 6 を fail にする。
 
 この証明は report `excluded` の `kind: excluded_pinned` entry とは独立に行う。entry が無い場合や誤った span を示す場合もそれだけで残存許可にならず、別途 report の整合性違反を検査 8 で扱う。逆に変換器 report の正しい entry だけでは check 6 を pass させない。検査 6 は codemod の parser / scanner / planner / rewrite module を import・共有せずにこの判定を行う。
 
