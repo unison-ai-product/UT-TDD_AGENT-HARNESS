@@ -1,6 +1,7 @@
 import { cpSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import {
+  buildCleanDistributionPlan,
   cleanDistributionSourceResolver,
   transformCleanDistributionArtifact,
 } from "../../../src/setup/distribution.ts";
@@ -12,6 +13,9 @@ import { readRegularFileSync } from "../../../src/shared/fs.ts";
  * Copies Pack artifact paths of `sourceRoot` into a fixture repository (the layout `sync-pack`
  * reads). After the restructure move the sources sit deeper than their Pack (C1) names, so the
  * references inside each file are projected by the same renderer the real Pack uses (#2868).
+ * A fixture may copy only part of the Pack: references are resolved against the whole Pack plan, so a
+ * reference to a distributed file outside the copied part is projected, and one to a file the Pack
+ * does not distribute still fails.
  * `transformPackageJson` rewrites `package.json`; true applies the real Pack transform.
  */
 export function copyPackFiles(
@@ -22,10 +26,10 @@ export function copyPackFiles(
   transformPackageJson: boolean | ((path: string, text: string) => string) = false,
 ): void {
   const sourcePathOf = cleanDistributionSourceResolver(sourcePaths);
-  const pairs = artifactPaths.map((path) => ({
-    artifactPath: path,
-    sourcePath: sourcePathOf(path),
-  }));
+  const pairOf = (path: string) => ({ artifactPath: path, sourcePath: sourcePathOf(path) });
+  const pairs = artifactPaths.map(pairOf);
+  const plan = buildCleanDistributionPlan({ paths: sourcePaths, sourceTag: "fixture" });
+  const packPairs = [...new Set([...plan.artifactPaths, ...artifactPaths])].map(pairOf);
   const keep = (_path: string, text: string): string => text;
   const transform =
     typeof transformPackageJson === "function"
@@ -33,7 +37,11 @@ export function copyPackFiles(
       : transformPackageJson
         ? transformCleanDistributionArtifact
         : keep;
-  const renderer = createPackArtifactRenderer({ treePaths: sourcePaths, pairs, transform });
+  const renderer = createPackArtifactRenderer({
+    treePaths: sourcePaths,
+    pairs: packPairs,
+    transform,
+  });
   for (const pair of pairs) {
     const from = join(sourceRoot, ...pair.sourcePath.split("/"));
     const to = join(targetRoot, ...pair.artifactPath.split("/"));
