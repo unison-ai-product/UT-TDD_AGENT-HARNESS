@@ -14,6 +14,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { VALID_SUB_DOCS } from "../schema/index.ts";
+import { logicalDocPath } from "../shared/logical-scan.ts";
 
 export const REQUIREMENTS_DOC_PATH = "docs/governance/ut-tdd-agent-harness-requirements_v1.2.md";
 
@@ -85,7 +86,7 @@ export function analyzeSubDocCatalogDrift(
 export function loadSubDocCatalogDriftInput(repoRoot: string): SubDocCatalogDriftInput {
   let reqText = "";
   try {
-    reqText = readFileSync(join(repoRoot, REQUIREMENTS_DOC_PATH), "utf8");
+    reqText = readFileSync(join(repoRoot, logicalDocPath(repoRoot, REQUIREMENTS_DOC_PATH)), "utf8");
   } catch {
     // 要件 doc 不在 → 空文字 (parse 結果が空 = 全 layer drift。実 repo では存在する)
   }
