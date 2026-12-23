@@ -457,7 +457,8 @@ describe("MemoryService (PLAN-L7-468 PR-A)", () => {
       "schema/harness-db-indexes.ts",
       "schema/harness-db-tables-core.ts",
       "state-db/projection-writer.ts",
-      "lint/secret-scan.ts",
+      // L6 memory.md §4.2: 退避の行削除は state-db の adapter に閉じ、memory へは port で注入する (#963)。
+      "state-db/memory-archive-db.ts",
     ]);
     // 本文を読む面 (service 経由が必須) と、ディレクトリ名を走査対象として持つだけの面を分ける。
     // 後者を無条件に許すと境界が緩むので、本文 parse をしないことを別 assertion で固定する。
