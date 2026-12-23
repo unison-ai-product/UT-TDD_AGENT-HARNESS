@@ -6,11 +6,25 @@ import {
   type HMoveEvidenceContext,
   verifyHMoveContractInput,
 } from "../../../src/restructure/hmove-contract-input.ts";
+import { dualRootDirs } from "../../../src/shared/dual-root-docs.ts";
+import { gitTextRaw } from "./git.ts";
 import { GitRepo } from "./restructure-tree-hash-fixture.ts";
+import { headSnapshotRoot } from "./workspace-roots.ts";
 
 const TABLE_PATH =
   "docs/governance/candidates/v4-roadmap/migration/issue2234-move-table-production-r2.json";
-const CONTRACT_PATH = "docs/process/vmodel-contract.yaml";
+const CONTRACT_PATH = dualRootDirs("dev/docs/process/vmodel-contract.yaml")[0];
+
+/**
+ * H_move の入力になる移動前の契約 (schema v1)。移動後の repo には残らないので、移動表の
+ * `base_commit` の tree から読む。移動の前後で同じ byte を返す。
+ */
+export function preMoveContractBytes(moveTable: { base_commit: string }): Buffer {
+  return Buffer.from(
+    gitTextRaw(headSnapshotRoot(), "show", `${moveTable.base_commit}:${CONTRACT_PATH}`),
+    "utf8",
+  );
+}
 
 function withApprovalMarkers(source: Buffer): Buffer {
   let activeGate = "";
@@ -60,13 +74,14 @@ export function createHMoveStaticRouteFixture(options: {
   contractSource?: Buffer;
 }): HMoveStaticRouteFixture {
   const repo = GitRepo.init();
-  const sourceBytes = options.contractSource
-    ? Buffer.from(options.contractSource)
-    : withApprovalMarkers(readFileSync(resolve(options.repoRoot, CONTRACT_PATH)));
-  const t0 = repo.commit(repo.tree({ [CONTRACT_PATH]: { content: sourceBytes } }), []);
   const sourceTable = JSON.parse(readFileSync(resolve(options.repoRoot, TABLE_PATH), "utf8")) as {
+    base_commit: string;
     moves: Array<{ from: string; to: string; kind: string }>;
   };
+  const sourceBytes = options.contractSource
+    ? Buffer.from(options.contractSource)
+    : withApprovalMarkers(preMoveContractBytes(sourceTable));
+  const t0 = repo.commit(repo.tree({ [CONTRACT_PATH]: { content: sourceBytes } }), []);
   const contractMove = {
     from: "docs/route-contract-reference.md",
     to: "dev/docs/route-contract-reference.md",

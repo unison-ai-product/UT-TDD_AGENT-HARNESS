@@ -5,6 +5,7 @@ import type { GitCommandPort } from "../../src/github/git-diff.ts";
 import { runPolicyStageACommand } from "../../src/github/policy-guard-cli.ts";
 import { DECISION_LEDGER_PATH, sha256Hex } from "../../src/github/policy-guard-provenance.ts";
 import { createGhPolicyStatusPort } from "../../src/github/policy-status-port.ts";
+import { dualRootDirs } from "../../src/shared/dual-root-docs.ts";
 
 /**
  * 出どころの検査の配線 (UTV4-FR-001、L6 §12)。oracle: CANDIDATE-U-HPG-038 (head の束縛)、
@@ -135,7 +136,8 @@ describe("段 A の配線: baseline を新配置へ移す変更も merge-base �
 
 describe("出どころの検査は、旧・新の配置を通じて実際に変わった本文と台帳に束縛する (#2868)", () => {
   const PLACED_POLICY = `dev/${POLICY}`;
-  const PLACED_LEDGER = `dev/${DECISION_LEDGER_PATH}`;
+  // 定数は再編で新配置の名前に変わる。旧・新の組は定数の今の形によらず決める。
+  const [OLD_LEDGER, PLACED_LEDGER] = dualRootDirs(DECISION_LEDGER_PATH);
   const OLD_TEXT = "# policy (旧配置に残る本文)\n";
   const NEW_TEXT = "# policy (新配置の変更後の本文)\n### HP-001 x\n";
   const config = (policyPath: string) => ({ policyPath, idPrefix: "HP" });
@@ -171,7 +173,7 @@ describe("出どころの検査は、旧・新の配置を通じて実際に変�
       for (const digest of [sha256Hex(OLD_TEXT), sha256Hex(NEW_TEXT)])
         expect(
           await stageA(policyPath, `M\0${PLACED_POLICY}\0`, {
-            [`${MB}:${DECISION_LEDGER_PATH}`]: bothPathsLedger(digest),
+            [`${MB}:${OLD_LEDGER}`]: bothPathsLedger(digest),
             [`${PR_HEAD}:${POLICY}`]: OLD_TEXT,
             [`${PR_HEAD}:${PLACED_POLICY}`]: NEW_TEXT,
           }),
@@ -186,7 +188,7 @@ describe("出どころの検査は、旧・新の配置を通じて実際に変�
     ] as const)
       expect(
         await stageA(POLICY, move, {
-          [`${MB}:${DECISION_LEDGER_PATH}`]: bothPathsLedger(digest),
+          [`${MB}:${OLD_LEDGER}`]: bothPathsLedger(digest),
           [`${PR_HEAD}:${PLACED_POLICY}`]: NEW_TEXT,
         }),
       ).toEqual(expected);
@@ -200,14 +202,14 @@ describe("出どころの検査は、旧・新の配置を通じて実際に変�
         [`${PR_HEAD}:${PLACED_POLICY}`]: NEW_TEXT,
       });
     expect(await run({ [`${MB}:${PLACED_LEDGER}`]: valid })).toEqual([]);
-    expect(await run({ [`${MB}:${DECISION_LEDGER_PATH}`]: valid })).toEqual([]);
+    expect(await run({ [`${MB}:${OLD_LEDGER}`]: valid })).toEqual([]);
     expect(await run({})).toEqual(["provenance_rejected"]);
     // PR 自身が足した台帳 (head 側) は数えない。
     expect(await run({ [`${PR_HEAD}:${PLACED_LEDGER}`]: valid })).toEqual(["provenance_rejected"]);
     expect(
       await run({
         [`${MB}:${PLACED_LEDGER}`]: valid,
-        [`${MB}:${DECISION_LEDGER_PATH}`]: "[]",
+        [`${MB}:${OLD_LEDGER}`]: "[]",
       }),
     ).toEqual(["provenance_rejected"]);
   });

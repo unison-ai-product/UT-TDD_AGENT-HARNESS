@@ -37,6 +37,10 @@ describe("restructure tree hash uses the pinned codemod commit", { timeout: 240_
       const files: Files = {
         ...sourceFiles(snapshotRoot),
         "package-lock.json": { content: packageLockText },
+        // 本体の印。codemod の commit が移動前・移動後のどちらの配置でも、実在する scripts を引く。
+        "package.json": {
+          content: `${JSON.stringify({ utTdd: { artifactProfile: "source" } })}\n`,
+        },
         "README.md": { content: "synthetic rehearsal\n" },
         "src/a.ts": { content: "export const a = 1;\n" },
       };
