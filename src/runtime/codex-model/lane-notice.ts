@@ -215,9 +215,8 @@ export interface CodexLaneNoticeRun {
   readonly ports: GuiCodexModelPorts;
 }
 
-/** 記録を用意し、出す文を返す。対象外の thread と、前回と同じ内容では空文字。 */
-export function runCodexLaneNotice(run: CodexLaneNoticeRun): string {
-  if (!run.transcriptPath || !isCodexGuiRootTranscript(run.transcriptPath)) return "";
+/** 4 系列の最新。取得に失敗した直後の prompt では、間隔を空けるために取得しない (L6 §4.1)。 */
+function lookupLatest(run: CodexLaneNoticeRun): readonly CodexModelResolution[] {
   const failurePath = join(run.stateDir, "last-fetch-failure");
   const failedAt = Date.parse(readTextOrUndefined(failurePath)?.trim() ?? "");
   const waiting =
@@ -229,22 +228,31 @@ export function runCodexLaneNotice(run: CodexLaneNoticeRun): string {
   if (!waiting && lookup.fetchFailed()) {
     writeState(failurePath, `${run.ports.now().toISOString()}\n`);
   }
-  const effort = lastTranscriptEffort(run.transcriptPath);
-  const root = {
-    ...(run.model ? { model: run.model } : {}),
-    ...(effort ? { effort } : {}),
-  };
+  return latest;
+}
+
+function rootSetting(transcriptPath: string, model: string | undefined): CodexLaneSetting {
+  const effort = lastTranscriptEffort(transcriptPath);
+  return { ...(model ? { model } : {}), ...(effort ? { effort } : {}) };
+}
+
+function defaultSetting(run: CodexLaneNoticeRun): Pick<CodexLaneNoticeInput, "defaults"> {
+  if (run.event !== "SessionStart") return {};
+  return { defaults: readCodexConfigDefaults(readTextOrUndefined(run.configPath) ?? "") };
+}
+
+/** 記録を用意し、出す文を返す。対象外の thread と、前回と同じ内容では空文字。 */
+export function runCodexLaneNotice(run: CodexLaneNoticeRun): string {
+  if (!run.transcriptPath || !isCodexGuiRootTranscript(run.transcriptPath)) return "";
+  const latest = lookupLatest(run);
+  const root = rootSetting(run.transcriptPath, run.model);
   const sessionKey = createHash("sha256").update(run.sessionId).digest("hex");
   const seenPath = join(run.stateDir, `${sessionKey}.seen`);
   const previousKey = readTextOrUndefined(seenPath)?.trim();
-  const defaults =
-    run.event === "SessionStart"
-      ? readCodexConfigDefaults(readTextOrUndefined(run.configPath) ?? "")
-      : undefined;
   const notice = buildCodexLaneNotice({
     root,
     latest,
-    ...(defaults ? { defaults } : {}),
+    ...defaultSetting(run),
     ...(previousKey ? { previousKey } : {}),
   });
   if (notice === undefined) return "";
