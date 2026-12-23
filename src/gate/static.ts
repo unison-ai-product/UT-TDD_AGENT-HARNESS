@@ -285,13 +285,16 @@ function evaluateHarnessEvidenceGate(
   key: string,
   repoRoot: string,
 ): StaticGateResult | undefined {
-  if (["G8", "G9", "G10", "G11"].includes(key)) {
-    const registry = loadCompiledRightArmRegistry(
+  let compiledRegistry: ReturnType<typeof loadCompiledRightArmRegistry> | undefined;
+  const getRegistry = () =>
+    (compiledRegistry ??= loadCompiledRightArmRegistry(
       repoRoot,
       input.hMoveCheck
         ? hMoveContractSourceText(input.hMoveCheck)
         : readGateAssetText(repoRoot, VMODEL_CONTRACT_PATH),
-    );
+    ));
+  if (["G8", "G9", "G10", "G11"].includes(key)) {
+    const registry = getRegistry();
     const finalV2 =
       registry.contractRevision === VMODEL_CONTRACT_SCHEMA_V2 &&
       registry.pairExceptions.some((exception) => exception.layer === "L12");
@@ -357,12 +360,7 @@ function evaluateHarnessEvidenceGate(
         input.hMoveContext,
       );
     const workflow = analyzeG8IntegrationWorkflow(workflowInput);
-    const registry = loadCompiledRightArmRegistry(
-      repoRoot,
-      input.hMoveCheck
-        ? hMoveContractSourceText(input.hMoveCheck)
-        : readGateAssetText(repoRoot, VMODEL_CONTRACT_PATH),
-    );
+    const registry = getRegistry();
     const obligation = registry.obligations.find((entry) => entry.gate === key);
     if (!obligation) throw new Error(`contract has no obligation for ${key}`);
     return {
@@ -383,12 +381,7 @@ function evaluateHarnessEvidenceGate(
         input.hMoveContext,
       );
     const workflow = analyzeG9SystemWorkflow(workflowInput);
-    const registry = loadCompiledRightArmRegistry(
-      repoRoot,
-      input.hMoveCheck
-        ? hMoveContractSourceText(input.hMoveCheck)
-        : readGateAssetText(repoRoot, VMODEL_CONTRACT_PATH),
-    );
+    const registry = getRegistry();
     const obligation = registry.obligations.find((entry) => entry.gate === key);
     if (!obligation) throw new Error(`contract has no obligation for ${key}`);
     return {
@@ -409,12 +402,7 @@ function evaluateHarnessEvidenceGate(
         input.hMoveContext,
       );
     const workflow = analyzeG10UxWorkflow(workflowInput);
-    const registry = loadCompiledRightArmRegistry(
-      repoRoot,
-      input.hMoveCheck
-        ? hMoveContractSourceText(input.hMoveCheck)
-        : readGateAssetText(repoRoot, VMODEL_CONTRACT_PATH),
-    );
+    const registry = getRegistry();
     const obligation = registry.obligations.find((entry) => entry.gate === key);
     if (!obligation) throw new Error(`contract has no obligation for ${key}`);
     return {
