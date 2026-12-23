@@ -3,7 +3,10 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { analyzeCodexHookAdapter } from "../src/lint/codex-hook-adapter.ts";
 import { evaluateAgentGuard } from "../src/runtime/agent-guard.ts";
-import type { GuiCodexModelPorts } from "../src/runtime/codex-model/gui-lookup.ts";
+import {
+  createGuiCodexModelLookup,
+  type GuiCodexModelPorts,
+} from "../src/runtime/codex-model/gui-lookup.ts";
 import {
   buildCodexLaneNotice,
   isCodexGuiRootTranscript,
@@ -27,6 +30,7 @@ import {
   turnContext,
 } from "./support/codex-gui-lane.ts";
 import {
+  bundledOutput,
   DAY_MS,
   HOUR_MS,
   LIST_A,
@@ -245,6 +249,26 @@ describe("Codex GUI lane への知らせ (Issue #2939)", () => {
     // 確かめ直せたら、ID が同じでも出し直す。
     Object.assign(ports.gui, freshRecords());
     expect(prompt()).toContain("Codex の最新の ID");
+  });
+
+  it("CANDIDATE-U-CXGUI-011: 未確認の一覧だけにある新しい ID を、確かめた ID として書かない", () => {
+    const record = recordOf(LATEST.astra, 3 * DAY_MS);
+    const lookup = createGuiCodexModelLookup(
+      memoryPorts({
+        outputs: [bundledOutput([...LIST_A, { slug: "gpt-6.4-astra", visibility: "list" }])],
+        gui: { astra: record },
+      }),
+    );
+    const astra = lookup.latest("astra");
+    expect(astra).toMatchObject({ ok: true, model: "gpt-6.4-astra", source: "unverified" });
+    const notice = buildCodexLaneNotice({ root: { model: LATEST.astra }, latest: [astra] }) ?? "";
+    // 時刻は 6.4 ではなく、一覧を最後に確かめた時刻である。
+    expect(notice).toContain(
+      `一覧を最後に確かめた時刻): astra=gpt-6.4-astra (${record.resolvedAt})`,
+    );
+    expect(notice).toContain("最新かは未確認");
+    expect(notice).not.toContain("確かめた ID");
+    expect(notice).not.toContain("最新は gpt-");
   });
 
   it("CANDIDATE-U-CXGUI-009: 同じ内容は 1 回だけ出し、最新が変われば出し直す", () => {
