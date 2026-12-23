@@ -12,19 +12,19 @@ issue: 2480
 owner: PM
 ---
 
-> **L6 contract marker**: `authorModelDenial(authorFamily, authorModel) => string | undefined`、`reviewIdentityObject(request)` の拡張、`dispatchLiveReview` と `consumeLiveReview` の author model の検査は unit-test-granularity contract である (未実装の目標契約。関数名は実装で変えてよい)。本書は live review の request が author の model を持ち、`requestDigest` に束縛される規則を凍結する。reviewer の選定と tier の比較は `blind-review-packet.md` §4.3 が持つ。oracle は `dev/docs/test-design/harness/L7-unit/L7-live-review-author-model-test-design.md` の `CANDIDATE-U-RVAUM-001`〜`009` が固定する。
+> **L6 contract marker**: `authorModelDenial(authorFamily, authorModel) => string | undefined`、`reviewIdentityObject(request)` の拡張、`dispatchLiveReview` と `consumeLiveReview` の author model の検査は unit-test-granularity contract である (未実装の目標契約。関数名は実装で変えてよい)。本書は live review の request が author の model を持ち、`requestDigest` に束縛される規則を凍結する。reviewer の条件と選定は `blind-review-packet.md` §4.3 が持つ。oracle は `dev/docs/test-design/harness/L7-unit/L7-live-review-author-model-test-design.md` の `CANDIDATE-U-RVAUM-001`〜`009` が固定する。
 
 # live review の author model の記録と束縛 - 機能設計 (Issue #2480)
 
 ## 1. 目的と範囲
 
-reviewer の tier は author 以上でなければならない (UTV4-AC-063 e)。live review の経路 (`review live-dispatch` から `review live-consume`) は author の family しか持たず、tier を比較する材料が無い。固定値や仮定値で埋めると検査が働かない。本書は、dispatch の時点で author model を記録し、canonical request の `requestDigest` に束縛する。
+本書は、live review の経路 (`review live-dispatch` から `review live-consume`) で、申告された author model を監査のために記録し、canonical request の `requestDigest` に束縛する。
 
-**author model は自己申告である。** 既存の `--author-family` も `live-dispatch` の手入力であり、本書は同じ信頼の水準で model を足す。委譲の記録 (audit) から機械的に取る仕組みは別の成果であり、Issue #2522 が持つ。本書の検査が今より弱くなることはない。 委譲の記録からの導出の契約は `author-model-delegation-record.md` が持ち、その §3.3 が本書の §3.3 の入力源を置き換える。
+**author model は自己申告である。** 既存の `--author-family` も `live-dispatch` の手入力であり、本書は同じ信頼の水準で model を足す。委譲の記録 (audit) から機械的に取る仕組みは別の成果であり、Issue #2522 が持つ。委譲の記録の契約は `author-model-delegation-record.md` が持つ。`live-dispatch` は記録から導かず、申告値だけを使う。
 
 範囲外:
 
-- reviewer の選定と tier の比較 (`blind-review-packet.md` §4.3)。
+- reviewer の条件と選定 (`blind-review-packet.md` §4.3)。
 - 委譲の記録からの機械的な取得 (Issue #2522)。
 - inbox の envelope の schema の変更。envelope は `requestDigest` と `requestPath` で canonical request を指しており、request の digest に author model が入れば envelope も束縛される。envelope に欄を足す必要は無い。
 
@@ -39,7 +39,7 @@ reviewer の tier は author 以上でなければならない (UTV4-AC-063 e)�
 
 ### 3.1 request の欄
 
-`ReviewAttestationRequest` と `ReviewCustodyRequest` に任意の `authorModel` を足す。任意にするのは、live 以外の既存の経路 (委譲 CLI の `--review-*`) の request を変えないためである。live の経路では必須とする (§3.3)。
+`ReviewAttestationRequest` と `ReviewCustodyRequest` に任意の `authorModel` を足す。任意にするのは、live 以外の既存の経路 (委譲 CLI の `--review-*`) の request を変えないためである。live の経路でも任意である (§3.3)。review の条件は family の分離であり、author model が無くても review は進む (PO 指示 2026-12-24)。
 
 ### 3.2 identity と schema 版
 
@@ -49,7 +49,7 @@ reviewer の tier は author 以上でなければならない (UTV4-AC-063 e)�
 
 `live-dispatch` は `--author-model <model>` を受ける。default は持たない。
 
-- 不在 (空白のみを含む) は `review_author_model_required` で拒否する。request は書かない。
+- 不在なら `authorModel` の無い request (v1) を作る。空白のみの値は `review_author_model_required` で拒否し、request は書かない。
 - `authorModelDenial(authorFamily, authorModel)` が拒否した場合は、その reason で拒否する。`authorModel` を `canonicalModelId` で写した値 (`claude-model-alias.md` §3) が `MODEL_IDS[authorFamily]` に無ければ、他の family の model なら `review_author_model_family_mismatch`、どの family にも無ければ `review_author_model_unknown` とする。rank 表の継承キー (`toString` 等) は unknown として扱う。
 - 通った値を request の `authorModel` に入れる。
 
@@ -57,19 +57,19 @@ reviewer の tier は author 以上でなければならない (UTV4-AC-063 e)�
 
 `consumeLiveReview` は canonical request を読んだ後に次を行う。
 
-- `authorModel` が無い request (旧 `review-request/v1`) は `review_author_model_required` で止め、provider を起動しない。処理中の旧 request は無効になり、`live-dispatch` からやり直す。
-- `authorModelDenial` が拒否する request は同じ reason で止める。
+- `authorModel` が無い request (`review-request/v1`) はそのまま進め、委譲 CLI へ `--review-author-model` を渡さない。
+- `authorModel` があり、`authorModelDenial` が拒否する request は同じ reason で止める。
 - persisted request の鍵は、`authorModel` を含む 8 個、または含まない 7 個の完全一致とする。余分な鍵は拒否する。
 
 ### 3.5 委譲の入口までの identity の保持
 
-`consumeLiveReview` は `--review-author-model=<request の authorModel>` を委譲 CLI へ渡す。委譲 CLI (`ut-tdd claude|codex --role blind-reviewer --review-*`) は `--review-author-model` を request の組み立て (`canonicalizeReviewRequest`) に含める。これにより、dispatch が `authorModel` を含む v2 の digest から導いた `rv1-` の revision を、委譲の入口が同じ identity で検証できる。**authorModel を落として組み立てると v1 の digest になり、`invalid_review_revision` で全ての live review が止まる。** `blind-review-packet.md` §4.3 は、この規則に合わせて「authorModel を identity に含め、委譲の入口まで同じ identity を保つ」と改訂済みである (本 PR で同時に改訂する。かつての「identity digest に含めない」は廃止)。
+`consumeLiveReview` は、request に `authorModel` があれば `--review-author-model=<request の authorModel>` を委譲 CLI へ渡す。委譲 CLI (`ut-tdd claude|codex --role blind-reviewer --review-*`) は `--review-author-model` を request の組み立て (`canonicalizeReviewRequest`) に含める。これにより、dispatch が `authorModel` を含む v2 の digest から導いた `rv1-` の revision を、委譲の入口が同じ identity で検証できる。**`authorModel` のある request でこれを落とすと v1 の digest になり、`invalid_review_revision` で止まる。** `blind-review-packet.md` §4.3 は、この規則に合わせて「authorModel を identity に含め、委譲の入口まで同じ identity を保つ」と改訂済みである (本 PR で同時に改訂する。かつての「identity digest に含めない」は廃止)。
 
 ## 4. 不変条件
 
 1. 固定値・仮定値の author model を渡さない。値は dispatch の申告だけである。
 2. author model は `requestDigest` に束縛され、改ざんは digest の不一致で検出される。
-3. 不在、family 不一致、未知の model は fail-close である。
+3. family 不一致、未知の model、空白のみの値は fail-close である。不在は止めない。
 4. `authorModel` を持たない既存の request の digest と挙動は変わらない。
 
 ## 5. 単体契約 (unit contract)
@@ -80,8 +80,8 @@ reviewer の tier は author 以上でなければならない (UTV4-AC-063 e)�
 |---|---|---|---|
 | `authorModelDenial` | family と model の文字列 | 空白のみ・未知・他 family の model に reason を返す。正しい組は undefined | 純粋関数。継承キーを通さない |
 | `reviewIdentityObject` | request | `authorModel` ありは v2 で author model を含む。無しは v1 で従来と同一 | v1 の digest を変えない |
-| `dispatchLiveReview` (CLI 経由) | `--author-model` | 不在・不一致・未知は request を書かずに拒否する | default を持たない |
-| `consumeLiveReview` | persisted request と envelope | authorModel が無い・不一致の request は provider を起動せず止める。委譲 CLI へ `--review-author-model` を渡す | digest の不一致は従来の `invalid_review_envelope` |
+| `dispatchLiveReview` (CLI 経由) | `--author-model` | 不一致・未知・空白は request を書かずに拒否する。不在は v1 の request を作る | default を持たない |
+| `consumeLiveReview` | persisted request と envelope | authorModel が不一致・未知の request は provider を起動せず止める。authorModel があれば委譲 CLI へ `--review-author-model` を渡す | digest の不一致は従来の `invalid_review_envelope` |
 | 委譲 CLI (`--review-author-model`) | strict の `rv1-` revision | authorModel を含めて request を組み立て、revision を v2 の identity で検証する | 落とすと `invalid_review_revision` |
 
 ### oracle (L7 pair で固定する)

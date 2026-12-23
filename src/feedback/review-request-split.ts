@@ -1,7 +1,19 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import type { ReviewReceipt, ReviewRequest } from "./review-dispatch.ts";
 import { reviewInputRoots } from "./review-input-roots.ts";
-import { hasTerminalReviewReceipt, type ReviewCustodyRequest } from "./review-verdict-custody.ts";
+import {
+  isReceiptAcceptedForRequest,
+  parseZonedTimestamp,
+  receiptMatchesRequestIdentity,
+} from "./review-receipt-match.ts";
+import {
+  hasTerminalReviewReceipt,
+  hasWrittenFlag,
+  type ReviewCustodyRequest,
+  reviewIdentityDigest,
+  reviewReceiptPath,
+} from "./review-verdict-custody.ts";
 
 export type ReviewRequestSplitVerdict = { ok: true } | { ok: false; reason: string };
 
@@ -49,9 +61,18 @@ function readRequestFile(path: string): Record<string, unknown> | typeof UNREADA
   }
 }
 
-/** custody (attempt 完了・receipt digest・supersede/conflict) が揃うときだけ終端とみなす。 */
-function isTerminalInAnyRoot(roots: readonly string[], request: ReviewCustodyRequest): boolean {
-  return roots.some((root) => {
+/**
+ * custody (attempt 完了・receipt digest・supersede/conflict) が揃うときだけ終端とみなす。
+ * audit は全 worktree で共有なので、呼び出した root のほかは receipt file を持つ root だけを調べる。
+ */
+function isTerminalInAnyRoot(
+  repoRoot: string,
+  roots: readonly string[],
+  request: ReviewCustodyRequest,
+): boolean {
+  const digest = reviewIdentityDigest(request);
+  const holders = roots.filter((root) => existsSync(reviewReceiptPath(root, digest)));
+  return [repoRoot, ...holders].some((root) => {
     try {
       return hasTerminalReviewReceipt(root, request);
     } catch {
@@ -107,7 +128,7 @@ export function findSplitReviewRequest(input: {
   }
   const others = collectOtherMemoryRequests(roots, input.request);
   if (!Array.isArray(others)) return others;
-  const pending = others.find((request) => !isTerminalInAnyRoot(roots, request));
+  const pending = others.find((request) => !isTerminalInAnyRoot(input.repoRoot, roots, request));
   if (!pending) return { ok: true };
   return {
     ok: false,
@@ -116,4 +137,37 @@ export function findSplitReviewRequest(input: {
       "同じ PR/HEAD に非終端の別 memoryId の request が有るため、実行前に拒否した。" +
       "既存 request の canonical memoryId を --review-memory-id で指定して再利用すること",
   };
+}
+
+/**
+ * 著者 family などを誤った依頼は、同じ PR / HEAD / memoryId の正しい依頼が後から PASS したら
+ * 置き換わったものとして merge の判定から外す。receipt か FLAG の本文がある依頼は判定を持つので
+ * 外さない。PASS より後に出た依頼と、memoryId の違う依頼も外さない。
+ */
+export function withoutReplacedRequests(
+  roots: readonly string[],
+  requests: readonly ReviewRequest[],
+  receipts: readonly ReviewReceipt[],
+): ReviewRequest[] {
+  const passed = requests.filter((request) =>
+    receipts.some(
+      (receipt) =>
+        receiptMatchesRequestIdentity(request, receipt) &&
+        isReceiptAcceptedForRequest(request, receipt, Date.now()) &&
+        (receipt.verdict === "PASS" || receipt.verdict === "PASS-WEAK"),
+    ),
+  );
+  return requests.filter((request) => {
+    if (receipts.some((receipt) => receiptMatchesRequestIdentity(request, receipt))) return true;
+    const replaced = passed.some(
+      (later) =>
+        later.memoryId === request.memoryId &&
+        later.pr === request.pr &&
+        later.exactHead === request.exactHead &&
+        later.reviewRevision !== request.reviewRevision &&
+        Number(parseZonedTimestamp(later.requestedAt)) >
+          Number(parseZonedTimestamp(request.requestedAt)),
+    );
+    return !replaced || hasWrittenFlag(roots, reviewIdentityDigest(request));
+  });
 }
