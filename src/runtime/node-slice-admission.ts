@@ -396,8 +396,8 @@ export function assertNodeSliceAdmitted(input: NodeSliceAdmissionInput): SliceAd
 export const admitSlice = admitNodeSlice;
 export const verifyNodeSliceAdmission = admitNodeSlice;
 
-// This is deliberately a closed, historical input set.  It is not another
-// trust root and it is never accepted by the normal D0/F0a registry route.
+// Closed historical input set: not another trust root, never accepted by the normal D0/F0a registry
+// route. Paths are joined so the restructure codemod keeps the old layout these commits had (#2868).
 export const LEGACY_D0_SOURCE_HEAD = "8b339ec75dffd72ef4701431305065986e01b2ea";
 export const LEGACY_D0_MERGE_COMMIT = "f38974da31eb243f53c7cae392a3108a1db765dd";
 export const LEGACY_D0_INTEGRITY_DIGEST =
@@ -517,7 +517,6 @@ function durableBackfillCommit(
   }
 }
 
-// 固定した過去の commit の path。当時の配置で読むので、再編の変換が書き換えない断片の結合で作る (#2868)。
 const LEGACY_D0_COMMANDS = [
   "pr154-d0-admission-l4-20260724",
   "pr154-d0-admission-l5-20260724",
