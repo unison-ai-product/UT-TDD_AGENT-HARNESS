@@ -1332,7 +1332,9 @@ function loadRightArmSlot(
     G13: [() => g13SlotContent(repoRoot, obligation), "DOC-L13-PRODUCTION-OBSERVATION"],
     G14: [() => g14SlotContent(repoRoot), G14_STATIC_SLOT.docTypeId],
   } as const;
-  const [readSlot, docTypeId] = definitions[key as keyof typeof definitions] ?? definitions.G8;
+  const definition = definitions[key as keyof typeof definitions];
+  if (!definition) throw new Error(`right-arm-static - violation: no slot definition for ${key}`);
+  const [readSlot, docTypeId] = definition;
   return [readSlot() ?? "", docTypeId];
 }
 
@@ -1441,6 +1443,33 @@ function validateRightArmEvidence(input: {
       evidenced.add(id);
   }
   for (const id of caseIds) if (!evidenced.has(id)) violations.push(`missing row evidence ${id}`);
+  for (const legacy of obligation.legacyObligations ?? []) {
+    const legacyDoc = resolveAuthoringSourceAbsolutePath(repoRoot, legacy.governanceArtifact);
+    if (!existsSync(legacyDoc)) violations.push(`legacy G11 governance artifact missing ${legacy.governanceArtifact}`);
+    const legacyDirectory = dirname(legacy.evidenceManifest).replaceAll("\\", "/");
+    const legacyFiles = manifestFiles(repoRoot, legacyDirectory).filter(
+      (file) => manifestPath(repoRoot, file) === legacy.evidenceManifest,
+    );
+    if (legacyFiles.length !== 1) {
+      violations.push(`legacy G11 evidence manifest missing ${legacy.evidenceManifest}`);
+      continue;
+    }
+    try {
+      const parsed: unknown = JSON.parse(readFileSync(legacyFiles[0] as string, "utf8"));
+      if (!isRecord(parsed) || parsed.gate !== legacy.sourceGate) {
+        violations.push(`${legacy.evidenceManifest}: legacy source gate must be ${legacy.sourceGate}`);
+      }
+      const artifacts = isRecord(parsed) && isRecord(parsed.artifacts) ? parsed.artifacts : {};
+      for (const artifactKey of legacy.requiredArtifacts) {
+        const artifactPath = resolveRepoFile(repoRoot, artifacts[artifactKey]);
+        if (!artifactPath || !existsSync(artifactPath)) {
+          violations.push(`${legacy.evidenceManifest}: missing legacy G11 artifact ${artifactKey}`);
+        }
+      }
+    } catch {
+      violations.push(`${legacy.evidenceManifest}: invalid legacy G11 JSON`);
+    }
+  }
   return files.length;
 }
 

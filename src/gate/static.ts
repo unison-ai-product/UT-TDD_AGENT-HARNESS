@@ -19,6 +19,9 @@ import {
   loadG10UxWorkflowInput,
 } from "../lint/g10-ux-workflow.ts";
 import { readGateAssetText } from "../lint/gate-confirm.ts";
+import { loadDiscrepancyRegister } from "../vmodel-contract/adapters/discrepancy-register-loader.ts";
+import { checkDiscrepancyRegister } from "../vmodel-contract/application/discrepancy-register.ts";
+import { VMODEL_CONTRACT_SCHEMA_V2 } from "../vmodel-contract/application/contract-compiler.ts";
 import {
   analyzeImplPlanTrace,
   implPlanTraceMessages,
@@ -282,6 +285,65 @@ function evaluateHarnessEvidenceGate(
   key: string,
   repoRoot: string,
 ): StaticGateResult | undefined {
+  if (["G8", "G9", "G10", "G11"].includes(key)) {
+    const registry = loadCompiledRightArmRegistry(
+      repoRoot,
+      input.hMoveCheck
+        ? hMoveContractSourceText(input.hMoveCheck)
+        : readGateAssetText(repoRoot, VMODEL_CONTRACT_PATH),
+    );
+    const finalV2 =
+      registry.contractRevision === VMODEL_CONTRACT_SCHEMA_V2 &&
+      registry.pairExceptions.some((exception) => exception.layer === "L12");
+    if (finalV2) {
+      const obligation = registry.obligations.find((entry) => entry.gate === key);
+      if (!obligation) throw new Error(`contract has no obligation for ${key}`);
+      if (key === "G8") {
+        const result = checkDiscrepancyRegister(loadDiscrepancyRegister(repoRoot));
+        const messages = result.ok
+          ? [`l8-discrepancy-gate - ok (${result.count} entries)`]
+          : result.findings.map((finding) => `l8-discrepancy-gate - violation: ${finding}`);
+        return {
+          gate: input.gate,
+          applicable: true,
+          passed: result.ok,
+          messages: [...messages, `未判定 (review): ${obligation.approvalRole}`],
+        };
+      }
+      const withHMoveResolver = <T extends { evidencePathExists?: (path: string) => boolean }>(
+        workflowInput: T,
+      ): T => {
+        if (input.hMoveCheck && input.hMoveContext)
+          workflowInput.evidencePathExists = createHMoveEvidencePathResolver(
+            input.hMoveCheck,
+            input.hMoveContext,
+          );
+        return workflowInput;
+      };
+      let result: { ok: boolean };
+      let messages: string[];
+      if (key === "G9") {
+        result = analyzeG8IntegrationWorkflow(
+          withHMoveResolver(loadG8IntegrationWorkflowInput(repoRoot)),
+        );
+        messages = g8IntegrationWorkflowMessages(result);
+      } else if (key === "G10") {
+        result = analyzeG9SystemWorkflow(
+          withHMoveResolver(loadG9SystemWorkflowInput(repoRoot)),
+        );
+        messages = g9SystemWorkflowMessages(result);
+      } else {
+        result = analyzeG10UxWorkflow(withHMoveResolver(loadG10UxWorkflowInput(repoRoot)));
+        messages = g10UxWorkflowMessages(result);
+      }
+      return {
+        gate: input.gate,
+        applicable: true,
+        passed: result.ok,
+        messages: [...messages, `未判定 (review): ${obligation.approvalRole}`],
+      };
+    }
+  }
   if (key === "G8" && canLoadG8IntegrationWorkflowInput(repoRoot)) {
     const workflowInput = loadG8IntegrationWorkflowInput(repoRoot);
     if (input.hMoveCheck && input.hMoveContext)
