@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -162,6 +163,58 @@ describe("走査の root を定数で持つ検査", () => {
   it("acceptance-human-step は 3 つの配置で tests の引用を読む", () => {
     for (const layout of LAYOUTS) {
       expect(checkAcceptanceHumanStep(tree(fixture(layout))).violations, layout).toEqual([]);
+    }
+  });
+
+  // git ls-files の経路と、git が無い環境の走査の両方を確かめる。
+  const sources: [string, (root: string) => void][] = [
+    ["git", (root) => void execFileSync("git", ["init", "-q"], { cwd: root })],
+    ["walk", () => {}],
+  ];
+
+  it.each(sources)("runtime-portability (%s) は本体の論理名の重複で失敗する", (_source, init) => {
+    for (const path of [TEST, TOOL]) {
+      // 内容が同じでも、旧・新の両方にあれば例外にする。
+      const files = { ...fixture("old"), [place("moved", path)]: fixture("old")[path] as string };
+      const root = tree(files);
+      init(root);
+      expect(() => loadRuntimePortabilityDocs(root), path).toThrow("logical_root_duplicate");
+    }
+  });
+
+  it.each(
+    sources,
+  )("runtime-portability (%s) は本体の root が 0 件なら失敗する", (_source, init) => {
+    for (const name of ["tests", "scripts"]) {
+      const files = Object.entries(fixture("old")).filter(
+        ([path]) => !path.startsWith(at(name, "")),
+      );
+      const absent = tree(Object.fromEntries(files));
+      const empty = tree(Object.fromEntries(files));
+      mkdirSync(join(empty, name));
+      for (const root of [absent, empty]) {
+        init(root);
+        expect(() => loadRuntimePortabilityDocs(root), name).toThrow("logical_root_");
+      }
+    }
+  });
+
+  it("ほかの検査も本体の重複と tests の不在・空で失敗する", () => {
+    const duplicated = tree({ ...fixture("old"), [place("moved", TEST)]: "// AT-X-1\n" });
+    const files = Object.entries(fixture("old")).filter(
+      ([path]) => !path.startsWith(at("tests", "")),
+    );
+    const absent = tree(Object.fromEntries(files));
+    const empty = tree(Object.fromEntries(files));
+    mkdirSync(join(empty, "tests"));
+    const others = loaders.filter(([name]) => name !== "runtime-portability");
+    for (const [name, load] of others) {
+      for (const root of [duplicated, absent, empty]) {
+        expect(() => load(root), name).toThrow("logical_root_");
+      }
+    }
+    for (const root of [duplicated, absent, empty]) {
+      expect(() => checkAcceptanceHumanStep(root)).toThrow("logical_root_");
     }
   });
 });
