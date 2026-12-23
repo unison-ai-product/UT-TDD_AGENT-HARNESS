@@ -52,8 +52,8 @@ export function placed(c1Path: string): string {
 }
 
 /** 配布名が指す実 file の本文。 */
-export const readPlaced = (c1Path: string): string =>
-  readFileSync(join(process.cwd(), placed(c1Path)), "utf8");
+export const readPlaced = (repoRoot: string, c1Path: string): string =>
+  readFileSync(join(repoRoot, placed(c1Path)), "utf8");
 
 /** bundle に入る gate の 3 文書の、実 repo での path。 */
 export const gateAssetPaths = (): string[] =>

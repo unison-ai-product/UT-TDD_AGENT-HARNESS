@@ -103,7 +103,7 @@ function writeConsumerGateFixture(
   const repositoryRoot = process.cwd();
   const core = options.coreOnly === true;
   const adapt = (path: string, pair: string, row?: [string, string]) => {
-    const template = placement.readPlaced(path);
+    const template = placement.readPlaced(repositoryRoot, path);
     const text = template
       .replace(/^status: .*$/m, "status: confirmed")
       .replace(/^pair_artifact: .*$/m, `pair_artifact: ${pair}`)
@@ -360,7 +360,7 @@ type ConsumerG9Manifest = {
 
 function g9ContractObligation() {
   const repositoryRoot = process.cwd();
-  const contract = placement.readPlaced(VMODEL_CONTRACT_PATH);
+  const contract = placement.readPlaced(repositoryRoot, VMODEL_CONTRACT_PATH);
   const obligation = loadCompiledRightArmRegistry(repositoryRoot, contract).obligations.find(
     (entry) => entry.gate === "G9",
   );
@@ -1223,6 +1223,7 @@ describe("PR-G0 release-consumer gates", () => {
     );
     // receipt は実 file の path で記録するので、配布名ではなく実在する 1 か所の path で照合する (#2868)。
     const gateAssets = placement.gateAssetPaths();
+    expect(gateAssets).toHaveLength(3);
     for (const path of gateAssets) {
       const trackedBytes = execFileSync("git", ["show", `HEAD:${path}`]);
       const expectedDigest = createHash("sha256").update(trackedBytes).digest("hex");
