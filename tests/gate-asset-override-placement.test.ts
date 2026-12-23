@@ -1,16 +1,16 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import {
-  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   rmdirSync,
   symlinkSync,
   unlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, posix, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { type GateAssetPath, readGateAssetText } from "../src/lint/gate-confirm.ts";
 import { canLoadRightLungDocGovernanceInput } from "../src/lint/right-lung-doc-governance.ts";
@@ -51,10 +51,19 @@ function tempRepo(profile: "source" | "consumer"): string {
   return root;
 }
 
-/** `src/` と `package.json` を写し、gate asset を移動先だけに置いた「移動後の code」。 */
+/** 実行に要る src の module だけを写し、gate asset を移動先だけに置いた「移動後の code」。 */
 function movedCode(): string {
-  const root = tempRepo("consumer");
-  for (const path of ["src", "package.json"]) cpSync(path, join(root, path), { recursive: true });
+  const root = tempRepo("source");
+  const seen = new Set<string>();
+  const queue = ["src/lint/gate-confirm.ts"];
+  for (let file = queue.pop(); file !== undefined; file = queue.pop()) {
+    if (seen.has(file)) continue;
+    seen.add(file);
+    const text = readFileSync(file, "utf8");
+    put(root, file, text);
+    for (const [, target] of text.matchAll(/from "(\.[^"]+)"/g))
+      queue.push(posix.join(posix.dirname(file), target as string));
+  }
   symlinkSync(resolve("node_modules"), join(root, "node_modules"), "junction");
   for (const path of ASSETS) put(root, moved(path), `source:${path}`);
   return root;
