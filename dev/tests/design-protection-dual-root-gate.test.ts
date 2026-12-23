@@ -2,7 +2,12 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { checkDesignProtection } from "../../src/github/design-protection.ts";
+import { LEGACY_SCRIPT_ROOT } from "../../src/git/logical-root-placement.ts";
+import {
+  checkDesignProtection,
+  classifyPullRequestChanges,
+  IMPLEMENTATION_PATH_PREFIXES,
+} from "../../src/github/design-protection.ts";
 import { SystemGitCommandPort } from "../../src/github/git-diff.ts";
 import { dualRootDirs } from "../../src/shared/dual-root-docs.ts";
 import { inventory } from "./support/design-protection-inventory.ts";
@@ -22,6 +27,48 @@ function commit(root: string, message: string): string {
 }
 
 describe("design protection dual-root gate", () => {
+  it("keeps the public implementation prefixes at src and the legacy script root only", () => {
+    const movedScriptPath = ["dev", LEGACY_SCRIPT_ROOT, "entry.mjs"].join("/");
+    expect(IMPLEMENTATION_PATH_PREFIXES).toEqual(["src/", `${LEGACY_SCRIPT_ROOT}/`]);
+    expect(
+      classifyPullRequestChanges([{ kind: "modified", path: movedScriptPath }], {
+        implementation: IMPLEMENTATION_PATH_PREFIXES,
+        protected: [],
+      }),
+    ).toBe("non-implementation");
+  });
+
+  it("classifies implementation changes before and after the script-root move", () => {
+    const root = mkdtempSync(join(tmpdir(), "ut-tdd-dual-root-implementation-"));
+    git(root, "init", "--quiet");
+    git(root, "config", "user.email", "test@example.invalid");
+    git(root, "config", "user.name", "UT-TDD test");
+    put(root, "src/a.ts", "seed\n");
+    put(root, "docs/design/harness/frozen.md", "before\n");
+    const base = commit(root, "seed");
+    const port = new SystemGitCommandPort(root);
+    try {
+      for (const path of [
+        `${LEGACY_SCRIPT_ROOT}/a.ts`,
+        ["dev", LEGACY_SCRIPT_ROOT, "a.ts"].join("/"),
+      ]) {
+        put(root, path, "implementation\n");
+        put(root, "docs/design/harness/frozen.md", `changed via ${path}\n`);
+        const head = commit(root, `add implementation at ${path}`);
+        expect(
+          checkDesignProtection({ baseRef: base, headRef: head, git: port }).violations,
+        ).toContainEqual({ code: "protected-modified", path: "docs/design/harness/frozen.md" });
+        git(root, "reset", "--hard", base);
+      }
+      put(root, "tools/a.ts", "outside\n");
+      put(root, "docs/design/harness/frozen.md", "changed by non-implementation\n");
+      const head = commit(root, "add outside path");
+      expect(checkDesignProtection({ baseRef: base, headRef: head, git: port }).ok).toBe(true);
+    } finally {
+      removeTestTree(root);
+    }
+  });
+
   it("U-DPROT-030: tracked inventory is the union of old and new roots", () => {
     const [oldRoot, newRoot] = dualRootDirs("docs/design");
     const cases = [

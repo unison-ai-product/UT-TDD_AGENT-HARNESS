@@ -11,6 +11,7 @@ export {
 } from "./design-protection-restructure-inputs.ts";
 export { restructureProtectedRegion } from "./design-protection-restructure-move.ts";
 
+import { LEGACY_SCRIPT_ROOT } from "../git/logical-root-placement.ts";
 import { dualRootDirs } from "../shared/dual-root-docs.ts";
 import {
   checkDesignFreezeOwnerGate,
@@ -34,18 +35,17 @@ export type {
   RestructureResult,
 } from "./design-protection-restructure-move.ts";
 export const RESTRUCTURE_MOVE_PIN: RestructureMovePin | null = null;
-export const IMPLEMENTATION_PATH_PREFIXES = ["src/", "scripts/"] as const;
+export const IMPLEMENTATION_PATH_PREFIXES = ["src/", `${LEGACY_SCRIPT_ROOT}/`] as const;
 export const PROTECTED_PATH_PREFIXES = ["docs/design/", "docs/test-design/"] as const;
 const STANDARD_PROTECTED_PATH_PREFIXES = PROTECTED_PATH_PREFIXES.flatMap((prefix) =>
   dualRootDirs(prefix.replace(/\/$/, "")).map((root) => `${root.replace(/\/$/, "")}/`),
 );
 
-// scripts は再編で dev/scripts へ移る。本体の印は同じ PR で変えられるので、印で狭めず常に両方を見る
-// (logical-path-roots.md §5.3)。定数は repository-structure の表と一致させたままにする。
+// 再編移動前後の implementation script areas は常に両方見る。公開 contract の旧 root prefix は維持する。
 const STANDARD_IMPLEMENTATION_PATH_PREFIXES = [
   ...new Set([
     ...IMPLEMENTATION_PATH_PREFIXES,
-    ...dualRootDirs("scripts").map((root) => `${root}/`),
+    ...dualRootDirs(LEGACY_SCRIPT_ROOT).map((root) => `${root}/`),
   ]),
 ];
 
@@ -211,7 +211,7 @@ export function checkDesignProtection(input: {
     git: input.git,
     baseRef: input.baseRef,
     headRef: input.headRef,
-    // 再編移動の検証は、移動後の判定 path を移動表から導く。既定の dev/scripts を混ぜず、定数のまま渡す。
+    // 再編移動の検証は、移動後の判定 path を移動表から導く。implementation script areas の判定はここで加えない。
     paths: input.paths ?? {
       implementation: IMPLEMENTATION_PATH_PREFIXES,
       protected: STANDARD_PROTECTED_PATH_PREFIXES,

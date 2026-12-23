@@ -9,7 +9,7 @@ permissions:
 
 concurrency:
   group: trial-heavy-jobs-${{ github.head_ref || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   classify:

@@ -5,7 +5,7 @@ executed_at_layer: L7
 artifact_type: test_design
 pair_artifact: dev/docs/design/harness/L6-function-design/privacy-scan.md
 status: confirmed
-updated: 2026-10-27
+updated: 2026-12-23
 issue: 1391
 ---
 
@@ -18,6 +18,8 @@ issue: 1391
 共有の `dev/docs/test-design/harness/L7-unit/L7-unit-test-design.md` には索引行を足さない。本書が詳細の正本である。
 
 `CANDIDATE-U-PRIVSCAN-019`〜`020` は L6 §3 E5 (issue #1754) の候補で、実装 PR (src を含む) の Red / Green の前に昇格する。`U-PRIVSCAN-001`〜`018` は正式 oracle へ昇格済み (issue #1391、設計書保護 gate §10.3 の手順 2)。Red の `it.fails` はそのまま残っており、昇格は実装や Green の結果を意味しない。
+
+`CANDIDATE-U-PRIVSCAN-021` は issue #3037 の PR 範囲確定契約の候補であり、実装 PR (src を含む) の Red / Green の前に昇格する。
 
 ## 2. fixture
 
@@ -62,6 +64,7 @@ issue: 1391
 | `U-PRIVSCAN-018` | temp の home の denylist のファイルに、`<D>`、compile できない entry、`#` で始まるコメント行 (他に現れない一意の文字列を含む) を書く。artifact に `<D>` を含む状態と、compile できない entry だけを直した状態で、`distribution sync-pack` と `distribution package` を `--json` 付きと無しで流す。この 8 回の実行 (denylist の 2 状態 × 2 command × `--json` の有無) は、1 回を 1 つの test に分け、それぞれが自分の timeout を持つ (1 回の遅い実行が残りの実行の時間を奪わないようにする。期待値は各回に同じものを掛ける) | (a) 出力の観点: 標準出力・標準エラー・JSON の出力・出力先に新しく書かれた全てのファイル・新しく作られた evidence のどこにも、denylist の entry の文字列、コメント行の一意の文字列、一致した部分文字列が現れない。(b) source の観点: 入力の artifact にもとからある `<D>` は保持される (検査は source を書き換えない)。temp の source の repo の中 (`.ut-tdd/` を含む) は、実行の前後で取ったファイルの一覧と内容の差分で比べ、追加・変更されたファイルに entry の文字列とコメント行の一意の文字列が現れない (新しい漏えいが無い)。(c) denylist のファイルは home の外へ写されない | 出力や evidence に denylist の中身を出す / 検査が source の repo に denylist の中身を書く / denylist のファイルを repo へ写す / compile の例外のメッセージを出す / 検査が入力の当たりを書き換える |
 | `CANDIDATE-U-PRIVSCAN-019` | `analyzePrivacyScan` (mode `diff`) に commit のメタの `message` の単位を渡す。(a) 末尾の行が `Signed-off-by: dependabot[bot] <<G>>`、(b) 末尾の行が `signed-off-by: dependabot[bot] <<G>>` (key の大文字小文字違い)、(c) 末尾の行が `Signed-off-by: dependabot[bot] <` + `49699333+dependabot` + `[bot]@users.noreply.github.com>` (bot の noreply、実行時に連結)、(d) (a) の行の前後に空行と別の本文の行があり、行末が CRLF | (a)〜(d) finding 0 件で `ok=true` (L6 §3 E5。(c) は E2 で既に当たらず、新しい除外を足していないことの回帰) | trailer の key を大文字小文字で区別する / CRLF の `\r` で一致を落とす / E5 を末尾の行だけに限る / bot の noreply を新たに当てる |
 | `CANDIDATE-U-PRIVSCAN-020` | `analyzePrivacyScan` (mode `diff`) に反例を渡す。いずれも `<P>` ではなく、E5 の形に近い値を実行時に連結して作る。(a) `message` の 3 行目が `see Signed-off-by: dependabot[bot] <<G>>` (行の前に語)、(b) `Signed-off-by: dependabot[bot] <<G>> extra` (`>` の後ろに語)、(c) `Signed-off-by: dependabot[bot] <` + ローカル部 `support`・ドメイン `evil.jp` のアドレス + `>` (予約されていない TLD。`example` の TLD は E1 で当たらない)、(d) `Signed-off-by: dependabot[bot] <<G>.evil.jp>`、(e) `Signed-off-by: renovate[bot] <<G>>` と `Signed-off-by: Alice Example <<G>>`、(f) `Co-authored-by: dependabot[bot] <<G>>`、(g) `Signed-off-by: dependabot[bot] <<GU>>`、(h) `Signed-off-by: dependabot[bot] <<G>>` を `author` / `committer` のメタの値、`diff` の追加行 (`docs/x.md`)、`tree` の内容に置く | (a)〜(g) は `commit:<12 桁>:message:<行>:privacy-email-hit` が出て `ok=false` (他の行が無いので 1 件ずつ)。(h) は `author` / `committer` が `commit:<12 桁>:author:1` / `:committer:1`、`docs/x.md@<12 桁>:<行>`、`tree` の位置で `privacy-email-hit` (E5 は `message` の行にだけ効く) | E5 を部分一致にする / `Signed-off-by` 以外の key を許す / 名前を問わない / アドレスの前方一致で許す / 大文字小文字を区別しない比較にする / `message` 以外の field やファイルの内容に E5 を効かせる |
+| `CANDIDATE-U-PRIVSCAN-021` | temp の実 git repository で criss-cross 履歴を作る。共通 root から独立した commit A と B を作り、A/B の双方を opposite first-parent 順で取り込んだ merge commit M1 と M2 を作る。`base=M1`, `head=M2` の履歴で、A と B の commit message に異なる一意の email `<P>` を実行時に組み立てて置く。M2 の first parent 側に、B の子で A の子孫ではない head 固有 commit C を加え、C の追加行と author/message metadata に別の `<P>` を置く。M2 自体の message にも別の `<P>` を置く。さらに M2 の子 H に別々の `<P>` を含む追加行、author metadata、message metadata を置く。`base=M1`, `head=H` を `analyzePrivacyScan` (mode `diff`) に渡す。独立した対照 fixture では A/B にだけ当たりを置き、M2 とその子孫に当たりを置かず `base=M1`, `head=M2` を評価する | A と B は複数の merge base になり、どちらも base M1 から到達できるため、A と B の `<P>` は finding を生まない (既定の単一 merge base の選択にかかわらず成立する)。C の追加行と metadata、M2 の message、H の追加行・author・message の `<P>` はそれぞれ finding を生み `ok=false`。このうち C は片方の merge base だけの子孫であり、C を落とす ancestry-path / 最後の merge 以降だけの走査も検出する。M2 の message 当たりは merge commit を飛ばす実装を検出する。対照 fixture は A/B の当たり以外を持たず、`ok=true`・finding 0 件。共通祖先が無い有効な base/head (`base` と `head` は別の root commit) と、git を実行できない repo root をそれぞれ fixture に用い、`loadDiffPrivacyUnits` は `{ kind: "unreadable" }` を返す | 既定の単一 merge base に依存して base から到達できる A または B を走査する / 片方の merge base だけの子孫 C を落とす / merge commit M2 を飛ばす / head 固有 commit の metadata または追加行を走査対象から外す / no-common-ancestor または git 起動失敗を空の差分として通す |
 
 ## 4. 昇格と引用の方針
 
