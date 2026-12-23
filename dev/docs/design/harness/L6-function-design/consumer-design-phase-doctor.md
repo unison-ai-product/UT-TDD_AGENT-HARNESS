@@ -56,13 +56,25 @@ consumer の実運用で観測した欠陥は次のとおりである。
 
 | 状態 | 判定 |
 | --- | --- |
-| `src/` がディレクトリとして存在する、または `package.json` がファイルとして存在する | 実装あり。toolchain 検査は現状どおり実行し、結果 (pass / fail) をそのまま報告する |
+| `src/` がディレクトリとして存在する、または `package.json` がファイルとして存在する | 実装あり。toolchain 検査を実行し (検査の中身は §4.1)、結果 (pass / fail) をそのまま報告する |
 | `src/` も `package.json` も存在しない | 実装前。toolchain 検査は実行せず `not-applicable (実装前)` と報告する |
 
 - 判定は「どちらか 1 つでも存在すれば実装あり」である。両方無いときだけ対象外にする。`src/` が空ディレクトリでも存在すれば実装ありとする (存在だけを見る。中身は見ない)。
 - 対象外の理由は固定文言 `実装前` を含める。理由なき対象外を出さない。
 - この規則は `consumer-toolchain` だけに適用する。`consumer-setup-smoke` と `consumer-design-phase` の結果状態は変えない。
 - `src/` か `package.json` が後から現れたら、次の実行から通常の検査に戻る (状態を保存しない。毎回 `repoRoot` から判定する)。
+
+### 4.1 導入先で見るもの
+
+本体の `toolchain-pin` は、npm の版と integrity、biome、esbuild、lockfile、`utTdd.nodeToolchain` を本体と同じ値に固定する検査である。導入先の製品はこれらを使うとは限らず、Node 以外の製品もあるので、`consumer-toolchain` は導入先でこの固定を要求しない。
+
+| `package.json` の `utTdd.artifactProfile` | `consumer-toolchain` が見るもの |
+| --- | --- |
+| `source` または `pack` (本体と Pack の checkout) | 本体の `toolchain-pin` をそのまま実行する |
+| それ以外 (導入先。`package.json` が無い、読めない場合を含む) | いま動いている Node の版が、harness の対応範囲にあるか。範囲は `NODE_TOOLCHAIN_POLICY.nodeVersion` 以上で、同じ major とする。範囲外なら fail |
+
+- 範囲を別の定数や設定に持たない。`NODE_TOOLCHAIN_POLICY.nodeVersion` から導く。
+- `source-toolchain`、`source-full`、`doctor --scope toolchain` は変えない。印が無くても本体の固定を検査する。
 
 ## 5. 非要件
 
@@ -100,4 +112,4 @@ consumer の実運用で観測した欠陥は次のとおりである。
 - pre: `repoRoot` が読めること。profile id が `DOCTOR_RUN_PROFILE_IDS` に含まれること (§8)。
 - post: 実行した検査と `not-applicable` の検査がすべて出力に列挙され、fail が 1 件でもあれば exit 1 (§8)。
 - invariant: `not-applicable` は pass の件数に入らない。`consumer-design-phase` は `src/` / `package.json` の有無で結果を変えない (§5、§8)。
-- oracle: CANDIDATE-U-CDPD-001〜012 が上記を固定する。
+- oracle: CANDIDATE-U-CDPD-001〜012 と 014 が上記を固定する。

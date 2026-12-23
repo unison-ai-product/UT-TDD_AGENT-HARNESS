@@ -10,7 +10,7 @@ next_pair_freeze: L7
 issue: 1525
 ---
 
-> **L6 contract marker**: 本書は consumer の linked git worktree へ runtime を入れる入口、runtime が無いときの guard 失敗の案内、および新規 install の launcher 公開前失敗に対する transaction rollback を凍結する (未実装の目標契約)。版の更新と別の版へのロールバックは #930 / #481 の範囲であり、本書は扱わない。oracle (`U-CWTRT-001`〜`011`) は `dev/docs/test-design/harness/L7-unit/L7-consumer-worktree-runtime-test-design.md` が固定する (導入途中の rollback 境界の `U-CWTRT-011` は 2026-11-16 に候補 ID から正式 ID へ昇格、Issue #1592)。行番号は 2026-11-04 の `origin/main` で測った。2026-11-27 (Issue #2018) に §3.1 (linked worktree からの `setup --solo --consumer-runtime-release` の入口拒否) と §3.2 (未決) を追加した (§3.1 status: confirmed、oracle は `U-CWTRT-016`〜`018`)。
+> **L6 contract marker**: 本書は consumer の linked git worktree へ runtime を入れる入口、runtime が無いときの guard 失敗の案内、および新規 install の launcher 公開前失敗に対する transaction rollback を凍結する (未実装の目標契約)。版の更新と別の版へのロールバックは #930 / #481 の範囲であり、本書は扱わない。oracle (`U-CWTRT-001`〜`011`) は `dev/docs/test-design/harness/L7-unit/L7-consumer-worktree-runtime-test-design.md` が固定する (導入途中の rollback 境界の `U-CWTRT-011` は 2026-11-16 に候補 ID から正式 ID へ昇格、Issue #1592)。行番号は 2026-11-04 の `origin/main` で測った。2026-11-27 (Issue #2018) に §3.1 (linked worktree からの `setup --solo --consumer-runtime-release` の入口拒否、oracle は `U-CWTRT-016`〜`018`) を、2026-12-24 に §3.2 (`--update`、oracle は `CANDIDATE-U-CWTRT-019`) を追加した。
 
 # consumer worktree の runtime 入口 — 関数設計 (issue #1525)
 
@@ -38,7 +38,7 @@ consumer は runtime と launcher (`.ut-tdd/bin/ut-tdd.mjs`) を commit しな�
 2. **正本の版**: main worktree (`git-common-dir` の親) の active pointer が指す bundle manifest の `identity` から `release_id` / `artifact_set_digest` / `compiled_esm_digest` を読む。これが worktree へ入れる唯一の版である。main に有効な activation が無いときは、書き込みなしで `worktree_entry_main_not_activated` を返し、先に main で setup するよう案内する。
 3. **共有キャッシュ**: 検証済みの Release directory は `<git-common-dir>/ut-tdd/runtime-cache/<cache_key>/` に置く。`cache_key` は `release_id` (`rel-sha256:` + 小文字 hex 64 桁、`src/schema/release-manifest.ts` の `RELEASE_ID`) から固定 prefix を除いた hex 64 桁である。`release_id` は `:` を含み Windows ではディレクトリ名にできないため、そのまま path にしない。schema が prefix と桁数を固定しているので `release_id` と `cache_key` は 1 対 1 であり、衝突も復号の曖昧さも無い。main の identity の `release_id` が schema に合わなければ、key を作らず (ディレクトリも作らず) `worktree_entry_main_not_activated` で拒否する。キャッシュのディレクトリ名は信用の根拠にしない。中身の identity の `release_id` が key と合わない場合は、手順 4 の検証か pin 照合で落ちる。この版より前のキャッシュは存在しない (未実装の機能のため) ので、旧形式の移行は扱わない (worktree の外、`.git` 配下なので commit されない)。main の setup が Release の検証に成功したときにここへ複製する。`--worktree` はこのキャッシュだけを入力にする。キャッシュに無ければ `worktree_entry_cache_missing` で拒否し、`--consumer-runtime-release <dir> --expected-consumer-digest <digest>` を併記したときだけ、従来どおり検証したうえでその directory を使う。**ネットワークからの取得はしない。**
 4. **検証と導入**: キャッシュの asset を既存の Release 検証 (`verifyConsumerRuntimeReleaseAssets`) に通し、新しい worktree を consumer root として runtime を実体化する (identity は worktree ごとに作り直される)。導入後の identity の `release_id` / `artifact_set_digest` / `compiled_esm_digest` が手順 2 の値と 1 つでも違えば、書いたものを巻き戻して `worktree_entry_pin_mismatch` を返す。改ざんされたキャッシュは検証か pin 照合のどちらかで必ず落ちる。
-5. **pin を変えない**: main の active pointer、キャッシュ、他の worktree には書かない。違う版を入れる経路は無い (版の更新は #930 / #481)。worktree に別の版が既にあるときは `consumer_runtime_update_unsupported` のままにする。
+5. **pin を変えない**: main の active pointer、キャッシュ、他の worktree には書かない。違う版を入れる経路は無い (版の更新は #930 / #481)。worktree に別の版が既にあるときは `consumer_runtime_update_unsupported` で拒否し、`--update` を付けたときだけ main の版へ切り替える (§3.2)。
 6. **成功時**: launcher (`.ut-tdd/bin/ut-tdd.mjs`) と runtime が worktree に揃い、guard が動く。成功の出力は導入した版と digest の 1 行である。
 
 ### 3.1 決定 1 の補足: linked worktree から `setup --solo --consumer-runtime-release` を流したとき (Issue #2018、status: confirmed)
@@ -57,17 +57,18 @@ consumer は runtime と launcher (`.ut-tdd/bin/ut-tdd.mjs`) を commit しな�
 5. **main に runtime が無いとき**: 本節の拒否は変わらない。利用者は `setup --worktree <path>` へ案内され、そこで `worktree_entry_main_not_activated` (§3 手順 2、`src/setup/consumer-worktree-runtime.ts:253`・`:261`) が出て main での setup を案内される。案内が 1 段多くなるが、符号と案内文を新設せずに済む。
 6. **#930 との関係**: 参照先は main の `dev/docs/design/harness/L6-function-design/consumer-runtime-update.md` と `dev/docs/test-design/harness/L7-unit/L7-consumer-runtime-update-test-design.md` であり、main-root の成功切り替えは `CANDIDATE-U-RTUPD-001`、worktree 拒否と入口制約は `CANDIDATE-U-RTUPD-005` が固定する。#930 の Green は main root の拒否 (`src/setup/index.ts:524` / `:534`) を開ける。本節の入口拒否が先に入っていることがその前提である (`dev/docs/design/harness/L6-function-design/consumer-runtime-update.md` §10.1)。
 
-### 3.2 未決: 既存 worktree を新しい main の pin へ追従させる手段 (#2018 の 2 つ目の範囲、status: 未決)
+### 3.2 既存 worktree を main の pin へ切り替える (`--update`)
 
-#930 で main が新 generation へ切り替わると、既に別の版が入っている worktree は旧版のまま動く (#930 契約 §6)。`setup --worktree` を流すと `consumer_runtime_update_unsupported` で拒否される (`U-CWTRT-005`)。追従の手段は本書では決めない。選択肢と trade-off を記録する。
+main の版を上げても、既に別の版が入っている worktree は旧版のまま動く (`consumer-runtime-update.md` §6)。切り替えるときは `setup --worktree <path> --update` を流す (control が 2026-11-27 に採用した案 2、#2018)。
 
-| 案 | 内容 | trade-off |
-|---|---|---|
-| 1 | worktree の `.ut-tdd/` の runtime を消してから `setup --worktree` を流し直す (手動、契約の変更なし) | 契約も実装も変えない。消している間は guard が止まる (§4 の案内)。利用者の手順に頼る |
-| 2 | `setup --worktree <path> --update` を足し、main の現 pin と worktree の版が違うときだけ、worktree の pointer を main の pin へ切り替える | main の pin だけを入力にするので §5 の不変条件 (版を選べる入力が無い) は保てる。`U-CWTRT-005` の「worktree に既に別の版があれば `consumer_runtime_update_unsupported`」を改訂する。#930 の pointer 切り替え (generation の保持・EPERM・launcher 互換) を worktree へ再利用する設計が要る |
-| 3 | launcher が起動時に main の pin と自分の版を比べ、違えば警告だけ出す | 追従はしないが、旧版で動き続ける状態が見える。launcher の変更になり、launcher 互換 (#930 §9.1) に影響する |
+1. 入力は §3 と同じで、入れる版は main の active pointer の版だけである。`--update` は版を選ばない。`--worktree` の無い `--update` は `worktree_entry_options_invalid` で拒否する。
+2. worktree の版が main と違うときだけ、`operation_kind = "update"` の bundle を作って pointer を切り替える。history の鎖と旧 bundle は残す。同じ版なら `already-installed`、runtime が無ければ §3 の導入と同じである。
+3. `--update` が無ければ、従来どおり `consumer_runtime_update_unsupported` で拒否し、`--update` を付ける案内を出す。
+4. 書くのは worktree の runtime と launcher だけとする。commit 済みの生成物 (hook の設定や管理ブロック) は branch の内容に従うので触れない。
+5. 失敗したときは §5 の rollback で worktree の runtime と launcher を実行前へ戻す。
+6. worktree を移動して runtime が使えなくなったときは、`setup --worktree <新しい path>` が `consumer-runtime-update.md` §4.1 (b) と同じ条件で作り直す。
 
-案 2・3 は §3〜§5 と凍結 oracle `U-CWTRT-005` の改訂を伴う。推奨は未定で、別 Issue または #2018 の後続で `ut-tdd advisor` (design) に掛けて決める。本 PR の範囲外であり、§3.1 の入口拒否には影響しない。
+却下した案: 手で `.ut-tdd/` を消して入れ直す (guard が止まり、手順を利用者に頼る)、launcher が版の違いを警告するだけにする (切り替わらない)。
 
 ## 4. 決定 2: runtime が無いときの案内
 
@@ -110,7 +111,6 @@ consumer は runtime と launcher (`.ut-tdd/bin/ut-tdd.mjs`) を commit しな�
 - main worktree 向けの共有 runtime (main は従来の setup のまま)。
 - Codex の hook (`.codex/hooks.json`) の新規配線。ただし launcher の三分割 (§4) は Codex が launcher を直接起動する経路にもそのまま効く (Issue #1602)。
 - Release asset のネットワーク取得。
-- 既存 worktree を新しい main の pin へ追従させる手段 (§3.2 未決)。
 
 ## 7. 受け入れ
 
