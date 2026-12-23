@@ -1,9 +1,10 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import YAML from "yaml";
+import { logicalName } from "../../src/shared/logical-scan.ts";
 import { RIGHT_ARM_LAYERS } from "../../src/vmodel-contract/application/contract-compiler.ts";
 import {
   lrgOk,
@@ -20,13 +21,17 @@ function gitShow(path: string): string {
   return execFileSync("git", ["show", `HEAD:${path}`], { encoding: "utf8" });
 }
 
+// 一時 repo は導入先の形 (本体の印が無い) なので、移動の前後とも論理名の置き場に書く。
+const CONTRACT = logicalName("docs/process/vmodel-contract.yaml");
+const REGISTRY = logicalName("docs/process/vmodel-layer-registry.yaml");
+
 function repoWith(registryText?: string): string {
   const root = mkdtempSync(join(tmpdir(), "lrg-"));
-  mkdirSync(join(root, "docs", "process"), { recursive: true });
+  mkdirSync(join(root, dirname(CONTRACT)), { recursive: true });
   const ok = lrgOk();
-  writeFileSync(join(root, "docs", "process", "vmodel-contract.yaml"), YAML.stringify(ok.contract));
+  writeFileSync(join(root, CONTRACT), YAML.stringify(ok.contract));
   if (registryText !== undefined) {
-    writeFileSync(join(root, "docs", "process", "vmodel-layer-registry.yaml"), registryText);
+    writeFileSync(join(root, REGISTRY), registryText);
   }
   return root;
 }
@@ -66,10 +71,7 @@ describe("vmodel layer registry doctor Red candidates", () => {
     const { loadLayerRegistryInputs } = await requireLayerRegistryLoader();
     const { checkLayerRegistry } = await requireLayerRegistryModule();
     const root = repoWith(gitShow("dev/docs/process/vmodel-layer-registry.yaml"));
-    writeFileSync(
-      join(root, "docs", "process", "vmodel-contract.yaml"),
-      gitShow("dev/docs/process/vmodel-contract.yaml"),
-    );
+    writeFileSync(join(root, CONTRACT), gitShow("dev/docs/process/vmodel-contract.yaml"));
     expect(checkLayerRegistry(loadLayerRegistryInputs(root))).toEqual({
       ok: true,
       findings: [],

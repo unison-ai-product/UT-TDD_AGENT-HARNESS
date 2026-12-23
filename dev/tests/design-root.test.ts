@@ -327,10 +327,7 @@ describe("V-model root dual candidate (issue #2237)", () => {
 
     // 移動前の不変: 写した path の def が無ければ、旧 path の def だけが対象で結果は変わらない。
     const preMove = analyzeDesignDocCrossIntegrity({
-      defs: [
-        def("FR-3", "dev/docs/test-design/harness/L9-integration/L9-integration-test-design.md"),
-        def("FR-2", "docs/design/harness/L6-function-design/other.md"),
-      ],
+      defs: [def("FR-3", oldPath), def("FR-2", "docs/design/harness/L6-function-design/other.md")],
       relations: [],
       catalog_entries: [
         {

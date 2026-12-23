@@ -183,7 +183,7 @@ describe("design doc owner lint: doctor check", () => {
       ok: false,
     });
     expect(checkDesignDocOwnerRepo(ok).ok).toBe(false);
-    const n = "dev/docs/design/harness/L6-function-design/n.md";
+    const n = logicalName("dev/docs/design/harness/L6-function-design/n.md");
     const grew = repo({ [n]: fm(""), [OWNER_BASELINE]: baseline([n]) });
     // 導入 PR (比較元なし) で、merge-base に無い新規文書を一覧に足しても通らない
     const intro = checkDesignDocOwnerRepo(grew, () => ({ previous: null, baseTreeDocs: [] }));

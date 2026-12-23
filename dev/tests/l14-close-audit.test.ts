@@ -7,6 +7,7 @@ import {
   l14CloseAuditMessages,
   loadL14CloseAuditDocs,
 } from "../../src/lint/l14-close-audit.ts";
+import { placedAuthoringSourcePath } from "../../src/shared/design-root.ts";
 import { logicalName } from "../../src/shared/logical-scan.ts";
 import { citedPathsOf, OLD_TESTS, withCitedTree } from "./support/cited-evidence-tree.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
@@ -253,5 +254,65 @@ describe("l14-close-audit", () => {
     ]);
     const row = result.rows.find((entry) => entry.item === "l11-uat-boundary");
     expect(row?.evidencePaths).toContain(missing);
+  });
+
+  const movedCitations = compliant.replace(
+    /`((?:docs|tests)\/[^`]+)`/g,
+    (_match, path: string) => `\`${placedAuthoringSourcePath(path) ?? path}\``,
+  );
+
+  it("CANDIDATE-U-LGTRANS-011: a record citing moved paths satisfies the required evidence", () => {
+    expect(analyzeCited("new", [], movedCitations).violations).toEqual([]);
+  });
+
+  it.each([
+    ["old", compliant, "tests/doctor.test.ts"],
+    ["new", movedCitations, "dev/tests/doctor.test.ts"],
+  ] as const)("CANDIDATE-U-LGTRANS-011: a dropped required citation is reported (%s)", (placement, record, cited) => {
+    const content = record.replace(`\`${cited}\`, `, "");
+    expect(content).not.toBe(record);
+    expect(analyzeCited(placement, [], content).violations).toEqual([
+      { file: "A.md", item: "system-foundation", reason: "missing_required_evidence_path" },
+    ]);
+  });
+
+  it("CANDIDATE-U-LGTRANS-012: a missing moved citation is not dropped", () => {
+    const missing = "dev/tests/not-there.test.ts";
+    const cells = "| l11-uat-boundary | L11 UAT boundary is explicit. | ";
+    const content = compliant.replace(cells, `${cells}\`package.json\`, \`${missing}\`, `);
+    const result = analyzeCited("new", [], content);
+    expect(result.violations).toEqual([
+      { file: "A.md", item: "l11-uat-boundary", reason: "missing_evidence_path" },
+    ]);
+  });
+
+  /** l11 の行の正常な引用に、`cited` を混ぜた記録。 */
+  const mixed = (cited: string) => {
+    const cells = "| l11-uat-boundary | L11 UAT boundary is explicit. | ";
+    return compliant.replace(cells, `${cells}\`package.json\`, \`${cited}\`, `);
+  };
+  const l11 = (reason: string) => [{ file: "A.md", item: "l11-uat-boundary", reason }];
+
+  it.each([
+    "./tests/not-there.test.ts",
+    "./dev/tests/not-there.test.ts",
+  ])("CANDIDATE-U-LGTRANS-012: a missing citation written as %s is not dropped", (cited) => {
+    expect(analyzeCited("new", [], mixed(cited)).violations).toEqual(l11("missing_evidence_path"));
+  });
+
+  it.each([
+    "../outside/x.ts",
+    "/abs/x.ts",
+    "C:/abs/x.ts",
+    "vendor/x.ts",
+  ])("CANDIDATE-U-LGTRANS-012: an uninterpretable citation %s is a violation", (cited) => {
+    expect(analyzeCited("new", [], mixed(cited)).violations).toEqual(
+      l11("unresolvable_evidence_path"),
+    );
+  });
+
+  it("CANDIDATE-U-LGTRANS-012: a ./ citation of an existing file and a command pass", () => {
+    const content = mixed("./src/doctor/index.ts`, `bun run test");
+    expect(analyzeCited("new", [], content).violations).toEqual([]);
   });
 });

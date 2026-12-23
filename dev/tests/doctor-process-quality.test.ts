@@ -45,7 +45,7 @@ describe("doctor process quality checks", () => {
         } else {
           expect(result.ok).toBe(false);
           expect(result.messages.join("\n")).toContain(
-            "required doc not created: " + logicalName(missingPath),
+            `required doc not created: ${logicalName(missingPath)}`,
           );
         }
       } finally {

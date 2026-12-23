@@ -22,11 +22,14 @@ function run(mutate: (reg: DsrRegister) => void) {
   return checkDiscrepancyRegister(reg);
 }
 
+// 一時 repo は導入先の形なので、台帳は論理名で置く。
+const REGISTER = logicalName("docs/process/l8-discrepancy-register.yaml");
+
 function repoWith(text?: string): string {
   const root = mkdtempSync(join(tmpdir(), "dsr-"));
-  mkdirSync(join(root, "docs", "process"), { recursive: true });
+  mkdirSync(join(root, dirname(REGISTER)), { recursive: true });
   if (text !== undefined) {
-    writeFileSync(join(root, "docs", "process", "l8-discrepancy-register.yaml"), text);
+    writeFileSync(join(root, REGISTER), text);
   }
   return root;
 }
@@ -173,9 +176,7 @@ describe("L8 discrepancy register (loader and doctor)", () => {
     expect(loadDiscrepancyRegister(repoWith(good))).toEqual(dsrOk());
     // 他の file (dev/docs/process 配下の別名) だけがある repo では読めない扱いになる (path 固定)。
     const other = repoWith();
-    const dir = dirname(logicalName("dev/docs/process/l8-discrepancy-register.yaml"));
-    mkdirSync(join(other, dir), { recursive: true });
-    writeFileSync(join(other, dir, "other.yaml"), good);
+    writeFileSync(join(other, dirname(REGISTER), "other.yaml"), good);
     expect(() => loadDiscrepancyRegister(other)).toThrow(DiscrepancyRegisterUnreadable);
     expect(() => loadDiscrepancyRegister(repoWith())).toThrow(DiscrepancyRegisterUnreadable);
     expect(() => loadDiscrepancyRegister(repoWith(": : [unclosed"))).toThrow(
