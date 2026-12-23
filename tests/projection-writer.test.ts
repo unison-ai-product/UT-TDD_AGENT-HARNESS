@@ -643,6 +643,7 @@ export function evaluateAgentGuard(input: { stage: string; route: string; model:
   });
 
   it("routes verification defect findings into refactor candidate lifecycle rows", () => {
+    const l8Design = "docs/test-design/harness/L8-integration-test-design.md";
     const repoRoot = mkdtempSync(join(tmpdir(), "ut-tdd-defect-routing-refactor-"));
     try {
       mkdirSync(join(repoRoot, "docs"), { recursive: true });
@@ -671,7 +672,7 @@ export function evaluateAgentGuard(input: { stage: string; route: string; model:
                 severity: "warn" as const,
                 message: "integration structure is weak; route through defect_routing to Refactor",
                 nodeId: "src/workflow/weak-module.ts#integration-structure-refactor",
-                evidencePath: "docs/test-design/harness/L8-integration-test-design.md",
+                evidencePath: l8Design,
               },
             ],
             ok: false,
@@ -695,7 +696,7 @@ export function evaluateAgentGuard(input: { stage: string; route: string; model:
           | undefined;
         expect(candidate).toMatchObject({
           kind: "verification-defect-routing",
-          path: "docs/test-design/harness/L8-integration-test-design.md",
+          path: l8Design,
           subject: "src/workflow/weak-module.ts#integration-structure-refactor",
           state: "open",
           linked_plan_id: "",
@@ -1763,6 +1764,7 @@ export function evaluateAgentGuard(input: { stage: string; route: string; model:
   });
 
   it("projects artifact progress rows as yellow until linked tests have passing runs", () => {
+    const coveredTest = "tests/covered.test.ts";
     const db = openHarnessDb(":memory:");
     try {
       const result = rebuildHarnessDb({
@@ -1772,15 +1774,9 @@ export function evaluateAgentGuard(input: { stage: string; route: string; model:
           nodes: [
             { id: "source:src/covered.ts", kind: "source", path: "src/covered.ts" },
             { id: "source:src/new-file.ts", kind: "source", path: "src/new-file.ts" },
-            { id: "test:tests/covered.test.ts", kind: "test", path: "tests/covered.test.ts" },
+            { id: `test:${coveredTest}`, kind: "test", path: coveredTest },
           ],
-          edges: [
-            {
-              from: "source:src/covered.ts",
-              to: "test:tests/covered.test.ts",
-              kind: "covered-by",
-            },
-          ],
+          edges: [{ from: "source:src/covered.ts", to: `test:${coveredTest}`, kind: "covered-by" }],
           verificationProfiles: [],
           findings: [],
         },
