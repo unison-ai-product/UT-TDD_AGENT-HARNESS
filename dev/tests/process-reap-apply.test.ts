@@ -338,6 +338,8 @@ describe.runIf(process.platform === "win32")("process reap — Windows の実プ
       "setInterval(() => {}, 1000)",
     ].map((script) =>
       spawn(process.execPath, ["-e", script], {
+        // 取り残しても snapshot を cwd で掴まないようにする (孫も引き継ぐ、#2868)。
+        cwd: tmpdir(),
         detached: true,
         stdio: "ignore",
         windowsHide: true,
