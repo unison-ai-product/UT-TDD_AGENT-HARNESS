@@ -1,6 +1,7 @@
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { GhPrMergePorts, MergeGateFacts } from "../../../src/feedback/review-merge-gate.ts";
+import type { GitChange } from "../../../src/github/git-diff.ts";
 import { noHoldFacts, noPocFacts, noPolicyFacts } from "../fixtures/merge-ports.ts";
 
 export const head = "a".repeat(40);
@@ -157,6 +158,7 @@ export function ports(
     readPolicyFacts: noPolicyFacts,
     readPocAdmissionFacts: noPocFacts,
     getPullRequest: input.getFacts ?? (() => facts()),
+    getPullRequestChanges: () => [],
     mergePullRequest: input.merge ?? (() => undefined),
     checkBaselineConflict: () => null,
   };
@@ -165,6 +167,7 @@ export function ports(
 export function seedRefactorReview(
   root: string,
   input: {
+    sourceCheckout?: boolean;
     headSha?: string;
     memoryId?: string;
     reviewRevision?: string;
@@ -172,6 +175,13 @@ export function seedRefactorReview(
     refactorJudgement?: string;
   } = {},
 ): void {
+  if (input.sourceCheckout !== false) {
+    writeFileSync(
+      join(root, "package.json"),
+      JSON.stringify({ utTdd: { artifactProfile: "source" } }),
+      "utf8",
+    );
+  }
   const reviewHead = input.headSha ?? head;
   const memoryId = input.memoryId ?? "review:465:refactor";
   const reviewRevision = input.reviewRevision ?? "review-refactor";
@@ -203,12 +213,12 @@ export function seedRefactorReview(
 }
 
 export function refactorPorts(
-  input: { changes?: () => unknown; getFacts?: () => MergeGateFacts; merge?: () => void } = {},
+  input: { changes?: () => GitChange[]; getFacts?: () => MergeGateFacts; merge?: () => void } = {},
 ): GhPrMergePorts {
   return {
     ...ports(input),
     getPullRequestChanges: input.changes ?? (() => [{ kind: "modified", path: "src/a.ts" }]),
-  } as never;
+  };
 }
 
 export function receipt(root: string): Record<string, unknown> {

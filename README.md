@@ -56,11 +56,8 @@ V-model / TDD ガバナンス、`doctor`、ハンドオーバー、provider ア�
 2. 入れたいリポジトリで、次を実行します (Windows の PowerShell でもそのまま使えるように、1 行で書いています)。`<consumer anchor>` には、その版の release notes にある consumer anchor (`sha256:...`) を入れてください。
 
 ```sh
-echo ".ut-tdd/" >> .git/info/exclude   # runtime の状態を git の差分に出さない
 node <フォルダ>/<版>.ut-tdd.mjs setup --solo --consumer-runtime-release <フォルダ> --expected-consumer-digest <consumer anchor>
 ```
-
-Windows PowerShell では、1 行目の代わりに `Add-Content -Encoding ascii .git/info/exclude ".ut-tdd/"` を使ってください (`>>` だと UTF-16 で書き込まれ、git が読めません)。
 
 setup は、asset の SHA-256 が consumer anchor と一致することを確かめてから、runtime を `.ut-tdd/` に入れます。
 一致しなければ (`consumer_runtime_anchor_mismatch`)、何も書かずに止まります。
@@ -81,15 +78,15 @@ setup の再実行は**非破壊**です。あなたが所有するファイル�
 > [!WARNING]
 > 最新の canary 版には、次の既知の制約があります。版ごとの変更点と解消状況は、各版の release notes を見てください。
 > - release asset から入れた環境では、`ut-tdd status` の更新通知が動きません。`update: check skipped (harness package.json unreadable)` と表示されます ([#867](https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/867))。
-> - 一度入れた runtime を、新しい版の asset で上書き (その場で更新) することはできません。setup が `consumer_runtime_update_unsupported` で止まり、元の版のまま残ります ([#930](https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/930))。新しい版へ移るには、[新しい clone へ入れ直す手順](docs/reference/setup-guide.md#新しい-clone-へ入れ直す手順) に従ってください。
+> - その場での版上げは main root で行います。linked worktree は旧版のまま残るので、`setup --worktree <path> --update` で切り替えます。専用の rollback command と、切り替え後の自動の rollback はありません ([#481](https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/481))。手で戻す手順は [セットアップガイド §3](docs/reference/setup-guide.md#戻し方) にあります。
 > - hybrid (Claude と Codex の併用) では、相手ランタイムの返事が、対話中のセッションに自動では届きません (Pack の Issue #13)。送る側は、返事を書いたあとに `ut-tdd memory add --notify-claude ...` で知らせてください (導入先の `AGENTS.md` にも同じ案内が入ります)。受け取る側が自分で気づく仕組みは、まだありません ([#1970](https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/1970))。
-> - 記録用 hook の所要時間が長い環境があります (Pack の Issue #12)。hook の上限は 30 秒に上げ、SessionStart の処理は軽くしました ([#1938](https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/1938))。ただし、hook の中身の軽量化は途中です ([#1057](https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/1057))。負荷の高い環境では、まだ上限を超えて cancel されることがあります。
+> - 記録用 hook の所要時間が長い環境があります (Pack の Issue #12)。hook の上限は 60 秒です。ただし、hook の中身の軽量化は途中です ([#1057](https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/1057))。負荷の高い環境では、まだ上限を超えて cancel されることがあります。
 
 ## 🔄 バージョン更新
 
 新しい版は、Pack の [Releases](https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS-Pack/releases) で公開します。変更点は、各版の release notes に書きます。
 新しい版を知るには、GitHub で Pack リポジトリを **Watch → Custom → Releases** に設定してください。公開したときに通知が届きます。
-その場での更新はできないため、新しい版へは入れ直します (上の「いまの版の制約」を見てください)。
+導入済みの runtime は、main root で新しい版の asset の setup を流すと、その場で版上げできます。手順、版上げの前に保存するもの、戻し方は [セットアップガイド §3](docs/reference/setup-guide.md#3-新しい版への対応) にあります。
 
 ## 🐞 バグ報告
 

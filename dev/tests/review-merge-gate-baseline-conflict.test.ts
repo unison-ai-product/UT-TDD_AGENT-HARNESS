@@ -255,6 +255,7 @@ function countingPorts(headSha: string): { ports: GhPrMergePorts; merges: () => 
       readHoldFacts: () => ({ prLabels: [], issues: [], unreadable: [], labelsReadable: true }),
       readPolicyFacts: () => ({ changedPaths: [], statuses: [] }),
       readPocAdmissionFacts: noPocFacts,
+      getPullRequestChanges: () => [],
       getPullRequest: () => ({
         pr: 465,
         headSha,

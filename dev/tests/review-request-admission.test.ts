@@ -190,6 +190,7 @@ function gate(head = HEAD) {
     ports: {
       readAdmission: () => ({ author: "alice", admitter: "bob" }),
       ...noGuardFacts,
+      getPullRequestChanges: () => [],
       getPullRequest: () => openPrFacts(PR, head),
       mergePullRequest: () => undefined,
       checkBaselineConflict: () => null,
