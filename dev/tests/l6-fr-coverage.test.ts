@@ -143,7 +143,7 @@ describe("L6 FR coverage (FR registry -> unit-level function spec)", () => {
 //       dev/docs/test-design/harness/L7-unit/L7-unit-test-design.md (U-FRCOV-007..023 表)
 // 入力は既存公開 API の `analyzeL6FrCoverage({ frIds, coverageText, repoRoot })` と
 // `loadFrUnitCoverageOracles(root)` のみ。退役状態・退役根拠・oracle 宣言・実 test は
-// fixture repoRoot の正規パス配下の文書から読まれる前提 (L6 契約が signature を変えないため)。
+// fixture repoRoot の正規パス配下の文書から読まれる前提 (L6 契約が signature を変えないため)。本体の印を付け、移動 (#2868) の前後の配置を読ませる。
 // 各 negative は「有効な双子 fixture が受理されること」を先に確かめ、その後に1条件だけ変えた
 // fixture が拒否されることを確かめる。現行実装は退役状態を読まず双子を拒否するので、
 // assertion (expect) まで届いて落ちる (import 不足・余分引数・setup 失敗による偽 Red ではない)。
@@ -252,9 +252,8 @@ function materialize(fx: RetFx): { docs: L6FrCoverageDocs; root: string } {
   const root = mkdtempSync(join(tmpdir(), "ut-tdd-fr-retire-"));
   tmpRoots.push(root);
   const put = (rel: string, text: string) => {
-    const path = join(root, rel);
-    mkdirSync(dirname(path), { recursive: true });
-    writeFileSync(path, text, "utf8");
+    mkdirSync(dirname(join(root, rel)), { recursive: true });
+    writeFileSync(join(root, rel), text, "utf8");
   };
   const stateCols = fx.frState === undefined ? "" : ` ${fx.frState} | ${fx.ref ?? ""} |`;
   put(
@@ -279,6 +278,7 @@ function materialize(fx: RetFx): { docs: L6FrCoverageDocs; root: string } {
     if (fx.refBodies?.[rel] !== undefined) continue;
     put(rel, `# fixture\n\n${headings.map((h) => `## ${h}\n\n本文\n`).join("\n")}`);
   }
+  put("package.json", '{"utTdd":{"artifactProfile":"source"}}');
   for (const [rel, text] of Object.entries(fx.testFiles)) put(rel, text);
   put(fx.specRel, fx.specText);
   const coverageText = [

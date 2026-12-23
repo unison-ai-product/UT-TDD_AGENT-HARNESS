@@ -79,6 +79,8 @@ function writeL6CompletionFixture(
   root: string,
   options: { docs: FixtureL6Doc[]; l7Docs: FixtureL7Doc[]; plans?: boolean },
 ): void {
+  // harness の文書の fixture なので本体の印を付け、移動 (#2868) の前後どちらの配置も読ませる。
+  writeFixtureFile(root, "package.json", '{"utTdd":{"artifactProfile":"source"}}');
   for (const doc of options.docs) {
     writeFixtureFile(
       root,

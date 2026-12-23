@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { evaluateStaticGate } from "../../src/gate/static.ts";
 import * as consumerTrace from "../../src/lint/consumer-trace.ts";
 import { lintG3Trace } from "../../src/lint/g3-trace.ts";
+import { logicalName } from "../../src/shared/logical-scan.ts";
 import { writeFixtureDoc } from "./support/consumer-g1-screen-fixtures.ts";
 import { createTraceGateFixture } from "./support/g1-g3-trace-fixture.ts";
 import { placedRepoPath } from "./support/placed-repo-path.ts";
@@ -281,7 +282,7 @@ describe("consumer G3-trace document absence (issue #972)", () => {
     expect(lintG3Trace(fixtureHarness(path))).toEqual({
       ok: false,
       messages: [
-        `g3-trace - violation: required docs could not be read (Error: required doc not created: ${path})`,
+        `g3-trace - violation: required docs could not be read (Error: required doc not created: ${logicalName(path)})`,
       ],
     });
   });
