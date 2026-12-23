@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const state = vi.hoisted(() => ({
   register: { schema_version: "ut-tdd.l8-discrepancy-register/v1", discrepancies: [] as unknown[] },
   finalStage: true,
+  slotPassed: true,
 }));
 
 vi.mock("../src/vmodel-contract/adapters/yaml-contract-loader.ts", () => ({
@@ -32,6 +33,9 @@ vi.mock("../src/lint/g10-ux-workflow.ts", () => ({
   analyzeG10UxWorkflow: () => ({ ok: true }),
   g10UxWorkflowMessages: () => ["ux-workflow"],
 }));
+vi.mock("../src/gate/right-arm-static.ts", () => ({
+  evaluateRightArmStaticGate: () => ({ passed: state.slotPassed, messages: ["right-arm-slot"] }),
+}));
 
 import { evaluateStaticGate } from "../src/gate/static.ts";
 import { dsrOk } from "./support/discrepancy-register-fixture.ts";
@@ -40,6 +44,7 @@ describe("layer-gate-transition final v2 static dispatch", () => {
   beforeEach(() => {
     state.register = dsrOk();
     state.finalStage = true;
+    state.slotPassed = true;
   });
 
   it("CANDIDATE-U-LGTRANS-007: path-only v2 keeps old G8 integration dispatch", () => {
@@ -68,5 +73,15 @@ describe("layer-gate-transition final v2 static dispatch", () => {
     const result = evaluateStaticGate({ gate, repoRoot: process.cwd() });
     expect(result.passed).toBe(true);
     expect(result.messages).toContain(expected);
+    expect(result.messages).toContain("right-arm-slot");
+  });
+
+  it("CANDIDATE-U-LGTRANS-017/018/019: workflow green cannot hide a missing right-arm slot", () => {
+    state.slotPassed = false;
+    for (const gate of ["G9", "G10", "G11"]) {
+      const result = evaluateStaticGate({ gate, repoRoot: process.cwd() });
+      expect(result.passed, gate).toBe(false);
+      expect(result.messages).toContain("right-arm-slot");
+    }
   });
 });

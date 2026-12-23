@@ -6,6 +6,8 @@ import {
   validateG8IntegrationEvidenceManifest,
 } from "../lint/g8-integration-workflow.ts";
 import { readGateAssetText } from "../lint/gate-confirm.ts";
+import { loadDiscrepancyRegister } from "../vmodel-contract/adapters/discrepancy-register-loader.ts";
+import { checkDiscrepancyRegister } from "../vmodel-contract/application/discrepancy-register.ts";
 import { fmValue, REQUIRED_L2_SCREEN_COLUMNS, tableCells } from "../lint/shared.ts";
 import {
   type HMoveContractCheckInput,
@@ -41,6 +43,7 @@ interface CheckManifestInput {
   caseIds: ReadonlySet<string>;
   g11RequirementIds?: ReadonlySet<string>;
   deferCaseIdField: "it_id" | "st_id" | "uxv_id" | "uat_id" | "at_id" | "smoke_id" | "ot_id";
+  sourceGate: string;
   violations: string[];
 }
 
@@ -1241,6 +1244,7 @@ function checkManifest({
   caseIds,
   g11RequirementIds,
   deferCaseIdField,
+  sourceGate,
   violations,
 }: CheckManifestInput): { mandatoryIds: Set<string>; deferredIds: Set<string> } {
   const path = manifestPath(repoRoot, absolutePath);
@@ -1256,22 +1260,22 @@ function checkManifest({
     return { mandatoryIds: new Set(), deferredIds: new Set() };
   }
   const evidence =
-    obligation.gate === "G11"
+    sourceGate === "G11"
       ? parseG11EvidenceManifest(path, parsed)
-      : obligation.gate === "G12"
+      : sourceGate === "G12"
         ? parseG12EvidenceManifest(path, parsed)
-        : obligation.gate === "G13"
+        : sourceGate === "G13"
           ? parseG13EvidenceManifest(path, parsed)
-          : obligation.gate === "G14"
+          : sourceGate === "G14"
             ? parseG14EvidenceManifest(path, parsed)
-            : obligation.gate === "G10"
+            : sourceGate === "G10"
               ? parseG10EvidenceManifest(path, parsed)
-              : obligation.gate === "G9"
+              : sourceGate === "G9"
                 ? parseG9EvidenceManifest(path, parsed)
                 : parseG8IntegrationEvidenceManifest(path, parsed);
   violations.push(
     ...validateG8IntegrationEvidenceManifest(evidence, repoRoot, {
-      gate: obligation.gate,
+      gate: sourceGate,
       schemaVersion: `${basename(evidenceDirectory)}-evidence-v1`,
       doctorCheck: `${basename(evidenceDirectory)}-workflow`,
     }),
@@ -1300,7 +1304,7 @@ function checkManifest({
       violations.push(`${path}: missing artifact ${key}`);
     }
   }
-  if (obligation.gate === "G11") {
+  if (sourceGate === "G11") {
     validateG11Artifacts({
       repoRoot,
       manifestPath: path,
@@ -1308,18 +1312,18 @@ function checkManifest({
       requirementIds: g11RequirementIds ?? new Set(),
       violations,
     });
-  } else if (obligation.gate === "G12") {
+  } else if (sourceGate === "G12") {
     checkG12Artifacts({ repoRoot, manifestPath: path, artifacts, violations });
-  } else if (obligation.gate === "G13") {
+  } else if (sourceGate === "G13") {
     checkG13Artifacts({ repoRoot, manifestPath: path, artifacts, violations });
-  } else if (obligation.gate === "G14") {
+  } else if (sourceGate === "G14") {
     checkG14Artifacts({ repoRoot, manifestPath: path, artifacts, violations });
   }
   return { mandatoryIds, deferredIds };
 }
 
 function loadRightArmSlot(
-  key: string,
+  sourceGate: string,
   repoRoot: string,
   obligation: CompiledVerificationObligation,
 ): [string, string] {
@@ -1332,8 +1336,9 @@ function loadRightArmSlot(
     G13: [() => g13SlotContent(repoRoot, obligation), "DOC-L13-PRODUCTION-OBSERVATION"],
     G14: [() => g14SlotContent(repoRoot), G14_STATIC_SLOT.docTypeId],
   } as const;
-  const definition = definitions[key as keyof typeof definitions];
-  if (!definition) throw new Error(`right-arm-static - violation: no slot definition for ${key}`);
+  const definition = definitions[sourceGate as keyof typeof definitions];
+  if (!definition)
+    throw new Error(`right-arm-static - violation: no slot definition for ${sourceGate}`);
   const [readSlot, docTypeId] = definition;
   return [readSlot() ?? "", docTypeId];
 }
@@ -1437,6 +1442,7 @@ function validateRightArmEvidence(input: {
       caseIds,
       g11RequirementIds,
       deferCaseIdField,
+      sourceGate: key,
       violations,
     });
     for (const id of [...manifestResult.mandatoryIds, ...manifestResult.deferredIds])
@@ -1490,6 +1496,20 @@ export function evaluateRightArmStaticGate(
       ? hMoveContractSourceText(hMoveCheck)
       : readGateAssetText(repoRoot, VMODEL_CONTRACT_PATH),
   );
+  const finalV2 =
+    registry.contractRevision === "ut-tdd.vmodel-contract/v2" &&
+    registry.pairExceptions.some((exception) => exception.layer === "L12");
+  if (finalV2 && key === "G8") {
+    const result = checkDiscrepancyRegister(loadDiscrepancyRegister(repoRoot));
+    return {
+      passed: result.ok,
+      messages: result.ok
+        ? [`l8-discrepancy-gate - ok (${result.count} entries)`]
+        : result.findings.map((finding) => `l8-discrepancy-gate - violation: ${finding}`),
+    };
+  }
+  const sourceGate =
+    finalV2 && key === "G9" ? "G8" : finalV2 && key === "G10" ? "G9" : finalV2 && key === "G11" ? "G10" : key;
   const obligation = registry.obligations.find((entry) => entry.gate === key);
   if (!obligation)
     return {
@@ -1497,11 +1517,17 @@ export function evaluateRightArmStaticGate(
       messages: [`right-arm-static - violation: contract has no obligation for ${key}`],
     };
   const violations: string[] = [];
-  const slot = loadRightArmSlot(key, repoRoot, obligation);
+  const slot = loadRightArmSlot(sourceGate, repoRoot, obligation);
   if (!slot[0]) violations.push(`missing slot ${slot[1]}`);
-  const cases = validateRightArmCases({ key, repoRoot, obligation, content: slot[0], violations });
+  const cases = validateRightArmCases({
+    key: sourceGate,
+    repoRoot,
+    obligation,
+    content: slot[0],
+    violations,
+  });
   const manifestCount = validateRightArmEvidence({
-    key,
+    key: sourceGate,
     repoRoot,
     obligation,
     caseIds: cases[0],

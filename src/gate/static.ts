@@ -336,11 +336,16 @@ function evaluateHarnessEvidenceGate(
         result = analyzeG10UxWorkflow(withHMoveResolver(loadG10UxWorkflowInput(repoRoot)));
         messages = g10UxWorkflowMessages(result);
       }
+      const slotResult = evaluateRightArmStaticGate(key, repoRoot, input.hMoveCheck);
       return {
         gate: input.gate,
         applicable: true,
-        passed: result.ok,
-        messages: [...messages, `未判定 (review): ${obligation.approvalRole}`],
+        passed: result.ok && slotResult.passed,
+        messages: [
+          ...messages,
+          ...slotResult.messages,
+          `未判定 (review): ${obligation.approvalRole}`,
+        ],
       };
     }
   }
