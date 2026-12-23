@@ -2391,7 +2391,7 @@
       "lane": "control",
       "transcript": {
         "runtime": "claude-code",
-        "path": "C:/Users/micro/.claude/projects/c--dev-UT-TDD-agent-harness/46291895-81be-4a51-8b5c-f576a3a4ff2c.jsonl",
+        "path": "~/.claude/projects/c--dev-UT-TDD-agent-harness/46291895-81be-4a51-8b5c-f576a3a4ff2c.jsonl",
         "session_id": "46291895-81be-4a51-8b5c-f576a3a4ff2c"
       },
       "quotes": [
