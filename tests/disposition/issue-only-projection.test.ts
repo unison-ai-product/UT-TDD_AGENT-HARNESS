@@ -12,6 +12,7 @@ import {
   resolveCanonicalTarget,
   type TargetKind,
 } from "../../src/disposition/domain/target-resolver.ts";
+import { dualRootDirs } from "../../src/shared/dual-root-docs.ts";
 import { openHarnessDb } from "../../src/state-db/index.ts";
 import { migrate } from "../../src/state-db/migration.ts";
 import { projectVmodelAuthoring } from "../../src/state-db/vmodel-projections.ts";
@@ -226,25 +227,29 @@ function createIssueOnlyFixture(): string {
   const snapshotRoot = headSnapshotRoot();
   const fixtureRoot = mkdtempSync(join(tmpdir(), "ut-1375-issue-only-projection-"));
   try {
-    const plansRoot = join(snapshotRoot, "docs", "plans");
-    cpSync(join(snapshotRoot, "docs"), join(fixtureRoot, "docs"), {
-      recursive: true,
-      filter: (source) => source !== plansRoot && !source.startsWith(`${plansRoot}${sep}`),
-    });
+    // 文書は旧配置 (docs/) と移動後 (dev/docs/) に分かれ得るので、実在する root を両方写す。
+    const docRoots = dualRootDirs("docs").filter((dir) => existsSync(join(snapshotRoot, dir)));
+    for (const dir of docRoots) {
+      const plansRoot = join(snapshotRoot, dir, "plans");
+      cpSync(join(snapshotRoot, dir), join(fixtureRoot, dir), {
+        recursive: true,
+        filter: (source) => source !== plansRoot && !source.startsWith(`${plansRoot}${sep}`),
+      });
+    }
     const makeDirectoriesWritable = (directory: string): void => {
       chmodSync(directory, 0o755);
       for (const entry of readdirSync(directory, { withFileTypes: true })) {
         if (entry.isDirectory()) makeDirectoriesWritable(join(directory, entry.name));
       }
     };
-    makeDirectoriesWritable(join(fixtureRoot, "docs"));
+    for (const dir of docRoots) makeDirectoriesWritable(join(fixtureRoot, dir));
     const issueOnlyLedgerFile = join(fixtureRoot, "docs/governance/vmodel-item-target-ledger.md");
     const originalLedger = readFileSync(issueOnlyLedgerFile, "utf8");
     if (!/\|\s*判断理由\s*\|\s*issue\s*\|/.test(originalLedger)) {
       throw new Error("issue-only fixture requires the issue header");
     }
     execFileSync("git", ["init", "--quiet"], { cwd: fixtureRoot, stdio: "ignore" });
-    execFileSync("git", ["add", "--", "docs"], { cwd: fixtureRoot, stdio: "ignore" });
+    execFileSync("git", ["add", "--", ...docRoots], { cwd: fixtureRoot, stdio: "ignore" });
     execFileSync(
       "git",
       [
