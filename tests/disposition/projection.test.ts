@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import {
   chmodSync,
   cpSync,
+  existsSync,
   lstatSync,
   mkdirSync,
   mkdtempSync,
@@ -431,17 +432,23 @@ function clear(db: ReturnType<typeof openHarnessDb>): void {
 function createDocsGitFixture(fixtureOptions: { ensureTracked?: string }): string {
   const root = mkdtempSync(join(tmpdir(), "ut-t1-disposition-target-fixture-"));
   const plansRoot = join(repoRoot, "docs", "plans");
-  cpSync(join(repoRoot, "docs"), join(root, "docs"), {
-    recursive: true,
-    filter: (source) => source !== plansRoot && !source.startsWith(`${plansRoot}${sep}`),
-  });
+  // 文書の root は配置で変わる (再編後は dev/docs と product/parts/templates)。在るものを全部写す。
+  const documentRoots = ["docs", "dev/docs", "product/parts/templates"].filter((path) =>
+    existsSync(join(repoRoot, path)),
+  );
+  for (const path of documentRoots) {
+    cpSync(join(repoRoot, path), join(root, path), {
+      recursive: true,
+      filter: (source) => source !== plansRoot && !source.startsWith(`${plansRoot}${sep}`),
+    });
+  }
   const makeDirectoriesWritable = (directory: string): void => {
     chmodSync(directory, 0o755);
     for (const entry of readdirSync(directory, { withFileTypes: true })) {
       if (entry.isDirectory()) makeDirectoriesWritable(join(directory, entry.name));
     }
   };
-  makeDirectoriesWritable(join(root, "docs"));
+  for (const path of documentRoots) makeDirectoriesWritable(join(root, path));
   const legacyPlanPath = "docs/plans/PLAN-L7-417-source-disposition-profile-projection.md";
   const destination = join(root, legacyPlanPath);
   mkdirSync(dirname(destination), { recursive: true });
@@ -473,7 +480,7 @@ function createDocsGitFixture(fixtureOptions: { ensureTracked?: string }): strin
   }
   execFileSync("git", ["init", "--quiet"], { cwd: root, stdio: "ignore" });
   writeFileSync(join(root, ".gitignore"), "/.ut-tdd/logs/feedback-lifecycle.jsonl\n", "utf8");
-  execFileSync("git", ["-c", "core.autocrlf=false", "add", "docs", ".gitignore"], {
+  execFileSync("git", ["-c", "core.autocrlf=false", "add", ...documentRoots, ".gitignore"], {
     cwd: root,
     stdio: "ignore",
   });
