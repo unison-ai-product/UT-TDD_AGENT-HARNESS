@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { resolveDualRootFile } from "../shared/dual-root-docs.ts";
-import { logicalName } from "../shared/logical-scan.ts";
+import { logicalCommand, logicalName } from "../shared/logical-scan.ts";
 import { LEGACY_SOURCE_REPO } from "./personal-path.ts";
 import { ALLOWED_NODE_SCRIPTS } from "./runtime-portability-script-policy.ts";
 import { normalizePath } from "./shared.ts";
@@ -35,7 +35,18 @@ const ALLOWED_SCRIPT_WRAPPERS = new Set(
   ["scripts/ut-tdd", "scripts/ut-tdd.ps1", VITEST_SNAPSHOT_RUNNER].map(logicalName),
 );
 const APPROVED_NODE_SCRIPTS = new Set([...ALLOWED_NODE_SCRIPTS].map(logicalName));
-const VITEST_ENTRYPOINT = /\b(?:vitest\s+run|scripts[\\/]run-vitest-snapshot\.ts)\b/;
+const NODE_BUILDER = logicalName("scripts/build-node.mjs");
+
+function runsVitest(script: string): boolean {
+  const command = logicalCommand(script);
+  return /\bvitest\s+run\b/.test(command) || command.includes(VITEST_SNAPSHOT_RUNNER);
+}
+
+function runsNodeBuilder(script: string): boolean {
+  return [...logicalCommand(script).matchAll(/\bnode\s+(\S+)/g)].some(
+    ([, path]) => path === NODE_BUILDER,
+  );
+}
 
 function usesVitestEntrypoint(
   script: string | undefined,
@@ -43,9 +54,9 @@ function usesVitestEntrypoint(
 ): boolean {
   // The source npm alias is allowed only when its target invokes the snapshot runner.
   return (
-    VITEST_ENTRYPOINT.test(script ?? "") ||
+    runsVitest(script ?? "") ||
     (script === "npm run test:vitest-snapshot" &&
-      VITEST_ENTRYPOINT.test(scripts?.["test:vitest-snapshot"] ?? ""))
+      runsVitest(scripts?.["test:vitest-snapshot"] ?? ""))
   );
 }
 // git client-side hook entrypoints (PLAN-L7-260 §4, PLAN-L7-424 Step 2 が想定する置き場)。
@@ -265,7 +276,7 @@ function packageViolations(doc: RuntimePortabilityDoc | undefined): RuntimePorta
       "Node runtime contract must declare the Node engine (PLAN-L7-462 step 3).",
     );
   }
-  if (!/\bnode\s+scripts[\\/]build-node\.mjs\b/.test(pkg.scripts?.build ?? "")) {
+  if (!runsNodeBuilder(pkg.scripts?.build ?? "")) {
     report("package-missing-compiled-build", "Build script must invoke the sealed Node builder.");
   }
   const binPath = typeof pkg.bin === "string" ? pkg.bin : pkg.bin?.["ut-tdd"];
@@ -286,7 +297,8 @@ function packageViolations(doc: RuntimePortabilityDoc | undefined): RuntimePorta
   }
   for (const lane of REQUIRED_TEST_LANES) {
     const script = pkg.scripts?.[lane.script];
-    const complete = lane.includes.every((argument) => script?.includes(argument));
+    const command = logicalCommand(script ?? "");
+    const complete = lane.includes.every((argument) => command.includes(logicalCommand(argument)));
     if (!usesVitestEntrypoint(script, pkg.scripts) || !complete) report(lane.rule, lane.message);
   }
   return violations;
