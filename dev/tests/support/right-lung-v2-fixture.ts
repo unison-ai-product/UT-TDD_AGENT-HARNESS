@@ -40,7 +40,7 @@ export function layerOf(contract: RightLungContract, id: string): Entry {
 
 export function v1Contract(): RightLungContract {
   return YAML.parse(
-    readFileSync(new URL("../fixtures/vmodel-contract-v1.yaml", import.meta.url), "utf8"),
+    readFileSync(resolve(process.cwd(), "dev/tests/fixtures/vmodel-contract-v1.yaml"), "utf8"),
   );
 }
 
