@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { citedPathExists } from "../shared/design-root.ts";
+import { logicalName } from "../shared/logical-scan.ts";
 
 export type L14CloseAuditStatus =
   | "closed"
@@ -306,7 +307,9 @@ export function analyzeL14CloseAudit(
       }
       const requiredPaths =
         REQUIRED_EVIDENCE_BY_ITEM[item as (typeof EXPECTED_ITEMS)[number]] ?? [];
-      if (requiredPaths.some((path) => !paths.includes(path))) {
+      // 記録が移動後の path を引用しても、同じ必須の証跡として数える。
+      const citedNames = paths.map(logicalName);
+      if (requiredPaths.some((path) => !citedNames.includes(logicalName(path)))) {
         violations.push({ file: doc.file, item, reason: "missing_required_evidence_path" });
       }
       const requiredBoundary =

@@ -117,7 +117,7 @@ describe("二重参照と root の推測をしない (CANDIDATE-U-HPG-057)", () 
   it("既定 path は変換器が自動で書き換える分類だけになり、止める分類は 0 件", () => {
     const file = LEDGER.replace(/[^/]+$/u, "check.mjs");
     const names = [
-      ...checkScriptSource().matchAll(/"(docs\/governance\/candidates\/[^"]+)"/gu),
+      ...checkScriptSource().matchAll(/"((?:dev\/)?docs\/governance\/candidates\/[^"]+)"/gu),
     ].map((match) => String(match[1]));
     expect(names).toHaveLength(4);
     const moves = names.map((from) => ({ from, to: `dev/${from}`, kind: "file" as const }));

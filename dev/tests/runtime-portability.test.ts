@@ -9,6 +9,7 @@ import {
   type RuntimePortabilityDoc,
 } from "../../src/lint/runtime-portability.ts";
 import { runtimePortabilityMessages } from "../../src/lint/runtime-portability-messages.ts";
+import { analyzeHarnessDocs } from "./support/runtime-portability-docs.ts";
 
 const validDocs: RuntimePortabilityDoc[] = [
   {
@@ -54,7 +55,7 @@ const validDocs: RuntimePortabilityDoc[] = [
 
 describe("runtime-portability lint", () => {
   it("U-RPORT-001: accepts sealed Node core with Node types and thin wrappers", () => {
-    const result = analyzeRuntimePortability(validDocs);
+    const result = analyzeHarnessDocs(validDocs);
 
     expect(result.ok).toBe(true);
     expect(runtimePortabilityMessages(result)[0]).toContain("OK");
@@ -69,7 +70,7 @@ describe("runtime-portability lint", () => {
       "dev/scripts/pack-canary-published-input.mjs",
     ];
     const unknown = "dev/scripts/pack-canary-unapproved.mjs";
-    const result = analyzeRuntimePortability([
+    const result = analyzeHarnessDocs([
       ...validDocs,
       ...[...paths, unknown].map((path) => ({ path, text: "export {};" })),
     ]);
@@ -79,7 +80,7 @@ describe("runtime-portability lint", () => {
   });
 
   it("U-RPORT-002: rejects Python/Bash runtime files and shell-specific core dispatch", () => {
-    const result = analyzeRuntimePortability([
+    const result = analyzeHarnessDocs([
       ...validDocs,
       { path: "src/runtime/legacy.py", text: "print('legacy')" },
       { path: ".claude/hooks/guard.sh", text: "python3 guard.py" },
@@ -112,7 +113,7 @@ describe("runtime-portability lint", () => {
     delete pkg.scripts?.["test:db"];
     delete pkg.scripts?.["test:cli"];
 
-    const result = analyzeRuntimePortability([
+    const result = analyzeHarnessDocs([
       ...validDocs.filter((doc) => doc.path !== "package.json"),
       { path: "package.json", text: JSON.stringify(pkg) },
     ]);
@@ -129,7 +130,7 @@ describe("runtime-portability lint", () => {
   });
 
   it("U-RPORT-003: rejects package/tsconfig drift that weakens TS runtime guarantees", () => {
-    const result = analyzeRuntimePortability([
+    const result = analyzeHarnessDocs([
       { path: "package.json", text: JSON.stringify({ type: "commonjs", scripts: {} }) },
       { path: "tsconfig.json", text: JSON.stringify({ compilerOptions: { strict: false } }) },
       { path: "src/state-db/index.ts", text: 'nodeRequire("bun:sqlite");' },
@@ -152,14 +153,14 @@ describe("runtime-portability lint", () => {
   });
 
   it("U-RPORT-015: node:sqlite alone satisfies the inverted primary-driver contract", () => {
-    const result = analyzeRuntimePortability([
+    const result = analyzeHarnessDocs([
       { path: "src/state-db/index.ts", text: 'nodeRequire("node:sqlite");' },
     ]);
     expect(result.violations.map((v) => v.rule)).not.toContain("sqlite-driver-fallback-missing");
   });
 
   it("U-RPORT-016: fail-closes new bun spawn / bun: import / Bun global outside the debt allowlist (PLAN-L7-462 step 3, AC-3)", () => {
-    const result = analyzeRuntimePortability([
+    const result = analyzeHarnessDocs([
       { path: "src/new-module.ts", text: 'spawnSync("bun", ["src/cli.ts"]);' },
       { path: "dev/scripts/new-tool.ts", text: 'import { Database } from "bun:sqlite";' },
       { path: ".claude/hooks/new-hook.ts", text: "await Bun.write(target, data);" },
@@ -214,7 +215,7 @@ describe("runtime-portability lint", () => {
   it("U-RPORT-017: debt allowlist stays scoped to the frozen fixture sites (no permanent bypass surface)", () => {
     // 例外サイトは Issue #134 debt として PLAN-L7-462 freeze が帰属した実ファイルに限る。
     // 別 path が同名 suffix でも bypass しないこと (path 完全一致)。
-    const result = analyzeRuntimePortability([
+    const result = analyzeHarnessDocs([
       { path: "src/cli/other-distribution.ts", text: 'execFileSync("bun", ["--version"]);' },
       { path: "src/state-db/other-index.ts", text: 'nodeRequire("bun:sqlite");' },
     ]);
@@ -229,7 +230,7 @@ describe("runtime-portability lint", () => {
   it("U-RPORT-018: allowlisted files fail-close when a new site exceeds the pinned debt count (blind review A-2')", () => {
     // 収載 path でも pin (現 debt 行数) を超えた行は違反になる — file 単位の素通しを作らない。
     const twoProbes = 'execFileSync("bun", ["--version"]);\nspawnSync("bun", ["x"]);\n';
-    const result = analyzeRuntimePortability([
+    const result = analyzeHarnessDocs([
       // src/cli/distribution.ts の spawn pin は 2。pin 内 2 行 + 追加 1 行 → 追加行のみ違反。
       {
         path: "src/cli/distribution.ts",
@@ -267,7 +268,7 @@ describe("runtime-portability lint", () => {
     };
     pkg.bin = { "ut-tdd": "./dist/ut-tdd" };
 
-    const result = analyzeRuntimePortability([
+    const result = analyzeHarnessDocs([
       ...validDocs.filter((doc) => doc.path !== "package.json"),
       { path: "package.json", text: JSON.stringify(pkg) },
     ]);
@@ -314,7 +315,7 @@ describe("runtime-portability lint", () => {
   it("U-RPORT-006: rejects legacy runtime markers in product runtime surfaces", () => {
     const legacyName = ["he", "lix"].join("");
     const legacyEnv = ["HE", "LIX_CODEX_BIN"].join("");
-    const result = analyzeRuntimePortability([
+    const result = analyzeHarnessDocs([
       ...validDocs,
       {
         path: "src/runtime/adapter.ts",
@@ -342,7 +343,7 @@ describe("runtime-portability lint", () => {
   });
 
   it("U-RPORT-010: accepts the tracked git-hooks entrypoints (PLAN-L7-260 §4 / PLAN-L7-424)", () => {
-    const result = analyzeRuntimePortability([
+    const result = analyzeHarnessDocs([
       ...validDocs,
       {
         path: "dev/scripts/git-hooks/pre-push",
@@ -358,7 +359,7 @@ describe("runtime-portability lint", () => {
   });
 
   it("U-RPORT-011: still rejects unrecognized files under dev/scripts/git-hooks/", () => {
-    const result = analyzeRuntimePortability([
+    const result = analyzeHarnessDocs([
       ...validDocs,
       { path: "dev/scripts/git-hooks/other.sh", text: "#!/usr/bin/env bash\necho hi\n" },
     ]);
@@ -368,7 +369,7 @@ describe("runtime-portability lint", () => {
   });
 
   it("U-RPORT-012: rejects a git-hooks pre-push that reintroduces Python dispatch", () => {
-    const result = analyzeRuntimePortability([
+    const result = analyzeHarnessDocs([
       ...validDocs,
       {
         path: "dev/scripts/git-hooks/pre-push",
@@ -387,7 +388,7 @@ describe("runtime-portability lint", () => {
   });
 
   it("U-RPORT-013: rejects a git-hooks pre-push that stops dispatching to the node scanner", () => {
-    const result = analyzeRuntimePortability([
+    const result = analyzeHarnessDocs([
       ...validDocs,
       { path: "dev/scripts/git-hooks/pre-push", text: "#!/usr/bin/env bash\necho no-op\n" },
       {
@@ -401,7 +402,7 @@ describe("runtime-portability lint", () => {
   });
 
   it("U-RPORT-014: rejects a git-hooks scanner that reimplements detection instead of reusing src/lint/secret-scan.ts", () => {
-    const result = analyzeRuntimePortability([
+    const result = analyzeHarnessDocs([
       ...validDocs,
       {
         path: "dev/scripts/git-hooks/pre-push",

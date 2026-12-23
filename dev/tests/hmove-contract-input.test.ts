@@ -2,17 +2,20 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { verifyHMoveContractInput } from "../../src/restructure/hmove-contract-input.ts";
+import { dualRootDirs } from "../../src/shared/dual-root-docs.ts";
+import { preMoveContractBytes } from "./support/hmove-static-route-fixture.ts";
 import { GitRepo } from "./support/restructure-tree-hash-fixture.ts";
 
 const tablePath =
   "docs/governance/candidates/v4-roadmap/migration/issue2234-move-table-production-r2.json";
-const contractPath = "dev/docs/process/vmodel-contract.yaml";
+// 移動前の契約の path。再編の変換でこの file の文字列が変わっても、移動前の名前を指す。
+const contractPath = dualRootDirs("dev/docs/process/vmodel-contract.yaml")[0];
 const tableBytes = readFileSync(tablePath);
-const sourceBytes = readFileSync(contractPath);
 const moveTable = JSON.parse(tableBytes.toString("utf8")) as {
   base_commit: string;
   moves: Array<{ from: string; to: string; kind: string }>;
 };
+const sourceBytes = preMoveContractBytes(moveTable);
 const _tableDigest = `sha256:${createHash("sha256").update(tableBytes).digest("hex")}`;
 const movedContractPath = movePath(contractPath);
 

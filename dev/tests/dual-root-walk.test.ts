@@ -12,6 +12,7 @@ import { loadImplPlanTraceInput } from "../../src/lint/impl-plan-trace.ts";
 import { collectDeclarationSitesUnder } from "../../src/lint/oracle-declaration-table.ts";
 import { checkPlacementAt, loadPlacementFiles } from "../../src/lint/record-placement-inputs.ts";
 import { placedDocId } from "../../src/shared/dual-root-docs.ts";
+import { logicalName } from "../../src/shared/logical-scan.ts";
 import {
   createPairRetirementGitFixture,
   designDoc,
@@ -165,7 +166,7 @@ describe("#2876 A2 dual-root walk", () => {
   });
 
   it("CANDIDATE-U-DRWALK-005 design-doc-owner の猶予一覧は旧配置の path のまま移動後の文書に当たる", () => {
-    const oldPath = "dev/docs/design/harness/L6-function-design/widget.md";
+    const oldPath = logicalName("dev/docs/design/harness/L6-function-design/widget.md");
     const result = checkDesignDocOwners({
       docs: [{ path: `dev/${oldPath}`, text: "# owner 無し\n" }],
       config: { grandfathered: [oldPath], previousGrandfathered: [oldPath], baseTreeDocs: [] },

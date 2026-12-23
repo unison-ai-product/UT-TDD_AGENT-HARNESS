@@ -12,6 +12,7 @@ import {
 } from "../../src/restructure/reference-codemod.ts";
 import { classifyContractOccurrence } from "../../src/restructure/reference-contract-classification.ts";
 import { scanReferences } from "../../src/restructure/reference-scan.ts";
+import { singleLogicalRoot } from "../../src/shared/logical-roots.ts";
 
 function git(root: string, args: readonly string[]): Buffer {
   return execFileSync("git", ["-C", root, ...args], { stdio: ["ignore", "pipe", "pipe"] });
@@ -383,7 +384,9 @@ describe("issue #2237 producer suffix exclusions and classifier loading", () => 
   // L7 CANDIDATE-U-RCODEMOD-061: 分類器を読み込めないときは、分類なしで続けず明示の error で止め、
   // 報告も commit も作らない (fail-close)。
   it("CANDIDATE-U-RCODEMOD-061: refuses to run when the contract classifier cannot be loaded", async () => {
-    const scriptUrl = pathToFileURL(join(process.cwd(), "scripts", "codemod-restructure.mjs")).href;
+    const scriptUrl = pathToFileURL(
+      join(process.cwd(), singleLogicalRoot(process.cwd(), "scripts"), "codemod-restructure.mjs"),
+    ).href;
     const script = (await import(scriptUrl)) as {
       runCodemodWithClassifierLoad: (args: string[], load: { error?: unknown }) => unknown;
       ClassifierLoadError: new (...args: never[]) => Error;

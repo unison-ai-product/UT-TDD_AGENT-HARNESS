@@ -359,14 +359,14 @@ describe("review verdict contract (U-RVCON)", () => {
 });
 
 describe("refactor judgement extraction oracles", () => {
-  it.fails("U-REFACTORGATE-048: PASS の次行から commit-ok を抽出する", () => {
+  it("U-REFACTORGATE-048: PASS の次行から commit-ok を抽出する", () => {
     expect(extractVerdict("VERDICT: PASS\nREFACTOR: commit-ok")).toEqual({
       ok: true,
       value: { verdict: "PASS", blockingFindings: [], refactorJudgement: "commit-ok" },
     });
   });
 
-  it.fails.each([
+  it.each([
     ["none-ok", "VERDICT: PASS\nREFACTOR: none-ok"],
     ["not-applicable", "VERDICT: PASS\nREFACTOR: not-applicable"],
     ["commit-tests-changed", "VERDICT: PASS\nREFACTOR: commit-tests-changed"],
@@ -384,7 +384,7 @@ describe("refactor judgement extraction oracles", () => {
     expect(result.ok && Object.hasOwn(result.value, "refactorJudgement")).toBe(false);
   });
 
-  it.fails.each([
+  it.each([
     "ok",
     "Commit-OK",
     "",
@@ -394,13 +394,13 @@ describe("refactor judgement extraction oracles", () => {
     );
   });
 
-  it.fails("U-REFACTORGATE-052: 異なる判定値の重複は ambiguous", () => {
+  it("U-REFACTORGATE-052: 異なる判定値の重複は ambiguous", () => {
     expect(extractVerdict("VERDICT: PASS\nREFACTOR: commit-ok\nREFACTOR: none-ok")).toEqual(
       failure("refactor_judgement_ambiguous"),
     );
   });
 
-  it.fails("U-REFACTORGATE-052: 同じ判定値の再掲は冪等", () => {
+  it("U-REFACTORGATE-052: 同じ判定値の再掲は冪等", () => {
     expect(extractVerdict("VERDICT: PASS\nREFACTOR: none-ok\nREFACTOR: none-ok")).toEqual({
       ok: true,
       value: { verdict: "PASS", blockingFindings: [], refactorJudgement: "none-ok" },
@@ -419,7 +419,7 @@ describe("refactor judgement extraction oracles", () => {
     expect(result.ok && Object.hasOwn(result.value, "refactorJudgement")).toBe(false);
   });
 
-  it.fails("U-REFACTORGATE-055: 出力契約は判定欄を指示し、既存 example round-trip を保つ", () => {
+  it("U-REFACTORGATE-055: 出力契約は判定欄を指示し、既存 example round-trip を保つ", () => {
     expect(REVIEW_OUTPUT_CONTRACT).toContain("REFACTOR:");
     for (const judgement of [
       "commit-ok",
@@ -435,5 +435,8 @@ describe("refactor judgement extraction oracles", () => {
       ok: true,
       value: { verdict: "FLAG", blockingFindings: ["blocking finding summary"] },
     });
+    expect(
+      extractVerdict(`${REVIEW_OUTPUT_CONTRACT}\nVERDICT: PASS\nREFACTOR: commit-ok`),
+    ).toMatchObject({ ok: true, value: { verdict: "PASS", refactorJudgement: "commit-ok" } });
   });
 });

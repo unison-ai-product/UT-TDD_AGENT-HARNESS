@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { analyzeRuntimePortability } from "../../src/lint/runtime-portability.ts";
+import { analyzeHarnessDocs } from "./support/runtime-portability-docs.ts";
 
 const VALID_SCRIPTS: Record<string, string> = {
   build: "node dev/scripts/build-node.mjs",
@@ -32,7 +32,7 @@ const TSCONFIG = {
 };
 
 const locate = (docs: { path: string; text: string }[]): string[] =>
-  analyzeRuntimePortability(docs).violations.map(
+  analyzeHarnessDocs(docs).violations.map(
     (violation) => `${violation.path}:${violation.line}:${violation.rule}`,
   );
 

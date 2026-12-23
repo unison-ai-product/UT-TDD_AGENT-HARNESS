@@ -783,7 +783,7 @@ describe("review attestation (U-RVATT)", () => {
 });
 
 describe("refactor judgement receipt projection oracles", () => {
-  it.fails("U-REFACTORGATE-056: verdict の REFACTOR を receipt に写す", () => {
+  it("U-REFACTORGATE-056: verdict の REFACTOR を receipt に写す", () => {
     const root = mkdtempSync(join(tmpdir(), "ut-tdd-rvatt-refactor-"));
     try {
       const fixture = strictRefactorVerdictFixture(root, "VERDICT: PASS\nREFACTOR: none-ok\n");
@@ -813,7 +813,7 @@ describe("refactor judgement receipt projection oracles", () => {
     }
   });
 
-  it.fails("U-REFACTORGATE-058: unknown 判定欄は receipt を発行しない", () => {
+  it("U-REFACTORGATE-058: unknown 判定欄は receipt を発行しない", () => {
     const root = mkdtempSync(join(tmpdir(), "ut-tdd-rvatt-refactor-invalid-"));
     try {
       const fixture = strictRefactorVerdictFixture(root, "VERDICT: PASS\nREFACTOR: maybe\n");

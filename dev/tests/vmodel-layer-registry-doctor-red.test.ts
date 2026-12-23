@@ -22,14 +22,11 @@ function gitShow(path: string): string {
 
 function repoWith(registryText?: string): string {
   const root = mkdtempSync(join(tmpdir(), "lrg-"));
-  mkdirSync(join(root, "dev", "docs", "process"), { recursive: true });
+  mkdirSync(join(root, "docs", "process"), { recursive: true });
   const ok = lrgOk();
-  writeFileSync(
-    join(root, "dev", "docs", "process", "vmodel-contract.yaml"),
-    YAML.stringify(ok.contract),
-  );
+  writeFileSync(join(root, "docs", "process", "vmodel-contract.yaml"), YAML.stringify(ok.contract));
   if (registryText !== undefined) {
-    writeFileSync(join(root, "dev", "docs", "process", "vmodel-layer-registry.yaml"), registryText);
+    writeFileSync(join(root, "docs", "process", "vmodel-layer-registry.yaml"), registryText);
   }
   return root;
 }
@@ -70,7 +67,7 @@ describe("vmodel layer registry doctor Red candidates", () => {
     const { checkLayerRegistry } = await requireLayerRegistryModule();
     const root = repoWith(gitShow("dev/docs/process/vmodel-layer-registry.yaml"));
     writeFileSync(
-      join(root, "dev", "docs", "process", "vmodel-contract.yaml"),
+      join(root, "docs", "process", "vmodel-contract.yaml"),
       gitShow("dev/docs/process/vmodel-contract.yaml"),
     );
     expect(checkLayerRegistry(loadLayerRegistryInputs(root))).toEqual({

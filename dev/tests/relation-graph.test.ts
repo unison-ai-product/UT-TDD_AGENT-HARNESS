@@ -379,6 +379,8 @@ describe("analyzeRelationImpact (U-RELGRAPH-004..006)", () => {
 describe("exportRelationDiagram (U-RELGRAPH-007..008)", () => {
   it("U-RELGRAPH-007: 同一 snapshot が決定的 Mermaid (安定 node 順 / 安定 edge label / raw evidence payload なし) を出力", () => {
     const SECRET = ["sk", "live", "raw", "evidence"].join("-");
+    // node の id は path から作られるので、配置に依らず入力の path から組む。
+    const TEST_NODE = `test_${"dev/tests/relation-graph.test.ts".replace(/[^A-Za-z0-9]/g, "_")}`;
     const snapshot = collectRelationGraphProjection({
       requirements: [{ id: "FR-L1-18" }],
       plans: [
@@ -411,11 +413,11 @@ describe("exportRelationDiagram (U-RELGRAPH-007..008)", () => {
       '  plan_PLAN_L7_36["plan:PLAN-L7-36"]',
       '  requirement_FR_L1_18["requirement:FR-L1-18"]',
       '  source_src_lint_relation_graph_ts["source:src/lint/relation-graph.ts"]',
-      '  test_tests_relation_graph_test_ts["test:dev/tests/relation-graph.test.ts"]',
+      `  ${TEST_NODE}["test:dev/tests/relation-graph.test.ts"]`,
       '  verification_profile_VP_raw["verification-profile:VP-raw"]',
       "  plan_PLAN_L7_36 -->|derives-from| requirement_FR_L1_18",
       "  plan_PLAN_L7_36 -->|generates| source_src_lint_relation_graph_ts",
-      "  source_src_lint_relation_graph_ts -->|covered-by| test_tests_relation_graph_test_ts",
+      `  source_src_lint_relation_graph_ts -->|covered-by| ${TEST_NODE}`,
     ]);
     expect(a.content).not.toContain(SECRET);
     expect(a.content).not.toContain("rawMcpResponse");

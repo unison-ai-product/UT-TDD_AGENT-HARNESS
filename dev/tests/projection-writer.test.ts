@@ -240,11 +240,9 @@ describe("IT-DB-01/02: harness.db projection writer", () => {
     const longFunction = Array.from({ length: 121 }, (_, i) => `  total += ${i};`).join("\n");
     const duplicateBody = Array.from({ length: 10 }, (_, i) => `  value += ${i};`).join("\n");
     const repeatedLiteral = "copy this generated command before continuing";
-    const docPathLiterals = dualRootDirs(
-      "dev/docs/test-design/harness/L7-unit/L7-unit-test-design.md",
-    )
-      .flatMap((path) => Array<string>(6).fill(`  "${path}",`))
-      .join("\n");
+    const docPathLiterals = dualRootDirs("docs/test-design/harness").map((dir) =>
+      `  "${dir}/L7-unit-test-design.md",\n`.repeat(6),
+    );
     const candidates = analyzeRefactorCandidates([
       {
         path: "src/large.ts",
@@ -296,7 +294,7 @@ export function literals() {
           path: "src/noise.ts",
           content: `
 export const noise = [
-${docPathLiterals}
+${docPathLiterals.join("")}
   "evidence_path",
   "evidence_path",
   "evidence_path",

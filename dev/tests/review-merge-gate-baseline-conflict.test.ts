@@ -24,6 +24,7 @@ import { describe, expect, it } from "vitest";
 import { registerPrMergeCommands } from "../../src/cli/pr-merge.ts";
 import { BASELINE_GATES, evaluateBaselineConflict } from "../../src/feedback/baseline-conflict.ts";
 import { type GhPrMergePorts, runPrMerge } from "../../src/feedback/review-merge-gate.ts";
+import { resolveVModelRoots } from "../../src/shared/design-root.ts";
 import { noPocFacts } from "./fixtures/merge-ports.ts";
 import { heavyAfterAll, heavyBeforeAll } from "./support/hook-bounds.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
@@ -38,11 +39,14 @@ interface GateFiles {
   baseline: string;
 }
 
+/** gate と同じ解決で得る、この repo が今使う設計文書の root (再編の前後で変わる)。 */
+const DESIGN_ROOT = resolveVModelRoots(process.cwd()).designRoot;
+
 const DOC_SPLIT: GateFiles = {
   name: "doc-split",
-  target: "docs/design/harness/L6-function-design/alpha.md",
-  renamed: "docs/design/harness/L6-function-design/alpha-renamed.md",
-  other: "docs/design/harness/L6-function-design/beta.md",
+  target: `${DESIGN_ROOT}/L6-function-design/alpha.md`,
+  renamed: `${DESIGN_ROOT}/L6-function-design/alpha-renamed.md`,
+  other: `${DESIGN_ROOT}/L6-function-design/beta.md`,
   baseline: "docs/governance/doc-split-baseline.json",
 };
 const CODE_SIZE: GateFiles = {

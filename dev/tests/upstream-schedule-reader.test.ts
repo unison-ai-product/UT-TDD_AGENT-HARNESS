@@ -24,7 +24,7 @@ vi.mock("node:fs", async (importOriginal) => {
 
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import {
   checkDriveModelPassage,
   checkRuleAutomationClosure,
@@ -84,7 +84,9 @@ function fixtureRoot(input: { l3?: string; plan?: string }): string {
   temporaryRoots.push(root);
   if (input.l3 !== undefined) {
     const path = join(root, L3_PATH);
-    mkdirSync(join(root, "dev", "docs", "design", "harness", "L3-functional"), { recursive: true });
+    mkdirSync(dirname(path), { recursive: true });
+    // harness の文書の fixture なので本体の印を付け、移動 (#2868) の前後どちらの配置も読ませる。
+    writeFileSync(join(root, "package.json"), '{"utTdd":{"artifactProfile":"source"}}', "utf8");
     writeFileSync(path, input.l3, "utf8");
   }
   if (input.plan !== undefined) {

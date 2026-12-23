@@ -73,9 +73,9 @@ plan: docs/plans/PLAN-CONSUMER-01.md
 | OT-CONSUMER-02 | VALUE | 導入価値の検証 | KPI 達成 | BR-01 / DOC-L0-CHARTER |
 `;
   write(root, "docs/test-design/L14-operational-test-design.md", content);
-  write(root, "dev/tests/fixtures/g14-consumer/operational-results.txt", "passed\n");
-  write(root, "dev/tests/fixtures/g14-consumer/value-results.txt", "passed\n");
-  write(root, "dev/tests/fixtures/g14-consumer/command-output.txt", "passed\n");
+  write(root, "tests/fixtures/g14-consumer/operational-results.txt", "passed\n");
+  write(root, "tests/fixtures/g14-consumer/value-results.txt", "passed\n");
+  write(root, "tests/fixtures/g14-consumer/command-output.txt", "passed\n");
   write(
     root,
     ".ut-tdd/evidence/g14-operational/artifacts/feedback.json",
@@ -111,7 +111,7 @@ plan: docs/plans/PLAN-CONSUMER-01.md
           scope: "consumer",
           exit_code: 0,
           output_digest: `sha256:${"a".repeat(64)}`,
-          evidence_path: "dev/tests/fixtures/g14-consumer/command-output.txt",
+          evidence_path: "tests/fixtures/g14-consumer/command-output.txt",
           ot_ids: ["OT-CONSUMER-01", "OT-CONSUMER-02"],
         },
       ],
@@ -119,13 +119,13 @@ plan: docs/plans/PLAN-CONSUMER-01.md
         {
           ot_id: "OT-CONSUMER-01",
           status: "passed",
-          evidence_paths: ["dev/tests/fixtures/g14-consumer/operational-results.txt"],
+          evidence_paths: ["tests/fixtures/g14-consumer/operational-results.txt"],
           command_ids: ["cmd-consumer-operational"],
         },
         {
           ot_id: "OT-CONSUMER-02",
           status: "passed",
-          evidence_paths: ["dev/tests/fixtures/g14-consumer/value-results.txt"],
+          evidence_paths: ["tests/fixtures/g14-consumer/value-results.txt"],
           command_ids: ["cmd-consumer-operational"],
         },
       ],
@@ -137,8 +137,8 @@ plan: docs/plans/PLAN-CONSUMER-01.md
         doctor_check: "g14-operational-workflow",
       },
       artifacts: {
-        operational_results: "dev/tests/fixtures/g14-consumer/operational-results.txt",
-        value_results: "dev/tests/fixtures/g14-consumer/value-results.txt",
+        operational_results: "tests/fixtures/g14-consumer/operational-results.txt",
+        value_results: "tests/fixtures/g14-consumer/value-results.txt",
         improvement_feedback: ".ut-tdd/evidence/g14-operational/artifacts/feedback.json",
       },
     }),
