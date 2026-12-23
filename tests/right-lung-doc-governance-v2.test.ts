@@ -106,6 +106,9 @@ describe("right-lung doc governance on the final v2 contract", () => {
     ["no layers", "schema_version: fixture\n"],
     ["empty layers", "layers: []\n"],
     ["string v31_layers", "layers:\n  - { layer: L9, v31_layers: L8 }\n"],
+    ["non-string layer", "layers:\n  - { layer: 9, v31_layers: [L8] }\n"],
+    ["non-string v31_layers entry", "layers:\n  - { layer: L9, v31_layers: [8] }\n"],
+    ["mapping layers", "layers: {}\n"],
   ])("CANDIDATE-U-RLG-012: fails closed when the registry is %s", (_, content) => {
     const root = repo(finalV2Contract());
     if (content === null) rmSync(join(root, REGISTRY_PATH));
