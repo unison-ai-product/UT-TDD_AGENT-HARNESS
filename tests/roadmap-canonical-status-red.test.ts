@@ -11,7 +11,7 @@
  */
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { aggregateHarnessResultsPass } from "../src/lint/github-ci-policy.ts";
 import {
@@ -51,12 +51,13 @@ afterAll(cleanupTempRoots);
 describe("Issue #2084 Red: 現在地・CI の配線・実 file・宣言 ID の収集 (AC-097)", () => {
   it("CANDIDATE-U-RMAP-009: 検査も現在地も command を実行しない", async () => {
     const root = tmpRoot("rmap-009-");
-    mkdirSync(join(root, "scripts"));
+    const marker = "scripts/fixture-marker.mjs";
+    mkdirSync(dirname(join(root, marker)), { recursive: true });
     writeFileSync(
-      join(root, "scripts/fixture-marker.mjs"),
+      join(root, marker),
       `import { writeFileSync } from "node:fs";\nwriteFileSync(${JSON.stringify(join(root, "marker.txt"))}, "ran");\n`,
     );
-    const r = with_(setExit(cmd("node", "scripts/fixture-marker.mjs")));
+    const r = with_(setExit(cmd("node", marker)));
     const checked = await (await fn("runRoadmapCheck"))({
       path: ROADMAP_PATH,
       io: ioOf(r),
