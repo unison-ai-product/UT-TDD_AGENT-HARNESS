@@ -195,6 +195,27 @@ describe("code-size の照合", () => {
     );
   });
 
+  it("CANDIDATE-U-LOGPATH-012 配置の移動だけなら sync は成功し、減った行は縮小する", () => {
+    const sync = (count: number) =>
+      syncCodeSizeBaseline(repo(base, moved(rows({ [test.old]: 600 }), count)).root);
+    expect(sync(600)).toMatchObject({ ok: true, changes: [], untouched: [] });
+    expect(sync(550)).toMatchObject({
+      ok: true,
+      changes: [{ path: test.old, kind: "shrunk" }],
+      untouched: [],
+    });
+    // 論理名が変わる rename は、従来どおり自動で書き換えない。
+    const renamed = sides(at("tests", "b.test.ts"));
+    const head = harness({
+      [renamed.moved]: lines(600),
+      [baselinePath.moved]: rows({ [test.old]: 600 }),
+    });
+    expect(syncCodeSizeBaseline(repo(base, head).root)).toMatchObject({
+      ok: false,
+      untouched: [renamed.old, test.old].sort(),
+    });
+  });
+
   it("CANDIDATE-U-LOGPATH-024 code-size の案内は実在する配置を示す", () => {
     const long = Array.from({ length: 600 }, (_, i) => `const v${i} = ${i};\n`).join("");
     for (const [files, path] of [
