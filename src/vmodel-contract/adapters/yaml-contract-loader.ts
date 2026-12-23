@@ -46,12 +46,10 @@ export function loadCompiledRightArmRegistry(
   const source = sourceText ?? readFileSync(resolve(repoRoot, path()), "utf8");
   const raw = YAML.parse(source);
   const compiled = compileRightArmContract(raw);
-  return (
-    isHarnessSourceCheckout(repoRoot) ||
+  return isHarnessSourceCheckout(repoRoot) ||
     typeof raw !== "object" ||
     raw === null ||
     Array.isArray(raw)
-  )
     ? compiled
     : resolveConsumerGovernancePaths(raw as Record<string, unknown>, compiled);
 }
