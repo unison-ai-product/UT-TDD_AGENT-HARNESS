@@ -234,12 +234,15 @@ describe("#2237 repo-layout helper is move-invariant", () => {
     for (const site of SITES) {
       const source = readFileSync(join(snapshot, site.file), "utf8");
       for (const target of site.targets) expect(source, site.file).toContain(target);
-      for (const [number, line] of source.split("\n").entries()) {
+      const lines = source.split("\n");
+      // 整形で import( と literal が別の行に分かれても見分けられるよう、file 全体で照合する。
+      for (const match of source.matchAll(new RegExp(UNREWRITTEN_SRC_SPEC.source, "g"))) {
+        const number = source.slice(0, match.index).split("\n").length;
+        const line = lines[number - 1] ?? "";
         const synthetic = site.synthetic?.some((text) => line.trim().endsWith(text)) ?? false;
-        expect(
-          UNREWRITTEN_SRC_SPEC.test(line) && !synthetic,
-          `${site.file}:${number + 1}: ${line}`,
-        ).toBe(false);
+        expect(synthetic, `${site.file}:${number}: ${line}`).toBe(true);
+      }
+      for (const [number, line] of lines.entries()) {
         if (!HELPER_CALL.test(line)) continue;
         for (const candidate of finder(line, site.file, index)) {
           expect(["path", "relative"], `${site.file}:${number + 1}: ${line}`).toContain(
