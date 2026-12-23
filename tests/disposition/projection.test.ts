@@ -17,6 +17,7 @@ import { describe, expect, it } from "vitest";
 import { GitAuthoringProvenance } from "../../src/disposition/adapters/git-authoring-provenance.ts";
 import { loadTrackedCatalogInput } from "../../src/disposition/adapters/tracked-vmodel-loader.ts";
 import { DocumentDispositionCatalog } from "../../src/disposition/domain/document-disposition-catalog.ts";
+import { dualRootDirs, resolveUniqueDualRootDoc } from "../../src/shared/dual-root-docs.ts";
 import { openHarnessDb } from "../../src/state-db/index.ts";
 import { migrate } from "../../src/state-db/migration.ts";
 import { rebuildHarnessDb } from "../../src/state-db/projection-writer.ts";
@@ -109,7 +110,8 @@ describe("I-DISP-001 V-model projection", () => {
             )
             .get("DOC-L0-CHARTER"),
         ).toMatchObject({
-          authoring_source_path: targetPath,
+          // catalog の authoring_source_path は導入先向けの名前のままで、再編で変わらない。
+          authoring_source_path: dualRootDirs(targetPath)[0],
           projection_table: "spec_defs",
         });
         expect(
@@ -352,13 +354,19 @@ function restoreFixtureCatalog(
 }
 
 function validateTrackedFixtureCatalog(root: string): void {
+  // loader が引く key は論理名 (移動前の名前)。読むのは fixture の中での実際の置き場。
+  const logicalPaths = trackedCatalogPaths.map((path) => dualRootDirs(path)[0]);
+  const placedPaths = logicalPaths.map((path) => resolveUniqueDualRootDoc(root, path) ?? path);
   const bundle = Object.fromEntries(
-    trackedCatalogPaths.map((path) => [path, readFileSync(join(root, path))]),
+    logicalPaths.map((path, index) => [
+      path,
+      readFileSync(join(root, placedPaths[index] as string)),
+    ]),
   );
-  const input = loadTrackedCatalogInput(
-    bundle,
-    new GitAuthoringProvenance(root).receipts(trackedCatalogPaths),
-  );
+  const receipts = new GitAuthoringProvenance(root)
+    .receipts(placedPaths)
+    .map((receipt, index) => ({ ...receipt, path: logicalPaths[index] as string }));
+  const input = loadTrackedCatalogInput(bundle, receipts);
   expect(DocumentDispositionCatalog.create(input).ok).toBe(true);
 }
 
@@ -442,6 +450,8 @@ function createDocsGitFixture(fixtureOptions: { ensureTracked?: string }): strin
       filter: (source) => source !== plansRoot && !source.startsWith(`${plansRoot}${sep}`),
     });
   }
+  // 本体の印。これが無いと、移動後の配置の fixture は導入先として扱われ、dev/docs を読まない。
+  cpSync(join(repoRoot, "package.json"), join(root, "package.json"));
   const makeDirectoriesWritable = (directory: string): void => {
     chmodSync(directory, 0o755);
     for (const entry of readdirSync(directory, { withFileTypes: true })) {
@@ -480,29 +490,22 @@ function createDocsGitFixture(fixtureOptions: { ensureTracked?: string }): strin
   }
   execFileSync("git", ["init", "--quiet"], { cwd: root, stdio: "ignore" });
   writeFileSync(join(root, ".gitignore"), "/.ut-tdd/logs/feedback-lifecycle.jsonl\n", "utf8");
-  execFileSync("git", ["-c", "core.autocrlf=false", "add", ...documentRoots, ".gitignore"], {
-    cwd: root,
-    stdio: "ignore",
-  });
   execFileSync(
     "git",
-    [
-      "-c",
-      "user.name=UT-TDD test",
-      "-c",
-      "user.email=ut-tdd-test@example.invalid",
-      "-c",
-      "commit.gpgsign=false",
-      "commit",
-      "-m",
-      "test fixture",
-    ],
-    { cwd: root, stdio: "ignore" },
+    ["-c", "core.autocrlf=false", "add", "package.json", ...documentRoots, ".gitignore"],
+    {
+      cwd: root,
+      stdio: "ignore",
+    },
   );
+  commitFixtureIndex(root, "test fixture");
   return root;
 }
 
-function commitFixtureIndex(root: string): void {
+function commitFixtureIndex(
+  root: string,
+  message = "add disposition target boundary fixtures",
+): void {
   execFileSync(
     "git",
     [
@@ -514,7 +517,7 @@ function commitFixtureIndex(root: string): void {
       "commit.gpgsign=false",
       "commit",
       "-m",
-      "add disposition target boundary fixtures",
+      message,
     ],
     { cwd: root, stdio: "ignore" },
   );

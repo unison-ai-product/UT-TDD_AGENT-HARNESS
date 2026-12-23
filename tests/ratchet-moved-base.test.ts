@@ -16,6 +16,7 @@ import { loadPreviousPrivacyBaseline } from "../src/lint/privacy-scan-inputs.ts"
 import { createGitRepoGatePort } from "../src/redteam/git-port.ts";
 import { BASELINE_PATH as REDTEAM_BASELINE_PATH } from "../src/redteam/repo-gate.ts";
 import { placedDocId } from "../src/shared/dual-root-docs.ts";
+import { singleLogicalRoot } from "../src/shared/logical-roots.ts";
 import { pathAtCommit } from "../src/shared/path-at-commit.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
@@ -61,7 +62,9 @@ function repo(base: Files, head: Files): string {
   git(root, "config", "user.email", "test@example.invalid");
   git(root, "config", "user.name", "Ratchet Test");
   git(root, "config", "core.autocrlf", "false");
-  writeTree(root, { "keep.txt": "keep\n", ...base });
+  // 本体の印。これが無い checkout は導入先として扱われ、移動後の配置 (dev/) を読まない。
+  const marker = JSON.stringify({ utTdd: { artifactProfile: "source" } });
+  writeTree(root, { "keep.txt": "keep\n", "package.json": marker, ...base });
   git(root, "add", "-A");
   git(root, "commit", "-m", "base");
   git(root, "update-ref", "refs/remotes/origin/main", "HEAD");
@@ -228,7 +231,10 @@ describe("privacy-scan と redteam の基準", () => {
 
 describe("oracle-baseline-ratchet", () => {
   // script は依存 (typescript) を解決できる実行用 snapshot から起動し、比較する commit は一時の repo に置く。
-  const script = resolve("scripts/oracle-baseline-ratchet.mjs");
+  const script = resolve(
+    singleLogicalRoot(process.cwd(), "scripts"),
+    "oracle-baseline-ratchet.mjs",
+  );
   const path = `${HEAD_PREFIX}docs/governance/oracle-test-trace-baseline.json`;
   const baseline = (legacy: string[]) =>
     `${JSON.stringify({ schemaVersion: 2, legacy, widened: [], citations: [] })}\n`;
