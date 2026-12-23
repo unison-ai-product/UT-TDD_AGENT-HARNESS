@@ -126,7 +126,11 @@ describe("H_move production codemod pin preservation", () => {
       );
       expect(
         fixtureGit(fixture.root, "show", `${expectedTree}:dev/scripts/codemod-restructure.mjs`),
-      ).toBe(baseCodemod.replaceAll('"../src/', '"../../src/'));
+      ).toBe(
+        baseCodemod
+          .replaceAll('"../src/', '"../../src/')
+          .replace(/(?<!dev\/)scripts(?=\/)/g, "dev/scripts"),
+      );
       expect(
         fixtureGit(
           fixture.root,
