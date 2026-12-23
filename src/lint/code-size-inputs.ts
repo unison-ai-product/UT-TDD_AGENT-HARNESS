@@ -73,17 +73,20 @@ export function loadPreviousCodeSizeBaseline(
   return baseline === null ? { kind: "unreadable" } : { kind: "found", baseline };
 }
 
+/** 本体の tests の path は、置き場によらず論理名にする。 */
+const logicalTestPath = (path: string, harness: boolean): string =>
+  harness ? path.replace(/^dev\/(?=tests\/)/, "") : path;
+
 /**
  * merge-base の code file を読む。本体の tests は再編で置き場が変わるので旧・新の両方を調べ、
  * 両方にあれば読めないとする (logical-path-roots.md §5.6)。
  */
 function codeFileAtCommit(
-  repoRoot: string,
-  commit: string,
+  source: { repoRoot: string; commit: string; harness: boolean },
   path: string,
-  harness: boolean,
 ): { path: string; text: string } | "absent" | null {
-  const logical = harness ? path.replace(/^dev\/(?=tests\/)/, "") : path;
+  const { repoRoot, commit, harness } = source;
+  const logical = logicalTestPath(path, harness);
   const placements =
     harness && logical.startsWith("tests/")
       ? dualRootDirs("tests").map((root) => logical.replace("tests", root))
@@ -108,8 +111,8 @@ export function loadCodeSizeMergeBaseMeasures(
   const harness = isHarnessSourceCheckout(repoRoot);
   const measures: Record<string, { lines: number | null; functionExcess: number | null }> = {};
   for (const path of paths) {
-    if (classifyCodeFile(harness ? path.replace(/^dev\/(?=tests\/)/, "") : path) === null) continue;
-    const file = codeFileAtCommit(repoRoot, commit, path, harness);
+    if (classifyCodeFile(logicalTestPath(path, harness)) === null) continue;
+    const file = codeFileAtCommit({ repoRoot, commit, harness }, path);
     if (file === null) return { kind: "unreadable" };
     if (file === "absent") continue;
     const record = recordForm(measureCodeFile(file));
