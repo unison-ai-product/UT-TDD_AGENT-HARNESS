@@ -15,6 +15,7 @@ import {
   writeRepoFile,
 } from "./design-protection-restructure-fixture.ts";
 import {
+  fixtureLayoutPath,
   initializeMoveFixtureRepository,
   type MoveFixtureOptions,
 } from "./design-protection-restructure-move-fixture-base.ts";
@@ -48,13 +49,16 @@ export function makeMoveFixture(options: MoveFixtureOptions = {}): MoveFixture {
     "docs/governance/candidates/v4-roadmap/migration/issue9999-move-table-fixture.json";
   const handEditsPath =
     "docs/governance/candidates/v4-roadmap/migration/issue9999-move-hand-edits-fixture.json";
-  const codemodEntryPath = options.includeProductionCodemod
-    ? "scripts/codemod-restructure-internal.mjs"
-    : "scripts/fixture-codemod.mjs";
-  const helperPath = "scripts/fixture-codemod-lib.mjs";
+  const at = (path: string): string => fixtureLayoutPath(options, path);
+  const codemodEntryPath = at(
+    options.includeProductionCodemod
+      ? "scripts/codemod-restructure-internal.mjs"
+      : "scripts/fixture-codemod.mjs",
+  );
+  const helperPath = at("scripts/fixture-codemod-lib.mjs");
   const bookkeeping = [
-    "docs/design/harness/L4-basic-design/repository-placement.md",
-    "docs/design/harness/L6-function-design/design-protection-restructure-move.md",
+    at("docs/design/harness/L4-basic-design/repository-placement.md"),
+    at("docs/design/harness/L6-function-design/design-protection-restructure-move.md"),
     "src/github/design-protection.ts",
   ] as const;
   const resolutionPath =
@@ -154,9 +158,9 @@ export function makeMoveFixture(options: MoveFixtureOptions = {}): MoveFixture {
       ...(options.postMoveTestDesign || options.productionMoveTable
         ? [{ path: "src/a.ts", reason: "fixture implementation edit" }]
         : []),
-      ...(protectedMove ? [{ path: "tests/t.test.ts", reason: "fixture manual edit" }] : []),
+      ...(protectedMove ? [{ path: at("tests/t.test.ts"), reason: "fixture manual edit" }] : []),
       ...(protectedMove && options.secondManualEdit
-        ? [{ path: "tests/u.test.ts", reason: "fixture second manual edit" }]
+        ? [{ path: at("tests/u.test.ts"), reason: "fixture second manual edit" }]
         : []),
       ...(options.gateModuleHandEdit
         ? [{ path: "src/github/design-protection.ts", reason: "fixture gate edit" }]
@@ -289,7 +293,7 @@ export function makeMoveFixture(options: MoveFixtureOptions = {}): MoveFixture {
         git(root, "mv", "scripts", "dev/scripts");
       }
       if (options.scriptResidual)
-        writeRepoFile(root, "scripts/rogue-extra.sh", "unexpected old scripts residual\n");
+        writeRepoFile(root, at("scripts/rogue-extra.sh"), "unexpected old scripts residual\n");
       if (options.moveExtraCodemodSource)
         git(
           root,
@@ -390,9 +394,9 @@ export function makeMoveFixture(options: MoveFixtureOptions = {}): MoveFixture {
     }
     if (protectedMove) {
       if (!options.omitManualEdit)
-        writeRepoFile(root, "tests/t.test.ts", 'test("manual", () => {});\n');
+        writeRepoFile(root, at("tests/t.test.ts"), 'test("manual", () => {});\n');
       if (options.secondManualEdit)
-        writeRepoFile(root, "tests/u.test.ts", 'test("manual-u", () => {});\n');
+        writeRepoFile(root, at("tests/u.test.ts"), 'test("manual-u", () => {});\n');
       if (options.archiveTargetHandEdit)
         writeRepoFile(root, "docs/archive/x.md", "manual outside-prefix edit\n");
       if (options.omitReferenceRewrite)
