@@ -58,7 +58,7 @@ path は `/` 区切りに正規化する。内容は CRLF を LF に直してか
 | `l6-topic` (`##`〜`######` の全見出しの合計) | 中央値 9、p90 19 | 16 (上限。`handover-mechanism.md` はコードフェンス内の見出しを除くと 16 で、外れ値ではない) | 16 を超える文書は §5 の baseline (Green の base で測る) |
 | `l7-topic` (表の全セルの family の数) | 中央値 1、p90 3 | 4 (上限) | 4 を超える文書は §5 の baseline (Green の base で測る) |
 
-`layer-doc` の上位は `L3-functional/functional-requirements.md` 950 行、`physical-data.md` 895 行、`L1-requirements/screen-requirements.md` 566 行、`L8-integration-test-design.md` 525 行と連続している。
+`layer-doc` の上位は `L3-functional/functional-requirements.md` 950 行、`physical-data.md` 895 行、`L1-requirements/screen-requirements.md` 566 行、`L8-integration-test-design.md` (v3.1 の配置の名前) 525 行と連続している。
 
 **4.2 決めた値**
 

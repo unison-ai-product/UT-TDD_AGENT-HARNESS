@@ -104,7 +104,7 @@ baseline_revision: checked-zip-2026-07-10
 | `ITEM-TARGET-TEST-PLAN` | `test_plan` | テスト計画 | `test` | `ZIP-DOC-012` | `1cb847210fe4d765d623187995c869961ca35cf5e6ff46c00ef248d5341674c3` | `pending_review` | — | — | PO/TL item-level target review待ち | — |
 | `ITEM-TARGET-UT` | `ut` | 単体テスト設計 | `test` | `ZIP-DOC-006` | `9e0b1b2d9b0184697728446d6551ce0fe2920f6091d358c285bfb5ac8bc194e4` | `pending_review` | — | — | PO/TL item-level target review待ち | — |
 | `ITEM-TARGET-IT` | `it` | 結合テスト設計 | `test` | `ZIP-DOC-007` | `93d82eb1791a43c4908ae53e5e9ea26d89aa913ac31ac985a8941eac9ab105cd` | `pending_review` | — | — | PO/TL item-level target review待ち | — |
-| `ITEM-TARGET-ST` | `st` | 総合テスト設計 | `test` | `ZIP-DOC-008` | `b63b514a0e17664fc4ccad53238ae39bc739398dbcce3643636aa5c5e0c31615` | `pending_review` | — | — | PO/TL item-level target review待ち | — |
+| `ITEM-TARGET-ST` | `st` | システムテスト設計 | `test` | `ZIP-DOC-008` | `b63b514a0e17664fc4ccad53238ae39bc739398dbcce3643636aa5c5e0c31615` | `pending_review` | — | — | PO/TL item-level target review待ち | — |
 | `ITEM-TARGET-AT` | `at` | 受入テスト設計 | `test` | `ZIP-DOC-009` | `f64f3a0045f2cc9e978a8f880a07b747d83e0af29db224f9ca83d42ac2afde1a` | `pending_review` | — | — | PO/TL item-level target review待ち | — |
 | `ITEM-TARGET-PERF` | `perf` | 性能試験計画(詳細) | `test` | `ZIP-DOC-101` | `0e315d34617e252ea2fd0703b3789f41e43289cb5f77f6b43bfb7d9ec334cb49` | `pending_review` | — | — | PO/TL item-level target review待ち | — |
 | `ITEM-TARGET-SECTEST` | `sectest` | セキュリティテスト計画/脆弱性診断 | `test` | `ZIP-DOC-102` | `3b34fa73cb2f2e0e8e5919ff893be9895cef5cd8b449dfea66ec448010425c9a` | `pending_review` | — | — | PO/TL item-level target review待ち | — |
