@@ -4,12 +4,6 @@
  * 薄い OS 別 entrypoint (scripts/ut-tdd, ut-tdd.ps1) が本 core を呼ぶ。
  * status / doctor / vmodel lint / gate / runtime adapter を集約する。
  */
-import {
-  advisorFallbackDecision,
-  advisorPrimaryDecision,
-  taskRoutePlan,
-  writeAdvisorDryRun,
-} from "./cli/codex-launch.ts";
 import "./runtime/windows-hide.ts";
 import { execFileSync, spawnSync } from "node:child_process";
 import {
@@ -29,6 +23,12 @@ import { parse as parseYaml } from "yaml";
 import { catalogAutomationAssets } from "./assets/catalog.ts";
 import { loadBranchAudit, renderBranchAudit } from "./audit/branches.ts";
 import { renderQualityAudit, runQualityAudit } from "./audit/quality.ts";
+import {
+  advisorFallbackDecision,
+  advisorPrimaryDecision,
+  taskRoutePlan,
+  writeAdvisorDryRun,
+} from "./cli/codex-launch.ts";
 import { registerDbStatusCommand } from "./cli/db-status.ts";
 import { executeAdapterPlanForCli, registerDelegationCommands } from "./cli/delegation.ts";
 import { registerDistributionCommands } from "./cli/distribution.ts";
