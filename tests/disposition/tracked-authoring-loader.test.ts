@@ -5,8 +5,12 @@ import { parseStrictMarkdownTable } from "../../src/disposition/adapters/strict-
 import { loadTrackedCatalogInput } from "../../src/disposition/adapters/tracked-vmodel-loader.ts";
 import { gitBlobOid } from "../../src/disposition/domain/authoring-provenance.ts";
 import { DocumentDispositionCatalog } from "../../src/disposition/domain/document-disposition-catalog.ts";
+import { dualRootDirs, resolveUniqueDualRootDoc } from "../../src/shared/dual-root-docs.ts";
 
-const read = (path: string) => readFileSync(path);
+// 正本の論理名 (loader が引く key) は移動前の名前のまま。読むときに実際の置き場へ解決する。
+const logicalName = (path: string) => dualRootDirs(path)[0];
+const read = (path: string) =>
+  readFileSync(resolveUniqueDualRootDoc(process.cwd(), logicalName(path)) ?? path);
 
 function rows(path: string, headers: string[], expected?: number) {
   const result = parseStrictMarkdownTable(read(path), {
@@ -94,7 +98,7 @@ describe("tracked checked V-model authoring loader", () => {
       "docs/governance/vmodel-semantic-item-catalog.md",
       "docs/governance/vmodel-source-target-edges.md",
       "docs/governance/vmodel-item-target-ledger.md",
-    ];
+    ].map(logicalName);
     const bundle = Object.fromEntries(authoringPaths.map((path) => [path, read(path)]));
     const receipts = authoringPaths.map((path) => ({
       path,
