@@ -1137,10 +1137,11 @@ function validateRightArmEvidence(input: {
     if (!existsSync(legacyDoc))
       violations.push(`legacy G11 governance artifact missing ${legacy.governanceArtifact}`);
     const legacyDirectory = dirname(legacy.evidenceManifest).replaceAll("\\", "/");
-    const legacyFiles = manifestFiles(repoRoot, legacyDirectory).filter(
+    const legacyFiles = manifestFiles(repoRoot, legacyDirectory);
+    const exactLegacyFiles = legacyFiles.filter(
       (file) => manifestPath(repoRoot, file) === legacy.evidenceManifest,
     );
-    if (legacyFiles.length !== 1) {
+    if (exactLegacyFiles.length !== 1) {
       violations.push(`legacy G11 evidence manifest missing ${legacy.evidenceManifest}`);
       continue;
     }
@@ -1155,18 +1156,22 @@ function validateRightArmEvidence(input: {
         content: legacySlot,
         violations,
       });
-      const legacyResult = checkManifest({
-        repoRoot,
-        absolutePath: legacyFiles[0] as string,
-        evidenceDirectory: legacyDirectory,
-        obligation: legacyObligation,
-        caseIds: legacyCases[0],
-        g11RequirementIds: legacyCases[1],
-        deferCaseIdField: "uat_id",
-        sourceGate: legacy.sourceGate,
-        violations,
-      });
-      const evidencedLegacy = new Set([...legacyResult.mandatoryIds, ...legacyResult.deferredIds]);
+      const evidencedLegacy = new Set<string>();
+      for (const file of legacyFiles) {
+        const legacyResult = checkManifest({
+          repoRoot,
+          absolutePath: file,
+          evidenceDirectory: legacyDirectory,
+          obligation: legacyObligation,
+          caseIds: legacyCases[0],
+          g11RequirementIds: legacyCases[1],
+          deferCaseIdField: "uat_id",
+          sourceGate: legacy.sourceGate,
+          violations,
+        });
+        for (const id of [...legacyResult.mandatoryIds, ...legacyResult.deferredIds])
+          evidencedLegacy.add(id);
+      }
       for (const id of legacyCases[0]) {
         if (!evidencedLegacy.has(id)) violations.push(`missing row evidence ${id}`);
       }
