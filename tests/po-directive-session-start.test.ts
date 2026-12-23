@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { writeDirectiveSnapshot } from "../src/github/po-directive-inputs.ts";
+import { writeDirectiveSnapshot } from "../src/handover/po-directive-inputs.ts";
 import { requireProjectMemoryRoot } from "../src/memory/project-memory-root.ts";
 import { defaultHarnessDbPath } from "../src/state-db/index.ts";
 import { describe, expect, heavyAfterAll, heavyIt } from "./support/hook-bounds.ts";

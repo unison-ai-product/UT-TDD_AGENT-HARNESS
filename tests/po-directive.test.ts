@@ -5,7 +5,7 @@ import {
   type DirectiveResult,
   formatDirectiveSection,
   parseDirectiveMarks,
-} from "../src/github/po-directive.ts";
+} from "../src/handover/po-directive.ts";
 import {
   ago,
   closedFact,

@@ -3,7 +3,7 @@ import {
   classifyDirectives,
   type DirectiveFact,
   formatDirectiveSection,
-} from "../github/po-directive.ts";
+} from "../handover/po-directive.ts";
 import {
   createAncestorCheck,
   createDirectiveSnapshot,
@@ -11,7 +11,7 @@ import {
   fetchDirectiveFacts,
   readDirectiveSnapshot,
   writeDirectiveSnapshot,
-} from "../github/po-directive-inputs.ts";
+} from "../handover/po-directive-inputs.ts";
 import { requireProjectMemoryRoot } from "../memory/project-memory-root.ts";
 import { createGhGraphqlRunner } from "../roadmap/next-fetch.ts";
 

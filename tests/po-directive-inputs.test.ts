@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { runPoDirectivesCommand } from "../src/cli/po-directives.ts";
-import { classifyDirectives } from "../src/github/po-directive.ts";
+import { classifyDirectives } from "../src/handover/po-directive.ts";
 import {
   createAncestorCheck,
   type DirectiveSnapshot,
@@ -18,10 +18,10 @@ import {
   fetchDirectiveFacts,
   readDirectiveSnapshot,
   writeDirectiveSnapshot,
-} from "../src/github/po-directive-inputs.ts";
+} from "../src/handover/po-directive-inputs.ts";
 import { requireProjectMemoryRoot } from "../src/memory/project-memory-root.ts";
 import { gitChecked, gitTextTrimmed } from "./support/git.ts";
-import { ago, DAY, EVIDENCE, fact, HOUR, SHA, T } from "./support/po-directive-fixture.ts";
+import { ago, DAY, EVIDENCE, fact, HOUR, marks, SHA, T } from "./support/po-directive-fixture.ts";
 import {
   crossReference,
   type FakeIssue,
@@ -272,9 +272,14 @@ describe("snapshot", () => {
     mkdirSync(dirname(path), { recursive: true });
     const valid = snapshot(ago(HOUR));
     const [first] = valid.facts;
+    const withMark = (mark: unknown) =>
+      JSON.stringify({ ...valid, facts: [{ ...first, marks: [mark] }] });
+    const [evidence] = marks(EVIDENCE, ago(HOUR));
     const broken: Array<[string, string]> = [
       ["{", "snapshot-invalid"],
       [JSON.stringify({ ...valid, facts: [{ ...first, marks: [{}] }] }), "snapshot-invalid"],
+      [withMark({ ...evidence, result: undefined }), "snapshot-invalid"],
+      [withMark({ ...evidence, result: " " }), "snapshot-invalid"],
       [JSON.stringify({ ...valid, schema_version: "po-directives.v0" }), "snapshot-version"],
       [JSON.stringify({ ...valid, repository: "other/repo" }), "snapshot-repository"],
     ];
@@ -282,8 +287,10 @@ describe("snapshot", () => {
       writeFileSync(path, text);
       expect(readDirectiveSnapshot(project)).toEqual({ ok: false, reason });
     }
-    writeFileSync(path, JSON.stringify(valid));
-    expect(readDirectiveSnapshot(project).ok).toBe(true);
+    for (const text of [JSON.stringify(valid), withMark(evidence)]) {
+      writeFileSync(path, text);
+      expect(readDirectiveSnapshot(project).ok).toBe(true);
+    }
   });
 });
 

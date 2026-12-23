@@ -3,8 +3,8 @@ import type {
   DirectiveFact,
   DirectiveMark,
   DirectivePr,
-} from "../../src/github/po-directive.ts";
-import { parseDirectiveMarks } from "../../src/github/po-directive.ts";
+} from "../../src/handover/po-directive.ts";
+import { parseDirectiveMarks } from "../../src/handover/po-directive.ts";
 
 // L7-po-directive-tracking-test-design.md §2。基準の時刻は固定し、時計を読まない。
 export const T = Date.parse("2026-12-23T00:00:00Z");

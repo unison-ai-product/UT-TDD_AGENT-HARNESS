@@ -1,4 +1,4 @@
-import type { GraphqlRunner } from "../../src/roadmap/next-fetch.ts";
+import type { GraphqlRunner } from "../../src/handover/stall-inputs.ts";
 import { ago, DAY, HOUR } from "./po-directive-fixture.ts";
 
 export const REPOSITORY = "fixture/po-directive";

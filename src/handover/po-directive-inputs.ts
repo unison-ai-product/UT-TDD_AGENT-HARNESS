@@ -8,7 +8,6 @@ import { randomBytes } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { extractIssueRefs } from "../feedback/merge-hold.ts";
-import type { GraphqlRunner } from "../roadmap/next-fetch.ts";
 import { GIT_TIMEOUT_MS, isGitTimeout } from "../shared/git-timeout.ts";
 import {
   DIRECTIVE_LABEL,
@@ -19,6 +18,7 @@ import {
   type DirectiveResult,
   parseDirectiveMarks,
 } from "./po-directive.ts";
+import type { GraphqlRunner } from "./stall-inputs.ts";
 
 const FETCH_TIMEOUT_MS = 30_000;
 const MAX_PAGES = 10;
@@ -264,7 +264,11 @@ function isMark(value: unknown): value is DirectiveMark {
   if (!isRecord(value) || !isText(value.at)) return false;
   if (value.kind === "evidence")
     return (
-      isText(value.main) && isBooleanOrNull(value.onMain) && isBooleanOrNull(value.containsMerged)
+      isText(value.main) &&
+      isText(value.result) &&
+      value.result.trim() !== "" &&
+      isBooleanOrNull(value.onMain) &&
+      isBooleanOrNull(value.containsMerged)
     );
   if (value.kind === "stop")
     return isText(value.reason) && isText(value.resume) && Array.isArray(value.missing);
