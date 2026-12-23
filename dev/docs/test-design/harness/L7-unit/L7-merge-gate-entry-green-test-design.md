@@ -15,7 +15,7 @@ issue: 2598
 
 ## 1. 位置付け
 
-対になる設計文書は `dev/docs/design/harness/L6-function-design/merge-gate-check-run-selection.md` §4 post-1。`evaluateChecksGreen` は、`CheckRun` を `conclusion`、`StatusContext` (commit status) を `state` で判定し、どちらでもない `__typename` は非 green (fail-close) とする。実テストは `dev/tests/review-merge-gate-entry-green.test.ts`。
+対になる設計文書は `dev/docs/design/harness/L6-function-design/merge-gate-check-run-selection.md` §4 post-1。`evaluateCiState` は、`CheckRun` を `conclusion`、`StatusContext` (commit status) を `state` で判定し、どちらでもない `__typename` は非 green (fail-close) とする。実テストは `dev/tests/review-merge-gate-entry-green.test.ts`。
 
 ## 2. oracle
 
