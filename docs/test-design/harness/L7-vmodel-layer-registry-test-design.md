@@ -35,7 +35,7 @@ issue: 2338
 | `registry.retired_layers` | v3.1 L11 総合レビュー。`split_into` は L1・L3・L4・L5・L6・L7 で、`review_gate` は G1・G3・G4・G5・G6・G7 |
 | `contract` | v3.1 の L0〜L14 の層と gate (`G0.5`、`G1`〜`G14`)。L11 の `pair_layers` は [L1, L3, L4, L5, L6, L7] |
 
-Version-specific fixtures extend `lrg-ok` without mutating the v1 baseline: `lrg-path-only-v2` has schema v2 path relocation with the legacy L11 topology intact; `lrg-final-v2` has the final layer topology and the L12 legacy obligation `{source_gate: G11, source_layer: L11}` plus the L12 exception set `[L1,L3,L4,L5,L6,L7]`. In both v2 fixtures, split gates are copied from each target contract layer. The L12 exception set is not the formal L12 `pair_layers`; this follows `layer-gate-transition.md` §3 and `contract-compiler-v2.ts`.
+Version-specific fixtures extend `lrg-ok` without mutating the v1 baseline: `lrg-path-only-v2` has schema v2 path relocation with the legacy L11 topology intact; `lrg-final-v2` has the final layer topology and exactly one L12 legacy obligation `{source_gate: G11, source_layer: L11}` plus exactly one L12 exception under `forward_workflow.pair_reciprocity_exception_contracts` with `allowed_pair_layers: [L1,L3,L4,L5,L6,L7]`. The path-only exception discriminator is `[L11,L13]`; the final-v2 discriminator is `[L12,L13]`. In both v2 fixtures, split gates are copied from each target contract layer. The L12 exception set is not the formal L12 `pair_layers`; this follows `layer-gate-transition.md` §3 and `contract-compiler-v2.ts`.
 
 ## 4. oracle
 
@@ -66,12 +66,12 @@ Version-specific fixtures extend `lrg-ok` without mutating the v1 baseline: `lrg
 | `U-LRG-021` | `lrg-ok` と各 oracle の入力を、`layers` の key の順序を変えた入力でも実行し、実行の前後で入力を深く比べる | 出力は同一で、入力は不変。`findings` は辞書順 | 入力を書き換える (sort など) / key の順序で結果が変わる |
 | `U-LRG-022` | (a) registry の層の行に `gate` と `required_artifacts`、`pair_layers` を足す。(b) `contract-compiler.ts` の `RIGHT_ARM_LAYERS` と `compileRightArmContract` の出力を、本機能の追加の前後で比べる | (a) `lr.schema_invalid` を含む (正本の複製を拒否する)。(b) `RIGHT_ARM_LAYERS` は v3.1 の番号 (L8〜L14) のまま、compile の出力は不変 | registry に gate・証跡を複製して第 2 の正本を作る / v3.1 の compiler の番号を v4 に書き換えて既存の gate を壊す |
 | `U-LRG-023` | 実 repo の `docs/process/vmodel-layer-registry.yaml` と `docs/process/vmodel-contract.yaml` を loader で読み、`checkLayerRegistry` に渡す | `ok` は true。loader が読んだ file はこの 2 つだけ | 正本の file が無い・食い違う状態で CI を通す / loader が他の file (v3.1 の層表以外) を読む |
-| `U-LRG-024` | 最終 schema v2: L12 に `legacy_obligations` の `{ source_gate: G11, source_layer: L11 }` と、凍結された L12 exception `allowed_pair_layers: [L1,L3,L4,L5,L6,L7]` を置く | `ok: true`。split target は exception 集合から得て、各 target gate は対応層の契約 `gate` と一致する | 最終 v2 が旧 G11 の split 集合を失う / L12 formal `pair_layers` を誤用する |
+| `U-LRG-024` | 最終 schema v2: L12 に旧 G11 obligation 1 件と L12 exception 1 件を置き、discriminator を `[L12,L13]` とする | `ok: true`。split target は exception の `allowed_pair_layers` から得て、各 target gate は対応層の契約 `gate` と一致する | 最終 v2 が旧 G11 の split 集合を失う / L12 formal `pair_layers` を誤用する |
 | `U-LRG-025` | path-only schema v2: legacy obligation を置かず、L11 `pair_layers: [L1,L3,L4,L5,L6,L7]` を使う | `ok: true`。既存 v1 と同じ L11 source semantics | path-only v2 に最終 layer topology の例外を誤適用する |
-| `U-LRG-026` | 最終 schema v2 の L12 legacy obligation から `source_gate` または `source_layer` の片方を除く | `ok: false`。欠落 source marker を持つ obligation は拒否される | 片方の marker だけで最終 v2 exception を有効化する |
+| `U-LRG-026` | (a) 最終 schema v2 の L12 legacy obligation から `source_gate` または `source_layer` の片方を除く。(b) obligation 自体を除く | どちらも `ok: false`。malformed/欠落の v2 input は既存 `lr.schema_invalid` を含む | 片方の marker、または obligation 無しで最終 v2 exception を有効化する |
 | `U-LRG-027` | 最終 schema v2 の obligation に、`source_gate` を G11 以外または `source_layer` を L11 以外にする | `ok: false`。期待する `G11` / `L11` 以外を拒否する | 別 obligation を旧 G11 の証跡として扱う |
-| `U-LRG-028` | 最終 schema v2 の L12 exception `allowed_pair_layers` から凍結対象を除く、または未知の層を足す | `ok: false`。凍結集合と異なる exception topology を拒否する | exception の欠落・追加を許す |
-| `U-LRG-029` | 最終 schema v2 の L12 に legacy obligation を重複させる、または split target を重複させる | `ok: false`。曖昧な source / split を拒否する | 重複を黙って後勝ち・集合化する |
+| `U-LRG-028` | 最終 schema v2 の L12 exception 全体を除く、または exception の `allowed_pair_layers` から層を除く / 未知層を足す | 例外全体の欠落は `lr.schema_invalid`、split 集合の不一致は `ok: false`。正本 compiler が canonical exception 値を検証する | exception が無い状態を通す / compiler の canonicality 検査を省く |
+| `U-LRG-029` | 最終 schema v2 で legacy obligation または L12 exception を重複させる、`allowed_pair_layers` や split target に重複要素を置く | `ok: false`。malformed v2 shape は `lr.schema_invalid`、不正 split は既存 finding code で拒否 | 重複を黙って後勝ち・集合化する |
 | `U-LRG-030` | v1、path-only v2、最終 v2 それぞれで split target の `review_gate` を対応契約層の `gate` と異なる値にする | `ok: false`。対象層ごとの契約 gate 不一致を報告する | split source を選ぶ分岐で gate 照合を省略する |
 
 ## 5. 範囲と実行
