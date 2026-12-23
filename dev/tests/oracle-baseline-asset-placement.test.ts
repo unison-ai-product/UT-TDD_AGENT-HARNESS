@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { readOracleBaselineAsset } from "../../src/lint/oracle-test-trace.ts";
+import { readOracleBaselineAsset } from "../../src/lint/oracle-baseline-asset.ts";
 import { bothPlacements, c1GovJson } from "./support/placed-repo-path.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 

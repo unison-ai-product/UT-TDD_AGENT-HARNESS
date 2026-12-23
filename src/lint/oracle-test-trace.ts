@@ -14,13 +14,12 @@
  * 344 件は `ORACLE_TEST_TRACE_WIDENED_BASELINE` へ ratchet した (既存 89 とは別集合)。
  */
 
-import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
-import { resolveUniqueDualRootDoc } from "../shared/dual-root-docs.ts";
 import { readRegularFileSync } from "../shared/fs.ts";
 import { listLogicalRootFiles } from "../shared/logical-roots.ts";
+import { readOracleBaselineAsset } from "./oracle-baseline-asset.ts";
 import {
   collectDeclarationSitesUnder,
   normalizeDescription,
@@ -201,26 +200,6 @@ function decodeOracleBaseline(text: string): DecodedOracleBaseline {
 }
 
 export const oracleSourceRoot = () => resolve(dirname(fileURLToPath(import.meta.url)), "../..");
-
-/**
- * 実行中の code が属する tree (source checkout か Pack) の baseline を読む。Pack には移動前の名前で入るので、
- * 配布名と移動先のうち実在する 1 か所を読む (gate-asset-override-placement.md §2 の 4 と同じ)。
- * 両方にあれば authority_read_failed、どちらにも無ければ null。
- */
-export function readOracleBaselineAsset(
-  assetRoot: string,
-  path: string,
-): OracleTracePortResult<string | null> {
-  try {
-    const placed = resolveUniqueDualRootDoc(assetRoot, path);
-    if (placed === null) return { ok: true, value: null };
-    return { ok: true, value: readFileSync(resolve(assetRoot, placed), "utf8") };
-  } catch (error) {
-    if (error && typeof error === "object" && "code" in error && error.code === "ENOENT")
-      return { ok: true, value: null };
-    return { ok: false, reason: "authority_read_failed" };
-  }
-}
 
 function defaultOracleTraceAuthority(): OracleTraceAuthority {
   return {
