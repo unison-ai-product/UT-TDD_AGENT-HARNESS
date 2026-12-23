@@ -323,27 +323,30 @@ function evaluateHarnessEvidenceGate(
           );
         return workflowInput;
       };
-      let result: { ok: boolean };
+      let workflowPassed: boolean;
       let messages: string[];
       if (key === "G9") {
-        result = analyzeG8IntegrationWorkflow(
+        const result = analyzeG8IntegrationWorkflow(
           withHMoveResolver(loadG8IntegrationWorkflowInput(repoRoot)),
         );
+        workflowPassed = result.ok;
         messages = g8IntegrationWorkflowMessages(result);
       } else if (key === "G10") {
-        result = analyzeG9SystemWorkflow(
+        const result = analyzeG9SystemWorkflow(
           withHMoveResolver(loadG9SystemWorkflowInput(repoRoot)),
         );
+        workflowPassed = result.ok;
         messages = g9SystemWorkflowMessages(result);
       } else {
-        result = analyzeG10UxWorkflow(withHMoveResolver(loadG10UxWorkflowInput(repoRoot)));
+        const result = analyzeG10UxWorkflow(withHMoveResolver(loadG10UxWorkflowInput(repoRoot)));
+        workflowPassed = result.ok;
         messages = g10UxWorkflowMessages(result);
       }
       const slotResult = evaluateRightArmStaticGate(key, repoRoot, input.hMoveCheck);
       return {
         gate: input.gate,
         applicable: true,
-        passed: result.ok && slotResult.passed,
+        passed: workflowPassed && slotResult.passed,
         messages: [
           ...messages,
           ...slotResult.messages,

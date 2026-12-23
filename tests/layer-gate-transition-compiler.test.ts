@@ -55,7 +55,7 @@ function v1(): Contract {
         approval_role: "TL",
         verification_issue: `https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/${2800 + index}`,
         governance_artifact: `docs/process/fixture-L${index}.md`,
-        case_id_prefix: `F${index}-`,
+        case_id_prefix: `F${String.fromCharCode(65 + index)}-`,
         evidence_manifest: `.ut-tdd/evidence/fixture-L${index}/engine-swap.json`,
       });
     }
@@ -204,7 +204,11 @@ describe("layer-gate-transition compiler v2", () => {
   });
 
   it("CANDIDATE-U-LGTRANS-021: rejects unknown v2 role and mismatched gate role", () => {
-    for (const [layerId, role] of [["L9", "unknown_role"], ["L10", "integration_verification"]]) {
+    const invalidRoles: Array<[string, string]> = [
+      ["L9", "unknown_role"],
+      ["L10", "integration_verification"],
+    ];
+    for (const [layerId, role] of invalidRoles) {
       const contract = finalV2();
       layer(contract, layerId).role = role;
       expect(() => compileRightArmContract(contract), `${layerId}=${role}`).toThrow(
