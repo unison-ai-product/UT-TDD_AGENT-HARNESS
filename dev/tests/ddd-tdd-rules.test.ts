@@ -8,6 +8,7 @@ import {
   dddTddRulesMessages,
   loadDddTddInputs,
 } from "../../src/lint/ddd-tdd-rules.ts";
+import { logicalName } from "../../src/shared/logical-scan.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
 function createDddTddSplitL7Fixture(): string {
@@ -42,6 +43,7 @@ function createDddTddSplitL7Fixture(): string {
   return root;
 }
 
+// 検査は論理名で要求を引く (本番の loader も論理名で返す)。
 function baseInputs(overrides: Partial<DddTddInputs> = {}): DddTddInputs {
   return {
     policy: {
@@ -64,22 +66,22 @@ function baseInputs(overrides: Partial<DddTddInputs> = {}): DddTddInputs {
     },
     workflowDocs: [
       {
-        path: "dev/docs/governance/ddd-tdd-rules.md",
+        path: logicalName("dev/docs/governance/ddd-tdd-rules.md"),
         exists: true,
         text: "Workflow Placement\nForward L6\nAdd-feature\nL7 Red\n",
       },
       {
-        path: "dev/docs/process/forward/L00-L06-design-phase.md",
+        path: logicalName("dev/docs/process/forward/L00-L06-design-phase.md"),
         exists: true,
         text: "DDD-TDD-WORKFLOW dev/docs/governance/ddd-tdd-rules.md",
       },
       {
-        path: "dev/docs/process/modes/add-feature.md",
+        path: logicalName("dev/docs/process/modes/add-feature.md"),
         exists: true,
         text: "DDD-TDD-WORKFLOW dev/docs/governance/ddd-tdd-rules.md add-design add-impl",
       },
       {
-        path: "dev/docs/process/modes/README.md",
+        path: logicalName("dev/docs/process/modes/README.md"),
         exists: true,
         text: "DDD-TDD-WORKFLOW dev/docs/governance/ddd-tdd-rules.md",
       },

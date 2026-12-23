@@ -30,6 +30,7 @@ import {
   transformCleanDistributionArtifact,
 } from "../../src/setup/index.ts";
 import { COMMON_FILES, type TemplateSet } from "../../src/setup/templates.ts";
+import { logicalCommand } from "../../src/shared/logical-scan.ts";
 import { bothPlacements, c1Github, c1Gov, placed } from "./support/placed-repo-path.ts";
 import { mockDeps } from "./support/setup-test-helpers.ts";
 
@@ -302,7 +303,8 @@ describe("setup solo/team (PLAN-L7-03 add-impl / U-SETUP)", () => {
     const pkg = JSON.parse(readFileSync(join(process.cwd(), "package.json"), "utf8")) as {
       scripts: Record<string, string>;
     };
-    expect(pkg.scripts["test:pack"]).toBe(PACK_SAFE_TEST_SCRIPT);
+    // Pack は論理名の配置。本体の script は置き場の名前なので、論理名に戻して比べる。
+    expect(logicalCommand(pkg.scripts["test:pack"] ?? "")).toBe(PACK_SAFE_TEST_SCRIPT);
   });
 
   // PLAN-L7-361: nodeConfirm は blocking readSync のため、stdin が開いたまま無音の非対話環境

@@ -141,7 +141,11 @@ describe("CAND-NODEBOOT-208 final Bun retirement", () => {
       execFileSync("git", ["-C", root, "commit", "-qm", "synthetic indeterminate Bun surface"]);
       const surfaces = collectFinalRetirementSurfaceInventory(root);
       expect(surfaces).toEqual([
-        { path: "dev/tests/fixture.txt", symbol: "line:1:bun", classification: "indeterminate" },
+        {
+          path: ["tests", "fixture.txt"].join("/"),
+          symbol: "line:1:bun",
+          classification: "indeterminate",
+        },
       ]);
       expect(() => verifyFinalRetirementSurfaces(root, surfaces)).toThrow(
         new BunRetirementError("indeterminate_bun_surface"),

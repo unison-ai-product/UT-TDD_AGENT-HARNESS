@@ -1,6 +1,6 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { loadRelationGraphSourceSet } from "../../src/graph/loader.ts";
 import {
@@ -8,9 +8,14 @@ import {
   collectRelationGraphProjection,
   exportRelationDiagram,
 } from "../../src/lint/relation-graph.ts";
+import { logicalName } from "../../src/shared/logical-scan.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
 // Exercise source/test and design/test-design relationships through the repository loader.
+// 一時 repo は導入先の形なので、論理名で置く。
+const FR_L1_DOC = logicalName("dev/docs/design/harness/L1-requirements/functional-requirements.md");
+const FR_L3_DOC = logicalName("dev/docs/design/harness/L3-functional/functional-requirements.md");
+
 function buildRepo(root: string): void {
   mkdirSync(join(root, "docs", "adr"), { recursive: true });
   mkdirSync(join(root, "docs", "design", "harness"), { recursive: true });
@@ -249,7 +254,7 @@ describe("loadRelationGraphSourceSet", () => {
 
       // source→test covered-by (import 解析)
       const src = sourceSet.sourceFiles?.find((s) => s.path === "src/widget/core.ts");
-      expect(src?.tests).toContain("dev/tests/core.test.ts");
+      expect(src?.tests).toContain(logicalName("dev/tests/core.test.ts"));
 
       // design→test-design pairs
       const design = sourceSet.designDocs?.find((d) => d.path.endsWith("widget-design.md"));
@@ -525,8 +530,8 @@ describe("loadRelationGraphSourceSet", () => {
     const root = mkdtempSync(join(tmpdir(), "ut-tdd-graph-loader-req-"));
     try {
       buildRepo(root);
-      const l1 = join(root, "dev", "docs", "design", "harness", "L1-requirements");
-      const l3 = join(root, "dev", "docs", "design", "harness", "L3-functional");
+      const l1 = join(root, dirname(FR_L1_DOC));
+      const l3 = join(root, dirname(FR_L3_DOC));
       mkdirSync(l1, { recursive: true });
       mkdirSync(l3, { recursive: true });
       writeFileSync(
@@ -541,7 +546,7 @@ describe("loadRelationGraphSourceSet", () => {
       expect(sourceSet.requirements).toEqual([
         {
           id: "FR-L1-99",
-          path: "dev/docs/design/harness/L1-requirements/functional-requirements.md",
+          path: FR_L1_DOC,
         },
       ]);
       const projection = collectRelationGraphProjection(sourceSet);
