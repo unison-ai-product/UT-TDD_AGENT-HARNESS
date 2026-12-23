@@ -228,7 +228,8 @@ export {
 } from "./file-placement-table.ts";
 
 /**
- * 段階 1 の path ルール (repository-placement.md §4.2)。現状の構造の粗い prefix の表で、実行時に
+ * 段階 1 の path ルール (repository-placement.md §4.2)。導入先 (配布名の配置) の判定に使い、本体の
+ * checkout は目標構造の行 (`TARGET_PLACEMENT_ROWS`) で判定する。粗い prefix の表で、実行時に
  * git ls-tree から作らない (新しい dir が自動で placed になるのを防ぐ)。表は実装 PR の head で作り直す。
  * 大文字小文字は正規形 (小文字) で照合する。
  */
@@ -242,8 +243,8 @@ export const PLACEMENT_GOVERNED_ROOTS = [
 ] as const;
 
 export const PLACEMENT_SUBTREE_ROWS: readonly string[] = [
-  "dev/tests/",
-  "dev/scripts/",
+  "tests/",
+  "scripts/",
   "docs/adr/",
   "docs/archive/",
   "docs/design/",
@@ -251,7 +252,7 @@ export const PLACEMENT_SUBTREE_ROWS: readonly string[] = [
   "docs/handover/",
   "docs/memory/",
   "docs/migration/",
-  "dev/docs/process/",
+  "docs/process/",
   "docs/reference/",
   "docs/research/",
   "docs/templates/",
