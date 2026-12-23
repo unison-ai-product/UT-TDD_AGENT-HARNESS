@@ -78,7 +78,7 @@ matcher だけを直すと、既存の判定 (G5) は Claude の系列しか知�
 
 対象は、transcript の `session_meta` が GUI (`originator: codex_vscode`) で、subagent ではない thread だけとする。補助の CLI 実行には出さない。
 
-#### 配線の範囲
+hook の配線の範囲は次のとおりとする。
 
 | 対象 | SessionStart | UserPromptSubmit |
 |---|---|---|
