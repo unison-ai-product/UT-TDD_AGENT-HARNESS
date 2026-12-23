@@ -16,8 +16,8 @@ import {
 import { gitTextRaw as fixtureGit } from "./support/git.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
-function git(root: string, args: readonly string[]): void {
-  execFileSync("git", ["-C", root, ...args], { stdio: "pipe" });
+function git(root: string, args: readonly string[]): Buffer {
+  return execFileSync("git", ["-C", root, ...args], { stdio: "pipe" });
 }
 
 function replaceUnique(text: string, from: string, to: string): string {
