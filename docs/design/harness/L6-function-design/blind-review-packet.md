@@ -1,7 +1,7 @@
 ---
 layer: L6
 artifact_type: design_doc
-status: confirmed
+status: draft
 sub_doc: function-spec
 artifact_role: topic_blind_review_packet
 pair_artifact: docs/test-design/harness/L7-blind-review-packet-test-design.md
@@ -60,7 +60,7 @@ blind review は「成果物を仕様と自分で走らせたテストだけで�
 
 `applyAttackDemotion` は、verdict が PASS で引数の `attackTrials` が 0 のとき PASS-WEAK を返す。PASS-WEAK と FLAG は変えない。降格は blind review の lane (`blind-review`) の verdict にだけ適用する。他の lane の既存の挙動は変えない。
 
-反証の記録の要求は packet だけでなく、live の blind 系 role (`blind` で始まる role) に注入する出力契約 (`reviewOutputContract`) にも載せる。契約は、実際に試した反証を結果とともに行頭 `ATTACK:` の行で書くこと、試みなかった PASS は PASS-WEAK になることを伝え、例は字下げして示す (§4.1 と `EXAMPLE_INDENT` と同じ理由で、契約を echo しただけでは反証に数えない)。他の role の契約は byte 単位で変えない。
+反証の記録の要求は packet だけでなく、live の blind 系 role (`blind` で始まる role) に注入する出力契約 (`reviewOutputContract`) にも載せる。契約は、実際に試した反証を結果とともに行頭 `ATTACK:` の行で書くこと、試みなかった PASS は PASS-WEAK になることを伝え、例は字下げして示す (§4.1 と `EXAMPLE_INDENT` と同じ理由で、契約を echo しただけでは反証に数えない)。他の role と role 省略の契約には反証の指示を足さない。その本文は、Refactor 判定欄の指示 (`merge-gate-refactor-stage.md` §3.2) を含む通常の契約を固定した fixture と byte 単位で一致させる。
 
 ### 4.3 reviewer の tier
 
