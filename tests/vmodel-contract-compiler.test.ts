@@ -57,7 +57,7 @@ function issueBackedContract(): ContractRecord {
   for (const layer of raw.layers) {
     const layerId = String(layer.layer);
     if (!/^L(?:[89]|1[0-4])$/.test(layerId)) continue;
-    if (!EXPECTED.fixedIssues.has(layerId)) layer.verification_issue = exampleIssue(layerId);
+    layer.verification_issue = exampleIssue(layerId);
     delete layer.verification_plan_id;
   }
   for (const exception of raw.forward_workflow.pair_reciprocity_exception_contracts) {
@@ -71,7 +71,7 @@ function legacyContractWithInvalidVerificationIssue(): ContractRecord {
   for (const layer of raw.layers) {
     const layerId = String(layer.layer);
     if (!/^L(?:[89]|1[0-4])$/.test(layerId)) continue;
-    layer.verification_issue = `https://github.com/example/vmodel/issues/${layerId.slice(1)}`;
+    layer.verification_issue = exampleIssue(layerId);
     layer.verification_plan_id = `PLAN-${layerId}-legacy`;
   }
   const l8 = raw.layers.find((layer) => layer.layer === "L8");
@@ -139,13 +139,13 @@ describe("V-model contract compiler", () => {
     for (const layer of raw.layers) {
       const layerId = String(layer.layer);
       if (!/^L(?:[89]|1[0-4])$/.test(layerId)) continue;
-      layer.verification_issue = `https://github.com/example/vmodel/issues/${layerId.slice(1)}`;
+      layer.verification_issue = exampleIssue(layerId);
       layer.verification_plan_id = `PLAN-${layerId}-legacy`;
     }
     const l8 = raw.layers.find((entry) => entry.layer === "L8");
     if (!l8) throw new Error("L8 fixture missing");
     delete l8.verification_issue;
-    expect(() => compileRightArmContract(raw)).toThrow();
+    expect(() => compileRightArmContract(raw)).toThrow("L8.verification_issue");
   });
 
   it("U-VMC-004 fixture precondition: Issue URLs and pair-exception fields are well-formed", () => {
@@ -215,11 +215,7 @@ describe("V-model contract compiler", () => {
     expect(
       rightArm
         .filter((layer) => layer.layer !== "L8")
-        .every((layer) =>
-          String(layer.verification_issue).match(
-            /^https:\/\/github\.com\/example\/vmodel\/issues\/[1-9][0-9]*$/,
-          ),
-        ),
+        .every((layer) => layer.verification_issue === exampleIssue(String(layer.layer))),
     ).toBe(true);
     expect(rightArm.find((layer) => layer.layer === "L8")?.verification_issue).toBe(
       "PLAN-L8-01-legacy",
@@ -228,7 +224,9 @@ describe("V-model contract compiler", () => {
   });
 
   it("U-VMC-004: rejects a PLAN value instead of compiling through the legacy identity", () => {
-    expect(() => compileRightArmContract(legacyContractWithInvalidVerificationIssue())).toThrow();
+    expect(() => compileRightArmContract(legacyContractWithInvalidVerificationIssue())).toThrow(
+      "L8.verification_issue must be a canonical GitHub Issue URL",
+    );
   });
 
   it("U-VMC-006: derives both digests from the same raw contract aggregate", () => {
