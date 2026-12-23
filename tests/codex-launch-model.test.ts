@@ -139,6 +139,7 @@ describe("U-CXSER: CLI の起動経路の解決 (#2939)", () => {
     }
   });
 
+  // 011、013、016、019 は codex-launch-model-records.test.ts。
   it("CANDIDATE-U-CXSER-020: 選択箇所に世代を固定した ID が無い", () => {
     const under = (dir: string): string[] =>
       readdirSync(join(repoRoot, dir), { recursive: true, encoding: "utf8" })

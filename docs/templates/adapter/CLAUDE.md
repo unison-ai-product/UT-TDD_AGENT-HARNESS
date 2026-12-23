@@ -14,8 +14,7 @@ Use repository-local UT-TDD commands for harness state and delegation.
 
 ## Model routing defaults
 
-Route work to the cheapest model class that can own the outcome; reserve frontier
-models for judgement.
+Route work to the cheapest model class that can own the outcome; reserve frontier models for judgement. Every model defaults to middle effort; raise to high when shallow, then move to the stronger model.
 
 | Model class | Default use | Effort |
 |---|---|---|
@@ -26,7 +25,6 @@ models for judgement.
 | GPT/Codex spark (`luna`) | lightweight implementation lanes | middle |
 | GPT frontier (`sol`) | gated top-tier review/consultation | middle |
 
-- Every model defaults to middle effort; raise to high when an answer is shallow, then move to the stronger model.
 - Give agents the full goal, constraints, and done-criteria in the first turn.
 - Separate creation from judgement: prefer a different model family for review.
 - No completion claim without tests or explicit verification evidence.
