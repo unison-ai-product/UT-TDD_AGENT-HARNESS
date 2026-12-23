@@ -87,17 +87,28 @@ export function selectDescendants(rows, rootPid) {
     for (const r of rows) {
       if (r.ppid !== parent || r.pid === rootPid || found.has(r.pid)) continue;
       if (parentCreatedMs !== null && r.createdMs !== null && r.createdMs < parentCreatedMs) continue;
-      found.set(r.pid, { pid: r.pid, ppid: r.ppid, match: r.match });
+      found.set(r.pid, r);
       queue.push(r.pid);
     }
   }
   return [...found.values()];
 }
 
-// Descendants of a pid as [{ pid, ppid, match }], where match says whether the process command line contains `needle`.
+// Drops the pids that now belong to another process than the recorded one (#2160). A pid stays unless both creation
+// times are known and differ: a real survivor must never be dropped.
+export function dropReusedPids(pids, recordedMs, rows) {
+  const currentMs = new Map(rows.map((r) => [r.pid, r.createdMs]));
+  return pids.filter((pid) => {
+    const recorded = recordedMs.get(pid) ?? null;
+    const current = currentMs.get(pid) ?? null;
+    return recorded === null || current === null || recorded === current;
+  });
+}
+
+// The process table as [{ pid, ppid, createdMs, match }], where match says whether the command line contains `needle`.
 // Only pids, the creation time and the match flag leave the shell on Windows: no command line is read into this
 // process or printed. Throws when the listing fails: an unreadable table must never look like "no children".
-export function descendants(rootPid, needle) {
+function processTable(needle) {
   const win = process.platform === "win32";
   const env = { ...process.env, AT005B_NEEDLE: needle };
   const script =
@@ -110,22 +121,19 @@ export function descendants(rootPid, needle) {
     ? spawnSync("pwsh", ["-NoProfile", "-Command", script], { encoding: "utf8", windowsHide: true, env })
     : spawnSync("ps", ["-eo", "pid=,ppid=,args="], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
   if (listing.status !== 0 || !listing.stdout.trim()) throw new Error("process-table-unavailable");
-  if (win)
-    return selectDescendants(
-      JSON.parse(listing.stdout).map((r) => ({ ...r, match: r.match === true })),
-      rootPid,
-    );
+  if (win) return JSON.parse(listing.stdout).map((r) => ({ ...r, match: r.match === true }));
   // POSIX: only pid, ppid and the match flag are kept from each line; the command line is dropped at once.
   // An orphan is reparented there, so its ppid never names a reused pid and no creation time is needed.
-  const rows = listing.stdout
+  return listing.stdout
     .trim()
     .split("\n")
     .map((l) => {
       const m = l.trim().match(/^(\d+)\s+(\d+)\s+(.*)$/);
       return { pid: Number(m?.[1]), ppid: Number(m?.[2]), createdMs: null, match: (m?.[3] ?? "").includes(needle) };
     });
-  return selectDescendants(rows, rootPid);
 }
+
+export const descendants = (rootPid, needle) => selectDescendants(processTable(needle), rootPid);
 
 // Only ESRCH proves absence; EPERM and any other error mean the process may still exist.
 export const alive = (pid) => {
@@ -298,7 +306,7 @@ function runHostTimeout({ root, claude, guard, registered, delayModule, over, mo
     let buf = "";
     let useAt;
     let resultAt;
-    let hookPids = [];
+    const hookCreatedMs = new Map();
     let treeUnavailable = false;
     let done = false;
     const snapshot = () => {
@@ -306,16 +314,16 @@ function runHostTimeout({ root, claude, guard, registered, delayModule, over, mo
         // Remember every process whose command line names the guard AND every descendant of one (a guard's own
         // git or helper children), so a child that outlives its parent is still checked after the result.
         const rows = descendants(child.pid, guard.id);
-        const kept = new Set(hookPids);
+        // A recorded pid seen again under the host may be a new process: follow its latest creation time.
+        for (const r of rows) if (hookCreatedMs.has(r.pid)) hookCreatedMs.set(r.pid, r.createdMs);
         for (let grew = true; grew; ) {
           grew = false;
           for (const r of rows)
-            if (!kept.has(r.pid) && (r.match || kept.has(r.ppid))) {
-              kept.add(r.pid);
+            if (!hookCreatedMs.has(r.pid) && (r.match || hookCreatedMs.has(r.ppid))) {
+              hookCreatedMs.set(r.pid, r.createdMs);
               grew = true;
             }
         }
-        hookPids = [...kept];
       } catch {
         treeUnavailable = true;
       }
@@ -333,7 +341,15 @@ function runHostTimeout({ root, claude, guard, registered, delayModule, over, mo
       clearTimeout(cap);
       const { use, result } = parseHostStream(lines.map((x) => x.text), guard.tool);
       setTimeout(async () => {
-        const survivors = await waitForSurvivorsGone(hookPids, { deadlineMs: SURVIVOR_DEADLINE_MS });
+        const hookPids = [...hookCreatedMs.keys()];
+        let survivors = await waitForSurvivorsGone(hookPids, { deadlineMs: SURVIVOR_DEADLINE_MS });
+        if (survivors.length > 0) {
+          try {
+            survivors = dropReusedPids(survivors, hookCreatedMs, processTable(guard.id));
+          } catch {
+            treeUnavailable = true;
+          }
+        }
         killTree(child.pid);
         resolveRun({
           pid: child.pid, startedAt: new Date(startedAt).toISOString(), endedAt: new Date().toISOString(),
