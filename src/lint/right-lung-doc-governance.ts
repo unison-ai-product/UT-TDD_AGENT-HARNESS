@@ -52,13 +52,32 @@ const REQUIRED_WORKFLOW_MARKERS = [
   "verification_design",
 ] as const;
 
+type RegistryRow = { layer: string; v31_layers: string[] };
+
+function isRegistryRow(row: unknown): row is RegistryRow {
+  const { layer, v31_layers } = (row ?? {}) as Partial<Record<keyof RegistryRow, unknown>>;
+  return (
+    typeof layer === "string" &&
+    Array.isArray(v31_layers) &&
+    v31_layers.every((value) => typeof value === "string")
+  );
+}
+
+/** 形の崩れた registry は、旧番号を黙って外さずに読込失敗にする。 */
+function registryRows(registry: unknown): RegistryRow[] {
+  const layers = (registry as { layers?: unknown } | null)?.layers;
+  if (!Array.isArray(layers) || layers.length === 0 || !layers.every(isRegistryRow))
+    throw new Error("right_lung_layer_registry_invalid");
+  return layers;
+}
+
 /** registry の `v31_layers` が 1 件で layer と違う行だけ、旧 gate の番号を返す。 */
 function previousGates(repoRoot: string): Map<string, string> {
-  const registry = YAML.parse(readFileSync(resolve(repoRoot, LAYER_REGISTRY_PATH), "utf8")) as {
-    layers: { layer: string; v31_layers: string[] }[];
-  };
+  const registry: unknown = YAML.parse(
+    readFileSync(resolve(repoRoot, LAYER_REGISTRY_PATH), "utf8"),
+  );
   return new Map(
-    registry.layers.flatMap(({ layer, v31_layers }) => {
+    registryRows(registry).flatMap(({ layer, v31_layers }) => {
       const [previous, ...rest] = v31_layers;
       if (!previous || rest.length > 0 || previous === layer) return [];
       return [[layer, `G${previous.slice(1)}`] as const];
