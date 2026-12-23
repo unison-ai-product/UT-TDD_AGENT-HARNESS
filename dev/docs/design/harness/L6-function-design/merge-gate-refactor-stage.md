@@ -11,7 +11,7 @@ created: 2026-10-23
 issue: 1300
 ---
 
-> **L6 contract marker**: `extractVerdict(logText: string) => Outcome<VerdictExtraction>` (`refactorJudgement` を足す)、`evaluateRefactorJudgementGate(changes: PlanChange[], entries: ReviewDispatchEntry[]) => RefactorJudgementGateDecision`、`readPullRequestChanges(pr: number, runGh: ExecFileSync) => PlanChange[]` は unit-test 粒度の contract である。DbC は §10 にまとめる。oracle は `dev/docs/test-design/harness/L7-unit/L7-merge-gate-refactor-stage-test-design.md` の `U-REFACTORGATE-048`〜`078` が固定する。本書は契約だけであり、実装は Codex lane の実装チケット (Red → 昇格 → Green → Refactor) で別に入れる。
+> **L6 contract marker**: `extractVerdict(logText: string) => Outcome<VerdictExtraction>` (`refactorJudgement` を足す)、`evaluateRefactorJudgementGate(changes: PlanChange[], entries: ReviewDispatchEntry[]) => RefactorJudgementGateDecision`、`readPullRequestChanges(pr: number, runGh: ExecFileSync) => PlanChange[]` は unit-test 粒度の contract である。DbC は §10 にまとめる。oracle は `dev/docs/test-design/harness/L7-unit/L7-merge-gate-refactor-stage-test-design.md` の `U-REFACTORGATE-048`〜`078` と、昇格前の `CANDIDATE-U-REFACTORGATE-079`〜`080` が固定する。本書は契約だけを書く。
 
 # merge gate の Refactor 判定欄 - 機能設計 (Issue #1300)
 
@@ -95,6 +95,8 @@ REFACTOR: none-rejected
 
 ## 5. 対象 (実装 PR) の判定
 
+この gate の適用範囲は harness 開発元だけとする。`runPrMerge` は既存の `isHarnessSourceCheckout(repoRoot)` (`package.json` の `utTdd.artifactProfile === "source"`) で開発元を判定し、開発元の場合だけ `getPullRequestChanges` / `readPullRequestChanges` と本 gate を実行する。Pack 導入先では変更一覧を取得せず、本 gate を適用しない。導入先で通常の review、必須 check、hold を判定する既存経路はそのまま通す。開発元での対象 path の判定と一覧取得失敗時の fail-close はこの節の規則を維持する。
+
 `classifyPullRequestChanges(changes)` (`src/github/design-protection.ts`) が `"implementation"` を返す PR を対象とする。すなわち、変更 path (rename 元を含む) のどれかが `src/` か `dev/scripts/` で始まる PR である (設計書保護 gate `design-protection-diff-gate.md` §10.2 と同じ線引き。定義を 2 か所に持たない)。
 
 `changes` は adapter `readPullRequestChanges(pr, runGh)` が次で読む。
@@ -149,10 +151,10 @@ pr merge — DENY pr=#2003 head=… reason=refactor_target_unavailable:gh_failed
 ## 8. `runPrMerge` への組み込み
 
 1. 既存どおり `getPullRequest` で facts を取る。失敗したら既存の `gh_fetch_failed:<message>` で終わる (本 gate は動かさず、`getPullRequestChanges` も呼ばない)。
-2. `GhPrMergePorts` に足す `getPullRequestChanges(pr)` (`createGhPrMergePorts` では `readPullRequestChanges`) を呼ぶ。throw したら `refactor_target_unavailable:<detail>` を本 gate の reason とする。
+2. 開発元なら `GhPrMergePorts` に足す `getPullRequestChanges(pr)` (`createGhPrMergePorts` では `readPullRequestChanges`) を呼ぶ。throw したら `refactor_target_unavailable:<detail>` を本 gate の reason とする。導入先ではこの呼出しをせず、本 gate の判定を省く。
 3. 既存どおり `evaluateMergeGate` で review を判定する。
-4. 2 が成功していれば、`evaluateRefactorJudgementGate(changes, decision.entriesForHead)` を呼ぶ。review の結果に関わらず呼ぶ (1 回の `pr merge` で直すべきことを全部見せるため)。
-5. どちらかが deny なら、reason = 両方の token の和集合を重複除去・昇順に並べて `,` で繋いだもの。merge port は呼ばず、`merge_intent` receipt は書かない。`merge_result` receipt (`decision: "deny"`) に reason を記録する (既存の記録経路のまま)。
+4. 開発元で 2 が成功していれば、`evaluateRefactorJudgementGate(changes, decision.entriesForHead)` を呼ぶ。review の結果に関わらず呼ぶ (1 回の `pr merge` で直すべきことを全部見せるため)。導入先では呼ばない。
+5. 開発元で review gate と本 gate のどちらかが deny なら、reason = 両方の token の和集合を重複除去・昇順に並べて `,` で繋いだもの。merge port は呼ばず、`merge_intent` receipt は書かない。`merge_result` receipt (`decision: "deny"`) に reason を記録する (既存の記録経路のまま)。導入先では既存 gate の deny 理由を維持する。
 6. 両方が ok のときだけ、既存どおり `merge_intent` receipt → merge → `merge_result` receipt に進む。
 
 ## 9. 関数 signature (実装が置く場所)
@@ -196,7 +198,7 @@ export function readPullRequestChanges(pr: number, runGh: ExecFileSync): PlanCha
 | | invariant | verdict を持たない entry は見ない。PR 本文・commit・review の requests / receipts を読まない。reasons は重複なしの昇順。純粋関数。 |
 | `readPullRequestChanges(pr, runGh)` | pre | `pr` は正の整数。 |
 | | post | `--paginate` 付きの `gh api .../pulls/<pr>/files` を 1 回呼び、§5 の写しで `PlanChange[]` を返す。3000 件以上・型不一致は throw する。 |
-| `runPrMerge` (変更分) | post | review gate と本 gate の両方が ok のときだけ merge port を呼ぶ。どちらかが deny なら reason は両方の token の和集合 (昇順)。`getPullRequestChanges` の throw は deny。 |
+| `runPrMerge` (変更分) | post | 開発元では review gate と本 gate の両方が ok のときだけ merge port を呼ぶ。どちらかが deny なら reason は両方の token の和集合 (昇順)。`getPullRequestChanges` の throw は deny。導入先では本 gate のための変更一覧を読まず、既存 review / 必須 check / hold が ok のときだけ merge port を呼ぶ。 |
 | | invariant | 既存の review gate の判定と reason (`U-RVMG-*`) は変えない。`getPullRequest` 失敗時の挙動 (`gh_fetch_failed:*`) も変えない。 |
 
 ## 11. 採らなかった案
@@ -210,4 +212,4 @@ export function readPullRequestChanges(pr: number, runGh: ExecFileSync): PlanCha
 
 ## 12. oracle 対応
 
-`U-REFACTORGATE-048`〜`078` を `dev/docs/test-design/harness/L7-unit/L7-merge-gate-refactor-stage-test-design.md` に置く (`001`〜`047` は案 A とともに撤回し、番号は再利用しない)。実テストは `dev/tests/review-verdict-contract.test.ts` (抽出と出力契約)、`dev/tests/review-attestation.test.ts` (receipt への写し)、`dev/tests/review-dispatch.test.ts` (receipt の検証と entry への写し)、`dev/tests/refactor-judgement-gate.test.ts` (gate と adapter)、`dev/tests/review-merge-gate.test.ts` (`runPrMerge` への組み込み) に置く。
+`U-REFACTORGATE-048`〜`078` と、昇格前の `CANDIDATE-U-REFACTORGATE-079`〜`080` を `dev/docs/test-design/harness/L7-unit/L7-merge-gate-refactor-stage-test-design.md` に置く (`001`〜`047` は案 A とともに撤回し、番号は再利用しない)。`048`〜`078` の実テストは `dev/tests/review-verdict-contract.test.ts` (抽出と出力契約)、`dev/tests/review-attestation.test.ts` (receipt への写し)、`dev/tests/review-dispatch.test.ts` (receipt の検証と entry への写し)、`dev/tests/refactor-judgement-gate.test.ts` (gate と adapter)、`dev/tests/review-merge-gate.test.ts` (`runPrMerge` への組み込み) に置く。`079`〜`080` は導入先で source-only gate を適用しない契約であり、実テストを `dev/tests/refactor-judgement-consumer-scope.test.ts` に置く。

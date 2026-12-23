@@ -417,10 +417,14 @@ export function resolveSkillFiles(
   return [...resolved.values()].sort((a, b) => a.path.localeCompare(b.path));
 }
 
-export function ensureSkillAssetsIgnored(existing: string | null): string {
+/**
+ * setup が書く `.ut-tdd/` の runtime と状態を ignore する。CI の新しい checkout でも差分に出さないため。
+ * 導入先が書いて共有する差し替えと memory は除外しない (親ごと除外すると否定の行で戻せない)。
+ */
+export function ensureRuntimeStateIgnored(existing: string | null): string {
   const start = "# UT-TDD:skill-assets:start";
   const end = "# UT-TDD:skill-assets:end";
-  const managed = `${start}\n.ut-tdd/assets/\n${end}`;
+  const managed = `${start}\n.ut-tdd/*\n!.ut-tdd/overrides/\n!.ut-tdd/memory/\n${end}`;
   if (existing === null || existing.trim() === "") return `${managed}\n`;
   const startAt = existing.indexOf(start);
   const endAt = existing.indexOf(end);
