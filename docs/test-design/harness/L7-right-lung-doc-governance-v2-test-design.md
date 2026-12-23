@@ -14,7 +14,7 @@ owner: PM
 
 ## 1. 位置付け
 
-対になる設計は `function-spec.md` の `analyzeRightLungDocGovernance` の行である。共有の `L7-unit-test-design.md` には行を足さない。本書は oracle を `CANDIDATE-U-RLG-005`〜`011` として宣言する (対応する test が main に入った後の別 PR で正式 ID へ昇格する)。この宣言は実行済みや Green を主張しない。
+対になる設計は `function-spec.md` の `analyzeRightLungDocGovernance` の行である。共有の `L7-unit-test-design.md` には行を足さない。本書は oracle を `CANDIDATE-U-RLG-005`〜`012` として宣言する (対応する test が main に入った後の別 PR で正式 ID へ昇格する)。この宣言は実行済みや Green を主張しない。
 
 ## 2. fixtures
 
@@ -31,6 +31,7 @@ owner: PM
 | `CANDIDATE-U-RLG-009` | legacy の G11 の文書の節を G10 の番号にする | `G11-WORKFLOW` の不足で違反になる | legacy の文書にも旧番号の受け付けを適用する |
 | `CANDIDATE-U-RLG-010` | legacy の G11 の文書を消す | `canLoadRightLungDocGovernanceInput` は false で、読み込みは例外を投げる | 欠けた legacy の文書を飛ばして合格にする |
 | `CANDIDATE-U-RLG-011` | schema v1 の基準入力で、L9 の節を G8 の番号にする | 右腕の全 7 件を対象にし、L9 は `G9-WORKFLOW` の不足で違反になる | 旧番号の受け付けを v1 にも適用して判定を緩める |
+| `CANDIDATE-U-RLG-012` | v2 の最終構成で、registry を (a) 消す、(b) YAML として不正にする、(c) `layers` を無くす、(d) `layers` を空にする、(e) 行の `v31_layers` を文字列にする | どれも `canLoadRightLungDocGovernanceInput` は false、読み込みは例外、`checkRightLungDocGovernance` は `ok: false` | 固定の旧番号へフォールバックする / 旧番号なしで判定を続けて合格にする |
 
 v2 の path-only 段階は v1 と同じ扱いで、既存の H_move 経路の test が守る。
 
